@@ -1,0 +1,43 @@
+# คู่มือดูแลระบบ
+
+## Deploy
+- **ปกติ**: merge PR เข้า `main` → Cloudflare Workers Builds รัน `npm run build` แล้ว `npm run deploy:ci` (apply migration + deploy) เอง
+- ดูผล build: Cloudflare dashboard → Workers & Pages → `kin-taew-nee` → Deployments
+- deploy จากเครื่อง (ต้องล็อกอิน wrangler ด้วยบัญชีที่มีสิทธิ์): `npm run db:migrate:remote && npm run deploy`
+
+## ย้อนเวอร์ชัน (เว็บพัง)
+1. Cloudflare → `kin-taew-nee` → Deployments → เลือกเวอร์ชันก่อนหน้า → **Rollback** (เร็วสุด)
+2. แล้วแก้ใน GitHub: `git revert <commit>` → PR → merge
+- ⚠️ rollback โค้ดไม่ย้อน migration — ถ้า migration ใหม่ทำให้พัง ต้องเขียน migration ใหม่แก้ (ห้ามลบไฟล์ migration ที่รันไปแล้ว)
+
+## Migration (เปลี่ยนโครงสร้างฐานข้อมูล)
+- เพิ่มไฟล์ `migrations/000N_ชื่อ.sql` เลขถัดไป · ทดสอบ `npm run db:migrate:local` · merge แล้วรันบนจริงเอง
+- ห้ามแก้หรือลบไฟล์ migration ที่ merge แล้ว
+
+## งานแอดมินประจำ (ในแอป `/admin`)
+| งาน | ที่ไหน |
+|---|---|
+| อนุมัติร้านใหม่ | ภาพรวม + อนุมัติร้าน |
+| ตัดสินเรื่องไม่ได้รับเงิน/ธงลูกค้า | เรื่องร้องเรียนและธง |
+| ตรวจสลิปเติม Token → เพิ่ม Token / ไม่ผ่าน | Token และค่าแพลตฟอร์ม |
+| ตั้งพร้อมเพย์รับเงิน, ราคาคลิก/แบนเนอร์, จำนวนช่อง, วันผ่อนผัน | Token และค่าแพลตฟอร์ม → บัญชีรับเงินและราคาโฆษณา |
+| ยกเว้นค่าแพลตฟอร์ม, เอาแบนเนอร์ลง (คืน token ตามวันที่เหลือได้), ปรับ token ด้วยมือ | Token และค่าแพลตฟอร์ม |
+| ออกบิล/เก็บค่าแพลตฟอร์มทันที (ปกติ cron ทำเองทุกคืน 00:05) | ปุ่ม "ออกบิล / เก็บเงินตอนนี้" |
+
+## ตั้งล็อกอิน Google แล้วปิดล็อกอินทดสอบ
+1. Google Cloud Console → APIs & Services → Credentials → OAuth client (Web)
+   - Authorized redirect URI: `https://kin-taew-nee.kintaewnee.workers.dev/api/auth/google/callback`
+2. ใส่ secret: `npx wrangler secret put GOOGLE_CLIENT_ID` และ `GOOGLE_CLIENT_SECRET`
+3. ทดสอบล็อกอิน Google ได้แล้ว → แก้ `wrangler.jsonc` ให้ `"DEV_LOGIN": "false"` → PR → merge
+
+## เปิด R2 (ที่เก็บสลิป/รูป)
+1. Cloudflare dashboard → R2 → เปิดใช้งาน → สร้าง bucket `kin-taew-nee-slips`
+2. ปลดคอมเมนต์ส่วน `r2_buckets` ใน `wrangler.jsonc` (binding `SLIPS`) → PR → merge
+3. โค้ดจะใช้ R2 เองเมื่อมี binding (`worker/services/storage.ts`) ไฟล์เก่าใน D1 ยังอ่านได้
+
+## ข้อมูลตัวอย่าง
+- ใส่: `scripts/db/seed-demo.sql` แล้ว `seed-demo-photos.sql` · ลบทั้งหมด: `scripts/db/remove-demo.sql`
+- รันบนจริง: `npx wrangler d1 execute kin-taew-nee --remote --file <ไฟล์>`
+
+## ดู log / หาบั๊กบนจริง
+- Cloudflare → `kin-taew-nee` → Logs (เปิด observability ไว้แล้ว) · cron ค่าแพลตฟอร์ม log ขึ้นต้นด้วย `billing`

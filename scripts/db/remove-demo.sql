@@ -1,10 +1,19 @@
--- ลบร้านตัวอย่างทั้งหมด (และออเดอร์ทดสอบของร้านเหล่านั้น)
+-- ลบร้านตัวอย่างทั้งหมด (และออเดอร์ Token โฆษณา บิล ของร้านเหล่านั้น)
 DELETE FROM slip_blobs WHERE key IN (SELECT slip_key FROM orders WHERE shop_id LIKE 'demo-shop-%');
 DELETE FROM slip_refs WHERE order_id IN (SELECT id FROM orders WHERE shop_id LIKE 'demo-shop-%');
 DELETE FROM refunds WHERE order_id IN (SELECT id FROM orders WHERE shop_id LIKE 'demo-shop-%');
 DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE shop_id LIKE 'demo-shop-%');
 DELETE FROM orders WHERE shop_id LIKE 'demo-shop-%';
+DELETE FROM disputes WHERE order_id IN (SELECT id FROM orders WHERE shop_id LIKE 'demo-shop-%');
 DELETE FROM token_ledger WHERE shop_id LIKE 'demo-shop-%';
+DELETE FROM slip_blobs WHERE key IN (SELECT slip_key FROM token_topups WHERE shop_id LIKE 'demo-shop-%');
+DELETE FROM slip_refs WHERE order_id IN (SELECT 'topup:' || id FROM token_topups WHERE shop_id LIKE 'demo-shop-%');
+DELETE FROM token_topups WHERE shop_id LIKE 'demo-shop-%';
+DELETE FROM slip_blobs WHERE key IN (SELECT image_key FROM ad_banners WHERE shop_id LIKE 'demo-shop-%');
+DELETE FROM ad_banners WHERE shop_id LIKE 'demo-shop-%';
+DELETE FROM ad_clicks WHERE shop_id LIKE 'demo-shop-%';
+DELETE FROM ad_search WHERE shop_id LIKE 'demo-shop-%';
+DELETE FROM platform_fees WHERE shop_id LIKE 'demo-shop-%';
 DELETE FROM menu_items WHERE shop_id LIKE 'demo-shop-%';
 DELETE FROM menu_categories WHERE shop_id LIKE 'demo-shop-%';
 DELETE FROM shops WHERE id LIKE 'demo-shop-%';
