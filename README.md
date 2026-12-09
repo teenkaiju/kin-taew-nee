@@ -7,8 +7,8 @@
 
 - `src/` หน้าเว็บ 3 แอปในโปรเจกต์เดียว (`features/customer`, `features/shop`, `features/admin`)
   - ลูกค้า: `/`, `/s/:shopId`, `/s/:shopId/checkout`, `/o/:orderId`, `/orders`, `/account`
-  - ร้านค้า: `/shop`, `/shop/menu`, `/shop/settings`, `/shop/refunds`
-  - เจ้าของเว็บ: `/admin`, `/admin/disputes`
+  - ร้านค้า: `/shop`, `/shop/menu`, `/shop/settings`, `/shop/refunds`, `/shop/tokens`
+  - เจ้าของเว็บ: `/admin`, `/admin/disputes`, `/admin/billing`
 - `worker/` API (Hono บน Cloudflare Workers) — `/api/*`
 - `shared/` โค้ดที่ใช้ร่วมกันทั้งสองฝั่ง
 - `migrations/` schema ของ D1 · `scripts/db/` ข้อมูลตัวอย่าง · `tests/unit/` unit test
@@ -42,4 +42,4 @@ push เข้า `main` แล้ว Cloudflare Workers Builds จะ build + a
 | `SLIPS` | r2 binding | เก็บรูปสลิป (ถ้าไม่มี จะเก็บใน D1 ตาราง `slip_blobs`) |
 
 ## ยังไม่ได้ทำ
-ตัดเงิน token/โฆษณา/ค่าแพลตฟอร์ม, OCR สลิป, Apple login, รอบโต๊ะ (สั่งเพิ่ม), เวลาเปิด-ปิดร้าน
+OCR สลิป (อ่านยอด/ชื่อผู้รับจากรูป), Apple login, รอบโต๊ะ (สั่งเพิ่ม), เวลาเปิด-ปิดร้าน

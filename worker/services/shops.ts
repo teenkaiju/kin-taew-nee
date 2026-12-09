@@ -1,10 +1,10 @@
-import type { Shop } from "../types.ts";
+import type { Env, Shop } from "../types.ts";
 import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
 
-/** ข้อมูลร้านที่ลูกค้าเห็นได้ (ไม่มีข้อมูลส่วนตัวของเจ้าของ) */
 /** key ในฐานข้อมูล → URL รูป: เก็บใน D1/R2 ("images/…") หรือไฟล์ static ของเว็บ ("/demo-photos/…") */
 export const imageUrl = (key: string | null | undefined) => (!key ? null : key.startsWith("/") ? key : `/api/img/${key}`);
 
+/** ข้อมูลร้านที่ลูกค้าเห็นได้ (ไม่มีข้อมูลส่วนตัวของเจ้าของ) */
 export function publicShop(s: Shop) {
   return {
     id: s.id,
@@ -37,4 +37,9 @@ export function deliverySummary(configRaw: string): string {
   }
   if (c.min_order > 0) parts.push(`ขั้นต่ำ ${baht(c.min_order)}`);
   return parts.join(" · ");
+}
+
+/** ร้านของผู้ใช้ (1 คน 1 ร้าน) */
+export function shopOfOwner(env: Env, userId: string) {
+  return env.DB.prepare("SELECT * FROM shops WHERE owner_id = ? ORDER BY created_at LIMIT 1").bind(userId).first<Shop>();
 }

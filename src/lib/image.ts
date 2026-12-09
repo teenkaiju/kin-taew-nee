@@ -56,3 +56,15 @@ export async function readSlipQr(file: File): Promise<string | null> {
     return null; // อ่านไม่ได้ก็ส่งสลิปได้ ร้านตรวจเอง
   }
 }
+
+/** อ่าน QR บนสลิป ย่อรูป แล้วส่งไปที่ path (ใช้ทั้งสลิปออเดอร์และสลิปเติม Token) */
+export async function uploadSlip<T = unknown>(path: string, file: File): Promise<T> {
+  const qr = await readSlipQr(file);
+  const form = new FormData();
+  form.append("file", await compressSlip(file));
+  if (qr) form.append("qr", qr);
+  const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin" });
+  const body = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new Error(body.error ?? "ส่งสลิปไม่สำเร็จ");
+  return body as T;
+}

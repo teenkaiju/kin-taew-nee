@@ -1,0 +1,90 @@
+/**
+ * Token ของร้าน (1 token = 1 บาท, คืนเป็นเงินไม่ได้, ไม่หมดอายุ)
+ * ยอดคงเหลืออยู่ที่ shops.token_balance และทุกการเปลี่ยนแปลงมีแถวใน token_ledger
+ * — ทั้งสองอย่างเขียนใน batch เดียวกัน (D1 batch = transaction)
+ */
+import type { Env } from "../types.ts";
+import { newId, now } from "./auth.ts";
+
+export type LedgerKind = "topup" | "platform_fee" | "ad_click" | "ad_banner" | "ad_refund" | "admin_adjust";
+
+/** เพิ่ม token */
+export function creditStatements(env: Env, shopId: string, amount: number, kind: LedgerKind, note: string, ref: string | null) {
+  return [
+    env.DB.prepare("UPDATE shops SET token_balance = token_balance + ? WHERE id = ?").bind(amount, shopId),
+    env.DB.prepare("INSERT INTO token_ledger (id, shop_id, delta, kind, note, ref, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(
+      newId(),
+      shopId,
+      amount,
+      kind,
+      note,
+      ref,
+      now()
+    ),
+  ];
+}
+
+/**
+ * หัก token แบบไม่ติดลบ: UPDATE มีเงื่อนไขยอดพอ แล้ว INSERT สมุดบัญชีเฉพาะเมื่อ UPDATE สำเร็จ (changes() = 1)
+ * คืน statements ไว้ต่อท้าย batch อื่นได้ — ตรวจผลด้วย debitSucceeded()
+ */
+export function debitStatements(env: Env, shopId: string, amount: number, kind: LedgerKind, note: string, ref: string | null) {
+  return [
+    env.DB.prepare("UPDATE shops SET token_balance = token_balance - ? WHERE id = ? AND token_balance >= ?").bind(amount, shopId, amount),
+    env.DB.prepare("INSERT INTO token_ledger (id, shop_id, delta, kind, note, ref, created_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1").bind(
+      newId(),
+      shopId,
+      -amount,
+      kind,
+      note,
+      ref,
+      now()
+    ),
+  ];
+}
+
+export const debitSucceeded = (results: D1Result[], index = 0) => (results[index]?.meta.changes ?? 0) === 1;
+
+/** หัก token ทันที คืน true ถ้าสำเร็จ */
+export async function debit(env: Env, shopId: string, amount: number, kind: LedgerKind, note: string, ref: string | null) {
+  if (amount <= 0) return true;
+  const r = await env.DB.batch(debitStatements(env, shopId, amount, kind, note, ref));
+  return debitSucceeded(r);
+}
+
+export async function credit(env: Env, shopId: string, amount: number, kind: LedgerKind, note: string, ref: string | null) {
+  if (amount <= 0) return;
+  await env.DB.batch(creditStatements(env, shopId, amount, kind, note, ref));
+}
+
+// ---------- ตั้งค่าแพลตฟอร์ม ----------
+export type PlatformSettings = {
+  topup_promptpay_id: string;
+  topup_promptpay_name: string;
+  cpc_price: number;
+  banner_price: number;
+  banner_slots: number;
+  fee_grace_days: number;
+};
+const NUMERIC = ["cpc_price", "banner_price", "banner_slots", "fee_grace_days"] as const;
+
+export async function getSettings(env: Env): Promise<PlatformSettings> {
+  const { results } = await env.DB.prepare("SELECT key, value FROM platform_settings").all<{ key: string; value: string }>();
+  const m = Object.fromEntries(results.map((r) => [r.key, r.value]));
+  return {
+    topup_promptpay_id: m.topup_promptpay_id ?? "",
+    topup_promptpay_name: m.topup_promptpay_name ?? "",
+    cpc_price: Number(m.cpc_price ?? 2),
+    banner_price: Number(m.banner_price ?? 300),
+    banner_slots: Number(m.banner_slots ?? 5),
+    fee_grace_days: Number(m.fee_grace_days ?? 7),
+  };
+}
+
+export async function saveSettings(env: Env, patch: Partial<Record<keyof PlatformSettings, string | number>>) {
+  const stmts = Object.entries(patch).map(([k, v]) =>
+    env.DB.prepare("INSERT INTO platform_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(k, String(v))
+  );
+  if (stmts.length) await env.DB.batch(stmts);
+}
+export const isNumericSetting = (k: string): k is (typeof NUMERIC)[number] => (NUMERIC as readonly string[]).includes(k);

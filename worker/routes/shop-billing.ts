@@ -1,0 +1,216 @@
+/** ร้านค้า: Token (เติม/สมุดบัญชี), ค่าแพลตฟอร์ม, โฆษณา — mount ที่ /shop */
+import { Hono, type Context } from "hono";
+import { renderSVG } from "uqr";
+import type { AppEnv } from "../types.ts";
+import { newId, now, requireUser } from "../services/auth.ts";
+import { shopOfOwner } from "../services/shops.ts";
+import { getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
+import { getSettings } from "../services/tokens.ts";
+import { activeBanners, bannerSlotsUsed, bookBanner, BANNER_DAYS } from "../services/ads.ts";
+import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
+import { feeForMonth, platformTier } from "../lib/platform-fee.ts";
+import { promptPayPayload } from "../lib/promptpay.ts";
+import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
+
+const billing = new Hono<AppEnv>();
+billing.use("*", requireUser);
+
+const TOPUP_MIN = 50;
+const TOPUP_MAX = 20000;
+const TOPUP_QR_TTL = 30 * 60;
+
+async function approvedShop(c: Context<AppEnv>) {
+  const s = await shopOfOwner(c.env, c.var.user!.id);
+  return s && s.status === "approved" ? s : null;
+}
+
+// ---------- ภาพรวม ----------
+billing.get("/tokens", async (c) => {
+  const s = await approvedShop(c);
+  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+  const t = now();
+  const month = bkkMonth(t);
+  const settings = await getSettings(c.env);
+  const [ledger, monthRow, fees, ad, today, topups, myBanner, slotsUsed] = await Promise.all([
+    c.env.DB.prepare("SELECT delta, kind, note, created_at FROM token_ledger WHERE shop_id = ? ORDER BY created_at DESC LIMIT 50").bind(s.id).all(),
+    c.env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE shop_id = ? AND status = 'completed' AND created_at >= ? AND created_at < ?")
+      .bind(s.id, monthStart(month), monthStart(nextMonth(month)))
+      .first<{ n: number }>(),
+    c.env.DB.prepare("SELECT id, month, fee, tier, status, due_at, paid_at FROM platform_fees WHERE shop_id = ? ORDER BY month DESC LIMIT 6").bind(s.id).all(),
+    c.env.DB.prepare("SELECT active, daily_budget FROM ad_search WHERE shop_id = ?").bind(s.id).first<{ active: number; daily_budget: number }>(),
+    c.env.DB.prepare("SELECT COUNT(*) AS clicks, COALESCE(SUM(cost), 0) AS spent FROM ad_clicks WHERE shop_id = ? AND day = ?")
+      .bind(s.id, bkkDay(t))
+      .first<{ clicks: number; spent: number }>(),
+    c.env.DB.prepare("SELECT id, amount, status, admin_note, created_at FROM token_topups WHERE shop_id = ? ORDER BY created_at DESC LIMIT 10")
+      .bind(s.id)
+      .all(),
+    c.env.DB.prepare("SELECT id, starts_at, ends_at FROM ad_banners WHERE shop_id = ? AND status = 'active' AND ends_at > ? ORDER BY ends_at DESC LIMIT 1")
+      .bind(s.id, t)
+      .first(),
+    bannerSlotsUsed(c.env),
+  ]);
+  const completed = monthRow?.n ?? 0;
+  const firstMonth = (s.approved_at ?? 0) >= monthStart(month);
+  const tier = platformTier(completed);
+  return c.json({
+    balance: s.token_balance,
+    fee_overdue: !!s.fee_overdue,
+    ledger: ledger.results,
+    platform: {
+      month,
+      completed,
+      first_month: firstMonth,
+      estimate: feeForMonth(completed, firstMonth),
+      ...tier,
+      history: fees.results,
+    },
+    topup: {
+      available: !!settings.topup_promptpay_id,
+      receiver_name: settings.topup_promptpay_name,
+      min: TOPUP_MIN,
+      max: TOPUP_MAX,
+      recent: topups.results,
+    },
+    ads: {
+      cpc_price: settings.cpc_price,
+      search: { active: !!ad?.active, daily_budget: ad?.daily_budget ?? 20, today_clicks: today?.clicks ?? 0, today_spent: today?.spent ?? 0 },
+      banner: { price: settings.banner_price, days: BANNER_DAYS, slots: settings.banner_slots, used: slotsUsed, mine: myBanner ?? null },
+    },
+  });
+});
+
+// ---------- เติม Token ----------
+billing.post("/tokens/topups", async (c) => {
+  const s = await approvedShop(c);
+  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+  const { topup_promptpay_id } = await getSettings(c.env);
+  if (!topup_promptpay_id) return c.json({ error: "ยังเปิดเติม Token ไม่ได้ (แอดมินยังไม่ได้ตั้งบัญชีรับเงิน)" }, 409);
+  const b = await c.req.json<{ amount?: number }>().catch(() => ({}) as { amount?: number });
+  const amount = Math.floor(Number(b.amount));
+  if (!Number.isInteger(amount) || amount < TOPUP_MIN || amount > TOPUP_MAX)
+    return c.json({ error: `เติมได้ ${TOPUP_MIN}–${TOPUP_MAX.toLocaleString()} token` }, 400);
+  const id = newId();
+  const payload = promptPayPayload(topup_promptpay_id, amount * 100);
+  await c.env.DB.prepare("INSERT INTO token_topups (id, shop_id, amount, qr_payload, created_at) VALUES (?, ?, ?, ?, ?)")
+    .bind(id, s.id, amount, payload, now())
+    .run();
+  return c.json({ id, amount, expires_at: now() + TOPUP_QR_TTL });
+});
+
+async function myTopup(c: Context<AppEnv>) {
+  const s = await approvedShop(c);
+  if (!s) return null;
+  return c.env.DB.prepare("SELECT * FROM token_topups WHERE id = ? AND shop_id = ?")
+    .bind(c.req.param("id"), s.id)
+    .first<{ id: string; shop_id: string; amount: number; qr_payload: string; status: string; created_at: number; slip_key: string | null }>();
+}
+
+billing.get("/tokens/topups/:id/qr.svg", async (c) => {
+  const t = await myTopup(c);
+  if (!t || t.status !== "awaiting_slip") return c.text("not found", 404);
+  if (now() > t.created_at + TOPUP_QR_TTL) return c.text("QR หมดอายุ", 410);
+  return c.body(renderSVG(t.qr_payload, { ecc: "M", border: 2 }), 200, { "Content-Type": "image/svg+xml", "Cache-Control": "private, no-store" });
+});
+
+billing.post("/tokens/topups/:id/slip", async (c) => {
+  const t = await myTopup(c);
+  if (!t) return c.json({ error: "ไม่พบรายการเติม" }, 404);
+  if (!["awaiting_slip", "pending"].includes(t.status)) return c.json({ error: "รายการนี้แนบสลิปไม่ได้แล้ว" }, 409);
+  const form = await c.req.formData();
+  const file = form.get("file");
+  if (!(file instanceof File)) return c.json({ error: "กรุณาเลือกรูปสลิป" }, 400);
+  if (file.size > maxSlipBytes(c.env)) return c.json({ error: "รูปใหญ่เกินไป" }, 400);
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return c.json({ error: "รองรับเฉพาะรูป JPG, PNG, WEBP" }, 400);
+  const buf = await file.arrayBuffer();
+  const hash = await sha256Hex(buf);
+  const qrText = String(form.get("qr") ?? "");
+  const slipQr = qrText ? parseSlipQr(qrText) : null;
+  const ref = `topup:${t.id}`;
+  const dup = await c.env.DB.prepare("SELECT order_id FROM slip_refs WHERE trans_ref = ? OR image_hash = ? LIMIT 1")
+    .bind(slipQr?.transRef ?? `img:${hash}`, hash)
+    .first<{ order_id: string }>();
+  if (dup && dup.order_id !== ref) return c.json({ error: "สลิปนี้เคยใช้แล้ว" }, 409);
+  const at = now();
+  const key = `slips/topups/${t.id}/${hash}.${file.type.split("/")[1]}`;
+  await putSlip(c.env, key, buf, file.type);
+  // ตรวจอัตโนมัติเท่าที่ทำได้ตอนนี้: อ่าน QR บนสลิป (CRC ถูก) + ไม่ซ้ำ + แนบภายในเวลา QR
+  const check = {
+    qr_read: Boolean(slipQr),
+    bank_code: slipQr?.bankCode ?? null,
+    trans_ref: slipQr?.transRef ?? null,
+    duplicate: false,
+    within_qr_time: at <= t.created_at + TOPUP_QR_TTL + 24 * 3600,
+  };
+  await c.env.DB.batch([
+    c.env.DB.prepare("INSERT OR REPLACE INTO slip_refs (trans_ref, order_id, image_hash, created_at) VALUES (?, ?, ?, ?)").bind(
+      slipQr?.transRef ?? `img:${hash}`,
+      ref,
+      hash,
+      at
+    ),
+    c.env.DB.prepare("UPDATE token_topups SET status = 'pending', slip_key = ?, slip_trans_ref = ?, check_result = ?, slip_uploaded_at = ? WHERE id = ?").bind(
+      key,
+      slipQr?.transRef ?? null,
+      JSON.stringify(check),
+      at,
+      t.id
+    ),
+  ]);
+  return c.json({ ok: true, check });
+});
+
+billing.get("/tokens/topups/:id/slip", async (c) => {
+  const t = await myTopup(c);
+  if (!t?.slip_key) return c.text("not found", 404);
+  const obj = await getSlip(c.env, t.slip_key);
+  return obj ? c.body(obj.body, 200, { "Content-Type": obj.contentType, "Cache-Control": "private, max-age=300" }) : c.text("not found", 404);
+});
+
+billing.post("/tokens/topups/:id/cancel", async (c) => {
+  const t = await myTopup(c);
+  if (!t) return c.json({ error: "ไม่พบรายการเติม" }, 404);
+  await c.env.DB.prepare("UPDATE token_topups SET status = 'cancelled', decided_at = ? WHERE id = ? AND status = 'awaiting_slip'").bind(now(), t.id).run();
+  return c.json({ ok: true });
+});
+
+// ---------- โฆษณาค้นหา ----------
+billing.put("/ads/search", async (c) => {
+  const s = await approvedShop(c);
+  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+  const b = await c.req.json<{ active?: boolean; daily_budget?: number }>().catch(() => ({}) as { active?: boolean; daily_budget?: number });
+  const budget = Math.floor(Number(b.daily_budget ?? 20));
+  if (!Number.isInteger(budget) || budget < 1 || budget > 10000) return c.json({ error: "งบต่อวัน 1–10,000 token" }, 400);
+  await c.env.DB.prepare(
+    `INSERT INTO ad_search (shop_id, active, daily_budget, updated_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(shop_id) DO UPDATE SET active = excluded.active, daily_budget = excluded.daily_budget, updated_at = excluded.updated_at`
+  )
+    .bind(s.id, b.active ? 1 : 0, budget, now())
+    .run();
+  return c.json({ ok: true });
+});
+
+// ---------- แบนเนอร์ ----------
+billing.post("/ads/banner", async (c) => {
+  const s = await approvedShop(c);
+  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+  if (s.fee_overdue) return c.json({ error: "ค้างค่าแพลตฟอร์มอยู่ เติม Token ก่อน" }, 409);
+  const img = await readImageUpload(c);
+  if ("error" in img) return c.json(img, 400);
+  const key = `images/banners/${s.id}/${img.hash.slice(0, 24)}.${img.type.split("/")[1]}`;
+  await putSlip(c.env, key, img.buf, img.type);
+  const booked = await bookBanner(c.env, s.id, key);
+  if (!booked) {
+    const { banner_price, banner_slots } = await getSettings(c.env);
+    const used = await bannerSlotsUsed(c.env);
+    const reason =
+      used >= banner_slots ? "ช่องแบนเนอร์เต็มแล้ว" : s.token_balance < banner_price ? `Token ไม่พอ (ต้องใช้ ${banner_price})` : "ร้านมีแบนเนอร์ที่ยังแสดงอยู่แล้ว";
+    return c.json({ error: reason }, 409);
+  }
+  return c.json({ ok: true, id: booked.id });
+});
+
+billing.get("/ads/banners/active", async (c) =>
+  c.json({ banners: (await activeBanners(c.env)).map((b) => ({ id: b.id, shop_name: b.shop_name, ends_at: b.ends_at })) })
+);
+
+export default billing;

@@ -1,21 +1,20 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import type { AppEnv, Order, Shop } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
 import { normalizePromptPayId } from "../lib/promptpay.ts";
-import { deliverySummary, imageUrl } from "../services/shops.ts";
+import { deliverySummary, imageUrl, shopOfOwner } from "../services/shops.ts";
 import { NEXT_STATUS, countCleanOrder, orderView, refreshExpiry } from "../services/orders.ts";
-import { platformTier, refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
-import { maxSlipBytes, putSlip } from "../services/storage.ts";
+import { refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
+import { platformTier } from "../lib/platform-fee.ts";
+import { maxSlipBytes, putSlip, readImageUpload as readImage } from "../services/storage.ts";
 import { sha256Hex } from "../lib/slip-qr.ts";
 import { CUISINES, cleanOptions, isCuisine, parseOptions } from "../lib/menu-options.ts";
 
 const shop = new Hono<AppEnv>();
 shop.use("*", requireUser);
 
-async function myShop(c: any): Promise<Shop | null> {
-  return c.env.DB.prepare("SELECT * FROM shops WHERE owner_id = ? ORDER BY created_at LIMIT 1").bind(c.var.user.id).first();
-}
+const myShop = (c: Context<AppEnv>) => shopOfOwner(c.env, c.var.user!.id);
 
 function shopView(s: Shop) {
   return {
@@ -93,15 +92,6 @@ shop.patch("/", async (c) => {
 });
 
 // ---------- รูปหน้าร้าน / รูปเมนู ----------
-async function readImage(c: any): Promise<{ buf: ArrayBuffer; type: string; hash: string } | { error: string }> {
-  const form = await c.req.formData();
-  const file = form.get("file");
-  if (!(file instanceof File)) return { error: "กรุณาเลือกรูป" };
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return { error: "รองรับเฉพาะรูป JPG, PNG, WEBP" };
-  if (file.size > 1.5 * 1024 * 1024) return { error: "รูปใหญ่เกินไป" };
-  const buf = await file.arrayBuffer();
-  return { buf, type: file.type, hash: await sha256Hex(buf) };
-}
 
 shop.post("/image", async (c) => {
   const s = await myShop(c);

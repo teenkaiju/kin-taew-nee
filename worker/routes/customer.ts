@@ -9,14 +9,21 @@ import { CUSTOMER_CAN_COMPLETE, countCleanOrder, loadOrderItems, orderCode, orde
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
 import { getSlip, maxSlipBytes, putSlip } from "../services/storage.ts";
 import { parseOptions, priceSelection } from "../lib/menu-options.ts";
+import { sponsoredShopIds } from "../services/ads.ts";
 import { refreshRefund, refundForCustomer, closeRefund, type Refund } from "../services/refunds.ts";
 
 const customer = new Hono<AppEnv>();
 
 // ---------- ร้านและเมนู (ไม่ต้อง login) ----------
 customer.get("/shops", async (c) => {
-  const { results } = await c.env.DB.prepare("SELECT * FROM shops WHERE status = 'approved' ORDER BY is_open DESC, name").all<Shop>();
-  return c.json({ shops: results.map((s) => ({ ...publicShop(s), delivery_summary: deliverySummary(s.delivery_config) })) });
+  // ร้านที่ค้างค่าแพลตฟอร์มเกินกำหนดไม่แสดงในรายการ (เข้าลิงก์ร้านตรงยังได้)
+  const [{ results }, sponsored] = await Promise.all([
+    c.env.DB.prepare("SELECT * FROM shops WHERE status = 'approved' AND fee_overdue = 0 ORDER BY is_open DESC, name").all<Shop>(),
+    sponsoredShopIds(c.env),
+  ]);
+  return c.json({
+    shops: results.map((s) => ({ ...publicShop(s), delivery_summary: deliverySummary(s.delivery_config), sponsored: sponsored.has(s.id) })),
+  });
 });
 
 customer.get("/shops/:id", async (c) => {

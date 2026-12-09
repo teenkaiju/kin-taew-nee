@@ -5,6 +5,11 @@ import authRoutes from "./routes/auth.ts";
 import customerRoutes from "./routes/customer.ts";
 import shopRoutes from "./routes/shop.ts";
 import adminRoutes from "./routes/admin.ts";
+import adminBillingRoutes from "./routes/admin-billing.ts";
+import shopBillingRoutes from "./routes/shop-billing.ts";
+import adsRoutes from "./routes/ads.ts";
+import { runDailyBilling } from "./services/billing.ts";
+import type { Env } from "./types.ts";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
@@ -31,8 +36,11 @@ app.get("/me", async (c) => {
 
 app.route("/auth", authRoutes);
 app.route("/", customerRoutes);
+app.route("/", adsRoutes);
 app.route("/shop", shopRoutes);
+app.route("/shop", shopBillingRoutes);
 app.route("/admin", adminRoutes);
+app.route("/admin", adminBillingRoutes);
 
 app.notFound((c) => c.json({ error: "ไม่พบ API" }, 404));
 app.onError((err, c) => {
@@ -40,4 +48,10 @@ app.onError((err, c) => {
   return c.json({ error: "ระบบขัดข้อง ลองใหม่อีกครั้ง" }, 500);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  /** cron รายวัน (ดู wrangler.jsonc): ออกบิลค่าแพลตฟอร์มเดือนก่อน + เก็บเงินบิลค้าง */
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(runDailyBilling(env).then((r) => console.log("billing", JSON.stringify(r))));
+  },
+} satisfies ExportedHandler<Env>;

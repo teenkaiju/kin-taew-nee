@@ -1,4 +1,6 @@
-import type { Env } from "../types.ts";
+import type { Context } from "hono";
+import type { AppEnv, Env } from "../types.ts";
+import { sha256Hex } from "../lib/slip-qr.ts";
 import { now } from "./auth.ts";
 
 /** เก็บรูปสลิป: ใช้ R2 ถ้ามี binding SLIPS ไม่งั้นเก็บใน D1 (ตาราง slip_blobs) */
@@ -25,3 +27,17 @@ export async function getSlip(env: Env, key: string): Promise<{ body: ReadableSt
 
 /** ขนาดรูปสูงสุดที่รับ (D1 จำกัดขนาดแถว) */
 export const maxSlipBytes = (env: Env) => (env.SLIPS ? 5 : 1.5) * 1024 * 1024;
+
+/** อ่านไฟล์รูปจาก form field "file" (ร้าน/เมนู/แบนเนอร์) */
+export async function readImageUpload(
+  c: Context<AppEnv>,
+  maxBytes = 1.5 * 1024 * 1024
+): Promise<{ buf: ArrayBuffer; type: string; hash: string } | { error: string }> {
+  const form = await c.req.formData();
+  const file = form.get("file");
+  if (!(file instanceof File)) return { error: "กรุณาเลือกรูป" };
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return { error: "รองรับเฉพาะรูป JPG, PNG, WEBP" };
+  if (file.size > maxBytes) return { error: "รูปใหญ่เกินไป" };
+  const buf = await file.arrayBuffer();
+  return { buf, type: file.type, hash: await sha256Hex(buf) };
+}

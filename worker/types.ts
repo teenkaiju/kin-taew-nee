@@ -26,6 +26,9 @@ export type User = {
 export type AppEnv = { Bindings: Env; Variables: { user: User | null } };
 
 export type Shop = {
+  approved_at: number | null;
+  token_balance: number;
+  fee_overdue: number;
   image_key?: string | null;
   cuisine?: string | null;
   id: string;

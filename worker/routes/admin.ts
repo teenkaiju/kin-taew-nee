@@ -14,7 +14,8 @@ admin.get("/stats", async (c) => {
        (SELECT COUNT(*) FROM orders WHERE status NOT IN ('cancelled','pending_payment','awaiting_slip')) AS orders_paid,
        (SELECT COUNT(*) FROM refunds WHERE status != 'done') AS refunds_open,
        (SELECT COUNT(*) FROM disputes WHERE status = 'open') AS disputes_open,
-       (SELECT COUNT(*) FROM users) AS users`
+       (SELECT COUNT(*) FROM users) AS users,
+       (SELECT COUNT(*) FROM token_topups WHERE status = 'pending') AS topups_pending`
   ).first();
   return c.json({ stats: row });
 });

@@ -8,6 +8,7 @@ import OrdersPage from "./pages/OrdersPage.tsx";
 import MenuPage from "./pages/MenuPage.tsx";
 import SettingsPage from "./pages/SettingsPage.tsx";
 import RefundsPage from "./pages/RefundsPage.tsx";
+import TokensPage from "./pages/TokensPage.tsx";
 
 export type MyShop = {
   cuisine: string | null;
@@ -39,6 +40,7 @@ const NAV = [
   ["/shop", "ออเดอร์"],
   ["/shop/menu", "เมนูและของหมด"],
   ["/shop/refunds", "คืนเงิน"],
+  ["/shop/tokens", "Token และโฆษณา"],
   ["/shop/settings", "ตั้งค่าร้าน วิธีรับ ค่าส่ง"],
 ] as const;
 
@@ -150,6 +152,8 @@ export default function ShopApp({ path }: { path: string }) {
         <MenuPage />
       ) : path === "/shop/refunds" ? (
         <RefundsPage />
+      ) : path === "/shop/tokens" ? (
+        <TokensPage />
       ) : path === "/shop/settings" ? (
         <SettingsPage shop={shop} onSaved={setShop} />
       ) : (

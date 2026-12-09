@@ -16,6 +16,7 @@ type ShopSummary = {
   lng: number | null;
   description: string;
   is_open: boolean;
+  sponsored?: boolean;
   methods: { pickup: boolean; delivery: boolean; dinein: boolean };
   delivery_summary: string;
   prep_minutes: number;
@@ -33,6 +34,7 @@ const HOME_CUISINES = CUISINES.filter((c) => c !== "อื่นๆ");
 export default function HomePage() {
   const { me } = useSession();
   const [shops, setShops] = useState<ShopSummary[] | null>(null);
+  const [banners, setBanners] = useState<Banner[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
@@ -40,6 +42,11 @@ export default function HomePage() {
   const [loc, askLoc] = useMyLocation();
   const [locError, setLocError] = useState<string | null>(null);
 
+  useEffect(() => {
+    api<{ banners: Banner[] }>("/banners")
+      .then((r) => setBanners(r.banners))
+      .catch(() => {});
+  }, []);
   useEffect(() => {
     api<{ shops: ShopSummary[] }>("/shops")
       .then((r) => setShops(r.shops))
@@ -56,7 +63,13 @@ export default function HomePage() {
       )
       .map((s) => ({ ...s, dist: distanceTo(loc, s) }));
     // ร้านเปิดก่อน แล้วเรียงตามระยะ (ถ้ารู้ตำแหน่ง)
-    return list.sort((a, b) => Number(b.is_open) - Number(a.is_open) || (a.dist?.m ?? 1e9) - (b.dist?.m ?? 1e9));
+    // ร้านเปิดก่อน → ร้านที่ลงโฆษณา (ขึ้นก่อนในกลุ่มที่เปิด) → ระยะใกล้
+    return list.sort(
+      (a, b) =>
+        Number(b.is_open) - Number(a.is_open) ||
+        Number(!!b.sponsored && b.is_open) - Number(!!a.sponsored && a.is_open) ||
+        (a.dist?.m ?? 1e9) - (b.dist?.m ?? 1e9)
+    );
   }, [shops, q, filter, cuisine, loc]);
   const openCount = (shops ?? []).filter((s) => s.is_open).length;
 
@@ -96,6 +109,7 @@ export default function HomePage() {
             </button>
           ))}
         </div>
+        {banners.length > 0 && !q && !cuisine && <BannerStrip banners={banners} />}
         <div className="section-head">
           <h2>ร้านใกล้คุณ</h2>
           {loc ? (
@@ -116,13 +130,20 @@ export default function HomePage() {
         {shops && shown.length === 0 && <div className="empty">ยังไม่มีร้านที่ตรงกับที่ค้นหา</div>}
         <div className="stack">
           {shown.map((s) => (
-            <Link key={s.id} href={`/s/${s.id}`} className="shop-card" style={{ opacity: s.is_open ? 1 : 0.6 }}>
+            <Link
+              key={s.id}
+              href={`/s/${s.id}`}
+              className="shop-card"
+              style={{ opacity: s.is_open ? 1 : 0.6 }}
+              onClick={() => s.sponsored && trackAdClick(s.id)}
+            >
               <div className="thumb" aria-hidden="true">
                 {s.image_url ? <img src={s.image_url} alt="" loading="lazy" /> : s.name.slice(0, 1)}
               </div>
               <div className="stack" style={{ gap: 4, minWidth: 0 }}>
                 <div className="row" style={{ gap: 6 }}>
                   <span style={{ fontSize: 15, fontWeight: 600 }}>{s.name}</span>
+                  {s.sponsored && s.is_open && <span className="ad-tag">โฆษณา</span>}
                   {!s.is_open && <span className="ad-tag">ปิดอยู่</span>}
                 </div>
                 <span className="small muted">{[s.cuisine || s.description, s.dist?.text, `ทำ ${s.prep_minutes} นาที`].filter(Boolean).join(" · ")}</span>
@@ -139,6 +160,33 @@ export default function HomePage() {
         </div>
       </div>
       <TabBar active="home" />
+    </div>
+  );
+}
+
+type Banner = { id: string; shop_id: string; shop_name: string; image_url: string };
+
+/** คลิกการ์ดร้านที่ลงโฆษณา: บันทึกให้เซิร์ฟเวอร์คิดเงิน (ไม่รอผล ไม่ขวางการเปิดร้าน) */
+function trackAdClick(shopId: string) {
+  fetch("/api/ads/click", {
+    method: "POST",
+    keepalive: true,
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ shopId }),
+  }).catch(() => {});
+}
+
+/** แบนเนอร์โฆษณาหน้าแรก เลื่อนดูด้านข้างได้ */
+function BannerStrip({ banners }: { banners: Banner[] }) {
+  return (
+    <div className="banner-strip" role="region" aria-label="โฆษณา">
+      {banners.map((b) => (
+        <Link key={b.id} href={`/s/${b.shop_id}`} className="banner" aria-label={`โฆษณา ${b.shop_name}`}>
+          <img src={b.image_url} alt="" loading="lazy" />
+          <span className="ad-tag banner-tag">โฆษณา</span>
+        </Link>
+      ))}
     </div>
   );
 }
