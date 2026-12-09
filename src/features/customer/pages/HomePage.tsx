@@ -177,31 +177,41 @@ function trackAdClick(shopId: string) {
   }).catch(() => {});
 }
 
-/** แบนเนอร์โฆษณาหน้าแรก: เลื่อนเองทุก 4 วินาที วนไม่สิ้นสุด หยุดเมื่อผู้ใช้แตะ/ชี้ ปัดเองได้ */
+/**
+ * แบนเนอร์โฆษณาหน้าแรก: เลื่อนไปทางเดียวกันวนไม่สิ้นสุด ทุก 4 วินาที
+ * ทำโดยต่อสำเนาแบนเนอร์แรกไว้ท้ายแถบ เลื่อนถึงสำเนาแล้วกระโดดกลับอันแรกแบบไม่ให้เห็น
+ * หยุดเมื่อผู้ใช้แตะ/ชี้/โฟกัส หรือแท็บถูกซ่อน · ผู้ใช้ปัดเองได้
+ */
 const AUTOPLAY_MS = 4000;
-/** เลื่อนแถบแบนเนอร์ไปอันที่ i (เลื่อนเฉพาะในแถบ ไม่ขยับหน้า) */
-function scrollToBanner(strip: HTMLElement, i: number, behavior: ScrollBehavior) {
-  const first = strip.firstElementChild as HTMLElement | null;
-  if (!first) return;
-  strip.scrollTo({ left: i * (first.offsetWidth + 10), behavior });
-}
+const GAP = 10;
 function BannerStrip({ banners }: { banners: Banner[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
   const many = banners.length > 1;
+  const step = () => ((ref.current?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0) + GAP;
 
-  // รู้ว่าแบนเนอร์ไหนอยู่ตรงกลาง (ทั้งจากเลื่อนเองและผู้ใช้ปัด)
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || !many) return;
+    let settle: ReturnType<typeof setTimeout>;
     const onScroll = () => {
-      const w = (el.firstElementChild as HTMLElement | null)?.offsetWidth ?? el.clientWidth;
-      setActive(Math.round(el.scrollLeft / (w + 10)));
+      const w = step();
+      if (!w) return;
+      const i = Math.round(el.scrollLeft / w);
+      setActive(i % banners.length);
+      // ถึงสำเนาท้ายแถบแล้ว (หยุดเลื่อน) → กระโดดกลับอันแรกเงียบ ๆ
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        if (Math.round(el.scrollLeft / w) >= banners.length) el.scrollTo({ left: el.scrollLeft - banners.length * w, behavior: "auto" });
+      }, 120);
     };
     el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
-  }, []);
+    return () => {
+      clearTimeout(settle);
+      el.removeEventListener("scroll", onScroll);
+    };
+  }, [many, banners.length]);
 
   useEffect(() => {
     if (!many || paused) return;
@@ -209,14 +219,16 @@ function BannerStrip({ banners }: { banners: Banner[] }) {
     const timer = setInterval(() => {
       const el = ref.current;
       if (!el || document.hidden) return;
-      const next = (active + 1) % banners.length;
-      // วนกลับแบนเนอร์แรกแบบกระโดด ไม่เลื่อนย้อนยาว
-      scrollToBanner(el, next, reduce || next === 0 ? "auto" : "smooth");
+      const w = step();
+      const i = Math.round(el.scrollLeft / w);
+      el.scrollTo({ left: (i + 1) * w, behavior: reduce ? "auto" : "smooth" });
     }, AUTOPLAY_MS);
     return () => clearInterval(timer);
-  }, [many, paused, active, banners.length]);
+  }, [many, paused]);
 
-  const go = (i: number) => ref.current && scrollToBanner(ref.current, i, "smooth");
+  const go = (i: number) => ref.current?.scrollTo({ left: i * step(), behavior: "smooth" });
+  // สำเนาแบนเนอร์แรกต่อท้าย (เฉพาะตอนมีหลายอัน) ใช้ทำให้วนต่อเนื่อง
+  const slides = many ? [...banners, banners[0]] : banners;
 
   return (
     <div className="stack" style={{ gap: 8 }}>
@@ -233,12 +245,22 @@ function BannerStrip({ banners }: { banners: Banner[] }) {
         onFocus={() => setPaused(true)}
         onBlur={() => setPaused(false)}
       >
-        {banners.map((b, i) => (
-          <Link key={b.id} href={`/s/${b.shop_id}`} className="banner" aria-label={`โฆษณา ${b.shop_name} (${i + 1} จาก ${banners.length})`}>
-            <img src={b.image_url} alt="" loading={i === 0 ? "eager" : "lazy"} />
-            <span className="ad-tag banner-tag">โฆษณา</span>
-          </Link>
-        ))}
+        {slides.map((b, i) => {
+          const clone = i === banners.length;
+          return (
+            <Link
+              key={clone ? `${b.id}-loop` : b.id}
+              href={`/s/${b.shop_id}`}
+              className="banner"
+              aria-label={`โฆษณา ${b.shop_name} (${(i % banners.length) + 1} จาก ${banners.length})`}
+              aria-hidden={clone || undefined}
+              tabIndex={clone ? -1 : undefined}
+            >
+              <img src={b.image_url} alt="" loading={i === 0 ? "eager" : "lazy"} />
+              <span className="ad-tag banner-tag">โฆษณา</span>
+            </Link>
+          );
+        })}
       </div>
       {many && (
         <div className="banner-dots" role="group" aria-label="เลือกแบนเนอร์">
