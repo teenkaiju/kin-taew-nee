@@ -4,6 +4,7 @@ import { compressImage } from "@/lib/image.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import type { OptGroup } from "@shared/menu.ts";
 import { OptionsEditor } from "@/features/shop/components/OptionsEditor.tsx";
+import { t } from "@/lib/i18n.ts";
 
 type Item = { id: string; name: string; price: number; available: number; category_id: string | null; image_url: string | null; options: OptGroup[] };
 type Cat = { id: string; name: string };
@@ -60,17 +61,17 @@ export default function MenuPage() {
 
   return (
     <div className="stack" style={{ gap: 16 }}>
-      <h1 style={{ fontSize: 26 }}>เมนูและของหมด</h1>
+      <h1 style={{ fontSize: 26 }}>{t("เมนูและของหมด")}</h1>
       <ErrorBox message={error} />
       <div className="grid">
         <form className="card stack" onSubmit={addItem}>
-          <h2>เพิ่มเมนู</h2>
+          <h2>{t("เพิ่มเมนู")}</h2>
           <label className="field">
-            ชื่อเมนู
+            {t("ชื่อเมนู")}
             <input className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </label>
           <label className="field">
-            ราคา (บาท)
+            {t("ราคา (บาท)")}
             <input
               className="input"
               required
@@ -83,9 +84,9 @@ export default function MenuPage() {
             />
           </label>
           <label className="field">
-            หมวด
+            {t("หมวด")}
             <select className="input" value={form.category_id} onChange={(e) => setForm({ ...form, category_id: e.target.value })}>
-              <option value="">ไม่ระบุ</option>
+              <option value="">{t("ไม่ระบุ")}</option>
               {cats.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -93,12 +94,12 @@ export default function MenuPage() {
               ))}
             </select>
           </label>
-          <button className="btn primary">เพิ่มเมนู</button>
+          <button className="btn primary">{t("เพิ่มเมนู")}</button>
         </form>
         <form className="card stack" onSubmit={addCat}>
-          <h2>หมวดเมนู</h2>
+          <h2>{t("หมวดเมนู")}</h2>
           <div className="chips">
-            {cats.length === 0 && <span className="small muted">ยังไม่มีหมวด</span>}
+            {cats.length === 0 && <span className="small muted">{t("ยังไม่มีหมวด")}</span>}
             {cats.map((c) => (
               <span key={c.id} className="tag">
                 {c.name}
@@ -106,10 +107,10 @@ export default function MenuPage() {
             ))}
           </div>
           <label className="field">
-            ชื่อหมวดใหม่
-            <input className="input" required value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="เช่น เครื่องดื่ม" />
+            {t("ชื่อหมวดใหม่")}
+            <input className="input" required value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder={t("เช่น เครื่องดื่ม")} />
           </label>
-          <button className="btn">เพิ่มหมวด</button>
+          <button className="btn">{t("เพิ่มหมวด")}</button>
         </form>
       </div>
       {editing && items?.find((i) => i.id === editing) && (
@@ -127,17 +128,17 @@ export default function MenuPage() {
       {!items ? (
         <Loading />
       ) : items.length === 0 ? (
-        <div className="empty">ยังไม่มีเมนู เพิ่มเมนูแรกด้านบน</div>
+        <div className="empty">{t("ยังไม่มีเมนู เพิ่มเมนูแรกด้านบน")}</div>
       ) : (
         <div className="scroll-x">
           <table className="tbl" style={{ minWidth: 560 }}>
             <thead>
               <tr>
-                <th>รูป</th>
-                <th>เมนู</th>
-                <th>ราคา</th>
-                <th>หมวด</th>
-                <th>สถานะ</th>
+                <th>{t("รูป")}</th>
+                <th>{t("เมนู")}</th>
+                <th>{t("ราคา")}</th>
+                <th>{t("หมวด")}</th>
+                <th>{t("สถานะ")}</th>
                 <th />
               </tr>
             </thead>
@@ -148,13 +149,13 @@ export default function MenuPage() {
                     <label
                       className="item-img img-pick"
                       style={{ display: "flex", alignItems: "center", justifyContent: "center" }}
-                      title={`เปลี่ยนรูป ${i.name}`}
+                      title={t("เปลี่ยนรูป {0}", { 0: i.name })}
                     >
-                      {i.image_url ? <img src={i.image_url} alt={i.name} /> : <span className="small muted">+ รูป</span>}
+                      {i.image_url ? <img src={i.image_url} alt={i.name} /> : <span className="small muted">{t("+ รูป")}</span>}
                       <input
                         type="file"
                         accept="image/*"
-                        aria-label={`เพิ่มรูป ${i.name}`}
+                        aria-label={t("เพิ่มรูป {0}", { 0: i.name })}
                         onChange={(e) => {
                           const f = e.target.files?.[0];
                           if (f) run(async () => upload(`/shop/menu/items/${i.id}/image`, await compressImage(f, 800)));
@@ -178,27 +179,30 @@ export default function MenuPage() {
                       style={{ border: 0, cursor: "pointer", minHeight: 36, background: i.available ? undefined : "var(--line-soft)" }}
                       onClick={() => run(() => api(`/shop/menu/items/${i.id}`, { method: "PATCH", json: { available: !i.available } }))}
                     >
-                      {i.available ? "มีขาย · กดเมื่อหมด" : "หมด · กดเพื่อเปิดขาย"}
+                      {i.available ? t("มีขาย · กดเมื่อหมด") : t("หมด · กดเพื่อเปิดขาย")}
                     </button>
                   </td>
                   <td style={{ textAlign: "right" }}>
                     <button
                       className="btn sm"
                       onClick={() => {
-                        const p = prompt(`ราคาใหม่ของ ${i.name} (บาท)`, String(i.price / 100));
+                        const p = prompt(t("ราคาใหม่ของ {0} (บาท)", { 0: i.name }), String(i.price / 100));
                         if (p) run(() => api(`/shop/menu/items/${i.id}`, { method: "PATCH", json: { price: Math.round(Number(p) * 100) } }));
                       }}
                     >
-                      แก้ราคา
+                      {t("แก้ราคา")}
                     </button>{" "}
                     <button className="btn sm" onClick={() => setEditing(i.id)}>
-                      ตัวเลือก{i.options.length ? ` (${i.options.length})` : ""}
+                      {t("ตัวเลือก")}
+                      {i.options.length ? ` (${i.options.length})` : ""}
                     </button>{" "}
                     <button
                       className="btn sm danger"
-                      onClick={() => confirm(`ลบ ${i.name}?`) && run(() => api(`/shop/menu/items/${i.id}`, { method: "PATCH", json: { deleted: true } }))}
+                      onClick={() =>
+                        confirm(t("ลบ {0}?", { 0: i.name })) && run(() => api(`/shop/menu/items/${i.id}`, { method: "PATCH", json: { deleted: true } }))
+                      }
                     >
-                      ลบ
+                      {t("ลบ")}
                     </button>
                   </td>
                 </tr>

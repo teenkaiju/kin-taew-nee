@@ -27,7 +27,11 @@ function syncDocument() {
   if (typeof document === "undefined") return;
   document.documentElement.lang = lang;
   // ให้ service worker รู้ภาษา (ใช้เลือกข้อความแจ้งเตือน)
-  if (typeof caches !== "undefined") caches.open("ktn-meta").then((c) => c.put("/__lang", new Response(lang))).catch(() => {});
+  if (typeof caches !== "undefined")
+    caches
+      .open("ktn-meta")
+      .then((c) => c.put("/__lang", new Response(lang)))
+      .catch(() => {});
 }
 
 export const getLang = () => lang;
@@ -52,15 +56,31 @@ export function useLang(): Lang {
   return v;
 }
 
-const fill = (s: string, vars?: Record<string, string | number>) => (vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s);
+type Vars = Record<string, string | number | null | undefined>;
+const fill = (s: string, vars?: Vars) => (vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k] ?? "") : m)) : s);
 
-export function t(th: string, vars?: Record<string, string | number>): string {
+export function t(th: string, vars?: Vars): string {
   if (lang === "en") {
     const en = EN[th];
     if (en !== undefined) return fill(en, vars);
     if (import.meta.env?.DEV && /[฀-๿]/.test(th)) console.debug("[i18n] missing:", th);
   }
   return fill(th, vars);
+}
+
+/**
+ * ตารางข้อความระดับโมดูล (เช่น STATUS_TH) — แปลตอนอ่าน ไม่ใช่ตอนสร้าง จึงเปลี่ยนภาษาได้ทันที
+ * ใช้ได้กับ object/array ซ้อนกัน: ค่าที่เป็นข้อความผ่าน t() ทุกครั้งที่อ่าน
+ */
+export function translated<T extends object>(table: T): T {
+  return new Proxy(table, {
+    get(target, key, receiver) {
+      const v = Reflect.get(target, key, receiver);
+      if (typeof v === "string") return t(v);
+      if (v && typeof v === "object") return translated(v);
+      return v;
+    },
+  });
 }
 
 /** locale สำหรับตัวเลข/วันที่ */

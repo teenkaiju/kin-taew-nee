@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n.ts";
 /**
  * อ่าน QR บนรูปสลิปในเครื่องลูกค้า (เซิร์ฟเวอร์ตรวจ CRC และกันซ้ำอีกชั้น)
  * ใช้ BarcodeDetector ของเบราว์เซอร์ก่อน (Android/Chrome) ถ้าไม่มีค่อยโหลด jsQR (แยกไฟล์ โหลดเมื่อจำเป็น, ไม่พึ่ง CDN ภายนอก)
@@ -64,6 +65,6 @@ export async function uploadSlip<T = unknown>(path: string, file: File): Promise
   if (qr) form.append("qr", qr);
   const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin" });
   const body = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new Error(body.error ?? "ส่งสลิปไม่สำเร็จ");
+  if (!res.ok) throw new Error(body.error ?? t("ส่งสลิปไม่สำเร็จ"));
   return body as T;
 }

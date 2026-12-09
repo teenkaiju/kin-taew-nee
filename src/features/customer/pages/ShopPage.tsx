@@ -9,7 +9,7 @@ import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import { Stars } from "@/components/Stars.tsx";
 import { MapView } from "@/components/MapPicker.tsx";
 import { DAY_EN, DAY_TH, bkkClock, slotsText, type Hours } from "@shared/hours.ts";
-import { getLang, t } from "@/lib/i18n.ts";
+import { getLang, t, locale } from "@/lib/i18n.ts";
 
 export type MenuItem = {
   id: string;
@@ -81,7 +81,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   if (error)
     return (
       <div className="phone">
-        <BackBar href="/" title="ร้าน" />
+        <BackBar href="/" title={t("ร้าน")} />
         <div className="phone-body">
           <ErrorBox message={error} />
         </div>
@@ -96,7 +96,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   const priceText = (it: MenuItem) => {
     const g = it.options?.[0];
     if (g && g.min >= 1 && g.max === 1 && g.choices.length <= 3) return g.choices.map((c) => `${c.name} ${baht(it.price + c.price)}`).join(" · ");
-    return hasOpts(it) ? `เริ่มต้น ${baht(it.price)}` : baht(it.price);
+    return hasOpts(it) ? t("เริ่มต้น {0}", { 0: baht(it.price) }) : baht(it.price);
   };
   const dist = distanceTo(myLoc, shop);
   const mapUrl = shop.lat != null && shop.lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${shop.lat},${shop.lng}` : null;
@@ -104,8 +104,8 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   return (
     <div className="phone">
       <div className="cover-wrap">
-        <div className="cover">{shop.image_url ? <img src={shop.image_url} alt={`รูปร้าน ${shop.name}`} /> : shop.name.slice(0, 1)}</div>
-        <Link href="/" className="back" aria-label="กลับ">
+        <div className="cover">{shop.image_url ? <img src={shop.image_url} alt={t("รูปร้าน {0}", { 0: shop.name })} /> : shop.name.slice(0, 1)}</div>
+        <Link href="/" className="back" aria-label={t("กลับ")}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" />
           </svg>
@@ -120,35 +120,37 @@ export default function ShopPage({ shopId }: { shopId: string }) {
               href={mapUrl}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label={`นำทางไปร้าน ${shop.name}${dist ? ` ระยะ ${dist.text}` : ""} (เปิด Google Maps)`}
+              aria-label={t("นำทางไปร้าน {0}{1} (เปิด Google Maps)", { 0: shop.name, 1: dist ? ` ระยะ ${dist.text}` : "" })}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M3 11l18-8-8 18-2-8-8-2z" />
               </svg>
-              นำทาง{dist ? ` · ${dist.text}` : ""}
+
+              {t("นำทาง")}
+              {dist ? ` · ${dist.text}` : ""}
             </a>
           )}
         </div>
         <span className="small" style={{ color: shop.is_open ? "var(--ok)" : "var(--bad)" }}>
-          {shop.is_open ? `เปิดอยู่ · ทำ ${shop.prep_minutes} นาที` : "ปิดอยู่ · สั่งไม่ได้ตอนนี้"}
+          {shop.is_open ? t("เปิดอยู่ · ทำ {0} นาที", { 0: shop.prep_minutes }) : t("ปิดอยู่ · สั่งไม่ได้ตอนนี้")}
           {shop.hours.auto && <span className="muted"> · {todayHours(shop.hours)}</span>}
         </span>
         {shop.rating != null && (
           <a href="#reviews" className="row small" style={{ gap: 6, color: "var(--ink-2)" }}>
-            <Stars value={shop.rating} /> {shop.rating.toFixed(1)} ({shop.rating_count} รีวิว)
+            <Stars value={shop.rating} /> {shop.rating.toFixed(1)} ({shop.rating_count} {t("รีวิว)")}
           </a>
         )}
         <div className="row wrap" style={{ gap: 6 }}>
-          {shop.methods.pickup && <span className="tag">รับที่ร้าน</span>}
-          {shop.methods.delivery && <span className="tag">ร้านส่ง</span>}
-          {shop.methods.dinein && <span className="tag">กินที่ร้าน</span>}
+          {shop.methods.pickup && <span className="tag">{t("รับที่ร้าน")}</span>}
+          {shop.methods.delivery && <span className="tag">{t("ร้านส่ง")}</span>}
+          {shop.methods.dinein && <span className="tag">{t("กินที่ร้าน")}</span>}
         </div>
         {shop.methods.delivery && shop.delivery_summary && <span className="small price">{shop.delivery_summary}</span>}
       </div>
       {categories.length > 0 && (
-        <div className="underline-tabs" role="tablist" aria-label="หมวดเมนู">
+        <div className="underline-tabs" role="tablist" aria-label={t("หมวดเมนู")}>
           <button role="tab" aria-selected={cat === "all"} className={cat === "all" ? "on" : ""} onClick={() => setCat("all")}>
-            ทั้งหมด
+            {t("ทั้งหมด")}
           </button>
           {categories.map((c) => (
             <button key={c.id} role="tab" aria-selected={cat === c.id} className={cat === c.id ? "on" : ""} onClick={() => setCat(c.id)}>
@@ -158,7 +160,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
         </div>
       )}
       <div style={{ padding: "0 16px", flex: 1 }}>
-        {shown.length === 0 && <div className="empty">ร้านยังไม่มีเมนู</div>}
+        {shown.length === 0 && <div className="empty">{t("ร้านยังไม่มีเมนู")}</div>}
         {shown.map((it) => {
           const q = qtyOf(it.id);
           return (
@@ -177,25 +179,29 @@ export default function ShopPage({ shopId }: { shopId: string }) {
               </div>
               {!it.available ? (
                 <span className="badge" style={{ background: "var(--line-soft)", color: "#4b5563" }}>
-                  หมดแล้ว
+                  {t("หมดแล้ว")}
                 </span>
               ) : (
                 <>
-                  {q > 0 && hasOpts(it) && <span className="in-cart">{q} ในตะกร้า</span>}
+                  {q > 0 && hasOpts(it) && (
+                    <span className="in-cart">
+                      {q} {t("ในตะกร้า")}
+                    </span>
+                  )}
                   {q > 0 && !hasOpts(it) && (
                     <button
                       className="in-cart"
                       style={{ border: 0, background: "none", cursor: "pointer" }}
                       onClick={() => add(it.id, -1)}
-                      aria-label={`ลด ${it.name} (มี ${q} ในตะกร้า)`}
+                      aria-label={t("ลด {0} (มี {1} ในตะกร้า)", { 0: it.name, 1: q })}
                     >
-                      {q} ในตะกร้า −
+                      {q} {t("ในตะกร้า −")}
                     </button>
                   )}
                   <button
                     className={`round-add${q > 0 ? "" : " ghost"}`}
                     style={{ width: 44, height: 44, borderRadius: 22 }}
-                    aria-label={`เพิ่ม ${it.name}`}
+                    aria-label={t("เพิ่ม {0}", { 0: it.name })}
                     onClick={() => (hasOpts(it) ? setOpen(it) : add(it.id, 1))}
                     disabled={!shop.is_open}
                   >
@@ -209,7 +215,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
         {shop.hours.auto && <HoursTable hours={shop.hours} />}
         {shop.lat != null && shop.lng != null && (
           <section className="stack" style={{ gap: 8, padding: "16px 0" }}>
-            <h2 style={{ fontSize: 17 }}>ที่ตั้งร้าน</h2>
+            <h2 style={{ fontSize: 17 }}>{t("ที่ตั้งร้าน")}</h2>
             <MapView point={{ lat: shop.lat, lng: shop.lng }} />
           </section>
         )}
@@ -231,7 +237,9 @@ export default function ShopPage({ shopId }: { shopId: string }) {
       {count > 0 && (
         <div className="bottom-bar">
           <Link href={`/s/${shopId}/checkout`} className="btn primary block" style={{ justifyContent: "space-between", padding: "0 16px" }}>
-            <span>ดูตะกร้า · {count} รายการ</span>
+            <span>
+              {t("ดูตะกร้า ·")} {count} {t("รายการ")}
+            </span>
             <span>{baht(total)}</span>
           </Link>
         </div>
@@ -251,7 +259,7 @@ function HoursTable({ hours }: { hours: Hours }) {
   const order = [1, 2, 3, 4, 5, 6, 0];
   return (
     <section className="stack" style={{ gap: 4, padding: "16px 0 0" }}>
-      <h2 style={{ fontSize: 17 }}>เวลาเปิดร้าน</h2>
+      <h2 style={{ fontSize: 17 }}>{t("เวลาเปิดร้าน")}</h2>
       {order.map((d) => (
         <div key={d} className="row between small">
           <span>{names[d]}</span>
@@ -272,20 +280,23 @@ function Reviews({ shopId, count }: { shopId: string; count: number }) {
   if (!count) return null;
   return (
     <section id="reviews" className="stack" style={{ gap: 10, padding: "16px 0 24px" }}>
-      <h2 style={{ fontSize: 17 }}>รีวิว ({count})</h2>
+      <h2 style={{ fontSize: 17 }}>
+        {t("รีวิว (")}
+        {count})
+      </h2>
       {!list && <Loading />}
       {list?.map((r, i) => (
         <div key={i} className="stack" style={{ gap: 4, paddingBottom: 10, borderBottom: "1px solid var(--line-soft)" }}>
           <div className="row between">
             <Stars value={r.rating} />
             <span className="small muted">
-              {r.name} · {new Date(r.created_at * 1000).toLocaleDateString(getLang() === "en" ? "en-GB" : "th-TH", { day: "numeric", month: "short" })}
+              {r.name} · {new Date(r.created_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" })}
             </span>
           </div>
           {r.body && <span>{r.body}</span>}
           {r.reply && (
             <span className="small" style={{ background: "var(--bg-soft)", padding: "6px 10px", borderRadius: 8 }}>
-              <b>ร้านตอบ:</b> {r.reply}
+              <b>{t("ร้านตอบ:")}</b> {r.reply}
             </span>
           )}
         </div>

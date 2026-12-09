@@ -95,7 +95,11 @@ export function MapPicker({ value, onChange, height = 260 }: { value: LatLng | n
           {locating ? t("กำลังหาตำแหน่ง…") : t("ใช้ตำแหน่งปัจจุบัน")}
         </button>
       </div>
-      {error && <div className="small" style={{ color: "var(--bad)" }}>{error}</div>}
+      {error && (
+        <div className="small" style={{ color: "var(--bad)" }}>
+          {error}
+        </div>
+      )}
     </div>
   );
 }

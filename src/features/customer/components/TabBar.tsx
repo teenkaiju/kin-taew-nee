@@ -1,5 +1,6 @@
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
+import { t } from "@/lib/i18n.ts";
 
 export function TabBar({ active }: { active: "home" | "orders" | "account" }) {
   const { me } = useSession();
@@ -9,10 +10,10 @@ export function TabBar({ active }: { active: "home" | "orders" | "account" }) {
     </Link>
   );
   return (
-    <nav className="tabbar" aria-label="เมนูหลัก">
-      {tab("home", "/", "หน้าแรก")}
-      {tab("orders", me?.user ? "/orders" : "/login?next=/orders", "ออเดอร์ของฉัน")}
-      {tab("account", me?.user ? "/account" : "/login?next=/account", "บัญชี")}
+    <nav className="tabbar" aria-label={t("เมนูหลัก")}>
+      {tab("home", "/", t("หน้าแรก"))}
+      {tab("orders", me?.user ? "/orders" : "/login?next=/orders", t("ออเดอร์ของฉัน"))}
+      {tab("account", me?.user ? "/account" : "/login?next=/account", t("บัญชี"))}
     </nav>
   );
 }

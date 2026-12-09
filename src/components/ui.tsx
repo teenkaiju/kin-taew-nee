@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { Link } from "@/app/router.tsx";
+import { t } from "@/lib/i18n.ts";
 
 export function BackBar({ href, title, right }: { href: string; title: ReactNode; right?: ReactNode }) {
   return (
     <div className="topbar">
-      <Link href={href} className="icon-btn" aria-label="กลับ">
+      <Link href={href} className="icon-btn" aria-label={t("กลับ")}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <path d="M15 5l-7 7 7 7" />
         </svg>
@@ -17,13 +18,14 @@ export function BackBar({ href, title, right }: { href: string; title: ReactNode
 }
 
 export function Loading() {
-  return <div className="empty">กำลังโหลด…</div>;
+  return <div className="empty">{t("กำลังโหลด…")}</div>;
 }
 
+/** ข้อความ error (ข้อความจากเซิร์ฟเวอร์เป็นภาษาไทย แปลผ่านพจนานุกรมได้) */
 export function ErrorBox({ message }: { message: string | null }) {
   return message ? (
     <div className="error" role="alert">
-      {message}
+      {t(message)}
     </div>
   ) : null;
 }

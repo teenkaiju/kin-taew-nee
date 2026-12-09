@@ -28,7 +28,7 @@ export function PushCard({ purpose, compact = false }: { purpose: string; compac
         <strong>{state === "on" ? t("เปิดแจ้งเตือนแล้ว") : t("เปิดแจ้งเตือนบนมือถือ")}</strong>
         <span className="small muted">
           {state === "needs-install"
-            ? t("iPhone: กดปุ่มแชร์ แล้วเลือก \"เพิ่มไปยังหน้าจอโฮม\" ก่อน จากนั้นเปิดแอปจากไอคอน")
+            ? t('iPhone: กดปุ่มแชร์ แล้วเลือก "เพิ่มไปยังหน้าจอโฮม" ก่อน จากนั้นเปิดแอปจากไอคอน')
             : state === "blocked"
               ? t("เบราว์เซอร์บล็อกแจ้งเตือนไว้ เปิดได้ที่ตั้งค่าเว็บไซต์ของเบราว์เซอร์")
               : state === "unavailable"

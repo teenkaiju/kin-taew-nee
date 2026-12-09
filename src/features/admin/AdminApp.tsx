@@ -6,6 +6,7 @@ import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { DeskLayout } from "@/features/shop/ShopApp.tsx";
 import DisputesPage from "./pages/DisputesPage.tsx";
 import BillingPage from "./pages/BillingPage.tsx";
+import { t } from "@/lib/i18n.ts";
 
 type PendingShop = {
   id: string;
@@ -48,10 +49,10 @@ export default function AdminApp({ path }: { path: string }) {
   if (me.user?.role !== "admin")
     return (
       <div className="phone" style={{ padding: 24, justifyContent: "center", textAlign: "center", gap: 12 }}>
-        <h1>สำหรับแอดมินเท่านั้น</h1>
+        <h1>{t("สำหรับแอดมินเท่านั้น")}</h1>
         {!me.user && (
           <Link href="/login?next=/admin" className="btn primary">
-            เข้าสู่ระบบ
+            {t("เข้าสู่ระบบ")}
           </Link>
         )}
       </div>
@@ -67,23 +68,23 @@ export default function AdminApp({ path }: { path: string }) {
   }
 
   const STATS: [string, string][] = [
-    ["shops_active", "ร้านที่อนุมัติแล้ว"],
-    ["shops_pending", "ร้านรออนุมัติ"],
-    ["orders_paid", "ออเดอร์ที่จ่ายแล้ว"],
-    ["orders_completed", "ออเดอร์สำเร็จ"],
-    ["refunds_open", "เรื่องคืนเงินค้าง"],
-    ["disputes_open", "เรื่องร้องเรียนรอตัดสิน"],
-    ["users", "ผู้ใช้ทั้งหมด"],
+    ["shops_active", t("ร้านที่อนุมัติแล้ว")],
+    ["shops_pending", t("ร้านรออนุมัติ")],
+    ["orders_paid", t("ออเดอร์ที่จ่ายแล้ว")],
+    ["orders_completed", t("ออเดอร์สำเร็จ")],
+    ["refunds_open", t("เรื่องคืนเงินค้าง")],
+    ["disputes_open", t("เรื่องร้องเรียนรอตัดสิน")],
+    ["users", t("ผู้ใช้ทั้งหมด")],
   ];
 
   return (
     <DeskLayout
-      title="เจ้าของเว็บ"
-      sub="เจ้าของเว็บ"
+      title={t("เจ้าของเว็บ")}
+      sub={t("เจ้าของเว็บ")}
       nav={[
-        ["/admin", "ภาพรวม + อนุมัติร้าน"],
-        ["/admin/disputes", `เรื่องร้องเรียนและธง${stats?.disputes_open ? ` (${stats.disputes_open})` : ""}`],
-        ["/admin/billing", `Token และค่าแพลตฟอร์ม${stats?.topups_pending ? ` (${stats.topups_pending})` : ""}`],
+        ["/admin", t("ภาพรวม + อนุมัติร้าน")],
+        ["/admin/disputes", t("เรื่องร้องเรียนและธง{0}", { 0: stats?.disputes_open ? ` (${stats.disputes_open})` : "" })],
+        ["/admin/billing", t("Token และค่าแพลตฟอร์ม{0}", { 0: stats?.topups_pending ? ` (${stats.topups_pending})` : "" })],
       ]}
       path={path}
     >
@@ -94,7 +95,7 @@ export default function AdminApp({ path }: { path: string }) {
   function overview() {
     return (
       <>
-        <h1 style={{ fontSize: 26 }}>ภาพรวมแพลตฟอร์ม</h1>
+        <h1 style={{ fontSize: 26 }}>{t("ภาพรวมแพลตฟอร์ม")}</h1>
         <ErrorBox message={error} />
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
           {STATS.map(([k, label]) => (
@@ -104,51 +105,51 @@ export default function AdminApp({ path }: { path: string }) {
             </div>
           ))}
         </div>
-        <h2>ร้านรออนุมัติ</h2>
+        <h2>{t("ร้านรออนุมัติ")}</h2>
         {!shops && <Loading />}
-        {shops?.length === 0 && <div className="empty">ไม่มีร้านรออนุมัติ</div>}
+        {shops?.length === 0 && <div className="empty">{t("ไม่มีร้านรออนุมัติ")}</div>}
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
           {shops?.map((s) => (
             <section key={s.id} className="card stack">
               <h2>{s.name}</h2>
               <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10 }}>
                 <div>
-                  <div className="small muted">เจ้าของ</div>
+                  <div className="small muted">{t("เจ้าของ")}</div>
                   {s.owner_name} · {s.owner_email}
                 </div>
                 <div>
-                  <div className="small muted">เบอร์โทร</div>
+                  <div className="small muted">{t("เบอร์โทร")}</div>
                   {s.phone || "-"}
                 </div>
                 <div>
-                  <div className="small muted">เมนูที่ลงไว้</div>
-                  {s.menu_count} รายการ
+                  <div className="small muted">{t("เมนูที่ลงไว้")}</div>
+                  {s.menu_count} {t("รายการ")}
                 </div>
                 <div>
-                  <div className="small muted">ตำแหน่งร้าน</div>
+                  <div className="small muted">{t("ตำแหน่งร้าน")}</div>
                   {s.lat != null ? (
                     <a href={`https://www.google.com/maps?q=${s.lat},${s.lng}`} target="_blank" rel="noreferrer">
-                      ดูแผนที่
+                      {t("ดูแผนที่")}
                     </a>
                   ) : (
-                    "ยังไม่ตั้ง"
+                    t("ยังไม่ตั้ง")
                   )}
                 </div>
               </div>
-              <div className="notice">เช็กก่อนอนุมัติ: ชื่อบัญชีพร้อมเพย์ตรงกับเจ้าของร้าน · ตำแหน่งอยู่แถว มจพ · เมนูและราคาครบ</div>
+              <div className="notice">{t("เช็กก่อนอนุมัติ: ชื่อบัญชีพร้อมเพย์ตรงกับเจ้าของร้าน · ตำแหน่งอยู่แถว มจพ · เมนูและราคาครบ")}</div>
               <label className="field">
-                หมายเหตุถึงร้าน (ถ้าขอแก้ไข)
+                {t("หมายเหตุถึงร้าน (ถ้าขอแก้ไข)")}
                 <input className="input" value={note[s.id] ?? ""} onChange={(e) => setNote({ ...note, [s.id]: e.target.value })} />
               </label>
               <div className="row wrap">
                 <button className="btn primary" onClick={() => decide(s.id, "approve")}>
-                  อนุมัติร้าน
+                  {t("อนุมัติร้าน")}
                 </button>
                 <button className="btn" onClick={() => decide(s.id, "changes")}>
-                  ขอให้แก้ไข
+                  {t("ขอให้แก้ไข")}
                 </button>
                 <button className="btn danger" onClick={() => decide(s.id, "reject")}>
-                  ไม่อนุมัติ
+                  {t("ไม่อนุมัติ")}
                 </button>
               </div>
             </section>

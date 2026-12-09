@@ -17,12 +17,12 @@ export function HoursEditor({ value, onChange }: { value: Hours; onChange: (h: H
 
   return (
     <section className="card stack" style={{ gap: 8 }}>
-      <h2>เวลาเปิด-ปิดร้าน</h2>
+      <h2>{t("เวลาเปิด-ปิดร้าน")}</h2>
       <label className="check">
         <input type="checkbox" checked={value.auto} onChange={(e) => onChange({ ...value, auto: e.target.checked })} />
         <span className="stack" style={{ gap: 0 }}>
-          <span>เปิด-ปิดร้านอัตโนมัติตามเวลา</span>
-          <span className="small muted">ปิดอยู่ = ร้านกดเปิด/ปิดเองที่หน้าออเดอร์ตามเดิม</span>
+          <span>{t("เปิด-ปิดร้านอัตโนมัติตามเวลา")}</span>
+          <span className="small muted">{t("ปิดอยู่ = ร้านกดเปิด/ปิดเองที่หน้าออเดอร์ตามเดิม")}</span>
         </span>
       </label>
       <div style={{ opacity: value.auto ? 1 : 0.55 }}>
@@ -56,10 +56,21 @@ export function HoursEditor({ value, onChange }: { value: Hours; onChange: (h: H
                       type="time"
                       value={toInput(s[1])}
                       aria-label={t("{day} เวลาปิด", { day: names[d] })}
-                      onChange={(e) => setDay(d, slots.map((x, j) => (j === i ? [x[0], toMin(e.target.value) === 1439 ? 1440 : toMin(e.target.value)] : x)) as Slot[])}
+                      onChange={(e) =>
+                        setDay(d, slots.map((x, j) => (j === i ? [x[0], toMin(e.target.value) === 1439 ? 1440 : toMin(e.target.value)] : x)) as Slot[])
+                      }
                     />
                     {slots.length > 1 && (
-                      <button type="button" className="btn sm" onClick={() => setDay(d, slots.filter((_, j) => j !== i))}>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        onClick={() =>
+                          setDay(
+                            d,
+                            slots.filter((_, j) => j !== i)
+                          )
+                        }
+                      >
                         {t("ลบช่วง")}
                       </button>
                     )}

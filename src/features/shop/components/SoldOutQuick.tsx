@@ -25,8 +25,13 @@ export function SoldOutQuick() {
 
   return (
     <section className="card stack" style={{ gap: 8 }}>
-      <button className="row between" style={{ border: 0, background: "none", padding: 0, font: "inherit", cursor: "pointer" }} onClick={() => setOpen(!open)} aria-expanded={open}>
-        <strong>ของหมด · กดเร็ว</strong>
+      <button
+        className="row between"
+        style={{ border: 0, background: "none", padding: 0, font: "inherit", cursor: "pointer" }}
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+      >
+        <strong>{t("ของหมด · กดเร็ว")}</strong>
         <span className="small muted">{open ? t("ซ่อน") : out ? t("หมดอยู่ {n} เมนู", { n: out }) : t("เปิดดู")}</span>
       </button>
       {open && (

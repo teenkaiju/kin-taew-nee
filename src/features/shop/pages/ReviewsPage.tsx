@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { Stars } from "@/components/Stars.tsx";
-import { getLang, t } from "@/lib/i18n.ts";
+import { getLang, t, locale } from "@/lib/i18n.ts";
 
 type Review = { order_id: string; code: string; rating: number; body: string; reply: string | null; created_at: number; name: string };
 
@@ -35,7 +35,7 @@ export default function ReviewsPage() {
   return (
     <div className="stack" style={{ gap: 16, maxWidth: 760 }}>
       <div className="row between wrap">
-        <h1 style={{ fontSize: 26 }}>รีวิวจากลูกค้า</h1>
+        <h1 style={{ fontSize: 26 }}>{t("รีวิวจากลูกค้า")}</h1>
         {data.rating != null && (
           <span className="row" style={{ gap: 8 }}>
             <Stars value={data.rating} size={20} />
@@ -45,19 +45,19 @@ export default function ReviewsPage() {
         )}
       </div>
       <ErrorBox message={error} />
-      {data.reviews.length === 0 && <div className="empty">ยังไม่มีรีวิว ลูกค้ารีวิวได้หลังได้รับอาหาร</div>}
+      {data.reviews.length === 0 && <div className="empty">{t("ยังไม่มีรีวิว ลูกค้ารีวิวได้หลังได้รับอาหาร")}</div>}
       {data.reviews.map((r) => (
         <div key={r.order_id} className="card stack" style={{ gap: 6 }}>
           <div className="row between">
             <Stars value={r.rating} size={16} />
             <span className="small muted">
-              {r.name} · #{r.code} · {new Date(r.created_at * 1000).toLocaleDateString(getLang() === "en" ? "en-GB" : "th-TH")}
+              {r.name} · #{r.code} · {new Date(r.created_at * 1000).toLocaleDateString(locale())}
             </span>
           </div>
-          {r.body ? <span>{r.body}</span> : <span className="small muted">ไม่มีข้อความ</span>}
+          {r.body ? <span>{r.body}</span> : <span className="small muted">{t("ไม่มีข้อความ")}</span>}
           {r.reply ? (
             <span className="small" style={{ background: "var(--bg-soft)", padding: "6px 10px", borderRadius: 8 }}>
-              <b>ร้านตอบ:</b> {r.reply}
+              <b>{t("ร้านตอบ:")}</b> {r.reply}
             </span>
           ) : (
             <form
@@ -75,7 +75,7 @@ export default function ReviewsPage() {
                 onChange={(e) => setDraft({ ...draft, [r.order_id]: e.target.value })}
               />
               <button className="btn" disabled={!(draft[r.order_id] ?? "").trim()}>
-                ตอบ
+                {t("ตอบ")}
               </button>
             </form>
           )}

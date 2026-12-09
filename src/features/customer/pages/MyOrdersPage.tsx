@@ -4,6 +4,7 @@ import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
+import { t } from "@/lib/i18n.ts";
 
 type Row = { id: string; code: string; status: string; total: number; shop_name: string; created_at: number };
 
@@ -30,10 +31,10 @@ export default function MyOrdersPage() {
     <div className="phone">
       <div className="phone-body">
         <div className="row between">
-          <h1>ออเดอร์ของฉัน</h1>
+          <h1>{t("ออเดอร์ของฉัน")}</h1>
           {me?.user && (
             <button className="btn sm" onClick={logout}>
-              ออกจากระบบ
+              {t("ออกจากระบบ")}
             </button>
           )}
         </div>
@@ -41,7 +42,7 @@ export default function MyOrdersPage() {
         {!orders && !error && <Loading />}
         {orders?.length === 0 && (
           <div className="empty">
-            ยังไม่มีออเดอร์ · <Link href="/">เลือกร้าน</Link>
+            {t("ยังไม่มีออเดอร์ ·")} <Link href="/">{t("เลือกร้าน")}</Link>
           </div>
         )}
         <div className="stack">

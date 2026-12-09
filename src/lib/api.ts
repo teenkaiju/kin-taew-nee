@@ -1,3 +1,4 @@
+import { t, translated, locale } from "@/lib/i18n.ts";
 export class ApiError extends Error {
   status: number;
   data: any;
@@ -17,7 +18,7 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
     body: json !== undefined ? JSON.stringify(json) : rest.body,
   });
   const data: any = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.error ?? "เกิดข้อผิดพลาด", data);
+  if (!res.ok) throw new ApiError(res.status, data.error ?? t("เกิดข้อผิดพลาด"), data);
   return data as T;
 }
 
@@ -27,14 +28,16 @@ export async function upload<T = any>(path: string, file: File): Promise<T> {
   form.append("file", file);
   const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin" });
   const data: any = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.error ?? "อัปโหลดไม่สำเร็จ", data);
+  if (!res.ok) throw new ApiError(res.status, data.error ?? t("อัปโหลดไม่สำเร็จ"), data);
   return data as T;
 }
 
 /** สตางค์ → "45฿" หรือ "45.50฿" */
-export const baht = (satang: number) => `${(satang / 100).toLocaleString("th-TH", { minimumFractionDigits: satang % 100 ? 2 : 0, maximumFractionDigits: 2 })}฿`;
+export const baht = (satang: number) =>
+  `${(satang / 100).toLocaleString(locale(), { minimumFractionDigits: satang % 100 ? 2 : 0, maximumFractionDigits: 2 })}฿`;
 
-export const STATUS_TH: Record<string, string> = {
+/** ชื่อสถานะ/วิธีรับ (แปลตอนอ่านตามภาษาที่เลือก) */
+export const STATUS_TH: Record<string, string> = translated({
   pending_payment: "รอชำระเงิน",
   awaiting_slip: "QR หมดอายุ · รอแนบสลิป",
   slip_review: "รอร้านตรวจสลิป",
@@ -46,10 +49,10 @@ export const STATUS_TH: Record<string, string> = {
   completed: "เสร็จสิ้น",
   cancelled: "ยกเลิกแล้ว",
   rejected: "ร้านปฏิเสธออเดอร์",
-};
+});
 
-export const METHOD_TH: Record<string, string> = { pickup: "รับที่ร้าน", delivery: "ร้านส่ง", dinein: "กินที่ร้าน" };
+export const METHOD_TH: Record<string, string> = translated({ pickup: "รับที่ร้าน", delivery: "ร้านส่ง", dinein: "กินที่ร้าน" });
 
 export function timeTH(sec: number) {
-  return new Date(sec * 1000).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
+  return new Date(sec * 1000).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
 }

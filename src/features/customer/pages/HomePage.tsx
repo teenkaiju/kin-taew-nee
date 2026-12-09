@@ -25,7 +25,16 @@ type ShopSummary = {
   rating_count: number;
 };
 
-type MenuHit = { id: string; name: string; price: number; image_url: string | null; available: boolean; shop_id: string; shop_name: string; shop_open: boolean };
+type MenuHit = {
+  id: string;
+  name: string;
+  price: number;
+  image_url: string | null;
+  available: boolean;
+  shop_id: string;
+  shop_name: string;
+  shop_open: boolean;
+};
 
 const FILTERS = [
   ["all", "ทั้งหมด"],
@@ -83,10 +92,12 @@ export default function HomePage() {
       <div className="phone-body">
         <div className="home-head">
           <div className="stack" style={{ gap: 0 }}>
-            <span className="brand-title">กินแถวนี้</span>
-            <span className="small muted">ร้านหลัง มจพ · เปิดอยู่ {openCount} ร้าน</span>
+            <span className="brand-title">{t("กินแถวนี้")}</span>
+            <span className="small muted">
+              {t("ร้านหลัง มจพ · เปิดอยู่")} {openCount} {t("ร้าน")}
+            </span>
           </div>
-          <Link href={me?.user ? "/account" : "/login"} className="icon-circle" aria-label={me?.user ? "บัญชีของฉัน" : "เข้าสู่ระบบ"}>
+          <Link href={me?.user ? "/account" : "/login"} className="icon-circle" aria-label={me?.user ? t("บัญชีของฉัน") : t("เข้าสู่ระบบ")}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <circle cx="12" cy="8" r="4" />
               <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
@@ -98,42 +109,42 @@ export default function HomePage() {
             <circle cx="11" cy="11" r="7" />
             <path d="M20 20l-4-4" />
           </svg>
-          <input placeholder="ค้นหาร้านหรือเมนู เช่น ข้าวมันไก่" aria-label="ค้นหาร้านหรือเมนู" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input placeholder={t("ค้นหาร้านหรือเมนู เช่น ข้าวมันไก่")} aria-label={t("ค้นหาร้านหรือเมนู")} value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
-        <div className="chips" role="group" aria-label="กรองวิธีรับอาหาร">
+        <div className="chips" role="group" aria-label={t("กรองวิธีรับอาหาร")}>
           {FILTERS.map(([k, label]) => (
             <button key={k} className={`chip${filter === k ? " on" : ""}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>
-              {label}
+              {t(label)}
             </button>
           ))}
         </div>
-        <div className="cat-row" role="group" aria-label="หมวดอาหาร">
+        <div className="cat-row" role="group" aria-label={t("หมวดอาหาร")}>
           {HOME_CUISINES.map((c) => (
             <button key={c} aria-pressed={cuisine === c} onClick={() => setCuisine(cuisine === c ? null : c)}>
-              {c}
+              {t(c)}
             </button>
           ))}
         </div>
         {banners.length > 0 && !q && !cuisine && <BannerStrip banners={banners} />}
         {q.trim() && <MenuResults q={q.trim()} />}
         <div className="section-head">
-          <h2>ร้านใกล้คุณ</h2>
+          <h2>{t("ร้านใกล้คุณ")}</h2>
           {loc ? (
-            <span className="small muted">เรียงตามระยะ</span>
+            <span className="small muted">{t("เรียงตามระยะ")}</span>
           ) : (
             <button
               className="btn sm"
               style={{ border: 0, color: "var(--brand-dark)", padding: 0, height: 32 }}
               onClick={() => askLoc().catch((e) => setLocError(e.message))}
             >
-              แสดงระยะทาง
+              {t("แสดงระยะทาง")}
             </button>
           )}
         </div>
         {locError && <span className="small muted">{locError}</span>}
         <ErrorBox message={error} />
         {!shops && !error && <Loading />}
-        {shops && shown.length === 0 && <div className="empty">ยังไม่มีร้านที่ตรงกับที่ค้นหา</div>}
+        {shops && shown.length === 0 && <div className="empty">{t("ยังไม่มีร้านที่ตรงกับที่ค้นหา")}</div>}
         <div className="stack">
           {shown.map((s) => (
             <Link
@@ -149,20 +160,22 @@ export default function HomePage() {
               <div className="stack" style={{ gap: 4, minWidth: 0 }}>
                 <div className="row" style={{ gap: 6 }}>
                   <span style={{ fontSize: 15, fontWeight: 600 }}>{s.name}</span>
-                  {s.sponsored && s.is_open && <span className="ad-tag">โฆษณา</span>}
-                  {!s.is_open && <span className="ad-tag">ปิดอยู่</span>}
+                  {s.sponsored && s.is_open && <span className="ad-tag">{t("โฆษณา")}</span>}
+                  {!s.is_open && <span className="ad-tag">{t("ปิดอยู่")}</span>}
                   {s.rating != null && (
                     <span className="small" style={{ marginLeft: "auto", whiteSpace: "nowrap" }} aria-label={t("คะแนน {n} จาก 5", { n: s.rating })}>
                       <span style={{ color: "#f59e0b" }}>★</span> {s.rating.toFixed(1)}
                     </span>
                   )}
                 </div>
-                <span className="small muted">{[s.cuisine || s.description, s.dist?.text, `ทำ ${s.prep_minutes} นาที`].filter(Boolean).join(" · ")}</span>
+                <span className="small muted">
+                  {[s.cuisine ? t(s.cuisine) : s.description, s.dist?.text, t("ทำ {0} นาที", { 0: s.prep_minutes })].filter(Boolean).join(" · ")}
+                </span>
                 {s.methods.delivery && s.delivery_summary ? (
                   <span className="small price">{s.delivery_summary}</span>
                 ) : (
                   <span className="small muted">
-                    {[s.methods.pickup && "รับที่ร้าน", s.methods.delivery && "ร้านส่ง", s.methods.dinein && "กินที่ร้าน"].filter(Boolean).join(" · ")}
+                    {[s.methods.pickup && t("รับที่ร้าน"), s.methods.delivery && t("ร้านส่ง"), s.methods.dinein && t("กินที่ร้าน")].filter(Boolean).join(" · ")}
                   </span>
                 )}
               </div>
@@ -194,7 +207,10 @@ function MenuResults({ q }: { q: string }) {
   return (
     <section className="stack" style={{ gap: 6 }}>
       <div className="section-head">
-        <h2>เมนูที่ตรงกับ "{q}"</h2>
+        <h2>
+          {t('เมนูที่ตรงกับ "')}
+          {q}"
+        </h2>
         <span className="small muted">{t("{n} รายการ", { n: hits.length })}</span>
       </div>
       <div className="scroll-x" style={{ display: "flex", gap: 10, paddingBottom: 4 }}>
@@ -294,7 +310,7 @@ function BannerStrip({ banners }: { banners: Banner[] }) {
         className="banner-frame"
         role="region"
         aria-roledescription="carousel"
-        aria-label="โฆษณา"
+        aria-label={t("โฆษณา")}
         onPointerEnter={(e) => e.pointerType === "mouse" && setPaused(true)}
         onPointerLeave={(e) => e.pointerType === "mouse" && setPaused(false)}
         onFocus={() => setPaused(true)}
@@ -317,7 +333,7 @@ function BannerStrip({ banners }: { banners: Banner[] }) {
                 key={clone ? `${b.id}-loop` : b.id}
                 href={`/s/${b.shop_id}`}
                 className="banner"
-                aria-label={`โฆษณา ${b.shop_name} (${(i % n) + 1} จาก ${n})`}
+                aria-label={t("โฆษณา {0} ({1} จาก {2})", { 0: b.shop_name, 1: (i % n) + 1, 2: n })}
                 aria-hidden={clone || i !== current || undefined}
                 tabIndex={i === current && !clone ? undefined : -1}
                 draggable={false}
@@ -328,12 +344,12 @@ function BannerStrip({ banners }: { banners: Banner[] }) {
             );
           })}
         </div>
-        <span className="ad-tag banner-tag">โฆษณา</span>
+        <span className="ad-tag banner-tag">{t("โฆษณา")}</span>
       </div>
       {many && (
-        <div className="banner-dots" role="group" aria-label="เลือกแบนเนอร์">
+        <div className="banner-dots" role="group" aria-label={t("เลือกแบนเนอร์")}>
           {banners.map((b, i) => (
-            <button key={b.id} aria-label={`แบนเนอร์ ${i + 1}`} aria-current={i === current} onClick={() => go(i)} />
+            <button key={b.id} aria-label={t("แบนเนอร์ {0}", { 0: i + 1 })} aria-current={i === current} onClick={() => go(i)} />
           ))}
         </div>
       )}
