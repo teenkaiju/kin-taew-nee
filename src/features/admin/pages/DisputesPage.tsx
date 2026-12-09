@@ -7,7 +7,6 @@ type Dispute = {
   kind: "payment_not_received" | "refund_not_received";
   order_id: string;
   code: string;
-  total: number;
   status: string;
   note: string | null;
   admin_note: string | null;
@@ -20,11 +19,11 @@ type Dispute = {
   false_reports: number;
   has_slip: number;
   has_refund_slip: number | null;
-  slip_trans_ref: string | null;
-  slip_check: { qr_read: boolean; bank_code: string | null; uploaded_after_qr_expiry: boolean } | null;
+  slip_shared: number;
+  slip_check: { qr_read: boolean; uploaded_after_qr_expiry: boolean } | null;
 };
 
-type Overdue = { id: string; amount: number; deadline_at: number; code: string; shop_name: string; shop_phone: string };
+type Overdue = { id: string; deadline_at: number; code: string; shop_name: string; shop_phone: string };
 
 const KIND = { payment_not_received: "ร้านแจ้งไม่ได้รับเงิน", refund_not_received: "ลูกค้าแจ้งยังไม่ได้เงินคืน" };
 
@@ -68,7 +67,7 @@ export default function DisputesPage() {
           {overdue.map((r) => (
             <div key={r.id} className="row between wrap small">
               <span>
-                #{r.code} · {r.shop_name} · {baht(r.amount)}
+                #{r.code} · {r.shop_name}
               </span>
               {r.shop_phone && <a href={`tel:${r.shop_phone}`}>โทรหาร้าน {r.shop_phone}</a>}
             </div>
@@ -89,7 +88,7 @@ export default function DisputesPage() {
         <section key={d.id} className="card stack" style={{ gap: 12 }}>
           <div className="row between wrap">
             <strong style={{ fontSize: 17 }}>
-              #{d.code} · {baht(d.total)} · {d.shop_name}
+              #{d.code} · {d.shop_name}
             </strong>
             <span className="badge warn">{KIND[d.kind]}</span>
           </div>
@@ -98,10 +97,14 @@ export default function DisputesPage() {
               <span className="small" style={{ fontWeight: 600 }}>
                 {d.kind === "payment_not_received" ? "สลิปที่ลูกค้าแนบ" : "สลิปโอนคืนจากร้าน"}
               </span>
-              {(d.kind === "payment_not_received" ? d.has_slip : d.has_refund_slip) ? (
-                <img className="slip-img" src={`/api/orders/${d.order_id}/${d.kind === "payment_not_received" ? "slip" : "refund-slip"}`} alt="สลิป" />
-              ) : (
+              {!(d.kind === "payment_not_received" ? d.has_slip : d.has_refund_slip) ? (
                 <span className="small muted">ไม่มีรูป</span>
+              ) : d.slip_shared && show === "open" ? (
+                <img className="slip-img" src={`/api/admin/disputes/${d.id}/slip`} alt="สลิป" />
+              ) : (
+                <span className="small muted">
+                  🔒 สลิปถูกเข้ารหัส · {d.kind === "payment_not_received" ? "รอลูกค้า" : "รอร้าน"}กดยินยอมให้ดู (ดูได้เฉพาะเรื่องที่เปิดอยู่)
+                </span>
               )}
             </div>
             <div className="stack small" style={{ gap: 6 }}>
@@ -109,7 +112,7 @@ export default function DisputesPage() {
                 <>
                   <span style={{ fontWeight: 600 }}>ผลตรวจอัตโนมัติ</span>
                   <span style={{ color: d.slip_check?.qr_read ? "var(--ok)" : "var(--warn)" }}>
-                    {d.slip_check?.qr_read ? `✓ อ่าน QR บนสลิปได้ · ธนาคาร ${d.slip_check.bank_code} · ${d.slip_trans_ref}` : "! อ่าน QR บนสลิปไม่ได้"}
+                    {d.slip_check?.qr_read ? "✓ อ่าน QR บนสลิปได้ ไม่ซ้ำ" : "! อ่าน QR บนสลิปไม่ได้"}
                   </span>
                   {d.slip_check?.uploaded_after_qr_expiry && <span style={{ color: "var(--warn)" }}>! แนบหลัง QR หมดอายุ</span>}
                 </>

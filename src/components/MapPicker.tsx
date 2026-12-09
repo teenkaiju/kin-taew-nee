@@ -1,0 +1,116 @@
+/**
+ * แผนที่ MapLibre + OpenStreetMap (ข้อมูลแผนที่จาก OpenFreeMap — ฟรี ไม่ต้องมี key)
+ * - MapPicker: เลื่อนแผนที่ให้หมุดกลางจอตรงจุดที่ต้องการ (ปักจุดส่ง / ตำแหน่งร้าน)
+ * - MapView: แสดงตำแหน่งร้าน (ปุ่มนำทางยังเปิด Google Maps ตามเดิม)
+ * โหลดไลบรารีแผนที่เมื่อต้องใช้เท่านั้น ไม่ทำให้หน้าแรกช้า
+ */
+import { useEffect, useRef, useState } from "react";
+import type { LatLng } from "@shared/geo.ts";
+import { getLocation } from "@/lib/location.ts";
+import { t } from "@/lib/i18n.ts";
+
+const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
+/** มจพ. (ใช้เป็นจุดเริ่มเมื่อยังไม่มีพิกัด) */
+export const KMUTNB: LatLng = { lat: 13.8196, lng: 100.5145 };
+
+let libPromise: Promise<typeof import("maplibre-gl")> | null = null;
+function loadLib() {
+  libPromise ??= Promise.all([import("maplibre-gl"), import("maplibre-gl/dist/maplibre-gl.css")]).then(([m]) => (m as any).default ?? m);
+  return libPromise;
+}
+
+function useMap(container: React.RefObject<HTMLDivElement | null>, center: LatLng, zoom: number, interactive: boolean) {
+  const [map, setMap] = useState<import("maplibre-gl").Map | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let m: import("maplibre-gl").Map | null = null;
+    let cancelled = false;
+    loadLib()
+      .then((lib) => {
+        if (cancelled || !container.current) return;
+        m = new lib.Map({
+          container: container.current,
+          style: STYLE_URL,
+          center: [center.lng, center.lat],
+          zoom,
+          interactive,
+          attributionControl: { compact: true },
+        });
+        m.on("error", () => {});
+        setMap(m);
+      })
+      .catch(() => setFailed(true));
+    return () => {
+      cancelled = true;
+      m?.remove();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return { map, failed };
+}
+
+export function MapPicker({ value, onChange, height = 260 }: { value: LatLng | null; onChange: (p: LatLng) => void; height?: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { map, failed } = useMap(box, value ?? KMUTNB, value ? 17 : 15, true);
+  const [locating, setLocating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!map) return;
+    const done = () => {
+      const c = map.getCenter();
+      onChange({ lat: Math.round(c.lat * 1e6) / 1e6, lng: Math.round(c.lng * 1e6) / 1e6 });
+    };
+    map.on("moveend", done);
+    return () => void map.off("moveend", done);
+  }, [map, onChange]);
+
+  async function here() {
+    setLocating(true);
+    setError(null);
+    try {
+      const p = await getLocation();
+      map?.flyTo({ center: [p.lng, p.lat], zoom: 17 });
+      onChange(p);
+    } catch (e: any) {
+      setError(t(e.message));
+    } finally {
+      setLocating(false);
+    }
+  }
+
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <div className="map-box" style={{ height }}>
+        <div ref={box} className="map-canvas" aria-label={t("แผนที่ เลื่อนให้หมุดตรงจุดที่ต้องการ")} />
+        <svg className="map-pin" width="34" height="44" viewBox="0 0 24 32" aria-hidden="true">
+          <path d="M12 31s10-11.3 10-19A10 10 0 0 0 2 12c0 7.7 10 19 10 19z" fill="var(--brand)" stroke="#fff" strokeWidth="1.5" />
+          <circle cx="12" cy="12" r="3.6" fill="#fff" />
+        </svg>
+        {failed && <div className="map-fallback small muted">{t("โหลดแผนที่ไม่ได้ ใช้ปุ่มตำแหน่งปัจจุบันแทน")}</div>}
+      </div>
+      <div className="row between wrap">
+        <span className="small muted">{t("เลื่อนแผนที่ให้หมุดตรงจุด")}</span>
+        <button type="button" className="btn sm" onClick={here} disabled={locating}>
+          {locating ? t("กำลังหาตำแหน่ง…") : t("ใช้ตำแหน่งปัจจุบัน")}
+        </button>
+      </div>
+      {error && <div className="small" style={{ color: "var(--bad)" }}>{error}</div>}
+    </div>
+  );
+}
+
+export function MapView({ point, height = 160 }: { point: LatLng; height?: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { failed } = useMap(box, point, 16, false);
+  return (
+    <div className="map-box" style={{ height }}>
+      <div ref={box} className="map-canvas" aria-label={t("แผนที่ตำแหน่งร้าน")} role="img" />
+      <svg className="map-pin" width="30" height="40" viewBox="0 0 24 32" aria-hidden="true">
+        <path d="M12 31s10-11.3 10-19A10 10 0 0 0 2 12c0 7.7 10 19 10 19z" fill="var(--brand)" stroke="#fff" strokeWidth="1.5" />
+        <circle cx="12" cy="12" r="3.6" fill="#fff" />
+      </svg>
+      {failed && <div className="map-fallback small muted">{t("โหลดแผนที่ไม่ได้")}</div>}
+    </div>
+  );
+}

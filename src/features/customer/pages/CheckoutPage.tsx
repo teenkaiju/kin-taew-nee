@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
 import { parseLineKey, useCart } from "@/lib/cart.ts";
-import { getLocation } from "@/lib/location.ts";
+import { MapPicker } from "@/components/MapPicker.tsx";
 import { describeChoices } from "@shared/menu.ts";
 import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { BackBar, ErrorBox, Loading, PinIcon } from "@/components/ui.tsx";
+import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import type { ShopDetail } from "./ShopPage.tsx";
 
 type Method = "pickup" | "delivery" | "dinein";
@@ -66,14 +66,12 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [method, pin, itemsKey, shopId]);
 
-  async function pinHere() {
-    setError(null);
-    try {
-      setPin(await getLocation());
-    } catch (e: any) {
-      setError(e.message);
-    }
-  }
+  // เลื่อนแผนที่จบแต่ละครั้ง = ตั้งหมุดใหม่ (ไม่เปลี่ยนถ้าขยับไม่ถึง ~1 เมตร กันคิดราคาซ้ำ)
+  const setPinStable = useCallback(
+    (p: { lat: number; lng: number }) =>
+      setPin((prev) => (prev && Math.abs(prev.lat - p.lat) < 1e-5 && Math.abs(prev.lng - p.lng) < 1e-5 ? prev : p)),
+    []
+  );
 
   async function placeOrder() {
     if (!me?.user) return navigate(`/login?next=${encodeURIComponent(location.pathname)}`);
@@ -154,14 +152,11 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
         </div>
         {method === "delivery" && (
           <div className="stack">
-            <span className="small muted">จุดส่ง</span>
-            <button className="btn" style={{ justifyContent: "flex-start" }} onClick={pinHere}>
-              <PinIcon />
-              <span className="spacer" style={{ textAlign: "left" }}>
-                {pin ? "ปักหมุดตำแหน่งปัจจุบันแล้ว" : "ปักหมุดตำแหน่งปัจจุบัน"}
-              </span>
+            <div className="row between">
+              <span className="small muted">จุดส่ง</span>
               {quote?.distance_m != null && <span className="small muted">{(quote.distance_m / 1000).toFixed(1)} กม. จากร้าน</span>}
-            </button>
+            </div>
+            <MapPicker value={pin} onChange={setPinStable} />
             <label className="field">
               รายละเอียดจุดส่ง
               <input className="input" placeholder="เช่น หน้าตึก 81 ชั้น 1 ใส่เสื้อสีแดง" value={note} onChange={(e) => setNote(e.target.value)} />

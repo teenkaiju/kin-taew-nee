@@ -3,6 +3,7 @@ import { api } from "@/lib/api.ts";
 import { navigate, Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
+import { LangSwitch } from "@/components/LangSwitch.tsx";
 
 const ERRORS: Record<string, string> = {
   state: "เข้าสู่ระบบไม่สำเร็จ ลองใหม่อีกครั้ง",
@@ -48,6 +49,9 @@ export default function LoginPage() {
 
   return (
     <div className="phone" style={{ padding: 24, gap: 24 }}>
+      <div style={{ alignSelf: "flex-end" }}>
+        <LangSwitch />
+      </div>
       <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, textAlign: "center" }}>
         <div style={{ width: 72, height: 72, borderRadius: 20, background: "var(--brand)", display: "flex", alignItems: "center", justifyContent: "center" }}>
           <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" aria-hidden="true">
@@ -93,6 +97,9 @@ export default function LoginPage() {
           </form>
         )}
       </div>
+      <p className="small muted" style={{ textAlign: "center", margin: 0 }}>
+        เข้าสู่ระบบแปลว่ายอมรับ <Link href="/terms">ข้อตกลงการใช้งาน</Link> และ <Link href="/privacy">นโยบายความเป็นส่วนตัว</Link>
+      </p>
       <Link href="/shop" className="small" style={{ textAlign: "center", padding: 10 }}>
         เป็นเจ้าของร้าน? สมัครขายกับเรา
       </Link>

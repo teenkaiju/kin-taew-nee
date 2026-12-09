@@ -12,8 +12,6 @@ type PendingShop = {
   name: string;
   description: string;
   phone: string;
-  promptpay_id: string;
-  promptpay_name: string;
   lat: number | null;
   lng: number | null;
   owner_email: string;
@@ -121,14 +119,6 @@ export default function AdminApp({ path }: { path: string }) {
                 <div>
                   <div className="small muted">เบอร์โทร</div>
                   {s.phone || "-"}
-                </div>
-                <div>
-                  <div className="small muted">พร้อมเพย์</div>
-                  {s.promptpay_id}
-                </div>
-                <div>
-                  <div className="small muted">ชื่อบัญชี</div>
-                  {s.promptpay_name}
                 </div>
                 <div>
                   <div className="small muted">เมนูที่ลงไว้</div>

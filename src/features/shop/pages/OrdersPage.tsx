@@ -3,6 +3,12 @@ import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { Link } from "@/app/router.tsx";
 import type { MyShop } from "@/features/shop/ShopApp.tsx";
+import { ChatPanel } from "@/components/ChatPanel.tsx";
+import { PushCard } from "@/components/PushCard.tsx";
+import { chime, soundReady, unlockSound } from "@/lib/push.ts";
+import { usePolling } from "@/lib/polling.ts";
+import { SoldOutQuick } from "@/features/shop/components/SoldOutQuick.tsx";
+import { t } from "@/lib/i18n.ts";
 
 type ShopOrder = {
   id: string;
@@ -23,6 +29,7 @@ type ShopOrder = {
   customer_name: string;
   customer_flagged: boolean;
   paid_at: number | null;
+  chat_unread: number;
   items: { name: string; qty: number; options_text?: string | null; note?: string | null }[];
 };
 
@@ -32,16 +39,6 @@ const NEXT_LABEL: Record<string, Record<string, string>> = {
   dinein: { preparing: "เสิร์ฟแล้ว", served: "ปิดออเดอร์" },
 };
 
-function beep() {
-  try {
-    const ctx = new AudioContext();
-    const o = ctx.createOscillator();
-    o.frequency.value = 880;
-    o.connect(ctx.destination);
-    o.start();
-    o.stop(ctx.currentTime + 0.25);
-  } catch {}
-}
 
 export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onShopChange: (s: MyShop) => void }) {
   const [orders, setOrders] = useState<ShopOrder[] | null>(null);
@@ -54,13 +51,20 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
   const [error, setError] = useState<string | null>(null);
   const [slipFor, setSlipFor] = useState<string | null>(null);
   const seen = useRef<Set<string> | null>(null);
+  const unreadSeen = useRef<number | null>(null);
+  const [chatFor, setChatFor] = useState<string | null>(() => new URLSearchParams(location.search).get("chat"));
+  const [soundOn, setSoundOn] = useState(soundReady());
 
   const load = useCallback(async () => {
     try {
       const r = await api<{ orders: ShopOrder[]; stats: typeof stats }>("/shop/orders");
       const ids = new Set(r.orders.filter((o) => o.status === "slip_review").map((o) => o.id));
-      if (seen.current && [...ids].some((id) => !seen.current!.has(id))) beep();
+      const unread = r.orders.reduce((s, o) => s + o.chat_unread, 0);
+      // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · ข้อความแชทใหม่ = ดัง 1 รอบ
+      if (seen.current && [...ids].some((id) => !seen.current!.has(id))) chime(3);
+      else if (unreadSeen.current !== null && unread > unreadSeen.current) chime(1);
       seen.current = ids;
+      unreadSeen.current = unread;
       setOrders(r.orders);
       setStats(r.stats);
       setError(null);
@@ -71,9 +75,12 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
 
   useEffect(() => {
     load();
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
   }, [load]);
+  // ร้านต้องเห็นออเดอร์ใหม่เร็ว: เช็กทุก 5 วินาที (หยุดเมื่อซ่อนแท็บ — Push แจ้งแทน)
+  usePolling(load, 5000);
+
+  // เปิดแชทแล้ว = อ่านแล้ว ลบตัวเลขค้างในการ์ดทันที
+  const markSeen = (id: string) => () => setOrders((list) => list?.map((o) => (o.id === id && o.chat_unread ? { ...o, chat_unread: 0 } : o)) ?? list);
 
   async function act(id: string, action: string, body?: object) {
     try {
@@ -107,12 +114,27 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
         <h1 style={{ fontSize: 26 }}>ออเดอร์วันนี้</h1>
         <div className="row">
           <span className={`badge ${shop.is_open ? "ok" : "bad"}`}>{shop.is_open ? "เปิดรับออเดอร์" : "ปิดร้านอยู่"}</span>
+          {shop.hours?.auto && <span className="small muted">{t("เปิด-ปิดตามเวลาอัตโนมัติ")}</span>}
           <button className="btn" onClick={toggleOpen}>
-            {shop.is_open ? "ปิดร้านชั่วคราว" : "เปิดร้าน"}
+            {shop.is_open ? (shop.hours?.auto ? "ปิดชั่วคราวถึงหมดรอบนี้" : "ปิดร้านชั่วคราว") : shop.hours?.auto && shop.closed_until > Date.now() / 1000 ? "กลับมาเปิดรับ" : "เปิดร้าน"}
           </button>
         </div>
       </div>
       <ErrorBox message={error} />
+      {!soundOn && (
+        <button
+          className="notice row"
+          style={{ border: 0, cursor: "pointer", textAlign: "left", width: "100%" }}
+          onClick={() => {
+            unlockSound();
+            chime(1);
+            setSoundOn(true);
+          }}
+        >
+          🔔 แตะที่นี่เพื่อเปิดเสียงแจ้งออเดอร์ใหม่ (เบราว์เซอร์ต้องให้แตะก่อน 1 ครั้ง)
+        </button>
+      )}
+      <PushCard purpose="แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่" compact />
       <div className="stat-row">
         <div className="stat">
           <div className="small muted">ออเดอร์วันนี้</div>
@@ -137,6 +159,7 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
           </Link>
         )}
       </div>
+      <SoldOutQuick />
       {!orders && <Loading />}
       <div className="board">
         {cols.map((col) => (
@@ -166,9 +189,16 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
                     </span>
                   ))}
                 </span>
-                <span className="small muted">
-                  {o.customer_name} · {timeTH(o.created_at)} · {baht(o.total)}
+                <span className="row between small muted">
+                  <span>
+                    {o.customer_name} · {timeTH(o.created_at)} · {baht(o.total)}
+                  </span>
+                  <button className="btn sm" onClick={() => setChatFor(chatFor === o.id ? null : o.id)} aria-expanded={chatFor === o.id}>
+                    {t("แชท")}
+                    {o.chat_unread > 0 && chatFor !== o.id && <span className="unread">{o.chat_unread}</span>}
+                  </button>
                 </span>
+                {chatFor === o.id && <ChatPanel orderId={o.id} peerName={o.customer_name} onSeen={markSeen(o.id)} />}
                 {o.customer_flagged && o.status === "slip_review" && (
                   <span className="badge warn" style={{ alignSelf: "flex-start" }}>
                     ลูกค้าเคยมีปัญหาเรื่องเงิน ตรวจในแอปธนาคารให้แน่ใจ

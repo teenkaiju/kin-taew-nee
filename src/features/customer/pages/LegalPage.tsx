@@ -1,0 +1,62 @@
+import { BackBar } from "@/components/ui.tsx";
+import { getLang } from "@/lib/i18n.ts";
+
+/**
+ * นโยบายความเป็นส่วนตัว / ข้อตกลงการใช้งาน (ร่างสำหรับช่วงทดลอง — ควรให้ผู้รู้กฎหมายตรวจก่อนเปิดจริง)
+ * เนื้อหายาว จึงเขียนแยก 2 ภาษาในไฟล์นี้ ไม่ผ่านพจนานุกรม
+ */
+const UPDATED = "10 ธ.ค. 2569 / 10 Dec 2026";
+
+const PRIVACY_TH = [
+  ["เราเก็บข้อมูลอะไร", "อีเมลและชื่อจากบัญชีที่ใช้ล็อกอิน · เบอร์โทรและพิกัดจุดส่ง (เฉพาะออเดอร์แบบร้านส่ง) · รายการอาหารที่สั่ง · รูปสลิปการโอน · เลขบัญชีสำหรับรับเงินคืน (เฉพาะเมื่อมีการคืนเงิน) · ข้อความแชทกับร้าน · รีวิว"],
+  ["ใช้ข้อมูลทำอะไร", "ส่งออเดอร์ให้ร้าน ตรวจการชำระเงิน คืนเงิน แจ้งเตือนสถานะออเดอร์ และป้องกันการโกง เราไม่ขายข้อมูลของคุณ และไม่ใช้ทำโฆษณาตามตัวบุคคล"],
+  ["ใครเห็นข้อมูลเงิน", "สลิป เลขพร้อมเพย์ของร้าน และเลขบัญชีคืนเงิน ถูกเข้ารหัสก่อนเก็บ ร้านที่เกี่ยวข้องเห็นเฉพาะออเดอร์ของตัวเอง ผู้ดูแลระบบเห็นเพียงจำนวนและสถานะออเดอร์ จะเห็นสลิปได้เฉพาะเมื่อมีข้อพิพาทและเจ้าของสลิปกดยินยอมเท่านั้น"],
+  ["เก็บนานแค่ไหน", "แชทลบอัตโนมัติ 24 ชม. หลังออเดอร์จบ · เลขบัญชีคืนเงินลบเมื่อปิดเรื่องคืนเงิน · แจ้งเตือนลบหลัง 7 วัน · ข้อมูลออเดอร์เก็บไว้เป็นประวัติให้คุณและร้าน"],
+  ["สิทธิ์ของคุณ (PDPA)", "ขอดู แก้ไข หรือลบข้อมูลของคุณได้ โดยติดต่อผู้ดูแลระบบผ่านอีเมลที่ระบุในหน้านี้ ข้อมูลที่กฎหมายกำหนดให้เก็บ (เช่นหลักฐานการชำระเงินระหว่างมีข้อพิพาท) อาจลบได้หลังเรื่องจบ"],
+  ["คุกกี้", "ใช้คุกกี้เดียวเพื่อจำการเข้าสู่ระบบ ไม่มีคุกกี้โฆษณาหรือติดตาม แผนที่โหลดจาก OpenFreeMap (ข้อมูล © OpenStreetMap)"],
+];
+const PRIVACY_EN = [
+  ["What we collect", "Email and name from your login account · phone number and drop-off location (delivery orders only) · what you order · transfer slip images · refund account details (only when a refund happens) · chat messages with the shop · reviews"],
+  ["How we use it", "To send your order to the shop, verify payment, process refunds, notify you about your order and prevent fraud. We never sell your data or use it for personalised ads."],
+  ["Who sees payment data", "Slips, shops' PromptPay numbers and refund accounts are encrypted before storage. A shop sees only its own orders. Platform admins see only order counts and statuses — they can view a slip only during a dispute and only after the slip's owner consents."],
+  ["How long we keep it", "Chats are deleted automatically 24 hours after an order ends · refund account details are deleted when the refund is closed · notifications after 7 days · order history is kept for you and the shop"],
+  ["Your rights (Thai PDPA)", "You can ask to see, correct or delete your data by contacting the admin email on this page. Records needed for an open dispute may be kept until it is resolved."],
+  ["Cookies", "One cookie keeps you signed in. No advertising or tracking cookies. Maps load from OpenFreeMap (data © OpenStreetMap contributors)."],
+];
+const TERMS_TH = [
+  ["บริการนี้คืออะไร", "กินแถวนี้เป็นแพลตฟอร์มกลางให้ลูกค้าสั่งอาหารจากร้านใกล้ มจพ. ร้านเป็นผู้ขาย ผู้ทำอาหาร และผู้รับเงินโดยตรง แพลตฟอร์มไม่ถือเงินค่าอาหารของลูกค้า"],
+  ["การชำระเงิน", "จ่ายก่อนด้วย QR พร้อมเพย์ของร้านทุกออเดอร์ และต้องแนบสลิป ห้ามใช้สลิปปลอมหรือสลิปซ้ำ บัญชีที่ตรวจพบว่าโกงจะถูกระงับ"],
+  ["การยกเลิกและคืนเงิน", "ยกเลิกเองได้ก่อนร้านยืนยันเงินเข้า ถ้าร้านทำให้ไม่ได้หลังรับเงิน ร้านต้องโอนคืนภายใน 24 ชม. หลังได้บัญชีของคุณ"],
+  ["สำหรับร้านค้า", "ร้านรับผิดชอบความถูกต้องของเมนู ราคา คุณภาพอาหาร และการคืนเงิน ค่าแพลตฟอร์มรายเดือนและค่าโฆษณาหักจาก Token ตามอัตราที่แสดงในแอป Token คืนเป็นเงินไม่ได้"],
+  ["รีวิวและแชท", "ห้ามข้อความหยาบคาย คุกคาม หรือข้อมูลส่วนตัวของผู้อื่น แพลตฟอร์มลบเนื้อหาที่ผิดกติกาได้"],
+  ["ช่วงทดลอง", "ระบบอยู่ระหว่างทดลองใช้ อาจมีการเปลี่ยนแปลงหรือหยุดให้บริการชั่วคราว"],
+];
+const TERMS_EN = [
+  ["What this service is", "Kin Taew Nee is a marketplace for ordering food from shops near KMUTNB. Each shop is the seller, cooks the food and receives payment directly. The platform never holds customers' food money."],
+  ["Payment", "Every order is prepaid with the shop's PromptPay QR and needs a transfer slip. Fake or reused slips are not allowed; accounts caught cheating are suspended."],
+  ["Cancellations and refunds", "You can cancel before the shop confirms payment. If a shop cannot fulfil a paid order, it must refund you within 24 hours of receiving your account details."],
+  ["For shops", "Shops are responsible for menus, prices, food quality and refunds. Monthly platform fees and ad costs are deducted from Tokens at the rates shown in the app. Tokens are non-refundable."],
+  ["Reviews and chat", "No abusive, harassing content or other people's personal data. The platform may remove content that breaks these rules."],
+  ["Trial period", "The service is in a trial phase and may change or pause without notice."],
+];
+
+export default function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
+  const en = getLang() === "en";
+  const sections = kind === "privacy" ? (en ? PRIVACY_EN : PRIVACY_TH) : en ? TERMS_EN : TERMS_TH;
+  const title = kind === "privacy" ? (en ? "Privacy policy" : "นโยบายความเป็นส่วนตัว") : en ? "Terms of use" : "ข้อตกลงการใช้งาน";
+  return (
+    <div className="phone">
+      <BackBar href="/account" title={title} />
+      <div className="phone-body" style={{ gap: 14 }}>
+        <span className="small muted">{en ? `Updated ${UPDATED.split(" / ")[1]} · draft for the trial period` : `ปรับปรุง ${UPDATED.split(" / ")[0]} · ฉบับร่างช่วงทดลอง`}</span>
+        {sections.map(([h, p]) => (
+          <section key={h} className="stack" style={{ gap: 4 }}>
+            <h2 style={{ fontSize: 17 }}>{h}</h2>
+            <p style={{ margin: 0, lineHeight: 1.6 }}>{p}</p>
+          </section>
+        ))}
+        <span className="small muted">{en ? "Contact: teenkaiju21@gmail.com" : "ติดต่อผู้ดูแล: teenkaiju21@gmail.com"}</span>
+      </div>
+    </div>
+  );
+}

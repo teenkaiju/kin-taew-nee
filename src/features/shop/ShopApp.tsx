@@ -9,6 +9,10 @@ import MenuPage from "./pages/MenuPage.tsx";
 import SettingsPage from "./pages/SettingsPage.tsx";
 import RefundsPage from "./pages/RefundsPage.tsx";
 import TokensPage from "./pages/TokensPage.tsx";
+import ReportPage from "./pages/ReportPage.tsx";
+import ReviewsPage from "./pages/ReviewsPage.tsx";
+import { t } from "@/lib/i18n.ts";
+import type { Hours } from "@shared/hours.ts";
 
 export type MyShop = {
   cuisine: string | null;
@@ -28,6 +32,11 @@ export type MyShop = {
   accept_delivery: number;
   accept_dinein: number;
   prep_minutes: number;
+  manual_open: number;
+  hours: Hours;
+  closed_until: number;
+  rating: number | null;
+  rating_count: number;
   delivery_config: {
     min_order: number;
     fee_tiers: { up_to_km: number; fee: number }[];
@@ -39,6 +48,8 @@ export type MyShop = {
 const NAV = [
   ["/shop", "ออเดอร์"],
   ["/shop/menu", "เมนูและของหมด"],
+  ["/shop/report", "รายงานยอดขาย"],
+  ["/shop/reviews", "รีวิว"],
   ["/shop/refunds", "คืนเงิน"],
   ["/shop/tokens", "Token และโฆษณา"],
   ["/shop/settings", "ตั้งค่าร้าน วิธีรับ ค่าส่ง"],
@@ -66,7 +77,7 @@ export function DeskLayout({
         <span className="sub">{sub}</span>
         {nav.map(([href, label]) => (
           <Link key={href} href={href} className={path === href ? "active" : ""} aria-current={path === href ? "page" : undefined}>
-            {label}
+            {t(label)}
           </Link>
         ))}
       </nav>
@@ -152,6 +163,10 @@ export default function ShopApp({ path }: { path: string }) {
         <MenuPage />
       ) : path === "/shop/refunds" ? (
         <RefundsPage />
+      ) : path === "/shop/report" ? (
+        <ReportPage />
+      ) : path === "/shop/reviews" ? (
+        <ReviewsPage />
       ) : path === "/shop/tokens" ? (
         <TokensPage />
       ) : path === "/shop/settings" ? (

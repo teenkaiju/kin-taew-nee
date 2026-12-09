@@ -4,6 +4,14 @@ import { Link } from "@/app/router.tsx";
 import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import { compressSlip, readSlipQr } from "@/lib/image.ts";
 import RefundBlock, { type CustomerRefund } from "@/features/customer/components/RefundBlock.tsx";
+import { ChatPanel } from "@/components/ChatPanel.tsx";
+import { DisputeConsent } from "@/components/DisputeConsent.tsx";
+import { PushCard } from "@/components/PushCard.tsx";
+import { StarPicker, Stars } from "@/components/Stars.tsx";
+import { usePolling } from "@/lib/polling.ts";
+import { lineKey, readCart, writeCart } from "@/lib/cart.ts";
+import { navigate } from "@/app/router.tsx";
+import { t } from "@/lib/i18n.ts";
 
 type OrderData = {
   order: {
@@ -24,7 +32,8 @@ type OrderData = {
     created_at: number;
     paid_at: number | null;
   };
-  items: { id: string; name: string; price: number; qty: number; options_text?: string | null; note?: string | null }[];
+  items: { id: string; menu_item_id: string; name: string; price: number; qty: number; options_text?: string | null; note?: string | null; choices?: string[] }[];
+  chat_unread: number;
   shop: { id: string; name: string; phone: string; promptpay_name: string };
   promptpay_hint: string;
   refund: CustomerRefund | null;
@@ -63,11 +72,9 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   useEffect(() => {
     load();
   }, [load]);
-  useEffect(() => {
-    if (data && TERMINAL.includes(data.order.status) && (!data.refund || data.refund.status === "done")) return;
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
-  }, [data?.order.status, data?.refund?.status, load]);
+  const live = !(data && TERMINAL.includes(data.order.status) && (!data.refund || data.refund.status === "done"));
+  usePolling(load, 6000, live);
+  const [chatOpen, setChatOpen] = useState(() => new URLSearchParams(location.search).has("chat"));
   useEffect(() => {
     const t = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
     return () => clearInterval(t);
@@ -132,13 +139,26 @@ export default function OrderPage({ orderId }: { orderId: string }) {
             <span>{baht(order.total)}</span>
           </div>
         </div>
-        {shop.phone && (
-          <div className="row">
+        <DisputeConsent orderId={order.id} />
+        {order.status === "completed" && <ReviewBlock orderId={order.id} />}
+        {(order.status === "completed" || order.status === "cancelled" || order.status === "rejected") && (
+          <button className="btn block" onClick={() => reorder(data)}>
+            สั่งซ้ำ
+          </button>
+        )}
+        {!paying && !TERMINAL.includes(order.status) && <PushCard purpose="รู้ทันทีเมื่ออาหารเสร็จหรือร้านตอบแชท" compact />}
+        <div className="row wrap">
+          <button className="btn spacer" onClick={() => setChatOpen((v) => !v)} aria-expanded={chatOpen}>
+            แชทกับร้าน
+            {data.chat_unread > 0 && !chatOpen && <span className="unread">{data.chat_unread}</span>}
+          </button>
+          {shop.phone && (
             <a className="btn spacer" href={`tel:${shop.phone}`}>
               โทรหาร้าน
             </a>
-          </div>
-        )}
+          )}
+        </div>
+        {chatOpen && <ChatPanel orderId={order.id} peerName={shop.name} />}
       </div>
     </div>
   );
@@ -302,3 +322,64 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
     </>
   );
 }
+
+/** สั่งซ้ำ: ใส่เมนูเดิมลงตะกร้า (เมนูที่หมด/ถูกลบ ร้านจะแจ้งตอนคิดราคา) แล้วไปหน้ายืนยัน */
+function reorder(data: OrderData) {
+  const cart = readCart(data.shop.id);
+  for (const i of data.items) {
+    const k = lineKey(i.menu_item_id, i.choices ?? [], i.note ?? "");
+    cart[k] = (cart[k] ?? 0) + i.qty;
+  }
+  writeCart(data.shop.id, cart);
+  navigate(`/s/${data.shop.id}/checkout`);
+}
+
+function ReviewBlock({ orderId }: { orderId: string }) {
+  const [state, setState] = useState<{ review: { rating: number; body: string; reply: string | null } | null; can_review: boolean } | null>(null);
+  const [rating, setRating] = useState(0);
+  const [body, setBody] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => api(`/orders/${orderId}/review`).then(setState).catch(() => {}), [orderId]);
+  useEffect(() => {
+    load();
+  }, [load]);
+  if (!state || (!state.review && !state.can_review)) return null;
+  if (state.review)
+    return (
+      <div className="card stack" style={{ gap: 4 }}>
+        <span className="small muted">รีวิวของคุณ</span>
+        <Stars value={state.review.rating} size={18} />
+        {state.review.body && <span>{state.review.body}</span>}
+        {state.review.reply && (
+          <span className="small" style={{ background: "var(--bg-soft)", padding: "6px 10px", borderRadius: 8 }}>
+            <b>ร้านตอบ:</b> {state.review.reply}
+          </span>
+        )}
+      </div>
+    );
+  async function send() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/orders/${orderId}/review`, { method: "POST", json: { rating, body } });
+      await load();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="card stack">
+      <strong>อาหารเป็นยังไงบ้าง?</strong>
+      <StarPicker value={rating} onChange={setRating} />
+      <textarea className="input" rows={2} maxLength={300} placeholder={t("เล่าให้ร้านฟังสั้น ๆ (ไม่บังคับ)")} value={body} onChange={(e) => setBody(e.target.value)} />
+      <ErrorBox message={error} />
+      <button className="btn primary" disabled={!rating || busy} onClick={send}>
+        ส่งรีวิว
+      </button>
+    </div>
+  );
+}
+

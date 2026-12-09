@@ -2,8 +2,10 @@ import { useState } from "react";
 import { CUISINES } from "@shared/menu.ts";
 import { api, baht, upload } from "@/lib/api.ts";
 import { compressImage } from "@/lib/image.ts";
-import { getLocation } from "@/lib/location.ts";
-import { ErrorBox, PinIcon } from "@/components/ui.tsx";
+import { MapPicker } from "@/components/MapPicker.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { HoursEditor } from "@/features/shop/components/HoursEditor.tsx";
+import { EMPTY_HOURS, type Hours } from "@shared/hours.ts";
 import type { MyShop } from "@/features/shop/ShopApp.tsx";
 
 type Tier = { up_to_km: string; fee: string };
@@ -41,6 +43,7 @@ export default function SettingsPage({ shop, onSaved }: { shop: MyShop; onSaved:
       discount: r.type === "discount_over" ? toBaht(r.discount) : "",
     }))
   );
+  const [hours, setHours] = useState<Hours>(shop.hours ?? EMPTY_HOURS);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [photo, setPhoto] = useState(shop.image_url);
@@ -90,7 +93,7 @@ export default function SettingsPage({ shop, onSaved }: { shop: MyShop; onSaved:
       if (methods.accept_delivery && !config.fee_tiers.length) throw new Error("เปิดร้านส่งต้องมีค่าส่งอย่างน้อย 1 ขั้น");
       const r = await api<{ shop: MyShop }>("/shop", {
         method: "PATCH",
-        json: { ...info, prep_minutes: Number(info.prep_minutes), ...methods, ...(pin ?? {}), delivery_config: config },
+        json: { ...info, prep_minutes: Number(info.prep_minutes), ...methods, ...(pin ?? {}), delivery_config: config, hours },
       });
       onSaved(r.shop);
       setSaved(true);
@@ -158,19 +161,10 @@ export default function SettingsPage({ shop, onSaved }: { shop: MyShop; onSaved:
             {field("promptpay_id", "พร้อมเพย์รับเงิน", { inputMode: "numeric" })}
             {field("promptpay_name", "ชื่อบัญชีพร้อมเพย์")}
             {field("prep_minutes", "เวลาทำโดยประมาณ (นาที)", { type: "number", min: 1 })}
-            <button
-              className="btn"
-              style={{ justifyContent: "flex-start" }}
-              onClick={() =>
-                getLocation()
-                  .then(setPin)
-                  .catch((e) => setError(e.message))
-              }
-            >
-              <PinIcon />
-              {pin ? `ตำแหน่งร้าน ${pin.lat.toFixed(4)}, ${pin.lng.toFixed(4)} · ตั้งใหม่` : "ตั้งตำแหน่งร้าน (ใช้ตำแหน่งปัจจุบัน)"}
-            </button>
+            <span className="small muted">ตำแหน่งร้าน (ใช้คิดระยะส่งและปุ่มนำทาง)</span>
+            <MapPicker value={pin} onChange={setPin} height={220} />
           </section>
+          <HoursEditor value={hours} onChange={setHours} />
           <section className="card stack" style={{ gap: 2 }}>
             <h2 style={{ marginBottom: 6 }}>เปิดรับแบบไหนบ้าง</h2>
             {(

@@ -11,13 +11,30 @@ import CheckoutPage from "@/features/customer/pages/CheckoutPage.tsx";
 import OrderPage from "@/features/customer/pages/OrderPage.tsx";
 import MyOrdersPage from "@/features/customer/pages/MyOrdersPage.tsx";
 import AccountPage from "@/features/customer/pages/AccountPage.tsx";
+import LegalPage from "@/features/customer/pages/LegalPage.tsx";
+import { ErrorBoundary } from "@/components/ErrorBoundary.tsx";
+import { useLang } from "@/lib/i18n.ts";
+import { registerServiceWorker } from "@/lib/push.ts";
+
+registerServiceWorker();
 
 const ShopApp = lazy(() => import("@/features/shop/ShopApp.tsx"));
 const AdminApp = lazy(() => import("@/features/admin/AdminApp.tsx"));
 
 function App() {
   const path = usePath();
+  useLang(); // เปลี่ยนภาษา = วาดใหม่ทั้งแอป (state ในหน้ายังอยู่)
+  return (
+    <ErrorBoundary>
+      <Routes path={path} />
+    </ErrorBoundary>
+  );
+}
+
+function Routes({ path }: { path: string }) {
   let m;
+  if (path === "/privacy") return <LegalPage kind="privacy" />;
+  if (path === "/terms") return <LegalPage kind="terms" />;
   if (path === "/login") return <LoginPage />;
   if (path === "/orders") return <MyOrdersPage />;
   if (path === "/account") return <AccountPage />;

@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
 import { compressSlip } from "@/lib/image.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { DisputeConsent } from "@/components/DisputeConsent.tsx";
 
 type ShopRefund = {
   id: string;
   code: string;
   amount: number;
   reason: string;
+  order_id: string;
   status: "awaiting_info" | "awaiting_transfer" | "sent" | "done" | "disputed";
   channel: "promptpay" | "bank" | null;
   account_no: string | null;
@@ -122,6 +124,14 @@ export default function RefundsPage() {
       {list && active.length === 0 && <div className="card soft">ไม่มีรายการที่ต้องโอนคืนตอนนี้</div>}
       {rest.length > 0 && (
         <section className="stack">
+          {rest
+            .filter((r) => r.status === "disputed")
+            .map((r) => (
+              <div key={r.id} className="stack" style={{ gap: 4 }}>
+                <strong className="small">#{r.code}</strong>
+                <DisputeConsent orderId={r.order_id} />
+              </div>
+            ))}
           <h2>รายการอื่น</h2>
           <div className="scroll-x">
             <table className="tbl" style={{ minWidth: 520 }}>

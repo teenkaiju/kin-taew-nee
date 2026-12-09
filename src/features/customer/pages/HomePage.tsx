@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CUISINES } from "@shared/menu.ts";
-import { api } from "@/lib/api.ts";
+import { api, baht } from "@/lib/api.ts";
+import { t } from "@/lib/i18n.ts";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
@@ -20,7 +21,11 @@ type ShopSummary = {
   methods: { pickup: boolean; delivery: boolean; dinein: boolean };
   delivery_summary: string;
   prep_minutes: number;
+  rating: number | null;
+  rating_count: number;
 };
+
+type MenuHit = { id: string; name: string; price: number; image_url: string | null; available: boolean; shop_id: string; shop_name: string; shop_open: boolean };
 
 const FILTERS = [
   ["all", "ทั้งหมด"],
@@ -110,6 +115,7 @@ export default function HomePage() {
           ))}
         </div>
         {banners.length > 0 && !q && !cuisine && <BannerStrip banners={banners} />}
+        {q.trim() && <MenuResults q={q.trim()} />}
         <div className="section-head">
           <h2>ร้านใกล้คุณ</h2>
           {loc ? (
@@ -145,6 +151,11 @@ export default function HomePage() {
                   <span style={{ fontSize: 15, fontWeight: 600 }}>{s.name}</span>
                   {s.sponsored && s.is_open && <span className="ad-tag">โฆษณา</span>}
                   {!s.is_open && <span className="ad-tag">ปิดอยู่</span>}
+                  {s.rating != null && (
+                    <span className="small" style={{ marginLeft: "auto", whiteSpace: "nowrap" }} aria-label={t("คะแนน {n} จาก 5", { n: s.rating })}>
+                      <span style={{ color: "#f59e0b" }}>★</span> {s.rating.toFixed(1)}
+                    </span>
+                  )}
                 </div>
                 <span className="small muted">{[s.cuisine || s.description, s.dist?.text, `ทำ ${s.prep_minutes} นาที`].filter(Boolean).join(" · ")}</span>
                 {s.methods.delivery && s.delivery_summary ? (
@@ -161,6 +172,44 @@ export default function HomePage() {
       </div>
       <TabBar active="home" />
     </div>
+  );
+}
+
+/** ผลค้นหาเมนูจากทุกร้าน (หน่วง 300ms ระหว่างพิมพ์) */
+function MenuResults({ q }: { q: string }) {
+  const [hits, setHits] = useState<MenuHit[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const timer = setTimeout(() => {
+      api<{ items: MenuHit[] }>(`/search?q=${encodeURIComponent(q)}`)
+        .then((r) => alive && setHits(r.items))
+        .catch(() => alive && setHits([]));
+    }, 300);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [q]);
+  if (!hits || hits.length === 0) return null;
+  return (
+    <section className="stack" style={{ gap: 6 }}>
+      <div className="section-head">
+        <h2>เมนูที่ตรงกับ "{q}"</h2>
+        <span className="small muted">{t("{n} รายการ", { n: hits.length })}</span>
+      </div>
+      <div className="scroll-x" style={{ display: "flex", gap: 10, paddingBottom: 4 }}>
+        {hits.slice(0, 20).map((h) => (
+          <Link key={h.id} href={`/s/${h.shop_id}#item-${h.id}`} className="menu-hit" style={{ opacity: h.shop_open && h.available ? 1 : 0.55 }}>
+            <div className="menu-hit-img">{h.image_url ? <img src={h.image_url} alt="" loading="lazy" /> : h.name.slice(0, 1)}</div>
+            <strong className="small" style={{ color: "var(--ink)" }}>
+              {h.name}
+            </strong>
+            <span className="small muted">{h.shop_name}</span>
+            <span className="small price">{!h.available ? t("หมดแล้ว") : !h.shop_open ? t("ร้านปิดอยู่") : baht(h.price)}</span>
+          </Link>
+        ))}
+      </div>
+    </section>
   );
 }
 

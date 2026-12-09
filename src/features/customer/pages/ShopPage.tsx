@@ -6,6 +6,10 @@ import { describeChoices, type OptGroup } from "@shared/menu.ts";
 import { ItemSheet } from "@/features/customer/components/ItemSheet.tsx";
 import { Link } from "@/app/router.tsx";
 import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
+import { Stars } from "@/components/Stars.tsx";
+import { MapView } from "@/components/MapPicker.tsx";
+import { DAY_EN, DAY_TH, bkkClock, slotsText, type Hours } from "@shared/hours.ts";
+import { getLang, t } from "@/lib/i18n.ts";
 
 export type MenuItem = {
   id: string;
@@ -30,6 +34,9 @@ export type ShopDetail = {
     methods: { pickup: boolean; delivery: boolean; dinein: boolean };
     delivery_summary: string;
     prep_minutes: number;
+    rating: number | null;
+    rating_count: number;
+    hours: Hours;
   };
   categories: { id: string; name: string }[];
   items: MenuItem[];
@@ -48,6 +55,14 @@ export default function ShopPage({ shopId }: { shopId: string }) {
       .then(setData)
       .catch((e) => setError(e.message));
   }, [shopId]);
+
+  // มาจากผลค้นหาเมนู (#item-…) → เลื่อนไปที่เมนูนั้น
+  useEffect(() => {
+    if (!data || !location.hash.startsWith("#item-")) return;
+    const el = document.getElementById(location.hash.slice(1));
+    el?.scrollIntoView({ block: "center" });
+    el?.classList.add("flash");
+  }, [data]);
 
   const { count, total } = useMemo(() => {
     let count = 0;
@@ -116,7 +131,13 @@ export default function ShopPage({ shopId }: { shopId: string }) {
         </div>
         <span className="small" style={{ color: shop.is_open ? "var(--ok)" : "var(--bad)" }}>
           {shop.is_open ? `เปิดอยู่ · ทำ ${shop.prep_minutes} นาที` : "ปิดอยู่ · สั่งไม่ได้ตอนนี้"}
+          {shop.hours.auto && <span className="muted"> · {todayHours(shop.hours)}</span>}
         </span>
+        {shop.rating != null && (
+          <a href="#reviews" className="row small" style={{ gap: 6, color: "var(--ink-2)" }}>
+            <Stars value={shop.rating} /> {shop.rating.toFixed(1)} ({shop.rating_count} รีวิว)
+          </a>
+        )}
         <div className="row wrap" style={{ gap: 6 }}>
           {shop.methods.pickup && <span className="tag">รับที่ร้าน</span>}
           {shop.methods.delivery && <span className="tag">ร้านส่ง</span>}
@@ -141,7 +162,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
         {shown.map((it) => {
           const q = qtyOf(it.id);
           return (
-            <div key={it.id} className="list-row">
+            <div key={it.id} id={`item-${it.id}`} className="list-row">
               {it.image_url && (
                 <div className="item-img" style={{ opacity: it.available ? 1 : 0.5 }}>
                   <img src={it.image_url} alt="" loading="lazy" />
@@ -185,6 +206,14 @@ export default function ShopPage({ shopId }: { shopId: string }) {
             </div>
           );
         })}
+        {shop.hours.auto && <HoursTable hours={shop.hours} />}
+        {shop.lat != null && shop.lng != null && (
+          <section className="stack" style={{ gap: 8, padding: "16px 0" }}>
+            <h2 style={{ fontSize: 17 }}>ที่ตั้งร้าน</h2>
+            <MapView point={{ lat: shop.lat, lng: shop.lng }} />
+          </section>
+        )}
+        <Reviews shopId={shop.id} count={shop.rating_count} />
       </div>
       {open && (
         <ItemSheet
@@ -208,5 +237,59 @@ export default function ShopPage({ shopId }: { shopId: string }) {
         </div>
       )}
     </div>
+  );
+}
+
+function todayHours(h: Hours): string {
+  const { day } = bkkClock(Math.floor(Date.now() / 1000));
+  const txt = slotsText(h.days[day]);
+  return txt ? t("วันนี้ {hours}", { hours: txt }) : t("วันนี้ร้านหยุด");
+}
+
+function HoursTable({ hours }: { hours: Hours }) {
+  const names = getLang() === "en" ? DAY_EN : DAY_TH;
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  return (
+    <section className="stack" style={{ gap: 4, padding: "16px 0 0" }}>
+      <h2 style={{ fontSize: 17 }}>เวลาเปิดร้าน</h2>
+      {order.map((d) => (
+        <div key={d} className="row between small">
+          <span>{names[d]}</span>
+          <span className={hours.days[d].length ? "" : "muted"}>{slotsText(hours.days[d]) || t("หยุด")}</span>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+type Review = { rating: number; body: string; reply: string | null; created_at: number; name: string };
+
+function Reviews({ shopId, count }: { shopId: string; count: number }) {
+  const [list, setList] = useState<Review[] | null>(null);
+  useEffect(() => {
+    if (count > 0) api<{ reviews: Review[] }>(`/shops/${shopId}/reviews`).then((r) => setList(r.reviews));
+  }, [shopId, count]);
+  if (!count) return null;
+  return (
+    <section id="reviews" className="stack" style={{ gap: 10, padding: "16px 0 24px" }}>
+      <h2 style={{ fontSize: 17 }}>รีวิว ({count})</h2>
+      {!list && <Loading />}
+      {list?.map((r, i) => (
+        <div key={i} className="stack" style={{ gap: 4, paddingBottom: 10, borderBottom: "1px solid var(--line-soft)" }}>
+          <div className="row between">
+            <Stars value={r.rating} />
+            <span className="small muted">
+              {r.name} · {new Date(r.created_at * 1000).toLocaleDateString(getLang() === "en" ? "en-GB" : "th-TH", { day: "numeric", month: "short" })}
+            </span>
+          </div>
+          {r.body && <span>{r.body}</span>}
+          {r.reply && (
+            <span className="small" style={{ background: "var(--bg-soft)", padding: "6px 10px", borderRadius: 8 }}>
+              <b>ร้านตอบ:</b> {r.reply}
+            </span>
+          )}
+        </div>
+      ))}
+    </section>
   );
 }
