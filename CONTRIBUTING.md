@@ -53,3 +53,9 @@ git push -u origin feat/ชื่องานสั้นๆ
 - งานทุกชิ้นเปิดเป็น **Issue** (มีแบบฟอร์มให้) แล้ว assign คนรับผิดชอบ
 - ดูภาพรวมที่แท็บ **Projects** ของ repo
 - โครงสร้างโค้ดและกติกาการเขียน: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+
+## ใช้ AI ช่วยเขียนโค้ด
+กติกาสำหรับ AI อยู่ใน `AGENTS.md` (ไฟล์เดียวใช้ร่วมกันทุกตัว)
+- **Claude Code**: เปิดในโฟลเดอร์ repo ได้เลย อ่าน `CLAUDE.md` → `AGENTS.md` เอง
+- **Gemini CLI**: `npm install -g @google/gemini-cli` → `cd kin-taew-nee` → `gemini` (อ่าน `AGENTS.md` ผ่าน `.gemini/settings.json` เอง)
+- AI ทุกตัวต้องทำงานใน branch และเปิด PR เหมือนคน — คนต้องรีวิวก่อน merge เสมอ
