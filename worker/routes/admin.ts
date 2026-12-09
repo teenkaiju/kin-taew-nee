@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import type { AppEnv, Shop } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
+import { getSlip } from "../services/storage.ts";
+import { encryptLegacy } from "../services/cleanup.ts";
 
 const admin = new Hono<AppEnv>();
 admin.use("*", requireUser, requireAdmin);
@@ -23,12 +25,13 @@ admin.get("/stats", async (c) => {
 admin.get("/shops", async (c) => {
   const status = c.req.query("status") ?? "pending";
   const { results } = await c.env.DB.prepare(
-    `SELECT s.*, u.email AS owner_email, u.name AS owner_name,
+    `SELECT s.id, s.name, s.description, s.phone, s.lat, s.lng, s.status, s.admin_note, s.cuisine, s.created_at, s.approved_at,
+       u.email AS owner_email, u.name AS owner_name,
        (SELECT COUNT(*) FROM menu_items m WHERE m.shop_id = s.id AND m.deleted_at IS NULL) AS menu_count
      FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.status = ? ORDER BY s.created_at`
   )
     .bind(status)
-    .all<Shop & { owner_email: string; owner_name: string; menu_count: number }>();
+    .all<Record<string, unknown>>();
   return c.json({ shops: results });
 });
 
@@ -48,7 +51,7 @@ admin.post("/shops/:id/decision", async (c) => {
 admin.get("/disputes", async (c) => {
   const status = c.req.query("status") === "closed" ? "closed" : "open";
   const { results } = await c.env.DB.prepare(
-    `SELECT d.*, o.code, o.total, o.slip_trans_ref, o.slip_check, o.paid_at, o.slip_key IS NOT NULL AS has_slip,
+    `SELECT d.*, o.code, o.slip_check, o.paid_at, o.slip_key IS NOT NULL AS has_slip, d.slip_shared_at IS NOT NULL AS slip_shared,
        s.name AS shop_name, s.false_reports, u.name AS customer_name, u.email AS customer_email, u.verify_mode,
        (SELECT COUNT(*) FROM orders x WHERE x.customer_id = d.customer_id AND x.status = 'completed') AS customer_completed,
        (SELECT COUNT(*) FROM disputes y WHERE y.shop_id = d.shop_id AND y.kind = 'payment_not_received') AS shop_reports,
@@ -57,8 +60,27 @@ admin.get("/disputes", async (c) => {
      WHERE ${status === "open" ? "d.status = 'open'" : "d.status != 'open'"} ORDER BY d.created_at DESC LIMIT 50`
   ).all<Record<string, any>>();
   return c.json({
-    disputes: results.map((d) => ({ ...d, slip_check: d.slip_check ? JSON.parse(d.slip_check) : null })),
+    disputes: results.map(({ slip_shared_at: _s, ...d }) => {
+      const check = d.slip_check ? JSON.parse(d.slip_check) : null;
+      // ส่งเฉพาะผลตรวจที่ไม่ใช่ข้อมูลเงิน
+      return { ...d, slip_check: check ? { qr_read: !!check.qr_read, uploaded_after_qr_expiry: !!check.uploaded_after_qr_expiry } : null };
+    }),
   });
+});
+
+// ดูสลิปในข้อพิพาท: ได้เฉพาะเมื่อเจ้าของสลิปกดยินยอมแล้ว และเรื่องยังเปิดอยู่
+admin.get("/disputes/:id/slip", async (c) => {
+  const d = await c.env.DB.prepare(
+    `SELECT d.kind, d.status, d.slip_shared_at, o.slip_key, (SELECT r.slip_key FROM refunds r WHERE r.order_id = d.order_id) AS refund_slip_key
+     FROM disputes d JOIN orders o ON o.id = d.order_id WHERE d.id = ?`
+  )
+    .bind(c.req.param("id"))
+    .first<{ kind: string; status: string; slip_shared_at: number | null; slip_key: string | null; refund_slip_key: string | null }>();
+  if (!d || d.status !== "open" || !d.slip_shared_at) return c.text("ยังไม่ได้รับความยินยอมให้ดูสลิป", 403);
+  const key = d.kind === "payment_not_received" ? d.slip_key : d.refund_slip_key;
+  const obj = key ? await getSlip(c.env, key) : null;
+  if (!obj) return c.text("not found", 404);
+  return c.body(obj.body, 200, { "Content-Type": obj.contentType, "Cache-Control": "private, no-store" });
 });
 
 admin.post("/disputes/:id/resolve", async (c) => {
@@ -117,7 +139,7 @@ admin.post("/disputes/:id/resolve", async (c) => {
 
 admin.get("/refunds/overdue", async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT r.id, r.amount, r.deadline_at, o.code, s.name AS shop_name, s.phone AS shop_phone FROM refunds r
+    `SELECT r.id, r.deadline_at, o.code, s.name AS shop_name, s.phone AS shop_phone FROM refunds r
      JOIN orders o ON o.id = r.order_id JOIN shops s ON s.id = o.shop_id
      WHERE r.status = 'awaiting_transfer' AND r.deadline_at < ? ORDER BY r.deadline_at`
   )
@@ -125,5 +147,8 @@ admin.get("/refunds/overdue", async (c) => {
     .all();
   return c.json({ refunds: results });
 });
+
+// เข้ารหัสข้อมูลเก่าทันที (ปกติ cron ทำทุกคืน) — ผลลัพธ์เป็นแค่จำนวนแถว ไม่มีข้อมูลเงิน
+admin.post("/maintenance/encrypt", async (c) => c.json(await encryptLegacy(c.env)));
 
 export default admin;
