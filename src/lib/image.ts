@@ -1,8 +1,7 @@
 /**
  * อ่าน QR บนรูปสลิปในเครื่องลูกค้า (เซิร์ฟเวอร์ตรวจ CRC และกันซ้ำอีกชั้น)
- * ใช้ BarcodeDetector ของเบราว์เซอร์ก่อน (Android/Chrome) ถ้าไม่มีค่อยโหลด jsQR จาก CDN (iOS Safari)
+ * ใช้ BarcodeDetector ของเบราว์เซอร์ก่อน (Android/Chrome) ถ้าไม่มีค่อยโหลด jsQR (แยกไฟล์ โหลดเมื่อจำเป็น, ไม่พึ่ง CDN ภายนอก)
  */
-const JSQR_URL = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm";
 
 /** ย่อรูปสลิปเป็น JPEG ด้านยาวไม่เกิน 1600px ก่อนอัปโหลด (รูปจากมือถือมักใหญ่หลาย MB) */
 export const compressSlip = (file: File) => compressImage(file, 1600);
@@ -34,7 +33,7 @@ export async function readSlipQr(file: File): Promise<string | null> {
         if (found?.[0]?.rawValue) return found[0].rawValue as string;
       } catch {}
     }
-    const mod: any = await import(/* @vite-ignore */ JSQR_URL);
+    const mod: any = await import("jsqr");
     const jsQR = mod.default ?? mod;
     // ลองหลายขนาด เพราะ QR บนสลิปเล็ก
     for (const maxSide of [1600, 1000, 2400]) {

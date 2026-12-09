@@ -14,9 +14,16 @@ export const newId = () => crypto.randomUUID();
 export async function createSession(c: Context<AppEnv>, userId: string): Promise<string> {
   const id = newId() + newId().replace(/-/g, "");
   const expires = now() + SESSION_DAYS * 86400;
-  await c.env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)").bind(id, userId, expires).run();
+  // เก็บเฉพาะแฮชของ token: ฐานข้อมูลรั่วก็เอาไปสวมรอยไม่ได้
+  await c.env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)").bind(await sessionHash(id), userId, expires).run();
   if (!isAppClient(c)) setSessionCookie(c, id);
   return id;
+}
+
+/** แฮช session token ก่อนค้น/เก็บ (session เก่าก่อนเปลี่ยนระบบยังเก็บแบบไม่แฮช — ค้นทั้งสองแบบ) */
+async function sessionHash(token: string): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
+  return "s:" + [...d].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 export const isAppClient = (c: Context<AppEnv>) => c.req.header("X-Client") === "app";
@@ -40,7 +47,7 @@ function setSessionCookie(c: Context<AppEnv>, id: string) {
 
 export async function destroySession(c: Context<AppEnv>) {
   const sid = sessionId(c);
-  if (sid) await c.env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(sid).run();
+  if (sid) await c.env.DB.prepare("DELETE FROM sessions WHERE id IN (?, ?)").bind(await sessionHash(sid), sid).run();
   deleteCookie(c, SESSION_COOKIE, { path: "/" });
 }
 
@@ -51,17 +58,17 @@ export const loadUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.set("user", null);
   if (sid) {
     const row = await c.env.DB.prepare(
-      "SELECT u.*, s.expires_at AS session_expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.expires_at > ?"
+      "SELECT u.*, s.id AS session_row, s.expires_at AS session_expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id IN (?, ?) AND s.expires_at > ?"
     )
-      .bind(sid, now())
-      .first<User & { session_expires_at: number }>();
+      .bind(await sessionHash(sid), sid, now())
+      .first<User & { session_row: string; session_expires_at: number }>();
     if (row && !row.suspended_at) {
-      const { session_expires_at, ...user } = row;
+      const { session_expires_at, session_row, ...user } = row;
       c.set("user", user as User);
       // sliding session: ใช้งานอยู่เรื่อยๆ = ไม่ต้องล็อกอินใหม่
       if (session_expires_at - now() < RENEW_BELOW_DAYS * 86400) {
         await c.env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE id = ?")
-          .bind(now() + SESSION_DAYS * 86400, sid)
+          .bind(now() + SESSION_DAYS * 86400, session_row)
           .run();
         if (!viaBearer) setSessionCookie(c, sid);
       }

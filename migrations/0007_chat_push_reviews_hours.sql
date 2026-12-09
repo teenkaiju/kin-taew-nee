@@ -68,3 +68,14 @@ CREATE TABLE rate_limits (
 
 -- ข้อพิพาทเรื่องเงิน: แอดมินดูสลิปได้เฉพาะเมื่อเจ้าของสลิปกดยินยอม (ลูกค้า = สลิปจ่าย, ร้าน = สลิปคืนเงิน)
 ALTER TABLE disputes ADD COLUMN slip_shared_at INTEGER;
+
+-- บันทึกการกระทำของแอดมิน (ตรวจย้อนหลังได้ว่าใครทำอะไร)
+CREATE TABLE admin_audit (
+  id TEXT PRIMARY KEY,
+  admin_id TEXT NOT NULL,
+  method TEXT NOT NULL,
+  path TEXT NOT NULL,
+  status INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX idx_admin_audit_time ON admin_audit(created_at);

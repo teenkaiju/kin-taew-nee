@@ -13,21 +13,22 @@ import { runDailyCleanup } from "./services/cleanup.ts";
 import { rateLimit } from "./services/ratelimit.ts";
 import { isShopOpen } from "../shared/hours.ts";
 import { now } from "./services/auth.ts";
+import { edgeCache } from "./services/edge-cache.ts";
+import { adminAudit, bodyLimit, csrfGuard, securityHeaders } from "./services/security.ts";
 import { runDailyBilling } from "./services/billing.ts";
 import type { Env } from "./types.ts";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
+app.use("*", securityHeaders);
+// แคช API สาธารณะก่อนโหลดผู้ใช้ (คำตอบไม่ขึ้นกับว่าใครเรียก)
+app.use("*", edgeCache);
 app.use("*", loadUser);
 
-// กัน CSRF แบบง่าย: คำขอที่เปลี่ยนข้อมูลต้องมาจาก origin เดียวกัน
-app.use("*", async (c, next) => {
-  if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
-    const origin = c.req.header("Origin");
-    if (origin && origin !== new URL(c.req.url).origin) return c.json({ error: "origin ไม่ถูกต้อง" }, 403);
-  }
-  await next();
-});
+// กัน CSRF, จำกัดขนาดคำขอ, จำกัดอัตรารวม (กันยิงถล่ม) — ดู docs/SECURITY.md
+app.use("*", csrfGuard);
+app.use("*", bodyLimit);
+app.use("*", rateLimit("global", 300, 300));
 
 app.get("/me", async (c) => {
   const user = c.var.user;
@@ -42,8 +43,8 @@ app.get("/me", async (c) => {
   });
 });
 
-// จำกัดอัตรา: ล็อกอิน 10 ครั้ง/10 นาที, คลิกโฆษณา 60 ครั้ง/ชม.
-app.use("/auth/*", rateLimit("auth", 10, 600));
+// จำกัดอัตรา: ล็อกอิน 30 ครั้ง/10 นาที (หอพักใช้ IP ร่วมกัน), คลิกโฆษณา 60 ครั้ง/ชม.
+app.use("/auth/*", rateLimit("auth", 30, 600));
 app.use("/ads/click", rateLimit("adclick", 60, 3600));
 
 app.route("/auth", authRoutes);
@@ -52,6 +53,7 @@ app.route("/", adsRoutes);
 app.route("/", engageRoutes);
 app.route("/shop", shopRoutes);
 app.route("/shop", shopBillingRoutes);
+app.use("/admin/*", adminAudit);
 app.route("/admin", adminRoutes);
 app.route("/admin", adminBillingRoutes);
 
