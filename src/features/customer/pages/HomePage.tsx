@@ -178,94 +178,113 @@ function trackAdClick(shopId: string) {
 }
 
 /**
- * แบนเนอร์โฆษณาหน้าแรก: เลื่อนไปทางเดียวกันวนไม่สิ้นสุด ทุก 4 วินาที
- * ทำโดยต่อสำเนาแบนเนอร์แรกไว้ท้ายแถบ เลื่อนถึงสำเนาแล้วกระโดดกลับอันแรกแบบไม่ให้เห็น
- * หยุดเมื่อผู้ใช้แตะ/ชี้/โฟกัส หรือแท็บถูกซ่อน · ผู้ใช้ปัดเองได้
+ * แบนเนอร์โฆษณาหน้าแรก: กรอบเดียวอยู่กับที่ รูปเลื่อนเปลี่ยนอยู่ "ในกรอบ" ทุก 4 วินาที วนไม่สิ้นสุดทางเดียว
+ * (ต่อสำเนารูปแรกท้ายแถว เลื่อนถึงสำเนาแล้วรีเซ็ตกลับรูปแรกแบบไม่มีอนิเมชั่น)
+ * ปัดซ้าย/ขวาได้ · หยุดเมื่อแตะ/ชี้/โฟกัส หรือแท็บถูกซ่อน · ลดการเคลื่อนไหว = เปลี่ยนรูปทันที
  */
 const AUTOPLAY_MS = 4000;
-const GAP = 10;
+const SLIDE_MS = 450;
 function BannerStrip({ banners }: { banners: Banner[] }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState(0);
+  const n = banners.length;
+  const many = n > 1;
+  const [index, setIndex] = useState(0); // 0..n (n = สำเนารูปแรก)
+  const [animate, setAnimate] = useState(true);
   const [paused, setPaused] = useState(false);
-  const many = banners.length > 1;
-  const step = () => ((ref.current?.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0) + GAP;
+  const [drag, setDrag] = useState(0); // px ระหว่างปัด
+  const touch = useRef<{ x: number; w: number } | null>(null);
+  const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !many) return;
-    let settle: ReturnType<typeof setTimeout>;
-    const onScroll = () => {
-      const w = step();
-      if (!w) return;
-      const i = Math.round(el.scrollLeft / w);
-      setActive(i % banners.length);
-      // ถึงสำเนาท้ายแถบแล้ว (หยุดเลื่อน) → กระโดดกลับอันแรกเงียบ ๆ
-      clearTimeout(settle);
-      settle = setTimeout(() => {
-        if (Math.round(el.scrollLeft / w) >= banners.length) el.scrollTo({ left: el.scrollLeft - banners.length * w, behavior: "auto" });
-      }, 120);
-    };
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      clearTimeout(settle);
-      el.removeEventListener("scroll", onScroll);
-    };
-  }, [many, banners.length]);
+  const go = (to: number) => {
+    setAnimate(!reduce);
+    setIndex(to);
+  };
 
+  // เลื่อนเอง
   useEffect(() => {
     if (!many || paused) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = setInterval(() => {
-      const el = ref.current;
-      if (!el || document.hidden) return;
-      const w = step();
-      const i = Math.round(el.scrollLeft / w);
-      el.scrollTo({ left: (i + 1) * w, behavior: reduce ? "auto" : "smooth" });
-    }, AUTOPLAY_MS);
-    return () => clearInterval(timer);
-  }, [many, paused]);
+    const t = setInterval(() => !document.hidden && go(index + 1), AUTOPLAY_MS);
+    return () => clearInterval(t);
+  }, [many, paused, index]);
 
-  const go = (i: number) => ref.current?.scrollTo({ left: i * step(), behavior: "smooth" });
-  // สำเนาแบนเนอร์แรกต่อท้าย (เฉพาะตอนมีหลายอัน) ใช้ทำให้วนต่อเนื่อง
+  // ถึงสำเนาท้ายแถว → กลับรูปแรกเงียบ ๆ, ถอยเกินรูปแรก → ไปรูปสุดท้าย
+  useEffect(() => {
+    if (index === n && many) {
+      const t = setTimeout(() => (setAnimate(false), setIndex(0)), reduce ? 0 : SLIDE_MS);
+      return () => clearTimeout(t);
+    }
+  }, [index, n, many]);
+
+  const onTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    setPaused(true);
+    touch.current = { x: e.touches[0].clientX, w: e.currentTarget.clientWidth };
+  };
+  const onTouchMove = (e: React.TouchEvent) => touch.current && setDrag(e.touches[0].clientX - touch.current.x);
+  const onTouchEnd = () => {
+    const t = touch.current;
+    touch.current = null;
+    if (t && Math.abs(drag) > t.w * 0.2) {
+      if (drag < 0) go(index + 1);
+      else if (index > 0) go(index - 1);
+      else {
+        // ปัดย้อนจากรูปแรก: กระโดดไปสำเนาท้าย แล้วเลื่อนถอยไปรูปสุดท้าย
+        setAnimate(false);
+        setIndex(n);
+        requestAnimationFrame(() => requestAnimationFrame(() => go(n - 1)));
+      }
+    }
+    setDrag(0);
+    setTimeout(() => setPaused(false), AUTOPLAY_MS);
+  };
+
   const slides = many ? [...banners, banners[0]] : banners;
+  const current = index % n;
 
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div
-        ref={ref}
-        className="banner-strip"
+        className="banner-frame"
         role="region"
         aria-roledescription="carousel"
         aria-label="โฆษณา"
-        onPointerEnter={() => setPaused(true)}
-        onPointerLeave={() => setPaused(false)}
-        onTouchStart={() => setPaused(true)}
-        onTouchEnd={() => setTimeout(() => setPaused(false), AUTOPLAY_MS)}
+        onPointerEnter={(e) => e.pointerType === "mouse" && setPaused(true)}
+        onPointerLeave={(e) => e.pointerType === "mouse" && setPaused(false)}
         onFocus={() => setPaused(true)}
         onBlur={() => setPaused(false)}
+        onTouchStart={many ? onTouchStart : undefined}
+        onTouchMove={many ? onTouchMove : undefined}
+        onTouchEnd={many ? onTouchEnd : undefined}
       >
-        {slides.map((b, i) => {
-          const clone = i === banners.length;
-          return (
-            <Link
-              key={clone ? `${b.id}-loop` : b.id}
-              href={`/s/${b.shop_id}`}
-              className="banner"
-              aria-label={`โฆษณา ${b.shop_name} (${(i % banners.length) + 1} จาก ${banners.length})`}
-              aria-hidden={clone || undefined}
-              tabIndex={clone ? -1 : undefined}
-            >
-              <img src={b.image_url} alt="" loading={i === 0 ? "eager" : "lazy"} />
-              <span className="ad-tag banner-tag">โฆษณา</span>
-            </Link>
-          );
-        })}
+        <div
+          className="banner-track"
+          style={{
+            transform: `translateX(calc(${-index * 100}% + ${drag}px))`,
+            transition: animate && !drag ? `transform ${SLIDE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)` : "none",
+          }}
+        >
+          {slides.map((b, i) => {
+            const clone = i === n;
+            return (
+              <Link
+                key={clone ? `${b.id}-loop` : b.id}
+                href={`/s/${b.shop_id}`}
+                className="banner"
+                aria-label={`โฆษณา ${b.shop_name} (${(i % n) + 1} จาก ${n})`}
+                aria-hidden={clone || i !== current || undefined}
+                tabIndex={i === current && !clone ? undefined : -1}
+                draggable={false}
+              >
+                <img src={b.image_url} alt="" loading={i <= 1 ? "eager" : "lazy"} draggable={false} />
+                <span className="banner-name">{b.shop_name.replace(/\s*\[ตัวอย่าง\]$/, "")}</span>
+              </Link>
+            );
+          })}
+        </div>
+        <span className="ad-tag banner-tag">โฆษณา</span>
       </div>
       {many && (
         <div className="banner-dots" role="group" aria-label="เลือกแบนเนอร์">
           {banners.map((b, i) => (
-            <button key={b.id} aria-label={`แบนเนอร์ ${i + 1}`} aria-current={i === active} onClick={() => go(i)} />
+            <button key={b.id} aria-label={`แบนเนอร์ ${i + 1}`} aria-current={i === current} onClick={() => go(i)} />
           ))}
         </div>
       )}

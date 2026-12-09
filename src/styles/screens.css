@@ -319,37 +319,45 @@
   color: var(--muted);
 }
 
-/* แบนเนอร์โฆษณาหน้าแรก */
-.banner-strip {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scroll-padding-inline: 16px;
-  margin: 0 -16px;
-  padding: 0 16px;
-  scrollbar-width: none;
+/* แบนเนอร์โฆษณาหน้าแรก: กรอบอยู่กับที่ รูปเลื่อนในกรอบ */
+.banner-frame {
+  position: relative;
+  aspect-ratio: 3 / 1;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--line-soft);
+  touch-action: pan-y;
 }
-.banner-strip::-webkit-scrollbar {
-  display: none;
+.banner-track {
+  display: flex;
+  height: 100%;
+  will-change: transform;
 }
 .banner {
   position: relative;
   flex: 0 0 100%;
-  aspect-ratio: 3 / 1;
-  border-radius: 14px;
-  overflow: hidden;
-  scroll-snap-align: start;
-  background: var(--line-soft);
+  height: 100%;
+  display: block;
 }
-.banner-strip:has(.banner + .banner) .banner {
-  flex-basis: 88%;
+/* ชื่อร้านบนแบนเนอร์: แถบไล่เงาด้านล่างให้ตัวอักษรขาวอ่านออกทุกรูป */
+.banner-name {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 24px 12px 8px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.65), rgba(0, 0, 0, 0));
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .banner img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+  user-select: none;
 }
 .banner-tag {
   position: absolute;
@@ -357,12 +365,7 @@
   left: 8px;
   background: rgba(255, 255, 255, 0.92);
   color: var(--ink);
-}
-.banner {
-  flex-basis: 100%;
-}
-.banner-strip:has(.banner + .banner) .banner {
-  flex-basis: 100%;
+  pointer-events: none;
 }
 .banner-dots {
   display: flex;
