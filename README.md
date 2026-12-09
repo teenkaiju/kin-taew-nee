@@ -3,7 +3,7 @@
 ระบบสั่งอาหารร้านหลัง มจพ — รับที่ร้าน / ร้านส่ง / กินที่ร้าน ลูกค้าจ่ายด้วย QR พร้อมเพย์เข้าบัญชีร้านโดยตรง
 
 ## โครงสร้าง
-ดูรายละเอียดและกติกาการเขียนโค้ดที่ [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+ดูรายละเอียดและกติกาการเขียนโค้ดที่ [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · ทำงานร่วมกัน: [CONTRIBUTING.md](CONTRIBUTING.md)
 
 - `src/` หน้าเว็บ 3 แอปในโปรเจกต์เดียว (`features/customer`, `features/shop`, `features/admin`)
   - ลูกค้า: `/`, `/s/:shopId`, `/s/:shopId/checkout`, `/o/:orderId`, `/orders`, `/account`
