@@ -114,8 +114,8 @@ export function ItemSheet({
           </button>
         </div>
         <button
-          className="btn primary spacer"
-          style={{ height: 50, justifyContent: "space-between", padding: "0 16px" }}
+          className="btn primary"
+          style={{ flex: 1, height: 50, justifyContent: "space-between", padding: "0 16px" }}
           disabled={disabled || !!missing}
           onClick={() => onAdd(picked, note, qty)}
         >
