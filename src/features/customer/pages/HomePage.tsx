@@ -7,6 +7,7 @@ import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
+import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 
 type ShopSummary = {
   id: string;
@@ -20,6 +21,7 @@ type ShopSummary = {
   sponsored?: boolean;
   methods: { pickup: boolean; delivery: boolean; dinein: boolean };
   delivery_summary: string;
+  delivery: DeliveryConfig;
   prep_minutes: number;
   rating: number | null;
   rating_count: number;
@@ -93,9 +95,7 @@ export default function HomePage() {
         <div className="home-head">
           <div className="stack" style={{ gap: 0 }}>
             <span className="brand-title">{t("กินแถวนี้")}</span>
-            <span className="small muted">
-              {t("ร้านหลัง มจพ · เปิดอยู่")} {openCount} {t("ร้าน")}
-            </span>
+            <span className="small muted">{t("ร้านหลัง มจพ · เปิดอยู่ {n} ร้าน", { n: openCount })}</span>
           </div>
           <Link href={me?.user ? "/account" : "/login"} className="icon-circle" aria-label={me?.user ? t("บัญชีของฉัน") : t("เข้าสู่ระบบ")}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -171,8 +171,8 @@ export default function HomePage() {
                 <span className="small muted">
                   {[s.cuisine ? t(s.cuisine) : s.description, s.dist?.text, t("ทำ {0} นาที", { 0: s.prep_minutes })].filter(Boolean).join(" · ")}
                 </span>
-                {s.methods.delivery && s.delivery_summary ? (
-                  <span className="small price">{s.delivery_summary}</span>
+                {s.methods.delivery && deliveryText(s.delivery) ? (
+                  <span className="small price">{deliveryText(s.delivery)}</span>
                 ) : (
                   <span className="small muted">
                     {[s.methods.pickup && t("รับที่ร้าน"), s.methods.delivery && t("ร้านส่ง"), s.methods.dinein && t("กินที่ร้าน")].filter(Boolean).join(" · ")}

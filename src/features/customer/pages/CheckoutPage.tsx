@@ -8,6 +8,7 @@ import { useSession } from "@/app/session.tsx";
 import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import type { ShopDetail } from "./ShopPage.tsx";
 import { t } from "@/lib/i18n.ts";
+import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 
 type Method = "pickup" | "delivery" | "dinein";
 type Quote = { subtotal: number; delivery_fee: number; total: number; distance_m: number | null; next_free_at: number | null };
@@ -96,7 +97,7 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
   const options: { id: Method; label: string; sub: string; on: boolean }[] = shop
     ? [
         { id: "pickup", label: t("รับที่ร้าน"), sub: t("พร้อมใน ~{0} นาที", { 0: shop.prep_minutes }), on: shop.methods.pickup },
-        { id: "delivery", label: t("ร้านส่ง"), sub: shop.delivery_summary || t("ร้านส่งถึงจุดที่ปักหมุด"), on: shop.methods.delivery },
+        { id: "delivery", label: t("ร้านส่ง"), sub: deliveryText(shop.delivery) || t("ร้านส่งถึงจุดที่ปักหมุด"), on: shop.methods.delivery },
         { id: "dinein", label: t("กินที่ร้าน"), sub: t("บอกเลขโต๊ะ หรือเวลาที่จะไปถึง"), on: shop.methods.dinein },
       ]
     : [];

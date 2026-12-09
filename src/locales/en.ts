@@ -4,6 +4,9 @@
  * ตรวจข้อความที่ยังไม่มีคำแปล: npm run i18n:check
  */
 export const EN: Record<string, string> = {
+  "ร้านหลัง มจพ · เปิดอยู่ {n} ร้าน": "Shops near KMUTNB · {n} open now",
+  "สำเร็จ {n} ออเดอร์": "{n} completed",
+  คืนเงิน: "Refunds",
   " ({0} กม.)": " ({0} km)",
   " (ขั้นสูงสุด)": " (top tier)",
   " / {0} ก่อนขึ้นขั้น {1} ({2}฿)": " / {0} before tier {1} ({2}฿)",

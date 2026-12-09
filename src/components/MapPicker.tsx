@@ -15,7 +15,16 @@ export const KMUTNB: LatLng = { lat: 13.8196, lng: 100.5145 };
 
 let libPromise: Promise<typeof import("maplibre-gl")> | null = null;
 function loadLib() {
-  libPromise ??= Promise.all([import("maplibre-gl"), import("maplibre-gl/dist/maplibre-gl.css")]).then(([m]) => (m as any).default ?? m);
+  libPromise ??= Promise.all([
+    import("maplibre-gl"),
+    // ไฟล์ worker ของ MapLibre ต้องชี้ URL เอง (หลัง bundle ไฟล์ไม่ได้อยู่ข้างกันแล้ว)
+    import("maplibre-gl/dist/maplibre-gl-worker.mjs?url"),
+    import("maplibre-gl/dist/maplibre-gl.css"),
+  ]).then(([m, worker]) => {
+    const lib = ((m as any).default ?? m) as typeof import("maplibre-gl");
+    lib.setWorkerUrl(new URL((worker as { default: string }).default, location.href).href);
+    return lib;
+  });
   return libPromise;
 }
 

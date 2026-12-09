@@ -10,6 +10,7 @@ import { Stars } from "@/components/Stars.tsx";
 import { MapView } from "@/components/MapPicker.tsx";
 import { DAY_EN, DAY_TH, bkkClock, slotsText, type Hours } from "@shared/hours.ts";
 import { getLang, t, locale } from "@/lib/i18n.ts";
+import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 
 export type MenuItem = {
   id: string;
@@ -33,6 +34,7 @@ export type ShopDetail = {
     is_open: boolean;
     methods: { pickup: boolean; delivery: boolean; dinein: boolean };
     delivery_summary: string;
+    delivery: DeliveryConfig;
     prep_minutes: number;
     rating: number | null;
     rating_count: number;
@@ -145,7 +147,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
           {shop.methods.delivery && <span className="tag">{t("ร้านส่ง")}</span>}
           {shop.methods.dinein && <span className="tag">{t("กินที่ร้าน")}</span>}
         </div>
-        {shop.methods.delivery && shop.delivery_summary && <span className="small price">{shop.delivery_summary}</span>}
+        {shop.methods.delivery && deliveryText(shop.delivery) && <span className="small price">{deliveryText(shop.delivery)}</span>}
       </div>
       {categories.length > 0 && (
         <div className="underline-tabs" role="tablist" aria-label={t("หมวดเมนู")}>

@@ -155,7 +155,7 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
             {stats ? t("ขั้น {0} · {1}฿", { 0: stats.platform.tier, 1: stats.platform.fee }) : "–"}
           </div>
           <div className="small muted">
-            {t("สำเร็จ")} {stats?.month_completed ?? 0} {t("ออเดอร์")}
+            {t("สำเร็จ {n} ออเดอร์", { n: stats?.month_completed ?? 0 })}
             {stats?.platform.next_at ? t(" · อีก {0} ขึ้นขั้นถัดไป", { 0: stats.platform.next_at - stats.month_completed }) : ""}
           </div>
         </div>
