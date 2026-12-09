@@ -1,0 +1,46 @@
+export class ApiError extends Error {
+  status: number;
+  data: any;
+  constructor(status: number, message: string, data: any) {
+    super(message);
+    this.status = status;
+    this.data = data;
+  }
+}
+
+export async function api<T = any>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const { json, ...rest } = init;
+  const res = await fetch(`/api${path}`, {
+    credentials: "same-origin",
+    ...rest,
+    headers: { ...(json !== undefined ? { "Content-Type": "application/json" } : {}), ...(rest.headers ?? {}) },
+    body: json !== undefined ? JSON.stringify(json) : rest.body,
+  });
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data.error ?? "เกิดข้อผิดพลาด", data);
+  return data as T;
+}
+
+/** สตางค์ → "45฿" หรือ "45.50฿" */
+export const baht = (satang: number) =>
+  `${(satang / 100).toLocaleString("th-TH", { minimumFractionDigits: satang % 100 ? 2 : 0, maximumFractionDigits: 2 })}฿`;
+
+export const STATUS_TH: Record<string, string> = {
+  pending_payment: "รอชำระเงิน",
+  awaiting_slip: "QR หมดอายุ · รอแนบสลิป",
+  slip_review: "รอร้านตรวจสลิป",
+  preparing: "ร้านกำลังทำอาหาร",
+  ready: "อาหารพร้อมแล้ว",
+  delivering: "ร้านกำลังไปส่ง",
+  delivered: "ส่งถึงแล้ว",
+  served: "เสิร์ฟแล้ว",
+  completed: "เสร็จสิ้น",
+  cancelled: "ยกเลิกแล้ว",
+  rejected: "ร้านปฏิเสธออเดอร์",
+};
+
+export const METHOD_TH: Record<string, string> = { pickup: "รับที่ร้าน", delivery: "ร้านส่ง", dinein: "กินที่ร้าน" };
+
+export function timeTH(sec: number) {
+  return new Date(sec * 1000).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
+}

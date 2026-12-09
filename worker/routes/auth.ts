@@ -1,0 +1,98 @@
+import { Hono } from "hono";
+import { getCookie, setCookie, deleteCookie } from "hono/cookie";
+import type { AppEnv } from "../types.ts";
+import { createSession, destroySession, upsertUser } from "../lib/auth.ts";
+
+const auth = new Hono<AppEnv>();
+
+const appUrl = (c: { env: AppEnv["Bindings"]; req: { url: string } }) =>
+  (c.env.APP_URL || new URL(c.req.url).origin).replace(/\/$/, "");
+
+auth.get("/config", (c) =>
+  c.json({
+    google: Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET),
+    dev: c.env.DEV_LOGIN === "true",
+    dev_code: Boolean(c.env.DEV_LOGIN_CODE),
+  })
+);
+
+// ---------- Google OAuth ----------
+auth.get("/google", (c) => {
+  if (!c.env.GOOGLE_CLIENT_ID) return c.text("ยังไม่ได้ตั้งค่า Google login", 503);
+  const state = crypto.randomUUID();
+  const next = c.req.query("next") || "/";
+  setCookie(c, "ktn_oauth", JSON.stringify({ state, next }), {
+    httpOnly: true,
+    secure: true,
+    sameSite: "Lax",
+    path: "/api/auth",
+    maxAge: 600,
+  });
+  const params = new URLSearchParams({
+    client_id: c.env.GOOGLE_CLIENT_ID,
+    redirect_uri: `${appUrl(c)}/api/auth/google/callback`,
+    response_type: "code",
+    scope: "openid email profile",
+    state,
+    prompt: "select_account",
+  });
+  return c.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`);
+});
+
+auth.get("/google/callback", async (c) => {
+  const saved = getCookie(c, "ktn_oauth");
+  deleteCookie(c, "ktn_oauth", { path: "/api/auth" });
+  let parsed: { state: string; next: string } | null = null;
+  try {
+    parsed = saved ? JSON.parse(saved) : null;
+  } catch {}
+  const code = c.req.query("code");
+  if (!parsed || !code || c.req.query("state") !== parsed.state) return c.redirect("/login?error=state");
+
+  const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code,
+      client_id: c.env.GOOGLE_CLIENT_ID!,
+      client_secret: c.env.GOOGLE_CLIENT_SECRET!,
+      redirect_uri: `${appUrl(c)}/api/auth/google/callback`,
+      grant_type: "authorization_code",
+    }),
+  });
+  if (!tokenRes.ok) return c.redirect("/login?error=token");
+  const token = (await tokenRes.json()) as { access_token: string };
+  const infoRes = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+    headers: { Authorization: `Bearer ${token.access_token}` },
+  });
+  if (!infoRes.ok) return c.redirect("/login?error=userinfo");
+  const info = (await infoRes.json()) as { email?: string; email_verified?: boolean; name?: string; picture?: string };
+  if (!info.email || info.email_verified === false) return c.redirect("/login?error=email");
+
+  const user = await upsertUser(c, info.email, info.name ?? "", info.picture ?? null);
+  if (user.suspended_at) return c.redirect("/login?error=suspended");
+  await createSession(c, user.id);
+  const next = parsed.next.startsWith("/") && !parsed.next.startsWith("//") ? parsed.next : "/";
+  return c.redirect(next);
+});
+
+// ---------- Dev login (ปิดได้ด้วย DEV_LOGIN=false) ----------
+auth.post("/dev", async (c) => {
+  if (c.env.DEV_LOGIN !== "true") return c.json({ error: "ปิดการเข้าสู่ระบบแบบทดสอบแล้ว" }, 403);
+  const body = await c.req.json<{ email?: string; name?: string; code?: string }>().catch(() => ({}) as { email?: string; name?: string; code?: string });
+  // ตอนเปิดให้คนนอกลอง ตั้ง DEV_LOGIN_CODE ไว้ กันคนอื่นสวมอีเมลใครก็ได้
+  if (c.env.DEV_LOGIN_CODE && body.code !== c.env.DEV_LOGIN_CODE) return c.json({ error: "รหัสทดสอบไม่ถูกต้อง" }, 403);
+  const email = (body.email ?? "").trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return c.json({ error: "อีเมลไม่ถูกต้อง" }, 400);
+  const user = await upsertUser(c, email, (body.name ?? "").trim() || email.split("@")[0], null);
+  if (user.suspended_at) return c.json({ error: "บัญชีนี้ถูกระงับ" }, 403);
+  await createSession(c, user.id);
+  return c.json({ ok: true });
+});
+
+auth.post("/logout", async (c) => {
+  await destroySession(c);
+  return c.json({ ok: true });
+});
+
+export default auth;

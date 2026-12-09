@@ -1,0 +1,158 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { api, baht } from "../lib/api.ts";
+import { ErrorBox, Loading } from "../lib/ui.tsx";
+
+type Item = { id: string; name: string; price: number; available: number; category_id: string | null };
+type Cat = { id: string; name: string };
+
+export default function Menu() {
+  const [items, setItems] = useState<Item[] | null>(null);
+  const [cats, setCats] = useState<Cat[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [form, setForm] = useState({ name: "", price: "", category_id: "" });
+  const [newCat, setNewCat] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api<{ items: Item[]; categories: Cat[] }>("/shop/menu");
+      setItems(r.items);
+      setCats(r.categories);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function run(fn: () => Promise<unknown>) {
+    setError(null);
+    try {
+      await fn();
+      await load();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }
+
+  function addItem(e: FormEvent) {
+    e.preventDefault();
+    const price = Math.round(Number(form.price) * 100);
+    run(async () => {
+      await api("/shop/menu/items", { method: "POST", json: { name: form.name, price, category_id: form.category_id || null } });
+      setForm({ ...form, name: "", price: "" });
+    });
+  }
+
+  function addCat(e: FormEvent) {
+    e.preventDefault();
+    run(async () => {
+      await api("/shop/menu/categories", { method: "POST", json: { name: newCat } });
+      setNewCat("");
+    });
+  }
+
+  const catName = (id: string | null) => cats.find((c) => c.id === id)?.name ?? "-";
+
+  return (
+    <div className="stack" style={{ gap: 16 }}>
+      <h1 style={{ fontSize: 26 }}>เมนูและของหมด</h1>
+      <ErrorBox message={error} />
+      <div className="grid">
+        <form className="card stack" onSubmit={addItem}>
+          <h2>เพิ่มเมนู</h2>
+          <label className="field">
+            ชื่อเมนู
+            <input className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          </label>
+          <label className="field">
+            ราคา (บาท)
+            <input className="input" required type="number" min="1" step="0.5" inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
+          </label>
+          <label className="field">
+            หมวด
+            <select className="input" value={form.category_id} onChange={(e) => setForm({ ...form, category_id: e.target.value })}>
+              <option value="">ไม่ระบุ</option>
+              {cats.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="btn primary">เพิ่มเมนู</button>
+        </form>
+        <form className="card stack" onSubmit={addCat}>
+          <h2>หมวดเมนู</h2>
+          <div className="chips">
+            {cats.length === 0 && <span className="small muted">ยังไม่มีหมวด</span>}
+            {cats.map((c) => (
+              <span key={c.id} className="tag">
+                {c.name}
+              </span>
+            ))}
+          </div>
+          <label className="field">
+            ชื่อหมวดใหม่
+            <input className="input" required value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="เช่น เครื่องดื่ม" />
+          </label>
+          <button className="btn">เพิ่มหมวด</button>
+        </form>
+      </div>
+      {!items ? (
+        <Loading />
+      ) : items.length === 0 ? (
+        <div className="empty">ยังไม่มีเมนู เพิ่มเมนูแรกด้านบน</div>
+      ) : (
+        <div className="scroll-x">
+          <table className="tbl" style={{ minWidth: 560 }}>
+            <thead>
+              <tr>
+                <th>เมนู</th>
+                <th>ราคา</th>
+                <th>หมวด</th>
+                <th>สถานะ</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((i) => (
+                <tr key={i.id}>
+                  <td style={{ fontWeight: 500, color: i.available ? undefined : "var(--muted)" }}>{i.name}</td>
+                  <td>{baht(i.price)}</td>
+                  <td className="muted">{catName(i.category_id)}</td>
+                  <td>
+                    <button
+                      className={`badge ${i.available ? "ok" : ""}`}
+                      style={{ border: 0, cursor: "pointer", minHeight: 36, background: i.available ? undefined : "var(--line-soft)" }}
+                      onClick={() => run(() => api(`/shop/menu/items/${i.id}`, { method: "PATCH", json: { available: !i.available } }))}
+                    >
+                      {i.available ? "มีขาย · กดเมื่อหมด" : "หมด · กดเพื่อเปิดขาย"}
+                    </button>
+                  </td>
+                  <td style={{ textAlign: "right" }}>
+                    <button
+                      className="btn sm"
+                      onClick={() => {
+                        const p = prompt(`ราคาใหม่ของ ${i.name} (บาท)`, String(i.price / 100));
+                        if (p) run(() => api(`/shop/menu/items/${i.id}`, { method: "PATCH", json: { price: Math.round(Number(p) * 100) } }));
+                      }}
+                    >
+                      แก้ราคา
+                    </button>{" "}
+                    <button
+                      className="btn sm danger"
+                      onClick={() => confirm(`ลบ ${i.name}?`) && run(() => api(`/shop/menu/items/${i.id}`, { method: "PATCH", json: { deleted: true } }))}
+                    >
+                      ลบ
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
