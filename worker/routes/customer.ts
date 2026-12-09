@@ -39,10 +39,16 @@ customer.get("/shops/:id", async (c) => {
 // รูปร้าน/เมนู (สาธารณะ แคชได้นาน เพราะชื่อไฟล์เป็น hash)
 customer.get("/img/*", async (c) => {
   const key = c.req.path.replace(/^\/api\/img\//, "");
-  if (!/^images\/[a-z0-9/_-]+\.(jpeg|png|webp)$/i.test(key)) return c.text("not found", 404);
+  if (!/^images\/[a-z0-9/_-]+\.(jpeg|png|webp|svg)$/i.test(key)) return c.text("not found", 404);
   const obj = await getSlip(c.env, key);
   if (!obj) return c.text("not found", 404);
-  return c.body(obj.body, 200, { "Content-Type": obj.contentType, "Cache-Control": "public, max-age=31536000, immutable" });
+  return c.body(obj.body, 200, {
+    "Content-Type": obj.contentType,
+    "Cache-Control": "public, max-age=31536000, immutable",
+    // ภาพประกอบ SVG ของระบบ: ห้ามรันสคริปต์ถ้ามีคนเปิดไฟล์ตรง ๆ
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    "X-Content-Type-Options": "nosniff",
+  });
 });
 
 // ---------- คำนวณราคา / สร้างออเดอร์ ----------
