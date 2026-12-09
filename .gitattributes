@@ -1,0 +1,7 @@
+# ให้ทุกเครื่อง (รวม Windows) ใช้ขึ้นบรรทัดแบบ LF เหมือนกัน ไม่งั้น prettier/check ไม่ผ่าน
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.woff2 binary
