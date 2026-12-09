@@ -16,7 +16,7 @@
   --bad-bg: #fef2f2;
   --bad: #991b1b;
   --radius: 12px;
-  font-family: "IBM Plex Sans Thai", system-ui, sans-serif;
+  font-family: "Noto Sans Thai", system-ui, sans-serif;
   color: var(--ink);
   background: #fff;
 }
