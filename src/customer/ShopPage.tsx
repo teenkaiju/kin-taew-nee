@@ -4,10 +4,11 @@ import { useCart } from "../lib/cart.ts";
 import { Link } from "../lib/router.tsx";
 import { BackBar, ErrorBox, Loading } from "../lib/ui.tsx";
 
-export type MenuItem = { id: string; category_id: string | null; name: string; description: string; price: number; available: number };
+export type MenuItem = { id: string; category_id: string | null; name: string; description: string; price: number; available: number; image_url: string | null };
 export type ShopDetail = {
   shop: {
     id: string;
+    image_url: string | null;
     name: string;
     description: string;
     is_open: boolean;
@@ -49,6 +50,9 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   return (
     <div className="phone">
       <BackBar href="/" title={shop.name} />
+      <div className="cover" aria-hidden={!shop.image_url}>
+        {shop.image_url ? <img src={shop.image_url} alt={`รูปร้าน ${shop.name}`} /> : shop.name.slice(0, 1)}
+      </div>
       <div className="phone-body">
         <div className="stack" style={{ gap: 6 }}>
           <span className={`badge ${shop.is_open ? "ok" : "bad"}`} style={{ alignSelf: "flex-start" }}>
@@ -81,6 +85,11 @@ export default function ShopPage({ shopId }: { shopId: string }) {
             const q = cart[it.id] ?? 0;
             return (
               <div key={it.id} className="list-row">
+                {it.image_url && (
+                  <div className="item-img" style={{ opacity: it.available ? 1 : 0.5 }}>
+                    <img src={it.image_url} alt={it.name} loading="lazy" />
+                  </div>
+                )}
                 <div className="stack spacer" style={{ gap: 2 }}>
                   <span style={{ fontWeight: 500, color: it.available ? undefined : "var(--muted)" }}>{it.name}</span>
                   <span className="small muted">

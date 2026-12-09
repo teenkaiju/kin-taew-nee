@@ -24,7 +24,7 @@ customer.get("/shops/:id", async (c) => {
   const [cats, items] = await Promise.all([
     c.env.DB.prepare("SELECT id, name FROM menu_categories WHERE shop_id = ? ORDER BY sort, name").bind(shop.id).all(),
     c.env.DB.prepare(
-      "SELECT id, category_id, name, description, price, available FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name"
+      "SELECT id, category_id, name, description, price, available, CASE WHEN image_key IS NULL THEN NULL ELSE '/api/img/' || image_key END AS image_url FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name"
     )
       .bind(shop.id)
       .all(),
@@ -34,6 +34,15 @@ customer.get("/shops/:id", async (c) => {
     categories: cats.results,
     items: items.results,
   });
+});
+
+// รูปร้าน/เมนู (สาธารณะ แคชได้นาน เพราะชื่อไฟล์เป็น hash)
+customer.get("/img/*", async (c) => {
+  const key = c.req.path.replace(/^\/api\/img\//, "");
+  if (!/^images\/[a-z0-9/_-]+\.(jpeg|png|webp)$/i.test(key)) return c.text("not found", 404);
+  const obj = await getSlip(c.env, key);
+  if (!obj) return c.text("not found", 404);
+  return c.body(obj.body, 200, { "Content-Type": obj.contentType, "Cache-Control": "public, max-age=31536000, immutable" });
 });
 
 // ---------- คำนวณราคา / สร้างออเดอร์ ----------

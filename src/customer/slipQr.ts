@@ -5,11 +5,14 @@
 const JSQR_URL = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/+esm";
 
 /** ย่อรูปสลิปเป็น JPEG ด้านยาวไม่เกิน 1600px ก่อนอัปโหลด (รูปจากมือถือมักใหญ่หลาย MB) */
-export async function compressSlip(file: File): Promise<File> {
+export const compressSlip = (file: File) => compressImage(file, 1600);
+
+/** ย่อรูปเป็น JPEG ด้านยาวไม่เกิน maxSide */
+export async function compressImage(file: File, maxSide: number): Promise<File> {
   try {
     const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-    if (scale === 1 && file.size < 800 * 1024) return file;
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.size < 800 * 1024 && file.type === "image/jpeg") return file;
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(bitmap.width * scale);
     canvas.height = Math.round(bitmap.height * scale);

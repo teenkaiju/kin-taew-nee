@@ -21,6 +21,16 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
   return data as T;
 }
 
+/** อัปโหลดไฟล์แบบ multipart (field ชื่อ file) */
+export async function upload<T = any>(path: string, file: File): Promise<T> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin" });
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data.error ?? "อัปโหลดไม่สำเร็จ", data);
+  return data as T;
+}
+
 /** สตางค์ → "45฿" หรือ "45.50฿" */
 export const baht = (satang: number) =>
   `${(satang / 100).toLocaleString("th-TH", { minimumFractionDigits: satang % 100 ? 2 : 0, maximumFractionDigits: 2 })}฿`;

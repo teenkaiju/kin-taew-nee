@@ -7,6 +7,7 @@ import { TabBar } from "./TabBar.tsx";
 
 type ShopSummary = {
   id: string;
+  image_url: string | null;
   name: string;
   description: string;
   is_open: boolean;
@@ -78,7 +79,7 @@ export default function Home() {
           {shown.map((s) => (
             <Link key={s.id} href={`/s/${s.id}`} className="shop-card" style={{ opacity: s.is_open ? 1 : 0.6 }}>
               <div className="thumb" aria-hidden="true">
-                {s.name.slice(0, 1)}
+                {s.image_url ? <img src={s.image_url} alt="" loading="lazy" /> : s.name.slice(0, 1)}
               </div>
               <div className="stack" style={{ gap: 4, minWidth: 0 }}>
                 <div className="row" style={{ gap: 6 }}>

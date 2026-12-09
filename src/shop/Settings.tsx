@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { api, baht } from "../lib/api.ts";
+import { api, baht, upload } from "../lib/api.ts";
+import { compressImage } from "../customer/slipQr.ts";
 import { getLocation } from "../lib/cart.ts";
 import { ErrorBox, PinIcon } from "../lib/ui.tsx";
 import type { MyShop } from "./ShopApp.tsx";
@@ -40,6 +41,22 @@ export default function Settings({ shop, onSaved }: { shop: MyShop; onSaved: (s:
   );
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [photo, setPhoto] = useState(shop.image_url);
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  async function pickPhoto(file: File) {
+    setPhotoBusy(true);
+    setError(null);
+    try {
+      const r = await upload<{ image_url: string }>("/shop/image", await compressImage(file, 1400));
+      setPhoto(r.image_url);
+      onSaved({ ...shop, image_url: r.image_url });
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
   const [busy, setBusy] = useState(false);
 
   const config = {
@@ -99,6 +116,17 @@ export default function Settings({ shop, onSaved }: { shop: MyShop; onSaved: (s:
       {saved && <div className="badge ok" role="status">บันทึกแล้ว</div>}
       <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
         <div className="stack" style={{ gap: 16 }}>
+          <section className="card stack">
+            <h2>รูปหน้าร้าน</h2>
+            <div className="cover" style={{ borderRadius: 12 }}>
+              {photo ? <img src={photo} alt="รูปหน้าร้าน" /> : <span className="small" style={{ fontWeight: 400 }}>ยังไม่มีรูป</span>}
+            </div>
+            <label className="btn img-pick">
+              {photoBusy ? "กำลังอัปโหลด…" : photo ? "เปลี่ยนรูปหน้าร้าน" : "เพิ่มรูปหน้าร้าน"}
+              <input type="file" accept="image/*" disabled={photoBusy} onChange={(e) => e.target.files?.[0] && pickPhoto(e.target.files[0])} />
+            </label>
+            <span className="small muted">รูปแนวนอนจะสวยที่สุด ลูกค้าเห็นในหน้าแรกและหน้าเมนู</span>
+          </section>
           <section className="card stack">
             <h2>ข้อมูลร้าน</h2>
             {field("name", "ชื่อร้าน")}

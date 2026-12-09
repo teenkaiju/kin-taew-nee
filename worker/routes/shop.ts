@@ -17,7 +17,7 @@ async function myShop(c: any): Promise<Shop | null> {
 }
 
 function shopView(s: Shop) {
-  return { ...s, delivery_config: parseDeliveryConfig(s.delivery_config), delivery_summary: deliverySummary(s.delivery_config) };
+  return { ...s, image_url: (s as any).image_key ? `/api/img/${(s as any).image_key}` : null, delivery_config: parseDeliveryConfig(s.delivery_config), delivery_summary: deliverySummary(s.delivery_config) };
 }
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -83,13 +83,51 @@ shop.patch("/", async (c) => {
   return c.json({ shop: shopView((await myShop(c))!) });
 });
 
+// ---------- รูปหน้าร้าน / รูปเมนู ----------
+async function readImage(c: any): Promise<{ buf: ArrayBuffer; type: string; hash: string } | { error: string }> {
+  const form = await c.req.formData();
+  const file = form.get("file");
+  if (!(file instanceof File)) return { error: "กรุณาเลือกรูป" };
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return { error: "รองรับเฉพาะรูป JPG, PNG, WEBP" };
+  if (file.size > 1.5 * 1024 * 1024) return { error: "รูปใหญ่เกินไป" };
+  const buf = await file.arrayBuffer();
+  return { buf, type: file.type, hash: await sha256Hex(buf) };
+}
+
+shop.post("/image", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const img = await readImage(c);
+  if ("error" in img) return c.json(img, 400);
+  const key = `images/shop/${s.id}/${img.hash.slice(0, 24)}.${img.type.split("/")[1]}`;
+  await putSlip(c.env, key, img.buf, img.type);
+  await c.env.DB.prepare("UPDATE shops SET image_key = ? WHERE id = ?").bind(key, s.id).run();
+  return c.json({ image_url: `/api/img/${key}` });
+});
+
+shop.post("/menu/items/:id/image", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const img = await readImage(c);
+  if ("error" in img) return c.json(img, 400);
+  const key = `images/menu/${s.id}/${img.hash.slice(0, 24)}.${img.type.split("/")[1]}`;
+  const r = await c.env.DB.prepare("UPDATE menu_items SET image_key = ? WHERE id = ? AND shop_id = ?").bind(key, c.req.param("id"), s.id).run();
+  if (!r.meta.changes) return c.json({ error: "ไม่พบเมนู" }, 404);
+  await putSlip(c.env, key, img.buf, img.type);
+  return c.json({ image_url: `/api/img/${key}` });
+});
+
 // ---------- เมนู ----------
 shop.get("/menu", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
   const [cats, items] = await Promise.all([
     c.env.DB.prepare("SELECT id, name, sort FROM menu_categories WHERE shop_id = ? ORDER BY sort, name").bind(s.id).all(),
-    c.env.DB.prepare("SELECT * FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name").bind(s.id).all(),
+    c.env.DB.prepare(
+      "SELECT *, CASE WHEN image_key IS NULL THEN NULL ELSE '/api/img/' || image_key END AS image_url FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name"
+    )
+      .bind(s.id)
+      .all(),
   ]);
   return c.json({ categories: cats.results, items: items.results });
 });

@@ -2,9 +2,12 @@ import type { Shop } from "../types.ts";
 import { parseDeliveryConfig } from "./fee.ts";
 
 /** ข้อมูลร้านที่ลูกค้าเห็นได้ (ไม่มีข้อมูลส่วนตัวของเจ้าของ) */
+export const imageUrl = (key: string | null | undefined) => (key ? `/api/img/${key}` : null);
+
 export function publicShop(s: Shop) {
   return {
     id: s.id,
+    image_url: imageUrl((s as any).image_key),
     name: s.name,
     description: s.description,
     lat: s.lat,

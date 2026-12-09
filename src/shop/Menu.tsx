@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, baht } from "../lib/api.ts";
+import { api, baht, upload } from "../lib/api.ts";
+import { compressImage } from "../customer/slipQr.ts";
 import { ErrorBox, Loading } from "../lib/ui.tsx";
 
-type Item = { id: string; name: string; price: number; available: number; category_id: string | null };
+type Item = { id: string; name: string; price: number; available: number; category_id: string | null; image_url: string | null };
 type Cat = { id: string; name: string };
 
 export default function Menu() {
@@ -108,6 +109,7 @@ export default function Menu() {
           <table className="tbl" style={{ minWidth: 560 }}>
             <thead>
               <tr>
+                <th>รูป</th>
                 <th>เมนู</th>
                 <th>ราคา</th>
                 <th>หมวด</th>
@@ -118,6 +120,20 @@ export default function Menu() {
             <tbody>
               {items.map((i) => (
                 <tr key={i.id}>
+                  <td style={{ width: 76 }}>
+                    <label className="item-img img-pick" style={{ display: "flex", alignItems: "center", justifyContent: "center" }} title={`เปลี่ยนรูป ${i.name}`}>
+                      {i.image_url ? <img src={i.image_url} alt={i.name} /> : <span className="small muted">+ รูป</span>}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        aria-label={`เพิ่มรูป ${i.name}`}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) run(async () => upload(`/shop/menu/items/${i.id}/image`, await compressImage(f, 800)));
+                        }}
+                      />
+                    </label>
+                  </td>
                   <td style={{ fontWeight: 500, color: i.available ? undefined : "var(--muted)" }}>{i.name}</td>
                   <td>{baht(i.price)}</td>
                   <td className="muted">{catName(i.category_id)}</td>

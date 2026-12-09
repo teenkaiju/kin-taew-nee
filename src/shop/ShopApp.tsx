@@ -11,6 +11,7 @@ import Refunds from "./Refunds.tsx";
 
 export type MyShop = {
   id: string;
+  image_url: string | null;
   name: string;
   description: string;
   phone: string;
