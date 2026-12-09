@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CUISINES } from "@shared/menu.ts";
 import { api } from "@/lib/api.ts";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
@@ -177,16 +177,76 @@ function trackAdClick(shopId: string) {
   }).catch(() => {});
 }
 
-/** แบนเนอร์โฆษณาหน้าแรก เลื่อนดูด้านข้างได้ */
+/** แบนเนอร์โฆษณาหน้าแรก: เลื่อนเองทุก 4 วินาที วนไม่สิ้นสุด หยุดเมื่อผู้ใช้แตะ/ชี้ ปัดเองได้ */
+const AUTOPLAY_MS = 4000;
+/** เลื่อนแถบแบนเนอร์ไปอันที่ i (เลื่อนเฉพาะในแถบ ไม่ขยับหน้า) */
+function scrollToBanner(strip: HTMLElement, i: number, behavior: ScrollBehavior) {
+  const first = strip.firstElementChild as HTMLElement | null;
+  if (!first) return;
+  strip.scrollTo({ left: i * (first.offsetWidth + 10), behavior });
+}
 function BannerStrip({ banners }: { banners: Banner[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const many = banners.length > 1;
+
+  // รู้ว่าแบนเนอร์ไหนอยู่ตรงกลาง (ทั้งจากเลื่อนเองและผู้ใช้ปัด)
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onScroll = () => {
+      const w = (el.firstElementChild as HTMLElement | null)?.offsetWidth ?? el.clientWidth;
+      setActive(Math.round(el.scrollLeft / (w + 10)));
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!many || paused) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = setInterval(() => {
+      const el = ref.current;
+      if (!el || document.hidden) return;
+      const next = (active + 1) % banners.length;
+      // วนกลับแบนเนอร์แรกแบบกระโดด ไม่เลื่อนย้อนยาว
+      scrollToBanner(el, next, reduce || next === 0 ? "auto" : "smooth");
+    }, AUTOPLAY_MS);
+    return () => clearInterval(timer);
+  }, [many, paused, active, banners.length]);
+
+  const go = (i: number) => ref.current && scrollToBanner(ref.current, i, "smooth");
+
   return (
-    <div className="banner-strip" role="region" aria-label="โฆษณา">
-      {banners.map((b) => (
-        <Link key={b.id} href={`/s/${b.shop_id}`} className="banner" aria-label={`โฆษณา ${b.shop_name}`}>
-          <img src={b.image_url} alt="" loading="lazy" />
-          <span className="ad-tag banner-tag">โฆษณา</span>
-        </Link>
-      ))}
+    <div className="stack" style={{ gap: 8 }}>
+      <div
+        ref={ref}
+        className="banner-strip"
+        role="region"
+        aria-roledescription="carousel"
+        aria-label="โฆษณา"
+        onPointerEnter={() => setPaused(true)}
+        onPointerLeave={() => setPaused(false)}
+        onTouchStart={() => setPaused(true)}
+        onTouchEnd={() => setTimeout(() => setPaused(false), AUTOPLAY_MS)}
+        onFocus={() => setPaused(true)}
+        onBlur={() => setPaused(false)}
+      >
+        {banners.map((b, i) => (
+          <Link key={b.id} href={`/s/${b.shop_id}`} className="banner" aria-label={`โฆษณา ${b.shop_name} (${i + 1} จาก ${banners.length})`}>
+            <img src={b.image_url} alt="" loading={i === 0 ? "eager" : "lazy"} />
+            <span className="ad-tag banner-tag">โฆษณา</span>
+          </Link>
+        ))}
+      </div>
+      {many && (
+        <div className="banner-dots" role="group" aria-label="เลือกแบนเนอร์">
+          {banners.map((b, i) => (
+            <button key={b.id} aria-label={`แบนเนอร์ ${i + 1}`} aria-current={i === active} onClick={() => go(i)} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

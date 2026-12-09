@@ -325,6 +325,7 @@
   gap: 10px;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
+  scroll-padding-inline: 16px;
   margin: 0 -16px;
   padding: 0 16px;
   scrollbar-width: none;
@@ -338,7 +339,7 @@
   aspect-ratio: 3 / 1;
   border-radius: 14px;
   overflow: hidden;
-  scroll-snap-align: center;
+  scroll-snap-align: start;
   background: var(--line-soft);
 }
 .banner-strip:has(.banner + .banner) .banner {
@@ -356,4 +357,40 @@
   left: 8px;
   background: rgba(255, 255, 255, 0.92);
   color: var(--ink);
+}
+.banner {
+  flex-basis: 100%;
+}
+.banner-strip:has(.banner + .banner) .banner {
+  flex-basis: 100%;
+}
+.banner-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.banner-dots button {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: #d1d5db;
+  cursor: pointer;
+  transition:
+    width 200ms ease-out,
+    background-color 200ms;
+}
+.banner-dots button[aria-current="true"] {
+  width: 18px;
+  background: var(--brand);
+}
+/* ปุ่มจุดเล็ก: ขยายพื้นที่กดให้ใหญ่ขึ้นโดยไม่เปลี่ยนหน้าตา */
+.banner-dots button {
+  position: relative;
+}
+.banner-dots button::after {
+  content: "";
+  position: absolute;
+  inset: -10px -4px;
 }
