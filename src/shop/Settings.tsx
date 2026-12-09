@@ -19,6 +19,7 @@ export default function Settings({ shop, onSaved }: { shop: MyShop; onSaved: (s:
     promptpay_id: shop.promptpay_id,
     promptpay_name: shop.promptpay_name,
     prep_minutes: String(shop.prep_minutes),
+    cuisine: shop.cuisine ?? "",
   });
   const [methods, setMethods] = useState({
     accept_pickup: !!shop.accept_pickup,
@@ -130,6 +131,15 @@ export default function Settings({ shop, onSaved }: { shop: MyShop; onSaved: (s:
           <section className="card stack">
             <h2>ข้อมูลร้าน</h2>
             {field("name", "ชื่อร้าน")}
+            <label className="field">
+              หมวดอาหาร (ใช้กรองในหน้าแรก)
+              <select className="input" value={info.cuisine} onChange={(e) => setInfo({ ...info, cuisine: e.target.value })}>
+                <option value="">ไม่ระบุ</option>
+                {["ข้าวมันไก่", "ก๋วยเตี๋ยว", "ตามสั่ง", "ชานม กาแฟ", "ของหวาน", "ของทานเล่น", "อื่นๆ"].map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </label>
             {field("description", "ขายอะไร")}
             {field("phone", "เบอร์โทรร้าน", { type: "tel" })}
             {field("promptpay_id", "พร้อมเพย์รับเงิน", { inputMode: "numeric" })}

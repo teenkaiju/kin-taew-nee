@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, baht } from "../lib/api.ts";
-import { getLocation, useCart } from "../lib/cart.ts";
+import { describeChoices, getLocation, parseLineKey, useCart } from "../lib/cart.ts";
 import { navigate } from "../lib/router.tsx";
 import { useSession } from "../lib/session.tsx";
 import { BackBar, ErrorBox, Loading, PinIcon } from "../lib/ui.tsx";
@@ -33,11 +33,18 @@ export default function Checkout({ shopId }: { shopId: string }) {
       .catch((e) => setError(e.message));
   }, [shopId]);
 
-  const lines = useMemo(
-    () => (data?.items ?? []).filter((i) => (cart[i.id] ?? 0) > 0).map((i) => ({ ...i, qty: cart[i.id] })),
-    [data, cart]
-  );
-  const items = lines.map((l) => ({ id: l.id, qty: l.qty }));
+  const lines = useMemo(() => {
+    const byId = new Map((data?.items ?? []).map((i) => [i.id, i]));
+    return Object.entries(cart).flatMap(([key, qty]) => {
+      const p = parseLineKey(key);
+      const it = byId.get(p.id);
+      if (!it || qty <= 0) return [];
+      const d = describeChoices(it.options, p.choices);
+      return [{ key, id: it.id, name: it.name, price: it.price + d.extra, qty, optText: d.text, choices: p.choices, note: p.note }];
+    });
+  }, [data, cart]);
+  const items = lines.map((l) => ({ id: l.id, qty: l.qty, choices: l.choices, note: l.note || undefined }));
+  const setQty = (key: string, q: number) => setCart({ ...cart, [key]: Math.max(0, Math.min(50, q)) });
   const itemsKey = JSON.stringify(items);
 
   useEffect(() => {
@@ -106,10 +113,25 @@ export default function Checkout({ shopId }: { shopId: string }) {
         ) : (
           <div className="card" style={{ padding: "4px 14px" }}>
             {lines.map((l) => (
-              <div key={l.id} className="list-row">
-                <span className="spacer">{l.name}</span>
-                <span className="muted small">x{l.qty}</span>
-                <span>{baht(l.price * l.qty)}</span>
+              <div key={l.key} className="list-row">
+                <div className="stack spacer" style={{ gap: 2, minWidth: 0 }}>
+                  <span>{l.name}</span>
+                  {(l.optText || l.note) && (
+                    <span className="opt-line">
+                      {[l.optText, l.note && `หมายเหตุ: ${l.note}`].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
+                  <span className="small">{baht(l.price * l.qty)}</span>
+                </div>
+                <div className="stepper" style={{ height: 40 }}>
+                  <button aria-label={`ลด ${l.name}`} style={{ height: 38, width: 38 }} onClick={() => setQty(l.key, l.qty - 1)}>
+                    −
+                  </button>
+                  <span aria-live="polite">{l.qty}</span>
+                  <button aria-label={`เพิ่ม ${l.name}`} style={{ height: 38, width: 38 }} onClick={() => setQty(l.key, l.qty + 1)}>
+                    +
+                  </button>
+                </div>
               </div>
             ))}
           </div>

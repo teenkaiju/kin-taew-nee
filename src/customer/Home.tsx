@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api.ts";
+import { distanceText, useMyLocation } from "../lib/cart.ts";
 import { Link } from "../lib/router.tsx";
 import { useSession } from "../lib/session.tsx";
 import { ErrorBox, Loading } from "../lib/ui.tsx";
@@ -9,6 +10,9 @@ type ShopSummary = {
   id: string;
   image_url: string | null;
   name: string;
+  cuisine: string | null;
+  lat: number | null;
+  lng: number | null;
   description: string;
   is_open: boolean;
   methods: { pickup: boolean; delivery: boolean; dinein: boolean };
@@ -22,6 +26,7 @@ const FILTERS = [
   ["delivery", "ร้านส่ง"],
   ["dinein", "กินที่ร้าน"],
 ] as const;
+const CUISINES = ["ข้าวมันไก่", "ก๋วยเตี๋ยว", "ตามสั่ง", "ชานม กาแฟ", "ของหวาน", "ของทานเล่น"];
 
 export default function Home() {
   const { me } = useSession();
@@ -29,6 +34,9 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
+  const [cuisine, setCuisine] = useState<string | null>(null);
+  const [loc, askLoc] = useMyLocation();
+  const [locError, setLocError] = useState<string | null>(null);
 
   useEffect(() => {
     api<{ shops: ShopSummary[] }>("/shops")
@@ -36,15 +44,18 @@ export default function Home() {
       .catch((e) => setError(e.message));
   }, []);
 
-  const shown = useMemo(
-    () =>
-      (shops ?? []).filter(
+  const shown = useMemo(() => {
+    const list = (shops ?? [])
+      .filter(
         (s) =>
           (filter === "all" || s.methods[filter]) &&
+          (!cuisine || s.cuisine === cuisine) &&
           (!q || s.name.toLowerCase().includes(q.toLowerCase()) || s.description.toLowerCase().includes(q.toLowerCase()))
-      ),
-    [shops, q, filter]
-  );
+      )
+      .map((s) => ({ ...s, dist: distanceText(loc, s) }));
+    // ร้านเปิดก่อน แล้วเรียงตามระยะ (ถ้ารู้ตำแหน่ง)
+    return list.sort((a, b) => Number(b.is_open) - Number(a.is_open) || (a.dist?.m ?? 1e9) - (b.dist?.m ?? 1e9));
+  }, [shops, q, filter, cuisine, loc]);
   const openCount = (shops ?? []).filter((s) => s.is_open).length;
 
   return (
@@ -76,10 +87,28 @@ export default function Home() {
             </button>
           ))}
         </div>
+        <div className="cat-row" role="group" aria-label="หมวดอาหาร">
+          {CUISINES.map((c) => (
+            <button key={c} aria-pressed={cuisine === c} onClick={() => setCuisine(cuisine === c ? null : c)}>
+              {c}
+            </button>
+          ))}
+        </div>
         <div className="section-head">
           <h2>ร้านใกล้คุณ</h2>
-          <span className="small muted">ร้านที่เปิดอยู่ขึ้นก่อน</span>
+          {loc ? (
+            <span className="small muted">เรียงตามระยะ</span>
+          ) : (
+            <button
+              className="btn sm"
+              style={{ border: 0, color: "var(--brand-dark)", padding: 0, height: 32 }}
+              onClick={() => askLoc().catch((e) => setLocError(e.message))}
+            >
+              แสดงระยะทาง
+            </button>
+          )}
         </div>
+        {locError && <span className="small muted">{locError}</span>}
         <ErrorBox message={error} />
         {!shops && !error && <Loading />}
         {shops && shown.length === 0 && <div className="empty">ยังไม่มีร้านที่ตรงกับที่ค้นหา</div>}
@@ -95,7 +124,7 @@ export default function Home() {
                   {!s.is_open && <span className="ad-tag">ปิดอยู่</span>}
                 </div>
                 <span className="small muted">
-                  {s.description ? `${s.description} · ` : ""}ทำ {s.prep_minutes} นาที
+                  {[s.cuisine || s.description, s.dist?.text, `ทำ ${s.prep_minutes} นาที`].filter(Boolean).join(" · ")}
                 </span>
                 {s.methods.delivery && s.delivery_summary ? (
                   <span className="small price">{s.delivery_summary}</span>

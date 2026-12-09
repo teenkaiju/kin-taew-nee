@@ -8,6 +8,7 @@ import { NEXT_STATUS, countCleanOrder, orderView, refreshExpiry } from "../lib/o
 import { platformTier, refreshRefund, refundForShop, type Refund } from "../lib/refunds.ts";
 import { maxSlipBytes, putSlip } from "../lib/storage.ts";
 import { sha256Hex } from "../lib/slip.ts";
+import { CUISINES, cleanOptions, parseOptions } from "../lib/options.ts";
 
 const shop = new Hono<AppEnv>();
 shop.use("*", requireUser);
@@ -76,6 +77,7 @@ shop.patch("/", async (c) => {
     set("is_open", b.is_open ? 1 : 0);
   }
   for (const k of ["accept_pickup", "accept_delivery", "accept_dinein"]) if (k in b) set(k, b[k] ? 1 : 0);
+  if ("cuisine" in b) set("cuisine", (CUISINES as readonly string[]).includes(String(b.cuisine)) ? String(b.cuisine) : null);
   if ("prep_minutes" in b) set("prep_minutes", Math.min(120, Math.max(1, Math.round(Number(b.prep_minutes) || 15))));
   if ("delivery_config" in b) set("delivery_config", JSON.stringify(parseDeliveryConfig(JSON.stringify(b.delivery_config))));
   if (!sets.length) return c.json({ shop: shopView(s) });
@@ -129,7 +131,7 @@ shop.get("/menu", async (c) => {
       .bind(s.id)
       .all(),
   ]);
-  return c.json({ categories: cats.results, items: items.results });
+  return c.json({ categories: cats.results, items: items.results.map((i: any) => ({ ...i, options: parseOptions(i.options) })), cuisines: CUISINES });
 });
 
 shop.post("/menu/categories", async (c) => {
@@ -150,11 +152,13 @@ shop.post("/menu/items", async (c) => {
   const price = Math.round(Number(b.price));
   if (!name) return c.json({ error: "กรุณาใส่ชื่อเมนู" }, 400);
   if (!Number.isInteger(price) || price <= 0) return c.json({ error: "ราคาไม่ถูกต้อง" }, 400);
+  const options = cleanOptions(b.options);
+  if (!options) return c.json({ error: "ตัวเลือกเมนูไม่ถูกต้อง" }, 400);
   const id = newId();
   await c.env.DB.prepare(
-    "INSERT INTO menu_items (id, shop_id, category_id, name, description, price, sort) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    "INSERT INTO menu_items (id, shop_id, category_id, name, description, price, sort, options) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
   )
-    .bind(id, s.id, str(b.category_id, 40) || null, name, str(b.description, 200), price, now())
+    .bind(id, s.id, str(b.category_id, 40) || null, name, str(b.description, 200), price, now(), JSON.stringify(options))
     .run();
   return c.json({ id });
 });
@@ -172,6 +176,12 @@ shop.patch("/menu/items/:id", async (c) => {
     sets.push("price = ?"), vals.push(p);
   }
   if ("available" in b) sets.push("available = ?"), vals.push(b.available ? 1 : 0);
+  if ("description" in b) sets.push("description = ?"), vals.push(str(b.description, 200));
+  if ("options" in b) {
+    const options = cleanOptions(b.options);
+    if (!options) return c.json({ error: "ตัวเลือกเมนูไม่ถูกต้อง" }, 400);
+    sets.push("options = ?"), vals.push(JSON.stringify(options));
+  }
   if ("category_id" in b) sets.push("category_id = ?"), vals.push(str(b.category_id, 40) || null);
   if ("deleted" in b && b.deleted) sets.push("deleted_at = ?"), vals.push(now());
   if (!sets.length) return c.json({ ok: true });
@@ -198,10 +208,10 @@ shop.get("/orders", async (c) => {
   const items = ids.length
     ? (
         await c.env.DB.prepare(
-          `SELECT order_id, name, qty FROM order_items WHERE order_id IN (${ids.map(() => "?").join(",")})`
+          `SELECT order_id, name, qty, options_text, note FROM order_items WHERE order_id IN (${ids.map(() => "?").join(",")})`
         )
           .bind(...ids)
-          .all<{ order_id: string; name: string; qty: number }>()
+          .all<{ order_id: string; name: string; qty: number; options_text: string | null; note: string | null }>()
       ).results
     : [];
   const today = new Date(Date.now() + 7 * 3600 * 1000);
@@ -219,7 +229,7 @@ shop.get("/orders", async (c) => {
       ...orderView(o),
       customer_name: o.customer_name,
       customer_flagged: Boolean(o.customer_flagged),
-      items: items.filter((i) => i.order_id === o.id).map(({ name, qty }) => ({ name, qty })),
+      items: items.filter((i) => i.order_id === o.id).map(({ name, qty, options_text, note }) => ({ name, qty, options_text, note })),
     })),
     stats: {
       today: stats?.today ?? 0,

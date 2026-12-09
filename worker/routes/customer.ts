@@ -8,6 +8,7 @@ import { deliverySummary, publicShop } from "../lib/shops.ts";
 import { CUSTOMER_CAN_COMPLETE, countCleanOrder, loadOrderItems, orderCode, orderView, pickupCode, refreshExpiry } from "../lib/orders.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip.ts";
 import { getSlip, maxSlipBytes, putSlip } from "../lib/storage.ts";
+import { parseOptions, priceSelection } from "../lib/options.ts";
 import { refreshRefund, refundForCustomer, closeRefund, type Refund } from "../lib/refunds.ts";
 
 const customer = new Hono<AppEnv>();
@@ -24,7 +25,7 @@ customer.get("/shops/:id", async (c) => {
   const [cats, items] = await Promise.all([
     c.env.DB.prepare("SELECT id, name FROM menu_categories WHERE shop_id = ? ORDER BY sort, name").bind(shop.id).all(),
     c.env.DB.prepare(
-      "SELECT id, category_id, name, description, price, available, CASE WHEN image_key IS NULL THEN NULL ELSE '/api/img/' || image_key END AS image_url FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name"
+      "SELECT id, category_id, name, description, price, available, options, CASE WHEN image_key IS NULL THEN NULL ELSE '/api/img/' || image_key END AS image_url FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name"
     )
       .bind(shop.id)
       .all(),
@@ -32,7 +33,7 @@ customer.get("/shops/:id", async (c) => {
   return c.json({
     shop: { ...publicShop(shop), delivery_summary: deliverySummary(shop.delivery_config) },
     categories: cats.results,
-    items: items.results,
+    items: items.results.map((i: any) => ({ ...i, options: parseOptions(i.options) })),
   });
 });
 
@@ -54,7 +55,7 @@ customer.get("/img/*", async (c) => {
 // ---------- คำนวณราคา / สร้างออเดอร์ ----------
 type CartInput = {
   shopId: string;
-  items: { id: string; qty: number }[];
+  items: { id: string; qty: number; choices?: string[]; note?: string }[];
   method: Order["method"];
   lat?: number;
   lng?: number;
@@ -74,17 +75,20 @@ async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput) {
 
   const ids = lines.map((l) => l.id);
   const { results: menu } = await c.env.DB.prepare(
-    `SELECT id, name, price, available FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL AND id IN (${ids.map(() => "?").join(",")})`
+    `SELECT id, name, price, available, options FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL AND id IN (${ids.map(() => "?").join(",")})`
   )
     .bind(shop.id, ...ids)
-    .all<{ id: string; name: string; price: number; available: number }>();
+    .all<{ id: string; name: string; price: number; available: number; options: string }>();
   const byId = new Map(menu.map((m) => [m.id, m]));
   const priced = [];
   for (const l of lines) {
     const m = byId.get(l.id);
     if (!m) return { error: "มีเมนูที่ไม่มีแล้วในตะกร้า" } as const;
     if (!m.available) return { error: `${m.name} หมดแล้ว` } as const;
-    priced.push({ ...m, qty: l.qty });
+    const sel = priceSelection(parseOptions(m.options), Array.isArray(l.choices) ? l.choices.slice(0, 40).map(String) : []);
+    if ("error" in sel) return { error: `${m.name}: ${sel.error}` } as const;
+    const note = typeof l.note === "string" ? l.note.trim().slice(0, 100) || null : null;
+    priced.push({ id: m.id, name: m.name, available: m.available, price: m.price + sel.extra, qty: l.qty, options_text: sel.text, note });
   }
   const subtotal = priced.reduce((s, l) => s + l.price * l.qty, 0);
 
@@ -164,14 +168,9 @@ customer.post("/orders", requireUser, async (c) => {
       t
     ),
     ...r.priced.map((l) =>
-      c.env.DB.prepare("INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty) VALUES (?, ?, ?, ?, ?, ?)").bind(
-        newId(),
-        id,
-        l.id,
-        l.name,
-        l.price,
-        l.qty
-      )
+      c.env.DB.prepare(
+        "INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_text, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(newId(), id, l.id, l.name, l.price, l.qty, l.options_text, l.note)
     ),
   ];
   await c.env.DB.batch(stmts);

@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, baht, upload } from "../lib/api.ts";
 import { compressImage } from "../customer/slipQr.ts";
 import { ErrorBox, Loading } from "../lib/ui.tsx";
+import type { OptGroup } from "../lib/cart.ts";
+import { OptionsEditor } from "./OptionsEditor.tsx";
 
-type Item = { id: string; name: string; price: number; available: number; category_id: string | null; image_url: string | null };
+type Item = { id: string; name: string; price: number; available: number; category_id: string | null; image_url: string | null; options: OptGroup[] };
 type Cat = { id: string; name: string };
 
 export default function Menu() {
@@ -12,6 +14,7 @@ export default function Menu() {
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", price: "", category_id: "" });
   const [newCat, setNewCat] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -100,6 +103,18 @@ export default function Menu() {
           <button className="btn">เพิ่มหมวด</button>
         </form>
       </div>
+      {editing && items?.find((i) => i.id === editing) && (
+        <OptionsEditor
+          key={editing}
+          itemId={editing}
+          itemName={items.find((i) => i.id === editing)!.name}
+          initial={items.find((i) => i.id === editing)!.options}
+          onDone={() => {
+            setEditing(null);
+            load();
+          }}
+        />
+      )}
       {!items ? (
         <Loading />
       ) : items.length === 0 ? (
@@ -134,7 +149,14 @@ export default function Menu() {
                       />
                     </label>
                   </td>
-                  <td style={{ fontWeight: 500, color: i.available ? undefined : "var(--muted)" }}>{i.name}</td>
+                  <td style={{ fontWeight: 500, color: i.available ? undefined : "var(--muted)" }}>
+                    {i.name}
+                    {i.options.length > 0 && (
+                      <span className="opt-line" style={{ display: "block", fontWeight: 400 }}>
+                        {i.options.map((g) => `${g.name}: ${g.choices.map((c) => c.name).join("/")}`).join(" · ")}
+                      </span>
+                    )}
+                  </td>
                   <td>{baht(i.price)}</td>
                   <td className="muted">{catName(i.category_id)}</td>
                   <td>
@@ -155,6 +177,9 @@ export default function Menu() {
                       }}
                     >
                       แก้ราคา
+                    </button>{" "}
+                    <button className="btn sm" onClick={() => setEditing(i.id)}>
+                      ตัวเลือก{i.options.length ? ` (${i.options.length})` : ""}
                     </button>{" "}
                     <button
                       className="btn sm danger"

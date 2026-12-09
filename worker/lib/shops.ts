@@ -9,6 +9,7 @@ export function publicShop(s: Shop) {
     id: s.id,
     image_url: imageUrl((s as any).image_key),
     name: s.name,
+    cuisine: s.cuisine ?? null,
     description: s.description,
     lat: s.lat,
     lng: s.lng,

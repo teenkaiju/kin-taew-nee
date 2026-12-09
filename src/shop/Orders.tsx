@@ -23,7 +23,7 @@ type ShopOrder = {
   customer_name: string;
   customer_flagged: boolean;
   paid_at: number | null;
-  items: { name: string; qty: number }[];
+  items: { name: string; qty: number; options_text?: string | null; note?: string | null }[];
 };
 
 const NEXT_LABEL: Record<string, Record<string, string>> = {
@@ -159,7 +159,15 @@ export default function Orders({ shop, onShopChange }: { shop: MyShop; onShopCha
                     {o.method === "delivery" && o.distance_m != null ? ` · ${(o.distance_m / 1000).toFixed(1)} กม.` : ""}
                   </span>
                 </div>
-                <span style={{ fontSize: 14, color: "var(--ink-2)" }}>{o.items.map((i) => `${i.name} x${i.qty}`).join(" · ")}</span>
+                <span className="stack" style={{ fontSize: 14, color: "var(--ink-2)", gap: 2 }}>
+                  {o.items.map((i, n) => (
+                    <span key={n}>
+                      <b style={{ fontWeight: 600 }}>{i.name}</b> x{i.qty}
+                      {i.options_text ? ` · ${i.options_text}` : ""}
+                      {i.note ? <span style={{ color: "var(--brand-dark)" }}> · หมายเหตุ: {i.note}</span> : null}
+                    </span>
+                  ))}
+                </span>
                 <span className="small muted">
                   {o.customer_name} · {timeTH(o.created_at)} · {baht(o.total)}
                 </span>

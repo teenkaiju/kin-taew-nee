@@ -10,6 +10,7 @@ import Settings from "./Settings.tsx";
 import Refunds from "./Refunds.tsx";
 
 export type MyShop = {
+  cuisine: string | null;
   id: string;
   image_url: string | null;
   name: string;

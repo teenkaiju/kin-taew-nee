@@ -43,7 +43,7 @@ export async function refreshExpiry(env: Env, order: Order): Promise<Order> {
 }
 
 export async function loadOrderItems(env: Env, orderId: string) {
-  const { results } = await env.DB.prepare("SELECT id, menu_item_id, name, price, qty FROM order_items WHERE order_id = ?")
+  const { results } = await env.DB.prepare("SELECT id, menu_item_id, name, price, qty, options_text, note FROM order_items WHERE order_id = ?")
     .bind(orderId)
     .all();
   return results;

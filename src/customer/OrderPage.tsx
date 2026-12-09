@@ -24,7 +24,7 @@ type OrderData = {
     created_at: number;
     paid_at: number | null;
   };
-  items: { id: string; name: string; price: number; qty: number }[];
+  items: { id: string; name: string; price: number; qty: number; options_text?: string | null; note?: string | null }[];
   shop: { id: string; name: string; phone: string; promptpay_name: string };
   promptpay_hint: string;
   refund: CustomerRefund | null;
@@ -104,6 +104,11 @@ export default function OrderPage({ orderId }: { orderId: string }) {
             <div key={i.id} className="row between small">
               <span>
                 {i.name} x{i.qty}
+                {(i.options_text || i.note) && (
+                  <span className="opt-line" style={{ display: "block" }}>
+                    {[i.options_text, i.note && `หมายเหตุ: ${i.note}`].filter(Boolean).join(" · ")}
+                  </span>
+                )}
               </span>
               <span>{baht(i.price * i.qty)}</span>
             </div>
