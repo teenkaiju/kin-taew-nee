@@ -1,0 +1,22 @@
+/* ตัวแปรสี ขนาด และฟอนต์ (design tokens) */
+:root {
+  --brand: #c2410c;
+  --brand-dark: #9a3412;
+  --brand-tint: #fff4ed;
+  --ink: #111827;
+  --ink-2: #374151;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --line-soft: #f3f4f6;
+  --bg-soft: #f9fafb;
+  --ok-bg: #ecfdf3;
+  --ok: #166534;
+  --warn-bg: #fffbeb;
+  --warn: #92400e;
+  --bad-bg: #fef2f2;
+  --bad: #991b1b;
+  --radius: 12px;
+  font-family: "IBM Plex Sans Thai", system-ui, sans-serif;
+  color: var(--ink);
+  background: #fff;
+}

@@ -1,0 +1,160 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { api } from "@/lib/api.ts";
+import { Link } from "@/app/router.tsx";
+import { useSession } from "@/app/session.tsx";
+import { ErrorBox, Loading } from "@/components/ui.tsx";
+import RegisterPage from "./pages/RegisterPage.tsx";
+import OrdersPage from "./pages/OrdersPage.tsx";
+import MenuPage from "./pages/MenuPage.tsx";
+import SettingsPage from "./pages/SettingsPage.tsx";
+import RefundsPage from "./pages/RefundsPage.tsx";
+
+export type MyShop = {
+  cuisine: string | null;
+  id: string;
+  image_url: string | null;
+  name: string;
+  description: string;
+  phone: string;
+  lat: number | null;
+  lng: number | null;
+  promptpay_id: string;
+  promptpay_name: string;
+  status: "pending" | "approved" | "changes_requested" | "rejected";
+  admin_note: string | null;
+  is_open: number;
+  accept_pickup: number;
+  accept_delivery: number;
+  accept_dinein: number;
+  prep_minutes: number;
+  delivery_config: {
+    min_order: number;
+    fee_tiers: { up_to_km: number; fee: number }[];
+    rules: ({ type: "free_over"; min_subtotal: number } | { type: "discount_over"; min_subtotal: number; discount: number })[];
+  };
+  delivery_summary: string;
+};
+
+const NAV = [
+  ["/shop", "ออเดอร์"],
+  ["/shop/menu", "เมนูและของหมด"],
+  ["/shop/refunds", "คืนเงิน"],
+  ["/shop/settings", "ตั้งค่าร้าน วิธีรับ ค่าส่ง"],
+] as const;
+
+export function DeskLayout({
+  title,
+  sub,
+  nav,
+  path,
+  children,
+}: {
+  title: string;
+  sub: string;
+  nav: readonly (readonly [string, string])[];
+  path: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="desk">
+      <nav className="desk-nav" aria-label={title}>
+        <Link href="/" className="brand">
+          กินแถวนี้
+        </Link>
+        <span className="sub">{sub}</span>
+        {nav.map(([href, label]) => (
+          <Link key={href} href={href} className={path === href ? "active" : ""} aria-current={path === href ? "page" : undefined}>
+            {label}
+          </Link>
+        ))}
+      </nav>
+      <main className="desk-main">{children}</main>
+    </div>
+  );
+}
+
+export default function ShopApp({ path }: { path: string }) {
+  const { me, reload } = useSession();
+  const [shop, setShop] = useState<MyShop | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api<{ shop: MyShop | null }>("/shop");
+      setShop(r.shop);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (me?.user) load();
+  }, [me, load]);
+
+  if (!me) return <Loading />;
+  if (!me.user)
+    return (
+      <div className="phone" style={{ padding: 24, justifyContent: "center", gap: 16, textAlign: "center" }}>
+        <h1>สำหรับร้านค้า</h1>
+        <p className="muted">เข้าสู่ระบบก่อน แล้วสมัครเปิดร้านได้เลย</p>
+        <Link href="/login?next=/shop" className="btn primary block">
+          เข้าสู่ระบบ
+        </Link>
+      </div>
+    );
+  if (error)
+    return (
+      <div className="desk-main">
+        <ErrorBox message={error} />
+      </div>
+    );
+  if (shop === undefined) return <Loading />;
+  if (shop === null)
+    return (
+      <RegisterPage
+        onDone={async () => {
+          await load();
+          await reload();
+        }}
+      />
+    );
+
+  const sub = `ร้านค้า · ${shop.name}`;
+  if (shop.status !== "approved") {
+    return (
+      <DeskLayout title="ร้านค้า" sub={sub} nav={[["/shop/settings", "ข้อมูลร้าน"]]} path={path}>
+        {path === "/shop/settings" ? (
+          <SettingsPage shop={shop} onSaved={setShop} />
+        ) : (
+          <div className="card stack" style={{ maxWidth: 560 }}>
+            <h1>{shop.status === "pending" ? "รอแอดมินอนุมัติร้าน" : shop.status === "changes_requested" ? "แอดมินขอให้แก้ไขข้อมูล" : "ร้านไม่ผ่านการอนุมัติ"}</h1>
+            {shop.admin_note && <div className="notice">หมายเหตุจากแอดมิน: {shop.admin_note}</div>}
+            <p className="muted" style={{ margin: 0 }}>
+              ระหว่างนี้เพิ่มเมนูและตั้งค่าร้านไว้ก่อนได้ พออนุมัติแล้วกดเปิดร้านได้ทันที
+            </p>
+            <div className="row wrap">
+              <Link href="/shop/settings" className="btn">
+                แก้ข้อมูลร้าน
+              </Link>
+            </div>
+            <MenuPage />
+          </div>
+        )}
+      </DeskLayout>
+    );
+  }
+
+  return (
+    <DeskLayout title="ร้านค้า" sub={sub} nav={NAV} path={path}>
+      {path === "/shop/menu" ? (
+        <MenuPage />
+      ) : path === "/shop/refunds" ? (
+        <RefundsPage />
+      ) : path === "/shop/settings" ? (
+        <SettingsPage shop={shop} onSaved={setShop} />
+      ) : (
+        <OrdersPage shop={shop} onShopChange={setShop} />
+      )}
+    </DeskLayout>
+  );
+}

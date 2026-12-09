@@ -1,12 +1,11 @@
 import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { AppEnv } from "../types.ts";
-import { createSession, destroySession, upsertUser } from "../lib/auth.ts";
+import { createSession, destroySession, upsertUser } from "../services/auth.ts";
 
 const auth = new Hono<AppEnv>();
 
-const appUrl = (c: { env: AppEnv["Bindings"]; req: { url: string } }) =>
-  (c.env.APP_URL || new URL(c.req.url).origin).replace(/\/$/, "");
+const appUrl = (c: { env: AppEnv["Bindings"]; req: { url: string } }) => (c.env.APP_URL || new URL(c.req.url).origin).replace(/\/$/, "");
 
 auth.get("/config", (c) =>
   c.json({

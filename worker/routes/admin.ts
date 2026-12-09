@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { AppEnv, Shop } from "../types.ts";
-import { now, requireAdmin, requireUser } from "../lib/auth.ts";
+import { now, requireAdmin, requireUser } from "../services/auth.ts";
 
 const admin = new Hono<AppEnv>();
 admin.use("*", requireUser, requireAdmin);
@@ -93,9 +93,10 @@ admin.post("/disputes/:id/resolve", async (c) => {
       // ตรวจแล้วร้านโอนจริง → ปิดเรื่องคืนเงิน ลบเลขบัญชี
       stmts.push(close("resolved_ok"));
       stmts.push(
-        c.env.DB.prepare(
-          "UPDATE refunds SET status = 'done', account_no = NULL, account_name = NULL, bank = NULL, updated_at = ? WHERE order_id = ?"
-        ).bind(t, d.order_id)
+        c.env.DB.prepare("UPDATE refunds SET status = 'done', account_no = NULL, account_name = NULL, bank = NULL, updated_at = ? WHERE order_id = ?").bind(
+          t,
+          d.order_id
+        )
       );
     } else if (b.outcome === "fake" || b.outcome === "unclear") {
       // ร้านยังไม่ได้โอนจริง → ให้ร้านโอนใหม่ภายใน 24 ชม.

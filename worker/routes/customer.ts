@@ -1,15 +1,15 @@
 import { Hono } from "hono";
 import { renderSVG } from "uqr";
 import type { AppEnv, Order, Shop } from "../types.ts";
-import { newId, now, requireUser } from "../lib/auth.ts";
-import { computeDeliveryFee, parseDeliveryConfig, roadDistanceKm } from "../lib/fee.ts";
+import { newId, now, requireUser } from "../services/auth.ts";
+import { computeDeliveryFee, parseDeliveryConfig, roadDistanceKm } from "../lib/delivery-fee.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
-import { deliverySummary, publicShop } from "../lib/shops.ts";
-import { CUSTOMER_CAN_COMPLETE, countCleanOrder, loadOrderItems, orderCode, orderView, pickupCode, refreshExpiry } from "../lib/orders.ts";
-import { parseSlipQr, sha256Hex } from "../lib/slip.ts";
-import { getSlip, maxSlipBytes, putSlip } from "../lib/storage.ts";
-import { parseOptions, priceSelection } from "../lib/options.ts";
-import { refreshRefund, refundForCustomer, closeRefund, type Refund } from "../lib/refunds.ts";
+import { deliverySummary, publicShop } from "../services/shops.ts";
+import { CUSTOMER_CAN_COMPLETE, countCleanOrder, loadOrderItems, orderCode, orderView, pickupCode, refreshExpiry } from "../services/orders.ts";
+import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
+import { getSlip, maxSlipBytes, putSlip } from "../services/storage.ts";
+import { parseOptions, priceSelection } from "../lib/menu-options.ts";
+import { refreshRefund, refundForCustomer, closeRefund, type Refund } from "../services/refunds.ts";
 
 const customer = new Hono<AppEnv>();
 
@@ -168,9 +168,16 @@ customer.post("/orders", requireUser, async (c) => {
       t
     ),
     ...r.priced.map((l) =>
-      c.env.DB.prepare(
-        "INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_text, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(newId(), id, l.id, l.name, l.price, l.qty, l.options_text, l.note)
+      c.env.DB.prepare("INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_text, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
+        newId(),
+        id,
+        l.id,
+        l.name,
+        l.price,
+        l.qty,
+        l.options_text,
+        l.note
+      )
     ),
   ];
   await c.env.DB.batch(stmts);
@@ -178,7 +185,10 @@ customer.post("/orders", requireUser, async (c) => {
 });
 
 // ---------- ออเดอร์ของลูกค้า ----------
-async function loadOrderFor(c: { env: AppEnv["Bindings"]; var: { user: AppEnv["Variables"]["user"] } }, id: string): Promise<{ order: Order; shop: Shop; role: "customer" | "shop" | "admin" } | null> {
+async function loadOrderFor(
+  c: { env: AppEnv["Bindings"]; var: { user: AppEnv["Variables"]["user"] } },
+  id: string
+): Promise<{ order: Order; shop: Shop; role: "customer" | "shop" | "admin" } | null> {
   const user = c.var.user;
   if (!user) return null;
   const order = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(id).first<Order>();
@@ -289,8 +299,7 @@ customer.get("/orders/:id/slip", requireUser, async (c) => {
 customer.post("/orders/:id/cancel", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  if (!["pending_payment", "awaiting_slip"].includes(found.order.status))
-    return c.json({ error: "ยกเลิกเองไม่ได้แล้ว ติดต่อร้าน" }, 409);
+  if (!["pending_payment", "awaiting_slip"].includes(found.order.status)) return c.json({ error: "ยกเลิกเองไม่ได้แล้ว ติดต่อร้าน" }, 409);
   await c.env.DB.prepare("UPDATE orders SET status = 'cancelled', updated_at = ? WHERE id = ?").bind(now(), found.order.id).run();
   return c.json({ ok: true });
 });
@@ -355,7 +364,9 @@ customer.post("/orders/:id/refund-received", requireUser, async (c) => {
 customer.post("/orders/:id/refund-not-received", requireUser, async (c) => {
   const r = await customerRefund(c);
   if (!r || r.status !== "sent") return c.json({ error: "แจ้งไม่ได้ตอนนี้" }, 409);
-  const order = (await c.env.DB.prepare("SELECT shop_id, customer_id FROM orders WHERE id = ?").bind(r.order_id).first<{ shop_id: string; customer_id: string }>())!;
+  const order = (await c.env.DB.prepare("SELECT shop_id, customer_id FROM orders WHERE id = ?")
+    .bind(r.order_id)
+    .first<{ shop_id: string; customer_id: string }>())!;
   const t = now();
   await c.env.DB.batch([
     c.env.DB.prepare("UPDATE refunds SET status = 'disputed', updated_at = ? WHERE id = ?").bind(t, r.id),

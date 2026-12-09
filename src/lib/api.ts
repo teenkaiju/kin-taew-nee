@@ -32,8 +32,7 @@ export async function upload<T = any>(path: string, file: File): Promise<T> {
 }
 
 /** สตางค์ → "45฿" หรือ "45.50฿" */
-export const baht = (satang: number) =>
-  `${(satang / 100).toLocaleString("th-TH", { minimumFractionDigits: satang % 100 ? 2 : 0, maximumFractionDigits: 2 })}฿`;
+export const baht = (satang: number) => `${(satang / 100).toLocaleString("th-TH", { minimumFractionDigits: satang % 100 ? 2 : 0, maximumFractionDigits: 2 })}฿`;
 
 export const STATUS_TH: Record<string, string> = {
   pending_payment: "รอชำระเงิน",

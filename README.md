@@ -3,29 +3,34 @@
 ระบบสั่งอาหารร้านหลัง มจพ — รับที่ร้าน / ร้านส่ง / กินที่ร้าน ลูกค้าจ่ายด้วย QR พร้อมเพย์เข้าบัญชีร้านโดยตรง
 
 ## โครงสร้าง
-- `worker/` API (Hono บน Cloudflare Workers) — `/api/*`
-- `src/` หน้าเว็บ (React + Vite, build ด้วย preact/compat) 3 แอปในโปรเจกต์เดียว
-  - ลูกค้า: `/`, `/s/:shopId`, `/s/:shopId/checkout`, `/o/:orderId`, `/orders`
-  - ร้านค้า: `/shop`, `/shop/menu`, `/shop/settings`
-  - เจ้าของเว็บ: `/admin`
-- `migrations/` schema ของ D1
-- `tests/` unit test (QR พร้อมเพย์, QR สลิป, ค่าส่ง)
+ดูรายละเอียดและกติกาการเขียนโค้ดที่ [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
-## รันในเครื่อง
+- `src/` หน้าเว็บ 3 แอปในโปรเจกต์เดียว (`features/customer`, `features/shop`, `features/admin`)
+  - ลูกค้า: `/`, `/s/:shopId`, `/s/:shopId/checkout`, `/o/:orderId`, `/orders`, `/account`
+  - ร้านค้า: `/shop`, `/shop/menu`, `/shop/settings`, `/shop/refunds`
+  - เจ้าของเว็บ: `/admin`, `/admin/disputes`
+- `worker/` API (Hono บน Cloudflare Workers) — `/api/*`
+- `shared/` โค้ดที่ใช้ร่วมกันทั้งสองฝั่ง
+- `migrations/` schema ของ D1 · `scripts/db/` ข้อมูลตัวอย่าง · `tests/unit/` unit test
+
+## เริ่มพัฒนา
+ต้องใช้ Node 22 ขึ้นไป (`.nvmrc`)
 ```bash
 npm install
 npm run db:migrate:local
-npx wrangler dev            # API ที่ :8787
+npm run dev:api             # API ที่ :8787
 npm run dev                 # หน้าเว็บที่ :5173 (proxy /api ไป :8787)
-npm test
+```
+
+## ตรวจก่อน push
+```bash
+npm run check               # typecheck + test + format:check + build
+npm run format              # จัดรูปแบบโค้ดอัตโนมัติ
 ```
 
 ## Deploy
-```bash
-npm run build
-npm run db:migrate:remote
-npx wrangler deploy
-```
+push เข้า `main` แล้ว Cloudflare Workers Builds จะ build + apply migration + deploy ให้เอง (`npm run deploy:ci`)
+ถ้าจะ deploy จากเครื่อง: `npm run db:migrate:remote && npm run deploy`
 
 ## ตั้งค่า
 | ชื่อ | ที่ไหน | ใช้ทำอะไร |
@@ -36,5 +41,5 @@ npx wrangler deploy
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | secret | Google login (redirect: `<APP_URL>/api/auth/google/callback`) |
 | `SLIPS` | r2 binding | เก็บรูปสลิป (ถ้าไม่มี จะเก็บใน D1 ตาราง `slip_blobs`) |
 
-## สิ่งที่ยังไม่ทำในรอบแรก
-คืนเงิน (หน้ากรอกบัญชี/แนบสลิปคืน), token/โฆษณา/ค่าแพลตฟอร์ม, ตั้งธงลูกค้า, OCR สลิป, Apple login, รอบโต๊ะ (สั่งเพิ่ม)
+## ยังไม่ได้ทำ
+ตัดเงิน token/โฆษณา/ค่าแพลตฟอร์ม, OCR สลิป, Apple login, รอบโต๊ะ (สั่งเพิ่ม), เวลาเปิด-ปิดร้าน

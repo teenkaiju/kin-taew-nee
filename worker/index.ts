@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { AppEnv } from "./types.ts";
-import { loadUser } from "./lib/auth.ts";
+import { loadUser } from "./services/auth.ts";
 import authRoutes from "./routes/auth.ts";
 import customerRoutes from "./routes/customer.ts";
 import shopRoutes from "./routes/shop.ts";

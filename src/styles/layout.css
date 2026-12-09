@@ -1,0 +1,120 @@
+/* ---------- layout ---------- */
+.phone {
+  max-width: 480px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.phone-body {
+  flex: 1;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 5;
+}
+.topbar h1 {
+  font-size: 17px;
+}
+.bottom-bar {
+  position: sticky;
+  bottom: 0;
+  background: #fff;
+  border-top: 1px solid var(--line);
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tabbar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  background: #fff;
+  border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.tabbar a {
+  flex: 1;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.tabbar a.active {
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.desk {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 100dvh;
+}
+.desk-nav {
+  flex: 1 1 220px;
+  max-width: 100%;
+  padding: 20px 14px;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.desk-nav .brand {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--brand);
+  padding: 0 10px;
+}
+.desk-nav .sub {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 0 10px 14px;
+}
+.desk-nav a {
+  padding: 11px 10px;
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 15px;
+}
+.desk-nav a.active {
+  background: var(--brand-tint);
+  color: var(--brand-dark);
+  font-weight: 600;
+}
+.desk-main {
+  flex: 999 1 560px;
+  min-width: 0;
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+@media (max-width: 640px) {
+  .desk-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .desk-nav .brand,
+  .desk-nav .sub {
+    width: 100%;
+  }
+  .desk-main {
+    padding: 16px;
+  }
+}

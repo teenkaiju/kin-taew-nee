@@ -1,14 +1,14 @@
 import { Hono } from "hono";
 import type { AppEnv, Order, Shop } from "../types.ts";
-import { newId, now, requireUser } from "../lib/auth.ts";
-import { parseDeliveryConfig } from "../lib/fee.ts";
+import { newId, now, requireUser } from "../services/auth.ts";
+import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
 import { normalizePromptPayId } from "../lib/promptpay.ts";
-import { deliverySummary } from "../lib/shops.ts";
-import { NEXT_STATUS, countCleanOrder, orderView, refreshExpiry } from "../lib/orders.ts";
-import { platformTier, refreshRefund, refundForShop, type Refund } from "../lib/refunds.ts";
-import { maxSlipBytes, putSlip } from "../lib/storage.ts";
-import { sha256Hex } from "../lib/slip.ts";
-import { CUISINES, cleanOptions, parseOptions } from "../lib/options.ts";
+import { deliverySummary } from "../services/shops.ts";
+import { NEXT_STATUS, countCleanOrder, orderView, refreshExpiry } from "../services/orders.ts";
+import { platformTier, refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
+import { maxSlipBytes, putSlip } from "../services/storage.ts";
+import { sha256Hex } from "../lib/slip-qr.ts";
+import { CUISINES, cleanOptions, isCuisine, parseOptions } from "../lib/menu-options.ts";
 
 const shop = new Hono<AppEnv>();
 shop.use("*", requireUser);
@@ -18,7 +18,12 @@ async function myShop(c: any): Promise<Shop | null> {
 }
 
 function shopView(s: Shop) {
-  return { ...s, image_url: (s as any).image_key ? `/api/img/${(s as any).image_key}` : null, delivery_config: parseDeliveryConfig(s.delivery_config), delivery_summary: deliverySummary(s.delivery_config) };
+  return {
+    ...s,
+    image_url: (s as any).image_key ? `/api/img/${(s as any).image_key}` : null,
+    delivery_config: parseDeliveryConfig(s.delivery_config),
+    delivery_summary: deliverySummary(s.delivery_config),
+  };
 }
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -77,11 +82,13 @@ shop.patch("/", async (c) => {
     set("is_open", b.is_open ? 1 : 0);
   }
   for (const k of ["accept_pickup", "accept_delivery", "accept_dinein"]) if (k in b) set(k, b[k] ? 1 : 0);
-  if ("cuisine" in b) set("cuisine", (CUISINES as readonly string[]).includes(String(b.cuisine)) ? String(b.cuisine) : null);
+  if ("cuisine" in b) set("cuisine", isCuisine(b.cuisine) ? b.cuisine : null);
   if ("prep_minutes" in b) set("prep_minutes", Math.min(120, Math.max(1, Math.round(Number(b.prep_minutes) || 15))));
   if ("delivery_config" in b) set("delivery_config", JSON.stringify(parseDeliveryConfig(JSON.stringify(b.delivery_config))));
   if (!sets.length) return c.json({ shop: shopView(s) });
-  await c.env.DB.prepare(`UPDATE shops SET ${sets.join(", ")} WHERE id = ?`).bind(...vals, s.id).run();
+  await c.env.DB.prepare(`UPDATE shops SET ${sets.join(", ")} WHERE id = ?`)
+    .bind(...vals, s.id)
+    .run();
   return c.json({ shop: shopView((await myShop(c))!) });
 });
 
@@ -155,9 +162,7 @@ shop.post("/menu/items", async (c) => {
   const options = cleanOptions(b.options);
   if (!options) return c.json({ error: "ตัวเลือกเมนูไม่ถูกต้อง" }, 400);
   const id = newId();
-  await c.env.DB.prepare(
-    "INSERT INTO menu_items (id, shop_id, category_id, name, description, price, sort, options) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-  )
+  await c.env.DB.prepare("INSERT INTO menu_items (id, shop_id, category_id, name, description, price, sort, options) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     .bind(id, s.id, str(b.category_id, 40) || null, name, str(b.description, 200), price, now(), JSON.stringify(options))
     .run();
   return c.json({ id });
@@ -169,21 +174,21 @@ shop.patch("/menu/items/:id", async (c) => {
   const b = await c.req.json<Record<string, unknown>>();
   const sets: string[] = [];
   const vals: unknown[] = [];
-  if ("name" in b && str(b.name, 80)) sets.push("name = ?"), vals.push(str(b.name, 80));
+  if ("name" in b && str(b.name, 80)) (sets.push("name = ?"), vals.push(str(b.name, 80)));
   if ("price" in b) {
     const p = Math.round(Number(b.price));
     if (!Number.isInteger(p) || p <= 0) return c.json({ error: "ราคาไม่ถูกต้อง" }, 400);
-    sets.push("price = ?"), vals.push(p);
+    (sets.push("price = ?"), vals.push(p));
   }
-  if ("available" in b) sets.push("available = ?"), vals.push(b.available ? 1 : 0);
-  if ("description" in b) sets.push("description = ?"), vals.push(str(b.description, 200));
+  if ("available" in b) (sets.push("available = ?"), vals.push(b.available ? 1 : 0));
+  if ("description" in b) (sets.push("description = ?"), vals.push(str(b.description, 200)));
   if ("options" in b) {
     const options = cleanOptions(b.options);
     if (!options) return c.json({ error: "ตัวเลือกเมนูไม่ถูกต้อง" }, 400);
-    sets.push("options = ?"), vals.push(JSON.stringify(options));
+    (sets.push("options = ?"), vals.push(JSON.stringify(options)));
   }
-  if ("category_id" in b) sets.push("category_id = ?"), vals.push(str(b.category_id, 40) || null);
-  if ("deleted" in b && b.deleted) sets.push("deleted_at = ?"), vals.push(now());
+  if ("category_id" in b) (sets.push("category_id = ?"), vals.push(str(b.category_id, 40) || null));
+  if ("deleted" in b && b.deleted) (sets.push("deleted_at = ?"), vals.push(now()));
   if (!sets.length) return c.json({ ok: true });
   const r = await c.env.DB.prepare(`UPDATE menu_items SET ${sets.join(", ")} WHERE id = ? AND shop_id = ?`)
     .bind(...vals, c.req.param("id"), s.id)
@@ -207,9 +212,7 @@ shop.get("/orders", async (c) => {
   const ids = results.map((o) => o.id);
   const items = ids.length
     ? (
-        await c.env.DB.prepare(
-          `SELECT order_id, name, qty, options_text, note FROM order_items WHERE order_id IN (${ids.map(() => "?").join(",")})`
-        )
+        await c.env.DB.prepare(`SELECT order_id, name, qty, options_text, note FROM order_items WHERE order_id IN (${ids.map(() => "?").join(",")})`)
           .bind(...ids)
           .all<{ order_id: string; name: string; qty: number; options_text: string | null; note: string | null }>()
       ).results
@@ -235,13 +238,12 @@ shop.get("/orders", async (c) => {
       today: stats?.today ?? 0,
       month_completed: stats?.month_completed ?? 0,
       platform: platformTier(stats?.month_completed ?? 0),
-      refunds_pending: (
-        await c.env.DB.prepare(
-          "SELECT COUNT(*) n FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.shop_id = ? AND r.status = 'awaiting_transfer'"
-        )
-          .bind(s.id)
-          .first<{ n: number }>()
-      )?.n ?? 0,
+      refunds_pending:
+        (
+          await c.env.DB.prepare("SELECT COUNT(*) n FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.shop_id = ? AND r.status = 'awaiting_transfer'")
+            .bind(s.id)
+            .first<{ n: number }>()
+        )?.n ?? 0,
     },
   });
 });
@@ -272,9 +274,7 @@ shop.post("/orders/:id/advance", async (c) => {
   if (!f) return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const next = NEXT_STATUS[f.o.method][f.o.status];
   if (!next) return c.json({ error: "ไปขั้นต่อไปไม่ได้" }, 409);
-  const r = await c.env.DB.prepare("UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND status = ?")
-    .bind(next, now(), f.o.id, f.o.status)
-    .run();
+  const r = await c.env.DB.prepare("UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND status = ?").bind(next, now(), f.o.id, f.o.status).run();
   if (next === "completed" && r.meta.changes) await countCleanOrder(c.env, f.o.customer_id).run();
   return c.json({ ok: true, status: next });
 });
@@ -301,7 +301,12 @@ shop.post("/orders/:id/reject", async (c) => {
     // ลูกค้าโอนมาแล้ว แต่ร้านทำไม่ได้ → เปิดเรื่องคืนเงิน (ร้านโอนคืนเอง เริ่มนับ 24 ชม. เมื่อลูกค้าส่งบัญชี)
     stmts.push(
       c.env.DB.prepare("INSERT OR IGNORE INTO refunds (id, order_id, amount, reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(
-        newId(), f.o.id, f.o.total, reason, t, t
+        newId(),
+        f.o.id,
+        f.o.total,
+        reason,
+        t,
+        t
       )
     );
   }
@@ -347,9 +352,7 @@ shop.get("/refunds", async (c) => {
 shop.post("/refunds/:id/slip", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
-  const r = await c.env.DB.prepare(
-    "SELECT r.* FROM refunds r JOIN orders o ON o.id = r.order_id WHERE r.id = ? AND o.shop_id = ?"
-  )
+  const r = await c.env.DB.prepare("SELECT r.* FROM refunds r JOIN orders o ON o.id = r.order_id WHERE r.id = ? AND o.shop_id = ?")
     .bind(c.req.param("id"), s.id)
     .first<Refund>();
   if (!r) return c.json({ error: "ไม่พบเรื่องคืนเงิน" }, 404);

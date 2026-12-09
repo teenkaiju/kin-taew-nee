@@ -7,9 +7,10 @@
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "paths": { "@/*": ["./src/*"], "@shared/*": ["./shared/*"] },
     "allowImportingTsExtensions": true,
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["@cloudflare/workers-types", "node", "vite/client"]
   },
-  "include": ["worker", "src", "tests"]
+  "include": ["worker", "src", "shared", "tests"]
 }
