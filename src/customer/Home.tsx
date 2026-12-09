@@ -50,20 +50,25 @@ export default function Home() {
   return (
     <div className="phone">
       <div className="phone-body">
-        <div className="row between">
+        <div className="home-head">
           <div className="stack" style={{ gap: 0 }}>
-            <span style={{ fontSize: 22, fontWeight: 600, color: "var(--brand)" }}>กินแถวนี้</span>
+            <span className="brand-title">กินแถวนี้</span>
             <span className="small muted">ร้านหลัง มจพ · เปิดอยู่ {openCount} ร้าน</span>
           </div>
-          {me?.user ? (
-            <span className="small muted">{me.user.name}</span>
-          ) : (
-            <Link href="/login" className="btn sm">
-              เข้าสู่ระบบ
-            </Link>
-          )}
+          <Link href={me?.user ? "/account" : "/login"} className="icon-circle" aria-label={me?.user ? "บัญชีของฉัน" : "เข้าสู่ระบบ"}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
+            </svg>
+          </Link>
         </div>
-        <input className="input" placeholder="ค้นหาร้าน เช่น ข้าวมันไก่" aria-label="ค้นหาร้าน" value={q} onChange={(e) => setQ(e.target.value)} />
+        <label className="search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" strokeWidth="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-4-4" />
+          </svg>
+          <input placeholder="ค้นหาร้านหรือเมนู เช่น ข้าวมันไก่" aria-label="ค้นหาร้านหรือเมนู" value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
         <div className="chips" role="group" aria-label="กรองวิธีรับอาหาร">
           {FILTERS.map(([k, label]) => (
             <button key={k} className={`chip${filter === k ? " on" : ""}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>
@@ -71,7 +76,10 @@ export default function Home() {
             </button>
           ))}
         </div>
-        <h2>ร้านทั้งหมด</h2>
+        <div className="section-head">
+          <h2>ร้านใกล้คุณ</h2>
+          <span className="small muted">ร้านที่เปิดอยู่ขึ้นก่อน</span>
+        </div>
         <ErrorBox message={error} />
         {!shops && !error && <Loading />}
         {shops && shown.length === 0 && <div className="empty">ยังไม่มีร้านที่ตรงกับที่ค้นหา</div>}
@@ -83,14 +91,19 @@ export default function Home() {
               </div>
               <div className="stack" style={{ gap: 4, minWidth: 0 }}>
                 <div className="row" style={{ gap: 6 }}>
-                  <strong>{s.name}</strong>
-                  {!s.is_open && <span className="tag">ปิดอยู่</span>}
+                  <span style={{ fontSize: 15, fontWeight: 600 }}>{s.name}</span>
+                  {!s.is_open && <span className="ad-tag">ปิดอยู่</span>}
                 </div>
                 <span className="small muted">
-                  {[s.methods.pickup && "รับที่ร้าน", s.methods.delivery && "ร้านส่ง", s.methods.dinein && "กินที่ร้าน"].filter(Boolean).join(" · ")}
-                  {` · ทำ ~${s.prep_minutes} นาที`}
+                  {s.description ? `${s.description} · ` : ""}ทำ {s.prep_minutes} นาที
                 </span>
-                {s.methods.delivery && s.delivery_summary && <span className="small price">{s.delivery_summary}</span>}
+                {s.methods.delivery && s.delivery_summary ? (
+                  <span className="small price">{s.delivery_summary}</span>
+                ) : (
+                  <span className="small muted">
+                    {[s.methods.pickup && "รับที่ร้าน", s.methods.delivery && "ร้านส่ง", s.methods.dinein && "กินที่ร้าน"].filter(Boolean).join(" · ")}
+                  </span>
+                )}
               </div>
             </Link>
           ))}

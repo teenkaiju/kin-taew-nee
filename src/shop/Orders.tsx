@@ -32,8 +32,6 @@ const NEXT_LABEL: Record<string, Record<string, string>> = {
   dinein: { preparing: "เสิร์ฟแล้ว", served: "ปิดออเดอร์" },
 };
 
-const METHOD_BADGE: Record<string, string> = { pickup: "", delivery: "brand", dinein: "ok" };
-
 function beep() {
   try {
     const ctx = new AudioContext();
@@ -115,7 +113,7 @@ export default function Orders({ shop, onShopChange }: { shop: MyShop; onShopCha
         </div>
       </div>
       <ErrorBox message={error} />
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
+      <div className="stat-row">
         <div className="stat">
           <div className="small muted">ออเดอร์วันนี้</div>
           <div className="v">{stats?.today ?? 0}</div>
@@ -156,11 +154,12 @@ export default function Orders({ shop, onShopChange }: { shop: MyShop; onShopCha
                     #{o.code}
                     {o.table_label ? ` · ${o.table_label}` : ""}
                   </strong>
-                  <span className={`badge ${METHOD_BADGE[o.method]}`} style={METHOD_BADGE[o.method] ? undefined : { background: "var(--line-soft)" }}>
+                  <span className={`badge m-${o.method}`}>
                     {METHOD_TH[o.method]}
+                    {o.method === "delivery" && o.distance_m != null ? ` · ${(o.distance_m / 1000).toFixed(1)} กม.` : ""}
                   </span>
                 </div>
-                <span className="small">{o.items.map((i) => `${i.name} x${i.qty}`).join(" · ")}</span>
+                <span style={{ fontSize: 14, color: "var(--ink-2)" }}>{o.items.map((i) => `${i.name} x${i.qty}`).join(" · ")}</span>
                 <span className="small muted">
                   {o.customer_name} · {timeTH(o.created_at)} · {baht(o.total)}
                 </span>
@@ -181,7 +180,11 @@ export default function Orders({ shop, onShopChange }: { shop: MyShop; onShopCha
                     ) : null}
                   </span>
                 )}
-                {o.method === "pickup" && o.pickup_code && <span className="small">รหัสรับ {o.pickup_code}</span>}
+                {o.method === "pickup" && o.pickup_code && (
+                  <span className="small muted">
+                    รหัสรับ <strong style={{ color: "var(--ink)" }}>{o.pickup_code}</strong>
+                  </span>
+                )}
                 {o.status === "slip_review" && (
                   <>
                     <span className="small" style={{ color: o.slip_check?.qr_read ? "var(--ok)" : "var(--warn)" }}>

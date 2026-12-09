@@ -10,6 +10,7 @@ import ShopPage from "./customer/ShopPage.tsx";
 import Checkout from "./customer/Checkout.tsx";
 import OrderPage from "./customer/OrderPage.tsx";
 import MyOrders from "./customer/MyOrders.tsx";
+import Account from "./customer/Account.tsx";
 
 const ShopApp = lazy(() => import("./shop/ShopApp.tsx"));
 const AdminApp = lazy(() => import("./admin/AdminApp.tsx"));
@@ -19,6 +20,7 @@ function App() {
   let m;
   if (path === "/login") return <Login />;
   if (path === "/orders") return <MyOrders />;
+  if (path === "/account") return <Account />;
   if ((m = match("/s/:id/checkout", path))) return <Checkout shopId={m.id} />;
   if ((m = match("/s/:id", path))) return <ShopPage shopId={m.id} />;
   if ((m = match("/o/:id", path))) return <OrderPage orderId={m.id} />;

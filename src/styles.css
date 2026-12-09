@@ -142,3 +142,35 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .item-img { width: 64px; height: 64px; border-radius: 10px; background: var(--line-soft); flex-shrink: 0; overflow: hidden; }
 .img-pick { position: relative; cursor: pointer; }
 .img-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+/* ---------- ตามดีไซน์ ---------- */
+.home-head { display: flex; align-items: center; justify-content: space-between; }
+.brand-title { font-size: 22px; font-weight: 600; color: var(--brand); }
+.icon-circle { width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--line); background: #fff; display: inline-flex; align-items: center; justify-content: center; color: var(--ink); }
+.search { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.search input { flex: 1; border: 0; outline: none; font-size: 15px; background: transparent; }
+.search:focus-within { border-color: var(--brand); }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; }
+.section-head h2 { font-size: 18px; }
+.shop-card .thumb { width: 76px; height: 76px; }
+.ad-tag { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--line-soft); color: var(--muted); }
+.underline-tabs { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.underline-tabs button { height: 44px; padding: 0 10px; border: 0; background: none; font-size: 14px; color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
+.underline-tabs button.on { color: var(--brand); font-weight: 600; border-bottom-color: var(--brand); }
+.cover-wrap { position: relative; }
+.cover-wrap .back { position: absolute; top: 12px; left: 12px; width: 44px; height: 44px; border-radius: 22px; background: #fff; display: flex; align-items: center; justify-content: center; color: var(--ink); }
+.cover-wrap .cover { aspect-ratio: auto; height: 160px; }
+.shop-info { padding: 16px; display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid var(--line); }
+.in-cart { font-size: 13px; color: var(--brand-dark); font-weight: 500; white-space: nowrap; }
+.timer { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--brand-tint); border-radius: 12px; }
+.timer .t { font-size: 20px; font-weight: 600; color: var(--brand-dark); font-variant-numeric: tabular-nums; }
+.pay-card { border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.drop { border: 2px dashed #d1d5db; background: #fff; width: 100%; }
+.drop:hover { border-color: var(--brand); }
+.status-hero { background: var(--brand-tint); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+.status-hero .s { font-size: 22px; font-weight: 600; color: #7c2d12; }
+.m-pickup { background: var(--line-soft); color: #4b5563; }
+.m-delivery { background: #e7f1fb; color: #1e4e8c; }
+.m-dinein { background: #efedff; color: #4338a0; }
+.badge.m-pickup, .badge.m-delivery, .badge.m-dinein { font-size: 12px; padding: 2px 8px; border-radius: 6px; }
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }

@@ -49,81 +49,85 @@ export default function ShopPage({ shopId }: { shopId: string }) {
 
   return (
     <div className="phone">
-      <BackBar href="/" title={shop.name} />
-      <div className="cover" aria-hidden={!shop.image_url}>
-        {shop.image_url ? <img src={shop.image_url} alt={`รูปร้าน ${shop.name}`} /> : shop.name.slice(0, 1)}
+      <div className="cover-wrap">
+        <div className="cover">{shop.image_url ? <img src={shop.image_url} alt={`รูปร้าน ${shop.name}`} /> : shop.name.slice(0, 1)}</div>
+        <Link href="/" className="back" aria-label="กลับ">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M15 5l-7 7 7 7" />
+          </svg>
+        </Link>
       </div>
-      <div className="phone-body">
-        <div className="stack" style={{ gap: 6 }}>
-          <span className={`badge ${shop.is_open ? "ok" : "bad"}`} style={{ alignSelf: "flex-start" }}>
-            {shop.is_open ? "เปิดอยู่" : "ปิดอยู่ · สั่งไม่ได้ตอนนี้"}
-          </span>
-          {shop.description && <span className="muted">{shop.description}</span>}
-          <div className="row wrap" style={{ gap: 6 }}>
-            {shop.methods.pickup && <span className="tag">รับที่ร้าน</span>}
-            {shop.methods.delivery && <span className="tag">ร้านส่ง</span>}
-            {shop.methods.dinein && <span className="tag">กินที่ร้าน</span>}
-            <span className="tag">ทำ ~{shop.prep_minutes} นาที</span>
-          </div>
-          {shop.methods.delivery && shop.delivery_summary && <span className="small price">{shop.delivery_summary}</span>}
+      <div className="shop-info">
+        <h1>{shop.name}</h1>
+        <span className="small" style={{ color: shop.is_open ? "var(--ok)" : "var(--bad)" }}>
+          {shop.is_open ? `เปิดอยู่ · ทำ ${shop.prep_minutes} นาที` : "ปิดอยู่ · สั่งไม่ได้ตอนนี้"}
+        </span>
+        <div className="row wrap" style={{ gap: 6 }}>
+          {shop.methods.pickup && <span className="tag">รับที่ร้าน</span>}
+          {shop.methods.delivery && <span className="tag">ร้านส่ง</span>}
+          {shop.methods.dinein && <span className="tag">กินที่ร้าน</span>}
         </div>
-        {categories.length > 0 && (
-          <div className="chips" role="group" aria-label="หมวดเมนู">
-            <button className={`chip${cat === "all" ? " on" : ""}`} onClick={() => setCat("all")}>
-              ทั้งหมด
+        {shop.methods.delivery && shop.delivery_summary && <span className="small price">{shop.delivery_summary}</span>}
+      </div>
+      {categories.length > 0 && (
+        <div className="underline-tabs" role="tablist" aria-label="หมวดเมนู">
+          <button role="tab" aria-selected={cat === "all"} className={cat === "all" ? "on" : ""} onClick={() => setCat("all")}>
+            ทั้งหมด
+          </button>
+          {categories.map((c) => (
+            <button key={c.id} role="tab" aria-selected={cat === c.id} className={cat === c.id ? "on" : ""} onClick={() => setCat(c.id)}>
+              {c.name}
             </button>
-            {categories.map((c) => (
-              <button key={c.id} className={`chip${cat === c.id ? " on" : ""}`} onClick={() => setCat(c.id)}>
-                {c.name}
-              </button>
-            ))}
-          </div>
-        )}
-        <div>
-          {shown.length === 0 && <div className="empty">ร้านยังไม่มีเมนู</div>}
-          {shown.map((it) => {
-            const q = cart[it.id] ?? 0;
-            return (
-              <div key={it.id} className="list-row">
-                {it.image_url && (
-                  <div className="item-img" style={{ opacity: it.available ? 1 : 0.5 }}>
-                    <img src={it.image_url} alt={it.name} loading="lazy" />
-                  </div>
-                )}
-                <div className="stack spacer" style={{ gap: 2 }}>
-                  <span style={{ fontWeight: 500, color: it.available ? undefined : "var(--muted)" }}>{it.name}</span>
-                  <span className="small muted">
-                    {baht(it.price)}
-                    {it.description ? ` · ${it.description}` : ""}
-                  </span>
+          ))}
+        </div>
+      )}
+      <div style={{ padding: "0 16px", flex: 1 }}>
+        {shown.length === 0 && <div className="empty">ร้านยังไม่มีเมนู</div>}
+        {shown.map((it) => {
+          const q = cart[it.id] ?? 0;
+          return (
+            <div key={it.id} className="list-row">
+              {it.image_url && (
+                <div className="item-img" style={{ opacity: it.available ? 1 : 0.5 }}>
+                  <img src={it.image_url} alt="" loading="lazy" />
                 </div>
-                {!it.available ? (
-                  <span className="tag">หมดแล้ว</span>
-                ) : q > 0 ? (
-                  <div className="row" style={{ gap: 6 }}>
-                    <button className="round-add ghost" aria-label={`ลด ${it.name}`} onClick={() => add(it.id, -1)}>
-                      −
+              )}
+              <div className="stack spacer" style={{ gap: 2, minWidth: 0 }}>
+                <span style={{ fontSize: 15, fontWeight: 500, color: it.available ? undefined : "var(--muted)" }}>{it.name}</span>
+                <span className="small muted">
+                  {baht(it.price)}
+                  {it.description ? ` · ${it.description}` : ""}
+                </span>
+              </div>
+              {!it.available ? (
+                <span className="badge" style={{ background: "var(--line-soft)", color: "#4b5563" }}>
+                  หมดแล้ว
+                </span>
+              ) : (
+                <>
+                  {q > 0 && (
+                    <button className="in-cart" style={{ border: 0, background: "none", cursor: "pointer" }} onClick={() => add(it.id, -1)} aria-label={`ลด ${it.name} (มี ${q} ในตะกร้า)`}>
+                      {q} ในตะกร้า −
                     </button>
-                    <span aria-live="polite" style={{ minWidth: 20, textAlign: "center" }}>
-                      {q}
-                    </span>
-                    <button className="round-add" aria-label={`เพิ่ม ${it.name}`} onClick={() => add(it.id, 1)} disabled={!shop.is_open}>
-                      +
-                    </button>
-                  </div>
-                ) : (
-                  <button className="round-add" aria-label={`เพิ่ม ${it.name}`} onClick={() => add(it.id, 1)} disabled={!shop.is_open}>
+                  )}
+                  <button
+                    className={`round-add${q > 0 ? "" : " ghost"}`}
+                    style={{ width: 44, height: 44, borderRadius: 22 }}
+                    aria-label={`เพิ่ม ${it.name}`}
+                    onClick={() => add(it.id, 1)}
+                    disabled={!shop.is_open}
+                  >
                     +
                   </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
+                </>
+              )}
+            </div>
+          );
+        })}
       </div>
       {count > 0 && (
         <div className="bottom-bar">
-          <Link href={`/s/${shopId}/checkout`} className="btn primary block" style={{ justifyContent: "space-between" }}>
+          <Link href={`/s/${shopId}/checkout`} className="btn primary block" style={{ justifyContent: "space-between", padding: "0 16px" }}>
             <span>ดูตะกร้า · {count} รายการ</span>
             <span>{baht(total)}</span>
           </Link>

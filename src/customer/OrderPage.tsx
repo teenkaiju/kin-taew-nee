@@ -120,9 +120,11 @@ export default function OrderPage({ orderId }: { orderId: string }) {
           </div>
         </div>
         {shop.phone && (
-          <a className="btn" href={`tel:${shop.phone}`}>
-            โทรหาร้าน
-          </a>
+          <div className="row">
+            <a className="btn spacer" href={`tel:${shop.phone}`}>
+              โทรหาร้าน
+            </a>
+          </div>
         )}
       </div>
     </div>
@@ -172,11 +174,11 @@ function PayBlock({ data, left, qrLive, onDone }: { data: OrderData; left: numbe
   return (
     <>
       {qrLive ? (
-        <div className="row between card" style={{ background: "var(--brand-tint)", border: 0 }}>
+        <div className="timer">
           <span className="small" style={{ color: "#7c2d12" }}>
             QR หมดอายุใน
           </span>
-          <span style={{ fontSize: 20, fontWeight: 600, color: "var(--brand-dark)", fontVariantNumeric: "tabular-nums" }}>
+          <span className="t">
             {mm}:{ss}
           </span>
         </div>
@@ -185,7 +187,7 @@ function PayBlock({ data, left, qrLive, onDone }: { data: OrderData; left: numbe
           QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป
         </div>
       )}
-      <div className="card stack" style={{ alignItems: "center", textAlign: "center" }}>
+      <div className="pay-card">
         <span className="small muted">โอนเข้าพร้อมเพย์ของ {shop.name}</span>
         <span style={{ fontSize: 32, fontWeight: 600 }}>{baht(order.total)}</span>
         {qrLive && (
@@ -210,10 +212,18 @@ function PayBlock({ data, left, qrLive, onDone }: { data: OrderData; left: numbe
         hidden
         onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
       />
-      <button className="btn primary block" disabled={!!busy} onClick={() => fileRef.current?.click()}>
-        {busy ?? "แนบสลิปการโอน"}
+      <button className="drop" disabled={!!busy} onClick={() => fileRef.current?.click()}>
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--brand-dark)" strokeWidth="1.8" aria-hidden="true">
+          <path d="M12 16V4M6 10l6-6 6 6" />
+          <path d="M4 16v4h16v-4" />
+        </svg>
+        <span style={{ fontSize: 15, fontWeight: 500 }}>{busy ?? "แนบสลิปการโอน"}</span>
+        <span className="small muted">แนบทีหลังได้ ร้านดูจากเวลาโอนบนสลิป</span>
       </button>
-      <button className="btn" onClick={cancel} disabled={!!busy}>
+      <button className="btn primary block" disabled={!!busy} onClick={() => fileRef.current?.click()}>
+        เลือกรูปสลิป
+      </button>
+      <button className="btn" style={{ border: 0, color: "var(--muted)" }} onClick={cancel} disabled={!!busy}>
         ยกเลิกออเดอร์
       </button>
     </>
@@ -249,12 +259,12 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
 
   return (
     <>
-      <div className="card stack" style={{ background: "var(--brand-tint)", border: 0, gap: 4 }}>
+      <div className="status-hero">
         <span className="small price">
           {METHOD_TH[order.method]}
           {order.delivery_note ? ` · ${order.delivery_note}` : ""}
         </span>
-        <strong style={{ fontSize: 22, color: "#7c2d12" }}>{STATUS_TH[order.status]}</strong>
+        <span className="s">{STATUS_TH[order.status]}</span>
         {order.method === "pickup" && order.pickup_code && (
           <span className="price">
             รหัสรับอาหาร <strong style={{ fontSize: 22 }}>{order.pickup_code}</strong>
