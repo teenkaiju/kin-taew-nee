@@ -7,6 +7,7 @@ import Register from "./Register.tsx";
 import Orders from "./Orders.tsx";
 import Menu from "./Menu.tsx";
 import Settings from "./Settings.tsx";
+import Refunds from "./Refunds.tsx";
 
 export type MyShop = {
   id: string;
@@ -35,6 +36,7 @@ export type MyShop = {
 const NAV = [
   ["/shop", "ออเดอร์"],
   ["/shop/menu", "เมนูและของหมด"],
+  ["/shop/refunds", "คืนเงิน"],
   ["/shop/settings", "ตั้งค่าร้าน วิธีรับ ค่าส่ง"],
 ] as const;
 
@@ -127,7 +129,7 @@ export default function ShopApp({ path }: { path: string }) {
 
   return (
     <DeskLayout title="ร้านค้า" sub={sub} nav={NAV} path={path}>
-      {path === "/shop/menu" ? <Menu /> : path === "/shop/settings" ? <Settings shop={shop} onSaved={setShop} /> : <Orders shop={shop} onShopChange={setShop} />}
+      {path === "/shop/menu" ? <Menu /> : path === "/shop/refunds" ? <Refunds /> : path === "/shop/settings" ? <Settings shop={shop} onSaved={setShop} /> : <Orders shop={shop} onShopChange={setShop} />}
     </DeskLayout>
   );
 }

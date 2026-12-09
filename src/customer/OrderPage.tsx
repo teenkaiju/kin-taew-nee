@@ -3,6 +3,7 @@ import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "../lib/api.ts";
 import { Link } from "../lib/router.tsx";
 import { BackBar, ErrorBox, Loading } from "../lib/ui.tsx";
 import { compressSlip, readSlipQr } from "./slipQr.ts";
+import RefundBlock, { type CustomerRefund } from "./RefundBlock.tsx";
 
 type OrderData = {
   order: {
@@ -26,6 +27,7 @@ type OrderData = {
   items: { id: string; name: string; price: number; qty: number }[];
   shop: { id: string; name: string; phone: string; promptpay_name: string };
   promptpay_hint: string;
+  refund: CustomerRefund | null;
 };
 
 const TERMINAL = ["completed", "cancelled", "rejected"];
@@ -62,10 +64,10 @@ export default function OrderPage({ orderId }: { orderId: string }) {
     load();
   }, [load]);
   useEffect(() => {
-    if (data && TERMINAL.includes(data.order.status)) return;
+    if (data && TERMINAL.includes(data.order.status) && (!data.refund || data.refund.status === "done")) return;
     const t = setInterval(load, 5000);
     return () => clearInterval(t);
-  }, [data?.order.status, load]);
+  }, [data?.order.status, data?.refund?.status, load]);
   useEffect(() => {
     const t = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
     return () => clearInterval(t);
@@ -85,6 +87,8 @@ export default function OrderPage({ orderId }: { orderId: string }) {
         <ErrorBox message={error} />
         {paying ? (
           <PayBlock data={data} left={left} qrLive={qrLive} onDone={load} />
+        ) : data.refund ? (
+          <RefundBlock orderId={order.id} refund={data.refund} onChange={load} />
         ) : (
           <StatusBlock data={data} onChange={load} />
         )}
@@ -227,11 +231,6 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
       <div className="card stack" style={{ background: "var(--bad-bg)", border: 0 }}>
         <strong style={{ color: "var(--bad)", fontSize: 20 }}>{STATUS_TH[order.status]}</strong>
         {order.reject_reason && <span style={{ color: "var(--bad)" }}>เหตุผล: {order.reject_reason}</span>}
-        {order.status === "rejected" && order.has_slip && (
-          <span className="small" style={{ color: "var(--bad)" }}>
-            ร้านจะโอนเงินคืน {baht(order.total)} ภายใน 24 ชม. (หน้ากรอกบัญชีรับเงินคืนจะเปิดในรอบถัดไป)
-          </span>
-        )}
         <Link href="/" className="btn">
           กลับหน้าแรก
         </Link>

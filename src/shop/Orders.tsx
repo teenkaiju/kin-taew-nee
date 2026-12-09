@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "../lib/api.ts";
 import { ErrorBox, Loading } from "../lib/ui.tsx";
+import { Link } from "../lib/router.tsx";
 import type { MyShop } from "./ShopApp.tsx";
 
 type ShopOrder = {
@@ -20,6 +21,8 @@ type ShopOrder = {
   qr_expires_at: number;
   created_at: number;
   customer_name: string;
+  customer_flagged: boolean;
+  paid_at: number | null;
   items: { name: string; qty: number }[];
 };
 
@@ -44,7 +47,12 @@ function beep() {
 
 export default function Orders({ shop, onShopChange }: { shop: MyShop; onShopChange: (s: MyShop) => void }) {
   const [orders, setOrders] = useState<ShopOrder[] | null>(null);
-  const [stats, setStats] = useState({ today: 0, month_completed: 0 });
+  const [stats, setStats] = useState<{
+    today: number;
+    month_completed: number;
+    refunds_pending: number;
+    platform: { tier: number; fee: number; next_at: number | null; next_fee: number | null };
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [slipFor, setSlipFor] = useState<string | null>(null);
   const seen = useRef<Set<string> | null>(null);
@@ -110,16 +118,28 @@ export default function Orders({ shop, onShopChange }: { shop: MyShop; onShopCha
       <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
         <div className="stat">
           <div className="small muted">ออเดอร์วันนี้</div>
-          <div className="v">{stats.today}</div>
+          <div className="v">{stats?.today ?? 0}</div>
         </div>
         <div className="stat">
           <div className="small muted">รอตรวจสลิป</div>
           <div className="v price">{cols[0].list.length}</div>
         </div>
         <div className="stat">
-          <div className="small muted">ออเดอร์สำเร็จเดือนนี้</div>
-          <div className="v">{stats.month_completed}</div>
+          <div className="small muted">ค่าแพลตฟอร์มเดือนนี้</div>
+          <div style={{ fontSize: 18, fontWeight: 600, paddingTop: 4 }}>
+            {stats ? `ขั้น ${stats.platform.tier} · ${stats.platform.fee}฿` : "–"}
+          </div>
+          <div className="small muted">
+            สำเร็จ {stats?.month_completed ?? 0} ออเดอร์
+            {stats?.platform.next_at ? ` · อีก ${stats.platform.next_at - stats.month_completed} ขึ้นขั้นถัดไป` : ""}
+          </div>
         </div>
+        {!!stats?.refunds_pending && (
+          <Link href="/shop/refunds" className="stat" style={{ borderColor: "var(--brand)", color: "var(--ink)" }}>
+            <div className="small muted">ต้องโอนเงินคืน</div>
+            <div className="v price">{stats.refunds_pending}</div>
+          </Link>
+        )}
       </div>
       {!orders && <Loading />}
       <div className="board">
@@ -144,6 +164,11 @@ export default function Orders({ shop, onShopChange }: { shop: MyShop; onShopCha
                 <span className="small muted">
                   {o.customer_name} · {timeTH(o.created_at)} · {baht(o.total)}
                 </span>
+                {o.customer_flagged && o.status === "slip_review" && (
+                  <span className="badge warn" style={{ alignSelf: "flex-start" }}>
+                    ลูกค้าเคยมีปัญหาเรื่องเงิน ตรวจในแอปธนาคารให้แน่ใจ
+                  </span>
+                )}
                 {o.method === "delivery" && (
                   <span className="small">
                     ส่ง: {o.delivery_note || "-"}
@@ -177,12 +202,18 @@ export default function Orders({ shop, onShopChange }: { shop: MyShop; onShopCha
                       )}
                       <button
                         className="btn danger"
+                        onClick={() => confirm("ยืนยันว่าตรวจแล้วไม่พบเงินเข้า? ระบบจะแจ้งแอดมิน") && act(o.id, "reject", { not_paid: true })}
+                      >
+                        ไม่พบเงินเข้า
+                      </button>
+                      <button
+                        className="btn"
                         onClick={() => {
-                          const reason = prompt("เหตุผลที่ปฏิเสธ (ลูกค้าจะเห็น)", "ยังไม่ได้รับเงิน");
+                          const reason = prompt("เหตุผล เช่น ของหมด (ร้านต้องโอนเงินคืนลูกค้า)", "ของหมด");
                           if (reason !== null) act(o.id, "reject", { reason });
                         }}
                       >
-                        ปฏิเสธ
+                        ทำให้ไม่ได้ · คืนเงิน
                       </button>
                     </div>
                   </>
@@ -223,6 +254,19 @@ export default function Orders({ shop, onShopChange }: { shop: MyShop; onShopCha
                     <td>{baht(o.total)}</td>
                     <td>
                       <span className={`badge ${o.status === "completed" ? "ok" : "bad"}`}>{STATUS_TH[o.status]}</span>
+                    </td>
+                    <td style={{ textAlign: "right" }}>
+                      {o.paid_at && o.status === "completed" && (
+                        <button
+                          className="btn sm"
+                          onClick={() => {
+                            const note = prompt("แจ้งแอดมินว่าไม่ได้รับเงินออเดอร์นี้? ใส่รายละเอียด (ถ้ามี)", "");
+                            if (note !== null) act(o.id, "not-paid", { note });
+                          }}
+                        >
+                          ไม่ได้รับเงิน
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

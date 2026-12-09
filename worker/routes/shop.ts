@@ -4,7 +4,10 @@ import { newId, now, requireUser } from "../lib/auth.ts";
 import { parseDeliveryConfig } from "../lib/fee.ts";
 import { normalizePromptPayId } from "../lib/promptpay.ts";
 import { deliverySummary } from "../lib/shops.ts";
-import { NEXT_STATUS, orderView, refreshExpiry } from "../lib/orders.ts";
+import { NEXT_STATUS, countCleanOrder, orderView, refreshExpiry } from "../lib/orders.ts";
+import { platformTier, refreshRefund, refundForShop, type Refund } from "../lib/refunds.ts";
+import { maxSlipBytes, putSlip } from "../lib/storage.ts";
+import { sha256Hex } from "../lib/slip.ts";
 
 const shop = new Hono<AppEnv>();
 shop.use("*", requireUser);
@@ -146,13 +149,13 @@ shop.get("/orders", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
   const { results } = await c.env.DB.prepare(
-    `SELECT o.*, u.name AS customer_name FROM orders o JOIN users u ON u.id = o.customer_id
+    `SELECT o.*, u.name AS customer_name, u.verify_mode AS customer_flagged FROM orders o JOIN users u ON u.id = o.customer_id
      WHERE o.shop_id = ? AND (o.status IN ('slip_review','preparing','ready','delivering','delivered','served')
        OR (o.status IN ('completed','rejected') AND o.updated_at > ?))
      ORDER BY o.created_at`
   )
     .bind(s.id, now() - 6 * 3600)
-    .all<Order & { customer_name: string }>();
+    .all<Order & { customer_name: string; customer_flagged: number }>();
   const ids = results.map((o) => o.id);
   const items = ids.length
     ? (
@@ -177,9 +180,21 @@ shop.get("/orders", async (c) => {
     orders: results.map((o) => ({
       ...orderView(o),
       customer_name: o.customer_name,
+      customer_flagged: Boolean(o.customer_flagged),
       items: items.filter((i) => i.order_id === o.id).map(({ name, qty }) => ({ name, qty })),
     })),
-    stats: { today: stats?.today ?? 0, month_completed: stats?.month_completed ?? 0 },
+    stats: {
+      today: stats?.today ?? 0,
+      month_completed: stats?.month_completed ?? 0,
+      platform: platformTier(stats?.month_completed ?? 0),
+      refunds_pending: (
+        await c.env.DB.prepare(
+          "SELECT COUNT(*) n FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.shop_id = ? AND r.status = 'awaiting_transfer'"
+        )
+          .bind(s.id)
+          .first<{ n: number }>()
+      )?.n ?? 0,
+    },
   });
 });
 
@@ -209,9 +224,10 @@ shop.post("/orders/:id/advance", async (c) => {
   if (!f) return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const next = NEXT_STATUS[f.o.method][f.o.status];
   if (!next) return c.json({ error: "ไปขั้นต่อไปไม่ได้" }, 409);
-  await c.env.DB.prepare("UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND status = ?")
+  const r = await c.env.DB.prepare("UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND status = ?")
     .bind(next, now(), f.o.id, f.o.status)
     .run();
+  if (next === "completed" && r.meta.changes) await countCleanOrder(c.env, f.o.customer_id).run();
   return c.json({ ok: true, status: next });
 });
 
@@ -219,15 +235,86 @@ shop.post("/orders/:id/reject", async (c) => {
   const f = await shopOrder(c);
   if (!f) return c.json({ error: "ไม่พบออเดอร์" }, 404);
   if (!["slip_review", "preparing"].includes(f.o.status)) return c.json({ error: "ปฏิเสธออเดอร์นี้ไม่ได้แล้ว" }, 409);
-  const reason = str(((await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>).reason, 120) || "ร้านปฏิเสธออเดอร์";
+  const body = (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>;
+  const notPaid = body.not_paid === true && f.o.status === "slip_review";
+  const reason = str(body.reason, 120) || (notPaid ? "ร้านตรวจแล้วไม่พบเงินเข้า" : "ร้านปฏิเสธออเดอร์");
   const t = now();
-  await c.env.DB.batch([
-    c.env.DB.prepare("UPDATE orders SET status = 'rejected', reject_reason = ?, updated_at = ? WHERE id = ?").bind(reason, t, f.o.id),
-    // ลูกค้าโอนมาแล้ว → เปิดเรื่องคืนเงิน (ร้านโอนคืนเอง)
+  const stmts = [c.env.DB.prepare("UPDATE orders SET status = 'rejected', reject_reason = ?, updated_at = ? WHERE id = ?").bind(reason, t, f.o.id)];
+  if (notPaid) {
+    // ไม่พบเงินเข้า → ไม่ต้องคืนเงิน แต่เปิดเรื่องให้แอดมินดู และตั้งธงลูกค้า (ถ้าร้านไม่ได้แจ้งผิดบ่อย)
+    stmts.push(
+      c.env.DB.prepare(
+        "INSERT OR IGNORE INTO disputes (id, kind, order_id, shop_id, customer_id, note, created_at) VALUES (?, 'payment_not_received', ?, ?, ?, ?, ?)"
+      ).bind(newId(), f.o.id, f.s.id, f.o.customer_id, reason, t)
+    );
+    if (((f.s as any).false_reports ?? 0) < 3)
+      stmts.push(c.env.DB.prepare("UPDATE users SET verify_mode = 1, clean_orders_since_flag = 0 WHERE id = ?").bind(f.o.customer_id));
+  } else {
+    // ลูกค้าโอนมาแล้ว แต่ร้านทำไม่ได้ → เปิดเรื่องคืนเงิน (ร้านโอนคืนเอง เริ่มนับ 24 ชม. เมื่อลูกค้าส่งบัญชี)
+    stmts.push(
+      c.env.DB.prepare("INSERT OR IGNORE INTO refunds (id, order_id, amount, reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(
+        newId(), f.o.id, f.o.total, reason, t, t
+      )
+    );
+  }
+  await c.env.DB.batch(stmts);
+  return c.json({ ok: true });
+});
+
+// ---------- ร้านแจ้ง "ไม่ได้รับเงิน" (หลังยืนยันสลิปไปแล้ว) ----------
+shop.post("/orders/:id/not-paid", async (c) => {
+  const f = await shopOrder(c);
+  if (!f) return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  if (!f.o.paid_at) return c.json({ error: "ออเดอร์นี้ยังไม่ได้ยืนยันเงินเข้า" }, 409);
+  if (now() - f.o.paid_at > 7 * 86400) return c.json({ error: "แจ้งได้ภายใน 7 วันหลังยืนยัน" }, 409);
+  const note = str(((await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>).note, 200);
+  const t = now();
+  const stmts = [
     c.env.DB.prepare(
-      "INSERT OR IGNORE INTO refunds (id, order_id, amount, reason, deadline_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
-    ).bind(newId(), f.o.id, f.o.total, reason, t + 24 * 3600, t, t),
-  ]);
+      "INSERT OR IGNORE INTO disputes (id, kind, order_id, shop_id, customer_id, note, created_at) VALUES (?, 'payment_not_received', ?, ?, ?, ?, ?)"
+    ).bind(newId(), f.o.id, f.s.id, f.o.customer_id, note || null, t),
+  ];
+  // ร้านที่แจ้งผิดบ่อย (>= 3) ต้องรอแอดมินตรวจก่อน ไม่ตั้งธงลูกค้าทันที
+  if ((f.s as any).false_reports < 3) {
+    stmts.push(c.env.DB.prepare("UPDATE users SET verify_mode = 1, clean_orders_since_flag = 0 WHERE id = ?").bind(f.o.customer_id));
+  }
+  await c.env.DB.batch(stmts);
+  return c.json({ ok: true });
+});
+
+// ---------- คืนเงิน (ร้านโอนคืนเอง) ----------
+shop.get("/refunds", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const { results } = await c.env.DB.prepare(
+    `SELECT r.*, o.code FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.shop_id = ? ORDER BY r.created_at DESC LIMIT 50`
+  )
+    .bind(s.id)
+    .all<Refund & { code: string }>();
+  const out = [];
+  for (const r of results) out.push({ ...refundForShop(await refreshRefund(c.env, r)), code: r.code });
+  return c.json({ refunds: out });
+});
+
+shop.post("/refunds/:id/slip", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const r = await c.env.DB.prepare(
+    "SELECT r.* FROM refunds r JOIN orders o ON o.id = r.order_id WHERE r.id = ? AND o.shop_id = ?"
+  )
+    .bind(c.req.param("id"), s.id)
+    .first<Refund>();
+  if (!r) return c.json({ error: "ไม่พบเรื่องคืนเงิน" }, 404);
+  if (r.status !== "awaiting_transfer") return c.json({ error: "ยังไม่ถึงขั้นโอนคืน" }, 409);
+  const form = await c.req.formData();
+  const file = form.get("file");
+  if (!(file instanceof File)) return c.json({ error: "กรุณาแนบสลิปโอนคืน" }, 400);
+  if (file.size > maxSlipBytes(c.env)) return c.json({ error: "รูปใหญ่เกินไป" }, 400);
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return c.json({ error: "รองรับเฉพาะรูป JPG, PNG, WEBP" }, 400);
+  const buf = await file.arrayBuffer();
+  const key = `refunds/${r.id}/${await sha256Hex(buf)}.${file.type.split("/")[1]}`;
+  await putSlip(c.env, key, buf, file.type);
+  await c.env.DB.prepare("UPDATE refunds SET status = 'sent', slip_key = ?, updated_at = ? WHERE id = ?").bind(key, now(), r.id).run();
   return c.json({ ok: true });
 });
 

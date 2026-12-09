@@ -4,6 +4,7 @@ import { Link } from "../lib/router.tsx";
 import { useSession } from "../lib/session.tsx";
 import { ErrorBox, Loading } from "../lib/ui.tsx";
 import { DeskLayout } from "../shop/ShopApp.tsx";
+import Disputes from "./Disputes.tsx";
 
 type PendingShop = {
   id: string;
@@ -23,7 +24,7 @@ type PendingShop = {
   created_at: number;
 };
 
-export default function AdminApp() {
+export default function AdminApp({ path }: { path: string }) {
   const { me } = useSession();
   const [stats, setStats] = useState<Record<string, number> | null>(null);
   const [shops, setShops] = useState<PendingShop[] | null>(null);
@@ -72,11 +73,27 @@ export default function AdminApp() {
     ["orders_paid", "ออเดอร์ที่จ่ายแล้ว"],
     ["orders_completed", "ออเดอร์สำเร็จ"],
     ["refunds_open", "เรื่องคืนเงินค้าง"],
+    ["disputes_open", "เรื่องร้องเรียนรอตัดสิน"],
     ["users", "ผู้ใช้ทั้งหมด"],
   ];
 
   return (
-    <DeskLayout title="เจ้าของเว็บ" sub="เจ้าของเว็บ" nav={[["/admin", "ภาพรวม + อนุมัติร้าน"]]} path="/admin">
+    <DeskLayout
+      title="เจ้าของเว็บ"
+      sub="เจ้าของเว็บ"
+      nav={[
+        ["/admin", "ภาพรวม + อนุมัติร้าน"],
+        ["/admin/disputes", `เรื่องร้องเรียนและธง${stats?.disputes_open ? ` (${stats.disputes_open})` : ""}`],
+      ]}
+      path={path}
+    >
+      {path === "/admin/disputes" ? <Disputes /> : overview()}
+    </DeskLayout>
+  );
+
+  function overview() {
+    return (
+      <>
       <h1 style={{ fontSize: 26 }}>ภาพรวมแพลตฟอร์ม</h1>
       <ErrorBox message={error} />
       <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
@@ -145,6 +162,7 @@ export default function AdminApp() {
           </section>
         ))}
       </div>
-    </DeskLayout>
-  );
+      </>
+    );
+  }
 }

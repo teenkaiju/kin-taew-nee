@@ -5,9 +5,10 @@ import { newId, now, requireUser } from "../lib/auth.ts";
 import { computeDeliveryFee, parseDeliveryConfig, roadDistanceKm } from "../lib/fee.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
 import { deliverySummary, publicShop } from "../lib/shops.ts";
-import { CUSTOMER_CAN_COMPLETE, loadOrderItems, orderCode, orderView, pickupCode, refreshExpiry } from "../lib/orders.ts";
+import { CUSTOMER_CAN_COMPLETE, countCleanOrder, loadOrderItems, orderCode, orderView, pickupCode, refreshExpiry } from "../lib/orders.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip.ts";
 import { getSlip, maxSlipBytes, putSlip } from "../lib/storage.ts";
+import { refreshRefund, refundForCustomer, closeRefund, type Refund } from "../lib/refunds.ts";
 
 const customer = new Hono<AppEnv>();
 
@@ -189,8 +190,11 @@ customer.get("/orders/:id", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const { order, shop } = found;
+  const rawRefund = await c.env.DB.prepare("SELECT * FROM refunds WHERE order_id = ?").bind(order.id).first<Refund>();
+  const refund = rawRefund ? refundForCustomer(await refreshRefund(c.env, rawRefund)) : null;
   return c.json({
     order: orderView(order),
+    refund,
     items: await loadOrderItems(c.env, order.id),
     shop: { id: shop.id, name: shop.name, phone: shop.phone, promptpay_name: shop.promptpay_name },
     promptpay_hint: shop.promptpay_id.replace(/\D/g, "").replace(/^(\d*)(\d{4})$/, (_m: string, a: string, b: string) => "x".repeat(a.length) + b),
@@ -281,7 +285,70 @@ customer.post("/orders/:id/received", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
   if (!CUSTOMER_CAN_COMPLETE.includes(found.order.status)) return c.json({ error: "ยังยืนยันรับไม่ได้" }, 409);
-  await c.env.DB.prepare("UPDATE orders SET status = 'completed', updated_at = ? WHERE id = ?").bind(now(), found.order.id).run();
+  await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE orders SET status = 'completed', updated_at = ? WHERE id = ?").bind(now(), found.order.id),
+    countCleanOrder(c.env, found.order.customer_id),
+  ]);
+  return c.json({ ok: true });
+});
+
+// ---------- คืนเงิน (ฝั่งลูกค้า) ----------
+async function customerRefund(c: any): Promise<Refund | null> {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found || found.role !== "customer") return null;
+  const r = await c.env.DB.prepare("SELECT * FROM refunds WHERE order_id = ?").bind(found.order.id).first();
+  return r ? refreshRefund(c.env, r) : null;
+}
+
+customer.post("/orders/:id/refund-info", requireUser, async (c) => {
+  const r = await customerRefund(c);
+  if (!r) return c.json({ error: "ไม่พบเรื่องคืนเงิน" }, 404);
+  if (r.status !== "awaiting_info" && r.status !== "awaiting_transfer") return c.json({ error: "แก้ข้อมูลไม่ได้แล้ว" }, 409);
+  const b = await c.req.json<{ channel?: string; account_no?: string; account_name?: string; bank?: string }>();
+  const channel = b.channel === "bank" ? "bank" : "promptpay";
+  const accountNo = (b.account_no ?? "").replace(/\D/g, "");
+  const accountName = (b.account_name ?? "").trim().slice(0, 80);
+  const bank = channel === "bank" ? (b.bank ?? "").trim().slice(0, 40) : null;
+  if (channel === "promptpay" && !/^(0\d{9}|\d{13})$/.test(accountNo)) return c.json({ error: "เบอร์หรือเลขบัตรพร้อมเพย์ไม่ถูกต้อง" }, 400);
+  if (channel === "bank" && (!bank || !/^\d{10,15}$/.test(accountNo))) return c.json({ error: "กรุณาเลือกธนาคารและใส่เลขบัญชีให้ถูกต้อง" }, 400);
+  if (!accountName) return c.json({ error: "กรุณาใส่ชื่อบัญชี" }, 400);
+  const t = now();
+  await c.env.DB.prepare(
+    `UPDATE refunds SET status = 'awaiting_transfer', channel = ?, account_no = ?, account_name = ?, bank = ?,
+     deadline_at = ?, updated_at = ? WHERE id = ?`
+  )
+    .bind(channel, accountNo, accountName, bank, t + 24 * 3600, t, r.id)
+    .run();
+  return c.json({ ok: true });
+});
+
+customer.get("/orders/:id/refund-slip", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found) return c.text("not found", 404);
+  const r = await c.env.DB.prepare("SELECT slip_key FROM refunds WHERE order_id = ?").bind(found.order.id).first<{ slip_key: string | null }>();
+  const obj = r?.slip_key ? await getSlip(c.env, r.slip_key) : null;
+  if (!obj) return c.text("not found", 404);
+  return c.body(obj.body, 200, { "Content-Type": obj.contentType, "Cache-Control": "private, max-age=300" });
+});
+
+customer.post("/orders/:id/refund-received", requireUser, async (c) => {
+  const r = await customerRefund(c);
+  if (!r || r.status !== "sent") return c.json({ error: "ยังยืนยันไม่ได้" }, 409);
+  await closeRefund(c.env, r.id);
+  return c.json({ ok: true });
+});
+
+customer.post("/orders/:id/refund-not-received", requireUser, async (c) => {
+  const r = await customerRefund(c);
+  if (!r || r.status !== "sent") return c.json({ error: "แจ้งไม่ได้ตอนนี้" }, 409);
+  const order = (await c.env.DB.prepare("SELECT shop_id, customer_id FROM orders WHERE id = ?").bind(r.order_id).first<{ shop_id: string; customer_id: string }>())!;
+  const t = now();
+  await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE refunds SET status = 'disputed', updated_at = ? WHERE id = ?").bind(t, r.id),
+    c.env.DB.prepare(
+      "INSERT OR IGNORE INTO disputes (id, kind, order_id, shop_id, customer_id, created_at) VALUES (?, 'refund_not_received', ?, ?, ?, ?)"
+    ).bind(newId(), r.order_id, order.shop_id, order.customer_id, t),
+  ]);
   return c.json({ ok: true });
 });
 

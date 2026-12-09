@@ -22,6 +22,15 @@ export const NEXT_STATUS: Record<Order["method"], Partial<Record<Order["status"]
 /** สถานะที่ลูกค้ากด "ได้รับแล้ว" ได้ */
 export const CUSTOMER_CAN_COMPLETE: Order["status"][] = ["ready", "delivered", "served"];
 
+/** ออเดอร์สำเร็จ 1 ครั้ง: ลูกค้าที่โดนตั้งธง ครบ 5 ออเดอร์ไม่มีปัญหา → กลับเป็นปกติ */
+export function countCleanOrder(env: Env, customerId: string) {
+  return env.DB.prepare(
+    `UPDATE users SET clean_orders_since_flag = clean_orders_since_flag + 1,
+       verify_mode = CASE WHEN verify_mode = 1 AND clean_orders_since_flag + 1 >= 5 THEN 0 ELSE verify_mode END
+     WHERE id = ?`
+  ).bind(customerId);
+}
+
 /** QR หมดอายุแล้วแต่ยังไม่แนบสลิป → awaiting_slip (ทำแบบ lazy ตอนอ่าน) */
 export async function refreshExpiry(env: Env, order: Order): Promise<Order> {
   if (order.status === "pending_payment" && order.qr_expires_at <= now()) {
