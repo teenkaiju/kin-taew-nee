@@ -2,12 +2,13 @@ import type { Shop } from "../types.ts";
 import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
 
 /** ข้อมูลร้านที่ลูกค้าเห็นได้ (ไม่มีข้อมูลส่วนตัวของเจ้าของ) */
-export const imageUrl = (key: string | null | undefined) => (key ? `/api/img/${key}` : null);
+/** key ในฐานข้อมูล → URL รูป: เก็บใน D1/R2 ("images/…") หรือไฟล์ static ของเว็บ ("/demo-photos/…") */
+export const imageUrl = (key: string | null | undefined) => (!key ? null : key.startsWith("/") ? key : `/api/img/${key}`);
 
 export function publicShop(s: Shop) {
   return {
     id: s.id,
-    image_url: imageUrl((s as any).image_key),
+    image_url: imageUrl(s.image_key),
     name: s.name,
     cuisine: s.cuisine ?? null,
     description: s.description,

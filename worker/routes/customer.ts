@@ -4,7 +4,7 @@ import type { AppEnv, Order, Shop } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { computeDeliveryFee, parseDeliveryConfig, roadDistanceKm } from "../lib/delivery-fee.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
-import { deliverySummary, publicShop } from "../services/shops.ts";
+import { deliverySummary, imageUrl, publicShop } from "../services/shops.ts";
 import { CUSTOMER_CAN_COMPLETE, countCleanOrder, loadOrderItems, orderCode, orderView, pickupCode, refreshExpiry } from "../services/orders.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
 import { getSlip, maxSlipBytes, putSlip } from "../services/storage.ts";
@@ -25,7 +25,7 @@ customer.get("/shops/:id", async (c) => {
   const [cats, items] = await Promise.all([
     c.env.DB.prepare("SELECT id, name FROM menu_categories WHERE shop_id = ? ORDER BY sort, name").bind(shop.id).all(),
     c.env.DB.prepare(
-      "SELECT id, category_id, name, description, price, available, options, CASE WHEN image_key IS NULL THEN NULL ELSE '/api/img/' || image_key END AS image_url FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name"
+      "SELECT id, category_id, name, description, price, available, options, image_key FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name"
     )
       .bind(shop.id)
       .all(),
@@ -33,7 +33,7 @@ customer.get("/shops/:id", async (c) => {
   return c.json({
     shop: { ...publicShop(shop), delivery_summary: deliverySummary(shop.delivery_config) },
     categories: cats.results,
-    items: items.results.map((i: any) => ({ ...i, options: parseOptions(i.options) })),
+    items: items.results.map(({ image_key, ...i }: any) => ({ ...i, image_url: imageUrl(image_key), options: parseOptions(i.options) })),
   });
 });
 

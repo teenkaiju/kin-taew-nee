@@ -40,6 +40,15 @@ export default function AccountPage() {
         <button className="btn" onClick={logout}>
           ออกจากระบบ
         </button>
+        <details className="small muted">
+          <summary style={{ cursor: "pointer" }}>เครดิตรูปภาพร้านตัวอย่าง</summary>
+          <p style={{ margin: "8px 0 0" }}>
+            รูปถ่ายอาหารของร้านตัวอย่างมาจาก Wikimedia Commons (ครอปและย่อขนาด): Takeaway (CC BY-SA 3.0) และ Vyacheslav Argenberg (CC BY 4.0) ·{" "}
+            <a href="https://github.com/teenkaiju/kin-taew-nee/blob/main/public/demo-photos/CREDITS.md" target="_blank" rel="noopener noreferrer">
+              รายละเอียด
+            </a>
+          </p>
+        </details>
       </div>
       <TabBar active="account" />
     </div>

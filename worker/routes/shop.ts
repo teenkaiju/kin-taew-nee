@@ -3,7 +3,7 @@ import type { AppEnv, Order, Shop } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
 import { normalizePromptPayId } from "../lib/promptpay.ts";
-import { deliverySummary } from "../services/shops.ts";
+import { deliverySummary, imageUrl } from "../services/shops.ts";
 import { NEXT_STATUS, countCleanOrder, orderView, refreshExpiry } from "../services/orders.ts";
 import { platformTier, refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
 import { maxSlipBytes, putSlip } from "../services/storage.ts";
@@ -20,7 +20,7 @@ async function myShop(c: any): Promise<Shop | null> {
 function shopView(s: Shop) {
   return {
     ...s,
-    image_url: (s as any).image_key ? `/api/img/${(s as any).image_key}` : null,
+    image_url: imageUrl(s.image_key),
     delivery_config: parseDeliveryConfig(s.delivery_config),
     delivery_summary: deliverySummary(s.delivery_config),
   };
@@ -132,13 +132,13 @@ shop.get("/menu", async (c) => {
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
   const [cats, items] = await Promise.all([
     c.env.DB.prepare("SELECT id, name, sort FROM menu_categories WHERE shop_id = ? ORDER BY sort, name").bind(s.id).all(),
-    c.env.DB.prepare(
-      "SELECT *, CASE WHEN image_key IS NULL THEN NULL ELSE '/api/img/' || image_key END AS image_url FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name"
-    )
-      .bind(s.id)
-      .all(),
+    c.env.DB.prepare("SELECT * FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name").bind(s.id).all(),
   ]);
-  return c.json({ categories: cats.results, items: items.results.map((i: any) => ({ ...i, options: parseOptions(i.options) })), cuisines: CUISINES });
+  return c.json({
+    categories: cats.results,
+    items: items.results.map((i: any) => ({ ...i, image_url: imageUrl(i.image_key), options: parseOptions(i.options) })),
+    cuisines: CUISINES,
+  });
 });
 
 shop.post("/menu/categories", async (c) => {
