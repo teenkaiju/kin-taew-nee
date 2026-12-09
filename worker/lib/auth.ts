@@ -3,7 +3,9 @@ import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { AppEnv, User } from "../types.ts";
 
 const SESSION_COOKIE = "ktn_sid";
-const SESSION_DAYS = 30;
+const SESSION_DAYS = 90;
+/** ต่ออายุเมื่อเหลือน้อยกว่านี้ (ใช้งานอยู่ = ไม่หลุด) */
+const RENEW_BELOW_DAYS = 80;
 
 export const now = () => Math.floor(Date.now() / 1000);
 export const newId = () => crypto.randomUUID();
@@ -12,6 +14,10 @@ export async function createSession(c: Context<AppEnv>, userId: string) {
   const id = newId() + newId().replace(/-/g, "");
   const expires = now() + SESSION_DAYS * 86400;
   await c.env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)").bind(id, userId, expires).run();
+  setSessionCookie(c, id);
+}
+
+function setSessionCookie(c: Context<AppEnv>, id: string) {
   setCookie(c, SESSION_COOKIE, id, {
     httpOnly: true,
     secure: new URL(c.req.url).protocol === "https:",
@@ -32,12 +38,20 @@ export const loadUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   const sid = getCookie(c, SESSION_COOKIE);
   c.set("user", null);
   if (sid) {
-    const user = await c.env.DB.prepare(
-      "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.expires_at > ?"
+    const row = await c.env.DB.prepare(
+      "SELECT u.*, s.expires_at AS session_expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.expires_at > ?"
     )
       .bind(sid, now())
-      .first<User>();
-    if (user && !user.suspended_at) c.set("user", user);
+      .first<User & { session_expires_at: number }>();
+    if (row && !row.suspended_at) {
+      const { session_expires_at, ...user } = row;
+      c.set("user", user as User);
+      // sliding session: ใช้งานอยู่เรื่อยๆ = ไม่ต้องล็อกอินใหม่
+      if (session_expires_at - now() < RENEW_BELOW_DAYS * 86400) {
+        await c.env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE id = ?").bind(now() + SESSION_DAYS * 86400, sid).run();
+        setSessionCookie(c, sid);
+      }
+    }
   }
   await next();
 };
