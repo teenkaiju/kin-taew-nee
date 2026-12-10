@@ -453,9 +453,7 @@ shop.get("/report", async (c) => {
     )
       .bind(s.id, thisMonth)
       .all<{ name: string; qty: number; revenue: number }>(),
-    c.env.DB.prepare(
-      `SELECT method, COUNT(*) AS orders FROM orders WHERE shop_id = ? AND status = 'completed' AND ${monthExpr} = ? GROUP BY method`
-    )
+    c.env.DB.prepare(`SELECT method, COUNT(*) AS orders FROM orders WHERE shop_id = ? AND status = 'completed' AND ${monthExpr} = ? GROUP BY method`)
       .bind(s.id, thisMonth)
       .all<{ method: string; orders: number }>(),
     c.env.DB.prepare(`SELECT COUNT(*) AS n FROM orders WHERE shop_id = ? AND status = 'rejected' AND ${monthExpr} = ?`)

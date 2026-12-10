@@ -35,9 +35,16 @@
 2. ปลดคอมเมนต์ส่วน `r2_buckets` ใน `wrangler.jsonc` (binding `SLIPS`) → PR → merge
 3. โค้ดจะใช้ R2 เองเมื่อมี binding (`worker/services/storage.ts`) ไฟล์เก่าใน D1 ยังอ่านได้
 
+## ความลับที่ต้องมีบนจริง
+`DATA_KEY` (เข้ารหัสข้อมูลเงิน) และ `VAPID_PRIVATE_JWK` (Push) — ตั้งด้วย `npx wrangler secret put <ชื่อ>` · รายละเอียดใน SECURITY.md
+- สร้าง `DATA_KEY`: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` (**สำรองไว้ ห้ามหาย**)
+- หลังตั้ง `DATA_KEY` ครั้งแรก: แอดมินเรียก `POST /api/admin/maintenance/encrypt` (หรือรอ cron คืนนั้น) เพื่อเข้ารหัสข้อมูลเก่า
+- รันในเครื่อง: ใส่ค่าทดสอบใน `.dev.vars` (ไม่ commit)
+
 ## ข้อมูลตัวอย่าง
 - ใส่: `scripts/db/seed-demo.sql` แล้ว `seed-demo-photos.sql` · ลบทั้งหมด: `scripts/db/remove-demo.sql`
 - รันบนจริง: `npx wrangler d1 execute kin-taew-nee --remote --file <ไฟล์>`
 
 ## ดู log / หาบั๊กบนจริง
-- Cloudflare → `kin-taew-nee` → Logs (เปิด observability ไว้แล้ว) · cron ค่าแพลตฟอร์ม log ขึ้นต้นด้วย `billing`
+- Cloudflare → `kin-taew-nee` → Logs (เปิด observability ไว้แล้ว) · cron ค่าแพลตฟอร์ม log ขึ้นต้นด้วย `billing`, ลบข้อมูลเก่า/เข้ารหัสย้อนหลัง ขึ้นต้นด้วย `cleanup`
+- ใครทำอะไรในแอปแอดมิน: ตาราง `admin_audit`

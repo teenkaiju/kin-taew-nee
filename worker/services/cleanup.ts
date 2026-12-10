@@ -34,11 +34,14 @@ export async function encryptLegacy(env: Env, limit = 200) {
     ["refunds", "id", "bank"],
   ];
   for (const [table, idCol, col] of cols) {
-    const { results } = await env.DB.prepare(`SELECT ${idCol} AS id, ${col} AS v FROM ${table} WHERE ${col} IS NOT NULL AND ${col} != '' AND ${col} NOT LIKE 'enc1:%' LIMIT ?`)
+    const { results } = await env.DB.prepare(
+      `SELECT ${idCol} AS id, ${col} AS v FROM ${table} WHERE ${col} IS NOT NULL AND ${col} != '' AND ${col} NOT LIKE 'enc1:%' LIMIT ?`
+    )
       .bind(limit)
       .all<{ id: string; v: string }>();
     const stmts = [];
-    for (const r of results) if (!isSealed(r.v)) stmts.push(env.DB.prepare(`UPDATE ${table} SET ${col} = ? WHERE ${idCol} = ?`).bind(await seal(env, r.v), r.id));
+    for (const r of results)
+      if (!isSealed(r.v)) stmts.push(env.DB.prepare(`UPDATE ${table} SET ${col} = ? WHERE ${idCol} = ?`).bind(await seal(env, r.v), r.id));
     if (stmts.length) await env.DB.batch(stmts);
     out[`${table}.${col}`] = stmts.length;
   }
@@ -53,7 +56,9 @@ export async function encryptLegacy(env: Env, limit = 200) {
     if (!row) continue;
     const data = row.data instanceof ArrayBuffer ? row.data : new Uint8Array(row.data).buffer;
     if (isSealedBytes(data)) continue;
-    await env.DB.prepare("UPDATE slip_blobs SET data = ? WHERE key = ?").bind(await sealBytes(env, data), key).run();
+    await env.DB.prepare("UPDATE slip_blobs SET data = ? WHERE key = ?")
+      .bind(await sealBytes(env, data), key)
+      .run();
     files++;
   }
   out.files = files;

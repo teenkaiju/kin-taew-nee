@@ -61,7 +61,10 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
   c.executionCtx.waitUntil(
     notify(c.env, sender === "shop" ? order.customer_id : shop.owner_id, {
       kind: "chat",
-      title: sender === "shop" ? [`ข้อความจาก ${shop.name}`, `Message from ${shop.name}`] : [`ลูกค้า #${order.code} ส่งข้อความ`, `Customer #${order.code} sent a message`],
+      title:
+        sender === "shop"
+          ? [`ข้อความจาก ${shop.name}`, `Message from ${shop.name}`]
+          : [`ลูกค้า #${order.code} ส่งข้อความ`, `Customer #${order.code} sent a message`],
       body: [preview, preview],
       url: sender === "shop" ? `/o/${order.id}?chat=1` : `/shop?chat=${order.id}`,
     })
@@ -103,7 +106,9 @@ engage.post("/push/subscribe", requireUser, rateLimit("push", 10, 3600), async (
   const b = await c.req.json<{ endpoint?: unknown }>().catch(() => ({}) as { endpoint?: unknown });
   const endpoint = typeof b.endpoint === "string" ? b.endpoint : "";
   if (!allowedPushEndpoint(endpoint)) return c.json({ error: "เบราว์เซอร์นี้ยังไม่รองรับการแจ้งเตือน" }, 400);
-  await c.env.DB.prepare("INSERT OR REPLACE INTO push_subscriptions (endpoint, user_id, created_at) VALUES (?, ?, ?)").bind(endpoint, c.var.user!.id, now()).run();
+  await c.env.DB.prepare("INSERT OR REPLACE INTO push_subscriptions (endpoint, user_id, created_at) VALUES (?, ?, ?)")
+    .bind(endpoint, c.var.user!.id, now())
+    .run();
   return c.json({ ok: true });
 });
 

@@ -182,18 +182,9 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
       t
     ),
     ...r.priced.map((l) =>
-      c.env.DB.prepare("INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_text, note, choices) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-      ).bind(
-        newId(),
-        id,
-        l.id,
-        l.name,
-        l.price,
-        l.qty,
-        l.options_text,
-        l.note,
-        l.choices.length ? JSON.stringify(l.choices) : null
-      )
+      c.env.DB.prepare(
+        "INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_text, note, choices) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(newId(), id, l.id, l.name, l.price, l.qty, l.options_text, l.note, l.choices.length ? JSON.stringify(l.choices) : null)
     ),
   ];
   await c.env.DB.batch(stmts);
@@ -228,7 +219,9 @@ customer.get("/orders/:id", requireUser, async (c) => {
           .bind(order.id, order.chat_seen_customer ?? 0)
           .first<{ n: number }>()
       )?.n ?? 0,
-    promptpay_hint: ((await unseal(c.env, shop.promptpay_id)) ?? "").replace(/\D/g, "").replace(/^(\d*)(\d{4})$/, (_m: string, a: string, b: string) => "x".repeat(a.length) + b),
+    promptpay_hint: ((await unseal(c.env, shop.promptpay_id)) ?? "")
+      .replace(/\D/g, "")
+      .replace(/^(\d*)(\d{4})$/, (_m: string, a: string, b: string) => "x".repeat(a.length) + b),
   });
 });
 

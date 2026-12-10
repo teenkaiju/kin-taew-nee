@@ -21,9 +21,7 @@ export type Note = { kind: string; title: [th: string, en: string]; body: [th: s
 export async function notify(env: Env, userId: string, note: Note): Promise<void> {
   try {
     const t = now();
-    await env.DB.prepare(
-      "INSERT INTO notifications (id, user_id, kind, title, body, title_en, body_en, url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    )
+    await env.DB.prepare("INSERT INTO notifications (id, user_id, kind, title, body, title_en, body_en, url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(newId(), userId, note.kind, note.title[0], note.body[0], note.title[1], note.body[1], note.url, t)
       .run();
     if (!pushConfigured(env)) return;

@@ -74,4 +74,3 @@ export async function loadOrderFor(
   if (!role) return null;
   return { order: await refreshExpiry(c.env, order), shop, role };
 }
-

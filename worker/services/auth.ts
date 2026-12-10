@@ -15,7 +15,9 @@ export async function createSession(c: Context<AppEnv>, userId: string): Promise
   const id = newId() + newId().replace(/-/g, "");
   const expires = now() + SESSION_DAYS * 86400;
   // เก็บเฉพาะแฮชของ token: ฐานข้อมูลรั่วก็เอาไปสวมรอยไม่ได้
-  await c.env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)").bind(await sessionHash(id), userId, expires).run();
+  await c.env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)")
+    .bind(await sessionHash(id), userId, expires)
+    .run();
   if (!isAppClient(c)) setSessionCookie(c, id);
   return id;
 }
@@ -47,7 +49,10 @@ function setSessionCookie(c: Context<AppEnv>, id: string) {
 
 export async function destroySession(c: Context<AppEnv>) {
   const sid = sessionId(c);
-  if (sid) await c.env.DB.prepare("DELETE FROM sessions WHERE id IN (?, ?)").bind(await sessionHash(sid), sid).run();
+  if (sid)
+    await c.env.DB.prepare("DELETE FROM sessions WHERE id IN (?, ?)")
+      .bind(await sessionHash(sid), sid)
+      .run();
   deleteCookie(c, SESSION_COOKIE, { path: "/" });
 }
 
