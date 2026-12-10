@@ -8,6 +8,11 @@ import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
+import { useFavorites } from "@/lib/favorites.ts";
+import { navigate } from "@/app/router.tsx";
+import { waitMinutes } from "@shared/queue.ts";
+import { queueText } from "@/lib/queue-text.ts";
+import { FavButton } from "@/features/customer/components/FavButton.tsx";
 
 type ShopSummary = {
   id: string;
@@ -25,6 +30,8 @@ type ShopSummary = {
   prep_minutes: number;
   rating: number | null;
   rating_count: number;
+  queue_count: number;
+  queue_minutes: number;
 };
 
 type MenuHit = {
@@ -44,6 +51,8 @@ const FILTERS = [
   ["delivery", "ร้านส่ง"],
   ["dinein", "กินที่ร้าน"],
 ] as const;
+type SortBy = "auto" | "wait" | "near";
+
 // หมวดในหน้าแรก (ไม่แสดง "อื่นๆ")
 const HOME_CUISINES = CUISINES.filter((c) => c !== "อื่นๆ");
 
@@ -57,6 +66,10 @@ export default function HomePage() {
   const [cuisine, setCuisine] = useState<string | null>(null);
   const [loc, askLoc] = useMyLocation();
   const [locError, setLocError] = useState<string | null>(null);
+  const [openOnly, setOpenOnly] = useState(false);
+  const [favOnly, setFavOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<SortBy>("auto");
+  const favs = useFavorites();
 
   useEffect(() => {
     api<{ banners: Banner[] }>("/banners")
@@ -74,19 +87,23 @@ export default function HomePage() {
       .filter(
         (s) =>
           (filter === "all" || s.methods[filter]) &&
+          (!openOnly || s.is_open) &&
+          (!favOnly || favs.ids.has(s.id)) &&
           (!cuisine || s.cuisine === cuisine) &&
           (!q || s.name.toLowerCase().includes(q.toLowerCase()) || s.description.toLowerCase().includes(q.toLowerCase()))
       )
       .map((s) => ({ ...s, dist: distanceTo(loc, s) }));
-    // ร้านเปิดก่อน แล้วเรียงตามระยะ (ถ้ารู้ตำแหน่ง)
-    // ร้านเปิดก่อน → ร้านที่ลงโฆษณา (ขึ้นก่อนในกลุ่มที่เปิด) → ระยะใกล้
+    const wait = (s: ShopSummary) => waitMinutes(s.queue_count, s.prep_minutes, s.queue_minutes);
+    // ร้านเปิดก่อนเสมอ → (เลือกเรียง) รอน้อยสุด / ใกล้สุด → ร้านที่ลงโฆษณา (ขึ้นก่อนในกลุ่มที่เปิด) → ระยะใกล้
     return list.sort(
       (a, b) =>
         Number(b.is_open) - Number(a.is_open) ||
+        (sortBy === "wait" ? wait(a) - wait(b) : 0) ||
+        (sortBy === "near" ? (a.dist?.m ?? 1e9) - (b.dist?.m ?? 1e9) : 0) ||
         Number(!!b.sponsored && b.is_open) - Number(!!a.sponsored && a.is_open) ||
         (a.dist?.m ?? 1e9) - (b.dist?.m ?? 1e9)
     );
-  }, [shops, q, filter, cuisine, loc]);
+  }, [shops, q, filter, cuisine, loc, openOnly, favOnly, sortBy, favs.ids]);
   const openCount = (shops ?? []).filter((s) => s.is_open).length;
 
   return (
@@ -118,6 +135,36 @@ export default function HomePage() {
             </button>
           ))}
         </div>
+        <div className="chips" role="group" aria-label={t("กรองและเรียงร้าน")}>
+          <button className={`chip${openOnly ? " on" : ""}`} aria-pressed={openOnly} onClick={() => setOpenOnly(!openOnly)}>
+            {t("เปิดอยู่ตอนนี้")}
+          </button>
+          <button
+            className={`chip${sortBy === "wait" ? " on" : ""}`}
+            aria-pressed={sortBy === "wait"}
+            onClick={() => setSortBy(sortBy === "wait" ? "auto" : "wait")}
+          >
+            {t("รอน้อยสุด")}
+          </button>
+          <button
+            className={`chip${sortBy === "near" ? " on" : ""}`}
+            aria-pressed={sortBy === "near"}
+            onClick={() => {
+              if (sortBy === "near") return setSortBy("auto");
+              setSortBy("near");
+              if (!loc) askLoc().catch((e) => setLocError(e.message));
+            }}
+          >
+            {t("ใกล้สุด")}
+          </button>
+          <button
+            className={`chip${favOnly ? " on" : ""}`}
+            aria-pressed={favOnly}
+            onClick={() => (me?.user ? setFavOnly(!favOnly) : navigate(`/login?next=${encodeURIComponent("/")}`))}
+          >
+            {t("ร้านโปรด")}
+          </button>
+        </div>
         <div className="cat-row" role="group" aria-label={t("หมวดอาหาร")}>
           {HOME_CUISINES.map((c) => (
             <button key={c} aria-pressed={cuisine === c} onClick={() => setCuisine(cuisine === c ? null : c)}>
@@ -144,42 +191,44 @@ export default function HomePage() {
         {locError && <span className="small muted">{locError}</span>}
         <ErrorBox message={error} />
         {!shops && !error && <Loading />}
-        {shops && shown.length === 0 && <div className="empty">{t("ยังไม่มีร้านที่ตรงกับที่ค้นหา")}</div>}
+        {shops && shown.length === 0 && (
+          <div className="empty">{favOnly && !favs.ids.size ? t("ยังไม่มีร้านโปรด กดรูปหัวใจที่ร้านเพื่อเก็บไว้") : t("ยังไม่มีร้านที่ตรงกับที่ค้นหา")}</div>
+        )}
         <div className="stack">
           {shown.map((s) => (
-            <Link
-              key={s.id}
-              href={`/s/${s.id}`}
-              className="shop-card"
-              style={{ opacity: s.is_open ? 1 : 0.6 }}
-              onClick={() => s.sponsored && trackAdClick(s.id)}
-            >
-              <div className="thumb" aria-hidden="true">
-                {s.image_url ? <img src={s.image_url} alt="" loading="lazy" /> : s.name.slice(0, 1)}
-              </div>
-              <div className="stack" style={{ gap: 4, minWidth: 0 }}>
-                <div className="row" style={{ gap: 6 }}>
-                  <span style={{ fontSize: 15, fontWeight: 600 }}>{s.name}</span>
-                  {s.sponsored && s.is_open && <span className="ad-tag">{t("โฆษณา")}</span>}
-                  {!s.is_open && <span className="ad-tag">{t("ปิดอยู่")}</span>}
-                  {s.rating != null && (
-                    <span className="small" style={{ marginLeft: "auto", whiteSpace: "nowrap" }} aria-label={t("คะแนน {n} จาก 5", { n: s.rating })}>
-                      <span style={{ color: "#f59e0b" }}>★</span> {s.rating.toFixed(1)}
+            <div key={s.id} className="shop-card-wrap">
+              <Link href={`/s/${s.id}`} className="shop-card" style={{ opacity: s.is_open ? 1 : 0.6 }} onClick={() => s.sponsored && trackAdClick(s.id)}>
+                <div className="thumb" aria-hidden="true">
+                  {s.image_url ? <img src={s.image_url} alt="" loading="lazy" /> : s.name.slice(0, 1)}
+                </div>
+                <div className="stack" style={{ gap: 4, minWidth: 0 }}>
+                  <div className="row" style={{ gap: 6 }}>
+                    <span style={{ fontSize: 15, fontWeight: 600 }}>{s.name}</span>
+                    {s.sponsored && s.is_open && <span className="ad-tag">{t("โฆษณา")}</span>}
+                    {!s.is_open && <span className="ad-tag">{t("ปิดอยู่")}</span>}
+                    {s.rating != null && (
+                      <span className="small" style={{ marginLeft: "auto", whiteSpace: "nowrap" }} aria-label={t("คะแนน {n} จาก 5", { n: s.rating })}>
+                        <span style={{ color: "#f59e0b" }}>★</span> {s.rating.toFixed(1)}
+                      </span>
+                    )}
+                  </div>
+                  <span className="small muted">
+                    {[s.cuisine ? t(s.cuisine) : s.description, s.dist?.text, t("ทำ {0} นาที", { 0: s.prep_minutes })].filter(Boolean).join(" · ")}
+                  </span>
+                  {s.methods.delivery && deliveryText(s.delivery) ? (
+                    <span className="small price">{deliveryText(s.delivery)}</span>
+                  ) : (
+                    <span className="small muted">
+                      {[s.methods.pickup && t("รับที่ร้าน"), s.methods.delivery && t("ร้านส่ง"), s.methods.dinein && t("กินที่ร้าน")]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                   )}
+                  {s.is_open && <span className={`queue-tag${s.queue_count ? "" : " free"}`}>{queueText(s)}</span>}
                 </div>
-                <span className="small muted">
-                  {[s.cuisine ? t(s.cuisine) : s.description, s.dist?.text, t("ทำ {0} นาที", { 0: s.prep_minutes })].filter(Boolean).join(" · ")}
-                </span>
-                {s.methods.delivery && deliveryText(s.delivery) ? (
-                  <span className="small price">{deliveryText(s.delivery)}</span>
-                ) : (
-                  <span className="small muted">
-                    {[s.methods.pickup && t("รับที่ร้าน"), s.methods.delivery && t("ร้านส่ง"), s.methods.dinein && t("กินที่ร้าน")].filter(Boolean).join(" · ")}
-                  </span>
-                )}
-              </div>
-            </Link>
+              </Link>
+              <FavButton on={favs.ids.has(s.id)} name={s.name} onToggle={() => favs.toggle(s.id)} />
+            </div>
           ))}
         </div>
       </div>

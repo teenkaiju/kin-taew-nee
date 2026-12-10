@@ -12,6 +12,7 @@ import { usePolling } from "@/lib/polling.ts";
 import { lineKey, readCart, writeCart } from "@/lib/cart.ts";
 import { navigate } from "@/app/router.tsx";
 import { t, translated } from "@/lib/i18n.ts";
+import { queueLabel, slotText } from "@/lib/queue-text.ts";
 
 type OrderData = {
   order: {
@@ -31,7 +32,9 @@ type OrderData = {
     reject_reason: string | null;
     created_at: number;
     paid_at: number | null;
+    pickup_at?: number | null;
   };
+  queue: { no: number; ahead: number; wait_min: number; calling: number | null } | null;
   items: {
     id: string;
     menu_item_id: string;
@@ -299,14 +302,32 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
     }
   }
 
+  const q = data.queue;
   return (
     <>
+      {q && (
+        <div className="queue-hero" role="status">
+          <span className="small">{t("เลขคิวของคุณ")}</span>
+          <span className="no">{queueLabel(q.no)}</span>
+          {order.status === "ready" || order.status === "served" ? (
+            <span style={{ fontWeight: 500 }}>{t("ถึงคิวคุณแล้ว")}</span>
+          ) : (
+            <span style={{ fontWeight: 500 }}>
+              {q.ahead
+                ? t("ก่อนหน้าคุณอีก {0} คิว · ประมาณ {1} นาที", { 0: q.ahead, 1: q.wait_min })
+                : t("คิวถัดไปคือคุณ · ประมาณ {0} นาที", { 0: q.wait_min })}
+            </span>
+          )}
+          {q.calling != null && <span className="calling">{t("ร้านเรียกคิวล่าสุด {0}", { 0: queueLabel(q.calling) })}</span>}
+        </div>
+      )}
       <div className="status-hero">
         <span className="small price">
           {METHOD_TH[order.method]}
           {order.delivery_note ? ` · ${order.delivery_note}` : ""}
         </span>
         <span className="s">{STATUS_TH[order.status]}</span>
+        {order.pickup_at ? <span className="small">{t("นัดรับ {0}", { 0: slotText(order.pickup_at) })}</span> : null}
         {order.method === "pickup" && order.pickup_code && (
           <span className="price">
             {t("รหัสรับอาหาร")} <strong style={{ fontSize: 22 }}>{order.pickup_code}</strong>

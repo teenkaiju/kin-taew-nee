@@ -28,6 +28,8 @@ export function publicShop(s: Shop) {
     },
     delivery: parseDeliveryConfig(s.delivery_config),
     prep_minutes: s.prep_minutes,
+    queue_minutes: s.queue_minutes ?? 3,
+    pickup_slots: Boolean(s.accept_pickup) && (s.slot_capacity ?? 0) > 0,
   };
 }
 

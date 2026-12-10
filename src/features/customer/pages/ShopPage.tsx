@@ -11,6 +11,9 @@ import { MapView } from "@/components/MapPicker.tsx";
 import { DAY_EN, DAY_TH, bkkClock, slotsText, type Hours } from "@shared/hours.ts";
 import { getLang, t, locale } from "@/lib/i18n.ts";
 import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
+import { useFavorites } from "@/lib/favorites.ts";
+import { waitMinutes } from "@/lib/queue-text.ts";
+import { FavButton } from "@/features/customer/components/FavButton.tsx";
 
 export type MenuItem = {
   id: string;
@@ -39,6 +42,9 @@ export type ShopDetail = {
     rating: number | null;
     rating_count: number;
     hours: Hours;
+    queue_count: number;
+    queue_minutes: number;
+    pickup_slots: boolean;
   };
   categories: { id: string; name: string }[];
   items: MenuItem[];
@@ -51,6 +57,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   const [cat, setCat] = useState<string>("all");
   const [open, setOpen] = useState<MenuItem | null>(null);
   const [myLoc] = useMyLocation();
+  const favs = useFavorites();
 
   useEffect(() => {
     api<ShopDetail>(`/shops/${shopId}`)
@@ -116,7 +123,8 @@ export default function ShopPage({ shopId }: { shopId: string }) {
       </div>
       <div className="shop-info">
         <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
-          <h1>{shop.name}</h1>
+          <h1 style={{ flex: 1, minWidth: 0 }}>{shop.name}</h1>
+          <FavButton className="fav-inline" on={favs.ids.has(shop.id)} name={shop.name} onToggle={() => favs.toggle(shop.id)} />
           {mapUrl && (
             <a
               className="nav-btn"
@@ -149,6 +157,20 @@ export default function ShopPage({ shopId }: { shopId: string }) {
           {shop.methods.dinein && <span className="tag">{t("กินที่ร้าน")}</span>}
         </div>
         {shop.methods.delivery && deliveryText(shop.delivery) && <span className="small price">{deliveryText(shop.delivery)}</span>}
+        {shop.is_open && (
+          <div className="queue-card" role="status">
+            <div className="stack" style={{ gap: 0 }}>
+              <span className="small" style={{ color: "var(--brand-dark)", fontWeight: 500 }}>
+                {t("คิวตอนนี้ (หน้าร้าน + ออนไลน์)")}
+              </span>
+              <span className="n">{shop.queue_count ? t("{n} คิว", { n: shop.queue_count }) : t("ไม่มีคิว")}</span>
+              <span className="small muted">
+                {t("ถ้าสั่งตอนนี้ รอประมาณ {n} นาที", { n: waitMinutes(shop.queue_count, shop.prep_minutes, shop.queue_minutes) })}
+              </span>
+            </div>
+            {shop.pickup_slots && <span className="small price">{t("นัดเวลารับได้")}</span>}
+          </div>
+        )}
       </div>
       {categories.length > 0 && (
         <div className="underline-tabs" role="tablist" aria-label={t("หมวดเมนู")}>

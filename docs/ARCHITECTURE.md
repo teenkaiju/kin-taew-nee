@@ -68,6 +68,14 @@ kin-taew-nee/
 - **แผนที่**: MapLibre + ข้อมูล OpenStreetMap จาก OpenFreeMap (ไม่ต้องมี key) โหลดเมื่อเปิดหน้าที่มีแผนที่ · ปุ่มนำทางเปิด Google Maps
 - **PWA**: `public/manifest.webmanifest`, `public/sw.js` (หน้าออฟไลน์ + push) · ติดตั้งลงหน้าจอโฮมได้
 
+## คิวรวม, นัดเวลารับ, ร้านโปรด
+
+- **เลขคิว**: `queue_counters` (ร้าน × วันไทย) เพิ่มทีละ 1 ใน D1 batch เดียวกับที่เขียนเลขคิว (`worker/services/queue.ts` → `bumpQueue` + `QUEUE_LAST`)
+  ออเดอร์ได้ `orders.queue_no` ตอนแนบสลิป · คิวหน้าร้านอยู่ `walkin_tickets` (ร้านออกเอง ไม่มีลูกค้า/เงินในระบบ)
+- **เวลารอ / ช่วงนัด**: ฟังก์ชันล้วนใน `shared/queue.ts` (`waitMinutes`, `pickupSlots`) ใช้ทั้งเซิร์ฟเวอร์และหน้าเว็บ มี unit test
+- จำนวนคิวอยู่ใน `/api/shops` และ `/api/shops/:id` (แคช edge 15 วิ) · ช่วงนัดที่ว่าง `/api/shops/:id/slots` ไม่แคช · `/api/orders` ตรวจช่วงนัดซ้ำก่อนสร้างออเดอร์
+- **ร้านโปรด** (`favorites`): `GET/PUT/DELETE /api/favorites[/:shopId]` แยกจาก API ร้านที่แคช เพราะเป็นข้อมูลต่อผู้ใช้
+
 ## ความปลอดภัยและการขยาย
 ดู [SECURITY.md](SECURITY.md) (ใครเห็นข้อมูลอะไร, การเข้ารหัส, rate limit) และ [SCALING.md](SCALING.md) (แคช, คอขวด, แผนทำแอปมือถือ)
 

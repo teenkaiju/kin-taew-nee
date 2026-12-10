@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { baht, METHOD_TH } from "@/lib/api.ts";
 import { ChatPanel } from "@/components/ChatPanel.tsx";
 import { t, translated } from "@/lib/i18n.ts";
+import { queueLabel, slotText } from "@shared/queue.ts";
 
 export type ShopOrder = {
   id: string;
@@ -24,6 +25,8 @@ export type ShopOrder = {
   customer_flagged: boolean;
   paid_at: number | null;
   chat_unread: number;
+  queue_no?: number | null;
+  pickup_at?: number | null;
   items: { name: string; qty: number; options_text?: string | null; note?: string | null }[];
 };
 
@@ -95,13 +98,16 @@ export function OrderCard({
   return (
     <article className={`card stack order-card${late ? " late" : ""}`} style={{ gap: 8 }} aria-label={t("ออเดอร์ #{0}", { 0: o.code })}>
       <div className="row between">
-        <strong>#{o.code}</strong>
+        <strong>
+          {o.queue_no != null && <span className="q-no">{t("คิว {0}", { 0: queueLabel(o.queue_no) })} · </span>}#{o.code}
+        </strong>
         <span className={`small${late ? " late-clock" : " muted"}`} title={late ? t("เกินเวลาทำที่ร้านตั้ง ({0} นาที)", { 0: prepMinutes }) : undefined}>
           {clock}
         </span>
       </div>
-      <span className={`badge m-${o.method}`} style={{ alignSelf: "flex-start" }}>
-        {where}
+      <span className="row wrap" style={{ gap: 6 }}>
+        <span className={`badge m-${o.method}`}>{where}</span>
+        {o.pickup_at ? <span className="badge warn">{t("นัด {0}", { 0: slotText(o.pickup_at) })}</span> : null}
       </span>
       <ul className="order-items">
         {o.items.map((i, n) => (

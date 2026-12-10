@@ -10,6 +10,7 @@ import { useNarrow } from "@/lib/use-narrow.ts";
 import { SoldOutQuick } from "@/features/shop/components/SoldOutQuick.tsx";
 import { OrderCard, orderClockStart, useNow, type ShopOrder } from "@/features/shop/components/OrderCard.tsx";
 import { t } from "@/lib/i18n.ts";
+import { WalkinPanel, type Walkin } from "@/features/shop/components/WalkinPanel.tsx";
 
 type Stats = {
   today: number;
@@ -26,6 +27,7 @@ type ColKey = "new" | "cooking" | "ready" | "done";
 export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onShopChange: (s: MyShop) => void }) {
   const [orders, setOrders] = useState<ShopOrder[] | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
+  const [walkins, setWalkins] = useState<Walkin[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [slipFor, setSlipFor] = useState<string | null>(null);
   const seen = useRef<Set<string> | null>(null);
@@ -38,7 +40,7 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ orders: ShopOrder[]; stats: Stats }>("/shop/orders");
+      const r = await api<{ orders: ShopOrder[]; stats: Stats; walkins?: Walkin[] }>("/shop/orders");
       const ids = new Set(r.orders.filter((o) => o.status === "slip_review").map((o) => o.id));
       const unread = r.orders.reduce((s, o) => s + o.chat_unread, 0);
       // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · ข้อความแชทใหม่ = ดัง 1 รอบ
@@ -48,6 +50,7 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
       unreadSeen.current = unread;
       setOrders(r.orders);
       setStats(r.stats);
+      setWalkins(r.walkins ?? []);
       setError(null);
     } catch (e: any) {
       setError(e.message);
@@ -89,7 +92,8 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
     { key: "ready", title: t("พร้อม / กำลังส่ง"), list: list.filter((o) => ACTIVE_LATER.includes(o.status)) },
   ];
   const done = list.filter((o) => ["completed", "rejected"].includes(o.status)).reverse();
-  const waiting = cols[0].list.length + cols[1].list.length;
+  const walkinWaiting = walkins.filter((w) => w.status === "waiting").length;
+  const waiting = cols[0].list.length + cols[1].list.length + walkinWaiting;
   const oldest = cols[1].list.reduce<ShopOrder | null>((a, o) => (!a || orderClockStart(o) < orderClockStart(a) ? o : a), null);
   const oldestMin = oldest ? Math.max(0, Math.floor((nowS - orderClockStart(oldest)) / 60)) : null;
 
@@ -177,7 +181,10 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
         <div className="stat">
           <div className="small muted">{t("กำลังรอ")}</div>
           <div className="v price">{waiting}</div>
-          <div className="small muted">{t("ใหม่ {0} · ในครัว {1}", { 0: cols[0].list.length, 1: cols[1].list.length })}</div>
+          <div className="small muted">
+            {t("ใหม่ {0} · ในครัว {1}", { 0: cols[0].list.length, 1: cols[1].list.length })}
+            {walkinWaiting ? t(" · หน้าร้าน {0}", { 0: walkinWaiting }) : ""}
+          </div>
         </div>
         <div className="stat">
           <div className="small muted">{t("รอนานสุด")}</div>
@@ -205,6 +212,7 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
           </Link>
         )}
       </div>
+      <WalkinPanel walkins={walkins} onChange={load} />
       <SoldOutQuick />
       {!orders && <Loading />}
       {narrow ? (

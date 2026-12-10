@@ -17,25 +17,34 @@ import { isShopOpen } from "../../shared/hours.ts";
 import { notify } from "../services/notify.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { refreshRefund, refundForCustomer, closeRefund, type Refund } from "../services/refunds.ts";
+import { QUEUE_LAST, bumpQueue, orderQueue, queueCounts, shopQueueCount } from "../services/queue.ts";
+import { pickupSlots } from "../../shared/queue.ts";
+import { bkkDay } from "../lib/bkk-time.ts";
 
 const customer = new Hono<AppEnv>();
 
 // ---------- ร้านและเมนู (ไม่ต้อง login) ----------
 customer.get("/shops", async (c) => {
   // ร้านที่ค้างค่าแพลตฟอร์มเกินกำหนดไม่แสดงในรายการ (เข้าลิงก์ร้านตรงยังได้)
-  const [{ results }, sponsored] = await Promise.all([
+  const [{ results }, sponsored, queues] = await Promise.all([
     c.env.DB.prepare("SELECT * FROM shops WHERE status = 'approved' AND fee_overdue = 0 ORDER BY name").all<Shop>(),
     sponsoredShopIds(c.env),
+    queueCounts(c.env, now()),
   ]);
   return c.json({
-    shops: results.map((s) => ({ ...publicShop(s), delivery_summary: deliverySummary(s.delivery_config), sponsored: sponsored.has(s.id) })),
+    shops: results.map((s) => ({
+      ...publicShop(s),
+      delivery_summary: deliverySummary(s.delivery_config),
+      sponsored: sponsored.has(s.id),
+      queue_count: queues.get(s.id) ?? 0,
+    })),
   });
 });
 
 customer.get("/shops/:id", async (c) => {
   const shop = await c.env.DB.prepare("SELECT * FROM shops WHERE id = ? AND status = 'approved'").bind(c.req.param("id")).first<Shop>();
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
-  const [cats, items, out] = await Promise.all([
+  const [cats, items, out, queueCount] = await Promise.all([
     c.env.DB.prepare("SELECT id, name FROM menu_categories WHERE shop_id = ? ORDER BY sort, name").bind(shop.id).all(),
     c.env.DB.prepare(
       "SELECT id, category_id, name, description, price, available, options, ingredients, image_key FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name"
@@ -43,9 +52,10 @@ customer.get("/shops/:id", async (c) => {
       .bind(shop.id)
       .all<any>(),
     outIngredients(c.env, [shop.id]),
+    shopQueueCount(c.env, shop.id, now()),
   ]);
   return c.json({
-    shop: { ...publicShop(shop), delivery_summary: deliverySummary(shop.delivery_config) },
+    shop: { ...publicShop(shop), delivery_summary: deliverySummary(shop.delivery_config), queue_count: queueCount },
     categories: cats.results,
     // ลูกค้าไม่ต้องรู้ว่าวัตถุดิบตัวไหน เห็นแค่ "หมด" ที่เมนู/ตัวเลือก
     items: items.results.map(({ image_key, ...i }: any) => {
@@ -60,6 +70,29 @@ customer.get("/shops/:id", async (c) => {
     }),
   });
 });
+
+// ช่วงนัดรับที่เลือกได้วันนี้ (ไม่แคช เพราะที่ว่างเปลี่ยนทุกออเดอร์)
+customer.get("/shops/:id/slots", async (c) => {
+  const shop = await c.env.DB.prepare("SELECT * FROM shops WHERE id = ? AND status = 'approved'").bind(c.req.param("id")).first<Shop>();
+  if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
+  return c.json({ slots: await openSlots(c.env, shop, now()) });
+});
+
+/** ช่วงนัดรับพร้อมที่ว่าง (นับออเดอร์ที่ยังไม่ยกเลิก/ปฏิเสธ และไม่ใช่ออเดอร์ที่ทิ้งไว้ไม่จ่ายเกิน 30 นาที) */
+async function openSlots(env: AppEnv["Bindings"], shop: Shop, t: number) {
+  if (!shop.accept_pickup || !(shop.slot_capacity ?? 0)) return [];
+  const { results } = await env.DB.prepare(
+    `SELECT pickup_at, COUNT(*) AS n FROM orders
+     WHERE shop_id = ? AND pickup_at >= ? AND status NOT IN ('cancelled','rejected')
+       AND NOT (status IN ('pending_payment','awaiting_slip') AND created_at < ?)
+     GROUP BY pickup_at`
+  )
+    .bind(shop.id, t - 3600, t - 30 * 60)
+    .all<{ pickup_at: number; n: number }>();
+  const taken: Record<number, number> = {};
+  for (const r of results) taken[r.pickup_at] = r.n;
+  return pickupSlots(shop, t, shop.slot_capacity ?? 0, taken);
+}
 
 // รูปร้าน/เมนู (สาธารณะ แคชได้นาน เพราะชื่อไฟล์เป็น hash)
 customer.get("/img/*", async (c) => {
@@ -86,6 +119,8 @@ type CartInput = {
   phone?: string;
   note?: string;
   tableLabel?: string;
+  /** นัดรับ: เวลาเริ่มช่วง (unix) เฉพาะรับที่ร้าน · ไม่ส่ง = รับเร็วที่สุด */
+  pickupAt?: number;
 };
 
 async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput) {
@@ -163,6 +198,14 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
   if ("error" in r) return c.json(r, 400);
   const phone = (input.phone ?? "").replace(/[^\d+]/g, "");
   if (input.method === "delivery" && phone.length < 9) return c.json({ error: "กรุณาใส่เบอร์โทร" }, 400);
+  let pickupAt: number | null = null;
+  if (input.pickupAt != null) {
+    if (input.method !== "pickup") return c.json({ error: "นัดเวลารับได้เฉพาะรับที่ร้าน" }, 400);
+    const slot = (await openSlots(c.env, r.shop, now())).find((s) => s.at === input.pickupAt);
+    if (!slot) return c.json({ error: "ช่วงเวลานัดรับนี้เลือกไม่ได้แล้ว" }, 409);
+    if (slot.left <= 0) return c.json({ error: "ช่วงเวลานี้เต็มแล้ว เลือกช่วงอื่น" }, 409);
+    pickupAt = slot.at;
+  }
 
   const id = newId();
   const t = now();
@@ -171,8 +214,8 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
   const stmts = [
     c.env.DB.prepare(
       `INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, delivery_fee, total, phone,
-        delivery_lat, delivery_lng, delivery_note, distance_m, table_label, pickup_code, qr_payload, qr_expires_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        delivery_lat, delivery_lng, delivery_note, distance_m, table_label, pickup_code, qr_payload, qr_expires_at, created_at, updated_at, pickup_at)
+       VALUES (?, ?, ?, ?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       id,
       code,
@@ -192,7 +235,8 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
       await seal(c.env, promptPayPayload(r.shop.promptpay_id, r.total)),
       t + ttl,
       t,
-      t
+      t,
+      pickupAt
     ),
     ...r.priced.map((l) =>
       c.env.DB.prepare(
@@ -223,6 +267,7 @@ customer.get("/orders/:id", requireUser, async (c) => {
   const refund = rawRefund ? refundForCustomer(await refreshRefund(c.env, rawRefund)) : null;
   return c.json({
     order: orderView(order),
+    queue: await orderQueue(c.env, order, shop, now()),
     refund,
     items: await loadOrderItems(c.env, order.id),
     shop: { id: shop.id, name: shop.name, phone: shop.phone, promptpay_name: shop.promptpay_name },
@@ -281,12 +326,15 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
     // ระยะแรก: ตรวจยอด/เวลาโอน/ชื่อผู้รับจากรูปยังไม่ได้ (รอ OCR) ร้านต้องยืนยันเอง
     needs_shop_confirm: true,
   };
+  // แนบสลิป = เข้าคิว: ได้เลขคิวต่อจากคิวล่าสุดของร้านวันนี้ (แนบซ้ำใช้เลขเดิม)
+  const day = bkkDay(t);
   await c.env.DB.batch([
     saveSlipRef(c.env, refKeys, order.id, t),
+    ...(order.queue_no == null ? [bumpQueue(c.env, order.shop_id, t)] : []),
     c.env.DB.prepare(
       `UPDATE orders SET status = 'slip_review', slip_key = ?, slip_trans_ref = ?, slip_bank = ?, slip_uploaded_at = ?,
-       slip_check = ?, updated_at = ? WHERE id = ?`
-    ).bind(key, await seal(c.env, slipQr?.transRef ?? null), slipQr?.bankCode ?? null, t, JSON.stringify(check), t, order.id),
+       slip_check = ?, updated_at = ?, queue_no = COALESCE(queue_no, ${QUEUE_LAST}) WHERE id = ?`
+    ).bind(key, await seal(c.env, slipQr?.transRef ?? null), slipQr?.bankCode ?? null, t, JSON.stringify(check), t, order.shop_id, day, order.id),
   ]);
   c.executionCtx.waitUntil(
     notify(c.env, found.shop.owner_id, {
@@ -388,6 +436,26 @@ customer.post("/orders/:id/refund-not-received", requireUser, async (c) => {
       "INSERT OR IGNORE INTO disputes (id, kind, order_id, shop_id, customer_id, created_at) VALUES (?, 'refund_not_received', ?, ?, ?, ?)"
     ).bind(newId(), r.order_id, order.shop_id, order.customer_id, t),
   ]);
+  return c.json({ ok: true });
+});
+
+// ---------- ร้านโปรด ----------
+customer.get("/favorites", requireUser, async (c) => {
+  const { results } = await c.env.DB.prepare("SELECT shop_id FROM favorites WHERE user_id = ? ORDER BY created_at DESC")
+    .bind(c.var.user!.id)
+    .all<{ shop_id: string }>();
+  return c.json({ shop_ids: results.map((r) => r.shop_id) });
+});
+
+customer.put("/favorites/:shopId", requireUser, rateLimit("favorite", 60, 600), async (c) => {
+  const shop = await c.env.DB.prepare("SELECT id FROM shops WHERE id = ? AND status = 'approved'").bind(c.req.param("shopId")).first<{ id: string }>();
+  if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
+  await c.env.DB.prepare("INSERT OR IGNORE INTO favorites (user_id, shop_id, created_at) VALUES (?, ?, ?)").bind(c.var.user!.id, shop.id, now()).run();
+  return c.json({ ok: true });
+});
+
+customer.delete("/favorites/:shopId", requireUser, async (c) => {
+  await c.env.DB.prepare("DELETE FROM favorites WHERE user_id = ? AND shop_id = ?").bind(c.var.user!.id, c.req.param("shopId")).run();
   return c.json({ ok: true });
 });
 
