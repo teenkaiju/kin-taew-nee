@@ -3,16 +3,34 @@ import { api } from "@/lib/api.ts";
 import { t } from "@/lib/i18n.ts";
 
 type Item = { id: string; name: string; available: number };
+type Ing = { id: string; name: string; available: number };
 
 /** ปุ่ม "หมด" แบบกดเดียวจากหน้าออเดอร์ (ไม่ต้องเข้าหน้าเมนู) */
 export function SoldOutQuick() {
   const [items, setItems] = useState<Item[] | null>(null);
+  const [ings, setIngs] = useState<Ing[]>([]);
   const [open, setOpen] = useState(false);
-  const load = useCallback(() => api<{ items: Item[] }>("/shop/menu").then((r) => setItems(r.items)), []);
+  const load = useCallback(
+    () =>
+      api<{ items: Item[]; ingredients: Ing[] }>("/shop/menu").then((r) => {
+        setItems(r.items);
+        setIngs(r.ingredients ?? []);
+      }),
+    []
+  );
   useEffect(() => {
     if (open && !items) load();
   }, [open, items, load]);
-  const out = items?.filter((i) => !i.available).length ?? 0;
+  const out = (items?.filter((i) => !i.available).length ?? 0) + ings.filter((x) => !x.available).length;
+
+  async function toggleIng(x: Ing) {
+    setIngs((list) => list.map((y) => (y.id === x.id ? { ...y, available: y.available ? 0 : 1 } : y)));
+    try {
+      await api(`/shop/ingredients/${x.id}`, { method: "PATCH", json: { available: !x.available } });
+    } catch {
+      load();
+    }
+  }
 
   async function toggle(i: Item) {
     setItems((list) => list?.map((x) => (x.id === i.id ? { ...x, available: x.available ? 0 : 1 } : x)) ?? null);
@@ -32,8 +50,21 @@ export function SoldOutQuick() {
         aria-expanded={open}
       >
         <strong>{t("ของหมด · กดเร็ว")}</strong>
-        <span className="small muted">{open ? t("ซ่อน") : out ? t("หมดอยู่ {n} เมนู", { n: out }) : t("เปิดดู")}</span>
+        <span className="small muted">{open ? t("ซ่อน") : out ? t("หมดอยู่ {n} รายการ", { n: out }) : t("เปิดดู")}</span>
       </button>
+      {open && ings.length > 0 && (
+        <>
+          <span className="small muted">{t("วัตถุดิบ (หมดแล้วเมนู/ตัวเลือกที่ผูกไว้หมดตาม)")}</span>
+          <div className="chips" style={{ flexWrap: "wrap" }}>
+            {ings.map((x) => (
+              <button key={x.id} className={`chip${x.available ? "" : " off"}`} aria-pressed={!x.available} onClick={() => toggleIng(x)}>
+                {x.available ? x.name : `${x.name} · ${t("หมด")}`}
+              </button>
+            ))}
+          </div>
+          <span className="small muted">{t("เมนู")}</span>
+        </>
+      )}
       {open && (
         <div className="chips" style={{ flexWrap: "wrap" }}>
           {!items && <span className="small muted">{t("กำลังโหลด…")}</span>}

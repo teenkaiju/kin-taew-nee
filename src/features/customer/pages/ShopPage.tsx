@@ -97,7 +97,8 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   const hasOpts = (it: MenuItem) => (it.options?.length ?? 0) > 0;
   const priceText = (it: MenuItem) => {
     const g = it.options?.[0];
-    if (g && g.min >= 1 && g.max === 1 && g.choices.length <= 3) return g.choices.map((c) => `${c.name} ${baht(it.price + c.price)}`).join(" · ");
+    if (g && g.min >= 1 && g.max === 1 && g.choices.length <= 3)
+      return g.choices.map((c) => (c.sold_out ? `${c.name} ${t("หมด")}` : `${c.name} ${baht(it.price + c.price)}`)).join(" · ");
     return hasOpts(it) ? t("เริ่มต้น {0}", { 0: baht(it.price) }) : baht(it.price);
   };
   const dist = distanceTo(myLoc, shop);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, upload } from "@/lib/api.ts";
 import { compressImage, uploadSlip } from "@/lib/image.ts";
+import { ImageTips, useImageCrop } from "@/components/ImageCrop.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { t, translated, locale } from "@/lib/i18n.ts";
 
@@ -288,6 +289,7 @@ function BannerAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const free = b.slots - b.used;
+  const crop = useImageCrop("banner", (f) => book(f));
   async function book(file: File) {
     if (!confirm(t("จองแบนเนอร์ {0} วัน ใช้ {1} token?", { 0: b.days, 1: n(b.price) }))) return;
     setBusy(true);
@@ -313,8 +315,21 @@ function BannerAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
         </span>
       ) : (
         <>
-          <span className="small muted">{t("รูปแบนเนอร์แนะนำ 1200×400 (3:1)")}</span>
-          <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && book(e.target.files[0])} />
+          <span className="row small muted" style={{ gap: 6 }}>
+            {t("รูปแบนเนอร์ 1200×400 (3:1) ปรับกรอบได้หลังเลือกรูป")} <ImageTips kind="banner" />
+          </span>
+          {crop.dialog}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) crop.pick(f);
+            }}
+          />
           <button className="btn primary" disabled={busy || free <= 0 || data.balance < b.price} onClick={() => fileRef.current?.click()}>
             {busy
               ? t("กำลังจอง…")

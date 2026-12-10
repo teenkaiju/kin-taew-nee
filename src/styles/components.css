@@ -226,9 +226,13 @@ textarea.input {
   border: 2px solid var(--brand);
   background: var(--brand-tint);
 }
-.option:disabled {
+.option:disabled,
+.option.off {
   opacity: 0.5;
   cursor: not-allowed;
+}
+.option.off .spacer {
+  text-decoration: line-through;
 }
 .dot {
   width: 18px;
@@ -664,4 +668,274 @@ table.tbl {
   color: var(--bad);
   border-color: transparent;
   text-decoration: line-through;
+}
+
+/* แดชบอร์ดออเดอร์ร้าน */
+.board-4 {
+  grid-template-columns: repeat(3, minmax(240px, 1fr)) minmax(200px, 0.8fr);
+}
+@media (max-width: 1180px) {
+  .board-4 {
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  }
+}
+.order-card.late {
+  border-color: var(--bad);
+}
+.late-clock {
+  color: var(--bad);
+  font-weight: 600;
+}
+.order-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.order-items b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.item-note {
+  display: block;
+  padding-left: 12px;
+  color: var(--brand-dark);
+  font-weight: 500;
+}
+/* หมายเหตุทั้งออเดอร์ / จุดส่ง: ต้องเด่นให้ครัวเห็น */
+.order-note {
+  background: #fef9c3;
+  border: 1px solid #facc15;
+  color: #713f12;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+.seg-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+}
+.seg-tabs button {
+  flex: 1 0 auto;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.seg-tabs button.on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .stat-row.dash-stats {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .dash-stats .stat {
+    padding: 10px;
+  }
+  .dash-stats .stat .v {
+    font-size: 20px;
+  }
+}
+
+/* หน้าแชทร้าน: คอม = รายการซ้าย + ห้องแชทขวา · มือถือ = แตะแล้วกางในรายการ */
+.chat-split {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.chat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.chat-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+  color: var(--ink);
+}
+.chat-row.on {
+  border-color: var(--brand);
+  background: var(--brand-tint);
+}
+.chat-inline {
+  display: none;
+  padding-top: 8px;
+}
+@media (max-width: 760px) {
+  .chat-split {
+    grid-template-columns: 1fr;
+  }
+  .chat-pane {
+    display: none;
+  }
+  .chat-inline {
+    display: block;
+  }
+}
+
+/* แอปร้านบนมือถือ: หัวสั้น + แถบล่าง 4 ปุ่ม */
+.shop-mobile {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.shop-mobile-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+.shop-mobile-head .brand {
+  font-weight: 600;
+  color: var(--brand);
+}
+.shop-mobile-head .sub {
+  font-size: 13px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-mobile .desk-main {
+  flex: 1;
+  padding: 16px;
+  gap: 16px;
+}
+.shop-tabbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+}
+.shop-tabbar a {
+  gap: 4px;
+}
+.desk-nav a .unread {
+  margin-left: 6px;
+}
+
+/* ⓘ คำแนะนำรูป + หน้าต่างครอปรูป */
+.img-tips {
+  position: relative;
+  display: inline-flex;
+}
+.info-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--muted);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.img-tips-pop {
+  position: absolute;
+  top: 34px;
+  left: 0;
+  z-index: 10;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.sheet.crop-sheet {
+  max-width: none;
+  margin: 0;
+  background: rgb(0 0 0 / 0.5);
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+}
+.crop-body {
+  width: 100%;
+  max-width: 600px;
+  background: #fff;
+  border-radius: 16px;
+  padding: 16px;
+  gap: 12px;
+}
+.crop-frame {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #111;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.crop-frame:active {
+  cursor: grabbing;
+}
+.crop-frame img {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
+.crop-grid {
+  position: absolute;
+  inset: 0;
+  border: 2px solid #fff;
+  border-radius: 10px;
+  background:
+    linear-gradient(
+      to right,
+      transparent 33.2%,
+      rgb(255 255 255 / 0.4) 33.3%,
+      transparent 33.5%,
+      transparent 66.5%,
+      rgb(255 255 255 / 0.4) 66.6%,
+      transparent 66.8%
+    ),
+    linear-gradient(
+      to bottom,
+      transparent 33.2%,
+      rgb(255 255 255 / 0.4) 33.3%,
+      transparent 33.5%,
+      transparent 66.5%,
+      rgb(255 255 255 / 0.4) 66.6%,
+      transparent 66.8%
+    );
+  pointer-events: none;
 }

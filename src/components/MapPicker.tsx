@@ -127,3 +127,98 @@ export function MapView({ point, height = 160 }: { point: LatLng; height?: numbe
     </div>
   );
 }
+
+/** สีวงค่าส่ง (ใกล้ = เข้ม) */
+export const RING_COLORS = ["#c2410c", "#ea580c", "#f59e0b", "#84cc16", "#0ea5e9", "#6366f1"];
+
+/** วงกลมบนผิวโลก (รัศมีเป็นเมตร) เป็นรูปหลายเหลี่ยม 64 จุด */
+function circle(center: LatLng, meters: number): [number, number][] {
+  const pts: [number, number][] = [];
+  const dLat = meters / 111_320;
+  const dLng = meters / (111_320 * Math.cos((center.lat * Math.PI) / 180));
+  for (let i = 0; i <= 64; i++) {
+    const a = (i / 64) * 2 * Math.PI;
+    pts.push([center.lng + dLng * Math.cos(a), center.lat + dLat * Math.sin(a)]);
+  }
+  return pts;
+}
+
+/**
+ * แผนที่วงรัศมีค่าส่งรอบร้าน — ระบบคิดระยะถนน ≈ เส้นตรง × roadFactor จึงวาดวงที่ km ÷ roadFactor
+ * tiers ต้องเรียงจากใกล้ไปไกล
+ */
+export function DeliveryRadiusMap({
+  center,
+  tiers,
+  roadFactor = 1.3,
+  height = 280,
+}: {
+  center: LatLng;
+  tiers: { up_to_km: number; label: string }[];
+  roadFactor?: number;
+  height?: number;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const { map, failed } = useMap(box, center, 14, true);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (!map) return;
+    const on = () => setReady(true);
+    if (map.isStyleLoaded()) on();
+    else map.once("load", on);
+  }, [map]);
+
+  useEffect(() => {
+    if (!map || !ready) return;
+    // วาดจากวงนอกเข้าวงใน วงในจะทับอยู่บนสุด
+    const features = [...tiers]
+      .map((x, i) => ({ ...x, i }))
+      .reverse()
+      .map((x) => ({
+        type: "Feature" as const,
+        properties: { color: RING_COLORS[x.i % RING_COLORS.length] },
+        geometry: { type: "Polygon" as const, coordinates: [circle(center, (x.up_to_km * 1000) / roadFactor)] },
+      }));
+    const data = { type: "FeatureCollection" as const, features };
+    const src = map.getSource("rings") as import("maplibre-gl").GeoJSONSource | undefined;
+    if (src) src.setData(data);
+    else {
+      map.addSource("rings", { type: "geojson", data });
+      map.addLayer({ id: "rings-fill", type: "fill", source: "rings", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.1 } });
+      map.addLayer({ id: "rings-line", type: "line", source: "rings", paint: { "line-color": ["get", "color"], "line-width": 2 } });
+    }
+    const far = Math.max(0.3, ...tiers.map((x) => x.up_to_km));
+    const ring = circle(center, (far * 1000) / roadFactor);
+    const lngs = ring.map((p) => p[0]);
+    const lats = ring.map((p) => p[1]);
+    map.fitBounds(
+      [
+        [Math.min(...lngs), Math.min(...lats)],
+        [Math.max(...lngs), Math.max(...lats)],
+      ],
+      { padding: 24, duration: 0 }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, ready, JSON.stringify(tiers), center.lat, center.lng, roadFactor]);
+
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <div className="map-box" style={{ height }}>
+        <div ref={box} className="map-canvas" role="img" aria-label={t("แผนที่พื้นที่ส่งรอบร้าน")} />
+        <svg className="map-pin" width="30" height="40" viewBox="0 0 24 32" aria-hidden="true">
+          <path d="M12 31s10-11.3 10-19A10 10 0 0 0 2 12c0 7.7 10 19 10 19z" fill="var(--ink)" stroke="#fff" strokeWidth="1.5" />
+          <circle cx="12" cy="12" r="3.6" fill="#fff" />
+        </svg>
+        {failed && <div className="map-fallback small muted">{t("โหลดแผนที่ไม่ได้")}</div>}
+      </div>
+      <div className="chips" style={{ flexWrap: "wrap", gap: 6 }}>
+        {tiers.map((x, i) => (
+          <span key={i} className="tag" style={{ borderColor: RING_COLORS[i % RING_COLORS.length], color: RING_COLORS[i % RING_COLORS.length] }}>
+            ● {x.label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -10,7 +10,8 @@ import { platformTier } from "../lib/platform-fee.ts";
 import { maxSlipBytes, putSlip, readImageUpload as readImage } from "../services/storage.ts";
 import { sha256Hex } from "../lib/slip-qr.ts";
 import { seal } from "../lib/vault.ts";
-import { CUISINES, cleanOptions, isCuisine, parseOptions } from "../lib/menu-options.ts";
+import { CUISINES, cleanIds, cleanOptions, isCuisine } from "../lib/menu-options.ts";
+import { outIngredients, stockItem } from "../services/stock.ts";
 import { currentSlot, isShopOpen, parseHours, slotCloseAt } from "../../shared/hours.ts";
 import { notify, statusNote } from "../services/notify.ts";
 import { shortName } from "./engage.ts";
@@ -142,13 +143,20 @@ shop.post("/menu/items/:id/image", async (c) => {
 shop.get("/menu", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
-  const [cats, items] = await Promise.all([
+  const [cats, items, ings, out] = await Promise.all([
     c.env.DB.prepare("SELECT id, name, sort FROM menu_categories WHERE shop_id = ? ORDER BY sort, name").bind(s.id).all(),
-    c.env.DB.prepare("SELECT * FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name").bind(s.id).all(),
+    c.env.DB.prepare("SELECT * FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name").bind(s.id).all<any>(),
+    c.env.DB.prepare("SELECT id, name, available FROM ingredients WHERE shop_id = ? ORDER BY sort, name").bind(s.id).all(),
+    outIngredients(c.env, [s.id]),
   ]);
   return c.json({
     categories: cats.results,
-    items: items.results.map((i: any) => ({ ...i, image_url: imageUrl(i.image_key), options: parseOptions(i.options) })),
+    // available = ร้านกดเปิด/ปิดเอง · sellable = ขายได้จริงหลังคิดวัตถุดิบแล้ว
+    items: items.results.map((i: any) => {
+      const st = stockItem(i, out);
+      return { ...st, available: i.available, sellable: st.available, image_url: imageUrl(i.image_key) };
+    }),
+    ingredients: ings.results,
     cuisines: CUISINES,
   });
 });
@@ -200,6 +208,11 @@ shop.patch("/menu/items/:id", async (c) => {
     (sets.push("options = ?"), vals.push(JSON.stringify(options)));
   }
   if ("category_id" in b) (sets.push("category_id = ?"), vals.push(str(b.category_id, 40) || null));
+  if ("ingredients" in b) {
+    const ids = cleanIds(b.ingredients);
+    if (!ids) return c.json({ error: "วัตถุดิบไม่ถูกต้อง" }, 400);
+    (sets.push("ingredients = ?"), vals.push(JSON.stringify(ids)));
+  }
   if ("deleted" in b && b.deleted) (sets.push("deleted_at = ?"), vals.push(now()));
   if (!sets.length) return c.json({ ok: true });
   const r = await c.env.DB.prepare(`UPDATE menu_items SET ${sets.join(", ")} WHERE id = ? AND shop_id = ?`)
@@ -207,6 +220,42 @@ shop.patch("/menu/items/:id", async (c) => {
     .run();
   if (!r.meta.changes) return c.json({ error: "ไม่พบเมนู" }, 404);
   return c.json({ ok: true });
+});
+
+// ---------- วัตถุดิบ (หมด = เมนู/ตัวเลือกที่ผูกไว้หมดตาม) ----------
+const ingredientId = () => newId().replace(/-/g, "").slice(0, 20);
+
+shop.post("/ingredients", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const name = str((await c.req.json<Record<string, unknown>>()).name, 40);
+  if (!name) return c.json({ error: "กรุณาใส่ชื่อวัตถุดิบ" }, 400);
+  const n = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM ingredients WHERE shop_id = ?").bind(s.id).first<{ n: number }>();
+  if ((n?.n ?? 0) >= 60) return c.json({ error: "วัตถุดิบได้ไม่เกิน 60 รายการ" }, 400);
+  const id = ingredientId();
+  await c.env.DB.prepare("INSERT INTO ingredients (id, shop_id, name, sort, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, s.id, name, now(), now()).run();
+  return c.json({ id });
+});
+
+shop.patch("/ingredients/:id", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const b = await c.req.json<Record<string, unknown>>();
+  const id = c.req.param("id");
+  if (b.deleted) {
+    // ลบแล้ว id ที่ค้างในเมนู/ตัวเลือกถือว่า "มีของ" (ไม่ทำให้เมนูหมด)
+    const r = await c.env.DB.prepare("DELETE FROM ingredients WHERE id = ? AND shop_id = ?").bind(id, s.id).run();
+    return r.meta.changes ? c.json({ ok: true }) : c.json({ error: "ไม่พบวัตถุดิบ" }, 404);
+  }
+  const sets: string[] = [];
+  const vals: unknown[] = [];
+  if ("available" in b) (sets.push("available = ?"), vals.push(b.available ? 1 : 0));
+  if ("name" in b && str(b.name, 40)) (sets.push("name = ?"), vals.push(str(b.name, 40)));
+  if (!sets.length) return c.json({ ok: true });
+  const r = await c.env.DB.prepare(`UPDATE ingredients SET ${sets.join(", ")} WHERE id = ? AND shop_id = ?`)
+    .bind(...vals, id, s.id)
+    .run();
+  return r.meta.changes ? c.json({ ok: true }) : c.json({ error: "ไม่พบวัตถุดิบ" }, 404);
 });
 
 // ---------- ออเดอร์ของร้าน ----------
@@ -236,11 +285,12 @@ shop.get("/orders", async (c) => {
   const stats = await c.env.DB.prepare(
     `SELECT
        SUM(CASE WHEN created_at >= ? AND status NOT IN ('cancelled','pending_payment','awaiting_slip') THEN 1 ELSE 0 END) AS today,
-       SUM(CASE WHEN status = 'completed' AND created_at >= ? THEN 1 ELSE 0 END) AS month_completed
+       SUM(CASE WHEN status = 'completed' AND created_at >= ? THEN 1 ELSE 0 END) AS month_completed,
+       SUM(CASE WHEN paid_at >= ? AND status NOT IN ('rejected','cancelled') THEN total ELSE 0 END) AS sales_today
      FROM orders WHERE shop_id = ?`
   )
-    .bind(today.getTime() / 1000 - 7 * 3600, monthStart(), s.id)
-    .first<{ today: number; month_completed: number }>();
+    .bind(today.getTime() / 1000 - 7 * 3600, monthStart(), today.getTime() / 1000 - 7 * 3600, s.id)
+    .first<{ today: number; month_completed: number; sales_today: number }>();
   return c.json({
     orders: results.map((o) => ({
       ...orderView(o),
@@ -251,6 +301,7 @@ shop.get("/orders", async (c) => {
     })),
     stats: {
       today: stats?.today ?? 0,
+      sales_today: stats?.sales_today ?? 0,
       month_completed: stats?.month_completed ?? 0,
       platform: platformTier(stats?.month_completed ?? 0),
       refunds_pending:
@@ -261,6 +312,21 @@ shop.get("/orders", async (c) => {
         )?.n ?? 0,
     },
   });
+});
+
+// ตัวเลขบนแถบเมนู (ออเดอร์ใหม่รอตรวจสลิป, ข้อความยังไม่อ่าน) — เบากว่าโหลดออเดอร์ทั้งหมด
+shop.get("/badges", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const r = await c.env.DB.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM orders WHERE shop_id = ?1 AND status = 'slip_review') AS new_orders,
+       (SELECT COUNT(*) FROM order_messages m JOIN orders o ON o.id = m.order_id
+          WHERE o.shop_id = ?1 AND m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread`
+  )
+    .bind(s.id)
+    .first<{ new_orders: number; chat_unread: number }>();
+  return c.json({ new_orders: r?.new_orders ?? 0, chat_unread: r?.chat_unread ?? 0 });
 });
 
 function monthStart(): number {

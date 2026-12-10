@@ -3,7 +3,8 @@ import { api } from "@/lib/api.ts";
 import type { OptGroup } from "@shared/menu.ts";
 import { t } from "@/lib/i18n.ts";
 
-type DraftChoice = { id: string; name: string; price: string };
+type DraftChoice = { id: string; name: string; price: string; ingredients?: string[] };
+export type Ingredient = { id: string; name: string; available: number };
 type DraftGroup = { id: string; name: string; required: boolean; max: string; choices: DraftChoice[] };
 
 const rid = () => Math.random().toString(36).slice(2, 10);
@@ -13,7 +14,7 @@ const toDraft = (gs: OptGroup[]): DraftGroup[] =>
     name: g.name,
     required: g.min >= 1,
     max: String(g.max),
-    choices: g.choices.map((c) => ({ id: c.id, name: c.name, price: String(c.price / 100) })),
+    choices: g.choices.map((c) => ({ id: c.id, name: c.name, price: String(c.price / 100), ingredients: c.ingredients ?? [] })),
   }));
 
 const PRESETS: { label: string; group: () => DraftGroup }[] = [
@@ -37,7 +38,19 @@ const PRESETS: { label: string; group: () => DraftGroup }[] = [
 ];
 
 /** แผงแก้ตัวเลือกของเมนู 1 รายการ */
-export function OptionsEditor({ itemId, itemName, initial, onDone }: { itemId: string; itemName: string; initial: OptGroup[]; onDone: () => void }) {
+export function OptionsEditor({
+  itemId,
+  itemName,
+  initial,
+  ingredients,
+  onDone,
+}: {
+  itemId: string;
+  itemName: string;
+  initial: OptGroup[];
+  ingredients: Ingredient[];
+  onDone: () => void;
+}) {
   const [groups, setGroups] = useState<DraftGroup[]>(() => toDraft(initial));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -49,7 +62,9 @@ export function OptionsEditor({ itemId, itemName, initial, onDone }: { itemId: s
   async function save() {
     setError(null);
     const options = groups.map((g) => {
-      const choices = g.choices.filter((c) => c.name.trim()).map((c) => ({ id: c.id, name: c.name.trim(), price: Math.round((Number(c.price) || 0) * 100) }));
+      const choices = g.choices
+        .filter((c) => c.name.trim())
+        .map((c) => ({ id: c.id, name: c.name.trim(), price: Math.round((Number(c.price) || 0) * 100), ingredients: c.ingredients ?? [] }));
       const max = g.required ? 1 : Math.max(1, Math.min(Number(g.max) || 1, choices.length || 1));
       return { id: g.id, name: g.name.trim(), min: g.required ? 1 : 0, max, choices };
     });
@@ -77,6 +92,7 @@ export function OptionsEditor({ itemId, itemName, initial, onDone }: { itemId: s
       </div>
       <p className="small muted" style={{ margin: 0 }}>
         {t('"บังคับเลือก 1" ใช้กับขนาด (ราคาที่ใส่คือส่วนที่บวกจากราคาเมนู) · ไม่บังคับ ใช้กับท็อปปิ้ง')}
+        {ingredients.length > 0 && <> · {t("ผูกวัตถุดิบกับตัวเลือก: วัตถุดิบหมด = ตัวเลือกนั้นกดไม่ได้ แต่เมนูยังขายได้")}</>}
       </p>
       {groups.length === 0 && <span className="small muted">{t("เมนูนี้ยังไม่มีตัวเลือก ลูกค้ากด + แล้วลงตะกร้าเลย")}</span>}
       {groups.map((g, gi) => (
@@ -127,6 +143,22 @@ export function OptionsEditor({ itemId, itemName, initial, onDone }: { itemId: s
                   onChange={(e) => updC(gi, ci, { price: e.target.value })}
                 />
               </label>
+              {ingredients.length > 0 && (
+                <select
+                  className="input sm"
+                  style={{ width: "auto", minWidth: 110 }}
+                  aria-label={t("วัตถุดิบของ {0}", { 0: c.name || t("ตัวเลือก") })}
+                  value={c.ingredients?.[0] ?? ""}
+                  onChange={(e) => updC(gi, ci, { ingredients: e.target.value ? [e.target.value] : [] })}
+                >
+                  <option value="">{t("ผูกวัตถุดิบ: —")}</option>
+                  {ingredients.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.available ? x.name : t("{0} (หมด)", { 0: x.name })}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button
                 className="btn sm"
                 aria-label={t("ลบตัวเลือก {0}", { 0: c.name })}
