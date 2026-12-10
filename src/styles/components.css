@@ -620,9 +620,10 @@ table.tbl {
   background: var(--line-soft);
   border: 1px solid var(--line);
 }
+/* ห้ามใช้ position: absolute — CSS ของ MapLibre ตั้ง .maplibregl-map เป็น relative ทับ ทำให้กล่องสูง 0 */
 .map-canvas {
-  position: absolute;
-  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 .map-pin {
   position: absolute;
