@@ -5,6 +5,23 @@ export { CUISINES, isCuisine, priceSelection } from "../../shared/menu.ts";
 const sid = (v: unknown) => (typeof v === "string" && /^[A-Za-z0-9_-]{1,24}$/.test(v) ? v : null);
 const name = (v: unknown, n = 40) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 
+/** รายการ id วัตถุดิบ (ไม่ซ้ำ ไม่เกิน 8) · null = รูปแบบผิด */
+export function cleanIds(raw: unknown): string[] | null {
+  if (raw == null) return [];
+  if (!Array.isArray(raw) || raw.length > 8) return null;
+  const ids = raw.map(sid);
+  if (ids.some((x) => !x)) return null;
+  return [...new Set(ids as string[])];
+}
+
+export function parseIds(json: string | null | undefined): string[] {
+  try {
+    return cleanIds(JSON.parse(json || "[]")) ?? [];
+  } catch {
+    return [];
+  }
+}
+
 /** ตรวจ/ทำความสะอาดตัวเลือกที่ร้านส่งมา; คืน null ถ้าไม่ถูกต้อง */
 export function cleanOptions(raw: unknown): OptGroup[] | null {
   if (raw == null) return [];
@@ -24,7 +41,9 @@ export function cleanOptions(raw: unknown): OptGroup[] | null {
       const price = Math.round(Number(ch?.price ?? 0));
       if (!cid || !cname || cseen.has(cid) || !Number.isInteger(price) || price < 0 || price > 1_000_000) return null;
       cseen.add(cid);
-      choices.push({ id: cid, name: cname, price });
+      const ingredients = cleanIds(ch?.ingredients);
+      if (!ingredients) return null;
+      choices.push(ingredients.length ? { id: cid, name: cname, price, ingredients } : { id: cid, name: cname, price });
     }
     const min = Math.max(0, Math.min(Math.round(Number(g.min ?? 0)) || 0, choices.length));
     const max = Math.max(min || 1, Math.min(Math.round(Number(g.max ?? 1)) || 1, choices.length));

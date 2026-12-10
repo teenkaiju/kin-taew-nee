@@ -20,7 +20,15 @@ export function ItemSheet({
 }) {
   const groups: OptGroup[] = item.options ?? [];
   // ค่าเริ่มต้น: กลุ่มบังคับเลือก 1 → เลือกตัวแรกไว้ให้
-  const [picked, setPicked] = useState<string[]>(() => groups.filter((g) => g.min >= 1 && g.max === 1).map((g) => `${g.id}:${g.choices[0].id}`));
+  // (ข้ามตัวเลือกที่หมด)
+  const [picked, setPicked] = useState<string[]>(() =>
+    groups
+      .filter((g) => g.min >= 1 && g.max === 1)
+      .flatMap((g) => {
+        const first = g.choices.find((c) => !c.sold_out);
+        return first ? [`${g.id}:${first.id}`] : [];
+      })
+  );
   const [note, setNote] = useState("");
   const [qty, setQty] = useState(1);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -38,6 +46,7 @@ export function ItemSheet({
   }, [onClose]);
 
   const toggle = (g: OptGroup, cid: string) => {
+    if (g.choices.find((c) => c.id === cid)?.sold_out) return;
     const k = `${g.id}:${cid}`;
     if (g.max === 1) return setPicked([...picked.filter((p) => !p.startsWith(g.id + ":")), k]);
     if (picked.includes(k)) return setPicked(picked.filter((p) => p !== k));
@@ -47,7 +56,12 @@ export function ItemSheet({
   const missing = groups.find((g) => picked.filter((p) => p.startsWith(g.id + ":")).length < g.min);
   const { extra } = describeChoices(groups, picked);
   const unit = item.price + extra;
-  const minPrice = item.price + groups.reduce((s, g) => s + (g.min >= 1 ? Math.min(...g.choices.map((c) => c.price)) : 0), 0);
+  const minPrice =
+    item.price +
+    groups.reduce(
+      (s, g) => s + (g.min >= 1 ? Math.min(...g.choices.filter((c) => !c.sold_out).map((c) => c.price), Math.max(...g.choices.map((c) => c.price))) : 0),
+      0
+    );
 
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label={t("ปรับแต่ง {0}", { 0: item.name })}>
@@ -92,11 +106,22 @@ export function ItemSheet({
                   const k = `${g.id}:${c.id}`;
                   const on = picked.includes(k);
                   return (
-                    <label key={c.id} className={`option${on ? " on" : ""}`}>
-                      <input type={single ? "radio" : "checkbox"} name={`g-${g.id}`} checked={on} onChange={() => toggle(g, c.id)} className="sr-only" />
+                    <label key={c.id} className={`option${on ? " on" : ""}${c.sold_out ? " off" : ""}`}>
+                      <input
+                        type={single ? "radio" : "checkbox"}
+                        name={`g-${g.id}`}
+                        checked={on}
+                        disabled={c.sold_out}
+                        onChange={() => toggle(g, c.id)}
+                        className="sr-only"
+                      />
                       <span className={single ? "dot" : "box"} aria-hidden="true" />
                       <span className="spacer">{c.name}</span>
-                      <span className="small">{base ? baht(item.price + c.price) : c.price ? `+${baht(c.price)}` : t("ฟรี")}</span>
+                      {c.sold_out ? (
+                        <span className="badge">{t("หมด")}</span>
+                      ) : (
+                        <span className="small">{base ? baht(item.price + c.price) : c.price ? `+${baht(c.price)}` : t("ฟรี")}</span>
+                      )}
                     </label>
                   );
                 })}

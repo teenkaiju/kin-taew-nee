@@ -1,6 +1,7 @@
 /**
  * แชทชั่วคราวต่อออเดอร์ · แจ้งเตือน Push · รีวิว · ค้นหาเมนูข้ามร้าน — mount ที่ /
  */
+import { outIngredients, stockItem } from "../services/stock.ts";
 import { Hono } from "hono";
 import type { AppEnv } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
@@ -204,7 +205,7 @@ engage.get("/search", async (c) => {
   if (q.length < 1) return c.json({ items: [] });
   const like = `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
   const { results } = await c.env.DB.prepare(
-    `SELECT m.id, m.name, m.price, m.image_key, m.available, s.id AS shop_id, s.name AS shop_name, s.lat, s.lng,
+    `SELECT m.id, m.name, m.price, m.image_key, m.available, m.options, m.ingredients, s.id AS shop_id, s.name AS shop_name, s.lat, s.lng,
             s.is_open, s.hours, s.closed_until
      FROM menu_items m JOIN shops s ON s.id = m.shop_id
      WHERE s.status = 'approved' AND s.fee_overdue = 0 AND m.deleted_at IS NULL
@@ -218,6 +219,8 @@ engage.get("/search", async (c) => {
       price: number;
       image_key: string | null;
       available: number;
+      options: string;
+      ingredients: string;
       shop_id: string;
       shop_name: string;
       lat: number | null;
@@ -227,6 +230,10 @@ engage.get("/search", async (c) => {
       closed_until: number;
     }>();
   const t = now();
+  const out = await outIngredients(
+    c.env,
+    results.map((r) => r.shop_id)
+  );
   return c.json({
     items: results
       .map((r) => ({
@@ -234,7 +241,7 @@ engage.get("/search", async (c) => {
         name: r.name,
         price: r.price,
         image_url: imageUrl(r.image_key),
-        available: Boolean(r.available),
+        available: Boolean(stockItem(r, out).available),
         shop_id: r.shop_id,
         shop_name: r.shop_name,
         lat: r.lat,

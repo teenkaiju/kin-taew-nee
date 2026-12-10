@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { usePolling } from "@/lib/polling.ts";
+import { useNarrow } from "@/lib/use-narrow.ts";
 import { api } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
@@ -11,6 +13,8 @@ import RefundsPage from "./pages/RefundsPage.tsx";
 import TokensPage from "./pages/TokensPage.tsx";
 import ReportPage from "./pages/ReportPage.tsx";
 import ReviewsPage from "./pages/ReviewsPage.tsx";
+import ChatPage from "./pages/ChatPage.tsx";
+import MorePage from "./pages/MorePage.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { Hours } from "@shared/hours.ts";
 
@@ -45,9 +49,10 @@ export type MyShop = {
   delivery_summary: string;
 };
 
-const NAV = [
+export const NAV = [
   ["/shop", "ออเดอร์"],
-  ["/shop/menu", "เมนูและของหมด"],
+  ["/shop/chat", "แชท"],
+  ["/shop/menu", "เมนูและวัตถุดิบ"],
   ["/shop/report", "รายงานยอดขาย"],
   ["/shop/reviews", "รีวิว"],
   ["/shop/refunds", "คืนเงิน"],
@@ -55,19 +60,60 @@ const NAV = [
   ["/shop/settings", "ตั้งค่าร้าน วิธีรับ ค่าส่ง"],
 ] as const;
 
+/** แถบล่างบนมือถือ 4 ปุ่ม (หน้าอื่นอยู่ใน "เพิ่มเติม") */
+const MOBILE_TABS = [
+  ["/shop", "ออเดอร์"],
+  ["/shop/chat", "แชท"],
+  ["/shop/menu", "เมนู"],
+  ["/shop/more", "เพิ่มเติม"],
+] as const;
+
+type Badges = Record<string, number>;
+
 export function DeskLayout({
   title,
   sub,
   nav,
   path,
   children,
+  mobileTabs,
+  badges,
 }: {
   title: string;
   sub: string;
   nav: readonly (readonly [string, string])[];
   path: string;
   children: ReactNode;
+  mobileTabs?: readonly (readonly [string, string])[];
+  badges?: Badges;
 }) {
+  const narrow = useNarrow();
+  const badge = (href: string) => (badges?.[href] ? <span className="unread">{badges[href]}</span> : null);
+  if (narrow && mobileTabs) {
+    const inMore = !mobileTabs.some(([h]) => h === path) && path !== "/shop/more";
+    return (
+      <div className="shop-mobile">
+        <header className="shop-mobile-head">
+          <Link href="/" className="brand">
+            {t("กินแถวนี้")}
+          </Link>
+          <span className="sub">{sub}</span>
+        </header>
+        <main className="desk-main">{children}</main>
+        <nav className="tabbar shop-tabbar" aria-label={title}>
+          {mobileTabs.map(([href, label]) => {
+            const on = path === href || (href === "/shop/more" && inMore);
+            return (
+              <Link key={href} href={href} className={on ? "active" : ""} aria-current={on ? "page" : undefined}>
+                {t(label)}
+                {badge(href)}
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+    );
+  }
   return (
     <div className="desk">
       <nav className="desk-nav" aria-label={title}>
@@ -78,6 +124,7 @@ export function DeskLayout({
         {nav.map(([href, label]) => (
           <Link key={href} href={href} className={path === href ? "active" : ""} aria-current={path === href ? "page" : undefined}>
             {t(label)}
+            {badge(href)}
           </Link>
         ))}
       </nav>
@@ -90,6 +137,19 @@ export default function ShopApp({ path }: { path: string }) {
   const { me, reload } = useSession();
   const [shop, setShop] = useState<MyShop | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const [badges, setBadges] = useState<Badges>({});
+
+  const approved = shop?.status === "approved";
+  const loadBadges = useCallback(async () => {
+    try {
+      const r = await api<{ new_orders: number; chat_unread: number }>("/shop/badges");
+      setBadges({ "/shop": r.new_orders, "/shop/chat": r.chat_unread });
+    } catch {}
+  }, []);
+  useEffect(() => {
+    if (approved) loadBadges();
+  }, [approved, path, loadBadges]);
+  usePolling(loadBadges, 15000, approved);
 
   const load = useCallback(async () => {
     try {
@@ -162,9 +222,13 @@ export default function ShopApp({ path }: { path: string }) {
   }
 
   return (
-    <DeskLayout title={t("ร้านค้า")} sub={sub} nav={NAV} path={path}>
+    <DeskLayout title={t("ร้านค้า")} sub={sub} nav={NAV} path={path} mobileTabs={MOBILE_TABS} badges={badges}>
       {path === "/shop/menu" ? (
         <MenuPage />
+      ) : path === "/shop/chat" ? (
+        <ChatPage />
+      ) : path === "/shop/more" ? (
+        <MorePage />
       ) : path === "/shop/refunds" ? (
         <RefundsPage />
       ) : path === "/shop/report" ? (

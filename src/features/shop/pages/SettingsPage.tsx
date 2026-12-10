@@ -2,7 +2,8 @@ import { useState } from "react";
 import { CUISINES } from "@shared/menu.ts";
 import { api, baht, upload } from "@/lib/api.ts";
 import { compressImage } from "@/lib/image.ts";
-import { MapPicker } from "@/components/MapPicker.tsx";
+import { DeliveryRadiusMap, MapPicker } from "@/components/MapPicker.tsx";
+import { ImageTips, useImageCrop } from "@/components/ImageCrop.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
 import { HoursEditor } from "@/features/shop/components/HoursEditor.tsx";
 import { EMPTY_HOURS, type Hours } from "@shared/hours.ts";
@@ -63,6 +64,7 @@ export default function SettingsPage({ shop, onSaved }: { shop: MyShop; onSaved:
       setPhotoBusy(false);
     }
   }
+  const crop = useImageCrop("shop", pickPhoto);
   const [busy, setBusy] = useState(false);
 
   const config = {
@@ -133,8 +135,11 @@ export default function SettingsPage({ shop, onSaved }: { shop: MyShop; onSaved:
       <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
         <div className="stack" style={{ gap: 16 }}>
           <section className="card stack">
-            <h2>{t("รูปหน้าร้าน")}</h2>
-            <div className="cover" style={{ borderRadius: 12 }}>
+            <h2 className="row" style={{ gap: 8 }}>
+              {t("รูปหน้าร้าน")} <ImageTips kind="shop" />
+            </h2>
+            {crop.dialog}
+            <div className="cover" style={{ borderRadius: 12, aspectRatio: "16 / 9", height: "auto" }}>
               {photo ? (
                 <img src={photo} alt={t("รูปหน้าร้าน")} />
               ) : (
@@ -145,9 +150,18 @@ export default function SettingsPage({ shop, onSaved }: { shop: MyShop; onSaved:
             </div>
             <label className="btn img-pick">
               {photoBusy ? t("กำลังอัปโหลด…") : photo ? t("เปลี่ยนรูปหน้าร้าน") : t("เพิ่มรูปหน้าร้าน")}
-              <input type="file" accept="image/*" disabled={photoBusy} onChange={(e) => e.target.files?.[0] && pickPhoto(e.target.files[0])} />
+              <input
+                type="file"
+                accept="image/*"
+                disabled={photoBusy}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) crop.pick(f);
+                }}
+              />
             </label>
-            <span className="small muted">{t("รูปแนวนอนจะสวยที่สุด ลูกค้าเห็นในหน้าแรกและหน้าเมนู")}</span>
+            <span className="small muted">{t("เลือกรูปแล้วปรับกรอบ 16:9 ได้ก่อนบันทึก · ลูกค้าเห็นในหน้าแรกและหน้าเมนู")}</span>
           </section>
           <section className="card stack">
             <h2>{t("ข้อมูลร้าน")}</h2>
@@ -227,6 +241,24 @@ export default function SettingsPage({ shop, onSaved }: { shop: MyShop; onSaved:
               {t("+ เพิ่มขั้นระยะ")}
             </button>
           </section>
+          {methods.accept_delivery && (
+            <section className="card stack">
+              <h2>{t("พื้นที่ส่งบนแผนที่")}</h2>
+              {pin && sortedTiers.length ? (
+                <>
+                  <DeliveryRadiusMap
+                    center={pin}
+                    tiers={sortedTiers.map((x) => ({ up_to_km: x.up_to_km, label: t("{0} กม. · {1}", { 0: x.up_to_km, 1: baht(x.fee) }) }))}
+                  />
+                  <p className="small muted" style={{ margin: 0 }}>
+                    {t('วงบนแผนที่ = ระยะเส้นตรง ÷ 1.3 (ระบบคิดระยะถนนประมาณเส้นตรง × 1.3) · นอกวงนอกสุด ลูกค้าเลือก "ร้านส่ง" ไม่ได้')}
+                  </p>
+                </>
+              ) : (
+                <span className="small muted">{t("ตั้งตำแหน่งร้านและค่าส่งอย่างน้อย 1 ขั้น แล้ววงระยะส่งจะแสดงที่นี่")}</span>
+              )}
+            </section>
+          )}
           <section className="card stack">
             <h2>{t("เงื่อนไขลดค่าส่ง")}</h2>
             {rules.map((r, i) => (

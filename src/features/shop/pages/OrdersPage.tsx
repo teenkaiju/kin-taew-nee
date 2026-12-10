@@ -1,62 +1,44 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
+import { api, baht, METHOD_TH, STATUS_TH } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { Link } from "@/app/router.tsx";
 import type { MyShop } from "@/features/shop/ShopApp.tsx";
-import { ChatPanel } from "@/components/ChatPanel.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { chime, soundReady, unlockSound } from "@/lib/push.ts";
 import { usePolling } from "@/lib/polling.ts";
+import { useNarrow } from "@/lib/use-narrow.ts";
 import { SoldOutQuick } from "@/features/shop/components/SoldOutQuick.tsx";
-import { t, translated } from "@/lib/i18n.ts";
+import { OrderCard, orderClockStart, useNow, type ShopOrder } from "@/features/shop/components/OrderCard.tsx";
+import { t } from "@/lib/i18n.ts";
 
-type ShopOrder = {
-  id: string;
-  code: string;
-  method: "pickup" | "delivery" | "dinein";
-  status: string;
-  total: number;
-  delivery_note: string | null;
-  table_label: string | null;
-  phone: string | null;
-  distance_m: number | null;
-  pickup_code: string | null;
-  has_slip: boolean;
-  slip_check: { qr_read: boolean; trans_ref: string | null; uploaded_after_qr_expiry: boolean; minutes_since_order: number } | null;
-  slip_uploaded_at: number | null;
-  qr_expires_at: number;
-  created_at: number;
-  customer_name: string;
-  customer_flagged: boolean;
-  paid_at: number | null;
-  chat_unread: number;
-  items: { name: string; qty: number; options_text?: string | null; note?: string | null }[];
+type Stats = {
+  today: number;
+  sales_today: number;
+  month_completed: number;
+  refunds_pending: number;
+  platform: { tier: number; fee: number; next_at: number | null; next_fee: number | null };
 };
 
-const NEXT_LABEL: Record<string, Record<string, string>> = translated({
-  pickup: { preparing: "อาหารพร้อม", ready: "ลูกค้ารับแล้ว" },
-  delivery: { preparing: "ออกไปส่ง", delivering: "ส่งถึงแล้ว", delivered: "ปิดออเดอร์" },
-  dinein: { preparing: "เสิร์ฟแล้ว", served: "ปิดออเดอร์" },
-});
+const ACTIVE_LATER = ["ready", "delivering", "delivered", "served"];
+type ColKey = "new" | "cooking" | "ready" | "done";
 
+/** หน้าออเดอร์ = แดชบอร์ด: ตัวเลขสรุป + คอลัมน์ตามขั้นตอน (มือถือเป็นแท็บ) */
 export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onShopChange: (s: MyShop) => void }) {
   const [orders, setOrders] = useState<ShopOrder[] | null>(null);
-  const [stats, setStats] = useState<{
-    today: number;
-    month_completed: number;
-    refunds_pending: number;
-    platform: { tier: number; fee: number; next_at: number | null; next_fee: number | null };
-  } | null>(null);
+  const [stats, setStats] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [slipFor, setSlipFor] = useState<string | null>(null);
   const seen = useRef<Set<string> | null>(null);
   const unreadSeen = useRef<number | null>(null);
   const [chatFor, setChatFor] = useState<string | null>(() => new URLSearchParams(location.search).get("chat"));
   const [soundOn, setSoundOn] = useState(soundReady());
+  const [tab, setTab] = useState<ColKey>("new");
+  const narrow = useNarrow();
+  const nowS = useNow();
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ orders: ShopOrder[]; stats: typeof stats }>("/shop/orders");
+      const r = await api<{ orders: ShopOrder[]; stats: Stats }>("/shop/orders");
       const ids = new Set(r.orders.filter((o) => o.status === "slip_review").map((o) => o.id));
       const unread = r.orders.reduce((s, o) => s + o.chat_unread, 0);
       // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · ข้อความแชทใหม่ = ดัง 1 รอบ
@@ -100,21 +82,67 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
     }
   }
 
-  const cols = [
-    { title: t("รอตรวจสลิป"), list: (orders ?? []).filter((o) => o.status === "slip_review") },
-    { title: t("กำลังทำ"), list: (orders ?? []).filter((o) => o.status === "preparing") },
-    { title: t("พร้อม / กำลังส่ง"), list: (orders ?? []).filter((o) => ["ready", "delivering", "delivered", "served"].includes(o.status)) },
+  const list = orders ?? [];
+  const cols: { key: ColKey; title: string; list: ShopOrder[] }[] = [
+    { key: "new", title: t("ใหม่ · รอตรวจสลิป"), list: list.filter((o) => o.status === "slip_review") },
+    { key: "cooking", title: t("กำลังทำ"), list: list.filter((o) => o.status === "preparing") },
+    { key: "ready", title: t("พร้อม / กำลังส่ง"), list: list.filter((o) => ACTIVE_LATER.includes(o.status)) },
   ];
-  const done = (orders ?? []).filter((o) => ["completed", "rejected"].includes(o.status)).reverse();
+  const done = list.filter((o) => ["completed", "rejected"].includes(o.status)).reverse();
+  const waiting = cols[0].list.length + cols[1].list.length;
+  const oldest = cols[1].list.reduce<ShopOrder | null>((a, o) => (!a || orderClockStart(o) < orderClockStart(a) ? o : a), null);
+  const oldestMin = oldest ? Math.max(0, Math.floor((nowS - orderClockStart(oldest)) / 60)) : null;
+
+  const card = (o: ShopOrder) => (
+    <OrderCard
+      key={o.id}
+      o={o}
+      nowS={nowS}
+      prepMinutes={shop.prep_minutes}
+      chatOpen={chatFor === o.id}
+      slipOpen={slipFor === o.id}
+      onChat={() => setChatFor(chatFor === o.id ? null : o.id)}
+      onSlip={() => setSlipFor(o.id)}
+      onSeen={markSeen(o.id)}
+      act={act}
+    />
+  );
+
+  const doneList = (
+    <div className="stack" style={{ gap: 6 }}>
+      {done.length === 0 && <div className="small muted">{t("ยังไม่มี")}</div>}
+      {done.map((o) => (
+        <div key={o.id} className="row between small" style={{ gap: 8, borderBottom: "1px solid var(--line-soft)", paddingBottom: 6 }}>
+          <span>
+            #{o.code} · {METHOD_TH[o.method]} · {baht(o.total)}
+          </span>
+          <span className="row" style={{ gap: 6 }}>
+            <span className={`badge ${o.status === "completed" ? "ok" : "bad"}`}>{STATUS_TH[o.status]}</span>
+            {o.paid_at && o.status === "completed" && (
+              <button
+                className="btn sm"
+                onClick={() => {
+                  const note = prompt(t("แจ้งแอดมินว่าไม่ได้รับเงินออเดอร์นี้? ใส่รายละเอียด (ถ้ามี)"), "");
+                  if (note !== null) act(o.id, "not-paid", { note });
+                }}
+              >
+                {t("ไม่ได้รับเงิน")}
+              </button>
+            )}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <>
       <div className="row between wrap">
         <h1 style={{ fontSize: 26 }}>{t("ออเดอร์วันนี้")}</h1>
-        <div className="row">
+        <div className="row wrap">
           <span className={`badge ${shop.is_open ? "ok" : "bad"}`}>{shop.is_open ? t("เปิดรับออเดอร์") : t("ปิดร้านอยู่")}</span>
-          {shop.hours?.auto && <span className="small muted">{t("เปิด-ปิดตามเวลาอัตโนมัติ")}</span>}
-          <button className="btn" onClick={toggleOpen}>
+          {shop.hours?.auto && !narrow && <span className="small muted">{t("เปิด-ปิดตามเวลาอัตโนมัติ")}</span>}
+          <button className="btn sm" onClick={toggleOpen}>
             {shop.is_open
               ? shop.hours?.auto
                 ? t("ปิดชั่วคราวถึงหมดรอบนี้")
@@ -140,25 +168,36 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
         </button>
       )}
       <PushCard purpose={t("แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่")} compact />
-      <div className="stat-row">
+      <div className="stat-row dash-stats">
         <div className="stat">
-          <div className="small muted">{t("ออเดอร์วันนี้")}</div>
-          <div className="v">{stats?.today ?? 0}</div>
+          <div className="small muted">{t("ยอดขายวันนี้")}</div>
+          <div className="v">{baht(stats?.sales_today ?? 0)}</div>
+          <div className="small muted">{t("{n} ออเดอร์", { n: stats?.today ?? 0 })}</div>
         </div>
         <div className="stat">
-          <div className="small muted">{t("รอตรวจสลิป")}</div>
-          <div className="v price">{cols[0].list.length}</div>
+          <div className="small muted">{t("กำลังรอ")}</div>
+          <div className="v price">{waiting}</div>
+          <div className="small muted">{t("ใหม่ {0} · ในครัว {1}", { 0: cols[0].list.length, 1: cols[1].list.length })}</div>
         </div>
         <div className="stat">
-          <div className="small muted">{t("ค่าแพลตฟอร์มเดือนนี้")}</div>
-          <div style={{ fontSize: 18, fontWeight: 600, paddingTop: 4 }}>
-            {stats ? t("ขั้น {0} · {1}฿", { 0: stats.platform.tier, 1: stats.platform.fee }) : "–"}
+          <div className="small muted">{t("รอนานสุด")}</div>
+          <div className="v" style={{ color: oldestMin != null && oldestMin > shop.prep_minutes ? "var(--bad)" : undefined }}>
+            {oldestMin == null ? "–" : t("{n} นาที", { n: oldestMin })}
           </div>
-          <div className="small muted">
-            {t("สำเร็จ {n} ออเดอร์", { n: stats?.month_completed ?? 0 })}
-            {stats?.platform.next_at ? t(" · อีก {0} ขึ้นขั้นถัดไป", { 0: stats.platform.next_at - stats.month_completed }) : ""}
-          </div>
+          <div className="small muted">{oldest ? `#${oldest.code} · ${t("เป้า {0} นาที", { 0: shop.prep_minutes })}` : t("ไม่มีออเดอร์ในครัว")}</div>
         </div>
+        {!narrow && (
+          <div className="stat">
+            <div className="small muted">{t("ค่าแพลตฟอร์มเดือนนี้")}</div>
+            <div style={{ fontSize: 18, fontWeight: 600, paddingTop: 4 }}>
+              {stats ? t("ขั้น {0} · {1}฿", { 0: stats.platform.tier, 1: stats.platform.fee }) : "–"}
+            </div>
+            <div className="small muted">
+              {t("สำเร็จ {n} ออเดอร์", { n: stats?.month_completed ?? 0 })}
+              {stats?.platform.next_at ? t(" · อีก {0} ขึ้นขั้นถัดไป", { 0: stats.platform.next_at - stats.month_completed }) : ""}
+            </div>
+          </div>
+        )}
         {!!stats?.refunds_pending && (
           <Link href="/shop/refunds" className="stat" style={{ borderColor: "var(--brand)", color: "var(--ink)" }}>
             <div className="small muted">{t("ต้องโอนเงินคืน")}</div>
@@ -168,165 +207,46 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
       </div>
       <SoldOutQuick />
       {!orders && <Loading />}
-      <div className="board">
-        {cols.map((col) => (
-          <section key={col.title} className="stack">
-            <h2>
-              {col.title} · {col.list.length}
-            </h2>
-            {col.list.length === 0 && <div className="small muted">{t("ไม่มี")}</div>}
-            {col.list.map((o) => (
-              <div key={o.id} className="card stack" style={{ gap: 8 }}>
-                <div className="row between">
-                  <strong>
-                    #{o.code}
-                    {o.table_label ? ` · ${o.table_label}` : ""}
-                  </strong>
-                  <span className={`badge m-${o.method}`}>
-                    {METHOD_TH[o.method]}
-                    {o.method === "delivery" && o.distance_m != null ? t(" · {0} กม.", { 0: (o.distance_m / 1000).toFixed(1) }) : ""}
-                  </span>
-                </div>
-                <span className="stack" style={{ fontSize: 14, color: "var(--ink-2)", gap: 2 }}>
-                  {o.items.map((i, n) => (
-                    <span key={n}>
-                      <b style={{ fontWeight: 600 }}>{i.name}</b> x{i.qty}
-                      {i.options_text ? ` · ${i.options_text}` : ""}
-                      {i.note ? (
-                        <span style={{ color: "var(--brand-dark)" }}>
-                          {" "}
-                          {t("· หมายเหตุ:")} {i.note}
-                        </span>
-                      ) : null}
-                    </span>
-                  ))}
-                </span>
-                <span className="row between small muted">
-                  <span>
-                    {o.customer_name} · {timeTH(o.created_at)} · {baht(o.total)}
-                  </span>
-                  <button className="btn sm" onClick={() => setChatFor(chatFor === o.id ? null : o.id)} aria-expanded={chatFor === o.id}>
-                    {t("แชท")}
-                    {o.chat_unread > 0 && chatFor !== o.id && <span className="unread">{o.chat_unread}</span>}
-                  </button>
-                </span>
-                {chatFor === o.id && <ChatPanel orderId={o.id} peerName={o.customer_name} onSeen={markSeen(o.id)} />}
-                {o.customer_flagged && o.status === "slip_review" && (
-                  <span className="badge warn" style={{ alignSelf: "flex-start" }}>
-                    {t("ลูกค้าเคยมีปัญหาเรื่องเงิน ตรวจในแอปธนาคารให้แน่ใจ")}
-                  </span>
-                )}
-                {o.method === "delivery" && (
-                  <span className="small">
-                    {t("ส่ง:")} {o.delivery_note || "-"}
-                    {o.distance_m != null ? t(" ({0} กม.)", { 0: (o.distance_m / 1000).toFixed(1) }) : ""}
-                    {o.phone ? (
-                      <>
-                        {" · "}
-                        <a href={`tel:${o.phone}`}>{o.phone}</a>
-                      </>
-                    ) : null}
-                  </span>
-                )}
-                {o.method === "pickup" && o.pickup_code && (
-                  <span className="small muted">
-                    {t("รหัสรับ")} <strong style={{ color: "var(--ink)" }}>{o.pickup_code}</strong>
-                  </span>
-                )}
-                {o.status === "slip_review" && (
-                  <>
-                    <span className="small" style={{ color: o.slip_check?.qr_read ? "var(--ok)" : "var(--warn)" }}>
-                      {o.slip_check?.qr_read ? t("✓ อ่าน QR บนสลิปได้ ไม่ซ้ำ") : t("! อ่าน QR บนสลิปไม่ได้ ตรวจรูปให้ละเอียด")}
-                      {o.slip_check?.uploaded_after_qr_expiry ? t(" · แนบหลัง QR หมดอายุ ดูเวลาโอนบนสลิป") : ""}
-                    </span>
-                    {slipFor === o.id && <img className="slip-img" src={`/api/orders/${o.id}/slip`} alt={t("สลิปออเดอร์ {0}", { 0: o.code })} />}
-                    <span className="small muted">
-                      {t("เช็กในแอปธนาคารว่าเงิน")} {baht(o.total)} {t("เข้าจริงก่อนกดยืนยัน")}
-                    </span>
-                    <div className="row wrap">
-                      {slipFor === o.id ? (
-                        <button className="btn primary spacer" onClick={() => act(o.id, "confirm-payment")}>
-                          {t("เงินเข้าแล้ว · เริ่มทำ")}
-                        </button>
-                      ) : (
-                        <button className="btn primary spacer" onClick={() => setSlipFor(o.id)}>
-                          {t("ดูสลิป + ยืนยัน")}
-                        </button>
-                      )}
-                      <button
-                        className="btn danger"
-                        onClick={() => confirm(t("ยืนยันว่าตรวจแล้วไม่พบเงินเข้า? ระบบจะแจ้งแอดมิน")) && act(o.id, "reject", { not_paid: true })}
-                      >
-                        {t("ไม่พบเงินเข้า")}
-                      </button>
-                      <button
-                        className="btn"
-                        onClick={() => {
-                          const reason = prompt(t("เหตุผล เช่น ของหมด (ร้านต้องโอนเงินคืนลูกค้า)"), t("ของหมด"));
-                          if (reason !== null) act(o.id, "reject", { reason });
-                        }}
-                      >
-                        {t("ทำให้ไม่ได้ · คืนเงิน")}
-                      </button>
-                    </div>
-                  </>
-                )}
-                {NEXT_LABEL[o.method][o.status] && (
-                  <div className="row wrap">
-                    <button className={`btn spacer ${o.status === "preparing" ? "dark" : ""}`} onClick={() => act(o.id, "advance")}>
-                      {NEXT_LABEL[o.method][o.status]}
-                    </button>
-                    {o.status === "preparing" && (
-                      <button
-                        className="btn danger"
-                        onClick={() => {
-                          const reason = prompt(t("เหตุผลที่ยกเลิก เช่น ของหมด (ร้านต้องโอนเงินคืน)"), t("ของหมด"));
-                          if (reason !== null) act(o.id, "reject", { reason });
-                        }}
-                      >
-                        {t("ยกเลิก")}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
+      {narrow ? (
+        <>
+          <div className="seg-tabs" role="tablist" aria-label={t("สถานะออเดอร์")}>
+            {[...cols, { key: "done" as const, title: t("เสร็จ"), list: done }].map((c) => (
+              <button key={c.key} role="tab" aria-selected={tab === c.key} className={tab === c.key ? "on" : ""} onClick={() => setTab(c.key)}>
+                {c.key === "new" ? t("ใหม่") : c.key === "ready" ? t("พร้อม/ส่ง") : c.title}
+                {c.key !== "done" && ` ${c.list.length}`}
+              </button>
             ))}
-          </section>
-        ))}
-      </div>
-      {done.length > 0 && (
-        <section className="stack">
-          <h2>{t("ปิดแล้ว (6 ชม. ล่าสุด)")}</h2>
-          <div className="scroll-x">
-            <table className="tbl">
-              <tbody>
-                {done.map((o) => (
-                  <tr key={o.id}>
-                    <td>#{o.code}</td>
-                    <td>{METHOD_TH[o.method]}</td>
-                    <td>{baht(o.total)}</td>
-                    <td>
-                      <span className={`badge ${o.status === "completed" ? "ok" : "bad"}`}>{STATUS_TH[o.status]}</span>
-                    </td>
-                    <td style={{ textAlign: "right" }}>
-                      {o.paid_at && o.status === "completed" && (
-                        <button
-                          className="btn sm"
-                          onClick={() => {
-                            const note = prompt(t("แจ้งแอดมินว่าไม่ได้รับเงินออเดอร์นี้? ใส่รายละเอียด (ถ้ามี)"), "");
-                            if (note !== null) act(o.id, "not-paid", { note });
-                          }}
-                        >
-                          {t("ไม่ได้รับเงิน")}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           </div>
-        </section>
+          {tab === "done" ? (
+            doneList
+          ) : (
+            <div className="stack">
+              {cols.find((c) => c.key === tab)!.list.length === 0 && <div className="empty">{t("ไม่มีออเดอร์ในขั้นนี้")}</div>}
+              {cols.find((c) => c.key === tab)!.list.map(card)}
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="board board-4">
+          {cols.map((col) => (
+            <section key={col.key} className="stack">
+              <h2>
+                {col.title} · {col.list.length}
+              </h2>
+              {col.list.length === 0 && <div className="small muted">{t("ไม่มี")}</div>}
+              {col.list.map(card)}
+            </section>
+          ))}
+          <section className="stack">
+            <h2>
+              {t("ปิดแล้ว (6 ชม. ล่าสุด)")} · {done.length}
+            </h2>
+            {doneList}
+            <Link href="/shop/report" className="small">
+              {t("ดูทั้งหมดในรายงาน")}
+            </Link>
+          </section>
+        </div>
       )}
     </>
   );

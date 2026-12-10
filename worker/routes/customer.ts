@@ -10,7 +10,8 @@ import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
 import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
 import { seal, unseal } from "../lib/vault.ts";
 import { getSlip, maxSlipBytes, putSlip } from "../services/storage.ts";
-import { parseOptions, priceSelection } from "../lib/menu-options.ts";
+import { priceSelection } from "../lib/menu-options.ts";
+import { outIngredients, stockItem } from "../services/stock.ts";
 import { sponsoredShopIds } from "../services/ads.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 import { notify } from "../services/notify.ts";
@@ -34,18 +35,29 @@ customer.get("/shops", async (c) => {
 customer.get("/shops/:id", async (c) => {
   const shop = await c.env.DB.prepare("SELECT * FROM shops WHERE id = ? AND status = 'approved'").bind(c.req.param("id")).first<Shop>();
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
-  const [cats, items] = await Promise.all([
+  const [cats, items, out] = await Promise.all([
     c.env.DB.prepare("SELECT id, name FROM menu_categories WHERE shop_id = ? ORDER BY sort, name").bind(shop.id).all(),
     c.env.DB.prepare(
-      "SELECT id, category_id, name, description, price, available, options, image_key FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name"
+      "SELECT id, category_id, name, description, price, available, options, ingredients, image_key FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name"
     )
       .bind(shop.id)
-      .all(),
+      .all<any>(),
+    outIngredients(c.env, [shop.id]),
   ]);
   return c.json({
     shop: { ...publicShop(shop), delivery_summary: deliverySummary(shop.delivery_config) },
     categories: cats.results,
-    items: items.results.map(({ image_key, ...i }: any) => ({ ...i, image_url: imageUrl(image_key), options: parseOptions(i.options) })),
+    // ลูกค้าไม่ต้องรู้ว่าวัตถุดิบตัวไหน เห็นแค่ "หมด" ที่เมนู/ตัวเลือก
+    items: items.results.map(({ image_key, ...i }: any) => {
+      const st = stockItem(i as { available: number; options: string; ingredients: string }, out);
+      return {
+        ...i,
+        available: st.available,
+        ingredients: undefined,
+        image_url: imageUrl(image_key),
+        options: st.options.map((g) => ({ ...g, choices: g.choices.map(({ ingredients: _c, ...ch }) => ch) })),
+      };
+    }),
   });
 });
 
@@ -88,17 +100,18 @@ async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput) {
 
   const ids = lines.map((l) => l.id);
   const { results: menu } = await c.env.DB.prepare(
-    `SELECT id, name, price, available, options FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL AND id IN (${ids.map(() => "?").join(",")})`
+    `SELECT id, name, price, available, options, ingredients FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL AND id IN (${ids.map(() => "?").join(",")})`
   )
     .bind(shop.id, ...ids)
-    .all<{ id: string; name: string; price: number; available: number; options: string }>();
-  const byId = new Map(menu.map((m) => [m.id, m]));
+    .all<{ id: string; name: string; price: number; available: number; options: string; ingredients: string }>();
+  const out = await outIngredients(c.env, [shop.id]);
+  const byId = new Map(menu.map((m) => [m.id, stockItem(m, out)]));
   const priced = [];
   for (const l of lines) {
     const m = byId.get(l.id);
     if (!m) return { error: "มีเมนูที่ไม่มีแล้วในตะกร้า" } as const;
     if (!m.available) return { error: `${m.name} หมดแล้ว` } as const;
-    const sel = priceSelection(parseOptions(m.options), Array.isArray(l.choices) ? l.choices.slice(0, 40).map(String) : []);
+    const sel = priceSelection(m.options, Array.isArray(l.choices) ? l.choices.slice(0, 40).map(String) : []);
     if ("error" in sel) return { error: `${m.name}: ${sel.error}` } as const;
     const note = typeof l.note === "string" ? l.note.trim().slice(0, 100) || null : null;
     const choices = Array.isArray(l.choices) ? l.choices.slice(0, 40).map(String).sort() : [];

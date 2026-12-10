@@ -8,7 +8,8 @@ export const CUISINES = ["ข้าวมันไก่", "ก๋วยเต�
 export type Cuisine = (typeof CUISINES)[number];
 export const isCuisine = (v: unknown): v is Cuisine => (CUISINES as readonly unknown[]).includes(v);
 
-export type OptChoice = { id: string; name: string; price: number };
+/** ingredients = id วัตถุดิบที่ตัวเลือกนี้ใช้ · sold_out = คำนวณจากวัตถุดิบตอนส่งให้แอป (ไม่เก็บใน DB) */
+export type OptChoice = { id: string; name: string; price: number; ingredients?: string[]; sold_out?: boolean };
 /** กลุ่มตัวเลือก เช่น "ขนาด" (min 1, max 1) หรือ "เพิ่มเติม" (min 0, max 3) */
 export type OptGroup = { id: string; name: string; min: number; max: number; choices: OptChoice[] };
 
@@ -39,10 +40,32 @@ export function priceSelection(groups: OptGroup[], selected: string[] = []) {
   for (const g of picks.keys()) if (!groups.some((x) => x.id === g)) return { error: "ตัวเลือกไม่ถูกต้อง" } as const;
   for (const g of groups) {
     const chosen = picks.get(g.id) ?? new Set<string>();
-    for (const ch of chosen) if (!g.choices.some((c) => c.id === ch)) return { error: "ตัวเลือกไม่ถูกต้อง" } as const;
+    for (const ch of chosen) {
+      const found = g.choices.find((c) => c.id === ch);
+      if (!found) return { error: "ตัวเลือกไม่ถูกต้อง" } as const;
+      if (found.sold_out) return { error: `${found.name} หมดแล้ว` } as const;
+    }
     if (chosen.size < g.min) return { error: `กรุณาเลือก${g.name}` } as const;
     if (chosen.size > g.max) return { error: `${g.name} เลือกได้ไม่เกิน ${g.max}` } as const;
   }
   const { extra, text } = describeChoices(groups, selected);
   return { extra, text: text || null } as const;
+}
+
+/**
+ * ใส่สถานะของหมดจากวัตถุดิบ: วัตถุดิบหลักของเมนูหมด = เมนูหมด · วัตถุดิบของตัวเลือกหมด = ตัวเลือกนั้นหมด
+ * กลุ่มบังคับเลือกที่ตัวเลือกเหลือไม่พอ = เมนูหมดด้วย (ลูกค้าสั่งไม่ได้อยู่ดี)
+ */
+export function applyStock<T extends { available: number | boolean; ingredients?: string[]; options: OptGroup[] }>(
+  item: T,
+  out: ReadonlySet<string>
+): T & { available: number; stock_out: string[] } {
+  const stockOut = (item.ingredients ?? []).filter((id) => out.has(id));
+  const options = item.options.map((g) => ({
+    ...g,
+    choices: g.choices.map((c) => ({ ...c, sold_out: (c.ingredients ?? []).some((id) => out.has(id)) })),
+  }));
+  const groupBlocked = options.some((g) => g.min > 0 && g.choices.filter((c) => !c.sold_out).length < g.min);
+  const available = item.available && !stockOut.length && !groupBlocked ? 1 : 0;
+  return { ...item, options, available, stock_out: stockOut };
 }
