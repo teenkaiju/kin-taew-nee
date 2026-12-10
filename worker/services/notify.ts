@@ -1,0 +1,64 @@
+import type { Env } from "../types.ts";
+import { newId, now } from "./auth.ts";
+import { sendTickle } from "../lib/vapid.ts";
+
+/** push service ที่ยอมส่งไป (กันคนส่ง endpoint แปลก ๆ ให้เซิร์ฟเวอร์เรายิงออกไป) */
+const PUSH_HOSTS = [/\.googleapis\.com$/, /\.push\.apple\.com$/, /\.mozilla\.com$/, /\.notify\.windows\.com$/, /\.mozaws\.net$/];
+export function allowedPushEndpoint(endpoint: string): boolean {
+  try {
+    const u = new URL(endpoint);
+    return u.protocol === "https:" && PUSH_HOSTS.some((re) => re.test(u.hostname)) && endpoint.length <= 1000;
+  } catch {
+    return false;
+  }
+}
+
+export const pushConfigured = (env: Env) => Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_JWK);
+
+export type Note = { kind: string; title: [th: string, en: string]; body: [th: string, en: string]; url: string };
+
+/** เก็บแจ้งเตือนลงกล่อง แล้วส่งสัญญาณ push ไปทุกเครื่องของผู้ใช้ (ไม่ throw — แจ้งเตือนพลาดต้องไม่ทำให้งานหลักพัง) */
+export async function notify(env: Env, userId: string, note: Note): Promise<void> {
+  try {
+    const t = now();
+    await env.DB.prepare("INSERT INTO notifications (id, user_id, kind, title, body, title_en, body_en, url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(newId(), userId, note.kind, note.title[0], note.body[0], note.title[1], note.body[1], note.url, t)
+      .run();
+    if (!pushConfigured(env)) return;
+    const { results } = await env.DB.prepare("SELECT endpoint FROM push_subscriptions WHERE user_id = ?").bind(userId).all<{ endpoint: string }>();
+    const keys = { publicKey: env.VAPID_PUBLIC_KEY!, privateJwk: env.VAPID_PRIVATE_JWK!, subject: env.APP_URL };
+    const gone: string[] = [];
+    await Promise.all(
+      results.map(async ({ endpoint }) => {
+        const r = await sendTickle(endpoint, keys, t).catch(() => "error" as const);
+        if (r === "gone") gone.push(endpoint);
+      })
+    );
+    if (gone.length)
+      await env.DB.prepare(`DELETE FROM push_subscriptions WHERE endpoint IN (${gone.map(() => "?").join(",")})`)
+        .bind(...gone)
+        .run();
+  } catch (e) {
+    console.error("notify failed", e);
+  }
+}
+
+/** ข้อความแจ้งเตือนลูกค้าเมื่อสถานะออเดอร์เปลี่ยน (null = ไม่ต้องแจ้ง) */
+export function statusNote(status: string, code: string, orderId: string, reason?: string | null): Note | null {
+  const url = `/o/${orderId}`;
+  const m: Record<string, [string, string, string, string]> = {
+    preparing: ["ร้านรับออเดอร์แล้ว", "Order accepted", `#${code} ร้านยืนยันเงินเข้าแล้ว กำลังทำอาหาร`, `#${code} payment confirmed, the shop is cooking`],
+    ready: ["อาหารพร้อมแล้ว 🍽️", "Your food is ready 🍽️", `#${code} มารับที่ร้านได้เลย`, `#${code} is ready for pickup`],
+    delivering: ["ร้านกำลังไปส่ง 🛵", "On the way 🛵", `#${code} ร้านออกไปส่งแล้ว`, `#${code} is out for delivery`],
+    delivered: ["ส่งถึงแล้ว", "Delivered", `#${code} ส่งถึงจุดส่งแล้ว`, `#${code} has arrived`],
+    served: ["เสิร์ฟแล้ว", "Served", `#${code} เสิร์ฟที่โต๊ะแล้ว`, `#${code} has been served`],
+    rejected: [
+      "ร้านยกเลิกออเดอร์",
+      "Order cancelled by shop",
+      `#${code} ${reason ?? ""}`.trim(),
+      `#${code} was cancelled by the shop${reason ? ` (${reason})` : ""}`,
+    ],
+  };
+  const v = m[status];
+  return v ? { kind: `order_${status}`, title: [v[0], v[1]], body: [v[2], v[3]], url } : null;
+}

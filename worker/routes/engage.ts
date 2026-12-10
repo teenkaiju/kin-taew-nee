@@ -1,0 +1,248 @@
+/**
+ * แชทชั่วคราวต่อออเดอร์ · แจ้งเตือน Push · รีวิว · ค้นหาเมนูข้ามร้าน — mount ที่ /
+ */
+import { Hono } from "hono";
+import type { AppEnv } from "../types.ts";
+import { newId, now, requireUser } from "../services/auth.ts";
+import { loadOrderFor } from "../services/orders.ts";
+import { allowedPushEndpoint, notify, pushConfigured } from "../services/notify.ts";
+import { rateLimit } from "../services/ratelimit.ts";
+import { imageUrl } from "../services/shops.ts";
+import { isShopOpen } from "../../shared/hours.ts";
+
+const engage = new Hono<AppEnv>();
+
+const TERMINAL = ["completed", "cancelled", "rejected"];
+/** แชทเก็บไว้ 24 ชม. หลังออเดอร์ปิด แล้ว cron ลบทิ้ง */
+export const CHAT_KEEP_SEC = 24 * 3600;
+const REVIEW_WINDOW_SEC = 7 * 86400;
+
+// ---------- แชท ----------
+engage.get("/orders/:id/messages", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { order, role } = found;
+  // แชทชั่วคราว: ออเดอร์ปิดเกิน 24 ชม. ถือว่าหมดอายุ (cron ลบจริงทุกคืน)
+  const expired = TERMINAL.includes(order.status) && now() - order.updated_at > CHAT_KEEP_SEC;
+  const { results } = await c.env.DB.prepare("SELECT id, sender, body, created_at FROM order_messages WHERE order_id = ? ORDER BY created_at, id LIMIT 200")
+    .bind(order.id)
+    .all<{ id: string; sender: string; body: string; created_at: number }>();
+  const me = role === "shop" ? "shop" : "customer";
+  if (role !== "admin") {
+    const col = role === "shop" ? "chat_seen_shop" : "chat_seen_customer";
+    await c.env.DB.prepare(`UPDATE orders SET ${col} = ? WHERE id = ?`).bind(now(), order.id).run();
+  }
+  return c.json({
+    me,
+    open: role !== "admin" && !TERMINAL.includes(order.status),
+    closes_note: TERMINAL.includes(order.status) ? "ออเดอร์ปิดแล้ว แชทนี้จะถูกลบภายใน 24 ชม." : null,
+    messages: expired ? [] : results.map((m) => ({ ...m, mine: m.sender === me })),
+  });
+});
+
+engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found || found.role === "admin") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { order, shop, role } = found;
+  if (TERMINAL.includes(order.status)) return c.json({ error: "ออเดอร์ปิดแล้ว ส่งข้อความไม่ได้" }, 409);
+  const b = await c.req.json<{ body?: unknown }>().catch(() => ({}) as { body?: unknown });
+  const body = typeof b.body === "string" ? b.body.trim().slice(0, 500) : "";
+  if (!body) return c.json({ error: "พิมพ์ข้อความก่อน" }, 400);
+  const count = await c.env.DB.prepare("SELECT COUNT(*) n FROM order_messages WHERE order_id = ?").bind(order.id).first<{ n: number }>();
+  if ((count?.n ?? 0) >= 200) return c.json({ error: "ข้อความในออเดอร์นี้เต็มแล้ว โทรหากันแทน" }, 409);
+  const t = now();
+  const sender = role === "shop" ? "shop" : "customer";
+  const id = newId();
+  await c.env.DB.batch([
+    c.env.DB.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, order.id, sender, body, t),
+    c.env.DB.prepare(`UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ? WHERE id = ?`).bind(t, order.id),
+  ]);
+  const preview = body.length > 80 ? `${body.slice(0, 80)}…` : body;
+  c.executionCtx.waitUntil(
+    notify(c.env, sender === "shop" ? order.customer_id : shop.owner_id, {
+      kind: "chat",
+      title:
+        sender === "shop"
+          ? [`ข้อความจาก ${shop.name}`, `Message from ${shop.name}`]
+          : [`ลูกค้า #${order.code} ส่งข้อความ`, `Customer #${order.code} sent a message`],
+      body: [preview, preview],
+      url: sender === "shop" ? `/o/${order.id}?chat=1` : `/shop?chat=${order.id}`,
+    })
+  );
+  return c.json({ id, created_at: t });
+});
+
+// ---------- ข้อพิพาทเรื่องเงิน: ยินยอมให้แอดมินดูสลิป ----------
+/** ใครเป็นเจ้าของสลิปในข้อพิพาทแต่ละแบบ */
+const SLIP_OWNER: Record<string, "customer" | "shop"> = { payment_not_received: "customer", refund_not_received: "shop" };
+
+engage.get("/orders/:id/dispute", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const d = await c.env.DB.prepare("SELECT id, kind, status, slip_shared_at FROM disputes WHERE order_id = ? AND status = 'open' LIMIT 1")
+    .bind(found.order.id)
+    .first<{ id: string; kind: string; status: string; slip_shared_at: number | null }>();
+  if (!d) return c.json({ dispute: null });
+  return c.json({
+    dispute: { kind: d.kind, slip_shared: Boolean(d.slip_shared_at), can_share: SLIP_OWNER[d.kind] === found.role && !d.slip_shared_at },
+  });
+});
+
+engage.post("/orders/:id/dispute/share-slip", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const d = await c.env.DB.prepare("SELECT id, kind FROM disputes WHERE order_id = ? AND status = 'open' LIMIT 1")
+    .bind(found.order.id)
+    .first<{ id: string; kind: string }>();
+  if (!d || SLIP_OWNER[d.kind] !== found.role) return c.json({ error: "ไม่มีเรื่องที่ต้องยินยอม" }, 409);
+  await c.env.DB.prepare("UPDATE disputes SET slip_shared_at = ? WHERE id = ? AND slip_shared_at IS NULL").bind(now(), d.id).run();
+  return c.json({ ok: true });
+});
+
+// ---------- Push ----------
+engage.get("/push/key", (c) => c.json({ key: pushConfigured(c.env) ? c.env.VAPID_PUBLIC_KEY : null }));
+
+engage.post("/push/subscribe", requireUser, rateLimit("push", 10, 3600), async (c) => {
+  const b = await c.req.json<{ endpoint?: unknown }>().catch(() => ({}) as { endpoint?: unknown });
+  const endpoint = typeof b.endpoint === "string" ? b.endpoint : "";
+  if (!allowedPushEndpoint(endpoint)) return c.json({ error: "เบราว์เซอร์นี้ยังไม่รองรับการแจ้งเตือน" }, 400);
+  await c.env.DB.prepare("INSERT OR REPLACE INTO push_subscriptions (endpoint, user_id, created_at) VALUES (?, ?, ?)")
+    .bind(endpoint, c.var.user!.id, now())
+    .run();
+  return c.json({ ok: true });
+});
+
+engage.post("/push/unsubscribe", requireUser, async (c) => {
+  const b = await c.req.json<{ endpoint?: unknown }>().catch(() => ({}) as { endpoint?: unknown });
+  if (typeof b.endpoint === "string")
+    await c.env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ? AND user_id = ?").bind(b.endpoint, c.var.user!.id).run();
+  return c.json({ ok: true });
+});
+
+/** service worker เรียกเมื่อได้สัญญาณ push: คืนแจ้งเตือนที่ยังไม่ได้แสดง (ไม่มีก็คืนอันล่าสุด) */
+engage.get("/push/inbox", async (c) => {
+  const user = c.var.user;
+  if (!user) return c.json({ notifications: [] });
+  const en = c.req.query("lang") === "en";
+  const t = now();
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, title, body, title_en, body_en, url, kind FROM notifications
+     WHERE user_id = ? AND delivered_at IS NULL AND created_at > ? ORDER BY created_at LIMIT 5`
+  )
+    .bind(user.id, t - 3600)
+    .all<{ id: string; title: string; body: string; title_en: string; body_en: string; url: string; kind: string }>();
+  if (results.length)
+    await c.env.DB.prepare(`UPDATE notifications SET delivered_at = ? WHERE id IN (${results.map(() => "?").join(",")})`)
+      .bind(t, ...results.map((r) => r.id))
+      .run();
+  return c.json({
+    notifications: results.map((r) => ({
+      id: r.id,
+      tag: r.kind === "chat" ? `chat-${r.url}` : r.id,
+      title: en && r.title_en ? r.title_en : r.title,
+      body: en && r.body_en ? r.body_en : r.body,
+      url: r.url,
+    })),
+  });
+});
+
+// ---------- รีวิว ----------
+engage.post("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { order, shop } = found;
+  if (order.status !== "completed") return c.json({ error: "รีวิวได้หลังได้รับอาหารแล้ว" }, 409);
+  if (now() - order.updated_at > REVIEW_WINDOW_SEC) return c.json({ error: "รีวิวได้ภายใน 7 วันหลังออเดอร์สำเร็จ" }, 409);
+  const b = await c.req.json<{ rating?: unknown; body?: unknown }>().catch(() => ({}) as { rating?: unknown; body?: unknown });
+  const rating = Math.round(Number(b.rating));
+  if (!(rating >= 1 && rating <= 5)) return c.json({ error: "เลือกดาว 1–5" }, 400);
+  const body = typeof b.body === "string" ? b.body.trim().slice(0, 300) : "";
+  const t = now();
+  const r = await c.env.DB.prepare("INSERT OR IGNORE INTO reviews (order_id, shop_id, customer_id, rating, body, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(order.id, shop.id, order.customer_id, rating, body, t)
+    .run();
+  if (!r.meta.changes) return c.json({ error: "รีวิวออเดอร์นี้ไปแล้ว" }, 409);
+  await c.env.DB.prepare("UPDATE shops SET rating_sum = rating_sum + ?, rating_count = rating_count + 1 WHERE id = ?").bind(rating, shop.id).run();
+  c.executionCtx.waitUntil(
+    notify(c.env, shop.owner_id, {
+      kind: "review",
+      title: [`รีวิวใหม่ ${"★".repeat(rating)}`, `New review ${"★".repeat(rating)}`],
+      body: [body || `ออเดอร์ #${order.code}`, body || `Order #${order.code}`],
+      url: "/shop/reviews",
+    })
+  );
+  return c.json({ ok: true });
+});
+
+engage.get("/orders/:id/review", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const review = await c.env.DB.prepare("SELECT rating, body, reply, created_at FROM reviews WHERE order_id = ?").bind(found.order.id).first();
+  const canReview = found.role === "customer" && !review && found.order.status === "completed" && now() - found.order.updated_at <= REVIEW_WINDOW_SEC;
+  return c.json({ review, can_review: canReview });
+});
+
+engage.get("/shops/:id/reviews", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT r.rating, r.body, r.reply, r.created_at, u.name FROM reviews r JOIN users u ON u.id = r.customer_id
+     WHERE r.shop_id = ? ORDER BY r.created_at DESC LIMIT 30`
+  )
+    .bind(c.req.param("id"))
+    .all<{ rating: number; body: string; reply: string | null; created_at: number; name: string }>();
+  // แสดงชื่อลูกค้าแบบย่อ ไม่เปิดเผยชื่อเต็ม
+  return c.json({ reviews: results.map(({ name, ...r }) => ({ ...r, name: shortName(name) })) });
+});
+
+export function shortName(name: string): string {
+  const parts = (name || "ลูกค้า").trim().split(/\s+/);
+  return parts.length > 1 ? `${parts[0]} ${parts[1][0]}.` : parts[0];
+}
+
+// ---------- ค้นหาเมนูข้ามร้าน ----------
+engage.get("/search", async (c) => {
+  const q = (c.req.query("q") ?? "").trim().slice(0, 40);
+  if (q.length < 1) return c.json({ items: [] });
+  const like = `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
+  const { results } = await c.env.DB.prepare(
+    `SELECT m.id, m.name, m.price, m.image_key, m.available, s.id AS shop_id, s.name AS shop_name, s.lat, s.lng,
+            s.is_open, s.hours, s.closed_until
+     FROM menu_items m JOIN shops s ON s.id = m.shop_id
+     WHERE s.status = 'approved' AND s.fee_overdue = 0 AND m.deleted_at IS NULL
+       AND (m.name LIKE ? ESCAPE '\\' OR m.description LIKE ? ESCAPE '\\')
+     LIMIT 40`
+  )
+    .bind(like, like)
+    .all<{
+      id: string;
+      name: string;
+      price: number;
+      image_key: string | null;
+      available: number;
+      shop_id: string;
+      shop_name: string;
+      lat: number | null;
+      lng: number | null;
+      is_open: number;
+      hours: string | null;
+      closed_until: number;
+    }>();
+  const t = now();
+  return c.json({
+    items: results
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        price: r.price,
+        image_url: imageUrl(r.image_key),
+        available: Boolean(r.available),
+        shop_id: r.shop_id,
+        shop_name: r.shop_name,
+        lat: r.lat,
+        lng: r.lng,
+        shop_open: isShopOpen(r, t),
+      }))
+      .sort((a, b) => Number(b.shop_open && b.available) - Number(a.shop_open && a.available)),
+  });
+});
+
+export default engage;

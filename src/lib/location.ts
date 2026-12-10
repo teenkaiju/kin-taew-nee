@@ -1,13 +1,14 @@
 /** ตำแหน่งผู้ใช้และระยะทางถึงร้าน */
 import { useEffect, useState } from "react";
 import { DEFAULT_ROAD_FACTOR, formatDistance, roadDistanceKm, type LatLng } from "@shared/geo.ts";
+import { t } from "@/lib/i18n.ts";
 
 export function getLocation(): Promise<LatLng> {
   return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject(new Error("เครื่องนี้ไม่รองรับการหาตำแหน่ง"));
+    if (!navigator.geolocation) return reject(new Error(t("เครื่องนี้ไม่รองรับการหาตำแหน่ง")));
     navigator.geolocation.getCurrentPosition(
       (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      () => reject(new Error("ไม่ได้รับอนุญาตให้ใช้ตำแหน่ง")),
+      () => reject(new Error(t("ไม่ได้รับอนุญาตให้ใช้ตำแหน่ง"))),
       { enableHighAccuracy: true, timeout: 15000 }
     );
   });

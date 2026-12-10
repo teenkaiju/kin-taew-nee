@@ -10,15 +10,18 @@
     "test": "node --test --experimental-strip-types \"tests/**/*.test.ts\"",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm test && npm run format:check && npm run build",
+    "check": "npm run typecheck && npm test && npm run i18n:check && npm run format:check && npm run build",
     "db:migrate:local": "wrangler d1 migrations apply kin-taew-nee --local",
     "db:migrate:remote": "wrangler d1 migrations apply kin-taew-nee --remote",
     "db:seed:demo": "wrangler d1 execute kin-taew-nee --remote --file scripts/db/seed-demo.sql",
     "deploy": "vite build && wrangler deploy",
-    "deploy:ci": "wrangler d1 migrations apply kin-taew-nee --remote && wrangler deploy"
+    "deploy:ci": "wrangler d1 migrations apply kin-taew-nee --remote && wrangler deploy",
+    "i18n:check": "node --experimental-strip-types scripts/i18n-check.mjs"
   },
   "dependencies": {
     "hono": "^5.0.0",
+    "jsqr": "^1.4.0",
+    "maplibre-gl": "^6.21.0",
     "preact": "^11.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

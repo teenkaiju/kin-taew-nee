@@ -1,4 +1,4 @@
-import type { Env, Order } from "../types.ts";
+import type { Env, Order, Shop, User } from "../types.ts";
 import { now } from "./auth.ts";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -41,10 +41,10 @@ export async function refreshExpiry(env: Env, order: Order): Promise<Order> {
 }
 
 export async function loadOrderItems(env: Env, orderId: string) {
-  const { results } = await env.DB.prepare("SELECT id, menu_item_id, name, price, qty, options_text, note FROM order_items WHERE order_id = ?")
+  const { results } = await env.DB.prepare("SELECT id, menu_item_id, name, price, qty, options_text, note, choices FROM order_items WHERE order_id = ?")
     .bind(orderId)
-    .all();
-  return results;
+    .all<{ choices: string | null }>();
+  return results.map((r) => ({ ...r, choices: r.choices ? (JSON.parse(r.choices) as string[]) : [] }));
 }
 
 /** มุมมองออเดอร์ที่ส่งออก API (ไม่ส่ง slip_key ภายใน) */
@@ -56,4 +56,21 @@ export function orderView(o: Order) {
     slip_check: slip_check ? JSON.parse(slip_check) : null,
     qr_active: o.status === "pending_payment" && o.qr_expires_at > now(),
   };
+}
+
+/** โหลดออเดอร์พร้อมบอกว่าผู้ใช้เป็นใครกับออเดอร์นี้ (ลูกค้า / เจ้าของร้าน / แอดมิน) */
+export async function loadOrderFor(
+  c: { env: Env; var: { user: User | null } },
+  id: string
+): Promise<{ order: Order; shop: Shop; role: "customer" | "shop" | "admin" } | null> {
+  const user = c.var.user;
+  if (!user) return null;
+  const order = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(id).first<Order>();
+  if (!order) return null;
+  const shop = await c.env.DB.prepare("SELECT * FROM shops WHERE id = ?").bind(order.shop_id).first<Shop>();
+  if (!shop) return null;
+  // แอดมินไม่ได้สิทธิ์ดูออเดอร์/สลิป/ยอดเงินของร้าน (ดูได้เฉพาะสลิปที่เจ้าของยินยอมในข้อพิพาท ผ่าน /admin)
+  const role = order.customer_id === user.id ? "customer" : shop.owner_id === user.id ? "shop" : null;
+  if (!role) return null;
+  return { order: await refreshExpiry(c.env, order), shop, role };
 }

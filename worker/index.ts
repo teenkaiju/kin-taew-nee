@@ -8,37 +8,52 @@ import adminRoutes from "./routes/admin.ts";
 import adminBillingRoutes from "./routes/admin-billing.ts";
 import shopBillingRoutes from "./routes/shop-billing.ts";
 import adsRoutes from "./routes/ads.ts";
+import engageRoutes from "./routes/engage.ts";
+import { runDailyCleanup } from "./services/cleanup.ts";
+import { rateLimit } from "./services/ratelimit.ts";
+import { isShopOpen } from "../shared/hours.ts";
+import { now } from "./services/auth.ts";
+import { edgeCache } from "./services/edge-cache.ts";
+import { adminAudit, bodyLimit, csrfGuard, securityHeaders } from "./services/security.ts";
 import { runDailyBilling } from "./services/billing.ts";
 import type { Env } from "./types.ts";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
+app.use("*", securityHeaders);
+// แคช API สาธารณะก่อนโหลดผู้ใช้ (คำตอบไม่ขึ้นกับว่าใครเรียก)
+app.use("*", edgeCache);
 app.use("*", loadUser);
 
-// กัน CSRF แบบง่าย: คำขอที่เปลี่ยนข้อมูลต้องมาจาก origin เดียวกัน
-app.use("*", async (c, next) => {
-  if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
-    const origin = c.req.header("Origin");
-    if (origin && origin !== new URL(c.req.url).origin) return c.json({ error: "origin ไม่ถูกต้อง" }, 403);
-  }
-  await next();
-});
+// กัน CSRF, จำกัดขนาดคำขอ, จำกัดอัตรารวม (กันยิงถล่ม) — ดู docs/SECURITY.md
+app.use("*", csrfGuard);
+app.use("*", bodyLimit);
+app.use("*", rateLimit("global", 300, 300));
 
 app.get("/me", async (c) => {
   const user = c.var.user;
   if (!user) return c.json({ user: null, shop: null });
-  const shop = await c.env.DB.prepare("SELECT id, name, status, is_open FROM shops WHERE owner_id = ? LIMIT 1").bind(user.id).first();
+  const row = await c.env.DB.prepare("SELECT id, name, status, is_open, hours, closed_until FROM shops WHERE owner_id = ? LIMIT 1")
+    .bind(user.id)
+    .first<{ id: string; name: string; status: string; is_open: number; hours: string | null; closed_until: number }>();
+  const shop = row ? { id: row.id, name: row.name, status: row.status, is_open: isShopOpen(row, now()) ? 1 : 0 } : null;
   return c.json({
     user: { id: user.id, email: user.email, name: user.name, avatar_url: user.avatar_url, role: user.role },
     shop,
   });
 });
 
+// จำกัดอัตรา: ล็อกอิน 30 ครั้ง/10 นาที (หอพักใช้ IP ร่วมกัน), คลิกโฆษณา 60 ครั้ง/ชม.
+app.use("/auth/*", rateLimit("auth", 30, 600));
+app.use("/ads/click", rateLimit("adclick", 60, 3600));
+
 app.route("/auth", authRoutes);
 app.route("/", customerRoutes);
 app.route("/", adsRoutes);
+app.route("/", engageRoutes);
 app.route("/shop", shopRoutes);
 app.route("/shop", shopBillingRoutes);
+app.use("/admin/*", adminAudit);
 app.route("/admin", adminRoutes);
 app.route("/admin", adminBillingRoutes);
 
@@ -50,8 +65,9 @@ app.onError((err, c) => {
 
 export default {
   fetch: app.fetch,
-  /** cron รายวัน (ดู wrangler.jsonc): ออกบิลค่าแพลตฟอร์มเดือนก่อน + เก็บเงินบิลค้าง */
+  /** cron รายวัน (ดู wrangler.jsonc): ออกบิลค่าแพลตฟอร์ม + เก็บเงินบิลค้าง + ลบแชท/แจ้งเตือนเก่า */
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(runDailyBilling(env).then((r) => console.log("billing", JSON.stringify(r))));
+    ctx.waitUntil(runDailyCleanup(env).then((r) => console.log("cleanup", JSON.stringify(r))));
   },
 } satisfies ExportedHandler<Env>;

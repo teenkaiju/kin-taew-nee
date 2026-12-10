@@ -10,6 +10,11 @@ export type Env = {
   DEV_LOGIN_CODE?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /** Web Push: กุญแจสาธารณะ (base64url) อยู่ใน vars, กุญแจลับ (JWK) เป็น secret */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_JWK?: string;
+  /** กุญแจเข้ารหัสข้อมูลเงิน (secret, base64 32 ไบต์) — ดู worker/lib/vault.ts */
+  DATA_KEY?: string;
 };
 
 export type User = {
@@ -29,6 +34,10 @@ export type Shop = {
   approved_at: number | null;
   token_balance: number;
   fee_overdue: number;
+  hours?: string | null;
+  closed_until?: number;
+  rating_sum?: number;
+  rating_count?: number;
   image_key?: string | null;
   cuisine?: string | null;
   id: string;
@@ -77,6 +86,8 @@ export type Order = {
   slip_check: string | null;
   paid_at: number | null;
   reject_reason: string | null;
+  chat_seen_customer?: number;
+  chat_seen_shop?: number;
   created_at: number;
   updated_at: number;
 };

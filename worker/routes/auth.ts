@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { AppEnv } from "../types.ts";
-import { createSession, destroySession, upsertUser } from "../services/auth.ts";
+import { createSession, destroySession, isAppClient, upsertUser } from "../services/auth.ts";
 
 const auth = new Hono<AppEnv>();
 
@@ -85,8 +85,9 @@ auth.post("/dev", async (c) => {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return c.json({ error: "อีเมลไม่ถูกต้อง" }, 400);
   const user = await upsertUser(c, email, (body.name ?? "").trim() || email.split("@")[0], null);
   if (user.suspended_at) return c.json({ error: "บัญชีนี้ถูกระงับ" }, 403);
-  await createSession(c, user.id);
-  return c.json({ ok: true });
+  const sid = await createSession(c, user.id);
+  // แอปมือถือได้ token กลับไปเก็บเอง (เว็บใช้คุกกี้ ไม่ส่ง token ออกมา)
+  return c.json(isAppClient(c) ? { ok: true, token: sid } : { ok: true });
 });
 
 auth.post("/logout", async (c) => {

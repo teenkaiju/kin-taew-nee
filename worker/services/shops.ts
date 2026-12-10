@@ -1,5 +1,8 @@
 import type { Env, Shop } from "../types.ts";
 import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
+import { isShopOpen, parseHours } from "../../shared/hours.ts";
+import { now } from "./auth.ts";
+import { unseal } from "../lib/vault.ts";
 
 /** key ในฐานข้อมูล → URL รูป: เก็บใน D1/R2 ("images/…") หรือไฟล์ static ของเว็บ ("/demo-photos/…") */
 export const imageUrl = (key: string | null | undefined) => (!key ? null : key.startsWith("/") ? key : `/api/img/${key}`);
@@ -14,7 +17,10 @@ export function publicShop(s: Shop) {
     description: s.description,
     lat: s.lat,
     lng: s.lng,
-    is_open: Boolean(s.is_open),
+    is_open: isShopOpen(s, now()),
+    hours: parseHours(s.hours ?? null),
+    rating: s.rating_count ? Math.round(((s.rating_sum ?? 0) / s.rating_count) * 10) / 10 : null,
+    rating_count: s.rating_count ?? 0,
     methods: {
       pickup: Boolean(s.accept_pickup),
       delivery: Boolean(s.accept_delivery),
@@ -40,6 +46,12 @@ export function deliverySummary(configRaw: string): string {
 }
 
 /** ร้านของผู้ใช้ (1 คน 1 ร้าน) */
-export function shopOfOwner(env: Env, userId: string) {
-  return env.DB.prepare("SELECT * FROM shops WHERE owner_id = ? ORDER BY created_at LIMIT 1").bind(userId).first<Shop>();
+export async function shopOfOwner(env: Env, userId: string) {
+  const s = await env.DB.prepare("SELECT * FROM shops WHERE owner_id = ? ORDER BY created_at LIMIT 1").bind(userId).first<Shop>();
+  return s ? openShop(env, s) : null;
+}
+
+/** ถอดรหัสพร้อมเพย์ของร้าน (เก็บแบบเข้ารหัส) — ใช้เฉพาะตอนต้องสร้าง QR หรือร้านดูข้อมูลตัวเอง */
+export async function openShop(env: Env, s: Shop): Promise<Shop> {
+  return { ...s, promptpay_id: (await unseal(env, s.promptpay_id)) ?? "" };
 }

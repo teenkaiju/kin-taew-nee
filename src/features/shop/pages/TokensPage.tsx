@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, upload } from "@/lib/api.ts";
 import { compressImage, uploadSlip } from "@/lib/image.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { t, translated, locale } from "@/lib/i18n.ts";
 
 type Ledger = { delta: number; kind: string; note: string; created_at: number };
 type Fee = { id: string; month: string; fee: number; tier: number; status: "unpaid" | "paid" | "overdue" | "waived"; due_at: number; paid_at: number | null };
@@ -28,27 +29,27 @@ type Data = {
   };
 };
 
-const n = (v: number) => v.toLocaleString("th-TH");
+const n = (v: number) => v.toLocaleString(locale());
 const when = (sec: number) => {
   const d = new Date(sec * 1000);
   const today = new Date();
-  const time = d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
-  return d.toDateString() === today.toDateString() ? `วันนี้ ${time}` : d.toLocaleDateString("th-TH", { day: "numeric", month: "short" });
+  const time = d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === today.toDateString() ? t("วันนี้ {0}", { 0: time }) : d.toLocaleDateString(locale(), { day: "numeric", month: "short" });
 };
-const thMonth = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString("th-TH", { month: "short" });
-const FEE_STATUS: Record<Fee["status"], [string, string]> = {
+const thMonth = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString(locale(), { month: "short" });
+const FEE_STATUS: Record<Fee["status"], [string, string]> = translated({
   paid: ["หักแล้ว", "ok"],
   unpaid: ["รอหัก (Token ไม่พอ)", "warn"],
   overdue: ["เลยกำหนด · ร้านถูกซ่อนจากหน้าแรก", "bad"],
   waived: ["ยกเว้น", ""],
-};
-const TOPUP_STATUS: Record<string, [string, string]> = {
+});
+const TOPUP_STATUS: Record<string, [string, string]> = translated({
   awaiting_slip: ["รอแนบสลิป", "brand"],
   pending: ["รอแอดมินตรวจ", "warn"],
   approved: ["เติมแล้ว", "ok"],
   rejected: ["ไม่ผ่าน", "bad"],
   cancelled: ["ยกเลิก", ""],
-};
+});
 
 export default function TokensPage() {
   const [data, setData] = useState<Data | null>(null);
@@ -64,34 +65,36 @@ export default function TokensPage() {
   const p = data.platform;
   return (
     <div className="stack" style={{ gap: 20 }}>
-      <h1>Token และโฆษณา</h1>
+      <h1>{t("Token และโฆษณา")}</h1>
       <ErrorBox message={error} />
       {data.fee_overdue && (
         <div className="card" style={{ borderColor: "var(--bad)", color: "var(--bad)" }} role="alert">
-          ค้างค่าแพลตฟอร์มเกินกำหนด ร้านถูกซ่อนจากหน้าแรกชั่วคราว — เติม Token แล้วระบบจะหักและแสดงร้านให้อัตโนมัติ
+          {t("ค้างค่าแพลตฟอร์มเกินกำหนด ร้านถูกซ่อนจากหน้าแรกชั่วคราว — เติม Token แล้วระบบจะหักและแสดงร้านให้อัตโนมัติ")}
         </div>
       )}
       <div className="board">
         <section className="card stack">
-          <span className="small muted">Token คงเหลือ (1 token = 1 บาท)</span>
+          <span className="small muted">{t("Token คงเหลือ (1 token = 1 บาท)")}</span>
           <div style={{ fontSize: 34, fontWeight: 600 }}>{n(data.balance)}</div>
           <Topup data={data} onDone={load} />
-          <span className="small muted">คืนเป็นเงินไม่ได้ · ไม่มีวันหมดอายุ</span>
+          <span className="small muted">{t("คืนเป็นเงินไม่ได้ · ไม่มีวันหมดอายุ")}</span>
         </section>
 
         <section className="card stack">
-          <span className="small muted">ค่าแพลตฟอร์มเดือนนี้</span>
-          <div style={{ fontSize: 22, fontWeight: 600 }}>{p.first_month ? `เดือนแรก · ${n(p.estimate.fee)}฿` : `ขั้น ${p.tier} · ${n(p.estimate.fee)}฿`}</div>
+          <span className="small muted">{t("ค่าแพลตฟอร์มเดือนนี้")}</span>
+          <div style={{ fontSize: 22, fontWeight: 600 }}>
+            {p.first_month ? t("เดือนแรก · {0}฿", { 0: n(p.estimate.fee) }) : t("ขั้น {0} · {1}฿", { 0: p.tier, 1: n(p.estimate.fee) })}
+          </div>
           <span className="small">
-            ออเดอร์สำเร็จ {n(p.completed)}
-            {p.next_at ? ` / ${n(p.next_at - 1)} ก่อนขึ้นขั้น ${p.tier + 1} (${n(p.next_fee!)}฿)` : " (ขั้นสูงสุด)"}
+            {t("ออเดอร์สำเร็จ")} {n(p.completed)}
+            {p.next_at ? t(" / {0} ก่อนขึ้นขั้น {1} ({2}฿)", { 0: n(p.next_at - 1), 1: p.tier + 1, 2: n(p.next_fee!) }) : t(" (ขั้นสูงสุด)")}
           </span>
           {!p.first_month && p.next_at && (
             <div style={{ height: 6, borderRadius: 3, background: "var(--line)" }} aria-hidden="true">
               <div style={{ height: 6, borderRadius: 3, background: "var(--brand)", width: `${Math.min(100, (p.completed / (p.next_at - 1)) * 100)}%` }} />
             </div>
           )}
-          <span className="small muted">หักจาก Token วันที่ 1 ของเดือนถัดไป ถ้า Token ไม่พอมีเวลา 7 วัน</span>
+          <span className="small muted">{t("หักจาก Token วันที่ 1 ของเดือนถัดไป ถ้า Token ไม่พอมีเวลา 7 วัน")}</span>
           {p.history.length > 0 && (
             <div className="stack" style={{ gap: 4 }}>
               {p.history.map((f) => (
@@ -107,16 +110,16 @@ export default function TokensPage() {
         </section>
       </div>
 
-      <h2>โฆษณา</h2>
+      <h2>{t("โฆษณา")}</h2>
       <div className="board">
         <SearchAd data={data} onDone={load} onError={setError} />
         <BannerAd data={data} onDone={load} onError={setError} />
       </div>
 
       <section className="card stack">
-        <h2>ความเคลื่อนไหว Token</h2>
+        <h2>{t("ความเคลื่อนไหว Token")}</h2>
         {data.ledger.length === 0 ? (
-          <span className="small muted">ยังไม่มีรายการ</span>
+          <span className="small muted">{t("ยังไม่มีรายการ")}</span>
         ) : (
           <table className="tbl">
             <tbody>
@@ -146,9 +149,9 @@ function Topup({ data, onDone }: { data: Data; onDone: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const waiting = data.topup.recent.find((t) => t.status === "awaiting_slip" || t.status === "pending");
+  const waiting = data.topup.recent.find((x) => x.status === "awaiting_slip" || x.status === "pending");
 
-  if (!data.topup.available) return <span className="small muted">ยังเติม Token ไม่ได้ — รอแอดมินเปิดบัญชีรับเงิน</span>;
+  if (!data.topup.available) return <span className="small muted">{t("ยังเติม Token ไม่ได้ — รอแอดมินเปิดบัญชีรับเงิน")}</span>;
 
   async function start() {
     setError(null);
@@ -160,7 +163,7 @@ function Topup({ data, onDone }: { data: Data; onDone: () => void }) {
   }
   async function send(file: File) {
     if (!open) return;
-    setBusy("กำลังส่งสลิป…");
+    setBusy(t("กำลังส่งสลิป…"));
     setError(null);
     try {
       await uploadSlip(`/shop/tokens/topups/${open.id}/slip`, file);
@@ -177,16 +180,23 @@ function Topup({ data, onDone }: { data: Data; onDone: () => void }) {
     return (
       <div className="stack" style={{ gap: 8 }}>
         <span style={{ fontWeight: 600 }}>
-          โอน {n(open.amount)}฿ ไปที่ {data.topup.receiver_name || "บัญชีแพลตฟอร์ม"}
+          {t("โอน")} {n(open.amount)}
+          {t("฿ ไปที่")} {data.topup.receiver_name || t("บัญชีแพลตฟอร์ม")}
         </span>
-        <img src={`/api/shop/tokens/topups/${open.id}/qr.svg`} alt={`QR พร้อมเพย์ ${open.amount} บาท`} width={200} height={200} style={{ alignSelf: "center" }} />
-        <span className="small muted">QR ใช้ได้ 30 นาที · โอนแล้วแนบสลิป แอดมินตรวจแล้วเติมให้</span>
+        <img
+          src={`/api/shop/tokens/topups/${open.id}/qr.svg`}
+          alt={t("QR พร้อมเพย์ {0} บาท", { 0: open.amount })}
+          width={200}
+          height={200}
+          style={{ alignSelf: "center" }}
+        />
+        <span className="small muted">{t("QR ใช้ได้ 30 นาที · โอนแล้วแนบสลิป แอดมินตรวจแล้วเติมให้")}</span>
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && send(e.target.files[0])} />
         <button className="btn primary" disabled={!!busy} onClick={() => fileRef.current?.click()}>
-          {busy ?? "แนบสลิป"}
+          {busy ?? t("แนบสลิป")}
         </button>
         <button className="btn sm" onClick={() => api(`/shop/tokens/topups/${open.id}/cancel`, { method: "POST" }).then(() => setOpen(null))}>
-          ยกเลิก
+          {t("ยกเลิก")}
         </button>
         <ErrorBox message={error} />
       </div>
@@ -194,7 +204,11 @@ function Topup({ data, onDone }: { data: Data; onDone: () => void }) {
 
   return (
     <div className="stack" style={{ gap: 8 }}>
-      {waiting?.status === "pending" && <span className="badge warn">เติม {n(waiting.amount)} รอแอดมินตรวจสลิป</span>}
+      {waiting?.status === "pending" && (
+        <span className="badge warn">
+          {t("เติม")} {n(waiting.amount)} {t("รอแอดมินตรวจสลิป")}
+        </span>
+      )}
       <div className="row" style={{ gap: 6 }}>
         {[100, 300, 500, 1000].map((v) => (
           <button
@@ -212,19 +226,19 @@ function Topup({ data, onDone }: { data: Data; onDone: () => void }) {
           className="input"
           type="number"
           inputMode="numeric"
-          aria-label="จำนวน Token"
+          aria-label={t("จำนวน Token")}
           min={data.topup.min}
           max={data.topup.max}
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
         />
         <button className="btn primary" style={{ whiteSpace: "nowrap" }} onClick={start}>
-          เติม Token
+          {t("เติม Token")}
         </button>
       </div>
-      {data.topup.recent.some((t) => t.status === "rejected") && (
+      {data.topup.recent.some((x) => x.status === "rejected") && (
         <span className="small" style={{ color: "var(--bad)" }}>
-          สลิปล่าสุดไม่ผ่าน: {data.topup.recent.find((t) => t.status === "rejected")?.admin_note}
+          {t("สลิปล่าสุดไม่ผ่าน:")} {data.topup.recent.find((x) => x.status === "rejected")?.admin_note}
         </span>
       )}
       <ErrorBox message={error} />
@@ -245,22 +259,24 @@ function SearchAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
   }
   return (
     <section className="card stack">
-      <h3 style={{ margin: 0 }}>ขึ้นอันดับต้นในหน้าแรกและการค้นหา</h3>
-      <span className="small muted">หักตามคลิกจริง · {data.ads.cpc_price} token ต่อคลิก (1 คนนับวันละครั้ง)</span>
+      <h3 style={{ margin: 0 }}>{t("ขึ้นอันดับต้นในหน้าแรกและการค้นหา")}</h3>
+      <span className="small muted">
+        {t("หักตามคลิกจริง ·")} {data.ads.cpc_price} {t("token ต่อคลิก (1 คนนับวันละครั้ง)")}
+      </span>
       <label className="row" style={{ gap: 8 }}>
-        งบต่อวันสูงสุด
+        {t("งบต่อวันสูงสุด")}
         <input className="input sm" type="number" min={1} inputMode="numeric" value={budget} onChange={(e) => setBudget(e.target.value)} />
         token
       </label>
       <span className="small">
-        วันนี้: {n(s.today_clicks)} คลิก · ใช้ไป {n(s.today_spent)} token
+        {t("วันนี้:")} {n(s.today_clicks)} {t("คลิก · ใช้ไป")} {n(s.today_spent)} token
       </span>
       <button className={`btn ${s.active ? "" : "primary"}`} onClick={() => save(!s.active)}>
-        {s.active ? "กำลังแสดง · กดเพื่อหยุด" : "เริ่มโฆษณา"}
+        {s.active ? t("กำลังแสดง · กดเพื่อหยุด") : t("เริ่มโฆษณา")}
       </button>
       {s.active && budget !== String(s.daily_budget) && (
         <button className="btn sm" onClick={() => save(true)}>
-          บันทึกงบใหม่
+          {t("บันทึกงบใหม่")}
         </button>
       )}
     </section>
@@ -273,7 +289,7 @@ function BannerAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
   const [busy, setBusy] = useState(false);
   const free = b.slots - b.used;
   async function book(file: File) {
-    if (!confirm(`จองแบนเนอร์ ${b.days} วัน ใช้ ${n(b.price)} token?`)) return;
+    if (!confirm(t("จองแบนเนอร์ {0} วัน ใช้ {1} token?", { 0: b.days, 1: n(b.price) }))) return;
     setBusy(true);
     try {
       await upload("/shop/ads/banner", await compressImage(file, 1200));
@@ -287,18 +303,26 @@ function BannerAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
   }
   return (
     <section className="card stack">
-      <h3 style={{ margin: 0 }}>แบนเนอร์หน้าแรก</h3>
+      <h3 style={{ margin: 0 }}>{t("แบนเนอร์หน้าแรก")}</h3>
       <span className="small muted">
-        เหมาจ่าย {b.days} วัน · {n(b.price)} token · ว่าง {free} จาก {b.slots} ช่อง
+        {t("เหมาจ่าย")} {b.days} {t("วัน ·")} {n(b.price)} {t("token · ว่าง")} {free} {t("จาก")} {b.slots} {t("ช่อง")}
       </span>
       {b.mine ? (
-        <span className="badge ok">แบนเนอร์ของร้านแสดงถึง {new Date(b.mine.ends_at * 1000).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}</span>
+        <span className="badge ok">
+          {t("แบนเนอร์ของร้านแสดงถึง")} {new Date(b.mine.ends_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" })}
+        </span>
       ) : (
         <>
-          <span className="small muted">รูปแบนเนอร์แนะนำ 1200×400 (3:1)</span>
+          <span className="small muted">{t("รูปแบนเนอร์แนะนำ 1200×400 (3:1)")}</span>
           <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && book(e.target.files[0])} />
           <button className="btn primary" disabled={busy || free <= 0 || data.balance < b.price} onClick={() => fileRef.current?.click()}>
-            {busy ? "กำลังจอง…" : free <= 0 ? "ช่องเต็ม" : data.balance < b.price ? `Token ไม่พอ (ต้องใช้ ${n(b.price)})` : "เลือกรูปแล้วจองช่องแบนเนอร์"}
+            {busy
+              ? t("กำลังจอง…")
+              : free <= 0
+                ? t("ช่องเต็ม")
+                : data.balance < b.price
+                  ? t("Token ไม่พอ (ต้องใช้ {0})", { 0: n(b.price) })
+                  : t("เลือกรูปแล้วจองช่องแบนเนอร์")}
           </button>
         </>
       )}

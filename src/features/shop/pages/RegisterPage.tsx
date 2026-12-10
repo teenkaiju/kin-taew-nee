@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "@/lib/api.ts";
 import { getLocation } from "@/lib/location.ts";
 import { ErrorBox, PinIcon } from "@/components/ui.tsx";
+import { t } from "@/lib/i18n.ts";
 
 export default function RegisterPage({ onDone }: { onDone: () => void }) {
   const [f, setF] = useState({ name: "", description: "", phone: "", promptpay_id: "", promptpay_name: "" });
@@ -27,29 +28,29 @@ export default function RegisterPage({ onDone }: { onDone: () => void }) {
   return (
     <div className="phone" style={{ padding: 20 }}>
       <form className="stack" onSubmit={submit}>
-        <h1>สมัครเปิดร้าน</h1>
+        <h1>{t("สมัครเปิดร้าน")}</h1>
         <p className="muted" style={{ margin: 0 }}>
-          ลูกค้าจะโอนเงินเข้าพร้อมเพย์ของร้านโดยตรง แอดมินจะตรวจข้อมูลก่อนร้านขึ้นในแอป
+          {t("ลูกค้าจะโอนเงินเข้าพร้อมเพย์ของร้านโดยตรง แอดมินจะตรวจข้อมูลก่อนร้านขึ้นในแอป")}
         </p>
         <ErrorBox message={error} />
         <label className="field">
-          ชื่อร้าน
+          {t("ชื่อร้าน")}
           <input className="input" required {...bind("name")} />
         </label>
         <label className="field">
-          ขายอะไร (สั้น ๆ)
-          <input className="input" placeholder="เช่น ข้าวมันไก่ ต้ม ทอด" {...bind("description")} />
+          {t("ขายอะไร (สั้น ๆ)")}
+          <input className="input" placeholder={t("เช่น ข้าวมันไก่ ต้ม ทอด")} {...bind("description")} />
         </label>
         <label className="field">
-          เบอร์โทรร้าน
+          {t("เบอร์โทรร้าน")}
           <input className="input" type="tel" {...bind("phone")} />
         </label>
         <label className="field">
-          พร้อมเพย์รับเงิน (เบอร์โทรหรือเลขบัตร)
+          {t("พร้อมเพย์รับเงิน (เบอร์โทรหรือเลขบัตร)")}
           <input className="input" required inputMode="numeric" {...bind("promptpay_id")} />
         </label>
         <label className="field">
-          ชื่อบัญชีพร้อมเพย์
+          {t("ชื่อบัญชีพร้อมเพย์")}
           <input className="input" required {...bind("promptpay_name")} />
         </label>
         <button
@@ -63,10 +64,10 @@ export default function RegisterPage({ onDone }: { onDone: () => void }) {
           }
         >
           <PinIcon />
-          {pin ? "บันทึกตำแหน่งร้านแล้ว" : "ใช้ตำแหน่งปัจจุบันเป็นตำแหน่งร้าน (ใช้คิดค่าส่ง)"}
+          {pin ? t("บันทึกตำแหน่งร้านแล้ว") : t("ใช้ตำแหน่งปัจจุบันเป็นตำแหน่งร้าน (ใช้คิดค่าส่ง)")}
         </button>
         <button className="btn primary block" disabled={busy}>
-          {busy ? "กำลังส่ง…" : "ส่งให้แอดมินตรวจ"}
+          {busy ? t("กำลังส่ง…") : t("ส่งให้แอดมินตรวจ")}
         </button>
       </form>
     </div>

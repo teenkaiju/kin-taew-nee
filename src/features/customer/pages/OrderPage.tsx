@@ -4,6 +4,14 @@ import { Link } from "@/app/router.tsx";
 import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import { compressSlip, readSlipQr } from "@/lib/image.ts";
 import RefundBlock, { type CustomerRefund } from "@/features/customer/components/RefundBlock.tsx";
+import { ChatPanel } from "@/components/ChatPanel.tsx";
+import { DisputeConsent } from "@/components/DisputeConsent.tsx";
+import { PushCard } from "@/components/PushCard.tsx";
+import { StarPicker, Stars } from "@/components/Stars.tsx";
+import { usePolling } from "@/lib/polling.ts";
+import { lineKey, readCart, writeCart } from "@/lib/cart.ts";
+import { navigate } from "@/app/router.tsx";
+import { t, translated } from "@/lib/i18n.ts";
 
 type OrderData = {
   order: {
@@ -24,7 +32,17 @@ type OrderData = {
     created_at: number;
     paid_at: number | null;
   };
-  items: { id: string; name: string; price: number; qty: number; options_text?: string | null; note?: string | null }[];
+  items: {
+    id: string;
+    menu_item_id: string;
+    name: string;
+    price: number;
+    qty: number;
+    options_text?: string | null;
+    note?: string | null;
+    choices?: string[];
+  }[];
+  chat_unread: number;
   shop: { id: string; name: string; phone: string; promptpay_name: string };
   promptpay_hint: string;
   refund: CustomerRefund | null;
@@ -37,7 +55,7 @@ const FLOW: Record<string, string[]> = {
   delivery: ["slip_review", "preparing", "delivering", "delivered", "completed"],
   dinein: ["slip_review", "preparing", "served", "completed"],
 };
-const STEP_LABEL: Record<string, string> = {
+const STEP_LABEL: Record<string, string> = translated({
   slip_review: "จ่ายเงิน · ร้านตรวจสลิป",
   preparing: "ร้านกำลังทำ",
   ready: "อาหารพร้อม มารับได้เลย",
@@ -45,7 +63,7 @@ const STEP_LABEL: Record<string, string> = {
   delivered: "ส่งถึงแล้ว",
   served: "เสิร์ฟแล้ว",
   completed: "ได้รับอาหารแล้ว",
-};
+});
 
 export default function OrderPage({ orderId }: { orderId: string }) {
   const [data, setData] = useState<OrderData | null>(null);
@@ -63,11 +81,9 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   useEffect(() => {
     load();
   }, [load]);
-  useEffect(() => {
-    if (data && TERMINAL.includes(data.order.status) && (!data.refund || data.refund.status === "done")) return;
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
-  }, [data?.order.status, data?.refund?.status, load]);
+  const live = !(data && TERMINAL.includes(data.order.status) && (!data.refund || data.refund.status === "done"));
+  usePolling(load, 6000, live);
+  const [chatOpen, setChatOpen] = useState(() => new URLSearchParams(location.search).has("chat"));
   useEffect(() => {
     const t = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
     return () => clearInterval(t);
@@ -76,7 +92,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   if (error && !data)
     return (
       <div className="phone">
-        <BackBar href="/orders" title="ออเดอร์" />
+        <BackBar href="/orders" title={t("ออเดอร์")} />
         <div className="phone-body">
           <ErrorBox message={error} />
         </div>
@@ -90,7 +106,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
 
   return (
     <div className="phone">
-      <BackBar href="/orders" title={`ออเดอร์ #${order.code}`} />
+      <BackBar href="/orders" title={t("ออเดอร์ #{0}", { 0: order.code })} />
       <div className="phone-body">
         <ErrorBox message={error} />
         {paying ? (
@@ -114,7 +130,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
                 {i.name} x{i.qty}
                 {(i.options_text || i.note) && (
                   <span className="opt-line" style={{ display: "block" }}>
-                    {[i.options_text, i.note && `หมายเหตุ: ${i.note}`].filter(Boolean).join(" · ")}
+                    {[i.options_text, i.note && t("หมายเหตุ: {0}", { 0: i.note })].filter(Boolean).join(" · ")}
                   </span>
                 )}
               </span>
@@ -123,22 +139,35 @@ export default function OrderPage({ orderId }: { orderId: string }) {
           ))}
           {order.method === "delivery" && (
             <div className="row between small muted">
-              <span>ค่าส่ง</span>
+              <span>{t("ค่าส่ง")}</span>
               <span>{baht(order.delivery_fee)}</span>
             </div>
           )}
           <div className="row between" style={{ fontWeight: 600, borderTop: "1px solid var(--line-soft)", paddingTop: 6 }}>
-            <span>รวม</span>
+            <span>{t("รวม")}</span>
             <span>{baht(order.total)}</span>
           </div>
         </div>
-        {shop.phone && (
-          <div className="row">
-            <a className="btn spacer" href={`tel:${shop.phone}`}>
-              โทรหาร้าน
-            </a>
-          </div>
+        <DisputeConsent orderId={order.id} />
+        {order.status === "completed" && <ReviewBlock orderId={order.id} />}
+        {(order.status === "completed" || order.status === "cancelled" || order.status === "rejected") && (
+          <button className="btn block" onClick={() => reorder(data)}>
+            {t("สั่งซ้ำ")}
+          </button>
         )}
+        {!paying && !TERMINAL.includes(order.status) && <PushCard purpose={t("รู้ทันทีเมื่ออาหารเสร็จหรือร้านตอบแชท")} compact />}
+        <div className="row wrap">
+          <button className="btn spacer" onClick={() => setChatOpen((v) => !v)} aria-expanded={chatOpen}>
+            {t("แชทกับร้าน")}
+            {data.chat_unread > 0 && !chatOpen && <span className="unread">{data.chat_unread}</span>}
+          </button>
+          {shop.phone && (
+            <a className="btn spacer" href={`tel:${shop.phone}`}>
+              {t("โทรหาร้าน")}
+            </a>
+          )}
+        </div>
+        {chatOpen && <ChatPanel orderId={order.id} peerName={shop.name} />}
       </div>
     </div>
   );
@@ -152,16 +181,16 @@ function PayBlock({ data, left, qrLive, onDone }: { data: OrderData; left: numbe
 
   async function upload(file: File) {
     setError(null);
-    setBusy("กำลังอ่านสลิป…");
+    setBusy(t("กำลังอ่านสลิป…"));
     try {
       const qr = await readSlipQr(file);
-      setBusy("กำลังส่งสลิป…");
+      setBusy(t("กำลังส่งสลิป…"));
       const form = new FormData();
       form.append("file", await compressSlip(file));
       if (qr) form.append("qr", qr);
       const res = await fetch(`/api/orders/${order.id}/slip`, { method: "POST", body: form, credentials: "same-origin" });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(body.error ?? "ส่งสลิปไม่สำเร็จ");
+      if (!res.ok) throw new Error(body.error ?? t("ส่งสลิปไม่สำเร็จ"));
       onDone();
     } catch (e: any) {
       setError(e.message);
@@ -172,7 +201,7 @@ function PayBlock({ data, left, qrLive, onDone }: { data: OrderData; left: numbe
   }
 
   async function cancel() {
-    if (!confirm("ยกเลิกออเดอร์นี้? ถ้าโอนเงินไปแล้ว ให้แนบสลิปแทน")) return;
+    if (!confirm(t("ยกเลิกออเดอร์นี้? ถ้าโอนเงินไปแล้ว ให้แนบสลิปแทน"))) return;
     try {
       await api(`/orders/${order.id}/cancel`, { method: "POST" });
       onDone();
@@ -189,7 +218,7 @@ function PayBlock({ data, left, qrLive, onDone }: { data: OrderData; left: numbe
       {qrLive ? (
         <div className="timer">
           <span className="small" style={{ color: "#7c2d12" }}>
-            QR หมดอายุใน
+            {t("QR หมดอายุใน")}
           </span>
           <span className="t">
             {mm}:{ss}
@@ -197,23 +226,25 @@ function PayBlock({ data, left, qrLive, onDone }: { data: OrderData; left: numbe
         </div>
       ) : (
         <div className="card" style={{ background: "var(--warn-bg)", border: 0, color: "var(--warn)" }}>
-          QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป
+          {t("QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป")}
         </div>
       )}
       <div className="pay-card">
-        <span className="small muted">โอนเข้าพร้อมเพย์ของ {shop.name}</span>
+        <span className="small muted">
+          {t("โอนเข้าพร้อมเพย์ของ")} {shop.name}
+        </span>
         <span style={{ fontSize: 32, fontWeight: 600 }}>{baht(order.total)}</span>
         {qrLive && (
           <div className="qr-box">
-            <img src={`/api/orders/${order.id}/qr.svg`} alt={`QR พร้อมเพย์ ยอด ${baht(order.total)}`} />
+            <img src={`/api/orders/${order.id}/qr.svg`} alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(order.total) })} />
           </div>
         )}
         <span className="small muted">
-          พร้อมเพย์ {promptpay_hint} · {shop.promptpay_name}
+          {t("พร้อมเพย์")} {promptpay_hint} · {shop.promptpay_name}
         </span>
         {qrLive && (
           <a className="btn sm" href={`/api/orders/${order.id}/qr.svg`} download={`qr-${order.code}.svg`}>
-            บันทึก QR
+            {t("บันทึก QR")}
           </a>
         )}
       </div>
@@ -224,14 +255,14 @@ function PayBlock({ data, left, qrLive, onDone }: { data: OrderData; left: numbe
           <path d="M12 16V4M6 10l6-6 6 6" />
           <path d="M4 16v4h16v-4" />
         </svg>
-        <span style={{ fontSize: 15, fontWeight: 500 }}>{busy ?? "แนบสลิปการโอน"}</span>
-        <span className="small muted">แนบทีหลังได้ ร้านดูจากเวลาโอนบนสลิป</span>
+        <span style={{ fontSize: 15, fontWeight: 500 }}>{busy ?? t("แนบสลิปการโอน")}</span>
+        <span className="small muted">{t("แนบทีหลังได้ ร้านดูจากเวลาโอนบนสลิป")}</span>
       </button>
       <button className="btn primary block" disabled={!!busy} onClick={() => fileRef.current?.click()}>
-        เลือกรูปสลิป
+        {t("เลือกรูปสลิป")}
       </button>
       <button className="btn" style={{ border: 0, color: "var(--muted)" }} onClick={cancel} disabled={!!busy}>
-        ยกเลิกออเดอร์
+        {t("ยกเลิกออเดอร์")}
       </button>
     </>
   );
@@ -247,9 +278,13 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
     return (
       <div className="card stack" style={{ background: "var(--bad-bg)", border: 0 }}>
         <strong style={{ color: "var(--bad)", fontSize: 20 }}>{STATUS_TH[order.status]}</strong>
-        {order.reject_reason && <span style={{ color: "var(--bad)" }}>เหตุผล: {order.reject_reason}</span>}
+        {order.reject_reason && (
+          <span style={{ color: "var(--bad)" }}>
+            {t("เหตุผล:")} {order.reject_reason}
+          </span>
+        )}
         <Link href="/" className="btn">
-          กลับหน้าแรก
+          {t("กลับหน้าแรก")}
         </Link>
       </div>
     );
@@ -274,11 +309,11 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
         <span className="s">{STATUS_TH[order.status]}</span>
         {order.method === "pickup" && order.pickup_code && (
           <span className="price">
-            รหัสรับอาหาร <strong style={{ fontSize: 22 }}>{order.pickup_code}</strong>
+            {t("รหัสรับอาหาร")} <strong style={{ fontSize: 22 }}>{order.pickup_code}</strong>
           </span>
         )}
       </div>
-      <div className="steps" aria-label="ความคืบหน้า">
+      <div className="steps" aria-label={t("ความคืบหน้า")}>
         {flow.map((s, i) => (
           <div key={s} className={`step${i < idx || order.status === "completed" ? " done" : i === idx ? " now" : ""}`}>
             <div className="rail">
@@ -287,7 +322,11 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
             </div>
             <div className="label">
               {STEP_LABEL[s]}
-              {s === "slip_review" && order.paid_at ? <div className="small muted">ร้านยืนยันเงินเข้า {timeTH(order.paid_at)}</div> : null}
+              {s === "slip_review" && order.paid_at ? (
+                <div className="small muted">
+                  {t("ร้านยืนยันเงินเข้า")} {timeTH(order.paid_at)}
+                </div>
+              ) : null}
             </div>
           </div>
         ))}
@@ -295,10 +334,76 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
       <ErrorBox message={error} />
       {["ready", "delivered", "served"].includes(order.status) && (
         <button className="btn primary block" onClick={received}>
-          ได้รับอาหารแล้ว
+          {t("ได้รับอาหารแล้ว")}
         </button>
       )}
-      {order.status === "preparing" && <span className="small muted">ร้านเริ่มทำแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านถ้าต้องการเปลี่ยน</span>}
+      {order.status === "preparing" && <span className="small muted">{t("ร้านเริ่มทำแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านถ้าต้องการเปลี่ยน")}</span>}
     </>
+  );
+}
+
+/** สั่งซ้ำ: ใส่เมนูเดิมลงตะกร้า (เมนูที่หมด/ถูกลบ ร้านจะแจ้งตอนคิดราคา) แล้วไปหน้ายืนยัน */
+function reorder(data: OrderData) {
+  const cart = readCart(data.shop.id);
+  for (const i of data.items) {
+    const k = lineKey(i.menu_item_id, i.choices ?? [], i.note ?? "");
+    cart[k] = (cart[k] ?? 0) + i.qty;
+  }
+  writeCart(data.shop.id, cart);
+  navigate(`/s/${data.shop.id}/checkout`);
+}
+
+function ReviewBlock({ orderId }: { orderId: string }) {
+  const [state, setState] = useState<{ review: { rating: number; body: string; reply: string | null } | null; can_review: boolean } | null>(null);
+  const [rating, setRating] = useState(0);
+  const [body, setBody] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(
+    () =>
+      api(`/orders/${orderId}/review`)
+        .then(setState)
+        .catch(() => {}),
+    [orderId]
+  );
+  useEffect(() => {
+    load();
+  }, [load]);
+  if (!state || (!state.review && !state.can_review)) return null;
+  if (state.review)
+    return (
+      <div className="card stack" style={{ gap: 4 }}>
+        <span className="small muted">{t("รีวิวของคุณ")}</span>
+        <Stars value={state.review.rating} size={18} />
+        {state.review.body && <span>{state.review.body}</span>}
+        {state.review.reply && (
+          <span className="small" style={{ background: "var(--bg-soft)", padding: "6px 10px", borderRadius: 8 }}>
+            <b>{t("ร้านตอบ:")}</b> {state.review.reply}
+          </span>
+        )}
+      </div>
+    );
+  async function send() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/orders/${orderId}/review`, { method: "POST", json: { rating, body } });
+      await load();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="card stack">
+      <strong>{t("อาหารเป็นยังไงบ้าง?")}</strong>
+      <StarPicker value={rating} onChange={setRating} />
+      <textarea className="input" rows={2} maxLength={300} placeholder={t("เล่าให้ร้านฟังสั้น ๆ (ไม่บังคับ)")} value={body} onChange={(e) => setBody(e.target.value)} />
+      <ErrorBox message={error} />
+      <button className="btn primary" disabled={!rating || busy} onClick={send}>
+        {t("ส่งรีวิว")}
+      </button>
+    </div>
   );
 }

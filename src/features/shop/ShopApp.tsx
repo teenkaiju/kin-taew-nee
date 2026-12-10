@@ -9,6 +9,10 @@ import MenuPage from "./pages/MenuPage.tsx";
 import SettingsPage from "./pages/SettingsPage.tsx";
 import RefundsPage from "./pages/RefundsPage.tsx";
 import TokensPage from "./pages/TokensPage.tsx";
+import ReportPage from "./pages/ReportPage.tsx";
+import ReviewsPage from "./pages/ReviewsPage.tsx";
+import { t } from "@/lib/i18n.ts";
+import type { Hours } from "@shared/hours.ts";
 
 export type MyShop = {
   cuisine: string | null;
@@ -28,6 +32,11 @@ export type MyShop = {
   accept_delivery: number;
   accept_dinein: number;
   prep_minutes: number;
+  manual_open: number;
+  hours: Hours;
+  closed_until: number;
+  rating: number | null;
+  rating_count: number;
   delivery_config: {
     min_order: number;
     fee_tiers: { up_to_km: number; fee: number }[];
@@ -39,6 +48,8 @@ export type MyShop = {
 const NAV = [
   ["/shop", "ออเดอร์"],
   ["/shop/menu", "เมนูและของหมด"],
+  ["/shop/report", "รายงานยอดขาย"],
+  ["/shop/reviews", "รีวิว"],
   ["/shop/refunds", "คืนเงิน"],
   ["/shop/tokens", "Token และโฆษณา"],
   ["/shop/settings", "ตั้งค่าร้าน วิธีรับ ค่าส่ง"],
@@ -61,12 +72,12 @@ export function DeskLayout({
     <div className="desk">
       <nav className="desk-nav" aria-label={title}>
         <Link href="/" className="brand">
-          กินแถวนี้
+          {t("กินแถวนี้")}
         </Link>
         <span className="sub">{sub}</span>
         {nav.map(([href, label]) => (
           <Link key={href} href={href} className={path === href ? "active" : ""} aria-current={path === href ? "page" : undefined}>
-            {label}
+            {t(label)}
           </Link>
         ))}
       </nav>
@@ -97,10 +108,10 @@ export default function ShopApp({ path }: { path: string }) {
   if (!me.user)
     return (
       <div className="phone" style={{ padding: 24, justifyContent: "center", gap: 16, textAlign: "center" }}>
-        <h1>สำหรับร้านค้า</h1>
-        <p className="muted">เข้าสู่ระบบก่อน แล้วสมัครเปิดร้านได้เลย</p>
+        <h1>{t("สำหรับร้านค้า")}</h1>
+        <p className="muted">{t("เข้าสู่ระบบก่อน แล้วสมัครเปิดร้านได้เลย")}</p>
         <Link href="/login?next=/shop" className="btn primary block">
-          เข้าสู่ระบบ
+          {t("เข้าสู่ระบบ")}
         </Link>
       </div>
     );
@@ -121,22 +132,26 @@ export default function ShopApp({ path }: { path: string }) {
       />
     );
 
-  const sub = `ร้านค้า · ${shop.name}`;
+  const sub = t("ร้านค้า · {0}", { 0: shop.name });
   if (shop.status !== "approved") {
     return (
-      <DeskLayout title="ร้านค้า" sub={sub} nav={[["/shop/settings", "ข้อมูลร้าน"]]} path={path}>
+      <DeskLayout title={t("ร้านค้า")} sub={sub} nav={[["/shop/settings", t("ข้อมูลร้าน")]]} path={path}>
         {path === "/shop/settings" ? (
           <SettingsPage shop={shop} onSaved={setShop} />
         ) : (
           <div className="card stack" style={{ maxWidth: 560 }}>
-            <h1>{shop.status === "pending" ? "รอแอดมินอนุมัติร้าน" : shop.status === "changes_requested" ? "แอดมินขอให้แก้ไขข้อมูล" : "ร้านไม่ผ่านการอนุมัติ"}</h1>
-            {shop.admin_note && <div className="notice">หมายเหตุจากแอดมิน: {shop.admin_note}</div>}
+            <h1>{shop.status === "pending" ? t("รอแอดมินอนุมัติร้าน") : shop.status === "changes_requested" ? t("แอดมินขอให้แก้ไขข้อมูล") : t("ร้านไม่ผ่านการอนุมัติ")}</h1>
+            {shop.admin_note && (
+              <div className="notice">
+                {t("หมายเหตุจากแอดมิน:")} {shop.admin_note}
+              </div>
+            )}
             <p className="muted" style={{ margin: 0 }}>
-              ระหว่างนี้เพิ่มเมนูและตั้งค่าร้านไว้ก่อนได้ พออนุมัติแล้วกดเปิดร้านได้ทันที
+              {t("ระหว่างนี้เพิ่มเมนูและตั้งค่าร้านไว้ก่อนได้ พออนุมัติแล้วกดเปิดร้านได้ทันที")}
             </p>
             <div className="row wrap">
               <Link href="/shop/settings" className="btn">
-                แก้ข้อมูลร้าน
+                {t("แก้ข้อมูลร้าน")}
               </Link>
             </div>
             <MenuPage />
@@ -147,11 +162,15 @@ export default function ShopApp({ path }: { path: string }) {
   }
 
   return (
-    <DeskLayout title="ร้านค้า" sub={sub} nav={NAV} path={path}>
+    <DeskLayout title={t("ร้านค้า")} sub={sub} nav={NAV} path={path}>
       {path === "/shop/menu" ? (
         <MenuPage />
       ) : path === "/shop/refunds" ? (
         <RefundsPage />
+      ) : path === "/shop/report" ? (
+        <ReportPage />
+      ) : path === "/shop/reviews" ? (
+        <ReviewsPage />
       ) : path === "/shop/tokens" ? (
         <TokensPage />
       ) : path === "/shop/settings" ? (

@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
 import { parseLineKey, useCart } from "@/lib/cart.ts";
-import { getLocation } from "@/lib/location.ts";
+import { MapPicker } from "@/components/MapPicker.tsx";
 import { describeChoices } from "@shared/menu.ts";
 import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { BackBar, ErrorBox, Loading, PinIcon } from "@/components/ui.tsx";
+import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import type { ShopDetail } from "./ShopPage.tsx";
+import { t } from "@/lib/i18n.ts";
+import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 
 type Method = "pickup" | "delivery" | "dinein";
 type Quote = { subtotal: number; delivery_fee: number; total: number; distance_m: number | null; next_free_at: number | null };
@@ -66,14 +68,11 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [method, pin, itemsKey, shopId]);
 
-  async function pinHere() {
-    setError(null);
-    try {
-      setPin(await getLocation());
-    } catch (e: any) {
-      setError(e.message);
-    }
-  }
+  // เลื่อนแผนที่จบแต่ละครั้ง = ตั้งหมุดใหม่ (ไม่เปลี่ยนถ้าขยับไม่ถึง ~1 เมตร กันคิดราคาซ้ำ)
+  const setPinStable = useCallback(
+    (p: { lat: number; lng: number }) => setPin((prev) => (prev && Math.abs(prev.lat - p.lat) < 1e-5 && Math.abs(prev.lng - p.lng) < 1e-5 ? prev : p)),
+    []
+  );
 
   async function placeOrder() {
     if (!me?.user) return navigate(`/login?next=${encodeURIComponent(location.pathname)}`);
@@ -97,35 +96,37 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
   const shop = data?.shop;
   const options: { id: Method; label: string; sub: string; on: boolean }[] = shop
     ? [
-        { id: "pickup", label: "รับที่ร้าน", sub: `พร้อมใน ~${shop.prep_minutes} นาที`, on: shop.methods.pickup },
-        { id: "delivery", label: "ร้านส่ง", sub: shop.delivery_summary || "ร้านส่งถึงจุดที่ปักหมุด", on: shop.methods.delivery },
-        { id: "dinein", label: "กินที่ร้าน", sub: "บอกเลขโต๊ะ หรือเวลาที่จะไปถึง", on: shop.methods.dinein },
+        { id: "pickup", label: t("รับที่ร้าน"), sub: t("พร้อมใน ~{0} นาที", { 0: shop.prep_minutes }), on: shop.methods.pickup },
+        { id: "delivery", label: t("ร้านส่ง"), sub: deliveryText(shop.delivery) || t("ร้านส่งถึงจุดที่ปักหมุด"), on: shop.methods.delivery },
+        { id: "dinein", label: t("กินที่ร้าน"), sub: t("บอกเลขโต๊ะ หรือเวลาที่จะไปถึง"), on: shop.methods.dinein },
       ]
     : [];
   const canOrder = !!quote && !!method && lines.length > 0 && (method !== "delivery" || (!!pin && phone.replace(/\D/g, "").length >= 9));
 
   return (
     <div className="phone">
-      <BackBar href={`/s/${shopId}`} title={`ตะกร้า · ${shop?.name ?? ""}`} />
+      <BackBar href={`/s/${shopId}`} title={t("ตะกร้า · {0}", { 0: shop?.name ?? "" })} />
       <div className="phone-body">
         <ErrorBox message={error} />
         {lines.length === 0 ? (
-          <div className="empty">ตะกร้าว่าง</div>
+          <div className="empty">{t("ตะกร้าว่าง")}</div>
         ) : (
           <div className="card" style={{ padding: "4px 14px" }}>
             {lines.map((l) => (
               <div key={l.key} className="list-row">
                 <div className="stack spacer" style={{ gap: 2, minWidth: 0 }}>
                   <span>{l.name}</span>
-                  {(l.optText || l.note) && <span className="opt-line">{[l.optText, l.note && `หมายเหตุ: ${l.note}`].filter(Boolean).join(" · ")}</span>}
+                  {(l.optText || l.note) && (
+                    <span className="opt-line">{[l.optText, l.note && t("หมายเหตุ: {0}", { 0: l.note })].filter(Boolean).join(" · ")}</span>
+                  )}
                   <span className="small">{baht(l.price * l.qty)}</span>
                 </div>
                 <div className="stepper" style={{ height: 40 }}>
-                  <button aria-label={`ลด ${l.name}`} style={{ height: 38, width: 38 }} onClick={() => setQty(l.key, l.qty - 1)}>
+                  <button aria-label={t("ลด {0}", { 0: l.name })} style={{ height: 38, width: 38 }} onClick={() => setQty(l.key, l.qty - 1)}>
                     −
                   </button>
                   <span aria-live="polite">{l.qty}</span>
-                  <button aria-label={`เพิ่ม ${l.name}`} style={{ height: 38, width: 38 }} onClick={() => setQty(l.key, l.qty + 1)}>
+                  <button aria-label={t("เพิ่ม {0}", { 0: l.name })} style={{ height: 38, width: 38 }} onClick={() => setQty(l.key, l.qty + 1)}>
                     +
                   </button>
                 </div>
@@ -133,8 +134,8 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
             ))}
           </div>
         )}
-        <div className="stack" role="radiogroup" aria-label="วิธีรับอาหาร">
-          <h2>รับอาหารยังไง</h2>
+        <div className="stack" role="radiogroup" aria-label={t("วิธีรับอาหาร")}>
+          <h2>{t("รับอาหารยังไง")}</h2>
           {options.map((o) => (
             <button
               key={o.id}
@@ -147,63 +148,68 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
               <span className="dot" />
               <span className="stack" style={{ gap: 0 }}>
                 <span style={{ fontWeight: 500 }}>{o.label}</span>
-                <span className="small muted">{o.on ? o.sub : "ร้านนี้ไม่เปิดรับ"}</span>
+                <span className="small muted">{o.on ? o.sub : t("ร้านนี้ไม่เปิดรับ")}</span>
               </span>
             </button>
           ))}
         </div>
         {method === "delivery" && (
           <div className="stack">
-            <span className="small muted">จุดส่ง</span>
-            <button className="btn" style={{ justifyContent: "flex-start" }} onClick={pinHere}>
-              <PinIcon />
-              <span className="spacer" style={{ textAlign: "left" }}>
-                {pin ? "ปักหมุดตำแหน่งปัจจุบันแล้ว" : "ปักหมุดตำแหน่งปัจจุบัน"}
-              </span>
-              {quote?.distance_m != null && <span className="small muted">{(quote.distance_m / 1000).toFixed(1)} กม. จากร้าน</span>}
-            </button>
+            <div className="row between">
+              <span className="small muted">{t("จุดส่ง")}</span>
+              {quote?.distance_m != null && (
+                <span className="small muted">
+                  {(quote.distance_m / 1000).toFixed(1)} {t("กม. จากร้าน")}
+                </span>
+              )}
+            </div>
+            <MapPicker value={pin} onChange={setPinStable} />
             <label className="field">
-              รายละเอียดจุดส่ง
-              <input className="input" placeholder="เช่น หน้าตึก 81 ชั้น 1 ใส่เสื้อสีแดง" value={note} onChange={(e) => setNote(e.target.value)} />
+              {t("รายละเอียดจุดส่ง")}
+              <input className="input" placeholder={t("เช่น หน้าตึก 81 ชั้น 1 ใส่เสื้อสีแดง")} value={note} onChange={(e) => setNote(e.target.value)} />
             </label>
             <label className="field">
-              เบอร์โทร
+              {t("เบอร์โทร")}
               <input className="input" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
             </label>
           </div>
         )}
         {method === "dinein" && (
           <label className="field">
-            เลขโต๊ะ (ถ้ายังไม่ถึงร้าน ใส่เวลาที่จะไปถึง)
-            <input className="input" value={table} onChange={(e) => setTable(e.target.value)} placeholder="เช่น โต๊ะ 4 หรือ 12:30" />
+            {t("เลขโต๊ะ (ถ้ายังไม่ถึงร้าน ใส่เวลาที่จะไปถึง)")}
+            <input className="input" value={table} onChange={(e) => setTable(e.target.value)} placeholder={t("เช่น โต๊ะ 4 หรือ 12:30")} />
           </label>
         )}
         {method === "pickup" && (
           <label className="field">
-            หมายเหตุถึงร้าน (ถ้ามี)
-            <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="เช่น ไม่ใส่ผัก" />
+            {t("หมายเหตุถึงร้าน (ถ้ามี)")}
+            <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("เช่น ไม่ใส่ผัก")} />
           </label>
         )}
       </div>
       <div className="bottom-bar">
         {quoteError && <div className="error">{quoteError}</div>}
-        {quote?.next_free_at && <div className="notice">ซื้ออีก {baht(quote.next_free_at - quote.subtotal)} ส่งฟรี</div>}
+        {quote?.next_free_at && (
+          <div className="notice">
+            {t("ซื้ออีก")} {baht(quote.next_free_at - quote.subtotal)} {t("ส่งฟรี")}
+          </div>
+        )}
         <div className="row between small muted">
-          <span>ค่าอาหาร</span>
+          <span>{t("ค่าอาหาร")}</span>
           <span>{baht(quote?.subtotal ?? lines.reduce((s, l) => s + l.price * l.qty, 0))}</span>
         </div>
         {method === "delivery" && (
           <div className="row between small muted">
-            <span>ค่าส่ง</span>
-            <span>{quote ? baht(quote.delivery_fee) : "ปักหมุดก่อน"}</span>
+            <span>{t("ค่าส่ง")}</span>
+            <span>{quote ? baht(quote.delivery_fee) : t("ปักหมุดก่อน")}</span>
           </div>
         )}
         <div className="row between" style={{ fontSize: 17, fontWeight: 600 }}>
-          <span>รวม</span>
+          <span>{t("รวม")}</span>
           <span>{quote ? baht(quote.total) : "–"}</span>
         </div>
         <button className="btn primary block" disabled={!canOrder || busy} onClick={placeOrder}>
-          {busy ? "กำลังสร้างออเดอร์…" : me?.user ? "ไปจ่ายเงิน" : "เข้าสู่ระบบเพื่อสั่ง"}
+          {busy ? t("กำลังสร้างออเดอร์…") : me?.user ? t("ไปจ่ายเงิน") : t("เข้าสู่ระบบเพื่อสั่ง")}
         </button>
       </div>
     </div>

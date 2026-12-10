@@ -1,5 +1,6 @@
 import type { Env } from "../types.ts";
 import { now } from "./auth.ts";
+import { unseal } from "../lib/vault.ts";
 
 export type Refund = {
   id: string;
@@ -25,7 +26,8 @@ export async function refreshRefund(env: Env, r: Refund): Promise<Refund> {
     await closeRefund(env, r.id);
     return { ...r, status: "done", account_no: null, account_name: null, bank: null };
   }
-  return r;
+  // ข้อมูลบัญชีเก็บแบบเข้ารหัส ถอดเฉพาะตอนส่งให้ร้าน/ลูกค้าเจ้าของเรื่อง
+  return { ...r, account_no: await unseal(env, r.account_no), account_name: await unseal(env, r.account_name), bank: await unseal(env, r.bank) };
 }
 
 /** ปิดเรื่องคืนเงิน: ลบเลขบัญชีลูกค้าทิ้งตามที่ตกลงไว้ */

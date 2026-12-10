@@ -4,12 +4,17 @@ import type { AppEnv, Order, Shop } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { computeDeliveryFee, parseDeliveryConfig, roadDistanceKm } from "../lib/delivery-fee.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
-import { deliverySummary, imageUrl, publicShop } from "../services/shops.ts";
-import { CUSTOMER_CAN_COMPLETE, countCleanOrder, loadOrderItems, orderCode, orderView, pickupCode, refreshExpiry } from "../services/orders.ts";
+import { deliverySummary, imageUrl, openShop, publicShop } from "../services/shops.ts";
+import { CUSTOMER_CAN_COMPLETE, countCleanOrder, loadOrderFor, loadOrderItems, orderCode, orderView, pickupCode } from "../services/orders.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
+import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
+import { seal, unseal } from "../lib/vault.ts";
 import { getSlip, maxSlipBytes, putSlip } from "../services/storage.ts";
 import { parseOptions, priceSelection } from "../lib/menu-options.ts";
 import { sponsoredShopIds } from "../services/ads.ts";
+import { isShopOpen } from "../../shared/hours.ts";
+import { notify } from "../services/notify.ts";
+import { rateLimit } from "../services/ratelimit.ts";
 import { refreshRefund, refundForCustomer, closeRefund, type Refund } from "../services/refunds.ts";
 
 const customer = new Hono<AppEnv>();
@@ -18,7 +23,7 @@ const customer = new Hono<AppEnv>();
 customer.get("/shops", async (c) => {
   // ร้านที่ค้างค่าแพลตฟอร์มเกินกำหนดไม่แสดงในรายการ (เข้าลิงก์ร้านตรงยังได้)
   const [{ results }, sponsored] = await Promise.all([
-    c.env.DB.prepare("SELECT * FROM shops WHERE status = 'approved' AND fee_overdue = 0 ORDER BY is_open DESC, name").all<Shop>(),
+    c.env.DB.prepare("SELECT * FROM shops WHERE status = 'approved' AND fee_overdue = 0 ORDER BY name").all<Shop>(),
     sponsoredShopIds(c.env),
   ]);
   return c.json({
@@ -72,9 +77,10 @@ type CartInput = {
 };
 
 async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput) {
-  const shop = await c.env.DB.prepare("SELECT * FROM shops WHERE id = ? AND status = 'approved'").bind(input.shopId).first<Shop>();
-  if (!shop) return { error: "ไม่พบร้าน" } as const;
-  if (!shop.is_open) return { error: "ร้านปิดอยู่ตอนนี้" } as const;
+  const raw = await c.env.DB.prepare("SELECT * FROM shops WHERE id = ? AND status = 'approved'").bind(input.shopId).first<Shop>();
+  if (!raw) return { error: "ไม่พบร้าน" } as const;
+  const shop = await openShop(c.env, raw);
+  if (!isShopOpen(shop, now())) return { error: "ร้านปิดอยู่ตอนนี้" } as const;
   const methodOk = { pickup: shop.accept_pickup, delivery: shop.accept_delivery, dinein: shop.accept_dinein }[input.method];
   if (!methodOk) return { error: "ร้านไม่ได้เปิดรับวิธีนี้" } as const;
   const lines = (input.items ?? []).filter((l) => Number.isInteger(l.qty) && l.qty > 0 && l.qty <= 50);
@@ -95,7 +101,8 @@ async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput) {
     const sel = priceSelection(parseOptions(m.options), Array.isArray(l.choices) ? l.choices.slice(0, 40).map(String) : []);
     if ("error" in sel) return { error: `${m.name}: ${sel.error}` } as const;
     const note = typeof l.note === "string" ? l.note.trim().slice(0, 100) || null : null;
-    priced.push({ id: m.id, name: m.name, available: m.available, price: m.price + sel.extra, qty: l.qty, options_text: sel.text, note });
+    const choices = Array.isArray(l.choices) ? l.choices.slice(0, 40).map(String).sort() : [];
+    priced.push({ id: m.id, name: m.name, available: m.available, price: m.price + sel.extra, qty: l.qty, options_text: sel.text, note, choices });
   }
   const subtotal = priced.reduce((s, l) => s + l.price * l.qty, 0);
 
@@ -136,7 +143,7 @@ customer.post("/quote", async (c) => {
   });
 });
 
-customer.post("/orders", requireUser, async (c) => {
+customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => {
   const user = c.var.user!;
   const input = await c.req.json<CartInput>();
   const r = await priceCart(c, input);
@@ -169,22 +176,15 @@ customer.post("/orders", requireUser, async (c) => {
       r.distanceM,
       input.method === "dinein" ? (input.tableLabel ?? "").slice(0, 20) || null : null,
       input.method === "pickup" ? pickupCode() : null,
-      promptPayPayload(r.shop.promptpay_id, r.total),
+      await seal(c.env, promptPayPayload(r.shop.promptpay_id, r.total)),
       t + ttl,
       t,
       t
     ),
     ...r.priced.map((l) =>
-      c.env.DB.prepare("INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_text, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
-        newId(),
-        id,
-        l.id,
-        l.name,
-        l.price,
-        l.qty,
-        l.options_text,
-        l.note
-      )
+      c.env.DB.prepare(
+        "INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_text, note, choices) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(newId(), id, l.id, l.name, l.price, l.qty, l.options_text, l.note, l.choices.length ? JSON.stringify(l.choices) : null)
     ),
   ];
   await c.env.DB.batch(stmts);
@@ -192,21 +192,6 @@ customer.post("/orders", requireUser, async (c) => {
 });
 
 // ---------- ออเดอร์ของลูกค้า ----------
-async function loadOrderFor(
-  c: { env: AppEnv["Bindings"]; var: { user: AppEnv["Variables"]["user"] } },
-  id: string
-): Promise<{ order: Order; shop: Shop; role: "customer" | "shop" | "admin" } | null> {
-  const user = c.var.user;
-  if (!user) return null;
-  const order = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(id).first<Order>();
-  if (!order) return null;
-  const shop = await c.env.DB.prepare("SELECT * FROM shops WHERE id = ?").bind(order.shop_id).first<Shop>();
-  if (!shop) return null;
-  const role = order.customer_id === user.id ? "customer" : shop.owner_id === user.id ? "shop" : user.role === "admin" ? "admin" : null;
-  if (!role) return null;
-  return { order: await refreshExpiry(c.env, order), shop, role };
-}
-
 customer.get("/orders", requireUser, async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT o.*, s.name AS shop_name FROM orders o JOIN shops s ON s.id = o.shop_id
@@ -228,7 +213,15 @@ customer.get("/orders/:id", requireUser, async (c) => {
     refund,
     items: await loadOrderItems(c.env, order.id),
     shop: { id: shop.id, name: shop.name, phone: shop.phone, promptpay_name: shop.promptpay_name },
-    promptpay_hint: shop.promptpay_id.replace(/\D/g, "").replace(/^(\d*)(\d{4})$/, (_m: string, a: string, b: string) => "x".repeat(a.length) + b),
+    chat_unread:
+      (
+        await c.env.DB.prepare("SELECT COUNT(*) n FROM order_messages WHERE order_id = ? AND sender = 'shop' AND created_at > ?")
+          .bind(order.id, order.chat_seen_customer ?? 0)
+          .first<{ n: number }>()
+      )?.n ?? 0,
+    promptpay_hint: ((await unseal(c.env, shop.promptpay_id)) ?? "")
+      .replace(/\D/g, "")
+      .replace(/^(\d*)(\d{4})$/, (_m: string, a: string, b: string) => "x".repeat(a.length) + b),
   });
 });
 
@@ -236,11 +229,11 @@ customer.get("/orders/:id/qr.svg", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.text("not found", 404);
   if (found.order.status !== "pending_payment") return c.text("QR หมดอายุ", 410);
-  const svg = renderSVG(found.order.qr_payload, { ecc: "M", border: 2 });
+  const svg = renderSVG((await unseal(c.env, found.order.qr_payload))!, { ecc: "M", border: 2 });
   return c.body(svg, 200, { "Content-Type": "image/svg+xml", "Cache-Control": "private, no-store" });
 });
 
-customer.post("/orders/:id/slip", requireUser, async (c) => {
+customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const { order } = found;
@@ -258,37 +251,38 @@ customer.post("/orders/:id/slip", requireUser, async (c) => {
   const slipQr = qrText ? parseSlipQr(qrText) : null;
 
   // กันสลิปซ้ำ: เลขอ้างอิงจาก QR หรือรูปเดิมเป๊ะ
-  const dup = await c.env.DB.prepare("SELECT order_id FROM slip_refs WHERE trans_ref = ? OR image_hash = ? LIMIT 1")
-    .bind(slipQr?.transRef ?? `img:${hash}`, hash)
-    .first<{ order_id: string }>();
-  if (dup && dup.order_id !== order.id) return c.json({ error: "สลิปนี้ถูกใช้กับออเดอร์อื่นแล้ว" }, 409);
+  const refKeys = await slipRefKeys(c.env, slipQr?.transRef ?? null, hash);
+  const owner = await findSlipOwner(c.env, refKeys);
+  if (owner && owner !== order.id) return c.json({ error: "สลิปนี้ถูกใช้กับออเดอร์อื่นแล้ว" }, 409);
 
   const t = now();
   const ext = file.type.split("/")[1];
-  const key = `slips/${order.id}/${hash}.${ext}`;
+  const key = `slips/${order.id}/${refKeys.img.replace(/^h:/, "").slice(0, 24)}.${ext}`;
   await putSlip(c.env, key, buf, file.type);
 
   const check = {
     qr_read: Boolean(slipQr),
     bank_code: slipQr?.bankCode ?? null,
-    trans_ref: slipQr?.transRef ?? null,
     uploaded_after_qr_expiry: t > order.qr_expires_at,
     minutes_since_order: Math.round((t - order.created_at) / 60),
     // ระยะแรก: ตรวจยอด/เวลาโอน/ชื่อผู้รับจากรูปยังไม่ได้ (รอ OCR) ร้านต้องยืนยันเอง
     needs_shop_confirm: true,
   };
   await c.env.DB.batch([
-    c.env.DB.prepare("INSERT OR REPLACE INTO slip_refs (trans_ref, order_id, image_hash, created_at) VALUES (?, ?, ?, ?)").bind(
-      slipQr?.transRef ?? `img:${hash}`,
-      order.id,
-      hash,
-      t
-    ),
+    saveSlipRef(c.env, refKeys, order.id, t),
     c.env.DB.prepare(
       `UPDATE orders SET status = 'slip_review', slip_key = ?, slip_trans_ref = ?, slip_bank = ?, slip_uploaded_at = ?,
        slip_check = ?, updated_at = ? WHERE id = ?`
-    ).bind(key, slipQr?.transRef ?? null, slipQr?.bankCode ?? null, t, JSON.stringify(check), t, order.id),
+    ).bind(key, await seal(c.env, slipQr?.transRef ?? null), slipQr?.bankCode ?? null, t, JSON.stringify(check), t, order.id),
   ]);
+  c.executionCtx.waitUntil(
+    notify(c.env, found.shop.owner_id, {
+      kind: "order_new",
+      title: [`ออเดอร์ใหม่ #${order.code} 🔔`, `New order #${order.code} 🔔`],
+      body: [`รอตรวจสลิป ${(order.total / 100).toLocaleString("th-TH")}฿`, `Slip to check · ${(order.total / 100).toLocaleString("en-US")}฿`],
+      url: "/shop",
+    })
+  );
   return c.json({ ok: true, check });
 });
 
@@ -347,7 +341,7 @@ customer.post("/orders/:id/refund-info", requireUser, async (c) => {
     `UPDATE refunds SET status = 'awaiting_transfer', channel = ?, account_no = ?, account_name = ?, bank = ?,
      deadline_at = ?, updated_at = ? WHERE id = ?`
   )
-    .bind(channel, accountNo, accountName, bank, t + 24 * 3600, t, r.id)
+    .bind(channel, await seal(c.env, accountNo), await seal(c.env, accountName), await seal(c.env, bank), t + 24 * 3600, t, r.id)
     .run();
   return c.json({ ok: true });
 });

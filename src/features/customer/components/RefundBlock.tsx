@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api, baht } from "@/lib/api.ts";
 import { ErrorBox } from "@/components/ui.tsx";
+import { t } from "@/lib/i18n.ts";
 
 export type CustomerRefund = {
   id: string;
@@ -50,10 +51,12 @@ export default function RefundBlock({ orderId, refund, onChange }: { orderId: st
   const header = (
     <div className="card stack" style={{ background: "var(--bad-bg)", border: 0, gap: 4 }}>
       <span style={{ color: "var(--bad)" }}>{refund.reason}</span>
-      <strong style={{ fontSize: 26, color: "#7f1d1d" }}>คืน {baht(refund.amount)}</strong>
+      <strong style={{ fontSize: 26, color: "#7f1d1d" }}>
+        {t("คืน")} {baht(refund.amount)}
+      </strong>
       {refund.status === "awaiting_transfer" && (
         <span className="small" style={{ color: "var(--bad)" }}>
-          ร้านต้องโอนคืนภายใน {hoursLeft(refund.deadline_at)} ชม.
+          {t("ร้านต้องโอนคืนภายใน")} {hoursLeft(refund.deadline_at)} {t("ชม.")}
         </span>
       )}
     </div>
@@ -63,7 +66,7 @@ export default function RefundBlock({ orderId, refund, onChange }: { orderId: st
     return (
       <form className="stack" onSubmit={submit}>
         {header}
-        <h2>รับเงินคืนทางไหน</h2>
+        <h2>{t("รับเงินคืนทางไหน")}</h2>
         <div className="row">
           {(["promptpay", "bank"] as const).map((ch) => (
             <button
@@ -74,34 +77,36 @@ export default function RefundBlock({ orderId, refund, onChange }: { orderId: st
               aria-pressed={channel === ch}
               onClick={() => setChannel(ch)}
             >
-              {ch === "promptpay" ? "พร้อมเพย์" : "บัญชีธนาคาร"}
+              {ch === "promptpay" ? t("พร้อมเพย์") : t("บัญชีธนาคาร")}
             </button>
           ))}
         </div>
         {channel === "bank" && (
           <label className="field">
-            ธนาคาร
+            {t("ธนาคาร")}
             <select className="input" value={bank} onChange={(e) => setBank(e.target.value)}>
               {BANKS.map((b) => (
-                <option key={b}>{b}</option>
+                <option key={b} value={b}>
+                  {t(b)}
+                </option>
               ))}
             </select>
           </label>
         )}
         <label className="field">
-          {channel === "promptpay" ? "เบอร์โทรหรือเลขบัตรที่ผูกพร้อมเพย์" : "เลขบัญชี"}
+          {channel === "promptpay" ? t("เบอร์โทรหรือเลขบัตรที่ผูกพร้อมเพย์") : t("เลขบัญชี")}
           <input className="input" required inputMode="numeric" value={accountNo} onChange={(e) => setAccountNo(e.target.value)} />
         </label>
         <label className="field">
-          ชื่อบัญชี
-          <input className="input" required value={accountName} onChange={(e) => setAccountName(e.target.value)} placeholder="ชื่อ-นามสกุล ตามบัญชี" />
+          {t("ชื่อบัญชี")}
+          <input className="input" required value={accountName} onChange={(e) => setAccountName(e.target.value)} placeholder={t("ชื่อ-นามสกุล ตามบัญชี")} />
         </label>
         <div className="card soft small" style={{ color: "var(--ink-2)" }}>
-          ร้านเห็นข้อมูลนี้เฉพาะตอนโอนคืนออเดอร์นี้ และระบบลบทิ้งเมื่อปิดเรื่อง
+          {t("ร้านเห็นข้อมูลนี้เฉพาะตอนโอนคืนออเดอร์นี้ และระบบลบทิ้งเมื่อปิดเรื่อง")}
         </div>
         <ErrorBox message={error} />
         <button className="btn primary block" disabled={busy}>
-          ส่งข้อมูลให้ร้าน
+          {t("ส่งข้อมูลให้ร้าน")}
         </button>
       </form>
     );
@@ -111,7 +116,7 @@ export default function RefundBlock({ orderId, refund, onChange }: { orderId: st
       <div className="stack">
         {header}
         <div className="card small">
-          ส่งข้อมูลแล้ว: {refund.channel === "bank" ? "บัญชีธนาคาร" : "พร้อมเพย์"} {refund.account_hint} · รอร้านโอนและแนบสลิป
+          {t("ส่งข้อมูลแล้ว:")} {refund.channel === "bank" ? t("บัญชีธนาคาร") : t("พร้อมเพย์")} {refund.account_hint} {t("· รอร้านโอนและแนบสลิป")}
         </div>
       </div>
     );
@@ -120,20 +125,20 @@ export default function RefundBlock({ orderId, refund, onChange }: { orderId: st
     return (
       <div className="stack">
         {header}
-        <strong>ร้านโอนคืนแล้ว เช็กในแอปธนาคารของคุณ</strong>
-        {refund.has_slip && <img className="slip-img" src={`/api/orders/${orderId}/refund-slip`} alt="สลิปโอนคืนจากร้าน" />}
+        <strong>{t("ร้านโอนคืนแล้ว เช็กในแอปธนาคารของคุณ")}</strong>
+        {refund.has_slip && <img className="slip-img" src={`/api/orders/${orderId}/refund-slip`} alt={t("สลิปโอนคืนจากร้าน")} />}
         <ErrorBox message={error} />
         <button className="btn primary block" disabled={busy} onClick={() => run(() => api(`/orders/${orderId}/refund-received`, { method: "POST" }))}>
-          ได้รับเงินคืนแล้ว
+          {t("ได้รับเงินคืนแล้ว")}
         </button>
         <button
           className="btn danger"
           disabled={busy}
-          onClick={() => confirm("แจ้งแอดมินว่ายังไม่ได้รับเงินคืน?") && run(() => api(`/orders/${orderId}/refund-not-received`, { method: "POST" }))}
+          onClick={() => confirm(t("แจ้งแอดมินว่ายังไม่ได้รับเงินคืน?")) && run(() => api(`/orders/${orderId}/refund-not-received`, { method: "POST" }))}
         >
-          ยังไม่ได้รับเงิน
+          {t("ยังไม่ได้รับเงิน")}
         </button>
-        <span className="small muted">ถ้าไม่กดภายใน 3 วัน ระบบจะปิดเรื่องให้อัตโนมัติ</span>
+        <span className="small muted">{t("ถ้าไม่กดภายใน 3 วัน ระบบจะปิดเรื่องให้อัตโนมัติ")}</span>
       </div>
     );
 
@@ -141,7 +146,7 @@ export default function RefundBlock({ orderId, refund, onChange }: { orderId: st
     <div className="stack">
       {header}
       <div className={`badge ${refund.status === "done" ? "ok" : "warn"}`} style={{ alignSelf: "flex-start" }}>
-        {refund.status === "done" ? "คืนเงินเรียบร้อย" : "แอดมินกำลังตรวจสอบเรื่องคืนเงิน"}
+        {refund.status === "done" ? t("คืนเงินเรียบร้อย") : t("แอดมินกำลังตรวจสอบเรื่องคืนเงิน")}
       </div>
     </div>
   );

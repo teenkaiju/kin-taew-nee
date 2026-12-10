@@ -2,9 +2,14 @@ import type { Context } from "hono";
 import type { AppEnv, Env } from "../types.ts";
 import { sha256Hex } from "../lib/slip-qr.ts";
 import { now } from "./auth.ts";
+import { sealBytes, unsealBytes } from "../lib/vault.ts";
+
+/** รูปสาธารณะ (ร้าน/เมนู/แบนเนอร์) ไม่เข้ารหัส — สลิปและไฟล์อื่นเข้ารหัสทั้งหมด */
+const isPublic = (key: string) => key.startsWith("images/");
 
 /** เก็บรูปสลิป: ใช้ R2 ถ้ามี binding SLIPS ไม่งั้นเก็บใน D1 (ตาราง slip_blobs) */
-export async function putSlip(env: Env, key: string, data: ArrayBuffer, contentType: string) {
+export async function putSlip(env: Env, key: string, plain: ArrayBuffer, contentType: string) {
+  const data = isPublic(key) ? plain : await sealBytes(env, plain);
   if (env.SLIPS) {
     await env.SLIPS.put(key, data, { httpMetadata: { contentType } });
     return;
@@ -15,14 +20,18 @@ export async function putSlip(env: Env, key: string, data: ArrayBuffer, contentT
 export async function getSlip(env: Env, key: string): Promise<{ body: ReadableStream | ArrayBuffer; contentType: string } | null> {
   if (env.SLIPS) {
     const obj = await env.SLIPS.get(key);
-    if (obj) return { body: obj.body, contentType: obj.httpMetadata?.contentType ?? "image/jpeg" };
+    if (obj)
+      return {
+        body: isPublic(key) ? obj.body : await unsealBytes(env, await obj.arrayBuffer()),
+        contentType: obj.httpMetadata?.contentType ?? "image/jpeg",
+      };
   }
   const row = await env.DB.prepare("SELECT content_type, data FROM slip_blobs WHERE key = ?")
     .bind(key)
     .first<{ content_type: string; data: number[] | ArrayBuffer }>();
   if (!row) return null;
   const data = row.data instanceof ArrayBuffer ? row.data : new Uint8Array(row.data).buffer;
-  return { body: data, contentType: row.content_type };
+  return { body: isPublic(key) ? data : await unsealBytes(env, data), contentType: row.content_type };
 }
 
 /** ขนาดรูปสูงสุดที่รับ (D1 จำกัดขนาดแถว) */
