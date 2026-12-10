@@ -424,3 +424,165 @@
   height: 100%;
   object-fit: cover;
 }
+
+/* ---------- คิวรวม / นัดรับ / ร้านโปรด ---------- */
+.shop-card-wrap {
+  position: relative;
+}
+.shop-card-wrap .shop-card {
+  padding-right: 48px;
+}
+.fav-btn {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: #9ca3af;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.fav-btn.on,
+.fav-inline.on {
+  color: var(--brand);
+}
+.fav-inline {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: #fff;
+  color: #9ca3af;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.queue-tag {
+  align-self: flex-start;
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.queue-tag.free {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.queue-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: var(--brand-tint);
+  border: 1px solid #fed7aa;
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.queue-card .n {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--brand-dark);
+}
+.queue-hero {
+  background: var(--brand);
+  color: #fff;
+  border-radius: 18px;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+.queue-hero .no {
+  font-size: 64px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 2px;
+}
+.queue-hero .calling {
+  margin-top: 6px;
+  font-size: 13px;
+  background: rgba(255, 255, 255, 0.18);
+  padding: 3px 12px;
+  border-radius: 999px;
+}
+.slot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+.slot-btn {
+  min-height: 52px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.slot-btn.on {
+  border: 2px solid var(--brand);
+  background: var(--brand-tint);
+  color: var(--brand-dark);
+  font-weight: 600;
+}
+.slot-btn:disabled {
+  background: var(--bg-soft);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.walkin-menu {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+.walkin-item {
+  position: relative;
+  min-height: 60px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #fff;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  text-align: left;
+  cursor: pointer;
+}
+.walkin-item.on {
+  border: 2px solid var(--brand);
+  background: var(--brand-tint);
+}
+.walkin-item:disabled {
+  background: var(--bg-soft);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.walkin-item .qty {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.q-no {
+  font-weight: 700;
+  color: var(--brand-dark);
+}

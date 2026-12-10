@@ -16,6 +16,7 @@ import { currentSlot, isShopOpen, parseHours, slotCloseAt } from "../../shared/h
 import { notify, statusNote } from "../services/notify.ts";
 import { shortName } from "./engage.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
+import { QUEUE_LAST, bumpQueue } from "../services/queue.ts";
 
 const shop = new Hono<AppEnv>();
 shop.use("*", requireUser);
@@ -106,6 +107,8 @@ shop.patch("/", async (c) => {
   for (const k of ["accept_pickup", "accept_delivery", "accept_dinein"]) if (k in b) set(k, b[k] ? 1 : 0);
   if ("cuisine" in b) set("cuisine", isCuisine(b.cuisine) ? b.cuisine : null);
   if ("prep_minutes" in b) set("prep_minutes", Math.min(120, Math.max(1, Math.round(Number(b.prep_minutes) || 15))));
+  if ("queue_minutes" in b) set("queue_minutes", Math.min(30, Math.max(1, Math.round(Number(b.queue_minutes) || 3))));
+  if ("slot_capacity" in b) set("slot_capacity", Math.min(50, Math.max(0, Math.round(Number(b.slot_capacity) || 0))));
   if ("delivery_config" in b) set("delivery_config", JSON.stringify(parseDeliveryConfig(JSON.stringify(b.delivery_config))));
   if (!sets.length) return c.json({ shop: shopView(s) });
   await c.env.DB.prepare(`UPDATE shops SET ${sets.join(", ")} WHERE id = ?`)
@@ -291,7 +294,14 @@ shop.get("/orders", async (c) => {
   )
     .bind(today.getTime() / 1000 - 7 * 3600, monthStart(), today.getTime() / 1000 - 7 * 3600, s.id)
     .first<{ today: number; month_completed: number; sales_today: number }>();
+  const { results: walkins } = await c.env.DB.prepare(
+    `SELECT id, queue_no, dine_in, items, total, note, status, created_at, updated_at FROM walkin_tickets
+     WHERE shop_id = ? AND (status IN ('waiting','ready') OR (status = 'done' AND updated_at > ?)) ORDER BY queue_no`
+  )
+    .bind(s.id, now() - 6 * 3600)
+    .all<WalkinRow>();
   return c.json({
+    walkins: walkins.map(walkinView),
     orders: results.map((o) => ({
       ...orderView(o),
       customer_name: o.customer_name,
@@ -327,6 +337,85 @@ shop.get("/badges", async (c) => {
     .bind(s.id)
     .first<{ new_orders: number; chat_unread: number }>();
   return c.json({ new_orders: r?.new_orders ?? 0, chat_unread: r?.chat_unread ?? 0 });
+});
+
+// ---------- คิวลูกค้าหน้าร้าน (ร้านออกคิวเอง จ่ายที่ร้าน ระบบไม่เกี่ยวกับเงิน) ----------
+type WalkinRow = {
+  id: string;
+  queue_no: number;
+  dine_in: number;
+  items: string;
+  total: number;
+  note: string | null;
+  status: "waiting" | "ready" | "done" | "cancelled";
+  created_at: number;
+  updated_at: number;
+};
+
+function walkinView(w: WalkinRow) {
+  let items: { name: string; qty: number }[] = [];
+  try {
+    items = JSON.parse(w.items);
+  } catch {
+    items = [];
+  }
+  return { ...w, dine_in: Boolean(w.dine_in), items };
+}
+
+shop.post("/walkins", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const b = await c.req.json<Record<string, unknown>>();
+  const lines = (Array.isArray(b.items) ? b.items : [])
+    .map((l: any) => ({ id: String(l?.id ?? ""), qty: Math.round(Number(l?.qty)) }))
+    .filter((l) => l.id && Number.isInteger(l.qty) && l.qty > 0 && l.qty <= 50)
+    .slice(0, 30);
+  if (!lines.length) return c.json({ error: "เลือกเมนูอย่างน้อย 1 รายการ" }, 400);
+  const { results: menu } = await c.env.DB.prepare(
+    `SELECT id, name, price FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL AND id IN (${lines.map(() => "?").join(",")})`
+  )
+    .bind(s.id, ...lines.map((l) => l.id))
+    .all<{ id: string; name: string; price: number }>();
+  const byId = new Map(menu.map((m) => [m.id, m]));
+  const items = lines.flatMap((l) => (byId.has(l.id) ? [{ name: byId.get(l.id)!.name, qty: l.qty, price: byId.get(l.id)!.price }] : []));
+  if (!items.length) return c.json({ error: "ไม่พบเมนูที่เลือก" }, 400);
+  const total = items.reduce((sum, i) => sum + i.price * i.qty, 0);
+  const id = newId();
+  const t = now();
+  await c.env.DB.batch([
+    bumpQueue(c.env, s.id, t),
+    c.env.DB.prepare(
+      `INSERT INTO walkin_tickets (id, shop_id, queue_no, dine_in, items, total, note, status, created_at, updated_at)
+       VALUES (?, ?, ${QUEUE_LAST}, ?, ?, ?, ?, 'waiting', ?, ?)`
+    ).bind(id, s.id, s.id, bkkDay(t), b.dine_in ? 1 : 0, JSON.stringify(items.map(({ name, qty }) => ({ name, qty }))), total, str(b.note, 100) || null, t, t),
+  ]);
+  const row = await c.env.DB.prepare("SELECT * FROM walkin_tickets WHERE id = ?").bind(id).first<WalkinRow>();
+  return c.json({ walkin: row ? walkinView(row) : null });
+});
+
+// waiting → ready (เรียกคิว) → done (ลูกค้ารับแล้ว)
+shop.post("/walkins/:id/advance", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const w = await c.env.DB.prepare("SELECT status FROM walkin_tickets WHERE id = ? AND shop_id = ?").bind(c.req.param("id"), s.id).first<{ status: string }>();
+  if (!w) return c.json({ error: "ไม่พบคิว" }, 404);
+  const next = w.status === "waiting" ? "ready" : w.status === "ready" ? "done" : null;
+  if (!next) return c.json({ error: "ไปขั้นต่อไปไม่ได้" }, 409);
+  await c.env.DB.prepare("UPDATE walkin_tickets SET status = ?, updated_at = ? WHERE id = ? AND status = ?")
+    .bind(next, now(), c.req.param("id"), w.status)
+    .run();
+  return c.json({ ok: true, status: next });
+});
+
+shop.post("/walkins/:id/cancel", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const r = await c.env.DB.prepare(
+    "UPDATE walkin_tickets SET status = 'cancelled', updated_at = ? WHERE id = ? AND shop_id = ? AND status IN ('waiting','ready')"
+  )
+    .bind(now(), c.req.param("id"), s.id)
+    .run();
+  return r.meta.changes ? c.json({ ok: true }) : c.json({ error: "ยกเลิกคิวนี้ไม่ได้" }, 409);
 });
 
 function monthStart(): number {

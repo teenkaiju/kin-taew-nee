@@ -24,6 +24,8 @@ export default function SettingsPage({ shop, onSaved }: { shop: MyShop; onSaved:
     promptpay_id: shop.promptpay_id,
     promptpay_name: shop.promptpay_name,
     prep_minutes: String(shop.prep_minutes),
+    queue_minutes: String(shop.queue_minutes ?? 3),
+    slot_capacity: String(shop.slot_capacity ?? 0),
     cuisine: shop.cuisine ?? "",
   });
   const [methods, setMethods] = useState({
@@ -100,7 +102,16 @@ export default function SettingsPage({ shop, onSaved }: { shop: MyShop; onSaved:
       if (methods.accept_delivery && !config.fee_tiers.length) throw new Error(t("เปิดร้านส่งต้องมีค่าส่งอย่างน้อย 1 ขั้น"));
       const r = await api<{ shop: MyShop }>("/shop", {
         method: "PATCH",
-        json: { ...info, prep_minutes: Number(info.prep_minutes), ...methods, ...(pin ?? {}), delivery_config: config, hours },
+        json: {
+          ...info,
+          prep_minutes: Number(info.prep_minutes),
+          queue_minutes: Number(info.queue_minutes),
+          slot_capacity: Number(info.slot_capacity),
+          ...methods,
+          ...(pin ?? {}),
+          delivery_config: config,
+          hours,
+        },
       });
       onSaved(r.shop);
       setSaved(true);
@@ -186,6 +197,13 @@ export default function SettingsPage({ shop, onSaved }: { shop: MyShop; onSaved:
             <MapPicker value={pin} onChange={setPin} height={220} />
           </section>
           <HoursEditor value={hours} onChange={setHours} />
+          <section className="card stack">
+            <h2>{t("คิวและนัดเวลารับ")}</h2>
+            {field("queue_minutes", t("นาทีต่อออเดอร์ (ใช้ประมาณเวลารอคิว)"), { type: "number", min: 1, max: 30 })}
+            <span className="small muted">{t("ลูกค้าเห็นเวลารอ = เวลาทำ + จำนวนคิวก่อนหน้า × นาทีต่อออเดอร์")}</span>
+            {field("slot_capacity", t("รับนัดได้กี่ออเดอร์ต่อช่วง 15 นาที (0 = ไม่เปิดให้นัด)"), { type: "number", min: 0, max: 50 })}
+            <span className="small muted">{t("ใช้กับรับที่ร้านเท่านั้น · ลูกค้านัดได้เฉพาะวันนี้ในเวลาเปิดร้าน")}</span>
+          </section>
           <section className="card stack" style={{ gap: 2 }}>
             <h2 style={{ marginBottom: 6 }}>{t("เปิดรับแบบไหนบ้าง")}</h2>
             {(

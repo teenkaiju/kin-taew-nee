@@ -9,8 +9,10 @@ import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import type { ShopDetail } from "./ShopPage.tsx";
 import { t } from "@/lib/i18n.ts";
 import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
+import { slotText } from "@/lib/queue-text.ts";
 
 type Method = "pickup" | "delivery" | "dinein";
+type Slot = { at: number; left: number };
 type Quote = { subtotal: number; delivery_fee: number; total: number; distance_m: number | null; next_free_at: number | null };
 
 export default function CheckoutPage({ shopId }: { shopId: string }) {
@@ -26,6 +28,9 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [when, setWhen] = useState<"asap" | "slot">("asap");
+  const [slots, setSlots] = useState<Slot[] | null>(null);
+  const [slotAt, setSlotAt] = useState<number | null>(null);
 
   useEffect(() => {
     api<ShopDetail>(`/shops/${shopId}`)
@@ -68,6 +73,20 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [method, pin, itemsKey, shopId]);
 
+  // นัดเวลารับ: โหลดช่วงที่ว่างเมื่อเลือก "นัดเวลารับ" (โหลดใหม่ทุกครั้งที่เปิด เพราะที่ว่างเปลี่ยนตลอด)
+  const slotsOn = method === "pickup" && !!data?.shop.pickup_slots;
+  useEffect(() => {
+    if (!slotsOn || when !== "slot") return;
+    let alive = true;
+    setSlots(null);
+    api<{ slots: Slot[] }>(`/shops/${shopId}/slots`)
+      .then((r) => alive && setSlots(r.slots))
+      .catch(() => alive && setSlots([]));
+    return () => {
+      alive = false;
+    };
+  }, [slotsOn, when, shopId]);
+
   // เลื่อนแผนที่จบแต่ละครั้ง = ตั้งหมุดใหม่ (ไม่เปลี่ยนถ้าขยับไม่ถึง ~1 เมตร กันคิดราคาซ้ำ)
   const setPinStable = useCallback(
     (p: { lat: number; lng: number }) => setPin((prev) => (prev && Math.abs(prev.lat - p.lat) < 1e-5 && Math.abs(prev.lng - p.lng) < 1e-5 ? prev : p)),
@@ -81,7 +100,16 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
     try {
       const r = await api<{ id: string }>("/orders", {
         method: "POST",
-        json: { shopId, items, method, phone, note, tableLabel: table, ...(method === "delivery" ? pin : {}) },
+        json: {
+          shopId,
+          items,
+          method,
+          phone,
+          note,
+          tableLabel: table,
+          ...(method === "delivery" ? pin : {}),
+          ...(slotsOn && when === "slot" && slotAt ? { pickupAt: slotAt } : {}),
+        },
       });
       setCart({});
       navigate(`/o/${r.id}`, true);
@@ -101,7 +129,12 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
         { id: "dinein", label: t("กินที่ร้าน"), sub: t("บอกเลขโต๊ะ หรือเวลาที่จะไปถึง"), on: shop.methods.dinein },
       ]
     : [];
-  const canOrder = !!quote && !!method && lines.length > 0 && (method !== "delivery" || (!!pin && phone.replace(/\D/g, "").length >= 9));
+  const canOrder =
+    !!quote &&
+    !!method &&
+    lines.length > 0 &&
+    (method !== "delivery" || (!!pin && phone.replace(/\D/g, "").length >= 9)) &&
+    (!slotsOn || when === "asap" || slotAt != null);
 
   return (
     <div className="phone">
@@ -179,6 +212,41 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
             {t("เลขโต๊ะ (ถ้ายังไม่ถึงร้าน ใส่เวลาที่จะไปถึง)")}
             <input className="input" value={table} onChange={(e) => setTable(e.target.value)} placeholder={t("เช่น โต๊ะ 4 หรือ 12:30")} />
           </label>
+        )}
+        {slotsOn && (
+          <div className="stack">
+            <h2>{t("รับเมื่อไหร่")}</h2>
+            <div className="seg-tabs" role="tablist" aria-label={t("รับเมื่อไหร่")}>
+              <button role="tab" aria-selected={when === "asap"} className={when === "asap" ? "on" : ""} onClick={() => setWhen("asap")}>
+                {t("รับเร็วที่สุด")}
+              </button>
+              <button role="tab" aria-selected={when === "slot"} className={when === "slot" ? "on" : ""} onClick={() => setWhen("slot")}>
+                {t("นัดเวลารับ")}
+              </button>
+            </div>
+            {when === "slot" &&
+              (!slots ? (
+                <Loading />
+              ) : slots.length === 0 ? (
+                <div className="small muted">{t("วันนี้ไม่มีช่วงนัดรับที่ว่างแล้ว")}</div>
+              ) : (
+                <div className="slot-grid" role="radiogroup" aria-label={t("เลือกช่วงเวลานัดรับ")}>
+                  {slots.map((sl) => (
+                    <button
+                      key={sl.at}
+                      role="radio"
+                      aria-checked={slotAt === sl.at}
+                      className={`slot-btn${slotAt === sl.at ? " on" : ""}`}
+                      disabled={sl.left <= 0}
+                      onClick={() => setSlotAt(sl.at)}
+                    >
+                      <span>{slotText(sl.at)}</span>
+                      <span className="small">{sl.left <= 0 ? t("เต็มแล้ว") : t("เหลือ {n} ที่", { n: sl.left })}</span>
+                    </button>
+                  ))}
+                </div>
+              ))}
+          </div>
         )}
         {method === "pickup" && (
           <label className="field">

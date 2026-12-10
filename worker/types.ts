@@ -40,6 +40,10 @@ export type Shop = {
   rating_count?: number;
   image_key?: string | null;
   cuisine?: string | null;
+  /** นาทีต่อออเดอร์ ใช้ประมาณเวลารอคิว */
+  queue_minutes?: number;
+  /** ออเดอร์นัดรับได้ต่อช่วง 15 นาที (0 = ไม่เปิดให้นัด) */
+  slot_capacity?: number;
   id: string;
   owner_id: string;
   name: string;
@@ -88,6 +92,10 @@ export type Order = {
   reject_reason: string | null;
   chat_seen_customer?: number;
   chat_seen_shop?: number;
+  /** เลขคิวรายวัน (ได้ตอนแนบสลิป) */
+  queue_no?: number | null;
+  /** นัดรับ: เวลาเริ่มช่วง 15 นาที (unix) · null = รับเร็วที่สุด */
+  pickup_at?: number | null;
   created_at: number;
   updated_at: number;
 };
