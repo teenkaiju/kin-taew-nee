@@ -21,7 +21,6 @@
   "dependencies": {
     "hono": "^5.0.0",
     "jsqr": "^1.4.0",
-    "lucide-react": "^0.468.0",
     "maplibre-gl": "^6.21.0",
     "preact": "^11.3.0",
     "react": "^19.3.1",
