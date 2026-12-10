@@ -1,25 +1,19 @@
-import { StrictMode, Suspense, lazy } from "react";
+import { StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/index.css";
 import { SessionProvider } from "@/app/session.tsx";
-import { match, usePath } from "@/app/router.tsx";
+import { usePath } from "@/app/router.tsx";
 import { Loading } from "@/components/ui.tsx";
 import LoginPage from "@/features/customer/pages/LoginPage.tsx";
-import HomePage from "@/features/customer/pages/HomePage.tsx";
-import ShopPage from "@/features/customer/pages/ShopPage.tsx";
-import CheckoutPage from "@/features/customer/pages/CheckoutPage.tsx";
-import OrderPage from "@/features/customer/pages/OrderPage.tsx";
-import MyOrdersPage from "@/features/customer/pages/MyOrdersPage.tsx";
 import AccountPage from "@/features/customer/pages/AccountPage.tsx";
 import LegalPage from "@/features/customer/pages/LegalPage.tsx";
 import { ErrorBoundary } from "@/components/ErrorBoundary.tsx";
 import { useLang } from "@/lib/i18n.ts";
 import { registerServiceWorker } from "@/lib/push.ts";
+// @ts-ignore
+import KinTaewNeeEcosystem from "./KinTaewNeeEcosystem.jsx";
 
 registerServiceWorker();
-
-const ShopApp = lazy(() => import("@/features/shop/ShopApp.tsx"));
-const AdminApp = lazy(() => import("@/features/admin/AdminApp.tsx"));
 
 function App() {
   const path = usePath();
@@ -32,18 +26,14 @@ function App() {
 }
 
 function Routes({ path }: { path: string }) {
-  let m;
+  // เก็บหน้า Login, บัญชีผู้ใช้ และข้อกำหนดเดิมไว้ครบถ้วน
   if (path === "/privacy") return <LegalPage kind="privacy" />;
   if (path === "/terms") return <LegalPage kind="terms" />;
   if (path === "/login") return <LoginPage />;
-  if (path === "/orders") return <MyOrdersPage />;
   if (path === "/account") return <AccountPage />;
-  if ((m = match("/s/:id/checkout", path))) return <CheckoutPage shopId={m.id} />;
-  if ((m = match("/s/:id", path))) return <ShopPage shopId={m.id} />;
-  if ((m = match("/o/:id", path))) return <OrderPage orderId={m.id} />;
-  if (path === "/shop" || path.startsWith("/shop/")) return <ShopApp path={path} />;
-  if (path === "/admin" || path.startsWith("/admin/")) return <AdminApp path={path} />;
-  return <HomePage />;
+
+  // หน้าแรก (/) แสดงระบบใหม่ กินแถวนี้ ครบทั้ง 4 บทบาท
+  return <KinTaewNeeEcosystem />;
 }
 
 createRoot(document.getElementById("root")!).render(
