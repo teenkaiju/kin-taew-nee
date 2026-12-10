@@ -313,9 +313,7 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
             <span style={{ fontWeight: 500 }}>{t("ถึงคิวคุณแล้ว")}</span>
           ) : (
             <span style={{ fontWeight: 500 }}>
-              {q.ahead
-                ? t("ก่อนหน้าคุณอีก {0} คิว · ประมาณ {1} นาที", { 0: q.ahead, 1: q.wait_min })
-                : t("คิวถัดไปคือคุณ · ประมาณ {0} นาที", { 0: q.wait_min })}
+              {q.ahead ? t("ก่อนหน้าคุณอีก {0} คิว · ประมาณ {1} นาที", { 0: q.ahead, 1: q.wait_min }) : t("คิวถัดไปคือคุณ · ประมาณ {0} นาที", { 0: q.wait_min })}
             </span>
           )}
           {q.calling != null && <span className="calling">{t("ร้านเรียกคิวล่าสุด {0}", { 0: queueLabel(q.calling) })}</span>}

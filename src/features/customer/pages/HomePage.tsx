@@ -219,9 +219,7 @@ export default function HomePage() {
                     <span className="small price">{deliveryText(s.delivery)}</span>
                   ) : (
                     <span className="small muted">
-                      {[s.methods.pickup && t("รับที่ร้าน"), s.methods.delivery && t("ร้านส่ง"), s.methods.dinein && t("กินที่ร้าน")]
-                        .filter(Boolean)
-                        .join(" · ")}
+                      {[s.methods.pickup && t("รับที่ร้าน"), s.methods.delivery && t("ร้านส่ง"), s.methods.dinein && t("กินที่ร้าน")].filter(Boolean).join(" · ")}
                     </span>
                   )}
                   {s.is_open && <span className={`queue-tag${s.queue_count ? "" : " free"}`}>{queueText(s)}</span>}

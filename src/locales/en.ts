@@ -897,8 +897,7 @@ export const EN: Record<string, string> = {
   "หมายเหตุ (ถ้ามี) เช่น ไม่เอาหนัง": "Note (optional), e.g. no skin",
   "กำลังออกคิว…": "Issuing…",
   "ออกเลขคิว · {0}": "Issue queue number · {0}",
-  "ลูกค้าหน้าร้านจ่ายที่ร้านตามปกติ ระบบแค่ใส่เข้าคิวเดียวกับออนไลน์":
-    "Walk-in customers pay at the counter as usual — this only puts them in the same queue as online orders",
+  "ลูกค้าหน้าร้านจ่ายที่ร้านตามปกติ ระบบแค่ใส่เข้าคิวเดียวกับออนไลน์": "Walk-in customers pay at the counter as usual — this only puts them in the same queue as online orders",
   ไม่มีคิวหน้าร้านที่รออยู่: "No walk-in customers waiting",
   เรียกแล้ว: "Called",
   "เสร็จ · เรียกคิว": "Done · call",
