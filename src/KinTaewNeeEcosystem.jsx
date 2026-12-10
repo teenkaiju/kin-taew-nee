@@ -1,37 +1,181 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import {
-  Store,
-  ShoppingBag,
-  ShieldCheck,
-  UserPlus,
-  QrCode,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  Clock,
-  MessageSquare,
-  Send,
-  Upload,
-  Eye,
-  Lock,
-  Search,
-  MapPin,
-  Plus,
-  Minus,
-  Trash2,
-  Power,
-  DollarSign,
-  TrendingUp,
-  FileText,
-  Sparkles,
-  ChevronRight,
-  X,
-  RefreshCw,
-  Check,
-  Image as ImageIcon,
-  ShieldAlert,
-  Utensils,
-} from 'lucide-react';
+
+const makeIcon = (paths) => ({ className = 'w-4 h-4' }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    {paths}
+  </svg>
+);
+
+const Store = makeIcon(
+  <>
+    <path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7" />
+    <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+    <path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4" />
+    <path d="M2 7h20" />
+  </>
+);
+const ShoppingBag = makeIcon(
+  <>
+    <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+    <path d="M3 6h18" />
+    <path d="M16 10a4 4 0 0 1-8 0" />
+  </>
+);
+const ShieldCheck = makeIcon(
+  <>
+    <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+    <path d="m9 12 2 2 4-4" />
+  </>
+);
+const UserPlus = makeIcon(
+  <>
+    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+    <circle cx="9" cy="7" r="4" />
+    <line x1="19" x2="19" y1="8" y2="14" />
+    <line x1="22" x2="16" y1="11" y2="11" />
+  </>
+);
+const QrCode = makeIcon(
+  <>
+    <rect width="5" height="5" x="3" y="3" rx="1" />
+    <rect width="5" height="5" x="16" y="3" rx="1" />
+    <rect width="5" height="5" x="3" y="16" rx="1" />
+    <path d="M21 16h-3a2 2 0 0 0-2 2v3" />
+    <path d="M21 21v.01" />
+    <path d="M12 7v3a2 2 0 0 1-2 2H7" />
+    <path d="M3 12h.01" />
+    <path d="M12 3h.01" />
+    <path d="M12 16v.01" />
+    <path d="M16 12h1" />
+    <path d="M21 12v.01" />
+    <path d="M12 21v-1" />
+  </>
+);
+const CheckCircle2 = makeIcon(
+  <>
+    <circle cx="12" cy="12" r="10" />
+    <path d="m9 12 2 2 4-4" />
+  </>
+);
+const AlertTriangle = makeIcon(
+  <>
+    <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+    <path d="M12 9v4" />
+    <path d="M12 17h.01" />
+  </>
+);
+const Clock = makeIcon(
+  <>
+    <circle cx="12" cy="12" r="10" />
+    <polyline points="12 6 12 12 16 14" />
+  </>
+);
+const MessageSquare = makeIcon(
+  <>
+    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+  </>
+);
+const Send = makeIcon(
+  <>
+    <path d="m22 2-7 20-4-9-9-4Z" />
+    <path d="M22 2 11 13" />
+  </>
+);
+const Upload = makeIcon(
+  <>
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="17 8 12 3 7 8" />
+    <line x1="12" x2="12" y1="3" y2="15" />
+  </>
+);
+const Eye = makeIcon(
+  <>
+    <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+    <circle cx="12" cy="12" r="3" />
+  </>
+);
+const Lock = makeIcon(
+  <>
+    <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+  </>
+);
+const Search = makeIcon(
+  <>
+    <circle cx="11" cy="11" r="8" />
+    <path d="m21 21-4.3-4.3" />
+  </>
+);
+const MapPin = makeIcon(
+  <>
+    <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+    <circle cx="12" cy="10" r="3" />
+  </>
+);
+const Plus = makeIcon(
+  <>
+    <path d="M5 12h14" />
+    <path d="M12 5v14" />
+  </>
+);
+const Minus = makeIcon(
+  <>
+    <path d="M5 12h14" />
+  </>
+);
+const Power = makeIcon(
+  <>
+    <path d="M12 2v10" />
+    <path d="M18.4 6.6a9 9 0 1 1-12.77.04" />
+  </>
+);
+const FileText = makeIcon(
+  <>
+    <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+    <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+    <path d="M10 9H8" />
+    <path d="M16 13H8" />
+    <path d="M16 17H8" />
+  </>
+);
+const Sparkles = makeIcon(
+  <>
+    <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" />
+  </>
+);
+const ChevronRight = makeIcon(
+  <>
+    <path d="m9 18 6-6-6-6" />
+  </>
+);
+const X = makeIcon(
+  <>
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </>
+);
+const ImageIcon = makeIcon(
+  <>
+    <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+    <circle cx="9" cy="9" r="2" />
+    <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+  </>
+);
+const Utensils = makeIcon(
+  <>
+    <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" />
+    <path d="M7 2v20" />
+    <path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" />
+  </>
+);
 
 // ============================================================================
 // 1. CRYPTO & EMVCo THAI PROMPTPAY QR UTILITIES (CRC-16/CCITT-FALSE)
@@ -90,7 +234,11 @@ function pseudoSha256(input) {
 function calculateTieredFee(monthlyCompletedOrders, billingMode) {
   const dailyAvg = Number((monthlyCompletedOrders / 30).toFixed(1));
   if (billingMode === 'free_beta' || monthlyCompletedOrders <= 0) {
-    return { fee: 0, dailyAvg, tierName: billingMode === 'free_beta' ? 'Free Beta (ช่วงเปิดตัว)' : 'พักร้าน (0 ออเดอร์)' };
+    return {
+      fee: 0,
+      dailyAvg,
+      tierName: billingMode === 'free_beta' ? 'Free Beta (ช่วงเปิดตัว)' : 'พักร้าน (0 ออเดอร์)',
+    };
   }
   if (dailyAvg <= 50) return { fee: 250, dailyAvg, tierName: 'Starter (1–50 ออเดอร์/วัน)' };
   if (dailyAvg <= 75) return { fee: 350, dailyAvg, tierName: 'Growth (51–75 ออเดอร์/วัน)' };
@@ -98,7 +246,6 @@ function calculateTieredFee(monthlyCompletedOrders, billingMode) {
   return { fee: 500, dailyAvg, tierName: 'Max Cap (101+ ออเดอร์/วัน)' };
 }
 
-// Deterministic SVG QR Matrix Visual (No external image dependencies)
 function QrCodeGraphic({ payload, size = 176, badge = 'PromptPay' }) {
   const cells = 21;
   const hashSeed = useMemo(() => {
@@ -131,7 +278,10 @@ function QrCodeGraphic({ payload, size = 176, badge = 'PromptPay' }) {
             if (isFinder(r, c)) {
               filled = finderFilled(r, c);
             } else {
-              const bit = ((hashSeed ^ (r * 37 + c * 17 + payload.charCodeAt((r + c) % payload.length))) >>> ((r + c) % 8)) & 1;
+              const bit =
+                ((hashSeed ^ (r * 37 + c * 17 + payload.charCodeAt((r + c) % payload.length))) >>>
+                  ((r + c) % 8)) &
+                1;
               filled = bit === 1;
             }
             return filled ? <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill="#0f172a" /> : null;
@@ -162,7 +312,7 @@ const INITIAL_STORES = [
     promptpayName: 'นางณี ใจดี',
     isOpen: true,
     status: 'approved',
-    monthlyOrders: 1860, // 62/day -> 350 THB
+    monthlyOrders: 1860,
     subscriptionStatus: 'unpaid',
     subscriptionSlip: null,
     baseMenus: [
@@ -191,7 +341,7 @@ const INITIAL_STORES = [
     promptpayName: 'นายสมชาย รักเรียน',
     isOpen: true,
     status: 'approved',
-    monthlyOrders: 1140, // 38/day -> 250 THB
+    monthlyOrders: 1140,
     subscriptionStatus: 'paid',
     subscriptionSlip: 'R2_SUB_SLIP_002',
     baseMenus: [
@@ -263,7 +413,7 @@ const INITIAL_ORDERS = [
       },
     ],
     totalAmount: 70,
-    status: 'cooking', // waiting_confirm | cooking | ready | completed | refund_pending | cancelled_refunded
+    status: 'cooking',
     slipStatus: 'verified_auto',
     transRef: '20261210114500981234',
     r2SlipKey: 'slips/store-1/ORD-101.jpg',
@@ -299,25 +449,22 @@ export function CustomerAppView({
   onUploadRefundQr,
   onPayDiffSlip,
 }) {
-  const [tab, setTab] = useState('explore'); // explore | orders
+  const [tab, setTab] = useState('explore');
   const [selectedZone, setSelectedZone] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeStoreId, setActiveStoreId] = useState(null);
 
-  // Dish Customizer Modal
   const [customizingMenu, setCustomizingMenu] = useState(null);
   const [chosenIngredients, setChosenIngredients] = useState([]);
   const [chosenToppings, setChosenToppings] = useState([]);
   const [spiceLevel, setSpiceLevel] = useState('เผ็ดปกติ');
   const [qty, setQty] = useState(1);
 
-  // Cart & Checkout Modal
   const [cart, setCart] = useState([]);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(qrTimeoutMins * 60);
   const [slipScanState, setSlipScanState] = useState({ status: 'idle', message: '', transRef: '', bank: '' });
 
-  // Order Chat Drawer
   const [chatOrderId, setChatOrderId] = useState(null);
   const [chatInput, setChatInput] = useState('');
   const [refundQrError, setRefundQrError] = useState('');
@@ -359,7 +506,7 @@ export function CustomerAppView({
     setChosenIngredients((prev) => {
       const exists = prev.some((i) => i.id === ing.id);
       if (exists) return prev.length > 1 ? prev.filter((i) => i.id !== ing.id) : prev;
-      if (prev.length >= 2) return [prev[1], ing]; // ผสมได้สูงสุด 2 วัตถุดิบหลัก
+      if (prev.length >= 2) return [prev[1], ing];
       return [...prev, ing];
     });
   };
@@ -445,7 +592,6 @@ export function CustomerAppView({
 
   return (
     <div className="max-w-md mx-auto bg-slate-50 min-h-[760px] rounded-3xl shadow-xl border border-slate-200 overflow-hidden flex flex-col">
-      {/* Header */}
       <div className="bg-gradient-to-r from-orange-500 to-amber-500 text-white p-4">
         <div className="flex items-center justify-between">
           <div>
@@ -460,7 +606,6 @@ export function CustomerAppView({
           </span>
         </div>
 
-        {/* Announcement Banner */}
         {announcement && (
           <div className="mt-3 bg-slate-900/25 backdrop-blur-sm rounded-xl px-3 py-2 text-xs flex items-center gap-2">
             <Sparkles className="w-4 h-4 shrink-0 text-amber-200" />
@@ -468,7 +613,6 @@ export function CustomerAppView({
           </div>
         )}
 
-        {/* Navigation Tabs */}
         <div className="grid grid-cols-2 gap-2 mt-3 bg-black/15 p-1 rounded-xl">
           <button
             onClick={() => {
@@ -493,11 +637,9 @@ export function CustomerAppView({
         </div>
       </div>
 
-      {/* Main Content */}
       <div className="flex-1 p-4 overflow-y-auto space-y-4">
         {tab === 'explore' && !activeStore && (
           <>
-            {/* Search & Zone Filter */}
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
               <input
@@ -525,7 +667,6 @@ export function CustomerAppView({
               ))}
             </div>
 
-            {/* Store Cards */}
             <div className="space-y-3">
               {filteredStores.map((store) => {
                 const activeQueueCount = orders.filter(
@@ -586,7 +727,6 @@ export function CustomerAppView({
           </>
         )}
 
-        {/* Store Menu & Custom Ingredient Selection */}
         {tab === 'explore' && activeStore && (
           <div className="space-y-4">
             <button
@@ -643,7 +783,6 @@ export function CustomerAppView({
           </div>
         )}
 
-        {/* Orders & Live Queue Tab */}
         {tab === 'orders' && (
           <div className="space-y-3">
             {orders.map((ord) => {
@@ -662,7 +801,6 @@ export function CustomerAppView({
                     </div>
                   </div>
 
-                  {/* Status Pill */}
                   <div className="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl text-xs">
                     <span className="text-slate-500">สถานะ:</span>
                     <span
@@ -685,7 +823,6 @@ export function CustomerAppView({
                     </span>
                   </div>
 
-                  {/* Items */}
                   <div className="space-y-1 text-xs text-slate-700">
                     {ord.items.map((it, idx) => (
                       <div key={idx} className="flex justify-between">
@@ -697,7 +834,6 @@ export function CustomerAppView({
                     ))}
                   </div>
 
-                  {/* Action Alert if Merchant sent Substitution or Refund */}
                   {(hasRefundRequest || hasPendingSub) && (
                     <div className="bg-rose-50 border border-rose-200 text-rose-700 p-2.5 rounded-xl text-xs font-medium flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -723,7 +859,6 @@ export function CustomerAppView({
         )}
       </div>
 
-      {/* Floating Cart Bar */}
       {cart.length > 0 && tab === 'explore' && (
         <div className="p-3 bg-white border-t border-slate-200">
           <button
@@ -739,7 +874,6 @@ export function CustomerAppView({
         </div>
       )}
 
-      {/* Dish Customizer Modal */}
       {customizingMenu && activeStore && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-md rounded-3xl p-5 space-y-4 max-h-[85vh] overflow-y-auto">
@@ -829,7 +963,6 @@ export function CustomerAppView({
         </div>
       )}
 
-      {/* Checkout & 4-Stage Slip Verification Modal */}
       {isCheckoutOpen && cartStore && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-md rounded-3xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
@@ -847,7 +980,6 @@ export function CustomerAppView({
               <span className="font-mono font-bold text-amber-900">{formatTime(secondsLeft)}</span>
             </div>
 
-            {/* Dynamic EMVCo QR */}
             <div className="flex flex-col items-center text-center bg-slate-50 p-4 rounded-2xl border border-slate-200">
               <QrCodeGraphic
                 payload={generatePromptPayPayload(cartStore.promptpayRaw, cartTotal)}
@@ -863,7 +995,6 @@ export function CustomerAppView({
               </div>
             </div>
 
-            {/* 4-Stage Slip Upload & Verification */}
             <div className="space-y-2">
               <div className="text-xs font-bold text-slate-800">อัปโหลดสลิปโอนเงิน (ตรวจ Mini-QR ธปท. ฟรี 0฿)</div>
               <label className="flex items-center justify-center gap-2 p-3 border-2 border-dashed border-slate-300 rounded-xl text-xs font-semibold text-slate-600 hover:border-orange-400 cursor-pointer">
@@ -877,7 +1008,6 @@ export function CustomerAppView({
                 />
               </label>
 
-              {/* Quick Simulation Buttons */}
               <div className="grid grid-cols-3 gap-1.5 pt-1">
                 <button
                   onClick={() => simulateSlipVerification('valid')}
@@ -923,7 +1053,6 @@ export function CustomerAppView({
         </div>
       )}
 
-      {/* Order-Scoped Chat & Customer QR Image Refund Modal */}
       {activeChatOrder && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-md rounded-3xl flex flex-col max-h-[88vh] overflow-hidden">
@@ -937,7 +1066,6 @@ export function CustomerAppView({
               </button>
             </div>
 
-            {/* Messages Feed */}
             <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50">
               {activeChatOrder.messages.map((m) => (
                 <div
@@ -964,7 +1092,6 @@ export function CustomerAppView({
                     >
                       <div>{m.text}</div>
 
-                      {/* Substitution Offer Card */}
                       {m.type === 'substitute_offer' && (
                         <div className="bg-amber-50 border border-amber-200 text-slate-800 p-2.5 rounded-xl space-y-2">
                           <div className="font-bold text-amber-900">
@@ -1033,7 +1160,6 @@ export function CustomerAppView({
                 </div>
               ))}
 
-              {/* Customer Upload Bank QR Image for Refund */}
               {activeChatOrder.status === 'refund_pending' && !activeChatOrder.refundQrUploaded && (
                 <div className="bg-rose-50 border-2 border-rose-200 p-3.5 rounded-2xl space-y-2.5">
                   <div className="font-bold text-xs text-rose-900 flex items-center gap-1.5">
@@ -1089,7 +1215,6 @@ export function CustomerAppView({
               )}
             </div>
 
-            {/* Chat Input */}
             <div className="p-3 bg-white border-t border-slate-200 flex gap-2">
               <input
                 type="text"
@@ -1134,7 +1259,7 @@ export function MerchantAppView({
   onPaySubscription,
   onViewPrivateSlip,
 }) {
-  const [tab, setTab] = useState('pos'); // pos | menu | promptpay | billing
+  const [tab, setTab] = useState('pos');
   const [chatOrderId, setChatOrderId] = useState(null);
   const [quickMsg, setQuickMsg] = useState('');
   const [subIngId, setSubIngId] = useState('');
@@ -1153,7 +1278,6 @@ export function MerchantAppView({
 
   return (
     <div className="max-w-4xl mx-auto bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
-      {/* Top Bar */}
       <div className="bg-slate-900 text-white p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -1185,7 +1309,6 @@ export function MerchantAppView({
         </div>
       </div>
 
-      {/* Tab 1: Live POS Queue */}
       {tab === 'pos' && (
         <div className="p-5 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1221,7 +1344,6 @@ export function MerchantAppView({
                   ))}
                 </div>
 
-                {/* Status Progression Buttons */}
                 {!['refund_pending', 'cancelled_refunded', 'completed'].includes(ord.status) && (
                   <div className="grid grid-cols-3 gap-1.5">
                     <button
@@ -1284,7 +1406,6 @@ export function MerchantAppView({
         </div>
       )}
 
-      {/* Tab 2: Base Menus & Real-Time Ingredient Stock */}
       {tab === 'menu' && (
         <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-3">
@@ -1354,7 +1475,6 @@ export function MerchantAppView({
         </div>
       )}
 
-      {/* Tab 3: PromptPay Settings */}
       {tab === 'promptpay' && (
         <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
           <div className="space-y-3">
@@ -1394,7 +1514,6 @@ export function MerchantAppView({
         </div>
       )}
 
-      {/* Tab 4: 0% GP Tiered Monthly Subscription */}
       {tab === 'billing' && (
         <div className="p-5 space-y-4">
           <div className="bg-slate-900 text-white p-5 rounded-2xl flex flex-wrap items-center justify-between gap-4">
@@ -1436,7 +1555,6 @@ export function MerchantAppView({
         </div>
       )}
 
-      {/* Merchant Order Chat + Out-of-Stock Substitution & Customer QR Refund */}
       {activeChatOrder && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
           <div className="bg-white w-full max-w-lg rounded-3xl flex flex-col max-h-[90vh] overflow-hidden">
@@ -1452,7 +1570,6 @@ export function MerchantAppView({
               </button>
             </div>
 
-            {/* Merchant Quick Out-of-Stock Action Bar */}
             <div className="p-3 bg-amber-50 border-b border-amber-200 space-y-2">
               <div className="text-[11px] font-bold text-amber-900">
                 เครื่องมือด่วนเมื่อวัตถุดิบหมด (ป้องกันคนถัดไปสั่งซ้ำ + แก้ไขออเดอร์):
@@ -1503,7 +1620,6 @@ export function MerchantAppView({
               </div>
             </div>
 
-            {/* Chat Messages */}
             <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50">
               {activeChatOrder.messages.map((m) => (
                 <div
@@ -1526,7 +1642,6 @@ export function MerchantAppView({
                 </div>
               ))}
 
-              {/* Customer Uploaded Bank QR for Refund */}
               {activeChatOrder.status === 'refund_pending' && activeChatOrder.refundQrUploaded && (
                 <div className="bg-emerald-50 border-2 border-emerald-300 p-3.5 rounded-2xl space-y-2.5">
                   <div className="flex items-center justify-between">
@@ -1563,7 +1678,6 @@ export function MerchantAppView({
               )}
             </div>
 
-            {/* Quick Reply Input */}
             <div className="p-3 bg-white border-t flex gap-2">
               <input
                 type="text"
@@ -1587,7 +1701,6 @@ export function MerchantAppView({
         </div>
       )}
 
-      {/* Fullscreen Customer QR Modal for Easy Scanning */}
       {zoomRefundQrOrder && (
         <div className="fixed inset-0 bg-black/80 z-[60] flex items-center justify-center p-4">
           <div className="bg-white p-6 rounded-3xl text-center space-y-3 max-w-xs w-full">
@@ -1627,7 +1740,7 @@ export function AdminAppView({
   onUpdateAnnouncement,
   onUpdateQrTimeout,
 }) {
-  const [tab, setTab] = useState('overview'); // overview | billing | stores | slips | settings
+  const [tab, setTab] = useState('overview');
 
   const approvedStores = stores.filter((s) => s.status === 'approved');
   const totalMonthlyRevenue = approvedStores.reduce((sum, s) => {
@@ -1637,13 +1750,12 @@ export function AdminAppView({
     return sum + calculateTieredFee(validOrders, billingMode).fee;
   }, 0);
 
-  const infraMonthlyCost = 207; // Cloudflare Workers Paid (~175฿) + .com domain (~32฿)
+  const infraMonthlyCost = 207;
   const netMonthlyProfit = totalMonthlyRevenue - infraMonthlyCost;
   const projectedAnnualRevenue = totalMonthlyRevenue * 12;
 
   return (
     <div className="max-w-5xl mx-auto bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
-      {/* Header */}
       <div className="bg-slate-950 text-white p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -1676,7 +1788,6 @@ export function AdminAppView({
         </div>
       </div>
 
-      {/* Tab 1: Overview & Tax/Infra Analysis */}
       {tab === 'overview' && (
         <div className="p-5 space-y-5">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -1716,7 +1827,6 @@ export function AdminAppView({
         </div>
       )}
 
-      {/* Tab 2: Master Billing Switch & Store Invoices */}
       {tab === 'billing' && (
         <div className="p-5 space-y-4">
           <div className="p-4 rounded-2xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-4">
@@ -1801,7 +1911,6 @@ export function AdminAppView({
         </div>
       )}
 
-      {/* Tab 3: Store Approvals */}
       {tab === 'stores' && (
         <div className="p-5 space-y-3">
           {stores.map((s) => (
@@ -1836,7 +1945,6 @@ export function AdminAppView({
         </div>
       )}
 
-      {/* Tab 4: D1 used_slips Anti-Reuse Registry */}
       {tab === 'slips' && (
         <div className="p-5 space-y-3">
           <div className="text-xs text-slate-600">
@@ -1856,7 +1964,6 @@ export function AdminAppView({
         </div>
       )}
 
-      {/* Tab 5: Platform Settings */}
       {tab === 'settings' && (
         <div className="p-5 space-y-4 max-w-lg">
           <div>
@@ -2010,7 +2117,6 @@ export function MerchantOnboardingView({ onRegisterStore }) {
           </div>
         </div>
 
-        {/* PDPA Consent */}
         <label className="flex items-start gap-2.5 p-3 bg-slate-50 rounded-xl border border-slate-200 cursor-pointer">
           <input
             type="checkbox"
@@ -2040,11 +2146,11 @@ export function MerchantOnboardingView({ onRegisterStore }) {
 // 7. UNIFIED ECOSYSTEM SHELL (4 ROLES + LIVE SYNC + PRIVATE R2 VIEWER)
 // ============================================================================
 export default function KinTaewNeeEcosystem() {
-  const [activeRole, setActiveRole] = useState('customer'); // customer | merchant | admin | onboarding
+  const [activeRole, setActiveRole] = useState('customer');
   const [stores, setStores] = useState(INITIAL_STORES);
   const [orders, setOrders] = useState(INITIAL_ORDERS);
   const [usedSlips, setUsedSlips] = useState(INITIAL_USED_SLIPS);
-  const [billingMode, setBillingMode] = useState('free_beta'); // free_beta | active_billing
+  const [billingMode, setBillingMode] = useState('free_beta');
   const [announcement, setAnnouncement] = useState('ช่วงเปิดตัว Free Beta! สั่งอาหารหลังมอราคาหน้าร้าน 0% GP ทุกร้าน');
   const [qrTimeoutMins, setQrTimeoutMins] = useState(10);
   const [activeMerchantId, setActiveMerchantId] = useState('store-1');
@@ -2260,7 +2366,6 @@ export default function KinTaewNeeEcosystem() {
 
   return (
     <div className="min-h-screen bg-slate-100 p-4 md:p-6 font-sans">
-      {/* Top Role Switcher Bar */}
       <div className="max-w-5xl mx-auto mb-5 bg-white p-2.5 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5">
           {[
@@ -2302,7 +2407,6 @@ export default function KinTaewNeeEcosystem() {
         )}
       </div>
 
-      {/* Active Role View */}
       {activeRole === 'customer' && (
         <CustomerAppView
           stores={stores}
@@ -2417,7 +2521,6 @@ export default function KinTaewNeeEcosystem() {
         />
       )}
 
-      {/* Private Cloudflare R2 Signed URL Slip Inspector Modal */}
       {privateSlipModal && (
         <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
           <div className="bg-white max-w-sm w-full rounded-3xl p-5 space-y-3">
@@ -2429,22 +2532,4 @@ export default function KinTaewNeeEcosystem() {
                 <X className="w-5 h-5 text-slate-400" />
               </button>
             </div>
-            <div className="bg-slate-900 text-white p-4 rounded-2xl space-y-2 text-xs font-mono">
-              <div className="text-emerald-400 font-bold">✓ BOT MINI-QR VERIFIED</div>
-              <div>Bucket: kintaewnee-private-slips</div>
-              <div>Key: {privateSlipModal.r2SlipKey}</div>
-              <div>TransRef: {privateSlipModal.transRef}</div>
-              <div>Amount: {privateSlipModal.totalAmount.toFixed(2)} THB</div>
-            </div>
-            <button
-              onClick={() => setPrivateSlipModal(null)}
-              className="w-full py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold"
-            >
-              ปิดหน้าต่างสลิป
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+            <div className="bg-slate-900 text-white p-4 rounded-2xl
