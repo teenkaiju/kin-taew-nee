@@ -6,6 +6,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { loadOrderFor } from "../services/orders.ts";
+import { notifyShopTeam } from "../services/staff.ts";
 import { allowedPushEndpoint, notify, pushConfigured } from "../services/notify.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { imageUrl } from "../services/shops.ts";
@@ -20,7 +21,7 @@ const REVIEW_WINDOW_SEC = 7 * 86400;
 
 // ---------- แชท ----------
 engage.get("/orders/:id/messages", requireUser, async (c) => {
-  const found = await loadOrderFor(c, c.req.param("id"));
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true });
   if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const { order, role } = found;
   // แชทชั่วคราว: ออเดอร์ปิดเกิน 24 ชม. ถือว่าหมดอายุ (cron ลบจริงทุกคืน)
@@ -42,7 +43,7 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
 });
 
 engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), async (c) => {
-  const found = await loadOrderFor(c, c.req.param("id"));
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true });
   if (!found || found.role === "admin") return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const { order, shop, role } = found;
   if (TERMINAL.includes(order.status)) return c.json({ error: "ออเดอร์ปิดแล้ว ส่งข้อความไม่ได้" }, 409);
@@ -60,15 +61,19 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
   ]);
   const preview = body.length > 80 ? `${body.slice(0, 80)}…` : body;
   c.executionCtx.waitUntil(
-    notify(c.env, sender === "shop" ? order.customer_id : shop.owner_id, {
-      kind: "chat",
-      title:
-        sender === "shop"
-          ? [`ข้อความจาก ${shop.name}`, `Message from ${shop.name}`]
-          : [`ลูกค้า #${order.code} ส่งข้อความ`, `Customer #${order.code} sent a message`],
-      body: [preview, preview],
-      url: sender === "shop" ? `/o/${order.id}?chat=1` : `/shop?chat=${order.id}`,
-    })
+    sender === "shop"
+      ? notify(c.env, order.customer_id, {
+          kind: "chat",
+          title: [`ข้อความจาก ${shop.name}`, `Message from ${shop.name}`],
+          body: [preview, preview],
+          url: `/o/${order.id}?chat=1`,
+        })
+      : notifyShopTeam(c.env, shop, {
+          kind: "chat",
+          title: [`ลูกค้า #${order.code} ส่งข้อความ`, `Customer #${order.code} sent a message`],
+          body: [preview, preview],
+          url: `/shop?chat=${order.id}`,
+        })
   );
   return c.json({ id, created_at: t });
 });

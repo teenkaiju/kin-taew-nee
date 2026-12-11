@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, baht, METHOD_TH, STATUS_TH } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { Link } from "@/app/router.tsx";
-import type { MyShop } from "@/features/shop/ShopApp.tsx";
+import type { MyShop, ShopRole } from "@/features/shop/ShopApp.tsx";
+import type { Courier } from "@/features/shop/components/OrderCard.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { chime, soundReady, unlockSound } from "@/lib/push.ts";
 import { usePolling } from "@/lib/polling.ts";
@@ -12,19 +13,22 @@ import { OrderCard, orderClockStart, useNow, type ShopOrder } from "@/features/s
 import { t } from "@/lib/i18n.ts";
 import { WalkinPanel, type Walkin } from "@/features/shop/components/WalkinPanel.tsx";
 
+/** พนักงานได้ยอดเงิน/ค่าแพลตฟอร์มเป็น null */
 type Stats = {
   today: number;
-  sales_today: number;
-  month_completed: number;
+  sales_today: number | null;
+  month_completed: number | null;
   refunds_pending: number;
-  platform: { tier: number; fee: number; next_at: number | null; next_fee: number | null };
+  platform: { tier: number; fee: number; next_at: number | null; next_fee: number | null } | null;
 };
 
 const ACTIVE_LATER = ["ready", "delivering", "delivered", "served"];
 type ColKey = "new" | "cooking" | "ready" | "done";
 
 /** หน้าออเดอร์ = แดชบอร์ด: ตัวเลขสรุป + คอลัมน์ตามขั้นตอน (มือถือเป็นแท็บ) */
-export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onShopChange: (s: MyShop) => void }) {
+export default function OrdersPage({ shop, onShopChange, role = "owner" }: { shop: MyShop; onShopChange: (s: MyShop) => void; role?: ShopRole }) {
+  const isOwner = role === "owner" || role === "help";
+  const [couriers, setCouriers] = useState<Courier[]>([]);
   const [orders, setOrders] = useState<ShopOrder[] | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
   const [walkins, setWalkins] = useState<Walkin[]>([]);
@@ -60,6 +64,13 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
   useEffect(() => {
     load();
   }, [load]);
+  // พนักงานส่งของร้าน (ไว้มอบออเดอร์ส่ง) — ไม่มีพนักงานส่งก็ไม่แสดงตัวเลือก
+  useEffect(() => {
+    if (role === "help") return;
+    api<{ couriers: Courier[] }>("/shop/staff/couriers")
+      .then((r) => setCouriers(r.couriers))
+      .catch(() => setCouriers([]));
+  }, [role, orders?.length]);
   // ร้านต้องเห็นออเดอร์ใหม่เร็ว: เช็กทุก 5 วินาที (หยุดเมื่อซ่อนแท็บ — Push แจ้งแทน)
   usePolling(load, 5000);
 
@@ -109,6 +120,7 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
       onSlip={() => setSlipFor(o.id)}
       onSeen={markSeen(o.id)}
       act={act}
+      couriers={couriers}
     />
   );
 
@@ -122,7 +134,7 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
           </span>
           <span className="row" style={{ gap: 6 }}>
             <span className={`badge ${o.status === "completed" ? "ok" : "bad"}`}>{STATUS_TH[o.status]}</span>
-            {o.paid_at && o.status === "completed" && (
+            {isOwner && o.paid_at && o.status === "completed" && (
               <button
                 className="btn sm"
                 onClick={() => {
@@ -146,7 +158,7 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
         <div className="row wrap">
           <span className={`badge ${shop.is_open ? "ok" : "bad"}`}>{shop.is_open ? t("เปิดรับออเดอร์") : t("ปิดร้านอยู่")}</span>
           {shop.hours?.auto && !narrow && <span className="small muted">{t("เปิด-ปิดตามเวลาอัตโนมัติ")}</span>}
-          <button className="btn sm" onClick={toggleOpen}>
+          <button className="btn sm" onClick={toggleOpen} hidden={!isOwner}>
             {shop.is_open
               ? shop.hours?.auto
                 ? t("ปิดชั่วคราวถึงหมดรอบนี้")
@@ -174,9 +186,18 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
       <PushCard purpose={t("แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่")} compact />
       <div className="stat-row dash-stats">
         <div className="stat">
-          <div className="small muted">{t("ยอดขายวันนี้")}</div>
-          <div className="v">{baht(stats?.sales_today ?? 0)}</div>
-          <div className="small muted">{t("{n} ออเดอร์", { n: stats?.today ?? 0 })}</div>
+          {isOwner ? (
+            <>
+              <div className="small muted">{t("ยอดขายวันนี้")}</div>
+              <div className="v">{baht(stats?.sales_today ?? 0)}</div>
+              <div className="small muted">{t("{n} ออเดอร์", { n: stats?.today ?? 0 })}</div>
+            </>
+          ) : (
+            <>
+              <div className="small muted">{t("ออเดอร์วันนี้")}</div>
+              <div className="v price">{stats?.today ?? 0}</div>
+            </>
+          )}
         </div>
         <div className="stat">
           <div className="small muted">{t("กำลังรอ")}</div>
@@ -193,15 +214,13 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
           </div>
           <div className="small muted">{oldest ? `#${oldest.code} · ${t("เป้า {0} นาที", { 0: shop.prep_minutes })}` : t("ไม่มีออเดอร์ในครัว")}</div>
         </div>
-        {!narrow && (
+        {!narrow && isOwner && stats?.platform && (
           <div className="stat">
             <div className="small muted">{t("ค่าแพลตฟอร์มเดือนนี้")}</div>
-            <div style={{ fontSize: 18, fontWeight: 600, paddingTop: 4 }}>
-              {stats ? t("ขั้น {0} · {1}฿", { 0: stats.platform.tier, 1: stats.platform.fee }) : "–"}
-            </div>
+            <div style={{ fontSize: 18, fontWeight: 600, paddingTop: 4 }}>{t("ขั้น {0} · {1}฿", { 0: stats.platform.tier, 1: stats.platform.fee })}</div>
             <div className="small muted">
               {t("สำเร็จ {n} ออเดอร์", { n: stats?.month_completed ?? 0 })}
-              {stats?.platform.next_at ? t(" · อีก {0} ขึ้นขั้นถัดไป", { 0: stats.platform.next_at - stats.month_completed }) : ""}
+              {stats.platform.next_at ? t(" · อีก {0} ขึ้นขั้นถัดไป", { 0: stats.platform.next_at - (stats.month_completed ?? 0) }) : ""}
             </div>
           </div>
         )}
@@ -213,7 +232,7 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
         )}
       </div>
       <WalkinPanel walkins={walkins} onChange={load} />
-      <SoldOutQuick />
+      {isOwner && <SoldOutQuick />}
       {!orders && <Loading />}
       {narrow ? (
         <>
@@ -250,9 +269,11 @@ export default function OrdersPage({ shop, onShopChange }: { shop: MyShop; onSho
               {t("ปิดแล้ว (6 ชม. ล่าสุด)")} · {done.length}
             </h2>
             {doneList}
-            <Link href="/shop/report" className="small">
-              {t("ดูทั้งหมดในรายงาน")}
-            </Link>
+            {isOwner && (
+              <Link href="/shop/report" className="small">
+                {t("ดูทั้งหมดในรายงาน")}
+              </Link>
+            )}
           </section>
         </div>
       )}

@@ -25,11 +25,17 @@ export async function sponsoredShopIds(env: Env): Promise<Set<string>> {
 
 /**
  * บันทึกคลิกจากการ์ดโฆษณา: หัก token เฉพาะคลิกแรกของผู้ชมนั้นในวันนั้น
- * ไม่คิดเงินถ้าเจ้าของร้านกดเอง หรือร้านไม่ได้อยู่ในสถานะโฆษณา
+ * ไม่คิดเงินถ้าเจ้าของร้านหรือพนักงานร้านกดเอง หรือร้านไม่ได้อยู่ในสถานะโฆษณา
  */
 export async function recordAdClick(env: Env, shopId: string, viewer: string, viewerUserId: string | null) {
   const shop = await env.DB.prepare("SELECT owner_id FROM shops WHERE id = ?").bind(shopId).first<{ owner_id: string }>();
   if (!shop || shop.owner_id === viewerUserId) return { charged: false };
+  // พนักงานร้านกดร้านตัวเองก็ไม่คิด
+  if (
+    viewerUserId &&
+    (await env.DB.prepare("SELECT 1 AS ok FROM shop_staff WHERE shop_id = ? AND user_id = ? AND removed_at IS NULL").bind(shopId, viewerUserId).first())
+  )
+    return { charged: false };
   if (!(await sponsoredShopIds(env)).has(shopId)) return { charged: false };
   const { cpc_price } = await getSettings(env);
   const day = bkkDay(now());

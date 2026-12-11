@@ -12,6 +12,7 @@ import adsRoutes from "./routes/ads.ts";
 import engageRoutes from "./routes/engage.ts";
 import adminAuditRoutes from "./routes/admin-audit.ts";
 import { adminSupport, shopSupport } from "./routes/support.ts";
+import { shopStaff, staffJoin } from "./routes/staff.ts";
 import { runDailyCleanup } from "./services/cleanup.ts";
 import { rateLimit } from "./services/ratelimit.ts";
 import { isShopOpen } from "../shared/hours.ts";
@@ -35,14 +36,21 @@ app.use("*", rateLimit("global", 300, 300));
 
 app.get("/me", async (c) => {
   const user = c.var.user;
-  if (!user) return c.json({ user: null, shop: null });
+  if (!user) return c.json({ user: null, shop: null, staff: null });
   const row = await c.env.DB.prepare("SELECT id, name, status, is_open, hours, closed_until FROM shops WHERE owner_id = ? LIMIT 1")
     .bind(user.id)
     .first<{ id: string; name: string; status: string; is_open: number; hours: string | null; closed_until: number }>();
   const shop = row ? { id: row.id, name: row.name, status: row.status, is_open: isShopOpen(row, now()) ? 1 : 0 } : null;
+  // เป็นพนักงานร้านไหนอยู่ (ไม่มีร้านของตัวเอง)
+  const staff = row
+    ? null
+    : await c.env.DB.prepare("SELECT s.id, s.name, st.role FROM shop_staff st JOIN shops s ON s.id = st.shop_id WHERE st.user_id = ? AND st.removed_at IS NULL")
+        .bind(user.id)
+        .first<{ id: string; name: string; role: "front" | "delivery" }>();
   return c.json({
     user: { id: user.id, email: user.email, name: user.name, avatar_url: user.avatar_url, role: user.role },
     shop,
+    staff: staff ?? null,
   });
 });
 
@@ -57,6 +65,8 @@ app.route("/", engageRoutes);
 app.route("/shop", shopRoutes);
 app.route("/shop", shopBillingRoutes);
 app.route("/shop", shopSupport);
+app.route("/shop", shopStaff);
+app.route("/", staffJoin);
 app.use("/admin/*", adminAudit);
 app.route("/admin", adminRoutes);
 app.route("/admin", adminBillingRoutes);

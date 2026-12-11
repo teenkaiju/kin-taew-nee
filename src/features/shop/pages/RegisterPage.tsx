@@ -1,3 +1,4 @@
+import { Link } from "@/app/router.tsx";
 import { useState, type FormEvent } from "react";
 import { api } from "@/lib/api.ts";
 import { getLocation } from "@/lib/location.ts";
@@ -69,6 +70,9 @@ export default function RegisterPage({ onDone }: { onDone: () => void }) {
         <button className="btn primary block" disabled={busy}>
           {busy ? t("กำลังส่ง…") : t("ส่งให้แอดมินตรวจ")}
         </button>
+        <Link href="/shop/join" className="small" style={{ textAlign: "center" }}>
+          {t("เป็นพนักงานร้าน? เข้าร่วมด้วยรหัสเชิญ")}
+        </Link>
       </form>
     </div>
   );

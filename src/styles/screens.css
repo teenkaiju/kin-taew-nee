@@ -586,3 +586,30 @@
   font-weight: 700;
   color: var(--brand-dark);
 }
+
+/* ---------- พนักงานและรหัสเชิญ ---------- */
+.invite-input {
+  font-size: 24px;
+  letter-spacing: 0.3em;
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-transform: uppercase;
+}
+.invite-code {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--brand);
+}
+.avatar-ph {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  background: var(--line-soft);
+  flex: none;
+}
+.perm-tbl td:not(:first-child),
+.perm-tbl th:not(:first-child) {
+  text-align: center;
+}

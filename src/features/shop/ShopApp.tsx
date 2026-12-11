@@ -17,6 +17,10 @@ import ChatPage from "./pages/ChatPage.tsx";
 import MorePage from "./pages/MorePage.tsx";
 import DiscountPage from "./pages/DiscountPage.tsx";
 import SupportPage from "./pages/SupportPage.tsx";
+import StaffPage from "./pages/StaffPage.tsx";
+import JoinPage from "./pages/JoinPage.tsx";
+import DeliveriesPage from "./pages/DeliveriesPage.tsx";
+import { SoldOutQuick } from "./components/SoldOutQuick.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { Hours } from "@shared/hours.ts";
 
@@ -66,8 +70,25 @@ export const NAV = [
   ["/shop/reviews", "รีวิว"],
   ["/shop/refunds", "คืนเงิน"],
   ["/shop/tokens", "Token และโฆษณา"],
+  ["/shop/staff", "พนักงาน"],
   ["/shop/settings", "ตั้งค่าร้าน วิธีรับ ค่าส่ง"],
   ["/shop/support", "ติดต่อซัพพอร์ต"],
+] as const;
+
+/** บทบาทในร้าน (help = แอดมินในโหมดช่วยแก้) */
+export type ShopRole = "owner" | "front" | "delivery" | "help";
+
+/** พนักงานหน้าร้าน/ครัว: ออเดอร์ แชท ของหมด */
+const FRONT_NAV = [
+  ["/shop", "ออเดอร์"],
+  ["/shop/chat", "แชท"],
+  ["/shop/menu", "ของหมด"],
+  ["/shop/more", "เพิ่มเติม"],
+] as const;
+/** พนักงานส่ง: เฉพาะงานที่มอบให้ */
+const DELIVERY_NAV = [
+  ["/shop/deliveries", "งานส่งของฉัน"],
+  ["/shop/more", "เพิ่มเติม"],
 ] as const;
 
 /** แถบล่างบนมือถือ 4 ปุ่ม (หน้าอื่นอยู่ใน "เพิ่มเติม") */
@@ -146,6 +167,7 @@ export function DeskLayout({
 export default function ShopApp({ path }: { path: string }) {
   const { me, reload } = useSession();
   const [shop, setShop] = useState<MyShop | null | undefined>(undefined);
+  const [role, setRole] = useState<ShopRole>("owner");
   const [error, setError] = useState<string | null>(null);
   const [badges, setBadges] = useState<Badges>({});
 
@@ -157,15 +179,17 @@ export default function ShopApp({ path }: { path: string }) {
       setBadges({ "/shop": r.new_orders, "/shop/chat": r.chat_unread + sup, "/shop/support": sup, "/shop/more": sup });
     } catch {}
   }, []);
+  const wantBadges = approved && role !== "delivery";
   useEffect(() => {
-    if (approved) loadBadges();
-  }, [approved, path, loadBadges]);
-  usePolling(loadBadges, 15000, approved);
+    if (wantBadges) loadBadges();
+  }, [wantBadges, path, loadBadges]);
+  usePolling(loadBadges, 15000, wantBadges);
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ shop: MyShop | null }>("/shop");
+      const r = await api<{ shop: MyShop | null; role: ShopRole | null }>("/shop");
       setShop(r.shop);
+      setRole(r.role ?? "owner");
     } catch (e: any) {
       setError(e.message);
     }
@@ -181,7 +205,7 @@ export default function ShopApp({ path }: { path: string }) {
       <div className="phone" style={{ padding: 24, justifyContent: "center", gap: 16, textAlign: "center" }}>
         <h1>{t("สำหรับร้านค้า")}</h1>
         <p className="muted">{t("เข้าสู่ระบบก่อน แล้วสมัครเปิดร้านได้เลย")}</p>
-        <Link href="/login?next=/shop" className="btn primary block">
+        <Link href={`/login?next=${encodeURIComponent(path)}`} className="btn primary block">
           {t("เข้าสู่ระบบ")}
         </Link>
       </div>
@@ -193,6 +217,7 @@ export default function ShopApp({ path }: { path: string }) {
       </div>
     );
   if (shop === undefined) return <Loading />;
+  if (path === "/shop/join") return <JoinPage onJoined={load} />;
   if (shop === null)
     return (
       <RegisterPage
@@ -204,6 +229,36 @@ export default function ShopApp({ path }: { path: string }) {
     );
 
   const sub = t("ร้านค้า · {0}", { 0: shop.name });
+  const leave = async () => {
+    await load();
+    await reload();
+  };
+  if (role === "delivery")
+    return (
+      <DeskLayout title={t("พนักงานส่ง")} sub={t("{0} · พนักงานส่ง", { 0: shop.name })} nav={DELIVERY_NAV} path={path} mobileTabs={DELIVERY_NAV}>
+        {path === "/shop/more" ? <MorePage role={role} shopName={shop.name} onLeft={leave} /> : <DeliveriesPage />}
+      </DeskLayout>
+    );
+  if (role === "front")
+    return (
+      <DeskLayout title={t("ร้านค้า")} sub={t("{0} · หน้าร้าน/ครัว", { 0: shop.name })} nav={FRONT_NAV} path={path} mobileTabs={FRONT_NAV} badges={badges}>
+        {path === "/shop/chat" ? (
+          <ChatPage owner={false} />
+        ) : path === "/shop/menu" ? (
+          <div className="stack" style={{ gap: 12, maxWidth: 720 }}>
+            <h1 style={{ fontSize: 26 }}>{t("ของหมด")}</h1>
+            <p className="small muted" style={{ margin: 0 }}>
+              {t("กดเมนูหรือวัตถุดิบที่หมด ลูกค้าจะสั่งไม่ได้จนกว่าจะกดเปิดขายอีกครั้ง · แก้เมนูและราคาได้เฉพาะเจ้าของร้าน")}
+            </p>
+            <SoldOutQuick defaultOpen />
+          </div>
+        ) : path === "/shop/more" ? (
+          <MorePage role={role} shopName={shop.name} onLeft={leave} />
+        ) : (
+          <OrdersPage shop={shop} onShopChange={setShop} role={role} />
+        )}
+      </DeskLayout>
+    );
   if (shop.status !== "approved") {
     return (
       <DeskLayout
@@ -250,9 +305,9 @@ export default function ShopApp({ path }: { path: string }) {
       {path === "/shop/menu" ? (
         <MenuPage />
       ) : path === "/shop/chat" ? (
-        <ChatPage />
+        <ChatPage owner />
       ) : path === "/shop/more" ? (
-        <MorePage />
+        <MorePage role={role} shopName={shop.name} onLeft={leave} />
       ) : path === "/shop/refunds" ? (
         <RefundsPage />
       ) : path === "/shop/report" ? (
@@ -267,8 +322,10 @@ export default function ShopApp({ path }: { path: string }) {
         <SettingsPage shop={shop} onSaved={setShop} />
       ) : path === "/shop/support" ? (
         <SupportPage />
+      ) : path === "/shop/staff" ? (
+        <StaffPage />
       ) : (
-        <OrdersPage shop={shop} onShopChange={setShop} />
+        <OrdersPage shop={shop} onShopChange={setShop} role={role} />
       )}
     </DeskLayout>
   );

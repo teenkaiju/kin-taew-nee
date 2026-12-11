@@ -5,6 +5,7 @@ import { newId, now, requireUser } from "../services/auth.ts";
 import { computeDeliveryFee, parseDeliveryConfig, roadDistanceKm } from "../lib/delivery-fee.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
 import { deliverySummary, imageUrl, openShop, publicShop } from "../services/shops.ts";
+import { notifyShopTeam } from "../services/staff.ts";
 import { CUSTOMER_CAN_COMPLETE, countCleanOrder, loadOrderFor, loadOrderItems, orderCode, orderView, pickupCode } from "../services/orders.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
 import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
@@ -384,7 +385,7 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
     ).bind(key, await seal(c.env, slipQr?.transRef ?? null), slipQr?.bankCode ?? null, t, JSON.stringify(check), t, order.shop_id, day, order.id),
   ]);
   c.executionCtx.waitUntil(
-    notify(c.env, found.shop.owner_id, {
+    notifyShopTeam(c.env, found.shop, {
       kind: "order_new",
       title: [`ออเดอร์ใหม่ #${order.code} 🔔`, `New order #${order.code} 🔔`],
       body: [`รอตรวจสลิป ${(order.total / 100).toLocaleString("th-TH")}฿`, `Slip to check · ${(order.total / 100).toLocaleString("en-US")}฿`],
@@ -395,7 +396,7 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
 });
 
 customer.get("/orders/:id/slip", requireUser, async (c) => {
-  const found = await loadOrderFor(c, c.req.param("id"));
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true });
   if (!found || !found.order.slip_key) return c.text("not found", 404);
   const obj = await getSlip(c.env, found.order.slip_key);
   if (!obj) return c.text("not found", 404);
@@ -432,7 +433,7 @@ customer.post("/orders/:id/paid-at-shop", requireUser, rateLimit("slip", 10, 600
     ).bind(t, JSON.stringify(check), t, order.shop_id, bkkDay(t), order.id),
   ]);
   c.executionCtx.waitUntil(
-    notify(c.env, found.shop.owner_id, {
+    notifyShopTeam(c.env, found.shop, {
       kind: "order_new",
       title: [`ออเดอร์ใหม่ #${order.code} 🔔`, `New order #${order.code} 🔔`],
       body: [

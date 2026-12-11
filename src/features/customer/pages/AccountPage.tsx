@@ -31,9 +31,22 @@ export default function AccountPage() {
           <Link href="/orders" className="list-row" style={{ color: "var(--ink)" }}>
             {t("ออเดอร์ของฉัน")}
           </Link>
-          <Link href="/shop" className="list-row" style={{ color: "var(--ink)" }}>
-            {me.shop ? t("ร้านของฉัน · {0}", { 0: me.shop.name }) : t("สมัครเปิดร้าน")}
-          </Link>
+          {me.staff ? (
+            <Link href="/shop" className="list-row" style={{ color: "var(--ink)" }}>
+              {t("ร้านที่ทำงาน · {0}", { 0: me.staff.name })}
+            </Link>
+          ) : (
+            <>
+              <Link href="/shop" className="list-row" style={{ color: "var(--ink)" }}>
+                {me.shop ? t("ร้านของฉัน · {0}", { 0: me.shop.name }) : t("สมัครเปิดร้าน")}
+              </Link>
+              {!me.shop && (
+                <Link href="/shop/join" className="list-row" style={{ color: "var(--ink)" }}>
+                  {t("เข้าร่วมร้าน (พนักงาน)")}
+                </Link>
+              )}
+            </>
+          )}
           {me.user.role === "admin" && (
             <Link href="/admin" className="list-row" style={{ color: "var(--ink)" }}>
               {t("แอปเจ้าของเว็บ")}

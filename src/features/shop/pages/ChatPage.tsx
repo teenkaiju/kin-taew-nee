@@ -33,7 +33,8 @@ function SupportPane({ onSeen }: { onSeen: () => void }) {
 }
 
 /** หน้า "แชท": รวมแชทลูกค้าทุกออเดอร์ไว้ที่เดียว (ยังไม่อ่านขึ้นก่อน) — แชทลบเองหลังออเดอร์ปิด 24 ชม. */
-export default function ChatPage() {
+/** owner = เจ้าของร้าน (เห็นแชทซัพพอร์ตด้วย) · พนักงานเห็นเฉพาะแชทลูกค้า */
+export default function ChatPage({ owner = true }: { owner?: boolean }) {
   const [orders, setOrders] = useState<ShopOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -43,14 +44,14 @@ export default function ChatPage() {
 
   const load = useCallback(async () => {
     try {
-      const [r, p] = await Promise.all([api<{ orders: ShopOrder[] }>("/shop/orders"), api<Peek>("/shop/support?peek=1").catch(() => null)]);
+      const [r, p] = await Promise.all([api<{ orders: ShopOrder[] }>("/shop/orders"), owner ? api<Peek>("/shop/support?peek=1").catch(() => null) : null]);
       setOrders(r.orders);
       setPeek(p);
       setError(null);
     } catch (e: any) {
       setError(e.message);
     }
-  }, []);
+  }, [owner]);
   useEffect(() => {
     load();
   }, [load]);
@@ -62,11 +63,13 @@ export default function ChatPage() {
   const supportSeen = useCallback(() => setPeek((p) => (p ? { ...p, unread: 0 } : p)), []);
   const customerUnread = list.reduce((n, o) => n + (o.chat_unread > 0 ? 1 : 0), 0);
   const shownOrders = tab === "support" ? [] : list;
-  const TABS: [typeof tab, string, number][] = [
-    ["all", t("ทั้งหมด"), 0],
-    ["customer", t("ลูกค้า"), customerUnread],
-    ["support", t("ซัพพอร์ต"), peek?.unread ?? 0],
-  ];
+  const TABS: [typeof tab, string, number][] = owner
+    ? [
+        ["all", t("ทั้งหมด"), 0],
+        ["customer", t("ลูกค้า"), customerUnread],
+        ["support", t("ซัพพอร์ต"), peek?.unread ?? 0],
+      ]
+    : [];
   const supportRow = (
     <li>
       <button
@@ -97,20 +100,22 @@ export default function ChatPage() {
       <p className="small muted" style={{ margin: 0 }}>
         {t("แชทกับลูกค้าแยกตามออเดอร์ · ข้อความถูกลบเองหลังออเดอร์ปิด 24 ชม.")}
       </p>
-      <div className="seg-tabs" role="tablist" aria-label={t("กรองแชท")}>
-        {TABS.map(([k, label, n]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
-            {label}
-            {n > 0 ? ` ${n}` : ""}
-          </button>
-        ))}
-      </div>
+      {TABS.length > 0 && (
+        <div className="seg-tabs" role="tablist" aria-label={t("กรองแชท")}>
+          {TABS.map(([k, label, n]) => (
+            <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
+              {label}
+              {n > 0 ? ` ${n}` : ""}
+            </button>
+          ))}
+        </div>
+      )}
       {!orders ? (
         <Loading />
       ) : (
         <div className="chat-split">
           <ul className="chat-list" aria-label={t("รายการแชท")}>
-            {tab !== "customer" && supportRow}
+            {owner && tab !== "customer" && supportRow}
             {tab !== "support" && shownOrders.length === 0 && (
               <li className="small muted" style={{ padding: 12 }}>
                 {t("ยังไม่มีออเดอร์ที่คุยได้ตอนนี้")}

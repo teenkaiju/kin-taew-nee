@@ -23,13 +23,17 @@ import { getSlip } from "../services/storage.ts";
 import { payshopMethods } from "../services/shops.ts";
 import { helpGuard, helpShop } from "../services/help.ts";
 import { supportUnreadForShop } from "./support.ts";
+import { isStaffOnly, staffGuard, staffShop } from "../services/staff.ts";
 
 const shop = new Hono<AppEnv>();
 shop.use("*", requireUser);
 // แอดมินในโหมดช่วยแก้ร้าน (ร้านอนุญาตแล้ว) — ตรวจสิทธิ์และบันทึกทุกการแก้ใน services/help.ts
 shop.use("*", helpGuard);
+// เจ้าของ / พนักงานหน้าร้าน-ครัว / พนักงานส่ง — ตรวจสิทธิ์ตามบทบาทใน services/staff.ts
+shop.use("*", staffGuard);
 
-const myShop = (c: Context<AppEnv>) => (c.var.help ? helpShop(c.env, c.var.help) : shopOfOwner(c.env, c.var.user!.id));
+const myShop = (c: Context<AppEnv>) =>
+  c.var.help ? helpShop(c.env, c.var.help) : isStaffOnly(c) ? staffShop(c.env, c.var.staff!.shopId) : shopOfOwner(c.env, c.var.user!.id);
 
 function shopView(s: Shop) {
   return {
@@ -51,7 +55,7 @@ function shopView(s: Shop) {
 const HELP_HIDDEN = ["promptpay_id", "promptpay_name", "token_balance", "fee_overdue", "owner_id", "payshop_qr_key", "false_reports"] as const;
 function viewFor(c: Context<AppEnv>, s: Shop) {
   const v: Record<string, unknown> = shopView(s);
-  if (c.var.help) for (const k of HELP_HIDDEN) delete v[k];
+  if (c.var.help || isStaffOnly(c)) for (const k of HELP_HIDDEN) delete v[k];
   return v;
 }
 
@@ -60,7 +64,7 @@ const coord = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v :
 
 shop.get("/", async (c) => {
   const s = await myShop(c);
-  return c.json({ shop: s ? viewFor(c, s) : null });
+  return c.json({ shop: s ? viewFor(c, s) : null, role: s ? (c.var.help ? "help" : (c.var.staff?.role ?? "owner")) : null });
 });
 
 // สมัครร้าน → รอแอดมินอนุมัติ
@@ -289,15 +293,15 @@ shop.get("/orders", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
   const { results } = await c.env.DB.prepare(
-    `SELECT o.*, u.name AS customer_name, u.verify_mode AS customer_flagged,
+    `SELECT o.*, u.name AS customer_name, u.verify_mode AS customer_flagged, cu.name AS courier_name,
        (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = o.id AND m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread
-     FROM orders o JOIN users u ON u.id = o.customer_id
+     FROM orders o JOIN users u ON u.id = o.customer_id LEFT JOIN users cu ON cu.id = o.courier_id
      WHERE o.shop_id = ? AND (o.status IN ('slip_review','preparing','ready','delivering','delivered','served')
        OR (o.status IN ('completed','rejected') AND o.updated_at > ?))
      ORDER BY o.created_at`
   )
     .bind(s.id, now() - 6 * 3600)
-    .all<Order & { customer_name: string; customer_flagged: number; chat_unread: number }>();
+    .all<Order & { customer_name: string; customer_flagged: number; chat_unread: number; courier_name: string | null }>();
   const ids = results.map((o) => o.id);
   const items = ids.length
     ? (
@@ -330,20 +334,26 @@ shop.get("/orders", async (c) => {
       customer_name: o.customer_name,
       customer_flagged: Boolean(o.customer_flagged),
       chat_unread: o.chat_unread,
+      courier_name: o.courier_name ? shortName(o.courier_name) : null,
       items: items.filter((i) => i.order_id === o.id).map(({ name, qty, options_text, note }) => ({ name, qty, options_text, note })),
     })),
-    stats: {
-      today: stats?.today ?? 0,
-      sales_today: stats?.sales_today ?? 0,
-      month_completed: stats?.month_completed ?? 0,
-      platform: platformTier(stats?.month_completed ?? 0),
-      refunds_pending:
-        (
-          await c.env.DB.prepare("SELECT COUNT(*) n FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.shop_id = ? AND r.status = 'awaiting_transfer'")
-            .bind(s.id)
-            .first<{ n: number }>()
-        )?.n ?? 0,
-    },
+    stats: isStaffOnly(c)
+      ? // พนักงานไม่เห็นยอดเงิน ค่าแพลตฟอร์ม และเรื่องคืนเงิน
+        { today: stats?.today ?? 0, sales_today: null, month_completed: null, platform: null, refunds_pending: 0 }
+      : {
+          today: stats?.today ?? 0,
+          sales_today: stats?.sales_today ?? 0,
+          month_completed: stats?.month_completed ?? 0,
+          platform: platformTier(stats?.month_completed ?? 0),
+          refunds_pending:
+            (
+              await c.env.DB.prepare(
+                "SELECT COUNT(*) n FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.shop_id = ? AND r.status = 'awaiting_transfer'"
+              )
+                .bind(s.id)
+                .first<{ n: number }>()
+            )?.n ?? 0,
+        },
   });
 });
 
@@ -359,7 +369,11 @@ shop.get("/badges", async (c) => {
   )
     .bind(s.id)
     .first<{ new_orders: number; chat_unread: number }>();
-  return c.json({ new_orders: r?.new_orders ?? 0, chat_unread: r?.chat_unread ?? 0, support_unread: await supportUnreadForShop(c.env, s.id) });
+  return c.json({
+    new_orders: r?.new_orders ?? 0,
+    chat_unread: r?.chat_unread ?? 0,
+    support_unread: isStaffOnly(c) ? 0 : await supportUnreadForShop(c.env, s.id),
+  });
 });
 
 // ---------- คิวลูกค้าหน้าร้าน (ร้านออกคิวเอง จ่ายที่ร้าน ระบบไม่เกี่ยวกับเงิน) ----------
