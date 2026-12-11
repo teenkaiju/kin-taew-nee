@@ -17,6 +17,7 @@ import ShopsPage from "./pages/ShopsPage.tsx";
 import OrderLookupPage from "./pages/OrderLookupPage.tsx";
 import AlertsPage from "./pages/AlertsPage.tsx";
 import AdminsPage from "./pages/AdminsPage.tsx";
+import SystemPage from "./pages/SystemPage.tsx";
 import { AdminLayout, PageHead, type AdminNavGroup, type AdminNavItem } from "./components/AdminLayout.tsx";
 import { LaunchCard, TodoCard, type LaunchItem, type Todo } from "./components/Overview.tsx";
 import { locale, t } from "@/lib/i18n.ts";
@@ -111,6 +112,7 @@ export default function AdminApp({ path }: { path: string }) {
       label: t("ระบบ"),
       icon: "gear",
       items: [
+        ["/admin/system", t("สถานะระบบ")],
         ["/admin/audit", t("บันทึกการกระทำ")],
         ["/admin/admins", t("สิทธิ์แอดมิน")],
         ["/admin/settings", t("บัญชีรับเงินและการตั้งค่า")],
@@ -151,6 +153,8 @@ export default function AdminApp({ path }: { path: string }) {
         <AlertsPage />
       ) : path === "/admin/admins" ? (
         <AdminsPage />
+      ) : path === "/admin/system" ? (
+        <SystemPage />
       ) : (
         overview()
       )}

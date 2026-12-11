@@ -15,6 +15,7 @@ export const AUDIT_KINDS = [
   "codes",
   "order_lookup",
   "admin_roles",
+  "maintenance",
   "other",
 ] as const;
 
