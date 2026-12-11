@@ -1,5 +1,6 @@
 /** ตะกร้าสินค้า (เก็บใน localStorage แยกตามร้าน) */
 import { useEffect, useState } from "react";
+import { track } from "./funnel.ts";
 
 /** key = lineKey(...) → จำนวน */
 export type Cart = Record<string, number>;
@@ -17,6 +18,8 @@ export function readCart(shopId: string): Cart {
 
 export function writeCart(shopId: string, cart: Cart) {
   const clean = Object.fromEntries(Object.entries(cart).filter(([, q]) => q > 0));
+  // สถิติ: ตะกร้าจากว่างเป็นมีของ = ใส่ตะกร้า
+  if (Object.keys(clean).length && !Object.keys(readCart(shopId)).length) track("add_cart");
   try {
     if (Object.keys(clean).length) localStorage.setItem(key(shopId), JSON.stringify(clean));
     else localStorage.removeItem(key(shopId));

@@ -2301,4 +2301,11 @@ export const EN: Record<string, string> = {
   ออเดอร์สำเร็จของร้านใหม่: "Completed orders by the new shop",
   "จ่ายครั้งเดียวต่อร้านใหม่ เมื่อร้านใหม่ได้รับอนุมัติและขายสำเร็จครบ · ใส่ 0 = ปิดการชวน":
     "Paid once per new shop after it is approved and completes the orders · 0 turns invites off",
+  "ลูกค้าหลุดตรงไหน ({0} วัน)": "Where customers drop off ({0} days)",
+  "ไปต่อ {0}%": "{0}% continue",
+  "เปิดดูร้านและใส่ตะกร้านับเครื่องละครั้งต่อวัน ไม่ระบุตัวตน · สั่งออเดอร์และส่งสลิปนับจากออเดอร์จริง ไม่รวมร้านทดลอง · จ่ายที่ร้านไม่มีสลิป":
+    "Shop views and add-to-cart count once per device per day, anonymously · Orders and slips come from real orders, excluding demo shops · Pay-at-shop orders have no slip",
+  เปิดดูร้าน: "Viewed a shop",
+  ส่งสลิป: "Sent a slip",
+  ขั้นไม่ถูกต้อง: "Invalid step",
 };

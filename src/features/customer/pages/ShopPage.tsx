@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { track } from "@/lib/funnel.ts";
 import { api, baht } from "@/lib/api.ts";
 import { lineKey, parseLineKey, useCart } from "@/lib/cart.ts";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
@@ -76,7 +77,10 @@ export default function ShopPage({ shopId }: { shopId: string }) {
 
   useEffect(() => {
     api<ShopDetail>(`/shops/${shopId}`)
-      .then(setData)
+      .then((d) => {
+        setData(d);
+        track("view_shop");
+      })
       .catch((e) => setError(e.message));
   }, [shopId]);
 
