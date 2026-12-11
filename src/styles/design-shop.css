@@ -1,0 +1,324 @@
+/* ---------- แอปร้านค้า: ปรับให้ตรงแคนวาส (Shop-*, Shop-M-*, Login-S-*) ----------
+   ทุกกฎอยู่ใต้ .shop-app (โครงแอปร้าน) หรือคลาสที่ขึ้นต้นด้วย shop- เพื่อไม่กระทบแอปลูกค้า/แอดมิน */
+
+/* แถบซ้าย (คอม): ตัวเลขชิดขวา · ติดต่อซัพพอร์ตเป็นปุ่มมีกรอบชิดล่าง */
+.shop-nav a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.shop-nav a .unread {
+  margin-left: 0;
+  min-width: 0;
+  height: auto;
+  padding: 1px 7px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.shop-nav .brand {
+  padding: 0 10px 2px;
+}
+.shop-nav-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 12px;
+}
+.shop-nav a.shop-nav-support {
+  justify-content: flex-start;
+  gap: 8px;
+  border: 1px solid var(--line);
+  font-size: 14px;
+}
+.shop-nav a.shop-nav-support svg {
+  color: var(--brand);
+  flex: none;
+}
+.shop-nav a.shop-nav-support .unread {
+  margin-left: auto;
+}
+.shop-nav .desk-lang {
+  margin-top: 8px;
+}
+@media (max-width: 640px) {
+  .shop-nav-foot {
+    width: 100%;
+  }
+}
+
+/* มือถือ: ชื่อร้านบรรทัดเล็กเหนือหัวข้อหน้า · หัวข้อ 22px · แถบล่าง 64px มีไอคอน */
+.shop-mobile.shop-app {
+  min-height: 100dvh;
+}
+.shop-mobile.shop-app .desk-main {
+  padding: 14px 16px 16px;
+  gap: 12px;
+}
+.shop-m-sub {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: -12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-mobile.shop-app .desk-main h1 {
+  font-size: 22px !important;
+}
+.shop-mobile.shop-app .demo-notice {
+  order: -1;
+}
+.shop-tabbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  height: calc(64px + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: #fff;
+  border-top: 1px solid var(--line);
+}
+.shop-tabbar a {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.shop-tabbar a.active {
+  color: var(--brand);
+  font-weight: 400;
+}
+.shop-tabbar a .unread {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 6px);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+/* ---------- ออเดอร์ (Shop-Dashboard / Shop-M-Orders) ---------- */
+.shop-pill {
+  font-size: 14px;
+  color: var(--ok);
+  background: #e8f5ec;
+  padding: 6px 12px;
+  border-radius: 16px;
+}
+.shop-pill.off {
+  color: var(--bad);
+  background: var(--bad-bg);
+}
+.shop-app .shop-head-btn {
+  font-size: 14px;
+}
+.shop-open-btn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  color: var(--ok);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.shop-open-btn.off {
+  border-color: #fecaca;
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.shop-stats.stat-row {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.shop-stats .stat {
+  padding: 12px 14px;
+}
+.shop-stats .lbl,
+.shop-stats .sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+.shop-stats .stat .v {
+  font-size: 24px;
+  font-weight: 600;
+}
+.shop-stats .stat.bad .v {
+  color: var(--bad);
+}
+@media (max-width: 760px) {
+  .shop-stats.stat-row {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .shop-stats .stat {
+    border: 0;
+    border-radius: 12px;
+    padding: 8px 10px;
+    background: var(--bg-soft);
+  }
+  .shop-stats .stat.tint {
+    background: var(--brand-tint);
+  }
+  .shop-stats .stat.tint .lbl,
+  .shop-stats .stat.tint .v {
+    color: var(--brand-dark);
+  }
+  .shop-stats .stat.alert,
+  .shop-stats .stat.bad {
+    background: var(--bad-bg);
+  }
+  .shop-stats .stat.alert .lbl,
+  .shop-stats .stat.alert .v,
+  .shop-stats .stat.bad .lbl {
+    color: var(--bad);
+  }
+  .shop-stats .lbl {
+    font-size: 11px;
+  }
+  .shop-stats .stat .v {
+    font-size: 17px;
+  }
+  .shop-stats .sub {
+    display: none;
+  }
+}
+.shop-board.board {
+  gap: 10px;
+}
+.shop-board.board-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 1180px) {
+  .shop-board.board-4 {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+}
+.shop-col {
+  background: var(--bg-soft);
+  border-radius: 14px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.shop-col-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2px 4px;
+  font-size: 14px;
+}
+.shop-count {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.col-cooking .shop-count {
+  background: var(--ink);
+}
+.col-ready .shop-count {
+  background: #1e4e8c;
+}
+.col-done .shop-count {
+  background: var(--ok);
+}
+.shop-col-empty {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 4px;
+}
+.shop-done {
+  font-size: 13px;
+  padding: 4px;
+}
+.shop-oc.card {
+  padding: 12px;
+  gap: 6px !important;
+}
+.shop-oc .oc-clock {
+  font-size: 12px;
+  font-weight: 600;
+}
+.shop-oc .oc-clock.fresh {
+  color: var(--brand-dark);
+}
+.shop-oc .tag {
+  align-self: flex-start;
+}
+.shop-oc .order-items b {
+  font-weight: 400;
+  color: inherit;
+}
+.shop-oc .item-note {
+  font-size: 13px;
+  padding-left: 0;
+  font-weight: 400;
+}
+.shop-app .order-note {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  background: var(--warn-bg);
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--warn);
+}
+.shop-app .order-note .note-ic {
+  flex: none;
+  margin-top: 3px;
+}
+.shop-oc .oc-who {
+  font-size: 12px;
+  color: var(--muted);
+}
+.shop-oc .btn {
+  font-size: 14px;
+}
+.shop-oc .oc-chat {
+  position: relative;
+  width: 44px;
+  padding: 0;
+  flex: none;
+}
+.shop-oc .oc-chat .unread {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  font-size: 11px;
+  padding: 0 5px;
+}
+.shop-seg.seg-tabs button {
+  flex: 0 0 auto;
+  min-height: 36px;
+  height: 36px;
+  border-radius: 18px;
+  font-size: 13px;
+  font-weight: 400;
+}

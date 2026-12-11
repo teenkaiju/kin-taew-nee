@@ -23,6 +23,7 @@ import StaffPage from "./pages/StaffPage.tsx";
 import JoinPage from "./pages/JoinPage.tsx";
 import DeliveriesPage from "./pages/DeliveriesPage.tsx";
 import { SoldOutQuick } from "./components/SoldOutQuick.tsx";
+import { ShopLayout } from "./ShopLayout.tsx";
 import { ShopChoose, ShopLogin } from "@/features/auth/ShopEntry.tsx";
 import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { t } from "@/lib/i18n.ts";
@@ -78,8 +79,7 @@ export const NAV = [
   ["/shop/refunds", "คืนเงิน"],
   ["/shop/tokens", "Token และโฆษณา"],
   ["/shop/staff", "พนักงาน"],
-  ["/shop/settings", "ตั้งค่าร้าน วิธีรับ ค่าส่ง"],
-  ["/shop/support", "ติดต่อซัพพอร์ต"],
+  ["/shop/settings", "ตั้งค่าร้าน"],
 ] as const;
 
 /** บทบาทในร้าน (help = แอดมินในโหมดช่วยแก้) */
@@ -261,13 +261,13 @@ export default function ShopApp({ path }: { path: string }) {
   };
   if (role === "delivery")
     return (
-      <DeskLayout title={t("พนักงานส่ง")} sub={t("{0} · พนักงานส่ง", { 0: shop.name })} nav={DELIVERY_NAV} path={path} mobileTabs={DELIVERY_NAV}>
+      <ShopLayout support={null} sub={t("{0} · พนักงานส่ง", { 0: shop.name })} nav={DELIVERY_NAV} path={path} mobileTabs={DELIVERY_NAV}>
         {path === "/shop/more" ? <MorePage role={role} shopName={shop.name} onLeft={leave} /> : <DeliveriesPage />}
-      </DeskLayout>
+      </ShopLayout>
     );
   if (role === "front")
     return (
-      <DeskLayout title={t("ร้านค้า")} sub={t("{0} · หน้าร้าน/ครัว", { 0: shop.name })} nav={FRONT_NAV} path={path} mobileTabs={FRONT_NAV} badges={badges}>
+      <ShopLayout support={null} sub={t("{0} · หน้าร้าน/ครัว", { 0: shop.name })} nav={FRONT_NAV} path={path} mobileTabs={FRONT_NAV} badges={badges}>
         {path === "/shop/chat" ? (
           <ChatPage owner={false} />
         ) : path === "/shop/menu" ? (
@@ -283,16 +283,15 @@ export default function ShopApp({ path }: { path: string }) {
         ) : (
           <OrdersPage shop={shop} onShopChange={setShop} role={role} />
         )}
-      </DeskLayout>
+      </ShopLayout>
     );
   if (shop.status !== "approved") {
     return (
-      <DeskLayout
-        title={t("ร้านค้า")}
+      <ShopLayout
         sub={sub}
         nav={[
-          ["/shop/settings", t("ข้อมูลร้าน")],
-          ["/shop/support", t("ติดต่อซัพพอร์ต")],
+          ["/shop", "สถานะการสมัคร"],
+          ["/shop/settings", "ข้อมูลร้าน"],
         ]}
         path={path}
       >
@@ -322,12 +321,12 @@ export default function ShopApp({ path }: { path: string }) {
             <MenuPage />
           </div>
         )}
-      </DeskLayout>
+      </ShopLayout>
     );
   }
 
   return (
-    <DeskLayout title={t("ร้านค้า")} sub={sub} nav={NAV} path={path} mobileTabs={MOBILE_TABS} badges={badges}>
+    <ShopLayout sub={sub} nav={NAV} path={path} mobileTabs={MOBILE_TABS} badges={badges}>
       {path === "/shop/menu" ? (
         <MenuPage />
       ) : path === "/shop/chat" ? (
@@ -355,6 +354,6 @@ export default function ShopApp({ path }: { path: string }) {
       ) : (
         <OrdersPage shop={shop} onShopChange={setShop} role={role} />
       )}
-    </DeskLayout>
+    </ShopLayout>
   );
 }
