@@ -17,6 +17,7 @@ import NotificationsPage from "@/features/customer/pages/NotificationsPage.tsx";
 import MyOrdersPage from "@/features/customer/pages/MyOrdersPage.tsx";
 import AccountPage from "@/features/customer/pages/AccountPage.tsx";
 import LegalPage from "@/features/customer/pages/LegalPage.tsx";
+import SpinPage from "@/features/customer/pages/SpinPage.tsx";
 import ContinuePage from "@/features/auth/ContinuePage.tsx";
 import TermsPage from "@/features/auth/TermsPage.tsx";
 import ProfilePage from "@/features/auth/ProfilePage.tsx";
@@ -31,7 +32,7 @@ const ShopApp = lazy(() => import("@/features/shop/ShopApp.tsx"));
 const AdminApp = lazy(() => import("@/features/admin/AdminApp.tsx"));
 
 /** แท็บล่างของแอปลูกค้า: สลับกันเองใช้จางอย่างเดียว */
-const TABS = ["/", "/orders", "/account"];
+const TABS = ["/", "/spin", "/orders", "/notifications", "/account"];
 
 function App() {
   const path = usePath();
@@ -56,7 +57,7 @@ function App() {
   return (
     <ErrorBoundary>
       {customer ? (
-        <div key={path} className={`page ${anim}`}>
+        <div key={path} className={`page cust ${anim}`}>
           <Routes path={path} />
         </div>
       ) : (
@@ -95,6 +96,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/orders") return <MyOrdersPage />;
   if (path === "/account") return <AccountPage />;
   if (path === "/notifications") return <NotificationsPage />;
+  if (path === "/spin") return <SpinPage />;
   if ((m = match("/s/:id/checkout", path))) return <CheckoutPage shopId={m.id} />;
   if ((m = match("/s/:id/promos", path))) return <PromosPage shopId={m.id} />;
   if ((m = match("/s/:id", path))) return <ShopPage shopId={m.id} />;

@@ -138,12 +138,13 @@ export default function HomePage() {
   return (
     <div className="phone">
       <div className="phone-body">
-        <div className="home-head">
-          <div className="stack" style={{ gap: 0 }}>
-            <span className="brand-title">{t("กินแถวนี้")}</span>
-            <span className="small muted">{t("ร้านหลัง มจพ · เปิดอยู่ {n} ร้าน", { n: openCount })}</span>
-          </div>
-          <span className="row" style={{ gap: 8 }}>
+        <div className="home-hero">
+          <div className="home-head">
+            <img className="home-logo" src="/icons/logo-256.png" alt="" width={40} height={40} />
+            <div className="stack" style={{ gap: 0, flex: 1, minWidth: 0 }}>
+              <span className="brand-title">{t("กินแถวนี้")}</span>
+              <span className="home-sub">{t("ร้านหลัง มจพ · เปิดอยู่ {n} ร้าน", { n: openCount })}</span>
+            </div>
             {me?.user && (
               <Link href="/notifications" className="icon-circle" aria-label={me.unread ? t("การแจ้งเตือน ยังไม่อ่าน {0}", { 0: me.unread }) : t("การแจ้งเตือน")}>
                 <span ref={bellRef} style={{ display: "inline-flex", transformOrigin: "50% 10%" }}>
@@ -156,26 +157,25 @@ export default function HomePage() {
                 )}
               </Link>
             )}
-            <Link href={me?.user ? "/account" : "/login"} className="icon-circle" aria-label={me?.user ? t("บัญชีของฉัน") : t("เข้าสู่ระบบ")}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                <circle cx="12" cy="8" r="4" />
-                <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
-              </svg>
-            </Link>
-          </span>
+            {!me?.user && (
+              <Link href="/login" className="home-login">
+                {t("เข้าสู่ระบบ")}
+              </Link>
+            )}
+          </div>
+          <label className="search">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-4-4" />
+            </svg>
+            <input placeholder={t("ค้นหาร้านหรือเมนู เช่น ข้าวมันไก่")} aria-label={t("ค้นหาร้านหรือเมนู")} value={q} onChange={(e) => setQ(e.target.value)} />
+          </label>
         </div>
         {demo && (
           <div className="notice demo-notice">
             {t("คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง")} <Link href="/account">{t("ออกจากโหมดทดลอง")}</Link>
           </div>
         )}
-        <label className="search">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" strokeWidth="2" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" />
-            <path d="M20 20l-4-4" />
-          </svg>
-          <input placeholder={t("ค้นหาร้านหรือเมนู เช่น ข้าวมันไก่")} aria-label={t("ค้นหาร้านหรือเมนู")} value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
         <div className="chips" role="group" aria-label={t("กรองวิธีรับอาหาร")}>
           {FILTERS.map(([k, label]) => (
             <button key={k} className={`chip${filter === k ? " on" : ""}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>
@@ -226,6 +226,7 @@ export default function HomePage() {
           ))}
         </div>
         {openBanners.length > 0 && !q && !cuisine && <BannerStrip banners={openBanners} />}
+        {!q && !cuisine && <SpinEntry />}
         {me?.user && !q && !cuisine && <OrderAgain userId={me.user.id} />}
         {q.trim() && <MenuResults q={q.trim()} />}
         <div className="section-head">
@@ -340,6 +341,28 @@ function MenuResults({ q }: { q: string }) {
         {t("แตะเมนูเพื่อเปิดหน้าร้านที่เมนูนั้น · ร้านปิดหรือเมนูหมดแสดงจาง ๆ ท้ายสุด")}
       </span>
     </section>
+  );
+}
+
+/** ทางเข้าวงล้อสุ่ม (หน้าแรก) */
+function SpinEntry() {
+  return (
+    <Link href="/spin" className="spin-entry">
+      <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r="22" fill="#C2410C" />
+        <path d="M24 24L24 2A22 22 0 0 1 43 13Z" fill="#FBBF24" />
+        <path d="M24 24L43 35A22 22 0 0 1 24 46Z" fill="#FFF4ED" />
+        <path d="M24 24L5 35A22 22 0 0 1 5 13Z" fill="#9A3412" />
+        <circle cx="24" cy="24" r="5" fill="#1C1917" />
+      </svg>
+      <span className="spin-entry-text">
+        <strong>{t("คิดไม่ออก? หมุนวงล้อเลย")}</strong>
+        <span>{t("สุ่มร้านหรือสุ่มเมนู จากร้านที่เปิดอยู่")}</span>
+      </span>
+      <svg className="spin-entry-go" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+    </Link>
   );
 }
 

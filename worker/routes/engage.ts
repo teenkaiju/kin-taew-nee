@@ -304,4 +304,38 @@ engage.get("/search", async (c) => {
   });
 });
 
+// ---------- วงล้อสุ่มเมนู (หน้า /spin) ----------
+/** เมนูที่พร้อมขายของทุกร้าน (ร้านทดลองแยกไปที่ /demo/spin/menu) · ไม่มีรูป/คำอธิบาย ให้คำตอบเล็ก */
+async function spinMenu(env: AppEnv["Bindings"], demo: boolean) {
+  const { results } = await env.DB.prepare(
+    `SELECT m.id, m.name, m.price, m.image_key, m.available, m.options, m.ingredients, s.id AS shop_id, s.name AS shop_name
+     FROM menu_items m JOIN shops s ON s.id = m.shop_id
+     WHERE s.status = 'approved' AND s.fee_overdue = 0 AND s.demo_only = ? AND m.deleted_at IS NULL AND m.available = 1
+     ORDER BY s.id, m.sort
+     LIMIT 800`
+  )
+    .bind(demo ? 1 : 0)
+    .all<{
+      id: string;
+      name: string;
+      price: number;
+      image_key: string | null;
+      available: number;
+      options: string;
+      ingredients: string;
+      shop_id: string;
+      shop_name: string;
+    }>();
+  const out = await outIngredients(
+    env,
+    results.map((r) => r.shop_id)
+  );
+  return results
+    .filter((r) => stockItem(r, out).available)
+    .map((r) => ({ id: r.id, name: r.name, price: r.price, image_url: imageUrl(r.image_key), shop_id: r.shop_id, shop_name: r.shop_name }));
+}
+
+engage.get("/spin/menu", async (c) => c.json({ items: await spinMenu(c.env, false) }));
+engage.get("/demo/spin/menu", requireUser, async (c) => c.json({ items: c.var.user!.is_demo ? await spinMenu(c.env, true) : [] }));
+
 export default engage;

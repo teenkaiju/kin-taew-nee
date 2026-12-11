@@ -63,7 +63,7 @@ export default function NotificationsPage() {
 
   return (
     <div className="phone notify-page">
-      <PageHead href="/" title={t("การแจ้งเตือน")} />
+      <PageHead title={t("การแจ้งเตือน")} />
       <div className="phone-body" style={{ paddingTop: 4 }}>
         <PushCard compact purpose="รับแจ้งเตือนเมื่ออาหารเสร็จ ร้านตอบแชท หรือร้านโอนเงินคืน" />
         <ErrorBox message={error} />
@@ -92,7 +92,7 @@ export default function NotificationsPage() {
           </div>
         )}
       </div>
-      <TabBar />
+      <TabBar active="notify" />
     </div>
   );
 }
