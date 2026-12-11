@@ -221,7 +221,7 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
       <ErrorBox message={error} />
       {!soundOn && (
         <button
-          className="notice row"
+          className="notice row shop-sound"
           style={{ border: 0, cursor: "pointer", textAlign: "left", width: "100%" }}
           onClick={() => {
             unlockSound();
