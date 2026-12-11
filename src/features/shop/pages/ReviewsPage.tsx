@@ -33,7 +33,7 @@ export default function ReviewsPage() {
 
   if (!data) return error ? <ErrorBox message={error} /> : <Loading />;
   return (
-    <div className="stack" style={{ gap: 16, maxWidth: 760 }}>
+    <div className="stack shop-reviews" style={{ gap: 16, maxWidth: 760 }}>
       <div className="row between wrap">
         <h1 style={{ fontSize: 26 }}>{t("รีวิวจากลูกค้า")}</h1>
         {data.rating != null && (
@@ -70,6 +70,7 @@ export default function ReviewsPage() {
               <input
                 className="input"
                 maxLength={300}
+                aria-label={t("ตอบลูกค้า")}
                 placeholder={t("ตอบลูกค้า (ทุกคนเห็น)")}
                 value={draft[r.order_id] ?? ""}
                 onChange={(e) => setDraft({ ...draft, [r.order_id]: e.target.value })}
@@ -81,6 +82,7 @@ export default function ReviewsPage() {
           )}
         </div>
       ))}
+      <span className="small muted">{t("ลูกค้ารีวิวได้หลังได้รับอาหาร ภายใน 7 วัน · 1 ออเดอร์ 1 รีวิว · ร้านตอบได้ 1 ครั้ง")}</span>
     </div>
   );
 }

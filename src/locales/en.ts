@@ -1787,4 +1787,14 @@ export const EN: Record<string, string> = {
   กดสวิตช์เพื่อปิดหรือเปิดโค้ด: "Use the switch to turn a code on or off",
   "เปิดใช้โค้ด {0}": "Enable code {0}",
   แก้: "Edit",
+  เฉลี่ยต่อออเดอร์: "Average per order",
+  "ยอดรายวัน 7 วันล่าสุด": "Daily sales, last 7 days",
+  "กราฟยอดขายรายวัน 7 วันล่าสุด": "Daily sales chart, last 7 days",
+  "นับเฉพาะออเดอร์สำเร็จ · เวลาไทย": "Completed orders only · Thai time",
+  "7 วัน": "7 days",
+  คัดลอกเลขบัญชี: "Copy account number",
+  คัดลอกเบอร์พร้อมเพย์: "Copy PromptPay number",
+  ตอบลูกค้า: "Reply to customer",
+  "ลูกค้ารีวิวได้หลังได้รับอาหาร ภายใน 7 วัน · 1 ออเดอร์ 1 รีวิว · ร้านตอบได้ 1 ครั้ง":
+    "Customers can review within 7 days of receiving food · 1 review per order · the shop can reply once",
 };
