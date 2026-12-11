@@ -72,7 +72,7 @@ export default function JoinPage({ onJoined }: { onJoined: () => void }) {
     <div className="phone" style={{ padding: 24, gap: 16 }}>
       <h1>{t("เข้าร่วมร้าน")}</h1>
       <p className="muted" style={{ margin: 0 }}>
-        {t("ใส่รหัสเชิญที่เจ้าของร้านส่งให้")}
+        {t("ใส่รหัสเชิญ 6 ตัวที่เจ้าของร้านส่งให้ · รหัสใช้ได้ 48 ชั่วโมง และครั้งเดียว")}
       </p>
       <ErrorBox message={error} />
       {!preview ? (
@@ -93,6 +93,7 @@ export default function JoinPage({ onJoined }: { onJoined: () => void }) {
           <button className="btn primary block" disabled={busy || clean.length !== 6}>
             {busy ? t("กำลังตรวจ…") : t("ตรวจรหัส")}
           </button>
+          <span className="small muted">{t("ไม่มีรหัส? ขอจากเจ้าของร้าน (เมนูพนักงานและรหัสเชิญ)")}</span>
         </form>
       ) : (
         <div className="card stack" style={{ gap: 10 }}>

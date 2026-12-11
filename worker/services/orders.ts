@@ -66,7 +66,7 @@ export function orderView(o: Order) {
 export async function loadOrderFor(
   c: { env: Env; var: { user: User | null } },
   id: string,
-  opts: { staff?: boolean } = {}
+  opts: { staff?: boolean; courier?: boolean } = {}
 ): Promise<{ order: Order; shop: Shop; role: "customer" | "shop" | "admin" } | null> {
   const user = c.var.user;
   if (!user) return null;
@@ -78,10 +78,11 @@ export async function loadOrderFor(
   let role: "customer" | "shop" | null = order.customer_id === user.id ? "customer" : shop.owner_id === user.id ? "shop" : null;
   // พนักงานหน้าร้าน/ครัว ตอบแชทและดูสลิปแทนร้านได้ (เฉพาะ route ที่ส่ง staff: true)
   if (!role && opts.staff) {
-    const st = await c.env.DB.prepare("SELECT 1 AS ok FROM shop_staff WHERE shop_id = ? AND user_id = ? AND role = 'front' AND removed_at IS NULL")
+    const st = await c.env.DB.prepare("SELECT role FROM shop_staff WHERE shop_id = ? AND user_id = ? AND removed_at IS NULL")
       .bind(shop.id, user.id)
-      .first<{ ok: number }>();
-    if (st) role = "shop";
+      .first<{ role: string }>();
+    // พนักงานส่งคุยในแชตออเดอร์ได้เฉพาะออเดอร์ที่ร้านมอบให้ตัวเองส่ง (แทนการโทรหาลูกค้า)
+    if (st && (st.role === "front" || (opts.courier && st.role === "delivery" && order.courier_id === user.id))) role = "shop";
   }
   if (!role) return null;
   return { order: await refreshExpiry(c.env, order), shop, role };

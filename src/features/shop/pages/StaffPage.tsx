@@ -181,7 +181,7 @@ export default function StaffPage() {
             <button className="btn primary" onClick={() => run(() => api("/shop/staff/invites", { method: "POST", json: { role } }))}>
               {t("สร้างรหัสเชิญ")}
             </button>
-            <span className="small muted">{t("รหัสใช้ได้ครั้งเดียว อายุ {0} ชม.", { 0: data?.invite_hours ?? 24 })}</span>
+            <span className="small muted">{t("รหัสใช้ได้ครั้งเดียว อายุ {0} ชม.", { 0: data?.invite_hours ?? 48 })}</span>
           </div>
         )}
         <p className="small muted" style={{ margin: 0 }}>

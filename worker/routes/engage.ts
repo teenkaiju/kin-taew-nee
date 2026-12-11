@@ -21,7 +21,7 @@ const REVIEW_WINDOW_SEC = 7 * 86400;
 
 // ---------- แชท ----------
 engage.get("/orders/:id/messages", requireUser, async (c) => {
-  const found = await loadOrderFor(c, c.req.param("id"), { staff: true });
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
   if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const { order, role } = found;
   // แชทชั่วคราว: ออเดอร์ปิดเกิน 24 ชม. ถือว่าหมดอายุ (cron ลบจริงทุกคืน)
@@ -43,7 +43,7 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
 });
 
 engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), async (c) => {
-  const found = await loadOrderFor(c, c.req.param("id"), { staff: true });
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
   if (!found || found.role === "admin") return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const { order, shop, role } = found;
   if (TERMINAL.includes(order.status)) return c.json({ error: "ออเดอร์ปิดแล้ว ส่งข้อความไม่ได้" }, 409);
@@ -260,7 +260,7 @@ engage.get("/search", async (c) => {
     `SELECT m.id, m.name, m.price, m.image_key, m.available, m.options, m.ingredients, s.id AS shop_id, s.name AS shop_name, s.lat, s.lng,
             s.is_open, s.hours, s.closed_until
      FROM menu_items m JOIN shops s ON s.id = m.shop_id
-     WHERE s.status = 'approved' AND s.fee_overdue = 0 AND m.deleted_at IS NULL
+     WHERE s.status = 'approved' AND s.fee_overdue = 0 AND s.demo_only = 0 AND m.deleted_at IS NULL
        AND (m.name LIKE ? ESCAPE '\\' OR m.description LIKE ? ESCAPE '\\')
      LIMIT 40`
   )

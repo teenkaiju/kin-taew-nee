@@ -16,9 +16,9 @@ adminCodes.use("*", requireUser, requireAdmin);
 /** เกณฑ์ใช้ผิดปกติ: บัญชีที่เพิ่งสมัคร (ไม่เกิน 3 วัน) ใช้โค้ดเดียวกันตั้งแต่ 5 บัญชีภายใน 1 ชั่วโมง ในรอบ 7 วัน */
 const ABUSE_MIN_ACCOUNTS = 5;
 
-type Row = DiscountCode & { shop_name: string; used: number; month_uses: number };
+export type Row = DiscountCode & { shop_name: string; used: number; month_uses: number };
 
-function statusOf(r: Row, t: number, abnormal: boolean) {
+export function statusOf(r: Row, t: number, abnormal: boolean) {
   if (r.admin_suspended_at) return "suspended";
   if (abnormal) return "abnormal";
   if (!r.active) return "off";

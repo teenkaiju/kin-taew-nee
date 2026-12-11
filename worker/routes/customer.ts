@@ -25,25 +25,35 @@ import { applyCode, publicCodes } from "../services/discounts.ts";
 import { comboable, livePromos, publicPromos } from "../services/promos.ts";
 import { applyPromos, comboIdOf, type ComboConfig, type PromoLine } from "../../shared/promo.ts";
 import { payshopMethods } from "../services/shops.ts";
+import { demoOrderError } from "../services/demo.ts";
+import { CUSTOMER_TERMS_VERSION } from "../../shared/terms.ts";
 
 const customer = new Hono<AppEnv>();
 
 // ---------- ร้านและเมนู (ไม่ต้อง login) ----------
+/** รายการร้าน (หน้าแรก) จากแถวใน shops */
+async function shopSummaries(env: AppEnv["Bindings"], rows: Shop[]) {
+  const [sponsored, queues] = await Promise.all([sponsoredShopIds(env), queueCounts(env, now())]);
+  return rows.map((s) => ({
+    ...publicShop(s),
+    delivery_summary: deliverySummary(s.delivery_config),
+    sponsored: sponsored.has(s.id),
+    queue_count: queues.get(s.id) ?? 0,
+    demo: Boolean(s.demo_only),
+  }));
+}
+
 customer.get("/shops", async (c) => {
-  // ร้านที่ค้างค่าแพลตฟอร์มเกินกำหนดไม่แสดงในรายการ (เข้าลิงก์ร้านตรงยังได้)
-  const [{ results }, sponsored, queues] = await Promise.all([
-    c.env.DB.prepare("SELECT * FROM shops WHERE status = 'approved' AND fee_overdue = 0 ORDER BY name").all<Shop>(),
-    sponsoredShopIds(c.env),
-    queueCounts(c.env, now()),
-  ]);
-  return c.json({
-    shops: results.map((s) => ({
-      ...publicShop(s),
-      delivery_summary: deliverySummary(s.delivery_config),
-      sponsored: sponsored.has(s.id),
-      queue_count: queues.get(s.id) ?? 0,
-    })),
-  });
+  // ร้านที่ค้างค่าแพลตฟอร์มเกินกำหนดไม่แสดงในรายการ (เข้าลิงก์ร้านตรงยังได้) · ร้านทดลองไม่แสดง (คำตอบนี้แคชร่วมกันทุกคน)
+  const { results } = await c.env.DB.prepare("SELECT * FROM shops WHERE status = 'approved' AND fee_overdue = 0 AND demo_only = 0 ORDER BY name").all<Shop>();
+  return c.json({ shops: await shopSummaries(c.env, results) });
+});
+
+// ร้านทดลอง: เฉพาะบัญชีทดลอง (ไม่แคช เพราะขึ้นกับผู้ใช้)
+customer.get("/demo/shops", requireUser, async (c) => {
+  if (!c.var.user!.is_demo) return c.json({ shops: [] });
+  const { results } = await c.env.DB.prepare("SELECT * FROM shops WHERE status = 'approved' AND demo_only = 1 ORDER BY name").all<Shop>();
+  return c.json({ shops: await shopSummaries(c.env, results) });
 });
 
 customer.get("/shops/:id", async (c) => {
@@ -290,6 +300,14 @@ customer.post("/quote", async (c) => {
 customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => {
   const user = c.var.user!;
   const input = await c.req.json<CartInput>();
+  // ต้องกดยอมรับข้อกำหนด (ฉบับล่าสุด) และกรอกชื่อ-ชื่อเล่นก่อนสั่ง
+  if (!user.is_demo && user.terms_version !== CUSTOMER_TERMS_VERSION) return c.json({ error: "กดยอมรับข้อกำหนดการใช้งานก่อนสั่งอาหาร", needs: "terms" }, 403);
+  if (!user.is_demo && !(user.nickname ?? "").trim()) return c.json({ error: "กรอกชื่อ-นามสกุลและชื่อเล่นก่อนเริ่มสั่ง", needs: "profile" }, 403);
+  const target = await c.env.DB.prepare("SELECT demo_only FROM shops WHERE id = ?")
+    .bind(input?.shopId ?? "")
+    .first<{ demo_only: number }>();
+  const demoErr = target ? demoOrderError(c, target) : null;
+  if (demoErr) return c.json({ error: demoErr }, 403);
   const r = await priceCart(c, input, user.id);
   if ("error" in r) return c.json(r, 400);
   if (r.discountError) return c.json({ error: r.discountError }, 400);

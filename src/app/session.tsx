@@ -2,7 +2,29 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { api } from "@/lib/api.ts";
 
 export type Me = {
-  user: { id: string; email: string; name: string; avatar_url: string | null; role: "customer" | "admin" } | null;
+  user: {
+    id: string;
+    email: string;
+    name: string;
+    /** ชื่อเล่น: ร้านใช้เรียกตอนอาหารเสร็จ */
+    nickname?: string | null;
+    /** ที่ส่งประจำ (ค่าเริ่มต้นตอนให้ร้านส่ง) */
+    home_note?: string | null;
+    promo_opt_in?: boolean;
+    avatar_url: string | null;
+    role: "customer" | "admin";
+    /** บัญชีทดลอง (ใช้ร่วมกันทุกคน สั่งได้เฉพาะร้านทดลอง) */
+    is_demo?: boolean;
+    /** เข้าสู่ระบบด้วยอะไร */
+    via?: "google" | "line" | "dev" | "demo" | null;
+  } | null;
+  /** ยังต้องทำก่อนใช้งาน: ยอมรับข้อกำหนดลูกค้า (new/update) · ข้อกำหนดร้าน · กรอกชื่อ-ชื่อเล่น */
+  needs?: { terms: "new" | "update" | null; shop_terms: boolean; profile: boolean };
+  /** แอดมินที่เข้าทางอื่น ต้องเข้าใหม่ด้วย Google */
+  admin_reauth?: boolean;
+  demo_admin?: boolean;
+  /** เจ้าของร้านเอาบัญชีนี้ออกจากทีม (ภายใน 14 วัน) */
+  removed_from?: { name: string; at: number } | null;
   shop: { id: string; name: string; status: string; is_open: number } | null;
   /** เป็นพนักงานร้านไหนอยู่ (หน้าร้าน/ครัว หรือพนักงานส่ง) */
   staff?: { id: string; name: string; role: "front" | "delivery" } | null;

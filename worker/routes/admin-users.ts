@@ -93,12 +93,14 @@ admin.post("/users/:id/action", async (c) => {
   } else if (action === "suspend") {
     if (u.suspended_at) return c.json({ error: "บัญชีนี้ถูกระงับอยู่แล้ว" }, 409);
     await c.env.DB.batch([
-      c.env.DB.prepare("UPDATE users SET suspended_at = ? WHERE id = ?").bind(t, id),
+      c.env.DB.prepare("UPDATE users SET suspended_at = ?, suspend_note = ? WHERE id = ?").bind(t, note, id),
       c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(id),
     ]);
   } else if (action === "unsuspend") {
     if (!u.suspended_at) return c.json({ error: "บัญชีนี้ไม่ได้ถูกระงับ" }, 409);
-    await c.env.DB.prepare("UPDATE users SET suspended_at = NULL, verify_mode = 1, clean_orders_since_flag = 0 WHERE id = ?").bind(id).run();
+    await c.env.DB.prepare("UPDATE users SET suspended_at = NULL, suspend_note = NULL, verify_mode = 1, clean_orders_since_flag = 0 WHERE id = ?")
+      .bind(id)
+      .run();
   } else {
     // ขอหลักฐาน: ชวนลูกค้าเปิดให้ทีมงานดูสลิปของออเดอร์ที่ร้านแจ้ง (ลูกค้ากดยินยอมเอง)
     const d = await c.env.DB.prepare(

@@ -4,6 +4,7 @@ import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { DeskLayout } from "@/features/shop/ShopApp.tsx";
+import { AdminDenied, AdminLogin } from "@/features/auth/AdminEntry.tsx";
 import DisputesPage from "./pages/DisputesPage.tsx";
 import BillingPage from "./pages/BillingPage.tsx";
 import CodesPage from "./pages/CodesPage.tsx";
@@ -51,21 +52,13 @@ export default function AdminApp({ path }: { path: string }) {
   }, []);
 
   useEffect(() => {
-    if (me?.user?.role === "admin") load();
+    if (me?.user?.role === "admin" || me?.demo_admin) load();
   }, [me, load]);
 
   if (!me) return <Loading />;
-  if (me.user?.role !== "admin")
-    return (
-      <div className="phone" style={{ padding: 24, justifyContent: "center", textAlign: "center", gap: 12 }}>
-        <h1>{t("สำหรับแอดมินเท่านั้น")}</h1>
-        {!me.user && (
-          <Link href="/login?next=/admin" className="btn primary">
-            {t("เข้าสู่ระบบ")}
-          </Link>
-        )}
-      </div>
-    );
+  if (!me.user) return <AdminLogin />;
+  if (me.admin_reauth) return <AdminLogin reauth />;
+  if (me.user.role !== "admin" && !me.demo_admin) return <AdminDenied />;
 
   async function decide(id: string, decision: "approve" | "changes" | "reject") {
     try {

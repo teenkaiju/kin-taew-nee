@@ -5,6 +5,8 @@ import { t } from "@/lib/i18n.ts";
 import { api } from "@/lib/api.ts";
 import { navigate } from "@/app/router.tsx";
 import type { ShopRole } from "@/features/shop/ShopApp.tsx";
+import { useSession } from "@/app/session.tsx";
+import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 
 const LINKS = [
   ["/shop/report", "รายงานยอดขาย", "ยอดรายวัน เมนูขายดี"],
@@ -21,6 +23,7 @@ const LINKS = [
 /** แท็บ "เพิ่มเติม" บนมือถือ: หน้าอื่น ๆ ของร้าน (พนักงานเห็นแค่ร้านที่ทำงาน + ออกจากร้าน) */
 export default function MorePage({ role = "owner", shopName, onLeft }: { role?: ShopRole; shopName?: string; onLeft?: () => void }) {
   const staff = role === "front" || role === "delivery";
+  const { reload } = useSession();
   async function leave() {
     if (!confirm(t("ออกจากร้าน {0}? ต้องขอรหัสเชิญใหม่ถ้าจะกลับมา", { 0: shopName ?? "" }))) return;
     try {
@@ -61,6 +64,9 @@ export default function MorePage({ role = "owner", shopName, onLeft }: { role?: 
         <span className="small muted">{t("ภาษา")}</span>
         <LangSwitch />
       </div>
+      <button className="btn" style={{ alignSelf: "flex-start" }} onClick={() => logoutTo(reload, "/shop")}>
+        {t("ออกจากระบบ")}
+      </button>
     </div>
   );
 }

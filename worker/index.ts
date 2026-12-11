@@ -1,10 +1,14 @@
 import { Hono } from "hono";
 import type { AppEnv } from "./types.ts";
 import { loadUser } from "./services/auth.ts";
+import { demoGuard } from "./services/demo.ts";
+import accountRoutes from "./routes/account.ts";
+import { CUSTOMER_TERMS_VERSION, SHOP_TERMS_VERSION, termsNeed } from "../shared/terms.ts";
 import authRoutes from "./routes/auth.ts";
 import customerRoutes from "./routes/customer.ts";
 import shopRoutes from "./routes/shop.ts";
 import adminRoutes from "./routes/admin.ts";
+import adminDemoRoutes, { isDemoAdmin } from "./routes/admin-demo.ts";
 import adminBillingRoutes from "./routes/admin-billing.ts";
 import adminCodesRoutes from "./routes/admin-codes.ts";
 import shopBillingRoutes from "./routes/shop-billing.ts";
@@ -32,6 +36,8 @@ app.use("*", securityHeaders);
 // แคช API สาธารณะก่อนโหลดผู้ใช้ (คำตอบไม่ขึ้นกับว่าใครเรียก)
 app.use("*", edgeCache);
 app.use("*", loadUser);
+// บัญชีทดลองทำได้เฉพาะงานที่ลองได้ (ดู services/demo.ts)
+app.use("*", demoGuard);
 
 // กัน CSRF, จำกัดขนาดคำขอ, จำกัดอัตรารวม (กันยิงถล่ม) — ดู docs/SECURITY.md
 app.use("*", csrfGuard);
@@ -41,6 +47,7 @@ app.use("*", rateLimit("global", 300, 300));
 app.get("/me", async (c) => {
   const user = c.var.user;
   if (!user) return c.json({ user: null, shop: null, staff: null });
+  const demo = Boolean(user.is_demo);
   const row = await c.env.DB.prepare("SELECT id, name, status, is_open, hours, closed_until FROM shops WHERE owner_id = ? LIMIT 1")
     .bind(user.id)
     .first<{ id: string; name: string; status: string; is_open: number; hours: string | null; closed_until: number }>();
@@ -54,8 +61,41 @@ app.get("/me", async (c) => {
   const unread = await c.env.DB.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND read_at IS NULL AND created_at > ?")
     .bind(user.id, now() - INBOX_DAYS * 86400)
     .first<{ n: number }>();
+  // ถูกเอาออกจากร้านภายใน 14 วันที่ผ่านมา (ยังไม่มีร้าน/ไม่ได้เป็นพนักงานที่ไหน) → หน้าร้านบอกให้รู้
+  const removed =
+    !row && !staff
+      ? await c.env.DB.prepare(
+          "SELECT s.name, st.removed_at FROM shop_staff st JOIN shops s ON s.id = st.shop_id WHERE st.user_id = ? AND st.removed_by = 'owner' AND st.removed_at > ? ORDER BY st.removed_at DESC LIMIT 1"
+        )
+          .bind(user.id, now() - 14 * 86400)
+          .first<{ name: string; removed_at: number }>()
+      : null;
   return c.json({
-    user: { id: user.id, email: user.email, name: user.name, avatar_url: user.avatar_url, role: user.role },
+    user: {
+      id: user.id,
+      email: user.email.endsWith(".invalid") ? "" : user.email,
+      name: user.name,
+      nickname: user.nickname ?? null,
+      home_note: user.home_note ?? null,
+      promo_opt_in: Boolean(user.promo_opt_in),
+      avatar_url: user.avatar_url,
+      role: user.role,
+      is_demo: demo,
+      via: c.var.via ?? null,
+    },
+    // ยังต้องทำอะไรก่อนใช้งาน: ยอมรับข้อกำหนดลูกค้า (new/update) · ข้อกำหนดร้าน · กรอกชื่อ-ชื่อเล่น
+    needs: demo
+      ? { terms: null, shop_terms: false, profile: false }
+      : {
+          terms: termsNeed(user.terms_version, CUSTOMER_TERMS_VERSION),
+          shop_terms: user.shop_terms_version !== SHOP_TERMS_VERSION,
+          profile: !(user.nickname ?? "").trim() || !(user.name ?? "").trim(),
+        },
+    // แอดมินที่เข้าทางอื่นที่ไม่ใช่ Google (ต้องเข้าใหม่ด้วย Google ถึงจะได้สิทธิ์แอดมิน)
+    admin_reauth: Boolean(c.var.adminReauth),
+    // แอดมินทดลอง (1234/1234): เห็นหน้าแอดมินแต่ข้อมูลชุดทดลองเท่านั้น
+    demo_admin: isDemoAdmin(c),
+    removed_from: removed ? { name: removed.name, at: removed.removed_at } : null,
     shop,
     staff: staff ?? null,
     // โดนธง: ร้านต้องยืนยันเองก่อนทำ จนสั่งปกติครบ VERIFY_CLEAR ครั้ง
@@ -69,6 +109,7 @@ app.use("/auth/*", rateLimit("auth", 30, 600));
 app.use("/ads/click", rateLimit("adclick", 60, 3600));
 
 app.route("/auth", authRoutes);
+app.route("/account", accountRoutes);
 app.route("/", customerRoutes);
 app.route("/", adsRoutes);
 app.route("/", engageRoutes);
@@ -79,6 +120,8 @@ app.route("/shop", shopStaff);
 app.route("/shop", shopPromotions);
 app.route("/", staffJoin);
 app.use("/admin/*", adminAudit);
+// แอดมินทดลองต้องมาก่อน route แอดมินจริง (คนอื่นผ่านไปตามปกติ)
+app.route("/admin", adminDemoRoutes);
 app.route("/admin", adminRoutes);
 app.route("/admin", adminBillingRoutes);
 app.route("/admin", adminCodesRoutes);

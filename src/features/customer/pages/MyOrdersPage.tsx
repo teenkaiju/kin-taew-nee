@@ -10,7 +10,7 @@ import { t } from "@/lib/i18n.ts";
 type Row = { id: string; code: string; status: string; total: number; shop_name: string; created_at: number };
 
 export default function MyOrdersPage() {
-  const { me, reload } = useSession();
+  const { me } = useSession();
   const [orders, setOrders] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -22,22 +22,11 @@ export default function MyOrdersPage() {
         .catch((e) => setError(e.message));
   }, [me]);
 
-  async function logout() {
-    await api("/auth/logout", { method: "POST" });
-    await reload();
-    navigate("/");
-  }
-
   return (
     <div className="phone">
       <div className="phone-body">
         <div className="row between">
           <h1>{t("ออเดอร์ของฉัน")}</h1>
-          {me?.user && (
-            <button className="btn sm" onClick={logout}>
-              {t("ออกจากระบบ")}
-            </button>
-          )}
         </div>
         <ErrorBox message={error} />
         {!orders && !error && <SkeletonList label={t("กำลังโหลด…")} />}
