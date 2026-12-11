@@ -17,6 +17,8 @@ import { FavButton } from "@/features/customer/components/FavButton.tsx";
 import { Icon } from "@/features/customer/components/kit.tsx";
 import { flyDot, replay, usePrevious } from "@/lib/motion.tsx";
 import { PromoCards, cartLines, type Deal, type PublicPromo } from "@/features/customer/promo-view.tsx";
+import { getTable, scanTable } from "@/lib/table.ts";
+import { tableFromSearch } from "@shared/table.ts";
 
 export type MenuItem = {
   id: string;
@@ -76,6 +78,21 @@ export default function ShopPage({ shopId }: { shopId: string }) {
       .catch((e) => setError(e.message));
   }, [shopId]);
 
+  // สแกน QR ติดโต๊ะ (?table=…) → นั่งโต๊ะนั้น (ตะกร้าเลือกกินที่ร้าน + ชื่อโต๊ะให้) · ร้านปิดกินที่ร้าน = บอกแล้วสั่งแบบอื่นได้ตามปกติ
+  const [scan, setScan] = useState<{ label: string; dinein: boolean } | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    const params = new URLSearchParams(location.search);
+    if (!params.has("table")) return;
+    const label = tableFromSearch(location.search);
+    if (label && data.shop.methods.dinein) scanTable(shopId, label);
+    if (label) setScan({ label, dinein: data.shop.methods.dinein });
+    // ลบ ?table= ออกจากที่อยู่ กันรีเฟรช/แชร์ลิงก์แล้วนั่งโต๊ะซ้ำ
+    params.delete("table");
+    const rest = params.toString();
+    history.replaceState(null, "", location.pathname + (rest ? `?${rest}` : "") + location.hash);
+  }, [data, shopId]);
+
   // มาจากผลค้นหาเมนู (#item-…) → เลื่อนไปที่เมนูนั้น
   useEffect(() => {
     if (!data || !location.hash.startsWith("#item-")) return;
@@ -131,6 +148,8 @@ export default function ShopPage({ shopId }: { shopId: string }) {
       return g.choices.map((c) => (c.sold_out ? `${c.name} ${t("หมด")}` : `${c.name} ${baht(it.price + c.price)}`)).join(" · ");
     return hasOpts(it) ? t("เริ่มต้น {0}", { 0: baht(it.price) }) : baht(it.price);
   };
+  const seated = shop.methods.dinein ? getTable(shopId) : null;
+  const seatedLabel = seated?.label || null;
   const dist = distanceTo(myLoc, shop);
   const mapUrl = shop.lat != null && shop.lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${shop.lat},${shop.lng}` : null;
 
@@ -180,6 +199,24 @@ export default function ShopPage({ shopId }: { shopId: string }) {
           {shop.methods.dinein && <span className="tag">{t("กินที่ร้าน")}</span>}
           {shop.payshop && <span className="tag">{t("จ่ายผ่านเป๋าตังได้")}</span>}
         </div>
+        {seatedLabel ? (
+          <div className="table-seated" role="status">
+            <span className="ic">
+              <Icon name="qr" size={22} />
+            </span>
+            <span className="stack" style={{ gap: 0 }}>
+              <strong>{t("สแกนโต๊ะ {0} แล้ว", { 0: seatedLabel })}</strong>
+              <span className="small">{t("สั่งได้เลย ร้านเสิร์ฟที่โต๊ะ จ่ายตอนสั่ง")}</span>
+            </span>
+          </div>
+        ) : (
+          scan &&
+          !scan.dinein && (
+            <div className="notice" role="status">
+              {t("ร้านนี้ยังไม่เปิดสั่งแบบกินที่ร้าน · สั่งแบบอื่นได้ตามปกติ")}
+            </div>
+          )
+        )}
         <ShopCodes shopId={shop.id} />
         {shop.methods.delivery && deliveryText(shop.delivery) && <span className="small price">{deliveryText(shop.delivery)}</span>}
         {shop.is_open && (

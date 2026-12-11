@@ -2231,3 +2231,84 @@ a.shop-choice:hover {
   color: var(--ink);
   justify-content: center;
 }
+
+/* ---------- พิมพ์ QR โต๊ะ (/shop/tables) · พิมพ์ A4 หน้าละ 6 ใบ (2 × 3) ซ่อนแถบเมนูของแอป ---------- */
+.tq-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 14px;
+}
+.tq-card {
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  background: #fff;
+  color: var(--ink);
+  break-inside: avoid;
+}
+.tq-shop {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--brand);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.tq-qr {
+  width: 100%;
+  max-width: 180px;
+  height: auto;
+  aspect-ratio: 1;
+}
+.tq-table {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.tq-hint {
+  font-size: 14px;
+}
+.tq-hint-en {
+  font-size: 12px;
+  color: var(--muted);
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+  .shop-app:has(.tq-page) .desk-nav,
+  .shop-app:has(.tq-page) .shop-tabbar,
+  .shop-app:has(.tq-page) .shop-m-sub,
+  .shop-app:has(.tq-page) .demo-notice,
+  .tq-page .tq-controls {
+    display: none !important;
+  }
+  .shop-app:has(.tq-page),
+  .shop-app:has(.tq-page) .desk-main {
+    display: block;
+    min-height: 0;
+    padding: 0 !important;
+  }
+  .tq-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6mm;
+  }
+  .tq-card {
+    height: 86mm;
+    justify-content: center;
+    border: 1px dashed #9ca3af;
+    border-radius: 4mm;
+    padding: 4mm;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .tq-qr {
+    max-width: 50mm;
+  }
+}

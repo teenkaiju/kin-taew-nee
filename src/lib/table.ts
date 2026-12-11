@@ -33,3 +33,10 @@ export function leaveTable(shopId: string) {
     /* ไม่มีอะไรต้องทำ */
   }
 }
+
+/** สแกน QR ติดโต๊ะ: โต๊ะเดิม = ใช้รอบเดิม (สั่งเพิ่ม) · โต๊ะใหม่ = เริ่มรอบใหม่ ไม่ปนกับโต๊ะก่อน */
+export function scanTable(shopId: string, label: string): TableSession {
+  const cur = getTable(shopId);
+  if (cur && cur.label !== label) leaveTable(shopId);
+  return seatTable(shopId, label);
+}
