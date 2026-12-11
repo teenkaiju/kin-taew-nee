@@ -3,6 +3,7 @@ import { api } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { dayTime } from "@/components/SupportThread.tsx";
 import { t } from "@/lib/i18n.ts";
+import { Icon, PageHead } from "../components/AdminLayout.tsx";
 
 type Row = {
   id: string;
@@ -29,6 +30,16 @@ const KIND: Record<string, string> = {
   codes: "โค้ดส่วนลด",
   order_lookup: "ค้นหาออเดอร์",
   other: "อื่น ๆ",
+};
+/** สีป้ายตามประเภท (แคนวาส Admin-Audit) */
+const TONE: Record<string, string> = {
+  shop_approve: "ok",
+  help_edit: "info",
+  help_request: "info",
+  user_flag: "bad",
+  dispute: "bad",
+  dispute_slip: "warn",
+  order_lookup: "warn",
 };
 const PERIODS = [
   ["7", "7 วันล่าสุด"],
@@ -64,18 +75,18 @@ export default function AuditPage() {
   }, [load]);
 
   return (
-    <div className="stack" style={{ gap: 12 }}>
-      <div className="row between wrap">
-        <h1 style={{ fontSize: 26 }}>{t("บันทึกการกระทำ")}</h1>
+    <>
+      <PageHead title={t("บันทึกการกระทำ")}>
         <a className="btn" href={`/api/admin/audit?${qs}&format=csv`} download>
+          <Icon name="download" size={18} />
           {t("ส่งออก CSV")}
         </a>
-      </div>
+      </PageHead>
       <ErrorBox message={error} />
-      <div className="row wrap" style={{ gap: 10 }}>
-        <label className="field">
+      <div className="adm-filters">
+        <label>
           {t("แอดมิน")}
-          <select className="input" value={who} onChange={(e) => setWho(e.target.value)}>
+          <select value={who} onChange={(e) => setWho(e.target.value)}>
             <option value="">{t("ทุกคน")}</option>
             {admins.map((a) => (
               <option key={a.id} value={a.id}>
@@ -84,9 +95,9 @@ export default function AuditPage() {
             ))}
           </select>
         </label>
-        <label className="field">
+        <label>
           {t("ประเภท")}
-          <select className="input" value={kind} onChange={(e) => setKind(e.target.value)}>
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="">{t("ทั้งหมด")}</option>
             {Object.entries(KIND).map(([k, label]) => (
               <option key={k} value={k}>
@@ -95,9 +106,9 @@ export default function AuditPage() {
             ))}
           </select>
         </label>
-        <label className="field">
+        <label>
           {t("ช่วงเวลา")}
-          <select className="input" value={days} onChange={(e) => setDays(e.target.value)}>
+          <select value={days} onChange={(e) => setDays(e.target.value)}>
             {PERIODS.map(([k, label]) => (
               <option key={k} value={k}>
                 {t(label)}
@@ -111,34 +122,37 @@ export default function AuditPage() {
       ) : rows.length === 0 ? (
         <div className="empty">{t("ไม่มีรายการในช่วงนี้")}</div>
       ) : (
-        <div style={{ overflowX: "auto" }}>
-          <table className="tbl" style={{ minWidth: 720 }}>
+        <div className="adm-tbl-wrap">
+          <table className="adm-tbl" style={{ minWidth: 720 }}>
             <thead>
               <tr>
-                <th>{t("เวลา")}</th>
-                <th>{t("แอดมิน")}</th>
-                <th>{t("การกระทำ")}</th>
-                <th>{t("กับ")}</th>
-                <th>{t("รายละเอียด")}</th>
+                <th scope="col">{t("เวลา")}</th>
+                <th scope="col">{t("แอดมิน")}</th>
+                <th scope="col">{t("การกระทำ")}</th>
+                <th scope="col">{t("กับ")}</th>
+                <th scope="col">{t("รายละเอียด")}</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td style={{ whiteSpace: "nowrap" }}>{dayTime(r.created_at)}</td>
-                  <td>{r.admin_name ?? "–"}</td>
-                  <td>{t(KIND[r.kind ?? "other"] ?? KIND.other)}</td>
-                  <td>{r.target_name ?? (r.target_id ? r.target_id.slice(0, 8) : "–")}</td>
-                  <td className="small">{r.detail ?? <span className="muted">{`${r.method} ${r.path.replace(/^\/api/, "")}`}</span>}</td>
-                </tr>
-              ))}
+              {rows.map((r) => {
+                const k = r.kind && KIND[r.kind] ? r.kind : "other";
+                return (
+                  <tr key={r.id}>
+                    <td className="nw">{dayTime(r.created_at)}</td>
+                    <td>{r.admin_name ?? "–"}</td>
+                    <td>
+                      <span className={`adm-tag ${TONE[k] ?? ""}`}>{t(KIND[k])}</span>
+                    </td>
+                    <td>{r.target_name ?? (r.target_id ? r.target_id.slice(0, 8) : "–")}</td>
+                    <td>{r.detail ?? <span className="adm-muted">{`${r.method} ${r.path.replace(/^\/api/, "")}`}</span>}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
-      <p className="small muted" style={{ margin: 0 }}>
-        {t("บันทึกนี้แก้หรือลบไม่ได้ ร้านเห็นเฉพาะบรรทัดที่เกี่ยวกับร้านตัวเองในหน้าซัพพอร์ตของร้าน")}
-      </p>
-    </div>
+      <span className="adm-help">{t("บันทึกนี้แก้หรือลบไม่ได้ ร้านเห็นเฉพาะบรรทัดที่เกี่ยวกับร้านตัวเองในหน้าซัพพอร์ตของร้าน")}</span>
+    </>
   );
 }

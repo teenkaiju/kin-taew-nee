@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { locale, t, translated } from "@/lib/i18n.ts";
+import { Note, PageHead } from "../components/AdminLayout.tsx";
 
 type Status = "active" | "abnormal" | "off" | "expired" | "used_up" | "scheduled" | "suspended";
 type Code = {
@@ -28,7 +29,7 @@ const STATUS: Record<Status, string> = translated({
   scheduled: "ยังไม่เริ่ม",
   suspended: "ถูกระงับ",
 });
-const TONE: Record<Status, string> = { active: "ok", abnormal: "bad", off: "", expired: "", used_up: "warn", scheduled: "", suspended: "bad" };
+const TONE: Record<Status, string> = { active: "ok", abnormal: "warn", off: "", expired: "", used_up: "", scheduled: "info", suspended: "bad" };
 const FILTERS = [
   ["all", "ทั้งหมด"],
   ["active", "เปิดอยู่"],
@@ -42,6 +43,7 @@ export default function CodesPage() {
   const [data, setData] = useState<{ codes: Code[]; summary: Summary } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
+  const [reason, setReason] = useState<string | null>(null);
 
   const load = useCallback(
     () =>
@@ -74,7 +76,15 @@ export default function CodesPage() {
     }
   }
 
-  if (!data) return error ? <ErrorBox message={error} /> : <Loading />;
+  if (!data)
+    return error ? (
+      <>
+        <PageHead title={t("การใช้โค้ดส่วนลด")} />
+        <ErrorBox message={error} />
+      </>
+    ) : (
+      <Loading />
+    );
   const { codes, summary } = data;
   const count = (f: string) =>
     f === "all" ? codes.length : codes.filter((c) => (f === "active" ? c.status === "active" || c.status === "abnormal" : c.status === f)).length;
@@ -82,37 +92,41 @@ export default function CodesPage() {
   const flagged = codes.filter((c) => c.status === "abnormal");
   const pct = summary.month_orders ? Math.round((summary.month_orders_with_code / summary.month_orders) * 100) : 0;
 
+  const monthLabel = new Date().toLocaleDateString(locale(), { month: "short", year: "numeric" });
   return (
-    <div className="stack" style={{ gap: 16 }}>
-      <h1 style={{ fontSize: 26 }}>{t("การใช้โค้ดส่วนลด")}</h1>
-      <div className="stat-row">
-        <div className="stat">
-          <div className="small muted">{t("ร้านที่มีโค้ดเปิดอยู่")}</div>
-          <div className="v">{t("{n} ร้าน", { n: summary.shops_with_codes })}</div>
+    <>
+      <PageHead title={t("การใช้โค้ดส่วนลด")}>
+        <span className="adm-aside">{t("เดือน {0}", { 0: monthLabel })}</span>
+      </PageHead>
+      <div className="adm-stats">
+        <div className="adm-stat">
+          <span className="k">{t("ร้านที่มีโค้ดเปิดอยู่")}</span>
+          <strong className="v sm">{t("{n} ร้าน", { n: summary.shops_with_codes })}</strong>
         </div>
-        <div className="stat">
-          <div className="small muted">{t("โค้ดที่เปิดอยู่")}</div>
-          <div className="v">{summary.active_codes}</div>
+        <div className="adm-stat">
+          <span className="k">{t("โค้ดที่เปิดอยู่")}</span>
+          <strong className="v sm">{summary.active_codes}</strong>
         </div>
-        <div className="stat">
-          <div className="small muted">{t("ใช้เดือนนี้")}</div>
-          <div className="v">{t("{n} ครั้ง", { n: summary.month_uses })}</div>
+        <div className="adm-stat">
+          <span className="k">{t("ใช้เดือนนี้")}</span>
+          <strong className="v sm">{t("{n} ครั้ง", { n: summary.month_uses })}</strong>
         </div>
-        <div className="stat">
-          <div className="small muted">{t("ออเดอร์ที่ใช้โค้ด")}</div>
-          <div className="v">{pct}%</div>
-          <div className="small muted">{t("ของออเดอร์ทั้งหมดเดือนนี้")}</div>
+        <div className="adm-stat">
+          <span className="k">{t("ออเดอร์ที่ใช้โค้ด")}</span>
+          <strong className="v sm">{pct}%</strong>
+          <span className="s">{t("ของออเดอร์ทั้งหมดเดือนนี้")}</span>
         </div>
       </div>
-      {flagged.map((c) => (
-        <div key={c.id} className="error" role="alert">
-          {t("ระบบพบการใช้ผิดปกติ: {0} ของ {1} ถูกใช้จากบัญชีที่เพิ่งสมัคร {2} บัญชีใน 1 ชั่วโมง", { 0: c.code, 1: c.shop_name, 2: c.abnormal_accounts ?? 0 })}
-        </div>
-      ))}
+      {flagged.length > 0 && (
+        <Note tone="warn" icon="warn">
+          {t("ระบบพบการใช้ผิดปกติ {0} โค้ด:", { 0: flagged.length })}{" "}
+          {flagged.map((c) => t("{0} ของ {1} ถูกใช้จากบัญชีที่เพิ่งสมัคร {2} บัญชีใน 1 ชั่วโมง", { 0: c.code, 1: c.shop_name, 2: c.abnormal_accounts ?? 0 })).join(" · ")}
+        </Note>
+      )}
       <ErrorBox message={error} />
-      <div className="row wrap" style={{ gap: 6 }} role="tablist" aria-label={t("กรองตามสถานะ")}>
+      <div className="adm-pills sm" role="group" aria-label={t("กรองสถานะ")}>
         {FILTERS.map(([f, label]) => (
-          <button key={f} role="tab" aria-selected={filter === f} className={`chip${filter === f ? " on" : ""}`} onClick={() => setFilter(f)}>
+          <button key={f} aria-pressed={filter === f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
             {t(label)} {count(f)}
           </button>
         ))}
@@ -120,39 +134,53 @@ export default function CodesPage() {
       {shown.length === 0 ? (
         <div className="empty">{t("ไม่มีโค้ดในหมวดนี้")}</div>
       ) : (
-        <div style={{ overflowX: "auto" }}>
-          <table className="tbl" style={{ minWidth: 720 }}>
+        <div className="adm-tbl-wrap">
+          <table className="adm-tbl" style={{ minWidth: 720 }}>
             <thead>
               <tr>
-                <th>{t("ร้าน")}</th>
-                <th>{t("โค้ด")}</th>
-                <th>{t("ส่วนลด")}</th>
-                <th>{t("ใช้ไปแล้ว")}</th>
-                <th>{t("ถึงวันที่")}</th>
-                <th>{t("สถานะ")}</th>
-                <th>{t("จัดการ")}</th>
+                <th scope="col">{t("ร้าน")}</th>
+                <th scope="col">{t("โค้ด")}</th>
+                <th scope="col">{t("ส่วนลด")}</th>
+                <th scope="col">{t("ใช้ไปแล้ว")}</th>
+                <th scope="col">{t("ถึงวันที่")}</th>
+                <th scope="col">{t("สถานะ")}</th>
+                <th scope="col">
+                  <span className="sr-only">{t("จัดการ")}</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {shown.map((c) => (
                 <tr key={c.id}>
                   <td>{c.shop_name}</td>
-                  <td style={{ fontWeight: 600 }}>{c.code}</td>
-                  <td>{c.description}</td>
-                  <td>{c.total_limit != null ? `${c.used} / ${c.total_limit}` : c.used}</td>
-                  <td>{c.ends_at ? new Date(c.ends_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" }) : "–"}</td>
                   <td>
-                    <span className={`badge ${TONE[c.status]}`} title={c.suspend_reason ?? undefined}>
-                      {STATUS[c.status]}
-                    </span>
+                    <strong>{c.code}</strong>
                   </td>
+                  <td>{c.description}</td>
+                  <td className="nw">{c.total_limit != null ? `${c.used} / ${c.total_limit}` : c.used}</td>
+                  <td className="nw">{c.ends_at ? new Date(c.ends_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" }) : "–"}</td>
                   <td>
+                    <span className={`adm-tag ${TONE[c.status]}`}>{STATUS[c.status]}</span>
+                    {c.status === "suspended" && reason === c.id && c.suspend_reason && (
+                      <div className="small muted" style={{ marginTop: 4 }}>
+                        {c.suspend_reason}
+                      </div>
+                    )}
+                  </td>
+                  <td className="nw">
                     {c.status === "suspended" ? (
-                      <button className="btn sm" onClick={() => unsuspend(c)} title={c.suspend_reason ?? undefined}>
-                        {t("ยกเลิกระงับ")}
-                      </button>
+                      <span className="adm-actions" style={{ gap: 6 }}>
+                        {c.suspend_reason && (
+                          <button className="btn sm" aria-expanded={reason === c.id} onClick={() => setReason(reason === c.id ? null : c.id)}>
+                            {t("ดูเหตุผล")}
+                          </button>
+                        )}
+                        <button className="btn sm" onClick={() => unsuspend(c)}>
+                          {t("ยกเลิกระงับ")}
+                        </button>
+                      </span>
                     ) : (
-                      <button className={`btn sm${c.status === "abnormal" ? " danger" : ""}`} onClick={() => suspend(c)}>
+                      <button className="btn sm danger" onClick={() => suspend(c)}>
                         {t("ระงับโค้ด")}
                       </button>
                     )}
@@ -163,9 +191,9 @@ export default function CodesPage() {
           </table>
         </div>
       )}
-      <p className="small muted" style={{ margin: 0 }}>
+      <Note tone="grey" icon="lock">
         {t("แอปเจ้าของเว็บเห็นจำนวนครั้งที่ใช้ ไม่เห็นยอดขายหรือยอดเงินของร้าน การระงับโค้ดจะแจ้งร้านพร้อมเหตุผล และบันทึกในบันทึกการกระทำ")}
-      </p>
-    </div>
+      </Note>
+    </>
   );
 }

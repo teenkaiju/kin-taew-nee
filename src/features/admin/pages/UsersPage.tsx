@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { locale, t } from "@/lib/i18n.ts";
+import { Link } from "@/app/router.tsx";
+import { PageHead } from "../components/AdminLayout.tsx";
 
 type Row = {
   id: string;
@@ -26,23 +28,25 @@ type Detail = {
 type Counts = { all_count: number; flagged: number | null; suspended: number | null };
 
 const FILTERS = [
-  ["all", "ทั้งหมด"],
-  ["flagged", "โดนธง"],
+  ["flagged", "มีธง"],
+  ["suspended", "ระงับอยู่"],
   ["reported", "ร้านเคยแจ้ง"],
-  ["suspended", "ถูกระงับ"],
+  ["all", "ทั้งหมด"],
 ] as const;
 
 const date = (s: number | null) => (s ? new Date(s * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "2-digit" }) : "–");
 
+/** ป้ายสถานะ (แคนวาส Admin-Users) */
 function StatusBadge({ u, need }: { u: Row; need: number }) {
-  if (u.suspended_at) return <span className="badge bad">{t("ถูกระงับ")}</span>;
-  if (u.verify_mode) return <span className="badge warn">{t("โดนธง · ปกติ {0}/{1}", { 0: u.clean, 1: need })}</span>;
-  return <span className="badge ok">{t("ปกติ")}</span>;
+  if (u.suspended_at) return <span className="adm-tag bad">{t("ถูกระงับ")}</span>;
+  if (u.reports_open > 0) return <span className="adm-tag bad">{t("รอทีมงานตัดสิน")}</span>;
+  if (u.verify_mode) return <span className="adm-tag warn">{u.clean > 0 ? t("ปกติแล้ว {0}/{1}", { 0: u.clean, 1: need }) : t("ร้านต้องยืนยันก่อน")}</span>;
+  return <span className="adm-tag ok">{t("ปกติ")}</span>;
 }
 
 /** ผู้ใช้และธง: แอดมินเห็นจำนวนออเดอร์ เรื่องที่ร้านแจ้ง และสถานะเท่านั้น ไม่เห็นยอดเงินหรือสลิป */
 export default function UsersPage() {
-  const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
+  const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>(() => (new URLSearchParams(location.search).get("id") ? "all" : "flagged"));
   const [q, setQ] = useState("");
   const [data, setData] = useState<{ users: Row[]; counts: Counts; need: number } | null>(null);
   const [open, setOpen] = useState<Detail | null>(null);
@@ -101,11 +105,96 @@ export default function UsersPage() {
   const countOf = (f: string) =>
     f === "all" ? counts?.all_count : f === "flagged" ? (counts?.flagged ?? 0) : f === "suspended" ? (counts?.suspended ?? 0) : null;
 
+  const detail = open && (
+    <section className="adm-card" aria-labelledby="user-h">
+      <div className="adm-card-head">
+        <h2 id="user-h">{open.user.name || t("ไม่มีชื่อ")}</h2>
+        <StatusBadge u={open.user} need={open.need} />
+      </div>
+      <div className="adm-kv">
+        <span>{t("อีเมล")}</span>
+        <span>{open.user.email}</span>
+      </div>
+      <div className="adm-kv">
+        <span>{t("สมัคร")}</span>
+        <span>{date(open.user.created_at)}</span>
+      </div>
+      <div className="adm-kv">
+        <span>{t("ออเดอร์ทั้งหมด")}</span>
+        <span>{open.user.orders}</span>
+      </div>
+      <div className="adm-kv">
+        <span>{t("ออเดอร์สำเร็จ")}</span>
+        <span>{open.user.completed}</span>
+      </div>
+      <div className="adm-kv">
+        <span>{t("ร้านแจ้งไม่ได้รับเงิน")}</span>
+        <span className={open.user.reports ? "bad" : undefined}>
+          {t("{0} ครั้ง", { 0: open.user.reports })}
+          {open.user.reports_open ? ` · ${t("รอตัดสิน {0}", { 0: open.user.reports_open })}` : ""}
+        </span>
+      </div>
+      <div className="adm-kv">
+        <span>{t("สั่งล่าสุด")}</span>
+        <span>{date(open.user.last_order_at)}</span>
+      </div>
+      <span className="adm-text adm-muted" style={{ fontSize: 13, lineHeight: 1.55 }}>
+        {t("ทีมงานเห็นจำนวนและสถานะออเดอร์เท่านั้น ไม่เห็นยอดเงินหรือสลิป เว้นแต่ลูกค้ายินยอมในข้อพิพาท")}
+      </span>
+      <div className="adm-actions">
+        {open.user.suspended_at ? (
+          <button className="btn" disabled={busy} onClick={() => act("unsuspend")}>
+            {t("ยกเลิกระงับ")}
+          </button>
+        ) : (
+          <>
+            {open.user.verify_mode ? (
+              <button className="btn" disabled={busy} onClick={() => act("clear")}>
+                {t("ล้างธง")}
+              </button>
+            ) : (
+              <button className="btn" disabled={busy} onClick={() => act("flag")}>
+                {t("ตั้งธง")}
+              </button>
+            )}
+            {open.user.reports_open > 0 && (
+              <button className="btn" disabled={busy} onClick={() => act("ask_evidence")}>
+                {t("ขอหลักฐาน")}
+              </button>
+            )}
+            <button className="btn danger" disabled={busy} onClick={() => act("suspend")}>
+              {t("ระงับบัญชี")}
+            </button>
+          </>
+        )}
+      </div>
+      {open.disputes.length > 0 && (
+        <div className="stack" style={{ gap: 4, borderTop: "1px solid var(--line-soft)", paddingTop: 12 }}>
+          <span className="adm-sub-title">{t("เรื่องที่เกี่ยวข้อง")}</span>
+          {open.disputes.map((d) => (
+            <Link key={d.id} href={`/admin/disputes/${d.id}`} className="small">
+              #{d.code} · {d.shop_name} · {d.kind === "payment_not_received" ? t("ร้านแจ้งไม่ได้รับเงิน") : t("ลูกค้าแจ้งยังไม่ได้เงินคืน")} ·{" "}
+              {d.status === "open" ? t("รอตัดสิน") : t("ปิดแล้ว")} · {date(d.created_at)}
+            </Link>
+          ))}
+        </div>
+      )}
+      {open.history.length > 0 && (
+        <div className="stack" style={{ gap: 2 }}>
+          <span className="adm-sub-title">{t("ประวัติการจัดการ")}</span>
+          {open.history.map((h, i) => (
+            <span key={i} className="small muted">
+              {date(h.created_at)} · {h.admin_name ?? "–"} · {h.detail ?? ""}
+            </span>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+
   return (
-    <div className="stack" style={{ gap: 16 }}>
-      <h1 style={{ fontSize: 26 }}>{t("ผู้ใช้และธง")}</h1>
-      <span className="small muted">{t("เห็นเฉพาะจำนวนออเดอร์ เรื่องที่ร้านแจ้ง และสถานะ ไม่เห็นยอดเงินหรือสลิป")}</span>
-      <div className="row wrap" style={{ gap: 8 }}>
+    <>
+      <PageHead title={t("ผู้ใช้และธง")}>
         <input
           className="input"
           style={{ maxWidth: 280 }}
@@ -115,137 +204,58 @@ export default function UsersPage() {
           placeholder={t("ค้นชื่อหรืออีเมล")}
           aria-label={t("ค้นชื่อหรืออีเมล")}
         />
-        <div className="row wrap" style={{ gap: 6 }} role="tablist" aria-label={t("กรองตามสถานะ")}>
-          {FILTERS.map(([f, label]) => (
-            <button key={f} role="tab" aria-selected={filter === f} className={`chip${filter === f ? " on" : ""}`} onClick={() => setFilter(f)}>
-              {t(label)}
-              {countOf(f) != null ? ` ${countOf(f)}` : ""}
-            </button>
-          ))}
-        </div>
+      </PageHead>
+      <div className="adm-pills" role="tablist" aria-label={t("กรองผู้ใช้")}>
+        {FILTERS.map(([f, label]) => (
+          <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? "on" : ""} onClick={() => setFilter(f)}>
+            {t(label)}
+            {countOf(f) != null ? ` ${countOf(f)}` : ""}
+          </button>
+        ))}
       </div>
       <ErrorBox message={error} />
-      {open && (
-        <div className="card stack" style={{ gap: 10 }}>
-          <div className="row between wrap">
-            <div className="stack" style={{ gap: 2 }}>
-              <strong style={{ fontSize: 18 }}>{open.user.name || t("ไม่มีชื่อ")}</strong>
-              <span className="small muted">
-                {open.user.email} · {t("สมัคร {0}", { 0: date(open.user.created_at) })}
-              </span>
-            </div>
-            <StatusBadge u={open.user} need={open.need} />
-          </div>
-          <div className="stat-row">
-            <div className="stat">
-              <div className="small muted">{t("ออเดอร์ที่จ่ายแล้ว")}</div>
-              <div className="v">{open.user.orders}</div>
-            </div>
-            <div className="stat">
-              <div className="small muted">{t("ออเดอร์สำเร็จ")}</div>
-              <div className="v">{open.user.completed}</div>
-            </div>
-            <div className="stat">
-              <div className="small muted">{t("ร้านแจ้งไม่ได้รับเงิน")}</div>
-              <div className="v">{open.user.reports}</div>
-            </div>
-          </div>
-          {open.disputes.length > 0 && (
-            <div className="stack" style={{ gap: 4 }}>
-              <strong className="small">{t("เรื่องที่เกี่ยวข้อง")}</strong>
-              {open.disputes.map((d) => (
-                <span key={d.id} className="small">
-                  #{d.code} · {d.shop_name} · {d.kind === "payment_not_received" ? t("ร้านแจ้งไม่ได้รับเงิน") : t("ลูกค้าแจ้งยังไม่ได้เงินคืน")} ·{" "}
-                  {d.status === "open" ? t("รอตัดสิน") : t("ปิดแล้ว")} · {date(d.created_at)}
-                </span>
-              ))}
-            </div>
-          )}
-          <div className="row wrap" style={{ gap: 8 }}>
-            {open.user.suspended_at ? (
-              <button className="btn" disabled={busy} onClick={() => act("unsuspend")}>
-                {t("ยกเลิกระงับ")}
-              </button>
-            ) : (
-              <>
-                {open.user.verify_mode ? (
-                  <button className="btn primary" disabled={busy} onClick={() => act("clear")}>
-                    {t("ล้างธง")}
-                  </button>
-                ) : (
-                  <button className="btn" disabled={busy} onClick={() => act("flag")}>
-                    {t("ตั้งธง")}
-                  </button>
-                )}
-                {open.user.reports_open > 0 && (
-                  <button className="btn" disabled={busy} onClick={() => act("ask_evidence")}>
-                    {t("ขอหลักฐาน")}
-                  </button>
-                )}
-                <button className="btn danger" disabled={busy} onClick={() => act("suspend")}>
-                  {t("ระงับบัญชี")}
-                </button>
-              </>
-            )}
-            <button className="btn" style={{ border: 0 }} onClick={() => setOpen(null)}>
-              {t("ปิด")}
-            </button>
-          </div>
-          {open.history.length > 0 && (
-            <div className="stack" style={{ gap: 2 }}>
-              <strong className="small">{t("ประวัติการจัดการ")}</strong>
-              {open.history.map((h, i) => (
-                <span key={i} className="small muted">
-                  {date(h.created_at)} · {h.admin_name ?? "–"} · {h.detail ?? ""}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-      {!data ? (
-        <Loading />
-      ) : data.users.length === 0 ? (
-        <div className="empty">{t("ไม่พบผู้ใช้")}</div>
-      ) : (
-        <div style={{ overflowX: "auto" }}>
-          <table className="tbl" style={{ minWidth: 680 }}>
-            <thead>
-              <tr>
-                <th>{t("ลูกค้า")}</th>
-                <th>{t("ออเดอร์")}</th>
-                <th>{t("ร้านแจ้ง")}</th>
-                <th>{t("สั่งล่าสุด")}</th>
-                <th>{t("สถานะ")}</th>
-                <th>
-                  <span className="sr-only">{t("จัดการ")}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.users.map((u) => (
-                <tr key={u.id}>
-                  <td>
-                    <div>{u.name || t("ไม่มีชื่อ")}</div>
-                    <div className="small muted">{u.email}</div>
-                  </td>
-                  <td>{u.orders}</td>
-                  <td>{u.reports ? <span style={{ color: "var(--bad)" }}>{u.reports}</span> : 0}</td>
-                  <td>{date(u.last_order_at)}</td>
-                  <td>
-                    <StatusBadge u={u} need={data.need} />
-                  </td>
-                  <td>
-                    <button className="btn sm" onClick={() => show(u.id)}>
-                      {t("ดูรายละเอียด")}
-                    </button>
-                  </td>
+      <div className="adm-split wide">
+        {!data ? (
+          <Loading />
+        ) : data.users.length === 0 ? (
+          <div className="empty">{q ? t("ไม่พบผู้ใช้") : filter === "flagged" ? t("ไม่มีลูกค้าที่โดนธง") : t("ไม่พบผู้ใช้")}</div>
+        ) : (
+          <div className="adm-tbl-wrap">
+            <table className="adm-tbl">
+              <thead>
+                <tr>
+                  <th scope="col">{t("ลูกค้า")}</th>
+                  <th scope="col">{t("ออเดอร์")}</th>
+                  <th scope="col">{t("ร้านแจ้ง")}</th>
+                  <th scope="col">{t("สถานะ")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+              </thead>
+              <tbody>
+                {data.users.map((u) => (
+                  <tr key={u.id} className={`pick${open?.user.id === u.id ? " on" : ""}`} onClick={() => show(u.id)}>
+                    <td>
+                      <button className="row-btn" onClick={(e) => (e.stopPropagation(), show(u.id))} aria-label={t("ดูรายละเอียด {0}", { 0: u.name || u.email })}>
+                        {u.name || t("ไม่มีชื่อ")}
+                      </button>
+                      <div className="small muted">{u.email}</div>
+                    </td>
+                    <td>{u.orders}</td>
+                    <td>{u.reports ? <span style={{ color: "var(--bad)" }}>{t("{0} ครั้ง", { 0: u.reports })}</span> : "–"}</td>
+                    <td>
+                      <StatusBadge u={u} need={data.need} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {detail || (
+          <section className="adm-card">
+            <span className="adm-text adm-muted">{t("เลือกลูกค้าในตารางเพื่อดูรายละเอียดและจัดการธง")}</span>
+          </section>
+        )}
+      </div>
+    </>
   );
 }

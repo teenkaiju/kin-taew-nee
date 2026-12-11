@@ -6,6 +6,8 @@ import { usePolling } from "@/lib/polling.ts";
 import { useNarrow } from "@/lib/use-narrow.ts";
 import { HelpEditLog, SupportThread, dayTime, useMinutesLeft, type HelpEdit, type HelpGrant, type SupportMsg } from "@/components/SupportThread.tsx";
 import { t } from "@/lib/i18n.ts";
+import { PageHead } from "../components/AdminLayout.tsx";
+import { span } from "../components/Overview.tsx";
 
 type Thread = {
   shop_id: string;
@@ -56,70 +58,64 @@ export default function SupportPage() {
   const pane = open ? <ThreadPane key={open} shopId={open} onChange={load} /> : <div className="empty">{t("เลือกร้านทางซ้ายเพื่อเปิดอ่าน")}</div>;
 
   return (
-    <div className="stack" style={{ gap: 12 }}>
-      <h1 style={{ fontSize: 26 }}>
-        {t("กล่องซัพพอร์ต")}
-        {unanswered > 0 && <span className="small muted"> · {t("ยังไม่ตอบ {0}", { 0: unanswered })}</span>}
-      </h1>
+    <>
+      <PageHead title={unanswered > 0 ? t("กล่องซัพพอร์ต · ยังไม่ตอบ {0}", { 0: unanswered }) : t("กล่องซัพพอร์ต")} />
       <ErrorBox message={error} />
-      <label className="field" style={{ maxWidth: 360 }}>
-        {t("เริ่มคุยกับร้าน")}
-        <input className="input" value={q} onChange={(e) => search(e.target.value)} placeholder={t("พิมพ์ชื่อร้าน")} />
-      </label>
-      {found.length > 0 && (
-        <div className="row wrap" style={{ gap: 6 }}>
-          {found.map((s) => (
-            <button
-              key={s.id}
-              className="chip"
-              onClick={() => {
-                setOpen(s.id);
-                setFound([]);
-                setQ("");
-              }}
-            >
-              {s.name}
-            </button>
-          ))}
-        </div>
-      )}
       {!threads ? (
         <Loading />
       ) : (
-        <div className="chat-split">
-          <ul className="chat-list" aria-label={t("รายการร้าน")}>
-            {threads.length === 0 && (
-              <li className="small muted" style={{ padding: 12 }}>
-                {t("ยังไม่มีร้านทักมา")}
-              </li>
+        <div className="adm-split">
+          <div className="stack" style={{ gap: 8, minWidth: 0 }}>
+            <label className="field">
+              {t("เริ่มคุยกับร้าน")}
+              <input className="input" type="search" value={q} onChange={(e) => search(e.target.value)} placeholder={t("พิมพ์ชื่อร้าน")} />
+            </label>
+            {found.length > 0 && (
+              <div className="adm-pills sm">
+                {found.map((s) => (
+                  <button
+                    key={s.id}
+                    onClick={() => {
+                      setOpen(s.id);
+                      setFound([]);
+                      setQ("");
+                    }}
+                  >
+                    {s.name}
+                  </button>
+                ))}
+              </div>
             )}
-            {threads.map((th) => (
-              <li key={th.shop_id}>
-                <button
-                  className={`chat-row${open === th.shop_id ? " on" : ""}`}
-                  onClick={() => setOpen(open === th.shop_id ? null : th.shop_id)}
-                  aria-expanded={open === th.shop_id}
-                >
-                  <span className="stack" style={{ gap: 2, minWidth: 0, flex: 1, textAlign: "left" }}>
-                    <strong>{th.shop_name}</strong>
-                    <span className="small muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <ul className="adm-picks" aria-label={t("รายการร้าน")}>
+              {threads.length === 0 && <li className="empty">{t("ยังไม่มีร้านทักมา")}</li>}
+              {threads.map((th) => (
+                <li key={th.shop_id}>
+                  <button
+                    className={`adm-pick${open === th.shop_id ? " on" : ""}`}
+                    onClick={() => setOpen(open === th.shop_id && narrow ? null : th.shop_id)}
+                    aria-expanded={open === th.shop_id}
+                  >
+                    <span className="name">
+                      <span>{th.shop_name}</span>
+                      {th.unread > 0 && <span className="adm-count">{th.unread}</span>}
+                    </span>
+                    <span className="meta">
                       {th.grant_status === "granted" && th.grant_expires && serverNow
                         ? t("ร้านอนุญาตแล้ว · เหลือ {0} นาที", { 0: Math.max(0, Math.ceil((th.grant_expires - serverNow) / 60)) })
                         : th.grant_status === "requested"
                           ? t("รอร้านกดอนุญาต")
-                          : `${th.last_body ? t(th.last_body) : ""} · ${dayTime(th.last_at)}`}
+                          : `${th.last_body ? t(th.last_body) : ""} · ${serverNow ? span(serverNow - th.last_at) : dayTime(th.last_at)}`}
                     </span>
-                  </span>
-                  {th.unread > 0 && <span className="unread">{th.unread}</span>}
-                </button>
-                {narrow && open === th.shop_id && <div className="chat-inline">{pane}</div>}
-              </li>
-            ))}
-          </ul>
-          {!narrow && <div className="chat-pane">{pane}</div>}
+                  </button>
+                  {narrow && open === th.shop_id && <div className="adm-inline">{pane}</div>}
+                </li>
+              ))}
+            </ul>
+          </div>
+          {!narrow && pane}
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -158,45 +154,50 @@ function ThreadPane({ shopId, onChange }: { shopId: string; onChange: () => void
 
   if (!d) return error ? <ErrorBox message={error} /> : <Loading />;
   return (
-    <div className="stack" style={{ gap: 10 }}>
-      <ErrorBox message={error} />
-      <div className="row between wrap" style={{ gap: 8 }}>
-        <span className="small">
-          {g?.status === "granted"
-            ? t("ร้านอนุญาตแล้ว · เหลือ {0} นาที (ถึง {1})", { 0: left, 1: timeTH(g.expires_at!) })
-            : g?.status === "requested"
-              ? t("ส่งคำขอแล้ว รอร้านกดอนุญาต")
-              : t("ยังไม่มีสิทธิ์ช่วยตั้งค่า")}
-        </span>
-        <div className="row wrap" style={{ gap: 6 }}>
+    <div className="stack" style={{ gap: 16, minWidth: 0 }}>
+      <section className="adm-card adm-thread" aria-labelledby="thread-h">
+        <div className="adm-card-head">
+          <h2 id="thread-h">{d.shop.name}</h2>
+          {g?.status === "granted" ? (
+            <span className="adm-tag info" title={t("ถึง {0}", { 0: timeTH(g.expires_at!) })}>
+              {t("ร้านอนุญาตแล้ว · เหลือ {0} นาที", { 0: left })}
+            </span>
+          ) : g?.status === "requested" ? (
+            <span className="adm-tag warn">{t("ส่งคำขอแล้ว รอร้านกดอนุญาต")}</span>
+          ) : (
+            <span className="adm-tag">{t("ยังไม่มีสิทธิ์ช่วยตั้งค่า")}</span>
+          )}
+        </div>
+        <ErrorBox message={error} />
+        <SupportThread
+          title={d.shop.name}
+          messages={d.messages}
+          sendPath={`/admin/support/${shopId}/messages`}
+          onSent={() => {
+            load();
+            onChange();
+          }}
+          placeholder={t("พิมพ์ตอบร้าน")}
+        />
+        <div className="adm-actions top-line">
           {g?.status === "granted" && (
-            <Link href={`/admin/help/${shopId}`} className="btn primary sm">
+            <Link href={`/admin/help/${shopId}`} className="btn primary">
               {t("เข้าโหมดช่วยแก้ร้าน")}
             </Link>
           )}
           {!g && (
-            <button className="btn sm" disabled={busy} onClick={() => act(`/admin/support/${shopId}/grant-request`)}>
+            <button className="btn" disabled={busy} onClick={() => act(`/admin/support/${shopId}/grant-request`)}>
               {t("ขอสิทธิ์อีก 1 ชั่วโมง")}
             </button>
           )}
           {g && (
-            <button className="btn sm" disabled={busy} onClick={() => act(`/admin/support/${shopId}/grant-end`)}>
+            <button className="btn" disabled={busy} onClick={() => act(`/admin/support/${shopId}/grant-end`)}>
               {g.status === "requested" ? t("ยกเลิกคำขอ") : t("ปิดสิทธิ์ตอนนี้")}
             </button>
           )}
         </div>
-      </div>
-      <SupportThread
-        title={d.shop.name}
-        sub={t("ขอสิทธิ์แล้วร้านต้องกดอนุญาตเอง สิทธิ์อยู่ 1 ชั่วโมง ร้านยกเลิกได้ทุกเมื่อ")}
-        messages={d.messages}
-        sendPath={`/admin/support/${shopId}/messages`}
-        onSent={() => {
-          load();
-          onChange();
-        }}
-        placeholder={t("ตอบร้าน")}
-      />
+        <span className="adm-help">{t("ขอสิทธิ์แล้วร้านต้องกดอนุญาตเอง สิทธิ์อยู่ 1 ชั่วโมง ร้านยกเลิกได้ทุกเมื่อ")}</span>
+      </section>
       <HelpEditLog edits={d.edits} />
     </div>
   );

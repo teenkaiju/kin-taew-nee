@@ -1,0 +1,176 @@
+import { useCallback, useEffect, useState } from "react";
+import { api } from "@/lib/api.ts";
+import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { MapView } from "@/components/MapPicker.tsx";
+import { useNarrow } from "@/lib/use-narrow.ts";
+import { t } from "@/lib/i18n.ts";
+import { reducedMotion, toast } from "@/lib/motion.tsx";
+import { PageHead } from "../components/AdminLayout.tsx";
+import { whenTH } from "../lib/format.ts";
+
+type PendingShop = {
+  id: string;
+  name: string;
+  description: string;
+  phone: string;
+  lat: number | null;
+  lng: number | null;
+  owner_email: string;
+  owner_name: string;
+  menu_count: number;
+  accept_pickup?: number;
+  accept_delivery?: number;
+  accept_dinein?: number;
+  image_url?: string | null;
+  created_at: number;
+};
+
+/**
+ * อนุมัติร้าน (แคนวาส Admin-Shops): รายการร้านรอทางซ้าย · รายละเอียดร้านที่เลือกทางขวา
+ * ไม่แสดงพร้อมเพย์ของร้าน — ข้อมูลเงินของร้านแอดมินไม่เห็น (SECURITY.md)
+ */
+export default function ShopsPage() {
+  const [shops, setShops] = useState<PendingShop[] | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [note, setNote] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const narrow = useNarrow();
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api<{ shops: PendingShop[] }>("/admin/shops?status=pending");
+      setShops(r.shops);
+      setOpen((cur) => (cur && r.shops.some((s) => s.id === cur) ? cur : (r.shops[0]?.id ?? null)));
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function decide(s: PendingShop, decision: "approve" | "changes" | "reject") {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/admin/shops/${s.id}/decision`, { method: "POST", json: { decision, note: note[s.id] ?? "" } });
+      // การ์ดเลื่อนออกทางขวา 200ms แล้วขึ้นข้อความยืนยัน
+      setLeaving(true);
+      await new Promise((r) => setTimeout(r, reducedMotion() ? 120 : 200));
+      setLeaving(false);
+      await load();
+      toast(
+        decision === "approve"
+          ? t("อนุมัติร้าน {0} แล้ว", { 0: s.name })
+          : decision === "changes"
+            ? t("ส่งคำขอแก้ไขถึงร้าน {0} แล้ว", { 0: s.name })
+            : t("ไม่อนุมัติร้าน {0} แล้ว", { 0: s.name })
+      );
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const cur = shops?.find((s) => s.id === open) ?? null;
+  const detail = (s: PendingShop) => {
+    const methods = [s.accept_pickup ? t("รับที่ร้าน") : "", s.accept_delivery ? t("ร้านส่ง") : "", s.accept_dinein ? t("กินที่ร้าน") : ""].filter(Boolean);
+    return (
+      <section className={`adm-card${leaving ? " an-out-right" : ""}`} aria-labelledby="shop-h">
+        <h2 id="shop-h" style={{ fontSize: 18 }}>
+          {s.name}
+        </h2>
+        <div className="adm-facts">
+          <div>
+            <div className="k">{t("เจ้าของร้าน")}</div>
+            <div className="v">{s.owner_name || "–"}</div>
+          </div>
+          <div>
+            <div className="k">{t("อีเมล")}</div>
+            <div className="v">{s.owner_email}</div>
+          </div>
+          <div>
+            <div className="k">{t("เบอร์โทร")}</div>
+            <div className="v">{s.phone || "–"}</div>
+          </div>
+          <div>
+            <div className="k">{t("วิธีรับที่เปิด")}</div>
+            <div className="v">{methods.length ? methods.join(" · ") : "–"}</div>
+          </div>
+          <div>
+            <div className="k">{t("เมนูที่ลงไว้")}</div>
+            <div className="v">{t("{n} รายการ", { n: s.menu_count })}</div>
+          </div>
+          <div>
+            <div className="k">{t("สมัครเมื่อ")}</div>
+            <div className="v">{whenTH(s.created_at)}</div>
+          </div>
+        </div>
+        {s.description && (
+          <p className="adm-text" style={{ margin: 0 }}>
+            {s.description}
+          </p>
+        )}
+        <div className="adm-pics">
+          <div className="adm-pic">{s.image_url ? <img src={s.image_url} alt={t("รูปหน้าร้าน {0}", { 0: s.name })} /> : t("ยังไม่มีรูปหน้าร้าน")}</div>
+          <div className="stack" style={{ gap: 4 }}>
+            <div className="adm-pic">
+              {s.lat != null && s.lng != null ? <MapView point={{ lat: s.lat, lng: s.lng }} height={120} /> : t("ยังไม่ได้ปักตำแหน่งร้าน")}
+            </div>
+            {s.lat != null && (
+              <a className="small" href={`https://www.google.com/maps?q=${s.lat},${s.lng}`} target="_blank" rel="noreferrer">
+                {t("เปิดใน Google Maps")}
+              </a>
+            )}
+          </div>
+        </div>
+        <div className="adm-check">{t("เช็กก่อนอนุมัติ: ชื่อบัญชีพร้อมเพย์ตรงกับเจ้าของร้าน · ตำแหน่งอยู่แถว มจพ · เมนูและราคาครบ")}</div>
+        <label className="field">
+          {t("หมายเหตุถึงร้าน (ถ้าขอแก้ไข)")}
+          <input className="input" value={note[s.id] ?? ""} maxLength={300} onChange={(e) => setNote({ ...note, [s.id]: e.target.value })} />
+        </label>
+        <div className="adm-actions">
+          <button className="btn primary" disabled={busy} onClick={() => decide(s, "approve")}>
+            {t("อนุมัติร้าน")}
+          </button>
+          <button className="btn" disabled={busy} onClick={() => decide(s, "changes")}>
+            {t("ขอให้แก้ไข")}
+          </button>
+          <button className="btn danger" disabled={busy} onClick={() => decide(s, "reject")}>
+            {t("ไม่อนุมัติ")}
+          </button>
+        </div>
+      </section>
+    );
+  };
+
+  return (
+    <>
+      <PageHead title={shops?.length ? t("อนุมัติร้าน · รอ {0}", { 0: shops.length }) : t("อนุมัติร้าน")} />
+      <ErrorBox message={error} />
+      {!shops ? (
+        <Loading />
+      ) : shops.length === 0 ? (
+        <div className="empty">{t("ไม่มีร้านรออนุมัติ")}</div>
+      ) : (
+        <div className="adm-split">
+          <ul className="adm-picks" aria-label={t("ร้านรออนุมัติ")}>
+            {shops.map((s) => (
+              <li key={s.id}>
+                <button className={`adm-pick${open === s.id ? " on" : ""}`} aria-current={open === s.id ? "true" : undefined} onClick={() => setOpen(s.id)}>
+                  <span className="name">{s.name}</span>
+                  <span className="meta">{t("สมัคร {0}", { 0: whenTH(s.created_at) })}</span>
+                </button>
+                {narrow && open === s.id && <div className="adm-inline">{detail(s)}</div>}
+              </li>
+            ))}
+          </ul>
+          {!narrow && cur && detail(cur)}
+        </div>
+      )}
+    </>
+  );
+}

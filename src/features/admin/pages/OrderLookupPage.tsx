@@ -5,6 +5,7 @@ import { ErrorBox } from "@/components/ui.tsx";
 import { dayTime } from "@/components/SupportThread.tsx";
 import { t } from "@/lib/i18n.ts";
 import { span } from "../components/Overview.tsx";
+import { Note, PageHead } from "../components/AdminLayout.tsx";
 
 type Found = {
   id: string;
@@ -72,11 +73,11 @@ export default function OrderLookupPage() {
   const waitingSlip = o?.status === "slip_review" && slipAt != null;
 
   return (
-    <div className="stack" style={{ gap: 12, maxWidth: 640 }}>
-      <h1 style={{ fontSize: 26 }}>{t("ค้นหาออเดอร์")}</h1>
-      <p className="small muted" style={{ margin: 0 }}>
+    <div className="stack" style={{ gap: 16, maxWidth: 640 }}>
+      <PageHead title={t("ค้นหาออเดอร์")} />
+      <Note tone="grey" icon="lock">
         {t("ใช้ตอบลูกค้าหรือร้านที่ติดต่อมา · เห็นสถานะและเวลาเท่านั้น ไม่เห็นยอดเงิน รายการอาหาร หรือสลิป · การค้นหาถูกบันทึกในบันทึกการกระทำ")}
-      </p>
+      </Note>
       <form className="row" style={{ gap: 8 }} onSubmit={find}>
         <label className="sr-only" htmlFor="order-code">
           {t("รหัสออเดอร์")}
@@ -98,13 +99,13 @@ export default function OrderLookupPage() {
       </form>
       <ErrorBox message={error} />
       {o && (
-        <section className="card stack">
-          <div className="row between wrap">
+        <section className="adm-card">
+          <div className="adm-card-head">
             <strong style={{ fontSize: 18 }}>
               #{o.code}
               {o.queue_no != null && <span className="muted"> · {t("คิว {0}", { 0: String(o.queue_no).padStart(2, "0") })}</span>}
             </strong>
-            <span className={`badge ${["cancelled", "rejected"].includes(o.status) ? "bad" : o.status === "completed" ? "ok" : "warn"}`}>
+            <span className={`adm-tag lg ${["cancelled", "rejected"].includes(o.status) ? "bad" : o.status === "completed" ? "ok" : "warn"}`}>
               {STATUS_TH[o.status] ?? o.status}
             </span>
           </div>
@@ -115,7 +116,7 @@ export default function OrderLookupPage() {
           <div className="small">
             {t("ลูกค้า")}: <Link href={`/admin/users?id=${o.customer_id}`}>{o.customer_name}</Link> ({o.customer_email}) ·{" "}
             {t("ออเดอร์ที่ {0} ของลูกค้า", { 0: o.customer_nth })}
-            {o.suspended_at ? <span className="badge bad"> {t("ถูกระงับ")}</span> : o.verify_mode ? <span className="badge warn"> {t("โดนธง")}</span> : null}
+            {o.suspended_at ? <span className="adm-tag bad">{t("ถูกระงับ")}</span> : o.verify_mode ? <span className="adm-tag warn">{t("โดนธง")}</span> : null}
           </div>
           <ol className="timeline">
             <li className="done">
@@ -147,7 +148,8 @@ export default function OrderLookupPage() {
           {o.refund_status && <div className="notice">{t("คืนเงิน: {0}", { 0: t(REFUND[o.refund_status] ?? o.refund_status) })}</div>}
           {o.disputes.length > 0 && (
             <div className="notice">
-              {t("มีเรื่องร้องเรียน {0} เรื่อง", { 0: o.disputes.length })} · <Link href="/admin/disputes">{t("ดูเรื่องร้องเรียน")}</Link>
+              {t("มีเรื่องร้องเรียน {0} เรื่อง", { 0: o.disputes.length })} ·{" "}
+              <Link href={`/admin/disputes/${o.disputes[o.disputes.length - 1].id}`}>{t("ดูเรื่องร้องเรียน")}</Link>
             </div>
           )}
           <div className="row wrap">
