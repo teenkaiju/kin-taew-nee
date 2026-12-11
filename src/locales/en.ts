@@ -1459,6 +1459,9 @@ export const EN: Record<string, string> = {
   หรือกดเข้าได้เลย: "Or jump straight in",
   รหัสผ่าน: "Password",
   "ช่วงทดสอบ: อีเมล 1234 รหัสผ่าน 1234": "Testing: email 1234, password 1234",
+  "ร้านตัวอย่าง (เข้าแบบทดสอบ): รับออเดอร์และเปิดปิดร้านได้ แก้ข้อมูลร้านไม่ได้":
+    "Sample shop (test login): you can take orders and open or close the shop, but not edit shop details.",
+  "ช่วงทดสอบ: อีเมล 1234 หรือ shop1–shop5 รหัสผ่าน 1234": "Testing: email 1234 or shop1–shop5, password 1234",
   "แอดมินทดลอง: เห็นเฉพาะข้อมูลชุดทดลอง และดูได้อย่างเดียว": "Demo admin: demo data only, read-only.",
   "(ไม่บังคับ)": "(optional)",
   กรอกข้อมูลของคุณ: "Tell us about you",

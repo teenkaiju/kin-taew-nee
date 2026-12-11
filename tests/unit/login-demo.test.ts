@@ -75,3 +75,10 @@ test("แอดมินทดลอง: ไม่เข้า route แอด�
   assert.deepEqual(await (await make({ id: "u1", is_demo: 0, role: "admin" })("POST", "/admin/shops/s1/decision")).json(), { real: true });
   assert.deepEqual(await (await make(demoAdmin, false)("GET", "/admin/anything")).json(), { real: true });
 });
+
+test("ร้านตัวอย่าง (shop1–shop5): บัญชีทดลองลองสั่งได้ · ร้านจริงอื่นยังสั่งไม่ได้", () => {
+  const ctx = (is_demo: number) => ({ var: { user: { is_demo } } }) as never;
+  assert.equal(demoOrderError(ctx(1), { id: "demo-shop-3", demo_only: 0 }), null);
+  assert.equal(demoOrderError(ctx(0), { id: "demo-shop-3", demo_only: 0 }), null);
+  assert.ok(demoOrderError(ctx(1), { id: "real-shop", demo_only: 0 }));
+});

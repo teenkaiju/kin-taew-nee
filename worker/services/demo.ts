@@ -23,6 +23,11 @@ export const DEMO_ADMIN_ID = "demo-try-admin";
 
 /** ฟอร์มทดสอบ: อีเมล/รหัสผ่านนี้เข้าบัญชีทดลอง (บอกทุกคนได้ ไม่ใช่ความลับ) */
 export const DEMO_TEST_LOGIN = "1234";
+/** ร้านตัวอย่าง 5 ร้านจาก scripts/db/seed-demo.sql: อีเมล shop1–shop5 รหัส 1234 เข้าเป็นเจ้าของร้านนั้น (session ทดลอง แก้ข้อมูลร้านไม่ได้) */
+export const SAMPLE_SHOP_LOGINS: Record<string, { owner: string; shop: string }> = Object.fromEntries(
+  [1, 2, 3, 4, 5].map((n) => [`shop${n}`, { owner: `demo-owner-${n}`, shop: `demo-shop-${n}` }])
+);
+const SAMPLE_SHOP_IDS = new Set(Object.values(SAMPLE_SHOP_LOGINS).map((x) => x.shop));
 export const demoEnabled = (env: Env) => env.DEMO_LOGIN === "true";
 
 /** สร้างบัญชีทดลอง 2 บัญชีและร้านทดลอง 1 ร้าน (ถ้ายังไม่มี) · เปิดร้านทดลองไว้เสมอให้ลองสั่งได้ */
@@ -134,8 +139,10 @@ export const demoGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
 };
 
 /** บัญชีทดลองสั่งได้เฉพาะร้านทดลอง · บัญชีจริงสั่งร้านทดลองไม่ได้ */
-export function demoOrderError(c: Context<AppEnv>, shop: { demo_only?: number }): string | null {
+export function demoOrderError(c: Context<AppEnv>, shop: { id?: string; demo_only?: number }): string | null {
   const demoUser = Boolean(c.var.user?.is_demo);
+  // ร้านตัวอย่าง (ไม่ใช่ร้านจริง) ให้บัญชีทดลองลองสั่งได้ด้วย
+  if (demoUser && shop.id && SAMPLE_SHOP_IDS.has(shop.id)) return null;
   const demoShop = Boolean(shop.demo_only);
   if (demoUser && !demoShop) return "บัญชีทดลองสั่งได้เฉพาะร้านทดลอง เข้าสู่ระบบจริงเพื่อสั่งร้านนี้";
   if (!demoUser && demoShop) return "ร้านนี้เป็นร้านทดลอง สั่งได้เฉพาะบัญชีทดลอง";

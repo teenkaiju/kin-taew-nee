@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { AppEnv } from "../types.ts";
 import { createSession, destroySession, googleConfigured, isAppClient, suspendedInfo, upsertUser } from "../services/auth.ts";
-import { DEMO_ADMIN_ID, DEMO_CUSTOMER_ID, DEMO_OWNER_ID, DEMO_TEST_LOGIN, demoEnabled, ensureDemo } from "../services/demo.ts";
+import { DEMO_ADMIN_ID, DEMO_CUSTOMER_ID, DEMO_OWNER_ID, DEMO_TEST_LOGIN, SAMPLE_SHOP_LOGINS, demoEnabled, ensureDemo } from "../services/demo.ts";
 import type { User } from "../types.ts";
 
 const auth = new Hono<AppEnv>();
@@ -190,15 +190,31 @@ auth.post("/demo", async (c) => {
   if (!demoEnabled(c.env)) return c.json({ error: "ปิดการเข้าใช้แบบทดลองแล้ว" }, 403);
   const b = await c.req.json<{ as?: string; email?: string; password?: string }>().catch(() => ({}) as { as?: string; email?: string; password?: string });
   if (b.as !== "customer" && b.as !== "shop" && b.as !== "admin") return c.json({ error: "เลือกลองเป็นลูกค้า ร้านค้า หรือแอดมิน" }, 400);
-  // ฟอร์มทดสอบ: อีเมล 1234 รหัส 1234 (ไม่ใช่ความลับ เปิดได้แค่บัญชีทดลองร่วมกัน · ปิดพร้อมโหมดทดลอง)
-  if ((b.email !== undefined || b.password !== undefined) && !(String(b.email).trim() === DEMO_TEST_LOGIN && String(b.password) === DEMO_TEST_LOGIN))
-    return c.json({ error: "อีเมลหรือรหัสผ่านไม่ถูกต้อง บัญชีทดสอบใช้อีเมล 1234 รหัส 1234" }, 401);
-  await ensureDemo(c.env);
+  // ฟอร์มทดสอบ (ไม่ใช่ความลับ เปิดได้แค่บัญชีทดลอง · ปิดพร้อมโหมดทดลอง)
+  //   อีเมล 1234 รหัส 1234 → บัญชีทดลองของหน้านั้น
+  //   อีเมล shop1–shop5 รหัส 1234 → เจ้าของร้านตัวอย่างร้านนั้น
+  const BAD = "อีเมลหรือรหัสผ่านไม่ถูกต้อง ช่วงทดสอบใช้อีเมล 1234 หรือ shop1–shop5 รหัส 1234";
+  const email = String(b.email ?? "")
+    .trim()
+    .toLowerCase();
+  const withForm = b.email !== undefined || b.password !== undefined;
+  const sample = withForm ? SAMPLE_SHOP_LOGINS[email] : undefined;
+  if (withForm && (String(b.password) !== DEMO_TEST_LOGIN || (email !== DEMO_TEST_LOGIN && !sample))) return c.json({ error: BAD }, 401);
+  let id: string;
+  let go: string | undefined;
+  if (sample) {
+    const ok = await c.env.DB.prepare("SELECT 1 AS ok FROM shops WHERE id = ? AND owner_id = ?").bind(sample.shop, sample.owner).first<{ ok: number }>();
+    if (!ok) return c.json({ error: "ไม่พบร้านตัวอย่างนี้ในระบบ" }, 404);
+    id = sample.owner;
+    go = "/shop";
+  } else {
+    await ensureDemo(c.env);
+    id = b.as === "customer" ? DEMO_CUSTOMER_ID : b.as === "shop" ? DEMO_OWNER_ID : DEMO_ADMIN_ID;
+  }
   // ออกจาก session เดิมก่อน (ถ้ามี) ไม่ให้ค้างสองบัญชี
   await destroySession(c);
-  const id = b.as === "customer" ? DEMO_CUSTOMER_ID : b.as === "shop" ? DEMO_OWNER_ID : DEMO_ADMIN_ID;
   const sid = await createSession(c, id, "demo", 12 * 3600);
-  return c.json(isAppClient(c) ? { ok: true, token: sid } : { ok: true });
+  return c.json(isAppClient(c) ? { ok: true, token: sid, go } : { ok: true, go });
 });
 
 // หน้า "บัญชีถูกระงับ": อีเมลและเหตุผลจากผู้ดูแล (อ่านได้ 10 นาทีหลังพยายามเข้าสู่ระบบ)

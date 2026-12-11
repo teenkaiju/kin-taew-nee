@@ -78,10 +78,10 @@ export function useDemoLogin() {
     setBusy(creds ? "form" : as);
     setError(null);
     try {
-      await api("/auth/demo", { method: "POST", json: creds ? { as, ...creds } : { as } });
+      const r = await api<{ go?: string }>("/auth/demo", { method: "POST", json: creds ? { as, ...creds } : { as } });
       clearLastLogin();
       await reload();
-      navigate(next ?? (as === "shop" ? "/shop" : as === "admin" ? "/admin" : "/"), true);
+      navigate(r?.go ?? next ?? (as === "shop" ? "/shop" : as === "admin" ? "/admin" : "/"), true);
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -132,7 +132,7 @@ export function TestLoginForm({ as, next }: { as: DemoAs; next?: string }) {
         {t("รหัสผ่าน")}
         <input className="input" type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" />
       </label>
-      <span className="small muted">{t("ช่วงทดสอบ: อีเมล 1234 รหัสผ่าน 1234")}</span>
+      <span className="small muted">{as === "shop" ? t("ช่วงทดสอบ: อีเมล 1234 หรือ shop1–shop5 รหัสผ่าน 1234") : t("ช่วงทดสอบ: อีเมล 1234 รหัสผ่าน 1234")}</span>
       <button className="btn primary block" disabled={!!demo.busy}>
         {demo.busy ? t("กำลังเข้า…") : t("เข้าสู่ระบบ")}
       </button>
