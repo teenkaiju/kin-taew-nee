@@ -18,6 +18,7 @@ import engageRoutes from "./routes/engage.ts";
 import adminAuditRoutes from "./routes/admin-audit.ts";
 import adminUsersRoutes from "./routes/admin-users.ts";
 import adminOpsRoutes from "./routes/admin-ops.ts";
+import adminRolesRoutes from "./routes/admin-roles.ts";
 import { adminSupport, shopSupport } from "./routes/support.ts";
 import { shopStaff, staffJoin } from "./routes/staff.ts";
 import { shopPromotions } from "./routes/promos.ts";
@@ -142,6 +143,7 @@ app.route("/admin", adminSupport);
 app.route("/admin", adminAuditRoutes);
 app.route("/admin", adminUsersRoutes);
 app.route("/admin", adminOpsRoutes);
+app.route("/admin", adminRolesRoutes);
 
 app.notFound((c) => c.json({ error: "ไม่พบ API" }, 404));
 app.onError((err, c) => {
