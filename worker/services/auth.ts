@@ -69,6 +69,8 @@ export const loadUser: MiddlewareHandler<AppEnv> = async (c, next) => {
       .first<User & { session_row: string; session_expires_at: number; session_via: LoginVia }>();
     if (row && !row.suspended_at && row.session_via !== "suspended") {
       const { session_expires_at, session_row, session_via, ...user } = row;
+      // เข้าทางทดลอง (เช่น ร้านตัวอย่าง shop1/1234) = บัญชีทดลองเสมอ ถึงบัญชีนั้นไม่ได้ตั้ง is_demo ไว้
+      if (session_via === "demo") user.is_demo = 1;
       // แอดมินต้องเข้าด้วย Google (ดู adminSessionOk) · เข้าทางอื่นได้แค่สิทธิ์ลูกค้า
       if (user.role === "admin" && !adminSessionOk(c.env, session_via, user)) {
         user.role = "customer";

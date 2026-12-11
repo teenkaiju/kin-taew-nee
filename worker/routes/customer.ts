@@ -303,9 +303,9 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
   // ต้องกดยอมรับข้อกำหนด (ฉบับล่าสุด) และกรอกชื่อ-ชื่อเล่นก่อนสั่ง
   if (!user.is_demo && user.terms_version !== CUSTOMER_TERMS_VERSION) return c.json({ error: "กดยอมรับข้อกำหนดการใช้งานก่อนสั่งอาหาร", needs: "terms" }, 403);
   if (!user.is_demo && !(user.nickname ?? "").trim()) return c.json({ error: "กรอกชื่อ-นามสกุลและชื่อเล่นก่อนเริ่มสั่ง", needs: "profile" }, 403);
-  const target = await c.env.DB.prepare("SELECT demo_only FROM shops WHERE id = ?")
+  const target = await c.env.DB.prepare("SELECT id, demo_only FROM shops WHERE id = ?")
     .bind(input?.shopId ?? "")
-    .first<{ demo_only: number }>();
+    .first<{ id: string; demo_only: number }>();
   const demoErr = target ? demoOrderError(c, target) : null;
   if (demoErr) return c.json({ error: demoErr }, 403);
   const r = await priceCart(c, input, user.id);
