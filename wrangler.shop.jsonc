@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // เว็บร้านค้า: worker บาง ๆ (worker/edge.ts) · หน้าเว็บชุดเดียวกับเว็บลูกค้า · API ส่งต่อไป worker หลัก kin-taew-nee
+  // deploy: npx wrangler deploy -c wrangler.shop.jsonc (อยู่ใน npm run deploy:ci แล้ว) · ไม่มี cron ไม่มีฐานข้อมูล ไม่มีความลับ
+  "name": "kin-taew-nee-shop",
+  "main": "worker/edge.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // ให้ worker ตอบเฉพาะ API, หน้าแรก และหน้าของเว็บอื่น (ส่งต่อไปเว็บนั้น) · ที่เหลือเป็นไฟล์ static
+    "run_worker_first": ["/api/*", "/", "/s/*", "/o/*", "/orders", "/account", "/account/*", "/notifications", "/admin", "/admin/*"],
+  },
+  "services": [{ "binding": "API", "service": "kin-taew-nee" }],
+  "vars": { "SITE": "shop" },
+  "observability": { "enabled": true },
+}
