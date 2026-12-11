@@ -33,7 +33,7 @@ billing.get("/tokens", async (c) => {
   const t = now();
   const month = bkkMonth(t);
   const settings = await getSettings(c.env);
-  const [ledger, monthRow, fees, ad, today, topups, myBanner, slotsUsed] = await Promise.all([
+  const [ledger, monthRow, fees, ad, today, topups, myBanner, rejected, slotsUsed] = await Promise.all([
     c.env.DB.prepare("SELECT delta, kind, note, created_at FROM token_ledger WHERE shop_id = ? ORDER BY created_at DESC LIMIT 50").bind(s.id).all(),
     c.env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE shop_id = ? AND status = 'completed' AND created_at >= ? AND created_at < ?")
       .bind(s.id, monthStart(month), monthStart(nextMonth(month)))
@@ -46,8 +46,16 @@ billing.get("/tokens", async (c) => {
     c.env.DB.prepare("SELECT id, amount, status, admin_note, created_at FROM token_topups WHERE shop_id = ? ORDER BY created_at DESC LIMIT 10")
       .bind(s.id)
       .all(),
-    c.env.DB.prepare("SELECT id, starts_at, ends_at FROM ad_banners WHERE shop_id = ? AND status = 'active' AND ends_at > ? ORDER BY ends_at DESC LIMIT 1")
+    c.env.DB.prepare(
+      "SELECT id, starts_at, ends_at, review FROM ad_banners WHERE shop_id = ? AND status = 'active' AND (review = 'pending' OR ends_at > ?) ORDER BY created_at DESC LIMIT 1"
+    )
       .bind(s.id, t)
+      .first(),
+    // แบนเนอร์ที่ไม่ผ่านการตรวจใน 7 วันล่าสุด — ให้ร้านเห็นเหตุผล
+    c.env.DB.prepare(
+      "SELECT id, review_note, price, reviewed_at FROM ad_banners WHERE shop_id = ? AND review = 'rejected' AND reviewed_at > ? ORDER BY reviewed_at DESC LIMIT 1"
+    )
+      .bind(s.id, t - 7 * 86400)
       .first(),
     bannerSlotsUsed(c.env),
   ]);
@@ -76,7 +84,14 @@ billing.get("/tokens", async (c) => {
     ads: {
       cpc_price: settings.cpc_price,
       search: { active: !!ad?.active, daily_budget: ad?.daily_budget ?? 20, today_clicks: today?.clicks ?? 0, today_spent: today?.spent ?? 0 },
-      banner: { price: settings.banner_price, days: BANNER_DAYS, slots: settings.banner_slots, used: slotsUsed, mine: myBanner ?? null },
+      banner: {
+        price: settings.banner_price,
+        days: BANNER_DAYS,
+        slots: settings.banner_slots,
+        used: slotsUsed,
+        mine: myBanner ?? null,
+        rejected: rejected ?? null,
+      },
     },
   });
 });
@@ -198,10 +213,10 @@ billing.post("/ads/banner", async (c) => {
     const { banner_price, banner_slots } = await getSettings(c.env);
     const used = await bannerSlotsUsed(c.env);
     const reason =
-      used >= banner_slots ? "ช่องแบนเนอร์เต็มแล้ว" : s.token_balance < banner_price ? `Token ไม่พอ (ต้องใช้ ${banner_price})` : "ร้านมีแบนเนอร์ที่ยังแสดงอยู่แล้ว";
+      used >= banner_slots ? "ช่องแบนเนอร์เต็มแล้ว" : s.token_balance < banner_price ? `Token ไม่พอ (ต้องใช้ ${banner_price})` : "ร้านมีแบนเนอร์ที่รอตรวจหรือยังแสดงอยู่แล้ว";
     return c.json({ error: reason }, 409);
   }
-  return c.json({ ok: true, id: booked.id });
+  return c.json({ ok: true, id: booked.id, review: "pending" });
 });
 
 billing.get("/ads/banners/active", async (c) =>
