@@ -65,8 +65,10 @@ export type PlatformSettings = {
   banner_price: number;
   banner_slots: number;
   fee_grace_days: number;
+  /** งบต่อวันขั้นต่ำของโฆษณาค้นหา (token) */
+  search_min_daily_budget: number;
 };
-const NUMERIC = ["cpc_price", "banner_price", "banner_slots", "fee_grace_days"] as const;
+const NUMERIC = ["cpc_price", "banner_price", "banner_slots", "fee_grace_days", "search_min_daily_budget"] as const;
 
 export async function getSettings(env: Env): Promise<PlatformSettings> {
   const { results } = await env.DB.prepare("SELECT key, value FROM platform_settings").all<{ key: string; value: string }>();
@@ -78,6 +80,7 @@ export async function getSettings(env: Env): Promise<PlatformSettings> {
     banner_price: Number(m.banner_price ?? 300),
     banner_slots: Number(m.banner_slots ?? 5),
     fee_grace_days: Number(m.fee_grace_days ?? 7),
+    search_min_daily_budget: Number(m.search_min_daily_budget ?? 1),
   };
 }
 

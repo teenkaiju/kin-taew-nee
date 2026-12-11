@@ -7,6 +7,7 @@ import { IMAGE_SPECS, ImageTips, useImageCrop } from "@/components/ImageCrop.tsx
 import { PushCard } from "@/components/PushCard.tsx";
 import { InfoIcon } from "@/features/shop/icons.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
+import { Link } from "@/app/router.tsx";
 import { HoursEditor } from "@/features/shop/components/HoursEditor.tsx";
 import { PayShopSettings } from "@/features/shop/components/PayShopSettings.tsx";
 import { EMPTY_HOURS, type Hours } from "@shared/hours.ts";
@@ -258,8 +259,16 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
                     {maxKm ? t("ส่งไกลสุด {0} กม. · ตั้งพื้นที่และค่าส่ง", { 0: maxKm }) : t("ตั้งพื้นที่และค่าส่ง")}
                   </button>
                 )}
-                {sw(methods.accept_dinein, (v) => setMethods({ ...methods, accept_dinein: v }), t("กินที่ร้าน"), methods.accept_dinein ? null : t("ปิดอยู่"))}
+                {sw(methods.accept_dinein, (v) => setMethods({ ...methods, accept_dinein: v }), t("กินที่ร้าน"), t("พิมพ์ QR ติดโต๊ะได้"))}
               </div>
+              {/* ปุ่มขึ้นเมื่อร้านเปิดกินที่ร้านแล้ว (บันทึกแล้ว) และร้านอนุมัติแล้ว */}
+              {methods.accept_dinein && !!shop.accept_dinein && shop.status === "approved" && (
+                <div>
+                  <Link href="/shop/tables" className="btn">
+                    {t("พิมพ์ QR โต๊ะ")}
+                  </Link>
+                </div>
+              )}
             </section>
           )}
           {!help && (

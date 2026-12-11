@@ -8,14 +8,14 @@ import { PageHead } from "@/features/customer/components/kit.tsx";
  * นโยบายความเป็นส่วนตัว / ข้อตกลงการใช้งาน (ร่างสำหรับช่วงทดลอง — ควรให้ผู้รู้กฎหมายตรวจก่อนเปิดจริง)
  * เนื้อหายาว จึงเขียนแยก 2 ภาษาในไฟล์นี้ ไม่ผ่านพจนานุกรม
  */
-const UPDATED = "10 ธ.ค. 2569 / 10 Dec 2026";
+const UPDATED = "11 ธ.ค. 2569 / 11 Dec 2026";
 
 const CONTACT = "teenkaiju21@gmail.com";
 
 /** สรุปสั้นของนโยบายความเป็นส่วนตัว (ตามดีไซน์) · ฉบับเต็มอยู่ใต้ "อ่านฉบับเต็ม" */
 const PRIVACY_SUMMARY_TH = [
   ["เราเก็บอะไรบ้าง", "ชื่อ อีเมล จุดส่งอาหารที่คุณปักหมุด และประวัติออเดอร์"],
-  ["ข้อมูลเงิน", "สลิปและเลขบัญชีรับเงินคืนถูกเข้ารหัส ทีมงานเห็นได้เฉพาะตอนมีข้อพิพาทและคุณยอมให้ดู เลขบัญชีคืนเงินถูกลบเมื่อปิดเรื่อง"],
+  ["ข้อมูลเงิน", "สลิปและเลขบัญชีรับเงินคืนถูกเข้ารหัส ทีมงานเห็นได้เฉพาะตอนมีข้อพิพาทและคุณยอมให้ดู เลขบัญชีคืนเงินถูกลบเมื่อปิดเรื่อง ถ้ากดบันทึกไว้ใช้ครั้งหน้า จะเก็บแบบเข้ารหัสจนกว่าคุณจะลบเอง"],
   ["แชทกับร้าน", "ลบอัตโนมัติ 24 ชั่วโมงหลังออเดอร์จบ"],
   ["ร้านเห็นอะไร", "ชื่อที่แสดง เบอร์โทรเมื่อเลือกร้านส่ง และจุดส่งของออเดอร์นั้น"],
 ];
@@ -23,7 +23,7 @@ const PRIVACY_SUMMARY_EN = [
   ["What we keep", "Your name, email, the drop-off points you pin, and your order history"],
   [
     "Payment data",
-    "Slips and refund account numbers are encrypted. Our team can see them only during a dispute and with your consent. Refund account numbers are deleted when the case closes",
+    "Slips and refund account numbers are encrypted. Our team can see them only during a dispute and with your consent. Refund account numbers are deleted when the case closes. If you tap Save for next time, that account is kept encrypted until you remove it",
   ],
   ["Chats with shops", "Deleted automatically 24 hours after the order ends"],
   ["What shops see", "Your display name, your phone number for delivery orders, and that order's drop-off point"],
@@ -39,7 +39,10 @@ const PRIVACY_TH = [
     "ใครเห็นข้อมูลเงิน",
     "สลิป เลขพร้อมเพย์ของร้าน และเลขบัญชีคืนเงิน ถูกเข้ารหัสก่อนเก็บ ร้านที่เกี่ยวข้องเห็นเฉพาะออเดอร์ของตัวเอง ผู้ดูแลระบบเห็นเพียงจำนวนและสถานะออเดอร์ จะเห็นสลิปได้เฉพาะเมื่อมีข้อพิพาทและเจ้าของสลิปกดยินยอมเท่านั้น",
   ],
-  ["เก็บนานแค่ไหน", "แชทลบอัตโนมัติ 24 ชม. หลังออเดอร์จบ · เลขบัญชีคืนเงินลบเมื่อปิดเรื่องคืนเงิน · แจ้งเตือนลบหลัง 7 วัน · ข้อมูลออเดอร์เก็บไว้เป็นประวัติให้คุณและร้าน"],
+  [
+    "เก็บนานแค่ไหน",
+    "แชทลบอัตโนมัติ 24 ชม. หลังออเดอร์จบ · เลขบัญชีคืนเงินลบเมื่อปิดเรื่องคืนเงิน (บัญชีที่กดบันทึกไว้ใช้ครั้งหน้าเก็บแบบเข้ารหัสจนกว่าคุณจะลบที่หน้าบัญชี) · แจ้งเตือนลบหลัง 7 วัน · ข้อมูลออเดอร์เก็บไว้เป็นประวัติให้คุณและร้าน",
+  ],
   ["สิทธิ์ของคุณ (PDPA)", "ขอดู แก้ไข หรือลบข้อมูลของคุณได้ โดยติดต่อผู้ดูแลระบบผ่านอีเมลที่ระบุในหน้านี้ ข้อมูลที่กฎหมายกำหนดให้เก็บ (เช่นหลักฐานการชำระเงินระหว่างมีข้อพิพาท) อาจลบได้หลังเรื่องจบ"],
   ["คุกกี้", "ใช้คุกกี้เดียวเพื่อจำการเข้าสู่ระบบ ไม่มีคุกกี้โฆษณาหรือติดตาม แผนที่โหลดจาก OpenFreeMap (ข้อมูล © OpenStreetMap)"],
 ];
@@ -58,7 +61,7 @@ const PRIVACY_EN = [
   ],
   [
     "How long we keep it",
-    "Chats are deleted automatically 24 hours after an order ends · refund account details are deleted when the refund is closed · notifications after 7 days · order history is kept for you and the shop",
+    "Chats are deleted automatically 24 hours after an order ends · refund account details are deleted when the refund is closed (an account you saved for next time stays encrypted until you remove it on the Account page) · notifications after 7 days · order history is kept for you and the shop",
   ],
   [
     "Your rights (Thai PDPA)",

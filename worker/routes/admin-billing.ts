@@ -5,7 +5,8 @@ import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { getSlip } from "../services/storage.ts";
 import { credit, debit, getSettings, isNumericSetting, saveSettings } from "../services/tokens.ts";
 import { collectFees, ensureFeesForMonth, runDailyBilling } from "../services/billing.ts";
-import { approveBanner, bannerSlotsUsed, rejectBanner } from "../services/ads.ts";
+import { approveBanner, BANNER_DAYS, bannerSlotsUsed, rejectBanner } from "../services/ads.ts";
+import { scheduleOf } from "../lib/banner-slots.ts";
 import { notifyShopTeam } from "../services/staff.ts";
 import { imageUrl } from "../services/shops.ts";
 import { bkkMonth, prevMonth } from "../lib/bkk-time.ts";
@@ -34,11 +35,11 @@ admin.get("/billing", async (c) => {
        WHERE b.status = 'active' AND b.review = 'approved' AND b.ends_at > ? ORDER BY b.ends_at`
     )
       .bind(t)
-      .all<{ image_key: string }>(),
+      .all<{ id: string; image_key: string; starts_at: number; ends_at: number; shop_name: string }>(),
     c.env.DB.prepare(
       `SELECT b.id, b.image_key, b.price, b.created_at, s.name AS shop_name FROM ad_banners b JOIN shops s ON s.id = b.shop_id
        WHERE b.status = 'active' AND b.review = 'pending' ORDER BY b.created_at`
-    ).all<{ image_key: string }>(),
+    ).all<{ id: string; image_key: string; created_at: number; shop_name: string }>(),
     c.env.DB.prepare("SELECT COUNT(*) AS n FROM ad_search WHERE active = 1").first<{ n: number }>(),
     bannerSlotsUsed(c.env),
   ]);
@@ -50,6 +51,7 @@ admin.get("/billing", async (c) => {
     banners: banners.results.map((b) => ({ ...b, image_url: imageUrl(b.image_key) })),
     pending_banners: pendingBanners.results.map((b) => ({ ...b, image_url: imageUrl(b.image_key) })),
     banner_slots: { used, total: settings.banner_slots },
+    banner_schedule: scheduleOf(banners.results, pendingBanners.results, settings.banner_slots, t, BANNER_DAYS),
     search_ads_active: searchAds?.n ?? 0,
   });
 });
@@ -69,7 +71,13 @@ admin.put("/settings", async (c) => {
   for (const [k, v] of Object.entries(b)) {
     if (!isNumericSetting(k)) continue;
     const n = Math.floor(Number(v));
-    const limits: Record<string, [number, number]> = { cpc_price: [1, 100], banner_price: [1, 100000], banner_slots: [0, 20], fee_grace_days: [0, 60] };
+    const limits: Record<string, [number, number]> = {
+      cpc_price: [1, 100],
+      banner_price: [1, 100000],
+      banner_slots: [0, 20],
+      fee_grace_days: [0, 60],
+      search_min_daily_budget: [1, 10000],
+    };
     if (!Number.isInteger(n) || n < limits[k][0] || n > limits[k][1]) return c.json({ error: `${k} ต้องอยู่ระหว่าง ${limits[k][0]}–${limits[k][1]}` }, 400);
     patch[k] = n;
   }
