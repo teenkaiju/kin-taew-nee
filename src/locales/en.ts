@@ -2081,4 +2081,18 @@ export const EN: Record<string, string> = {
   "แนบหลัง QR หมดอายุ ดูเวลาโอนในแอปธนาคาร": "Sent after the QR expired — check the transfer time in your bank app",
   "! แนบหลัง QR หมดอายุ ดูเวลาโอนในแอปธนาคาร": "! Sent after the QR expired — check the transfer time in your bank app",
   "QR ไม่มียอดเงิน เช็กยอดในแอปธนาคารก่อนเพิ่ม Token": "The slip QR has no amount. Check the amount in your bank app before adding tokens",
+  // พิมพ์ QR โต๊ะ (กินที่ร้าน)
+  "พิมพ์ QR ติดโต๊ะได้": "Print table QR codes",
+  "พิมพ์ QR โต๊ะ": "Print table QR",
+  กลับไปตั้งค่าร้าน: "Back to shop settings",
+  'เปิด "กินที่ร้าน" ในตั้งค่าร้านก่อน ลูกค้าจึงจะสแกน QR โต๊ะแล้วสั่งได้': 'Turn on "Dine in" in shop settings first so customers can scan a table QR and order',
+  โต๊ะที่จะพิมพ์: "Tables to print",
+  "ใส่จำนวนโต๊ะ เช่น 10 (โต๊ะ 1–10) หรือชื่อคั่นด้วยจุลภาค เช่น A1, A2, VIP หรือช่วง A1-A5 · ครั้งละไม่เกิน {0} โต๊ะ":
+    "Enter a count like 10 (tables 1–10), names separated by commas like A1, A2, VIP, or a range like A1-A5 · up to {0} tables at a time",
+  "{0} โต๊ะ · กระดาษ A4 หน้าละ 6 ใบ": "{0} tables · 6 per A4 page",
+  พิมพ์: "Print",
+  "ลูกค้าสแกนแล้วเปิดหน้าร้าน เลือกกินที่ร้านและใส่ชื่อโต๊ะให้อัตโนมัติ": "Scanning opens your shop page with Dine in and the table filled in",
+  "QR โต๊ะ {0}": "Table {0} QR",
+  "สั่งได้เลย ร้านเสิร์ฟที่โต๊ะ จ่ายตอนสั่ง": "Order now · served at your table, pay when you order",
+  "ร้านนี้ยังไม่เปิดสั่งแบบกินที่ร้าน · สั่งแบบอื่นได้ตามปกติ": "This shop isn't taking dine-in orders right now · other options still work",
 };

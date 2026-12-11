@@ -6,6 +6,7 @@ import { cartLines } from "@/features/customer/promo-view.tsx";
 import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { getTable, seatTable } from "@/lib/table.ts";
+import { TABLE_LABEL_MAX, normalizeTableLabel } from "@shared/table.ts";
 import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import type { PublicCode, ShopDetail } from "./ShopPage.tsx";
 import { t } from "@/lib/i18n.ts";
@@ -154,7 +155,7 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
           phone,
           note,
           tableLabel: table,
-          tableSession: method === "dinein" ? seatTable(shopId, table.trim()).sid : undefined,
+          tableSession: method === "dinein" ? seatTable(shopId, normalizeTableLabel(table) ?? "").sid : undefined,
           payMethod,
           ...(code ? { discountCode: code } : {}),
           ...(method === "delivery" ? pin : {}),
@@ -306,7 +307,13 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
         {method === "dinein" && (
           <label className="field">
             {t("เลขโต๊ะ (ถ้ายังไม่ถึงร้าน ใส่เวลาที่จะไปถึง)")}
-            <input className="input" value={table} onChange={(e) => setTable(e.target.value)} placeholder={t("เช่น โต๊ะ 4 หรือ 12:30")} />
+            <input
+              className="input"
+              value={table}
+              maxLength={TABLE_LABEL_MAX}
+              onChange={(e) => setTable(e.target.value)}
+              placeholder={t("เช่น โต๊ะ 4 หรือ 12:30")}
+            />
           </label>
         )}
         {slotsOn && (

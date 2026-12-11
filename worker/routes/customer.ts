@@ -29,6 +29,7 @@ import { applyPromos, comboIdOf, type ComboConfig, type PromoLine } from "../../
 import { payshopMethods } from "../services/shops.ts";
 import { demoOrderError } from "../services/demo.ts";
 import { CUSTOMER_TERMS_VERSION } from "../../shared/terms.ts";
+import { normalizeTableLabel } from "../../shared/table.ts";
 
 const customer = new Hono<AppEnv>();
 
@@ -348,7 +349,7 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
       input.method === "delivery" ? input.lng : null,
       (input.note ?? "").slice(0, 200) || null,
       r.distanceM,
-      input.method === "dinein" ? (input.tableLabel ?? "").slice(0, 20) || null : null,
+      input.method === "dinein" ? normalizeTableLabel(input.tableLabel) : null,
       input.method === "dinein" && /^[A-Za-z0-9-]{8,40}$/.test(input.tableSession ?? "") ? input.tableSession : null,
       input.method === "pickup" ? pickupCode() : null,
       // จ่ายตรงกับร้าน: ไม่มี QR พร้อมเพย์ (ลูกค้าสแกน QR ถุงเงินของร้านเอง)

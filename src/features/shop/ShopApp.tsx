@@ -23,6 +23,7 @@ import StaffPage from "./pages/StaffPage.tsx";
 import JoinPage from "./pages/JoinPage.tsx";
 import PendingPage from "./pages/PendingPage.tsx";
 import DeliveriesPage from "./pages/DeliveriesPage.tsx";
+import TableQrPage from "./pages/TableQrPage.tsx";
 import { SoldOutQuick } from "./components/SoldOutQuick.tsx";
 import { ShopLayout } from "./ShopLayout.tsx";
 import { ShopChoose, ShopLogin } from "@/features/auth/ShopEntry.tsx";
@@ -334,6 +335,8 @@ export default function ShopApp({ path }: { path: string }) {
         <SupportPage />
       ) : path === "/shop/staff" ? (
         <StaffPage />
+      ) : path === "/shop/tables" ? (
+        <TableQrPage shop={shop} />
       ) : (
         <OrdersPage shop={shop} onShopChange={setShop} role={role} />
       )}
