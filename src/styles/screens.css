@@ -613,3 +613,82 @@
 .perm-tbl th:not(:first-child) {
   text-align: center;
 }
+
+/* ส่งเสริมการขาย (ร้าน) + โปรในหน้าร้าน (ลูกค้า) */
+.promo-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+.promo-kinds button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.promo-kinds button.on {
+  border: 2px solid var(--brand);
+  padding: 9px 11px;
+  background: var(--brand-tint);
+}
+.promo-kinds button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.promo-pick {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 4px 12px;
+  max-height: 260px;
+  overflow: auto;
+}
+.combo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 4px 0 12px;
+  border-radius: 18px;
+  background: var(--brand-tint);
+  color: var(--brand-dark);
+  font-size: 14px;
+}
+.combo-chip button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--brand-dark);
+  font: inherit;
+  cursor: pointer;
+}
+.promo-thumb {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--brand-tint);
+  color: var(--brand-dark);
+  font-size: 12px;
+  font-weight: 600;
+}
+.promo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.promo-row.off {
+  opacity: 0.6;
+}

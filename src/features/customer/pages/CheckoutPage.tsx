@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
-import { parseLineKey, useCart } from "@/lib/cart.ts";
+import { useCart } from "@/lib/cart.ts";
 import { MapPicker } from "@/components/MapPicker.tsx";
-import { describeChoices } from "@shared/menu.ts";
+import { cartLines } from "@/features/customer/promo-view.tsx";
 import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
@@ -23,6 +23,9 @@ type Quote = {
   total: number;
   distance_m: number | null;
   next_free_at: number | null;
+  promo_discount: number;
+  promos: { id: string; name: string; amount: number }[];
+  free_delivery: boolean;
 };
 
 export default function CheckoutPage({ shopId }: { shopId: string }) {
@@ -57,16 +60,7 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
       .catch((e) => setError(e.message));
   }, [shopId]);
 
-  const lines = useMemo(() => {
-    const byId = new Map((data?.items ?? []).map((i) => [i.id, i]));
-    return Object.entries(cart).flatMap(([key, qty]) => {
-      const p = parseLineKey(key);
-      const it = byId.get(p.id);
-      if (!it || qty <= 0) return [];
-      const d = describeChoices(it.options, p.choices);
-      return [{ key, id: it.id, name: it.name, price: it.price + d.extra, qty, optText: d.text, choices: p.choices, note: p.note }];
-    });
-  }, [data, cart]);
+  const lines = useMemo(() => cartLines(data, cart), [data, cart]);
   const items = lines.map((l) => ({ id: l.id, qty: l.qty, choices: l.choices, note: l.note || undefined }));
   const setQty = (key: string, q: number) => setCart({ ...cart, [key]: Math.max(0, Math.min(50, q)) });
   const itemsKey = JSON.stringify(items);
@@ -426,9 +420,17 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
         {method === "delivery" && (
           <div className="row between small muted">
             <span>{t("ค่าส่ง")}</span>
-            <span>{quote ? baht(quote.delivery_fee) : t("ปักหมุดก่อน")}</span>
+            <span>{quote ? (quote.free_delivery ? t("ส่งฟรี") : baht(quote.delivery_fee)) : t("ปักหมุดก่อน")}</span>
           </div>
         )}
+        {quote?.promos
+          ?.filter((p) => p.amount > 0)
+          .map((p) => (
+            <div key={p.id} className="row between small" style={{ color: "var(--ok)" }}>
+              <span>{t("โปร {0}", { 0: p.name })}</span>
+              <span>−{baht(p.amount)}</span>
+            </div>
+          ))}
         {!!quote?.discount && (
           <div className="row between small" style={{ color: "var(--ok)" }}>
             <span>{t("ส่วนลดโค้ด {0}", { 0: quote.discount_code ?? "" })}</span>

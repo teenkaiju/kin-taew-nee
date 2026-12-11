@@ -8,6 +8,7 @@ import LoginPage from "@/features/customer/pages/LoginPage.tsx";
 import HomePage from "@/features/customer/pages/HomePage.tsx";
 import ShopPage from "@/features/customer/pages/ShopPage.tsx";
 import CheckoutPage from "@/features/customer/pages/CheckoutPage.tsx";
+import PromosPage from "@/features/customer/pages/PromosPage.tsx";
 import OrderPage from "@/features/customer/pages/OrderPage.tsx";
 import MyOrdersPage from "@/features/customer/pages/MyOrdersPage.tsx";
 import AccountPage from "@/features/customer/pages/AccountPage.tsx";
@@ -39,6 +40,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/orders") return <MyOrdersPage />;
   if (path === "/account") return <AccountPage />;
   if ((m = match("/s/:id/checkout", path))) return <CheckoutPage shopId={m.id} />;
+  if ((m = match("/s/:id/promos", path))) return <PromosPage shopId={m.id} />;
   if ((m = match("/s/:id", path))) return <ShopPage shopId={m.id} />;
   if ((m = match("/o/:id", path))) return <OrderPage orderId={m.id} />;
   if (path === "/shop" || path.startsWith("/shop/")) return <ShopApp path={path} />;
