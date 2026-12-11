@@ -108,4 +108,4 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - access token อายุสั้นและไม่ต่ออายุเอง · refresh token หมุนทุกครั้งและจับการใช้ซ้ำได้
 - บัญชีถูกระงับ/ออกจากระบบ/ยกเลิกเครื่อง = token ของเครื่องนั้นใช้ไม่ได้ทันที
 - cron รายวันลบเครื่องที่หมดอายุ
-- โค้ด: `worker/services/app-tokens.ts`, `worker/routes/app-auth.ts`, `worker/services/google-id.ts`, `worker/lib/jwt.ts` · ตาราง `app_grants` (migration 0018) · เทสต์ `tests/unit/app-tokens.test.ts`
+- โค้ด: `worker/services/app-tokens.ts`, `worker/routes/app-auth.ts`, `worker/services/google-id.ts`, `worker/lib/jwt.ts` · ตาราง `app_grants` (migration 0020) · เทสต์ `tests/unit/app-tokens.test.ts`
