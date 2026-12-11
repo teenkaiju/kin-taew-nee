@@ -1115,3 +1115,472 @@
   margin: auto -20px 0;
   padding: 12px 20px calc(22px + env(safe-area-inset-bottom));
 }
+
+/* ======================================================================
+ * ดีไซน์ใหม่ของแอปลูกค้า (แคนวาส "ลูกค้า · ดีไซน์ใหม่") — เข้าชุดกับแอดมิน/ร้านค้าใหม่
+ * โทนหิน (stone) · พื้น #FAFAF9 · การ์ดขาวมุม 16 · หัวเข้ม #1C1917 · ส้มอิฐ #C2410C · เหลือง #FBBF24
+ * ผูกกับ .cust (กรอบหน้าของแอปลูกค้าใน main.tsx) จึงไม่กระทบเว็บร้านค้า/แอดมิน
+ * ====================================================================== */
+.cust {
+  --ink: #1c1917;
+  --ink-2: #44403c;
+  --muted: #57534e;
+  --line: #e7e5e4;
+  --line-soft: #f5f5f4;
+  --bg-soft: #fafaf9;
+  --ok-bg: #dcfce7;
+  --warn-bg: #fef3c7;
+  --bad-bg: #fee2e2;
+  --radius: 16px;
+  min-height: 100dvh;
+  background: #fafaf9;
+  color: var(--ink);
+}
+.cust .phone {
+  background: #fafaf9;
+}
+.cust input::placeholder,
+.cust textarea::placeholder {
+  color: #78716c;
+}
+.cust :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid #fb923c;
+  outline-offset: 2px;
+}
+
+/* หัวหน้า: ขาว เส้นใต้ ชื่อหนา */
+.cust .page-head,
+.cust .topbar {
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+.cust .page-head {
+  padding: 8px 16px;
+  min-height: 64px;
+}
+.cust .page-head h1,
+.cust .topbar h1 {
+  font-weight: 700;
+}
+.cust .page-head + .phone-body {
+  padding-top: 16px;
+}
+.cust .section-head h2 {
+  font-weight: 700;
+}
+
+/* การ์ด */
+.cust :is(.card, .line-card, .shop-card, .skel-card) {
+  border-color: var(--line);
+  border-radius: 16px;
+  background: #fff;
+}
+.cust .card.soft {
+  background: #f5f5f4;
+}
+.cust .shop-card {
+  padding: 12px;
+}
+.cust .shop-card:hover {
+  border-color: #d6d3d1;
+}
+.cust .thumb {
+  border-radius: 12px;
+  background: #fff4ed;
+  color: #9a3412;
+}
+.cust .shop-card .thumb {
+  width: 84px;
+  height: 84px;
+}
+.cust .kit-note {
+  border-radius: 14px;
+}
+
+/* ปุ่ม: สูง 44 (ปกติ) / 52 (เต็มแถว) มุม 12–14 */
+.cust .btn {
+  border-radius: 12px;
+  border-color: #d6d3d1;
+}
+.cust .btn.primary {
+  border-color: var(--brand);
+}
+.cust .btn.dark {
+  border-color: var(--ink);
+}
+.cust .btn.block,
+.cust .btn.lg,
+.page.cust .phone .bottom-bar .btn.block,
+.page.cust .phone .bottom-bar .btn.primary.block {
+  height: 52px;
+  border-radius: 14px;
+  font-weight: 600;
+}
+.cust .btn.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--brand-dark);
+  font-weight: 600;
+}
+
+/* ชิป: สูง 40 เลือกแล้วพื้นเข้ม · แถวชิปบนหน้าเลื่อนแนวนอนได้ */
+.cust .chip {
+  flex: none;
+  height: 40px;
+  border-radius: 20px;
+  border-color: #d6d3d1;
+  color: var(--ink);
+}
+.cust .chip.on {
+  background: #1c1917;
+  border-color: #1c1917;
+  color: #fafaf9;
+  font-weight: 600;
+}
+.cust .chip:disabled {
+  opacity: 0.55;
+}
+.cust .phone-body > .chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  margin: 0 -16px;
+  padding: 0 16px;
+  scrollbar-width: none;
+}
+.cust .phone-body > .chips::-webkit-scrollbar {
+  display: none;
+}
+
+/* ป้าย */
+.cust .pill {
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-weight: 600;
+}
+.cust .pill.ok,
+.cust .kit-note.ok {
+  background: #dcfce7;
+}
+.cust .queue-tag {
+  font-weight: 600;
+  padding: 2px 9px;
+}
+
+/* หน้าแรก: แถบหัวเข้ม + ช่องค้นหาในแถบ */
+.cust .home-hero {
+  margin: -16px -16px 0;
+  padding: 12px 12px 16px 16px;
+  background: #1c1917;
+  color: #fafaf9;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cust .home-head {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.cust .home-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  flex: none;
+}
+.cust .home-hero .brand-title {
+  color: #fafaf9;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.cust .home-sub {
+  font-size: 13px;
+  color: #a8a29e;
+}
+.cust .home-hero .icon-circle {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  border: 0;
+  background: transparent;
+  color: #fafaf9;
+}
+.cust .home-hero .icon-circle .dot {
+  background: #fbbf24;
+  color: #1c1917;
+}
+.cust .home-login {
+  flex: none;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: #fafaf9;
+  color: #1c1917;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+}
+.cust .home-login:hover {
+  color: #1c1917;
+}
+.cust .home-hero .search {
+  margin-right: 4px;
+  height: 48px;
+  border-radius: 14px;
+  background: #292524;
+  border: 1px solid #44403c;
+  color: #a8a29e;
+}
+.cust .home-hero .search input {
+  color: #fafaf9;
+}
+.cust .home-hero .search input::placeholder {
+  color: #a8a29e;
+}
+.cust .home-hero .search:focus-within {
+  border-color: #fb923c;
+  box-shadow: inset 0 0 0 1px #fb923c;
+}
+.cust .home-hero .search input:focus-visible {
+  outline: none;
+}
+
+/* ทางเข้าวงล้อสุ่ม (หน้าแรก) */
+.cust .spin-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #1c1917;
+  color: #fafaf9;
+}
+.cust .spin-entry:hover {
+  color: #fafaf9;
+}
+.cust .spin-entry > svg:first-child {
+  flex: none;
+}
+.spin-entry-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.spin-entry-text strong {
+  font-size: 16px;
+}
+.spin-entry-text span {
+  font-size: 13px;
+  color: #d6d3d1;
+}
+.spin-entry-go {
+  flex: none;
+  color: #fbbf24;
+}
+
+/* แท็บล่าง 5 แท็บ: ไอคอนมีพื้นส้มอ่อนเมื่อเลือก + ป้ายจำนวน */
+.cust .cust-tabbar {
+  padding: 0 4px env(safe-area-inset-bottom);
+  background: #fff;
+  border-top: 1px solid var(--line);
+  z-index: 6;
+}
+.cust .cust-tabbar a {
+  min-width: 0;
+  height: 64px;
+  gap: 2px;
+  color: #57534e;
+  font-weight: 500;
+}
+.cust .cust-tabbar a.active {
+  color: var(--brand);
+  font-weight: 600;
+}
+.tab-ic {
+  position: relative;
+  width: 52px;
+  height: 30px;
+  border-radius: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 150ms ease-out;
+}
+.cust-tabbar a.active .tab-ic {
+  background: #fff4ed;
+}
+.tab-badge {
+  position: absolute;
+  top: -4px;
+  right: 6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- วงล้อสุ่ม (/spin) ---------- */
+.spin-hero {
+  margin: -16px -16px 0;
+  padding: 16px;
+  background: #1c1917;
+  color: #fafaf9;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.spin-hero h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.spin-hero > span {
+  font-size: 13px;
+  color: #a8a29e;
+}
+.seg {
+  margin-top: 12px;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #292524;
+}
+.seg button {
+  flex: 1;
+  height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #d6d3d1;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease-out,
+    color 150ms ease-out;
+}
+.seg button[aria-pressed="true"] {
+  background: #fafaf9;
+  color: #1c1917;
+}
+.spin-count {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: center;
+}
+.spin-stage {
+  position: relative;
+  width: min(100%, 320px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+.spin-wheel {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.spin-wheel text {
+  font-family: "Noto Sans Thai", system-ui, sans-serif;
+}
+.spin-wheel-skel {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+.spin-pointer {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  z-index: 2;
+  width: 0;
+  height: 0;
+  transform: translateX(-50%);
+  border-left: 14px solid transparent;
+  border-right: 14px solid transparent;
+  border-top: 28px solid #1c1917;
+  filter: drop-shadow(0 2px 0 #fbbf24);
+}
+.spin-hub {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 72px;
+  height: 72px;
+  margin: -36px 0 0 -36px;
+  border-radius: 50%;
+  border: 4px solid #fbbf24;
+  background: #1c1917;
+  color: #fafaf9;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 120ms ease-out;
+}
+.spin-hub:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.spin-hub:disabled {
+  cursor: default;
+}
+.spin-result {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(28, 25, 23, 0.08);
+}
+.spin-result-kicker {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brand-dark);
+}
+.spin-result-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.spin-result-row .thumb {
+  width: 72px;
+  height: 72px;
+  flex: none;
+  overflow: hidden;
+}
+.spin-result-name {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.spin-result-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .seg button,
+  .tab-ic,
+  .spin-hub {
+    transition: none;
+  }
+  .spin-hub:active:not(:disabled) {
+    transform: none;
+  }
+}

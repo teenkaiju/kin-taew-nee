@@ -13,6 +13,7 @@ const RULES: [RegExp, number][] = [
   [/^\/api\/shops\/[^/]+\/reviews$/, 60],
   [/^\/api\/banners$/, 30],
   [/^\/api\/search$/, 30],
+  [/^\/api\/spin\/menu$/, 30],
 ];
 
 /**
