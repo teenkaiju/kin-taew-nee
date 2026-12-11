@@ -5,6 +5,7 @@ import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import { enablePush, disablePush, pushState, type PushState } from "@/lib/push.ts";
+import { StepBar } from "@/features/customer/components/kit.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { t } from "@/lib/i18n.ts";
 
@@ -59,12 +60,13 @@ export default function ProfilePage({ edit = false }: { edit?: boolean }) {
   const via = u.via === "line" ? "LINE" : u.via === "google" ? "Google" : null;
 
   return (
-    <div className="phone">
+    <div className="phone cust-terms cust-profile">
       {edit && <BackBar href="/account" title={t("ข้อมูลของฉัน")} />}
       <form className="phone-body" onSubmit={submit} noValidate>
         {!edit && (
-          <div className="stack" style={{ gap: 4 }}>
-            <h1 style={{ margin: 0 }}>{t("กรอกข้อมูลของคุณ")}</h1>
+          <div className="stack" style={{ gap: 6 }}>
+            <StepBar step={2} of={2} />
+            <h1>{t("กรอกข้อมูลของคุณ")}</h1>
             <p className="muted" style={{ margin: 0 }}>
               {t("ทำครั้งเดียว ร้านใช้ชื่อนี้เรียกรับอาหาร เรื่องออเดอร์คุยผ่านแชตในแอป")}
               {via && u.email ? ` · ${t("เข้าด้วย {0} {1}", { 0: via, 1: u.email })}` : ""}
@@ -134,14 +136,16 @@ export default function ProfilePage({ edit = false }: { edit?: boolean }) {
             <span>{t("รับข่าวโปรโมชันของร้านแถวนี้")}</span>
           </label>
         )}
-        <button className="btn primary block" disabled={busy}>
-          {busy ? t("กำลังบันทึก…") : edit ? t("บันทึก") : t("บันทึกและเริ่มสั่ง")}
-        </button>
-        {!edit && (
-          <p className="small muted" style={{ margin: 0, textAlign: "center" }}>
-            {t("แก้ข้อมูลนี้ได้ทีหลังที่หน้าบัญชี")}
-          </p>
-        )}
+        <div className="bottom-bar">
+          <button className="btn primary block xl" disabled={busy}>
+            {busy ? t("กำลังบันทึก…") : edit ? t("บันทึก") : t("บันทึกและเริ่มสั่ง")}
+          </button>
+          {!edit && (
+            <p className="small muted" style={{ margin: 0, textAlign: "center" }}>
+              {t("แก้ข้อมูลนี้ได้ทีหลังที่หน้าบัญชี")}
+            </p>
+          )}
+        </div>
       </form>
     </div>
   );

@@ -8,12 +8,13 @@ import { Link } from "@/app/router.tsx";
 import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import { Stars } from "@/components/Stars.tsx";
 import { MapView } from "@/components/MapPicker.tsx";
-import { DAY_EN, DAY_TH, bkkClock, slotsText, type Hours } from "@shared/hours.ts";
+import { DAY_EN, DAY_TH, bkkClock, currentSlot, fmtMinute, slotsText, type Hours } from "@shared/hours.ts";
 import { getLang, t, locale } from "@/lib/i18n.ts";
 import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { useFavorites } from "@/lib/favorites.ts";
 import { waitMinutes } from "@/lib/queue-text.ts";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
+import { Icon } from "@/features/customer/components/kit.tsx";
 import { flyDot, replay, usePrevious } from "@/lib/motion.tsx";
 import { PromoCards, cartLines, type Deal, type PublicPromo } from "@/features/customer/promo-view.tsx";
 
@@ -165,8 +166,8 @@ export default function ShopPage({ shopId }: { shopId: string }) {
           )}
         </div>
         <span className="small" style={{ color: shop.is_open ? "var(--ok)" : "var(--bad)" }}>
-          {shop.is_open ? t("เปิดอยู่ · ทำ {0} นาที", { 0: shop.prep_minutes }) : t("ปิดอยู่ · สั่งไม่ได้ตอนนี้")}
-          {shop.hours.auto && <span className="muted"> · {todayHours(shop.hours)}</span>}
+          {shop.is_open ? openLine(shop) : t("ปิดอยู่ · สั่งไม่ได้ตอนนี้")}
+          {shop.hours.auto && !shop.is_open && <span className="muted"> · {todayHours(shop.hours)}</span>}
         </span>
         {shop.rating != null && (
           <a href="#reviews" className="row small" style={{ gap: 6, color: "var(--ink-2)" }}>
@@ -245,9 +246,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
                 </span>
               </div>
               {!it.available ? (
-                <span className="badge" style={{ background: "var(--line-soft)", color: "#4b5563" }}>
-                  {t("หมดแล้ว")}
-                </span>
+                <span className="sold-tag">{t("หมดแล้ว")}</span>
               ) : (
                 <>
                   {q > 0 && hasOpts(it) && (
@@ -321,6 +320,12 @@ export default function ShopPage({ shopId }: { shopId: string }) {
       )}
     </div>
   );
+}
+
+/** "เปิดอยู่ · ปิด 20:00" (ตั้งเวลาอัตโนมัติ) หรือ "เปิดอยู่ · ทำ 10 นาที" */
+function openLine(shop: ShopDetail["shop"]): string {
+  const slot = shop.hours.auto ? currentSlot(shop.hours, Math.floor(Date.now() / 1000)) : null;
+  return slot ? t("เปิดอยู่ · ปิด {0}", { 0: fmtMinute(slot[1] % 1440) }) : t("เปิดอยู่ · ทำ {0} นาที", { 0: shop.prep_minutes });
 }
 
 function todayHours(h: Hours): string {
@@ -397,22 +402,27 @@ export function ShopCodes({ shopId }: { shopId: string }) {
     setCopied(code);
   }
   return (
-    <div className="stack" style={{ gap: 6 }} aria-label={t("โค้ดส่วนลดของร้าน")}>
-      {codes.map((c) => (
-        <div key={c.code} className="row between" style={{ gap: 8, background: "var(--brand-tint)", borderRadius: 10, padding: "8px 12px" }}>
-          <span className="stack" style={{ gap: 0, minWidth: 0 }}>
-            <strong style={{ color: "var(--brand-dark)" }}>{c.code}</strong>
-            <span className="small">
-              {c.description}
-              {c.audience === "new" ? ` · ${t("ลูกค้าใหม่ของร้าน")}` : ""}
-              {c.left != null ? ` · ${t("เหลือ {n} สิทธิ์", { n: c.left })}` : ""}
+    <div className="stack" style={{ gap: 8 }} aria-label={t("โค้ดส่วนลดของร้าน")}>
+      {codes.map((c) => {
+        const meta = [
+          c.audience === "new" ? t("ลูกค้าใหม่ของร้าน") : null,
+          c.left != null ? t("เหลือ {n} สิทธิ์", { n: c.left }) : null,
+          c.ends_at ? t("ถึง {0}", { 0: new Date(c.ends_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" }) }) : null,
+        ].filter(Boolean);
+        return (
+          <div key={c.code} className="code-card">
+            <span className="stack" style={{ gap: 2, minWidth: 0, flex: 1 }}>
+              <strong className="code">{c.code}</strong>
+              <span style={{ fontSize: 13, color: "var(--ink-2)" }}>{c.description}</span>
+              {meta.length > 0 && <span className="small muted">{meta.join(" · ")}</span>}
             </span>
-          </span>
-          <button className="btn sm" onClick={() => copy(c.code)} aria-live="polite">
-            {copied === c.code ? t("คัดลอกแล้ว") : t("คัดลอก")}
-          </button>
-        </div>
-      ))}
+            <button className="btn" onClick={() => copy(c.code)} aria-live="polite" aria-label={t("คัดลอกโค้ด {0}", { 0: c.code })}>
+              <Icon name="copy" size={16} />
+              {copied === c.code ? t("คัดลอกแล้ว") : t("คัดลอก")}
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }

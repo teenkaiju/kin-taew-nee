@@ -13,6 +13,7 @@ import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { slotText, waitMinutes } from "@/lib/queue-text.ts";
 import { replay, useCountUp } from "@/lib/motion.tsx";
 import { LoginSheet } from "@/features/auth/LoginSheet.tsx";
+import { Icon } from "@/features/customer/components/kit.tsx";
 
 type Method = "pickup" | "delivery" | "dinein";
 type Slot = { at: number; left: number };
@@ -206,16 +207,35 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
   const codeOk = !!code && !!quote && !quote.discount_error && quote.discount_code === code;
 
   return (
-    <div className="phone">
+    <div className="phone checkout-page">
       <BackBar href={`/s/${shopId}`} title={t("ตะกร้า · {0}", { 0: shop?.name ?? "" })} />
       <div className="phone-body">
         <ErrorBox message={error} />
         {me?.verify && lines.length > 0 && (
-          <div className="notice stack" style={{ gap: 4 }}>
-            <strong>{t("ร้านจะยืนยันออเดอร์ของคุณก่อนทำ")}</strong>
-            <span className="small">{t("บัญชีนี้มีร้านแจ้งว่าไม่ได้รับเงิน ร้านจะเช็กยอดก่อนเริ่มทำ อาจช้ากว่าปกติเล็กน้อย")}</span>
-            <span className="small">{t("สั่งปกติครบ {0} ครั้ง ธงจะหายเอง · ปกติแล้ว {1} จาก {0} ออเดอร์", { 0: me.verify.need, 1: me.verify.clean })}</span>
-          </div>
+          <section className="stack" style={{ gap: 10 }} aria-label={t("ร้านจะยืนยันออเดอร์ของคุณก่อนทำ")}>
+            <div className="flag-card">
+              <div className="row" style={{ gap: 8 }}>
+                <Icon name="flag" />
+                <strong>{t("ร้านจะยืนยันออเดอร์ของคุณก่อนทำ")}</strong>
+              </div>
+              <span>{t("มีร้านแจ้งว่าไม่ได้รับเงินจากออเดอร์ก่อนหน้า ทีมงานกำลังตรวจสอบ ระหว่างนี้สั่งได้ตามปกติ แต่ร้านจะเช็กสลิปเองก่อนเริ่มทำ")}</span>
+            </div>
+            <h2>{t("สั่งปกติครบ {0} ครั้ง ธงจะหายเอง", { 0: me.verify.need })}</h2>
+            <div
+              className="flag-progress"
+              role="progressbar"
+              aria-valuenow={me.verify.clean}
+              aria-valuemin={0}
+              aria-valuemax={me.verify.need}
+              aria-label={t("ออเดอร์ปกติ {0} จาก {1}", { 0: me.verify.clean, 1: me.verify.need })}
+              style={{ gridTemplateColumns: `repeat(${Math.max(1, me.verify.need)}, minmax(0, 1fr))` }}
+            >
+              {Array.from({ length: me.verify.need }, (_, i) => (
+                <span key={i} className={i < me.verify!.clean ? "on" : ""} />
+              ))}
+            </div>
+            <span className="small muted">{t("ปกติแล้ว {1} จาก {0} ออเดอร์", { 0: me.verify.need, 1: me.verify.clean })}</span>
+          </section>
         )}
         {lines.length === 0 ? (
           <div className="empty">{t("ตะกร้าว่าง")}</div>
@@ -363,62 +383,56 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
         {lines.length > 0 && (
           <div className="stack" style={{ gap: 8 }}>
             <h2>{t("โค้ดส่วนลด")}</h2>
-            {codeOk ? (
-              <div className="row between card an-pop" style={{ padding: "10px 14px" }}>
-                <span className="stack" style={{ gap: 0 }}>
-                  <strong>{code}</strong>
-                  <span className="small" style={{ color: "var(--ok)" }}>
-                    {t("ใช้โค้ดแล้ว ลด {0}", { 0: baht(quote!.discount) })}
-                  </span>
-                </span>
-                <button className="btn" onClick={removeCode}>
-                  {t("เอาออก")}
-                </button>
-              </div>
-            ) : (
-              <form
-                ref={codeFormRef}
-                className="row"
-                style={{ gap: 8 }}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  applyCode(codeInput);
-                }}
-              >
-                <label className="spacer" style={{ minWidth: 0 }}>
-                  <span className="sr-only">{t("โค้ดส่วนลด")}</span>
-                  <input
-                    className="input"
-                    value={codeInput}
-                    onChange={(e) => {
-                      setCodeInput(e.target.value.toUpperCase());
-                      if (code) setCode(null);
-                    }}
-                    placeholder={t("ใส่โค้ด เช่น KMUTNB10")}
-                    autoCapitalize="characters"
-                    autoComplete="off"
-                    maxLength={16}
-                    aria-invalid={!!quote?.discount_error}
-                    aria-describedby="code-msg"
-                  />
-                </label>
-                <button className="btn" type="submit" disabled={!codeInput.trim()}>
-                  {t("ใช้")}
-                </button>
-              </form>
-            )}
+            <form
+              ref={codeFormRef}
+              className="row"
+              style={{ gap: 8 }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                applyCode(codeInput);
+              }}
+            >
+              <label className="spacer" style={{ minWidth: 0 }}>
+                <span className="sr-only">{t("โค้ดส่วนลด")}</span>
+                <input
+                  className="input code-input"
+                  value={codeInput}
+                  onChange={(e) => {
+                    setCodeInput(e.target.value.toUpperCase());
+                    if (code) setCode(null);
+                  }}
+                  placeholder={t("ใส่โค้ดจากร้าน เช่น KMUTNB10")}
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  maxLength={16}
+                  aria-invalid={!!quote?.discount_error}
+                  aria-describedby="code-msg"
+                />
+              </label>
+              <button className="btn" type="submit" disabled={!codeInput.trim() || codeOk}>
+                {t("ใช้")}
+              </button>
+            </form>
             <div id="code-msg" aria-live="polite">
-              {code && quote?.discount_error && (
-                <div key={codeErrKey} className="small an-up" style={{ color: "var(--bad)" }}>
+              {codeOk ? (
+                <div className="code-msg ok an-pop" role="status">
+                  <span className="spacer">{t("✓ ใช้โค้ด {0} แล้ว ลด {1}", { 0: code ?? "", 1: baht(quote!.discount) })}</span>
+                  <button type="button" className="code-remove" onClick={removeCode}>
+                    {t("เอาออก")}
+                  </button>
+                </div>
+              ) : code && quote?.discount_error ? (
+                <div key={codeErrKey} className={`code-msg ${/ครบ|ขั้นต่ำ/.test(quote.discount_error) ? "warn" : "bad"} an-up`}>
                   {t(quote.discount_error)}
                 </div>
-              )}
+              ) : null}
             </div>
-            {!codeOk && (
-              <button className="btn sm" style={{ alignSelf: "flex-start" }} aria-expanded={showCodes} onClick={() => setShowCodes(!showCodes)}>
+            <span className="muted" style={{ fontSize: 12, lineHeight: 1.55 }}>
+              {t("ใช้ได้ 1 โค้ดต่อออเดอร์ ลดหลังคิดโปรอื่นแล้ว")} ·{" "}
+              <button type="button" className="link-btn" aria-expanded={showCodes} onClick={() => setShowCodes(!showCodes)}>
                 {t("ดูโค้ดของร้านนี้")}
               </button>
-            )}
+            </span>
             {showCodes &&
               (!shopCodes ? (
                 <Loading />
@@ -458,7 +472,7 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
         </div>
         {method === "delivery" && (
           <div className="row between small muted">
-            <span>{t("ค่าส่ง")}</span>
+            <span>{quote?.distance_m != null ? t("ค่าส่ง ({0} กม.)", { 0: (quote.distance_m / 1000).toFixed(1) }) : t("ค่าส่ง")}</span>
             <span>{quote ? (quote.free_delivery ? t("ส่งฟรี") : baht(quote.delivery_fee)) : t("ปักหมุดก่อน")}</span>
           </div>
         )}

@@ -15,6 +15,9 @@ import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@/lib/queue-text.ts";
 import { getTable, leaveTable } from "@/lib/table.ts";
 import { toast, usePrevious } from "@/lib/motion.tsx";
+import type { ReactNode } from "react";
+import { Icon, Note, PageHead } from "@/features/customer/components/kit.tsx";
+import { TabBar } from "@/features/customer/components/TabBar.tsx";
 
 /** สลิปค้างตรวจนานเท่านี้ (นาที) แสดงทางเลือกให้ลูกค้า */
 const SLIP_SLOW_MIN = 15;
@@ -61,7 +64,7 @@ type OrderData = {
     choices?: string[];
   }[];
   chat_unread: number;
-  shop: { id: string; name: string; phone: string; promptpay_name: string };
+  shop: { id: string; name: string; phone: string; promptpay_name: string; lat?: number | null; lng?: number | null };
   promptpay_hint: string;
   refund: CustomerRefund | null;
   rounds?: Round[];
@@ -130,93 +133,133 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   const left = Math.max(0, order.qr_expires_at - nowSec);
   const qrLive = order.status === "pending_payment" && left > 0;
 
-  return (
-    <div className="phone">
-      <BackBar href="/orders" title={t("ออเดอร์ #{0}", { 0: order.code })} />
-      <div className="phone-body">
-        <ErrorBox message={error} />
-        {paying ? (
-          order.pay_method === "payshop" ? (
-            <PayShopBlock data={data} onDone={load} onAskShop={() => setChatOpen(true)} />
-          ) : (
-            <PayBlock data={data} left={left} qrLive={qrLive} onDone={load} />
-          )
-        ) : data.refund ? (
-          <RefundBlock orderId={order.id} refund={data.refund} onChange={load} />
-        ) : (
-          <StatusBlock data={data} onChange={load} />
-        )}
-        <div className="card stack" style={{ gap: 6 }}>
-          <div className="row between">
-            <strong>{shop.name}</strong>
-            <span className="small muted">
-              {METHOD_TH[order.method]}
-              {order.table_label ? ` · ${order.table_label}` : ""}
-            </span>
-          </div>
-          {items.map((i) => (
-            <div key={i.id} className="row between small">
-              <span>
-                {i.name} x{i.qty}
-                {(i.options_text || i.note) && (
-                  <span className="opt-line" style={{ display: "block" }}>
-                    {[i.options_text, i.note && t("หมายเหตุ: {0}", { 0: i.note })].filter(Boolean).join(" · ")}
-                  </span>
-                )}
-              </span>
-              <span>{baht(i.price * i.qty)}</span>
-            </div>
-          ))}
-          {order.method === "delivery" && (
-            <div className="row between small muted">
-              <span>{t("ค่าส่ง")}</span>
-              <span>{baht(order.delivery_fee)}</span>
-            </div>
-          )}
-          {!!order.promo_discount && (
-            <div className="row between small" style={{ color: "var(--ok)" }}>
-              <span>{t("โปร {0}", { 0: order.promo_text ?? "" })}</span>
-              <span>−{baht(order.promo_discount)}</span>
-            </div>
-          )}
-          {order.discount > 0 && (
-            <div className="row between small" style={{ color: "var(--ok)" }}>
-              <span>{t("ส่วนลดโค้ด {0}", { 0: order.discount_code ?? "" })}</span>
-              <span>−{baht(order.discount)}</span>
-            </div>
-          )}
-          <div className="row between" style={{ fontWeight: 600, borderTop: "1px solid var(--line-soft)", paddingTop: 6 }}>
-            <span>{t("รวม")}</span>
-            <span>{baht(order.total)}</span>
-          </div>
+  const terminal = TERMINAL.includes(order.status);
+  const pickupReady = order.method === "pickup" && order.status === "ready" && !data.refund;
+  const title = paying
+    ? order.pay_method === "payshop"
+      ? t("จ่ายตรงกับร้าน · ออเดอร์ #{0}", { 0: order.code })
+      : t("จ่ายเงิน · ออเดอร์ #{0}", { 0: order.code })
+    : t("ออเดอร์ #{0}", { 0: order.code });
+
+  // ส่วนกลางของหน้า (รายการอาหาร แชท ฯลฯ) อยู่เหนือแถบปุ่มล่างของแต่ละสถานะ
+  const middle = (
+    <>
+      <div className="line-card stack" style={{ gap: 6 }}>
+        <div className="row between">
+          <strong>{shop.name}</strong>
+          <span className="small muted">
+            {METHOD_TH[order.method]}
+            {order.table_label ? ` · ${order.table_label}` : ""}
+          </span>
         </div>
-        {order.method === "dinein" && (data.rounds?.length ?? 0) > 0 && <TableRounds data={data} />}
-        <DisputeConsent orderId={order.id} />
-        {order.status === "completed" && <ReviewBlock orderId={order.id} />}
-        {(order.status === "completed" || order.status === "cancelled" || order.status === "rejected") && (
-          <button className="btn block" onClick={() => reorder(data)}>
+        {items.map((i) => (
+          <div key={i.id} className="row between" style={{ fontSize: 14 }}>
+            <span>
+              {i.name} x{i.qty}
+              {(i.options_text || i.note) && (
+                <span className="opt-line" style={{ display: "block" }}>
+                  {[i.options_text, i.note && t("หมายเหตุ: {0}", { 0: i.note })].filter(Boolean).join(" · ")}
+                </span>
+              )}
+            </span>
+            <span>{baht(i.price * i.qty)}</span>
+          </div>
+        ))}
+        {order.method === "delivery" && (
+          <div className="row between muted" style={{ fontSize: 14 }}>
+            <span>{t("ค่าส่ง")}</span>
+            <span>{baht(order.delivery_fee)}</span>
+          </div>
+        )}
+        {!!order.promo_discount && (
+          <div className="row between small" style={{ color: "var(--ok)" }}>
+            <span>{t("โปร {0}", { 0: order.promo_text ?? "" })}</span>
+            <span>−{baht(order.promo_discount)}</span>
+          </div>
+        )}
+        {order.discount > 0 && (
+          <div className="row between small" style={{ color: "var(--ok)" }}>
+            <span>{t("ส่วนลดโค้ด {0}", { 0: order.discount_code ?? "" })}</span>
+            <span>−{baht(order.discount)}</span>
+          </div>
+        )}
+        <div className="row between line-total">
+          <span>{t("รวม")}</span>
+          <span>{baht(order.total)}</span>
+        </div>
+      </div>
+      {order.method === "dinein" && (data.rounds?.length ?? 0) > 0 && <TableRounds data={data} />}
+      <DisputeConsent orderId={order.id} />
+      {order.status === "completed" && <ReviewBlock orderId={order.id} />}
+      {terminal && (
+        <div className="stack" style={{ gap: 6 }}>
+          <button className="btn block lg" style={{ fontWeight: 500 }} onClick={() => reorder(data)}>
             {t("สั่งซ้ำ")}
           </button>
-        )}
-        {!paying && !TERMINAL.includes(order.status) && <PushCard purpose={t("รู้ทันทีเมื่ออาหารเสร็จหรือร้านตอบแชท")} compact />}
-        <div className="row wrap">
-          <button className="btn spacer" onClick={() => setChatOpen((v) => !v)} aria-expanded={chatOpen}>
-            {t("แชทกับร้าน")}
-            {data.chat_unread > 0 && !chatOpen && <span className="unread">{data.chat_unread}</span>}
-          </button>
+          <span className="small muted">{t("สั่งซ้ำ = ใส่เมนูเดิมพร้อมตัวเลือกเดิมลงตะกร้า ราคาคิดใหม่ตามเมนูปัจจุบัน")}</span>
+        </div>
+      )}
+      {!paying && !terminal && <PushCard purpose={t("รู้ทันทีเมื่ออาหารเสร็จหรือร้านตอบแชท")} compact />}
+      {!pickupReady && (
+        <div className="row order-contact">
           {shop.phone && (
             <a className="btn spacer" href={`tel:${shop.phone}`}>
               {t("โทรหาร้าน")}
             </a>
           )}
+          <button className={`btn spacer${chatOpen ? " on" : ""}`} onClick={() => setChatOpen((v) => !v)} aria-expanded={chatOpen}>
+            {t("แชทกับร้าน")}
+            {data.chat_unread > 0 && !chatOpen && <span className="unread">{data.chat_unread}</span>}
+          </button>
         </div>
-        {chatOpen && <ChatPanel orderId={order.id} peerName={shop.name} />}
+      )}
+      {chatOpen && <ChatPanel orderId={order.id} peerName={shop.name} />}
+    </>
+  );
+
+  return (
+    <div className="phone order-page">
+      {pickupReady ? (
+        <PageHead href="/orders" title={t("ออเดอร์ #{0}", { 0: order.code })} sub={`${shop.name} · ${METHOD_TH.pickup}`} />
+      ) : data.refund && !paying ? (
+        <PageHead
+          href="/orders"
+          title={data.refund.status === "sent" ? t("เงินคืน #{0}", { 0: order.code }) : t("ออเดอร์ #{0}", { 0: order.code })}
+          sub={shop.name}
+        />
+      ) : order.method === "dinein" && order.table_label && !paying ? (
+        <PageHead href="/orders" title={t("โต๊ะ {0}", { 0: order.table_label })} sub={`${shop.name} · ${METHOD_TH.dinein} · #${order.code}`} />
+      ) : (
+        <BackBar href="/orders" title={title} />
+      )}
+      <div className="phone-body">
+        <ErrorBox message={error} />
+        {paying ? (
+          order.pay_method === "payshop" ? (
+            <PayShopBlock data={data} onDone={load} onAskShop={() => setChatOpen(true)}>
+              {middle}
+            </PayShopBlock>
+          ) : (
+            <PayBlock data={data} left={left} qrLive={qrLive} onDone={load}>
+              {middle}
+            </PayBlock>
+          )
+        ) : data.refund ? (
+          <RefundBlock orderId={order.id} shopId={shop.id} refund={data.refund} onChange={load}>
+            {middle}
+          </RefundBlock>
+        ) : (
+          <StatusBlock data={data} onChange={load} chatOpen={chatOpen} onChat={() => setChatOpen((v) => !v)}>
+            {middle}
+          </StatusBlock>
+        )}
       </div>
+      {terminal && <TabBar active="orders" />}
     </div>
   );
 }
 
-function PayBlock({ data, left, qrLive, onDone }: { data: OrderData; left: number; qrLive: boolean; onDone: () => void }) {
+function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; left: number; qrLive: boolean; onDone: () => void; children?: ReactNode }) {
   const { order, shop, promptpay_hint } = data;
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -276,8 +319,8 @@ function PayBlock({ data, left, qrLive, onDone }: { data: OrderData; left: numbe
           {t("พร้อมเพย์")} {promptpay_hint} · {shop.promptpay_name}
         </span>
         {qrLive && (
-          <a className="btn sm" href={`/api/orders/${order.id}/qr.svg`} download={`qr-${order.code}.svg`}>
-            {t("บันทึก QR")}
+          <a className="btn qr-save" href={`/api/orders/${order.id}/qr.svg`} download={`qr-${order.code}.svg`}>
+            {t("บันทึก QR ลงเครื่อง")}
           </a>
         )}
       </div>
@@ -290,20 +333,23 @@ function PayBlock({ data, left, qrLive, onDone }: { data: OrderData; left: numbe
         </svg>
         <span style={{ fontSize: 15, fontWeight: 500 }}>{busy ?? t("แนบสลิปการโอน")}</span>
         {busy === t("กำลังส่งสลิป…") && <span className="upload-bar" style={{ alignSelf: "stretch" }} aria-hidden="true" />}
-        <span className="small muted">{t("แนบทีหลังได้ ร้านดูจากเวลาโอนบนสลิป")}</span>
+        <span className="small muted">{t("แนบทีหลังได้ ระบบดูจากเวลาโอนบนสลิป")}</span>
       </button>
-      <button className="btn primary block" disabled={!!busy} onClick={() => fileRef.current?.click()}>
-        {t("เลือกรูปสลิป")}
-      </button>
-      <Link href={`/o/${order.id}/cancel`} className="btn" style={{ border: 0, color: "var(--muted)" }}>
-        {t("ยกเลิกออเดอร์")}
-      </Link>
+      {children}
+      <div className="bottom-bar">
+        <button className="btn primary block xl" disabled={!!busy} onClick={() => fileRef.current?.click()}>
+          {t("เลือกรูปสลิป")}
+        </button>
+        <Link href={`/o/${order.id}/cancel`} className="btn text-muted">
+          {t("ยกเลิกออเดอร์")}
+        </Link>
+      </div>
     </>
   );
 }
 
 /** จ่ายตรงกับร้าน: สแกน QR ถุงเงินของร้านในแอปเป๋าตัง (ใช้สิทธิ 60/40 ได้) แล้วกดบอกร้าน ร้านเช็กยอดในแอปถุงเงินแล้วยืนยัน */
-function PayShopBlock({ data, onDone, onAskShop }: { data: OrderData; onDone: () => void; onAskShop: () => void }) {
+function PayShopBlock({ data, onDone, onAskShop, children }: { data: OrderData; onDone: () => void; onAskShop: () => void; children?: ReactNode }) {
   const { order, shop } = data;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -324,38 +370,54 @@ function PayShopBlock({ data, onDone, onAskShop }: { data: OrderData; onDone: ()
 
   return (
     <>
-      <div className="pay-card">
-        <span className="small muted">{t("จ่ายผ่านเป๋าตังให้ {0}", { 0: shop.name })}</span>
-        <span style={{ fontSize: 32, fontWeight: 600 }}>{baht(order.total)}</span>
+      <div className="pay-card payshop">
+        <span className="small muted">{t("ยอดที่ต้องจ่าย · {0} · {1}", { 0: shop.name, 1: METHOD_TH[order.method] })}</span>
+        <span style={{ fontSize: 30, fontWeight: 600 }}>{baht(order.total)}</span>
         <div className="qr-box">
           <img src={qrUrl} alt={t("QR ถุงเงินของร้าน {0}", { 0: shop.name })} />
         </div>
-        <a className="btn sm" href={qrUrl} download={`paotang-${order.code}`}>
-          {t("บันทึก QR")}
+        <span className="small muted">{t("QR ถุงเงินของ {0}", { 0: shop.name })}</span>
+        <a className="btn qr-save" href={qrUrl} download={`paotang-${order.code}`}>
+          {t("บันทึก QR ลงเครื่อง")}
         </a>
       </div>
-      <ol className="stack small" style={{ gap: 6, margin: 0, paddingLeft: 20 }}>
-        <li>{t("เปิดแอปเป๋าตัง แล้วสแกน QR ถุงเงินของร้าน")}</li>
-        <li>{t("ใส่ยอด {0} ให้ตรง", { 0: baht(order.total) })}</li>
-        <li>{t("เลือกใช้สิทธิ เช่น 60/40 แล้วยืนยันจ่าย")}</li>
+      <ol className="num-steps">
+        <li>{t("เปิดแอปเป๋าตัง แล้วกดสแกน QR นี้")}</li>
+        <li>{t("ใส่ยอด {0} ให้ตรงกับออเดอร์", { 0: baht(order.total) })}</li>
+        <li>{t("เลือกจ่ายด้วยสิทธิของคุณ เช่น 60/40 แล้วยืนยัน")}</li>
       </ol>
-      <div className="notice">{t("ร้านเช็กยอดในแอปถุงเงินแล้วกดยืนยันรับเงิน ร้านจะเริ่มทำหลังยืนยัน")}</div>
+      <Note icon="lock">{t("เงินเข้าถุงเงินของร้านตรง ไม่ผ่านกินแถวนี้ ร้านจะเริ่มทำอาหารหลังกดยืนยันว่ารับเงินแล้ว")}</Note>
       <ErrorBox message={error} />
-      <button className="btn primary block" disabled={busy} onClick={paid}>
-        {busy ? t("กำลังแจ้งร้าน…") : t("จ่ายในเป๋าตังแล้ว")}
-      </button>
-      <button className="btn block" disabled={busy} onClick={onAskShop}>
-        {t("จ่ายไม่ได้ ถามร้าน")}
-      </button>
-      <Link href={`/o/${order.id}/cancel`} className="btn" style={{ border: 0, color: "var(--muted)" }}>
-        {t("ยกเลิกออเดอร์")}
-      </Link>
+      {children}
+      <div className="bottom-bar">
+        <button className="btn primary block xl" disabled={busy} onClick={paid}>
+          {busy ? t("กำลังแจ้งร้าน…") : t("จ่ายในเป๋าตังแล้ว")}
+        </button>
+        <button className="btn text-brand" disabled={busy} onClick={onAskShop}>
+          {t("จ่ายไม่ได้ ถามร้าน")}
+        </button>
+        <Link href={`/o/${order.id}/cancel`} className="btn text-muted">
+          {t("ยกเลิกออเดอร์")}
+        </Link>
+      </div>
     </>
   );
 }
 
-function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void }) {
-  const { order } = data;
+function StatusBlock({
+  data,
+  onChange,
+  onChat,
+  chatOpen,
+  children,
+}: {
+  data: OrderData;
+  onChange: () => void;
+  onChat: () => void;
+  chatOpen: boolean;
+  children?: ReactNode;
+}) {
+  const { order, shop } = data;
   const [error, setError] = useState<string | null>(null);
   const flow = FLOW[order.method];
   const idx = flow.indexOf(order.status);
@@ -370,17 +432,36 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
 
   if (order.status === "cancelled" || order.status === "rejected") {
     return (
-      <div className={`card stack${prev ? " an-shake" : ""}`} style={{ background: "var(--bad-bg)", border: 0 }}>
-        <strong style={{ color: "var(--bad)", fontSize: 20 }}>{STATUS_TH[order.status]}</strong>
-        {(order.reject_reason || order.cancel_reason) && (
-          <span style={{ color: "var(--bad)" }}>
-            {t("เหตุผล:")} {order.reject_reason || t(order.cancel_reason!)}
+      <>
+        <div className={`card stack${prev ? " an-shake" : ""}`} style={{ background: "var(--bad-bg)", border: 0 }}>
+          <strong style={{ color: "var(--bad)", fontSize: 20 }}>{STATUS_TH[order.status]}</strong>
+          {(order.reject_reason || order.cancel_reason) && (
+            <span style={{ color: "var(--bad)" }}>
+              {t("เหตุผล:")} {order.reject_reason || t(order.cancel_reason!)}
+            </span>
+          )}
+          <Link href="/" className="btn">
+            {t("กลับหน้าแรก")}
+          </Link>
+        </div>
+        {children}
+      </>
+    );
+  }
+
+  if (order.status === "completed") {
+    return (
+      <>
+        <div className="done-hero">
+          <span className="small">
+            {METHOD_TH[order.method]}
+            {order.method === "pickup" && order.pickup_code ? ` · ${t("รหัสรับ {0}", { 0: order.pickup_code })}` : ""}
+            {order.table_label ? ` · ${order.table_label}` : ""}
           </span>
-        )}
-        <Link href="/" className="btn">
-          {t("กลับหน้าแรก")}
-        </Link>
-      </div>
+          <span className="s">{STATUS_TH.completed}</span>
+        </div>
+        {children}
+      </>
     );
   }
 
@@ -394,8 +475,56 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
   }
 
   const q = data.queue;
+
+  // รับที่ร้าน อาหารพร้อม: รหัสรับตัวใหญ่ + นำทาง/แชท + รับอาหารแล้ว
+  if (order.method === "pickup" && order.status === "ready") {
+    const nav = shop.lat != null && shop.lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${shop.lat},${shop.lng}` : null;
+    const code = order.pickup_code ?? (q ? queueLabel(q.no) : "");
+    return (
+      <>
+        <div className={`ready-box${prev ? " an-up" : ""}`} role="status">
+          <strong>{t("อาหารพร้อมแล้ว")}</strong>
+          <span className="small">{q ? t("เลขคิวของคุณ {0}", { 0: queueLabel(q.no) }) : t("มารับที่ร้านได้เลย")}</span>
+        </div>
+        {code && (
+          <div className="pickup-code">
+            <span>{t("บอกรหัสนี้ที่ร้าน")}</span>
+            <span className="code" aria-label={t("รหัสรับ {0}", { 0: code.split("").join(" ") })}>
+              {code}
+            </span>
+          </div>
+        )}
+        {order.pickup_at ? <span className="small muted">{t("นัดรับ {0}", { 0: slotText(order.pickup_at) })}</span> : null}
+        {children}
+        <ErrorBox message={error} />
+        <div className="bottom-bar">
+          <div className="row" style={{ gap: 8 }}>
+            {nav && (
+              <a className="btn spacer lg" href={nav} target="_blank" rel="noreferrer">
+                <Icon name="nav" />
+                {t("นำทาง")}
+              </a>
+            )}
+            <button className={`btn spacer lg${chatOpen ? " on" : ""}`} onClick={onChat} aria-expanded={chatOpen}>
+              <Icon name="chat" />
+              {t("แชทกับร้าน")}
+              {data.chat_unread > 0 && !chatOpen && <span className="unread">{data.chat_unread}</span>}
+            </button>
+          </div>
+          <button className={`btn primary block lg${prev ? " an-bump" : ""}`} onClick={received}>
+            {t("รับอาหารแล้ว")}
+          </button>
+        </div>
+      </>
+    );
+  }
+
   // รอร้านตรวจสลิป: บอกว่ารอมานานเท่าไหร่ แทนเวลารอที่อาจไม่จริง
   const slipWaiting = order.status === "slip_review" && q?.slip_wait_min != null;
+  const canReceive = ["ready", "delivered", "served"].includes(order.status);
+  const showReceive = canReceive || order.status === "preparing" || order.status === "delivering";
+  const eta =
+    q && !order.pickup_at && (order.status === "preparing" || order.status === "delivering") ? timeTH(Math.floor(Date.now() / 1000) + q.wait_min * 60) : null;
   return (
     <>
       {q && (
@@ -464,6 +593,11 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
             </>
           )}
         </span>
+        {eta && (
+          <span className="price" style={{ fontSize: 14 }}>
+            {order.method === "delivery" ? t("น่าจะถึงประมาณ {0}", { 0: eta }) : t("น่าจะเสร็จประมาณ {0}", { 0: eta })}
+          </span>
+        )}
         {order.pickup_at ? <span className="small">{t("นัดรับ {0}", { 0: slotText(order.pickup_at) })}</span> : null}
         {order.method === "pickup" && order.pickup_code && (
           <span className="price">
@@ -471,6 +605,15 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
           </span>
         )}
       </div>
+      {order.status === "slip_review" && order.pay_method === "payshop" && (
+        <div className="wait-box" role="status">
+          <Icon name="clock" size={20} />
+          <span className="stack" style={{ gap: 0, flex: 1 }}>
+            <strong>{t("รอร้านยืนยันรับเงิน")}</strong>
+            <span className="small">{t("ร้านเช็กยอดในแอปถุงเงิน แล้วกดยืนยัน")}</span>
+          </span>
+        </div>
+      )}
       <div className="steps" aria-label={t("ความคืบหน้า")}>
         {flow.map((s, i) => (
           <div key={s} className={`step${i < idx || order.status === "completed" ? " done" : i === idx ? " now" : ""}`}>
@@ -489,24 +632,27 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
           </div>
         ))}
       </div>
+      {children}
       <ErrorBox message={error} />
-      {["ready", "delivered", "served"].includes(order.status) && (
-        <button className={`btn primary block${prev ? " an-bump" : ""}`} onClick={received}>
-          {t("ได้รับอาหารแล้ว")}
-        </button>
-      )}
       {order.status === "slip_review" && order.pay_method !== "payshop" && (
-        <Link href={`/o/${order.id}/cancel`} className="btn" style={{ border: 0, color: "var(--muted)" }}>
+        <Link href={`/o/${order.id}/cancel`} className="btn text-muted">
           {t("ยกเลิกและขอเงินคืน")}
         </Link>
       )}
       {order.status === "preparing" && <span className="small muted">{t("ร้านเริ่มทำแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านถ้าต้องการเปลี่ยน")}</span>}
+      {showReceive && (
+        <div className="bottom-bar">
+          <button className={`btn primary block xl${prev && canReceive ? " an-bump" : ""}`} disabled={!canReceive} onClick={received}>
+            {canReceive ? t("ได้รับอาหารแล้ว") : order.method === "delivery" ? t("ได้รับอาหารแล้ว (กดได้เมื่อส่งถึง)") : t("ได้รับอาหารแล้ว (กดได้เมื่ออาหารพร้อม)")}
+          </button>
+        </div>
+      )}
     </>
   );
 }
 
 /** สั่งซ้ำ: ใส่เมนูเดิมลงตะกร้า (เมนูที่หมด/ถูกลบ ร้านจะแจ้งตอนคิดราคา) แล้วไปหน้ายืนยัน */
-function reorder(data: OrderData) {
+export function reorder(data: Pick<OrderData, "shop" | "items">) {
   const cart = readCart(data.shop.id);
   for (const i of data.items) {
     const k = lineKey(i.menu_item_id, i.choices ?? [], i.note ?? "");
@@ -535,7 +681,7 @@ function ReviewBlock({ orderId }: { orderId: string }) {
   if (!state || (!state.review && !state.can_review)) return null;
   if (state.review)
     return (
-      <div className="card stack" style={{ gap: 4 }}>
+      <div className="line-card stack" style={{ gap: 4 }}>
         <span className="small muted">{t("รีวิวของคุณ")}</span>
         <Stars value={state.review.rating} size={18} />
         {state.review.body && <span>{state.review.body}</span>}
@@ -559,10 +705,11 @@ function ReviewBlock({ orderId }: { orderId: string }) {
     }
   }
   return (
-    <div className="card stack">
-      <strong>{t("อาหารเป็นยังไงบ้าง?")}</strong>
+    <div className="line-card stack review-card">
+      <strong style={{ fontSize: 15 }}>{t("อาหารเป็นยังไงบ้าง?")}</strong>
       <StarPicker value={rating} onChange={setRating} />
       <textarea className="input" rows={2} maxLength={300} placeholder={t("เล่าให้ร้านฟังสั้น ๆ (ไม่บังคับ)")} value={body} onChange={(e) => setBody(e.target.value)} />
+      <span className="small muted">{t("รีวิวได้ภายใน 7 วัน · ทุกคนเห็นชื่อแบบย่อ · ร้านตอบกลับได้")}</span>
       <ErrorBox message={error} />
       <button className="btn primary" disabled={!rating || busy} onClick={send}>
         {t("ส่งรีวิว")}
@@ -579,36 +726,56 @@ function TableRounds({ data }: { data: OrderData }) {
   const live = rounds.filter((r) => r.status !== "cancelled" && r.status !== "rejected");
   const total = live.reduce((a, r) => a + r.total, 0);
   const idx = rounds.findIndex((r) => r.id === order.id);
+  const tone = (st: string) =>
+    st === "cancelled" || st === "rejected" ? "bad" : st === "pending_payment" || st === "awaiting_slip" || st === "slip_review" ? "warn" : "ok";
   return (
-    <div className="card stack" style={{ gap: 8 }}>
+    <div className="stack table-rounds" style={{ gap: 10 }}>
+      {seated && (
+        <div className="table-seated">
+          <span className="ic">
+            <Icon name="qr" size={22} />
+          </span>
+          <span className="stack" style={{ gap: 0 }}>
+            <strong>{order.table_label ? t("สแกนโต๊ะ {0} แล้ว", { 0: order.table_label }) : t("สแกนโต๊ะแล้ว")}</strong>
+            <span className="small">{t("สั่งเพิ่มได้เรื่อยๆ จนกว่าจะลุกจากโต๊ะ")}</span>
+          </span>
+        </div>
+      )}
       <div className="row between">
-        <strong>{order.table_label ? t("โต๊ะ {0}", { 0: order.table_label }) : t("โต๊ะของคุณ")}</strong>
+        <h2 style={{ margin: 0, fontSize: 16 }}>{t("ที่สั่งไปแล้วในโต๊ะนี้")}</h2>
         <span className="small muted">{t("รอบที่ {0} จาก {1}", { 0: idx + 1, 1: rounds.length })}</span>
       </div>
       {rounds.map((r, i) => (
-        <div key={r.id} className="row between small">
-          {r.id === order.id ? (
-            <strong>{t("รอบ {0} · #{1}", { 0: i + 1, 1: r.code })}</strong>
-          ) : (
-            <Link href={`/o/${r.id}`}>{t("รอบ {0} · #{1}", { 0: i + 1, 1: r.code })}</Link>
-          )}
-          <span className={r.status === "cancelled" || r.status === "rejected" ? "muted" : undefined}>
-            {STATUS_TH[r.status as keyof typeof STATUS_TH] ?? r.status} · {baht(r.total)}
-          </span>
+        <div key={r.id} className={`line-card stack${r.id === order.id ? " current" : ""}`} style={{ gap: 8 }}>
+          <div className="row between">
+            {r.id === order.id ? (
+              <strong style={{ fontSize: 14 }}>{t("รอบที่ {0} · #{1}", { 0: i + 1, 1: r.code })}</strong>
+            ) : (
+              <Link href={`/o/${r.id}`} style={{ fontSize: 14, fontWeight: 600 }}>
+                {t("รอบที่ {0} · #{1}", { 0: i + 1, 1: r.code })}
+              </Link>
+            )}
+            <span className={`pill ${tone(r.status)}`}>{STATUS_TH[r.status as keyof typeof STATUS_TH] ?? r.status}</span>
+          </div>
+          <div className="row between" style={{ fontSize: 14 }}>
+            <span className="muted">{t("ยอดรอบนี้")}</span>
+            <span>{baht(r.total)}</span>
+          </div>
         </div>
       ))}
-      <div className="row between" style={{ fontWeight: 600, borderTop: "1px solid var(--line-soft)", paddingTop: 6 }}>
+      <div className="row between" style={{ fontSize: 15, padding: "4px 2px" }}>
         <span>{t("รวมทั้งโต๊ะ")}</span>
-        <span>{baht(total)}</span>
+        <strong>{baht(total)}</strong>
       </div>
-      <span className="small muted">{t("แต่ละรอบจ่ายแยกกัน")}</span>
+      <Note>{t("สั่งเพิ่มแต่ละรอบจ่ายแยกกันด้วยพร้อมเพย์ ร้านเห็นทุกรอบในออเดอร์เดียวของโต๊ะนี้")}</Note>
       {seated && (
-        <div className="row" style={{ gap: 8 }}>
-          <Link href={`/s/${shop.id}`} className="btn primary spacer">
+        <div className="stack" style={{ gap: 8 }}>
+          <Link href={`/s/${shop.id}`} className="btn primary block lg">
+            <Icon name="plus" />
             {t("สั่งเพิ่ม")}
           </Link>
           <button
-            className="btn spacer"
+            className="btn block lg"
             onClick={() => {
               leaveTable(shop.id);
               navigate("/");

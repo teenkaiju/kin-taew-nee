@@ -77,7 +77,7 @@ export function ItemSheet({
   return (
     <>
       <div className={`sheet-backdrop${leaving ? " leaving" : ""}`} onClick={close} aria-hidden="true" />
-      <div className={`sheet${leaving ? " leaving" : ""}`} role="dialog" aria-modal="true" aria-label={t("ปรับแต่ง {0}", { 0: item.name })}>
+      <div className={`sheet item-sheet${leaving ? " leaving" : ""}`} role="dialog" aria-modal="true" aria-label={t("ปรับแต่ง {0}", { 0: item.name })}>
         <div className="sheet-body">
           <div className="cover-wrap">
             <div className="cover" style={{ height: 180 }}>
@@ -89,8 +89,8 @@ export function ItemSheet({
               </svg>
             </button>
           </div>
-          <div className="stack" style={{ padding: 16, gap: 18 }}>
-            <div className="stack" style={{ gap: 4 }}>
+          <div className="stack" style={{ padding: 16, gap: 16 }}>
+            <div className="stack" style={{ gap: 2 }}>
               <h1 style={{ margin: 0, fontSize: 22 }}>{item.name}</h1>
               <span className="small muted">
                 {shopName} {t("· เริ่มต้น")} {baht(minPrice)}
@@ -104,8 +104,8 @@ export function ItemSheet({
               return (
                 <fieldset key={g.id} className="opt-group">
                   <legend>
-                    <span>{g.name}</span>
-                    <span className="small muted">
+                    <span className="opt-group-name">{g.name}</span>
+                    <span className="pill">
                       {g.min >= 1
                         ? single
                           ? t("เลือก 1")
@@ -119,7 +119,7 @@ export function ItemSheet({
                     const k = `${g.id}:${c.id}`;
                     const on = picked.includes(k);
                     return (
-                      <label key={c.id} className={`option${on ? " on" : ""}${c.sold_out ? " off" : ""}`}>
+                      <label key={c.id} className={`option${single ? "" : " opt-plain"}${on ? " on" : ""}${c.sold_out ? " off" : ""}`}>
                         <input
                           type={single ? "radio" : "checkbox"}
                           name={`g-${g.id}`}
@@ -133,7 +133,7 @@ export function ItemSheet({
                         {c.sold_out ? (
                           <span className="badge">{t("หมด")}</span>
                         ) : (
-                          <span className="small">{base ? baht(item.price + c.price) : c.price ? `+${baht(c.price)}` : t("ฟรี")}</span>
+                          <span className="opt-price">{base ? baht(item.price + c.price) : c.price ? `+${baht(c.price)}` : t("ฟรี")}</span>
                         )}
                       </label>
                     );
@@ -142,14 +142,14 @@ export function ItemSheet({
               );
             })}
 
-            <label className="stack" style={{ gap: 6 }}>
-              <span style={{ fontWeight: 600 }}>{t("หมายเหตุถึงร้าน")}</span>
-              <input className="input" maxLength={100} placeholder={t("เช่น ไม่ใส่ผัก แยกน้ำจิ้ม")} value={note} onChange={(e) => setNote(e.target.value)} />
+            <label className="field">
+              {t("หมายเหตุถึงร้าน")}
+              <input className="input" maxLength={100} placeholder={t("เช่น ไม่เอาแตงกวา น้ำจิ้มแยก")} value={note} onChange={(e) => setNote(e.target.value)} />
             </label>
           </div>
         </div>
         <div className="bottom-bar row" style={{ gap: 12 }}>
-          <div className="stepper">
+          <div className="stepper round">
             <button aria-label={t("ลดจำนวน")} onClick={() => setQty(Math.max(1, qty - 1))} disabled={qty <= 1}>
               −
             </button>
@@ -160,7 +160,7 @@ export function ItemSheet({
           </div>
           <button
             className="btn primary"
-            style={{ flex: 1, height: 50, justifyContent: "space-between", padding: "0 16px" }}
+            style={{ flex: 1, height: 52, borderRadius: 12, justifyContent: "space-between", padding: "0 16px" }}
             disabled={disabled || !!missing}
             onClick={() => leave(() => onAdd(picked, note, qty))}
           >

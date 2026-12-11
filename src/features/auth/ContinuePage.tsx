@@ -27,24 +27,32 @@ export default function ContinuePage() {
     navigate(next, true);
   }, [me, next, via]);
 
+  const name = via === "line" ? "LINE" : "Google";
   return (
-    <div className="phone login-page">
-      <div className="phone-body" style={{ justifyContent: "center", gap: 12, textAlign: "center" }}>
+    <div className="phone cust-login">
+      <div className="login-center" style={{ gap: 18, padding: "0 32px" }}>
+        <img src="/icons/logo-256.png" alt={t("ไอคอนกินแถวนี้")} className="login-logo connecting" width={96} height={96} />
         <span className="spinner" aria-hidden="true" />
-        <h1 style={{ fontSize: 22 }}>{t("กำลังเข้าสู่ระบบด้วย {0}", { 0: via === "line" ? "LINE" : "Google" })}</h1>
-        <p className="muted" style={{ margin: 0 }} role="status">
-          {t("กลับมาจากหน้า {0} แล้ว กำลังเปิดบัญชีของคุณ", { 0: via === "line" ? "LINE" : "Google" })}
-        </p>
-        {slow && (
-          <p className="small">
-            {t("ค้างเกิน 10 วินาที?")}{" "}
-            <button className="link-btn" onClick={() => reload()}>
-              {t("ลองใหม่")}
-            </button>{" "}
-            · <Link href="/login">{t("กลับหน้าเข้าสู่ระบบ")}</Link>
-          </p>
-        )}
+        <div className="stack" style={{ gap: 6 }}>
+          <strong style={{ fontSize: 18 }}>{t("กำลังเข้าสู่ระบบด้วย {0}", { 0: name })}</strong>
+          <span className="muted" style={{ fontSize: 14, lineHeight: 1.6 }} role="status">
+            {t("กลับมาจากหน้า {0} แล้ว กำลังเปิดบัญชีของคุณ", { 0: name })}
+          </span>
+        </div>
       </div>
+      {slow && (
+        <div className="login-actions" style={{ padding: "12px 24px 24px", gap: 8 }}>
+          <span className="muted" style={{ fontSize: 13, textAlign: "center" }}>
+            {t("ค้างเกิน 10 วินาที?")}
+          </span>
+          <button className="btn block xl" onClick={() => reload()}>
+            {t("ลองใหม่")}
+          </button>
+          <Link href="/login" className="btn block text-brand">
+            {t("กลับหน้าเข้าสู่ระบบ")}
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

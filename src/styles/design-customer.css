@@ -1,0 +1,1117 @@
+/* ---------- แอปลูกค้า: ปรับให้ตรงแคนวาสดีไซน์ (design-customer) ----------
+ * ไฟล์นี้โหลดท้ายสุด · กฎส่วนใหญ่ผูกกับคลาสที่ใช้เฉพาะหน้าลูกค้า (.cust-*, .page-head, .kit-*)
+ */
+
+/* หัวหน้าแบบชื่อใหญ่ (ยกเลิก, เงินคืน, รับที่ร้าน, กินที่ร้าน, แจ้งเตือน, ออเดอร์ของฉัน ฯลฯ) */
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 16px 8px;
+  min-height: 52px;
+  background: #fff;
+}
+.page-head-back {
+  width: 44px;
+  height: 44px;
+  margin-left: -10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--ink);
+}
+.page-head-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.page-head-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+.page-head h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.page-head + .phone-body {
+  padding-top: 4px;
+  gap: 12px;
+}
+
+/* หัวหน้ามีเส้นใต้ (BackBar) ในแอปลูกค้า: ตามดีไซน์ padding 12px 8px */
+.page > .phone > .topbar {
+  padding: 12px 8px;
+}
+
+/* กล่องข้อความมีไอคอน */
+.kit-note {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+.kit-note > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.kit-note-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.kit-note-text strong {
+  font-size: 14px;
+}
+.kit-note.ok {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: var(--ok);
+}
+.kit-note.warn {
+  background: var(--warn-bg);
+  border-color: #fde68a;
+  color: var(--warn);
+}
+.kit-note.bad {
+  background: var(--bad-bg);
+  border-color: #fca5a5;
+  color: var(--bad);
+}
+.kit-note.brand {
+  background: var(--brand-tint);
+  border-color: #fed7aa;
+  color: var(--brand-dark);
+}
+.kit-note.plain {
+  background: #f3f4f6;
+  border-color: #d1d5db;
+}
+
+/* แถบขั้น (ข้อกำหนด → กรอกข้อมูล) */
+.step-bar {
+  display: flex;
+  gap: 6px;
+}
+.step-bar span {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.step-bar span.on {
+  background: var(--brand);
+}
+
+/* ปุ่มขนาดดีไซน์ใหม่: สูง 48 มุม 12 */
+.btn.lg {
+  height: 48px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+.btn.xl {
+  height: 52px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 600;
+  width: 100%;
+}
+.btn.text-brand {
+  border-color: transparent;
+  background: transparent;
+  color: var(--brand);
+  font-weight: 600;
+}
+.btn.text-muted {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+}
+.btn.danger-solid {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #fff;
+  font-weight: 600;
+}
+.page .phone .bottom-bar .btn.primary.block,
+.page .phone .bottom-bar .btn.block {
+  border-radius: 12px;
+}
+.page .phone .bottom-bar {
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+}
+
+/* แท็บล่างลูกค้า: ไอคอน + ป้าย 12px สูง 60 */
+.cust-tabbar a {
+  height: 60px;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+.cust-tabbar a svg {
+  flex: none;
+}
+
+/* ป้ายสถานะเล็ก (ออเดอร์ของฉัน, รอบโต๊ะ, ออฟไลน์) */
+.pill {
+  display: inline-block;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  background: var(--line-soft);
+  color: var(--ink-2);
+}
+.pill.brand {
+  background: var(--brand-tint);
+  color: var(--brand-dark);
+}
+.pill.ok {
+  background: #f0fdf4;
+  color: var(--ok);
+}
+.pill.warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.pill.bad {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.pill.blue {
+  background: #eff6ff;
+  color: #1e4e8c;
+}
+
+/* แท็บแบบชิป (ออเดอร์ของฉัน, ความเป็นส่วนตัว) */
+.chip-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 0 16px 10px;
+}
+.chip-tabs .chip {
+  border: 1px solid var(--line);
+}
+.chip-tabs .chip.on {
+  border-color: var(--ink);
+}
+
+/* การ์ดกรอบเส้น 14px (รายการในออเดอร์, รอบโต๊ะ) */
+.line-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+.kv > span:first-child {
+  color: var(--muted);
+}
+.kv > span:last-child {
+  text-align: right;
+}
+
+/* ---------- หน้าแรก ---------- */
+.cat-row.cat-icons {
+  gap: 6px;
+}
+.cat-row.cat-icons button {
+  width: 68px;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.cat-ic {
+  width: 52px;
+  height: 52px;
+  border-radius: 26px;
+  background: var(--brand-tint);
+  color: var(--brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+.cat-label {
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+}
+.cat-row.cat-icons button[aria-pressed="true"] {
+  background: transparent;
+  color: var(--brand-dark);
+}
+.cat-row.cat-icons button[aria-pressed="true"] .cat-ic {
+  background: var(--brand);
+  color: #fff;
+}
+.cat-row.cat-icons button[aria-pressed="true"] .cat-label {
+  font-weight: 600;
+}
+.banner-frame {
+  border-radius: 16px;
+}
+.search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+.menu-hit strong {
+  padding-top: 4px;
+}
+
+/* ---------- หน้าร้าน ---------- */
+.sold-tag {
+  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--line-soft);
+  color: #4b5563;
+  white-space: nowrap;
+}
+.nav-btn {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+.cart-bar .btn.primary.block {
+  height: 52px;
+}
+.page .phone .cart-bar {
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+}
+
+/* ---------- ปรับแต่งเมนู ---------- */
+.item-sheet .opt-group-name {
+  font-size: 16px;
+  font-weight: 600;
+}
+.item-sheet .opt-group legend .pill {
+  font-weight: 400;
+  color: #4b5563;
+}
+.item-sheet .option {
+  min-height: 52px;
+  padding: 0 14px;
+}
+.item-sheet .opt-plain {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.item-sheet .opt-plain.on {
+  border: 0;
+  background: transparent;
+}
+.item-sheet .opt-group:has(.opt-plain) {
+  gap: 4px;
+}
+.opt-price {
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.stepper.round {
+  border: 0;
+  gap: 4px;
+  height: auto;
+}
+.stepper.round button {
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  border: 1px solid var(--brand);
+  background: #fff;
+  font-size: 20px;
+}
+.stepper.round button:first-child {
+  border-color: var(--line);
+  color: var(--ink);
+}
+.stepper.round button:disabled {
+  color: #d1d5db;
+}
+.stepper.round span {
+  min-width: 28px;
+  font-size: 17px;
+}
+
+/* ---------- ตะกร้า / ยืนยันออเดอร์ ---------- */
+.checkout-page h2 {
+  font-size: 16px;
+}
+.checkout-page .stack[role="radiogroup"] {
+  gap: 8px;
+}
+.code-input {
+  text-transform: uppercase;
+}
+.code-msg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  border-radius: 10px;
+  padding: 6px 10px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: var(--ok);
+}
+.code-msg.bad {
+  background: var(--bad-bg);
+  border-color: #fecaca;
+  color: var(--bad);
+}
+.code-msg.warn {
+  background: var(--warn-bg);
+  border-color: #fde68a;
+  color: var(--warn);
+}
+.code-remove {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ok);
+  text-decoration: underline;
+  padding: 0 4px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.checkout-page .link-btn {
+  color: var(--brand);
+  text-decoration: none;
+  font-size: 12px;
+}
+.flag-card {
+  border: 1px solid #fde68a;
+  background: var(--warn-bg);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--warn);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.flag-card strong {
+  font-size: 15px;
+}
+.flag-progress {
+  display: grid;
+  gap: 6px;
+}
+.flag-progress span {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--line);
+}
+.flag-progress span.on {
+  background: var(--brand);
+}
+
+/* ---------- ออเดอร์: จ่ายเงิน / สถานะ / รับที่ร้าน / เสร็จสิ้น ---------- */
+.page .phone-body > .bottom-bar {
+  margin: auto -16px -16px;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+  gap: 8px;
+  z-index: 5;
+}
+.order-page .bottom-bar .btn.primary:disabled {
+  background: var(--line);
+  border-color: var(--line);
+  color: #4b5563;
+  opacity: 1;
+}
+.order-page .btn.qr-save {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.order-page .pay-card.payshop .qr-box {
+  width: 184px;
+  height: 184px;
+}
+.num-steps {
+  list-style: none;
+  counter-reset: n;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.num-steps li {
+  counter-increment: n;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.num-steps li::before {
+  content: counter(n);
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--brand-tint);
+  color: var(--brand-dark);
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.order-page .line-total {
+  font-size: 16px;
+  font-weight: 600;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 6px;
+}
+.order-page .order-contact {
+  gap: 10px;
+}
+.order-page .order-contact .btn,
+.order-page .bottom-bar .row .btn {
+  height: 44px;
+  border-radius: 10px;
+  font-size: 14px;
+  gap: 6px;
+}
+.order-page .bottom-bar .row .btn {
+  height: 48px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+.order-page .btn.on {
+  border-color: var(--brand);
+  background: var(--brand-tint);
+  color: var(--brand-dark);
+}
+.order-page .step.done .node {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.order-page .step.done .node::before {
+  content: "✓";
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+}
+.order-page .step .label > .small {
+  font-size: 13px;
+}
+.wait-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 12px;
+  padding: 10px 12px;
+  color: #92400e;
+}
+.wait-box strong {
+  font-size: 15px;
+}
+.wait-box .small {
+  font-size: 12px;
+}
+.done-hero {
+  background: #ecfdf3;
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ok);
+}
+.done-hero .s {
+  font-size: 20px;
+  font-weight: 600;
+  color: #14532d;
+}
+.ready-box {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 16px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  color: var(--ok);
+}
+.ready-box strong {
+  font-size: 14px;
+}
+.pickup-code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 0 10px;
+}
+.pickup-code > span:first-child {
+  font-size: 14px;
+  color: var(--muted);
+}
+.pickup-code .code {
+  font-size: 64px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 12px;
+  padding-left: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.review-card {
+  padding: 14px;
+  gap: 8px;
+}
+.review-card .btn.primary {
+  height: 44px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.table-seated {
+  background: var(--brand-tint);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: var(--brand-dark);
+}
+.table-seated .ic {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.table-seated strong {
+  font-size: 15px;
+}
+.table-rounds .line-card.current {
+  border-color: var(--brand);
+}
+
+/* ---------- เงินคืน ---------- */
+.refund-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 18px 8px 6px;
+}
+.refund-hero .ic {
+  width: 64px;
+  height: 64px;
+  border-radius: 32px;
+  background: var(--bad-bg);
+  color: var(--bad);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.refund-hero h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.refund-hero > .muted:not(.small) {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.radio-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.radio-card.on {
+  border: 2px solid var(--brand);
+  padding: 11px;
+  background: var(--brand-tint);
+}
+.radio-card input {
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: var(--brand);
+  flex: none;
+}
+.refund-form .field .input,
+.order-page .line-card .field .input:not(textarea) {
+  height: 48px;
+  border-radius: 12px;
+}
+.order-page textarea.input {
+  border-radius: 12px;
+}
+.refund-slip {
+  display: block;
+  height: 180px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+}
+.refund-slip img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* ---------- ยกเลิกออเดอร์ ---------- */
+.cancel-legend {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  padding: 0;
+}
+.policy-box {
+  display: flex;
+  flex-direction: column;
+  background: #f9fafb;
+  border-radius: 12px;
+  padding: 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+.cancel-page ~ .bottom-bar .btn.danger {
+  background: #fff;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+}
+
+/* ---------- ออเดอร์ของฉัน ---------- */
+.order-card {
+  color: var(--ink);
+}
+.order-card .btn {
+  height: 44px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.chip-tabs .chip {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  font-size: 14px;
+}
+.chip-tabs .chip.on {
+  background: var(--ink);
+  color: #fff;
+}
+
+/* ---------- บัญชี ---------- */
+.account-title {
+  margin: 0;
+  font-size: 24px;
+}
+.line-card.list-card {
+  padding: 0 14px;
+  gap: 0;
+}
+.list-card .list-row {
+  min-height: 52px;
+  padding: 0;
+  justify-content: space-between;
+  font-size: 15px;
+}
+.list-card .list-row > svg {
+  color: var(--muted);
+  flex: none;
+}
+.account-page .logout-btn {
+  height: 44px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+/* แผ่นล่าง (ออกจากระบบ, เข้าสู่ระบบเพื่อสั่ง) */
+.sheet.bottom-sheet {
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 90dvh;
+  overflow-y: auto;
+  border-radius: 22px 22px 0 0;
+  padding: 10px 20px calc(24px + env(safe-area-inset-bottom));
+  gap: 12px;
+}
+.bottom-sheet h2 {
+  margin: 4px 0 0;
+  font-size: 20px;
+}
+.sheet-handle {
+  align-self: center;
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: #d1d5db;
+  flex: none;
+}
+
+/* ---------- การแจ้งเตือน ---------- */
+.notify-page .note-row {
+  gap: 10px;
+  padding: 12px 0;
+}
+.notify-page .note-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+}
+.notify-page .note-row .note-title {
+  font-weight: 400;
+}
+.notify-page .note-row.unread .note-title {
+  font-weight: 600;
+}
+.notify-page .note-row.unread .note-title::before {
+  display: none;
+}
+.note-when {
+  flex: none;
+  font-size: 12px;
+  color: #9ca3af;
+  white-space: nowrap;
+}
+.note-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  margin-top: 6px;
+}
+.note-dot.on {
+  background: var(--brand);
+}
+
+/* ---------- โค้ดส่วนลดของร้าน ---------- */
+.code-card {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border: 1px dashed #fdba74;
+  background: #fff7ed;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.code-card .code {
+  font-size: 15px;
+  letter-spacing: 0.5px;
+}
+.code-card .btn {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  gap: 6px;
+  flex: none;
+}
+
+/* ---------- ความเป็นส่วนตัว / ข้อตกลง ---------- */
+.legal-more {
+  align-self: flex-start;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--brand-dark);
+  text-decoration: none;
+}
+.legal-delete {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 8px;
+}
+
+/* ---------- หน้าต้อนรับ ---------- */
+.welcome-lang {
+  display: flex;
+  justify-content: flex-end;
+  padding: 14px 16px 0;
+}
+.lang-seg {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.lang-seg button {
+  height: 36px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.lang-seg button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+.welcome-brand {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 600;
+  color: var(--brand);
+}
+.welcome-sub {
+  margin: 0;
+  font-size: 17px;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.welcome-photo {
+  height: 220px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--brand-tint);
+  flex: none;
+}
+.welcome-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.welcome-page .welcome-point .note-icon {
+  width: 40px;
+  height: 40px;
+}
+.welcome-page .welcome-point strong {
+  font-size: 15px;
+}
+
+/* ---------- เข้าสู่ระบบ (ลูกค้า) ---------- */
+.kit-note.grey-strong {
+  background: var(--line-soft);
+  border-color: #d1d5db;
+  color: var(--ink-2);
+}
+.kit-note-text strong {
+  font-size: 14px;
+}
+.login-center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+}
+.login-logo {
+  width: 104px;
+  height: 104px;
+  border-radius: 25px;
+  display: block;
+  flex: none;
+  box-shadow: 0 6px 18px rgba(194, 65, 12, 0.22);
+}
+.login-logo.sm {
+  width: 80px;
+  height: 80px;
+  border-radius: 19px;
+}
+.login-title {
+  margin: 6px 0 0;
+  font-size: 32px;
+  font-weight: 600;
+  color: var(--brand);
+}
+.login-title.sm {
+  font-size: 28px;
+}
+.login-title.plain {
+  font-size: 24px;
+  color: var(--ink);
+}
+.login-lead {
+  margin: 0;
+  font-size: 16px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+.login-actions {
+  padding: 0 24px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cust-login .login-btn {
+  height: 52px;
+  border-radius: 14px;
+  font-size: 16px;
+  gap: 10px;
+}
+.cust-login .login-btn:not(.line) {
+  border-color: #d1d5db;
+}
+.login-fine {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.6;
+}
+.login-foot {
+  padding: 10px 24px calc(22px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line-soft);
+}
+.login-foot a {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+.login-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  background: var(--brand-tint);
+  color: var(--brand-dark);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.state-icon.big {
+  width: 64px;
+  height: 64px;
+  border-radius: 32px;
+}
+.cust-login .bottom-bar {
+  gap: 6px;
+}
+.login-logo.connecting {
+  width: 96px;
+  height: 96px;
+  border-radius: 23px;
+  animation: ktn-breathe 1.8s ease-in-out infinite;
+}
+@keyframes ktn-breathe {
+  50% {
+    transform: scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-logo.connecting {
+    animation: none;
+  }
+}
+
+/* ---------- ยอมรับข้อกำหนด / ข้อมูลส่วนตัว (ลูกค้า) ---------- */
+.terms-body {
+  font-size: 13px;
+}
+.cust-terms .terms-page {
+  padding: 18px 20px 22px;
+}
+.cust-terms h1 {
+  margin: 8px 0 0;
+  font-size: 24px;
+}
+.cust-terms .badge.warn {
+  background: #fffbeb;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.cust-terms .terms-points {
+  background: #f9fafb;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  gap: 14px;
+  max-height: 46dvh;
+  overflow: auto;
+}
+.cust-terms .terms-points strong {
+  font-size: 15px;
+}
+.cust-terms .terms-body {
+  font-size: 14px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+.cust-terms .check {
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.cust-terms .check input {
+  width: 22px;
+  height: 22px;
+  margin: 1px 0 0;
+  flex: none;
+}
+.cust-profile .phone-body {
+  padding: 18px 20px 0;
+  gap: 14px;
+}
+.cust-profile .field .input {
+  height: 48px;
+  border-radius: 12px;
+}
+.cust-profile .phone-body > .bottom-bar {
+  margin: auto -20px 0;
+  padding: 12px 20px calc(22px + env(safe-area-inset-bottom));
+}

@@ -29,21 +29,33 @@ export function LoginSheet({ count, next, onClose }: { count: number; next: stri
   return (
     <>
       <div className={`sheet-backdrop${leaving ? " leaving" : ""}`} onClick={close} aria-hidden="true" />
-      <div className={`sheet login-sheet${leaving ? " leaving" : ""}`} role="dialog" aria-modal="true" aria-labelledby="login-sheet-title">
-        <div className="sheet-body stack" style={{ padding: 20, gap: 12 }}>
-          <div className="stack" style={{ gap: 4 }}>
-            <h2 id="login-sheet-title" style={{ margin: 0 }}>
-              {t("เข้าสู่ระบบเพื่อสั่ง")}
-            </h2>
-            <span className="muted">{t("ตะกร้า {0} รายการของคุณยังอยู่ เข้าสู่ระบบแล้วกลับมาที่ตะกร้าทันที", { 0: count })}</span>
-          </div>
-          {cfg && <ProviderButtons cfg={cfg} next={next} />}
-          {cfg?.demo && !providers && <DemoCard primary next={next} />}
-          {cfg && !providers && <DevLoginForm cfg={cfg} />}
-          <button ref={laterRef} className="btn link block" onClick={close}>
-            {t("ไว้ทีหลัง")}
-          </button>
+      <div
+        className={`sheet bottom-sheet login-sheet cust-login${leaving ? " leaving" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="login-sheet-title"
+      >
+        <span className="sheet-handle" aria-hidden="true" />
+        <div className="row" style={{ gap: 12, alignItems: "center" }}>
+          <img
+            src="/icons/logo-256.png"
+            alt={t("ไอคอนกินแถวนี้")}
+            className="login-logo"
+            style={{ width: 52, height: 52, borderRadius: 12 }}
+            width={52}
+            height={52}
+          />
+          <h2 id="login-sheet-title" style={{ margin: 0 }}>
+            {t("เข้าสู่ระบบเพื่อสั่ง")}
+          </h2>
         </div>
+        <span style={{ fontSize: 14, color: "var(--ink-2)", lineHeight: 1.6 }}>{t("ตะกร้า {0} รายการของคุณยังอยู่ เข้าสู่ระบบแล้วกลับมาที่ตะกร้าทันที", { 0: count })}</span>
+        {cfg && <ProviderButtons cfg={cfg} next={next} />}
+        {cfg?.demo && !providers && <DemoCard primary next={next} />}
+        {cfg && !providers && <DevLoginForm cfg={cfg} />}
+        <button ref={laterRef} className="btn block xl text-muted" onClick={close}>
+          {t("ไว้ทีหลัง")}
+        </button>
       </div>
     </>
   );
