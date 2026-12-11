@@ -1,0 +1,279 @@
+import SwiftUI
+
+/// ตะกร้า + เลือกวิธีรับ + วิธีจ่าย + โค้ดส่วนลด → ราคาจริงจาก POST /quote → สร้างออเดอร์ POST /orders
+struct CheckoutView: View {
+    let shopId: String
+    @EnvironmentObject private var cart: CartStore
+    @EnvironmentObject private var session: Session
+    @StateObject private var loc = LocationProvider()
+    @State private var data: ShopDetail?
+    @State private var method = ""
+    @State private var payMethod = "promptpay"
+    @State private var note = ""
+    @State private var phone = ""
+    @State private var table = ""
+    @State private var codeInput = ""
+    @State private var code: String?
+    @State private var codes: [PublicCode] = []
+    @State private var quote: Quote?
+    @State private var quoteError: String?
+    @State private var error: String?
+    @State private var busy = false
+    @State private var showLogin = false
+    @State private var placed: String?
+
+    private var lines: [CartLine] { cart.lines(shopId) }
+    private var pin: (lat: Double, lng: Double)? {
+        loc.location.map { ($0.coordinate.latitude, $0.coordinate.longitude) }
+    }
+    private var payshopOK: Bool { method != "delivery" && (data?.shop.payshopAllowed(method) ?? false) }
+    private var canOrder: Bool {
+        !lines.isEmpty && !method.isEmpty && quote != nil && quoteError == nil &&
+            (method != "delivery" || (pin != nil && phone.filter(\.isNumber).count >= 9)) &&
+            (method != "dinein" || !table.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+    /// เปลี่ยนเมื่อไหร่ขอราคาใหม่
+    private var quoteKey: String {
+        "\(method)|\(payMethod)|\(code ?? "")|\(pin.map { "\($0.lat),\($0.lng)" } ?? "")|\(lines.map { "\($0.key)x\($0.qty)" }.joined(separator: ";"))"
+    }
+
+    var body: some View {
+        Form {
+            if lines.isEmpty {
+                Section { Text("ตะกร้าว่าง").foregroundStyle(Theme.muted) }
+            } else {
+                cartSection
+                methodSection
+                paySection
+                codeSection
+                totalSection
+            }
+            if let error { Section { ErrorBanner(message: error) } }
+        }
+        .navigationTitle(data?.shop.name ?? "ตะกร้า")
+        .navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) {
+            if !lines.isEmpty {
+                Button(busy ? "กำลังสร้างออเดอร์…" : !session.isLoggedIn ? "เข้าสู่ระบบเพื่อสั่ง" : payMethod == "payshop" ? "ไปจ่ายในเป๋าตัง" : "ไปจ่ายเงิน") {
+                    Task { await placeOrder() }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(busy || (session.isLoggedIn && !canOrder))
+                .padding()
+                .background(.bar)
+            }
+        }
+        .task { await loadShop() }
+        .task(id: quoteKey) { await loadQuote() }
+        .onChange(of: method) { _, m in
+            if !payshopOK { payMethod = "promptpay" }
+            if m == "delivery" && note.isEmpty { note = session.user?.homeNote ?? "" }
+        }
+        .sheet(isPresented: $showLogin) { LoginView() }
+        .navigationDestination(item: $placed) { id in OrderView(orderId: id) }
+    }
+
+    // MARK: - ส่วนต่าง ๆ
+
+    private var cartSection: some View {
+        Section("รายการ") {
+            ForEach(lines) { l in
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(l.name)
+                        if !l.choiceText.isEmpty { Text(l.choiceText).font(.footnote).foregroundStyle(Theme.muted) }
+                        if !l.note.isEmpty { Text("หมายเหตุ: \(l.note)").font(.footnote).foregroundStyle(Theme.muted) }
+                        Text(baht(l.unitPrice * l.qty)).font(.subheadline).foregroundStyle(Theme.brand)
+                    }
+                    Spacer()
+                    Stepper("\(l.qty)", value: Binding(get: { l.qty }, set: { cart.setQty(shopId: shopId, key: l.key, qty: $0) }), in: 0...50)
+                        .fixedSize()
+                        .accessibilityLabel("จำนวน \(l.name)")
+                }
+            }
+        }
+    }
+
+    private var methodSection: some View {
+        Section("วิธีรับอาหาร") {
+            if let m = data?.shop.methods {
+                Picker("วิธีรับ", selection: $method) {
+                    if m.pickup { Text("รับที่ร้าน").tag("pickup") }
+                    if m.delivery { Text("ร้านส่ง").tag("delivery") }
+                    if m.dinein { Text("กินที่ร้าน").tag("dinein") }
+                }
+                .pickerStyle(.segmented)
+            }
+            switch method {
+            case "delivery":
+                Button {
+                    loc.request()
+                } label: {
+                    Label(pin == nil ? "ปักหมุดที่ส่งจากตำแหน่งปัจจุบัน" : "ปักหมุดแล้ว · แตะเพื่ออัปเดต", systemImage: pin == nil ? "mappin.and.ellipse" : "checkmark.circle.fill")
+                }
+                if let e = loc.error { Text(e).font(.footnote).foregroundStyle(Theme.bad) }
+                TextField("รายละเอียดที่ส่ง เช่น หอ 3 ห้อง 512", text: $note)
+                TextField("เบอร์โทรให้ร้านติดต่อ", text: $phone).keyboardType(.phonePad)
+                if let d = data?.shop.delivery?.text, !d.isEmpty { Text(d).font(.footnote).foregroundStyle(Theme.muted) }
+            case "dinein":
+                TextField("เลขโต๊ะ", text: $table)
+            case "pickup":
+                Text("รับเร็วที่สุด · ร้านทำประมาณ \(data?.shop.waitMinutes ?? 0) นาที").font(.subheadline).foregroundStyle(Theme.muted)
+                TextField("หมายเหตุถึงร้าน (ไม่บังคับ)", text: $note)
+            default:
+                EmptyView()
+            }
+        }
+    }
+
+    private var paySection: some View {
+        Section("วิธีจ่าย") {
+            Picker("วิธีจ่าย", selection: $payMethod) {
+                Text("พร้อมเพย์ + แนบสลิป").tag("promptpay")
+                if payshopOK { Text("จ่ายตรงกับร้าน (เป๋าตัง)").tag("payshop") }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            if payMethod == "payshop" {
+                Text("สแกน QR ถุงเงินของร้านในแอปเป๋าตัง ใช้สิทธิรัฐได้ตามรอบของรัฐ").font(.footnote).foregroundStyle(Theme.muted)
+            }
+        }
+    }
+
+    private var codeSection: some View {
+        Section("โค้ดส่วนลด") {
+            if let code {
+                HStack {
+                    Label(code, systemImage: "ticket.fill").foregroundStyle(Theme.brandDark)
+                    Spacer()
+                    Button("เอาออก") { self.code = nil }
+                }
+            } else {
+                HStack {
+                    TextField("กรอกโค้ด", text: $codeInput)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                    Button("ใช้โค้ด") { code = codeInput.trimmingCharacters(in: .whitespaces).uppercased() }
+                        .disabled(codeInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                ForEach(codes) { c in
+                    Button { code = c.code } label: {
+                        VStack(alignment: .leading) {
+                            Text(c.code).font(.subheadline.bold())
+                            Text(c.description).font(.footnote).foregroundStyle(Theme.muted)
+                        }
+                    }
+                }
+            }
+            if let e = quote?.discountError { Text(e).font(.footnote).foregroundStyle(Theme.bad) }
+        }
+    }
+
+    private var totalSection: some View {
+        Section {
+            if let q = quote {
+                row("ค่าอาหาร", baht(q.subtotal))
+                ForEach(q.promos ?? [], id: \.id) { p in row(p.name, "-\(baht(p.amount))") }
+                if method == "delivery" { row("ค่าส่ง", q.freeDelivery == true ? "ส่งฟรี" : baht(q.deliveryFee)) }
+                if q.discount > 0 { row("ส่วนลด \(q.discountCode ?? "")", "-\(baht(q.discount))") }
+                HStack {
+                    Text("รวม").font(.headline)
+                    Spacer()
+                    Text(baht(q.total)).font(.title3.bold()).foregroundStyle(Theme.brand)
+                }
+            } else if let quoteError {
+                Text(quoteError).foregroundStyle(Theme.bad)
+            } else if method == "delivery" && pin == nil {
+                Text("ปักหมุดที่ส่งก่อน จึงจะคิดค่าส่งได้").foregroundStyle(Theme.muted)
+            } else {
+                ProgressView()
+            }
+        }
+    }
+
+    private func row(_ a: String, _ b: String) -> some View {
+        HStack { Text(a); Spacer(); Text(b) }
+    }
+
+    // MARK: - ข้อมูล
+
+    private func loadShop() async {
+        do {
+            let d: ShopDetail = try await APIClient.shared.get("/shops/\(shopId)")
+            data = d
+            if method.isEmpty {
+                let m = d.shop.methods
+                method = m.pickup ? "pickup" : m.delivery ? "delivery" : m.dinein ? "dinein" : ""
+            }
+            codes = (try? await APIClient.shared.get("/shops/\(shopId)/codes", as: CodesResponse.self).codes) ?? []
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func requestBody(extra: [String: Any?] = [:]) -> [String: Any?] {
+        var b: [String: Any?] = [
+            "shopId": shopId,
+            "items": cart.payload(shopId),
+            "method": method,
+            "payMethod": payMethod,
+            "discountCode": code,
+        ]
+        if method == "delivery", let pin { b["lat"] = pin.lat; b["lng"] = pin.lng }
+        for (k, v) in extra { b[k] = v }
+        return b
+    }
+
+    private func loadQuote() async {
+        guard !method.isEmpty, !lines.isEmpty else { return }
+        if method == "delivery" && pin == nil { quote = nil; quoteError = nil; return }
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        if Task.isCancelled { return }
+        do {
+            quote = try await APIClient.shared.post("/quote", json: requestBody())
+            quoteError = nil
+        } catch {
+            quote = nil
+            quoteError = error.localizedDescription
+        }
+    }
+
+    private func placeOrder() async {
+        guard session.isLoggedIn else { showLogin = true; return }
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            let r: CreatedOrder = try await APIClient.shared.post("/orders", json: requestBody(extra: [
+                "phone": method == "delivery" ? phone : nil,
+                "note": note.isEmpty ? nil : note,
+                "tableLabel": method == "dinein" ? table : nil,
+                "tableSession": method == "dinein" ? TableSession.id(for: shopId, label: table) : nil,
+            ]))
+            cart.clear(shopId)
+            placed = r.id
+        } catch let e as APIError where e.needs {
+            // ยังไม่ได้ยอมรับข้อกำหนด/กรอกชื่อ → โหลดบัญชีใหม่ แล้วหน้านั้นจะขึ้นให้ทำ (ตะกร้ายังอยู่)
+            await session.reload()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// รอบโต๊ะ (กินที่ร้าน สั่งเพิ่มหลายรอบ) เก็บในเครื่อง 4 ชม. เหมือน src/lib/table.ts
+enum TableSession {
+    static func id(for shopId: String, label: String) -> String {
+        let key = "ktn.table.\(shopId)"
+        let d = UserDefaults.standard
+        if let saved = d.dictionary(forKey: key),
+           saved["label"] as? String == label,
+           let at = saved["at"] as? Double, Date().timeIntervalSince1970 - at < 4 * 3600,
+           let sid = saved["sid"] as? String {
+            return sid
+        }
+        let sid = UUID().uuidString.lowercased()
+        d.set(["label": label, "sid": sid, "at": Date().timeIntervalSince1970], forKey: key)
+        return sid
+    }
+}

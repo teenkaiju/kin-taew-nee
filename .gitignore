@@ -5,3 +5,9 @@ dist
 *.log
 .DS_Store
 coverage
+
+# Xcode (แอป iOS ในโฟลเดอร์ ios/)
+xcuserdata/
+DerivedData/
+*.xcuserstate
+ios/build/

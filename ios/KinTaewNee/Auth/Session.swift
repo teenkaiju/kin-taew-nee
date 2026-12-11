@@ -1,0 +1,103 @@
+import SwiftUI
+import UIKit
+
+/// สถานะผู้ใช้ทั้งแอป (เหมือน src/app/session.tsx) · อ่านจาก GET /me
+@MainActor
+final class Session: ObservableObject {
+    @Published private(set) var me: Me?
+    @Published private(set) var loaded = false
+    @Published var config: AuthConfig?
+    @Published var loginError: String?
+    @Published var busy = false
+
+    var user: Me.User? { me?.user }
+    var isLoggedIn: Bool { me?.user != nil }
+    var unread: Int { me?.unread ?? 0 }
+    /// ต้องยอมรับข้อกำหนด หรือกรอกชื่อก่อนสั่ง
+    var needsTerms: Bool { me?.needs?.terms != nil }
+    var needsProfile: Bool { !needsTerms && (me?.needs?.profile ?? false) }
+
+    private let api = APIClient.shared
+
+    func start() async {
+        async let cfg: AuthConfig? = try? api.get("/auth/config")
+        await reload()
+        config = await cfg
+    }
+
+    /// เน็ตสะดุดไม่ถือว่าออกจากระบบ: ลองใหม่ก่อน
+    func reload() async {
+        for attempt in 0..<3 {
+            if let m: Me = try? await api.get("/me") {
+                me = m
+                loaded = true
+                return
+            }
+            try? await Task.sleep(nanoseconds: UInt64(800_000_000 * (attempt + 1)))
+        }
+        loaded = true
+    }
+
+    // MARK: - ล็อกอิน
+
+    func signInWithGoogle() async {
+        loginError = nil
+        busy = true
+        defer { busy = false }
+        do {
+            let google = try await GoogleAuth.signIn()
+            let pair: TokenPair = try await api.post("/auth/app/google", json: [
+                "id_token": google.idToken,
+                "nonce": google.nonce,
+                "device_name": UIDevice.current.deviceLabel,
+                "platform": Config.platform,
+            ])
+            await api.tokens.store(pair)
+            await reload()
+        } catch GoogleAuth.Failure.cancelled {
+            // ผู้ใช้กดยกเลิกเอง ไม่ต้องแจ้ง
+        } catch {
+            loginError = error.localizedDescription
+        }
+    }
+
+    /// บัญชีทดลอง (เมื่อเซิร์ฟเวอร์เปิด DEMO_LOGIN เท่านั้น) · ส่ง X-Client: app ให้ได้ token แทนคุกกี้
+    func signInDemo(email: String, password: String) async {
+        loginError = nil
+        busy = true
+        defer { busy = false }
+        do {
+            var req = URLRequest(url: URL(string: Config.apiBase.absoluteString + "/auth/demo")!)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.setValue("app", forHTTPHeaderField: "X-Client")
+            req.httpBody = try JSONSerialization.data(withJSONObject: ["as": "customer", "email": email, "password": password])
+            let (data, res) = try await URLSession.shared.data(for: req)
+            let status = (res as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else { throw APIClient.error(status, data) }
+            let pair = try APIClient.decoder.decode(TokenPair.self, from: data)
+            await api.tokens.store(pair)
+            await reload()
+        } catch {
+            loginError = error.localizedDescription
+        }
+    }
+
+    func logout() async {
+        let _: EmptyResponse? = try? await api.post("/auth/app/logout")
+        await api.tokens.clear()
+        me = Me(user: nil, needs: nil, unread: 0)
+    }
+
+    // MARK: - ข้อกำหนด / โปรไฟล์
+
+    func acceptTerms(promo: Bool) async throws {
+        let _: EmptyResponse = try await api.post("/account/terms", json: ["accept": true, "privacy": true, "promo": promo])
+        await reload()
+    }
+
+    func saveProfile(name: String, nickname: String, homeNote: String) async throws {
+        let _: EmptyResponse = try await api.post("/account/profile", json: ["name": name, "nickname": nickname, "home_note": homeNote])
+        await reload()
+    }
+}
