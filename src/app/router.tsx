@@ -1,15 +1,23 @@
 import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
 
 const listeners = new Set<() => void>();
+let lastNav: "push" | "back" | "replace" = "replace";
+
+/** การเปลี่ยนหน้าครั้งล่าสุดเป็นแบบไหน (ใช้เลือกอนิเมชันเปลี่ยนหน้า) */
+export const navKind = () => lastNav;
 
 export function navigate(to: string, replace = false) {
+  lastNav = replace ? "replace" : "push";
   if (replace) history.replaceState(null, "", to);
   else history.pushState(null, "", to);
   window.scrollTo(0, 0);
   listeners.forEach((l) => l());
 }
 
-window.addEventListener("popstate", () => listeners.forEach((l) => l()));
+window.addEventListener("popstate", () => {
+  lastNav = "back";
+  listeners.forEach((l) => l());
+});
 
 export function usePath(): string {
   const [path, setPath] = useState(location.pathname);

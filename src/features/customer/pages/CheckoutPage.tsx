@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
 import { useCart } from "@/lib/cart.ts";
 import { MapPicker } from "@/components/MapPicker.tsx";
@@ -11,6 +11,7 @@ import type { PublicCode, ShopDetail } from "./ShopPage.tsx";
 import { t } from "@/lib/i18n.ts";
 import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { slotText } from "@/lib/queue-text.ts";
+import { replay, useCountUp } from "@/lib/motion.tsx";
 
 type Method = "pickup" | "delivery" | "dinein";
 type Slot = { at: number; left: number };
@@ -160,6 +161,14 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
       setBusy(false);
     }
   }
+
+  // อนิเมชันโค้ด: โค้ดผิดให้ช่องสั่น · ยอดรวมนับลงเมื่อมีส่วนลด
+  const codeFormRef = useRef<HTMLFormElement>(null);
+  const codeErrKey = code && quote?.discount_error ? `${code}:${quote.discount_error}` : null;
+  useEffect(() => {
+    if (codeErrKey) replay(codeFormRef.current, "an-shake");
+  }, [codeErrKey]);
+  const shownTotal = useCountUp(quote?.total, 400);
 
   if (!data && !error) return <Loading />;
   const shop = data?.shop;
@@ -338,7 +347,7 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
           <div className="stack" style={{ gap: 8 }}>
             <h2>{t("โค้ดส่วนลด")}</h2>
             {codeOk ? (
-              <div className="row between card" style={{ padding: "10px 14px" }}>
+              <div className="row between card an-pop" style={{ padding: "10px 14px" }}>
                 <span className="stack" style={{ gap: 0 }}>
                   <strong>{code}</strong>
                   <span className="small" style={{ color: "var(--ok)" }}>
@@ -351,6 +360,7 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
               </div>
             ) : (
               <form
+                ref={codeFormRef}
                 className="row"
                 style={{ gap: 8 }}
                 onSubmit={(e) => {
@@ -382,7 +392,7 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
             )}
             <div id="code-msg" aria-live="polite">
               {code && quote?.discount_error && (
-                <div className="small" style={{ color: "var(--bad)" }}>
+                <div key={codeErrKey} className="small an-up" style={{ color: "var(--bad)" }}>
                   {t(quote.discount_error)}
                 </div>
               )}
@@ -444,14 +454,14 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
             </div>
           ))}
         {!!quote?.discount && (
-          <div className="row between small" style={{ color: "var(--ok)" }}>
+          <div key={quote.discount_code ?? ""} className="row between small an-down" style={{ color: "var(--ok)" }}>
             <span>{t("ส่วนลดโค้ด {0}", { 0: quote.discount_code ?? "" })}</span>
             <span>−{baht(quote.discount)}</span>
           </div>
         )}
         <div className="row between" style={{ fontSize: 17, fontWeight: 600 }}>
           <span>{t("รวม")}</span>
-          <span>{quote ? baht(quote.total) : "–"}</span>
+          <span>{quote && shownTotal != null ? baht(shownTotal) : "–"}</span>
         </div>
         <button className="btn primary block" disabled={!canOrder || busy} onClick={placeOrder}>
           {busy ? t("กำลังสร้างออเดอร์…") : !me?.user ? t("เข้าสู่ระบบเพื่อสั่ง") : payMethod === "payshop" ? t("ไปจ่ายในเป๋าตัง") : t("ไปจ่ายเงิน")}

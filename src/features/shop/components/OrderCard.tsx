@@ -75,6 +75,7 @@ export function OrderCard({
   onSeen,
   act,
   couriers = [],
+  anim = "",
 }: {
   o: ShopOrder;
   nowS: number;
@@ -86,6 +87,8 @@ export function OrderCard({
   onSeen: () => void;
   act: (id: string, action: string, body?: object) => void;
   couriers?: Courier[];
+  /** คลาสอนิเมชันจากหน้าออเดอร์ เช่น waiting flash / entered / an-out-right */
+  anim?: string;
 }) {
   const mins = Math.max(0, Math.floor((nowS - orderClockStart(o)) / 60));
   const late = o.status === "preparing" && mins > prepMinutes;
@@ -109,7 +112,7 @@ export function OrderCard({
           : METHOD_TH[o.method];
 
   return (
-    <article className={`card stack order-card${late ? " late" : ""}`} style={{ gap: 8 }} aria-label={t("ออเดอร์ #{0}", { 0: o.code })}>
+    <article className={`card stack order-card${late ? " late" : ""}${anim ? ` ${anim}` : ""}`} style={{ gap: 8 }} aria-label={t("ออเดอร์ #{0}", { 0: o.code })}>
       <div className="row between">
         <strong>
           {o.queue_no != null && <span className="q-no">{t("คิว {0}", { 0: queueLabel(o.queue_no) })} · </span>}#{o.code}

@@ -14,6 +14,7 @@ import { navigate } from "@/app/router.tsx";
 import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@/lib/queue-text.ts";
 import { getTable, leaveTable } from "@/lib/table.ts";
+import { toast, usePrevious } from "@/lib/motion.tsx";
 
 type Round = { id: string; code: string; status: string; total: number; created_at: number };
 
@@ -103,6 +104,13 @@ export default function OrderPage({ orderId }: { orderId: string }) {
     const t = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
     return () => clearInterval(t);
   }, []);
+  // ร้านตอบแชทตอนแชทปิดอยู่: แจ้งเตือนเลื่อนลงจากด้านบน กดเปิดแชทได้
+  const unread = data?.chat_unread ?? 0;
+  const prevUnread = usePrevious(unread);
+  useEffect(() => {
+    if (!data || chatOpen || prevUnread == null || unread <= prevUnread) return;
+    toast(t("ร้านตอบแชทแล้ว"), { top: true, title: data.shop.name, action: { label: t("เปิดแชท"), run: () => setChatOpen(true) } });
+  }, [unread]);
 
   if (error && !data)
     return (
@@ -278,6 +286,7 @@ function PayBlock({ data, left, qrLive, onDone }: { data: OrderData; left: numbe
           <path d="M4 16v4h16v-4" />
         </svg>
         <span style={{ fontSize: 15, fontWeight: 500 }}>{busy ?? t("แนบสลิปการโอน")}</span>
+        {busy === t("กำลังส่งสลิป…") && <span className="upload-bar" style={{ alignSelf: "stretch" }} aria-hidden="true" />}
         <span className="small muted">{t("แนบทีหลังได้ ร้านดูจากเวลาโอนบนสลิป")}</span>
       </button>
       <button className="btn primary block" disabled={!!busy} onClick={() => fileRef.current?.click()}>
@@ -347,10 +356,18 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
   const [error, setError] = useState<string | null>(null);
   const flow = FLOW[order.method];
   const idx = flow.indexOf(order.status);
+  // จำสถานะก่อนหน้า (นับตั้งแต่เปิดหน้า) เพื่อเล่นอนิเมชันเฉพาะตอนสถานะเปลี่ยนจริง
+  const seen = useRef<{ status: string; prev: string | null }>({ status: order.status, prev: null });
+  if (seen.current.status !== order.status) seen.current = { status: order.status, prev: seen.current.status };
+  const prev = seen.current.prev;
+  const from = prev == null ? null : Math.max(0, flow.indexOf(prev));
+  const doneTo = order.status === "completed" ? flow.length : idx;
+  const fresh = (i: number) => from != null && i >= from && i < doneTo;
+  const paidNow = prev === "slip_review" && order.status === "preparing";
 
   if (order.status === "cancelled" || order.status === "rejected") {
     return (
-      <div className="card stack" style={{ background: "var(--bad-bg)", border: 0 }}>
+      <div className={`card stack${prev ? " an-shake" : ""}`} style={{ background: "var(--bad-bg)", border: 0 }}>
         <strong style={{ color: "var(--bad)", fontSize: 20 }}>{STATUS_TH[order.status]}</strong>
         {(order.reject_reason || order.cancel_reason) && (
           <span style={{ color: "var(--bad)" }}>
@@ -390,12 +407,47 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
           {q.calling != null && <span className="calling">{t("ร้านเรียกคิวล่าสุด {0}", { 0: queueLabel(q.calling) })}</span>}
         </div>
       )}
+      {paidNow && (
+        <div className="paid-ok" role="status">
+          <span className="circle">
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+          </span>
+          <span className="stack" style={{ gap: 0 }}>
+            <strong>{t("ร้านยืนยันการจ่ายแล้ว")}</strong>
+            <span className="small">{t("ร้านเริ่มทำอาหารให้คุณ")}</span>
+          </span>
+        </div>
+      )}
       <div className="status-hero">
         <span className="small price">
           {METHOD_TH[order.method]}
           {order.delivery_note ? ` · ${order.delivery_note}` : ""}
         </span>
-        <span className="s">{STATUS_TH[order.status]}</span>
+        <span key={order.status} className={`s${prev ? " an-up" : ""}`}>
+          {STATUS_TH[order.status]}
+          {order.status === "slip_review" && (
+            <>
+              {" "}
+              <span className="an-dots" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+            </>
+          )}
+        </span>
         {order.pickup_at ? <span className="small">{t("นัดรับ {0}", { 0: slotText(order.pickup_at) })}</span> : null}
         {order.method === "pickup" && order.pickup_code && (
           <span className="price">
@@ -407,8 +459,8 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
         {flow.map((s, i) => (
           <div key={s} className={`step${i < idx || order.status === "completed" ? " done" : i === idx ? " now" : ""}`}>
             <div className="rail">
-              <span className="node" />
-              {i < flow.length - 1 && <span className="line" />}
+              <span className={`node${fresh(i) ? " an-pop" : ""}`} />
+              {i < flow.length - 1 && <span className={`line${fresh(i) ? " an-grow" : ""}`} />}
             </div>
             <div className="label">
               {s === "slip_review" && order.pay_method === "payshop" ? t("จ่ายผ่านเป๋าตัง · ร้านยืนยันรับเงิน") : STEP_LABEL[s]}
@@ -423,7 +475,7 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
       </div>
       <ErrorBox message={error} />
       {["ready", "delivered", "served"].includes(order.status) && (
-        <button className="btn primary block" onClick={received}>
+        <button className={`btn primary block${prev ? " an-bump" : ""}`} onClick={received}>
           {t("ได้รับอาหารแล้ว")}
         </button>
       )}

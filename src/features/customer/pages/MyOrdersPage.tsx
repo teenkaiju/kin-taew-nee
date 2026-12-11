@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { api, baht, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { EmptyState, SkeletonList, stagger } from "@/lib/motion.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { t } from "@/lib/i18n.ts";
 
@@ -39,15 +40,17 @@ export default function MyOrdersPage() {
           )}
         </div>
         <ErrorBox message={error} />
-        {!orders && !error && <Loading />}
+        {!orders && !error && <SkeletonList label={t("กำลังโหลด…")} />}
         {orders?.length === 0 && (
-          <div className="empty">
-            {t("ยังไม่มีออเดอร์ ·")} <Link href="/">{t("เลือกร้าน")}</Link>
-          </div>
+          <EmptyState icon={BAG_ICON} title={t("ยังไม่มีออเดอร์")} sub={t("หิวแล้วเลือกร้านแถวมอได้เลย")}>
+            <Link href="/" className="btn primary sm">
+              {t("เลือกร้าน")}
+            </Link>
+          </EmptyState>
         )}
         <div className="stack">
-          {orders?.map((o) => (
-            <Link key={o.id} href={`/o/${o.id}`} className="shop-card" style={{ flexDirection: "column", gap: 4 }}>
+          {orders?.map((o, i) => (
+            <Link key={o.id} href={`/o/${o.id}`} className="shop-card an-up" style={{ flexDirection: "column", gap: 4, ...stagger(i) }}>
               <div className="row between">
                 <strong>{o.shop_name}</strong>
                 <span>{baht(o.total)}</span>
@@ -66,3 +69,9 @@ export default function MyOrdersPage() {
     </div>
   );
 }
+
+const BAG_ICON = (
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+    <path d="M5 8h14l-1 12H6L5 8zM9 8V6a3 3 0 0 1 6 0v2" />
+  </svg>
+);

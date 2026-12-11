@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
 import { lineKey, parseLineKey, useCart } from "@/lib/cart.ts";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
@@ -14,6 +14,7 @@ import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { useFavorites } from "@/lib/favorites.ts";
 import { waitMinutes } from "@/lib/queue-text.ts";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
+import { flyDot, replay, usePrevious } from "@/lib/motion.tsx";
 import { PromoCards, cartLines, type Deal, type PublicPromo } from "@/features/customer/promo-view.tsx";
 
 export type MenuItem = {
@@ -86,6 +87,18 @@ export default function ShopPage({ shopId }: { shopId: string }) {
     const lines = cartLines(data, cart);
     return { count: lines.reduce((s, l) => s + l.qty, 0), total: lines.reduce((s, l) => s + l.qty * l.price, 0) };
   }, [cart, data]);
+
+  // ใส่ตะกร้า: จุด +1 บินจากปุ่ม + ลงแถบตะกร้า แล้วเลขในตะกร้าเด้งตอนจุดถึงพอดี
+  const countRef = useRef<HTMLSpanElement>(null);
+  const flyFrom = useRef<DOMRect | null>(null);
+  const prevCount = usePrevious(count);
+  useEffect(() => {
+    if (prevCount == null || count <= prevCount) return;
+    const from = flyFrom.current;
+    flyFrom.current = null;
+    if (from) flyDot(from, countRef.current, () => replay(countRef.current, "an-bump"));
+    else replay(countRef.current, "an-bump");
+  }, [count, prevCount]);
 
   if (error)
     return (
@@ -256,7 +269,11 @@ export default function ShopPage({ shopId }: { shopId: string }) {
                     className={`round-add${q > 0 ? "" : " ghost"}`}
                     style={{ width: 44, height: 44, borderRadius: 22 }}
                     aria-label={t("เพิ่ม {0}", { 0: it.name })}
-                    onClick={() => (hasOpts(it) ? setOpen(it) : add(it.id, 1))}
+                    onClick={(e) => {
+                      if (hasOpts(it)) return setOpen(it);
+                      flyFrom.current = e.currentTarget.getBoundingClientRect();
+                      add(it.id, 1);
+                    }}
                     disabled={!shop.is_open}
                   >
                     +
@@ -289,10 +306,14 @@ export default function ShopPage({ shopId }: { shopId: string }) {
         />
       )}
       {count > 0 && (
-        <div className="bottom-bar">
+        <div className="bottom-bar cart-bar">
           <Link href={`/s/${shopId}/checkout`} className="btn primary block" style={{ justifyContent: "space-between", padding: "0 16px" }}>
             <span>
-              {t("ดูตะกร้า ·")} {count} {t("รายการ")}
+              {t("ดูตะกร้า ·")}{" "}
+              <span ref={countRef} className="count">
+                {count}
+              </span>{" "}
+              {t("รายการ")}
             </span>
             <span>{baht(total)}</span>
           </Link>
