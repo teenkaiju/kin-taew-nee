@@ -120,6 +120,8 @@ export default function TokensPage() {
         </section>
       </div>
 
+      <Referral />
+
       <section className="card stack shop-ads">
         <h2>{t("โฆษณา")}</h2>
         <div className="shop-ads-grid">
@@ -154,6 +156,71 @@ export default function TokensPage() {
         )}
       </section>
     </div>
+  );
+}
+
+type RefData = { code: string | null; reward: number; orders: number; invited: { name: string; status: string; completed: number; paid: boolean }[] };
+
+/** ชวนร้านเพื่อนมาเปิด: รหัสชวนของร้าน + ร้านที่ชวนมาแล้ว (ซ่อนเมื่อแอดมินปิดรางวัล) */
+function Referral() {
+  const [r, setR] = useState<RefData | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<RefData>("/shop/referral")
+      .then(setR)
+      .catch(() => setR(null));
+  }, []);
+  if (!r || !r.code || r.reward <= 0) return null;
+  const link = `${location.origin}/shop/register?ref=${r.code}`;
+
+  async function share() {
+    setError(null);
+    const text = t("มาเปิดร้านบนกินแถวนี้ด้วยกัน ใส่รหัสชวน {0} ตอนสมัคร", { 0: r!.code });
+    try {
+      if (navigator.share) await navigator.share({ title: t("กินแถวนี้สำหรับร้านค้า"), text, url: link });
+      else {
+        await navigator.clipboard.writeText(`${text}\n${link}`);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      }
+    } catch (e: any) {
+      if (e?.name !== "AbortError") setError(t("คัดลอกไม่ได้ จดรหัสไว้แทน"));
+    }
+  }
+
+  return (
+    <section className="card stack" aria-labelledby="ref-h">
+      <h2 id="ref-h">{t("ชวนร้านเพื่อนมาเปิด")}</h2>
+      <span className="small">{t("ได้ {0} Token เมื่อร้านที่ชวนได้รับอนุมัติและขายสำเร็จครบ {1} ออเดอร์", { 0: n(r.reward), 1: n(r.orders) })}</span>
+      <ErrorBox message={error} />
+      <div className="shop-invite-box">
+        <span className="small muted">{t("รหัสชวนของร้าน")}</span>
+        <span className="invite-code">{r.code}</span>
+        <span className="small muted">{t("ร้านใหม่ใส่รหัสนี้ตอนสมัครเปิดร้าน")}</span>
+      </div>
+      <div className="row wrap">
+        <button className="btn primary" onClick={share}>
+          {copied ? t("คัดลอกแล้ว") : t("ส่งลิงก์ชวน")}
+        </button>
+      </div>
+      {r.invited.length > 0 && (
+        <div className="stack" style={{ gap: 4 }}>
+          {r.invited.map((i, k) => (
+            <div key={k} className="row between small">
+              <span>{i.name}</span>
+              <span className={`badge ${i.paid ? "ok" : i.status === "approved" ? "brand" : "warn"}`}>
+                {i.paid
+                  ? t("ได้ Token แล้ว")
+                  : i.status === "approved"
+                    ? t("ขายแล้ว {0}/{1}", { 0: n(Math.min(i.completed, r.orders)), 1: n(r.orders) })
+                    : t("รออนุมัติ")}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 

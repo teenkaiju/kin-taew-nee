@@ -81,6 +81,8 @@ admin.put("/settings", async (c) => {
       banner_slots: [0, 20],
       fee_grace_days: [0, 60],
       search_min_daily_budget: [1, 10000],
+      referral_tokens: [0, 10000],
+      referral_orders: [1, 1000],
     };
     if (!Number.isInteger(n) || n < limits[k][0] || n > limits[k][1]) return c.json({ error: `${k} ต้องอยู่ระหว่าง ${limits[k][0]}–${limits[k][1]}` }, 400);
     patch[k] = n;

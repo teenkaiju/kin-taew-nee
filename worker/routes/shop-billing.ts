@@ -16,6 +16,7 @@ import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.t
 import { seal } from "../lib/vault.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
 import { approveTopup } from "../services/billing.ts";
+import { invitedShops, refCodeOf } from "../services/referral.ts";
 
 const billing = new Hono<AppEnv>();
 billing.use("*", requireUser);
@@ -28,6 +29,19 @@ async function approvedShop(c: Context<AppEnv>) {
   const s = await shopOfOwner(c.env, c.var.user!.id);
   return s && s.status === "approved" ? s : null;
 }
+
+// ---------- ชวนร้านเพื่อนมาเปิด ----------
+billing.get("/referral", async (c) => {
+  const s = await approvedShop(c);
+  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+  const [code, settings, invited] = await Promise.all([refCodeOf(c.env, s), getSettings(c.env), invitedShops(c.env, s.id)]);
+  return c.json({
+    code,
+    reward: settings.referral_tokens,
+    orders: settings.referral_orders,
+    invited: invited.map((i) => ({ name: i.name, status: i.status, completed: i.completed, paid: i.referral_paid_at != null })),
+  });
+});
 
 // ---------- ภาพรวม ----------
 billing.get("/tokens", async (c) => {

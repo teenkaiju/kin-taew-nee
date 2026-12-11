@@ -22,6 +22,7 @@ import adminRolesRoutes from "./routes/admin-roles.ts";
 import adminSystemRoutes from "./routes/admin-system.ts";
 import adminBroadcastRoutes from "./routes/admin-broadcast.ts";
 import { runBroadcasts } from "./services/broadcast.ts";
+import { runReferrals } from "./services/referral.ts";
 import { currentMaintenance, maintenanceGuard } from "./services/maintenance.ts";
 import { adminSupport, shopSupport } from "./routes/support.ts";
 import { shopStaff, staffJoin } from "./routes/staff.ts";
@@ -176,7 +177,7 @@ export default {
   },
   /**
    * cron (ดู wrangler.jsonc)
-   * - ทุก 5 นาที: เตือนร้านที่สลิปค้างตรวจ + คำนวณนาทีต่อออเดอร์อัตโนมัติ + ส่งประกาศที่ตั้งเวลา/Push ประกาศที่ค้าง
+   * - ทุก 5 นาที: เตือนร้านที่สลิปค้างตรวจ + คำนวณนาทีต่อออเดอร์อัตโนมัติ + ส่งประกาศที่ตั้งเวลา/Push ประกาศที่ค้าง + จ่าย Token ชวนร้าน
    * - รายวัน: ออกบิลค่าแพลตฟอร์ม + เก็บเงินบิลค้าง + ลบแชท/แจ้งเตือนเก่า
    */
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
@@ -185,6 +186,7 @@ export default {
       ctx.waitUntil(remindStaleSlips(env, t).then((r) => console.log("stale-slips", JSON.stringify(r))));
       ctx.waitUntil(refreshAutoQueueMinutes(env, t).then((r) => console.log("queue-auto", JSON.stringify(r))));
       ctx.waitUntil(runBroadcasts(env, t).then((r) => console.log("broadcasts", JSON.stringify(r))));
+      ctx.waitUntil(runReferrals(env, t).then((r) => console.log("referrals", JSON.stringify(r))));
       return;
     }
     ctx.waitUntil(runDailyBilling(env).then((r) => console.log("billing", JSON.stringify(r))));

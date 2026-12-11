@@ -75,6 +75,10 @@ export type Shop = {
   token_balance: number;
   /** 1 = ร้านทดลอง (ไม่ขึ้นในรายการ รับออเดอร์จากบัญชีทดลองเท่านั้น) */
   demo_only?: number;
+  /** ชวนร้านเพื่อน: รหัสชวนของร้านนี้ · ร้านที่ชวนมา · เวลาที่จ่าย Token ให้ผู้ชวนแล้ว */
+  ref_code?: string | null;
+  referred_by?: string | null;
+  referral_paid_at?: number | null;
   fee_overdue: number;
   hours?: string | null;
   closed_until?: number;

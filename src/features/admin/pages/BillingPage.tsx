@@ -15,6 +15,8 @@ type Settings = {
   banner_price: number;
   banner_slots: number;
   fee_grace_days: number;
+  referral_tokens: number;
+  referral_orders: number;
 };
 type Data = {
   month: string;
@@ -212,6 +214,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
         <div className="adm-split wide">
           <PayoutForm settings={data.settings} onSaved={() => (toast(t("บันทึกบัญชีรับเงินแล้ว")), load())} onError={setError} />
           <GraceForm settings={data.settings} onSaved={() => (toast(t("บันทึกการตั้งค่าแล้ว")), load())} onError={setError} />
+          <ReferralForm settings={data.settings} onSaved={() => (toast(t("บันทึกการตั้งค่าแล้ว")), load())} onError={setError} />
         </div>
       </>
     );
@@ -382,6 +385,40 @@ function GraceForm({ settings, onSaved, onError }: { settings: Settings; onSaved
         </button>
       </div>
       <span className="adm-help">{t("ร้านที่ Token ไม่พอมีเวลาเท่านี้ ก่อนถูกซ่อนจากหน้าแรก")}</span>
+    </section>
+  );
+}
+
+/** ชวนร้านเพื่อนมาเปิด: Token ที่ร้านผู้ชวนได้ และจำนวนออเดอร์สำเร็จของร้านใหม่ก่อนจ่าย */
+function ReferralForm({ settings, onSaved, onError }: { settings: Settings; onSaved: () => void; onError: (m: string) => void }) {
+  const [tokens, setTokens] = useState(String(settings.referral_tokens));
+  const [orders, setOrders] = useState(String(settings.referral_orders));
+  const same = tokens === String(settings.referral_tokens) && orders === String(settings.referral_orders);
+  async function save() {
+    try {
+      await api("/admin/settings", { method: "PUT", json: { referral_tokens: tokens, referral_orders: orders } });
+      onSaved();
+    } catch (e: any) {
+      onError(e.message);
+    }
+  }
+  return (
+    <section className="adm-card" aria-labelledby="ref-h">
+      <h2 id="ref-h">{t("ชวนร้านเพื่อนมาเปิด")}</h2>
+      <div className="adm-actions" style={{ alignItems: "flex-end" }}>
+        <label className="field" style={{ width: 200 }}>
+          {t("Token ที่ร้านผู้ชวนได้")}
+          <input className="input" type="number" inputMode="numeric" value={tokens} onChange={(e) => setTokens(e.target.value)} />
+        </label>
+        <label className="field" style={{ width: 200 }}>
+          {t("ออเดอร์สำเร็จของร้านใหม่")}
+          <input className="input" type="number" inputMode="numeric" value={orders} onChange={(e) => setOrders(e.target.value)} />
+        </label>
+        <button className="btn" disabled={same} onClick={save}>
+          {t("บันทึก")}
+        </button>
+      </div>
+      <span className="adm-help">{t("จ่ายครั้งเดียวต่อร้านใหม่ เมื่อร้านใหม่ได้รับอนุมัติและขายสำเร็จครบ · ใส่ 0 = ปิดการชวน")}</span>
     </section>
   );
 }

@@ -6,7 +6,7 @@
 import type { Env } from "../types.ts";
 import { newId, now } from "./auth.ts";
 
-export type LedgerKind = "topup" | "platform_fee" | "ad_click" | "ad_banner" | "ad_refund" | "admin_adjust";
+export type LedgerKind = "topup" | "platform_fee" | "ad_click" | "ad_banner" | "ad_refund" | "admin_adjust" | "referral";
 
 /** เพิ่ม token */
 export function creditStatements(env: Env, shopId: string, amount: number, kind: LedgerKind, note: string, ref: string | null) {
@@ -67,8 +67,12 @@ export type PlatformSettings = {
   fee_grace_days: number;
   /** งบต่อวันขั้นต่ำของโฆษณาค้นหา (token) */
   search_min_daily_budget: number;
+  /** Token ที่ร้านผู้ชวนได้ (0 = ปิด) */
+  referral_tokens: number;
+  /** ร้านที่ถูกชวนต้องมีออเดอร์สำเร็จเท่านี้ก่อนจ่าย */
+  referral_orders: number;
 };
-const NUMERIC = ["cpc_price", "banner_price", "banner_slots", "fee_grace_days", "search_min_daily_budget"] as const;
+const NUMERIC = ["cpc_price", "banner_price", "banner_slots", "fee_grace_days", "search_min_daily_budget", "referral_tokens", "referral_orders"] as const;
 
 export async function getSettings(env: Env): Promise<PlatformSettings> {
   const { results } = await env.DB.prepare("SELECT key, value FROM platform_settings").all<{ key: string; value: string }>();
@@ -81,6 +85,8 @@ export async function getSettings(env: Env): Promise<PlatformSettings> {
     banner_slots: Number(m.banner_slots ?? 5),
     fee_grace_days: Number(m.fee_grace_days ?? 7),
     search_min_daily_budget: Number(m.search_min_daily_budget ?? 1),
+    referral_tokens: Number(m.referral_tokens ?? 100),
+    referral_orders: Number(m.referral_orders ?? 20),
   };
 }
 

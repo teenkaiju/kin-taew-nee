@@ -2296,4 +2296,9 @@ export const EN: Record<string, string> = {
   "ตั้งเวลาส่งได้ตั้งแต่ตอนนี้ถึง 7 วันข้างหน้า": "You can schedule from now up to 7 days ahead",
   ยังไม่มีผู้รับในกลุ่มนี้: "No one is in this group yet",
   ประกาศนี้ส่งไปแล้วหรือยกเลิกไปแล้ว: "This announcement was already sent or cancelled",
+  ชวนร้านเพื่อนมาเปิด: "Shop invites",
+  "Token ที่ร้านผู้ชวนได้": "Tokens for the inviting shop",
+  ออเดอร์สำเร็จของร้านใหม่: "Completed orders by the new shop",
+  "จ่ายครั้งเดียวต่อร้านใหม่ เมื่อร้านใหม่ได้รับอนุมัติและขายสำเร็จครบ · ใส่ 0 = ปิดการชวน":
+    "Paid once per new shop after it is approved and completes the orders · 0 turns invites off",
 };
