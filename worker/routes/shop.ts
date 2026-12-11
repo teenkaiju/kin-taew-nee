@@ -543,12 +543,22 @@ shop.post("/orders/:id/advance", async (c) => {
   return c.json({ ok: true, status: next });
 });
 
+/** สลิปผ่านอัตโนมัติ (ระบบรับเงินแทนร้าน) */
+function autoPassed(o: Order) {
+  try {
+    return JSON.parse(o.slip_check ?? "{}").auto_passed === true;
+  } catch {
+    return false;
+  }
+}
+
 shop.post("/orders/:id/reject", async (c) => {
   const f = await shopOrder(c);
   if (!f) return c.json({ error: "ไม่พบออเดอร์" }, 404);
   if (!["slip_review", "preparing"].includes(f.o.status)) return c.json({ error: "ปฏิเสธออเดอร์นี้ไม่ได้แล้ว" }, 409);
   const body = (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>;
-  const notPaid = body.not_paid === true && f.o.status === "slip_review";
+  // "ไม่พบเงินเข้า": ตอนรอตรวจสลิป หรือหลังสลิปผ่านอัตโนมัติ (ร้านยังไม่ได้เช็กยอดเอง)
+  const notPaid = body.not_paid === true && (f.o.status === "slip_review" || (f.o.status === "preparing" && autoPassed(f.o)));
   const reason = str(body.reason, 120) || (notPaid ? "ร้านตรวจแล้วไม่พบเงินเข้า" : "ร้านปฏิเสธออเดอร์");
   const t = now();
   const stmts = [c.env.DB.prepare("UPDATE orders SET status = 'rejected', reject_reason = ?, updated_at = ? WHERE id = ?").bind(reason, t, f.o.id)];

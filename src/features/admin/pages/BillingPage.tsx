@@ -18,7 +18,15 @@ type Settings = {
 type Data = {
   month: string;
   settings: Settings;
-  topups: { id: string; amount: number; shop_name: string; shop_id: string; slip_uploaded_at: number; check: StoredSlipCheck }[];
+  topups: {
+    id: string;
+    amount: number;
+    status: "pending" | "approved";
+    shop_name: string;
+    shop_id: string;
+    slip_uploaded_at: number;
+    check: StoredSlipCheck;
+  }[];
   fees: {
     id: string;
     shop_name: string;
@@ -85,7 +93,7 @@ export default function BillingPage() {
       )}
 
       <section className="adm-section" aria-labelledby="topups-h">
-        <h2 id="topups-h">{t("สลิปเติม Token รอตรวจ · {0}", { 0: data.topups.length })}</h2>
+        <h2 id="topups-h">{t("สลิปเติม Token รอตรวจ · {0}", { 0: data.topups.filter((tp) => tp.status === "pending").length })}</h2>
         {data.topups.length === 0 ? (
           <div className="empty">{t("ไม่มีรายการรอตรวจ")}</div>
         ) : (
@@ -102,14 +110,15 @@ export default function BillingPage() {
               <tbody>
                 {data.topups.map((tp) => {
                   const [label, tone] = slipCheckLine(tp.check);
+                  const auto = tp.status === "approved";
                   return (
                     <tr key={tp.id} className={leaving[tp.id] ? "an-out-right" : undefined}>
                       <td>{tp.shop_name}</td>
                       <td>{n(tp.amount)}฿</td>
                       <td>
-                        <div style={{ color: toneColor(tone) }}>{label}</div>
+                        <div style={{ color: toneColor(tone) }}>{auto ? t("ผ่านอัตโนมัติ เติม Token แล้ว") : label}</div>
                         <div className="adm-muted" style={{ fontSize: 12 }}>
-                          {t("QR ไม่มียอดเงิน เช็กยอดในแอปธนาคารก่อนเพิ่ม Token")}
+                          {auto ? t("เช็กยอดในแอปธนาคาร ถ้าเงินไม่เข้ากดย้อนได้ภายใน 7 วัน") : t("QR ไม่มียอดเงิน เช็กยอดในแอปธนาคารก่อนเพิ่ม Token")}
                         </div>
                       </td>
                       <td className="r">
@@ -117,23 +126,37 @@ export default function BillingPage() {
                           <a className="adm-link-btn" href={`/api/admin/topups/${tp.id}/slip`} target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>
                             {t("ดูสลิป")}
                           </a>
-                          <button
-                            className="btn sm danger"
-                            onClick={() => {
-                              const note = prompt(t("เหตุผลที่ไม่ผ่าน (ร้านจะเห็น)"), t("ยอดหรือชื่อผู้รับไม่ตรง"));
-                              if (note !== null) act(`/admin/topups/${tp.id}/reject`, { note }, t("แจ้งร้าน {0} ว่าสลิปไม่ผ่านแล้ว", { 0: tp.shop_name }), tp.id);
-                            }}
-                          >
-                            {t("ไม่ผ่าน")}
-                          </button>
-                          <button
-                            className="btn sm primary"
-                            onClick={() =>
-                              act(`/admin/topups/${tp.id}/approve`, {}, t("เติม {0} token ให้ {1} แล้ว", { 0: n(tp.amount), 1: tp.shop_name }), tp.id)
-                            }
-                          >
-                            {t("เพิ่ม Token")}
-                          </button>
+                          {auto ? (
+                            <button
+                              className="btn sm danger"
+                              onClick={() => {
+                                const note = prompt(t("ย้อนการเติมและหัก {0} Token คืน เหตุผล (ร้านจะเห็น)", { 0: n(tp.amount) }), t("ตรวจแล้วไม่พบเงินเข้า"));
+                                if (note !== null) act(`/admin/topups/${tp.id}/reverse`, { note }, t("ย้อนการเติมของ {0} แล้ว", { 0: tp.shop_name }), tp.id);
+                              }}
+                            >
+                              {t("เงินไม่เข้า · ย้อน")}
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                className="btn sm danger"
+                                onClick={() => {
+                                  const note = prompt(t("เหตุผลที่ไม่ผ่าน (ร้านจะเห็น)"), t("ยอดหรือชื่อผู้รับไม่ตรง"));
+                                  if (note !== null) act(`/admin/topups/${tp.id}/reject`, { note }, t("แจ้งร้าน {0} ว่าสลิปไม่ผ่านแล้ว", { 0: tp.shop_name }), tp.id);
+                                }}
+                              >
+                                {t("ไม่ผ่าน")}
+                              </button>
+                              <button
+                                className="btn sm primary"
+                                onClick={() =>
+                                  act(`/admin/topups/${tp.id}/approve`, {}, t("เติม {0} token ให้ {1} แล้ว", { 0: n(tp.amount), 1: tp.shop_name }), tp.id)
+                                }
+                              >
+                                {t("เพิ่ม Token")}
+                              </button>
+                            </>
+                          )}
                         </span>
                       </td>
                     </tr>

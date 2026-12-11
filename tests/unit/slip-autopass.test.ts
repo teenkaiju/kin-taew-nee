@@ -1,0 +1,184 @@
+/**
+ * สลิปผ่านอัตโนมัติ (ออเดอร์): ผ่านครบ → เริ่มทำทันที · ธนาคารที่ไม่มีวันที่ / ลูกค้าถูกตั้งธง → รอร้านตรวจ
+ * วันที่ไม่ตรง → บล็อก · ร้านกด "เงินไม่เข้า" ย้อนออเดอร์ที่ผ่านอัตโนมัติได้
+ * เลขอ้างอิงในเทสต์เป็นค่าสมมติตามรูปแบบ ไม่ใช่สลิปจริงของใคร
+ */
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { makeD1 } from "./helpers/d1.ts";
+import worker from "../../worker/index.ts";
+import { crc16, tlv } from "../../worker/lib/emv.ts";
+import { bkkDate } from "../../shared/slip.ts";
+
+const ORIGIN = "https://kin-taew-nee.kintaewnee.workers.dev";
+let env: Record<string, unknown>;
+let raw: ReturnType<typeof makeD1>["raw"];
+let ipN = 0;
+let ip = "";
+const pending: Promise<unknown>[] = [];
+const ctx = {
+  waitUntil(p: Promise<unknown>) {
+    pending.push(p.catch(() => {}));
+  },
+  passThroughOnException() {},
+  props: {},
+} as unknown as ExecutionContext;
+
+/** R2 ปลอม (เก็บรูปสลิปในหน่วยความจำ) */
+function fakeR2() {
+  const m = new Map<string, ArrayBuffer>();
+  return {
+    async put(k: string, v: ArrayBuffer) {
+      m.set(k, v);
+    },
+    async get(k: string) {
+      const v = m.get(k);
+      return v ? { body: v, arrayBuffer: async () => v, httpMetadata: { contentType: "image/png" } } : null;
+    },
+  };
+}
+
+beforeEach(() => {
+  const db = makeD1();
+  raw = db.raw;
+  ip = `10.1.0.${++ipN}`;
+  env = {
+    DB: db.d1,
+    APP_URL: ORIGIN,
+    DEV_LOGIN: "true",
+    QR_TTL_MIN: "15",
+    ROAD_FACTOR: "1.3",
+    ASSETS: { fetch: async () => new Response("asset") },
+    SLIPS: fakeR2(),
+  };
+});
+
+async function req(method: string, path: string, bearer: string, body?: BodyInit, json = false) {
+  const headers: Record<string, string> = { Authorization: `Bearer ${bearer}`, "CF-Connecting-IP": ip };
+  if (json) headers["Content-Type"] = "application/json";
+  const res = await worker.fetch(new Request(ORIGIN + path, { method, headers, body }) as never, env as never, ctx);
+  const out = await res.json().catch(() => ({}));
+  await Promise.all(pending.splice(0));
+  return { status: res.status, json: out as Record<string, unknown> };
+}
+
+async function login(email: string) {
+  const res = await worker.fetch(
+    new Request(ORIGIN + "/api/auth/dev", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Client": "app", "CF-Connecting-IP": ip },
+      body: JSON.stringify({ email, name: "ทดสอบ", device_name: "test", platform: "android" }),
+    }) as never,
+    env as never,
+    ctx
+  );
+  const j = (await res.json()) as { access_token: string };
+  const u = raw.prepare("SELECT id FROM users WHERE email = ?").get(email) as { id: string };
+  return { token: j.access_token, id: u.id };
+}
+
+const slipPayload = (bank: string, ref: string) => {
+  const body = tlv("00", tlv("00", "000001") + tlv("01", bank) + tlv("02", ref)) + tlv("51", "TH") + "9104";
+  return body + crc16(body);
+};
+/** เลขอ้างอิงแบบ SCB: วันที่ YYYYMMDD นำหน้า */
+const scbRef = (ymd: string, tail: string) => ymd.replace(/-/g, "") + tail.padEnd(17, "x").slice(0, 17);
+
+let orderN = 0;
+async function setup(opts: { flagged?: boolean } = {}) {
+  const shop = await login(`shop${ipN}@example.com`);
+  const cust = await login(`cust${ipN}@example.com`);
+  const t = Math.floor(Date.now() / 1000);
+  raw
+    .prepare(
+      "INSERT INTO shops (id, owner_id, name, promptpay_id, promptpay_name, status, created_at) VALUES ('s1', ?, 'ร้านทดสอบ', '0800000000', 'ทดสอบ', 'approved', ?)"
+    )
+    .run(shop.id, t);
+  if (opts.flagged) raw.prepare("UPDATE users SET verify_mode = 1 WHERE id = ?").run(cust.id);
+  const id = `o${++orderN}`;
+  raw
+    .prepare(
+      `INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, total, qr_payload, qr_expires_at, created_at, updated_at)
+       VALUES (?, ?, 's1', ?, 'pickup', 'pending_payment', 5000, 5000, 'x', ?, ?, ?)`
+    )
+    .run(id, `A${orderN}`, cust.id, t + 900, t, t);
+  return { shop, cust, id, t };
+}
+
+function slipForm(qr: string) {
+  const form = new FormData();
+  form.append("file", new File([new Uint8Array([137, 80, 78, 71, orderN, ipN])], "slip.png", { type: "image/png" }));
+  form.append("qr", qr);
+  return form;
+}
+const orderRow = (id: string) =>
+  raw.prepare("SELECT status, paid_at, slip_check FROM orders WHERE id = ?").get(id) as { status: string; paid_at: number | null; slip_check: string };
+
+test("สลิป SCB วันที่ตรง → ผ่านอัตโนมัติ ร้านเริ่มทำได้เลย", async () => {
+  const s = await setup();
+  const r = await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("014", scbRef(bkkDate(s.t), "A1"))));
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.status, "preparing");
+  const o = orderRow(s.id);
+  assert.equal(o.status, "preparing");
+  assert.ok(o.paid_at);
+  assert.equal(JSON.parse(o.slip_check).auto_passed, true);
+});
+
+test("ธนาคารที่ QR ไม่มีวันที่ → รอร้านตรวจ (ไม่ผ่านอัตโนมัติ)", async () => {
+  const s = await setup();
+  const r = await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("006", "006TESTREF0000123")));
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(orderRow(s.id).status, "slip_review");
+  assert.equal(orderRow(s.id).paid_at, null);
+});
+
+test("ลูกค้าที่ถูกตั้งธง → รอร้านตรวจ แม้สลิปผ่านครบ", async () => {
+  const s = await setup({ flagged: true });
+  await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("014", scbRef(bkkDate(s.t), "B2"))));
+  assert.equal(orderRow(s.id).status, "slip_review");
+});
+
+test("สลิปเก่า (วันที่ไม่ตรง) → บล็อก ไม่แนบ", async () => {
+  const s = await setup();
+  const r = await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("014", scbRef(bkkDate(s.t - 3 * 86400), "C3"))));
+  assert.equal(r.status, 422);
+  assert.equal(r.json.code, "slip_date_mismatch");
+  assert.equal(orderRow(s.id).status, "pending_payment");
+});
+
+test("สลิปซ้ำกับออเดอร์อื่น → บล็อก", async () => {
+  const s = await setup();
+  const qr = slipPayload("014", scbRef(bkkDate(s.t), "D4"));
+  assert.equal((await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(qr))).status, 200);
+  const id2 = `o${++orderN}`;
+  raw
+    .prepare(
+      `INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, total, qr_payload, qr_expires_at, created_at, updated_at)
+       VALUES (?, ?, 's1', ?, 'pickup', 'pending_payment', 5000, 5000, 'x', ?, ?, ?)`
+    )
+    .run(id2, `A${orderN}`, s.cust.id, s.t + 900, s.t, s.t);
+  const r = await req("POST", `/api/orders/${id2}/slip`, s.cust.token, slipForm(qr));
+  assert.equal(r.status, 409);
+});
+
+test("ร้านกด เงินไม่เข้า กับออเดอร์ที่ผ่านอัตโนมัติ → ยกเลิก + เปิดเรื่องให้แอดมิน ไม่คืนเงิน", async () => {
+  const s = await setup();
+  await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("014", scbRef(bkkDate(s.t), "E5"))));
+  const r = await req("POST", `/api/shop/orders/${s.id}/reject`, s.shop.token, JSON.stringify({ not_paid: true }), true);
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(orderRow(s.id).status, "rejected");
+  const d = raw.prepare("SELECT kind FROM disputes WHERE order_id = ?").get(s.id) as { kind: string } | undefined;
+  assert.equal(d?.kind, "payment_not_received");
+  assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM refunds WHERE order_id = ?").get(s.id)!.n, 0);
+});
+
+test("ออเดอร์ที่ร้านยืนยันเอง (ไม่ใช่อัตโนมัติ) กด เงินไม่เข้า ตอนกำลังทำ → ไม่ใช่ทางนี้ (เป็นการปฏิเสธ+คืนเงิน)", async () => {
+  const s = await setup();
+  await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("006", "006TESTREF0000999")));
+  await req("POST", `/api/shop/orders/${s.id}/confirm-payment`, s.shop.token);
+  assert.equal(orderRow(s.id).status, "preparing");
+  await req("POST", `/api/shop/orders/${s.id}/reject`, s.shop.token, JSON.stringify({ not_paid: true }), true);
+  assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM disputes WHERE order_id = ?").get(s.id)!.n, 0);
+  assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM refunds WHERE order_id = ?").get(s.id)!.n, 1);
+});

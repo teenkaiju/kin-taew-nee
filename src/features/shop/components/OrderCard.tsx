@@ -227,49 +227,40 @@ export function OrderCard({
       )}
       {o.status === "slip_review" && o.pay_method !== "payshop" && (
         <>
-          {(() => {
-            const [line, tone] = slipCheckLine(o.slip_check);
-            return (
-              <span className="small" style={{ color: toneColor(tone) }}>
-                {line}
-              </span>
-            );
-          })()}
-          {slipOpen && (
-            <>
-              <img className="slip-img" src={`/api/orders/${o.id}/slip`} alt={t("สลิปออเดอร์ {0}", { 0: o.code })} />
-              <span className="small muted">
-                {t("เช็กในแอปธนาคารว่าเงิน")} {baht(o.total)} {t("เข้าจริงก่อนกดยืนยัน")}
-              </span>
-            </>
-          )}
+          <SlipSummary o={o} slipOpen={slipOpen} onSlip={onSlip} />
+          <span className="small muted">
+            {t("เช็กในแอปธนาคารว่าเงิน")} {baht(o.total)} {t("เข้าจริงก่อนกดยืนยัน")}
+          </span>
           <div className="row wrap">
-            {slipOpen ? (
-              <button className="btn primary spacer" onClick={() => act(o.id, "confirm-payment")}>
-                {t("เงินเข้าแล้ว · เริ่มทำ")}
-              </button>
-            ) : (
-              <button className="btn primary spacer" onClick={onSlip}>
-                {t("ดูสลิป + รับออเดอร์")}
-              </button>
-            )}
-            {slipOpen && (
-              <>
-                <button className="btn danger" onClick={() => confirm(t("ยืนยันว่าตรวจแล้วไม่พบเงินเข้า? ระบบจะแจ้งแอดมิน")) && act(o.id, "reject", { not_paid: true })}>
-                  {t("ไม่พบเงินเข้า")}
-                </button>
-                <button
-                  className="btn"
-                  onClick={() => {
-                    const reason = prompt(t("เหตุผล เช่น ของหมด (ร้านต้องโอนเงินคืนลูกค้า)"), t("ของหมด"));
-                    if (reason !== null) act(o.id, "reject", { reason });
-                  }}
-                >
-                  {t("ทำให้ไม่ได้ · คืนเงิน")}
-                </button>
-              </>
-            )}
+            <button className="btn primary spacer" onClick={() => act(o.id, "confirm-payment")}>
+              {t("เงินเข้าแล้ว · เริ่มทำ")}
+            </button>
+            <button className="btn danger" onClick={() => confirm(t("ยืนยันว่าตรวจแล้วไม่พบเงินเข้า? ระบบจะแจ้งแอดมิน")) && act(o.id, "reject", { not_paid: true })}>
+              {t("ไม่พบเงินเข้า")}
+            </button>
+            <button
+              className="btn"
+              onClick={() => {
+                const reason = prompt(t("เหตุผล เช่น ของหมด (ร้านต้องโอนเงินคืนลูกค้า)"), t("ของหมด"));
+                if (reason !== null) act(o.id, "reject", { reason });
+              }}
+            >
+              {t("ทำให้ไม่ได้ · คืนเงิน")}
+            </button>
             {chatBtn}
+          </div>
+        </>
+      )}
+      {o.status === "preparing" && o.slip_check?.auto_passed && (
+        <>
+          <SlipSummary o={o} slipOpen={slipOpen} onSlip={onSlip} />
+          <div className="row wrap">
+            <button
+              className="btn danger"
+              onClick={() => confirm(t("ยืนยันว่าเช็กแอปธนาคารแล้วไม่พบเงินเข้า? ออเดอร์จะถูกยกเลิกและระบบจะแจ้งแอดมิน")) && act(o.id, "reject", { not_paid: true })}
+            >
+              {t("เงินไม่เข้า · ยกเลิก")}
+            </button>
           </div>
         </>
       )}
@@ -294,5 +285,33 @@ export function OrderCard({
       )}
       {!hasActions && <div className="row">{chatBtn}</div>}
     </article>
+  );
+}
+
+/** ผลตรวจสลิปในการ์ดออเดอร์: รูปย่อ (แตะดูเต็ม) + ผ่านอัตโนมัติ/รอร้านตรวจ + ธนาคาร วันที่โอน เลขอ้างอิง */
+function SlipSummary({ o, slipOpen, onSlip }: { o: ShopOrder; slipOpen: boolean; onSlip: () => void }) {
+  const auto = !!o.slip_check?.auto_passed;
+  const [line, tone] = slipCheckLine(o.slip_check);
+  const src = `/api/orders/${o.id}/slip`;
+  return (
+    <>
+      <div className="row slip-sum">
+        {!slipOpen && (
+          <button className="slip-thumb" onClick={onSlip} aria-label={t("ดูสลิปเต็ม ออเดอร์ {0}", { 0: o.code })}>
+            <img src={src} alt="" loading="lazy" />
+          </button>
+        )}
+        <div className="stack" style={{ gap: 4, minWidth: 0 }}>
+          <span className={`badge ${auto ? "ok" : "warn"}`} style={{ alignSelf: "flex-start" }}>
+            {auto ? t("สลิปผ่านอัตโนมัติ") : t("รอเช็กยอด")}
+          </span>
+          <span className="small" style={{ color: toneColor(tone) }}>
+            {line.replace(/^[✓!] /, "")}
+          </span>
+          {auto && <span className="small muted">{t("เช็กยอด {0} ในแอปธนาคารได้ภายหลัง ถ้าไม่เข้ากดยกเลิกได้", { 0: baht(o.total) })}</span>}
+        </div>
+      </div>
+      {slipOpen && <img className="slip-img" src={src} alt={t("สลิปออเดอร์ {0}", { 0: o.code })} />}
+    </>
   );
 }

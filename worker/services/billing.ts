@@ -95,3 +95,70 @@ export async function runDailyBilling(env: Env) {
   const collected = await collectFees(env);
   return { month: lastMonth, created, ...collected };
 }
+
+// ---------- อนุมัติ / ย้อนรายการเติม Token ----------
+/** ย้อนรายการเติมที่ผ่านอัตโนมัติได้ภายในกี่วัน */
+export const TOPUP_REVERSE_DAYS = 7;
+
+/**
+ * อนุมัติรายการเติมที่รอตรวจ (แอดมินกด หรือสลิปผ่านอัตโนมัติ)
+ * เปลี่ยนสถานะก่อน แล้วเติม token เฉพาะเมื่อเปลี่ยนสำเร็จ (กันเติมซ้ำ) จากนั้นหักบิลค้างทันที
+ */
+export async function approveTopup(env: Env, id: string, note: string) {
+  const t = await env.DB.prepare("SELECT id, shop_id, amount FROM token_topups WHERE id = ? AND status = 'pending'").bind(id).first<{
+    id: string;
+    shop_id: string;
+    amount: number;
+  }>();
+  if (!t) return null;
+  const at = now();
+  const r = await env.DB.batch([
+    env.DB.prepare("UPDATE token_topups SET status = 'approved', decided_at = ? WHERE id = ? AND status = 'pending'").bind(at, id),
+    env.DB.prepare("UPDATE shops SET token_balance = token_balance + ? WHERE id = ? AND changes() = 1").bind(t.amount, t.shop_id),
+    env.DB.prepare("INSERT INTO token_ledger (id, shop_id, delta, kind, note, ref, created_at) SELECT ?, ?, ?, 'topup', ?, ?, ? WHERE changes() = 1").bind(
+      newId(),
+      t.shop_id,
+      t.amount,
+      note,
+      id,
+      at
+    ),
+  ]);
+  if (!r[0].meta.changes) return null;
+  const fees = await collectFees(env, t.shop_id);
+  return { amount: t.amount, shop_id: t.shop_id, fees_paid: fees.paid };
+}
+
+/**
+ * ย้อนรายการเติมที่ผ่านอัตโนมัติ (แอดมินตรวจแล้วเงินไม่เข้า): ไม่ผ่าน + หัก token คืน
+ * ยอดอาจติดลบได้ถ้าร้านใช้ไปแล้ว — ติดลบ = ร้านค้างแพลตฟอร์ม เติมครั้งต่อไปจะหักคืน
+ */
+export async function reverseAutoTopup(env: Env, id: string, note: string) {
+  const t = await env.DB.prepare("SELECT id, shop_id, amount, check_result, decided_at FROM token_topups WHERE id = ? AND status = 'approved'")
+    .bind(id)
+    .first<{ id: string; shop_id: string; amount: number; check_result: string | null; decided_at: number | null }>();
+  if (!t) return null;
+  const auto = (() => {
+    try {
+      return JSON.parse(t.check_result ?? "{}").auto_passed === true;
+    } catch {
+      return false;
+    }
+  })();
+  if (!auto || now() - (t.decided_at ?? 0) > TOPUP_REVERSE_DAYS * 86400) return null;
+  const at = now();
+  const r = await env.DB.batch([
+    env.DB.prepare("UPDATE token_topups SET status = 'rejected', admin_note = ?, decided_at = ? WHERE id = ? AND status = 'approved'").bind(note, at, id),
+    env.DB.prepare("UPDATE shops SET token_balance = token_balance - ? WHERE id = ? AND changes() = 1").bind(t.amount, t.shop_id),
+    env.DB.prepare("INSERT INTO token_ledger (id, shop_id, delta, kind, note, ref, created_at) SELECT ?, ?, ?, 'topup', ?, ?, ? WHERE changes() = 1").bind(
+      newId(),
+      t.shop_id,
+      -t.amount,
+      `ยกเลิกเติม Token: ${note}`,
+      id,
+      at
+    ),
+  ]);
+  if (!r[0].meta.changes) return null;
+  return { amount: t.amount, shop_id: t.shop_id };
+}

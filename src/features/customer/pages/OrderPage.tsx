@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
 import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
-import { compressSlip, readSlipQr, SLIP_QR_HELP } from "@/lib/image.ts";
+import { uploadSlip } from "@/lib/image.ts";
 import RefundBlock, { type CustomerRefund } from "@/features/customer/components/RefundBlock.tsx";
 import { ChatPanel } from "@/components/ChatPanel.tsx";
 import { DisputeConsent } from "@/components/DisputeConsent.tsx";
@@ -269,15 +269,7 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
     setError(null);
     setBusy(t("กำลังอ่านสลิป…"));
     try {
-      const qr = await readSlipQr(file);
-      if (!qr) throw new Error(SLIP_QR_HELP());
-      setBusy(t("กำลังส่งสลิป…"));
-      const form = new FormData();
-      form.append("file", await compressSlip(file));
-      form.append("qr", qr);
-      const res = await fetch(`/api/orders/${order.id}/slip`, { method: "POST", body: form, credentials: "same-origin" });
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(body.error ?? t("ส่งสลิปไม่สำเร็จ"));
+      await uploadSlip(`/orders/${order.id}/slip`, file);
       onDone();
     } catch (e: any) {
       setError(e.message);

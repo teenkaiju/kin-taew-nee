@@ -4,7 +4,7 @@ import type { AppEnv, Env } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { getSlip } from "../services/storage.ts";
 import { credit, debit, getSettings, isNumericSetting, saveSettings } from "../services/tokens.ts";
-import { collectFees, ensureFeesForMonth, runDailyBilling } from "../services/billing.ts";
+import { approveTopup, collectFees, ensureFeesForMonth, reverseAutoTopup, runDailyBilling, TOPUP_REVERSE_DAYS } from "../services/billing.ts";
 import { approveBanner, BANNER_DAYS, bannerSlotsUsed, rejectBanner } from "../services/ads.ts";
 import { scheduleOf } from "../lib/banner-slots.ts";
 import { notifyShopTeam } from "../services/staff.ts";
@@ -22,8 +22,12 @@ admin.get("/billing", async (c) => {
   const [topups, fees, banners, pendingBanners, searchAds, used] = await Promise.all([
     c.env.DB.prepare(
       `SELECT t.id, t.amount, t.status, t.check_result, t.created_at, t.slip_uploaded_at, s.name AS shop_name, s.id AS shop_id
-       FROM token_topups t JOIN shops s ON s.id = t.shop_id WHERE t.status = 'pending' ORDER BY t.slip_uploaded_at`
-    ).all(),
+       FROM token_topups t JOIN shops s ON s.id = t.shop_id
+       WHERE t.status = 'pending' OR (t.status = 'approved' AND t.decided_at > ? AND t.check_result LIKE '%"auto_passed":true%')
+       ORDER BY t.status = 'approved', CASE WHEN t.status = 'pending' THEN t.slip_uploaded_at ELSE -t.slip_uploaded_at END`
+    )
+      .bind(t - TOPUP_REVERSE_DAYS * 86400)
+      .all(),
     c.env.DB.prepare(
       `SELECT f.*, s.name AS shop_name, s.token_balance FROM platform_fees f JOIN shops s ON s.id = f.shop_id
        WHERE f.month = ? OR f.status IN ('unpaid','overdue') ORDER BY f.status = 'paid', f.month DESC, s.name`
@@ -93,25 +97,22 @@ admin.get("/topups/:id/slip", async (c) => {
 });
 
 admin.post("/topups/:id/approve", async (c) => {
-  const id = c.req.param("id");
-  const t = await c.env.DB.prepare("SELECT id, shop_id, amount FROM token_topups WHERE id = ? AND status = 'pending'").bind(id).first<{
-    id: string;
-    shop_id: string;
-    amount: number;
-  }>();
-  if (!t) return c.json({ error: "รายการนี้ไม่ได้รอตรวจแล้ว" }, 409);
-  // เปลี่ยนสถานะก่อน แล้วเติม token เฉพาะเมื่อเปลี่ยนสำเร็จ (กันกดอนุมัติซ้ำ)
-  const r = await c.env.DB.batch([
-    c.env.DB.prepare("UPDATE token_topups SET status = 'approved', decided_at = ? WHERE id = ? AND status = 'pending'").bind(now(), id),
-    c.env.DB.prepare("UPDATE shops SET token_balance = token_balance + ? WHERE id = ? AND changes() = 1").bind(t.amount, t.shop_id),
-    c.env.DB.prepare(
-      "INSERT INTO token_ledger (id, shop_id, delta, kind, note, ref, created_at) SELECT ?, ?, ?, 'topup', 'เติม Token (สลิปผ่าน)', ?, ? WHERE changes() = 1"
-    ).bind(crypto.randomUUID(), t.shop_id, t.amount, id, now()),
-  ]);
-  if (!r[0].meta.changes) return c.json({ error: "รายการนี้ไม่ได้รอตรวจแล้ว" }, 409);
-  // มีบิลค้าง → หักทันที
-  const fees = await collectFees(c.env, t.shop_id);
-  return c.json({ ok: true, fees_paid: fees.paid });
+  const r = await approveTopup(c.env, c.req.param("id"), "เติม Token (สลิปผ่าน)");
+  if (!r) return c.json({ error: "รายการนี้ไม่ได้รอตรวจแล้ว" }, 409);
+  return c.json({ ok: true, fees_paid: r.fees_paid });
+});
+
+// สลิปผ่านอัตโนมัติแต่แอดมินเช็กแล้วเงินไม่เข้า → ย้อน (หัก token คืน) ภายใน 7 วัน
+admin.post("/topups/:id/reverse", async (c) => {
+  const b = await c.req.json<{ note?: string }>().catch(() => ({}) as { note?: string });
+  const note =
+    String(b.note ?? "")
+      .trim()
+      .slice(0, 200) || "ตรวจแล้วไม่พบเงินเข้า";
+  const r = await reverseAutoTopup(c.env, c.req.param("id"), note);
+  if (!r) return c.json({ error: "ย้อนได้เฉพาะรายการที่ผ่านอัตโนมัติภายใน 7 วัน" }, 409);
+  c.set("audit", { target_type: "shop", target_id: r.shop_id, detail: `ย้อนเติม Token ${r.amount}: ${note}` });
+  return c.json({ ok: true });
 });
 
 admin.post("/topups/:id/reject", async (c) => {
