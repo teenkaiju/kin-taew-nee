@@ -24,7 +24,7 @@
   // เปิด R2 ใน dashboard แล้วค่อยเพิ่ม: "r2_buckets": [{ "binding": "SLIPS", "bucket_name": "kin-taew-nee-slips" }],
   "vars": {
     "APP_URL": "https://kin-taew-nee.kintaewnee.workers.dev",
-    "ADMIN_EMAILS": "teenkaiju21@gmail.com",
+    "ADMIN_EMAILS": "teenkaiju21@gmail.com,teenkaiju@gmail.com",
     "DEV_LOGIN": "false",
     // ปุ่ม "เข้าใช้แบบทดลอง" (ลูกค้าทดลอง/ร้านทดลอง แยกจากข้อมูลจริง) · ปิดด้วย "false" แล้ว deploy
     "DEMO_LOGIN": "false",
