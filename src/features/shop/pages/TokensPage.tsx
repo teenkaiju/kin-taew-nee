@@ -72,18 +72,20 @@ export default function TokensPage() {
   if (!data) return error ? <ErrorBox message={error} /> : <Loading />;
   const p = data.platform;
   return (
-    <div className="stack" style={{ gap: 20 }}>
-      <h1>{t("Token และโฆษณา")}</h1>
+    <div className="stack shop-tokens" style={{ gap: 20 }}>
+      <h1 style={{ fontSize: 26 }}>{t("Token และโฆษณา")}</h1>
       <ErrorBox message={error} />
       {data.fee_overdue && (
         <div className="card" style={{ borderColor: "var(--bad)", color: "var(--bad)" }} role="alert">
           {t("ค้างค่าแพลตฟอร์มเกินกำหนด ร้านถูกซ่อนจากหน้าแรกชั่วคราว — เติม Token แล้วระบบจะหักและแสดงร้านให้อัตโนมัติ")}
         </div>
       )}
-      <div className="board">
-        <section className="card stack">
-          <span className="small muted">{t("Token คงเหลือ (1 token = 1 บาท)")}</span>
-          <div style={{ fontSize: 34, fontWeight: 600 }}>{n(data.balance)}</div>
+      <div className="board shop-token-top">
+        <section className="card stack shop-balance">
+          <div className="shop-bal-head">
+            <span className="small muted">{t("Token คงเหลือ (1 token = 1 บาท)")}</span>
+            <div style={{ fontSize: 32, fontWeight: 600 }}>{n(data.balance)}</div>
+          </div>
           <Topup data={data} onDone={load} />
           <span className="small muted">{t("คืนเป็นเงินไม่ได้ · ไม่มีวันหมดอายุ")}</span>
         </section>
@@ -98,8 +100,8 @@ export default function TokensPage() {
             {p.next_at ? t(" / {0} ก่อนขึ้นขั้น {1} ({2}฿)", { 0: n(p.next_at - 1), 1: p.tier + 1, 2: n(p.next_fee!) }) : t(" (ขั้นสูงสุด)")}
           </span>
           {!p.first_month && p.next_at && (
-            <div style={{ height: 6, borderRadius: 3, background: "var(--line)" }} aria-hidden="true">
-              <div style={{ height: 6, borderRadius: 3, background: "var(--brand)", width: `${Math.min(100, (p.completed / (p.next_at - 1)) * 100)}%` }} />
+            <div style={{ height: 8, borderRadius: 4, background: "#f3f4f6" }} aria-hidden="true">
+              <div style={{ height: 8, borderRadius: 4, background: "var(--brand)", width: `${Math.min(100, (p.completed / (p.next_at - 1)) * 100)}%` }} />
             </div>
           )}
           <span className="small muted">{t("หักจาก Token วันที่ 1 ของเดือนถัดไป ถ้า Token ไม่พอมีเวลา 7 วัน")}</span>
@@ -118,33 +120,37 @@ export default function TokensPage() {
         </section>
       </div>
 
-      <h2>{t("โฆษณา")}</h2>
-      <div className="board">
-        <SearchAd data={data} onDone={load} onError={setError} />
-        <BannerAd data={data} onDone={load} onError={setError} />
-      </div>
+      <section className="card stack shop-ads">
+        <h2>{t("โฆษณา")}</h2>
+        <div className="shop-ads-grid">
+          <SearchAd data={data} onDone={load} onError={setError} />
+          <BannerAd data={data} onDone={load} onError={setError} />
+        </div>
+      </section>
 
-      <section className="card stack">
-        <h2>{t("ความเคลื่อนไหว Token")}</h2>
+      <section className="stack" style={{ gap: 8 }}>
+        <h2 className="shop-h2">{t("ความเคลื่อนไหว Token")}</h2>
         {data.ledger.length === 0 ? (
           <span className="small muted">{t("ยังไม่มีรายการ")}</span>
         ) : (
-          <table className="tbl">
-            <tbody>
-              {data.ledger.map((l, i) => (
-                <tr key={i}>
-                  <td className="muted" style={{ width: 120 }}>
-                    {when(l.created_at)}
-                  </td>
-                  <td>{l.note}</td>
-                  <td style={{ textAlign: "right", fontWeight: 600, color: l.delta > 0 ? "var(--ok)" : undefined }}>
-                    {l.delta > 0 ? "+" : "−"}
-                    {n(Math.abs(l.delta))}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="shop-table shop-ledger">
+            <table className="tbl">
+              <tbody>
+                {data.ledger.map((l, i) => (
+                  <tr key={i}>
+                    <td className="muted" style={{ width: 120 }}>
+                      {when(l.created_at)}
+                    </td>
+                    <td>{l.note}</td>
+                    <td style={{ textAlign: "right", fontWeight: 600, color: l.delta > 0 ? "#166534" : "#991b1b" }}>
+                      {l.delta > 0 ? "+" : "−"}
+                      {n(Math.abs(l.delta))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </div>
@@ -217,15 +223,11 @@ function Topup({ data, onDone }: { data: Data; onDone: () => void }) {
           {t("เติม")} {n(waiting.amount)} {t("รอแอดมินตรวจสลิป")}
         </span>
       )}
-      <div className="row" style={{ gap: 6 }}>
+      <div className="shop-presets">
         {[100, 300, 500, 1000].map((v) => (
-          <button
-            key={v}
-            className={`btn sm${amount === String(v) ? " primary" : ""}`}
-            aria-pressed={amount === String(v)}
-            onClick={() => setAmount(String(v))}
-          >
-            {n(v)}
+          <button key={v} className={amount === String(v) ? "on" : ""} aria-pressed={amount === String(v)} onClick={() => setAmount(String(v))}>
+            <strong>{n(v)}</strong>
+            <span>{n(v)}฿</span>
           </button>
         ))}
       </div>
@@ -266,8 +268,8 @@ function SearchAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
     }
   }
   return (
-    <section className="card stack">
-      <h3 style={{ margin: 0 }}>{t("ขึ้นอันดับต้นในหน้าแรกและการค้นหา")}</h3>
+    <section className="shop-ad">
+      <h3>{t("ขึ้นอันดับต้นในหน้าแรกและการค้นหา")}</h3>
       <span className="small muted">
         {t("หักตามคลิกจริง ·")} {data.ads.cpc_price} {t("token ต่อคลิก (1 คนนับวันละครั้ง)")}
       </span>
@@ -279,7 +281,7 @@ function SearchAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
       <span className="small">
         {t("วันนี้:")} {n(s.today_clicks)} {t("คลิก · ใช้ไป")} {n(s.today_spent)} token
       </span>
-      <button className={`btn ${s.active ? "" : "primary"}`} onClick={() => save(!s.active)}>
+      <button className={`btn ${s.active ? "shop-ad-on" : "primary"}`} onClick={() => save(!s.active)}>
         {s.active ? t("กำลังแสดง · กดเพื่อหยุด") : t("เริ่มโฆษณา")}
       </button>
       {s.active && budget !== String(s.daily_budget) && (
@@ -311,8 +313,8 @@ function BannerAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
     }
   }
   return (
-    <section className="card stack">
-      <h3 style={{ margin: 0 }}>{t("แบนเนอร์หน้าแรก")}</h3>
+    <section className="shop-ad">
+      <h3>{t("แบนเนอร์หน้าแรก")}</h3>
       <span className="small muted">
         {t("เหมาจ่าย")} {b.days} {t("วัน ·")} {n(b.price)} {t("token · ว่าง")} {free} {t("จาก")} {b.slots} {t("ช่อง")}
       </span>
@@ -347,7 +349,7 @@ function BannerAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
               if (f) crop.pick(f);
             }}
           />
-          <button className="btn primary" disabled={busy || free <= 0 || data.balance < b.price} onClick={() => fileRef.current?.click()}>
+          <button className="btn shop-ad-book" disabled={busy || free <= 0 || data.balance < b.price} onClick={() => fileRef.current?.click()}>
             {busy
               ? t("กำลังจอง…")
               : free <= 0
