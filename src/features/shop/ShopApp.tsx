@@ -1,11 +1,8 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { usePolling } from "@/lib/polling.ts";
-import { useNarrow } from "@/lib/use-narrow.ts";
 import { api } from "@/lib/api.ts";
-import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
-import { LangSwitch } from "@/components/LangSwitch.tsx";
 import RegisterPage from "./pages/RegisterPage.tsx";
 import OrdersPage from "./pages/OrdersPage.tsx";
 import MenuPage from "./pages/MenuPage.tsx";
@@ -25,9 +22,8 @@ import PendingPage from "./pages/PendingPage.tsx";
 import DeliveriesPage from "./pages/DeliveriesPage.tsx";
 import TableQrPage from "./pages/TableQrPage.tsx";
 import { SoldOutQuick } from "./components/SoldOutQuick.tsx";
-import { ShopLayout } from "./ShopLayout.tsx";
+import { ShopLayout, type NavGroup, type NavItem } from "./ShopLayout.tsx";
 import { ShopChoose, ShopLogin } from "@/features/auth/ShopEntry.tsx";
-import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { Hours } from "@shared/hours.ts";
 
@@ -71,135 +67,67 @@ export type MyShop = {
   payshop_has_qr?: boolean;
 };
 
-export const NAV = [
-  ["/shop", "ออเดอร์"],
-  ["/shop/chat", "แชท"],
-  ["/shop/menu", "เมนูและวัตถุดิบ"],
-  ["/shop/promos", "ส่งเสริมการขาย"],
-  ["/shop/discounts", "โค้ดส่วนลด"],
-  ["/shop/report", "รายงานยอดขาย"],
-  ["/shop/reviews", "รีวิว"],
-  ["/shop/refunds", "คืนเงิน"],
-  ["/shop/tokens", "Token และโฆษณา"],
-  ["/shop/staff", "พนักงาน"],
-  ["/shop/settings", "ตั้งค่าร้าน"],
-] as const;
+/** เมนูเจ้าของร้าน: ปุ่มออเดอร์บนสุด + 4 กลุ่ม (แคนวาส ShopV2) */
+export const HOME: NavItem = ["/shop", "ออเดอร์", "orders"];
+export const OWNER_GROUPS: readonly NavGroup[] = [
+  {
+    id: "cust",
+    label: "ลูกค้า",
+    icon: "people",
+    items: [
+      ["/shop/chat", "แชท"],
+      ["/shop/refunds", "คืนเงินลูกค้า"],
+      ["/shop/reviews", "รีวิว"],
+    ],
+  },
+  {
+    id: "sell",
+    label: "เมนูและการขาย",
+    icon: "bowl",
+    items: [
+      ["/shop/menu", "เมนูและวัตถุดิบ"],
+      ["/shop/promos", "ส่งเสริมการขาย"],
+      ["/shop/discounts", "โค้ดส่วนลด"],
+    ],
+  },
+  {
+    id: "money",
+    label: "ยอดขายและโฆษณา",
+    icon: "chart",
+    items: [
+      ["/shop/report", "รายงานยอดขาย"],
+      ["/shop/tokens", "Token และโฆษณา"],
+    ],
+  },
+  {
+    id: "shop",
+    label: "ร้านของฉัน",
+    icon: "sliders",
+    items: [
+      ["/shop/staff", "พนักงานและรหัสเชิญ"],
+      ["/shop/settings", "ตั้งค่าร้าน"],
+      ["/shop/tables", "พิมพ์ QR โต๊ะ"],
+    ],
+  },
+];
 
 /** บทบาทในร้าน (help = แอดมินในโหมดช่วยแก้) */
 export type ShopRole = "owner" | "front" | "delivery" | "help";
 
 /** พนักงานหน้าร้าน/ครัว: ออเดอร์ แชท ของหมด */
-const FRONT_NAV = [
-  ["/shop", "ออเดอร์"],
-  ["/shop/chat", "แชท"],
-  ["/shop/menu", "ของหมด"],
-  ["/shop/more", "เพิ่มเติม"],
-] as const;
+const FRONT_ITEMS: readonly NavItem[] = [
+  ["/shop/chat", "แชท", "chat"],
+  ["/shop/menu", "ของหมด", "bowl"],
+];
+const FRONT_TABS: readonly NavItem[] = [HOME, ...FRONT_ITEMS, ["/shop/more", "เพิ่มเติม", "dots"]];
 /** พนักงานส่ง: เฉพาะงานที่มอบให้ */
-const DELIVERY_NAV = [
-  ["/shop/deliveries", "งานส่งของฉัน"],
-  ["/shop/more", "เพิ่มเติม"],
-] as const;
+const DELIVERY_HOME: NavItem = ["/shop/deliveries", "งานส่งของฉัน", "bike"];
+const DELIVERY_TABS: readonly NavItem[] = [DELIVERY_HOME, ["/shop/more", "เพิ่มเติม", "dots"]];
 
 /** แถบล่างบนมือถือ 4 ปุ่ม (หน้าอื่นอยู่ใน "เพิ่มเติม") */
-const MOBILE_TABS = [
-  ["/shop", "ออเดอร์"],
-  ["/shop/chat", "แชท"],
-  ["/shop/menu", "เมนู"],
-  ["/shop/more", "เพิ่มเติม"],
-] as const;
+const MOBILE_TABS: readonly NavItem[] = [HOME, ["/shop/chat", "แชท", "chat"], ["/shop/menu", "เมนู", "bowl"], ["/shop/more", "เพิ่มเติม", "dots"]];
 
 type Badges = Record<string, number>;
-
-export function DeskLayout({
-  title,
-  sub,
-  nav,
-  path,
-  children,
-  mobileTabs,
-  badges,
-  lang,
-}: {
-  title: string;
-  sub: string;
-  nav: readonly (readonly [string, string])[];
-  path: string;
-  children: ReactNode;
-  mobileTabs?: readonly (readonly [string, string])[];
-  badges?: Badges;
-  /** ปุ่มสลับภาษาท้ายแถบซ้าย (เว็บแอดมิน) */
-  lang?: boolean;
-}) {
-  const narrow = useNarrow();
-  const { me, reload } = useSession();
-  if (me?.user?.is_demo)
-    children = (
-      <>
-        <div className="notice demo-notice" style={{ marginBottom: 12 }}>
-          {me.demo_admin
-            ? t("แอดมินทดลอง: เห็นเฉพาะข้อมูลชุดทดลอง และดูได้อย่างเดียว")
-            : me.shop?.id.startsWith("demo-shop-")
-              ? t("ร้านตัวอย่าง (เข้าแบบทดสอบ): รับออเดอร์และเปิดปิดร้านได้ แก้ข้อมูลร้านไม่ได้")
-              : t("ร้านทดลอง: ออเดอร์ในโหมดนี้ไม่ใช่ของจริง และไม่ปนกับร้านจริง")}{" "}
-          <Link href="/account">{t("ออกจากโหมดทดลอง")}</Link>
-        </div>
-        {children}
-      </>
-    );
-  const badge = (href: string) => (badges?.[href] ? <span className="unread">{badges[href]}</span> : null);
-  if (narrow && mobileTabs) {
-    const inMore = !mobileTabs.some(([h]) => h === path) && path !== "/shop/more";
-    return (
-      <div className="shop-mobile">
-        <header className="shop-mobile-head">
-          <Link href="/" className="brand">
-            {t("กินแถวนี้")}
-          </Link>
-          <span className="sub">{sub}</span>
-        </header>
-        <main className="desk-main">{children}</main>
-        <nav className="tabbar shop-tabbar" aria-label={title}>
-          {mobileTabs.map(([href, label]) => {
-            const on = path === href || (href === "/shop/more" && inMore);
-            return (
-              <Link key={href} href={href} className={on ? "active" : ""} aria-current={on ? "page" : undefined}>
-                {t(label)}
-                {badge(href)}
-              </Link>
-            );
-          })}
-        </nav>
-      </div>
-    );
-  }
-  return (
-    <div className="desk">
-      <nav className="desk-nav" aria-label={title}>
-        <Link href="/" className="brand">
-          {t("กินแถวนี้")}
-        </Link>
-        <span className="sub">{sub}</span>
-        {nav.map(([href, label]) => (
-          <Link key={href} href={href} className={path === href ? "active" : ""} aria-current={path === href ? "page" : undefined}>
-            {t(label)}
-            {badge(href)}
-          </Link>
-        ))}
-        {lang && (
-          <div className="desk-lang">
-            <span>{t("ภาษา · Language")}</span>
-            <LangSwitch />
-          </div>
-        )}
-        <button className="desk-logout" onClick={() => logoutTo(reload, path.startsWith("/admin") ? "/admin" : "/shop")}>
-          {t("ออกจากระบบ")}
-        </button>
-      </nav>
-      <main className="desk-main">{children}</main>
-    </div>
-  );
-}
 
 export default function ShopApp({ path }: { path: string }) {
   const { me, reload } = useSession();
@@ -211,9 +139,10 @@ export default function ShopApp({ path }: { path: string }) {
   const approved = shop?.status === "approved";
   const loadBadges = useCallback(async () => {
     try {
-      const r = await api<{ new_orders: number; chat_unread: number; support_unread?: number }>("/shop/badges");
+      const r = await api<{ new_orders: number; chat_unread: number; support_unread?: number; refunds_pending?: number }>("/shop/badges");
       const sup = r.support_unread ?? 0;
-      setBadges({ "/shop": r.new_orders, "/shop/chat": r.chat_unread + sup, "/shop/support": sup, "/shop/more": sup });
+      const ref = r.refunds_pending ?? 0;
+      setBadges({ "/shop": r.new_orders, "/shop/chat": r.chat_unread + sup, "/shop/support": sup, "/shop/refunds": ref, "/shop/more": sup + ref });
     } catch {}
   }, []);
   const wantBadges = approved && role !== "delivery";
@@ -257,25 +186,34 @@ export default function ShopApp({ path }: { path: string }) {
       />
     );
 
-  const sub = t("ร้านค้า · {0}", { 0: shop.name });
   const leave = async () => {
     await load();
     await reload();
   };
   if (role === "delivery")
     return (
-      <ShopLayout support={null} sub={t("{0} · พนักงานส่ง", { 0: shop.name })} nav={DELIVERY_NAV} path={path} mobileTabs={DELIVERY_NAV}>
+      <ShopLayout shop={shop} role={role} path={path} home={DELIVERY_HOME} mobileTabs={DELIVERY_TABS} support={null}>
         {path === "/shop/more" ? <MorePage role={role} shopName={shop.name} onLeft={leave} /> : <DeliveriesPage />}
       </ShopLayout>
     );
   if (role === "front")
     return (
-      <ShopLayout support={null} sub={t("{0} · หน้าร้าน/ครัว", { 0: shop.name })} nav={FRONT_NAV} path={path} mobileTabs={FRONT_NAV} badges={badges}>
+      <ShopLayout
+        shop={shop}
+        role={role}
+        path={path}
+        home={HOME}
+        items={FRONT_ITEMS}
+        mobileTabs={FRONT_TABS}
+        badges={badges}
+        support={null}
+        onShopChange={setShop}
+      >
         {path === "/shop/chat" ? (
           <ChatPage owner={false} />
         ) : path === "/shop/menu" ? (
           <div className="stack" style={{ gap: 12, maxWidth: 720 }}>
-            <h1 style={{ fontSize: 26 }}>{t("ของหมด")}</h1>
+            <h1>{t("ของหมด")}</h1>
             <p className="small muted" style={{ margin: 0 }}>
               {t("กดเมนูหรือวัตถุดิบที่หมด ลูกค้าจะสั่งไม่ได้จนกว่าจะกดเปิดขายอีกครั้ง · แก้เมนูและราคาได้เฉพาะเจ้าของร้าน")}
             </p>
@@ -289,13 +227,13 @@ export default function ShopApp({ path }: { path: string }) {
       </ShopLayout>
     );
   if (shop.status !== "approved") {
-    const pendingNav = [
-      ["/shop", "สถานะการสมัคร"],
-      ["/shop/menu", "เมนูและวัตถุดิบ"],
-      ["/shop/settings", "ข้อมูลร้าน"],
-    ] as const;
+    const pendingHome: NavItem = ["/shop", "สถานะการสมัคร", "orders"];
+    const pendingItems: readonly NavItem[] = [
+      ["/shop/menu", "เมนูและวัตถุดิบ", "bowl"],
+      ["/shop/settings", "ข้อมูลร้าน", "sliders"],
+    ];
     return (
-      <ShopLayout sub={t("ร้านค้า · ใบสมัคร")} nav={pendingNav} path={path} mobileTabs={pendingNav}>
+      <ShopLayout shop={shop} role="pending" path={path} home={pendingHome} items={pendingItems} mobileTabs={[pendingHome, ...pendingItems]}>
         {path === "/shop/settings" ? (
           <SettingsPage shop={shop} onSaved={setShop} />
         ) : path === "/shop/support" ? (
@@ -310,13 +248,13 @@ export default function ShopApp({ path }: { path: string }) {
   }
 
   return (
-    <ShopLayout sub={sub} nav={NAV} path={path} mobileTabs={MOBILE_TABS} badges={badges}>
+    <ShopLayout shop={shop} role={role} path={path} home={HOME} groups={OWNER_GROUPS} mobileTabs={MOBILE_TABS} badges={badges} onShopChange={setShop}>
       {path === "/shop/menu" ? (
         <MenuPage />
       ) : path === "/shop/chat" ? (
         <ChatPage owner />
       ) : path === "/shop/more" ? (
-        <MorePage role={role} shopName={shop.name} onLeft={leave} />
+        <MorePage role={role} shopName={shop.name} onLeft={leave} badges={badges} />
       ) : path === "/shop/refunds" ? (
         <RefundsPage />
       ) : path === "/shop/report" ? (

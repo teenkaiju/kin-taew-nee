@@ -405,10 +405,13 @@ shop.get("/badges", async (c) => {
   )
     .bind(s.id, now() - 26 * 3600)
     .first<{ new_orders: number; chat_unread: number }>();
+  const staff = isStaffOnly(c);
   return c.json({
     new_orders: r?.new_orders ?? 0,
     chat_unread: r?.chat_unread ?? 0,
-    support_unread: isStaffOnly(c) ? 0 : await supportUnreadForShop(c.env, s.id),
+    support_unread: staff ? 0 : await supportUnreadForShop(c.env, s.id),
+    // ตัวเลขบนเมนู "คืนเงินลูกค้า" (ใช้ค่าที่แคชไว้กับหน้าออเดอร์ ไม่เพิ่มคิวรีทุก 15 วินาที)
+    refunds_pending: staff ? 0 : (await shopSlowStats(c.env, s.id)).refunds_pending,
   });
 });
 

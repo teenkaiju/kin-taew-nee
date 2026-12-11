@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, baht, METHOD_TH, STATUS_TH } from "@/lib/api.ts";
+import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { Link } from "@/app/router.tsx";
 import type { MyShop, ShopRole } from "@/features/shop/ShopApp.tsx";
@@ -9,14 +9,14 @@ import { chime, soundReady, unlockSound } from "@/lib/push.ts";
 import { usePolling } from "@/lib/polling.ts";
 import { useNarrow } from "@/lib/use-narrow.ts";
 import { SoldOutQuick } from "@/features/shop/components/SoldOutQuick.tsx";
-import { OrderCard, orderClockStart, useNow, type ShopOrder } from "@/features/shop/components/OrderCard.tsx";
+import { OrderCard, orderClockStart, STALE_SLIP_SEC, useNow, type ShopOrder } from "@/features/shop/components/OrderCard.tsx";
+import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
+import { Glyph } from "@/features/shop/icons.tsx";
+import { toggleShopOpen } from "@/features/shop/ShopLayout.tsx";
 import { t } from "@/lib/i18n.ts";
 import { WalkinPanel, type Walkin } from "@/features/shop/components/WalkinPanel.tsx";
 import { BumpCount, reducedMotion, toast } from "@/lib/motion.tsx";
 import { currentSlot, fmtMinute } from "@shared/hours.ts";
-
-/** สลิปค้างตรวจนานเท่านี้ (วินาที) ขึ้นแถบเตือน */
-const STALE_SLIP_SEC = 5 * 60;
 
 /** พนักงานได้ยอดเงิน/ค่าแพลตฟอร์มเป็น null */
 type Stats = {
@@ -29,6 +29,7 @@ type Stats = {
 
 const ACTIVE_LATER = ["ready", "delivering", "delivered", "served"];
 type ColKey = "new" | "cooking" | "ready" | "done";
+type MethodFilter = "all" | "pickup" | "delivery" | "dinein";
 
 /** หน้าออเดอร์ = แดชบอร์ด: ตัวเลขสรุป + คอลัมน์ตามขั้นตอน (มือถือเป็นแท็บ) */
 export default function OrdersPage({ shop, onShopChange, role = "owner" }: { shop: MyShop; onShopChange: (s: MyShop) => void; role?: ShopRole }) {
@@ -49,6 +50,7 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
   const [chatFor, setChatFor] = useState<string | null>(() => new URLSearchParams(location.search).get("chat"));
   const [soundOn, setSoundOn] = useState(soundReady());
   const [tab, setTab] = useState<ColKey>("new");
+  const [method, setMethod] = useState<MethodFilter>("all");
   const narrow = useNarrow();
   const nowS = useNow();
 
@@ -115,32 +117,35 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
     }
   }
 
-  async function toggleOpen() {
-    try {
-      const r = await api<{ shop: MyShop }>("/shop", { method: "PATCH", json: { is_open: !shop.is_open } });
-      onShopChange(r.shop);
-    } catch (e: any) {
-      setError(e.message);
-    }
-  }
+  const toggleOpen = () => toggleShopOpen(shop, onShopChange);
 
-  const list = orders ?? [];
-  const cols: { key: ColKey; title: string; list: ShopOrder[] }[] = [
-    { key: "new", title: t("ใหม่ · รอตรวจสลิป"), list: list.filter((o) => o.status === "slip_review") },
-    { key: "cooking", title: t("กำลังทำ"), list: list.filter((o) => o.status === "preparing") },
-    { key: "ready", title: t("พร้อม / กำลังส่ง"), list: list.filter((o) => ACTIVE_LATER.includes(o.status)) },
+  const all = orders ?? [];
+  // ตัวเลขสรุปนับทุกวิธีรับ · บอร์ดกรองตามชิปวิธีรับ และเรียงจากรอนานสุดก่อน
+  const list = (method === "all" ? all : all.filter((o) => o.method === method)).slice().sort((a, b) => orderClockStart(a) - orderClockStart(b));
+  const cols: { key: ColKey; title: string; empty: string; list: ShopOrder[] }[] = [
+    { key: "new", title: t("ใหม่ · รอตรวจสลิป"), empty: t("ออเดอร์ใหม่จะขึ้นที่นี่พร้อมเสียงเตือน"), list: list.filter((o) => o.status === "slip_review") },
+    {
+      key: "cooking",
+      title: t("กำลังทำ"),
+      empty: t('กด "รับออเดอร์ · เริ่มทำ" แล้วออเดอร์จะย้ายมาที่นี่'),
+      list: list.filter((o) => o.status === "preparing"),
+    },
+    { key: "ready", title: t("พร้อม / กำลังส่ง"), empty: t("ยังไม่มีออเดอร์ที่ทำเสร็จ"), list: list.filter((o) => ACTIVE_LATER.includes(o.status)) },
   ];
-  const done = list.filter((o) => ["completed", "rejected"].includes(o.status)).reverse();
+  const newAll = all.filter((o) => o.status === "slip_review");
+  const cookAll = all.filter((o) => o.status === "preparing");
+  const done = all.filter((o) => ["completed", "rejected"].includes(o.status)).sort((a, b) => b.updated_at - a.updated_at);
   const walkinWaiting = walkins.filter((w) => w.status === "waiting").length;
-  const waiting = cols[0].list.length + cols[1].list.length + walkinWaiting;
+  const waiting = newAll.length + cookAll.length + walkinWaiting;
   // รอนานสุด: นับทั้งออเดอร์ที่รอตรวจสลิปและที่กำลังทำ (สลิปค้าง = ลูกค้ารออยู่เหมือนกัน)
-  const oldest = [...cols[0].list, ...cols[1].list].reduce<ShopOrder | null>((a, o) => (!a || orderClockStart(o) < orderClockStart(a) ? o : a), null);
+  const oldest = [...newAll, ...cookAll].reduce<ShopOrder | null>((a, o) => (!a || orderClockStart(o) < orderClockStart(a) ? o : a), null);
   // สลิปค้างตรวจเกิน 5 นาที → แถบเตือนด้านบน
-  const staleSlips = cols[0].list.filter((o) => nowS - orderClockStart(o) >= STALE_SLIP_SEC);
+  const staleSlips = newAll.filter((o) => nowS - orderClockStart(o) >= STALE_SLIP_SEC);
   const staleMin = staleSlips.length ? Math.floor((nowS - Math.min(...staleSlips.map(orderClockStart))) / 60) : 0;
   const oldestMin = oldest ? Math.max(0, Math.floor((nowS - orderClockStart(oldest)) / 60)) : null;
   const slot = shop.hours?.auto ? currentSlot(shop.hours, nowS) : null;
   const closeAt = slot ? fmtMinute(slot[1] % 1440) : null;
+  const paused = !!shop.hours?.auto && shop.closed_until > nowS;
   const avgMin = shop.queue_minutes_auto ?? null;
 
   const card = (o: ShopOrder) => (
@@ -162,157 +167,200 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
     />
   );
 
+  async function notPaid(o: ShopOrder) {
+    const r = await shopAsk({
+      title: t("แจ้งแอดมินว่าไม่ได้รับเงิน #{0}?", { 0: o.code }),
+      body: t("ใช้เมื่อยืนยันเงินเข้าไปแล้ว แต่ภายหลังพบว่าเงินไม่เข้าบัญชีร้าน ทีมงานจะติดต่อกลับ"),
+      reason: { label: t("รายละเอียด (ถ้ามี)") },
+      ok: t("แจ้งแอดมิน"),
+    });
+    if (r) act(o.id, "not-paid", { note: r.reason });
+  }
+
   const doneList = (
-    <div className="stack shop-done" style={{ gap: 6 }}>
-      {done.length === 0 && <div className="small muted">{t("ยังไม่มี")}</div>}
-      {done.map((o) => (
-        <div key={o.id} className="row between small" style={{ gap: 8, borderBottom: "1px solid var(--line-soft)", paddingBottom: 6 }}>
-          <span>
-            #{o.code} · {METHOD_TH[o.method]} · {baht(o.total)}
-          </span>
-          <span className="row" style={{ gap: 6 }}>
-            <span className={`badge ${o.status === "completed" ? "ok" : "bad"}`}>{STATUS_TH[o.status]}</span>
-            {isOwner && o.paid_at && o.status === "completed" && (
-              <button
-                className="btn sm"
-                onClick={() => {
-                  const note = prompt(t("แจ้งแอดมินว่าไม่ได้รับเงินออเดอร์นี้? ใส่รายละเอียด (ถ้ามี)"), "");
-                  if (note !== null) act(o.id, "not-paid", { note });
-                }}
-              >
-                {t("ไม่ได้รับเงิน")}
-              </button>
-            )}
-          </span>
-        </div>
-      ))}
+    <div className="sv2-done">
+      {done.length === 0 ? (
+        <div className="sv2-empty">{t("ยังไม่มีออเดอร์ที่ปิดใน 6 ชม. ล่าสุด")}</div>
+      ) : (
+        <table className="sv2-tbl">
+          <thead>
+            <tr>
+              <th>{t("ออเดอร์")}</th>
+              <th>{t("ลูกค้า")}</th>
+              {!narrow && <th>{t("วิธีรับ")}</th>}
+              <th className="r">{t("ยอด")}</th>
+              <th>{t("สถานะ")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {done.map((o) => (
+              <tr key={o.id}>
+                <td>
+                  <strong>#{o.code}</strong>
+                </td>
+                <td>{o.customer_name}</td>
+                {!narrow && (
+                  <td>
+                    <span className="sv2-pill gray">{METHOD_TH[o.method]}</span>
+                  </td>
+                )}
+                <td className="r">{baht(o.total)}</td>
+                <td>
+                  <span className="row wrap" style={{ gap: 6 }}>
+                    <span className={`sv2-pill ${o.status === "completed" ? "ok" : "gray"}`}>
+                      {STATUS_TH[o.status]} {timeTH(o.updated_at)}
+                    </span>
+                    {isOwner && o.paid_at && o.status === "completed" && (
+                      <button className="sv2-btn sm" onClick={() => notPaid(o)}>
+                        {t("ไม่ได้รับเงิน")}
+                      </button>
+                    )}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 
+  const chips: [MethodFilter, string][] = [
+    ["all", t("ทั้งหมด")],
+    ["pickup", t("รับที่ร้าน")],
+    ["delivery", t("ร้านส่ง")],
+    ["dinein", t("กินที่ร้าน")],
+  ];
+  const kpi = (label: string, value: string, sub: string, icon: string, hot = false) => (
+    <div className={`sv2-kpi${hot ? " hot" : ""}`}>
+      <div className="top">
+        <span className="lbl">{label}</span>
+        <span className="ic">
+          <Glyph name={icon} />
+        </span>
+      </div>
+      <span className="v">{value}</span>
+      <span className="sub">{sub}</span>
+    </div>
+  );
+  const over = oldestMin != null && (oldest?.status === "slip_review" ? oldestMin * 60 >= STALE_SLIP_SEC : oldestMin > shop.prep_minutes);
+
   return (
     <>
-      <div className="row between wrap shop-head">
-        <h1 style={{ fontSize: 26 }}>{narrow ? t("ออเดอร์") : t("ออเดอร์วันนี้")}</h1>
-        <div className="row wrap" style={{ gap: 10 }}>
-          {narrow && isOwner ? (
-            <button className={`shop-open-btn${shop.is_open ? "" : " off"}`} aria-pressed={!!shop.is_open} onClick={toggleOpen}>
-              {shop.is_open ? t("● เปิดรับ") : t("● ปิดอยู่")}
+      <header className="sv2-head">
+        <div className="txt">
+          <h1>{t("ออเดอร์")}</h1>
+          <p>
+            {t("วันนี้ {n} ออเดอร์", { n: stats?.today ?? 0 })}
+            {shop.hours?.auto
+              ? paused
+                ? ` · ${t("ปิดชั่วคราวถึงหมดรอบนี้")}`
+                : closeAt
+                  ? ` · ${t("รับใหม่ได้จนถึง {0} แล้วปิดอัตโนมัติ", { 0: closeAt })}`
+                  : ` · ${t("เปิด-ปิดตามเวลาอัตโนมัติ")}`
+              : ""}
+          </p>
+        </div>
+        <div className="sv2-head-right">
+          <button
+            className="sv2-btn"
+            aria-pressed={soundOn}
+            onClick={() => {
+              unlockSound();
+              chime(1);
+              setSoundOn(true);
+            }}
+          >
+            <Glyph name={soundOn ? "sound" : "mute"} size={18} />
+            {soundOn ? t("เสียงเตือน: เปิด") : t("แตะเพื่อเปิดเสียงเตือน")}
+          </button>
+          {isOwner && !narrow && shop.is_open ? (
+            <button className="sv2-btn" onClick={toggleOpen}>
+              <Glyph name="clock" size={18} />
+              {shop.hours?.auto ? t("ปิดรับชั่วคราวถึงหมดรอบนี้") : t("ปิดรับชั่วคราว")}
             </button>
-          ) : (
-            <>
-              <span key={String(!!shop.is_open)} className={`shop-pill an-fade${shop.is_open ? "" : " off"}`} role="status">
-                {shop.is_open ? (closeAt ? t("เปิดรับออเดอร์ · ถึง {0}", { 0: closeAt }) : t("เปิดรับออเดอร์")) : t("ปิดรับออเดอร์")}
-              </span>
-              {isOwner && (
-                <button className="btn shop-head-btn" onClick={toggleOpen}>
-                  {shop.is_open ? t("ปิดชั่วคราว") : t("เปิดรับออเดอร์")}
-                </button>
-              )}
-            </>
+          ) : null}
+        </div>
+      </header>
+      {!shop.is_open && (
+        <div className="sv2-note grey an-down">
+          <Glyph name="lock" />
+          <span>{t("ร้านปิดรับออเดอร์อยู่ ลูกค้าเห็นร้านแต่สั่งไม่ได้ ออเดอร์ที่รับไว้แล้วยังทำต่อได้ตามปกติ")}</span>
+          {isOwner && (
+            <button className="sv2-btn primary" onClick={toggleOpen}>
+              {t("เปิดรับออเดอร์")}
+            </button>
           )}
         </div>
-      </div>
-      {shop.hours?.auto && !narrow && (
-        <span className="small muted" style={{ marginTop: -10 }}>
-          {shop.is_open || !(shop.closed_until > Date.now() / 1000) ? t("เปิด-ปิดตามเวลาอัตโนมัติ") : t("ปิดชั่วคราวถึงหมดรอบนี้")}
-        </span>
       )}
-      {!shop.is_open && <div className="notice an-down">{t("ร้านปิดอยู่ ลูกค้าเห็นร้านแต่สั่งไม่ได้ ออเดอร์ที่รับแล้วยังทำต่อได้")}</div>}
       <ErrorBox message={error} />
-      {!soundOn && (
-        <button
-          className="notice row shop-sound"
-          style={{ border: 0, cursor: "pointer", textAlign: "left", width: "100%" }}
-          onClick={() => {
-            unlockSound();
-            chime(1);
-            setSoundOn(true);
-          }}
-        >
-          {t("🔔 แตะที่นี่เพื่อเปิดเสียงแจ้งออเดอร์ใหม่ (เบราว์เซอร์ต้องให้แตะก่อน 1 ครั้ง)")}
-        </button>
-      )}
       {staleSlips.length > 0 && (
-        <button className="slip-alert" onClick={() => setTab("new")} aria-label={t("ดูออเดอร์ที่สลิปค้างตรวจ")}>
-          <span className="stack" style={{ gap: 0 }}>
-            <strong>{t("สลิปค้างตรวจ {0} ออเดอร์", { 0: staleSlips.length })}</strong>
-            <span className="small">{t("นานสุด {0} นาที · ลูกค้ากำลังรอ", { 0: staleMin })}</span>
+        <div className="sv2-note hot" role="alert">
+          <Glyph name="slip" />
+          <span>
+            <strong>{t("สลิปค้างตรวจ {0} ออเดอร์", { 0: staleSlips.length })}</strong> · {t("นานสุด {0} นาที · ลูกค้ากำลังรอ", { 0: staleMin })}
           </span>
-          <span className="go">{t("ตรวจเลย")}</span>
-        </button>
+          <button
+            className="sv2-btn primary"
+            onClick={() => {
+              setMethod("all");
+              setTab("new");
+              document.getElementById("col-new")?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+            }}
+          >
+            {t("ตรวจเลย")}
+          </button>
+        </div>
       )}
       <PushCard purpose={t("แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่")} compact />
-      <div className="stat-row dash-stats shop-stats">
-        <div className="stat tint">
-          {isOwner ? (
-            <>
-              <div className="lbl">{narrow ? t("ยอดวันนี้") : t("ยอดขายวันนี้")}</div>
-              <div className="v price">{baht(stats?.sales_today ?? 0)}</div>
-              <div className="sub">{t("{n} ออเดอร์", { n: stats?.today ?? 0 })}</div>
-            </>
-          ) : (
-            <>
-              <div className="lbl">{t("ออเดอร์วันนี้")}</div>
-              <div className="v price">{stats?.today ?? 0}</div>
-            </>
+      <div className="sv2-kpis">
+        {isOwner
+          ? kpi(narrow ? t("ยอดวันนี้") : t("ยอดขายวันนี้"), baht(stats?.sales_today ?? 0), t("{n} ออเดอร์", { n: stats?.today ?? 0 }), "coin")
+          : kpi(t("ออเดอร์วันนี้"), String(stats?.today ?? 0), t("นับทุกวิธีรับ"), "orders")}
+        {kpi(
+          t("กำลังรอ"),
+          String(waiting),
+          t("ใหม่ {0} · ในครัว {1}", { 0: newAll.length, 1: cookAll.length }) + (walkinWaiting ? t(" · หน้าร้าน {0}", { 0: walkinWaiting }) : ""),
+          "clock"
+        )}
+        {!narrow && kpi(t("เวลาทำเฉลี่ย"), t("{n} นาที", { n: avgMin ?? shop.prep_minutes }), avgMin != null ? t("7 วันล่าสุด") : t("ตามที่ร้านตั้ง"), "bowl")}
+        {kpi(
+          t("รอนานสุด"),
+          oldestMin == null ? "–" : narrow ? t("{n} น.", { n: oldestMin }) : t("{n} นาที", { n: oldestMin }),
+          oldest
+            ? `#${oldest.code} · ${
+                oldest.status === "slip_review" ? t("รอตรวจสลิป") : oldestMin! > shop.prep_minutes ? t("เกินเป้า") : t("เป้า {0} นาที", { 0: shop.prep_minutes })
+              }`
+            : t("ไม่มีออเดอร์ในครัว"),
+          "warn",
+          over
+        )}
+        {!narrow &&
+          isOwner &&
+          stats?.platform &&
+          kpi(
+            t("ค่าแพลตฟอร์มเดือนนี้"),
+            `${stats.platform.fee}฿`,
+            t("ขั้น {0} · สำเร็จ {1} ออเดอร์", { 0: stats.platform.tier, 1: stats?.month_completed ?? 0 }) +
+              (stats.platform.next_at ? t(" · อีก {0} ขึ้นขั้นถัดไป", { 0: stats.platform.next_at - (stats.month_completed ?? 0) }) : ""),
+            "tag"
           )}
-        </div>
-        <div className="stat soft">
-          <div className="lbl">{t("กำลังรอ")}</div>
-          <div className="v">{waiting}</div>
-          <div className="sub">
-            {t("ใหม่ {0} · ในครัว {1}", { 0: cols[0].list.length, 1: cols[1].list.length })}
-            {walkinWaiting ? t(" · หน้าร้าน {0}", { 0: walkinWaiting }) : ""}
-          </div>
-        </div>
-        {!narrow && (
-          <div className="stat">
-            <div className="lbl">{t("เวลาทำเฉลี่ย")}</div>
-            <div className="v">{t("{n} นาที", { n: avgMin ?? shop.prep_minutes })}</div>
-            <div className="sub">{avgMin != null ? t("7 วันล่าสุด") : t("ตามที่ร้านตั้ง")}</div>
-          </div>
-        )}
-        <div className={`stat${oldestMin != null && oldestMin > shop.prep_minutes ? " bad" : " alert"}`}>
-          <div className="lbl">{t("รอนานสุด")}</div>
-          <div className="v">{oldestMin == null ? "–" : narrow ? t("{n} น.", { n: oldestMin }) : t("{n} นาที", { n: oldestMin })}</div>
-          <div className="sub">
-            {oldest
-              ? `#${oldest.code} · ${
-                  oldest.status === "slip_review" ? t("รอตรวจสลิป") : oldestMin! > shop.prep_minutes ? t("เกินเป้า") : t("เป้า {0} นาที", { 0: shop.prep_minutes })
-                }`
-              : t("ไม่มีออเดอร์ในครัว")}
-          </div>
-        </div>
-        {!narrow && isOwner && stats?.platform && (
-          <div className="stat">
-            <div className="lbl">{t("ค่าแพลตฟอร์มเดือนนี้")}</div>
-            <div style={{ fontSize: 18, fontWeight: 600, paddingTop: 4 }}>{t("ขั้น {0} · {1}฿", { 0: stats.platform.tier, 1: stats.platform.fee })}</div>
-            <div className="sub">
-              {t("สำเร็จ {n} ออเดอร์", { n: stats?.month_completed ?? 0 })}
-              {stats.platform.next_at ? t(" · อีก {0} ขึ้นขั้นถัดไป", { 0: stats.platform.next_at - (stats.month_completed ?? 0) }) : ""}
-            </div>
-          </div>
-        )}
-        {!narrow && !!stats?.refunds_pending && (
-          <Link href="/shop/refunds" className="stat" style={{ borderColor: "var(--brand)", color: "var(--ink)" }}>
-            <div className="lbl">{t("ต้องโอนเงินคืน")}</div>
-            <div className="v price">{stats.refunds_pending}</div>
-          </Link>
-        )}
       </div>
-      {narrow && !!stats?.refunds_pending && (
-        <Link href="/shop/refunds" className="notice row between" style={{ color: "var(--ink)" }}>
-          <span>{t("ต้องโอนเงินคืน")}</span>
-          <strong className="price">{stats.refunds_pending}</strong>
-        </Link>
-      )}
-      <WalkinPanel walkins={walkins} onChange={load} />
-      {isOwner && <SoldOutQuick />}
+      <div className="sv2-filter">
+        <div className="sv2-chips" role="group" aria-label={t("วิธีรับ")}>
+          {chips.map(([k, label]) => (
+            <button key={k} aria-pressed={method === k} onClick={() => setMethod(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {!narrow && <span className="small muted">{t("เรียงจากรอนานสุดก่อน · อัปเดตเองทุก 5 วินาที")}</span>}
+      </div>
       {!orders && <Loading />}
       {narrow ? (
         <>
-          <div className="seg-tabs shop-seg" role="tablist" aria-label={t("สถานะออเดอร์")}>
-            {[...cols, { key: "done" as const, title: t("เสร็จ"), list: done }].map((c) => (
+          <div className="seg-tabs shop-seg sv2-seg" role="tablist" aria-label={t("สถานะออเดอร์")} id="col-new">
+            {[...cols, { key: "done" as const, title: t("เสร็จ"), empty: "", list: done }].map((c) => (
               <button key={c.key} role="tab" aria-selected={tab === c.key} className={tab === c.key ? "on" : ""} onClick={() => setTab(c.key)}>
                 {c.key === "new" ? t("ใหม่") : c.key === "ready" ? t("พร้อม/ส่ง") : c.title}
                 {c.key !== "done" && (
@@ -327,39 +375,64 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
           {tab === "done" ? (
             doneList
           ) : (
-            <div className="stack">
-              {cols.find((c) => c.key === tab)!.list.length === 0 && <div className="empty">{t("ไม่มีออเดอร์ในขั้นนี้")}</div>}
+            <div className="sv2-col-list">
+              {cols.find((c) => c.key === tab)!.list.length === 0 && <div className="sv2-empty">{cols.find((c) => c.key === tab)!.empty}</div>}
               {cols.find((c) => c.key === tab)!.list.map(card)}
             </div>
           )}
         </>
       ) : (
-        <div className="board board-4 shop-board">
+        <div className="sv2-board">
           {cols.map((col) => (
-            <section key={col.key} className={`shop-col col-${col.key}`} aria-label={col.title}>
-              <div className="shop-col-head">
-                <strong>{col.title}</strong>
-                <span className="shop-count">
+            <section key={col.key} className={`sv2-col col-${col.key}`} aria-labelledby={`col-${col.key}`}>
+              <div className="sv2-col-head">
+                <h2 id={`col-${col.key}`}>{col.title}</h2>
+                <span className={`sv2-colcount${col.key === "new" && col.list.length ? " hot" : ""}`}>
                   <BumpCount value={col.list.length} />
                 </span>
               </div>
-              {col.list.length === 0 && <div className="shop-col-empty">{t("ไม่มี")}</div>}
+              {col.list.length === 0 && <div className="sv2-empty">{col.empty}</div>}
               {col.list.map(card)}
             </section>
           ))}
-          <section className="shop-col col-done" aria-label={t("ปิดแล้ว (6 ชม. ล่าสุด)")}>
-            <div className="shop-col-head">
-              <strong>{t("ปิดแล้ว (6 ชม. ล่าสุด)")}</strong>
-              <span className="shop-count">{done.length}</span>
+        </div>
+      )}
+      <div className="sv2-panels">
+        {isOwner && <SoldOutQuick />}
+        <WalkinPanel walkins={walkins} onChange={load} />
+        {!!stats?.refunds_pending && (
+          <section className="sv2-card sv2-refund" aria-labelledby="h-ref">
+            <div className="sv2-card-head">
+              <div>
+                <h2 id="h-ref">{t("ต้องโอนเงินคืน")}</h2>
+                <span className="sub">{t("ออเดอร์ที่ยกเลิกหลังลูกค้าจ่ายแล้ว")}</span>
+              </div>
+              <span className="sv2-pill hot">{t("{n} รายการ", { n: stats.refunds_pending })}</span>
             </div>
-            {doneList}
+            <div className="sv2-card-body">
+              <span className="small muted">{t("โอนคืนภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน แล้วแนบสลิปโอนคืน")}</span>
+              <Link href="/shop/refunds" className="sv2-btn primary">
+                {t("ไปหน้าคืนเงิน")}
+              </Link>
+            </div>
+          </section>
+        )}
+      </div>
+      {!narrow && (
+        <section className="sv2-card" aria-labelledby="h-closed">
+          <div className="sv2-card-head">
+            <div>
+              <h2 id="h-closed">{t("ปิดแล้ว (6 ชม. ล่าสุด)")}</h2>
+              {isOwner && <span className="sub">{t("ดูย้อนหลังทั้งหมดได้ที่รายงานยอดขาย")}</span>}
+            </div>
             {isOwner && (
-              <Link href="/shop/report" className="small" style={{ padding: 4 }}>
-                {t("ดูทั้งหมดในรายงาน")}
+              <Link href="/shop/report" className="sv2-btn ghost">
+                {t("ดูทั้งหมด")}
               </Link>
             )}
-          </section>
-        </div>
+          </div>
+          {doneList}
+        </section>
       )}
     </>
   );

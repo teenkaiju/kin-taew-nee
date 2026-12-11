@@ -2312,3 +2312,1246 @@ a.shop-choice:hover {
     max-width: 50mm;
   }
 }
+
+/* ==========================================================================
+   หน้าร้านดีไซน์ใหม่ (แคนวาส "ร้านค้า · ดีไซน์ใหม่"): คลาสขึ้นต้น sv2-
+   แถบเมนูซ้ายสีเข้ม · การ์ดออเดอร์มีแถบสีซ้าย · มือถือหัวเข้ม + แท็บล่างขาว
+   ========================================================================== */
+.sv2 {
+  --sv2-ink: #1c1917;
+  --sv2-sub: #57534e;
+  --sv2-mute: #a8a29e;
+  --sv2-line: #e7e5e4;
+  --sv2-line2: #f5f5f4;
+  --sv2-bg: #fafaf9;
+  --sv2-hot: #c2410c;
+  --sv2-hot-dark: #9a3412;
+  --sv2-hot-soft: #fff4ed;
+  background: var(--sv2-bg);
+  color: var(--sv2-ink);
+}
+.sv2 :focus-visible {
+  outline: 3px solid #fb923c;
+  outline-offset: 2px;
+}
+.sv2-ic {
+  flex: none;
+}
+
+/* ---------- คอม: แถบซ้าย 288px (ย่อ 96px) ---------- */
+.sv2-desk {
+  display: grid;
+  grid-template-columns: 288px minmax(0, 1fr);
+  min-height: 100dvh;
+}
+.sv2-desk.rail {
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+.sv2-side {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 16px;
+  background: #1c1917;
+  color: #e7e5e4;
+}
+.sv2-side-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sv2-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  object-fit: cover;
+  flex: none;
+}
+.sv2-thumb.ph,
+.sv2-mthumb.ph {
+  display: grid;
+  place-items: center;
+  background: #c2410c;
+  color: #fff;
+  font-weight: 700;
+}
+.sv2-shopname {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.sv2-shopname strong {
+  font-size: 17px;
+  color: #fafaf9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sv2-shopname span {
+  font-size: 13px;
+  color: #a8a29e;
+}
+.sv2-iconbtn {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid #44403c;
+  background: transparent;
+  color: #e7e5e4;
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin-left: auto;
+  cursor: pointer;
+}
+.sv2-iconbtn:hover {
+  background: #292524;
+}
+.sv2-railshop {
+  position: relative;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+.sv2-raildot {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #4ade80;
+  border: 3px solid #1c1917;
+}
+.sv2-raildot.off {
+  background: #a8a29e;
+}
+.sv2-desk.rail .sv2-side {
+  align-items: center;
+  padding: 18px 12px;
+}
+.sv2-desk.rail .sv2-side-head {
+  flex-direction: column;
+}
+.sv2-desk.rail .sv2-iconbtn {
+  margin-left: 0;
+}
+
+/* สวิตช์เปิดรับออเดอร์: เขียว = เปิด · เทา = ปิด */
+.sv2-open,
+.sv2-mopen {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 14px;
+  border: 1px solid #166534;
+  background: #14532d;
+  color: #dcfce7;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sv2-open {
+  min-height: 48px;
+  padding: 10px 14px;
+  font-size: 15px;
+  font-weight: 600;
+  width: 100%;
+}
+.sv2-open .dot,
+.sv2-mopen .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #4ade80;
+  flex: none;
+}
+.sv2-open.off,
+.sv2-mopen.off {
+  background: #292524;
+  border-color: #57534e;
+  color: #e7e5e4;
+}
+.sv2-open.off .dot,
+.sv2-mopen.off .dot {
+  background: #a8a29e;
+}
+.sv2-open.static,
+.sv2-mopen.static {
+  cursor: default;
+}
+
+.sv2-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: #292524;
+  border: 1px solid #44403c;
+  color: #a8a29e;
+}
+.sv2-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: #fafaf9;
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+.sv2-search input::placeholder {
+  color: #a8a29e;
+}
+.sv2-search:focus-within {
+  border-color: #fb923c;
+}
+
+.sv2-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sv2-home,
+.sv2-item,
+.sv2-group-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: #e7e5e4;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.sv2-home {
+  min-height: 48px;
+  padding: 0 14px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.sv2-group-btn {
+  min-height: 48px;
+  padding: 0 14px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.sv2-item {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 15px;
+  color: #d6d3d1;
+}
+.sv2-home .lbl,
+.sv2-item .lbl,
+.sv2-group-btn .lbl {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sv2-home:hover,
+.sv2-item:hover,
+.sv2-group-btn:hover {
+  background: #292524;
+}
+.sv2-home.on,
+.sv2-item.on {
+  background: #c2410c;
+  color: #fff;
+}
+.sv2-group.open {
+  background: #292524;
+  border-radius: 14px;
+  padding-bottom: 6px;
+}
+.sv2-group.open .sv2-group-btn:hover {
+  background: transparent;
+}
+.sv2-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 6px;
+}
+.sv2-group-items .sv2-item {
+  margin-left: 26px;
+  width: calc(100% - 26px);
+}
+.sv2-group-btn .chev {
+  color: #a8a29e;
+}
+.sv2-nomatch {
+  padding: 8px 14px;
+  font-size: 14px;
+  color: #a8a29e;
+}
+.sv2-count {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 14px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  flex: none;
+}
+.sv2-count.hot {
+  background: #c2410c;
+  color: #fff;
+}
+.sv2-count.warn {
+  background: #fbbf24;
+  color: #1c1917;
+}
+.sv2-count.on {
+  background: #fff;
+  color: #9a3412;
+}
+.sv2-desk.rail .sv2-home,
+.sv2-desk.rail .sv2-group-btn {
+  position: relative;
+  justify-content: center;
+  width: 56px;
+  padding: 0;
+}
+.sv2-desk.rail .lbl,
+.sv2-desk.rail .hrs,
+.sv2-desk.rail .sv2-group-btn .chev {
+  display: none;
+}
+.sv2-desk.rail .sv2-count {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  min-width: 22px;
+  height: 22px;
+  font-size: 12px;
+  padding: 0 6px;
+}
+
+.sv2-side-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #44403c;
+}
+.sv2-support .hrs {
+  font-size: 13px;
+  font-weight: 400;
+  color: #a8a29e;
+}
+.sv2-logout {
+  font-weight: 400;
+  color: #d6d3d1;
+}
+.sv2-me {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 4px;
+}
+.sv2-me .av {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #44403c;
+  color: #fafaf9;
+  font-weight: 700;
+  flex: none;
+}
+.sv2-me .txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sv2-me strong {
+  font-size: 15px;
+  color: #fafaf9;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sv2-me .txt span {
+  font-size: 13px;
+  color: #a8a29e;
+}
+.sv2-lang {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px;
+  font-size: 13px;
+  color: #a8a29e;
+}
+.sv2-lang .lang-switch {
+  background: #292524;
+  border-color: #44403c;
+}
+.sv2-lang .lang-switch button {
+  color: #d6d3d1;
+}
+.sv2-lang .lang-switch button.on {
+  background: #fafaf9;
+  color: #1c1917;
+}
+
+.sv2-main {
+  min-width: 0;
+  padding: 28px 32px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* ---------- มือถือ: หัวเข้ม 64px · แท็บล่างขาว 68px ---------- */
+.sv2-m {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.sv2-mhead {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 8px 12px calc(8px) 12px;
+  padding-top: max(8px, env(safe-area-inset-top));
+  background: #1c1917;
+  color: #fafaf9;
+}
+.sv2-mthumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex: none;
+}
+.sv2-mtitle {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.sv2-mtitle .sub {
+  font-size: 12px;
+  color: #a8a29e;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sv2-mtitle strong {
+  font-size: 18px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sv2-mopen {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 20px;
+  font-size: 14px;
+  font-weight: 600;
+  flex: none;
+}
+.sv2-mmain {
+  flex: 1;
+  min-width: 0;
+  padding: 16px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sv2-tabs {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  height: calc(68px + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: #fff;
+  border-top: 1px solid #e7e5e4;
+}
+.sv2-tabs a {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 13px;
+  color: #57534e;
+  text-decoration: none;
+}
+.sv2-tabs a.on {
+  color: #c2410c;
+  font-weight: 700;
+}
+.sv2-tabs a.on::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 25%;
+  right: 25%;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: #c2410c;
+}
+.sv2-dot {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 6px);
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+.sv2-dot.hot {
+  background: #c2410c;
+  color: #fff;
+}
+.sv2-dot.warn {
+  background: #fbbf24;
+  color: #1c1917;
+}
+
+/* ---------- ชิ้นส่วนร่วม ---------- */
+.sv2-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.sv2-head h1 {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.sv2-head p {
+  margin: 4px 0 0;
+  font-size: 17px;
+  color: #57534e;
+}
+.sv2-head-right {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sv2-m .sv2-head h1 {
+  font-size: 26px;
+}
+.sv2-m .sv2-head p {
+  font-size: 15px;
+}
+.sv2-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid #d6d3d1;
+  background: #fff;
+  color: #1c1917;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.sv2-btn:hover {
+  background: #f5f5f4;
+}
+.sv2-btn[aria-pressed="true"] {
+  border-color: #c2410c;
+  color: #9a3412;
+  background: #fff4ed;
+}
+.sv2-btn.primary {
+  background: #c2410c;
+  border-color: #c2410c;
+  color: #fff;
+}
+.sv2-btn.primary:hover {
+  background: #9a3412;
+}
+.sv2-btn.danger {
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+.sv2-btn.danger:hover {
+  background: #fef2f2;
+}
+.sv2-btn.danger-solid {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #fff;
+}
+.sv2-btn.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: #57534e;
+}
+.sv2-btn.ghost:hover {
+  background: #f5f5f4;
+}
+.sv2-btn.sm {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+.sv2-btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.sv2-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: 13px;
+  font-size: 13px;
+  font-weight: 600;
+  background: #f5f5f4;
+  color: #57534e;
+  white-space: nowrap;
+}
+.sv2-pill.hot {
+  background: #fff4ed;
+  color: #9a3412;
+}
+.sv2-pill.warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+.sv2-pill.ok {
+  background: #dcfce7;
+  color: #166534;
+}
+.sv2-pill.dark {
+  background: #1c1917;
+  color: #fafaf9;
+}
+.sv2-note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 14px;
+  font-size: 15px;
+  border: 1px solid #e7e5e4;
+  background: #fff;
+}
+.sv2-note > span {
+  flex: 1;
+  min-width: 200px;
+}
+.sv2-note.hot {
+  background: #fff4ed;
+  border-color: #fdba74;
+  color: #7c2d12;
+}
+.sv2-note.warn {
+  background: #fef3c7;
+  border-color: #fde68a;
+  color: #92400e;
+}
+.sv2-note.grey {
+  background: #f5f5f4;
+  color: #44403c;
+}
+.sv2-card {
+  background: #fff;
+  border: 1px solid #e7e5e4;
+  border-radius: 18px;
+}
+.sv2-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #f5f5f4;
+}
+.sv2-card-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.sv2-card-head .sub {
+  font-size: 14px;
+  color: #57534e;
+}
+.sv2-card-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 20px;
+}
+.sv2-empty {
+  padding: 20px 16px;
+  border: 1.5px dashed #d6d3d1;
+  border-radius: 16px;
+  text-align: center;
+  font-size: 15px;
+  color: #57534e;
+}
+.sv2-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sv2-chips button {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  border: 1px solid #d6d3d1;
+  background: #fff;
+  color: #1c1917;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.sv2-chips button[aria-pressed="true"] {
+  background: #1c1917;
+  border-color: #1c1917;
+  color: #fff;
+}
+
+/* ---------- หน้าออเดอร์ ---------- */
+.sv2-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 16px;
+}
+.sv2-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 20px;
+  background: #fff;
+  border: 1px solid #e7e5e4;
+  border-radius: 18px;
+}
+.sv2-kpi .top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sv2-kpi .lbl {
+  font-size: 15px;
+  color: #57534e;
+}
+.sv2-kpi .ic {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: #f5f5f4;
+  color: #57534e;
+}
+.sv2-kpi .v {
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.sv2-kpi .sub {
+  font-size: 14px;
+  color: #57534e;
+}
+.sv2-kpi.hot {
+  border: 2px solid #c2410c;
+}
+.sv2-kpi.hot .ic {
+  background: #fff4ed;
+  color: #c2410c;
+}
+.sv2-kpi.hot .v {
+  color: #9a3412;
+}
+.sv2-m .sv2-kpis {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.sv2-m .sv2-kpi {
+  padding: 12px;
+  border-radius: 14px;
+}
+.sv2-m .sv2-kpi .ic {
+  display: none;
+}
+.sv2-m .sv2-kpi .lbl {
+  font-size: 13px;
+}
+.sv2-m .sv2-kpi .v {
+  font-size: 22px;
+}
+.sv2-m .sv2-kpi .sub {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sv2-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.sv2-m .sv2-filter .sv2-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.sv2-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.sv2-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 18px;
+  background: #f5f5f4;
+}
+.sv2-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 0;
+}
+.sv2-col-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  scroll-margin-top: 16px;
+}
+.sv2-colcount {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  background: #e7e5e4;
+  color: #1c1917;
+}
+.sv2-colcount.hot {
+  background: #c2410c;
+  color: #fff;
+}
+.sv2-col-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sv2-seg.seg-tabs {
+  scroll-margin-top: 80px;
+}
+
+/* การ์ดออเดอร์: แถบสีซ้าย 5px (ส้ม = เกินเวลา · เหลือง = ใหม่ · เทา = ปกติ) */
+.sv2 .sv2-oc {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 16px 16px 21px;
+  background: #fff;
+  border: 1px solid #e7e5e4;
+  border-radius: 16px;
+}
+.sv2 .sv2-oc::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  border-radius: 16px 0 0 16px;
+  background: #d6d3d1;
+}
+.sv2 .sv2-oc.new::before {
+  background: #f59e0b;
+}
+.sv2 .sv2-oc.over::before {
+  background: #c2410c;
+}
+.sv2-oc-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sv2-oc-id strong {
+  font-size: 18px;
+  font-weight: 700;
+}
+.sv2-oc-id .sub {
+  display: block;
+  font-size: 14px;
+  color: #57534e;
+}
+.sv2-oc-clock {
+  flex: none;
+  font-size: 14px;
+  font-weight: 700;
+  color: #57534e;
+  white-space: nowrap;
+}
+.sv2-oc-clock.over {
+  color: #c2410c;
+}
+.sv2-oc-warn {
+  font-size: 14px;
+  color: #92400e;
+  background: #fef3c7;
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.sv2-oc-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 16px;
+}
+.sv2-oc-items li {
+  display: flex;
+  gap: 8px;
+}
+.sv2-oc-items .q {
+  min-width: 26px;
+  font-weight: 700;
+}
+.sv2-oc-items .txt {
+  min-width: 0;
+}
+.sv2-oc-items .txt b {
+  font-weight: 600;
+}
+.sv2-oc-items .opt,
+.sv2-oc-items .item-note {
+  display: block;
+  font-size: 14px;
+  color: #57534e;
+}
+.sv2-oc-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f5f5f4;
+  font-size: 14px;
+}
+.sv2-oc-courier {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+.sv2-oc-phone {
+  font-size: 15px;
+  color: #9a3412;
+}
+.sv2-oc-pay {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px dashed #d6d3d1;
+}
+.sv2-oc-total {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sv2-oc-disc,
+.sv2-oc-hint {
+  font-size: 13px;
+  color: #57534e;
+}
+.sv2-oc-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sv2-oc-actions > .sv2-btn.primary {
+  min-height: 48px;
+  width: 100%;
+  font-size: 16px;
+}
+.sv2-oc-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sv2-oc-row .sv2-btn:not(.oc-chat) {
+  flex: 1 1 auto;
+}
+.sv2 .sv2-oc .oc-chat {
+  position: relative;
+  width: 44px;
+  padding: 0;
+  flex: none;
+}
+.sv2-slip {
+  gap: 10px;
+}
+
+.sv2-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.sv2-panels > .card {
+  border-radius: 18px;
+}
+.sv2-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+.sv2-tbl th {
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  color: #57534e;
+  padding: 10px 20px;
+  border-bottom: 1px solid #e7e5e4;
+}
+.sv2-tbl td {
+  padding: 10px 20px;
+  border-bottom: 1px solid #f5f5f4;
+  vertical-align: middle;
+}
+.sv2-tbl tr:last-child td {
+  border-bottom: 0;
+}
+.sv2-tbl .r {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sv2-done > .sv2-empty {
+  margin: 16px 20px;
+}
+.sv2-m .sv2-tbl th,
+.sv2-m .sv2-tbl td {
+  padding: 10px 8px;
+}
+.sv2-m .sv2-done {
+  background: #fff;
+  border: 1px solid #e7e5e4;
+  border-radius: 16px;
+}
+
+/* ---------- หน้าเพิ่มเติม (มือถือ) ---------- */
+.sv2-more {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sv2-more-sec h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #57534e;
+}
+.sv2-more-list {
+  background: #fff;
+  border: 1px solid #e7e5e4;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.sv2-more-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 16px;
+  color: #1c1917;
+  text-decoration: none;
+}
+.sv2-more-list .sv2-more-row + .sv2-more-row {
+  border-top: 1px solid #f5f5f4;
+}
+.sv2-more-row .txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sv2-more-row .lbl {
+  font-size: 16px;
+  font-weight: 600;
+}
+.sv2-more-row .sub {
+  font-size: 13px;
+  color: #57534e;
+}
+.sv2-more-row > .sv2-ic:last-child {
+  color: #a8a29e;
+}
+.sv2-more-support {
+  background: #fff;
+  border: 1px solid #e7e5e4;
+  border-radius: 16px;
+}
+.sv2-more-support > .sv2-ic:first-child {
+  color: #c2410c;
+}
+
+/* ---------- หน้าต่างยืนยัน ---------- */
+.sv2-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(28, 25, 23, 0.48);
+}
+.sv2-ask {
+  width: 100%;
+  max-width: 460px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+  border-radius: 20px;
+  background: #fff;
+  color: #1c1917;
+  box-shadow: 0 20px 40px rgba(28, 25, 23, 0.25);
+  animation: an-down 180ms var(--ktn-out, ease-out) backwards;
+}
+.sv2-ask h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+.sv2-ask-body {
+  margin: 0;
+  font-size: 15px;
+  color: #57534e;
+}
+.sv2-ask-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sv2-ask-field label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.sv2-ask-field textarea {
+  min-height: 72px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #d6d3d1;
+  font: inherit;
+  font-size: 15px;
+  resize: vertical;
+}
+.sv2-ask-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sv2-ask-actions .sv2-btn {
+  min-height: 48px;
+  width: 100%;
+}
+.sv2-ask-hint {
+  font-size: 13px;
+  color: #57534e;
+}
+
+/* หน้าเดิมภายในโครงใหม่: พื้นเทาอ่อน การ์ดมุมโค้ง 18 */
+.sv2 .sv2-main > .card,
+.sv2 .sv2-main > .stack > .card,
+.sv2 .sv2-mmain > .card {
+  border-radius: 18px;
+}
+.sv2-m .sv2-mmain h1 {
+  font-size: 24px;
+}
+
+@media (max-width: 1100px) {
+  .sv2-main {
+    padding: 24px 20px 32px;
+  }
+  .sv2-head h1 {
+    font-size: 32px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sv2-ask {
+    animation: none;
+  }
+}
+@media print {
+  .shop-app:has(.tq-page) .sv2-side,
+  .shop-app:has(.tq-page) .sv2-mhead,
+  .shop-app:has(.tq-page) .sv2-tabs,
+  .shop-app:has(.tq-page) .sv2-note {
+    display: none !important;
+  }
+  .sv2:has(.tq-page),
+  .sv2:has(.tq-page) .sv2-main,
+  .sv2:has(.tq-page) .sv2-mmain {
+    display: block;
+    min-height: 0;
+    padding: 0 !important;
+    background: #fff;
+  }
+}

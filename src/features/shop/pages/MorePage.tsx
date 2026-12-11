@@ -7,75 +7,147 @@ import { navigate } from "@/app/router.tsx";
 import type { ShopRole } from "@/features/shop/ShopApp.tsx";
 import { useSession } from "@/app/session.tsx";
 import { logoutTo } from "@/features/auth/LoginOptions.tsx";
-import { ChevronIcon, InfoIcon } from "@/features/shop/icons.tsx";
+import { Glyph } from "@/features/shop/icons.tsx";
+import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
+import { toast } from "@/lib/motion.tsx";
 
-const LINKS = [
-  ["/shop/report", "รายงานยอดขาย", "ยอดรายวัน เมนูขายดี"],
-  ["/shop/promos", "ส่งเสริมการขาย", "ชุดคอมโบ ลดราคาเมนู ซื้อครบลด ซื้อ 1 แถม 1"],
-  ["/shop/discounts", "โค้ดส่วนลด", "สร้างโค้ดให้ลูกค้ากรอกตอนสั่ง ดูจำนวนที่ใช้"],
-  ["/shop/reviews", "รีวิว", "ดาวและความเห็นลูกค้า ตอบกลับได้"],
-  ["/shop/refunds", "คืนเงิน", "ออเดอร์ที่ต้องโอนคืนลูกค้า"],
-  ["/shop/tokens", "Token และโฆษณา", "เติม Token แบนเนอร์ ดันอันดับ"],
-  ["/shop/staff", "พนักงาน", "ชวนพนักงานด้วยรหัสเชิญ กำหนดสิทธิ์"],
-  ["/shop/settings", "ตั้งค่าร้าน", "เวลาเปิด-ปิด · ค่าส่ง · แผนที่ · รูป"],
+/** หมวดเดียวกับแถบเมนูซ้ายบนคอม เพื่อให้หาเมนูเจอที่เดิมทั้งสองจอ */
+const SECTIONS = [
+  {
+    label: "ลูกค้า",
+    icon: "people",
+    links: [
+      ["/shop/refunds", "คืนเงินลูกค้า", "ออเดอร์ที่ต้องโอนคืนลูกค้า"],
+      ["/shop/reviews", "รีวิว", "ดาวและความเห็นลูกค้า ตอบกลับได้"],
+    ],
+  },
+  {
+    label: "เมนูและการขาย",
+    icon: "bowl",
+    links: [
+      ["/shop/promos", "ส่งเสริมการขาย", "ชุดคอมโบ ลดราคาเมนู ซื้อครบลด ซื้อ 1 แถม 1"],
+      ["/shop/discounts", "โค้ดส่วนลด", "สร้างโค้ดให้ลูกค้ากรอกตอนสั่ง ดูจำนวนที่ใช้"],
+    ],
+  },
+  {
+    label: "ยอดขายและโฆษณา",
+    icon: "chart",
+    links: [
+      ["/shop/report", "รายงานยอดขาย", "ยอดรายวัน เมนูขายดี"],
+      ["/shop/tokens", "Token และโฆษณา", "เติม Token แบนเนอร์ ดันอันดับ"],
+    ],
+  },
+  {
+    label: "ร้านของฉัน",
+    icon: "sliders",
+    links: [
+      ["/shop/staff", "พนักงานและรหัสเชิญ", "ชวนพนักงานด้วยรหัสเชิญ กำหนดสิทธิ์"],
+      ["/shop/settings", "ตั้งค่าร้าน", "เวลาเปิด-ปิด · ค่าส่ง · แผนที่ · รูป"],
+      ["/shop/tables", "พิมพ์ QR โต๊ะ", "ให้ลูกค้าสแกนสั่งจากโต๊ะ"],
+    ],
+  },
 ] as const;
 
 /** แท็บ "เพิ่มเติม" บนมือถือ: หน้าอื่น ๆ ของร้าน (พนักงานเห็นแค่ร้านที่ทำงาน + ออกจากร้าน) */
-export default function MorePage({ role = "owner", shopName, onLeft }: { role?: ShopRole; shopName?: string; onLeft?: () => void }) {
+export default function MorePage({
+  role = "owner",
+  shopName,
+  onLeft,
+  badges = {},
+}: {
+  role?: ShopRole;
+  shopName?: string;
+  onLeft?: () => void;
+  badges?: Record<string, number>;
+}) {
   const staff = role === "front" || role === "delivery";
   const { reload } = useSession();
   async function leave() {
-    if (!confirm(t("ออกจากร้าน {0}? ต้องขอรหัสเชิญใหม่ถ้าจะกลับมา", { 0: shopName ?? "" }))) return;
+    const ok = await shopAsk({
+      title: t("ออกจากร้าน {0}?", { 0: shopName ?? "" }),
+      body: t("ต้องขอรหัสเชิญใหม่จากเจ้าของร้านถ้าจะกลับมา"),
+      ok: t("ออกจากร้าน"),
+      cancel: t("อยู่ต่อ"),
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api("/staff/leave", { method: "POST", json: {} });
       onLeft?.();
       navigate("/account", true);
     } catch (e: any) {
-      alert(e.message);
+      toast(e.message);
     }
   }
   return (
-    <div className="stack shop-more" style={{ gap: 12 }}>
-      <h1 style={{ fontSize: 22 }}>{t("เพิ่มเติม")}</h1>
+    <div className="sv2-more">
+      <header className="sv2-head">
+        <div className="txt">
+          <h1>{t("เพิ่มเติม")}</h1>
+          {!staff && <p>{t("หน้าอื่นของร้าน จัดหมวดเหมือนเมนูบนคอม")}</p>}
+        </div>
+      </header>
       {staff && (
-        <section className="card stack" style={{ gap: 6 }}>
-          <strong>{shopName}</strong>
-          <span className="small muted">
-            {t("คุณเป็น{0} · เงิน พร้อมเพย์ Token รายงาน และการแก้เมนูเป็นของเจ้าของร้าน", { 0: t(role === "front" ? "พนักงานหน้าร้าน/ครัว" : "พนักงานส่ง") })}
-          </span>
-          <button className="btn danger" style={{ alignSelf: "flex-start" }} onClick={leave}>
-            {t("ออกจากร้าน")}
-          </button>
+        <section className="sv2-card">
+          <div className="sv2-card-body">
+            <strong>{shopName}</strong>
+            <span className="small muted">
+              {t("คุณเป็น{0} · เงิน พร้อมเพย์ Token รายงาน และการแก้เมนูเป็นของเจ้าของร้าน", {
+                0: t(role === "front" ? "พนักงานหน้าร้าน/ครัว" : "พนักงานส่ง"),
+              })}
+            </span>
+            <button className="sv2-btn danger" onClick={leave}>
+              {t("ออกจากร้าน")}
+            </button>
+          </div>
         </section>
       )}
-      <nav className="shop-more-list" aria-label={t("หน้าอื่นของร้าน")} hidden={staff}>
-        {LINKS.map(([href, label, sub]) => (
-          <Link key={href} href={href} className="shop-more-row">
-            <span className="txt">
-              <span className="lbl">{t(label)}</span>
-              <span className="small muted">{t(sub)}</span>
-            </span>
-            <ChevronIcon />
-          </Link>
+      {!staff &&
+        SECTIONS.map((sec) => (
+          <nav key={sec.label} className="sv2-more-sec" aria-label={t(sec.label)}>
+            <h2>
+              <Glyph name={sec.icon} size={18} />
+              {t(sec.label)}
+            </h2>
+            <div className="sv2-more-list">
+              {sec.links.map(([href, label, sub]) => (
+                <Link key={href} href={href} className="sv2-more-row">
+                  <span className="txt">
+                    <span className="lbl">{t(label)}</span>
+                    <span className="sub">{t(sub)}</span>
+                  </span>
+                  {!!badges[href] && <span className="sv2-count hot">{badges[href]}</span>}
+                  <Glyph name="chev-r" size={18} />
+                </Link>
+              ))}
+            </div>
+          </nav>
         ))}
-      </nav>
-      <div className="stack" style={{ gap: 10 }}>
-        {!staff && (
-          <Link href="/shop/support" className="btn shop-more-support">
-            <InfoIcon />
-            {t("ติดต่อซัพพอร์ต")}
-          </Link>
-        )}
-        <PushCard purpose={role === "delivery" ? t("แจ้งเมื่อร้านมอบงานส่งใหม่ให้คุณ") : t("แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่")} />
-        <span className="small muted">{t('ติดตั้งลงหน้าจอโฮม: Android กด "ติดตั้งแอป" · iPhone กดแชร์ → เพิ่มไปยังหน้าจอโฮม')}</span>
-        <div className="row between">
-          <span className="small muted">{t("ภาษา")}</span>
-          <LangSwitch />
+      {!staff && (
+        <Link href="/shop/support" className="sv2-more-row sv2-more-support">
+          <Glyph name="help" />
+          <span className="txt">
+            <span className="lbl">{t("ติดต่อทีมงาน")}</span>
+            <span className="sub">{t("ตอบในเวลาทำการ 9:00–21:00")}</span>
+          </span>
+          {!!badges["/shop/support"] && <span className="sv2-count hot">{badges["/shop/support"]}</span>}
+          <Glyph name="chev-r" size={18} />
+        </Link>
+      )}
+      <PushCard purpose={role === "delivery" ? t("แจ้งเมื่อร้านมอบงานส่งใหม่ให้คุณ") : t("แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่")} />
+      <section className="sv2-card">
+        <div className="sv2-card-body">
+          <span className="small muted">{t('ติดตั้งลงหน้าจอโฮม: Android กด "ติดตั้งแอป" · iPhone กดแชร์ → เพิ่มไปยังหน้าจอโฮม')}</span>
+          <div className="row between">
+            <span className="small muted">{t("ภาษา")}</span>
+            <LangSwitch />
+          </div>
+          <button className="sv2-btn" onClick={() => logoutTo(reload, "/shop")}>
+            <Glyph name="logout" size={18} />
+            {t("ออกจากระบบ")}
+          </button>
         </div>
-        <button className="btn" style={{ alignSelf: "flex-start" }} onClick={() => logoutTo(reload, "/shop")}>
-          {t("ออกจากระบบ")}
-        </button>
-      </div>
+      </section>
     </div>
   );
 }
