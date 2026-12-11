@@ -21,6 +21,7 @@ import PromosPage from "./pages/PromosPage.tsx";
 import SupportPage from "./pages/SupportPage.tsx";
 import StaffPage from "./pages/StaffPage.tsx";
 import JoinPage from "./pages/JoinPage.tsx";
+import PendingPage from "./pages/PendingPage.tsx";
 import DeliveriesPage from "./pages/DeliveriesPage.tsx";
 import { SoldOutQuick } from "./components/SoldOutQuick.tsx";
 import { ShopLayout } from "./ShopLayout.tsx";
@@ -54,6 +55,7 @@ export type MyShop = {
   manual_open: number;
   hours: Hours;
   closed_until: number;
+  created_at?: number;
   rating: number | null;
   rating_count: number;
   delivery_config: {
@@ -286,40 +288,21 @@ export default function ShopApp({ path }: { path: string }) {
       </ShopLayout>
     );
   if (shop.status !== "approved") {
+    const pendingNav = [
+      ["/shop", "สถานะการสมัคร"],
+      ["/shop/menu", "เมนูและวัตถุดิบ"],
+      ["/shop/settings", "ข้อมูลร้าน"],
+    ] as const;
     return (
-      <ShopLayout
-        sub={sub}
-        nav={[
-          ["/shop", "สถานะการสมัคร"],
-          ["/shop/settings", "ข้อมูลร้าน"],
-        ]}
-        path={path}
-      >
+      <ShopLayout sub={t("ร้านค้า · ใบสมัคร")} nav={pendingNav} path={path} mobileTabs={pendingNav}>
         {path === "/shop/settings" ? (
           <SettingsPage shop={shop} onSaved={setShop} />
         ) : path === "/shop/support" ? (
           <SupportPage />
+        ) : path === "/shop/menu" ? (
+          <MenuPage />
         ) : (
-          <div className="card stack" style={{ maxWidth: 560 }}>
-            <h1>{shop.status === "pending" ? t("รอแอดมินอนุมัติร้าน") : shop.status === "changes_requested" ? t("แอดมินขอให้แก้ไขข้อมูล") : t("ร้านไม่ผ่านการอนุมัติ")}</h1>
-            {shop.admin_note && (
-              <div className="notice">
-                {t("หมายเหตุจากแอดมิน:")} {shop.admin_note}
-              </div>
-            )}
-            <p className="muted" style={{ margin: 0 }}>
-              {t("ระหว่างนี้เพิ่มเมนูและตั้งค่าร้านไว้ก่อนได้ พออนุมัติแล้วกดเปิดร้านได้ทันที")}
-            </p>
-            <div className="row wrap">
-              <Link href="/shop/settings" className="btn">
-                {t("แก้ข้อมูลร้าน")}
-              </Link>
-              <Link href="/shop/support" className="btn">
-                {t("ติดต่อซัพพอร์ต")}
-              </Link>
-            </div>
-            <MenuPage />
-          </div>
+          <PendingPage shop={shop} />
         )}
       </ShopLayout>
     );

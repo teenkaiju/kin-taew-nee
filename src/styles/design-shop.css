@@ -322,3 +322,637 @@
   font-size: 13px;
   font-weight: 400;
 }
+
+/* ---------- ใบสมัครรออนุมัติ (Shop-Pending) ---------- */
+.shop-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 560px;
+}
+.shop-pending h1 {
+  font-size: 20px;
+}
+.shop-status-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-radius: 14px;
+  padding: 14px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.shop-status-box strong {
+  font-size: 16px;
+}
+.shop-status-box.warn {
+  background: var(--warn-bg);
+  border: 1px solid #fde68a;
+  color: var(--warn);
+}
+.shop-status-box.bad {
+  background: var(--bad-bg);
+  border: 1px solid #fecaca;
+  color: var(--bad);
+}
+.shop-steps {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 0;
+}
+.shop-steps li {
+  display: flex;
+  gap: 12px;
+  position: relative;
+  padding-bottom: 14px;
+}
+.shop-steps li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 24px;
+  bottom: 0;
+  width: 2px;
+  background: var(--line);
+}
+.shop-steps li.done:not(:last-child)::before {
+  background: var(--brand);
+}
+.shop-steps .dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  border: 2px solid var(--line);
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: #fff;
+  box-sizing: border-box;
+}
+.shop-steps li.done .dot {
+  background: var(--brand);
+  border-color: var(--brand);
+}
+.shop-steps .txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.shop-steps .lbl {
+  font-size: 15px;
+}
+.shop-steps li.done .lbl {
+  font-weight: 600;
+}
+.shop-h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.shop-links {
+  display: flex;
+  flex-direction: column;
+}
+.shop-link-row {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--ink);
+}
+.shop-link-row .ic {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--brand-tint);
+  color: var(--brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.shop-link-row .txt {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  min-width: 0;
+}
+.shop-link-row .txt .small {
+  font-size: 12px;
+}
+.shop-app .chev {
+  color: #9ca3af;
+  flex: none;
+}
+.shop-pending-ask.btn {
+  height: 48px;
+  border-radius: 12px;
+  margin-top: 4px;
+}
+
+/* ---------- เข้าสู่ระบบร้าน / เลือก / ถูกนำออก / เข้าร่วม / สมัคร (Login-S-*, Shop-M-Join, Shop-Signup) ---------- */
+.shop-entry-desk {
+  min-height: 100vh;
+  display: flex;
+  flex-wrap: wrap;
+}
+.shop-entry-side {
+  flex: 1 1 460px;
+  background: var(--brand);
+  color: #fff;
+  padding: 56px 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 22px;
+}
+.shop-entry-side img,
+.shop-entry-brand img,
+.shop-choose-head img {
+  border-radius: 24%;
+  box-shadow: 0 6px 18px rgba(194, 65, 12, 0.22);
+  display: block;
+  flex: none;
+}
+.shop-entry-side h1 {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.shop-entry-side p {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.7;
+  color: #ffedd5;
+  max-width: 440px;
+}
+.shop-entry-main {
+  flex: 1 1 520px;
+  padding: 56px 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.shop-entry-col {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.shop-entry-col h2 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+}
+.shop-entry-lead {
+  font-size: 15px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.shop-entry-desk .login-btn,
+.shop-entry-m .login-btn,
+.shop-big-btn.btn {
+  height: 52px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.shop-entry-desk .login-btn.google,
+.shop-entry-m .login-btn.google {
+  border-color: #d1d5db;
+}
+.shop-text-btn.btn {
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+}
+.shop-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #9ca3af;
+  font-size: 13px;
+  margin: 8px 0 2px;
+}
+.shop-or::before,
+.shop-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.shop-choice {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  color: var(--ink);
+  background: #fff;
+}
+a.shop-choice:hover {
+  border-color: var(--brand);
+}
+.shop-choice .ic {
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  background: var(--brand-tint);
+  color: var(--brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.shop-choice .txt {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.shop-choice strong {
+  font-size: 16px;
+}
+.shop-choice .txt > span {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.shop-choice .chev,
+.shop-entry-desk .chev {
+  color: #9ca3af;
+  display: inline-flex;
+}
+.shop-entry-terms {
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.shop-entry-cust {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+@media (max-width: 720px) {
+  .shop-entry-side,
+  .shop-entry-main {
+    padding: 32px 24px;
+  }
+}
+/* มือถือ: หัวสั้น + โลโก้ + ปุ่มเต็มกว้าง · ปุ่มหลักชิดล่างมีเส้นคั่น */
+.shop-entry-m,
+.shop-choose,
+.shop-removed,
+.shop-join,
+.shop-signup {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.shop-entry-top,
+.shop-m-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 16px 8px;
+  min-height: 52px;
+}
+.shop-entry-top {
+  justify-content: space-between;
+}
+.shop-entry-top h1,
+.shop-m-head h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  flex: 1;
+}
+.shop-back.icon-btn {
+  margin-left: -10px;
+  flex: none;
+}
+.shop-entry-brand {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 8px 20px 0;
+}
+.shop-entry-brand strong {
+  font-size: 20px;
+  color: var(--brand);
+}
+.shop-entry-brand .muted {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.shop-entry-body {
+  flex: 1;
+  padding: 20px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.shop-entry-foot {
+  padding: 12px 20px 22px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #fff;
+  position: sticky;
+  bottom: 0;
+}
+.shop-entry-foot.plain {
+  border-top: 0;
+  position: static;
+  padding-top: 10px;
+}
+.shop-choose-head {
+  padding: 22px 20px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.shop-choose-head h1 {
+  margin: 10px 0 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+.shop-choose .shop-entry-body {
+  padding-top: 16px;
+}
+.shop-removed-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  padding: 0 24px;
+}
+.shop-removed-ic {
+  width: 64px;
+  height: 64px;
+  border-radius: 32px;
+  background: var(--line-soft);
+  color: var(--ink-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.shop-removed-title {
+  font-size: 22px;
+  line-height: 1.4;
+}
+.shop-removed-text {
+  font-size: 15px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+.shop-ok-box,
+.shop-err-box {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.shop-ok-box {
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  color: var(--ok);
+}
+.shop-err-box {
+  background: var(--bad-bg);
+  border: 1px solid #fca5a5;
+  color: var(--bad);
+}
+.shop-ok-box svg,
+.shop-err-box svg {
+  flex: none;
+  margin-top: 2px;
+}
+.shop-err-box strong {
+  font-size: 14px;
+}
+.shop-removed .shop-entry-foot {
+  padding: 12px 24px 22px;
+}
+.shop-join-form {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.shop-join-body {
+  flex: 1;
+  padding: 4px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.shop-code-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.shop-code {
+  position: relative;
+  display: flex;
+  gap: 8px;
+}
+.shop-code-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  border: 0;
+  cursor: text;
+}
+.shop-code .box {
+  flex: 1;
+  height: 56px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.shop-code-input:focus ~ .box.cur {
+  border-color: var(--brand);
+}
+.shop-code .box.bad {
+  border-color: #dc2626;
+}
+.shop-code:focus-within {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+  border-radius: 12px;
+}
+.shop-join-card {
+  border: 2px solid var(--brand);
+  background: var(--brand-tint);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.shop-join-card .thumb {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  object-fit: cover;
+  flex: none;
+}
+.shop-join-card .thumb.ph {
+  background: #ffedd5;
+  color: #7c2d12;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.shop-can {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  color: var(--ink-2);
+  line-height: 1.7;
+}
+.shop-can li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.shop-can .ok {
+  color: var(--ok);
+}
+.shop-can .no {
+  color: var(--bad);
+}
+.shop-join .invite-input {
+  height: 56px;
+  border-radius: 12px;
+}
+.shop-stepbar {
+  list-style: none;
+  margin: 0;
+  display: flex;
+  gap: 6px;
+  padding: 0 16px 8px;
+}
+.shop-stepbar li {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.shop-stepbar .bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.shop-stepbar .lbl {
+  font-size: 12px;
+  color: var(--muted);
+}
+.shop-stepbar li.on .bar {
+  background: var(--brand);
+}
+.shop-stepbar li[aria-current="step"] .lbl {
+  color: var(--brand-dark);
+  font-weight: 600;
+}
+.shop-form label.field {
+  gap: 6px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.shop-form .input {
+  height: 48px;
+  border-radius: 12px;
+}
+.shop-form .hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+.shop-checks {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.shop-checks legend {
+  font-size: 14px;
+  color: var(--ink-2);
+  padding: 0 0 6px;
+}
+.shop-checks label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.shop-checks input {
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: var(--brand);
+  flex: none;
+}
+.shop-signup .shop-join-body,
+.shop-join .shop-join-body {
+  padding-left: 16px;
+  padding-right: 16px;
+}
+/* ข้อกำหนดสำหรับร้านค้า (Login-S-Terms) — .terms-desk ใช้เฉพาะฝั่งร้าน */
+.terms-desk .terms-points {
+  background: var(--bg-soft);
+  gap: 14px;
+}
+.terms-desk .terms-points strong {
+  font-size: 15px;
+}
+.terms-desk .terms-points .small {
+  font-size: 14px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+.terms-desk .check {
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--ink);
+  line-height: 1.55;
+}
+.terms-desk .btn.block {
+  height: 52px;
+  border-radius: 14px;
+}
+.terms-desk .btn.link {
+  color: var(--muted);
+}

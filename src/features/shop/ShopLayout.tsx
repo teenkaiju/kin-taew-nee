@@ -5,6 +5,7 @@ import { useNarrow } from "@/lib/use-narrow.ts";
 import { LangSwitch } from "@/components/LangSwitch.tsx";
 import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { t } from "@/lib/i18n.ts";
+import { InfoIcon } from "./icons.tsx";
 
 /** [ที่อยู่, ชื่อ] ของแต่ละปุ่มในแถบซ้าย/แถบล่าง */
 export type NavItem = readonly [string, string];
@@ -27,6 +28,12 @@ const ICONS: Record<string, ReactNode> = {
       <circle cx="18" cy="12" r="1.5" />
     </>
   ),
+  "/shop/settings": (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" />
+    </>
+  ),
   "/shop/deliveries": (
     <>
       <path d="M3 7h11v9H3z" />
@@ -36,15 +43,6 @@ const ICONS: Record<string, ReactNode> = {
     </>
   ),
 };
-
-export function InfoIcon({ size = 18 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 11v6M12 7.5h.01" />
-    </svg>
-  );
-}
 
 /**
  * โครงแอปร้าน (ตามแคนวาส): คอม = แถบซ้าย (ปุ่มหน้า + ตัวเลขชิดขวา, ติดต่อซัพพอร์ตชิดล่าง, ภาษา, ออกจากระบบ)

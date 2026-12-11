@@ -3,6 +3,7 @@ import { baht, METHOD_TH } from "@/lib/api.ts";
 import { ChatPanel } from "@/components/ChatPanel.tsx";
 import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@shared/queue.ts";
+import { ChatIcon, PenIcon } from "@/features/shop/icons.tsx";
 
 export type ShopOrder = {
   id: string;
@@ -43,18 +44,6 @@ const NEXT_LABEL: Record<string, Record<string, string>> = translated({
   delivery: { preparing: "ออกไปส่ง", delivering: "ส่งถึงแล้ว", delivered: "ปิดออเดอร์" },
   dinein: { preparing: "เสิร์ฟแล้ว", served: "ปิดออเดอร์" },
 });
-
-/** ไอคอนดินสอในกรอบหมายเหตุ · ไอคอนแชท (จากแคนวาส) */
-const PenIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="note-ic">
-    <path d="M4 20h4L19 9l-4-4L4 16z" />
-  </svg>
-);
-const ChatIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-    <path d="M4 5h16v11H9l-5 4z" />
-  </svg>
-);
 
 /** พนักงานส่งของร้าน (มอบออเดอร์ส่งให้ได้) */
 export type Courier = { id: string; name: string; active_jobs: number };
@@ -125,7 +114,7 @@ export function OrderCard({
 
   const chatBtn = (
     <button className="btn oc-chat" onClick={onChat} aria-expanded={chatOpen} aria-label={t("แชทกับลูกค้า")} title={t("แชท")}>
-      <ChatIcon />
+      <ChatIcon size={20} />
       {o.chat_unread > 0 && !chatOpen && <span className="unread">{o.chat_unread}</span>}
     </button>
   );
