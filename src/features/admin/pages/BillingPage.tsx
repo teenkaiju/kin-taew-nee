@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { t, locale } from "@/lib/i18n.ts";
+import { reducedMotion, toast } from "@/lib/motion.tsx";
 
 type Settings = {
   topup_promptpay_id: string;
@@ -49,6 +50,7 @@ export default function BillingPage() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState<Record<string, true>>({});
   const load = useCallback(() => {
     api<Data>("/admin/billing")
       .then(setData)
@@ -56,12 +58,17 @@ export default function BillingPage() {
   }, []);
   useEffect(load, [load]);
 
-  async function act(path: string, json?: unknown, done?: string) {
+  async function act(path: string, json?: unknown, done?: string, leaveId?: string) {
     setError(null);
     setMsg(null);
     try {
       await api(path, { method: "POST", json: json ?? {} });
-      if (done) setMsg(done);
+      // แถวที่ตรวจแล้วเลื่อนออกทางขวา 200ms แล้วขึ้นข้อความยืนยัน
+      if (leaveId) {
+        setLeaving((m) => ({ ...m, [leaveId]: true }));
+        await new Promise((r) => setTimeout(r, reducedMotion() ? 120 : 200));
+      }
+      if (done) toast(done);
       load();
     } catch (e: any) {
       setError(e.message);
@@ -198,8 +205,9 @@ export default function BillingPage() {
             <PendingBannerRow
               key={b.id}
               banner={b}
-              onApprove={() => act(`/admin/banners/${b.id}/approve`, {}, t("แบนเนอร์ของ {0} ขึ้นหน้าแรกแล้ว", { 0: b.shop_name }))}
-              onReject={(note) => act(`/admin/banners/${b.id}/reject`, { note }, t("ไม่ให้ผ่านแล้ว คืน {0} Token ให้ {1}", { 0: b.price, 1: b.shop_name }))}
+              leaving={!!leaving[b.id]}
+              onApprove={() => act(`/admin/banners/${b.id}/approve`, {}, t("แบนเนอร์ของ {0} ขึ้นหน้าแรกแล้ว", { 0: b.shop_name }), b.id)}
+              onReject={(note) => act(`/admin/banners/${b.id}/reject`, { note }, t("ไม่ให้ผ่านแล้ว คืน {0} Token ให้ {1}", { 0: b.price, 1: b.shop_name }), b.id)}
             />
           ))
         )}
@@ -345,13 +353,23 @@ type PendingBanner = { id: string; shop_name: string; image_url: string; price: 
 const REJECT_REASONS = ["ภาพไม่ชัดหรือตัวหนังสืออ่านยาก", "เนื้อหาไม่เหมาะสม", "ไม่เกี่ยวกับร้านหรืออาหาร"];
 
 /** แบนเนอร์ 1 รายการที่รอตรวจ: ดูรูป แล้วให้ผ่าน หรือไม่ผ่านพร้อมเหตุผล (ร้านได้ Token คืนเต็ม) */
-function PendingBannerRow({ banner: b, onApprove, onReject }: { banner: PendingBanner; onApprove: () => void; onReject: (note: string) => void }) {
+function PendingBannerRow({
+  banner: b,
+  leaving,
+  onApprove,
+  onReject,
+}: {
+  banner: PendingBanner;
+  leaving: boolean;
+  onApprove: () => void;
+  onReject: (note: string) => void;
+}) {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [other, setOther] = useState("");
   const note = reason === "other" ? other.trim() : reason;
   return (
-    <div className="stack" style={{ gap: 6 }}>
+    <div className={`stack${leaving ? " an-out-right" : ""}`} style={{ gap: 6 }}>
       <img
         src={b.image_url}
         alt={t("แบนเนอร์ {0}", { 0: b.shop_name })}
@@ -374,7 +392,7 @@ function PendingBannerRow({ banner: b, onApprove, onReject }: { banner: PendingB
         )}
       </div>
       {rejecting && (
-        <div className="stack" style={{ gap: 6 }}>
+        <div className="stack an-reveal" style={{ gap: 6 }}>
           <label className="small" htmlFor={`reject-${b.id}`}>
             {t("เหตุผลที่ไม่ผ่าน (ร้านจะเห็น)")}
           </label>

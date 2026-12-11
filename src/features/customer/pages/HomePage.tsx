@@ -5,7 +5,7 @@ import { t } from "@/lib/i18n.ts";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { useFavorites } from "@/lib/favorites.ts";
@@ -13,6 +13,7 @@ import { navigate } from "@/app/router.tsx";
 import { waitMinutes } from "@shared/queue.ts";
 import { queueText } from "@/lib/queue-text.ts";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
+import { BellIcon, EmptyState, SkeletonList, replay, stagger, usePrevious } from "@/lib/motion.tsx";
 import WelcomePage, { welcomeSeen } from "./WelcomePage.tsx";
 
 type ShopSummary = {
@@ -72,6 +73,13 @@ export default function HomePage() {
   const [favOnly, setFavOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortBy>("auto");
   const favs = useFavorites();
+  // กระดิ่ง: ส่าย 600ms ครั้งเดียวเมื่อมีแจ้งเตือนใหม่ (หรือเปิดหน้ามาแล้วมีค้างอยู่)
+  const bellRef = useRef<HTMLSpanElement>(null);
+  const unread = me?.unread ?? 0;
+  const prevUnread = usePrevious(unread);
+  useEffect(() => {
+    if (unread > (prevUnread ?? 0)) replay(bellRef.current, "an-wiggle");
+  }, [unread, prevUnread]);
 
   useEffect(() => {
     api<{ banners: Banner[] }>("/banners")
@@ -120,10 +128,14 @@ export default function HomePage() {
           <span className="row" style={{ gap: 8 }}>
             {me?.user && (
               <Link href="/notifications" className="icon-circle" aria-label={me.unread ? t("การแจ้งเตือน ยังไม่อ่าน {0}", { 0: me.unread }) : t("การแจ้งเตือน")}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0" />
-                </svg>
-                {!!me.unread && <span className="dot">{me.unread > 9 ? "9+" : me.unread}</span>}
+                <span ref={bellRef} style={{ display: "inline-flex", transformOrigin: "50% 10%" }}>
+                  <BellIcon />
+                </span>
+                {!!me.unread && (
+                  <span key={me.unread} className="dot an-pop">
+                    {me.unread > 9 ? "9+" : me.unread}
+                  </span>
+                )}
               </Link>
             )}
             <Link href={me?.user ? "/account" : "/login"} className="icon-circle" aria-label={me?.user ? t("บัญชีของฉัน") : t("เข้าสู่ระบบ")}>
@@ -203,13 +215,17 @@ export default function HomePage() {
         </div>
         {locError && <span className="small muted">{locError}</span>}
         <ErrorBox message={error} />
-        {!shops && !error && <Loading />}
+        {!shops && !error && <SkeletonList label={t("กำลังโหลดร้าน")} />}
         {shops && shown.length === 0 && (
-          <div className="empty">{favOnly && !favs.ids.size ? t("ยังไม่มีร้านโปรด กดรูปหัวใจที่ร้านเพื่อเก็บไว้") : t("ยังไม่มีร้านที่ตรงกับที่ค้นหา")}</div>
+          <EmptyState
+            icon={STORE_ICON}
+            title={favOnly && !favs.ids.size ? t("ยังไม่มีร้านโปรด") : t("ยังไม่มีร้านที่ตรงกับที่ค้นหา")}
+            sub={favOnly && !favs.ids.size ? t("กดรูปหัวใจที่ร้านเพื่อเก็บไว้") : undefined}
+          />
         )}
         <div className="stack">
-          {shown.map((s) => (
-            <div key={s.id} className="shop-card-wrap">
+          {shown.map((s, i) => (
+            <div key={s.id} className="shop-card-wrap an-up" style={stagger(i)}>
               <Link href={`/s/${s.id}`} className="shop-card" style={{ opacity: s.is_open ? 1 : 0.6 }} onClick={() => s.sponsored && trackAdClick(s.id)}>
                 <div className="thumb" aria-hidden="true">
                   {s.image_url ? <img src={s.image_url} alt="" loading="lazy" /> : s.name.slice(0, 1)}
@@ -238,7 +254,7 @@ export default function HomePage() {
                   {s.is_open && <span className={`queue-tag${s.queue_count ? "" : " free"}`}>{queueText(s)}</span>}
                 </div>
               </Link>
-              <FavButton on={favs.ids.has(s.id)} name={s.name} onToggle={() => favs.toggle(s.id)} />
+              <FavButton on={favs.ids.has(s.id)} name={s.name} onToggle={() => favs.toggle(s.id)} onShowList={() => setFavOnly(true)} />
             </div>
           ))}
         </div>
@@ -307,6 +323,12 @@ function trackAdClick(shopId: string) {
  * (ต่อสำเนารูปแรกท้ายแถว เลื่อนถึงสำเนาแล้วรีเซ็ตกลับรูปแรกแบบไม่มีอนิเมชั่น)
  * ปัดซ้าย/ขวาได้ · หยุดเมื่อแตะ/ชี้/โฟกัส หรือแท็บถูกซ่อน · ลดการเคลื่อนไหว = เปลี่ยนรูปทันที
  */
+const STORE_ICON = (
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+    <path d="M4 10v10h16V10M3 10l2-6h14l2 6M3 10h18M9 20v-6h6v6" />
+  </svg>
+);
+
 const AUTOPLAY_MS = 6000;
 const SLIDE_MS = 450;
 function BannerStrip({ banners }: { banners: Banner[] }) {

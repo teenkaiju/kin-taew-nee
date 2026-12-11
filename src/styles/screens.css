@@ -195,7 +195,7 @@
   flex-direction: column;
   max-width: 480px;
   margin: 0 auto;
-  animation: ktn-up 200ms ease-out;
+  animation: an-sheet-in var(--ktn-sheet) var(--ktn-out) backwards;
 }
 .sheet-body {
   flex: 1;

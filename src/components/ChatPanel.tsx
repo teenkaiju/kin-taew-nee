@@ -15,6 +15,9 @@ export function ChatPanel({ orderId, peerName, onSeen }: { orderId: string; peer
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  // ข้อความที่มีอยู่ตอนเปิดแชทไม่ต้องเด้ง เฉพาะข้อความใหม่ที่ขยายจากมุม 180ms
+  const firstIds = useRef<Set<string> | null>(null);
+  if (msgs && !firstIds.current) firstIds.current = new Set(msgs.map((m) => String(m.id)));
 
   const load = useCallback(async () => {
     try {
@@ -58,7 +61,7 @@ export function ChatPanel({ orderId, peerName, onSeen }: { orderId: string; peer
         {msgs === null && <div className="small muted">{t("กำลังโหลด…")}</div>}
         {msgs?.length === 0 && <div className="small muted chat-empty">{t("ยังไม่มีข้อความ · แชทนี้ลบเองหลังออเดอร์จบ 24 ชม.")}</div>}
         {msgs?.map((m) => (
-          <div key={m.id} className={`bubble ${m.mine ? "mine" : ""}`}>
+          <div key={m.id} className={`bubble ${m.mine ? "mine" : ""}${firstIds.current?.has(String(m.id)) ? "" : " an-in"}`}>
             <span>{m.body}</span>
             <time className="small">{timeTH(m.created_at)}</time>
           </div>

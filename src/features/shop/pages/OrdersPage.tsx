@@ -12,6 +12,7 @@ import { SoldOutQuick } from "@/features/shop/components/SoldOutQuick.tsx";
 import { OrderCard, orderClockStart, useNow, type ShopOrder } from "@/features/shop/components/OrderCard.tsx";
 import { t } from "@/lib/i18n.ts";
 import { WalkinPanel, type Walkin } from "@/features/shop/components/WalkinPanel.tsx";
+import { BumpCount, reducedMotion, toast } from "@/lib/motion.tsx";
 
 /** พนักงานได้ยอดเงิน/ค่าแพลตฟอร์มเป็น null */
 type Stats = {
@@ -36,6 +37,11 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
   const [slipFor, setSlipFor] = useState<string | null>(null);
   const seen = useRef<Set<string> | null>(null);
   const unreadSeen = useRef<number | null>(null);
+  // อนิเมชันบอร์ด: ออเดอร์ใหม่ไฮไลต์ส้ม · การ์ดที่ย้ายคอลัมน์เลื่อนเข้าพร้อมไฮไลต์ · การ์ดที่กดแล้วเลื่อนออก
+  const lastStatus = useRef<Map<string, string> | null>(null);
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  const [moved, setMoved] = useState<Set<string>>(new Set());
+  const [leaving, setLeaving] = useState<Record<string, string>>({});
   const [chatFor, setChatFor] = useState<string | null>(() => new URLSearchParams(location.search).get("chat"));
   const [soundOn, setSoundOn] = useState(soundReady());
   const [tab, setTab] = useState<ColKey>("new");
@@ -48,8 +54,17 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
       const ids = new Set(r.orders.filter((o) => o.status === "slip_review").map((o) => o.id));
       const unread = r.orders.reduce((s, o) => s + o.chat_unread, 0);
       // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · ข้อความแชทใหม่ = ดัง 1 รอบ
-      if (seen.current && [...ids].some((id) => !seen.current!.has(id))) chime(3);
-      else if (unreadSeen.current !== null && unread > unreadSeen.current) chime(1);
+      const newOnes = seen.current ? r.orders.filter((o) => ids.has(o.id) && !seen.current!.has(o.id)) : [];
+      if (newOnes.length) {
+        chime(3);
+        toast(newOnes.length === 1 ? t("ออเดอร์ใหม่ #{0} · รอตรวจสลิป", { 0: newOnes[0].code }) : t("ออเดอร์ใหม่ {n} รายการ · รอตรวจสลิป", { n: newOnes.length }), {
+          top: true,
+        });
+      } else if (unreadSeen.current !== null && unread > unreadSeen.current) chime(1);
+      const before = lastStatus.current;
+      setFresh(new Set(newOnes.map((o) => o.id)));
+      setMoved(new Set(before ? r.orders.filter((o) => before.has(o.id) && before.get(o.id) !== o.status).map((o) => o.id) : []));
+      lastStatus.current = new Map(r.orders.map((o) => [o.id, o.status]));
       seen.current = ids;
       unreadSeen.current = unread;
       setOrders(r.orders);
@@ -81,7 +96,16 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
     try {
       await api(`/shop/orders/${id}/${action}`, { method: "POST", json: body ?? {} });
       setSlipFor(null);
-      load();
+      // การ์ดเลื่อนออกทางขวา 200ms · ออเดอร์ที่จบแล้วหรือถูกปฏิเสธ จางออก
+      const o = orders?.find((x) => x.id === id);
+      const ending =
+        action === "reject" || (action === "advance" && !!o && (["delivered", "served"].includes(o.status) || (o.status === "ready" && o.method === "pickup")));
+      if (action !== "assign") {
+        setLeaving((m) => ({ ...m, [id]: ending ? "an-out" : "an-out-right" }));
+        await new Promise((r) => setTimeout(r, reducedMotion() ? 120 : 200));
+      }
+      await load();
+      setLeaving((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== id)));
     } catch (e: any) {
       setError(e.message);
     }
@@ -121,6 +145,9 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
       onSeen={markSeen(o.id)}
       act={act}
       couriers={couriers}
+      anim={
+        leaving[o.id] ?? [o.status === "slip_review" ? "waiting" : "", fresh.has(o.id) ? "flash" : moved.has(o.id) ? "entered" : ""].filter(Boolean).join(" ")
+      }
     />
   );
 
@@ -156,19 +183,24 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
       <div className="row between wrap">
         <h1 style={{ fontSize: 26 }}>{t("ออเดอร์วันนี้")}</h1>
         <div className="row wrap">
-          <span className={`badge ${shop.is_open ? "ok" : "bad"}`}>{shop.is_open ? t("เปิดรับออเดอร์") : t("ปิดร้านอยู่")}</span>
-          {shop.hours?.auto && !narrow && <span className="small muted">{t("เปิด-ปิดตามเวลาอัตโนมัติ")}</span>}
-          <button className="btn sm" onClick={toggleOpen} hidden={!isOwner}>
-            {shop.is_open
-              ? shop.hours?.auto
-                ? t("ปิดชั่วคราวถึงหมดรอบนี้")
-                : t("ปิดร้านชั่วคราว")
-              : shop.hours?.auto && shop.closed_until > Date.now() / 1000
-                ? t("กลับมาเปิดรับ")
-                : t("เปิดร้าน")}
-          </button>
+          {isOwner ? (
+            <button className="switch" role="switch" aria-checked={!!shop.is_open} onClick={toggleOpen}>
+              <span className="track" aria-hidden="true">
+                <span className="thumb" />
+              </span>
+              <span key={String(!!shop.is_open)} className="an-fade" style={{ fontWeight: 500 }}>
+                {shop.is_open ? t("ร้านเปิดอยู่") : t("ร้านปิดอยู่")}
+              </span>
+            </button>
+          ) : (
+            <span className={`badge ${shop.is_open ? "ok" : "bad"}`}>{shop.is_open ? t("เปิดรับออเดอร์") : t("ปิดร้านอยู่")}</span>
+          )}
+          {shop.hours?.auto && !narrow && (
+            <span className="small muted">{shop.is_open || !(shop.closed_until > Date.now() / 1000) ? t("เปิด-ปิดตามเวลาอัตโนมัติ") : t("ปิดชั่วคราวถึงหมดรอบนี้")}</span>
+          )}
         </div>
       </div>
+      {!shop.is_open && <div className="notice an-down">{t("ร้านปิดอยู่ ลูกค้าเห็นร้านแต่สั่งไม่ได้ ออเดอร์ที่รับแล้วยังทำต่อได้")}</div>}
       <ErrorBox message={error} />
       {!soundOn && (
         <button
@@ -240,7 +272,12 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
             {[...cols, { key: "done" as const, title: t("เสร็จ"), list: done }].map((c) => (
               <button key={c.key} role="tab" aria-selected={tab === c.key} className={tab === c.key ? "on" : ""} onClick={() => setTab(c.key)}>
                 {c.key === "new" ? t("ใหม่") : c.key === "ready" ? t("พร้อม/ส่ง") : c.title}
-                {c.key !== "done" && ` ${c.list.length}`}
+                {c.key !== "done" && (
+                  <>
+                    {" "}
+                    <BumpCount value={c.list.length} />
+                  </>
+                )}
               </button>
             ))}
           </div>
@@ -258,7 +295,7 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
           {cols.map((col) => (
             <section key={col.key} className="stack">
               <h2>
-                {col.title} · {col.list.length}
+                {col.title} · <BumpCount value={col.list.length} />
               </h2>
               {col.list.length === 0 && <div className="small muted">{t("ไม่มี")}</div>}
               {col.list.map(card)}

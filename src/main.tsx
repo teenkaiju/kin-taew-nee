@@ -1,8 +1,9 @@
-import { StrictMode, Suspense, lazy } from "react";
+import { StrictMode, Suspense, lazy, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/index.css";
 import { SessionProvider } from "@/app/session.tsx";
-import { match, usePath } from "@/app/router.tsx";
+import { match, navKind, usePath } from "@/app/router.tsx";
+import { Toaster } from "@/lib/motion.tsx";
 import { Loading } from "@/components/ui.tsx";
 import LoginPage from "@/features/customer/pages/LoginPage.tsx";
 import HomePage from "@/features/customer/pages/HomePage.tsx";
@@ -24,12 +25,39 @@ registerServiceWorker();
 const ShopApp = lazy(() => import("@/features/shop/ShopApp.tsx"));
 const AdminApp = lazy(() => import("@/features/admin/AdminApp.tsx"));
 
+/** แท็บล่างของแอปลูกค้า: สลับกันเองใช้จางอย่างเดียว */
+const TABS = ["/", "/orders", "/account"];
+
 function App() {
   const path = usePath();
   useLang(); // เปลี่ยนภาษา = วาดใหม่ทั้งแอป (state ในหน้ายังอยู่)
+  const prev = useRef(path);
+  useEffect(() => {
+    prev.current = path;
+  }, [path]);
+  // อนิเมชันเปลี่ยนหน้าเฉพาะแอปลูกค้า (ร้าน/แอดมินเป็นหน้าคอม ไม่เลื่อนทั้งหน้า · หน้าล็อกอินไม่ใส่)
+  const customer = !path.startsWith("/shop") && !path.startsWith("/admin") && path !== "/login" && prev.current !== "/login";
+  const from = prev.current;
+  const anim =
+    !customer || from === path
+      ? ""
+      : TABS.includes(path) && TABS.includes(from)
+        ? "page-tab"
+        : navKind() === "back"
+          ? "page-back"
+          : navKind() === "push"
+            ? "page-push"
+            : "page-tab";
   return (
     <ErrorBoundary>
-      <Routes path={path} />
+      {customer ? (
+        <div key={path} className={`page ${anim}`}>
+          <Routes path={path} />
+        </div>
+      ) : (
+        <Routes path={path} />
+      )}
+      <Toaster />
     </ErrorBoundary>
   );
 }

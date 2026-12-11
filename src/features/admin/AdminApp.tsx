@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
@@ -13,6 +13,7 @@ import AuditPage from "./pages/AuditPage.tsx";
 import UsersPage from "./pages/UsersPage.tsx";
 import { match } from "@/app/router.tsx";
 import { t } from "@/lib/i18n.ts";
+import { reducedMotion, replay, toast, useCountUp, usePrevious } from "@/lib/motion.tsx";
 
 type PendingShop = {
   id: string;
@@ -36,6 +37,8 @@ export default function AdminApp({ path }: { path: string }) {
   const [shops, setShops] = useState<PendingShop[] | null>(null);
   const [note, setNote] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState<Record<string, true>>({});
+  const [spinning, setSpinning] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -67,7 +70,18 @@ export default function AdminApp({ path }: { path: string }) {
   async function decide(id: string, decision: "approve" | "changes" | "reject") {
     try {
       await api(`/admin/shops/${id}/decision`, { method: "POST", json: { decision, note: note[id] ?? "" } });
-      load();
+      const name = shops?.find((x) => x.id === id)?.name ?? "";
+      // การ์ดเลื่อนออกทางขวา 200ms แล้วขึ้นข้อความยืนยัน
+      setLeaving((m) => ({ ...m, [id]: true }));
+      await new Promise((r) => setTimeout(r, reducedMotion() ? 120 : 200));
+      await load();
+      toast(
+        decision === "approve"
+          ? t("อนุมัติร้าน {0} แล้ว", { 0: name })
+          : decision === "changes"
+            ? t("ส่งคำขอแก้ไขถึงร้าน {0} แล้ว", { 0: name })
+            : t("ไม่อนุมัติร้าน {0} แล้ว", { 0: name })
+      );
     } catch (e: any) {
       setError(e.message);
     }
@@ -127,13 +141,38 @@ export default function AdminApp({ path }: { path: string }) {
   function overview() {
     return (
       <>
-        <h1 style={{ fontSize: 26 }}>{t("ภาพรวมแพลตฟอร์ม")}</h1>
+        <div className="row between">
+          <h1 style={{ fontSize: 26 }}>{t("ภาพรวมแพลตฟอร์ม")}</h1>
+          <button
+            className="btn sm"
+            disabled={spinning}
+            onClick={async () => {
+              setSpinning(true);
+              await Promise.all([load(), new Promise((r) => setTimeout(r, 600))]);
+              setSpinning(false);
+            }}
+          >
+            <svg
+              className={spinning ? "an-spin" : undefined}
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
+              <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
+            </svg>
+            {t("รีเฟรช")}
+          </button>
+        </div>
         <ErrorBox message={error} />
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
           {STATS.map(([k, label]) => (
             <div key={k} className="stat">
               <div className="small muted">{label}</div>
-              <div className="v">{stats ? (stats[k] ?? 0) : "–"}</div>
+              <div className="v">{stats ? <StatNum value={stats[k] ?? 0} /> : "–"}</div>
             </div>
           ))}
         </div>
@@ -142,7 +181,7 @@ export default function AdminApp({ path }: { path: string }) {
         {shops?.length === 0 && <div className="empty">{t("ไม่มีร้านรออนุมัติ")}</div>}
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
           {shops?.map((s) => (
-            <section key={s.id} className="card stack">
+            <section key={s.id} className={`card stack${leaving[s.id] ? " an-out-right" : ""}`}>
               <h2>{s.name}</h2>
               <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10 }}>
                 <div>
@@ -190,4 +229,15 @@ export default function AdminApp({ path }: { path: string }) {
       </>
     );
   }
+}
+
+/** ตัวเลขสรุป: นับขึ้นจาก 0 ใน 700ms ตอนเปิดหน้า · รีเฟรชแล้วค่าเปลี่ยน ไฮไลต์ 1.6s */
+function StatNum({ value }: { value: number }) {
+  const shown = useCountUp(value, 700, true);
+  const ref = useRef<HTMLSpanElement>(null);
+  const prev = usePrevious(value);
+  useEffect(() => {
+    if (prev != null && prev !== value) replay(ref.current?.closest(".stat"), "flash");
+  }, [value]);
+  return <span ref={ref}>{(shown ?? value).toLocaleString("th-TH")}</span>;
 }
