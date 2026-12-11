@@ -11,6 +11,7 @@ import { platformTier } from "../lib/platform-fee.ts";
 import { maxSlipBytes, putSlip, readImageUpload as readImage } from "../services/storage.ts";
 import { sha256Hex } from "../lib/slip-qr.ts";
 import { seal } from "../lib/vault.ts";
+import { findReferrer } from "../services/referral.ts";
 import { CUISINES, cleanIds, cleanOptions, isCuisine } from "../lib/menu-options.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { currentSlot, isShopOpen, parseHours, slotCloseAt } from "../../shared/hours.ts";
@@ -81,12 +82,27 @@ shop.post("/", async (c) => {
   if (!name) return c.json({ error: "กรุณาใส่ชื่อร้าน" }, 400);
   if (!normalizePromptPayId(promptpayId)) return c.json({ error: "เบอร์หรือเลขพร้อมเพย์ไม่ถูกต้อง" }, 400);
   if (!promptpayName) return c.json({ error: "กรุณาใส่ชื่อบัญชีพร้อมเพย์" }, 400);
+  // รหัสชวนจากร้านเพื่อน (ไม่บังคับ) — บัญชีทดลองใช้ไม่ได้
+  const ref = c.var.user!.is_demo ? null : await findReferrer(c.env, b.ref_code, c.var.user!.id);
+  if (ref && "error" in ref) return c.json({ error: ref.error }, 400);
   const id = newId();
   await c.env.DB.prepare(
-    `INSERT INTO shops (id, owner_id, name, description, phone, lat, lng, promptpay_id, promptpay_name, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO shops (id, owner_id, name, description, phone, lat, lng, promptpay_id, promptpay_name, referred_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
-    .bind(id, c.var.user!.id, name, str(b.description, 300), str(b.phone, 20), coord(b.lat), coord(b.lng), await seal(c.env, promptpayId), promptpayName, now())
+    .bind(
+      id,
+      c.var.user!.id,
+      name,
+      str(b.description, 300),
+      str(b.phone, 20),
+      coord(b.lat),
+      coord(b.lng),
+      await seal(c.env, promptpayId),
+      promptpayName,
+      ref?.id ?? null,
+      now()
+    )
     .run();
   if (!c.var.user!.is_demo)
     c.executionCtx.waitUntil(

@@ -12,7 +12,16 @@ const STEPS = ["1. ข้อมูลร้าน", "2. รับเงิน", 
 /** สมัครเปิดร้าน 3 ขั้น (Shop-Signup): ข้อมูลร้าน → รับเงิน → ตำแหน่ง แล้วส่งให้ทีมงานตรวจ */
 export default function RegisterPage({ onDone }: { onDone: () => void }) {
   const [step, setStep] = useState(0);
-  const [f, setF] = useState({ name: "", description: "", phone: "", promptpay_id: "", promptpay_name: "", cuisine: "" });
+  const [f, setF] = useState({
+    name: "",
+    description: "",
+    phone: "",
+    promptpay_id: "",
+    promptpay_name: "",
+    cuisine: "",
+    // รหัสชวนจากร้านเพื่อน: เปิดจากลิงก์ชวน (?ref=) แล้วเติมให้
+    ref_code: new URLSearchParams(location.search).get("ref") ?? "",
+  });
   const [methods, setMethods] = useState({ accept_pickup: true, accept_delivery: false, accept_dinein: false });
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +143,11 @@ export default function RegisterPage({ onDone }: { onDone: () => void }) {
                 {pin ? t("บันทึกตำแหน่งร้านแล้ว") : t("ใช้ตำแหน่งปัจจุบันเป็นตำแหน่งร้าน (ใช้คิดค่าส่ง)")}
               </button>
               <span className="small muted">{t("ใส่รูปหน้าร้าน ปักหมุดละเอียด และเวลาเปิด-ปิด ได้ในตั้งค่าร้านระหว่างรอตรวจ")}</span>
+              <label className="field">
+                {t("รหัสชวนจากร้านเพื่อน (ถ้ามี)")}
+                <input className="input" autoCapitalize="characters" maxLength={8} placeholder={t("เช่น K7M2QX")} {...bind("ref_code")} />
+                <span className="hint">{t("ร้านที่ชวนคุณจะได้ Token เมื่อร้านคุณขายได้ตามเงื่อนไข")}</span>
+              </label>
             </>
           )}
         </div>
