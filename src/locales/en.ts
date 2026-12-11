@@ -1748,4 +1748,10 @@ export const EN: Record<string, string> = {
   "1. ข้อมูลร้าน": "1. Shop details",
   "2. รับเงิน": "2. Payment",
   "3. ตำแหน่ง": "3. Location",
+  คุยกับทีมงาน: "Chat with the team",
+  ถามทีมงานได้ตลอด: "Ask the team anytime",
+  "ลูกค้า · ตามออเดอร์": "Customers · by order",
+  "แชทลูกค้าลบเองหลังออเดอร์จบ 24 ชม.": "Customer chats delete themselves 24 hours after the order ends",
+  กลับไปรายการแชท: "Back to chats",
+  ประเภทแชท: "Chat type",
 };
