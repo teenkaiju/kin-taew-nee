@@ -1,6 +1,7 @@
 import type { Env } from "../types.ts";
 import { now } from "./auth.ts";
-import { unseal } from "../lib/vault.ts";
+import { seal, unseal } from "../lib/vault.ts";
+import { maskAccountNo, type RefundAccount } from "../lib/refund-account.ts";
 
 export type Refund = {
   id: string;
@@ -45,7 +46,7 @@ export function refundForCustomer(r: Refund) {
     reason: r.reason,
     status: r.status,
     channel: r.channel,
-    account_hint: r.account_no ? r.account_no.replace(/\d(?=\d{4})/g, "x") : null,
+    account_hint: maskAccountNo(r.account_no),
     has_slip: Boolean(r.slip_key),
     deadline_at: r.deadline_at,
   };
@@ -68,6 +69,46 @@ export function refundForShop(r: Refund) {
     deadline_at: r.deadline_at,
     updated_at: r.updated_at,
   };
+}
+
+// ---------- บัญชีรับเงินคืนที่ลูกค้าบันทึกไว้ (saved_refund_accounts) ----------
+// เก็บแบบเข้ารหัส · ค่าเต็มใช้ในเซิร์ฟเวอร์เท่านั้น (คัดลอกเข้าเรื่องคืนเงินของออเดอร์) ไม่ส่งออกทาง API
+
+/** บันทึก/แทนที่บัญชีที่ลูกค้าบันทึกไว้ */
+export async function saveRefundAccount(env: Env, userId: string, a: RefundAccount) {
+  await env.DB.prepare(
+    `INSERT INTO saved_refund_accounts (user_id, channel, account_no, account_name, bank, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(user_id) DO UPDATE SET channel = excluded.channel, account_no = excluded.account_no,
+       account_name = excluded.account_name, bank = excluded.bank, updated_at = excluded.updated_at`
+  )
+    .bind(userId, a.channel, await seal(env, a.account_no), await seal(env, a.account_name), await seal(env, a.bank), now())
+    .run();
+}
+
+/** อ่านบัญชีที่บันทึกไว้ (ถอดรหัสแล้ว · ใช้ภายในเซิร์ฟเวอร์เท่านั้น) */
+export async function loadSavedRefundAccount(env: Env, userId: string): Promise<(RefundAccount & { updated_at: number }) | null> {
+  const r = await env.DB.prepare("SELECT channel, account_no, account_name, bank, updated_at FROM saved_refund_accounts WHERE user_id = ?")
+    .bind(userId)
+    .first<{ channel: RefundAccount["channel"]; account_no: string; account_name: string; bank: string | null; updated_at: number }>();
+  if (!r) return null;
+  return {
+    channel: r.channel,
+    account_no: (await unseal(env, r.account_no)) ?? "",
+    account_name: (await unseal(env, r.account_name)) ?? "",
+    bank: await unseal(env, r.bank),
+    updated_at: r.updated_at,
+  };
+}
+
+/** มุมมองที่เจ้าของบัญชีเห็น: เลขปิดบางส่วน (ไม่มีเลขเต็ม) */
+export function savedRefundAccountView(a: (RefundAccount & { updated_at: number }) | null) {
+  if (!a) return null;
+  return { channel: a.channel, bank: a.bank, account_name: a.account_name, account_hint: maskAccountNo(a.account_no), updated_at: a.updated_at };
+}
+
+/** ลบบัญชีที่บันทึกไว้ (ลูกค้ากดลบ / ลบผู้ใช้) */
+export function deleteSavedRefundAccount(env: Env, userId: string) {
+  return env.DB.prepare("DELETE FROM saved_refund_accounts WHERE user_id = ?").bind(userId).run();
 }
 
 /** ค่าแพลตฟอร์มตามขั้นออเดอร์ต่อเดือน (บาท) */

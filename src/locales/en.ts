@@ -2070,4 +2070,14 @@ export const EN: Record<string, string> = {
   "ปิดแล้ว · ข้อมูลถูกต้อง": "Closed · verified",
   "ปิดแล้ว · ผิดจริง": "Closed · found false",
   "ปิดแล้ว · สรุปไม่ได้": "Closed · inconclusive",
+  // บัญชีรับเงินคืนที่บันทึกไว้
+  บันทึกไว้ใช้ครั้งหน้า: "Save for next time",
+  "บันทึกไว้ใช้ครั้งหน้า (แทนบัญชีเดิม)": "Save for next time (replaces the saved one)",
+  "เก็บแบบเข้ารหัสในบัญชีของคุณ ลบได้ที่หน้าบัญชี": "Kept encrypted in your account. You can remove it on the Account page",
+  บัญชีที่บันทึกไว้: "Saved account",
+  "ใช้บัญชีที่บันทึกไว้ {0}": "Use saved account {0}",
+  บัญชีรับเงินคืนที่บันทึกไว้: "Saved refund account",
+  "ลบบัญชีรับเงินคืนที่บันทึกไว้?": "Remove your saved refund account?",
+  "เข้ารหัสไว้ ใช้เติมตอนขอเงินคืน": "Encrypted · used to fill in refund requests",
+  "ไม่พบบัญชีที่บันทึกไว้ กรุณากรอกใหม่": "No saved account found. Please enter it again",
 };

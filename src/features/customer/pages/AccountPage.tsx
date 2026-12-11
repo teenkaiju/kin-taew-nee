@@ -1,20 +1,32 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { useSession } from "@/app/session.tsx";
-import { Loading } from "@/components/ui.tsx";
+import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { LangSwitch } from "@/components/LangSwitch.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { t } from "@/lib/i18n.ts";
 import { Icon } from "@/features/customer/components/kit.tsx";
+import type { SavedRefundAccount } from "@/features/customer/components/RefundBlock.tsx";
 
 export default function AccountPage() {
   const { me, reload } = useSession();
   // ออกจากระบบ: ถามก่อน · มีออเดอร์ที่ยังทำอยู่ เตือนว่าเครื่องนี้จะไม่ได้รับแจ้งเตือน
   const [confirm, setConfirm] = useState<{ active: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
+  // บัญชีรับเงินคืนที่บันทึกไว้ (แสดงแบบปิดบางส่วน · กดลบได้)
+  const [refundAcct, setRefundAcct] = useState<SavedRefundAccount | null>(null);
+  const [acctBusy, setAcctBusy] = useState(false);
+  const [acctError, setAcctError] = useState<string | null>(null);
+  const realUser = Boolean(me?.user && !me.user.is_demo);
+  useEffect(() => {
+    if (!realUser) return;
+    api<{ saved: SavedRefundAccount | null }>("/account/refund-account")
+      .then((r) => setRefundAcct(r.saved))
+      .catch(() => {});
+  }, [realUser]);
   if (!me) return <Loading />;
   if (!me.user) {
     navigate("/login?next=/account", true);
@@ -25,6 +37,19 @@ export default function AccountPage() {
     const r = await api<{ orders: { code: string; status: string }[] }>("/orders").catch(() => ({ orders: [] }));
     const live = r.orders.find((o) => !["completed", "cancelled", "rejected", "delivered", "served"].includes(o.status));
     setConfirm({ active: live?.code ?? null });
+  }
+  async function removeRefundAcct() {
+    if (!window.confirm(t("ลบบัญชีรับเงินคืนที่บันทึกไว้?"))) return;
+    setAcctBusy(true);
+    setAcctError(null);
+    try {
+      await api("/account/refund-account", { method: "DELETE" });
+      setRefundAcct(null);
+    } catch (e: any) {
+      setAcctError(e.message);
+    } finally {
+      setAcctBusy(false);
+    }
   }
   async function logout() {
     setBusy(true);
@@ -86,6 +111,21 @@ export default function AccountPage() {
             </Link>
           )}
         </div>
+        {refundAcct && (
+          <div className="line-card row between" style={{ flexDirection: "row", gap: 10 }}>
+            <span className="stack" style={{ gap: 2 }}>
+              <strong>{t("บัญชีรับเงินคืนที่บันทึกไว้")}</strong>
+              <span className="small muted">
+                {refundAcct.channel === "bank" ? `${t("บัญชีธนาคาร")} · ${t(refundAcct.bank ?? "")}` : t("พร้อมเพย์")} {refundAcct.account_hint}
+              </span>
+              <span className="small muted">{t("เข้ารหัสไว้ ใช้เติมตอนขอเงินคืน")}</span>
+            </span>
+            <button className="btn sm" disabled={acctBusy} onClick={removeRefundAcct}>
+              {t("ลบ")}
+            </button>
+          </div>
+        )}
+        <ErrorBox message={acctError} />
         <div className="line-card row between wrap" style={{ flexDirection: "row" }}>
           <strong>{t("ภาษา · Language")}</strong>
           <LangSwitch />
