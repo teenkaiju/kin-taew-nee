@@ -10,6 +10,8 @@ export type Env = {
   DEV_LOGIN_CODE?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  /** Client ID ของแอป Android/iOS (คั่นด้วยจุลภาค ไม่ใช่ความลับ) สำหรับตรวจ ID token จากแอป · Client ID เว็บใช้ได้อยู่แล้ว */
+  GOOGLE_APP_CLIENT_IDS?: string;
   LINE_CHANNEL_ID?: string;
   LINE_CHANNEL_SECRET?: string;
   /** "true" = เปิดปุ่ม "เข้าใช้แบบทดลอง" (บัญชีลูกค้าทดลอง/ร้านทดลอง) · ปิดด้วย "false" ใน wrangler.jsonc */
@@ -54,7 +56,18 @@ export type StaffRole = "owner" | "front" | "delivery";
 export type StaffCtx = { shopId: string; role: StaffRole };
 export type AppEnv = {
   Bindings: Env;
-  Variables: { user: User | null; via?: LoginVia; adminReauth?: boolean; help?: HelpCtx; audit?: AuditNote; staff?: StaffCtx };
+  Variables: {
+    user: User | null;
+    via?: LoginVia;
+    /** เข้าด้วย access token ของแอป: grant (เครื่อง) ไหน */
+    grantId?: string;
+    /** ส่ง Bearer มาแต่หมดอายุหรือใช้ไม่ได้ */
+    tokenError?: boolean;
+    adminReauth?: boolean;
+    help?: HelpCtx;
+    audit?: AuditNote;
+    staff?: StaffCtx;
+  };
 };
 
 export type Shop = {

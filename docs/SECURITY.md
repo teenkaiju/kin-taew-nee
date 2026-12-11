@@ -27,7 +27,8 @@
 | เข้ารหัสข้อมูล | AES-256-GCM กุญแจ `DATA_KEY` (secret) · ไฟล์สลิปขึ้นต้น `KTN1` · ข้อความขึ้นต้น `enc1:` · ข้อมูลเก่า cron ทยอยเข้ารหัส | `worker/lib/vault.ts`, `worker/services/cleanup.ts` |
 | กันสลิปซ้ำโดยไม่เก็บค่าจริง | HMAC ของเลขอ้างอิง/แฮชรูป (`slip_refs`) | `worker/services/slip-refs.ts` |
 | Session | token สุ่ม 256 บิต · เก็บแค่ SHA-256 ใน DB · คุกกี้ `HttpOnly; Secure; SameSite=Lax` 90 วัน ต่ออายุเมื่อใช้งาน | `worker/services/auth.ts` |
-| แอปมือถือ (อนาคต) | ส่ง `X-Client: app` ตอนล็อกอินได้ token → ส่งกลับเป็น `Authorization: Bearer` | `worker/services/auth.ts` |
+| แอปมือถือ (อนาคต) | access token 1 ชม. + refresh token 90 วันหมุนทุกครั้ง ใช้ซ้ำ = ยกเลิกทั้งเครื่อง · เก็บแค่ hash · ดู/ยกเลิกเครื่องได้ · บัญชีถูกระงับต่ออายุไม่ได้ · ID token ของ Google ตรวจลายเซ็น/aud/อายุ/อีเมลยืนยันแล้ว — ดู [APP-API.md](APP-API.md) | `worker/services/app-tokens.ts`, `worker/routes/app-auth.ts` |
+| CORS | ตอบเฉพาะเว็บของเราเอง (workers.dev + โดเมนของตัวเองถ้าตั้ง) · เว็บอื่นเรียกด้วยคุกกี้ไม่ได้ (CSRF) | `worker/services/security.ts` |
 | CSRF | คำขอเปลี่ยนข้อมูลด้วยคุกกี้ต้องมี `Origin` ตรงโดเมน หรือ `Sec-Fetch-Site: same-origin` | `worker/services/security.ts` |
 | สิทธิ์ | ทุก endpoint เช็กว่าเป็นเจ้าของออเดอร์/ร้านเอง (`loadOrderFor`, `shopOfOwner`) · แอดมินไม่มีสิทธิ์เปิดออเดอร์ | `worker/services/orders.ts` |
 | จำกัดอัตรา | รวม 300 คำขอ/5 นาที/ผู้ใช้หรือ IP · ล็อกอิน 30/10 นาที · สั่ง 15/10 นาที · สลิป 10/10 นาที · แชท 20/นาที · คลิกโฆษณา 60/ชม. | `worker/services/ratelimit.ts`, `worker/index.ts` |

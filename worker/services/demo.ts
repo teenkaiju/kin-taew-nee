@@ -100,6 +100,7 @@ export async function ensureDemo(env: Env) {
 /** งานที่บัญชีทดลองทำได้ (เฉพาะคำขอที่เปลี่ยนข้อมูล · GET อ่านได้ตามสิทธิ์ปกติ) — path ไม่รวม /api */
 const DEMO_ALLOW: [method: string, path: RegExp, onlyKeys?: string[]][] = [
   ["POST", /^\/auth\/(logout|demo)$/],
+  ["POST", /^\/auth\/app\/(refresh|logout)$/],
   ["POST", /^\/quote$/],
   ["POST", /^\/orders$/],
   ["POST", /^\/orders\/[^/]+\/(slip|paid-at-shop|cancel|received|refund-info|refund-received|refund-not-received|messages)$/],

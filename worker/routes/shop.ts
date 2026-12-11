@@ -291,15 +291,41 @@ shop.patch("/ingredients/:id", async (c) => {
 });
 
 // ---------- ออเดอร์ของร้าน ----------
+/**
+ * ออเดอร์ที่หน้าร้านต้องเห็น: ยังไม่จบ (ทุกอายุ) + จบ/ปฏิเสธหลังเวลา ?2 · ใช้ ?1 = shop id
+ * UNION 2 ส่วนที่ใช้ index ของตัวเอง (idx_orders_active, idx_orders_shop_updated)
+ */
+const shopOrderIds = `SELECT id FROM orders WHERE status IN ('slip_review','preparing','ready','delivering','delivered','served') AND shop_id = ?1
+  UNION SELECT id FROM orders WHERE shop_id = ?1 AND updated_at > ?2 AND status IN ('completed','rejected')`;
+
+/** ตัวเลขที่เปลี่ยนช้า (ออเดอร์สำเร็จเดือนนี้ → ขั้นค่าแพลตฟอร์ม, คืนเงินค้าง): แคชในหน่วยความจำ 2 นาทีต่อร้าน */
+const SLOW_TTL_MS = 120_000;
+const slowCache = new Map<string, { until: number; v: { month_completed: number; refunds_pending: number } }>();
+async function shopSlowStats(env: AppEnv["Bindings"], shopId: string) {
+  const hit = slowCache.get(shopId);
+  if (hit && hit.until > Date.now()) return hit.v;
+  const row = await env.DB.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM orders WHERE shop_id = ?1 AND created_at >= ?2 AND status = 'completed') AS month_completed,
+       (SELECT COUNT(*) FROM refunds r JOIN orders o ON o.id = r.order_id WHERE r.status = 'awaiting_transfer' AND o.shop_id = ?1) AS refunds_pending`
+  )
+    .bind(shopId, monthStart())
+    .first<{ month_completed: number; refunds_pending: number }>();
+  const v = { month_completed: row?.month_completed ?? 0, refunds_pending: row?.refunds_pending ?? 0 };
+  if (slowCache.size > 2000) slowCache.clear();
+  slowCache.set(shopId, { until: Date.now() + SLOW_TTL_MS, v });
+  return v;
+}
+
 shop.get("/orders", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
   const { results } = await c.env.DB.prepare(
-    `SELECT o.*, u.name AS customer_name, u.verify_mode AS customer_flagged, cu.name AS courier_name,
+    // แยก 2 ส่วนให้ใช้ index ได้ (OR ในก้อนเดียวทำให้ D1 ไล่ออเดอร์ทั้งประวัติร้านทุกครั้งที่เช็ก)
+    `WITH ids AS (${shopOrderIds})
+     SELECT o.*, u.name AS customer_name, u.verify_mode AS customer_flagged, cu.name AS courier_name,
        (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = o.id AND m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread
-     FROM orders o JOIN users u ON u.id = o.customer_id LEFT JOIN users cu ON cu.id = o.courier_id
-     WHERE o.shop_id = ? AND (o.status IN ('slip_review','preparing','ready','delivering','delivered','served')
-       OR (o.status IN ('completed','rejected') AND o.updated_at > ?))
+     FROM ids JOIN orders o ON o.id = ids.id JOIN users u ON u.id = o.customer_id LEFT JOIN users cu ON cu.id = o.courier_id
      ORDER BY o.created_at`
   )
     .bind(s.id, now() - 6 * 3600)
@@ -314,15 +340,18 @@ shop.get("/orders", async (c) => {
     : [];
   const today = new Date(Date.now() + 7 * 3600 * 1000);
   today.setUTCHours(0, 0, 0, 0);
-  const stats = await c.env.DB.prepare(
+  const dayStart = today.getTime() / 1000 - 7 * 3600;
+  // ยอดวันนี้: อ่านเฉพาะออเดอร์ 2 วันล่าสุด (จ่ายวันนี้ = สร้างไม่เกินเมื่อวาน เพราะ QR หมดอายุในไม่กี่นาที)
+  const todayRow = await c.env.DB.prepare(
     `SELECT
-       SUM(CASE WHEN created_at >= ? AND status NOT IN ('cancelled','pending_payment','awaiting_slip') THEN 1 ELSE 0 END) AS today,
-       SUM(CASE WHEN status = 'completed' AND created_at >= ? THEN 1 ELSE 0 END) AS month_completed,
-       SUM(CASE WHEN paid_at >= ? AND status NOT IN ('rejected','cancelled') THEN total ELSE 0 END) AS sales_today
-     FROM orders WHERE shop_id = ?`
+       SUM(CASE WHEN created_at >= ?1 AND status NOT IN ('cancelled','pending_payment','awaiting_slip') THEN 1 ELSE 0 END) AS today,
+       SUM(CASE WHEN paid_at >= ?1 AND status NOT IN ('rejected','cancelled') THEN total ELSE 0 END) AS sales_today
+     FROM orders WHERE shop_id = ?2 AND created_at >= ?3`
   )
-    .bind(today.getTime() / 1000 - 7 * 3600, monthStart(), today.getTime() / 1000 - 7 * 3600, s.id)
-    .first<{ today: number; month_completed: number; sales_today: number }>();
+    .bind(dayStart, s.id, dayStart - 86400)
+    .first<{ today: number; sales_today: number }>();
+  const slow = isStaffOnly(c) ? null : await shopSlowStats(c.env, s.id);
+  const stats = { today: todayRow?.today ?? 0, sales_today: todayRow?.sales_today ?? 0, month_completed: slow?.month_completed ?? 0 };
   const { results: walkins } = await c.env.DB.prepare(
     `SELECT id, queue_no, dine_in, items, total, note, status, created_at, updated_at FROM walkin_tickets
      WHERE shop_id = ? AND (status IN ('waiting','ready') OR (status = 'done' AND updated_at > ?)) ORDER BY queue_no`
@@ -347,14 +376,7 @@ shop.get("/orders", async (c) => {
           sales_today: stats?.sales_today ?? 0,
           month_completed: stats?.month_completed ?? 0,
           platform: platformTier(stats?.month_completed ?? 0),
-          refunds_pending:
-            (
-              await c.env.DB.prepare(
-                "SELECT COUNT(*) n FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.shop_id = ? AND r.status = 'awaiting_transfer'"
-              )
-                .bind(s.id)
-                .first<{ n: number }>()
-            )?.n ?? 0,
+          refunds_pending: slow?.refunds_pending ?? 0,
         },
   });
 });
@@ -364,12 +386,14 @@ shop.get("/badges", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
   const r = await c.env.DB.prepare(
-    `SELECT
+    // แชทถูกลบ 24 ชม. หลังออเดอร์จบ → ดูเฉพาะออเดอร์ที่ยังไม่จบ + จบใน 26 ชม. (ไม่ไล่ทั้งประวัติร้าน)
+    `WITH ids AS (${shopOrderIds})
+     SELECT
        (SELECT COUNT(*) FROM orders WHERE shop_id = ?1 AND status = 'slip_review') AS new_orders,
-       (SELECT COUNT(*) FROM order_messages m JOIN orders o ON o.id = m.order_id
-          WHERE o.shop_id = ?1 AND m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread`
+       (SELECT COUNT(*) FROM ids JOIN orders o ON o.id = ids.id JOIN order_messages m ON m.order_id = o.id
+          WHERE m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread`
   )
-    .bind(s.id)
+    .bind(s.id, now() - 26 * 3600)
     .first<{ new_orders: number; chat_unread: number }>();
   return c.json({
     new_orders: r?.new_orders ?? 0,

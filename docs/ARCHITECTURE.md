@@ -80,4 +80,6 @@ kin-taew-nee/
 ดู [SECURITY.md](SECURITY.md) (ใครเห็นข้อมูลอะไร, การเข้ารหัส, rate limit) และ [SCALING.md](SCALING.md) (แคช, คอขวด, แผนทำแอปมือถือ)
 
 ## API สำหรับแอปมือถือในอนาคต
-ทุกอย่างอยู่ใต้ `/api` ใช้ JSON · ล็อกอินส่ง header `X-Client: app` จะได้ `token` กลับมา → ส่ง `Authorization: Bearer <token>` ทุกคำขอ (ไม่ต้องใช้คุกกี้ ไม่โดน CSRF check)
+ทุกอย่างอยู่ใต้ `/api` ใช้ JSON · เว็บใช้คุกกี้ · แอปมือถือ/ระบบอื่นใช้ `Authorization: Bearer <access_token>` (1 ชม.) + refresh token (90 วัน หมุนทุกครั้ง) จาก `/api/auth/app/*` — คู่มือเต็ม [APP-API.md](APP-API.md)
+- โค้ด: `worker/routes/app-auth.ts`, `worker/services/app-tokens.ts` (ตาราง `app_grants` = เครื่องที่เข้าสู่ระบบ), `worker/services/google-id.ts` + `worker/lib/jwt.ts` (ตรวจ Google ID token)
+- ที่อยู่เว็บ/API/คุกกี้ทั้งหมดมาจาก `shared/site-config.ts` → `shared/sites.ts` (พร้อมย้ายไปโดเมนของตัวเอง เช่น `api.<โดเมน>`) · CORS อนุญาตเฉพาะเว็บของเรา (`worker/services/security.ts`)

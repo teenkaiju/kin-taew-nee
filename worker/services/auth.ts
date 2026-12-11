@@ -1,8 +1,10 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { AppEnv, Env, LoginVia, User } from "../types.ts";
+import { cookieScope } from "../../shared/sites.ts";
 
-const SESSION_COOKIE = "ktn_sid";
+/** ชื่อและโดเมนของคุกกี้เข้าสู่ระบบตามที่อยู่เว็บ (โดเมนของตัวเอง: ลูกค้า+ร้านใช้ร่วมกัน แอดมินแยก — ดู shared/sites.ts) */
+const scopeOf = (c: Context<AppEnv>) => cookieScope(new URL(c.req.url).origin);
 const SESSION_DAYS = 90;
 /** ต่ออายุเมื่อเหลือน้อยกว่านี้ (ใช้งานอยู่ = ไม่หลุด) */
 const RENEW_BELOW_DAYS = 80;
@@ -10,7 +12,7 @@ const RENEW_BELOW_DAYS = 80;
 export const now = () => Math.floor(Date.now() / 1000);
 export const newId = () => crypto.randomUUID();
 
-/** สร้าง session: เว็บได้คุกกี้ httpOnly · แอปมือถือ (ส่ง header X-Client: app) ได้ token ไปเก็บเองแล้วส่งกลับเป็น Bearer */
+/** สร้าง session ของเว็บ (คุกกี้ httpOnly) · แอปมือถือใช้ issueAppTokens ใน services/app-tokens.ts แทน */
 export async function createSession(c: Context<AppEnv>, userId: string, via: Exclude<LoginVia, null>, ttlSec = SESSION_DAYS * 86400): Promise<string> {
   const id = newId() + newId().replace(/-/g, "");
   const expires = now() + ttlSec;
@@ -23,7 +25,7 @@ export async function createSession(c: Context<AppEnv>, userId: string, via: Exc
 }
 
 /** แฮช session token ก่อนค้น/เก็บ (session เก่าก่อนเปลี่ยนระบบยังเก็บแบบไม่แฮช — ค้นทั้งสองแบบ) */
-async function sessionHash(token: string): Promise<string> {
+export async function sessionHash(token: string): Promise<string> {
   const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
   return "s:" + [...d].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -34,11 +36,13 @@ export const isAppClient = (c: Context<AppEnv>) => c.req.header("X-Client") === 
 function sessionId(c: Context<AppEnv>): string | undefined {
   const auth = c.req.header("Authorization");
   if (auth?.startsWith("Bearer ")) return auth.slice(7).trim() || undefined;
-  return getCookie(c, SESSION_COOKIE);
+  return getCookie(c, scopeOf(c).name);
 }
 
 function setSessionCookie(c: Context<AppEnv>, id: string) {
-  setCookie(c, SESSION_COOKIE, id, {
+  const scope = scopeOf(c);
+  setCookie(c, scope.name, id, {
+    ...(scope.domain ? { domain: scope.domain } : {}),
     httpOnly: true,
     secure: new URL(c.req.url).protocol === "https:",
     sameSite: "Lax",
@@ -49,11 +53,20 @@ function setSessionCookie(c: Context<AppEnv>, id: string) {
 
 export async function destroySession(c: Context<AppEnv>) {
   const sid = sessionId(c);
-  if (sid)
-    await c.env.DB.prepare("DELETE FROM sessions WHERE id IN (?, ?)")
-      .bind(await sessionHash(sid), sid)
-      .run();
-  deleteCookie(c, SESSION_COOKIE, { path: "/" });
+  if (sid) {
+    const h = await sessionHash(sid);
+    // access token ของแอป: ออกจากระบบทั้งเครื่อง (ลบ refresh token ของเครื่องนั้นด้วย)
+    const row = await c.env.DB.prepare("SELECT grant_id FROM sessions WHERE id = ?").bind(h).first<{ grant_id: string | null }>();
+    const stmts = [c.env.DB.prepare("DELETE FROM sessions WHERE id IN (?, ?)").bind(h, sid)];
+    if (row?.grant_id)
+      stmts.push(
+        c.env.DB.prepare("DELETE FROM sessions WHERE grant_id = ?").bind(row.grant_id),
+        c.env.DB.prepare("DELETE FROM app_grants WHERE id = ?").bind(row.grant_id)
+      );
+    await c.env.DB.batch(stmts);
+  }
+  const scope = scopeOf(c);
+  deleteCookie(c, scope.name, { path: "/", ...(scope.domain ? { domain: scope.domain } : {}) });
 }
 
 /** โหลดผู้ใช้จากคุกกี้หรือ Bearer token (ถ้ามี) ใส่ไว้ใน c.var.user */
@@ -63,12 +76,12 @@ export const loadUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.set("user", null);
   if (sid) {
     const row = await c.env.DB.prepare(
-      "SELECT u.*, s.id AS session_row, s.expires_at AS session_expires_at, s.via AS session_via FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id IN (?, ?) AND s.expires_at > ?"
+      "SELECT u.*, s.id AS session_row, s.expires_at AS session_expires_at, s.via AS session_via, s.grant_id AS session_grant FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id IN (?, ?) AND s.expires_at > ?"
     )
       .bind(await sessionHash(sid), sid, now())
-      .first<User & { session_row: string; session_expires_at: number; session_via: LoginVia }>();
+      .first<User & { session_row: string; session_expires_at: number; session_via: LoginVia; session_grant: string | null }>();
     if (row && !row.suspended_at && row.session_via !== "suspended") {
-      const { session_expires_at, session_row, session_via, ...user } = row;
+      const { session_expires_at, session_row, session_via, session_grant, ...user } = row;
       // เข้าทางทดลอง (เช่น ร้านตัวอย่าง shop1/1234) = บัญชีทดลองเสมอ ถึงบัญชีนั้นไม่ได้ตั้ง is_demo ไว้
       if (session_via === "demo") user.is_demo = 1;
       // แอดมินต้องเข้าด้วย Google (ดู adminSessionOk) · เข้าทางอื่นได้แค่สิทธิ์ลูกค้า
@@ -78,9 +91,10 @@ export const loadUser: MiddlewareHandler<AppEnv> = async (c, next) => {
       }
       c.set("user", user as User);
       c.set("via", session_via);
+      if (session_grant) c.set("grantId", session_grant);
       // sliding session: ใช้งานอยู่เรื่อยๆ = ไม่ต้องล็อกอินใหม่
-      // (session ทดลองอายุสั้นและไม่ต่ออายุ)
-      if (session_via !== "demo" && session_expires_at - now() < RENEW_BELOW_DAYS * 86400) {
+      // (session ทดลองอายุสั้นและไม่ต่ออายุ · access token ของแอปอายุ 1 ชม. ต่อด้วย refresh token แทน)
+      if (session_via !== "demo" && !session_grant && session_expires_at - now() < RENEW_BELOW_DAYS * 86400) {
         await c.env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE id = ?")
           .bind(now() + SESSION_DAYS * 86400, session_row)
           .run();
@@ -88,13 +102,24 @@ export const loadUser: MiddlewareHandler<AppEnv> = async (c, next) => {
       }
     }
   }
+  // ส่ง Bearer มาแต่ใช้ไม่ได้ (หมดอายุ/ถูกยกเลิก) → requireUser ตอบ invalid_token ให้แอปไปต่ออายุ
+  if (viaBearer && !c.var.user) c.set("tokenError", true);
   await next();
 };
 
 export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
-  if (!c.var.user) return c.json({ error: "กรุณาเข้าสู่ระบบ" }, 401);
+  if (!c.var.user) return unauthorized(c);
   await next();
 };
+
+/** 401: แอปที่ส่ง token หมดอายุ/ใช้ไม่ได้ ได้ code invalid_token (ไปต่ออายุที่ /api/auth/app/refresh) */
+export function unauthorized(c: Context<AppEnv>) {
+  if (c.var.tokenError) {
+    c.header("WWW-Authenticate", 'Bearer error="invalid_token"');
+    return c.json({ error: "token หมดอายุหรือใช้ไม่ได้", code: "invalid_token" }, 401);
+  }
+  return c.json({ error: "กรุณาเข้าสู่ระบบ", code: "login_required" }, 401);
+}
 
 export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (c.var.user?.role !== "admin") return c.json({ error: "สำหรับแอดมินเท่านั้น" }, 403);

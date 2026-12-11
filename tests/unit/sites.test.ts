@@ -48,3 +48,58 @@ test("แยกเว็บ: worker ร้าน/แอดมิน ส่ง AP
   assert.deepEqual(edgeRoute(new URL(`${S}/admin/x?y=1`), "shop"), { redirect: `${A}/admin/x?y=1` });
   assert.deepEqual(edgeRoute(new URL(`${A}/s/abc`), "admin"), { redirect: `${C}/s/abc` });
 });
+
+// ---------- เผื่อย้ายไปโดเมนของตัวเอง (shared/site-config.ts) ----------
+import { makeSites } from "../../shared/sites.ts";
+import { SITE_CONFIG } from "../../shared/site-config.ts";
+
+test("ค่าตั้งตอนนี้: ยังไม่มีโดเมนของตัวเอง ทุกอย่างเหมือนเดิม (คุกกี้ ktn_sid ของแต่ละเว็บ)", () => {
+  assert.equal(SITE_CONFIG.customDomain, "");
+  const s = makeSites(SITE_CONFIG);
+  assert.deepEqual(s.primary, SITE_CONFIG.workersDev);
+  assert.equal(s.apiOrigin, C);
+  for (const o of [C, S, A, "http://localhost:8787"]) assert.deepEqual(s.cookieScope(o), { name: "ktn_sid" });
+  assert.equal(s.hostMove(new URL(`${S}/shop`)), null);
+});
+
+const D = "https://kintaewnee.com";
+const DS = "https://shop.kintaewnee.com";
+const DA = "https://admin.kintaewnee.com";
+const API = "https://api.kintaewnee.com";
+
+test("โดเมนของตัวเอง: 2 ชุดใช้ได้พร้อมกัน ลิงก์อยู่ในชุดเดิม · api./www. ไปเว็บลูกค้า", () => {
+  const s = makeSites({ ...SITE_CONFIG, customDomain: "kintaewnee.com" });
+  assert.equal(s.apiOrigin, API);
+  assert.deepEqual(s.primary, { customer: D, shop: DS, admin: DA });
+  assert.equal(s.siteOfOrigin(DS), "shop");
+  assert.equal(s.siteOfOrigin(S), "shop");
+  assert.equal(s.crossSiteUrl(D, "/shop/orders"), `${DS}/shop/orders`);
+  assert.equal(s.crossSiteUrl(C, "/shop/orders"), `${S}/shop/orders`);
+  assert.equal(s.crossSiteUrl(DS, "/shop"), null);
+  assert.equal(s.oldPathRedirect(new URL(`${D}/admin`)), `${DA}/admin`);
+  assert.equal(s.oldPathRedirect(new URL(`${C}/admin`)), `${A}/admin`);
+  assert.equal(s.oldPathRedirect(new URL(`${API}/s/1`)), `${D}/s/1`);
+  assert.equal(s.oldPathRedirect(new URL("https://www.kintaewnee.com/x?y=1")), `${D}/x?y=1`);
+  assert.equal(s.hostMove(new URL(`${API}/api/me`)), null);
+  assert.equal(s.hostMove(new URL(`${C}/s/1`)), null);
+});
+
+test("โดเมนของตัวเอง: ลูกค้า ร้าน api. ใช้คุกกี้ร่วม · แอดมินคุกกี้แยก · workers.dev แบบเดิม", () => {
+  const s = makeSites({ ...SITE_CONFIG, customDomain: "kintaewnee.com" });
+  assert.deepEqual(s.cookieScope(D), { name: "ktn_sid", domain: "kintaewnee.com" });
+  assert.deepEqual(s.cookieScope(DS), { name: "ktn_sid", domain: "kintaewnee.com" });
+  assert.deepEqual(s.cookieScope(API), { name: "ktn_sid", domain: "kintaewnee.com" });
+  assert.deepEqual(s.cookieScope(DA), { name: "ktn_asid" });
+  assert.deepEqual(s.cookieScope(S), { name: "ktn_sid" });
+  const noShare = makeSites({ ...SITE_CONFIG, customDomain: "kintaewnee.com", shareLogin: false });
+  assert.deepEqual(noShare.cookieScope(DS), { name: "ktn_sid" });
+});
+
+test("โดเมนของตัวเอง + redirectWorkersDev: หน้าเว็บ workers.dev ย้ายไปโดเมนใหม่ · API ไม่ย้าย", () => {
+  const s = makeSites({ ...SITE_CONFIG, customDomain: "kintaewnee.com", redirectWorkersDev: true });
+  assert.equal(s.hostMove(new URL(`${S}/shop/orders?x=1`)), `${DS}/shop/orders?x=1`);
+  assert.equal(s.oldPathRedirect(new URL(`${C}/s/1`)), `${D}/s/1`);
+  assert.equal(s.hostMove(new URL(`${C}/api/me`)), null);
+  assert.equal(s.crossSiteUrl(C, "/admin"), `${DA}/admin`);
+  assert.equal(s.originFor(S, "customer"), D);
+});
