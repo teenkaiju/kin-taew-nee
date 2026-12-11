@@ -1,4 +1,5 @@
 import type { Env, Shop } from "../types.ts";
+import { effectiveQueueMinutes } from "../../shared/queue.ts";
 import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
 import { isShopOpen, parseHours } from "../../shared/hours.ts";
 import { now } from "./auth.ts";
@@ -28,7 +29,7 @@ export function publicShop(s: Shop) {
     },
     delivery: parseDeliveryConfig(s.delivery_config),
     prep_minutes: s.prep_minutes,
-    queue_minutes: s.queue_minutes ?? 3,
+    queue_minutes: effectiveQueueMinutes(s),
     pickup_slots: Boolean(s.accept_pickup) && (s.slot_capacity ?? 0) > 0,
     payshop: payshopMethods(s),
   };

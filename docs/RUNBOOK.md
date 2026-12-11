@@ -9,8 +9,9 @@
 - เว็บร้าน/แอดมินเป็น worker บาง ๆ (`worker/edge.ts`): หน้าเว็บชุดเดียวกัน · `/api/*` ส่งต่อไป `kin-taew-nee` ผ่าน service binding (ฐานข้อมูลเดียว ไม่ต้องใส่ความลับซ้ำ)
 - เปิด `/shop` หรือ `/admin` บนเว็บลูกค้า → ส่งไปที่อยู่ใหม่ให้เอง · ลิงก์ข้ามเว็บในแอปก็ไปที่อยู่เต็มเอง (`shared/sites.ts`)
 - ล็อกอินแยกตามเว็บ (คุกกี้ของใครของมัน) · บนเครื่องตัวเอง (`npm run dev`) ยังเป็นเว็บเดียวแบบเดิม
-- เปลี่ยนชื่อ/ที่อยู่เว็บ: แก้ `shared/sites.ts` + ชื่อใน `wrangler.*.jsonc` + `APP_URL` ให้ตรงกัน
-- คำขอ API จากเว็บร้าน/แอดมินนับ 2 ครั้งในโควตาคำขอต่อวันของแผนฟรี (worker หน้า + worker หลัก)
+- เปลี่ยนชื่อ/ที่อยู่ workers.dev: แก้ `shared/site-config.ts` + ชื่อใน `wrangler.*.jsonc` + `APP_URL` ให้ตรงกัน · ย้ายไปโดเมนของตัวเอง: ดู "ย้ายไปโดเมนของตัวเอง" ด้านล่าง
+- คำขอ API จากเว็บร้าน/แอดมินนับเป็น 1 คำขอในโควตาของแผน (คำขอที่ส่งต่อผ่าน service binding ไม่นับซ้ำ) · ไฟล์หน้าเว็บ (static) ไม่นับ · ตัวเลขโควตาดู [SCALING.md](SCALING.md)
+- แอปมือถือ (อนาคต) ใช้ API เดียวกันด้วย token: ดู [APP-API.md](APP-API.md)
 
 ## Deploy
 - **ปกติ**: merge PR เข้า `main` → Cloudflare Workers Builds รันแยก 3 ตัวพร้อมกัน ทุกตัว build ด้วย `npm run build`
@@ -55,12 +56,37 @@
 - ร้านทดลอง (`demo-try-shop`) ซ่อนจากหน้าแรก ค้นหา โฆษณา และไม่คิดค่าแพลตฟอร์ม · ข้อมูลทดลองไม่ต้องลบ ปล่อยไว้ได้
 - เปิดใหม่: ตั้งกลับเป็น `"true"` · บัญชีและร้านทดลองสร้างเองตอนมีคนกดครั้งแรก
 
+## ล็อกอิน Google ในแอปมือถือ (เมื่อทำแอปลงสโตร)
+- แอป Android/iOS ได้ ID token จาก Google Sign-In ของเครื่อง แล้วส่งมาที่ `POST /api/auth/app/google` (รายละเอียด [APP-API.md](APP-API.md))
+- Google Cloud Console → Credentials → สร้าง OAuth client แบบ **Android** (ใส่ package name + SHA-1) และ/หรือ **iOS** (bundle id) ในโปรเจกต์เดียวกับเว็บ
+- ใส่ client id ของแอป (ไม่ใช่ความลับ) ใน `wrangler.jsonc` → `vars` → `"GOOGLE_APP_CLIENT_IDS": "<android id>,<ios id>"` → PR → merge · ไม่ต้องมี client secret เพิ่ม
+- ถ้าแอปขอ ID token ด้วย client id ของเว็บ (`GOOGLE_CLIENT_ID`) ก็ใช้ได้เลยโดยไม่ต้องตั้งอะไรเพิ่ม · ยังไม่ได้ตั้งอะไรเลย = `/api/auth/app/google` ตอบ 503 `not_configured`
+
 ## ตั้งล็อกอิน LINE (ไม่บังคับ ปุ่มขึ้นเองเมื่อตั้งครบ)
 1. LINE Developers Console → สร้าง Provider → สร้าง channel แบบ **LINE Login** (เว็บแอป)
    - Callback URL ใส่ทั้ง 3 เว็บ (ขึ้นบรรทัดใหม่คั่น): `https://kin-taew-nee.kintaewnee.workers.dev/api/auth/line/callback`, `https://kin-taew-nee-shop.kintaewnee.workers.dev/api/auth/line/callback`, `https://kin-taew-nee-admin.kintaewnee.workers.dev/api/auth/line/callback`
    - ขอสิทธิ์อีเมล (OpenID Connect → Email address permission) เพื่อให้บัญชี LINE ใช้อีเมลจริง ถ้าไม่ขอ ระบบผูกบัญชีด้วย LINE user id แทน
    - เปลี่ยน channel เป็น Published ก่อนให้คนนอกใช้
 2. ใส่ secret: `npx wrangler secret put LINE_CHANNEL_ID` และ `LINE_CHANNEL_SECRET`
+
+## ย้ายไปโดเมนของตัวเอง (เช่น kintaewnee.com)
+โค้ดพร้อมแล้ว เปลี่ยนแค่ค่าตั้งใน `shared/site-config.ts` · วันนี้ `customDomain` ว่าง = ใช้ workers.dev เหมือนเดิมทุกอย่าง
+| ที่อยู่ใหม่ | worker |
+|---|---|
+| `https://kintaewnee.com` (+ `www.` ส่งไปหน้าหลัก) | `kin-taew-nee` (ลูกค้า) |
+| `https://shop.kintaewnee.com` | `kin-taew-nee-shop` |
+| `https://admin.kintaewnee.com` | `kin-taew-nee-admin` |
+| `https://api.kintaewnee.com` | `kin-taew-nee` (API กลางสำหรับแอปมือถือ/ระบบอื่น) |
+1. ซื้อโดเมนและเพิ่มเป็น zone ใน Cloudflare (บัญชีเดียวกับ Workers) — เจ้าของโปรเจกต์ทำเอง มีค่าใช้จ่ายรายปี
+2. Cloudflare dashboard → Workers & Pages → แต่ละ worker → Settings → Domains & Routes → **Add Custom Domain** ตามตารางข้างบน (`kin-taew-nee` ใส่ 3 ชื่อ: โดเมนหลัก, `www.`, `api.`)
+3. แก้ `shared/site-config.ts`: `customDomain: "kintaewnee.com"` · แก้ `APP_URL` ใน `wrangler.jsonc` เป็น `https://kintaewnee.com` → PR → merge
+4. Google Cloud → OAuth client (Web) → เพิ่ม Authorized redirect URI ของที่อยู่ใหม่ 3 อัน (`https://kintaewnee.com/api/auth/google/callback`, `https://shop.kintaewnee.com/...`, `https://admin.kintaewnee.com/...`) · OAuth consent screen → Authorized domains เพิ่ม `kintaewnee.com` · LINE: เพิ่ม Callback URL ของที่อยู่ใหม่ (เก็บของเก่าไว้ก่อน)
+5. ทดสอบล็อกอินทั้ง 3 เว็บบนที่อยู่ใหม่ · ที่อยู่ workers.dev เดิมยังใช้ได้ตามปกติ
+6. ใช้ได้ครบแล้ว อยากให้ทุกคนไปที่อยู่ใหม่: ตั้ง `redirectWorkersDev: true` → เปิดหน้าเว็บบน workers.dev จะถูกส่งไปที่อยู่ใหม่ (ไม่ส่ง `/api` เพื่อไม่ให้แอป/คำขอค้างพัง)
+- **คุกกี้**: บนโดเมนใหม่ เว็บลูกค้ากับเว็บร้านใช้ล็อกอินร่วมกัน (`shareLogin: true`, คุกกี้ `ktn_sid` ผูก `kintaewnee.com`) · เว็บแอดมินใช้คุกกี้แยก (`ktn_asid`) เข้าแยกเสมอ · ทุกคนต้องล็อกอินใหม่ 1 ครั้งตอนย้าย (คุกกี้ workers.dev ใช้ข้ามโดเมนไม่ได้) · ไม่อยากให้ใช้ร่วมกัน: `shareLogin: false`
+- **CORS**: API ตอบเว็บของเราทุกที่อยู่ในตาราง (และ workers.dev) อัตโนมัติ เว็บอื่นเรียกด้วยคุกกี้ไม่ได้ · แอปมือถือไม่ต้องใช้ CORS
+- ที่อยู่ทุกอย่างคำนวณใน `shared/sites.ts` (มี unit test) ไม่ต้องแก้ไฟล์อื่น
+- ผูกโดเมนแล้วแคช edge (Cache API) ทำงานเต็มที่ ลดการอ่าน D1
 
 ## เปิด R2 (ที่เก็บสลิป/รูป)
 1. Cloudflare dashboard → R2 → เปิดใช้งาน → สร้าง bucket `kin-taew-nee-slips`

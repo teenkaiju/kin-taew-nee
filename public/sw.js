@@ -60,6 +60,9 @@ self.addEventListener("push", (e) => {
           })
         )
       );
+      // หน้าแอปที่เปิดอยู่: โหลดข้อมูลใหม่ทันที (ไม่ต้องรอรอบเช็กถัดไป — src/lib/polling.ts)
+      const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const w of wins) w.postMessage({ type: "ktn-push" });
     })()
   );
 });

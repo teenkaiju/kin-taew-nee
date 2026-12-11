@@ -384,6 +384,40 @@ customer.get("/orders", requireUser, async (c) => {
   return c.json({ orders: results.map((o) => ({ ...orderView(o), shop_name: o.shop_name })) });
 });
 
+// สั่งอีกครั้ง (หน้าแรก): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 สูงสุด 2 ร้าน พร้อมรายการเดิมและคิวตอนนี้
+customer.get("/orders/again", requireUser, async (c) => {
+  const { results } = await c.env.DB.prepare(
+    `SELECT o.id, o.shop_id, o.total, o.created_at FROM orders o JOIN shops s ON s.id = o.shop_id
+     WHERE o.customer_id = ? AND o.status = 'completed' AND s.status = 'approved' AND s.fee_overdue = 0
+     ORDER BY o.created_at DESC LIMIT 20`
+  )
+    .bind(c.var.user!.id)
+    .all<{ id: string; shop_id: string; total: number; created_at: number }>();
+  const latest = results.filter((o, i) => results.findIndex((x) => x.shop_id === o.shop_id) === i).slice(0, 2);
+  if (!latest.length) return c.json({ orders: [] });
+  const t = now();
+  const [queues, shops] = await Promise.all([
+    queueCounts(c.env, t),
+    c.env.DB.prepare(`SELECT * FROM shops WHERE id IN (${latest.map(() => "?").join(",")})`)
+      .bind(...latest.map((o) => o.shop_id))
+      .all<Shop>(),
+  ]);
+  const byId = new Map(shops.results.map((s) => [s.id, s]));
+  const orders = await Promise.all(
+    latest.map(async (o) => {
+      const s = byId.get(o.shop_id)!;
+      const items = (await loadOrderItems(c.env, o.id)).filter((i: any) => i.menu_item_id);
+      return {
+        id: o.id,
+        total: o.total,
+        shop: { ...publicShop(s), queue_count: queues.get(s.id) ?? 0 },
+        items: items.map((i: any) => ({ menu_item_id: i.menu_item_id, name: i.name, qty: i.qty, choices: i.choices ?? [], note: i.note ?? "" })),
+      };
+    })
+  );
+  return c.json({ orders: orders.filter((o) => o.items.length) });
+});
+
 customer.get("/orders/:id", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);

@@ -3,6 +3,8 @@ import { siteOfOrigin } from "../../shared/sites.ts";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { AppEnv } from "../types.ts";
 import { createSession, destroySession, googleConfigured, isAppClient, suspendedInfo, upsertUser } from "../services/auth.ts";
+import { issueAppTokens } from "../services/app-tokens.ts";
+import { googleAppAudiences } from "../services/google-id.ts";
 import { DEMO_ADMIN_ID, DEMO_CUSTOMER_ID, DEMO_OWNER_ID, DEMO_TEST_LOGIN, SAMPLE_SHOP_LOGINS, demoEnabled, ensureDemo } from "../services/demo.ts";
 import type { User } from "../types.ts";
 
@@ -21,6 +23,8 @@ auth.get("/config", (c) =>
     dev: c.env.DEV_LOGIN === "true",
     dev_code: Boolean(c.env.DEV_LOGIN_CODE),
     demo: demoEnabled(c.env),
+    // ล็อกอินจากแอปมือถือ (ดู docs/APP-API.md)
+    app: { google: googleAppAudiences(c.env).length > 0, line: Boolean(c.env.LINE_CHANNEL_ID) },
   })
 );
 
@@ -174,7 +178,8 @@ auth.get("/line/callback", async (c) => {
 // ---------- Dev login (ปิดได้ด้วย DEV_LOGIN=false) ----------
 auth.post("/dev", async (c) => {
   if (c.env.DEV_LOGIN !== "true") return c.json({ error: "ปิดการเข้าสู่ระบบแบบทดสอบแล้ว" }, 403);
-  const body = await c.req.json<{ email?: string; name?: string; code?: string }>().catch(() => ({}) as { email?: string; name?: string; code?: string });
+  type DevBody = { email?: string; name?: string; code?: string; device_name?: string; platform?: string };
+  const body = await c.req.json<DevBody>().catch(() => ({}) as DevBody);
   // ตอนเปิดให้คนนอกลอง ตั้ง DEV_LOGIN_CODE ไว้ กันคนอื่นสวมอีเมลใครก็ได้
   if (c.env.DEV_LOGIN_CODE && body.code !== c.env.DEV_LOGIN_CODE) return c.json({ error: "รหัสทดสอบไม่ถูกต้อง" }, 403);
   const email = (body.email ?? "").trim();
@@ -184,16 +189,18 @@ auth.post("/dev", async (c) => {
     await createSession(c, user.id, "suspended", 600);
     return c.json({ error: "บัญชีนี้ถูกระงับ", suspended: true }, 403);
   }
-  const sid = await createSession(c, user.id, "dev");
-  // แอปมือถือได้ token กลับไปเก็บเอง (เว็บใช้คุกกี้ ไม่ส่ง token ออกมา)
-  return c.json(isAppClient(c) ? { ok: true, token: sid } : { ok: true });
+  // แอปมือถือได้คู่ token กลับไปเก็บเอง (เว็บใช้คุกกี้ ไม่ส่ง token ออกมา)
+  if (isAppClient(c)) return c.json({ ok: true, ...(await issueAppTokens(c.env, user.id, "dev", body as Record<string, unknown>)) });
+  await createSession(c, user.id, "dev");
+  return c.json({ ok: true });
 });
 
 // ---------- เข้าใช้แบบทดลอง (ปิดได้ด้วย DEMO_LOGIN=false) ----------
 // ทุกคนใช้บัญชีทดลองร่วมกัน · แยกจากร้านและออเดอร์จริง (ดู services/demo.ts)
 auth.post("/demo", async (c) => {
   if (!demoEnabled(c.env)) return c.json({ error: "ปิดการเข้าใช้แบบทดลองแล้ว" }, 403);
-  const b = await c.req.json<{ as?: string; email?: string; password?: string }>().catch(() => ({}) as { as?: string; email?: string; password?: string });
+  type DemoBody = { as?: string; email?: string; password?: string; device_name?: string; platform?: string };
+  const b = await c.req.json<DemoBody>().catch(() => ({}) as DemoBody);
   if (b.as !== "customer" && b.as !== "shop" && b.as !== "admin") return c.json({ error: "เลือกลองเป็นลูกค้า ร้านค้า หรือแอดมิน" }, 400);
   // ฟอร์มทดสอบ (ไม่ใช่ความลับ เปิดได้แค่บัญชีทดลอง · ปิดพร้อมโหมดทดลอง)
   //   อีเมล 1234 รหัส 1234 → บัญชีทดลองของหน้านั้น
@@ -218,8 +225,9 @@ auth.post("/demo", async (c) => {
   }
   // ออกจาก session เดิมก่อน (ถ้ามี) ไม่ให้ค้างสองบัญชี
   await destroySession(c);
-  const sid = await createSession(c, id, "demo", 12 * 3600);
-  return c.json(isAppClient(c) ? { ok: true, token: sid, go } : { ok: true, go });
+  if (isAppClient(c)) return c.json({ ok: true, go, ...(await issueAppTokens(c.env, id, "demo", b)) });
+  await createSession(c, id, "demo", 12 * 3600);
+  return c.json({ ok: true, go });
 });
 
 // หน้า "บัญชีถูกระงับ": อีเมลและเหตุผลจากผู้ดูแล (อ่านได้ 10 นาทีหลังพยายามเข้าสู่ระบบ)
