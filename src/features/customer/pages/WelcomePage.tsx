@@ -42,7 +42,7 @@ export default function WelcomePage({ onDone }: { onDone: () => void }) {
           </div>
         </div>
         <div className="welcome-hero" aria-hidden="true">
-          🍜
+          <img src="/icons/logo-256.png" alt="" width={96} height={96} />
         </div>
         <div className="stack" style={{ gap: 4 }}>
           <h1 style={{ margin: 0 }}>{t("สั่งอาหารจากร้านหลัง มจพ")}</h1>
