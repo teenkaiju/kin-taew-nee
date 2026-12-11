@@ -117,6 +117,7 @@ const GLYPHS: Record<string, string> = {
   tag: "M3 12V4h8l10 10-8 8zM7.5 7.5h.01",
   lock: "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4",
   dots: "M6 12h.01M12 12h.01M18 12h.01",
+  bell: "M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0",
   logout: "M10 4H5v16h5M15 8l4 4-4 4M19 12H9",
   x: "M6 6l12 12M18 6L6 18",
   "chev-l": "M15 6l-6 6 6 6",

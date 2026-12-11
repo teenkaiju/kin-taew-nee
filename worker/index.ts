@@ -29,7 +29,7 @@ import { now } from "./services/auth.ts";
 import { edgeCache } from "./services/edge-cache.ts";
 import { adminAudit, bodyLimit, cors, csrfGuard, securityHeaders } from "./services/security.ts";
 import { runDailyBilling } from "./services/billing.ts";
-import { errorRef, INBOX_DAYS } from "./services/notify.ts";
+import { errorRef, INBOX_DAYS, inboxScope } from "./services/notify.ts";
 import { VERIFY_CLEAR } from "./services/orders.ts";
 import { oldPathRedirect } from "../shared/sites.ts";
 import type { Env } from "./types.ts";
@@ -68,7 +68,8 @@ app.get("/me", async (c) => {
     : await c.env.DB.prepare("SELECT s.id, s.name, st.role FROM shop_staff st JOIN shops s ON s.id = st.shop_id WHERE st.user_id = ? AND st.removed_at IS NULL")
         .bind(user.id)
         .first<{ id: string; name: string; role: "front" | "delivery" }>();
-  const unread = await c.env.DB.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND read_at IS NULL AND created_at > ?")
+  // นับเฉพาะเรื่องของเว็บนี้ (ลูกค้า/ร้าน/แอดมิน)
+  const unread = await c.env.DB.prepare(`SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND read_at IS NULL AND created_at > ?${inboxScope(c.req.url)}`)
     .bind(user.id, now() - INBOX_DAYS * 86400)
     .first<{ n: number }>();
   // ถูกเอาออกจากร้านภายใน 14 วันที่ผ่านมา (ยังไม่มีร้าน/ไม่ได้เป็นพนักงานที่ไหน) → หน้าร้านบอกให้รู้
