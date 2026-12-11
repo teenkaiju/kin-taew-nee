@@ -17,6 +17,7 @@ const SECTIONS = [
     label: "ลูกค้า",
     icon: "people",
     links: [
+      ["/shop/notifications", "แจ้งเตือน", "ออเดอร์ใหม่ รีวิว Token ซัพพอร์ต ย้อนหลัง 7 วัน"],
       ["/shop/refunds", "คืนเงินลูกค้า", "ออเดอร์ที่ต้องโอนคืนลูกค้า"],
       ["/shop/reviews", "รีวิว", "ดาวและความเห็นลูกค้า ตอบกลับได้"],
     ],
@@ -101,6 +102,17 @@ export default function MorePage({
             </button>
           </div>
         </section>
+      )}
+      {staff && (
+        <Link href="/shop/notifications" className="sv2-more-row">
+          <Glyph name="bell" />
+          <span className="txt">
+            <span className="lbl">{t("แจ้งเตือน")}</span>
+            <span className="sub">{t("งานที่ได้รับมอบหมายและเรื่องของร้าน ย้อนหลัง 7 วัน")}</span>
+          </span>
+          {!!badges["/shop/notifications"] && <span className="sv2-count hot">{badges["/shop/notifications"]}</span>}
+          <Glyph name="chev-r" size={18} />
+        </Link>
       )}
       {!staff &&
         SECTIONS.map((sec) => (

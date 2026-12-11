@@ -1,6 +1,17 @@
 import type { Env } from "../types.ts";
 import { newId, now } from "./auth.ts";
 import { sendTickle } from "../lib/vapid.ts";
+import { siteOfOrigin } from "../../shared/sites.ts";
+import { inboxSql } from "../../shared/inbox.ts";
+
+/** เงื่อนไขกล่องแจ้งเตือนของเว็บที่เรียกมา (ดูจากที่อยู่ของคำขอ) · ไม่รู้จักเว็บ = ไม่กรอง */
+export function inboxScope(requestUrl: string): string {
+  try {
+    return inboxSql(siteOfOrigin(new URL(requestUrl).origin));
+  } catch {
+    return "";
+  }
+}
 
 /** push service ที่ยอมส่งไป (กันคนส่ง endpoint แปลก ๆ ให้เซิร์ฟเวอร์เรายิงออกไป) */
 const PUSH_HOSTS = [/\.googleapis\.com$/, /\.push\.apple\.com$/, /\.mozilla\.com$/, /\.notify\.windows\.com$/, /\.mozaws\.net$/];

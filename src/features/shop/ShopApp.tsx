@@ -13,6 +13,7 @@ import ReportPage from "./pages/ReportPage.tsx";
 import ReviewsPage from "./pages/ReviewsPage.tsx";
 import ChatPage from "./pages/ChatPage.tsx";
 import MorePage from "./pages/MorePage.tsx";
+import ShopNotificationsPage from "./pages/NotificationsPage.tsx";
 import DiscountPage from "./pages/DiscountPage.tsx";
 import PromosPage from "./pages/PromosPage.tsx";
 import SupportPage from "./pages/SupportPage.tsx";
@@ -76,6 +77,7 @@ export const OWNER_GROUPS: readonly NavGroup[] = [
     icon: "people",
     items: [
       ["/shop/chat", "แชท"],
+      ["/shop/notifications", "แจ้งเตือน"],
       ["/shop/refunds", "คืนเงินลูกค้า"],
       ["/shop/reviews", "รีวิว"],
     ],
@@ -165,6 +167,10 @@ export default function ShopApp({ path }: { path: string }) {
     if (me?.user) load();
   }, [me, load]);
 
+  // แจ้งเตือนที่ยังไม่อ่าน (เซิร์ฟเวอร์นับเฉพาะเรื่องของร้านเมื่อเรียกจากเว็บร้าน)
+  const unread = me?.unread ?? 0;
+  const allBadges: Badges = { ...badges, "/shop/notifications": unread, "/shop/more": (badges["/shop/more"] ?? 0) + unread };
+
   if (!me) return <Loading />;
   if (!me.user) return <ShopLogin next={path} />;
   if (error)
@@ -193,7 +199,13 @@ export default function ShopApp({ path }: { path: string }) {
   if (role === "delivery")
     return (
       <ShopLayout shop={shop} role={role} path={path} home={DELIVERY_HOME} mobileTabs={DELIVERY_TABS} support={null}>
-        {path === "/shop/more" ? <MorePage role={role} shopName={shop.name} onLeft={leave} /> : <DeliveriesPage />}
+        {path === "/shop/more" ? (
+          <MorePage role={role} shopName={shop.name} onLeft={leave} badges={allBadges} />
+        ) : path === "/shop/notifications" ? (
+          <ShopNotificationsPage />
+        ) : (
+          <DeliveriesPage />
+        )}
       </ShopLayout>
     );
   if (role === "front")
@@ -205,7 +217,7 @@ export default function ShopApp({ path }: { path: string }) {
         home={HOME}
         items={FRONT_ITEMS}
         mobileTabs={FRONT_TABS}
-        badges={badges}
+        badges={allBadges}
         support={null}
         onShopChange={setShop}
       >
@@ -220,7 +232,9 @@ export default function ShopApp({ path }: { path: string }) {
             <SoldOutQuick defaultOpen />
           </div>
         ) : path === "/shop/more" ? (
-          <MorePage role={role} shopName={shop.name} onLeft={leave} />
+          <MorePage role={role} shopName={shop.name} onLeft={leave} badges={allBadges} />
+        ) : path === "/shop/notifications" ? (
+          <ShopNotificationsPage />
         ) : (
           <OrdersPage shop={shop} onShopChange={setShop} role={role} />
         )}
@@ -238,6 +252,8 @@ export default function ShopApp({ path }: { path: string }) {
           <SettingsPage shop={shop} onSaved={setShop} />
         ) : path === "/shop/support" ? (
           <SupportPage />
+        ) : path === "/shop/notifications" ? (
+          <ShopNotificationsPage />
         ) : path === "/shop/menu" ? (
           <MenuPage />
         ) : (
@@ -248,13 +264,15 @@ export default function ShopApp({ path }: { path: string }) {
   }
 
   return (
-    <ShopLayout shop={shop} role={role} path={path} home={HOME} groups={OWNER_GROUPS} mobileTabs={MOBILE_TABS} badges={badges} onShopChange={setShop}>
+    <ShopLayout shop={shop} role={role} path={path} home={HOME} groups={OWNER_GROUPS} mobileTabs={MOBILE_TABS} badges={allBadges} onShopChange={setShop}>
       {path === "/shop/menu" ? (
         <MenuPage />
       ) : path === "/shop/chat" ? (
         <ChatPage owner />
       ) : path === "/shop/more" ? (
-        <MorePage role={role} shopName={shop.name} onLeft={leave} badges={badges} />
+        <MorePage role={role} shopName={shop.name} onLeft={leave} badges={allBadges} />
+      ) : path === "/shop/notifications" ? (
+        <ShopNotificationsPage />
       ) : path === "/shop/refunds" ? (
         <RefundsPage />
       ) : path === "/shop/report" ? (

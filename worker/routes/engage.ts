@@ -7,7 +7,7 @@ import type { AppEnv } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { loadOrderFor } from "../services/orders.ts";
 import { notifyShopTeam } from "../services/staff.ts";
-import { allowedPushEndpoint, INBOX_DAYS, notify, pushConfigured } from "../services/notify.ts";
+import { allowedPushEndpoint, INBOX_DAYS, inboxScope, notify, pushConfigured } from "../services/notify.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { imageUrl } from "../services/shops.ts";
 import { isShopOpen } from "../../shared/hours.ts";
@@ -157,7 +157,7 @@ engage.get("/notifications", requireUser, async (c) => {
   const en = c.req.query("lang") === "en";
   const { results } = await c.env.DB.prepare(
     `SELECT id, kind, title, body, title_en, body_en, url, created_at, read_at FROM notifications
-     WHERE user_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 50`
+     WHERE user_id = ? AND created_at > ?${inboxScope(c.req.url)} ORDER BY created_at DESC LIMIT 50`
   )
     .bind(c.var.user!.id, now() - INBOX_DAYS * 86400)
     .all<{
@@ -192,7 +192,7 @@ engage.post("/notifications/read", requireUser, async (c) => {
   const ids = Array.isArray(b.ids) ? b.ids.filter((x): x is string => typeof x === "string" && x.length <= 64).slice(0, 50) : null;
   if (ids && !ids.length) return c.json({ ok: true });
   await c.env.DB.prepare(
-    `UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL${ids ? ` AND id IN (${ids.map(() => "?").join(",")})` : ""}`
+    `UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL${ids ? ` AND id IN (${ids.map(() => "?").join(",")})` : inboxScope(c.req.url)}`
   )
     .bind(t, c.var.user!.id, ...(ids ?? []))
     .run();

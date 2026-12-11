@@ -2229,4 +2229,7 @@ export const EN: Record<string, string> = {
   หมุนอีกครั้ง: "Spin again",
   "ไม่เอาอันนี้ หมุนใหม่": "Not this one, spin again",
   "วงล้อ {0} ช่อง: {1}": "Wheel with {0} slots: {1}",
+  "งานที่ได้รับมอบหมายและเรื่องของร้าน ย้อนหลัง 7 วัน": "Your assigned jobs and shop updates, last 7 days",
+  แจ้งเตือนของร้าน: "Shop notifications",
+  "ออเดอร์ใหม่ รีวิว Token ซัพพอร์ต ย้อนหลัง 7 วัน": "New orders, reviews, tokens and support, last 7 days",
 };
