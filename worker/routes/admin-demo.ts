@@ -282,7 +282,7 @@ demo.get(
 demo.get(
   "/orders/by-code/:code",
   only(async (c) => {
-    const order = await lookupOrder(c.env, c.req.param("code"), true);
+    const order = await lookupOrder(c.env, c.req.param("code") ?? "", true);
     return order ? c.json({ order, demo: true }) : c.json({ error: "ไม่พบออเดอร์รหัสนี้ในชุดทดลอง" }, 404);
   })
 );
