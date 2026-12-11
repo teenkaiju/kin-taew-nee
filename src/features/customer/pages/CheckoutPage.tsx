@@ -5,6 +5,7 @@ import { MapPicker } from "@/components/MapPicker.tsx";
 import { cartLines } from "@/features/customer/promo-view.tsx";
 import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
+import { getTable, seatTable } from "@/lib/table.ts";
 import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import type { PublicCode, ShopDetail } from "./ShopPage.tsx";
 import { t } from "@/lib/i18n.ts";
@@ -55,7 +56,10 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
       .then((d) => {
         setData(d);
         const m = d.shop.methods;
-        setMethod(m.pickup ? "pickup" : m.delivery ? "delivery" : m.dinein ? "dinein" : null);
+        // นั่งโต๊ะอยู่แล้ว (สั่งเพิ่มรอบถัดไป) → เลือกกินที่ร้านและเลขโต๊ะเดิมให้
+        const seated = m.dinein ? getTable(shopId) : null;
+        if (seated) setTable(seated.label);
+        setMethod(seated ? "dinein" : m.pickup ? "pickup" : m.delivery ? "delivery" : m.dinein ? "dinein" : null);
       })
       .catch((e) => setError(e.message));
   }, [shopId]);
@@ -141,6 +145,7 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
           phone,
           note,
           tableLabel: table,
+          tableSession: method === "dinein" ? seatTable(shopId, table.trim()).sid : undefined,
           payMethod,
           ...(code ? { discountCode: code } : {}),
           ...(method === "delivery" ? pin : {}),

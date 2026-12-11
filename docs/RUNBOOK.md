@@ -30,6 +30,13 @@
 2. ใส่ secret: `npx wrangler secret put GOOGLE_CLIENT_ID` และ `GOOGLE_CLIENT_SECRET`
 3. ทดสอบล็อกอิน Google ได้แล้ว → แก้ `wrangler.jsonc` ให้ `"DEV_LOGIN": "false"` → PR → merge
 
+## ตั้งล็อกอิน LINE (ไม่บังคับ ปุ่มขึ้นเองเมื่อตั้งครบ)
+1. LINE Developers Console → สร้าง Provider → สร้าง channel แบบ **LINE Login** (เว็บแอป)
+   - Callback URL: `https://kin-taew-nee.kintaewnee.workers.dev/api/auth/line/callback`
+   - ขอสิทธิ์อีเมล (OpenID Connect → Email address permission) เพื่อให้บัญชี LINE ใช้อีเมลจริง ถ้าไม่ขอ ระบบผูกบัญชีด้วย LINE user id แทน
+   - เปลี่ยน channel เป็น Published ก่อนให้คนนอกใช้
+2. ใส่ secret: `npx wrangler secret put LINE_CHANNEL_ID` และ `LINE_CHANNEL_SECRET`
+
 ## เปิด R2 (ที่เก็บสลิป/รูป)
 1. Cloudflare dashboard → R2 → เปิดใช้งาน → สร้าง bucket `kin-taew-nee-slips`
 2. ปลดคอมเมนต์ส่วน `r2_buckets` ใน `wrangler.jsonc` (binding `SLIPS`) → PR → merge
