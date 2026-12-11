@@ -5,6 +5,7 @@ import { api } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { LangSwitch } from "@/components/LangSwitch.tsx";
 import RegisterPage from "./pages/RegisterPage.tsx";
 import OrdersPage from "./pages/OrdersPage.tsx";
 import MenuPage from "./pages/MenuPage.tsx";
@@ -115,6 +116,7 @@ export function DeskLayout({
   children,
   mobileTabs,
   badges,
+  lang,
 }: {
   title: string;
   sub: string;
@@ -123,6 +125,8 @@ export function DeskLayout({
   children: ReactNode;
   mobileTabs?: readonly (readonly [string, string])[];
   badges?: Badges;
+  /** ปุ่มสลับภาษาท้ายแถบซ้าย (เว็บแอดมิน) */
+  lang?: boolean;
 }) {
   const narrow = useNarrow();
   const { me, reload } = useSession();
@@ -179,6 +183,12 @@ export function DeskLayout({
             {badge(href)}
           </Link>
         ))}
+        {lang && (
+          <div className="desk-lang">
+            <span>{t("ภาษา · Language")}</span>
+            <LangSwitch />
+          </div>
+        )}
         <button className="desk-logout" onClick={() => logoutTo(reload, path.startsWith("/admin") ? "/admin" : "/shop")}>
           {t("ออกจากระบบ")}
         </button>

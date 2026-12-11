@@ -976,6 +976,30 @@
 .choose-card:hover {
   border-color: var(--brand);
 }
+.desk-lang {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 10px 6px;
+  border-top: 1px solid var(--line);
+}
+.desk-lang > span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.desk-lang + .desk-logout {
+  margin-top: 0;
+}
+@media (max-width: 640px) {
+  .desk-lang {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
 .desk-logout {
   margin-top: auto;
   border: 0;
