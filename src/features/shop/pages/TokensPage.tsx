@@ -26,7 +26,14 @@ type Data = {
   ads: {
     cpc_price: number;
     search: { active: boolean; daily_budget: number; today_clicks: number; today_spent: number };
-    banner: { price: number; days: number; slots: number; used: number; mine: { id: string; starts_at: number; ends_at: number } | null };
+    banner: {
+      price: number;
+      days: number;
+      slots: number;
+      used: number;
+      mine: { id: string; starts_at: number; ends_at: number; review: "pending" | "approved" } | null;
+      rejected: { id: string; review_note: string; price: number; reviewed_at: number } | null;
+    };
   };
 };
 
@@ -291,7 +298,7 @@ function BannerAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
   const free = b.slots - b.used;
   const crop = useImageCrop("banner", (f) => book(f));
   async function book(file: File) {
-    if (!confirm(t("จองแบนเนอร์ {0} วัน ใช้ {1} token?", { 0: b.days, 1: n(b.price) }))) return;
+    if (!confirm(t("จองแบนเนอร์ {0} วัน ใช้ {1} token? แอดมินจะตรวจก่อนขึ้น ถ้าไม่ผ่านได้ Token คืนเต็ม", { 0: b.days, 1: n(b.price) }))) return;
     setBusy(true);
     try {
       await upload("/shop/ads/banner", await compressImage(file, 1200));
@@ -309,12 +316,22 @@ function BannerAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
       <span className="small muted">
         {t("เหมาจ่าย")} {b.days} {t("วัน ·")} {n(b.price)} {t("token · ว่าง")} {free} {t("จาก")} {b.slots} {t("ช่อง")}
       </span>
-      {b.mine ? (
+      {b.mine?.review === "pending" ? (
+        <div className="stack" style={{ gap: 4 }}>
+          <span className="badge warn">{t("รอแอดมินตรวจแบนเนอร์")}</span>
+          <span className="small muted">{t("ผ่านแล้วจะขึ้นหน้าแรกและเริ่มนับ {0} วัน ถ้าไม่ผ่าน ร้านได้ Token คืนเต็มจำนวน", { 0: b.days })}</span>
+        </div>
+      ) : b.mine ? (
         <span className="badge ok">
           {t("แบนเนอร์ของร้านแสดงถึง")} {new Date(b.mine.ends_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" })}
         </span>
       ) : (
         <>
+          {b.rejected && (
+            <div className="notice" role="status">
+              {t("แบนเนอร์ล่าสุดไม่ผ่านการตรวจ: {0} · คืน {1} Token แล้ว", { 0: b.rejected.review_note, 1: n(b.rejected.price) })}
+            </div>
+          )}
           <span className="row small muted" style={{ gap: 6 }}>
             {t("รูปแบนเนอร์ 1200×400 (3:1) ปรับกรอบได้หลังเลือกรูป")} <ImageTips kind="banner" />
           </span>
@@ -337,7 +354,7 @@ function BannerAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
                 ? t("ช่องเต็ม")
                 : data.balance < b.price
                   ? t("Token ไม่พอ (ต้องใช้ {0})", { 0: n(b.price) })
-                  : t("เลือกรูปแล้วจองช่องแบนเนอร์")}
+                  : t("เลือกรูปแล้วส่งแบนเนอร์ให้ตรวจ")}
           </button>
         </>
       )}

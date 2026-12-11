@@ -59,13 +59,25 @@ export async function recordAdClick(env: Env, shopId: string, viewer: string, vi
   return { charged };
 }
 
-export type Banner = { id: string; shop_id: string; image_key: string; price: number; starts_at: number; ends_at: number; status: string };
+export type Banner = {
+  id: string;
+  shop_id: string;
+  image_key: string;
+  price: number;
+  starts_at: number;
+  ends_at: number;
+  status: string;
+  review: "pending" | "approved" | "rejected";
+};
+
+/** แบนเนอร์ที่กินช่องอยู่: รอตรวจ (ไม่หมดอายุระหว่างรอ) หรือผ่านแล้วและยังไม่หมด */
+const HOLDS_SLOT = "status = 'active' AND (review = 'pending' OR ends_at > ?)";
 
 export async function activeBanners(env: Env) {
   const t = now();
   const { results } = await env.DB.prepare(
     `SELECT b.*, s.name AS shop_name FROM ad_banners b JOIN shops s ON s.id = b.shop_id
-     WHERE b.status = 'active' AND b.starts_at <= ? AND b.ends_at > ? AND s.status = 'approved' AND s.fee_overdue = 0
+     WHERE b.status = 'active' AND b.review = 'approved' AND b.starts_at <= ? AND b.ends_at > ? AND s.status = 'approved' AND s.fee_overdue = 0
      ORDER BY b.starts_at`
   )
     .bind(t, t)
@@ -75,13 +87,14 @@ export async function activeBanners(env: Env) {
 
 export async function bannerSlotsUsed(env: Env) {
   const t = now();
-  const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM ad_banners WHERE status = 'active' AND ends_at > ?").bind(t).first<{ n: number }>();
+  const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ad_banners WHERE ${HOLDS_SLOT}`).bind(t).first<{ n: number }>();
   return row?.n ?? 0;
 }
 
 /**
- * จองแบนเนอร์ 7 วัน เริ่มทันที — ทำใน batch เดียว:
- * หัก token (เฉพาะเมื่อยังมีช่องว่าง และร้านนี้ยังไม่มีแบนเนอร์ที่ยังไม่หมด) → บันทึกบัญชี → สร้างแบนเนอร์
+ * จองแบนเนอร์ 7 วัน — ทำใน batch เดียว:
+ * หัก token (เฉพาะเมื่อยังมีช่องว่าง และร้านนี้ยังไม่มีแบนเนอร์ที่รอตรวจหรือยังไม่หมด) → บันทึกบัญชี → สร้างแบนเนอร์สถานะรอตรวจ
+ * แบนเนอร์จองช่องไว้ระหว่างรอ และเริ่มนับ 7 วันเมื่อแอดมินกดผ่าน (approveBanner)
  */
 export async function bookBanner(env: Env, shopId: string, imageKey: string) {
   const { banner_price, banner_slots } = await getSettings(env);
@@ -90,8 +103,8 @@ export async function bookBanner(env: Env, shopId: string, imageKey: string) {
   const r = await env.DB.batch([
     env.DB.prepare(
       `UPDATE shops SET token_balance = token_balance - ? WHERE id = ? AND token_balance >= ?
-         AND (SELECT COUNT(*) FROM ad_banners WHERE status = 'active' AND ends_at > ?) < ?
-         AND NOT EXISTS (SELECT 1 FROM ad_banners WHERE shop_id = ? AND status = 'active' AND ends_at > ?)`
+         AND (SELECT COUNT(*) FROM ad_banners WHERE ${HOLDS_SLOT}) < ?
+         AND NOT EXISTS (SELECT 1 FROM ad_banners WHERE shop_id = ? AND ${HOLDS_SLOT})`
     ).bind(banner_price, shopId, banner_price, t, banner_slots, shopId, t),
     env.DB.prepare(`INSERT INTO token_ledger (id, shop_id, delta, kind, note, ref, created_at) SELECT ?, ?, ?, 'ad_banner', ?, ?, ? WHERE changes() = 1`).bind(
       newId(),
@@ -102,9 +115,44 @@ export async function bookBanner(env: Env, shopId: string, imageKey: string) {
       t
     ),
     env.DB.prepare(
-      `INSERT INTO ad_banners (id, shop_id, image_key, price, starts_at, ends_at, created_at)
-       SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM token_ledger WHERE kind = 'ad_banner' AND ref = ?)`
+      `INSERT INTO ad_banners (id, shop_id, image_key, price, starts_at, ends_at, review, created_at)
+       SELECT ?, ?, ?, ?, ?, ?, 'pending', ? WHERE EXISTS (SELECT 1 FROM token_ledger WHERE kind = 'ad_banner' AND ref = ?)`
     ).bind(id, shopId, imageKey, banner_price, t, t + BANNER_DAYS * 86400, t, id),
   ]);
   return (r[2].meta.changes ?? 0) === 1 ? { id } : null;
+}
+
+/** แอดมินกดผ่าน: เริ่มนับ 7 วันตั้งแต่ตอนนี้ — ผ่านได้เมื่อแบนเนอร์ที่ขึ้นอยู่ยังไม่เต็มช่อง */
+export async function approveBanner(env: Env, id: string): Promise<"ok" | "not_pending" | "full"> {
+  const { banner_slots } = await getSettings(env);
+  const t = now();
+  const r = await env.DB.prepare(
+    `UPDATE ad_banners SET review = 'approved', reviewed_at = ?, starts_at = ?, ends_at = ?
+     WHERE id = ? AND status = 'active' AND review = 'pending'
+       AND (SELECT COUNT(*) FROM ad_banners WHERE status = 'active' AND review = 'approved' AND ends_at > ?) < ?`
+  )
+    .bind(t, t, t + BANNER_DAYS * 86400, id, t, banner_slots)
+    .run();
+  if (r.meta.changes) return "ok";
+  const row = await env.DB.prepare("SELECT 1 AS ok FROM ad_banners WHERE id = ? AND status = 'active' AND review = 'pending'").bind(id).first();
+  return row ? "full" : "not_pending";
+}
+
+/** แอดมินไม่ให้ผ่าน: ปิดแบนเนอร์และคืน Token เต็มจำนวน (กันคืนซ้ำด้วยเงื่อนไข review = 'pending') */
+export async function rejectBanner(env: Env, id: string, note: string) {
+  const t = now();
+  const banner = await env.DB.prepare("SELECT id, shop_id, price FROM ad_banners WHERE id = ? AND status = 'active' AND review = 'pending'")
+    .bind(id)
+    .first<{ id: string; shop_id: string; price: number }>();
+  if (!banner) return null;
+  const r = await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE ad_banners SET status = 'cancelled', review = 'rejected', review_note = ?, reviewed_at = ? WHERE id = ? AND status = 'active' AND review = 'pending'"
+    ).bind(note, t, id),
+    env.DB.prepare("UPDATE shops SET token_balance = token_balance + ? WHERE id = ? AND changes() = 1").bind(banner.price, banner.shop_id),
+    env.DB.prepare(
+      "INSERT INTO token_ledger (id, shop_id, delta, kind, note, ref, created_at) SELECT ?, ?, ?, 'ad_refund', 'คืน Token แบนเนอร์ (ไม่ผ่านการตรวจ)', ?, ? WHERE changes() = 1"
+    ).bind(newId(), banner.shop_id, banner.price, id, t),
+  ]);
+  return (r[0].meta.changes ?? 0) === 1 ? { shop_id: banner.shop_id, refund: banner.price } : null;
 }

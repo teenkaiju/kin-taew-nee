@@ -1,11 +1,12 @@
 /** แอดมิน: สลิปเติม Token, ค่าแพลตฟอร์ม, ช่องแบนเนอร์, ราคาโฆษณา, บัญชีรับเงิน — mount ที่ /admin */
 import { Hono } from "hono";
-import type { AppEnv } from "../types.ts";
+import type { AppEnv, Env } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { getSlip } from "../services/storage.ts";
 import { credit, debit, getSettings, isNumericSetting, saveSettings } from "../services/tokens.ts";
 import { collectFees, ensureFeesForMonth, runDailyBilling } from "../services/billing.ts";
-import { bannerSlotsUsed } from "../services/ads.ts";
+import { approveBanner, bannerSlotsUsed, rejectBanner } from "../services/ads.ts";
+import { notifyShopTeam } from "../services/staff.ts";
 import { imageUrl } from "../services/shops.ts";
 import { bkkMonth, prevMonth } from "../lib/bkk-time.ts";
 import { normalizePromptPayId } from "../lib/promptpay.ts";
@@ -17,7 +18,7 @@ admin.get("/billing", async (c) => {
   const t = now();
   const month = prevMonth(bkkMonth(t));
   const settings = await getSettings(c.env);
-  const [topups, fees, banners, searchAds, used] = await Promise.all([
+  const [topups, fees, banners, pendingBanners, searchAds, used] = await Promise.all([
     c.env.DB.prepare(
       `SELECT t.id, t.amount, t.status, t.check_result, t.created_at, t.slip_uploaded_at, s.name AS shop_name, s.id AS shop_id
        FROM token_topups t JOIN shops s ON s.id = t.shop_id WHERE t.status = 'pending' ORDER BY t.slip_uploaded_at`
@@ -30,10 +31,14 @@ admin.get("/billing", async (c) => {
       .all(),
     c.env.DB.prepare(
       `SELECT b.id, b.image_key, b.price, b.starts_at, b.ends_at, s.name AS shop_name FROM ad_banners b JOIN shops s ON s.id = b.shop_id
-       WHERE b.status = 'active' AND b.ends_at > ? ORDER BY b.ends_at`
+       WHERE b.status = 'active' AND b.review = 'approved' AND b.ends_at > ? ORDER BY b.ends_at`
     )
       .bind(t)
       .all<{ image_key: string }>(),
+    c.env.DB.prepare(
+      `SELECT b.id, b.image_key, b.price, b.created_at, s.name AS shop_name FROM ad_banners b JOIN shops s ON s.id = b.shop_id
+       WHERE b.status = 'active' AND b.review = 'pending' ORDER BY b.created_at`
+    ).all<{ image_key: string }>(),
     c.env.DB.prepare("SELECT COUNT(*) AS n FROM ad_search WHERE active = 1").first<{ n: number }>(),
     bannerSlotsUsed(c.env),
   ]);
@@ -43,6 +48,7 @@ admin.get("/billing", async (c) => {
     topups: topups.results.map((r: any) => ({ ...r, check: r.check_result ? JSON.parse(r.check_result) : null, check_result: undefined })),
     fees: fees.results,
     banners: banners.results.map((b) => ({ ...b, image_url: imageUrl(b.image_key) })),
+    pending_banners: pendingBanners.results.map((b) => ({ ...b, image_url: imageUrl(b.image_key) })),
     banner_slots: { used, total: settings.banner_slots },
     search_ads_active: searchAds?.n ?? 0,
   });
@@ -147,7 +153,7 @@ admin.post("/fees/:id/waive", async (c) => {
 // ---------- แบนเนอร์ ----------
 admin.post("/banners/:id/cancel", async (c) => {
   const b = await c.req.json<{ refund?: boolean }>().catch(() => ({}) as { refund?: boolean });
-  const banner = await c.env.DB.prepare("SELECT * FROM ad_banners WHERE id = ? AND status = 'active'").bind(c.req.param("id")).first<{
+  const banner = await c.env.DB.prepare("SELECT * FROM ad_banners WHERE id = ? AND status = 'active' AND review = 'approved'").bind(c.req.param("id")).first<{
     id: string;
     shop_id: string;
     price: number;
@@ -161,6 +167,48 @@ admin.post("/banners/:id/cancel", async (c) => {
   const refund = b.refund ? Math.floor((banner.price * left) / (banner.ends_at - banner.starts_at)) : 0;
   if (refund > 0) await credit(c.env, banner.shop_id, refund, "ad_refund", "คืน Token แบนเนอร์ (ยกเลิกโดยแอดมิน)", banner.id);
   return c.json({ ok: true, refund });
+});
+
+async function shopOf(env: Env, id: string) {
+  return env.DB.prepare("SELECT s.id, s.owner_id FROM shops s JOIN ad_banners b ON b.shop_id = s.id WHERE b.id = ?")
+    .bind(id)
+    .first<{ id: string; owner_id: string }>();
+}
+
+admin.post("/banners/:id/approve", async (c) => {
+  const id = c.req.param("id");
+  const r = await approveBanner(c.env, id);
+  if (r === "not_pending") return c.json({ error: "แบนเนอร์นี้ไม่ได้รอตรวจแล้ว" }, 409);
+  if (r === "full") return c.json({ error: "ช่องแบนเนอร์ที่ขึ้นอยู่เต็มแล้ว รอให้มีช่องว่างก่อน หรือเพิ่มจำนวนช่อง" }, 409);
+  const shop = await shopOf(c.env, id);
+  c.set("audit", { target_type: "shop", target_id: shop?.id, detail: "ผ่านการตรวจแบนเนอร์" });
+  if (shop)
+    await notifyShopTeam(c.env, shop, {
+      kind: "banner_review",
+      title: ["แบนเนอร์ผ่านการตรวจแล้ว", "Your banner was approved"],
+      body: ["แบนเนอร์ของร้านขึ้นหน้าแรกแล้ว แสดง 7 วันนับจากตอนนี้", "Your banner is now on the home page for 7 days"],
+      url: "/shop/tokens",
+    });
+  return c.json({ ok: true });
+});
+
+admin.post("/banners/:id/reject", async (c) => {
+  const id = c.req.param("id");
+  const b = await c.req.json<{ note?: string }>().catch(() => ({}) as { note?: string });
+  const note = (b.note ?? "").trim().slice(0, 200);
+  if (!note) return c.json({ error: "ใส่เหตุผลที่ไม่ผ่านให้ร้านทราบ" }, 400);
+  const r = await rejectBanner(c.env, id, note);
+  if (!r) return c.json({ error: "แบนเนอร์นี้ไม่ได้รอตรวจแล้ว" }, 409);
+  const shop = await shopOf(c.env, id);
+  c.set("audit", { target_type: "shop", target_id: shop?.id, detail: `ไม่ผ่านการตรวจแบนเนอร์: ${note}` });
+  if (shop)
+    await notifyShopTeam(c.env, shop, {
+      kind: "banner_review",
+      title: ["แบนเนอร์ไม่ผ่านการตรวจ", "Your banner was not approved"],
+      body: [`เหตุผล: ${note} · คืน ${r.refund} Token แล้ว`, `Reason: ${note} · ${r.refund} tokens refunded`],
+      url: "/shop/tokens",
+    });
+  return c.json({ ok: true, refund: r.refund });
 });
 
 export default admin;

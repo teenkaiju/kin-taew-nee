@@ -18,7 +18,8 @@ admin.get("/stats", async (c) => {
        (SELECT COUNT(*) FROM refunds WHERE status != 'done') AS refunds_open,
        (SELECT COUNT(*) FROM disputes WHERE status = 'open') AS disputes_open,
        (SELECT COUNT(*) FROM users) AS users,
-       (SELECT COUNT(*) FROM token_topups WHERE status = 'pending') AS topups_pending`
+       (SELECT COUNT(*) FROM token_topups WHERE status = 'pending') AS topups_pending,
+       (SELECT COUNT(*) FROM ad_banners WHERE status = 'active' AND review = 'pending') AS banners_pending`
   ).first();
   return c.json({ stats: { ...row, support_unread: await supportUnreadForTeam(c.env) } });
 });

@@ -92,7 +92,12 @@ export default function AdminApp({ path }: { path: string }) {
         ["/admin", t("ภาพรวม + อนุมัติร้าน")],
         ["/admin/disputes", t("เรื่องร้องเรียนและธง{0}", { 0: stats?.disputes_open ? ` (${stats.disputes_open})` : "" })],
         ["/admin/users", t("ผู้ใช้และธง")],
-        ["/admin/billing", t("Token และค่าแพลตฟอร์ม{0}", { 0: stats?.topups_pending ? ` (${stats.topups_pending})` : "" })],
+        [
+          "/admin/billing",
+          t("Token และค่าแพลตฟอร์ม{0}", {
+            0: (stats?.topups_pending ?? 0) + (stats?.banners_pending ?? 0) ? ` (${(stats?.topups_pending ?? 0) + (stats?.banners_pending ?? 0)})` : "",
+          }),
+        ],
         ["/admin/support", t("กล่องซัพพอร์ต{0}", { 0: stats?.support_unread ? ` (${stats.support_unread})` : "" })],
         ["/admin/codes", t("โค้ดส่วนลด")],
         ["/admin/audit", t("บันทึกการกระทำ")],

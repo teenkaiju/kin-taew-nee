@@ -28,6 +28,7 @@ type Data = {
     token_balance: number;
   }[];
   banners: { id: string; shop_name: string; image_url: string; price: number; ends_at: number }[];
+  pending_banners: PendingBanner[];
   banner_slots: { used: number; total: number };
   search_ads_active: number;
 };
@@ -188,6 +189,22 @@ export default function BillingPage() {
         )}
       </section>
 
+      <section className="card stack">
+        <h2>{t("แบนเนอร์รอตรวจ ({0})", { 0: data.pending_banners.length })}</h2>
+        {data.pending_banners.length === 0 ? (
+          <p className="small muted">{t("ยังไม่มีแบนเนอร์รอตรวจ")}</p>
+        ) : (
+          data.pending_banners.map((b) => (
+            <PendingBannerRow
+              key={b.id}
+              banner={b}
+              onApprove={() => act(`/admin/banners/${b.id}/approve`, {}, t("แบนเนอร์ของ {0} ขึ้นหน้าแรกแล้ว", { 0: b.shop_name }))}
+              onReject={(note) => act(`/admin/banners/${b.id}/reject`, { note }, t("ไม่ให้ผ่านแล้ว คืน {0} Token ให้ {1}", { 0: b.price, 1: b.shop_name }))}
+            />
+          ))
+        )}
+      </section>
+
       <div className="board">
         <section className="card stack">
           <h2>{t("ช่องแบนเนอร์")}</h2>
@@ -320,5 +337,77 @@ function AdjustForm({ onDone, onError }: { onDone: (m: string) => void; onError:
         {t("บันทึก")}
       </button>
     </section>
+  );
+}
+
+type PendingBanner = { id: string; shop_name: string; image_url: string; price: number; created_at: number };
+
+const REJECT_REASONS = ["ภาพไม่ชัดหรือตัวหนังสืออ่านยาก", "เนื้อหาไม่เหมาะสม", "ไม่เกี่ยวกับร้านหรืออาหาร"];
+
+/** แบนเนอร์ 1 รายการที่รอตรวจ: ดูรูป แล้วให้ผ่าน หรือไม่ผ่านพร้อมเหตุผล (ร้านได้ Token คืนเต็ม) */
+function PendingBannerRow({ banner: b, onApprove, onReject }: { banner: PendingBanner; onApprove: () => void; onReject: (note: string) => void }) {
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const [other, setOther] = useState("");
+  const note = reason === "other" ? other.trim() : reason;
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <img
+        src={b.image_url}
+        alt={t("แบนเนอร์ {0}", { 0: b.shop_name })}
+        style={{ width: "100%", maxWidth: 600, aspectRatio: "3 / 1", objectFit: "cover", borderRadius: 10 }}
+      />
+      <div className="row between small" style={{ flexWrap: "wrap", gap: 8 }}>
+        <span>
+          {b.shop_name} {t("· ส่งเมื่อ")}{" "}
+          {new Date(b.created_at * 1000).toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+        </span>
+        {!rejecting && (
+          <span className="row" style={{ gap: 6 }}>
+            <button className="btn sm" onClick={() => setRejecting(true)}>
+              {t("ไม่ให้ผ่าน")}
+            </button>
+            <button className="btn sm primary" onClick={onApprove}>
+              {t("ให้ผ่านและขึ้นหน้าแรก")}
+            </button>
+          </span>
+        )}
+      </div>
+      {rejecting && (
+        <div className="stack" style={{ gap: 6 }}>
+          <label className="small" htmlFor={`reject-${b.id}`}>
+            {t("เหตุผลที่ไม่ผ่าน (ร้านจะเห็น)")}
+          </label>
+          <select id={`reject-${b.id}`} className="input" value={reason} onChange={(e) => setReason(e.target.value)}>
+            <option value="">{t("เลือกเหตุผล")}</option>
+            {REJECT_REASONS.map((r) => (
+              <option key={r} value={r}>
+                {t(r)}
+              </option>
+            ))}
+            <option value="other">{t("อื่นๆ")}</option>
+          </select>
+          {reason === "other" && (
+            <input
+              className="input"
+              maxLength={200}
+              value={other}
+              onChange={(e) => setOther(e.target.value)}
+              placeholder={t("พิมพ์เหตุผล")}
+              aria-label={t("พิมพ์เหตุผล")}
+            />
+          )}
+          <span className="small muted">{t("ร้านจะได้ {0} Token คืนเต็มจำนวน", { 0: b.price })}</span>
+          <span className="row" style={{ gap: 6 }}>
+            <button className="btn sm" onClick={() => (setRejecting(false), setReason(""), setOther(""))}>
+              {t("กลับ")}
+            </button>
+            <button className="btn sm danger" disabled={!note} onClick={() => onReject(note)}>
+              {t("ไม่ให้ผ่านและคืน Token")}
+            </button>
+          </span>
+        </div>
+      )}
+    </div>
   );
 }
