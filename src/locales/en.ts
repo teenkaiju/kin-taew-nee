@@ -2070,4 +2070,15 @@ export const EN: Record<string, string> = {
   "ปิดแล้ว · ข้อมูลถูกต้อง": "Closed · verified",
   "ปิดแล้ว · ผิดจริง": "Closed · found false",
   "ปิดแล้ว · สรุปไม่ได้": "Closed · inconclusive",
+  // ตรวจสลิปจาก QR
+  "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ) แล้วลองใหม่":
+    "Couldn't read the QR on the slip. Use the full slip image saved from your bank app (not cropped, not a photo of a screen) and try again",
+  "รหัสธนาคาร {0}": "Bank code {0}",
+  "เลขอ้างอิงลงท้าย {0}": "Ref ending {0}",
+  "QR สลิปถูกต้อง ไม่ซ้ำ": "Slip QR valid, not reused",
+  "โอนจาก {0}": "From {0}",
+  ธนาคารที่ระบบไม่รู้จัก: "Unknown bank",
+  "แนบหลัง QR หมดอายุ ดูเวลาโอนในแอปธนาคาร": "Sent after the QR expired — check the transfer time in your bank app",
+  "! แนบหลัง QR หมดอายุ ดูเวลาโอนในแอปธนาคาร": "! Sent after the QR expired — check the transfer time in your bank app",
+  "QR ไม่มียอดเงิน เช็กยอดในแอปธนาคารก่อนเพิ่ม Token": "The slip QR has no amount. Check the amount in your bank app before adding tokens",
 };

@@ -5,6 +5,7 @@ import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { t, locale } from "@/lib/i18n.ts";
 import { reducedMotion, toast } from "@/lib/motion.tsx";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
+import { slipCheckLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
 
 type Settings = {
   topup_promptpay_id: string;
@@ -14,11 +15,10 @@ type Settings = {
   banner_slots: number;
   fee_grace_days: number;
 };
-type Check = { qr_read: boolean; bank_code: string | null; trans_ref: string | null; duplicate: boolean; within_qr_time: boolean } | null;
 type Data = {
   month: string;
   settings: Settings;
-  topups: { id: string; amount: number; shop_name: string; shop_id: string; slip_uploaded_at: number; check: Check }[];
+  topups: { id: string; amount: number; shop_name: string; shop_id: string; slip_uploaded_at: number; check: StoredSlipCheck }[];
   fees: {
     id: string;
     shop_name: string;
@@ -42,14 +42,6 @@ const nextMonth = (m: string) => {
   const [y, mo] = m.split("-").map(Number);
   return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`;
 };
-
-function checkText(c: Check): [string, string] {
-  if (!c) return [t("ยังไม่ได้ตรวจ"), ""];
-  if (c.duplicate) return [t("สลิปซ้ำ"), "bad"];
-  if (!c.qr_read) return [t("อ่าน QR บนสลิปไม่ได้ · ดูรูปเอง"), "warn"];
-  if (!c.within_qr_time) return [t("แนบช้า · ดูเวลาโอน"), "warn"];
-  return [t("QR ถูกต้อง ไม่ซ้ำ · เช็กยอดในรูป"), "ok"];
-}
 
 export default function BillingPage() {
   const [data, setData] = useState<Data | null>(null);
@@ -109,12 +101,17 @@ export default function BillingPage() {
               </thead>
               <tbody>
                 {data.topups.map((tp) => {
-                  const [label, tone] = checkText(tp.check);
+                  const [label, tone] = slipCheckLine(tp.check);
                   return (
                     <tr key={tp.id} className={leaving[tp.id] ? "an-out-right" : undefined}>
                       <td>{tp.shop_name}</td>
                       <td>{n(tp.amount)}฿</td>
-                      <td style={{ color: tone === "ok" ? "var(--ok)" : tone ? `var(--${tone})` : undefined }}>{label}</td>
+                      <td>
+                        <div style={{ color: toneColor(tone) }}>{label}</div>
+                        <div className="adm-muted" style={{ fontSize: 12 }}>
+                          {t("QR ไม่มียอดเงิน เช็กยอดในแอปธนาคารก่อนเพิ่ม Token")}
+                        </div>
+                      </td>
                       <td className="r">
                         <span className="adm-actions" style={{ justifyContent: "flex-end", gap: 6 }}>
                           <a className="adm-link-btn" href={`/api/admin/topups/${tp.id}/slip`} target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>

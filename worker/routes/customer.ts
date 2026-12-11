@@ -8,6 +8,7 @@ import { deliverySummary, imageUrl, openShop, publicShop } from "../services/sho
 import { notifyShopTeam } from "../services/staff.ts";
 import { CUSTOMER_CAN_COMPLETE, countCleanOrder, loadOrderFor, loadOrderItems, orderCode, orderView, pickupCode } from "../services/orders.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
+import { slipCheck } from "../../shared/slip.ts";
 import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
 import { seal, unseal } from "../lib/vault.ts";
 import { getSlip, maxSlipBytes, putSlip } from "../services/storage.ts";
@@ -493,9 +494,11 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
   const hash = await sha256Hex(buf);
   const qrText = String(form.get("qr") ?? "");
   const slipQr = qrText ? parseSlipQr(qrText) : null;
+  // ต้องอ่าน QR บนสลิปได้ (ใช้ข้อมูล QR เป็นหลักฐานอ้างอิง) — QR ไม่มียอดเงิน ร้านเช็กยอดในแอปธนาคารเอง
+  if (!slipQr) return c.json({ error: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ) แล้วลองใหม่", code: "slip_qr_unreadable" }, 422);
 
   // กันสลิปซ้ำ: เลขอ้างอิงจาก QR หรือรูปเดิมเป๊ะ
-  const refKeys = await slipRefKeys(c.env, slipQr?.transRef ?? null, hash);
+  const refKeys = await slipRefKeys(c.env, slipQr.transRef, hash);
   const owner = await findSlipOwner(c.env, refKeys);
   if (owner && owner !== order.id) return c.json({ error: "สลิปนี้ถูกใช้กับออเดอร์อื่นแล้ว" }, 409);
 
@@ -504,12 +507,12 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
   const key = `slips/${order.id}/${refKeys.img.replace(/^h:/, "").slice(0, 24)}.${ext}`;
   await putSlip(c.env, key, buf, file.type);
 
+  const late = t > order.qr_expires_at;
   const check = {
-    qr_read: Boolean(slipQr),
-    bank_code: slipQr?.bankCode ?? null,
-    uploaded_after_qr_expiry: t > order.qr_expires_at,
+    ...slipCheck(slipQr, { late }),
+    uploaded_after_qr_expiry: late,
     minutes_since_order: Math.round((t - order.created_at) / 60),
-    // ระยะแรก: ตรวจยอด/เวลาโอน/ชื่อผู้รับจากรูปยังไม่ได้ (รอ OCR) ร้านต้องยืนยันเอง
+    // QR บนสลิปไม่มียอด/ผู้รับ/เวลาโอน ร้านต้องเช็กยอดในแอปธนาคารก่อนยืนยัน
     needs_shop_confirm: true,
   };
   // แนบสลิป = เข้าคิว: ได้เลขคิวต่อจากคิวล่าสุดของร้านวันนี้ (แนบซ้ำใช้เลขเดิม)
@@ -520,7 +523,7 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
     c.env.DB.prepare(
       `UPDATE orders SET status = 'slip_review', slip_key = ?, slip_trans_ref = ?, slip_bank = ?, slip_uploaded_at = ?,
        slip_check = ?, updated_at = ?, queue_no = COALESCE(queue_no, ${QUEUE_LAST}) WHERE id = ?`
-    ).bind(key, await seal(c.env, slipQr?.transRef ?? null), slipQr?.bankCode ?? null, t, JSON.stringify(check), t, order.shop_id, day, order.id),
+    ).bind(key, await seal(c.env, slipQr.transRef), slipQr.bankCode, t, JSON.stringify(check), t, order.shop_id, day, order.id),
   ]);
   c.executionCtx.waitUntil(
     notifyShopTeam(c.env, found.shop, {

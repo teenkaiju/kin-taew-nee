@@ -1,5 +1,6 @@
 import { api } from "@/lib/api.ts";
 import { t, translated } from "@/lib/i18n.ts";
+import { slipCheckLine, type StoredSlipCheck } from "@/lib/slip-check.ts";
 
 export type Dispute = {
   id: string;
@@ -25,7 +26,7 @@ export type Dispute = {
   has_slip: number;
   has_refund_slip: number | null;
   slip_shared: number;
-  slip_check: { qr_read: boolean; uploaded_after_qr_expiry: boolean } | null;
+  slip_check: StoredSlipCheck;
 };
 
 export type Overdue = { id: string; deadline_at: number; code: string; shop_name: string; shop_phone: string };
@@ -84,8 +85,17 @@ export function AutoChecks({ d }: { d: Dispute }) {
   if (!c) return <span className="adm-text adm-muted">{d.has_slip ? t("ยังไม่มีผลตรวจ") : t("ลูกค้ายังไม่ได้แนบสลิป")}</span>;
   return (
     <div className="adm-checks">
-      {c.qr_read ? <span className="ok">{t("✓ อ่าน QR บนสลิปได้ ไม่ซ้ำ")}</span> : <span className="warn">{t("! อ่าน QR บนสลิปไม่ได้")}</span>}
-      {c.uploaded_after_qr_expiry ? <span className="warn">{t("! แนบหลัง QR หมดอายุ")}</span> : <span className="ok">{t("✓ แนบภายในอายุ QR")}</span>}
+      {c.verdict ? (
+        (() => {
+          const [line, tone] = slipCheckLine(c);
+          return <span className={tone}>{line}</span>;
+        })()
+      ) : (
+        <>
+          {c.qr_read ? <span className="ok">{t("✓ อ่าน QR บนสลิปได้ ไม่ซ้ำ")}</span> : <span className="warn">{t("! อ่าน QR บนสลิปไม่ได้")}</span>}
+          {c.uploaded_after_qr_expiry ? <span className="warn">{t("! แนบหลัง QR หมดอายุ")}</span> : <span className="ok">{t("✓ แนบภายในอายุ QR")}</span>}
+        </>
+      )}
     </div>
   );
 }

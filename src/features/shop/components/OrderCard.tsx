@@ -4,6 +4,7 @@ import { ChatPanel } from "@/components/ChatPanel.tsx";
 import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@shared/queue.ts";
 import { ChatIcon, PenIcon } from "@/features/shop/icons.tsx";
+import { slipCheckLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
 
 export type ShopOrder = {
   id: string;
@@ -23,7 +24,7 @@ export type ShopOrder = {
   distance_m: number | null;
   pickup_code: string | null;
   has_slip: boolean;
-  slip_check: { qr_read: boolean; trans_ref: string | null; uploaded_after_qr_expiry: boolean; minutes_since_order: number } | null;
+  slip_check: (StoredSlipCheck & { minutes_since_order?: number }) | null;
   slip_uploaded_at: number | null;
   qr_expires_at: number;
   created_at: number;
@@ -226,10 +227,14 @@ export function OrderCard({
       )}
       {o.status === "slip_review" && o.pay_method !== "payshop" && (
         <>
-          <span className="small" style={{ color: o.slip_check?.qr_read ? "var(--ok)" : "var(--warn)" }}>
-            {o.slip_check?.qr_read ? t("✓ อ่าน QR บนสลิปได้ ไม่ซ้ำ") : t("! อ่าน QR บนสลิปไม่ได้ ตรวจรูปให้ละเอียด")}
-            {o.slip_check?.uploaded_after_qr_expiry ? t(" · แนบหลัง QR หมดอายุ ดูเวลาโอนบนสลิป") : ""}
-          </span>
+          {(() => {
+            const [line, tone] = slipCheckLine(o.slip_check);
+            return (
+              <span className="small" style={{ color: toneColor(tone) }}>
+                {line}
+              </span>
+            );
+          })()}
           {slipOpen && (
             <>
               <img className="slip-img" src={`/api/orders/${o.id}/slip`} alt={t("สลิปออเดอร์ {0}", { 0: o.code })} />
