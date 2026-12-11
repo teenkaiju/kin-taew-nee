@@ -1,7 +1,7 @@
 /** ปุ่มเข้าสู่ระบบที่ใช้ร่วมกันทุกหน้า: Google / LINE · เข้าใช้แบบทดลอง · รหัสทดสอบ (ช่วงที่ยังไม่ได้ตั้งค่า Google) */
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "@/lib/api.ts";
-import { navigate } from "@/app/router.tsx";
+import { navigate, otherSiteUrl } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
 import { clearLastLogin } from "@/lib/last-login.ts";
@@ -80,8 +80,12 @@ export function useDemoLogin() {
     try {
       const r = await api<{ go?: string }>("/auth/demo", { method: "POST", json: creds ? { as, ...creds } : { as } });
       clearLastLogin();
+      const to = r?.go ?? next ?? (as === "shop" ? "/shop" : as === "admin" ? "/admin" : "/");
+      // บัญชีทดลองอยู่อีกเว็บ (คุกกี้แยกตามเว็บ) → ไปเว็บนั้นแล้วเข้าบัญชีทดลองเดิมให้อัตโนมัติ
+      const away = otherSiteUrl(to);
+      if (away) return location.assign(`${away}#demo=${as}:${encodeURIComponent(creds?.email.trim() ?? "")}`);
       await reload();
-      navigate(r?.go ?? next ?? (as === "shop" ? "/shop" : as === "admin" ? "/admin" : "/"), true);
+      navigate(to, true);
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -89,6 +93,25 @@ export function useDemoLogin() {
     }
   }
   return { go, busy, error };
+}
+
+/**
+ * มาจากอีกเว็บพร้อม #demo=บทบาท:อีเมล (หลังกดเข้าแบบทดลองที่เว็บโน้น) → เข้าบัญชีทดลองเดิมที่เว็บนี้
+ * ไม่ทับคนที่เข้าบัญชีจริงอยู่แล้ว · รหัส 1234 เป็นรหัสทดลองที่เปิดเผยอยู่แล้ว (ปิดด้วย DEMO_LOGIN=false)
+ */
+export function DemoHandoff() {
+  const { me, reload } = useSession();
+  useEffect(() => {
+    const m = /^#demo=(customer|shop|admin):(.*)$/.exec(location.hash);
+    if (!m || !me) return;
+    history.replaceState(null, "", location.pathname + location.search);
+    if (me.user && !me.user.is_demo) return;
+    const email = decodeURIComponent(m[2]);
+    api("/auth/demo", { method: "POST", json: email ? { as: m[1], email, password: "1234" } : { as: m[1] } })
+      .then(() => (clearLastLogin(), reload()))
+      .catch(() => {});
+  }, [me, reload]);
+  return null;
 }
 
 export function DemoCard({ focus = "customer", next }: { primary: boolean; focus?: "customer" | "shop"; next?: string }) {

@@ -2,7 +2,8 @@ import { StrictMode, Suspense, lazy, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/index.css";
 import { SessionProvider } from "@/app/session.tsx";
-import { match, navKind, usePath } from "@/app/router.tsx";
+import { match, navKind, otherSiteUrl, usePath } from "@/app/router.tsx";
+import { DemoHandoff } from "@/features/auth/LoginOptions.tsx";
 import { Toaster } from "@/lib/motion.tsx";
 import { Loading } from "@/components/ui.tsx";
 import LoginPage from "@/features/customer/pages/LoginPage.tsx";
@@ -62,6 +63,7 @@ function App() {
         <Routes path={path} />
       )}
       <Toaster />
+      <DemoHandoff />
     </ErrorBoundary>
   );
 }
@@ -102,6 +104,10 @@ function Routes({ path }: { path: string }) {
   if (path === "/admin" || path.startsWith("/admin/")) return <AdminApp path={path} />;
   return <HomePage />;
 }
+
+// เปิดหน้าที่เป็นของอีกเว็บ (ลูกค้า/ร้านค้า/แอดมินแยกที่อยู่) → ไปเว็บนั้น
+const away = otherSiteUrl(location.pathname + location.search + location.hash);
+if (away) location.replace(away);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

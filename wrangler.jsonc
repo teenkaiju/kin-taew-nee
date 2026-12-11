@@ -8,8 +8,10 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": "./dist/client",
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*"],
+    // /shop และ /admin: worker ส่งต่อไปเว็บร้านค้า/แอดมิน (ดู worker/index.ts oldPathRedirect)
+    "run_worker_first": ["/api/*", "/shop", "/shop/*", "/admin", "/admin/*"],
   },
   "d1_databases": [
     {

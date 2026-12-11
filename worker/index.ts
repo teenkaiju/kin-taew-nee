@@ -28,6 +28,7 @@ import { adminAudit, bodyLimit, csrfGuard, securityHeaders } from "./services/se
 import { runDailyBilling } from "./services/billing.ts";
 import { errorRef, INBOX_DAYS } from "./services/notify.ts";
 import { VERIFY_CLEAR } from "./services/orders.ts";
+import { oldPathRedirect } from "../shared/sites.ts";
 import type { Env } from "./types.ts";
 
 const app = new Hono<AppEnv>().basePath("/api");
@@ -138,7 +139,14 @@ app.onError((err, c) => {
 });
 
 export default {
-  fetch: app.fetch,
+  fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/") || url.pathname === "/api") return app.fetch(request, env, ctx);
+    // แยกเว็บ: /shop และ /admin บนเว็บลูกค้า → เว็บร้านค้า/แอดมิน (ลิงก์เก่าและที่บันทึกไว้ยังใช้ได้)
+    const to = oldPathRedirect(url);
+    if (to) return new Response(null, { status: 302, headers: { Location: to, "Cache-Control": "no-store" } });
+    return env.ASSETS.fetch(request);
+  },
   /** cron รายวัน (ดู wrangler.jsonc): ออกบิลค่าแพลตฟอร์ม + เก็บเงินบิลค้าง + ลบแชท/แจ้งเตือนเก่า */
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(runDailyBilling(env).then((r) => console.log("billing", JSON.stringify(r))));

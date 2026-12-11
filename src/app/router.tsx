@@ -1,4 +1,5 @@
 import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
+import { crossSiteUrl } from "@shared/sites.ts";
 
 const listeners = new Set<() => void>();
 let lastNav: "push" | "back" | "replace" = "replace";
@@ -6,7 +7,12 @@ let lastNav: "push" | "back" | "replace" = "replace";
 /** การเปลี่ยนหน้าครั้งล่าสุดเป็นแบบไหน (ใช้เลือกอนิเมชันเปลี่ยนหน้า) */
 export const navKind = () => lastNav;
 
+/** หน้านี้อยู่อีกเว็บ (ลูกค้า/ร้านค้า/แอดมินแยกที่อยู่กัน) → ที่อยู่เต็มของเว็บนั้น · null = อยู่เว็บนี้ */
+export const otherSiteUrl = (to: string) => crossSiteUrl(location.origin, to);
+
 export function navigate(to: string, replace = false) {
+  const away = otherSiteUrl(to);
+  if (away) return void (replace ? location.replace(away) : location.assign(away));
   lastNav = replace ? "replace" : "push";
   if (replace) history.replaceState(null, "", to);
   else history.pushState(null, "", to);
@@ -43,12 +49,13 @@ export function match(pattern: string, path: string): Record<string, string> | n
 }
 
 export function Link({ href, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
+  const away = otherSiteUrl(href);
   return (
     <a
-      href={href}
+      href={away ?? href}
       onClick={(e: MouseEvent<HTMLAnchorElement>) => {
         onClick?.(e);
-        if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || href.startsWith("http") || href.startsWith("/api/")) return;
+        if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || away || href.startsWith("http") || href.startsWith("/api/")) return;
         e.preventDefault();
         navigate(href);
       }}

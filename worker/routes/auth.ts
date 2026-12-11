@@ -1,4 +1,5 @@
 import { Hono, type Context } from "hono";
+import { siteOfOrigin } from "../../shared/sites.ts";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { AppEnv } from "../types.ts";
 import { createSession, destroySession, googleConfigured, isAppClient, suspendedInfo, upsertUser } from "../services/auth.ts";
@@ -7,7 +8,11 @@ import type { User } from "../types.ts";
 
 const auth = new Hono<AppEnv>();
 
-const appUrl = (c: { env: AppEnv["Bindings"]; req: { url: string } }) => (c.env.APP_URL || new URL(c.req.url).origin).replace(/\/$/, "");
+/** ที่อยู่เว็บสำหรับ callback ของ Google/LINE: เว็บร้าน/แอดมินใช้ที่อยู่ของตัวเอง (คุกกี้แยกตามเว็บ) · อื่น ๆ ใช้ APP_URL */
+const appUrl = (c: { env: AppEnv["Bindings"]; req: { url: string } }) => {
+  const origin = new URL(c.req.url).origin;
+  return (siteOfOrigin(origin) ? origin : c.env.APP_URL || origin).replace(/\/$/, "");
+};
 
 auth.get("/config", (c) =>
   c.json({

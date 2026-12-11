@@ -5,11 +5,11 @@
 ## โครงสร้าง
 **เริ่มอ่านที่ [docs/HANDOFF.md](docs/HANDOFF.md)** · โครงสร้างโค้ด [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · ทำงานร่วมกัน: [CONTRIBUTING.md](CONTRIBUTING.md)
 
-- `src/` หน้าเว็บ 3 แอปในโปรเจกต์เดียว (`features/customer`, `features/shop`, `features/admin`)
+- `src/` หน้าเว็บ 3 แอปในโปรเจกต์เดียว (`features/customer`, `features/shop`, `features/admin`) · บนเว็บจริงแยกเป็น 3 ที่อยู่ (ดู docs/RUNBOOK.md "เว็บ 3 ที่อยู่")
   - ลูกค้า: `/`, `/s/:shopId`, `/s/:shopId/checkout`, `/o/:orderId`, `/orders`, `/account`
   - ร้านค้า: `/shop`, `/shop/menu`, `/shop/settings`, `/shop/refunds`, `/shop/tokens`
   - เจ้าของเว็บ: `/admin`, `/admin/disputes`, `/admin/billing`
-- `worker/` API (Hono บน Cloudflare Workers) — `/api/*`
+- `worker/` API (Hono บน Cloudflare Workers) — `/api/*` · `worker/edge.ts` worker หน้าเว็บร้านค้า/แอดมิน (ส่ง API ต่อไป worker หลัก)
 - `shared/` โค้ดที่ใช้ร่วมกันทั้งสองฝั่ง
 - `migrations/` schema ของ D1 · `scripts/db/` ข้อมูลตัวอย่าง · `tests/unit/` unit test
 
@@ -29,7 +29,7 @@ npm run format              # จัดรูปแบบโค้ดอัต�
 ```
 
 ## Deploy
-push เข้า `main` แล้ว Cloudflare Workers Builds จะ build + apply migration + deploy ให้เอง (`npm run deploy:ci`)
+push เข้า `main` แล้ว Cloudflare Workers Builds จะ build + apply migration + deploy ให้เอง ครบ 3 เว็บ (`npm run deploy:ci`, `deploy:shop`, `deploy:admin`)
 ถ้าจะ deploy จากเครื่อง: `npm run db:migrate:remote && npm run deploy`
 
 ## ตั้งค่า

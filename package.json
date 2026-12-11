@@ -14,7 +14,9 @@
     "db:migrate:local": "wrangler d1 migrations apply kin-taew-nee --local",
     "db:migrate:remote": "wrangler d1 migrations apply kin-taew-nee --remote",
     "db:seed:demo": "wrangler d1 execute kin-taew-nee --remote --file scripts/db/seed-demo.sql",
-    "deploy": "vite build && wrangler deploy",
+    "deploy": "vite build && wrangler deploy && npm run deploy:shop && npm run deploy:admin",
+    "deploy:shop": "wrangler deploy -c wrangler.shop.jsonc",
+    "deploy:admin": "wrangler deploy -c wrangler.admin.jsonc",
     "deploy:ci": "wrangler d1 migrations apply kin-taew-nee --remote && wrangler deploy",
     "i18n:check": "node --experimental-strip-types scripts/i18n-check.mjs"
   },
