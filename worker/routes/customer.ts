@@ -22,6 +22,8 @@ import { QUEUE_LAST, bumpQueue, orderQueue, queueCounts, shopQueueCount } from "
 import { pickupSlots } from "../../shared/queue.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
 import { applyCode, publicCodes } from "../services/discounts.ts";
+import { comboable, livePromos, publicPromos } from "../services/promos.ts";
+import { applyPromos, comboIdOf, type ComboConfig, type PromoLine } from "../../shared/promo.ts";
 import { payshopMethods } from "../services/shops.ts";
 
 const customer = new Hono<AppEnv>();
@@ -47,7 +49,7 @@ customer.get("/shops", async (c) => {
 customer.get("/shops/:id", async (c) => {
   const shop = await c.env.DB.prepare("SELECT * FROM shops WHERE id = ? AND status = 'approved'").bind(c.req.param("id")).first<Shop>();
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
-  const [cats, items, out, queueCount] = await Promise.all([
+  const [cats, items, out, queueCount, live] = await Promise.all([
     c.env.DB.prepare("SELECT id, name FROM menu_categories WHERE shop_id = ? ORDER BY sort, name").bind(shop.id).all(),
     c.env.DB.prepare(
       "SELECT id, category_id, name, description, price, available, options, ingredients, image_key FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name"
@@ -56,21 +58,24 @@ customer.get("/shops/:id", async (c) => {
       .all<any>(),
     outIngredients(c.env, [shop.id]),
     shopQueueCount(c.env, shop.id, now()),
+    livePromos(c.env, shop.id, now()),
   ]);
+  const menuItems = items.results.map(({ image_key, ...i }: any) => {
+    const st = stockItem(i as { available: number; options: string; ingredients: string }, out);
+    return {
+      ...i,
+      available: st.available,
+      ingredients: undefined,
+      image_url: imageUrl(image_key),
+      options: st.options.map((g) => ({ ...g, choices: g.choices.map(({ ingredients: _c, ...ch }) => ch) })),
+    };
+  });
   return c.json({
     shop: { ...publicShop(shop), delivery_summary: deliverySummary(shop.delivery_config), queue_count: queueCount },
     categories: cats.results,
     // ลูกค้าไม่ต้องรู้ว่าวัตถุดิบตัวไหน เห็นแค่ "หมด" ที่เมนู/ตัวเลือก
-    items: items.results.map(({ image_key, ...i }: any) => {
-      const st = stockItem(i as { available: number; options: string; ingredients: string }, out);
-      return {
-        ...i,
-        available: st.available,
-        ingredients: undefined,
-        image_url: imageUrl(image_key),
-        options: st.options.map((g) => ({ ...g, choices: g.choices.map(({ ingredients: _c, ...ch }) => ch) })),
-      };
-    }),
+    items: menuItems,
+    ...publicPromos(live, menuItems),
   });
 });
 
@@ -140,26 +145,55 @@ async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput, userI
   const lines = (input.items ?? []).filter((l) => Number.isInteger(l.qty) && l.qty > 0 && l.qty <= 50);
   if (!lines.length) return { error: "ตะกร้าว่าง" } as const;
 
-  const ids = lines.map((l) => l.id);
-  const { results: menu } = await c.env.DB.prepare(
-    `SELECT id, name, price, available, options, ingredients FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL AND id IN (${ids.map(() => "?").join(",")})`
-  )
-    .bind(shop.id, ...ids)
-    .all<{ id: string; name: string; price: number; available: number; options: string; ingredients: string }>();
+  // โปรที่ใช้ได้ตอนนี้ (คอมโบคิดเป็นราคาบรรทัด ที่เหลือคิดเป็นส่วนลด)
+  const live = await livePromos(c.env, shop.id, now());
+  const comboById = new Map(live.filter((p) => p.kind === "combo").map((p) => [p.id, p]));
+  const comboIds = [...new Set(lines.map((l) => comboIdOf(l.id)).filter((x): x is string => !!x))];
+  for (const cid of comboIds) if (!comboById.has(cid)) return { error: "โปรชุดในตะกร้าหมดเวลาแล้ว ลบออกแล้วสั่งใหม่" } as const;
+  const ids = [
+    ...new Set([
+      ...lines.filter((l) => !comboIdOf(l.id)).map((l) => l.id),
+      ...comboIds.flatMap((cid) => (comboById.get(cid)!.config as ComboConfig).items.map((x) => x.id)),
+    ]),
+  ];
+  const { results: menu } = ids.length
+    ? await c.env.DB.prepare(
+        `SELECT id, name, price, available, options, ingredients FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL AND id IN (${ids.map(() => "?").join(",")})`
+      )
+        .bind(shop.id, ...ids)
+        .all<{ id: string; name: string; price: number; available: number; options: string; ingredients: string }>()
+    : { results: [] };
   const out = await outIngredients(c.env, [shop.id]);
   const byId = new Map(menu.map((m) => [m.id, stockItem(m, out)]));
   const priced = [];
+  const promoLines: PromoLine[] = [];
   for (const l of lines) {
+    const note = typeof l.note === "string" ? l.note.trim().slice(0, 100) || null : null;
+    const cid = comboIdOf(l.id);
+    if (cid) {
+      const p = comboById.get(cid)!;
+      const cfg = p.config as ComboConfig;
+      const parts = cfg.items.map((x) => ({ ...x, m: byId.get(x.id) }));
+      if (parts.some((x) => !x.m)) return { error: `${p.name}: มีเมนูในชุดที่ไม่มีแล้ว` } as const;
+      const gone = parts.find((x) => !x.m!.available || !comboable(x.m!));
+      if (gone) return { error: `${p.name}: ${gone.m!.name} หมดแล้ว` } as const;
+      const text = parts.map((x) => (x.qty > 1 ? `${x.m!.name} ×${x.qty}` : x.m!.name)).join(" + ");
+      priced.push({ id: l.id, name: p.name, available: 1, price: cfg.price, qty: l.qty, options_text: text, note, choices: [] as string[] });
+      continue;
+    }
     const m = byId.get(l.id);
     if (!m) return { error: "มีเมนูที่ไม่มีแล้วในตะกร้า" } as const;
     if (!m.available) return { error: `${m.name} หมดแล้ว` } as const;
     const sel = priceSelection(m.options, Array.isArray(l.choices) ? l.choices.slice(0, 40).map(String) : []);
     if ("error" in sel) return { error: `${m.name}: ${sel.error}` } as const;
-    const note = typeof l.note === "string" ? l.note.trim().slice(0, 100) || null : null;
     const choices = Array.isArray(l.choices) ? l.choices.slice(0, 40).map(String).sort() : [];
     priced.push({ id: m.id, name: m.name, available: m.available, price: m.price + sel.extra, qty: l.qty, options_text: sel.text, note, choices });
+    promoLines.push({ id: m.id, base: m.price, qty: l.qty });
   }
   const subtotal = priced.reduce((s, l) => s + l.price * l.qty, 0);
+  // โปรเมนู/แถม หักก่อนคิดค่าส่ง (ขั้นค่าส่งและขั้นต่ำใช้ค่าอาหารหลังหักโปรเมนู)
+  const itemOnly = applyPromos(live, promoLines, subtotal, 0);
+  const foodAfterItems = subtotal - itemOnly.itemSaving;
 
   let deliveryFee = 0;
   let distanceM: number | null = null;
@@ -169,7 +203,7 @@ async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput, userI
     if (shop.lat == null || shop.lng == null) return { error: "ร้านยังไม่ได้ตั้งตำแหน่งร้าน" } as const;
     const km = roadDistanceKm(shop.lat, shop.lng, input.lat, input.lng, Number(c.env.ROAD_FACTOR) || 1.3);
     distanceM = Math.round(km * 1000);
-    const fee = computeDeliveryFee(parseDeliveryConfig(shop.delivery_config), subtotal, km);
+    const fee = computeDeliveryFee(parseDeliveryConfig(shop.delivery_config), foodAfterItems, km);
     if (!fee.ok) {
       const msg =
         fee.reason === "below_min_order"
@@ -189,12 +223,24 @@ async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput, userI
     if (input.method === "delivery") return { error: "จ่ายตรงกับร้านใช้ได้เฉพาะรับที่ร้านและกินที่ร้าน" } as const;
     if (!ps[input.method]) return { error: "ร้านไม่ได้เปิดจ่ายผ่านเป๋าตังกับวิธีรับนี้" } as const;
   }
-  // โค้ดส่วนลด: ลดจากค่าอาหาร (ไม่รวมค่าส่ง) · ใช้ไม่ได้ = แจ้งเหตุผล แต่ยังคิดราคาปกติให้ดูได้
+  // ซื้อครบลด / ส่งฟรี (ใช้ค่าส่งจริงเทียบความคุ้ม)
+  const promo = applyPromos(live, promoLines, subtotal, deliveryFee);
+  if (promo.freeDelivery) {
+    deliveryFee = 0;
+    nextFreeAt = null;
+  }
+  const promoDiscount = promo.itemSaving + promo.spendSaving;
+  const promoText =
+    promo.applied
+      .map((a) => a.name)
+      .join(", ")
+      .slice(0, 200) || null;
+  // โค้ดส่วนลด: ลดจากค่าอาหารหลังหักโปร (ไม่รวมค่าส่ง) · ใช้ไม่ได้ = แจ้งเหตุผล แต่ยังคิดราคาปกติให้ดูได้
   let discount = 0;
   let discountCode: { id: string; code: string } | null = null;
   let discountError: string | null = null;
   if (typeof input.discountCode === "string" && input.discountCode.trim()) {
-    const d = await applyCode(c.env, shop.id, input.discountCode, userId, subtotal, now());
+    const d = await applyCode(c.env, shop.id, input.discountCode, userId, subtotal - promoDiscount, now());
     if ("error" in d) discountError = d.error;
     else {
       discount = d.amount;
@@ -209,10 +255,14 @@ async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput, userI
     distanceM,
     nextFreeAt,
     payMethod,
+    promoDiscount,
+    promoText,
+    promoApplied: promo.applied,
+    freeDelivery: promo.freeDelivery,
     discount,
     discountCode,
     discountError,
-    total: subtotal - discount + deliveryFee,
+    total: subtotal - promoDiscount - discount + deliveryFee,
   } as const;
 }
 
@@ -223,6 +273,9 @@ customer.post("/quote", async (c) => {
   return c.json({
     subtotal: r.subtotal,
     delivery_fee: r.deliveryFee,
+    promo_discount: r.promoDiscount,
+    promos: r.promoApplied,
+    free_delivery: r.freeDelivery,
     discount: r.discount,
     discount_code: r.discountCode?.code ?? null,
     discount_error: r.discountError,
@@ -257,8 +310,8 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
     c.env.DB.prepare(
       `INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, delivery_fee, total, phone,
         delivery_lat, delivery_lng, delivery_note, distance_m, table_label, pickup_code, qr_payload, qr_expires_at, created_at, updated_at, pickup_at,
-        discount, discount_code_id, discount_code, pay_method)
-       VALUES (?, ?, ?, ?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        discount, discount_code_id, discount_code, pay_method, promo_discount, promo_text)
+       VALUES (?, ?, ?, ?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       id,
       code,
@@ -284,7 +337,9 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
       r.discount,
       r.discountCode?.id ?? null,
       r.discountCode?.code ?? null,
-      r.payMethod
+      r.payMethod,
+      r.promoDiscount,
+      r.promoText
     ),
     ...r.priced.map((l) =>
       c.env.DB.prepare(

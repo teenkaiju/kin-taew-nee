@@ -14,6 +14,7 @@ import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { useFavorites } from "@/lib/favorites.ts";
 import { waitMinutes } from "@/lib/queue-text.ts";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
+import { PromoCards, cartLines, type Deal, type PublicPromo } from "@/features/customer/promo-view.tsx";
 
 export type MenuItem = {
   id: string;
@@ -52,6 +53,10 @@ export type ShopDetail = {
   };
   categories: { id: string; name: string }[];
   items: MenuItem[];
+  /** โปรที่ใช้ได้ตอนนี้ */
+  promos: PublicPromo[];
+  /** ราคาโปรของเมนู (ลดราคา / ซื้อ 1 แถม 1) */
+  deals: Record<string, Deal>;
 };
 
 export default function ShopPage({ shopId }: { shopId: string }) {
@@ -78,17 +83,8 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   }, [data]);
 
   const { count, total } = useMemo(() => {
-    let count = 0;
-    let total = 0;
-    const byId = new Map((data?.items ?? []).map((i) => [i.id, i]));
-    for (const [k, q] of Object.entries(cart)) {
-      const l = parseLineKey(k);
-      const it = byId.get(l.id);
-      if (!it) continue;
-      count += q;
-      total += q * (it.price + describeChoices(it.options, l.choices).extra);
-    }
-    return { count, total };
+    const lines = cartLines(data, cart);
+    return { count: lines.reduce((s, l) => s + l.qty, 0), total: lines.reduce((s, l) => s + l.qty * l.price, 0) };
   }, [cart, data]);
 
   if (error)
@@ -102,11 +98,20 @@ export default function ShopPage({ shopId }: { shopId: string }) {
     );
   if (!data) return <Loading />;
   const { shop, categories, items } = data;
+  const promos = data.promos ?? [];
+  const deals = data.deals ?? {};
   const shown = items.filter((i) => cat === "all" || i.category_id === cat);
   const add = (id: string, d: number) => setCart({ ...cart, [id]: Math.max(0, (cart[id] ?? 0) + d) });
   const qtyOf = (id: string) => Object.entries(cart).reduce((s, [k, q]) => (parseLineKey(k).id === id ? s + q : s), 0);
   const hasOpts = (it: MenuItem) => (it.options?.length ?? 0) > 0;
   const priceText = (it: MenuItem) => {
+    const d = deals[it.id];
+    if (d?.kind === "item" && d.saving > 0)
+      return (
+        <>
+          <b className="price">{hasOpts(it) ? t("เริ่มต้น {0}", { 0: baht(it.price - d.saving) }) : baht(it.price - d.saving)}</b> <s>{baht(it.price)}</s>
+        </>
+      );
     const g = it.options?.[0];
     if (g && g.min >= 1 && g.max === 1 && g.choices.length <= 3)
       return g.choices.map((c) => (c.sold_out ? `${c.name} ${t("หมด")}` : `${c.name} ${baht(it.price + c.price)}`)).join(" · ");
@@ -189,6 +194,19 @@ export default function ShopPage({ shopId }: { shopId: string }) {
         </div>
       )}
       <div style={{ padding: "0 16px", flex: 1 }}>
+        {cat === "all" && promos.length > 0 && (
+          <section className="stack" style={{ gap: 8, padding: "12px 0 4px" }} aria-labelledby="promo-h">
+            <div className="row between">
+              <h2 id="promo-h" style={{ fontSize: 17 }}>
+                {t("โปรโมชัน")}
+              </h2>
+              <Link href={`/s/${shopId}/promos`} className="small">
+                {t("โปรและโค้ดทั้งหมด")}
+              </Link>
+            </div>
+            <PromoCards promos={promos} inCart={(k) => cart[k] ?? 0} onAdd={(k) => add(k, 1)} canAdd={shop.is_open} />
+          </section>
+        )}
         {shown.length === 0 && <div className="empty">{t("ร้านยังไม่มีเมนู")}</div>}
         {shown.map((it) => {
           const q = qtyOf(it.id);
@@ -200,7 +218,14 @@ export default function ShopPage({ shopId }: { shopId: string }) {
                 </div>
               )}
               <div className="stack spacer" style={{ gap: 2, minWidth: 0 }}>
-                <span style={{ fontSize: 15, fontWeight: 500, color: it.available ? undefined : "var(--muted)" }}>{it.name}</span>
+                <span style={{ fontSize: 15, fontWeight: 500, color: it.available ? undefined : "var(--muted)" }}>
+                  {it.name}
+                  {deals[it.id] && (
+                    <span className="badge brand" style={{ marginLeft: 6 }}>
+                      {deals[it.id].kind === "bogo" ? t("1 แถม 1") : t("โปร")}
+                    </span>
+                  )}
+                </span>
                 <span className="small muted">
                   {priceText(it)}
                   {it.description ? ` · ${it.description}` : ""}
@@ -335,7 +360,7 @@ function Reviews({ shopId, count }: { shopId: string; count: number }) {
 }
 
 /** โค้ดส่วนลดที่ร้านแจก (ร้านเลือกให้แสดง) · กดคัดลอกแล้วไปใส่ตอนสั่ง */
-function ShopCodes({ shopId }: { shopId: string }) {
+export function ShopCodes({ shopId }: { shopId: string }) {
   const [codes, setCodes] = useState<PublicCode[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
   useEffect(() => {

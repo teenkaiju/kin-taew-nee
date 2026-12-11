@@ -113,6 +113,8 @@ export type Order = {
   discount?: number;
   discount_code_id?: string | null;
   discount_code?: string | null;
+  promo_discount?: number;
+  promo_text?: string | null;
   pay_method?: "promptpay" | "payshop";
   /** จ่ายตรงกับร้าน: เวลาที่ลูกค้ากด "จ่ายแล้ว" */
   paid_claimed_at?: number | null;

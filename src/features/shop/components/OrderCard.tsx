@@ -12,6 +12,8 @@ export type ShopOrder = {
   total: number;
   discount?: number;
   discount_code?: string | null;
+  promo_discount?: number;
+  promo_text?: string | null;
   pay_method?: "promptpay" | "payshop";
   delivery_note: string | null;
   table_label: string | null;
@@ -156,6 +158,7 @@ export function OrderCard({
       <span className="row between small muted">
         <span>
           {o.customer_name} · {baht(o.total)}
+          {o.promo_discount ? ` (${t("โปร {0} −{1}", { 0: o.promo_text ?? "", 1: baht(o.promo_discount) })})` : ""}
           {o.discount ? ` (${t("โค้ด {0} −{1}", { 0: o.discount_code ?? "", 1: baht(o.discount) })})` : ""}
           {o.method === "delivery" && o.phone ? (
             <>

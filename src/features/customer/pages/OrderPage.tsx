@@ -25,6 +25,8 @@ type OrderData = {
     total: number;
     discount: number;
     discount_code: string | null;
+    promo_discount?: number;
+    promo_text?: string | null;
     pay_method: "promptpay" | "payshop";
     paid_claimed_at: number | null;
     delivery_note: string | null;
@@ -152,6 +154,12 @@ export default function OrderPage({ orderId }: { orderId: string }) {
             <div className="row between small muted">
               <span>{t("ค่าส่ง")}</span>
               <span>{baht(order.delivery_fee)}</span>
+            </div>
+          )}
+          {!!order.promo_discount && (
+            <div className="row between small" style={{ color: "var(--ok)" }}>
+              <span>{t("โปร {0}", { 0: order.promo_text ?? "" })}</span>
+              <span>−{baht(order.promo_discount)}</span>
             </div>
           )}
           {order.discount > 0 && (
