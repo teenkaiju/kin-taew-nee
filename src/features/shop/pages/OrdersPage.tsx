@@ -63,12 +63,9 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
       const newOnes = seen.current ? r.orders.filter((o) => ids.has(o.id) && !seen.current!.has(o.id)) : [];
       if (newOnes.length) {
         chime(3);
-        toast(
-          newOnes.length === 1 ? t("ออเดอร์ใหม่ #{0} · รอตรวจสลิป", { 0: newOnes[0].code }) : t("ออเดอร์ใหม่ {n} รายการ · รอตรวจสลิป", { n: newOnes.length }),
-          {
-            top: true,
-          }
-        );
+        toast(newOnes.length === 1 ? t("ออเดอร์ใหม่ #{0} · รอตรวจสลิป", { 0: newOnes[0].code }) : t("ออเดอร์ใหม่ {n} รายการ · รอตรวจสลิป", { n: newOnes.length }), {
+          top: true,
+        });
       } else if (unreadSeen.current !== null && unread > unreadSeen.current) chime(1);
       const before = lastStatus.current;
       setFresh(new Set(newOnes.map((o) => o.id)));
@@ -332,11 +329,7 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
           oldestMin == null ? "–" : narrow ? t("{n} น.", { n: oldestMin }) : t("{n} นาที", { n: oldestMin }),
           oldest
             ? `#${oldest.code} · ${
-                oldest.status === "slip_review"
-                  ? t("รอตรวจสลิป")
-                  : oldestMin! > shop.prep_minutes
-                    ? t("เกินเป้า")
-                    : t("เป้า {0} นาที", { 0: shop.prep_minutes })
+                oldest.status === "slip_review" ? t("รอตรวจสลิป") : oldestMin! > shop.prep_minutes ? t("เกินเป้า") : t("เป้า {0} นาที", { 0: shop.prep_minutes })
               }`
             : t("ไม่มีออเดอร์ในครัว"),
           "warn",

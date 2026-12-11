@@ -220,11 +220,7 @@ export function ShopLayout({
         <div className="sv2-side-head">
           {rail ? (
             canToggle ? (
-              <button
-                className="sv2-railshop"
-                onClick={toggle}
-                aria-label={shop.is_open ? t("ร้านเปิดรับออเดอร์อยู่ กดเพื่อปิดชั่วคราว") : t("ร้านปิดอยู่ กดเพื่อเปิดรับออเดอร์")}
-              >
+              <button className="sv2-railshop" onClick={toggle} aria-label={shop.is_open ? t("ร้านเปิดรับออเดอร์อยู่ กดเพื่อปิดชั่วคราว") : t("ร้านปิดอยู่ กดเพื่อเปิดรับออเดอร์")}>
                 {thumb("sv2-thumb")}
                 <span className={`sv2-raildot${shop.is_open ? "" : " off"}`} aria-hidden="true" />
               </button>
