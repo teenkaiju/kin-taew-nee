@@ -22,6 +22,9 @@ import { bkkMonth, monthStart, prevMonth } from "../lib/bkk-time.ts";
 import { VERIFY_CLEAR } from "../services/orders.ts";
 import { AUDIT_KINDS } from "./admin-audit.ts";
 import { statusOf, type Row as CodeRow } from "./admin-codes.ts";
+import { launchChecklist, lookupOrder, todoData } from "./admin-ops.ts";
+import { defaultPrefs } from "../../shared/admin-alerts.ts";
+import { pushConfigured } from "../services/notify.ts";
 
 export const DEMO_ADMIN_READONLY = "แอดมินทดลองดูได้อย่างเดียว และเห็นเฉพาะข้อมูลชุดทดลอง";
 
@@ -48,10 +51,12 @@ demo.get(
          (SELECT COUNT(*) FROM orders WHERE shop_id IN (${DEMO_SHOPS}) AND status NOT IN ('cancelled','pending_payment','awaiting_slip')) AS orders_paid,
          (SELECT COUNT(*) FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.shop_id IN (${DEMO_SHOPS}) AND r.status != 'done') AS refunds_open,
          (SELECT COUNT(*) FROM disputes WHERE shop_id IN (${DEMO_SHOPS}) AND status = 'open') AS disputes_open,
-         (SELECT COUNT(*) FROM users WHERE is_demo = 1) AS users,
+         (SELECT COUNT(*) FROM users WHERE is_demo = 1 AND id != ?) AS users,
          0 AS topups_pending,
          0 AS banners_pending`
-    ).first();
+    )
+      .bind(DEMO_ADMIN_ID)
+      .first();
     return c.json({ stats: { ...row, support_unread: 0 }, demo: true });
   })
 );
@@ -266,6 +271,25 @@ demo.get(
     if (!user) return c.json({ error: "ไม่พบผู้ใช้" }, 404);
     return c.json({ user, disputes: [], history: [], need: VERIFY_CLEAR });
   })
+);
+
+// ---------- งานที่ต้องจัดการ / ค้นหาออเดอร์ / ตั้งค่าแจ้งเตือน (ชุดทดลอง ดูอย่างเดียว) ----------
+demo.get(
+  "/todo",
+  only(async (c) => c.json({ ...(await todoData(c.env, true)), launch: await launchChecklist(c.env), demo: true }))
+);
+
+demo.get(
+  "/orders/by-code/:code",
+  only(async (c) => {
+    const order = await lookupOrder(c.env, c.req.param("code") ?? "", true);
+    return order ? c.json({ order, demo: true }) : c.json({ error: "ไม่พบออเดอร์รหัสนี้ในชุดทดลอง" }, 404);
+  })
+);
+
+demo.get(
+  "/alerts",
+  only((c) => c.json({ prefs: defaultPrefs(), push_ready: pushConfigured(c.env), demo: true }))
 );
 
 /** ทางอื่นทั้งหมดของแอดมินทดลอง (ทำรายการ ดูสลิป ส่งออก) ตอบ 403 */

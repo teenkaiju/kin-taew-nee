@@ -12,6 +12,9 @@ import SupportPage from "./pages/SupportPage.tsx";
 import HelpPage from "./pages/HelpPage.tsx";
 import AuditPage from "./pages/AuditPage.tsx";
 import UsersPage from "./pages/UsersPage.tsx";
+import OrderLookupPage from "./pages/OrderLookupPage.tsx";
+import AlertsPage from "./pages/AlertsPage.tsx";
+import { LaunchCard, TodoCard, type LaunchItem, type Todo } from "./components/Overview.tsx";
 import { match } from "@/app/router.tsx";
 import { t } from "@/lib/i18n.ts";
 import { reducedMotion, replay, toast, useCountUp, usePrevious } from "@/lib/motion.tsx";
@@ -36,6 +39,7 @@ export default function AdminApp({ path }: { path: string }) {
   const { me } = useSession();
   const [stats, setStats] = useState<Record<string, number> | null>(null);
   const [shops, setShops] = useState<PendingShop[] | null>(null);
+  const [todo, setTodo] = useState<{ todo: Todo; launch: LaunchItem[]; now: number } | null>(null);
   const [note, setNote] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<Record<string, true>>({});
@@ -43,9 +47,14 @@ export default function AdminApp({ path }: { path: string }) {
 
   const load = useCallback(async () => {
     try {
-      const [s, p] = await Promise.all([api<{ stats: Record<string, number> }>("/admin/stats"), api<{ shops: PendingShop[] }>("/admin/shops?status=pending")]);
+      const [s, p, d] = await Promise.all([
+        api<{ stats: Record<string, number> }>("/admin/stats"),
+        api<{ shops: PendingShop[] }>("/admin/shops?status=pending"),
+        api<{ todo: Todo; launch: LaunchItem[]; now: number }>("/admin/todo"),
+      ]);
       setStats(s.stats);
       setShops(p.shops);
+      setTodo(d);
     } catch (e: any) {
       setError(e.message);
     }
@@ -88,7 +97,7 @@ export default function AdminApp({ path }: { path: string }) {
     ["orders_completed", t("ออเดอร์สำเร็จ")],
     ["refunds_open", t("เรื่องคืนเงินค้าง")],
     ["disputes_open", t("เรื่องร้องเรียนรอตัดสิน")],
-    ["users", t("ผู้ใช้ทั้งหมด")],
+    ["users", t("ลูกค้าทั้งหมด")],
   ];
 
   return (
@@ -106,8 +115,10 @@ export default function AdminApp({ path }: { path: string }) {
           }),
         ],
         ["/admin/support", t("กล่องซัพพอร์ต{0}", { 0: stats?.support_unread ? ` (${stats.support_unread})` : "" })],
+        ["/admin/orders", t("ค้นหาออเดอร์")],
         ["/admin/codes", t("โค้ดส่วนลด")],
         ["/admin/audit", t("บันทึกการกระทำ")],
+        ["/admin/alerts", t("การแจ้งเตือน")],
       ]}
       path={help ? "/admin/support" : path}
     >
@@ -125,6 +136,10 @@ export default function AdminApp({ path }: { path: string }) {
         <CodesPage />
       ) : path === "/admin/audit" ? (
         <AuditPage />
+      ) : path === "/admin/orders" ? (
+        <OrderLookupPage />
+      ) : path === "/admin/alerts" ? (
+        <AlertsPage />
       ) : (
         overview()
       )}
@@ -161,6 +176,8 @@ export default function AdminApp({ path }: { path: string }) {
           </button>
         </div>
         <ErrorBox message={error} />
+        {todo && <LaunchCard items={todo.launch} />}
+        {todo && <TodoCard todo={todo.todo} now={todo.now} />}
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
           {STATS.map(([k, label]) => (
             <div key={k} className="stat">
@@ -169,7 +186,7 @@ export default function AdminApp({ path }: { path: string }) {
             </div>
           ))}
         </div>
-        <h2>{t("ร้านรออนุมัติ")}</h2>
+        <h2 id="pending">{t("ร้านรออนุมัติ")}</h2>
         {!shops && <Loading />}
         {shops?.length === 0 && <div className="empty">{t("ไม่มีร้านรออนุมัติ")}</div>}
         <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>

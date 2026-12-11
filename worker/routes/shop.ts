@@ -15,6 +15,7 @@ import { CUISINES, cleanIds, cleanOptions, isCuisine } from "../lib/menu-options
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { currentSlot, isShopOpen, parseHours, slotCloseAt } from "../../shared/hours.ts";
 import { notify, statusNote } from "../services/notify.ts";
+import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
 import { shortName } from "./engage.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
 import { QUEUE_LAST, bumpQueue, notifyNearQueue } from "../services/queue.ts";
@@ -86,6 +87,14 @@ shop.post("/", async (c) => {
   )
     .bind(id, c.var.user!.id, name, str(b.description, 300), str(b.phone, 20), coord(b.lat), coord(b.lng), await seal(c.env, promptpayId), promptpayName, now())
     .run();
+  if (!c.var.user!.is_demo)
+    c.executionCtx.waitUntil(
+      notifyAdmins(c.env, "shop_new", {
+        title: [`ร้านใหม่สมัคร: ${name}`, `New shop: ${name}`],
+        body: ["รออนุมัติ · แตะเพื่อตรวจ", "Waiting for approval · tap to review"],
+        url: "/admin",
+      })
+    );
   return c.json({ id });
 });
 
@@ -567,6 +576,7 @@ shop.post("/orders/:id/reject", async (c) => {
   }
   await c.env.DB.batch(stmts);
   tellCustomer(c, f.o, "rejected", reason);
+  if (notPaid) c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("payment_not_received", f.o.code), { shopId: f.s.id }));
   return c.json({ ok: true });
 });
 
@@ -588,6 +598,7 @@ shop.post("/orders/:id/not-paid", async (c) => {
     stmts.push(c.env.DB.prepare("UPDATE users SET verify_mode = 1, clean_orders_since_flag = 0 WHERE id = ?").bind(f.o.customer_id));
   }
   await c.env.DB.batch(stmts);
+  c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("payment_not_received", f.o.code), { shopId: f.s.id }));
   return c.json({ ok: true });
 });
 

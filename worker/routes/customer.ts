@@ -16,6 +16,7 @@ import { outIngredients, stockItem } from "../services/stock.ts";
 import { sponsoredShopIds } from "../services/ads.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 import { notify } from "../services/notify.ts";
+import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { refreshRefund, refundForCustomer, closeRefund, type Refund } from "../services/refunds.ts";
 import { QUEUE_LAST, bumpQueue, orderQueue, queueCounts, shopQueueCount } from "../services/queue.ts";
@@ -677,9 +678,9 @@ customer.post("/orders/:id/refund-received", requireUser, async (c) => {
 customer.post("/orders/:id/refund-not-received", requireUser, async (c) => {
   const r = await customerRefund(c);
   if (!r || r.status !== "sent") return c.json({ error: "แจ้งไม่ได้ตอนนี้" }, 409);
-  const order = (await c.env.DB.prepare("SELECT shop_id, customer_id FROM orders WHERE id = ?")
+  const order = (await c.env.DB.prepare("SELECT shop_id, customer_id, code FROM orders WHERE id = ?")
     .bind(r.order_id)
-    .first<{ shop_id: string; customer_id: string }>())!;
+    .first<{ shop_id: string; customer_id: string; code: string }>())!;
   const t = now();
   await c.env.DB.batch([
     c.env.DB.prepare("UPDATE refunds SET status = 'disputed', updated_at = ? WHERE id = ?").bind(t, r.id),
@@ -687,6 +688,7 @@ customer.post("/orders/:id/refund-not-received", requireUser, async (c) => {
       "INSERT OR IGNORE INTO disputes (id, kind, order_id, shop_id, customer_id, created_at) VALUES (?, 'refund_not_received', ?, ?, ?, ?)"
     ).bind(newId(), r.order_id, order.shop_id, order.customer_id, t),
   ]);
+  c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("refund_not_received", order.code), { shopId: order.shop_id }));
   return c.json({ ok: true });
 });
 

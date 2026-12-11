@@ -35,7 +35,7 @@
 | ขนาดคำขอ | JSON ≤ 64 KB, อัปโหลด ≤ 6 MB | `worker/services/security.ts` |
 | Header | API: CSP `default-src 'none'`, HSTS, nosniff, DENY frame, `no-store` · หน้าเว็บ: CSP เฉพาะโดเมนที่ใช้ | `worker/services/security.ts`, `public/_headers` |
 | Push | ไม่แนบเนื้อหาใน push (เนื้อหาอยู่ที่ `/api/push/inbox` ต้องล็อกอิน) · ยอมส่งไปเฉพาะ push service ที่รู้จัก | `worker/services/notify.ts` |
-| บันทึกแอดมิน | ทุกการกระทำที่เปลี่ยนข้อมูลของแอดมิน + การเปิดดูสลิปข้อพิพาท ลง `admin_audit` พร้อมประเภท/เป้าหมาย (ไม่เก็บ body, ไม่มี API แก้/ลบ) | `worker/services/security.ts` |
+| บันทึกแอดมิน | ทุกการกระทำที่เปลี่ยนข้อมูลของแอดมิน + การเปิดดูสลิปข้อพิพาท + การค้นหาออเดอร์ด้วยรหัส ลง `admin_audit` พร้อมประเภท/เป้าหมาย (ไม่เก็บ body, ไม่มี API แก้/ลบ) | `worker/services/security.ts` |
 | พนักงานร้าน | ทุก `/api/shop/*` ผ่าน `staffGuard`: บทบาทหน้าร้าน/ส่งเรียกได้เฉพาะ path ในรายการอนุญาต (แก้เมนูได้แค่ `available`) · ไม่ถอดรหัสพร้อมเพย์ · สถิติยอดเงินเป็น null | `worker/services/staff.ts` |
 | โหมดช่วยแก้ร้าน | แอดมินเรียก `/api/shop/*` พร้อมส่วนหัว `X-Help-Shop` ได้เฉพาะเมื่อร้านอนุญาตอยู่ (1 ชม.) และเฉพาะ path ในรายการอนุญาต · ไม่ถอดรหัส/ไม่ส่งพร้อมเพย์ · ทุกการแก้ลง `help_edits` + `admin_audit` | `worker/services/help.ts` |
 | ไลบรารีภายนอก | ไม่โหลดสคริปต์จาก CDN (jsQR, MapLibre bundle มาในแอป) | `package.json` |

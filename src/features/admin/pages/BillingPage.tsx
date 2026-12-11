@@ -246,7 +246,7 @@ export default function BillingPage() {
         <section className="card stack">
           <h2>{t("ร้านที่เปิดโฆษณาค้นหา")}</h2>
           <div className="v" style={{ fontSize: 26, fontWeight: 600 }}>
-            {data.search_ads_active} {t("ร้าน")}
+            {t("{n} ร้าน", { n: data.search_ads_active })}
           </div>
         </section>
       </div>

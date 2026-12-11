@@ -27,6 +27,7 @@ const KIND: Record<string, string> = {
   dispute_slip: "ดูสลิปข้อพิพาท",
   tokens: "Token และราคา",
   codes: "โค้ดส่วนลด",
+  order_lookup: "ค้นหาออเดอร์",
   other: "อื่น ๆ",
 };
 const PERIODS = [

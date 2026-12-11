@@ -13,6 +13,7 @@ export const AUDIT_KINDS = [
   "dispute_slip",
   "tokens",
   "codes",
+  "order_lookup",
   "other",
 ] as const;
 

@@ -4,6 +4,7 @@ import { newId, now, requireAdmin, requireUser } from "../services/auth.ts";
 import { shopOfOwner } from "../services/shops.ts";
 import { HELP_SEC, currentGrant, grantView, type HelpGrant } from "../services/help.ts";
 import { notify } from "../services/notify.ts";
+import { notifyAdmins } from "../services/admin-alerts.ts";
 import { hit } from "../services/ratelimit.ts";
 import { shortName } from "./engage.ts";
 
@@ -92,7 +93,27 @@ shopSupport.post("/support/messages", async (c) => {
   const body = cleanBody((await c.req.json<Record<string, unknown>>()).body);
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
   if (await tooFast(c)) return c.json({ error: "ส่งถี่เกินไป รอสักครู่" }, 429);
+  // แจ้งแอดมินเฉพาะข้อความแรกที่ทีมยังไม่ได้อ่าน (ร้านพิมพ์ต่อกันหลายข้อความ = แจ้งครั้งเดียว)
+  const waiting = await c.env.DB.prepare(
+    `SELECT 1 AS x FROM support_messages m WHERE m.shop_id = ?1 AND m.sender = 'shop'
+       AND m.created_at > COALESCE((SELECT seen_team FROM support_threads WHERE shop_id = ?1), 0) LIMIT 1`
+  )
+    .bind(s.id)
+    .first();
   await post(c.env, s.id, "shop", c.var.user!.id, body);
+  if (!waiting)
+    c.executionCtx.waitUntil(
+      notifyAdmins(
+        c.env,
+        "support",
+        (shop) => ({
+          title: [`${shop} ทักซัพพอร์ต`, `${shop} sent a support message`],
+          body: [body.slice(0, 80), body.slice(0, 80)],
+          url: `/admin/support?shop=${s.id}`,
+        }),
+        { shopId: s.id }
+      )
+    );
   return c.json({ ok: true });
 });
 
