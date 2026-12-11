@@ -6,6 +6,14 @@ import { PushCard } from "@/components/PushCard.tsx";
 import { dayTime } from "@/components/SupportThread.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { t } from "@/lib/i18n.ts";
+import { Note, PageHead } from "../components/AdminLayout.tsx";
+
+/** ลิงก์แจ้งเตือนเก่าชี้หน้ารวม → ไปหน้าที่แยกออกมาตามแคนวาส (อนุมัติร้าน / แบนเนอร์) */
+function adminUrl(url: string, kind: string) {
+  if (url === "/admin" && kind === "admin_shop_new") return "/admin/shops";
+  if (url === "/admin/billing" && kind === "admin_banner") return "/admin/banners";
+  return url;
+}
 import { ADMIN_ALERT_KINDS, ALWAYS_PUSH, QUIET_FROM, QUIET_TO, type AdminAlertKind, type AdminAlertPrefs } from "@shared/admin-alerts.ts";
 
 const LABEL: Record<AdminAlertKind, [string, string]> = {
@@ -16,14 +24,14 @@ const LABEL: Record<AdminAlertKind, [string, string]> = {
   support: ["ร้านทักซัพพอร์ต", "แจ้งครั้งเดียวต่อรอบที่ยังไม่ได้อ่าน"],
 };
 
-type Note = { id: string; kind: string; title: string; body: string; url: string; created_at: number; read: boolean };
+type AlertNote = { id: string; kind: string; title: string; body: string; url: string; created_at: number; read: boolean };
 
 /** การแจ้งเตือนของแอดมินคนนี้: เปิด Push บนเครื่อง · เลือกประเภท · ช่วงไม่รบกวน · แจ้งเตือนล่าสุด */
 export default function AlertsPage() {
   const [prefs, setPrefs] = useState<AdminAlertPrefs | null>(null);
   const [pushReady, setPushReady] = useState(true);
   const [demo, setDemo] = useState(false);
-  const [recent, setRecent] = useState<Note[] | null>(null);
+  const [recent, setRecent] = useState<AlertNote[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -35,7 +43,7 @@ export default function AlertsPage() {
         setDemo(Boolean(r.demo));
       })
       .catch((e) => setError(e.message));
-    api<{ notifications: Note[] }>("/notifications")
+    api<{ notifications: AlertNote[] }>("/notifications")
       .then((r) => setRecent(r.notifications.filter((n) => n.kind.startsWith("admin_")).slice(0, 10)))
       .catch(() => setRecent([]));
   }, []);
@@ -56,19 +64,21 @@ export default function AlertsPage() {
   }
 
   return (
-    <div className="stack" style={{ gap: 12, maxWidth: 640 }}>
-      <h1 style={{ fontSize: 26 }}>{t("การแจ้งเตือนของฉัน")}</h1>
-      <p className="small muted" style={{ margin: 0 }}>
-        {t("ตั้งแยกต่อแอดมินแต่ละคน · แจ้งเฉพาะเรื่องของร้านจริง (ไม่แจ้งร้านทดลอง)")}
-      </p>
+    <div className="stack" style={{ gap: 16, maxWidth: 640 }}>
+      <PageHead title={t("การแจ้งเตือนของฉัน")} />
+      <span className="adm-text adm-muted">{t("ตั้งแยกต่อแอดมินแต่ละคน · แจ้งเฉพาะเรื่องของร้านจริง (ไม่แจ้งร้านทดลอง)")}</span>
       <ErrorBox message={error} />
-      {!pushReady && <div className="notice">{t("ระบบ Push ยังไม่ได้ตั้งกุญแจ VAPID · ตอนนี้แจ้งเตือนจะเข้ากล่องแจ้งเตือนอย่างเดียว")}</div>}
+      {!pushReady && (
+        <Note tone="warn" icon="warn">
+          {t("ระบบ Push ยังไม่ได้ตั้งกุญแจ VAPID · ตอนนี้แจ้งเตือนจะเข้ากล่องแจ้งเตือนอย่างเดียว")}
+        </Note>
+      )}
       <PushCard purpose={t("แจ้งเมื่อมีร้านสมัคร เรื่องร้องเรียน สลิปเติม Token หรือร้านทักซัพพอร์ต")} />
       {!prefs ? (
         <Loading />
       ) : (
         <>
-          <section className="card stack" style={{ gap: 0 }}>
+          <section className="adm-card" style={{ gap: 0, padding: "4px 16px" }}>
             {ADMIN_ALERT_KINDS.map((k) => (
               <div key={k} className="toggle-row">
                 <span className="stack" style={{ gap: 0, flex: 1 }}>
@@ -84,7 +94,7 @@ export default function AlertsPage() {
               </div>
             ))}
           </section>
-          <section className="card stack" style={{ gap: 0 }}>
+          <section className="adm-card" style={{ gap: 0, padding: "4px 16px" }}>
             <div className="toggle-row">
               <span className="stack" style={{ gap: 0, flex: 1 }}>
                 <span id="al-quiet">{t("ช่วงเวลาไม่รบกวน")}</span>
@@ -110,7 +120,7 @@ export default function AlertsPage() {
       ) : (
         <div className="card todo-list">
           {recent.map((n) => (
-            <Link key={n.id} href={n.url} className="todo-row">
+            <Link key={n.id} href={adminUrl(n.url, n.kind)} className="todo-row">
               <span className="stack" style={{ gap: 0, flex: 1, minWidth: 0 }}>
                 <span style={{ fontWeight: n.read ? 400 : 600 }}>{n.title}</span>
                 <span className="small muted">

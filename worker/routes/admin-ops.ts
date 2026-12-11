@@ -5,6 +5,8 @@ import { getSettings } from "../services/tokens.ts";
 import { pushConfigured } from "../services/notify.ts";
 import { supportUnreadForTeam } from "./support.ts";
 import { cleanKinds, maskEmail, normalizeOrderCode, parsePrefs } from "../../shared/admin-alerts.ts";
+import { bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
+import { PLATFORM_TIERS, feeForMonth } from "../lib/platform-fee.ts";
 
 /**
  * แอดมิน: งานที่ต้องจัดการ + เช็กลิสต์ก่อนเปิดใช้จริง · ค้นหาออเดอร์ด้วยรหัส · ตั้งค่าแจ้งเตือนของตัวเอง
@@ -45,6 +47,8 @@ export async function todoData(env: Env, demo: boolean) {
        (SELECT MIN(created_at) FROM shops WHERE status = 'pending' AND demo_only = ?1) AS shops_oldest,
        (SELECT COUNT(*) FROM disputes WHERE status = 'open' AND shop_id ${inShops}) AS disputes_open,
        (SELECT MIN(created_at) FROM disputes WHERE status = 'open' AND shop_id ${inShops}) AS disputes_oldest,
+       (SELECT COUNT(*) FROM disputes WHERE status = 'open' AND kind = 'payment_not_received' AND shop_id ${inShops}) AS disputes_payment,
+       (SELECT COUNT(*) FROM disputes WHERE status = 'open' AND kind = 'refund_not_received' AND shop_id ${inShops}) AS disputes_refund,
        (SELECT COUNT(*) FROM refunds r JOIN orders o ON o.id = r.order_id
           WHERE r.status = 'awaiting_transfer' AND r.deadline_at < ?2 AND o.shop_id ${inShops}) AS refunds_overdue,
        (SELECT COUNT(*) FROM token_topups WHERE status = 'pending' AND shop_id ${inShops}) AS topups_pending,
@@ -67,6 +71,60 @@ export async function todoData(env: Env, demo: boolean) {
       support_unread: demo ? 0 : await supportUnreadForTeam(env),
       stale_slips: stale,
     },
+  };
+}
+
+/**
+ * ภาพรวมเดือนนี้ (เวลาไทย) สำหรับหน้าแรกแอดมิน: นับออเดอร์ · ค่าแพลตฟอร์มโดยประมาณ (รายได้ของแพลตฟอร์มเอง)
+ * · Token ที่ร้านใช้กับโฆษณา (สุทธิหลังคืน) · จำนวนร้านในแต่ละขั้นค่าแพลตฟอร์ม
+ * ไม่มียอดขายหรือยอดเงินของร้าน (SECURITY: แอดมินเห็นแค่จำนวนและสถานะ)
+ */
+export async function monthOverview(env: Env, demo: boolean) {
+  const t = now();
+  const month = bkkMonth(t);
+  const start = monthStart(month);
+  const end = monthStart(nextMonth(month));
+  const inShops = demo ? `IN (${DEMO_SHOPS})` : `NOT IN (${DEMO_SHOPS})`;
+  const [row, shops] = await Promise.all([
+    env.DB.prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM orders WHERE created_at >= ?1 AND created_at < ?2 AND shop_id ${inShops}
+            AND status NOT IN ('cancelled','pending_payment','awaiting_slip')) AS orders_month,
+         (SELECT COALESCE(-SUM(delta), 0) FROM token_ledger WHERE kind IN ('ad_click','ad_banner','ad_refund')
+            AND created_at >= ?1 AND created_at < ?2 AND shop_id ${inShops}) AS ad_tokens_month`
+    )
+      .bind(start, end)
+      .first<{ orders_month: number; ad_tokens_month: number }>(),
+    env.DB.prepare(
+      `SELECT s.approved_at,
+         (SELECT COUNT(*) FROM orders o WHERE o.shop_id = s.id AND o.status = 'completed' AND o.created_at >= ?1 AND o.created_at < ?2) AS completed
+       FROM shops s WHERE s.status = 'approved' AND s.demo_only = ?3`
+    )
+      .bind(start, end, demo ? 1 : 0)
+      .all<{ approved_at: number | null; completed: number }>(),
+  ]);
+  const counts = PLATFORM_TIERS.map(() => 0);
+  let firstMonth = 0;
+  let fee = 0;
+  for (const s of shops.results) {
+    const f = feeForMonth(s.completed, (s.approved_at ?? 0) >= start);
+    fee += f.fee;
+    if (f.tier === 0) firstMonth++;
+    else counts[f.tier - 1]++;
+  }
+  let min = 0;
+  const tiers = PLATFORM_TIERS.map((x, i) => {
+    const r = { tier: i + 1, min, max: Number.isFinite(x.max) ? x.max : null, fee: x.fee, shops: counts[i] };
+    min = x.max + 1;
+    return r;
+  });
+  return {
+    month,
+    orders_month: row?.orders_month ?? 0,
+    fee_estimate: fee,
+    ad_tokens_month: Math.max(0, row?.ad_tokens_month ?? 0),
+    tiers,
+    first_month: firstMonth,
   };
 }
 

@@ -7,6 +7,8 @@ export type Todo = {
   shops_oldest: number | null;
   disputes_open: number;
   disputes_oldest: number | null;
+  disputes_payment?: number;
+  disputes_refund?: number;
   refunds_overdue: number;
   topups_pending: number;
   banners_pending: number;
@@ -38,7 +40,7 @@ export function LaunchCard({ items }: { items: LaunchItem[] }) {
   const done = need.filter((i) => i.ok).length;
   if (done === need.length) return null;
   return (
-    <section className="card stack launch-card" aria-label={t("ก่อนเปิดใช้จริง")}>
+    <section className="adm-card tight launch-card" aria-label={t("ก่อนเปิดใช้จริง")}>
       <div className="row between wrap">
         <strong>{t("ก่อนเปิดใช้จริง · ครบ {0}/{1}", { 0: done, 1: need.length })}</strong>
         <span className="small muted">{t("การ์ดนี้หายเองเมื่อครบ")}</span>
@@ -74,55 +76,49 @@ export function LaunchCard({ items }: { items: LaunchItem[] }) {
   );
 }
 
-type Row = { label: string; n: number; sub: string; href: string; tone: "warn" | "bad" };
+type Row = { label: string; n: number; sub: string; href: string; go: string; hot?: boolean; always?: boolean };
 
-/** งานค้างทุกประเภทในที่เดียว กดแล้วไปหน้านั้น */
+/** ต้องจัดการ (ตามแคนวาส Admin): 4 เรื่องหลักแสดงเสมอ · งานค้างอื่นขึ้นเมื่อมี · กดแล้วไปหน้านั้น */
 export function TodoCard({ todo, now }: { todo: Todo; now: number }) {
   const oldest = (at: number | null) => (at ? t("เก่าสุด {0}", { 0: span(now - at) }) : "");
+  const payment = todo.disputes_payment ?? todo.disputes_open;
   const rows: Row[] = [
-    { label: t("ร้านรออนุมัติ"), n: todo.shops_pending, sub: oldest(todo.shops_oldest), href: "/admin#pending", tone: "warn" },
-    { label: t("เรื่องร้องเรียนรอตัดสิน"), n: todo.disputes_open, sub: oldest(todo.disputes_oldest), href: "/admin/disputes", tone: "bad" },
-    { label: t("คืนเงินเลยกำหนด"), n: todo.refunds_overdue, sub: t("ร้านยังไม่โอนคืนภายใน 24 ชม."), href: "/admin/disputes", tone: "bad" },
-    { label: t("สลิปเติม Token รอตรวจ"), n: todo.topups_pending, sub: "", href: "/admin/billing", tone: "warn" },
-    { label: t("แบนเนอร์รอตรวจ"), n: todo.banners_pending, sub: "", href: "/admin/billing", tone: "warn" },
-    { label: t("ซัพพอร์ตที่ยังไม่ตอบ"), n: todo.support_unread, sub: "", href: "/admin/support", tone: "warn" },
-  ].filter((r) => r.n > 0) as Row[];
-  const total = rows.reduce((a, r) => a + r.n, 0) + todo.stale_slips.length;
+    { label: t("ร้านรออนุมัติ"), n: todo.shops_pending, sub: oldest(todo.shops_oldest), href: "/admin/shops", go: t("ตรวจ"), always: true },
+    { label: t('ร้านกด "ไม่ได้รับเงิน"'), n: payment, sub: "", href: "/admin/disputes?tab=payment", go: t("ตรวจ"), hot: true, always: true },
+    { label: t('ลูกค้ากด "ยังไม่ได้รับเงินคืน"'), n: todo.disputes_refund ?? 0, sub: "", href: "/admin/disputes?tab=refund", go: t("ดู"), always: true },
+    { label: t("ร้านคืนเงินเกิน 24 ชม."), n: todo.refunds_overdue, sub: "", href: "/admin/disputes?tab=overdue", go: t("ดู"), hot: true, always: true },
+    { label: t("สลิปเติม Token รอตรวจ"), n: todo.topups_pending, sub: "", href: "/admin/billing", go: t("ตรวจ") },
+    { label: t("แบนเนอร์รอตรวจ"), n: todo.banners_pending, sub: "", href: "/admin/banners", go: t("ตรวจ") },
+    { label: t("ซัพพอร์ตที่ยังไม่ตอบ"), n: todo.support_unread, sub: "", href: "/admin/support", go: t("ตอบ") },
+  ].filter((r) => r.always || r.n > 0);
 
   return (
-    <section className="card stack" aria-label={t("ต้องจัดการ")}>
-      <strong>{total ? t("ต้องจัดการ · {0} เรื่อง", { 0: total }) : t("ต้องจัดการ")}</strong>
-      {total === 0 && <div className="small muted">{t("ไม่มีงานค้าง 🎉")}</div>}
-      {rows.length > 0 && (
-        <div className="todo-list">
-          {rows.map((r) => (
-            <Link key={r.label} href={r.href} className="todo-row">
-              <span className="stack" style={{ gap: 0, flex: 1, minWidth: 0 }}>
-                <span>{r.label}</span>
-                {r.sub && <span className="small muted">{r.sub}</span>}
-              </span>
-              <span className={`badge ${r.tone}`}>{r.n}</span>
-              <span aria-hidden="true" className="muted">
-                ›
-              </span>
-            </Link>
-          ))}
-        </div>
-      )}
-      {todo.stale_slips.length > 0 && (
-        <div className="stack" style={{ gap: 4 }}>
-          <span className="small muted">{t("ร้านที่สลิปลูกค้าค้างตรวจเกิน 15 นาที · ทักร้านได้")}</span>
-          <div className="todo-list">
-            {todo.stale_slips.map((s) => (
-              <Link key={s.id} href={`/admin/support?shop=${s.id}`} className="todo-row">
-                <span className="stack" style={{ gap: 0, flex: 1, minWidth: 0 }}>
-                  <span>{s.name}</span>
-                  <span className="small muted">{t("{0} ออเดอร์ · ค้างนานสุด {1}", { 0: s.n, 1: span(now - s.oldest) })}</span>
-                </span>
-                <span className="badge bad">{t("ทักร้าน")}</span>
-              </Link>
-            ))}
+    <section className="adm-card tight" aria-labelledby="todo-h">
+      <h2 id="todo-h">{t("ต้องจัดการ")}</h2>
+      <div>
+        {rows.map((r) => (
+          <div key={r.href + r.label} className="adm-todo">
+            <span className="label">
+              <span>{r.label}</span>
+              {r.n > 0 && r.sub && <span className="s">{r.sub}</span>}
+            </span>
+            <span className={`n${r.hot && r.n > 0 ? " hot" : ""}`}>{r.n}</span>
+            <Link href={r.href}>{r.go}</Link>
           </div>
+        ))}
+      </div>
+      {todo.stale_slips.length > 0 && (
+        <div className="stack" style={{ gap: 0 }}>
+          <span className="adm-help">{t("ร้านที่สลิปลูกค้าค้างตรวจเกิน 15 นาที · ทักร้านได้")}</span>
+          {todo.stale_slips.map((s) => (
+            <div key={s.id} className="adm-todo">
+              <span className="label">
+                <span>{s.name}</span>
+                <span className="s">{t("{0} ออเดอร์ · ค้างนานสุด {1}", { 0: s.n, 1: span(now - s.oldest) })}</span>
+              </span>
+              <Link href={`/admin/support?shop=${s.id}`}>{t("ทักร้าน")}</Link>
+            </div>
+          ))}
         </div>
       )}
     </section>
