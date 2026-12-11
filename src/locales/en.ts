@@ -1783,4 +1783,8 @@ export const EN: Record<string, string> = {
   "หน้าออเดอร์ส่งเสียงเมื่อมีออเดอร์ใหม่ (กดเปิดเสียงครั้งแรกที่หน้าออเดอร์)": "The orders page plays a sound for new orders (turn sound on once on the orders page)",
   ขนาดรูปที่ใช้ในแอป: "Image sizes used in the app",
   "ใช้คิดระยะส่งและปุ่มนำทาง (ปุ่มนำทางของลูกค้าเปิด Google Maps)": "Used for delivery distance and the directions button (opens Google Maps for customers)",
+  โค้ดทั้งหมด: "All codes",
+  กดสวิตช์เพื่อปิดหรือเปิดโค้ด: "Use the switch to turn a code on or off",
+  "เปิดใช้โค้ด {0}": "Enable code {0}",
+  แก้: "Edit",
 };

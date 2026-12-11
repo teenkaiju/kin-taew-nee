@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { locale, t } from "@/lib/i18n.ts";
+import { InfoIcon } from "@/features/shop/icons.tsx";
 
 type Code = {
   id: string;
@@ -152,7 +153,7 @@ export default function DiscountPage() {
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm({ ...form, [k]: v });
 
   return (
-    <div className="stack" style={{ gap: 16, maxWidth: 760 }}>
+    <div className="stack shop-discount" style={{ gap: 16 }}>
       <div className="row between wrap">
         <h1 style={{ fontSize: 26 }}>{t("โค้ดส่วนลด")}</h1>
         {editing === null && (
@@ -176,190 +177,224 @@ export default function DiscountPage() {
           <div className="small muted">{t("ออกจากเงินของร้านเอง")}</div>
         </div>
       </div>
-      <div className="notice">{t("ใช้ได้ 1 โค้ดต่อออเดอร์ ลดจากค่าอาหาร (ไม่รวมค่าส่ง) ปิดโค้ดแล้ว ออเดอร์ที่ใช้ไปแล้วไม่เปลี่ยน")}</div>
       <ErrorBox message={error} />
 
-      {editing !== null && (
-        <form
-          className="card stack"
-          onSubmit={(e) => {
-            e.preventDefault();
-            save();
-          }}
-        >
-          <h2>{editing === "new" ? t("สร้างโค้ดใหม่") : t("แก้โค้ด {0}", { 0: form.code })}</h2>
-          <label className="field">
-            {t("ชื่อโค้ด")}
-            <input
-              className="input"
-              value={form.code}
-              disabled={editing !== "new"}
-              onChange={(e) => set("code", e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
-              placeholder={t("เช่น KMUTNB10")}
-              maxLength={16}
-              autoCapitalize="characters"
-              required
-            />
-            <span className="small muted">{t("ตัวอักษรภาษาอังกฤษและตัวเลข 3–16 ตัว")}</span>
-          </label>
-          <div className="stack" style={{ gap: 4 }}>
-            <span className="small muted">{t("ลดเป็น")}</span>
-            <div className="seg-tabs" role="radiogroup" aria-label={t("ลดเป็น")}>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={form.kind === "baht"}
-                className={form.kind === "baht" ? "on" : ""}
-                onClick={() => set("kind", "baht")}
-              >
-                {t("บาท")}
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={form.kind === "percent"}
-                className={form.kind === "percent" ? "on" : ""}
-                onClick={() => set("kind", "percent")}
-              >
-                %
-              </button>
+      <div className="shop-promo-grid">
+        <div className="stack" style={{ gap: 12 }}>
+          {data.codes.length === 0 ? (
+            <div className="empty">{t('ยังไม่มีโค้ดส่วนลด กด "สร้างโค้ดใหม่" เพื่อเริ่ม')}</div>
+          ) : (
+            <div className="shop-codes">
+              <div className="shop-codes-head">
+                <h2>{t("โค้ดทั้งหมด")}</h2>
+                <span className="small muted">{t("กดสวิตช์เพื่อปิดหรือเปิดโค้ด")}</span>
+              </div>
+              {data.codes.map((c) => {
+                const [label, tone] = statusOf(c);
+                const until = c.ends_at ? new Date(c.ends_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" }) : null;
+                return (
+                  <div key={c.id} className="shop-code-row">
+                    <span className="stack" style={{ gap: 2, minWidth: 0 }}>
+                      <span className="row" style={{ gap: 6 }}>
+                        <strong className="code">{c.code}</strong>
+                        <span className={`badge ${tone}`}>{label}</span>
+                      </span>
+                      <span className="desc">{c.description}</span>
+                      <span className="small muted">
+                        {[
+                          c.audience === "new" ? t("ลูกค้าใหม่ของร้าน") : t("ทุกคน"),
+                          until ? t("ถึง {0}", { 0: until }) : t("ไม่มีวันหมด"),
+                          !c.show_public ? t("ไม่แสดงในหน้าร้าน") : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </span>
+                    <span className="stack use" style={{ gap: 4 }}>
+                      <span className="desc">{t("ใช้ไป {0}", { 0: c.total_limit != null ? `${c.used} / ${c.total_limit}` : String(c.used) })}</span>
+                      {c.total_limit ? (
+                        <span className="shop-bar" aria-hidden="true">
+                          <span style={{ width: `${Math.min(100, (c.used / c.total_limit) * 100)}%` }} />
+                        </span>
+                      ) : null}
+                    </span>
+                    {c.admin_suspended_at ? (
+                      <div className="notice suspended">{t("ทีมกินแถวนี้ระงับโค้ดนี้: {0}", { 0: c.admin_suspend_reason ?? "" })}</div>
+                    ) : (
+                      <>
+                        <button
+                          role="switch"
+                          aria-checked={!!c.active}
+                          className={`shop-toggle${c.active ? " on" : ""}`}
+                          aria-label={t("เปิดใช้โค้ด {0}", { 0: c.code })}
+                          onClick={() => toggle(c)}
+                        >
+                          <span />
+                        </button>
+                        <button className="btn edit" onClick={() => open(c)}>
+                          {t("แก้")}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
             </div>
+          )}
+          <div className="shop-info-box">
+            <InfoIcon />
+            <span>{t("ใช้ได้ 1 โค้ดต่อออเดอร์ ลดจากค่าอาหาร (ไม่รวมค่าส่ง) ปิดโค้ดแล้ว ออเดอร์ที่ใช้ไปแล้วไม่เปลี่ยน")}</span>
           </div>
-          <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
+        </div>
+        {editing !== null && (
+          <form
+            className="card stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save();
+            }}
+          >
+            <h2>{editing === "new" ? t("สร้างโค้ดใหม่") : t("แก้โค้ด {0}", { 0: form.code })}</h2>
             <label className="field">
-              {form.kind === "baht" ? t("ลด (บาท)") : t("ลด (%)")}
-              <input className="input" inputMode="decimal" value={form.value} onChange={(e) => set("value", e.target.value)} required />
+              {t("ชื่อโค้ด")}
+              <input
+                className="input"
+                value={form.code}
+                disabled={editing !== "new"}
+                onChange={(e) => set("code", e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+                placeholder={t("เช่น KMUTNB10")}
+                maxLength={16}
+                autoCapitalize="characters"
+                required
+              />
+              <span className="small muted">{t("ตัวอักษรภาษาอังกฤษและตัวเลข 3–16 ตัว")}</span>
             </label>
-            <label className="field">
-              {t("ซื้อขั้นต่ำ (บาท)")}
-              <input className="input" inputMode="decimal" value={form.min_order} onChange={(e) => set("min_order", e.target.value)} placeholder="0" />
-            </label>
-            {form.kind === "percent" && (
+            <div className="stack" style={{ gap: 4 }}>
+              <span className="small muted">{t("ลดเป็น")}</span>
+              <div className="seg-tabs" role="radiogroup" aria-label={t("ลดเป็น")}>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={form.kind === "baht"}
+                  className={form.kind === "baht" ? "on" : ""}
+                  onClick={() => set("kind", "baht")}
+                >
+                  {t("บาท")}
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={form.kind === "percent"}
+                  className={form.kind === "percent" ? "on" : ""}
+                  onClick={() => set("kind", "percent")}
+                >
+                  %
+                </button>
+              </div>
+            </div>
+            <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
               <label className="field">
-                {t("ลดสูงสุด (บาท)")}
+                {form.kind === "baht" ? t("ลด (บาท)") : t("ลด (%)")}
+                <input className="input" inputMode="decimal" value={form.value} onChange={(e) => set("value", e.target.value)} required />
+              </label>
+              <label className="field">
+                {t("ซื้อขั้นต่ำ (บาท)")}
+                <input className="input" inputMode="decimal" value={form.min_order} onChange={(e) => set("min_order", e.target.value)} placeholder="0" />
+              </label>
+              {form.kind === "percent" && (
+                <label className="field">
+                  {t("ลดสูงสุด (บาท)")}
+                  <input
+                    className="input"
+                    inputMode="decimal"
+                    value={form.max_discount}
+                    onChange={(e) => set("max_discount", e.target.value)}
+                    placeholder={t("ไม่จำกัด")}
+                  />
+                </label>
+              )}
+              <label className="field">
+                {t("จำนวนสิทธิ์ทั้งหมด")}
                 <input
                   className="input"
-                  inputMode="decimal"
-                  value={form.max_discount}
-                  onChange={(e) => set("max_discount", e.target.value)}
+                  inputMode="numeric"
+                  value={form.total_limit}
+                  onChange={(e) => set("total_limit", e.target.value)}
                   placeholder={t("ไม่จำกัด")}
                 />
               </label>
-            )}
-            <label className="field">
-              {t("จำนวนสิทธิ์ทั้งหมด")}
-              <input
-                className="input"
-                inputMode="numeric"
-                value={form.total_limit}
-                onChange={(e) => set("total_limit", e.target.value)}
-                placeholder={t("ไม่จำกัด")}
-              />
-            </label>
-          </div>
-          <div className="stack" style={{ gap: 4 }}>
-            <span className="small muted">{t("1 คนใช้ได้")}</span>
-            <div className="seg-tabs" role="radiogroup" aria-label={t("1 คนใช้ได้")}>
-              {(
-                [
-                  ["1", t("1 ครั้ง")],
-                  ["2", t("2 ครั้ง")],
-                  ["", t("ไม่จำกัด")],
-                ] as const
-              ).map(([v, label]) => (
+            </div>
+            <div className="stack" style={{ gap: 4 }}>
+              <span className="small muted">{t("1 คนใช้ได้")}</span>
+              <div className="seg-tabs" role="radiogroup" aria-label={t("1 คนใช้ได้")}>
+                {(
+                  [
+                    ["1", t("1 ครั้ง")],
+                    ["2", t("2 ครั้ง")],
+                    ["", t("ไม่จำกัด")],
+                  ] as const
+                ).map(([v, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.per_user === v}
+                    className={form.per_user === v ? "on" : ""}
+                    onClick={() => set("per_user", v)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="stack" style={{ gap: 4 }}>
+              <span className="small muted">{t("ใครใช้ได้")}</span>
+              <div className="seg-tabs" role="radiogroup" aria-label={t("ใครใช้ได้")}>
                 <button
-                  key={v}
                   type="button"
                   role="radio"
-                  aria-checked={form.per_user === v}
-                  className={form.per_user === v ? "on" : ""}
-                  onClick={() => set("per_user", v)}
+                  aria-checked={form.audience === "all"}
+                  className={form.audience === "all" ? "on" : ""}
+                  onClick={() => set("audience", "all")}
                 >
-                  {label}
+                  {t("ทุกคน")}
                 </button>
-              ))}
-            </div>
-          </div>
-          <div className="stack" style={{ gap: 4 }}>
-            <span className="small muted">{t("ใครใช้ได้")}</span>
-            <div className="seg-tabs" role="radiogroup" aria-label={t("ใครใช้ได้")}>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={form.audience === "all"}
-                className={form.audience === "all" ? "on" : ""}
-                onClick={() => set("audience", "all")}
-              >
-                {t("ทุกคน")}
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={form.audience === "new"}
-                className={form.audience === "new" ? "on" : ""}
-                onClick={() => set("audience", "new")}
-              >
-                {t("ลูกค้าใหม่ของร้าน")}
-              </button>
-            </div>
-          </div>
-          <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
-            <label className="field">
-              {t("เริ่ม")}
-              <input className="input" type="date" value={form.starts} onChange={(e) => set("starts", e.target.value)} />
-            </label>
-            <label className="field">
-              {t("ถึงวันที่ (ว่าง = ไม่มีวันหมด)")}
-              <input className="input" type="date" value={form.ends} min={form.starts} onChange={(e) => set("ends", e.target.value)} />
-            </label>
-          </div>
-          <label className="check">
-            <input type="checkbox" checked={form.show_public} onChange={(e) => set("show_public", e.target.checked)} />
-            <span>{t("แสดงโค้ดในหน้าร้าน ให้ลูกค้าเห็นและกดใช้ได้")}</span>
-          </label>
-          <div className="row wrap">
-            <button className="btn primary spacer" type="submit" disabled={busy || !form.code || !form.value}>
-              {busy ? t("กำลังบันทึก…") : t("บันทึกโค้ด")}
-            </button>
-            <button className="btn" type="button" onClick={() => setEditing(null)} disabled={busy}>
-              {t("ยกเลิก")}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {data.codes.length === 0 && editing === null && <div className="empty">{t('ยังไม่มีโค้ดส่วนลด กด "สร้างโค้ดใหม่" เพื่อเริ่ม')}</div>}
-      {data.codes.map((c) => {
-        const [label, tone] = statusOf(c);
-        return (
-          <div key={c.id} className="card stack" style={{ gap: 6 }}>
-            <div className="row between wrap" style={{ gap: 8 }}>
-              <strong style={{ fontSize: 18, letterSpacing: 0.5 }}>{c.code}</strong>
-              <span className={`badge ${tone}`}>{label}</span>
-            </div>
-            <span>{c.description}</span>
-            <span className="small muted">
-              {t("ใช้ไป {0}", { 0: c.total_limit != null ? `${c.used} / ${c.total_limit}` : String(c.used) })}
-              {" · "}
-              {c.ends_at ? t("ถึง {0}", { 0: new Date(c.ends_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" }) }) : t("ไม่มีวันหมด")}
-              {c.audience === "new" ? ` · ${t("ลูกค้าใหม่ของร้าน")}` : ""}
-              {!c.show_public ? ` · ${t("ไม่แสดงในหน้าร้าน")}` : ""}
-            </span>
-            {c.admin_suspended_at ? (
-              <div className="notice">{t("ทีมกินแถวนี้ระงับโค้ดนี้: {0}", { 0: c.admin_suspend_reason ?? "" })}</div>
-            ) : (
-              <div className="row wrap">
-                <button className="btn sm" onClick={() => toggle(c)}>
-                  {c.active ? t("ปิดโค้ด") : t("เปิดโค้ด")}
-                </button>
-                <button className="btn sm" onClick={() => open(c)}>
-                  {t("แก้ไข")}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={form.audience === "new"}
+                  className={form.audience === "new" ? "on" : ""}
+                  onClick={() => set("audience", "new")}
+                >
+                  {t("ลูกค้าใหม่ของร้าน")}
                 </button>
               </div>
-            )}
-          </div>
-        );
-      })}
+            </div>
+            <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
+              <label className="field">
+                {t("เริ่ม")}
+                <input className="input" type="date" value={form.starts} onChange={(e) => set("starts", e.target.value)} />
+              </label>
+              <label className="field">
+                {t("ถึงวันที่ (ว่าง = ไม่มีวันหมด)")}
+                <input className="input" type="date" value={form.ends} min={form.starts} onChange={(e) => set("ends", e.target.value)} />
+              </label>
+            </div>
+            <label className="check">
+              <input type="checkbox" checked={form.show_public} onChange={(e) => set("show_public", e.target.checked)} />
+              <span>{t("แสดงโค้ดในหน้าร้าน ให้ลูกค้าเห็นและกดใช้ได้")}</span>
+            </label>
+            <div className="row wrap">
+              <button className="btn primary spacer" type="submit" disabled={busy || !form.code || !form.value}>
+                {busy ? t("กำลังบันทึก…") : t("บันทึกโค้ด")}
+              </button>
+              <button className="btn" type="button" onClick={() => setEditing(null)} disabled={busy}>
+                {t("ยกเลิก")}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
     </div>
   );
 }
