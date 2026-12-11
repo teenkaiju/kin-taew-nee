@@ -9,7 +9,7 @@ enum Config {
 
     /// Client ID แบบ iOS จาก Google Cloud (เช่น "1234-abcd.apps.googleusercontent.com")
     /// ว่าง = ปุ่ม Google ขึ้นว่ายังไม่ได้ตั้งค่า · ต้องใส่ค่าเดียวกันใน GOOGLE_APP_CLIENT_IDS ของ wrangler.jsonc ด้วย
-    static let googleIOSClientID = ""
+    static let googleIOSClientID = "266374563479-198ab89gf43hfg8lqtohvjk7dhnpg3bv.apps.googleusercontent.com"
 
     /// ชื่อเครื่องที่ส่งให้เซิร์ฟเวอร์ (แสดงในรายการเครื่องที่เข้าสู่ระบบ)
     static let platform = "ios"
