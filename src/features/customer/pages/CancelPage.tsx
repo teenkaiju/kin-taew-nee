@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
 import { navigate } from "@/app/router.tsx";
-import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { Note, PageHead } from "@/features/customer/components/kit.tsx";
 import { t } from "@/lib/i18n.ts";
 
 type Data = { order: { id: string; code: string; status: string; total: number; pay_method: string; paid_claimed_at: number | null } };
@@ -47,23 +48,22 @@ export default function CancelPage({ orderId }: { orderId: string }) {
   }
 
   return (
-    <div className="phone">
-      <BackBar href={`/o/${o.id}`} title={t("ยกเลิกออเดอร์")} />
-      <div className="phone-body">
-        <h1 style={{ margin: 0 }}>{t("ยกเลิกออเดอร์ #{0}", { 0: o.code })}</h1>
+    <div className="phone order-page">
+      <PageHead href={`/o/${o.id}`} title={t("ยกเลิกออเดอร์ #{0}", { 0: o.code })} />
+      <div className="phone-body cancel-page">
         {!kind ? (
-          <div className="notice">{t("ร้านเริ่มทำแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านในแชท")}</div>
+          <Note tone="warn">{t("ร้านเริ่มทำแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านในแชท")}</Note>
         ) : (
           <>
-            <div className="notice" style={kind === "refund" ? undefined : { background: "var(--line-soft)" }}>
+            <Note tone={kind === "refund" ? "ok" : "grey"}>
               {kind === "refund" ? t("ร้านยังไม่รับออเดอร์นี้ ยกเลิกได้และได้เงินคืนเต็ม {0}", { 0: baht(o.total) }) : t("ยังไม่ได้จ่ายเงิน ยกเลิกได้เลย")}
-            </div>
-            <fieldset className="stack reason-list" style={{ gap: 8, border: 0, padding: 0, margin: 0 }}>
-              <legend style={{ fontWeight: 600, marginBottom: 8 }}>{t("เหตุผลที่ยกเลิก")}</legend>
+            </Note>
+            <fieldset className="stack" style={{ gap: 8, border: 0, padding: 0, margin: 0 }}>
+              <legend className="cancel-legend">{t("เหตุผลที่ยกเลิก")}</legend>
               {[...REASONS, "other"].map((r) => (
-                <label key={r}>
+                <label key={r} className={`radio-card${reason === r ? " on" : ""}`}>
                   <input type="radio" name="reason" checked={reason === r} onChange={() => setReason(r)} />
-                  {r === "other" ? t("อื่นๆ") : t(r)}
+                  <span style={{ fontSize: 15, flex: 1 }}>{r === "other" ? t("อื่นๆ") : t(r)}</span>
                 </label>
               ))}
               {reason === "other" && (
@@ -79,14 +79,16 @@ export default function CancelPage({ orderId }: { orderId: string }) {
               )}
             </fieldset>
             {kind === "refund" && (
-              <div className="card stack" style={{ gap: 6 }}>
-                <strong>{t("เงินคืน")}</strong>
-                <span className="small">{t("ร้านจะโอนคืนตามบัญชีที่คุณกรอกในหน้าถัดไป แล้วแนบสลิปให้คุณดู")}</span>
-                <ul className="small muted" style={{ margin: 0, paddingLeft: 18 }}>
-                  <li>{t("ก่อนร้านรับออเดอร์: คืนเต็ม")}</li>
-                  <li>{t("ร้านปฏิเสธหรือเมนูหมด: คืนเต็ม")}</li>
-                  <li>{t("ร้านเริ่มทำแล้ว: ยกเลิกเองไม่ได้ ติดต่อร้านในแชท")}</li>
-                </ul>
+              <div className="stack" style={{ gap: 8 }}>
+                <h2 style={{ margin: "4px 0 0", fontSize: 16 }}>{t("เงินคืน")}</h2>
+                <span className="small muted" style={{ lineHeight: 1.55 }}>
+                  {t("ร้านจะโอนคืนตามบัญชีที่คุณกรอกในหน้าถัดไป แล้วแนบสลิปให้คุณดู")}
+                </span>
+                <div className="policy-box">
+                  <span>{t("ก่อนร้านรับออเดอร์: คืนเต็ม")}</span>
+                  <span>{t("ร้านปฏิเสธหรือเมนูหมด: คืนเต็ม")}</span>
+                  <span>{t("ร้านเริ่มทำแล้ว: ยกเลิกเองไม่ได้ ติดต่อร้านในแชท")}</span>
+                </div>
               </div>
             )}
           </>
@@ -95,11 +97,11 @@ export default function CancelPage({ orderId }: { orderId: string }) {
       </div>
       <div className="bottom-bar">
         {kind && (
-          <button className="btn danger block" disabled={busy || !reason || (reason === "other" && !other.trim())} onClick={submit}>
+          <button className="btn danger block lg" disabled={busy || !reason || (reason === "other" && !other.trim())} onClick={submit}>
             {busy ? t("กำลังยกเลิก…") : kind === "refund" ? t("ยกเลิกและขอเงินคืน") : t("ยกเลิกออเดอร์")}
           </button>
         )}
-        <button className="btn block" onClick={() => navigate(`/o/${o.id}`)}>
+        <button className="btn block text-brand" onClick={() => navigate(`/o/${o.id}`)}>
           {t("ไม่ยกเลิก")}
         </button>
       </div>

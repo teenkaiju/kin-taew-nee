@@ -48,11 +48,17 @@ export function GrantBox({ data, reload, onError }: { data: Data; reload: () => 
   }
   if (g?.status === "granted")
     return (
-      <div className="card row between wrap" style={{ gap: 10, borderColor: "var(--brand)" }} role="status">
-        <span className="stack" style={{ gap: 2 }}>
-          <strong>{t("แอดมินกำลังช่วยตั้งค่าร้าน")}</strong>
-          <span className="small muted">
-            {t("เหลือเวลา {0} นาที · หมดแล้วสิทธิ์ปิดเอง", { 0: left })} ({t("ถึง {0}", { 0: timeTH(g.expires_at!) })})
+      <div className="shop-grant-on" role="status">
+        <span className="row" style={{ gap: 10, alignItems: "center" }}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="9" rx="2" />
+            <path d="M8 11V8a4 4 0 0 1 7.5-2" />
+          </svg>
+          <span className="stack" style={{ gap: 0 }}>
+            <strong>{t("แอดมินกำลังช่วยตั้งค่าร้าน")}</strong>
+            <span className="small">
+              {t("เหลือเวลา {0} นาที · หมดแล้วสิทธิ์ปิดเอง", { 0: left })} ({t("ถึง {0}", { 0: timeTH(g.expires_at!) })})
+            </span>
           </span>
         </span>
         <button className="btn danger" disabled={busy} onClick={() => act("/shop/support/grants/revoke")}>
@@ -62,13 +68,13 @@ export function GrantBox({ data, reload, onError }: { data: Data; reload: () => 
     );
   if (g?.status === "requested")
     return (
-      <section className="card stack" style={{ borderColor: "var(--brand)" }} aria-label={t("คำขอเข้าช่วยตั้งค่าร้าน")}>
+      <section className="shop-grant-ask" aria-label={t("คำขอเข้าช่วยตั้งค่าร้าน")}>
         <strong>{t("คำขอเข้าช่วยตั้งค่าร้าน")}</strong>
         <span className="small">{t("ทีมกินแถวนี้ขอสิทธิ์แก้การตั้งค่าร้านของคุณ 1 ชั่วโมง")}</span>
-        <Scope />
+        <Scope compact />
         <span className="small muted">{t("ทุกการแก้ไขจะแสดงให้คุณเห็นที่นี่ · กดยกเลิกสิทธิ์ได้ทุกเมื่อ")}</span>
         <div className="row wrap" style={{ gap: 8 }}>
-          <button className="btn primary" disabled={busy} onClick={() => act(`/shop/support/grants/${g.id}/accept`)}>
+          <button className="btn primary spacer" disabled={busy} onClick={() => act(`/shop/support/grants/${g.id}/accept`)}>
             {t("อนุญาต 1 ชั่วโมง")}
           </button>
           <button className="btn" disabled={busy} onClick={() => act(`/shop/support/grants/${g.id}/decline`)}>
@@ -80,57 +86,75 @@ export function GrantBox({ data, reload, onError }: { data: Data; reload: () => 
   return null;
 }
 
-function Scope() {
-  return (
-    <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 8 }}>
-      <div className="stack" style={{ gap: 2 }}>
-        <span className="small muted">{t("แก้ได้")}</span>
+/** ขอบเขตสิทธิ์: compact = ✓/✗ 2 คอลัมน์ในการ์ดคำขอ · ปกติ = หัวข้อสีเขียว/แดง (Shop-Access) */
+function Scope({ compact = false }: { compact?: boolean }) {
+  if (compact)
+    return (
+      <div className="shop-scope-grid">
         {CAN.map((x) => (
-          <span key={x} className="small">
+          <span key={x} className="ok">
             ✓ {t(x)}
           </span>
         ))}
-      </div>
-      <div className="stack" style={{ gap: 2 }}>
-        <span className="small muted">{t("ไม่เห็นและแก้ไม่ได้")}</span>
         {CANNOT.map((x) => (
-          <span key={x} className="small">
+          <span key={x} className="no">
             ✗ {t(x)}
           </span>
+        ))}
+      </div>
+    );
+  return (
+    <div className="shop-scope">
+      <div>
+        <strong className="ok">{t("แก้ได้")}</strong>
+        {CAN.map((x) => (
+          <span key={x}>{t(x)}</span>
+        ))}
+      </div>
+      <div>
+        <strong className="no">{t("ไม่เห็นและแก้ไม่ได้")}</strong>
+        {CANNOT.map((x) => (
+          <span key={x}>{t(x)}</span>
         ))}
       </div>
     </div>
   );
 }
 
-/** หน้า "ติดต่อซัพพอร์ต" ของร้าน: คุยกับทีมงาน · อนุญาตให้ช่วยตั้งค่า 1 ชม. · ดูทุกการแก้ */
+/** หน้า "ซัพพอร์ต" ของร้าน (Shop-Access): คุยกับทีมงาน · อนุญาตให้ช่วยตั้งค่า 1 ชม. · ดูทุกการแก้ */
 export default function SupportPage() {
   const { data, error, setError, load } = useSupport();
   return (
-    <div className="stack" style={{ gap: 14 }}>
-      <h1 style={{ fontSize: 26 }}>{t("ติดต่อซัพพอร์ต")}</h1>
+    <div className="stack shop-support" style={{ gap: 20 }}>
+      {data?.grant?.status === "granted" && <GrantBox data={data} reload={load} onError={setError} />}
+      <h1 style={{ fontSize: 26 }}>{t("ซัพพอร์ต")}</h1>
       <ErrorBox message={error} />
       {!data ? (
         <Loading />
       ) : (
         <>
-          <GrantBox data={data} reload={load} onError={setError} />
-          <div className="card">
-            <SupportThread
-              title={t("ทีมกินแถวนี้ · ซัพพอร์ต")}
-              sub={t("ตอบในเวลาทำการ 9:00–21:00")}
-              messages={data.messages}
-              sendPath="/shop/support/messages"
-              onSent={load}
-              placeholder={t("ข้อความถึงทีมงาน")}
-            />
+          <div className="shop-support-grid">
+            <section className="shop-panel">
+              <h2>{t("คุยกับทีมงาน")}</h2>
+              {data.grant?.status === "requested" && <GrantBox data={data} reload={load} onError={setError} />}
+              <SupportThread
+                title={t("ทีมกินแถวนี้ · ซัพพอร์ต")}
+                sub={t("ตอบในเวลาทำการ 9:00–21:00")}
+                messages={data.messages}
+                sendPath="/shop/support/messages"
+                onSent={load}
+                placeholder={t("ข้อความถึงทีมงาน")}
+              />
+            </section>
+            <section className="shop-panel">
+              <h2>{t("อนุญาตให้แอดมินช่วยตั้งค่า")}</h2>
+              <span className="small muted" style={{ lineHeight: 1.55 }}>
+                {t("ครั้งละ 1 ชั่วโมง ยกเลิกได้ทุกเมื่อ ทุกการแก้ถูกบันทึกด้านล่าง")}
+              </span>
+              <Scope />
+              <span className="small muted">{t("ทีมงานจะส่งคำขอในแชทนี้ คุณกดอนุญาตเองเท่านั้น")}</span>
+            </section>
           </div>
-          <section className="card stack">
-            <h2>{t("อนุญาตให้แอดมินช่วยตั้งค่า")}</h2>
-            <span className="small muted">{t("ครั้งละ 1 ชั่วโมง ยกเลิกได้ทุกเมื่อ ทุกการแก้ถูกบันทึกด้านล่าง")}</span>
-            <Scope />
-            <span className="small muted">{t("ทีมงานจะส่งคำขอในแชทนี้ คุณกดอนุญาตเองเท่านั้น")}</span>
-          </section>
           <HelpEditLog edits={data.edits} />
         </>
       )}

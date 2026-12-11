@@ -28,27 +28,28 @@ const POINTS: [icon: string, title: string, body: string][] = [
 export default function WelcomePage({ onDone }: { onDone: () => void }) {
   const lang = getLang();
   return (
-    <div className="phone">
-      <div className="phone-body" style={{ gap: 16 }}>
-        <div className="row between">
-          <span className="brand-title">{t("กินแถวนี้")}</span>
-          <div className="seg-tabs" role="group" aria-label={t("ภาษา")}>
-            <button className={lang === "th" ? "on" : ""} aria-pressed={lang === "th"} onClick={() => setLang("th")}>
-              ไทย
-            </button>
-            <button className={lang === "en" ? "on" : ""} aria-pressed={lang === "en"} onClick={() => setLang("en")}>
-              EN
-            </button>
-          </div>
+    <div className="phone welcome-page">
+      <div className="welcome-lang">
+        <div className="lang-seg" role="group" aria-label={t("ภาษา")}>
+          <button aria-pressed={lang === "th"} onClick={() => setLang("th")}>
+            ไทย
+          </button>
+          <button aria-pressed={lang === "en"} onClick={() => setLang("en")}>
+            EN
+          </button>
         </div>
-        <div className="welcome-hero" aria-hidden="true">
-          <img src="/icons/logo-256.png" alt="" width={96} height={96} />
-        </div>
-        <div className="stack" style={{ gap: 4 }}>
-          <h1 style={{ margin: 0 }}>{t("สั่งอาหารจากร้านหลัง มจพ")}</h1>
-          <p className="muted" style={{ margin: 0 }}>
+      </div>
+      <div className="phone-body" style={{ gap: 16, paddingTop: 4 }}>
+        <div className="stack" style={{ gap: 6, marginTop: 8 }}>
+          <h1 className="welcome-brand">{t("กินแถวนี้")}</h1>
+          <p className="welcome-sub">
+            {t("สั่งอาหารจากร้านหลัง มจพ")}
+            <br />
             {t("ไม่ต้องไปต่อคิว")}
           </p>
+        </div>
+        <div className="welcome-photo" aria-hidden="true">
+          <img src="/demo-photos/chicken-rice-wide.jpg" alt="" />
         </div>
         <div className="stack" style={{ gap: 14 }}>
           {POINTS.map(([d, title, body]) => (
@@ -68,7 +69,7 @@ export default function WelcomePage({ onDone }: { onDone: () => void }) {
       </div>
       <div className="bottom-bar">
         <button
-          className="btn primary block"
+          className="btn primary block lg"
           onClick={() => {
             markSeen();
             navigate("/login?next=/");
@@ -77,7 +78,7 @@ export default function WelcomePage({ onDone }: { onDone: () => void }) {
           {t("เริ่มสั่งอาหาร")}
         </button>
         <button
-          className="btn block"
+          className="btn block lg text-brand"
           onClick={() => {
             markSeen();
             onDone();

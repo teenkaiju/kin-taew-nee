@@ -1,138 +1,108 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
-import { Link } from "@/app/router.tsx";
+import { Link, match } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
-import { DeskLayout } from "@/features/shop/ShopApp.tsx";
 import { AdminDenied, AdminLogin } from "@/features/auth/AdminEntry.tsx";
 import DisputesPage from "./pages/DisputesPage.tsx";
+import DisputeDetailPage from "./pages/DisputeDetailPage.tsx";
 import BillingPage from "./pages/BillingPage.tsx";
+import BannersPage from "./pages/BannersPage.tsx";
 import CodesPage from "./pages/CodesPage.tsx";
 import SupportPage from "./pages/SupportPage.tsx";
 import HelpPage from "./pages/HelpPage.tsx";
 import AuditPage from "./pages/AuditPage.tsx";
 import UsersPage from "./pages/UsersPage.tsx";
+import ShopsPage from "./pages/ShopsPage.tsx";
 import OrderLookupPage from "./pages/OrderLookupPage.tsx";
 import AlertsPage from "./pages/AlertsPage.tsx";
 import AdminsPage from "./pages/AdminsPage.tsx";
+import { AdminLayout, PageHead, type AdminNavItem } from "./components/AdminLayout.tsx";
 import { LaunchCard, TodoCard, type LaunchItem, type Todo } from "./components/Overview.tsx";
-import { match } from "@/app/router.tsx";
-import { t } from "@/lib/i18n.ts";
-import { reducedMotion, replay, toast, useCountUp, usePrevious } from "@/lib/motion.tsx";
+import { locale, t } from "@/lib/i18n.ts";
+import { replay, useCountUp, usePrevious } from "@/lib/motion.tsx";
 
-type PendingShop = {
-  id: string;
-  name: string;
-  description: string;
-  phone: string;
-  lat: number | null;
-  lng: number | null;
-  owner_email: string;
-  owner_name: string;
-  menu_count: number;
-  accept_pickup: number;
-  accept_delivery: number;
-  accept_dinein: number;
-  created_at: number;
+type Stats = Record<string, number>;
+type Month = {
+  month: string;
+  orders_month: number;
+  fee_estimate: number;
+  ad_tokens_month: number;
+  tiers: { tier: number; min: number; max: number | null; fee: number; shops: number }[];
+  first_month: number;
 };
 
 export default function AdminApp({ path }: { path: string }) {
   const { me } = useSession();
-  const [stats, setStats] = useState<Record<string, number> | null>(null);
-  const [shops, setShops] = useState<PendingShop[] | null>(null);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [month, setMonth] = useState<Month | null>(null);
   const [todo, setTodo] = useState<{ todo: Todo; launch: LaunchItem[]; now: number } | null>(null);
-  const [note, setNote] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const [leaving, setLeaving] = useState<Record<string, true>>({});
   const [spinning, setSpinning] = useState(false);
+  const allowed = me?.user?.role === "admin" || !!me?.demo_admin;
 
   const load = useCallback(async () => {
     try {
-      const [s, p, d] = await Promise.all([
-        api<{ stats: Record<string, number> }>("/admin/stats"),
-        api<{ shops: PendingShop[] }>("/admin/shops?status=pending"),
+      const [s, d] = await Promise.all([
+        api<{ stats: Stats; month?: Month }>("/admin/stats"),
         api<{ todo: Todo; launch: LaunchItem[]; now: number }>("/admin/todo"),
       ]);
       setStats(s.stats);
-      setShops(p.shops);
+      setMonth(s.month ?? null);
       setTodo(d);
+      setError(null);
     } catch (e: any) {
       setError(e.message);
     }
   }, []);
 
+  // ตัวเลขในแถบซ้ายอัปเดตเมื่อเปลี่ยนหน้า (หลังอนุมัติ/ตัดสินแล้วเลขลดลง)
   useEffect(() => {
-    if (me?.user?.role === "admin" || me?.demo_admin) load();
-  }, [me, load]);
+    if (allowed) load();
+  }, [allowed, load, path]);
 
   if (!me) return <Loading />;
   if (!me.user) return <AdminLogin />;
   if (me.admin_reauth) return <AdminLogin reauth />;
-  if (me.user.role !== "admin" && !me.demo_admin) return <AdminDenied />;
-
-  async function decide(id: string, decision: "approve" | "changes" | "reject") {
-    try {
-      await api(`/admin/shops/${id}/decision`, { method: "POST", json: { decision, note: note[id] ?? "" } });
-      const name = shops?.find((x) => x.id === id)?.name ?? "";
-      // การ์ดเลื่อนออกทางขวา 200ms แล้วขึ้นข้อความยืนยัน
-      setLeaving((m) => ({ ...m, [id]: true }));
-      await new Promise((r) => setTimeout(r, reducedMotion() ? 120 : 200));
-      await load();
-      toast(
-        decision === "approve"
-          ? t("อนุมัติร้าน {0} แล้ว", { 0: name })
-          : decision === "changes"
-            ? t("ส่งคำขอแก้ไขถึงร้าน {0} แล้ว", { 0: name })
-            : t("ไม่อนุมัติร้าน {0} แล้ว", { 0: name })
-      );
-    } catch (e: any) {
-      setError(e.message);
-    }
-  }
+  if (!allowed) return <AdminDenied />;
 
   const help = match("/admin/help/:id", path);
-  const STATS: [string, string][] = [
-    ["shops_active", t("ร้านที่อนุมัติแล้ว")],
-    ["shops_pending", t("ร้านรออนุมัติ")],
-    ["orders_paid", t("ออเดอร์ที่จ่ายแล้ว")],
-    ["orders_completed", t("ออเดอร์สำเร็จ")],
-    ["refunds_open", t("เรื่องคืนเงินค้าง")],
-    ["disputes_open", t("เรื่องร้องเรียนรอตัดสิน")],
-    ["users", t("ลูกค้าทั้งหมด")],
+  const dispute = match("/admin/disputes/:id", path);
+  const n = (k: string) => stats?.[k] ?? 0;
+  const NAV: AdminNavItem[] = [
+    ["/admin", t("ภาพรวม")],
+    ["/admin/shops", t("อนุมัติร้าน"), n("shops_pending")],
+    ["/admin/disputes", t("เรื่องร้องเรียนและธง"), n("disputes_open")],
+    ["/admin/billing", t("Token และค่าแพลตฟอร์ม"), n("topups_pending")],
+    ["/admin/support", t("กล่องซัพพอร์ต"), n("support_unread")],
+    ["/admin/users", t("ผู้ใช้และธง")],
+    ["/admin/banners", t("แบนเนอร์โฆษณา"), n("banners_pending")],
+    ["/admin/codes", t("โค้ดส่วนลด")],
+    ["/admin/audit", t("บันทึกการกระทำ")],
   ];
+  const TOOLS: AdminNavItem[] = [
+    ["/admin/orders", t("ค้นหาออเดอร์")],
+    ["/admin/alerts", t("การแจ้งเตือน")],
+    ["/admin/admins", t("สิทธิ์แอดมิน")],
+  ];
+  const active = help ? "/admin/support" : dispute ? "/admin/disputes" : path;
 
   return (
-    <DeskLayout
-      title={t("เจ้าของเว็บ")}
-      sub={t("เจ้าของเว็บ")}
-      nav={[
-        ["/admin", t("ภาพรวม + อนุมัติร้าน")],
-        ["/admin/disputes", t("เรื่องร้องเรียนและธง{0}", { 0: stats?.disputes_open ? ` (${stats.disputes_open})` : "" })],
-        ["/admin/users", t("ผู้ใช้และธง")],
-        [
-          "/admin/billing",
-          t("Token และค่าแพลตฟอร์ม{0}", {
-            0: (stats?.topups_pending ?? 0) + (stats?.banners_pending ?? 0) ? ` (${(stats?.topups_pending ?? 0) + (stats?.banners_pending ?? 0)})` : "",
-          }),
-        ],
-        ["/admin/support", t("กล่องซัพพอร์ต{0}", { 0: stats?.support_unread ? ` (${stats.support_unread})` : "" })],
-        ["/admin/orders", t("ค้นหาออเดอร์")],
-        ["/admin/codes", t("โค้ดส่วนลด")],
-        ["/admin/audit", t("บันทึกการกระทำ")],
-        ["/admin/alerts", t("การแจ้งเตือน")],
-        ["/admin/admins", t("สิทธิ์แอดมิน")],
-      ]}
-      path={help ? "/admin/support" : path}
-      lang
-    >
+    <AdminLayout nav={NAV} tools={TOOLS} active={active}>
       {help ? (
         <HelpPage shopId={help.id} />
+      ) : dispute ? (
+        <DisputeDetailPage id={dispute.id} />
+      ) : path === "/admin/shops" ? (
+        <ShopsPage />
       ) : path === "/admin/disputes" ? (
         <DisputesPage />
       ) : path === "/admin/users" ? (
         <UsersPage />
       ) : path === "/admin/billing" ? (
         <BillingPage />
+      ) : path === "/admin/banners" ? (
+        <BannersPage />
       ) : path === "/admin/support" ? (
         <SupportPage />
       ) : path === "/admin/codes" ? (
@@ -148,14 +118,20 @@ export default function AdminApp({ path }: { path: string }) {
       ) : (
         overview()
       )}
-    </DeskLayout>
+    </AdminLayout>
   );
 
   function overview() {
+    const baht = (v: number) => v.toLocaleString(locale());
+    const STATS: [string, number | undefined, string?][] = [
+      [t("ร้านที่เปิดใช้งาน"), stats?.shops_active],
+      [t("ออเดอร์เดือนนี้"), month?.orders_month],
+      [t("รายได้ค่าแพลตฟอร์ม (ประมาณ)"), month?.fee_estimate, "฿"],
+      [t("Token ที่ใช้กับโฆษณา"), month?.ad_tokens_month],
+    ];
     return (
       <>
-        <div className="row between">
-          <h1 style={{ fontSize: 26 }}>{t("ภาพรวมแพลตฟอร์ม")}</h1>
+        <PageHead title={t("ภาพรวมแพลตฟอร์ม")}>
           <button
             className="btn sm"
             disabled={spinning}
@@ -179,67 +155,56 @@ export default function AdminApp({ path }: { path: string }) {
             </svg>
             {t("รีเฟรช")}
           </button>
-        </div>
+        </PageHead>
         <ErrorBox message={error} />
         {todo && <LaunchCard items={todo.launch} />}
-        {todo && <TodoCard todo={todo.todo} now={todo.now} />}
-        <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
-          {STATS.map(([k, label]) => (
-            <div key={k} className="stat">
-              <div className="small muted">{label}</div>
-              <div className="v">{stats ? <StatNum value={stats[k] ?? 0} /> : "–"}</div>
+        <div className="adm-stats">
+          {STATS.map(([label, v, unit]) => (
+            <div key={label} className="adm-stat">
+              <div className="k">{label}</div>
+              <div className="v">
+                {v != null ? <StatNum value={v} /> : "–"}
+                {v != null && unit}
+              </div>
             </div>
           ))}
         </div>
-        <h2 id="pending">{t("ร้านรออนุมัติ")}</h2>
-        {!shops && <Loading />}
-        {shops?.length === 0 && <div className="empty">{t("ไม่มีร้านรออนุมัติ")}</div>}
-        <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
-          {shops?.map((s) => (
-            <section key={s.id} className={`card stack${leaving[s.id] ? " an-out-right" : ""}`}>
-              <h2>{s.name}</h2>
-              <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10 }}>
-                <div>
-                  <div className="small muted">{t("เจ้าของ")}</div>
-                  {s.owner_name} · {s.owner_email}
-                </div>
-                <div>
-                  <div className="small muted">{t("เบอร์โทร")}</div>
-                  {s.phone || "-"}
-                </div>
-                <div>
-                  <div className="small muted">{t("เมนูที่ลงไว้")}</div>
-                  {s.menu_count} {t("รายการ")}
-                </div>
-                <div>
-                  <div className="small muted">{t("ตำแหน่งร้าน")}</div>
-                  {s.lat != null ? (
-                    <a href={`https://www.google.com/maps?q=${s.lat},${s.lng}`} target="_blank" rel="noreferrer">
-                      {t("ดูแผนที่")}
-                    </a>
-                  ) : (
-                    t("ยังไม่ตั้ง")
-                  )}
-                </div>
-              </div>
-              <div className="notice">{t("เช็กก่อนอนุมัติ: ชื่อบัญชีพร้อมเพย์ตรงกับเจ้าของร้าน · ตำแหน่งอยู่แถว มจพ · เมนูและราคาครบ")}</div>
-              <label className="field">
-                {t("หมายเหตุถึงร้าน (ถ้าขอแก้ไข)")}
-                <input className="input" value={note[s.id] ?? ""} onChange={(e) => setNote({ ...note, [s.id]: e.target.value })} />
-              </label>
-              <div className="row wrap">
-                <button className="btn primary" onClick={() => decide(s.id, "approve")}>
-                  {t("อนุมัติร้าน")}
-                </button>
-                <button className="btn" onClick={() => decide(s.id, "changes")}>
-                  {t("ขอให้แก้ไข")}
-                </button>
-                <button className="btn danger" onClick={() => decide(s.id, "reject")}>
-                  {t("ไม่อนุมัติ")}
-                </button>
-              </div>
-            </section>
-          ))}
+        <div className="adm-two">
+          {todo ? <TodoCard todo={todo.todo} now={todo.now} /> : <Loading />}
+          <section className="adm-card tight" aria-labelledby="tiers-h">
+            <h2 id="tiers-h">{t("ค่าแพลตฟอร์มตามขั้น (เดือนนี้)")}</h2>
+            <div style={{ overflowX: "auto" }}>
+              <table className="adm-tbl plain">
+                <thead>
+                  <tr>
+                    <th>{t("ออเดอร์ต่อเดือน")}</th>
+                    <th>{t("ค่าแพลตฟอร์ม")}</th>
+                    <th className="r">{t("จำนวนร้าน")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {month?.first_month ? (
+                    <tr>
+                      <td>{t("ร้านใหม่ (เดือนแรก)")}</td>
+                      <td>100฿</td>
+                      <td className="r">{baht(month.first_month)}</td>
+                    </tr>
+                  ) : null}
+                  {month?.tiers.map((x) => (
+                    <tr key={x.tier}>
+                      <td>{x.max == null ? t("{0} ขึ้นไป", { 0: baht(x.min - 1) }) : `${baht(x.min)}–${baht(x.max)}`}</td>
+                      <td>{baht(x.fee)}฿</td>
+                      <td className="r">{baht(x.shops)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!month && <Loading />}
+            </div>
+            <span className="adm-help">
+              {t("นับจากออเดอร์สำเร็จของเดือนนี้ หักจริงวันที่ 1 ของเดือนถัดไป")} · <Link href="/admin/billing">{t("ดูบิลค่าแพลตฟอร์ม")}</Link>
+            </span>
+          </section>
         </div>
       </>
     );
@@ -252,7 +217,7 @@ function StatNum({ value }: { value: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   const prev = usePrevious(value);
   useEffect(() => {
-    if (prev != null && prev !== value) replay(ref.current?.closest(".stat"), "flash");
+    if (prev != null && prev !== value) replay(ref.current?.closest(".adm-stat"), "flash");
   }, [value]);
-  return <span ref={ref}>{(shown ?? value).toLocaleString("th-TH")}</span>;
+  return <span ref={ref}>{(shown ?? value).toLocaleString(locale())}</span>;
 }

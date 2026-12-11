@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
+import { Link } from "@/app/router.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { t, locale } from "@/lib/i18n.ts";
 import { reducedMotion, toast } from "@/lib/motion.tsx";
+import { Note, PageHead } from "../components/AdminLayout.tsx";
 
 type Settings = {
   topup_promptpay_id: string;
@@ -29,14 +31,17 @@ type Data = {
     token_balance: number;
   }[];
   banners: { id: string; shop_name: string; image_url: string; price: number; ends_at: number }[];
-  pending_banners: PendingBanner[];
+  pending_banners: { id: string }[];
   banner_slots: { used: number; total: number };
   search_ads_active: number;
 };
 
 const n = (v: number) => v.toLocaleString(locale());
-const date = (s: number) => new Date(s * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" });
 const thMonth = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString(locale(), { month: "short", year: "2-digit" });
+const nextMonth = (m: string) => {
+  const [y, mo] = m.split("-").map(Number);
+  return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`;
+};
 
 function checkText(c: Check): [string, string] {
   if (!c) return [t("ยังไม่ได้ตรวจ"), ""];
@@ -49,7 +54,6 @@ function checkText(c: Check): [string, string] {
 export default function BillingPage() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<Record<string, true>>({});
   const load = useCallback(() => {
     api<Data>("/admin/billing")
@@ -60,7 +64,6 @@ export default function BillingPage() {
 
   async function act(path: string, json?: unknown, done?: string, leaveId?: string) {
     setError(null);
-    setMsg(null);
     try {
       await api(path, { method: "POST", json: json ?? {} });
       // แถวที่ตรวจแล้วเลื่อนออกทางขวา 200ms แล้วขึ้นข้อความยืนยัน
@@ -76,224 +79,223 @@ export default function BillingPage() {
   }
 
   if (!data) return error ? <ErrorBox message={error} /> : <Loading />;
+  const months = new Set(data.fees.map((f) => f.month));
+  const multiMonth = months.size > 1 || (months.size === 1 && !months.has(data.month));
+  const nowSec = Date.now() / 1000;
   return (
-    <div className="stack" style={{ gap: 20 }}>
-      <h1 style={{ fontSize: 26 }}>{t("Token และค่าแพลตฟอร์ม")}</h1>
+    <>
+      <PageHead title={t("Token และค่าแพลตฟอร์ม")} />
       <ErrorBox message={error} />
-      {msg && (
-        <div className="badge ok" role="status">
-          {msg}
-        </div>
+      {data.pending_banners.length > 0 && (
+        <Note tone="warn" icon="warn">
+          {t("มีแบนเนอร์รอตรวจ {0} อัน", { 0: data.pending_banners.length })} <Link href="/admin/banners">{t("ไปหน้าแบนเนอร์โฆษณา")}</Link>
+        </Note>
       )}
 
-      <section className="card stack">
-        <h2>
-          {t("สลิปเติม Token รอตรวจ ·")} {data.topups.length}
-        </h2>
+      <section className="adm-section" aria-labelledby="topups-h">
+        <h2 id="topups-h">{t("สลิปเติม Token รอตรวจ · {0}", { 0: data.topups.length })}</h2>
         {data.topups.length === 0 ? (
-          <span className="small muted">{t("ไม่มีรายการรอตรวจ")}</span>
+          <div className="empty">{t("ไม่มีรายการรอตรวจ")}</div>
         ) : (
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>{t("ร้าน")}</th>
-                <th>{t("ยอด")}</th>
-                <th>{t("ตรวจอัตโนมัติ")}</th>
-                <th>{t("จัดการ")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.topups.map((tp) => {
-                const [label, tone] = checkText(tp.check);
-                return (
-                  <tr key={tp.id}>
-                    <td>{tp.shop_name}</td>
-                    <td style={{ fontWeight: 600 }}>{n(tp.amount)}฿</td>
-                    <td>
-                      <span className={`badge ${tone}`}>{label}</span>
-                    </td>
-                    <td className="row wrap" style={{ gap: 6 }}>
-                      <a className="btn sm" href={`/api/admin/topups/${tp.id}/slip`} target="_blank" rel="noreferrer">
-                        {t("ดูสลิป")}
-                      </a>
-                      <button
-                        className="btn sm primary"
-                        onClick={() => act(`/admin/topups/${tp.id}/approve`, {}, t("เติม {0} token ให้ {1} แล้ว", { 0: n(tp.amount), 1: tp.shop_name }))}
-                      >
-                        {t("เพิ่ม Token")}
-                      </button>
-                      <button
-                        className="btn sm danger"
-                        onClick={() => {
-                          const note = prompt(t("เหตุผลที่ไม่ผ่าน (ร้านจะเห็น)"), t("ยอดหรือชื่อผู้รับไม่ตรง"));
-                          if (note !== null) act(`/admin/topups/${tp.id}/reject`, { note });
-                        }}
-                      >
-                        {t("ไม่ผ่าน")}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </section>
-
-      <section className="card stack">
-        <div className="row between wrap">
-          <h2>
-            {t("ค่าแพลตฟอร์ม")} {thMonth(data.month)} {t("(หักวันที่ 1 อัตโนมัติ)")}
-          </h2>
-          <button className="btn sm" onClick={() => act("/admin/billing/run", {}, t("ออกบิลและเก็บค่าแพลตฟอร์มแล้ว"))}>
-            {t("ออกบิล / เก็บเงินตอนนี้")}
-          </button>
-        </div>
-        <span className="small muted">
-          {t("ร้านใหม่: เดือนแรกคิด 100฿ · Token ไม่พอมีเวลา")} {data.settings.fee_grace_days} {t("วัน แล้วซ่อนร้านจากหน้าแรก")}
-        </span>
-        {data.fees.length === 0 ? (
-          <span className="small muted">{t("ยังไม่มีบิล")}</span>
-        ) : (
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>{t("ร้าน")}</th>
-                <th>{t("เดือน")}</th>
-                <th>{t("ออเดอร์สำเร็จ")}</th>
-                <th>{t("ขั้น")}</th>
-                <th>{t("ค่าแพลตฟอร์ม")}</th>
-                <th>{t("สถานะ")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.fees.map((f) => (
-                <tr key={f.id}>
-                  <td>{f.shop_name}</td>
-                  <td>{thMonth(f.month)}</td>
-                  <td>{n(f.completed_orders)}</td>
-                  <td>{f.tier === 0 ? t("เดือนแรก") : f.tier}</td>
-                  <td>{n(f.fee)}฿</td>
-                  <td className="row wrap" style={{ gap: 6 }}>
-                    {f.status === "paid" && <span className="badge ok">{t("หักแล้ว")}</span>}
-                    {f.status === "waived" && <span className="badge">{t("ยกเว้น")}</span>}
-                    {f.status === "unpaid" && (
-                      <span className="badge warn">
-                        {t("Token ไม่พอ · ครบกำหนด")} {date(f.due_at)}
-                      </span>
-                    )}
-                    {f.status === "overdue" && <span className="badge bad">{t("เลยกำหนด · ซ่อนจากค้นหา")}</span>}
-                    {(f.status === "unpaid" || f.status === "overdue") && (
-                      <button className="btn sm" onClick={() => confirm(t("ยกเว้นค่าแพลตฟอร์ม {0}?", { 0: f.shop_name })) && act(`/admin/fees/${f.id}/waive`)}>
-                        {t("ยกเว้น")}
-                      </button>
-                    )}
-                  </td>
+          <div className="adm-tbl-wrap">
+            <table className="adm-tbl soft">
+              <thead>
+                <tr>
+                  <th>{t("ร้าน")}</th>
+                  <th>{t("ยอด")}</th>
+                  <th>{t("ตรวจอัตโนมัติ")}</th>
+                  <th className="r">{t("จัดการ")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.topups.map((tp) => {
+                  const [label, tone] = checkText(tp.check);
+                  return (
+                    <tr key={tp.id} className={leaving[tp.id] ? "an-out-right" : undefined}>
+                      <td>{tp.shop_name}</td>
+                      <td>{n(tp.amount)}฿</td>
+                      <td style={{ color: tone === "ok" ? "var(--ok)" : tone ? `var(--${tone})` : undefined }}>{label}</td>
+                      <td className="r">
+                        <span className="adm-actions" style={{ justifyContent: "flex-end", gap: 6 }}>
+                          <a className="adm-link-btn" href={`/api/admin/topups/${tp.id}/slip`} target="_blank" rel="noreferrer" style={{ fontSize: 13 }}>
+                            {t("ดูสลิป")}
+                          </a>
+                          <button
+                            className="btn sm danger"
+                            onClick={() => {
+                              const note = prompt(t("เหตุผลที่ไม่ผ่าน (ร้านจะเห็น)"), t("ยอดหรือชื่อผู้รับไม่ตรง"));
+                              if (note !== null) act(`/admin/topups/${tp.id}/reject`, { note }, t("แจ้งร้าน {0} ว่าสลิปไม่ผ่านแล้ว", { 0: tp.shop_name }), tp.id);
+                            }}
+                          >
+                            {t("ไม่ผ่าน")}
+                          </button>
+                          <button
+                            className="btn sm primary"
+                            onClick={() =>
+                              act(`/admin/topups/${tp.id}/approve`, {}, t("เติม {0} token ให้ {1} แล้ว", { 0: n(tp.amount), 1: tp.shop_name }), tp.id)
+                            }
+                          >
+                            {t("เพิ่ม Token")}
+                          </button>
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
-      <section className="card stack">
-        <h2>{t("แบนเนอร์รอตรวจ ({0})", { 0: data.pending_banners.length })}</h2>
-        {data.pending_banners.length === 0 ? (
-          <p className="small muted">{t("ยังไม่มีแบนเนอร์รอตรวจ")}</p>
+      <section className="adm-section" aria-labelledby="fees-h">
+        <div className="adm-card-head">
+          <h2 id="fees-h">{t("ค่าแพลตฟอร์ม {0} (หักวันที่ 1 {1})", { 0: thMonth(data.month), 1: thMonth(nextMonth(data.month)) })}</h2>
+          <span className="adm-actions" style={{ gap: 12 }}>
+            <span className="small muted">{t("ร้านใหม่: เดือนแรกคิด 100฿")}</span>
+            <button className="btn sm" onClick={() => act("/admin/billing/run", {}, t("ออกบิลและเก็บค่าแพลตฟอร์มแล้ว"))}>
+              {t("ออกบิล / เก็บเงินตอนนี้")}
+            </button>
+          </span>
+        </div>
+        {data.fees.length === 0 ? (
+          <div className="empty">{t("ยังไม่มีบิล")}</div>
         ) : (
-          data.pending_banners.map((b) => (
-            <PendingBannerRow
-              key={b.id}
-              banner={b}
-              leaving={!!leaving[b.id]}
-              onApprove={() => act(`/admin/banners/${b.id}/approve`, {}, t("แบนเนอร์ของ {0} ขึ้นหน้าแรกแล้ว", { 0: b.shop_name }), b.id)}
-              onReject={(note) => act(`/admin/banners/${b.id}/reject`, { note }, t("ไม่ให้ผ่านแล้ว คืน {0} Token ให้ {1}", { 0: b.price, 1: b.shop_name }), b.id)}
-            />
-          ))
+          <div className="adm-tbl-wrap">
+            <table className="adm-tbl soft">
+              <thead>
+                <tr>
+                  <th>{t("ร้าน")}</th>
+                  {multiMonth && <th>{t("เดือน")}</th>}
+                  <th>{t("ออเดอร์สำเร็จ")}</th>
+                  <th>{t("ขั้น")}</th>
+                  <th>{t("ค่าแพลตฟอร์ม")}</th>
+                  <th>{t("สถานะ")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.fees.map((f) => {
+                  const daysLeft = Math.max(0, Math.ceil((f.due_at - nowSec) / 86400));
+                  return (
+                    <tr key={f.id}>
+                      <td>{f.shop_name}</td>
+                      {multiMonth && <td>{thMonth(f.month)}</td>}
+                      <td>{n(f.completed_orders)}</td>
+                      <td>{f.tier === 0 ? t("เดือนแรก") : f.tier}</td>
+                      <td>{n(f.fee)}฿</td>
+                      <td>
+                        <span className="adm-actions" style={{ gap: 6 }}>
+                          {f.status === "paid" && <span className="adm-tag pill ok">{t("หักแล้ว")}</span>}
+                          {f.status === "waived" && <span className="adm-tag pill">{t("ยกเว้น")}</span>}
+                          {f.status === "unpaid" && <span className="adm-tag pill warn">{t("Token ไม่พอ · เหลือ {0} วัน", { 0: daysLeft })}</span>}
+                          {f.status === "overdue" && <span className="adm-tag pill bad">{t("เลยกำหนด · ซ่อนจากค้นหา")}</span>}
+                          {(f.status === "unpaid" || f.status === "overdue") && (
+                            <button
+                              className="adm-link-btn"
+                              style={{ fontSize: 13 }}
+                              onClick={() => confirm(t("ยกเว้นค่าแพลตฟอร์ม {0}?", { 0: f.shop_name })) && act(`/admin/fees/${f.id}/waive`)}
+                            >
+                              {t("ยกเว้น")}
+                            </button>
+                          )}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
-      <div className="board">
-        <section className="card stack">
-          <h2>{t("ช่องแบนเนอร์")}</h2>
-          <div className="v" style={{ fontSize: 26, fontWeight: 600 }}>
-            {data.banner_slots.used} / {data.banner_slots.total} {t("ถูกจอง")}
-          </div>
-          {data.banners.map((b) => (
-            <div key={b.id} className="stack" style={{ gap: 4 }}>
-              <img
-                src={b.image_url}
-                alt={t("แบนเนอร์ {0}", { 0: b.shop_name })}
-                style={{ width: "100%", aspectRatio: "3 / 1", objectFit: "cover", borderRadius: 10 }}
-              />
-              <div className="row between small">
-                <span>
-                  {b.shop_name} {t("· ถึง")} {date(b.ends_at)}
-                </span>
-                <button
-                  className="btn sm danger"
-                  onClick={() => {
-                    if (!confirm(t("เอาแบนเนอร์ของ {0} ลง?", { 0: b.shop_name }))) return;
-                    act(`/admin/banners/${b.id}/cancel`, { refund: confirm(t("คืน Token ตามวันที่เหลือให้ร้านด้วยไหม?")) });
-                  }}
-                >
-                  {t("เอาลง")}
-                </button>
-              </div>
-            </div>
-          ))}
-        </section>
-        <section className="card stack">
-          <h2>{t("ร้านที่เปิดโฆษณาค้นหา")}</h2>
-          <div className="v" style={{ fontSize: 26, fontWeight: 600 }}>
-            {t("{n} ร้าน", { n: data.search_ads_active })}
-          </div>
-        </section>
-      </div>
+      <section className="adm-stats wide" aria-label={t("โฆษณา")}>
+        <div className="adm-stat">
+          <span className="k">{t("ช่องแบนเนอร์")}</span>
+          <span className="v md">{t("{0} / {1} ถูกจอง", { 0: data.banner_slots.used, 1: data.banner_slots.total })}</span>
+          <Link href="/admin/banners">{t("จัดการช่อง")}</Link>
+        </div>
+        <div className="adm-stat">
+          <span className="k">{t("ร้านที่เปิดโฆษณาค้นหา")}</span>
+          <span className="v md">{t("{n} ร้าน", { n: data.search_ads_active })}</span>
+          <Link href="/admin/banners#prices">{t("ตั้งราคาต่อคลิก")}</Link>
+        </div>
+      </section>
 
-      <SettingsForm settings={data.settings} onSaved={() => (setMsg(t("บันทึกการตั้งค่าแล้ว")), load())} onError={setError} />
-      <AdjustForm onDone={(m) => (setMsg(m), load())} onError={setError} />
-    </div>
+      <PayoutForm settings={data.settings} onSaved={() => (toast(t("บันทึกบัญชีรับเงินแล้ว")), load())} onError={setError} />
+      <GraceForm settings={data.settings} onSaved={() => (toast(t("บันทึกการตั้งค่าแล้ว")), load())} onError={setError} />
+      <AdjustForm onDone={(m) => (toast(m), load())} onError={setError} />
+    </>
   );
 }
 
-function SettingsForm({ settings, onSaved, onError }: { settings: Settings; onSaved: () => void; onError: (m: string) => void }) {
-  const [f, setF] = useState(() => Object.fromEntries(Object.entries(settings).map(([k, v]) => [k, String(v)])) as Record<keyof Settings, string>);
-  const field = (k: keyof Settings, label: string, type = "number") => (
-    <label className="field">
-      {label}
-      <input
-        className="input"
-        type={type}
-        inputMode={type === "number" ? "numeric" : undefined}
-        value={f[k]}
-        onChange={(e) => setF({ ...f, [k]: e.target.value })}
-      />
-    </label>
+/** บัญชีรับเงินเติม Token และค่าโฆษณา (แคนวาส Admin-Token) */
+function PayoutForm({ settings, onSaved, onError }: { settings: Settings; onSaved: () => void; onError: (m: string) => void }) {
+  const [id, setId] = useState(settings.topup_promptpay_id);
+  const [name, setName] = useState(settings.topup_promptpay_name);
+  const [busy, setBusy] = useState(false);
+  const ready = Boolean(settings.topup_promptpay_id && settings.topup_promptpay_name);
+  async function save() {
+    setBusy(true);
+    try {
+      await api("/admin/settings", { method: "PUT", json: { topup_promptpay_id: id, topup_promptpay_name: name } });
+      onSaved();
+    } catch (e: any) {
+      onError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="adm-card" aria-labelledby="payout-h">
+      <div className="adm-card-head">
+        <h2 id="payout-h">{t("บัญชีรับเงินเติม Token และค่าโฆษณา")}</h2>
+        {ready ? <span className="adm-tag ok">{t("ตั้งแล้ว")}</span> : <span className="adm-tag warn">{t("ยังไม่ได้ตั้ง · ร้านเติม Token ไม่ได้")}</span>}
+      </div>
+      <div className="adm-facts" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+        <label className="field">
+          {t("เลขพร้อมเพย์")}
+          <input className="input" inputMode="numeric" value={id} placeholder={t("เบอร์มือถือหรือเลขบัตร")} onChange={(e) => setId(e.target.value)} />
+        </label>
+        <label className="field">
+          {t("ชื่อบัญชีที่ร้านเห็น")}
+          <input className="input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+        </label>
+      </div>
+      <div className="adm-actions">
+        <button className="btn primary" disabled={busy || (id === settings.topup_promptpay_id && name === settings.topup_promptpay_name)} onClick={save}>
+          {t("บันทึก")}
+        </button>
+        <span className="adm-help">{t("การเปลี่ยนเลขบัญชีถูกบันทึกในบันทึกการกระทำ")}</span>
+      </div>
+    </section>
   );
+}
+
+/** วันผ่อนผันค่าแพลตฟอร์ม (ไม่มีในแคนวาส เก็บไว้เพราะเป็นค่าที่แอดมินตั้งได้อยู่แล้ว) */
+function GraceForm({ settings, onSaved, onError }: { settings: Settings; onSaved: () => void; onError: (m: string) => void }) {
+  const [days, setDays] = useState(String(settings.fee_grace_days));
   async function save() {
     try {
-      await api("/admin/settings", { method: "PUT", json: f });
+      await api("/admin/settings", { method: "PUT", json: { fee_grace_days: days } });
       onSaved();
     } catch (e: any) {
       onError(e.message);
     }
   }
   return (
-    <section className="card stack">
-      <h2>{t("บัญชีรับเงินและราคาโฆษณา")}</h2>
-      {!settings.topup_promptpay_id && <div className="badge warn">{t("ยังไม่ได้ตั้งพร้อมเพย์รับเงิน — ร้านยังเติม Token ไม่ได้")}</div>}
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
-        {field("topup_promptpay_id", t("พร้อมเพย์รับเงินเติม Token (เบอร์/เลขบัตร)"), "text")}
-        {field("topup_promptpay_name", t("ชื่อบัญชีที่ร้านจะเห็น"), "text")}
-        {field("cpc_price", t("ราคาต่อคลิก (token)"))}
-        {field("banner_price", t("ราคาแบนเนอร์ 7 วัน (token)"))}
-        {field("banner_slots", t("จำนวนช่องแบนเนอร์"))}
-        {field("fee_grace_days", t("ผ่อนผันค่าแพลตฟอร์ม (วัน)"))}
+    <section className="adm-card" aria-labelledby="grace-h">
+      <h2 id="grace-h">{t("ผ่อนผันค่าแพลตฟอร์ม")}</h2>
+      <div className="adm-actions" style={{ alignItems: "flex-end" }}>
+        <label className="field" style={{ width: 200 }}>
+          {t("ผ่อนผันค่าแพลตฟอร์ม (วัน)")}
+          <input className="input" type="number" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} />
+        </label>
+        <button className="btn" disabled={days === String(settings.fee_grace_days)} onClick={save}>
+          {t("บันทึก")}
+        </button>
       </div>
-      <button className="btn primary" style={{ alignSelf: "flex-start" }} onClick={save}>
-        {t("บันทึก")}
-      </button>
+      <span className="adm-help">{t("ร้านที่ Token ไม่พอมีเวลาเท่านี้ ก่อนถูกซ่อนจากหน้าแรก")}</span>
     </section>
   );
 }
@@ -317,9 +319,9 @@ function AdjustForm({ onDone, onError }: { onDone: (m: string) => void; onError:
     }
   }
   return (
-    <section className="card stack">
-      <h2>{t("ปรับ Token ด้วยมือ")}</h2>
-      <span className="small muted">{t("เช่น ให้เครดิตฟรีร้านใหม่ หรือแก้รายการผิด (ใส่ลบเพื่อหัก) — บันทึกลงสมุดบัญชีร้านเสมอ")}</span>
+    <section className="adm-card" aria-labelledby="adjust-h">
+      <h2 id="adjust-h">{t("ปรับ Token ด้วยมือ")}</h2>
+      <span className="adm-help">{t("เช่น ให้เครดิตฟรีร้านใหม่ หรือแก้รายการผิด (ใส่ลบเพื่อหัก) — บันทึกลงสมุดบัญชีร้านเสมอ")}</span>
       <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
         <label className="field">
           {t("ร้าน")}
@@ -345,87 +347,5 @@ function AdjustForm({ onDone, onError }: { onDone: (m: string) => void; onError:
         {t("บันทึก")}
       </button>
     </section>
-  );
-}
-
-type PendingBanner = { id: string; shop_name: string; image_url: string; price: number; created_at: number };
-
-const REJECT_REASONS = ["ภาพไม่ชัดหรือตัวหนังสืออ่านยาก", "เนื้อหาไม่เหมาะสม", "ไม่เกี่ยวกับร้านหรืออาหาร"];
-
-/** แบนเนอร์ 1 รายการที่รอตรวจ: ดูรูป แล้วให้ผ่าน หรือไม่ผ่านพร้อมเหตุผล (ร้านได้ Token คืนเต็ม) */
-function PendingBannerRow({
-  banner: b,
-  leaving,
-  onApprove,
-  onReject,
-}: {
-  banner: PendingBanner;
-  leaving: boolean;
-  onApprove: () => void;
-  onReject: (note: string) => void;
-}) {
-  const [rejecting, setRejecting] = useState(false);
-  const [reason, setReason] = useState("");
-  const [other, setOther] = useState("");
-  const note = reason === "other" ? other.trim() : reason;
-  return (
-    <div className={`stack${leaving ? " an-out-right" : ""}`} style={{ gap: 6 }}>
-      <img
-        src={b.image_url}
-        alt={t("แบนเนอร์ {0}", { 0: b.shop_name })}
-        style={{ width: "100%", maxWidth: 600, aspectRatio: "3 / 1", objectFit: "cover", borderRadius: 10 }}
-      />
-      <div className="row between small" style={{ flexWrap: "wrap", gap: 8 }}>
-        <span>
-          {b.shop_name} {t("· ส่งเมื่อ")}{" "}
-          {new Date(b.created_at * 1000).toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-        </span>
-        {!rejecting && (
-          <span className="row" style={{ gap: 6 }}>
-            <button className="btn sm" onClick={() => setRejecting(true)}>
-              {t("ไม่ให้ผ่าน")}
-            </button>
-            <button className="btn sm primary" onClick={onApprove}>
-              {t("ให้ผ่านและขึ้นหน้าแรก")}
-            </button>
-          </span>
-        )}
-      </div>
-      {rejecting && (
-        <div className="stack an-reveal" style={{ gap: 6 }}>
-          <label className="small" htmlFor={`reject-${b.id}`}>
-            {t("เหตุผลที่ไม่ผ่าน (ร้านจะเห็น)")}
-          </label>
-          <select id={`reject-${b.id}`} className="input" value={reason} onChange={(e) => setReason(e.target.value)}>
-            <option value="">{t("เลือกเหตุผล")}</option>
-            {REJECT_REASONS.map((r) => (
-              <option key={r} value={r}>
-                {t(r)}
-              </option>
-            ))}
-            <option value="other">{t("อื่นๆ")}</option>
-          </select>
-          {reason === "other" && (
-            <input
-              className="input"
-              maxLength={200}
-              value={other}
-              onChange={(e) => setOther(e.target.value)}
-              placeholder={t("พิมพ์เหตุผล")}
-              aria-label={t("พิมพ์เหตุผล")}
-            />
-          )}
-          <span className="small muted">{t("ร้านจะได้ {0} Token คืนเต็มจำนวน", { 0: b.price })}</span>
-          <span className="row" style={{ gap: 6 }}>
-            <button className="btn sm" onClick={() => (setRejecting(false), setReason(""), setOther(""))}>
-              {t("กลับ")}
-            </button>
-            <button className="btn sm danger" disabled={!note} onClick={() => onReject(note)}>
-              {t("ไม่ให้ผ่านและคืน Token")}
-            </button>
-          </span>
-        </div>
-      )}
-    </div>
   );
 }

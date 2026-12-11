@@ -3,6 +3,7 @@ import { baht, METHOD_TH } from "@/lib/api.ts";
 import { ChatPanel } from "@/components/ChatPanel.tsx";
 import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@shared/queue.ts";
+import { ChatIcon, PenIcon } from "@/features/shop/icons.tsx";
 
 export type ShopOrder = {
   id: string;
@@ -111,18 +112,33 @@ export function OrderCard({
           ? `${METHOD_TH[o.method]} · ${t("รหัส {0}", { 0: o.pickup_code })}`
           : METHOD_TH[o.method];
 
+  const chatBtn = (
+    <button className="btn oc-chat" onClick={onChat} aria-expanded={chatOpen} aria-label={t("แชทกับลูกค้า")} title={t("แชท")}>
+      <ChatIcon size={20} />
+      {o.chat_unread > 0 && !chatOpen && <span className="unread">{o.chat_unread}</span>}
+    </button>
+  );
+  const hasActions = o.status === "slip_review" || !!NEXT_LABEL[o.method][o.status];
+
   return (
-    <article className={`card stack order-card${late ? " late" : ""}${anim ? ` ${anim}` : ""}`} style={{ gap: 8 }} aria-label={t("ออเดอร์ #{0}", { 0: o.code })}>
+    <article
+      className={`card stack order-card shop-oc${late ? " late" : ""}${anim ? ` ${anim}` : ""}`}
+      style={{ gap: 8 }}
+      aria-label={t("ออเดอร์ #{0}", { 0: o.code })}
+    >
       <div className="row between">
         <strong>
           {o.queue_no != null && <span className="q-no">{t("คิว {0}", { 0: queueLabel(o.queue_no) })} · </span>}#{o.code}
         </strong>
-        <span className={`small${late ? " late-clock" : " muted"}`} title={late ? t("เกินเวลาทำที่ร้านตั้ง ({0} นาที)", { 0: prepMinutes }) : undefined}>
+        <span
+          className={`small oc-clock${late ? " late-clock" : o.status === "slip_review" && mins < 1 ? " fresh" : " muted"}`}
+          title={late ? t("เกินเวลาทำที่ร้านตั้ง ({0} นาที)", { 0: prepMinutes }) : undefined}
+        >
           {clock}
         </span>
       </div>
       <span className="row wrap" style={{ gap: 6 }}>
-        <span className={`badge m-${o.method}`}>{where}</span>
+        <span className="tag">{where}</span>
         {o.pickup_at ? <span className="badge warn">{t("นัด {0}", { 0: slotText(o.pickup_at) })}</span> : null}
       </span>
       <ul className="order-items">
@@ -136,12 +152,18 @@ export function OrderCard({
       </ul>
       {o.status === "cancelled" && o.cancel_reason && (
         <div className="order-note">
-          <b>{t("ลูกค้ายกเลิก:")}</b> {t(o.cancel_reason)}
+          <PenIcon />
+          <span>
+            <b>{t("ลูกค้ายกเลิก:")}</b> {t(o.cancel_reason)}
+          </span>
         </div>
       )}
       {o.delivery_note && (
         <div className="order-note">
-          <b>{t("หมายเหตุ:")}</b> {o.delivery_note}
+          <PenIcon />
+          <span>
+            <b>{t("หมายเหตุ:")}</b> {o.delivery_note}
+          </span>
         </div>
       )}
       {o.method === "delivery" && ["preparing", "delivering"].includes(o.status) && (couriers.length > 0 || o.courier_id) && (
@@ -164,7 +186,7 @@ export function OrderCard({
           </select>
         </label>
       )}
-      <span className="row between small muted">
+      <span className="oc-who">
         <span>
           {o.customer_name} · {baht(o.total)}
           {o.promo_discount ? ` (${t("โปร {0} −{1}", { 0: o.promo_text ?? "", 1: baht(o.promo_discount) })})` : ""}
@@ -176,10 +198,6 @@ export function OrderCard({
             </>
           ) : null}
         </span>
-        <button className="btn sm" onClick={onChat} aria-expanded={chatOpen}>
-          {t("แชท")}
-          {o.chat_unread > 0 && !chatOpen && <span className="unread">{o.chat_unread}</span>}
-        </button>
       </span>
       {chatOpen && <ChatPanel orderId={o.id} peerName={o.customer_name} onSeen={onSeen} />}
       {o.customer_flagged && o.status === "slip_review" && (
@@ -202,6 +220,7 @@ export function OrderCard({
             >
               {t("ไม่พบเงินเข้า")}
             </button>
+            {chatBtn}
           </div>
         </>
       )}
@@ -245,12 +264,13 @@ export function OrderCard({
                 </button>
               </>
             )}
+            {chatBtn}
           </div>
         </>
       )}
       {NEXT_LABEL[o.method][o.status] && (
         <div className="row wrap">
-          <button className={`btn spacer ${o.status === "preparing" ? "dark" : ""}`} onClick={() => act(o.id, "advance")}>
+          <button className="btn primary spacer" onClick={() => act(o.id, "advance")}>
             {NEXT_LABEL[o.method][o.status]}
           </button>
           {o.status === "preparing" && (
@@ -264,8 +284,10 @@ export function OrderCard({
               {t("ยกเลิก")}
             </button>
           )}
+          {chatBtn}
         </div>
       )}
+      {!hasActions && <div className="row">{chatBtn}</div>}
     </article>
   );
 }

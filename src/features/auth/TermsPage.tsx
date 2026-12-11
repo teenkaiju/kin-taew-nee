@@ -8,6 +8,7 @@ import { toast } from "@/lib/motion.tsx";
 import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { CUSTOMER_TERMS_EFFECTIVE } from "../../../shared/terms.ts";
 import { t, locale } from "@/lib/i18n.ts";
+import { StepBar } from "@/features/customer/components/kit.tsx";
 
 type Point = [string, string];
 
@@ -72,8 +73,9 @@ export default function TermsPage({ kind, mode = "new" }: { kind: "customer" | "
   const points = shop ? SHOP_POINTS() : CUSTOMER_POINTS();
 
   return (
-    <div className={shop ? "terms-desk" : "phone"}>
+    <div className={shop ? "terms-desk" : "phone cust-terms"}>
       <div className="phone-body terms-page">
+        {!shop && !update && me?.needs?.profile && <StepBar step={1} of={2} />}
         {update && nick && <span className="muted">{t("สวัสดี {0}", { 0: nick })}</span>}
         <h1 style={{ marginBottom: 0 }}>{title}</h1>
         <p className="muted" style={{ margin: 0 }}>
@@ -82,11 +84,11 @@ export default function TermsPage({ kind, mode = "new" }: { kind: "customer" | "
         <span className="badge warn" style={{ alignSelf: "flex-start" }}>
           {t("ร่าง · ต้องตรวจข้อความก่อนใช้จริง")}
         </span>
-        <div className="card stack terms-points">
+        <div className="card stack terms-points" role="region" aria-label={t("สรุปข้อกำหนด")} tabIndex={0}>
           {points.map(([head, body]) => (
             <div key={head} className="stack" style={{ gap: 2 }}>
               <strong>{head}</strong>
-              <span className="small">{body}</span>
+              <span className="terms-body">{body}</span>
             </div>
           ))}
           <Link href="/terms" className="small">
@@ -120,10 +122,15 @@ export default function TermsPage({ kind, mode = "new" }: { kind: "customer" | "
             </span>
           </label>
         )}
-        <button className="btn primary block" aria-disabled={!ready} disabled={busy} onClick={submit}>
+        <button className={`btn primary block${shop ? "" : " xl"}`} aria-disabled={!ready} disabled={busy} onClick={submit}>
           {busy ? t("กำลังบันทึก…") : update ? t("ยอมรับ") : t("ยอมรับและดำเนินการต่อ")}
         </button>
-        <button className="btn link block" disabled={busy} onClick={decline}>
+        {!shop && !update && !ready && (
+          <span className="small muted" style={{ textAlign: "center" }}>
+            {t("ปุ่มกดได้เมื่อติ๊กครบ 2 ช่องแรก")}
+          </span>
+        )}
+        <button className={`btn link block${shop ? "" : " xl text-muted"}`} disabled={busy} onClick={decline}>
           {t("ไม่ยอมรับ ออกจากระบบ")}
         </button>
       </div>

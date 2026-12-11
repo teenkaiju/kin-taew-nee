@@ -92,7 +92,7 @@ shop.post("/", async (c) => {
       notifyAdmins(c.env, "shop_new", {
         title: [`ร้านใหม่สมัคร: ${name}`, `New shop: ${name}`],
         body: ["รออนุมัติ · แตะเพื่อตรวจ", "Waiting for approval · tap to review"],
-        url: "/admin",
+        url: "/admin/shops",
       })
     );
   return c.json({ id });
