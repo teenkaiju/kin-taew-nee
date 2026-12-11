@@ -8,7 +8,7 @@ import { Link } from "@/app/router.tsx";
 import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import { Stars } from "@/components/Stars.tsx";
 import { MapView } from "@/components/MapPicker.tsx";
-import { DAY_EN, DAY_TH, bkkClock, slotsText, type Hours } from "@shared/hours.ts";
+import { DAY_EN, DAY_TH, bkkClock, currentSlot, fmtMinute, slotsText, type Hours } from "@shared/hours.ts";
 import { getLang, t, locale } from "@/lib/i18n.ts";
 import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { useFavorites } from "@/lib/favorites.ts";
@@ -165,8 +165,8 @@ export default function ShopPage({ shopId }: { shopId: string }) {
           )}
         </div>
         <span className="small" style={{ color: shop.is_open ? "var(--ok)" : "var(--bad)" }}>
-          {shop.is_open ? t("เปิดอยู่ · ทำ {0} นาที", { 0: shop.prep_minutes }) : t("ปิดอยู่ · สั่งไม่ได้ตอนนี้")}
-          {shop.hours.auto && <span className="muted"> · {todayHours(shop.hours)}</span>}
+          {shop.is_open ? openLine(shop) : t("ปิดอยู่ · สั่งไม่ได้ตอนนี้")}
+          {shop.hours.auto && !shop.is_open && <span className="muted"> · {todayHours(shop.hours)}</span>}
         </span>
         {shop.rating != null && (
           <a href="#reviews" className="row small" style={{ gap: 6, color: "var(--ink-2)" }}>
@@ -245,9 +245,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
                 </span>
               </div>
               {!it.available ? (
-                <span className="badge" style={{ background: "var(--line-soft)", color: "#4b5563" }}>
-                  {t("หมดแล้ว")}
-                </span>
+                <span className="sold-tag">{t("หมดแล้ว")}</span>
               ) : (
                 <>
                   {q > 0 && hasOpts(it) && (
@@ -321,6 +319,12 @@ export default function ShopPage({ shopId }: { shopId: string }) {
       )}
     </div>
   );
+}
+
+/** "เปิดอยู่ · ปิด 20:00" (ตั้งเวลาอัตโนมัติ) หรือ "เปิดอยู่ · ทำ 10 นาที" */
+function openLine(shop: ShopDetail["shop"]): string {
+  const slot = shop.hours.auto ? currentSlot(shop.hours, Math.floor(Date.now() / 1000)) : null;
+  return slot ? t("เปิดอยู่ · ปิด {0}", { 0: fmtMinute(slot[1] % 1440) }) : t("เปิดอยู่ · ทำ {0} นาที", { 0: shop.prep_minutes });
 }
 
 function todayHours(h: Hours): string {

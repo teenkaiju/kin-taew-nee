@@ -58,6 +58,15 @@ type SortBy = "auto" | "wait" | "near";
 
 // หมวดในหน้าแรก (ไม่แสดง "อื่นๆ")
 const HOME_CUISINES = CUISINES.filter((c) => c !== "อื่นๆ");
+/** ไอคอนหมวดอาหาร (ตามแคนวาสหน้าแรก) */
+const CUISINE_ICONS: Record<string, string> = {
+  ข้าวมันไก่: "M3 12h18a9 9 0 0 1-18 0zM7 12c0-3 2-5 5-5s5 2 5 5",
+  ก๋วยเตี๋ยว: "M3 12h18a9 9 0 0 1-18 0zM14 3l-3 9M19 4l-5 8",
+  ตามสั่ง: "M3 13h13a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4zM16 14h5M7 9c0-1.5 1-2 1-3.5M11 9c0-1.5 1-2 1-3.5",
+  "ชานม กาแฟ": "M6 8h12l-1.5 13h-9zM5 8h14M13 8l2-5",
+  ของหวาน: "M7 11a5 5 0 0 1 10 0zM7 11l5 10 5-10",
+  ของทานเล่น: "M4 10h16M4 14h16M8 6l-1 12M16 6l1 12",
+};
 
 export default function HomePage() {
   const { me } = useSession();
@@ -204,10 +213,15 @@ export default function HomePage() {
             {t("ร้านโปรด")}
           </button>
         </div>
-        <div className="cat-row" role="group" aria-label={t("หมวดอาหาร")}>
+        <div className="cat-row cat-icons" role="group" aria-label={t("หมวดอาหาร")}>
           {HOME_CUISINES.map((c) => (
             <button key={c} aria-pressed={cuisine === c} onClick={() => setCuisine(cuisine === c ? null : c)}>
-              {t(c)}
+              <span className="cat-ic" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <path d={CUISINE_ICONS[c] ?? CUISINE_ICONS["ตามสั่ง"]} />
+                </svg>
+              </span>
+              <span className="cat-label">{t(c)}</span>
             </button>
           ))}
         </div>
@@ -295,6 +309,8 @@ function MenuResults({ q }: { q: string }) {
     };
   }, [q]);
   if (!hits || hits.length === 0) return null;
+  // ร้านปิด/เมนูหมด แสดงจาง ๆ ท้ายสุด
+  const sorted = [...hits].sort((a, b) => Number(b.shop_open && b.available) - Number(a.shop_open && a.available));
   return (
     <section className="stack" style={{ gap: 6 }}>
       <div className="section-head">
@@ -302,20 +318,27 @@ function MenuResults({ q }: { q: string }) {
           {t('เมนูที่ตรงกับ "')}
           {q}"
         </h2>
-        <span className="small muted">{t("{n} รายการ", { n: hits.length })}</span>
+        <span className="small muted">{t("{n} รายการ · ทุกร้าน", { n: hits.length })}</span>
       </div>
       <div className="scroll-x" style={{ display: "flex", gap: 10, paddingBottom: 4 }}>
-        {hits.slice(0, 20).map((h) => (
+        {sorted.slice(0, 20).map((h) => (
           <Link key={h.id} href={`/s/${h.shop_id}#item-${h.id}`} className="menu-hit" style={{ opacity: h.shop_open && h.available ? 1 : 0.55 }}>
             <div className="menu-hit-img">{h.image_url ? <img src={h.image_url} alt="" loading="lazy" /> : h.name.slice(0, 1)}</div>
             <strong className="small" style={{ color: "var(--ink)" }}>
               {h.name}
             </strong>
-            <span className="small muted">{h.shop_name}</span>
-            <span className="small price">{!h.available ? t("หมดแล้ว") : !h.shop_open ? t("ร้านปิดอยู่") : baht(h.price)}</span>
+            <span className="muted" style={{ fontSize: 12 }}>
+              {h.shop_name}
+            </span>
+            <span className="small" style={{ color: "var(--brand)" }}>
+              {!h.available ? t("หมดแล้ว") : !h.shop_open ? t("ร้านปิดอยู่") : baht(h.price)}
+            </span>
           </Link>
         ))}
       </div>
+      <span style={{ fontSize: 12 }} className="muted">
+        {t("แตะเมนูเพื่อเปิดหน้าร้านที่เมนูนั้น · ร้านปิดหรือเมนูหมดแสดงจาง ๆ ท้ายสุด")}
+      </span>
     </section>
   );
 }

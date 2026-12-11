@@ -1689,4 +1689,19 @@ export const EN: Record<string, string> = {
     "Not enough data yet (needs at least 20 back-to-back ready orders in 7 days) — using your own setting for now",
   "ใช้เมื่อปิดอัตโนมัติ หรือข้อมูลยังไม่พอ": "Used when automatic is off or there isn't enough data",
   "ชุดคอมโบ ลดราคาเมนู ซื้อครบลด ซื้อ 1 แถม 1": "Combos, item discounts, spend-and-save, buy 1 get 1",
+  // design-customer
+  ย้อนกลับ: "Back",
+  "เช่น ไม่เอาแตงกวา น้ำจิ้มแยก": "e.g. no cucumber, sauce on the side",
+  "มีร้านแจ้งว่าไม่ได้รับเงินจากออเดอร์ก่อนหน้า ทีมงานกำลังตรวจสอบ ระหว่างนี้สั่งได้ตามปกติ แต่ร้านจะเช็กสลิปเองก่อนเริ่มทำ":
+    "A shop reported it didn't receive payment for an earlier order. Our team is checking. You can still order as usual, but the shop will check your slip before cooking",
+  "สั่งปกติครบ {0} ครั้ง ธงจะหายเอง": "The flag clears after {0} normal orders",
+  "ออเดอร์ปกติ {0} จาก {1}": "{0} of {1} normal orders",
+  "ปกติแล้ว {1} จาก {0} ออเดอร์": "{1} of {0} orders done",
+  "ใส่โค้ดจากร้าน เช่น KMUTNB10": "Enter a shop code, e.g. KMUTNB10",
+  "✓ ใช้โค้ด {0} แล้ว ลด {1}": "✓ Code {0} applied, {1} off",
+  "ใช้ได้ 1 โค้ดต่อออเดอร์ ลดหลังคิดโปรอื่นแล้ว": "One code per order, applied after other promotions",
+  "ค่าส่ง ({0} กม.)": "Delivery ({0} km)",
+  "{n} รายการ · ทุกร้าน": "{n} items · all shops",
+  "แตะเมนูเพื่อเปิดหน้าร้านที่เมนูนั้น · ร้านปิดหรือเมนูหมดแสดงจาง ๆ ท้ายสุด": "Tap an item to open its shop · closed shops and sold-out items are dimmed at the end",
+  "เปิดอยู่ · ปิด {0}": "Open · closes {0}",
 };
