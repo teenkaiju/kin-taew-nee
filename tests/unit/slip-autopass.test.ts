@@ -114,15 +114,21 @@ function slipForm(qr: string) {
 const orderRow = (id: string) =>
   raw.prepare("SELECT status, paid_at, slip_check FROM orders WHERE id = ?").get(id) as { status: string; paid_at: number | null; slip_check: string };
 
-test("สลิป SCB วันที่ตรง → ผ่านอัตโนมัติ ร้านเริ่มทำได้เลย", async () => {
+test("สลิป SCB วันที่ตรง → ติดป้ายผ่านอัตโนมัติ แต่รอร้านกดรับออเดอร์", async () => {
   const s = await setup();
   const r = await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("014", scbRef(bkkDate(s.t), "A1"))));
   assert.equal(r.status, 200, JSON.stringify(r.json));
-  assert.equal(r.json.status, "preparing");
-  const o = orderRow(s.id);
+  assert.equal(r.json.status, "slip_review");
+  let o = orderRow(s.id);
+  assert.equal(o.status, "slip_review");
+  assert.equal(o.paid_at, null);
+  assert.equal(JSON.parse(o.slip_check).auto_passed, true);
+  // ร้านกดรับออเดอร์ → เริ่มทำ
+  const a = await req("POST", `/api/shop/orders/${s.id}/confirm-payment`, s.shop.token);
+  assert.equal(a.status, 200, JSON.stringify(a.json));
+  o = orderRow(s.id);
   assert.equal(o.status, "preparing");
   assert.ok(o.paid_at);
-  assert.equal(JSON.parse(o.slip_check).auto_passed, true);
 });
 
 test("ธนาคารที่ QR ไม่มีวันที่ → รอร้านตรวจ (ไม่ผ่านอัตโนมัติ)", async () => {
@@ -162,9 +168,11 @@ test("สลิปซ้ำกับออเดอร์อื่น → บล
   assert.equal(r.status, 409);
 });
 
-test("ร้านกด เงินไม่เข้า กับออเดอร์ที่ผ่านอัตโนมัติ → ยกเลิก + เปิดเรื่องให้แอดมิน ไม่คืนเงิน", async () => {
+test("ร้านกด เงินไม่เข้า กับออเดอร์ที่ผ่านอัตโนมัติ (รับแล้ว) → ยกเลิก + เปิดเรื่องให้แอดมิน ไม่คืนเงิน", async () => {
   const s = await setup();
   await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("014", scbRef(bkkDate(s.t), "E5"))));
+  await req("POST", `/api/shop/orders/${s.id}/confirm-payment`, s.shop.token);
+  assert.equal(orderRow(s.id).status, "preparing");
   const r = await req("POST", `/api/shop/orders/${s.id}/reject`, s.shop.token, JSON.stringify({ not_paid: true }), true);
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(orderRow(s.id).status, "rejected");

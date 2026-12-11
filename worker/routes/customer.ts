@@ -16,7 +16,7 @@ import { priceSelection } from "../lib/menu-options.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { sponsoredShopIds } from "../services/ads.ts";
 import { isShopOpen } from "../../shared/hours.ts";
-import { notify, statusNote } from "../services/notify.ts";
+import { notify } from "../services/notify.ts";
 import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { refreshRefund, refundForCustomer, closeRefund, loadSavedRefundAccount, saveRefundAccount, type Refund } from "../services/refunds.ts";
@@ -522,14 +522,14 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
 
   const late = t > order.qr_expires_at;
   const base = slipCheck(slipQr, { late, date });
-  // ผ่านครบ (อ่าน QR ได้ ธนาคารที่รู้จัก วันที่โอนตรง ไม่ซ้ำ ไม่ช้า) และลูกค้าไม่ได้ถูกตั้งธง → รับเงินอัตโนมัติ
-  // QR ไม่มียอดเงิน — ร้านกด "เงินไม่เข้า" ย้อนได้ถ้าเช็กในแอปธนาคารแล้วไม่พบ
+  // ผ่านครบ (อ่าน QR ได้ ธนาคารที่รู้จัก วันที่โอนตรง ไม่ซ้ำ ไม่ช้า) และลูกค้าไม่ได้ถูกตั้งธง → ติดป้าย "สลิปผ่านอัตโนมัติ"
+  // ร้านยังต้องกด "รับออเดอร์" เองถึงจะเริ่มทำ (เจ้าของตัดสิน 11 ธ.ค.) · QR ไม่มียอดเงิน — ร้านกด "ไม่พบเงินเข้า" ได้
   const auto = base.verdict === "pass" && !c.var.user!.verify_mode;
   const check = {
     ...base,
     uploaded_after_qr_expiry: late,
     minutes_since_order: Math.round((t - order.created_at) / 60),
-    needs_shop_confirm: !auto,
+    needs_shop_confirm: true,
     ...(auto ? { auto_passed: true } : {}),
   };
   // แนบสลิป = เข้าคิว: ได้เลขคิวต่อจากคิวล่าสุดของร้านวันนี้ (แนบซ้ำใช้เลขเดิม)
@@ -540,19 +540,7 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
     c.env.DB.prepare(
       `UPDATE orders SET status = ?, paid_at = ?, slip_key = ?, slip_trans_ref = ?, slip_bank = ?, slip_uploaded_at = ?,
        slip_check = ?, updated_at = ?, queue_no = COALESCE(queue_no, ${QUEUE_LAST}) WHERE id = ?`
-    ).bind(
-      auto ? "preparing" : "slip_review",
-      auto ? t : null,
-      key,
-      await seal(c.env, slipQr.transRef),
-      slipQr.bankCode,
-      t,
-      JSON.stringify(check),
-      t,
-      order.shop_id,
-      day,
-      order.id
-    ),
+    ).bind("slip_review", null, key, await seal(c.env, slipQr.transRef), slipQr.bankCode, t, JSON.stringify(check), t, order.shop_id, day, order.id),
   ]);
   const baht = [(order.total / 100).toLocaleString("th-TH"), (order.total / 100).toLocaleString("en-US")];
   c.executionCtx.waitUntil(
@@ -560,13 +548,12 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
       kind: "order_new",
       title: [`ออเดอร์ใหม่ #${order.code} 🔔`, `New order #${order.code} 🔔`],
       body: auto
-        ? [`สลิปผ่านอัตโนมัติ ${baht[0]}฿ เริ่มทำได้เลย`, `Slip auto-passed · ${baht[1]}฿ · start cooking`]
+        ? [`สลิปผ่านอัตโนมัติ ${baht[0]}฿ กดรับออเดอร์ได้เลย`, `Slip auto-passed · ${baht[1]}฿ · accept the order`]
         : [`รอตรวจสลิป ${baht[0]}฿`, `Slip to check · ${baht[1]}฿`],
       url: "/shop",
     })
   );
-  if (auto) c.executionCtx.waitUntil(notify(c.env, order.customer_id, statusNote("preparing", order.code, order.id)!));
-  return c.json({ ok: true, check, status: auto ? "preparing" : "slip_review" });
+  return c.json({ ok: true, check, status: "slip_review" });
 });
 
 customer.get("/orders/:id/slip", requireUser, async (c) => {

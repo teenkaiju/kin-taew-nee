@@ -228,12 +228,14 @@ export function OrderCard({
       {o.status === "slip_review" && o.pay_method !== "payshop" && (
         <>
           <SlipSummary o={o} slipOpen={slipOpen} onSlip={onSlip} />
-          <span className="small muted">
-            {t("เช็กในแอปธนาคารว่าเงิน")} {baht(o.total)} {t("เข้าจริงก่อนกดยืนยัน")}
-          </span>
+          {!o.slip_check?.auto_passed && (
+            <span className="small muted">
+              {t("เช็กในแอปธนาคารว่าเงิน")} {baht(o.total)} {t("เข้าจริงก่อนกดยืนยัน")}
+            </span>
+          )}
           <div className="row wrap">
             <button className="btn primary spacer" onClick={() => act(o.id, "confirm-payment")}>
-              {t("เงินเข้าแล้ว · เริ่มทำ")}
+              {o.slip_check?.auto_passed ? t("รับออเดอร์ · เริ่มทำ") : t("เงินเข้าแล้ว · เริ่มทำ")}
             </button>
             <button className="btn danger" onClick={() => confirm(t("ยืนยันว่าตรวจแล้วไม่พบเงินเข้า? ระบบจะแจ้งแอดมิน")) && act(o.id, "reject", { not_paid: true })}>
               {t("ไม่พบเงินเข้า")}
