@@ -1,6 +1,7 @@
 import SwiftUI
+import UIKit
 
-/// วงล้อสุ่มร้าน/สุ่มเมนู (เหมือนหน้า /spin บนเว็บ)
+/// สุ่มกินแบบการ์ดคว่ำ 3 ใบ: เขย่าเครื่องหรือแตะการ์ดเพื่อเปิด ไม่เห็นชื่อร้านก่อนเปิด
 struct SpinView: View {
     enum Mode: String, CaseIterable { case shop = "สุ่มร้าน", menu = "สุ่มเมนู" }
 
@@ -9,17 +10,13 @@ struct SpinView: View {
         let title: String
         let subtitle: String
         let shopId: String
+        let imageUrl: String?
     }
 
     static let budgets = [0, 4000, 5000, 6000, 8000]
-    static let maxSlots = 8
-    static let colors: [(Color, Color)] = [
-        (Color(hex: 0xC2410C), .white), (Color(hex: 0xFBBF24), Color(hex: 0x1C1917)),
-        (Color(hex: 0x9A3412), .white), (Color(hex: 0xFFF4ED), Color(hex: 0x9A3412)),
-        (Color(hex: 0xEA580C), .white), (Color(hex: 0xFDE68A), Color(hex: 0x1C1917)),
-        (Color(hex: 0x7C2D12), .white), (Color(hex: 0xFED7AA), Color(hex: 0x7C2D12)),
-    ]
+    static let cardCount = 3
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var mode: Mode = .shop
     @State private var openOnly = true
     @State private var budget = 0
@@ -28,9 +25,10 @@ struct SpinView: View {
     @State private var menus: [SpinMenu] = []
     @State private var skip: Set<String> = []
     @State private var slots: [Slot] = []
-    @State private var rotation: Double = 0
-    @State private var spinning = false
-    @State private var winner: Slot?
+    @State private var flipped: Set<Int> = []
+    @State private var picked: Int?
+    @State private var shakeCount = 0
+    @State private var loaded = false
     @State private var error: String?
 
     var body: some View {
@@ -45,27 +43,33 @@ struct SpinView: View {
 
                 ErrorBanner(message: error)
 
-                if slots.isEmpty {
+                if loaded && slots.isEmpty {
                     ContentUnavailableView("ไม่มีตัวเลือกที่ตรงเงื่อนไข", systemImage: "fork.knife", description: Text("ลองปิด \"เปิดอยู่เท่านั้น\" หรือเพิ่มงบ"))
                 } else {
-                    wheel
-                    Button(spinning ? "กำลังหมุน…" : "หมุนเลย") { spin() }
+                    hint
+                    cards
+                    if picked == nil {
+                        Button { reveal(nil) } label: {
+                            Label("เปิดการ์ดให้เลย", systemImage: "sparkles")
+                        }
                         .buttonStyle(PrimaryButtonStyle())
-                        .disabled(spinning)
+                        .disabled(slots.isEmpty)
+                    }
                 }
 
-                if let w = winner, !spinning { result(w) }
+                if let i = picked, slots.indices.contains(i) { result(slots[i]) }
             }
             .padding()
         }
         .background(Theme.bgSoft)
-        .navigationTitle("วงล้อสุ่มกิน")
+        .navigationTitle("สุ่มกิน")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
-        .onChange(of: mode) { _, _ in reset() }
-        .onChange(of: openOnly) { _, _ in reset() }
-        .onChange(of: budget) { _, _ in reset() }
-        .onChange(of: method) { _, _ in reset() }
+        .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { _ in shake() }
+        .onChange(of: mode) { _, _ in deal() }
+        .onChange(of: openOnly) { _, _ in deal() }
+        .onChange(of: budget) { _, _ in deal() }
+        .onChange(of: method) { _, _ in deal() }
     }
 
     private var filters: some View {
@@ -89,63 +93,60 @@ struct SpinView: View {
         .card()
     }
 
-    private var wheel: some View {
-        let count = slots.count
-        let slice = 360.0 / Double(count)
-        return ZStack {
-            ZStack {
-                ForEach(Array(slots.enumerated()), id: \.offset) { i, s in
-                    let c = Self.colors[i % Self.colors.count]
-                    WedgeShape(start: Double(i) * slice, end: Double(i + 1) * slice)
-                        .fill(c.0)
-                    Text(s.title)
-                        .font(.kCaption.bold())
-                        .foregroundStyle(c.1)
-                        .lineLimit(1)
-                        .frame(width: 100, alignment: .trailing)
-                        .offset(x: 62)
-                        .rotationEffect(.degrees(Double(i) * slice + slice / 2 - 90))
-                }
-                Circle().stroke(Color.white, lineWidth: 4)
-                Circle().fill(Color.white).frame(width: 46).shadow(radius: 2)
-                Image("Logo").resizable().scaledToFit().frame(width: 34)
-            }
-            .rotationEffect(.degrees(rotation))
-            // ตัวชี้ด้านบน
-            Image(systemName: "arrowtriangle.down.fill")
-                .font(.system(size: 30))
-                .foregroundStyle(Theme.heroBg)
-                .offset(y: -150)
+    private var hint: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "iphone.radiowaves.left.and.right")
+                .foregroundStyle(Theme.brand)
+            Text(picked == nil ? "เขย่าเครื่อง หรือแตะการ์ดใบไหนก็ได้" : "แตะใบอื่นเพื่อดูตัวเลือกเพิ่ม")
+                .font(.kSubheadline)
+                .foregroundStyle(Theme.muted)
         }
-        .frame(width: 290, height: 310)
-        .accessibilityElement()
-        .accessibilityLabel("วงล้อ \(count) ช่อง")
+        .frame(maxWidth: .infinity)
+    }
+
+    private var cards: some View {
+        HStack(spacing: 12) {
+            ForEach(Array(slots.enumerated()), id: \.element.id) { i, s in
+                FlipCard(slot: s, index: i, angle: flipped.contains(i) ? 180 : 0, reduceMotion: reduceMotion,
+                         dimmed: picked != nil && picked != i && !flipped.contains(i))
+                    .onTapGesture { reveal(i) }
+                    .phaseAnimator([0.0, -5, 5, -3, 0], trigger: shakeCount) { content, deg in
+                        content.rotationEffect(.degrees(reduceMotion ? 0 : deg))
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(flipped.contains(i) ? "\(s.title) \(s.subtitle)" : "การ์ดใบที่ \(i + 1) คว่ำอยู่")
+                    .accessibilityHint(flipped.contains(i) ? "" : "แตะสองครั้งเพื่อเปิด")
+                    .accessibilityAddTraits(.isButton)
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func result(_ w: Slot) -> some View {
         VStack(spacing: 10) {
             Text("ได้แล้ว!").font(.kSubheadline).foregroundStyle(Theme.muted)
-            Text(w.title).font(.kTitle2.bold()).multilineTextAlignment(.center)
-            if !w.subtitle.isEmpty { Text(w.subtitle).foregroundStyle(Theme.muted) }
+            Text(w.title).font(.kTitle2.bold()).multilineTextAlignment(.center).foregroundStyle(Theme.ink)
+            if !w.subtitle.isEmpty { Text(w.subtitle).font(.kCallout).foregroundStyle(Theme.muted) }
             NavigationLink(value: Route.shop(w.shopId)) {
                 Text("ไปที่ร้าน").frame(maxWidth: .infinity)
             }
             .buttonStyle(PrimaryButtonStyle())
             HStack {
-                Button("หมุนอีกครั้ง") { spin() }
+                Button("สับการ์ดใหม่") { deal() }
                 Spacer()
                 Button("ไม่เอาอันนี้") {
                     skip.insert(w.id)
-                    reset()
+                    deal()
                 }
             }
             .font(.kSubheadline)
         }
         .card()
+        .transition(.move(edge: .bottom).combined(with: .opacity))
         .accessibilityElement(children: .contain)
     }
 
-    // MARK: - ตรรกะ (ตาม shared/spin.ts)
+    // MARK: - ตรรกะ (ตัวกรองตาม shared/spin.ts)
 
     private func shopPasses(_ s: ShopSummary) -> Bool {
         (!openOnly || s.isOpen) && (method == "all" || s.methods.has(method))
@@ -157,41 +158,45 @@ struct SpinView: View {
             let cheap = budget > 0 ? Set(menus.filter { $0.price <= budget }.map(\.shopId)) : nil
             return shops
                 .filter { !skip.contains($0.id) && shopPasses($0) && (cheap?.contains($0.id) ?? true) }
-                .map { Slot(id: $0.id, title: $0.name, subtitle: $0.cuisine ?? "", shopId: $0.id) }
+                .map { Slot(id: $0.id, title: $0.name.replacingOccurrences(of: " [ตัวอย่าง]", with: ""),
+                            subtitle: $0.cuisine ?? "", shopId: $0.id, imageUrl: $0.imageUrl) }
         case .menu:
             let ok = Set(shops.filter(shopPasses).map(\.id))
             return menus
                 .filter { !skip.contains($0.id) && ok.contains($0.shopId) && (budget == 0 || $0.price <= budget) }
-                .map { Slot(id: $0.id, title: $0.name, subtitle: "\($0.shopName) · \(baht($0.price))", shopId: $0.shopId) }
+                .map { Slot(id: $0.id, title: $0.name,
+                            subtitle: "\($0.shopName.replacingOccurrences(of: " [ตัวอย่าง]", with: "")) · \(baht($0.price))",
+                            shopId: $0.shopId, imageUrl: $0.imageUrl) }
         }
     }
 
-    private func reset() {
-        winner = nil
-        slots = Array(candidates().shuffled().prefix(Self.maxSlots))
+    /// แจกการ์ดใหม่ 3 ใบ (คว่ำทั้งหมด)
+    private func deal() {
+        withAnimation(.easeInOut(duration: 0.25)) {
+            picked = nil
+            flipped = []
+            slots = Array(candidates().shuffled().prefix(Self.cardCount))
+        }
     }
 
-    private func spin() {
-        guard !slots.isEmpty, !spinning else { return }
-        winner = nil
-        let index = Int.random(in: 0..<slots.count)
-        let slice = 360.0 / Double(slots.count)
-        let jitter = Double.random(in: -1...1) * slice * 0.35
-        // ตัวชี้อยู่ด้านบน (0°): หมุนให้กลางช่องที่ชนะมาอยู่ใต้ตัวชี้
-        let want = ((-(Double(index) + 0.5) * slice + jitter).truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
-        let now = (rotation.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
-        var delta = want - now
-        if delta < 0 { delta += 360 }
-        spinning = true
-        withAnimation(.timingCurve(0.12, 0.8, 0.2, 1, duration: 4.2)) {
-            rotation += 5 * 360 + delta
+    /// เขย่า: การ์ดสั่นแล้วเปิดใบที่สุ่มได้
+    private func shake() {
+        guard !slots.isEmpty else { return }
+        if picked != nil { deal() }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        shakeCount += 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { reveal(nil) }
+    }
+
+    /// เปิดการ์ด (nil = สุ่มเลือกใบที่ยังคว่ำ)
+    private func reveal(_ index: Int?) {
+        let closed = slots.indices.filter { !flipped.contains($0) }
+        guard let i = index ?? closed.randomElement(), slots.indices.contains(i), !flipped.contains(i) else { return }
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.6, dampingFraction: 0.75)) {
+            flipped.insert(i)
+            picked = i
         }
-        let picked = slots[index]
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4.3) {
-            spinning = false
-            winner = picked
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-        }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
     }
 
     private func load() async {
@@ -201,24 +206,93 @@ struct SpinView: View {
             shops = try await s.shops
             menus = try await m.items
             error = nil
-            reset()
+            deal()
         } catch {
             self.error = error.localizedDescription
         }
+        loaded = true
     }
 }
 
-/// ชิ้นวงล้อ: มุม 0° = 12 นาฬิกา เรียงตามเข็มนาฬิกา
-struct WedgeShape: Shape {
-    let start: Double
-    let end: Double
-    func path(in rect: CGRect) -> Path {
-        let c = CGPoint(x: rect.midX, y: rect.midY)
-        let r = min(rect.width, rect.height) / 2
-        var p = Path()
-        p.move(to: c)
-        p.addArc(center: c, radius: r, startAngle: .degrees(start - 90), endAngle: .degrees(end - 90), clockwise: false)
-        p.closeSubpath()
-        return p
+/// การ์ดหนึ่งใบ: มุม 0 = ด้านหลัง (คว่ำ), 180 = ด้านหน้า
+struct FlipCard: View, Animatable {
+    let slot: SpinView.Slot
+    let index: Int
+    var angle: Double
+    let reduceMotion: Bool
+    let dimmed: Bool
+
+    var animatableData: Double {
+        get { angle }
+        set { angle = newValue }
+    }
+
+    var body: some View {
+        ZStack {
+            if angle < 90 { back } else { front.rotation3DEffect(.degrees(reduceMotion ? 0 : 180), axis: (0, 1, 0)) }
+        }
+        .aspectRatio(0.68, contentMode: .fit)
+        .frame(maxWidth: .infinity)
+        .rotation3DEffect(.degrees(reduceMotion ? 0 : angle), axis: (0, 1, 0), perspective: 0.5)
+        .opacity(dimmed ? 0.55 : 1)
+        .shadow(color: .black.opacity(0.12), radius: 10, x: 0, y: 6)
+    }
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 16, style: .continuous) }
+
+    private var back: some View {
+        ZStack {
+            shape.fill(LinearGradient(colors: [Theme.brand, Color(hex: 0x9A3412)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            shape.inset(by: 6).stroke(.white.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+            VStack(spacing: 6) {
+                Image(systemName: "questionmark")
+                    .font(.system(size: 34, weight: .bold))
+                Text("ใบที่ \(index + 1)").font(.kCaption)
+            }
+            .foregroundStyle(.white)
+        }
+    }
+
+    private var front: some View {
+        VStack(spacing: 0) {
+            RemoteImage(path: slot.imageUrl)
+                .frame(maxWidth: .infinity)
+                .frame(height: 70)
+                .clipped()
+            VStack(spacing: 4) {
+                Text(slot.title)
+                    .font(.kCallout.bold())
+                    .foregroundStyle(Theme.ink)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.8)
+                if !slot.subtitle.isEmpty {
+                    Text(slot.subtitle)
+                        .font(.kCaption2)
+                        .foregroundStyle(Theme.muted)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                }
+            }
+            .padding(8)
+            .frame(maxHeight: .infinity)
+        }
+        .background(Theme.surface)
+        .clipShape(shape)
+        .overlay(shape.stroke(Theme.brand, lineWidth: 2))
+    }
+}
+
+extension Notification.Name {
+    static let deviceDidShake = Notification.Name("ktn.deviceDidShake")
+}
+
+/// ส่งสัญญาณเมื่อเขย่าเครื่อง (SwiftUI ไม่มีตัวจับเขย่าให้ตรงๆ)
+extension UIWindow {
+    open override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
+        if motion == .motionShake {
+            NotificationCenter.default.post(name: .deviceDidShake, object: nil)
+        }
+        super.motionEnded(motion, with: event)
     }
 }
