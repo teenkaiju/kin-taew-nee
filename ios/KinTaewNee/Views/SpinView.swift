@@ -29,6 +29,8 @@ struct SpinView: View {
     @State private var picked: Int?
     @State private var shakeCount = 0
     @State private var loaded = false
+    @State private var visible = false
+    @State private var revealing = false
     @State private var error: String?
 
     var body: some View {
@@ -44,7 +46,21 @@ struct SpinView: View {
                 ErrorBanner(message: error)
 
                 if loaded && slots.isEmpty {
-                    ContentUnavailableView("ไม่มีตัวเลือกที่ตรงเงื่อนไข", systemImage: "fork.knife", description: Text("ลองปิด \"เปิดอยู่เท่านั้น\" หรือเพิ่มงบ"))
+                    if skip.isEmpty {
+                        ContentUnavailableView("ไม่มีตัวเลือกที่ตรงเงื่อนไข", systemImage: "fork.knife", description: Text("ลองปิด \"เปิดอยู่เท่านั้น\" หรือเพิ่มงบ"))
+                    } else {
+                        ContentUnavailableView {
+                            Label("ข้ามครบทุกตัวเลือกแล้ว", systemImage: "rectangle.stack")
+                        } description: {
+                            Text("ล้างรายการที่ข้ามไว้เพื่อสุ่มใหม่")
+                        } actions: {
+                            Button("ล้างที่ข้ามไว้") {
+                                skip = []
+                                deal()
+                            }
+                            .tint(Theme.brand)
+                        }
+                    }
                 } else {
                     hint
                     cards
@@ -64,9 +80,14 @@ struct SpinView: View {
         .background(Theme.bgSoft)
         .navigationTitle("สุ่มกิน")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
+        .task { if !loaded { await load() } }
+        .onAppear { visible = true }
+        .onDisappear { visible = false }
         .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { _ in shake() }
-        .onChange(of: mode) { _, _ in deal() }
+        .onChange(of: mode) { _, _ in
+            skip = []
+            deal()
+        }
         .onChange(of: openOnly) { _, _ in deal() }
         .onChange(of: budget) { _, _ in deal() }
         .onChange(of: method) { _, _ in deal() }
@@ -117,6 +138,7 @@ struct SpinView: View {
                     .accessibilityLabel(flipped.contains(i) ? "\(s.title) \(s.subtitle)" : "การ์ดใบที่ \(i + 1) คว่ำอยู่")
                     .accessibilityHint(flipped.contains(i) ? "" : "แตะสองครั้งเพื่อเปิด")
                     .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { reveal(i) }
             }
         }
         .frame(maxWidth: .infinity)
@@ -140,6 +162,7 @@ struct SpinView: View {
                 }
             }
             .font(.kSubheadline)
+            .tint(Theme.brand)
         }
         .card()
         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -181,11 +204,15 @@ struct SpinView: View {
 
     /// เขย่า: การ์ดสั่นแล้วเปิดใบที่สุ่มได้
     private func shake() {
-        guard !slots.isEmpty else { return }
+        guard visible, !revealing, !slots.isEmpty else { return }
+        revealing = true
         if picked != nil { deal() }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         shakeCount += 1
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { reveal(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            revealing = false
+            reveal(nil)
+        }
     }
 
     /// เปิดการ์ด (nil = สุ่มเลือกใบที่ยังคว่ำ)
@@ -221,6 +248,7 @@ struct FlipCard: View, Animatable {
     var angle: Double
     let reduceMotion: Bool
     let dimmed: Bool
+    @Environment(\.colorScheme) private var scheme
 
     var animatableData: Double {
         get { angle }
@@ -235,14 +263,14 @@ struct FlipCard: View, Animatable {
         .frame(maxWidth: .infinity)
         .rotation3DEffect(.degrees(reduceMotion ? 0 : angle), axis: (0, 1, 0), perspective: 0.5)
         .opacity(dimmed ? 0.55 : 1)
-        .shadow(color: .black.opacity(0.12), radius: 10, x: 0, y: 6)
+        .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.12), radius: 10, x: 0, y: 6)
     }
 
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 16, style: .continuous) }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.radius, style: .continuous) }
 
     private var back: some View {
         ZStack {
-            shape.fill(LinearGradient(colors: [Theme.brand, Color(hex: 0x9A3412)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            shape.fill(LinearGradient(colors: [Theme.brand, Theme.brandDeep], startPoint: .topLeading, endPoint: .bottomTrailing))
             shape.inset(by: 6).stroke(.white.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
             VStack(spacing: 6) {
                 Image(systemName: "questionmark")

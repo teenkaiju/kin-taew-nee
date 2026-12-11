@@ -8,6 +8,8 @@ enum Theme {
     static let brandDark = Color(light: 0x9A3412, dark: 0xFDBA74)
     static let brandTint = Color(light: 0xFFEDE3, dark: 0x3A2218)
     static let amber = Color(hex: 0xFBBF24)
+    /// ส้มเข้ม ใช้กับพื้นหลังที่มีตัวหนังสือขาว (ไม่เปลี่ยนตามโหมด)
+    static let brandDeep = Color(hex: 0x9A3412)
     static let heroBg = Color(hex: 0x1C1917)
     static let heroText = Color(hex: 0xFAFAF9)
     /// ตัวหนังสือหลัก / รอง

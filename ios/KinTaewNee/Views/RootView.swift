@@ -13,7 +13,7 @@ struct RootView: View {
                 .tabItem { Label("หน้าแรก", systemImage: "house") }
                 .tag(0)
             NavigationStack { SpinView().appDestinations() }
-                .tabItem { Label("วงล้อ", systemImage: "circle.grid.cross") }
+                .tabItem { Label("สุ่มกิน", systemImage: "rectangle.on.rectangle.angled") }
                 .tag(1)
             NavigationStack { OrdersListView().appDestinations() }
                 .tabItem { Label("ออเดอร์", systemImage: "receipt") }
