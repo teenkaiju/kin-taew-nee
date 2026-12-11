@@ -79,60 +79,62 @@ export default function RefundBlock({
 
   if (refund.status === "awaiting_info")
     return (
-      <form className="stack refund-form" onSubmit={submit}>
-        <div className="refund-hero">
-          <span className="ic">
-            <Icon name="x" size={30} />
-          </span>
-          <h2>{refund.reason}</h2>
-          <span className="muted">{t("คุณจะได้เงินคืน {0}", { 0: baht(refund.amount) })}</span>
-          <span className="small muted">{t("ร้านต้องโอนคืนภายใน 24 ชม. หลังได้ข้อมูล")}</span>
-        </div>
-        <h2 style={{ fontSize: 16 }}>{t("รับเงินคืนทางไหน")}</h2>
-        <div role="radiogroup" aria-label={t("ช่องทางรับเงินคืน")} className="stack" style={{ gap: 8 }}>
-          {(["promptpay", "bank"] as const).map((ch) => (
-            <label key={ch} className={`radio-card${channel === ch ? " on" : ""}`}>
-              <input type="radio" name="refund-channel" checked={channel === ch} onChange={() => setChannel(ch)} />
-              <span className="stack" style={{ gap: 0, flex: 1 }}>
-                <span style={{ fontSize: 15 }}>{ch === "promptpay" ? t("พร้อมเพย์") : t("บัญชีธนาคาร")}</span>
-                {ch === "promptpay" && <span className="small muted">{t("เบอร์โทรหรือเลขบัตรประชาชน")}</span>}
-              </span>
+      <>
+        <form id={`refund-form-${orderId}`} className="stack refund-form" onSubmit={submit}>
+          <div className="refund-hero">
+            <span className="ic">
+              <Icon name="x" size={30} />
+            </span>
+            <h2>{refund.reason}</h2>
+            <span className="muted">{t("คุณจะได้เงินคืน {0}", { 0: baht(refund.amount) })}</span>
+            <span className="small muted">{t("ร้านต้องโอนคืนภายใน 24 ชม. หลังได้ข้อมูล")}</span>
+          </div>
+          <h2 style={{ fontSize: 16 }}>{t("รับเงินคืนทางไหน")}</h2>
+          <div role="radiogroup" aria-label={t("ช่องทางรับเงินคืน")} className="stack" style={{ gap: 8 }}>
+            {(["promptpay", "bank"] as const).map((ch) => (
+              <label key={ch} className={`radio-card${channel === ch ? " on" : ""}`}>
+                <input type="radio" name="refund-channel" checked={channel === ch} onChange={() => setChannel(ch)} />
+                <span className="stack" style={{ gap: 0, flex: 1 }}>
+                  <span style={{ fontSize: 15 }}>{ch === "promptpay" ? t("พร้อมเพย์") : t("บัญชีธนาคาร")}</span>
+                  {ch === "promptpay" && <span className="small muted">{t("เบอร์โทรหรือเลขบัตรประชาชน")}</span>}
+                </span>
+              </label>
+            ))}
+          </div>
+          {channel === "bank" && (
+            <label className="field">
+              {t("ธนาคาร")}
+              <select className="input" value={bank} onChange={(e) => setBank(e.target.value)}>
+                {BANKS.map((b) => (
+                  <option key={b} value={b}>
+                    {t(b)}
+                  </option>
+                ))}
+              </select>
             </label>
-          ))}
-        </div>
-        {channel === "bank" && (
+          )}
           <label className="field">
-            {t("ธนาคาร")}
-            <select className="input" value={bank} onChange={(e) => setBank(e.target.value)}>
-              {BANKS.map((b) => (
-                <option key={b} value={b}>
-                  {t(b)}
-                </option>
-              ))}
-            </select>
+            {channel === "promptpay" ? t("เบอร์โทรหรือเลขบัตรที่ผูกพร้อมเพย์") : t("เลขบัญชี")}
+            <input
+              className="input"
+              required
+              inputMode="numeric"
+              placeholder={channel === "promptpay" ? "08x-xxx-xxxx" : undefined}
+              value={accountNo}
+              onChange={(e) => setAccountNo(e.target.value)}
+            />
+            <span className="small muted">{t("เข้ารหัสไว้ และลบเมื่อได้รับเงินแล้ว")}</span>
           </label>
-        )}
-        <label className="field">
-          {channel === "promptpay" ? t("เบอร์โทรหรือเลขบัตรที่ผูกพร้อมเพย์") : t("เลขบัญชี")}
-          <input
-            className="input"
-            required
-            inputMode="numeric"
-            placeholder={channel === "promptpay" ? "08x-xxx-xxxx" : undefined}
-            value={accountNo}
-            onChange={(e) => setAccountNo(e.target.value)}
-          />
-          <span className="small muted">{t("เข้ารหัสไว้ และลบเมื่อได้รับเงินแล้ว")}</span>
-        </label>
-        <label className="field">
-          {t("ชื่อบัญชี")}
-          <input className="input" required value={accountName} onChange={(e) => setAccountName(e.target.value)} placeholder={t("ชื่อ-นามสกุล ตามบัญชี")} />
-        </label>
-        <Note icon="lock">{t("ร้านเห็นข้อมูลนี้เฉพาะตอนโอนคืนออเดอร์นี้ และระบบลบทิ้งเมื่อปิดเรื่อง")}</Note>
-        <ErrorBox message={error} />
+          <label className="field">
+            {t("ชื่อบัญชี")}
+            <input className="input" required value={accountName} onChange={(e) => setAccountName(e.target.value)} placeholder={t("ชื่อ-นามสกุล ตามบัญชี")} />
+          </label>
+          <Note icon="lock">{t("ร้านเห็นข้อมูลนี้เฉพาะตอนโอนคืนออเดอร์นี้ และระบบลบทิ้งเมื่อปิดเรื่อง")}</Note>
+          <ErrorBox message={error} />
+        </form>
         {children}
         <div className="bottom-bar">
-          <button className="btn primary block lg" disabled={busy}>
+          <button type="submit" form={`refund-form-${orderId}`} className="btn primary block lg" disabled={busy}>
             {t("ส่งให้ร้านโอนคืน")}
           </button>
           {shopId && (
@@ -141,7 +143,7 @@ export default function RefundBlock({
             </Link>
           )}
         </div>
-      </form>
+      </>
     );
 
   if (refund.status === "awaiting_transfer")

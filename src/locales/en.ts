@@ -1773,4 +1773,9 @@ export const EN: Record<string, string> = {
   ไปใส่โค้ดในตะกร้า: "Enter a code in your cart",
   "ลดหลังคิดโปรอื่นแล้ว ส่วนลดเป็นของร้าน": "Applied after other promotions. The shop pays for the discount",
   "คัดลอกโค้ด {0}": "Copy code {0}",
+  ไอคอนกินแถวนี้: "Kin Taew Nee icon",
+  สรุปข้อกำหนด: "Terms summary",
+  "ปุ่มกดได้เมื่อติ๊กครบ 2 ช่องแรก": "The button works once the first 2 boxes are ticked",
+  "ถ้าคิดว่าเป็นความผิดพลาด ส่งอีเมลหาผู้ดูแลได้ ทุกข้อความมีคนอ่าน": "If you think this is a mistake, email the admin. Every message is read",
+  ส่งอีเมลหาผู้ดูแล: "Email the admin",
 };
