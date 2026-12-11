@@ -81,6 +81,7 @@ struct SpinView: View {
         .navigationTitle("สุ่มกิน")
         .navigationBarTitleDisplayMode(.inline)
         .task { if !loaded { await load() } }
+        .onReceive(NotificationCenter.default.publisher(for: Safety.blocksChanged)) { _ in Task { await load() } }
         .onAppear { visible = true }
         .onDisappear { visible = false }
         .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { _ in shake() }

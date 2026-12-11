@@ -7,23 +7,16 @@ enum Safety {
 
     static func block(shopId: String) async throws {
         let _: EmptyResponse = try await APIClient.shared.post("/shops/\(shopId)/block")
+        NotificationCenter.default.post(name: blocksChanged, object: nil)
     }
 
     static func unblock(shopId: String) async throws {
         try await APIClient.shared.delete("/shops/\(shopId)/block")
+        NotificationCenter.default.post(name: blocksChanged, object: nil)
     }
 
-    /// ข้อความไทยสำหรับเหตุที่ลบบัญชีไม่ได้ (409 จาก DELETE /account)
-    static func deleteBlockedText(_ error: Error) -> String {
-        switch (error as? APIError)?.code {
-        case "has_shop": return "บัญชีนี้เป็นเจ้าของร้าน ปิดหรือโอนร้านก่อนจึงลบบัญชีได้"
-        case "is_staff": return "บัญชีนี้เป็นพนักงานร้าน ให้เจ้าของร้านเอาออกก่อนจึงลบบัญชีได้"
-        case "open_orders": return "ยังมีออเดอร์ที่ไม่จบ รอให้เสร็จหรือยกเลิกก่อนจึงลบบัญชีได้"
-        case "open_refund": return "ยังมีเรื่องคืนเงินที่ค้างอยู่ รอให้จบก่อนจึงลบบัญชีได้"
-        case "is_admin": return "บัญชีผู้ดูแลลบจากแอปไม่ได้"
-        default: return error.localizedDescription
-        }
-    }
+    /// ร้านที่บล็อกเปลี่ยน → หน้าแรกและสุ่มโหลดใหม่
+    static let blocksChanged = Notification.Name("ktn.blocksChanged")
 }
 
 /// แจ้งข้อความแชทที่ไม่เหมาะสม (POST /orders/:id/report) ผู้ดูแลจะตรวจ
@@ -55,12 +48,16 @@ struct ReportChatView: View {
                         .lineLimit(2...5)
                 }
                 Section {
-                    Text("ผู้ดูแลจะตรวจภายใน 24 ชั่วโมง และจัดการกับร้านที่ทำผิดกฎ ถ้าไม่อยากคุยกับร้านนี้อีก บล็อกร้านได้ทันที")
+                    Text("ผู้ดูแลจะได้รับเรื่องและตรวจข้อความล่าสุดในแชทนี้ ถ้าไม่อยากคุยกับร้านนี้อีก บล็อกร้านได้ทันที")
                         .font(.kFootnote).foregroundStyle(Theme.muted)
                     if let onBlock {
-                        Button("บล็อกร้านนี้ด้วย", role: .destructive) {
-                            onBlock()
-                            dismiss()
+                        Button("ส่งเรื่องและบล็อกร้านนี้", role: .destructive) {
+                            Task {
+                                if await send(showDone: false) {
+                                    onBlock()
+                                    dismiss()
+                                }
+                            }
                         }
                     }
                 }
@@ -71,7 +68,7 @@ struct ReportChatView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("ยกเลิก") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(sending ? "กำลังส่ง…" : "ส่ง") { Task { await send() } }.disabled(sending)
+                    Button(sending ? "กำลังส่ง…" : "ส่ง") { Task { await send(showDone: true) } }.disabled(sending)
                 }
             }
             .alert("ส่งเรื่องแล้ว", isPresented: $sent) {
@@ -83,7 +80,8 @@ struct ReportChatView: View {
         .tint(Theme.brand)
     }
 
-    private func send() async {
+    @discardableResult
+    private func send(showDone: Bool) async -> Bool {
         sending = true
         defer { sending = false }
         let extra = detail.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -91,9 +89,11 @@ struct ReportChatView: View {
         do {
             let _: EmptyResponse = try await APIClient.shared.post("/orders/\(orderId)/report", json: ["reason": text, "message_id": messageId])
             error = nil
-            sent = true
+            if showDone { sent = true }
+            return true
         } catch {
             self.error = error.localizedDescription
+            return false
         }
     }
 }
@@ -109,7 +109,7 @@ struct BlockedShopsView: View {
         List {
             if let error { ErrorBanner(message: error) }
             if loaded && ids.isEmpty {
-                ContentUnavailableView("ยังไม่ได้บล็อกร้านไหน", systemImage: "hand.raised", description: Text("บล็อกร้านได้จากแชทออเดอร์หรือหน้าร้าน ร้านที่บล็อกจะไม่แสดงและส่งข้อความหาคุณไม่ได้"))
+                ContentUnavailableView("ยังไม่ได้บล็อกร้านไหน", systemImage: "hand.raised", description: Text("บล็อกร้านได้จากแชทออเดอร์หรือหน้าร้าน ร้านที่บล็อกจะไม่แสดงในหน้าแรกกับการสุ่ม และส่งข้อความหาคุณไม่ได้"))
             }
             ForEach(ids, id: \.self) { id in
                 HStack {
@@ -169,7 +169,7 @@ struct SupportView: View {
             Section("เรื่องที่พบบ่อย") {
                 FAQ(q: "อยากยกเลิกออเดอร์", a: "เปิดออเดอร์แล้วกด ยกเลิก ได้ก่อนร้านเริ่มทำ ถ้าร้านรับแล้วให้แชทคุยกับร้าน")
                 FAQ(q: "จ่ายแล้วแต่ร้านยังไม่ยืนยัน", a: "แนบสลิปในหน้าออเดอร์ ร้านจะตรวจและยืนยัน ถ้าเกิน 15 นาทีให้แชทหาร้าน")
-                FAQ(q: "เจอข้อความไม่เหมาะสมจากร้าน", a: "ในแชทกดเมนู ... แล้วเลือก แจ้งข้อความ หรือ บล็อกร้าน")
+                FAQ(q: "เจอข้อความไม่เหมาะสมจากร้าน", a: "ในแชทกดปุ่ม ... มุมขวาบน แล้วเลือก แจ้งข้อความไม่เหมาะสม หรือ บล็อกร้านนี้")
                 FAQ(q: "อยากลบบัญชี", a: "ไปที่ บัญชี แล้วกด ลบบัญชี ด้านล่างสุด")
             }
             Section("เอกสาร") {

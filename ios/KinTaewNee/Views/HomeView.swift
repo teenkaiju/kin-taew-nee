@@ -49,6 +49,7 @@ struct HomeView: View {
         .toolbar(.hidden, for: .navigationBar)
         .refreshable { await load() }
         .task(id: session.user?.isDemo) { await load() }
+        .onReceive(NotificationCenter.default.publisher(for: Safety.blocksChanged)) { _ in Task { await load() } }
         .task(id: q) { await search() }
         .sheet(isPresented: $showLogin) { LoginView() }
     }

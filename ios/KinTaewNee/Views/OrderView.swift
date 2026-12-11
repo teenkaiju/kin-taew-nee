@@ -465,7 +465,7 @@ struct ChatView: View {
                     LazyVStack(spacing: 8) {
                         if let note { Text(note).font(.kFootnote).foregroundStyle(Theme.muted) }
                         if blocked {
-                            NoteBox(text: "คุณบล็อกร้านนี้แล้ว ร้านส่งข้อความหาคุณไม่ได้", tone: .info)
+                            NoteBox(text: "คุณบล็อกร้านนี้แล้ว ร้านส่งข้อความหาคุณไม่ได้ และข้อความเดิมจากร้านถูกซ่อน", tone: .info)
                         }
                         ForEach(messages) { m in
                             HStack {
@@ -526,7 +526,7 @@ struct ChatView: View {
             .confirmationDialog("บล็อก\(shopName)?", isPresented: $confirmBlock, titleVisibility: .visible) {
                 Button("บล็อกร้านนี้", role: .destructive) { Task { await setBlocked(true) } }
             } message: {
-                Text("ร้านจะส่งข้อความหาคุณไม่ได้ และจะไม่แสดงในหน้าแรกกับการสุ่ม ออเดอร์นี้ยังดูได้ตามปกติ เลิกบล็อกได้ที่ บัญชี")
+                Text("ร้านจะส่งข้อความหาคุณไม่ได้ ข้อความเดิมจากร้านจะถูกซ่อน และร้านจะไม่แสดงในหน้าแรกกับการสุ่ม ออเดอร์นี้ยังดูได้ตามปกติ เลิกบล็อกได้ที่ บัญชี")
             }
             .sheet(item: $reporting) { m in
                 ReportChatView(orderId: orderId, messageId: m.id, quoted: m.body, onBlock: blocked ? nil : { Task { await setBlocked(true) } })

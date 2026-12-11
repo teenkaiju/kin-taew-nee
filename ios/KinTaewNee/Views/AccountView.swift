@@ -57,7 +57,7 @@ struct AccountView: View {
                 .confirmationDialog("ลบบัญชีถาวร?", isPresented: $confirmDelete, titleVisibility: .visible) {
                     Button("ลบบัญชี", role: .destructive) { Task { await deleteAccount() } }
                 } message: {
-                    Text("ชื่อ อีเมล ร้านโปรด และการแจ้งเตือนจะถูกลบ เข้าสู่ระบบด้วย Google เดิมอีกครั้งจะได้บัญชีใหม่")
+                    Text("ชื่อ อีเมล ร้านโปรด การแจ้งเตือน แชท เบอร์โทร และจุดส่งในออเดอร์เก่าจะถูกลบ ออเดอร์ที่ยังไม่จ่ายจะถูกยกเลิก เข้าสู่ระบบด้วย Google หรือ Apple เดิมอีกครั้งจะได้บัญชีใหม่")
                 }
                 .confirmationDialog("ออกจากระบบ?", isPresented: $confirmLogout, titleVisibility: .visible) {
                     Button("ออกจากระบบ", role: .destructive) {
@@ -99,7 +99,7 @@ struct AccountView: View {
             deleteError = nil
             deleted = true
         } catch {
-            deleteError = Safety.deleteBlockedText(error)
+            deleteError = error.localizedDescription
         }
     }
 }

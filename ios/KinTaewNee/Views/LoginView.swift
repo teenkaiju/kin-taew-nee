@@ -1,5 +1,6 @@
 import AuthenticationServices
 import CryptoKit
+import Security
 import SwiftUI
 
 /// เข้าสู่ระบบ: Google (ต้องตั้ง Client ID ของ iOS ก่อน) · Apple (เมื่อเซิร์ฟเวอร์เปิด + มีความสามารถ Sign in with Apple ในโปรเจกต์) · LINE ยังไม่เปิด · บัญชีทดลอง
@@ -127,9 +128,11 @@ struct LoginView: View {
 /// nonce สำหรับ Sign in with Apple: ส่งค่า sha256 (hex ตัวเล็ก) ให้ Apple และค่าดิบให้เซิร์ฟเวอร์
 enum AppleNonce {
     static func random(_ length: Int = 32) -> String {
-        let chars = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._")
+        let chars = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-._")
         var bytes = [UInt8](repeating: 0, count: length)
-        _ = SecRandomCopyBytes(kSecRandomDefault, length, &bytes)
+        if SecRandomCopyBytes(kSecRandomDefault, length, &bytes) != errSecSuccess {
+            bytes = (0..<length).map { _ in UInt8.random(in: 0...255) }
+        }
         return String(bytes.map { chars[Int($0) % chars.count] })
     }
 
