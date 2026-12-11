@@ -587,9 +587,11 @@ shop.post("/orders/:id/reject", async (c) => {
       )
     );
   }
-  await c.env.DB.batch(stmts);
+  const res = await c.env.DB.batch(stmts);
   tellCustomer(c, f.o, "rejected", reason);
-  if (notPaid) c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("payment_not_received", f.o.code), { shopId: f.s.id }));
+  // แจ้งแอดมินเฉพาะตอนเปิดเรื่องใหม่จริง (INSERT OR IGNORE ไม่เพิ่มแถว = มีเรื่องอยู่แล้ว)
+  if (notPaid && (res[1]?.meta?.changes ?? 0) > 0)
+    c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("payment_not_received", f.o.code), { shopId: f.s.id }));
   return c.json({ ok: true });
 });
 
@@ -610,8 +612,10 @@ shop.post("/orders/:id/not-paid", async (c) => {
   if ((f.s as any).false_reports < 3) {
     stmts.push(c.env.DB.prepare("UPDATE users SET verify_mode = 1, clean_orders_since_flag = 0 WHERE id = ?").bind(f.o.customer_id));
   }
-  await c.env.DB.batch(stmts);
-  c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("payment_not_received", f.o.code), { shopId: f.s.id }));
+  const res = await c.env.DB.batch(stmts);
+  // กดซ้ำ = เรื่องเดิม ไม่แจ้งแอดมินอีก
+  if ((res[0]?.meta?.changes ?? 0) > 0)
+    c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("payment_not_received", f.o.code), { shopId: f.s.id }));
   return c.json({ ok: true });
 });
 

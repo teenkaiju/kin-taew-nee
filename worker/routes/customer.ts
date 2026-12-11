@@ -743,13 +743,15 @@ customer.post("/orders/:id/refund-not-received", requireUser, async (c) => {
   const body = await c.req.json<{ note?: unknown }>().catch(() => ({}) as { note?: unknown });
   const note = typeof body.note === "string" ? body.note.trim().slice(0, 500) || null : null;
   const t = now();
-  await c.env.DB.batch([
+  const res = await c.env.DB.batch([
     c.env.DB.prepare("UPDATE refunds SET status = 'disputed', updated_at = ? WHERE id = ?").bind(t, r.id),
     c.env.DB.prepare(
       "INSERT OR IGNORE INTO disputes (id, kind, order_id, shop_id, customer_id, note, created_at) VALUES (?, 'refund_not_received', ?, ?, ?, ?, ?)"
     ).bind(newId(), r.order_id, order.shop_id, order.customer_id, note, t),
   ]);
-  c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("refund_not_received", order.code), { shopId: order.shop_id }));
+  // กดซ้ำพร้อมกัน = เรื่องเดิม ไม่แจ้งแอดมินอีก
+  if ((res[1]?.meta?.changes ?? 0) > 0)
+    c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("refund_not_received", order.code), { shopId: order.shop_id }));
   return c.json({ ok: true });
 });
 
