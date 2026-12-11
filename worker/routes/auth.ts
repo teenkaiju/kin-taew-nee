@@ -10,6 +10,7 @@ const appUrl = (c: { env: AppEnv["Bindings"]; req: { url: string } }) => (c.env.
 auth.get("/config", (c) =>
   c.json({
     google: Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET),
+    line: Boolean(c.env.LINE_CHANNEL_ID && c.env.LINE_CHANNEL_SECRET),
     dev: c.env.DEV_LOGIN === "true",
     dev_code: Boolean(c.env.DEV_LOGIN_CODE),
   })
@@ -69,6 +70,73 @@ auth.get("/google/callback", async (c) => {
   if (!info.email || info.email_verified === false) return c.redirect("/login?error=email");
 
   const user = await upsertUser(c, info.email, info.name ?? "", info.picture ?? null);
+  if (user.suspended_at) return c.redirect("/login?error=suspended");
+  await createSession(c, user.id);
+  const next = parsed.next.startsWith("/") && !parsed.next.startsWith("//") ? parsed.next : "/";
+  return c.redirect(next);
+});
+
+// ---------- LINE Login (OIDC) ----------
+// ต้องตั้ง LINE_CHANNEL_ID + LINE_CHANNEL_SECRET (LINE Developers → LINE Login channel) และ callback = {APP_URL}/api/auth/line/callback
+auth.get("/line", (c) => {
+  if (!c.env.LINE_CHANNEL_ID || !c.env.LINE_CHANNEL_SECRET) return c.text("ยังไม่ได้ตั้งค่า LINE login", 503);
+  const state = crypto.randomUUID();
+  const nonce = crypto.randomUUID();
+  const next = c.req.query("next") || "/";
+  setCookie(c, "ktn_oauth", JSON.stringify({ state, nonce, next }), {
+    httpOnly: true,
+    secure: true,
+    sameSite: "Lax",
+    path: "/api/auth",
+    maxAge: 600,
+  });
+  const params = new URLSearchParams({
+    response_type: "code",
+    client_id: c.env.LINE_CHANNEL_ID,
+    redirect_uri: `${appUrl(c)}/api/auth/line/callback`,
+    state,
+    nonce,
+    scope: "openid profile email",
+  });
+  return c.redirect(`https://access.line.me/oauth2/v2.1/authorize?${params}`);
+});
+
+auth.get("/line/callback", async (c) => {
+  const saved = getCookie(c, "ktn_oauth");
+  deleteCookie(c, "ktn_oauth", { path: "/api/auth" });
+  let parsed: { state: string; nonce?: string; next: string } | null = null;
+  try {
+    parsed = saved ? JSON.parse(saved) : null;
+  } catch {}
+  const code = c.req.query("code");
+  if (!parsed || !parsed.nonce || !code || c.req.query("state") !== parsed.state) return c.redirect("/login?error=state");
+
+  const tokenRes = await fetch("https://api.line.me/oauth2/v2.1/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: `${appUrl(c)}/api/auth/line/callback`,
+      client_id: c.env.LINE_CHANNEL_ID!,
+      client_secret: c.env.LINE_CHANNEL_SECRET!,
+    }),
+  });
+  if (!tokenRes.ok) return c.redirect("/login?error=line_token");
+  const token = (await tokenRes.json()) as { id_token?: string };
+  if (!token.id_token) return c.redirect("/login?error=line_token");
+  // ให้ LINE ตรวจ id_token (ลายเซ็น อายุ client_id nonce) แทนการถอดเอง
+  const verifyRes = await fetch("https://api.line.me/oauth2/v2.1/verify", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ id_token: token.id_token, client_id: c.env.LINE_CHANNEL_ID!, nonce: parsed.nonce }),
+  });
+  if (!verifyRes.ok) return c.redirect("/login?error=line_token");
+  const info = (await verifyRes.json()) as { sub?: string; name?: string; picture?: string; email?: string };
+  if (!info.sub) return c.redirect("/login?error=line_token");
+  // บัญชี LINE ที่ไม่ให้สิทธิ์อีเมล ใช้ที่อยู่ภายในที่ส่งเมลไม่ได้ (.invalid) ผูกกับ LINE user id แทน
+  const email = info.email || `${info.sub}@line.invalid`;
+  const user = await upsertUser(c, email, info.name ?? "", info.picture ?? null);
   if (user.suspended_at) return c.redirect("/login?error=suspended");
   await createSession(c, user.id);
   const next = parsed.next.startsWith("/") && !parsed.next.startsWith("//") ? parsed.next : "/";

@@ -13,6 +13,9 @@ import { lineKey, readCart, writeCart } from "@/lib/cart.ts";
 import { navigate } from "@/app/router.tsx";
 import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@/lib/queue-text.ts";
+import { getTable, leaveTable } from "@/lib/table.ts";
+
+type Round = { id: string; code: string; status: string; total: number; created_at: number };
 
 type OrderData = {
   order: {
@@ -37,6 +40,7 @@ type OrderData = {
     has_slip: boolean;
     reject_reason: string | null;
     cancel_reason?: string | null;
+    table_session?: string | null;
     created_at: number;
     paid_at: number | null;
     pickup_at?: number | null;
@@ -56,6 +60,7 @@ type OrderData = {
   shop: { id: string; name: string; phone: string; promptpay_name: string };
   promptpay_hint: string;
   refund: CustomerRefund | null;
+  rounds?: Round[];
 };
 
 const TERMINAL = ["completed", "cancelled", "rejected"];
@@ -174,6 +179,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
             <span>{baht(order.total)}</span>
           </div>
         </div>
+        {order.method === "dinein" && (data.rounds?.length ?? 0) > 0 && <TableRounds data={data} />}
         <DisputeConsent orderId={order.id} />
         {order.status === "completed" && <ReviewBlock orderId={order.id} />}
         {(order.status === "completed" || order.status === "cancelled" || order.status === "rejected") && (
@@ -493,6 +499,57 @@ function ReviewBlock({ orderId }: { orderId: string }) {
       <button className="btn primary" disabled={!rating || busy} onClick={send}>
         {t("ส่งรีวิว")}
       </button>
+    </div>
+  );
+}
+
+/** กินที่ร้านเป็นรอบ: ทุกรอบของโต๊ะนี้ แต่ละรอบจ่ายแยก + ยอดรวมทั้งโต๊ะ · สั่งเพิ่ม / ออกจากโต๊ะ */
+function TableRounds({ data }: { data: OrderData }) {
+  const { order, shop } = data;
+  const rounds = data.rounds ?? [];
+  const seated = getTable(shop.id)?.sid === order.table_session;
+  const live = rounds.filter((r) => r.status !== "cancelled" && r.status !== "rejected");
+  const total = live.reduce((a, r) => a + r.total, 0);
+  const idx = rounds.findIndex((r) => r.id === order.id);
+  return (
+    <div className="card stack" style={{ gap: 8 }}>
+      <div className="row between">
+        <strong>{order.table_label ? t("โต๊ะ {0}", { 0: order.table_label }) : t("โต๊ะของคุณ")}</strong>
+        <span className="small muted">{t("รอบที่ {0} จาก {1}", { 0: idx + 1, 1: rounds.length })}</span>
+      </div>
+      {rounds.map((r, i) => (
+        <div key={r.id} className="row between small">
+          {r.id === order.id ? (
+            <strong>{t("รอบ {0} · #{1}", { 0: i + 1, 1: r.code })}</strong>
+          ) : (
+            <Link href={`/o/${r.id}`}>{t("รอบ {0} · #{1}", { 0: i + 1, 1: r.code })}</Link>
+          )}
+          <span className={r.status === "cancelled" || r.status === "rejected" ? "muted" : undefined}>
+            {STATUS_TH[r.status as keyof typeof STATUS_TH] ?? r.status} · {baht(r.total)}
+          </span>
+        </div>
+      ))}
+      <div className="row between" style={{ fontWeight: 600, borderTop: "1px solid var(--line-soft)", paddingTop: 6 }}>
+        <span>{t("รวมทั้งโต๊ะ")}</span>
+        <span>{baht(total)}</span>
+      </div>
+      <span className="small muted">{t("แต่ละรอบจ่ายแยกกัน")}</span>
+      {seated && (
+        <div className="row" style={{ gap: 8 }}>
+          <Link href={`/s/${shop.id}`} className="btn primary spacer">
+            {t("สั่งเพิ่ม")}
+          </Link>
+          <button
+            className="btn spacer"
+            onClick={() => {
+              leaveTable(shop.id);
+              navigate("/");
+            }}
+          >
+            {t("ออกจากโต๊ะ")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

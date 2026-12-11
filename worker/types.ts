@@ -10,6 +10,8 @@ export type Env = {
   DEV_LOGIN_CODE?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  LINE_CHANNEL_ID?: string;
+  LINE_CHANNEL_SECRET?: string;
   /** Web Push: กุญแจสาธารณะ (base64url) อยู่ใน vars, กุญแจลับ (JWK) เป็น secret */
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_JWK?: string;
@@ -94,6 +96,7 @@ export type Order = {
   delivery_note: string | null;
   distance_m: number | null;
   table_label: string | null;
+  table_session?: string | null;
   pickup_code: string | null;
   qr_payload: string;
   qr_expires_at: number;

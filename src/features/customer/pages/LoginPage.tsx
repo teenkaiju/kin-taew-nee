@@ -11,6 +11,7 @@ const ERRORS: Record<string, string> = translated({
   token: "เชื่อมต่อ Google ไม่สำเร็จ",
   userinfo: "อ่านข้อมูลบัญชี Google ไม่ได้",
   email: "บัญชี Google นี้ยังไม่ยืนยันอีเมล",
+  line_token: "เชื่อมต่อ LINE ไม่สำเร็จ",
   suspended: "บัญชีนี้ถูกระงับ ติดต่อผู้ดูแล",
 });
 
@@ -18,7 +19,7 @@ export default function LoginPage() {
   const { me, reload } = useSession();
   const params = new URLSearchParams(location.search);
   const next = params.get("next") || "/";
-  const [cfg, setCfg] = useState<{ google: boolean; dev: boolean; dev_code?: boolean } | null>(null);
+  const [cfg, setCfg] = useState<{ google: boolean; line?: boolean; dev: boolean; dev_code?: boolean } | null>(null);
   const [code, setCode] = useState("");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
@@ -75,7 +76,16 @@ export default function LoginPage() {
             {t("ดำเนินการต่อด้วย Google")}
           </a>
         )}
-        {cfg && !cfg.google && !cfg.dev && <p className="muted small">{t("ยังไม่ได้ตั้งค่าการเข้าสู่ระบบ")}</p>}
+        {cfg?.line && (
+          <a
+            className="btn block"
+            href={`/api/auth/line?next=${encodeURIComponent(next)}`}
+            style={{ background: "#06C755", color: "#fff", borderColor: "#06C755" }}
+          >
+            {t("ดำเนินการต่อด้วย LINE")}
+          </a>
+        )}
+        {cfg && !cfg.google && !cfg.line && !cfg.dev && <p className="muted small">{t("ยังไม่ได้ตั้งค่าการเข้าสู่ระบบ")}</p>}
         {cfg?.dev && (
           <form className="card stack" onSubmit={devLogin}>
             <span className="small muted">{t("เข้าสู่ระบบแบบทดสอบ (ปิดได้ก่อนเปิดใช้งานจริง)")}</span>

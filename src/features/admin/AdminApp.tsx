@@ -10,6 +10,7 @@ import CodesPage from "./pages/CodesPage.tsx";
 import SupportPage from "./pages/SupportPage.tsx";
 import HelpPage from "./pages/HelpPage.tsx";
 import AuditPage from "./pages/AuditPage.tsx";
+import UsersPage from "./pages/UsersPage.tsx";
 import { match } from "@/app/router.tsx";
 import { t } from "@/lib/i18n.ts";
 
@@ -90,6 +91,7 @@ export default function AdminApp({ path }: { path: string }) {
       nav={[
         ["/admin", t("ภาพรวม + อนุมัติร้าน")],
         ["/admin/disputes", t("เรื่องร้องเรียนและธง{0}", { 0: stats?.disputes_open ? ` (${stats.disputes_open})` : "" })],
+        ["/admin/users", t("ผู้ใช้และธง")],
         ["/admin/billing", t("Token และค่าแพลตฟอร์ม{0}", { 0: stats?.topups_pending ? ` (${stats.topups_pending})` : "" })],
         ["/admin/support", t("กล่องซัพพอร์ต{0}", { 0: stats?.support_unread ? ` (${stats.support_unread})` : "" })],
         ["/admin/codes", t("โค้ดส่วนลด")],
@@ -101,6 +103,8 @@ export default function AdminApp({ path }: { path: string }) {
         <HelpPage shopId={help.id} />
       ) : path === "/admin/disputes" ? (
         <DisputesPage />
+      ) : path === "/admin/users" ? (
+        <UsersPage />
       ) : path === "/admin/billing" ? (
         <BillingPage />
       ) : path === "/admin/support" ? (

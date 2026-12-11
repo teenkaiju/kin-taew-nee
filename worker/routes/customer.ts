@@ -127,6 +127,8 @@ type CartInput = {
   phone?: string;
   note?: string;
   tableLabel?: string;
+  /** รหัสรอบโต๊ะ (กินที่ร้าน สั่งเพิ่มหลายรอบ) สร้างจากเครื่องลูกค้า */
+  tableSession?: string;
   /** นัดรับ: เวลาเริ่มช่วง (unix) เฉพาะรับที่ร้าน · ไม่ส่ง = รับเร็วที่สุด */
   pickupAt?: number;
   /** โค้ดส่วนลดของร้าน (1 โค้ดต่อออเดอร์) */
@@ -309,9 +311,9 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
   const stmts = [
     c.env.DB.prepare(
       `INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, delivery_fee, total, phone,
-        delivery_lat, delivery_lng, delivery_note, distance_m, table_label, pickup_code, qr_payload, qr_expires_at, created_at, updated_at, pickup_at,
+        delivery_lat, delivery_lng, delivery_note, distance_m, table_label, table_session, pickup_code, qr_payload, qr_expires_at, created_at, updated_at, pickup_at,
         discount, discount_code_id, discount_code, pay_method, promo_discount, promo_text)
-       VALUES (?, ?, ?, ?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       id,
       code,
@@ -327,6 +329,7 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
       (input.note ?? "").slice(0, 200) || null,
       r.distanceM,
       input.method === "dinein" ? (input.tableLabel ?? "").slice(0, 20) || null : null,
+      input.method === "dinein" && /^[A-Za-z0-9-]{8,40}$/.test(input.tableSession ?? "") ? input.tableSession : null,
       input.method === "pickup" ? pickupCode() : null,
       // จ่ายตรงกับร้าน: ไม่มี QR พร้อมเพย์ (ลูกค้าสแกน QR ถุงเงินของร้านเอง)
       await seal(c.env, r.payMethod === "payshop" ? "" : promptPayPayload(r.shop.promptpay_id, r.total)),
@@ -373,6 +376,17 @@ customer.get("/orders/:id", requireUser, async (c) => {
     queue: await orderQueue(c.env, order, shop, now()),
     refund,
     items: await loadOrderItems(c.env, order.id),
+    // กินที่ร้านเป็นรอบ: ทุกรอบของโต๊ะนี้ (แต่ละรอบจ่ายแยก)
+    rounds:
+      found.role === "customer" && order.table_session
+        ? (
+            await c.env.DB.prepare(
+              "SELECT id, code, status, total, created_at FROM orders WHERE customer_id = ? AND table_session = ? ORDER BY created_at LIMIT 20"
+            )
+              .bind(order.customer_id, order.table_session)
+              .all()
+          ).results
+        : [],
     shop: { id: shop.id, name: shop.name, phone: shop.phone, promptpay_name: shop.promptpay_name },
     chat_unread:
       (
