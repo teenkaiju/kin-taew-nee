@@ -22,7 +22,7 @@ import { bkkMonth, monthStart, prevMonth } from "../lib/bkk-time.ts";
 import { VERIFY_CLEAR } from "../services/orders.ts";
 import { AUDIT_KINDS } from "./admin-audit.ts";
 import { statusOf, type Row as CodeRow } from "./admin-codes.ts";
-import { launchChecklist, lookupOrder, todoData } from "./admin-ops.ts";
+import { launchChecklist, lookupOrder, monthOverview, todoData } from "./admin-ops.ts";
 import { defaultPrefs } from "../../shared/admin-alerts.ts";
 import { pushConfigured } from "../services/notify.ts";
 
@@ -57,7 +57,7 @@ demo.get(
     )
       .bind(DEMO_ADMIN_ID)
       .first();
-    return c.json({ stats: { ...row, support_unread: 0 }, demo: true });
+    return c.json({ stats: { ...row, support_unread: 0 }, month: await monthOverview(c.env, true), demo: true });
   })
 );
 
@@ -67,13 +67,14 @@ demo.get(
     const status = c.req.query("status") ?? "pending";
     const { results } = await c.env.DB.prepare(
       `SELECT s.id, s.name, s.description, s.phone, s.lat, s.lng, s.status, s.admin_note, s.cuisine, s.created_at, s.approved_at,
+         s.accept_pickup, s.accept_delivery, s.accept_dinein, s.image_key,
          u.email AS owner_email, u.name AS owner_name,
          (SELECT COUNT(*) FROM menu_items m WHERE m.shop_id = s.id AND m.deleted_at IS NULL) AS menu_count
        FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.status = ? AND s.demo_only = 1 ORDER BY s.created_at`
     )
       .bind(status)
-      .all();
-    return c.json({ shops: results });
+      .all<Record<string, unknown>>();
+    return c.json({ shops: results.map(({ image_key, ...s }) => ({ ...s, image_url: imageUrl(image_key as string | null) })) });
   })
 );
 
@@ -83,6 +84,7 @@ demo.get(
     const status = c.req.query("status") === "closed" ? "closed" : "open";
     const { results } = await c.env.DB.prepare(
       `SELECT d.id, d.kind, d.status, d.created_at, d.resolved_at, d.admin_note, d.order_id, d.shop_id, d.customer_id, o.code, o.paid_at,
+         o.slip_uploaded_at, NULL AS shared_at, d.note,
          0 AS has_slip, 0 AS slip_shared, s.name AS shop_name, s.false_reports, u.name AS customer_name, u.email AS customer_email, u.verify_mode,
          (SELECT COUNT(*) FROM orders x WHERE x.customer_id = d.customer_id AND x.status = 'completed') AS customer_completed,
          (SELECT COUNT(*) FROM disputes y WHERE y.shop_id = d.shop_id AND y.kind = 'payment_not_received') AS shop_reports,

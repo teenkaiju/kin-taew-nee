@@ -4,6 +4,8 @@ import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { getSlip } from "../services/storage.ts";
 import { encryptLegacy } from "../services/cleanup.ts";
 import { supportUnreadForTeam } from "./support.ts";
+import { monthOverview } from "./admin-ops.ts";
+import { imageUrl } from "../services/shops.ts";
 
 const admin = new Hono<AppEnv>();
 admin.use("*", requireUser, requireAdmin);
@@ -21,20 +23,21 @@ admin.get("/stats", async (c) => {
        (SELECT COUNT(*) FROM token_topups WHERE status = 'pending') AS topups_pending,
        (SELECT COUNT(*) FROM ad_banners WHERE status = 'active' AND review = 'pending') AS banners_pending`
   ).first();
-  return c.json({ stats: { ...row, support_unread: await supportUnreadForTeam(c.env) } });
+  return c.json({ stats: { ...row, support_unread: await supportUnreadForTeam(c.env) }, month: await monthOverview(c.env, false) });
 });
 
 admin.get("/shops", async (c) => {
   const status = c.req.query("status") ?? "pending";
   const { results } = await c.env.DB.prepare(
     `SELECT s.id, s.name, s.description, s.phone, s.lat, s.lng, s.status, s.admin_note, s.cuisine, s.created_at, s.approved_at,
+       s.accept_pickup, s.accept_delivery, s.accept_dinein, s.image_key,
        u.email AS owner_email, u.name AS owner_name,
        (SELECT COUNT(*) FROM menu_items m WHERE m.shop_id = s.id AND m.deleted_at IS NULL) AS menu_count
      FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.status = ? ORDER BY s.created_at`
   )
     .bind(status)
     .all<Record<string, unknown>>();
-  return c.json({ shops: results });
+  return c.json({ shops: results.map(({ image_key, ...s }) => ({ ...s, image_url: imageUrl(image_key as string | null) })) });
 });
 
 admin.post("/shops/:id/decision", async (c) => {
@@ -55,7 +58,7 @@ admin.post("/shops/:id/decision", async (c) => {
 admin.get("/disputes", async (c) => {
   const status = c.req.query("status") === "closed" ? "closed" : "open";
   const { results } = await c.env.DB.prepare(
-    `SELECT d.*, o.code, o.slip_check, o.paid_at, o.slip_key IS NOT NULL AS has_slip, d.slip_shared_at IS NOT NULL AS slip_shared,
+    `SELECT d.*, o.code, o.slip_check, o.paid_at, o.slip_uploaded_at, o.slip_key IS NOT NULL AS has_slip, d.slip_shared_at IS NOT NULL AS slip_shared,
        s.name AS shop_name, s.false_reports, u.name AS customer_name, u.email AS customer_email, u.verify_mode,
        (SELECT COUNT(*) FROM orders x WHERE x.customer_id = d.customer_id AND x.status = 'completed') AS customer_completed,
        (SELECT COUNT(*) FROM disputes y WHERE y.shop_id = d.shop_id AND y.kind = 'payment_not_received') AS shop_reports,
@@ -64,10 +67,14 @@ admin.get("/disputes", async (c) => {
      WHERE ${status === "open" ? "d.status = 'open'" : "d.status != 'open'"} ORDER BY d.created_at DESC LIMIT 50`
   ).all<Record<string, any>>();
   return c.json({
-    disputes: results.map(({ slip_shared_at: _s, ...d }) => {
+    disputes: results.map(({ slip_shared_at, ...d }) => {
       const check = d.slip_check ? JSON.parse(d.slip_check) : null;
       // ส่งเฉพาะผลตรวจที่ไม่ใช่ข้อมูลเงิน
-      return { ...d, slip_check: check ? { qr_read: !!check.qr_read, uploaded_after_qr_expiry: !!check.uploaded_after_qr_expiry } : null };
+      return {
+        ...d,
+        shared_at: slip_shared_at ?? null,
+        slip_check: check ? { qr_read: !!check.qr_read, uploaded_after_qr_expiry: !!check.uploaded_after_qr_expiry } : null,
+      };
     }),
   });
 });
