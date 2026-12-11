@@ -3,7 +3,9 @@
  * เพิ่มข้อความใหม่: ใส่ t("ไทย") ในโค้ด แล้วเพิ่มบรรทัดที่นี่ (ไม่ใส่ = แสดงภาษาไทย)
  * ตรวจข้อความที่ยังไม่มีคำแปล: npm run i18n:check
  */
+import { EN_SHOP } from "./en-shop.ts";
 export const EN: Record<string, string> = {
+  ...EN_SHOP,
   "ร้านหลัง มจพ · เปิดอยู่ {n} ร้าน": "Shops near KMUTNB · {n} open now",
   "สำเร็จ {n} ออเดอร์": "{n} completed",
   คืนเงิน: "Refunds",

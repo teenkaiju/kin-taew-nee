@@ -96,3 +96,49 @@ export const XIcon = ({ size = 14, className }: P) => (
     <path d="M6 6l12 12M18 6L6 18" />
   </Ic>
 );
+
+/** ไอคอนเส้นของแอปร้านดีไซน์ใหม่ (แคนวาส ShopV2) เลือกด้วยชื่อ */
+const GLYPHS: Record<string, string> = {
+  orders: "M5 4h14v16H5zM9 8h6M9 12h6M9 16h4",
+  chat: "M4 5h16v11H9l-5 4z",
+  people: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 7.5M22 21v-1a6 6 0 0 0-4-5.6",
+  bowl: "M3 11h18a9 9 0 0 1-18 0zM8 7c0-1.5 1-2 1-3M12 7c0-1.5 1-2 1-3M16 7c0-1.5 1-2 1-3",
+  chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  sliders: "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4",
+  help: "M12 21a9 9 0 1 0-9-9c0 1.6.4 3.1 1.1 4.4L3 21l4.6-1.1A9 9 0 0 0 12 21zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.2M12 16.5h.01",
+  sound: "M4 9h4l5-4v14l-5-4H4zM17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11",
+  mute: "M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6",
+  search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
+  warn: "M12 3l10 18H2zM12 10v5M12 18h.01",
+  clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
+  slip: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
+  bike: "M3 7h11v9H3zM14 10h4l3 3v3h-7M7 18a1.6 1.6 0 1 0 0 .1M17 18a1.6 1.6 0 1 0 0 .1",
+  coin: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2s1.3 1.6 3 2 3 .9 3 2-1.3 2-3 2c-1.3 0-2.4-.5-3-1.5M12 6v2M12 16v2",
+  tag: "M3 12V4h8l10 10-8 8zM7.5 7.5h.01",
+  lock: "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4",
+  dots: "M6 12h.01M12 12h.01M18 12h.01",
+  logout: "M10 4H5v16h5M15 8l4 4-4 4M19 12H9",
+  x: "M6 6l12 12M18 6L6 18",
+  "chev-l": "M15 6l-6 6 6 6",
+  "chev-r": "M9 6l6 6-6 6",
+  "chev-d": "M6 9l6 6 6-6",
+  "chev-u": "M6 15l6-6 6 6",
+};
+export function Glyph({ name, size = 20, className }: { name: string; size?: number; className?: string }) {
+  return (
+    <svg
+      className={className ?? "sv2-ic"}
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={GLYPHS[name] ?? GLYPHS.dots} />
+    </svg>
+  );
+}
