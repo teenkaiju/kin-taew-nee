@@ -25,7 +25,7 @@ type Data = {
   topup: { available: boolean; receiver_name: string; min: number; max: number; recent: Topup[] };
   ads: {
     cpc_price: number;
-    search: { active: boolean; daily_budget: number; today_clicks: number; today_spent: number };
+    search: { active: boolean; daily_budget: number; min_daily_budget: number; today_clicks: number; today_spent: number };
     banner: {
       price: number;
       days: number;
@@ -259,7 +259,10 @@ function Topup({ data, onDone }: { data: Data; onDone: () => void }) {
 function SearchAd({ data, onDone, onError }: { data: Data; onDone: () => void; onError: (m: string) => void }) {
   const s = data.ads.search;
   const [budget, setBudget] = useState(String(s.daily_budget));
+  const min = s.min_daily_budget ?? 1;
+  const tooLow = Number(budget) < min;
   async function save(active: boolean) {
+    if (active && tooLow) return onError(t("งบต่อวันขั้นต่ำ {0} token", { 0: n(min) }));
     try {
       await api("/shop/ads/search", { method: "PUT", json: { active, daily_budget: Number(budget) } });
       onDone();
@@ -275,9 +278,18 @@ function SearchAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
       </span>
       <label className="row" style={{ gap: 8 }}>
         {t("งบต่อวันสูงสุด")}
-        <input className="input sm" type="number" min={1} inputMode="numeric" value={budget} onChange={(e) => setBudget(e.target.value)} />
+        <input
+          className="input sm"
+          type="number"
+          min={min}
+          inputMode="numeric"
+          value={budget}
+          onChange={(e) => setBudget(e.target.value)}
+          aria-invalid={tooLow || undefined}
+        />
         token
       </label>
+      <span className={`small ${tooLow ? "" : "muted"}`}>{t("งบต่อวันขั้นต่ำ {0} token", { 0: n(min) })}</span>
       <span className="small">
         {t("วันนี้:")} {n(s.today_clicks)} {t("คลิก · ใช้ไป")} {n(s.today_spent)} token
       </span>
@@ -297,7 +309,7 @@ function BannerAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
   const b = data.ads.banner;
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const free = b.slots - b.used;
+  const free = Math.max(0, b.slots - b.used);
   const crop = useImageCrop("banner", (f) => book(f));
   async function book(file: File) {
     if (!confirm(t("จองแบนเนอร์ {0} วัน ใช้ {1} token? แอดมินจะตรวจก่อนขึ้น ถ้าไม่ผ่านได้ Token คืนเต็ม", { 0: b.days, 1: n(b.price) }))) return;

@@ -18,6 +18,8 @@ import { COUNTED_USE } from "../services/discounts.ts";
 import { describeDiscount } from "../../shared/discount.ts";
 import { getSettings } from "../services/tokens.ts";
 import { imageUrl } from "../services/shops.ts";
+import { BANNER_DAYS } from "../services/ads.ts";
+import { scheduleOf } from "../lib/banner-slots.ts";
 import { bkkMonth, monthStart, prevMonth } from "../lib/bkk-time.ts";
 import { VERIFY_CLEAR } from "../services/orders.ts";
 import { AUDIT_KINDS } from "./admin-audit.ts";
@@ -126,7 +128,7 @@ demo.get(
        WHERE s.demo_only = 1 AND b.status = 'active' AND b.review = 'approved' AND b.ends_at > ? ORDER BY b.ends_at`
     )
       .bind(t)
-      .all<{ image_key: string }>();
+      .all<{ id: string; image_key: string; starts_at: number; ends_at: number; shop_name: string }>();
     return c.json({
       month: prevMonth(bkkMonth(t)),
       settings: safe,
@@ -135,6 +137,7 @@ demo.get(
       banners: banners.map((b) => ({ ...b, image_url: imageUrl(b.image_key) })),
       pending_banners: [],
       banner_slots: { used: banners.length, total: settings.banner_slots },
+      banner_schedule: scheduleOf(banners, [], settings.banner_slots, t, BANNER_DAYS),
       search_ads_active: 0,
       demo: true,
     });
