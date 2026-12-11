@@ -47,6 +47,8 @@ export type MyShop = {
   prep_minutes: number;
   queue_minutes?: number;
   slot_capacity?: number;
+  queue_auto?: number;
+  queue_minutes_auto?: number | null;
   manual_open: number;
   hours: Hours;
   closed_until: number;

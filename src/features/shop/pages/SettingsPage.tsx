@@ -50,6 +50,7 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
     }))
   );
   const [hours, setHours] = useState<Hours>(shop.hours ?? EMPTY_HOURS);
+  const [queueAuto, setQueueAuto] = useState(shop.queue_auto !== 0);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [photo, setPhoto] = useState(shop.image_url);
@@ -111,6 +112,7 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
               prep_minutes: Number(info.prep_minutes),
               queue_minutes: Number(info.queue_minutes),
               slot_capacity: Number(info.slot_capacity),
+              queue_auto: queueAuto,
               ...methods,
               ...(pin ?? {}),
               delivery_config: config,
@@ -214,8 +216,19 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
           {!help && (
             <section className="card stack">
               <h2>{t("คิวและนัดเวลารับ")}</h2>
+              <label className="row" style={{ gap: 8, alignItems: "flex-start" }}>
+                <input type="checkbox" checked={queueAuto} onChange={(e) => setQueueAuto(e.target.checked)} style={{ marginTop: 4 }} />
+                <span className="stack" style={{ gap: 0 }}>
+                  <span>{t("คำนวณนาทีต่อออเดอร์อัตโนมัติ")}</span>
+                  <span className="small muted">
+                    {shop.queue_minutes_auto
+                      ? t("จากเวลาที่ร้านทำจริง 7 วันล่าสุด: {0} นาทีต่อออเดอร์", { 0: shop.queue_minutes_auto })
+                      : t("ยังมีข้อมูลไม่พอ (ต้องมีออเดอร์ที่พร้อมต่อเนื่องอย่างน้อย 20 ครั้งใน 7 วัน) ระหว่างนี้ใช้ค่าที่ตั้งเอง")}
+                  </span>
+                </span>
+              </label>
               {field("queue_minutes", t("นาทีต่อออเดอร์ (ใช้ประมาณเวลารอคิว)"), { type: "number", min: 1, max: 30 })}
-              <span className="small muted">{t("ลูกค้าเห็นเวลารอ = เวลาทำ + จำนวนคิวก่อนหน้า × นาทีต่อออเดอร์")}</span>
+              <span className="small muted">{queueAuto ? t("ใช้เมื่อปิดอัตโนมัติ หรือข้อมูลยังไม่พอ") : t("ลูกค้าเห็นเวลารอ = เวลาทำ + จำนวนคิวก่อนหน้า × นาทีต่อออเดอร์")}</span>
               {field("slot_capacity", t("รับนัดได้กี่ออเดอร์ต่อช่วง 15 นาที (0 = ไม่เปิดให้นัด)"), { type: "number", min: 0, max: 50 })}
               <span className="small muted">{t("ใช้กับรับที่ร้านเท่านั้น · ลูกค้านัดได้เฉพาะวันนี้ในเวลาเปิดร้าน")}</span>
             </section>

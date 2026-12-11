@@ -10,7 +10,7 @@ import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import type { PublicCode, ShopDetail } from "./ShopPage.tsx";
 import { t } from "@/lib/i18n.ts";
 import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
-import { slotText } from "@/lib/queue-text.ts";
+import { slotText, waitMinutes } from "@/lib/queue-text.ts";
 import { replay, useCountUp } from "@/lib/motion.tsx";
 import { LoginSheet } from "@/features/auth/LoginSheet.tsx";
 
@@ -183,7 +183,15 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
   const shop = data?.shop;
   const options: { id: Method; label: string; sub: string; on: boolean }[] = shop
     ? [
-        { id: "pickup", label: t("รับที่ร้าน"), sub: t("พร้อมใน ~{0} นาที", { 0: shop.prep_minutes }), on: shop.methods.pickup },
+        {
+          id: "pickup",
+          label: t("รับที่ร้าน"),
+          // รวมคิวที่รออยู่ ให้ตรงกับที่หน้าร้านบอก
+          sub: shop.queue_count
+            ? t("พร้อมใน ~{0} นาที · รวมคิวก่อนหน้า {1} คิว", { 0: waitMinutes(shop.queue_count, shop.prep_minutes, shop.queue_minutes), 1: shop.queue_count })
+            : t("พร้อมใน ~{0} นาที", { 0: shop.prep_minutes }),
+          on: shop.methods.pickup,
+        },
         { id: "delivery", label: t("ร้านส่ง"), sub: deliveryText(shop.delivery) || t("ร้านส่งถึงจุดที่ปักหมุด"), on: shop.methods.delivery },
         { id: "dinein", label: t("กินที่ร้าน"), sub: t("บอกเลขโต๊ะ หรือเวลาที่จะไปถึง"), on: shop.methods.dinein },
       ]

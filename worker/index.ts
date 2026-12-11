@@ -31,6 +31,10 @@ import { errorRef, INBOX_DAYS } from "./services/notify.ts";
 import { VERIFY_CLEAR } from "./services/orders.ts";
 import { oldPathRedirect } from "../shared/sites.ts";
 import type { Env } from "./types.ts";
+import { refreshAutoQueueMinutes, remindStaleSlips } from "./services/queue.ts";
+
+/** cron ทุก 5 นาที (ต้องตรงกับ wrangler.jsonc) */
+const QUEUE_CRON = "*/5 * * * *";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
@@ -154,8 +158,18 @@ export default {
     if (to) return new Response(null, { status: 302, headers: { Location: to, "Cache-Control": "no-store" } });
     return env.ASSETS.fetch(request);
   },
-  /** cron รายวัน (ดู wrangler.jsonc): ออกบิลค่าแพลตฟอร์ม + เก็บเงินบิลค้าง + ลบแชท/แจ้งเตือนเก่า */
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+  /**
+   * cron (ดู wrangler.jsonc)
+   * - ทุก 5 นาที: เตือนร้านที่สลิปค้างตรวจ + คำนวณนาทีต่อออเดอร์อัตโนมัติ
+   * - รายวัน: ออกบิลค่าแพลตฟอร์ม + เก็บเงินบิลค้าง + ลบแชท/แจ้งเตือนเก่า
+   */
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    if (event.cron === QUEUE_CRON) {
+      const t = Math.floor(Date.now() / 1000);
+      ctx.waitUntil(remindStaleSlips(env, t).then((r) => console.log("stale-slips", JSON.stringify(r))));
+      ctx.waitUntil(refreshAutoQueueMinutes(env, t).then((r) => console.log("queue-auto", JSON.stringify(r))));
+      return;
+    }
     ctx.waitUntil(runDailyBilling(env).then((r) => console.log("billing", JSON.stringify(r))));
     ctx.waitUntil(runDailyCleanup(env).then((r) => console.log("cleanup", JSON.stringify(r))));
   },

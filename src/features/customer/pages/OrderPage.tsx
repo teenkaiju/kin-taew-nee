@@ -16,6 +16,9 @@ import { queueLabel, slotText } from "@/lib/queue-text.ts";
 import { getTable, leaveTable } from "@/lib/table.ts";
 import { toast, usePrevious } from "@/lib/motion.tsx";
 
+/** สลิปค้างตรวจนานเท่านี้ (นาที) แสดงทางเลือกให้ลูกค้า */
+const SLIP_SLOW_MIN = 15;
+
 type Round = { id: string; code: string; status: string; total: number; created_at: number };
 
 type OrderData = {
@@ -46,7 +49,7 @@ type OrderData = {
     paid_at: number | null;
     pickup_at?: number | null;
   };
-  queue: { no: number; ahead: number; wait_min: number; calling: number | null } | null;
+  queue: { no: number; ahead: number; wait_min: number; calling: number | null; slip_wait_min?: number | null } | null;
   items: {
     id: string;
     menu_item_id: string;
@@ -391,20 +394,33 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
   }
 
   const q = data.queue;
+  // รอร้านตรวจสลิป: บอกว่ารอมานานเท่าไหร่ แทนเวลารอที่อาจไม่จริง
+  const slipWaiting = order.status === "slip_review" && q?.slip_wait_min != null;
   return (
     <>
       {q && (
-        <div className="queue-hero" role="status">
+        <div className={`queue-hero${slipWaiting ? " slip" : ""}`} role="status">
           <span className="small">{t("เลขคิวของคุณ")}</span>
           <span className="no">{queueLabel(q.no)}</span>
           {order.status === "ready" || order.status === "served" ? (
             <span style={{ fontWeight: 500 }}>{t("ถึงคิวคุณแล้ว")}</span>
+          ) : slipWaiting ? (
+            <span style={{ fontWeight: 500 }}>{t("รอร้านตรวจสลิป · ส่งมาแล้ว {0} นาที", { 0: q.slip_wait_min ?? 0 })}</span>
           ) : (
             <span style={{ fontWeight: 500 }}>
               {q.ahead ? t("ก่อนหน้าคุณอีก {0} คิว · ประมาณ {1} นาที", { 0: q.ahead, 1: q.wait_min }) : t("คิวถัดไปคือคุณ · ประมาณ {0} นาที", { 0: q.wait_min })}
             </span>
           )}
           {q.calling != null && <span className="calling">{t("ร้านเรียกคิวล่าสุด {0}", { 0: queueLabel(q.calling) })}</span>}
+        </div>
+      )}
+      {slipWaiting && (q?.slip_wait_min ?? 0) >= SLIP_SLOW_MIN && (
+        <div className="slip-slow" role="status">
+          <strong>{t("ร้านยังไม่ได้ตรวจสลิป")}</strong>
+          <span className="small">{t("เราแจ้งเตือนร้านซ้ำให้แล้ว · ทักร้านในแชทด้านล่าง หรือยกเลิกเพื่อขอเงินคืนได้")}</span>
+          <Link href={`/o/${order.id}/cancel`} className="btn sm" style={{ alignSelf: "flex-start" }}>
+            {t("ยกเลิกและขอเงินคืน")}
+          </Link>
         </div>
       )}
       {paidNow && (

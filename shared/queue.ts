@@ -58,3 +58,31 @@ export function slotText(at: number): string {
   };
   return `${fmt(at)}–${fmt(at + SLOT_MINUTES * 60)}`;
 }
+
+/** นาทีต่อออเดอร์ที่ใช้จริง: ค่าอัตโนมัติ (ถ้าเปิดและมีข้อมูลพอ) ไม่งั้นค่าที่ร้านตั้ง */
+export function effectiveQueueMinutes(s: { queue_minutes?: number | null; queue_auto?: number | boolean | null; queue_minutes_auto?: number | null }): number {
+  if (s.queue_auto && s.queue_minutes_auto) return s.queue_minutes_auto;
+  return s.queue_minutes ?? 3;
+}
+
+/** ข้อมูลขั้นต่ำก่อนใช้ค่าอัตโนมัติ (จำนวนช่วงห่างระหว่างออเดอร์ที่พร้อม) */
+export const AUTO_MIN_SAMPLES = 20;
+
+/**
+ * นาทีต่อออเดอร์จากเวลาที่ออเดอร์พร้อมจริง (ออนไลน์ + หน้าร้าน) ย้อนหลัง:
+ * ใช้ช่วงห่างระหว่างออเดอร์ที่พร้อมต่อกัน ไม่เกิน 20 นาที (ช่วงที่ร้านทำงานต่อเนื่อง) แล้วเอาค่ากลาง (median)
+ * ข้อมูลไม่พอ = null
+ */
+export function medianGapMinutes(readyTimes: number[]): number | null {
+  const ts = [...readyTimes].sort((a, b) => a - b);
+  const gaps: number[] = [];
+  for (let i = 1; i < ts.length; i++) {
+    const g = ts[i] - ts[i - 1];
+    if (g > 0 && g <= 20 * 60) gaps.push(g);
+  }
+  if (gaps.length < AUTO_MIN_SAMPLES) return null;
+  gaps.sort((a, b) => a - b);
+  const mid = gaps.length >> 1;
+  const median = gaps.length % 2 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2;
+  return Math.min(30, Math.max(1, Math.round(median / 60)));
+}
