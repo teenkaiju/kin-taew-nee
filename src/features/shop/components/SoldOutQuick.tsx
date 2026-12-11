@@ -6,10 +6,10 @@ type Item = { id: string; name: string; available: number };
 type Ing = { id: string; name: string; available: number };
 
 /** ปุ่ม "หมด" แบบกดเดียวจากหน้าออเดอร์ (ไม่ต้องเข้าหน้าเมนู) */
-export function SoldOutQuick() {
+export function SoldOutQuick({ defaultOpen = false }: { defaultOpen?: boolean } = {}) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [ings, setIngs] = useState<Ing[]>([]);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const load = useCallback(
     () =>
       api<{ items: Item[]; ingredients: Ing[] }>("/shop/menu").then((r) => {

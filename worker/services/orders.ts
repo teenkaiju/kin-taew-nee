@@ -62,7 +62,8 @@ export function orderView(o: Order) {
 /** โหลดออเดอร์พร้อมบอกว่าผู้ใช้เป็นใครกับออเดอร์นี้ (ลูกค้า / เจ้าของร้าน / แอดมิน) */
 export async function loadOrderFor(
   c: { env: Env; var: { user: User | null } },
-  id: string
+  id: string,
+  opts: { staff?: boolean } = {}
 ): Promise<{ order: Order; shop: Shop; role: "customer" | "shop" | "admin" } | null> {
   const user = c.var.user;
   if (!user) return null;
@@ -71,7 +72,14 @@ export async function loadOrderFor(
   const shop = await c.env.DB.prepare("SELECT * FROM shops WHERE id = ?").bind(order.shop_id).first<Shop>();
   if (!shop) return null;
   // แอดมินไม่ได้สิทธิ์ดูออเดอร์/สลิป/ยอดเงินของร้าน (ดูได้เฉพาะสลิปที่เจ้าของยินยอมในข้อพิพาท ผ่าน /admin)
-  const role = order.customer_id === user.id ? "customer" : shop.owner_id === user.id ? "shop" : null;
+  let role: "customer" | "shop" | null = order.customer_id === user.id ? "customer" : shop.owner_id === user.id ? "shop" : null;
+  // พนักงานหน้าร้าน/ครัว ตอบแชทและดูสลิปแทนร้านได้ (เฉพาะ route ที่ส่ง staff: true)
+  if (!role && opts.staff) {
+    const st = await c.env.DB.prepare("SELECT 1 AS ok FROM shop_staff WHERE shop_id = ? AND user_id = ? AND role = 'front' AND removed_at IS NULL")
+      .bind(shop.id, user.id)
+      .first<{ ok: number }>();
+    if (st) role = "shop";
+  }
   if (!role) return null;
   return { order: await refreshExpiry(c.env, order), shop, role };
 }

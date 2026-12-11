@@ -30,6 +30,8 @@ export type ShopOrder = {
   chat_unread: number;
   queue_no?: number | null;
   pickup_at?: number | null;
+  courier_id?: string | null;
+  courier_name?: string | null;
   items: { name: string; qty: number; options_text?: string | null; note?: string | null }[];
 };
 
@@ -38,6 +40,9 @@ const NEXT_LABEL: Record<string, Record<string, string>> = translated({
   delivery: { preparing: "ออกไปส่ง", delivering: "ส่งถึงแล้ว", delivered: "ปิดออเดอร์" },
   dinein: { preparing: "เสิร์ฟแล้ว", served: "ปิดออเดอร์" },
 });
+
+/** พนักงานส่งของร้าน (มอบออเดอร์ส่งให้ได้) */
+export type Courier = { id: string; name: string; active_jobs: number };
 
 /** เวลาที่ใช้คำนวณตัวจับเวลาในการ์ด: รอตรวจสลิป = ตั้งแต่ส่งสลิป · กำลังทำ = ตั้งแต่รับออเดอร์ · ขั้นหลัง = ตั้งแต่เปลี่ยนสถานะล่าสุด */
 export function orderClockStart(o: ShopOrder) {
@@ -66,6 +71,7 @@ export function OrderCard({
   onSlip,
   onSeen,
   act,
+  couriers = [],
 }: {
   o: ShopOrder;
   nowS: number;
@@ -76,6 +82,7 @@ export function OrderCard({
   onSlip: () => void;
   onSeen: () => void;
   act: (id: string, action: string, body?: object) => void;
+  couriers?: Courier[];
 }) {
   const mins = Math.max(0, Math.floor((nowS - orderClockStart(o)) / 60));
   const late = o.status === "preparing" && mins > prepMinutes;
@@ -125,6 +132,26 @@ export function OrderCard({
         <div className="order-note">
           <b>{t("หมายเหตุ:")}</b> {o.delivery_note}
         </div>
+      )}
+      {o.method === "delivery" && ["preparing", "delivering"].includes(o.status) && (couriers.length > 0 || o.courier_id) && (
+        <label className="row small" style={{ gap: 6 }}>
+          <span className="muted">{t("คนส่ง")}</span>
+          <select
+            className="input"
+            style={{ flex: 1, padding: "4px 8px" }}
+            value={o.courier_id ?? ""}
+            onChange={(e) => act(o.id, "assign", { courier_id: e.target.value || null })}
+          >
+            <option value="">{t("ร้านส่งเอง")}</option>
+            {o.courier_id && !couriers.some((c) => c.id === o.courier_id) && <option value={o.courier_id}>{o.courier_name ?? t("พนักงานส่ง")}</option>}
+            {couriers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+                {c.active_jobs ? ` · ${t("งานค้าง {0}", { 0: c.active_jobs })}` : ""}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
       <span className="row between small muted">
         <span>

@@ -113,12 +113,12 @@ export function MapPicker({ value, onChange, height = 260 }: { value: LatLng | n
   );
 }
 
-export function MapView({ point, height = 160 }: { point: LatLng; height?: number }) {
+export function MapView({ point, height = 160, label }: { point: LatLng; height?: number; label?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const { failed } = useMap(box, point, 16, false);
   return (
     <div className="map-box" style={{ height }}>
-      <div ref={box} className="map-canvas" aria-label={t("แผนที่ตำแหน่งร้าน")} role="img" />
+      <div ref={box} className="map-canvas" aria-label={label ?? t("แผนที่ตำแหน่งร้าน")} role="img" />
       <svg className="map-pin" width="30" height="40" viewBox="0 0 24 32" aria-hidden="true">
         <path d="M12 31s10-11.3 10-19A10 10 0 0 0 2 12c0 7.7 10 19 10 19z" fill="var(--brand)" stroke="#fff" strokeWidth="1.5" />
         <circle cx="12" cy="12" r="3.6" fill="#fff" />

@@ -32,7 +32,11 @@ export type User = {
 export type HelpCtx = { shopId: string; grantId: string; adminId: string; expiresAt: number };
 /** รายละเอียดเพิ่มให้บันทึกการกระทำของแอดมิน (route ตั้งค่า middleware เขียน) */
 export type AuditNote = { kind?: string; target_type?: string; target_id?: string; detail?: string };
-export type AppEnv = { Bindings: Env; Variables: { user: User | null; help?: HelpCtx; audit?: AuditNote } };
+/** บทบาทในร้าน: เจ้าของ / หน้าร้าน-ครัว / พนักงานส่ง */
+export type StaffRole = "owner" | "front" | "delivery";
+/** ร้านที่ผู้ใช้ทำงานอยู่ (ตั้งโดย staffGuard ใน services/staff.ts) */
+export type StaffCtx = { shopId: string; role: StaffRole };
+export type AppEnv = { Bindings: Env; Variables: { user: User | null; help?: HelpCtx; audit?: AuditNote; staff?: StaffCtx } };
 
 export type Shop = {
   approved_at: number | null;
@@ -112,6 +116,8 @@ export type Order = {
   pay_method?: "promptpay" | "payshop";
   /** จ่ายตรงกับร้าน: เวลาที่ลูกค้ากด "จ่ายแล้ว" */
   paid_claimed_at?: number | null;
+  /** พนักงานส่งที่ร้านมอบออเดอร์นี้ให้ */
+  courier_id?: string | null;
   created_at: number;
   updated_at: number;
 };

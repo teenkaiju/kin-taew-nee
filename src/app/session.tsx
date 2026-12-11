@@ -4,6 +4,8 @@ import { api } from "@/lib/api.ts";
 export type Me = {
   user: { id: string; email: string; name: string; avatar_url: string | null; role: "customer" | "admin" } | null;
   shop: { id: string; name: string; status: string; is_open: number } | null;
+  /** เป็นพนักงานร้านไหนอยู่ (หน้าร้าน/ครัว หรือพนักงานส่ง) */
+  staff?: { id: string; name: string; role: "front" | "delivery" } | null;
 };
 
 const Ctx = createContext<{ me: Me | null; reload: () => Promise<void> }>({ me: null, reload: async () => {} });
