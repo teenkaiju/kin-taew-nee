@@ -6,16 +6,19 @@
  * - "/" → หน้าแรกของเว็บนี้ · หน้าของเว็บอื่น → ส่งไปเว็บนั้น
  * ตั้งค่าใน wrangler.shop.jsonc / wrangler.admin.jsonc
  */
-import { SITE_HOME, SITE_ORIGINS, siteOfPath } from "../shared/sites.ts";
+import { SITE_HOME, hostMove, originFor, siteOfPath } from "../shared/sites.ts";
 
 type EdgeEnv = { API: Fetcher; ASSETS: Fetcher; SITE: "shop" | "admin" };
 
 export function edgeRoute(url: URL, site: EdgeEnv["SITE"]): { api: true } | { redirect: string } | { asset: true } {
   const p = url.pathname;
   if (p === "/api" || p.startsWith("/api/")) return { api: true };
+  // ย้ายไปโดเมนของตัวเองแล้ว (redirectWorkersDev ใน shared/site-config.ts)
+  const moved = hostMove(url);
+  if (moved) return { redirect: moved };
   if (p === "/") return { redirect: SITE_HOME[site] + url.search };
   const owner = siteOfPath(p);
-  if (owner !== "any" && owner !== site) return { redirect: SITE_ORIGINS[owner] + p + url.search };
+  if (owner !== "any" && owner !== site) return { redirect: originFor(url.origin, owner) + p + url.search };
   return { asset: true };
 }
 

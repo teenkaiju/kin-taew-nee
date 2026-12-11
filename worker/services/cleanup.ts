@@ -1,6 +1,7 @@
 import type { Env } from "../types.ts";
 import { now } from "./auth.ts";
 import { INBOX_DAYS } from "./notify.ts";
+import { expiredGrantStatements } from "./app-tokens.ts";
 import { isSealed, isSealedBytes, seal, sealBytes } from "../lib/vault.ts";
 
 /** ลบข้อมูลชั่วคราวที่หมดอายุ: แชทของออเดอร์ที่ปิดเกิน 24 ชม., แจ้งเตือนเกิน 7 วัน, ตัวนับ rate limit เก่า */
@@ -15,6 +16,8 @@ export async function runDailyCleanup(env: Env) {
     env.DB.prepare("DELETE FROM rate_limits WHERE window_start < ?").bind(t - 86400),
     // ข้อความซัพพอร์ตเก็บ 90 วัน (บันทึกการแก้โดยแอดมินเก็บไว้ ไม่ลบ)
     env.DB.prepare("DELETE FROM support_messages WHERE created_at < ?").bind(t - 90 * 86400),
+    // แอปมือถือ: เครื่องที่ไม่ได้ใช้จน refresh token หมดอายุ
+    ...expiredGrantStatements(env, t),
   ]);
   const encrypted = await encryptLegacy(env);
   return { chat: chat.meta.changes, notifications: notes.meta.changes, rate_limits: limits.meta.changes, encrypted };

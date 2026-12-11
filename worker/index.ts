@@ -5,6 +5,7 @@ import { demoGuard } from "./services/demo.ts";
 import accountRoutes from "./routes/account.ts";
 import { CUSTOMER_TERMS_VERSION, SHOP_TERMS_VERSION, termsNeed } from "../shared/terms.ts";
 import authRoutes from "./routes/auth.ts";
+import appAuthRoutes from "./routes/app-auth.ts";
 import customerRoutes from "./routes/customer.ts";
 import shopRoutes from "./routes/shop.ts";
 import adminRoutes from "./routes/admin.ts";
@@ -24,7 +25,7 @@ import { rateLimit } from "./services/ratelimit.ts";
 import { isShopOpen } from "../shared/hours.ts";
 import { now } from "./services/auth.ts";
 import { edgeCache } from "./services/edge-cache.ts";
-import { adminAudit, bodyLimit, csrfGuard, securityHeaders } from "./services/security.ts";
+import { adminAudit, bodyLimit, cors, csrfGuard, securityHeaders } from "./services/security.ts";
 import { runDailyBilling } from "./services/billing.ts";
 import { errorRef, INBOX_DAYS } from "./services/notify.ts";
 import { VERIFY_CLEAR } from "./services/orders.ts";
@@ -34,6 +35,8 @@ import type { Env } from "./types.ts";
 const app = new Hono<AppEnv>().basePath("/api");
 
 app.use("*", securityHeaders);
+// เว็บของเราที่อยู่คนละโดเมนย่อย (เผื่อ api.<โดเมน>) — ดู docs/APP-API.md
+app.use("*", cors);
 // แคช API สาธารณะก่อนโหลดผู้ใช้ (คำตอบไม่ขึ้นกับว่าใครเรียก)
 app.use("*", edgeCache);
 app.use("*", loadUser);
@@ -106,9 +109,13 @@ app.get("/me", async (c) => {
 });
 
 // จำกัดอัตรา: ล็อกอิน 30 ครั้ง/10 นาที (หอพักใช้ IP ร่วมกัน), คลิกโฆษณา 60 ครั้ง/ชม.
-app.use("/auth/*", rateLimit("auth", 30, 600));
+// ต่ออายุ token ของแอป: ทุกเครื่องทำชั่วโมงละครั้ง จึงแยกโควตา (หอพักใช้ IP ร่วมกัน)
+const authLimit = rateLimit("auth", 30, 600);
+app.use("/auth/*", (c, next) => (c.req.path === "/api/auth/app/refresh" ? next() : authLimit(c, next)));
+app.use("/auth/app/refresh", rateLimit("refresh", 300, 600));
 app.use("/ads/click", rateLimit("adclick", 60, 3600));
 
+app.route("/auth/app", appAuthRoutes);
 app.route("/auth", authRoutes);
 app.route("/account", accountRoutes);
 app.route("/", customerRoutes);
