@@ -1,6 +1,6 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
-import type { AppEnv, User } from "../types.ts";
+import type { AppEnv, Env, LoginVia, User } from "../types.ts";
 
 const SESSION_COOKIE = "ktn_sid";
 const SESSION_DAYS = 90;
@@ -11,12 +11,12 @@ export const now = () => Math.floor(Date.now() / 1000);
 export const newId = () => crypto.randomUUID();
 
 /** สร้าง session: เว็บได้คุกกี้ httpOnly · แอปมือถือ (ส่ง header X-Client: app) ได้ token ไปเก็บเองแล้วส่งกลับเป็น Bearer */
-export async function createSession(c: Context<AppEnv>, userId: string): Promise<string> {
+export async function createSession(c: Context<AppEnv>, userId: string, via: Exclude<LoginVia, null>, ttlSec = SESSION_DAYS * 86400): Promise<string> {
   const id = newId() + newId().replace(/-/g, "");
-  const expires = now() + SESSION_DAYS * 86400;
+  const expires = now() + ttlSec;
   // เก็บเฉพาะแฮชของ token: ฐานข้อมูลรั่วก็เอาไปสวมรอยไม่ได้
-  await c.env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)")
-    .bind(await sessionHash(id), userId, expires)
+  await c.env.DB.prepare("INSERT INTO sessions (id, user_id, expires_at, via) VALUES (?, ?, ?, ?)")
+    .bind(await sessionHash(id), userId, expires, via)
     .run();
   if (!isAppClient(c)) setSessionCookie(c, id);
   return id;
@@ -63,15 +63,22 @@ export const loadUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.set("user", null);
   if (sid) {
     const row = await c.env.DB.prepare(
-      "SELECT u.*, s.id AS session_row, s.expires_at AS session_expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id IN (?, ?) AND s.expires_at > ?"
+      "SELECT u.*, s.id AS session_row, s.expires_at AS session_expires_at, s.via AS session_via FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id IN (?, ?) AND s.expires_at > ?"
     )
       .bind(await sessionHash(sid), sid, now())
-      .first<User & { session_row: string; session_expires_at: number }>();
-    if (row && !row.suspended_at) {
-      const { session_expires_at, session_row, ...user } = row;
+      .first<User & { session_row: string; session_expires_at: number; session_via: LoginVia }>();
+    if (row && !row.suspended_at && row.session_via !== "suspended") {
+      const { session_expires_at, session_row, session_via, ...user } = row;
+      // แอดมินต้องเข้าด้วย Google (ดู adminSessionOk) · เข้าทางอื่นได้แค่สิทธิ์ลูกค้า
+      if (user.role === "admin" && !adminSessionOk(c.env, session_via, user)) {
+        user.role = "customer";
+        c.set("adminReauth", true);
+      }
       c.set("user", user as User);
+      c.set("via", session_via);
       // sliding session: ใช้งานอยู่เรื่อยๆ = ไม่ต้องล็อกอินใหม่
-      if (session_expires_at - now() < RENEW_BELOW_DAYS * 86400) {
+      // (session ทดลองอายุสั้นและไม่ต่ออายุ)
+      if (session_via !== "demo" && session_expires_at - now() < RENEW_BELOW_DAYS * 86400) {
         await c.env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE id = ?")
           .bind(now() + SESSION_DAYS * 86400, session_row)
           .run();
@@ -92,6 +99,32 @@ export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
+export const googleConfigured = (env: Env) => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+
+/**
+ * สิทธิ์แอดมินใช้ได้เฉพาะ session ที่เข้าด้วย Google (เปิดยืนยัน 2 ขั้นตอนไว้ที่บัญชี Google)
+ * ช่วงที่ยังไม่ได้ตั้งค่า Google login: ใช้การเข้าแบบรหัสทดสอบ (DEV_LOGIN + DEV_LOGIN_CODE) ไปก่อน ไม่ให้แอดมินเข้าไม่ได้เลย
+ * พอใส่คีย์ Google แล้ว session แอดมินแบบอื่นจะเหลือสิทธิ์ลูกค้า ต้องเข้าใหม่ด้วย Google · บัญชีทดลองไม่ได้สิทธิ์แอดมินเด็ดขาด
+ */
+export function adminSessionOk(env: Env, via: LoginVia, user: Pick<User, "is_demo">): boolean {
+  if (user.is_demo) return false;
+  if (via === "google") return true;
+  return !googleConfigured(env) && (via === null || via === "dev");
+}
+
+/** หน้า "บัญชีถูกระงับ": session สั้น ๆ (via = suspended) ที่สร้างตอนเข้าสู่ระบบแล้วพบว่าบัญชีถูกระงับ */
+export async function suspendedInfo(c: Context<AppEnv>): Promise<{ email: string; reason: string | null } | null> {
+  const sid = sessionId(c);
+  if (!sid) return null;
+  const row = await c.env.DB.prepare(
+    "SELECT u.email, u.suspend_note, u.suspended_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id IN (?, ?) AND s.expires_at > ? AND s.via = 'suspended'"
+  )
+    .bind(await sessionHash(sid), sid, now())
+    .first<{ email: string; suspend_note: string | null; suspended_at: number | null }>();
+  if (!row?.suspended_at) return null;
+  return { email: row.email.endsWith(".invalid") ? "" : row.email, reason: row.suspend_note };
+}
+
 /** สร้างหรืออัปเดตผู้ใช้จากอีเมล; อีเมลใน ADMIN_EMAILS ได้สิทธิ์แอดมิน */
 export async function upsertUser(c: Context<AppEnv>, email: string, name: string, avatarUrl: string | null): Promise<User> {
   const normalized = email.trim().toLowerCase();
@@ -99,13 +132,17 @@ export async function upsertUser(c: Context<AppEnv>, email: string, name: string
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
-  const role = admins.includes(normalized) ? "admin" : null;
+  // อีเมลของบัญชีทดลองไม่มีทางเป็นแอดมิน
+  const role = admins.includes(normalized) && !normalized.endsWith("@demo.kintaewnee") ? "admin" : null;
   const existing = await c.env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(normalized).first<User>();
   if (existing) {
+    // กรอกชื่อในแอปแล้ว (มีชื่อเล่น) ใช้ชื่อที่กรอกไว้ ไม่ทับด้วยชื่อจาก Google/LINE
+    const keepName = Boolean((existing.nickname ?? "").trim()) || !name;
+    const newName = keepName ? existing.name : name;
     await c.env.DB.prepare("UPDATE users SET name = ?, avatar_url = COALESCE(?, avatar_url), role = COALESCE(?, role) WHERE id = ?")
-      .bind(name || existing.name, avatarUrl, role, existing.id)
+      .bind(newName, avatarUrl, role, existing.id)
       .run();
-    return { ...existing, name: name || existing.name, role: (role ?? existing.role) as User["role"] };
+    return { ...existing, name: newName, role: (role ?? existing.role) as User["role"] };
   }
   const id = newId();
   await c.env.DB.prepare("INSERT INTO users (id, email, name, avatar_url, role, created_at) VALUES (?, ?, ?, ?, ?, ?)")

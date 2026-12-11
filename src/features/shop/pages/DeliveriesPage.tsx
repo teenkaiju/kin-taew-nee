@@ -4,6 +4,7 @@ import { usePolling } from "@/lib/polling.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { MapView } from "@/components/MapPicker.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
+import { ChatPanel } from "@/components/ChatPanel.tsx";
 import { t } from "@/lib/i18n.ts";
 
 type Job = {
@@ -13,7 +14,6 @@ type Job = {
   total: number;
   paid: boolean;
   customer_name: string;
-  phone: string | null;
   delivery_lat: number | null;
   delivery_lng: number | null;
   delivery_note: string | null;
@@ -28,6 +28,8 @@ const directions = (lat: number, lng: number) => `https://www.google.com/maps/di
 export default function DeliveriesPage() {
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // คุยกับลูกค้าผ่านแชตออเดอร์ (ไม่โทร: เบอร์ลูกค้าไม่แสดงให้พนักงานส่ง)
+  const [chatFor, setChatFor] = useState<string | null>(null);
   const [mapFor, setMapFor] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -91,12 +93,11 @@ export default function DeliveriesPage() {
               <span>
                 {j.customer_name} · {j.paid ? t("จ่ายแล้ว {0}", { 0: baht(j.total) }) : t("ยังไม่จ่าย {0}", { 0: baht(j.total) })}
               </span>
-              {j.phone && (
-                <a className="btn sm" href={`tel:${j.phone}`}>
-                  {t("โทร {0}", { 0: j.phone })}
-                </a>
-              )}
+              <button className="btn sm" onClick={() => setChatFor(chatFor === j.id ? null : j.id)} aria-expanded={chatFor === j.id}>
+                {chatFor === j.id ? t("ปิดแชต") : t("แชตกับลูกค้า")}
+              </button>
             </div>
+            {chatFor === j.id && <ChatPanel orderId={j.id} peerName={j.customer_name} />}
             {point && (
               <div className="row wrap">
                 <button className="btn sm" onClick={() => setMapFor(mapFor === j.id ? null : j.id)} aria-expanded={mapFor === j.id}>

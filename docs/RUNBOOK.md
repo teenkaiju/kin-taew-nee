@@ -29,6 +29,13 @@
    - Authorized redirect URI: `https://kin-taew-nee.kintaewnee.workers.dev/api/auth/google/callback`
 2. ใส่ secret: `npx wrangler secret put GOOGLE_CLIENT_ID` และ `GOOGLE_CLIENT_SECRET`
 3. ทดสอบล็อกอิน Google ได้แล้ว → แก้ `wrangler.jsonc` ให้ `"DEV_LOGIN": "false"` → PR → merge
+4. พอใส่ Google ครบ แอดมินต้องเข้าด้วย Google เท่านั้นอัตโนมัติ (แอดมินที่เข้าด้วยรหัสทดสอบจะถูกให้เข้าใหม่ด้วย Google) · อีเมลแอดมินอยู่ที่ `ADMIN_EMAILS`
+
+## ปิด/เปิดโหมดทดลอง ("เข้าใช้แบบทดลอง")
+- ช่วงทดสอบ: อีเมล `1234` รหัสผ่าน `1234` เข้าได้ทั้งหน้าลูกค้า /shop และ /admin (แอดมินทดลองเห็นเฉพาะข้อมูลชุดทดลอง ดูได้อย่างเดียว)
+- ปิด: แก้ `wrangler.jsonc` ให้ `"DEMO_LOGIN": "false"` → PR → merge (deploy อัตโนมัติ) · ปุ่มทดลองและฟอร์ม 1234 หายทุกหน้า และคนที่ค้างอยู่ในบัญชีทดลองกลายเป็นผู้ไม่ได้เข้าสู่ระบบทันที
+- ร้านทดลอง (`demo-try-shop`) ซ่อนจากหน้าแรก ค้นหา โฆษณา และไม่คิดค่าแพลตฟอร์ม · ข้อมูลทดลองไม่ต้องลบ ปล่อยไว้ได้
+- เปิดใหม่: ตั้งกลับเป็น `"true"` · บัญชีและร้านทดลองสร้างเองตอนมีคนกดครั้งแรก
 
 ## ตั้งล็อกอิน LINE (ไม่บังคับ ปุ่มขึ้นเองเมื่อตั้งครบ)
 1. LINE Developers Console → สร้าง Provider → สร้าง channel แบบ **LINE Login** (เว็บแอป)

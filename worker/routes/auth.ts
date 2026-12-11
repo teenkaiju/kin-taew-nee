@@ -1,7 +1,9 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { AppEnv } from "../types.ts";
-import { createSession, destroySession, isAppClient, upsertUser } from "../services/auth.ts";
+import { createSession, destroySession, googleConfigured, isAppClient, suspendedInfo, upsertUser } from "../services/auth.ts";
+import { DEMO_ADMIN_ID, DEMO_CUSTOMER_ID, DEMO_OWNER_ID, DEMO_TEST_LOGIN, demoEnabled, ensureDemo } from "../services/demo.ts";
+import type { User } from "../types.ts";
 
 const auth = new Hono<AppEnv>();
 
@@ -9,12 +11,31 @@ const appUrl = (c: { env: AppEnv["Bindings"]; req: { url: string } }) => (c.env.
 
 auth.get("/config", (c) =>
   c.json({
-    google: Boolean(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET),
+    google: googleConfigured(c.env),
     line: Boolean(c.env.LINE_CHANNEL_ID && c.env.LINE_CHANNEL_SECRET),
     dev: c.env.DEV_LOGIN === "true",
     dev_code: Boolean(c.env.DEV_LOGIN_CODE),
+    demo: demoEnabled(c.env),
   })
 );
+
+/** หลังเข้าสู่ระบบด้วย Google/LINE: ไปหน้า "กำลังเข้าสู่ระบบ" ที่พาไปกดยอมรับข้อกำหนด/กรอกชื่อ (ถ้ายังไม่ทำ) แล้วกลับหน้าเดิม */
+function finishLogin(c: Context<AppEnv>, via: "google" | "line", rawNext: string) {
+  const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
+  return c.redirect(`/login/continue?via=${via}&next=${encodeURIComponent(next)}`);
+}
+
+/** บัญชีถูกระงับ: ไม่ให้เข้า แต่เปิด session สั้น ๆ 10 นาทีให้หน้า "บัญชีถูกระงับ" อ่านอีเมลและเหตุผลได้ */
+async function suspended(c: Context<AppEnv>, user: User) {
+  await createSession(c, user.id, "suspended", 600);
+  return c.redirect("/login?error=suspended");
+}
+
+/** คนกดยกเลิกที่หน้า Google/LINE (ผู้ให้บริการส่ง error กลับมาแทน code) */
+const providerCancelled = (c: Context<AppEnv>) => {
+  const e = c.req.query("error");
+  return e ? c.redirect(`/login?error=${e === "access_denied" ? "cancelled" : "state"}`) : null;
+};
 
 // ---------- Google OAuth ----------
 auth.get("/google", (c) => {
@@ -42,6 +63,8 @@ auth.get("/google", (c) => {
 auth.get("/google/callback", async (c) => {
   const saved = getCookie(c, "ktn_oauth");
   deleteCookie(c, "ktn_oauth", { path: "/api/auth" });
+  const cancelled = providerCancelled(c);
+  if (cancelled) return cancelled;
   let parsed: { state: string; next: string } | null = null;
   try {
     parsed = saved ? JSON.parse(saved) : null;
@@ -70,10 +93,9 @@ auth.get("/google/callback", async (c) => {
   if (!info.email || info.email_verified === false) return c.redirect("/login?error=email");
 
   const user = await upsertUser(c, info.email, info.name ?? "", info.picture ?? null);
-  if (user.suspended_at) return c.redirect("/login?error=suspended");
-  await createSession(c, user.id);
-  const next = parsed.next.startsWith("/") && !parsed.next.startsWith("//") ? parsed.next : "/";
-  return c.redirect(next);
+  if (user.suspended_at) return suspended(c, user);
+  await createSession(c, user.id, "google");
+  return finishLogin(c, "google", parsed.next);
 });
 
 // ---------- LINE Login (OIDC) ----------
@@ -104,6 +126,8 @@ auth.get("/line", (c) => {
 auth.get("/line/callback", async (c) => {
   const saved = getCookie(c, "ktn_oauth");
   deleteCookie(c, "ktn_oauth", { path: "/api/auth" });
+  const cancelled = providerCancelled(c);
+  if (cancelled) return cancelled;
   let parsed: { state: string; nonce?: string; next: string } | null = null;
   try {
     parsed = saved ? JSON.parse(saved) : null;
@@ -137,10 +161,9 @@ auth.get("/line/callback", async (c) => {
   // บัญชี LINE ที่ไม่ให้สิทธิ์อีเมล ใช้ที่อยู่ภายในที่ส่งเมลไม่ได้ (.invalid) ผูกกับ LINE user id แทน
   const email = info.email || `${info.sub}@line.invalid`;
   const user = await upsertUser(c, email, info.name ?? "", info.picture ?? null);
-  if (user.suspended_at) return c.redirect("/login?error=suspended");
-  await createSession(c, user.id);
-  const next = parsed.next.startsWith("/") && !parsed.next.startsWith("//") ? parsed.next : "/";
-  return c.redirect(next);
+  if (user.suspended_at) return suspended(c, user);
+  await createSession(c, user.id, "line");
+  return finishLogin(c, "line", parsed.next);
 });
 
 // ---------- Dev login (ปิดได้ด้วย DEV_LOGIN=false) ----------
@@ -152,10 +175,36 @@ auth.post("/dev", async (c) => {
   const email = (body.email ?? "").trim();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return c.json({ error: "อีเมลไม่ถูกต้อง" }, 400);
   const user = await upsertUser(c, email, (body.name ?? "").trim() || email.split("@")[0], null);
-  if (user.suspended_at) return c.json({ error: "บัญชีนี้ถูกระงับ" }, 403);
-  const sid = await createSession(c, user.id);
+  if (user.suspended_at) {
+    await createSession(c, user.id, "suspended", 600);
+    return c.json({ error: "บัญชีนี้ถูกระงับ", suspended: true }, 403);
+  }
+  const sid = await createSession(c, user.id, "dev");
   // แอปมือถือได้ token กลับไปเก็บเอง (เว็บใช้คุกกี้ ไม่ส่ง token ออกมา)
   return c.json(isAppClient(c) ? { ok: true, token: sid } : { ok: true });
+});
+
+// ---------- เข้าใช้แบบทดลอง (ปิดได้ด้วย DEMO_LOGIN=false) ----------
+// ทุกคนใช้บัญชีทดลองร่วมกัน · แยกจากร้านและออเดอร์จริง (ดู services/demo.ts)
+auth.post("/demo", async (c) => {
+  if (!demoEnabled(c.env)) return c.json({ error: "ปิดการเข้าใช้แบบทดลองแล้ว" }, 403);
+  const b = await c.req.json<{ as?: string; email?: string; password?: string }>().catch(() => ({}) as { as?: string; email?: string; password?: string });
+  if (b.as !== "customer" && b.as !== "shop" && b.as !== "admin") return c.json({ error: "เลือกลองเป็นลูกค้า ร้านค้า หรือแอดมิน" }, 400);
+  // ฟอร์มทดสอบ: อีเมล 1234 รหัส 1234 (ไม่ใช่ความลับ เปิดได้แค่บัญชีทดลองร่วมกัน · ปิดพร้อมโหมดทดลอง)
+  if ((b.email !== undefined || b.password !== undefined) && !(String(b.email).trim() === DEMO_TEST_LOGIN && String(b.password) === DEMO_TEST_LOGIN))
+    return c.json({ error: "อีเมลหรือรหัสผ่านไม่ถูกต้อง บัญชีทดสอบใช้อีเมล 1234 รหัส 1234" }, 401);
+  await ensureDemo(c.env);
+  // ออกจาก session เดิมก่อน (ถ้ามี) ไม่ให้ค้างสองบัญชี
+  await destroySession(c);
+  const id = b.as === "customer" ? DEMO_CUSTOMER_ID : b.as === "shop" ? DEMO_OWNER_ID : DEMO_ADMIN_ID;
+  const sid = await createSession(c, id, "demo", 12 * 3600);
+  return c.json(isAppClient(c) ? { ok: true, token: sid } : { ok: true });
+});
+
+// หน้า "บัญชีถูกระงับ": อีเมลและเหตุผลจากผู้ดูแล (อ่านได้ 10 นาทีหลังพยายามเข้าสู่ระบบ)
+auth.get("/suspended", async (c) => {
+  const info = await suspendedInfo(c);
+  return c.json(info ?? { email: null, reason: null });
 });
 
 auth.post("/logout", async (c) => {

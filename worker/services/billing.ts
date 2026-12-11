@@ -31,7 +31,7 @@ export async function ensureFeesForMonth(env: Env, month: string) {
     `SELECT s.id, s.approved_at,
        (SELECT COUNT(*) FROM orders o WHERE o.shop_id = s.id AND o.status = 'completed' AND o.created_at >= ? AND o.created_at < ?) AS completed
      FROM shops s
-     WHERE s.status = 'approved' AND s.approved_at IS NOT NULL AND s.approved_at < ?
+     WHERE s.status = 'approved' AND s.demo_only = 0 AND s.approved_at IS NOT NULL AND s.approved_at < ?
        AND NOT EXISTS (SELECT 1 FROM platform_fees f WHERE f.shop_id = s.id AND f.month = ?)`
   )
     .bind(start, end, end, month)

@@ -86,11 +86,16 @@ export default function HomePage() {
       .then((r) => setBanners(r.banners))
       .catch(() => {});
   }, []);
+  // บัญชีทดลอง: เห็นร้านทดลองด้วย (ร้านจริงสั่งไม่ได้)
+  const demo = !!me?.user?.is_demo;
   useEffect(() => {
-    api<{ shops: ShopSummary[] }>("/shops")
-      .then((r) => setShops(r.shops))
+    Promise.all([
+      api<{ shops: ShopSummary[] }>("/shops"),
+      demo ? api<{ shops: ShopSummary[] }>("/demo/shops").catch(() => ({ shops: [] })) : Promise.resolve({ shops: [] as ShopSummary[] }),
+    ])
+      .then(([r, d]) => setShops([...d.shops, ...r.shops]))
       .catch((e) => setError(e.message));
-  }, []);
+  }, [demo]);
 
   const shown = useMemo(() => {
     const list = (shops ?? [])
@@ -146,6 +151,11 @@ export default function HomePage() {
             </Link>
           </span>
         </div>
+        {demo && (
+          <div className="notice demo-notice">
+            {t("คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง")} <Link href="/account">{t("ออกจากโหมดทดลอง")}</Link>
+          </div>
+        )}
         <label className="search">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" strokeWidth="2" aria-hidden="true">
             <circle cx="11" cy="11" r="7" />

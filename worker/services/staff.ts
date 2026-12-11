@@ -5,8 +5,8 @@ import { notify, type Note } from "./notify.ts";
 /** รหัสเชิญ: 6 ตัว ไม่มีตัวที่สับสนง่าย (0/O, 1/I/L) */
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const INVITE_LEN = 6;
-/** อายุรหัสเชิญ (ค่าเริ่มต้น 24 ชม. ใช้ได้ครั้งเดียว) */
-export const INVITE_SEC = 24 * 3600;
+/** อายุรหัสเชิญ 48 ชม. ใช้ได้ครั้งเดียว */
+export const INVITE_SEC = 48 * 3600;
 
 export function inviteCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(INVITE_LEN));

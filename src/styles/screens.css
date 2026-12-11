@@ -790,3 +790,200 @@
   border-color: var(--brand);
   background: var(--brand-tint);
 }
+
+/* ---------- เข้าสู่ระบบ ข้อกำหนด กรอกข้อมูลครั้งแรก (ระบบเข้าสู่ระบบใหม่) ---------- */
+.login-page .phone-body {
+  gap: 14px;
+}
+.login-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  padding: 24px 0 8px;
+}
+.login-hero img {
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+}
+.brand-word {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--brand);
+}
+.notice.grey {
+  background: var(--bg-soft);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.state-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--brand-tint);
+  color: var(--brand-dark);
+  align-self: center;
+}
+.state-icon.bad {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.login-btn {
+  font-weight: 600;
+}
+.login-btn.line {
+  background: #06c755;
+  border-color: #06c755;
+  color: #fff;
+}
+.line-mark {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: #fff;
+  color: #06c755;
+}
+.login-btn[aria-busy="true"] {
+  opacity: 0.7;
+  pointer-events: none;
+}
+.demo-card {
+  border: 1px dashed var(--brand);
+  background: var(--brand-tint);
+}
+.demo-notice a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.dev-login summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--muted);
+  min-height: 32px;
+}
+.btn.link {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.btn[aria-disabled="true"] {
+  opacity: 0.5;
+}
+.link-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--brand-dark);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.spinner {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 3px solid var(--brand-tint);
+  border-top-color: var(--brand);
+  align-self: center;
+  animation: an-spin 800ms linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2400ms;
+  }
+}
+.field-error {
+  font-size: 13px;
+  color: var(--bad);
+}
+.input[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+.terms-page {
+  gap: 12px;
+}
+.terms-points {
+  gap: 12px;
+}
+.terms-desk {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  background: var(--bg-soft);
+}
+.terms-desk .phone-body {
+  width: 100%;
+  max-width: 560px;
+  background: #fff;
+  min-height: 100vh;
+}
+.login-sheet {
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+/* หน้าเข้าสู่ระบบร้านค้า / แอดมิน: จอใหญ่แบ่งซ้ายขวา · มือถือเรียงลง */
+.entry-desk {
+  min-height: 100vh;
+  display: flex;
+  flex-wrap: wrap;
+}
+.entry-side {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px;
+  background: var(--brand-tint);
+  color: var(--brand-dark);
+  font-size: 17px;
+}
+.entry-desk.admin .entry-side {
+  background: var(--ink);
+  color: #fff;
+}
+.entry-desk.admin .brand-word {
+  color: #fff;
+}
+.entry-main {
+  flex: 1 1 360px;
+  max-width: 520px;
+  margin: 0 auto;
+  justify-content: center;
+  padding: 32px 24px;
+  gap: 14px;
+}
+@media (max-width: 720px) {
+  .entry-side {
+    flex-basis: 100%;
+    padding: 24px;
+    gap: 8px;
+  }
+}
+.choose-card {
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.choose-card:hover {
+  border-color: var(--brand);
+}
+.desk-logout {
+  margin-top: auto;
+  border: 0;
+  background: none;
+  text-align: left;
+  padding: 11px 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--muted);
+  cursor: pointer;
+}

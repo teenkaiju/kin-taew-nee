@@ -12,6 +12,8 @@ export type Env = {
   GOOGLE_CLIENT_SECRET?: string;
   LINE_CHANNEL_ID?: string;
   LINE_CHANNEL_SECRET?: string;
+  /** "true" = เปิดปุ่ม "เข้าใช้แบบทดลอง" (บัญชีลูกค้าทดลอง/ร้านทดลอง) · ปิดด้วย "false" ใน wrangler.jsonc */
+  DEMO_LOGIN?: string;
   /** Web Push: กุญแจสาธารณะ (base64url) อยู่ใน vars, กุญแจลับ (JWK) เป็น secret */
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_JWK?: string;
@@ -29,7 +31,18 @@ export type User = {
   verify_mode: number;
   clean_orders_since_flag: number;
   suspended_at: number | null;
+  nickname?: string | null;
+  home_note?: string | null;
+  terms_version?: string | null;
+  shop_terms_version?: string | null;
+  promo_opt_in?: number;
+  /** บัญชีทดลอง (ใช้ร่วมกันทุกคนที่กด "เข้าใช้แบบทดลอง") */
+  is_demo?: number;
+  suspend_note?: string | null;
 };
+
+/** ช่องทางที่ใช้เข้าสู่ระบบของ session นี้ (session เก่าก่อน migration 0017 เป็น null) */
+export type LoginVia = "google" | "line" | "dev" | "demo" | "suspended" | null;
 
 /** โหมดช่วยแก้ร้าน: แอดมินที่ร้านอนุญาตแล้ว (ดู services/help.ts) */
 export type HelpCtx = { shopId: string; grantId: string; adminId: string; expiresAt: number };
@@ -39,11 +52,16 @@ export type AuditNote = { kind?: string; target_type?: string; target_id?: strin
 export type StaffRole = "owner" | "front" | "delivery";
 /** ร้านที่ผู้ใช้ทำงานอยู่ (ตั้งโดย staffGuard ใน services/staff.ts) */
 export type StaffCtx = { shopId: string; role: StaffRole };
-export type AppEnv = { Bindings: Env; Variables: { user: User | null; help?: HelpCtx; audit?: AuditNote; staff?: StaffCtx } };
+export type AppEnv = {
+  Bindings: Env;
+  Variables: { user: User | null; via?: LoginVia; adminReauth?: boolean; help?: HelpCtx; audit?: AuditNote; staff?: StaffCtx };
+};
 
 export type Shop = {
   approved_at: number | null;
   token_balance: number;
+  /** 1 = ร้านทดลอง (ไม่ขึ้นในรายการ รับออเดอร์จากบัญชีทดลองเท่านั้น) */
+  demo_only?: number;
   fee_overdue: number;
   hours?: string | null;
   closed_until?: number;

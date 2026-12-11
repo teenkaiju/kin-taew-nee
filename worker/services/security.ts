@@ -68,7 +68,7 @@ export function auditKind(method: string, path: string): { kind: string; target_
 /** บันทึกการกระทำของแอดมิน (ใครทำอะไรกับอะไรเมื่อไหร่) — ไม่เก็บ body คำขอ ไม่มีข้อมูลเงิน · แก้/ลบไม่ได้ */
 export const adminAudit: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
-  if (["HEAD", "OPTIONS"].includes(c.req.method) || !c.var.user || c.res.status >= 400) return;
+  if (["HEAD", "OPTIONS"].includes(c.req.method) || !c.var.user || c.var.user.is_demo || c.res.status >= 400) return;
   const path = new URL(c.req.url).pathname;
   const base = auditKind(c.req.method, path);
   if (!base) return;

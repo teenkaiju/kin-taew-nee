@@ -1,0 +1,45 @@
+/**
+ * บัญชีของฉัน (/api/account/...): กดยอมรับข้อกำหนด · ชื่อ ชื่อเล่น ที่ส่งประจำ · รับข่าวโปร
+ * บัญชีทดลองแก้ส่วนนี้ไม่ได้ (ใช้ร่วมกันหลายคน · demoGuard กันไว้)
+ */
+import { Hono } from "hono";
+import type { AppEnv } from "../types.ts";
+import { now, requireUser } from "../services/auth.ts";
+import { CUSTOMER_TERMS_VERSION, SHOP_TERMS_VERSION } from "../../shared/terms.ts";
+
+const account = new Hono<AppEnv>();
+account.use("*", requireUser);
+
+const clean = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+
+// กดยอมรับข้อกำหนด: ลูกค้า (พร้อมเลือกรับข่าวโปร ไม่บังคับ) หรือร้านค้า (เจ้าของร้าน/พนักงาน ครั้งเดียว)
+account.post("/terms", async (c) => {
+  const b = await c.req.json<{ kind?: string; accept?: boolean; privacy?: boolean; promo?: boolean; customer_data?: boolean }>().catch(() => ({}) as never);
+  const t = now();
+  if (b.kind === "shop") {
+    if (!b.accept || !b.customer_data) return c.json({ error: "ติ๊กยอมรับข้อกำหนดก่อนดำเนินการต่อ" }, 400);
+    await c.env.DB.prepare("UPDATE users SET shop_terms_version = ?, shop_terms_at = ? WHERE id = ?").bind(SHOP_TERMS_VERSION, t, c.var.user!.id).run();
+    return c.json({ ok: true });
+  }
+  if (!b.accept || !b.privacy) return c.json({ error: "ติ๊กยอมรับข้อกำหนดและนโยบายก่อนดำเนินการต่อ" }, 400);
+  await c.env.DB.prepare("UPDATE users SET terms_version = ?, terms_at = ?, promo_opt_in = COALESCE(?, promo_opt_in) WHERE id = ?")
+    .bind(CUSTOMER_TERMS_VERSION, t, typeof b.promo === "boolean" ? (b.promo ? 1 : 0) : null, c.var.user!.id)
+    .run();
+  return c.json({ ok: true });
+});
+
+// ชื่อ-นามสกุล + ชื่อเล่น (ร้านใช้เรียกรับอาหาร) + ที่ส่งประจำ (ไม่บังคับ)
+account.post("/profile", async (c) => {
+  const b = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const name = clean(b.name, 80);
+  const nickname = clean(b.nickname, 30);
+  if (!name || !nickname) return c.json({ error: "กรอกชื่อ-นามสกุลและชื่อเล่นก่อนเริ่มสั่ง" }, 400);
+  const homeNote = clean(b.home_note, 120) || null;
+  const promo = typeof b.promo === "boolean" ? (b.promo ? 1 : 0) : null;
+  await c.env.DB.prepare("UPDATE users SET name = ?, nickname = ?, home_note = ?, promo_opt_in = COALESCE(?, promo_opt_in) WHERE id = ?")
+    .bind(name, nickname, homeNote, promo, c.var.user!.id)
+    .run();
+  return c.json({ ok: true });
+});
+
+export default account;

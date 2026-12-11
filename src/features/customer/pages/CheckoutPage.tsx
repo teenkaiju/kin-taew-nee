@@ -12,6 +12,7 @@ import { t } from "@/lib/i18n.ts";
 import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { slotText } from "@/lib/queue-text.ts";
 import { replay, useCountUp } from "@/lib/motion.tsx";
+import { LoginSheet } from "@/features/auth/LoginSheet.tsx";
 
 type Method = "pickup" | "delivery" | "dinein";
 type Slot = { at: number; left: number };
@@ -31,7 +32,7 @@ type Quote = {
 };
 
 export default function CheckoutPage({ shopId }: { shopId: string }) {
-  const { me } = useSession();
+  const { me, reload } = useSession();
   const [data, setData] = useState<ShopDetail | null>(null);
   const [cart, setCart] = useCart(shopId);
   const [method, setMethod] = useState<Method | null>(null);
@@ -51,6 +52,12 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
   const [code, setCode] = useState<string | null>(null);
   const [shopCodes, setShopCodes] = useState<PublicCode[] | null>(null);
   const [showCodes, setShowCodes] = useState(false);
+  const [askLogin, setAskLogin] = useState(false);
+  // ให้ร้านส่ง: ใช้ "ที่ส่งประจำ" ในบัญชีเป็นค่าเริ่มต้น (แก้ได้)
+  const homeNote = me?.user?.home_note ?? "";
+  useEffect(() => {
+    if (method === "delivery" && homeNote) setNote((n) => n || homeNote);
+  }, [method, homeNote]);
 
   useEffect(() => {
     api<ShopDetail>(`/shops/${shopId}`)
@@ -133,7 +140,7 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
   );
 
   async function placeOrder() {
-    if (!me?.user) return navigate(`/login?next=${encodeURIComponent(location.pathname)}`);
+    if (!me?.user) return setAskLogin(true);
     setBusy(true);
     setError(null);
     try {
@@ -156,7 +163,9 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
       setCart({});
       navigate(`/o/${r.id}`, true);
     } catch (e: any) {
-      setError(e.message);
+      // ยังไม่ได้ยอมรับข้อกำหนด/กรอกชื่อเล่น → โหลดบัญชีใหม่ แล้วหน้านั้นจะขึ้นให้ทำ (ตะกร้ายังอยู่)
+      if (e.data?.needs) await reload();
+      else setError(e.message);
     } finally {
       setBusy(false);
     }
@@ -463,9 +472,10 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
           <span>{t("รวม")}</span>
           <span>{quote && shownTotal != null ? baht(shownTotal) : "–"}</span>
         </div>
-        <button className="btn primary block" disabled={!canOrder || busy} onClick={placeOrder}>
+        <button className="btn primary block" disabled={(me?.user ? !canOrder : lines.length === 0) || busy} onClick={placeOrder}>
           {busy ? t("กำลังสร้างออเดอร์…") : !me?.user ? t("เข้าสู่ระบบเพื่อสั่ง") : payMethod === "payshop" ? t("ไปจ่ายในเป๋าตัง") : t("ไปจ่ายเงิน")}
         </button>
+        {askLogin && <LoginSheet count={lines.length} next={location.pathname} onClose={() => setAskLogin(false)} />}
       </div>
     </div>
   );

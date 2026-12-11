@@ -16,6 +16,10 @@ import NotificationsPage from "@/features/customer/pages/NotificationsPage.tsx";
 import MyOrdersPage from "@/features/customer/pages/MyOrdersPage.tsx";
 import AccountPage from "@/features/customer/pages/AccountPage.tsx";
 import LegalPage from "@/features/customer/pages/LegalPage.tsx";
+import ContinuePage from "@/features/auth/ContinuePage.tsx";
+import TermsPage from "@/features/auth/TermsPage.tsx";
+import ProfilePage from "@/features/auth/ProfilePage.tsx";
+import { useSession } from "@/app/session.tsx";
 import { ErrorBoundary } from "@/components/ErrorBoundary.tsx";
 import { useLang } from "@/lib/i18n.ts";
 import { registerServiceWorker } from "@/lib/push.ts";
@@ -36,7 +40,7 @@ function App() {
     prev.current = path;
   }, [path]);
   // อนิเมชันเปลี่ยนหน้าเฉพาะแอปลูกค้า (ร้าน/แอดมินเป็นหน้าคอม ไม่เลื่อนทั้งหน้า · หน้าล็อกอินไม่ใส่)
-  const customer = !path.startsWith("/shop") && !path.startsWith("/admin") && path !== "/login" && prev.current !== "/login";
+  const customer = !path.startsWith("/shop") && !path.startsWith("/admin") && !path.startsWith("/login") && !prev.current.startsWith("/login");
   const from = prev.current;
   const anim =
     !customer || from === path
@@ -62,11 +66,30 @@ function App() {
   );
 }
 
+/**
+ * เข้าสู่ระบบแล้วแต่ยังต้องทำก่อนใช้งาน: หน้าร้าน = ยอมรับข้อกำหนดร้านค้า ·
+ * หน้าลูกค้า = ยอมรับข้อกำหนด (ครั้งแรก/ฉบับใหม่) แล้วกรอกชื่อ-ชื่อเล่น · ยังไม่เข้าสู่ระบบดูร้านได้ตามปกติ
+ */
+function Gate({ path }: { path: string }) {
+  const { me } = useSession();
+  const needs = me?.user ? me.needs : undefined;
+  if (!needs) return null;
+  if (path === "/privacy" || path === "/terms" || path.startsWith("/login") || path.startsWith("/admin")) return null;
+  if (path === "/shop" || path.startsWith("/shop/")) return needs.shop_terms ? <TermsPage kind="shop" /> : null;
+  if (needs.terms) return <TermsPage kind="customer" mode={needs.terms} />;
+  if (needs.profile) return <ProfilePage />;
+  return null;
+}
+
 function Routes({ path }: { path: string }) {
+  const gate = Gate({ path });
+  if (gate) return gate;
   let m;
   if (path === "/privacy") return <LegalPage kind="privacy" />;
   if (path === "/terms") return <LegalPage kind="terms" />;
+  if (path === "/login/continue") return <ContinuePage />;
   if (path === "/login") return <LoginPage />;
+  if (path === "/account/profile") return <ProfilePage edit />;
   if (path === "/orders") return <MyOrdersPage />;
   if (path === "/account") return <AccountPage />;
   if (path === "/notifications") return <NotificationsPage />;

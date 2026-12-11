@@ -1,4 +1,5 @@
 import { Hono, type Context } from "hono";
+import { SHOP_TERMS_VERSION } from "../../shared/terms.ts";
 import type { AppEnv, Order } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { rateLimit } from "../services/ratelimit.ts";
@@ -117,7 +118,7 @@ shopStaff.post("/staff/:id/remove", async (c) => {
     .first<{ user_id: string }>();
   if (!st) return c.json({ error: "ไม่พบพนักงาน" }, 404);
   await c.env.DB.batch([
-    c.env.DB.prepare("UPDATE shop_staff SET removed_at = ? WHERE id = ?").bind(now(), c.req.param("id")),
+    c.env.DB.prepare("UPDATE shop_staff SET removed_at = ?, removed_by = 'owner' WHERE id = ?").bind(now(), c.req.param("id")),
     releaseDeliveries(c.env, shopId, st.user_id),
   ]);
   return c.json({ ok: true });
@@ -196,7 +197,6 @@ shopStaff.get("/deliveries", async (c) => {
         total: v.total,
         paid: Boolean(o.paid_at),
         customer_name: shortName(o.customer_name),
-        phone: o.phone,
         delivery_lat: o.delivery_lat,
         delivery_lng: o.delivery_lng,
         delivery_note: o.delivery_note,
@@ -236,9 +236,9 @@ async function findInvite(c: Context<AppEnv>, raw: unknown) {
   const code = normalizeInvite(raw);
   if (!code) return { error: "รหัสเชิญมี 6 ตัว ตัวอักษรและตัวเลข" };
   const inv = await c.env.DB.prepare("SELECT * FROM staff_invites WHERE code = ?").bind(code).first<Invite>();
-  if (!inv || inv.revoked_at) return { error: "ไม่พบรหัสนี้ ลองขอรหัสใหม่จากเจ้าของร้าน" };
-  if (inv.used_at) return { error: "รหัสนี้ถูกใช้ไปแล้ว ขอรหัสใหม่จากเจ้าของร้าน" };
-  if (inv.expires_at <= now()) return { error: "รหัสนี้หมดอายุแล้ว ขอรหัสใหม่จากเจ้าของร้าน" };
+  if (!inv || inv.revoked_at) return { error: "ไม่พบรหัสนี้ เช็กตัวอักษรอีกครั้ง" };
+  if (inv.used_at) return { error: "รหัสนี้มีคนใช้แล้ว ขอรหัสใหม่จากเจ้าของร้าน" };
+  if (inv.expires_at <= now()) return { error: "รหัสนี้หมดอายุแล้ว ขอรหัสใหม่จากเจ้าของร้าน (รหัสใช้ได้ 48 ชั่วโมง และครั้งเดียว)" };
   return { inv };
 }
 
@@ -263,6 +263,7 @@ staffJoin.post("/staff/preview", rateLimit("staff-code", 15, 600), async (c) => 
 
 staffJoin.post("/staff/join", rateLimit("staff-code", 15, 600), async (c) => {
   const user = c.var.user!;
+  if (user.shop_terms_version !== SHOP_TERMS_VERSION) return c.json({ error: "กดยอมรับข้อกำหนดสำหรับร้านค้าก่อนเข้าร่วมร้าน", needs: "shop_terms" }, 403);
   const b = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
   const current = await staffContext(c.env, user.id);
   if (current?.role === "owner") return c.json({ error: "บัญชีนี้เป็นเจ้าของร้านอยู่แล้ว ใช้บัญชีอื่นเข้าร่วมเป็นพนักงาน" }, 409);
@@ -276,7 +277,7 @@ staffJoin.post("/staff/join", rateLimit("staff-code", 15, 600), async (c) => {
   )
     .bind(user.id, t, f.inv.code, t)
     .run();
-  if (!used.meta.changes) return c.json({ error: "รหัสนี้ถูกใช้ไปแล้ว ขอรหัสใหม่จากเจ้าของร้าน" }, 409);
+  if (!used.meta.changes) return c.json({ error: "รหัสนี้มีคนใช้แล้ว ขอรหัสใหม่จากเจ้าของร้าน" }, 409);
   try {
     await c.env.DB.prepare("INSERT INTO shop_staff (id, shop_id, user_id, role, invite_code, created_at) VALUES (?, ?, ?, ?, ?, ?)")
       .bind(newId(), f.inv.shop_id, user.id, f.inv.role, f.inv.code, t)
@@ -305,7 +306,7 @@ staffJoin.post("/staff/leave", async (c) => {
     .first<{ id: string; shop_id: string }>();
   if (!st) return c.json({ ok: true });
   await c.env.DB.batch([
-    c.env.DB.prepare("UPDATE shop_staff SET removed_at = ? WHERE id = ?").bind(now(), st.id),
+    c.env.DB.prepare("UPDATE shop_staff SET removed_at = ?, removed_by = 'self' WHERE id = ?").bind(now(), st.id),
     releaseDeliveries(c.env, st.shop_id, c.var.user!.id),
   ]);
   return c.json({ ok: true });

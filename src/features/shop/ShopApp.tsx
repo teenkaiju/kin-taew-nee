@@ -22,6 +22,8 @@ import StaffPage from "./pages/StaffPage.tsx";
 import JoinPage from "./pages/JoinPage.tsx";
 import DeliveriesPage from "./pages/DeliveriesPage.tsx";
 import { SoldOutQuick } from "./components/SoldOutQuick.tsx";
+import { ShopChoose, ShopLogin } from "@/features/auth/ShopEntry.tsx";
+import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { Hours } from "@shared/hours.ts";
 
@@ -121,6 +123,17 @@ export function DeskLayout({
   badges?: Badges;
 }) {
   const narrow = useNarrow();
+  const { me, reload } = useSession();
+  if (me?.user?.is_demo)
+    children = (
+      <>
+        <div className="notice demo-notice" style={{ marginBottom: 12 }}>
+          {me.demo_admin ? t("แอดมินทดลอง: เห็นเฉพาะข้อมูลชุดทดลอง และดูได้อย่างเดียว") : t("ร้านทดลอง: ออเดอร์ในโหมดนี้ไม่ใช่ของจริง และไม่ปนกับร้านจริง")}{" "}
+          <Link href="/account">{t("ออกจากโหมดทดลอง")}</Link>
+        </div>
+        {children}
+      </>
+    );
   const badge = (href: string) => (badges?.[href] ? <span className="unread">{badges[href]}</span> : null);
   if (narrow && mobileTabs) {
     const inMore = !mobileTabs.some(([h]) => h === path) && path !== "/shop/more";
@@ -160,6 +173,9 @@ export function DeskLayout({
             {badge(href)}
           </Link>
         ))}
+        <button className="desk-logout" onClick={() => logoutTo(reload, path.startsWith("/admin") ? "/admin" : "/shop")}>
+          {t("ออกจากระบบ")}
+        </button>
       </nav>
       <main className="desk-main">{children}</main>
     </div>
@@ -202,16 +218,7 @@ export default function ShopApp({ path }: { path: string }) {
   }, [me, load]);
 
   if (!me) return <Loading />;
-  if (!me.user)
-    return (
-      <div className="phone" style={{ padding: 24, justifyContent: "center", gap: 16, textAlign: "center" }}>
-        <h1>{t("สำหรับร้านค้า")}</h1>
-        <p className="muted">{t("เข้าสู่ระบบก่อน แล้วสมัครเปิดร้านได้เลย")}</p>
-        <Link href={`/login?next=${encodeURIComponent(path)}`} className="btn primary block">
-          {t("เข้าสู่ระบบ")}
-        </Link>
-      </div>
-    );
+  if (!me.user) return <ShopLogin next={path} />;
   if (error)
     return (
       <div className="desk-main">
@@ -220,6 +227,7 @@ export default function ShopApp({ path }: { path: string }) {
     );
   if (shop === undefined) return <Loading />;
   if (path === "/shop/join") return <JoinPage onJoined={load} />;
+  if (shop === null && path !== "/shop/register") return <ShopChoose />;
   if (shop === null)
     return (
       <RegisterPage

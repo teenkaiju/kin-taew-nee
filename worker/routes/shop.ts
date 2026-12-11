@@ -3,6 +3,7 @@ import type { AppEnv, Order, Shop } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
 import { normalizePromptPayId } from "../lib/promptpay.ts";
+import { SHOP_TERMS_VERSION } from "../../shared/terms.ts";
 import { deliverySummary, imageUrl, shopOfOwner } from "../services/shops.ts";
 import { NEXT_STATUS, countCleanOrder, orderView, refreshExpiry } from "../services/orders.ts";
 import { refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
@@ -70,6 +71,7 @@ shop.get("/", async (c) => {
 // สมัครร้าน → รอแอดมินอนุมัติ
 shop.post("/", async (c) => {
   if (await myShop(c)) return c.json({ error: "บัญชีนี้มีร้านแล้ว" }, 409);
+  if (c.var.user!.shop_terms_version !== SHOP_TERMS_VERSION) return c.json({ error: "กดยอมรับข้อกำหนดสำหรับร้านค้าก่อนเปิดร้าน", needs: "shop_terms" }, 403);
   const b = await c.req.json<Record<string, unknown>>();
   const name = str(b.name, 80);
   const promptpayId = str(b.promptpay_id, 20);
