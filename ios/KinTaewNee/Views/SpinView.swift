@@ -99,7 +99,7 @@ struct SpinView: View {
                     WedgeShape(start: Double(i) * slice, end: Double(i + 1) * slice)
                         .fill(c.0)
                     Text(s.title)
-                        .font(.caption.bold())
+                        .font(.kCaption.bold())
                         .foregroundStyle(c.1)
                         .lineLimit(1)
                         .frame(width: 100, alignment: .trailing)
@@ -124,8 +124,8 @@ struct SpinView: View {
 
     private func result(_ w: Slot) -> some View {
         VStack(spacing: 10) {
-            Text("ได้แล้ว!").font(.subheadline).foregroundStyle(Theme.muted)
-            Text(w.title).font(.title2.bold()).multilineTextAlignment(.center)
+            Text("ได้แล้ว!").font(.kSubheadline).foregroundStyle(Theme.muted)
+            Text(w.title).font(.kTitle2.bold()).multilineTextAlignment(.center)
             if !w.subtitle.isEmpty { Text(w.subtitle).foregroundStyle(Theme.muted) }
             NavigationLink(value: Route.shop(w.shopId)) {
                 Text("ไปที่ร้าน").frame(maxWidth: .infinity)
@@ -139,7 +139,7 @@ struct SpinView: View {
                     reset()
                 }
             }
-            .font(.subheadline)
+            .font(.kSubheadline)
         }
         .card()
         .accessibilityElement(children: .contain)

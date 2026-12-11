@@ -56,7 +56,7 @@ struct WelcomeView: View {
                 .resizable()
                 .frame(width: 112, height: 112)
                 .clipShape(RoundedRectangle(cornerRadius: 28))
-            Text("กินแถวนี้").font(.largeTitle.bold()).foregroundStyle(Theme.heroText)
+            Text("กินแถวนี้").font(.kLargeTitle.bold()).foregroundStyle(Theme.heroText)
             Text("สั่งอาหารร้านหลัง มจพ.\nรับที่ร้าน ให้ร้านส่ง หรือกินที่ร้าน")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.heroText.opacity(0.8))
@@ -82,6 +82,6 @@ struct WelcomeView: View {
     private func feature(_ icon: String, _ text: String) -> some View {
         Label(text, systemImage: icon)
             .foregroundStyle(Theme.heroText)
-            .font(.callout)
+            .font(.kCallout)
     }
 }

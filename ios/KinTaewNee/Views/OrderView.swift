@@ -72,11 +72,11 @@ struct OrderView: View {
     private func content(_ d: OrderDetail) -> some View {
         let o = d.order
         VStack(alignment: .leading, spacing: 6) {
-            Text(d.shop.name).font(.headline)
-            Text(Labels.status(o.status)).font(.title2.bold()).foregroundStyle(statusColor(o.status))
-            Text("\(Labels.method(o.method)) · สั่งเมื่อ \(timeText(o.createdAt))").font(.subheadline).foregroundStyle(Theme.muted)
+            Text(d.shop.name).font(.kHeadline)
+            Text(Labels.status(o.status)).font(.kTitle2.bold()).foregroundStyle(statusColor(o.status))
+            Text("\(Labels.method(o.method)) · สั่งเมื่อ \(timeText(o.createdAt))").font(.kSubheadline).foregroundStyle(Theme.muted)
             if let code = o.pickupCode, ["preparing", "ready", "slip_review"].contains(o.status) {
-                Text("รหัสรับอาหาร \(code)").font(.title3.bold()).padding(.top, 4)
+                Text("รหัสรับอาหาร \(code)").font(.kTitle3.bold()).padding(.top, 4)
             }
             if let r = o.rejectReason { NoteBox(text: "เหตุผลจากร้าน: \(r)", tone: .warn) }
             if let r = o.cancelReason { NoteBox(text: "เหตุผลที่ยกเลิก: \(r)", tone: .warn) }
@@ -109,8 +109,8 @@ struct OrderView: View {
                 }
                 if let q = d.queue, let no = q.no, ["slip_review", "preparing"].contains(o.status) {
                     Divider()
-                    Text("คิวที่ \(no)" + ((q.ahead ?? 0) > 0 ? " · รออีก \(q.ahead ?? 0) คิว · ~\(q.waitMin ?? 0) นาที" : "")).font(.subheadline)
-                    if let c = q.calling { Text("ร้านกำลังเรียกคิว \(c)").font(.footnote).foregroundStyle(Theme.muted) }
+                    Text("คิวที่ \(no)" + ((q.ahead ?? 0) > 0 ? " · รออีก \(q.ahead ?? 0) คิว · ~\(q.waitMin ?? 0) นาที" : "")).font(.kSubheadline)
+                    if let c = q.calling { Text("ร้านกำลังเรียกคิว \(c)").font(.kFootnote).foregroundStyle(Theme.muted) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -135,14 +135,14 @@ struct OrderView: View {
         if o.status == "completed" { ReviewBlock(orderId: orderId) }
 
         VStack(alignment: .leading, spacing: 8) {
-            Text("รายการ").font(.headline)
+            Text("รายการ").font(.kHeadline)
             ForEach(d.items) { it in
                 HStack(alignment: .top) {
                     Text("\(it.qty)×").foregroundStyle(Theme.muted)
                     VStack(alignment: .leading) {
                         Text(it.name)
-                        if let t = it.optionsText, !t.isEmpty { Text(t).font(.footnote).foregroundStyle(Theme.muted) }
-                        if let n = it.note, !n.isEmpty { Text("หมายเหตุ: \(n)").font(.footnote).foregroundStyle(Theme.muted) }
+                        if let t = it.optionsText, !t.isEmpty { Text(t).font(.kFootnote).foregroundStyle(Theme.muted) }
+                        if let n = it.note, !n.isEmpty { Text("หมายเหตุ: \(n)").font(.kFootnote).foregroundStyle(Theme.muted) }
                     }
                     Spacer()
                     Text(baht(it.price * it.qty))
@@ -153,12 +153,12 @@ struct OrderView: View {
             if let p = o.promoDiscount, p > 0 { line(o.promoText ?? "โปรร้าน", "-\(baht(p))") }
             if let disc = o.discount, disc > 0 { line("ส่วนลด \(o.discountCode ?? "")", "-\(baht(disc))") }
             HStack {
-                Text("รวม").font(.headline)
+                Text("รวม").font(.kHeadline)
                 Spacer()
-                Text(baht(o.total)).font(.headline).foregroundStyle(Theme.brand)
+                Text(baht(o.total)).font(.kHeadline).foregroundStyle(Theme.brand)
             }
-            if let note = o.deliveryNote, !note.isEmpty { Text("ที่ส่ง: \(note)").font(.footnote).foregroundStyle(Theme.muted) }
-            if let t = o.tableLabel { Text("โต๊ะ \(t)").font(.footnote).foregroundStyle(Theme.muted) }
+            if let note = o.deliveryNote, !note.isEmpty { Text("ที่ส่ง: \(note)").font(.kFootnote).foregroundStyle(Theme.muted) }
+            if let t = o.tableLabel { Text("โต๊ะ \(t)").font(.kFootnote).foregroundStyle(Theme.muted) }
         }
         .card()
 
@@ -170,7 +170,7 @@ struct OrderView: View {
     }
 
     private func line(_ a: String, _ b: String) -> some View {
-        HStack { Text(a); Spacer(); Text(b) }.font(.subheadline)
+        HStack { Text(a); Spacer(); Text(b) }.font(.kSubheadline)
     }
 
     private func statusColor(_ s: String) -> Color {
@@ -209,21 +209,21 @@ struct PromptPayBlock: View {
         VStack(spacing: 12) {
             if qrLive {
                 HStack {
-                    Text("QR หมดอายุใน").font(.subheadline).foregroundStyle(Theme.warn)
+                    Text("QR หมดอายุใน").font(.kSubheadline).foregroundStyle(Theme.warn)
                     Spacer()
-                    Text(String(format: "%02d:%02d", left / 60, left % 60)).font(.title2.monospacedDigit().bold()).foregroundStyle(Theme.warn)
+                    Text(String(format: "%02d:%02d", left / 60, left % 60)).font(.kTitle2.monospacedDigit().bold()).foregroundStyle(Theme.warn)
                 }
                 .padding(12)
                 .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: Theme.radius))
-                Text("ยอดชำระ \(baht(detail.order.total))").font(.title3.bold())
+                Text("ยอดชำระ \(baht(detail.order.total))").font(.kTitle3.bold())
                 ZStack {
                     if let svg { SVGView(svg: svg) } else { ProgressView() }
                 }
                 .frame(width: 240, height: 240)
                 .accessibilityLabel("QR พร้อมเพย์ ยอด \(baht(detail.order.total))")
-                if let name = detail.shop.promptpayName { Text("ชื่อบัญชี: \(name)").font(.subheadline) }
-                if let hint = detail.promptpayHint { Text("พร้อมเพย์ \(hint)").font(.footnote).foregroundStyle(Theme.muted) }
-                Text("แคปหน้าจอ QR แล้วสแกนจ่ายในแอปธนาคาร จากนั้นแนบสลิปที่นี่").font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                if let name = detail.shop.promptpayName { Text("ชื่อบัญชี: \(name)").font(.kSubheadline) }
+                if let hint = detail.promptpayHint { Text("พร้อมเพย์ \(hint)").font(.kFootnote).foregroundStyle(Theme.muted) }
+                Text("แคปหน้าจอ QR แล้วสแกนจ่ายในแอปธนาคาร จากนั้นแนบสลิปที่นี่").font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             } else {
                 NoteBox(text: "QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป", tone: .warn)
             }
@@ -317,14 +317,14 @@ struct PayShopBlock: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Text("จ่ายในแอปเป๋าตัง \(baht(total))").font(.title3.bold())
+            Text("จ่ายในแอปเป๋าตัง \(baht(total))").font(.kTitle3.bold())
             if let image {
                 Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 260)
             } else {
                 ProgressView().frame(height: 120)
             }
             Text("สแกน QR ถุงเงินของร้านในแอปเป๋าตัง (ใช้สิทธิรัฐได้) แล้วกดปุ่มด้านล่าง ร้านจะเช็กยอดก่อนเริ่มทำ")
-                .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                .font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             Button(busy ? "กำลังแจ้งร้าน…" : "จ่ายในเป๋าตังแล้ว") {
                 Task {
                     busy = true
@@ -405,11 +405,11 @@ struct ReviewBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(sent ? "ขอบคุณสำหรับรีวิว" : "ให้คะแนนร้านนี้").font(.headline)
+            Text(sent ? "ขอบคุณสำหรับรีวิว" : "ให้คะแนนร้านนี้").font(.kHeadline)
             HStack {
                 ForEach(1...5, id: \.self) { i in
                     Button { if !sent { rating = i } } label: {
-                        Image(systemName: i <= rating ? "star.fill" : "star").font(.title2).foregroundStyle(Color(hex: 0xF59E0B))
+                        Image(systemName: i <= rating ? "star.fill" : "star").font(.kTitle2).foregroundStyle(Color(hex: 0xF59E0B))
                     }
                     .accessibilityLabel("\(i) ดาว")
                 }
@@ -458,14 +458,14 @@ struct ChatView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 8) {
-                        if let note { Text(note).font(.footnote).foregroundStyle(Theme.muted) }
+                        if let note { Text(note).font(.kFootnote).foregroundStyle(Theme.muted) }
                         ForEach(messages) { m in
                             HStack {
                                 if m.mine { Spacer(minLength: 40) }
                                 Text(m.body)
                                     .padding(10)
                                     .foregroundStyle(m.mine ? .white : Theme.ink)
-                                    .background(m.mine ? Theme.brand : Color.white, in: RoundedRectangle(cornerRadius: 14))
+                                    .background(m.mine ? Theme.brand : Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                                 if !m.mine { Spacer(minLength: 40) }
                             }
                             .id(m.id)

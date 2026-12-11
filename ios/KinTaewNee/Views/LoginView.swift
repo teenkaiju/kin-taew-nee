@@ -13,9 +13,9 @@ struct LoginView: View {
                 VStack(spacing: 16) {
                     Image("Logo").resizable().scaledToFit().frame(width: 88)
                         .padding(.top, 24)
-                    Text("เข้าสู่ระบบกินแถวนี้").font(.title2.bold())
+                    Text("เข้าสู่ระบบกินแถวนี้").font(.kTitle2.bold())
                     Text("ใช้บัญชีเดียวกับบนเว็บ ออเดอร์และร้านโปรดจะตามมาด้วย")
-                        .font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                        .font(.kSubheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
 
                     Button {
                         Task { await session.signInWithGoogle() }
@@ -42,13 +42,13 @@ struct LoginView: View {
                     .buttonStyle(.bordered)
                     .disabled(true)
 
-                    Text("Apple และ LINE ยังไม่เปิดใช้").font(.footnote).foregroundStyle(Theme.muted)
+                    Text("Apple และ LINE ยังไม่เปิดใช้").font(.kFootnote).foregroundStyle(Theme.muted)
 
                     ErrorBanner(message: session.loginError)
 
                     if session.config?.demo == true {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("บัญชีทดลอง").font(.headline)
+                            Text("บัญชีทดลอง").font(.kHeadline)
                             TextField("อีเมล", text: $demoEmail)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
@@ -64,7 +64,7 @@ struct LoginView: View {
                     }
 
                     Text("การเข้าสู่ระบบถือว่ายอมรับข้อกำหนดการใช้งานและนโยบายความเป็นส่วนตัว ซึ่งจะให้กดยืนยันอีกครั้งก่อนสั่งครั้งแรก")
-                        .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                        .font(.kCaption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 }
                 .padding(24)
             }

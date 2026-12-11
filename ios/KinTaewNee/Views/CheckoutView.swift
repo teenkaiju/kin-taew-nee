@@ -81,9 +81,9 @@ struct CheckoutView: View {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(l.name)
-                        if !l.choiceText.isEmpty { Text(l.choiceText).font(.footnote).foregroundStyle(Theme.muted) }
-                        if !l.note.isEmpty { Text("หมายเหตุ: \(l.note)").font(.footnote).foregroundStyle(Theme.muted) }
-                        Text(baht(l.unitPrice * l.qty)).font(.subheadline).foregroundStyle(Theme.brand)
+                        if !l.choiceText.isEmpty { Text(l.choiceText).font(.kFootnote).foregroundStyle(Theme.muted) }
+                        if !l.note.isEmpty { Text("หมายเหตุ: \(l.note)").font(.kFootnote).foregroundStyle(Theme.muted) }
+                        Text(baht(l.unitPrice * l.qty)).font(.kSubheadline).foregroundStyle(Theme.brand)
                     }
                     Spacer()
                     Stepper("\(l.qty)", value: Binding(get: { l.qty }, set: { cart.setQty(shopId: shopId, key: l.key, qty: $0) }), in: 0...50)
@@ -111,14 +111,14 @@ struct CheckoutView: View {
                 } label: {
                     Label(pin == nil ? "ปักหมุดที่ส่งจากตำแหน่งปัจจุบัน" : "ปักหมุดแล้ว · แตะเพื่ออัปเดต", systemImage: pin == nil ? "mappin.and.ellipse" : "checkmark.circle.fill")
                 }
-                if let e = loc.error { Text(e).font(.footnote).foregroundStyle(Theme.bad) }
+                if let e = loc.error { Text(e).font(.kFootnote).foregroundStyle(Theme.bad) }
                 TextField("รายละเอียดที่ส่ง เช่น หอ 3 ห้อง 512", text: $note)
                 TextField("เบอร์โทรให้ร้านติดต่อ", text: $phone).keyboardType(.phonePad)
-                if let d = data?.shop.delivery?.text, !d.isEmpty { Text(d).font(.footnote).foregroundStyle(Theme.muted) }
+                if let d = data?.shop.delivery?.text, !d.isEmpty { Text(d).font(.kFootnote).foregroundStyle(Theme.muted) }
             case "dinein":
                 TextField("เลขโต๊ะ", text: $table)
             case "pickup":
-                Text("รับเร็วที่สุด · ร้านทำประมาณ \(data?.shop.waitMinutes ?? 0) นาที").font(.subheadline).foregroundStyle(Theme.muted)
+                Text("รับเร็วที่สุด · ร้านทำประมาณ \(data?.shop.waitMinutes ?? 0) นาที").font(.kSubheadline).foregroundStyle(Theme.muted)
                 TextField("หมายเหตุถึงร้าน (ไม่บังคับ)", text: $note)
             default:
                 EmptyView()
@@ -135,7 +135,7 @@ struct CheckoutView: View {
             .pickerStyle(.inline)
             .labelsHidden()
             if payMethod == "payshop" {
-                Text("สแกน QR ถุงเงินของร้านในแอปเป๋าตัง ใช้สิทธิรัฐได้ตามรอบของรัฐ").font(.footnote).foregroundStyle(Theme.muted)
+                Text("สแกน QR ถุงเงินของร้านในแอปเป๋าตัง ใช้สิทธิรัฐได้ตามรอบของรัฐ").font(.kFootnote).foregroundStyle(Theme.muted)
             }
         }
     }
@@ -159,13 +159,13 @@ struct CheckoutView: View {
                 ForEach(codes) { c in
                     Button { code = c.code } label: {
                         VStack(alignment: .leading) {
-                            Text(c.code).font(.subheadline.bold())
-                            Text(c.description).font(.footnote).foregroundStyle(Theme.muted)
+                            Text(c.code).font(.kSubheadline.bold())
+                            Text(c.description).font(.kFootnote).foregroundStyle(Theme.muted)
                         }
                     }
                 }
             }
-            if let e = quote?.discountError { Text(e).font(.footnote).foregroundStyle(Theme.bad) }
+            if let e = quote?.discountError { Text(e).font(.kFootnote).foregroundStyle(Theme.bad) }
         }
     }
 
@@ -177,9 +177,9 @@ struct CheckoutView: View {
                 if method == "delivery" { row("ค่าส่ง", q.freeDelivery == true ? "ส่งฟรี" : baht(q.deliveryFee)) }
                 if q.discount > 0 { row("ส่วนลด \(q.discountCode ?? "")", "-\(baht(q.discount))") }
                 HStack {
-                    Text("รวม").font(.headline)
+                    Text("รวม").font(.kHeadline)
                     Spacer()
-                    Text(baht(q.total)).font(.title3.bold()).foregroundStyle(Theme.brand)
+                    Text(baht(q.total)).font(.kTitle3.bold()).foregroundStyle(Theme.brand)
                 }
             } else if let quoteError {
                 Text(quoteError).foregroundStyle(Theme.bad)

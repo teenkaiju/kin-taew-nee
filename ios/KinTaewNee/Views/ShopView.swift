@@ -25,6 +25,7 @@ struct ShopView: View {
         .background(Theme.bgSoft)
         .navigationTitle(data?.shop.name ?? "ร้าน")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             if data != nil {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -32,8 +33,9 @@ struct ShopView: View {
                         if session.isLoggedIn { favorites.toggle(shopId) } else { showLogin = true }
                     } label: {
                         Image(systemName: favorites.ids.contains(shopId) ? "heart.fill" : "heart")
+                            .foregroundStyle(Theme.brand)
                     }
-                    .accessibilityLabel("ร้านโปรด")
+                    .accessibilityLabel(favorites.ids.contains(shopId) ? "เอาออกจากร้านโปรด" : "เก็บเป็นร้านโปรด")
                 }
             }
         }
@@ -51,27 +53,29 @@ struct ShopView: View {
         let shop = d.shop
         let items = d.items.filter { category == "all" || $0.categoryId == category }
         return ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                RemoteImage(path: shop.imageUrl, placeholder: shop.name)
-                    .frame(height: 170)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+            VStack(alignment: .leading, spacing: 18) {
+                RemoteImage(path: shop.imageUrl)
+                    .frame(height: 210)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(shop.name).font(.title2.bold())
-                        Spacer()
-                        RatingLabel(rating: shop.rating, count: shop.ratingCount)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(shop.name).font(.kTitle2).foregroundStyle(Theme.ink)
+                    if !shop.description.isEmpty { Text(shop.description).font(.kSubheadline).foregroundStyle(Theme.muted) }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            if let r = shop.rating {
+                                InfoChip(icon: "star.fill", text: String(format: "%.1f", r) + ((shop.ratingCount ?? 0) > 0 ? " (\(shop.ratingCount ?? 0))" : ""), tone: .warn)
+                            }
+                            InfoChip(icon: "clock", text: shop.isOpen ? (shop.queueCount > 0 ? "\(shop.queueCount) คิว · ~\(shop.waitMinutes) นาที" : "\(shop.prepMinutes) นาที") : "ปิดอยู่",
+                                     tone: shop.isOpen ? .ok : .neutral)
+                            if shop.methods.pickup { InfoChip(icon: "bag", text: "รับที่ร้าน") }
+                            if shop.methods.delivery { InfoChip(icon: "bicycle", text: "ร้านส่ง", tone: .brand) }
+                            if shop.methods.dinein { InfoChip(icon: "fork.knife", text: "กินที่ร้าน") }
+                        }
                     }
-                    if !shop.description.isEmpty { Text(shop.description).foregroundStyle(Theme.muted) }
-                    HStack(spacing: 8) {
-                        Tag(text: shop.isOpen ? "เปิดอยู่" : "ปิดอยู่")
-                        Text(shop.isOpen ? (shop.queueCount > 0 ? "\(shop.queueCount) คิว · รอ ~\(shop.waitMinutes) นาที" : "ไม่มีคิว · ทำ \(shop.prepMinutes) นาที") : "ตอนนี้ยังสั่งไม่ได้")
-                            .font(.subheadline).foregroundStyle(Theme.muted)
-                    }
-                    Text([shop.methods.pickup ? "รับที่ร้าน" : nil, shop.methods.delivery ? "ร้านส่ง" : nil, shop.methods.dinein ? "กินที่ร้าน" : nil].compactMap { $0 }.joined(separator: " · "))
-                        .font(.subheadline)
                     if shop.methods.delivery, let t = shop.delivery?.text, !t.isEmpty {
-                        Text(t).font(.footnote).foregroundStyle(Theme.brand)
+                        Label(t, systemImage: "shippingbox").font(.kFootnote).foregroundStyle(Theme.brandDark)
                     }
                 }
 
@@ -80,12 +84,12 @@ struct ShopView: View {
                         HStack(spacing: 10) {
                             ForEach(promos) { p in
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Label(p.name, systemImage: "tag.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.brandDark)
-                                    if let t = p.text { Text(t).font(.footnote).foregroundStyle(Theme.ink).lineLimit(2) }
+                                    Label(p.name, systemImage: "tag.fill").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.brandDark)
+                                    if let t = p.text { Text(t).font(.kFootnote).foregroundStyle(Theme.ink).lineLimit(2) }
                                 }
                                 .padding(12)
-                                .frame(width: 220, alignment: .leading)
-                                .background(Theme.brandTint, in: RoundedRectangle(cornerRadius: Theme.radius))
+                                .frame(width: 230, alignment: .leading)
+                                .background(Theme.brandTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                                 .opacity(p.available == false ? 0.5 : 1)
                             }
                         }
@@ -103,7 +107,7 @@ struct ShopView: View {
                     }
                 }
 
-                LazyVStack(spacing: 10) {
+                LazyVStack(spacing: 12) {
                     ForEach(items) { item in
                         MenuRow(
                             item: item,
@@ -119,30 +123,33 @@ struct ShopView: View {
                 }
             }
             .padding()
-            .padding(.bottom, 80)
+            .padding(.bottom, 24)
         }
         .safeAreaInset(edge: .bottom) {
             if cart.count(shopId) > 0 {
                 NavigationLink(value: Route.checkout(shopId)) {
                     HStack {
                         Text("\(cart.count(shopId))")
-                            .font(.subheadline.bold())
-                            .frame(minWidth: 28, minHeight: 28)
+                            .font(.kSubheadline.bold())
+                            .frame(minWidth: 30, minHeight: 30)
                             .background(.white.opacity(0.25), in: Circle())
-                        Text("ดูตะกร้า").font(.headline)
+                        Text("ดูตะกร้า").font(.kHeadline)
                         Spacer()
-                        Text(baht(cart.total(shopId))).font(.headline)
+                        Text(baht(cart.total(shopId))).font(.kHeadline)
                     }
-                    .padding(.horizontal, 16)
-                    .frame(height: 56)
+                    .padding(.horizontal, 18)
+                    .frame(height: 58)
                     .foregroundStyle(.white)
-                    .background(Theme.brand, in: RoundedRectangle(cornerRadius: Theme.radius))
+                    .background(Theme.brand, in: Capsule())
+                    .shadow(color: Theme.brand.opacity(0.35), radius: 12, y: 6)
                     .padding(.horizontal)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, 6)
                 }
                 .buttonStyle(.plain)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        .animation(.snappy, value: cart.count(shopId) > 0)
     }
 
     private func load() async {
@@ -164,45 +171,53 @@ struct MenuRow: View {
     let onRemove: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
+            if item.imageUrl != nil {
+                RemoteImage(path: item.imageUrl)
+                    .frame(width: 84, height: 84)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
             VStack(alignment: .leading, spacing: 4) {
-                Text(item.name).font(.body.weight(.semibold))
+                Text(item.name).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(2)
                 if let desc = item.description, !desc.isEmpty {
-                    Text(desc).font(.footnote).foregroundStyle(Theme.muted).lineLimit(2)
+                    Text(desc).font(.kFootnote).foregroundStyle(Theme.muted).lineLimit(2)
                 }
                 HStack(spacing: 6) {
                     if let deal, deal.kind == "item", deal.saving > 0 {
-                        Text(baht(item.price - deal.saving)).foregroundStyle(Theme.brand).font(.subheadline.weight(.semibold))
-                        Text(baht(item.price)).strikethrough().foregroundStyle(Theme.muted).font(.footnote)
+                        Text(baht(item.price - deal.saving)).foregroundStyle(Theme.brand).font(.kHeadline)
+                        Text(baht(item.price)).strikethrough().foregroundStyle(Theme.muted).font(.kFootnote)
                     } else {
-                        Text(baht(item.price) + (item.hasOptions ? " ขึ้นไป" : "")).foregroundStyle(Theme.brand).font(.subheadline.weight(.semibold))
+                        Text(baht(item.price)).foregroundStyle(Theme.brand).font(.kHeadline)
                     }
                     if let deal, deal.kind == "bogo" { Tag(text: "ซื้อ 1 แถม 1") }
+                    if item.hasOptions { Text("มีตัวเลือก").font(.kCaption).foregroundStyle(Theme.muted) }
                 }
-                if !item.isAvailable { Text("หมดแล้ว").font(.footnote).foregroundStyle(Theme.bad) }
+                if !item.isAvailable { Text("หมดแล้ว").font(.kFootnote.weight(.semibold)).foregroundStyle(Theme.bad) }
             }
             Spacer(minLength: 0)
-            ZStack(alignment: .bottomTrailing) {
-                RemoteImage(path: item.imageUrl, placeholder: item.name)
-                    .frame(width: 92, height: 92)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                HStack(spacing: 0) {
-                    if qty > 0 && !item.hasOptions {
-                        Button(action: onRemove) { Image(systemName: "minus").frame(width: 32, height: 32) }
-                            .accessibilityLabel("ลด \(item.name)")
-                        Text("\(qty)").font(.subheadline.bold()).frame(minWidth: 18)
-                    } else if qty > 0 {
-                        Text("\(qty)").font(.subheadline.bold()).frame(minWidth: 24)
+            HStack(spacing: 8) {
+                if qty > 0 && !item.hasOptions {
+                    Button(action: onRemove) {
+                        Image(systemName: "minus").font(.body.weight(.bold))
+                            .frame(width: 34, height: 34)
+                            .foregroundStyle(Theme.brand)
+                            .background(Theme.brandTint, in: Circle())
                     }
-                    Button(action: onAdd) { Image(systemName: "plus").frame(width: 32, height: 32) }
-                        .accessibilityLabel("เพิ่ม \(item.name)")
+                    .accessibilityLabel("ลด \(item.name)")
+                    Text("\(qty)").font(.kHeadline).foregroundStyle(Theme.ink).frame(minWidth: 16)
+                } else if qty > 0 {
+                    Text("\(qty)").font(.kHeadline).foregroundStyle(Theme.ink)
                 }
-                .foregroundStyle(Theme.brand)
-                .background(Color.white, in: Capsule())
-                .overlay(Capsule().stroke(Theme.line))
-                .padding(4)
-                .disabled(!enabled)
+                Button(action: onAdd) {
+                    Image(systemName: "plus").font(.body.weight(.bold))
+                        .frame(width: 34, height: 34)
+                        .foregroundStyle(.white)
+                        .background(enabled ? Theme.brand : Theme.muted.opacity(0.5), in: Circle())
+                }
+                .accessibilityLabel("เพิ่ม \(item.name)")
             }
+            .buttonStyle(.plain)
+            .disabled(!enabled)
         }
         .card()
         .opacity(item.isAvailable ? 1 : 0.55)
@@ -236,7 +251,7 @@ struct ItemSheet: View {
                             .frame(width: 72, height: 72)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading) {
-                            Text(item.name).font(.headline)
+                            Text(item.name).font(.kHeadline)
                             Text(baht(item.price)).foregroundStyle(Theme.brand)
                         }
                     }

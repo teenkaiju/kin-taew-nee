@@ -1,24 +1,30 @@
 import SwiftUI
+import UIKit
+import CoreText
 
-/// สีและค่าดีไซน์ตามเว็บ (src/styles/tokens.css)
+/// สีและค่าดีไซน์: ส้มอิฐ #C2410C · พื้นอุ่น · การ์ดขาวมุมมน · ใช้ได้ทั้งโหมดสว่างและมืด
 enum Theme {
     static let brand = Color(hex: 0xC2410C)
-    static let brandDark = Color(hex: 0x9A3412)
-    static let brandTint = Color(hex: 0xFFF4ED)
+    static let brandDark = Color(light: 0x9A3412, dark: 0xFDBA74)
+    static let brandTint = Color(light: 0xFFEDE3, dark: 0x3A2218)
     static let amber = Color(hex: 0xFBBF24)
     static let heroBg = Color(hex: 0x1C1917)
     static let heroText = Color(hex: 0xFAFAF9)
-    static let ink = Color(hex: 0x111827)
-    static let muted = Color(hex: 0x6B7280)
-    static let line = Color(hex: 0xE5E7EB)
-    static let bgSoft = Color(hex: 0xF9FAFB)
-    static let okBg = Color(hex: 0xECFDF3)
-    static let ok = Color(hex: 0x166534)
-    static let warnBg = Color(hex: 0xFFFBEB)
-    static let warn = Color(hex: 0x92400E)
-    static let badBg = Color(hex: 0xFEF2F2)
-    static let bad = Color(hex: 0x991B1B)
-    static let radius: CGFloat = 12
+    /// ตัวหนังสือหลัก / รอง
+    static let ink = Color(light: 0x1C1917, dark: 0xF5F5F4)
+    static let muted = Color(light: 0x78716C, dark: 0xA8A29E)
+    static let line = Color(light: 0xF0E4DC, dark: 0x3A3532)
+    /// พื้นหลังหน้า (อุ่น) และพื้นการ์ด
+    static let bgSoft = Color(light: 0xFBF6F2, dark: 0x0F0D0C)
+    static let surface = Color(light: 0xFFFFFF, dark: 0x1F1B19)
+    static let okBg = Color(light: 0xE7F8EE, dark: 0x12301F)
+    static let ok = Color(light: 0x166534, dark: 0x86EFAC)
+    static let warnBg = Color(light: 0xFFF7E0, dark: 0x332611)
+    static let warn = Color(light: 0x92400E, dark: 0xFCD34D)
+    static let badBg = Color(light: 0xFEF0F0, dark: 0x3A1515)
+    static let bad = Color(light: 0x991B1B, dark: 0xFCA5A5)
+    static let radius: CGFloat = 18
+    static let fontName = "Noto Sans Thai"
 }
 
 extension Color {
@@ -28,6 +34,49 @@ extension Color {
             green: Double((hex >> 8) & 0xFF) / 255,
             blue: Double(hex & 0xFF) / 255
         )
+    }
+
+    /// สีที่เปลี่ยนตามโหมดสว่าง/มืดของเครื่อง
+    init(light: UInt32, dark: UInt32) {
+        self.init(UIColor { t in UIColor(Color(hex: t.userInterfaceStyle == .dark ? dark : light)) })
+    }
+}
+
+/// ฟอนต์ Noto Sans Thai ตามขนาดตัวอักษรของระบบ (Dynamic Type)
+extension Font {
+    static func noto(_ size: CGFloat, _ style: Font.TextStyle, _ weight: Font.Weight = .regular) -> Font {
+        .custom(Theme.fontName, size: size, relativeTo: style).weight(weight)
+    }
+    static let kLargeTitle = noto(32, .largeTitle, .bold)
+    static let kTitle = noto(27, .title, .bold)
+    static let kTitle2 = noto(22, .title2, .bold)
+    static let kTitle3 = noto(19, .title3, .semibold)
+    static let kHeadline = noto(16, .headline, .semibold)
+    static let kBody = noto(16, .body)
+    static let kCallout = noto(15, .callout)
+    static let kSubheadline = noto(14, .subheadline)
+    static let kFootnote = noto(13, .footnote)
+    static let kCaption = noto(12, .caption)
+    static let kCaption2 = noto(11, .caption2)
+}
+
+/// ลงทะเบียนฟอนต์ที่แนบมากับแอป และตั้งฟอนต์แถบนำทาง/แถบล่าง
+enum AppFonts {
+    static func register() {
+        if let url = Bundle.main.url(forResource: "NotoSansThai", withExtension: "ttf") {
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+        let ink = UIColor(Theme.ink)
+        func font(_ size: CGFloat, _ w: UIFont.Weight) -> UIFont {
+            let base = UIFont(name: Theme.fontName, size: size) ?? .systemFont(ofSize: size)
+            let d = base.fontDescriptor.addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: w]])
+            return UIFont(descriptor: d, size: size)
+        }
+        let nav = UINavigationBar.appearance()
+        nav.titleTextAttributes = [.font: font(17, .semibold), .foregroundColor: ink]
+        nav.largeTitleTextAttributes = [.font: font(32, .bold), .foregroundColor: ink]
+        UITabBarItem.appearance().setTitleTextAttributes([.font: font(10, .medium)], for: .normal)
+        UISegmentedControl.appearance().setTitleTextAttributes([.font: font(14, .medium)], for: .normal)
     }
 }
 

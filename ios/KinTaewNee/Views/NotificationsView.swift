@@ -22,7 +22,7 @@ struct NotificationsView: View {
                             row(n)
                         }
                     }
-                    if let days { Text("เก็บแจ้งเตือนย้อนหลัง \(days) วัน").font(.footnote).foregroundStyle(Theme.muted) }
+                    if let days { Text("เก็บแจ้งเตือนย้อนหลัง \(days) วัน").font(.kFootnote).foregroundStyle(Theme.muted) }
                 }
                 .listStyle(.plain)
             } else if let error {
@@ -40,9 +40,9 @@ struct NotificationsView: View {
         HStack(alignment: .top, spacing: 10) {
             Circle().fill(n.read ? Color.clear : Theme.brand).frame(width: 8, height: 8).padding(.top, 6)
             VStack(alignment: .leading, spacing: 2) {
-                Text(n.title).font(.subheadline.weight(n.read ? .regular : .semibold))
-                Text(n.body).font(.subheadline).foregroundStyle(Theme.muted)
-                Text(timeText(n.createdAt)).font(.caption).foregroundStyle(Theme.muted)
+                Text(n.title).font(.kSubheadline.weight(n.read ? .regular : .semibold))
+                Text(n.body).font(.kSubheadline).foregroundStyle(Theme.muted)
+                Text(timeText(n.createdAt)).font(.kCaption).foregroundStyle(Theme.muted)
             }
         }
         .padding(.vertical, 4)

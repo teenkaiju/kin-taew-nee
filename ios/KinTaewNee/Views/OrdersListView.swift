@@ -44,19 +44,19 @@ struct OrderRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(order.shopName).font(.headline)
+                Text(order.shopName).font(.kHeadline)
                 Spacer()
-                Text(baht(order.total)).font(.subheadline.bold())
+                Text(baht(order.total)).font(.kSubheadline.bold())
             }
-            if let s = order.itemSummary { Text(s).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1) }
+            if let s = order.itemSummary { Text(s).font(.kSubheadline).foregroundStyle(Theme.muted).lineLimit(1) }
             HStack {
                 Text(Labels.status(order.status))
-                    .font(.caption.bold())
+                    .font(.kCaption.bold())
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(Theme.brandTint, in: Capsule())
                     .foregroundStyle(Theme.brandDark)
                 Text("\(Labels.method(order.method)) · #\(order.code) · \(timeText(order.createdAt))")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                    .font(.kCaption).foregroundStyle(Theme.muted)
             }
         }
         .padding(.vertical, 4)

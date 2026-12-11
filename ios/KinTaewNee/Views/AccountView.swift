@@ -17,9 +17,9 @@ struct AccountView: View {
                                 .frame(width: 56, height: 56)
                                 .clipShape(Circle())
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(u.name).font(.headline)
-                                if let n = u.nickname, !n.isEmpty { Text("ชื่อเล่น: \(n)").font(.subheadline) }
-                                Text(u.email).font(.footnote).foregroundStyle(Theme.muted)
+                                Text(u.name).font(.kHeadline)
+                                if let n = u.nickname, !n.isEmpty { Text("ชื่อเล่น: \(n)").font(.kSubheadline) }
+                                Text(u.email).font(.kFootnote).foregroundStyle(Theme.muted)
                             }
                         }
                         if u.isDemo == true {

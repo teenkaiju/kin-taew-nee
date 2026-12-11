@@ -20,7 +20,7 @@ extension View {
     }
 }
 
-/// รูปจาก API (มีตัวอักษรแรกแทนเมื่อไม่มีรูป)
+/// รูปจาก API (ไม่มีรูป = ไอคอนจานบนพื้นส้มอ่อน)
 struct RemoteImage: View {
     let path: String?
     var placeholder: String = ""
@@ -39,9 +39,10 @@ struct RemoteImage: View {
     }
 
     private var initial: some View {
-        Text(String(placeholder.prefix(1)))
-            .font(.title2.weight(.bold))
-            .foregroundStyle(Theme.brandDark)
+        Image(systemName: "fork.knife")
+            .font(.title3)
+            .foregroundStyle(Theme.brand.opacity(0.6))
+            .accessibilityHidden(true)
     }
 }
 
@@ -53,11 +54,11 @@ struct Chip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.subheadline.weight(on ? .semibold : .regular))
+                .font(.kSubheadline.weight(on ? .semibold : .regular))
                 .padding(.horizontal, 14)
                 .frame(height: 36)
                 .foregroundStyle(on ? .white : Theme.ink)
-                .background(on ? Theme.brand : Color.white, in: Capsule())
+                .background(on ? Theme.brand : Theme.surface, in: Capsule())
                 .overlay(Capsule().stroke(on ? Color.clear : Theme.line))
         }
         .buttonStyle(.plain)
@@ -71,7 +72,7 @@ struct ErrorBanner: View {
     var body: some View {
         if let message {
             Text(message)
-                .font(.subheadline)
+                .font(.kSubheadline)
                 .foregroundStyle(Theme.bad)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -87,7 +88,7 @@ struct NoteBox: View {
     var tone: Tone = .info
     var body: some View {
         Text(text)
-            .font(.subheadline)
+            .font(.kSubheadline)
             .foregroundStyle(tone == .warn ? Theme.warn : tone == .ok ? Theme.ok : Theme.brandDark)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -100,21 +101,22 @@ struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.headline)
+            .font(.kHeadline)
             .frame(maxWidth: .infinity, minHeight: 52)
             .foregroundStyle(.white)
-            .background(enabled ? Theme.brand : Theme.muted.opacity(0.5), in: RoundedRectangle(cornerRadius: Theme.radius))
+            .background(enabled ? Theme.brand : Theme.muted.opacity(0.5), in: Capsule())
             .opacity(configuration.isPressed ? 0.85 : 1)
     }
 }
 
-/// การ์ดพื้นขาวมีเส้นขอบ
+/// การ์ดพื้นขาวมุมมน เงาบาง (โหมดมืดไม่มีเงา)
 struct CardBackground: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
         content
             .padding(14)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: Theme.radius))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radius).stroke(Theme.line))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+            .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.06), radius: 12, x: 0, y: 4)
     }
 }
 
@@ -151,7 +153,7 @@ struct RatingLabel: View {
                 Text(String(format: "%.1f", rating))
                 if let count, count > 0 { Text("(\(count))").foregroundStyle(Theme.muted) }
             }
-            .font(.subheadline)
+            .font(.kSubheadline)
             .accessibilityLabel("คะแนน \(String(format: "%.1f", rating)) จาก 5")
         }
     }
