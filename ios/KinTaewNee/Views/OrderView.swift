@@ -60,7 +60,7 @@ struct OrderView: View {
         }
         .onReceive(tick) { _ in now = Int(Date().timeIntervalSince1970) }
         .sheet(isPresented: $showChat) {
-            if let d = data { ChatView(orderId: orderId, shopName: d.shop.name) }
+            if let d = data { ChatView(orderId: orderId, shopId: d.shop.id, shopName: d.shop.name) }
         }
         .sheet(isPresented: $showCancel) {
             CancelOrderView(orderId: orderId) { Task { await load() } }
@@ -445,8 +445,13 @@ struct ReviewBlock: View {
 
 struct ChatView: View {
     let orderId: String
+    let shopId: String
     let shopName: String
     @Environment(\.dismiss) private var dismiss
+    @State private var blocked = false
+    @State private var reporting: ChatMessage?
+    @State private var reportAll = false
+    @State private var confirmBlock = false
     @State private var messages: [ChatMessage] = []
     @State private var open = true
     @State private var note: String?
@@ -459,6 +464,9 @@ struct ChatView: View {
                 ScrollView {
                     LazyVStack(spacing: 8) {
                         if let note { Text(note).font(.kFootnote).foregroundStyle(Theme.muted) }
+                        if blocked {
+                            NoteBox(text: "คุณบล็อกร้านนี้แล้ว ร้านส่งข้อความหาคุณไม่ได้", tone: .info)
+                        }
                         ForEach(messages) { m in
                             HStack {
                                 if m.mine { Spacer(minLength: 40) }
@@ -467,6 +475,11 @@ struct ChatView: View {
                                     .foregroundStyle(m.mine ? .white : Theme.ink)
                                     .background(m.mine ? Theme.brand : Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                                 if !m.mine { Spacer(minLength: 40) }
+                            }
+                            .contextMenu {
+                                if !m.mine {
+                                    Button("แจ้งข้อความนี้", systemImage: "exclamationmark.bubble") { reporting = m }
+                                }
                             }
                             .id(m.id)
                         }
@@ -494,7 +507,33 @@ struct ChatView: View {
             }
             .navigationTitle(shopName)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button("แจ้งข้อความไม่เหมาะสม", systemImage: "exclamationmark.bubble") { reportAll = true }
+                        if blocked {
+                            Button("เลิกบล็อกร้านนี้", systemImage: "hand.raised.slash") { Task { await setBlocked(false) } }
+                        } else {
+                            Button("บล็อกร้านนี้", systemImage: "hand.raised", role: .destructive) { confirmBlock = true }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel("ตัวเลือกแชท")
+                }
+            }
+            .confirmationDialog("บล็อก\(shopName)?", isPresented: $confirmBlock, titleVisibility: .visible) {
+                Button("บล็อกร้านนี้", role: .destructive) { Task { await setBlocked(true) } }
+            } message: {
+                Text("ร้านจะส่งข้อความหาคุณไม่ได้ และจะไม่แสดงในหน้าแรกกับการสุ่ม ออเดอร์นี้ยังดูได้ตามปกติ เลิกบล็อกได้ที่ บัญชี")
+            }
+            .sheet(item: $reporting) { m in
+                ReportChatView(orderId: orderId, messageId: m.id, quoted: m.body, onBlock: blocked ? nil : { Task { await setBlocked(true) } })
+            }
+            .sheet(isPresented: $reportAll) {
+                ReportChatView(orderId: orderId, messageId: nil, quoted: nil, onBlock: blocked ? nil : { Task { await setBlocked(true) } })
+            }
             .task {
                 while !Task.isCancelled {
                     await load()
@@ -509,6 +548,17 @@ struct ChatView: View {
         messages = r.messages
         open = r.open
         note = r.closesNote
+        blocked = r.blocked ?? blocked
+    }
+
+    private func setBlocked(_ on: Bool) async {
+        do {
+            if on { try await Safety.block(shopId: shopId) } else { try await Safety.unblock(shopId: shopId) }
+            blocked = on
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 
     private func send() async {

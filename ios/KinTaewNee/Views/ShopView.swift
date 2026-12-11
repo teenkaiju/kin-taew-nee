@@ -11,6 +11,8 @@ struct ShopView: View {
     @State private var category = "all"
     @State private var picking: MenuItem?
     @State private var showLogin = false
+    @State private var confirmBlock = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Group {
@@ -37,7 +39,31 @@ struct ShopView: View {
                     }
                     .accessibilityLabel(favorites.ids.contains(shopId) ? "เอาออกจากร้านโปรด" : "เก็บเป็นร้านโปรด")
                 }
+                if session.isLoggedIn {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button("บล็อกร้านนี้", systemImage: "hand.raised", role: .destructive) { confirmBlock = true }
+                        } label: {
+                            Image(systemName: "ellipsis.circle").foregroundStyle(Theme.brand)
+                        }
+                        .accessibilityLabel("ตัวเลือกร้าน")
+                    }
+                }
             }
+        }
+        .confirmationDialog("บล็อกร้านนี้?", isPresented: $confirmBlock, titleVisibility: .visible) {
+            Button("บล็อกร้านนี้", role: .destructive) {
+                Task {
+                    do {
+                        try await Safety.block(shopId: shopId)
+                        dismiss()
+                    } catch {
+                        self.error = error.localizedDescription
+                    }
+                }
+            }
+        } message: {
+            Text("ร้านจะไม่แสดงในหน้าแรกกับการสุ่ม และส่งข้อความหาคุณไม่ได้ เลิกบล็อกได้ที่ บัญชี")
         }
         .task { await load() }
         .sheet(item: $picking) { item in

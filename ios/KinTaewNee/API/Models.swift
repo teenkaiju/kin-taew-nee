@@ -279,7 +279,11 @@ struct ChatResponse: Decodable {
     let messages: [ChatMessage]
     let open: Bool
     let closesNote: String?
+    /// ลูกค้าบล็อกร้านนี้ไว้ (ร้านส่งข้อความหาไม่ได้)
+    let blocked: Bool?
 }
+
+struct BlocksResponse: Decodable { let shopIds: [String] }
 
 struct AppNotification: Decodable, Identifiable, Hashable {
     let id: String
@@ -329,7 +333,7 @@ struct Me: Decodable {
 }
 
 struct AuthConfig: Decodable {
-    struct App: Decodable { let google: Bool; let line: Bool }
+    struct App: Decodable { let google: Bool; let line: Bool; let apple: Bool? }
     let demo: Bool?
     let app: App?
 }

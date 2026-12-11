@@ -6,6 +6,10 @@ struct AccountView: View {
     @EnvironmentObject private var favorites: FavoritesStore
     @State private var editing = false
     @State private var confirmLogout = false
+    @State private var confirmDelete = false
+    @State private var deleting = false
+    @State private var deleteError: String?
+    @State private var deleted = false
 
     var body: some View {
         Group {
@@ -30,6 +34,10 @@ struct AccountView: View {
                     if let home = u.homeNote, !home.isEmpty {
                         Section("ที่ส่งประจำ") { Text(home) }
                     }
+                    Section("ช่วยเหลือและความปลอดภัย") {
+                        NavigationLink("ติดต่อและช่วยเหลือ") { SupportView() }
+                        NavigationLink("ร้านที่บล็อกไว้") { BlockedShopsView() }
+                    }
                     Section("เกี่ยวกับ") {
                         Link("ข้อกำหนดการใช้งาน", destination: Config.siteOrigin.appendingPathComponent("terms"))
                         Link("นโยบายความเป็นส่วนตัว", destination: Config.siteOrigin.appendingPathComponent("privacy"))
@@ -38,6 +46,18 @@ struct AccountView: View {
                     Section {
                         Button("ออกจากระบบ", role: .destructive) { confirmLogout = true }
                     }
+                    Section {
+                        Button(deleting ? "กำลังลบบัญชี…" : "ลบบัญชี", role: .destructive) { confirmDelete = true }
+                            .disabled(deleting || u.isDemo == true)
+                        if let deleteError { ErrorBanner(message: deleteError) }
+                    } footer: {
+                        Text("ลบบัญชีและข้อมูลส่วนตัวถาวร กู้คืนไม่ได้ ประวัติออเดอร์ที่ร้านต้องใช้จะเก็บแบบไม่ระบุชื่อ")
+                    }
+                }
+                .confirmationDialog("ลบบัญชีถาวร?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                    Button("ลบบัญชี", role: .destructive) { Task { await deleteAccount() } }
+                } message: {
+                    Text("ชื่อ อีเมล ร้านโปรด และการแจ้งเตือนจะถูกลบ เข้าสู่ระบบด้วย Google เดิมอีกครั้งจะได้บัญชีใหม่")
                 }
                 .confirmationDialog("ออกจากระบบ?", isPresented: $confirmLogout, titleVisibility: .visible) {
                     Button("ออกจากระบบ", role: .destructive) {
@@ -50,8 +70,36 @@ struct AccountView: View {
                 .sheet(isPresented: $editing) { ProfileEditView(required: false) }
             } else {
                 LoginRequiredView(title: "ยังไม่ได้เข้าสู่ระบบ", message: "เข้าสู่ระบบด้วย Google เพื่อสั่งอาหาร ดูออเดอร์ และเก็บร้านโปรด")
+                    .safeAreaInset(edge: .bottom) {
+                        HStack(spacing: 16) {
+                            NavigationLink("ติดต่อเรา") { SupportView() }
+                            Link("ข้อกำหนด", destination: Config.siteOrigin.appendingPathComponent("terms"))
+                            Link("ความเป็นส่วนตัว", destination: Config.siteOrigin.appendingPathComponent("privacy"))
+                        }
+                        .font(.kFootnote)
+                        .tint(Theme.brand)
+                        .padding(.bottom, 12)
+                    }
             }
         }
         .navigationTitle("บัญชี")
+        .alert("ลบบัญชีแล้ว", isPresented: $deleted) {
+            Button("ตกลง") {}
+        } message: {
+            Text("ข้อมูลบัญชีของคุณถูกลบแล้ว ขอบคุณที่ใช้กินแถวนี้")
+        }
+    }
+
+    private func deleteAccount() async {
+        deleting = true
+        defer { deleting = false }
+        do {
+            try await session.deleteAccount()
+            favorites.reset()
+            deleteError = nil
+            deleted = true
+        } catch {
+            deleteError = Safety.deleteBlockedText(error)
+        }
     }
 }

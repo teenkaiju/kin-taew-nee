@@ -61,6 +61,26 @@ final class Session: ObservableObject {
         }
     }
 
+    /// Sign in with Apple: ส่ง identity token + nonce ดิบให้เซิร์ฟเวอร์ (POST /auth/app/apple)
+    func signInWithApple(identityToken: String, nonce: String, name: String?) async {
+        loginError = nil
+        busy = true
+        defer { busy = false }
+        do {
+            let pair: TokenPair = try await api.post("/auth/app/apple", json: [
+                "identity_token": identityToken,
+                "nonce": nonce,
+                "name": name,
+                "device_name": UIDevice.current.deviceLabel,
+                "platform": Config.platform,
+            ])
+            await api.tokens.store(pair)
+            await reload()
+        } catch {
+            loginError = error.localizedDescription
+        }
+    }
+
     /// บัญชีทดลอง (เมื่อเซิร์ฟเวอร์เปิด DEMO_LOGIN เท่านั้น) · ส่ง X-Client: app ให้ได้ token แทนคุกกี้
     func signInDemo(email: String, password: String) async {
         loginError = nil
@@ -85,6 +105,13 @@ final class Session: ObservableObject {
 
     func logout() async {
         let _: EmptyResponse? = try? await api.post("/auth/app/logout")
+        await api.tokens.clear()
+        me = Me(user: nil, needs: nil, unread: 0)
+    }
+
+    /// ลบบัญชีถาวร (DELETE /account) แล้วล้าง token ในเครื่อง
+    func deleteAccount() async throws {
+        try await api.delete("/account")
         await api.tokens.clear()
         me = Me(user: nil, needs: nil, unread: 0)
     }
