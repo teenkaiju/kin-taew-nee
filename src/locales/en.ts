@@ -2258,4 +2258,8 @@ export const EN: Record<string, string> = {
   "การเปิด-ปิดถูกบันทึกในบันทึกการกระทำ": "Turning it on or off is recorded in the audit log",
   "ปิดปรับปรุงชั่วคราว ยังสั่งออเดอร์ใหม่ไม่ได้ · ออเดอร์ที่สั่งไว้แล้วยังทำต่อได้ตามปกติ": "Down for maintenance. New orders are paused; orders already placed carry on as usual.",
   เลือกระยะเวลาไม่ถูกต้อง: "Invalid duration",
+  "ร้านพักการส่งชั่วคราวถึง {0} · รับที่ร้านหรือกินที่ร้านได้ตามปกติ": "Delivery is paused until {0}. Pickup and dine-in work as usual.",
+  "ร้านยุ่งอยู่ เวลารอรวมเวลาที่ร้านบวกไว้แล้ว": "The shop is busy; this wait already includes the extra time.",
+  "ร้านพักการส่งชั่วคราว เลือกรับที่ร้านหรือกินที่ร้านได้": "Delivery is paused for now. Choose pickup or dine-in.",
+  ร้านไม่ได้เปิดรับวิธีร้านส่ง: "This shop doesn't offer delivery.",
 };

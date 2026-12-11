@@ -3,6 +3,7 @@ import { bkkDay } from "../lib/bkk-time.ts";
 import { SCHEDULED_QUEUE_LEAD, effectiveQueueMinutes, medianGapMinutes, queueLabel, waitMinutes } from "../../shared/queue.ts";
 import { notify } from "./notify.ts";
 import { notifyShopTeam } from "./staff.ts";
+import { withBusy } from "../../shared/busy.ts";
 
 /** เพิ่มตัวนับคิวของร้านวันนี้ 1 ค่า — ใช้คู่กับ QUEUE_LAST ใน D1 batch เดียวกัน (atomic) */
 export function bumpQueue(env: Env, shopId: string, t: number) {
@@ -65,7 +66,7 @@ export async function orderQueue(env: Env, o: Order, shop: Shop, t: number) {
   return {
     no: o.queue_no,
     ahead: waiting ? ahead : 0,
-    wait_min: waiting ? waitMinutes(ahead, shop.prep_minutes, effectiveQueueMinutes(shop)) : 0,
+    wait_min: waiting ? waitMinutes(ahead, withBusy(shop, t).prep_minutes, effectiveQueueMinutes(shop)) : 0,
     calling: r?.calling ?? null,
     slip_wait_min: slipWait,
   };

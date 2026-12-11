@@ -13,6 +13,7 @@ import { OrderCard, orderClockStart, STALE_SLIP_SEC, useNow, type ShopOrder } fr
 import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
 import { Glyph } from "@/features/shop/icons.tsx";
 import { toggleShopOpen } from "@/features/shop/ShopLayout.tsx";
+import { useBusy } from "@/features/shop/components/BusyBar.tsx";
 import { t } from "@/lib/i18n.ts";
 import { WalkinPanel, type Walkin } from "@/features/shop/components/WalkinPanel.tsx";
 import { BumpCount, reducedMotion, toast } from "@/lib/motion.tsx";
@@ -53,6 +54,9 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
   const [method, setMethod] = useState<MethodFilter>("all");
   const narrow = useNarrow();
   const nowS = useNow();
+  // โหมดยุ่ง: เจ้าของ + พนักงานหน้าร้าน (โหมดช่วยแก้ของแอดมินไม่มี)
+  const busy = useBusy(shop, onShopChange, nowS);
+  const canBusy = role === "owner" || role === "front";
 
   const load = useCallback(async () => {
     try {
@@ -274,6 +278,7 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
             <Glyph name={soundOn ? "sound" : "mute"} size={18} />
             {soundOn ? t("เสียงเตือน: เปิด") : t("แตะเพื่อเปิดเสียงเตือน")}
           </button>
+          {canBusy && busy.button}
           {isOwner && !narrow && shop.is_open ? (
             <button className="sv2-btn" onClick={toggleOpen}>
               <Glyph name="clock" size={18} />
@@ -293,6 +298,7 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
           )}
         </div>
       )}
+      {canBusy && busy.bar}
       <ErrorBox message={error} />
       {staleSlips.length > 0 && (
         <div className="sv2-note hot" role="alert">

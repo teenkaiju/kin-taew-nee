@@ -63,6 +63,7 @@ const RULES: Record<"front" | "delivery", Rule[]> = {
     ["PATCH", /^\/menu\/items\/[^/]+$/, ONLY_AVAILABLE],
     ["PATCH", /^\/ingredients\/[^/]+$/, ONLY_AVAILABLE],
     ["GET", /^\/staff\/couriers$/],
+    ["POST", /^\/busy$/],
   ],
   delivery: [
     ["GET", /^\/?$/],
