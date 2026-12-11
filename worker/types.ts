@@ -44,6 +44,11 @@ export type Shop = {
   queue_minutes?: number;
   /** ออเดอร์นัดรับได้ต่อช่วง 15 นาที (0 = ไม่เปิดให้นัด) */
   slot_capacity?: number;
+  /** จ่ายตรงกับร้านผ่านเป๋าตัง */
+  payshop_enabled?: number;
+  payshop_pickup?: number;
+  payshop_dinein?: number;
+  payshop_qr_key?: string | null;
   id: string;
   owner_id: string;
   name: string;
@@ -96,6 +101,13 @@ export type Order = {
   queue_no?: number | null;
   /** นัดรับ: เวลาเริ่มช่วง 15 นาที (unix) · null = รับเร็วที่สุด */
   pickup_at?: number | null;
+  /** ส่วนลดจากโค้ด (สตางค์) */
+  discount?: number;
+  discount_code_id?: string | null;
+  discount_code?: string | null;
+  pay_method?: "promptpay" | "payshop";
+  /** จ่ายตรงกับร้าน: เวลาที่ลูกค้ากด "จ่ายแล้ว" */
+  paid_claimed_at?: number | null;
   created_at: number;
   updated_at: number;
 };

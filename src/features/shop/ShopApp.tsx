@@ -15,6 +15,7 @@ import ReportPage from "./pages/ReportPage.tsx";
 import ReviewsPage from "./pages/ReviewsPage.tsx";
 import ChatPage from "./pages/ChatPage.tsx";
 import MorePage from "./pages/MorePage.tsx";
+import DiscountPage from "./pages/DiscountPage.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { Hours } from "@shared/hours.ts";
 
@@ -49,6 +50,10 @@ export type MyShop = {
     rules: ({ type: "free_over"; min_subtotal: number } | { type: "discount_over"; min_subtotal: number; discount: number })[];
   };
   delivery_summary: string;
+  payshop_enabled?: number;
+  payshop_pickup?: number;
+  payshop_dinein?: number;
+  payshop_has_qr?: boolean;
 };
 
 export const NAV = [
@@ -56,6 +61,7 @@ export const NAV = [
   ["/shop/chat", "แชท"],
   ["/shop/menu", "เมนูและวัตถุดิบ"],
   ["/shop/report", "รายงานยอดขาย"],
+  ["/shop/discounts", "โค้ดส่วนลด"],
   ["/shop/reviews", "รีวิว"],
   ["/shop/refunds", "คืนเงิน"],
   ["/shop/tokens", "Token และโฆษณา"],
@@ -235,6 +241,8 @@ export default function ShopApp({ path }: { path: string }) {
         <RefundsPage />
       ) : path === "/shop/report" ? (
         <ReportPage />
+      ) : path === "/shop/discounts" ? (
+        <DiscountPage />
       ) : path === "/shop/reviews" ? (
         <ReviewsPage />
       ) : path === "/shop/tokens" ? (

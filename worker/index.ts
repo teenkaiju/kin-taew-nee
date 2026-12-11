@@ -6,6 +6,7 @@ import customerRoutes from "./routes/customer.ts";
 import shopRoutes from "./routes/shop.ts";
 import adminRoutes from "./routes/admin.ts";
 import adminBillingRoutes from "./routes/admin-billing.ts";
+import adminCodesRoutes from "./routes/admin-codes.ts";
 import shopBillingRoutes from "./routes/shop-billing.ts";
 import adsRoutes from "./routes/ads.ts";
 import engageRoutes from "./routes/engage.ts";
@@ -56,6 +57,7 @@ app.route("/shop", shopBillingRoutes);
 app.use("/admin/*", adminAudit);
 app.route("/admin", adminRoutes);
 app.route("/admin", adminBillingRoutes);
+app.route("/admin", adminCodesRoutes);
 
 app.notFound((c) => c.json({ error: "ไม่พบ API" }, 404));
 app.onError((err, c) => {

@@ -6,14 +6,24 @@ import { describeChoices } from "@shared/menu.ts";
 import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
-import type { ShopDetail } from "./ShopPage.tsx";
+import type { PublicCode, ShopDetail } from "./ShopPage.tsx";
 import { t } from "@/lib/i18n.ts";
 import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { slotText } from "@/lib/queue-text.ts";
 
 type Method = "pickup" | "delivery" | "dinein";
 type Slot = { at: number; left: number };
-type Quote = { subtotal: number; delivery_fee: number; total: number; distance_m: number | null; next_free_at: number | null };
+type PayMethod = "promptpay" | "payshop";
+type Quote = {
+  subtotal: number;
+  delivery_fee: number;
+  discount: number;
+  discount_code: string | null;
+  discount_error: string | null;
+  total: number;
+  distance_m: number | null;
+  next_free_at: number | null;
+};
 
 export default function CheckoutPage({ shopId }: { shopId: string }) {
   const { me } = useSession();
@@ -31,6 +41,11 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
   const [when, setWhen] = useState<"asap" | "slot">("asap");
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [slotAt, setSlotAt] = useState<number | null>(null);
+  const [payMethod, setPayMethod] = useState<PayMethod>("promptpay");
+  const [codeInput, setCodeInput] = useState("");
+  const [code, setCode] = useState<string | null>(null);
+  const [shopCodes, setShopCodes] = useState<PublicCode[] | null>(null);
+  const [showCodes, setShowCodes] = useState(false);
 
   useEffect(() => {
     api<ShopDetail>(`/shops/${shopId}`)
@@ -64,14 +79,39 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
       return;
     }
     let alive = true;
-    api<Quote>("/quote", { method: "POST", json: { shopId, items, method, ...(pin ?? {}) } })
+    api<Quote>("/quote", { method: "POST", json: { shopId, items, method, payMethod, discountCode: code ?? undefined, ...(pin ?? {}) } })
       .then((q) => alive && (setQuote(q), setQuoteError(null)))
       .catch((e) => alive && (setQuote(null), setQuoteError(e.message)));
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [method, pin, itemsKey, shopId]);
+  }, [method, pin, itemsKey, shopId, payMethod, code]);
+
+  // จ่ายตรงกับร้านใช้ได้เฉพาะวิธีรับที่ร้านเปิดไว้ (ไม่มีร้านส่ง) — เปลี่ยนวิธีรับแล้วใช้ไม่ได้ กลับเป็นพร้อมเพย์
+  const payshopOk = !!method && method !== "delivery" && !!data?.shop.payshop?.[method];
+  useEffect(() => {
+    if (!payshopOk && payMethod === "payshop") setPayMethod("promptpay");
+  }, [payshopOk, payMethod]);
+
+  useEffect(() => {
+    if (!showCodes || shopCodes) return;
+    api<{ codes: PublicCode[] }>(`/shops/${shopId}/codes`)
+      .then((r) => setShopCodes(r.codes))
+      .catch(() => setShopCodes([]));
+  }, [showCodes, shopCodes, shopId]);
+
+  function applyCode(raw: string) {
+    const v = raw.trim().toUpperCase();
+    if (!v) return;
+    setCodeInput(v);
+    setCode(v);
+    setShowCodes(false);
+  }
+  function removeCode() {
+    setCode(null);
+    setCodeInput("");
+  }
 
   // นัดเวลารับ: โหลดช่วงที่ว่างเมื่อเลือก "นัดเวลารับ" (โหลดใหม่ทุกครั้งที่เปิด เพราะที่ว่างเปลี่ยนตลอด)
   const slotsOn = method === "pickup" && !!data?.shop.pickup_slots;
@@ -107,6 +147,8 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
           phone,
           note,
           tableLabel: table,
+          payMethod,
+          ...(code ? { discountCode: code } : {}),
           ...(method === "delivery" ? pin : {}),
           ...(slotsOn && when === "slot" && slotAt ? { pickupAt: slotAt } : {}),
         },
@@ -134,7 +176,9 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
     !!method &&
     lines.length > 0 &&
     (method !== "delivery" || (!!pin && phone.replace(/\D/g, "").length >= 9)) &&
-    (!slotsOn || when === "asap" || slotAt != null);
+    (!slotsOn || when === "asap" || slotAt != null) &&
+    !quote.discount_error;
+  const codeOk = !!code && !!quote && !quote.discount_error && quote.discount_code === code;
 
   return (
     <div className="phone">
@@ -254,6 +298,119 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
             <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("เช่น ไม่ใส่ผัก")} />
           </label>
         )}
+        {shop?.payshop && (
+          <div className="stack" role="radiogroup" aria-label={t("วิธีจ่ายเงิน")}>
+            <h2>{t("จ่ายเงินยังไง")}</h2>
+            <button
+              role="radio"
+              aria-checked={payMethod === "promptpay"}
+              className={`option${payMethod === "promptpay" ? " on" : ""}`}
+              onClick={() => setPayMethod("promptpay")}
+            >
+              <span className="dot" />
+              <span className="stack" style={{ gap: 0 }}>
+                <span style={{ fontWeight: 500 }}>{t("โอนพร้อมเพย์ + แนบสลิป")}</span>
+                <span className="small muted">{t("โอนเข้าบัญชีร้านโดยตรง")}</span>
+              </span>
+            </button>
+            <button
+              role="radio"
+              aria-checked={payMethod === "payshop"}
+              className={`option${payMethod === "payshop" ? " on" : ""}`}
+              disabled={!payshopOk}
+              onClick={() => setPayMethod("payshop")}
+            >
+              <span className="dot" />
+              <span className="stack" style={{ gap: 0 }}>
+                <span style={{ fontWeight: 500 }}>{t("จ่ายตรงกับร้าน (เป๋าตัง/สิทธิรัฐ)")}</span>
+                <span className="small muted">{payshopOk ? t("สแกน QR ถุงเงินของร้าน ใช้สิทธิ 60/40 ได้") : t("ใช้ได้เฉพาะรับที่ร้านและกินที่ร้าน")}</span>
+              </span>
+            </button>
+          </div>
+        )}
+        {lines.length > 0 && (
+          <div className="stack" style={{ gap: 8 }}>
+            <h2>{t("โค้ดส่วนลด")}</h2>
+            {codeOk ? (
+              <div className="row between card" style={{ padding: "10px 14px" }}>
+                <span className="stack" style={{ gap: 0 }}>
+                  <strong>{code}</strong>
+                  <span className="small" style={{ color: "var(--ok)" }}>
+                    {t("ใช้โค้ดแล้ว ลด {0}", { 0: baht(quote!.discount) })}
+                  </span>
+                </span>
+                <button className="btn" onClick={removeCode}>
+                  {t("เอาออก")}
+                </button>
+              </div>
+            ) : (
+              <form
+                className="row"
+                style={{ gap: 8 }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  applyCode(codeInput);
+                }}
+              >
+                <label className="spacer" style={{ minWidth: 0 }}>
+                  <span className="sr-only">{t("โค้ดส่วนลด")}</span>
+                  <input
+                    className="input"
+                    value={codeInput}
+                    onChange={(e) => {
+                      setCodeInput(e.target.value.toUpperCase());
+                      if (code) setCode(null);
+                    }}
+                    placeholder={t("ใส่โค้ด เช่น KMUTNB10")}
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    maxLength={16}
+                    aria-invalid={!!quote?.discount_error}
+                    aria-describedby="code-msg"
+                  />
+                </label>
+                <button className="btn" type="submit" disabled={!codeInput.trim()}>
+                  {t("ใช้")}
+                </button>
+              </form>
+            )}
+            <div id="code-msg" aria-live="polite">
+              {code && quote?.discount_error && (
+                <div className="small" style={{ color: "var(--bad)" }}>
+                  {t(quote.discount_error)}
+                </div>
+              )}
+            </div>
+            {!codeOk && (
+              <button className="btn sm" style={{ alignSelf: "flex-start" }} aria-expanded={showCodes} onClick={() => setShowCodes(!showCodes)}>
+                {t("ดูโค้ดของร้านนี้")}
+              </button>
+            )}
+            {showCodes &&
+              (!shopCodes ? (
+                <Loading />
+              ) : shopCodes.length === 0 ? (
+                <div className="small muted">{t("ร้านนี้ยังไม่มีโค้ดที่แจกอยู่")}</div>
+              ) : (
+                <div className="stack" style={{ gap: 6 }}>
+                  {shopCodes.map((c) => (
+                    <div key={c.code} className="row between card" style={{ padding: "8px 12px" }}>
+                      <span className="stack" style={{ gap: 0 }}>
+                        <strong>{c.code}</strong>
+                        <span className="small muted">
+                          {t(c.description)}
+                          {c.audience === "new" ? ` · ${t("ลูกค้าใหม่ของร้าน")}` : ""}
+                        </span>
+                      </span>
+                      <button className="btn" onClick={() => applyCode(c.code)}>
+                        {t("ใช้")}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ))}
+          </div>
+        )}
       </div>
       <div className="bottom-bar">
         {quoteError && <div className="error">{quoteError}</div>}
@@ -272,12 +429,18 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
             <span>{quote ? baht(quote.delivery_fee) : t("ปักหมุดก่อน")}</span>
           </div>
         )}
+        {!!quote?.discount && (
+          <div className="row between small" style={{ color: "var(--ok)" }}>
+            <span>{t("ส่วนลดโค้ด {0}", { 0: quote.discount_code ?? "" })}</span>
+            <span>−{baht(quote.discount)}</span>
+          </div>
+        )}
         <div className="row between" style={{ fontSize: 17, fontWeight: 600 }}>
           <span>{t("รวม")}</span>
           <span>{quote ? baht(quote.total) : "–"}</span>
         </div>
         <button className="btn primary block" disabled={!canOrder || busy} onClick={placeOrder}>
-          {busy ? t("กำลังสร้างออเดอร์…") : me?.user ? t("ไปจ่ายเงิน") : t("เข้าสู่ระบบเพื่อสั่ง")}
+          {busy ? t("กำลังสร้างออเดอร์…") : !me?.user ? t("เข้าสู่ระบบเพื่อสั่ง") : payMethod === "payshop" ? t("ไปจ่ายในเป๋าตัง") : t("ไปจ่ายเงิน")}
         </button>
       </div>
     </div>

@@ -20,6 +20,8 @@ import { refreshRefund, refundForCustomer, closeRefund, type Refund } from "../s
 import { QUEUE_LAST, bumpQueue, orderQueue, queueCounts, shopQueueCount } from "../services/queue.ts";
 import { pickupSlots } from "../../shared/queue.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
+import { applyCode, publicCodes } from "../services/discounts.ts";
+import { payshopMethods } from "../services/shops.ts";
 
 const customer = new Hono<AppEnv>();
 
@@ -121,9 +123,13 @@ type CartInput = {
   tableLabel?: string;
   /** นัดรับ: เวลาเริ่มช่วง (unix) เฉพาะรับที่ร้าน · ไม่ส่ง = รับเร็วที่สุด */
   pickupAt?: number;
+  /** โค้ดส่วนลดของร้าน (1 โค้ดต่อออเดอร์) */
+  discountCode?: string;
+  /** promptpay = QR พร้อมเพย์ + สลิป (ค่าเริ่มต้น), payshop = จ่ายตรงกับร้านผ่านเป๋าตัง */
+  payMethod?: "promptpay" | "payshop";
 };
 
-async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput) {
+async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput, userId: string | null) {
   const raw = await c.env.DB.prepare("SELECT * FROM shops WHERE id = ? AND status = 'approved'").bind(input.shopId).first<Shop>();
   if (!raw) return { error: "ไม่พบร้าน" } as const;
   const shop = await openShop(c.env, raw);
@@ -175,16 +181,50 @@ async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput) {
     deliveryFee = fee.fee;
     nextFreeAt = fee.nextFreeAt;
   }
-  return { shop, priced, subtotal, deliveryFee, distanceM, nextFreeAt, total: subtotal + deliveryFee } as const;
+  const payMethod = input.payMethod === "payshop" ? "payshop" : "promptpay";
+  if (payMethod === "payshop") {
+    const ps = payshopMethods(shop);
+    if (!ps) return { error: "ร้านนี้ไม่ได้เปิดจ่ายผ่านเป๋าตัง" } as const;
+    if (input.method === "delivery") return { error: "จ่ายตรงกับร้านใช้ได้เฉพาะรับที่ร้านและกินที่ร้าน" } as const;
+    if (!ps[input.method]) return { error: "ร้านไม่ได้เปิดจ่ายผ่านเป๋าตังกับวิธีรับนี้" } as const;
+  }
+  // โค้ดส่วนลด: ลดจากค่าอาหาร (ไม่รวมค่าส่ง) · ใช้ไม่ได้ = แจ้งเหตุผล แต่ยังคิดราคาปกติให้ดูได้
+  let discount = 0;
+  let discountCode: { id: string; code: string } | null = null;
+  let discountError: string | null = null;
+  if (typeof input.discountCode === "string" && input.discountCode.trim()) {
+    const d = await applyCode(c.env, shop.id, input.discountCode, userId, subtotal, now());
+    if ("error" in d) discountError = d.error;
+    else {
+      discount = d.amount;
+      discountCode = { id: d.code.id, code: d.code.code };
+    }
+  }
+  return {
+    shop,
+    priced,
+    subtotal,
+    deliveryFee,
+    distanceM,
+    nextFreeAt,
+    payMethod,
+    discount,
+    discountCode,
+    discountError,
+    total: subtotal - discount + deliveryFee,
+  } as const;
 }
 
 customer.post("/quote", async (c) => {
   const input = await c.req.json<CartInput>();
-  const r = await priceCart(c, input);
+  const r = await priceCart(c, input, c.var.user?.id ?? null);
   if ("error" in r) return c.json(r, 400);
   return c.json({
     subtotal: r.subtotal,
     delivery_fee: r.deliveryFee,
+    discount: r.discount,
+    discount_code: r.discountCode?.code ?? null,
+    discount_error: r.discountError,
     total: r.total,
     distance_m: r.distanceM,
     next_free_at: r.nextFreeAt,
@@ -194,8 +234,9 @@ customer.post("/quote", async (c) => {
 customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => {
   const user = c.var.user!;
   const input = await c.req.json<CartInput>();
-  const r = await priceCart(c, input);
+  const r = await priceCart(c, input, user.id);
   if ("error" in r) return c.json(r, 400);
+  if (r.discountError) return c.json({ error: r.discountError }, 400);
   const phone = (input.phone ?? "").replace(/[^\d+]/g, "");
   if (input.method === "delivery" && phone.length < 9) return c.json({ error: "กรุณาใส่เบอร์โทร" }, 400);
   let pickupAt: number | null = null;
@@ -214,8 +255,9 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
   const stmts = [
     c.env.DB.prepare(
       `INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, delivery_fee, total, phone,
-        delivery_lat, delivery_lng, delivery_note, distance_m, table_label, pickup_code, qr_payload, qr_expires_at, created_at, updated_at, pickup_at)
-       VALUES (?, ?, ?, ?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        delivery_lat, delivery_lng, delivery_note, distance_m, table_label, pickup_code, qr_payload, qr_expires_at, created_at, updated_at, pickup_at,
+        discount, discount_code_id, discount_code, pay_method)
+       VALUES (?, ?, ?, ?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       id,
       code,
@@ -232,11 +274,16 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
       r.distanceM,
       input.method === "dinein" ? (input.tableLabel ?? "").slice(0, 20) || null : null,
       input.method === "pickup" ? pickupCode() : null,
-      await seal(c.env, promptPayPayload(r.shop.promptpay_id, r.total)),
-      t + ttl,
+      // จ่ายตรงกับร้าน: ไม่มี QR พร้อมเพย์ (ลูกค้าสแกน QR ถุงเงินของร้านเอง)
+      await seal(c.env, r.payMethod === "payshop" ? "" : promptPayPayload(r.shop.promptpay_id, r.total)),
+      r.payMethod === "payshop" ? t : t + ttl,
       t,
       t,
-      pickupAt
+      pickupAt,
+      r.discount,
+      r.discountCode?.id ?? null,
+      r.discountCode?.code ?? null,
+      r.payMethod
     ),
     ...r.priced.map((l) =>
       c.env.DB.prepare(
@@ -286,7 +333,7 @@ customer.get("/orders/:id", requireUser, async (c) => {
 customer.get("/orders/:id/qr.svg", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.text("not found", 404);
-  if (found.order.status !== "pending_payment") return c.text("QR หมดอายุ", 410);
+  if (found.order.status !== "pending_payment" || found.order.pay_method === "payshop") return c.text("QR หมดอายุ", 410);
   const svg = renderSVG((await unseal(c.env, found.order.qr_payload))!, { ecc: "M", border: 2 });
   return c.body(svg, 200, { "Content-Type": "image/svg+xml", "Cache-Control": "private, no-store" });
 });
@@ -356,6 +403,53 @@ customer.get("/orders/:id/slip", requireUser, async (c) => {
     "Content-Type": obj.contentType,
     "Cache-Control": "private, max-age=300",
   });
+});
+
+// ---------- จ่ายตรงกับร้าน (เป๋าตัง/สิทธิรัฐ) ----------
+// รูป QR ถุงเงินของร้าน: เห็นเฉพาะลูกค้าเจ้าของออเดอร์ที่เลือกจ่ายวิธีนี้ (และร้านเอง)
+customer.get("/orders/:id/payshop-qr", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found || found.order.pay_method !== "payshop" || !found.shop.payshop_qr_key) return c.text("not found", 404);
+  const obj = await getSlip(c.env, found.shop.payshop_qr_key);
+  if (!obj) return c.text("not found", 404);
+  return c.body(obj.body, 200, { "Content-Type": obj.contentType, "Cache-Control": "private, max-age=300" });
+});
+
+// ลูกค้ากด "จ่ายในเป๋าตังแล้ว" → เข้าคิว รอร้านเช็กยอดในแอปถุงเงินแล้วกดยืนยันรับเงิน (ใช้ขั้นตอนเดียวกับตรวจสลิป)
+customer.post("/orders/:id/paid-at-shop", requireUser, rateLimit("slip", 10, 600), async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { order } = found;
+  if (order.pay_method !== "payshop") return c.json({ error: "ออเดอร์นี้จ่ายด้วยพร้อมเพย์" }, 409);
+  if (order.status !== "pending_payment") return c.json({ error: "ออเดอร์นี้แจ้งจ่ายแล้ว" }, 409);
+  const t = now();
+  const check = { pay_method: "payshop", needs_shop_confirm: true, minutes_since_order: Math.round((t - order.created_at) / 60) };
+  await c.env.DB.batch([
+    ...(order.queue_no == null ? [bumpQueue(c.env, order.shop_id, t)] : []),
+    c.env.DB.prepare(
+      `UPDATE orders SET status = 'slip_review', paid_claimed_at = ?, slip_check = ?, updated_at = ?,
+       queue_no = COALESCE(queue_no, ${QUEUE_LAST}) WHERE id = ? AND status = 'pending_payment'`
+    ).bind(t, JSON.stringify(check), t, order.shop_id, bkkDay(t), order.id),
+  ]);
+  c.executionCtx.waitUntil(
+    notify(c.env, found.shop.owner_id, {
+      kind: "order_new",
+      title: [`ออเดอร์ใหม่ #${order.code} 🔔`, `New order #${order.code} 🔔`],
+      body: [
+        `จ่ายผ่านเป๋าตัง ${(order.total / 100).toLocaleString("th-TH")}฿ เช็กยอดในแอปถุงเงิน`,
+        `Paid via Pao Tang · ${(order.total / 100).toLocaleString("en-US")}฿ · check your Tung Ngern app`,
+      ],
+      url: "/shop",
+    })
+  );
+  return c.json({ ok: true });
+});
+
+// โค้ดส่วนลดที่ร้านเปิดให้เห็น (หน้าโปรของร้าน)
+customer.get("/shops/:id/codes", async (c) => {
+  const shop = await c.env.DB.prepare("SELECT id FROM shops WHERE id = ? AND status = 'approved'").bind(c.req.param("id")).first<{ id: string }>();
+  if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
+  return c.json({ codes: await publicCodes(c.env, shop.id, now()) });
 });
 
 customer.post("/orders/:id/cancel", requireUser, async (c) => {
