@@ -55,12 +55,7 @@ export default function LoginPage() {
         <LangSwitch />
       </div>
       <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, textAlign: "center" }}>
-        <div style={{ width: 72, height: 72, borderRadius: 20, background: "var(--brand)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.8" aria-hidden="true">
-            <path d="M4 11h16a8 8 0 0 1-16 0z" />
-            <path d="M8 7c0-1.5 1-2 1-3.5M12 7c0-1.5 1-2 1-3.5M16 7c0-1.5 1-2 1-3.5" />
-          </svg>
-        </div>
+        <img src="/icons/logo-256.png" alt="" width={72} height={72} style={{ borderRadius: 20 }} />
         <h1 style={{ fontSize: 30, color: "var(--brand)" }}>{t("กินแถวนี้")}</h1>
         <p style={{ margin: 0, color: "var(--ink-2)" }}>
           {t("สั่งอาหารร้านหลัง มจพ")}

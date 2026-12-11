@@ -1,6 +1,6 @@
 /* Service worker ของกินแถวนี้: หน้าออฟไลน์ + แจ้งเตือน Push
  * push ไม่แนบข้อความ → ดึงข้อความจาก /api/push/inbox (ใช้คุกกี้ล็อกอินเดิม) */
-const CACHE = "ktn-shell-v1";
+const CACHE = "ktn-shell-v2";
 const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (e) => {
