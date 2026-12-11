@@ -1798,4 +1798,7 @@ export const EN: Record<string, string> = {
   "ลูกค้ารีวิวได้หลังได้รับอาหาร ภายใน 7 วัน · 1 ออเดอร์ 1 รีวิว · ร้านตอบได้ 1 ครั้ง":
     "Customers can review within 7 days of receiving food · 1 review per order · the shop can reply once",
   "นำทางด้วย Google Maps": "Directions in Google Maps",
+  'ติดตั้งลงหน้าจอโฮม: Android กด "ติดตั้งแอป" · iPhone กดแชร์ → เพิ่มไปยังหน้าจอโฮม':
+    'Add to home screen: on Android tap "Install app" · on iPhone tap Share → Add to Home Screen',
+  "เวลาเปิด-ปิด · ค่าส่ง · แผนที่ · รูป": "Hours · delivery fees · map · photo",
 };

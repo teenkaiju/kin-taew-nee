@@ -7,6 +7,7 @@ import { navigate } from "@/app/router.tsx";
 import type { ShopRole } from "@/features/shop/ShopApp.tsx";
 import { useSession } from "@/app/session.tsx";
 import { logoutTo } from "@/features/auth/LoginOptions.tsx";
+import { ChevronIcon, InfoIcon } from "@/features/shop/icons.tsx";
 
 const LINKS = [
   ["/shop/report", "รายงานยอดขาย", "ยอดรายวัน เมนูขายดี"],
@@ -16,8 +17,7 @@ const LINKS = [
   ["/shop/refunds", "คืนเงิน", "ออเดอร์ที่ต้องโอนคืนลูกค้า"],
   ["/shop/tokens", "Token และโฆษณา", "เติม Token แบนเนอร์ ดันอันดับ"],
   ["/shop/staff", "พนักงาน", "ชวนพนักงานด้วยรหัสเชิญ กำหนดสิทธิ์"],
-  ["/shop/settings", "ตั้งค่าร้าน วิธีรับ ค่าส่ง", "รูป เวลาเปิด-ปิด พร้อมเพย์ แผนที่ค่าส่ง"],
-  ["/shop/support", "ติดต่อซัพพอร์ต", "คุยกับทีมงาน อนุญาตให้ช่วยตั้งค่าร้าน"],
+  ["/shop/settings", "ตั้งค่าร้าน", "เวลาเปิด-ปิด · ค่าส่ง · แผนที่ · รูป"],
 ] as const;
 
 /** แท็บ "เพิ่มเติม" บนมือถือ: หน้าอื่น ๆ ของร้าน (พนักงานเห็นแค่ร้านที่ทำงาน + ออกจากร้าน) */
@@ -35,8 +35,8 @@ export default function MorePage({ role = "owner", shopName, onLeft }: { role?: 
     }
   }
   return (
-    <div className="stack" style={{ gap: 12 }}>
-      <h1 style={{ fontSize: 26 }}>{t("เพิ่มเติม")}</h1>
+    <div className="stack shop-more" style={{ gap: 12 }}>
+      <h1 style={{ fontSize: 22 }}>{t("เพิ่มเติม")}</h1>
       {staff && (
         <section className="card stack" style={{ gap: 6 }}>
           <strong>{shopName}</strong>
@@ -48,25 +48,34 @@ export default function MorePage({ role = "owner", shopName, onLeft }: { role?: 
           </button>
         </section>
       )}
-      <nav className="stack" style={{ gap: 8 }} aria-label={t("หน้าอื่นของร้าน")} hidden={staff}>
+      <nav className="shop-more-list" aria-label={t("หน้าอื่นของร้าน")} hidden={staff}>
         {LINKS.map(([href, label, sub]) => (
-          <Link key={href} href={href} className="card row between" style={{ color: "var(--ink)", padding: 14 }}>
-            <span className="stack" style={{ gap: 2 }}>
-              <strong>{t(label)}</strong>
+          <Link key={href} href={href} className="shop-more-row">
+            <span className="txt">
+              <span className="lbl">{t(label)}</span>
               <span className="small muted">{t(sub)}</span>
             </span>
-            <span aria-hidden="true">›</span>
+            <ChevronIcon />
           </Link>
         ))}
       </nav>
-      <PushCard purpose={role === "delivery" ? t("แจ้งเมื่อร้านมอบงานส่งใหม่ให้คุณ") : t("แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่")} />
-      <div className="row between">
-        <span className="small muted">{t("ภาษา")}</span>
-        <LangSwitch />
+      <div className="stack" style={{ gap: 10 }}>
+        {!staff && (
+          <Link href="/shop/support" className="btn shop-more-support">
+            <InfoIcon />
+            {t("ติดต่อซัพพอร์ต")}
+          </Link>
+        )}
+        <PushCard purpose={role === "delivery" ? t("แจ้งเมื่อร้านมอบงานส่งใหม่ให้คุณ") : t("แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่")} />
+        <span className="small muted">{t('ติดตั้งลงหน้าจอโฮม: Android กด "ติดตั้งแอป" · iPhone กดแชร์ → เพิ่มไปยังหน้าจอโฮม')}</span>
+        <div className="row between">
+          <span className="small muted">{t("ภาษา")}</span>
+          <LangSwitch />
+        </div>
+        <button className="btn" style={{ alignSelf: "flex-start" }} onClick={() => logoutTo(reload, "/shop")}>
+          {t("ออกจากระบบ")}
+        </button>
       </div>
-      <button className="btn" style={{ alignSelf: "flex-start" }} onClick={() => logoutTo(reload, "/shop")}>
-        {t("ออกจากระบบ")}
-      </button>
     </div>
   );
 }

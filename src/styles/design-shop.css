@@ -2193,3 +2193,41 @@ a.shop-choice:hover {
   background: #eff6ff;
   color: #1e4e8c;
 }
+
+/* ---------- more (mobile) ---------- */
+.shop-more-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -16px;
+}
+.shop-more-row {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 16px;
+  border-bottom: 1px solid #f3f4f6;
+  color: var(--ink);
+  text-decoration: none;
+}
+.shop-more-row .txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.shop-more-row .lbl {
+  font-size: 15px;
+}
+.shop-more-row .chev {
+  color: #9ca3af;
+  flex: none;
+}
+.btn.shop-more-support {
+  height: 44px;
+  min-height: 44px;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ink);
+  justify-content: center;
+}
