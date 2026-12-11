@@ -1,3 +1,4 @@
+import { slipDateText } from "@/lib/slip-check.ts";
 import { t } from "@/lib/i18n.ts";
 /**
  * อ่าน QR บนรูปสลิปในเครื่องลูกค้า (ต้องอ่านได้จึงส่งสลิปได้ เซิร์ฟเวอร์ตรวจ CRC ธนาคาร และกันซ้ำอีกชั้น)
@@ -85,7 +86,11 @@ export async function uploadSlip<T = unknown>(path: string, file: File): Promise
   form.append("file", await compressSlip(file));
   form.append("qr", qr);
   const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin" });
-  const body = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new Error(body.error ?? t("ส่งสลิปไม่สำเร็จ"));
+  const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string; slip_date?: string; expected_date?: string };
+  if (!res.ok) {
+    if (body.code === "slip_date_mismatch" && body.slip_date && body.expected_date)
+      throw new Error(t("สลิปนี้โอนวันที่ {0} แต่รายการนี้ทำวันที่ {1} ใช้สลิปของการโอนครั้งนี้", { 0: slipDateText(body.slip_date), 1: slipDateText(body.expected_date) }));
+    throw new Error(body.error ? t(body.error) : t("ส่งสลิปไม่สำเร็จ"));
+  }
   return body as T;
 }

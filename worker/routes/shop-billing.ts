@@ -11,10 +11,11 @@ import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
 import { feeForMonth, platformTier } from "../lib/platform-fee.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
-import { slipCheck } from "../../shared/slip.ts";
+import { bkkDate, slipCheck, slipDate, slipDateMatches } from "../../shared/slip.ts";
 import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
 import { seal } from "../lib/vault.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
+import { approveTopup } from "../services/billing.ts";
 
 const billing = new Hono<AppEnv>();
 billing.use("*", requireUser);
@@ -151,6 +152,13 @@ billing.post("/tokens/topups/:id/slip", async (c) => {
   const qrText = String(form.get("qr") ?? "");
   const slipQr = qrText ? parseSlipQr(qrText) : null;
   if (!slipQr) return c.json({ error: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ) แล้วลองใหม่", code: "slip_qr_unreadable" }, 422);
+  // วันที่โอน (เฉพาะธนาคารที่ QR บอกวันที่ได้) ต้องตรงกับวันที่สร้างรายการเติม — กันสลิปเก่า
+  const date = slipDate(slipQr, t.created_at);
+  if (date && !slipDateMatches(date, t.created_at, t.created_at + TOPUP_QR_TTL + 2 * 3600))
+    return c.json(
+      { error: "วันที่โอนบนสลิปไม่ตรงกับวันที่สร้างรายการเติม ใช้สลิปของการโอนครั้งนี้", code: "slip_date_mismatch", slip_date: date, expected_date: bkkDate(t.created_at) },
+      422
+    );
   const ref = `topup:${t.id}`;
   const refKeys = await slipRefKeys(c.env, slipQr.transRef, hash);
   const owner = await findSlipOwner(c.env, refKeys);
@@ -160,7 +168,10 @@ billing.post("/tokens/topups/:id/slip", async (c) => {
   await putSlip(c.env, key, buf, file.type);
   // ตรวจจาก QR บนสลิป: CRC ถูก + ธนาคารไทยที่รู้จัก + เลขอ้างอิงไม่ซ้ำ + แนบภายในเวลา QR (ยอดเงินแอดมินเช็กในแอปธนาคาร)
   const within = at <= t.created_at + TOPUP_QR_TTL + 24 * 3600;
-  const check = { ...slipCheck(slipQr, { late: !within }), duplicate: false, within_qr_time: within };
+  const base = slipCheck(slipQr, { late: !within, date });
+  // ผ่านครบ (อ่าน QR ได้ ธนาคารที่รู้จัก วันที่ตรง ไม่ซ้ำ ไม่ช้า) → เติม Token ทันที แอดมินย้อนได้ภายใน 7 วันถ้าเงินไม่เข้า
+  const auto = base.verdict === "pass";
+  const check = { ...base, duplicate: false, within_qr_time: within, ...(auto ? { auto_passed: true } : {}) };
   await c.env.DB.batch([
     saveSlipRef(c.env, refKeys, ref, at),
     c.env.DB.prepare("UPDATE token_topups SET status = 'pending', slip_key = ?, slip_trans_ref = ?, check_result = ?, slip_uploaded_at = ? WHERE id = ?").bind(
@@ -171,6 +182,10 @@ billing.post("/tokens/topups/:id/slip", async (c) => {
       t.id
     ),
   ]);
+  if (auto) {
+    const r = await approveTopup(c.env, t.id, "เติม Token (สลิปผ่านอัตโนมัติ)");
+    if (r) return c.json({ ok: true, check, approved: true, fees_paid: r.fees_paid });
+  }
   // แจ้งครั้งแรกที่แนบเท่านั้น (แนบใหม่ซ้ำไม่แจ้งอีก)
   if (t.status === "awaiting_slip")
     c.executionCtx.waitUntil(
