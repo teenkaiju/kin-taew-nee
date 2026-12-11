@@ -51,6 +51,7 @@ type OrderData = {
     created_at: number;
     paid_at: number | null;
     pickup_at?: number | null;
+    slip_check?: { auto_passed?: boolean } | null;
   };
   queue: { no: number; ahead: number; wait_min: number; calling: number | null; slip_wait_min?: number | null } | null;
   items: {
@@ -527,7 +528,11 @@ function StatusBlock({
           {order.status === "ready" || order.status === "served" ? (
             <span style={{ fontWeight: 500 }}>{t("ถึงคิวคุณแล้ว")}</span>
           ) : slipWaiting ? (
-            <span style={{ fontWeight: 500 }}>{t("รอร้านตรวจสลิป · ส่งมาแล้ว {0} นาที", { 0: q.slip_wait_min ?? 0 })}</span>
+            <span style={{ fontWeight: 500 }}>
+              {order.slip_check?.auto_passed
+                ? t("สลิปผ่านแล้ว · รอร้านรับออเดอร์ {0} นาที", { 0: q.slip_wait_min ?? 0 })
+                : t("รอร้านตรวจสลิป · ส่งมาแล้ว {0} นาที", { 0: q.slip_wait_min ?? 0 })}
+            </span>
           ) : (
             <span style={{ fontWeight: 500 }}>
               {q.ahead ? t("ก่อนหน้าคุณอีก {0} คิว · ประมาณ {1} นาที", { 0: q.ahead, 1: q.wait_min }) : t("คิวถัดไปคือคุณ · ประมาณ {0} นาที", { 0: q.wait_min })}
@@ -574,7 +579,7 @@ function StatusBlock({
           {order.delivery_note ? ` · ${order.delivery_note}` : ""}
         </span>
         <span key={order.status} className={`s${prev ? " an-up" : ""}`}>
-          {STATUS_TH[order.status]}
+          {order.status === "slip_review" && order.slip_check?.auto_passed ? t("สลิปผ่านแล้ว · รอร้านรับออเดอร์") : STATUS_TH[order.status]}
           {order.status === "slip_review" && (
             <>
               {" "}
