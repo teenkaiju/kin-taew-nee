@@ -54,7 +54,11 @@ export function auditKind(method: string, path: string): { kind: string; target_
   let m: RegExpMatchArray | null;
   if ((m = p.match(/^\/disputes\/([^/]+)\/slip$/)))
     return { kind: "dispute_slip", target_type: "dispute", target_id: m[1], detail: "เปิดดูสลิป (เจ้าของยินยอมแล้ว)" };
+  // ค้นหาออเดอร์ = เห็นข้อมูลลูกค้า → บันทึกด้วย (ตัวช่วยใส่ target ให้เอง)
+  if (/^\/orders\/by-code\//.test(p)) return { kind: "order_lookup" };
   if (method === "GET") return null;
+  // ตั้งค่าแจ้งเตือนของตัวเอง ไม่ใช่การกระทำกับร้านหรือผู้ใช้
+  if (p === "/alerts") return null;
   if ((m = p.match(/^\/shops\/([^/]+)\/decision$/))) return { kind: "shop_approve", target_type: "shop", target_id: m[1] };
   if ((m = p.match(/^\/shops\/([^/]+)\/tokens$/))) return { kind: "tokens", target_type: "shop", target_id: m[1], detail: "ปรับ Token ของร้าน" };
   if ((m = p.match(/^\/disputes\/([^/]+)/))) return { kind: "dispute", target_type: "dispute", target_id: m[1] };

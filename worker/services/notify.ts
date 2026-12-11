@@ -20,14 +20,15 @@ export const pushConfigured = (env: Env) => Boolean(env.VAPID_PUBLIC_KEY && env.
 
 export type Note = { kind: string; title: [th: string, en: string]; body: [th: string, en: string]; url: string };
 
-/** เก็บแจ้งเตือนลงกล่อง แล้วส่งสัญญาณ push ไปทุกเครื่องของผู้ใช้ (ไม่ throw — แจ้งเตือนพลาดต้องไม่ทำให้งานหลักพัง) */
-export async function notify(env: Env, userId: string, note: Note): Promise<void> {
+/** เก็บแจ้งเตือนลงกล่อง แล้วส่งสัญญาณ push ไปทุกเครื่องของผู้ใช้ (ไม่ throw — แจ้งเตือนพลาดต้องไม่ทำให้งานหลักพัง)
+ *  push: false = เก็บในกล่องอย่างเดียว (เช่น ช่วงไม่รบกวนของแอดมิน) */
+export async function notify(env: Env, userId: string, note: Note, opts: { push?: boolean } = {}): Promise<void> {
   try {
     const t = now();
     await env.DB.prepare("INSERT INTO notifications (id, user_id, kind, title, body, title_en, body_en, url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(newId(), userId, note.kind, note.title[0], note.body[0], note.title[1], note.body[1], note.url, t)
       .run();
-    if (!pushConfigured(env)) return;
+    if (opts.push === false || !pushConfigured(env)) return;
     const { results } = await env.DB.prepare("SELECT endpoint FROM push_subscriptions WHERE user_id = ?").bind(userId).all<{ endpoint: string }>();
     const keys = { publicKey: env.VAPID_PUBLIC_KEY!, privateJwk: env.VAPID_PRIVATE_JWK!, subject: env.APP_URL };
     const gone: string[] = [];

@@ -42,6 +42,9 @@ test("บันทึกการกระทำ: แยกประเภทจ
   assert.equal(auditKind("POST", "/api/admin/shops/s1/decision")?.kind, "shop_approve");
   assert.equal(auditKind("GET", "/api/admin/disputes/d1/slip")?.kind, "dispute_slip");
   assert.equal(auditKind("GET", "/api/admin/stats"), null);
+  assert.equal(auditKind("GET", "/api/admin/orders/by-code/UDKCV")?.kind, "order_lookup");
+  assert.equal(auditKind("GET", "/api/admin/todo"), null);
+  assert.equal(auditKind("PUT", "/api/admin/alerts"), null);
   assert.equal(auditKind("PUT", "/api/admin/settings")?.kind, "tokens");
   assert.deepEqual(auditKind("POST", "/api/admin/support/s9/grant-request"), { kind: "support", target_type: "shop", target_id: "s9" });
 });

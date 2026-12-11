@@ -61,6 +61,12 @@ export default function UsersPage() {
     return () => clearTimeout(id);
   }, [load, q]);
 
+  // เปิดจากหน้าค้นหาออเดอร์: /admin/users?id=...
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get("id");
+    if (id) show(id);
+  }, []);
+
   async function show(id: string) {
     setError(null);
     try {

@@ -13,6 +13,7 @@ import { promptPayPayload } from "../lib/promptpay.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
 import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
 import { seal } from "../lib/vault.ts";
+import { notifyAdmins } from "../services/admin-alerts.ts";
 
 const billing = new Hono<AppEnv>();
 billing.use("*", requireUser);
@@ -166,6 +167,20 @@ billing.post("/tokens/topups/:id/slip", async (c) => {
       t.id
     ),
   ]);
+  // แจ้งครั้งแรกที่แนบเท่านั้น (แนบใหม่ซ้ำไม่แจ้งอีก)
+  if (t.status === "awaiting_slip")
+    c.executionCtx.waitUntil(
+      notifyAdmins(
+        c.env,
+        "topup",
+        (shop) => ({
+          title: ["สลิปเติม Token รอตรวจ", "Token top-up slip to review"],
+          body: [`${shop} · ${t.amount} Token`, `${shop} · ${t.amount} tokens`],
+          url: "/admin/billing",
+        }),
+        { shopId: t.shop_id }
+      )
+    );
   return c.json({ ok: true, check });
 });
 
@@ -216,6 +231,9 @@ billing.post("/ads/banner", async (c) => {
       used >= banner_slots ? "ช่องแบนเนอร์เต็มแล้ว" : s.token_balance < banner_price ? `Token ไม่พอ (ต้องใช้ ${banner_price})` : "ร้านมีแบนเนอร์ที่รอตรวจหรือยังแสดงอยู่แล้ว";
     return c.json({ error: reason }, 409);
   }
+  c.executionCtx.waitUntil(
+    notifyAdmins(c.env, "banner", (shop) => ({ title: ["แบนเนอร์รอตรวจ", "Banner to review"], body: [shop, shop], url: "/admin/billing" }), { shopId: s.id })
+  );
   return c.json({ ok: true, id: booked.id, review: "pending" });
 });
 
