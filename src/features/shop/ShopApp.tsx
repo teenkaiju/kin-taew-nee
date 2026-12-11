@@ -16,6 +16,7 @@ import ReviewsPage from "./pages/ReviewsPage.tsx";
 import ChatPage from "./pages/ChatPage.tsx";
 import MorePage from "./pages/MorePage.tsx";
 import DiscountPage from "./pages/DiscountPage.tsx";
+import SupportPage from "./pages/SupportPage.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { Hours } from "@shared/hours.ts";
 
@@ -66,6 +67,7 @@ export const NAV = [
   ["/shop/refunds", "คืนเงิน"],
   ["/shop/tokens", "Token และโฆษณา"],
   ["/shop/settings", "ตั้งค่าร้าน วิธีรับ ค่าส่ง"],
+  ["/shop/support", "ติดต่อซัพพอร์ต"],
 ] as const;
 
 /** แถบล่างบนมือถือ 4 ปุ่ม (หน้าอื่นอยู่ใน "เพิ่มเติม") */
@@ -150,8 +152,9 @@ export default function ShopApp({ path }: { path: string }) {
   const approved = shop?.status === "approved";
   const loadBadges = useCallback(async () => {
     try {
-      const r = await api<{ new_orders: number; chat_unread: number }>("/shop/badges");
-      setBadges({ "/shop": r.new_orders, "/shop/chat": r.chat_unread });
+      const r = await api<{ new_orders: number; chat_unread: number; support_unread?: number }>("/shop/badges");
+      const sup = r.support_unread ?? 0;
+      setBadges({ "/shop": r.new_orders, "/shop/chat": r.chat_unread + sup, "/shop/support": sup, "/shop/more": sup });
     } catch {}
   }, []);
   useEffect(() => {
@@ -203,9 +206,19 @@ export default function ShopApp({ path }: { path: string }) {
   const sub = t("ร้านค้า · {0}", { 0: shop.name });
   if (shop.status !== "approved") {
     return (
-      <DeskLayout title={t("ร้านค้า")} sub={sub} nav={[["/shop/settings", t("ข้อมูลร้าน")]]} path={path}>
+      <DeskLayout
+        title={t("ร้านค้า")}
+        sub={sub}
+        nav={[
+          ["/shop/settings", t("ข้อมูลร้าน")],
+          ["/shop/support", t("ติดต่อซัพพอร์ต")],
+        ]}
+        path={path}
+      >
         {path === "/shop/settings" ? (
           <SettingsPage shop={shop} onSaved={setShop} />
+        ) : path === "/shop/support" ? (
+          <SupportPage />
         ) : (
           <div className="card stack" style={{ maxWidth: 560 }}>
             <h1>{shop.status === "pending" ? t("รอแอดมินอนุมัติร้าน") : shop.status === "changes_requested" ? t("แอดมินขอให้แก้ไขข้อมูล") : t("ร้านไม่ผ่านการอนุมัติ")}</h1>
@@ -220,6 +233,9 @@ export default function ShopApp({ path }: { path: string }) {
             <div className="row wrap">
               <Link href="/shop/settings" className="btn">
                 {t("แก้ข้อมูลร้าน")}
+              </Link>
+              <Link href="/shop/support" className="btn">
+                {t("ติดต่อซัพพอร์ต")}
               </Link>
             </div>
             <MenuPage />
@@ -249,6 +265,8 @@ export default function ShopApp({ path }: { path: string }) {
         <TokensPage />
       ) : path === "/shop/settings" ? (
         <SettingsPage shop={shop} onSaved={setShop} />
+      ) : path === "/shop/support" ? (
+        <SupportPage />
       ) : (
         <OrdersPage shop={shop} onShopChange={setShop} />
       )}

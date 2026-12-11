@@ -17,7 +17,8 @@ type Rule = { type: "free_over" | "discount_over"; min_subtotal: string; discoun
 const toBaht = (s: number) => String(s / 100);
 const toSatang = (b: string) => Math.round(Number(b) * 100);
 
-export default function SettingsPage({ shop, onSaved }: { shop: MyShop; onSaved: (s: MyShop) => void }) {
+/** help = แอดมินในโหมดช่วยแก้: แก้ได้เฉพาะรูป คำอธิบาย แผนที่ เวลาเปิด-ปิด ค่าส่ง (พร้อมเพย์/เป๋าตังซ่อนหมด) */
+export default function SettingsPage({ shop, onSaved, help = false }: { shop: MyShop; onSaved: (s: MyShop) => void; help?: boolean }) {
   const [info, setInfo] = useState({
     name: shop.name,
     description: shop.description,
@@ -103,16 +104,18 @@ export default function SettingsPage({ shop, onSaved }: { shop: MyShop; onSaved:
       if (methods.accept_delivery && !config.fee_tiers.length) throw new Error(t("เปิดร้านส่งต้องมีค่าส่งอย่างน้อย 1 ขั้น"));
       const r = await api<{ shop: MyShop }>("/shop", {
         method: "PATCH",
-        json: {
-          ...info,
-          prep_minutes: Number(info.prep_minutes),
-          queue_minutes: Number(info.queue_minutes),
-          slot_capacity: Number(info.slot_capacity),
-          ...methods,
-          ...(pin ?? {}),
-          delivery_config: config,
-          hours,
-        },
+        json: help
+          ? { description: info.description, ...(pin ?? {}), delivery_config: config, hours }
+          : {
+              ...info,
+              prep_minutes: Number(info.prep_minutes),
+              queue_minutes: Number(info.queue_minutes),
+              slot_capacity: Number(info.slot_capacity),
+              ...methods,
+              ...(pin ?? {}),
+              delivery_config: config,
+              hours,
+            },
       });
       onSaved(r.shop);
       setSaved(true);
@@ -175,52 +178,66 @@ export default function SettingsPage({ shop, onSaved }: { shop: MyShop; onSaved:
             </label>
             <span className="small muted">{t("เลือกรูปแล้วปรับกรอบ 16:9 ได้ก่อนบันทึก · ลูกค้าเห็นในหน้าแรกและหน้าเมนู")}</span>
           </section>
-          <section className="card stack">
-            <h2>{t("ข้อมูลร้าน")}</h2>
-            {field("name", t("ชื่อร้าน"))}
-            <label className="field">
-              {t("หมวดอาหาร (ใช้กรองในหน้าแรก)")}
-              <select className="input" value={info.cuisine} onChange={(e) => setInfo({ ...info, cuisine: e.target.value })}>
-                <option value="">{t("ไม่ระบุ")}</option>
-                {CUISINES.map((c) => (
-                  <option key={c} value={c}>
-                    {t(c)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {field("description", t("ขายอะไร"))}
-            {field("phone", t("เบอร์โทรร้าน"), { type: "tel" })}
-            {field("promptpay_id", t("พร้อมเพย์รับเงิน"), { inputMode: "numeric" })}
-            {field("promptpay_name", t("ชื่อบัญชีพร้อมเพย์"))}
-            {field("prep_minutes", t("เวลาทำโดยประมาณ (นาที)"), { type: "number", min: 1 })}
-            <span className="small muted">{t("ตำแหน่งร้าน (ใช้คิดระยะส่งและปุ่มนำทาง)")}</span>
-            <MapPicker value={pin} onChange={setPin} height={220} />
-          </section>
-          <HoursEditor value={hours} onChange={setHours} />
-          <section className="card stack">
-            <h2>{t("คิวและนัดเวลารับ")}</h2>
-            {field("queue_minutes", t("นาทีต่อออเดอร์ (ใช้ประมาณเวลารอคิว)"), { type: "number", min: 1, max: 30 })}
-            <span className="small muted">{t("ลูกค้าเห็นเวลารอ = เวลาทำ + จำนวนคิวก่อนหน้า × นาทีต่อออเดอร์")}</span>
-            {field("slot_capacity", t("รับนัดได้กี่ออเดอร์ต่อช่วง 15 นาที (0 = ไม่เปิดให้นัด)"), { type: "number", min: 0, max: 50 })}
-            <span className="small muted">{t("ใช้กับรับที่ร้านเท่านั้น · ลูกค้านัดได้เฉพาะวันนี้ในเวลาเปิดร้าน")}</span>
-          </section>
-          <section className="card stack" style={{ gap: 2 }}>
-            <h2 style={{ marginBottom: 6 }}>{t("เปิดรับแบบไหนบ้าง")}</h2>
-            {(
-              [
-                ["accept_pickup", t("รับที่ร้าน")],
-                ["accept_delivery", t("ร้านส่ง")],
-                ["accept_dinein", t("กินที่ร้าน")],
-              ] as const
-            ).map(([k, label]) => (
-              <label key={k} className="check">
-                <input type="checkbox" checked={methods[k]} onChange={(e) => setMethods({ ...methods, [k]: e.target.checked })} />
-                {label}
+          {help ? (
+            <section className="card stack">
+              <h2>{t("ข้อมูลร้าน")}</h2>
+              {field("description", t("ขายอะไร"))}
+              <span className="small muted">{t("ตำแหน่งร้าน (ใช้คิดระยะส่งและปุ่มนำทาง)")}</span>
+              <MapPicker value={pin} onChange={setPin} height={220} />
+              <div className="notice">{t("พร้อมเพย์ สลิป และยอดเงินของร้านถูกล็อก ทีมงานไม่เห็นและแก้ไม่ได้ แม้อยู่ในโหมดช่วยแก้")}</div>
+            </section>
+          ) : (
+            <section className="card stack">
+              <h2>{t("ข้อมูลร้าน")}</h2>
+              {field("name", t("ชื่อร้าน"))}
+              <label className="field">
+                {t("หมวดอาหาร (ใช้กรองในหน้าแรก)")}
+                <select className="input" value={info.cuisine} onChange={(e) => setInfo({ ...info, cuisine: e.target.value })}>
+                  <option value="">{t("ไม่ระบุ")}</option>
+                  {CUISINES.map((c) => (
+                    <option key={c} value={c}>
+                      {t(c)}
+                    </option>
+                  ))}
+                </select>
               </label>
-            ))}
-          </section>
-          <PayShopSettings shop={shop} onSaved={onSaved} />
+              {field("description", t("ขายอะไร"))}
+              {field("phone", t("เบอร์โทรร้าน"), { type: "tel" })}
+              {field("promptpay_id", t("พร้อมเพย์รับเงิน"), { inputMode: "numeric" })}
+              {field("promptpay_name", t("ชื่อบัญชีพร้อมเพย์"))}
+              {field("prep_minutes", t("เวลาทำโดยประมาณ (นาที)"), { type: "number", min: 1 })}
+              <span className="small muted">{t("ตำแหน่งร้าน (ใช้คิดระยะส่งและปุ่มนำทาง)")}</span>
+              <MapPicker value={pin} onChange={setPin} height={220} />
+            </section>
+          )}
+          <HoursEditor value={hours} onChange={setHours} />
+          {!help && (
+            <section className="card stack">
+              <h2>{t("คิวและนัดเวลารับ")}</h2>
+              {field("queue_minutes", t("นาทีต่อออเดอร์ (ใช้ประมาณเวลารอคิว)"), { type: "number", min: 1, max: 30 })}
+              <span className="small muted">{t("ลูกค้าเห็นเวลารอ = เวลาทำ + จำนวนคิวก่อนหน้า × นาทีต่อออเดอร์")}</span>
+              {field("slot_capacity", t("รับนัดได้กี่ออเดอร์ต่อช่วง 15 นาที (0 = ไม่เปิดให้นัด)"), { type: "number", min: 0, max: 50 })}
+              <span className="small muted">{t("ใช้กับรับที่ร้านเท่านั้น · ลูกค้านัดได้เฉพาะวันนี้ในเวลาเปิดร้าน")}</span>
+            </section>
+          )}
+          {!help && (
+            <section className="card stack" style={{ gap: 2 }}>
+              <h2 style={{ marginBottom: 6 }}>{t("เปิดรับแบบไหนบ้าง")}</h2>
+              {(
+                [
+                  ["accept_pickup", t("รับที่ร้าน")],
+                  ["accept_delivery", t("ร้านส่ง")],
+                  ["accept_dinein", t("กินที่ร้าน")],
+                ] as const
+              ).map(([k, label]) => (
+                <label key={k} className="check">
+                  <input type="checkbox" checked={methods[k]} onChange={(e) => setMethods({ ...methods, [k]: e.target.checked })} />
+                  {label}
+                </label>
+              ))}
+            </section>
+          )}
+          {!help && <PayShopSettings shop={shop} onSaved={onSaved} />}
         </div>
         <div className="stack" style={{ gap: 16 }}>
           <section className="card stack">
