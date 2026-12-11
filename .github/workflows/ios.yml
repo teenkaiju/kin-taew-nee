@@ -1,0 +1,62 @@
+name: iOS build
+
+# คอมไพล์แอปลูกค้า iOS (SwiftUI) บนเครื่อง macOS ของ GitHub ทุกครั้งที่แก้โฟลเดอร์ ios/
+# ไม่เซ็นแอป ไม่อัปโหลดไปไหน แค่ตรวจว่าโค้ดคอมไพล์ผ่านใน Xcode
+on:
+  pull_request:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: Build for iOS Simulator
+        run: |
+          xcodebuild \
+            -project ios/KinTaewNee.xcodeproj \
+            -scheme KinTaewNee \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath ios/build \
+            CODE_SIGNING_ALLOWED=NO \
+            build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -150; tail -40 build.log; exit 1; }
+          grep -E "warning:" build.log | sort -u | head -50 || true
+          tail -3 build.log
+      - name: Launch in Simulator and take screenshots
+        run: |
+          APP=ios/build/Build/Products/Debug-iphonesimulator/KinTaewNee.app
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
+          echo "device $DEVICE"
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" "$APP"
+          mkdir -p shots
+          # เปิดครั้งแรก: หน้าต้อนรับ
+          xcrun simctl launch "$DEVICE" com.kintaewnee.customer
+          sleep 12
+          xcrun simctl io "$DEVICE" screenshot shots/1-welcome.png
+          # ข้ามหน้าต้อนรับ แล้วเปิดใหม่: หน้าแรกพร้อมรายชื่อร้านจาก API จริง
+          xcrun simctl terminate "$DEVICE" com.kintaewnee.customer
+          xcrun simctl spawn "$DEVICE" defaults write com.kintaewnee.customer ktn.welcome -bool YES
+          xcrun simctl launch "$DEVICE" com.kintaewnee.customer
+          sleep 15
+          xcrun simctl io "$DEVICE" screenshot shots/2-home.png
+          # แอปยังทำงานอยู่ (ไม่แครช)
+          xcrun simctl spawn "$DEVICE" launchctl list | grep -q kintaewnee
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screenshots
+          path: shots/
+          if-no-files-found: ignore
