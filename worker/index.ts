@@ -19,6 +19,8 @@ import adminAuditRoutes from "./routes/admin-audit.ts";
 import adminUsersRoutes from "./routes/admin-users.ts";
 import adminOpsRoutes from "./routes/admin-ops.ts";
 import adminRolesRoutes from "./routes/admin-roles.ts";
+import adminSystemRoutes from "./routes/admin-system.ts";
+import { currentMaintenance, maintenanceGuard } from "./services/maintenance.ts";
 import { adminSupport, shopSupport } from "./routes/support.ts";
 import { shopStaff, staffJoin } from "./routes/staff.ts";
 import { shopPromotions } from "./routes/promos.ts";
@@ -53,6 +55,11 @@ app.use("*", demoGuard);
 app.use("*", csrfGuard);
 app.use("*", bodyLimit);
 app.use("*", rateLimit("global", 300, 300));
+// โหมดปิดปรับปรุง: ปิดการสร้างออเดอร์ใหม่ (ดู services/maintenance.ts)
+app.use("*", maintenanceGuard);
+
+/** สถานะระบบสำหรับทุกเว็บ (แถบแจ้งปิดปรับปรุง) — ไม่ขึ้นกับผู้ใช้ */
+app.get("/status", async (c) => c.json({ maintenance: await currentMaintenance(c.env) }));
 
 app.get("/me", async (c) => {
   const user = c.var.user;
@@ -145,6 +152,7 @@ app.route("/admin", adminAuditRoutes);
 app.route("/admin", adminUsersRoutes);
 app.route("/admin", adminOpsRoutes);
 app.route("/admin", adminRolesRoutes);
+app.route("/admin", adminSystemRoutes);
 
 app.notFound((c) => c.json({ error: "ไม่พบ API" }, 404));
 app.onError((err, c) => {

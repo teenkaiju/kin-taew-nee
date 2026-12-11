@@ -5,6 +5,7 @@ import { SessionProvider } from "@/app/session.tsx";
 import { match, navKind, otherSiteUrl, usePath } from "@/app/router.tsx";
 import { DemoHandoff } from "@/features/auth/LoginOptions.tsx";
 import { Toaster } from "@/lib/motion.tsx";
+import { SystemBanner } from "@/components/SystemBanner.tsx";
 import { Loading } from "@/components/ui.tsx";
 import LoginPage from "@/features/customer/pages/LoginPage.tsx";
 import HomePage from "@/features/customer/pages/HomePage.tsx";
@@ -56,6 +57,7 @@ function App() {
             : "page-tab";
   return (
     <ErrorBoundary>
+      {!path.startsWith("/admin") && <SystemBanner />}
       {customer ? (
         <div key={path} className={`page cust ${anim}`}>
           <Routes path={path} />

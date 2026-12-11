@@ -30,6 +30,7 @@ const KIND: Record<string, string> = {
   codes: "โค้ดส่วนลด",
   order_lookup: "ค้นหาออเดอร์",
   admin_roles: "สิทธิ์แอดมิน",
+  maintenance: "ปิดปรับปรุง",
   other: "อื่น ๆ",
 };
 /** สีป้ายตามประเภท (แคนวาส Admin-Audit) */
@@ -41,6 +42,7 @@ const TONE: Record<string, string> = {
   dispute: "bad",
   dispute_slip: "warn",
   order_lookup: "warn",
+  maintenance: "warn",
 };
 const PERIODS = [
   ["7", "7 วันล่าสุด"],
