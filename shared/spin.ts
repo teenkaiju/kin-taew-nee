@@ -72,3 +72,12 @@ export function slotAt(rotation: number, count: number): number {
   const r = (((-rotation % 360) + 360) % 360) / slice;
   return Math.floor(r) % count;
 }
+
+/** จำนวนการ์ดคว่ำที่แจกต่อรอบ (หน้า /spin แบบเปิดการ์ด) */
+export const SPIN_CARDS = 3;
+
+type Vec = { x: number; y: number; z: number };
+/** เขย่าหรือไม่: แรงเปลี่ยนระหว่างสองค่าจากเซนเซอร์ (m/s²) เกินเกณฑ์ */
+export function isShake(prev: Vec, cur: Vec, threshold = 18): boolean {
+  return Math.hypot(cur.x - prev.x, cur.y - prev.y, cur.z - prev.z) > threshold;
+}

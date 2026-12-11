@@ -1,7 +1,8 @@
 /**
- * วงล้อสุ่ม (แท็บ "วงล้อ"): สุ่มร้าน หรือสุ่มเมนู จากร้านจริง
- * ตัวกรอง เปิดอยู่ตอนนี้ / งบต่อเมนู / วิธีรับ → วงล้อสูงสุด 8 ช่อง → หมุน → การ์ดผล (ไปที่ร้าน / สั่งเมนูนี้ / หมุนอีกครั้ง / ไม่เอาอันนี้)
- * กรองและคำนวณมุมใน shared/spin.ts · ลดการเคลื่อนไหว = ไม่หมุน แสดงผลทันที
+ * สุ่มเปิดการ์ด (แท็บ "วงล้อ", หน้า /spin): สุ่มร้าน หรือสุ่มเมนู จากร้านจริง
+ * ตัวกรอง เปิดอยู่ตอนนี้ / งบต่อเมนู / วิธีรับ → แจกการ์ดคว่ำ 3 ใบ (ไม่เห็นชื่อจนกว่าจะเปิด)
+ * → แตะการ์ด หรือเขย่ามือถือ → การ์ดพลิก → การ์ดผล (ไปที่ร้าน / สั่งเมนูนี้ / สุ่มใหม่ / ไม่เอาอันนี้)
+ * ชื่อบนการ์ดใส่ลงหน้าเว็บตอนเปิดแล้วเท่านั้น · กรองใน shared/spin.ts · ลดการเคลื่อนไหว = ไม่พลิก ไม่สับ แสดงผลทันที
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
@@ -12,7 +13,7 @@ import { ErrorBox } from "@/components/ui.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { EmptyState, reducedMotion } from "@/lib/motion.tsx";
 import { queueText } from "@/lib/queue-text.ts";
-import { SPIN_BUDGETS, pickSlots, spinMenus, spinShops, spinTarget, type SpinMethod } from "@shared/spin.ts";
+import { SPIN_BUDGETS, SPIN_CARDS, isShake, pickSlots, spinMenus, spinShops, type SpinMethod } from "@shared/spin.ts";
 
 type Shop = {
   id: string;
@@ -37,18 +38,9 @@ const METHODS: [SpinMethod, string][] = [
   ["delivery", "ร้านส่ง"],
   ["dinein", "กินที่ร้าน"],
 ];
-const SPIN_MS = 4200;
-/** สีช่องสลับกัน (พื้น, ตัวอักษร) — ตามแคนวาส */
-const COLORS: [string, string][] = [
-  ["#C2410C", "#FFFFFF"],
-  ["#FBBF24", "#1C1917"],
-  ["#9A3412", "#FFFFFF"],
-  ["#FFF4ED", "#9A3412"],
-  ["#EA580C", "#FFFFFF"],
-  ["#FDE68A", "#1C1917"],
-  ["#7C2D12", "#FFFFFF"],
-  ["#FED7AA", "#7C2D12"],
-];
+/** เวลาพลิกการ์ด / สับการ์ด (ms) ตรงกับ CSS .flip-card และ .flip-deck.shuffling */
+const FLIP_MS = 650;
+const SHUFFLE_MS = 550;
 
 export default function SpinPage() {
   const { me } = useSession();
@@ -61,12 +53,13 @@ export default function SpinPage() {
   const [budget, setBudget] = useState(0);
   const [method, setMethod] = useState<SpinMethod>("all");
   const [skip, setSkip] = useState<Set<string>>(() => new Set());
-  const [rot, setRot] = useState(0);
-  const [spinning, setSpinning] = useState(false);
+  const [deal, setDeal] = useState(0);
+  const [flipped, setFlipped] = useState<number | null>(null);
+  const [shuffling, setShuffling] = useState(false);
   const [winner, setWinner] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  const [motion, setMotion] = useState<"none" | "ask" | "on">("none");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const respin = useRef(false);
 
   useEffect(() => {
     setError(null);
@@ -92,28 +85,61 @@ export default function SpinPage() {
       ? spinShops(shops, menus, filter, skip).map((s) => ({ id: s.id, label: s.name }))
       : spinMenus(menus, shops, filter, skip).map((m) => ({ id: m.id, label: m.name }));
   }, [shops, menus, mode, openOnly, budget, method, skip]);
-  // ช่องบนวงล้อ: สุ่มใหม่เมื่อเงื่อนไขเปลี่ยนเท่านั้น (หมุนอีกครั้ง = วงล้อเดิม)
-  const slots = useMemo(() => pickSlots(candidates), [candidates]);
+  // การ์ด 3 ใบ: แจกใหม่เมื่อเงื่อนไขเปลี่ยน หรือกดสุ่มใหม่
+  const cards = useMemo(() => pickSlots(candidates, Math.random, SPIN_CARDS), [candidates, deal]);
 
-  // เปลี่ยนเงื่อนไข = ปิดการ์ดผลเดิม
+  // แจกใหม่ = คว่ำทุกใบ ปิดการ์ดผล แล้วสับสั้นๆ
   useEffect(() => {
-    if (!spinning) setWinner(null);
-  }, [mode, openOnly, budget, method]);
-
-  const spin = (list = slots) => {
-    if (spinning || list.length === 0) return;
-    const index = Math.floor(Math.random() * list.length);
-    const target = spinTarget(rot, index, list.length);
-    setWinner(null);
-    const reduce = reducedMotion();
-    setRot(reduce ? target % 360 : target);
-    if (reduce) return setWinner(list[index].id);
-    setSpinning(true);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      setSpinning(false);
-      setWinner(list[index].id);
-    }, SPIN_MS);
+    setFlipped(null);
+    setWinner(null);
+    if (reducedMotion() || cards.length === 0) return setShuffling(false);
+    setShuffling(true);
+    timer.current = setTimeout(() => setShuffling(false), SHUFFLE_MS);
+  }, [cards]);
+
+  const busy = shuffling || (flipped != null && !winner);
+  const open = (i: number) => {
+    if (busy || flipped != null || !cards[i]) return;
+    setFlipped(i);
+    if (reducedMotion()) return setWinner(cards[i].id);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setWinner(cards[i].id), FLIP_MS);
+  };
+  const openRandom = () => open(Math.floor(Math.random() * cards.length));
+  const redeal = () => setDeal((d) => d + 1);
+
+  // เขย่ามือถือ: ยังไม่เปิด = เปิดการ์ดแบบสุ่ม · เปิดแล้ว = แจกใหม่
+  const onShake = useRef(() => {});
+  onShake.current = () => (flipped == null ? openRandom() : winner && redeal());
+  useEffect(() => {
+    if (typeof DeviceMotionEvent === "undefined") return;
+    const ask = (DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> }).requestPermission;
+    setMotion(ask ? "ask" : "on");
+  }, []);
+  useEffect(() => {
+    if (motion !== "on") return;
+    let last: { x: number; y: number; z: number } | null = null;
+    let at = 0;
+    const h = (e: DeviceMotionEvent) => {
+      const a = e.accelerationIncludingGravity;
+      if (!a || a.x == null || a.y == null || a.z == null) return;
+      const cur = { x: a.x, y: a.y, z: a.z };
+      const now = Date.now();
+      if (last && isShake(last, cur) && now - at > 1200) {
+        at = now;
+        onShake.current();
+      }
+      last = cur;
+    };
+    window.addEventListener("devicemotion", h);
+    return () => window.removeEventListener("devicemotion", h);
+  }, [motion]);
+  const allowShake = () => {
+    const ask = (DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> }).requestPermission;
+    ask?.()
+      .then((r) => setMotion(r === "granted" ? "on" : "none"))
+      .catch(() => setMotion("none"));
   };
 
   const clearFilters = () => {
@@ -122,53 +148,46 @@ export default function SpinPage() {
     setMethod("all");
     setSkip(new Set());
   };
-  // ไม่เอาอันนี้: เอาออกจากวงล้อ แล้วหมุนใหม่ทันทีเมื่อวงล้อใหม่พร้อม
+  // ไม่เอาอันนี้: เอาออกจากกอง แล้วแจกใหม่ (cards คำนวณใหม่จาก candidates เอง)
   const skipWinner = () => {
-    if (!winner) return;
-    respin.current = true;
-    setSkip(new Set([...skip, winner]));
-    setWinner(null);
+    if (winner) setSkip(new Set([...skip, winner]));
   };
-  useEffect(() => {
-    if (!respin.current) return;
-    respin.current = false;
-    spin(slots);
-  }, [slots]);
 
   const shop = winner && mode === "shop" ? shops?.find((s) => s.id === winner) : undefined;
   const menu = winner && mode === "menu" ? menus?.find((m) => m.id === winner) : undefined;
   const menuShop = menu ? shops?.find((s) => s.id === menu.shop_id) : undefined;
   const loading = !error && (!shops || !menus);
+  const lock = busy;
 
   return (
     <div className="phone spin-page">
       <div className="phone-body">
         <div className="spin-hero">
-          <h1>{t("วงล้อสุ่ม")}</h1>
-          <span>{t("คิดไม่ออกว่าจะกินอะไร ให้วงล้อช่วยเลือก")}</span>
+          <h1>{t("สุ่มเปิดการ์ด")}</h1>
+          <span>{t("คิดไม่ออกว่าจะกินอะไร เปิดการ์ดสัก 1 ใบ")}</span>
           <div className="seg" role="group" aria-label={t("สุ่มอะไร")}>
-            <button aria-pressed={mode === "shop"} disabled={spinning} onClick={() => setMode("shop")}>
+            <button aria-pressed={mode === "shop"} disabled={lock} onClick={() => setMode("shop")}>
               {t("สุ่มร้าน")}
             </button>
-            <button aria-pressed={mode === "menu"} disabled={spinning} onClick={() => setMode("menu")}>
+            <button aria-pressed={mode === "menu"} disabled={lock} onClick={() => setMode("menu")}>
               {t("สุ่มเมนู")}
             </button>
           </div>
         </div>
 
-        <div className="chips" role="group" aria-label={t("ตัวกรองวงล้อ")}>
-          <button className={`chip${openOnly ? " on" : ""}`} aria-pressed={openOnly} disabled={spinning} onClick={() => setOpenOnly(!openOnly)}>
+        <div className="chips" role="group" aria-label={t("ตัวกรองการสุ่ม")}>
+          <button className={`chip${openOnly ? " on" : ""}`} aria-pressed={openOnly} disabled={lock} onClick={() => setOpenOnly(!openOnly)}>
             {t("เปิดอยู่ตอนนี้")}
           </button>
           {METHODS.map(([k, label]) => (
-            <button key={k} className={`chip${method === k ? " on" : ""}`} aria-pressed={method === k} disabled={spinning} onClick={() => setMethod(k)}>
+            <button key={k} className={`chip${method === k ? " on" : ""}`} aria-pressed={method === k} disabled={lock} onClick={() => setMethod(k)}>
               {t(label)}
             </button>
           ))}
         </div>
         <div className="chips" role="group" aria-label={t("งบต่อเมนู")}>
           {SPIN_BUDGETS.map((b) => (
-            <button key={b} className={`chip${budget === b ? " on" : ""}`} aria-pressed={budget === b} disabled={spinning} onClick={() => setBudget(b)}>
+            <button key={b} className={`chip${budget === b ? " on" : ""}`} aria-pressed={budget === b} disabled={lock} onClick={() => setBudget(b)}>
               {b ? t("ไม่เกิน {0}", { 0: baht(b) }) : t("ทุกราคา")}
             </button>
           ))}
@@ -181,16 +200,18 @@ export default function SpinPage() {
           </button>
         )}
         {loading && (
-          <div className="spin-stage" role="status" aria-label={t("กำลังโหลดร้านและเมนู")}>
-            <div className="spin-wheel-skel skel" />
+          <div className="flip-deck" role="status" aria-label={t("กำลังโหลดร้านและเมนู")}>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flip-card skel" />
+            ))}
           </div>
         )}
 
         {!loading && !error && candidates.length === 0 && (
           <EmptyState
-            icon={WHEEL_ICON}
+            icon={CARDS_ICON}
             title={skip.size ? t("ข้ามไปหมดแล้ว") : mode === "shop" ? t("ไม่มีร้านที่ตรงเงื่อนไข") : t("ไม่มีเมนูที่ตรงเงื่อนไข")}
-            sub={skip.size ? t("เริ่มใหม่เพื่อเอาที่ข้ามไว้กลับมาลงวงล้อ") : t("ลองเปลี่ยนงบ วิธีรับ หรือปิด “เปิดอยู่ตอนนี้”")}
+            sub={skip.size ? t("เริ่มใหม่เพื่อเอาที่ข้ามไว้กลับมาสุ่ม") : t("ลองเปลี่ยนงบ วิธีรับ หรือปิด “เปิดอยู่ตอนนี้”")}
           >
             <button className="btn" onClick={clearFilters}>
               {skip.size ? t("เริ่มใหม่") : t("ล้างตัวกรอง")}
@@ -198,23 +219,51 @@ export default function SpinPage() {
           </EmptyState>
         )}
 
-        {!loading && slots.length > 0 && (
+        {!loading && cards.length > 0 && (
           <>
             <p className="spin-count" aria-live="polite">
               {mode === "shop" ? t("ตรงเงื่อนไข {0} ร้าน", { 0: candidates.length }) : t("ตรงเงื่อนไข {0} เมนู", { 0: candidates.length })}
-              {candidates.length > slots.length && t(" · วงล้อสุ่มมา {0} ช่อง", { 0: slots.length })}
+              {t(" · แจกการ์ด {0} ใบ", { 0: cards.length })}
             </p>
-            <div className="spin-stage">
-              <span className="spin-pointer" aria-hidden="true" />
-              <Wheel slots={slots} rot={rot} spinning={spinning} winner={winner} />
-              <button className="spin-hub" onClick={() => spin()} disabled={spinning} aria-label={t("หมุนวงล้อ")}>
-                {spinning ? "…" : t("หมุน")}
-              </button>
+            <div
+              className={`flip-deck${shuffling ? " shuffling" : ""}${flipped != null ? " picked" : ""}`}
+              role="group"
+              aria-label={t("การ์ดคว่ำ {0} ใบ", { 0: cards.length })}
+            >
+              {cards.map((c, i) => {
+                const up = flipped === i;
+                return (
+                  <button
+                    key={`${deal}-${c.id}`}
+                    className={`flip-card${up ? " up" : ""}${flipped != null && !up ? " out" : ""}`}
+                    style={{ ["--i" as string]: i }}
+                    onClick={() => open(i)}
+                    disabled={busy || flipped != null}
+                    aria-label={up ? c.label : t("เปิดการ์ดใบที่ {0}", { 0: i + 1 })}
+                  >
+                    <span className="flip-inner" aria-hidden="true">
+                      <span className="flip-back">
+                        <span className="flip-q">?</span>
+                      </span>
+                      {/* ใส่ชื่อเฉพาะใบที่เปิดแล้ว: ใบคว่ำไม่มีชื่อในหน้าเว็บเลย */}
+                      <span className="flip-front">{up && <CardFace slot={c} mode={mode} shops={shops} menus={menus} />}</span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-            {!winner && (
-              <button className="btn primary block spin-go" onClick={() => spin()} disabled={spinning}>
-                {spinning ? t("กำลังหมุน…") : t("หมุนวงล้อ")}
-              </button>
+            {flipped == null && (
+              <>
+                <p className="flip-hint">{motion === "on" ? t("แตะการ์ด 1 ใบ หรือเขย่ามือถือ") : t("แตะการ์ด 1 ใบเพื่อเปิด")}</p>
+                <button className="btn primary block spin-go" onClick={openRandom} disabled={busy}>
+                  {t("สุ่มเปิดให้ 1 ใบ")}
+                </button>
+                {motion === "ask" && (
+                  <button className="btn ghost block" onClick={allowShake}>
+                    {t("เปิดใช้การเขย่ามือถือ")}
+                  </button>
+                )}
+              </>
             )}
           </>
         )}
@@ -225,8 +274,8 @@ export default function SpinPage() {
         </div>
 
         {shop && (
-          <section className="spin-result an-up" aria-label={t("ผลวงล้อ")}>
-            <span className="spin-result-kicker">{t("วงล้อเลือกร้านนี้ให้คุณ")}</span>
+          <section className="spin-result an-up" aria-label={t("ผลการสุ่ม")}>
+            <span className="spin-result-kicker">{t("การ์ดของคุณคือร้านนี้")}</span>
             <div className="spin-result-row">
               <div className="thumb" aria-hidden="true">
                 {shop.image_url ? <img src={shop.image_url} alt="" /> : shop.name.slice(0, 1)}
@@ -246,12 +295,12 @@ export default function SpinPage() {
             <Link href={`/s/${shop.id}`} className="btn primary block">
               {shop.is_open ? t("ไปที่ร้าน") : t("ดูร้าน")}
             </Link>
-            <ResultActions onAgain={() => spin()} onSkip={skipWinner} />
+            <ResultActions onAgain={redeal} onSkip={skipWinner} />
           </section>
         )}
         {menu && (
-          <section className="spin-result an-up" aria-label={t("ผลวงล้อ")}>
-            <span className="spin-result-kicker">{t("วงล้อเลือกเมนูนี้ให้คุณ")}</span>
+          <section className="spin-result an-up" aria-label={t("ผลการสุ่ม")}>
+            <span className="spin-result-kicker">{t("การ์ดของคุณคือเมนูนี้")}</span>
             <div className="spin-result-row">
               <div className="thumb" aria-hidden="true">
                 {menu.image_url ? <img src={menu.image_url} alt="" /> : menu.name.slice(0, 1)}
@@ -266,7 +315,7 @@ export default function SpinPage() {
             <Link href={`/s/${menu.shop_id}#item-${menu.id}`} className="btn primary block">
               {menuShop && !menuShop.is_open ? t("ดูร้าน") : t("สั่งเมนูนี้")}
             </Link>
-            <ResultActions onAgain={() => spin()} onSkip={skipWinner} />
+            <ResultActions onAgain={redeal} onSkip={skipWinner} />
           </section>
         )}
       </div>
@@ -279,79 +328,31 @@ function ResultActions({ onAgain, onSkip }: { onAgain: () => void; onSkip: () =>
   return (
     <div className="spin-result-actions">
       <button className="btn block" onClick={onAgain}>
-        {t("หมุนอีกครั้ง")}
+        {t("แจกการ์ดใหม่")}
       </button>
       <button className="btn ghost block" onClick={onSkip}>
-        {t("ไม่เอาอันนี้ หมุนใหม่")}
+        {t("ไม่เอาอันนี้ สุ่มใหม่")}
       </button>
     </div>
   );
 }
 
-const R = 140;
-const C = 150;
-const point = (deg: number, r = R) => {
-  const a = (deg * Math.PI) / 180;
-  return `${(C + r * Math.sin(a)).toFixed(2)} ${(C - r * Math.cos(a)).toFixed(2)}`;
-};
-const short = (s: string) => (s.length > 10 ? `${s.slice(0, 9)}…` : s);
-
-/** วงล้อ SVG: ช่อง 0 เริ่มที่ 12 นาฬิกาเรียงตามเข็ม (ตรงกับ shared/spin.ts) */
-function Wheel({ slots, rot, spinning, winner }: { slots: Slot[]; rot: number; spinning: boolean; winner: string | null }) {
-  const n = slots.length;
-  const slice = 360 / n;
-  // 3 ช่อง (หรือจำนวนคี่อื่น) ไม่ให้สีแรกกับสีสุดท้ายซ้ำกันติดกัน
-  const color = (i: number) => COLORS[(n % 2 && i === n - 1 && n > 1 ? 1 : i) % COLORS.length];
+/** หน้าการ์ดที่เปิดแล้ว: รูป + ชื่อ (+ ราคาถ้าเป็นเมนู) */
+function CardFace({ slot, mode, shops, menus }: { slot: Slot; mode: Mode; shops: Shop[] | null; menus: Menu[] | null }) {
+  const item = mode === "shop" ? shops?.find((s) => s.id === slot.id) : menus?.find((m) => m.id === slot.id);
+  const img = item?.image_url;
   return (
-    <svg className="spin-wheel" viewBox="0 0 300 300" role="img" aria-label={t("วงล้อ {0} ช่อง: {1}", { 0: n, 1: slots.map((s) => s.label).join(", ") })}>
-      <circle cx={C} cy={C} r={R + 6} fill="#1C1917" />
-      <g
-        style={{
-          transformOrigin: "150px 150px",
-          transform: `rotate(${rot}deg)`,
-          transition: spinning ? `transform ${SPIN_MS}ms cubic-bezier(0.12, 0.8, 0.18, 1)` : "none",
-        }}
-      >
-        {slots.map((s, i) => {
-          const [bg, fg] = color(i);
-          const mid = (i + 0.5) * slice;
-          const won = !spinning && winner === s.id;
-          return (
-            <g key={s.id}>
-              {n === 1 ? (
-                <circle cx={C} cy={C} r={R} fill={bg} />
-              ) : (
-                <path
-                  d={`M${C} ${C} L${point(i * slice)} A${R} ${R} 0 ${slice > 180 ? 1 : 0} 1 ${point((i + 1) * slice)} Z`}
-                  fill={bg}
-                  stroke="#1C1917"
-                  strokeWidth="1.5"
-                />
-              )}
-              {/* ครึ่งซ้ายกลับด้านข้อความ ให้อ่านได้ไม่หัวกลับ */}
-              <text
-                x={mid > 180 ? C - R + 14 : C + R - 14}
-                y={C}
-                transform={`rotate(${mid > 180 ? mid + 90 : mid - 90} ${C} ${C})`}
-                textAnchor={mid > 180 ? "start" : "end"}
-                dominantBaseline="middle"
-                fill={fg}
-                fontSize={n > 6 ? 12 : 13}
-                fontWeight={won ? 700 : 600}
-              >
-                {short(s.label)}
-              </text>
-            </g>
-          );
-        })}
-      </g>
-      <circle cx={C} cy={C} r={R + 6} fill="none" stroke="#FBBF24" strokeWidth="3" />
-    </svg>
+    <>
+      <span className="flip-img">{img ? <img src={img} alt="" /> : slot.label.slice(0, 1)}</span>
+      <span className="flip-name">{slot.label}</span>
+      {mode === "menu" && item && "price" in item && <span className="flip-price">{baht(item.price)}</span>}
+    </>
   );
 }
 
-const WHEEL_ICON = (
-  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-    <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4" />
+const CARDS_ICON = (
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+    <rect x="3" y="6" width="9" height="13" rx="2" transform="rotate(-8 7.5 12.5)" />
+    <rect x="12" y="5" width="9" height="13" rx="2" transform="rotate(8 16.5 11.5)" />
   </svg>
 );

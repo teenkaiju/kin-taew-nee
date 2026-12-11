@@ -1483,60 +1483,151 @@
   color: var(--muted);
   text-align: center;
 }
-.spin-stage {
+/* การ์ดคว่ำ 3 ใบ: ด้านหลังสีส้มอิฐ มี ? · แตะแล้วพลิก (rotateY) · ใบอื่นจางลง */
+.flip-deck {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  width: min(100%, 360px);
+  margin: 4px auto 0;
+  perspective: 900px;
+}
+.flip-card {
   position: relative;
-  width: min(100%, 320px);
-  aspect-ratio: 1;
-  margin: 0 auto;
-}
-.spin-wheel {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.spin-wheel text {
-  font-family: "Noto Sans Thai", system-ui, sans-serif;
-}
-.spin-wheel-skel {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-}
-.spin-pointer {
-  position: absolute;
-  top: -8px;
-  left: 50%;
-  z-index: 2;
-  width: 0;
-  height: 0;
-  transform: translateX(-50%);
-  border-left: 14px solid transparent;
-  border-right: 14px solid transparent;
-  border-top: 28px solid #1c1917;
-  filter: drop-shadow(0 2px 0 #fbbf24);
-}
-.spin-hub {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 72px;
-  height: 72px;
-  margin: -36px 0 0 -36px;
-  border-radius: 50%;
-  border: 4px solid #fbbf24;
-  background: #1c1917;
-  color: #fafaf9;
+  aspect-ratio: 3 / 4;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
   font: inherit;
-  font-size: 15px;
-  font-weight: 700;
+  color: inherit;
   cursor: pointer;
-  transition: transform 120ms ease-out;
+  transition:
+    opacity 250ms ease-out,
+    transform 250ms ease-out;
 }
-.spin-hub:active:not(:disabled) {
-  transform: scale(0.95);
-}
-.spin-hub:disabled {
+.flip-card.skel {
   cursor: default;
+}
+.flip-card:disabled {
+  cursor: default;
+}
+.flip-card:not(:disabled):hover {
+  transform: translateY(-4px);
+}
+.flip-card:focus-visible {
+  outline: 3px solid #fbbf24;
+  outline-offset: 3px;
+}
+.flip-card.out {
+  opacity: 0.35;
+  transform: scale(0.94);
+}
+.flip-inner {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform 650ms cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.flip-card.up .flip-inner {
+  transform: rotateY(180deg);
+}
+.flip-back,
+.flip-front {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.flip-back {
+  background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.09) 0 8px, transparent 8px 16px), linear-gradient(160deg, #c2410c, #9a3412);
+  border: 3px solid #fff4ed;
+  box-shadow:
+    0 0 0 1px #c2410c,
+    0 8px 18px rgba(124, 45, 18, 0.25);
+}
+.flip-q {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 3px solid #fbbf24;
+  background: #1c1917;
+  color: #fbbf24;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 42px;
+  text-align: center;
+}
+.flip-front {
+  transform: rotateY(180deg);
+  gap: 6px;
+  padding: 10px 8px;
+  background: #fff;
+  border: 3px solid #c2410c;
+  box-shadow: 0 10px 24px rgba(124, 45, 18, 0.25);
+  text-align: center;
+}
+.flip-img {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fff4ed;
+  color: #9a3412;
+  font-size: 24px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.flip-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.flip-name {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.flip-price {
+  font-size: 13px;
+  font-weight: 700;
+  color: #c2410c;
+}
+.flip-deck.shuffling .flip-card {
+  animation: flip-shuffle 550ms cubic-bezier(0.4, 0, 0.2, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+@keyframes flip-shuffle {
+  0% {
+    transform: translateY(-14px) rotate(-6deg);
+    opacity: 0;
+  }
+  50% {
+    transform: translateY(4px) rotate(4deg);
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+  }
+}
+.flip-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
 }
 .spin-result {
   display: flex;
@@ -1577,10 +1668,15 @@
 @media (prefers-reduced-motion: reduce) {
   .seg button,
   .tab-ic,
-  .spin-hub {
+  .flip-card,
+  .flip-inner {
     transition: none;
   }
-  .spin-hub:active:not(:disabled) {
+  .flip-card:not(:disabled):hover,
+  .flip-card.out {
     transform: none;
+  }
+  .flip-deck.shuffling .flip-card {
+    animation: none;
   }
 }
