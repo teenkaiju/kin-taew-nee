@@ -28,6 +28,8 @@ import { currentMaintenance, maintenanceGuard } from "./services/maintenance.ts"
 import { adminSupport, shopSupport } from "./routes/support.ts";
 import { shopStaff, staffJoin } from "./routes/staff.ts";
 import { shopPromotions } from "./routes/promos.ts";
+import { adminChatReports, safety } from "./routes/safety.ts";
+import { hideBlockedShops } from "./services/blocks.ts";
 import { runDailyCleanup } from "./services/cleanup.ts";
 import { rateLimit } from "./services/ratelimit.ts";
 import { isShopOpen } from "../shared/hours.ts";
@@ -49,6 +51,8 @@ const app = new Hono<AppEnv>().basePath("/api");
 app.use("*", securityHeaders);
 // เว็บของเราที่อยู่คนละโดเมนย่อย (เผื่อ api.<โดเมน>) — ดู docs/APP-API.md
 app.use("*", cors);
+// ลูกค้าบล็อกร้าน: ตัดร้านนั้นออกจากรายการที่แคชร่วมกัน (ครอบ edgeCache · ดู services/blocks.ts)
+app.use("*", hideBlockedShops);
 // แคช API สาธารณะก่อนโหลดผู้ใช้ (คำตอบไม่ขึ้นกับว่าใครเรียก)
 app.use("*", edgeCache);
 app.use("*", loadUser);
@@ -146,6 +150,7 @@ app.route("/account", accountRoutes);
 app.route("/", customerRoutes);
 app.route("/", adsRoutes);
 app.route("/", engageRoutes);
+app.route("/", safety);
 app.route("/shop", shopRoutes);
 app.route("/shop", shopBillingRoutes);
 app.route("/shop", shopSupport);
@@ -165,6 +170,7 @@ app.route("/admin", adminOpsRoutes);
 app.route("/admin", adminRolesRoutes);
 app.route("/admin", adminSystemRoutes);
 app.route("/admin", adminBroadcastRoutes);
+app.route("/admin", adminChatReports);
 
 app.notFound((c) => c.json({ error: "ไม่พบ API" }, 404));
 app.onError((err, c) => {

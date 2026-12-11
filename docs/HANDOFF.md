@@ -87,6 +87,7 @@ push เข้า `main` → Cloudflare Workers Builds build + apply migration +
 | แอดมิน: หน้า **สถานะระบบ** (`/admin/system`) · **โหมดปิดปรับปรุง**: ตั้ง 30 นาที / 1 ชม. / 2 ชม. / จนกว่าจะปิดเอง + ข้อความถึงผู้ใช้ · เปิดอยู่ = สั่งออเดอร์ใหม่ไม่ได้ (API ตอบ 503) เว็บลูกค้าและร้านขึ้นแถบแจ้ง ออเดอร์ที่ค้างทำต่อได้ · เลยเวลาเปิดเอง · ลงบันทึกการกระทำ (ประเภท ปิดปรับปรุง) | ✅ `shared/maintenance.ts` `worker/services/maintenance.ts` `worker/routes/admin-system.ts` API สาธารณะ `/api/status` |
 | กล่องแจ้งเตือนแยกตามเว็บ: เว็บลูกค้าเห็นเฉพาะเรื่องลูกค้า · เว็บร้านมีหน้า `/shop/notifications` (เมนู ลูกค้า → แจ้งเตือน + ตัวเลขยังไม่อ่าน) · แอดมินดูในหน้าการแจ้งเตือน · แยกจาก url ปลายทาง (`/shop…` `/admin…`) · Push ยังส่งทุกเรื่องเหมือนเดิม | ✅ `shared/inbox.ts` |
 | ไอคอนแอป (ชามซุป สีส้มไล่เฉด): PWA 192/512 + maskable, apple-touch-icon, favicon, โลโก้หน้าล็อกอินและหน้าต้อนรับ | ✅ `public/icons/` |
+| ข้อกำหนด App Store สำหรับแอปลูกค้า iOS (API): **ลบบัญชี** `DELETE /api/account` (ล้างข้อมูลส่วนตัว ออกจากระบบทุกเครื่อง · เจ้าของร้าน/พนักงาน/ออเดอร์หรือคืนเงินค้าง = 409) · **แจ้งแชทไม่เหมาะสม** `POST /api/orders/:id/report` → แอดมินแท็บ "แจ้งแชทไม่เหมาะสม" ในหน้าเรื่องร้องเรียน · **บล็อกร้าน** (ร้านส่งแชทไม่ได้ ลูกค้าไม่เห็นข้อความร้าน ร้านหายจากรายการ/ค้นหา) · **Sign in with Apple** `POST /api/auth/app/apple` | ✅ API (migration 0028) `docs/APP-API.md` · เว็บลูกค้ายังไม่มีปุ่มลบบัญชี/แจ้ง/บล็อก (ดู BACKLOG) |
 | ล็อกอิน LINE | ✅ โค้ดพร้อม ปุ่มขึ้นเมื่อตั้ง `LINE_CHANNEL_ID` + `LINE_CHANNEL_SECRET` — ดู RUNBOOK |
 | เข้ารหัสข้อมูลเงิน + แอดมินไม่เห็นข้อมูลเงิน, rate limit, CSRF, session แฮช | ✅ (ต้องตั้ง `DATA_KEY`) |
 | ข้อมูลร้าน | ⚠️ มีเฉพาะ **ร้านตัวอย่าง 5 ร้าน** (`demo-shop-1..5`) รูปจาก Wikimedia Commons (เครดิตใน `public/demo-photos/CREDITS.md`) |
@@ -97,7 +98,7 @@ push เข้า `main` → Cloudflare Workers Builds build + apply migration +
 3. เปิด R2 แล้วย้ายที่เก็บสลิป/รูปออกจาก D1
 4. ผูกโดเมนของตัวเอง (แคชเต็มประสิทธิภาพ ดู SCALING.md)
 5. ลบร้านตัวอย่างเมื่อมีร้านจริง (`scripts/db/remove-demo.sql`)
-6. ล็อกอิน LINE: สร้าง LINE Login channel แล้วตั้งคีย์ (ดู RUNBOOK) · ล็อกอิน Apple รอบัญชีนักพัฒนา Apple (ดู BACKLOG)
+6. ล็อกอิน LINE: สร้าง LINE Login channel แล้วตั้งคีย์ (ดู RUNBOOK) · Sign in with Apple ในแอป iOS: API พร้อม (`APPLE_APP_CLIENT_IDS` = `com.kintaewnee.customer`) เปิด capability ใน Apple Developer ตอนทำแอป
 7. เปิด branch protection ให้ `main` รับเฉพาะ PR (เคยมีการ push ตรงจนเว็บจริงพัง 10 ธ.ค.)
 ดูทั้งหมดใน [BACKLOG.md](BACKLOG.md)
 

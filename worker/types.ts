@@ -14,6 +14,8 @@ export type Env = {
   GOOGLE_APP_CLIENT_IDS?: string;
   LINE_CHANNEL_ID?: string;
   LINE_CHANNEL_SECRET?: string;
+  /** Sign in with Apple จากแอป iOS: Bundle ID ที่รับเป็น aud ของ identity token (คั่นด้วยจุลภาค ไม่ใช่ความลับ) */
+  APPLE_APP_CLIENT_IDS?: string;
   /** "true" = เปิดปุ่ม "เข้าใช้แบบทดลอง" (บัญชีลูกค้าทดลอง/ร้านทดลอง) · ปิดด้วย "false" ใน wrangler.jsonc */
   DEMO_LOGIN?: string;
   /** Web Push: กุญแจสาธารณะ (base64url) อยู่ใน vars, กุญแจลับ (JWK) เป็น secret */
@@ -41,10 +43,14 @@ export type User = {
   /** บัญชีทดลอง (ใช้ร่วมกันทุกคนที่กด "เข้าใช้แบบทดลอง") */
   is_demo?: number;
   suspend_note?: string | null;
+  /** ลบบัญชีแล้ว (ข้อมูลส่วนตัวถูกล้าง · migration 0028) */
+  deleted_at?: number | null;
+  /** Sign in with Apple: sub ของ Apple ที่ผูกกับบัญชีนี้ */
+  apple_sub?: string | null;
 };
 
 /** ช่องทางที่ใช้เข้าสู่ระบบของ session นี้ (session เก่าก่อน migration 0017 เป็น null) */
-export type LoginVia = "google" | "line" | "dev" | "demo" | "suspended" | null;
+export type LoginVia = "google" | "line" | "apple" | "dev" | "demo" | "suspended" | null;
 
 /** โหมดช่วยแก้ร้าน: แอดมินที่ร้านอนุญาตแล้ว (ดู services/help.ts) */
 export type HelpCtx = { shopId: string; grantId: string; adminId: string; expiresAt: number };

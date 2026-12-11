@@ -83,3 +83,31 @@ export function checkGoogleClaims(
     claims: { sub: p.sub, email: p.email, name: typeof p.name === "string" ? p.name : "", picture: typeof p.picture === "string" ? p.picture : null },
   };
 }
+
+export type AppleIdClaims = { sub: string; email: string | null; is_private_email: boolean };
+
+const APPLE_ISSUER = "https://appleid.apple.com";
+const truthy = (v: unknown) => v === true || v === "true";
+
+/**
+ * ตรวจเนื้อหา identity token ของ Sign in with Apple หลังลายเซ็นผ่านแล้ว
+ * aud ต้องเป็น Bundle ID ของแอปเรา · ยังไม่หมดอายุ · nonce บังคับ: Apple ใส่ค่าที่แอปตั้งในคำขอ
+ * (แอปตั้ง sha256 ของ nonce ดิบแบบ hex แล้วส่ง nonce ดิบมาที่เรา → เทียบ claim กับ nonceHash ที่คำนวณจาก nonce ดิบ)
+ * อีเมลมีเฉพาะบางครั้ง (อาจเป็นอีเมลส่งต่อของ Apple) · ใช้เฉพาะที่ยืนยันแล้ว
+ */
+export function checkAppleClaims(
+  p: Record<string, unknown>,
+  audiences: string[],
+  nowSec: number,
+  nonceHash: string
+): { ok: true; claims: AppleIdClaims } | { ok: false; error: string } {
+  if (p.iss !== APPLE_ISSUER) return { ok: false, error: "iss" };
+  const aud = Array.isArray(p.aud) ? p.aud.map(String) : [String(p.aud)];
+  if (!aud.some((a) => audiences.includes(a))) return { ok: false, error: "aud" };
+  if (typeof p.exp !== "number" || p.exp + SKEW_SEC < nowSec) return { ok: false, error: "expired" };
+  if (typeof p.iat === "number" && p.iat - SKEW_SEC > nowSec) return { ok: false, error: "iat" };
+  if (typeof p.nonce !== "string" || !nonceHash || p.nonce.toLowerCase() !== nonceHash.toLowerCase()) return { ok: false, error: "nonce" };
+  if (typeof p.sub !== "string" || !p.sub || p.sub.length > 255) return { ok: false, error: "sub" };
+  const email = typeof p.email === "string" && p.email && truthy(p.email_verified) ? p.email : null;
+  return { ok: true, claims: { sub: p.sub, email, is_private_email: truthy(p.is_private_email) } };
+}
