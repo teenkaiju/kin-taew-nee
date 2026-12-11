@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { useCart } from "@/lib/cart.ts";
 import { Link } from "@/app/router.tsx";
-import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { PageHead } from "@/features/customer/components/kit.tsx";
 import { t } from "@/lib/i18n.ts";
 import { PromoCards } from "@/features/customer/promo-view.tsx";
 import { ShopCodes, type ShopDetail } from "./ShopPage.tsx";
@@ -26,13 +27,12 @@ export default function PromosPage({ shopId }: { shopId: string }) {
 
   return (
     <div className="phone">
-      <BackBar href={`/s/${shopId}`} title={t("โปรและโค้ดส่วนลด")} />
-      <div className="phone-body">
-        <p className="small muted" style={{ margin: 0 }}>
-          {data.shop.name}
-        </p>
+      <PageHead href={`/s/${shopId}`} title={t("โปรและโค้ดส่วนลด")} sub={data.shop.name} />
+      <div className="phone-body" style={{ paddingTop: 4, gap: 14 }}>
         <section className="stack" style={{ gap: 8 }} aria-labelledby="promo-h">
-          <h2 id="promo-h">{t("โปรโมชันวันนี้")}</h2>
+          <h2 id="promo-h" style={{ fontSize: 16 }}>
+            {t("โปรโมชันวันนี้")}
+          </h2>
           {promos.length ? (
             <PromoCards
               promos={promos}
@@ -46,16 +46,24 @@ export default function PromosPage({ shopId }: { shopId: string }) {
           )}
         </section>
         <section className="stack" style={{ gap: 8 }} aria-labelledby="code-h">
-          <h2 id="code-h">{t("โค้ดส่วนลด")}</h2>
-          <p className="small muted" style={{ margin: 0 }}>
-            {t("ใช้ได้ 1 โค้ดต่อออเดอร์ · ลดหลังคิดโปรอื่นแล้ว · ส่วนลดเป็นของร้าน")}
-          </p>
+          <div className="row between" style={{ alignItems: "baseline" }}>
+            <h2 id="code-h" style={{ fontSize: 16 }}>
+              {t("โค้ดส่วนลดของร้านนี้")}
+            </h2>
+            <span className="small muted">{t("ใช้ได้ 1 โค้ดต่อออเดอร์")}</span>
+          </div>
           <ShopCodes shopId={shopId} />
+          <Link href={`/s/${shopId}/checkout`} className="btn block" style={{ height: 44, borderRadius: 12 }}>
+            {t("ไปใส่โค้ดในตะกร้า")}
+          </Link>
+          <span className="small muted" style={{ lineHeight: 1.55 }}>
+            {t("ลดหลังคิดโปรอื่นแล้ว ส่วนลดเป็นของร้าน")}
+          </span>
         </section>
       </div>
       {count > 0 && (
         <div className="bottom-bar">
-          <Link href={`/s/${shopId}/checkout`} className="btn primary block">
+          <Link href={`/s/${shopId}/checkout`} className="btn primary block xl">
             {t("ไปตะกร้า ({0})", { 0: count })}
           </Link>
         </div>

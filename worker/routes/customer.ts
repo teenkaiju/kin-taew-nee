@@ -376,12 +376,28 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
 // ---------- ออเดอร์ของลูกค้า ----------
 customer.get("/orders", requireUser, async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT o.*, s.name AS shop_name FROM orders o JOIN shops s ON s.id = o.shop_id
+    `SELECT o.*, s.name AS shop_name,
+       (SELECT COALESCE(SUM(i.qty), 0) FROM order_items i WHERE i.order_id = o.id) AS item_count,
+       (SELECT GROUP_CONCAT(i.name || ' x' || i.qty, ' · ') FROM order_items i WHERE i.order_id = o.id) AS item_summary,
+       (SELECT r.status FROM refunds r WHERE r.order_id = o.id) AS refund_status
+     FROM orders o JOIN shops s ON s.id = o.shop_id
      WHERE o.customer_id = ? ORDER BY o.created_at DESC LIMIT 50`
   )
     .bind(c.var.user!.id)
-    .all<Order & { shop_name: string }>();
-  return c.json({ orders: results.map((o) => ({ ...orderView(o), shop_name: o.shop_name })) });
+    .all<Order & { shop_name: string; item_count: number; item_summary: string | null; refund_status: string | null }>();
+  // จำนวนชิ้น สรุปเมนูสั้น ๆ และสถานะเงินคืน สำหรับการ์ดในหน้าออเดอร์ของฉัน
+  return c.json({
+    orders: results.map((o) => {
+      const { item_count, item_summary, refund_status, shop_name, ...rest } = o;
+      return {
+        ...orderView(rest as Order),
+        shop_name,
+        item_count,
+        item_summary: item_summary && item_summary.length > 80 ? item_summary.slice(0, 79) + "…" : item_summary,
+        refund_status,
+      };
+    }),
+  });
 });
 
 // สั่งอีกครั้ง (หน้าแรก): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 สูงสุด 2 ร้าน พร้อมรายการเดิมและคิวตอนนี้
@@ -440,7 +456,7 @@ customer.get("/orders/:id", requireUser, async (c) => {
               .all()
           ).results
         : [],
-    shop: { id: shop.id, name: shop.name, phone: shop.phone, promptpay_name: shop.promptpay_name },
+    shop: { id: shop.id, name: shop.name, phone: shop.phone, promptpay_name: shop.promptpay_name, lat: shop.lat ?? null, lng: shop.lng ?? null },
     chat_unread:
       (
         await c.env.DB.prepare("SELECT COUNT(*) n FROM order_messages WHERE order_id = ? AND sender = 'shop' AND created_at > ?")
@@ -681,12 +697,15 @@ customer.post("/orders/:id/refund-not-received", requireUser, async (c) => {
   const order = (await c.env.DB.prepare("SELECT shop_id, customer_id, code FROM orders WHERE id = ?")
     .bind(r.order_id)
     .first<{ shop_id: string; customer_id: string; code: string }>())!;
+  // ข้อความเล่าให้ทีมงานฟัง (ไม่บังคับ) แอดมินเห็นในหน้าเรื่องร้องเรียน
+  const body = await c.req.json<{ note?: unknown }>().catch(() => ({}) as { note?: unknown });
+  const note = typeof body.note === "string" ? body.note.trim().slice(0, 500) || null : null;
   const t = now();
   await c.env.DB.batch([
     c.env.DB.prepare("UPDATE refunds SET status = 'disputed', updated_at = ? WHERE id = ?").bind(t, r.id),
     c.env.DB.prepare(
-      "INSERT OR IGNORE INTO disputes (id, kind, order_id, shop_id, customer_id, created_at) VALUES (?, 'refund_not_received', ?, ?, ?, ?)"
-    ).bind(newId(), r.order_id, order.shop_id, order.customer_id, t),
+      "INSERT OR IGNORE INTO disputes (id, kind, order_id, shop_id, customer_id, note, created_at) VALUES (?, 'refund_not_received', ?, ?, ?, ?, ?)"
+    ).bind(newId(), r.order_id, order.shop_id, order.customer_id, note, t),
   ]);
   c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("refund_not_received", order.code), { shopId: order.shop_id }));
   return c.json({ ok: true });

@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { PageHead } from "@/features/customer/components/kit.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { getLang, locale, t } from "@/lib/i18n.ts";
@@ -61,9 +62,9 @@ export default function NotificationsPage() {
   }, [me?.user?.id]);
 
   return (
-    <div className="phone">
-      <BackBar href="/" title={t("การแจ้งเตือน")} />
-      <div className="phone-body">
+    <div className="phone notify-page">
+      <PageHead href="/" title={t("การแจ้งเตือน")} />
+      <div className="phone-body" style={{ paddingTop: 4 }}>
         <PushCard compact purpose="รับแจ้งเตือนเมื่ออาหารเสร็จ ร้านตอบแชท หรือร้านโอนเงินคืน" />
         <ErrorBox message={error} />
         {!notes && !error && <Loading />}
@@ -77,11 +78,12 @@ export default function NotificationsPage() {
                   <strong className="note-title" style={{ fontSize: 15 }}>
                     {n.title}
                   </strong>
-                  <span className="small muted">{n.body}</span>
+                  <span className="muted" style={{ fontSize: 13 }}>
+                    {n.body}
+                  </span>
                 </span>
-                <span className="small muted" style={{ flex: "none" }}>
-                  {when(n.created_at)}
-                </span>
+                <span className="note-when">{when(n.created_at)}</span>
+                {n.read ? <span className="note-dot" /> : <span className="note-dot on" aria-label={t("ยังไม่อ่าน")} />}
               </Link>
             ))}
             <p className="small muted" style={{ textAlign: "center" }}>
@@ -90,7 +92,7 @@ export default function NotificationsPage() {
           </div>
         )}
       </div>
-      <TabBar active="home" />
+      <TabBar />
     </div>
   );
 }

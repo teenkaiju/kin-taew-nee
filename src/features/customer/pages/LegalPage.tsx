@@ -1,11 +1,33 @@
-import { BackBar } from "@/components/ui.tsx";
+import { useState } from "react";
+import { navigate } from "@/app/router.tsx";
+import { useSession } from "@/app/session.tsx";
 import { getLang } from "@/lib/i18n.ts";
+import { PageHead } from "@/features/customer/components/kit.tsx";
 
 /**
  * นโยบายความเป็นส่วนตัว / ข้อตกลงการใช้งาน (ร่างสำหรับช่วงทดลอง — ควรให้ผู้รู้กฎหมายตรวจก่อนเปิดจริง)
  * เนื้อหายาว จึงเขียนแยก 2 ภาษาในไฟล์นี้ ไม่ผ่านพจนานุกรม
  */
 const UPDATED = "10 ธ.ค. 2569 / 10 Dec 2026";
+
+const CONTACT = "teenkaiju21@gmail.com";
+
+/** สรุปสั้นของนโยบายความเป็นส่วนตัว (ตามดีไซน์) · ฉบับเต็มอยู่ใต้ "อ่านฉบับเต็ม" */
+const PRIVACY_SUMMARY_TH = [
+  ["เราเก็บอะไรบ้าง", "ชื่อ อีเมล จุดส่งอาหารที่คุณปักหมุด และประวัติออเดอร์"],
+  ["ข้อมูลเงิน", "สลิปและเลขบัญชีรับเงินคืนถูกเข้ารหัส ทีมงานเห็นได้เฉพาะตอนมีข้อพิพาทและคุณยอมให้ดู เลขบัญชีคืนเงินถูกลบเมื่อปิดเรื่อง"],
+  ["แชทกับร้าน", "ลบอัตโนมัติ 24 ชั่วโมงหลังออเดอร์จบ"],
+  ["ร้านเห็นอะไร", "ชื่อที่แสดง เบอร์โทรเมื่อเลือกร้านส่ง และจุดส่งของออเดอร์นั้น"],
+];
+const PRIVACY_SUMMARY_EN = [
+  ["What we keep", "Your name, email, the drop-off points you pin, and your order history"],
+  [
+    "Payment data",
+    "Slips and refund account numbers are encrypted. Our team can see them only during a dispute and with your consent. Refund account numbers are deleted when the case closes",
+  ],
+  ["Chats with shops", "Deleted automatically 24 hours after the order ends"],
+  ["What shops see", "Your display name, your phone number for delivery orders, and that order's drop-off point"],
+];
 
 const PRIVACY_TH = [
   [
@@ -75,22 +97,79 @@ const TERMS_EN = [
 
 export default function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
   const en = getLang() === "en";
+  const { me } = useSession();
+  const [full, setFull] = useState(kind === "terms");
   const sections = kind === "privacy" ? (en ? PRIVACY_EN : PRIVACY_TH) : en ? TERMS_EN : TERMS_TH;
-  const title = kind === "privacy" ? (en ? "Privacy policy" : "นโยบายความเป็นส่วนตัว") : en ? "Terms of use" : "ข้อตกลงการใช้งาน";
+  const title = kind === "privacy" ? (en ? "Privacy" : "ความเป็นส่วนตัว") : en ? "Terms of use" : "ข้อตกลงการใช้งาน";
+  const tabs = [
+    ["privacy", en ? "Privacy policy" : "นโยบายความเป็นส่วนตัว"],
+    ["terms", en ? "Terms" : "ข้อตกลง"],
+  ] as const;
+  const deleteMail = `mailto:${CONTACT}?subject=${encodeURIComponent(en ? "Delete my account" : "ขอลบบัญชี กินแถวนี้")}&body=${encodeURIComponent(
+    `${en ? "Account email" : "อีเมลบัญชี"}: ${me?.user?.email ?? ""}`
+  )}`;
   return (
     <div className="phone">
-      <BackBar href="/account" title={title} />
-      <div className="phone-body" style={{ gap: 14 }}>
-        <span className="small muted">
-          {en ? `Updated ${UPDATED.split(" / ")[1]} · draft for the trial period` : `ปรับปรุง ${UPDATED.split(" / ")[0]} · ฉบับร่างช่วงทดลอง`}
-        </span>
-        {sections.map(([h, p]) => (
-          <section key={h} className="stack" style={{ gap: 4 }}>
-            <h2 style={{ fontSize: 17 }}>{h}</h2>
-            <p style={{ margin: 0, lineHeight: 1.6 }}>{p}</p>
-          </section>
+      <PageHead href="/account" title={title} />
+      <div role="tablist" aria-label={en ? "Documents" : "เอกสาร"} className="chip-tabs">
+        {tabs.map(([k, label]) => (
+          <button
+            key={k}
+            role="tab"
+            aria-selected={kind === k}
+            className={`chip${kind === k ? " on" : ""}`}
+            onClick={() => kind !== k && navigate(`/${k}`, true)}
+          >
+            {label}
+          </button>
         ))}
-        <span className="small muted">{en ? "Contact: teenkaiju21@gmail.com" : "ติดต่อผู้ดูแล: teenkaiju21@gmail.com"}</span>
+      </div>
+      <div className="phone-body" style={{ gap: 14, paddingTop: 4 }}>
+        {kind === "privacy" && (
+          <>
+            <span className="small muted" style={{ lineHeight: 1.55 }}>
+              {en ? "The short version. The full policy is below." : "สรุปสั้นๆ ฉบับเต็มอยู่ด้านล่าง"}
+            </span>
+            {(en ? PRIVACY_SUMMARY_EN : PRIVACY_SUMMARY_TH).map(([h, p]) => (
+              <div key={h} className="stack" style={{ gap: 4 }}>
+                <strong style={{ fontSize: 15 }}>{h}</strong>
+                <span style={{ fontSize: 14, color: "var(--ink-2)", lineHeight: 1.6 }}>{p}</span>
+              </div>
+            ))}
+            {!full && (
+              <button className="link-btn legal-more" onClick={() => setFull(true)} aria-expanded={full}>
+                {en ? "Read the full policy" : "อ่านฉบับเต็ม"}
+              </button>
+            )}
+          </>
+        )}
+        {full && (
+          <>
+            <span className="small muted">
+              {en ? `Updated ${UPDATED.split(" / ")[1]} · draft for the trial period` : `ปรับปรุง ${UPDATED.split(" / ")[0]} · ฉบับร่างช่วงทดลอง`}
+            </span>
+            {sections.map(([h, p]) => (
+              <section key={h} className="stack" style={{ gap: 4 }}>
+                <h2 style={{ fontSize: 17 }}>{h}</h2>
+                <p style={{ margin: 0, lineHeight: 1.6 }}>{p}</p>
+              </section>
+            ))}
+          </>
+        )}
+        <span className="small muted">{en ? `Contact: ${CONTACT}` : `ติดต่อผู้ดูแล: ${CONTACT}`}</span>
+        {kind === "privacy" && me?.user && !me.user.is_demo && (
+          <div className="stack legal-delete" style={{ gap: 6 }}>
+            <strong style={{ fontSize: 15 }}>{en ? "Delete account" : "ลบบัญชี"}</strong>
+            <span className="small muted" style={{ lineHeight: 1.55 }}>
+              {en
+                ? "Deletes your order history and all your data. Possible once you have no open orders. Sends a request to the admin by email."
+                : "ลบประวัติออเดอร์และข้อมูลทั้งหมด ทำได้เมื่อไม่มีออเดอร์ค้าง ส่งคำขอถึงผู้ดูแลทางอีเมล"}
+            </span>
+            <a className="btn danger" href={deleteMail} style={{ height: 44, borderRadius: 12, fontSize: 14 }}>
+              {en ? "Request account deletion" : "ขอลบบัญชี"}
+            </a>
+          </div>
+        )}
       </div>
     </div>
   );

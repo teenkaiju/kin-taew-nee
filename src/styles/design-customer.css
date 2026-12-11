@@ -438,3 +438,436 @@
 .flag-progress span.on {
   background: var(--brand);
 }
+
+/* ---------- ออเดอร์: จ่ายเงิน / สถานะ / รับที่ร้าน / เสร็จสิ้น ---------- */
+.page .phone-body > .bottom-bar {
+  margin: auto -16px -16px;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+  gap: 8px;
+  z-index: 5;
+}
+.order-page .bottom-bar .btn.primary:disabled {
+  background: var(--line);
+  border-color: var(--line);
+  color: #4b5563;
+  opacity: 1;
+}
+.order-page .btn.qr-save {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.order-page .pay-card.payshop .qr-box {
+  width: 184px;
+  height: 184px;
+}
+.num-steps {
+  list-style: none;
+  counter-reset: n;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.num-steps li {
+  counter-increment: n;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.num-steps li::before {
+  content: counter(n);
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--brand-tint);
+  color: var(--brand-dark);
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.order-page .line-total {
+  font-size: 16px;
+  font-weight: 600;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 6px;
+}
+.order-page .order-contact {
+  gap: 10px;
+}
+.order-page .order-contact .btn,
+.order-page .bottom-bar .row .btn {
+  height: 44px;
+  border-radius: 10px;
+  font-size: 14px;
+  gap: 6px;
+}
+.order-page .bottom-bar .row .btn {
+  height: 48px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+.order-page .btn.on {
+  border-color: var(--brand);
+  background: var(--brand-tint);
+  color: var(--brand-dark);
+}
+.order-page .step.done .node {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.order-page .step.done .node::before {
+  content: "✓";
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+}
+.order-page .step .label > .small {
+  font-size: 13px;
+}
+.wait-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 12px;
+  padding: 10px 12px;
+  color: #92400e;
+}
+.wait-box strong {
+  font-size: 15px;
+}
+.wait-box .small {
+  font-size: 12px;
+}
+.done-hero {
+  background: #ecfdf3;
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ok);
+}
+.done-hero .s {
+  font-size: 20px;
+  font-weight: 600;
+  color: #14532d;
+}
+.ready-box {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 16px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  color: var(--ok);
+}
+.ready-box strong {
+  font-size: 14px;
+}
+.pickup-code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 0 10px;
+}
+.pickup-code > span:first-child {
+  font-size: 14px;
+  color: var(--muted);
+}
+.pickup-code .code {
+  font-size: 64px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 12px;
+  padding-left: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.review-card {
+  padding: 14px;
+  gap: 8px;
+}
+.review-card .btn.primary {
+  height: 44px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.table-seated {
+  background: var(--brand-tint);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: var(--brand-dark);
+}
+.table-seated .ic {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.table-seated strong {
+  font-size: 15px;
+}
+.table-rounds .line-card.current {
+  border-color: var(--brand);
+}
+
+/* ---------- เงินคืน ---------- */
+.refund-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 18px 8px 6px;
+}
+.refund-hero .ic {
+  width: 64px;
+  height: 64px;
+  border-radius: 32px;
+  background: var(--bad-bg);
+  color: var(--bad);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.refund-hero h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.refund-hero > .muted:not(.small) {
+  font-size: 15px;
+  line-height: 1.6;
+}
+.radio-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.radio-card.on {
+  border: 2px solid var(--brand);
+  padding: 11px;
+  background: var(--brand-tint);
+}
+.radio-card input {
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: var(--brand);
+  flex: none;
+}
+.refund-form .field .input,
+.order-page .line-card .field .input:not(textarea) {
+  height: 48px;
+  border-radius: 12px;
+}
+.order-page textarea.input {
+  border-radius: 12px;
+}
+.refund-slip {
+  display: block;
+  height: 180px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--bg-soft);
+  border: 1px solid var(--line);
+}
+.refund-slip img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* ---------- ยกเลิกออเดอร์ ---------- */
+.cancel-legend {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 8px;
+  padding: 0;
+}
+.policy-box {
+  display: flex;
+  flex-direction: column;
+  background: #f9fafb;
+  border-radius: 12px;
+  padding: 12px;
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+.cancel-page ~ .bottom-bar .btn.danger {
+  background: #fff;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+}
+
+/* ---------- ออเดอร์ของฉัน ---------- */
+.order-card {
+  color: var(--ink);
+}
+.order-card .btn {
+  height: 44px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+.chip-tabs .chip {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  font-size: 14px;
+}
+.chip-tabs .chip.on {
+  background: var(--ink);
+  color: #fff;
+}
+
+/* ---------- บัญชี ---------- */
+.account-title {
+  margin: 0;
+  font-size: 24px;
+}
+.line-card.list-card {
+  padding: 0 14px;
+  gap: 0;
+}
+.list-card .list-row {
+  min-height: 52px;
+  padding: 0;
+  justify-content: space-between;
+  font-size: 15px;
+}
+.list-card .list-row > svg {
+  color: var(--muted);
+  flex: none;
+}
+.account-page .logout-btn {
+  height: 44px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+/* แผ่นล่าง (ออกจากระบบ, เข้าสู่ระบบเพื่อสั่ง) */
+.sheet.bottom-sheet {
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 90dvh;
+  overflow-y: auto;
+  border-radius: 22px 22px 0 0;
+  padding: 10px 20px calc(24px + env(safe-area-inset-bottom));
+  gap: 12px;
+}
+.bottom-sheet h2 {
+  margin: 4px 0 0;
+  font-size: 20px;
+}
+.sheet-handle {
+  align-self: center;
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: #d1d5db;
+  flex: none;
+}
+
+/* ---------- การแจ้งเตือน ---------- */
+.notify-page .note-row {
+  gap: 10px;
+  padding: 12px 0;
+}
+.notify-page .note-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+}
+.notify-page .note-row .note-title {
+  font-weight: 400;
+}
+.notify-page .note-row.unread .note-title {
+  font-weight: 600;
+}
+.notify-page .note-row.unread .note-title::before {
+  display: none;
+}
+.note-when {
+  flex: none;
+  font-size: 12px;
+  color: #9ca3af;
+  white-space: nowrap;
+}
+.note-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  margin-top: 6px;
+}
+.note-dot.on {
+  background: var(--brand);
+}
+
+/* ---------- โค้ดส่วนลดของร้าน ---------- */
+.code-card {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border: 1px dashed #fdba74;
+  background: #fff7ed;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.code-card .code {
+  font-size: 15px;
+  letter-spacing: 0.5px;
+}
+.code-card .btn {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  gap: 6px;
+  flex: none;
+}
+
+/* ---------- ความเป็นส่วนตัว / ข้อตกลง ---------- */
+.legal-more {
+  align-self: flex-start;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--brand-dark);
+  text-decoration: none;
+}
+.legal-delete {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 8px;
+}
