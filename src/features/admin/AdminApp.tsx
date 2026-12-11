@@ -7,6 +7,10 @@ import { DeskLayout } from "@/features/shop/ShopApp.tsx";
 import DisputesPage from "./pages/DisputesPage.tsx";
 import BillingPage from "./pages/BillingPage.tsx";
 import CodesPage from "./pages/CodesPage.tsx";
+import SupportPage from "./pages/SupportPage.tsx";
+import HelpPage from "./pages/HelpPage.tsx";
+import AuditPage from "./pages/AuditPage.tsx";
+import { match } from "@/app/router.tsx";
 import { t } from "@/lib/i18n.ts";
 
 type PendingShop = {
@@ -68,6 +72,7 @@ export default function AdminApp({ path }: { path: string }) {
     }
   }
 
+  const help = match("/admin/help/:id", path);
   const STATS: [string, string][] = [
     ["shops_active", t("ร้านที่อนุมัติแล้ว")],
     ["shops_pending", t("ร้านรออนุมัติ")],
@@ -86,11 +91,27 @@ export default function AdminApp({ path }: { path: string }) {
         ["/admin", t("ภาพรวม + อนุมัติร้าน")],
         ["/admin/disputes", t("เรื่องร้องเรียนและธง{0}", { 0: stats?.disputes_open ? ` (${stats.disputes_open})` : "" })],
         ["/admin/billing", t("Token และค่าแพลตฟอร์ม{0}", { 0: stats?.topups_pending ? ` (${stats.topups_pending})` : "" })],
+        ["/admin/support", t("กล่องซัพพอร์ต{0}", { 0: stats?.support_unread ? ` (${stats.support_unread})` : "" })],
         ["/admin/codes", t("โค้ดส่วนลด")],
+        ["/admin/audit", t("บันทึกการกระทำ")],
       ]}
-      path={path}
+      path={help ? "/admin/support" : path}
     >
-      {path === "/admin/disputes" ? <DisputesPage /> : path === "/admin/billing" ? <BillingPage /> : path === "/admin/codes" ? <CodesPage /> : overview()}
+      {help ? (
+        <HelpPage shopId={help.id} />
+      ) : path === "/admin/disputes" ? (
+        <DisputesPage />
+      ) : path === "/admin/billing" ? (
+        <BillingPage />
+      ) : path === "/admin/support" ? (
+        <SupportPage />
+      ) : path === "/admin/codes" ? (
+        <CodesPage />
+      ) : path === "/admin/audit" ? (
+        <AuditPage />
+      ) : (
+        overview()
+      )}
     </DeskLayout>
   );
 

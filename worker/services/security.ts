@@ -48,14 +48,47 @@ export const bodyLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
-/** บันทึกการกระทำของแอดมิน (ใครทำอะไรเมื่อไหร่) — ไม่เก็บ body คำขอ */
+/** แยกประเภทการกระทำจาก path (route ตั้ง c.var.audit เพิ่มรายละเอียดได้) */
+export function auditKind(method: string, path: string): { kind: string; target_type?: string; target_id?: string; detail?: string } | null {
+  const p = path.replace(/^\/api\/admin/, "");
+  let m: RegExpMatchArray | null;
+  if ((m = p.match(/^\/disputes\/([^/]+)\/slip$/)))
+    return { kind: "dispute_slip", target_type: "dispute", target_id: m[1], detail: "เปิดดูสลิป (เจ้าของยินยอมแล้ว)" };
+  if (method === "GET") return null;
+  if ((m = p.match(/^\/shops\/([^/]+)\/decision$/))) return { kind: "shop_approve", target_type: "shop", target_id: m[1] };
+  if ((m = p.match(/^\/shops\/([^/]+)\/tokens$/))) return { kind: "tokens", target_type: "shop", target_id: m[1], detail: "ปรับ Token ของร้าน" };
+  if ((m = p.match(/^\/disputes\/([^/]+)/))) return { kind: "dispute", target_type: "dispute", target_id: m[1] };
+  if (/^\/(settings|topups|billing|fees|banners)/.test(p)) return { kind: "tokens" };
+  if ((m = p.match(/^\/support\/([^/]+)/))) return { kind: "support", target_type: "shop", target_id: m[1] };
+  if (/^\/codes/.test(p)) return { kind: "codes" };
+  if ((m = p.match(/^\/users\/([^/]+)/))) return { kind: "user_flag", target_type: "user", target_id: m[1] };
+  return { kind: "other" };
+}
+
+/** บันทึกการกระทำของแอดมิน (ใครทำอะไรกับอะไรเมื่อไหร่) — ไม่เก็บ body คำขอ ไม่มีข้อมูลเงิน · แก้/ลบไม่ได้ */
 export const adminAudit: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
-  if (["GET", "HEAD", "OPTIONS"].includes(c.req.method) || !c.var.user || c.res.status >= 400) return;
+  if (["HEAD", "OPTIONS"].includes(c.req.method) || !c.var.user || c.res.status >= 400) return;
   const path = new URL(c.req.url).pathname;
+  const base = auditKind(c.req.method, path);
+  if (!base) return;
+  const a = { ...base, ...(c.var.audit ?? {}) };
   c.executionCtx.waitUntil(
-    c.env.DB.prepare("INSERT INTO admin_audit (id, admin_id, method, path, status, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .bind(newId(), c.var.user.id, c.req.method, path.slice(0, 200), c.res.status, now())
+    c.env.DB.prepare(
+      "INSERT INTO admin_audit (id, admin_id, method, path, status, created_at, kind, target_type, target_id, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    )
+      .bind(
+        newId(),
+        c.var.user.id,
+        c.req.method,
+        path.slice(0, 200),
+        c.res.status,
+        now(),
+        a.kind ?? "other",
+        a.target_type ?? null,
+        a.target_id ?? null,
+        (a.detail ?? "").slice(0, 200) || null
+      )
       .run()
       .then(() => undefined)
       .catch((e) => console.error("audit failed", e))

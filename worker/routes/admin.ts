@@ -3,6 +3,7 @@ import type { AppEnv, Shop } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { getSlip } from "../services/storage.ts";
 import { encryptLegacy } from "../services/cleanup.ts";
+import { supportUnreadForTeam } from "./support.ts";
 
 const admin = new Hono<AppEnv>();
 admin.use("*", requireUser, requireAdmin);
@@ -19,7 +20,7 @@ admin.get("/stats", async (c) => {
        (SELECT COUNT(*) FROM users) AS users,
        (SELECT COUNT(*) FROM token_topups WHERE status = 'pending') AS topups_pending`
   ).first();
-  return c.json({ stats: row });
+  return c.json({ stats: { ...row, support_unread: await supportUnreadForTeam(c.env) } });
 });
 
 admin.get("/shops", async (c) => {
@@ -44,6 +45,8 @@ admin.post("/shops/:id/decision", async (c) => {
     .bind(status, (b.note ?? "").slice(0, 300) || null, status === "approved" ? now() : null, c.req.param("id"))
     .run();
   if (!r.meta.changes) return c.json({ error: "ไม่พบร้าน" }, 404);
+  const label = { approve: "อนุมัติ", changes: "ขอให้แก้ไข", reject: "ไม่อนุมัติ" }[b.decision as "approve"];
+  c.set("audit", { detail: b.note ? `${label}: ${b.note.slice(0, 120)}` : label });
   return c.json({ ok: true });
 });
 
@@ -134,6 +137,8 @@ admin.post("/disputes/:id/resolve", async (c) => {
     } else return c.json({ error: "outcome ไม่ถูกต้อง" }, 400);
   }
   await c.env.DB.batch(stmts);
+  const outcome = { ok: "ตรวจแล้วถูกต้อง", fake: "สลิปปลอม/ไม่ได้โอนจริง", unclear: "หลักฐานไม่ชัด" }[b.outcome as "ok"];
+  c.set("audit", { target_type: "order", target_id: d.order_id, detail: `ตัดสิน: ${outcome}` });
   return c.json({ ok: true });
 });
 

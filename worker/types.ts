@@ -28,7 +28,11 @@ export type User = {
   suspended_at: number | null;
 };
 
-export type AppEnv = { Bindings: Env; Variables: { user: User | null } };
+/** โหมดช่วยแก้ร้าน: แอดมินที่ร้านอนุญาตแล้ว (ดู services/help.ts) */
+export type HelpCtx = { shopId: string; grantId: string; adminId: string; expiresAt: number };
+/** รายละเอียดเพิ่มให้บันทึกการกระทำของแอดมิน (route ตั้งค่า middleware เขียน) */
+export type AuditNote = { kind?: string; target_type?: string; target_id?: string; detail?: string };
+export type AppEnv = { Bindings: Env; Variables: { user: User | null; help?: HelpCtx; audit?: AuditNote } };
 
 export type Shop = {
   approved_at: number | null;

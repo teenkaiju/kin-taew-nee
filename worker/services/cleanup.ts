@@ -12,6 +12,8 @@ export async function runDailyCleanup(env: Env) {
     ).bind(t - 24 * 3600),
     env.DB.prepare("DELETE FROM notifications WHERE created_at < ?").bind(t - 7 * 86400),
     env.DB.prepare("DELETE FROM rate_limits WHERE window_start < ?").bind(t - 86400),
+    // ข้อความซัพพอร์ตเก็บ 90 วัน (บันทึกการแก้โดยแอดมินเก็บไว้ ไม่ลบ)
+    env.DB.prepare("DELETE FROM support_messages WHERE created_at < ?").bind(t - 90 * 86400),
   ]);
   const encrypted = await encryptLegacy(env);
   return { chat: chat.meta.changes, notifications: notes.meta.changes, rate_limits: limits.meta.changes, encrypted };

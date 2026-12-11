@@ -21,11 +21,15 @@ import { COUNTED_USE, type DiscountCode } from "../services/discounts.ts";
 import { describeDiscount, normalizeCode } from "../../shared/discount.ts";
 import { getSlip } from "../services/storage.ts";
 import { payshopMethods } from "../services/shops.ts";
+import { helpGuard, helpShop } from "../services/help.ts";
+import { supportUnreadForShop } from "./support.ts";
 
 const shop = new Hono<AppEnv>();
 shop.use("*", requireUser);
+// แอดมินในโหมดช่วยแก้ร้าน (ร้านอนุญาตแล้ว) — ตรวจสิทธิ์และบันทึกทุกการแก้ใน services/help.ts
+shop.use("*", helpGuard);
 
-const myShop = (c: Context<AppEnv>) => shopOfOwner(c.env, c.var.user!.id);
+const myShop = (c: Context<AppEnv>) => (c.var.help ? helpShop(c.env, c.var.help) : shopOfOwner(c.env, c.var.user!.id));
 
 function shopView(s: Shop) {
   return {
@@ -43,12 +47,20 @@ function shopView(s: Shop) {
   };
 }
 
+/** โหมดช่วยแก้: ตัดข้อมูลเงิน/Token/บัญชีเจ้าของออกจากข้อมูลร้านที่ส่งให้แอดมิน */
+const HELP_HIDDEN = ["promptpay_id", "promptpay_name", "token_balance", "fee_overdue", "owner_id", "payshop_qr_key", "false_reports"] as const;
+function viewFor(c: Context<AppEnv>, s: Shop) {
+  const v: Record<string, unknown> = shopView(s);
+  if (c.var.help) for (const k of HELP_HIDDEN) delete v[k];
+  return v;
+}
+
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const coord = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 shop.get("/", async (c) => {
   const s = await myShop(c);
-  return c.json({ shop: s ? shopView(s) : null });
+  return c.json({ shop: s ? viewFor(c, s) : null });
 });
 
 // สมัครร้าน → รอแอดมินอนุมัติ
@@ -121,11 +133,11 @@ shop.patch("/", async (c) => {
   if ("queue_minutes" in b) set("queue_minutes", Math.min(30, Math.max(1, Math.round(Number(b.queue_minutes) || 3))));
   if ("slot_capacity" in b) set("slot_capacity", Math.min(50, Math.max(0, Math.round(Number(b.slot_capacity) || 0))));
   if ("delivery_config" in b) set("delivery_config", JSON.stringify(parseDeliveryConfig(JSON.stringify(b.delivery_config))));
-  if (!sets.length) return c.json({ shop: shopView(s) });
+  if (!sets.length) return c.json({ shop: viewFor(c, s) });
   await c.env.DB.prepare(`UPDATE shops SET ${sets.join(", ")} WHERE id = ?`)
     .bind(...vals, s.id)
     .run();
-  return c.json({ shop: shopView((await myShop(c))!) });
+  return c.json({ shop: viewFor(c, (await myShop(c))!) });
 });
 
 // ---------- รูปหน้าร้าน / รูปเมนู ----------
@@ -347,7 +359,7 @@ shop.get("/badges", async (c) => {
   )
     .bind(s.id)
     .first<{ new_orders: number; chat_unread: number }>();
-  return c.json({ new_orders: r?.new_orders ?? 0, chat_unread: r?.chat_unread ?? 0 });
+  return c.json({ new_orders: r?.new_orders ?? 0, chat_unread: r?.chat_unread ?? 0, support_unread: await supportUnreadForShop(c.env, s.id) });
 });
 
 // ---------- คิวลูกค้าหน้าร้าน (ร้านออกคิวเอง จ่ายที่ร้าน ระบบไม่เกี่ยวกับเงิน) ----------

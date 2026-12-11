@@ -9,12 +9,23 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * โหมดช่วยแก้ร้าน (แอดมิน): ระหว่างเปิดหน้านี้ ทุกคำขอ /shop/* แนบรหัสร้านไปด้วย
+ * เซิร์ฟเวอร์ตรวจเองว่าร้านอนุญาตอยู่และแก้ได้เฉพาะเมนู รูป เวลา ค่าส่ง
+ */
+let helpShopId: string | null = null;
+export function setHelpShop(id: string | null) {
+  helpShopId = id;
+}
+const helpHeader = (path: string): Record<string, string> =>
+  helpShopId && path.startsWith("/shop") && !path.startsWith("/shop/support") ? { "X-Help-Shop": helpShopId } : {};
+
 export async function api<T = any>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, ...rest } = init;
   const res = await fetch(`/api${path}`, {
     credentials: "same-origin",
     ...rest,
-    headers: { ...(json !== undefined ? { "Content-Type": "application/json" } : {}), ...(rest.headers ?? {}) },
+    headers: { ...(json !== undefined ? { "Content-Type": "application/json" } : {}), ...helpHeader(path), ...(rest.headers ?? {}) },
     body: json !== undefined ? JSON.stringify(json) : rest.body,
   });
   const data: any = await res.json().catch(() => ({}));
@@ -26,7 +37,7 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
 export async function upload<T = any>(path: string, file: File): Promise<T> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin" });
+  const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin", headers: helpHeader(path) });
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data.error ?? t("อัปโหลดไม่สำเร็จ"), data);
   return data as T;

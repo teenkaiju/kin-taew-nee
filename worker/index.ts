@@ -10,6 +10,8 @@ import adminCodesRoutes from "./routes/admin-codes.ts";
 import shopBillingRoutes from "./routes/shop-billing.ts";
 import adsRoutes from "./routes/ads.ts";
 import engageRoutes from "./routes/engage.ts";
+import adminAuditRoutes from "./routes/admin-audit.ts";
+import { adminSupport, shopSupport } from "./routes/support.ts";
 import { runDailyCleanup } from "./services/cleanup.ts";
 import { rateLimit } from "./services/ratelimit.ts";
 import { isShopOpen } from "../shared/hours.ts";
@@ -54,10 +56,13 @@ app.route("/", adsRoutes);
 app.route("/", engageRoutes);
 app.route("/shop", shopRoutes);
 app.route("/shop", shopBillingRoutes);
+app.route("/shop", shopSupport);
 app.use("/admin/*", adminAudit);
 app.route("/admin", adminRoutes);
 app.route("/admin", adminBillingRoutes);
 app.route("/admin", adminCodesRoutes);
+app.route("/admin", adminSupport);
+app.route("/admin", adminAuditRoutes);
 
 app.notFound((c) => c.json({ error: "ไม่พบ API" }, 404));
 app.onError((err, c) => {
