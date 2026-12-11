@@ -84,7 +84,13 @@ billing.get("/tokens", async (c) => {
     },
     ads: {
       cpc_price: settings.cpc_price,
-      search: { active: !!ad?.active, daily_budget: ad?.daily_budget ?? 20, today_clicks: today?.clicks ?? 0, today_spent: today?.spent ?? 0 },
+      search: {
+        active: !!ad?.active,
+        daily_budget: ad?.daily_budget ?? Math.max(20, settings.search_min_daily_budget),
+        min_daily_budget: settings.search_min_daily_budget,
+        today_clicks: today?.clicks ?? 0,
+        today_spent: today?.spent ?? 0,
+      },
       banner: {
         price: settings.banner_price,
         days: BANNER_DAYS,
@@ -203,8 +209,10 @@ billing.put("/ads/search", async (c) => {
   const s = await approvedShop(c);
   if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
   const b = await c.req.json<{ active?: boolean; daily_budget?: number }>().catch(() => ({}) as { active?: boolean; daily_budget?: number });
-  const budget = Math.floor(Number(b.daily_budget ?? 20));
-  if (!Number.isInteger(budget) || budget < 1 || budget > 10000) return c.json({ error: "งบต่อวัน 1–10,000 token" }, 400);
+  const minBudget = (await getSettings(c.env)).search_min_daily_budget;
+  const budget = Math.floor(Number(b.daily_budget ?? Math.max(20, minBudget)));
+  if (!Number.isInteger(budget) || budget < minBudget || budget > 10000)
+    return c.json({ error: `งบต่อวัน ${minBudget.toLocaleString("en-US")}–10,000 token` }, 400);
   await c.env.DB.prepare(
     `INSERT INTO ad_search (shop_id, active, daily_budget, updated_at) VALUES (?, ?, ?, ?)
      ON CONFLICT(shop_id) DO UPDATE SET active = excluded.active, daily_budget = excluded.daily_budget, updated_at = excluded.updated_at`

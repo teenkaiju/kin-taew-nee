@@ -1964,6 +1964,11 @@ export const EN: Record<string, string> = {
   'ป้าย "โฆษณา" ใส่ให้อัตโนมัติ ร้านจ่าย {0} token แล้ว คืนเป็น token ถ้าไม่ผ่าน':
     'The "Ad" label is added automatically. The shop paid {0} tokens, refunded as tokens if rejected',
   "ผ่าน ขึ้นแบนเนอร์ {0}": "Approve, show banner {0}",
+  "ผ่าน ขึ้นแบนเนอร์วันนี้": "Approve, show banner today",
+  "ช่องที่ขึ้นอยู่เต็ม กดผ่านได้ตั้งแต่ {0}": "All live slots are full. You can approve from {0}",
+  "{0} ช่อง {1}": "{0} slot {1}",
+  "งบต่อวันขั้นต่ำ (token)": "Minimum daily budget (tokens)",
+  "งบต่อวันขั้นต่ำ {0} token": "Minimum daily budget {0} tokens",
   "ไม่ผ่าน คืน token": "Reject, refund tokens",
   ราคาและจำนวนช่อง: "Prices and slots",
   "ดันร้านในผลค้นหา: ราคาต่อคลิก (token)": "Search boost: price per click (tokens)",
