@@ -328,11 +328,12 @@ function Wheel({ slots, rot, spinning, winner }: { slots: Slot[]; rot: number; s
                   strokeWidth="1.5"
                 />
               )}
+              {/* ครึ่งซ้ายกลับด้านข้อความ ให้อ่านได้ไม่หัวกลับ */}
               <text
-                x={C + R - 14}
+                x={mid > 180 ? C - R + 14 : C + R - 14}
                 y={C}
-                transform={`rotate(${mid - 90} ${C} ${C})`}
-                textAnchor="end"
+                transform={`rotate(${mid > 180 ? mid + 90 : mid - 90} ${C} ${C})`}
+                textAnchor={mid > 180 ? "start" : "end"}
                 dominantBaseline="middle"
                 fill={fg}
                 fontSize={n > 6 ? 12 : 13}
