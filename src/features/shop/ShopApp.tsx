@@ -46,6 +46,9 @@ export type MyShop = {
   accept_delivery: number;
   accept_dinein: number;
   prep_minutes: number;
+  busy_extra_min?: number;
+  busy_until?: number;
+  delivery_pause_until?: number;
   queue_minutes?: number;
   slot_capacity?: number;
   queue_auto?: number;

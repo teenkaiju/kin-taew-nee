@@ -54,6 +54,8 @@ export type ShopDetail = {
     pickup_slots: boolean;
     /** จ่ายตรงกับร้านผ่านเป๋าตัง (null = ร้านไม่เปิด) ใช้ได้เฉพาะรับที่ร้าน/กินที่ร้าน */
     payshop: { pickup: boolean; dinein: boolean } | null;
+    /** โหมดยุ่งของร้าน: เวลาที่บวก (รวมใน prep_minutes แล้ว) · พักร้านส่งถึงเมื่อไร */
+    busy?: { extra_min: number; delivery_paused_until: number | null; delivery_offered: boolean };
   };
   categories: { id: string; name: string }[];
   items: MenuItem[];
@@ -217,6 +219,11 @@ export default function ShopPage({ shopId }: { shopId: string }) {
             </div>
           )
         )}
+        {shop.is_open && shop.busy?.delivery_offered && shop.busy.delivery_paused_until && (
+          <div className="notice" role="status">
+            {t("ร้านพักการส่งชั่วคราวถึง {0} · รับที่ร้านหรือกินที่ร้านได้ตามปกติ", { 0: fmtMinute(bkkClock(shop.busy.delivery_paused_until).minute) })}
+          </div>
+        )}
         <ShopCodes shopId={shop.id} />
         {shop.methods.delivery && deliveryText(shop.delivery) && <span className="small price">{deliveryText(shop.delivery)}</span>}
         {shop.is_open && (
@@ -227,6 +234,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
               </span>
               <span className="n">{shop.queue_count ? t("{n} คิว", { n: shop.queue_count }) : t("ไม่มีคิว")}</span>
               <span className="small muted">{t("ถ้าสั่งตอนนี้ รอประมาณ {n} นาที", { n: waitMinutes(shop.queue_count, shop.prep_minutes, shop.queue_minutes) })}</span>
+              {!!shop.busy?.extra_min && <span className="small muted">{t("ร้านยุ่งอยู่ เวลารอรวมเวลาที่ร้านบวกไว้แล้ว")}</span>}
             </div>
             {shop.pickup_slots && <span className="small price">{t("นัดเวลารับได้")}</span>}
           </div>

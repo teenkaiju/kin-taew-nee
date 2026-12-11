@@ -31,6 +31,7 @@ import { payshopMethods } from "../services/shops.ts";
 import { demoOrderError } from "../services/demo.ts";
 import { CUSTOMER_TERMS_VERSION } from "../../shared/terms.ts";
 import { normalizeTableLabel } from "../../shared/table.ts";
+import { withBusy } from "../../shared/busy.ts";
 
 const customer = new Hono<AppEnv>();
 
@@ -101,7 +102,8 @@ customer.get("/shops/:id/slots", async (c) => {
 });
 
 /** ช่วงนัดรับพร้อมที่ว่าง (นับออเดอร์ที่ยังไม่ยกเลิก/ปฏิเสธ และไม่ใช่ออเดอร์ที่ทิ้งไว้ไม่จ่ายเกิน 30 นาที) */
-async function openSlots(env: AppEnv["Bindings"], shop: Shop, t: number) {
+async function openSlots(env: AppEnv["Bindings"], raw: Shop, t: number) {
+  const shop = withBusy(raw, t);
   if (!shop.accept_pickup || !(shop.slot_capacity ?? 0)) return [];
   const { results } = await env.DB.prepare(
     `SELECT pickup_at, COUNT(*) AS n FROM orders
@@ -154,8 +156,9 @@ type CartInput = {
 async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput, userId: string | null) {
   const raw = await c.env.DB.prepare("SELECT * FROM shops WHERE id = ? AND status = 'approved'").bind(input.shopId).first<Shop>();
   if (!raw) return { error: "ไม่พบร้าน" } as const;
-  const shop = await openShop(c.env, raw);
+  const shop = withBusy(await openShop(c.env, raw), now());
   if (!isShopOpen(shop, now())) return { error: "ร้านปิดอยู่ตอนนี้" } as const;
+  if (input.method === "delivery" && raw.accept_delivery && !shop.accept_delivery) return { error: "ร้านพักการส่งชั่วคราว เลือกรับที่ร้านหรือกินที่ร้านได้" } as const;
   const methodOk = { pickup: shop.accept_pickup, delivery: shop.accept_delivery, dinein: shop.accept_dinein }[input.method];
   if (!methodOk) return { error: "ร้านไม่ได้เปิดรับวิธีนี้" } as const;
   const lines = (input.items ?? []).filter((l) => Number.isInteger(l.qty) && l.qty > 0 && l.qty <= 50);

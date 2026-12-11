@@ -112,6 +112,10 @@ export type Shop = {
   accept_dinein: number;
   delivery_config: string;
   prep_minutes: number;
+  /** โหมดยุ่ง (migration 0024) */
+  busy_extra_min?: number;
+  busy_until?: number;
+  delivery_pause_until?: number;
   created_at: number;
 };
 

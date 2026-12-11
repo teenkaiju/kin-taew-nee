@@ -26,6 +26,7 @@ import { payshopMethods } from "../services/shops.ts";
 import { helpGuard, helpShop } from "../services/help.ts";
 import { supportUnreadForShop } from "./support.ts";
 import { isStaffOnly, staffGuard, staffShop } from "../services/staff.ts";
+import { busyUpdate } from "../../shared/busy.ts";
 
 const shop = new Hono<AppEnv>();
 shop.use("*", requireUser);
@@ -152,6 +153,20 @@ shop.patch("/", async (c) => {
   if (!sets.length) return c.json({ shop: viewFor(c, s) });
   await c.env.DB.prepare(`UPDATE shops SET ${sets.join(", ")} WHERE id = ?`)
     .bind(...vals, s.id)
+    .run();
+  return c.json({ shop: viewFor(c, (await myShop(c))!) });
+});
+
+// โหมดยุ่ง: บวกเวลาทำ 1 ชม. / พักร้านส่ง / กลับปกติ (เจ้าของ + พนักงานหน้าร้าน)
+shop.post("/busy", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const u = busyUpdate(await c.req.json().catch(() => null), now());
+  if ("error" in u) return c.json(u, 400);
+  if ("delivery_pause_until" in u && u.delivery_pause_until && !s.accept_delivery) return c.json({ error: "ร้านไม่ได้เปิดรับวิธีร้านส่ง" }, 409);
+  const cols = Object.keys(u);
+  await c.env.DB.prepare(`UPDATE shops SET ${cols.map((k) => `${k} = ?`).join(", ")} WHERE id = ?`)
+    .bind(...cols.map((k) => u[k as keyof typeof u]), s.id)
     .run();
   return c.json({ shop: viewFor(c, (await myShop(c))!) });
 });
