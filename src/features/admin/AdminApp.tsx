@@ -17,7 +17,7 @@ import ShopsPage from "./pages/ShopsPage.tsx";
 import OrderLookupPage from "./pages/OrderLookupPage.tsx";
 import AlertsPage from "./pages/AlertsPage.tsx";
 import AdminsPage from "./pages/AdminsPage.tsx";
-import { AdminLayout, PageHead, type AdminNavItem } from "./components/AdminLayout.tsx";
+import { AdminLayout, PageHead, type AdminNavGroup, type AdminNavItem } from "./components/AdminLayout.tsx";
 import { LaunchCard, TodoCard, type LaunchItem, type Todo } from "./components/Overview.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { replay, useCountUp, usePrevious } from "@/lib/motion.tsx";
@@ -69,26 +69,58 @@ export default function AdminApp({ path }: { path: string }) {
   const help = match("/admin/help/:id", path);
   const dispute = match("/admin/disputes/:id", path);
   const n = (k: string) => stats?.[k] ?? 0;
-  const NAV: AdminNavItem[] = [
-    ["/admin", t("ภาพรวม")],
-    ["/admin/shops", t("อนุมัติร้าน"), n("shops_pending")],
-    ["/admin/disputes", t("เรื่องร้องเรียนและธง"), n("disputes_open")],
-    ["/admin/billing", t("Token และค่าแพลตฟอร์ม"), n("topups_pending")],
-    ["/admin/support", t("กล่องซัพพอร์ต"), n("support_unread")],
-    ["/admin/users", t("ผู้ใช้และธง")],
-    ["/admin/banners", t("แบนเนอร์โฆษณา"), n("banners_pending")],
-    ["/admin/codes", t("โค้ดส่วนลด")],
-    ["/admin/audit", t("บันทึกการกระทำ")],
-  ];
-  const TOOLS: AdminNavItem[] = [
-    ["/admin/orders", t("ค้นหาออเดอร์")],
-    ["/admin/alerts", t("การแจ้งเตือน")],
-    ["/admin/admins", t("สิทธิ์แอดมิน")],
+  const HOME: AdminNavItem = ["/admin", t("ภาพรวม")];
+  const GROUPS: AdminNavGroup[] = [
+    {
+      id: "review",
+      label: t("งานรอตรวจ"),
+      icon: "check",
+      items: [
+        ["/admin/shops", t("ร้านรออนุมัติ"), n("shops_pending"), "warn"],
+        ["/admin/banners", t("แบนเนอร์โฆษณา"), n("banners_pending"), "warn"],
+        ["/admin/topups", t("สลิปเติม Token"), n("topups_pending"), "warn"],
+      ],
+    },
+    {
+      id: "disputes",
+      label: t("ข้อพิพาทและเงินคืน"),
+      icon: "scale",
+      items: [["/admin/disputes", t("เรื่องร้องเรียนและธง"), n("disputes_open"), "hot"]],
+    },
+    {
+      id: "support",
+      label: t("ซัพพอร์ตและผู้ใช้"),
+      icon: "chat",
+      items: [
+        ["/admin/support", t("กล่องซัพพอร์ต"), n("support_unread"), "warn"],
+        ["/admin/orders", t("ค้นหาออเดอร์")],
+        ["/admin/users", t("ผู้ใช้และธง")],
+      ],
+    },
+    {
+      id: "money",
+      label: t("รายได้และโฆษณา"),
+      icon: "coin",
+      items: [
+        ["/admin/billing", t("Token และค่าแพลตฟอร์ม")],
+        ["/admin/codes", t("โค้ดส่วนลด")],
+      ],
+    },
+    {
+      id: "system",
+      label: t("ระบบ"),
+      icon: "gear",
+      items: [
+        ["/admin/audit", t("บันทึกการกระทำ")],
+        ["/admin/admins", t("สิทธิ์แอดมิน")],
+        ["/admin/settings", t("บัญชีรับเงินและการตั้งค่า")],
+      ],
+    },
   ];
   const active = help ? "/admin/support" : dispute ? "/admin/disputes" : path;
 
   return (
-    <AdminLayout nav={NAV} tools={TOOLS} active={active}>
+    <AdminLayout home={HOME} groups={GROUPS} active={active} alerts="/admin/alerts">
       {help ? (
         <HelpPage shopId={help.id} />
       ) : dispute ? (
@@ -100,7 +132,11 @@ export default function AdminApp({ path }: { path: string }) {
       ) : path === "/admin/users" ? (
         <UsersPage />
       ) : path === "/admin/billing" ? (
-        <BillingPage />
+        <BillingPage view="billing" />
+      ) : path === "/admin/topups" ? (
+        <BillingPage view="topups" />
+      ) : path === "/admin/settings" ? (
+        <BillingPage view="settings" />
       ) : path === "/admin/banners" ? (
         <BannersPage />
       ) : path === "/admin/support" ? (
@@ -123,6 +159,8 @@ export default function AdminApp({ path }: { path: string }) {
 
   function overview() {
     const baht = (v: number) => v.toLocaleString(locale());
+    const d = todo?.todo;
+    const waiting = d ? d.shops_pending + d.disputes_open + d.refunds_overdue + d.topups_pending + d.banners_pending + d.support_unread : null;
     const STATS: [string, number | undefined, string?][] = [
       [t("ร้านที่เปิดใช้งาน"), stats?.shops_active],
       [t("ออเดอร์เดือนนี้"), month?.orders_month],
@@ -131,7 +169,17 @@ export default function AdminApp({ path }: { path: string }) {
     ];
     return (
       <>
-        <PageHead title={t("ภาพรวมแพลตฟอร์ม")}>
+        <PageHead
+          title={
+            <span className="adm-title">
+              {t("ภาพรวมแพลตฟอร์ม")}
+              <span className="adm-aside">
+                {new Date().toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" })}
+                {waiting != null && " · " + (waiting ? t("มีงานรอคุณ {0} เรื่อง", { 0: waiting }) : t("ไม่มีงานค้าง"))}
+              </span>
+            </span>
+          }
+        >
           <button
             className="btn sm"
             disabled={spinning}

@@ -4,6 +4,7 @@ import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { reducedMotion, toast } from "@/lib/motion.tsx";
 import { PageHead } from "../components/AdminLayout.tsx";
+import { ask } from "../components/Ask.tsx";
 import { dayMonth, whenTH } from "../lib/format.ts";
 
 type Settings = { cpc_price: number; banner_price: number; banner_slots: number; search_min_daily_budget: number };
@@ -124,13 +125,16 @@ export default function BannersPage() {
                     <span className="small">{t("{0} · ถึง {1}", { 0: b.shop_name, 1: dayMonth(b.ends_at) })}</span>
                     <button
                       className="btn sm danger"
-                      onClick={() => {
-                        if (!confirm(t("เอาแบนเนอร์ของ {0} ลง?", { 0: b.shop_name }))) return;
-                        act(
-                          `/admin/banners/${b.id}/cancel`,
-                          { refund: confirm(t("คืน Token ตามวันที่เหลือให้ร้านด้วยไหม?")) },
-                          t("เอาแบนเนอร์ของ {0} ลงแล้ว", { 0: b.shop_name })
-                        );
+                      onClick={async () => {
+                        const r = await ask({
+                          title: t("เอาแบนเนอร์ของ {0} ลง?", { 0: b.shop_name }),
+                          body: t("แบนเนอร์จะหายจากหน้าแรกทันที"),
+                          choice: { label: t("คืน Token ตามวันที่เหลือให้ร้านด้วย"), value: true },
+                          ok: t("เอาลง"),
+                          danger: true,
+                        });
+                        if (!r) return;
+                        act(`/admin/banners/${b.id}/cancel`, { refund: r.checked }, t("เอาแบนเนอร์ของ {0} ลงแล้ว", { 0: b.shop_name }));
                       }}
                     >
                       {t("เอาลง")}

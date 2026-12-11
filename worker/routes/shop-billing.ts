@@ -195,7 +195,7 @@ billing.post("/tokens/topups/:id/slip", async (c) => {
         (shop) => ({
           title: ["สลิปเติม Token รอตรวจ", "Token top-up slip to review"],
           body: [`${shop} · ${t.amount} Token`, `${shop} · ${t.amount} tokens`],
-          url: "/admin/billing",
+          url: "/admin/topups",
         }),
         { shopId: t.shop_id }
       )

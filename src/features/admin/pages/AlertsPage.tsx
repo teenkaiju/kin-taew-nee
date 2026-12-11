@@ -12,6 +12,7 @@ import { Note, PageHead } from "../components/AdminLayout.tsx";
 function adminUrl(url: string, kind: string) {
   if (url === "/admin" && kind === "admin_shop_new") return "/admin/shops";
   if (url === "/admin/billing" && kind === "admin_banner") return "/admin/banners";
+  if (url === "/admin/billing" && kind.includes("topup")) return "/admin/topups";
   return url;
 }
 import { ADMIN_ALERT_KINDS, ALWAYS_PUSH, QUIET_FROM, QUIET_TO, type AdminAlertKind, type AdminAlertPrefs } from "@shared/admin-alerts.ts";

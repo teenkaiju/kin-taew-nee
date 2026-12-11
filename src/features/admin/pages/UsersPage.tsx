@@ -4,6 +4,7 @@ import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { Link } from "@/app/router.tsx";
 import { PageHead } from "../components/AdminLayout.tsx";
+import { ask } from "../components/Ask.tsx";
 
 type Row = {
   id: string;
@@ -85,10 +86,34 @@ export default function UsersPage() {
     const u = open.user;
     let note = "";
     if (action === "suspend" || action === "flag") {
-      const r = prompt(action === "suspend" ? t("เหตุผลที่ระงับบัญชี {0}", { 0: u.name || u.email }) : t("เหตุผลที่ตั้งธง {0}", { 0: u.name || u.email }));
-      if (r === null) return;
-      note = r;
-    } else if (action === "unsuspend" && !confirm(t("ยกเลิกระงับ {0}? บัญชีจะกลับมาใช้ได้ แต่ยังโดนธงจนสั่งปกติครบ", { 0: u.name || u.email }))) return;
+      const who = u.name || u.email;
+      const r = await ask(
+        action === "suspend"
+          ? {
+              title: t("ระงับบัญชี {0}?", { 0: who }),
+              body: t("บัญชีนี้จะใช้งานไม่ได้จนกว่าคุณยกเลิกการระงับ"),
+              reason: { label: t("เหตุผลที่ระงับบัญชี {0}", { 0: who }) },
+              ok: t("ระงับบัญชี"),
+              danger: true,
+            }
+          : {
+              title: t("ตั้งธง {0}?", { 0: who }),
+              body: t("ร้านต้องยืนยันรับเงินเองทุกออเดอร์ของผู้ใช้นี้"),
+              reason: { label: t("เหตุผลที่ตั้งธง {0}", { 0: who }) },
+              ok: t("ตั้งธง"),
+            }
+      );
+      if (!r) return;
+      note = r.reason;
+    } else if (
+      action === "unsuspend" &&
+      !(await ask({
+        title: t("ยกเลิกระงับ {0}?", { 0: u.name || u.email }),
+        body: t("บัญชีจะกลับมาใช้ได้ แต่ยังโดนธงจนสั่งปกติครบ"),
+        ok: t("ยกเลิกระงับ"),
+      }))
+    )
+      return;
     setBusy(true);
     setError(null);
     try {
