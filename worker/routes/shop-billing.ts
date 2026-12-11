@@ -232,7 +232,7 @@ billing.post("/ads/banner", async (c) => {
     return c.json({ error: reason }, 409);
   }
   c.executionCtx.waitUntil(
-    notifyAdmins(c.env, "banner", (shop) => ({ title: ["แบนเนอร์รอตรวจ", "Banner to review"], body: [shop, shop], url: "/admin/billing" }), { shopId: s.id })
+    notifyAdmins(c.env, "banner", (shop) => ({ title: ["แบนเนอร์รอตรวจ", "Banner to review"], body: [shop, shop], url: "/admin/banners" }), { shopId: s.id })
   );
   return c.json({ ok: true, id: booked.id, review: "pending" });
 });
