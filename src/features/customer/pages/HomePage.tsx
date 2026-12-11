@@ -143,7 +143,7 @@ export default function HomePage() {
             <img className="home-logo" src="/icons/logo-256.png" alt="" width={40} height={40} />
             <div className="stack" style={{ gap: 0, flex: 1, minWidth: 0 }}>
               <span className="brand-title">{t("กินแถวนี้")}</span>
-              <span className="home-sub">{t("ร้านหลัง มจพ · เปิดอยู่ {n} ร้าน", { n: openCount })}</span>
+              <span className="home-sub">{shops ? t("ร้านหลัง มจพ · เปิดอยู่ {n} ร้าน", { n: openCount }) : t("ร้านหลัง มจพ")}</span>
             </div>
             {me?.user && (
               <Link href="/notifications" className="icon-circle" aria-label={me.unread ? t("การแจ้งเตือน ยังไม่อ่าน {0}", { 0: me.unread }) : t("การแจ้งเตือน")}>

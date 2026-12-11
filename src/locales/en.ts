@@ -5,6 +5,7 @@
  */
 export const EN: Record<string, string> = {
   "ร้านหลัง มจพ · เปิดอยู่ {n} ร้าน": "Shops near KMUTNB · {n} open now",
+  "ร้านหลัง มจพ": "Shops near KMUTNB",
   "สำเร็จ {n} ออเดอร์": "{n} completed",
   คืนเงิน: "Refunds",
   " ({0} กม.)": " ({0} km)",
