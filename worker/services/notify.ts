@@ -13,6 +13,9 @@ export function allowedPushEndpoint(endpoint: string): boolean {
   }
 }
 
+/** กล่องแจ้งเตือนเก็บกี่วัน (cron ลบเก่ากว่านี้) */
+export const INBOX_DAYS = 7;
+
 export const pushConfigured = (env: Env) => Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_JWK);
 
 export type Note = { kind: string; title: [th: string, en: string]; body: [th: string, en: string]; url: string };
@@ -61,4 +64,11 @@ export function statusNote(status: string, code: string, orderId: string, reason
   };
   const v = m[status];
   return v ? { kind: `order_${status}`, title: [v[0], v[1]], body: [v[2], v[3]], url } : null;
+}
+
+/** รหัสอ้างอิงข้อผิดพลาด เช่น E-7K2Q (ให้ลูกค้าบอกทีมงาน แล้วค้นใน log) */
+export function errorRef(): string {
+  const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const b = crypto.getRandomValues(new Uint8Array(4));
+  return "E-" + Array.from(b, (x) => a[x % a.length]).join("");
 }

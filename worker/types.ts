@@ -25,6 +25,7 @@ export type User = {
   role: "customer" | "admin";
   phone: string | null;
   verify_mode: number;
+  clean_orders_since_flag: number;
   suspended_at: number | null;
 };
 
@@ -115,6 +116,7 @@ export type Order = {
   discount_code?: string | null;
   promo_discount?: number;
   promo_text?: string | null;
+  cancel_reason?: string | null;
   pay_method?: "promptpay" | "payshop";
   /** จ่ายตรงกับร้าน: เวลาที่ลูกค้ากด "จ่ายแล้ว" */
   paid_claimed_at?: number | null;

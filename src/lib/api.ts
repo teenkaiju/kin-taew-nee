@@ -29,8 +29,14 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
     body: json !== undefined ? JSON.stringify(json) : rest.body,
   });
   const data: any = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.error ?? t("เกิดข้อผิดพลาด"), data);
+  if (!res.ok) throw new ApiError(res.status, withRef(data), data);
   return data as T;
+}
+
+/** ข้อความ error จากเซิร์ฟเวอร์ (แปลแล้ว) + รหัสอ้างอิงถ้าระบบขัดข้อง */
+function withRef(data: { error?: string; ref?: string }): string {
+  if (!data.ref) return data.error ?? t("เกิดข้อผิดพลาด");
+  return `${t(data.error ?? "เกิดข้อผิดพลาด")} · ${t("รหัสอ้างอิง {0}", { 0: data.ref })}`;
 }
 
 /** อัปโหลดไฟล์แบบ multipart (field ชื่อ file) */
@@ -39,7 +45,7 @@ export async function upload<T = any>(path: string, file: File): Promise<T> {
   form.append("file", file);
   const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin", headers: helpHeader(path) });
   const data: any = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data.error ?? t("อัปโหลดไม่สำเร็จ"), data);
+  if (!res.ok) throw new ApiError(res.status, data.ref ? withRef(data) : (data.error ?? t("อัปโหลดไม่สำเร็จ")), data);
   return data as T;
 }
 

@@ -6,6 +6,10 @@ export type Me = {
   shop: { id: string; name: string; status: string; is_open: number } | null;
   /** เป็นพนักงานร้านไหนอยู่ (หน้าร้าน/ครัว หรือพนักงานส่ง) */
   staff?: { id: string; name: string; role: "front" | "delivery" } | null;
+  /** โดนธง: ร้านต้องยืนยันก่อนทำ · clean = สั่งปกติแล้วกี่ครั้งจาก need */
+  verify?: { clean: number; need: number } | null;
+  /** แจ้งเตือนในแอปที่ยังไม่อ่าน */
+  unread?: number;
 };
 
 const Ctx = createContext<{ me: Me | null; reload: () => Promise<void> }>({ me: null, reload: async () => {} });

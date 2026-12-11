@@ -508,12 +508,47 @@ customer.get("/shops/:id/codes", async (c) => {
   return c.json({ codes: await publicCodes(c.env, shop.id, now()) });
 });
 
+/** เหตุผลที่ลูกค้ายกเลิกเองเลือกได้ (อื่นๆ = พิมพ์เอง) */
+export const CANCEL_REASONS = ["สั่งผิดเมนูหรือผิดร้าน", "รอนานเกินไป", "เปลี่ยนใจแล้ว"];
+
 customer.post("/orders/:id/cancel", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  if (!["pending_payment", "awaiting_slip"].includes(found.order.status)) return c.json({ error: "ยกเลิกเองไม่ได้แล้ว ติดต่อร้าน" }, 409);
-  await c.env.DB.prepare("UPDATE orders SET status = 'cancelled', updated_at = ? WHERE id = ?").bind(now(), found.order.id).run();
-  return c.json({ ok: true });
+  const { order, shop } = found;
+  const b = (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>;
+  const reason = typeof b.reason === "string" ? b.reason.trim().slice(0, 120) || null : null;
+  const t = now();
+  // ยังไม่ได้จ่าย → ยกเลิกได้เลย
+  if (["pending_payment", "awaiting_slip"].includes(order.status) && !order.paid_claimed_at) {
+    const r = await c.env.DB.prepare("UPDATE orders SET status = 'cancelled', cancel_reason = ?, updated_at = ? WHERE id = ? AND status = ?")
+      .bind(reason, t, order.id, order.status)
+      .run();
+    if (!r.meta.changes) return c.json({ error: "สถานะออเดอร์เปลี่ยนไปแล้ว รีเฟรชดูอีกครั้ง" }, 409);
+    return c.json({ ok: true, refund: false });
+  }
+  // แนบสลิปพร้อมเพย์แล้ว แต่ร้านยังไม่รับ → ยกเลิกได้ ร้านโอนคืนเต็ม (ขั้นตอนเดียวกับร้านปฏิเสธ)
+  if (order.status === "slip_review" && order.pay_method !== "payshop") {
+    const r = await c.env.DB.prepare("UPDATE orders SET status = 'cancelled', cancel_reason = ?, updated_at = ? WHERE id = ? AND status = 'slip_review'")
+      .bind(reason, t, order.id)
+      .run();
+    if (!r.meta.changes) return c.json({ error: "ร้านรับออเดอร์ไปแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านในแชท" }, 409);
+    await c.env.DB.prepare("INSERT OR IGNORE INTO refunds (id, order_id, amount, reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(newId(), order.id, order.total, `ลูกค้ายกเลิกก่อนร้านรับ${reason ? `: ${reason}` : ""}`, t, t)
+      .run();
+    c.executionCtx.waitUntil(
+      notifyShopTeam(c.env, shop, {
+        kind: "order_cancelled",
+        title: ["ลูกค้ายกเลิกออเดอร์", "Customer cancelled an order"],
+        body: [
+          `#${order.code} ยกเลิกก่อนร้านรับ · โอนคืน ${order.total / 100}฿ เมื่อลูกค้าส่งบัญชี`,
+          `#${order.code} cancelled before you accepted · refund ${order.total / 100}฿`,
+        ],
+        url: "/shop/refunds",
+      })
+    );
+    return c.json({ ok: true, refund: true });
+  }
+  return c.json({ error: "ร้านรับออเดอร์ไปแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านในแชท" }, 409);
 });
 
 customer.post("/orders/:id/received", requireUser, async (c) => {

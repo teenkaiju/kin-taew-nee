@@ -21,6 +21,8 @@ import { now } from "./services/auth.ts";
 import { edgeCache } from "./services/edge-cache.ts";
 import { adminAudit, bodyLimit, csrfGuard, securityHeaders } from "./services/security.ts";
 import { runDailyBilling } from "./services/billing.ts";
+import { errorRef, INBOX_DAYS } from "./services/notify.ts";
+import { VERIFY_CLEAR } from "./services/orders.ts";
 import type { Env } from "./types.ts";
 
 const app = new Hono<AppEnv>().basePath("/api");
@@ -48,10 +50,16 @@ app.get("/me", async (c) => {
     : await c.env.DB.prepare("SELECT s.id, s.name, st.role FROM shop_staff st JOIN shops s ON s.id = st.shop_id WHERE st.user_id = ? AND st.removed_at IS NULL")
         .bind(user.id)
         .first<{ id: string; name: string; role: "front" | "delivery" }>();
+  const unread = await c.env.DB.prepare("SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND read_at IS NULL AND created_at > ?")
+    .bind(user.id, now() - INBOX_DAYS * 86400)
+    .first<{ n: number }>();
   return c.json({
     user: { id: user.id, email: user.email, name: user.name, avatar_url: user.avatar_url, role: user.role },
     shop,
     staff: staff ?? null,
+    // โดนธง: ร้านต้องยืนยันเองก่อนทำ จนสั่งปกติครบ VERIFY_CLEAR ครั้ง
+    verify: user.verify_mode ? { clean: user.clean_orders_since_flag ?? 0, need: VERIFY_CLEAR } : null,
+    unread: unread?.n ?? 0,
   });
 });
 
@@ -78,8 +86,10 @@ app.route("/admin", adminAuditRoutes);
 
 app.notFound((c) => c.json({ error: "ไม่พบ API" }, 404));
 app.onError((err, c) => {
-  console.error(err);
-  return c.json({ error: "ระบบขัดข้อง ลองใหม่อีกครั้ง" }, 500);
+  // รหัสอ้างอิงให้ลูกค้าบอกร้าน/ทีมงาน แล้วค้นใน log ได้
+  const ref = errorRef();
+  console.error(`[${ref}] ${c.req.method} ${new URL(c.req.url).pathname}`, err);
+  return c.json({ error: "ระบบขัดข้อง ลองใหม่อีกครั้ง", ref }, 500);
 });
 
 export default {

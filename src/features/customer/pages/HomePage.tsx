@@ -13,6 +13,7 @@ import { navigate } from "@/app/router.tsx";
 import { waitMinutes } from "@shared/queue.ts";
 import { queueText } from "@/lib/queue-text.ts";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
+import WelcomePage, { welcomeSeen } from "./WelcomePage.tsx";
 
 type ShopSummary = {
   id: string;
@@ -58,6 +59,7 @@ const HOME_CUISINES = CUISINES.filter((c) => c !== "อื่นๆ");
 
 export default function HomePage() {
   const { me } = useSession();
+  const [welcome, setWelcome] = useState(() => !welcomeSeen());
   const [shops, setShops] = useState<ShopSummary[] | null>(null);
   const [banners, setBanners] = useState<Banner[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -106,6 +108,7 @@ export default function HomePage() {
   }, [shops, q, filter, cuisine, loc, openOnly, favOnly, sortBy, favs.ids]);
   const openCount = (shops ?? []).filter((s) => s.is_open).length;
 
+  if (welcome && me && !me.user) return <WelcomePage onDone={() => setWelcome(false)} />;
   return (
     <div className="phone">
       <div className="phone-body">
@@ -114,12 +117,22 @@ export default function HomePage() {
             <span className="brand-title">{t("กินแถวนี้")}</span>
             <span className="small muted">{t("ร้านหลัง มจพ · เปิดอยู่ {n} ร้าน", { n: openCount })}</span>
           </div>
-          <Link href={me?.user ? "/account" : "/login"} className="icon-circle" aria-label={me?.user ? t("บัญชีของฉัน") : t("เข้าสู่ระบบ")}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <circle cx="12" cy="8" r="4" />
-              <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
-            </svg>
-          </Link>
+          <span className="row" style={{ gap: 8 }}>
+            {me?.user && (
+              <Link href="/notifications" className="icon-circle" aria-label={me.unread ? t("การแจ้งเตือน ยังไม่อ่าน {0}", { 0: me.unread }) : t("การแจ้งเตือน")}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0" />
+                </svg>
+                {!!me.unread && <span className="dot">{me.unread > 9 ? "9+" : me.unread}</span>}
+              </Link>
+            )}
+            <Link href={me?.user ? "/account" : "/login"} className="icon-circle" aria-label={me?.user ? t("บัญชีของฉัน") : t("เข้าสู่ระบบ")}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 21c0-4 4-6 8-6s8 2 8 6" />
+              </svg>
+            </Link>
+          </span>
         </div>
         <label className="search">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" strokeWidth="2" aria-hidden="true">

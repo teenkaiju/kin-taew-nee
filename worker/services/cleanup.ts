@@ -1,5 +1,6 @@
 import type { Env } from "../types.ts";
 import { now } from "./auth.ts";
+import { INBOX_DAYS } from "./notify.ts";
 import { isSealed, isSealedBytes, seal, sealBytes } from "../lib/vault.ts";
 
 /** ลบข้อมูลชั่วคราวที่หมดอายุ: แชทของออเดอร์ที่ปิดเกิน 24 ชม., แจ้งเตือนเกิน 7 วัน, ตัวนับ rate limit เก่า */
@@ -10,7 +11,7 @@ export async function runDailyCleanup(env: Env) {
       `DELETE FROM order_messages WHERE order_id IN (
          SELECT id FROM orders WHERE status IN ('completed','cancelled','rejected') AND updated_at < ?)`
     ).bind(t - 24 * 3600),
-    env.DB.prepare("DELETE FROM notifications WHERE created_at < ?").bind(t - 7 * 86400),
+    env.DB.prepare("DELETE FROM notifications WHERE created_at < ?").bind(t - INBOX_DAYS * 86400),
     env.DB.prepare("DELETE FROM rate_limits WHERE window_start < ?").bind(t - 86400),
     // ข้อความซัพพอร์ตเก็บ 90 วัน (บันทึกการแก้โดยแอดมินเก็บไว้ ไม่ลบ)
     env.DB.prepare("DELETE FROM support_messages WHERE created_at < ?").bind(t - 90 * 86400),
