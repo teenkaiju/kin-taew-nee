@@ -73,7 +73,16 @@ admin.get("/disputes", async (c) => {
       return {
         ...d,
         shared_at: slip_shared_at ?? null,
-        slip_check: check ? { qr_read: !!check.qr_read, uploaded_after_qr_expiry: !!check.uploaded_after_qr_expiry } : null,
+        slip_check: check
+          ? {
+              qr_read: !!check.qr_read,
+              uploaded_after_qr_expiry: !!check.uploaded_after_qr_expiry,
+              verdict: check.verdict,
+              reasons: check.reasons,
+              bank_name: check.bank_name,
+              bank_code: check.bank_code,
+            }
+          : null,
       };
     }),
   });

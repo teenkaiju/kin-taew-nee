@@ -11,6 +11,7 @@ import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
 import { feeForMonth, platformTier } from "../lib/platform-fee.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
+import { slipCheck } from "../../shared/slip.ts";
 import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
 import { seal } from "../lib/vault.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
@@ -143,25 +144,22 @@ billing.post("/tokens/topups/:id/slip", async (c) => {
   const hash = await sha256Hex(buf);
   const qrText = String(form.get("qr") ?? "");
   const slipQr = qrText ? parseSlipQr(qrText) : null;
+  if (!slipQr) return c.json({ error: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ) แล้วลองใหม่", code: "slip_qr_unreadable" }, 422);
   const ref = `topup:${t.id}`;
-  const refKeys = await slipRefKeys(c.env, slipQr?.transRef ?? null, hash);
+  const refKeys = await slipRefKeys(c.env, slipQr.transRef, hash);
   const owner = await findSlipOwner(c.env, refKeys);
   if (owner && owner !== ref) return c.json({ error: "สลิปนี้เคยใช้แล้ว" }, 409);
   const at = now();
   const key = `slips/topups/${t.id}/${refKeys.img.replace(/^h:/, "").slice(0, 24)}.${file.type.split("/")[1]}`;
   await putSlip(c.env, key, buf, file.type);
-  // ตรวจอัตโนมัติเท่าที่ทำได้ตอนนี้: อ่าน QR บนสลิป (CRC ถูก) + ไม่ซ้ำ + แนบภายในเวลา QR
-  const check = {
-    qr_read: Boolean(slipQr),
-    bank_code: slipQr?.bankCode ?? null,
-    duplicate: false,
-    within_qr_time: at <= t.created_at + TOPUP_QR_TTL + 24 * 3600,
-  };
+  // ตรวจจาก QR บนสลิป: CRC ถูก + ธนาคารไทยที่รู้จัก + เลขอ้างอิงไม่ซ้ำ + แนบภายในเวลา QR (ยอดเงินแอดมินเช็กในแอปธนาคาร)
+  const within = at <= t.created_at + TOPUP_QR_TTL + 24 * 3600;
+  const check = { ...slipCheck(slipQr, { late: !within }), duplicate: false, within_qr_time: within };
   await c.env.DB.batch([
     saveSlipRef(c.env, refKeys, ref, at),
     c.env.DB.prepare("UPDATE token_topups SET status = 'pending', slip_key = ?, slip_trans_ref = ?, check_result = ?, slip_uploaded_at = ? WHERE id = ?").bind(
       key,
-      await seal(c.env, slipQr?.transRef ?? null),
+      await seal(c.env, slipQr.transRef),
       JSON.stringify(check),
       at,
       t.id
