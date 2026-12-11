@@ -31,6 +31,7 @@ const KIND: Record<string, string> = {
   order_lookup: "ค้นหาออเดอร์",
   admin_roles: "สิทธิ์แอดมิน",
   maintenance: "ปิดปรับปรุง",
+  broadcast: "ประกาศถึงผู้ใช้",
   other: "อื่น ๆ",
 };
 /** สีป้ายตามประเภท (แคนวาส Admin-Audit) */

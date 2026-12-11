@@ -18,6 +18,7 @@ import OrderLookupPage from "./pages/OrderLookupPage.tsx";
 import AlertsPage from "./pages/AlertsPage.tsx";
 import AdminsPage from "./pages/AdminsPage.tsx";
 import SystemPage from "./pages/SystemPage.tsx";
+import BroadcastPage from "./pages/BroadcastPage.tsx";
 import { AdminLayout, PageHead, type AdminNavGroup, type AdminNavItem } from "./components/AdminLayout.tsx";
 import { LaunchCard, TodoCard, type LaunchItem, type Todo } from "./components/Overview.tsx";
 import { locale, t } from "@/lib/i18n.ts";
@@ -96,6 +97,7 @@ export default function AdminApp({ path }: { path: string }) {
         ["/admin/support", t("กล่องซัพพอร์ต"), n("support_unread"), "warn"],
         ["/admin/orders", t("ค้นหาออเดอร์")],
         ["/admin/users", t("ผู้ใช้และธง")],
+        ["/admin/broadcast", t("ประกาศถึงผู้ใช้")],
       ],
     },
     {
@@ -155,6 +157,8 @@ export default function AdminApp({ path }: { path: string }) {
         <AdminsPage />
       ) : path === "/admin/system" ? (
         <SystemPage />
+      ) : path === "/admin/broadcast" ? (
+        <BroadcastPage />
       ) : (
         overview()
       )}
