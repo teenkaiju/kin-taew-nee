@@ -14,6 +14,7 @@ export type ShopOrder = {
   discount_code?: string | null;
   promo_discount?: number;
   promo_text?: string | null;
+  cancel_reason?: string | null;
   pay_method?: "promptpay" | "payshop";
   delivery_note: string | null;
   table_label: string | null;
@@ -130,6 +131,11 @@ export function OrderCard({
           </li>
         ))}
       </ul>
+      {o.status === "cancelled" && o.cancel_reason && (
+        <div className="order-note">
+          <b>{t("ลูกค้ายกเลิก:")}</b> {t(o.cancel_reason)}
+        </div>
+      )}
       {o.delivery_note && (
         <div className="order-note">
           <b>{t("หมายเหตุ:")}</b> {o.delivery_note}

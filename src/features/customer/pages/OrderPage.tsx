@@ -36,6 +36,7 @@ type OrderData = {
     qr_active: boolean;
     has_slip: boolean;
     reject_reason: string | null;
+    cancel_reason?: string | null;
     created_at: number;
     paid_at: number | null;
     pickup_at?: number | null;
@@ -225,16 +226,6 @@ function PayBlock({ data, left, qrLive, onDone }: { data: OrderData; left: numbe
     }
   }
 
-  async function cancel() {
-    if (!confirm(t("ยกเลิกออเดอร์นี้? ถ้าโอนเงินไปแล้ว ให้แนบสลิปแทน"))) return;
-    try {
-      await api(`/orders/${order.id}/cancel`, { method: "POST" });
-      onDone();
-    } catch (e: any) {
-      setError(e.message);
-    }
-  }
-
   const mm = String(Math.floor(left / 60)).padStart(2, "0");
   const ss = String(left % 60).padStart(2, "0");
 
@@ -286,9 +277,9 @@ function PayBlock({ data, left, qrLive, onDone }: { data: OrderData; left: numbe
       <button className="btn primary block" disabled={!!busy} onClick={() => fileRef.current?.click()}>
         {t("เลือกรูปสลิป")}
       </button>
-      <button className="btn" style={{ border: 0, color: "var(--muted)" }} onClick={cancel} disabled={!!busy}>
+      <Link href={`/o/${order.id}/cancel`} className="btn" style={{ border: 0, color: "var(--muted)" }}>
         {t("ยกเลิกออเดอร์")}
-      </button>
+      </Link>
     </>
   );
 }
@@ -310,16 +301,6 @@ function PayShopBlock({ data, onDone, onAskShop }: { data: OrderData; onDone: ()
       setError(e.message);
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function cancel() {
-    if (!confirm(t('ยกเลิกออเดอร์นี้? ถ้าจ่ายในเป๋าตังไปแล้ว ให้กด "จ่ายในเป๋าตังแล้ว" แทน'))) return;
-    try {
-      await api(`/orders/${order.id}/cancel`, { method: "POST" });
-      onDone();
-    } catch (e: any) {
-      setError(e.message);
     }
   }
 
@@ -348,9 +329,9 @@ function PayShopBlock({ data, onDone, onAskShop }: { data: OrderData; onDone: ()
       <button className="btn block" disabled={busy} onClick={onAskShop}>
         {t("จ่ายไม่ได้ ถามร้าน")}
       </button>
-      <button className="btn" style={{ border: 0, color: "var(--muted)" }} onClick={cancel} disabled={busy}>
+      <Link href={`/o/${order.id}/cancel`} className="btn" style={{ border: 0, color: "var(--muted)" }}>
         {t("ยกเลิกออเดอร์")}
-      </button>
+      </Link>
     </>
   );
 }
@@ -365,9 +346,9 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
     return (
       <div className="card stack" style={{ background: "var(--bad-bg)", border: 0 }}>
         <strong style={{ color: "var(--bad)", fontSize: 20 }}>{STATUS_TH[order.status]}</strong>
-        {order.reject_reason && (
+        {(order.reject_reason || order.cancel_reason) && (
           <span style={{ color: "var(--bad)" }}>
-            {t("เหตุผล:")} {order.reject_reason}
+            {t("เหตุผล:")} {order.reject_reason || t(order.cancel_reason!)}
           </span>
         )}
         <Link href="/" className="btn">
@@ -439,6 +420,11 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
         <button className="btn primary block" onClick={received}>
           {t("ได้รับอาหารแล้ว")}
         </button>
+      )}
+      {order.status === "slip_review" && order.pay_method !== "payshop" && (
+        <Link href={`/o/${order.id}/cancel`} className="btn" style={{ border: 0, color: "var(--muted)" }}>
+          {t("ยกเลิกและขอเงินคืน")}
+        </Link>
       )}
       {order.status === "preparing" && <span className="small muted">{t("ร้านเริ่มทำแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านถ้าต้องการเปลี่ยน")}</span>}
     </>

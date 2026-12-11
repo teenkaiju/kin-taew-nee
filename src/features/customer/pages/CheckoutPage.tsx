@@ -179,6 +179,13 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
       <BackBar href={`/s/${shopId}`} title={t("ตะกร้า · {0}", { 0: shop?.name ?? "" })} />
       <div className="phone-body">
         <ErrorBox message={error} />
+        {me?.verify && lines.length > 0 && (
+          <div className="notice stack" style={{ gap: 4 }}>
+            <strong>{t("ร้านจะยืนยันออเดอร์ของคุณก่อนทำ")}</strong>
+            <span className="small">{t("บัญชีนี้มีร้านแจ้งว่าไม่ได้รับเงิน ร้านจะเช็กยอดก่อนเริ่มทำ อาจช้ากว่าปกติเล็กน้อย")}</span>
+            <span className="small">{t("สั่งปกติครบ {0} ครั้ง ธงจะหายเอง · ปกติแล้ว {1} จาก {0} ออเดอร์", { 0: me.verify.need, 1: me.verify.clean })}</span>
+          </div>
+        )}
         {lines.length === 0 ? (
           <div className="empty">{t("ตะกร้าว่าง")}</div>
         ) : (

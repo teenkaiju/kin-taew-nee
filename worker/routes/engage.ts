@@ -7,7 +7,7 @@ import type { AppEnv } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { loadOrderFor } from "../services/orders.ts";
 import { notifyShopTeam } from "../services/staff.ts";
-import { allowedPushEndpoint, notify, pushConfigured } from "../services/notify.ts";
+import { allowedPushEndpoint, INBOX_DAYS, notify, pushConfigured } from "../services/notify.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { imageUrl } from "../services/shops.ts";
 import { isShopOpen } from "../../shared/hours.ts";
@@ -150,6 +150,53 @@ engage.get("/push/inbox", async (c) => {
       url: r.url,
     })),
   });
+});
+
+// ---------- กล่องแจ้งเตือนในแอป ----------
+engage.get("/notifications", requireUser, async (c) => {
+  const en = c.req.query("lang") === "en";
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, kind, title, body, title_en, body_en, url, created_at, read_at FROM notifications
+     WHERE user_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 50`
+  )
+    .bind(c.var.user!.id, now() - INBOX_DAYS * 86400)
+    .all<{
+      id: string;
+      kind: string;
+      title: string;
+      body: string;
+      title_en: string;
+      body_en: string;
+      url: string;
+      created_at: number;
+      read_at: number | null;
+    }>();
+  return c.json({
+    notifications: results.map((r) => ({
+      id: r.id,
+      kind: r.kind,
+      title: en && r.title_en ? r.title_en : r.title,
+      body: en && r.body_en ? r.body_en : r.body,
+      url: r.url,
+      created_at: r.created_at,
+      read: r.read_at != null,
+    })),
+    days: INBOX_DAYS,
+  });
+});
+
+/** อ่านแล้ว: ส่ง ids = อ่านเฉพาะอันนั้น · ไม่ส่ง = อ่านทั้งหมด */
+engage.post("/notifications/read", requireUser, async (c) => {
+  const b = await c.req.json<{ ids?: unknown }>().catch(() => ({}) as { ids?: unknown });
+  const t = now();
+  const ids = Array.isArray(b.ids) ? b.ids.filter((x): x is string => typeof x === "string" && x.length <= 64).slice(0, 50) : null;
+  if (ids && !ids.length) return c.json({ ok: true });
+  await c.env.DB.prepare(
+    `UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL${ids ? ` AND id IN (${ids.map(() => "?").join(",")})` : ""}`
+  )
+    .bind(t, c.var.user!.id, ...(ids ?? []))
+    .run();
+  return c.json({ ok: true });
 });
 
 // ---------- รีวิว ----------
