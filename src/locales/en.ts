@@ -1797,4 +1797,5 @@ export const EN: Record<string, string> = {
   ตอบลูกค้า: "Reply to customer",
   "ลูกค้ารีวิวได้หลังได้รับอาหาร ภายใน 7 วัน · 1 ออเดอร์ 1 รีวิว · ร้านตอบได้ 1 ครั้ง":
     "Customers can review within 7 days of receiving food · 1 review per order · the shop can reply once",
+  "นำทางด้วย Google Maps": "Directions in Google Maps",
 };

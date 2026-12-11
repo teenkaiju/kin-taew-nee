@@ -2101,3 +2101,95 @@ a.shop-choice:hover {
     color: #d1d5db;
   }
 }
+
+/* ---------- staff ---------- */
+.shop-staff-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .shop-staff-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.shop-staff .shop-table td {
+  vertical-align: top;
+}
+.shop-role {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #f3f4f6;
+  color: #374151;
+}
+.shop-role.owner {
+  background: #fff4ed;
+  color: #9a3412;
+}
+.shop-invite-box {
+  background: #f9fafb;
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.shop-invite-box .invite-code {
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: 6px;
+}
+
+/* ---------- deliveries (delivery staff) ---------- */
+.shop-job {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.shop-job .items {
+  font-size: 14px;
+  color: #374151;
+}
+.shop-job-note {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 13px;
+  color: #92400e;
+}
+.shop-job-note svg {
+  flex: none;
+  margin-top: 1px;
+}
+.shop-job .btn.primary {
+  height: 44px;
+  font-size: 14px;
+}
+.btn.shop-sq {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.shop-st.blue {
+  background: #eff6ff;
+  color: #1e4e8c;
+}
+.shop-role.delivery {
+  background: #eff6ff;
+  color: #1e4e8c;
+}
