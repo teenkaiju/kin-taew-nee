@@ -1,11 +1,12 @@
 /**
- * บัญชีของฉัน (/api/account/...): กดยอมรับข้อกำหนด · ชื่อ ชื่อเล่น ที่ส่งประจำ · รับข่าวโปร
+ * บัญชีของฉัน (/api/account/...): กดยอมรับข้อกำหนด · ชื่อ ชื่อเล่น ที่ส่งประจำ · รับข่าวโปร · บัญชีรับเงินคืนที่บันทึกไว้
  * บัญชีทดลองแก้ส่วนนี้ไม่ได้ (ใช้ร่วมกันหลายคน · demoGuard กันไว้)
  */
 import { Hono } from "hono";
 import type { AppEnv } from "../types.ts";
 import { now, requireUser } from "../services/auth.ts";
 import { CUSTOMER_TERMS_VERSION, SHOP_TERMS_VERSION } from "../../shared/terms.ts";
+import { deleteSavedRefundAccount, loadSavedRefundAccount, savedRefundAccountView } from "../services/refunds.ts";
 
 const account = new Hono<AppEnv>();
 account.use("*", requireUser);
@@ -39,6 +40,18 @@ account.post("/profile", async (c) => {
   await c.env.DB.prepare("UPDATE users SET name = ?, nickname = ?, home_note = ?, promo_opt_in = COALESCE(?, promo_opt_in) WHERE id = ?")
     .bind(name, nickname, homeNote, promo, c.var.user!.id)
     .run();
+  return c.json({ ok: true });
+});
+
+// บัญชีรับเงินคืนที่บันทึกไว้: ส่งแค่แบบปิดบางส่วน (เลขเต็มไม่ออกจากเซิร์ฟเวอร์ · ใช้ผ่าน use_saved ตอนส่งข้อมูลคืนเงิน)
+account.get("/refund-account", async (c) => {
+  const user = c.var.user!;
+  if (user.is_demo) return c.json({ saved: null });
+  return c.json({ saved: savedRefundAccountView(await loadSavedRefundAccount(c.env, user.id)) });
+});
+
+account.delete("/refund-account", async (c) => {
+  await deleteSavedRefundAccount(c.env, c.var.user!.id);
   return c.json({ ok: true });
 });
 

@@ -2095,4 +2095,14 @@ export const EN: Record<string, string> = {
   "QR โต๊ะ {0}": "Table {0} QR",
   "สั่งได้เลย ร้านเสิร์ฟที่โต๊ะ จ่ายตอนสั่ง": "Order now · served at your table, pay when you order",
   "ร้านนี้ยังไม่เปิดสั่งแบบกินที่ร้าน · สั่งแบบอื่นได้ตามปกติ": "This shop isn't taking dine-in orders right now · other options still work",
+  // บัญชีรับเงินคืนที่บันทึกไว้
+  บันทึกไว้ใช้ครั้งหน้า: "Save for next time",
+  "บันทึกไว้ใช้ครั้งหน้า (แทนบัญชีเดิม)": "Save for next time (replaces the saved one)",
+  "เก็บแบบเข้ารหัสในบัญชีของคุณ ลบได้ที่หน้าบัญชี": "Kept encrypted in your account. You can remove it on the Account page",
+  บัญชีที่บันทึกไว้: "Saved account",
+  "ใช้บัญชีที่บันทึกไว้ {0}": "Use saved account {0}",
+  บัญชีรับเงินคืนที่บันทึกไว้: "Saved refund account",
+  "ลบบัญชีรับเงินคืนที่บันทึกไว้?": "Remove your saved refund account?",
+  "เข้ารหัสไว้ ใช้เติมตอนขอเงินคืน": "Encrypted · used to fill in refund requests",
+  "ไม่พบบัญชีที่บันทึกไว้ กรุณากรอกใหม่": "No saved account found. Please enter it again",
 };

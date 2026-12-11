@@ -1,9 +1,10 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, baht } from "@/lib/api.ts";
 import { ErrorBox } from "@/components/ui.tsx";
 import { t } from "@/lib/i18n.ts";
 import { Link } from "@/app/router.tsx";
 import { Icon, Note } from "@/features/customer/components/kit.tsx";
+import { useSession } from "@/app/session.tsx";
 
 export type CustomerRefund = {
   id: string;
@@ -14,6 +15,15 @@ export type CustomerRefund = {
   account_hint: string | null;
   has_slip: boolean;
   deadline_at: number | null;
+};
+
+/** บัญชีรับเงินคืนที่บันทึกไว้ (API ส่งแค่เลขแบบปิดบางส่วน) */
+export type SavedRefundAccount = {
+  channel: "promptpay" | "bank";
+  bank: string | null;
+  account_name: string;
+  account_hint: string | null;
+  updated_at: number;
 };
 
 const BANKS = ["กสิกรไทย", "ไทยพาณิชย์", "กรุงเทพ", "กรุงไทย", "กรุงศรี", "ทหารไทยธนชาต", "ออมสิน", "ธ.ก.ส.", "อื่น ๆ"];
@@ -44,6 +54,32 @@ export default function RefundBlock({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [disputeNote, setDisputeNote] = useState("");
+  // บันทึกไว้ใช้ครั้งหน้า (ปิดไว้ก่อน) · มีบัญชีที่บันทึกไว้ → เลือกใช้บัญชีนั้นเป็นค่าเริ่มต้น
+  const { me } = useSession();
+  const canSave = Boolean(me?.user && !me.user.is_demo);
+  const [save, setSave] = useState(false);
+  const [saved, setSaved] = useState<SavedRefundAccount | null>(null);
+  const [useSaved, setUseSaved] = useState(false);
+  const needInfo = refund.status === "awaiting_info";
+
+  useEffect(() => {
+    if (!needInfo || !canSave) return;
+    let alive = true;
+    api<{ saved: SavedRefundAccount | null }>("/account/refund-account")
+      .then((r) => {
+        if (!alive || !r.saved) return;
+        setSaved(r.saved);
+        setUseSaved(true);
+        // เปลี่ยนไปกรอกบัญชีอื่น: เติมช่องทาง ธนาคาร ชื่อบัญชีไว้ให้ (เลขบัญชีกรอกใหม่)
+        setChannel(r.saved.channel);
+        if (r.saved.bank) setBank(r.saved.bank);
+        setAccountName(r.saved.account_name);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [needInfo, canSave]);
 
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -60,7 +96,8 @@ export default function RefundBlock({
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    run(() => api(`/orders/${orderId}/refund-info`, { method: "POST", json: { channel, account_no: accountNo, account_name: accountName, bank } }));
+    const json = useSaved && saved ? { use_saved: true } : { channel, account_no: accountNo, account_name: accountName, bank, save: canSave && save };
+    run(() => api(`/orders/${orderId}/refund-info`, { method: "POST", json }));
   }
 
   const header = (
@@ -89,46 +126,79 @@ export default function RefundBlock({
             <span className="muted">{t("คุณจะได้เงินคืน {0}", { 0: baht(refund.amount) })}</span>
             <span className="small muted">{t("ร้านต้องโอนคืนภายใน 24 ชม. หลังได้ข้อมูล")}</span>
           </div>
-          <h2 style={{ fontSize: 16 }}>{t("รับเงินคืนทางไหน")}</h2>
-          <div role="radiogroup" aria-label={t("ช่องทางรับเงินคืน")} className="stack" style={{ gap: 8 }}>
-            {(["promptpay", "bank"] as const).map((ch) => (
-              <label key={ch} className={`radio-card${channel === ch ? " on" : ""}`}>
-                <input type="radio" name="refund-channel" checked={channel === ch} onChange={() => setChannel(ch)} />
+          {useSaved && saved ? (
+            <>
+              <h2 style={{ fontSize: 16 }}>{t("รับเงินคืนทางไหน")}</h2>
+              <div className="radio-card on">
+                <Icon name="check" size={20} />
                 <span className="stack" style={{ gap: 0, flex: 1 }}>
-                  <span style={{ fontSize: 15 }}>{ch === "promptpay" ? t("พร้อมเพย์") : t("บัญชีธนาคาร")}</span>
-                  {ch === "promptpay" && <span className="small muted">{t("เบอร์โทรหรือเลขบัตรประชาชน")}</span>}
+                  <span style={{ fontSize: 15 }}>
+                    {saved.channel === "bank" ? `${t("บัญชีธนาคาร")} · ${t(saved.bank ?? "")}` : t("พร้อมเพย์")} {saved.account_hint}
+                  </span>
+                  <span className="small muted">{saved.account_name}</span>
+                  <span className="small muted">{t("บัญชีที่บันทึกไว้")}</span>
                 </span>
-              </label>
-            ))}
-          </div>
-          {channel === "bank" && (
-            <label className="field">
-              {t("ธนาคาร")}
-              <select className="input" value={bank} onChange={(e) => setBank(e.target.value)}>
-                {BANKS.map((b) => (
-                  <option key={b} value={b}>
-                    {t(b)}
-                  </option>
+              </div>
+              <button type="button" className="btn text-brand" style={{ alignSelf: "flex-start" }} onClick={() => setUseSaved(false)}>
+                {t("ใช้บัญชีอื่น")}
+              </button>
+            </>
+          ) : (
+            <>
+              <h2 style={{ fontSize: 16 }}>{t("รับเงินคืนทางไหน")}</h2>
+              <div role="radiogroup" aria-label={t("ช่องทางรับเงินคืน")} className="stack" style={{ gap: 8 }}>
+                {(["promptpay", "bank"] as const).map((ch) => (
+                  <label key={ch} className={`radio-card${channel === ch ? " on" : ""}`}>
+                    <input type="radio" name="refund-channel" checked={channel === ch} onChange={() => setChannel(ch)} />
+                    <span className="stack" style={{ gap: 0, flex: 1 }}>
+                      <span style={{ fontSize: 15 }}>{ch === "promptpay" ? t("พร้อมเพย์") : t("บัญชีธนาคาร")}</span>
+                      {ch === "promptpay" && <span className="small muted">{t("เบอร์โทรหรือเลขบัตรประชาชน")}</span>}
+                    </span>
+                  </label>
                 ))}
-              </select>
-            </label>
+              </div>
+              {channel === "bank" && (
+                <label className="field">
+                  {t("ธนาคาร")}
+                  <select className="input" value={bank} onChange={(e) => setBank(e.target.value)}>
+                    {BANKS.map((b) => (
+                      <option key={b} value={b}>
+                        {t(b)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="field">
+                {channel === "promptpay" ? t("เบอร์โทรหรือเลขบัตรที่ผูกพร้อมเพย์") : t("เลขบัญชี")}
+                <input
+                  className="input"
+                  required
+                  inputMode="numeric"
+                  placeholder={channel === "promptpay" ? "08x-xxx-xxxx" : undefined}
+                  value={accountNo}
+                  onChange={(e) => setAccountNo(e.target.value)}
+                />
+                <span className="small muted">{t("เข้ารหัสไว้ และลบเมื่อได้รับเงินแล้ว")}</span>
+              </label>
+              <label className="field">
+                {t("ชื่อบัญชี")}
+                <input className="input" required value={accountName} onChange={(e) => setAccountName(e.target.value)} placeholder={t("ชื่อ-นามสกุล ตามบัญชี")} />
+              </label>
+              {canSave && (
+                <label className="check">
+                  <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} />
+                  {saved ? t("บันทึกไว้ใช้ครั้งหน้า (แทนบัญชีเดิม)") : t("บันทึกไว้ใช้ครั้งหน้า")}
+                </label>
+              )}
+              {canSave && save && <span className="small muted">{t("เก็บแบบเข้ารหัสในบัญชีของคุณ ลบได้ที่หน้าบัญชี")}</span>}
+              {saved && (
+                <button type="button" className="btn text-brand" style={{ alignSelf: "flex-start" }} onClick={() => setUseSaved(true)}>
+                  {t("ใช้บัญชีที่บันทึกไว้ {0}", { 0: saved.account_hint ?? "" })}
+                </button>
+              )}
+            </>
           )}
-          <label className="field">
-            {channel === "promptpay" ? t("เบอร์โทรหรือเลขบัตรที่ผูกพร้อมเพย์") : t("เลขบัญชี")}
-            <input
-              className="input"
-              required
-              inputMode="numeric"
-              placeholder={channel === "promptpay" ? "08x-xxx-xxxx" : undefined}
-              value={accountNo}
-              onChange={(e) => setAccountNo(e.target.value)}
-            />
-            <span className="small muted">{t("เข้ารหัสไว้ และลบเมื่อได้รับเงินแล้ว")}</span>
-          </label>
-          <label className="field">
-            {t("ชื่อบัญชี")}
-            <input className="input" required value={accountName} onChange={(e) => setAccountName(e.target.value)} placeholder={t("ชื่อ-นามสกุล ตามบัญชี")} />
-          </label>
           <Note icon="lock">{t("ร้านเห็นข้อมูลนี้เฉพาะตอนโอนคืนออเดอร์นี้ และระบบลบทิ้งเมื่อปิดเรื่อง")}</Note>
           <ErrorBox message={error} />
         </form>

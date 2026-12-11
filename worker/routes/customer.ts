@@ -19,7 +19,8 @@ import { isShopOpen } from "../../shared/hours.ts";
 import { notify } from "../services/notify.ts";
 import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
 import { rateLimit } from "../services/ratelimit.ts";
-import { refreshRefund, refundForCustomer, closeRefund, type Refund } from "../services/refunds.ts";
+import { refreshRefund, refundForCustomer, closeRefund, loadSavedRefundAccount, saveRefundAccount, type Refund } from "../services/refunds.ts";
+import { parseRefundAccount, type RefundAccount } from "../lib/refund-account.ts";
 import { QUEUE_LAST, bumpQueue, orderQueue, queueCounts, shopQueueCount } from "../services/queue.ts";
 import { pickupSlots } from "../../shared/queue.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
@@ -661,20 +662,39 @@ customer.post("/orders/:id/refund-info", requireUser, async (c) => {
   const r = await customerRefund(c);
   if (!r) return c.json({ error: "ไม่พบเรื่องคืนเงิน" }, 404);
   if (r.status !== "awaiting_info" && r.status !== "awaiting_transfer") return c.json({ error: "แก้ข้อมูลไม่ได้แล้ว" }, 409);
-  const b = await c.req.json<{ channel?: string; account_no?: string; account_name?: string; bank?: string }>();
-  const channel = b.channel === "bank" ? "bank" : "promptpay";
-  const accountNo = (b.account_no ?? "").replace(/\D/g, "");
-  const accountName = (b.account_name ?? "").trim().slice(0, 80);
-  const bank = channel === "bank" ? (b.bank ?? "").trim().slice(0, 40) : null;
-  if (channel === "promptpay" && !/^(0\d{9}|\d{13})$/.test(accountNo)) return c.json({ error: "เบอร์หรือเลขบัตรพร้อมเพย์ไม่ถูกต้อง" }, 400);
-  if (channel === "bank" && (!bank || !/^\d{10,15}$/.test(accountNo))) return c.json({ error: "กรุณาเลือกธนาคารและใส่เลขบัญชีให้ถูกต้อง" }, 400);
-  if (!accountName) return c.json({ error: "กรุณาใส่ชื่อบัญชี" }, 400);
+  const b = await c.req
+    .json<{ channel?: string; account_no?: string; account_name?: string; bank?: string; use_saved?: boolean; save?: boolean }>()
+    .catch(() => ({}) as Record<string, never>);
+  const user = c.var.user!;
+  // บัญชีทดลองใช้ร่วมกันหลายคน: ไม่บันทึก/ไม่ใช้บัญชีที่บันทึกไว้
+  const canSave = !user.is_demo;
+  let account: RefundAccount;
+  if (b.use_saved === true) {
+    // ใช้บัญชีที่บันทึกไว้: คัดลอกค่าที่เข้ารหัสในเซิร์ฟเวอร์ เบราว์เซอร์ไม่เคยได้เลขเต็ม
+    const saved = canSave ? await loadSavedRefundAccount(c.env, user.id) : null;
+    if (!saved) return c.json({ error: "ไม่พบบัญชีที่บันทึกไว้ กรุณากรอกใหม่" }, 404);
+    account = saved;
+  } else {
+    const parsed = parseRefundAccount(b);
+    if (!parsed.ok) return c.json({ error: parsed.error }, 400);
+    account = parsed.account;
+    if (b.save === true && canSave) await saveRefundAccount(c.env, user.id, account);
+  }
   const t = now();
+  // สำเนาของเรื่องนี้แยกจากที่บันทึกไว้: ร้านเห็นเฉพาะตอนต้องโอน และลบเมื่อปิดเรื่อง (closeRefund)
   await c.env.DB.prepare(
     `UPDATE refunds SET status = 'awaiting_transfer', channel = ?, account_no = ?, account_name = ?, bank = ?,
      deadline_at = ?, updated_at = ? WHERE id = ?`
   )
-    .bind(channel, await seal(c.env, accountNo), await seal(c.env, accountName), await seal(c.env, bank), t + 24 * 3600, t, r.id)
+    .bind(
+      account.channel,
+      await seal(c.env, account.account_no),
+      await seal(c.env, account.account_name),
+      await seal(c.env, account.bank),
+      t + 24 * 3600,
+      t,
+      r.id
+    )
     .run();
   return c.json({ ok: true });
 });

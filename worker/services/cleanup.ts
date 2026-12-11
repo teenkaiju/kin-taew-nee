@@ -38,6 +38,9 @@ export async function encryptLegacy(env: Env, limit = 200) {
     ["refunds", "id", "account_no"],
     ["refunds", "id", "account_name"],
     ["refunds", "id", "bank"],
+    ["saved_refund_accounts", "user_id", "account_no"],
+    ["saved_refund_accounts", "user_id", "account_name"],
+    ["saved_refund_accounts", "user_id", "bank"],
   ];
   for (const [table, idCol, col] of cols) {
     const { results } = await env.DB.prepare(
