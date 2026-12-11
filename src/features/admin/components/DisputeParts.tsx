@@ -1,4 +1,5 @@
 import { api } from "@/lib/api.ts";
+import { ask as askDialog } from "./Ask.tsx";
 import { t, translated } from "@/lib/i18n.ts";
 import { slipCheckLine, type StoredSlipCheck } from "@/lib/slip-check.ts";
 
@@ -49,7 +50,8 @@ export async function loadDisputes(status: "open" | "closed") {
 
 /** ตัดสินเรื่อง (ถามยืนยันก่อน) · คืน true เมื่อสำเร็จ */
 export async function resolveDispute(id: string, outcome: "ok" | "fake" | "unclear", note: string, ask: string) {
-  if (!confirm(ask)) return false;
+  const r = await askDialog({ title: ask, body: note ? t("บันทึก: {0}", { 0: note }) : undefined, ok: t("ยืนยันการตัดสิน"), danger: outcome === "fake" });
+  if (!r) return false;
   await api(`/admin/disputes/${id}/resolve`, { method: "POST", json: { outcome, note } });
   return true;
 }

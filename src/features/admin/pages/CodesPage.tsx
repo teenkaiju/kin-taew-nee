@@ -3,6 +3,7 @@ import { api } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { locale, t, translated } from "@/lib/i18n.ts";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
+import { ask } from "../components/Ask.tsx";
 
 type Status = "active" | "abnormal" | "off" | "expired" | "used_up" | "scheduled" | "suspended";
 type Code = {
@@ -57,8 +58,15 @@ export default function CodesPage() {
   }, [load]);
 
   async function suspend(c: Code) {
-    const reason = prompt(t("เหตุผลที่ระงับโค้ด {0} (ร้านจะเห็นข้อความนี้)", { 0: c.code }), c.abnormal_accounts ? t("พบการใช้ผิดปกติจากบัญชีที่เพิ่งสมัคร") : "");
-    if (reason === null) return;
+    const r = await ask({
+      title: t("ระงับโค้ด {0}?", { 0: c.code }),
+      body: t("ลูกค้าใช้โค้ดนี้ไม่ได้ทันที ร้านเปิดเองไม่ได้จนกว่าคุณยกเลิกการระงับ"),
+      reason: { label: t("เหตุผล (ร้านจะเห็นข้อความนี้)"), value: c.abnormal_accounts ? t("พบการใช้ผิดปกติจากบัญชีที่เพิ่งสมัคร") : "" },
+      ok: t("ระงับโค้ด"),
+      danger: true,
+    });
+    if (!r) return;
+    const reason = r.reason;
     try {
       await api(`/admin/discount-codes/${c.id}/suspend`, { method: "POST", json: { reason } });
       load();
@@ -67,7 +75,7 @@ export default function CodesPage() {
     }
   }
   async function unsuspend(c: Code) {
-    if (!confirm(t("ยกเลิกการระงับโค้ด {0}? ร้านจะเปิดโค้ดเองได้อีกครั้ง", { 0: c.code }))) return;
+    if (!(await ask({ title: t("ยกเลิกการระงับโค้ด {0}?", { 0: c.code }), body: t("ร้านจะเปิดโค้ดเองได้อีกครั้ง"), ok: t("ยกเลิกการระงับ") }))) return;
     try {
       await api(`/admin/discount-codes/${c.id}/unsuspend`, { method: "POST" });
       load();

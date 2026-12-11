@@ -27,7 +27,7 @@ export function span(sec: number): string {
 
 const LAUNCH: Record<LaunchItem["key"], [label: string, missing: string, done: string, href?: string]> = {
   google: ["Google login", "ยังไม่ได้ตั้ง · ผู้ใช้จริงยังเข้าสู่ระบบไม่ได้ (ตั้งใน Google Cloud + Cloudflare ดู RUNBOOK)", "ตั้งแล้ว"],
-  payout: ["พร้อมเพย์รับเงินค่า Token", "ยังไม่ได้ตั้ง · ร้านเติม Token ไม่ได้", "ตั้งแล้ว", "/admin/billing"],
+  payout: ["พร้อมเพย์รับเงินค่า Token", "ยังไม่ได้ตั้ง · ร้านเติม Token ไม่ได้", "ตั้งแล้ว", "/admin/settings"],
   push: ["ระบบแจ้งเตือน (Push)", "ยังไม่ได้ตั้งกุญแจ VAPID · แจ้งเตือนบนมือถือใช้ไม่ได้", "พร้อมใช้"],
   dev_login: ["ปิดล็อกอินทดสอบ", "ยังเปิดอยู่ · ปิด (DEV_LOGIN=false) หลังตั้ง Google login แล้ว", "ปิดแล้ว"],
   shop: ["มีร้านที่อนุมัติแล้ว", "ยังไม่มีร้านจริงที่อนุมัติ", "{n} ร้าน"],
@@ -87,7 +87,7 @@ export function TodoCard({ todo, now }: { todo: Todo; now: number }) {
     { label: t('ร้านกด "ไม่ได้รับเงิน"'), n: payment, sub: "", href: "/admin/disputes?tab=payment", go: t("ตรวจ"), hot: true, always: true },
     { label: t('ลูกค้ากด "ยังไม่ได้รับเงินคืน"'), n: todo.disputes_refund ?? 0, sub: "", href: "/admin/disputes?tab=refund", go: t("ดู"), always: true },
     { label: t("ร้านคืนเงินเกิน 24 ชม."), n: todo.refunds_overdue, sub: "", href: "/admin/disputes?tab=overdue", go: t("ดู"), hot: true, always: true },
-    { label: t("สลิปเติม Token รอตรวจ"), n: todo.topups_pending, sub: "", href: "/admin/billing", go: t("ตรวจ") },
+    { label: t("สลิปเติม Token รอตรวจ"), n: todo.topups_pending, sub: "", href: "/admin/topups", go: t("ตรวจ") },
     { label: t("แบนเนอร์รอตรวจ"), n: todo.banners_pending, sub: "", href: "/admin/banners", go: t("ตรวจ") },
     { label: t("ซัพพอร์ตที่ยังไม่ตอบ"), n: todo.support_unread, sub: "", href: "/admin/support", go: t("ตอบ") },
   ].filter((r) => r.always || r.n > 0);
