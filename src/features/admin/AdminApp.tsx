@@ -121,6 +121,7 @@ export default function AdminApp({ path }: { path: string }) {
         ["/admin/alerts", t("การแจ้งเตือน")],
       ]}
       path={help ? "/admin/support" : path}
+      lang
     >
       {help ? (
         <HelpPage shopId={help.id} />
