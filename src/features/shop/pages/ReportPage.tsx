@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, baht, METHOD_TH } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { getLang, t, locale } from "@/lib/i18n.ts";
+import { useNarrow } from "@/lib/use-narrow.ts";
 
 type Report = {
   today: string;
@@ -18,6 +19,8 @@ export default function ReportPage() {
   const [r, setR] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<"day" | "month">("day");
+  const [period, setPeriod] = useState<"today" | "week" | "month">("today");
+  const narrow = useNarrow();
   useEffect(() => {
     api<Report>("/shop/report")
       .then(setR)
@@ -45,10 +48,96 @@ export default function ReportPage() {
       ? new Date(`${l}T00:00:00Z`).toLocaleDateString(loc, { day: "numeric", month: "short", timeZone: "UTC" })
       : new Date(`${l}-01T00:00:00Z`).toLocaleDateString(loc, { month: "short", year: "2-digit", timeZone: "UTC" });
 
+  const lists = (
+    <div className="grid shop-report-lists">
+      <section className="card stack">
+        <h2>{t("เมนูขายดีเดือนนี้")}</h2>
+        {r.top_items.length === 0 && <span className="small muted">{t("ยังไม่มีข้อมูล")}</span>}
+        {r.top_items.map((i, n) => (
+          <div key={i.name} className="row between shop-line">
+            <span>
+              {n + 1}. {i.name}
+            </span>
+            <span className="muted">
+              {t("{n} จาน", { n: i.qty })} · {baht(i.revenue)}
+            </span>
+          </div>
+        ))}
+      </section>
+      <section className="card stack">
+        <h2>{t("วิธีรับอาหาร (เดือนนี้)")}</h2>
+        {r.methods.length === 0 && <span className="small muted">{t("ยังไม่มีข้อมูล")}</span>}
+        {r.methods.map((m) => (
+          <div key={m.method} className="row between shop-line">
+            <span>{t(METHOD_TH[m.method] ?? m.method)}</span>
+            <span className="muted">{t("{n} ออเดอร์", { n: m.orders })}</span>
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+
+  if (narrow) {
+    const week = days.slice(-7);
+    const pick = period === "today" ? [todayRow] : period === "week" ? week : null;
+    const sum = pick ? pick.reduce((a, x) => ({ orders: a.orders + x.orders, revenue: a.revenue + x.revenue }), { orders: 0, revenue: 0 }) : monthRow;
+    const wmax = Math.max(1, ...week.map((x) => x.revenue));
+    return (
+      <div className="stack shop-report" style={{ gap: 12 }}>
+        <h1 style={{ fontSize: 22 }}>{t("รายงานยอดขาย")}</h1>
+        <div className="chips" role="group" aria-label={t("ช่วงเวลา")}>
+          {(
+            [
+              ["today", "วันนี้"],
+              ["week", "7 วัน"],
+              ["month", "เดือนนี้"],
+            ] as const
+          ).map(([k, l]) => (
+            <button key={k} className={`chip${period === k ? " on" : ""}`} aria-pressed={period === k} onClick={() => setPeriod(k)}>
+              {t(l)}
+            </button>
+          ))}
+        </div>
+        <div className="shop-mstats">
+          <div className="tint">
+            <div className="lbl">{t("ยอดขาย")}</div>
+            <div className="v">{baht(sum.revenue)}</div>
+          </div>
+          <div>
+            <div className="lbl">{t("ออเดอร์")}</div>
+            <div className="v">{sum.orders}</div>
+          </div>
+          <div>
+            <div className="lbl">{t("เฉลี่ยต่อออเดอร์")}</div>
+            <div className="v">{sum.orders ? baht(Math.round(sum.revenue / sum.orders)) : "–"}</div>
+          </div>
+          <div>
+            <div className="lbl">{t("ยกเลิก/ปฏิเสธ (เดือนนี้)")}</div>
+            <div className="v">{r.rejected_this_month}</div>
+          </div>
+        </div>
+        <h2 className="shop-h2">{t("ยอดรายวัน 7 วันล่าสุด")}</h2>
+        <div className="shop-week" role="img" aria-label={t("กราฟยอดขายรายวัน 7 วันล่าสุด")}>
+          {week.map((x, i) => (
+            <div key={x.label} title={`${baht(x.revenue)} · ${t("{n} ออเดอร์", { n: x.orders })}`}>
+              <span className={`bar${i === week.length - 1 ? " now" : ""}`} style={{ height: `${Math.max(2, (x.revenue / wmax) * 100)}%` }} />
+              <span className="d">{new Date(`${x.label}T00:00:00Z`).toLocaleDateString(loc, { weekday: "short", timeZone: "UTC" })}</span>
+            </div>
+          ))}
+        </div>
+        <span className="small muted">{t("นับเฉพาะออเดอร์สำเร็จ · เวลาไทย")}</span>
+        {lists}
+      </div>
+    );
+  }
+
   return (
-    <div className="stack" style={{ gap: 16, maxWidth: 900 }}>
-      <h1 style={{ fontSize: 26 }}>{t("รายงานยอดขาย")}</h1>
-      <div className="stat-row">
+    <div className="stack shop-report" style={{ gap: 16 }}>
+      <div className="row between wrap shop-head">
+        <h1 style={{ fontSize: 26 }}>{t("รายงานยอดขาย")}</h1>
+        <span className="small muted">{t("นับเฉพาะออเดอร์สำเร็จ · เวลาไทย")}</span>
+      </div>
+      <div className="stat-row shop-rstats">
         <div className="stat">
           <div className="small muted">{t("วันนี้")}</div>
           <div className="v price">{baht(todayRow.revenue)}</div>
@@ -126,32 +215,7 @@ export default function ReportPage() {
         )}
       </section>
 
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))" }}>
-        <section className="card stack">
-          <h2>{t("เมนูขายดีเดือนนี้")}</h2>
-          {r.top_items.length === 0 && <span className="small muted">{t("ยังไม่มีข้อมูล")}</span>}
-          {r.top_items.map((i, n) => (
-            <div key={i.name} className="row between small">
-              <span>
-                {n + 1}. {i.name}
-              </span>
-              <span className="muted">
-                {t("{n} จาน", { n: i.qty })} · {baht(i.revenue)}
-              </span>
-            </div>
-          ))}
-        </section>
-        <section className="card stack">
-          <h2>{t("วิธีรับอาหาร (เดือนนี้)")}</h2>
-          {r.methods.length === 0 && <span className="small muted">{t("ยังไม่มีข้อมูล")}</span>}
-          {r.methods.map((m) => (
-            <div key={m.method} className="row between small">
-              <span>{t(METHOD_TH[m.method] ?? m.method)}</span>
-              <span className="muted">{t("{n} ออเดอร์", { n: m.orders })}</span>
-            </div>
-          ))}
-        </section>
-      </div>
+      {lists}
     </div>
   );
 }

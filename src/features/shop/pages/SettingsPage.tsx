@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { CUISINES } from "@shared/menu.ts";
 import { api, baht, upload } from "@/lib/api.ts";
 import { compressImage } from "@/lib/image.ts";
 import { DeliveryRadiusMap, MapPicker } from "@/components/MapPicker.tsx";
-import { ImageTips, useImageCrop } from "@/components/ImageCrop.tsx";
+import { IMAGE_SPECS, ImageTips, useImageCrop } from "@/components/ImageCrop.tsx";
+import { PushCard } from "@/components/PushCard.tsx";
+import { InfoIcon } from "@/features/shop/icons.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
 import { HoursEditor } from "@/features/shop/components/HoursEditor.tsx";
 import { PayShopSettings } from "@/features/shop/components/PayShopSettings.tsx";
@@ -71,6 +73,7 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
   }
   const crop = useImageCrop("shop", pickPhoto);
   const [busy, setBusy] = useState(false);
+  const [editPP, setEditPP] = useState(false);
 
   const config = {
     min_order: toSatang(minOrder || "0"),
@@ -135,10 +138,24 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
     </label>
   );
 
+  const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const maskPP = (v: string) => (v ? `xxx-xxx-${v.replace(/\D/g, "").slice(-4)}` : t("ยังไม่ได้ตั้ง"));
+  const maxKm = sortedTiers.length ? sortedTiers[sortedTiers.length - 1].up_to_km : 0;
+  const sw = (checked: boolean, onChange: (v: boolean) => void, label: string, sub?: ReactNode) => (
+    <label className="shop-switch">
+      <span className="txt">
+        <span className="lbl">{label}</span>
+        {sub ? <span className="small muted">{sub}</span> : null}
+      </span>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="sw" aria-hidden="true" />
+    </label>
+  );
+
   return (
-    <div className="stack" style={{ gap: 16 }}>
-      <div className="row between wrap">
-        <h1 style={{ fontSize: 26 }}>{t("ตั้งค่าร้าน วิธีรับ ค่าส่ง")}</h1>
+    <div className="stack shop-settings" style={{ gap: 16 }}>
+      <div className="row between wrap shop-head">
+        <h1 style={{ fontSize: 26 }}>{t("ตั้งค่าร้าน")}</h1>
         <button className="btn primary" onClick={save} disabled={busy}>
           {busy ? t("กำลังบันทึก…") : t("บันทึก")}
         </button>
@@ -149,14 +166,115 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
           {t("บันทึกแล้ว")}
         </div>
       )}
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
+      <div className="grid shop-settings-grid">
         <div className="stack" style={{ gap: 16 }}>
-          <section className="card stack">
+          {help ? (
+            <section className="card stack">
+              <h2>{t("ข้อมูลร้าน")}</h2>
+              {field("description", t("ขายอะไร"))}
+              <div className="notice">{t("พร้อมเพย์ สลิป และยอดเงินของร้านถูกล็อก ทีมงานไม่เห็นและแก้ไม่ได้ แม้อยู่ในโหมดช่วยแก้")}</div>
+            </section>
+          ) : (
+            <section className="card stack">
+              <h2>{t("ข้อมูลร้าน")}</h2>
+              {field("name", t("ชื่อร้าน"))}
+              <label className="field">
+                {t("หมวดอาหาร (ใช้กรองในหน้าแรก)")}
+                <select className="input" value={info.cuisine} onChange={(e) => setInfo({ ...info, cuisine: e.target.value })}>
+                  <option value="">{t("ไม่ระบุ")}</option>
+                  {CUISINES.map((c) => (
+                    <option key={c} value={c}>
+                      {t(c)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {field("description", t("ขายอะไร"))}
+              <label className="field">
+                {t("เบอร์โทรร้าน")}
+                <input className="input" type="tel" value={info.phone} onChange={(e) => setInfo({ ...info, phone: e.target.value })} />
+                <span className="small muted">{t("ลูกค้าเห็นเมื่อเลือกร้านส่ง")}</span>
+              </label>
+              <label className="field">
+                {t("เวลาทำโดยประมาณ (นาที)")}
+                <input className="input" type="number" min={1} value={info.prep_minutes} onChange={(e) => setInfo({ ...info, prep_minutes: e.target.value })} />
+                <span className="small muted">{t("ตัวจับเวลาในออเดอร์เป็นสีแดงเมื่อเกินนี้")}</span>
+              </label>
+              <div className="row wrap" style={{ gap: 10 }}>
+                <button type="button" className="btn" onClick={() => go("shop-photo")}>
+                  {t("รูปหน้าร้าน")}
+                </button>
+                <button type="button" className="btn" onClick={() => go("shop-hours")}>
+                  {t("เวลาเปิด-ปิด")}
+                </button>
+              </div>
+            </section>
+          )}
+          {!help && (
+            <section className="card stack">
+              <h2>{t("รับเงินพร้อมเพย์")}</h2>
+              {editPP ? (
+                <>
+                  {field("promptpay_id", t("พร้อมเพย์รับเงิน"), { inputMode: "numeric" })}
+                  {field("promptpay_name", t("ชื่อบัญชีพร้อมเพย์"))}
+                  <span className="small muted">{t("กดบันทึกด้านบนเพื่อใช้เลขใหม่")}</span>
+                </>
+              ) : (
+                <>
+                  <div className="shop-kv">
+                    <span className="small muted">{t("พร้อมเพย์")}</span>
+                    <span>{maskPP(shop.promptpay_id)}</span>
+                  </div>
+                  <div className="shop-kv">
+                    <span className="small muted">{t("ชื่อบัญชี")}</span>
+                    <span>{shop.promptpay_name || "—"}</span>
+                  </div>
+                </>
+              )}
+              <div className="shop-info-box">
+                <InfoIcon />
+                <span>{t("เข้ารหัสไว้ แอดมินและพนักงานไม่เห็น")}</span>
+              </div>
+              {!editPP && (
+                <div>
+                  <button type="button" className="btn" onClick={() => setEditPP(true)}>
+                    {t("เปลี่ยนพร้อมเพย์")}
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+          {!help && <PayShopSettings shop={shop} onSaved={onSaved} />}
+          {!help && (
+            <section className="card stack">
+              <h2>{t("วิธีรับ")}</h2>
+              <div className="shop-switches">
+                {sw(methods.accept_pickup, (v) => setMethods({ ...methods, accept_pickup: v }), t("รับที่ร้าน"), t("ลูกค้าบอกรหัสรับ"))}
+                {sw(
+                  methods.accept_delivery,
+                  (v) => setMethods({ ...methods, accept_delivery: v }),
+                  t("ร้านส่งเอง"),
+                  <button type="button" className="link-btn" onClick={(e) => (e.preventDefault(), go("shop-delivery"))}>
+                    {maxKm ? t("ส่งไกลสุด {0} กม. · ตั้งพื้นที่และค่าส่ง", { 0: maxKm }) : t("ตั้งพื้นที่และค่าส่ง")}
+                  </button>
+                )}
+                {sw(methods.accept_dinein, (v) => setMethods({ ...methods, accept_dinein: v }), t("กินที่ร้าน"), methods.accept_dinein ? null : t("ปิดอยู่"))}
+              </div>
+            </section>
+          )}
+          {!help && (
+            <section className="card stack">
+              <h2>{t("การแจ้งเตือนออเดอร์ใหม่")}</h2>
+              <PushCard purpose={t("แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่")} />
+              <span className="small muted">{t("หน้าออเดอร์ส่งเสียงเมื่อมีออเดอร์ใหม่ (กดเปิดเสียงครั้งแรกที่หน้าออเดอร์)")}</span>
+            </section>
+          )}
+          <section className="card stack" id="shop-photo">
             <h2 className="row" style={{ gap: 8 }}>
               {t("รูปหน้าร้าน")} <ImageTips kind="shop" />
             </h2>
             {crop.dialog}
-            <div className="cover" style={{ borderRadius: 12, aspectRatio: "16 / 9", height: "auto" }}>
+            <div className="cover" style={{ borderRadius: 10, aspectRatio: "16 / 9", height: "auto" }}>
               {photo ? (
                 <img src={photo} alt={t("รูปหน้าร้าน")} />
               ) : (
@@ -179,40 +297,28 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
               />
             </label>
             <span className="small muted">{t("เลือกรูปแล้วปรับกรอบ 16:9 ได้ก่อนบันทึก · ลูกค้าเห็นในหน้าแรกและหน้าเมนู")}</span>
+            <h2 style={{ paddingTop: 8 }}>{t("ขนาดรูปที่ใช้ในแอป")}</h2>
+            <div className="shop-sizes">
+              {Object.values(IMAGE_SPECS).map((x) => (
+                <Fragment key={x.label}>
+                  <span>{t(x.label)}</span>
+                  <span>
+                    {x.ratio} · {x.w} × {x.h}
+                  </span>
+                </Fragment>
+              ))}
+            </div>
           </section>
-          {help ? (
-            <section className="card stack">
-              <h2>{t("ข้อมูลร้าน")}</h2>
-              {field("description", t("ขายอะไร"))}
-              <span className="small muted">{t("ตำแหน่งร้าน (ใช้คิดระยะส่งและปุ่มนำทาง)")}</span>
-              <MapPicker value={pin} onChange={setPin} height={220} />
-              <div className="notice">{t("พร้อมเพย์ สลิป และยอดเงินของร้านถูกล็อก ทีมงานไม่เห็นและแก้ไม่ได้ แม้อยู่ในโหมดช่วยแก้")}</div>
-            </section>
-          ) : (
-            <section className="card stack">
-              <h2>{t("ข้อมูลร้าน")}</h2>
-              {field("name", t("ชื่อร้าน"))}
-              <label className="field">
-                {t("หมวดอาหาร (ใช้กรองในหน้าแรก)")}
-                <select className="input" value={info.cuisine} onChange={(e) => setInfo({ ...info, cuisine: e.target.value })}>
-                  <option value="">{t("ไม่ระบุ")}</option>
-                  {CUISINES.map((c) => (
-                    <option key={c} value={c}>
-                      {t(c)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {field("description", t("ขายอะไร"))}
-              {field("phone", t("เบอร์โทรร้าน"), { type: "tel" })}
-              {field("promptpay_id", t("พร้อมเพย์รับเงิน"), { inputMode: "numeric" })}
-              {field("promptpay_name", t("ชื่อบัญชีพร้อมเพย์"))}
-              {field("prep_minutes", t("เวลาทำโดยประมาณ (นาที)"), { type: "number", min: 1 })}
-              <span className="small muted">{t("ตำแหน่งร้าน (ใช้คิดระยะส่งและปุ่มนำทาง)")}</span>
-              <MapPicker value={pin} onChange={setPin} height={220} />
-            </section>
-          )}
-          <HoursEditor value={hours} onChange={setHours} />
+        </div>
+        <div className="stack" style={{ gap: 16 }}>
+          <div id="shop-hours">
+            <HoursEditor value={hours} onChange={setHours} />
+          </div>
+          <section className="card stack">
+            <h2>{t("ตำแหน่งร้าน")}</h2>
+            <span className="small muted">{t("ใช้คิดระยะส่งและปุ่มนำทาง (ปุ่มนำทางของลูกค้าเปิด Google Maps)")}</span>
+            <MapPicker value={pin} onChange={setPin} height={220} />
+          </section>
           {!help && (
             <section className="card stack">
               <h2>{t("คิวและนัดเวลารับ")}</h2>
@@ -233,26 +339,7 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
               <span className="small muted">{t("ใช้กับรับที่ร้านเท่านั้น · ลูกค้านัดได้เฉพาะวันนี้ในเวลาเปิดร้าน")}</span>
             </section>
           )}
-          {!help && (
-            <section className="card stack" style={{ gap: 2 }}>
-              <h2 style={{ marginBottom: 6 }}>{t("เปิดรับแบบไหนบ้าง")}</h2>
-              {(
-                [
-                  ["accept_pickup", t("รับที่ร้าน")],
-                  ["accept_delivery", t("ร้านส่ง")],
-                  ["accept_dinein", t("กินที่ร้าน")],
-                ] as const
-              ).map(([k, label]) => (
-                <label key={k} className="check">
-                  <input type="checkbox" checked={methods[k]} onChange={(e) => setMethods({ ...methods, [k]: e.target.checked })} />
-                  {label}
-                </label>
-              ))}
-            </section>
-          )}
-          {!help && <PayShopSettings shop={shop} onSaved={onSaved} />}
-        </div>
-        <div className="stack" style={{ gap: 16 }}>
+          <span id="shop-delivery" />
           <section className="card stack">
             <h2>{t("ค่าส่งตามระยะ")}</h2>
             {tiers.map((tier, i) => (

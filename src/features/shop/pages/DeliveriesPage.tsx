@@ -6,6 +6,55 @@ import { MapView } from "@/components/MapPicker.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { ChatPanel } from "@/components/ChatPanel.tsx";
 import { t } from "@/lib/i18n.ts";
+import { ChatIcon } from "@/features/shop/icons.tsx";
+
+const PinIcon = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z" />
+    <circle cx="12" cy="9" r="2.5" />
+  </svg>
+);
+const MapIcon = () => (
+  <svg
+    width="20"
+    height="20"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z" />
+    <path d="M9 4v14M15 6v14" />
+  </svg>
+);
+const NavIcon = () => (
+  <svg
+    width="20"
+    height="20"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="m3 11 18-8-8 18-2-8-8-2z" />
+  </svg>
+);
 
 type Job = {
   id: string;
@@ -63,7 +112,7 @@ export default function DeliveriesPage() {
   const done = (jobs ?? []).filter((j) => j.status !== "preparing" && j.status !== "delivering");
 
   return (
-    <div className="stack" style={{ gap: 12, maxWidth: 640 }}>
+    <div className="stack shop-jobs" style={{ gap: 10, maxWidth: 640 }}>
       <h1 style={{ fontSize: 26 }}>{t("งานส่งของฉัน")}</h1>
       <ErrorBox message={error} />
       <PushCard purpose={t("แจ้งเมื่อร้านมอบงานส่งใหม่ให้คุณ")} compact />
@@ -72,52 +121,66 @@ export default function DeliveriesPage() {
       {active.map((j) => {
         const point = j.delivery_lat != null && j.delivery_lng != null ? { lat: j.delivery_lat, lng: j.delivery_lng } : null;
         return (
-          <article key={j.id} className="card stack" style={{ gap: 8 }} aria-label={t("ออเดอร์ #{0}", { 0: j.code })}>
+          <article key={j.id} className="shop-job" aria-label={t("ออเดอร์ #{0}", { 0: j.code })}>
             <div className="row between">
-              <strong>#{j.code}</strong>
-              <span className={`badge ${j.status === "delivering" ? "brand" : "warn"}`}>{j.status === "delivering" ? t("กำลังส่ง") : t("รอออกไปส่ง")}</span>
+              <strong style={{ fontSize: 16 }}>#{j.code}</strong>
+              <span className={`shop-st ${j.status === "delivering" ? "blue" : "ok"}`}>{j.status === "delivering" ? t("กำลังส่ง") : t("รอออกไปส่ง")}</span>
             </div>
-            <ul className="order-items">
-              {j.items.map((i, n) => (
-                <li key={n}>
-                  <b>{i.name}</b>
-                  {i.options_text ? ` ${i.options_text}` : ""} x{i.qty}
-                </li>
-              ))}
-            </ul>
-            <div className="small">
-              {j.distance_m != null && <b>{t("{0} กม.", { 0: (j.distance_m / 1000).toFixed(1) })}</b>}
-              {j.delivery_note ? ` · ${j.delivery_note}` : ""}
-            </div>
-            <div className="row between small">
-              <span>
-                {j.customer_name} · {j.paid ? t("จ่ายแล้ว {0}", { 0: baht(j.total) }) : t("ยังไม่จ่าย {0}", { 0: baht(j.total) })}
-              </span>
-              <button className="btn sm" onClick={() => setChatFor(chatFor === j.id ? null : j.id)} aria-expanded={chatFor === j.id}>
-                {chatFor === j.id ? t("ปิดแชต") : t("แชตกับลูกค้า")}
-              </button>
-            </div>
-            {chatFor === j.id && <ChatPanel orderId={j.id} peerName={j.customer_name} />}
-            {point && (
-              <div className="row wrap">
-                <button className="btn sm" onClick={() => setMapFor(mapFor === j.id ? null : j.id)} aria-expanded={mapFor === j.id}>
-                  {mapFor === j.id ? t("ซ่อนแผนที่") : t("ดูแผนที่")}
-                </button>
-                <a className="btn sm" href={directions(point.lat, point.lng)} target="_blank" rel="noopener noreferrer">
-                  {t("นำทาง")}
-                </a>
+            <span className="items">{j.items.map((i) => `${i.name}${i.options_text ? ` ${i.options_text}` : ""} x${i.qty}`).join(", ")}</span>
+            {(j.distance_m != null || j.delivery_note) && (
+              <div className="shop-job-note">
+                <PinIcon />
+                <span>
+                  {j.distance_m != null && <b>{t("{0} กม.", { 0: (j.distance_m / 1000).toFixed(1) })}</b>}
+                  {j.delivery_note ? ` · ${j.delivery_note}` : ""}
+                </span>
               </div>
             )}
+            <span className="small muted">
+              {j.customer_name} · {j.paid ? t("จ่ายแล้ว {0}", { 0: baht(j.total) }) : t("ยังไม่จ่าย {0}", { 0: baht(j.total) })}
+            </span>
+            {chatFor === j.id && <ChatPanel orderId={j.id} peerName={j.customer_name} />}
             {point && mapFor === j.id && <MapView point={point} height={200} label={t("แผนที่จุดส่ง")} />}
-            {j.status === "preparing" ? (
-              <button className="btn primary block" disabled={busy === j.id} onClick={() => step(j, "out")}>
-                {t("ออกไปส่ง")}
+            <div className="row" style={{ gap: 8 }}>
+              {j.status === "preparing" ? (
+                <button className="btn primary spacer" disabled={busy === j.id} onClick={() => step(j, "out")}>
+                  {t("ออกไปส่ง")}
+                </button>
+              ) : (
+                <button className="btn primary spacer" disabled={busy === j.id} onClick={() => step(j, "done")}>
+                  {t("ส่งถึงแล้ว")}
+                </button>
+              )}
+              <button
+                className="btn shop-sq"
+                onClick={() => setChatFor(chatFor === j.id ? null : j.id)}
+                aria-expanded={chatFor === j.id}
+                aria-label={chatFor === j.id ? t("ปิดแชต") : t("แชตกับลูกค้า")}
+              >
+                <ChatIcon />
               </button>
-            ) : (
-              <button className="btn primary block" disabled={busy === j.id} onClick={() => step(j, "done")}>
-                {t("ส่งถึงแล้ว")}
-              </button>
-            )}
+              {point && (
+                <>
+                  <button
+                    className="btn shop-sq"
+                    onClick={() => setMapFor(mapFor === j.id ? null : j.id)}
+                    aria-expanded={mapFor === j.id}
+                    aria-label={mapFor === j.id ? t("ซ่อนแผนที่") : t("ดูแผนที่")}
+                  >
+                    <MapIcon />
+                  </button>
+                  <a
+                    className="btn shop-sq"
+                    href={directions(point.lat, point.lng)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={t("นำทางด้วย Google Maps")}
+                  >
+                    <NavIcon />
+                  </a>
+                </>
+              )}
+            </div>
           </article>
         );
       })}
@@ -129,7 +192,7 @@ export default function DeliveriesPage() {
               <span>
                 #{j.code} · {j.customer_name}
               </span>
-              <span className="badge ok">{STATUS_TH[j.status]}</span>
+              <span className="shop-st ok">{STATUS_TH[j.status]}</span>
             </div>
           ))}
         </section>

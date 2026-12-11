@@ -76,34 +76,34 @@ export default function RefundsPage() {
   const rest = (list ?? []).filter((r) => r.status !== "awaiting_transfer");
 
   return (
-    <div className="stack" style={{ gap: 16 }}>
+    <div className="stack shop-refund" style={{ gap: 16 }}>
       <h1 style={{ fontSize: 26 }}>{t("คืนเงินลูกค้า")}</h1>
       <ErrorBox message={error} />
       <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
       {!list && <Loading />}
       {active.map((r) => (
-        <section key={r.id} className="card stack" style={{ border: "2px solid var(--brand)" }}>
+        <section key={r.id} className="card stack shop-refund-now">
           <div className="row between wrap">
             <strong style={{ fontSize: 17 }}>
               #{r.code} {t("· ต้องโอนคืน")} {baht(r.amount)}
             </strong>
-            <span className="badge warn">{left(r.deadline_at)}</span>
+            <span className="shop-deadline">{left(r.deadline_at)}</span>
           </div>
           <span className="small">
             {t("เหตุผล:")} {r.reason}
           </span>
-          <div className="grid card soft" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
+          <div className="grid shop-refund-acct">
             <div>
               <div className="small muted">{t("ช่องทาง")}</div>
-              {r.channel === "bank" ? t("บัญชี {0}", { 0: r.bank }) : t("พร้อมเพย์")}
+              <div className="v">{r.channel === "bank" ? t("บัญชี {0}", { 0: r.bank }) : t("พร้อมเพย์")}</div>
             </div>
             <div>
               <div className="small muted">{r.channel === "bank" ? t("เลขบัญชี") : t("เบอร์/เลขพร้อมเพย์")}</div>
-              <strong>{r.account_no}</strong>
+              <div className="v">{r.account_no}</div>
             </div>
             <div>
               <div className="small muted">{t("ชื่อบัญชี")}</div>
-              {r.account_name}
+              <div className="v">{r.account_name}</div>
             </div>
           </div>
           <span className="small muted">{t("ข้อมูลนี้จะถูกลบเมื่อลูกค้ายืนยันว่าได้รับเงินแล้ว")}</span>
@@ -119,7 +119,7 @@ export default function RefundsPage() {
               {busy === r.id ? t("กำลังส่ง…") : t("แนบสลิปโอนคืน")}
             </button>
             <button className="btn" onClick={() => navigator.clipboard?.writeText(r.account_no ?? "")}>
-              {t("คัดลอกเลข")}
+              {r.channel === "bank" ? t("คัดลอกเลขบัญชี") : t("คัดลอกเบอร์พร้อมเพย์")}
             </button>
           </div>
         </section>
@@ -135,8 +135,8 @@ export default function RefundsPage() {
                 <DisputeConsent orderId={r.order_id} />
               </div>
             ))}
-          <h2>{t("รายการอื่น")}</h2>
-          <div className="scroll-x">
+          <h2 className="shop-h2">{t("รายการอื่น")}</h2>
+          <div className="shop-table">
             <table className="tbl" style={{ minWidth: 520 }}>
               <thead>
                 <tr>
@@ -153,9 +153,7 @@ export default function RefundsPage() {
                     <td>{baht(r.amount)}</td>
                     <td className="muted">{r.reason}</td>
                     <td>
-                      <span className={`badge ${STATUS[r.status][1]}`} style={STATUS[r.status][1] ? undefined : { background: "var(--line-soft)" }}>
-                        {STATUS[r.status][0]}
-                      </span>
+                      <span className={`shop-st ${STATUS[r.status][1] || "gray"}`}>{STATUS[r.status][0]}</span>
                     </td>
                   </tr>
                 ))}

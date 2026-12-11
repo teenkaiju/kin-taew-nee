@@ -21,8 +21,10 @@ import PromosPage from "./pages/PromosPage.tsx";
 import SupportPage from "./pages/SupportPage.tsx";
 import StaffPage from "./pages/StaffPage.tsx";
 import JoinPage from "./pages/JoinPage.tsx";
+import PendingPage from "./pages/PendingPage.tsx";
 import DeliveriesPage from "./pages/DeliveriesPage.tsx";
 import { SoldOutQuick } from "./components/SoldOutQuick.tsx";
+import { ShopLayout } from "./ShopLayout.tsx";
 import { ShopChoose, ShopLogin } from "@/features/auth/ShopEntry.tsx";
 import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { t } from "@/lib/i18n.ts";
@@ -53,6 +55,7 @@ export type MyShop = {
   manual_open: number;
   hours: Hours;
   closed_until: number;
+  created_at?: number;
   rating: number | null;
   rating_count: number;
   delivery_config: {
@@ -78,8 +81,7 @@ export const NAV = [
   ["/shop/refunds", "คืนเงิน"],
   ["/shop/tokens", "Token และโฆษณา"],
   ["/shop/staff", "พนักงาน"],
-  ["/shop/settings", "ตั้งค่าร้าน วิธีรับ ค่าส่ง"],
-  ["/shop/support", "ติดต่อซัพพอร์ต"],
+  ["/shop/settings", "ตั้งค่าร้าน"],
 ] as const;
 
 /** บทบาทในร้าน (help = แอดมินในโหมดช่วยแก้) */
@@ -261,13 +263,13 @@ export default function ShopApp({ path }: { path: string }) {
   };
   if (role === "delivery")
     return (
-      <DeskLayout title={t("พนักงานส่ง")} sub={t("{0} · พนักงานส่ง", { 0: shop.name })} nav={DELIVERY_NAV} path={path} mobileTabs={DELIVERY_NAV}>
+      <ShopLayout support={null} sub={t("{0} · พนักงานส่ง", { 0: shop.name })} nav={DELIVERY_NAV} path={path} mobileTabs={DELIVERY_NAV}>
         {path === "/shop/more" ? <MorePage role={role} shopName={shop.name} onLeft={leave} /> : <DeliveriesPage />}
-      </DeskLayout>
+      </ShopLayout>
     );
   if (role === "front")
     return (
-      <DeskLayout title={t("ร้านค้า")} sub={t("{0} · หน้าร้าน/ครัว", { 0: shop.name })} nav={FRONT_NAV} path={path} mobileTabs={FRONT_NAV} badges={badges}>
+      <ShopLayout support={null} sub={t("{0} · หน้าร้าน/ครัว", { 0: shop.name })} nav={FRONT_NAV} path={path} mobileTabs={FRONT_NAV} badges={badges}>
         {path === "/shop/chat" ? (
           <ChatPage owner={false} />
         ) : path === "/shop/menu" ? (
@@ -283,51 +285,31 @@ export default function ShopApp({ path }: { path: string }) {
         ) : (
           <OrdersPage shop={shop} onShopChange={setShop} role={role} />
         )}
-      </DeskLayout>
+      </ShopLayout>
     );
   if (shop.status !== "approved") {
+    const pendingNav = [
+      ["/shop", "สถานะการสมัคร"],
+      ["/shop/menu", "เมนูและวัตถุดิบ"],
+      ["/shop/settings", "ข้อมูลร้าน"],
+    ] as const;
     return (
-      <DeskLayout
-        title={t("ร้านค้า")}
-        sub={sub}
-        nav={[
-          ["/shop/settings", t("ข้อมูลร้าน")],
-          ["/shop/support", t("ติดต่อซัพพอร์ต")],
-        ]}
-        path={path}
-      >
+      <ShopLayout sub={t("ร้านค้า · ใบสมัคร")} nav={pendingNav} path={path} mobileTabs={pendingNav}>
         {path === "/shop/settings" ? (
           <SettingsPage shop={shop} onSaved={setShop} />
         ) : path === "/shop/support" ? (
           <SupportPage />
+        ) : path === "/shop/menu" ? (
+          <MenuPage />
         ) : (
-          <div className="card stack" style={{ maxWidth: 560 }}>
-            <h1>{shop.status === "pending" ? t("รอแอดมินอนุมัติร้าน") : shop.status === "changes_requested" ? t("แอดมินขอให้แก้ไขข้อมูล") : t("ร้านไม่ผ่านการอนุมัติ")}</h1>
-            {shop.admin_note && (
-              <div className="notice">
-                {t("หมายเหตุจากแอดมิน:")} {shop.admin_note}
-              </div>
-            )}
-            <p className="muted" style={{ margin: 0 }}>
-              {t("ระหว่างนี้เพิ่มเมนูและตั้งค่าร้านไว้ก่อนได้ พออนุมัติแล้วกดเปิดร้านได้ทันที")}
-            </p>
-            <div className="row wrap">
-              <Link href="/shop/settings" className="btn">
-                {t("แก้ข้อมูลร้าน")}
-              </Link>
-              <Link href="/shop/support" className="btn">
-                {t("ติดต่อซัพพอร์ต")}
-              </Link>
-            </div>
-            <MenuPage />
-          </div>
+          <PendingPage shop={shop} />
         )}
-      </DeskLayout>
+      </ShopLayout>
     );
   }
 
   return (
-    <DeskLayout title={t("ร้านค้า")} sub={sub} nav={NAV} path={path} mobileTabs={MOBILE_TABS} badges={badges}>
+    <ShopLayout sub={sub} nav={NAV} path={path} mobileTabs={MOBILE_TABS} badges={badges}>
       {path === "/shop/menu" ? (
         <MenuPage />
       ) : path === "/shop/chat" ? (
@@ -355,6 +337,6 @@ export default function ShopApp({ path }: { path: string }) {
       ) : (
         <OrdersPage shop={shop} onShopChange={setShop} role={role} />
       )}
-    </DeskLayout>
+    </ShopLayout>
   );
 }

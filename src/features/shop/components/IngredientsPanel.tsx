@@ -17,79 +17,94 @@ export function ingredientUsage(id: string, items: ItemLite[]) {
 /** แท็บ "วัตถุดิบ": เพิ่ม/ลบ และกด หมด/มีของ ครั้งเดียว เมนูและตัวเลือกที่ผูกไว้หมดตาม */
 export function IngredientsPanel({ ingredients, items, run }: { ingredients: Ingredient[]; items: ItemLite[]; run: (fn: () => Promise<unknown>) => void }) {
   const [name, setName] = useState("");
+  const [adding, setAdding] = useState(false);
 
   function add(e: FormEvent) {
     e.preventDefault();
     run(async () => {
       await api("/shop/ingredients", { method: "POST", json: { name } });
       setName("");
+      setAdding(false);
     });
   }
 
   return (
-    <div className="stack" style={{ gap: 12 }}>
-      <p className="small muted" style={{ margin: 0 }}>
-        {t('กด "หมด" ครั้งเดียว → ทุกเมนู/ตัวเลือกที่ใช้วัตถุดิบนี้หมดตามทันที · กด "มีของ" เพื่อเปิดขายคืน')}
-      </p>
-      <form className="row wrap" style={{ gap: 8 }} onSubmit={add}>
-        <input
-          className="input"
-          style={{ flex: "1 1 200px" }}
-          required
-          maxLength={40}
-          aria-label={t("ชื่อวัตถุดิบใหม่")}
-          placeholder={t("เช่น หมูแดง ไข่ต้ม")}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <button className="btn">{t("+ เพิ่มวัตถุดิบ")}</button>
-      </form>
+    <section className="shop-panel shop-ing" aria-label={t("วัตถุดิบ")}>
+      <div className="row between" style={{ paddingBottom: 6 }}>
+        <h2>{t("วัตถุดิบ")}</h2>
+        <button className="btn sm" onClick={() => setAdding(!adding)} aria-expanded={adding}>
+          {t("+ เพิ่มวัตถุดิบ")}
+        </button>
+      </div>
+      {adding && (
+        <form className="row wrap an-down" style={{ gap: 8, padding: "6px 0 10px" }} onSubmit={add}>
+          <input
+            className="input"
+            style={{ flex: "1 1 200px", width: "auto" }}
+            required
+            maxLength={40}
+            aria-label={t("ชื่อวัตถุดิบใหม่")}
+            placeholder={t("เช่น หมูแดง ไข่ต้ม")}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button className="btn primary">{t("เพิ่ม")}</button>
+        </form>
+      )}
       {ingredients.length === 0 ? (
         <div className="empty">{t("ยังไม่มีวัตถุดิบ เพิ่มแล้วไปผูกกับเมนูหรือตัวเลือกในแท็บเมนู")}</div>
       ) : (
-        <div className="stack" style={{ gap: 8 }}>
+        <ul className="shop-ing-rows">
           {ingredients.map((x) => {
             const use = ingredientUsage(x.id, items);
             const used = use.menus.length + use.choices.length;
+            const full = [
+              use.menus.length ? t("เมนู: {0}", { 0: use.menus.join(", ") }) : "",
+              use.choices.length ? t("ตัวเลือก: {0}", { 0: use.choices.join(", ") }) : "",
+            ]
+              .filter(Boolean)
+              .join(" · ");
             return (
-              <div key={x.id} className="card row between wrap" style={{ gap: 8, padding: 12 }}>
-                <div className="stack" style={{ gap: 2, minWidth: 0, flex: "1 1 200px" }}>
-                  <strong style={{ color: x.available ? undefined : "var(--muted)" }}>{x.name}</strong>
+              <li key={x.id}>
+                <div className="txt" title={full || undefined}>
+                  <strong className={x.available ? "" : "out"}>{x.name}</strong>
                   <span className="small muted">
                     {used === 0
                       ? t("ยังไม่ได้ผูกกับเมนูไหน")
                       : [
-                          use.menus.length ? t("เมนู: {0}", { 0: use.menus.join(", ") }) : "",
+                          use.menus.length ? t("ใช้ใน {n} เมนู", { n: use.menus.length }) : "",
                           use.choices.length ? t("ตัวเลือก: {0}", { 0: use.choices.join(", ") }) : "",
                         ]
                           .filter(Boolean)
                           .join(" · ")}
                   </span>
                 </div>
-                <div className="row" style={{ gap: 8 }}>
-                  <button
-                    className={`badge ${x.available ? "ok" : "bad"}`}
-                    style={{ border: 0, cursor: "pointer", minHeight: 36 }}
-                    aria-pressed={!x.available}
-                    onClick={() => run(() => api(`/shop/ingredients/${x.id}`, { method: "PATCH", json: { available: !x.available } }))}
-                  >
-                    {x.available ? t("มีของ · กดเมื่อหมด") : t("หมด · กดเมื่อมีของ")}
-                  </button>
-                  <button
-                    className="btn sm danger"
-                    onClick={() =>
-                      confirm(t("ลบวัตถุดิบ {0}?", { 0: x.name })) && run(() => api(`/shop/ingredients/${x.id}`, { method: "PATCH", json: { deleted: true } }))
-                    }
-                  >
-                    {t("ลบ")}
-                  </button>
-                </div>
-              </div>
+                <button
+                  className={`shop-stock ${x.available ? "on" : "bad"}`}
+                  aria-pressed={!x.available}
+                  aria-label={x.available ? t("มีของ · กดเมื่อหมด") : t("หมด · กดเมื่อมีของ")}
+                  onClick={() => run(() => api(`/shop/ingredients/${x.id}`, { method: "PATCH", json: { available: !x.available } }))}
+                >
+                  {x.available ? t("มีของ") : t("หมด")}
+                </button>
+                <button
+                  className="icon-btn shop-del"
+                  aria-label={t("ลบวัตถุดิบ {0}", { 0: x.name })}
+                  onClick={() =>
+                    confirm(t("ลบวัตถุดิบ {0}?", { 0: x.name })) && run(() => api(`/shop/ingredients/${x.id}`, { method: "PATCH", json: { deleted: true } }))
+                  }
+                >
+                  ×
+                </button>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
-    </div>
+      <span className="small muted" style={{ paddingTop: 8 }}>
+        {t('กด "หมด" ครั้งเดียว → ทุกเมนู/ตัวเลือกที่ใช้วัตถุดิบนี้หมดตามทันที · กด "มีของ" เพื่อเปิดขายคืน')}
+      </span>
+    </section>
   );
 }
 
