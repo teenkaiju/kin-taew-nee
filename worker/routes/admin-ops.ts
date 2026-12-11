@@ -91,7 +91,7 @@ export async function lookupOrder(env: Env, rawCode: string, demo: boolean) {
     .bind(o.id)
     .all();
   const { customer_email, demo_only: _d, ...rest } = o;
-  return { ...rest, customer_email: maskEmail(customer_email), disputes } as Record<string, unknown> & { id: string; code: string };
+  return { ...(rest as Record<string, unknown>), id: String(o.id), code: String(o.code), customer_email: maskEmail(customer_email), disputes };
 }
 
 ops.get("/todo", async (c) => c.json({ ...(await todoData(c.env, false)), launch: await launchChecklist(c.env) }));
