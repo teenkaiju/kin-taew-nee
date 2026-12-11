@@ -26,7 +26,9 @@ function NoteIcon({ kind }: { kind: string }) {
         ? "M3 7h18v10H3zM7 12h.01M12 12a2 2 0 1 0 0-.01"
         : kind === "review"
           ? "M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"
-          : "M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0";
+          : kind === "broadcast"
+            ? "M3 10v4h4l6 4V6L7 10zM16 9a4 4 0 0 1 0 6"
+            : "M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0";
   return (
     <span className="note-icon" aria-hidden="true">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
