@@ -71,9 +71,9 @@ export async function ensureDemo(env: Env) {
       db
         .prepare(
           `INSERT OR IGNORE INTO shops (id, owner_id, name, description, phone, lat, lng, promptpay_id, promptpay_name, status, is_open,
-             accept_pickup, accept_delivery, accept_dinein, delivery_config, prep_minutes, cuisine, image_key, demo_only, created_at, approved_at)
+             accept_pickup, accept_delivery, accept_dinein, delivery_config, prep_minutes, cuisine, image_key, demo_only, slot_capacity, created_at, approved_at)
            VALUES (?, ?, 'ร้านทดลอง กินแถวนี้ [ทดลอง]', 'ร้านสำหรับลองใช้แอป ออเดอร์ที่นี่ไม่ใช่ของจริง', '', 13.8183, 100.5152, ?, 'ร้านทดลอง', 'approved', 1,
-             1, 1, 1, '{"min_order":0,"fee_tiers":[{"up_to_km":2,"fee":1000}],"rules":[]}', 5, 'ตามสั่ง', '/demo-photos/fried-rice-wide.jpg', 1, ?, ?)`
+             1, 1, 1, '{"min_order":0,"fee_tiers":[{"up_to_km":2,"fee":1000}],"rules":[]}', 5, 'ตามสั่ง', '/demo-photos/fried-rice-wide.jpg', 1, 3, ?, ?)`
         )
         .bind(DEMO_SHOP_ID, DEMO_OWNER_ID, pp, t, t),
       db

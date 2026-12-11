@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pickupSlots, queueLabel, slotText, waitMinutes } from "../../shared/queue.ts";
+import { effectiveQueueMinutes, medianGapMinutes, pickupSlots, queueLabel, slotText, waitMinutes } from "../../shared/queue.ts";
 
 // 2026-12-09 (พุธ) 12:02 เวลาไทย = 05:02 UTC
 const WED_1202 = Date.UTC(2026, 11, 9, 5, 2) / 1000;
@@ -44,4 +44,19 @@ test("pickupSlots: โหมดเปิด-ปิดเอง ให้นั�
   const manual = JSON.stringify({ auto: false, days: [] });
   assert.equal(pickupSlots({ is_open: 1, hours: manual, prep_minutes: 10 }, WED_1202, 2, {}).length, 12);
   assert.equal(pickupSlots({ is_open: 0, hours: manual, prep_minutes: 10 }, WED_1202, 2, {}).length, 0);
+});
+
+test("effectiveQueueMinutes: ใช้ค่าอัตโนมัติเมื่อเปิดและมีค่า", () => {
+  assert.equal(effectiveQueueMinutes({ queue_minutes: 3, queue_auto: 1, queue_minutes_auto: 5 }), 5);
+  assert.equal(effectiveQueueMinutes({ queue_minutes: 3, queue_auto: 0, queue_minutes_auto: 5 }), 3);
+  assert.equal(effectiveQueueMinutes({ queue_minutes: 4, queue_auto: 1, queue_minutes_auto: null }), 4);
+});
+
+test("medianGapMinutes: ค่ากลางของช่วงห่าง ≤ 20 นาที และต้องมีข้อมูลพอ", () => {
+  const base = 1_800_000_000;
+  const every4min = Array.from({ length: 22 }, (_, i) => base + i * 240);
+  assert.equal(medianGapMinutes(every4min), 4);
+  // ช่วงห่างเกิน 20 นาที (ร้านว่าง) ไม่นับ
+  assert.equal(medianGapMinutes([...every4min, base + 22 * 240 + 3600]), 4);
+  assert.equal(medianGapMinutes(every4min.slice(0, 10)), null);
 });

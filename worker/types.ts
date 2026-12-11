@@ -71,6 +71,10 @@ export type Shop = {
   cuisine?: string | null;
   /** นาทีต่อออเดอร์ ใช้ประมาณเวลารอคิว */
   queue_minutes?: number;
+  /** ใช้นาทีต่อออเดอร์อัตโนมัติ (คำนวณจากเวลาพร้อมจริง) */
+  queue_auto?: number;
+  queue_minutes_auto?: number | null;
+  queue_auto_at?: number | null;
   /** ออเดอร์นัดรับได้ต่อช่วง 15 นาที (0 = ไม่เปิดให้นัด) */
   slot_capacity?: number;
   /** จ่ายตรงกับร้านผ่านเป๋าตัง */
@@ -131,6 +135,10 @@ export type Order = {
   queue_no?: number | null;
   /** นัดรับ: เวลาเริ่มช่วง 15 นาที (unix) · null = รับเร็วที่สุด */
   pickup_at?: number | null;
+  /** เวลาที่ออเดอร์พร้อม (พร้อมรับ/ออกไปส่ง/เสิร์ฟ) */
+  ready_at?: number | null;
+  queue_alerted?: number;
+  slip_reminded_at?: number | null;
   /** ส่วนลดจากโค้ด (สตางค์) */
   discount?: number;
   discount_code_id?: string | null;

@@ -14,6 +14,9 @@ import { t } from "@/lib/i18n.ts";
 import { WalkinPanel, type Walkin } from "@/features/shop/components/WalkinPanel.tsx";
 import { BumpCount, reducedMotion, toast } from "@/lib/motion.tsx";
 
+/** สลิปค้างตรวจนานเท่านี้ (วินาที) ขึ้นแถบเตือน */
+const STALE_SLIP_SEC = 5 * 60;
+
 /** พนักงานได้ยอดเงิน/ค่าแพลตฟอร์มเป็น null */
 type Stats = {
   today: number;
@@ -129,7 +132,11 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
   const done = list.filter((o) => ["completed", "rejected"].includes(o.status)).reverse();
   const walkinWaiting = walkins.filter((w) => w.status === "waiting").length;
   const waiting = cols[0].list.length + cols[1].list.length + walkinWaiting;
-  const oldest = cols[1].list.reduce<ShopOrder | null>((a, o) => (!a || orderClockStart(o) < orderClockStart(a) ? o : a), null);
+  // รอนานสุด: นับทั้งออเดอร์ที่รอตรวจสลิปและที่กำลังทำ (สลิปค้าง = ลูกค้ารออยู่เหมือนกัน)
+  const oldest = [...cols[0].list, ...cols[1].list].reduce<ShopOrder | null>((a, o) => (!a || orderClockStart(o) < orderClockStart(a) ? o : a), null);
+  // สลิปค้างตรวจเกิน 5 นาที → แถบเตือนด้านบน
+  const staleSlips = cols[0].list.filter((o) => nowS - orderClockStart(o) >= STALE_SLIP_SEC);
+  const staleMin = staleSlips.length ? Math.floor((nowS - Math.min(...staleSlips.map(orderClockStart))) / 60) : 0;
   const oldestMin = oldest ? Math.max(0, Math.floor((nowS - orderClockStart(oldest)) / 60)) : null;
 
   const card = (o: ShopOrder) => (
@@ -215,6 +222,15 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
           {t("🔔 แตะที่นี่เพื่อเปิดเสียงแจ้งออเดอร์ใหม่ (เบราว์เซอร์ต้องให้แตะก่อน 1 ครั้ง)")}
         </button>
       )}
+      {staleSlips.length > 0 && (
+        <button className="slip-alert" onClick={() => setTab("new")} aria-label={t("ดูออเดอร์ที่สลิปค้างตรวจ")}>
+          <span className="stack" style={{ gap: 0 }}>
+            <strong>{t("สลิปค้างตรวจ {0} ออเดอร์", { 0: staleSlips.length })}</strong>
+            <span className="small">{t("นานสุด {0} นาที · ลูกค้ากำลังรอ", { 0: staleMin })}</span>
+          </span>
+          <span className="go">{t("ตรวจเลย")}</span>
+        </button>
+      )}
       <PushCard purpose={t("แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่")} compact />
       <div className="stat-row dash-stats">
         <div className="stat">
@@ -244,7 +260,11 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
           <div className="v" style={{ color: oldestMin != null && oldestMin > shop.prep_minutes ? "var(--bad)" : undefined }}>
             {oldestMin == null ? "–" : t("{n} นาที", { n: oldestMin })}
           </div>
-          <div className="small muted">{oldest ? `#${oldest.code} · ${t("เป้า {0} นาที", { 0: shop.prep_minutes })}` : t("ไม่มีออเดอร์ในครัว")}</div>
+          <div className="small muted">
+            {oldest
+              ? `#${oldest.code} · ${oldest.status === "slip_review" ? t("รอตรวจสลิป") : t("เป้า {0} นาที", { 0: shop.prep_minutes })}`
+              : t("ไม่มีออเดอร์ในครัว")}
+          </div>
         </div>
         {!narrow && isOwner && stats?.platform && (
           <div className="stat">

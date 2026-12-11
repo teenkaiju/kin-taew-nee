@@ -18,8 +18,10 @@ const have = new Set(Object.keys(EN));
 const missing = new Map();
 for (const f of files) {
   const src = readFileSync(f, "utf8");
-  for (const m of src.matchAll(/\bt\(\s*("(?:[^"\\]|\\.)*")/g)) {
-    const key = JSON.parse(m[1]);
+  // t("…") และ t('…') (ข้อความที่มีเครื่องหมาย " อยู่ข้างใน มักเขียนด้วย ' )
+  for (const m of src.matchAll(/\bt\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/g)) {
+    const raw = m[1];
+    const key = raw.startsWith('"') ? JSON.parse(raw) : raw.slice(1, -1).replace(/\\(['\\])/g, "$1");
     if (THAI.test(key) && !have.has(key)) missing.set(key, f);
   }
 }

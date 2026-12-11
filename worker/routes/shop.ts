@@ -17,7 +17,7 @@ import { currentSlot, isShopOpen, parseHours, slotCloseAt } from "../../shared/h
 import { notify, statusNote } from "../services/notify.ts";
 import { shortName } from "./engage.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
-import { QUEUE_LAST, bumpQueue } from "../services/queue.ts";
+import { QUEUE_LAST, bumpQueue, notifyNearQueue } from "../services/queue.ts";
 import { COUNTED_USE, type DiscountCode } from "../services/discounts.ts";
 import { describeDiscount, normalizeCode } from "../../shared/discount.ts";
 import { getSlip } from "../services/storage.ts";
@@ -138,6 +138,7 @@ shop.patch("/", async (c) => {
   if ("prep_minutes" in b) set("prep_minutes", Math.min(120, Math.max(1, Math.round(Number(b.prep_minutes) || 15))));
   if ("queue_minutes" in b) set("queue_minutes", Math.min(30, Math.max(1, Math.round(Number(b.queue_minutes) || 3))));
   if ("slot_capacity" in b) set("slot_capacity", Math.min(50, Math.max(0, Math.round(Number(b.slot_capacity) || 0))));
+  if ("queue_auto" in b) set("queue_auto", b.queue_auto ? 1 : 0);
   if ("delivery_config" in b) set("delivery_config", JSON.stringify(parseDeliveryConfig(JSON.stringify(b.delivery_config))));
   if (!sets.length) return c.json({ shop: viewFor(c, s) });
   await c.env.DB.prepare(`UPDATE shops SET ${sets.join(", ")} WHERE id = ?`)
@@ -440,9 +441,11 @@ shop.post("/walkins/:id/advance", async (c) => {
   if (!w) return c.json({ error: "ไม่พบคิว" }, 404);
   const next = w.status === "waiting" ? "ready" : w.status === "ready" ? "done" : null;
   if (!next) return c.json({ error: "ไปขั้นต่อไปไม่ได้" }, 409);
-  await c.env.DB.prepare("UPDATE walkin_tickets SET status = ?, updated_at = ? WHERE id = ? AND status = ?")
-    .bind(next, now(), c.req.param("id"), w.status)
+  const t = now();
+  await c.env.DB.prepare(`UPDATE walkin_tickets SET status = ?, updated_at = ?${next === "ready" ? ", ready_at = ?" : ""} WHERE id = ? AND status = ?`)
+    .bind(...(next === "ready" ? [next, t, t, c.req.param("id"), w.status] : [next, t, c.req.param("id"), w.status]))
     .run();
+  if (next === "ready") c.executionCtx.waitUntil(notifyNearQueue(c.env, s.id, t));
   return c.json({ ok: true, status: next });
 });
 
@@ -490,9 +493,20 @@ shop.post("/orders/:id/advance", async (c) => {
   if (!f) return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const next = NEXT_STATUS[f.o.method][f.o.status];
   if (!next) return c.json({ error: "ไปขั้นต่อไปไม่ได้" }, 409);
-  const r = await c.env.DB.prepare("UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND status = ?").bind(next, now(), f.o.id, f.o.status).run();
+  const t = now();
+  // เวลาที่พร้อม (พร้อมรับ/ออกไปส่ง/เสิร์ฟ) ใช้คำนวณนาทีต่อออเดอร์อัตโนมัติ
+  const readyNow = ["ready", "delivering", "served"].includes(next);
+  const r = await c.env.DB.prepare(
+    `UPDATE orders SET status = ?, updated_at = ?${readyNow ? ", ready_at = COALESCE(ready_at, ?)" : ""} WHERE id = ? AND status = ?`
+  )
+    .bind(...(readyNow ? [next, t, t, f.o.id, f.o.status] : [next, t, f.o.id, f.o.status]))
+    .run();
   if (next === "completed" && r.meta.changes) await countCleanOrder(c.env, f.o.customer_id).run();
-  if (r.meta.changes) tellCustomer(c, f.o, next);
+  if (r.meta.changes) {
+    tellCustomer(c, f.o, next);
+    // คิวขยับ → แจ้งลูกค้าที่ใกล้ถึงคิว
+    c.executionCtx.waitUntil(notifyNearQueue(c.env, f.s.id, t));
+  }
   return c.json({ ok: true, status: next });
 });
 

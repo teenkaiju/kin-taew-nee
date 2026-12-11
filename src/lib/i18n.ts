@@ -59,10 +59,13 @@ export function useLang(): Lang {
 type Vars = Record<string, string | number | null | undefined>;
 const fill = (s: string, vars?: Vars) => (vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k] ?? "") : m)) : s);
 
+/** อังกฤษ: "1 items" → "1 item" (ข้อความแปลเขียนเป็นพหูพจน์ไว้ ค่า 1 ต้องเป็นเอกพจน์) */
+const singular = (s: string) => s.replace(/(^|[^\d.,])1 (item|order|slip|code|ticket)s\b/g, "$11 $2");
+
 export function t(th: string, vars?: Vars): string {
   if (lang === "en") {
     const en = EN[th];
-    if (en !== undefined) return fill(en, vars);
+    if (en !== undefined) return singular(fill(en, vars));
     if (import.meta.env?.DEV && /[฀-๿]/.test(th)) console.debug("[i18n] missing:", th);
   }
   return fill(th, vars);

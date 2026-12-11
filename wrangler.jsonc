@@ -3,7 +3,7 @@
   "name": "kin-taew-nee",
   "main": "worker/index.ts",
   // งานประจำวัน 00:05 เวลาไทย: ออกบิล/เก็บค่าแพลตฟอร์ม + ลบแชท/แจ้งเตือนเก่า + เข้ารหัสข้อมูลเก่า
-  "triggers": { "crons": ["5 17 * * *"] },
+  "triggers": { "crons": ["5 17 * * *", "*/5 * * * *"] },
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {

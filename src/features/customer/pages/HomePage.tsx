@@ -13,6 +13,7 @@ import { navigate } from "@/app/router.tsx";
 import { waitMinutes } from "@shared/queue.ts";
 import { queueText } from "@/lib/queue-text.ts";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
+import { OrderAgain } from "@/features/customer/components/OrderAgain.tsx";
 import { BellIcon, EmptyState, SkeletonList, replay, stagger, usePrevious } from "@/lib/motion.tsx";
 import WelcomePage, { welcomeSeen } from "./WelcomePage.tsx";
 
@@ -96,6 +97,9 @@ export default function HomePage() {
       .then(([r, d]) => setShops([...d.shops, ...r.shops]))
       .catch((e) => setError(e.message));
   }, [demo]);
+
+  // แบนเนอร์: โชว์เฉพาะร้านที่เปิดอยู่ (ร้านปิดกดไปก็สั่งไม่ได้)
+  const openBanners = useMemo(() => banners.filter((b) => !shops || shops.some((s) => s.id === b.shop_id && s.is_open)), [banners, shops]);
 
   const shown = useMemo(() => {
     const list = (shops ?? [])
@@ -207,7 +211,8 @@ export default function HomePage() {
             </button>
           ))}
         </div>
-        {banners.length > 0 && !q && !cuisine && <BannerStrip banners={banners} />}
+        {openBanners.length > 0 && !q && !cuisine && <BannerStrip banners={openBanners} />}
+        {me?.user && !q && !cuisine && <OrderAgain userId={me.user.id} />}
         {q.trim() && <MenuResults q={q.trim()} />}
         <div className="section-head">
           <h2>{t("ร้านใกล้คุณ")}</h2>
