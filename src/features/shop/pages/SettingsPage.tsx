@@ -6,6 +6,7 @@ import { DeliveryRadiusMap, MapPicker } from "@/components/MapPicker.tsx";
 import { ImageTips, useImageCrop } from "@/components/ImageCrop.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
 import { HoursEditor } from "@/features/shop/components/HoursEditor.tsx";
+import { PayShopSettings } from "@/features/shop/components/PayShopSettings.tsx";
 import { EMPTY_HOURS, type Hours } from "@shared/hours.ts";
 import type { MyShop } from "@/features/shop/ShopApp.tsx";
 import { t } from "@/lib/i18n.ts";
@@ -219,6 +220,7 @@ export default function SettingsPage({ shop, onSaved }: { shop: MyShop; onSaved:
               </label>
             ))}
           </section>
+          <PayShopSettings shop={shop} onSaved={onSaved} />
         </div>
         <div className="stack" style={{ gap: 16 }}>
           <section className="card stack">

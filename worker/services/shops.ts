@@ -30,7 +30,16 @@ export function publicShop(s: Shop) {
     prep_minutes: s.prep_minutes,
     queue_minutes: s.queue_minutes ?? 3,
     pickup_slots: Boolean(s.accept_pickup) && (s.slot_capacity ?? 0) > 0,
+    payshop: payshopMethods(s),
   };
+}
+
+/** จ่ายตรงกับร้าน (เป๋าตัง/สิทธิรัฐ): วิธีรับที่ใช้ได้ หรือ null ถ้าร้านไม่ได้เปิด/ยังไม่ใส่รูป QR · ร้านส่งปิดไว้ก่อนเสมอ */
+export function payshopMethods(s: Shop) {
+  if (!s.payshop_enabled || !s.payshop_qr_key) return null;
+  const pickup = Boolean(s.payshop_pickup) && Boolean(s.accept_pickup);
+  const dinein = Boolean(s.payshop_dinein) && Boolean(s.accept_dinein);
+  return pickup || dinein ? { pickup, dinein } : null;
 }
 
 /** ประโยคสรุปค่าส่ง เช่น "ส่ง 10฿ ใน 1 กม. · 15฿ ถึง 3 กม. · ครบ 100฿ ส่งฟรี" */

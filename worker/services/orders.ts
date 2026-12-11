@@ -33,7 +33,8 @@ export function countCleanOrder(env: Env, customerId: string) {
 
 /** QR หมดอายุแล้วแต่ยังไม่แนบสลิป → awaiting_slip (ทำแบบ lazy ตอนอ่าน) */
 export async function refreshExpiry(env: Env, order: Order): Promise<Order> {
-  if (order.status === "pending_payment" && order.qr_expires_at <= now()) {
+  // จ่ายตรงกับร้านไม่มี QR หมดอายุ (ลูกค้าสแกน QR ถุงเงินของร้าน)
+  if (order.status === "pending_payment" && order.pay_method !== "payshop" && order.qr_expires_at <= now()) {
     await env.DB.prepare("UPDATE orders SET status = 'awaiting_slip', updated_at = ? WHERE id = ? AND status = 'pending_payment'").bind(now(), order.id).run();
     return { ...order, status: "awaiting_slip" };
   }
@@ -54,7 +55,7 @@ export function orderView(o: Order) {
     ...rest,
     has_slip: Boolean(slip_key),
     slip_check: slip_check ? JSON.parse(slip_check) : null,
-    qr_active: o.status === "pending_payment" && o.qr_expires_at > now(),
+    qr_active: o.status === "pending_payment" && o.pay_method !== "payshop" && o.qr_expires_at > now(),
   };
 }
 

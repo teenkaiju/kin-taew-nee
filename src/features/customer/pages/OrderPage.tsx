@@ -23,6 +23,10 @@ type OrderData = {
     subtotal: number;
     delivery_fee: number;
     total: number;
+    discount: number;
+    discount_code: string | null;
+    pay_method: "promptpay" | "payshop";
+    paid_claimed_at: number | null;
     delivery_note: string | null;
     table_label: string | null;
     pickup_code: string | null;
@@ -113,7 +117,11 @@ export default function OrderPage({ orderId }: { orderId: string }) {
       <div className="phone-body">
         <ErrorBox message={error} />
         {paying ? (
-          <PayBlock data={data} left={left} qrLive={qrLive} onDone={load} />
+          order.pay_method === "payshop" ? (
+            <PayShopBlock data={data} onDone={load} onAskShop={() => setChatOpen(true)} />
+          ) : (
+            <PayBlock data={data} left={left} qrLive={qrLive} onDone={load} />
+          )
         ) : data.refund ? (
           <RefundBlock orderId={order.id} refund={data.refund} onChange={load} />
         ) : (
@@ -144,6 +152,12 @@ export default function OrderPage({ orderId }: { orderId: string }) {
             <div className="row between small muted">
               <span>{t("ค่าส่ง")}</span>
               <span>{baht(order.delivery_fee)}</span>
+            </div>
+          )}
+          {order.discount > 0 && (
+            <div className="row between small" style={{ color: "var(--ok)" }}>
+              <span>{t("ส่วนลดโค้ด {0}", { 0: order.discount_code ?? "" })}</span>
+              <span>−{baht(order.discount)}</span>
             </div>
           )}
           <div className="row between" style={{ fontWeight: 600, borderTop: "1px solid var(--line-soft)", paddingTop: 6 }}>
@@ -271,6 +285,68 @@ function PayBlock({ data, left, qrLive, onDone }: { data: OrderData; left: numbe
   );
 }
 
+/** จ่ายตรงกับร้าน: สแกน QR ถุงเงินของร้านในแอปเป๋าตัง (ใช้สิทธิ 60/40 ได้) แล้วกดบอกร้าน ร้านเช็กยอดในแอปถุงเงินแล้วยืนยัน */
+function PayShopBlock({ data, onDone, onAskShop }: { data: OrderData; onDone: () => void; onAskShop: () => void }) {
+  const { order, shop } = data;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const qrUrl = `/api/orders/${order.id}/payshop-qr`;
+
+  async function paid() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/orders/${order.id}/paid-at-shop`, { method: "POST" });
+      onDone();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancel() {
+    if (!confirm(t('ยกเลิกออเดอร์นี้? ถ้าจ่ายในเป๋าตังไปแล้ว ให้กด "จ่ายในเป๋าตังแล้ว" แทน'))) return;
+    try {
+      await api(`/orders/${order.id}/cancel`, { method: "POST" });
+      onDone();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }
+
+  return (
+    <>
+      <div className="pay-card">
+        <span className="small muted">{t("จ่ายผ่านเป๋าตังให้ {0}", { 0: shop.name })}</span>
+        <span style={{ fontSize: 32, fontWeight: 600 }}>{baht(order.total)}</span>
+        <div className="qr-box">
+          <img src={qrUrl} alt={t("QR ถุงเงินของร้าน {0}", { 0: shop.name })} />
+        </div>
+        <a className="btn sm" href={qrUrl} download={`paotang-${order.code}`}>
+          {t("บันทึก QR")}
+        </a>
+      </div>
+      <ol className="stack small" style={{ gap: 6, margin: 0, paddingLeft: 20 }}>
+        <li>{t("เปิดแอปเป๋าตัง แล้วสแกน QR ถุงเงินของร้าน")}</li>
+        <li>{t("ใส่ยอด {0} ให้ตรง", { 0: baht(order.total) })}</li>
+        <li>{t("เลือกใช้สิทธิ เช่น 60/40 แล้วยืนยันจ่าย")}</li>
+      </ol>
+      <div className="notice">{t("ร้านเช็กยอดในแอปถุงเงินแล้วกดยืนยันรับเงิน ร้านจะเริ่มทำหลังยืนยัน")}</div>
+      <ErrorBox message={error} />
+      <button className="btn primary block" disabled={busy} onClick={paid}>
+        {busy ? t("กำลังแจ้งร้าน…") : t("จ่ายในเป๋าตังแล้ว")}
+      </button>
+      <button className="btn block" disabled={busy} onClick={onAskShop}>
+        {t("จ่ายไม่ได้ ถามร้าน")}
+      </button>
+      <button className="btn" style={{ border: 0, color: "var(--muted)" }} onClick={cancel} disabled={busy}>
+        {t("ยกเลิกออเดอร์")}
+      </button>
+    </>
+  );
+}
+
 function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void }) {
   const { order } = data;
   const [error, setError] = useState<string | null>(null);
@@ -340,7 +416,7 @@ function StatusBlock({ data, onChange }: { data: OrderData; onChange: () => void
               {i < flow.length - 1 && <span className="line" />}
             </div>
             <div className="label">
-              {STEP_LABEL[s]}
+              {s === "slip_review" && order.pay_method === "payshop" ? t("จ่ายผ่านเป๋าตัง · ร้านยืนยันรับเงิน") : STEP_LABEL[s]}
               {s === "slip_review" && order.paid_at ? (
                 <div className="small muted">
                   {t("ร้านยืนยันเงินเข้า")} {timeTH(order.paid_at)}

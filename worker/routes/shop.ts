@@ -17,6 +17,10 @@ import { notify, statusNote } from "../services/notify.ts";
 import { shortName } from "./engage.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
 import { QUEUE_LAST, bumpQueue } from "../services/queue.ts";
+import { COUNTED_USE, type DiscountCode } from "../services/discounts.ts";
+import { describeDiscount, normalizeCode } from "../../shared/discount.ts";
+import { getSlip } from "../services/storage.ts";
+import { payshopMethods } from "../services/shops.ts";
 
 const shop = new Hono<AppEnv>();
 shop.use("*", requireUser);
@@ -33,6 +37,9 @@ function shopView(s: Shop) {
     image_url: imageUrl(s.image_key),
     delivery_config: parseDeliveryConfig(s.delivery_config),
     delivery_summary: deliverySummary(s.delivery_config),
+    payshop_qr_key: undefined,
+    payshop_has_qr: Boolean(s.payshop_qr_key),
+    payshop_live: Boolean(payshopMethods(s)),
   };
 }
 
@@ -104,7 +111,11 @@ shop.patch("/", async (c) => {
       set("closed_until", b.is_open ? 0 : slot ? slotCloseAt(slot, t) : 0);
     } else set("is_open", b.is_open ? 1 : 0);
   }
-  for (const k of ["accept_pickup", "accept_delivery", "accept_dinein"]) if (k in b) set(k, b[k] ? 1 : 0);
+  for (const k of ["accept_pickup", "accept_delivery", "accept_dinein", "payshop_pickup", "payshop_dinein"]) if (k in b) set(k, b[k] ? 1 : 0);
+  if ("payshop_enabled" in b) {
+    if (b.payshop_enabled && !s.payshop_qr_key) return c.json({ error: "ใส่รูป QR ถุงเงินของร้านก่อนเปิดจ่ายผ่านเป๋าตัง" }, 400);
+    set("payshop_enabled", b.payshop_enabled ? 1 : 0);
+  }
   if ("cuisine" in b) set("cuisine", isCuisine(b.cuisine) ? b.cuisine : null);
   if ("prep_minutes" in b) set("prep_minutes", Math.min(120, Math.max(1, Math.round(Number(b.prep_minutes) || 15))));
   if ("queue_minutes" in b) set("queue_minutes", Math.min(30, Math.max(1, Math.round(Number(b.queue_minutes) || 3))));
@@ -624,6 +635,157 @@ shop.get("/report", async (c) => {
     methods: methods.results,
     rejected_this_month: lost?.n ?? 0,
   });
+});
+
+// ---------- จ่ายตรงกับร้าน: รูป QR ถุงเงิน ----------
+// เก็บแบบเดียวกับสลิป (ไม่ใช่รูปสาธารณะ) ลูกค้าเห็นเฉพาะตอนมีออเดอร์ที่เลือกวิธีนี้
+shop.post("/payshop-qr", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const img = await readImage(c);
+  if ("error" in img) return c.json(img, 400);
+  const key = `payshop/${s.id}/${img.hash.slice(0, 24)}.${img.type.split("/")[1]}`;
+  await putSlip(c.env, key, img.buf, img.type);
+  await c.env.DB.prepare("UPDATE shops SET payshop_qr_key = ? WHERE id = ?").bind(key, s.id).run();
+  return c.json({ ok: true });
+});
+
+shop.get("/payshop-qr", async (c) => {
+  const s = await myShop(c);
+  const obj = s?.payshop_qr_key ? await getSlip(c.env, s.payshop_qr_key) : null;
+  if (!obj) return c.text("not found", 404);
+  return c.body(obj.body, 200, { "Content-Type": obj.contentType, "Cache-Control": "private, no-store" });
+});
+
+// ---------- โค้ดส่วนลด (ร้านสร้างเอง ส่วนลดออกจากเงินของร้าน) ----------
+type CodeInput = Omit<DiscountCode, "id" | "shop_id" | "created_at" | "updated_at" | "admin_suspended_at" | "admin_suspend_reason">;
+
+/** ตรวจข้อมูลโค้ดจากฟอร์ม (เงินเป็นสตางค์) */
+function parseCodeInput(b: Record<string, unknown>, t: number): CodeInput | { error: string } {
+  const code = normalizeCode(b.code);
+  if (!code) return { error: "ชื่อโค้ดใช้ตัวอักษรภาษาอังกฤษและตัวเลข 3–16 ตัว" };
+  const kind = b.kind === "percent" ? "percent" : "baht";
+  const int = (v: unknown) => (v == null || v === "" ? null : Math.round(Number(v)));
+  const value = int(b.value);
+  if (value == null || !Number.isFinite(value) || value <= 0) return { error: "ใส่ส่วนลดมากกว่า 0" };
+  if (kind === "percent" && value > 100) return { error: "ส่วนลดเปอร์เซ็นต์ต้องไม่เกิน 100%" };
+  if (kind === "baht" && value > 100_000_00) return { error: "ส่วนลดมากเกินไป" };
+  const minOrder = Math.max(0, int(b.min_order) ?? 0);
+  const maxDiscount = kind === "percent" ? int(b.max_discount) : null;
+  if (maxDiscount != null && maxDiscount <= 0) return { error: "ลดสูงสุดต้องมากกว่า 0" };
+  const totalLimit = int(b.total_limit);
+  if (totalLimit != null && (totalLimit < 1 || totalLimit > 100000)) return { error: "จำนวนสิทธิ์ต้องอยู่ระหว่าง 1–100,000" };
+  const perUser = int(b.per_user_limit);
+  if (perUser != null && (perUser < 1 || perUser > 100)) return { error: "จำนวนครั้งต่อคนไม่ถูกต้อง" };
+  const startsAt = int(b.starts_at) ?? t;
+  const endsAt = int(b.ends_at);
+  if (endsAt != null && endsAt <= startsAt) return { error: "วันสิ้นสุดต้องหลังวันเริ่ม" };
+  return {
+    code,
+    kind,
+    value,
+    min_order: minOrder,
+    max_discount: maxDiscount,
+    total_limit: totalLimit,
+    per_user_limit: perUser,
+    audience: b.audience === "new" ? "new" : "all",
+    starts_at: startsAt,
+    ends_at: endsAt,
+    show_public: b.show_public === false ? 0 : 1,
+    active: b.active === false ? 0 : 1,
+  };
+}
+
+shop.get("/discount-codes", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const t = now();
+  const month = monthStart();
+  const { results } = await c.env.DB.prepare(
+    `SELECT c.*,
+       (SELECT COUNT(*) FROM orders o WHERE o.discount_code_id = c.id AND ${COUNTED_USE}) AS used
+     FROM discount_codes c WHERE c.shop_id = ? ORDER BY c.active DESC, c.created_at DESC`
+  )
+    .bind(t - 30 * 60, s.id)
+    .all<DiscountCode & { used: number }>();
+  // สรุปเดือนนี้นับเฉพาะออเดอร์ที่ร้านยืนยันรับเงินแล้ว
+  const month_stats = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS uses, COALESCE(SUM(discount), 0) AS discount_total FROM orders
+     WHERE shop_id = ? AND discount_code_id IS NOT NULL AND paid_at >= ? AND status NOT IN ('rejected','cancelled')`
+  )
+    .bind(s.id, month)
+    .first<{ uses: number; discount_total: number }>();
+  return c.json({
+    codes: results.map((r) => ({ ...r, description: describeDiscount(r), expired: r.ends_at != null && r.ends_at < t })),
+    month: { uses: month_stats?.uses ?? 0, discount_total: month_stats?.discount_total ?? 0 },
+  });
+});
+
+shop.post("/discount-codes", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const t = now();
+  const v = parseCodeInput(await c.req.json<Record<string, unknown>>(), t);
+  if ("error" in v) return c.json(v, 400);
+  const count = await c.env.DB.prepare("SELECT COUNT(*) n FROM discount_codes WHERE shop_id = ?").bind(s.id).first<{ n: number }>();
+  if ((count?.n ?? 0) >= 200) return c.json({ error: "ร้านมีโค้ดครบ 200 โค้ดแล้ว ปิดหรือลบโค้ดเก่าก่อน" }, 409);
+  const id = newId();
+  try {
+    await c.env.DB.prepare(
+      `INSERT INTO discount_codes (id, shop_id, code, kind, value, min_order, max_discount, total_limit, per_user_limit, audience,
+         starts_at, ends_at, show_public, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(
+        id,
+        s.id,
+        v.code,
+        v.kind,
+        v.value,
+        v.min_order,
+        v.max_discount,
+        v.total_limit,
+        v.per_user_limit,
+        v.audience,
+        v.starts_at,
+        v.ends_at,
+        v.show_public,
+        v.active,
+        t,
+        t
+      )
+      .run();
+  } catch (e) {
+    if (String(e).includes("UNIQUE")) return c.json({ error: "ร้านมีโค้ดชื่อนี้แล้ว" }, 409);
+    throw e;
+  }
+  return c.json({ id });
+});
+
+// แก้โค้ด (ชื่อโค้ดเปลี่ยนไม่ได้) หรือส่งแค่ { active } เพื่อเปิด/ปิด · ออเดอร์ที่ใช้ไปแล้วไม่เปลี่ยน
+shop.patch("/discount-codes/:id", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const cur = await c.env.DB.prepare("SELECT * FROM discount_codes WHERE id = ? AND shop_id = ?").bind(c.req.param("id"), s.id).first<DiscountCode>();
+  if (!cur) return c.json({ error: "ไม่พบโค้ด" }, 404);
+  const b = await c.req.json<Record<string, unknown>>();
+  const t = now();
+  // แอดมินระงับไว้ (ใช้ผิดปกติ) ร้านเปิดเองไม่ได้จนกว่าแอดมินยกเลิก
+  if (cur.admin_suspended_at && b.active) return c.json({ error: "โค้ดนี้ถูกระงับโดยทีมกินแถวนี้ ติดต่อซัพพอร์ตถ้าคิดว่าเป็นความผิดพลาด" }, 409);
+  if (Object.keys(b).length === 1 && "active" in b) {
+    await c.env.DB.prepare("UPDATE discount_codes SET active = ?, updated_at = ? WHERE id = ?")
+      .bind(b.active ? 1 : 0, t, cur.id)
+      .run();
+    return c.json({ ok: true });
+  }
+  const v = parseCodeInput({ ...cur, show_public: Boolean(cur.show_public), active: Boolean(cur.active), ...b, code: cur.code }, t);
+  if ("error" in v) return c.json(v, 400);
+  await c.env.DB.prepare(
+    `UPDATE discount_codes SET kind = ?, value = ?, min_order = ?, max_discount = ?, total_limit = ?, per_user_limit = ?, audience = ?,
+       starts_at = ?, ends_at = ?, show_public = ?, active = ?, updated_at = ? WHERE id = ?`
+  )
+    .bind(v.kind, v.value, v.min_order, v.max_discount, v.total_limit, v.per_user_limit, v.audience, v.starts_at, v.ends_at, v.show_public, v.active, t, cur.id)
+    .run();
+  return c.json({ ok: true });
 });
 
 export default shop;

@@ -6,6 +6,7 @@ import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { DeskLayout } from "@/features/shop/ShopApp.tsx";
 import DisputesPage from "./pages/DisputesPage.tsx";
 import BillingPage from "./pages/BillingPage.tsx";
+import CodesPage from "./pages/CodesPage.tsx";
 import { t } from "@/lib/i18n.ts";
 
 type PendingShop = {
@@ -85,10 +86,11 @@ export default function AdminApp({ path }: { path: string }) {
         ["/admin", t("ภาพรวม + อนุมัติร้าน")],
         ["/admin/disputes", t("เรื่องร้องเรียนและธง{0}", { 0: stats?.disputes_open ? ` (${stats.disputes_open})` : "" })],
         ["/admin/billing", t("Token และค่าแพลตฟอร์ม{0}", { 0: stats?.topups_pending ? ` (${stats.topups_pending})` : "" })],
+        ["/admin/codes", t("โค้ดส่วนลด")],
       ]}
       path={path}
     >
-      {path === "/admin/disputes" ? <DisputesPage /> : path === "/admin/billing" ? <BillingPage /> : overview()}
+      {path === "/admin/disputes" ? <DisputesPage /> : path === "/admin/billing" ? <BillingPage /> : path === "/admin/codes" ? <CodesPage /> : overview()}
     </DeskLayout>
   );
 

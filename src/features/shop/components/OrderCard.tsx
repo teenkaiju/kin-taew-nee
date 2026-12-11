@@ -10,6 +10,9 @@ export type ShopOrder = {
   method: "pickup" | "delivery" | "dinein";
   status: string;
   total: number;
+  discount?: number;
+  discount_code?: string | null;
+  pay_method?: "promptpay" | "payshop";
   delivery_note: string | null;
   table_label: string | null;
   phone: string | null;
@@ -126,6 +129,7 @@ export function OrderCard({
       <span className="row between small muted">
         <span>
           {o.customer_name} · {baht(o.total)}
+          {o.discount ? ` (${t("โค้ด {0} −{1}", { 0: o.discount_code ?? "", 1: baht(o.discount) })})` : ""}
           {o.method === "delivery" && o.phone ? (
             <>
               {" · "}
@@ -144,7 +148,25 @@ export function OrderCard({
           {t("ลูกค้าเคยมีปัญหาเรื่องเงิน ตรวจในแอปธนาคารให้แน่ใจ")}
         </span>
       )}
-      {o.status === "slip_review" && (
+      {o.status === "slip_review" && o.pay_method === "payshop" && (
+        <>
+          <span className="small" style={{ color: "var(--warn)" }}>
+            {t("ลูกค้าแจ้งว่าจ่ายผ่านเป๋าตัง {0} แล้ว เช็กยอดในแอปถุงเงินก่อนกดยืนยัน", { 0: baht(o.total) })}
+          </span>
+          <div className="row wrap">
+            <button className="btn primary spacer" onClick={() => act(o.id, "confirm-payment")}>
+              {t("เงินเข้าแล้ว · เริ่มทำ")}
+            </button>
+            <button
+              className="btn danger"
+              onClick={() => confirm(t("ยืนยันว่าเช็กแอปถุงเงินแล้วไม่พบเงินเข้า? ระบบจะแจ้งแอดมิน")) && act(o.id, "reject", { not_paid: true })}
+            >
+              {t("ไม่พบเงินเข้า")}
+            </button>
+          </div>
+        </>
+      )}
+      {o.status === "slip_review" && o.pay_method !== "payshop" && (
         <>
           <span className="small" style={{ color: o.slip_check?.qr_read ? "var(--ok)" : "var(--warn)" }}>
             {o.slip_check?.qr_read ? t("✓ อ่าน QR บนสลิปได้ ไม่ซ้ำ") : t("! อ่าน QR บนสลิปไม่ได้ ตรวจรูปให้ละเอียด")}

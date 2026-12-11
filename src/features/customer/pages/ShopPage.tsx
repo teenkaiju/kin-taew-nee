@@ -25,6 +25,8 @@ export type MenuItem = {
   image_url: string | null;
   options?: OptGroup[];
 };
+export type PublicCode = { code: string; description: string; audience: "all" | "new"; ends_at: number | null; left: number | null };
+
 export type ShopDetail = {
   shop: {
     id: string;
@@ -45,6 +47,8 @@ export type ShopDetail = {
     queue_count: number;
     queue_minutes: number;
     pickup_slots: boolean;
+    /** จ่ายตรงกับร้านผ่านเป๋าตัง (null = ร้านไม่เปิด) ใช้ได้เฉพาะรับที่ร้าน/กินที่ร้าน */
+    payshop: { pickup: boolean; dinein: boolean } | null;
   };
   categories: { id: string; name: string }[];
   items: MenuItem[];
@@ -155,7 +159,9 @@ export default function ShopPage({ shopId }: { shopId: string }) {
           {shop.methods.pickup && <span className="tag">{t("รับที่ร้าน")}</span>}
           {shop.methods.delivery && <span className="tag">{t("ร้านส่ง")}</span>}
           {shop.methods.dinein && <span className="tag">{t("กินที่ร้าน")}</span>}
+          {shop.payshop && <span className="tag">{t("จ่ายผ่านเป๋าตังได้")}</span>}
         </div>
+        <ShopCodes shopId={shop.id} />
         {shop.methods.delivery && deliveryText(shop.delivery) && <span className="small price">{deliveryText(shop.delivery)}</span>}
         {shop.is_open && (
           <div className="queue-card" role="status">
@@ -325,5 +331,42 @@ function Reviews({ shopId, count }: { shopId: string; count: number }) {
         </div>
       ))}
     </section>
+  );
+}
+
+/** โค้ดส่วนลดที่ร้านแจก (ร้านเลือกให้แสดง) · กดคัดลอกแล้วไปใส่ตอนสั่ง */
+function ShopCodes({ shopId }: { shopId: string }) {
+  const [codes, setCodes] = useState<PublicCode[]>([]);
+  const [copied, setCopied] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ codes: PublicCode[] }>(`/shops/${shopId}/codes`)
+      .then((r) => setCodes(r.codes))
+      .catch(() => setCodes([]));
+  }, [shopId]);
+  if (!codes.length) return null;
+  async function copy(code: string) {
+    try {
+      await navigator.clipboard.writeText(code);
+    } catch {}
+    setCopied(code);
+  }
+  return (
+    <div className="stack" style={{ gap: 6 }} aria-label={t("โค้ดส่วนลดของร้าน")}>
+      {codes.map((c) => (
+        <div key={c.code} className="row between" style={{ gap: 8, background: "var(--brand-tint)", borderRadius: 10, padding: "8px 12px" }}>
+          <span className="stack" style={{ gap: 0, minWidth: 0 }}>
+            <strong style={{ color: "var(--brand-dark)" }}>{c.code}</strong>
+            <span className="small">
+              {c.description}
+              {c.audience === "new" ? ` · ${t("ลูกค้าใหม่ของร้าน")}` : ""}
+              {c.left != null ? ` · ${t("เหลือ {n} สิทธิ์", { n: c.left })}` : ""}
+            </span>
+          </span>
+          <button className="btn sm" onClick={() => copy(c.code)} aria-live="polite">
+            {copied === c.code ? t("คัดลอกแล้ว") : t("คัดลอก")}
+          </button>
+        </div>
+      ))}
+    </div>
   );
 }
