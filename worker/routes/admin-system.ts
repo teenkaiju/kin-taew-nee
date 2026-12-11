@@ -3,6 +3,8 @@ import type { AppEnv } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { cleanMaintenance, liveMaintenance } from "../../shared/maintenance.ts";
 import { readMaintenance, saveMaintenance } from "../services/maintenance.ts";
+import { funnelDays } from "../services/funnel.ts";
+import { FUNNEL_DAYS } from "../../shared/funnel.ts";
 
 /** แอดมิน: หน้าสถานะระบบ — โหมดปิดปรับปรุง (บันทึกการกระทำผ่าน adminAudit kind = maintenance) */
 const admin = new Hono<AppEnv>();
@@ -28,5 +30,8 @@ admin.put("/maintenance", async (c) => {
   });
   return c.json({ maintenance: m });
 });
+
+// สถิติลูกค้าหลุดตรงไหน 7 วันล่าสุด
+admin.get("/funnel", async (c) => c.json({ days: await funnelDays(c.env, now(), FUNNEL_DAYS) }));
 
 export default admin;

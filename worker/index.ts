@@ -23,6 +23,7 @@ import adminSystemRoutes from "./routes/admin-system.ts";
 import adminBroadcastRoutes from "./routes/admin-broadcast.ts";
 import { runBroadcasts } from "./services/broadcast.ts";
 import { runReferrals } from "./services/referral.ts";
+import { countStep } from "./services/funnel.ts";
 import { currentMaintenance, maintenanceGuard } from "./services/maintenance.ts";
 import { adminSupport, shopSupport } from "./routes/support.ts";
 import { shopStaff, staffJoin } from "./routes/staff.ts";
@@ -63,6 +64,13 @@ app.use("*", maintenanceGuard);
 
 /** สถานะระบบสำหรับทุกเว็บ (แถบแจ้งปิดปรับปรุง) — ไม่ขึ้นกับผู้ใช้ */
 app.get("/status", async (c) => c.json({ maintenance: await currentMaintenance(c.env) }));
+
+// สถิติลูกค้าหลุดตรงไหน: นับแบบไม่ระบุตัวตน (ไม่อ่านบัญชี ไม่เก็บ IP) · หน้าเว็บกันซ้ำเครื่องละครั้งต่อวัน
+app.use("/funnel", rateLimit("funnel", 30, 3600));
+app.post("/funnel", async (c) => {
+  const b = await c.req.json<{ step?: unknown }>().catch(() => ({}) as { step?: unknown });
+  return (await countStep(c.env, b.step, Math.floor(Date.now() / 1000))) ? c.body(null, 204) : c.json({ error: "ขั้นไม่ถูกต้อง" }, 400);
+});
 
 app.get("/me", async (c) => {
   const user = c.var.user;

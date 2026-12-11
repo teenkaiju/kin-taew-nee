@@ -3,8 +3,9 @@ import { api } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { dayTime } from "@/components/SupportThread.tsx";
 import { toast } from "@/lib/motion.tsx";
-import { t } from "@/lib/i18n.ts";
+import { locale, t } from "@/lib/i18n.ts";
 import { MAINT_DURATIONS, MAINT_NOTE_MAX, type Maintenance } from "@shared/maintenance.ts";
+import { FUNNEL_DAYS, pass } from "@shared/funnel.ts";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
 import { ask } from "../components/Ask.tsx";
 
@@ -130,6 +131,82 @@ export default function SystemPage() {
           )}
         </section>
       )}
+      <Funnel />
     </div>
+  );
+}
+
+type FunnelDay = { day: string; view_shop: number; add_cart: number; orders: number; slips: number };
+const FUNNEL_COLS = [
+  ["view_shop", "เปิดดูร้าน"],
+  ["add_cart", "ใส่ตะกร้า"],
+  ["orders", "สั่งออเดอร์"],
+  ["slips", "ส่งสลิป"],
+] as const;
+
+/** สถิติลูกค้าหลุดตรงไหน: ผลรวม 7 วันพร้อม % ที่ไปต่อจากขั้นก่อน + ตารางรายวัน */
+function Funnel() {
+  const [days, setDays] = useState<FunnelDay[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ days: FunnelDay[] }>("/admin/funnel")
+      .then((r) => setDays(r.days))
+      .catch((e) => setError(e.message));
+  }, []);
+  const sum = (k: (typeof FUNNEL_COLS)[number][0]) => (days ?? []).reduce((a, d) => a + d[k], 0);
+  const day = (s: string) => new Date(`${s}T00:00:00`).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" });
+
+  return (
+    <section className="adm-card" aria-labelledby="funnel-h">
+      <div className="adm-card-head">
+        <h2 id="funnel-h">{t("ลูกค้าหลุดตรงไหน ({0} วัน)", { 0: FUNNEL_DAYS })}</h2>
+      </div>
+      <ErrorBox message={error} />
+      {!days ? (
+        !error && <Loading />
+      ) : (
+        <>
+          <div className="adm-stats">
+            {FUNNEL_COLS.map(([k, label], i) => {
+              const p = i > 0 ? pass(sum(FUNNEL_COLS[i - 1][0]), sum(k)) : null;
+              return (
+                <div key={k} className="adm-stat">
+                  <span className="k">{t(label)}</span>
+                  <strong className="v sm">{sum(k).toLocaleString(locale())}</strong>
+                  {i > 0 && <span className="s">{p == null ? "—" : t("ไปต่อ {0}%", { 0: p })}</span>}
+                </div>
+              );
+            })}
+          </div>
+          <div className="adm-tbl-wrap">
+            <table className="adm-tbl soft">
+              <thead>
+                <tr>
+                  <th>{t("วัน")}</th>
+                  {FUNNEL_COLS.map(([k, label]) => (
+                    <th key={k} className="r">
+                      {t(label)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {days.map((d) => (
+                  <tr key={d.day}>
+                    <td>{day(d.day)}</td>
+                    {FUNNEL_COLS.map(([k]) => (
+                      <td key={k} className="r">
+                        {d[k].toLocaleString(locale())}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <span className="adm-help">{t("เปิดดูร้านและใส่ตะกร้านับเครื่องละครั้งต่อวัน ไม่ระบุตัวตน · สั่งออเดอร์และส่งสลิปนับจากออเดอร์จริง ไม่รวมร้านทดลอง · จ่ายที่ร้านไม่มีสลิป")}</span>
+        </>
+      )}
+    </section>
   );
 }
