@@ -76,3 +76,14 @@ test("มุมหมุนหยุดตรงช่องที่สุ่�
     }
   }
 });
+
+test("แจกการ์ด 3 ใบ ไม่ซ้ำ และเขย่าแรงพอถึงนับ", async () => {
+  const { SPIN_CARDS, isShake } = await import("../../shared/spin.ts");
+  const items = Array.from({ length: 10 }, (_, i) => i);
+  const got = pickSlots(items, Math.random, SPIN_CARDS);
+  assert.equal(got.length, 3);
+  assert.equal(new Set(got).size, 3);
+  assert.equal(pickSlots([1, 2], Math.random, SPIN_CARDS).length, 2);
+  assert.equal(isShake({ x: 0, y: 9.8, z: 0 }, { x: 1, y: 9.5, z: 0.5 }), false);
+  assert.equal(isShake({ x: -12, y: 9.8, z: 0 }, { x: 14, y: 5, z: 3 }), true);
+});
