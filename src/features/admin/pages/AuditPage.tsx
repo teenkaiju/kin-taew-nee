@@ -28,6 +28,7 @@ const KIND: Record<string, string> = {
   tokens: "Token และราคา",
   codes: "โค้ดส่วนลด",
   order_lookup: "ค้นหาออเดอร์",
+  admin_roles: "สิทธิ์แอดมิน",
   other: "อื่น ๆ",
 };
 const PERIODS = [

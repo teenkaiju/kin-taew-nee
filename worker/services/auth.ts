@@ -2,6 +2,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { AppEnv, Env, LoginVia, User } from "../types.ts";
 import { cookieScope } from "../../shared/sites.ts";
+import { shouldBeAdmin } from "./admin-roles.ts";
 
 /** ชื่อและโดเมนของคุกกี้เข้าสู่ระบบตามที่อยู่เว็บ (โดเมนของตัวเอง: ลูกค้า+ร้านใช้ร่วมกัน แอดมินแยก — ดู shared/sites.ts) */
 const scopeOf = (c: Context<AppEnv>) => cookieScope(new URL(c.req.url).origin);
@@ -152,15 +153,11 @@ export async function suspendedInfo(c: Context<AppEnv>): Promise<{ email: string
   return { email: row.email.endsWith(".invalid") ? "" : row.email, reason: row.suspend_note };
 }
 
-/** สร้างหรืออัปเดตผู้ใช้จากอีเมล; อีเมลใน ADMIN_EMAILS ได้สิทธิ์แอดมิน */
+/** สร้างหรืออัปเดตผู้ใช้จากอีเมล; อีเมลใน ADMIN_EMAILS หรือที่ให้สิทธิ์จากหน้า "สิทธิ์แอดมิน" ได้สิทธิ์แอดมิน */
 export async function upsertUser(c: Context<AppEnv>, email: string, name: string, avatarUrl: string | null): Promise<User> {
   const normalized = email.trim().toLowerCase();
-  const admins = (c.env.ADMIN_EMAILS || "")
-    .split(",")
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-  // อีเมลของบัญชีทดลองไม่มีทางเป็นแอดมิน
-  const role = admins.includes(normalized) && !normalized.endsWith("@demo.kintaewnee") ? "admin" : null;
+  // อีเมลของบัญชีทดลองไม่มีทางเป็นแอดมิน (shouldBeAdmin กันไว้)
+  const role = (await shouldBeAdmin(c.env, normalized)) ? "admin" : null;
   const existing = await c.env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(normalized).first<User>();
   if (existing) {
     // กรอกชื่อในแอปแล้ว (มีชื่อเล่น) ใช้ชื่อที่กรอกไว้ ไม่ทับด้วยชื่อจาก Google/LINE

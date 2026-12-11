@@ -14,6 +14,7 @@ import AuditPage from "./pages/AuditPage.tsx";
 import UsersPage from "./pages/UsersPage.tsx";
 import OrderLookupPage from "./pages/OrderLookupPage.tsx";
 import AlertsPage from "./pages/AlertsPage.tsx";
+import AdminsPage from "./pages/AdminsPage.tsx";
 import { LaunchCard, TodoCard, type LaunchItem, type Todo } from "./components/Overview.tsx";
 import { match } from "@/app/router.tsx";
 import { t } from "@/lib/i18n.ts";
@@ -119,6 +120,7 @@ export default function AdminApp({ path }: { path: string }) {
         ["/admin/codes", t("โค้ดส่วนลด")],
         ["/admin/audit", t("บันทึกการกระทำ")],
         ["/admin/alerts", t("การแจ้งเตือน")],
+        ["/admin/admins", t("สิทธิ์แอดมิน")],
       ]}
       path={help ? "/admin/support" : path}
       lang
@@ -141,6 +143,8 @@ export default function AdminApp({ path }: { path: string }) {
         <OrderLookupPage />
       ) : path === "/admin/alerts" ? (
         <AlertsPage />
+      ) : path === "/admin/admins" ? (
+        <AdminsPage />
       ) : (
         overview()
       )}
