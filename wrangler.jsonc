@@ -43,5 +43,6 @@
     // Web Push: กุญแจสาธารณะ (เปิดเผยได้) — คู่กับ secret VAPID_PRIVATE_JWK
     "VAPID_PUBLIC_KEY": "BPhPcxA5zL7TbTunkw197Lr4nc8aUjDHYW2aaBdirvDdhmh859LVvGejCkoAfs7JuWdg564fv31M7WlOP1jGdIs",
   },
-  "observability": { "enabled": true },
+  // redact_query_string: ไม่เก็บ ?q=... ใน log (คำค้นชื่อ/อีเมลลูกค้าของแอดมิน, รหัสจาก Google ตอนล็อกอิน)
+  "observability": { "enabled": true, "redact_query_string": true },
 }
