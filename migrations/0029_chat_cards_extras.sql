@@ -19,3 +19,13 @@ CREATE TABLE IF NOT EXISTS order_extras (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_order_extras_order ON order_extras (order_id);
+
+-- แอป iOS: เก็บ device token ของ Apple Push (APNs) ไว้ก่อน · การส่งจริงต้องมีบัญชี Apple Developer แบบเสียเงิน + คีย์ APNs (ยังไม่มี)
+CREATE TABLE IF NOT EXISTS apns_tokens (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  environment TEXT NOT NULL DEFAULT 'production' CHECK (environment IN ('sandbox', 'production')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_apns_tokens_user ON apns_tokens (user_id);

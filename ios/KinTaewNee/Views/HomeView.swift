@@ -77,7 +77,6 @@ struct HomeView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                Image("Logo").resizable().frame(width: 42, height: 42).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 Button { loc.request() } label: {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("สั่งจาก").font(.kCaption).foregroundStyle(Theme.muted)
@@ -145,7 +144,8 @@ struct HomeView: View {
     private var placeText: String {
         if let name = loc.placeName { return name }
         if loc.location != nil { return "ตำแหน่งปัจจุบัน" }
-        return loc.isDenied ? "ยังไม่ได้เปิดตำแหน่ง" : "แตะเพื่อใช้ตำแหน่งปัจจุบัน"
+        // ยังไม่อนุญาตตำแหน่ง: ใช้ย่านร้านหลัง มจพ. (แตะเพื่อเปลี่ยนเป็นตำแหน่งปัจจุบัน)
+        return "ร้านหลัง มจพ."
     }
 
     private var greeting: String {
@@ -278,7 +278,10 @@ struct HomeView: View {
                         .font(.kSubheadline.weight(.medium)).foregroundStyle(Theme.brand)
                 }
             }
-            if let e = loc.error { Text(e).font(.kFootnote).foregroundStyle(Theme.muted) }
+            if let e = loc.error {
+                Text(e).font(.kFootnote).foregroundStyle(Theme.muted)
+                if loc.isDenied { SettingsLinkButton() }
+            }
             ErrorBanner(message: error)
             if shops == nil && error == nil {
                 ProgressView("กำลังโหลดร้าน").frame(maxWidth: .infinity).padding(.vertical, 40)

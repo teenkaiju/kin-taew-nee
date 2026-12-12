@@ -519,6 +519,13 @@ customer.get("/orders/:id", requireUser, async (c) => {
           .bind(order.id, order.chat_seen_customer ?? 0)
           .first<{ n: number }>()
       )?.n ?? 0,
+    // ขอเพิ่มเมนูในแชท: ส่วนเพิ่มที่ร้านรับแล้ว (ยอดใหม่ = total + extras_total)
+    extras_total:
+      (
+        await c.env.DB.prepare("SELECT COALESCE(SUM(amount), 0) n FROM order_extras WHERE order_id = ? AND status IN ('accepted','paid_review','paid')")
+          .bind(order.id)
+          .first<{ n: number }>()
+      )?.n ?? 0,
     promptpay_hint: ((await unseal(c.env, shop.promptpay_id)) ?? "")
       .replace(/\D/g, "")
       .replace(/^(\d*)(\d{4})$/, (_m: string, a: string, b: string) => "x".repeat(a.length) + b),

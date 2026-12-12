@@ -15,11 +15,18 @@ struct ChatsListView: View {
                 ContentUnavailableView("ยังไม่มีแชท", systemImage: "bubble.left.and.bubble.right",
                                        description: Text("คุยกับร้านได้เมื่อมีออเดอร์ แชทจะหายไป 24 ชม. หลังออเดอร์ปิด"))
             } else if let chats {
-                List(chats) { c in
-                    Button { opened = c } label: { row(c) }
-                        .buttonStyle(.plain)
+                List {
+                    ForEach(chats) { c in
+                        Button { opened = c } label: { row(c) }
+                            .buttonStyle(.plain)
+                    }
+                    Text("แชทผูกกับออเดอร์ และจะถูกลบอัตโนมัติ 24 ชั่วโมงหลังออเดอร์จบ")
+                        .font(.kFootnote).foregroundStyle(Theme.muted)
+                        .frame(maxWidth: .infinity)
+                        .listRowSeparator(.hidden)
                 }
                 .listStyle(.plain)
+                .animation(.default, value: chats)
             } else if let error {
                 ErrorBanner(message: error).padding()
             } else {

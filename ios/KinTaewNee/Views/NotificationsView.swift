@@ -6,6 +6,7 @@ struct NotificationsView: View {
     @State private var items: [AppNotification]?
     @State private var days: Int?
     @State private var error: String?
+    @State private var markedAll = 0
 
     var body: some View {
         Group {
@@ -18,8 +19,11 @@ struct NotificationsView: View {
                     ForEach(items) { n in
                         if let id = Self.orderId(n.url) {
                             NavigationLink(value: Route.order(id)) { row(n) }
+                                .simultaneousGesture(TapGesture().onEnded { Task { await markRead([n.id]) } })
                         } else {
                             row(n)
+                                .contentShape(Rectangle())
+                                .onTapGesture { Task { await markRead([n.id]) } }
                         }
                     }
                     if let days { Text("เก็บแจ้งเตือนย้อนหลัง \(days) วัน").font(.kFootnote).foregroundStyle(Theme.muted) }
@@ -32,6 +36,15 @@ struct NotificationsView: View {
             }
         }
         .navigationTitle("แจ้งเตือน")
+        .toolbar {
+            if items?.contains(where: { !$0.read }) == true {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("อ่านแล้วทั้งหมด") { Task { await markRead(nil) } }
+                        .font(.kSubheadline.weight(.semibold))
+                }
+            }
+        }
+        .sensoryFeedback(.success, trigger: markedAll)
         .task(id: session.user?.id) { await load() }
         .refreshable { await load() }
     }
@@ -48,6 +61,23 @@ struct NotificationsView: View {
         .padding(.vertical, 4)
     }
 
+    /// ids = nil คืออ่านแล้วทั้งหมด
+    private func markRead(_ ids: [String]?) async {
+        guard let list = items else { return }
+        let targets = ids ?? list.filter { !$0.read }.map(\.id)
+        if ids == nil { markedAll += 1 }
+        guard !targets.isEmpty, list.contains(where: { targets.contains($0.id) && !$0.read }) else { return }
+        withAnimation {
+            items = list.map { n in
+                targets.contains(n.id) ? AppNotification(id: n.id, kind: n.kind, title: n.title, body: n.body, url: n.url, createdAt: n.createdAt, read: true) : n
+            }
+        }
+        var body: [String: Any?] = [:]
+        if let ids { body["ids"] = ids }
+        let _: EmptyResponse? = try? await APIClient.shared.post("/notifications/read", json: body)
+        await session.reload()
+    }
+
     /// "/o/<id>" → id ออเดอร์
     static func orderId(_ url: String) -> String? {
         let parts = url.split(separator: "/")
@@ -62,10 +92,6 @@ struct NotificationsView: View {
             items = r.notifications
             days = r.days
             error = nil
-            if r.notifications.contains(where: { !$0.read }) {
-                let _: EmptyResponse? = try? await APIClient.shared.post("/notifications/read")
-                await session.reload()
-            }
         } catch {
             self.error = error.localizedDescription
         }

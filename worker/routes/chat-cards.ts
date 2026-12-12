@@ -217,6 +217,18 @@ chatCards.get("/orders/:id/extras/:eid/qr.svg", requireUser, async (c) => {
   return c.body(svg, 200, { "Content-Type": "image/svg+xml", "Cache-Control": "private, no-store" });
 });
 
+/** ลูกค้า (แอป): ข้อความ QR พร้อมเพย์ส่วนเพิ่ม ให้แอปวาด QR เองและบันทึกลงคลังรูปได้ */
+chatCards.get("/orders/:id/extras/:eid/qr", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const ex = await loadExtra(c.env, found.order.id, c.req.param("eid"));
+  if (!ex || ex.status !== "accepted") return c.json({ error: "QR ใช้ไม่ได้แล้ว" }, 410);
+  const pp = await unseal(c.env, (found.shop as Shop).promptpay_id);
+  if (!pp) return c.json({ error: "ร้านยังไม่ได้ตั้งพร้อมเพย์" }, 410);
+  c.header("Cache-Control", "private, no-store");
+  return c.json({ payload: promptPayPayload(pp, ex.amount), amount: ex.amount, promptpay_name: found.shop.promptpay_name ?? null });
+});
+
 /** ลูกค้า: แนบสลิปส่วนเพิ่ม (ตรวจเหมือนสลิปออเดอร์: ต้องอ่าน QR ได้ วันที่ตรง ไม่ซ้ำ) */
 chatCards.post("/orders/:id/extras/:eid/slip", requireUser, rateLimit("slip", 10, 600), async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));

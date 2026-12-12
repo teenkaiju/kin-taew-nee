@@ -158,6 +158,26 @@ engage.post("/orders/:id/dispute/share-slip", requireUser, async (c) => {
 });
 
 // ---------- Push ----------
+/** แอป iOS: ลงทะเบียน device token ของ APNs (ส่งแจ้งเตือนจริงได้เมื่อมีคีย์ APNs · ตอนนี้เก็บไว้ก่อน) */
+engage.post("/push/apns", requireUser, rateLimit("push", 10, 3600), async (c) => {
+  const b = await c.req.json<{ token?: unknown; environment?: unknown }>().catch(() => ({}) as { token?: unknown; environment?: unknown });
+  const token = typeof b.token === "string" && /^[0-9a-f]{32,200}$/i.test(b.token) ? b.token.toLowerCase() : "";
+  if (!token) return c.json({ error: "token ไม่ถูกต้อง" }, 400);
+  const env = b.environment === "sandbox" ? "sandbox" : "production";
+  const t = now();
+  await c.env.DB.prepare(
+    `INSERT INTO apns_tokens (token, user_id, environment, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (token) DO UPDATE SET user_id = excluded.user_id, environment = excluded.environment, updated_at = excluded.updated_at`
+  )
+    .bind(token, c.var.user!.id, env, t, t)
+    .run();
+  return c.json({ ok: true });
+});
+
+engage.delete("/push/apns/:token", requireUser, async (c) => {
+  await c.env.DB.prepare("DELETE FROM apns_tokens WHERE token = ? AND user_id = ?").bind(c.req.param("token").toLowerCase(), c.var.user!.id).run();
+  return c.json({ ok: true });
+});
 engage.get("/push/key", (c) => c.json({ key: pushConfigured(c.env) ? c.env.VAPID_PUBLIC_KEY : null }));
 
 engage.post("/push/subscribe", requireUser, rateLimit("push", 10, 3600), async (c) => {

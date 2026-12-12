@@ -49,6 +49,7 @@ export async function deleteAccount(env: Env, userId: string, t: number): Promis
     db.prepare("DELETE FROM favorites WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM saved_refund_accounts WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM push_subscriptions WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM apns_tokens WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM notifications WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM shop_blocks WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM admin_alert_prefs WHERE user_id = ?").bind(userId),

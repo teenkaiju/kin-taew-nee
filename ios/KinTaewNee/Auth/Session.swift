@@ -104,6 +104,7 @@ final class Session: ObservableObject {
     }
 
     func logout() async {
+        await PushManager.shared.forget()
         let _: EmptyResponse? = try? await api.post("/auth/app/logout")
         await api.tokens.clear()
         me = Me(user: nil, needs: nil, unread: 0)
