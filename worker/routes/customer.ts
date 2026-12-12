@@ -406,6 +406,56 @@ customer.get("/orders", requireUser, async (c) => {
   });
 });
 
+// รายการแชทของลูกค้า (แท็บแชทในแอป iOS): ออเดอร์ที่ยังเปิดอยู่ หรือปิดไม่เกิน 24 ชม. (แชทยังไม่ถูกลบ)
+// อ่านอย่างเดียว ไม่ปรับเวลาอ่าน (เปิดแชทจริงที่ GET /orders/:id/messages ถึงนับว่าอ่าน)
+customer.get("/chats", requireUser, async (c) => {
+  const since = now() - 24 * 3600;
+  // ร้านที่ลูกค้าบล็อก: ไม่โชว์ข้อความของร้านและไม่นับยังไม่อ่าน (เหมือน GET /orders/:id/messages)
+  const blocked = "EXISTS (SELECT 1 FROM shop_blocks b WHERE b.user_id = o.customer_id AND b.shop_id = o.shop_id)";
+  const shown = `(m.sender <> 'shop' OR NOT ${blocked})`;
+  const { results } = await c.env.DB.prepare(
+    `SELECT o.id, o.code, o.status, o.shop_id, s.name AS shop_name, o.created_at,
+       ${blocked} AS blocked,
+       (SELECT m.body FROM order_messages m WHERE m.order_id = o.id AND ${shown} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body,
+       (SELECT m.sender FROM order_messages m WHERE m.order_id = o.id AND ${shown} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_sender,
+       (SELECT MAX(m.created_at) FROM order_messages m WHERE m.order_id = o.id AND ${shown}) AS last_at,
+       (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = o.id AND m.sender = 'shop' AND m.created_at > COALESCE(o.chat_seen_customer, 0) AND NOT ${blocked}) AS unread
+     FROM orders o JOIN shops s ON s.id = o.shop_id
+     WHERE o.customer_id = ? AND (o.status NOT IN ('completed', 'cancelled', 'rejected') OR o.updated_at > ?)
+     ORDER BY COALESCE(last_at, o.created_at) DESC LIMIT 30`
+  )
+    .bind(c.var.user!.id, since)
+    .all<{
+      id: string;
+      code: string;
+      status: string;
+      shop_id: string;
+      shop_name: string;
+      created_at: number;
+      last_body: string | null;
+      last_sender: string | null;
+      last_at: number | null;
+      unread: number;
+      blocked: number;
+    }>();
+  return c.json({
+    chats: results.map((r) => ({
+      order_id: r.id,
+      code: r.code,
+      status: r.status,
+      shop_id: r.shop_id,
+      shop_name: r.shop_name,
+      created_at: r.created_at,
+      last_body: r.last_body && r.last_body.length > 80 ? r.last_body.slice(0, 79) + "…" : r.last_body,
+      last_mine: r.last_sender === "customer",
+      last_at: r.last_at,
+      unread: r.unread,
+      open: !["completed", "cancelled", "rejected"].includes(r.status),
+      blocked: Boolean(r.blocked),
+    })),
+  });
+});
+
 // สั่งอีกครั้ง (หน้าแรก): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 สูงสุด 2 ร้าน พร้อมรายการเดิมและคิวตอนนี้
 customer.get("/orders/again", requireUser, async (c) => {
   const { results } = await c.env.DB.prepare(

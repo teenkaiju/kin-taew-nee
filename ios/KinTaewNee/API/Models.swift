@@ -1,0 +1,358 @@
+import Foundation
+
+// รูปแบบข้อมูลตาม API ของเว็บ (src/features/customer/*) · ชื่อ snake_case แปลงเป็น camelCase อัตโนมัติ
+// เงินเป็นสตางค์ · เวลาเป็น Unix วินาที
+
+struct Methods: Decodable, Hashable {
+    let pickup: Bool
+    let delivery: Bool
+    let dinein: Bool
+
+    func has(_ m: String) -> Bool {
+        switch m {
+        case "pickup": return pickup
+        case "delivery": return delivery
+        case "dinein": return dinein
+        default: return true
+        }
+    }
+}
+
+struct DeliveryConfig: Decodable, Hashable {
+    struct Tier: Decodable, Hashable { let upToKm: Double; let fee: Int }
+    struct Rule: Decodable, Hashable { let type: String; let minSubtotal: Int?; let discount: Int? }
+    let minOrder: Int?
+    let feeTiers: [Tier]?
+    let rules: [Rule]?
+
+    /// "ส่ง 10฿ ใน 1 กม. · 20฿ ถึง 3 กม. · ส่งฟรีเมื่อซื้อครบ 200฿"
+    var text: String {
+        guard let tiers = feeTiers, !tiers.isEmpty else { return "" }
+        var parts = tiers.sorted { $0.upToKm < $1.upToKm }.enumerated().map { i, x in
+            i == 0 ? "ส่ง \(baht(x.fee)) ใน \(km(x.upToKm)) กม." : "\(baht(x.fee)) ถึง \(km(x.upToKm)) กม."
+        }
+        for r in rules ?? [] {
+            if r.type == "free_over", let m = r.minSubtotal { parts.append("ส่งฟรีเมื่อซื้อครบ \(baht(m))") }
+            if r.type == "discount_over", let m = r.minSubtotal, let d = r.discount { parts.append("ลดค่าส่ง \(baht(d)) เมื่อซื้อครบ \(baht(m))") }
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func km(_ v: Double) -> String { v == v.rounded() ? String(Int(v)) : String(v) }
+}
+
+struct ShopSummary: Decodable, Identifiable, Hashable {
+    let id: String
+    let imageUrl: String?
+    let name: String
+    let cuisine: String?
+    let lat: Double?
+    let lng: Double?
+    let description: String
+    let isOpen: Bool
+    let sponsored: Bool?
+    let methods: Methods
+    let delivery: DeliveryConfig?
+    let prepMinutes: Int
+    let rating: Double?
+    let ratingCount: Int?
+    let queueCount: Int
+    let queueMinutes: Double
+
+    var waitMinutes: Int { Queue.wait(ahead: queueCount, prep: prepMinutes, perOrder: queueMinutes) }
+    var queueText: String { queueCount > 0 ? "\(queueCount) คิว · ~\(waitMinutes) นาที" : "ไม่มีคิว" }
+}
+
+enum Queue {
+    /// เหมือน shared/queue.ts waitMinutes
+    static func wait(ahead: Int, prep: Int, perOrder: Double) -> Int {
+        max(1, Int((Double(prep) + Double(max(0, ahead)) * max(0, perOrder)).rounded()))
+    }
+}
+
+struct ShopsResponse: Decodable { let shops: [ShopSummary] }
+
+struct Banner: Decodable, Identifiable, Hashable {
+    let id: String
+    let shopId: String
+    let shopName: String
+    let imageUrl: String
+}
+struct BannersResponse: Decodable { let banners: [Banner] }
+
+struct MenuHit: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let price: Int
+    let imageUrl: String?
+    let available: Bool
+    let shopId: String
+    let shopName: String
+    let shopOpen: Bool
+}
+struct SearchResponse: Decodable { let items: [MenuHit] }
+
+struct OptChoice: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let price: Int
+    let soldOut: Bool?
+}
+
+struct OptGroup: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let min: Int
+    let max: Int
+    let choices: [OptChoice]
+}
+
+struct MenuItem: Decodable, Identifiable, Hashable {
+    let id: String
+    let categoryId: String?
+    let name: String
+    let description: String?
+    let price: Int
+    let available: Int
+    let imageUrl: String?
+    let options: [OptGroup]?
+
+    var isAvailable: Bool { available != 0 }
+    var hasOptions: Bool { !(options ?? []).isEmpty }
+}
+
+struct PublicPromo: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let text: String?
+    let available: Bool?
+}
+
+struct Deal: Decodable, Hashable {
+    let kind: String
+    let saving: Int
+    let name: String?
+}
+
+struct ShopDetail: Decodable {
+    struct Shop: Decodable {
+        struct PayShop: Decodable { let pickup: Bool; let dinein: Bool }
+        let id: String
+        let imageUrl: String?
+        let name: String
+        let description: String
+        let lat: Double?
+        let lng: Double?
+        let cuisine: String?
+        let isOpen: Bool
+        let methods: Methods
+        let delivery: DeliveryConfig?
+        let prepMinutes: Int
+        let rating: Double?
+        let ratingCount: Int?
+        let queueCount: Int
+        let queueMinutes: Double
+        let pickupSlots: Bool?
+        let payshop: PayShop?
+
+        var waitMinutes: Int { Queue.wait(ahead: queueCount, prep: prepMinutes, perOrder: queueMinutes) }
+        func payshopAllowed(_ method: String) -> Bool {
+            guard let payshop else { return false }
+            return method == "pickup" ? payshop.pickup : method == "dinein" ? payshop.dinein : false
+        }
+    }
+    struct Category: Decodable, Identifiable, Hashable { let id: String; let name: String }
+    let shop: Shop
+    let categories: [Category]
+    let items: [MenuItem]
+    let promos: [PublicPromo]?
+    let deals: [String: Deal]?
+}
+
+struct Quote: Decodable, Equatable {
+    struct Applied: Decodable, Equatable { let id: String; let name: String; let amount: Int }
+    let subtotal: Int
+    let deliveryFee: Int
+    let discount: Int
+    let discountCode: String?
+    let discountError: String?
+    let total: Int
+    let distanceM: Double?
+    let promoDiscount: Int?
+    let promos: [Applied]?
+    let freeDelivery: Bool?
+}
+
+struct PublicCode: Decodable, Identifiable, Hashable {
+    var id: String { code }
+    let code: String
+    let description: String
+    let audience: String
+    let endsAt: Int?
+    let left: Int?
+}
+struct CodesResponse: Decodable { let codes: [PublicCode] }
+
+struct CreatedOrder: Decodable { let id: String }
+
+struct OrderDetail: Decodable {
+    struct Order: Decodable {
+        let id: String
+        let code: String
+        let method: String
+        let status: String
+        let subtotal: Int?
+        let deliveryFee: Int?
+        let total: Int
+        let discount: Int?
+        let discountCode: String?
+        let promoDiscount: Int?
+        let promoText: String?
+        let payMethod: String
+        let paidClaimedAt: Int?
+        let deliveryNote: String?
+        let tableLabel: String?
+        let pickupCode: String?
+        let qrExpiresAt: Int?
+        let qrActive: Bool?
+        let hasSlip: Bool?
+        let rejectReason: String?
+        let cancelReason: String?
+        let createdAt: Int
+        let paidAt: Int?
+        let pickupAt: Int?
+    }
+    struct QueueInfo: Decodable {
+        let no: Int?
+        let ahead: Int?
+        let waitMin: Int?
+        let calling: Int?
+    }
+    struct Item: Decodable, Identifiable {
+        let id: String
+        let menuItemId: String
+        let name: String
+        let price: Int
+        let qty: Int
+        let optionsText: String?
+        let note: String?
+    }
+    struct ShopInfo: Decodable {
+        let id: String
+        let name: String
+        let phone: String?
+        let promptpayName: String?
+        let lat: Double?
+        let lng: Double?
+    }
+    let order: Order
+    let queue: QueueInfo?
+    let items: [Item]
+    let chatUnread: Int?
+    let shop: ShopInfo
+    let promptpayHint: String?
+
+    var isTerminal: Bool { ["completed", "cancelled", "rejected"].contains(order.status) }
+}
+
+struct OrderRow: Decodable, Identifiable, Hashable {
+    let id: String
+    let code: String
+    let status: String
+    let method: String
+    let total: Int
+    let shopName: String
+    let createdAt: Int
+    let pickupCode: String?
+    let itemCount: Int?
+    let itemSummary: String?
+}
+struct OrdersResponse: Decodable { let orders: [OrderRow] }
+
+struct ChatMessage: Decodable, Identifiable, Hashable {
+    let id: String
+    let body: String
+    let createdAt: Int
+    let mine: Bool
+}
+struct ChatResponse: Decodable {
+    let messages: [ChatMessage]
+    let open: Bool
+    let closesNote: String?
+    /// ลูกค้าบล็อกร้านนี้ไว้ (ร้านส่งข้อความหาไม่ได้)
+    let blocked: Bool?
+}
+
+/// แถวในแท็บแชท (GET /chats)
+struct ChatRow: Decodable, Identifiable, Hashable {
+    let orderId: String
+    let code: String
+    let status: String
+    let shopId: String
+    let shopName: String
+    let createdAt: Int
+    let lastBody: String?
+    let lastMine: Bool
+    let lastAt: Int?
+    let unread: Int
+    let open: Bool
+    var id: String { orderId }
+}
+struct ChatsResponse: Decodable { let chats: [ChatRow] }
+
+struct BlocksResponse: Decodable { let shopIds: [String] }
+
+struct AppNotification: Decodable, Identifiable, Hashable {
+    let id: String
+    let kind: String
+    let title: String
+    let body: String
+    let url: String
+    let createdAt: Int
+    let read: Bool
+}
+struct NotificationsResponse: Decodable {
+    let notifications: [AppNotification]
+    let days: Int?
+}
+
+struct SpinMenu: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let price: Int
+    let imageUrl: String?
+    let shopId: String
+    let shopName: String
+}
+struct SpinMenuResponse: Decodable { let items: [SpinMenu] }
+
+struct Me: Decodable {
+    struct User: Decodable {
+        let id: String
+        let email: String
+        let name: String
+        let nickname: String?
+        let homeNote: String?
+        let promoOptIn: Bool?
+        let avatarUrl: String?
+        let role: String
+        let isDemo: Bool?
+        let via: String?
+    }
+    struct Needs: Decodable {
+        let terms: String?
+        let shopTerms: Bool?
+        let profile: Bool?
+    }
+    let user: User?
+    let needs: Needs?
+    let unread: Int?
+}
+
+struct AuthConfig: Decodable {
+    struct App: Decodable { let google: Bool; let line: Bool; let apple: Bool? }
+    let demo: Bool?
+    let app: App?
+}
+
+struct FavoritesResponse: Decodable { let shopIds: [String] }
