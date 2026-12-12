@@ -5,24 +5,60 @@ import { t } from "@/lib/i18n.ts";
  * ใช้ BarcodeDetector ของเบราว์เซอร์ก่อน (Android/Chrome) ถ้าไม่มีค่อยโหลด jsQR (แยกไฟล์ โหลดเมื่อจำเป็น, ไม่พึ่ง CDN ภายนอก)
  */
 
-/** ย่อรูปสลิปเป็น JPEG ด้านยาวไม่เกิน 1600px ก่อนอัปโหลด (รูปจากมือถือมักใหญ่หลาย MB) */
-export const compressSlip = (file: File) => compressImage(file, 1600);
+/**
+ * บีบรูปจาก canvas เป็น WebP (เล็กกว่า JPEG ราว 25–30%)
+ * - Chrome/Android: ใช้ตัวบีบของเบราว์เซอร์
+ * - Safari (iPhone/Mac) บีบ WebP เองไม่ได้ → โหลดตัวแปลง WebAssembly (แยกไฟล์ โหลดเฉพาะตอนอัปโหลดรูป)
+ * - ทำไม่ได้ทั้งสองทาง → JPEG
+ */
+export async function encodeCanvas(canvas: HTMLCanvasElement, quality: number, name = "image"): Promise<File> {
+  const native = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/webp", quality));
+  if (native?.type === "image/webp") return new File([native], `${name}.webp`, { type: "image/webp" });
+  try {
+    const { default: encode } = await import("@jsquash/webp/encode");
+    const data = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    const buf = await encode(data, { quality: Math.round(quality * 100) });
+    return new File([buf], `${name}.webp`, { type: "image/webp" });
+  } catch {
+    const jpeg = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", Math.min(0.9, quality + 0.05)));
+    if (!jpeg) throw new Error("encode failed");
+    return new File([jpeg], `${name}.jpg`, { type: "image/jpeg" });
+  }
+}
 
-/** ย่อรูปเป็น JPEG ด้านยาวไม่เกิน maxSide */
-export async function compressImage(file: File, maxSide: number): Promise<File> {
+/**
+ * ย่อรูปสลิปก่อนอัปโหลด: ขาวดำ ด้านยาว 1080px WebP คุณภาพ 65 (ราว 40–60 KB · เจ้าของเลือก 12 ธ.ค.)
+ * QR บนสลิปอ่านจากรูปต้นฉบับสีในเครื่องก่อนย่อ (readSlipQr) จึงไม่กระทบการตรวจสลิป
+ */
+export const compressSlip = (file: File) => compressImage(file, 1080, { quality: 0.65, gray: true, name: "slip" });
+
+/** ย่อรูปด้านยาวไม่เกิน maxSide แล้วบีบเป็น WebP (ทำไม่ได้ = ส่งไฟล์เดิม) */
+export async function compressImage(file: File, maxSide: number, opt: { quality?: number; gray?: boolean; name?: string } = {}): Promise<File> {
   try {
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-    if (scale === 1 && file.size < 800 * 1024 && file.type === "image/jpeg") return file;
+    // ได้จากหน้าครอปแล้ว (WebP ขนาดพอดี) → ไม่บีบซ้ำ
+    if (scale === 1 && !opt.gray && file.type === "image/webp") return file;
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(bitmap.width * scale);
     canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.85));
-    return blob ? new File([blob], "slip.jpg", { type: "image/jpeg" }) : file;
+    const ctx = canvas.getContext("2d", { willReadFrequently: opt.gray })!;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    if (opt.gray) toGray(ctx, canvas.width, canvas.height);
+    const out = await encodeCanvas(canvas, opt.quality ?? 0.82, opt.name);
+    return out.size < file.size || file.type !== out.type ? out : file;
   } catch {
     return file;
   }
+}
+
+/** แปลงเป็นขาวดำ (สูตรความสว่าง Rec.601) — ใช้ ctx.filter ไม่ได้บน Safari รุ่นเก่า จึงแปลงพิกเซลเอง */
+function toGray(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+  ctx.putImageData(img, 0, 0);
 }
 
 /** ข้อความเมื่ออ่าน QR บนสลิปไม่ได้ */
