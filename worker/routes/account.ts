@@ -1,10 +1,11 @@
 /**
- * บัญชีของฉัน (/api/account/...): กดยอมรับข้อกำหนด · ชื่อ ชื่อเล่น ที่ส่งประจำ · รับข่าวโปร · บัญชีรับเงินคืนที่บันทึกไว้
+ * บัญชีของฉัน (/api/account/...): กดยอมรับข้อกำหนด · ชื่อ ชื่อเล่น ที่ส่งประจำ · รับข่าวโปร · บัญชีรับเงินคืนที่บันทึกไว้ · ลบบัญชี
  * บัญชีทดลองแก้ส่วนนี้ไม่ได้ (ใช้ร่วมกันหลายคน · demoGuard กันไว้)
  */
 import { Hono } from "hono";
 import type { AppEnv } from "../types.ts";
-import { now, requireUser } from "../services/auth.ts";
+import { destroySession, now, requireUser } from "../services/auth.ts";
+import { accountDeleteBlock, deleteAccount } from "../services/account-delete.ts";
 import { CUSTOMER_TERMS_VERSION, SHOP_TERMS_VERSION } from "../../shared/terms.ts";
 import { deleteSavedRefundAccount, loadSavedRefundAccount, savedRefundAccountView } from "../services/refunds.ts";
 
@@ -52,6 +53,17 @@ account.get("/refund-account", async (c) => {
 
 account.delete("/refund-account", async (c) => {
   await deleteSavedRefundAccount(c.env, c.var.user!.id);
+  return c.json({ ok: true });
+});
+
+// ลบบัญชี (App Store 5.1.1(v)): ล้างข้อมูลส่วนตัว + ออกจากระบบทุกเครื่อง · เป็นเจ้าของร้าน/พนักงาน/มีออเดอร์ค้าง = 409
+account.delete("/", async (c) => {
+  const user = c.var.user!;
+  const block = await accountDeleteBlock(c.env, user.id);
+  if (block) return c.json(block, 409);
+  await deleteAccount(c.env, user.id, now());
+  // เว็บ: ล้างคุกกี้ด้วย (session ถูกลบไปแล้ว)
+  await destroySession(c);
   return c.json({ ok: true });
 });
 

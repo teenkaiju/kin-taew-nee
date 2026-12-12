@@ -7,6 +7,8 @@ import type { AppEnv, User } from "../types.ts";
 import { requireUser, upsertUser } from "../services/auth.ts";
 import { issueAppTokens, grantOfRefresh, listGrants, refreshAppTokens, revokeGrant, type AppVia, type DeviceInfo } from "../services/app-tokens.ts";
 import { googleAppAudiences, verifyGoogleIdToken } from "../services/google-id.ts";
+import { appleAppAudiences, verifyAppleIdToken } from "../services/apple-id.ts";
+import type { AppleIdClaims } from "../lib/jwt.ts";
 
 const appAuth = new Hono<AppEnv>();
 
@@ -52,6 +54,38 @@ appAuth.post("/line", async (c) => {
   if (!info.sub) return c.json({ error: "ยืนยันตัวตนกับ LINE ไม่สำเร็จ", code: "invalid_id_token" }, 401);
   const user = await upsertUser(c, info.email || `${info.sub}@line.invalid`, info.name ?? "", info.picture ?? null);
   return finish(c, user, "line", body);
+});
+
+// ---------- Sign in with Apple (identity token จากแอป iOS) ----------
+/**
+ * ผูกบัญชีด้วย sub ของ Apple ก่อน (อีเมลอาจไม่มาหลังครั้งแรก) · ยังไม่เคยผูก = ใช้อีเมลที่ Apple ยืนยัน (อาจเป็นอีเมลส่งต่อ)
+ * ไม่มีอีเมล = บัญชีใหม่ <sub>@apple.invalid · ชื่อ Apple ส่งให้แอปเฉพาะครั้งแรก แอปส่งมาใน name (ใช้ตอนสร้างบัญชี)
+ */
+async function appleUser(c: Context<AppEnv>, claims: AppleIdClaims, name: string): Promise<User> {
+  const linked = await c.env.DB.prepare("SELECT email FROM users WHERE apple_sub = ? AND deleted_at IS NULL").bind(claims.sub).first<{ email: string }>();
+  // upsertUser ด้วยชื่อว่าง = ไม่ทับชื่อเดิม แค่อัปเดตสิทธิ์แอดมินตามอีเมล
+  if (linked) return upsertUser(c, linked.email, "", null);
+  const user = await upsertUser(c, claims.email ?? `${claims.sub}@apple.invalid`, name, null);
+  await c.env.DB.prepare("UPDATE users SET apple_sub = ? WHERE id = ? AND apple_sub IS NULL").bind(claims.sub, user.id).run();
+  return user;
+}
+
+appAuth.post("/apple", async (c) => {
+  if (!appleAppAudiences(c.env).length) return c.json({ error: "ยังไม่ได้ตั้งค่า Sign in with Apple", code: "not_configured" }, 503);
+  const body = (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as DeviceInfo & { identity_token?: unknown; nonce?: unknown; name?: unknown };
+  if (typeof body.identity_token !== "string" || typeof body.nonce !== "string" || !body.nonce)
+    return c.json({ error: "ต้องส่ง identity_token และ nonce", code: "bad_request" }, 400);
+  const r = await verifyAppleIdToken(c.env, body.identity_token, body.nonce);
+  if (!r.ok) return c.json({ error: "ยืนยันตัวตนกับ Apple ไม่สำเร็จ", code: "invalid_id_token" }, 401);
+  const name =
+    typeof body.name === "string"
+      ? body.name
+          .replace(/[\u0000-\u001f]/g, "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 80)
+      : "";
+  return finish(c, await appleUser(c, r.claims, name), "apple", body);
 });
 
 // ---------- ต่ออายุ: refresh token → คู่ใหม่ (refresh token เดิมใช้ไม่ได้อีก) ----------

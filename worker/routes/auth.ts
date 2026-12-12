@@ -5,6 +5,7 @@ import type { AppEnv } from "../types.ts";
 import { createSession, destroySession, googleConfigured, isAppClient, suspendedInfo, upsertUser } from "../services/auth.ts";
 import { issueAppTokens } from "../services/app-tokens.ts";
 import { googleAppAudiences } from "../services/google-id.ts";
+import { appleAppAudiences } from "../services/apple-id.ts";
 import { DEMO_ADMIN_ID, DEMO_CUSTOMER_ID, DEMO_OWNER_ID, DEMO_TEST_LOGIN, SAMPLE_SHOP_LOGINS, demoEnabled, ensureDemo } from "../services/demo.ts";
 import type { User } from "../types.ts";
 
@@ -24,7 +25,7 @@ auth.get("/config", (c) =>
     dev_code: Boolean(c.env.DEV_LOGIN_CODE),
     demo: demoEnabled(c.env),
     // ล็อกอินจากแอปมือถือ (ดู docs/APP-API.md)
-    app: { google: googleAppAudiences(c.env).length > 0, line: Boolean(c.env.LINE_CHANNEL_ID) },
+    app: { google: googleAppAudiences(c.env).length > 0, line: Boolean(c.env.LINE_CHANNEL_ID), apple: appleAppAudiences(c.env).length > 0 },
   })
 );
 

@@ -16,7 +16,7 @@ export type Me = {
     /** บัญชีทดลอง (ใช้ร่วมกันทุกคน สั่งได้เฉพาะร้านทดลอง) */
     is_demo?: boolean;
     /** เข้าสู่ระบบด้วยอะไร */
-    via?: "google" | "line" | "dev" | "demo" | null;
+    via?: "google" | "line" | "apple" | "dev" | "demo" | null;
   } | null;
   /** ยังต้องทำก่อนใช้งาน: ยอมรับข้อกำหนดลูกค้า (new/update) · ข้อกำหนดร้าน · กรอกชื่อ-ชื่อเล่น */
   needs?: { terms: "new" | "update" | null; shop_terms: boolean; profile: boolean };

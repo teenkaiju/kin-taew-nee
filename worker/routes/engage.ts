@@ -7,6 +7,7 @@ import type { AppEnv } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { loadOrderFor } from "../services/orders.ts";
 import { notifyShopTeam } from "../services/staff.ts";
+import { isShopBlocked } from "../services/blocks.ts";
 import { allowedPushEndpoint, INBOX_DAYS, inboxScope, notify, pushConfigured } from "../services/notify.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { imageUrl } from "../services/shops.ts";
@@ -23,13 +24,16 @@ const REVIEW_WINDOW_SEC = 7 * 86400;
 engage.get("/orders/:id/messages", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
   if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  const { order, role } = found;
+  const { order, shop, role } = found;
   // แชทชั่วคราว: ออเดอร์ปิดเกิน 24 ชม. ถือว่าหมดอายุ (cron ลบจริงทุกคืน)
   const expired = TERMINAL.includes(order.status) && now() - order.updated_at > CHAT_KEEP_SEC;
   const { results } = await c.env.DB.prepare("SELECT id, sender, body, created_at FROM order_messages WHERE order_id = ? ORDER BY created_at, id LIMIT 200")
     .bind(order.id)
     .all<{ id: string; sender: string; body: string; created_at: number }>();
   const me = role === "shop" ? "shop" : "customer";
+  // ลูกค้าบล็อกร้านนี้: ไม่เห็นข้อความของร้าน (ร้านส่งใหม่ไม่ได้อยู่แล้ว)
+  const blocked = role !== "admin" && (await isShopBlocked(c.env, order.customer_id, shop.id));
+  const visible = blocked && role === "customer" ? results.filter((m) => m.sender !== "shop") : results;
   if (role !== "admin") {
     const col = role === "shop" ? "chat_seen_shop" : "chat_seen_customer";
     await c.env.DB.prepare(`UPDATE orders SET ${col} = ? WHERE id = ?`).bind(now(), order.id).run();
@@ -38,7 +42,9 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
     me,
     open: role !== "admin" && !TERMINAL.includes(order.status),
     closes_note: TERMINAL.includes(order.status) ? "ออเดอร์ปิดแล้ว แชทนี้จะถูกลบภายใน 24 ชม." : null,
-    messages: expired ? [] : results.map((m) => ({ ...m, mine: m.sender === me })),
+    // blocked: ลูกค้าบล็อกร้านนี้ (ฝั่งลูกค้าเห็นปุ่มยกเลิกบล็อก · ฝั่งร้านส่งข้อความไม่ได้)
+    blocked,
+    messages: expired ? [] : visible.map((m) => ({ ...m, mine: m.sender === me })),
   });
 });
 
@@ -47,6 +53,8 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
   if (!found || found.role === "admin") return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const { order, shop, role } = found;
   if (TERMINAL.includes(order.status)) return c.json({ error: "ออเดอร์ปิดแล้ว ส่งข้อความไม่ได้" }, 409);
+  if (role === "shop" && (await isShopBlocked(c.env, order.customer_id, shop.id)))
+    return c.json({ error: "ลูกค้าบล็อกร้านนี้ ส่งข้อความหาลูกค้าไม่ได้", code: "blocked" }, 403);
   const b = await c.req.json<{ body?: unknown }>().catch(() => ({}) as { body?: unknown });
   const body = typeof b.body === "string" ? b.body.trim().slice(0, 500) : "";
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อน" }, 400);

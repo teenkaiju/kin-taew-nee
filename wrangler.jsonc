@@ -30,6 +30,8 @@
     "DEMO_LOGIN": "false",
     "QR_TTL_MIN": "10",
     "ROAD_FACTOR": "1.3",
+    // Sign in with Apple จากแอป iOS: Bundle ID ที่รับ (คั่นด้วยจุลภาค ไม่ใช่ความลับ) · ลบออก = ปิดปุ่ม Apple ในแอป
+    "APPLE_APP_CLIENT_IDS": "com.kintaewnee.customer",
     // Google ในแอปมือถือ: Client ID แบบ iOS/Android (ไม่ใช่ความลับ คั่นด้วยจุลภาค) · docs/APP-API.md
     "GOOGLE_APP_CLIENT_IDS": "266374563479-198ab89gf43hfg8lqtohvjk7dhnpg3bv.apps.googleusercontent.com",
     // Web Push: กุญแจสาธารณะ (เปิดเผยได้) — คู่กับ secret VAPID_PRIVATE_JWK

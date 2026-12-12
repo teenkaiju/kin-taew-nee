@@ -136,10 +136,16 @@ export async function refreshAppTokens(env: Env, refreshToken: string): Promise<
     await revokeGrant(env, grant.id);
     return INVALID;
   }
-  const user = await env.DB.prepare("SELECT suspended_at FROM users WHERE id = ?").bind(grant.user_id).first<{ suspended_at: number | null }>();
-  if (!user || user.suspended_at) {
+  const user = await env.DB.prepare("SELECT suspended_at, deleted_at FROM users WHERE id = ?")
+    .bind(grant.user_id)
+    .first<{ suspended_at: number | null; deleted_at: number | null }>();
+  if (!user || user.deleted_at) {
     await revokeGrant(env, grant.id);
-    return user ? { ok: false, status: 403, code: "suspended", error: "บัญชีนี้ถูกระงับ" } : INVALID;
+    return INVALID;
+  }
+  if (user.suspended_at) {
+    await revokeGrant(env, grant.id);
+    return { ok: false, status: 403, code: "suspended", error: "บัญชีนี้ถูกระงับ" };
   }
   if (grant.via === "demo" && !demoEnabled(env)) {
     await revokeGrant(env, grant.id);

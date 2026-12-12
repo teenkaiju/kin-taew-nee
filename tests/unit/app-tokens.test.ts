@@ -255,7 +255,7 @@ test("Google จากแอป: ยังไม่ได้ตั้ง Client 
   env.GOOGLE_APP_CLIENT_IDS = undefined;
   assert.equal((await call("POST", "/api/auth/app/google", { body: { id_token: "x.y.z" } })).status, 503);
   const cfg = await call("GET", "/api/auth/config");
-  assert.deepEqual(cfg.json.app, { google: false, line: false });
+  assert.deepEqual(cfg.json.app, { google: false, line: false, apple: false });
 });
 
 test("checkGoogleClaims: nonce ต้องตรงเมื่อแอปส่งมา", async () => {

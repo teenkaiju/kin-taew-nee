@@ -1,0 +1,65 @@
+/**
+ * ลบบัญชีลูกค้า (DELETE /api/account · ข้อกำหนด App Store 5.1.1(v))
+ *
+ * แถวใน users ยังอยู่ เพราะออเดอร์/รีวิว/เรื่องร้องเรียนของร้านอ้างถึง แต่ล้างข้อมูลส่วนตัวทั้งหมด:
+ * ชื่อ → "ผู้ใช้ที่ลบบัญชีแล้ว" · อีเมลเปลี่ยนเป็นค่าที่ไม่ซ้ำ (บัญชี Google/LINE/Apple เดิมสมัครใหม่ได้) · ปลดการผูก Apple
+ * ลบร้านโปรด บัญชีรับเงินคืน Push แจ้งเตือน บล็อก เครื่องที่เข้าสู่ระบบ และ session ทั้งหมด (หลุดทุกเครื่องทันที)
+ * ออเดอร์เก็บไว้ให้ร้าน แต่ล้างเบอร์โทร จุดส่ง และแชท · ออเดอร์ที่ยังไม่จ่ายยกเลิกให้อัตโนมัติ
+ */
+import type { Env } from "../types.ts";
+
+export const DELETED_NAME = "ผู้ใช้ที่ลบบัญชีแล้ว";
+const FINISHED = "('completed', 'cancelled', 'rejected')";
+/** ออเดอร์ที่ยังไม่จ่าย (ยกเลิกเองได้อยู่แล้ว) → ยกเลิกให้ตอนลบบัญชี */
+const UNPAID = "status IN ('pending_payment', 'awaiting_slip') AND paid_claimed_at IS NULL";
+
+export type DeleteBlock = { code: "has_shop" | "is_staff" | "is_admin" | "open_orders" | "open_refund"; error: string };
+
+/** เหตุที่ยังลบบัญชีไม่ได้ (null = ลบได้) */
+export async function accountDeleteBlock(env: Env, userId: string): Promise<DeleteBlock | null> {
+  const row = await env.DB.prepare(
+    `SELECT
+       (SELECT role FROM users WHERE id = ?1) AS role,
+       (SELECT COUNT(*) FROM shops WHERE owner_id = ?1) AS shops,
+       (SELECT COUNT(*) FROM shop_staff WHERE user_id = ?1 AND removed_at IS NULL) AS staff,
+       (SELECT COUNT(*) FROM orders WHERE customer_id = ?1 AND status NOT IN ${FINISHED} AND NOT (${UNPAID})) AS open_orders,
+       (SELECT COUNT(*) FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.customer_id = ?1 AND r.status != 'done') AS open_refunds`
+  )
+    .bind(userId)
+    .first<{ role: string | null; shops: number; staff: number; open_orders: number; open_refunds: number }>();
+  if (!row) return null;
+  if (row.role === "admin") return { code: "is_admin", error: "บัญชีแอดมินลบจากแอปไม่ได้ ถอดสิทธิ์แอดมินก่อน" };
+  if (row.shops > 0) return { code: "has_shop", error: "บัญชีนี้เป็นเจ้าของร้าน ติดต่อทีมงานเพื่อปิดร้านก่อนลบบัญชี" };
+  if (row.staff > 0) return { code: "is_staff", error: "บัญชีนี้เป็นพนักงานร้านอยู่ กดออกจากร้านก่อนลบบัญชี" };
+  if (row.open_orders > 0) return { code: "open_orders", error: "ยังมีออเดอร์ที่ยังไม่จบ รอให้ออเดอร์จบหรือยกเลิกก่อนลบบัญชี" };
+  if (row.open_refunds > 0) return { code: "open_refund", error: "ยังมีเรื่องคืนเงินที่ยังไม่ปิด รอรับเงินคืนและกดยืนยันก่อนลบบัญชี" };
+  return null;
+}
+
+/** ล้างข้อมูลส่วนตัวและตัดการเข้าสู่ระบบทั้งหมด (D1 batch เดียว) — เรียกหลัง accountDeleteBlock ตอบ null */
+export async function deleteAccount(env: Env, userId: string, t: number): Promise<void> {
+  const db = env.DB;
+  const mine = "SELECT id FROM orders WHERE customer_id = ?";
+  await db.batch([
+    db.prepare(`UPDATE orders SET status = 'cancelled', cancel_reason = 'ลูกค้าลบบัญชี', updated_at = ? WHERE customer_id = ? AND ${UNPAID}`).bind(t, userId),
+    // ออเดอร์เก็บไว้ให้ร้าน แต่ไม่มีเบอร์/จุดส่ง/หมายเหตุของคนนี้แล้ว (ชื่อมาจาก users ซึ่งถูกล้างด้านล่าง)
+    db.prepare("UPDATE orders SET phone = NULL, delivery_lat = NULL, delivery_lng = NULL, delivery_note = NULL WHERE customer_id = ?").bind(userId),
+    db.prepare(`UPDATE refunds SET account_no = NULL, account_name = NULL, bank = NULL WHERE order_id IN (${mine})`).bind(userId),
+    db.prepare(`DELETE FROM order_messages WHERE order_id IN (${mine})`).bind(userId),
+    db.prepare("DELETE FROM favorites WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM saved_refund_accounts WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM push_subscriptions WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM notifications WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM shop_blocks WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM admin_alert_prefs WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM app_grants WHERE user_id = ?").bind(userId),
+    db
+      .prepare(
+        `UPDATE users SET name = ?, nickname = NULL, home_note = NULL, avatar_url = NULL, email = ?, apple_sub = NULL,
+         phone = NULL, phone_verified_at = NULL, promo_opt_in = 0, role = 'customer', deleted_at = ?
+       WHERE id = ?`
+      )
+      .bind(DELETED_NAME, `deleted+${userId}@deleted.invalid`, t, userId),
+  ]);
+}

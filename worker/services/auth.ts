@@ -34,7 +34,7 @@ export async function sessionHash(token: string): Promise<string> {
 export const isAppClient = (c: Context<AppEnv>) => c.req.header("X-Client") === "app";
 
 /** session id จากคุกกี้ (เว็บ) หรือ Authorization: Bearer (แอปมือถือ) */
-function sessionId(c: Context<AppEnv>): string | undefined {
+export function sessionId(c: Context<AppEnv>): string | undefined {
   const auth = c.req.header("Authorization");
   if (auth?.startsWith("Bearer ")) return auth.slice(7).trim() || undefined;
   return getCookie(c, scopeOf(c).name);
@@ -77,7 +77,7 @@ export const loadUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.set("user", null);
   if (sid) {
     const row = await c.env.DB.prepare(
-      "SELECT u.*, s.id AS session_row, s.expires_at AS session_expires_at, s.via AS session_via, s.grant_id AS session_grant FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id IN (?, ?) AND s.expires_at > ?"
+      "SELECT u.*, s.id AS session_row, s.expires_at AS session_expires_at, s.via AS session_via, s.grant_id AS session_grant FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id IN (?, ?) AND s.expires_at > ? AND u.deleted_at IS NULL"
     )
       .bind(await sessionHash(sid), sid, now())
       .first<User & { session_row: string; session_expires_at: number; session_via: LoginVia; session_grant: string | null }>();

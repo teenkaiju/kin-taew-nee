@@ -410,12 +410,16 @@ customer.get("/orders", requireUser, async (c) => {
 // อ่านอย่างเดียว ไม่ปรับเวลาอ่าน (เปิดแชทจริงที่ GET /orders/:id/messages ถึงนับว่าอ่าน)
 customer.get("/chats", requireUser, async (c) => {
   const since = now() - 24 * 3600;
+  // ร้านที่ลูกค้าบล็อก: ไม่โชว์ข้อความของร้านและไม่นับยังไม่อ่าน (เหมือน GET /orders/:id/messages)
+  const blocked = "EXISTS (SELECT 1 FROM shop_blocks b WHERE b.user_id = o.customer_id AND b.shop_id = o.shop_id)";
+  const shown = `(m.sender <> 'shop' OR NOT ${blocked})`;
   const { results } = await c.env.DB.prepare(
     `SELECT o.id, o.code, o.status, o.shop_id, s.name AS shop_name, o.created_at,
-       (SELECT m.body FROM order_messages m WHERE m.order_id = o.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body,
-       (SELECT m.sender FROM order_messages m WHERE m.order_id = o.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_sender,
-       (SELECT MAX(m.created_at) FROM order_messages m WHERE m.order_id = o.id) AS last_at,
-       (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = o.id AND m.sender = 'shop' AND m.created_at > COALESCE(o.chat_seen_customer, 0)) AS unread
+       ${blocked} AS blocked,
+       (SELECT m.body FROM order_messages m WHERE m.order_id = o.id AND ${shown} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body,
+       (SELECT m.sender FROM order_messages m WHERE m.order_id = o.id AND ${shown} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_sender,
+       (SELECT MAX(m.created_at) FROM order_messages m WHERE m.order_id = o.id AND ${shown}) AS last_at,
+       (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = o.id AND m.sender = 'shop' AND m.created_at > COALESCE(o.chat_seen_customer, 0) AND NOT ${blocked}) AS unread
      FROM orders o JOIN shops s ON s.id = o.shop_id
      WHERE o.customer_id = ? AND (o.status NOT IN ('completed', 'cancelled', 'rejected') OR o.updated_at > ?)
      ORDER BY COALESCE(last_at, o.created_at) DESC LIMIT 30`
@@ -432,6 +436,7 @@ customer.get("/chats", requireUser, async (c) => {
       last_sender: string | null;
       last_at: number | null;
       unread: number;
+      blocked: number;
     }>();
   return c.json({
     chats: results.map((r) => ({
@@ -446,6 +451,7 @@ customer.get("/chats", requireUser, async (c) => {
       last_at: r.last_at,
       unread: r.unread,
       open: !["completed", "cancelled", "rejected"].includes(r.status),
+      blocked: Boolean(r.blocked),
     })),
   });
 });

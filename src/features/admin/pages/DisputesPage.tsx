@@ -8,27 +8,47 @@ import { PageHead } from "../components/AdminLayout.tsx";
 import { AutoChecks, OUTCOME, SlipBox, askEvidence, loadDisputes, resolveDispute, type Dispute, type Overdue } from "../components/DisputeParts.tsx";
 import { whenTH } from "../lib/format.ts";
 
-type Tab = "payment" | "refund" | "overdue";
-const KIND_OF: Record<Exclude<Tab, "overdue">, Dispute["kind"]> = { payment: "payment_not_received", refund: "refund_not_received" };
+type Tab = "payment" | "refund" | "overdue" | "chat";
+const KIND_OF: Record<"payment" | "refund", Dispute["kind"]> = { payment: "payment_not_received", refund: "refund_not_received" };
+/** ลูกค้าแจ้งแชทไม่เหมาะสม (/api/admin/chat-reports) · excerpt = สำเนาข้อความตอนแจ้ง */
+type ChatReport = {
+  id: string;
+  code: string;
+  shop_name: string;
+  reason: string;
+  reporter_name: string;
+  shop_reports: number;
+  status: "open" | "closed";
+  admin_note: string | null;
+  created_at: number;
+  resolved_at: number | null;
+  excerpt: { id: string; sender: "shop" | "customer"; body: string; created_at: number; reported: boolean }[];
+};
 
 /** เรื่องร้องเรียนและธง (แคนวาส Admin-Disputes): แท็บตามประเภทเรื่อง · การ์ดละเรื่อง สลิป + ผลตรวจ + ประวัติ + ปุ่มตัดสิน */
 export default function DisputesPage() {
   const [tab, setTab] = useState<Tab>(() => {
     const q = new URLSearchParams(location.search).get("tab");
-    return q === "refund" || q === "overdue" ? q : "payment";
+    return q === "refund" || q === "overdue" || q === "chat" ? q : "payment";
   });
   const [show, setShow] = useState<"open" | "closed">("open");
   const [list, setList] = useState<Dispute[] | null>(null);
   const [overdue, setOverdue] = useState<Overdue[] | null>(null);
+  const [chats, setChats] = useState<ChatReport[] | null>(null);
   const [note, setNote] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [d, o] = await Promise.all([loadDisputes(show), api<{ refunds: Overdue[] }>("/admin/refunds/overdue")]);
+      const [d, o, r] = await Promise.all([
+        loadDisputes(show),
+        api<{ refunds: Overdue[] }>("/admin/refunds/overdue"),
+        api<{ reports: ChatReport[] }>(`/admin/chat-reports?status=${show}`),
+      ]);
       setList(d);
       setOverdue(o.refunds);
+      setChats(r.reports);
     } catch (e: any) {
       setError(e.message);
     }
@@ -57,8 +77,9 @@ export default function DisputesPage() {
     ["payment", t("ร้านแจ้งไม่ได้รับเงิน · {0}", { 0: count("payment_not_received") })],
     ["refund", t("ลูกค้ายังไม่ได้เงินคืน · {0}", { 0: count("refund_not_received") })],
     ["overdue", t("ร้านคืนเงินเกิน 24 ชม. · {0}", { 0: overdue?.length ?? 0 })],
+    ["chat", t("แจ้งแชทไม่เหมาะสม · {0}", { 0: chats?.length ?? 0 })],
   ];
-  const shown = tab === "overdue" ? [] : (list?.filter((d) => d.kind === KIND_OF[tab]) ?? []);
+  const shown = tab === "overdue" || tab === "chat" ? [] : (list?.filter((d) => d.kind === KIND_OF[tab]) ?? []);
 
   return (
     <>
@@ -82,8 +103,67 @@ export default function DisputesPage() {
         ))}
       </div>
       <ErrorBox message={error} />
-      {!list || !overdue ? (
+      {!list || !overdue || !chats ? (
         <Loading />
+      ) : tab === "chat" ? (
+        chats.length === 0 ? (
+          <div className="empty">{show === "open" ? t("ไม่มีเรื่องที่รอตัดสิน") : t("ไม่มีเรื่องที่ปิดแล้ว")}</div>
+        ) : (
+          chats.map((r) => (
+            <section key={r.id} className="adm-card" style={{ gap: 16 }}>
+              <div className="adm-card-head">
+                <span className="title">
+                  #{r.code} · {r.shop_name}
+                </span>
+                {r.status !== "open" && <span className="adm-tag lg ok">{t("ปิดแล้ว")}</span>}
+              </div>
+              <div className="adm-lines">
+                <span>{t("เหตุผล: {0}", { 0: r.reason })}</span>
+                <span>{t("ผู้แจ้ง: {0} · ร้านนี้ถูกแจ้งแชททั้งหมด {1} ครั้ง", { 0: r.reporter_name, 1: r.shop_reports })}</span>
+                <span className="adm-muted">
+                  {t("แจ้งเมื่อ {0}", { 0: whenTH(r.created_at) })}
+                  {r.resolved_at ? ` · ${t("ปิดเมื่อ {0}", { 0: whenTH(r.resolved_at) })}` : ""}
+                </span>
+                {r.admin_note && <span>{t("แอดมิน: {0}", { 0: r.admin_note })}</span>}
+              </div>
+              <span className="adm-sub-title">{t("ข้อความในแชท")}</span>
+              {r.excerpt.length === 0 ? (
+                <span className="adm-muted">{t("ไม่มีข้อความในแชท")}</span>
+              ) : (
+                <div className="adm-lines">
+                  {r.excerpt.map((m) => (
+                    <span key={m.id} style={m.reported ? { fontWeight: 600 } : undefined}>
+                      {m.sender === "shop" ? t("ร้าน") : t("ลูกค้า")}: {m.body}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {r.status === "open" && (
+                <>
+                  <label className="field">
+                    {t("บันทึกของแอดมิน")}
+                    <input className="input" value={note[r.id] ?? ""} maxLength={300} onChange={(e) => setNote({ ...note, [r.id]: e.target.value })} />
+                  </label>
+                  <div className="adm-actions top-line">
+                    <button
+                      className="btn go"
+                      disabled={busy === r.id}
+                      onClick={() =>
+                        run(
+                          r.id,
+                          () => api(`/admin/chat-reports/${r.id}/close`, { method: "POST", json: { note: note[r.id] ?? "" } }),
+                          t("ปิดเรื่อง #{0} แล้ว", { 0: r.code })
+                        )
+                      }
+                    >
+                      {t("ปิดเรื่อง")}
+                    </button>
+                  </div>
+                </>
+              )}
+            </section>
+          ))
+        )
       ) : tab === "overdue" ? (
         overdue.length === 0 ? (
           <div className="empty">{t("ไม่มีร้านที่คืนเงินเกินกำหนด")}</div>

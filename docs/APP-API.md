@@ -60,8 +60,17 @@
 ```
 ใช้ LINE Login channel เดียวกับเว็บ (`LINE_CHANNEL_ID`) · เปิด "Mobile app" ใน channel นั้นแล้วใส่ชื่อแพ็กเกจ/Bundle ID · ยังไม่ตั้ง = `503`
 
-### Apple — ยังไม่มี
-ต้องมีบัญชี Apple Developer (เสียเงินรายปี) · ถ้าแอป iOS มีล็อกอิน Google/LINE ทาง App Store กำหนดให้มี Sign in with Apple ด้วย → เพิ่ม `POST /auth/app/apple` ตอนเริ่มทำแอป iOS (ตรวจ ID token แบบเดียวกับ Google)
+### Apple — `POST /auth/app/apple`
+```json
+{ "identity_token": "<identityToken จาก ASAuthorizationAppleIDCredential (UTF-8)>", "nonce": "<nonce ดิบ>", "name": "สมชาย ใจดี", "device_name": "iPhone 16", "platform": "ios" }
+```
+- **nonce บังคับ**: แอปสุ่ม nonce ดิบ → ตั้ง `request.nonce = sha256(nonce ดิบ)` แบบ **hex ตัวเล็ก** ตอนขอ Apple → ส่ง **nonce ดิบ** มาที่นี่ (เซิร์ฟเวอร์คำนวณ sha256 hex แล้วเทียบกับ claim `nonce` ใน token)
+- เซิร์ฟเวอร์ตรวจลายเซ็น RS256 กับกุญแจของ Apple (`https://appleid.apple.com/auth/keys` แคช 1 ชม.), `iss = https://appleid.apple.com`, `aud` ต้องอยู่ใน var `APPLE_APP_CLIENT_IDS` (Bundle ID คั่นด้วยจุลภาค · ตอนนี้ `com.kintaewnee.customer`), อายุ
+- **ผูกบัญชีด้วย `sub` ของ Apple**: ครั้งแรกใช้อีเมลที่ Apple ยืนยัน (อาจเป็น `…@privaterelay.appleid.com`) ถ้าอีเมลนี้มีบัญชีอยู่แล้วจะผูกกับบัญชีนั้น · ครั้งต่อไป Apple อาจไม่ส่งอีเมล ก็ยังได้บัญชีเดิม · ไม่มีอีเมลเลย = บัญชีใหม่ที่ไม่มีอีเมล (`/me` ตอบ `email: ""`)
+- `name` (ไม่บังคับ ≤ 80 ตัวอักษร): Apple ให้ชื่อกับแอปแค่ครั้งแรก ส่งมาเป็นข้อความเดียว (`givenName + " " + familyName`) · ใช้ตอนสร้างบัญชีเท่านั้น · หลังล็อกอิน `needs.profile` ยังบอกให้กรอกชื่อ-ชื่อเล่นตามปกติ
+- ตอบคู่ token แบบเดียวกับล็อกอินอื่น · `/me` → `user.via = "apple"`
+- ผิดพลาด: `400 bad_request` (ไม่ส่ง `identity_token`/`nonce`) · `401 invalid_id_token` (ลายเซ็น/aud/iss/หมดอายุ/nonce ไม่ตรง) · `403 suspended` · `503 not_configured` (ไม่ได้ตั้ง `APPLE_APP_CLIENT_IDS`)
+- เปิด capability "Sign in with Apple" ใน Xcode/Apple Developer ของ Bundle ID นี้ · ไม่ต้องมีกุญแจลับฝั่งเซิร์ฟเวอร์ (ไม่ได้แลก authorization code)
 
 ### ทดสอบ (ปิดได้)
 ส่ง header `X-Client: app` ไปที่ endpoint ทดสอบเดิม จะได้คู่ token แทนคุกกี้:
@@ -101,13 +110,56 @@ API ที่ต้องล็อกอินตอบ `401 { "code": "invalid_
 `GET /me` บอกทุกอย่างที่แอปต้องรู้ เหมือนเว็บ: `user` (มี `via` = ช่องทางล็อกอิน), `needs.terms` / `needs.shop_terms` / `needs.profile` (ต้องยอมรับข้อกำหนด/กรอกชื่อก่อน — ใช้ endpoint `/account/*` เดียวกับเว็บ), `shop`, `staff`, `unread`
 API อื่นทั้งหมด (สั่งอาหาร ร้าน แอดมิน) ใช้ได้เหมือนเว็บทุกตัว แค่แนบ Bearer
 
-`GET /chats` → `chats[]` แชทกับร้านของแต่ละออเดอร์ (ออเดอร์ที่ยังเปิด หรือปิดไม่เกิน 24 ชม.): `order_id` `shop_id` `shop_name` `last_body` `last_mine` `last_at` `unread` `open` · อ่านอย่างเดียว ไม่นับว่าอ่านแล้ว (เปิด `GET /orders/:id/messages` ถึงนับ) · ใช้ในแท็บแชทของแอป iOS
+`GET /chats` → `chats[]` แชทกับร้านของแต่ละออเดอร์ (ออเดอร์ที่ยังเปิด หรือปิดไม่เกิน 24 ชม.): `order_id` `shop_id` `shop_name` `last_body` `last_mine` `last_at` `unread` `open` · อ่านอย่างเดียว ไม่นับว่าอ่านแล้ว (เปิด `GET /orders/:id/messages` ถึงนับ) · ใช้ในแท็บแชทของแอป iOS · ร้านที่บล็อก: ไม่โชว์ข้อความล่าสุดของร้าน และไม่นับยังไม่อ่าน
 
-`GET /auth/config` → `app.google` / `app.line` บอกว่าเปิดปุ่มล็อกอินแบบไหนได้
+`GET /auth/config` → `app.google` / `app.line` / `app.apple` (true/false) บอกว่าเปิดปุ่มล็อกอินแบบไหนได้
+
+## ลบบัญชี — `DELETE /account`
+(ข้อกำหนด App Store 5.1.1(v) · ต้องล็อกอิน · Bearer หรือคุกกี้ · ไม่มี body)
+- สำเร็จ `200 { "ok": true }` → token ทุกเครื่องและคุกกี้เว็บของบัญชีนี้ใช้ไม่ได้ทันที (`/me` ได้ `user: null`, API อื่นได้ `401 invalid_token`, refresh ได้ `401 invalid_grant`) → แอปลบ token ที่เก็บไว้แล้วกลับหน้าแรกแบบไม่ล็อกอิน
+- สิ่งที่เกิด: ชื่อเป็น "ผู้ใช้ที่ลบบัญชีแล้ว" · ล้างชื่อเล่น ที่ส่งประจำ รูป อีเมล การผูก Apple · ปิดรับข่าวโปร · ลบร้านโปรด บัญชีรับเงินคืนที่บันทึกไว้ Push กล่องแจ้งเตือน รายการบล็อก เครื่องที่เข้าสู่ระบบ · ออเดอร์ที่ยังไม่จ่ายถูกยกเลิก · ออเดอร์เก่าเก็บไว้ให้ร้านแต่ล้างเบอร์โทร จุดส่ง หมายเหตุ และแชท · รีวิวยังอยู่ (ชื่อแสดงเป็นผู้ใช้ที่ลบบัญชีแล้ว)
+- บัญชี Google/LINE/Apple เดิมเข้าสู่ระบบใหม่ได้ = ได้บัญชีใหม่ว่าง ๆ (ข้อมูลเก่าไม่กลับมา)
+- ลบไม่ได้ `409 { "error": "…", "code": … }`:
+
+| code | เมื่อ |
+|---|---|
+| `has_shop` | เป็นเจ้าของร้าน (ต้องติดต่อทีมงานปิดร้านก่อน) |
+| `is_staff` | เป็นพนักงานร้านอยู่ (ออกจากร้านก่อน) |
+| `open_orders` | มีออเดอร์ที่จ่ายแล้วแต่ยังไม่จบ (สถานะอื่นที่ไม่ใช่ `completed` / `cancelled` / `rejected`) |
+| `open_refund` | มีเรื่องคืนเงินที่ยังไม่ปิด |
+| `is_admin` | บัญชีแอดมิน |
+
+- บัญชีทดลอง = `403` (`demo: true`)
+
+## แชทปลอดภัย: แจ้งและบล็อก (ข้อกำหนด App Store 1.2)
+แชทต่อออเดอร์ใช้ `GET/POST /orders/:id/messages` เหมือนเว็บ · `GET` ตอบ `{ me, open, closes_note, blocked, messages: [{ id, sender, body, created_at, mine }] }` (`blocked` = ลูกค้าบล็อกร้านนี้อยู่)
+
+### แจ้งแชทไม่เหมาะสม — `POST /orders/:id/report`
+```json
+{ "reason": "ข้อความหยาบคาย", "message_id": "(ไม่บังคับ) id ข้อความของร้านที่จะแจ้ง" }
+```
+- เฉพาะลูกค้าเจ้าของออเดอร์ · `reason` 1–500 ตัวอักษร · `message_id` ต้องเป็นข้อความที่ร้านส่ง (`sender: "shop"`) ในออเดอร์นี้
+- ตอบ `200 { "ok": true, "id": "<report id>" }` · แจ้งข้อความเดิมซ้ำขณะเรื่องยังเปิด = ได้ id เดิม
+- ไม่ส่ง `message_id` = แจ้งทั้งแชท (เก็บสำเนา 20 ข้อความล่าสุด) · เก็บสำเนาไว้ในเรื่องเพราะแชทจริงถูกลบ 24 ชม. หลังออเดอร์จบ
+- ผิดพลาด: `400` ไม่มีเหตุผล · `404` ไม่พบออเดอร์/ข้อความ · `429` เกิน 10 ครั้ง/ชม.
+- แอดมินได้แจ้งเตือนทันที แล้วดูที่หน้า "เรื่องร้องเรียนและธง" แท็บ "แจ้งแชทไม่เหมาะสม" (`GET /admin/chat-reports?status=open|closed`, ปิดเรื่อง `POST /admin/chat-reports/:id/close { note }`)
+
+### บล็อกร้าน
+| คำขอ | ตอบ |
+|---|---|
+| `POST /shops/:id/block` | `{ "ok": true }` (ซ้ำได้ · ไม่พบร้าน = 404) |
+| `DELETE /shops/:id/block` | `{ "ok": true }` |
+| `GET /blocks` | `{ "shop_ids": ["…"] }` |
+
+ผลของการบล็อก (สำหรับลูกค้าคนนี้ ตอนส่ง token/คุกกี้มา):
+- ร้านส่งแชทหาลูกค้าไม่ได้ (`POST /orders/:id/messages` ฝั่งร้านได้ `403 { "code": "blocked" }`) · ลูกค้ายังส่งหาร้านได้
+- `GET /orders/:id/messages` ฝั่งลูกค้าไม่มีข้อความของร้านนั้น
+- ร้านหายจาก `GET /shops`, `GET /search`, `GET /spin/menu`, `GET /banners` (เปิดลิงก์ร้านตรง `/shops/:id` ยังได้)
 
 ## ความปลอดภัย (สรุป)
 - เก็บแค่แฮช SHA-256 ของ token ทั้งสองแบบในฐานข้อมูล
 - access token อายุสั้นและไม่ต่ออายุเอง · refresh token หมุนทุกครั้งและจับการใช้ซ้ำได้
 - บัญชีถูกระงับ/ออกจากระบบ/ยกเลิกเครื่อง = token ของเครื่องนั้นใช้ไม่ได้ทันที
 - cron รายวันลบเครื่องที่หมดอายุ
-- โค้ด: `worker/services/app-tokens.ts`, `worker/routes/app-auth.ts`, `worker/services/google-id.ts`, `worker/lib/jwt.ts` · ตาราง `app_grants` (migration 0020) · เทสต์ `tests/unit/app-tokens.test.ts`
+- ลบบัญชีแล้ว token เดิมใช้ไม่ได้ (ลบ session + เครื่องทั้งหมด และตรวจ `users.deleted_at` อีกชั้น)
+- โค้ด: `worker/services/app-tokens.ts`, `worker/routes/app-auth.ts`, `worker/services/google-id.ts`, `worker/services/apple-id.ts`, `worker/lib/jwt.ts` · ลบบัญชี `worker/services/account-delete.ts` · แจ้ง/บล็อก `worker/routes/safety.ts`, `worker/services/blocks.ts` · ตาราง `app_grants` (migration 0020), `shop_blocks` `chat_reports` `users.deleted_at` `users.apple_sub` (migration 0028) · เทสต์ `tests/unit/app-tokens.test.ts`, `tests/unit/appstore.test.ts`
