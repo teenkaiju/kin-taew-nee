@@ -5,6 +5,7 @@ enum Route: Hashable {
     case shop(String)
     case checkout(String)
     case order(String)
+    case notifications
 }
 
 extension View {
@@ -15,6 +16,7 @@ extension View {
             case .shop(let id): ShopView(shopId: id)
             case .checkout(let id): CheckoutView(shopId: id)
             case .order(let id): OrderView(orderId: id)
+            case .notifications: NotificationsView()
             }
         }
     }

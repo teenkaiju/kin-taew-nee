@@ -93,16 +93,19 @@ struct HomeView: View {
                 .accessibilityHint(loc.location == nil ? "แตะเพื่อใช้ตำแหน่งปัจจุบัน" : "แตะเพื่อหาตำแหน่งใหม่")
                 Spacer(minLength: 8)
                 if session.isLoggedIn {
-                    ZStack(alignment: .topTrailing) {
-                        Image(systemName: "bell")
-                            .font(.title3)
-                            .foregroundStyle(Theme.ink)
-                            .frame(width: 44, height: 44)
-                            .background(Theme.surface, in: Circle())
-                        if session.unread > 0 {
-                            Circle().fill(Theme.brand).frame(width: 10, height: 10).offset(x: -8, y: 8)
+                    NavigationLink(value: Route.notifications) {
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: "bell")
+                                .font(.title3)
+                                .foregroundStyle(Theme.ink)
+                                .frame(width: 44, height: 44)
+                                .background(Theme.surface, in: Circle())
+                            if session.unread > 0 {
+                                Circle().fill(Theme.brand).frame(width: 10, height: 10).offset(x: -8, y: 8)
+                            }
                         }
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel(session.unread > 0 ? "การแจ้งเตือน ยังไม่อ่าน \(session.unread)" : "การแจ้งเตือน")
                 } else {
                     Button("เข้าสู่ระบบ") { showLogin = true }
