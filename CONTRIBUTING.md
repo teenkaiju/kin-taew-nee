@@ -15,7 +15,7 @@ npm run db:migrate:local
 npx wrangler d1 execute kin-taew-nee --local --file scripts/db/seed-demo.sql
 npx wrangler d1 execute kin-taew-nee --local --file scripts/db/seed-demo-photos.sql
 ```
-สร้างไฟล์ `.dev.vars` (ห้าม commit) ใส่ `DEV_LOGIN_CODE=อะไรก็ได้` แล้วเปิด 2 terminal:
+สร้างไฟล์ `.dev.vars` (ห้าม commit) ใส่ `DEV_LOGIN_CODE=อะไรก็ได้` และ `ADMIN_EMAILS=อีเมลของคุณ` (ถ้าจะทดสอบหน้าแอดมิน) แล้วเปิด 2 terminal:
 ```bash
 npm run dev:api   # API :8787
 npm run dev       # หน้าเว็บ :5173
