@@ -102,14 +102,16 @@ struct NoteBox: View {
 }
 
 /// ปุ่มหลักสีแบรนด์ เต็มความกว้าง
+/// ปุ่มหลัก: ดำ (ขาวในโหมดมืด) · `orange: true` สำหรับปุ่มชวนทำสำคัญ เช่น ใส่ตะกร้า ไปจ่ายเงิน เปิดการ์ด
 struct PrimaryButtonStyle: ButtonStyle {
+    var orange = false
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.kHeadline)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .foregroundStyle(enabled ? Theme.onInk : .white)
-            .background(enabled ? Theme.ink : Theme.muted.opacity(0.5), in: Capsule())
+            .foregroundStyle(enabled && !orange ? Theme.onInk : .white)
+            .background(enabled ? (orange ? Theme.brand : Theme.ink) : Theme.muted.opacity(0.5), in: Capsule())
             .opacity(configuration.isPressed ? 0.85 : 1)
             .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
     }

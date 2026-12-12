@@ -489,7 +489,7 @@ struct SpinEntry: View {
             ZStack {
                 ForEach(0..<3) { i in
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(i == 2 ? Theme.brand : Theme.muted.opacity(0.25 + Double(i) * 0.15))
+                        .fill(Theme.brand.opacity(0.45 + Double(i) * 0.275))
                         .frame(width: 26, height: 36)
                         .rotationEffect(.degrees(Double(i - 1) * 14))
                         .offset(x: Double(i - 1) * 8)
@@ -562,8 +562,8 @@ struct PromoCarousel: View {
                     Text("ลองเลย")
                         .font(.kSubheadline.weight(.semibold))
                         .padding(.horizontal, 14).padding(.vertical, 6)
-                        .background(Theme.ink, in: Capsule())
-                        .foregroundStyle(Theme.onInk)
+                        .background(Theme.brand, in: Capsule())
+                        .foregroundStyle(.white)
                 }
                 Spacer(minLength: 8)
                 Image("Logo").resizable().scaledToFit().frame(width: 84)

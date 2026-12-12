@@ -68,7 +68,7 @@ struct SpinView: View {
                         Button { reveal(nil) } label: {
                             Label("เปิดการ์ดให้เลย", systemImage: "sparkles")
                         }
-                        .buttonStyle(PrimaryButtonStyle())
+                        .buttonStyle(PrimaryButtonStyle(orange: true))
                         .disabled(slots.isEmpty)
                     }
                 }
@@ -153,7 +153,7 @@ struct SpinView: View {
             NavigationLink(value: Route.shop(w.shopId)) {
                 Text("ไปที่ร้าน").frame(maxWidth: .infinity)
             }
-            .buttonStyle(PrimaryButtonStyle())
+            .buttonStyle(PrimaryButtonStyle(orange: true))
             HStack {
                 Button("สับการ์ดใหม่") { deal() }
                 Spacer()

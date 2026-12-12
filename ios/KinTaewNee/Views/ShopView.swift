@@ -170,9 +170,9 @@ struct ShopView: View {
                     }
                     .padding(.horizontal, 18)
                     .frame(height: 58)
-                    .foregroundStyle(Theme.onInk)
-                    .background(Theme.ink, in: Capsule())
-                    .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
+                    .foregroundStyle(.white)
+                    .background(Theme.brand, in: Capsule())
+                    .shadow(color: Theme.brand.opacity(0.3), radius: 12, y: 6)
                     .padding(.horizontal)
                     .padding(.bottom, 6)
                 }
@@ -329,7 +329,7 @@ struct ItemSheet: View {
                     onAdd(Array(picked), note, qty)
                     dismiss()
                 }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(PrimaryButtonStyle(orange: true))
                 .disabled(missing != nil || !item.isAvailable)
                 .padding()
                 .background(Theme.bgSoft)
