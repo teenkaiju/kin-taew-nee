@@ -19,7 +19,7 @@ import { unseal } from "../lib/vault.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
 import { slipDate, slipDateMatches } from "../../shared/slip.ts";
 import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
-import { getSlip, maxSlipBytes, putSlip } from "../services/storage.ts";
+import { getSlip, isImageBytes, maxSlipBytes, putSlip } from "../services/storage.ts";
 
 const chatCards = new Hono<AppEnv>();
 
@@ -243,6 +243,7 @@ chatCards.post("/orders/:id/extras/:eid/slip", requireUser, rateLimit("slip", 10
   if (file.size > maxSlipBytes(c.env)) return c.json({ error: "รูปใหญ่เกินไป" }, 400);
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return c.json({ error: "รองรับเฉพาะรูป JPG, PNG, WEBP" }, 400);
   const buf = await file.arrayBuffer();
+  if (!isImageBytes(buf, file.type)) return c.json({ error: "ไฟล์นี้ไม่ใช่รูป JPG, PNG, WEBP" }, 400);
   const hash = await sha256Hex(buf);
   const qrText = String(form.get("qr") ?? "");
   const slipQr = qrText ? parseSlipQr(qrText) : null;

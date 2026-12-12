@@ -1,6 +1,6 @@
 export type Env = {
   DB: D1Database;
-  SLIPS?: R2Bucket; // ยังไม่เปิด R2 → เก็บสลิปใน D1
+  SLIPS?: R2Bucket; // R2 kin-taew-nee-slips (ไม่มี = เก็บใน D1 ตาราง slip_blobs เช่นตอนทดสอบ)
   ASSETS: Fetcher;
   APP_URL: string;
   ADMIN_EMAILS: string;

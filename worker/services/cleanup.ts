@@ -3,10 +3,17 @@ import { now } from "./auth.ts";
 import { INBOX_DAYS } from "./notify.ts";
 import { expiredGrantStatements } from "./app-tokens.ts";
 import { isSealed, isSealedBytes, seal, sealBytes } from "../lib/vault.ts";
+import { deletePrefix, deleteSlip } from "./storage.ts";
+
+/** เก็บรูปสลิปไว้กี่วัน (เจ้าของตัดสิน 11 ธ.ค.: เก็บเบื้องหลัง 1 เดือนแล้วลบ) · ข้อมูลกันสลิปซ้ำใน slip_refs ไม่ลบ */
+export const SLIP_KEEP_DAYS = 30;
+/** แบนเนอร์: ลบรูปหลังแคมเปญจบ 30 วัน (ดูย้อนช่วง 10 วันเผื่อ cron ข้ามวัน) */
+export const BANNER_KEEP_DAYS = 30;
 
 /** ลบข้อมูลชั่วคราวที่หมดอายุ: แชทของออเดอร์ที่ปิดเกิน 24 ชม., แจ้งเตือนเกิน 7 วัน, ตัวนับ rate limit เก่า */
 export async function runDailyCleanup(env: Env) {
   const t = now();
+  const chatFiles = await deleteChatFiles(env, t);
   const [chat, notes, limits] = await env.DB.batch([
     env.DB.prepare(
       `DELETE FROM order_messages WHERE order_id IN (
@@ -20,7 +27,8 @@ export async function runDailyCleanup(env: Env) {
     ...expiredGrantStatements(env, t),
   ]);
   const encrypted = await encryptLegacy(env);
-  return { chat: chat.meta.changes, notifications: notes.meta.changes, rate_limits: limits.meta.changes, encrypted };
+  const files = await deleteOldFiles(env, t);
+  return { chat_files: chatFiles, files, chat: chat.meta.changes, notifications: notes.meta.changes, rate_limits: limits.meta.changes, encrypted };
 }
 
 /**
@@ -71,5 +79,65 @@ export async function encryptLegacy(env: Env, limit = 200) {
     files++;
   }
   out.files = files;
+  return out;
+}
+
+/** รูปในแชท (key chat/{orderId}/...) ลบพร้อมข้อความแชท: ออเดอร์ที่ปิดเกิน 24 ชม. */
+async function deleteChatFiles(env: Env, t: number) {
+  if (!env.SLIPS) return 0;
+  const { results } = await env.DB.prepare(
+    `SELECT DISTINCT m.order_id AS id FROM order_messages m JOIN orders o ON o.id = m.order_id
+     WHERE o.status IN ('completed','cancelled','rejected') AND o.updated_at < ? LIMIT 500`
+  )
+    .bind(t - 24 * 3600)
+    .all<{ id: string }>();
+  let n = 0;
+  for (const { id } of results) n += await deletePrefix(env, `chat/${id}/`);
+  return n;
+}
+
+/**
+ * ลบรูปสลิปที่เก็บครบ 30 วัน (ออเดอร์ / ส่วนเพิ่ม / คืนเงิน / เติม Token) แล้วล้าง slip_key
+ * ไม่ลบถ้ายังมีเรื่องค้าง: ข้อพิพาทที่เปิดอยู่ หรือคืนเงินที่ยังไม่จบ · เลขอ้างอิงกันสลิปซ้ำ (slip_refs) เก็บต่อ
+ */
+export async function deleteOldFiles(env: Env, t: number, limit = 300) {
+  const cut = t - SLIP_KEEP_DAYS * 86400;
+  const jobs: [table: string, sql: string][] = [
+    [
+      "orders",
+      `SELECT id, slip_key FROM orders o WHERE slip_key IS NOT NULL AND COALESCE(slip_uploaded_at, created_at) < ?1
+         AND status IN ('completed','cancelled','rejected')
+         AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d.order_id = o.id AND d.status = 'open')
+         AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r.order_id = o.id AND r.status != 'done')
+       LIMIT ?2`,
+    ],
+    [
+      "order_extras",
+      `SELECT id, slip_key FROM order_extras WHERE slip_key IS NOT NULL AND updated_at < ?1 AND status IN ('paid','rejected','cancelled') LIMIT ?2`,
+    ],
+    ["refunds", `SELECT id, slip_key FROM refunds WHERE slip_key IS NOT NULL AND updated_at < ?1 AND status = 'done' LIMIT ?2`],
+    [
+      "token_topups",
+      `SELECT id, slip_key FROM token_topups WHERE slip_key IS NOT NULL AND created_at < ?1 AND status IN ('approved','rejected','cancelled') LIMIT ?2`,
+    ],
+  ];
+  const out: Record<string, number> = {};
+  for (const [table, sql] of jobs) {
+    const { results } = await env.DB.prepare(sql).bind(cut, limit).all<{ id: string; slip_key: string }>();
+    for (const r of results) {
+      await deleteSlip(env, r.slip_key);
+      await env.DB.prepare(`UPDATE ${table} SET slip_key = NULL WHERE id = ?`).bind(r.id).run();
+    }
+    out[table] = results.length;
+  }
+  // แบนเนอร์ที่จบเกิน 30 วัน (แถวเก็บไว้เป็นประวัติ ลบแค่ไฟล์รูป)
+  const { results: banners } = await env.DB.prepare(
+    `SELECT b.image_key FROM ad_banners b WHERE b.ends_at < ?1 AND b.ends_at >= ?2
+       AND NOT EXISTS (SELECT 1 FROM ad_banners x WHERE x.image_key = b.image_key AND x.ends_at >= ?1)`
+  )
+    .bind(t - BANNER_KEEP_DAYS * 86400, t - (BANNER_KEEP_DAYS + 10) * 86400)
+    .all<{ image_key: string }>();
+  for (const b of banners) await deleteSlip(env, b.image_key);
+  out.banners = banners.length;
   return out;
 }
