@@ -168,7 +168,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - `GET /orders/:id/chat/shareable` ออเดอร์ของฉันที่ร้านนี้ (30 วัน) ให้เลือกส่ง
 - ขอเพิ่มเมนู (ตาราง `order_extras`): `POST /orders/:id/extras` `{items:[{item_id, qty}], note}` → ร้าน `POST .../extras/:eid/answer {accept}` → ลูกค้า `GET .../extras/:eid/qr` (ข้อความ QR พร้อมเพย์ของร้าน เฉพาะยอดส่วนเพิ่ม) แล้ว `POST .../extras/:eid/slip` (multipart file + qr ตรวจเหมือนสลิปออเดอร์) → ร้าน `POST .../extras/:eid/confirm {ok}` · ลูกค้ายกเลิกได้ก่อนจ่าย `POST .../extras/:eid/cancel`
 - เงินเข้าพร้อมเพย์ของร้านโดยตรง ไม่แก้ `orders.total` · `GET /orders/:id` มี `extras_total` (ยอดใหม่ = total + extras_total)
-- ส่งรูปในแชท: ยังไม่มี (เซิร์ฟเวอร์ยังไม่มีที่เก็บรูปแชท รอเจ้าของตัดสิน)
+- ส่งรูปในแชท (ลูกค้าและร้าน): `POST /orders/:id/messages/photo` multipart `file` (JPG/PNG/WEBP ไม่เกิน 3 MB · แอปย่อเป็น WebP 1280px คุณภาพ 75 ก่อนส่ง) → ข้อความ `kind: "image"` `meta: { photo }` · ดูรูป `GET /orders/:id/messages/:mid/photo` (ต้องส่ง token · เฉพาะลูกค้าและร้านของออเดอร์ แอดมินดูได้เฉพาะรูปที่ถูกแจ้ง) · สูงสุด 30 รูปต่อออเดอร์ · เก็บเข้ารหัสใน R2 `chat/{orderId}/` ลบพร้อมแชท 24 ชม. หลังออเดอร์ปิด
 
 ## แจ้งเตือนแอป iOS — `POST /push/apns`
 

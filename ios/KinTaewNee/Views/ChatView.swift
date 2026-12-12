@@ -6,7 +6,7 @@ import SwiftUI
 
 /// แชทกับร้านในออเดอร์ (ตามแคนวาส): หัวการ์ดออเดอร์ · ข้อความด่วน · แผง + (ส่งออเดอร์ ขอเพิ่มเมนู ถึงร้านแล้ว จุดรับของ)
 /// · การ์ดขอเพิ่มเมนู + จ่ายส่วนเพิ่มผ่าน QR พร้อมเพย์ของร้าน · เมนู ⋯ (รูปและออเดอร์ในแชท แจ้ง บล็อก)
-/// ส่งรูปในแชท: ยังไม่เปิด (เซิร์ฟเวอร์ยังไม่มีที่เก็บรูปแชท)
+/// · ส่งรูปจากคลังรูปหรือกล้อง: ย่อเป็น WebP 1280px ในเครื่องก่อนส่ง (ImageEncoder) รูปลบพร้อมแชท 24 ชม. หลังออเดอร์จบ
 struct ChatView: View {
     let orderId: String
     let shopId: String
@@ -34,6 +34,12 @@ struct ChatView: View {
     /// ร้านยืนยันรับเงินส่วนเพิ่ม (สั่นแบบสำเร็จ เฉพาะตอนเปลี่ยนขณะเปิดแชท)
     @State private var paidCount: Int?
     @State private var paidPing = 0
+    @State private var showPhotoPicker = false
+    @State private var photoItem: PhotosPickerItem?
+    @State private var showCamera = false
+    @State private var sendingPhoto = false
+    @State private var photoPing = 0
+    @State private var viewing: ChatMessage?
     @FocusState private var typing: Bool
 
     private static let quickReplies = ["อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม"]
@@ -55,6 +61,13 @@ struct ChatView: View {
                             row(m)
                                 .id(m.id)
                                 .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: m.mine ? .bottomTrailing : .bottomLeading).combined(with: .opacity))
+                        }
+                        if sendingPhoto {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text("กำลังส่งรูป…").font(.kFootnote).foregroundStyle(Theme.muted)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                         }
                         if let note { Text(note).font(.kFootnote).foregroundStyle(Theme.muted) }
                     }
@@ -106,6 +119,19 @@ struct ChatView: View {
                 ReportChatView(orderId: orderId, messageId: nil, quoted: nil, onBlock: blocked ? nil : { Task { await setBlocked(true) } })
             }
             .sheet(item: $sheet) { s in sheetView(s) }
+            .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                Task { await sendPicked(item) }
+            }
+            .fullScreenCover(isPresented: $showCamera) {
+                CameraPicker { image in Task { await sendPhoto(image) } }
+                    .ignoresSafeArea()
+            }
+            .fullScreenCover(item: $viewing) { m in
+                PhotoViewer(orderId: orderId, messageId: m.id)
+            }
+            .sensoryFeedback(.success, trigger: photoPing)
             .sensoryFeedback(.impact(weight: .light), trigger: sentCount)
             .sensoryFeedback(.success, trigger: paidPing)
             .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
@@ -165,7 +191,11 @@ struct ChatView: View {
             }
             .contextMenu {
                 if !m.mine { Button("แจ้งข้อความนี้", systemImage: "exclamationmark.bubble") { reporting = m } }
-                Button("คัดลอก", systemImage: "doc.on.doc") { UIPasteboard.general.string = m.body }
+                if m.kind == "image" {
+                    Button("ดูรูปเต็ม", systemImage: "arrow.up.left.and.arrow.down.right") { viewing = m }
+                } else {
+                    Button("คัดลอก", systemImage: "doc.on.doc") { UIPasteboard.general.string = m.body }
+                }
             }
         }
     }
@@ -173,6 +203,11 @@ struct ChatView: View {
     @ViewBuilder
     private func bubble(_ m: ChatMessage) -> some View {
         switch m.kind ?? "text" {
+        case "image":
+            Button { viewing = m } label: { ChatPhotoBubble(orderId: orderId, messageId: m.id) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(m.mine ? "รูปที่คุณส่ง" : "รูปจาก\(shopName)")
+                .accessibilityHint("แตะเพื่อดูรูปเต็ม")
         case "order": OrderCardBubble(meta: m.meta)
         case "arrived": ArrivedCardBubble(meta: m.meta)
         case "pickup": PickupCardBubble(meta: m.meta)
@@ -276,8 +311,16 @@ struct ChatView: View {
         let isDelivery = info?.method == "delivery"
         return VStack(alignment: .leading, spacing: 10) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
-                AttachTile(title: "รูปภาพ", icon: "photo", soon: true) { error = Self.photoNote }
-                AttachTile(title: "ถ่ายรูป", icon: "camera", soon: true) { error = Self.photoNote }
+                AttachTile(title: "รูปภาพ", icon: "photo") { showPhotoPicker = true }
+                    .disabled(sendingPhoto)
+                AttachTile(title: "ถ่ายรูป", icon: "camera") {
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        showCamera = true
+                    } else {
+                        error = "เครื่องนี้ใช้กล้องไม่ได้ เลือกรูปจากคลังรูปแทน"
+                    }
+                }
+                .disabled(sendingPhoto)
                 AttachTile(title: "ส่งออเดอร์", icon: "bag") { sheet = .pickOrder }
                 AttachTile(title: "ขอเพิ่มเมนู", icon: "plus.circle") { sheet = .addMenu }
                 AttachTile(title: "ถึงร้านแล้ว", icon: "figure.walk.arrival") { Task { await send(["kind": "arrived"]) } }
@@ -285,14 +328,12 @@ struct ChatView: View {
                 AttachTile(title: "ส่งจุดรับของ", icon: "mappin.and.ellipse") { sheet = .pickupPoint }
                     .disabled(!isDelivery)
             }
-            Text("รูปในแชทยังส่งไม่ได้ ระหว่างนี้ส่งออเดอร์ ขอเพิ่มเมนู หรือพิมพ์บอกร้านได้")
+            Text("รูปถูกย่อก่อนส่ง และลบพร้อมแชท 24 ชม. หลังออเดอร์จบ")
                 .font(.kCaption).foregroundStyle(Theme.muted)
         }
         .padding(.horizontal)
         .padding(.top, 4)
     }
-
-    private static let photoNote = "ส่งรูปในแชทยังไม่เปิด ระหว่างนี้พิมพ์บอกร้านได้"
 
     // MARK: - แผ่นล่าง
 
@@ -323,7 +364,11 @@ struct ChatView: View {
                 Task { await send(["kind": "pickup", "note": note, "lat": coord?.latitude, "lng": coord?.longitude]) }
             }
         case .media:
-            ChatMediaSheet(messages: messages.filter { ["order", "arrived", "pickup", "extra"].contains($0.kind ?? "") })
+            ChatMediaSheet(
+                orderId: orderId,
+                photos: messages.filter { $0.kind == "image" },
+                messages: messages.filter { ["order", "arrived", "pickup", "extra"].contains($0.kind ?? "") }
+            )
         case .payExtra(let ex):
             PayExtraSheet(orderId: orderId, extra: ex) { Task { await load() } }
         }
@@ -361,6 +406,31 @@ struct ChatView: View {
         }
     }
 
+    private func sendPicked(_ item: PhotosPickerItem) async {
+        defer { photoItem = nil }
+        guard let raw = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: raw) else {
+            error = "เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่น"
+            return
+        }
+        await sendPhoto(image)
+    }
+
+    /// ย่อเป็น WebP (นอกเธรดหลัก) แล้วส่งขึ้นแชท
+    private func sendPhoto(_ image: UIImage) async {
+        sendingPhoto = true
+        withAnimation { showAttach = false }
+        defer { sendingPhoto = false }
+        do {
+            let encoded = await Task.detached(priority: .userInitiated) { ImageEncoder.chatPhoto(image) }.value
+            try await APIClient.shared.uploadPhoto(path: "/orders/\(orderId)/messages/photo", image: encoded)
+            error = nil
+            photoPing += 1
+            await load()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     private func cancelExtra(_ ex: OrderExtra) async {
         do {
             let _: EmptyResponse = try await APIClient.shared.post("/orders/\(orderId)/extras/\(ex.id)/cancel")
@@ -386,7 +456,6 @@ struct ChatView: View {
 private struct AttachTile: View {
     let title: String
     let icon: String
-    var soon = false
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
     @State private var taps = 0
@@ -400,17 +469,15 @@ private struct AttachTile: View {
                 Image(systemName: icon)
                     .font(.title3)
                     .frame(width: 52, height: 52)
-                    .foregroundStyle(soon || !enabled ? Theme.muted : Theme.ink)
+                    .foregroundStyle(enabled ? Theme.ink : Theme.muted)
                     .background(Theme.fill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 Text(title).font(.kCaption).foregroundStyle(enabled ? Theme.ink : Theme.muted)
-                if soon { Text("เร็วๆ นี้").font(.kCaption2).foregroundStyle(Theme.muted) }
             }
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
         .opacity(enabled ? 1 : 0.5)
-        .sensoryFeedback(soon ? .warning : .selection, trigger: taps)
-        .accessibilityHint(soon ? "ยังไม่เปิดใช้" : "")
+        .sensoryFeedback(.selection, trigger: taps)
     }
 }
 
@@ -725,13 +792,29 @@ private struct PickupPointSheet: View {
 // MARK: - รูปและออเดอร์ในแชทนี้
 
 private struct ChatMediaSheet: View {
+    let orderId: String
+    let photos: [ChatMessage]
     let messages: [ChatMessage]
     @Environment(\.dismiss) private var dismiss
+    @State private var viewing: ChatMessage?
     var body: some View {
         NavigationStack {
             List {
                 Section("รูป") {
-                    Text("ยังไม่มีรูป ส่งรูปในแชทจะเปิดเร็วๆ นี้").font(.kSubheadline).foregroundStyle(Theme.muted)
+                    if photos.isEmpty {
+                        Text("ยังไม่มีรูปในแชทนี้").font(.kSubheadline).foregroundStyle(Theme.muted)
+                    } else {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+                            ForEach(photos.reversed()) { m in
+                                Button { viewing = m } label: {
+                                    ChatPhotoBubble(orderId: orderId, messageId: m.id, side: 100)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("รูปเวลา \(timeText(m.createdAt))")
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
                 }
                 Section("ออเดอร์และการ์ด") {
                     if messages.isEmpty {
@@ -745,6 +828,7 @@ private struct ChatMediaSheet: View {
                     }
                 }
             }
+            .fullScreenCover(item: $viewing) { m in PhotoViewer(orderId: orderId, messageId: m.id) }
             .navigationTitle("รูปและออเดอร์ในแชทนี้")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("เสร็จ") { dismiss() } } }
@@ -878,7 +962,7 @@ private struct PayExtraSheet: View {
                 throw APIError(status: 0, message: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)", code: nil, needs: false)
             }
             busy = "กำลังส่งสลิป…"
-            try await APIClient.shared.uploadSlip(path: "/orders/\(orderId)/extras/\(extra.id)/slip", jpeg: SlipReader.compress(image), qr: code)
+            try await APIClient.shared.uploadSlip(path: "/orders/\(orderId)/extras/\(extra.id)/slip", image: ImageEncoder.slip(image), qr: code)
             onDone()
             dismiss()
         } catch {
@@ -892,6 +976,135 @@ struct SettingsLinkButton: View {
     var body: some View {
         if let url = URL(string: UIApplication.openSettingsURLString) {
             Link("เปิดการตั้งค่า", destination: url).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+        }
+    }
+}
+
+// MARK: - รูปในแชท
+
+/// โหลดรูปแชทพร้อม token แล้วเก็บไว้ในหน่วยความจำ (รูปไม่เปลี่ยน ใช้ซ้ำได้ทั้งในแชทและหน้ารวมรูป)
+enum ChatPhotoCache {
+    private static let cache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 60
+        return c
+    }()
+
+    static func cached(_ orderId: String, _ messageId: String) -> UIImage? {
+        cache.object(forKey: "\(orderId)/\(messageId)" as NSString)
+    }
+
+    static func load(_ orderId: String, _ messageId: String) async -> UIImage? {
+        if let hit = cached(orderId, messageId) { return hit }
+        guard let r = try? await APIClient.shared.raw("/orders/\(orderId)/messages/\(messageId)/photo"),
+              let image = UIImage(data: r.0) else { return nil }
+        cache.setObject(image, forKey: "\(orderId)/\(messageId)" as NSString)
+        return image
+    }
+}
+
+struct ChatPhotoBubble: View {
+    let orderId: String
+    let messageId: String
+    /// ด้านยาวในแชท (หน้ารวมรูปใช้สี่เหลี่ยมจัตุรัสเล็ก)
+    var side: CGFloat = 220
+    @State private var image: UIImage?
+    @State private var failed = false
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.fill)
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else if failed {
+                Image(systemName: "photo").foregroundStyle(Theme.muted)
+            } else {
+                ProgressView()
+            }
+        }
+        .frame(width: side, height: side == 220 ? 260 : side)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .task(id: messageId) {
+            image = ChatPhotoCache.cached(orderId, messageId)
+            if image == nil {
+                image = await ChatPhotoCache.load(orderId, messageId)
+                failed = image == nil
+            }
+        }
+    }
+}
+
+/// ดูรูปเต็มจอ: ซูมด้วยสองนิ้ว · แตะสองครั้งซูม/คืน
+struct PhotoViewer: View {
+    let orderId: String
+    let messageId: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var image: UIImage?
+    @State private var zoom: CGFloat = 1
+    @State private var base: CGFloat = 1
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .scaleEffect(zoom)
+                    .gesture(
+                        MagnifyGesture()
+                            .onChanged { zoom = min(4, max(1, base * $0.magnification)) }
+                            .onEnded { _ in base = zoom }
+                    )
+                    .onTapGesture(count: 2) {
+                        withAnimation(.spring(duration: 0.25)) { zoom = zoom > 1 ? 1 : 2; base = zoom }
+                    }
+                    .accessibilityLabel("รูปในแชท")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.headline)
+                    .frame(width: 44, height: 44)
+                    .foregroundStyle(.white)
+                    .background(.white.opacity(0.18), in: Circle())
+            }
+            .accessibilityLabel("ปิด")
+            .padding()
+        }
+        .task { image = await ChatPhotoCache.load(orderId, messageId) }
+    }
+}
+
+/// กล้องถ่ายรูป (UIImagePickerController) · ขอสิทธิ์กล้องตอนเปิดครั้งแรกโดยระบบ
+struct CameraPicker: UIViewControllerRepresentable {
+    let onPick: (UIImage) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let parent: CameraPicker
+        init(_ parent: CameraPicker) { self.parent = parent }
+
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let image = info[.originalImage] as? UIImage { parent.onPick(image) }
+            parent.dismiss()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            parent.dismiss()
         }
     }
 }

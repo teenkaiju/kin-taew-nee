@@ -272,7 +272,7 @@ struct PromptPayBlock: View {
                 throw APIError(status: 0, message: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)", code: nil, needs: false)
             }
             busy = "กำลังส่งสลิป…"
-            try await APIClient.shared.uploadSlip(orderId: detail.order.id, jpeg: SlipReader.compress(image), qr: qr)
+            try await APIClient.shared.uploadSlip(orderId: detail.order.id, image: ImageEncoder.slip(image), qr: qr)
             onDone()
         } catch {
             self.error = error.localizedDescription
@@ -280,7 +280,7 @@ struct PromptPayBlock: View {
     }
 }
 
-/// อ่าน QR บนสลิปด้วย Vision + ย่อรูปก่อนส่ง
+/// อ่าน QR บนสลิปด้วย Vision (ย่อรูปก่อนส่ง: ImageEncoder.slip)
 enum SlipReader {
     static func readQR(_ image: UIImage) -> String? {
         guard let cg = image.cgImage else { return nil }
@@ -288,15 +288,6 @@ enum SlipReader {
         request.symbologies = [.qr]
         try? VNImageRequestHandler(cgImage: cg, options: [:]).perform([request])
         return request.results?.compactMap(\.payloadStringValue).first
-    }
-
-    /// ด้านยาวไม่เกิน 1600px · JPEG 0.8
-    static func compress(_ image: UIImage) -> Data {
-        let maxSide: CGFloat = 1600
-        let scale = min(1, maxSide / max(image.size.width, image.size.height))
-        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        let resized = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-        return resized.jpegData(compressionQuality: 0.8) ?? Data()
     }
 }
 

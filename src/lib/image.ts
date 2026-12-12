@@ -32,6 +32,18 @@ export async function encodeCanvas(canvas: HTMLCanvasElement, quality: number, n
  */
 export const compressSlip = (file: File) => compressImage(file, 1080, { quality: 0.65, gray: true, name: "slip" });
 
+/** รูปในแชท: ด้านยาว 1280px WebP คุณภาพ 75 (ราว 100–200 KB) */
+export const compressChatPhoto = (file: File) => compressImage(file, 1280, { quality: 0.75, name: "chat" });
+
+/** ส่งรูปในแชท (ย่อก่อนส่ง) */
+export async function uploadChatPhoto(orderId: string, file: File) {
+  const form = new FormData();
+  form.append("file", await compressChatPhoto(file));
+  const res = await fetch(`/api/orders/${orderId}/messages/photo`, { method: "POST", body: form, credentials: "same-origin" });
+  const body = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) throw new Error(body.error ? t(body.error) : t("ส่งรูปไม่สำเร็จ"));
+}
+
 /** ย่อรูปด้านยาวไม่เกิน maxSide แล้วบีบเป็น WebP (ทำไม่ได้ = ส่งไฟล์เดิม) */
 export async function compressImage(file: File, maxSide: number, opt: { quality?: number; gray?: boolean; name?: string } = {}): Promise<File> {
   try {

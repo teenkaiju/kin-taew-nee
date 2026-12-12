@@ -512,6 +512,20 @@ table.tbl {
   font-size: 11px;
   align-self: flex-end;
 }
+/* รูปในแชท: กดเปิดรูปเต็ม */
+.chat-photo {
+  display: block;
+  margin: -4px -8px 0;
+}
+.chat-photo img {
+  display: block;
+  width: 220px;
+  max-width: 100%;
+  max-height: 300px;
+  object-fit: cover;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 0.06);
+}
 .chat-form {
   display: flex;
   gap: 8px;
