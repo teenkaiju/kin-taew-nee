@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeD1 } from "./helpers/d1.ts";
-import { getSlip, isImageBytes, moveBlobsToR2 } from "../../worker/services/storage.ts";
+import { deletePrefix, getSlip, isImageBytes, moveBlobsToR2, putSlip } from "../../worker/services/storage.ts";
 import { sealBytes } from "../../worker/lib/vault.ts";
 import { deleteOldFiles } from "../../worker/services/cleanup.ts";
 import type { Env } from "../../worker/types.ts";
@@ -99,4 +99,20 @@ test("ลบสลิปที่เก็บครบ 30 วัน เว้น
   assert.equal(keys.find((k) => k.id === "old")!.slip_key, null);
   assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM slip_refs").get() as { n: number }).n, 1);
   assert.equal((await deleteOldFiles(env, t)).orders, 0); // รอบถัดไปไม่ลบซ้ำ
+});
+
+test("รูปในแชทเก็บแบบเข้ารหัสใน chat/{orderId}/ อ่านกลับได้ และลบทั้งโฟลเดอร์พร้อมแชท", async () => {
+  const { d1 } = makeD1();
+  const r2 = fakeR2();
+  const env = { DB: d1, DATA_KEY, SLIPS: r2 } as unknown as Env;
+  const webp = new TextEncoder().encode("RIFF\0\0\0\0WEBPVP8 data").buffer;
+  await putSlip(env, "chat/o1/m1.webp", webp, "image/webp");
+  await putSlip(env, "chat/o1/m2.webp", webp, "image/webp");
+  await putSlip(env, "chat/o2/m3.webp", webp, "image/webp");
+  assert.notDeepEqual(new Uint8Array(r2.store.get("chat/o1/m1.webp")!.data), new Uint8Array(webp)); // เข้ารหัสแล้ว
+  const got = await getSlip(env, "chat/o1/m1.webp");
+  assert.equal(got!.contentType, "image/webp");
+  assert.deepEqual(new Uint8Array(got!.body as ArrayBuffer), new Uint8Array(webp));
+  await deletePrefix(env, "chat/o1/");
+  assert.deepEqual([...r2.store.keys()], ["chat/o2/m3.webp"]);
 });

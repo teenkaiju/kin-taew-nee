@@ -3,7 +3,6 @@
  */
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { Hono } from "hono";
-import type { AppEnv } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { loadOrderFor } from "../services/orders.ts";
 import { notifyShopTeam } from "../services/staff.ts";
@@ -13,7 +12,8 @@ import { rateLimit } from "../services/ratelimit.ts";
 import { imageUrl } from "../services/shops.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 import { chatInsert, extraView, orderCardMeta, type ExtraRow } from "./chat-cards.ts";
-import type { Order } from "../types.ts";
+import { getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
+import type { AppEnv, Env, Order } from "../types.ts";
 
 const engage = new Hono<AppEnv>();
 
@@ -112,22 +112,82 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
     c.env.DB.prepare(`UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ? WHERE id = ?`).bind(t, order.id),
   ]);
   const preview = body.length > 80 ? `${body.slice(0, 80)}…` : body;
-  c.executionCtx.waitUntil(
-    sender === "shop"
-      ? notify(c.env, order.customer_id, {
-          kind: "chat",
-          title: [`ข้อความจาก ${shop.name}`, `Message from ${shop.name}`],
-          body: [preview, preview],
-          url: `/o/${order.id}?chat=1`,
-        })
-      : notifyShopTeam(c.env, shop, {
-          kind: "chat",
-          title: [`ลูกค้า #${order.code} ส่งข้อความ`, `Customer #${order.code} sent a message`],
-          body: [preview, preview],
-          url: `/shop?chat=${order.id}`,
-        })
-  );
+  c.executionCtx.waitUntil(notifyChat(c.env, order, shop, sender, [preview, preview]));
   return c.json({ id, created_at: t });
+});
+
+/** แจ้งอีกฝั่งว่ามีข้อความใหม่ในแชท */
+function notifyChat(env: Env, order: Order, shop: { id: string; owner_id: string; name: string }, sender: "customer" | "shop", body: [string, string]) {
+  return sender === "shop"
+    ? notify(env, order.customer_id, {
+        kind: "chat",
+        title: [`ข้อความจาก ${shop.name}`, `Message from ${shop.name}`],
+        body,
+        url: `/o/${order.id}?chat=1`,
+      })
+    : notifyShopTeam(env, shop, {
+        kind: "chat",
+        title: [`ลูกค้า #${order.code} ส่งข้อความ`, `Customer #${order.code} sent a message`],
+        body,
+        url: `/shop?chat=${order.id}`,
+      });
+}
+
+// ---------- รูปในแชท ----------
+/** รูปแชทต่อออเดอร์ (กันเต็มที่เก็บ) */
+const CHAT_PHOTO_MAX = 30;
+/** ขนาดไฟล์สูงสุดต่อรูป: แอปย่อเป็น WebP 1280px ก่อนส่ง (ปกติไม่เกิน 300 KB) */
+const CHAT_PHOTO_BYTES = 3 * 1024 * 1024;
+const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+/** ส่งรูปในแชท (ลูกค้าหรือร้าน): เก็บแบบเข้ารหัสใน chat/{orderId}/ ลบพร้อมแชท 24 ชม. หลังออเดอร์ปิด */
+engage.post("/orders/:id/messages/photo", requireUser, rateLimit("chat_photo", 10, 60), async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
+  if (!found || found.role === "admin") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { order, shop, role } = found;
+  if (TERMINAL.includes(order.status)) return c.json({ error: "ออเดอร์ปิดแล้ว ส่งรูปไม่ได้" }, 409);
+  if (role === "shop" && (await isShopBlocked(c.env, order.customer_id, shop.id)))
+    return c.json({ error: "ลูกค้าบล็อกร้านนี้ ส่งข้อความหาลูกค้าไม่ได้", code: "blocked" }, 403);
+  const count = await c.env.DB.prepare("SELECT COUNT(*) n, SUM(CASE WHEN kind = 'image' THEN 1 ELSE 0 END) photos FROM order_messages WHERE order_id = ?")
+    .bind(order.id)
+    .first<{ n: number; photos: number | null }>();
+  if ((count?.n ?? 0) >= 200) return c.json({ error: "ข้อความในออเดอร์นี้เต็มแล้ว โทรหากันแทน" }, 409);
+  if ((count?.photos ?? 0) >= CHAT_PHOTO_MAX) return c.json({ error: `ส่งรูปในออเดอร์นี้ครบ ${CHAT_PHOTO_MAX} รูปแล้ว` }, 409);
+  const up = await readImageUpload(c, Math.min(CHAT_PHOTO_BYTES, maxSlipBytes(c.env)));
+  if ("error" in up) return c.json({ error: up.error }, 400);
+  const sender = role === "shop" ? "shop" : "customer";
+  const id = newId();
+  const t = now();
+  await putSlip(c.env, `chat/${order.id}/${id}.${EXT[up.type]}`, up.buf, up.type);
+  await c.env.DB.batch([
+    chatInsert(c.env, order.id, sender, "image", "ส่งรูป", { photo: `${id}.${EXT[up.type]}` }, t, id),
+    c.env.DB.prepare(`UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ? WHERE id = ?`).bind(t, order.id),
+  ]);
+  c.executionCtx.waitUntil(notifyChat(c.env, order, shop, sender, ["ส่งรูป", "Sent a photo"]));
+  return c.json({ id, created_at: t });
+});
+
+/** ดูรูปในแชท: เฉพาะลูกค้าและร้านของออเดอร์นี้ · แอดมินดูได้เฉพาะรูปที่ถูกแจ้ง */
+engage.get("/orders/:id/messages/:mid/photo", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
+  if (!found) return c.text("not found", 404);
+  const { order, shop, role } = found;
+  if (TERMINAL.includes(order.status) && now() - order.updated_at > CHAT_KEEP_SEC) return c.text("not found", 404);
+  const m = await c.env.DB.prepare("SELECT id, sender, meta FROM order_messages WHERE id = ? AND order_id = ? AND kind = 'image'")
+    .bind(c.req.param("mid"), order.id)
+    .first<{ id: string; sender: string; meta: string | null }>();
+  if (!m) return c.text("not found", 404);
+  if (role === "admin") {
+    const rep = await c.env.DB.prepare("SELECT id FROM chat_reports WHERE order_id = ? AND message_id = ? LIMIT 1").bind(order.id, m.id).first();
+    if (!rep) return c.text("not found", 404);
+  } else if (role === "customer" && m.sender === "shop" && (await isShopBlocked(c.env, order.customer_id, shop.id))) {
+    return c.text("not found", 404);
+  }
+  const file = (m.meta ? (JSON.parse(m.meta) as { photo?: unknown }).photo : null) as string | null;
+  if (typeof file !== "string" || !/^[\w-]+\.(jpg|png|webp)$/.test(file)) return c.text("not found", 404);
+  const obj = await getSlip(c.env, `chat/${order.id}/${file}`);
+  if (!obj) return c.text("not found", 404);
+  return c.body(obj.body as ArrayBuffer, 200, { "Content-Type": obj.contentType, "Cache-Control": "private, max-age=3600" });
 });
 
 // ---------- ข้อพิพาทเรื่องเงิน: ยินยอมให้แอดมินดูสลิป ----------

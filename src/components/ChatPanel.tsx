@@ -3,7 +3,7 @@ import { api } from "@/lib/api.ts";
 import { t } from "@/lib/i18n.ts";
 import { usePolling } from "@/lib/polling.ts";
 import { STATUS_TH, timeTH } from "@/lib/api.ts";
-import { uploadSlip } from "@/lib/image.ts";
+import { uploadChatPhoto, uploadSlip } from "@/lib/image.ts";
 import { getLocation } from "@/lib/location.ts";
 import { haptic } from "@/lib/haptics.ts";
 
@@ -54,8 +54,8 @@ export function ChatPanel({ orderId, peerName, onSeen, shopId }: { orderId: stri
   const [order, setOrder] = useState<OrderInfo | null>(null);
   const [attach, setAttach] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [soon, setSoon] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
   // ข้อความที่มีอยู่ตอนเปิดแชทไม่ต้องเด้ง เฉพาะข้อความใหม่ที่ขยายจากมุม 180ms
   const firstIds = useRef<Set<string> | null>(null);
   if (msgs && !firstIds.current) firstIds.current = new Set(msgs.map((m) => String(m.id)));
@@ -103,6 +103,25 @@ export function ChatPanel({ orderId, peerName, onSeen, shopId }: { orderId: stri
     }
   }
 
+  /** ส่งรูปในแชท (ย่อเป็น WebP ในเครื่องก่อนส่ง) */
+  async function sendPhoto(file: File | undefined) {
+    if (photoRef.current) photoRef.current.value = "";
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await uploadChatPhoto(orderId, file);
+      haptic("success");
+      setAttach(false);
+      await load();
+    } catch (e: any) {
+      haptic("warning");
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function send() {
     const body = text.trim();
     if (!body) return;
@@ -125,6 +144,14 @@ export function ChatPanel({ orderId, peerName, onSeen, shopId }: { orderId: stri
 
   function card(m: Msg) {
     const meta = m.meta ?? {};
+    if (m.kind === "image") {
+      const src = `/api/orders/${orderId}/messages/${m.id}/photo`;
+      return (
+        <a className="chat-photo" href={src} target="_blank" rel="noopener" aria-label={t("เปิดรูปเต็ม")}>
+          <img src={src} alt={t("รูปในแชท")} loading="lazy" />
+        </a>
+      );
+    }
     if (m.kind === "order")
       return (
         <div className="chat-card">
@@ -251,7 +278,7 @@ export function ChatPanel({ orderId, peerName, onSeen, shopId }: { orderId: stri
       )}
       {open && me === "customer" && attach && !sheet && (
         <div className="chat-attach an-up" role="group" aria-label={t("แนบในแชท")}>
-          <button type="button" className="attach-tile soon" onClick={() => (haptic("warning"), setSoon(true))}>
+          <button type="button" className="attach-tile" disabled={busy} onClick={() => photoRef.current?.click()}>
             <span className="attach-ic" aria-hidden="true">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <rect x="3" y="5" width="18" height="14" rx="2" />
@@ -260,7 +287,6 @@ export function ChatPanel({ orderId, peerName, onSeen, shopId }: { orderId: stri
               </svg>
             </span>
             {t("รูปภาพ")}
-            <span className="small muted">{t("เร็วๆ นี้")}</span>
           </button>
           <button type="button" className="attach-tile" onClick={() => setSheet("order")}>
             <span className="attach-ic" aria-hidden="true">
@@ -300,11 +326,6 @@ export function ChatPanel({ orderId, peerName, onSeen, shopId }: { orderId: stri
               {t("ส่งจุดรับของ")}
             </button>
           )}
-          {soon && (
-            <span className="small muted attach-soon" role="status">
-              {t("ส่งรูปในแชทยังไม่เปิด เร็วๆ นี้")}
-            </span>
-          )}
         </div>
       )}
       {open && me === "customer" && !sheet && (
@@ -329,11 +350,10 @@ export function ChatPanel({ orderId, peerName, onSeen, shopId }: { orderId: stri
               type="button"
               className={`btn chat-plus${attach || sheet ? " on" : ""}`}
               aria-expanded={attach || !!sheet}
-              aria-label={attach || sheet ? t("ปิดแผงแนบ") : t("แนบออเดอร์ ขอเพิ่มเมนู หรือจุดรับของ")}
+              aria-label={attach || sheet ? t("ปิดแผงแนบ") : t("แนบรูป ออเดอร์ ขอเพิ่มเมนู หรือจุดรับของ")}
               onClick={() => {
                 setSheet(null);
                 setAttach(!(attach || sheet));
-                setSoon(false);
               }}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
@@ -341,6 +361,16 @@ export function ChatPanel({ orderId, peerName, onSeen, shopId }: { orderId: stri
               </svg>
             </button>
           )}
+          {me === "shop" && (
+            <button type="button" className="btn chat-plus" disabled={busy} aria-label={t("ส่งรูป")} onClick={() => photoRef.current?.click()}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <circle cx="9" cy="10" r="2" />
+                <path d="M21 16l-5-5-8 8" />
+              </svg>
+            </button>
+          )}
+          <input ref={photoRef} type="file" accept="image/*" hidden onChange={(e) => sendPhoto(e.target.files?.[0])} />
           <input
             className="input"
             value={text}

@@ -286,12 +286,14 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
         let lat: Double?
         let lng: Double?
         let extraId: String?
+        /// รูปในแชท (kind image): ชื่อไฟล์ในเซิร์ฟเวอร์ · ดูรูปผ่าน /orders/:id/messages/:mid/photo
+        let photo: String?
     }
     let id: String
     let body: String
     let createdAt: Int
     let mine: Bool
-    /// text · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ)
+    /// text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ)
     let kind: String?
     let meta: Meta?
 }

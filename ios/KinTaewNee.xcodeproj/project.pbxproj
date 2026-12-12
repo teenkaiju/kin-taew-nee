@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		4B1A00000000000000000020 /* libwebp in Frameworks */ = {isa = PBXBuildFile; productRef = 4B1A00000000000000000022 /* libwebp */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		4B1A00000000000000000003 /* KinTaewNee.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KinTaewNee.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -23,6 +27,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4B1A00000000000000000020 /* libwebp in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -65,6 +70,7 @@
 			);
 			name = KinTaewNee;
 			packageProductDependencies = (
+				4B1A00000000000000000022 /* libwebp */,
 			);
 			productName = KinTaewNee;
 			productReference = 4B1A00000000000000000003 /* KinTaewNee.app */;
@@ -95,6 +101,9 @@
 			);
 			mainGroup = 4B1A00000000000000000001;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				4B1A00000000000000000021 /* XCRemoteSwiftPackageReference "libwebp-Xcode" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 4B1A00000000000000000002 /* Products */;
 			projectDirPath = "";
@@ -275,6 +284,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		4B1A00000000000000000021 /* XCRemoteSwiftPackageReference "libwebp-Xcode" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/SDWebImage/libwebp-Xcode";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.5.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		4B1A00000000000000000022 /* libwebp */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4B1A00000000000000000021 /* XCRemoteSwiftPackageReference "libwebp-Xcode" */;
+			productName = libwebp;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 4B1A00000000000000000009 /* Project object */;
 }

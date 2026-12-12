@@ -2103,9 +2103,6 @@
   color: var(--ink);
   cursor: pointer;
 }
-.attach-tile.soon {
-  opacity: 0.6;
-}
 .attach-ic {
   width: 40px;
   height: 40px;
@@ -2113,9 +2110,6 @@
   background: #f0f0f0;
   display: grid;
   place-items: center;
-}
-.attach-soon {
-  grid-column: 1 / -1;
 }
 .chat-sheet {
   display: flex;
