@@ -1680,3 +1680,502 @@
     animation: none;
   }
 }
+
+/* ======================================================================
+ * ใกล้แอป iOS (ธ.ค. 12): ขาว-ดำเป็นหลัก ส้มเฉพาะปุ่มหลักและการ์ดจับฉลาก
+ * พื้นเทาอ่อน #F6F6F6 · การ์ดขาวเงาอ่อน · ตัวหนังสือดำ #111 · รองเทา #6E6E73
+ * ====================================================================== */
+.cust {
+  --ink: #111111;
+  --muted: #6e6e73;
+  --line: #e5e5ea;
+  background: #f6f6f6;
+}
+.cust .phone {
+  background: #f6f6f6;
+}
+.cust :is(.card, .line-card, .shop-card, .skel-card) {
+  border-color: transparent;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+}
+.cust .page-head {
+  padding-top: max(8px, env(safe-area-inset-top));
+}
+
+/* หน้าแรก: หัวขาว "สั่งจาก ตำแหน่ง" + กระดิ่งวงกลม + ทักทาย + ค้นหาขาว */
+.cust .home-hero {
+  margin: 0;
+  padding: env(safe-area-inset-top) 0 0;
+  background: transparent;
+  color: var(--ink);
+  gap: 14px;
+}
+.cust .home-head {
+  align-items: center;
+  justify-content: space-between;
+}
+.home-place {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  min-height: 44px;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+.home-place-label {
+  font-size: 13px;
+  color: var(--muted);
+}
+.home-place-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 16px;
+  font-weight: 700;
+  min-width: 0;
+}
+.home-place-name > svg:first-child {
+  color: var(--brand);
+  flex: none;
+}
+.home-place-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cust .home-hero .icon-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+}
+.cust .home-hero .icon-circle .dot {
+  top: 9px;
+  right: 10px;
+  min-width: 0;
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 2px solid #fff;
+  box-sizing: content-box;
+  background: var(--brand);
+}
+.cust .home-login {
+  background: var(--ink);
+  color: #fff;
+}
+.cust .home-login:hover {
+  color: #fff;
+}
+.home-greet h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.cust .home-sub {
+  color: var(--muted);
+  font-size: 14px;
+}
+.home-search-row {
+  display: flex;
+  gap: 10px;
+}
+.cust .home-hero .search {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  height: 50px;
+  border-radius: 16px;
+  background: #fff;
+  border: 0;
+  color: var(--muted);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+}
+.cust .home-hero .search input {
+  color: var(--ink);
+}
+.cust .home-hero .search input::placeholder {
+  color: var(--muted);
+}
+.cust .home-hero .search:focus-within {
+  border-color: transparent;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.home-filter {
+  position: relative;
+  flex: none;
+  width: 50px;
+  height: 50px;
+  border-radius: 16px;
+  border: 0;
+  background: #fff;
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+  cursor: pointer;
+}
+.home-filter[aria-expanded="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+.home-filter .dot {
+  border: 0;
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--brand);
+}
+.home-h {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.cust .chip {
+  border-color: transparent;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+.cust .chip.on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+/* หมวดหมู่: วงกลมเทา เลือกแล้วดำ */
+.cust .cat-ic {
+  width: 62px;
+  height: 62px;
+  border-radius: 31px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+}
+.cust .cat-row.cat-icons button {
+  width: 72px;
+}
+.cust .cat-row.cat-icons button[aria-pressed="true"] {
+  color: var(--ink);
+}
+.cust .cat-row.cat-icons button[aria-pressed="true"] .cat-ic {
+  background: var(--ink);
+  color: #fff;
+}
+
+/* ทางเข้าจับฉลาก: การ์ดขาว + การ์ดคว่ำส้ม 3 ใบ */
+.cust .spin-entry {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+}
+.cust .spin-entry:hover {
+  color: var(--ink);
+}
+.cust .spin-entry-text span {
+  color: var(--muted);
+}
+.cust .spin-entry-go {
+  color: var(--muted);
+}
+.spin-mini {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+.spin-mini span {
+  width: 26px;
+  height: 36px;
+  border-radius: 6px;
+  background: var(--brand);
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
+  color: #fff;
+  font-weight: 800;
+  font-size: 15px;
+  display: grid;
+  place-items: center;
+}
+.spin-mini span:nth-child(1) {
+  transform: rotate(-10deg) translateX(6px);
+}
+.spin-mini span:nth-child(2) {
+  position: relative;
+  z-index: 1;
+  transform: translateY(-3px);
+}
+.spin-mini span:nth-child(3) {
+  transform: rotate(10deg) translateX(-6px);
+}
+
+/* ยอดนิยมใกล้คุณ: แถวเลื่อนแนวนอน การ์ดกว้าง 170 รูปสูง 110 */
+.popular-row {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  margin: 0 -16px;
+  padding: 2px 16px 6px;
+  scrollbar-width: none;
+}
+.popular-row::-webkit-scrollbar {
+  display: none;
+}
+.popular-card {
+  flex: none;
+  width: 170px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 8px 10px;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+}
+.popular-card:hover {
+  color: var(--ink);
+}
+.popular-card strong {
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.popular-img {
+  height: 110px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #f0f0f0;
+  color: var(--muted);
+  font-size: 28px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.popular-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ร้านทั้งหมด: การ์ดเล็ก รูป 84 มุม 14 · ร้านปิดจางและมีป้ายบนรูป */
+.cust .thumb {
+  background: #f0f0f0;
+  color: var(--muted);
+}
+.cust .shop-card .thumb {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.cust .shop-card.closed {
+  opacity: 0.7;
+}
+.thumb-closed {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgb(17 17 17 / 0.8);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+.cust .queue-tag {
+  background: #f0f0f0;
+  color: var(--ink);
+}
+
+/* แท็บล่าง: ดำเมื่อเลือก พื้นเทาอ่อน (ไม่ใช้ส้ม) */
+.cust .cust-tabbar a {
+  color: #8e8e93;
+}
+.cust .cust-tabbar a.active {
+  color: var(--ink);
+}
+.cust .cust-tabbar a.active .tab-ic {
+  background: #f0f0f0;
+}
+
+/* หน้ารวมแชท */
+.cust .chat-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink);
+}
+.cust .chat-row:hover {
+  color: var(--ink);
+}
+.chat-avatar {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  background: #f0f0f0;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 18px;
+}
+.chat-name {
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-last {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* แชทในออเดอร์ (ลูกค้า): บับเบิลของเราดำ · ข้อความด่วน · ปุ่ม + · แผงแนบ · จ่ายส่วนเพิ่ม */
+.cust .bubble {
+  border-color: transparent;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+.cust .bubble.mine {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.cust .chat-list {
+  background: #f6f6f6;
+}
+.chat-quick {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.chat-quick::-webkit-scrollbar {
+  display: none;
+}
+.cust .chat-quick .chip {
+  height: 34px;
+  font-size: 13px;
+}
+.chat-plus {
+  flex: none;
+  width: 44px;
+  padding: 0;
+  border-radius: 22px;
+  display: grid;
+  place-items: center;
+  transition: transform 150ms ease-out;
+}
+.chat-plus.on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+  transform: rotate(45deg);
+}
+.chat-attach {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+.attach-tile {
+  border: 0;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+  padding: 10px 4px;
+  min-height: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.attach-tile.soon {
+  opacity: 0.6;
+}
+.attach-ic {
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  background: #f0f0f0;
+  display: grid;
+  place-items: center;
+}
+.attach-soon {
+  grid-column: 1 / -1;
+}
+.chat-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+}
+.sheet-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #f6f6f6;
+  color: var(--ink);
+  cursor: pointer;
+}
+.add-menu-list {
+  max-height: 260px;
+  overflow-y: auto;
+}
+.add-menu-row {
+  gap: 10px;
+  padding: 4px 0;
+}
+.add-menu-row .stepper {
+  flex: none;
+}
+.chat-total {
+  font-weight: 600;
+}
+.extra-pay {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+}
+.extra-qr {
+  background: #fff;
+  border-radius: 12px;
+  padding: 6px;
+}
+.extra-pay .btn.disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.cust .btn.on,
+.cust .order-page .btn.on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-plus {
+    transition: none;
+  }
+}

@@ -82,6 +82,7 @@ export default function HomePage() {
   const [openOnly, setOpenOnly] = useState(false);
   const [favOnly, setFavOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortBy>("auto");
+  const [showFilters, setShowFilters] = useState(false);
   const favs = useFavorites();
   // กระดิ่ง: ส่าย 600ms ครั้งเดียวเมื่อมีแจ้งเตือนใหม่ (หรือเปิดหน้ามาแล้วมีค้างอยู่)
   const bellRef = useRef<HTMLSpanElement>(null);
@@ -133,6 +134,16 @@ export default function HomePage() {
     );
   }, [shops, q, filter, cuisine, loc, openOnly, favOnly, sortBy, favs.ids]);
   const openCount = (shops ?? []).filter((s) => s.is_open).length;
+  const sorting = openOnly || favOnly || sortBy !== "auto";
+  // ยอดนิยมใกล้คุณ (เหมือนแอป iOS): ร้านที่เปิดอยู่ คะแนนรีวิวเยอะสุด 6 ร้าน
+  const popular = useMemo(
+    () =>
+      (shops ?? [])
+        .filter((s) => s.is_open)
+        .sort((a, b) => b.rating_count - a.rating_count || (b.rating ?? 0) - (a.rating ?? 0))
+        .slice(0, 6),
+    [shops]
+  );
 
   if (welcome && me && !me.user) return <WelcomePage onDone={() => setWelcome(false)} />;
   return (
@@ -140,21 +151,34 @@ export default function HomePage() {
       <div className="phone-body">
         <div className="home-hero">
           <div className="home-head">
-            <img className="home-logo" src="/icons/logo-256.png" alt="" width={40} height={40} />
-            <div className="stack" style={{ gap: 0, flex: 1, minWidth: 0 }}>
-              <span className="brand-title">{t("กินแถวนี้")}</span>
-              <span className="home-sub">{shops ? t("ร้านหลัง มจพ · เปิดอยู่ {n} ร้าน", { n: openCount }) : t("ร้านหลัง มจพ")}</span>
-            </div>
+            <button
+              type="button"
+              className="home-place"
+              onClick={() =>
+                askLoc().then(
+                  () => setLocError(null),
+                  (e) => setLocError(e.message)
+                )
+              }
+              aria-label={loc ? t("สั่งจากตำแหน่งปัจจุบัน แตะเพื่ออัปเดต") : t("สั่งจากร้านหลัง มจพ. แตะเพื่อใช้ตำแหน่งปัจจุบัน")}
+            >
+              <span className="home-place-label">{t("สั่งจาก")}</span>
+              <span className="home-place-name">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" />
+                </svg>
+                <span>{loc ? t("ตำแหน่งปัจจุบัน") : t("ร้านหลัง มจพ.")}</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </span>
+            </button>
             {me?.user && (
               <Link href="/notifications" className="icon-circle" aria-label={me.unread ? t("การแจ้งเตือน ยังไม่อ่าน {0}", { 0: me.unread }) : t("การแจ้งเตือน")}>
                 <span ref={bellRef} style={{ display: "inline-flex", transformOrigin: "50% 10%" }}>
                   <BellIcon />
                 </span>
-                {!!me.unread && (
-                  <span key={me.unread} className="dot an-pop">
-                    {me.unread > 9 ? "9+" : me.unread}
-                  </span>
-                )}
+                {!!me.unread && <span key={me.unread} className="dot an-pop" aria-hidden="true" />}
               </Link>
             )}
             {!me?.user && (
@@ -163,13 +187,31 @@ export default function HomePage() {
               </Link>
             )}
           </div>
-          <label className="search">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" />
-              <path d="M20 20l-4-4" />
-            </svg>
-            <input placeholder={t("ค้นหาร้านหรือเมนู เช่น ข้าวมันไก่")} aria-label={t("ค้นหาร้านหรือเมนู")} value={q} onChange={(e) => setQ(e.target.value)} />
-          </label>
+          <div className="home-greet">
+            <h1>{t("วันนี้กินอะไรดี?")}</h1>
+            {shops && <span className="home-sub">{openCount ? t("เปิดอยู่ {n} ร้าน", { n: openCount }) : t("ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้")}</span>}
+          </div>
+          <div className="home-search-row">
+            <label className="search">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-4-4" />
+              </svg>
+              <input placeholder={t("ค้นหาร้านหรือเมนู เช่น ข้าวมันไก่")} aria-label={t("ค้นหาร้านหรือเมนู")} value={q} onChange={(e) => setQ(e.target.value)} />
+            </label>
+            <button
+              type="button"
+              className="home-filter"
+              aria-expanded={showFilters}
+              aria-label={sorting ? t("ตัวกรองและการเรียง (เลือกไว้แล้ว)") : t("ตัวกรองและการเรียง")}
+              onClick={() => setShowFilters(!showFilters)}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4" />
+              </svg>
+              {sorting && <span className="dot" aria-hidden="true" />}
+            </button>
+          </div>
         </div>
         {demo && (
           <div className="notice demo-notice">
@@ -183,36 +225,40 @@ export default function HomePage() {
             </button>
           ))}
         </div>
-        <div className="chips" role="group" aria-label={t("กรองและเรียงร้าน")}>
-          <button className={`chip${openOnly ? " on" : ""}`} aria-pressed={openOnly} onClick={() => setOpenOnly(!openOnly)}>
-            {t("เปิดอยู่ตอนนี้")}
-          </button>
-          <button
-            className={`chip${sortBy === "wait" ? " on" : ""}`}
-            aria-pressed={sortBy === "wait"}
-            onClick={() => setSortBy(sortBy === "wait" ? "auto" : "wait")}
-          >
-            {t("รอน้อยสุด")}
-          </button>
-          <button
-            className={`chip${sortBy === "near" ? " on" : ""}`}
-            aria-pressed={sortBy === "near"}
-            onClick={() => {
-              if (sortBy === "near") return setSortBy("auto");
-              setSortBy("near");
-              if (!loc) askLoc().catch((e) => setLocError(e.message));
-            }}
-          >
-            {t("ใกล้สุด")}
-          </button>
-          <button
-            className={`chip${favOnly ? " on" : ""}`}
-            aria-pressed={favOnly}
-            onClick={() => (me?.user ? setFavOnly(!favOnly) : navigate(`/login?next=${encodeURIComponent("/")}`))}
-          >
-            {t("ร้านโปรด")}
-          </button>
-        </div>
+        {showFilters && (
+          <div className="chips an-up" role="group" aria-label={t("กรองและเรียงร้าน")}>
+            <button className={`chip${openOnly ? " on" : ""}`} aria-pressed={openOnly} onClick={() => setOpenOnly(!openOnly)}>
+              {t("เปิดอยู่ตอนนี้")}
+            </button>
+            <button
+              className={`chip${sortBy === "wait" ? " on" : ""}`}
+              aria-pressed={sortBy === "wait"}
+              onClick={() => setSortBy(sortBy === "wait" ? "auto" : "wait")}
+            >
+              {t("รอน้อยสุด")}
+            </button>
+            <button
+              className={`chip${sortBy === "near" ? " on" : ""}`}
+              aria-pressed={sortBy === "near"}
+              onClick={() => {
+                if (sortBy === "near") return setSortBy("auto");
+                setSortBy("near");
+                if (!loc) askLoc().catch((e) => setLocError(e.message));
+              }}
+            >
+              {t("ใกล้สุด")}
+            </button>
+            <button
+              className={`chip${favOnly ? " on" : ""}`}
+              aria-pressed={favOnly}
+              onClick={() => (me?.user ? setFavOnly(!favOnly) : navigate(`/login?next=${encodeURIComponent("/")}`))}
+            >
+              {t("ร้านโปรด")}
+            </button>
+          </div>
+        )}
+        {locError && <span className="small muted">{locError}</span>}
+        <h2 className="home-h">{t("หมวดหมู่")}</h2>
         <div className="cat-row cat-icons" role="group" aria-label={t("หมวดอาหาร")}>
           {HOME_CUISINES.map((c) => (
             <button key={c} aria-pressed={cuisine === c} onClick={() => setCuisine(cuisine === c ? null : c)}>
@@ -228,9 +274,27 @@ export default function HomePage() {
         {openBanners.length > 0 && !q && !cuisine && <BannerStrip banners={openBanners} />}
         {!q && !cuisine && <SpinEntry />}
         {me?.user && !q && !cuisine && <OrderAgain userId={me.user.id} />}
+        {popular.length > 1 && !q && !cuisine && (
+          <section className="stack" style={{ gap: 8 }}>
+            <h2 className="home-h">{t("ยอดนิยมใกล้คุณ")}</h2>
+            <div className="popular-row">
+              {popular.map((s) => (
+                <Link key={s.id} href={`/s/${s.id}`} className="popular-card">
+                  <span className="popular-img" aria-hidden="true">
+                    {s.image_url ? <img src={s.image_url} alt="" loading="lazy" /> : s.name.slice(0, 1)}
+                  </span>
+                  <strong>{s.name}</strong>
+                  <span className="small muted">
+                    {[s.rating != null && `★ ${s.rating.toFixed(1)}`, distanceTo(loc, s)?.text ?? (s.cuisine && t(s.cuisine))].filter(Boolean).join(" · ")}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
         {q.trim() && <MenuResults q={q.trim()} />}
         <div className="section-head">
-          <h2>{t("ร้านใกล้คุณ")}</h2>
+          <h2>{t("ร้านทั้งหมด")}</h2>
           {loc ? (
             <span className="small muted">{t("เรียงตามระยะ")}</span>
           ) : (
@@ -243,7 +307,6 @@ export default function HomePage() {
             </button>
           )}
         </div>
-        {locError && <span className="small muted">{locError}</span>}
         <ErrorBox message={error} />
         {!shops && !error && <SkeletonList label={t("กำลังโหลดร้าน")} />}
         {shops && shown.length === 0 && (
@@ -256,15 +319,16 @@ export default function HomePage() {
         <div className="stack">
           {shown.map((s, i) => (
             <div key={s.id} className="shop-card-wrap an-up" style={stagger(i)}>
-              <Link href={`/s/${s.id}`} className="shop-card" style={{ opacity: s.is_open ? 1 : 0.6 }} onClick={() => s.sponsored && trackAdClick(s.id)}>
+              <Link href={`/s/${s.id}`} className={`shop-card${s.is_open ? "" : " closed"}`} onClick={() => s.sponsored && trackAdClick(s.id)}>
                 <div className="thumb" aria-hidden="true">
                   {s.image_url ? <img src={s.image_url} alt="" loading="lazy" /> : s.name.slice(0, 1)}
+                  {!s.is_open && <span className="thumb-closed">{t("ปิดอยู่")}</span>}
                 </div>
                 <div className="stack" style={{ gap: 4, minWidth: 0 }}>
                   <div className="row" style={{ gap: 6 }}>
                     <span style={{ fontSize: 15, fontWeight: 600 }}>{s.name}</span>
                     {s.sponsored && s.is_open && <span className="ad-tag">{t("โฆษณา")}</span>}
-                    {!s.is_open && <span className="ad-tag">{t("ปิดอยู่")}</span>}
+                    {!s.is_open && <span className="sr-only">{t("ปิดอยู่")}</span>}
                     {s.rating != null && (
                       <span className="small" style={{ marginLeft: "auto", whiteSpace: "nowrap" }} aria-label={t("คะแนน {n} จาก 5", { n: s.rating })}>
                         <span style={{ color: "#f59e0b" }}>★</span> {s.rating.toFixed(1)}
@@ -344,20 +408,18 @@ function MenuResults({ q }: { q: string }) {
   );
 }
 
-/** ทางเข้าวงล้อสุ่ม (หน้าแรก) */
+/** ทางเข้าจับฉลาก (หน้าแรก) · การ์ดคว่ำ 3 ใบสีส้มเหมือนแอป iOS */
 function SpinEntry() {
   return (
     <Link href="/spin" className="spin-entry">
-      <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
-        <circle cx="24" cy="24" r="22" fill="#C2410C" />
-        <path d="M24 24L24 2A22 22 0 0 1 43 13Z" fill="#FBBF24" />
-        <path d="M24 24L43 35A22 22 0 0 1 24 46Z" fill="#FFF4ED" />
-        <path d="M24 24L5 35A22 22 0 0 1 5 13Z" fill="#9A3412" />
-        <circle cx="24" cy="24" r="5" fill="#1C1917" />
-      </svg>
+      <span className="spin-mini" aria-hidden="true">
+        <span />
+        <span>?</span>
+        <span />
+      </span>
       <span className="spin-entry-text">
-        <strong>{t("คิดไม่ออก? หมุนวงล้อเลย")}</strong>
-        <span>{t("สุ่มร้านหรือสุ่มเมนู จากร้านที่เปิดอยู่")}</span>
+        <strong>{t("คิดไม่ออก? เขย่าสุ่มเลย")}</strong>
+        <span>{t("การ์ดคว่ำ 3 ใบ เขย่าเครื่องหรือแตะเพื่อเปิด")}</span>
       </span>
       <svg className="spin-entry-go" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <path d="M9 6l6 6-6 6" />

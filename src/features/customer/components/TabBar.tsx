@@ -4,18 +4,17 @@ import { t } from "@/lib/i18n.ts";
 
 const ICONS = {
   home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
-  spin: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4",
+  spin: "M7 4h9a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM17 7l2.6.7a1 1 0 0 1 .7 1.2l-2.6 9.7",
   orders: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
-  notify: "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21a2 2 0 0 0 4 0",
+  chats: "M4 5h16v11H9l-5 4z",
   account: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 4-6 8-6s8 2 8 6",
 };
 export type CustomerTab = keyof typeof ICONS;
 
-/** แท็บล่างของแอปลูกค้า 5 แท็บ (ดีไซน์ใหม่) · active ว่าง = ไม่ไฮไลต์แท็บไหน */
+/** แท็บล่างของแอปลูกค้า 5 แท็บ เหมือนแอป iOS (หน้าแรก/จับฉลาก/ออเดอร์/แชท/บัญชี) · active ว่าง = ไม่ไฮไลต์แท็บไหน */
 export function TabBar({ active }: { active?: CustomerTab }) {
   const { me } = useSession();
   const login = (to: string) => (me?.user ? to : `/login?next=${encodeURIComponent(to)}`);
-  const unread = me?.user ? (me.unread ?? 0) : 0;
   const tab = (key: CustomerTab, href: string, label: string, badge = 0) => (
     <Link href={href} className={active === key ? "active" : ""} aria-current={active === key ? "page" : undefined}>
       <span className="tab-ic">
@@ -45,9 +44,9 @@ export function TabBar({ active }: { active?: CustomerTab }) {
   return (
     <nav className="tabbar cust-tabbar" aria-label={t("เมนูหลัก")}>
       {tab("home", "/", t("หน้าแรก"))}
-      {tab("spin", "/spin", t("วงล้อ"))}
+      {tab("spin", "/spin", t("จับฉลาก"))}
       {tab("orders", login("/orders"), t("ออเดอร์"))}
-      {tab("notify", login("/notifications"), t("แจ้งเตือน"), unread)}
+      {tab("chats", login("/chats"), t("แชท"))}
       {tab("account", login("/account"), t("บัญชี"))}
     </nav>
   );

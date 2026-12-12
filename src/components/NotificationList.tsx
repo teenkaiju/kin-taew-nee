@@ -38,7 +38,11 @@ function NoteIcon({ kind }: { kind: string }) {
   );
 }
 
-export function NotificationList() {
+/**
+ * manual = แบบแอป iOS (เว็บลูกค้า): ไม่ทำเครื่องหมายอ่านเองตอนเปิด แตะแถวไหนอ่านแถวนั้น และมีปุ่ม "อ่านแล้วทั้งหมด"
+ * ไม่ส่ง = เปิดดูแล้วอ่านทั้งหมด (เว็บร้าน)
+ */
+export function NotificationList({ manual = false }: { manual?: boolean }) {
   const { me, reload } = useSession();
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [days, setDays] = useState(7);
@@ -51,20 +55,34 @@ export function NotificationList() {
         setNotes(r.notifications);
         setDays(r.days);
         // เปิดดูแล้ว = อ่านแล้วทั้งหมดของเว็บนี้ (จุดยังแสดงในรอบนี้ ให้รู้ว่าอันไหนใหม่)
-        if (r.notifications.some((n) => !n.read)) api("/notifications/read", { method: "POST", json: {} }).then(reload, () => {});
+        if (!manual && r.notifications.some((n) => !n.read)) api("/notifications/read", { method: "POST", json: {} }).then(reload, () => {});
       })
       .catch((e) => setError(e.message));
   }, [me?.user?.id]);
 
+  /** ids ว่าง = อ่านแล้วทั้งหมด */
+  function markRead(ids?: string[]) {
+    setNotes((ns) => ns && ns.map((n) => (!ids || ids.includes(n.id) ? { ...n, read: true } : n)));
+    api("/notifications/read", { method: "POST", json: ids ? { ids } : {} }).then(reload, () => {});
+  }
+  const unread = notes?.filter((n) => !n.read).length ?? 0;
+
   return (
     <>
       <ErrorBox message={error} />
+      {manual && unread > 0 && (
+        <div className="row" style={{ justifyContent: "flex-end" }}>
+          <button type="button" className="btn sm" onClick={() => markRead()}>
+            {t("อ่านแล้วทั้งหมด")}
+          </button>
+        </div>
+      )}
       {!notes && !error && <Loading />}
       {notes && notes.length === 0 && <div className="empty">{t("ยังไม่มีการแจ้งเตือน")}</div>}
       {notes && notes.length > 0 && (
         <div className="stack" style={{ gap: 0 }}>
           {notes.map((n) => (
-            <Link key={n.id} href={n.url} className={`note-row${n.read ? "" : " unread"}`}>
+            <Link key={n.id} href={n.url} className={`note-row${n.read ? "" : " unread"}`} onClick={manual && !n.read ? () => markRead([n.id]) : undefined}>
               <NoteIcon kind={n.kind} />
               <span className="stack spacer" style={{ gap: 2, minWidth: 0 }}>
                 <strong className="note-title" style={{ fontSize: 15 }}>

@@ -19,6 +19,8 @@ import MyOrdersPage from "@/features/customer/pages/MyOrdersPage.tsx";
 import AccountPage from "@/features/customer/pages/AccountPage.tsx";
 import LegalPage from "@/features/customer/pages/LegalPage.tsx";
 import SpinPage from "@/features/customer/pages/SpinPage.tsx";
+import ChatsPage from "@/features/customer/pages/ChatsPage.tsx";
+import { installTapHaptics } from "@/lib/haptics.ts";
 import ContinuePage from "@/features/auth/ContinuePage.tsx";
 import TermsPage from "@/features/auth/TermsPage.tsx";
 import ProfilePage from "@/features/auth/ProfilePage.tsx";
@@ -33,7 +35,7 @@ const ShopApp = lazy(() => import("@/features/shop/ShopApp.tsx"));
 const AdminApp = lazy(() => import("@/features/admin/AdminApp.tsx"));
 
 /** แท็บล่างของแอปลูกค้า: สลับกันเองใช้จางอย่างเดียว */
-const TABS = ["/", "/spin", "/orders", "/notifications", "/account"];
+const TABS = ["/", "/spin", "/orders", "/chats", "/account"];
 
 function App() {
   const path = usePath();
@@ -98,6 +100,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/orders") return <MyOrdersPage />;
   if (path === "/account") return <AccountPage />;
   if (path === "/notifications") return <NotificationsPage />;
+  if (path === "/chats") return <ChatsPage />;
   if (path === "/spin") return <SpinPage />;
   if ((m = match("/s/:id/checkout", path))) return <CheckoutPage shopId={m.id} />;
   if ((m = match("/s/:id/promos", path))) return <PromosPage shopId={m.id} />;
@@ -113,6 +116,7 @@ function Routes({ path }: { path: string }) {
 const away = otherSiteUrl(location.pathname + location.search + location.hash);
 if (away) location.replace(away);
 
+installTapHaptics();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <SessionProvider>

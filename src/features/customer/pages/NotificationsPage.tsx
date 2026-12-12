@@ -20,9 +20,9 @@ export default function NotificationsPage() {
       <PageHead title={t("การแจ้งเตือน")} />
       <div className="phone-body" style={{ paddingTop: 4 }}>
         <PushCard compact purpose="รับแจ้งเตือนเมื่ออาหารเสร็จ ร้านตอบแชท หรือร้านโอนเงินคืน" />
-        <NotificationList />
+        <NotificationList manual />
       </div>
-      <TabBar active="notify" />
+      <TabBar />
     </div>
   );
 }
