@@ -283,6 +283,23 @@ struct ChatResponse: Decodable {
     let blocked: Bool?
 }
 
+/// แถวในแท็บแชท (GET /chats)
+struct ChatRow: Decodable, Identifiable, Hashable {
+    let orderId: String
+    let code: String
+    let status: String
+    let shopId: String
+    let shopName: String
+    let createdAt: Int
+    let lastBody: String?
+    let lastMine: Bool
+    let lastAt: Int?
+    let unread: Int
+    let open: Bool
+    var id: String { orderId }
+}
+struct ChatsResponse: Decodable { let chats: [ChatRow] }
+
 struct BlocksResponse: Decodable { let shopIds: [String] }
 
 struct AppNotification: Decodable, Identifiable, Hashable {

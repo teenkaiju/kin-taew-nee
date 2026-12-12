@@ -70,6 +70,8 @@ struct CheckoutView: View {
             if m == "delivery" && note.isEmpty { note = session.user?.homeNote ?? "" }
         }
         .sheet(isPresented: $showLogin) { LoginView() }
+        .sensoryFeedback(.success, trigger: placed) { _, new in new != nil }
+        .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
         .navigationDestination(item: $placed) { id in OrderView(orderId: id) }
     }
 
@@ -83,7 +85,7 @@ struct CheckoutView: View {
                         Text(l.name)
                         if !l.choiceText.isEmpty { Text(l.choiceText).font(.kFootnote).foregroundStyle(Theme.muted) }
                         if !l.note.isEmpty { Text("หมายเหตุ: \(l.note)").font(.kFootnote).foregroundStyle(Theme.muted) }
-                        Text(baht(l.unitPrice * l.qty)).font(.kSubheadline).foregroundStyle(Theme.brand)
+                        Text(baht(l.unitPrice * l.qty)).font(.kSubheadline).foregroundStyle(Theme.ink)
                     }
                     Spacer()
                     Stepper("\(l.qty)", value: Binding(get: { l.qty }, set: { cart.setQty(shopId: shopId, key: l.key, qty: $0) }), in: 0...50)
@@ -144,7 +146,7 @@ struct CheckoutView: View {
         Section("โค้ดส่วนลด") {
             if let code {
                 HStack {
-                    Label(code, systemImage: "ticket.fill").foregroundStyle(Theme.brandDark)
+                    Label(code, systemImage: "ticket.fill").foregroundStyle(Theme.ink)
                     Spacer()
                     Button("เอาออก") { self.code = nil }
                 }
@@ -179,7 +181,7 @@ struct CheckoutView: View {
                 HStack {
                     Text("รวม").font(.kHeadline)
                     Spacer()
-                    Text(baht(q.total)).font(.kTitle3.bold()).foregroundStyle(Theme.brand)
+                    Text(baht(q.total)).font(.kTitle3.bold()).foregroundStyle(Theme.ink)
                 }
             } else if let quoteError {
                 Text(quoteError).foregroundStyle(Theme.bad)

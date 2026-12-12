@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 5 แท็บล่างแบบเว็บ (หน้าแรก · วงล้อ · ออเดอร์ · แจ้งเตือน · บัญชี)
+/// 5 แท็บล่าง (หน้าแรก · จับฉลาก · ออเดอร์ · แชท · บัญชี) แจ้งเตือนอยู่ที่ปุ่มกระดิ่งหน้าแรก
 struct RootView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var favorites: FavoritesStore
@@ -13,19 +13,19 @@ struct RootView: View {
                 .tabItem { Label("หน้าแรก", systemImage: "house") }
                 .tag(0)
             NavigationStack { SpinView().appDestinations() }
-                .tabItem { Label("สุ่มกิน", systemImage: "rectangle.on.rectangle.angled") }
+                .tabItem { Label("จับฉลาก", systemImage: "rectangle.on.rectangle.angled") }
                 .tag(1)
             NavigationStack { OrdersListView().appDestinations() }
                 .tabItem { Label("ออเดอร์", systemImage: "receipt") }
                 .tag(2)
-            NavigationStack { NotificationsView().appDestinations() }
-                .tabItem { Label("แจ้งเตือน", systemImage: "bell") }
-                .badge(session.unread)
+            NavigationStack { ChatsListView().appDestinations() }
+                .tabItem { Label("แชท", systemImage: "bubble.left.and.bubble.right") }
                 .tag(3)
             NavigationStack { AccountView().appDestinations() }
                 .tabItem { Label("บัญชี", systemImage: "person") }
                 .tag(4)
         }
+        .sensoryFeedback(.selection, trigger: tab)
         .fullScreenCover(isPresented: Binding(get: { session.loaded && !session.isLoggedIn && !welcomeSeen }, set: { _ in })) {
             WelcomeView { welcomeSeen = true }
         }

@@ -78,7 +78,7 @@ struct SpinView: View {
             .padding()
         }
         .background(Theme.bgSoft)
-        .navigationTitle("สุ่มกิน")
+        .navigationTitle("จับฉลาก")
         .navigationBarTitleDisplayMode(.inline)
         .task { if !loaded { await load() } }
         .onReceive(NotificationCenter.default.publisher(for: Safety.blocksChanged)) { _ in Task { await load() } }

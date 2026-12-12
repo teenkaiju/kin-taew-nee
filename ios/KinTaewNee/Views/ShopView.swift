@@ -44,7 +44,7 @@ struct ShopView: View {
                         Menu {
                             Button("บล็อกร้านนี้", systemImage: "hand.raised", role: .destructive) { confirmBlock = true }
                         } label: {
-                            Image(systemName: "ellipsis.circle").foregroundStyle(Theme.brand)
+                            Image(systemName: "ellipsis.circle").foregroundStyle(Theme.ink)
                         }
                         .accessibilityLabel("ตัวเลือกร้าน")
                     }
@@ -66,11 +66,16 @@ struct ShopView: View {
             Text("ร้านจะไม่แสดงในหน้าแรกกับการสุ่ม ส่งข้อความหาคุณไม่ได้ และข้อความเดิมจากร้านจะถูกซ่อน เลิกบล็อกได้ที่ บัญชี")
         }
         .task { await load() }
+        .sensoryFeedback(.success, trigger: cart.count(shopId)) { old, new in new > old }
+        .sensoryFeedback(.impact(weight: .light), trigger: cart.count(shopId)) { old, new in new < old }
+        .sensoryFeedback(.impact(weight: .light), trigger: favorites.ids.contains(shopId))
+        .sensoryFeedback(.selection, trigger: category)
         .sheet(item: $picking) { item in
             ItemSheet(item: item, deal: data?.deals?[item.id]) { choices, note, qty in
                 cart.add(shopId: shopId, item: item, choices: choices, note: note, qty: qty)
             }
             .presentationDetents([.medium, .large])
+            .solidSheet()
         }
         .sheet(isPresented: $showLogin) { LoginView() }
     }
@@ -101,7 +106,7 @@ struct ShopView: View {
                         }
                     }
                     if shop.methods.delivery, let t = shop.delivery?.text, !t.isEmpty {
-                        Label(t, systemImage: "shippingbox").font(.kFootnote).foregroundStyle(Theme.brandDark)
+                        Label(t, systemImage: "shippingbox").font(.kFootnote).foregroundStyle(Theme.muted)
                     }
                 }
 
@@ -110,12 +115,12 @@ struct ShopView: View {
                         HStack(spacing: 10) {
                             ForEach(promos) { p in
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Label(p.name, systemImage: "tag.fill").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.brandDark)
+                                    Label(p.name, systemImage: "tag.fill").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                                     if let t = p.text { Text(t).font(.kFootnote).foregroundStyle(Theme.ink).lineLimit(2) }
                                 }
                                 .padding(12)
                                 .frame(width: 230, alignment: .leading)
-                                .background(Theme.brandTint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                                 .opacity(p.available == false ? 0.5 : 1)
                             }
                         }
@@ -165,9 +170,9 @@ struct ShopView: View {
                     }
                     .padding(.horizontal, 18)
                     .frame(height: 58)
-                    .foregroundStyle(.white)
-                    .background(Theme.brand, in: Capsule())
-                    .shadow(color: Theme.brand.opacity(0.35), radius: 12, y: 6)
+                    .foregroundStyle(Theme.onInk)
+                    .background(Theme.ink, in: Capsule())
+                    .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
                     .padding(.horizontal)
                     .padding(.bottom, 6)
                 }
@@ -210,10 +215,10 @@ struct MenuRow: View {
                 }
                 HStack(spacing: 6) {
                     if let deal, deal.kind == "item", deal.saving > 0 {
-                        Text(baht(item.price - deal.saving)).foregroundStyle(Theme.brand).font(.kHeadline)
+                        Text(baht(item.price - deal.saving)).foregroundStyle(Theme.ink).font(.kHeadline)
                         Text(baht(item.price)).strikethrough().foregroundStyle(Theme.muted).font(.kFootnote)
                     } else {
-                        Text(baht(item.price)).foregroundStyle(Theme.brand).font(.kHeadline)
+                        Text(baht(item.price)).foregroundStyle(Theme.ink).font(.kHeadline)
                     }
                     if let deal, deal.kind == "bogo" { Tag(text: "ซื้อ 1 แถม 1") }
                     if item.hasOptions { Text("มีตัวเลือก").font(.kCaption).foregroundStyle(Theme.muted) }
@@ -226,8 +231,8 @@ struct MenuRow: View {
                     Button(action: onRemove) {
                         Image(systemName: "minus").font(.body.weight(.bold))
                             .frame(width: 34, height: 34)
-                            .foregroundStyle(Theme.brand)
-                            .background(Theme.brandTint, in: Circle())
+                            .foregroundStyle(Theme.ink)
+                            .background(Theme.fill, in: Circle())
                     }
                     .accessibilityLabel("ลด \(item.name)")
                     Text("\(qty)").font(.kHeadline).foregroundStyle(Theme.ink).frame(minWidth: 16)
@@ -237,8 +242,8 @@ struct MenuRow: View {
                 Button(action: onAdd) {
                     Image(systemName: "plus").font(.body.weight(.bold))
                         .frame(width: 34, height: 34)
-                        .foregroundStyle(.white)
-                        .background(enabled ? Theme.brand : Theme.muted.opacity(0.5), in: Circle())
+                        .foregroundStyle(enabled ? Theme.onInk : .white)
+                        .background(enabled ? Theme.ink : Theme.muted.opacity(0.5), in: Circle())
                 }
                 .accessibilityLabel("เพิ่ม \(item.name)")
             }
@@ -278,7 +283,7 @@ struct ItemSheet: View {
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                         VStack(alignment: .leading) {
                             Text(item.name).font(.kHeadline)
-                            Text(baht(item.price)).foregroundStyle(Theme.brand)
+                            Text(baht(item.price)).foregroundStyle(Theme.ink)
                         }
                     }
                 }
@@ -310,6 +315,10 @@ struct ItemSheet: View {
                     Stepper("จำนวน \(qty)", value: $qty, in: 1...50)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.bgSoft)
+            .sensoryFeedback(.selection, trigger: picked)
+            .sensoryFeedback(.selection, trigger: qty)
             .navigationTitle("เลือกตัวเลือก")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -323,7 +332,7 @@ struct ItemSheet: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(missing != nil || !item.isAvailable)
                 .padding()
-                .background(.bar)
+                .background(Theme.bgSoft)
             }
         }
     }

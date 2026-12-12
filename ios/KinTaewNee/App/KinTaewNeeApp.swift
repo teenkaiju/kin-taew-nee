@@ -14,7 +14,7 @@ struct KinTaewNeeApp: App {
                 .environmentObject(session)
                 .environmentObject(cart)
                 .environmentObject(favorites)
-                .tint(Theme.brand)
+                .tint(Theme.ink)
                 .font(.kBody)
                 .task { await session.start() }
         }

@@ -43,15 +43,24 @@ struct HomeView: View {
             }
             .padding(.top, 8)
             .padding(.bottom, 32)
+            // เนื้อหากว้างเท่าจอเสมอ
+            .containerRelativeFrame(.horizontal)
         }
         .scrollDismissesKeyboard(.immediately)
         .background(Theme.bgSoft)
         .toolbar(.hidden, for: .navigationBar)
+        // ไม่มีแถบนำทาง: ใส่พื้นทึบใต้แถบสถานะ ไม่ให้เนื้อหาเลื่อนไปซ้อนเวลา/Dynamic Island
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear.frame(height: 0).background(Theme.bgSoft)
+        }
         .refreshable { await load() }
         .task(id: session.user?.isDemo) { await load() }
+        .onAppear { loc.requestIfAllowed() }
         .onReceive(NotificationCenter.default.publisher(for: Safety.blocksChanged)) { _ in Task { await load() } }
         .task(id: q) { await search() }
         .sheet(isPresented: $showLogin) { LoginView() }
+        .sensoryFeedback(.selection, trigger: cuisine)
+        .sensoryFeedback(.impact(weight: .light), trigger: favorites.ids) { old, new in abs(old.count - new.count) == 1 }
     }
 
     private var openBanners: [Banner] {
@@ -69,32 +78,41 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image("Logo").resizable().frame(width: 42, height: 42).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("สั่งจาก").font(.kCaption).foregroundStyle(Theme.muted)
-                    HStack(spacing: 4) {
-                        Image(systemName: "mappin.circle.fill").foregroundStyle(Theme.brand)
-                        Text("ร้านหลัง มจพ.").font(.kHeadline).foregroundStyle(Theme.ink)
-                    }
-                }
-                Spacer()
-                if session.isLoggedIn {
-                    ZStack(alignment: .topTrailing) {
-                        Image(systemName: "bell")
-                            .font(.title3)
-                            .foregroundStyle(Theme.ink)
-                            .frame(width: 44, height: 44)
-                            .background(Theme.surface, in: Circle())
-                        if session.unread > 0 {
-                            Circle().fill(Theme.brand).frame(width: 10, height: 10).offset(x: -8, y: 8)
+                Button { loc.request() } label: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("สั่งจาก").font(.kCaption).foregroundStyle(Theme.muted)
+                        HStack(spacing: 4) {
+                            Image(systemName: loc.location == nil ? "location.circle" : "location.circle.fill")
+                                .foregroundStyle(Theme.brand)
+                            Text(placeText).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(1)
                         }
                     }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("สั่งจาก \(placeText)")
+                .accessibilityHint(loc.location == nil ? "แตะเพื่อใช้ตำแหน่งปัจจุบัน" : "แตะเพื่อหาตำแหน่งใหม่")
+                Spacer(minLength: 8)
+                if session.isLoggedIn {
+                    NavigationLink(value: Route.notifications) {
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: "bell")
+                                .font(.title3)
+                                .foregroundStyle(Theme.ink)
+                                .frame(width: 44, height: 44)
+                                .background(Theme.surface, in: Circle())
+                            if session.unread > 0 {
+                                Circle().fill(Theme.brand).frame(width: 10, height: 10).offset(x: -8, y: 8)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
                     .accessibilityLabel(session.unread > 0 ? "การแจ้งเตือน ยังไม่อ่าน \(session.unread)" : "การแจ้งเตือน")
                 } else {
                     Button("เข้าสู่ระบบ") { showLogin = true }
                         .font(.kSubheadline.weight(.semibold))
                         .padding(.horizontal, 16).frame(height: 40)
-                        .background(Theme.brand, in: Capsule())
-                        .foregroundStyle(.white)
+                        .background(Theme.ink, in: Capsule())
+                        .foregroundStyle(Theme.onInk)
                 }
             }
             Text(greeting).font(.kTitle2).foregroundStyle(Theme.ink)
@@ -123,6 +141,13 @@ struct HomeView: View {
         .padding(.horizontal)
     }
 
+    /// ข้อความ "สั่งจาก": ชื่อย่านของตำแหน่งปัจจุบัน
+    private var placeText: String {
+        if let name = loc.placeName { return name }
+        if loc.location != nil { return "ตำแหน่งปัจจุบัน" }
+        return loc.isDenied ? "ยังไม่ได้เปิดตำแหน่ง" : "แตะเพื่อใช้ตำแหน่งปัจจุบัน"
+    }
+
     private var greeting: String {
         let open = shops?.filter(\.isOpen).count ?? 0
         return shops == nil ? "วันนี้กินอะไรดี?" : open > 0 ? "วันนี้กินอะไรดี? เปิดอยู่ \(open) ร้าน" : "ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้"
@@ -143,12 +168,12 @@ struct HomeView: View {
         } label: {
             Image(systemName: "slider.horizontal.3")
                 .font(.title3)
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.ink)
                 .frame(width: 50, height: 50)
-                .background(Theme.brand, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(alignment: .topTrailing) {
                     if openOnly || favOnly || sortBy != "auto" {
-                        Circle().fill(Theme.amber).frame(width: 10, height: 10).offset(x: -6, y: 6)
+                        Circle().fill(Theme.brand).frame(width: 10, height: 10).offset(x: -6, y: 6)
                     }
                 }
         }
@@ -181,8 +206,8 @@ struct HomeView: View {
                                 Image(systemName: icon)
                                     .font(.title3)
                                     .frame(width: 62, height: 62)
-                                    .foregroundStyle(on ? .white : Theme.brand)
-                                    .background(on ? Theme.brand : Theme.surface, in: Circle())
+                                    .foregroundStyle(on ? Theme.onInk : Theme.ink)
+                                    .background(on ? Theme.ink : Theme.surface, in: Circle())
                                     .shadow(color: .black.opacity(0.05), radius: 6, y: 3)
                                 Text(name).font(.kCaption.weight(on ? .semibold : .regular)).foregroundStyle(Theme.ink).lineLimit(1)
                             }
@@ -228,7 +253,7 @@ struct HomeView: View {
                                 Text(h.name).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                                 Text(h.shopName).font(.kCaption).foregroundStyle(Theme.muted).lineLimit(1)
                                 Text(!h.available ? "หมดแล้ว" : !h.shopOpen ? "ร้านปิดอยู่" : baht(h.price))
-                                    .font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.brand)
+                                    .font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                             }
                             .frame(width: 140)
                             .padding(10)
@@ -332,7 +357,7 @@ struct HomeView: View {
     }
 }
 
-/// การ์ดร้านในรายการ: รูปใหญ่ด้านบน หัวใจมุมขวา ข้อมูลด้านล่าง
+/// การ์ดร้านในรายการ: แถวเล็ก รูปซ้าย ข้อมูลขวา หัวใจมุมขวา
 struct ShopCard: View {
     let shop: ShopSummary
     let distance: String?
@@ -340,33 +365,18 @@ struct ShopCard: View {
     let onFav: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .topTrailing) {
-                RemoteImage(path: shop.imageUrl)
-                    .frame(height: 150)
-                    .frame(maxWidth: .infinity)
-                    .overlay(alignment: .topLeading) {
-                        HStack(spacing: 6) {
-                            if !shop.isOpen { Pill(text: "ปิดอยู่", tone: .dark) }
-                            if shop.sponsored == true && shop.isOpen { Pill(text: "โฆษณา", tone: .light) }
-                        }
-                        .padding(10)
-                    }
-                Button(action: onFav) {
-                    Image(systemName: fav ? "heart.fill" : "heart")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(fav ? Theme.brand : Theme.ink)
-                        .frame(width: 38, height: 38)
-                        .background(.regularMaterial, in: Circle())
+        HStack(alignment: .top, spacing: 12) {
+            RemoteImage(path: shop.imageUrl, placeholder: shop.name)
+                .frame(width: 84, height: 84)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(alignment: .bottomLeading) {
+                    if !shop.isOpen { Pill(text: "ปิดอยู่", tone: .dark).padding(5) }
                 }
-                .buttonStyle(.plain)
-                .padding(10)
-                .accessibilityLabel(fav ? "เอา \(shop.name) ออกจากร้านโปรด" : "เก็บ \(shop.name) เป็นร้านโปรด")
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(shop.name).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(1)
-                    Spacer(minLength: 8)
+                    if shop.sponsored == true && shop.isOpen { Tag(text: "โฆษณา") }
+                    Spacer(minLength: 0)
                     RatingLabel(rating: shop.rating, count: shop.ratingCount)
                 }
                 Text([shop.cuisine ?? shop.description, distance].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
@@ -375,17 +385,26 @@ struct ShopCard: View {
                     InfoChip(icon: "clock", text: shop.isOpen ? (shop.queueCount > 0 ? "\(shop.queueCount) คิว · ~\(shop.waitMinutes) นาที" : "\(shop.prepMinutes) นาที") : "ปิดอยู่",
                              tone: shop.queueCount > 0 ? .warn : .ok)
                     if shop.methods.delivery { InfoChip(icon: "bicycle", text: "ร้านส่ง", tone: .brand) }
-                    if shop.methods.pickup { InfoChip(icon: "bag", text: "รับที่ร้าน", tone: .neutral) }
+                    else if shop.methods.pickup { InfoChip(icon: "bag", text: "รับที่ร้าน", tone: .neutral) }
                 }
                 if shop.methods.delivery, let d = shop.delivery?.text, !d.isEmpty {
-                    Text(d).font(.kCaption).foregroundStyle(Theme.brand).lineLimit(1)
+                    Text(d).font(.kCaption).foregroundStyle(Theme.muted).lineLimit(1)
                 }
             }
-            .padding(14)
+            Button(action: onFav) {
+                Image(systemName: fav ? "heart.fill" : "heart")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(fav ? Theme.brand : Theme.muted)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(fav ? "เอา \(shop.name) ออกจากร้านโปรด" : "เก็บ \(shop.name) เป็นร้านโปรด")
         }
-        .background(Theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-        .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+        .shadow(color: .black.opacity(0.05), radius: 8, y: 3)
         .opacity(shop.isOpen ? 1 : 0.7)
     }
 }
@@ -448,8 +467,8 @@ struct InfoChip: View {
             .background(bg, in: Capsule())
             .lineLimit(1)
     }
-    private var fg: Color { tone == .ok ? Theme.ok : tone == .warn ? Theme.warn : tone == .brand ? Theme.brandDark : Theme.muted }
-    private var bg: Color { tone == .ok ? Theme.okBg : tone == .warn ? Theme.warnBg : tone == .brand ? Theme.brandTint : Theme.bgSoft }
+    private var fg: Color { tone == .ok ? Theme.ok : tone == .warn ? Theme.warn : tone == .brand ? Theme.ink : Theme.muted }
+    private var bg: Color { tone == .ok ? Theme.okBg : tone == .warn ? Theme.warnBg : tone == .brand ? Theme.fill : Theme.fill }
 }
 
 struct Tag: View {
@@ -458,8 +477,8 @@ struct Tag: View {
         Text(text)
             .font(.kCaption2.weight(.semibold))
             .padding(.horizontal, 6).padding(.vertical, 2)
-            .foregroundStyle(Theme.brandDark)
-            .background(Theme.brandTint, in: RoundedRectangle(cornerRadius: 6))
+            .foregroundStyle(Theme.muted)
+            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 6))
     }
 }
 
@@ -470,7 +489,7 @@ struct SpinEntry: View {
             ZStack {
                 ForEach(0..<3) { i in
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(i == 2 ? Theme.brand : Theme.brand.opacity(0.35 + Double(i) * 0.2))
+                        .fill(i == 2 ? Theme.brand : Theme.muted.opacity(0.25 + Double(i) * 0.15))
                         .frame(width: 26, height: 36)
                         .rotationEffect(.degrees(Double(i - 1) * 14))
                         .offset(x: Double(i - 1) * 8)
@@ -529,32 +548,32 @@ struct PromoCarousel: View {
                 }
             }
         }
-        .frame(height: 170)
+        // แบนเนอร์สูงคงที่ ส่วนการ์ดของแอปสูงตามข้อความ (ตัวอักษรใหญ่ก็ไม่ถูกตัด)
+        .frame(height: banners.isEmpty ? nil : 170)
     }
 
     private var houseCard: some View {
         NavigationLink(destination: SpinView()) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("สั่งล่วงหน้า\nไม่ต้องยืนรอคิว").font(.kTitle2).foregroundStyle(.white)
-                    Text("ไม่รู้จะกินอะไร ลองเขย่าสุ่ม").font(.kFootnote).foregroundStyle(.white.opacity(0.9))
+                    Text("สั่งล่วงหน้า\nไม่ต้องยืนรอคิว").font(.kTitle2).foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("ไม่รู้จะกินอะไร ลองเขย่าสุ่ม").font(.kFootnote).foregroundStyle(Theme.muted)
                     Text("ลองเลย")
                         .font(.kSubheadline.weight(.semibold))
                         .padding(.horizontal, 14).padding(.vertical, 6)
-                        .background(.white, in: Capsule())
-                        .foregroundStyle(Theme.brand)
+                        .background(Theme.ink, in: Capsule())
+                        .foregroundStyle(Theme.onInk)
                 }
-                Spacer()
-                Image("Logo").resizable().scaledToFit().frame(width: 96)
+                Spacer(minLength: 8)
+                Image("Logo").resizable().scaledToFit().frame(width: 84)
                     .rotationEffect(.degrees(-8))
-                    .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
+                    .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
             }
             .padding(20)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(
-                LinearGradient(colors: [Color(hex: 0xEA580C), Theme.brand], startPoint: .topLeading, endPoint: .bottomTrailing),
-                in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-            )
+            .frame(maxWidth: .infinity, minHeight: 170)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .shadow(color: .black.opacity(0.05), radius: 10, y: 4)
             .padding(.horizontal)
         }
         .buttonStyle(.plain)

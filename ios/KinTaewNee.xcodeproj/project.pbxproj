@@ -201,7 +201,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "กินแถวนี้";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.food-and-drink";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "ใช้ตำแหน่งเพื่อแสดงระยะทางไปร้าน และปักหมุดที่ส่งเมื่อให้ร้านส่ง";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "ใช้ตำแหน่งเพื่อแสดงย่านที่คุณอยู่ ระยะทางไปร้าน และปักหมุดที่ส่งเมื่อให้ร้านส่ง";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -231,7 +231,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "กินแถวนี้";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.food-and-drink";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "ใช้ตำแหน่งเพื่อแสดงระยะทางไปร้าน และปักหมุดที่ส่งเมื่อให้ร้านส่ง";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "ใช้ตำแหน่งเพื่อแสดงย่านที่คุณอยู่ ระยะทางไปร้าน และปักหมุดที่ส่งเมื่อให้ร้านส่ง";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

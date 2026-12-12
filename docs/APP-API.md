@@ -101,6 +101,8 @@ API ที่ต้องล็อกอินตอบ `401 { "code": "invalid_
 `GET /me` บอกทุกอย่างที่แอปต้องรู้ เหมือนเว็บ: `user` (มี `via` = ช่องทางล็อกอิน), `needs.terms` / `needs.shop_terms` / `needs.profile` (ต้องยอมรับข้อกำหนด/กรอกชื่อก่อน — ใช้ endpoint `/account/*` เดียวกับเว็บ), `shop`, `staff`, `unread`
 API อื่นทั้งหมด (สั่งอาหาร ร้าน แอดมิน) ใช้ได้เหมือนเว็บทุกตัว แค่แนบ Bearer
 
+`GET /chats` → `chats[]` แชทกับร้านของแต่ละออเดอร์ (ออเดอร์ที่ยังเปิด หรือปิดไม่เกิน 24 ชม.): `order_id` `shop_id` `shop_name` `last_body` `last_mine` `last_at` `unread` `open` · อ่านอย่างเดียว ไม่นับว่าอ่านแล้ว (เปิด `GET /orders/:id/messages` ถึงนับ) · ใช้ในแท็บแชทของแอป iOS
+
 `GET /auth/config` → `app.google` / `app.line` บอกว่าเปิดปุ่มล็อกอินแบบไหนได้
 
 ## ความปลอดภัย (สรุป)

@@ -155,7 +155,7 @@ struct OrderView: View {
             HStack {
                 Text("รวม").font(.kHeadline)
                 Spacer()
-                Text(baht(o.total)).font(.kHeadline).foregroundStyle(Theme.brand)
+                Text(baht(o.total)).font(.kHeadline).foregroundStyle(Theme.ink)
             }
             if let note = o.deliveryNote, !note.isEmpty { Text("ที่ส่ง: \(note)").font(.kFootnote).foregroundStyle(Theme.muted) }
             if let t = o.tableLabel { Text("โต๊ะ \(t)").font(.kFootnote).foregroundStyle(Theme.muted) }
@@ -391,6 +391,7 @@ struct CancelOrderView: View {
             }
         }
         .presentationDetents([.medium])
+        .solidSheet()
     }
 }
 
@@ -472,8 +473,8 @@ struct ChatView: View {
                                 if m.mine { Spacer(minLength: 40) }
                                 Text(m.body)
                                     .padding(10)
-                                    .foregroundStyle(m.mine ? .white : Theme.ink)
-                                    .background(m.mine ? Theme.brand : Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                    .foregroundStyle(m.mine ? Theme.onInk : Theme.ink)
+                                    .background(m.mine ? Theme.ink : Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                                 if !m.mine { Spacer(minLength: 40) }
                             }
                             .contextMenu {

@@ -2,23 +2,27 @@ import SwiftUI
 import UIKit
 import CoreText
 
-/// สีและค่าดีไซน์: ส้มอิฐ #C2410C · พื้นอุ่น · การ์ดขาวมุมมน · ใช้ได้ทั้งโหมดสว่างและมืด
+/// สีและค่าดีไซน์: ขาว-ดำเป็นหลัก ส้มอิฐ #C2410C ใช้เป็นจุดเน้นเล็กๆ · การ์ดขาวมุมมน · ใช้ได้ทั้งโหมดสว่างและมืด
 enum Theme {
     static let brand = Color(hex: 0xC2410C)
     static let brandDark = Color(light: 0x9A3412, dark: 0xFDBA74)
     static let brandTint = Color(light: 0xFFEDE3, dark: 0x3A2218)
+    /// พื้นเทาอุ่นกลางๆ แทนส้มอ่อน (ช่องรูป ชิป ป้าย)
+    static let fill = Color(light: 0xF0F0F0, dark: 0x2C2C2E)
     static let amber = Color(hex: 0xFBBF24)
     /// ส้มเข้ม ใช้กับพื้นหลังที่มีตัวหนังสือขาว (ไม่เปลี่ยนตามโหมด)
     static let brandDeep = Color(hex: 0x9A3412)
     static let heroBg = Color(hex: 0x1C1917)
     static let heroText = Color(hex: 0xFAFAF9)
     /// ตัวหนังสือหลัก / รอง
-    static let ink = Color(light: 0x1C1917, dark: 0xF5F5F4)
-    static let muted = Color(light: 0x78716C, dark: 0xA8A29E)
-    static let line = Color(light: 0xF0E4DC, dark: 0x3A3532)
+    static let ink = Color(light: 0x111111, dark: 0xF5F5F5)
+    static let muted = Color(light: 0x6E6E73, dark: 0xA1A1A6)
+    static let line = Color(light: 0xE5E5EA, dark: 0x38383A)
+    /// ตัวหนังสือบนปุ่มหลัก (ปุ่มดำในโหมดสว่าง / ขาวในโหมดมืด)
+    static let onInk = Color(light: 0xFFFFFF, dark: 0x111111)
     /// พื้นหลังหน้า (อุ่น) และพื้นการ์ด
-    static let bgSoft = Color(light: 0xFBF6F2, dark: 0x0F0D0C)
-    static let surface = Color(light: 0xFFFFFF, dark: 0x1F1B19)
+    static let bgSoft = Color(light: 0xF6F6F6, dark: 0x000000)
+    static let surface = Color(light: 0xFFFFFF, dark: 0x1C1C1E)
     static let okBg = Color(light: 0xE7F8EE, dark: 0x12301F)
     static let ok = Color(light: 0x166534, dark: 0x86EFAC)
     static let warnBg = Color(light: 0xFFF7E0, dark: 0x332611)
