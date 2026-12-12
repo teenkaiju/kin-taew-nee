@@ -352,7 +352,7 @@ struct HomeView: View {
     }
 }
 
-/// การ์ดร้านในรายการ: รูปใหญ่ด้านบน หัวใจมุมขวา ข้อมูลด้านล่าง
+/// การ์ดร้านในรายการ: แถวเล็ก รูปซ้าย ข้อมูลขวา หัวใจมุมขวา
 struct ShopCard: View {
     let shop: ShopSummary
     let distance: String?
@@ -360,33 +360,18 @@ struct ShopCard: View {
     let onFav: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .topTrailing) {
-                RemoteImage(path: shop.imageUrl)
-                    .frame(height: 150)
-                    .frame(maxWidth: .infinity)
-                    .overlay(alignment: .topLeading) {
-                        HStack(spacing: 6) {
-                            if !shop.isOpen { Pill(text: "ปิดอยู่", tone: .dark) }
-                            if shop.sponsored == true && shop.isOpen { Pill(text: "โฆษณา", tone: .light) }
-                        }
-                        .padding(10)
-                    }
-                Button(action: onFav) {
-                    Image(systemName: fav ? "heart.fill" : "heart")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(fav ? Theme.brand : Theme.ink)
-                        .frame(width: 38, height: 38)
-                        .background(.regularMaterial, in: Circle())
+        HStack(alignment: .top, spacing: 12) {
+            RemoteImage(path: shop.imageUrl, placeholder: shop.name)
+                .frame(width: 84, height: 84)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(alignment: .bottomLeading) {
+                    if !shop.isOpen { Pill(text: "ปิดอยู่", tone: .dark).padding(5) }
                 }
-                .buttonStyle(.plain)
-                .padding(10)
-                .accessibilityLabel(fav ? "เอา \(shop.name) ออกจากร้านโปรด" : "เก็บ \(shop.name) เป็นร้านโปรด")
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(shop.name).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(1)
-                    Spacer(minLength: 8)
+                    if shop.sponsored == true && shop.isOpen { Tag(text: "โฆษณา") }
+                    Spacer(minLength: 0)
                     RatingLabel(rating: shop.rating, count: shop.ratingCount)
                 }
                 Text([shop.cuisine ?? shop.description, distance].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
@@ -395,17 +380,26 @@ struct ShopCard: View {
                     InfoChip(icon: "clock", text: shop.isOpen ? (shop.queueCount > 0 ? "\(shop.queueCount) คิว · ~\(shop.waitMinutes) นาที" : "\(shop.prepMinutes) นาที") : "ปิดอยู่",
                              tone: shop.queueCount > 0 ? .warn : .ok)
                     if shop.methods.delivery { InfoChip(icon: "bicycle", text: "ร้านส่ง", tone: .brand) }
-                    if shop.methods.pickup { InfoChip(icon: "bag", text: "รับที่ร้าน", tone: .neutral) }
+                    else if shop.methods.pickup { InfoChip(icon: "bag", text: "รับที่ร้าน", tone: .neutral) }
                 }
                 if shop.methods.delivery, let d = shop.delivery?.text, !d.isEmpty {
                     Text(d).font(.kCaption).foregroundStyle(Theme.brand).lineLimit(1)
                 }
             }
-            .padding(14)
+            Button(action: onFav) {
+                Image(systemName: fav ? "heart.fill" : "heart")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(fav ? Theme.brand : Theme.muted)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(fav ? "เอา \(shop.name) ออกจากร้านโปรด" : "เก็บ \(shop.name) เป็นร้านโปรด")
         }
-        .background(Theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-        .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+        .shadow(color: .black.opacity(0.05), radius: 8, y: 3)
         .opacity(shop.isOpen ? 1 : 0.7)
     }
 }
