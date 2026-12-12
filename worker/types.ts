@@ -193,14 +193,4 @@ export type Order = {
 };
 
 export type OrderStatus =
-  | "pending_payment"
-  | "awaiting_slip"
-  | "slip_review"
-  | "preparing"
-  | "ready"
-  | "delivering"
-  | "delivered"
-  | "served"
-  | "completed"
-  | "cancelled"
-  | "rejected";
+  "pending_payment" | "awaiting_slip" | "slip_review" | "preparing" | "ready" | "delivering" | "delivered" | "served" | "completed" | "cancelled" | "rejected";
