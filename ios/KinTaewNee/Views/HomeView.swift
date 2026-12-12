@@ -43,12 +43,19 @@ struct HomeView: View {
             }
             .padding(.top, 8)
             .padding(.bottom, 32)
+            // เนื้อหากว้างเท่าจอเสมอ
+            .containerRelativeFrame(.horizontal)
         }
         .scrollDismissesKeyboard(.immediately)
         .background(Theme.bgSoft)
         .toolbar(.hidden, for: .navigationBar)
+        // ไม่มีแถบนำทาง: ใส่พื้นทึบใต้แถบสถานะ ไม่ให้เนื้อหาเลื่อนไปซ้อนเวลา/Dynamic Island
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear.frame(height: 0).background(Theme.bgSoft)
+        }
         .refreshable { await load() }
         .task(id: session.user?.isDemo) { await load() }
+        .onAppear { loc.requestIfAllowed() }
         .onReceive(NotificationCenter.default.publisher(for: Safety.blocksChanged)) { _ in Task { await load() } }
         .task(id: q) { await search() }
         .sheet(isPresented: $showLogin) { LoginView() }
@@ -69,14 +76,20 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 Image("Logo").resizable().frame(width: 42, height: 42).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("สั่งจาก").font(.kCaption).foregroundStyle(Theme.muted)
-                    HStack(spacing: 4) {
-                        Image(systemName: "mappin.circle.fill").foregroundStyle(Theme.brand)
-                        Text("ร้านหลัง มจพ.").font(.kHeadline).foregroundStyle(Theme.ink)
+                Button { loc.request() } label: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("สั่งจาก").font(.kCaption).foregroundStyle(Theme.muted)
+                        HStack(spacing: 4) {
+                            Image(systemName: loc.location == nil ? "location.circle" : "location.circle.fill")
+                                .foregroundStyle(Theme.brand)
+                            Text(placeText).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(1)
+                        }
                     }
                 }
-                Spacer()
+                .buttonStyle(.plain)
+                .accessibilityLabel("สั่งจาก \(placeText)")
+                .accessibilityHint(loc.location == nil ? "แตะเพื่อใช้ตำแหน่งปัจจุบัน" : "แตะเพื่อหาตำแหน่งใหม่")
+                Spacer(minLength: 8)
                 if session.isLoggedIn {
                     ZStack(alignment: .topTrailing) {
                         Image(systemName: "bell")
@@ -121,6 +134,13 @@ struct HomeView: View {
             }
         }
         .padding(.horizontal)
+    }
+
+    /// ข้อความ "สั่งจาก": ชื่อย่านของตำแหน่งปัจจุบัน
+    private var placeText: String {
+        if let name = loc.placeName { return name }
+        if loc.location != nil { return "ตำแหน่งปัจจุบัน" }
+        return loc.isDenied ? "ยังไม่ได้เปิดตำแหน่ง" : "แตะเพื่อใช้ตำแหน่งปัจจุบัน"
     }
 
     private var greeting: String {
@@ -529,7 +549,8 @@ struct PromoCarousel: View {
                 }
             }
         }
-        .frame(height: 170)
+        // แบนเนอร์สูงคงที่ ส่วนการ์ดของแอปสูงตามข้อความ (ตัวอักษรใหญ่ก็ไม่ถูกตัด)
+        .frame(height: banners.isEmpty ? nil : 170)
     }
 
     private var houseCard: some View {
@@ -537,6 +558,7 @@ struct PromoCarousel: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("สั่งล่วงหน้า\nไม่ต้องยืนรอคิว").font(.kTitle2).foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text("ไม่รู้จะกินอะไร ลองเขย่าสุ่ม").font(.kFootnote).foregroundStyle(.white.opacity(0.9))
                     Text("ลองเลย")
                         .font(.kSubheadline.weight(.semibold))
@@ -544,13 +566,13 @@ struct PromoCarousel: View {
                         .background(.white, in: Capsule())
                         .foregroundStyle(Theme.brand)
                 }
-                Spacer()
-                Image("Logo").resizable().scaledToFit().frame(width: 96)
+                Spacer(minLength: 8)
+                Image("Logo").resizable().scaledToFit().frame(width: 84)
                     .rotationEffect(.degrees(-8))
                     .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
             }
             .padding(20)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 170)
             .background(
                 LinearGradient(colors: [Color(hex: 0xEA580C), Theme.brand], startPoint: .topLeading, endPoint: .bottomTrailing),
                 in: RoundedRectangle(cornerRadius: 22, style: .continuous)

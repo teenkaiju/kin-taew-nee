@@ -24,18 +24,20 @@ extension View {
 struct RemoteImage: View {
     let path: String?
     var placeholder: String = ""
+    /// รูปอยู่ใน overlay ของพื้นสี เพื่อให้ขนาดเท่ากรอบที่ได้รับเสมอ
+    /// (scaledToFill ใน ZStack ทำให้รูปกว้างกว่ากรอบ แล้วดันทั้งหน้าล้นขอบจอ)
     var body: some View {
-        ZStack {
-            Theme.brandTint
-            if let url = imageURL(path) {
-                AsyncImage(url: url) { phase in
-                    if let img = phase.image { img.resizable().scaledToFill() } else { initial }
+        Theme.brandTint
+            .overlay {
+                if let url = imageURL(path) {
+                    AsyncImage(url: url) { phase in
+                        if let img = phase.image { img.resizable().scaledToFill() } else { initial }
+                    }
+                } else {
+                    initial
                 }
-            } else {
-                initial
             }
-        }
-        .clipped()
+            .clipped()
     }
 
     private var initial: some View {

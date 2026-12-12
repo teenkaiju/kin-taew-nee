@@ -5,7 +5,10 @@ import CoreLocation
 final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var location: CLLocation?
     @Published private(set) var error: String?
+    /// ชื่อย่าน/ถนนของตำแหน่งปัจจุบัน (ไว้แสดงที่ "สั่งจาก")
+    @Published private(set) var placeName: String?
     private let manager = CLLocationManager()
+    private let geocoder = CLGeocoder()
 
     override init() {
         super.init()
@@ -19,6 +22,30 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
         case .notDetermined: manager.requestWhenInUseAuthorization()
         case .denied, .restricted: error = "ไม่ได้รับอนุญาตให้ใช้ตำแหน่ง เปิดได้ที่ การตั้งค่า > กินแถวนี้"
         default: manager.requestLocation()
+        }
+    }
+
+    /// ขอตำแหน่งตอนเปิดหน้า: ถ้าเคยอนุญาตแล้วหรือยังไม่เคยถาม (ถ้าเคยปฏิเสธจะไม่ขึ้นข้อความเตือน)
+    func requestIfAllowed() {
+        switch manager.authorizationStatus {
+        case .denied, .restricted: return
+        default: if location == nil { request() }
+        }
+    }
+
+    var isDenied: Bool {
+        let s = manager.authorizationStatus
+        return s == .denied || s == .restricted
+    }
+
+    private func lookUpPlace(_ loc: CLLocation) {
+        geocoder.cancelGeocode()
+        geocoder.reverseGeocodeLocation(loc, preferredLocale: Locale(identifier: "th_TH")) { [weak self] marks, _ in
+            guard let p = marks?.first else { return }
+            let area = p.subLocality ?? p.thoroughfare ?? p.name
+            let parts = [area, p.locality].compactMap { $0 }.filter { !$0.isEmpty }
+            let text = parts.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }.joined(separator: ", ")
+            Task { @MainActor in self?.placeName = text.isEmpty ? nil : text }
         }
     }
 
@@ -42,7 +69,11 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        Task { @MainActor in self.location = locations.last }
+        Task { @MainActor in
+            guard let last = locations.last else { return }
+            self.location = last
+            self.lookUpPlace(last)
+        }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
