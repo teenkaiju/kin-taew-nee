@@ -80,6 +80,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 struct PushPromptCard: View {
     @ObservedObject private var push = PushManager.shared
     var text = "เปิดแจ้งเตือนเพื่อรู้ทันทีเมื่อร้านรับออเดอร์ อาหารพร้อม หรือร้านตอบแชท"
+    @State private var taps = 0
 
     var body: some View {
         if !push.isOn {
@@ -92,7 +93,8 @@ struct PushPromptCard: View {
                     if push.isDenied {
                         SettingsLinkButton()
                     } else {
-                        Button("เปิดแจ้งเตือน") { Task { await push.request() } }
+                        Button("เปิดแจ้งเตือน") { taps += 1; Task { await push.request() } }
+                            .sensoryFeedback(.impact(weight: .light), trigger: taps)
                             .font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.brand)
                     }
                 }

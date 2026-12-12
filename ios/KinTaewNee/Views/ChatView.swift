@@ -109,6 +109,7 @@ struct ChatView: View {
             .sensoryFeedback(.impact(weight: .light), trigger: sentCount)
             .sensoryFeedback(.success, trigger: paidPing)
             .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
+            .sensoryFeedback(.warning, trigger: blocked) { _, now in now }
             .task {
                 while !Task.isCancelled {
                     await load()
@@ -239,6 +240,7 @@ struct ChatView: View {
                         .background(Theme.fill, in: Circle())
                 }
                 .disabled(!open)
+                .sensoryFeedback(.impact(weight: .light), trigger: showAttach)
                 .accessibilityLabel(showAttach ? "ปิดแผงส่งของ" : "ส่งรูป ออเดอร์ และอื่นๆ")
                 TextField(open ? "พิมพ์ข้อความถึงร้าน" : "แชทปิดแล้ว", text: $text, axis: .vertical)
                     .font(.kBody)
@@ -387,9 +389,13 @@ private struct AttachTile: View {
     var soon = false
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
+    @State private var taps = 0
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            taps += 1
+            action()
+        } label: {
             VStack(spacing: 6) {
                 Image(systemName: icon)
                     .font(.title3)
@@ -403,6 +409,7 @@ private struct AttachTile: View {
         }
         .buttonStyle(.plain)
         .opacity(enabled ? 1 : 0.5)
+        .sensoryFeedback(soon ? .warning : .selection, trigger: taps)
         .accessibilityHint(soon ? "ยังไม่เปิดใช้" : "")
     }
 }
@@ -612,7 +619,7 @@ private struct AddMenuSheet: View {
                                     Text("\(qty[it.id] ?? 0)").font(.kSubheadline.monospacedDigit())
                                 }
                                 .fixedSize()
-                                .sensoryFeedback(.selection, trigger: qty[it.id] ?? 0)
+                                .sensoryFeedback(.impact(weight: .light), trigger: qty[it.id] ?? 0)
                             }
                         }
                     } else if error == nil {

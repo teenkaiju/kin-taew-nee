@@ -114,6 +114,7 @@ struct AccountView: View {
 /// แถวสถานะการแจ้งเตือนในบัญชี
 private struct PushSettingRow: View {
     @ObservedObject private var push = PushManager.shared
+    @State private var taps = 0
     var body: some View {
         HStack {
             Label("แจ้งเตือนออเดอร์และแชท", systemImage: "bell")
@@ -123,7 +124,8 @@ private struct PushSettingRow: View {
             } else if push.isDenied {
                 SettingsLinkButton()
             } else {
-                Button("เปิด") { Task { await push.request() } }.foregroundStyle(Theme.brand)
+                Button("เปิด") { taps += 1; Task { await push.request() } }.foregroundStyle(Theme.brand)
+                    .sensoryFeedback(.impact(weight: .light), trigger: taps)
             }
         }
         .font(.kBody)
