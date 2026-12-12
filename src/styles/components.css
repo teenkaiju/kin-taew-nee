@@ -978,3 +978,14 @@ table.tbl {
   color: var(--warn);
   border-bottom: 1px solid var(--line);
 }
+/* การ์ดในแชท: ส่งออเดอร์ · จุดรับของ · ขอเพิ่มเมนู */
+.chat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.chat-card .row {
+  margin-top: 4px;
+  flex-wrap: wrap;
+  gap: 6px;
+}

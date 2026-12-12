@@ -1,0 +1,306 @@
+/**
+ * การ์ดในแชทออเดอร์ + ขอเพิ่มเมนู (แอป iOS ตามแคนวาส) — mount ที่ /
+ *
+ * ลูกค้าส่งการ์ดได้ 3 แบบผ่าน POST /orders/:id/messages (kind = order | arrived | pickup) — ดู engage.ts
+ * ขอเพิ่มเมนู: ลูกค้าขอ → ร้านรับ/ไม่รับ → ลูกค้าสแกน QR พร้อมเพย์ของร้าน (ยอดส่วนเพิ่มเท่านั้น) + แนบสลิป → ร้านยืนยันรับเงิน
+ * เงินเข้าบัญชีพร้อมเพย์ของร้านโดยตรง แอปแค่สร้าง QR · ไม่แก้ orders.total (ยอดใหม่ = total + ส่วนเพิ่มที่ร้านรับ)
+ */
+import { Hono } from "hono";
+import { renderSVG } from "uqr";
+import type { AppEnv, Env, Order, Shop } from "../types.ts";
+import { newId, now, requireUser } from "../services/auth.ts";
+import { loadOrderFor } from "../services/orders.ts";
+import { notifyShopTeam } from "../services/staff.ts";
+import { notify } from "../services/notify.ts";
+import { isShopBlocked } from "../services/blocks.ts";
+import { rateLimit } from "../services/ratelimit.ts";
+import { promptPayPayload } from "../lib/promptpay.ts";
+import { unseal } from "../lib/vault.ts";
+import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
+import { slipDate, slipDateMatches } from "../../shared/slip.ts";
+import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
+import { getSlip, maxSlipBytes, putSlip } from "../services/storage.ts";
+
+const chatCards = new Hono<AppEnv>();
+
+const TERMINAL = ["completed", "cancelled", "rejected"];
+/** ขอเพิ่มได้หลังจ่ายเงินออเดอร์หลักแล้ว จนกว่าออเดอร์จะจบ */
+const EXTRA_OK = ["slip_review", "preparing", "ready", "delivering", "delivered", "served"];
+const MAX_OPEN_EXTRAS = 3;
+const MAX_EXTRA_ITEMS = 10;
+
+export type ExtraRow = {
+  id: string;
+  order_id: string;
+  items: string;
+  note: string;
+  amount: number;
+  status: "pending" | "accepted" | "rejected" | "paid_review" | "paid" | "cancelled";
+  slip_key: string | null;
+  slip_uploaded_at: number | null;
+  created_at: number;
+  updated_at: number;
+};
+
+export function extraView(e: ExtraRow) {
+  const { slip_key, items, ...rest } = e;
+  return { ...rest, items: JSON.parse(items) as { item_id: string; name: string; qty: number; price: number }[], has_slip: Boolean(slip_key) };
+}
+
+const bahtText = (satang: number) => (satang / 100).toLocaleString("th-TH");
+
+/** ใส่ข้อความระบบ/การ์ดลงแชท (ทุกแบบมี body อ่านได้ ใช้กับหน้าเว็บเก่าและตัวอย่างในรายการแชท) */
+export function chatInsert(env: Env, orderId: string, sender: "customer" | "shop", kind: string, body: string, meta: unknown, t: number, id = newId()) {
+  return env.DB.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at, kind, meta) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(
+    id,
+    orderId,
+    sender,
+    body.slice(0, 500),
+    t,
+    kind,
+    meta == null ? null : JSON.stringify(meta)
+  );
+}
+
+/** สรุปออเดอร์สำหรับการ์ด "ส่งออเดอร์": ร้านเห็นรายการ ยอดเงิน สถานะ และรหัสรับ ไม่เห็นเบอร์โทรหรือข้อมูลอื่นของลูกค้า */
+export async function orderCardMeta(env: Env, o: Order) {
+  const { results } = await env.DB.prepare("SELECT name, qty FROM order_items WHERE order_id = ? ORDER BY rowid LIMIT 20")
+    .bind(o.id)
+    .all<{ name: string; qty: number }>();
+  return {
+    order_id: o.id,
+    code: o.code,
+    status: o.status,
+    method: o.method,
+    total: o.total,
+    pickup_code: o.pickup_code ?? null,
+    items: results.map((r) => ({ name: r.name, qty: r.qty })),
+  };
+}
+
+async function loadExtra(env: Env, orderId: string, id: string) {
+  return env.DB.prepare("SELECT * FROM order_extras WHERE id = ? AND order_id = ?").bind(id, orderId).first<ExtraRow>();
+}
+
+// ---------- ลูกค้า: ออเดอร์ของฉันที่ส่งเข้าแชทร้านนี้ได้ ----------
+chatCards.get("/orders/:id/chat/shareable", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { results } = await c.env.DB.prepare(
+    `SELECT o.id, o.code, o.status, o.method, o.total, o.created_at,
+       (SELECT GROUP_CONCAT(i.name || ' x' || i.qty, ' · ') FROM order_items i WHERE i.order_id = o.id) AS item_summary
+     FROM orders o WHERE o.customer_id = ? AND o.shop_id = ? AND o.created_at > ? ORDER BY o.created_at DESC LIMIT 10`
+  )
+    .bind(found.order.customer_id, found.shop.id, now() - 30 * 86400)
+    .all();
+  return c.json({ orders: results });
+});
+
+// ---------- ขอเพิ่มเมนู ----------
+chatCards.get("/orders/:id/extras", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
+  if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { results } = await c.env.DB.prepare("SELECT * FROM order_extras WHERE order_id = ? ORDER BY created_at").bind(found.order.id).all<ExtraRow>();
+  const extras = results.map(extraView);
+  const added = extras.filter((e) => e.status === "accepted" || e.status === "paid_review" || e.status === "paid").reduce((s, e) => s + e.amount, 0);
+  return c.json({ extras, base_total: found.order.total, new_total: found.order.total + added });
+});
+
+chatCards.post("/orders/:id/extras", requireUser, rateLimit("extra", 10, 600), async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { order, shop } = found;
+  if (!EXTRA_OK.includes(order.status)) return c.json({ error: "ขอเพิ่มเมนูได้หลังจ่ายเงินแล้ว และก่อนออเดอร์จบ" }, 409);
+  if (order.pay_method === "payshop") return c.json({ error: "ออเดอร์ที่จ่ายตรงกับร้านขอเพิ่มเมนูกับร้านโดยตรง" }, 409);
+  if (await isShopBlocked(c.env, order.customer_id, shop.id)) return c.json({ error: "คุณบล็อกร้านนี้อยู่" }, 409);
+  const open = await c.env.DB.prepare("SELECT COUNT(*) n FROM order_extras WHERE order_id = ? AND status IN ('pending','accepted','paid_review')")
+    .bind(order.id)
+    .first<{ n: number }>();
+  if ((open?.n ?? 0) >= MAX_OPEN_EXTRAS) return c.json({ error: "มีคำขอที่ยังไม่จบหลายรายการแล้ว รอร้านก่อน" }, 409);
+
+  const b = await c.req.json<{ items?: unknown; note?: unknown }>().catch(() => ({}) as { items?: unknown; note?: unknown });
+  const want = new Map<string, number>();
+  for (const x of Array.isArray(b.items) ? b.items : []) {
+    const id = typeof x?.item_id === "string" ? x.item_id : "";
+    const qty = Math.floor(Number(x?.qty));
+    if (id && qty > 0 && qty <= 20) want.set(id, Math.min(20, (want.get(id) ?? 0) + qty));
+  }
+  if (!want.size || want.size > MAX_EXTRA_ITEMS) return c.json({ error: "เลือกเมนูที่จะขอเพิ่ม" }, 400);
+  const ids = [...want.keys()];
+  const { results: menu } = await c.env.DB.prepare(
+    `SELECT id, name, price FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL AND available = 1 AND id IN (${ids.map(() => "?").join(",")})`
+  )
+    .bind(shop.id, ...ids)
+    .all<{ id: string; name: string; price: number }>();
+  if (menu.length !== ids.length) return c.json({ error: "บางเมนูหมดหรือไม่มีแล้ว ลองเลือกใหม่" }, 409);
+  const items = menu.map((m) => ({ item_id: m.id, name: m.name, qty: want.get(m.id)!, price: m.price }));
+  const amount = items.reduce((s, i) => s + i.qty * i.price, 0);
+  if (amount <= 0) return c.json({ error: "ยอดส่วนเพิ่มต้องมากกว่า 0" }, 400);
+  const note = typeof b.note === "string" ? b.note.trim().slice(0, 140) : "";
+
+  const t = now();
+  const id = newId();
+  const summary = items.map((i) => `${i.name} ×${i.qty}`).join(", ");
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      "INSERT INTO order_extras (id, order_id, items, note, amount, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)"
+    ).bind(id, order.id, JSON.stringify(items), note, amount, t, t),
+    chatInsert(c.env, order.id, "customer", "extra", `ขอเพิ่มเมนู: ${summary} (${bahtText(amount)}฿)`, { extra_id: id }, t),
+    c.env.DB.prepare("UPDATE orders SET chat_seen_customer = ? WHERE id = ?").bind(t, order.id),
+  ]);
+  c.executionCtx.waitUntil(
+    notifyShopTeam(c.env, shop, {
+      kind: "chat",
+      title: [`#${order.code} ขอเพิ่มเมนู`, `#${order.code} asks to add items`],
+      body: [`${summary} · ${bahtText(amount)}฿ กดรับหรือไม่รับในแชท`, `${summary} · ${bahtText(amount)}฿ · accept or decline in chat`],
+      url: `/shop?chat=${order.id}`,
+    })
+  );
+  return c.json({ id, amount, status: "pending" });
+});
+
+/** ลูกค้ายกเลิกคำขอที่ร้านยังไม่ตอบ หรือร้านรับแล้วแต่ยังไม่จ่าย */
+chatCards.post("/orders/:id/extras/:eid/cancel", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const t = now();
+  const r = await c.env.DB.prepare(
+    "UPDATE order_extras SET status = 'cancelled', updated_at = ? WHERE id = ? AND order_id = ? AND status IN ('pending','accepted')"
+  )
+    .bind(t, c.req.param("eid"), found.order.id)
+    .run();
+  if (!r.meta.changes) return c.json({ error: "ยกเลิกคำขอนี้ไม่ได้แล้ว" }, 409);
+  await chatInsert(c.env, found.order.id, "customer", "extra_update", "ยกเลิกคำขอเพิ่มเมนู", { extra_id: c.req.param("eid"), status: "cancelled" }, t).run();
+  return c.json({ ok: true });
+});
+
+/** ร้าน: รับ / ไม่รับคำขอเพิ่มเมนู */
+chatCards.post("/orders/:id/extras/:eid/answer", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
+  if (!found || found.role !== "shop") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { order, shop } = found;
+  if (TERMINAL.includes(order.status)) return c.json({ error: "ออเดอร์ปิดแล้ว" }, 409);
+  const b = await c.req.json<{ accept?: unknown }>().catch(() => ({}) as { accept?: unknown });
+  const accept = b.accept === true;
+  const ex = await loadExtra(c.env, order.id, c.req.param("eid"));
+  if (!ex || ex.status !== "pending") return c.json({ error: "คำขอนี้ตอบไปแล้วหรือถูกยกเลิก" }, 409);
+  if (accept && !shop.promptpay_id) return c.json({ error: "ร้านยังไม่ได้ตั้งพร้อมเพย์ รับคำขอที่ต้องจ่ายเพิ่มไม่ได้" }, 409);
+  const t = now();
+  const status = accept ? "accepted" : "rejected";
+  const r = await c.env.DB.prepare("UPDATE order_extras SET status = ?, updated_at = ? WHERE id = ? AND status = 'pending'").bind(status, t, ex.id).run();
+  if (!r.meta.changes) return c.json({ error: "คำขอนี้ตอบไปแล้ว" }, 409);
+  const text = accept ? `ร้านรับคำขอเพิ่มเมนูแล้ว จ่ายเพิ่ม ${bahtText(ex.amount)}฿` : "ร้านไม่รับคำขอเพิ่มเมนูนี้";
+  await c.env.DB.batch([
+    chatInsert(c.env, order.id, "shop", "extra_update", text, { extra_id: ex.id, status }, t),
+    c.env.DB.prepare("UPDATE orders SET chat_seen_shop = ? WHERE id = ?").bind(t, order.id),
+  ]);
+  c.executionCtx.waitUntil(
+    notify(c.env, order.customer_id, {
+      kind: "chat",
+      title: [`${shop.name}`, `${shop.name}`],
+      body: [text, accept ? `Added items accepted · pay ${(ex.amount / 100).toLocaleString("en-US")}฿ more` : "The shop declined the added items"],
+      url: `/o/${order.id}?chat=1`,
+    })
+  );
+  return c.json({ ok: true, status });
+});
+
+/** ลูกค้า: QR พร้อมเพย์ของร้าน ยอดส่วนเพิ่มเท่านั้น (หลังร้านรับคำขอ) */
+chatCards.get("/orders/:id/extras/:eid/qr.svg", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found || found.role !== "customer") return c.text("not found", 404);
+  const ex = await loadExtra(c.env, found.order.id, c.req.param("eid"));
+  if (!ex || ex.status !== "accepted") return c.text("QR ใช้ไม่ได้แล้ว", 410);
+  const pp = await unseal(c.env, (found.shop as Shop).promptpay_id);
+  if (!pp) return c.text("ร้านยังไม่ได้ตั้งพร้อมเพย์", 410);
+  const svg = renderSVG(promptPayPayload(pp, ex.amount), { ecc: "M", border: 2 });
+  return c.body(svg, 200, { "Content-Type": "image/svg+xml", "Cache-Control": "private, no-store" });
+});
+
+/** ลูกค้า: แนบสลิปส่วนเพิ่ม (ตรวจเหมือนสลิปออเดอร์: ต้องอ่าน QR ได้ วันที่ตรง ไม่ซ้ำ) */
+chatCards.post("/orders/:id/extras/:eid/slip", requireUser, rateLimit("slip", 10, 600), async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { order, shop } = found;
+  const ex = await loadExtra(c.env, order.id, c.req.param("eid"));
+  if (!ex || ex.status !== "accepted") return c.json({ error: "คำขอนี้แนบสลิปไม่ได้แล้ว" }, 409);
+
+  const form = await c.req.formData();
+  const file = form.get("file");
+  if (!(file instanceof File)) return c.json({ error: "กรุณาเลือกรูปสลิป" }, 400);
+  if (file.size > maxSlipBytes(c.env)) return c.json({ error: "รูปใหญ่เกินไป" }, 400);
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return c.json({ error: "รองรับเฉพาะรูป JPG, PNG, WEBP" }, 400);
+  const buf = await file.arrayBuffer();
+  const hash = await sha256Hex(buf);
+  const qrText = String(form.get("qr") ?? "");
+  const slipQr = qrText ? parseSlipQr(qrText) : null;
+  if (!slipQr) return c.json({ error: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ) แล้วลองใหม่", code: "slip_qr_unreadable" }, 422);
+  const t = now();
+  const date = slipDate(slipQr, ex.updated_at);
+  if (date && !slipDateMatches(date, ex.created_at, t))
+    return c.json({ error: "วันที่โอนบนสลิปไม่ตรงกับวันที่ขอเพิ่มเมนู ใช้สลิปของการโอนครั้งนี้", code: "slip_date_mismatch" }, 422);
+  const owner = `extra:${ex.id}`;
+  const refKeys = await slipRefKeys(c.env, slipQr.transRef, hash);
+  const used = await findSlipOwner(c.env, refKeys);
+  if (used && used !== owner) return c.json({ error: "สลิปนี้ถูกใช้แล้ว" }, 409);
+
+  const key = `slips/${order.id}/extra-${refKeys.img.replace(/^h:/, "").slice(0, 24)}.${file.type.split("/")[1]}`;
+  await putSlip(c.env, key, buf, file.type);
+  await c.env.DB.batch([
+    saveSlipRef(c.env, refKeys, owner, t),
+    c.env.DB.prepare(
+      "UPDATE order_extras SET status = 'paid_review', slip_key = ?, slip_uploaded_at = ?, updated_at = ? WHERE id = ? AND status = 'accepted'"
+    ).bind(key, t, t, ex.id),
+    chatInsert(c.env, order.id, "customer", "extra_update", `แนบสลิปส่วนเพิ่ม ${bahtText(ex.amount)}฿ แล้ว`, { extra_id: ex.id, status: "paid_review" }, t),
+    c.env.DB.prepare("UPDATE orders SET chat_seen_customer = ? WHERE id = ?").bind(t, order.id),
+  ]);
+  c.executionCtx.waitUntil(
+    notifyShopTeam(c.env, shop, {
+      kind: "chat",
+      title: [`#${order.code} แนบสลิปส่วนเพิ่ม`, `#${order.code} sent an extra slip`],
+      body: [`${bahtText(ex.amount)}฿ เช็กเงินเข้าแล้วกดยืนยันในแชท`, `${(ex.amount / 100).toLocaleString("en-US")}฿ · check your bank and confirm in chat`],
+      url: `/shop?chat=${order.id}`,
+    })
+  );
+  return c.json({ ok: true, status: "paid_review" });
+});
+
+/** ร้าน: ดูสลิปส่วนเพิ่ม (ลูกค้าดูของตัวเองได้ด้วย) */
+chatCards.get("/orders/:id/extras/:eid/slip", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true });
+  if (!found || found.role === "admin") return c.text("not found", 404);
+  const ex = await loadExtra(c.env, found.order.id, c.req.param("eid"));
+  const obj = ex?.slip_key ? await getSlip(c.env, ex.slip_key) : null;
+  if (!obj) return c.text("not found", 404);
+  return c.body(obj.body as ArrayBuffer, 200, { "Content-Type": obj.contentType, "Cache-Control": "private, no-store" });
+});
+
+/** ร้าน: ยืนยันได้รับเงินส่วนเพิ่ม (ok: false = ไม่พบเงินเข้า ให้ลูกค้าแนบใหม่) */
+chatCards.post("/orders/:id/extras/:eid/confirm", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true });
+  if (!found || found.role !== "shop") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { order, shop } = found;
+  const ex = await loadExtra(c.env, order.id, c.req.param("eid"));
+  if (!ex || ex.status !== "paid_review") return c.json({ error: "ยังไม่มีสลิปส่วนเพิ่มให้ยืนยัน" }, 409);
+  const b = await c.req.json<{ ok?: unknown }>().catch(() => ({}) as { ok?: unknown });
+  const ok = b.ok !== false;
+  const t = now();
+  const status = ok ? "paid" : "accepted";
+  const text = ok ? `ร้านได้รับเงินส่วนเพิ่ม ${bahtText(ex.amount)}฿ แล้ว` : "ร้านยังไม่พบเงินส่วนเพิ่ม เช็กสลิปแล้วแนบใหม่";
+  await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE order_extras SET status = ?, updated_at = ? WHERE id = ? AND status = 'paid_review'").bind(status, t, ex.id),
+    chatInsert(c.env, order.id, "shop", "extra_update", text, { extra_id: ex.id, status }, t),
+    c.env.DB.prepare("UPDATE orders SET chat_seen_shop = ? WHERE id = ?").bind(t, order.id),
+  ]);
+  c.executionCtx.waitUntil(
+    notify(c.env, order.customer_id, {
+      kind: "chat",
+      title: [shop.name, shop.name],
+      body: [text, ok ? "The shop received your extra payment" : "The shop hasn't found your extra payment yet"],
+      url: `/o/${order.id}?chat=1`,
+    })
+  );
+  return c.json({ ok: true, status });
+});
+
+export default chatCards;
