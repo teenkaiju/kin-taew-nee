@@ -156,6 +156,24 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - `GET /orders/:id/messages` ฝั่งลูกค้าไม่มีข้อความของร้านนั้น
 - ร้านหายจาก `GET /shops`, `GET /search`, `GET /spin/menu`, `GET /banners` (เปิดลิงก์ร้านตรง `/shops/:id` ยังได้)
 
+## การ์ดในแชทและขอเพิ่มเมนู (12 ธ.ค. 2569)
+
+ทุกข้อความมี `kind` (`text` ค่าเริ่มต้น) `meta` (JSON หรือ null) และ `body` อ่านได้เสมอ (หน้าเว็บเก่าและตัวอย่างในรายการแชทใช้ body)
+
+- `POST /orders/:id/messages` ลูกค้าส่งการ์ดได้ด้วย `kind`:
+  - `order` + `order_id` (ออเดอร์ของตัวเองที่ร้านนี้): ร้านเห็นรายการ ยอด สถานะ รหัสรับ ไม่เห็นเบอร์โทร
+  - `arrived`: ถึงร้านแล้ว + รหัสรับ (แอปเปิดให้เฉพาะออเดอร์รับที่ร้าน)
+  - `pickup` + `note` และ/หรือ `lat` `lng`: จุดรับของ ส่งครั้งเดียว ไม่ติดตามสด
+- `GET /orders/:id/messages` คืน `extras` (คำขอเพิ่มเมนู) และ `order` (`code status method total new_total pickup_code`) เพิ่ม
+- `GET /orders/:id/chat/shareable` ออเดอร์ของฉันที่ร้านนี้ (30 วัน) ให้เลือกส่ง
+- ขอเพิ่มเมนู (ตาราง `order_extras`): `POST /orders/:id/extras` `{items:[{item_id, qty}], note}` → ร้าน `POST .../extras/:eid/answer {accept}` → ลูกค้า `GET .../extras/:eid/qr` (ข้อความ QR พร้อมเพย์ของร้าน เฉพาะยอดส่วนเพิ่ม) แล้ว `POST .../extras/:eid/slip` (multipart file + qr ตรวจเหมือนสลิปออเดอร์) → ร้าน `POST .../extras/:eid/confirm {ok}` · ลูกค้ายกเลิกได้ก่อนจ่าย `POST .../extras/:eid/cancel`
+- เงินเข้าพร้อมเพย์ของร้านโดยตรง ไม่แก้ `orders.total` · `GET /orders/:id` มี `extras_total` (ยอดใหม่ = total + extras_total)
+- ส่งรูปในแชท: ยังไม่มี (เซิร์ฟเวอร์ยังไม่มีที่เก็บรูปแชท รอเจ้าของตัดสิน)
+
+## แจ้งเตือนแอป iOS — `POST /push/apns`
+
+`{token, environment: "sandbox"|"production"}` เก็บ device token ไว้ (`DELETE /push/apns/:token` ตอนออกจากระบบ) · ยังไม่ส่งจริง ต้องมีบัญชี Apple Developer แบบเสียเงิน + คีย์ APNs ก่อน
+
 ## ความปลอดภัย (สรุป)
 - เก็บแค่แฮช SHA-256 ของ token ทั้งสองแบบในฐานข้อมูล
 - access token อายุสั้นและไม่ต่ออายุเอง · refresh token หมุนทุกครั้งและจับการใช้ซ้ำได้

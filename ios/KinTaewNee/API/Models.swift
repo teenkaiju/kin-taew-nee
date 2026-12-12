@@ -249,6 +249,8 @@ struct OrderDetail: Decodable {
     let queue: QueueInfo?
     let items: [Item]
     let chatUnread: Int?
+    /// ส่วนเพิ่มจากคำขอเพิ่มเมนูที่ร้านรับแล้ว
+    let extrasTotal: Int?
     let shop: ShopInfo
     let promptpayHint: String?
 
@@ -270,18 +272,83 @@ struct OrderRow: Decodable, Identifiable, Hashable {
 struct OrdersResponse: Decodable { let orders: [OrderRow] }
 
 struct ChatMessage: Decodable, Identifiable, Hashable {
+    /// ข้อมูลการ์ดในแชท (ใช้เฉพาะช่องที่การ์ดแต่ละแบบมี)
+    struct Meta: Decodable, Hashable {
+        struct Line: Decodable, Hashable { let name: String; let qty: Int }
+        let orderId: String?
+        let code: String?
+        let status: String?
+        let method: String?
+        let total: Int?
+        let pickupCode: String?
+        let items: [Line]?
+        let note: String?
+        let lat: Double?
+        let lng: Double?
+        let extraId: String?
+    }
     let id: String
     let body: String
     let createdAt: Int
     let mine: Bool
+    /// text · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ)
+    let kind: String?
+    let meta: Meta?
 }
+
+/// คำขอเพิ่มเมนูในออเดอร์เดิม
+struct OrderExtra: Decodable, Identifiable, Hashable {
+    struct Line: Decodable, Hashable { let itemId: String; let name: String; let qty: Int; let price: Int }
+    let id: String
+    let items: [Line]
+    let note: String
+    let amount: Int
+    /// pending · accepted · rejected · paid_review · paid · cancelled
+    let status: String
+    let hasSlip: Bool
+    let createdAt: Int
+
+    var statusText: String {
+        switch status {
+        case "pending": "รอร้านตอบ"
+        case "accepted": "ร้านรับแล้ว"
+        case "rejected": "ร้านไม่รับ"
+        case "paid_review": "แนบสลิปแล้ว รอร้านเช็ก"
+        case "paid": "จ่ายแล้ว"
+        default: "ยกเลิกแล้ว"
+        }
+    }
+}
+
 struct ChatResponse: Decodable {
+    struct OrderInfo: Decodable, Hashable {
+        let code: String
+        let status: String
+        let method: String
+        let total: Int
+        let newTotal: Int
+        let pickupCode: String?
+    }
     let messages: [ChatMessage]
     let open: Bool
     let closesNote: String?
     /// ลูกค้าบล็อกร้านนี้ไว้ (ร้านส่งข้อความหาไม่ได้)
     let blocked: Bool?
+    let extras: [OrderExtra]?
+    let order: OrderInfo?
 }
+
+/// ออเดอร์ของฉันที่ร้านนี้ (เลือกส่งเข้าแชท)
+struct ShareableOrder: Decodable, Identifiable, Hashable {
+    let id: String
+    let code: String
+    let status: String
+    let method: String
+    let total: Int
+    let createdAt: Int
+    let itemSummary: String?
+}
+struct ShareableResponse: Decodable { let orders: [ShareableOrder] }
 
 /// แถวในแท็บแชท (GET /chats)
 struct ChatRow: Decodable, Identifiable, Hashable {

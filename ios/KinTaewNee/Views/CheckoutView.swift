@@ -57,7 +57,7 @@ struct CheckoutView: View {
                 Button(busy ? "กำลังสร้างออเดอร์…" : !session.isLoggedIn ? "เข้าสู่ระบบเพื่อสั่ง" : payMethod == "payshop" ? "ไปจ่ายในเป๋าตัง" : "ไปจ่ายเงิน") {
                     Task { await placeOrder() }
                 }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(PrimaryButtonStyle(orange: true))
                 .disabled(busy || (session.isLoggedIn && !canOrder))
                 .padding()
                 .background(.bar)

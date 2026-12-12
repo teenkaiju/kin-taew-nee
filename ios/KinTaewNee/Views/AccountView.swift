@@ -34,6 +34,13 @@ struct AccountView: View {
                     if let home = u.homeNote, !home.isEmpty {
                         Section("ที่ส่งประจำ") { Text(home) }
                     }
+                    Section {
+                        PushSettingRow()
+                    } header: {
+                        Text("การแจ้งเตือน")
+                    } footer: {
+                        Text("แจ้งเตือนทุกอย่างดูย้อนหลังได้ที่กระดิ่งหน้าแรก")
+                    }
                     Section("ช่วยเหลือและความปลอดภัย") {
                         NavigationLink("ติดต่อและช่วยเหลือ") { SupportView() }
                         NavigationLink("ร้านที่บล็อกไว้") { BlockedShopsView() }
@@ -101,5 +108,27 @@ struct AccountView: View {
         } catch {
             deleteError = error.localizedDescription
         }
+    }
+}
+
+/// แถวสถานะการแจ้งเตือนในบัญชี
+private struct PushSettingRow: View {
+    @ObservedObject private var push = PushManager.shared
+    @State private var taps = 0
+    var body: some View {
+        HStack {
+            Label("แจ้งเตือนออเดอร์และแชท", systemImage: "bell")
+            Spacer()
+            if push.isOn {
+                Text("เปิดอยู่").foregroundStyle(Theme.muted)
+            } else if push.isDenied {
+                SettingsLinkButton()
+            } else {
+                Button("เปิด") { taps += 1; Task { await push.request() } }.foregroundStyle(Theme.brand)
+                    .sensoryFeedback(.impact(weight: .light), trigger: taps)
+            }
+        }
+        .font(.kBody)
+        .task { await push.refresh() }
     }
 }

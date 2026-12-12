@@ -130,6 +130,11 @@ final class APIClient {
 
     /// ส่งสลิป: multipart field file (JPEG) + qr (ข้อความ QR บนสลิป)
     func uploadSlip(orderId: String, jpeg: Data, qr: String) async throws {
+        try await uploadSlip(path: "/orders/\(orderId)/slip", jpeg: jpeg, qr: qr)
+    }
+
+    /// ส่งสลิปไปที่ path ใดก็ได้ (เช่น สลิปส่วนเพิ่ม /orders/:id/extras/:eid/slip)
+    func uploadSlip(path: String, jpeg: Data, qr: String) async throws {
         let boundary = "ktn-\(UUID().uuidString)"
         var body = Data()
         func add(_ s: String) { body.append(s.data(using: .utf8)!) }
@@ -138,7 +143,7 @@ final class APIClient {
         body.append(jpeg)
         add("\r\n--\(boundary)--\r\n")
         let (data, http) = try await perform { token in
-            var req = URLRequest(url: self.url("/orders/\(orderId)/slip"))
+            var req = URLRequest(url: self.url(path))
             req.httpMethod = "POST"
             req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
             if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }

@@ -68,7 +68,7 @@ struct WelcomeView: View {
             .padding(.top, 8)
             Spacer()
             Button("เริ่มเลย") { showLogin = true }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(PrimaryButtonStyle(orange: true))
             Button("ดูร้านก่อน ไม่ต้องเข้าสู่ระบบ") { onDone() }
                 .foregroundStyle(Theme.heroText)
                 .padding(.bottom, 8)

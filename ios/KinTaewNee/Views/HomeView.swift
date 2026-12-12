@@ -77,7 +77,6 @@ struct HomeView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                Image("Logo").resizable().frame(width: 42, height: 42).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 Button { loc.request() } label: {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("สั่งจาก").font(.kCaption).foregroundStyle(Theme.muted)
@@ -145,7 +144,8 @@ struct HomeView: View {
     private var placeText: String {
         if let name = loc.placeName { return name }
         if loc.location != nil { return "ตำแหน่งปัจจุบัน" }
-        return loc.isDenied ? "ยังไม่ได้เปิดตำแหน่ง" : "แตะเพื่อใช้ตำแหน่งปัจจุบัน"
+        // ยังไม่อนุญาตตำแหน่ง: ใช้ย่านร้านหลัง มจพ. (แตะเพื่อเปลี่ยนเป็นตำแหน่งปัจจุบัน)
+        return "ร้านหลัง มจพ."
     }
 
     private var greeting: String {
@@ -278,7 +278,10 @@ struct HomeView: View {
                         .font(.kSubheadline.weight(.medium)).foregroundStyle(Theme.brand)
                 }
             }
-            if let e = loc.error { Text(e).font(.kFootnote).foregroundStyle(Theme.muted) }
+            if let e = loc.error {
+                Text(e).font(.kFootnote).foregroundStyle(Theme.muted)
+                if loc.isDenied { SettingsLinkButton() }
+            }
             ErrorBanner(message: error)
             if shops == nil && error == nil {
                 ProgressView("กำลังโหลดร้าน").frame(maxWidth: .infinity).padding(.vertical, 40)
@@ -489,7 +492,7 @@ struct SpinEntry: View {
             ZStack {
                 ForEach(0..<3) { i in
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(i == 2 ? Theme.brand : Theme.muted.opacity(0.25 + Double(i) * 0.15))
+                        .fill(Theme.brand.opacity(0.45 + Double(i) * 0.275))
                         .frame(width: 26, height: 36)
                         .rotationEffect(.degrees(Double(i - 1) * 14))
                         .offset(x: Double(i - 1) * 8)
@@ -562,8 +565,8 @@ struct PromoCarousel: View {
                     Text("ลองเลย")
                         .font(.kSubheadline.weight(.semibold))
                         .padding(.horizontal, 14).padding(.vertical, 6)
-                        .background(Theme.ink, in: Capsule())
-                        .foregroundStyle(Theme.onInk)
+                        .background(Theme.brand, in: Capsule())
+                        .foregroundStyle(.white)
                 }
                 Spacer(minLength: 8)
                 Image("Logo").resizable().scaledToFit().frame(width: 84)

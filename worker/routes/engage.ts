@@ -12,6 +12,8 @@ import { allowedPushEndpoint, INBOX_DAYS, inboxScope, notify, pushConfigured } f
 import { rateLimit } from "../services/ratelimit.ts";
 import { imageUrl } from "../services/shops.ts";
 import { isShopOpen } from "../../shared/hours.ts";
+import { chatInsert, extraView, orderCardMeta, type ExtraRow } from "./chat-cards.ts";
+import type { Order } from "../types.ts";
 
 const engage = new Hono<AppEnv>();
 
@@ -27,9 +29,15 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
   const { order, shop, role } = found;
   // แชทชั่วคราว: ออเดอร์ปิดเกิน 24 ชม. ถือว่าหมดอายุ (cron ลบจริงทุกคืน)
   const expired = TERMINAL.includes(order.status) && now() - order.updated_at > CHAT_KEEP_SEC;
-  const { results } = await c.env.DB.prepare("SELECT id, sender, body, created_at FROM order_messages WHERE order_id = ? ORDER BY created_at, id LIMIT 200")
+  const { results } = await c.env.DB.prepare(
+    "SELECT id, sender, body, created_at, kind, meta FROM order_messages WHERE order_id = ? ORDER BY created_at, id LIMIT 200"
+  )
     .bind(order.id)
-    .all<{ id: string; sender: string; body: string; created_at: number }>();
+    .all<{ id: string; sender: string; body: string; created_at: number; kind: string; meta: string | null }>();
+  // คำขอเพิ่มเมนู: การ์ดในแชทอ่านสถานะล่าสุดจากตารางนี้
+  const { results: extraRows } = await c.env.DB.prepare("SELECT * FROM order_extras WHERE order_id = ? ORDER BY created_at").bind(order.id).all<ExtraRow>();
+  const extras = extraRows.map(extraView);
+  const added = extras.filter((e) => ["accepted", "paid_review", "paid"].includes(e.status)).reduce((s, e) => s + e.amount, 0);
   const me = role === "shop" ? "shop" : "customer";
   // ลูกค้าบล็อกร้านนี้: ไม่เห็นข้อความของร้าน (ร้านส่งใหม่ไม่ได้อยู่แล้ว)
   const blocked = role !== "admin" && (await isShopBlocked(c.env, order.customer_id, shop.id));
@@ -44,7 +52,16 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
     closes_note: TERMINAL.includes(order.status) ? "ออเดอร์ปิดแล้ว แชทนี้จะถูกลบภายใน 24 ชม." : null,
     // blocked: ลูกค้าบล็อกร้านนี้ (ฝั่งลูกค้าเห็นปุ่มยกเลิกบล็อก · ฝั่งร้านส่งข้อความไม่ได้)
     blocked,
-    messages: expired ? [] : visible.map((m) => ({ ...m, mine: m.sender === me })),
+    messages: expired ? [] : visible.map((m) => ({ ...m, meta: m.meta ? JSON.parse(m.meta) : null, mine: m.sender === me })),
+    extras: expired ? [] : extras,
+    order: {
+      code: order.code,
+      status: order.status,
+      method: order.method,
+      total: order.total,
+      new_total: order.total + added,
+      pickup_code: order.pickup_code ?? null,
+    },
   });
 });
 
@@ -55,16 +72,43 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
   if (TERMINAL.includes(order.status)) return c.json({ error: "ออเดอร์ปิดแล้ว ส่งข้อความไม่ได้" }, 409);
   if (role === "shop" && (await isShopBlocked(c.env, order.customer_id, shop.id)))
     return c.json({ error: "ลูกค้าบล็อกร้านนี้ ส่งข้อความหาลูกค้าไม่ได้", code: "blocked" }, 403);
-  const b = await c.req.json<{ body?: unknown }>().catch(() => ({}) as { body?: unknown });
-  const body = typeof b.body === "string" ? b.body.trim().slice(0, 500) : "";
+  const b = await c.req
+    .json<{ body?: unknown; kind?: unknown; order_id?: unknown; note?: unknown; lat?: unknown; lng?: unknown }>()
+    .catch(() => ({}) as Record<string, unknown>);
+  const sender = role === "shop" ? "shop" : "customer";
+  // การ์ด (ลูกค้าเท่านั้น): order = ส่งออเดอร์ · arrived = ถึงร้านแล้ว · pickup = จุดรับของ
+  const kind = sender === "customer" && (b.kind === "order" || b.kind === "arrived" || b.kind === "pickup") ? b.kind : "text";
+  let body = typeof b.body === "string" ? b.body.trim().slice(0, 500) : "";
+  let meta: unknown = null;
+  if (kind === "order") {
+    const oid = typeof b.order_id === "string" ? b.order_id : order.id;
+    const o = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ? AND customer_id = ? AND shop_id = ?")
+      .bind(oid, order.customer_id, shop.id)
+      .first<Order>();
+    if (!o) return c.json({ error: "ส่งได้เฉพาะออเดอร์ของคุณที่ร้านนี้" }, 404);
+    meta = await orderCardMeta(c.env, o);
+    body = `ส่งออเดอร์ #${o.code}`;
+  } else if (kind === "arrived") {
+    meta = { code: order.code, pickup_code: order.pickup_code ?? null };
+    body = order.pickup_code ? `ถึงร้านแล้ว · รหัสรับ ${order.pickup_code}` : `ถึงร้านแล้ว · ออเดอร์ #${order.code}`;
+  } else if (kind === "pickup") {
+    const note = typeof b.note === "string" ? b.note.trim().slice(0, 140) : "";
+    const lat = Number(b.lat);
+    const lng = Number(b.lng);
+    const hasPos = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && b.lat != null && b.lng != null;
+    if (!note && !hasPos) return c.json({ error: "บอกจุดรับของก่อน" }, 400);
+    meta = { note, ...(hasPos ? { lat: Math.round(lat * 1e5) / 1e5, lng: Math.round(lng * 1e5) / 1e5 } : {}) };
+    body = `จุดรับของ: ${note || "ตำแหน่งที่แชร์"}`;
+  }
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อน" }, 400);
   const count = await c.env.DB.prepare("SELECT COUNT(*) n FROM order_messages WHERE order_id = ?").bind(order.id).first<{ n: number }>();
   if ((count?.n ?? 0) >= 200) return c.json({ error: "ข้อความในออเดอร์นี้เต็มแล้ว โทรหากันแทน" }, 409);
   const t = now();
-  const sender = role === "shop" ? "shop" : "customer";
   const id = newId();
   await c.env.DB.batch([
-    c.env.DB.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, order.id, sender, body, t),
+    kind === "text"
+      ? c.env.DB.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, order.id, sender, body, t)
+      : chatInsert(c.env, order.id, sender, kind, body, meta, t, id),
     c.env.DB.prepare(`UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ? WHERE id = ?`).bind(t, order.id),
   ]);
   const preview = body.length > 80 ? `${body.slice(0, 80)}…` : body;
@@ -114,6 +158,26 @@ engage.post("/orders/:id/dispute/share-slip", requireUser, async (c) => {
 });
 
 // ---------- Push ----------
+/** แอป iOS: ลงทะเบียน device token ของ APNs (ส่งแจ้งเตือนจริงได้เมื่อมีคีย์ APNs · ตอนนี้เก็บไว้ก่อน) */
+engage.post("/push/apns", requireUser, rateLimit("push", 10, 3600), async (c) => {
+  const b = await c.req.json<{ token?: unknown; environment?: unknown }>().catch(() => ({}) as { token?: unknown; environment?: unknown });
+  const token = typeof b.token === "string" && /^[0-9a-f]{32,200}$/i.test(b.token) ? b.token.toLowerCase() : "";
+  if (!token) return c.json({ error: "token ไม่ถูกต้อง" }, 400);
+  const env = b.environment === "sandbox" ? "sandbox" : "production";
+  const t = now();
+  await c.env.DB.prepare(
+    `INSERT INTO apns_tokens (token, user_id, environment, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (token) DO UPDATE SET user_id = excluded.user_id, environment = excluded.environment, updated_at = excluded.updated_at`
+  )
+    .bind(token, c.var.user!.id, env, t, t)
+    .run();
+  return c.json({ ok: true });
+});
+
+engage.delete("/push/apns/:token", requireUser, async (c) => {
+  await c.env.DB.prepare("DELETE FROM apns_tokens WHERE token = ? AND user_id = ?").bind(c.req.param("token").toLowerCase(), c.var.user!.id).run();
+  return c.json({ ok: true });
+});
 engage.get("/push/key", (c) => c.json({ key: pushConfigured(c.env) ? c.env.VAPID_PUBLIC_KEY : null }));
 
 engage.post("/push/subscribe", requireUser, rateLimit("push", 10, 3600), async (c) => {
