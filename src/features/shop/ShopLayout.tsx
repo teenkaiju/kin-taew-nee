@@ -11,6 +11,7 @@ import { currentSlot, fmtMinute } from "@shared/hours.ts";
 import type { MyShop, ShopRole } from "./ShopApp.tsx";
 import { Glyph } from "./icons.tsx";
 import { ShopAskHost } from "./components/ShopAsk.tsx";
+import { thumbUrl } from "@/lib/thumb.ts";
 
 /** [ที่อยู่, ชื่อ, ไอคอน] ของแต่ละปุ่มเมนู */
 export type NavItem = readonly [href: string, label: string, icon?: string];
@@ -130,7 +131,7 @@ export function ShopLayout({
   ) : null;
   const thumb = (cls: string) =>
     shop.image_url ? (
-      <img className={cls} src={shop.image_url} alt="" />
+      <img className={cls} src={thumbUrl(shop.image_url)!} alt="" />
     ) : (
       <span className={`${cls} ph`} aria-hidden="true">
         {shop.name.slice(0, 1)}

@@ -8,7 +8,7 @@ import { deliverySummary, imageUrl, shopOfOwner } from "../services/shops.ts";
 import { NEXT_STATUS, countCleanOrder, orderView, refreshExpiry } from "../services/orders.ts";
 import { refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
 import { platformTier } from "../lib/platform-fee.ts";
-import { deleteSlip, isImageBytes, maxSlipBytes, putSlip, readImageUpload as readImage } from "../services/storage.ts";
+import { deleteImage, deleteSlip, isImageBytes, maxSlipBytes, putSlip, readImageUpload as readImage, thumbKeyFor } from "../services/storage.ts";
 import { sha256Hex } from "../lib/slip-qr.ts";
 import { seal } from "../lib/vault.ts";
 import { findReferrer } from "../services/referral.ts";
@@ -196,8 +196,9 @@ shop.post("/image", async (c) => {
   if ("error" in img) return c.json(img, 400);
   const key = `images/shop/${s.id}/${img.hash.slice(0, 24)}.${img.type.split("/")[1]}`;
   await putSlip(c.env, key, img.buf, img.type);
+  if (img.thumb) await putSlip(c.env, thumbKeyFor(key, img.thumb.type), img.thumb.buf, img.thumb.type);
   await c.env.DB.prepare("UPDATE shops SET image_key = ? WHERE id = ?").bind(key, s.id).run();
-  if (s.image_key && s.image_key !== key) await deleteSlip(c.env, s.image_key); // รูปเก่าไม่มีใครใช้แล้ว
+  if (s.image_key && s.image_key !== key) await deleteImage(c.env, s.image_key); // รูปเก่าไม่มีใครใช้แล้ว
   return c.json({ image_url: `/api/img/${key}` });
 });
 
@@ -212,6 +213,7 @@ shop.post("/menu/items/:id/image", async (c) => {
     .first<{ image_key: string | null }>();
   if (!old) return c.json({ error: "ไม่พบเมนู" }, 404);
   await putSlip(c.env, key, img.buf, img.type);
+  if (img.thumb) await putSlip(c.env, thumbKeyFor(key, img.thumb.type), img.thumb.buf, img.thumb.type);
   await c.env.DB.prepare("UPDATE menu_items SET image_key = ? WHERE id = ? AND shop_id = ?").bind(key, c.req.param("id"), s.id).run();
   await deleteOldMenuImage(c.env, old.image_key, key);
   return c.json({ image_url: `/api/img/${key}` });
@@ -221,7 +223,7 @@ shop.post("/menu/items/:id/image", async (c) => {
 async function deleteOldMenuImage(env: Env, oldKey: string | null, newKey: string) {
   if (!oldKey || oldKey === newKey) return;
   const used = await env.DB.prepare("SELECT 1 FROM menu_items WHERE image_key = ? LIMIT 1").bind(oldKey).first();
-  if (!used) await deleteSlip(env, oldKey);
+  if (!used) await deleteImage(env, oldKey);
 }
 
 // ---------- เมนู ----------
