@@ -16,6 +16,7 @@ import { FavButton } from "@/features/customer/components/FavButton.tsx";
 import { OrderAgain } from "@/features/customer/components/OrderAgain.tsx";
 import { BellIcon, EmptyState, SkeletonList, replay, stagger, usePrevious } from "@/lib/motion.tsx";
 import WelcomePage, { welcomeSeen } from "./WelcomePage.tsx";
+import { thumbUrl } from "@/lib/thumb.ts";
 
 type ShopSummary = {
   id: string;
@@ -281,7 +282,7 @@ export default function HomePage() {
               {popular.map((s) => (
                 <Link key={s.id} href={`/s/${s.id}`} className="popular-card">
                   <span className="popular-img" aria-hidden="true">
-                    {s.image_url ? <img src={s.image_url} alt="" loading="lazy" /> : s.name.slice(0, 1)}
+                    {s.image_url ? <img src={thumbUrl(s.image_url)!} alt="" loading="lazy" /> : s.name.slice(0, 1)}
                   </span>
                   <strong>{s.name}</strong>
                   <span className="small muted">
@@ -321,7 +322,7 @@ export default function HomePage() {
             <div key={s.id} className="shop-card-wrap an-up" style={stagger(i)}>
               <Link href={`/s/${s.id}`} className={`shop-card${s.is_open ? "" : " closed"}`} onClick={() => s.sponsored && trackAdClick(s.id)}>
                 <div className="thumb" aria-hidden="true">
-                  {s.image_url ? <img src={s.image_url} alt="" loading="lazy" /> : s.name.slice(0, 1)}
+                  {s.image_url ? <img src={thumbUrl(s.image_url)!} alt="" loading="lazy" /> : s.name.slice(0, 1)}
                   {!s.is_open && <span className="thumb-closed">{t("ปิดอยู่")}</span>}
                 </div>
                 <div className="stack" style={{ gap: 4, minWidth: 0 }}>
@@ -388,7 +389,7 @@ function MenuResults({ q }: { q: string }) {
       <div className="scroll-x" style={{ display: "flex", gap: 10, paddingBottom: 4 }}>
         {sorted.slice(0, 20).map((h) => (
           <Link key={h.id} href={`/s/${h.shop_id}#item-${h.id}`} className="menu-hit" style={{ opacity: h.shop_open && h.available ? 1 : 0.55 }}>
-            <div className="menu-hit-img">{h.image_url ? <img src={h.image_url} alt="" loading="lazy" /> : h.name.slice(0, 1)}</div>
+            <div className="menu-hit-img">{h.image_url ? <img src={thumbUrl(h.image_url)!} alt="" loading="lazy" /> : h.name.slice(0, 1)}</div>
             <strong className="small" style={{ color: "var(--ink)" }}>
               {h.name}
             </strong>

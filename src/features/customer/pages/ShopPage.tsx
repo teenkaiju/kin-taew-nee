@@ -20,6 +20,7 @@ import { flyDot, replay, usePrevious } from "@/lib/motion.tsx";
 import { PromoCards, cartLines, type Deal, type PublicPromo } from "@/features/customer/promo-view.tsx";
 import { getTable, scanTable } from "@/lib/table.ts";
 import { tableFromSearch } from "@shared/table.ts";
+import { thumbUrl } from "@/lib/thumb.ts";
 
 export type MenuItem = {
   id: string;
@@ -277,7 +278,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
             <div key={it.id} id={`item-${it.id}`} className="list-row">
               {it.image_url && (
                 <div className="item-img" style={{ opacity: it.available ? 1 : 0.5 }}>
-                  <img src={it.image_url} alt="" loading="lazy" />
+                  <img src={thumbUrl(it.image_url)!} alt="" loading="lazy" />
                 </div>
               )}
               <div className="stack spacer" style={{ gap: 2, minWidth: 0 }}>

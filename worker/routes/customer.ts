@@ -11,7 +11,7 @@ import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
 import { bkkDate, slipCheck, slipDate, slipDateMatches } from "../../shared/slip.ts";
 import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
 import { seal, unseal } from "../lib/vault.ts";
-import { getSlip, isImageBytes, maxSlipBytes, putSlip } from "../services/storage.ts";
+import { getSlip, isImageBytes, maxSlipBytes, putSlip, thumbKeys } from "../services/storage.ts";
 import { priceSelection } from "../lib/menu-options.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { sponsoredShopIds } from "../services/ads.ts";
@@ -122,11 +122,18 @@ async function openSlots(env: AppEnv["Bindings"], raw: Shop, t: number) {
 customer.get("/img/*", async (c) => {
   const key = c.req.path.replace(/^\/api\/img\//, "");
   if (!/^images\/[a-z0-9/_-]+\.(jpeg|png|webp|svg)$/i.test(key)) return c.text("not found", 404);
-  const obj = await getSlip(c.env, key);
+  // ?s=sm = รูปเล็กสำหรับการ์ด · รูปเก่าที่ยังไม่มีรูปเล็กใช้รูปเต็มแทน (แคชสั้น)
+  let obj = null;
+  let thumbMissing = false;
+  if (c.req.query("s") === "sm") {
+    for (const k of thumbKeys(key)) if ((obj = await getSlip(c.env, k))) break;
+    thumbMissing = !obj;
+  }
+  obj ??= await getSlip(c.env, key);
   if (!obj) return c.text("not found", 404);
   return c.body(obj.body, 200, {
     "Content-Type": obj.contentType,
-    "Cache-Control": "public, max-age=31536000, immutable",
+    "Cache-Control": thumbMissing ? "public, max-age=86400" : "public, max-age=31536000, immutable",
     // ภาพประกอบ SVG ของระบบ: ห้ามรันสคริปต์ถ้ามีคนเปิดไฟล์ตรง ๆ
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
     "X-Content-Type-Options": "nosniff",

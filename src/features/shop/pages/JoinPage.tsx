@@ -5,6 +5,7 @@ import { useSession } from "@/app/session.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
 import { t } from "@/lib/i18n.ts";
 import { BackIcon, CheckIcon, XCircleIcon, XIcon } from "@/features/shop/icons.tsx";
+import { thumbUrl } from "@/lib/thumb.ts";
 
 export const ROLE_LABEL = { owner: "เจ้าของ", front: "หน้าร้าน/ครัว", delivery: "พนักงานส่ง" } as const;
 export const ROLE_CAN: Record<"front" | "delivery", string[]> = {
@@ -143,7 +144,7 @@ export default function JoinPage({ onJoined }: { onJoined: () => void }) {
             <div className="shop-join-card">
               <div className="row" style={{ gap: 12 }}>
                 {preview.shop.image_url ? (
-                  <img src={preview.shop.image_url} alt="" width={52} height={52} className="thumb" />
+                  <img src={thumbUrl(preview.shop.image_url)!} alt="" width={52} height={52} className="thumb" />
                 ) : (
                   <span className="thumb ph">{t("รูปร้าน")}</span>
                 )}

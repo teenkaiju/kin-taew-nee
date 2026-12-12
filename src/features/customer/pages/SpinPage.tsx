@@ -14,6 +14,7 @@ import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { EmptyState, reducedMotion } from "@/lib/motion.tsx";
 import { queueText } from "@/lib/queue-text.ts";
 import { SPIN_BUDGETS, SPIN_CARDS, isShake, pickSlots, spinMenus, spinShops, type SpinMethod } from "@shared/spin.ts";
+import { thumbUrl } from "@/lib/thumb.ts";
 
 type Shop = {
   id: string;
@@ -278,7 +279,7 @@ export default function SpinPage() {
             <span className="spin-result-kicker">{t("การ์ดของคุณคือร้านนี้")}</span>
             <div className="spin-result-row">
               <div className="thumb" aria-hidden="true">
-                {shop.image_url ? <img src={shop.image_url} alt="" /> : shop.name.slice(0, 1)}
+                {shop.image_url ? <img src={thumbUrl(shop.image_url)!} alt="" /> : shop.name.slice(0, 1)}
               </div>
               <div className="stack" style={{ gap: 4, minWidth: 0 }}>
                 <strong className="spin-result-name">{shop.name}</strong>
@@ -303,7 +304,7 @@ export default function SpinPage() {
             <span className="spin-result-kicker">{t("การ์ดของคุณคือเมนูนี้")}</span>
             <div className="spin-result-row">
               <div className="thumb" aria-hidden="true">
-                {menu.image_url ? <img src={menu.image_url} alt="" /> : menu.name.slice(0, 1)}
+                {menu.image_url ? <img src={thumbUrl(menu.image_url)!} alt="" /> : menu.name.slice(0, 1)}
               </div>
               <div className="stack" style={{ gap: 4, minWidth: 0 }}>
                 <strong className="spin-result-name">{menu.name}</strong>
