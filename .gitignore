@@ -5,6 +5,8 @@ dist
 *.log
 .DS_Store
 coverage
+# ไฟล์กู้คืนจากไฟล์สำรอง (มีข้อมูลจริง)
+restore-*.sql
 
 # Xcode (แอป iOS ในโฟลเดอร์ ios/)
 xcuserdata/

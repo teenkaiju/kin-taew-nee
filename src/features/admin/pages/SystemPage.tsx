@@ -6,6 +6,7 @@ import { toast } from "@/lib/motion.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { MAINT_DURATIONS, MAINT_NOTE_MAX, type Maintenance } from "@shared/maintenance.ts";
 import { FUNNEL_DAYS, pass } from "@shared/funnel.ts";
+import { BACKUP_KEEP_DAYS } from "@shared/backup.ts";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
 import { ask } from "../components/Ask.tsx";
 
@@ -132,6 +133,7 @@ export default function SystemPage() {
         </section>
       )}
       <Funnel />
+      <Backups />
     </div>
   );
 }
@@ -206,6 +208,77 @@ function Funnel() {
           </div>
           <span className="adm-help">{t("เปิดดูร้านและใส่ตะกร้านับเครื่องละครั้งต่อวัน ไม่ระบุตัวตน · สั่งออเดอร์และส่งสลิปนับจากออเดอร์จริง ไม่รวมร้านทดลอง · จ่ายที่ร้านไม่มีสลิป")}</span>
         </>
+      )}
+    </section>
+  );
+}
+
+type BackupRun = {
+  day: string;
+  status: "running" | "done" | "failed";
+  rows: number;
+  bytes: number;
+  started_at: number;
+  finished_at: number | null;
+  error: string | null;
+};
+const BACKUP_STATUS = { done: ["badge ok", "สำเร็จ"], running: ["badge warn", "กำลังสำรอง"], failed: ["badge bad", "ไม่สำเร็จ"] } as const;
+const size = (b: number) => (b < 1024 * 1024 ? t("{0} KB", { 0: Math.max(1, Math.round(b / 1024)) }) : t("{0} MB", { 0: (b / 1024 / 1024).toFixed(1) }));
+
+/** สำรองข้อมูลทุกคืน: สถานะแต่ละวัน (ไฟล์อยู่ใน R2 แยกจากรูป) */
+function Backups() {
+  const [data, setData] = useState<{ enabled: boolean; runs: BackupRun[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ enabled: boolean; runs: BackupRun[] }>("/admin/backups")
+      .then(setData)
+      .catch((e) => setError(e.message));
+  }, []);
+  const day = (s: string) => new Date(`${s}T00:00:00`).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" });
+
+  return (
+    <section className="adm-card" aria-labelledby="backup-h">
+      <div className="adm-card-head">
+        <h2 id="backup-h">{t("สำรองข้อมูลทุกคืน")}</h2>
+      </div>
+      <ErrorBox message={error} />
+      {!data ? (
+        !error && <Loading />
+      ) : !data.enabled ? (
+        <Note>{t("ยังไม่ได้ผูกที่เก็บไฟล์สำรอง ระบบจึงยังไม่สำรองข้อมูล")}</Note>
+      ) : data.runs.length === 0 ? (
+        <span className="small muted">{t("ยังไม่มีไฟล์สำรอง ระบบจะเริ่มสำรองครั้งแรกหลังตี 3")}</span>
+      ) : (
+        <div className="adm-tbl-wrap">
+          <table className="adm-tbl soft">
+            <thead>
+              <tr>
+                <th>{t("วัน")}</th>
+                <th>{t("สถานะ")}</th>
+                <th className="r">{t("แถว")}</th>
+                <th className="r">{t("ขนาด")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.runs.map((r) => (
+                <tr key={r.day}>
+                  <td>{day(r.day)}</td>
+                  <td>
+                    <span className={BACKUP_STATUS[r.status][0]}>{t(BACKUP_STATUS[r.status][1])}</span>
+                    {r.error && <span className="small muted"> {r.error}</span>}
+                  </td>
+                  <td className="r">{r.rows.toLocaleString(locale())}</td>
+                  <td className="r">{size(r.bytes)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {data?.enabled && (
+        <span className="adm-help">
+          {t("สำรองหลังตี 3 ทุกคืน เก็บไว้ {0} วัน แยกที่เก็บจากรูป · ไม่รวมข้อมูลการเข้าระบบ หลังกู้คืนทุกคนต้องเข้าระบบใหม่ · วิธีกู้คืนอยู่ใน docs/RUNBOOK.md", { 0: BACKUP_KEEP_DAYS })}
+        </span>
       )}
     </section>
   );
