@@ -2404,4 +2404,14 @@ export const EN: Record<string, string> = {
   "อีก 5 นาทีถึง": "Arriving in 5 minutes",
   ขอไม่ใส่ผัก: "No vegetables, please",
   ขอช้อนส้อม: "Cutlery, please",
+  สำรองข้อมูลทุกคืน: "Nightly backup",
+  "ยังไม่ได้ผูกที่เก็บไฟล์สำรอง ระบบจึงยังไม่สำรองข้อมูล": "No backup storage is connected, so backups are not running yet",
+  "ยังไม่มีไฟล์สำรอง ระบบจะเริ่มสำรองครั้งแรกหลังตี 3": "No backups yet. The first one starts after 3 AM",
+  แถว: "Rows",
+  "สำรองหลังตี 3 ทุกคืน เก็บไว้ {0} วัน แยกที่เก็บจากรูป · ไม่รวมข้อมูลการเข้าระบบ หลังกู้คืนทุกคนต้องเข้าระบบใหม่ · วิธีกู้คืนอยู่ใน docs/RUNBOOK.md":
+    "Runs after 3 AM every night and keeps {0} days, stored apart from images · Sign-in data is left out, so everyone signs in again after a restore · Restore steps are in docs/RUNBOOK.md",
+  กำลังสำรอง: "Backing up",
+  ไม่สำเร็จ: "Failed",
+  "{0} KB": "{0} KB",
+  "{0} MB": "{0} MB",
 };

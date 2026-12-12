@@ -1,5 +1,6 @@
 export type Env = {
   DB: D1Database;
+  BACKUPS?: R2Bucket; // R2 kin-taew-nee-backups สำรองข้อมูลทุกคืน (ไม่มี = ไม่สำรอง)
   SLIPS?: R2Bucket; // R2 kin-taew-nee-slips (ไม่มี = เก็บใน D1 ตาราง slip_blobs เช่นตอนทดสอบ)
   ASSETS: Fetcher;
   APP_URL: string;

@@ -44,6 +44,7 @@ import { oldPathRedirect } from "../shared/sites.ts";
 import type { Env } from "./types.ts";
 import { refreshAutoQueueMinutes, remindStaleSlips } from "./services/queue.ts";
 import { moveBlobsToR2 } from "./services/storage.ts";
+import { runBackup } from "./services/backup.ts";
 
 /** cron ทุก 5 นาที (ต้องตรงกับ wrangler.jsonc) */
 const QUEUE_CRON = "*/5 * * * *";
@@ -194,7 +195,7 @@ export default {
   },
   /**
    * cron (ดู wrangler.jsonc)
-   * - ทุก 5 นาที: เตือนร้านที่สลิปค้างตรวจ + คำนวณนาทีต่อออเดอร์อัตโนมัติ + ส่งประกาศที่ตั้งเวลา/Push ประกาศที่ค้าง + จ่าย Token ชวนร้าน
+   * - ทุก 5 นาที: เตือนร้านที่สลิปค้างตรวจ + คำนวณนาทีต่อออเดอร์อัตโนมัติ + ส่งประกาศที่ตั้งเวลา/Push ประกาศที่ค้าง + จ่าย Token ชวนร้าน + สำรองข้อมูล (หลังตี 3)
    * - รายวัน: ออกบิลค่าแพลตฟอร์ม + เก็บเงินบิลค้าง + ลบแชท/แจ้งเตือนเก่า
    */
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
@@ -205,6 +206,7 @@ export default {
       ctx.waitUntil(runBroadcasts(env, t).then((r) => console.log("broadcasts", JSON.stringify(r))));
       ctx.waitUntil(runReferrals(env, t).then((r) => console.log("referrals", JSON.stringify(r))));
       ctx.waitUntil(moveBlobsToR2(env).then((r) => console.log("move-to-r2", JSON.stringify(r))));
+      ctx.waitUntil(runBackup(env, t).then((r) => console.log("backup", JSON.stringify(r))));
       return;
     }
     ctx.waitUntil(runDailyBilling(env).then((r) => console.log("billing", JSON.stringify(r))));
