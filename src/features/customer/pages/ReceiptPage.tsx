@@ -47,6 +47,7 @@ export default function ReceiptPage({ orderId }: { orderId: string }) {
   if (error) return <ErrorBox message={error} />;
   if (!d) return <Loading />;
   const o = d.order;
+  const shop = d.shop;
   if (!hasReceipt(o))
     return (
       <div className="phone">
@@ -114,8 +115,8 @@ export default function ReceiptPage({ orderId }: { orderId: string }) {
       g.stroke();
       y += 6;
     };
-    center(d.shop.name, 18, true);
-    center(`${t("ใบเสร็จ")} #${o.code}${d.shop.phone ? ` · ${d.shop.phone}` : ""}`, 12);
+    center(shop.name, 18, true);
+    center(`${t("ใบเสร็จ")} #${o.code}${shop.phone ? ` · ${shop.phone}` : ""}`, 12);
     rule();
     for (const [a, b] of lines) both(a, b);
     rule();
