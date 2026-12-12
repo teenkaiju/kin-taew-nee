@@ -35,9 +35,9 @@ push เข้า `main` แล้ว Cloudflare Workers Builds จะ build + a
 ## ตั้งค่า
 | ชื่อ | ที่ไหน | ใช้ทำอะไร |
 |---|---|---|
-| `ADMIN_EMAILS` | vars | อีเมลแอดมิน (คั่นด้วย ,) |
+| `ADMIN_EMAILS` | secret | อีเมลแอดมินหลัก (คั่นด้วย ,) · เป็น secret เพราะ repo เป็นสาธารณะ |
 | `DEV_LOGIN` | vars | `true` = เปิดเข้าสู่ระบบแบบทดสอบ ปิดก่อนใช้งานจริง |
-| `DEV_LOGIN_CODE` | secret | รหัสที่ต้องกรอกตอนเข้าสู่ระบบแบบทดสอบ |
+| `DEV_LOGIN_CODE` | secret | รหัสที่ต้องกรอกตอนเข้าสู่ระบบแบบทดสอบ (ตอนนี้ไม่ได้ตั้ง เพราะปิด DEV_LOGIN แล้ว) |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | secret | Google login (redirect: `<APP_URL>/api/auth/google/callback`) |
 | `SLIPS` | r2 binding | เก็บรูปสลิป (ถ้าไม่มี จะเก็บใน D1 ตาราง `slip_blobs`) |
 

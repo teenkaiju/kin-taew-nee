@@ -30,7 +30,7 @@
   ],
   "vars": {
     "APP_URL": "https://kin-taew-nee.kintaewnee.workers.dev",
-    "ADMIN_EMAILS": "teenkaiju21@gmail.com,teenkaiju@gmail.com,numpetzaa2499@gmail.com",
+    // ADMIN_EMAILS (อีเมลแอดมินหลัก) เป็น secret ไม่อยู่ในไฟล์นี้ เพราะ repo เป็นสาธารณะ · ตั้งด้วย npx wrangler secret put ADMIN_EMAILS
     "DEV_LOGIN": "false",
     // ปุ่ม "เข้าใช้แบบทดลอง" (ลูกค้าทดลอง/ร้านทดลอง แยกจากข้อมูลจริง) · ปิดด้วย "false" แล้ว deploy
     "DEMO_LOGIN": "false",

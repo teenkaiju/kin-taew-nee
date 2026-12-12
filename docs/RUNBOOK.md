@@ -47,7 +47,7 @@
      `https://kin-taew-nee-admin.kintaewnee.workers.dev/api/auth/google/callback`
 2. ใส่ secret: `npx wrangler secret put GOOGLE_CLIENT_ID` และ `GOOGLE_CLIENT_SECRET`
 3. ทดสอบล็อกอิน Google ได้แล้ว → แก้ `wrangler.jsonc` ให้ `"DEV_LOGIN": "false"` → PR → merge
-4. พอใส่ Google ครบ แอดมินต้องเข้าด้วย Google เท่านั้นอัตโนมัติ (แอดมินที่เข้าด้วยรหัสทดสอบจะถูกให้เข้าใหม่ด้วย Google) · แอดมินหลักอยู่ที่ `ADMIN_EMAILS` (ถอดจากหน้าเว็บไม่ได้) · เพิ่ม/ถอดแอดมินคนอื่นในเว็บแอดมิน หน้า "สิทธิ์แอดมิน" (ตาราง `admin_grants`)
+4. พอใส่ Google ครบ แอดมินต้องเข้าด้วย Google เท่านั้นอัตโนมัติ (แอดมินที่เข้าด้วยรหัสทดสอบจะถูกให้เข้าใหม่ด้วย Google) · แอดมินหลักอยู่ที่ secret `ADMIN_EMAILS` ของ Worker kin-taew-nee (ถอดจากหน้าเว็บไม่ได้ · แก้ด้วย `npx wrangler secret put ADMIN_EMAILS`) · เพิ่ม/ถอดแอดมินคนอื่นในเว็บแอดมิน หน้า "สิทธิ์แอดมิน" (ตาราง `admin_grants`)
 
 ## ปิด/เปิดโหมดทดลอง ("เข้าใช้แบบทดลอง")
 - ช่วงทดสอบ: อีเมล `1234` รหัสผ่าน `1234` เข้าได้ทั้งเว็บลูกค้า เว็บร้านค้า และเว็บแอดมิน (แอดมินทดลองเห็นเฉพาะข้อมูลชุดทดลอง ดูได้อย่างเดียว)

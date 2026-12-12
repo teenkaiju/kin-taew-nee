@@ -47,7 +47,7 @@ export function PayShopSettings({ shop, onSaved }: { shop: MyShop; onSaved: (s: 
     setBusy(true);
     setError(null);
     try {
-      await upload("/shop/payshop-qr", await compressImage(file, 1200));
+      await upload("/shop/payshop-qr", await compressImage(file, 1000, { quality: 0.92, name: "qr" }));
       onSaved({ ...shop, payshop_has_qr: true });
       setQrVer((v) => v + 1);
     } catch (e: any) {

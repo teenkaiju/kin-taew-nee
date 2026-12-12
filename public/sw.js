@@ -16,13 +16,40 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("ktn-shell-") && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(
+          keys.filter((k) => (k.startsWith("ktn-shell-") && k !== CACHE) || (k.startsWith("ktn-img-") && k !== IMG_CACHE)).map((k) => caches.delete(k))
+        )
+      )
       .then(() => self.clients.claim())
   );
 });
 
+// รูปร้าน/เมนู/แบนเนอร์ (/api/img/images/...) ชื่อไฟล์เป็น hash ไม่เคยเปลี่ยนเนื้อหา → เก็บในเครื่อง ใช้ซ้ำไม่ต้องโหลดใหม่
+// เก็บไม่เกิน IMG_MAX รูป (ลบรูปเก่าสุดก่อน) · สลิปและไฟล์ส่วนตัวไม่เข้าแคช
+const IMG_CACHE = "ktn-img-v1";
+const IMG_MAX = 300;
+
+async function cachedImage(req) {
+  const cache = await caches.open(IMG_CACHE);
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok && res.type === "basic") {
+    await cache.put(req, res.clone());
+    const keys = await cache.keys();
+    if (keys.length > IMG_MAX) await Promise.all(keys.slice(0, keys.length - IMG_MAX).map((k) => cache.delete(k)));
+  }
+  return res;
+}
+
 // เปิดหน้าเว็บไม่ได้เพราะออฟไลน์ → แสดงหน้าออฟไลน์ (API และไฟล์อื่นปล่อยผ่านตามปกติ)
 self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method === "GET" && url.origin === self.location.origin && url.pathname.startsWith("/api/img/images/")) {
+    e.respondWith(cachedImage(e.request).catch(() => fetch(e.request)));
+    return;
+  }
   if (e.request.mode !== "navigate") return;
   e.respondWith(fetch(e.request).catch(() => caches.match(OFFLINE)));
 });

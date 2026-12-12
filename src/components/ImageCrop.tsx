@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { t } from "@/lib/i18n.ts";
+import { encodeCanvas } from "@/lib/image.ts";
 
 /** ขนาดรูปที่แอปใช้จริง (กรอบครอปล็อกสัดส่วนตามนี้) */
 export const IMAGE_SPECS = {
@@ -51,7 +52,7 @@ export function ImageTips({ kind }: { kind: ImageKind }) {
 
 /**
  * หน้าต่างปรับรูปให้พอดีกรอบ: ลากเพื่อเลื่อน · ซูมด้วยแถบเลื่อน/ลูกกลิ้ง/2 นิ้ว
- * ได้ไฟล์ JPEG ขนาดตามที่แอปใช้จริง
+ * ได้ไฟล์ WebP ขนาดตามที่แอปใช้จริง (เบราว์เซอร์ที่บีบ WebP ไม่ได้ใช้ตัวแปลงในแอป · ไม่ได้จริง ๆ เป็น JPEG)
  */
 export function ImageCropDialog({ file, kind, onCancel, onDone }: { file: File; kind: ImageKind; onCancel: () => void; onDone: (f: File) => void }) {
   const spec = IMAGE_SPECS[kind];
@@ -134,9 +135,9 @@ export function ImageCropDialog({ file, kind, onCancel, onDone }: { file: File; 
     const ctx = canvas.getContext("2d")!;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(img, sx, sy, srcPerFrame, img.height / imgH, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.86));
+    const out = await encodeCanvas(canvas, 0.82, kind).catch(() => null);
     setBusy(false);
-    if (blob) onDone(new File([blob], `${kind}.jpg`, { type: "image/jpeg" }));
+    if (out) onDone(out);
   }
 
   return (
