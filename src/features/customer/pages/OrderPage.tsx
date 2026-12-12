@@ -18,6 +18,7 @@ import { toast, usePrevious } from "@/lib/motion.tsx";
 import type { ReactNode } from "react";
 import { Icon, Note, PageHead } from "@/features/customer/components/kit.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
+import { hasReceipt } from "@/features/customer/pages/ReceiptPage.tsx";
 
 /** สลิปค้างตรวจนานเท่านี้ (นาที) แสดงทางเลือกให้ลูกค้า */
 const SLIP_SLOW_MIN = 15;
@@ -51,7 +52,7 @@ type OrderData = {
     created_at: number;
     paid_at: number | null;
     pickup_at?: number | null;
-    slip_check?: { auto_passed?: boolean } | null;
+    slip_check?: { auto_passed?: boolean; amount_read?: number | null; amount_match?: boolean | null } | null;
   };
   queue: { no: number; ahead: number; wait_min: number; calling: number | null; slip_wait_min?: number | null } | null;
   items: {
@@ -188,6 +189,11 @@ export default function OrderPage({ orderId }: { orderId: string }) {
           <span>{t("รวม")}</span>
           <span>{baht(order.total)}</span>
         </div>
+        {hasReceipt(order) && (
+          <Link href={`/o/${order.id}/receipt`} className="small" style={{ alignSelf: "flex-end" }}>
+            {t("ดูใบเสร็จ")}
+          </Link>
+        )}
       </div>
       {order.method === "dinein" && (data.rounds?.length ?? 0) > 0 && <TableRounds data={data} />}
       <DisputeConsent orderId={order.id} />
@@ -548,6 +554,17 @@ function StatusBlock({
           <Link href={`/o/${order.id}/cancel`} className="btn sm" style={{ alignSelf: "flex-start" }}>
             {t("ยกเลิกและขอเงินคืน")}
           </Link>
+        </div>
+      )}
+      {order.status === "slip_review" && order.slip_check?.amount_match === false && order.slip_check.amount_read != null && (
+        <div className="slip-slow" role="status">
+          <strong>{t("ยอดในสลิปไม่ตรงกับยอดออเดอร์")}</strong>
+          <span className="small">
+            {t("สลิป {0} · ต้องจ่าย {1} ร้านจะเช็กแอปธนาคารแล้วตอบภายในไม่กี่นาที ถ้าโอนไม่ครบ โอนส่วนที่ขาดแล้วส่งรูปสลิปในแชทด้านล่าง", {
+              0: baht(order.slip_check.amount_read),
+              1: baht(order.total),
+            })}
+          </span>
         </div>
       )}
       {paidNow && (

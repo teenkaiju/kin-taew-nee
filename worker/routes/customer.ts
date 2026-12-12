@@ -9,6 +9,10 @@ import { notifyShopTeam } from "../services/staff.ts";
 import { CUSTOMER_CAN_COMPLETE, countCleanOrder, loadOrderFor, loadOrderItems, orderCode, orderView, pickupCode } from "../services/orders.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
 import { bkkDate, slipCheck, slipDate, slipDateMatches } from "../../shared/slip.ts";
+import { amountMatches } from "../../shared/slip-amount.ts";
+import { listedSql, notSuspendedSql } from "../../shared/shop-hold.ts";
+import { bkkYmd, closureOn, parseClosures } from "../../shared/closures.ts";
+import { readSlipAmount } from "../services/slip-ocr.ts";
 import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
 import { seal, unseal } from "../lib/vault.ts";
 import { getSlip, isImageBytes, maxSlipBytes, putSlip } from "../services/storage.ts";
@@ -23,7 +27,7 @@ import { refreshRefund, refundForCustomer, closeRefund, loadSavedRefundAccount, 
 import { parseRefundAccount, type RefundAccount } from "../lib/refund-account.ts";
 import { QUEUE_LAST, bumpQueue, orderQueue, queueCounts, shopQueueCount } from "../services/queue.ts";
 import { pickupSlots } from "../../shared/queue.ts";
-import { bkkDay } from "../lib/bkk-time.ts";
+import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
 import { applyCode, publicCodes } from "../services/discounts.ts";
 import { comboable, livePromos, publicPromos } from "../services/promos.ts";
 import { applyPromos, comboIdOf, type ComboConfig, type PromoLine } from "../../shared/promo.ts";
@@ -50,7 +54,9 @@ async function shopSummaries(env: AppEnv["Bindings"], rows: Shop[]) {
 
 customer.get("/shops", async (c) => {
   // ร้านที่ค้างค่าแพลตฟอร์มเกินกำหนดไม่แสดงในรายการ (เข้าลิงก์ร้านตรงยังได้) · ร้านทดลองไม่แสดง (คำตอบนี้แคชร่วมกันทุกคน)
-  const { results } = await c.env.DB.prepare("SELECT * FROM shops WHERE status = 'approved' AND fee_overdue = 0 AND demo_only = 0 ORDER BY name").all<Shop>();
+  const { results } = await c.env.DB.prepare(
+    `SELECT * FROM shops WHERE status = 'approved' AND fee_overdue = 0 AND demo_only = 0 AND ${listedSql()} ORDER BY name`
+  ).all<Shop>();
   return c.json({ shops: await shopSummaries(c.env, results) });
 });
 
@@ -62,7 +68,9 @@ customer.get("/demo/shops", requireUser, async (c) => {
 });
 
 customer.get("/shops/:id", async (c) => {
-  const shop = await c.env.DB.prepare("SELECT * FROM shops WHERE id = ? AND status = 'approved'").bind(c.req.param("id")).first<Shop>();
+  const shop = await c.env.DB.prepare(`SELECT * FROM shops WHERE id = ? AND status = 'approved' AND ${notSuspendedSql()}`)
+    .bind(c.req.param("id"))
+    .first<Shop>();
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
   const [cats, items, out, queueCount, live] = await Promise.all([
     c.env.DB.prepare("SELECT id, name FROM menu_categories WHERE shop_id = ? ORDER BY sort, name").bind(shop.id).all(),
@@ -96,7 +104,9 @@ customer.get("/shops/:id", async (c) => {
 
 // ช่วงนัดรับที่เลือกได้วันนี้ (ไม่แคช เพราะที่ว่างเปลี่ยนทุกออเดอร์)
 customer.get("/shops/:id/slots", async (c) => {
-  const shop = await c.env.DB.prepare("SELECT * FROM shops WHERE id = ? AND status = 'approved'").bind(c.req.param("id")).first<Shop>();
+  const shop = await c.env.DB.prepare(`SELECT * FROM shops WHERE id = ? AND status = 'approved' AND ${notSuspendedSql()}`)
+    .bind(c.req.param("id"))
+    .first<Shop>();
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
   return c.json({ slots: await openSlots(c.env, shop, now()) });
 });
@@ -105,6 +115,8 @@ customer.get("/shops/:id/slots", async (c) => {
 async function openSlots(env: AppEnv["Bindings"], raw: Shop, t: number) {
   const shop = withBusy(raw, t);
   if (!shop.accept_pickup || !(shop.slot_capacity ?? 0)) return [];
+  // วันหยุดที่ตั้งไว้: ไม่มีช่วงนัดรับ (นัดได้แค่วันนี้)
+  if (closureOn(parseClosures(shop.closures ?? null), bkkYmd(t))) return [];
   const { results } = await env.DB.prepare(
     `SELECT pickup_at, COUNT(*) AS n FROM orders
      WHERE shop_id = ? AND pickup_at >= ? AND status NOT IN ('cancelled','rejected')
@@ -154,7 +166,7 @@ type CartInput = {
 };
 
 async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput, userId: string | null) {
-  const raw = await c.env.DB.prepare("SELECT * FROM shops WHERE id = ? AND status = 'approved'").bind(input.shopId).first<Shop>();
+  const raw = await c.env.DB.prepare(`SELECT * FROM shops WHERE id = ? AND status = 'approved' AND ${notSuspendedSql()}`).bind(input.shopId).first<Shop>();
   if (!raw) return { error: "ไม่พบร้าน" } as const;
   const shop = withBusy(await openShop(c.env, raw), now());
   if (!isShopOpen(shop, now())) return { error: "ร้านปิดอยู่ตอนนี้" } as const;
@@ -457,10 +469,38 @@ customer.get("/chats", requireUser, async (c) => {
 });
 
 // สั่งอีกครั้ง (หน้าแรก): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 สูงสุด 2 ร้าน พร้อมรายการเดิมและคิวตอนนี้
+// ประวัติการจ่ายรายเดือน: ออเดอร์ที่จ่ายแล้ว (ไม่นับที่ยังไม่จ่าย) + สถานะคืนเงิน · ?month=YYYY-MM
+customer.get("/orders/history", requireUser, async (c) => {
+  const uid = c.var.user!.id;
+  const q = c.req.query("month") ?? "";
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(q) ? q : bkkMonth(now());
+  const from = monthStart(month);
+  const to = monthStart(nextMonth(month));
+  const PAID = "(o.paid_at IS NOT NULL OR o.slip_uploaded_at IS NOT NULL OR o.paid_claimed_at IS NOT NULL)";
+  const { results } = await c.env.DB.prepare(
+    `SELECT o.id, o.code, o.status, o.method, o.total, o.created_at, o.paid_at, s.name AS shop_name,
+       r.status AS refund_status, r.amount AS refund_amount
+     FROM orders o JOIN shops s ON s.id = o.shop_id LEFT JOIN refunds r ON r.order_id = o.id
+     WHERE o.customer_id = ? AND o.created_at >= ? AND o.created_at < ? AND ${PAID}
+     ORDER BY o.created_at DESC LIMIT 200`
+  )
+    .bind(uid, from, to)
+    .all<{ id: string; code: string; status: string; total: number; refund_status: string | null; refund_amount: number | null }>();
+  const { results: months } = await c.env.DB.prepare(
+    `SELECT DISTINCT strftime('%Y-%m', o.created_at + 25200, 'unixepoch') AS m FROM orders o WHERE o.customer_id = ? AND ${PAID} ORDER BY m DESC LIMIT 12`
+  )
+    .bind(uid)
+    .all<{ m: string }>();
+  // จ่ายไป = ยอดของออเดอร์ที่ไม่ได้ถูกยกเลิกก่อนร้านรับเงิน · คืนแล้ว = เรื่องคืนเงินที่ปิดแล้ว
+  const paid = results.filter((o) => !(o.status === "rejected" && !o.refund_status)).reduce((a, o) => a + o.total, 0);
+  const refunded = results.filter((o) => o.refund_status === "done").reduce((a, o) => a + (o.refund_amount ?? o.total), 0);
+  return c.json({ month, months: months.map((r) => r.m), orders: results, paid, refunded, spent: paid - refunded });
+});
+
 customer.get("/orders/again", requireUser, async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT o.id, o.shop_id, o.total, o.created_at FROM orders o JOIN shops s ON s.id = o.shop_id
-     WHERE o.customer_id = ? AND o.status = 'completed' AND s.status = 'approved' AND s.fee_overdue = 0
+     WHERE o.customer_id = ? AND o.status = 'completed' AND s.status = 'approved' AND s.fee_overdue = 0 AND ${listedSql("s")}
      ORDER BY o.created_at DESC LIMIT 20`
   )
     .bind(c.var.user!.id)
@@ -583,11 +623,17 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
 
   const late = t > order.qr_expires_at;
   const base = slipCheck(slipQr, { late, date });
-  // ผ่านครบ (อ่าน QR ได้ ธนาคารที่รู้จัก วันที่โอนตรง ไม่ซ้ำ ไม่ช้า) และลูกค้าไม่ได้ถูกตั้งธง → ติดป้าย "สลิปผ่านอัตโนมัติ"
-  // ร้านยังต้องกด "รับออเดอร์" เองถึงจะเริ่มทำ (เจ้าของตัดสิน 11 ธ.ค.) · QR ไม่มียอดเงิน — ร้านกด "ไม่พบเงินเข้า" ได้
-  const auto = base.verdict === "pass" && !c.var.user!.verify_mode;
+  // ยอดเงินบนรูปสลิป (QR ไม่มียอด จึงอ่านจากรูปด้วย Workers AI) · อ่านไม่ได้ = null
+  const amountRead = await readSlipAmount(c.env, buf, file.type);
+  const amountOk = amountMatches(amountRead, order.total);
+  // ผ่านครบ (อ่าน QR ได้ ธนาคารที่รู้จัก วันที่โอนตรง ไม่ซ้ำ ไม่ช้า ยอดตรง) และลูกค้าไม่ได้ถูกตั้งธง → ติดป้าย "สลิปผ่านอัตโนมัติ"
+  // ร้านยังต้องกด "รับออเดอร์" เองถึงจะเริ่มทำ (เจ้าของตัดสิน 11 ธ.ค.) · ยอดไม่ตรง/อ่านไม่ได้ = ร้านตรวจเอง (12 ธ.ค.)
+  const auto = base.verdict === "pass" && amountOk && !c.var.user!.verify_mode;
   const check = {
     ...base,
+    amount_read: amountRead,
+    amount_expected: order.total,
+    amount_match: amountRead == null ? null : amountOk,
     uploaded_after_qr_expiry: late,
     minutes_since_order: Math.round((t - order.created_at) / 60),
     needs_shop_confirm: true,
@@ -610,7 +656,12 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
       title: [`ออเดอร์ใหม่ #${order.code} 🔔`, `New order #${order.code} 🔔`],
       body: auto
         ? [`สลิปผ่านอัตโนมัติ ${baht[0]}฿ กดรับออเดอร์ได้เลย`, `Slip auto-passed · ${baht[1]}฿ · accept the order`]
-        : [`รอตรวจสลิป ${baht[0]}฿`, `Slip to check · ${baht[1]}฿`],
+        : amountRead != null && !amountOk
+          ? [
+              `⚠️ ยอดในสลิป ${(amountRead / 100).toLocaleString("th-TH")}฿ ไม่ตรงกับ ${baht[0]}฿ เช็กแอปธนาคารก่อน`,
+              `⚠️ Slip shows ${(amountRead / 100).toLocaleString("en-US")}฿, order is ${baht[1]}฿ · check your bank app`,
+            ]
+          : [`รอตรวจสลิป ${baht[0]}฿`, `Slip to check · ${baht[1]}฿`],
       url: "/shop",
     })
   );

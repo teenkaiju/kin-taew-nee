@@ -2,6 +2,8 @@ export type Env = {
   DB: D1Database;
   BACKUPS?: R2Bucket; // R2 kin-taew-nee-backups สำรองข้อมูลทุกคืน (ไม่มี = ไม่สำรอง)
   SLIPS?: R2Bucket; // R2 kin-taew-nee-slips (ไม่มี = เก็บใน D1 ตาราง slip_blobs เช่นตอนทดสอบ)
+  /** Workers AI: อ่านยอดเงินบนสลิป (ไม่มี = ไม่รู้ยอด สลิปไม่ผ่านอัตโนมัติ ร้านตรวจเอง) */
+  AI?: Ai;
   ASSETS: Fetcher;
   APP_URL: string;
   ADMIN_EMAILS: string;
@@ -89,6 +91,13 @@ export type Shop = {
   fee_overdue: number;
   hours?: string | null;
   closed_until?: number;
+  /** วันหยุดที่ตั้งไว้ JSON [{from,to,note}] (shared/closures.ts) */
+  closures?: string | null;
+  /** แอดมินซ่อน/ระงับ (shared/shop-hold.ts) */
+  admin_hold?: "hidden" | "suspended" | null;
+  admin_hold_until?: number | null;
+  admin_hold_reason?: string | null;
+  admin_hold_at?: number | null;
   rating_sum?: number;
   rating_count?: number;
   image_key?: string | null;

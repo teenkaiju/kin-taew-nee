@@ -13,12 +13,15 @@ export type ShopAskOptions = {
   cancel?: string;
   danger?: boolean;
   reason?: { label: string; value?: string; placeholder?: string; required?: boolean; presets?: string[] };
+  /** ติ๊กเลือกหลายข้อ (เช่น เมนูที่หมด) · showWhen = แสดงเฉพาะเมื่อเหตุผลตรงกับค่านี้ */
+  picks?: { label: string; items: { id: string; label: string }[]; showWhen?: string };
 };
 
-type Pending = ShopAskOptions & { resolve: (r: { reason: string } | null) => void };
+export type ShopAskResult = { reason: string; picked: string[] };
+type Pending = ShopAskOptions & { resolve: (r: ShopAskResult | null) => void };
 let setPending: ((p: Pending | null) => void) | null = null;
 
-export function shopAsk(opts: ShopAskOptions): Promise<{ reason: string } | null> {
+export function shopAsk(opts: ShopAskOptions): Promise<ShopAskResult | null> {
   return new Promise((resolve) => {
     if (!setPending) return resolve(null);
     setPending({ ...opts, resolve });
@@ -29,6 +32,7 @@ export function shopAsk(opts: ShopAskOptions): Promise<{ reason: string } | null
 export function ShopAskHost() {
   const [p, setP] = useState<Pending | null>(null);
   const [reason, setReason] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
   const box = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLElement | null>(null);
 
@@ -36,6 +40,7 @@ export function ShopAskHost() {
     setPending = (next) => {
       back.current = document.activeElement as HTMLElement | null;
       setReason(next?.reason?.value ?? "");
+      setPicked([]);
       setP(next);
     };
     return () => {
@@ -50,7 +55,8 @@ export function ShopAskHost() {
 
   if (!p) return null;
   const blocked = !!p.reason?.required && !reason.trim();
-  const close = (r: { reason: string } | null) => {
+  const showPicks = !!p.picks?.items.length && (!p.picks.showWhen || reason.trim() === p.picks.showWhen);
+  const close = (r: ShopAskResult | null) => {
     p.resolve(r);
     setP(null);
     back.current?.focus?.();
@@ -67,7 +73,7 @@ export function ShopAskHost() {
         onKeyDown={(e) => {
           if (e.key === "Escape") close(null);
           if (e.key !== "Tab") return;
-          const els = [...(box.current?.querySelectorAll<HTMLElement>("button, textarea") ?? [])];
+          const els = [...(box.current?.querySelectorAll<HTMLElement>("button, textarea, input") ?? [])];
           if (!els.length) return;
           const [a, z] = [els[0], els[els.length - 1]];
           if (e.shiftKey && document.activeElement === a) (e.preventDefault(), z.focus());
@@ -91,11 +97,26 @@ export function ShopAskHost() {
             <textarea id="sv2-ask-r" rows={2} value={reason} placeholder={p.reason.placeholder} onChange={(e) => setReason(e.target.value)} />
           </div>
         )}
+        {showPicks && p.picks && (
+          <fieldset className="sv2-ask-field sv2-ask-picks">
+            <legend>{p.picks.label}</legend>
+            {p.picks.items.map((it) => (
+              <label key={it.id} className="sv2-ask-pick">
+                <input
+                  type="checkbox"
+                  checked={picked.includes(it.id)}
+                  onChange={(e) => setPicked((cur) => (e.target.checked ? [...cur, it.id] : cur.filter((x) => x !== it.id)))}
+                />
+                <span>{it.label}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
         <div className="sv2-ask-actions">
           <button
             className={`sv2-btn ${p.danger ? "danger-solid" : "primary"} sv2-ask-ok`}
             aria-disabled={blocked || undefined}
-            onClick={() => !blocked && close({ reason: reason.trim() })}
+            onClick={() => !blocked && close({ reason: reason.trim(), picked: showPicks ? picked : [] })}
           >
             {p.ok}
           </button>

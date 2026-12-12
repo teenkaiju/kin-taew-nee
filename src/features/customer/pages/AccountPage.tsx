@@ -85,6 +85,12 @@ export default function AccountPage() {
             <span>{t("ออเดอร์ของฉัน")}</span>
             <Icon name="chevron" size={18} />
           </Link>
+          {!me.user.is_demo && (
+            <Link href="/account/payments" className="list-row" style={{ color: "var(--ink)" }}>
+              <span>{t("ประวัติการจ่าย")}</span>
+              <Icon name="chevron" size={18} />
+            </Link>
+          )}
           {me.staff ? (
             <Link href="/shop" className="list-row" style={{ color: "var(--ink)" }}>
               <span>{t("ร้านที่ทำงาน · {0}", { 0: me.staff.name })}</span>
@@ -141,6 +147,14 @@ export default function AccountPage() {
             <Icon name="chevron" size={18} />
           </Link>
         </div>
+        {!me.user.is_demo && (
+          <div className="line-card list-card">
+            <Link href="/account/delete" className="list-row" style={{ color: "var(--bad)" }}>
+              <span>{t("ลบบัญชี")}</span>
+              <Icon name="chevron" size={18} />
+            </Link>
+          </div>
+        )}
         <button className="btn logout-btn" onClick={askLogout}>
           {me.user.is_demo ? t("ออกจากโหมดทดลอง") : t("ออกจากระบบ")}
         </button>

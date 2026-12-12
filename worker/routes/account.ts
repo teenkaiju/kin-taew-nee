@@ -56,6 +56,12 @@ account.delete("/refund-account", async (c) => {
   return c.json({ ok: true });
 });
 
+// เช็กก่อนลบบัญชี: ลบได้ไหม (หน้า "ลบบัญชี" ใช้แสดงเงื่อนไขก่อนให้กดยืนยัน)
+account.get("/delete-check", async (c) => {
+  const block = await accountDeleteBlock(c.env, c.var.user!.id);
+  return c.json({ ok: !block, block });
+});
+
 // ลบบัญชี (App Store 5.1.1(v)): ล้างข้อมูลส่วนตัว + ออกจากระบบทุกเครื่อง · เป็นเจ้าของร้าน/พนักงาน/มีออเดอร์ค้าง = 409
 account.delete("/", async (c) => {
   const user = c.var.user!;

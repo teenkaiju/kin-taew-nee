@@ -15,6 +15,7 @@ import AuditPage from "./pages/AuditPage.tsx";
 import UsersPage from "./pages/UsersPage.tsx";
 import ShopsPage from "./pages/ShopsPage.tsx";
 import OrderLookupPage from "./pages/OrderLookupPage.tsx";
+import AllShopsPage from "./pages/AllShopsPage.tsx";
 import AlertsPage from "./pages/AlertsPage.tsx";
 import AdminsPage from "./pages/AdminsPage.tsx";
 import SystemPage from "./pages/SystemPage.tsx";
@@ -96,6 +97,7 @@ export default function AdminApp({ path }: { path: string }) {
       items: [
         ["/admin/support", t("กล่องซัพพอร์ต"), n("support_unread"), "warn"],
         ["/admin/orders", t("ค้นหาออเดอร์")],
+        ["/admin/all-shops", t("ร้านทั้งหมด")],
         ["/admin/users", t("ผู้ใช้และธง")],
         ["/admin/broadcast", t("ประกาศถึงผู้ใช้")],
       ],
@@ -149,6 +151,8 @@ export default function AdminApp({ path }: { path: string }) {
         <CodesPage />
       ) : path === "/admin/audit" ? (
         <AuditPage />
+      ) : path === "/admin/all-shops" ? (
+        <AllShopsPage />
       ) : path === "/admin/orders" ? (
         <OrderLookupPage />
       ) : path === "/admin/alerts" ? (

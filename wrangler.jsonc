@@ -28,6 +28,8 @@
     { "binding": "SLIPS", "bucket_name": "kin-taew-nee-slips" },
     { "binding": "BACKUPS", "bucket_name": "kin-taew-nee-backups" },
   ],
+  // Workers AI: อ่านยอดเงินบนรูปสลิป (shared/slip-amount.ts) · ฟรีตามโควตารายวัน
+  "ai": { "binding": "AI" },
   "vars": {
     "APP_URL": "https://kin-taew-nee.kintaewnee.workers.dev",
     // ADMIN_EMAILS (อีเมลแอดมินหลัก) เป็น secret ไม่อยู่ในไฟล์นี้ เพราะ repo เป็นสาธารณะ · ตั้งด้วย npx wrangler secret put ADMIN_EMAILS

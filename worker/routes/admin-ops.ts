@@ -1,10 +1,12 @@
 import { Hono } from "hono";
-import type { AppEnv, Env } from "../types.ts";
+import type { AppEnv, Env, Shop } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { getSettings } from "../services/tokens.ts";
-import { pushConfigured } from "../services/notify.ts";
+import { notify, pushConfigured } from "../services/notify.ts";
 import { supportUnreadForTeam } from "./support.ts";
 import { cleanKinds, maskEmail, normalizeOrderCode, parsePrefs } from "../../shared/admin-alerts.ts";
+import { HOLD_DAYS, holdState, type HoldKind } from "../../shared/shop-hold.ts";
+import { isShopOpen } from "../../shared/hours.ts";
 import { bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
 import { PLATFORM_TIERS, feeForMonth } from "../lib/platform-fee.ts";
 
@@ -159,6 +161,85 @@ ops.get("/orders/by-code/:code", async (c) => {
   if (!order) return c.json({ error: "ไม่พบออเดอร์รหัสนี้" }, 404);
   c.set("audit", { target_type: "order", target_id: order.id, detail: `ค้นหาออเดอร์ #${order.code}` });
   return c.json({ order });
+});
+
+// ---------- ร้านทั้งหมดหลังอนุมัติ: ค้นหา · ซ่อน/ระงับ ----------
+/** รายชื่อร้านจริงที่อนุมัติแล้ว: จำนวนออเดอร์/ร้องเรียน/ยกเลิกเดือนนี้ (ไม่มียอดเงิน) */
+export async function listShops(env: Env, demo: boolean) {
+  const t = now();
+  const monthStart = t - 30 * 86400;
+  const { results } = await env.DB.prepare(
+    `SELECT s.id, s.name, s.phone, s.cuisine, s.is_open, s.hours, s.closed_until, s.closures, s.approved_at, s.fee_overdue,
+       s.admin_hold, s.admin_hold_until, s.admin_hold_reason, s.admin_hold_at, u.email AS owner_email,
+       (SELECT COUNT(*) FROM orders o WHERE o.shop_id = s.id AND o.created_at > ?1 AND o.paid_at IS NOT NULL) AS orders_30d,
+       (SELECT COUNT(*) FROM orders o WHERE o.shop_id = s.id AND o.created_at > ?1 AND o.status = 'rejected' AND o.paid_at IS NOT NULL) AS cancels_30d,
+       (SELECT COUNT(*) FROM disputes d WHERE d.shop_id = s.id AND d.created_at > ?1) AS disputes_30d
+     FROM shops s LEFT JOIN users u ON u.id = s.owner_id
+     WHERE s.status = 'approved' AND s.demo_only = ?2
+     ORDER BY s.name`
+  )
+    .bind(monthStart, demo ? 1 : 0)
+    .all<Shop & { owner_email: string | null; orders_30d: number; cancels_30d: number; disputes_30d: number }>();
+  return results.map((s) => ({
+    id: s.id,
+    name: s.name,
+    phone: s.phone,
+    cuisine: s.cuisine ?? null,
+    owner_email: demo ? maskEmail(s.owner_email) : s.owner_email,
+    is_open: isShopOpen(s, t),
+    approved_at: s.approved_at,
+    fee_overdue: Boolean(s.fee_overdue),
+    hold: holdState(s, t) ? { kind: holdState(s, t), until: s.admin_hold_until ?? null, reason: s.admin_hold_reason ?? "", at: s.admin_hold_at ?? null } : null,
+    orders_30d: s.orders_30d,
+    cancels_30d: s.cancels_30d,
+    disputes_30d: s.disputes_30d,
+  }));
+}
+
+ops.get("/shops/all", async (c) => c.json({ shops: await listShops(c.env, false), days: HOLD_DAYS }));
+
+/** ซ่อน/ระงับ/ปลด: { kind: "hidden" | "suspended" | null, days: 1|7|30|null, reason } · แจ้งเจ้าของร้านพร้อมเหตุผล */
+ops.post("/shops/:id/hold", async (c) => {
+  const b = await c.req.json<{ kind?: unknown; days?: unknown; reason?: unknown }>().catch(() => ({}) as Record<string, unknown>);
+  const kind: HoldKind | null = b.kind === "hidden" || b.kind === "suspended" ? b.kind : null;
+  if (b.kind != null && !kind) return c.json({ error: "เลือกซ่อนหรือระงับ" }, 400);
+  const reason = typeof b.reason === "string" ? b.reason.trim().slice(0, 200) : "";
+  if (kind && reason.length < 5) return c.json({ error: "ใส่เหตุผลที่ร้านจะเห็น (อย่างน้อย 5 ตัวอักษร)" }, 400);
+  const days = (HOLD_DAYS as readonly number[]).includes(Number(b.days)) ? Number(b.days) : null;
+  const s = await c.env.DB.prepare("SELECT id, name, owner_id, status, demo_only FROM shops WHERE id = ?")
+    .bind(c.req.param("id"))
+    .first<{ id: string; name: string; owner_id: string; status: string; demo_only: number }>();
+  if (!s || s.status !== "approved") return c.json({ error: "ไม่พบร้านที่อนุมัติแล้ว" }, 404);
+  const t = now();
+  const until = kind && days ? t + days * 86400 : null;
+  await c.env.DB.prepare("UPDATE shops SET admin_hold = ?, admin_hold_until = ?, admin_hold_reason = ?, admin_hold_at = ? WHERE id = ?")
+    .bind(kind, until, kind ? reason : null, kind ? t : null, s.id)
+    .run();
+  const when = until ? new Date((until + 7 * 3600) * 1000).toISOString().slice(0, 10) : null;
+  const label = kind === "suspended" ? "ระงับร้าน" : kind === "hidden" ? "ซ่อนจากหน้าแรก" : "ปลดการซ่อน/ระงับ";
+  c.set("audit", { target_type: "shop", target_id: s.id, detail: `${label}: ${s.name}${kind ? ` · ${days ? `${days} วัน` : "จนกว่าจะปลด"} · ${reason}` : ""}` });
+  const note = !kind
+    ? {
+        title: ["ร้านกลับมาเปิดให้ลูกค้าเห็นตามปกติแล้ว", "Your shop is visible to customers again"] as [string, string],
+        body: ["ทีมงานปลดการซ่อน/ระงับแล้ว", "The team lifted the restriction"] as [string, string],
+      }
+    : kind === "suspended"
+      ? {
+          title: ["ร้านถูกระงับชั่วคราว", "Your shop is suspended"] as [string, string],
+          body: [
+            `${reason}${when ? ` · ถึง ${when}` : ""} · ออเดอร์ที่ค้างยังต้องทำให้จบหรือคืนเงิน`,
+            `${reason}${when ? ` · until ${when}` : ""} · finish or refund open orders`,
+          ] as [string, string],
+        }
+      : {
+          title: ["ร้านถูกซ่อนจากหน้าแรกชั่วคราว", "Your shop is hidden from the home page"] as [string, string],
+          body: [
+            `${reason}${when ? ` · ถึง ${when}` : ""} · ลูกค้าที่มีลิงก์ร้านยังสั่งได้`,
+            `${reason}${when ? ` · until ${when}` : ""} · customers with your link can still order`,
+          ] as [string, string],
+        };
+  if (!s.demo_only) c.executionCtx.waitUntil(notify(c.env, s.owner_id, { kind: "shop_hold", ...note, url: "/shop" }));
+  return c.json({ ok: true });
 });
 
 // ---------- ตั้งค่าแจ้งเตือนของแอดมินคนนี้ ----------
