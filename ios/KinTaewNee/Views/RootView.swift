@@ -26,6 +26,7 @@ struct RootView: View {
                 .tabItem { Label("บัญชี", systemImage: "person") }
                 .tag(4)
         }
+        .sensoryFeedback(.selection, trigger: tab)
         .fullScreenCover(isPresented: Binding(get: { session.loaded && !session.isLoggedIn && !welcomeSeen }, set: { _ in })) {
             WelcomeView { welcomeSeen = true }
         }

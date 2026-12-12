@@ -59,6 +59,8 @@ struct HomeView: View {
         .onReceive(NotificationCenter.default.publisher(for: Safety.blocksChanged)) { _ in Task { await load() } }
         .task(id: q) { await search() }
         .sheet(isPresented: $showLogin) { LoginView() }
+        .sensoryFeedback(.selection, trigger: cuisine)
+        .sensoryFeedback(.impact(weight: .light), trigger: favorites.ids) { old, new in abs(old.count - new.count) == 1 }
     }
 
     private var openBanners: [Banner] {

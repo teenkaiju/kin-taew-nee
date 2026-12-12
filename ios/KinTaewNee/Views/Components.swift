@@ -64,6 +64,7 @@ struct Chip: View {
                 .overlay(Capsule().stroke(on ? Color.clear : Theme.line))
         }
         .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: on) { _, now in now }
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -108,6 +109,14 @@ struct PrimaryButtonStyle: ButtonStyle {
             .foregroundStyle(.white)
             .background(enabled ? Theme.brand : Theme.muted.opacity(0.5), in: Capsule())
             .opacity(configuration.isPressed ? 0.85 : 1)
+            .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
+    }
+}
+
+extension View {
+    /// แผ่นเลื่อนขึ้นพื้นทึบ (iOS 26 ทำแผ่นครึ่งจอเป็นกระจกโปร่ง อ่านยาก)
+    func solidSheet() -> some View {
+        presentationBackground(Theme.bgSoft)
     }
 }
 

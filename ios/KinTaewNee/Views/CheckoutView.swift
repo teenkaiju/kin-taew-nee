@@ -70,6 +70,8 @@ struct CheckoutView: View {
             if m == "delivery" && note.isEmpty { note = session.user?.homeNote ?? "" }
         }
         .sheet(isPresented: $showLogin) { LoginView() }
+        .sensoryFeedback(.success, trigger: placed) { _, new in new != nil }
+        .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
         .navigationDestination(item: $placed) { id in OrderView(orderId: id) }
     }
 

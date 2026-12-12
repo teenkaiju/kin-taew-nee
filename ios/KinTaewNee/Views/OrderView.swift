@@ -391,6 +391,7 @@ struct CancelOrderView: View {
             }
         }
         .presentationDetents([.medium])
+        .solidSheet()
     }
 }
 

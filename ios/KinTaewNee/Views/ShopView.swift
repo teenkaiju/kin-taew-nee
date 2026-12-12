@@ -66,11 +66,16 @@ struct ShopView: View {
             Text("ร้านจะไม่แสดงในหน้าแรกกับการสุ่ม ส่งข้อความหาคุณไม่ได้ และข้อความเดิมจากร้านจะถูกซ่อน เลิกบล็อกได้ที่ บัญชี")
         }
         .task { await load() }
+        .sensoryFeedback(.success, trigger: cart.count(shopId)) { old, new in new > old }
+        .sensoryFeedback(.impact(weight: .light), trigger: cart.count(shopId)) { old, new in new < old }
+        .sensoryFeedback(.impact(weight: .light), trigger: favorites.ids.contains(shopId))
+        .sensoryFeedback(.selection, trigger: category)
         .sheet(item: $picking) { item in
             ItemSheet(item: item, deal: data?.deals?[item.id]) { choices, note, qty in
                 cart.add(shopId: shopId, item: item, choices: choices, note: note, qty: qty)
             }
             .presentationDetents([.medium, .large])
+            .solidSheet()
         }
         .sheet(isPresented: $showLogin) { LoginView() }
     }
@@ -310,6 +315,10 @@ struct ItemSheet: View {
                     Stepper("จำนวน \(qty)", value: $qty, in: 1...50)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.bgSoft)
+            .sensoryFeedback(.selection, trigger: picked)
+            .sensoryFeedback(.selection, trigger: qty)
             .navigationTitle("เลือกตัวเลือก")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -323,7 +332,7 @@ struct ItemSheet: View {
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(missing != nil || !item.isAvailable)
                 .padding()
-                .background(.bar)
+                .background(Theme.bgSoft)
             }
         }
     }
