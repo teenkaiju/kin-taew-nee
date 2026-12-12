@@ -83,9 +83,9 @@ app.get("/me", async (c) => {
   const user = c.var.user;
   if (!user) return c.json({ user: null, shop: null, staff: null });
   const demo = Boolean(user.is_demo);
-  const row = await c.env.DB.prepare("SELECT id, name, status, is_open, hours, closed_until FROM shops WHERE owner_id = ? LIMIT 1")
+  const row = await c.env.DB.prepare("SELECT id, name, status, is_open, hours, closed_until, closures FROM shops WHERE owner_id = ? LIMIT 1")
     .bind(user.id)
-    .first<{ id: string; name: string; status: string; is_open: number; hours: string | null; closed_until: number }>();
+    .first<{ id: string; name: string; status: string; is_open: number; hours: string | null; closed_until: number; closures: string | null }>();
   const shop = row ? { id: row.id, name: row.name, status: row.status, is_open: isShopOpen(row, now()) ? 1 : 0 } : null;
   // เป็นพนักงานร้านไหนอยู่ (ไม่มีร้านของตัวเอง)
   const staff = row

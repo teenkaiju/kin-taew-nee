@@ -28,6 +28,8 @@ import { helpGuard, helpShop } from "../services/help.ts";
 import { supportUnreadForShop } from "./support.ts";
 import { isStaffOnly, staffGuard, staffShop } from "../services/staff.ts";
 import { busyUpdate } from "../../shared/busy.ts";
+import { cleanClosures, parseClosures } from "../../shared/closures.ts";
+import { holdState } from "../../shared/shop-hold.ts";
 
 const shop = new Hono<AppEnv>();
 shop.use("*", requireUser);
@@ -52,6 +54,8 @@ function shopView(s: Shop) {
     payshop_qr_key: undefined,
     payshop_has_qr: Boolean(s.payshop_qr_key),
     payshop_live: Boolean(payshopMethods(s)),
+    closures: parseClosures(s.closures ?? null),
+    hold: holdState(s, now()) ? { kind: holdState(s, now()), until: s.admin_hold_until ?? null, reason: s.admin_hold_reason ?? "" } : null,
   };
 }
 
@@ -166,6 +170,8 @@ shop.patch("/", async (c) => {
   if ("slot_capacity" in b) set("slot_capacity", Math.min(50, Math.max(0, Math.round(Number(b.slot_capacity) || 0))));
   if ("queue_auto" in b) set("queue_auto", b.queue_auto ? 1 : 0);
   if ("delivery_config" in b) set("delivery_config", JSON.stringify(parseDeliveryConfig(JSON.stringify(b.delivery_config))));
+  // วันหยุดร้าน: ทิ้งช่วงที่จบแล้ว/ไกลเกิน 1 ปี · ว่าง = ไม่มีวันหยุด
+  if ("closures" in b) set("closures", JSON.stringify(cleanClosures(b.closures, now())));
   if (!sets.length) return c.json({ shop: viewFor(c, s) });
   await c.env.DB.prepare(`UPDATE shops SET ${sets.join(", ")} WHERE id = ?`)
     .bind(...vals, s.id)
@@ -386,9 +392,11 @@ shop.get("/orders", async (c) => {
   const ids = results.map((o) => o.id);
   const items = ids.length
     ? (
-        await c.env.DB.prepare(`SELECT order_id, name, qty, options_text, note FROM order_items WHERE order_id IN (${ids.map(() => "?").join(",")})`)
+        await c.env.DB.prepare(
+          `SELECT order_id, menu_item_id, name, qty, options_text, note FROM order_items WHERE order_id IN (${ids.map(() => "?").join(",")})`
+        )
           .bind(...ids)
-          .all<{ order_id: string; name: string; qty: number; options_text: string | null; note: string | null }>()
+          .all<{ order_id: string; menu_item_id: string; name: string; qty: number; options_text: string | null; note: string | null }>()
       ).results
     : [];
   const today = new Date(Date.now() + 7 * 3600 * 1000);
@@ -419,7 +427,9 @@ shop.get("/orders", async (c) => {
       customer_flagged: Boolean(o.customer_flagged),
       chat_unread: o.chat_unread,
       courier_name: o.courier_name ? shortName(o.courier_name) : null,
-      items: items.filter((i) => i.order_id === o.id).map(({ name, qty, options_text, note }) => ({ name, qty, options_text, note })),
+      items: items
+        .filter((i) => i.order_id === o.id)
+        .map(({ menu_item_id, name, qty, options_text, note }) => ({ menu_item_id, name, qty, options_text, note })),
     })),
     stats: isStaffOnly(c)
       ? // พนักงานไม่เห็นยอดเงิน ค่าแพลตฟอร์ม และเรื่องคืนเงิน
@@ -601,13 +611,16 @@ function autoPassed(o: Order) {
 shop.post("/orders/:id/reject", async (c) => {
   const f = await shopOrder(c);
   if (!f) return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  if (!["slip_review", "preparing"].includes(f.o.status)) return c.json({ error: "ปฏิเสธออเดอร์นี้ไม่ได้แล้ว" }, 409);
+  // ยกเลิกได้จนกว่าลูกค้าจะรับ (พร้อมรับแล้วก็ยังยกเลิก+คืนเงินได้ เช่น ของหมดตอนจัด)
+  if (!["slip_review", "preparing", "ready"].includes(f.o.status)) return c.json({ error: "ปฏิเสธออเดอร์นี้ไม่ได้แล้ว" }, 409);
   const body = (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>;
   // "ไม่พบเงินเข้า": ตอนรอตรวจสลิป หรือหลังสลิปผ่านอัตโนมัติ (ร้านยังไม่ได้เช็กยอดเอง)
   const notPaid = body.not_paid === true && (f.o.status === "slip_review" || (f.o.status === "preparing" && autoPassed(f.o)));
   const reason = str(body.reason, 120) || (notPaid ? "ร้านตรวจแล้วไม่พบเงินเข้า" : "ร้านปฏิเสธออเดอร์");
   const t = now();
   const stmts = [c.env.DB.prepare("UPDATE orders SET status = 'rejected', reject_reason = ?, updated_at = ? WHERE id = ?").bind(reason, t, f.o.id)];
+  // ของหมด: ปิดขายเมนูที่เลือกให้เลย (เฉพาะเมนูของร้านนี้)
+  const soldOut = Array.isArray(body.sold_out) ? [...new Set(body.sold_out.filter((x): x is string => typeof x === "string"))].slice(0, 30) : [];
   if (notPaid) {
     // ไม่พบเงินเข้า → ไม่ต้องคืนเงิน แต่เปิดเรื่องให้แอดมินดู และตั้งธงลูกค้า (ถ้าร้านไม่ได้แจ้งผิดบ่อย)
     stmts.push(
@@ -630,10 +643,15 @@ shop.post("/orders/:id/reject", async (c) => {
       )
     );
   }
+  const disputeIdx = 1;
+  if (soldOut.length)
+    stmts.push(
+      c.env.DB.prepare(`UPDATE menu_items SET available = 0 WHERE shop_id = ? AND id IN (${soldOut.map(() => "?").join(",")})`).bind(f.s.id, ...soldOut)
+    );
   const res = await c.env.DB.batch(stmts);
   tellCustomer(c, f.o, "rejected", reason);
   // แจ้งแอดมินเฉพาะตอนเปิดเรื่องใหม่จริง (INSERT OR IGNORE ไม่เพิ่มแถว = มีเรื่องอยู่แล้ว)
-  if (notPaid && (res[1]?.meta?.changes ?? 0) > 0)
+  if (notPaid && (res[disputeIdx]?.meta?.changes ?? 0) > 0)
     c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("payment_not_received", f.o.code), { shopId: f.s.id }));
   return c.json({ ok: true });
 });

@@ -92,6 +92,7 @@ export function auditKind(method: string, path: string): { kind: string; target_
   // ตั้งค่าแจ้งเตือนของตัวเอง ไม่ใช่การกระทำกับร้านหรือผู้ใช้
   if (p === "/alerts") return null;
   if ((m = p.match(/^\/shops\/([^/]+)\/decision$/))) return { kind: "shop_approve", target_type: "shop", target_id: m[1] };
+  if ((m = p.match(/^\/shops\/([^/]+)\/hold$/))) return { kind: "shop_hold", target_type: "shop", target_id: m[1] };
   if ((m = p.match(/^\/shops\/([^/]+)\/tokens$/))) return { kind: "tokens", target_type: "shop", target_id: m[1], detail: "ปรับ Token ของร้าน" };
   if ((m = p.match(/^\/disputes\/([^/]+)/))) return { kind: "dispute", target_type: "dispute", target_id: m[1] };
   if (/^\/(settings|topups|billing|fees|banners)/.test(p)) return { kind: "tokens" };

@@ -6,7 +6,7 @@ import { LangSwitch } from "@/components/LangSwitch.tsx";
 import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { api } from "@/lib/api.ts";
 import { toast } from "@/lib/motion.tsx";
-import { t } from "@/lib/i18n.ts";
+import { locale, t } from "@/lib/i18n.ts";
 import { currentSlot, fmtMinute } from "@shared/hours.ts";
 import type { MyShop, ShopRole } from "./ShopApp.tsx";
 import { Glyph } from "./icons.tsx";
@@ -128,6 +128,22 @@ export function ShopLayout({
       </span>
     </div>
   ) : null;
+  // แอดมินซ่อน/ระงับร้าน: บอกเหตุผลและถึงเมื่อไร
+  const until = shop.hold?.until ? new Date(shop.hold.until * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" }) : null;
+  const hold = shop.hold ? (
+    <div className={`sv2-note ${shop.hold.kind === "suspended" ? "bad" : "warn"}`} role="status">
+      <Glyph name="warn" />
+      <span>
+        <b>{shop.hold.kind === "suspended" ? t("ร้านถูกระงับชั่วคราว") : t("ร้านถูกซ่อนจากหน้าแรกชั่วคราว")}</b>
+        {" · "}
+        {shop.hold.reason}
+        {until ? ` · ${t("ถึง {0}", { 0: until })}` : ` · ${t("จนกว่าทีมงานจะปลด")}`}
+        {" · "}
+        {shop.hold.kind === "suspended" ? t("ลูกค้าสั่งใหม่ไม่ได้ ออเดอร์ที่ค้างยังต้องทำให้จบหรือคืนเงิน") : t("ลูกค้าที่มีลิงก์ร้านยังสั่งได้")}{" "}
+        <Link href="/shop/support">{t("ติดต่อทีมงาน")}</Link>
+      </span>
+    </div>
+  ) : null;
   const thumb = (cls: string) =>
     shop.image_url ? (
       <img className={cls} src={shop.image_url} alt="" />
@@ -170,6 +186,7 @@ export function ShopLayout({
         </header>
         <main className="sv2-mmain">
           {demo}
+          {hold}
           {children}
         </main>
         <nav className="sv2-tabs" aria-label={t("เมนูร้าน")}>
@@ -336,6 +353,7 @@ export function ShopLayout({
       </nav>
       <main className="sv2-main">
         {demo}
+        {hold}
         {children}
       </main>
       <ShopAskHost />

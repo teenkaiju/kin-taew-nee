@@ -14,6 +14,7 @@ import ReviewsPage from "./pages/ReviewsPage.tsx";
 import ChatPage from "./pages/ChatPage.tsx";
 import MorePage from "./pages/MorePage.tsx";
 import ShopNotificationsPage from "./pages/NotificationsPage.tsx";
+import ClosuresPage from "./pages/ClosuresPage.tsx";
 import DiscountPage from "./pages/DiscountPage.tsx";
 import PromosPage from "./pages/PromosPage.tsx";
 import SupportPage from "./pages/SupportPage.tsx";
@@ -27,6 +28,7 @@ import { ShopLayout, type NavGroup, type NavItem } from "./ShopLayout.tsx";
 import { ShopChoose, ShopLogin } from "@/features/auth/ShopEntry.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { Hours } from "@shared/hours.ts";
+import type { Closure } from "@shared/closures.ts";
 
 export type MyShop = {
   cuisine: string | null;
@@ -56,6 +58,10 @@ export type MyShop = {
   manual_open: number;
   hours: Hours;
   closed_until: number;
+  /** วันหยุดที่ตั้งไว้ (shared/closures.ts) */
+  closures?: Closure[];
+  /** แอดมินซ่อน/ระงับร้านอยู่ */
+  hold?: { kind: "hidden" | "suspended"; until: number | null; reason: string } | null;
   created_at?: number;
   rating: number | null;
   rating_count: number;
@@ -111,6 +117,7 @@ export const OWNER_GROUPS: readonly NavGroup[] = [
     items: [
       ["/shop/staff", "พนักงานและรหัสเชิญ"],
       ["/shop/settings", "ตั้งค่าร้าน"],
+      ["/shop/holidays", "วันหยุดร้าน"],
       ["/shop/tables", "พิมพ์ QR โต๊ะ"],
     ],
   },
@@ -290,6 +297,8 @@ export default function ShopApp({ path }: { path: string }) {
         <TokensPage />
       ) : path === "/shop/settings" ? (
         <SettingsPage shop={shop} onSaved={setShop} />
+      ) : path === "/shop/holidays" ? (
+        <ClosuresPage shop={shop} onSaved={setShop} />
       ) : path === "/shop/support" ? (
         <SupportPage />
       ) : path === "/shop/staff" ? (

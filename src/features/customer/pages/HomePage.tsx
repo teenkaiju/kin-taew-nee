@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CUISINES } from "@shared/menu.ts";
 import { api, baht } from "@/lib/api.ts";
-import { t } from "@/lib/i18n.ts";
+import { getLang, t } from "@/lib/i18n.ts";
+import { closureText } from "@shared/closures.ts";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
@@ -35,6 +36,7 @@ type ShopSummary = {
   rating_count: number;
   queue_count: number;
   queue_minutes: number;
+  closure?: { from: string; to: string; now: boolean; reopen: string } | null;
 };
 
 type MenuHit = {
@@ -322,7 +324,13 @@ export default function HomePage() {
               <Link href={`/s/${s.id}`} className={`shop-card${s.is_open ? "" : " closed"}`} onClick={() => s.sponsored && trackAdClick(s.id)}>
                 <div className="thumb" aria-hidden="true">
                   {s.image_url ? <img src={s.image_url} alt="" loading="lazy" /> : s.name.slice(0, 1)}
-                  {!s.is_open && <span className="thumb-closed">{t("ปิดอยู่")}</span>}
+                  {!s.is_open && (
+                    <span className="thumb-closed">
+                      {s.closure?.now
+                        ? t("หยุดถึง {0}", { 0: closureText({ from: s.closure.to, to: s.closure.to }, getLang() === "en" ? "en" : "th") })
+                        : t("ปิดอยู่")}
+                    </span>
+                  )}
                 </div>
                 <div className="stack" style={{ gap: 4, minWidth: 0 }}>
                   <div className="row" style={{ gap: 6 }}>
