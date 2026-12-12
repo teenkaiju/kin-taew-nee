@@ -214,7 +214,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
           </button>
         </div>
       )}
-      {chatOpen && <ChatPanel orderId={order.id} peerName={shop.name} />}
+      {chatOpen && <ChatPanel orderId={order.id} peerName={shop.name} shopId={shop.id} />}
     </>
   );
 
