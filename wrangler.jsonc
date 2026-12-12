@@ -21,7 +21,9 @@
       "migrations_dir": "migrations",
     },
   ],
-  // เปิด R2 ใน dashboard แล้วค่อยเพิ่ม: "r2_buckets": [{ "binding": "SLIPS", "bucket_name": "kin-taew-nee-slips" }],
+  // ที่เก็บรูปทั้งหมด (สลิป รูปร้าน/เมนู แบนเนอร์ รูปในแชท) · ไฟล์เก่าใน D1 (slip_blobs) cron ทยอยย้ายมาเอง
+  // เว็บร้านค้า/แอดมินเรียก /api ผ่าน kin-taew-nee จึงผูก R2 ที่นี่ที่เดียว
+  "r2_buckets": [{ "binding": "SLIPS", "bucket_name": "kin-taew-nee-slips" }],
   "vars": {
     "APP_URL": "https://kin-taew-nee.kintaewnee.workers.dev",
     "ADMIN_EMAILS": "teenkaiju21@gmail.com,teenkaiju@gmail.com,numpetzaa2499@gmail.com",

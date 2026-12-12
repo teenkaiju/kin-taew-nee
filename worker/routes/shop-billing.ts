@@ -4,7 +4,7 @@ import { renderSVG } from "uqr";
 import type { AppEnv } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { shopOfOwner } from "../services/shops.ts";
-import { getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
+import { getSlip, isImageBytes, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
 import { getSettings } from "../services/tokens.ts";
 import { activeBanners, bannerSlotsUsed, bookBanner, BANNER_DAYS } from "../services/ads.ts";
 import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
@@ -162,6 +162,7 @@ billing.post("/tokens/topups/:id/slip", async (c) => {
   if (file.size > maxSlipBytes(c.env)) return c.json({ error: "รูปใหญ่เกินไป" }, 400);
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return c.json({ error: "รองรับเฉพาะรูป JPG, PNG, WEBP" }, 400);
   const buf = await file.arrayBuffer();
+  if (!isImageBytes(buf, file.type)) return c.json({ error: "ไฟล์นี้ไม่ใช่รูป JPG, PNG, WEBP" }, 400);
   const hash = await sha256Hex(buf);
   const qrText = String(form.get("qr") ?? "");
   const slipQr = qrText ? parseSlipQr(qrText) : null;

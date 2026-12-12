@@ -43,6 +43,7 @@ import { VERIFY_CLEAR } from "./services/orders.ts";
 import { oldPathRedirect } from "../shared/sites.ts";
 import type { Env } from "./types.ts";
 import { refreshAutoQueueMinutes, remindStaleSlips } from "./services/queue.ts";
+import { moveBlobsToR2 } from "./services/storage.ts";
 
 /** cron ทุก 5 นาที (ต้องตรงกับ wrangler.jsonc) */
 const QUEUE_CRON = "*/5 * * * *";
@@ -203,6 +204,7 @@ export default {
       ctx.waitUntil(refreshAutoQueueMinutes(env, t).then((r) => console.log("queue-auto", JSON.stringify(r))));
       ctx.waitUntil(runBroadcasts(env, t).then((r) => console.log("broadcasts", JSON.stringify(r))));
       ctx.waitUntil(runReferrals(env, t).then((r) => console.log("referrals", JSON.stringify(r))));
+      ctx.waitUntil(moveBlobsToR2(env).then((r) => console.log("move-to-r2", JSON.stringify(r))));
       return;
     }
     ctx.waitUntil(runDailyBilling(env).then((r) => console.log("billing", JSON.stringify(r))));

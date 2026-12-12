@@ -34,6 +34,60 @@ export async function getSlip(env: Env, key: string): Promise<{ body: ReadableSt
   return { body: isPublic(key) ? data : await unsealBytes(env, data), contentType: row.content_type };
 }
 
+/** ลบไฟล์ (ทั้งใน R2 และ D1 ที่ยังไม่ได้ย้าย) · key ว่าง = ไม่ทำอะไร */
+export async function deleteSlip(env: Env, key: string | null | undefined) {
+  if (!key) return;
+  if (env.SLIPS) await env.SLIPS.delete(key);
+  await env.DB.prepare("DELETE FROM slip_blobs WHERE key = ?").bind(key).run();
+}
+
+/** ลบไฟล์ทั้งหมดที่ขึ้นต้นด้วย prefix ใน R2 (เช่นรูปในแชทของออเดอร์) */
+export async function deletePrefix(env: Env, prefix: string) {
+  if (!env.SLIPS) return 0;
+  let n = 0;
+  let cursor: string | undefined;
+  do {
+    const list = await env.SLIPS.list({ prefix, cursor, limit: 1000 });
+    const keys = list.objects.map((o) => o.key);
+    if (keys.length) await env.SLIPS.delete(keys);
+    n += keys.length;
+    cursor = list.truncated ? list.cursor : undefined;
+  } while (cursor);
+  return n;
+}
+
+/**
+ * ย้ายไฟล์เก่าจาก D1 (slip_blobs) ไป R2 ทีละชุด (cron ทุก 5 นาที เรียกซ้ำจนหมด)
+ * ย้ายข้อมูลตามที่เก็บอยู่ (เข้ารหัสแล้วก็ยังเข้ารหัส) แล้วลบแถวใน D1 · อ่านไฟล์ระหว่างย้ายได้ตลอด (getSlip ดู R2 ก่อนแล้วค่อย D1)
+ */
+export async function moveBlobsToR2(env: Env, limit = 20) {
+  if (!env.SLIPS) return { skipped: "no R2" };
+  const { results } = await env.DB.prepare("SELECT key FROM slip_blobs ORDER BY created_at LIMIT ?").bind(limit).all<{ key: string }>();
+  let moved = 0;
+  for (const { key } of results) {
+    const row = await env.DB.prepare("SELECT content_type, data FROM slip_blobs WHERE key = ?")
+      .bind(key)
+      .first<{ content_type: string; data: number[] | ArrayBuffer }>();
+    if (!row) continue;
+    const data = row.data instanceof ArrayBuffer ? row.data : new Uint8Array(row.data).buffer;
+    // ไฟล์ใหม่ที่อัปโหลดหลังเปิด R2 อาจมี key เดียวกันอยู่แล้ว (รูปเดิมเป๊ะ) → ไม่ทับ
+    if (!(await env.SLIPS.head(key))) await env.SLIPS.put(key, data, { httpMetadata: { contentType: row.content_type } });
+    await env.DB.prepare("DELETE FROM slip_blobs WHERE key = ?").bind(key).run();
+    moved++;
+  }
+  const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM slip_blobs").first<{ n: number }>();
+  return { moved, left: left?.n ?? 0 };
+}
+
+/** ไบต์แรกของไฟล์ตรงกับชนิดรูปที่บอกมา (กันไฟล์อื่นที่ตั้งชื่อเป็นรูป) */
+export function isImageBytes(buf: ArrayBuffer, type: string) {
+  const b = new Uint8Array(buf.slice(0, 12));
+  if (type === "image/jpeg") return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  if (type === "image/png") return b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  if (type === "image/webp") return String.fromCharCode(...b.subarray(0, 4)) === "RIFF" && String.fromCharCode(...b.subarray(8, 12)) === "WEBP";
+  return false;
+}
+
 /** ขนาดรูปสูงสุดที่รับ (D1 จำกัดขนาดแถว) */
 export const maxSlipBytes = (env: Env) => (env.SLIPS ? 5 : 1.5) * 1024 * 1024;
 
@@ -48,5 +102,6 @@ export async function readImageUpload(
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return { error: "รองรับเฉพาะรูป JPG, PNG, WEBP" };
   if (file.size > maxBytes) return { error: "รูปใหญ่เกินไป" };
   const buf = await file.arrayBuffer();
+  if (!isImageBytes(buf, file.type)) return { error: "ไฟล์นี้ไม่ใช่รูป JPG, PNG, WEBP" };
   return { buf, type: file.type, hash: await sha256Hex(buf) };
 }

@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import type { AppEnv, Order, Shop } from "../types.ts";
+import type { AppEnv, Env, Order, Shop } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
 import { normalizePromptPayId } from "../lib/promptpay.ts";
@@ -8,7 +8,7 @@ import { deliverySummary, imageUrl, shopOfOwner } from "../services/shops.ts";
 import { NEXT_STATUS, countCleanOrder, orderView, refreshExpiry } from "../services/orders.ts";
 import { refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
 import { platformTier } from "../lib/platform-fee.ts";
-import { maxSlipBytes, putSlip, readImageUpload as readImage } from "../services/storage.ts";
+import { deleteSlip, isImageBytes, maxSlipBytes, putSlip, readImageUpload as readImage } from "../services/storage.ts";
 import { sha256Hex } from "../lib/slip-qr.ts";
 import { seal } from "../lib/vault.ts";
 import { findReferrer } from "../services/referral.ts";
@@ -197,6 +197,7 @@ shop.post("/image", async (c) => {
   const key = `images/shop/${s.id}/${img.hash.slice(0, 24)}.${img.type.split("/")[1]}`;
   await putSlip(c.env, key, img.buf, img.type);
   await c.env.DB.prepare("UPDATE shops SET image_key = ? WHERE id = ?").bind(key, s.id).run();
+  if (s.image_key && s.image_key !== key) await deleteSlip(c.env, s.image_key); // รูปเก่าไม่มีใครใช้แล้ว
   return c.json({ image_url: `/api/img/${key}` });
 });
 
@@ -206,11 +207,22 @@ shop.post("/menu/items/:id/image", async (c) => {
   const img = await readImage(c);
   if ("error" in img) return c.json(img, 400);
   const key = `images/menu/${s.id}/${img.hash.slice(0, 24)}.${img.type.split("/")[1]}`;
-  const r = await c.env.DB.prepare("UPDATE menu_items SET image_key = ? WHERE id = ? AND shop_id = ?").bind(key, c.req.param("id"), s.id).run();
-  if (!r.meta.changes) return c.json({ error: "ไม่พบเมนู" }, 404);
+  const old = await c.env.DB.prepare("SELECT image_key FROM menu_items WHERE id = ? AND shop_id = ?")
+    .bind(c.req.param("id"), s.id)
+    .first<{ image_key: string | null }>();
+  if (!old) return c.json({ error: "ไม่พบเมนู" }, 404);
   await putSlip(c.env, key, img.buf, img.type);
+  await c.env.DB.prepare("UPDATE menu_items SET image_key = ? WHERE id = ? AND shop_id = ?").bind(key, c.req.param("id"), s.id).run();
+  await deleteOldMenuImage(c.env, old.image_key, key);
   return c.json({ image_url: `/api/img/${key}` });
 });
+
+/** ลบรูปเมนูเก่าเมื่อเปลี่ยนรูป ถ้าไม่มีเมนูอื่นใช้รูปเดียวกันอยู่ */
+async function deleteOldMenuImage(env: Env, oldKey: string | null, newKey: string) {
+  if (!oldKey || oldKey === newKey) return;
+  const used = await env.DB.prepare("SELECT 1 FROM menu_items WHERE image_key = ? LIMIT 1").bind(oldKey).first();
+  if (!used) await deleteSlip(env, oldKey);
+}
 
 // ---------- เมนู ----------
 shop.get("/menu", async (c) => {
@@ -678,6 +690,7 @@ shop.post("/refunds/:id/slip", async (c) => {
   if (file.size > maxSlipBytes(c.env)) return c.json({ error: "รูปใหญ่เกินไป" }, 400);
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return c.json({ error: "รองรับเฉพาะรูป JPG, PNG, WEBP" }, 400);
   const buf = await file.arrayBuffer();
+  if (!isImageBytes(buf, file.type)) return c.json({ error: "ไฟล์นี้ไม่ใช่รูป JPG, PNG, WEBP" }, 400);
   const key = `refunds/${r.id}/${await sha256Hex(buf)}.${file.type.split("/")[1]}`;
   await putSlip(c.env, key, buf, file.type);
   await c.env.DB.prepare("UPDATE refunds SET status = 'sent', slip_key = ?, updated_at = ? WHERE id = ?").bind(key, now(), r.id).run();
@@ -772,6 +785,7 @@ shop.post("/payshop-qr", async (c) => {
   const key = `payshop/${s.id}/${img.hash.slice(0, 24)}.${img.type.split("/")[1]}`;
   await putSlip(c.env, key, img.buf, img.type);
   await c.env.DB.prepare("UPDATE shops SET payshop_qr_key = ? WHERE id = ?").bind(key, s.id).run();
+  if (s.payshop_qr_key && s.payshop_qr_key !== key) await deleteSlip(c.env, s.payshop_qr_key);
   return c.json({ ok: true });
 });
 
