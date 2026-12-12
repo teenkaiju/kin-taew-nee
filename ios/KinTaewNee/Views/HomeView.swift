@@ -108,8 +108,8 @@ struct HomeView: View {
                     Button("เข้าสู่ระบบ") { showLogin = true }
                         .font(.kSubheadline.weight(.semibold))
                         .padding(.horizontal, 16).frame(height: 40)
-                        .background(Theme.brand, in: Capsule())
-                        .foregroundStyle(.white)
+                        .background(Theme.ink, in: Capsule())
+                        .foregroundStyle(Theme.onInk)
                 }
             }
             Text(greeting).font(.kTitle2).foregroundStyle(Theme.ink)
@@ -165,12 +165,12 @@ struct HomeView: View {
         } label: {
             Image(systemName: "slider.horizontal.3")
                 .font(.title3)
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.ink)
                 .frame(width: 50, height: 50)
-                .background(Theme.brand, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(alignment: .topTrailing) {
                     if openOnly || favOnly || sortBy != "auto" {
-                        Circle().fill(Theme.amber).frame(width: 10, height: 10).offset(x: -6, y: 6)
+                        Circle().fill(Theme.brand).frame(width: 10, height: 10).offset(x: -6, y: 6)
                     }
                 }
         }
@@ -203,8 +203,8 @@ struct HomeView: View {
                                 Image(systemName: icon)
                                     .font(.title3)
                                     .frame(width: 62, height: 62)
-                                    .foregroundStyle(on ? .white : Theme.brand)
-                                    .background(on ? Theme.brand : Theme.surface, in: Circle())
+                                    .foregroundStyle(on ? Theme.onInk : Theme.ink)
+                                    .background(on ? Theme.ink : Theme.surface, in: Circle())
                                     .shadow(color: .black.opacity(0.05), radius: 6, y: 3)
                                 Text(name).font(.kCaption.weight(on ? .semibold : .regular)).foregroundStyle(Theme.ink).lineLimit(1)
                             }
@@ -250,7 +250,7 @@ struct HomeView: View {
                                 Text(h.name).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                                 Text(h.shopName).font(.kCaption).foregroundStyle(Theme.muted).lineLimit(1)
                                 Text(!h.available ? "หมดแล้ว" : !h.shopOpen ? "ร้านปิดอยู่" : baht(h.price))
-                                    .font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.brand)
+                                    .font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                             }
                             .frame(width: 140)
                             .padding(10)
@@ -385,7 +385,7 @@ struct ShopCard: View {
                     else if shop.methods.pickup { InfoChip(icon: "bag", text: "รับที่ร้าน", tone: .neutral) }
                 }
                 if shop.methods.delivery, let d = shop.delivery?.text, !d.isEmpty {
-                    Text(d).font(.kCaption).foregroundStyle(Theme.brand).lineLimit(1)
+                    Text(d).font(.kCaption).foregroundStyle(Theme.muted).lineLimit(1)
                 }
             }
             Button(action: onFav) {
@@ -464,8 +464,8 @@ struct InfoChip: View {
             .background(bg, in: Capsule())
             .lineLimit(1)
     }
-    private var fg: Color { tone == .ok ? Theme.ok : tone == .warn ? Theme.warn : tone == .brand ? Theme.brandDark : Theme.muted }
-    private var bg: Color { tone == .ok ? Theme.okBg : tone == .warn ? Theme.warnBg : tone == .brand ? Theme.brandTint : Theme.bgSoft }
+    private var fg: Color { tone == .ok ? Theme.ok : tone == .warn ? Theme.warn : tone == .brand ? Theme.ink : Theme.muted }
+    private var bg: Color { tone == .ok ? Theme.okBg : tone == .warn ? Theme.warnBg : tone == .brand ? Theme.fill : Theme.fill }
 }
 
 struct Tag: View {
@@ -474,8 +474,8 @@ struct Tag: View {
         Text(text)
             .font(.kCaption2.weight(.semibold))
             .padding(.horizontal, 6).padding(.vertical, 2)
-            .foregroundStyle(Theme.brandDark)
-            .background(Theme.brandTint, in: RoundedRectangle(cornerRadius: 6))
+            .foregroundStyle(Theme.muted)
+            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 6))
     }
 }
 
@@ -486,7 +486,7 @@ struct SpinEntry: View {
             ZStack {
                 ForEach(0..<3) { i in
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(i == 2 ? Theme.brand : Theme.brand.opacity(0.35 + Double(i) * 0.2))
+                        .fill(i == 2 ? Theme.brand : Theme.muted.opacity(0.25 + Double(i) * 0.15))
                         .frame(width: 26, height: 36)
                         .rotationEffect(.degrees(Double(i - 1) * 14))
                         .offset(x: Double(i - 1) * 8)
@@ -553,26 +553,24 @@ struct PromoCarousel: View {
         NavigationLink(destination: SpinView()) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("สั่งล่วงหน้า\nไม่ต้องยืนรอคิว").font(.kTitle2).foregroundStyle(.white)
+                    Text("สั่งล่วงหน้า\nไม่ต้องยืนรอคิว").font(.kTitle2).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("ไม่รู้จะกินอะไร ลองเขย่าสุ่ม").font(.kFootnote).foregroundStyle(.white.opacity(0.9))
+                    Text("ไม่รู้จะกินอะไร ลองเขย่าสุ่ม").font(.kFootnote).foregroundStyle(Theme.muted)
                     Text("ลองเลย")
                         .font(.kSubheadline.weight(.semibold))
                         .padding(.horizontal, 14).padding(.vertical, 6)
-                        .background(.white, in: Capsule())
-                        .foregroundStyle(Theme.brand)
+                        .background(Theme.ink, in: Capsule())
+                        .foregroundStyle(Theme.onInk)
                 }
                 Spacer(minLength: 8)
                 Image("Logo").resizable().scaledToFit().frame(width: 84)
                     .rotationEffect(.degrees(-8))
-                    .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
+                    .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
             }
             .padding(20)
             .frame(maxWidth: .infinity, minHeight: 170)
-            .background(
-                LinearGradient(colors: [Color(hex: 0xEA580C), Theme.brand], startPoint: .topLeading, endPoint: .bottomTrailing),
-                in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-            )
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .shadow(color: .black.opacity(0.05), radius: 10, y: 4)
             .padding(.horizontal)
         }
         .buttonStyle(.plain)

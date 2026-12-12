@@ -53,8 +53,8 @@ struct OrderRowView: View {
                 Text(Labels.status(order.status))
                     .font(.kCaption.bold())
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Theme.brandTint, in: Capsule())
-                    .foregroundStyle(Theme.brandDark)
+                    .background(Theme.fill, in: Capsule())
+                    .foregroundStyle(Theme.ink)
                 Text("\(Labels.method(order.method)) · #\(order.code) · \(timeText(order.createdAt))")
                     .font(.kCaption).foregroundStyle(Theme.muted)
             }

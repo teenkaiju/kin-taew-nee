@@ -27,7 +27,7 @@ struct RemoteImage: View {
     /// รูปอยู่ใน overlay ของพื้นสี เพื่อให้ขนาดเท่ากรอบที่ได้รับเสมอ
     /// (scaledToFill ใน ZStack ทำให้รูปกว้างกว่ากรอบ แล้วดันทั้งหน้าล้นขอบจอ)
     var body: some View {
-        Theme.brandTint
+        Theme.fill
             .overlay {
                 if let url = imageURL(path) {
                     AsyncImage(url: url) { phase in
@@ -43,7 +43,7 @@ struct RemoteImage: View {
     private var initial: some View {
         Image(systemName: "fork.knife")
             .font(.title3)
-            .foregroundStyle(Theme.brand.opacity(0.6))
+            .foregroundStyle(Theme.muted.opacity(0.7))
             .accessibilityHidden(true)
     }
 }
@@ -59,8 +59,8 @@ struct Chip: View {
                 .font(.kSubheadline.weight(on ? .semibold : .regular))
                 .padding(.horizontal, 14)
                 .frame(height: 36)
-                .foregroundStyle(on ? .white : Theme.ink)
-                .background(on ? Theme.brand : Theme.surface, in: Capsule())
+                .foregroundStyle(on ? Theme.onInk : Theme.ink)
+                .background(on ? Theme.ink : Theme.surface, in: Capsule())
                 .overlay(Capsule().stroke(on ? Color.clear : Theme.line))
         }
         .buttonStyle(.plain)
@@ -92,10 +92,10 @@ struct NoteBox: View {
     var body: some View {
         Text(text)
             .font(.kSubheadline)
-            .foregroundStyle(tone == .warn ? Theme.warn : tone == .ok ? Theme.ok : Theme.brandDark)
+            .foregroundStyle(tone == .warn ? Theme.warn : tone == .ok ? Theme.ok : Theme.ink)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(tone == .warn ? Theme.warnBg : tone == .ok ? Theme.okBg : Theme.brandTint, in: RoundedRectangle(cornerRadius: Theme.radius))
+            .background(tone == .warn ? Theme.warnBg : tone == .ok ? Theme.okBg : Theme.fill, in: RoundedRectangle(cornerRadius: Theme.radius))
     }
 }
 
@@ -106,8 +106,8 @@ struct PrimaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.kHeadline)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .foregroundStyle(.white)
-            .background(enabled ? Theme.brand : Theme.muted.opacity(0.5), in: Capsule())
+            .foregroundStyle(enabled ? Theme.onInk : .white)
+            .background(enabled ? Theme.ink : Theme.muted.opacity(0.5), in: Capsule())
             .opacity(configuration.isPressed ? 0.85 : 1)
             .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, pressed in pressed }
     }
