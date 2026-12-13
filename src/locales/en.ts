@@ -2525,4 +2525,19 @@ export const EN: Record<string, string> = {
   "ยอดไม่ตรง: สลิป {0} · ออเดอร์ {1} (เกิน {2})": "Mismatch: slip {0} · order {1} ({2} over)",
   "อ่านยอดในสลิปไม่ได้ เช็กยอดในแอปธนาคาร": "Couldn't read the slip amount · check your bank app",
   "หยุดวันนี้ · ตั้งวันหยุดล่วงหน้า ลูกค้าเห็นก่อน 7 วัน": "Close today · set closures ahead, customers see them 7 days before",
+  เข้าใช้วันนี้: "Visited today",
+  "เข้าใช้ 7 วัน": "Visitors, 7 days",
+  "เข้าใช้ 30 วัน": "Visitors, 30 days",
+  ยอดการเข้าใช้งานของลูกค้า: "Customer visits",
+  คน: "people",
+  "คนที่เข้าใช้ต่อวัน · 14 วันล่าสุด": "Visitors per day · last 14 days",
+  "กราฟจำนวนคนที่เข้าใช้ต่อวัน 14 วันล่าสุด": "Chart of visitors per day, last 14 days",
+  "{0} คน": "{0} people",
+  คนที่เข้าใช้: "Visitors",
+  "นับคนที่เปิดเว็บหรือแอปขณะล็อกอิน วันละครั้งต่อคน · เริ่มนับตั้งแต่อัปเดตนี้ · ไม่นับบัญชีทดลองและบัญชีที่ลบแล้ว":
+    "Counts signed-in customers who open the web or app, once per person per day · counting starts from this update · excludes trial and deleted accounts",
+  "เมื่อวาน {0} คน": "Yesterday {0}",
+  ไม่ซ้ำคน: "Unique people",
+  "นับคนที่เปิดเว็บหรือแอปขณะล็อกอิน วันละครั้งต่อคน · เริ่มนับตั้งแต่อัปเดตนี้ · ไม่นับบัญชีทดลอง บัญชีที่ลบแล้ว และแอดมิน · แท่งสีเข้ม = วันนี้ (ยังนับไม่จบวัน)":
+    "Counts signed-in customers who open the web or app, once per person per day · counting starts from this update · excludes trial, deleted and admin accounts · dark bar = today (still counting)",
 };

@@ -48,6 +48,8 @@ export type User = {
   suspend_note?: string | null;
   /** ลบบัญชีแล้ว (ข้อมูลส่วนตัวถูกล้าง · migration 0028) */
   deleted_at?: number | null;
+  /** ใช้งานล่าสุด (อัปเดตจาก /api/me ไม่เกินชั่วโมงละครั้ง · migration 0032) */
+  last_seen_at?: number | null;
   /** Sign in with Apple: sub ของ Apple ที่ผูกกับบัญชีนี้ */
   apple_sub?: string | null;
 };

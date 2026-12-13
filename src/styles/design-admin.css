@@ -1455,3 +1455,58 @@ table.adm-tbl {
     padding: 28px 20px;
   }
 }
+
+/* ยอดการเข้าใช้งานของลูกค้า (หน้าภาพรวม) */
+.cust-stats {
+  margin-top: 12px;
+}
+.cust-unit {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted, #6b7280);
+}
+.cust-chart-h {
+  margin: 16px 0 4px;
+  font-size: 14px;
+}
+.cust-chart {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 4px;
+  height: 150px;
+  margin-top: 8px;
+}
+.cust-chart .col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cust-chart .num {
+  text-align: center;
+  font-size: 11px;
+  min-height: 15px;
+  color: var(--muted, #6b7280);
+}
+.cust-chart .bars {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-bottom: 1px solid #e5e7eb;
+}
+.cust-chart .bar {
+  width: 60%;
+  max-width: 22px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: #fdba74;
+}
+.cust-chart .col.today .bar {
+  background: #c2410c;
+}
+.cust-chart .lbl {
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted, #6b7280);
+  padding-top: 2px;
+}

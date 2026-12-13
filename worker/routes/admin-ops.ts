@@ -7,6 +7,7 @@ import { supportUnreadForTeam } from "./support.ts";
 import { cleanKinds, maskEmail, normalizeOrderCode, parsePrefs } from "../../shared/admin-alerts.ts";
 import { HOLD_DAYS, holdState, type HoldKind } from "../../shared/shop-hold.ts";
 import { isShopOpen } from "../../shared/hours.ts";
+import { addDays, bkkYmd } from "../../shared/closures.ts";
 import { bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
 import { PLATFORM_TIERS, feeForMonth } from "../lib/platform-fee.ts";
 
@@ -195,6 +196,42 @@ export async function listShops(env: Env, demo: boolean) {
     disputes_30d: s.disputes_30d,
   }));
 }
+
+// ---------- ยอดการเข้าใช้งานของลูกค้า (นับอย่างเดียว ไม่มีชื่อ/ยอดเงิน) ----------
+export const CUSTOMER_DAYS = 14;
+/** นับคนที่เข้าใช้ (เปิดเว็บ/แอปขณะล็อกอิน) จาก usage_days · ไม่นับบัญชีทดลองและบัญชีที่ลบแล้ว (demo = นับเฉพาะบัญชีทดลอง) */
+export async function customerStats(env: Env, demo: boolean) {
+  const t = now();
+  const today = bkkYmd(t);
+  const from = addDays(today, -(CUSTOMER_DAYS - 1));
+  const U = `u.role = 'customer' AND u.deleted_at IS NULL AND u.is_demo = ${demo ? 1 : 0}`;
+  const J = `FROM usage_days d JOIN users u ON u.id = d.user_id WHERE ${U}`;
+  const [row, daily] = await Promise.all([
+    env.DB.prepare(
+      `SELECT
+         (SELECT COUNT(*) ${J} AND d.day = ?1) AS active_today,
+         (SELECT COUNT(*) ${J} AND d.day = ?4) AS active_yesterday,
+         (SELECT COUNT(DISTINCT d.user_id) ${J} AND d.day >= ?2) AS active_7d,
+         (SELECT COUNT(DISTINCT d.user_id) ${J} AND d.day >= ?3) AS active_30d`
+    )
+      .bind(today, addDays(today, -6), addDays(today, -29), addDays(today, -1))
+      .first<{ active_today: number; active_yesterday: number; active_7d: number; active_30d: number }>(),
+    env.DB.prepare(`SELECT d.day, COUNT(*) AS n ${J} AND d.day >= ? GROUP BY d.day`).bind(from).all<{ day: string; n: number }>(),
+  ]);
+  const days = Array.from({ length: CUSTOMER_DAYS }, (_, i) => {
+    const day = addDays(from, i);
+    return { day, active: daily.results.find((x) => x.day === day)?.n ?? 0 };
+  });
+  return {
+    active_today: row?.active_today ?? 0,
+    active_yesterday: row?.active_yesterday ?? 0,
+    active_7d: row?.active_7d ?? 0,
+    active_30d: row?.active_30d ?? 0,
+    days,
+  };
+}
+
+ops.get("/customers/stats", async (c) => c.json({ customers: await customerStats(c.env, false) }));
 
 ops.get("/shops/all", async (c) => c.json({ shops: await listShops(c.env, false), days: HOLD_DAYS }));
 
