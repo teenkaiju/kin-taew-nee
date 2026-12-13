@@ -22,6 +22,7 @@ import SystemPage from "./pages/SystemPage.tsx";
 import BroadcastPage from "./pages/BroadcastPage.tsx";
 import { AdminLayout, PageHead, type AdminNavGroup, type AdminNavItem } from "./components/AdminLayout.tsx";
 import { LaunchCard, TodoCard, type LaunchItem, type Todo } from "./components/Overview.tsx";
+import { CustomerStats, type CustomerStatsData } from "./components/CustomerStats.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { replay, useCountUp, usePrevious } from "@/lib/motion.tsx";
 
@@ -40,6 +41,7 @@ export default function AdminApp({ path }: { path: string }) {
   const [stats, setStats] = useState<Stats | null>(null);
   const [month, setMonth] = useState<Month | null>(null);
   const [todo, setTodo] = useState<{ todo: Todo; launch: LaunchItem[]; now: number } | null>(null);
+  const [customers, setCustomers] = useState<CustomerStatsData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [spinning, setSpinning] = useState(false);
   const allowed = me?.user?.role === "admin" || !!me?.demo_admin;
@@ -54,6 +56,10 @@ export default function AdminApp({ path }: { path: string }) {
       setMonth(s.month ?? null);
       setTodo(d);
       setError(null);
+      // สถิติลูกค้าโหลดแยก ไม่ให้หน้าภาพรวมรอ
+      api<{ customers: CustomerStatsData }>("/admin/customers/stats")
+        .then((r) => setCustomers(r.customers))
+        .catch(() => {});
     } catch (e: any) {
       setError(e.message);
     }
@@ -229,6 +235,7 @@ export default function AdminApp({ path }: { path: string }) {
             </div>
           ))}
         </div>
+        {customers && <CustomerStats c={customers} />}
         <div className="adm-two">
           {todo ? <TodoCard todo={todo.todo} now={todo.now} /> : <Loading />}
           <section className="adm-card tight" aria-labelledby="tiers-h">

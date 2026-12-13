@@ -83,6 +83,14 @@ app.get("/me", async (c) => {
   const user = c.var.user;
   if (!user) return c.json({ user: null, shop: null, staff: null });
   const demo = Boolean(user.is_demo);
+  // ใช้งานล่าสุด (สถิติลูกค้าของแอดมิน) · เขียนไม่เกินชั่วโมงละครั้ง
+  if (!demo && (user.last_seen_at ?? 0) < now() - 3600)
+    c.executionCtx.waitUntil(
+      c.env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?")
+        .bind(now(), user.id)
+        .run()
+        .catch(() => {})
+    );
   const row = await c.env.DB.prepare("SELECT id, name, status, is_open, hours, closed_until, closures FROM shops WHERE owner_id = ? LIMIT 1")
     .bind(user.id)
     .first<{ id: string; name: string; status: string; is_open: number; hours: string | null; closed_until: number; closures: string | null }>();
