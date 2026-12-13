@@ -1,3 +1,9 @@
--- ใช้งานล่าสุด (สถิติลูกค้าหน้าแอดมิน): อัปเดตจาก /api/me ไม่เกินชั่วโมงละครั้งต่อคน · นับเฉพาะหลังขึ้นระบบนี้
+-- ยอดการเข้าใช้งานของลูกค้า (การ์ดในหน้าภาพรวมแอดมิน)
+-- usage_days = ใครเข้าใช้วันไหน (วันที่ตามเวลาไทย) วันละ 1 แถวต่อคน · นับอย่างเดียว ไม่เก็บ IP/อุปกรณ์
+-- users.last_seen_at = เข้าใช้ล่าสุด (ใช้กันเขียนซ้ำ: เขียนครั้งแรกของวันเท่านั้น)
 ALTER TABLE users ADD COLUMN last_seen_at INTEGER;
-CREATE INDEX idx_users_last_seen ON users(last_seen_at);
+CREATE TABLE usage_days (
+  day TEXT NOT NULL,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  PRIMARY KEY (day, user_id)
+);

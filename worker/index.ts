@@ -39,6 +39,7 @@ import { edgeCache } from "./services/edge-cache.ts";
 import { adminAudit, bodyLimit, cors, csrfGuard, securityHeaders } from "./services/security.ts";
 import { runDailyBilling } from "./services/billing.ts";
 import { errorRef, INBOX_DAYS, inboxScope } from "./services/notify.ts";
+import { bkkYmd } from "../shared/closures.ts";
 import { VERIFY_CLEAR } from "./services/orders.ts";
 import { oldPathRedirect } from "../shared/sites.ts";
 import type { Env } from "./types.ts";
@@ -83,13 +84,14 @@ app.get("/me", async (c) => {
   const user = c.var.user;
   if (!user) return c.json({ user: null, shop: null, staff: null });
   const demo = Boolean(user.is_demo);
-  // ใช้งานล่าสุด (สถิติลูกค้าของแอดมิน) · เขียนไม่เกินชั่วโมงละครั้ง
-  if (!demo && (user.last_seen_at ?? 0) < now() - 3600)
+  // ยอดการเข้าใช้งาน (การ์ดในหน้าแอดมิน) · เขียนครั้งแรกของวัน (เวลาไทย) เท่านั้น
+  const today = bkkYmd(now());
+  if (!demo && (user.last_seen_at == null || bkkYmd(user.last_seen_at) !== today))
     c.executionCtx.waitUntil(
-      c.env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?")
-        .bind(now(), user.id)
-        .run()
-        .catch(() => {})
+      c.env.DB.batch([
+        c.env.DB.prepare("INSERT OR IGNORE INTO usage_days (day, user_id) VALUES (?, ?)").bind(today, user.id),
+        c.env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(now(), user.id),
+      ]).catch(() => {})
     );
   const row = await c.env.DB.prepare("SELECT id, name, status, is_open, hours, closed_until, closures FROM shops WHERE owner_id = ? LIMIT 1")
     .bind(user.id)

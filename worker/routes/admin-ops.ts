@@ -7,6 +7,7 @@ import { supportUnreadForTeam } from "./support.ts";
 import { cleanKinds, maskEmail, normalizeOrderCode, parsePrefs } from "../../shared/admin-alerts.ts";
 import { HOLD_DAYS, holdState, type HoldKind } from "../../shared/shop-hold.ts";
 import { isShopOpen } from "../../shared/hours.ts";
+import { addDays, bkkYmd } from "../../shared/closures.ts";
 import { bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
 import { PLATFORM_TIERS, feeForMonth } from "../lib/platform-fee.ts";
 
@@ -196,65 +197,31 @@ export async function listShops(env: Env, demo: boolean) {
   }));
 }
 
-// ---------- สถิติการใช้งานของลูกค้า (นับอย่างเดียว ไม่มีชื่อ/ยอดเงิน) ----------
+// ---------- ยอดการเข้าใช้งานของลูกค้า (นับอย่างเดียว ไม่มีชื่อ/ยอดเงิน) ----------
 export const CUSTOMER_DAYS = 14;
-/** ลูกค้า = บัญชีลูกค้าที่ยังไม่ลบ ไม่ใช่บัญชีทดลอง (demo = นับเฉพาะชุดทดลอง) · ออเดอร์ที่นับ = จ่ายแล้ว/กำลังทำ/สำเร็จ */
+/** นับคนที่เข้าใช้ (เปิดเว็บ/แอปขณะล็อกอิน) จาก usage_days · ไม่นับบัญชีทดลองและบัญชีที่ลบแล้ว (demo = นับเฉพาะบัญชีทดลอง) */
 export async function customerStats(env: Env, demo: boolean) {
   const t = now();
-  const month = bkkMonth(t);
-  const mStart = monthStart(month);
-  const dayStart = t - ((t + 7 * 3600) % 86400); // เที่ยงคืนวันนี้ เวลาไทย
-  const from = dayStart - (CUSTOMER_DAYS - 1) * 86400;
+  const today = bkkYmd(t);
+  const from = addDays(today, -(CUSTOMER_DAYS - 1));
   const U = `u.role = 'customer' AND u.deleted_at IS NULL AND u.is_demo = ${demo ? 1 : 0}`;
-  const O = `o.status NOT IN ('cancelled','pending_payment','awaiting_slip') AND o.shop_id ${demo ? "IN" : "NOT IN"} (${DEMO_SHOPS})`;
-  const [row, buyers, daily] = await Promise.all([
+  const J = `FROM usage_days d JOIN users u ON u.id = d.user_id WHERE ${U}`;
+  const [row, daily] = await Promise.all([
     env.DB.prepare(
       `SELECT
-         (SELECT COUNT(*) FROM users u WHERE ${U}) AS total,
-         (SELECT COUNT(*) FROM users u WHERE ${U} AND u.created_at >= ?1) AS new_today,
-         (SELECT COUNT(*) FROM users u WHERE ${U} AND u.created_at >= ?2) AS new_7d,
-         (SELECT COUNT(*) FROM users u WHERE ${U} AND u.created_at >= ?3) AS new_month,
-         (SELECT COUNT(*) FROM users u WHERE ${U} AND u.last_seen_at >= ?1) AS active_today,
-         (SELECT COUNT(*) FROM users u WHERE ${U} AND u.last_seen_at >= ?2) AS active_7d,
-         (SELECT COUNT(*) FROM users u WHERE ${U} AND u.last_seen_at >= ?4) AS active_30d,
-         (SELECT COUNT(*) FROM users u WHERE ${U} AND u.verify_mode = 1) AS flagged,
-         (SELECT COUNT(*) FROM users u WHERE ${U} AND u.suspended_at IS NOT NULL) AS suspended,
-         (SELECT COUNT(*) FROM users u WHERE ${U} AND u.promo_opt_in = 1) AS promo_opt_in`
+         (SELECT COUNT(*) ${J} AND d.day = ?1) AS active_today,
+         (SELECT COUNT(DISTINCT d.user_id) ${J} AND d.day >= ?2) AS active_7d,
+         (SELECT COUNT(DISTINCT d.user_id) ${J} AND d.day >= ?3) AS active_30d`
     )
-      .bind(dayStart, t - 7 * 86400, mStart, t - 30 * 86400)
-      .first<Record<string, number>>(),
-    // ลูกค้าที่สั่งเดือนนี้: กี่คน · สั่งซ้ำ (≥ 2 ออเดอร์) กี่คน · รวมกี่ออเดอร์
-    env.DB.prepare(
-      `SELECT COUNT(*) AS buyers, COALESCE(SUM(CASE WHEN n >= 2 THEN 1 ELSE 0 END), 0) AS repeat, COALESCE(SUM(n), 0) AS orders
-       FROM (SELECT o.customer_id, COUNT(*) AS n FROM orders o WHERE o.created_at >= ? AND ${O} GROUP BY o.customer_id)`
-    )
-      .bind(mStart)
-      .first<{ buyers: number; repeat: number; orders: number }>(),
-    // รายวัน 14 วัน: สมัครใหม่ · ลูกค้าที่สั่ง · ออเดอร์
-    env.DB.prepare(
-      `WITH o AS (SELECT CAST((o.created_at - ?1) / 86400 AS INTEGER) AS d, o.customer_id FROM orders o WHERE o.created_at >= ?1 AND ${O}),
-            u AS (SELECT CAST((u.created_at - ?1) / 86400 AS INTEGER) AS d FROM users u WHERE u.created_at >= ?1 AND ${U})
-       SELECT d, SUM(nu) AS new_users, SUM(buyers) AS buyers, SUM(orders) AS orders FROM (
-         SELECT d, COUNT(*) AS nu, 0 AS buyers, 0 AS orders FROM u GROUP BY d
-         UNION ALL SELECT d, 0, COUNT(DISTINCT customer_id), COUNT(*) FROM o GROUP BY d
-       ) GROUP BY d ORDER BY d`
-    )
-      .bind(from)
-      .all<{ d: number; new_users: number; buyers: number; orders: number }>(),
+      .bind(today, addDays(today, -6), addDays(today, -29))
+      .first<{ active_today: number; active_7d: number; active_30d: number }>(),
+    env.DB.prepare(`SELECT d.day, COUNT(*) AS n ${J} AND d.day >= ? GROUP BY d.day`).bind(from).all<{ day: string; n: number }>(),
   ]);
   const days = Array.from({ length: CUSTOMER_DAYS }, (_, i) => {
-    const r = daily.results.find((x) => x.d === i);
-    return { day: from + i * 86400, new_users: r?.new_users ?? 0, buyers: r?.buyers ?? 0, orders: r?.orders ?? 0 };
+    const day = addDays(from, i);
+    return { day, active: daily.results.find((x) => x.day === day)?.n ?? 0 };
   });
-  const b = buyers ?? { buyers: 0, repeat: 0, orders: 0 };
-  return {
-    ...row,
-    buyers_month: b.buyers,
-    repeat_month: b.repeat,
-    orders_month: b.orders,
-    orders_per_buyer: b.buyers ? Math.round((b.orders / b.buyers) * 10) / 10 : 0,
-    days,
-  };
+  return { active_today: row?.active_today ?? 0, active_7d: row?.active_7d ?? 0, active_30d: row?.active_30d ?? 0, days };
 }
 
 ops.get("/customers/stats", async (c) => c.json({ customers: await customerStats(c.env, false) }));
