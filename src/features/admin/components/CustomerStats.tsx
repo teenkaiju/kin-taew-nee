@@ -3,6 +3,7 @@ import { locale, t } from "@/lib/i18n.ts";
 
 export type CustomerStatsData = {
   active_today: number;
+  active_yesterday: number;
   active_7d: number;
   active_30d: number;
   /** day = "YYYY-MM-DD" เวลาไทย */
@@ -13,10 +14,10 @@ const n = (v: number) => v.toLocaleString(locale());
 const date = (ymd: string, opts: Intl.DateTimeFormatOptions) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString(locale(), { ...opts, timeZone: "UTC" });
 
 export function CustomerStats({ c }: { c: CustomerStatsData }) {
-  const tiles: [string, number][] = [
-    [t("เข้าใช้วันนี้"), c.active_today],
-    [t("เข้าใช้ 7 วัน"), c.active_7d],
-    [t("เข้าใช้ 30 วัน"), c.active_30d],
+  const tiles: [string, number, string][] = [
+    [t("เข้าใช้วันนี้"), c.active_today, t("เมื่อวาน {0} คน", { 0: n(c.active_yesterday) })],
+    [t("เข้าใช้ 7 วัน"), c.active_7d, t("ไม่ซ้ำคน")],
+    [t("เข้าใช้ 30 วัน"), c.active_30d, t("ไม่ซ้ำคน")],
   ];
   const max = Math.max(1, ...c.days.map((d) => d.active));
 
@@ -26,19 +27,24 @@ export function CustomerStats({ c }: { c: CustomerStatsData }) {
         {t("ยอดการเข้าใช้งานของลูกค้า")}
       </h2>
       <div className="adm-stats cust-stats">
-        {tiles.map(([k, v]) => (
+        {tiles.map(([k, v, sub]) => (
           <div key={k} className="adm-stat">
             <div className="k">{k}</div>
             <div className="v">
               {n(v)} <span className="cust-unit">{t("คน")}</span>
             </div>
+            <div className="adm-help">{sub}</div>
           </div>
         ))}
       </div>
       <h3 className="cust-chart-h">{t("คนที่เข้าใช้ต่อวัน · 14 วันล่าสุด")}</h3>
       <div className="cust-chart" role="img" aria-label={t("กราฟจำนวนคนที่เข้าใช้ต่อวัน 14 วันล่าสุด")}>
-        {c.days.map((d) => (
-          <div key={d.day} className="col" title={`${date(d.day, { day: "numeric", month: "short" })} · ${t("{0} คน", { 0: d.active })}`}>
+        {c.days.map((d, i) => (
+          <div
+            key={d.day}
+            className={`col${i === c.days.length - 1 ? " today" : ""}`}
+            title={`${date(d.day, { day: "numeric", month: "short" })} · ${t("{0} คน", { 0: d.active })}`}
+          >
             <span className="num">{d.active || ""}</span>
             <div className="bars">
               <span className="bar" style={{ height: `${(d.active / max) * 100}%` }} />
@@ -64,7 +70,9 @@ export function CustomerStats({ c }: { c: CustomerStatsData }) {
           ))}
         </tbody>
       </table>
-      <span className="adm-help">{t("นับคนที่เปิดเว็บหรือแอปขณะล็อกอิน วันละครั้งต่อคน · เริ่มนับตั้งแต่อัปเดตนี้ · ไม่นับบัญชีทดลองและบัญชีที่ลบแล้ว")}</span>
+      <span className="adm-help">
+        {t("นับคนที่เปิดเว็บหรือแอปขณะล็อกอิน วันละครั้งต่อคน · เริ่มนับตั้งแต่อัปเดตนี้ · ไม่นับบัญชีทดลอง บัญชีที่ลบแล้ว และแอดมิน · แท่งสีเข้ม = วันนี้ (ยังนับไม่จบวัน)")}
+      </span>
     </section>
   );
 }

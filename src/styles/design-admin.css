@@ -1499,6 +1499,9 @@ table.adm-tbl {
   max-width: 22px;
   min-height: 2px;
   border-radius: 4px 4px 0 0;
+  background: #fdba74;
+}
+.cust-chart .col.today .bar {
   background: #c2410c;
 }
 .cust-chart .lbl {

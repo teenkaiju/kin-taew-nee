@@ -210,18 +210,25 @@ export async function customerStats(env: Env, demo: boolean) {
     env.DB.prepare(
       `SELECT
          (SELECT COUNT(*) ${J} AND d.day = ?1) AS active_today,
+         (SELECT COUNT(*) ${J} AND d.day = ?4) AS active_yesterday,
          (SELECT COUNT(DISTINCT d.user_id) ${J} AND d.day >= ?2) AS active_7d,
          (SELECT COUNT(DISTINCT d.user_id) ${J} AND d.day >= ?3) AS active_30d`
     )
-      .bind(today, addDays(today, -6), addDays(today, -29))
-      .first<{ active_today: number; active_7d: number; active_30d: number }>(),
+      .bind(today, addDays(today, -6), addDays(today, -29), addDays(today, -1))
+      .first<{ active_today: number; active_yesterday: number; active_7d: number; active_30d: number }>(),
     env.DB.prepare(`SELECT d.day, COUNT(*) AS n ${J} AND d.day >= ? GROUP BY d.day`).bind(from).all<{ day: string; n: number }>(),
   ]);
   const days = Array.from({ length: CUSTOMER_DAYS }, (_, i) => {
     const day = addDays(from, i);
     return { day, active: daily.results.find((x) => x.day === day)?.n ?? 0 };
   });
-  return { active_today: row?.active_today ?? 0, active_7d: row?.active_7d ?? 0, active_30d: row?.active_30d ?? 0, days };
+  return {
+    active_today: row?.active_today ?? 0,
+    active_yesterday: row?.active_yesterday ?? 0,
+    active_7d: row?.active_7d ?? 0,
+    active_30d: row?.active_30d ?? 0,
+    days,
+  };
 }
 
 ops.get("/customers/stats", async (c) => c.json({ customers: await customerStats(c.env, false) }));

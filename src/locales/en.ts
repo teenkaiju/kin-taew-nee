@@ -2536,4 +2536,8 @@ export const EN: Record<string, string> = {
   คนที่เข้าใช้: "Visitors",
   "นับคนที่เปิดเว็บหรือแอปขณะล็อกอิน วันละครั้งต่อคน · เริ่มนับตั้งแต่อัปเดตนี้ · ไม่นับบัญชีทดลองและบัญชีที่ลบแล้ว":
     "Counts signed-in customers who open the web or app, once per person per day · counting starts from this update · excludes trial and deleted accounts",
+  "เมื่อวาน {0} คน": "Yesterday {0}",
+  ไม่ซ้ำคน: "Unique people",
+  "นับคนที่เปิดเว็บหรือแอปขณะล็อกอิน วันละครั้งต่อคน · เริ่มนับตั้งแต่อัปเดตนี้ · ไม่นับบัญชีทดลอง บัญชีที่ลบแล้ว และแอดมิน · แท่งสีเข้ม = วันนี้ (ยังนับไม่จบวัน)":
+    "Counts signed-in customers who open the web or app, once per person per day · counting starts from this update · excludes trial, deleted and admin accounts · dark bar = today (still counting)",
 };
