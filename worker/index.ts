@@ -42,6 +42,7 @@ import { errorRef, INBOX_DAYS, inboxScope } from "./services/notify.ts";
 import { bkkYmd } from "../shared/closures.ts";
 import { VERIFY_CLEAR } from "./services/orders.ts";
 import { oldPathRedirect } from "../shared/sites.ts";
+import { ASSET_LINKS_PATH, assetLinks } from "../shared/android.ts";
 import type { Env } from "./types.ts";
 import { refreshAutoQueueMinutes, remindStaleSlips } from "./services/queue.ts";
 import { moveBlobsToR2 } from "./services/storage.ts";
@@ -198,6 +199,12 @@ export default {
   fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/") || url.pathname === "/api") return app.fetch(request, env, ctx);
+    // แอป Android (TWA): ยืนยันว่าแอปเป็นของเว็บนี้ → เปิดเต็มจอไม่มีแถบที่อยู่ (docs/ANDROID.md)
+    if (url.pathname === ASSET_LINKS_PATH) {
+      return new Response(JSON.stringify(assetLinks(env.ANDROID_CERT_SHA256)), {
+        headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=3600" },
+      });
+    }
     // แยกเว็บ: /shop และ /admin บนเว็บลูกค้า → เว็บร้านค้า/แอดมิน (ลิงก์เก่าและที่บันทึกไว้ยังใช้ได้)
     const to = oldPathRedirect(url);
     if (to) return new Response(null, { status: 302, headers: { Location: to, "Cache-Control": "no-store" } });

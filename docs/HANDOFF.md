@@ -27,6 +27,7 @@
 | [SECURITY.md](SECURITY.md) | ใครเห็นข้อมูลอะไร, การเข้ารหัส, rate limit, ความลับ |
 | [SCALING.md](SCALING.md) | รองรับคนจำนวนมาก, โควตาแผนฟรีของ Cloudflare, คอขวดถัดไป |
 | [APP-API.md](APP-API.md) | คู่มือ API สำหรับแอปมือถือ/ระบบอื่น: ล็อกอินด้วย token, ต่ออายุ, ออกจากระบบ, เครื่องที่เข้าสู่ระบบ |
+| [ANDROID.md](ANDROID.md) | แอปลูกค้า Android บน Play Store (TWA): สร้างแอป เซ็นกุญแจ ยืนยันโดเมน ขั้นตอนที่เจ้าของต้องทำใน Play Console |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | วิธีทำงานร่วมกันบน GitHub (branch, PR, รีวิว) |
 
 ## เทคโนโลยี (สั้น)
@@ -92,6 +93,7 @@ push เข้า `main` → Cloudflare Workers Builds build + apply migration +
 | ตรวจยอดเงินบนสลิปด้วย Workers AI (ยอดตรงถึงผ่านอัตโนมัติ · ไม่ตรงขึ้นป้ายแดงให้ร้านตรวจ) · แอดมินหน้า "ร้านทั้งหมด" ซ่อน/ระงับร้านพร้อมเหตุผล · ร้านตั้งวันหยุด/หยุดวันนี้ ลูกค้าเห็นล่วงหน้า 7 วัน · ร้านยกเลิกหลังรับพร้อมเหตุผลและปิดเมนูที่หมด · ลูกค้ามีใบเสร็จ (บันทึกเป็นรูป) ประวัติการจ่ายรายเดือน และปุ่มลบบัญชี | ✅ (migration 0031 · binding `AI` ใน wrangler.jsonc) `shared/slip-amount.ts` `shared/shop-hold.ts` `shared/closures.ts` |
 | แอดมิน: การ์ด "ยอดการเข้าใช้งานของลูกค้า" ในหน้าภาพรวม (เข้าใช้วันนี้ / 7 วัน / 30 วัน + กราฟคนที่เข้าใช้ต่อวัน 14 วัน) · นับคนที่เปิดเว็บ/แอปขณะล็อกอิน วันละครั้งต่อคน จากตาราง `usage_days` (เขียนจาก /api/me ครั้งแรกของวัน) · ไม่มีชื่อ/ยอดเงิน | ✅ (migration 0032) `GET /api/admin/customers/stats` |
 | ไอคอนแอป (ชามซุป สีส้มไล่เฉด): PWA 192/512 + maskable, apple-touch-icon, favicon, โลโก้หน้าล็อกอินและหน้าต้อนรับ | ✅ `public/icons/` |
+| แอปลูกค้า Android (Play Store) แบบ TWA ใน `android/`: เปิดเว็บลูกค้าเต็มจอผ่าน Chrome แพ็กเกจ `app.kintaewnee.customer` targetSdk 36 · แจ้งเตือนขึ้นชื่อแอป · ลิงก์เว็บลูกค้าเปิดในแอป · `/.well-known/assetlinks.json` จาก `ANDROID_CERT_SHA256` · GitHub Actions สร้าง APK ทดลองทุก PR และ .aab ที่เซ็นแล้วเมื่อกด Run workflow | 🟡 โค้ดพร้อม · รอเจ้าของสมัคร Play Console สร้างกุญแจอัปโหลด ตั้ง Secrets แล้วใส่ลายนิ้วมือ (ขั้นตอนใน [ANDROID.md](ANDROID.md)) |
 | ข้อกำหนด App Store สำหรับแอปลูกค้า iOS (API): **ลบบัญชี** `DELETE /api/account` (ล้างข้อมูลส่วนตัว ออกจากระบบทุกเครื่อง · เจ้าของร้าน/พนักงาน/ออเดอร์หรือคืนเงินค้าง = 409) · **แจ้งแชทไม่เหมาะสม** `POST /api/orders/:id/report` → แอดมินแท็บ "แจ้งแชทไม่เหมาะสม" ในหน้าเรื่องร้องเรียน · **บล็อกร้าน** (ร้านส่งแชทไม่ได้ ลูกค้าไม่เห็นข้อความร้าน ร้านหายจากรายการ/ค้นหา) · **Sign in with Apple** `POST /api/auth/app/apple` | ✅ API (migration 0028) `docs/APP-API.md` · เว็บลูกค้ายังไม่มีปุ่มลบบัญชี/แจ้ง/บล็อก (ดู BACKLOG) |
 | ล็อกอิน LINE | ✅ โค้ดพร้อม ปุ่มขึ้นเมื่อตั้ง `LINE_CHANNEL_ID` + `LINE_CHANNEL_SECRET` — ดู RUNBOOK |
 | เข้ารหัสข้อมูลเงิน + แอดมินไม่เห็นข้อมูลเงิน, rate limit, CSRF, session แฮช | ✅ (ต้องตั้ง `DATA_KEY`) |

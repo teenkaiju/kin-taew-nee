@@ -1,0 +1,64 @@
+plugins {
+    id "com.android.application"
+}
+
+// ที่อยู่เว็บลูกค้าที่แอปเปิด · ถ้าย้ายโดเมน แก้ที่นี่ที่เดียว แล้วตั้ง assetlinks บนโดเมนใหม่ด้วย (docs/ANDROID.md)
+def webHost = "kin-taew-nee.kintaewnee.workers.dev"
+def webUrl = "https://" + webHost + "/"
+
+// กุญแจเซ็นแอป: อ่านจากตัวแปรสภาพแวดล้อม (GitHub Secrets) เท่านั้น ห้ามใส่ไฟล์กุญแจหรือรหัสใน repo
+def keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+def hasSigningKey = keystorePath != null && !keystorePath.isEmpty() && file(keystorePath).exists()
+
+android {
+    namespace "app.kintaewnee.customer"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "app.kintaewnee.customer"
+        minSdk 23
+        targetSdk 36
+        versionCode((System.getenv("ANDROID_VERSION_CODE") ?: "1").toInteger())
+        versionName System.getenv("ANDROID_VERSION_NAME") ?: "1.0.0"
+
+        manifestPlaceholders = [
+            hostName        : webHost,
+            defaultUrl      : webUrl,
+            launcherName    : "กินแถวนี้",
+            // สีเดียวกับ manifest.webmanifest
+            themeColor      : "#C2410C",
+            navigationColor : "#FFFFFF",
+            backgroundColor : "#FFFFFF",
+        ]
+        resValue "string", "app_name", "กินแถวนี้"
+        resValue "string", "asset_statements",
+            "[{\\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], \\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://" + webHost + "\\\"}}]"
+    }
+
+    signingConfigs {
+        if (hasSigningKey) {
+            release {
+                storeFile file(keystorePath)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (hasSigningKey) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0"
+}

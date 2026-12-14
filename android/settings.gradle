@@ -1,0 +1,18 @@
+// แอป Android ของลูกค้า (Trusted Web Activity) — เปิดเว็บลูกค้าแบบเต็มจอผ่าน Chrome
+// ดู docs/ANDROID.md
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "KinTaewNee"
+include ":app"

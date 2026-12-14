@@ -6,6 +6,8 @@ export type Env = {
   AI?: Ai;
   ASSETS: Fetcher;
   APP_URL: string;
+  /** แอป Android: ลายนิ้วมือ SHA-256 ของกุญแจเซ็นแอป คั่นด้วยจุลภาค (shared/android.ts) */
+  ANDROID_CERT_SHA256?: string;
   ADMIN_EMAILS: string;
   DEV_LOGIN: string;
   QR_TTL_MIN: string;
