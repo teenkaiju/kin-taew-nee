@@ -78,6 +78,7 @@ dependencies {
     // ตำแหน่ง · QR (สร้าง QR พร้อมเพย์ + อ่าน QR บนสลิปในเครื่อง)
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("com.google.zxing:core:3.5.3")
+    implementation("com.caverock:androidsvg-aar:1.4")
 
     // แจ้งเตือน (ใช้จริงเมื่อมี google-services.json)
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))

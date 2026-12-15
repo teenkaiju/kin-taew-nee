@@ -161,12 +161,7 @@ fun ShopScreen(shopId: String) {
                 error != null -> ErrorBanner(error, Modifier.padding(16.dp))
                 else -> Loading()
             }
-            AnimatedVisibility(
-                count > 0,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut(),
-            ) {
+            BottomSlide(count > 0, Modifier.align(Alignment.BottomCenter)) {
                 Row(
                     Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(58.dp)
                         .shadow(12.dp, CircleShape, spotColor = c.brand.copy(alpha = 0.4f)).clip(CircleShape).background(c.brand)
@@ -398,4 +393,15 @@ private fun ItemSheet(item: MenuItem, onAdd: (List<String>, String, Int) -> Unit
             enabled = missing == null && item.isAvailable,
         )
     }
+}
+
+/** แถบที่เลื่อนขึ้นจากล่างเมื่อ visible */
+@Composable
+private fun BottomSlide(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = slideInVertically { it } + fadeIn(),
+        exit = slideOutVertically { it } + fadeOut(),
+    ) { content() }
 }
