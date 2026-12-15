@@ -12,6 +12,14 @@ if (hasFirebase) apply(plugin = "com.google.gms.google-services")
 // Client ID แบบ Web ของ Google (ไม่ใช่ความลับ) · ว่าง = แอปถามจาก GET /auth/config ของเซิร์ฟเวอร์
 val googleWebClientId = (project.findProperty("ktn.googleWebClientId") as String?) ?: ""
 
+// เวอร์ชัน: GitHub Actions (.github/workflows/release-apps.yml) ส่งมาด้วย -Pktn.versionName= -Pktn.versionCode= · สร้างเองในเครื่อง = ค่าด้านล่าง
+val ktnVersionName = (project.findProperty("ktn.versionName") as String?)?.takeIf { it.isNotBlank() } ?: "0.1.0"
+val ktnVersionCode = (project.findProperty("ktn.versionCode") as String?)?.toIntOrNull() ?: 1
+
+// กุญแจเซ็นแอปสำหรับ Play Store (upload key): อ่านจากตัวแปรแวดล้อมที่ GitHub Actions ตั้งจาก secrets
+// ไม่มี = เซ็นด้วยกุญแจ debug เหมือนเดิม (ลงเครื่องตัวเอง/แจกเพื่อนได้ แต่ส่ง Play Store ไม่ได้) · ห้ามใส่กุญแจใน repo
+val releaseKeystore = System.getenv("KTN_KEYSTORE_FILE")?.takeIf { it.isNotBlank() && file(it).exists() }
+
 android {
     namespace = "com.kintaewnee.customer"
     compileSdk = 35
@@ -20,18 +28,29 @@ android {
         applicationId = "com.kintaewnee.customer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = ktnVersionCode
+        versionName = ktnVersionName
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
         buildConfigField("boolean", "FIREBASE", hasFirebase.toString())
+    }
+
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("upload") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("KTN_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KTN_KEY_ALIAS")
+                keyPassword = System.getenv("KTN_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // ยังไม่มีกุญแจเซ็นของจริง: ใช้กุญแจ debug ไปก่อน (ลงเครื่องตัวเอง/แจกเพื่อนได้ · ขึ้น Play Store ต้องตั้งกุญแจจริง)
-            signingConfig = signingConfigs.getByName("debug")
+            // มีกุญแจจริงจาก secrets = เซ็นด้วยกุญแจนั้น · ไม่มี = กุญแจ debug (ขึ้น Play Store ไม่ได้)
+            signingConfig = if (releaseKeystore != null) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {

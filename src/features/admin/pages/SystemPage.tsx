@@ -7,6 +7,7 @@ import { locale, t } from "@/lib/i18n.ts";
 import { MAINT_DURATIONS, MAINT_NOTE_MAX, type Maintenance } from "@shared/maintenance.ts";
 import { FUNNEL_DAYS, pass } from "@shared/funnel.ts";
 import { BACKUP_KEEP_DAYS } from "@shared/backup.ts";
+import { APP_PLATFORMS, STORE_HOSTS, STORE_URL_MAX, type AppPlatform, type AppVersions } from "@shared/app-version.ts";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
 import { ask } from "../components/Ask.tsx";
 
@@ -132,9 +133,100 @@ export default function SystemPage() {
           )}
         </section>
       )}
+      <AppVersionCard />
       <Funnel />
       <Backups />
     </div>
+  );
+}
+
+const PLATFORM_NAME: Record<AppPlatform, string> = { ios: "iOS", android: "Android" };
+
+/** เวอร์ชันขั้นต่ำของแอปมือถือ: เครื่องที่เก่ากว่านี้ขึ้นหน้าให้อัปเดต ใช้ต่อไม่ได้ (ดู shared/app-version.ts) */
+function AppVersionCard() {
+  const [v, setV] = useState<AppVersions | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ versions: AppVersions }>("/admin/app-version")
+      .then((r) => setV(r.versions))
+      .catch((e) => setError(e.message));
+  }, []);
+
+  const edit = (p: AppPlatform, k: "min_version" | "store_url", val: string) => setV((cur) => (cur ? { ...cur, [p]: { ...cur[p], [k]: val } } : cur));
+
+  async function save() {
+    if (!v) return;
+    const ok = await ask({
+      title: t("บันทึกเวอร์ชันขั้นต่ำ?"),
+      body: t("เครื่องที่ใช้แอปเวอร์ชันเก่ากว่านี้จะใช้ต่อไม่ได้จนกว่าจะอัปเดต · มีผลภายใน 1 นาที"),
+      ok: t("บันทึก"),
+    });
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ versions: AppVersions }>("/admin/app-version", { method: "PUT", json: v });
+      setV(r.versions);
+      toast(t("บันทึกแล้ว"));
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="adm-card" aria-labelledby="appver-h">
+      <div className="adm-card-head">
+        <h2 id="appver-h">{t("เวอร์ชันแอปขั้นต่ำ")}</h2>
+      </div>
+      <span className="adm-help">{t("แอปที่เก่ากว่าเวอร์ชันนี้จะขึ้นหน้าให้อัปเดตก่อนใช้ต่อ · เว้นว่าง = ไม่บังคับ · เปลี่ยนได้ทันทีไม่ต้องส่งแอปใหม่")}</span>
+      <ErrorBox message={error} />
+      {!v ? (
+        !error && <Loading />
+      ) : (
+        <>
+          {APP_PLATFORMS.map((p) => (
+            <div key={p} className="adm-facts" style={{ gridTemplateColumns: "minmax(140px, 1fr) minmax(220px, 2fr)" }}>
+              <label className="field">
+                {t("{0} ขั้นต่ำ", { 0: PLATFORM_NAME[p] })}
+                <input
+                  className="input"
+                  inputMode="decimal"
+                  value={v[p].min_version}
+                  maxLength={17}
+                  placeholder={t("เช่น 1.0.0")}
+                  onChange={(e) => edit(p, "min_version", e.target.value)}
+                />
+              </label>
+              <label className="field">
+                {t("ลิงก์หน้าแอปใน {0}", { 0: p === "ios" ? "App Store" : "Google Play" })}
+                <input
+                  className="input"
+                  type="url"
+                  value={v[p].store_url}
+                  maxLength={STORE_URL_MAX}
+                  placeholder={`https://${STORE_HOSTS[p]}/…`}
+                  onChange={(e) => edit(p, "store_url", e.target.value)}
+                />
+              </label>
+              {v[p].min_version && !v[p].store_url && (
+                <Note tone="warn" icon="warn">
+                  {t("ยังไม่มีลิงก์สโตร์ หน้าอัปเดตจะไม่มีปุ่มไปสโตร์")}
+                </Note>
+              )}
+            </div>
+          ))}
+          <div className="adm-actions">
+            <button className="btn primary" disabled={busy} onClick={save}>
+              {t("บันทึก")}
+            </button>
+            <span className="adm-help">{t("การเปลี่ยนถูกบันทึกในบันทึกการกระทำ")}</span>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 

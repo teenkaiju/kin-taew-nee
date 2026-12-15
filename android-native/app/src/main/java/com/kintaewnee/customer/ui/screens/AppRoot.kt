@@ -55,6 +55,7 @@ import com.kintaewnee.customer.BuildConfig
 import com.kintaewnee.customer.MainActivity
 import com.kintaewnee.customer.auth.needsProfile
 import com.kintaewnee.customer.auth.needsTerms
+import com.kintaewnee.customer.store.AppUpdate
 import com.kintaewnee.customer.store.Push
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
@@ -78,8 +79,11 @@ fun AppRoot(activity: MainActivity) {
         mutableStateOf(skip || prefs.getBoolean("welcome", false))
     }
     val pendingUrl by activity.pendingUrl.collectAsState()
+    val updateRule by AppUpdate.required.collectAsState()
 
     LaunchedEffect(Unit) { session.start() }
+    // เวอร์ชันขั้นต่ำจากหลังบ้าน (เช็กอีกครั้งทุกครั้งที่กลับเข้าแอป)
+    LaunchedEffect(Unit) { AppUpdate.check() }
     // ล็อกอินแล้ว: โหลดร้านโปรด + ส่ง token แจ้งเตือน
     LaunchedEffect(me?.user?.id) {
         if (me?.user != null) {
@@ -95,7 +99,10 @@ fun AppRoot(activity: MainActivity) {
         var first = true
         val obs = LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_START) {
-                if (!first) AppState.scope.launch { session.reload() }
+                if (!first) {
+                    AppState.scope.launch { session.reload() }
+                    AppState.scope.launch { AppUpdate.check() }
+                }
                 first = false
                 Push.refreshPermission()
             }
@@ -109,6 +116,13 @@ fun AppRoot(activity: MainActivity) {
         if (!loaded) return@LaunchedEffect
         activity.pendingUrl.value = null
         routeForUrl(url)?.let { nav.navigate(it) }
+    }
+
+    // เวอร์ชันเก่ากว่าขั้นต่ำที่หลังบ้านตั้ง = หน้าให้อัปเดตแทนทั้งแอป
+    val rule = updateRule
+    if (rule != null) {
+        UpdateRequiredScreen(rule)
+        return
     }
 
     CompositionLocalProvider(LocalNav provides nav) {
