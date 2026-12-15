@@ -11,6 +11,7 @@ import { loadOrderFor } from "../services/orders.ts";
 import { imageUrl } from "../services/shops.ts";
 import { notify } from "../services/notify.ts";
 import { chatInsert } from "./chat-cards.ts";
+import { shortName } from "./engage.ts";
 import { describeDiscount, normalizeCode } from "../../shared/discount.ts";
 import { COUNTED_USE } from "../services/discounts.ts";
 import { getInviteSettings, inviteCodeOf, platformSpendThisMonth } from "../services/invite.ts";
@@ -248,6 +249,7 @@ x.get("/account/codes", async (c) => {
       shop_id: null,
       shop_name: null,
       description: `ลด ${(p.amount / 100).toLocaleString("th-TH")}฿${p.min_order ? ` เมื่อครบ ${(p.min_order / 100).toLocaleString("th-TH")}฿` : ""} · ใช้ได้ทุกร้าน`,
+      discount: { kind: "baht" as const, value: p.amount, min_order: p.min_order ?? 0, max_discount: null },
       expires_at: p.expires_at,
       state: p.used_at ? "used" : p.expires_at != null && p.expires_at < t ? "expired" : "available",
     })),
@@ -261,6 +263,7 @@ x.get("/account/codes", async (c) => {
         shop_id: d.shop_id,
         shop_name: d.shop_name,
         description: describeDiscount(d),
+        discount: { kind: d.kind as "baht" | "percent", value: d.value, min_order: d.min_order ?? 0, max_discount: d.max_discount ?? null },
         expires_at: d.ends_at,
         state: usedUp ? "used" : ended ? "expired" : "available",
       };
@@ -350,8 +353,8 @@ x.get("/account/reviews", async (c) => {
   return c.json({
     pending: pending.results,
     written: (written.results as { created_at: number }[]).map((r) => ({ ...r, editable: t - r.created_at <= REVIEW_EDIT_SEC })),
-    // รีวิวแสดงด้วยชื่อเล่น
-    shown_as: c.var.user!.nickname ?? null,
+    // ชื่อที่ร้านและคนอื่นเห็นในรีวิว: ชื่อแบบย่อ (ชื่อแรก + อักษรแรกนามสกุล) เหมือนหน้ารีวิวร้าน (เจ้าของเลือก 16 ธ.ค.)
+    shown_as: shortName(c.var.user!.name),
   });
 });
 
