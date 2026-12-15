@@ -108,6 +108,7 @@ class CartStore(context: Context) {
 
     private fun set(shopId: String, list: List<CartLine>) {
         val clean = list.filter { it.qty > 0 }
+        if (clean.isNotEmpty() && lines(shopId).isEmpty()) Funnel.track("add_cart")
         val next = _carts.value.toMutableMap()
         if (clean.isEmpty()) next.remove(shopId) else next[shopId] = clean
         _carts.value = next

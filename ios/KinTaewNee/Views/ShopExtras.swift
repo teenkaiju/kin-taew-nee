@@ -1,0 +1,223 @@
+import SwiftUI
+
+// เวลาเปิดร้าน วันหยุด โหมดยุ่ง รีวิว สั่งอีกครั้ง (เหมือนเว็บ ShopPage/OrderAgain + shared/hours.ts, shared/closures.ts)
+
+enum ShopTime {
+    static let dayTH = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"]
+    static let th = Locale(identifier: "th_TH")
+
+    static func fmt(_ m: Int) -> String { String(format: "%02d:%02d", m / 60, m % 60) }
+    static func slots(_ list: [[Int]]) -> String { list.filter { $0.count == 2 }.map { "\(fmt($0[0]))–\(fmt($0[1]))" }.joined(separator: ", ") }
+
+    /// วันในสัปดาห์ (0 = อาทิตย์) และนาทีของวัน ตามเวลาไทย
+    static func clock(_ sec: Int) -> (day: Int, minute: Int) {
+        let s = sec + 7 * 3600
+        let days = Int(floor(Double(s) / 86400))
+        return (((days + 4) % 7 + 7) % 7, ((s % 86400) + 86400) % 86400 / 60) // 1970-01-01 = พฤหัสบดี
+    }
+
+    static func currentSlot(_ h: Hours, _ sec: Int) -> [Int]? {
+        let c = clock(sec)
+        guard c.day < h.days.count else { return nil }
+        return h.days[c.day].first { $0.count == 2 && c.minute >= $0[0] && c.minute < $0[1] }
+    }
+
+    /// "24–26 ธ.ค." / "1 ม.ค."
+    static func closureText(_ from: String, _ to: String) -> String {
+        let p = DateFormatter()
+        p.locale = Locale(identifier: "en_US_POSIX"); p.timeZone = TimeZone(identifier: "UTC"); p.dateFormat = "yyyy-MM-dd"
+        func d(_ s: String, _ month: Bool) -> String {
+            guard let date = p.date(from: s) else { return s }
+            let f = DateFormatter()
+            f.locale = th; f.timeZone = TimeZone(identifier: "UTC"); f.dateFormat = month ? "d MMM" : "d"
+            return f.string(from: date)
+        }
+        if from == to { return d(from, true) }
+        return "\(d(from, from.prefix(7) != to.prefix(7)))–\(d(to, true))"
+    }
+
+    /// "เปิดอยู่ · ปิด 20:00" หรือ "ปิดอยู่ · วันนี้ 10:00–14:00"
+    static func openLine(_ shop: ShopDetail.Shop) -> String {
+        let now = Int(Date().timeIntervalSince1970)
+        if shop.isOpen {
+            if let h = shop.hours, h.auto, let slot = currentSlot(h, now) { return "เปิดอยู่ · ปิด \(fmt(slot[1] % 1440))" }
+            return "เปิดอยู่ · ทำ \(shop.prepMinutes) นาที"
+        }
+        guard let h = shop.hours, h.auto else { return "ปิดอยู่ · สั่งไม่ได้ตอนนี้" }
+        let day = clock(now).day
+        let today = day < h.days.count ? slots(h.days[day]) : ""
+        return "ปิดอยู่ · " + (today.isEmpty ? "วันนี้ร้านหยุด" : "วันนี้ \(today)")
+    }
+}
+
+/// สถานะร้านบนหน้าร้าน: วันหยุด · เปิด/ปิด · พักการส่ง · ร้านยุ่ง
+struct ShopStatusExtras: View {
+    let shop: ShopDetail.Shop
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let c = shop.closure { ClosureBox(closure: c) }
+            Text(ShopTime.openLine(shop)).font(.kSubheadline).foregroundStyle(shop.isOpen ? Theme.ok : Theme.bad)
+            if shop.isOpen, shop.busy?.deliveryOffered == true, let until = shop.busy?.deliveryPausedUntil {
+                NoteBox(text: "ร้านพักการส่งชั่วคราวถึง \(ShopTime.fmt(ShopTime.clock(until).minute)) · รับที่ร้านหรือกินที่ร้านได้ตามปกติ", tone: .warn)
+            }
+            if shop.isOpen, (shop.busy?.extraMin ?? 0) > 0 {
+                Text("ร้านยุ่งอยู่ เวลารอรวมเวลาที่ร้านบวกไว้แล้ว").font(.kFootnote).foregroundStyle(Theme.muted)
+            }
+        }
+    }
+}
+
+struct ClosureBox: View {
+    let closure: ClosureNotice
+    var body: some View {
+        let c = closure
+        let parts = [
+            c.now && c.from != c.to ? "หยุด \(ShopTime.closureText(c.from, c.to))" : nil,
+            (c.note ?? "").isEmpty ? nil : c.note,
+            c.reopen.isEmpty ? nil : "เปิดอีกครั้ง \(ShopTime.closureText(c.reopen, c.reopen))",
+        ].compactMap { $0 }
+        VStack(alignment: .leading, spacing: 2) {
+            Text(c.now ? "วันนี้ร้านหยุด" : "ร้านจะหยุด \(ShopTime.closureText(c.from, c.to))").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.warn)
+            if !parts.isEmpty { Text(parts.joined(separator: " · ")).font(.kFootnote).foregroundStyle(Theme.ink) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// ตารางเวลาเปิดร้าน จันทร์ → อาทิตย์
+struct HoursTable: View {
+    let hours: Hours
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("เวลาเปิดร้าน").font(.kHeadline)
+            ForEach([1, 2, 3, 4, 5, 6, 0], id: \.self) { d in
+                let txt = d < hours.days.count ? ShopTime.slots(hours.days[d]) : ""
+                HStack {
+                    Text(ShopTime.dayTH[d])
+                    Spacer()
+                    Text(txt.isEmpty ? "หยุด" : txt).foregroundStyle(txt.isEmpty ? Theme.muted : Theme.ink)
+                }
+                .font(.kSubheadline)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+}
+
+struct StarsView: View {
+    let value: Double
+    var body: some View {
+        HStack(spacing: 1) {
+            ForEach(1...5, id: \.self) { i in
+                Image(systemName: Double(i) <= value.rounded() ? "star.fill" : "star").font(.caption).foregroundStyle(Color(hex: 0xF59E0B))
+            }
+        }
+        .accessibilityLabel("\(Int(value.rounded())) ดาว")
+    }
+}
+
+/// รีวิวของร้าน + คำตอบจากร้าน
+struct ReviewsSection: View {
+    let shopId: String
+    let count: Int
+    @State private var list: [Review]?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("รีวิว (\(count))").font(.kHeadline)
+            if let list {
+                ForEach(Array(list.enumerated()), id: \.offset) { i, r in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            StarsView(value: Double(r.rating))
+                            Spacer()
+                            Text("\(r.name) · \(Self.day(r.createdAt))").font(.kFootnote).foregroundStyle(Theme.muted)
+                        }
+                        if let b = r.body, !b.isEmpty { Text(b) }
+                        if let reply = r.reply, !reply.isEmpty {
+                            Text("ร้านตอบ: \(reply)").font(.kFootnote)
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 8))
+                        }
+                    }
+                    if i < list.count - 1 { Divider() }
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+        .task(id: shopId) {
+            list = (try? await APIClient.shared.get("/shops/\(shopId)/reviews", as: ReviewsResponse.self).reviews) ?? []
+        }
+    }
+
+    private static func day(_ sec: Int) -> String {
+        let f = DateFormatter()
+        f.locale = ShopTime.th
+        f.dateFormat = "d MMM"
+        return f.string(from: Date(timeIntervalSince1970: TimeInterval(sec)))
+    }
+}
+
+/// สั่งอีกครั้ง (หน้าแรก): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 · กดแล้วใส่เมนูเดิมลงตะกร้าแล้วไปหน้ายืนยัน
+struct OrderAgainRow: View {
+    let userId: String
+    @EnvironmentObject private var cart: CartStore
+    @State private var list: [AgainOrder] = []
+    @State private var busy: String?
+    @State private var goShop: String?
+
+    var body: some View {
+        Group {
+            if !list.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("สั่งอีกครั้ง").font(.kTitle3)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(list) { o in card(o) }
+                        }
+                    }
+                }
+            }
+        }
+        .task(id: userId) {
+            list = (try? await APIClient.shared.get("/orders/again", as: AgainResponse.self).orders) ?? []
+        }
+        .navigationDestination(isPresented: Binding(get: { goShop != nil }, set: { if !$0 { goShop = nil } })) {
+            if let id = goShop { CheckoutView(shopId: id) }
+        }
+    }
+
+    private func card(_ o: AgainOrder) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(o.shop.name).font(.kSubheadline.weight(.semibold)).lineLimit(1)
+            Text(o.items.map { "\($0.name) ×\($0.qty)" }.joined(separator: " · ") + " · " + baht(o.total))
+                .font(.kFootnote).foregroundStyle(Theme.muted).lineLimit(2)
+            Text(!o.shop.isOpen ? "ปิดอยู่" : o.shop.queueCount > 0
+                 ? "\(o.shop.queueCount) คิว · ~\(Queue.wait(ahead: o.shop.queueCount, prep: o.shop.prepMinutes, perOrder: o.shop.queueMinutes)) นาที" : "ไม่มีคิว")
+                .font(.kCaption).foregroundStyle(o.shop.isOpen ? Theme.ok : Theme.muted)
+            Spacer(minLength: 0)
+            Button(busy == o.id ? "กำลังใส่ตะกร้า…" : "สั่งเหมือนเดิม") {
+                busy = o.id
+                Task {
+                    // ราคาและตัวเลือกเดิมมาจากรายละเอียดออเดอร์ · เมนูที่หมดหน้ายืนยันจะแจ้งตอนคิดราคา
+                    if let d = try? await APIClient.shared.get("/orders/\(o.id)", as: OrderDetail.self) {
+                        ReorderBlock.fill(cart, d)
+                        goShop = d.shop.id
+                    }
+                    busy = nil
+                }
+            }
+            .font(.kSubheadline.weight(.semibold))
+            .disabled(!o.shop.isOpen || busy != nil)
+        }
+        .padding(12)
+        .frame(width: 220, height: 150, alignment: .topLeading)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+}

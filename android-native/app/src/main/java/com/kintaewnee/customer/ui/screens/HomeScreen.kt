@@ -289,6 +289,7 @@ fun HomeScreen() {
                 if (hits.isNotEmpty()) item { MenuResults(q, hits) }
             } else {
                 item { PromoCarousel(openBanners) }
+                me?.user?.let { u -> item(key = "again-" + u.id) { OrderAgainRow(u.id) } }
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionTitle("หมวดหมู่", if (cuisine == null) null else "ดูทั้งหมด") { cuisine = null }

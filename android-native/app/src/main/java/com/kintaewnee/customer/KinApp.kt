@@ -6,6 +6,7 @@ import com.kintaewnee.customer.auth.Session
 import com.kintaewnee.customer.store.Ads
 import com.kintaewnee.customer.store.CartStore
 import com.kintaewnee.customer.store.FavoritesStore
+import com.kintaewnee.customer.store.Funnel
 import com.kintaewnee.customer.store.LocationStore
 import com.kintaewnee.customer.store.Push
 import kotlinx.coroutines.CoroutineScope
@@ -35,5 +36,6 @@ class KinApp : Application() {
         Push.init(this)
         AppState.init(this)
         Ads.init(this)
+        Funnel.init(this)
     }
 }

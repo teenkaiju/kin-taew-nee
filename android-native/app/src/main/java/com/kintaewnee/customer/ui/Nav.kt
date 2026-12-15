@@ -10,6 +10,7 @@ object Routes {
     const val NOTIFICATIONS = "notifications"
     const val SUPPORT = "support"
     const val BLOCKED = "blocked"
+    const val PAYMENTS = "payments"
     const val PROFILE = "profile"
     const val SPIN = "spin"
     fun shop(id: String) = "shop/$id"

@@ -54,16 +54,20 @@ import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.ApiError
 import com.kintaewnee.customer.api.CodesResponse
 import com.kintaewnee.customer.api.CreatedOrder
+import com.kintaewnee.customer.api.PickupSlot
 import com.kintaewnee.customer.api.PublicCode
 import com.kintaewnee.customer.api.Quote
 import com.kintaewnee.customer.api.ShopDetail
+import com.kintaewnee.customer.api.SlotsResponse
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
 import com.kintaewnee.customer.ui.baht
+import com.kintaewnee.customer.ui.timeText
 import com.kintaewnee.customer.ui.components.ErrorBanner
 import com.kintaewnee.customer.ui.components.Field
 import com.kintaewnee.customer.ui.components.ListRow
 import com.kintaewnee.customer.ui.components.ListSection
+import com.kintaewnee.customer.ui.components.Chip
 import com.kintaewnee.customer.ui.components.Loading
 import com.kintaewnee.customer.ui.components.PrimaryButton
 import com.kintaewnee.customer.ui.components.TopBar
@@ -106,12 +110,18 @@ fun CheckoutScreen(shopId: String) {
     var quoteError by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    // นัดเวลารับ (ร้านเปิดช่วงนัดรับ + รับที่ร้าน)
+    var whenSlot by remember { mutableStateOf(false) }
+    var slots by remember { mutableStateOf<List<PickupSlot>?>(null) }
+    var slotAt by remember { mutableStateOf<Long?>(null) }
+    val slotsOn = method == "pickup" && data?.shop?.pickupSlots == true
 
     val pin = location?.let { it.latitude to it.longitude }
     val payshopOK = method != "delivery" && (data?.shop?.payshopAllowed(method) ?: false)
     val canOrder = lines.isNotEmpty() && method.isNotEmpty() && quote != null && quoteError == null &&
         (method != "delivery" || (pin != null && phone.count { it.isDigit() } >= 9)) &&
-        (method != "dinein" || table.isNotBlank())
+        (method != "dinein" || table.isNotBlank()) &&
+        (!slotsOn || !whenSlot || slotAt != null)
     val quoteKey = "$method|$payMethod|${code.orEmpty()}|${pin?.let { "${it.first},${it.second}" }.orEmpty()}|" + lines.joinToString(";") { "${it.key}x${it.qty}" }
 
     val requestLocation = rememberLocationRequest { ok -> if (ok) scope.launch { loc.fetch() } else loc.onDenied() }
@@ -140,6 +150,11 @@ fun CheckoutScreen(shopId: String) {
         if (!payshopOK) payMethod = "promptpay"
         if (method == "delivery" && note.isEmpty()) note = me?.user?.homeNote.orEmpty()
     }
+    LaunchedEffect(slotsOn, whenSlot) {
+        if (!slotsOn || !whenSlot) return@LaunchedEffect
+        slots = null
+        slots = runCatching { Api.get<SlotsResponse>("/shops/$shopId/slots").slots }.getOrDefault(emptyList())
+    }
     LaunchedEffect(quoteKey) {
         if (method.isEmpty() || lines.isEmpty()) return@LaunchedEffect
         if (method == "delivery" && pin == null) { quote = null; quoteError = null; return@LaunchedEffect }
@@ -158,6 +173,7 @@ fun CheckoutScreen(shopId: String) {
                     "note" to note.ifEmpty { null },
                     "tableLabel" to if (method == "dinein") table else null,
                     "tableSession" to if (method == "dinein") tableSession(ctx, shopId, table) else null,
+                    "pickupAt" to if (slotsOn && whenSlot) slotAt else null,
                     // เข้าร้านจากการ์ดโฆษณาภายใน 2 ชม. → ร้านจ่ายค่าโฆษณาเมื่อออเดอร์สำเร็จ
                     "fromAd" to if (Ads.cameFromAd(shopId)) true else null,
                 )))
@@ -234,7 +250,31 @@ fun CheckoutScreen(shopId: String) {
                             }
                             "dinein" -> Field(table, { table = it }, "เลขโต๊ะ")
                             "pickup" -> {
-                                Text("รับเร็วที่สุด · ร้านทำประมาณ ${data?.shop?.waitMinutes ?: 0} นาที", style = KType.subheadline, color = c.muted)
+                                if (slotsOn) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Chip("รับเร็วที่สุด", !whenSlot) { whenSlot = false }
+                                    Chip("นัดเวลารับ", whenSlot) { whenSlot = true }
+                                }
+                                if (slotsOn && whenSlot) {
+                                    val l = slots
+                                    when {
+                                        l == null -> Loading()
+                                        l.isEmpty() -> Text("วันนี้ไม่มีช่วงนัดรับที่ว่างแล้ว", style = KType.subheadline, color = c.muted)
+                                        else -> androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            items(l.size) { i ->
+                                                val sl = l[i]
+                                                val full = sl.left <= 0
+                                                Column(
+                                                    Modifier.clip(RoundedCornerShape(12.dp)).background(if (slotAt == sl.at) c.ink else c.bgSoft)
+                                                        .clickable(enabled = !full) { slotAt = sl.at }.padding(horizontal = 14.dp, vertical = 8.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                ) {
+                                                    Text(timeText(sl.at), style = KType.subheadline.semibold(), color = if (slotAt == sl.at) c.onInk else if (full) c.muted else c.ink)
+                                                    Text(if (full) "เต็มแล้ว" else "เหลือ ${sl.left} ที่", style = KType.caption, color = if (slotAt == sl.at) c.onInk else c.muted)
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else Text("รับเร็วที่สุด · ร้านทำประมาณ ${data?.shop?.waitMinutes ?: 0} นาที", style = KType.subheadline, color = c.muted)
                                 Field(note, { note = it }, "หมายเหตุถึงร้าน (ไม่บังคับ)")
                             }
                         }

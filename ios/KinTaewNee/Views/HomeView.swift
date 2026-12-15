@@ -38,6 +38,7 @@ struct HomeView: View {
                     if !hits.isEmpty { menuResults }
                 } else {
                     PromoCarousel(banners: openBanners)
+                    if let uid = session.user?.id { OrderAgainRow(userId: uid).padding(.horizontal) }
                     cuisineRow
                     NavigationLink(destination: SpinView()) { SpinEntry() }.buttonStyle(.plain).padding(.horizontal)
                     if cuisine == nil && !popular.isEmpty { popularRow }

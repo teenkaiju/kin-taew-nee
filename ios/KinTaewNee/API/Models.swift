@@ -157,6 +157,11 @@ struct ShopDetail: Decodable {
         let queueMinutes: Double
         let pickupSlots: Bool?
         let payshop: PayShop?
+        let hours: Hours?
+        let busy: Busy?
+        let closure: ClosureNotice?
+        /// โหมดยุ่ง: นาทีที่บวก (รวมใน prepMinutes แล้ว) · พักการส่งถึงเมื่อไร
+        struct Busy: Decodable { let extraMin: Int?; let deliveryPausedUntil: Int?; let deliveryOffered: Bool? }
 
         var waitMinutes: Int { Queue.wait(ahead: queueCount, prep: prepMinutes, perOrder: queueMinutes) }
         func payshopAllowed(_ method: String) -> Bool {
@@ -499,3 +504,44 @@ struct AuthConfig: Decodable {
 }
 
 struct FavoritesResponse: Decodable { let shopIds: [String] }
+
+/// เวลาเปิดร้าน: นาทีนับจากเที่ยงคืนเวลาไทย · days[0] = อาทิตย์ (ตรงกับ shared/hours.ts)
+struct Hours: Decodable { let auto: Bool; let days: [[[Int]]] }
+
+/// วันหยุดร้าน (วันนี้ หรือที่จะถึงภายใน 7 วัน) วันที่ "YYYY-MM-DD"
+struct ClosureNotice: Decodable { let from: String; let to: String; let note: String?; let now: Bool; let reopen: String }
+
+struct Review: Decodable, Hashable { let rating: Int; let body: String?; let reply: String?; let createdAt: Int; let name: String }
+struct ReviewsResponse: Decodable { let reviews: [Review] }
+
+/// สั่งอีกครั้ง (/orders/again): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1
+struct AgainOrder: Decodable, Identifiable {
+    struct ShopInfo: Decodable { let id: String; let name: String; let isOpen: Bool; let prepMinutes: Int; let queueMinutes: Double; let queueCount: Int }
+    struct Item: Decodable { let name: String; let qty: Int }
+    let id: String
+    let total: Int
+    let shop: ShopInfo
+    let items: [Item]
+}
+struct AgainResponse: Decodable { let orders: [AgainOrder] }
+
+/// ประวัติการจ่ายรายเดือน (/orders/history?month=YYYY-MM)
+struct PaymentsHistory: Decodable {
+    struct Row: Decodable, Identifiable {
+        let id: String; let code: String; let status: String; let total: Int; let createdAt: Int
+        let paidAt: Int?; let shopName: String; let refundStatus: String?; let refundAmount: Int?
+    }
+    let month: String
+    let months: [String]
+    let orders: [Row]
+    let paid: Int
+    let refunded: Int
+    let spent: Int
+}
+
+/// /account/delete-check: ok = ลบได้ · block.error = เหตุผลที่ยังลบไม่ได้
+struct DeleteCheck: Decodable { struct Block: Decodable { let code: String?; let error: String? }; let ok: Bool; let block: Block? }
+
+/// ช่วงนัดรับ (/shops/:id/slots): at = เวลา (วินาที) · left = เหลือกี่ที่
+struct PickupSlot: Decodable, Hashable { let at: Int; let left: Int }
+struct SlotsResponse: Decodable { let slots: [PickupSlot] }

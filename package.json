@@ -10,7 +10,7 @@
     "test": "node --test --experimental-strip-types \"tests/**/*.test.ts\"",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run typecheck && npm test && npm run i18n:check && npm run format:check && npm run build",
+    "check": "npm run typecheck && npm test && npm run i18n:check && npm run features:check && npm run format:check && npm run build",
     "db:migrate:local": "wrangler d1 migrations apply kin-taew-nee --local",
     "db:migrate:remote": "wrangler d1 migrations apply kin-taew-nee --remote",
     "db:backup-to-sql": "node --experimental-strip-types scripts/backup-to-sql.mjs",
@@ -19,7 +19,8 @@
     "deploy:shop": "wrangler deploy -c wrangler.shop.jsonc",
     "deploy:admin": "wrangler deploy -c wrangler.admin.jsonc",
     "deploy:ci": "wrangler d1 migrations apply kin-taew-nee --remote && wrangler deploy",
-    "i18n:check": "node --experimental-strip-types scripts/i18n-check.mjs"
+    "i18n:check": "node --experimental-strip-types scripts/i18n-check.mjs",
+    "features:check": "node scripts/features-check.mjs"
   },
   "dependencies": {
     "@jsquash/webp": "^1.5.0",

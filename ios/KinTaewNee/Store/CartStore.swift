@@ -98,6 +98,7 @@ final class CartStore: ObservableObject {
 
     private func set(_ shopId: String, _ list: [CartLine]) {
         let clean = list.filter { $0.qty > 0 }
+        if !clean.isEmpty && lines(shopId).isEmpty { Funnel.track("add_cart") }
         carts[shopId] = clean.isEmpty ? nil : clean
         if let data = try? JSONEncoder().encode(carts) { defaults.set(data, forKey: storageKey) }
     }

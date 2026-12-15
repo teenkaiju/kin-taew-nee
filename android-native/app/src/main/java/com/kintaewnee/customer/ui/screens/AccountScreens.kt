@@ -66,6 +66,7 @@ import com.kintaewnee.customer.Config
 import com.kintaewnee.customer.R
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.BlocksResponse
+import com.kintaewnee.customer.api.DeleteCheck
 import com.kintaewnee.customer.api.ShopDetail
 import com.kintaewnee.customer.store.Push
 import com.kintaewnee.customer.store.Safety
@@ -306,6 +307,8 @@ fun AccountScreen() {
                 if (!u.homeNote.isNullOrEmpty()) {
                     ListSection("ที่ส่งประจำ") { ListRow(divider = false) { Text(u.homeNote, style = KType.body, color = c.ink) } }
                 }
+                ListSection("การจ่ายเงิน") { ListButton("ประวัติการจ่าย", { nav.navigate(Routes.PAYMENTS) }, divider = false) }
+                SavedRefundAccountSection()
                 ListSection("การแจ้งเตือน", footer = "แจ้งเตือนทุกอย่างดูย้อนหลังได้ที่กระดิ่งหน้าแรก") { PushSettingRow() }
                 ListSection("ช่วยเหลือและความปลอดภัย") {
                     ListButton("ติดต่อและช่วยเหลือ", { nav.navigate(Routes.SUPPORT) })
@@ -318,7 +321,13 @@ fun AccountScreen() {
                 }
                 ListSection { ListButton("ออกจากระบบ", { confirmLogout = true }, danger = true, divider = false) }
                 ListSection(footer = "ลบบัญชีและข้อมูลส่วนตัวถาวร กู้คืนไม่ได้ ประวัติออเดอร์ที่ร้านต้องใช้จะเก็บแบบไม่ระบุชื่อ") {
-                    ListButton(if (deleting) "กำลังลบบัญชี…" else "ลบบัญชี", { confirmDelete = true }, danger = true, enabled = !deleting && u.isDemo != true, divider = deleteError != null)
+                    ListButton(if (deleting) "กำลังลบบัญชี…" else "ลบบัญชี", {
+                        // เช็กก่อนว่าลบได้ไหม (เป็นเจ้าของร้าน/พนักงาน/มีออเดอร์หรือคืนเงินค้าง = ลบไม่ได้)
+                        scope.launch {
+                            val block = runCatching { Api.get<DeleteCheck>("/account/delete-check") }.getOrNull()
+                            if (block != null && !block.ok) deleteError = block.block?.error ?: "ยังลบบัญชีไม่ได้" else { deleteError = null; confirmDelete = true }
+                        }
+                    }, danger = true, enabled = !deleting && u.isDemo != true, divider = deleteError != null)
                     if (deleteError != null) ListRow(divider = false) { ErrorBanner(deleteError) }
                 }
             }

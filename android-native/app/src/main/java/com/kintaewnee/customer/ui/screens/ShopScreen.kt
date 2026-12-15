@@ -81,6 +81,7 @@ import com.kintaewnee.customer.api.Deal
 import com.kintaewnee.customer.api.MenuItem
 import com.kintaewnee.customer.api.OptGroup
 import com.kintaewnee.customer.api.ShopDetail
+import com.kintaewnee.customer.store.Funnel
 import com.kintaewnee.customer.store.Safety
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
@@ -129,6 +130,7 @@ fun ShopScreen(shopId: String) {
     val fav = shopId in favIds
 
     LaunchedEffect(shopId) {
+        Funnel.track("view_shop")
         try { data = Api.get<ShopDetail>("/shops/$shopId") } catch (e: Exception) { error = e.message }
     }
 
@@ -235,6 +237,7 @@ private fun ShopContent(
                     if (shop.methods.delivery) item { InfoChip(Icons.Outlined.DeliveryDining, "ร้านส่ง", ChipTone.Brand) }
                     if (shop.methods.dinein) item { InfoChip(Icons.Outlined.Restaurant, "กินที่ร้าน") }
                 }
+                ShopStatusExtras(shop)
                 val t = shop.delivery?.text
                 if (shop.methods.delivery && !t.isNullOrEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Inventory2, null, tint = c.muted, modifier = Modifier.size(15.dp))
@@ -259,7 +262,7 @@ private fun ShopContent(
                 }
             }
         }
-        if (!shop.isOpen) item { NoteBox("ร้านปิดอยู่ ดูเมนูได้ แต่ยังสั่งไม่ได้", Tone.Warn) }
+        if (!shop.isOpen && shop.closure?.now != true) item { NoteBox("ร้านปิดอยู่ ดูเมนูได้ แต่ยังสั่งไม่ได้", Tone.Warn) }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { Chip("ทั้งหมด", category == "all") { setCategory("all") } }
@@ -269,6 +272,8 @@ private fun ShopContent(
         items(items, key = { it.id }) { item ->
             MenuRow(item, d.deals?.get(item.id), qtyOf(item.id), shop.isOpen && item.isAvailable, { onAdd(item) }, { onRemove(item) })
         }
+        shop.hours?.let { h -> if (h.auto) item(key = "hours") { HoursTable(h) } }
+        if ((shop.ratingCount ?: 0) > 0) item(key = "reviews") { ReviewsSection(shop.id, shop.ratingCount ?: 0) }
     }
 }
 

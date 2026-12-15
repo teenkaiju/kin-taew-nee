@@ -139,8 +139,13 @@ data class ShopDetail(
         val queueMinutes: Double = 0.0,
         val pickupSlots: Boolean? = null,
         val payshop: PayShop? = null,
+        val hours: Hours? = null,
+        val busy: Busy? = null,
+        val closure: ClosureNotice? = null,
     ) {
         @Serializable data class PayShop(val pickup: Boolean = false, val dinein: Boolean = false)
+        /** โหมดยุ่ง: นาทีที่บวก (รวมใน prepMinutes แล้ว) · พักการส่งถึงเมื่อไร */
+        @Serializable data class Busy(val extraMin: Int = 0, val deliveryPausedUntil: Long? = null, val deliveryOffered: Boolean = false)
 
         val waitMinutes: Int get() = Queue.wait(queueCount, prepMinutes, queueMinutes)
         fun payshopAllowed(method: String): Boolean {
@@ -486,3 +491,43 @@ data class AuthConfig(val demo: Boolean? = null, val app: App? = null) {
 
 /** คำตอบล็อกอิน/ต่ออายุ (docs/APP-API.md) */
 @Serializable data class TokenPair(val accessToken: String, val expiresIn: Int, val refreshToken: String, val refreshExpiresIn: Int? = null)
+
+/** เวลาเปิดร้าน: นาทีนับจากเที่ยงคืนเวลาไทย · days[0] = อาทิตย์ (ตรงกับ shared/hours.ts) */
+@Serializable data class Hours(val auto: Boolean = false, val days: List<List<List<Int>>> = emptyList())
+
+/** วันหยุดร้าน (วันนี้ หรือที่จะถึงภายใน 7 วัน) วันที่ "YYYY-MM-DD" */
+@Serializable data class ClosureNotice(val from: String, val to: String, val note: String? = null, val now: Boolean = false, val reopen: String = "")
+
+@Serializable data class Review(val rating: Int, val body: String? = null, val reply: String? = null, val createdAt: Long = 0, val name: String = "")
+@Serializable data class ReviewsResponse(val reviews: List<Review> = emptyList())
+
+/** สั่งอีกครั้ง (/orders/again): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 */
+@Serializable data class AgainOrder(val id: String, val total: Int = 0, val shop: AgainShop, val items: List<AgainItem> = emptyList()) {
+    @Serializable data class AgainShop(val id: String, val name: String, val isOpen: Boolean = false, val prepMinutes: Int = 10, val queueMinutes: Double = 0.0, val queueCount: Int = 0)
+    @Serializable data class AgainItem(val menuItemId: String = "", val name: String, val qty: Int = 1)
+}
+@Serializable data class AgainResponse(val orders: List<AgainOrder> = emptyList())
+
+/** ประวัติการจ่ายรายเดือน (/orders/history?month=YYYY-MM) */
+@Serializable data class PaymentsHistory(
+    val month: String,
+    val months: List<String> = emptyList(),
+    val orders: List<Row> = emptyList(),
+    val paid: Int = 0,
+    val refunded: Int = 0,
+    val spent: Int = 0,
+) {
+    @Serializable data class Row(
+        val id: String, val code: String, val status: String, val total: Int, val createdAt: Long,
+        val paidAt: Long? = null, val shopName: String = "", val refundStatus: String? = null, val refundAmount: Int? = null,
+    )
+}
+
+/** /account/delete-check: ok = ลบได้ · block.error = เหตุผลที่ยังลบไม่ได้ */
+@Serializable data class DeleteCheck(val ok: Boolean = true, val block: Block? = null) {
+    @Serializable data class Block(val code: String = "", val error: String = "")
+}
+
+/** ช่วงนัดรับ (/shops/:id/slots): at = เวลา (วินาที) · left = เหลือกี่ที่ */
+@Serializable data class PickupSlot(val at: Long, val left: Int = 0)
+@Serializable data class SlotsResponse(val slots: List<PickupSlot> = emptyList())
