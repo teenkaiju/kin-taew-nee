@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
-import { ChatPanel } from "@/components/ChatPanel.tsx";
+import { ChatPanel, statusTone } from "@/components/ChatPanel.tsx";
 import { usePolling } from "@/lib/polling.ts";
 import { useNarrow } from "@/lib/use-narrow.ts";
 import type { ShopOrder } from "@/features/shop/components/OrderCard.tsx";
@@ -65,7 +65,9 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
   }, [load]);
   usePolling(load, 8000);
 
-  const list = [...(orders ?? [])].sort((a, b) => b.chat_unread - a.chat_unread || b.created_at - a.created_at);
+  // ยังไม่อ่านขึ้นก่อน แล้วเรียงตามข้อความล่าสุด (ไม่มีข้อความ = เวลาสั่ง)
+  const lastAt = (o: ShopOrder) => o.chat_last?.at ?? o.created_at;
+  const list = [...(orders ?? [])].sort((a, b) => b.chat_unread - a.chat_unread || lastAt(b) - lastAt(a));
   const cur = list.find((o) => o.id === open);
   const markSeen = useCallback((id: string) => setOrders((l) => l?.map((o) => (o.id === id ? { ...o, chat_unread: 0 } : o)) ?? l), []);
   const supportSeen = useCallback(() => setPeek((p) => (p ? { ...p, unread: 0 } : p)), []);
@@ -75,11 +77,11 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
     ? [
         ["all", t("ทั้งหมด"), 0],
         ["customer", t("ลูกค้า"), customerUnread],
-        ["support", t("ซัพพอร์ต"), peek?.unread ?? 0],
+        ["support", t("ทีมงาน"), peek?.unread ?? 0],
       ]
     : [];
 
-  const row = (key: string, avatar: React.ReactNode, title: string, time: string, preview: string, unread: number, tint = false) => (
+  const row = (key: string, avatar: React.ReactNode, title: string, time: string, preview: string, unread: number, tint = false, status?: string) => (
     <li key={key}>
       <button
         className={`shop-chat-row${open === key ? " on" : ""}`}
@@ -92,9 +94,19 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
             <strong>{title}</strong>
             <span className="time">{time}</span>
           </span>
-          <span className="pv">{preview}</span>
+          <span className={`pv${unread > 0 ? " new" : ""}`}>{preview}</span>
+          {status && (
+            <span className="st">
+              <span className={`kc-pill ${statusTone(status)}`}>{STATUS_TH[status] ?? status}</span>
+            </span>
+          )}
         </span>
-        {unread > 0 && <span className="unread">{unread}</span>}
+        {unread > 0 && (
+          <span className="unread">
+            <span aria-hidden="true">{unread > 9 ? "9+" : unread}</span>
+            <span className="sr-only">{t("ยังไม่อ่าน {0}", { 0: unread })}</span>
+          </span>
+        )}
       </button>
     </li>
   );
@@ -104,14 +116,14 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
     ) : cur ? (
       <>
         <div className="shop-chat-head">
-          <span className="av">#</span>
-          <span className="stack" style={{ gap: 0 }}>
+          <span className="av" aria-hidden="true">
+            {(cur.customer_name || "#").slice(0, 1)}
+          </span>
+          <span className="stack" style={{ gap: 0, minWidth: 0 }}>
             <strong>
               #{cur.code} · {cur.customer_name}
             </strong>
-            <span className="small muted">
-              {STATUS_TH[cur.status]} · {timeTH(cur.created_at)}
-            </span>
+            <span className="small muted">{t("ลูกค้า · สั่ง {0}", { 0: timeTH(cur.created_at) })}</span>
           </span>
         </div>
         <ChatPanel key={cur.id} orderId={cur.id} peerName={cur.customer_name} onSeen={() => markSeen(cur.id)} />
@@ -152,11 +164,11 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
             <ul className="shop-chat-rows" aria-label={t("รายการแชท")}>
               {owner && tab !== "customer" && (
                 <>
-                  <li className="sec">{t("ซัพพอร์ต (เจ้าของแอป)")}</li>
+                  <li className="sec">{t("ทีมกินแถวนี้")}</li>
                   {row(
                     SUPPORT,
                     <HelpIcon />,
-                    t("ทีมกินแถวนี้"),
+                    t("ทีมกินแถวนี้ · ซัพพอร์ต"),
                     peek?.last ? timeTH(peek.last.created_at) : "",
                     peek?.last ? t(peek.last.body) : t("ถามทีมงานได้ตลอด"),
                     peek?.unread ?? 0,
@@ -171,16 +183,18 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
                   {shownOrders.map((o) =>
                     row(
                       o.id,
-                      narrow ? (o.customer_name || "#").slice(0, 1) : "#",
+                      (o.customer_name || "#").slice(0, 1),
                       `#${o.code} · ${o.customer_name}`,
-                      timeTH(o.created_at),
-                      STATUS_TH[o.status],
-                      o.chat_unread
+                      timeTH(lastAt(o)),
+                      o.chat_last ? `${o.chat_last.mine ? t("คุณ: ") : ""}${o.chat_last.body}` : t("ยังไม่มีข้อความ"),
+                      o.chat_unread,
+                      false,
+                      o.status
                     )
                   )}
                 </>
               )}
-              <li className="foot">{t("แชทลูกค้าลบเองหลังออเดอร์จบ 24 ชม.")}</li>
+              <li className="foot">{owner ? t("แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ · แชททีมงานเก็บไว้") : t("แชทลูกค้าลบเองหลังออเดอร์จบ 24 ชม.")}</li>
             </ul>
           </div>
           {!narrow && <div className="shop-chat-room">{pane ?? <div className="empty">{t("เลือกแชททางซ้ายเพื่อเปิดอ่าน")}</div>}</div>}

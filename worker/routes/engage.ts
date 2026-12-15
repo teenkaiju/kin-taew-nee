@@ -55,6 +55,8 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
     blocked,
     messages: expired ? [] : visible.map((m) => ({ ...m, meta: m.meta ? JSON.parse(m.meta) : null, mine: m.sender === me })),
     extras: expired ? [] : extras,
+    // หัวห้องแชทของลูกค้าใช้ชื่อร้าน
+    shop: { id: shop.id, name: shop.name },
     order: {
       code: order.code,
       status: order.status,

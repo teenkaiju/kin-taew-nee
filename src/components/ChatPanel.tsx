@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@/lib/api.ts";
-import { t } from "@/lib/i18n.ts";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { api, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
+import { locale, t } from "@/lib/i18n.ts";
 import { usePolling } from "@/lib/polling.ts";
-import { STATUS_TH, timeTH } from "@/lib/api.ts";
+import { Link } from "@/app/router.tsx";
 import { uploadChatPhoto, uploadSlip } from "@/lib/image.ts";
 import { getLocation } from "@/lib/location.ts";
 import { haptic } from "@/lib/haptics.ts";
@@ -17,31 +17,114 @@ type Extra = {
   has_slip: boolean;
 };
 type OrderInfo = { code: string; status: string; method: string; total: number; new_total: number; pickup_code: string | null };
-type ChatResp = { me: "customer" | "shop"; messages: Msg[]; open: boolean; closes_note: string | null; extras?: Extra[]; order?: OrderInfo };
+export type ChatResp = {
+  me: "customer" | "shop";
+  messages: Msg[];
+  open: boolean;
+  closes_note: string | null;
+  blocked?: boolean;
+  extras?: Extra[];
+  order?: OrderInfo;
+  shop?: { id: string; name: string };
+};
 type Shareable = { id: string; code: string; status: string; total: number; item_summary: string | null };
 type MenuItem = { id: string; name: string; price: number; available: boolean };
 type Sheet = "order" | "extra" | "pickup" | null;
 
-/** ข้อความด่วน (เหมือนแอป iOS) */
-const QUICK = ["อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม"];
+/** ข้อความด่วนของลูกค้า (เหมือนแอป iOS) */
+const QUICK = ["อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม", "ขอบคุณ"];
+/** ข้อความด่วนของร้าน */
+const SHOP_QUICK = ["รอสักครู่นะ", "อาหารพร้อมแล้ว", "ของหมด ขอเปลี่ยนได้ไหม", "ขอบคุณ"];
 /** ขอเพิ่มเมนูได้หลังจ่ายเงินแล้ว และก่อนออเดอร์จบ (ตรงกับเซิร์ฟเวอร์) */
 const EXTRA_OK = ["slip_review", "preparing", "ready", "delivering", "delivered", "served"];
 
-const EXTRA_STATUS: Record<Extra["status"], string> = {
-  pending: "รอร้านตอบ",
-  accepted: "ร้านรับแล้ว รอลูกค้าจ่ายเพิ่ม",
-  rejected: "ร้านไม่รับ",
-  paid_review: "ลูกค้าแนบสลิปแล้ว รอร้านเช็กเงินเข้า",
-  paid: "จ่ายส่วนเพิ่มแล้ว",
-  cancelled: "ยกเลิกแล้ว",
+const EXTRA_PILL: Record<Extra["status"], [string, string]> = {
+  pending: ["รอร้านตอบ", "warn"],
+  accepted: ["ร้านรับแล้ว", "ok"],
+  rejected: ["ร้านไม่รับ", "bad"],
+  paid_review: ["รอร้านเช็กเงินส่วนเพิ่ม", "warn"],
+  paid: ["จ่ายส่วนเพิ่มแล้ว", "ok"],
+  cancelled: ["ยกเลิกแล้ว", ""],
 };
 const baht = (satang: number) => `${(satang / 100).toLocaleString("th-TH")}฿`;
 
+/** สีป้ายสถานะออเดอร์ (ใช้ในแถบออเดอร์และรายการแชท) */
+export function statusTone(status: string) {
+  if (["cancelled", "rejected"].includes(status)) return "bad";
+  if (["ready", "delivered", "served", "completed"].includes(status)) return "ok";
+  if (status === "delivering") return "brand";
+  return "warn";
+}
+
+const svg = (d: string, size = 22, fill = false) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill={fill ? "currentColor" : "none"}
+    stroke={fill ? "none" : "currentColor"}
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d={d} />
+  </svg>
+);
+export const KC_ICON = {
+  back: "M15 5l-7 7 7 7",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
+  send: "M4 12l16-8-6 16-3-7z",
+  plus: "M12 5v14M5 12h14",
+  photo: "M3 5h18v14H3zM8.5 10.5a1.5 1.5 0 1 0 0-.01M21 16l-5-5-8 8",
+  camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7",
+  receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
+  store: "M4 10v10h16V10M3 10l2-6h14l2 6M3 10h18M10 20v-5h4v5",
+  pin: "M12 21s-7-7.6-7-12a7 7 0 0 1 14 0c0 4.4-7 12-7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5",
+  chat: "M4 5h16v11H9l-5 4z",
+  addMenu: "M4 6h10M4 12h10M4 18h7M18 14v6M15 17h6",
+  check: "M5 12l5 5 9-10",
+  flag: "M5 21V4h11l-1.5 4L16 12H5",
+  block: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8",
+  close: "M6 6l12 12M18 6L6 18",
+};
+export const kcIcon = (name: keyof typeof KC_ICON, size = 22) => svg(KC_ICON[name], size);
+
+/** ป้ายวันคั่นข้อความ: วันนี้ · เมื่อวาน · วันที่ */
+function dayLabel(sec: number) {
+  const d = new Date(sec * 1000);
+  const today = new Date();
+  const y = new Date();
+  y.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return t("วันนี้");
+  if (d.toDateString() === y.toDateString()) return t("เมื่อวาน");
+  return d.toLocaleDateString(locale(), { day: "numeric", month: "short" });
+}
+
 /**
- * แชทชั่วคราวในออเดอร์ (ใช้ทั้งลูกค้าและร้าน) — อัปเดตทุก 4 วินาทีขณะเปิดอยู่
- * ฝั่งลูกค้า (เหมือนแอป iOS): ข้อความด่วน · ปุ่ม + ส่งออเดอร์ / ขอเพิ่มเมนู (ต้องมี shopId) / ถึงร้านแล้ว / ส่งจุดรับของ · สแกนจ่ายส่วนเพิ่ม
+ * ห้องแชทของออเดอร์ (ใช้ทั้งลูกค้าและร้าน) ตามแคนวาส "ระบบแชท" — อัปเดตทุก 4 วินาทีขณะเปิดอยู่
+ * ข้อความเราสีเข้ม ของอีกฝั่งพื้นขาว · แถบออเดอร์ติดหัว · ลูกค้า: ข้อความด่วน + แผง + (รูป ถ่ายรูป ส่งออเดอร์ ขอเพิ่มเมนู ถึงร้านแล้ว จุดรับของ)
+ * fill = เต็มพื้นที่ของหน้า (ห้องเต็มจอ) · ไม่ใส่ = กล่องแชทในการ์ดออเดอร์
  */
-export function ChatPanel({ orderId, peerName, onSeen, shopId }: { orderId: string; peerName: string; onSeen?: () => void; shopId?: string }) {
+export function ChatPanel({
+  orderId,
+  peerName,
+  onSeen,
+  shopId,
+  fill = false,
+  orderHref,
+  onData,
+}: {
+  orderId: string;
+  peerName: string;
+  onSeen?: () => void;
+  shopId?: string;
+  fill?: boolean;
+  /** ลิงก์ "ดูออเดอร์" บนแถบออเดอร์ (ไม่ใส่ = ไม่มีปุ่ม) */
+  orderHref?: string;
+  /** ส่งข้อมูลที่โหลดได้ให้หน้าที่ครอบ (หัวห้องใช้ชื่อร้าน สถานะบล็อก) */
+  onData?: (r: ChatResp) => void;
+}) {
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
   const [open, setOpen] = useState(true);
   const [note, setNote] = useState<string | null>(null);
@@ -56,6 +139,9 @@ export function ChatPanel({ orderId, peerName, onSeen, shopId }: { orderId: stri
   const [sheet, setSheet] = useState<Sheet>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const onDataRef = useRef(onData);
+  onDataRef.current = onData;
   // ข้อความที่มีอยู่ตอนเปิดแชทไม่ต้องเด้ง เฉพาะข้อความใหม่ที่ขยายจากมุม 180ms
   const firstIds = useRef<Set<string> | null>(null);
   if (msgs && !firstIds.current) firstIds.current = new Set(msgs.map((m) => String(m.id)));
@@ -69,6 +155,7 @@ export function ChatPanel({ orderId, peerName, onSeen, shopId }: { orderId: stri
       setOpen(r.open);
       setNote(r.closes_note);
       setOrder(r.order ?? null);
+      onDataRef.current?.(r);
       onSeen?.();
     } catch (e: any) {
       setError(t(e.message));
@@ -81,7 +168,7 @@ export function ChatPanel({ orderId, peerName, onSeen, shopId }: { orderId: stri
   usePolling(load, 4000, open);
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [msgs?.length]);
+  }, [msgs?.length, extras.length]);
 
   /** ส่งข้อความหรือการ์ด (json) · สำเร็จแล้วสั่นเบา ๆ และปิดแผงแนบ */
   async function post(json: Record<string, unknown>) {
@@ -104,8 +191,8 @@ export function ChatPanel({ orderId, peerName, onSeen, shopId }: { orderId: stri
   }
 
   /** ส่งรูปในแชท (ย่อเป็น WebP ในเครื่องก่อนส่ง) */
-  async function sendPhoto(file: File | undefined) {
-    if (photoRef.current) photoRef.current.value = "";
+  async function sendPhoto(input: HTMLInputElement | null, file: File | undefined) {
+    if (input) input.value = "";
     if (!file) return;
     setBusy(true);
     setError(null);
@@ -142,112 +229,212 @@ export function ChatPanel({ orderId, peerName, onSeen, shopId }: { orderId: stri
     }
   }
 
-  function card(m: Msg) {
+  /** เนื้อหาของข้อความแต่ละแบบ · คืน [เนื้อหา, กว้าง (การ์ด)] */
+  function body(m: Msg): [ReactNode, boolean] {
     const meta = m.meta ?? {};
     if (m.kind === "image") {
       const src = `/api/orders/${orderId}/messages/${m.id}/photo`;
-      return (
-        <a className="chat-photo" href={src} target="_blank" rel="noopener" aria-label={t("เปิดรูปเต็ม")}>
+      return [
+        <a className="kc-photo" href={src} target="_blank" rel="noopener" aria-label={t("เปิดรูปเต็ม")}>
           <img src={src} alt={t("รูปในแชท")} loading="lazy" />
-        </a>
-      );
+        </a>,
+        false,
+      ];
     }
     if (m.kind === "order")
-      return (
-        <div className="chat-card">
-          <strong>{t("ออเดอร์ #{code}", { code: meta.code })}</strong>
-          <span className="small">{(meta.items ?? []).map((i: any) => `${i.name} ×${i.qty}`).join(", ")}</span>
-          <span className="small muted">
-            {STATUS_TH[meta.status] ?? meta.status} · {baht(meta.total ?? 0)}
-            {meta.pickup_code ? ` · ${t("รหัสรับ")} ${meta.pickup_code}` : ""}
+      return [
+        <div className="kc-card">
+          <span className="kc-card-h">
+            {kcIcon("receipt", 20)}
+            {t("ออเดอร์ #{code}", { code: meta.code })}
           </span>
-        </div>
-      );
+          <span>{(meta.items ?? []).map((i: any) => `${i.name} ×${i.qty}`).join(" · ")}</span>
+          <span className="amt">
+            <span>{baht(meta.total ?? 0)}</span>
+            <span className={`kc-pill ${statusTone(meta.status)}`}>{STATUS_TH[meta.status] ?? meta.status}</span>
+          </span>
+          {meta.pickup_code && (
+            <span className="mut">
+              {t("รหัสรับ")} {meta.pickup_code}
+            </span>
+          )}
+        </div>,
+        true,
+      ];
     if (m.kind === "pickup")
-      return (
-        <div className="chat-card">
-          <strong>{t("จุดรับของ")}</strong>
+      return [
+        <div className="kc-card">
+          <span className="kc-card-h">
+            {kcIcon("pin", 20)}
+            {t("จุดรับของ")}
+          </span>
           {meta.note && <span>{meta.note}</span>}
           {meta.lat != null && (
-            <a className="small" href={`https://www.google.com/maps?q=${meta.lat},${meta.lng}`} target="_blank" rel="noreferrer">
+            <a className="kc-btn sm" href={`https://www.google.com/maps?q=${meta.lat},${meta.lng}`} target="_blank" rel="noreferrer">
               {t("เปิดแผนที่")}
             </a>
           )}
-        </div>
-      );
+        </div>,
+        true,
+      ];
+    if (m.kind === "arrived")
+      return [
+        <div className={`kc-card${me === "shop" ? " tint" : ""}`}>
+          <span className="kc-card-h">
+            {kcIcon("store", 20)}
+            {me === "shop" ? t("ลูกค้าถึงร้านแล้ว") : t("ถึงร้านแล้ว")}
+          </span>
+          <span className="mut">
+            {[me === "shop" ? peerName : null, `#${meta.code ?? order?.code ?? ""}`, meta.pickup_code ? `${t("รหัสรับ")} ${meta.pickup_code}` : null]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </div>,
+        true,
+      ];
     if (m.kind === "extra") {
       const ex = extras.find((e) => e.id === meta.extra_id);
-      if (!ex) return <span>{m.body}</span>;
-      return (
-        <div className="chat-card">
-          <strong>{t("ขอเพิ่มเมนู")}</strong>
-          <span className="small">{ex.items.map((i) => `${i.name} ×${i.qty}`).join(", ")}</span>
-          {ex.note && <span className="small muted">{ex.note}</span>}
-          <span className="small">
-            {t("ส่วนเพิ่ม")} {baht(ex.amount)} · {t(EXTRA_STATUS[ex.status])}
+      if (!ex) return [<span className="kc-bub">{m.body}</span>, false];
+      return [<ExtraCard ex={ex} />, true];
+    }
+    return [<span className="kc-bub">{m.body}</span>, false];
+  }
+
+  function ExtraCard({ ex }: { ex: Extra }) {
+    const [label, tone] = EXTRA_PILL[ex.status];
+    const shop = me === "shop";
+    return (
+      <div className="kc-card">
+        <span className="kc-card-h">
+          {kcIcon("addMenu", 20)}
+          {shop && ex.status === "paid_review" ? t("ลูกค้าจ่ายส่วนเพิ่มแล้ว") : shop ? t("ลูกค้าขอเพิ่มเมนู") : t("ขอเพิ่มเมนู")}
+        </span>
+        <span>{ex.items.map((i) => `${i.name} ×${i.qty}`).join(" · ")}</span>
+        {ex.note && <span className="mut">{t("หมายเหตุ: {0}", { 0: ex.note })}</span>}
+        <span className="amt">
+          <span>
+            {t("ส่วนเพิ่ม {0}", { 0: baht(ex.amount) })}
+            {shop && ex.status === "pending" && order ? ` · ${t("ยอดใหม่ {0}", { 0: baht(order.new_total + ex.amount) })}` : ""}
           </span>
-          {me === "shop" && ex.status === "pending" && (
-            <div className="row">
-              <button type="button" className="btn primary" disabled={busy} onClick={() => act(`${ex.id}/answer`, { accept: true })}>
+          <span className={`kc-pill ${tone}`}>{t(label)}</span>
+        </span>
+        {shop && ex.status === "pending" && (
+          <div className="kc-card-acts">
+            <div className="row2">
+              <button type="button" className="kc-btn primary" disabled={busy} onClick={() => act(`${ex.id}/answer`, { accept: true })}>
                 {t("รับคำขอ")}
               </button>
-              <button type="button" className="btn" disabled={busy} onClick={() => act(`${ex.id}/answer`, { accept: false })}>
+              <button type="button" className="kc-btn" disabled={busy} onClick={() => act(`${ex.id}/answer`, { accept: false })}>
                 {t("ไม่รับ")}
               </button>
             </div>
-          )}
-          {me === "shop" && ex.status === "paid_review" && (
-            <div className="row">
-              <a className="btn" href={`/api/orders/${orderId}/extras/${ex.id}/slip`} target="_blank" rel="noreferrer">
-                {t("ดูสลิป")}
-              </a>
-              <button type="button" className="btn primary" disabled={busy} onClick={() => act(`${ex.id}/confirm`, { ok: true })}>
+            <span className="kc-hint">{t("ถ้ารับ ลูกค้าจะสแกนจ่ายส่วนเพิ่มในแชท")}</span>
+          </div>
+        )}
+        {shop && ex.status === "paid_review" && (
+          <div className="kc-card-acts">
+            <span className="mut">{t("เช็กยอดเงินเข้าในแอปธนาคารก่อนกด")}</span>
+            <a className="kc-btn" href={`/api/orders/${orderId}/extras/${ex.id}/slip`} target="_blank" rel="noreferrer">
+              {t("ดูสลิป")}
+            </a>
+            <div className="row2">
+              <button type="button" className="kc-btn primary" disabled={busy} onClick={() => act(`${ex.id}/confirm`, { ok: true })}>
                 {t("ได้รับเงินแล้ว")}
               </button>
-              <button type="button" className="btn" disabled={busy} onClick={() => act(`${ex.id}/confirm`, { ok: false })}>
+              <button type="button" className="kc-btn" disabled={busy} onClick={() => act(`${ex.id}/confirm`, { ok: false })}>
                 {t("ไม่พบเงินเข้า")}
               </button>
             </div>
-          )}
-          {me === "customer" && ex.status === "accepted" && <PayExtra orderId={orderId} extra={ex} busy={busy} onDone={load} onError={(m) => setError(m)} />}
-          {me === "customer" && (ex.status === "pending" || ex.status === "accepted") && (
-            <button type="button" className="btn sm ghost" disabled={busy} onClick={() => act(`${ex.id}/cancel`, {})}>
+          </div>
+        )}
+        {!shop && (ex.status === "pending" || ex.status === "accepted") && (
+          <div className="kc-card-acts">
+            {ex.status === "accepted" && <PayExtra orderId={orderId} extra={ex} busy={busy} onDone={load} onError={(m) => setError(m)} />}
+            <button type="button" className="kc-btn" disabled={busy} onClick={() => act(`${ex.id}/cancel`, {})}>
               {t("ยกเลิกคำขอ")}
             </button>
-          )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // แถวในห้อง: ป้ายวันคั่นเมื่อเปลี่ยนวัน
+  const rows: ReactNode[] = [];
+  let lastDay = "";
+  for (const m of msgs ?? []) {
+    const day = new Date(m.created_at * 1000).toDateString();
+    if (day !== lastDay) {
+      lastDay = day;
+      rows.push(
+        <div key={`d-${day}`} className="kc-day">
+          {dayLabel(m.created_at)}
         </div>
       );
     }
-    return <span>{m.body}</span>;
+    const [content, wide] = body(m);
+    const who = m.mine ? "" : me === "shop" ? peerName : t("ร้าน");
+    rows.push(
+      <div key={m.id} className={`kc-msg${m.mine ? " mine" : ""}${wide ? " wide" : ""}${firstIds.current?.has(String(m.id)) ? "" : " an-in"}`}>
+        {content}
+        <span className="kc-meta">{who ? `${who} · ${timeTH(m.created_at)}` : timeTH(m.created_at)}</span>
+      </div>
+    );
   }
 
+  const canExtra = !!shopId && !!order && EXTRA_OK.includes(order.status);
+  const isCustomer = me === "customer";
+
   return (
-    <section className="chat" aria-label={t("แชทกับ {name}", { name: peerName })}>
-      <div className="chat-list" ref={listRef} role="log" aria-live="polite">
-        {msgs === null && <div className="small muted">{t("กำลังโหลด…")}</div>}
-        {msgs?.length === 0 && <div className="small muted chat-empty">{t("ยังไม่มีข้อความ · แชทนี้ลบเองหลังออเดอร์จบ 24 ชม.")}</div>}
-        {msgs?.map((m) => (
-          <div key={m.id} className={`bubble ${m.mine ? "mine" : ""}${firstIds.current?.has(String(m.id)) ? "" : " an-in"}`}>
-            {card(m)}
-            <time className="small">{timeTH(m.created_at)}</time>
-          </div>
-        ))}
-      </div>
-      {note && <div className="small muted">{t(note)}</div>}
-      {error && (
-        <div className="error" role="alert">
-          {error}
+    <section className={`kc${fill ? " fill" : ""}`} aria-label={t("แชทกับ {name}", { name: peerName })}>
+      {order && (
+        <div className="kc-obar">
+          <span className="kc-obar-ic">{kcIcon("receipt", 20)}</span>
+          <span className="kc-obar-txt">
+            <strong>
+              #{order.code} · {METHOD_TH[order.method] ?? order.method} · {baht(order.new_total)}
+            </strong>
+            <span className={`kc-pill ${statusTone(order.status)}`}>{STATUS_TH[order.status] ?? order.status}</span>
+          </span>
+          {orderHref && (
+            <Link href={orderHref} className="kc-btn sm">
+              {t("ดูออเดอร์")}
+            </Link>
+          )}
         </div>
       )}
-      {me === "customer" && order && order.new_total !== order.total && (
-        <div className="small chat-total">{t("ยอดรวมใหม่หลังเพิ่มเมนู {0}", { 0: baht(order.new_total) })}</div>
+      <div className="kc-list" ref={listRef} role="log" aria-live="polite">
+        {msgs === null && (
+          <>
+            <div className="kc-sk" style={{ width: "55%" }} aria-hidden="true" />
+            <div className="kc-sk" style={{ width: "40%", alignSelf: "flex-end" }} aria-hidden="true" />
+            <div className="kc-sk" style={{ width: "62%" }} aria-hidden="true" />
+            <span className="sr-only">{t("กำลังโหลดแชท")}</span>
+          </>
+        )}
+        {msgs?.length === 0 && (
+          <div className="kc-empty">
+            {open ? (isCustomer ? t("ทักร้านได้เลย เช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว") : t("ยังไม่มีข้อความ")) : t("ไม่มีข้อความในแชทนี้")}
+            <br />
+            {t("แชทนี้ลบเองหลังออเดอร์จบ 24 ชม.")}
+          </div>
+        )}
+        {rows}
+      </div>
+      {error && (
+        <p className="kc-err" role="alert">
+          {error}
+        </p>
       )}
-      {open && me === "customer" && sheet && (
-        <div className="chat-sheet an-up">
-          <div className="row between">
-            <strong>{sheet === "order" ? t("ส่งออเดอร์") : sheet === "extra" ? t("ขอเพิ่มเมนู") : t("ส่งจุดรับของ")}</strong>
-            <button type="button" className="btn sm ghost" onClick={() => setSheet(null)}>
-              {t("ปิด")}
+      {isCustomer && order && order.new_total !== order.total && (
+        <div className="kc-total">{t("ยอดรวมใหม่หลังเพิ่มเมนู {0} → {1}", { 0: baht(order.total), 1: baht(order.new_total) })}</div>
+      )}
+      {open && isCustomer && sheet && (
+        <div className="kc-sheet an-up">
+          <div className="kc-sheet-h">
+            <span>{sheet === "order" ? t("ส่งออเดอร์") : sheet === "extra" ? t("ขอเพิ่มเมนู") : t("ส่งจุดรับของ")}</span>
+            <button type="button" className="kc-icon-btn" aria-label={t("ปิด")} onClick={() => setSheet(null)}>
+              {kcIcon("close", 20)}
             </button>
           </div>
           {sheet === "order" && <ShareOrder orderId={orderId} busy={busy} onSend={(id) => post({ kind: "order", order_id: id })} />}
@@ -276,79 +463,59 @@ export function ChatPanel({ orderId, peerName, onSeen, shopId }: { orderId: stri
           {sheet === "pickup" && <PickupSpot busy={busy} onSend={(json) => post({ kind: "pickup", ...json })} />}
         </div>
       )}
-      {open && me === "customer" && attach && !sheet && (
-        <div className="chat-attach an-up" role="group" aria-label={t("แนบในแชท")}>
-          <button type="button" className="attach-tile" disabled={busy} onClick={() => photoRef.current?.click()}>
-            <span className="attach-ic" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <rect x="3" y="5" width="18" height="14" rx="2" />
-                <circle cx="9" cy="10" r="2" />
-                <path d="M21 16l-5-5-8 8" />
-              </svg>
-            </span>
-            {t("รูปภาพ")}
-          </button>
-          <button type="button" className="attach-tile" onClick={() => setSheet("order")}>
-            <span className="attach-ic" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" />
-              </svg>
-            </span>
-            {t("ส่งออเดอร์")}
-          </button>
-          {shopId && order && EXTRA_OK.includes(order.status) && (
-            <button type="button" className="attach-tile" onClick={() => setSheet("extra")}>
-              <span className="attach-ic" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
-              </span>
+      {open && isCustomer && attach && !sheet && (
+        <div className="kc-attach an-up">
+          <div className="kc-attach-grid" role="group" aria-label={t("แนบในแชท")}>
+            <button type="button" className="kc-tile" disabled={busy} onClick={() => photoRef.current?.click()}>
+              <span>{kcIcon("photo", 24)}</span>
+              {t("รูปภาพ")}
+            </button>
+            <button type="button" className="kc-tile" disabled={busy} onClick={() => cameraRef.current?.click()}>
+              <span>{kcIcon("camera", 24)}</span>
+              {t("ถ่ายรูป")}
+            </button>
+            <button type="button" className="kc-tile" onClick={() => setSheet("order")}>
+              <span>{kcIcon("receipt", 24)}</span>
+              {t("ส่งออเดอร์")}
+            </button>
+            <button type="button" className="kc-tile" disabled={!canExtra} onClick={() => setSheet("extra")}>
+              <span>{kcIcon("addMenu", 24)}</span>
               {t("ขอเพิ่มเมนู")}
             </button>
-          )}
-          {order?.method === "pickup" && (
-            <button type="button" className="attach-tile" disabled={busy} onClick={() => post({ kind: "arrived" })}>
-              <span className="attach-ic" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M4 10v10h16V10M3 10l2-6h14l2 6M3 10h18" />
-                </svg>
-              </span>
+            <button type="button" className="kc-tile" disabled={busy || order?.method !== "pickup"} onClick={() => post({ kind: "arrived" })}>
+              <span>{kcIcon("store", 24)}</span>
               {t("ถึงร้านแล้ว")}
             </button>
-          )}
-          {order?.method === "delivery" && (
-            <button type="button" className="attach-tile" onClick={() => setSheet("pickup")}>
-              <span className="attach-ic" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" />
-                </svg>
-              </span>
+            <button type="button" className="kc-tile" disabled={order?.method !== "delivery"} onClick={() => setSheet("pickup")}>
+              <span>{kcIcon("pin", 24)}</span>
               {t("ส่งจุดรับของ")}
             </button>
-          )}
+          </div>
+          <p>{t("ส่งจุดรับของใช้ได้เฉพาะออเดอร์ที่ร้านส่ง · ขอเพิ่มเมนูได้หลังจ่ายเงิน")}</p>
         </div>
       )}
-      {open && me === "customer" && !sheet && (
-        <div className="chat-quick" role="group" aria-label={t("ข้อความด่วน")}>
-          {QUICK.map((q) => (
-            <button key={q} type="button" className="chip" disabled={busy} onClick={() => post({ body: q })}>
+      {open && me && !sheet && !attach && (
+        <div className="kc-quick" role="group" aria-label={t("ข้อความด่วน")}>
+          {(isCustomer ? QUICK : SHOP_QUICK).map((q) => (
+            <button key={q} type="button" disabled={busy} onClick={() => post({ body: q })}>
               {t(q)}
             </button>
           ))}
         </div>
       )}
-      {open && (
+      {!open && me && <div className="kc-closed">{note ? t(note) : t("ส่งข้อความในแชทนี้ไม่ได้")}</div>}
+      {open && me && (
         <form
-          className="chat-form"
+          className="kc-form"
           onSubmit={(e) => {
             e.preventDefault();
             send();
           }}
         >
-          {me === "customer" && (
+          {isCustomer ? (
             <button
               type="button"
-              className={`btn chat-plus${attach || sheet ? " on" : ""}`}
+              className={`kc-round${attach || sheet ? " on" : ""}`}
               aria-expanded={attach || !!sheet}
               aria-label={attach || sheet ? t("ปิดแผงแนบ") : t("แนบรูป ออเดอร์ ขอเพิ่มเมนู หรือจุดรับของ")}
               onClick={() => {
@@ -356,31 +523,34 @@ export function ChatPanel({ orderId, peerName, onSeen, shopId }: { orderId: stri
                 setAttach(!(attach || sheet));
               }}
             >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-                <path d="M12 5v14M5 12h14" />
-              </svg>
+              {kcIcon("plus", 22)}
+            </button>
+          ) : (
+            <button type="button" className="kc-round" disabled={busy} aria-label={t("ส่งรูป")} onClick={() => photoRef.current?.click()}>
+              {kcIcon("photo", 22)}
             </button>
           )}
-          {me === "shop" && (
-            <button type="button" className="btn chat-plus" disabled={busy} aria-label={t("ส่งรูป")} onClick={() => photoRef.current?.click()}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <rect x="3" y="5" width="18" height="14" rx="2" />
-                <circle cx="9" cy="10" r="2" />
-                <path d="M21 16l-5-5-8 8" />
-              </svg>
-            </button>
-          )}
-          <input ref={photoRef} type="file" accept="image/*" hidden onChange={(e) => sendPhoto(e.target.files?.[0])} />
+          <input ref={photoRef} type="file" accept="image/*" hidden onChange={(e) => sendPhoto(photoRef.current, e.target.files?.[0])} />
           <input
-            className="input"
+            ref={cameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            onChange={(e) => sendPhoto(cameraRef.current, e.target.files?.[0])}
+          />
+          <input
+            className="kc-input"
             value={text}
             maxLength={500}
+            enterKeyHint="send"
             onChange={(e) => setText(e.target.value)}
-            placeholder={t("พิมพ์ข้อความ…")}
+            onFocus={() => setAttach(false)}
+            placeholder={isCustomer ? t("พิมพ์ข้อความถึงร้าน") : t("พิมพ์ข้อความถึงลูกค้า")}
             aria-label={t("ข้อความ")}
           />
-          <button className="btn primary" disabled={busy || !text.trim()}>
-            {t("ส่ง")}
+          <button className="kc-round kc-send" disabled={busy || !text.trim()} aria-label={t("ส่งข้อความ")}>
+            {kcIcon("send", 20)}
           </button>
         </form>
       )}

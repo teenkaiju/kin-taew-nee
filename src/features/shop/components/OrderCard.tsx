@@ -34,6 +34,8 @@ export type ShopOrder = {
   customer_flagged: boolean;
   paid_at: number | null;
   chat_unread: number;
+  /** ข้อความล่าสุดในแชท (ไม่มี = ยังไม่คุย) */
+  chat_last?: { body: string; mine: boolean; at: number } | null;
   queue_no?: number | null;
   pickup_at?: number | null;
   courier_id?: string | null;

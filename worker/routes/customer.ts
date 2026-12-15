@@ -436,7 +436,7 @@ customer.get("/chats", requireUser, async (c) => {
   const blocked = "EXISTS (SELECT 1 FROM shop_blocks b WHERE b.user_id = o.customer_id AND b.shop_id = o.shop_id)";
   const shown = `(m.sender <> 'shop' OR NOT ${blocked})`;
   const { results } = await c.env.DB.prepare(
-    `SELECT o.id, o.code, o.status, o.shop_id, s.name AS shop_name, o.created_at,
+    `SELECT o.id, o.code, o.status, o.shop_id, s.name AS shop_name, o.created_at, o.updated_at,
        ${blocked} AS blocked,
        (SELECT m.body FROM order_messages m WHERE m.order_id = o.id AND ${shown} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body,
        (SELECT m.sender FROM order_messages m WHERE m.order_id = o.id AND ${shown} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_sender,
@@ -454,6 +454,7 @@ customer.get("/chats", requireUser, async (c) => {
       shop_id: string;
       shop_name: string;
       created_at: number;
+      updated_at: number;
       last_body: string | null;
       last_sender: string | null;
       last_at: number | null;
@@ -473,6 +474,8 @@ customer.get("/chats", requireUser, async (c) => {
       last_at: r.last_at,
       unread: r.unread,
       open: !["completed", "cancelled", "rejected"].includes(r.status),
+      // ออเดอร์จบแล้ว: แชทลบเองเวลานี้ (24 ชม. หลังจบ) · ยังเปิดอยู่ = null
+      deletes_at: ["completed", "cancelled", "rejected"].includes(r.status) ? r.updated_at + 24 * 3600 : null,
       blocked: Boolean(r.blocked),
     })),
   });
