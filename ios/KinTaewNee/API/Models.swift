@@ -224,12 +224,41 @@ struct OrderDetail: Decodable {
         let createdAt: Int
         let paidAt: Int?
         let pickupAt: Int?
+        let tableSession: String?
+        let slipCheck: SlipCheck?
+        let queueNo: Int?
+
+        /// ใบเสร็จออกได้เมื่อจ่ายแล้ว (ร้านยืนยันเงินเข้า)
+        var hasReceipt: Bool { paidAt != nil && !["pending_payment", "awaiting_slip"].contains(status) }
+    }
+    struct SlipCheck: Decodable {
+        let autoPassed: Bool?
+        let amountRead: Int?
+        let amountMatch: Bool?
     }
     struct QueueInfo: Decodable {
         let no: Int?
         let ahead: Int?
         let waitMin: Int?
         let calling: Int?
+        let slipWaitMin: Int?
+    }
+    /// เรื่องคืนเงิน: awaiting_info · awaiting_transfer · sent · done · disputed
+    struct Refund: Decodable {
+        let id: String
+        let amount: Int
+        let reason: String
+        let status: String
+        let channel: String?
+        let accountHint: String?
+        let hasSlip: Bool?
+        let deadlineAt: Int?
+    }
+    struct Round: Decodable, Identifiable {
+        let id: String
+        let code: String
+        let status: String
+        let total: Int
     }
     struct Item: Decodable, Identifiable {
         let id: String
@@ -239,6 +268,7 @@ struct OrderDetail: Decodable {
         let qty: Int
         let optionsText: String?
         let note: String?
+        let choices: [String]?
     }
     struct ShopInfo: Decodable {
         let id: String
@@ -256,8 +286,26 @@ struct OrderDetail: Decodable {
     let extrasTotal: Int?
     let shop: ShopInfo
     let promptpayHint: String?
+    let refund: Refund?
+    /// กินที่ร้าน: ทุกรอบของโต๊ะนี้
+    let rounds: [Round]?
 
     var isTerminal: Bool { ["completed", "cancelled", "rejected"].contains(order.status) }
+    /// หยุดโหลดใหม่เมื่อจบแล้วและไม่มีเรื่องคืนเงินค้าง
+    var isSettled: Bool { isTerminal && (refund == nil || refund?.status == "done") }
+}
+
+/// บัญชีรับเงินคืนที่บันทึกไว้ (API ส่งแค่เลขแบบปิดบางส่วน)
+struct SavedRefundAccount: Decodable {
+    let channel: String
+    let bank: String?
+    let accountName: String
+    let accountHint: String?
+}
+struct SavedRefundResponse: Decodable { let saved: SavedRefundAccount? }
+struct DisputeResponse: Decodable {
+    struct Dispute: Decodable { let kind: String; let slipShared: Bool; let canShare: Bool }
+    let dispute: Dispute?
 }
 
 struct OrderRow: Decodable, Identifiable, Hashable {

@@ -54,7 +54,7 @@ struct OrderView: View {
             // อัปเดตทุก 6 วินาทีจนออเดอร์จบ
             while !Task.isCancelled {
                 await load()
-                if data?.isTerminal == true { break }
+                if data?.isSettled == true { break }
                 try? await Task.sleep(nanoseconds: 6_000_000_000)
             }
         }
@@ -71,6 +71,22 @@ struct OrderView: View {
     @ViewBuilder
     private func content(_ d: OrderDetail) -> some View {
         let o = d.order
+        let paying = ["pending_payment", "awaiting_slip"].contains(o.status)
+        let refunding = d.refund != nil && !paying
+        if refunding {
+            RefundBlock(detail: d) { Task { await load() } }
+        } else {
+            header(d)
+        }
+
+        if !paying && !refunding && !d.isTerminal { QueueHero(detail: d) }
+        SlipNotices(detail: d) { showCancel = true }
+        body2(d, paying: paying, refunding: refunding)
+    }
+
+    @ViewBuilder
+    private func header(_ d: OrderDetail) -> some View {
+        let o = d.order
         VStack(alignment: .leading, spacing: 6) {
             Text(d.shop.name).font(.kHeadline)
             Text(Labels.status(o.status)).font(.kTitle2.bold()).foregroundStyle(statusColor(o.status))
@@ -83,8 +99,12 @@ struct OrderView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+    }
 
-        if o.status == "pending_payment" || o.status == "awaiting_slip" {
+    @ViewBuilder
+    private func body2(_ d: OrderDetail, paying: Bool, refunding: Bool) -> some View {
+        let o = d.order
+        if paying {
             if o.payMethod == "payshop" {
                 PayShopBlock(orderId: orderId, total: o.total, claimed: o.paidClaimedAt != nil) { Task { await load() } }
             } else {
@@ -99,7 +119,7 @@ struct OrderView: View {
             PushPromptCard(text: "เปิดแจ้งเตือนเพื่อรู้ทันทีเมื่ออาหารพร้อม หรือร้านตอบแชท")
         }
 
-        if let steps = Self.flow[o.method], !["pending_payment", "awaiting_slip", "cancelled", "rejected"].contains(o.status) {
+        if !refunding, let steps = Self.flow[o.method], !["pending_payment", "awaiting_slip", "cancelled", "rejected"].contains(o.status) {
             let current = steps.firstIndex(of: o.status) ?? -1
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
@@ -111,14 +131,18 @@ struct OrderView: View {
                             .foregroundStyle(i <= current ? Theme.ink : Theme.muted)
                     }
                 }
-                if let q = d.queue, let no = q.no, ["slip_review", "preparing"].contains(o.status) {
-                    Divider()
-                    Text("คิวที่ \(no)" + ((q.ahead ?? 0) > 0 ? " · รออีก \(q.ahead ?? 0) คิว · ~\(q.waitMin ?? 0) นาที" : "")).font(.kSubheadline)
-                    if let c = q.calling { Text("ร้านกำลังเรียกคิว \(c)").font(.kFootnote).foregroundStyle(Theme.muted) }
+                if o.status == "preparing" {
+                    Text("ร้านรับออเดอร์แล้ว ถ้าอยากเปลี่ยนหรือยกเลิกให้คุยกับร้านในแชท").font(.kFootnote).foregroundStyle(Theme.muted)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .card()
+        }
+
+        if o.status == "slip_review" && o.payMethod != "payshop" && !refunding {
+            Button("ยกเลิกและขอเงินคืน") { showCancel = true }
+                .frame(maxWidth: .infinity)
+                .foregroundStyle(Theme.bad)
         }
 
         if ["ready", "delivered", "served"].contains(o.status) {
@@ -139,7 +163,14 @@ struct OrderView: View {
         if o.status == "completed" { ReviewBlock(orderId: orderId) }
 
         VStack(alignment: .leading, spacing: 8) {
-            Text("รายการ").font(.kHeadline)
+            HStack {
+                Text("รายการ").font(.kHeadline)
+                Spacer()
+                if o.hasReceipt {
+                    NavigationLink(value: Route.receipt(orderId)) { Label("ดูใบเสร็จ", systemImage: "doc.text") }
+                        .font(.kSubheadline)
+                }
+            }
             ForEach(d.items) { it in
                 HStack(alignment: .top) {
                     Text("\(it.qty)×").foregroundStyle(Theme.muted)
@@ -173,6 +204,11 @@ struct OrderView: View {
             if let t = o.tableLabel { Text("โต๊ะ \(t)").font(.kFootnote).foregroundStyle(Theme.muted) }
         }
         .card()
+
+        TableRoundsCard(detail: d)
+        DisputeCard(orderId: orderId, refreshKey: d.refund?.status ?? "")
+        if d.isTerminal { ReorderBlock(detail: d) }
+        ContactRow(detail: d) { showChat = true }
 
         if let lat = d.shop.lat, let lng = d.shop.lng, o.method != "delivery",
            let url = URL(string: "http://maps.apple.com/?daddr=\(lat),\(lng)") {
@@ -211,6 +247,7 @@ struct PromptPayBlock: View {
     let left: Int
     let onDone: () -> Void
     @State private var svg: String?
+    @State private var qrView = WebHolder()
     @State private var pick: PhotosPickerItem?
     @State private var busy: String?
     @State private var error: String?
@@ -229,10 +266,11 @@ struct PromptPayBlock: View {
                 .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: Theme.radius))
                 Text("ยอดชำระ \(baht(detail.order.total))").font(.kTitle3.bold())
                 ZStack {
-                    if let svg { SVGView(svg: svg) } else { ProgressView() }
+                    if let svg { SVGView(svg: svg, holder: qrView) } else { ProgressView() }
                 }
                 .frame(width: 240, height: 240)
                 .accessibilityLabel("QR พร้อมเพย์ ยอด \(baht(detail.order.total))")
+                if svg != nil { SaveImageButton(title: "บันทึก QR") { await qrView.snapshot() } }
                 if let name = detail.shop.promptpayName { Text("ชื่อบัญชี: \(name)").font(.kSubheadline) }
                 if let hint = detail.promptpayHint { Text("พร้อมเพย์ \(hint)").font(.kFootnote).foregroundStyle(Theme.muted) }
                 Text("แคปหน้าจอ QR แล้วสแกนจ่ายในแอปธนาคาร จากนั้นแนบสลิปที่นี่").font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
@@ -292,10 +330,21 @@ enum SlipReader {
 }
 
 /// แสดง SVG (QR) ด้วย WKWebView
+/// เก็บ WKWebView ที่แสดง QR อยู่ ไว้ถ่ายเป็นรูปตอนกดบันทึก
+final class WebHolder {
+    weak var view: WKWebView?
+    @MainActor func snapshot() async -> UIImage? {
+        guard let v = view else { return nil }
+        return try? await v.takeSnapshot(configuration: nil)
+    }
+}
+
 struct SVGView: UIViewRepresentable {
     let svg: String
+    var holder: WebHolder? = nil
     func makeUIView(context: Context) -> WKWebView {
         let v = WKWebView()
+        holder?.view = v
         v.isOpaque = false
         v.backgroundColor = .clear
         v.scrollView.isScrollEnabled = false
@@ -323,6 +372,7 @@ struct PayShopBlock: View {
             Text("จ่ายในแอปเป๋าตัง \(baht(total))").font(.kTitle3.bold())
             if let image {
                 Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 260)
+                SaveImageButton(title: "บันทึก QR") { image }
             } else {
                 ProgressView().frame(height: 120)
             }
