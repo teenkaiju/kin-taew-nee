@@ -174,6 +174,12 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 
 `{token, environment: "sandbox"|"production"}` เก็บ device token ไว้ (`DELETE /push/apns/:token` ตอนออกจากระบบ) · ยังไม่ส่งจริง ต้องมีบัญชี Apple Developer แบบเสียเงิน + คีย์ APNs ก่อน
 
+## แจ้งเตือนแอป Android — `POST /push/fcm`
+
+`{token}` เก็บ FCM token ของเครื่อง (`DELETE /push/fcm/:token` ตอนออกจากระบบ · ลบบัญชี = ลบทั้งหมด) · ส่งจริงเมื่อตั้ง secret `FCM_SERVICE_ACCOUNT` (JSON service account ของ Firebase) บน `kin-taew-nee` · ไม่ตั้ง = เก็บไว้เฉย ๆ · ทุกแจ้งเตือนที่เข้ากล่องแจ้งเตือนจะส่งไปด้วย (data `{title, body, url}` · แอปแตะแล้วเปิดหน้าตาม url) · token ที่ FCM บอกว่าใช้ไม่ได้แล้ว = ลบเอง
+
+`GET /auth/config` → `app.google_web_client_id` = Client ID แบบ Web (ไม่ใช่ความลับ) ให้แอป Android ขอ ID token ผ่าน Credential Manager
+
 ## ความปลอดภัย (สรุป)
 - เก็บแค่แฮช SHA-256 ของ token ทั้งสองแบบในฐานข้อมูล
 - access token อายุสั้นและไม่ต่ออายุเอง · refresh token หมุนทุกครั้งและจับการใช้ซ้ำได้

@@ -303,6 +303,25 @@ engage.delete("/push/apns/:token", requireUser, async (c) => {
   await c.env.DB.prepare("DELETE FROM apns_tokens WHERE token = ? AND user_id = ?").bind(c.req.param("token").toLowerCase(), c.var.user!.id).run();
   return c.json({ ok: true });
 });
+/** แอป Android: ลงทะเบียน FCM token (ส่งแจ้งเตือนจริงเมื่อมี secret FCM_SERVICE_ACCOUNT · ไม่มี = เก็บไว้ก่อน) */
+engage.post("/push/fcm", requireUser, rateLimit("push", 10, 3600), async (c) => {
+  const b = await c.req.json<{ token?: unknown }>().catch(() => ({}) as { token?: unknown });
+  const token = typeof b.token === "string" && /^[A-Za-z0-9_:\-]{20,400}$/.test(b.token) ? b.token : "";
+  if (!token) return c.json({ error: "token ไม่ถูกต้อง" }, 400);
+  const t = now();
+  await c.env.DB.prepare(
+    `INSERT INTO fcm_tokens (token, user_id, created_at, updated_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (token) DO UPDATE SET user_id = excluded.user_id, updated_at = excluded.updated_at`
+  )
+    .bind(token, c.var.user!.id, t, t)
+    .run();
+  return c.json({ ok: true });
+});
+
+engage.delete("/push/fcm/:token", requireUser, async (c) => {
+  await c.env.DB.prepare("DELETE FROM fcm_tokens WHERE token = ? AND user_id = ?").bind(c.req.param("token"), c.var.user!.id).run();
+  return c.json({ ok: true });
+});
 engage.get("/push/key", (c) => c.json({ key: pushConfigured(c.env) ? c.env.VAPID_PUBLIC_KEY : null }));
 
 engage.post("/push/subscribe", requireUser, rateLimit("push", 10, 3600), async (c) => {

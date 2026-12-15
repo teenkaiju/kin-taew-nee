@@ -1,6 +1,7 @@
 import type { Env } from "../types.ts";
 import { newId, now } from "./auth.ts";
 import { sendTickle } from "../lib/vapid.ts";
+import { sendFcmToUser } from "./fcm.ts";
 import { siteOfOrigin } from "../../shared/sites.ts";
 import { inboxSql } from "../../shared/inbox.ts";
 
@@ -39,7 +40,9 @@ export async function notify(env: Env, userId: string, note: Note, opts: { push?
     await env.DB.prepare("INSERT INTO notifications (id, user_id, kind, title, body, title_en, body_en, url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(newId(), userId, note.kind, note.title[0], note.body[0], note.title[1], note.body[1], note.url, t)
       .run();
-    if (opts.push === false || !pushConfigured(env)) return;
+    if (opts.push === false) return;
+    await sendFcmToUser(env, userId, { title: note.title[0], body: note.body[0], url: note.url });
+    if (!pushConfigured(env)) return;
     const { results } = await env.DB.prepare("SELECT endpoint FROM push_subscriptions WHERE user_id = ?").bind(userId).all<{ endpoint: string }>();
     const keys = { publicKey: env.VAPID_PUBLIC_KEY!, privateJwk: env.VAPID_PRIVATE_JWK!, subject: env.APP_URL };
     const gone: string[] = [];

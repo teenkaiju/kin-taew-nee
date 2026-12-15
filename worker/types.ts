@@ -24,6 +24,8 @@ export type Env = {
   /** Web Push: กุญแจสาธารณะ (base64url) อยู่ใน vars, กุญแจลับ (JWK) เป็น secret */
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_JWK?: string;
+  /** แจ้งเตือนแอป Android (FCM HTTP v1): JSON ของ service account จาก Firebase (secret) · ไม่ตั้ง = ไม่ส่ง */
+  FCM_SERVICE_ACCOUNT?: string;
   /** กุญแจเข้ารหัสข้อมูลเงิน (secret, base64 32 ไบต์) — ดู worker/lib/vault.ts */
   DATA_KEY?: string;
 };

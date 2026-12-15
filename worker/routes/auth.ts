@@ -25,7 +25,7 @@ auth.get("/config", (c) =>
     dev_code: Boolean(c.env.DEV_LOGIN_CODE),
     demo: demoEnabled(c.env),
     // ล็อกอินจากแอปมือถือ (ดู docs/APP-API.md)
-    app: { google: googleAppAudiences(c.env).length > 0, line: Boolean(c.env.LINE_CHANNEL_ID), apple: appleAppAudiences(c.env).length > 0 },
+    app: { google: googleAppAudiences(c.env).length > 0, line: Boolean(c.env.LINE_CHANNEL_ID), apple: appleAppAudiences(c.env).length > 0, google_web_client_id: c.env.GOOGLE_CLIENT_ID ?? null },
   })
 );
 

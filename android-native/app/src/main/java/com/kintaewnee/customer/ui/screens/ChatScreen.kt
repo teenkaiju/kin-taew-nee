@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Image
@@ -718,7 +719,7 @@ private fun AddMenuSheet(orderId: String, shopId: String, onSent: () -> Unit) {
                     Text(it.name, style = KType.subheadline, color = c.ink)
                     Text(baht(it.price), style = KType.caption, color = c.muted)
                 }
-                RoundIcon(androidx.compose.material.icons.Icons.Filled.Remove, "ลด", c.fill, c.ink, n > 0) { qty[it.id] = (n - 1).coerceAtLeast(0) }
+                RoundIcon(Icons.Filled.Remove, "ลด", c.fill, c.ink, n > 0) { qty[it.id] = (n - 1).coerceAtLeast(0) }
                 Text("$n", style = KType.subheadline, color = c.ink, modifier = Modifier.width(32.dp), textAlign = TextAlign.Center)
                 RoundIcon(Icons.Filled.Add, "เพิ่ม", c.ink, c.onInk, n < 20) { qty[it.id] = (n + 1).coerceAtMost(20) }
             }
