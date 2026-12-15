@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SITE_ORIGINS, crossSiteUrl, oldPathRedirect, siteOfOrigin, siteOfPath, zoomLocked } from "../../shared/sites.ts";
-import { edgeRoute } from "../../worker/edge.ts";
+import { SITE_ICON_PATHS, edgeRoute } from "../../worker/edge.ts";
 
 const C = SITE_ORIGINS.customer;
 const S = SITE_ORIGINS.shop;
@@ -47,6 +47,20 @@ test("แยกเว็บ: worker ร้าน/แอดมิน ส่ง AP
   assert.deepEqual(edgeRoute(new URL(`${S}/login`), "shop"), { asset: true });
   assert.deepEqual(edgeRoute(new URL(`${S}/admin/x?y=1`), "shop"), { redirect: `${A}/admin/x?y=1` });
   assert.deepEqual(edgeRoute(new URL(`${A}/s/abc`), "admin"), { redirect: `${C}/s/abc` });
+});
+
+test("แยกเว็บ: เว็บร้าน/แอดมินใช้ไอคอนและ manifest ของตัวเอง และทุกที่อยู่อยู่ใน run_worker_first", async () => {
+  assert.deepEqual(edgeRoute(new URL(`${S}/manifest.webmanifest`), "shop"), { asset: true, path: "/icons/shop/manifest.webmanifest" });
+  assert.deepEqual(edgeRoute(new URL(`${A}/icons/icon-192.png`), "admin"), { asset: true, path: "/icons/admin/icon-192.png" });
+  assert.deepEqual(edgeRoute(new URL(`${S}/icons/other.png`), "shop"), { asset: true });
+  const { readFileSync, existsSync } = await import("node:fs");
+  for (const site of ["shop", "admin"] as const) {
+    const cfg = readFileSync(`wrangler.${site}.jsonc`, "utf8");
+    for (const [p, f] of Object.entries(SITE_ICON_PATHS)) {
+      assert.ok(cfg.includes(`"${p}"`), `${site}: ${p} ต้องอยู่ใน run_worker_first`);
+      assert.ok(existsSync(`public/icons/${site}/${f}`), `${site}: ไม่มีไฟล์ ${f}`);
+    }
+  }
 });
 
 // ---------- เผื่อย้ายไปโดเมนของตัวเอง (shared/site-config.ts) ----------
