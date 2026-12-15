@@ -9,18 +9,31 @@ import { deletePrefix, deleteSlip } from "./storage.ts";
 export const SLIP_KEEP_DAYS = 30;
 /** แบนเนอร์: ลบรูปหลังแคมเปญจบ 30 วัน (ดูย้อนช่วง 10 วันเผื่อ cron ข้ามวัน) */
 export const BANNER_KEEP_DAYS = 30;
+/** เบอร์โทร พิกัดส่ง และโน้ตส่งของออเดอร์: ลบเมื่อออเดอร์ไม่มีความเคลื่อนไหว 7 วัน (เจ้าของตัดสิน 12 ธ.ค.) */
+export const CONTACT_KEEP_DAYS = 7;
 
-/** ลบข้อมูลชั่วคราวที่หมดอายุ: แชทของออเดอร์ที่ปิดเกิน 24 ชม., แจ้งเตือนเกิน 7 วัน, ตัวนับ rate limit เก่า */
+/**
+ * ล้างข้อมูลติดต่อของออเดอร์ที่จบแล้ว (ไม่ขยับเกิน CONTACT_KEEP_DAYS วัน ทุกสถานะ เพราะไม่มีออเดอร์ไหนค้างนานขนาดนั้น)
+ * ระยะทาง (distance_m) และรายการอาหารยังเก็บไว้สำหรับสถิติ
+ */
+export const clearOrderContactStatement = (env: Pick<Env, "DB">, t: number) =>
+  env.DB.prepare(
+    `UPDATE orders SET phone = NULL, delivery_lat = NULL, delivery_lng = NULL, delivery_note = NULL
+     WHERE updated_at < ? AND (phone IS NOT NULL OR delivery_lat IS NOT NULL OR delivery_lng IS NOT NULL OR delivery_note IS NOT NULL)`
+  ).bind(t - CONTACT_KEEP_DAYS * 86400);
+
+/** ลบข้อมูลชั่วคราวที่หมดอายุ: แชทของออเดอร์ที่ปิดเกิน 24 ชม., เบอร์/พิกัดส่งของออเดอร์เกิน 7 วัน, แจ้งเตือนเกิน 7 วัน, ตัวนับ rate limit เก่า */
 export async function runDailyCleanup(env: Env) {
   const t = now();
   const chatFiles = await deleteChatFiles(env, t);
-  const [chat, notes, limits] = await env.DB.batch([
+  const [chat, notes, limits, contacts] = await env.DB.batch([
     env.DB.prepare(
       `DELETE FROM order_messages WHERE order_id IN (
          SELECT id FROM orders WHERE status IN ('completed','cancelled','rejected') AND updated_at < ?)`
     ).bind(t - 24 * 3600),
     env.DB.prepare("DELETE FROM notifications WHERE created_at < ?").bind(t - INBOX_DAYS * 86400),
     env.DB.prepare("DELETE FROM rate_limits WHERE window_start < ?").bind(t - 86400),
+    clearOrderContactStatement(env, t),
     // ข้อความซัพพอร์ตเก็บ 90 วัน (บันทึกการแก้โดยแอดมินเก็บไว้ ไม่ลบ)
     env.DB.prepare("DELETE FROM support_messages WHERE created_at < ?").bind(t - 90 * 86400),
     // แอปมือถือ: เครื่องที่ไม่ได้ใช้จน refresh token หมดอายุ
@@ -28,7 +41,15 @@ export async function runDailyCleanup(env: Env) {
   ]);
   const encrypted = await encryptLegacy(env);
   const files = await deleteOldFiles(env, t);
-  return { chat_files: chatFiles, files, chat: chat.meta.changes, notifications: notes.meta.changes, rate_limits: limits.meta.changes, encrypted };
+  return {
+    chat_files: chatFiles,
+    files,
+    chat: chat.meta.changes,
+    order_contacts: contacts.meta.changes,
+    notifications: notes.meta.changes,
+    rate_limits: limits.meta.changes,
+    encrypted,
+  };
 }
 
 /**

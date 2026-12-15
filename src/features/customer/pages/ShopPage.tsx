@@ -11,6 +11,7 @@ import { Stars } from "@/components/Stars.tsx";
 import { MapView } from "@/components/MapPicker.tsx";
 import { DAY_EN, DAY_TH, bkkClock, currentSlot, fmtMinute, slotsText, type Hours } from "@shared/hours.ts";
 import { getLang, t, locale } from "@/lib/i18n.ts";
+import { closureText, type Closure } from "@shared/closures.ts";
 import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { useFavorites } from "@/lib/favorites.ts";
 import { waitMinutes } from "@/lib/queue-text.ts";
@@ -21,6 +22,8 @@ import { PromoCards, cartLines, type Deal, type PublicPromo } from "@/features/c
 import { getTable, scanTable } from "@/lib/table.ts";
 import { tableFromSearch } from "@shared/table.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
+
+export type ClosureNotice = Closure & { now: boolean; reopen: string };
 
 export type MenuItem = {
   id: string;
@@ -58,6 +61,8 @@ export type ShopDetail = {
     payshop: { pickup: boolean; dinein: boolean } | null;
     /** โหมดยุ่งของร้าน: เวลาที่บวก (รวมใน prep_minutes แล้ว) · พักร้านส่งถึงเมื่อไร */
     busy?: { extra_min: number; delivery_paused_until: number | null; delivery_offered: boolean };
+    /** หยุดวันนี้ หรือวันหยุดที่จะถึงภายใน 7 วัน */
+    closure?: ClosureNotice | null;
   };
   categories: { id: string; name: string }[];
   items: MenuItem[];
@@ -191,6 +196,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
             </a>
           )}
         </div>
+        {shop.closure && <ClosureBox c={shop.closure} />}
         <span className="small" style={{ color: shop.is_open ? "var(--ok)" : "var(--bad)" }}>
           {shop.is_open ? openLine(shop) : t("ปิดอยู่ · สั่งไม่ได้ตอนนี้")}
           {shop.hours.auto && !shop.is_open && <span className="muted"> · {todayHours(shop.hours)}</span>}
@@ -473,6 +479,22 @@ export function ShopCodes({ shopId }: { shopId: string }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** วันหยุดร้าน: "หยุด 24–26 ธ.ค. · กลับบ้าน · เปิดอีกครั้ง 27 ธ.ค." */
+function ClosureBox({ c }: { c: ClosureNotice }) {
+  const lang = getLang() === "en" ? "en" : "th";
+  const reopen = closureText({ from: c.reopen, to: c.reopen }, lang);
+  return (
+    <div className="closure-box" role="status">
+      <strong>{c.now ? t("วันนี้ร้านหยุด") : t("ร้านจะหยุด {0}", { 0: closureText(c, lang) })}</strong>
+      <span className="small">
+        {c.now && c.from !== c.to ? `${t("หยุด {0}", { 0: closureText(c, lang) })} · ` : ""}
+        {c.note ? `${c.note} · ` : ""}
+        {t("เปิดอีกครั้ง {0}", { 0: reopen })}
+      </span>
     </div>
   );
 }

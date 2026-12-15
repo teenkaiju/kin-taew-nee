@@ -39,6 +39,7 @@ import { edgeCache } from "./services/edge-cache.ts";
 import { adminAudit, bodyLimit, cors, csrfGuard, securityHeaders } from "./services/security.ts";
 import { runDailyBilling } from "./services/billing.ts";
 import { errorRef, INBOX_DAYS, inboxScope } from "./services/notify.ts";
+import { bkkYmd } from "../shared/closures.ts";
 import { VERIFY_CLEAR } from "./services/orders.ts";
 import { oldPathRedirect } from "../shared/sites.ts";
 import type { Env } from "./types.ts";
@@ -83,9 +84,18 @@ app.get("/me", async (c) => {
   const user = c.var.user;
   if (!user) return c.json({ user: null, shop: null, staff: null });
   const demo = Boolean(user.is_demo);
-  const row = await c.env.DB.prepare("SELECT id, name, status, is_open, hours, closed_until FROM shops WHERE owner_id = ? LIMIT 1")
+  // ยอดการเข้าใช้งาน (การ์ดในหน้าแอดมิน) · เขียนครั้งแรกของวัน (เวลาไทย) เท่านั้น
+  const today = bkkYmd(now());
+  if (!demo && (user.last_seen_at == null || bkkYmd(user.last_seen_at) !== today))
+    c.executionCtx.waitUntil(
+      c.env.DB.batch([
+        c.env.DB.prepare("INSERT OR IGNORE INTO usage_days (day, user_id) VALUES (?, ?)").bind(today, user.id),
+        c.env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(now(), user.id),
+      ]).catch(() => {})
+    );
+  const row = await c.env.DB.prepare("SELECT id, name, status, is_open, hours, closed_until, closures FROM shops WHERE owner_id = ? LIMIT 1")
     .bind(user.id)
-    .first<{ id: string; name: string; status: string; is_open: number; hours: string | null; closed_until: number }>();
+    .first<{ id: string; name: string; status: string; is_open: number; hours: string | null; closed_until: number; closures: string | null }>();
   const shop = row ? { id: row.id, name: row.name, status: row.status, is_open: isShopOpen(row, now()) ? 1 : 0 } : null;
   // เป็นพนักงานร้านไหนอยู่ (ไม่มีร้านของตัวเอง)
   const staff = row

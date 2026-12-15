@@ -4,6 +4,7 @@
  * 2) แบนเนอร์หน้าแรก: เหมา 7 วัน จำนวนช่องจำกัด
  */
 import type { Env } from "../types.ts";
+import { listedSql } from "../../shared/shop-hold.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
 import { newId, now } from "./auth.ts";
 import { getSettings } from "./tokens.ts";
@@ -15,7 +16,7 @@ export async function sponsoredShopIds(env: Env): Promise<Set<string>> {
   const { cpc_price } = await getSettings(env);
   const { results } = await env.DB.prepare(
     `SELECT a.shop_id FROM ad_search a JOIN shops s ON s.id = a.shop_id
-     WHERE a.active = 1 AND s.status = 'approved' AND s.fee_overdue = 0 AND s.demo_only = 0 AND s.token_balance >= ?
+     WHERE a.active = 1 AND s.status = 'approved' AND s.fee_overdue = 0 AND s.demo_only = 0 AND ${listedSql("s")} AND s.token_balance >= ?
        AND COALESCE((SELECT SUM(cost) FROM ad_clicks k WHERE k.shop_id = a.shop_id AND k.day = ?), 0) + ? <= a.daily_budget`
   )
     .bind(cpc_price, bkkDay(now()), cpc_price)
@@ -77,7 +78,7 @@ export async function activeBanners(env: Env) {
   const t = now();
   const { results } = await env.DB.prepare(
     `SELECT b.*, s.name AS shop_name FROM ad_banners b JOIN shops s ON s.id = b.shop_id
-     WHERE b.status = 'active' AND b.review = 'approved' AND b.starts_at <= ? AND b.ends_at > ? AND s.status = 'approved' AND s.fee_overdue = 0 AND s.demo_only = 0
+     WHERE b.status = 'active' AND b.review = 'approved' AND b.starts_at <= ? AND b.ends_at > ? AND s.status = 'approved' AND s.fee_overdue = 0 AND s.demo_only = 0 AND ${listedSql("s")}
      ORDER BY b.starts_at`
   )
     .bind(t, t)

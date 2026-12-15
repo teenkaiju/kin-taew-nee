@@ -11,6 +11,7 @@ import { allowedPushEndpoint, INBOX_DAYS, inboxScope, notify, pushConfigured } f
 import { rateLimit } from "../services/ratelimit.ts";
 import { imageUrl } from "../services/shops.ts";
 import { isShopOpen } from "../../shared/hours.ts";
+import { listedSql } from "../../shared/shop-hold.ts";
 import { chatInsert, extraView, orderCardMeta, type ExtraRow } from "./chat-cards.ts";
 import { getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
 import type { AppEnv, Env, Order } from "../types.ts";
@@ -390,9 +391,9 @@ engage.get("/search", async (c) => {
   const like = `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
   const { results } = await c.env.DB.prepare(
     `SELECT m.id, m.name, m.price, m.image_key, m.available, m.options, m.ingredients, s.id AS shop_id, s.name AS shop_name, s.lat, s.lng,
-            s.is_open, s.hours, s.closed_until
+            s.is_open, s.hours, s.closed_until, s.closures
      FROM menu_items m JOIN shops s ON s.id = m.shop_id
-     WHERE s.status = 'approved' AND s.fee_overdue = 0 AND s.demo_only = 0 AND m.deleted_at IS NULL
+     WHERE s.status = 'approved' AND s.fee_overdue = 0 AND s.demo_only = 0 AND ${listedSql("s")} AND m.deleted_at IS NULL
        AND (m.name LIKE ? ESCAPE '\\' OR m.description LIKE ? ESCAPE '\\')
      LIMIT 40`
   )
@@ -442,7 +443,7 @@ async function spinMenu(env: AppEnv["Bindings"], demo: boolean) {
   const { results } = await env.DB.prepare(
     `SELECT m.id, m.name, m.price, m.image_key, m.available, m.options, m.ingredients, s.id AS shop_id, s.name AS shop_name
      FROM menu_items m JOIN shops s ON s.id = m.shop_id
-     WHERE s.status = 'approved' AND s.fee_overdue = 0 AND s.demo_only = ? AND m.deleted_at IS NULL AND m.available = 1
+     WHERE s.status = 'approved' AND s.fee_overdue = 0 AND s.demo_only = ? AND ${listedSql("s")} AND m.deleted_at IS NULL AND m.available = 1
      ORDER BY s.id, m.sort
      LIMIT 800`
   )

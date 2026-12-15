@@ -5,6 +5,7 @@ import { now, requireAdmin, requireUser } from "../services/auth.ts";
 /** ประเภทในบันทึกการกระทำ (ตัวกรองหน้าแอดมิน) */
 export const AUDIT_KINDS = [
   "shop_approve",
+  "shop_hold",
   "help_edit",
   "help_request",
   "support",

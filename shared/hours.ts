@@ -1,4 +1,5 @@
 /** เวลาเปิด-ปิดร้าน (ใช้ทั้งเซิร์ฟเวอร์และหน้าเว็บ) — นาทีนับจากเที่ยงคืน เวลาไทย, days[0] = วันอาทิตย์ */
+import { bkkYmd, closureOn, parseClosures } from "./closures.ts";
 
 export type Slot = [open: number, close: number];
 export type Hours = { auto: boolean; days: Slot[][] };
@@ -51,8 +52,12 @@ export function slotCloseAt(slot: Slot, epochSec: number): number {
   return epochSec - (epochSec % 60) + (slot[1] - minute) * 60;
 }
 
-/** ร้านเปิดรับออเดอร์ตอนนี้ไหม: โหมดอัตโนมัติดูตารางเวลา (เว้นกดปิดชั่วคราว) ไม่งั้นดูสวิตช์ */
-export function isShopOpen(s: { is_open: number | boolean; hours?: string | null; closed_until?: number | null }, epochSec: number): boolean {
+/** ร้านเปิดรับออเดอร์ตอนนี้ไหม: วันหยุดที่ตั้งไว้ = ปิดเสมอ · โหมดอัตโนมัติดูตารางเวลา (เว้นกดปิดชั่วคราว) ไม่งั้นดูสวิตช์ */
+export function isShopOpen(
+  s: { is_open: number | boolean; hours?: string | null; closed_until?: number | null; closures?: string | null },
+  epochSec: number
+): boolean {
+  if (s.closures && closureOn(parseClosures(s.closures), bkkYmd(epochSec))) return false;
   const h = parseHours(s.hours ?? null);
   if (!h.auto) return Boolean(s.is_open);
   if ((s.closed_until ?? 0) > epochSec) return false;

@@ -5,7 +5,7 @@ import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@shared/queue.ts";
 import { ChatIcon, Glyph } from "@/features/shop/icons.tsx";
 import { shopAsk } from "./ShopAsk.tsx";
-import { slipCheckLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
+import { slipAmountLine, slipCheckLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
 
 export type ShopOrder = {
   id: string;
@@ -38,7 +38,7 @@ export type ShopOrder = {
   pickup_at?: number | null;
   courier_id?: string | null;
   courier_name?: string | null;
-  items: { name: string; qty: number; options_text?: string | null; note?: string | null }[];
+  items: { menu_item_id?: string; name: string; qty: number; options_text?: string | null; note?: string | null }[];
 };
 
 const NEXT_LABEL: Record<string, Record<string, string>> = translated({
@@ -125,11 +125,13 @@ export function OrderCard({
     ? [t("จ่ายที่ร้าน · เป๋าตัง"), "gray"]
     : auto
       ? [t("สลิปผ่านอัตโนมัติ"), "ok"]
-      : o.status === "slip_review"
-        ? [t("รอเช็กยอด"), "warn"]
-        : o.paid_at
-          ? [t("ร้านยืนยันเงินเข้าแล้ว"), "gray"]
-          : null;
+      : o.slip_check?.amount_match === false && o.status === "slip_review"
+        ? [t("ยอดไม่ตรง"), "bad"]
+        : o.status === "slip_review"
+          ? [t("รอเช็กยอด"), "warn"]
+          : o.paid_at
+            ? [t("ร้านยืนยันเงินเข้าแล้ว"), "gray"]
+            : null;
 
   /** ไม่พบเงินเข้า: ไม่ต้องคืนเงิน ระบบแจ้งแอดมิน */
   const askNotPaid = async () => {
@@ -154,12 +156,23 @@ export function OrderCard({
     const r = await shopAsk({
       title: t("ทำ #{0} ให้ไม่ได้ ต้องคืนเงินลูกค้า?", { 0: o.code }),
       body: t('ลูกค้าจ่ายแล้ว ออเดอร์จะย้ายไป "ต้องโอนเงินคืน" ร้านต้องโอนคืน {0} ให้ลูกค้า ภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน', { 0: baht(o.total) }),
-      reason: { label: t("เหตุผล (ลูกค้าเห็น)"), value: t("ของหมด"), required: true, presets: [t("ของหมด"), t("ร้านใกล้ปิด"), t("ทำไม่ทัน")] },
+      reason: {
+        label: t("เหตุผล (ลูกค้าเห็น)"),
+        value: t("ของหมด"),
+        required: true,
+        presets: [t("ของหมด"), t("ร้านต้องปิดฉุกเฉิน"), t("ลูกค้าขอยกเลิก (ตกลงในแชท)"), t("ทำไม่ทัน")],
+      },
+      // ของหมด: ติ๊กเมนูที่หมด → ปิดขายให้เลย ลูกค้าคนต่อไปจะไม่สั่งซ้ำ
+      picks: {
+        label: t("เมนูที่หมด (ปิดขายให้เลย)"),
+        showWhen: t("ของหมด"),
+        items: [...new Map(o.items.filter((i) => i.menu_item_id).map((i) => [i.menu_item_id!, { id: i.menu_item_id!, label: i.name }])).values()],
+      },
       ok: t("ยกเลิกและคืนเงิน"),
       cancel: t("ทำต่อ"),
       danger: true,
     });
-    if (r) act(o.id, "reject", { reason: r.reason });
+    if (r) act(o.id, "reject", r.picked.length ? { reason: r.reason, sold_out: r.picked } : { reason: r.reason });
   };
 
   const chatBtn = (
@@ -307,7 +320,7 @@ export function OrderCard({
                 {t("เงินไม่เข้า · ยกเลิก")}
               </button>
             )}
-            {o.status === "preparing" && (
+            {(o.status === "preparing" || o.status === "ready") && (
               <button className="sv2-btn danger" onClick={askRefund}>
                 {t("ทำให้ไม่ได้ · คืนเงิน")}
               </button>
@@ -325,6 +338,7 @@ export function OrderCard({
 function SlipSummary({ o, slipOpen, onSlip }: { o: ShopOrder; slipOpen: boolean; onSlip: () => void }) {
   const auto = !!o.slip_check?.auto_passed;
   const [line, tone] = slipCheckLine(o.slip_check);
+  const amount = slipAmountLine(o.slip_check);
   const src = `/api/orders/${o.id}/slip`;
   return (
     <>
@@ -335,6 +349,11 @@ function SlipSummary({ o, slipOpen, onSlip }: { o: ShopOrder; slipOpen: boolean;
           </button>
         )}
         <div className="stack" style={{ gap: 4, minWidth: 0 }}>
+          {amount && (
+            <span className="small" style={{ color: toneColor(amount[1]), fontWeight: amount[1] === "bad" ? 700 : undefined }}>
+              {amount[0]}
+            </span>
+          )}
           <span className="small" style={{ color: toneColor(tone) }}>
             {line.replace(/^[✓!] /, "")}
           </span>

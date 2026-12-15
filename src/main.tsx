@@ -15,6 +15,9 @@ import PromosPage from "@/features/customer/pages/PromosPage.tsx";
 import OrderPage from "@/features/customer/pages/OrderPage.tsx";
 import CancelPage from "@/features/customer/pages/CancelPage.tsx";
 import NotificationsPage from "@/features/customer/pages/NotificationsPage.tsx";
+import ReceiptPage from "@/features/customer/pages/ReceiptPage.tsx";
+import PaymentsPage from "@/features/customer/pages/PaymentsPage.tsx";
+import DeleteAccountPage from "@/features/customer/pages/DeleteAccountPage.tsx";
 import MyOrdersPage from "@/features/customer/pages/MyOrdersPage.tsx";
 import AccountPage from "@/features/customer/pages/AccountPage.tsx";
 import LegalPage from "@/features/customer/pages/LegalPage.tsx";
@@ -99,6 +102,8 @@ function Routes({ path }: { path: string }) {
   if (path === "/account/profile") return <ProfilePage edit />;
   if (path === "/orders") return <MyOrdersPage />;
   if (path === "/account") return <AccountPage />;
+  if (path === "/account/payments") return <PaymentsPage />;
+  if (path === "/account/delete") return <DeleteAccountPage />;
   if (path === "/notifications") return <NotificationsPage />;
   if (path === "/chats") return <ChatsPage />;
   if (path === "/spin") return <SpinPage />;
@@ -106,6 +111,7 @@ function Routes({ path }: { path: string }) {
   if ((m = match("/s/:id/promos", path))) return <PromosPage shopId={m.id} />;
   if ((m = match("/s/:id", path))) return <ShopPage shopId={m.id} />;
   if ((m = match("/o/:id/cancel", path))) return <CancelPage orderId={m.id} />;
+  if ((m = match("/o/:id/receipt", path))) return <ReceiptPage orderId={m.id} />;
   if ((m = match("/o/:id", path))) return <OrderPage orderId={m.id} />;
   if (path === "/shop" || path.startsWith("/shop/")) return <ShopApp path={path} />;
   if (path === "/admin" || path.startsWith("/admin/")) return <AdminApp path={path} />;

@@ -15,5 +15,6 @@
   },
   "services": [{ "binding": "API", "service": "kin-taew-nee" }],
   "vars": { "SITE": "shop" },
-  "observability": { "enabled": true },
+  // redact_query_string: ไม่เก็บ ?q=... ใน log (คำค้นชื่อ/อีเมลลูกค้าของแอดมิน, รหัสจาก Google ตอนล็อกอิน)
+  "observability": { "enabled": true, "redact_query_string": true },
 }

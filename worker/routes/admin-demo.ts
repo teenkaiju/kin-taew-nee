@@ -24,7 +24,7 @@ import { bkkMonth, monthStart, prevMonth } from "../lib/bkk-time.ts";
 import { VERIFY_CLEAR } from "../services/orders.ts";
 import { AUDIT_KINDS } from "./admin-audit.ts";
 import { statusOf, type Row as CodeRow } from "./admin-codes.ts";
-import { launchChecklist, lookupOrder, monthOverview, todoData } from "./admin-ops.ts";
+import { customerStats, launchChecklist, listShops, lookupOrder, monthOverview, todoData } from "./admin-ops.ts";
 import { defaultPrefs } from "../../shared/admin-alerts.ts";
 import { pushConfigured } from "../services/notify.ts";
 
@@ -290,6 +290,16 @@ demo.get(
     const order = await lookupOrder(c.env, c.req.param("code") ?? "", true);
     return order ? c.json({ order, demo: true }) : c.json({ error: "ไม่พบออเดอร์รหัสนี้ในชุดทดลอง" }, 404);
   })
+);
+
+demo.get(
+  "/customers/stats",
+  only(async (c) => c.json({ customers: await customerStats(c.env, true), demo: true }))
+);
+
+demo.get(
+  "/shops/all",
+  only(async (c) => c.json({ shops: await listShops(c.env, true), days: [1, 7, 30], demo: true }))
 );
 
 demo.get(

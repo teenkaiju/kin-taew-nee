@@ -38,7 +38,16 @@ function fakeR2() {
   };
 }
 
+/** Workers AI ปลอม: ตอบยอดเงินบนสลิปตามที่ตั้ง (null = อ่านไม่ได้) */
+let slipBaht: number | null = 50;
+const fakeAI = {
+  async run() {
+    return { response: JSON.stringify({ amount: slipBaht }) };
+  },
+};
+
 beforeEach(() => {
+  slipBaht = 50;
   const db = makeD1();
   raw = db.raw;
   ip = `10.1.0.${++ipN}`;
@@ -50,6 +59,7 @@ beforeEach(() => {
     ROAD_FACTOR: "1.3",
     ASSETS: { fetch: async () => new Response("asset") },
     SLIPS: fakeR2(),
+    AI: fakeAI,
   };
 });
 
@@ -129,6 +139,27 @@ test("สลิป SCB วันที่ตรง → ติดป้ายผ�
   o = orderRow(s.id);
   assert.equal(o.status, "preparing");
   assert.ok(o.paid_at);
+});
+
+test("ยอดในสลิปไม่ตรงกับออเดอร์ → ไม่ผ่านอัตโนมัติ ร้านตรวจเอง และบันทึกยอดที่อ่านได้", async () => {
+  slipBaht = 20;
+  const s = await setup();
+  const r = await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("014", scbRef(bkkDate(s.t), "AM"))));
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const check = JSON.parse(orderRow(s.id).slip_check);
+  assert.equal(check.auto_passed, undefined);
+  assert.equal(check.amount_read, 2000);
+  assert.equal(check.amount_expected, 5000);
+  assert.equal(check.amount_match, false);
+});
+
+test("อ่านยอดในสลิปไม่ได้ → ไม่ผ่านอัตโนมัติ (amount_match = null)", async () => {
+  slipBaht = null;
+  const s = await setup();
+  await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("014", scbRef(bkkDate(s.t), "AN"))));
+  const check = JSON.parse(orderRow(s.id).slip_check);
+  assert.equal(check.auto_passed, undefined);
+  assert.equal(check.amount_match, null);
 });
 
 test("ธนาคารที่ QR ไม่มีวันที่ → รอร้านตรวจ (ไม่ผ่านอัตโนมัติ)", async () => {

@@ -15,7 +15,29 @@ export type StoredSlipCheck = {
   duplicate?: boolean;
   /** สลิปผ่านครบ ระบบรับเงินให้อัตโนมัติ (ร้าน/แอดมินย้อนได้ถ้าเงินไม่เข้า) */
   auto_passed?: boolean;
+  /** ยอดที่อ่านได้จากรูปสลิป (สตางค์) · null = อ่านไม่ได้ · ไม่มีคีย์ = สลิปก่อนมีการอ่านยอด */
+  amount_read?: number | null;
+  amount_expected?: number;
+  amount_match?: boolean | null;
 } | null;
+
+const thb = (satang: number) => `${(satang / 100).toLocaleString("th-TH", { maximumFractionDigits: 2 })}฿`;
+
+/** บรรทัดยอดเงินบนสลิปสำหรับร้าน: [ข้อความ, โทน] · null = สลิปเก่าที่ไม่ได้อ่านยอด */
+export function slipAmountLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad"] | null {
+  if (!c || c.amount_expected == null) return null;
+  if (c.amount_match === true) return [t("ยอดในสลิป {0} ตรงกับออเดอร์", { 0: thb(c.amount_read!) }), "ok"];
+  if (c.amount_match === false && c.amount_read != null) {
+    const diff = c.amount_expected - c.amount_read;
+    return [
+      diff > 0
+        ? t("ยอดไม่ตรง: สลิป {0} · ออเดอร์ {1} (ขาด {2}) เช็กแอปธนาคารก่อนรับ", { 0: thb(c.amount_read), 1: thb(c.amount_expected), 2: thb(diff) })
+        : t("ยอดไม่ตรง: สลิป {0} · ออเดอร์ {1} (เกิน {2})", { 0: thb(c.amount_read), 1: thb(c.amount_expected), 2: thb(-diff) }),
+      "bad",
+    ];
+  }
+  return [t("อ่านยอดในสลิปไม่ได้ เช็กยอดในแอปธนาคาร"), "warn"];
+}
 
 /** บรรทัดสรุปผลตรวจ QR บนสลิปสำหรับร้าน/แอดมิน: [ข้อความ, โทน ok|warn|bad] */
 export function slipCheckLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad" | ""] {
