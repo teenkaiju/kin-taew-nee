@@ -65,7 +65,7 @@ struct ShopView: View {
         } message: {
             Text("ร้านจะไม่แสดงในหน้าแรกกับการสุ่ม ส่งข้อความหาคุณไม่ได้ และข้อความเดิมจากร้านจะถูกซ่อน เลิกบล็อกได้ที่ บัญชี")
         }
-        .task { await load() }
+        .task { Funnel.track("view_shop"); await load() }
         .sensoryFeedback(.success, trigger: cart.count(shopId)) { old, new in new > old }
         .sensoryFeedback(.impact(weight: .light), trigger: cart.count(shopId)) { old, new in new < old }
         .sensoryFeedback(.impact(weight: .light), trigger: favorites.ids.contains(shopId))
@@ -105,6 +105,7 @@ struct ShopView: View {
                             if shop.methods.dinein { InfoChip(icon: "fork.knife", text: "กินที่ร้าน") }
                         }
                     }
+                    ShopStatusExtras(shop: shop)
                     if shop.methods.delivery, let t = shop.delivery?.text, !t.isEmpty {
                         Label(t, systemImage: "shippingbox").font(.kFootnote).foregroundStyle(Theme.muted)
                     }
@@ -127,7 +128,7 @@ struct ShopView: View {
                     }
                 }
 
-                if !shop.isOpen {
+                if !shop.isOpen && shop.closure?.now != true {
                     NoteBox(text: "ร้านปิดอยู่ ดูเมนูได้ แต่ยังสั่งไม่ได้", tone: .warn)
                 }
 
@@ -152,6 +153,8 @@ struct ShopView: View {
                         )
                     }
                 }
+                if let h = shop.hours, h.auto { HoursTable(hours: h) }
+                if (shop.ratingCount ?? 0) > 0 { ReviewsSection(shopId: shop.id, count: shop.ratingCount ?? 0) }
             }
             .padding()
             .padding(.bottom, 24)

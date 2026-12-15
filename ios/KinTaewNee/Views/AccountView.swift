@@ -34,6 +34,10 @@ struct AccountView: View {
                     if let home = u.homeNote, !home.isEmpty {
                         Section("ที่ส่งประจำ") { Text(home) }
                     }
+                    Section("การจ่ายเงิน") {
+                        NavigationLink("ประวัติการจ่าย") { PaymentsView() }
+                    }
+                    SavedRefundAccountSection()
                     Section {
                         PushSettingRow()
                     } header: {
@@ -54,7 +58,17 @@ struct AccountView: View {
                         Button("ออกจากระบบ", role: .destructive) { confirmLogout = true }
                     }
                     Section {
-                        Button(deleting ? "กำลังลบบัญชี…" : "ลบบัญชี", role: .destructive) { confirmDelete = true }
+                        Button(deleting ? "กำลังลบบัญชี…" : "ลบบัญชี", role: .destructive) {
+                            // เช็กก่อนว่าลบได้ไหม (เป็นเจ้าของร้าน/พนักงาน/มีออเดอร์หรือคืนเงินค้าง = ลบไม่ได้)
+                            Task {
+                                if let c = try? await APIClient.shared.get("/account/delete-check", as: DeleteCheck.self), !c.ok {
+                                    deleteError = c.block?.error ?? "ยังลบบัญชีไม่ได้"
+                                } else {
+                                    deleteError = nil
+                                    confirmDelete = true
+                                }
+                            }
+                        }
                             .disabled(deleting || u.isDemo == true)
                         if let deleteError { ErrorBanner(message: deleteError) }
                     } footer: {

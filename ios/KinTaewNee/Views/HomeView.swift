@@ -17,6 +17,9 @@ struct HomeView: View {
     @State private var favOnly = false
     @State private var sortBy = "auto"
     @State private var showLogin = false
+    /// ผลสุ่มต่อแบนเนอร์ คงที่ตลอดการเปิดหน้า (ลำดับไม่กระโดดตอนหน้าวาดใหม่)
+    @State private var dice: [String: Double] = [:]
+    @State private var seen: [String: [Double]] = [:]
 
     private static let methods = [("all", "ทั้งหมด"), ("pickup", "รับที่ร้าน"), ("delivery", "ร้านส่ง"), ("dinein", "กินที่ร้าน")]
     private static let cuisines: [(String, String)] = [
@@ -35,6 +38,7 @@ struct HomeView: View {
                     if !hits.isEmpty { menuResults }
                 } else {
                     PromoCarousel(banners: openBanners)
+                    if let uid = session.user?.id { OrderAgainRow(userId: uid).padding(.horizontal) }
                     cuisineRow
                     NavigationLink(destination: SpinView()) { SpinEntry() }.buttonStyle(.plain).padding(.horizontal)
                     if cuisine == nil && !popular.isEmpty { popularRow }
@@ -63,8 +67,21 @@ struct HomeView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: favorites.ids) { old, new in abs(old.count - new.count) == 1 }
     }
 
+    /// แบนเนอร์: เฉพาะร้านที่เปิดและสั่งได้จากตำแหน่งนี้ แล้วสุ่มลำดับถ่วงน้ำหนัก (กติกาเดียวกับเว็บ)
     private var openBanners: [Banner] {
-        banners.filter { b in shops?.contains { $0.id == b.shopId && $0.isOpen } ?? true }
+        guard let shops else { return [] }
+        let list: [(Banner, Double?)] = banners.compactMap { b in
+            guard let s = shops.first(where: { $0.id == b.shopId }), s.isOpen else { return nil }
+            let km = loc.distance(lat: s.lat, lng: s.lng).map { $0 / 1000 }
+            let maxKm = s.delivery?.feeTiers?.map(\.upToKm).max()
+            return Ads.canServe(s.methods, maxDeliveryKm: maxKm, km: km) ? (b, km) : nil
+        }
+        return Ads.order(list, seen: seen) { dice[$0] ?? 0.5 }
+    }
+
+    /// การ์ดโฆษณาด้านบนรายการ (ร้านที่เปิดอยู่และตรงตัวกรอง ไม่เกิน 2 ร้าน) · ร้านเดียวกันยังอยู่ตำแหน่งจริงด้านล่างแบบไม่มีป้าย
+    private var adShops: [ShopSummary] {
+        Array(shown.filter { $0.sponsored == true && $0.isOpen }.prefix(Ads.adCards))
     }
 
     /// ร้านเปิดอยู่ คะแนนดี/คิวน้อย ไว้แถวเลื่อนข้าง
@@ -292,6 +309,15 @@ struct HomeView: View {
                     description: Text(favOnly && favorites.ids.isEmpty ? "กดรูปหัวใจที่ร้านเพื่อเก็บไว้" : "")
                 )
             }
+            ForEach(adShops.map { s in AdSlot(shop: s) }) { slot in
+                NavigationLink(value: Route.shop(slot.shop.id)) {
+                    ShopCard(shop: slot.shop, distance: loc.distanceText(lat: slot.shop.lat, lng: slot.shop.lng), fav: favorites.ids.contains(slot.shop.id), ad: true) {
+                        if session.isLoggedIn { favorites.toggle(slot.shop.id) } else { showLogin = true }
+                    }
+                }
+                .buttonStyle(.plain)
+                .simultaneousGesture(TapGesture().onEnded { Ads.tapAdCard(slot.shop.id) })
+            }
             ForEach(shown) { s in
                 NavigationLink(value: Route.shop(s.id)) {
                     ShopCard(shop: s, distance: loc.distanceText(lat: s.lat, lng: s.lng), fav: favorites.ids.contains(s.id)) {
@@ -299,7 +325,6 @@ struct HomeView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .simultaneousGesture(TapGesture().onEnded { if s.sponsored == true { trackAdClick(s.id) } })
             }
         }
         .padding(.horizontal)
@@ -316,15 +341,13 @@ struct HomeView: View {
                 (cuisine == nil || s.cuisine == cuisine) &&
                 (needle.isEmpty || s.name.lowercased().contains(needle) || s.description.lowercased().contains(needle))
         }
-        // ร้านเปิดก่อนเสมอ → (เลือกเรียง) รอน้อยสุด / ใกล้สุด → ร้านที่ลงโฆษณา → ระยะใกล้
+        // ร้านเปิดก่อนเสมอ → (เลือกเรียง) รอน้อยสุด / ใกล้สุด → ระยะใกล้ (โฆษณาไม่ดันลำดับ ขึ้นเป็นการ์ดแยกด้านบนแทน)
         return list.sorted { a, b in
             if a.isOpen != b.isOpen { return a.isOpen }
             if sortBy == "wait", a.waitMinutes != b.waitMinutes { return a.waitMinutes < b.waitMinutes }
             let da = loc.distance(lat: a.lat, lng: a.lng) ?? 1e9
             let db = loc.distance(lat: b.lat, lng: b.lng) ?? 1e9
             if sortBy == "near", da != db { return da < db }
-            let sa = a.sponsored == true && a.isOpen, sb = b.sponsored == true && b.isOpen
-            if sa != sb { return sa }
             return da < db
         }
     }
@@ -342,6 +365,8 @@ struct HomeView: View {
             self.error = error.localizedDescription
         }
         banners = await b?.banners ?? []
+        seen = Ads.firstSeen()
+        for x in banners where dice[x.id] == nil { dice[x.id] = Double.random(in: 0..<1) }
     }
 
     /// ค้นหาเมนูทุกร้าน (หน่วง 300ms ระหว่างพิมพ์)
@@ -354,10 +379,12 @@ struct HomeView: View {
         hits = (try? await APIClient.shared.get("/search?q=\(encoded)", as: SearchResponse.self).items) ?? []
     }
 
-    /// คลิกการ์ดร้านที่ลงโฆษณา: บันทึกให้เซิร์ฟเวอร์คิดเงิน (ไม่รอผล)
-    private func trackAdClick(_ shopId: String) {
-        Task { let _: EmptyResponse? = try? await APIClient.shared.post("/ads/click", json: ["shopId": shopId]) }
-    }
+}
+
+/// ช่องการ์ดโฆษณา (id แยกจากการ์ดปกติของร้านเดียวกัน)
+private struct AdSlot: Identifiable {
+    let shop: ShopSummary
+    var id: String { "ad-" + shop.id }
 }
 
 /// การ์ดร้านในรายการ: แถวเล็ก รูปซ้าย ข้อมูลขวา หัวใจมุมขวา
@@ -365,6 +392,7 @@ struct ShopCard: View {
     let shop: ShopSummary
     let distance: String?
     let fav: Bool
+    var ad = false
     let onFav: () -> Void
 
     var body: some View {
@@ -378,7 +406,7 @@ struct ShopCard: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(shop.name).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(1)
-                    if shop.sponsored == true && shop.isOpen { Tag(text: "โฆษณา") }
+                    if ad { Tag(text: "โฆษณา") }
                     Spacer(minLength: 0)
                     RatingLabel(rating: shop.rating, count: shop.ratingCount)
                 }
@@ -515,6 +543,8 @@ struct SpinEntry: View {
 struct PromoCarousel: View {
     let banners: [Banner]
     @State private var index = 0
+    /// แบนเนอร์ที่ขึ้นในกรอบแล้วแต่ยังไม่ได้ส่งยอดแสดง
+    @State private var pending: Set<String> = []
     private let timer = Timer.publish(every: 6, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -540,6 +570,7 @@ struct PromoCarousel: View {
                             .padding(.horizontal)
                         }
                         .buttonStyle(.plain)
+                        .simultaneousGesture(TapGesture().onEnded { Ads.tapBanner(b.id) })
                         .tag(i)
                         .accessibilityLabel("โฆษณา \(b.shopName) (\(i + 1) จาก \(banners.count))")
                     }
@@ -548,6 +579,19 @@ struct PromoCarousel: View {
                 .onReceive(timer) { _ in
                     guard banners.count > 1 else { return }
                     withAnimation(.easeInOut(duration: 0.45)) { index = (index + 1) % banners.count }
+                }
+                // ยอดแสดง: นับรูปที่ขึ้นในกรอบ · ส่งรวมหลังนิ่ง 8 วิ หรือตอนออกจากหน้า (คิดเงินแบนเนอร์แบบต่อครั้งที่แสดง)
+                .task(id: "\(index)|\(banners.map(\.id).joined(separator: ","))") {
+                    if banners.indices.contains(index) { pending.insert(banners[index].id) }
+                    try? await Task.sleep(nanoseconds: 8_000_000_000)
+                    if Task.isCancelled { return }
+                    Ads.flushViews(pending); pending = []
+                }
+                .onAppear { if let first = banners.first { Ads.noteFirstSeen(first.id) } }
+                .onDisappear { Ads.flushViews(pending); pending = [] }
+                .onChange(of: banners.map(\.id)) { _, ids in
+                    if index >= ids.count { index = 0 }
+                    if let first = ids.first { Ads.noteFirstSeen(first) }
                 }
             }
         }

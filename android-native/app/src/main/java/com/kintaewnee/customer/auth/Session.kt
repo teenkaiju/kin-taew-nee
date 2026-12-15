@@ -1,0 +1,132 @@
+package com.kintaewnee.customer.auth
+
+import android.app.Activity
+import com.kintaewnee.customer.Config
+import com.kintaewnee.customer.api.Api
+import com.kintaewnee.customer.api.ApiError
+import com.kintaewnee.customer.api.AuthConfig
+import com.kintaewnee.customer.api.Me
+import com.kintaewnee.customer.api.TokenPair
+import com.kintaewnee.customer.store.Push
+import kotlinx.serialization.decodeFromString
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+/** สถานะผู้ใช้ทั้งแอป (เหมือน src/app/session.tsx และ Session.swift) · อ่านจาก GET /me */
+class Session {
+    private val _me = MutableStateFlow<Me?>(null)
+    val me: StateFlow<Me?> = _me.asStateFlow()
+    val loaded = MutableStateFlow(false)
+    val config = MutableStateFlow<AuthConfig?>(null)
+    val loginError = MutableStateFlow<String?>(null)
+    val busy = MutableStateFlow(false)
+
+    val user: Me.User? get() = _me.value?.user
+    val isLoggedIn: Boolean get() = _me.value?.user != null
+
+    suspend fun start() = coroutineScope {
+        val cfg = async { runCatching { Api.get<AuthConfig>("/auth/config") }.getOrNull() }
+        reload()
+        config.value = cfg.await()
+    }
+
+    /** เน็ตสะดุดไม่ถือว่าออกจากระบบ: ลองใหม่ก่อน */
+    suspend fun reload() {
+        repeat(3) { attempt ->
+            val m = runCatching { Api.get<Me>("/me") }.getOrNull()
+            if (m != null) {
+                _me.value = m
+                loaded.value = true
+                return
+            }
+            delay(800L * (attempt + 1))
+        }
+        loaded.value = true
+    }
+
+    // MARK: ล็อกอิน
+
+    suspend fun signInWithGoogle(activity: Activity) {
+        loginError.value = null
+        busy.value = true
+        try {
+            val clientId = Config.googleWebClientId.ifEmpty { config.value?.app?.googleWebClientId.orEmpty() }
+            val google = GoogleSignIn.signIn(activity, clientId)
+            val pair = Api.post<TokenPair>(
+                "/auth/app/google",
+                mapOf("id_token" to google.idToken, "nonce" to google.nonce, "device_name" to Config.deviceLabel, "platform" to Config.PLATFORM),
+            )
+            Api.tokens.store(pair)
+            reload()
+        } catch (e: GoogleSignIn.Cancelled) {
+            // ผู้ใช้กดยกเลิกเอง ไม่ต้องแจ้ง
+        } catch (e: Exception) {
+            loginError.value = e.message ?: "เข้าสู่ระบบไม่สำเร็จ"
+        } finally {
+            busy.value = false
+        }
+    }
+
+    /** บัญชีทดลอง (เมื่อเซิร์ฟเวอร์เปิด DEMO_LOGIN เท่านั้น) · ส่ง X-Client: app ให้ได้ token แทนคุกกี้ */
+    suspend fun signInDemo(email: String, password: String) {
+        loginError.value = null
+        busy.value = true
+        try {
+            val body = Api.toJson(mapOf("as" to "customer", "email" to email, "password" to password)).toString()
+            val (code, text) = withContext(Dispatchers.IO) {
+                val req = Request.Builder().url(Api.url("/auth/demo"))
+                    .post(body.toRequestBody("application/json".toMediaType()))
+                    .header("X-Client", "app").build()
+                Api.http.newCall(req).execute().use { it.code to it.body?.string().orEmpty() }
+            }
+            if (code != 200) throw Api.error(code, text)
+            Api.tokens.store(Api.json.decodeFromString<TokenPair>(text))
+            reload()
+        } catch (e: ApiError) {
+            loginError.value = e.message
+        } catch (e: Exception) {
+            loginError.value = "เชื่อมต่อไม่ได้ ลองใหม่"
+        } finally {
+            busy.value = false
+        }
+    }
+
+    suspend fun logout() {
+        Push.forget()
+        runCatching { Api.postUnit("/auth/app/logout") }
+        Api.tokens.clear()
+        _me.value = Me(user = null, needs = null, unread = 0)
+    }
+
+    /** ลบบัญชีถาวร (DELETE /account) แล้วล้าง token ในเครื่อง */
+    suspend fun deleteAccount() {
+        Api.delete("/account")
+        Api.tokens.clear()
+        _me.value = Me(user = null, needs = null, unread = 0)
+    }
+
+    // MARK: ข้อกำหนด / โปรไฟล์
+
+    suspend fun acceptTerms(promo: Boolean) {
+        Api.postUnit("/account/terms", mapOf("accept" to true, "privacy" to true, "promo" to promo))
+        reload()
+    }
+
+    suspend fun saveProfile(name: String, nickname: String, homeNote: String) {
+        Api.postUnit("/account/profile", mapOf("name" to name, "nickname" to nickname, "home_note" to homeNote))
+        reload()
+    }
+}
+
+/** ต้องยอมรับข้อกำหนด หรือกรอกชื่อก่อนสั่ง */
+val Me?.needsTerms: Boolean get() = this?.needs?.terms != null
+val Me?.needsProfile: Boolean get() = !needsTerms && (this?.needs?.profile ?: false)

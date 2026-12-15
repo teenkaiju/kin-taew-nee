@@ -1,0 +1,233 @@
+package com.kintaewnee.customer.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.kintaewnee.customer.api.Api
+import com.kintaewnee.customer.api.ClosureNotice
+import com.kintaewnee.customer.api.Hours
+import com.kintaewnee.customer.api.Review
+import com.kintaewnee.customer.api.ReviewsResponse
+import com.kintaewnee.customer.api.ShopDetail
+import com.kintaewnee.customer.ui.components.Card
+import com.kintaewnee.customer.ui.components.Loading
+import com.kintaewnee.customer.ui.components.NoteBox
+import com.kintaewnee.customer.ui.components.Tone
+import com.kintaewnee.customer.ui.nowSec
+import com.kintaewnee.customer.ui.theme.K
+import com.kintaewnee.customer.ui.theme.KType
+import com.kintaewnee.customer.ui.theme.semibold
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+// เวลาเปิดร้าน วันหยุด โหมดยุ่ง รีวิว (เหมือน ShopPage บนเว็บ + shared/hours.ts, shared/closures.ts)
+
+private val DAY_TH = listOf("อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์")
+private val TH = Locale("th", "TH")
+
+fun fmtMinute(m: Int): String = String.format(Locale.US, "%02d:%02d", m / 60, m % 60)
+fun slotsText(slots: List<List<Int>>): String = slots.filter { it.size == 2 }.joinToString(", ") { "${fmtMinute(it[0])}–${fmtMinute(it[1])}" }
+
+/** วันในสัปดาห์ (0 = อาทิตย์) และนาทีของวัน ตามเวลาไทย */
+fun bkkClock(sec: Long): Pair<Int, Int> {
+    val s = sec + 7 * 3600
+    val day = ((Math.floorDiv(s, 86400L) + 4) % 7).toInt() // 1970-01-01 = พฤหัสบดี
+    val minute = ((s % 86400) / 60).toInt()
+    return day to minute
+}
+
+fun currentSlot(h: Hours, sec: Long): List<Int>? {
+    val (day, minute) = bkkClock(sec)
+    return h.days.getOrNull(day)?.firstOrNull { it.size == 2 && minute >= it[0] && minute < it[1] }
+}
+
+/** "24–26 ธ.ค." / "1 ม.ค." */
+fun closureText(from: String, to: String): String {
+    val parse = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+    fun d(s: String, month: Boolean): String {
+        val date = runCatching { parse.parse(s) }.getOrNull() ?: return s
+        return SimpleDateFormat(if (month) "d MMM" else "d", TH).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(date)
+    }
+    if (from == to) return d(from, true)
+    return "${d(from, from.take(7) != to.take(7))}–${d(to, true)}"
+}
+
+/** บรรทัดสถานะร้าน: "เปิดอยู่ · ปิด 20:00" หรือ "ปิดอยู่ · วันนี้ 10:00–14:00" */
+fun openLine(shop: ShopDetail.Shop): String {
+    val h = shop.hours
+    if (shop.isOpen) {
+        val slot = if (h?.auto == true) currentSlot(h, nowSec()) else null
+        return if (slot != null) "เปิดอยู่ · ปิด ${fmtMinute(slot[1] % 1440)}" else "เปิดอยู่ · ทำ ${shop.prepMinutes} นาที"
+    }
+    if (h?.auto != true) return "ปิดอยู่ · สั่งไม่ได้ตอนนี้"
+    val today = slotsText(h.days.getOrNull(bkkClock(nowSec()).first).orEmpty())
+    return "ปิดอยู่ · " + if (today.isNotEmpty()) "วันนี้ $today" else "วันนี้ร้านหยุด"
+}
+
+/** สถานะร้านบนหน้าร้าน: วันหยุด · เปิด/ปิด · พักการส่ง · ร้านยุ่ง */
+@Composable
+fun ShopStatusExtras(shop: ShopDetail.Shop) {
+    val c = K.colors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        shop.closure?.let { ClosureBox(it) }
+        Text(openLine(shop), style = KType.subheadline, color = if (shop.isOpen) c.ok else c.bad)
+        val busy = shop.busy
+        if (shop.isOpen && busy?.deliveryOffered == true && busy.deliveryPausedUntil != null) {
+            NoteBox("ร้านพักการส่งชั่วคราวถึง ${fmtMinute(bkkClock(busy.deliveryPausedUntil).second)} · รับที่ร้านหรือกินที่ร้านได้ตามปกติ", Tone.Warn)
+        }
+        if (shop.isOpen && (busy?.extraMin ?: 0) > 0) {
+            Text("ร้านยุ่งอยู่ เวลารอรวมเวลาที่ร้านบวกไว้แล้ว", style = KType.footnote, color = c.muted)
+        }
+    }
+}
+
+@Composable
+fun ClosureBox(cl: ClosureNotice) {
+    val c = K.colors
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.warnBg).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(if (cl.now) "วันนี้ร้านหยุด" else "ร้านจะหยุด ${closureText(cl.from, cl.to)}", style = KType.subheadline.semibold(), color = c.warn)
+        val parts = buildList {
+            if (cl.now && cl.from != cl.to) add("หยุด ${closureText(cl.from, cl.to)}")
+            if (!cl.note.isNullOrBlank()) add(cl.note)
+            if (cl.reopen.isNotEmpty()) add("เปิดอีกครั้ง ${closureText(cl.reopen, cl.reopen)}")
+        }
+        if (parts.isNotEmpty()) Text(parts.joinToString(" · "), style = KType.footnote, color = c.ink)
+    }
+}
+
+/** ตารางเวลาเปิดร้าน จันทร์ → อาทิตย์ */
+@Composable
+fun HoursTable(h: Hours) {
+    val c = K.colors
+    Card {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("เวลาเปิดร้าน", style = KType.headline, color = c.ink)
+            for (d in listOf(1, 2, 3, 4, 5, 6, 0)) {
+                val txt = slotsText(h.days.getOrNull(d).orEmpty())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(DAY_TH[d], style = KType.subheadline, color = c.ink)
+                    Text(txt.ifEmpty { "หยุด" }, style = KType.subheadline, color = if (txt.isEmpty()) c.muted else c.ink)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Stars(value: Double, size: Int = 14) {
+    Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+        for (i in 1..5) Icon(
+            if (i <= Math.round(value)) Icons.Filled.Star else Icons.Outlined.StarOutline, null,
+            tint = Color(0xFFF59E0B), modifier = Modifier.size(size.dp),
+        )
+    }
+}
+
+/** รีวิวของร้าน + คำตอบจากร้าน */
+@Composable
+fun ReviewsSection(shopId: String, count: Int) {
+    val c = K.colors
+    var list by remember { mutableStateOf<List<Review>?>(null) }
+    LaunchedEffect(shopId, count) {
+        if (count > 0) list = runCatching { Api.get<ReviewsResponse>("/shops/$shopId/reviews").reviews }.getOrDefault(emptyList())
+    }
+    if (count <= 0) return
+    Card {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("รีวิว ($count)", style = KType.headline, color = c.ink)
+            val l = list
+            if (l == null) Loading() else l.forEachIndexed { i, r ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Stars(r.rating.toDouble())
+                        Text("${r.name} · ${SimpleDateFormat("d MMM", TH).format(Date(r.createdAt * 1000))}", style = KType.footnote, color = c.muted)
+                    }
+                    if (!r.body.isNullOrBlank()) Text(r.body, style = KType.body, color = c.ink)
+                    if (!r.reply.isNullOrBlank()) Text(
+                        "ร้านตอบ: ${r.reply}", style = KType.footnote, color = c.ink,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.bgSoft).padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+                if (i < l.lastIndex) HorizontalDivider(color = c.line, thickness = 0.5.dp)
+            }
+        }
+    }
+}
+
+/** สั่งอีกครั้ง (หน้าแรก): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 · กดแล้วใส่เมนูเดิมลงตะกร้าแล้วไปหน้ายืนยัน */
+@Composable
+fun OrderAgainRow(userId: String) {
+    val c = K.colors
+    val nav = com.kintaewnee.customer.ui.LocalNav.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var list by remember { mutableStateOf<List<com.kintaewnee.customer.api.AgainOrder>>(emptyList()) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(userId) {
+        list = runCatching { Api.get<com.kintaewnee.customer.api.AgainResponse>("/orders/again").orders }.getOrDefault(emptyList())
+    }
+    if (list.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("สั่งอีกครั้ง", style = KType.title3, color = c.ink, modifier = Modifier.padding(horizontal = 16.dp))
+        androidx.compose.foundation.lazy.LazyRow(
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(list.size, key = { list[it].id }) { i ->
+                val o = list[i]
+                Column(
+                    Modifier.size(width = 220.dp, height = 150.dp).clip(RoundedCornerShape(16.dp)).background(c.surface).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(o.shop.name, style = KType.subheadline.semibold(), color = c.ink, maxLines = 1)
+                    Text(o.items.joinToString(" · ") { "${it.name} ×${it.qty}" } + " · " + com.kintaewnee.customer.ui.baht(o.total),
+                        style = KType.footnote, color = c.muted, maxLines = 2)
+                    Text(
+                        if (!o.shop.isOpen) "ปิดอยู่" else if (o.shop.queueCount > 0) "${o.shop.queueCount} คิว · ~${com.kintaewnee.customer.api.Queue.wait(o.shop.queueCount, o.shop.prepMinutes, o.shop.queueMinutes)} นาที" else "ไม่มีคิว",
+                        style = KType.caption, color = if (o.shop.isOpen) c.ok else c.muted,
+                    )
+                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                    androidx.compose.material3.TextButton(
+                        enabled = o.shop.isOpen && busy == null,
+                        onClick = {
+                            busy = o.id
+                            scope.launch {
+                                // ราคาและตัวเลือกเดิมมาจากรายละเอียดออเดอร์ · เมนูที่หมดหน้ายืนยันจะแจ้งตอนคิดราคา
+                                runCatching { Api.get<com.kintaewnee.customer.api.OrderDetail>("/orders/${o.id}") }
+                                    .onSuccess { d -> reorder(d) { nav.navigate(it) } }
+                                busy = null
+                            }
+                        },
+                    ) { Text(if (busy == o.id) "กำลังใส่ตะกร้า…" else "สั่งเหมือนเดิม", style = KType.subheadline.semibold(), color = if (o.shop.isOpen) c.brand else c.muted) }
+                }
+            }
+        }
+    }
+}

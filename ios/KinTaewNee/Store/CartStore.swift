@@ -57,6 +57,19 @@ final class CartStore: ObservableObject {
         set(shopId, list)
     }
 
+    /// สั่งซ้ำ: ใส่เมนูเดิมพร้อมตัวเลือกเดิม (ราคาคิดใหม่ตอน /quote)
+    func addLine(shopId: String, itemId: String, name: String, unitPrice: Int, choices: [String], choiceText: String, note: String, qty: Int) {
+        var list = lines(shopId)
+        let key = CartLine.makeKey(itemId: itemId, choices: choices, note: note)
+        if let i = list.firstIndex(where: { $0.key == key }) {
+            list[i].qty = min(50, list[i].qty + qty)
+        } else {
+            list.append(CartLine(key: key, itemId: itemId, name: name, unitPrice: unitPrice, choices: choices, choiceText: choiceText,
+                                 note: note.trimmingCharacters(in: .whitespacesAndNewlines), qty: min(50, qty)))
+        }
+        set(shopId, list)
+    }
+
     /// ลดเมนูธรรมดา (ไม่มีตัวเลือก) ทีละ 1
     func removeOne(shopId: String, itemId: String) {
         var list = lines(shopId)
@@ -85,6 +98,7 @@ final class CartStore: ObservableObject {
 
     private func set(_ shopId: String, _ list: [CartLine]) {
         let clean = list.filter { $0.qty > 0 }
+        if !clean.isEmpty && lines(shopId).isEmpty { Funnel.track("add_cart") }
         carts[shopId] = clean.isEmpty ? nil : clean
         if let data = try? JSONEncoder().encode(carts) { defaults.set(data, forKey: storageKey) }
     }

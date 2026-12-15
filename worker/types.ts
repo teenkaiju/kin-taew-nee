@@ -26,6 +26,8 @@ export type Env = {
   VAPID_PRIVATE_JWK?: string;
   /** ห้องแชทเรียลไทม์ (Durable Object ChatRoom ใน worker/do/chat-room.ts) · ไม่มี = แอปดึงแบบเดิม */
   CHAT?: DurableObjectNamespace<import("./do/chat-room.ts").ChatRoom>;
+  /** แจ้งเตือนแอป Android (FCM HTTP v1): JSON ของ service account จาก Firebase (secret) · ไม่ตั้ง = ไม่ส่ง */
+  FCM_SERVICE_ACCOUNT?: string;
   /** กุญแจเข้ารหัสข้อมูลเงิน (secret, base64 32 ไบต์) — ดู worker/lib/vault.ts */
   DATA_KEY?: string;
 };

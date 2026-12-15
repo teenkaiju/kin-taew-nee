@@ -21,6 +21,11 @@ struct CheckoutView: View {
     @State private var busy = false
     @State private var showLogin = false
     @State private var placed: String?
+    // นัดเวลารับ (ร้านเปิดช่วงนัดรับ + รับที่ร้าน)
+    @State private var whenSlot = false
+    @State private var slots: [PickupSlot]?
+    @State private var slotAt: Int?
+    private var slotsOn: Bool { method == "pickup" && data?.shop.pickupSlots == true }
 
     private var lines: [CartLine] { cart.lines(shopId) }
     private var pin: (lat: Double, lng: Double)? {
@@ -30,7 +35,8 @@ struct CheckoutView: View {
     private var canOrder: Bool {
         !lines.isEmpty && !method.isEmpty && quote != nil && quoteError == nil &&
             (method != "delivery" || (pin != nil && phone.filter(\.isNumber).count >= 9)) &&
-            (method != "dinein" || !table.trimmingCharacters(in: .whitespaces).isEmpty)
+            (method != "dinein" || !table.trimmingCharacters(in: .whitespaces).isEmpty) &&
+            (!slotsOn || !whenSlot || slotAt != nil)
     }
     /// เปลี่ยนเมื่อไหร่ขอราคาใหม่
     private var quoteKey: String {
@@ -65,6 +71,11 @@ struct CheckoutView: View {
         }
         .task { await loadShop() }
         .task(id: quoteKey) { await loadQuote() }
+        .task(id: "\(slotsOn)|\(whenSlot)") {
+            guard slotsOn, whenSlot else { return }
+            slots = nil
+            slots = (try? await APIClient.shared.get("/shops/\(shopId)/slots", as: SlotsResponse.self).slots) ?? []
+        }
         .onChange(of: method) { _, m in
             if !payshopOK { payMethod = "promptpay" }
             if m == "delivery" && note.isEmpty { note = session.user?.homeNote ?? "" }
@@ -120,7 +131,41 @@ struct CheckoutView: View {
             case "dinein":
                 TextField("เลขโต๊ะ", text: $table)
             case "pickup":
-                Text("รับเร็วที่สุด · ร้านทำประมาณ \(data?.shop.waitMinutes ?? 0) นาที").font(.kSubheadline).foregroundStyle(Theme.muted)
+                if slotsOn {
+                    Picker("รับเมื่อไหร่", selection: $whenSlot) {
+                        Text("รับเร็วที่สุด").tag(false)
+                        Text("นัดเวลารับ").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                }
+                if slotsOn && whenSlot {
+                    if let l = slots {
+                        if l.isEmpty {
+                            Text("วันนี้ไม่มีช่วงนัดรับที่ว่างแล้ว").font(.kSubheadline).foregroundStyle(Theme.muted)
+                        } else {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(l, id: \.at) { sl in
+                                        let on = slotAt == sl.at
+                                        Button { slotAt = sl.at } label: {
+                                            VStack(spacing: 2) {
+                                                Text(timeText(sl.at)).font(.kSubheadline.weight(.semibold))
+                                                Text(sl.left <= 0 ? "เต็มแล้ว" : "เหลือ \(sl.left) ที่").font(.kCaption)
+                                            }
+                                            .padding(.horizontal, 14).padding(.vertical, 8)
+                                            .foregroundStyle(on ? Theme.onInk : sl.left <= 0 ? Theme.muted : Theme.ink)
+                                            .background(on ? Theme.ink : Theme.bgSoft, in: RoundedRectangle(cornerRadius: 12))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .disabled(sl.left <= 0)
+                                    }
+                                }
+                            }
+                        }
+                    } else { ProgressView() }
+                } else {
+                    Text("รับเร็วที่สุด · ร้านทำประมาณ \(data?.shop.waitMinutes ?? 0) นาที").font(.kSubheadline).foregroundStyle(Theme.muted)
+                }
                 TextField("หมายเหตุถึงร้าน (ไม่บังคับ)", text: $note)
             default:
                 EmptyView()
@@ -251,7 +296,11 @@ struct CheckoutView: View {
                 "note": note.isEmpty ? nil : note,
                 "tableLabel": method == "dinein" ? table : nil,
                 "tableSession": method == "dinein" ? TableSession.id(for: shopId, label: table) : nil,
+                "pickupAt": slotsOn && whenSlot ? slotAt : nil,
+                // เข้าร้านจากการ์ดโฆษณาภายใน 2 ชม. → เซิร์ฟเวอร์คิดค่าโฆษณาร้านเมื่อออเดอร์สำเร็จ
+                "fromAd": Ads.cameFromAd(shopId) ? true : nil,
             ]))
+            if Ads.cameFromAd(shopId) { Ads.clearFromAd() }
             cart.clear(shopId)
             placed = r.id
         } catch let e as APIError where e.needs {
