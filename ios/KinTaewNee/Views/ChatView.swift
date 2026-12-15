@@ -46,10 +46,16 @@ struct ChatView: View {
     @State private var muted = false
     @State private var events: [ChatEvent] = []
     @State private var deletesAt: Int?
-    /// ข้อความที่ส่งไม่ถึง (เน็ตหลุด = รอส่งเอง · อื่น ๆ = แตะส่งใหม่)
+    /// ข้อความที่ยังไม่ถึงร้าน (กำลังส่ง · เน็ตหลุด = รอส่งเอง · ส่งไม่สำเร็จ = แตะส่งใหม่)
     @State private var failed: [FailedText] = []
     @State private var typingSentAt = Date.distantPast
     @StateObject private var net = NetWatch()
+    /// สายเรียลไทม์: อีกฝั่งส่ง/อ่าน/พิมพ์ → รู้ทันที
+    @StateObject private var live = ChatSocket()
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var typingUntil = Date.distantPast
+    @State private var loading = false
+    @State private var loadAgain = false
     @FocusState private var typing: Bool
 
     struct FailedText: Identifiable, Hashable {
@@ -57,6 +63,7 @@ struct ChatView: View {
         let body: String
         let at: Int
         var waiting: Bool
+        var sending = false
     }
 
     /// ข้อความ + บรรทัดสถานะ เรียงตามเวลา
@@ -117,7 +124,7 @@ struct ChatView: View {
                                     .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: m.mine ? .bottomTrailing : .bottomLeading).combined(with: .opacity))
                             }
                         }
-                        ForEach(failed) { f in failedRow(f) }
+                        ForEach(failed) { f in failedRow(f).id(f.id) }
                         if open && peerTyping {
                             HStack {
                                 Text("กำลังพิมพ์…")
@@ -142,6 +149,9 @@ struct ChatView: View {
                     .animation(reduceMotion ? nil : .spring(duration: 0.28), value: messages.count)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .onChange(of: failed.count) { _, _ in
+                    if let last = failed.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+                }
                 .onChange(of: messages.count) { _, _ in
                     if let last = messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
                 }
@@ -209,9 +219,40 @@ struct ChatView: View {
             .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
             .sensoryFeedback(.warning, trigger: blocked) { _, now in now }
             .task {
+                live.onSignal = { ev in
+                    switch ev {
+                    case .typing:
+                        typingUntil = Date().addingTimeInterval(6)
+                        peerTyping = true
+                        Task {
+                            try? await Task.sleep(nanoseconds: 6_100_000_000)
+                            if Date() >= typingUntil { peerTyping = false }
+                        }
+                    case .changed:
+                        typingUntil = .distantPast
+                        Task { await loadSoon() }
+                    case .seen:
+                        Task { await loadSoon() }
+                    }
+                }
+                live.start(orderId: orderId)
+                // สายต่ออยู่: ดึงสำรองทุก 20 วินาที · ไม่มีสาย: ทุก 2.5 วินาทีเหมือนเดิม
+                var last = Date.distantPast
                 while !Task.isCancelled {
-                    await load()
-                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    if !live.connected || Date().timeIntervalSince(last) >= 20 {
+                        await loadSoon()
+                        last = Date()
+                    }
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                }
+            }
+            .onDisappear { live.stop() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    live.start(orderId: orderId)
+                    Task { await loadSoon() }
+                } else if phase == .background {
+                    live.stop()
                 }
             }
             .onChange(of: net.online) { _, on in
@@ -408,7 +449,6 @@ struct ChatView: View {
                                 .foregroundStyle(Theme.ink)
                                 .background(Theme.surface, in: Capsule())
                                 .overlay(Capsule().stroke(Theme.line))
-                                .disabled(sending)
                         }
                     }
                     .padding(.horizontal)
@@ -459,7 +499,7 @@ struct ChatView: View {
         .background(.bar)
     }
 
-    private var canSend: Bool { open && !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canSend: Bool { open && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private var attachPanel: some View {
         let isDelivery = info?.method == "delivery"
@@ -530,6 +570,20 @@ struct ChatView: View {
 
     // MARK: - เครือข่าย
 
+    /// หลายสัญญาณติดกัน = โหลดรอบเดียว (กำลังโหลดอยู่ = โหลดซ้ำอีกรอบหลังเสร็จ)
+    private func loadSoon() async {
+        if loading {
+            loadAgain = true
+            return
+        }
+        loading = true
+        repeat {
+            loadAgain = false
+            await load()
+        } while loadAgain
+        loading = false
+    }
+
     private func load() async {
         guard let r = try? await APIClient.shared.get("/orders/\(orderId)/messages", as: ChatResponse.self) else { return }
         if r.messages != messages { messages = r.messages }
@@ -542,7 +596,7 @@ struct ChatView: View {
         note = r.closesNote
         blocked = r.blocked ?? blocked
         peerSeen = r.peerSeenAt ?? 0
-        peerTyping = r.peerTyping ?? false
+        peerTyping = (r.peerTyping ?? false) || Date() < typingUntil
         muted = r.muted ?? false
         events = r.events ?? []
         deletesAt = r.deletesAt
@@ -556,8 +610,15 @@ struct ChatView: View {
             failed.append(FailedText(body: body, at: Int(Date().timeIntervalSince1970), waiting: true))
             return
         }
-        if !(await send(["body": body])) {
-            failed.append(FailedText(body: body, at: Int(Date().timeIntervalSince1970), waiting: !net.online))
+        // ขึ้นในแชททันที (จาง ๆ "กำลังส่ง…") ไม่ต้องรอเซิร์ฟเวอร์
+        let item = FailedText(body: body, at: Int(Date().timeIntervalSince1970), waiting: false, sending: true)
+        failed.append(item)
+        let ok = await send(["body": body])
+        if ok {
+            failed.removeAll { $0.id == item.id }
+        } else if let i = failed.firstIndex(where: { $0.id == item.id }) {
+            failed[i].sending = false
+            failed[i].waiting = !net.online
             if !net.online { error = nil }
         }
     }
@@ -582,8 +643,10 @@ struct ChatView: View {
                     .font(.kBody)
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .foregroundStyle(Theme.onInk)
-                    .background(Theme.ink.opacity(f.waiting ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                if f.waiting {
+                    .background(Theme.ink.opacity(f.waiting || f.sending ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                if f.sending {
+                    Text("กำลังส่ง…").font(.kCaption).foregroundStyle(Theme.muted)
+                } else if f.waiting {
                     Text("รอส่ง").font(.kCaption).foregroundStyle(Theme.muted)
                 } else {
                     Button("ส่งไม่สำเร็จ · แตะเพื่อส่งใหม่") { Task { await retry(f) } }
@@ -597,6 +660,7 @@ struct ChatView: View {
     private func pingTyping(_ v: String) {
         guard !v.trimmingCharacters(in: .whitespaces).isEmpty, Date().timeIntervalSince(typingSentAt) > 3 else { return }
         typingSentAt = Date()
+        if live.sendTyping() { return }
         Task { let _: EmptyResponse? = try? await APIClient.shared.post("/orders/\(orderId)/typing") }
     }
 
