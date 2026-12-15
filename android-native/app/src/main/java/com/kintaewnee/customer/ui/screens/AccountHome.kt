@@ -70,7 +70,7 @@ import com.kintaewnee.customer.api.MyCodes
 import com.kintaewnee.customer.api.MyReviews
 import com.kintaewnee.customer.api.NotifyPrefs
 import com.kintaewnee.customer.api.NotifyPrefsResponse
-import com.kintaewnee.customer.api.FavoritesResponse
+import com.kintaewnee.customer.api.AccountFavorites
 import com.kintaewnee.customer.api.OrderDetail
 import com.kintaewnee.customer.api.OrderRow
 import com.kintaewnee.customer.api.OrdersResponse
@@ -120,7 +120,7 @@ private suspend fun loadExtras(): AcctExtras = coroutineScope {
     val codes = async { runCatching { Api.get<MyCodes>("/account/codes").codes.count { it.state == "available" } }.getOrNull() }
     val reviews = async { runCatching { Api.get<MyReviews>("/account/reviews").pending.size }.getOrNull() }
     val diet = async { runCatching { loadDiet().first }.getOrNull() }
-    val favorites = async { runCatching { Api.get<FavoritesResponse>("/account/favorites").let { it.shops.size + it.menus.size } }.getOrNull() }
+    val favorites = async { runCatching { Api.get<AccountFavorites>("/account/favorites").let { it.shops.size + it.menus.size } }.getOrNull() }
     val invite = async { runCatching { Api.get<Invite>("/account/invite") }.getOrNull() }
     val done = orders.await().filter { it.status == "completed" }
     AcctExtras(summary.await(), done.take(3), done.size, addresses.await(), codes.await(), reviews.await(), diet.await(), invite.await(), favorites.await())

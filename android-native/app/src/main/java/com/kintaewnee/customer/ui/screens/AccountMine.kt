@@ -53,7 +53,7 @@ import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.EatSummary
 import com.kintaewnee.customer.api.FavoriteMenu
 import com.kintaewnee.customer.api.FavoriteShop
-import com.kintaewnee.customer.api.FavoritesResponse
+import com.kintaewnee.customer.api.AccountFavorites
 import com.kintaewnee.customer.api.MyCode
 import com.kintaewnee.customer.api.MyCodes
 import com.kintaewnee.customer.api.MyReviews
@@ -286,7 +286,7 @@ fun AcctFavoritesScreen() {
     LaunchedEffect(Unit) {
         AppState.favorites.load()
         try {
-            val d = Api.get<FavoritesResponse>("/account/favorites")
+            val d = Api.get<AccountFavorites>("/account/favorites")
             shops = d.shops; items = d.menus
         } catch (e: Exception) {
             // หลังบ้านยังไม่มีหน้ารวม: ใช้รายชื่อร้านโปรดเดิม

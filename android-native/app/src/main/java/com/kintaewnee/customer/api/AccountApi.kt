@@ -201,4 +201,4 @@ data class FavoriteMenu(
     val id: String, val name: String, val price: Int = 0, val available: Boolean = true,
     val imageUrl: String? = null, val shopId: String = "", val shopName: String = "",
 )
-@Serializable data class FavoritesResponse(val shops: List<FavoriteShop> = emptyList(), val menus: List<FavoriteMenu> = emptyList())
+@Serializable data class AccountFavorites(val shops: List<FavoriteShop> = emptyList(), val menus: List<FavoriteMenu> = emptyList())
