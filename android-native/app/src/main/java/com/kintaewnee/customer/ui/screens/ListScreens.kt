@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SegmentedButton
@@ -69,6 +68,7 @@ import com.kintaewnee.customer.ui.routeForUrl
 import com.kintaewnee.customer.ui.theme.K
 import com.kintaewnee.customer.ui.theme.KType
 import com.kintaewnee.customer.ui.theme.bold
+import com.kintaewnee.customer.ui.theme.medium
 import com.kintaewnee.customer.ui.theme.semibold
 import com.kintaewnee.customer.ui.timeText
 import kotlinx.coroutines.launch
@@ -181,10 +181,19 @@ fun ChatsListScreen() {
         val list = chats
         when {
             userId == null -> LoginRequired("ยังไม่ได้เข้าสู่ระบบ", "เข้าสู่ระบบเพื่อคุยกับร้านเรื่องออเดอร์")
-            list != null && list.isEmpty() -> EmptyState("ยังไม่มีแชท", "คุยกับร้านได้เมื่อมีออเดอร์ แชทจะหายไป 24 ชม. หลังออเดอร์ปิด", Icons.AutoMirrored.Outlined.Chat)
+            list != null && list.isEmpty() -> EmptyState("ยังไม่มีแชท", "สั่งอาหารแล้วคุยกับร้านได้ที่นี่\nเช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว", Icons.AutoMirrored.Outlined.Chat)
             list != null -> PullToRefreshBox(isRefreshing = refreshing, onRefresh = { scope.launch { refreshing = true; load(); refreshing = false } }, modifier = Modifier.weight(1f)) {
+                val live = list.filter { it.open }
+                val done = list.filter { !it.open }
                 LazyColumn(Modifier.fillMaxSize()) {
-                    items(list, key = { it.orderId }) { row -> ChatRowView(row) { nav.navigate(Routes.chat(row.orderId)) } }
+                    if (live.isNotEmpty()) {
+                        item(key = "h-live") { SectionHeader("กำลังคุย · ${live.size} ออเดอร์") }
+                        items(live, key = { it.orderId }) { row -> ChatRowView(row) { nav.navigate(Routes.chat(row.orderId)) } }
+                    }
+                    if (done.isNotEmpty()) {
+                        item(key = "h-done") { SectionHeader("ออเดอร์จบแล้ว · ลบเองใน 24 ชม.") }
+                        items(done, key = { it.orderId }) { row -> ChatRowView(row) { nav.navigate(Routes.chat(row.orderId)) } }
+                    }
                     item {
                         Text(
                             "แชทผูกกับออเดอร์ และจะถูกลบอัตโนมัติ 24 ชั่วโมงหลังออเดอร์จบ",
@@ -209,7 +218,7 @@ private fun ChatRowView(r: ChatRow, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(48.dp).clip(CircleShape).background(c.fill), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Storefront, null, tint = c.ink)
+            Text(r.shopName.take(1), style = KType.headline, color = c.ink)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -231,7 +240,15 @@ private fun ChatRowView(r: ChatRow, onClick: () -> Unit) {
                     )
                 }
             }
-            Text("ออเดอร์ #${r.code} · ${Labels.status(r.status)}${if (r.open) "" else " · ปิดแล้ว"}", style = KType.caption, color = c.muted)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ChatStatusPill(r.status, "#${r.code}")
+                Spacer(Modifier.weight(1f))
+                val at = r.deletesAt
+                if (r.unread == 0 && at != null) {
+                    val h = maxOf(1L, (at - System.currentTimeMillis() / 1000 + 3599) / 3600)
+                    Text("ลบใน $h ชม.", style = KType.caption, color = c.muted)
+                }
+            }
         }
     }
     Box(Modifier.fillMaxWidth().padding(start = 76.dp).height(1.dp).background(c.line))
@@ -310,4 +327,25 @@ fun NotificationsScreen() {
             else -> Loading()
         }
     }
+}
+
+@Composable
+private fun SectionHeader(text: String) {
+    Text(text, style = KType.footnote.semibold(), color = K.colors.muted, modifier = Modifier.fillMaxWidth().background(K.colors.bgSoft).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp))
+}
+
+/** ป้ายสถานะออเดอร์ในแชท: รอ/กำลังทำ = เหลือง · พร้อม/สำเร็จ = เขียว · ยกเลิก/ปฏิเสธ = แดง */
+@Composable
+fun ChatStatusPill(status: String, prefix: String? = null) {
+    val c = K.colors
+    val (fg, bg) = when (status) {
+        "cancelled", "rejected" -> c.bad to c.badBg
+        "ready", "delivered", "served", "completed" -> c.ok to c.okBg
+        else -> c.warn to c.warnBg
+    }
+    Text(
+        if (prefix != null) "$prefix · ${Labels.status(status)}" else Labels.status(status),
+        style = KType.caption.medium(), color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.clip(CircleShape).background(bg).padding(horizontal = 8.dp, vertical = 3.dp),
+    )
 }

@@ -330,6 +330,16 @@ data class ChatResponse(
     val blocked: Boolean? = null,
     val extras: List<OrderExtra>? = null,
     val order: OrderInfo? = null,
+    /** ร้านเปิดดูแชทล่าสุด (ข้อความเราก่อนเวลานี้ = อ่านแล้ว) */
+    val peerSeenAt: Long? = null,
+    /** ร้านกำลังพิมพ์ */
+    val peerTyping: Boolean? = null,
+    /** ปิดเสียงแจ้งเตือนแชทนี้อยู่ */
+    val muted: Boolean? = null,
+    /** บรรทัดสถานะออเดอร์ในแชท */
+    val events: List<ChatEvent>? = null,
+    /** ออเดอร์จบแล้ว: แชทลบเองเวลานี้ */
+    val deletesAt: Long? = null,
 ) {
     @Serializable
     data class OrderInfo(
@@ -369,9 +379,17 @@ data class ChatRow(
     val lastAt: Long? = null,
     val unread: Int = 0,
     val open: Boolean = false,
+    /** ออเดอร์จบแล้ว: เวลาที่แชทจะลบเอง (unix วินาที) · ยังเปิด = null */
+    val deletesAt: Long? = null,
 ) {
     val id: String get() = orderId
 }
+
+/** บรรทัดสถานะออเดอร์ในแชท เช่น "ร้านรับออเดอร์แล้ว เริ่มทำอาหาร" */
+@Serializable data class ChatEvent(val at: Long, val text: String)
+
+/** GET /chats/unread: จำนวนแชทที่ยังไม่อ่าน (ตัวเลขบนแท็บแชท) */
+@Serializable data class ChatUnreadResponse(val chats: Int = 0)
 @Serializable data class ChatsResponse(val chats: List<ChatRow> = emptyList())
 
 @Serializable data class BlocksResponse(val shopIds: List<String> = emptyList())

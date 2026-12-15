@@ -27,6 +27,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import com.kintaewnee.customer.api.Api
+import com.kintaewnee.customer.api.ChatUnreadResponse
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -161,6 +164,15 @@ private fun MainTabs() {
     val haptic = LocalHapticFeedback.current
     val c = K.colors
     val me by AppState.session.me.collectAsState()
+    var chatUnread by remember { mutableIntStateOf(0) }
+    // ดูแชทที่ยังไม่อ่านทุก 20 วินาที (ออกจากระบบ = ไม่แสดง)
+    LaunchedEffect(me?.user?.id, tab) {
+        while (true) {
+            if (me?.user == null) { chatUnread = 0; break }
+            runCatching { Api.get<ChatUnreadResponse>("/chats/unread") }.getOrNull()?.let { chatUnread = it.chats }
+            delay(20_000)
+        }
+    }
     Scaffold(
         containerColor = c.bgSoft,
         bottomBar = {
@@ -173,9 +185,8 @@ private fun MainTabs() {
                             tab = i
                         },
                         icon = {
-                            val unread = me?.unread ?: 0
-                            if (i == 3 && unread > 0) {
-                                BadgedBox(badge = { Badge(containerColor = c.brand) { Text("$unread") } }) { Icon(t.icon, null) }
+                            if (i == 3 && chatUnread > 0) {
+                                BadgedBox(badge = { Badge(containerColor = c.brand) { Text("$chatUnread") } }) { Icon(t.icon, null) }
                             } else {
                                 Icon(t.icon, null)
                             }

@@ -98,6 +98,7 @@ import coil.ImageLoader
 import coil.compose.SubcomposeAsyncImage
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.api.Api
+import com.kintaewnee.customer.api.ChatEvent
 import com.kintaewnee.customer.api.ChatMessage
 import com.kintaewnee.customer.api.ChatResponse
 import com.kintaewnee.customer.api.MenuItem
@@ -135,7 +136,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
-private val quickReplies = listOf("อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม")
+private val quickReplies = listOf("อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม", "ขอบคุณ")
+
+/** ข้อความที่ส่งไม่ถึง (เน็ตหลุด = รอส่งเอง · อื่น ๆ = แตะส่งใหม่) */
+private data class FailedText(val key: Long, val body: String, val at: Long, val waiting: Boolean)
+
+/** ข้อความ + บรรทัดสถานะ เรียงตามเวลา */
+private sealed interface ChatItem {
+    val at: Long
+    val key: String
+    data class Msg(val m: ChatMessage) : ChatItem { override val at get() = m.createdAt; override val key get() = m.id }
+    data class Event(val e: ChatEvent) : ChatItem { override val at get() = e.at; override val key get() = "e${e.at}${e.text}" }
+}
 
 private sealed interface ChatSheet {
     data object PickOrder : ChatSheet
@@ -179,6 +191,14 @@ fun ChatScreen(id: String) {
     var reportAll by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<String?>(null) }
     var paidCount by remember { mutableStateOf<Int?>(null) }
+    var peerSeen by remember { mutableStateOf(0L) }
+    var peerTyping by remember { mutableStateOf(false) }
+    var muted by remember { mutableStateOf(false) }
+    var events by remember { mutableStateOf<List<ChatEvent>>(emptyList()) }
+    var deletesAt by remember { mutableStateOf<Long?>(null) }
+    var failed by remember { mutableStateOf<List<FailedText>>(emptyList()) }
+    var typingSentAt by remember { mutableStateOf(0L) }
+    val online by rememberOnline()
 
     suspend fun load() {
         val r = runCatching { Api.get<ChatResponse>("/orders/$id/messages") }.getOrNull() ?: return
@@ -191,6 +211,11 @@ fun ChatScreen(id: String) {
         open = r.open
         note = r.closesNote
         blocked = r.blocked ?: blocked
+        peerSeen = r.peerSeenAt ?: 0
+        peerTyping = r.peerTyping ?: false
+        muted = r.muted ?: false
+        events = r.events.orEmpty()
+        deletesAt = r.deletesAt
     }
 
     suspend fun send(body: Map<String, Any?>): Boolean {
@@ -201,6 +226,31 @@ fun ChatScreen(id: String) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             load(); true
         } catch (e: Exception) { error = e.message; false } finally { sending = false }
+    }
+
+    /** ส่งข้อความพิมพ์/ข้อความด่วน · ไม่สำเร็จ = เก็บไว้ให้แตะส่งใหม่ (เน็ตหลุด = รอส่งเองเมื่อกลับมาออนไลน์) */
+    suspend fun sendText(raw: String) {
+        val body = raw.trim()
+        if (body.isEmpty()) return
+        val t = System.currentTimeMillis()
+        if (!online) { failed = failed + FailedText(t, body, t / 1000, true); return }
+        if (!send(mapOf("body" to body))) {
+            failed = failed + FailedText(t, body, t / 1000, !online)
+            if (!online) error = null
+        }
+    }
+
+    fun pingTyping(v: String) {
+        val t = System.currentTimeMillis()
+        if (v.isBlank() || t - typingSentAt < 3000) return
+        typingSentAt = t
+        scope.launch { runCatching { Api.postUnit("/orders/$id/typing") } }
+    }
+
+    fun setMuted(on: Boolean) {
+        scope.launch {
+            try { Api.postUnit("/orders/$id/chat/mute", mapOf("muted" to on)); muted = on; error = null } catch (e: Exception) { error = e.message }
+        }
     }
 
     fun sendPhoto(encode: suspend () -> com.kintaewnee.customer.api.Encoded) {
@@ -233,7 +283,15 @@ fun ChatScreen(id: String) {
         runCatching { Api.get<OrderDetail>("/orders/$id") }.getOrNull()?.let { shopId = it.shop.id; shopName = it.shop.name }
         while (true) { load(); delay(4000) }
     }
-    LaunchedEffect(messages.size) {
+    // เน็ตกลับมา: ส่งที่รอไว้
+    LaunchedEffect(online) {
+        if (online) {
+            val waiting = failed.filter { it.waiting }
+            failed = failed.filterNot { it.waiting }
+            for (f in waiting) sendText(f.body)
+        }
+    }
+    LaunchedEffect(messages.size, events.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(listState.layoutInfo.totalItemsCount.coerceAtLeast(1) - 1)
     }
     // ออกจากแชทแล้วให้ตัวเลขยังไม่อ่านในแท็บอัปเดต
@@ -245,12 +303,13 @@ fun ChatScreen(id: String) {
             IconButton(onClick = backAction()) { Icon(Icons.Filled.Close, "ปิด", tint = c.ink) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(shopName.ifEmpty { "แชท" }, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                info?.let { Text("ออเดอร์ #${it.code} · ${Labels.status(it.status)}", style = KType.caption, color = c.muted, maxLines = 1) }
+                info?.let { Text("ออเดอร์ #${it.code}", style = KType.caption, color = c.muted, maxLines = 1) }
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, "ตัวเลือกแชท", tint = c.ink) }
                 DropdownMenu(menuOpen, { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("รูปและออเดอร์ในแชทนี้") }, onClick = { menuOpen = false; sheet = ChatSheet.Media })
+                    if (open) DropdownMenuItem(text = { Text(if (muted) "เปิดเสียงแจ้งเตือนแชทนี้" else "ปิดเสียงแจ้งเตือนแชทนี้") }, onClick = { menuOpen = false; setMuted(!muted) })
                     DropdownMenuItem(text = { Text("แจ้งข้อความไม่เหมาะสม") }, onClick = { menuOpen = false; reportAll = true })
                     if (blocked) {
                         DropdownMenuItem(text = { Text("เลิกบล็อกร้านนี้") }, onClick = { menuOpen = false; setBlocked(false) })
@@ -275,25 +334,64 @@ fun ChatScreen(id: String) {
                             Text("ออเดอร์ #${o.code}", style = KType.subheadline.semibold(), color = c.ink)
                             Text("${Labels.method(o.method)} · ${baht(o.newTotal)}", style = KType.caption, color = c.muted)
                         }
+                        ChatStatusPill(o.status)
                         TextButton(onClick = {
                             if (nav.previousBackStackEntry?.destination?.route == "order/{id}") nav.popBackStack() else nav.navigate(Routes.order(id))
                         }) { Text("ดูออเดอร์", style = KType.subheadline.semibold(), color = c.ink) }
                     }
                 }
             }
+            if (!online) item(key = "offline") { NoteBox("ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์", Tone.Info) }
             if (blocked) item(key = "blocked") { NoteBox("คุณบล็อกร้านนี้แล้ว ร้านส่งข้อความหาคุณไม่ได้ และข้อความเดิมจากร้านถูกซ่อน", Tone.Info) }
-            if (messages.isEmpty()) item(key = "empty") {
+            if (messages.isEmpty() && events.isEmpty()) item(key = "empty") {
                 Text("ยังไม่มีข้อความ · แชทนี้ลบเองหลังออเดอร์จบ 24 ชม.", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 24.dp))
             }
-            items(messages, key = { it.id }) { m ->
-                MessageRow(
-                    m, id, extras, info, photoLoader,
+            val list = (events.map { ChatItem.Event(it) } + messages.map { ChatItem.Msg(it) }).withIndex()
+                .sortedWith(compareBy({ it.value.at }, { it.index })).map { it.value }
+            list.forEachIndexed { i, it ->
+                if (i == 0 || !sameDay(list[i - 1].at, it.at)) item(key = "d-${it.key}") { DayDivider(it.at) }
+                when (it) {
+                    is ChatItem.Event -> item(key = it.key) {
+                        Text("${timeText(it.e.at)} · ${it.e.text}", style = KType.caption, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    }
+                    is ChatItem.Msg -> item(key = it.key) {
+                        val m = it.m
+                        MessageRow(
+                            m, id, extras, info, photoLoader, peerSeen,
                     onReport = { reporting = m },
                     onView = { viewing = m.id },
                     onPayExtra = { sheet = ChatSheet.PayExtra(it) },
                     onCancelExtra = { ex -> scope.launch { try { Api.postUnit("/orders/$id/extras/${ex.id}/cancel"); load() } catch (e: Exception) { error = e.message } } },
-                    onOpenOrder = { oid -> nav.navigate(Routes.order(oid)) },
-                )
+                            onOpenOrder = { oid -> nav.navigate(Routes.order(oid)) },
+                        )
+                    }
+                }
+            }
+            failed.forEach { f ->
+                item(key = "f${f.key}") {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                        Text(
+                            f.body, style = KType.body, color = c.onInk,
+                            modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(c.ink.copy(alpha = if (f.waiting) 0.6f else 1f)).padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
+                        if (f.waiting) {
+                            Text("รอส่ง", style = KType.caption, color = c.muted, modifier = Modifier.padding(top = 4.dp))
+                        } else {
+                            Text(
+                                "ส่งไม่สำเร็จ · แตะเพื่อส่งใหม่", style = KType.caption.semibold(), color = c.bad,
+                                modifier = Modifier.padding(top = 4.dp).clickable { failed = failed.filterNot { x -> x.key == f.key }; scope.launch { sendText(f.body) } },
+                            )
+                        }
+                    }
+                }
+            }
+            if (open && peerTyping) item(key = "typing") {
+                Row(Modifier.fillMaxWidth()) {
+                    Text(
+                        "กำลังพิมพ์…", style = KType.body, color = c.muted,
+                        modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(c.surface).border(1.dp, c.line, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
             }
             if (sendingPhoto) item(key = "sending") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
@@ -304,6 +402,22 @@ fun ChatScreen(id: String) {
             note?.let { n -> item(key = "note") { Text(n, style = KType.footnote, color = c.muted) } }
         }
 
+        // แชทปิดแล้ว: บอกว่าลบเองเมื่อไร · รีวิวร้าน · ติดต่อทีมงาน
+        if (!open && info != null) {
+            val o = info!!
+            val left = deletesAt?.let { it - System.currentTimeMillis() / 1000 }
+            val closedText = if (left != null && left > 0) "ออเดอร์จบแล้ว ส่งข้อความเพิ่มไม่ได้ · แชทนี้ลบเองใน ${left / 3600 + 1} ชม." else note ?: "ส่งข้อความในแชทนี้ไม่ได้"
+            Column(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(closedText, style = KType.footnote, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (o.status == "completed") PrimaryButton("รีวิวร้าน", { nav.navigate(Routes.order(id)) }, Modifier.weight(1f), orange = true)
+                    com.kintaewnee.customer.ui.components.SecondaryButton("มีปัญหา? ติดต่อทีมงาน", {
+                        val subject = Uri.encode("ปัญหาออเดอร์ #${o.code}")
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Safety.CONTACT_EMAIL}?subject=$subject"))) }
+                    }, Modifier.weight(1f))
+                }
+            }
+        } else
         // ช่องพิมพ์
         Column(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ErrorBanner(error, Modifier.padding(horizontal = 16.dp))
@@ -313,8 +427,8 @@ fun ChatScreen(id: String) {
                         Text(
                             q, style = KType.subheadline, color = c.ink,
                             modifier = Modifier.clip(CircleShape).border(1.dp, c.line, CircleShape).background(c.surface)
-                                .clickable(enabled = !sending) { scope.launch { send(mapOf("body" to q)) } }
-                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                                .clickable(enabled = !sending) { scope.launch { sendText(q) } }
+                                .padding(horizontal = 16.dp, vertical = 9.dp),
                         )
                     }
                 }
@@ -322,13 +436,13 @@ fun ChatScreen(id: String) {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 val rot by androidx.compose.animation.core.animateFloatAsState(if (showAttach) 45f else 0f, label = "plus")
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(c.fill).clickable(enabled = open) { showAttach = !showAttach; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+                    Modifier.size(48.dp).clip(CircleShape).background(if (showAttach) c.ink else c.fill).clickable(enabled = open) { showAttach = !showAttach; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Filled.Add, if (showAttach) "ปิดแผงส่งของ" else "ส่งรูป ออเดอร์ และอื่นๆ", tint = c.ink, modifier = Modifier.rotate(rot)) }
+                ) { Icon(Icons.Filled.Add, if (showAttach) "ปิดแผงส่งของ" else "ส่งรูป ออเดอร์ และอื่นๆ", tint = if (showAttach) c.onInk else c.ink, modifier = Modifier.rotate(rot)) }
                 BasicTextField(
-                    value = text, onValueChange = { text = it; if (showAttach) showAttach = false }, enabled = open,
+                    value = text, onValueChange = { text = it; if (showAttach) showAttach = false; pingTyping(it) }, enabled = open,
                     textStyle = KType.body.copy(color = c.ink), maxLines = 4, cursorBrush = SolidColor(c.brand),
-                    modifier = Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(c.fill).padding(horizontal = 14.dp, vertical = 9.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.fill).padding(horizontal = 16.dp, vertical = 12.dp),
                     decorationBox = { inner ->
                         if (text.isEmpty()) Text(if (open) "พิมพ์ข้อความถึงร้าน" else "แชทปิดแล้ว", style = KType.body, color = c.muted)
                         inner()
@@ -336,8 +450,8 @@ fun ChatScreen(id: String) {
                 )
                 val canSend = open && !sending && text.isNotBlank()
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(if (canSend) c.brand else c.muted.copy(alpha = 0.5f))
-                        .clickable(enabled = canSend) { scope.launch { if (send(mapOf("body" to text.trim()))) text = "" } },
+                    Modifier.size(48.dp).clip(CircleShape).background(if (canSend) c.brand else c.muted.copy(alpha = 0.5f))
+                        .clickable(enabled = canSend) { val body = text; text = ""; scope.launch { sendText(body) } },
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Filled.ArrowUpward, "ส่ง", tint = Color.White) }
             }
@@ -356,7 +470,7 @@ fun ChatScreen(id: String) {
                         AttachTile("ถึงร้านแล้ว", Icons.AutoMirrored.Outlined.DirectionsWalk, method == "pickup") { scope.launch { send(mapOf("kind" to "arrived")) } }
                         AttachTile("ส่งจุดรับของ", Icons.Outlined.LocationOn, method == "delivery") { sheet = ChatSheet.PickupPoint }
                     }
-                    Text("รูปถูกย่อก่อนส่ง และลบพร้อมแชท 24 ชม. หลังออเดอร์จบ", style = KType.caption, color = c.muted)
+                    Text("ส่งจุดรับของใช้ได้เฉพาะออเดอร์ที่ร้านส่ง · ขอเพิ่มเมนูได้หลังจ่ายเงิน", style = KType.caption, color = c.muted)
                 }
             }
         }
@@ -390,7 +504,7 @@ fun ChatScreen(id: String) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageRow(
-    m: ChatMessage, orderId: String, extras: List<OrderExtra>, info: ChatResponse.OrderInfo?, loader: ImageLoader,
+    m: ChatMessage, orderId: String, extras: List<OrderExtra>, info: ChatResponse.OrderInfo?, loader: ImageLoader, peerSeen: Long,
     onReport: () -> Unit, onView: () -> Unit, onPayExtra: (OrderExtra) -> Unit, onCancelExtra: (OrderExtra) -> Unit, onOpenOrder: (String) -> Unit,
 ) {
     val c = K.colors
@@ -454,7 +568,10 @@ private fun MessageRow(
                     }
                 }
             }
-            Text(timeText(m.createdAt), style = KType.caption2, color = c.muted, modifier = Modifier.padding(top = 3.dp))
+            Text(
+                if (m.mine) timeText(m.createdAt) + (if (peerSeen > m.createdAt) " · อ่านแล้ว" else "") else "ร้าน · ${timeText(m.createdAt)}",
+                style = KType.caption, color = c.muted, modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }
@@ -462,9 +579,12 @@ private fun MessageRow(
 @Composable
 private fun TextBubble(m: ChatMessage) {
     val c = K.colors
+    // ข้อความเราสีเข้ม มุมล่างขวาแหลม · ของร้านพื้นขาวมีเส้นขอบ มุมล่างซ้ายแหลม
+    val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (m.mine) 18.dp else 4.dp, bottomEnd = if (m.mine) 4.dp else 18.dp)
     Text(
         m.body, style = KType.body, color = if (m.mine) c.onInk else c.ink,
-        modifier = Modifier.clip(RoundedCornerShape(18.dp)).background(if (m.mine) c.ink else c.surface).padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier = Modifier.clip(shape).background(if (m.mine) c.ink else c.surface).then(if (m.mine) Modifier else Modifier.border(1.dp, c.line, shape))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     )
 }
 
@@ -768,6 +888,9 @@ suspend fun saveToGallery(ctx: Context, bmp: Bitmap, name: String): Boolean = wi
 /** ดูรูปเต็มจอ: ซูมด้วยสองนิ้ว */
 @Composable
 private fun PhotoViewer(url: String, loader: ImageLoader, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var saved by remember { mutableStateOf(false) }
     var zoom by remember { mutableStateOf(1f) }
     var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -784,9 +907,66 @@ private fun PhotoViewer(url: String, loader: ImageLoader, onClose: () -> Unit) {
                     .graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = offset.x; translationY = offset.y },
                 loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Color.White) } },
             )
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    if (saved) "บันทึกรูปแล้ว" else "รูปในแชทลบพร้อมแชท 24 ชม. หลังออเดอร์จบ · บันทึกเก็บไว้ได้",
+                    style = KType.caption, color = Color.White.copy(alpha = 0.8f), textAlign = TextAlign.Center,
+                )
+                PrimaryButton(if (saved) "บันทึกแล้ว" else "บันทึกรูปลงเครื่อง", {
+                    scope.launch {
+                        val bmp = runCatching {
+                            val r = loader.execute(coil.request.ImageRequest.Builder(ctx).data(url).allowHardware(false).build())
+                            (r.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                        }.getOrNull()
+                        if (bmp != null) saved = saveToGallery(ctx, bmp, "kintaewnee-chat-${System.currentTimeMillis()}")
+                    }
+                }, orange = true, enabled = !saved)
+            }
             IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp)) {
                 Icon(Icons.Filled.Close, "ปิด", tint = Color.White)
             }
         }
     }
+}
+
+private fun sameDay(a: Long, b: Long): Boolean {
+    val f = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+    return f.format(java.util.Date(a * 1000)) == f.format(java.util.Date(b * 1000))
+}
+
+/** ป้ายวันคั่นข้อความ: วันนี้ · เมื่อวาน · วันที่ */
+@Composable
+private fun DayDivider(sec: Long) {
+    val c = K.colors
+    val now = System.currentTimeMillis() / 1000
+    val label = when {
+        sameDay(sec, now) -> "วันนี้"
+        sameDay(sec, now - 86400) -> "เมื่อวาน"
+        else -> java.text.SimpleDateFormat("d MMM", java.util.Locale("th", "TH")).format(java.util.Date(sec * 1000))
+    }
+    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Text(label, style = KType.caption, color = c.muted, modifier = Modifier.clip(CircleShape).background(c.fill).padding(horizontal = 12.dp, vertical = 4.dp))
+    }
+}
+
+/** ดูว่าเครื่องต่อเน็ตอยู่ไหม (แถบ "ไม่มีอินเทอร์เน็ต" · เน็ตกลับมาแล้วส่งข้อความที่รอ) */
+@Composable
+private fun rememberOnline(): androidx.compose.runtime.State<Boolean> {
+    val ctx = LocalContext.current
+    val state = remember { mutableStateOf(true) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        fun check() = cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        state.value = check()
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) { state.value = true }
+            override fun onLost(network: android.net.Network) { state.value = check() }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb) }
+        onDispose { runCatching { cm.unregisterNetworkCallback(cb) } }
+    }
+    return state
 }
