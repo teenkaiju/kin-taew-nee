@@ -2,6 +2,10 @@
 * {
   box-sizing: border-box;
 }
+/* เว็บลูกค้า: แตะสองครั้งไม่ซูม (src/lib/zoom-lock.ts) */
+html.zoom-lock {
+  touch-action: manipulation;
+}
 body {
   margin: 0;
   -webkit-font-smoothing: antialiased;

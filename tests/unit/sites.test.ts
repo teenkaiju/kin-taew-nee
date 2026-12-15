@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SITE_ORIGINS, crossSiteUrl, oldPathRedirect, siteOfOrigin, siteOfPath } from "../../shared/sites.ts";
+import { SITE_ORIGINS, crossSiteUrl, oldPathRedirect, siteOfOrigin, siteOfPath, zoomLocked } from "../../shared/sites.ts";
 import { edgeRoute } from "../../worker/edge.ts";
 
 const C = SITE_ORIGINS.customer;
@@ -102,4 +102,15 @@ test("โดเมนของตัวเอง + redirectWorkersDev: หน้
   assert.equal(s.hostMove(new URL(`${C}/api/me`)), null);
   assert.equal(s.crossSiteUrl(C, "/admin"), `${DA}/admin`);
   assert.equal(s.originFor(S, "customer"), D);
+});
+
+test("ล็อกซูม: เว็บลูกค้าล็อก · ร้านค้า/แอดมินซูมได้ · เครื่องตัวเองดูจากหน้า", () => {
+  assert.equal(zoomLocked(C, "/"), true);
+  assert.equal(zoomLocked(C, "/login"), true);
+  assert.equal(zoomLocked(S, "/shop"), false);
+  assert.equal(zoomLocked(S, "/login"), false);
+  assert.equal(zoomLocked(A, "/admin"), false);
+  assert.equal(zoomLocked("http://localhost:5173", "/s/abc"), true);
+  assert.equal(zoomLocked("http://localhost:5173", "/shop/orders"), false);
+  assert.equal(zoomLocked("http://localhost:5173", "/admin"), false);
 });
