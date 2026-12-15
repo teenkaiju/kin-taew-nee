@@ -105,9 +105,20 @@ data class MyCode(
     val shopName: String? = null,
     /** ข้อความส่วนลดที่เซิร์ฟเวอร์เขียนให้ เช่น "ลด 20฿ เมื่อครบ 100฿ · ใช้ได้ทุกร้าน" */
     val description: String = "",
+    /** ยอดลดแยกช่อง (หลังบ้าน #79) · ไม่มี = API เก่า ใช้ description แทน */
+    val discount: CodeDiscount? = null,
     val expiresAt: Long? = null,
     /** available · used · expired */
     val state: String = "available",
+)
+
+/** baht: value = สตางค์ · percent: value = 1..100, maxDiscount = ลดสูงสุด (สตางค์) */
+@Serializable
+data class CodeDiscount(
+    val kind: String = "baht",
+    val value: Int = 0,
+    val minOrder: Int = 0,
+    val maxDiscount: Int? = null,
 )
 @Serializable data class MyCodes(val codes: List<MyCode> = emptyList())
 

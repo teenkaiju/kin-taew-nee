@@ -329,10 +329,12 @@ struct AcctFavoritesView: View {
     }
 
     private func removeMenu(_ id: String) async {
-        do {
-            try await APIClient.shared.delete("/account/favorite-menus/\(id)")
-            data = data.map { AccountFavorites(shops: $0.shops, menus: $0.menus.filter { $0.id != id }) }
-        } catch {}
+        if favorites.menuIds.contains(id) {
+            favorites.toggleMenu(id)
+        } else {
+            try? await APIClient.shared.delete("/account/favorite-menus/\(id)")
+        }
+        data = data.map { AccountFavorites(shops: $0.shops, menus: $0.menus.filter { $0.id != id }) }
     }
 }
 

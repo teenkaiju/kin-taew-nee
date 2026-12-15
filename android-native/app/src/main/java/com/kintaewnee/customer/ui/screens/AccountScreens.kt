@@ -275,8 +275,10 @@ fun BlockedShopsScreen() {
     LaunchedEffect(Unit) {
         try {
             val r = Api.get<BlocksResponse>("/blocks")
-            ids.clear(); ids.addAll(r.shopIds)
-            for (id in r.shopIds) runCatching { Api.get<ShopDetail>("/shops/$id") }.getOrNull()?.let { names[id] = it.shop.name }
+            val order = r.shops.map { it.id } + r.shopIds.filter { id -> r.shops.none { it.id == id } }
+            ids.clear(); ids.addAll(order)
+            r.shops.forEach { if (it.name.isNotBlank()) names[it.id] = it.name }
+            for (id in order.filter { it !in names }) runCatching { Api.get<ShopDetail>("/shops/$id") }.getOrNull()?.let { names[id] = it.shop.name }
             error = null
         } catch (e: Exception) { error = e.message }
         loaded = true
