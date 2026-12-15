@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.customer.AppState
+import com.kintaewnee.customer.store.Ads
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.ApiError
 import com.kintaewnee.customer.api.CodesResponse
@@ -157,7 +158,10 @@ fun CheckoutScreen(shopId: String) {
                     "note" to note.ifEmpty { null },
                     "tableLabel" to if (method == "dinein") table else null,
                     "tableSession" to if (method == "dinein") tableSession(ctx, shopId, table) else null,
+                    // เข้าร้านจากการ์ดโฆษณาภายใน 2 ชม. → ร้านจ่ายค่าโฆษณาเมื่อออเดอร์สำเร็จ
+                    "fromAd" to if (Ads.cameFromAd(shopId)) true else null,
                 )))
+                if (Ads.cameFromAd(shopId)) Ads.clearFromAd()
                 cart.clear(shopId)
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 nav.navigate(Routes.order(r.id)) { popUpTo("checkout/{id}") { inclusive = true } }

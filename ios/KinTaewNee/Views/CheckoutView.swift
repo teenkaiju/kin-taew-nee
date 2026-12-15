@@ -251,7 +251,10 @@ struct CheckoutView: View {
                 "note": note.isEmpty ? nil : note,
                 "tableLabel": method == "dinein" ? table : nil,
                 "tableSession": method == "dinein" ? TableSession.id(for: shopId, label: table) : nil,
+                // เข้าร้านจากการ์ดโฆษณาภายใน 2 ชม. → เซิร์ฟเวอร์คิดค่าโฆษณาร้านเมื่อออเดอร์สำเร็จ
+                "fromAd": Ads.cameFromAd(shopId) ? true : nil,
             ]))
+            if Ads.cameFromAd(shopId) { Ads.clearFromAd() }
             cart.clear(shopId)
             placed = r.id
         } catch let e as APIError where e.needs {

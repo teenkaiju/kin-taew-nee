@@ -3,6 +3,7 @@ package com.kintaewnee.customer
 import android.app.Application
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.auth.Session
+import com.kintaewnee.customer.store.Ads
 import com.kintaewnee.customer.store.CartStore
 import com.kintaewnee.customer.store.FavoritesStore
 import com.kintaewnee.customer.store.LocationStore
@@ -33,5 +34,6 @@ class KinApp : Application() {
         Api.init(this)
         Push.init(this)
         AppState.init(this)
+        Ads.init(this)
     }
 }

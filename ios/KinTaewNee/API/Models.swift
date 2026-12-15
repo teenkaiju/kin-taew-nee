@@ -77,6 +77,9 @@ struct Banner: Decodable, Identifiable, Hashable {
     let shopId: String
     let shopName: String
     let imageUrl: String
+    /// น้ำหนักสุ่มจากเซิร์ฟเวอร์ (งบต่อวัน) · ร้านใหม่ได้เพิ่มน้ำหนัก
+    let weight: Double?
+    let newShop: Bool?
 }
 struct BannersResponse: Decodable { let banners: [Banner] }
 

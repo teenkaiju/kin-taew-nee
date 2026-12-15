@@ -65,6 +65,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -94,6 +95,7 @@ import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.R
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.Banner
+import com.kintaewnee.customer.store.Ads
 import com.kintaewnee.customer.api.BannersResponse
 import com.kintaewnee.customer.api.MenuHit
 import com.kintaewnee.customer.api.SearchResponse
@@ -193,7 +195,18 @@ fun HomeScreen() {
         hits = runCatching { Api.get<SearchResponse>("/search?q=" + URLEncoder.encode(term, "UTF-8")).items }.getOrDefault(emptyList())
     }
 
-    val openBanners = banners.filter { b -> shops?.any { it.id == b.shopId && it.isOpen } ?: true }
+    // แบนเนอร์: เฉพาะร้านที่เปิดและสั่งได้จากตำแหน่งนี้ แล้วสุ่มลำดับถ่วงน้ำหนัก (ผลสุ่มต่อแบนเนอร์คงที่ตลอดการเปิดหน้า)
+    val dice = remember { mutableMapOf<String, Double>() }
+    val openBanners = remember(banners, shops, location) {
+        val list = shops ?: return@remember emptyList()
+        Ads.order(banners.mapNotNull { b ->
+            val s = list.firstOrNull { it.id == b.shopId } ?: return@mapNotNull null
+            if (!s.isOpen) return@mapNotNull null
+            val km = loc.distance(s.lat, s.lng)?.div(1000)
+            val maxKm = s.delivery?.feeTiers?.maxOfOrNull { it.upToKm }
+            if (Ads.canServe(s.methods, maxKm, km)) b to km else null
+        }) { id -> dice.getOrPut(id) { Math.random() } }
+    }
     val popular = shops.orEmpty().filter { it.isOpen }
         .sortedWith(compareByDescending<ShopSummary> { it.rating ?: 0.0 }.thenBy { it.waitMinutes }).take(8)
     val needle = q.trim().lowercase()
@@ -208,11 +221,10 @@ fun HomeScreen() {
         val da = loc.distance(a.lat, a.lng) ?: 1e9
         val db = loc.distance(b.lat, b.lng) ?: 1e9
         if (sortBy == "near" && da != db) return@sortedWith da.compareTo(db)
-        val sa = a.sponsored == true && a.isOpen
-        val sb = b.sponsored == true && b.isOpen
-        if (sa != sb) return@sortedWith if (sa) -1 else 1
         da.compareTo(db)
     }
+    // การ์ดโฆษณาด้านบนรายการ (ร้านที่เปิดอยู่และตรงตัวกรอง ไม่เกิน 2 ร้าน) · ร้านเดียวกันยังอยู่ตำแหน่งจริงด้านล่างแบบไม่มีป้าย
+    val adShops = shown.filter { it.sponsored == true && it.isOpen }.take(Ads.AD_CARDS)
     val openCount = shops?.count { it.isOpen } ?: 0
     val greeting = when {
         shops == null -> "วันนี้กินอะไรดี?"
@@ -334,6 +346,21 @@ fun HomeScreen() {
                     )
                 }
             }
+            items(adShops, key = { "ad-" + it.id }) { s ->
+                ShopCard(
+                    s,
+                    distance = loc.distanceText(s.lat, s.lng),
+                    fav = s.id in favIds,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    ad = true,
+                    onFav = {
+                        if (me?.user != null) AppState.favorites.toggle(s.id) else nav.navigate(Routes.LOGIN)
+                    },
+                ) {
+                    Ads.tapAdCard(s.id)
+                    nav.navigate(Routes.shop(s.id))
+                }
+            }
             items(shown, key = { it.id }) { s ->
                 ShopCard(
                     s,
@@ -347,8 +374,6 @@ fun HomeScreen() {
                         } else nav.navigate(Routes.LOGIN)
                     },
                 ) {
-                    // ร้านที่ลงโฆษณา: บันทึกคลิกให้เซิร์ฟเวอร์คิดเงิน (ไม่รอผล)
-                    if (s.sponsored == true) AppState.scope.launch { runCatching { Api.postUnit("/ads/click", mapOf("shopId" to s.id)) } }
                     nav.navigate(Routes.shop(s.id))
                 }
             }
@@ -460,7 +485,7 @@ private fun MenuResults(q: String, hits: List<MenuHit>) {
 
 /** การ์ดร้านในรายการ: รูปซ้าย ข้อมูลขวา หัวใจมุมขวา */
 @Composable
-fun ShopCard(shop: ShopSummary, distance: String?, fav: Boolean, modifier: Modifier = Modifier, onFav: () -> Unit, onClick: () -> Unit) {
+fun ShopCard(shop: ShopSummary, distance: String?, fav: Boolean, modifier: Modifier = Modifier, ad: Boolean = false, onFav: () -> Unit, onClick: () -> Unit) {
     val c = K.colors
     val dark = isSystemInDarkTheme()
     Row(
@@ -477,7 +502,7 @@ fun ShopCard(shop: ShopSummary, distance: String?, fav: Boolean, modifier: Modif
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(shop.name, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (shop.sponsored == true && shop.isOpen) Tag("โฆษณา")
+                if (ad) Tag("โฆษณา")
                 Spacer(Modifier.weight(1f))
                 RatingLabel(shop.rating, shop.ratingCount)
             }
@@ -582,6 +607,15 @@ private fun PromoCarousel(banners: List<Banner>) {
         return
     }
     val pager = rememberPagerState { banners.size }
+    // ยอดแสดง: นับรูปที่ขึ้นในกรอบ · ส่งรวมหลังนิ่ง 8 วิ หรือตอนออกจากหน้า (คิดเงินแบนเนอร์แบบต่อครั้งที่แสดง)
+    val pending = remember { mutableSetOf<String>() }
+    LaunchedEffect(banners.firstOrNull()?.id) { banners.firstOrNull()?.let { Ads.noteFirstSeen(it.id) } }
+    LaunchedEffect(pager.currentPage, banners) {
+        banners.getOrNull(pager.currentPage)?.let { pending.add(it.id) }
+        delay(8000)
+        Ads.flushViews(pending)
+    }
+    DisposableEffect(Unit) { onDispose { Ads.flushViews(pending) } }
     LaunchedEffect(banners.size) {
         if (banners.size < 2) return@LaunchedEffect
         while (true) {
@@ -592,7 +626,7 @@ private fun PromoCarousel(banners: List<Banner>) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HorizontalPager(pager, contentPadding = PaddingValues(horizontal = 16.dp), pageSpacing = 10.dp, modifier = Modifier.height(170.dp)) { i ->
             val b = banners[i]
-            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).clickable { nav.navigate(Routes.shop(b.shopId)) }) {
+            Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).clickable { Ads.tapBanner(b.id); nav.navigate(Routes.shop(b.shopId)) }) {
                 RemoteImage(b.imageUrl, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
                 Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {

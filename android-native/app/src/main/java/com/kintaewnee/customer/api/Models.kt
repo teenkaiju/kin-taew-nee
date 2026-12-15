@@ -72,7 +72,8 @@ data class ShopSummary(
 
 @Serializable data class ShopsResponse(val shops: List<ShopSummary> = emptyList())
 
-@Serializable data class Banner(val id: String, val shopId: String, val shopName: String, val imageUrl: String)
+/** weight = น้ำหนักสุ่มลำดับ (Token ต่อวัน หรืองบต่อวันที่ปรับตามจังหวะ) · newShop = ร้านใหม่ได้น้ำหนักเพิ่ม */
+@Serializable data class Banner(val id: String, val shopId: String, val shopName: String, val imageUrl: String, val weight: Double = 1.0, val newShop: Boolean? = null)
 @Serializable data class BannersResponse(val banners: List<Banner> = emptyList())
 
 @Serializable
