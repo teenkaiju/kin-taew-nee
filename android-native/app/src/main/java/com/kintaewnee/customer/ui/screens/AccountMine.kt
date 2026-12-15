@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -542,10 +543,24 @@ private fun CodeCard(m: MyCode, usable: Boolean, onUse: () -> Unit, onRemove: ((
     Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
         Card {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Outlined.LocalOffer, null, tint = if (usable) c.brand else c.muted)
+                val d = m.discount?.takeIf { it.value > 0 }
+                if (d != null) {
+                    // ยอดลดตัวใหญ่จากช่อง discount เช่น 20฿ หรือ 15% (เหมือนเว็บ)
+                    Text(
+                        if (d.kind == "percent") "${d.value}%" else baht(d.value),
+                        style = KType.title3.semibold(), color = if (usable) c.brand else c.muted,
+                        modifier = Modifier.widthIn(min = 56.dp),
+                    )
+                } else {
+                    Icon(Icons.Outlined.LocalOffer, null, tint = if (usable) c.brand else c.muted)
+                }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(m.code, style = KType.headline, color = if (usable) c.ink else c.muted)
-                    if (m.description.isNotBlank()) Text(m.description, style = KType.subheadline, color = c.ink)
+                    val cond = if (d != null) listOfNotNull(
+                        d.maxDiscount?.takeIf { d.kind == "percent" }?.let { "ลดสูงสุด ${baht(it)}" },
+                        d.minOrder.takeIf { it > 0 }?.let { "เมื่อซื้อครบ ${baht(it)}" },
+                    ).joinToString(" ") else m.description
+                    if (cond.isNotBlank()) Text(cond, style = KType.subheadline, color = c.ink)
                     Text(
                         listOfNotNull(
                             when (m.source) { "invite" -> "รางวัลชวนเพื่อน"; "platform" -> "จากกินแถวนี้"; else -> m.shopName },
@@ -604,7 +619,7 @@ fun AcctReviewsScreen() {
                 }
             }
             if (d.written.isNotEmpty()) {
-                ListSection("รีวิวที่เขียนแล้ว", footer = "รีวิวแสดงด้วยชื่อ${d.shownAs?.let { " \"$it\"" } ?: "เล่นของคุณ"} แก้หรือลบได้ภายใน 7 วันหลังรีวิว") {
+                ListSection("รีวิวที่เขียนแล้ว", footer = d.shownAs?.let { "รีวิวแสดงชื่อแบบย่อ \"$it\" แก้หรือลบได้ภายใน 7 วันหลังรีวิว" } ?: "รีวิวแสดงชื่อแบบย่อของคุณ แก้หรือลบได้ภายใน 7 วันหลังรีวิว") {
                     d.written.forEachIndexed { i, w ->
                         ListRow(divider = i < d.written.lastIndex) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
