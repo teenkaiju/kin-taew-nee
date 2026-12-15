@@ -6,6 +6,7 @@ import { Link } from "@/app/router.tsx";
 import { uploadChatPhoto, uploadSlip } from "@/lib/image.ts";
 import { getLocation } from "@/lib/location.ts";
 import { haptic } from "@/lib/haptics.ts";
+import { saveImageFile } from "@/lib/save-image.ts";
 
 type Msg = { id: string; body: string; created_at: number; mine: boolean; kind?: string; meta?: any };
 type Extra = {
@@ -26,7 +27,21 @@ export type ChatResp = {
   extras?: Extra[];
   order?: OrderInfo;
   shop?: { id: string; name: string };
+  /** อีกฝั่งเปิดดูแชทล่าสุดเมื่อไร (ข้อความเราก่อนเวลานี้ = อ่านแล้ว) */
+  peer_seen_at?: number;
+  peer_typing?: boolean;
+  muted?: boolean;
+  /** บรรทัดสถานะออเดอร์ในแชท */
+  events?: { at: number; text: string }[];
+  /** ร้าน: ข้อความด่วนที่ตั้งเอง */
+  quick?: string[] | null;
+  /** ออเดอร์จบแล้ว: แชทลบเองเวลานี้ */
+  deletes_at?: number | null;
 };
+/** ข้อความที่ยังส่งไม่ถึงเซิร์ฟเวอร์: กำลังส่ง · รอเน็ต · ส่งไม่สำเร็จ (แตะส่งใหม่) */
+type Pending = { key: string; body: string; at: number; state: "sending" | "queued" | "failed"; file?: File; preview?: string };
+/** อีเมลทีมงาน (เหมือนหน้าเข้าสู่ระบบ) */
+const TEAM_CONTACT = "teenkaiju21@gmail.com";
 type Shareable = { id: string; code: string; status: string; total: number; item_summary: string | null };
 type MenuItem = { id: string; name: string; price: number; available: boolean };
 type Sheet = "order" | "extra" | "pickup" | null;
@@ -87,6 +102,8 @@ export const KC_ICON = {
   flag: "M5 21V4h11l-1.5 4L16 12H5",
   block: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8",
   close: "M6 6l12 12M18 6L6 18",
+  bell: "M6 9a6 6 0 1 1 12 0c0 6 3 8 3 8H3s3-2 3-8M10 21a2 2 0 0 0 4 0",
+  bellOff: "M6 9a6 6 0 0 1 .5-2.4M9.5 3.6A6 6 0 0 1 18 9c0 6 3 8 3 8H8M3 17h2M10 21a2 2 0 0 0 4 0M3 3l18 18",
 };
 export const kcIcon = (name: keyof typeof KC_ICON, size = 22) => svg(KC_ICON[name], size);
 
@@ -137,6 +154,17 @@ export function ChatPanel({
   const [order, setOrder] = useState<OrderInfo | null>(null);
   const [attach, setAttach] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [peerSeen, setPeerSeen] = useState(0);
+  const [peerTyping, setPeerTyping] = useState(false);
+  const [events, setEvents] = useState<{ at: number; text: string }[]>([]);
+  const [quick, setQuick] = useState<string[] | null>(null);
+  const [deletesAt, setDeletesAt] = useState<number | null>(null);
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [online, setOnline] = useState(() => navigator.onLine);
+  const [viewer, setViewer] = useState<{ src: string; at: number; mine: boolean } | null>(null);
+  const pendingRef = useRef<Pending[]>([]);
+  pendingRef.current = pending;
+  const typingSent = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -155,10 +183,16 @@ export function ChatPanel({
       setOpen(r.open);
       setNote(r.closes_note);
       setOrder(r.order ?? null);
+      setPeerSeen(r.peer_seen_at ?? 0);
+      setPeerTyping(!!r.peer_typing);
+      setEvents(r.events ?? []);
+      setQuick(r.quick ?? null);
+      setDeletesAt(r.deletes_at ?? null);
       onDataRef.current?.(r);
       onSeen?.();
     } catch (e: any) {
-      setError(t(e.message));
+      // เน็ตหลุด: แถบบนบอกอยู่แล้ว ไม่ต้องขึ้นข้อผิดพลาดซ้ำ
+      if (navigator.onLine) setError(t(e.message));
     }
   }, [orderId, onSeen]);
 
@@ -168,7 +202,67 @@ export function ChatPanel({
   usePolling(load, 4000, open);
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [msgs?.length, extras.length]);
+  }, [msgs?.length, extras.length, pending.length, peerTyping]);
+
+  /** ส่งข้อความ (หรือรูป) ที่ค้างอยู่ · สำเร็จ = โหลดใหม่แล้วค่อยเอาออก (ไม่กระพริบ) · เน็ตหลุด = รอส่งเอง */
+  const deliver = useCallback(
+    async (key: string) => {
+      const p = pendingRef.current.find((x) => x.key === key);
+      if (!p) return;
+      const patch = (state: Pending["state"]) => setPending((l) => l.map((x) => (x.key === key ? { ...x, state } : x)));
+      if (!navigator.onLine) return patch("queued");
+      patch("sending");
+      try {
+        if (p.file) await uploadChatPhoto(orderId, p.file);
+        else await api(`/orders/${orderId}/messages`, { method: "POST", json: { body: p.body } });
+        haptic("success");
+        await load();
+        setPending((l) => l.filter((x) => x.key !== key));
+        if (p.preview) URL.revokeObjectURL(p.preview);
+      } catch (e: any) {
+        haptic("warning");
+        if (!navigator.onLine) return patch("queued");
+        patch("failed");
+        setError(t(e.message));
+      }
+    },
+    [orderId, load]
+  );
+
+  /** เน็ตกลับมา: ส่งที่รอไว้ทันที */
+  useEffect(() => {
+    const on = () => {
+      setOnline(true);
+      setError(null);
+      for (const p of pendingRef.current) if (p.state === "queued") deliver(p.key);
+      load();
+    };
+    const off = () => setOnline(false);
+    addEventListener("online", on);
+    addEventListener("offline", off);
+    return () => {
+      removeEventListener("online", on);
+      removeEventListener("offline", off);
+    };
+  }, [deliver, load]);
+
+  function enqueue(body: string, file?: File) {
+    const key = `p${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const item: Pending = { key, body, at: Math.floor(Date.now() / 1000), state: "sending", file, preview: file ? URL.createObjectURL(file) : undefined };
+    pendingRef.current = [...pendingRef.current, item];
+    setPending(pendingRef.current);
+    setError(null);
+    setAttach(false);
+    deliver(key);
+  }
+
+  /** บอกอีกฝั่งว่ากำลังพิมพ์ (ไม่เกินทุก 3 วินาที) */
+  function typing(value: string) {
+    setText(value);
+    if (!value.trim() || Date.now() - typingSent.current < 3000) return;
+    typingSent.current = Date.now();
+    api(`/orders/${orderId}/typing`, { method: "POST", json: {} }).catch(() => {});
+  }
 
   /** ส่งข้อความหรือการ์ด (json) · สำเร็จแล้วสั่นเบา ๆ และปิดแผงแนบ */
   async function post(json: Record<string, unknown>) {
@@ -191,28 +285,18 @@ export function ChatPanel({
   }
 
   /** ส่งรูปในแชท (ย่อเป็น WebP ในเครื่องก่อนส่ง) */
-  async function sendPhoto(input: HTMLInputElement | null, file: File | undefined) {
+  function sendPhoto(input: HTMLInputElement | null, file: File | undefined) {
     if (input) input.value = "";
     if (!file) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await uploadChatPhoto(orderId, file);
-      haptic("success");
-      setAttach(false);
-      await load();
-    } catch (e: any) {
-      haptic("warning");
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
+    enqueue(t("รูปภาพ"), file);
   }
 
-  async function send() {
+  function send() {
     const body = text.trim();
     if (!body) return;
-    if (await post({ body })) setText("");
+    setText("");
+    typingSent.current = 0;
+    enqueue(body);
   }
 
   async function act(path: string, json: unknown) {
@@ -235,9 +319,9 @@ export function ChatPanel({
     if (m.kind === "image") {
       const src = `/api/orders/${orderId}/messages/${m.id}/photo`;
       return [
-        <a className="kc-photo" href={src} target="_blank" rel="noopener" aria-label={t("เปิดรูปเต็ม")}>
+        <button type="button" className="kc-photo" aria-label={t("เปิดรูปเต็มจอ")} onClick={() => setViewer({ src, at: m.created_at, mine: m.mine })}>
           <img src={src} alt={t("รูปในแชท")} loading="lazy" />
-        </a>,
+        </button>,
         false,
       ];
     }
@@ -359,28 +443,77 @@ export function ChatPanel({
     );
   }
 
-  // แถวในห้อง: ป้ายวันคั่นเมื่อเปลี่ยนวัน
+  // แถวในห้อง: ข้อความ + บรรทัดสถานะออเดอร์ เรียงตามเวลา · ป้ายวันคั่นเมื่อเปลี่ยนวัน
+  type Item = { at: number; m?: Msg; ev?: { at: number; text: string } };
+  const items = ([...events.map((ev) => ({ at: ev.at, ev })), ...(msgs ?? []).map((m) => ({ at: m.created_at, m }))] as Item[]).sort(
+    (a, b) => a.at - b.at || (a.ev ? -1 : 0) - (b.ev ? -1 : 0)
+  );
   const rows: ReactNode[] = [];
   let lastDay = "";
-  for (const m of msgs ?? []) {
-    const day = new Date(m.created_at * 1000).toDateString();
-    if (day !== lastDay) {
-      lastDay = day;
+  const divider = (at: number) => {
+    const day = new Date(at * 1000).toDateString();
+    if (day === lastDay) return;
+    lastDay = day;
+    rows.push(
+      <div key={`d-${day}`} className="kc-day">
+        {dayLabel(at)}
+      </div>
+    );
+  };
+  for (const it of msgs === null ? [] : items) {
+    divider(it.at);
+    if (it.ev) {
+      const done = /จบ|ส่งถึง|พร้อม|เสิร์ฟ/.test(it.ev.text);
       rows.push(
-        <div key={`d-${day}`} className="kc-day">
-          {dayLabel(m.created_at)}
+        <div key={`e-${it.ev.at}-${it.ev.text}`} className={`kc-sys${done ? " ok" : ""}`}>
+          {timeTH(it.ev.at)} · {t(it.ev.text)}
         </div>
       );
+      continue;
     }
+    const m = it.m!;
     const [content, wide] = body(m);
     const who = m.mine ? "" : me === "shop" ? peerName : t("ร้าน");
+    const read = m.mine && peerSeen > m.created_at ? ` · ${t("อ่านแล้ว")}` : "";
     rows.push(
       <div key={m.id} className={`kc-msg${m.mine ? " mine" : ""}${wide ? " wide" : ""}${firstIds.current?.has(String(m.id)) ? "" : " an-in"}`}>
         {content}
-        <span className="kc-meta">{who ? `${who} · ${timeTH(m.created_at)}` : timeTH(m.created_at)}</span>
+        <span className="kc-meta">{who ? `${who} · ${timeTH(m.created_at)}` : `${timeTH(m.created_at)}${read}`}</span>
       </div>
     );
   }
+  for (const p of pending) {
+    divider(p.at);
+    rows.push(
+      <div key={p.key} className={`kc-msg mine pending${p.state === "failed" ? " failed" : ""}`}>
+        {p.preview ? (
+          <span className="kc-photo">
+            <img src={p.preview} alt={t("รูปที่กำลังส่ง")} />
+          </span>
+        ) : (
+          <span className="kc-bub">{p.body}</span>
+        )}
+        {p.state === "failed" ? (
+          <button type="button" className="kc-retry" onClick={() => deliver(p.key)}>
+            {p.file ? t("ส่งรูปไม่สำเร็จ · แตะเพื่อส่งใหม่") : t("ส่งไม่สำเร็จ · แตะเพื่อส่งใหม่")}
+          </button>
+        ) : (
+          <span className="kc-meta">{p.state === "queued" ? t("รอส่ง") : t("กำลังส่ง…")}</span>
+        )}
+      </div>
+    );
+  }
+  if (open && peerTyping)
+    rows.push(
+      <div key="typing" className="kc-msg an-in">
+        <span className="kc-bub kc-typing" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
+        <span className="sr-only">{t("{name} กำลังพิมพ์", { name: me === "shop" ? peerName : t("ร้าน") })}</span>
+      </div>
+    );
 
   const canExtra = !!shopId && !!order && EXTRA_OK.includes(order.status);
   const isCustomer = me === "customer";
@@ -403,6 +536,11 @@ export function ChatPanel({
           )}
         </div>
       )}
+      {!online && (
+        <div className="kc-offline" role="status">
+          {t("ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์")}
+        </div>
+      )}
       <div className="kc-list" ref={listRef} role="log" aria-live="polite">
         {msgs === null && (
           <>
@@ -412,7 +550,7 @@ export function ChatPanel({
             <span className="sr-only">{t("กำลังโหลดแชท")}</span>
           </>
         )}
-        {msgs?.length === 0 && (
+        {msgs?.length === 0 && pending.length === 0 && events.length === 0 && (
           <div className="kc-empty">
             {open ? (isCustomer ? t("ทักร้านได้เลย เช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว") : t("ยังไม่มีข้อความ")) : t("ไม่มีข้อความในแชทนี้")}
             <br />
@@ -496,14 +634,36 @@ export function ChatPanel({
       )}
       {open && me && !sheet && !attach && (
         <div className="kc-quick" role="group" aria-label={t("ข้อความด่วน")}>
-          {(isCustomer ? QUICK : SHOP_QUICK).map((q) => (
-            <button key={q} type="button" disabled={busy} onClick={() => post({ body: q })}>
+          {(isCustomer ? QUICK : (quick ?? SHOP_QUICK)).map((q) => (
+            <button key={q} type="button" onClick={() => enqueue(q)}>
               {t(q)}
             </button>
           ))}
         </div>
       )}
-      {!open && me && <div className="kc-closed">{note ? t(note) : t("ส่งข้อความในแชทนี้ไม่ได้")}</div>}
+      {!open && me && (
+        <div className="kc-closed">
+          <span>
+            {deletesAt && deletesAt > Date.now() / 1000
+              ? t("ออเดอร์จบแล้ว ส่งข้อความเพิ่มไม่ได้ · แชทนี้ลบเองใน {0} ชม.", { 0: Math.max(1, Math.ceil((deletesAt - Date.now() / 1000) / 3600)) })
+              : note
+                ? t(note)
+                : t("ส่งข้อความในแชทนี้ไม่ได้")}
+          </span>
+          {isCustomer && order && (
+            <div className="kc-closed-acts">
+              {order.status === "completed" && (
+                <Link href={`/o/${orderId}#review`} className="kc-btn primary">
+                  {t("รีวิวร้าน")}
+                </Link>
+              )}
+              <a className="kc-btn" href={`mailto:${TEAM_CONTACT}?subject=${encodeURIComponent(t("ปัญหาออเดอร์ #{code}", { code: order.code }))}`}>
+                {t("มีปัญหา? ติดต่อทีมงาน")}
+              </a>
+            </div>
+          )}
+        </div>
+      )}
       {open && me && (
         <form
           className="kc-form"
@@ -544,17 +704,70 @@ export function ChatPanel({
             value={text}
             maxLength={500}
             enterKeyHint="send"
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => typing(e.target.value)}
             onFocus={() => setAttach(false)}
             placeholder={isCustomer ? t("พิมพ์ข้อความถึงร้าน") : t("พิมพ์ข้อความถึงลูกค้า")}
             aria-label={t("ข้อความ")}
           />
-          <button className="kc-round kc-send" disabled={busy || !text.trim()} aria-label={t("ส่งข้อความ")}>
+          <button className="kc-round kc-send" disabled={!text.trim()} aria-label={t("ส่งข้อความ")}>
             {kcIcon("send", 20)}
           </button>
         </form>
       )}
+      {viewer && <PhotoViewer {...viewer} who={viewer.mine ? t("คุณ") : peerName} onClose={() => setViewer(null)} />}
     </section>
+  );
+}
+
+/** ดูรูปในแชทเต็มจอ + บันทึกลงเครื่อง (iPhone = แผ่นแชร์ "บันทึกรูปภาพ" · อื่น ๆ = ดาวน์โหลด) */
+function PhotoViewer({ src, at, who, onClose }: { src: string; at: number; who: string; onClose: () => void }) {
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeRef.current?.focus();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [onClose]);
+  async function save() {
+    setSaving(true);
+    setMsg(null);
+    try {
+      const res = await fetch(src, { credentials: "same-origin" });
+      if (!res.ok) throw new Error(String(res.status));
+      const blob = await res.blob();
+      const ext = blob.type.includes("png") ? "png" : blob.type.includes("jpeg") ? "jpg" : "webp";
+      const r = await saveImageFile(new File([blob], `kintaewnee-chat-${at}.${ext}`, { type: blob.type || "image/webp" }));
+      if (r === "downloaded") setMsg(t("บันทึกรูปแล้ว"));
+    } catch {
+      setMsg(t("บันทึกรูปไม่สำเร็จ ลองใหม่อีกครั้ง"));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <div className="kc-viewer" role="dialog" aria-modal="true" aria-label={t("รูปในแชท")}>
+      <header>
+        <button ref={closeRef} type="button" className="kc-icon-btn" aria-label={t("ปิด")} onClick={onClose}>
+          {kcIcon("close", 22)}
+        </button>
+        <span className="kc-head-txt">
+          <strong>{who}</strong>
+          <span>
+            {dayLabel(at)} {timeTH(at)}
+          </span>
+        </span>
+      </header>
+      <img src={src} alt={t("รูปในแชท")} />
+      <footer>
+        <span>{t("รูปในแชทลบพร้อมแชท 24 ชม. หลังออเดอร์จบ · บันทึกเก็บไว้ได้")}</span>
+        {msg && <span role="status">{msg}</span>}
+        <button type="button" className="kc-btn primary" disabled={saving} onClick={save}>
+          {saving ? t("กำลังบันทึก…") : t("บันทึกรูปลงเครื่อง")}
+        </button>
+      </footer>
+    </div>
   );
 }
 

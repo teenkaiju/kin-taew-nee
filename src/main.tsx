@@ -5,6 +5,7 @@ import { SessionProvider } from "@/app/session.tsx";
 import { match, navKind, otherSiteUrl, usePath } from "@/app/router.tsx";
 import { DemoHandoff } from "@/features/auth/LoginOptions.tsx";
 import { Toaster } from "@/lib/motion.tsx";
+import { ChatNotifier } from "@/features/customer/components/ChatNotifier.tsx";
 import { SystemBanner } from "@/components/SystemBanner.tsx";
 import { Loading } from "@/components/ui.tsx";
 import HomePage from "@/features/customer/pages/HomePage.tsx";
@@ -105,6 +106,7 @@ function App() {
         <Routes path={path} />
       )}
       <Toaster />
+      {customer && <ChatNotifier path={path} />}
       <DemoHandoff />
     </ErrorBoundary>
   );

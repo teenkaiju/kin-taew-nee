@@ -15,6 +15,7 @@ import { listedSql } from "../../shared/shop-hold.ts";
 import { chatInsert, extraView, orderCardMeta, type ExtraRow } from "./chat-cards.ts";
 import { getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
 import type { AppEnv, Env, Order } from "../types.ts";
+import { shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
 
 const engage = new Hono<AppEnv>();
 
@@ -22,7 +23,10 @@ const TERMINAL = ["completed", "cancelled", "rejected"];
 /** แชทเก็บไว้ 24 ชม. หลังออเดอร์ปิด แล้ว cron ลบทิ้ง */
 export const CHAT_KEEP_SEC = 24 * 3600;
 const REVIEW_WINDOW_SEC = 7 * 86400;
-
+/** เห็น "กำลังพิมพ์…" ถ้าอีกฝั่งพิมพ์ล่าสุดไม่เกินกี่วินาที */
+const TYPING_SEC = 6;
+/** ตอบอัตโนมัติเมื่อร้านปิด: ไม่เกินชั่วโมงละครั้งต่อออเดอร์ */
+const AUTO_REPLY_GAP_SEC = 3600;
 // ---------- แชท ----------
 engage.get("/orders/:id/messages", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
@@ -47,9 +51,19 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
     const col = role === "shop" ? "chat_seen_shop" : "chat_seen_customer";
     await c.env.DB.prepare(`UPDATE orders SET ${col} = ? WHERE id = ?`).bind(now(), order.id).run();
   }
+  const peerSeen = role === "shop" ? order.chat_seen_customer : order.chat_seen_shop;
+  const peerTyping = role === "shop" ? order.typing_customer_at : order.typing_shop_at;
   return c.json({
     me,
     open: role !== "admin" && !TERMINAL.includes(order.status),
+    // อ่านแล้ว: เวลาที่อีกฝั่งเปิดดูแชทล่าสุด · กำลังพิมพ์: อีกฝั่งพิมพ์ใน 6 วินาทีที่ผ่านมา
+    peer_seen_at: peerSeen ?? 0,
+    peer_typing: !!peerTyping && now() - peerTyping <= TYPING_SEC,
+    muted: !!(role === "shop" ? order.chat_mute_shop : order.chat_mute_customer),
+    events: expired ? [] : statusEvents(order),
+    // ร้าน: ข้อความด่วนที่ตั้งเอง
+    quick: role === "shop" ? shopQuickReplies(shop.chat_quick_replies) : null,
+    deletes_at: TERMINAL.includes(order.status) ? order.updated_at + CHAT_KEEP_SEC : null,
     closes_note: TERMINAL.includes(order.status) ? "ออเดอร์ปิดแล้ว แชทนี้จะถูกลบภายใน 24 ชม." : null,
     // blocked: ลูกค้าบล็อกร้านนี้ (ฝั่งลูกค้าเห็นปุ่มยกเลิกบล็อก · ฝั่งร้านส่งข้อความไม่ได้)
     blocked,
@@ -112,28 +126,74 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
     kind === "text"
       ? c.env.DB.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, order.id, sender, body, t)
       : chatInsert(c.env, order.id, sender, kind, body, meta, t, id),
-    c.env.DB.prepare(`UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ? WHERE id = ?`).bind(t, order.id),
+    c.env.DB.prepare(
+      `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?, ${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0 WHERE id = ?`
+    ).bind(t, order.id),
   ]);
   const preview = body.length > 80 ? `${body.slice(0, 80)}…` : body;
   c.executionCtx.waitUntil(notifyChat(c.env, order, shop, sender, [preview, preview]));
+  // ร้านปิดอยู่และตั้งข้อความตอบอัตโนมัติไว้: ตอบลูกค้าให้ (ไม่เกินชั่วโมงละครั้งต่อออเดอร์)
+  const auto = shop.chat_auto_reply?.trim();
+  if (sender === "customer" && auto && !isShopOpen(shop, t) && t - (order.chat_auto_at ?? 0) >= AUTO_REPLY_GAP_SEC) {
+    await c.env.DB.batch([
+      chatInsert(c.env, order.id, "shop", "text", auto, { auto: true }, t + 1),
+      c.env.DB.prepare("UPDATE orders SET chat_auto_at = ? WHERE id = ?").bind(t, order.id),
+    ]);
+  }
   return c.json({ id, created_at: t });
+});
+
+/** กำลังพิมพ์ (แอปส่งไม่เกินทุก 3 วินาทีขณะพิมพ์) · ไม่เขียนซ้ำถ้าเพิ่งบันทึกไป */
+engage.post("/orders/:id/typing", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
+  if (!found || found.role === "admin") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { order, role } = found;
+  if (TERMINAL.includes(order.status)) return c.json({ ok: true });
+  const col = role === "shop" ? "typing_shop_at" : "typing_customer_at";
+  const t = now();
+  await c.env.DB.prepare(`UPDATE orders SET ${col} = ? WHERE id = ? AND ${col} < ?`)
+    .bind(t, order.id, t - 2)
+    .run();
+  return c.json({ ok: true });
+});
+
+/** ปิด/เปิดเสียงแจ้งเตือนแชทนี้ (ยังเห็นในกล่องแจ้งเตือน แต่ไม่ส่ง Push) · ร้าน = ทั้งทีม */
+engage.post("/orders/:id/chat/mute", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
+  if (!found || found.role === "admin") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const b = await c.req.json<{ muted?: unknown }>().catch(() => ({}) as { muted?: unknown });
+  const muted = b.muted === true ? 1 : 0;
+  const col = found.role === "shop" ? "chat_mute_shop" : "chat_mute_customer";
+  await c.env.DB.prepare(`UPDATE orders SET ${col} = ? WHERE id = ?`).bind(muted, found.order.id).run();
+  return c.json({ ok: true, muted: !!muted });
 });
 
 /** แจ้งอีกฝั่งว่ามีข้อความใหม่ในแชท */
 function notifyChat(env: Env, order: Order, shop: { id: string; owner_id: string; name: string }, sender: "customer" | "shop", body: [string, string]) {
+  // ปิดเสียงแชทนี้ไว้: ยังเก็บในกล่องแจ้งเตือน แต่ไม่ส่ง Push
   return sender === "shop"
-    ? notify(env, order.customer_id, {
-        kind: "chat",
-        title: [`ข้อความจาก ${shop.name}`, `Message from ${shop.name}`],
-        body,
-        url: `/o/${order.id}?chat=1`,
-      })
-    : notifyShopTeam(env, shop, {
-        kind: "chat",
-        title: [`ลูกค้า #${order.code} ส่งข้อความ`, `Customer #${order.code} sent a message`],
-        body,
-        url: `/shop?chat=${order.id}`,
-      });
+    ? notify(
+        env,
+        order.customer_id,
+        {
+          kind: "chat",
+          title: [`ข้อความจาก ${shop.name}`, `Message from ${shop.name}`],
+          body,
+          url: `/o/${order.id}?chat=1`,
+        },
+        { push: !order.chat_mute_customer }
+      )
+    : notifyShopTeam(
+        env,
+        shop,
+        {
+          kind: "chat",
+          title: [`ลูกค้า #${order.code} ส่งข้อความ`, `Customer #${order.code} sent a message`],
+          body,
+          url: `/shop?chat=${order.id}`,
+        },
+        { push: !order.chat_mute_shop }
+      );
 }
 
 // ---------- รูปในแชท ----------
@@ -164,7 +224,9 @@ engage.post("/orders/:id/messages/photo", requireUser, rateLimit("chat_photo", 1
   await putSlip(c.env, `chat/${order.id}/${id}.${EXT[up.type]}`, up.buf, up.type);
   await c.env.DB.batch([
     chatInsert(c.env, order.id, sender, "image", "ส่งรูป", { photo: `${id}.${EXT[up.type]}` }, t, id),
-    c.env.DB.prepare(`UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ? WHERE id = ?`).bind(t, order.id),
+    c.env.DB.prepare(
+      `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?, ${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0 WHERE id = ?`
+    ).bind(t, order.id),
   ]);
   c.executionCtx.waitUntil(notifyChat(c.env, order, shop, sender, ["ส่งรูป", "Sent a photo"]));
   return c.json({ id, created_at: t });

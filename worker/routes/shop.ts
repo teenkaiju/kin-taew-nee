@@ -19,6 +19,7 @@ import { currentSlot, isShopOpen, parseHours, slotCloseAt } from "../../shared/h
 import { notify, statusNote } from "../services/notify.ts";
 import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
 import { shortName } from "./engage.ts";
+import { QUICK_MAX, SHOP_QUICK_DEFAULT, shopQuickReplies } from "../lib/chat-extras.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
 import { QUEUE_LAST, bumpQueue, notifyNearQueue } from "../services/queue.ts";
 import { COUNTED_USE, type DiscountCode } from "../services/discounts.ts";
@@ -118,6 +119,35 @@ shop.post("/", async (c) => {
       })
     );
   return c.json({ id });
+});
+
+// ตั้งค่าแชท: ข้อความด่วน (สูงสุด 8) + ตอบอัตโนมัติเมื่อร้านปิด · เจ้าของร้านเท่านั้น
+shop.get("/chat-settings", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  return c.json({ quick: shopQuickReplies(s.chat_quick_replies), auto_reply: s.chat_auto_reply ?? null, defaults: SHOP_QUICK_DEFAULT, max: QUICK_MAX });
+});
+
+shop.put("/chat-settings", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const b = await c.req.json<{ quick?: unknown; auto_reply?: unknown }>().catch(() => ({}) as Record<string, unknown>);
+  const quick = Array.isArray(b.quick)
+    ? [
+        ...new Set(
+          b.quick
+            .filter((x): x is string => typeof x === "string")
+            .map((x) => x.trim().slice(0, 60))
+            .filter(Boolean)
+        ),
+      ].slice(0, QUICK_MAX)
+    : [];
+  if (!quick.length) return c.json({ error: "ใส่ข้อความด่วนอย่างน้อย 1 ข้อความ" }, 400);
+  const auto = typeof b.auto_reply === "string" ? b.auto_reply.trim().slice(0, 200) : "";
+  await c.env.DB.prepare("UPDATE shops SET chat_quick_replies = ?, chat_auto_reply = ? WHERE id = ?")
+    .bind(JSON.stringify(quick), auto || null, s.id)
+    .run();
+  return c.json({ ok: true, quick, auto_reply: auto || null });
 });
 
 // แก้ข้อมูลร้าน / เปิดปิด / วิธีรับ / ค่าส่ง

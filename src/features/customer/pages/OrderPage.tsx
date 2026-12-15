@@ -721,10 +721,14 @@ function ReviewBlock({ orderId }: { orderId: string }) {
   useEffect(() => {
     load();
   }, [load]);
+  // มาจากปุ่ม "รีวิวร้าน" ในแชทที่ปิดแล้ว: เลื่อนมาที่กล่องรีวิว
+  useEffect(() => {
+    if (state && location.hash === "#review") document.getElementById("review")?.scrollIntoView({ block: "center" });
+  }, [state]);
   if (!state || (!state.review && !state.can_review)) return null;
   if (state.review)
     return (
-      <div className="line-card stack" style={{ gap: 4 }}>
+      <div id="review" className="line-card stack" style={{ gap: 4 }}>
         <span className="small muted">{t("รีวิวของคุณ")}</span>
         <Stars value={state.review.rating} size={18} />
         {state.review.body && <span>{state.review.body}</span>}
@@ -748,7 +752,7 @@ function ReviewBlock({ orderId }: { orderId: string }) {
     }
   }
   return (
-    <div className="line-card stack review-card">
+    <div id="review" className="line-card stack review-card">
       <strong style={{ fontSize: 15 }}>{t("อาหารเป็นยังไงบ้าง?")}</strong>
       <StarPicker value={rating} onChange={setRating} />
       <textarea className="input" rows={2} maxLength={300} placeholder={t("เล่าให้ร้านฟังสั้น ๆ (ไม่บังคับ)")} value={body} onChange={(e) => setBody(e.target.value)} />

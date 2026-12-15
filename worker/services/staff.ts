@@ -125,9 +125,9 @@ export function releaseDeliveries(env: Env, shopId: string, userId: string) {
 }
 
 /** แจ้งเตือนทีมร้าน: เจ้าของ + พนักงานหน้าร้าน/ครัว (ออเดอร์ใหม่ แชทลูกค้า) */
-export async function notifyShopTeam(env: Env, shop: { id: string; owner_id: string }, note: Note) {
+export async function notifyShopTeam(env: Env, shop: { id: string; owner_id: string }, note: Note, opts: { push?: boolean } = {}) {
   const { results } = await env.DB.prepare("SELECT user_id FROM shop_staff WHERE shop_id = ? AND role = 'front' AND removed_at IS NULL")
     .bind(shop.id)
     .all<{ user_id: string }>();
-  await Promise.all([shop.owner_id, ...results.map((r) => r.user_id)].map((id) => notify(env, id, note)));
+  await Promise.all([shop.owner_id, ...results.map((r) => r.user_id)].map((id) => notify(env, id, note, opts)));
 }

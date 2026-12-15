@@ -1,6 +1,6 @@
 /**
  * ห้องแชทเต็มจอของลูกค้า (/chat/:orderId) ตามแคนวาส "ระบบแชท"
- * หัว: ย้อนกลับ · ชื่อร้าน · ⋯ (ดูออเดอร์ · รายงานข้อความ · บล็อก/เลิกบล็อกร้าน) — เนื้อหาห้องใช้ ChatPanel ร่วมกับฝั่งร้าน
+ * หัว: ย้อนกลับ · ชื่อร้าน · ⋯ (ดูออเดอร์ · ปิดเสียงแจ้งเตือน · รายงานข้อความ · บล็อก/เลิกบล็อกร้าน) — เนื้อหาห้องใช้ ChatPanel ร่วมกับฝั่งร้าน
  */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
@@ -36,6 +36,22 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
     setErr(null);
   };
 
+  /** ปิด/เปิดเสียงแจ้งเตือนแชทนี้ (ยังเห็นในกล่องแจ้งเตือน แต่ไม่เด้ง) */
+  async function mute(muted: boolean) {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`/orders/${orderId}/chat/mute`, { method: "POST", json: { muted } });
+      setInfo((i) => (i ? { ...i, muted } : i));
+      close();
+      toast(muted ? t("ปิดเสียงแจ้งเตือนแชทนี้แล้ว") : t("เปิดเสียงแจ้งเตือนแชทนี้แล้ว"));
+    } catch (e: any) {
+      setErr(t(e.message));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function run(fn: () => Promise<unknown>, done: string) {
     setBusy(true);
     setErr(null);
@@ -64,7 +80,10 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
         </span>
         <div className="kc-head-txt">
           <h1>{shop?.name ?? t("แชท")}</h1>
-          <span>{info?.order ? t("ออเดอร์ #{code}", { code: info.order.code }) : " "}</span>
+          <span>
+            {info?.order ? t("ออเดอร์ #{code}", { code: info.order.code }) : " "}
+            {info?.muted ? ` · ${t("ปิดเสียงอยู่")}` : ""}
+          </span>
         </div>
         <button type="button" className="kc-icon-btn" onClick={() => setMenu("menu")} aria-label={t("ตัวเลือกแชท")} aria-haspopup="dialog">
           {kcIcon("more", 24)}
@@ -87,6 +106,15 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
                   {kcIcon("receipt")}
                   <span>{info?.order ? t("ดูออเดอร์ #{code}", { code: info.order.code }) : t("ดูออเดอร์")}</span>
                 </Link>
+                {info?.open && (
+                  <button type="button" className="kc-menu-row" disabled={busy} onClick={() => mute(!info.muted)}>
+                    {kcIcon(info.muted ? "bell" : "bellOff")}
+                    <span>
+                      {info.muted ? t("เปิดเสียงแจ้งเตือนแชทนี้") : t("ปิดเสียงแจ้งเตือนแชทนี้")}
+                      <small>{info.muted ? t("ข้อความใหม่จะเด้งแจ้งเตือนอีกครั้ง") : t("ยังเห็นข้อความใหม่ในกล่องแจ้งเตือน แต่ไม่เด้ง")}</small>
+                    </span>
+                  </button>
+                )}
                 <button type="button" className="kc-menu-row" onClick={() => setMenu("report")}>
                   {kcIcon("flag")}
                   <span>

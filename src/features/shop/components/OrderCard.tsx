@@ -43,7 +43,7 @@ export type ShopOrder = {
   items: { menu_item_id?: string; name: string; qty: number; options_text?: string | null; note?: string | null }[];
 };
 
-const NEXT_LABEL: Record<string, Record<string, string>> = translated({
+export const NEXT_LABEL: Record<string, Record<string, string>> = translated({
   pickup: { preparing: "ทำเสร็จ · เรียกลูกค้า", ready: "ลูกค้ารับแล้ว" },
   delivery: { preparing: "ทำเสร็จ · ออกไปส่ง", delivering: "ส่งถึงแล้ว", delivered: "ปิดออเดอร์" },
   dinein: { preparing: "ทำเสร็จ · เสิร์ฟแล้ว", served: "ปิดออเดอร์" },

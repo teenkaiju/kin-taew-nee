@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, STATUS_TH, timeTH } from "@/lib/api.ts";
+import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
-import { ChatPanel, statusTone } from "@/components/ChatPanel.tsx";
+import { ChatPanel, kcIcon, statusTone, type ChatResp } from "@/components/ChatPanel.tsx";
 import { usePolling } from "@/lib/polling.ts";
 import { useNarrow } from "@/lib/use-narrow.ts";
-import type { ShopOrder } from "@/features/shop/components/OrderCard.tsx";
+import { NEXT_LABEL, useNow, type ShopOrder } from "@/features/shop/components/OrderCard.tsx";
+import { ChatSettings } from "@/features/shop/components/ChatSettings.tsx";
+import { Link } from "@/app/router.tsx";
+import { haptic } from "@/lib/haptics.ts";
 import { t } from "@/lib/i18n.ts";
 import { GrantBox, useSupport } from "./SupportPage.tsx";
 import { SupportThread } from "@/components/SupportThread.tsx";
@@ -12,6 +15,71 @@ import { BackIcon } from "@/features/shop/icons.tsx";
 
 type Peek = { unread: number; last: { body: string; created_at: number } | null };
 const SUPPORT = "support";
+const SETTINGS = "settings";
+/** ลูกค้าทักแล้วรอเกินกี่วินาที ขึ้นป้ายแดง "รอตอบ X นาที" */
+const WAIT_ALERT_SEC = 3 * 60;
+/** ลูกค้าส่งข้อความล่าสุด (หรือยังไม่อ่าน) = ต้องตอบ */
+const needsReply = (o: ShopOrder) => o.chat_unread > 0 || (!!o.chat_last && !o.chat_last.mine);
+
+/** ช่องขวาสุดบนคอม: รายละเอียดออเดอร์ของห้องที่เปิด */
+function OrderPane({ o, next, busy, onAdvance }: { o: ShopOrder; next?: string; busy: boolean; onAdvance: () => void }) {
+  return (
+    <aside className="shop-chat-order" aria-label={t("ออเดอร์ #{0}", { 0: o.code })}>
+      <h2>
+        {t("ออเดอร์ #{0}", { 0: o.code })}
+        <span className={`kc-pill ${statusTone(o.status)}`}>{STATUS_TH[o.status] ?? o.status}</span>
+      </h2>
+      <dl>
+        <dt>{t("ลูกค้า")}</dt>
+        <dd>{o.customer_name}</dd>
+        <dt>{t("วิธีรับ")}</dt>
+        <dd>
+          {METHOD_TH[o.method] ?? o.method}
+          {o.pickup_at ? ` · ${t("นัด {0}", { 0: timeTH(o.pickup_at) })}` : ""}
+          {o.table_label ? ` · ${t("โต๊ะ {0}", { 0: o.table_label })}` : ""}
+        </dd>
+        <dt>{t("จ่าย")}</dt>
+        <dd>
+          {o.pay_method === "payshop" ? t("จ่ายที่ร้าน") : o.paid_at ? t("พร้อมเพย์ · ร้านยืนยันแล้ว") : o.has_slip ? t("พร้อมเพย์ · รอตรวจสลิป") : t("พร้อมเพย์ · ยังไม่จ่าย")}
+        </dd>
+        {o.pickup_code && (
+          <>
+            <dt>{t("รหัสรับ")}</dt>
+            <dd>
+              <strong>{o.pickup_code}</strong>
+            </dd>
+          </>
+        )}
+        {o.delivery_note && (
+          <>
+            <dt>{t("จุดส่ง")}</dt>
+            <dd>{o.delivery_note}</dd>
+          </>
+        )}
+      </dl>
+      <ul>
+        {o.items.map((i, n) => (
+          <li key={n}>
+            {i.qty} × {i.name}
+            {(i.options_text || i.note) && <small>{[i.options_text, i.note].filter(Boolean).join(" · ")}</small>}
+          </li>
+        ))}
+      </ul>
+      <span className="sum">
+        <span>{t("รวม")}</span>
+        <span>{baht(o.total)}</span>
+      </span>
+      {next && (
+        <button type="button" className="kc-btn primary" disabled={busy} onClick={onAdvance}>
+          {next}
+        </button>
+      )}
+      <Link href="/shop" className="kc-btn">
+        {t("เปิดหน้าออเดอร์")}
+      </Link>
+    </aside>
+  );
+}
 
 /** แชทกับทีมงาน (เปิดเมื่อเลือกแถวซัพพอร์ต) — หัวห้องอยู่ใน SupportThread */
 function SupportPane({ onSeen }: { onSeen: () => void }) {
@@ -46,9 +114,12 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
   const [orders, setOrders] = useState<ShopOrder[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const [tab, setTab] = useState<"all" | "customer" | "support">("all");
+  const [tab, setTab] = useState<"reply" | "all" | "support">("all");
   const [peek, setPeek] = useState<Peek | null>(null);
+  const [room, setRoom] = useState<ChatResp | null>(null);
+  const [busy, setBusy] = useState(false);
   const narrow = useNarrow();
+  const nowS = useNow(30_000);
 
   const load = useCallback(async () => {
     try {
@@ -71,17 +142,50 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
   const cur = list.find((o) => o.id === open);
   const markSeen = useCallback((id: string) => setOrders((l) => l?.map((o) => (o.id === id ? { ...o, chat_unread: 0 } : o)) ?? l), []);
   const supportSeen = useCallback(() => setPeek((p) => (p ? { ...p, unread: 0 } : p)), []);
-  const customerUnread = list.reduce((n, o) => n + (o.chat_unread > 0 ? 1 : 0), 0);
-  const shownOrders = tab === "support" ? [] : list;
-  const TABS: [typeof tab, string, number][] = owner
-    ? [
-        ["all", t("ทั้งหมด"), 0],
-        ["customer", t("ลูกค้า"), customerUnread],
-        ["support", t("ทีมงาน"), peek?.unread ?? 0],
-      ]
-    : [];
+  const replyCount = list.filter(needsReply).length;
+  const shownOrders = tab === "support" ? [] : tab === "reply" ? list.filter(needsReply) : list;
+  const TABS: [typeof tab, string, number][] = [
+    ["reply", t("ต้องตอบ"), replyCount],
+    ["all", t("ทั้งหมด"), 0],
+    ...(owner ? [["support", t("ทีมงาน"), peek?.unread ?? 0] as [typeof tab, string, number]] : []),
+  ];
+  const onRoom = useCallback((r: ChatResp) => setRoom(r), []);
+  useEffect(() => setRoom(null), [open]);
+  const next = cur ? NEXT_LABEL[cur.method]?.[cur.status] : undefined;
 
-  const row = (key: string, avatar: React.ReactNode, title: string, time: string, preview: string, unread: number, tint = false, status?: string) => (
+  /** ปุ่มสถานะในห้องแชท: ไปขั้นต่อไป (เหมือนปุ่มบนการ์ดออเดอร์) */
+  async function advance(o: ShopOrder) {
+    setBusy(true);
+    try {
+      await api(`/shop/orders/${o.id}/advance`, { method: "POST" });
+      haptic("success");
+      await load();
+    } catch (e: any) {
+      setError(t(e.message));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function mute(o: ShopOrder, muted: boolean) {
+    try {
+      await api(`/orders/${o.id}/chat/mute`, { method: "POST", json: { muted } });
+      setRoom((r) => (r ? { ...r, muted } : r));
+    } catch (e: any) {
+      setError(t(e.message));
+    }
+  }
+
+  const row = (
+    key: string,
+    avatar: React.ReactNode,
+    title: string,
+    time: string,
+    preview: string,
+    unread: number,
+    tint = false,
+    status?: string,
+    waitMin = 0
+  ) => (
     <li key={key}>
       <button
         className={`shop-chat-row${open === key ? " on" : ""}`}
@@ -98,6 +202,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
           {status && (
             <span className="st">
               <span className={`kc-pill ${statusTone(status)}`}>{STATUS_TH[status] ?? status}</span>
+              {waitMin > 0 && <span className="wait">{t("รอตอบ {0} นาที", { 0: waitMin })}</span>}
             </span>
           )}
         </span>
@@ -111,7 +216,9 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
     </li>
   );
   const pane =
-    open === SUPPORT ? (
+    open === SETTINGS && owner ? (
+      <ChatSettings onClose={() => setOpen(null)} />
+    ) : open === SUPPORT ? (
       <SupportPane onSeen={supportSeen} />
     ) : cur ? (
       <>
@@ -119,14 +226,33 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
           <span className="av" aria-hidden="true">
             {(cur.customer_name || "#").slice(0, 1)}
           </span>
-          <span className="stack" style={{ gap: 0, minWidth: 0 }}>
+          <span className="stack grow" style={{ gap: 0 }}>
             <strong>
               #{cur.code} · {cur.customer_name}
             </strong>
-            <span className="small muted">{t("ลูกค้า · สั่ง {0}", { 0: timeTH(cur.created_at) })}</span>
+            <span className="small muted">
+              {t("ลูกค้า · สั่ง {0}", { 0: timeTH(cur.created_at) })} · {METHOD_TH[cur.method] ?? cur.method}
+            </span>
           </span>
+          {next && narrow && (
+            <button type="button" className="kc-btn primary" disabled={busy} onClick={() => advance(cur)}>
+              {next}
+            </button>
+          )}
+          {room && room.open && (
+            <button
+              type="button"
+              className="kc-icon-btn"
+              aria-pressed={!!room.muted}
+              aria-label={room.muted ? t("เปิดเสียงแจ้งเตือนแชทนี้") : t("ปิดเสียงแจ้งเตือนแชทนี้")}
+              title={room.muted ? t("เปิดเสียงแจ้งเตือนแชทนี้") : t("ปิดเสียงแจ้งเตือนแชทนี้")}
+              onClick={() => mute(cur, !room.muted)}
+            >
+              {kcIcon(room.muted ? "bellOff" : "bell", 20)}
+            </button>
+          )}
         </div>
-        <ChatPanel key={cur.id} orderId={cur.id} peerName={cur.customer_name} onSeen={() => markSeen(cur.id)} />
+        <ChatPanel key={cur.id} orderId={cur.id} peerName={cur.customer_name} onSeen={() => markSeen(cur.id)} onData={onRoom} />
       </>
     ) : null;
 
@@ -144,25 +270,32 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
 
   return (
     <div className="stack shop-chat" style={{ gap: 12 }}>
-      <h1 style={{ fontSize: 26 }}>{t("แชท")}</h1>
+      <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
+        <h1 style={{ fontSize: 26 }}>{t("แชท")}</h1>
+        {owner && (
+          <button type="button" className="kc-btn sm" onClick={() => setOpen(SETTINGS)} aria-current={open === SETTINGS ? "true" : undefined}>
+            {t("ตั้งค่าข้อความด่วน")}
+          </button>
+        )}
+      </div>
       <ErrorBox message={error} />
       {!orders ? (
         <Loading />
       ) : (
-        <div className="shop-chat-box">
+        <div className={`shop-chat-box${cur && !narrow ? " three" : ""}`}>
           <div className="shop-chat-side">
             {TABS.length > 0 && (
               <div className="seg-tabs shop-seg" role="tablist" aria-label={t("ประเภทแชท")}>
                 {TABS.map(([k, label, n]) => (
                   <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
                     {label}
-                    {n > 0 ? ` ${n}` : ""}
+                    {n > 0 ? (k === "reply" ? ` · ${n}` : ` ${n}`) : ""}
                   </button>
                 ))}
               </div>
             )}
             <ul className="shop-chat-rows" aria-label={t("รายการแชท")}>
-              {owner && tab !== "customer" && (
+              {owner && tab !== "reply" && (
                 <>
                   <li className="sec">{t("ทีมกินแถวนี้")}</li>
                   {row(
@@ -179,7 +312,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
               {tab !== "support" && (
                 <>
                   <li className="sec">{t("ลูกค้า · ตามออเดอร์")}</li>
-                  {shownOrders.length === 0 && <li className="empty-row">{t("ยังไม่มีออเดอร์ที่คุยได้ตอนนี้")}</li>}
+                  {shownOrders.length === 0 && <li className="empty-row">{tab === "reply" ? t("ตอบลูกค้าครบแล้ว") : t("ยังไม่มีออเดอร์ที่คุยได้ตอนนี้")}</li>}
                   {shownOrders.map((o) =>
                     row(
                       o.id,
@@ -189,7 +322,8 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
                       o.chat_last ? `${o.chat_last.mine ? t("คุณ: ") : ""}${o.chat_last.body}` : t("ยังไม่มีข้อความ"),
                       o.chat_unread,
                       false,
-                      o.status
+                      o.status,
+                      o.chat_last && !o.chat_last.mine && nowS - o.chat_last.at >= WAIT_ALERT_SEC ? Math.floor((nowS - o.chat_last.at) / 60) : 0
                     )
                   )}
                 </>
@@ -198,6 +332,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
             </ul>
           </div>
           {!narrow && <div className="shop-chat-room">{pane ?? <div className="empty">{t("เลือกแชททางซ้ายเพื่อเปิดอ่าน")}</div>}</div>}
+          {!narrow && cur && <OrderPane o={cur} next={next} busy={busy} onAdvance={() => advance(cur)} />}
         </div>
       )}
     </div>
