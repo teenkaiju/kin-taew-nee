@@ -219,6 +219,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 **แจ้งปัญหาออเดอร์** (ส่งถึงร้านในแชท · ร้านไม่ตอบ 24 ชม. → ทีมงาน)
 - `POST /orders/:id/problem {category, body}` → `{id}` · category: `missing` `wrong` `food` `not_confirmed` `no_refund` `other` (other ต้องมี body) · แนบรูปต่อด้วย `POST /orders/:id/messages/photo` เดิม (ไม่เกิน 4 รูป)
 - แชทได้การ์ด `kind: "problem"` meta `{problem_id, category}`
+- ออเดอร์จบแล้ว (completed/cancelled/rejected) แต่มีเรื่องที่ยังไม่ปิด → แชทเปิดคุยและส่งรูปได้ (`open: true`) · ปิดเรื่องแล้วแชทเก็บต่อ 24 ชม. นับจากเวลาปิดเรื่อง
 - `GET /orders/:id/problem` → `{ problem: {id,category,category_text,body,status:"open"|"escalated"|"following"|"closed",created_at,shop_replied_at,escalated_at,closed_at} | null }`
 - `GET /account/problems` → `{ problems: [...] }`
 

@@ -20,6 +20,24 @@ type Row = {
   reminded: number;
 };
 
+/**
+ * แชทของออเดอร์ที่ปิดแล้วยังเปิดอยู่ระหว่างมีเรื่องแจ้งปัญหา (ยังไม่ปิดเรื่อง หรือปิดไม่เกิน 24 ชม.)
+ * ใช้ใน SQL ของ cleanup ว่า "ยังห้ามลบแชท" · ใส่ชื่อคอลัมน์ id ของออเดอร์ และเวลาตัด (t − 24 ชม.)
+ */
+export function problemKeepsChatSql(orderIdCol: string) {
+  return `EXISTS (SELECT 1 FROM order_problems pk WHERE pk.order_id = ${orderIdCol} AND (pk.status <> 'closed' OR pk.closed_at >= ?))`;
+}
+
+/** มีเรื่องแจ้งปัญหาที่ยังไม่ปิดของออเดอร์นี้ไหม · ปิดเรื่องแล้วคืนเวลาปิดล่าสุด (แชทนับ 24 ชม. จากเวลานั้น) */
+export async function problemChatState(env: Env, orderId: string): Promise<{ open: boolean; closed_at: number | null }> {
+  const r = await env.DB.prepare(
+    "SELECT SUM(CASE WHEN status <> 'closed' THEN 1 ELSE 0 END) AS open_n, MAX(closed_at) AS closed_at FROM order_problems WHERE order_id = ?"
+  )
+    .bind(orderId)
+    .first<{ open_n: number | null; closed_at: number | null }>();
+  return { open: (r?.open_n ?? 0) > 0, closed_at: r?.closed_at ?? null };
+}
+
 /** ร้านตอบในแชทออเดอร์ → นับว่าร้านตอบเรื่องที่ยังเปิดอยู่แล้ว (ไม่ส่งต่อทีมงาน) */
 export function markShopReplied(env: Env, orderId: string, t = now()) {
   return env.DB.prepare("UPDATE order_problems SET shop_replied_at = ? WHERE order_id = ? AND status = 'open' AND shop_replied_at IS NULL").bind(t, orderId);
