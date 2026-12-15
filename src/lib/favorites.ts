@@ -1,6 +1,7 @@
 /** ร้านโปรดของลูกค้า (ต้องล็อกอิน) — โหลดครั้งเดียวต่อหน้า แล้วสลับแบบเห็นผลทันที */
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
+import { apiOnce } from "@/lib/prefetch.ts";
 import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 
@@ -15,7 +16,7 @@ export function useFavorites(): { ids: Set<string>; toggle: (shopId: string) => 
       return;
     }
     let alive = true;
-    api<{ shop_ids: string[] }>("/favorites")
+    apiOnce<{ shop_ids: string[] }>("/favorites")
       .then((r) => alive && setIds(new Set(r.shop_ids)))
       .catch(() => {});
     return () => {

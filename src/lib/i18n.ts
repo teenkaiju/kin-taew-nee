@@ -4,9 +4,23 @@
  * - คำแปลอังกฤษอยู่ใน src/locales/en.ts (ไม่มีคำแปล = แสดงภาษาไทย)
  * - ค่าแทรก: t("ออเดอร์ #{code}", { code }) — ใส่ {ชื่อ} ทั้งในไทยและอังกฤษ
  * - ข้อความ error จากเซิร์ฟเวอร์ (ภาษาไทย) ก็แปลผ่าน t() ได้ ถ้ามีใน en.ts
+ * - en.ts โหลดแยกเฉพาะคนที่ใช้ภาษาอังกฤษ (ไฟล์ราว 45 KB gzip ไม่ต้องโหลดให้คนไทยทุกคน) · ดู i18nReady()
  */
 import { useEffect, useState } from "react";
-import { EN } from "@/locales/en.ts";
+
+let EN: Record<string, string> | null = null;
+let enLoading: Promise<void> | null = null;
+function loadEN(): Promise<void> {
+  enLoading ??= import("@/locales/en.ts")
+    .then((m) => {
+      EN = m.EN;
+      listeners.forEach((l) => l());
+    })
+    .catch(() => {
+      enLoading = null; // เน็ตสะดุด: ครั้งหน้าลองใหม่ (ระหว่างนี้แสดงภาษาไทย)
+    });
+  return enLoading;
+}
 
 export type Lang = "th" | "en";
 const KEY = "ktn_lang";
@@ -22,6 +36,9 @@ function initial(): Lang {
 
 let lang: Lang = initial();
 syncDocument();
+
+/** รอคำแปลก่อนวาดหน้าแรก (ภาษาไทยไม่ต้องรอ) — main.tsx เรียกก่อน render */
+export const i18nReady = (): Promise<void> => (lang === "en" ? loadEN() : Promise.resolve());
 
 function syncDocument() {
   if (typeof document === "undefined") return;
@@ -43,6 +60,7 @@ export function setLang(next: Lang) {
   } catch {}
   syncDocument();
   listeners.forEach((l) => l());
+  if (next === "en" && !EN) void loadEN();
 }
 
 /** ใช้ในคอมโพเนนต์ระดับบนสุด เพื่อวาดใหม่ทั้งแอปเมื่อเปลี่ยนภาษา */
@@ -63,7 +81,7 @@ const fill = (s: string, vars?: Vars) => (vars ? s.replace(/\{(\w+)\}/g, (m, k) 
 const singular = (s: string) => s.replace(/(^|[^\d.,])1 (item|order|slip|code|ticket)s\b/g, "$11 $2");
 
 export function t(th: string, vars?: Vars): string {
-  if (lang === "en") {
+  if (lang === "en" && EN) {
     const en = EN[th];
     if (en !== undefined) return singular(fill(en, vars));
     if (import.meta.env?.DEV && /[฀-๿]/.test(th)) console.debug("[i18n] missing:", th);

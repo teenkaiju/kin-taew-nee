@@ -7,32 +7,61 @@ import { DemoHandoff } from "@/features/auth/LoginOptions.tsx";
 import { Toaster } from "@/lib/motion.tsx";
 import { SystemBanner } from "@/components/SystemBanner.tsx";
 import { Loading } from "@/components/ui.tsx";
-import LoginPage from "@/features/customer/pages/LoginPage.tsx";
 import HomePage from "@/features/customer/pages/HomePage.tsx";
 import ShopPage from "@/features/customer/pages/ShopPage.tsx";
-import CheckoutPage from "@/features/customer/pages/CheckoutPage.tsx";
-import PromosPage from "@/features/customer/pages/PromosPage.tsx";
-import OrderPage from "@/features/customer/pages/OrderPage.tsx";
-import CancelPage from "@/features/customer/pages/CancelPage.tsx";
-import NotificationsPage from "@/features/customer/pages/NotificationsPage.tsx";
 import ReceiptPage from "@/features/customer/pages/ReceiptPage.tsx";
 import PaymentsPage from "@/features/customer/pages/PaymentsPage.tsx";
 import DeleteAccountPage from "@/features/customer/pages/DeleteAccountPage.tsx";
-import MyOrdersPage from "@/features/customer/pages/MyOrdersPage.tsx";
-import AccountPage from "@/features/customer/pages/AccountPage.tsx";
-import LegalPage from "@/features/customer/pages/LegalPage.tsx";
-import SpinPage from "@/features/customer/pages/SpinPage.tsx";
-import ChatsPage from "@/features/customer/pages/ChatsPage.tsx";
 import { installTapHaptics } from "@/lib/haptics.ts";
-import ContinuePage from "@/features/auth/ContinuePage.tsx";
-import TermsPage from "@/features/auth/TermsPage.tsx";
-import ProfilePage from "@/features/auth/ProfilePage.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBoundary } from "@/components/ErrorBoundary.tsx";
-import { useLang } from "@/lib/i18n.ts";
+import { i18nReady, useLang } from "@/lib/i18n.ts";
 import { registerServiceWorker } from "@/lib/push.ts";
+import { prefetchSignedIn } from "@/lib/prefetch.ts";
 
 registerServiceWorker();
+
+/**
+ * หน้ารองโหลดแยกไฟล์ (หน้าแรก/หน้าร้านโหลดทันที) → เปิดเว็บครั้งแรกดาวน์โหลดน้อยลง
+ * แล้วทยอยโหลดหน้ารองตอนเครื่องว่าง จึงกดไปหน้าอื่นได้ทันทีไม่ต้องรอ
+ */
+const pages = {
+  LoginPage: () => import("@/features/customer/pages/LoginPage.tsx"),
+  CheckoutPage: () => import("@/features/customer/pages/CheckoutPage.tsx"),
+  PromosPage: () => import("@/features/customer/pages/PromosPage.tsx"),
+  OrderPage: () => import("@/features/customer/pages/OrderPage.tsx"),
+  CancelPage: () => import("@/features/customer/pages/CancelPage.tsx"),
+  NotificationsPage: () => import("@/features/customer/pages/NotificationsPage.tsx"),
+  MyOrdersPage: () => import("@/features/customer/pages/MyOrdersPage.tsx"),
+  AccountPage: () => import("@/features/customer/pages/AccountPage.tsx"),
+  LegalPage: () => import("@/features/customer/pages/LegalPage.tsx"),
+  SpinPage: () => import("@/features/customer/pages/SpinPage.tsx"),
+  ChatsPage: () => import("@/features/customer/pages/ChatsPage.tsx"),
+  ContinuePage: () => import("@/features/auth/ContinuePage.tsx"),
+  TermsPage: () => import("@/features/auth/TermsPage.tsx"),
+  ProfilePage: () => import("@/features/auth/ProfilePage.tsx"),
+};
+const LoginPage = lazy(pages.LoginPage);
+const CheckoutPage = lazy(pages.CheckoutPage);
+const PromosPage = lazy(pages.PromosPage);
+const OrderPage = lazy(pages.OrderPage);
+const CancelPage = lazy(pages.CancelPage);
+const NotificationsPage = lazy(pages.NotificationsPage);
+const MyOrdersPage = lazy(pages.MyOrdersPage);
+const AccountPage = lazy(pages.AccountPage);
+const LegalPage = lazy(pages.LegalPage);
+const SpinPage = lazy(pages.SpinPage);
+const ChatsPage = lazy(pages.ChatsPage);
+const ContinuePage = lazy(pages.ContinuePage);
+const TermsPage = lazy(pages.TermsPage);
+const ProfilePage = lazy(pages.ProfilePage);
+
+function preloadPages() {
+  const run = () => Object.values(pages).forEach((load) => void load().catch(() => {}));
+  const idle = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+  if (idle) idle(run, { timeout: 4000 });
+  else setTimeout(run, 2500);
+}
 
 const ShopApp = lazy(() => import("@/features/shop/ShopApp.tsx"));
 const AdminApp = lazy(() => import("@/features/admin/AdminApp.tsx"));
@@ -123,12 +152,19 @@ const away = otherSiteUrl(location.pathname + location.search + location.hash);
 if (away) location.replace(away);
 
 installTapHaptics();
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <SessionProvider>
-      <Suspense fallback={<Loading />}>
-        <App />
-      </Suspense>
-    </SessionProvider>
-  </StrictMode>
+// หน้าแรกของลูกค้าที่เคยล็อกอิน: โหลดร้านโปร/สั่งอีกครั้งพร้อม /me (ไม่ต้องรอกันทีละอัน)
+if (location.pathname === "/" && !away) prefetchSignedIn(["/favorites", "/orders/again"]);
+// ภาษาอังกฤษ: รอไฟล์คำแปล (โหลดแยก) ก่อนวาด ไม่ให้เห็นภาษาไทยแวบหนึ่ง
+i18nReady().then(() =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <SessionProvider>
+        <Suspense fallback={<Loading />}>
+          <App />
+        </Suspense>
+      </SessionProvider>
+    </StrictMode>
+  )
 );
+// หน้าร้านค้า/แอดมินไม่ต้องโหลดหน้ารองของลูกค้า
+if (!location.pathname.startsWith("/shop") && !location.pathname.startsWith("/admin")) addEventListener("load", preloadPages, { once: true });

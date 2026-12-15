@@ -379,46 +379,52 @@ async function shopSlowStats(env: AppEnv["Bindings"], shopId: string) {
 shop.get("/orders", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
-  const { results } = await c.env.DB.prepare(
-    // แยก 2 ส่วนให้ใช้ index ได้ (OR ในก้อนเดียวทำให้ D1 ไล่ออเดอร์ทั้งประวัติร้านทุกครั้งที่เช็ก)
-    `WITH ids AS (${shopOrderIds})
-     SELECT o.*, u.name AS customer_name, u.verify_mode AS customer_flagged, cu.name AS courier_name,
-       (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = o.id AND m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread
-     FROM ids JOIN orders o ON o.id = ids.id JOIN users u ON u.id = o.customer_id LEFT JOIN users cu ON cu.id = o.courier_id
-     ORDER BY o.created_at`
-  )
-    .bind(s.id, now() - 6 * 3600)
-    .all<Order & { customer_name: string; customer_flagged: number; chat_unread: number; courier_name: string | null }>();
-  const ids = results.map((o) => o.id);
-  const items = ids.length
-    ? (
-        await c.env.DB.prepare(
-          `SELECT order_id, menu_item_id, name, qty, options_text, note FROM order_items WHERE order_id IN (${ids.map(() => "?").join(",")})`
-        )
-          .bind(...ids)
-          .all<{ order_id: string; menu_item_id: string; name: string; qty: number; options_text: string | null; note: string | null }>()
-      ).results
-    : [];
   const today = new Date(Date.now() + 7 * 3600 * 1000);
   today.setUTCHours(0, 0, 0, 0);
   const dayStart = today.getTime() / 1000 - 7 * 3600;
-  // ยอดวันนี้: อ่านเฉพาะออเดอร์ 2 วันล่าสุด (จ่ายวันนี้ = สร้างไม่เกินเมื่อวาน เพราะ QR หมดอายุในไม่กี่นาที)
-  const todayRow = await c.env.DB.prepare(
-    `SELECT
-       SUM(CASE WHEN created_at >= ?1 AND status NOT IN ('cancelled','pending_payment','awaiting_slip') THEN 1 ELSE 0 END) AS today,
-       SUM(CASE WHEN paid_at >= ?1 AND status NOT IN ('rejected','cancelled') THEN total ELSE 0 END) AS sales_today
-     FROM orders WHERE shop_id = ?2 AND created_at >= ?3`
-  )
-    .bind(dayStart, s.id, dayStart - 86400)
-    .first<{ today: number; sales_today: number }>();
-  const slow = isStaffOnly(c) ? null : await shopSlowStats(c.env, s.id);
+  // 4 ส่วนไม่ขึ้นต่อกัน → ถามพร้อมกัน (หน้าออเดอร์ร้านเรียกซ้ำตลอด)
+  const [{ results, items }, todayRow, slow, { results: walkins }] = await Promise.all([
+    (async () => {
+      const { results } = await c.env.DB.prepare(
+        // แยก 2 ส่วนให้ใช้ index ได้ (OR ในก้อนเดียวทำให้ D1 ไล่ออเดอร์ทั้งประวัติร้านทุกครั้งที่เช็ก)
+        `WITH ids AS (${shopOrderIds})
+         SELECT o.*, u.name AS customer_name, u.verify_mode AS customer_flagged, cu.name AS courier_name,
+           (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = o.id AND m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread
+         FROM ids JOIN orders o ON o.id = ids.id JOIN users u ON u.id = o.customer_id LEFT JOIN users cu ON cu.id = o.courier_id
+         ORDER BY o.created_at`
+      )
+        .bind(s.id, now() - 6 * 3600)
+        .all<Order & { customer_name: string; customer_flagged: number; chat_unread: number; courier_name: string | null }>();
+      const ids = results.map((o) => o.id);
+      const items = ids.length
+        ? (
+            await c.env.DB.prepare(
+              `SELECT order_id, menu_item_id, name, qty, options_text, note FROM order_items WHERE order_id IN (${ids.map(() => "?").join(",")})`
+            )
+              .bind(...ids)
+              .all<{ order_id: string; menu_item_id: string; name: string; qty: number; options_text: string | null; note: string | null }>()
+          ).results
+        : [];
+      return { results, items };
+    })(),
+    // ยอดวันนี้: อ่านเฉพาะออเดอร์ 2 วันล่าสุด (จ่ายวันนี้ = สร้างไม่เกินเมื่อวาน เพราะ QR หมดอายุในไม่กี่นาที)
+    c.env.DB.prepare(
+      `SELECT
+         SUM(CASE WHEN created_at >= ?1 AND status NOT IN ('cancelled','pending_payment','awaiting_slip') THEN 1 ELSE 0 END) AS today,
+         SUM(CASE WHEN paid_at >= ?1 AND status NOT IN ('rejected','cancelled') THEN total ELSE 0 END) AS sales_today
+       FROM orders WHERE shop_id = ?2 AND created_at >= ?3`
+    )
+      .bind(dayStart, s.id, dayStart - 86400)
+      .first<{ today: number; sales_today: number }>(),
+    isStaffOnly(c) ? null : shopSlowStats(c.env, s.id),
+    c.env.DB.prepare(
+      `SELECT id, queue_no, dine_in, items, total, note, status, created_at, updated_at FROM walkin_tickets
+       WHERE shop_id = ? AND (status IN ('waiting','ready') OR (status = 'done' AND updated_at > ?)) ORDER BY queue_no`
+    )
+      .bind(s.id, now() - 6 * 3600)
+      .all<WalkinRow>(),
+  ]);
   const stats = { today: todayRow?.today ?? 0, sales_today: todayRow?.sales_today ?? 0, month_completed: slow?.month_completed ?? 0 };
-  const { results: walkins } = await c.env.DB.prepare(
-    `SELECT id, queue_no, dine_in, items, total, note, status, created_at, updated_at FROM walkin_tickets
-     WHERE shop_id = ? AND (status IN ('waiting','ready') OR (status = 'done' AND updated_at > ?)) ORDER BY queue_no`
-  )
-    .bind(s.id, now() - 6 * 3600)
-    .all<WalkinRow>();
   return c.json({
     walkins: walkins.map(walkinView),
     orders: results.map((o) => ({
@@ -448,23 +454,28 @@ shop.get("/orders", async (c) => {
 shop.get("/badges", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
-  const r = await c.env.DB.prepare(
-    // แชทถูกลบ 24 ชม. หลังออเดอร์จบ → ดูเฉพาะออเดอร์ที่ยังไม่จบ + จบใน 26 ชม. (ไม่ไล่ทั้งประวัติร้าน)
-    `WITH ids AS (${shopOrderIds})
-     SELECT
-       (SELECT COUNT(*) FROM orders WHERE shop_id = ?1 AND status = 'slip_review') AS new_orders,
-       (SELECT COUNT(*) FROM ids JOIN orders o ON o.id = ids.id JOIN order_messages m ON m.order_id = o.id
-          WHERE m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread`
-  )
-    .bind(s.id, now() - 26 * 3600)
-    .first<{ new_orders: number; chat_unread: number }>();
   const staff = isStaffOnly(c);
+  // 3 อย่างไม่ขึ้นต่อกัน → ถามพร้อมกัน (ร้านเรียกทุก 15 วินาที)
+  const [r, support_unread, refunds_pending] = await Promise.all([
+    c.env.DB.prepare(
+      // แชทถูกลบ 24 ชม. หลังออเดอร์จบ → ดูเฉพาะออเดอร์ที่ยังไม่จบ + จบใน 26 ชม. (ไม่ไล่ทั้งประวัติร้าน)
+      `WITH ids AS (${shopOrderIds})
+       SELECT
+         (SELECT COUNT(*) FROM orders WHERE shop_id = ?1 AND status = 'slip_review') AS new_orders,
+         (SELECT COUNT(*) FROM ids JOIN orders o ON o.id = ids.id JOIN order_messages m ON m.order_id = o.id
+            WHERE m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread`
+    )
+      .bind(s.id, now() - 26 * 3600)
+      .first<{ new_orders: number; chat_unread: number }>(),
+    staff ? 0 : supportUnreadForShop(c.env, s.id),
+    // ตัวเลขบนเมนู "คืนเงินลูกค้า" (ใช้ค่าที่แคชไว้กับหน้าออเดอร์ ไม่เพิ่มคิวรีทุก 15 วินาที)
+    staff ? 0 : shopSlowStats(c.env, s.id).then((x) => x.refunds_pending),
+  ]);
   return c.json({
     new_orders: r?.new_orders ?? 0,
     chat_unread: r?.chat_unread ?? 0,
-    support_unread: staff ? 0 : await supportUnreadForShop(c.env, s.id),
-    // ตัวเลขบนเมนู "คืนเงินลูกค้า" (ใช้ค่าที่แคชไว้กับหน้าออเดอร์ ไม่เพิ่มคิวรีทุก 15 วินาที)
-    refunds_pending: staff ? 0 : (await shopSlowStats(c.env, s.id)).refunds_pending,
+    support_unread,
+    refunds_pending,
   });
 });
 

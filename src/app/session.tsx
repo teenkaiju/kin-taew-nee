@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api } from "@/lib/api.ts";
+import { rememberSignedIn } from "@/lib/prefetch.ts";
 
 export type Me = {
   user: {
@@ -42,7 +43,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // เน็ตสะดุดไม่ถือว่าออกจากระบบ: ลองใหม่ก่อน แล้วค่อยถือว่ายังไม่ล็อกอิน
     for (let i = 0; i < 3; i++) {
       try {
-        setMe(await api<Me>("/me"));
+        const next = await api<Me>("/me");
+        rememberSignedIn(Boolean(next.user));
+        setMe(next);
         return;
       } catch {
         await new Promise((r) => setTimeout(r, 800 * (i + 1)));
