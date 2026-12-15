@@ -44,6 +44,19 @@ const pages = {
   ContinuePage: () => import("@/features/auth/ContinuePage.tsx"),
   TermsPage: () => import("@/features/auth/TermsPage.tsx"),
   ProfilePage: () => import("@/features/auth/ProfilePage.tsx"),
+  AccountSummaryPage: () => import("@/features/customer/pages/AccountSummaryPage.tsx"),
+  AccountHistoryPage: () => import("@/features/customer/pages/AccountHistoryPage.tsx"),
+  AccountFavoritesPage: () => import("@/features/customer/pages/AccountFavoritesPage.tsx"),
+  AccountAddressesPage: () => import("@/features/customer/pages/AccountAddressesPage.tsx"),
+  AccountCodesPage: () => import("@/features/customer/pages/AccountCodesPage.tsx"),
+  AccountReviewsPage: () => import("@/features/customer/pages/AccountReviewsPage.tsx"),
+  AccountDietPage: () => import("@/features/customer/pages/AccountDietPage.tsx"),
+  AccountInvitePage: () => import("@/features/customer/pages/AccountInvitePage.tsx"),
+  AccountSettingsPage: () => import("@/features/customer/pages/AccountSettingsPage.tsx"),
+  AccountNotifyPage: () => import("@/features/customer/pages/AccountNotifyPage.tsx"),
+  AccountLinkedPage: () => import("@/features/customer/pages/AccountLinkedPage.tsx"),
+  AccountBlockedPage: () => import("@/features/customer/pages/AccountBlockedPage.tsx"),
+  ProblemPage: () => import("@/features/customer/pages/ProblemPage.tsx"),
 };
 const LoginPage = lazy(pages.LoginPage);
 const CheckoutPage = lazy(pages.CheckoutPage);
@@ -60,6 +73,19 @@ const ChatRoomPage = lazy(pages.ChatRoomPage);
 const ContinuePage = lazy(pages.ContinuePage);
 const TermsPage = lazy(pages.TermsPage);
 const ProfilePage = lazy(pages.ProfilePage);
+const AccountSummaryPage = lazy(pages.AccountSummaryPage);
+const AccountHistoryPage = lazy(pages.AccountHistoryPage);
+const AccountFavoritesPage = lazy(pages.AccountFavoritesPage);
+const AccountAddressesPage = lazy(pages.AccountAddressesPage);
+const AccountCodesPage = lazy(pages.AccountCodesPage);
+const AccountReviewsPage = lazy(pages.AccountReviewsPage);
+const AccountDietPage = lazy(pages.AccountDietPage);
+const AccountInvitePage = lazy(pages.AccountInvitePage);
+const AccountSettingsPage = lazy(pages.AccountSettingsPage);
+const AccountNotifyPage = lazy(pages.AccountNotifyPage);
+const AccountLinkedPage = lazy(pages.AccountLinkedPage);
+const AccountBlockedPage = lazy(pages.AccountBlockedPage);
+const ProblemPage = lazy(pages.ProblemPage);
 
 function preloadPages() {
   const run = () => Object.values(pages).forEach((load) => void load().catch(() => {}));
@@ -140,6 +166,18 @@ function Routes({ path }: { path: string }) {
   if (path === "/account") return <AccountPage />;
   if (path === "/account/payments") return <PaymentsPage />;
   if (path === "/account/delete") return <DeleteAccountPage />;
+  if (path === "/account/summary") return <AccountSummaryPage />;
+  if (path === "/account/history") return <AccountHistoryPage />;
+  if (path === "/account/favorites") return <AccountFavoritesPage />;
+  if (path === "/account/addresses") return <AccountAddressesPage />;
+  if (path === "/account/codes") return <AccountCodesPage />;
+  if (path === "/account/reviews") return <AccountReviewsPage />;
+  if (path === "/account/diet") return <AccountDietPage />;
+  if (path === "/account/invite") return <AccountInvitePage />;
+  if (path === "/account/settings") return <AccountSettingsPage />;
+  if (path === "/account/notify") return <AccountNotifyPage />;
+  if (path === "/account/linked") return <AccountLinkedPage />;
+  if (path === "/account/blocked") return <AccountBlockedPage />;
   if (path === "/notifications") return <NotificationsPage />;
   if (path === "/chats") return <ChatsPage />;
   if ((m = match("/chat/:id", path))) return <ChatRoomPage orderId={m.id} />;
@@ -148,6 +186,7 @@ function Routes({ path }: { path: string }) {
   if ((m = match("/s/:id/promos", path))) return <PromosPage shopId={m.id} />;
   if ((m = match("/s/:id", path))) return <ShopPage shopId={m.id} />;
   if ((m = match("/o/:id/cancel", path))) return <CancelPage orderId={m.id} />;
+  if ((m = match("/o/:id/problem", path))) return <ProblemPage orderId={m.id} />;
   if ((m = match("/o/:id/receipt", path))) return <ReceiptPage orderId={m.id} />;
   if ((m = match("/o/:id", path))) return <OrderPage orderId={m.id} />;
   if (path === "/shop" || path.startsWith("/shop/")) return <ShopApp path={path} />;
