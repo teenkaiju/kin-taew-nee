@@ -56,6 +56,10 @@ export type User = {
   last_seen_at?: number | null;
   /** Sign in with Apple: sub ของ Apple ที่ผูกกับบัญชีนี้ */
   apple_sub?: string | null;
+  /** รหัสชวนเพื่อน · ข้อมูลการกิน (JSON) · หมวดแจ้งเตือนที่ปิด (JSON) · migration 0039 */
+  invite_code?: string | null;
+  diet_json?: string | null;
+  notify_prefs?: string | null;
 };
 
 /** ช่องทางที่ใช้เข้าสู่ระบบของ session นี้ (session เก่าก่อน migration 0017 เป็น null) */
@@ -205,6 +209,12 @@ export type Order = {
   paid_claimed_at?: number | null;
   /** พนักงานส่งที่ร้านมอบออเดอร์นี้ให้ */
   courier_id?: string | null;
+  /** ส่วนลดที่แพลตฟอร์มออก (โอนคืนร้าน) · โค้ดแพลตฟอร์มที่ใช้ · ผู้ชวน · ข้อมูลการกินที่ลูกค้าส่ง · รอบโอนคืน (migration 0039) */
+  platform_discount?: number;
+  platform_code_id?: string | null;
+  invited_by?: string | null;
+  diet_note?: string | null;
+  payback_id?: string | null;
   created_at: number;
   updated_at: number;
 };

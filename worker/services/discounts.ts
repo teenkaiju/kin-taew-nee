@@ -46,11 +46,11 @@ export async function applyCode(
   userId: string | null,
   subtotal: number,
   t: number
-): Promise<{ code: DiscountCode; amount: number } | { error: string }> {
+): Promise<{ code: DiscountCode; amount: number } | { error: string; notFound?: true }> {
   const norm = normalizeCode(raw);
-  if (!norm) return { error: "ไม่พบโค้ดนี้ในร้านนี้" };
+  if (!norm) return { error: "ไม่พบโค้ดนี้ในร้านนี้", notFound: true };
   const code = await env.DB.prepare("SELECT * FROM discount_codes WHERE shop_id = ? AND code = ?").bind(shopId, norm).first<DiscountCode>();
-  if (!code) return { error: "ไม่พบโค้ดนี้ในร้านนี้" };
+  if (!code) return { error: "ไม่พบโค้ดนี้ในร้านนี้", notFound: true };
   if (code.admin_suspended_at) return { error: "โค้ดนี้ปิดใช้งานแล้ว" };
   const usage = await codeUsage(env, code.id, userId, t);
   const newbie = code.audience === "new" ? await isNewCustomer(env, shopId, userId) : true;

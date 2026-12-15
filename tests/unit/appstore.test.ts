@@ -178,7 +178,7 @@ test("บล็อกร้าน: ร้านหายจากรายกา
   assert.equal((await call("POST", "/api/shops/nope/block", { bearer: u.access })).status, 404);
   assert.equal((await call("POST", `/api/shops/${shop}/block`, { bearer: u.access })).status, 200);
   assert.equal((await call("POST", `/api/shops/${shop}/block`, { bearer: u.access })).status, 200); // ซ้ำได้
-  assert.deepEqual((await call("GET", "/api/blocks", { bearer: u.access })).json, { shop_ids: [shop] });
+  assert.deepEqual((await call("GET", "/api/blocks", { bearer: u.access })).json.shop_ids, [shop]);
 
   const ids = (r: { json: Record<string, any> }) => (r.json.shops as { id: string }[]).map((s) => s.id).sort();
   const anon = await call("GET", "/api/shops");
@@ -207,7 +207,7 @@ test("บล็อกร้าน: ร้านหายจากรายกา
   assert.equal((await call("POST", `/api/orders/${o}/messages`, { bearer: u.access, body: { body: "ขอบคุณ" } })).status, 200);
 
   assert.equal((await call("DELETE", `/api/shops/${shop}/block`, { bearer: u.access })).status, 200);
-  assert.deepEqual((await call("GET", "/api/blocks", { bearer: u.access })).json, { shop_ids: [] });
+  assert.deepEqual((await call("GET", "/api/blocks", { bearer: u.access })).json.shop_ids, []);
   assert.equal((await call("POST", `/api/orders/${o}/messages`, { bearer: owner.access, body: { body: "สวัสดี" } })).status, 200);
   assert.equal((await call("GET", `/api/orders/${o}/messages`, { bearer: u.access })).json.messages.length, 4);
 });

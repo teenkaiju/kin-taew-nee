@@ -1,8 +1,8 @@
 /**
- * สุ่มเปิดการ์ด (แท็บ "วงล้อ", หน้า /spin): สุ่มร้าน หรือสุ่มเมนู จากร้านจริง
- * ตัวกรอง เปิดอยู่ตอนนี้ / งบต่อเมนู / วิธีรับ → แจกการ์ดคว่ำ 3 ใบ (ไม่เห็นชื่อจนกว่าจะเปิด)
- * → แตะการ์ด หรือเขย่ามือถือ → การ์ดพลิก → การ์ดผล (ไปที่ร้าน / สั่งเมนูนี้ / สุ่มใหม่ / ไม่เอาอันนี้)
- * ชื่อบนการ์ดใส่ลงหน้าเว็บตอนเปิดแล้วเท่านั้น · กรองใน shared/spin.ts · ลดการเคลื่อนไหว = ไม่พลิก ไม่สับ แสดงผลทันที
+ * จับฉลาก (แท็บ "จับฉลาก", หน้า /spin): เขย่าปิ่นโต แล้วได้ร้านเดียว
+ * ตัวกรอง เปิดอยู่เท่านั้น / งบ (เมนูถูกสุดของร้านไม่เกินงบ) / วิธีรับ → แตะปิ่นโต, กดปุ่ม หรือเขย่ามือถือ
+ * → ปิ่นโตสั่นสั้น ๆ (ลดการเคลื่อนไหว = ข้าม) → การ์ดร้าน 1 ร้าน (ไปที่ร้าน / เขย่าใหม่ / ไม่เอาร้านนี้วันนี้)
+ * "ไม่เอาร้านนี้วันนี้" เก็บใน localStorage ตามวันที่เวลาไทย ข้ามวันแล้วล้างเอง · กรองใน shared/spin.ts
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
@@ -12,9 +12,11 @@ import { useSession } from "@/app/session.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { EmptyState, reducedMotion } from "@/lib/motion.tsx";
-import { queueText } from "@/lib/queue-text.ts";
-import { SPIN_BUDGETS, SPIN_CARDS, isShake, pickSlots, spinMenus, spinShops, type SpinMethod } from "@shared/spin.ts";
+import { distanceTo, useMyLocation } from "@/lib/location.ts";
+import { waitMinutes } from "@/lib/queue-text.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
+import { isShake, spinShops, type SpinMethod } from "@shared/spin.ts";
+import { bkkYmd } from "@shared/closures.ts";
 
 type Shop = {
   id: string;
@@ -22,6 +24,8 @@ type Shop = {
   image_url: string | null;
   cuisine: string | null;
   description: string;
+  lat: number | null;
+  lng: number | null;
   is_open: boolean;
   methods: { pickup: boolean; delivery: boolean; dinein: boolean };
   prep_minutes: number;
@@ -30,37 +34,59 @@ type Shop = {
   rating: number | null;
 };
 type Menu = { id: string; name: string; price: number; image_url: string | null; shop_id: string; shop_name: string };
-type Mode = "shop" | "menu";
-type Slot = { id: string; label: string };
+type Skipped = { day: string; ids: string[] };
 
+/** งบ (สตางค์) ตามดีไซน์ · 0 = ไม่จำกัด */
+const BUDGETS = [0, 4000, 5000, 8000];
 const METHODS: [SpinMethod, string][] = [
-  ["all", "ทุกวิธีรับ"],
+  ["all", "ทุกแบบ"],
   ["pickup", "รับที่ร้าน"],
   ["delivery", "ร้านส่ง"],
   ["dinein", "กินที่ร้าน"],
 ];
-/** เวลาพลิกการ์ด / สับการ์ด (ms) ตรงกับ CSS .flip-card และ .flip-deck.shuffling */
-const FLIP_MS = 650;
-const SHUFFLE_MS = 550;
+const METHOD_NAMES: Record<Exclude<SpinMethod, "all">, string> = { pickup: "รับที่ร้าน", delivery: "ร้านส่ง", dinein: "กินที่ร้าน" };
+/** เวลาปิ่นโตสั่น (ms) ตรงกับ CSS .spn-pinto.shaking */
+const SHAKE_MS = 700;
+const SKIP_KEY = "ktn_spin_skip";
+
+const today = () => bkkYmd(Math.floor(Date.now() / 1000));
+function loadSkipped(): Skipped {
+  try {
+    const v = JSON.parse(localStorage.getItem(SKIP_KEY) ?? "null") as Skipped | null;
+    if (v && v.day === today() && Array.isArray(v.ids)) return v;
+  } catch {}
+  return { day: today(), ids: [] };
+}
+function saveSkipped(v: Skipped) {
+  try {
+    if (v.ids.length) localStorage.setItem(SKIP_KEY, JSON.stringify(v));
+    else localStorage.removeItem(SKIP_KEY);
+  } catch {}
+}
 
 export default function SpinPage() {
   const { me } = useSession();
   const demo = !!me?.user?.is_demo;
+  const [loc] = useMyLocation();
   const [shops, setShops] = useState<Shop[] | null>(null);
   const [menus, setMenus] = useState<Menu[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<Mode>("shop");
+  const [reload, setReload] = useState(0);
   const [openOnly, setOpenOnly] = useState(true);
   const [budget, setBudget] = useState(0);
   const [method, setMethod] = useState<SpinMethod>("all");
-  const [skip, setSkip] = useState<Set<string>>(() => new Set());
-  const [deal, setDeal] = useState(0);
-  const [flipped, setFlipped] = useState<number | null>(null);
-  const [shuffling, setShuffling] = useState(false);
+  const [skipped, setSkipped] = useState<Skipped>(loadSkipped);
+  const [shaking, setShaking] = useState(false);
   const [winner, setWinner] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
+  const [pool, setPool] = useState(0);
+  const [announce, setAnnounce] = useState("");
   const [motion, setMotion] = useState<"none" | "ask" | "on">("none");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const gotRef = useRef<HTMLHeadingElement>(null);
+  const pintoRef = useRef<HTMLButtonElement>(null);
+  // ย้ายโฟกัสหลังเปลี่ยนหน้าจอ (ไม่ย้ายตอนเปิดหน้าครั้งแรก)
+  const focusNext = useRef<"got" | "pinto" | "title" | null>(null);
 
   useEffect(() => {
     setError(null);
@@ -80,39 +106,75 @@ export default function SpinPage() {
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const filter = { openOnly, budget, method };
-  const candidates: Slot[] = useMemo(() => {
-    if (!shops || !menus) return [];
-    return mode === "shop"
-      ? spinShops(shops, menus, filter, skip).map((s) => ({ id: s.id, label: s.name }))
-      : spinMenus(menus, shops, filter, skip).map((m) => ({ id: m.id, label: m.name }));
-  }, [shops, menus, mode, openOnly, budget, method, skip]);
-  // การ์ด 3 ใบ: แจกใหม่เมื่อเงื่อนไขเปลี่ยน หรือกดสุ่มใหม่
-  const cards = useMemo(() => pickSlots(candidates, Math.random, SPIN_CARDS), [candidates, deal]);
+  const skipSet = useMemo(() => new Set(skipped.ids), [skipped]);
+  const candidates = useMemo(() => (shops && menus ? spinShops(shops, menus, filter, skipSet) : []), [shops, menus, openOnly, budget, method, skipSet]);
+  const shop = winner ? shops?.find((s) => s.id === winner) : undefined;
+  const view = shop && !shaking ? "result" : "pick";
 
-  // แจกใหม่ = คว่ำทุกใบ ปิดการ์ดผล แล้วสับสั้นๆ
   useEffect(() => {
-    clearTimeout(timer.current);
-    setFlipped(null);
-    setWinner(null);
-    if (reducedMotion() || cards.length === 0) return setShuffling(false);
-    setShuffling(true);
-    timer.current = setTimeout(() => setShuffling(false), SHUFFLE_MS);
-  }, [cards]);
+    const target = focusNext.current;
+    if (!target) return;
+    const el = target === "got" ? gotRef.current : target === "pinto" ? (pintoRef.current ?? titleRef.current) : titleRef.current;
+    if (!el) return;
+    focusNext.current = null;
+    el.focus();
+  });
 
-  const busy = shuffling || (flipped != null && !winner);
-  const open = (i: number) => {
-    if (busy || flipped != null || !cards[i]) return;
-    setFlipped(i);
-    if (reducedMotion()) return setWinner(cards[i].id);
+  /** สุ่ม 1 ร้านจากที่ตรงเงื่อนไข · avoid = ร้านที่เพิ่งได้ (ไม่ให้ได้ซ้ำทันทีถ้ามีร้านอื่น) */
+  const roll = (ids: string[] = skipped.ids, avoid: string | null = null) => {
+    if (!shops || !menus || shaking) return;
+    const list = spinShops(shops, menus, filter, new Set(ids));
+    if (!list.length) {
+      setWinner(null);
+      setAnnounce(t("ไม่มีร้านที่ตรงเงื่อนไขแล้ว"));
+      focusNext.current = "title";
+      return;
+    }
+    const from = avoid && list.length > 1 ? list.filter((s) => s.id !== avoid) : list;
+    const pick = from[Math.floor(Math.random() * from.length)];
+    const done = () => {
+      setShaking(false);
+      setPool(list.length);
+      setWinner(pick.id);
+      setAnnounce(t("ได้ร้าน {0}", { 0: pick.name }));
+      focusNext.current = "got";
+    };
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setWinner(cards[i].id), FLIP_MS);
+    if (reducedMotion()) return done();
+    setAnnounce(t("กำลังเขย่าปิ่นโต"));
+    setShaking(true);
+    timer.current = setTimeout(done, SHAKE_MS);
   };
-  const openRandom = () => open(Math.floor(Math.random() * cards.length));
-  const redeal = () => setDeal((d) => d + 1);
 
-  // เขย่ามือถือ: ยังไม่เปิด = เปิดการ์ดแบบสุ่ม · เปิดแล้ว = แจกใหม่
+  // ไม่เอาร้านนี้วันนี้: เก็บไว้ถึงเที่ยงคืนเวลาไทย แล้วสุ่มใหม่ทันที
+  const skipToday = () => {
+    if (!winner) return;
+    const base = skipped.day === today() ? skipped.ids : [];
+    const next = { day: today(), ids: [...new Set([...base, winner])] };
+    setSkipped(next);
+    saveSkipped(next);
+    roll(next.ids, winner);
+  };
+  const bringBack = () => {
+    const next = { day: today(), ids: [] };
+    setSkipped(next);
+    saveSkipped(next);
+    focusNext.current = "pinto";
+  };
+  const clearFilters = () => {
+    setOpenOnly(false);
+    setBudget(0);
+    setMethod("all");
+    focusNext.current = "pinto";
+  };
+  const backToFilters = () => {
+    setWinner(null);
+    focusNext.current = "pinto";
+  };
+
+  // เขย่ามือถือ: หน้าเลือก = สุ่ม · หน้าผล = เขย่าใหม่
   const onShake = useRef(() => {});
-  onShake.current = () => (flipped == null ? openRandom() : winner && redeal());
+  onShake.current = () => (view === "result" ? roll(skipped.ids, winner) : candidates.length > 0 && roll());
   useEffect(() => {
     if (typeof DeviceMotionEvent === "undefined") return;
     const ask = (DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> }).requestPermission;
@@ -143,217 +205,322 @@ export default function SpinPage() {
       .catch(() => setMotion("none"));
   };
 
-  const clearFilters = () => {
-    setOpenOnly(false);
-    setBudget(0);
-    setMethod("all");
-    setSkip(new Set());
-  };
-  // ไม่เอาอันนี้: เอาออกจากกอง แล้วแจกใหม่ (cards คำนวณใหม่จาก candidates เอง)
-  const skipWinner = () => {
-    if (winner) setSkip(new Set([...skip, winner]));
-  };
-
-  const shop = winner && mode === "shop" ? shops?.find((s) => s.id === winner) : undefined;
-  const menu = winner && mode === "menu" ? menus?.find((m) => m.id === winner) : undefined;
-  const menuShop = menu ? shops?.find((s) => s.id === menu.shop_id) : undefined;
   const loading = !error && (!shops || !menus);
-  const lock = busy;
+  const budgetLabel = (b: number) => (b ? t("≤ {0}", { 0: baht(b) }) : t("ไม่จำกัดงบ"));
+  const methodLabel = METHODS.find(([k]) => k === method)?.[1] ?? "ทุกแบบ";
+  const summary = [openOnly ? t("เปิดอยู่") : t("ทุกร้าน"), budgetLabel(budget), t(methodLabel)].join(" · ");
+  const filtered = openOnly || budget > 0 || method !== "all";
 
   return (
-    <div className="phone spin-page">
-      <div className="phone-body">
-        <div className="spin-hero">
-          <h1>{t("สุ่มเปิดการ์ด")}</h1>
-          <span>{t("คิดไม่ออกว่าจะกินอะไร เปิดการ์ดสัก 1 ใบ")}</span>
-          <div className="seg" role="group" aria-label={t("สุ่มอะไร")}>
-            <button aria-pressed={mode === "shop"} disabled={lock} onClick={() => setMode("shop")}>
-              {t("สุ่มร้าน")}
-            </button>
-            <button aria-pressed={mode === "menu"} disabled={lock} onClick={() => setMode("menu")}>
-              {t("สุ่มเมนู")}
-            </button>
-          </div>
-        </div>
-
-        <div className="chips" role="group" aria-label={t("ตัวกรองการสุ่ม")}>
-          <button className={`chip${openOnly ? " on" : ""}`} aria-pressed={openOnly} disabled={lock} onClick={() => setOpenOnly(!openOnly)}>
-            {t("เปิดอยู่ตอนนี้")}
-          </button>
-          {METHODS.map(([k, label]) => (
-            <button key={k} className={`chip${method === k ? " on" : ""}`} aria-pressed={method === k} disabled={lock} onClick={() => setMethod(k)}>
-              {t(label)}
-            </button>
-          ))}
-        </div>
-        <div className="chips" role="group" aria-label={t("งบต่อเมนู")}>
-          {SPIN_BUDGETS.map((b) => (
-            <button key={b} className={`chip${budget === b ? " on" : ""}`} aria-pressed={budget === b} disabled={lock} onClick={() => setBudget(b)}>
-              {b ? t("ไม่เกิน {0}", { 0: baht(b) }) : t("ทุกราคา")}
-            </button>
-          ))}
-        </div>
-
-        <ErrorBox message={error} />
-        {error && (
-          <button className="btn" onClick={() => setReload(reload + 1)}>
-            {t("ลองอีกครั้ง")}
-          </button>
-        )}
-        {loading && (
-          <div className="flip-deck" role="status" aria-label={t("กำลังโหลดร้านและเมนู")}>
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="flip-card skel" />
-            ))}
-          </div>
-        )}
-
-        {!loading && !error && candidates.length === 0 && (
-          <EmptyState
-            icon={CARDS_ICON}
-            title={skip.size ? t("ข้ามไปหมดแล้ว") : mode === "shop" ? t("ไม่มีร้านที่ตรงเงื่อนไข") : t("ไม่มีเมนูที่ตรงเงื่อนไข")}
-            sub={skip.size ? t("เริ่มใหม่เพื่อเอาที่ข้ามไว้กลับมาสุ่ม") : t("ลองเปลี่ยนงบ วิธีรับ หรือปิด “เปิดอยู่ตอนนี้”")}
-          >
-            <button className="btn" onClick={clearFilters}>
-              {skip.size ? t("เริ่มใหม่") : t("ล้างตัวกรอง")}
-            </button>
-          </EmptyState>
-        )}
-
-        {!loading && cards.length > 0 && (
+    <div className="phone spn-page">
+      <div className="phone-body spn-body">
+        {view === "result" && shop ? (
           <>
-            <p className="spin-count" aria-live="polite">
-              {mode === "shop" ? t("ตรงเงื่อนไข {0} ร้าน", { 0: candidates.length }) : t("ตรงเงื่อนไข {0} เมนู", { 0: candidates.length })}
-              {t(" · แจกการ์ด {0} ใบ", { 0: cards.length })}
-            </p>
-            <div
-              className={`flip-deck${shuffling ? " shuffling" : ""}${flipped != null ? " picked" : ""}`}
-              role="group"
-              aria-label={t("การ์ดคว่ำ {0} ใบ", { 0: cards.length })}
-            >
-              {cards.map((c, i) => {
-                const up = flipped === i;
-                return (
-                  <button
-                    key={`${deal}-${c.id}`}
-                    className={`flip-card${up ? " up" : ""}${flipped != null && !up ? " out" : ""}`}
-                    style={{ ["--i" as string]: i }}
-                    onClick={() => open(i)}
-                    disabled={busy || flipped != null}
-                    aria-label={up ? c.label : t("เปิดการ์ดใบที่ {0}", { 0: i + 1 })}
+            <header className="spn-head spn-head-row">
+              <h1>{t("จับฉลาก")}</h1>
+              <button type="button" className="spn-summary" onClick={backToFilters} aria-label={t("เปลี่ยนเงื่อนไข: {0}", { 0: summary })}>
+                {summary}
+              </button>
+            </header>
+            <section className="spn-result an-up" aria-labelledby="spn-got">
+              <div className="spn-banner">
+                <PintoArt open />
+                <div className="spn-banner-text">
+                  <h2 id="spn-got" ref={gotRef} tabIndex={-1}>
+                    {t("ได้ร้านนี้!")}
+                  </h2>
+                  <span>{t("สุ่มจาก {0} ร้านแถวนี้", { 0: pool })}</span>
+                </div>
+              </div>
+              <ShopResult shop={shop} menus={menus ?? []} distance={distanceTo(loc, shop)?.text ?? null} />
+            </section>
+            <div className="spn-actions">
+              <Link href={`/s/${shop.id}`} className="btn primary block spn-cta">
+                {t("ไปที่ร้านนี้")}
+              </Link>
+              <div className="spn-actions-row">
+                <button type="button" className="btn spn-again" onClick={() => roll(skipped.ids, shop.id)}>
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
                   >
-                    <span className="flip-inner" aria-hidden="true">
-                      <span className="flip-back">
-                        <span className="flip-q">?</span>
-                      </span>
-                      {/* ใส่ชื่อเฉพาะใบที่เปิดแล้ว: ใบคว่ำไม่มีชื่อในหน้าเว็บเลย */}
-                      <span className="flip-front">{up && <CardFace slot={c} mode={mode} shops={shops} menus={menus} />}</span>
+                    <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+                    <path d="M20 4v7h-7" />
+                  </svg>
+                  {t("เขย่าใหม่")}
+                </button>
+                <button type="button" className="btn spn-skip" onClick={skipToday}>
+                  {t("ไม่เอาร้านนี้วันนี้")}
+                </button>
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <header className="spn-head">
+              <h1 ref={titleRef} tabIndex={-1}>
+                {t("จับฉลาก")}
+              </h1>
+              <p>{t("เขย่าปิ่นโต แล้วได้ร้านเดียวไปเลย")}</p>
+            </header>
+
+            <section className="spn-filters" aria-label={t("เงื่อนไขการสุ่ม")}>
+              <button
+                type="button"
+                className="switch spn-switch"
+                role="switch"
+                aria-checked={openOnly}
+                disabled={shaking}
+                onClick={() => setOpenOnly(!openOnly)}
+              >
+                <span>{t("เปิดอยู่เท่านั้น")}</span>
+                <span className="track" aria-hidden="true">
+                  <span className="thumb" />
+                </span>
+              </button>
+              <div className="spn-chips" role="group" aria-label={t("งบต่อเมนู")}>
+                {BUDGETS.map((b) => (
+                  <button
+                    key={b}
+                    type="button"
+                    className={`spn-chip${budget === b ? " on" : ""}`}
+                    aria-pressed={budget === b}
+                    disabled={shaking}
+                    onClick={() => setBudget(b)}
+                  >
+                    {budgetLabel(b)}
+                  </button>
+                ))}
+              </div>
+              <div className="spn-chips" role="group" aria-label={t("วิธีรับอาหาร")}>
+                {METHODS.map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className={`spn-chip${method === k ? " on" : ""}`}
+                    aria-pressed={method === k}
+                    disabled={shaking}
+                    onClick={() => setMethod(k)}
+                  >
+                    {t(label)}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <ErrorBox message={error} />
+            {error && (
+              <button type="button" className="btn" onClick={() => setReload(reload + 1)}>
+                {t("ลองอีกครั้ง")}
+              </button>
+            )}
+
+            {!error && !loading && candidates.length === 0 ? (
+              <div className="spn-empty">
+                <EmptyState
+                  icon={<PintoIcon />}
+                  title={skipped.ids.length && !filtered ? t("วันนี้ข้ามไปหมดทุกร้านแล้ว") : t("ไม่มีร้านที่ตรงเงื่อนไข")}
+                  sub={filtered ? t("ลองเปลี่ยนงบ วิธีรับ หรือปิด “เปิดอยู่เท่านั้น”") : skipped.ids.length ? t("เอาร้านที่ข้ามไว้วันนี้กลับมาสุ่มได้") : t("ยังไม่มีร้านให้สุ่มตอนนี้")}
+                >
+                  <span className="spn-empty-actions">
+                    {filtered && (
+                      <button type="button" className="btn primary" onClick={clearFilters}>
+                        {t("ล้างตัวกรอง")}
+                      </button>
+                    )}
+                    {skipped.ids.length > 0 && (
+                      <button type="button" className="btn" onClick={bringBack}>
+                        {t("เอาร้านที่ข้ามกลับมา ({0})", { 0: skipped.ids.length })}
+                      </button>
+                    )}
+                  </span>
+                </EmptyState>
+              </div>
+            ) : (
+              !error && (
+                <>
+                  <button
+                    type="button"
+                    ref={pintoRef}
+                    className={`spn-pinto${shaking ? " shaking" : ""}`}
+                    onClick={() => roll()}
+                    disabled={loading || shaking}
+                    aria-label={t("แตะปิ่นโตเพื่อสุ่มร้าน")}
+                    aria-describedby="spn-count"
+                  >
+                    <span className="spn-line l1" aria-hidden="true" />
+                    <span className="spn-line l2" aria-hidden="true" />
+                    <span className="spn-line r1" aria-hidden="true" />
+                    <span className="spn-line r2" aria-hidden="true" />
+                    <span className="spn-pinto-art" aria-hidden="true">
+                      <PintoArt />
+                    </span>
+                    <span className="spn-count" id="spn-count">
+                      {loading ? t("กำลังโหลดร้าน…") : t("ในปิ่นโตมี {0} ร้านที่ตรงเงื่อนไข", { 0: candidates.length })}
                     </span>
                   </button>
-                );
-              })}
-            </div>
-            {flipped == null && (
-              <>
-                <p className="flip-hint">{motion === "on" ? t("แตะการ์ด 1 ใบ หรือเขย่ามือถือ") : t("แตะการ์ด 1 ใบเพื่อเปิด")}</p>
-                <button className="btn primary block spin-go" onClick={openRandom} disabled={busy}>
-                  {t("สุ่มเปิดให้ 1 ใบ")}
-                </button>
-                {motion === "ask" && (
-                  <button className="btn ghost block" onClick={allowShake}>
-                    {t("เปิดใช้การเขย่ามือถือ")}
+                  <p className="spn-hint">
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="8" y="3" width="8" height="18" rx="2" />
+                      <path d="M4.5 8.5c-1 2-1 5 0 7M19.5 8.5c1 2 1 5 0 7" />
+                    </svg>
+                    {motion === "on" ? t("เขย่าเครื่อง หรือแตะที่ปิ่นโต") : t("แตะที่ปิ่นโต หรือกดปุ่มด้านล่าง")}
+                  </p>
+                  {motion === "ask" && (
+                    <button type="button" className="btn ghost spn-allow" onClick={allowShake}>
+                      {t("เปิดใช้การเขย่ามือถือ")}
+                    </button>
+                  )}
+                  <button type="button" className="btn primary block spn-cta" onClick={() => roll()} disabled={loading || shaking}>
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 3.5 13.8 10 20.5 12l-6.7 2L12 20.5 10.2 14 3.5 12l6.7-2z" />
+                    </svg>
+                    {shaking ? t("กำลังเขย่า…") : t("เปิดปิ่นโตให้เลย")}
                   </button>
-                )}
-              </>
+                </>
+              )
             )}
           </>
         )}
-
-        <div aria-live="assertive" className="sr-only">
-          {shop && t("ได้ร้าน {0}", { 0: shop.name })}
-          {menu && t("ได้เมนู {0} จาก {1}", { 0: menu.name, 1: menu.shop_name })}
+        <div className="sr-only" aria-live="polite">
+          {announce}
         </div>
-
-        {shop && (
-          <section className="spin-result an-up" aria-label={t("ผลการสุ่ม")}>
-            <span className="spin-result-kicker">{t("การ์ดของคุณคือร้านนี้")}</span>
-            <div className="spin-result-row">
-              <div className="thumb" aria-hidden="true">
-                {shop.image_url ? <img src={thumbUrl(shop.image_url)!} alt="" /> : shop.name.slice(0, 1)}
-              </div>
-              <div className="stack" style={{ gap: 4, minWidth: 0 }}>
-                <strong className="spin-result-name">{shop.name}</strong>
-                <span className="small muted">
-                  {[shop.cuisine ? t(shop.cuisine) : shop.description, shop.rating != null && `★ ${shop.rating.toFixed(1)}`].filter(Boolean).join(" · ")}
-                </span>
-                {shop.is_open ? (
-                  <span className={`queue-tag${shop.queue_count ? "" : " free"}`}>{queueText(shop)}</span>
-                ) : (
-                  <span className="pill">{t("ปิดอยู่")}</span>
-                )}
-              </div>
-            </div>
-            <Link href={`/s/${shop.id}`} className="btn primary block">
-              {shop.is_open ? t("ไปที่ร้าน") : t("ดูร้าน")}
-            </Link>
-            <ResultActions onAgain={redeal} onSkip={skipWinner} />
-          </section>
-        )}
-        {menu && (
-          <section className="spin-result an-up" aria-label={t("ผลการสุ่ม")}>
-            <span className="spin-result-kicker">{t("การ์ดของคุณคือเมนูนี้")}</span>
-            <div className="spin-result-row">
-              <div className="thumb" aria-hidden="true">
-                {menu.image_url ? <img src={thumbUrl(menu.image_url)!} alt="" /> : menu.name.slice(0, 1)}
-              </div>
-              <div className="stack" style={{ gap: 4, minWidth: 0 }}>
-                <strong className="spin-result-name">{menu.name}</strong>
-                <span className="small muted">{menu.shop_name}</span>
-                <span className="price">{baht(menu.price)}</span>
-              </div>
-            </div>
-            {menuShop && !menuShop.is_open && <span className="small muted">{t("ร้านปิดอยู่ตอนนี้ ยังสั่งไม่ได้")}</span>}
-            <Link href={`/s/${menu.shop_id}#item-${menu.id}`} className="btn primary block">
-              {menuShop && !menuShop.is_open ? t("ดูร้าน") : t("สั่งเมนูนี้")}
-            </Link>
-            <ResultActions onAgain={redeal} onSkip={skipWinner} />
-          </section>
-        )}
       </div>
       <TabBar active="spin" />
     </div>
   );
 }
 
-function ResultActions({ onAgain, onSkip }: { onAgain: () => void; onSkip: () => void }) {
+/** การ์ดร้านที่ได้: รูป ชื่อ ดาว · หมวด ระยะ ราคาเริ่ม · เปิด/ปิด เวลารอ วิธีรับ · เมนูแนะนำ 3 อย่าง (ตามลำดับที่ร้านเรียงไว้) */
+function ShopResult({ shop, menus, distance }: { shop: Shop; menus: Menu[]; distance: string | null }) {
+  const own = menus.filter((m) => m.shop_id === shop.id);
+  const cheapest = own.length ? Math.min(...own.map((m) => m.price)) : null;
+  const top = own.slice(0, 3);
+  const wait = shop.is_open ? waitMinutes(shop.queue_count, shop.prep_minutes, shop.queue_minutes) : null;
+  const ways = (Object.keys(METHOD_NAMES) as (keyof typeof METHOD_NAMES)[]).filter((k) => shop.methods[k]).map((k) => t(METHOD_NAMES[k]));
+  const meta = [shop.cuisine ? t(shop.cuisine) : null, distance, cheapest != null ? t("เริ่ม {0}", { 0: baht(cheapest) }) : null].filter(Boolean).join(" · ");
   return (
-    <div className="spin-result-actions">
-      <button className="btn block" onClick={onAgain}>
-        {t("แจกการ์ดใหม่")}
-      </button>
-      <button className="btn ghost block" onClick={onSkip}>
-        {t("ไม่เอาอันนี้ สุ่มใหม่")}
-      </button>
-    </div>
+    <article className="spn-card">
+      <div className="spn-card-img" aria-hidden="true">
+        {shop.image_url ? <img src={thumbUrl(shop.image_url)!} alt="" /> : <span>{shop.name.slice(0, 1)}</span>}
+      </div>
+      <div className="spn-card-body">
+        <div className="spn-card-title">
+          <h3>{shop.name}</h3>
+          {shop.rating != null && (
+            <span className="spn-rating" aria-label={t("คะแนน {0} จาก 5", { 0: shop.rating.toFixed(1) })}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" />
+              </svg>
+              {shop.rating.toFixed(1)}
+            </span>
+          )}
+        </div>
+        {meta && <span className="spn-meta">{meta}</span>}
+        <div className="spn-tags">
+          {shop.is_open ? (
+            <span className="spn-tag open">
+              <span className="dot" aria-hidden="true" />
+              {t("เปิดอยู่")}
+            </span>
+          ) : (
+            <span className="spn-tag closed">{t("ปิดอยู่")}</span>
+          )}
+          {wait != null && <span className="spn-tag">{t("รอ ~{0} นาที", { 0: wait })}</span>}
+          {ways.length > 0 && <span className="spn-tag">{ways.join(" · ")}</span>}
+        </div>
+        {top.length > 0 && (
+          <>
+            <h4 className="spn-menu-h">{t("เมนูแนะนำ")}</h4>
+            <ul className="spn-menu">
+              {top.map((m) => (
+                <li key={m.id}>
+                  <span className="name">{m.name}</span>
+                  <span className="price">{baht(m.price)}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </article>
   );
 }
 
-/** หน้าการ์ดที่เปิดแล้ว: รูป + ชื่อ (+ ราคาถ้าเป็นเมนู) */
-function CardFace({ slot, mode, shops, menus }: { slot: Slot; mode: Mode; shops: Shop[] | null; menus: Menu[] | null }) {
-  const item = mode === "shop" ? shops?.find((s) => s.id === slot.id) : menus?.find((m) => m.id === slot.id);
-  const img = item?.image_url;
+/** ปิ่นโต 3 ชั้น (ตามดีไซน์) · open = ฝาเปิดเอียง มีประกาย */
+function PintoArt({ open = false }: { open?: boolean }) {
+  const tier = (y: number) => (
+    <g key={y}>
+      <rect x="24" y={y} width="112" height="40" rx="9" fill="#C2410C" />
+      <rect x="24" y={y} width="112" height="7" rx="3.5" fill="#9A3412" opacity="0.55" />
+      <rect x="34" y={y + 11} width="7" height="22" rx="3.5" fill="#FFFFFF" opacity="0.28" />
+      <circle cx="80" cy={y + 22} r="3" fill="#FED7AA" />
+    </g>
+  );
   return (
-    <>
-      <span className="flip-img">{img ? <img src={img} alt="" /> : slot.label.slice(0, 1)}</span>
-      <span className="flip-name">{slot.label}</span>
-      {mode === "menu" && item && "price" in item && <span className="flip-price">{baht(item.price)}</span>}
-    </>
+    <svg className={`spn-art${open ? " open" : ""}`} viewBox={open ? "-10 -20 180 220" : "0 0 160 200"} fill="none" aria-hidden="true" focusable="false">
+      <path
+        d="M19.5 50 C19.5 4 140.5 4 140.5 50"
+        stroke="#7C2D12"
+        strokeWidth="7"
+        fill="none"
+        strokeLinecap="round"
+        transform={open ? "rotate(14 80 50)" : undefined}
+        opacity={open ? 0.9 : undefined}
+      />
+      <rect x="16" y="46" width="7" height="146" rx="3.5" fill="#7C2D12" />
+      <rect x="137" y="46" width="7" height="146" rx="3.5" fill="#7C2D12" />
+      {[66, 108, 150].map(tier)}
+      <g transform={open ? "translate(-18 -38) rotate(-24 80 54)" : undefined}>
+        <rect x="22" y="44" width="116" height="20" rx="10" fill="#9A3412" />
+        <rect x="70" y="36" width="20" height="10" rx="5" fill="#7C2D12" />
+      </g>
+      {open && (
+        <g stroke="#EA580C" strokeWidth="4" strokeLinecap="round">
+          <path d="M80 30v-14" />
+          <path d="M110 38l9-10" />
+          <path d="M50 38l-9-10" />
+        </g>
+      )}
+    </svg>
   );
 }
 
-const CARDS_ICON = (
-  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
-    <rect x="3" y="6" width="9" height="13" rx="2" transform="rotate(-8 7.5 12.5)" />
-    <rect x="12" y="5" width="9" height="13" rx="2" transform="rotate(8 16.5 11.5)" />
-  </svg>
-);
+/** ไอคอนปิ่นโตเส้น (หน้าว่าง) เหมือนแท็บจับฉลาก */
+function PintoIcon() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6.5 7.5C6.5 2.6 17.5 2.6 17.5 7.5" />
+      <rect x="4.5" y="7.5" width="15" height="3" rx="1.5" />
+      <rect x="5.5" y="10.5" width="13" height="10.5" rx="2" />
+      <path d="M5.5 14h13M5.5 17.5h13" />
+    </svg>
+  );
+}

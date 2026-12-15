@@ -20,6 +20,9 @@ import AlertsPage from "./pages/AlertsPage.tsx";
 import AdminsPage from "./pages/AdminsPage.tsx";
 import SystemPage from "./pages/SystemPage.tsx";
 import BroadcastPage from "./pages/BroadcastPage.tsx";
+import InvitePage from "./pages/InvitePage.tsx";
+import PaybackPage from "./pages/PaybackPage.tsx";
+import ProblemsPage from "./pages/ProblemsPage.tsx";
 import { AdminLayout, PageHead, type AdminNavGroup, type AdminNavItem } from "./components/AdminLayout.tsx";
 import { LaunchCard, TodoCard, type LaunchItem, type Todo } from "./components/Overview.tsx";
 import { CustomerStats, type CustomerStatsData } from "./components/CustomerStats.tsx";
@@ -77,6 +80,7 @@ export default function AdminApp({ path }: { path: string }) {
 
   const help = match("/admin/help/:id", path);
   const dispute = match("/admin/disputes/:id", path);
+  const problem = match("/admin/problems/:id", path);
   const n = (k: string) => stats?.[k] ?? 0;
   const HOME: AdminNavItem = ["/admin", t("ภาพรวม")];
   const GROUPS: AdminNavGroup[] = [
@@ -94,7 +98,10 @@ export default function AdminApp({ path }: { path: string }) {
       id: "disputes",
       label: t("ข้อพิพาทและเงินคืน"),
       icon: "scale",
-      items: [["/admin/disputes", t("เรื่องร้องเรียนและธง"), n("disputes_open"), "hot"]],
+      items: [
+        ["/admin/disputes", t("เรื่องร้องเรียนและธง"), n("disputes_open"), "hot"],
+        ["/admin/problems", t("ร้านไม่ตอบเกิน 24 ชม."), n("problems_waiting"), "hot"],
+      ],
     },
     {
       id: "support",
@@ -115,6 +122,8 @@ export default function AdminApp({ path }: { path: string }) {
       items: [
         ["/admin/billing", t("Token และค่าแพลตฟอร์ม")],
         ["/admin/codes", t("โค้ดส่วนลด")],
+        ["/admin/invite", t("ชวนเพื่อน")],
+        ["/admin/payback", t("โอนคืนส่วนลดให้ร้าน"), n("payback_shops"), "warn"],
       ],
     },
     {
@@ -129,7 +138,7 @@ export default function AdminApp({ path }: { path: string }) {
       ],
     },
   ];
-  const active = help ? "/admin/support" : dispute ? "/admin/disputes" : path;
+  const active = help ? "/admin/support" : dispute ? "/admin/disputes" : problem ? "/admin/problems" : path;
 
   return (
     <AdminLayout home={HOME} groups={GROUPS} active={active} alerts="/admin/alerts">
@@ -137,6 +146,14 @@ export default function AdminApp({ path }: { path: string }) {
         <HelpPage shopId={help.id} />
       ) : dispute ? (
         <DisputeDetailPage id={dispute.id} />
+      ) : problem ? (
+        <ProblemsPage id={problem.id} />
+      ) : path === "/admin/problems" ? (
+        <ProblemsPage />
+      ) : path === "/admin/invite" ? (
+        <InvitePage />
+      ) : path === "/admin/payback" ? (
+        <PaybackPage />
       ) : path === "/admin/shops" ? (
         <ShopsPage />
       ) : path === "/admin/disputes" ? (

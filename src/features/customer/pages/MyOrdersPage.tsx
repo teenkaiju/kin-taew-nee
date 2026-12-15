@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
-import { api, baht, METHOD_TH, STATUS_TH } from "@/lib/api.ts";
+/** แท็บออเดอร์ (ดีไซน์ iOS "ออเดอร์ของฉัน" แบบ A): ออเดอร์ที่ร้านกำลังทำแสดงเป็นการ์ดเต็มใบแรก ที่เหลือเป็นการ์ดย่อ + ก่อนหน้า 5 รายการล่าสุด */
+import { useCallback, useEffect, useState } from "react";
+import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
 import { EmptyState, SkeletonList, stagger } from "@/lib/motion.tsx";
+import { usePolling } from "@/lib/polling.ts";
+import { queueLabel } from "@/lib/queue-text.ts";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { PageHead } from "@/features/customer/components/kit.tsx";
 import { reorder } from "@/features/customer/pages/OrderPage.tsx";
@@ -24,10 +27,42 @@ type Row = {
   refund_status?: string | null;
 };
 
+/** รายละเอียดออเดอร์ (GET /orders/:id) เฉพาะส่วนที่การ์ดเต็มใช้ */
+type Detail = {
+  order: {
+    id: string;
+    status: string;
+    method: string;
+    pay_method: "promptpay" | "payshop";
+    total: number;
+    delivery_fee: number;
+    discount: number;
+    promo_discount?: number;
+    pickup_code: string | null;
+    slip_check?: { auto_passed?: boolean } | null;
+  };
+  queue: { no: number; ahead: number; wait_min: number; calling: number | null; slip_wait_min?: number | null } | null;
+  items: { id: string; name: string; price: number; qty: number; options_text?: string | null; note?: string | null }[];
+  chat_unread: number;
+  extras_total?: number;
+};
+
 const TERMINAL = ["completed", "cancelled", "rejected"];
 const PAYING = ["pending_payment", "awaiting_slip"];
+/** ขั้นที่ร้านดำเนินการอยู่ (การ์ดเต็มคือออเดอร์แรกที่อยู่ในขั้นเหล่านี้) */
+const IN_PROGRESS = ["slip_review", "preparing", "ready", "delivering", "delivered", "served"];
+const ARRIVED = ["ready", "delivered", "served"];
 /** รีวิวได้ภายใน 7 วัน (ฝั่งเซิร์ฟเวอร์ตรวจซ้ำ) */
 const REVIEW_SEC = 7 * 86400;
+/** ก่อนหน้า: แสดงกี่รายการ (ที่เหลือดูที่ /account/history) */
+const PAST_SHOWN = 5;
+
+/** ขั้นในแถบความคืบหน้าตามวิธีรับ (ขั้นแรก = จ่ายเงิน/ตรวจสลิป) */
+const FLOW: Record<string, string[]> = {
+  pickup: ["slip_review", "preparing", "ready"],
+  delivery: ["slip_review", "preparing", "delivering", "delivered"],
+  dinein: ["slip_review", "preparing", "served"],
+};
 
 const isActive = (o: Row) => !TERMINAL.includes(o.status) || (!!o.refund_status && o.refund_status !== "done");
 
@@ -36,7 +71,7 @@ function pill(o: Row): { text: string; tone: string } {
   if (o.refund_status) return { text: t("รอเงินคืน"), tone: "warn" };
   if (o.status === "completed") return { text: t("เสร็จแล้ว"), tone: "" };
   if (o.status === "cancelled" || o.status === "rejected") return { text: STATUS_TH[o.status], tone: "bad" };
-  if (["ready", "delivered", "served"].includes(o.status)) return { text: o.method === "pickup" ? t("พร้อมรับ") : STATUS_TH[o.status], tone: "ok" };
+  if (ARRIVED.includes(o.status)) return { text: o.method === "pickup" ? t("พร้อมรับ") : STATUS_TH[o.status], tone: "ok" };
   if (PAYING.includes(o.status) || o.status === "slip_review") return { text: STATUS_TH[o.status], tone: "warn" };
   return { text: STATUS_TH[o.status] ?? o.status, tone: "brand" };
 }
@@ -48,26 +83,118 @@ function action(o: Row) {
   return t("ดูสถานะ");
 }
 
+/** "ข้าว x2 · น้ำ x1" (จาก /orders) → "2× ข้าว · 1× น้ำ" */
+function itemsText(summary: string | null | undefined) {
+  if (!summary) return "";
+  return summary
+    .split(" · ")
+    .map((s) => s.replace(/^(.*) x(\d+)$/, "$2× $1"))
+    .join(" · ");
+}
+
+/** ชื่อขั้นในแถบความคืบหน้า · d = รายละเอียด (ยังโหลดไม่เสร็จ = ใช้ชื่อกลาง ๆ) */
+function stepLabel(step: string, done: boolean, d: Detail | null) {
+  if (step === "slip_review") {
+    if (done) return t("จ่ายแล้ว");
+    if (d?.order.pay_method === "payshop") return t("รอร้านยืนยันเงิน");
+    return d?.order.slip_check?.auto_passed ? t("สลิปผ่านแล้ว") : t("ตรวจสลิป");
+  }
+  if (step === "preparing") return t("กำลังทำ");
+  if (step === "ready") return t("พร้อมรับ");
+  if (step === "delivering") return t("กำลังส่ง");
+  if (step === "delivered") return t("ส่งถึงแล้ว");
+  return t("เสิร์ฟแล้ว");
+}
+
+/** บรรทัดคิว: "คิวที่ 05 · รออีก 2 คิว · ~8 นาที" */
+function QueueLine({ d }: { d: Detail }) {
+  const q = d.queue;
+  if (!q) return null;
+  const arrived = ARRIVED.includes(d.order.status);
+  let rest: string;
+  if (arrived) rest = t("ถึงคิวคุณแล้ว");
+  else if (d.order.status === "slip_review" && q.slip_wait_min != null)
+    rest = d.order.slip_check?.auto_passed
+      ? t("สลิปผ่านแล้ว · รอร้านรับออเดอร์ {0} นาที", { 0: q.slip_wait_min })
+      : t("รอร้านตรวจสลิป · ส่งมาแล้ว {0} นาที", { 0: q.slip_wait_min });
+  else if (q.ahead) rest = t("รออีก {0} คิว · ~{1} นาที", { 0: q.ahead, 1: q.wait_min });
+  else rest = t("คิวถัดไปคือคุณ · ~{0} นาที", { 0: q.wait_min });
+  return (
+    <div className="ord-queue" role="status">
+      <span className="dot" aria-hidden="true" />
+      <span>
+        <b>{t("คิวที่ {0}", { 0: queueLabel(q.no) })}</b> · {rest}
+        {q.calling != null && !arrived && <span className="calling"> · {t("ร้านเรียกคิวล่าสุด {0}", { 0: queueLabel(q.calling) })}</span>}
+      </span>
+    </div>
+  );
+}
+
+/** วันที่แบบสั้น: วันนี้ / เมื่อวาน / 9 ธ.ค. */
+function dayText(sec: number) {
+  const d = new Date(sec * 1000);
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (d.getTime() >= start) return t("วันนี้");
+  if (d.getTime() >= start - 86400_000) return t("เมื่อวาน");
+  return d.toLocaleDateString(locale(), { day: "numeric", month: "short" });
+}
+
+/** รูปร้าน: API รายการออเดอร์ยังไม่ส่งรูปร้าน จึงใช้ตัวอักษรแรกของชื่อร้าน */
+const Avatar = ({ name, size }: { name: string; size: number }) => (
+  <span className="ord-avatar" style={{ width: size, height: size }} aria-hidden="true">
+    {name.slice(0, 1)}
+  </span>
+);
+
 export default function MyOrdersPage() {
   const { me } = useSession();
   const [orders, setOrders] = useState<Row[] | null>(null);
+  const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"active" | "past" | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (me && !me.user) navigate("/login?next=/orders", true);
-    if (me?.user)
-      api<{ orders: Row[] }>("/orders")
-        .then((r) => setOrders(r.orders))
-        .catch((e) => setError(e.message));
-  }, [me]);
 
   const active = orders?.filter(isActive) ?? [];
   const past = orders?.filter((o) => !isActive(o)) ?? [];
-  const shown = tab ?? (active.length ? "active" : "past");
-  const list = shown === "active" ? active : past;
-  const nowSec = Date.now() / 1000;
+  // การ์ดเต็ม: ออเดอร์ล่าสุดที่ร้านกำลังดำเนินการ (ไม่ใช่รอจ่าย/รอเงินคืน)
+  const featured = active.find((o) => IN_PROGRESS.includes(o.status)) ?? null;
+  const featuredId = featured?.id ?? null;
+  const others = active.filter((o) => o !== featured);
+
+  const loadList = useCallback(
+    () =>
+      api<{ orders: Row[] }>("/orders")
+        .then((r) => setOrders(r.orders))
+        .catch((e) => setError(e.message)),
+    []
+  );
+
+  useEffect(() => {
+    if (me && !me.user) navigate("/login?next=/orders", true);
+    if (me?.user) loadList();
+  }, [me]);
+
+  // รายละเอียดของการ์ดเต็ม (รายการอาหาร ตัวเลือก คิว แชทที่ยังไม่อ่าน)
+  const loadDetail = useCallback(() => {
+    if (!featuredId) return;
+    api<Detail>(`/orders/${featuredId}`)
+      .then(setDetail)
+      .catch(() => {});
+  }, [featuredId]);
+  useEffect(() => {
+    if (featuredId) loadDetail();
+    else setDetail(null);
+  }, [featuredId]);
+
+  // มีออเดอร์ค้างอยู่ = ดึงสถานะใหม่เรื่อย ๆ (ห่างขึ้นเมื่อไม่มีใครแตะจอ · ซ่อนแท็บ = หยุด · มี Push = โหลดทันที)
+  usePolling(
+    () => {
+      loadList();
+      loadDetail();
+    },
+    8000,
+    !!me?.user && active.length > 0
+  );
 
   async function again(id: string) {
     setBusy(id);
@@ -80,20 +207,108 @@ export default function MyOrdersPage() {
     }
   }
 
-  return (
-    <div className="phone">
-      <PageHead title={t("ออเดอร์ของฉัน")} />
-      {!!orders?.length && (
-        <div role="tablist" aria-label={t("ประเภทออเดอร์")} className="chip-tabs">
-          <button role="tab" aria-selected={shown === "active"} className={`chip${shown === "active" ? " on" : ""}`} onClick={() => setTab("active")}>
-            {active.length ? t("กำลังดำเนินการ {0}", { 0: active.length }) : t("กำลังดำเนินการ")}
-          </button>
-          <button role="tab" aria-selected={shown === "past"} className={`chip${shown === "past" ? " on" : ""}`} onClick={() => setTab("past")}>
-            {t("ที่ผ่านมา")}
-          </button>
+  const nowSec = Date.now() / 1000;
+  const d = detail && featured && detail.order.id === featured.id ? detail : null;
+
+  let featuredCard = null;
+  if (featured) {
+    const flow = FLOW[featured.method] ?? FLOW.pickup;
+    const idx = Math.max(0, flow.indexOf(featured.status));
+    const code = featured.method === "pickup" ? (d?.order.pickup_code ?? featured.pickup_code) : null;
+    const off = d ? d.order.discount + (d.order.promo_discount ?? 0) : 0;
+    featuredCard = (
+      <article className="ord-card an-up" aria-labelledby={`ord-${featured.id}`}>
+        <Link href={`/o/${featured.id}`} className="ord-card-head">
+          <Avatar name={featured.shop_name} size={48} />
+          <span className="ord-card-title">
+            <strong id={`ord-${featured.id}`}>{featured.shop_name}</strong>
+            <span>
+              {METHOD_TH[featured.method]} · #{featured.code} · {t("สั่ง {0}", { 0: timeTH(featured.created_at) })}
+            </span>
+          </span>
+          {code && (
+            <span className="ord-code">
+              <span>{t("รหัสรับ")}</span>
+              <b aria-label={code.split("").join(" ")}>{code}</b>
+            </span>
+          )}
+        </Link>
+
+        <ol className="ord-steps" aria-label={t("ความคืบหน้า")}>
+          {flow.map((s, i) => (
+            <li key={s} className={i < idx ? "done" : i === idx ? "now" : ""} aria-current={i === idx ? "step" : undefined}>
+              <span className="bar" aria-hidden="true" />
+              <span className="lbl">{stepLabel(s, i < idx, d)}</span>
+            </li>
+          ))}
+        </ol>
+
+        {d && <QueueLine d={d} />}
+
+        <div className="ord-items">
+          {d ? (
+            <>
+              {d.items.map((i) => (
+                <div key={i.id} className="ord-item">
+                  <span className="qty">{i.qty}×</span>
+                  <span className="name">
+                    <span>{i.name}</span>
+                    {(i.options_text || i.note) && (
+                      <span className="opt">{[i.options_text, i.note && t("หมายเหตุ: {0}", { 0: i.note })].filter(Boolean).join(" · ")}</span>
+                    )}
+                  </span>
+                  <span>{baht(i.price * i.qty)}</span>
+                </div>
+              ))}
+              {d.order.method === "delivery" && d.order.delivery_fee > 0 && (
+                <div className="ord-item sub">
+                  <span className="name">{t("ค่าส่ง")}</span>
+                  <span>{baht(d.order.delivery_fee)}</span>
+                </div>
+              )}
+              {off > 0 && (
+                <div className="ord-item sub ok">
+                  <span className="name">{t("ส่วนลด")}</span>
+                  <span>−{baht(off)}</span>
+                </div>
+              )}
+              {!!d.extras_total && (
+                <div className="ord-item sub">
+                  <span className="name">{t("สั่งเพิ่มในแชท")}</span>
+                  <span>{baht(d.extras_total)}</span>
+                </div>
+              )}
+            </>
+          ) : (
+            featured.item_summary && <span className="ord-sum">{itemsText(featured.item_summary)}</span>
+          )}
+          <div className="ord-total">
+            <span>{t("รวม")}</span>
+            <span>{baht(d ? d.order.total + (d.extras_total ?? 0) : featured.total)}</span>
+          </div>
         </div>
-      )}
-      <div className="phone-body" style={{ paddingTop: 4, gap: 10 }}>
+
+        <div className="ord-actions">
+          <Link href={`/chat/${featured.id}`} className="ord-btn">
+            {t("แชทกับร้าน")}
+            {!!d?.chat_unread && (
+              <span className="ord-unread" aria-label={t("{0} ข้อความใหม่", { 0: d.chat_unread })}>
+                {d.chat_unread}
+              </span>
+            )}
+          </Link>
+          <Link href={`/o/${featured.id}`} className="ord-btn dark">
+            {t("ดูรายละเอียด")}
+          </Link>
+        </div>
+      </article>
+    );
+  }
+
+  return (
+    <div className="phone ord-page">
+      <PageHead title={t("ออเดอร์ของฉัน")} />
+      <div className="phone-body ord-body">
         <ErrorBox message={error} />
         {!orders && !error && <SkeletonList label={t("กำลังโหลด…")} />}
         {orders?.length === 0 && (
@@ -103,64 +318,91 @@ export default function MyOrdersPage() {
             </Link>
           </EmptyState>
         )}
-        {!!orders?.length && list.length === 0 && (
-          <span className="muted small" style={{ textAlign: "center", padding: "24px 0" }}>
-            {shown === "active" ? t("ไม่มีออเดอร์ที่กำลังดำเนินการ") : t("ยังไม่มีออเดอร์ที่ผ่านมา")}
-          </span>
-        )}
-        {list.map((o, i) => {
-          const p = pill(o);
-          const head = (
-            <div className="row between" style={{ gap: 8 }}>
-              <strong style={{ fontSize: 15 }}>{o.shop_name}</strong>
-              <span className={`pill ${p.tone}`}>{p.text}</span>
-            </div>
-          );
-          if (shown === "active")
-            return (
-              <Link key={o.id} href={`/o/${o.id}`} className="line-card order-card an-up" style={{ gap: 6, ...stagger(i) }}>
-                {head}
-                <span className="small muted">
-                  #{o.code} · {METHOD_TH[o.method]}
-                  {o.method === "pickup" && o.status === "ready" && o.pickup_code
-                    ? ` · ${t("รหัส {0}", { 0: o.pickup_code })}`
-                    : o.item_count
-                      ? ` · ${t("{0} รายการ", { 0: o.item_count })}`
-                      : ""}
-                </span>
-                <div className="row between">
-                  <span style={{ fontSize: 14, fontWeight: 600 }}>{baht(o.total)}</span>
-                  <span className="price" style={{ fontSize: 14, fontWeight: 600 }}>
-                    {action(o)}
-                  </span>
-                </div>
-              </Link>
-            );
-          const date = new Date(o.created_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" });
-          const detail = o.status === "completed" ? o.item_summary : o.reject_reason || STATUS_TH[o.status];
-          const canReview = o.status === "completed" && nowSec - o.created_at < REVIEW_SEC;
-          return (
-            <div key={o.id} className="line-card order-card an-up" style={{ gap: 6, ...stagger(i) }}>
-              <Link href={`/o/${o.id}`} className="stack" style={{ gap: 6, color: "inherit" }}>
-                {head}
-                <span className="small muted">
-                  #{o.code} · {date}
-                  {detail ? ` · ${detail}` : ""}
-                </span>
-              </Link>
-              <div className="row" style={{ gap: 8 }}>
-                <button className="btn spacer" disabled={busy === o.id} onClick={() => again(o.id)}>
-                  {t("สั่งอีกครั้ง")}
-                </button>
-                {canReview && (
-                  <Link href={`/o/${o.id}`} className="btn spacer">
-                    {t("ให้คะแนน")}
+
+        {!!orders?.length && (
+          <section className="ord-section" aria-labelledby="ord-active-h">
+            <h2 id="ord-active-h" className="ord-h">
+              {active.length ? t("กำลังดำเนินการ · {0}", { 0: active.length }) : t("กำลังดำเนินการ")}
+            </h2>
+            {!active.length && <p className="ord-none">{t("ไม่มีออเดอร์ที่กำลังดำเนินการ")}</p>}
+            {featuredCard}
+            {others.map((o, i) => {
+              const paying = PAYING.includes(o.status);
+              const p = pill(o);
+              const items = itemsText(o.item_summary);
+              const extra = o.method === "pickup" && o.status === "ready" && o.pickup_code ? t("รหัส {0}", { 0: o.pickup_code }) : items || "";
+              return (
+                <div key={o.id} className={`ord-mini an-up${paying ? " pay" : ""}`} style={stagger(i + 1)}>
+                  <Avatar name={o.shop_name} size={40} />
+                  <Link href={`/o/${o.id}`} className="ord-mini-text">
+                    <strong>
+                      {o.shop_name} · {baht(o.total)}
+                    </strong>
+                    <span className={`sub tone-${paying ? "pay" : p.tone || "plain"}`}>
+                      {p.text}
+                      {extra ? ` · ${extra}` : ""}
+                    </span>
                   </Link>
-                )}
-              </div>
+                  <Link href={`/o/${o.id}`} className={paying ? "ord-pay" : "ord-go"} aria-label={`${action(o)} · ${o.shop_name}`}>
+                    {action(o)}
+                  </Link>
+                </div>
+              );
+            })}
+          </section>
+        )}
+
+        {past.length > 0 && (
+          <section className="ord-section" aria-labelledby="ord-past-h">
+            <div className="ord-past-head">
+              <h2 id="ord-past-h" className="ord-h">
+                {t("ก่อนหน้า")}
+              </h2>
+              <Link href="/account/history" className="ord-all">
+                {t("ดูทั้งหมด")}
+              </Link>
             </div>
-          );
-        })}
+            <ul className="ord-past">
+              {past.slice(0, PAST_SHOWN).map((o, i) => {
+                const done = o.status === "completed";
+                const p = pill(o);
+                const detailText = done ? itemsText(o.item_summary) : o.reject_reason || STATUS_TH[o.status];
+                const canReview = done && nowSec - o.created_at < REVIEW_SEC;
+                return (
+                  <li key={o.id} className="ord-row an-up" style={stagger(i)}>
+                    <Link href={`/o/${o.id}`} className="ord-row-main">
+                      <Avatar name={o.shop_name} size={44} />
+                      <span className="ord-row-text">
+                        <strong>{o.shop_name}</strong>
+                        {detailText && <span className="items">{detailText}</span>}
+                        <span className="meta">
+                          {dayText(o.created_at)} · {baht(o.total)}
+                          {(!done || o.refund_status) && <span className={`tag tone-${p.tone || "plain"}`}>{p.text}</span>}
+                        </span>
+                      </span>
+                    </Link>
+                    <span className="ord-row-side">
+                      <button
+                        type="button"
+                        className="ord-again"
+                        disabled={busy === o.id}
+                        aria-label={t("สั่งอีกครั้งจาก {0}", { 0: o.shop_name })}
+                        onClick={() => again(o.id)}
+                      >
+                        {t("สั่งอีกครั้ง")}
+                      </button>
+                      {canReview && (
+                        <Link href={`/o/${o.id}`} className="ord-review">
+                          {t("ให้คะแนน")}
+                        </Link>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
       </div>
       <TabBar active="orders" />
     </div>

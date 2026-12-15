@@ -16,6 +16,7 @@ import { replay, useCountUp } from "@/lib/motion.tsx";
 import { LoginSheet } from "@/features/auth/LoginSheet.tsx";
 import { Icon } from "@/features/customer/components/kit.tsx";
 import { cameFromAd, clearFromAd } from "@/lib/ad-source.ts";
+import { SPICE_TEXT, type Diet } from "@shared/diet.ts";
 
 type Method = "pickup" | "delivery" | "dinein";
 type Slot = { at: number; left: number };
@@ -32,7 +33,28 @@ type Quote = {
   promo_discount: number;
   promos: { id: string; name: string; amount: number }[];
   free_delivery: boolean;
+  /** ส่วนลดจากโค้ดของแอป (รหัสชวนเพื่อน/โค้ดรางวัล) · 0 = โค้ดร้านหรือไม่มีโค้ด */
+  platform_discount?: number;
 };
+/** โค้ดในกระเป๋า (GET /account/codes) */
+type MyCode = {
+  id: string;
+  code: string;
+  source: "invite" | "platform" | "shop";
+  shop_id: string | null;
+  description: string;
+  state: "available" | "used" | "expired";
+};
+
+/** บรรทัดสรุปข้อมูลการกิน (เหมือนตัวอย่างในหน้าข้อมูลการกิน) · ไม่มีอะไรตั้งไว้ = "" */
+function dietSummary(d: Diet): string {
+  const parts: string[] = [];
+  if (d.allergies.length) parts.push(t("แพ้{0}", { 0: d.allergies.map((a) => t(a)).join(", ") }));
+  if (d.spice) parts.push(t(SPICE_TEXT[d.spice]));
+  if (d.diets.length) parts.push(d.diets.map((x) => t(x)).join(", "));
+  if (d.note?.trim()) parts.push(d.note.trim());
+  return parts.join(" · ");
+}
 
 export default function CheckoutPage({ shopId }: { shopId: string }) {
   const { me, reload } = useSession();
@@ -56,6 +78,17 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
   const [shopCodes, setShopCodes] = useState<PublicCode[] | null>(null);
   const [showCodes, setShowCodes] = useState(false);
   const [askLogin, setAskLogin] = useState(false);
+  // ข้อมูลการกินที่ตั้งไว้ในบัญชี: ส่งให้ร้านเฉพาะเมื่อลูกค้าเปิดเองในออเดอร์นี้ (ค่าเริ่มต้นปิด)
+  const [dietText, setDietText] = useState("");
+  const [sendDiet, setSendDiet] = useState(false);
+  const [myCodes, setMyCodes] = useState<MyCode[] | null>(null);
+  const userId = me?.user && !me.user.is_demo ? me.user.id : null;
+  useEffect(() => {
+    if (!userId) return;
+    api<{ diet: Diet }>("/account/diet")
+      .then((r) => setDietText(dietSummary(r.diet)))
+      .catch(() => {});
+  }, [userId]);
   // ให้ร้านส่ง: ใช้ "ที่ส่งประจำ" ในบัญชีเป็นค่าเริ่มต้น (แก้ได้)
   const homeNote = me?.user?.home_note ?? "";
   useEffect(() => {
@@ -109,6 +142,13 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
       .then((r) => setShopCodes(r.codes))
       .catch(() => setShopCodes([]));
   }, [showCodes, shopCodes, shopId]);
+  // โค้ดของฉัน (รหัสชวนเพื่อน โค้ดรางวัล โค้ดร้านที่เก็บไว้) · ใช้ได้ = ยังไม่ใช้ ไม่หมดอายุ และเป็นโค้ดของแอปหรือของร้านนี้
+  useEffect(() => {
+    if (!showCodes || myCodes || !userId) return;
+    api<{ codes: MyCode[] }>("/account/codes")
+      .then((r) => setMyCodes(r.codes.filter((c) => c.state === "available" && (c.source !== "shop" || c.shop_id === shopId))))
+      .catch(() => setMyCodes([]));
+  }, [showCodes, myCodes, userId, shopId]);
 
   function applyCode(raw: string) {
     const v = raw.trim().toUpperCase();
@@ -159,6 +199,7 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
           tableSession: method === "dinein" ? seatTable(shopId, normalizeTableLabel(table) ?? "").sid : undefined,
           payMethod,
           ...(code ? { discountCode: code } : {}),
+          ...(sendDiet && dietText ? { sendDiet: true } : {}),
           ...(method === "delivery" ? pin : {}),
           ...(slotsOn && when === "slot" && slotAt ? { pickupAt: slotAt } : {}),
           ...(cameFromAd(shopId) ? { fromAd: true } : {}),
@@ -390,6 +431,20 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
             </button>
           </div>
         )}
+        {lines.length > 0 && dietText && (
+          <label className="acd-diet-toggle">
+            <input type="checkbox" checked={sendDiet} onChange={(e) => setSendDiet(e.target.checked)} />
+            <span className="acd-check" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m5 12.5 4.5 4.5L19 7.5" />
+              </svg>
+            </span>
+            <span className="stack" style={{ gap: 0, minWidth: 0 }}>
+              <span className="acd-preview-title">{t("ส่งข้อมูลการกินให้ร้าน")}</span>
+              <span className="acd-hint">{dietText}</span>
+            </span>
+          </label>
+        )}
         {lines.length > 0 && (
           <div className="stack" style={{ gap: 8 }}>
             <h2>{t("โค้ดส่วนลด")}</h2>
@@ -443,6 +498,24 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
                 {t("ดูโค้ดของร้านนี้")}
               </button>
             </span>
+            {showCodes && userId && myCodes && myCodes.length > 0 && (
+              <div className="stack" style={{ gap: 6 }}>
+                <span className="small muted">{t("โค้ดของฉัน")}</span>
+                {myCodes
+                  .filter((c) => !shopCodes?.some((s) => s.code === c.code))
+                  .map((c) => (
+                    <div key={c.id} className="row between card" style={{ padding: "8px 12px" }}>
+                      <span className="stack" style={{ gap: 0 }}>
+                        <strong>{c.code}</strong>
+                        <span className="small muted">{t(c.description)}</span>
+                      </span>
+                      <button className="btn" onClick={() => applyCode(c.code)}>
+                        {t("ใช้")}
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            )}
             {showCodes &&
               (!shopCodes ? (
                 <Loading />
@@ -496,7 +569,11 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
           ))}
         {!!quote?.discount && (
           <div key={quote.discount_code ?? ""} className="row between small an-down" style={{ color: "var(--ok)" }}>
-            <span>{t("ส่วนลดโค้ด {0}", { 0: quote.discount_code ?? "" })}</span>
+            <span>
+              {quote.platform_discount
+                ? `${t("ส่วนลดจากแอป")}${quote.discount_code ? ` · ${quote.discount_code}` : ""}`
+                : t("ส่วนลดโค้ด {0}", { 0: quote.discount_code ?? "" })}
+            </span>
             <span>−{baht(quote.discount)}</span>
           </div>
         )}

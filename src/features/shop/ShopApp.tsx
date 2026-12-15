@@ -8,6 +8,8 @@ import OrdersPage from "./pages/OrdersPage.tsx";
 import MenuPage from "./pages/MenuPage.tsx";
 import SettingsPage from "./pages/SettingsPage.tsx";
 import RefundsPage from "./pages/RefundsPage.tsx";
+import ProblemsPage from "./pages/ProblemsPage.tsx";
+import PaybackPage from "./pages/PaybackPage.tsx";
 import TokensPage from "./pages/TokensPage.tsx";
 import ReportPage from "./pages/ReportPage.tsx";
 import ReviewsPage from "./pages/ReviewsPage.tsx";
@@ -88,6 +90,7 @@ export const OWNER_GROUPS: readonly NavGroup[] = [
       ["/shop/chat", "แชท"],
       ["/shop/notifications", "แจ้งเตือน"],
       ["/shop/refunds", "คืนเงินลูกค้า"],
+      ["/shop/problems", "ลูกค้าแจ้งปัญหา"],
       ["/shop/reviews", "รีวิว"],
     ],
   },
@@ -107,6 +110,7 @@ export const OWNER_GROUPS: readonly NavGroup[] = [
     icon: "chart",
     items: [
       ["/shop/report", "รายงานยอดขาย"],
+      ["/shop/payback", "ยอดโอนคืนจากแอป"],
       ["/shop/tokens", "Token และโฆษณา"],
     ],
   },
@@ -285,6 +289,10 @@ export default function ShopApp({ path }: { path: string }) {
         <ShopNotificationsPage />
       ) : path === "/shop/refunds" ? (
         <RefundsPage />
+      ) : path === "/shop/problems" ? (
+        <ProblemsPage />
+      ) : path === "/shop/payback" ? (
+        <PaybackPage />
       ) : path === "/shop/report" ? (
         <ReportPage />
       ) : path === "/shop/promos" ? (
