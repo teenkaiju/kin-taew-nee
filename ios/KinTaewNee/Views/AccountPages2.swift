@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import CoreLocation
 
 // หน้าย่อยของบัญชี (ต่อ): ข้อมูลการกิน · รีวิว · ชวนเพื่อน · ตั้งค่า · แจ้งเตือน · ตั้งค่าแอป · บัญชีที่เชื่อม · แจ้งปัญหา
@@ -499,6 +500,8 @@ struct AcctProblemView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var unavailable = false
+    @State private var photos: [PhotosPickerItem] = []
+    @State private var photoNote: String?
 
     /// แจ้งได้ภายใน 7 วันหลังสั่ง และต้องจ่ายแล้ว (เหมือน PROBLEM_WINDOW_DAYS ฝั่งเซิร์ฟเวอร์)
     private static func eligible(_ o: OrderRow) -> Bool {
@@ -525,6 +528,7 @@ struct AcctProblemView: View {
                     Label(p.label, systemImage: "exclamationmark.bubble.fill").foregroundStyle(Theme.brandDark)
                     if let b = p.body, !b.isEmpty { Text(b).font(.kSubheadline) }
                     Text(p.statusText).font(.kSubheadline.weight(.semibold))
+                    if let photoNote { NoteBox(text: photoNote, tone: .warn) }
                     if let id = selected { NavigationLink("เปิดออเดอร์และแชทกับร้าน", value: Route.order(id)) }
                 } header: {
                     Text("แจ้งเรื่องนี้ไว้แล้ว")
@@ -549,8 +553,13 @@ struct AcctProblemView: View {
                         .lineLimit(3...6)
                 } header: {
                     Text("เล่าเพิ่มเติม")
+                }
+                Section {
+                    PhotosPicker(selection: $photos, maxSelectionCount: 4, matching: .images) {
+                        Label(photos.isEmpty ? "แนบรูป (สูงสุด 4 รูป)" : "เลือกแล้ว \(photos.count) รูป · แตะเพื่อเปลี่ยน", systemImage: "photo.on.rectangle")
+                    }
                 } footer: {
-                    Text("ส่งรูปเพิ่มได้ในแชทของออเดอร์หลังส่งเรื่อง")
+                    Text("รูปจะไปอยู่ในแชทของออเดอร์ ร้านและทีมงานเห็นด้วยกัน")
                 }
                 if unavailable {
                     Section {
@@ -583,6 +592,18 @@ struct AcctProblemView: View {
         }
     }
 
+    /// ส่งรูปเข้าแชทของออเดอร์ (แชทเปิดอยู่ตราบที่เรื่องยังไม่ปิด)
+    private func uploadPhotos(orderId: String) async {
+        var failed = 0
+        for item in photos {
+            guard let raw = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: raw) else { failed += 1; continue }
+            let encoded = await Task.detached(priority: .userInitiated) { ImageEncoder.chatPhoto(image) }.value
+            do { try await APIClient.shared.uploadPhoto(path: "/orders/\(orderId)/messages/photo", image: encoded) } catch { failed += 1 }
+        }
+        photos = []
+        photoNote = failed > 0 ? "ส่งรูปไม่สำเร็จ \(failed) รูป ส่งใหม่ได้ในแชทของออเดอร์" : nil
+    }
+
     private func send() async {
         guard let id = selected, let kind else { return }
         busy = true
@@ -590,6 +611,7 @@ struct AcctProblemView: View {
         do {
             try await APIClient.shared.send("/orders/\(id)/problem", method: "POST", json: ["category": kind, "body": text])
             error = nil
+            await uploadPhotos(orderId: id)
             existing = (try? await APIClient.shared.get("/orders/\(id)/problem", as: OrderProblemResponse.self))?.problem
                 ?? OrderProblem(category: kind, body: text, status: "open", createdAt: Int(Date().timeIntervalSince1970))
         } catch let e as APIError where e.status == 404 && e.message == "ไม่พบ API" {
