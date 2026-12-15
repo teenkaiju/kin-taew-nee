@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.ReceiptLong
@@ -135,6 +134,21 @@ fun AppRoot(activity: MainActivity) {
                 composable(Routes.PAYMENTS) { PaymentsScreen() }
                 composable(Routes.PROFILE) { ProfileEditScreen(required = false) }
                 composable(Routes.SPIN) { SpinScreen(pushed = true) }
+                composable(Routes.ACCT_MORE) { AcctMoreScreen() }
+                composable(Routes.ACCT_SUMMARY) { AcctSummaryScreen() }
+                composable(Routes.ACCT_HISTORY) { AcctHistoryScreen() }
+                composable(Routes.ACCT_FAVORITES) { AcctFavoritesScreen() }
+                composable(Routes.ACCT_ADDRESSES) { AcctAddressesScreen() }
+                composable(Routes.ACCT_CODES) { AcctCodesScreen() }
+                composable(Routes.ACCT_REVIEWS) { AcctReviewsScreen() }
+                composable(Routes.ACCT_DIET) { AcctDietScreen() }
+                composable(Routes.ACCT_INVITE) { AcctInviteScreen() }
+                composable(Routes.ACCT_NOTIFY) { AcctNotifyScreen() }
+                composable(Routes.ACCT_SETTINGS) { AcctSettingsScreen() }
+                composable(Routes.ACCT_LINKED) { AcctLinkedScreen() }
+                composable("problem?order={order}", listOf(navArgument("order") { type = NavType.StringType; nullable = true; defaultValue = null })) {
+                    AcctProblemScreen(it.arguments?.getString("order"))
+                }
             }
 
             when {
@@ -149,11 +163,12 @@ fun AppRoot(activity: MainActivity) {
     }
 }
 
-private data class Tab(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+/** icon = ไอคอน Material · res = ไอคอนวาดเอง (ปิ่นโตของแท็บจับฉลาก) */
+private data class Tab(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector? = null, val res: Int? = null)
 
 private val tabs = listOf(
     Tab("หน้าแรก", Icons.Outlined.Home),
-    Tab("จับฉลาก", Icons.Outlined.Casino),
+    Tab("จับฉลาก", res = com.kintaewnee.customer.R.drawable.ic_pinto),
     Tab("ออเดอร์", Icons.Outlined.ReceiptLong),
     Tab("แชท", Icons.AutoMirrored.Outlined.Chat),
     Tab("บัญชี", Icons.Outlined.Person),
@@ -188,9 +203,9 @@ private fun MainTabs() {
                         },
                         icon = {
                             if (i == 3 && chatUnread > 0) {
-                                BadgedBox(badge = { Badge(containerColor = c.brand) { Text("$chatUnread") } }) { Icon(t.icon, null) }
+                                BadgedBox(badge = { Badge(containerColor = c.brand) { Text("$chatUnread") } }) { TabIcon(t) }
                             } else {
-                                Icon(t.icon, null)
+                                TabIcon(t)
                             }
                         },
                         label = { Text(t.title, style = KType.caption2) },
@@ -216,4 +231,10 @@ private fun MainTabs() {
             }
         }
     }
+}
+
+@Composable
+private fun TabIcon(t: Tab) {
+    if (t.res != null) Icon(androidx.compose.ui.res.painterResource(t.res), null)
+    else if (t.icon != null) Icon(t.icon, null)
 }

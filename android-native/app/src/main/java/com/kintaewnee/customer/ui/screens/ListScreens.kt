@@ -1,6 +1,14 @@
 package com.kintaewnee.customer.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.kintaewnee.customer.api.OrderDetail
+import com.kintaewnee.customer.ui.components.SecondaryButton
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,26 +83,33 @@ import kotlinx.coroutines.launch
 
 private val doneStatuses = setOf("completed", "cancelled", "rejected")
 
-/** แท็บออเดอร์ของฉัน: กำลังดำเนินการ / ทั้งหมด */
+/** แท็บออเดอร์ของฉัน (ดีไซน์ Orders แบบ A): การ์ดใหญ่ของออเดอร์ที่กำลังทำ · รอจ่ายเงิน · ก่อนหน้า */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrdersListScreen() {
     val c = K.colors
     val nav = LocalNav.current
-    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val me by AppState.session.me.collectAsState()
     val userId = me?.user?.id
     var orders by remember { mutableStateOf<List<OrderRow>?>(null) }
+    var details by remember { mutableStateOf<Map<String, OrderDetail>>(emptyMap()) }
     var error by remember { mutableStateOf<String?>(null) }
-    var showAll by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
 
     suspend fun load() {
         if (userId == null) { orders = null; return }
-        try { orders = Api.get<OrdersResponse>("/orders").orders; error = null } catch (e: Exception) { error = e.message }
+        try {
+            val list = Api.get<OrdersResponse>("/orders").orders
+            orders = list; error = null
+            // ออเดอร์ที่กำลังทำ: โหลดรายละเอียด (รายการอาหาร คิว) มาแสดงในการ์ดใหญ่
+            val live = list.filter { it.status !in doneStatuses && it.status != "pending_payment" }.take(3)
+            details = coroutineScope { live.map { o -> async { runCatching { o.id to Api.get<OrderDetail>("/orders/${o.id}") }.getOrNull() } }.awaitAll() }.filterNotNull().toMap()
+        } catch (e: Exception) { error = e.message }
     }
-    LaunchedEffect(userId) { load() }
+    LaunchedEffect(userId) {
+        while (true) { load(); delay(20_000) }
+    }
 
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar("ออเดอร์ของฉัน", large = true)
@@ -103,26 +118,42 @@ fun OrdersListScreen() {
             userId == null -> LoginRequired("ยังไม่ได้เข้าสู่ระบบ", "เข้าสู่ระบบเพื่อดูออเดอร์ของคุณ")
             list != null && list.isEmpty() -> EmptyState("ยังไม่มีออเดอร์", "สั่งอาหารจากหน้าแรกได้เลย", Icons.Outlined.ShoppingBag)
             list != null -> {
-                val activeCount = list.count { it.status !in doneStatuses }
-                val shown = if (showAll) list else list.filter { it.status !in doneStatuses }
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    SegmentedButton(selected = !showAll, onClick = { showAll = false; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, shape = SegmentedButtonDefaults.itemShape(0, 2)) {
-                        Text("กำลังดำเนินการ ($activeCount)", style = KType.footnote)
-                    }
-                    SegmentedButton(selected = showAll, onClick = { showAll = true; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, shape = SegmentedButtonDefaults.itemShape(1, 2)) {
-                        Text("ทั้งหมด", style = KType.footnote)
-                    }
-                }
+                val pending = list.filter { it.status == "pending_payment" }
+                val live = list.filter { it.status !in doneStatuses && it.status != "pending_payment" }
+                val past = list.filter { it.status in doneStatuses }.take(3)
                 PullToRefreshBox(isRefreshing = refreshing, onRefresh = { scope.launch { refreshing = true; load(); refreshing = false } }, modifier = Modifier.weight(1f)) {
-                    if (shown.isEmpty()) {
-                        LazyColumn(Modifier.fillMaxSize()) {
-                            item { EmptyState("ไม่มีออเดอร์ที่กำลังดำเนินการ", "ดูออเดอร์ที่จบแล้วได้ที่ ทั้งหมด", Icons.Outlined.CheckCircle) }
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                        item(key = "sub") {
+                            Text(
+                                if (live.size + pending.size > 0) "กำลังดำเนินการ · ${live.size + pending.size}" else "ไม่มีออเดอร์ที่กำลังดำเนินการ",
+                                style = KType.subheadline, color = c.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
                         }
-                    } else {
-                        LazyColumn(Modifier.fillMaxSize()) {
-                            items(shown, key = { it.id }) { o ->
-                                OrderRowView(o) { nav.navigate(Routes.order(o.id)) }
+                        items(live, key = { "l" + it.id }) { o -> ActiveOrderCard(o, details[o.id]) }
+                        items(pending, key = { "p" + it.id }) { o ->
+                            Row(
+                                Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(K.radius)).background(c.surface)
+                                    .clickable { nav.navigate(Routes.order(o.id)) }.padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("${o.shopName} · ${baht(o.total)}", style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(listOfNotNull("รอชำระเงิน", o.itemSummary).joinToString(" · "), style = KType.footnote, color = c.warn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Text(
+                                    "จ่ายเงิน", style = KType.subheadline.semibold(), color = Color.White,
+                                    modifier = Modifier.clip(CircleShape).background(c.brand).clickable { nav.navigate(Routes.order(o.id)) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                                )
                             }
+                        }
+                        if (past.isNotEmpty()) {
+                            item(key = "h-past") {
+                                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("ก่อนหน้า", style = KType.headline, color = c.ink, modifier = Modifier.weight(1f))
+                                    TextButton(onClick = { nav.navigate(Routes.ACCT_HISTORY) }) { Text("ดูทั้งหมด", color = c.brand, style = KType.subheadline.semibold()) }
+                                }
+                            }
+                            items(past, key = { "d" + it.id }) { o -> PastOrderRow(o) }
                         }
                     }
                 }
@@ -133,27 +164,118 @@ fun OrdersListScreen() {
     }
 }
 
+/** ขั้นสั้นของการ์ดใหญ่ตามวิธีรับ */
+private fun shortSteps(method: String) = when (method) {
+    "delivery" -> listOf("จ่ายแล้ว", "กำลังทำ", "กำลังส่ง", "ส่งถึง")
+    "dinein" -> listOf("จ่ายแล้ว", "กำลังทำ", "เสิร์ฟแล้ว")
+    else -> listOf("จ่ายแล้ว", "กำลังทำ", "พร้อมรับ")
+}
+
+private fun stepIndex(status: String) = when (status) {
+    "preparing" -> 1
+    "ready", "delivering", "served" -> 2
+    "delivered" -> 3
+    else -> 0
+}
+
 @Composable
-private fun OrderRowView(o: OrderRow, onClick: () -> Unit) {
+private fun ActiveOrderCard(o: OrderRow, d: OrderDetail?) {
     val c = K.colors
+    val nav = LocalNav.current
+    val steps = shortSteps(o.method)
+    val at = stepIndex(o.status)
     Column(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).background(c.surface).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(K.radius)).background(c.surface)
+            .clickable { nav.navigate(Routes.order(o.id)) }.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(o.shopName, style = KType.headline, color = c.ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(baht(o.total), style = KType.subheadline.bold(), color = c.ink)
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(o.shopName, style = KType.title3, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${Labels.method(o.method)} · #${o.code} · สั่ง ${timeText(o.createdAt)}", style = KType.footnote, color = c.muted)
+            }
+            o.pickupCode?.let { code ->
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("รหัสรับ", style = KType.caption, color = c.muted)
+                    Text(code, style = KType.title2.bold(), color = c.brand)
+                }
+            }
         }
-        o.itemSummary?.let { Text(it, style = KType.subheadline, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                Labels.status(o.status), style = KType.caption.bold(), color = c.ink,
-                modifier = Modifier.clip(CircleShape).background(c.fill).padding(horizontal = 8.dp, vertical = 3.dp),
-            )
-            Text("${Labels.method(o.method)} · #${o.code} · ${timeText(o.createdAt)}", style = KType.caption, color = c.muted, maxLines = 1)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            steps.forEachIndexed { i, label ->
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(if (i <= at) c.brand else c.fill))
+                    Text(label, style = KType.caption2, color = if (i == at) c.ink else c.muted, maxLines = 1)
+                }
+            }
+        }
+        Text(Labels.status(o.status), style = KType.subheadline.semibold(), color = c.ink)
+        d?.queue?.let { q ->
+            val parts = listOfNotNull(q.no?.let { "คิวที่ $it" }, q.ahead?.takeIf { it > 0 }?.let { "รออีก $it คิว" }, q.waitMin?.let { "~$it นาที" })
+            if (parts.isNotEmpty() && o.status == "preparing") {
+                Text(parts.joinToString(" · "), style = KType.footnote.semibold(), color = c.brand,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(c.brandTint).padding(horizontal = 10.dp, vertical = 6.dp))
+            }
+        }
+        if (d != null && d.items.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                d.items.take(4).forEach { it2 ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("${it2.qty}×", style = KType.subheadline.semibold(), color = c.ink)
+                        Column(Modifier.weight(1f)) {
+                            Text(it2.name, style = KType.subheadline, color = c.ink)
+                            val opt = listOfNotNull(it2.optionsText?.takeIf { s -> s.isNotBlank() }, it2.note?.takeIf { s -> s.isNotBlank() }).joinToString(" · ")
+                            if (opt.isNotEmpty()) Text(opt, style = KType.caption, color = c.muted)
+                        }
+                        Text(baht(it2.price * it2.qty), style = KType.subheadline, color = c.ink)
+                    }
+                }
+                if (d.items.size > 4) Text("และอีก ${d.items.size - 4} รายการ", style = KType.caption, color = c.muted)
+            }
+            Row {
+                Text("รวม", style = KType.subheadline, color = c.muted, modifier = Modifier.weight(1f))
+                Text(baht(o.total), style = KType.headline, color = c.ink)
+            }
+        } else if (!o.itemSummary.isNullOrBlank()) {
+            Text(o.itemSummary, style = KType.subheadline, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val unread = d?.chatUnread ?: 0
+            SecondaryButton(if (unread > 0) "แชทกับร้าน ($unread)" else "แชทกับร้าน", { nav.navigate(Routes.chat(o.id)) }, Modifier.weight(1f))
+            SecondaryButton("ดูรายละเอียด", { nav.navigate(Routes.order(o.id)) }, Modifier.weight(1f))
         }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+}
+
+@Composable
+private fun PastOrderRow(o: OrderRow) {
+    val c = K.colors
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
+            .clickable { nav.navigate(Routes.order(o.id)) }.padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(o.shopName, style = KType.body.semibold(), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            o.itemSummary?.let { Text(it, style = KType.footnote, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Text(
+                if (o.status == "completed") "${dayText(o.createdAt)} · ${baht(o.total)}" else "${Labels.status(o.status)} · ${dayText(o.createdAt)}",
+                style = KType.caption, color = if (o.status == "completed") c.muted else c.bad,
+            )
+        }
+        if (o.status == "completed") {
+            TextButton(enabled = !busy, onClick = {
+                scope.launch {
+                    busy = true
+                    runCatching { Api.get<OrderDetail>("/orders/${o.id}") }.getOrNull()?.let { d -> reorder(d) { nav.navigate(it) } }
+                    busy = false
+                }
+            }) { Text("สั่งอีกครั้ง", color = c.brand, style = KType.subheadline.semibold()) }
+        }
+    }
 }
 
 /** แท็บแชท: แชทกับร้านของแต่ละออเดอร์ */

@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.store.Ads
 import com.kintaewnee.customer.api.Api
+import com.kintaewnee.customer.api.Diet
 import com.kintaewnee.customer.api.ApiError
 import com.kintaewnee.customer.api.CodesResponse
 import com.kintaewnee.customer.api.CreatedOrder
@@ -66,6 +67,7 @@ import com.kintaewnee.customer.ui.timeText
 import com.kintaewnee.customer.ui.components.ErrorBanner
 import com.kintaewnee.customer.ui.components.Field
 import com.kintaewnee.customer.ui.components.ListRow
+import com.kintaewnee.customer.ui.components.ListToggle
 import com.kintaewnee.customer.ui.components.ListSection
 import com.kintaewnee.customer.ui.components.Chip
 import com.kintaewnee.customer.ui.components.Loading
@@ -114,6 +116,9 @@ fun CheckoutScreen(shopId: String) {
     var whenSlot by remember { mutableStateOf(false) }
     var slots by remember { mutableStateOf<List<PickupSlot>?>(null) }
     var slotAt by remember { mutableStateOf<Long?>(null) }
+    // ข้อมูลการกิน: ลูกค้าเลือกเองทุกออเดอร์ว่าจะส่งให้ร้านไหม (ค่าเริ่มต้น = ไม่ส่ง)
+    var diet by remember { mutableStateOf<Diet?>(null) }
+    var sendDiet by remember { mutableStateOf(false) }
     val slotsOn = method == "pickup" && data?.shop?.pickupSlots == true
 
     val pin = location?.let { it.latitude to it.longitude }
@@ -144,6 +149,7 @@ fun CheckoutScreen(shopId: String) {
                 method = if (m.pickup) "pickup" else if (m.delivery) "delivery" else if (m.dinein) "dinein" else ""
             }
             codes = runCatching { Api.get<CodesResponse>("/shops/$shopId/codes").codes }.getOrDefault(emptyList())
+            if (me?.user != null) diet = runCatching { loadDiet().first }.getOrNull()?.takeIf { !it.isEmpty }
         } catch (e: Exception) { error = e.message }
     }
     LaunchedEffect(method) {
@@ -174,6 +180,7 @@ fun CheckoutScreen(shopId: String) {
                     "tableLabel" to if (method == "dinein") table else null,
                     "tableSession" to if (method == "dinein") tableSession(ctx, shopId, table) else null,
                     "pickupAt" to if (slotsOn && whenSlot) slotAt else null,
+                    "dietNote" to if (sendDiet) diet?.text() else null,
                     // เข้าร้านจากการ์ดโฆษณาภายใน 2 ชม. → ร้านจ่ายค่าโฆษณาเมื่อออเดอร์สำเร็จ
                     "fromAd" to if (Ads.cameFromAd(shopId)) true else null,
                 )))
@@ -278,6 +285,12 @@ fun CheckoutScreen(shopId: String) {
                                 Field(note, { note = it }, "หมายเหตุถึงร้าน (ไม่บังคับ)")
                             }
                         }
+                    }
+                }
+                diet?.let { d ->
+                    ListSection("ข้อมูลการกิน", footer = "ส่งเฉพาะออเดอร์นี้ ร้านใช้ครัวร่วมกัน ถ้าแพ้รุนแรงทักแชทถามร้านก่อน") {
+                        ListToggle("ส่งข้อมูลการกินให้ร้าน", sendDiet, { sendDiet = it }, divider = true)
+                        ListRow(divider = false) { Text(d.text(), style = KType.footnote, color = c.muted) }
                     }
                 }
                 ListSection("วิธีจ่าย") {

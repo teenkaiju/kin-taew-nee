@@ -379,6 +379,7 @@ fun ReorderBlock(d: OrderDetail) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SecondaryButton("สั่งซ้ำ", onClick = { reorder(d) { nav.navigate(it) } })
         Text("สั่งซ้ำ = ใส่เมนูเดิมพร้อมตัวเลือกเดิมลงตะกร้า ราคาคิดใหม่ตามเมนูปัจจุบัน", style = KType.footnote, color = K.colors.muted)
+        SecondaryButton("แจ้งปัญหาออเดอร์นี้", onClick = { nav.navigate(Routes.problem(d.order.id)) })
     }
 }
 
