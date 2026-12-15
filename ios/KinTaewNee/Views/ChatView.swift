@@ -1,5 +1,6 @@
 import CoreImage.CIFilterBuiltins
 import CoreLocation
+import Network
 import Photos
 import PhotosUI
 import SwiftUI
@@ -40,7 +41,48 @@ struct ChatView: View {
     @State private var sendingPhoto = false
     @State private var photoPing = 0
     @State private var viewing: ChatMessage?
+    @State private var peerSeen = 0
+    @State private var peerTyping = false
+    @State private var muted = false
+    @State private var events: [ChatEvent] = []
+    @State private var deletesAt: Int?
+    /// ข้อความที่ส่งไม่ถึง (เน็ตหลุด = รอส่งเอง · อื่น ๆ = แตะส่งใหม่)
+    @State private var failed: [FailedText] = []
+    @State private var typingSentAt = Date.distantPast
+    @StateObject private var net = NetWatch()
     @FocusState private var typing: Bool
+
+    struct FailedText: Identifiable, Hashable {
+        let id = UUID()
+        let body: String
+        let at: Int
+        var waiting: Bool
+    }
+
+    /// ข้อความ + บรรทัดสถานะ เรียงตามเวลา
+    private enum Item: Identifiable {
+        case msg(ChatMessage)
+        case event(ChatEvent)
+        var id: String {
+            switch self {
+            case .msg(let m): m.id
+            case .event(let e): "e\(e.at)\(e.text)"
+            }
+        }
+        var at: Int {
+            switch self {
+            case .msg(let m): m.createdAt
+            case .event(let e): e.at
+            }
+        }
+    }
+
+    private var items: [Item] {
+        let all = events.map(Item.event) + messages.map(Item.msg)
+        return all.enumerated().sorted { a, b in
+            a.element.at != b.element.at ? a.element.at < b.element.at : a.offset < b.offset
+        }.map(\.element)
+    }
 
     private static let quickReplies = ["อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม", "ขอบคุณ"]
 
@@ -53,15 +95,39 @@ struct ChatView: View {
                         if blocked {
                             NoteBox(text: "คุณบล็อกร้านนี้แล้ว ร้านส่งข้อความหาคุณไม่ได้ และข้อความเดิมจากร้านถูกซ่อน", tone: .info)
                         }
-                        if messages.isEmpty {
+                        if !net.online {
+                            NoteBox(text: "ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์", tone: .info)
+                        }
+                        if messages.isEmpty && events.isEmpty {
                             Text("ยังไม่มีข้อความ · แชทนี้ลบเองหลังออเดอร์จบ 24 ชม.")
                                 .font(.kFootnote).foregroundStyle(Theme.muted).padding(.top, 24)
                         }
-                        ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
-                            if i == 0 || !sameDay(messages[i - 1].createdAt, m.createdAt) { dayDivider(m.createdAt) }
-                            row(m)
-                                .id(m.id)
-                                .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: m.mine ? .bottomTrailing : .bottomLeading).combined(with: .opacity))
+                        let list = items
+                        ForEach(Array(list.enumerated()), id: \.element.id) { i, it in
+                            if i == 0 || !sameDay(list[i - 1].at, it.at) { dayDivider(it.at) }
+                            switch it {
+                            case .event(let e):
+                                Text("\(clock(e.at)) · \(e.text)")
+                                    .font(.kCaption).foregroundStyle(Theme.muted)
+                                    .multilineTextAlignment(.center)
+                                    .frame(maxWidth: .infinity)
+                            case .msg(let m):
+                                row(m)
+                                    .id(m.id)
+                                    .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: m.mine ? .bottomTrailing : .bottomLeading).combined(with: .opacity))
+                            }
+                        }
+                        ForEach(failed) { f in failedRow(f) }
+                        if open && peerTyping {
+                            HStack {
+                                Text("กำลังพิมพ์…")
+                                    .font(.kBody).foregroundStyle(Theme.muted)
+                                    .padding(.horizontal, 14).padding(.vertical, 10)
+                                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.line))
+                                    .accessibilityLabel("\(shopName) กำลังพิมพ์")
+                                Spacer(minLength: 48)
+                            }
                         }
                         if sendingPhoto {
                             HStack(spacing: 8) {
@@ -95,6 +161,11 @@ struct ChatView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("รูปและออเดอร์ในแชทนี้", systemImage: "photo.on.rectangle") { sheet = .media }
+                        if open {
+                            Button(muted ? "เปิดเสียงแจ้งเตือนแชทนี้" : "ปิดเสียงแจ้งเตือนแชทนี้", systemImage: muted ? "bell" : "bell.slash") {
+                                Task { await setMuted(!muted) }
+                            }
+                        }
                         Button("แจ้งข้อความไม่เหมาะสม", systemImage: "exclamationmark.bubble") { reportAll = true }
                         if blocked {
                             Button("เลิกบล็อกร้านนี้", systemImage: "hand.raised.slash") { Task { await setBlocked(false) } }
@@ -143,6 +214,9 @@ struct ChatView: View {
                     try? await Task.sleep(nanoseconds: 4_000_000_000)
                 }
             }
+            .onChange(of: net.online) { _, on in
+                if on { Task { await flushWaiting() } }
+            }
         }
     }
 
@@ -187,7 +261,8 @@ struct ChatView: View {
                 if m.mine { Spacer(minLength: 48) }
                 VStack(alignment: m.mine ? .trailing : .leading, spacing: 4) {
                     bubble(m)
-                    Text(m.mine ? clock(m.createdAt) : "ร้าน · \(clock(m.createdAt))").font(.kCaption).foregroundStyle(Theme.muted)
+                    Text(m.mine ? clock(m.createdAt) + (peerSeen > m.createdAt ? " · อ่านแล้ว" : "") : "ร้าน · \(clock(m.createdAt))")
+                        .font(.kCaption).foregroundStyle(Theme.muted)
                 }
                 if !m.mine { Spacer(minLength: 48) }
             }
@@ -277,14 +352,57 @@ struct ChatView: View {
 
     // MARK: - ช่องพิมพ์ + แผง +
 
+    @ViewBuilder
     private var composer: some View {
+        if !open && info != nil {
+            closedBar
+        } else {
+            openComposer
+        }
+    }
+
+    /// แชทปิดแล้ว: บอกว่าลบเองเมื่อไร · รีวิวร้าน · ติดต่อทีมงาน
+    private var closedBar: some View {
+        VStack(spacing: 10) {
+            Text(closedText).font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+            HStack(spacing: 10) {
+                if info?.status == "completed" {
+                    NavigationLink { OrderView(orderId: orderId) } label: {
+                        Text("รีวิวร้าน").font(.kSubheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .foregroundStyle(.white)
+                    .background(Theme.brand, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                if let mail = URL(string: "mailto:teenkaiju21@gmail.com?subject=" + ("ปัญหาออเดอร์ #\(info?.code ?? "")".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")) {
+                    Link(destination: mail) {
+                        Text("มีปัญหา? ติดต่อทีมงาน").font(.kSubheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line))
+                }
+            }
+        }
+        .padding()
+        .background(.bar)
+    }
+
+    private var closedText: String {
+        if let d = deletesAt, d > Int(Date().timeIntervalSince1970) {
+            let h = max(1, Int((Double(d) - Date().timeIntervalSince1970) / 3600.0).advanced(by: 1))
+            return "ออเดอร์จบแล้ว ส่งข้อความเพิ่มไม่ได้ · แชทนี้ลบเองใน \(h) ชม."
+        }
+        return note ?? "ส่งข้อความในแชทนี้ไม่ได้"
+    }
+
+    private var openComposer: some View {
         VStack(spacing: 8) {
             ErrorBanner(message: error)
             if open && !blocked {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Self.quickReplies, id: \.self) { q in
-                            Button(q) { Task { await send(["body": q]) } }
+                            Button(q) { Task { await sendText(q) } }
                                 .font(.kSubheadline)
                                 .padding(.horizontal, 16).frame(height: 40)
                                 .foregroundStyle(Theme.ink)
@@ -319,9 +437,11 @@ struct ChatView: View {
                     .focused($typing)
                     .disabled(!open)
                     .onChange(of: typing) { _, on in if on { withAnimation { showAttach = false } } }
+                    .onChange(of: text) { _, v in pingTyping(v) }
                 Button {
                     let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    Task { if await send(["body": body]) { text = "" } }
+                    text = ""
+                    Task { await sendText(body) }
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.headline)
@@ -421,6 +541,73 @@ struct ChatView: View {
         open = r.open
         note = r.closesNote
         blocked = r.blocked ?? blocked
+        peerSeen = r.peerSeenAt ?? 0
+        peerTyping = r.peerTyping ?? false
+        muted = r.muted ?? false
+        events = r.events ?? []
+        deletesAt = r.deletesAt
+    }
+
+    /// ส่งข้อความพิมพ์/ข้อความด่วน · ไม่สำเร็จ = เก็บไว้ให้แตะส่งใหม่ (เน็ตหลุด = รอส่งเองเมื่อกลับมาออนไลน์)
+    private func sendText(_ body: String) async {
+        let body = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty else { return }
+        if !net.online {
+            failed.append(FailedText(body: body, at: Int(Date().timeIntervalSince1970), waiting: true))
+            return
+        }
+        if !(await send(["body": body])) {
+            failed.append(FailedText(body: body, at: Int(Date().timeIntervalSince1970), waiting: !net.online))
+            if !net.online { error = nil }
+        }
+    }
+
+    private func retry(_ f: FailedText) async {
+        failed.removeAll { $0.id == f.id }
+        await sendText(f.body)
+    }
+
+    /// เน็ตกลับมา: ส่งที่รอไว้
+    private func flushWaiting() async {
+        let waiting = failed.filter(\.waiting)
+        failed.removeAll(where: \.waiting)
+        for f in waiting { await sendText(f.body) }
+    }
+
+    private func failedRow(_ f: FailedText) -> some View {
+        HStack(alignment: .bottom) {
+            Spacer(minLength: 48)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(f.body)
+                    .font(.kBody)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .foregroundStyle(Theme.onInk)
+                    .background(Theme.ink.opacity(f.waiting ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                if f.waiting {
+                    Text("รอส่ง").font(.kCaption).foregroundStyle(Theme.muted)
+                } else {
+                    Button("ส่งไม่สำเร็จ · แตะเพื่อส่งใหม่") { Task { await retry(f) } }
+                        .font(.kCaption.weight(.semibold)).foregroundStyle(Theme.bad)
+                }
+            }
+        }
+    }
+
+    /// บอกร้านว่ากำลังพิมพ์ (ไม่เกินทุก 3 วินาที)
+    private func pingTyping(_ v: String) {
+        guard !v.trimmingCharacters(in: .whitespaces).isEmpty, Date().timeIntervalSince(typingSentAt) > 3 else { return }
+        typingSentAt = Date()
+        Task { let _: EmptyResponse? = try? await APIClient.shared.post("/orders/\(orderId)/typing") }
+    }
+
+    private func setMuted(_ on: Bool) async {
+        do {
+            let _: EmptyResponse = try await APIClient.shared.post("/orders/\(orderId)/chat/mute", json: ["muted": on])
+            muted = on
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 
     @discardableResult
@@ -1076,6 +1263,7 @@ struct PhotoViewer: View {
     @State private var image: UIImage?
     @State private var zoom: CGFloat = 1
     @State private var base: CGFloat = 1
+    @State private var saved = false
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -1108,8 +1296,54 @@ struct PhotoViewer: View {
             .accessibilityLabel("ปิด")
             .padding()
         }
+        .safeAreaInset(edge: .bottom) {
+            if image != nil {
+                VStack(spacing: 10) {
+                    Text(saved ? "บันทึกรูปแล้ว" : "รูปในแชทลบพร้อมแชท 24 ชม. หลังออเดอร์จบ · บันทึกเก็บไว้ได้")
+                        .font(.kCaption).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center)
+                    Button(saved ? "บันทึกแล้ว" : "บันทึกรูปลงเครื่อง") { Task { await save() } }
+                        .font(.kSubheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .foregroundStyle(.white)
+                        .background(Theme.brand, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .disabled(saved)
+                }
+                .padding()
+            }
+        }
+        .sensoryFeedback(.success, trigger: saved)
         .task { image = await ChatPhotoCache.load(orderId, messageId) }
     }
+
+    /// บันทึกลงคลังรูป (สิทธิ์เพิ่มรูปอย่างเดียว เหมือนบันทึก QR)
+    private func save() async {
+        guard let image else { return }
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else { return }
+        do {
+            try await PHPhotoLibrary.shared().performChanges { _ = PHAssetChangeRequest.creationRequestForAsset(from: image) }
+            saved = true
+        } catch {
+            saved = false
+        }
+    }
+}
+
+/// ดูว่าเครื่องต่อเน็ตอยู่ไหม (แถบ "ไม่มีอินเทอร์เน็ต" · เน็ตกลับมาแล้วส่งข้อความที่รอ)
+@MainActor
+final class NetWatch: ObservableObject {
+    @Published var online = true
+    private let monitor = NWPathMonitor()
+
+    init() {
+        monitor.pathUpdateHandler = { [weak self] path in
+            let on = path.status == .satisfied
+            Task { @MainActor in self?.online = on }
+        }
+        monitor.start(queue: DispatchQueue(label: "ktn.netwatch"))
+    }
+
+    deinit { monitor.cancel() }
 }
 
 /// กล้องถ่ายรูป (UIImagePickerController) · ขอสิทธิ์กล้องตอนเปิดครั้งแรกโดยระบบ
