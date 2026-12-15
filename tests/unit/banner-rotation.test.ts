@@ -2,6 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   bannerWeights,
+  bkkHour,
+  paceTarget,
+  paceWeight,
+  viewCost,
   canServe,
   capShare,
   nearFactor,
@@ -106,4 +110,23 @@ test("orderBanners ไม่ทำรายการหาย/ซ้ำ", () => 
 test("viewsToCount: เครื่องเดิมนับแบนเนอร์เดิมไม่เกิน 1 ครั้งต่อ 30 นาที", () => {
   assert.deepEqual(viewsToCount(["a", "b", "a"], { a: NOW - 60 }, NOW), ["b"]);
   assert.deepEqual(viewsToCount(["a"], { a: NOW - VIEW_GAP_S - 1 }, NOW), ["a"]);
+});
+
+test("กระจายงบแบนเนอร์ทั้งวัน: ใช้เร็วกว่าแผนได้น้ำหนักลดลง งบหมดไม่ขึ้น", () => {
+  assert.equal(paceTarget(0), 0);
+  assert.ok(Math.abs(paceTarget(24) - 1) < 1e-9);
+  assert.ok(paceTarget(13) > paceTarget(11), "ช่วงเที่ยงใช้งบมาก");
+  assert.equal(paceWeight(40, 40, 12), 0);
+  assert.equal(paceWeight(40, 0, 0), 40);
+  assert.ok(paceWeight(40, 30, 9) < paceWeight(40, 5, 9), "ใช้ไปมากแล้วตอนเช้า = ขึ้นน้อยลง");
+  assert.equal(paceWeight(40, 39, 1), 40 * 0.2);
+  assert.equal(paceWeight(40, 0, 23), 40 * 1.5);
+  assert.equal(bkkHour(17 * 3600), 0, "17:00 UTC = เที่ยงคืนไทย");
+});
+
+test("ค่าแบนเนอร์ต่อการแสดง: 10 Token ต่อ 150 ครั้ง ปัดลง", () => {
+  assert.equal(viewCost(149, 10, 150), 9);
+  assert.equal(viewCost(150, 10, 150), 10);
+  assert.equal(viewCost(600, 10, 150), 40);
+  assert.equal(viewCost(5, 10, 0), 0);
 });

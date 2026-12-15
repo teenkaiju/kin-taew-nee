@@ -124,3 +124,38 @@ export const VIEW_GAP_S = 30 * 60;
 export function viewsToCount(shown: string[], lastCounted: Record<string, number>, now: number): string[] {
   return [...new Set(shown)].filter((id) => !(lastCounted[id] > now - VIEW_GAP_S));
 }
+
+// ---------- คิดต่อครั้งที่แสดง (ผู้ใช้เลือก 15 ธ.ค. 2026: 10 Token ต่อการแสดง 150 ครั้ง งบขั้นต่ำวันละ 40) ----------
+
+/**
+ * สัดส่วนคนเข้าแต่ละชั่วโมง (เวลาไทย 0–23) โดยประมาณ: เที่ยงกับเย็นคนเยอะ ดึกน้อย
+ * ใช้กระจายงบต่อวันให้ใช้ไปตามคนเข้า ไม่หมดตั้งแต่เช้า (ยังไม่มีข้อมูลจริง ปรับได้ภายหลัง)
+ */
+export const HOURLY_TRAFFIC = [0.3, 0.2, 0.1, 0.1, 0.1, 0.2, 0.5, 1, 1.2, 1, 1.5, 3, 3, 2, 1.2, 1.2, 1.5, 2.5, 3, 2.5, 2, 1.5, 1, 0.6];
+const TRAFFIC_TOTAL = HOURLY_TRAFFIC.reduce((a, b) => a + b, 0);
+
+/** สัดส่วนของวันที่ "ควร" ใช้งบไปแล้ว ณ ชั่วโมงไทย h (0–24 มีทศนิยม) */
+export function paceTarget(h: number): number {
+  const hh = Math.min(24, Math.max(0, h));
+  const full = Math.floor(hh);
+  let sum = 0;
+  for (let i = 0; i < full && i < 24; i++) sum += HOURLY_TRAFFIC[i];
+  if (full < 24) sum += HOURLY_TRAFFIC[full] * (hh - full);
+  return sum / TRAFFIC_TOTAL;
+}
+
+/** ชั่วโมงไทยแบบมีทศนิยมของเวลา t (วินาที) */
+export const bkkHour = (t: number) => ((((t + 7 * 3600) % 86400) + 86400) % 86400) / 3600;
+
+/**
+ * น้ำหนักแบนเนอร์คิดต่อครั้งที่แสดง: งบต่อวัน × ตัวคูณกระจายงบ
+ * ใช้เร็วกว่าแผน → ลดโอกาส (ต่ำสุด × 0.2) · ช้ากว่าแผน → เพิ่ม (สูงสุด × 1.5) · งบวันนี้หมด → 0 (ไม่ขึ้น)
+ */
+export function paceWeight(dailyBudget: number, spentToday: number, hour: number): number {
+  if (dailyBudget <= 0 || spentToday >= dailyBudget) return 0;
+  const ahead = spentToday / dailyBudget - paceTarget(hour);
+  return dailyBudget * Math.min(1.5, Math.max(0.2, 1 - 3 * ahead));
+}
+
+/** Token ที่ต้องจ่ายสะสมสำหรับยอดแสดงที่คิดเงิน (ปัดลง: จ่ายครบทุก ๆ views/tokens ครั้ง) */
+export const viewCost = (billedViews: number, tokens: number, views: number) => (views > 0 ? Math.floor((billedViews * tokens) / views) : 0);

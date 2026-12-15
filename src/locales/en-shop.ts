@@ -2,8 +2,23 @@
 export const EN_SHOP: Record<string, string> = {
   "วันนี้: แสดง {0} ครั้ง · กด {1} ครั้ง": "Today: shown {0} times · tapped {1} times",
   "ทั้งแคมเปญ: แสดง {0} ครั้ง · กด {1} ครั้ง": "Whole campaign: shown {0} times · tapped {1} times",
-  "แบนเนอร์หลายร้านสลับกันขึ้นเป็นรูปแรกแบบสุ่ม ร้านที่จ่ายเท่ากันได้โอกาสเท่ากัน":
-    "Banners from several shops take turns being first at random. Shops that pay the same get the same chance",
+  "แบนเนอร์หลายร้านสลับกันขึ้นเป็นรูปแรกแบบสุ่ม ร้านที่ตั้งงบเท่ากันได้โอกาสเท่ากัน":
+    "Banners from several shops take turns being first at random. Shops with the same budget get the same chance",
+  "{0} Token ต่อการแสดง {1} ครั้ง": "{0} tokens per {1} displays",
+  "ส่งแบนเนอร์ให้แอดมินตรวจ? ผ่านแล้วจะหัก {0} ไม่เกินวันละ {1} Token": "Send the banner for review? Once approved, it costs {0}, up to {1} tokens a day",
+  "ยกเลิกแบนเนอร์ที่รอตรวจ?": "Cancel the banner waiting for review?",
+  "หยุดแสดงแบนเนอร์ตอนนี้? ถ้าจะลงอีกต้องส่งรูปให้ตรวจใหม่": "Stop the banner now? To run it again you'll need to send the image for review again",
+  "หักตามการแสดงจริง · {0} (1 คนนับครั้งเดียวในครึ่งชั่วโมง)": "Charged by real displays · {0} (each person counts once per half hour)",
+  "ผ่านแล้วขึ้นหน้าแรกทันที ยังไม่หัก Token จนกว่าแบนเนอร์จะแสดงจริง": "Once approved it goes on the home page right away. No tokens are charged until it is shown",
+  ยกเลิกแบนเนอร์: "Cancel banner",
+  แบนเนอร์ของร้านกำลังแสดง: "Your banner is showing",
+  "ใช้ไป {0}/{1} Token": "used {0}/{1} tokens",
+  "ใช้ไป {0} Token": "used {0} tokens",
+  "งบวันนี้ครบแล้ว แบนเนอร์จะกลับมาแสดงพรุ่งนี้": "Today's budget is used up. The banner shows again tomorrow",
+  "Token หมด แบนเนอร์หยุดแสดงจนกว่าจะเติม Token": "Out of tokens. The banner is paused until you top up",
+  หยุดแบนเนอร์: "Stop banner",
+  "แบนเนอร์ล่าสุดไม่ผ่านการตรวจ: {0}": "Your last banner was not approved: {0}",
+  "Token ไม่พอ (ต้องมีอย่างน้อย {0})": "Not enough tokens (need at least {0})",
   // แถบเมนู
   "ปิดชั่วคราว · ถึงหมดรอบนี้": "Paused · until this shift ends",
   "ปิดอยู่ · ลูกค้าสั่งไม่ได้": "Closed · customers can't order",

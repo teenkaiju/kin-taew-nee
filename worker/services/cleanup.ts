@@ -36,6 +36,8 @@ export async function runDailyCleanup(env: Env) {
     clearOrderContactStatement(env, t),
     // ข้อความซัพพอร์ตเก็บ 90 วัน (บันทึกการแก้โดยแอดมินเก็บไว้ ไม่ลบ)
     env.DB.prepare("DELETE FROM support_messages WHERE created_at < ?").bind(t - 90 * 86400),
+    // ตัวกันนับยอดแสดงแบนเนอร์ซ้ำ ใช้แค่ช่วง 30 นาที — เก็บไว้ 1 วันพอ
+    env.DB.prepare("DELETE FROM ad_banner_viewers WHERE slot < ?").bind(Math.floor(t / 1800) - 48),
     // แอปมือถือ: เครื่องที่ไม่ได้ใช้จน refresh token หมดอายุ
     ...expiredGrantStatements(env, t),
   ]);

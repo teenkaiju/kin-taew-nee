@@ -9,7 +9,7 @@ import { approveBanner, BANNER_DAYS, bannerSlotsUsed, rejectBanner } from "../se
 import { scheduleOf } from "../lib/banner-slots.ts";
 import { notifyShopTeam } from "../services/staff.ts";
 import { imageUrl } from "../services/shops.ts";
-import { bkkMonth, prevMonth } from "../lib/bkk-time.ts";
+import { bkkDay, bkkMonth, prevMonth } from "../lib/bkk-time.ts";
 import { normalizePromptPayId } from "../lib/promptpay.ts";
 
 const admin = new Hono<AppEnv>();
@@ -35,15 +35,17 @@ admin.get("/billing", async (c) => {
       .bind(month)
       .all(),
     c.env.DB.prepare(
-      `SELECT b.id, b.image_key, b.price, b.starts_at, b.ends_at, s.name AS shop_name FROM ad_banners b JOIN shops s ON s.id = b.shop_id
-       WHERE b.status = 'active' AND b.review = 'approved' AND b.ends_at > ? ORDER BY b.ends_at`
+      `SELECT b.id, b.image_key, b.price, b.starts_at, b.ends_at, b.billing, b.daily_budget, s.name AS shop_name,
+         COALESCE((SELECT cost FROM ad_banner_stats st WHERE st.banner_id = b.id AND st.day = ?), 0) AS cost_today
+       FROM ad_banners b JOIN shops s ON s.id = b.shop_id
+       WHERE b.status = 'active' AND b.review = 'approved' AND b.ends_at > ? ORDER BY b.billing, b.ends_at`
     )
-      .bind(t)
-      .all<{ id: string; image_key: string; starts_at: number; ends_at: number; shop_name: string }>(),
+      .bind(bkkDay(t), t)
+      .all<{ id: string; image_key: string; starts_at: number; ends_at: number; billing: string; shop_name: string }>(),
     c.env.DB.prepare(
-      `SELECT b.id, b.image_key, b.price, b.created_at, s.name AS shop_name FROM ad_banners b JOIN shops s ON s.id = b.shop_id
+      `SELECT b.id, b.image_key, b.price, b.billing, b.daily_budget, b.created_at, s.name AS shop_name FROM ad_banners b JOIN shops s ON s.id = b.shop_id
        WHERE b.status = 'active' AND b.review = 'pending' ORDER BY b.created_at`
-    ).all<{ id: string; image_key: string; created_at: number; shop_name: string }>(),
+    ).all<{ id: string; image_key: string; billing: string; created_at: number; shop_name: string }>(),
     c.env.DB.prepare("SELECT COUNT(*) AS n FROM ad_search WHERE active = 1").first<{ n: number }>(),
     bannerSlotsUsed(c.env),
   ]);
@@ -55,7 +57,14 @@ admin.get("/billing", async (c) => {
     banners: banners.results.map((b) => ({ ...b, image_url: imageUrl(b.image_key) })),
     pending_banners: pendingBanners.results.map((b) => ({ ...b, image_url: imageUrl(b.image_key) })),
     banner_slots: { used, total: settings.banner_slots },
-    banner_schedule: scheduleOf(banners.results, pendingBanners.results, settings.banner_slots, t, BANNER_DAYS),
+    // ตารางช่องใช้กับแบบเหมา 7 วันเท่านั้น (แบบคิดต่อครั้งที่แสดงไม่จำกัดช่อง)
+    banner_schedule: scheduleOf(
+      banners.results.filter((b) => b.billing === "flat"),
+      pendingBanners.results.filter((b) => b.billing === "flat"),
+      settings.banner_slots,
+      t,
+      BANNER_DAYS
+    ),
     search_ads_active: searchAds?.n ?? 0,
   });
 });
@@ -79,6 +88,9 @@ admin.put("/settings", async (c) => {
       cpc_price: [1, 100],
       banner_price: [1, 100000],
       banner_slots: [0, 20],
+      banner_view_tokens: [1, 1000],
+      banner_view_count: [1, 100000],
+      banner_min_daily_budget: [1, 10000],
       fee_grace_days: [0, 60],
       search_min_daily_budget: [1, 10000],
       referral_tokens: [0, 10000],
@@ -193,11 +205,17 @@ admin.post("/banners/:id/approve", async (c) => {
   if (r === "full") return c.json({ error: "ช่องแบนเนอร์ที่ขึ้นอยู่เต็มแล้ว รอให้มีช่องว่างก่อน หรือเพิ่มจำนวนช่อง" }, 409);
   const shop = await shopOf(c.env, id);
   c.set("audit", { target_type: "shop", target_id: shop?.id, detail: "ผ่านการตรวจแบนเนอร์" });
+  const perView = (await c.env.DB.prepare("SELECT billing FROM ad_banners WHERE id = ?").bind(id).first<{ billing: string }>())?.billing === "per_view";
   if (shop)
     await notifyShopTeam(c.env, shop, {
       kind: "banner_review",
       title: ["แบนเนอร์ผ่านการตรวจแล้ว", "Your banner was approved"],
-      body: ["แบนเนอร์ของร้านขึ้นหน้าแรกแล้ว แสดง 7 วันนับจากตอนนี้", "Your banner is now on the home page for 7 days"],
+      body: perView
+        ? [
+            "แบนเนอร์ของร้านขึ้นหน้าแรกแล้ว หัก Token ตามจำนวนครั้งที่แสดง ไม่เกินงบต่อวัน",
+            "Your banner is now on the home page. Tokens are charged per display, up to your daily budget",
+          ]
+        : ["แบนเนอร์ของร้านขึ้นหน้าแรกแล้ว แสดง 7 วันนับจากตอนนี้", "Your banner is now on the home page for 7 days"],
       url: "/shop/tokens",
     });
   return c.json({ ok: true });
@@ -216,7 +234,9 @@ admin.post("/banners/:id/reject", async (c) => {
     await notifyShopTeam(c.env, shop, {
       kind: "banner_review",
       title: ["แบนเนอร์ไม่ผ่านการตรวจ", "Your banner was not approved"],
-      body: [`เหตุผล: ${note} · คืน ${r.refund} Token แล้ว`, `Reason: ${note} · ${r.refund} tokens refunded`],
+      body: r.refund
+        ? [`เหตุผล: ${note} · คืน ${r.refund} Token แล้ว`, `Reason: ${note} · ${r.refund} tokens refunded`]
+        : [`เหตุผล: ${note} · ยังไม่มีการหัก Token`, `Reason: ${note} · No tokens were charged`],
       url: "/shop/tokens",
     });
   return c.json({ ok: true, refund: r.refund });
