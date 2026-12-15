@@ -992,7 +992,7 @@ export const EN: Record<string, string> = {
   หมดอายุ: "Expired",
   ใช้ครบแล้ว: "Used up",
   ยังไม่ถึงวันเริ่ม: "Not started yet",
-  เปิดอยู่: "Live",
+  เปิดอยู่: "Open",
   "+ สร้างโค้ดใหม่": "+ New code",
   ส่วนลดที่ให้ไปเดือนนี้: "Discounts given this month",
   ออกจากเงินของร้านเอง: "Paid from the shop's own money",
