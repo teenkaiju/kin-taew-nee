@@ -1,0 +1,78 @@
+name: Android build
+
+# แอปลูกค้า Android (TWA) ในโฟลเดอร์ android/
+# - PR/main: สร้าง APK ทดลอง (debug) ตรวจว่าสร้างผ่าน แนบไฟล์ไว้ให้โหลดไปลองลงเครื่อง
+# - กด Run workflow เอง: สร้างไฟล์ .aab ที่เซ็นแล้วสำหรับอัปโหลดขึ้น Play Console (ต้องตั้ง Secrets ก่อน ดู docs/ANDROID.md)
+on:
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: "เลขเวอร์ชันภายใน (ต้องเพิ่มทุกครั้งที่อัปโหลด เช่น 1, 2, 3)"
+        required: true
+        default: "1"
+      version_name:
+        description: "เวอร์ชันที่ผู้ใช้เห็น เช่น 1.0.0"
+        required: true
+        default: "1.0.0"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Build debug APK
+        if: github.event_name != 'workflow_dispatch'
+        run: gradle -p android assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          name: kintaewnee-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+      - name: Build signed release bundle
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_VERSION_CODE: ${{ inputs.version_code }}
+          ANDROID_VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::ยังไม่ได้ตั้ง Secret ANDROID_KEYSTORE_BASE64 (ดู docs/ANDROID.md)"; exit 1
+          fi
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/upload.jks"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_PATH"
+          gradle -p android bundleRelease --no-daemon
+          rm -f "$ANDROID_KEYSTORE_PATH"
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: kintaewnee-release-aab-${{ inputs.version_code }}
+          path: android/app/build/outputs/bundle/release/*.aab
+          retention-days: 30
