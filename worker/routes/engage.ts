@@ -16,6 +16,8 @@ import { chatInsert, extraView, orderCardMeta, type ExtraRow } from "./chat-card
 import { getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
 import type { AppEnv, Env, Order } from "../types.ts";
 import { shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
+import { chatSignal } from "../lib/chat-signal.ts";
+import { isOwnOrigin } from "../services/security.ts";
 
 const engage = new Hono<AppEnv>();
 
@@ -37,6 +39,7 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
   const me = role === "shop" ? "shop" : "customer";
   // ถาม D1 พร้อมกันรอบเดียว (เดิมรอทีละคำสั่ง): ข้อความ · คำขอเพิ่มเมนู · บล็อก · บันทึกว่าเปิดอ่านแล้ว
   const seenCol = role === "shop" ? "chat_seen_shop" : "chat_seen_customer";
+  const seenBefore = (role === "shop" ? order.chat_seen_shop : order.chat_seen_customer) ?? 0;
   const [{ results }, { results: extraRows }, blockedRaw] = await Promise.all([
     c.env.DB.prepare("SELECT id, sender, body, created_at, kind, meta FROM order_messages WHERE order_id = ? ORDER BY created_at, id LIMIT 200")
       .bind(order.id)
@@ -50,6 +53,10 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
   const extras = extraRows.map(extraView);
   const added = extras.filter((e) => ["accepted", "paid_review", "paid"].includes(e.status)).reduce((s, e) => s + e.amount, 0);
   const blocked = !!blockedRaw;
+  // เพิ่งเปิดอ่านข้อความใหม่ของอีกฝั่ง → บอกห้องแชท ให้อีกฝั่งขึ้น "อ่านแล้ว" ทันที (อ่านซ้ำไม่บอก กันวนกัน)
+  const peerRole = role === "shop" ? "customer" : "shop";
+  if (role !== "admin" && results.some((m) => m.sender === peerRole && m.created_at >= seenBefore))
+    c.executionCtx.waitUntil(chatSignal(c.env, order.id, { t: "seen", role: me }, me));
   const visible = blocked && role === "customer" ? results.filter((m) => m.sender !== "shop") : results;
   const peerSeen = role === "shop" ? order.chat_seen_customer : order.chat_seen_shop;
   const peerTyping = role === "shop" ? order.typing_customer_at : order.typing_shop_at;
@@ -154,7 +161,30 @@ engage.post("/orders/:id/typing", requireUser, async (c) => {
   await c.env.DB.prepare(`UPDATE orders SET ${col} = ? WHERE id = ? AND ${col} < ?`)
     .bind(t, order.id, t - 2)
     .run();
+  const me = role === "shop" ? "shop" : "customer";
+  c.executionCtx.waitUntil(chatSignal(c.env, order.id, { t: "typing", role: me }, me));
   return c.json({ ok: true });
+});
+
+/**
+ * แชทเรียลไทม์: เปิดสาย WebSocket ไปห้องแชทของออเดอร์ (Durable Object) · โปรโตคอลใน docs/CHAT-REALTIME.md
+ * - เว็บใช้คุกกี้ (ต้องมาจากเว็บเรา กันเว็บอื่นแอบเปิดสาย) · แอปมือถือใช้ Authorization: Bearer
+ * - ออเดอร์ปิดแล้ว/ไม่มีห้อง = 409/503 แอปดึงแบบเดิมต่อ
+ */
+engage.get("/orders/:id/ws", requireUser, async (c) => {
+  if (c.req.header("Upgrade")?.toLowerCase() !== "websocket") return c.json({ error: "ต้องเปิดแบบ WebSocket" }, 426);
+  const origin = c.req.header("Origin");
+  if (origin && origin !== new URL(c.req.url).origin && !isOwnOrigin(origin)) return c.json({ error: "ไม่อนุญาต" }, 403);
+  if (!c.env.CHAT) return c.json({ error: "ยังไม่เปิดแชทเรียลไทม์" }, 503);
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
+  if (!found || found.role === "admin") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  if (TERMINAL.includes(found.order.status)) return c.json({ error: "ออเดอร์ปิดแล้ว" }, 409);
+  const role = found.role === "shop" ? "shop" : "customer";
+  const stub = c.env.CHAT.get(c.env.CHAT.idFromName(found.order.id));
+  const res = await stub.fetch("https://chat/connect", { headers: { Upgrade: "websocket", "X-Chat-Role": role } });
+  if (!res.webSocket) return c.json({ error: "เปิดสายไม่สำเร็จ" }, 502);
+  // Response ใหม่ (หัวแก้ได้) ให้ middleware ใส่หัวความปลอดภัยได้
+  return new Response(null, { status: 101, webSocket: res.webSocket });
 });
 
 /** ปิด/เปิดเสียงแจ้งเตือนแชทนี้ (ยังเห็นในกล่องแจ้งเตือน แต่ไม่ส่ง Push) · ร้าน = ทั้งทีม */

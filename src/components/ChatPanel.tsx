@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { api, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { locale, t } from "@/lib/i18n.ts";
 import { usePolling } from "@/lib/polling.ts";
+import { useChatSocket, type ChatSignal } from "@/lib/chat-socket.ts";
 import { Link } from "@/app/router.tsx";
 import { uploadChatPhoto, uploadSlip } from "@/lib/image.ts";
 import { getLocation } from "@/lib/location.ts";
@@ -119,7 +120,7 @@ function dayLabel(sec: number) {
 }
 
 /**
- * ห้องแชทของออเดอร์ (ใช้ทั้งลูกค้าและร้าน) ตามแคนวาส "ระบบแชท" — อัปเดตทุก 4 วินาทีขณะเปิดอยู่
+ * ห้องแชทของออเดอร์ (ใช้ทั้งลูกค้าและร้าน) ตามแคนวาส "ระบบแชท" — ข้อความเด้งทันทีผ่านสายเรียลไทม์ (สำรอง: ดึงเองเป็นระยะ)
  * ข้อความเราสีเข้ม ของอีกฝั่งพื้นขาว · แถบออเดอร์ติดหัว · ลูกค้า: ข้อความด่วน + แผง + (รูป ถ่ายรูป ส่งออเดอร์ ขอเพิ่มเมนู ถึงร้านแล้ว จุดรับของ)
  * fill = เต็มพื้นที่ของหน้า (ห้องเต็มจอ) · ไม่ใส่ = กล่องแชทในการ์ดออเดอร์
  */
@@ -176,6 +177,9 @@ export function ChatPanel({
   const firstIds = useRef<Set<string> | null>(null);
   if (msgs && !firstIds.current) firstIds.current = new Set(msgs.map((m) => String(m.id)));
 
+  /** อีกฝั่งกำลังพิมพ์ (สัญญาณจากสายเรียลไทม์) ถึงเวลานี้ */
+  const typingUntil = useRef(0);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const load = useCallback(async () => {
     try {
       const r = await api<ChatResp>(`/orders/${orderId}/messages`);
@@ -192,7 +196,7 @@ export function ChatPanel({
       setNote(r.closes_note);
       setOrder(r.order ?? null);
       setPeerSeen(r.peer_seen_at ?? 0);
-      setPeerTyping(!!r.peer_typing);
+      setPeerTyping(!!r.peer_typing || Date.now() < typingUntil.current);
       setEvents(r.events ?? []);
       setQuick(r.quick ?? null);
       setDeletesAt(r.deletes_at ?? null);
@@ -207,8 +211,40 @@ export function ChatPanel({
   useEffect(() => {
     load();
   }, [load]);
-  // แชทเปิดอยู่: ดึงทุก 2.5 วินาที ไม่แตะจอนานค่อย ๆ ห่างถึง 6 วินาที (มี Push เข้า = ดึงทันที)
-  usePolling(load, 2500, open, 6000);
+  // สายเรียลไทม์: อีกฝั่งส่ง/อ่าน/พิมพ์ → รู้ทันที (หลายสัญญาณติดกัน = โหลดรอบเดียว)
+  const loading = useRef<Promise<void> | null>(null);
+  const again = useRef(false);
+  const loadSoon = useCallback(() => {
+    if (loading.current) {
+      again.current = true;
+      return;
+    }
+    loading.current = load().finally(() => {
+      loading.current = null;
+      if (again.current) {
+        again.current = false;
+        loadSoon();
+      }
+    });
+  }, [load]);
+  const onSignal = useCallback(
+    (ev: ChatSignal) => {
+      if (ev.t === "typing") {
+        typingUntil.current = Date.now() + 6000;
+        setPeerTyping(true);
+        clearTimeout(typingTimer.current);
+        typingTimer.current = setTimeout(() => Date.now() >= typingUntil.current && setPeerTyping(false), 6100);
+        return;
+      }
+      if (ev.t === "changed") typingUntil.current = 0;
+      loadSoon();
+    },
+    [loadSoon]
+  );
+  useEffect(() => () => clearTimeout(typingTimer.current), []);
+  const live = useChatSocket(orderId, open, onSignal);
+  // สายเรียลไทม์ต่ออยู่: ดึงสำรองแค่ทุก 20–30 วินาที · ไม่มีสาย: ดึงทุก 2.5 วินาที ไม่แตะจอนานค่อย ๆ ห่างถึง 6 วินาที (มี Push เข้า = ดึงทันที)
+  usePolling(load, live.connected ? 20_000 : 2500, open, live.connected ? 30_000 : 6000);
   /** อยู่ท้ายแชท (ห่างไม่เกิน 120px) = เลื่อนตามข้อความใหม่ · กำลังอ่านข้อความเก่าอยู่ = ไม่ดึงจอลง */
   const atBottom = useRef(true);
   const firstScroll = useRef(true);
@@ -286,7 +322,7 @@ export function ChatPanel({
     setText(value);
     if (!value.trim() || Date.now() - typingSent.current < 3000) return;
     typingSent.current = Date.now();
-    api(`/orders/${orderId}/typing`, { method: "POST", json: {} }).catch(() => {});
+    if (!live.send({ t: "typing" })) api(`/orders/${orderId}/typing`, { method: "POST", json: {} }).catch(() => {});
   }
 
   /** ส่งข้อความหรือการ์ด (json) · สำเร็จแล้วสั่นเบา ๆ และปิดแผงแนบ */

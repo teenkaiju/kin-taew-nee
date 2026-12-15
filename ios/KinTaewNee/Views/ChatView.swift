@@ -50,6 +50,12 @@ struct ChatView: View {
     @State private var failed: [FailedText] = []
     @State private var typingSentAt = Date.distantPast
     @StateObject private var net = NetWatch()
+    /// สายเรียลไทม์: อีกฝั่งส่ง/อ่าน/พิมพ์ → รู้ทันที
+    @StateObject private var live = ChatSocket()
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var typingUntil = Date.distantPast
+    @State private var loading = false
+    @State private var loadAgain = false
     @FocusState private var typing: Bool
 
     struct FailedText: Identifiable, Hashable {
@@ -213,9 +219,40 @@ struct ChatView: View {
             .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
             .sensoryFeedback(.warning, trigger: blocked) { _, now in now }
             .task {
+                live.onSignal = { ev in
+                    switch ev {
+                    case .typing:
+                        typingUntil = Date().addingTimeInterval(6)
+                        peerTyping = true
+                        Task {
+                            try? await Task.sleep(nanoseconds: 6_100_000_000)
+                            if Date() >= typingUntil { peerTyping = false }
+                        }
+                    case .changed:
+                        typingUntil = .distantPast
+                        Task { await loadSoon() }
+                    case .seen:
+                        Task { await loadSoon() }
+                    }
+                }
+                live.start(orderId: orderId)
+                // สายต่ออยู่: ดึงสำรองทุก 20 วินาที · ไม่มีสาย: ทุก 2.5 วินาทีเหมือนเดิม
+                var last = Date.distantPast
                 while !Task.isCancelled {
-                    await load()
+                    if !live.connected || Date().timeIntervalSince(last) >= 20 {
+                        await loadSoon()
+                        last = Date()
+                    }
                     try? await Task.sleep(nanoseconds: 2_500_000_000)
+                }
+            }
+            .onDisappear { live.stop() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    live.start(orderId: orderId)
+                    Task { await loadSoon() }
+                } else if phase == .background {
+                    live.stop()
                 }
             }
             .onChange(of: net.online) { _, on in
@@ -533,6 +570,20 @@ struct ChatView: View {
 
     // MARK: - เครือข่าย
 
+    /// หลายสัญญาณติดกัน = โหลดรอบเดียว (กำลังโหลดอยู่ = โหลดซ้ำอีกรอบหลังเสร็จ)
+    private func loadSoon() async {
+        if loading {
+            loadAgain = true
+            return
+        }
+        loading = true
+        repeat {
+            loadAgain = false
+            await load()
+        } while loadAgain
+        loading = false
+    }
+
     private func load() async {
         guard let r = try? await APIClient.shared.get("/orders/\(orderId)/messages", as: ChatResponse.self) else { return }
         if r.messages != messages { messages = r.messages }
@@ -545,7 +596,7 @@ struct ChatView: View {
         note = r.closesNote
         blocked = r.blocked ?? blocked
         peerSeen = r.peerSeenAt ?? 0
-        peerTyping = r.peerTyping ?? false
+        peerTyping = (r.peerTyping ?? false) || Date() < typingUntil
         muted = r.muted ?? false
         events = r.events ?? []
         deletesAt = r.deletesAt
@@ -609,6 +660,7 @@ struct ChatView: View {
     private func pingTyping(_ v: String) {
         guard !v.trimmingCharacters(in: .whitespaces).isEmpty, Date().timeIntervalSince(typingSentAt) > 3 else { return }
         typingSentAt = Date()
+        if live.sendTyping() { return }
         Task { let _: EmptyResponse? = try? await APIClient.shared.post("/orders/\(orderId)/typing") }
     }
 

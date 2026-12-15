@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context, type Next } from "hono";
 import type { AppEnv } from "./types.ts";
 import { loadUser } from "./services/auth.ts";
 import { demoGuard } from "./services/demo.ts";
@@ -46,6 +46,13 @@ import type { Env } from "./types.ts";
 import { refreshAutoQueueMinutes, remindStaleSlips } from "./services/queue.ts";
 import { moveBlobsToR2 } from "./services/storage.ts";
 import { runBackup } from "./services/backup.ts";
+import { changedOrderId, chatSignal } from "./lib/chat-signal.ts";
+
+async function chatChanged(c: Context<AppEnv>, next: Next) {
+  await next();
+  const id = changedOrderId(c.req.method, c.req.path);
+  if (id && c.res.status < 400) c.executionCtx.waitUntil(chatSignal(c.env, id, { t: "changed" }));
+}
 
 /** cron ทุก 5 นาที (ต้องตรงกับ wrangler.jsonc) */
 const QUEUE_CRON = "*/5 * * * *";
@@ -69,6 +76,10 @@ app.use("*", bodyLimit);
 app.use("*", rateLimit("global", 300, 300));
 // โหมดปิดปรับปรุง: ปิดการสร้างออเดอร์ใหม่ (ดู services/maintenance.ts)
 app.use("*", maintenanceGuard);
+// แชทเรียลไทม์: อะไรก็ตามที่เปลี่ยนออเดอร์ (ข้อความ รูป การ์ด สถานะ) สำเร็จ → บอกห้องแชทให้แอปที่เปิดอยู่โหลดใหม่ทันที
+app.use("/orders/*", chatChanged);
+app.use("/shop/orders/*", chatChanged);
+app.use("/admin/orders/*", chatChanged);
 
 /** สถานะระบบสำหรับทุกเว็บ (แถบแจ้งปิดปรับปรุง) — ไม่ขึ้นกับผู้ใช้ */
 app.get("/status", async (c) => c.json({ maintenance: await currentMaintenance(c.env) }));
