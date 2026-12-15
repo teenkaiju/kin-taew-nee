@@ -522,11 +522,15 @@ struct AcctCodesView: View {
             ForEach(shown) { c in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(c.code).font(.kTitle3.monospaced()).foregroundStyle(tab == "available" ? Theme.brand : Theme.muted)
+                        if let a = c.amountText {
+                            Text("ลด \(a)").font(.kTitle2).foregroundStyle(tab == "available" ? Theme.brand : Theme.muted)
+                        }
+                        Text(c.code).font(c.amountText == nil ? Font.kTitle3.monospaced() : Font.kSubheadline.monospaced())
+                            .foregroundStyle(c.amountText == nil && tab == "available" ? Theme.brand : Theme.muted)
                         Spacer()
                         if let e = c.expiresAt { Text("ถึง \(AcctFormat.day(e))").font(.kFootnote).foregroundStyle(Theme.muted) }
                     }
-                    if let d = c.description, !d.isEmpty { Text(d).font(.kSubheadline) }
+                    if let d = c.conditionText, !d.isEmpty { Text(d).font(.kSubheadline) }
                     if !c.sourceText.isEmpty { Text(c.sourceText).font(.kFootnote).foregroundStyle(Theme.muted) }
                     if tab == "available" {
                         HStack {
