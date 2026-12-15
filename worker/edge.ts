@@ -10,9 +10,27 @@ import { SITE_HOME, hostMove, originFor, siteOfPath } from "../shared/sites.ts";
 
 type EdgeEnv = { API: Fetcher; ASSETS: Fetcher; SITE: "shop" | "admin" };
 
-export function edgeRoute(url: URL, site: EdgeEnv["SITE"]): { api: true } | { redirect: string } | { asset: true } {
+/**
+ * ไอคอนและ manifest ที่แต่ละเว็บมีชุดของตัวเอง (ปิ่นโต + ป้ายร้าน/แอดมิน) อยู่ที่ public/icons/{shop,admin}/
+ * ที่อยู่เดิมใช้ร่วมกับเว็บลูกค้า → worker สลับไปไฟล์ของเว็บนี้ · ต้องอยู่ใน run_worker_first ของ wrangler.*.jsonc ด้วย
+ */
+export const SITE_ICON_PATHS: Record<string, string> = {
+  "/manifest.webmanifest": "manifest.webmanifest",
+  "/favicon.ico": "favicon.ico",
+  "/icons/favicon-32.png": "favicon-32.png",
+  "/icons/apple-touch-icon.png": "apple-touch-icon.png",
+  "/icons/icon-192.png": "icon-192.png",
+  "/icons/icon-512.png": "icon-512.png",
+  "/icons/maskable-192.png": "maskable-192.png",
+  "/icons/maskable-512.png": "maskable-512.png",
+  "/icons/logo-256.png": "logo-256.png",
+};
+
+export function edgeRoute(url: URL, site: EdgeEnv["SITE"]): { api: true } | { redirect: string } | { asset: true; path?: string } {
   const p = url.pathname;
   if (p === "/api" || p.startsWith("/api/")) return { api: true };
+  const icon = SITE_ICON_PATHS[p];
+  if (icon) return { asset: true, path: `/icons/${site}/${icon}` };
   // ย้ายไปโดเมนของตัวเองแล้ว (redirectWorkersDev ใน shared/site-config.ts)
   const moved = hostMove(url);
   if (moved) return { redirect: moved };
@@ -27,6 +45,11 @@ export default {
     const r = edgeRoute(new URL(request.url), env.SITE);
     if ("api" in r) return env.API.fetch(request);
     if ("redirect" in r) return new Response(null, { status: 302, headers: { Location: r.redirect, "Cache-Control": "no-store" } });
+    if (r.path) {
+      const u = new URL(request.url);
+      u.pathname = r.path;
+      return env.ASSETS.fetch(new Request(u, request));
+    }
     return env.ASSETS.fetch(request);
   },
 } satisfies ExportedHandler<EdgeEnv>;
