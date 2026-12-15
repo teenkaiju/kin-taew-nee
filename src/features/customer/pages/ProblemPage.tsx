@@ -18,7 +18,6 @@ import { PROBLEM_CATEGORIES, PROBLEM_WINDOW_DAYS, type ProblemCategory, type Pro
 const MAX_PHOTOS = 4;
 const MAX_BODY = 500;
 /** ออเดอร์ปิดแล้ว แชทรับรูปไม่ได้ (เซิร์ฟเวอร์ปฏิเสธ) */
-const TERMINAL = ["completed", "cancelled", "rejected"];
 
 type OrderInfo = {
   order: { id: string; code: string; status: string; total: number; created_at: number; customer_id?: string };
@@ -125,7 +124,7 @@ export default function ProblemPage({ orderId }: { orderId: string }) {
           </section>
         )}
         {blocked && !problem && <Note tone="warn">{blocked}</Note>}
-        {showForm && <ProblemForm orderId={order.id} chatOpen={!TERMINAL.includes(order.status)} />}
+        {showForm && <ProblemForm orderId={order.id} chatOpen />}
       </>
     );
   }
