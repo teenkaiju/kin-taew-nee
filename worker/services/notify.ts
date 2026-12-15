@@ -4,6 +4,7 @@ import { sendTickle } from "../lib/vapid.ts";
 import { sendFcmToUser } from "./fcm.ts";
 import { siteOfOrigin } from "../../shared/sites.ts";
 import { inboxSql } from "../../shared/inbox.ts";
+import { notifyCategory, parseNotifyPrefs } from "../../shared/notify-prefs.ts";
 
 /** เงื่อนไขกล่องแจ้งเตือนของเว็บที่เรียกมา (ดูจากที่อยู่ของคำขอ) · ไม่รู้จักเว็บ = ไม่กรอง */
 export function inboxScope(requestUrl: string): string {
@@ -41,6 +42,12 @@ export async function notify(env: Env, userId: string, note: Note, opts: { push?
       .bind(newId(), userId, note.kind, note.title[0], note.body[0], note.title[1], note.body[1], note.url, t)
       .run();
     if (opts.push === false) return;
+    // ลูกค้าปิดหมวดนี้ไว้ (หน้า "การแจ้งเตือน") → เก็บในกล่องอย่างเดียว ไม่ส่ง Push
+    const cat = notifyCategory(note.kind);
+    if (cat) {
+      const u = await env.DB.prepare("SELECT notify_prefs FROM users WHERE id = ?").bind(userId).first<{ notify_prefs: string | null }>();
+      if (!parseNotifyPrefs(u?.notify_prefs)[cat]) return;
+    }
     await sendFcmToUser(env, userId, { title: note.title[0], body: note.body[0], url: note.url });
     if (!pushConfigured(env)) return;
     const { results } = await env.DB.prepare("SELECT endpoint FROM push_subscriptions WHERE user_id = ?").bind(userId).all<{ endpoint: string }>();

@@ -33,6 +33,10 @@ const KIND: Record<string, string> = {
   admin_roles: "สิทธิ์แอดมิน",
   maintenance: "ปิดปรับปรุง",
   broadcast: "ประกาศถึงผู้ใช้",
+  invite: "ตั้งค่าชวนเพื่อน",
+  payback: "บันทึกโอนคืนร้าน",
+  payback_view: "ดูพร้อมเพย์ร้าน (โอนคืน)",
+  problem: "ร้านไม่ตอบเกิน 24 ชม.",
   other: "อื่น ๆ",
 };
 /** สีป้ายตามประเภท (แคนวาส Admin-Audit) */
@@ -46,6 +50,8 @@ const TONE: Record<string, string> = {
   order_lookup: "warn",
   shop_hold: "bad",
   maintenance: "warn",
+  payback_view: "warn",
+  problem: "bad",
 };
 const PERIODS = [
   ["7", "7 วันล่าสุด"],

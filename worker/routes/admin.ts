@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { todayCutoff } from "../services/payback.ts";
 import type { AppEnv, Shop } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { getSlip } from "../services/storage.ts";
@@ -21,8 +22,13 @@ admin.get("/stats", async (c) => {
        (SELECT COUNT(*) FROM disputes WHERE status = 'open') AS disputes_open,
        (SELECT COUNT(*) FROM users WHERE role = 'customer') AS users,
        (SELECT COUNT(*) FROM token_topups WHERE status = 'pending') AS topups_pending,
-       (SELECT COUNT(*) FROM ad_banners WHERE status = 'active' AND review = 'pending') AS banners_pending`
-  ).first();
+       (SELECT COUNT(*) FROM ad_banners WHERE status = 'active' AND review = 'pending') AS banners_pending,
+       (SELECT COUNT(*) FROM order_problems WHERE status = 'escalated') AS problems_waiting,
+       (SELECT COUNT(DISTINCT o.shop_id) FROM orders o WHERE o.platform_discount > 0 AND o.payback_id IS NULL AND o.paid_at IS NOT NULL
+          AND o.status NOT IN ('cancelled','rejected') AND o.created_at < ?) AS payback_shops`
+  )
+    .bind(todayCutoff())
+    .first();
   return c.json({ stats: { ...row, support_unread: await supportUnreadForTeam(c.env) }, month: await monthOverview(c.env, false) });
 });
 

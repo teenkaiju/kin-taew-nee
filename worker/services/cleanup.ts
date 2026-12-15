@@ -4,6 +4,7 @@ import { INBOX_DAYS } from "./notify.ts";
 import { expiredGrantStatements } from "./app-tokens.ts";
 import { isSealed, isSealedBytes, seal, sealBytes } from "../lib/vault.ts";
 import { deletePrefix, deleteSlip } from "./storage.ts";
+import { problemKeepsChatSql } from "./problems.ts";
 
 /** เก็บรูปสลิปไว้กี่วัน (เจ้าของตัดสิน 11 ธ.ค.: เก็บเบื้องหลัง 1 เดือนแล้วลบ) · ข้อมูลกันสลิปซ้ำใน slip_refs ไม่ลบ */
 export const SLIP_KEEP_DAYS = 30;
@@ -29,8 +30,8 @@ export async function runDailyCleanup(env: Env) {
   const [chat, notes, limits, contacts] = await env.DB.batch([
     env.DB.prepare(
       `DELETE FROM order_messages WHERE order_id IN (
-         SELECT id FROM orders WHERE status IN ('completed','cancelled','rejected') AND updated_at < ?)`
-    ).bind(t - 24 * 3600),
+         SELECT id FROM orders WHERE status IN ('completed','cancelled','rejected') AND updated_at < ? AND NOT ${problemKeepsChatSql("orders.id")})`
+    ).bind(t - 24 * 3600, t - 24 * 3600),
     env.DB.prepare("DELETE FROM notifications WHERE created_at < ?").bind(t - INBOX_DAYS * 86400),
     env.DB.prepare("DELETE FROM rate_limits WHERE window_start < ?").bind(t - 86400),
     clearOrderContactStatement(env, t),
@@ -110,9 +111,9 @@ async function deleteChatFiles(env: Env, t: number) {
   if (!env.SLIPS) return 0;
   const { results } = await env.DB.prepare(
     `SELECT DISTINCT m.order_id AS id FROM order_messages m JOIN orders o ON o.id = m.order_id
-     WHERE o.status IN ('completed','cancelled','rejected') AND o.updated_at < ? LIMIT 500`
+     WHERE o.status IN ('completed','cancelled','rejected') AND o.updated_at < ? AND NOT ${problemKeepsChatSql("o.id")} LIMIT 500`
   )
-    .bind(t - 24 * 3600)
+    .bind(t - 24 * 3600, t - 24 * 3600)
     .all<{ id: string }>();
   let n = 0;
   for (const { id } of results) n += await deletePrefix(env, `chat/${id}/`);

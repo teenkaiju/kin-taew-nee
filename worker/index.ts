@@ -3,6 +3,7 @@ import type { AppEnv } from "./types.ts";
 import { loadUser } from "./services/auth.ts";
 import { demoGuard } from "./services/demo.ts";
 import accountRoutes from "./routes/account.ts";
+import accountExtras from "./routes/account-extras.ts";
 import { CUSTOMER_TERMS_VERSION, SHOP_TERMS_VERSION, termsNeed } from "../shared/terms.ts";
 import authRoutes from "./routes/auth.ts";
 import appAuthRoutes from "./routes/app-auth.ts";
@@ -12,6 +13,9 @@ import adminRoutes from "./routes/admin.ts";
 import adminDemoRoutes, { isDemoAdmin } from "./routes/admin-demo.ts";
 import adminBillingRoutes from "./routes/admin-billing.ts";
 import adminCodesRoutes from "./routes/admin-codes.ts";
+import adminGrowthRoutes from "./routes/admin-growth.ts";
+import { runProblemEscalation } from "./services/problems.ts";
+import { notifyPaybackRound } from "./services/payback.ts";
 import shopBillingRoutes from "./routes/shop-billing.ts";
 import adsRoutes from "./routes/ads.ts";
 import engageRoutes from "./routes/engage.ts";
@@ -180,6 +184,7 @@ app.use("/ads/banner-events", rateLimit("adbanner", 120, 3600));
 app.route("/auth/app", appAuthRoutes);
 app.route("/auth", authRoutes);
 app.route("/account", accountRoutes);
+app.route("/", accountExtras);
 app.route("/", customerRoutes);
 app.route("/", adsRoutes);
 app.route("/", engageRoutes);
@@ -197,6 +202,7 @@ app.route("/admin", adminDemoRoutes);
 app.route("/admin", adminRoutes);
 app.route("/admin", adminBillingRoutes);
 app.route("/admin", adminCodesRoutes);
+app.route("/admin", adminGrowthRoutes);
 app.route("/admin", adminSupport);
 app.route("/admin", adminAuditRoutes);
 app.route("/admin", adminUsersRoutes);
@@ -237,6 +243,10 @@ export default {
       ctx.waitUntil(runReferrals(env, t).then((r) => console.log("referrals", JSON.stringify(r))));
       ctx.waitUntil(moveBlobsToR2(env).then((r) => console.log("move-to-r2", JSON.stringify(r))));
       ctx.waitUntil(runBackup(env, t).then((r) => console.log("backup", JSON.stringify(r))));
+      // แจ้งปัญหาออเดอร์: เตือนร้าน 1 ชม./12 ชม. · ร้านเงียบ 24 ชม. → ทีมงาน
+      ctx.waitUntil(runProblemEscalation(env, t).then((r) => console.log("problems", JSON.stringify(r))));
+      // 11:00 เวลาไทย: บอกแอดมินยอดโอนคืนร้านรอบวันนี้ (ใช้ cron 5 นาทีเดิม ไม่เพิ่ม trigger)
+      ctx.waitUntil(notifyPaybackRound(env, t).then((r) => r && console.log("payback-round", JSON.stringify(r))));
       return;
     }
     ctx.waitUntil(runDailyBilling(env).then((r) => console.log("billing", JSON.stringify(r))));
