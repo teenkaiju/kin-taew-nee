@@ -34,23 +34,23 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
   const { order, shop, role } = found;
   // แชทชั่วคราว: ออเดอร์ปิดเกิน 24 ชม. ถือว่าหมดอายุ (cron ลบจริงทุกคืน)
   const expired = TERMINAL.includes(order.status) && now() - order.updated_at > CHAT_KEEP_SEC;
-  const { results } = await c.env.DB.prepare(
-    "SELECT id, sender, body, created_at, kind, meta FROM order_messages WHERE order_id = ? ORDER BY created_at, id LIMIT 200"
-  )
-    .bind(order.id)
-    .all<{ id: string; sender: string; body: string; created_at: number; kind: string; meta: string | null }>();
-  // คำขอเพิ่มเมนู: การ์ดในแชทอ่านสถานะล่าสุดจากตารางนี้
-  const { results: extraRows } = await c.env.DB.prepare("SELECT * FROM order_extras WHERE order_id = ? ORDER BY created_at").bind(order.id).all<ExtraRow>();
+  const me = role === "shop" ? "shop" : "customer";
+  // ถาม D1 พร้อมกันรอบเดียว (เดิมรอทีละคำสั่ง): ข้อความ · คำขอเพิ่มเมนู · บล็อก · บันทึกว่าเปิดอ่านแล้ว
+  const seenCol = role === "shop" ? "chat_seen_shop" : "chat_seen_customer";
+  const [{ results }, { results: extraRows }, blockedRaw] = await Promise.all([
+    c.env.DB.prepare("SELECT id, sender, body, created_at, kind, meta FROM order_messages WHERE order_id = ? ORDER BY created_at, id LIMIT 200")
+      .bind(order.id)
+      .all<{ id: string; sender: string; body: string; created_at: number; kind: string; meta: string | null }>(),
+    // คำขอเพิ่มเมนู: การ์ดในแชทอ่านสถานะล่าสุดจากตารางนี้
+    c.env.DB.prepare("SELECT * FROM order_extras WHERE order_id = ? ORDER BY created_at").bind(order.id).all<ExtraRow>(),
+    // ลูกค้าบล็อกร้านนี้: ไม่เห็นข้อความของร้าน (ร้านส่งใหม่ไม่ได้อยู่แล้ว)
+    role !== "admin" ? isShopBlocked(c.env, order.customer_id, shop.id) : Promise.resolve(false),
+    role !== "admin" ? c.env.DB.prepare(`UPDATE orders SET ${seenCol} = ? WHERE id = ?`).bind(now(), order.id).run() : Promise.resolve(null),
+  ]);
   const extras = extraRows.map(extraView);
   const added = extras.filter((e) => ["accepted", "paid_review", "paid"].includes(e.status)).reduce((s, e) => s + e.amount, 0);
-  const me = role === "shop" ? "shop" : "customer";
-  // ลูกค้าบล็อกร้านนี้: ไม่เห็นข้อความของร้าน (ร้านส่งใหม่ไม่ได้อยู่แล้ว)
-  const blocked = role !== "admin" && (await isShopBlocked(c.env, order.customer_id, shop.id));
+  const blocked = !!blockedRaw;
   const visible = blocked && role === "customer" ? results.filter((m) => m.sender !== "shop") : results;
-  if (role !== "admin") {
-    const col = role === "shop" ? "chat_seen_shop" : "chat_seen_customer";
-    await c.env.DB.prepare(`UPDATE orders SET ${col} = ? WHERE id = ?`).bind(now(), order.id).run();
-  }
   const peerSeen = role === "shop" ? order.chat_seen_customer : order.chat_seen_shop;
   const peerTyping = role === "shop" ? order.typing_customer_at : order.typing_shop_at;
   return c.json({

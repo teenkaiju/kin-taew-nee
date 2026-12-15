@@ -171,13 +171,21 @@ export function ChatPanel({
   const onDataRef = useRef(onData);
   onDataRef.current = onData;
   // ข้อความที่มีอยู่ตอนเปิดแชทไม่ต้องเด้ง เฉพาะข้อความใหม่ที่ขยายจากมุม 180ms
+  /** ข้อความที่เราเพิ่งส่งแล้วใส่ลงแชทเอง (ยังไม่แน่ว่าคำขอโหลดรอบถัดไปจะมี) */
+  const sentIds = useRef(new Set<string>());
   const firstIds = useRef<Set<string> | null>(null);
   if (msgs && !firstIds.current) firstIds.current = new Set(msgs.map((m) => String(m.id)));
 
   const load = useCallback(async () => {
     try {
       const r = await api<ChatResp>(`/orders/${orderId}/messages`);
-      setMsgs((prev) => (prev && prev.length === r.messages.length ? prev : r.messages));
+      setMsgs((prev) => {
+        // คำขอที่ออกไปก่อนส่งเสร็จอาจยังไม่มีข้อความที่เพิ่งส่ง: เก็บข้อความนั้นไว้ ไม่ให้หายแล้วโผล่ใหม่
+        const ids = new Set(r.messages.map((m) => m.id));
+        const keep = (prev ?? []).filter((m) => sentIds.current.has(m.id) && !ids.has(m.id));
+        if (!keep.length && prev && prev.length === r.messages.length) return prev;
+        return keep.length ? [...r.messages, ...keep] : r.messages;
+      });
       setExtras(r.extras ?? []);
       setMe(r.me);
       setOpen(r.open);
@@ -199,10 +207,17 @@ export function ChatPanel({
   useEffect(() => {
     load();
   }, [load]);
-  usePolling(load, 4000, open);
+  // แชทเปิดอยู่: ดึงทุก 2.5 วินาที ไม่แตะจอนานค่อย ๆ ห่างถึง 6 วินาที (มี Push เข้า = ดึงทันที)
+  usePolling(load, 2500, open, 6000);
+  /** อยู่ท้ายแชท (ห่างไม่เกิน 120px) = เลื่อนตามข้อความใหม่ · กำลังอ่านข้อความเก่าอยู่ = ไม่ดึงจอลง */
+  const atBottom = useRef(true);
+  const firstScroll = useRef(true);
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [msgs?.length, extras.length, pending.length, peerTyping]);
+    const el = listRef.current;
+    if (!el || (!atBottom.current && !firstScroll.current)) return;
+    if (msgs) firstScroll.current = false;
+    el.scrollTo({ top: el.scrollHeight });
+  }, [msgs?.length, extras.length, pending.length, peerTyping, events.length]);
 
   /** ส่งข้อความ (หรือรูป) ที่ค้างอยู่ · สำเร็จ = โหลดใหม่แล้วค่อยเอาออก (ไม่กระพริบ) · เน็ตหลุด = รอส่งเอง */
   const deliver = useCallback(
@@ -213,10 +228,20 @@ export function ChatPanel({
       if (!navigator.onLine) return patch("queued");
       patch("sending");
       try {
-        if (p.file) await uploadChatPhoto(orderId, p.file);
-        else await api(`/orders/${orderId}/messages`, { method: "POST", json: { body: p.body } });
-        haptic("success");
-        await load();
+        if (p.file) {
+          await uploadChatPhoto(orderId, p.file);
+          haptic("success");
+          await load();
+        } else {
+          // ข้อความตัวอักษร: เซิร์ฟเวอร์ส่ง id กลับมา ใส่ลงแชทเลยไม่ต้องรอโหลดอีกรอบ (ไม่กระพริบ ไม่เด้งซ้ำ)
+          const r = await api<{ id: string; created_at: number }>(`/orders/${orderId}/messages`, { method: "POST", json: { body: p.body } });
+          haptic("success");
+          firstIds.current?.add(String(r.id));
+          sentIds.current.add(r.id);
+          setMsgs((l) => (l?.some((m) => m.id === r.id) ? l : [...(l ?? []), { id: r.id, body: p.body, created_at: r.created_at, mine: true, kind: "text" }]));
+          load(); // ข้อความตอบอัตโนมัติ/อ่านแล้ว มาตามหลัง
+        }
+        pendingRef.current = pendingRef.current.filter((x) => x.key !== key);
         setPending((l) => l.filter((x) => x.key !== key));
         if (p.preview) URL.revokeObjectURL(p.preview);
       } catch (e: any) {
@@ -541,7 +566,16 @@ export function ChatPanel({
           {t("ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์")}
         </div>
       )}
-      <div className="kc-list" ref={listRef} role="log" aria-live="polite">
+      <div
+        className="kc-list"
+        ref={listRef}
+        role="log"
+        aria-live="polite"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+        }}
+      >
         {msgs === null && (
           <>
             <div className="kc-sk" style={{ width: "55%" }} aria-hidden="true" />

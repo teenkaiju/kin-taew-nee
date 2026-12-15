@@ -46,7 +46,7 @@ struct ChatView: View {
     @State private var muted = false
     @State private var events: [ChatEvent] = []
     @State private var deletesAt: Int?
-    /// ข้อความที่ส่งไม่ถึง (เน็ตหลุด = รอส่งเอง · อื่น ๆ = แตะส่งใหม่)
+    /// ข้อความที่ยังไม่ถึงร้าน (กำลังส่ง · เน็ตหลุด = รอส่งเอง · ส่งไม่สำเร็จ = แตะส่งใหม่)
     @State private var failed: [FailedText] = []
     @State private var typingSentAt = Date.distantPast
     @StateObject private var net = NetWatch()
@@ -57,6 +57,7 @@ struct ChatView: View {
         let body: String
         let at: Int
         var waiting: Bool
+        var sending = false
     }
 
     /// ข้อความ + บรรทัดสถานะ เรียงตามเวลา
@@ -117,7 +118,7 @@ struct ChatView: View {
                                     .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: m.mine ? .bottomTrailing : .bottomLeading).combined(with: .opacity))
                             }
                         }
-                        ForEach(failed) { f in failedRow(f) }
+                        ForEach(failed) { f in failedRow(f).id(f.id) }
                         if open && peerTyping {
                             HStack {
                                 Text("กำลังพิมพ์…")
@@ -142,6 +143,9 @@ struct ChatView: View {
                     .animation(reduceMotion ? nil : .spring(duration: 0.28), value: messages.count)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .onChange(of: failed.count) { _, _ in
+                    if let last = failed.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+                }
                 .onChange(of: messages.count) { _, _ in
                     if let last = messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
                 }
@@ -211,7 +215,7 @@ struct ChatView: View {
             .task {
                 while !Task.isCancelled {
                     await load()
-                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
                 }
             }
             .onChange(of: net.online) { _, on in
@@ -408,7 +412,6 @@ struct ChatView: View {
                                 .foregroundStyle(Theme.ink)
                                 .background(Theme.surface, in: Capsule())
                                 .overlay(Capsule().stroke(Theme.line))
-                                .disabled(sending)
                         }
                     }
                     .padding(.horizontal)
@@ -459,7 +462,7 @@ struct ChatView: View {
         .background(.bar)
     }
 
-    private var canSend: Bool { open && !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canSend: Bool { open && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private var attachPanel: some View {
         let isDelivery = info?.method == "delivery"
@@ -556,8 +559,15 @@ struct ChatView: View {
             failed.append(FailedText(body: body, at: Int(Date().timeIntervalSince1970), waiting: true))
             return
         }
-        if !(await send(["body": body])) {
-            failed.append(FailedText(body: body, at: Int(Date().timeIntervalSince1970), waiting: !net.online))
+        // ขึ้นในแชททันที (จาง ๆ "กำลังส่ง…") ไม่ต้องรอเซิร์ฟเวอร์
+        let item = FailedText(body: body, at: Int(Date().timeIntervalSince1970), waiting: false, sending: true)
+        failed.append(item)
+        let ok = await send(["body": body])
+        if ok {
+            failed.removeAll { $0.id == item.id }
+        } else if let i = failed.firstIndex(where: { $0.id == item.id }) {
+            failed[i].sending = false
+            failed[i].waiting = !net.online
             if !net.online { error = nil }
         }
     }
@@ -582,8 +592,10 @@ struct ChatView: View {
                     .font(.kBody)
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .foregroundStyle(Theme.onInk)
-                    .background(Theme.ink.opacity(f.waiting ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                if f.waiting {
+                    .background(Theme.ink.opacity(f.waiting || f.sending ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                if f.sending {
+                    Text("กำลังส่ง…").font(.kCaption).foregroundStyle(Theme.muted)
+                } else if f.waiting {
                     Text("รอส่ง").font(.kCaption).foregroundStyle(Theme.muted)
                 } else {
                     Button("ส่งไม่สำเร็จ · แตะเพื่อส่งใหม่") { Task { await retry(f) } }
