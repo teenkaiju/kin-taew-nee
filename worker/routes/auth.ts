@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import { siteOfOrigin } from "../../shared/sites.ts";
+import { CUSTOMER_ORIGINS, siteOfOrigin } from "../../shared/sites.ts";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { AppEnv } from "../types.ts";
 import { createSession, destroySession, googleConfigured, isAppClient, suspendedInfo, upsertUser } from "../services/auth.ts";
@@ -8,6 +8,8 @@ import { googleAppAudiences } from "../services/google-id.ts";
 import { appleAppAudiences } from "../services/apple-id.ts";
 import { DEMO_ADMIN_ID, DEMO_CUSTOMER_ID, DEMO_OWNER_ID, DEMO_TEST_LOGIN, SAMPLE_SHOP_LOGINS, demoEnabled, ensureDemo } from "../services/demo.ts";
 import type { User } from "../types.ts";
+import { readAppFeatures } from "../services/app-features.ts";
+import { parseAppFeatures } from "../../shared/app-features.ts";
 
 const auth = new Hono<AppEnv>();
 
@@ -17,7 +19,7 @@ const appUrl = (c: { env: AppEnv["Bindings"]; req: { url: string } }) => {
   return (siteOfOrigin(origin) ? origin : c.env.APP_URL || origin).replace(/\/$/, "");
 };
 
-auth.get("/config", (c) =>
+auth.get("/config", async (c) =>
   c.json({
     google: googleConfigured(c.env),
     line: Boolean(c.env.LINE_CHANNEL_ID && c.env.LINE_CHANNEL_SECRET),
@@ -31,6 +33,10 @@ auth.get("/config", (c) =>
       apple: appleAppAudiences(c.env).length > 0,
       google_web_client_id: c.env.GOOGLE_CLIENT_ID ?? null,
     },
+    // ฟีเจอร์ในแอปที่ทำไว้แต่ยังซ่อน (แอดมินเปิดที่หน้าสถานะระบบ) · อ่านไม่ได้ = ปิดหมด
+    features: await readAppFeatures(c.env).catch(() => parseAppFeatures({})),
+    // ที่อยู่เว็บลูกค้าที่ลิงก์ในคิวอาร์โต๊ะใช้ได้ (แอปสแกนแล้วรับเฉพาะลิงก์จากที่อยู่เหล่านี้)
+    table_qr_origins: CUSTOMER_ORIGINS,
   })
 );
 

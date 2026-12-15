@@ -44,6 +44,10 @@ import androidx.compose.material.icons.outlined.LocalCafe
 import androidx.compose.material.icons.outlined.LocationSearching
 import androidx.compose.material.icons.outlined.LunchDining
 import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.ui.platform.LocalContext
+import com.kintaewnee.customer.store.TableQR
+import com.kintaewnee.customer.store.TableSeat
 import androidx.compose.material.icons.outlined.RamenDining
 import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.Search
@@ -148,6 +152,8 @@ fun HomeScreen() {
     val c = K.colors
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+    val ctx = LocalContext.current
+    val config by session.config.collectAsState()
     val me by session.me.collectAsState()
     val favIds by AppState.favorites.ids.collectAsState()
     val location by loc.location.collectAsState()
@@ -254,6 +260,20 @@ fun HomeScreen() {
                             }
                         }
                         Spacer(Modifier.width(8.dp))
+                        // สแกน QR ติดโต๊ะ (ซ่อนจนกว่าแอดมินเปิด) → นั่งโต๊ะนั้นแล้วเปิดหน้าร้าน
+                        if (TableQR.enabled(config)) {
+                            Box(
+                                Modifier.size(44.dp).clip(CircleShape).background(c.surface).clickable {
+                                    TableQR.scan(ctx, TableQR.origins(config), onFound = { t ->
+                                        TableSeat.scan(ctx, t)
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        nav.navigate(Routes.shopAtTable(t.shopId, t.label))
+                                    }, onError = { msg -> android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show() })
+                                },
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(Icons.Outlined.QrCodeScanner, "สแกน QR โต๊ะ", tint = c.ink) }
+                            Spacer(Modifier.width(8.dp))
+                        }
                         if (me?.user != null) {
                             Box(
                                 Modifier.size(44.dp).clip(CircleShape).background(c.surface).clickable { nav.navigate(Routes.NOTIFICATIONS) },

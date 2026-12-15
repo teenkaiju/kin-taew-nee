@@ -499,8 +499,12 @@ struct Me: Decodable {
 
 struct AuthConfig: Decodable {
     struct App: Decodable { let google: Bool; let line: Bool; let apple: Bool? }
+    /// ฟีเจอร์ที่ทำไว้แต่ยังซ่อน (แอดมินเปิดได้) · ไม่มีค่า = ปิด
+    struct Features: Decodable { let tableScan: Bool? }
     let demo: Bool?
     let app: App?
+    let features: Features?
+    let tableQrOrigins: [String]?
 }
 
 struct FavoritesResponse: Decodable { let shopIds: [String] }

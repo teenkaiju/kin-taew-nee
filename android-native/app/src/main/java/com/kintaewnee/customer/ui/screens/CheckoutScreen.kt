@@ -45,6 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import com.kintaewnee.customer.store.TableQR
+import com.kintaewnee.customer.store.TableSeat
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -142,6 +145,12 @@ fun CheckoutScreen(shopId: String) {
             if (method.isEmpty()) {
                 val m = d.shop.methods
                 method = if (m.pickup) "pickup" else if (m.delivery) "delivery" else if (m.dinein) "dinein" else ""
+                // สแกน QR โต๊ะร้านนี้ไว้ (ภายใน 4 ชม.) → กินที่ร้าน + ชื่อโต๊ะให้ (เฉพาะเมื่อเปิดฟีเจอร์)
+                val seat = TableSeat.current(ctx, shopId)
+                if (TableQR.enabled(session.config.value) && m.dinein && seat != null) {
+                    method = "dinein"
+                    if (table.isEmpty()) table = seat
+                }
             }
             codes = runCatching { Api.get<CodesResponse>("/shops/$shopId/codes").codes }.getOrDefault(emptyList())
         } catch (e: Exception) { error = e.message }
@@ -248,7 +257,27 @@ fun CheckoutScreen(shopId: String) {
                                 val d = data?.shop?.delivery?.text
                                 if (!d.isNullOrEmpty()) Text(d, style = KType.footnote, color = c.muted)
                             }
-                            "dinein" -> Field(table, { table = it }, "เลขโต๊ะ")
+                            "dinein" -> {
+                                Field(table, { table = it }, "เลขโต๊ะ")
+                                val cfg = session.config.collectAsState().value
+                                if (TableQR.enabled(cfg)) Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+                                        TableQR.scan(ctx, TableQR.origins(cfg), onFound = { t ->
+                                            if (t.shopId == shopId) {
+                                                TableSeat.scan(ctx, t)
+                                                table = t.label
+                                                error = null
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            } else error = "คิวอาร์นี้เป็นโต๊ะของร้านอื่น"
+                                        }, onError = { error = it })
+                                    }.padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(Icons.Outlined.QrCodeScanner, null, tint = c.brand)
+                                    Text("สแกน QR โต๊ะ", style = KType.body, color = c.brand)
+                                }
+                            }
                             "pickup" -> {
                                 if (slotsOn) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Chip("รับเร็วที่สุด", !whenSlot) { whenSlot = false }

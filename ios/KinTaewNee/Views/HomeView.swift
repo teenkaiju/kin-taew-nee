@@ -17,6 +17,8 @@ struct HomeView: View {
     @State private var favOnly = false
     @State private var sortBy = "auto"
     @State private var showLogin = false
+    /// สแกน QR โต๊ะแล้ว → เปิดหน้าร้านนั้น
+    @State private var scanned: ScannedTable?
     /// ผลสุ่มต่อแบนเนอร์ คงที่ตลอดการเปิดหน้า (ลำดับไม่กระโดดตอนหน้าวาดใหม่)
     @State private var dice: [String: Double] = [:]
     @State private var seen: [String: [Double]] = [:]
@@ -63,6 +65,7 @@ struct HomeView: View {
         .onReceive(NotificationCenter.default.publisher(for: Safety.blocksChanged)) { _ in Task { await load() } }
         .task(id: q) { await search() }
         .sheet(isPresented: $showLogin) { LoginView() }
+        .navigationDestination(item: $scanned) { t in ShopView(shopId: t.shopId, scannedTable: t.label) }
         .sensoryFeedback(.selection, trigger: cuisine)
         .sensoryFeedback(.impact(weight: .light), trigger: favorites.ids) { old, new in abs(old.count - new.count) == 1 }
     }
@@ -108,6 +111,10 @@ struct HomeView: View {
                 .accessibilityLabel("สั่งจาก \(placeText)")
                 .accessibilityHint(loc.location == nil ? "แตะเพื่อใช้ตำแหน่งปัจจุบัน" : "แตะเพื่อหาตำแหน่งใหม่")
                 Spacer(minLength: 8)
+                TableScanButton(compact: true) { t in
+                    TableSeat.scan(t)
+                    scanned = t
+                }
                 if session.isLoggedIn {
                     NavigationLink(value: Route.notifications) {
                         ZStack(alignment: .topTrailing) {

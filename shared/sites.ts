@@ -109,7 +109,10 @@ export function makeSites(cfg: SitesConfig) {
     return { name: "ktn_sid", domain: domain };
   }
 
-  return { custom, primary, sets, apiOrigin, siteOfOrigin, originFor, crossSiteUrl, hostMove, oldPathRedirect, cookieScope };
+  /** ที่อยู่เว็บลูกค้าทุกชุด (ลิงก์ในคิวอาร์ที่พิมพ์ไว้อาจเป็นชุดไหนก็ได้) */
+  const customerOrigins = [...sets.map((s) => s.customer), ...extra.filter(([, s]) => s === "customer").map(([o]) => o)];
+
+  return { custom, primary, sets, apiOrigin, customerOrigins, siteOfOrigin, originFor, crossSiteUrl, hostMove, oldPathRedirect, cookieScope };
 }
 
 const sites = makeSites(SITE_CONFIG);
@@ -117,6 +120,7 @@ const sites = makeSites(SITE_CONFIG);
 /** ที่อยู่ชุดหลัก (โดเมนของตัวเองถ้าตั้งไว้ ไม่งั้น workers.dev) */
 export const SITE_ORIGINS: SiteSet = sites.primary;
 export const API_ORIGIN = sites.apiOrigin;
+export const CUSTOMER_ORIGINS = sites.customerOrigins;
 export const { siteOfOrigin, originFor, crossSiteUrl, hostMove, oldPathRedirect, cookieScope } = sites;
 
 /**

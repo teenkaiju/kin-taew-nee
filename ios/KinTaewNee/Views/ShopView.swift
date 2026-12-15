@@ -3,6 +3,8 @@ import SwiftUI
 /// หน้าร้าน: รูป ชื่อ คะแนน คิว วิธีรับ โปร · หมวดเมนู · เมนู (+ ตัวเลือก) · แถบตะกร้าด้านล่าง
 struct ShopView: View {
     let shopId: String
+    /// มาจากการสแกน QR โต๊ะ (ชื่อโต๊ะ)
+    var scannedTable: String? = nil
     @EnvironmentObject private var cart: CartStore
     @EnvironmentObject private var favorites: FavoritesStore
     @EnvironmentObject private var session: Session
@@ -130,6 +132,13 @@ struct ShopView: View {
 
                 if !shop.isOpen && shop.closure?.now != true {
                     NoteBox(text: "ร้านปิดอยู่ ดูเมนูได้ แต่ยังสั่งไม่ได้", tone: .warn)
+                }
+                if let t = scannedTable {
+                    if shop.methods.dinein {
+                        NoteBox(text: "สแกนโต๊ะ \(t) แล้ว · สั่งได้เลย ร้านเสิร์ฟที่โต๊ะ จ่ายตอนสั่ง", tone: .ok)
+                    } else {
+                        NoteBox(text: "ร้านนี้ยังไม่เปิดสั่งแบบกินที่ร้าน · สั่งแบบอื่นได้ตามปกติ", tone: .warn)
+                    }
                 }
 
                 ScrollView(.horizontal, showsIndicators: false) {

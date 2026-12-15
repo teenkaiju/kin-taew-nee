@@ -73,3 +73,28 @@ export function customerOriginFrom(here: string): string {
 export function tableQrUrl(customerOrigin: string, shopId: string, label: string): string {
   return `${customerOrigin}/s/${encodeURIComponent(shopId)}?table=${encodeURIComponent(label)}`;
 }
+
+/**
+ * ข้อความจากคิวอาร์ที่สแกนในแอป → ร้านและโต๊ะ (แอป iOS/Android ทำตามนี้ทุกข้อ)
+ * - ต้องเป็นลิงก์ https ของเว็บลูกค้า (origins จาก GET /auth/config → table_qr_origins)
+ * - path = /s/<shopId> และมี ?table= ที่ใช้ได้ · อย่างอื่น = null (ไม่ใช่คิวอาร์โต๊ะของเรา)
+ */
+export function parseTableQr(text: string, origins: readonly string[]): { shopId: string; label: string } | null {
+  let url: URL;
+  try {
+    url = new URL(text.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || !origins.includes(url.origin)) return null;
+  const m = /^\/s\/([^/]+)\/?$/.exec(url.pathname);
+  if (!m) return null;
+  let shopId: string;
+  try {
+    shopId = decodeURIComponent(m[1]);
+  } catch {
+    return null;
+  }
+  const label = tableFromSearch(url.search);
+  return shopId && label ? { shopId, label } : null;
+}
