@@ -19,6 +19,7 @@ import type { ReactNode } from "react";
 import { Icon, Note, PageHead } from "@/features/customer/components/kit.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { hasReceipt } from "@/features/customer/pages/ReceiptPage.tsx";
+import { orderOnce, setPaying } from "@/lib/resume.ts";
 
 /** สลิปค้างตรวจนานเท่านี้ (นาที) แสดงทางเลือกให้ลูกค้า */
 const SLIP_SLOW_MIN = 15;
@@ -94,9 +95,14 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
 
+  const first = useRef(true);
   const load = useCallback(async () => {
     try {
-      setData(await api<OrderData>(`/orders/${orderId}`));
+      // ครั้งแรก: ใช้ผลที่โหลดไว้ตอนเปิดแอปกลับมาหน้านี้ (ถ้ามี)
+      const path = `/orders/${orderId}`;
+      const once = first.current;
+      first.current = false;
+      setData(await (once ? orderOnce<OrderData>(path) : api<OrderData>(path)));
     } catch (e: any) {
       setError(e.message);
     }
@@ -105,6 +111,12 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   useEffect(() => {
     load();
   }, [load]);
+  // ยังรอจ่าย = จำหน้านี้ไว้ สลับไปแอปธนาคารแล้วกลับมา (แม้เครื่องปิดเว็บทิ้ง) ยังอยู่หน้านี้แนบสลิปได้
+  const payingNow = !!data && (data.order.status === "pending_payment" || data.order.status === "awaiting_slip");
+  useEffect(() => {
+    if (data) setPaying(orderId, payingNow);
+  }, [orderId, payingNow, !!data]);
+  useEffect(() => () => setPaying(orderId, false), [orderId]);
   const live = !(data && TERMINAL.includes(data.order.status) && (!data.refund || data.refund.status === "done"));
   usePolling(load, 6000, live);
   const [chatOpen, setChatOpen] = useState(() => new URLSearchParams(location.search).has("chat"));
@@ -541,7 +553,9 @@ function StatusBlock({
             </span>
           ) : (
             <span style={{ fontWeight: 500 }}>
-              {q.ahead ? t("ก่อนหน้าคุณอีก {0} คิว · ประมาณ {1} นาที", { 0: q.ahead, 1: q.wait_min }) : t("คิวถัดไปคือคุณ · ประมาณ {0} นาที", { 0: q.wait_min })}
+              {q.ahead
+                ? t("ก่อนหน้าคุณอีก {0} คิว · ประมาณ {1} นาที", { 0: q.ahead, 1: q.wait_min })
+                : t("คิวถัดไปคือคุณ · ประมาณ {0} นาที", { 0: q.wait_min })}
             </span>
           )}
           {q.calling != null && <span className="calling">{t("ร้านเรียกคิวล่าสุด {0}", { 0: queueLabel(q.calling) })}</span>}
@@ -658,7 +672,11 @@ function StatusBlock({
       {showReceive && (
         <div className="bottom-bar">
           <button className={`btn primary block xl${prev && canReceive ? " an-bump" : ""}`} disabled={!canReceive} onClick={received}>
-            {canReceive ? t("ได้รับอาหารแล้ว") : order.method === "delivery" ? t("ได้รับอาหารแล้ว (กดได้เมื่อส่งถึง)") : t("ได้รับอาหารแล้ว (กดได้เมื่ออาหารพร้อม)")}
+            {canReceive
+              ? t("ได้รับอาหารแล้ว")
+              : order.method === "delivery"
+                ? t("ได้รับอาหารแล้ว (กดได้เมื่อส่งถึง)")
+                : t("ได้รับอาหารแล้ว (กดได้เมื่ออาหารพร้อม)")}
           </button>
         </div>
       )}
@@ -723,7 +741,14 @@ function ReviewBlock({ orderId }: { orderId: string }) {
     <div className="line-card stack review-card">
       <strong style={{ fontSize: 15 }}>{t("อาหารเป็นยังไงบ้าง?")}</strong>
       <StarPicker value={rating} onChange={setRating} />
-      <textarea className="input" rows={2} maxLength={300} placeholder={t("เล่าให้ร้านฟังสั้น ๆ (ไม่บังคับ)")} value={body} onChange={(e) => setBody(e.target.value)} />
+      <textarea
+        className="input"
+        rows={2}
+        maxLength={300}
+        placeholder={t("เล่าให้ร้านฟังสั้น ๆ (ไม่บังคับ)")}
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+      />
       <span className="small muted">{t("รีวิวได้ภายใน 7 วัน · ทุกคนเห็นชื่อแบบย่อ · ร้านตอบกลับได้")}</span>
       <ErrorBox message={error} />
       <button className="btn primary" disabled={!rating || busy} onClick={send}>
