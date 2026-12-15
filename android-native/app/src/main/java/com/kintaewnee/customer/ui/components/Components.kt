@@ -186,7 +186,7 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
 /** การ์ดพื้นขาวมุมมน เงาบาง (โหมดมืดไม่มีเงา) */
 @Composable
 fun Card(modifier: Modifier = Modifier, padding: Dp = 14.dp, content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val dark = K.colors.dark
     Box(
         modifier
             .fillMaxWidth()
