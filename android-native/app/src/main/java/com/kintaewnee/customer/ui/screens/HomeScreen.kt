@@ -488,7 +488,7 @@ private fun MenuResults(q: String, hits: List<MenuHit>) {
 @Composable
 fun ShopCard(shop: ShopSummary, distance: String?, fav: Boolean, modifier: Modifier = Modifier, ad: Boolean = false, onFav: () -> Unit, onClick: () -> Unit) {
     val c = K.colors
-    val dark = isSystemInDarkTheme()
+    val dark = K.colors.dark
     Row(
         modifier.fillMaxWidth()
             .then(if (dark) Modifier else Modifier.shadow(5.dp, RoundedCornerShape(K.radius), ambientColor = Color.Black.copy(alpha = 0.05f), spotColor = Color.Black.copy(alpha = 0.06f)))

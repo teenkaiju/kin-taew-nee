@@ -37,5 +37,6 @@ class KinApp : Application() {
         AppState.init(this)
         Ads.init(this)
         Funnel.init(this)
+        com.kintaewnee.customer.store.AppPrefs.init(this)
     }
 }

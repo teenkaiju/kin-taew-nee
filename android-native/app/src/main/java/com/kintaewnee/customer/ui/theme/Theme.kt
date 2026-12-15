@@ -6,6 +6,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -99,7 +101,10 @@ fun TextStyle.bold() = copy(fontWeight = FontWeight.Bold)
 
 @Composable
 fun KinTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    // ธีมเลือกได้ในหน้า ตั้งค่าแอป (ตามเครื่อง · สว่าง · มืด)
+    val pref by com.kintaewnee.customer.store.AppPrefs.theme.collectAsState()
+    val system = isSystemInDarkTheme()
+    val dark = when (pref) { "light" -> false; "dark" -> true; else -> system }
     val k = if (dark) Dark else Light
     val scheme = if (dark) {
         darkColorScheme(

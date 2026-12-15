@@ -96,8 +96,8 @@ import com.kintaewnee.customer.ui.theme.KType
 import com.kintaewnee.customer.ui.theme.bold
 import kotlinx.coroutines.launch
 
-private val TERMS_URL = "${Config.SITE_ORIGIN}/terms"
-private val PRIVACY_URL = "${Config.SITE_ORIGIN}/privacy"
+internal val TERMS_URL = "${Config.SITE_ORIGIN}/terms"
+internal val PRIVACY_URL = "${Config.SITE_ORIGIN}/privacy"
 
 /** หน้าต้อนรับครั้งแรก (เหมือน WelcomePage ของเว็บ) */
 @Composable
@@ -259,122 +259,6 @@ fun ProfileEditScreen(required: Boolean) {
                     } catch (e: Exception) { error = e.message } finally { busy = false }
                 }
             }, enabled = !busy && name.isNotBlank() && nickname.isNotBlank())
-        }
-    }
-}
-
-/** บัญชี: ข้อมูลผู้ใช้ แก้โปรไฟล์ แจ้งเตือน ช่วยเหลือ ออกจากระบบ ลบบัญชี */
-@Composable
-fun AccountScreen() {
-    val session = AppState.session
-    val nav = LocalNav.current
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val c = K.colors
-    val me by session.me.collectAsState()
-    val u = me?.user
-    var confirmLogout by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
-    var deleteError by remember { mutableStateOf<String?>(null) }
-    var deleted by remember { mutableStateOf(false) }
-
-    Column(Modifier.fillMaxSize().background(c.bgSoft)) {
-        TopBar("บัญชี", large = true)
-        if (u == null) {
-            Box(Modifier.weight(1f)) {
-                LoginRequired("ยังไม่ได้เข้าสู่ระบบ", "เข้าสู่ระบบด้วย Google เพื่อสั่งอาหาร ดูออเดอร์ และเก็บร้านโปรด")
-            }
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.Center) {
-                TextButton(onClick = { nav.navigate(Routes.SUPPORT) }) { Text("ติดต่อเรา", color = c.brand, style = KType.footnote) }
-                TextButton(onClick = { openUrl(ctx, TERMS_URL) }) { Text("ข้อกำหนด", color = c.brand, style = KType.footnote) }
-                TextButton(onClick = { openUrl(ctx, PRIVACY_URL) }) { Text("ความเป็นส่วนตัว", color = c.brand, style = KType.footnote) }
-            }
-        } else {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-                ListSection {
-                    ListRow {
-                        Avatar(u.avatarUrl, u.name, 56.dp)
-                        Column(Modifier.weight(1f)) {
-                            Text(u.name, style = KType.headline, color = c.ink)
-                            if (!u.nickname.isNullOrEmpty()) Text("ชื่อเล่น: ${u.nickname}", style = KType.subheadline, color = c.ink)
-                            Text(u.email, style = KType.footnote, color = c.muted)
-                        }
-                    }
-                    if (u.isDemo == true) ListRow { NoteBox("บัญชีทดลอง: ใช้ข้อมูลร้านทดลองเท่านั้น") }
-                    ListButton("แก้ไขโปรไฟล์", { nav.navigate(Routes.PROFILE) }, divider = false)
-                }
-                if (!u.homeNote.isNullOrEmpty()) {
-                    ListSection("ที่ส่งประจำ") { ListRow(divider = false) { Text(u.homeNote, style = KType.body, color = c.ink) } }
-                }
-                ListSection("การจ่ายเงิน") { ListButton("ประวัติการจ่าย", { nav.navigate(Routes.PAYMENTS) }, divider = false) }
-                SavedRefundAccountSection()
-                ListSection("การแจ้งเตือน", footer = "แจ้งเตือนทุกอย่างดูย้อนหลังได้ที่กระดิ่งหน้าแรก") { PushSettingRow() }
-                ListSection("ช่วยเหลือและความปลอดภัย") {
-                    ListButton("ติดต่อและช่วยเหลือ", { nav.navigate(Routes.SUPPORT) })
-                    ListButton("ร้านที่บล็อกไว้", { nav.navigate(Routes.BLOCKED) }, divider = false)
-                }
-                ListSection("เกี่ยวกับ") {
-                    ListButton("ข้อกำหนดการใช้งาน", { openUrl(ctx, TERMS_URL) })
-                    ListButton("นโยบายความเป็นส่วนตัว", { openUrl(ctx, PRIVACY_URL) })
-                    ListButton("เปิดเว็บกินแถวนี้", { openUrl(ctx, Config.SITE_ORIGIN) }, divider = false)
-                }
-                ListSection { ListButton("ออกจากระบบ", { confirmLogout = true }, danger = true, divider = false) }
-                ListSection(footer = "ลบบัญชีและข้อมูลส่วนตัวถาวร กู้คืนไม่ได้ ประวัติออเดอร์ที่ร้านต้องใช้จะเก็บแบบไม่ระบุชื่อ") {
-                    ListButton(if (deleting) "กำลังลบบัญชี…" else "ลบบัญชี", {
-                        // เช็กก่อนว่าลบได้ไหม (เป็นเจ้าของร้าน/พนักงาน/มีออเดอร์หรือคืนเงินค้าง = ลบไม่ได้)
-                        scope.launch {
-                            val block = runCatching { Api.get<DeleteCheck>("/account/delete-check") }.getOrNull()
-                            if (block != null && !block.ok) deleteError = block.block?.error ?: "ยังลบบัญชีไม่ได้" else { deleteError = null; confirmDelete = true }
-                        }
-                    }, danger = true, enabled = !deleting && u.isDemo != true, divider = deleteError != null)
-                    if (deleteError != null) ListRow(divider = false) { ErrorBanner(deleteError) }
-                }
-            }
-        }
-    }
-    if (confirmLogout) ConfirmDialog("ออกจากระบบ?", null, "ออกจากระบบ", onConfirm = {
-        scope.launch { session.logout(); AppState.favorites.reset() }
-    }, onDismiss = { confirmLogout = false })
-    if (confirmDelete) ConfirmDialog(
-        "ลบบัญชีถาวร?",
-        "ชื่อ อีเมล ร้านโปรด การแจ้งเตือน แชท เบอร์โทร และจุดส่งในออเดอร์เก่าจะถูกลบ ออเดอร์ที่ยังไม่จ่ายจะถูกยกเลิก เข้าสู่ระบบด้วย Google เดิมอีกครั้งจะได้บัญชีใหม่",
-        "ลบบัญชี",
-        onConfirm = {
-            scope.launch {
-                deleting = true
-                try {
-                    session.deleteAccount(); AppState.favorites.reset(); deleteError = null; deleted = true
-                } catch (e: Exception) { deleteError = e.message } finally { deleting = false }
-            }
-        },
-        onDismiss = { confirmDelete = false },
-    )
-    if (deleted) InfoDialog("ลบบัญชีแล้ว", "ข้อมูลบัญชีของคุณถูกลบแล้ว ขอบคุณที่ใช้กินแถวนี้") { deleted = false }
-}
-
-/** แถวสถานะการแจ้งเตือนในบัญชี */
-@Composable
-private fun PushSettingRow() {
-    val c = K.colors
-    val allowed by Push.allowed.collectAsState()
-    val scope = rememberCoroutineScope()
-    var asked by remember { mutableStateOf(false) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        asked = true
-        Push.refreshPermission()
-        if (ok) scope.launch { Push.upload() }
-    }
-    ListRow(divider = false) {
-        Icon(Icons.Outlined.NotificationsNone, null, tint = c.ink)
-        Column(Modifier.weight(1f)) {
-            Text("แจ้งเตือนออเดอร์และแชท", style = KType.body, color = c.ink)
-            if (allowed && !Push.available) Text("แจ้งเตือนบนเครื่องยังไม่เปิดในแอปรุ่นนี้", style = KType.caption, color = c.muted)
-        }
-        when {
-            allowed -> Text("เปิดอยู่", style = KType.body, color = c.muted)
-            asked || Build.VERSION.SDK_INT < 33 -> SettingsLinkButton()
-            else -> TextButton(onClick = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("เปิด", color = c.brand, style = KType.callout) }
         }
     }
 }
