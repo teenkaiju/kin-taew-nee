@@ -27,7 +27,7 @@ export const cors: MiddlewareHandler<AppEnv> = async (c, next) => {
     });
   }
   await next();
-  if (cross) {
+  if (cross && c.res.status !== 101) {
     c.res.headers.set("Access-Control-Allow-Origin", origin);
     c.res.headers.set("Access-Control-Allow-Credentials", "true");
     c.res.headers.append("Vary", "Origin");
@@ -37,6 +37,8 @@ export const cors: MiddlewareHandler<AppEnv> = async (c, next) => {
 /** header ความปลอดภัยของทุกคำตอบจาก API */
 export const securityHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
+  // สาย WebSocket (101): ไม่แตะหัว ไม่งั้น Hono สร้าง Response ใหม่แล้วสายหลุด
+  if (c.res.status === 101) return;
   const h = c.res.headers;
   h.set("X-Content-Type-Options", "nosniff");
   h.set("Referrer-Policy", "strict-origin-when-cross-origin");

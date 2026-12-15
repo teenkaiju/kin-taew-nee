@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "kin-taew-nee",
-  "main": "worker/index.ts",
+  "main": "worker/main.ts",
   // งานประจำวัน 00:05 เวลาไทย: ออกบิล/เก็บค่าแพลตฟอร์ม + ลบแชท/แจ้งเตือนเก่า + เข้ารหัสข้อมูลเก่า
   "triggers": { "crons": ["5 17 * * *", "*/5 * * * *"] },
   "compatibility_date": "2026-12-01",
@@ -31,6 +31,9 @@
     { "binding": "SLIPS", "bucket_name": "kin-taew-nee-slips" },
     { "binding": "BACKUPS", "bucket_name": "kin-taew-nee-backups" },
   ],
+  // แชทเรียลไทม์: ห้องแชท 1 ห้องต่อออเดอร์ (Durable Object แบบ SQLite ใช้ได้ในแผนฟรี) · worker/do/chat-room.ts · docs/CHAT-REALTIME.md
+  "durable_objects": { "bindings": [{ "name": "CHAT", "class_name": "ChatRoom" }] },
+  "migrations": [{ "tag": "v1-chat-room", "new_sqlite_classes": ["ChatRoom"] }],
   // Workers AI: อ่านยอดเงินบนรูปสลิป (shared/slip-amount.ts) · ฟรีตามโควตารายวัน
   "ai": { "binding": "AI" },
   "vars": {
