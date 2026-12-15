@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { makeD1 } from "./helpers/d1.ts";
 import { applyPlatformCode, inviteCodeOf, onPlatformOrderCompleted, saveInviteSettings } from "../../worker/services/invite.ts";
 import { dueOrders, recordPayback, shopPaybackView, todayCutoff } from "../../worker/services/payback.ts";
-import { runProblemEscalation } from "../../worker/services/problems.ts";
+import { problemChatState, problemKeepsChatSql, runProblemEscalation } from "../../worker/services/problems.ts";
 import { bkkMidnight, cleanInviteSettings, inviteLive, parseInviteSettings } from "../../shared/invite.ts";
 import { cleanDiet, dietNote } from "../../shared/diet.ts";
 import { notifyCategory, parseNotifyPrefs } from "../../shared/notify-prefs.ts";
@@ -143,4 +143,22 @@ test("ตั้งค่าแจ้งเตือน: ค่าเริ่ม
   assert.equal(notifyCategory("chat"), "chat");
   assert.equal(notifyCategory("refund"), null);
   assert.equal(bkkMidnight(T) % 86400, 17 * 3600);
+});
+
+test("แจ้งปัญหา: ออเดอร์จบแล้วแต่มีเรื่องเปิดอยู่ แชทยังเปิด · ปิดเรื่องแล้วเก็บแชทต่อ 24 ชม.", async () => {
+  const { env, raw, order } = setup();
+  const o = order("friend", { status: "completed" });
+  assert.deepEqual(await problemChatState(env, o), { open: false, closed_at: null });
+  raw
+    .prepare(
+      "INSERT INTO order_problems (id, order_id, customer_id, shop_id, category, body, status, created_at) VALUES ('p1', ?, 'friend', 's1', 'missing', 'x', 'open', ?)"
+    )
+    .run(o, T);
+  assert.equal((await problemChatState(env, o)).open, true);
+  const keep = (t: number) => raw.prepare(`SELECT ${problemKeepsChatSql("orders.id")} AS k FROM orders WHERE id = ?`).get(t - 86400, o) as { k: number };
+  assert.equal(keep(T + 10 * 86400).k, 1);
+  raw.prepare("UPDATE order_problems SET status = 'closed', closed_at = ? WHERE id = 'p1'").run(T + 3600);
+  assert.deepEqual(await problemChatState(env, o), { open: false, closed_at: T + 3600 });
+  assert.equal(keep(T + 7200).k, 1);
+  assert.equal(keep(T + 3600 + 86401).k, 0);
 });
