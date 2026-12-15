@@ -20,6 +20,7 @@ import { Icon, Note, PageHead } from "@/features/customer/components/kit.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { hasReceipt } from "@/features/customer/pages/ReceiptPage.tsx";
 import { orderOnce, setPaying } from "@/lib/resume.ts";
+import { isIos, saveImageFile, useSavableImage } from "@/lib/save-image.ts";
 
 /** สลิปค้างตรวจนานเท่านี้ (นาที) แสดงทางเลือกให้ลูกค้า */
 const SLIP_SLOW_MIN = 15;
@@ -330,11 +331,7 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
         <span className="small muted">
           {t("พร้อมเพย์")} {promptpay_hint} · {shop.promptpay_name}
         </span>
-        {qrLive && (
-          <a className="btn qr-save" href={`/api/orders/${order.id}/qr.svg`} download={`qr-${order.code}.svg`}>
-            {t("บันทึก QR ลงเครื่อง")}
-          </a>
-        )}
+        {qrLive && <SaveQrButton url={`/api/orders/${order.id}/qr.svg`} name={`qr-${order.code}`} />}
       </div>
       <ErrorBox message={error} />
       <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
@@ -356,6 +353,35 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
           {t("ยกเลิกออเดอร์")}
         </Link>
       </div>
+    </>
+  );
+}
+
+/**
+ * ปุ่มบันทึก QR เป็นรูป PNG ที่ลงอัลบั้มได้ (แอปธนาคาร/เป๋าตังสแกนจากอัลบั้ม)
+ * iPhone เปิดแผ่นแชร์ให้เลือก "บันทึกรูปภาพ" · Android/คอม ดาวน์โหลดไฟล์รูป — src/lib/save-image.ts
+ */
+function SaveQrButton({ url, name }: { url: string; name: string }) {
+  const { file, prepare } = useSavableImage(url, name);
+  const [busy, setBusy] = useState(false);
+  const ios = isIos();
+  async function save() {
+    setBusy(true);
+    try {
+      const result = await saveImageFile(file ?? (await prepare()));
+      if (result === "downloaded") toast(t("บันทึกรูป QR แล้ว เปิดแอปธนาคารแล้วสแกนจากรูปได้เลย"));
+    } catch {
+      toast(t("บันทึกรูป QR ไม่สำเร็จ แคปหน้าจอแทนได้"));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button type="button" className="btn qr-save" disabled={busy} onClick={save}>
+        {t("บันทึกรูป QR")}
+      </button>
+      {ios && <span className="small muted">{t("กดแล้วเลือก “บันทึกรูปภาพ” รูปจะอยู่ในอัลบั้ม")}</span>}
     </>
   );
 }
@@ -389,9 +415,7 @@ function PayShopBlock({ data, onDone, onAskShop, children }: { data: OrderData; 
           <img src={qrUrl} alt={t("QR ถุงเงินของร้าน {0}", { 0: shop.name })} />
         </div>
         <span className="small muted">{t("QR ถุงเงินของ {0}", { 0: shop.name })}</span>
-        <a className="btn qr-save" href={qrUrl} download={`paotang-${order.code}`}>
-          {t("บันทึก QR ลงเครื่อง")}
-        </a>
+        <SaveQrButton url={qrUrl} name={`paotang-${order.code}`} />
       </div>
       <ol className="num-steps">
         <li>{t("เปิดแอปเป๋าตัง แล้วกดสแกน QR นี้")}</li>
