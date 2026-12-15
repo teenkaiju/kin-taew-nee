@@ -44,3 +44,50 @@ export function useFavorites(): { ids: Set<string>; toggle: (shopId: string) => 
 
   return { ids, toggle };
 }
+
+/** เมนูโปรดของลูกค้า (GET /account/favorites · PUT/DELETE /account/favorite-menus/:id) — ยังไม่ล็อกอิน = ว่าง */
+export function useFavoriteMenus(): { ids: Set<string>; ready: boolean; toggle: (menuId: string) => void } {
+  const { me } = useSession();
+  const [ids, setIds] = useState<Set<string>>(new Set());
+  const [ready, setReady] = useState(false);
+  const userId = me?.user?.id ?? null;
+
+  useEffect(() => {
+    setReady(false);
+    if (!userId) {
+      setIds(new Set());
+      return;
+    }
+    let alive = true;
+    api<{ menus: { id: string }[] }>("/account/favorites")
+      .then((r) => {
+        if (!alive) return;
+        setIds(new Set(r.menus.map((m) => m.id)));
+        setReady(true);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
+
+  const toggle = useCallback(
+    (menuId: string) => {
+      if (!userId) return navigate(`/login?next=${encodeURIComponent(location.pathname)}`);
+      const on = !ids.has(menuId);
+      const flip = (add: boolean) =>
+        setIds((prev) => {
+          const next = new Set(prev);
+          if (add) next.add(menuId);
+          else next.delete(menuId);
+          return next;
+        });
+      flip(on);
+      // บันทึกไม่สำเร็จ → คืนค่าเดิม
+      api(`/account/favorite-menus/${menuId}`, { method: on ? "PUT" : "DELETE" }).catch(() => flip(!on));
+    },
+    [userId, ids]
+  );
+
+  return { ids, ready, toggle };
+}

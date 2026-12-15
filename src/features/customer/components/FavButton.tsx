@@ -2,13 +2,14 @@ import { useEffect, useRef } from "react";
 import { t } from "@/lib/i18n.ts";
 import { replay, toast, usePrevious } from "@/lib/motion.tsx";
 
-/** ปุ่มหัวใจ เก็บ/เอาออกจากร้านโปรด · กดแล้วหัวใจเด้ง 260ms และมีแถบแจ้งผลด้านล่าง */
+/** ปุ่มหัวใจ เก็บ/เอาออกจากร้านโปรด (หรือเมนูโปรดเมื่อ kind="menu") · กดแล้วหัวใจเด้ง 260ms และมีแถบแจ้งผลด้านล่าง */
 export function FavButton({
   on,
   name,
   onToggle,
   onShowList,
   className = "fav-btn",
+  kind = "shop",
 }: {
   on: boolean;
   name: string;
@@ -16,6 +17,7 @@ export function FavButton({
   /** ปุ่ม "ดูรายการ" ในแถบแจ้งผล (ถ้ามี) */
   onShowList?: () => void;
   className?: string;
+  kind?: "shop" | "menu";
 }) {
   const iconRef = useRef<HTMLSpanElement>(null);
   const clicked = useRef(false);
@@ -25,16 +27,30 @@ export function FavButton({
     clicked.current = false;
     if (on) replay(iconRef.current, "an-bump");
     toast(
-      on ? t("เก็บ {0} เป็นร้านโปรดแล้ว", { 0: name }) : t("เอา {0} ออกจากร้านโปรดแล้ว", { 0: name }),
+      kind === "menu"
+        ? on
+          ? t("เก็บ {0} เป็นเมนูโปรดแล้ว", { 0: name })
+          : t("เอา {0} ออกจากเมนูโปรดแล้ว", { 0: name })
+        : on
+          ? t("เก็บ {0} เป็นร้านโปรดแล้ว", { 0: name })
+          : t("เอา {0} ออกจากร้านโปรดแล้ว", { 0: name }),
       on && onShowList ? { action: { label: t("ดูรายการ"), run: onShowList } } : {}
     );
-  }, [on, prev, name, onShowList]);
+  }, [on, prev, name, onShowList, kind]);
   return (
     <button
       type="button"
       className={`${className}${on ? " on" : ""}`}
       aria-pressed={on}
-      aria-label={on ? t("เอา {0} ออกจากร้านโปรด", { 0: name }) : t("เก็บ {0} เป็นร้านโปรด", { 0: name })}
+      aria-label={
+        kind === "menu"
+          ? on
+            ? t("เอา {0} ออกจากเมนูโปรด", { 0: name })
+            : t("เก็บ {0} เป็นเมนูโปรด", { 0: name })
+          : on
+            ? t("เอา {0} ออกจากร้านโปรด", { 0: name })
+            : t("เก็บ {0} เป็นร้านโปรด", { 0: name })
+      }
       onClick={() => {
         clicked.current = true;
         onToggle();
