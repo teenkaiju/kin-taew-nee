@@ -77,13 +77,52 @@ const HOLDS_SLOT = "status = 'active' AND (review = 'pending' OR ends_at > ?)";
 export async function activeBanners(env: Env) {
   const t = now();
   const { results } = await env.DB.prepare(
-    `SELECT b.*, s.name AS shop_name FROM ad_banners b JOIN shops s ON s.id = b.shop_id
+    `SELECT b.*, s.name AS shop_name, s.approved_at AS shop_approved_at FROM ad_banners b JOIN shops s ON s.id = b.shop_id
      WHERE b.status = 'active' AND b.review = 'approved' AND b.starts_at <= ? AND b.ends_at > ? AND s.status = 'approved' AND s.fee_overdue = 0 AND s.demo_only = 0 AND ${listedSql("s")}
      ORDER BY b.starts_at`
   )
     .bind(t, t)
-    .all<Banner & { shop_name: string }>();
+    .all<Banner & { shop_name: string; shop_approved_at: number | null }>();
   return results;
+}
+
+/**
+ * บันทึกยอดแสดง/ยอดกดแบนเนอร์ (ไม่คิดเงิน) — นับเฉพาะแบนเนอร์ที่ผ่านแล้วและยังไม่หมด
+ * หน้าเว็บกันซ้ำ (เครื่องละ 1 ครั้งต่อแบนเนอร์ต่อ 30 นาที) + จำกัดจำนวนครั้งต่อชั่วโมงที่ middleware
+ */
+export async function recordBannerEvents(env: Env, views: string[], tap: string | null) {
+  const t = now();
+  const day = bkkDay(t);
+  const live = `SELECT id FROM ad_banners WHERE id = ? AND status = 'active' AND review = 'approved' AND ends_at > ?`;
+  const stmts = [
+    ...views.map((id) =>
+      env.DB.prepare(
+        `INSERT INTO ad_banner_stats (banner_id, day, views, taps) SELECT id, ?, 1, 0 FROM (${live}) WHERE true
+         ON CONFLICT(banner_id, day) DO UPDATE SET views = views + 1`
+      ).bind(day, id, t)
+    ),
+    ...(tap
+      ? [
+          env.DB.prepare(
+            `INSERT INTO ad_banner_stats (banner_id, day, views, taps) SELECT id, ?, 0, 1 FROM (${live}) WHERE true
+             ON CONFLICT(banner_id, day) DO UPDATE SET taps = taps + 1`
+          ).bind(day, tap, t),
+        ]
+      : []),
+  ];
+  if (stmts.length) await env.DB.batch(stmts);
+}
+
+/** ยอดแสดง/กด ของแบนเนอร์หนึ่ง: รวมทั้งแคมเปญ และวันนี้ */
+export async function bannerStats(env: Env, bannerId: string) {
+  const row = await env.DB.prepare(
+    `SELECT COALESCE(SUM(views), 0) AS views, COALESCE(SUM(taps), 0) AS taps,
+       COALESCE(SUM(CASE WHEN day = ? THEN views END), 0) AS today_views, COALESCE(SUM(CASE WHEN day = ? THEN taps END), 0) AS today_taps
+     FROM ad_banner_stats WHERE banner_id = ?`
+  )
+    .bind(bkkDay(now()), bkkDay(now()), bannerId)
+    .first<{ views: number; taps: number; today_views: number; today_taps: number }>();
+  return row ?? { views: 0, taps: 0, today_views: 0, today_taps: 0 };
 }
 
 export async function bannerSlotsUsed(env: Env) {

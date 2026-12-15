@@ -31,7 +31,13 @@ type Data = {
       days: number;
       slots: number;
       used: number;
-      mine: { id: string; starts_at: number; ends_at: number; review: "pending" | "approved" } | null;
+      mine: {
+        id: string;
+        starts_at: number;
+        ends_at: number;
+        review: "pending" | "approved";
+        stats: { views: number; taps: number; today_views: number; today_taps: number } | null;
+      } | null;
       rejected: { id: string; review_note: string; price: number; reviewed_at: number } | null;
     };
   };
@@ -403,9 +409,19 @@ function BannerAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
           <span className="small muted">{t("ผ่านแล้วจะขึ้นหน้าแรกและเริ่มนับ {0} วัน ถ้าไม่ผ่าน ร้านได้ Token คืนเต็มจำนวน", { 0: b.days })}</span>
         </div>
       ) : b.mine ? (
-        <span className="badge ok">
-          {t("แบนเนอร์ของร้านแสดงถึง")} {new Date(b.mine.ends_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" })}
-        </span>
+        <div className="stack" style={{ gap: 4 }}>
+          <span className="badge ok">
+            {t("แบนเนอร์ของร้านแสดงถึง")} {new Date(b.mine.ends_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" })}
+          </span>
+          {b.mine.stats && (
+            <span className="small">
+              {t("วันนี้: แสดง {0} ครั้ง · กด {1} ครั้ง", { 0: n(b.mine.stats.today_views), 1: n(b.mine.stats.today_taps) })}
+              <br />
+              {t("ทั้งแคมเปญ: แสดง {0} ครั้ง · กด {1} ครั้ง", { 0: n(b.mine.stats.views), 1: n(b.mine.stats.taps) })}
+            </span>
+          )}
+          <span className="small muted">{t("แบนเนอร์หลายร้านสลับกันขึ้นเป็นรูปแรกแบบสุ่ม ร้านที่จ่ายเท่ากันได้โอกาสเท่ากัน")}</span>
+        </div>
       ) : (
         <>
           {b.rejected && (

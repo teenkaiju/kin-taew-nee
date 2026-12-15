@@ -6,7 +6,7 @@ import { newId, now, requireUser } from "../services/auth.ts";
 import { shopOfOwner } from "../services/shops.ts";
 import { getSlip, isImageBytes, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
 import { getSettings } from "../services/tokens.ts";
-import { activeBanners, bannerSlotsUsed, bookBanner, BANNER_DAYS } from "../services/ads.ts";
+import { activeBanners, bannerSlotsUsed, bannerStats, bookBanner, BANNER_DAYS } from "../services/ads.ts";
 import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
 import { feeForMonth, platformTier } from "../lib/platform-fee.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
@@ -112,7 +112,7 @@ billing.get("/tokens", async (c) => {
         days: BANNER_DAYS,
         slots: settings.banner_slots,
         used: slotsUsed,
-        mine: myBanner ?? null,
+        mine: myBanner ? { ...myBanner, stats: myBanner.review === "approved" ? await bannerStats(c.env, String(myBanner.id)) : null } : null,
         rejected: rejected ?? null,
       },
     },

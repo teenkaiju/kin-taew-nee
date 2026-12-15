@@ -164,6 +164,7 @@ const authLimit = rateLimit("auth", 30, 600);
 app.use("/auth/*", (c, next) => (c.req.path === "/api/auth/app/refresh" ? next() : authLimit(c, next)));
 app.use("/auth/app/refresh", rateLimit("refresh", 300, 600));
 app.use("/ads/click", rateLimit("adclick", 60, 3600));
+app.use("/ads/banner-events", rateLimit("adbanner", 120, 3600));
 
 app.route("/auth/app", appAuthRoutes);
 app.route("/auth", authRoutes);

@@ -1,5 +1,9 @@
 /** คำแปลอังกฤษของหน้าร้านดีไซน์ใหม่ (แยกไฟล์ไว้ไม่ให้ชนกับงานฝั่งลูกค้า) · รวมเข้า EN ใน en.ts */
 export const EN_SHOP: Record<string, string> = {
+  "วันนี้: แสดง {0} ครั้ง · กด {1} ครั้ง": "Today: shown {0} times · tapped {1} times",
+  "ทั้งแคมเปญ: แสดง {0} ครั้ง · กด {1} ครั้ง": "Whole campaign: shown {0} times · tapped {1} times",
+  "แบนเนอร์หลายร้านสลับกันขึ้นเป็นรูปแรกแบบสุ่ม ร้านที่จ่ายเท่ากันได้โอกาสเท่ากัน":
+    "Banners from several shops take turns being first at random. Shops that pay the same get the same chance",
   // แถบเมนู
   "ปิดชั่วคราว · ถึงหมดรอบนี้": "Paused · until this shift ends",
   "ปิดอยู่ · ลูกค้าสั่งไม่ได้": "Closed · customers can't order",

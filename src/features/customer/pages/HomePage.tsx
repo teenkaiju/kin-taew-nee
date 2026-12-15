@@ -18,6 +18,7 @@ import { OrderAgain } from "@/features/customer/components/OrderAgain.tsx";
 import { BellIcon, EmptyState, SkeletonList, replay, stagger, usePrevious } from "@/lib/motion.tsx";
 import WelcomePage, { welcomeSeen } from "./WelcomePage.tsx";
 import { thumbUrl } from "@/lib/thumb.ts";
+import { canServe, noteFirstSeen, orderBanners, viewsToCount, VIEW_GAP_S, type FirstSeenLog } from "@shared/banner-rotation.ts";
 
 type ShopSummary = {
   id: string;
@@ -111,8 +112,28 @@ export default function HomePage() {
       .catch((e) => setError(e.message));
   }, [demo]);
 
-  // แบนเนอร์: โชว์เฉพาะร้านที่เปิดอยู่ (ร้านปิดกดไปก็สั่งไม่ได้)
-  const openBanners = useMemo(() => banners.filter((b) => !shops || shops.some((s) => s.id === b.shop_id && s.is_open)), [banners, shops]);
+  // แบนเนอร์: โชว์เฉพาะร้านที่เปิดอยู่ (ร้านปิดกดไปก็สั่งไม่ได้) และสั่งได้จากตำแหน่งลูกค้า แล้วสุ่มลำดับต่อการเปิดหน้า
+  // (ร้านที่จ่ายเท่ากันได้ขึ้นรูปแรกพอ ๆ กัน · ร้านใหม่/ร้านใกล้ได้เพิ่มเล็กน้อย · ดู shared/banner-rotation.ts)
+  // ผลสุ่มต่อร้านคงที่ตลอดการเปิดหน้านี้ (ตำแหน่งมาทีหลังก็ไม่สลับลำดับใหม่ทั้งหมด)
+  const bannerDice = useRef(new Map<string, number>());
+  const firstSeen = useRef(readJson<FirstSeenLog>(FIRST_SEEN_KEY, {}));
+  const openBanners = useMemo(() => {
+    if (!shops) return [];
+    const eligible = banners.flatMap((b) => {
+      const s = shops.find((x) => x.id === b.shop_id);
+      if (!s?.is_open) return [];
+      const d = distanceTo(loc, s);
+      const km = d ? d.m / 1000 : null;
+      const tiers = s.delivery?.fee_tiers ?? [];
+      const maxKm = tiers.length ? Math.max(...tiers.map((x) => x.up_to_km)) : null;
+      return canServe({ methods: s.methods, max_delivery_km: maxKm }, km) ? [{ ...b, distance_km: km }] : [];
+    });
+    const dice = (b: { id: string }) => {
+      if (!bannerDice.current.has(b.id)) bannerDice.current.set(b.id, Math.random());
+      return bannerDice.current.get(b.id)!;
+    };
+    return orderBanners(eligible, firstSeen.current, Math.floor(Date.now() / 1000), dice);
+  }, [banners, shops, loc]);
 
   const shown = useMemo(() => {
     const list = (shops ?? [])
@@ -437,7 +458,48 @@ function SpinEntry() {
   );
 }
 
-type Banner = { id: string; shop_id: string; shop_name: string; image_url: string };
+type Banner = { id: string; shop_id: string; shop_name: string; image_url: string; weight: number; new_shop?: boolean };
+
+const FIRST_SEEN_KEY = "ktn_banner_first";
+const VIEWS_KEY = "ktn_banner_views";
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    return (JSON.parse(localStorage.getItem(key) ?? "null") as T) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+function writeJson(key: string, v: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(v));
+  } catch {}
+}
+
+/** ยอดแสดง/ยอดกดแบนเนอร์ให้ร้านดู (ไม่คิดเงิน ไม่รอผล) */
+function sendBannerEvents(body: { views?: string[]; tap?: string }) {
+  fetch("/api/ads/banner-events", {
+    method: "POST",
+    keepalive: true,
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }).catch(() => {});
+}
+
+/** ส่งยอดแสดงที่ค้างไว้ (เครื่องเดียวกันนับแบนเนอร์เดิมไม่เกิน 1 ครั้งต่อ 30 นาที) */
+function flushBannerViews(pending: Set<string>) {
+  if (!pending.size) return;
+  const t = Math.floor(Date.now() / 1000);
+  const last = readJson<Record<string, number>>(VIEWS_KEY, {});
+  const ids = viewsToCount([...pending], last, t);
+  pending.clear();
+  if (!ids.length) return;
+  const keep: Record<string, number> = {};
+  for (const [k, at] of Object.entries(last)) if (at > t - VIEW_GAP_S) keep[k] = at;
+  for (const id of ids) keep[id] = t;
+  writeJson(VIEWS_KEY, keep);
+  sendBannerEvents({ views: ids });
+}
 
 /** คลิกการ์ดร้านที่ลงโฆษณา: บันทึกให้เซิร์ฟเวอร์คิดเงิน (ไม่รอผล ไม่ขวางการเปิดร้าน) */
 function trackAdClick(shopId: string) {
@@ -472,6 +534,30 @@ function BannerStrip({ banners }: { banners: Banner[] }) {
   const [drag, setDrag] = useState(0); // px ระหว่างปัด
   const touch = useRef<{ x: number; w: number } | null>(null);
   const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const pending = useRef(new Set<string>());
+
+  // จำว่ารูปแรกของการเปิดหน้านี้เป็นของร้านไหน (เห็นซ้ำบ่อยใน 1 ชม. จะถูกเลื่อนไปท้าย ๆ ครั้งหน้า)
+  const firstId = banners[0]?.id;
+  useEffect(() => {
+    if (firstId) writeJson(FIRST_SEEN_KEY, noteFirstSeen(readJson<FirstSeenLog>(FIRST_SEEN_KEY, {}), firstId, Math.floor(Date.now() / 1000)));
+  }, [firstId]);
+
+  // ยอดแสดง: นับรูปที่ขึ้นในกรอบตอนหน้าเปิดอยู่ · ส่งรวมกันหลังนิ่ง 8 วิ หรือตอนออกจากหน้า
+  const shownId = banners[index % Math.max(n, 1)]?.id;
+  useEffect(() => {
+    if (!shownId || document.hidden) return;
+    pending.current.add(shownId);
+    const t = setTimeout(() => flushBannerViews(pending.current), 8000);
+    return () => clearTimeout(t);
+  }, [shownId]);
+  useEffect(() => {
+    const flush = () => document.visibilityState === "hidden" && flushBannerViews(pending.current);
+    document.addEventListener("visibilitychange", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", flush);
+      flushBannerViews(pending.current);
+    };
+  }, []);
 
   const go = (to: number) => {
     setAnimate(!reduce);
@@ -551,6 +637,7 @@ function BannerStrip({ banners }: { banners: Banner[] }) {
                 aria-hidden={clone || i !== current || undefined}
                 tabIndex={i === current && !clone ? undefined : -1}
                 draggable={false}
+                onClick={() => sendBannerEvents({ tap: b.id })}
               >
                 <img src={b.image_url} alt="" loading={i <= 1 ? "eager" : "lazy"} draggable={false} />
                 <span className="banner-name">{b.shop_name.replace(/\s*\[ตัวอย่าง\]$/, "")}</span>
