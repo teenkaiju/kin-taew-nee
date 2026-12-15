@@ -51,9 +51,40 @@ struct MyCode: Decodable, Identifiable, Hashable {
     var shopId: String? = nil
     var shopName: String? = nil
     var description: String? = nil
+    var discount: Discount? = nil
     var expiresAt: Int? = nil
     /// available · used · expired
     var state: String? = nil
+
+    /// ยอดลดแยกช่อง · baht: value = สตางค์ · percent: value = 1–100, maxDiscount = ลดสูงสุด (สตางค์)
+    struct Discount: Decodable, Hashable {
+        let kind: String
+        let value: Int
+        var minOrder: Int? = nil
+        var maxDiscount: Int? = nil
+    }
+
+    private static func baht(_ satang: Int) -> String {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.maximumFractionDigits = 2
+        return (f.string(from: NSNumber(value: Double(satang) / 100)) ?? "\(satang / 100)") + "฿"
+    }
+
+    /// ยอดลดตัวใหญ่ เช่น 20฿ หรือ 15% (nil = เซิร์ฟเวอร์เก่าไม่มีช่องนี้)
+    var amountText: String? {
+        guard let d = discount, d.value > 0 else { return nil }
+        return d.kind == "percent" ? "\(d.value)%" : Self.baht(d.value)
+    }
+
+    /// เงื่อนไขจากช่อง discount เช่น "ลดสูงสุด 30฿ · เมื่อซื้อครบ 100฿" · ไม่มีช่องนี้ใช้คำอธิบายของเซิร์ฟเวอร์
+    var conditionText: String? {
+        guard let d = discount, d.value > 0 else { return description }
+        var parts: [String] = []
+        if d.kind == "percent", let m = d.maxDiscount, m > 0 { parts.append("ลดสูงสุด \(Self.baht(m))") }
+        if let min = d.minOrder, min > 0 { parts.append("เมื่อซื้อครบ \(Self.baht(min))") }
+        return parts.isEmpty ? "ไม่มีขั้นต่ำ" : parts.joined(separator: " · ")
+    }
 
     var tab: String { state == "used" ? "used" : state == "expired" ? "expired" : "available" }
     var sourceText: String {

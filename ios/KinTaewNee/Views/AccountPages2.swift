@@ -185,7 +185,7 @@ struct AcctReviewsView: View {
             }
             if let error { Section { ErrorBanner(message: error) } }
             Section {} footer: {
-                Text("รีวิวแสดงชื่อเล่น\(data?.shownAs.map { " \"\($0)\"" } ?? "")ของคุณ แก้หรือลบได้ภายใน 7 วัน")
+                Text(data?.shownAs.map { "รีวิวแสดงชื่อแบบย่อ “\($0)” แก้หรือลบได้ภายใน 7 วันหลังรีวิว" } ?? "รีวิวแสดงชื่อแบบย่อของคุณ แก้หรือลบได้ภายใน 7 วันหลังรีวิว")
             }
         }
         .overlay { if data == nil && error == nil { ProgressView() } }

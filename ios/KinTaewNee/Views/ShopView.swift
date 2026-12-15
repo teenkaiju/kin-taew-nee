@@ -149,7 +149,11 @@ struct ShopView: View {
                             onAdd: {
                                 if item.hasOptions { picking = item } else { cart.add(shopId: shopId, item: item) }
                             },
-                            onRemove: { cart.removeOne(shopId: shopId, itemId: item.id) }
+                            onRemove: { cart.removeOne(shopId: shopId, itemId: item.id) },
+                            favorite: favorites.menusAvailable ? favorites.menuIds.contains(item.id) : nil,
+                            onFavorite: {
+                                if session.isLoggedIn { favorites.toggleMenu(item.id) } else { showLogin = true }
+                            }
                         )
                     }
                 }
@@ -203,6 +207,9 @@ struct MenuRow: View {
     let enabled: Bool
     let onAdd: () -> Void
     let onRemove: () -> Void
+    /// nil = ไม่แสดงปุ่มหัวใจ (ยังไม่ล็อกอินหรือเซิร์ฟเวอร์ยังไม่มีเมนูโปรด)
+    var favorite: Bool? = nil
+    var onFavorite: () -> Void = {}
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -230,6 +237,16 @@ struct MenuRow: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) {
+                if let favorite {
+                    Button(action: onFavorite) {
+                        Image(systemName: favorite ? "heart.fill" : "heart")
+                            .font(.body)
+                            .foregroundStyle(favorite ? Theme.brand : Theme.muted)
+                            .frame(width: 30, height: 34)
+                    }
+                    .accessibilityLabel(favorite ? "เอา \(item.name) ออกจากเมนูโปรด" : "เก็บ \(item.name) เป็นเมนูโปรด")
+                    .sensoryFeedback(.impact(weight: .light), trigger: favorite)
+                }
                 if qty > 0 && !item.hasOptions {
                     Button(action: onRemove) {
                         Image(systemName: "minus").font(.body.weight(.bold))
