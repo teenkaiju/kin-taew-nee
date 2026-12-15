@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ใช้ใน GitHub Actions: ติดตั้ง APK ลงอีมูเลเตอร์ เปิดแอป ถ่ายภาพหน้าจอ และตรวจว่าแอปไม่แครช
 set -euo pipefail
-APK=android/app/build/outputs/apk/debug/app-debug.apk
+APK=android-native/app/build/outputs/apk/debug/app-debug.apk
 PKG=com.kintaewnee.customer
 mkdir -p shots
 adb install -r "$APK"
