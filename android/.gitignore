@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+# ไฟล์ Firebase ของเจ้าของโปรเจกต์ (ไม่ใช่ความลับ แต่ผูกกับโปรเจกต์ของเขา ใส่เองในเครื่อง)
+app/google-services.json
