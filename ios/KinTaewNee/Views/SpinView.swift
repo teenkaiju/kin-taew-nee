@@ -1,79 +1,35 @@
 import SwiftUI
 import UIKit
 
-/// สุ่มกินแบบการ์ดคว่ำ 3 ใบ: เขย่าเครื่องหรือแตะการ์ดเพื่อเปิด ไม่เห็นชื่อร้านก่อนเปิด
+/// จับฉลาก: เขย่าปิ่นโต แล้วได้ร้านเดียวไปเลย (แคนวาส iOS หน้า Spin / SpinResult)
+/// ตัวกรองตาม shared/spin.ts (เปิดอยู่ · งบต่อเมนู · วิธีรับ) · "ไม่เอาร้านนี้วันนี้" จำไว้ถึงเที่ยงคืนเวลาไทย
 struct SpinView: View {
-    enum Mode: String, CaseIterable { case shop = "สุ่มร้าน", menu = "สุ่มเมนู" }
-
-    struct Slot: Identifiable, Equatable {
-        let id: String
-        let title: String
-        let subtitle: String
-        let shopId: String
-        let imageUrl: String?
-    }
-
-    static let budgets = [0, 4000, 5000, 6000, 8000]
-    static let cardCount = 3
+    static let budgets = [0, 4000, 5000, 8000]
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var mode: Mode = .shop
+    @StateObject private var loc = LocationProvider()
     @State private var openOnly = true
     @State private var budget = 0
     @State private var method = "all"
     @State private var shops: [ShopSummary] = []
     @State private var menus: [SpinMenu] = []
-    @State private var skip: Set<String> = []
-    @State private var slots: [Slot] = []
-    @State private var flipped: Set<Int> = []
-    @State private var picked: Int?
-    @State private var shakeCount = 0
+    @State private var skipToday = SkipToday.load()
+    @State private var winner: ShopSummary?
+    @State private var poolCount = 0
+    @State private var wobble = 0
+    @State private var shaking = false
     @State private var loaded = false
     @State private var visible = false
-    @State private var revealing = false
     @State private var error: String?
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
-                Picker("โหมด", selection: $mode) {
-                    ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-
-                filters
-
-                ErrorBanner(message: error)
-
-                if loaded && slots.isEmpty {
-                    if skip.isEmpty {
-                        ContentUnavailableView("ไม่มีตัวเลือกที่ตรงเงื่อนไข", systemImage: "fork.knife", description: Text("ลองปิด \"เปิดอยู่เท่านั้น\" หรือเพิ่มงบ"))
-                    } else {
-                        ContentUnavailableView {
-                            Label("ข้ามครบทุกตัวเลือกแล้ว", systemImage: "rectangle.stack")
-                        } description: {
-                            Text("ล้างรายการที่ข้ามไว้เพื่อสุ่มใหม่")
-                        } actions: {
-                            Button("ล้างที่ข้ามไว้") {
-                                skip = []
-                                deal()
-                            }
-                            .tint(Theme.brand)
-                        }
-                    }
+            VStack(alignment: .leading, spacing: 16) {
+                if let w = winner {
+                    result(w)
                 } else {
-                    hint
-                    cards
-                    if picked == nil {
-                        Button { reveal(nil) } label: {
-                            Label("เปิดการ์ดให้เลย", systemImage: "sparkles")
-                        }
-                        .buttonStyle(PrimaryButtonStyle(orange: true))
-                        .disabled(slots.isEmpty)
-                    }
+                    picker
                 }
-
-                if let i = picked, slots.indices.contains(i) { result(slots[i]) }
             }
             .padding()
         }
@@ -82,25 +38,66 @@ struct SpinView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { if !loaded { await load() } }
         .onReceive(NotificationCenter.default.publisher(for: Safety.blocksChanged)) { _ in Task { await load() } }
-        .onAppear { visible = true }
+        .onAppear { visible = true; loc.requestIfAllowed() }
         .onDisappear { visible = false }
         .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { _ in shake() }
-        .onChange(of: mode) { _, _ in
-            skip = []
-            deal()
+    }
+
+    // MARK: - หน้าเลือก
+
+    private var picker: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("จับฉลาก").font(.kTitle.bold()).foregroundStyle(Theme.ink)
+                Text("เขย่าปิ่นโต แล้วได้ร้านเดียวไปเลย").font(.kCallout).foregroundStyle(Theme.muted)
+            }
+            filters
+            ErrorBanner(message: error)
+            Button { shake() } label: {
+                VStack(spacing: 12) {
+                    PintoDrawing()
+                        .frame(width: 132, height: 165)
+                        .phaseAnimator([0.0, -7, 7, -5, 5, 0], trigger: wobble) { content, deg in
+                            content.rotationEffect(.degrees(reduceMotion ? 0 : deg), anchor: .top)
+                        }
+                    Text(loaded ? (pool.isEmpty ? "ไม่มีร้านที่ตรงเงื่อนไข" : "ในปิ่นโตมี \(pool.count) ร้านที่ตรงเงื่อนไข") : "กำลังโหลดร้าน…")
+                        .font(.kSubheadline).foregroundStyle(Theme.muted)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 24)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .disabled(pool.isEmpty)
+            .accessibilityLabel("แตะปิ่นโตเพื่อสุ่มร้าน")
+
+            if loaded && pool.isEmpty {
+                VStack(spacing: 8) {
+                    Text(skipToday.ids.isEmpty ? "ลองปิด \"เปิดอยู่เท่านั้น\" หรือเพิ่มงบ" : "ร้านที่ตรงเงื่อนไขถูกข้ามไว้วันนี้ทั้งหมด")
+                        .font(.kSubheadline).foregroundStyle(Theme.muted)
+                    if !skipToday.ids.isEmpty {
+                        Button("ล้างร้านที่ข้ามไว้วันนี้") { skipToday.clear() }.tint(Theme.brand)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            } else {
+                Label("เขย่าเครื่อง หรือแตะที่ปิ่นโต", systemImage: "iphone.radiowaves.left.and.right")
+                    .font(.kSubheadline).foregroundStyle(Theme.muted)
+                    .frame(maxWidth: .infinity)
+                Button { shake() } label: { Label("เปิดปิ่นโตให้เลย", systemImage: "sparkles") }
+                    .buttonStyle(PrimaryButtonStyle(orange: true))
+                    .disabled(pool.isEmpty || shaking)
+            }
         }
-        .onChange(of: openOnly) { _, _ in deal() }
-        .onChange(of: budget) { _, _ in deal() }
-        .onChange(of: method) { _, _ in deal() }
     }
 
     private var filters: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle("เปิดอยู่เท่านั้น", isOn: $openOnly)
+            Toggle("เปิดอยู่เท่านั้น", isOn: $openOnly).tint(Theme.brand)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     ForEach(Self.budgets, id: \.self) { b in
-                        Chip(title: b == 0 ? "ไม่จำกัดงบ" : "ไม่เกิน \(baht(b))", on: budget == b) { budget = b }
+                        Chip(title: b == 0 ? "ไม่จำกัดงบ" : "≤ \(baht(b))", on: budget == b) { budget = b }
                     }
                 }
             }
@@ -115,116 +112,105 @@ struct SpinView: View {
         .card()
     }
 
-    private var hint: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "iphone.radiowaves.left.and.right")
-                .foregroundStyle(Theme.brand)
-            Text(picked == nil ? "เขย่าเครื่อง หรือแตะการ์ดใบไหนก็ได้" : "แตะใบอื่นเพื่อดูตัวเลือกเพิ่ม")
-                .font(.kSubheadline)
-                .foregroundStyle(Theme.muted)
-        }
-        .frame(maxWidth: .infinity)
+    // MARK: - ผลที่ได้
+
+    private var filterText: String {
+        [openOnly ? "เปิดอยู่" : "ทุกร้าน", budget == 0 ? "ไม่จำกัดงบ" : "≤ \(baht(budget))", method == "all" ? "ทุกแบบ" : Labels.method(method)]
+            .joined(separator: " · ")
     }
 
-    private var cards: some View {
-        HStack(spacing: 12) {
-            ForEach(Array(slots.enumerated()), id: \.element.id) { i, s in
-                FlipCard(slot: s, index: i, angle: flipped.contains(i) ? 180 : 0, reduceMotion: reduceMotion,
-                         dimmed: picked != nil && picked != i && !flipped.contains(i))
-                    .onTapGesture { reveal(i) }
-                    .phaseAnimator([0.0, -5, 5, -3, 0], trigger: shakeCount) { content, deg in
-                        content.rotationEffect(.degrees(reduceMotion ? 0 : deg))
+    private func result(_ s: ShopSummary) -> some View {
+        let shopMenus = menus.filter { $0.shopId == s.id && (budget == 0 || $0.price <= budget) }.sorted { $0.price < $1.price }
+        let from = menus.filter { $0.shopId == s.id }.map(\.price).min()
+        let info: [String?] = [s.cuisine, loc.distanceText(lat: s.lat, lng: s.lng), from.map { "เริ่ม \(baht($0))" }]
+        return VStack(alignment: .leading, spacing: 14) {
+            Text(filterText).font(.kFootnote).foregroundStyle(Theme.muted)
+            VStack(spacing: 2) {
+                Text("ได้ร้านนี้!").font(.kTitle2.bold()).foregroundStyle(Theme.ink)
+                Text("สุ่มจาก \(poolCount) ร้านแถวนี้").font(.kSubheadline).foregroundStyle(Theme.muted)
+            }
+            .frame(maxWidth: .infinity)
+
+            VStack(alignment: .leading, spacing: 10) {
+                RemoteImage(path: s.imageUrl, placeholder: s.name)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 150)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                HStack(alignment: .firstTextBaseline) {
+                    Text(Self.clean(s.name)).font(.kTitle3).foregroundStyle(Theme.ink)
+                    Spacer()
+                    RatingLabel(rating: s.rating)
+                }
+                Text(info.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.kFootnote).foregroundStyle(Theme.muted)
+                HStack(spacing: 6) {
+                    InfoChip(icon: "clock", text: s.isOpen ? "เปิดอยู่ · รอ ~\(s.waitMinutes) นาที" : "ปิดอยู่", tone: s.isOpen ? .ok : .neutral)
+                    Text(["pickup", "delivery", "dinein"].filter { s.methods.has($0) }.map { Labels.method($0) }.joined(separator: " · "))
+                        .font(.kCaption).foregroundStyle(Theme.muted)
+                }
+                if !shopMenus.isEmpty {
+                    Divider()
+                    Text(budget > 0 ? "เมนูในงบ" : "เมนูน่าลอง").font(.kSubheadline.weight(.semibold))
+                    ForEach(shopMenus.prefix(3)) { m in
+                        HStack {
+                            Text(m.name).font(.kCallout).lineLimit(1)
+                            Spacer()
+                            Text(baht(m.price)).font(.kCallout.weight(.semibold))
+                        }
                     }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(flipped.contains(i) ? "\(s.title) \(s.subtitle)" : "การ์ดใบที่ \(i + 1) คว่ำอยู่")
-                    .accessibilityHint(flipped.contains(i) ? "" : "แตะสองครั้งเพื่อเปิด")
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { reveal(i) }
+                }
             }
-        }
-        .frame(maxWidth: .infinity)
-    }
+            .card()
 
-    private func result(_ w: Slot) -> some View {
-        VStack(spacing: 10) {
-            Text("ได้แล้ว!").font(.kSubheadline).foregroundStyle(Theme.muted)
-            Text(w.title).font(.kTitle2.bold()).multilineTextAlignment(.center).foregroundStyle(Theme.ink)
-            if !w.subtitle.isEmpty { Text(w.subtitle).font(.kCallout).foregroundStyle(Theme.muted) }
-            NavigationLink(value: Route.shop(w.shopId)) {
-                Text("ไปที่ร้าน").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(PrimaryButtonStyle(orange: true))
+            NavigationLink(value: Route.shop(s.id)) { Text("ไปที่ร้านนี้").frame(maxWidth: .infinity) }
+                .buttonStyle(PrimaryButtonStyle(orange: true))
             HStack {
-                Button("สับการ์ดใหม่") { deal() }
+                Button { again() } label: { Label("เขย่าใหม่", systemImage: "arrow.clockwise") }
                 Spacer()
-                Button("ไม่เอาอันนี้") {
-                    skip.insert(w.id)
-                    deal()
+                Button("ไม่เอาร้านนี้วันนี้") {
+                    skipToday.add(s.id)
+                    again()
                 }
             }
             .font(.kSubheadline)
             .tint(Theme.brand)
         }
-        .card()
         .transition(.move(edge: .bottom).combined(with: .opacity))
-        .accessibilityElement(children: .contain)
     }
 
-    // MARK: - ตรรกะ (ตัวกรองตาม shared/spin.ts)
+    // MARK: - ตรรกะ
 
-    private func shopPasses(_ s: ShopSummary) -> Bool {
-        (!openOnly || s.isOpen) && (method == "all" || s.methods.has(method))
-    }
+    private static func clean(_ name: String) -> String { name.replacingOccurrences(of: " [ตัวอย่าง]", with: "") }
 
-    private func candidates() -> [Slot] {
-        switch mode {
-        case .shop:
-            let cheap = budget > 0 ? Set(menus.filter { $0.price <= budget }.map(\.shopId)) : nil
-            return shops
-                .filter { !skip.contains($0.id) && shopPasses($0) && (cheap?.contains($0.id) ?? true) }
-                .map { Slot(id: $0.id, title: $0.name.replacingOccurrences(of: " [ตัวอย่าง]", with: ""),
-                            subtitle: $0.cuisine ?? "", shopId: $0.id, imageUrl: $0.imageUrl) }
-        case .menu:
-            let ok = Set(shops.filter(shopPasses).map(\.id))
-            return menus
-                .filter { !skip.contains($0.id) && ok.contains($0.shopId) && (budget == 0 || $0.price <= budget) }
-                .map { Slot(id: $0.id, title: $0.name,
-                            subtitle: "\($0.shopName.replacingOccurrences(of: " [ตัวอย่าง]", with: "")) · \(baht($0.price))",
-                            shopId: $0.shopId, imageUrl: $0.imageUrl) }
+    /// ร้านในปิ่นโต (ตรงตัวกรอง ไม่รวมร้านที่ข้ามวันนี้)
+    private var pool: [ShopSummary] {
+        let cheap: Set<String>? = budget > 0 ? Set(menus.filter { $0.price <= budget }.map(\.shopId)) : nil
+        return shops.filter { s in
+            !skipToday.ids.contains(s.id) && (!openOnly || s.isOpen) && (method == "all" || s.methods.has(method)) && (cheap?.contains(s.id) ?? true)
         }
     }
 
-    /// แจกการ์ดใหม่ 3 ใบ (คว่ำทั้งหมด)
-    private func deal() {
-        withAnimation(.easeInOut(duration: 0.25)) {
-            picked = nil
-            flipped = []
-            slots = Array(candidates().shuffled().prefix(Self.cardCount))
-        }
-    }
-
-    /// เขย่า: การ์ดสั่นแล้วเปิดใบที่สุ่มได้
+    /// เขย่า: ปิ่นโตสั่นแล้วเปิดได้ร้านเดียว (อยู่หน้าผลแล้วเขย่า = กลับไปเขย่าใหม่)
     private func shake() {
-        guard visible, !revealing, !slots.isEmpty else { return }
-        revealing = true
-        if picked != nil { deal() }
+        guard visible, !shaking else { return }
+        if winner != nil { again(); return }
+        let p = pool
+        guard !p.isEmpty else { return }
+        shaking = true
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        shakeCount += 1
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            revealing = false
-            reveal(nil)
+        wobble += 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.1 : 0.7)) {
+            poolCount = p.count
+            withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.8)) {
+                winner = p.randomElement()
+            }
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            shaking = false
         }
     }
 
-    /// เปิดการ์ด (nil = สุ่มเลือกใบที่ยังคว่ำ)
-    private func reveal(_ index: Int?) {
-        let closed = slots.indices.filter { !flipped.contains($0) }
-        guard let i = index ?? closed.randomElement(), slots.indices.contains(i), !flipped.contains(i) else { return }
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.6, dampingFraction: 0.75)) {
-            flipped.insert(i)
-            picked = i
-        }
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    private func again() {
+        withAnimation(.easeInOut(duration: 0.25)) { winner = nil }
     }
 
     private func load() async {
@@ -234,7 +220,6 @@ struct SpinView: View {
             shops = try await s.shops
             menus = try await m.items
             error = nil
-            deal()
         } catch {
             self.error = error.localizedDescription
         }
@@ -242,73 +227,71 @@ struct SpinView: View {
     }
 }
 
-/// การ์ดหนึ่งใบ: มุม 0 = ด้านหลัง (คว่ำ), 180 = ด้านหน้า
-struct FlipCard: View, Animatable {
-    let slot: SpinView.Slot
-    let index: Int
-    var angle: Double
-    let reduceMotion: Bool
-    let dimmed: Bool
-    @Environment(\.colorScheme) private var scheme
+/// ร้านที่ไม่เอาวันนี้ (จำในเครื่อง ล้างเองเมื่อขึ้นวันใหม่ตามเวลาไทย)
+struct SkipToday {
+    private static let key = "ktn.spin.skip"
+    private(set) var day: String
+    private(set) var ids: Set<String>
 
-    var animatableData: Double {
-        get { angle }
-        set { angle = newValue }
+    static func today() -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "Asia/Bangkok")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date())
     }
 
+    static func load() -> SkipToday {
+        let d = UserDefaults.standard.dictionary(forKey: key)
+        let day = d?["day"] as? String ?? ""
+        let ids = d?["ids"] as? [String] ?? []
+        return day == today() ? SkipToday(day: day, ids: Set(ids)) : SkipToday(day: today(), ids: [])
+    }
+
+    mutating func add(_ id: String) {
+        if day != Self.today() { day = Self.today(); ids = [] }
+        ids.insert(id)
+        save()
+    }
+
+    mutating func clear() {
+        ids = []
+        save()
+    }
+
+    private func save() { UserDefaults.standard.set(["day": day, "ids": Array(ids)], forKey: Self.key) }
+}
+
+/// ปิ่นโต 3 ชั้น (ภาพเดียวกับไอคอนแอปและแคนวาส · viewBox 160×200)
+struct PintoDrawing: View {
     var body: some View {
-        ZStack {
-            if angle < 90 { back } else { front.rotation3DEffect(.degrees(reduceMotion ? 0 : 180), axis: (0, 1, 0)) }
-        }
-        .aspectRatio(0.68, contentMode: .fit)
-        .frame(maxWidth: .infinity)
-        .rotation3DEffect(.degrees(reduceMotion ? 0 : angle), axis: (0, 1, 0), perspective: 0.5)
-        .opacity(dimmed ? 0.55 : 1)
-        .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.12), radius: 10, x: 0, y: 6)
-    }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.radius, style: .continuous) }
-
-    private var back: some View {
-        ZStack {
-            shape.fill(LinearGradient(colors: [Theme.brand, Theme.brandDeep], startPoint: .topLeading, endPoint: .bottomTrailing))
-            shape.inset(by: 6).stroke(.white.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-            VStack(spacing: 6) {
-                Image(systemName: "questionmark")
-                    .font(.system(size: 34, weight: .bold))
-                Text("ใบที่ \(index + 1)").font(.kCaption)
+        Canvas { ctx, size in
+            let k = min(size.width / 160, size.height / 200)
+            let dx = (size.width - 160 * k) / 2
+            func r(_ x: Double, _ y: Double, _ w: Double, _ h: Double, _ rad: Double) -> Path {
+                Path(roundedRect: CGRect(x: dx + x * k, y: y * k, width: w * k, height: h * k), cornerRadius: rad * k)
             }
-            .foregroundStyle(.white)
-        }
-    }
-
-    private var front: some View {
-        VStack(spacing: 0) {
-            RemoteImage(path: slot.imageUrl)
-                .frame(maxWidth: .infinity)
-                .frame(height: 70)
-                .clipped()
-            VStack(spacing: 4) {
-                Text(slot.title)
-                    .font(.kCallout.bold())
-                    .foregroundStyle(Theme.ink)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.8)
-                if !slot.subtitle.isEmpty {
-                    Text(slot.subtitle)
-                        .font(.kCaption2)
-                        .foregroundStyle(Theme.muted)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                }
+            let handle = Color(hex: 0x7C2D12)
+            let lid = Color(hex: 0x9A3412)
+            let tier = Color(hex: 0xC2410C)
+            var arc = Path()
+            arc.move(to: CGPoint(x: dx + 19.5 * k, y: 50 * k))
+            arc.addCurve(to: CGPoint(x: dx + 140.5 * k, y: 50 * k),
+                         control1: CGPoint(x: dx + 19.5 * k, y: 4 * k),
+                         control2: CGPoint(x: dx + 140.5 * k, y: 4 * k))
+            ctx.stroke(arc, with: .color(handle), style: StrokeStyle(lineWidth: 7 * k, lineCap: .round))
+            ctx.fill(r(16, 46, 7, 146, 3.5), with: .color(handle))
+            ctx.fill(r(137, 46, 7, 146, 3.5), with: .color(handle))
+            for y in [66.0, 108.0, 150.0] {
+                ctx.fill(r(24, y, 112, 40, 9), with: .color(tier))
+                ctx.fill(r(24, y, 112, 7, 3.5), with: .color(lid.opacity(0.55)))
+                ctx.fill(r(34, y + 11, 7, 22, 3.5), with: .color(.white.opacity(0.28)))
+                ctx.fill(Path(ellipseIn: CGRect(x: dx + 77 * k, y: (y + 19) * k, width: 6 * k, height: 6 * k)), with: .color(Color(hex: 0xFED7AA)))
             }
-            .padding(8)
-            .frame(maxHeight: .infinity)
+            ctx.fill(r(22, 44, 116, 20, 10), with: .color(lid))
+            ctx.fill(r(70, 36, 20, 10, 5), with: .color(handle))
         }
-        .background(Theme.surface)
-        .clipShape(shape)
-        .overlay(shape.stroke(Theme.brand, lineWidth: 2))
+        .accessibilityHidden(true)
     }
 }
 

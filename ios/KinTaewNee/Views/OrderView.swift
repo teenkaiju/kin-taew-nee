@@ -209,6 +209,14 @@ struct OrderView: View {
         DisputeCard(orderId: orderId, refreshKey: d.refund?.status ?? "")
         if d.isTerminal { ReorderBlock(detail: d) }
         ContactRow(detail: d) { showChat = true }
+        if o.status != "pending_payment" {
+            NavigationLink { AcctProblemView(orderId: orderId) } label: {
+                Label("แจ้งปัญหาออเดอร์นี้", systemImage: "exclamationmark.bubble")
+                    .font(.kSubheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+            }
+            .foregroundStyle(Theme.bad)
+        }
 
         if let lat = d.shop.lat, let lng = d.shop.lng, o.method != "delivery",
            let url = URL(string: "http://maps.apple.com/?daddr=\(lat),\(lng)") {

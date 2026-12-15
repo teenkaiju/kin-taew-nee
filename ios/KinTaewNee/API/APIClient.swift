@@ -117,6 +117,21 @@ final class APIClient {
         let _: EmptyResponse = try await send(path, method: "PUT", body: nil)
     }
 
+    /// PUT / PATCH / DELETE พร้อม JSON (ไม่สนคำตอบ)
+    func send(_ path: String, method: String, json: [String: Any?]) async throws {
+        let clean = json.compactMapValues { $0 }
+        let _: EmptyResponse = try await send(path, method: method, body: try JSONSerialization.data(withJSONObject: clean))
+    }
+
+    /// GET ที่เซิร์ฟเวอร์อาจยังไม่มี (404 หรือรูปแบบยังไม่ตรง = ยังไม่เปิดใช้ → nil) · ข้อผิดพลาดอื่นโยนต่อ
+    func getIfAvailable<T: Decodable>(_ path: String, as type: T.Type = T.self) async throws -> T? {
+        do {
+            return try await get(path, as: T.self)
+        } catch let e as APIError where e.status == 404 || e.code == "decode" {
+            return nil
+        }
+    }
+
     /// ข้อมูลดิบ (รูป QR ที่ต้องแนบ token)
     func raw(_ path: String) async throws -> (Data, String?) {
         let (data, http) = try await perform { token in

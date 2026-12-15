@@ -21,6 +21,9 @@ struct CheckoutView: View {
     @State private var busy = false
     @State private var showLogin = false
     @State private var placed: String?
+    // ข้อมูลการกิน: ลูกค้าเลือกเองทุกออเดอร์ว่าจะส่งให้ร้านไหม (ค่าเริ่มต้นไม่ส่ง)
+    @State private var diet = DietInfo()
+    @State private var sendDiet = false
     // นัดเวลารับ (ร้านเปิดช่วงนัดรับ + รับที่ร้าน)
     @State private var whenSlot = false
     @State private var slots: [PickupSlot]?
@@ -52,6 +55,7 @@ struct CheckoutView: View {
                 methodSection
                 paySection
                 codeSection
+                dietSection
                 totalSection
             }
             if let error { Section { ErrorBanner(message: error) } }
@@ -70,6 +74,7 @@ struct CheckoutView: View {
             }
         }
         .task { await loadShop() }
+        .task(id: session.user?.id) { if session.isLoggedIn { diet = await DietStore.load() ?? DietInfo() } }
         .task(id: quoteKey) { await loadQuote() }
         .task(id: "\(slotsOn)|\(whenSlot)") {
             guard slotsOn, whenSlot else { return }
@@ -285,6 +290,22 @@ struct CheckoutView: View {
         }
     }
 
+    @ViewBuilder private var dietSection: some View {
+        if !diet.isEmpty {
+            Section {
+                Toggle(isOn: $sendDiet) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("ส่งข้อมูลการกินให้ร้าน")
+                        Text(diet.text).font(.kFootnote).foregroundStyle(Theme.muted)
+                    }
+                }
+                .tint(Theme.brand)
+            } footer: {
+                Text("แก้ข้อมูลการกินได้ที่ บัญชี > ข้อมูลการกิน")
+            }
+        }
+    }
+
     private func placeOrder() async {
         guard session.isLoggedIn else { showLogin = true; return }
         busy = true
@@ -297,6 +318,7 @@ struct CheckoutView: View {
                 "tableLabel": method == "dinein" ? table : nil,
                 "tableSession": method == "dinein" ? TableSession.id(for: shopId, label: table) : nil,
                 "pickupAt": slotsOn && whenSlot ? slotAt : nil,
+                "sendDiet": sendDiet && !diet.isEmpty ? true : nil,
                 // เข้าร้านจากการ์ดโฆษณาภายใน 2 ชม. → เซิร์ฟเวอร์คิดค่าโฆษณาร้านเมื่อออเดอร์สำเร็จ
                 "fromAd": Ads.cameFromAd(shopId) ? true : nil,
             ]))
