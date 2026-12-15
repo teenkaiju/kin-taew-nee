@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, baht, upload } from "@/lib/api.ts";
 import { ImageTips, useImageCrop } from "@/components/ImageCrop.tsx";
+import { makeThumb } from "@/lib/image.ts";
+import { thumbUrl } from "@/lib/thumb.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import type { OptGroup } from "@shared/menu.ts";
 import { OptionsEditor, type Ingredient } from "@/features/shop/components/OptionsEditor.tsx";
@@ -33,7 +35,7 @@ export default function MenuPage() {
   const [photoFor, setPhotoFor] = useState<string | null>(null);
   const crop = useImageCrop("menu", (f) => {
     const id = photoFor;
-    if (id) run(() => upload(`/shop/menu/items/${id}/image`, f));
+    if (id) run(async () => upload(`/shop/menu/items/${id}/image`, f, await makeThumb(f, "menu")));
   });
   const [ings, setIngs] = useState<Ingredient[]>([]);
   const [tab, setTab] = useState<"menu" | "ingredients">(() => (location.hash === "#ingredients" ? "ingredients" : "menu"));
@@ -278,7 +280,7 @@ export default function MenuPage() {
                 <li key={i.id}>
                   <div className="shop-mrow">
                     <label className="thumb img-pick" title={t("เปลี่ยนรูป {0}", { 0: i.name })}>
-                      {i.image_url ? <img src={i.image_url} alt={i.name} /> : null}
+                      {i.image_url ? <img src={thumbUrl(i.image_url)!} alt={i.name} /> : null}
                       {photoInput(i)}
                     </label>
                     <button className="txt" onClick={() => setOpenRow(openRow === i.id ? null : i.id)} aria-expanded={openRow === i.id}>
@@ -320,7 +322,7 @@ export default function MenuPage() {
                           style={{ display: "flex", alignItems: "center", justifyContent: "center" }}
                           title={t("เปลี่ยนรูป {0}", { 0: i.name })}
                         >
-                          {i.image_url ? <img src={i.image_url} alt={i.name} /> : <span className="small muted">{t("+ รูป")}</span>}
+                          {i.image_url ? <img src={thumbUrl(i.image_url)!} alt={i.name} /> : <span className="small muted">{t("+ รูป")}</span>}
                           {photoInput(i)}
                         </label>
                       </td>

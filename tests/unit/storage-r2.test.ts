@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeD1 } from "./helpers/d1.ts";
-import { deletePrefix, getSlip, isImageBytes, moveBlobsToR2, putSlip } from "../../worker/services/storage.ts";
+import { deleteImage, deletePrefix, getSlip, isImageBytes, moveBlobsToR2, putSlip, thumbKeyFor, thumbKeys } from "../../worker/services/storage.ts";
+import { Hono } from "hono";
+import customerRoutes from "../../worker/routes/customer.ts";
 import { sealBytes } from "../../worker/lib/vault.ts";
 import { deleteOldFiles } from "../../worker/services/cleanup.ts";
 import type { Env } from "../../worker/types.ts";
@@ -115,4 +117,44 @@ test("รูปในแชทเก็บแบบเข้ารหัสใ�
   assert.deepEqual(new Uint8Array(got!.body as ArrayBuffer), new Uint8Array(webp));
   await deletePrefix(env, "chat/o1/");
   assert.deepEqual([...r2.store.keys()], ["chat/o2/m3.webp"]);
+});
+
+test("รูปเล็ก: ชื่อไฟล์ตามรูปเต็ม · ลบรูปเต็มแล้วรูปเล็กหายด้วย", async () => {
+  assert.deepEqual(thumbKeys("images/menu/s1/abc.webp"), ["images/menu/s1/abc-sm.webp", "images/menu/s1/abc-sm.jpeg"]);
+  assert.equal(thumbKeyFor("images/shop/s1/abc.jpeg", "image/webp"), "images/shop/s1/abc-sm.webp");
+  assert.equal(thumbKeyFor("images/shop/s1/abc.png", "image/jpeg"), "images/shop/s1/abc-sm.jpeg");
+  const { d1 } = makeD1();
+  const r2 = fakeR2();
+  const env = { DB: d1, DATA_KEY, SLIPS: r2 } as unknown as Env;
+  await putSlip(env, "images/menu/s1/abc.webp", jpeg, "image/webp");
+  await putSlip(env, "images/menu/s1/abc-sm.webp", jpeg, "image/webp");
+  await putSlip(env, "images/menu/s1/other.webp", jpeg, "image/webp");
+  await deleteImage(env, "images/menu/s1/abc.webp");
+  assert.deepEqual([...r2.store.keys()], ["images/menu/s1/other.webp"]);
+});
+
+test("ขอรูปเล็ก (?s=sm): มีรูปเล็กใช้รูปเล็ก · รูปเก่าไม่มีรูปเล็กใช้รูปเต็มแบบแคชสั้น", async () => {
+  const { d1 } = makeD1();
+  const r2 = fakeR2();
+  const env = { DB: d1, DATA_KEY, SLIPS: r2 } as unknown as Env;
+  const small = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9]).buffer;
+  await putSlip(env, "images/shop/s1/new.webp", jpeg, "image/webp");
+  await putSlip(env, "images/shop/s1/new-sm.jpeg", small, "image/jpeg");
+  await putSlip(env, "images/shop/s1/old.webp", jpeg, "image/webp");
+  const app = new Hono().basePath("/api").route("/", customerRoutes);
+  const get = (p: string) => app.request(p, {}, env);
+
+  const a = await get("/api/img/images/shop/s1/new.webp?s=sm");
+  assert.equal(a.status, 200);
+  assert.equal(a.headers.get("Content-Type"), "image/jpeg");
+  assert.equal((await a.arrayBuffer()).byteLength, small.byteLength);
+  assert.match(a.headers.get("Cache-Control")!, /immutable/);
+
+  const b = await get("/api/img/images/shop/s1/old.webp?s=sm");
+  assert.equal(b.status, 200);
+  assert.equal((await b.arrayBuffer()).byteLength, jpeg.byteLength);
+  assert.equal(b.headers.get("Cache-Control"), "public, max-age=86400");
+
+  const c = await get("/api/img/images/shop/s1/new.webp");
+  assert.equal((await c.arrayBuffer()).byteLength, jpeg.byteLength);
 });

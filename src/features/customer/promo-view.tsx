@@ -5,6 +5,7 @@ import { describeChoices } from "@shared/menu.ts";
 import { comboIdOf, comboKey, type PromoKind, type PromoSchedule } from "@shared/promo.ts";
 import { locale, t } from "@/lib/i18n.ts";
 import type { ShopDetail } from "./pages/ShopPage.tsx";
+import { thumbUrl } from "@/lib/thumb.ts";
 
 export type PublicPromo = {
   id: string;
@@ -91,7 +92,7 @@ export function PromoCards({
           return (
             <div key={p.id} className={`list-row promo-row${p.available ? "" : " off"}`} style={{ alignItems: "center" }}>
               <div className="promo-thumb" style={big ? { width: 72, height: 72 } : undefined}>
-                {p.image_url ? <img src={p.image_url} alt="" loading="lazy" /> : t("โปร")}
+                {p.image_url ? <img src={thumbUrl(p.image_url)!} alt="" loading="lazy" /> : t("โปร")}
               </div>
               <div className="stack spacer" style={{ gap: 2, minWidth: 0 }}>
                 <div className="row" style={{ gap: 6 }}>

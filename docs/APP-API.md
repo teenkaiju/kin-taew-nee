@@ -181,3 +181,9 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - cron รายวันลบเครื่องที่หมดอายุ
 - ลบบัญชีแล้ว token เดิมใช้ไม่ได้ (ลบ session + เครื่องทั้งหมด และตรวจ `users.deleted_at` อีกชั้น)
 - โค้ด: `worker/services/app-tokens.ts`, `worker/routes/app-auth.ts`, `worker/services/google-id.ts`, `worker/services/apple-id.ts`, `worker/lib/jwt.ts` · ลบบัญชี `worker/services/account-delete.ts` · แจ้ง/บล็อก `worker/routes/safety.ts`, `worker/services/blocks.ts` · ตาราง `app_grants` (migration 0020), `shop_blocks` `chat_reports` `users.deleted_at` `users.apple_sub` (migration 0028) · เทสต์ `tests/unit/app-tokens.test.ts`, `tests/unit/appstore.test.ts`
+
+## รูปร้าน/เมนู: รูปเล็กสำหรับการ์ด
+
+- `image_url` ของร้านและเมนูเป็น `/api/img/...` · ต่อท้าย `?s=sm` เพื่อขอรูปเล็ก (ร้าน 480×270, เมนู 320) ใช้ในการ์ดและรายการ · หน้ารายละเอียด/ปกร้านใช้รูปเต็ม
+- รูปเก่าที่ยังไม่มีรูปเล็ก เซิร์ฟเวอร์ส่งรูปเต็มแทน (แคช 1 วัน) จึงขอ `?s=sm` ได้เสมอ
+- อัปโหลดรูป (`POST /shop/image`, `POST /shop/menu/items/:id/image`) ส่ง field `thumb` เพิ่มได้ (WebP/JPEG ไม่เกิน 200 KB) · ไม่ส่งก็ได้

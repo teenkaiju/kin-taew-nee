@@ -44,6 +44,15 @@ export async function uploadChatPhoto(orderId: string, file: File) {
   if (!res.ok) throw new Error(body.error ? t(body.error) : t("ส่งรูปไม่สำเร็จ"));
 }
 
+/** ขนาดรูปเล็กสำหรับการ์ด (ด้านยาว): เมนู 320 (จัตุรัส) · ร้าน 480 (16:9 → 480×270) */
+export const THUMB_SIDE = { menu: 320, shop: 480 } as const;
+
+/** ทำรูปเล็กจากรูปที่ครอปแล้ว · ทำไม่ได้ = null (อัปโหลดรูปเต็มอย่างเดียว การ์ดใช้รูปเต็มแทน) */
+export async function makeThumb(file: File, kind: keyof typeof THUMB_SIDE): Promise<File | null> {
+  const out = await compressImage(file, THUMB_SIDE[kind], { quality: 0.75, name: `${kind}-sm` });
+  return out !== file && /^image\/(webp|jpeg)$/.test(out.type) && out.size <= 200 * 1024 ? out : null;
+}
+
 /** ย่อรูปด้านยาวไม่เกิน maxSide แล้วบีบเป็น WebP (ทำไม่ได้ = ส่งไฟล์เดิม) */
 export async function compressImage(file: File, maxSide: number, opt: { quality?: number; gray?: boolean; name?: string } = {}): Promise<File> {
   try {

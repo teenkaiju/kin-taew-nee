@@ -1,7 +1,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { CUISINES } from "@shared/menu.ts";
 import { api, baht, upload } from "@/lib/api.ts";
-import { compressImage } from "@/lib/image.ts";
+import { compressImage, makeThumb } from "@/lib/image.ts";
 import { DeliveryRadiusMap, MapPicker } from "@/components/MapPicker.tsx";
 import { IMAGE_SPECS, ImageTips, useImageCrop } from "@/components/ImageCrop.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
@@ -63,7 +63,8 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
     setPhotoBusy(true);
     setError(null);
     try {
-      const r = await upload<{ image_url: string }>("/shop/image", await compressImage(file, 1400));
+      const full = await compressImage(file, 1400);
+      const r = await upload<{ image_url: string }>("/shop/image", full, await makeThumb(full, "shop"));
       setPhoto(r.image_url);
       onSaved({ ...shop, image_url: r.image_url });
     } catch (e: any) {

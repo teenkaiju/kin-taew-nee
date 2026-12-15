@@ -41,6 +41,20 @@ export async function deleteSlip(env: Env, key: string | null | undefined) {
   await env.DB.prepare("DELETE FROM slip_blobs WHERE key = ?").bind(key).run();
 }
 
+/** รูปเล็กสำหรับการ์ด: images/menu/x/abc.webp → images/menu/x/abc-sm.webp (หรือ .jpeg ถ้าเครื่องบีบ WebP ไม่ได้) */
+export const thumbKeys = (key: string) => {
+  const base = key.replace(/\.(jpeg|png|webp|svg)$/i, "");
+  return [`${base}-sm.webp`, `${base}-sm.jpeg`];
+};
+export const thumbKeyFor = (key: string, type: string) => `${key.replace(/\.(jpeg|png|webp|svg)$/i, "")}-sm.${type === "image/webp" ? "webp" : "jpeg"}`;
+
+/** ลบรูปพร้อมรูปเล็กของมัน */
+export async function deleteImage(env: Env, key: string | null | undefined) {
+  if (!key) return;
+  await deleteSlip(env, key);
+  for (const k of thumbKeys(key)) await deleteSlip(env, k);
+}
+
 /** ลบไฟล์ทั้งหมดที่ขึ้นต้นด้วย prefix ใน R2 (เช่นรูปในแชทของออเดอร์) */
 export async function deletePrefix(env: Env, prefix: string) {
   if (!env.SLIPS) return 0;
@@ -91,17 +105,33 @@ export function isImageBytes(buf: ArrayBuffer, type: string) {
 /** ขนาดรูปสูงสุดที่รับ (D1 จำกัดขนาดแถว) */
 export const maxSlipBytes = (env: Env) => (env.SLIPS ? 5 : 1.5) * 1024 * 1024;
 
-/** อ่านไฟล์รูปจาก form field "file" (ร้าน/เมนู/แบนเนอร์) */
+/** รูปเล็กไม่เกินนี้ (320–480px ปกติราว 10–40 KB) */
+export const MAX_THUMB_BYTES = 200 * 1024;
+
+type Thumb = { buf: ArrayBuffer; type: string };
+
+/** อ่านไฟล์รูปจาก form field "file" (ร้าน/เมนู/แบนเนอร์) และรูปเล็กจาก field "thumb" ถ้ามี */
 export async function readImageUpload(
   c: Context<AppEnv>,
   maxBytes = 1.5 * 1024 * 1024
-): Promise<{ buf: ArrayBuffer; type: string; hash: string } | { error: string }> {
+): Promise<{ buf: ArrayBuffer; type: string; hash: string; thumb?: Thumb } | { error: string }> {
   const form = await c.req.formData();
+  const thumb = await readThumb(form.get("thumb"));
+  if (thumb && "error" in thumb) return thumb;
   const file = form.get("file");
   if (!(file instanceof File)) return { error: "กรุณาเลือกรูป" };
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return { error: "รองรับเฉพาะรูป JPG, PNG, WEBP" };
   if (file.size > maxBytes) return { error: "รูปใหญ่เกินไป" };
   const buf = await file.arrayBuffer();
   if (!isImageBytes(buf, file.type)) return { error: "ไฟล์นี้ไม่ใช่รูป JPG, PNG, WEBP" };
-  return { buf, type: file.type, hash: await sha256Hex(buf) };
+  return { buf, type: file.type, hash: await sha256Hex(buf), thumb: thumb ?? undefined };
+}
+
+/** รูปเล็ก: ไม่บังคับ (แอปรุ่นเก่าไม่ส่ง) · ส่งมาแล้วต้องเป็น WebP/JPEG จริงและไม่ใหญ่ */
+async function readThumb(v: FormDataEntryValue | null): Promise<Thumb | { error: string } | null> {
+  if (!(v instanceof File)) return null;
+  if (!/^image\/(jpeg|webp)$/.test(v.type) || v.size > MAX_THUMB_BYTES) return { error: "รูปเล็กไม่ถูกต้อง" };
+  const buf = await v.arrayBuffer();
+  if (!isImageBytes(buf, v.type)) return { error: "รูปเล็กไม่ถูกต้อง" };
+  return { buf, type: v.type };
 }
