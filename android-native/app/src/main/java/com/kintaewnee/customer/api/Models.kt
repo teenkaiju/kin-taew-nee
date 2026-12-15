@@ -437,7 +437,12 @@ data class ChatRow(
 @Serializable data class ChatUnreadResponse(val chats: Int = 0)
 @Serializable data class ChatsResponse(val chats: List<ChatRow> = emptyList())
 
-@Serializable data class BlocksResponse(val shopIds: List<String> = emptyList())
+@Serializable data class BlocksResponse(
+    val shopIds: List<String> = emptyList(),
+    /** ร้านที่บล็อก ใหม่สุดก่อน (หลังบ้าน #75) · ไม่มี = API เก่า */
+    val shops: List<BlockedShop> = emptyList(),
+)
+@Serializable data class BlockedShop(val id: String, val name: String = "", val imageUrl: String? = null)
 
 @Serializable
 data class AppNotification(
