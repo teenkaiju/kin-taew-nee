@@ -14,6 +14,8 @@ object Routes {
     const val PROFILE = "profile"
     const val SPIN = "spin"
     fun shop(id: String) = "shop/$id"
+    /** หน้าร้านหลังสแกน QR โต๊ะ */
+    fun shopAtTable(id: String, table: String) = "shop/$id?table=${android.net.Uri.encode(table)}"
     fun checkout(id: String) = "checkout/$id"
     fun order(id: String) = "order/$id"
     fun chat(id: String) = "chat/$id"

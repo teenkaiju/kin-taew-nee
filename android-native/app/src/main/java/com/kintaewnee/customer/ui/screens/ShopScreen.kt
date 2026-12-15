@@ -110,7 +110,7 @@ import java.util.Locale
 /** หน้าร้าน: รูป ชื่อ คะแนน คิว วิธีรับ โปร · หมวดเมนู · เมนู (+ ตัวเลือก) · แถบตะกร้าด้านล่าง */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShopScreen(shopId: String) {
+fun ShopScreen(shopId: String, scannedTable: String? = null) {
     val nav = LocalNav.current
     val c = K.colors
     val cart = AppState.cart
@@ -157,7 +157,7 @@ fun ShopScreen(shopId: String) {
         Box(Modifier.weight(1f)) {
             val d = data
             when {
-                d != null -> ShopContent(d, category, { category = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, carts[shopId].orEmpty().let { lines -> { id: String -> lines.filter { it.itemId == id }.sumOf { it.qty } } }, onAdd = { item ->
+                d != null -> ShopContent(d, scannedTable, category, { category = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, carts[shopId].orEmpty().let { lines -> { id: String -> lines.filter { it.itemId == id }.sumOf { it.qty } } }, onAdd = { item ->
                     if (item.hasOptions) picking = item else { cart.add(shopId, item); haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
                 }, onRemove = { item -> cart.removeOne(shopId, item.id); haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) })
                 error != null -> ErrorBanner(error, Modifier.padding(16.dp))
@@ -203,6 +203,7 @@ fun ShopScreen(shopId: String) {
 @Composable
 private fun ShopContent(
     d: ShopDetail,
+    scannedTable: String?,
     category: String,
     setCategory: (String) -> Unit,
     qtyOf: (String) -> Int,
@@ -263,6 +264,11 @@ private fun ShopContent(
             }
         }
         if (!shop.isOpen && shop.closure?.now != true) item { NoteBox("ร้านปิดอยู่ ดูเมนูได้ แต่ยังสั่งไม่ได้", Tone.Warn) }
+        // มาจากการสแกน QR โต๊ะ
+        if (scannedTable != null) item {
+            if (shop.methods.dinein) NoteBox("สแกนโต๊ะ $scannedTable แล้ว · สั่งได้เลย ร้านเสิร์ฟที่โต๊ะ จ่ายตอนสั่ง", Tone.Ok)
+            else NoteBox("ร้านนี้ยังไม่เปิดสั่งแบบกินที่ร้าน · สั่งแบบอื่นได้ตามปกติ", Tone.Warn)
+        }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { Chip("ทั้งหมด", category == "all") { setCategory("all") } }

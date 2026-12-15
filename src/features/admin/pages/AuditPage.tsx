@@ -32,6 +32,7 @@ const KIND: Record<string, string> = {
   order_lookup: "ค้นหาออเดอร์",
   admin_roles: "สิทธิ์แอดมิน",
   maintenance: "ปิดปรับปรุง",
+  app_features: "ฟีเจอร์ในแอป",
   broadcast: "ประกาศถึงผู้ใช้",
   other: "อื่น ๆ",
 };
@@ -46,6 +47,7 @@ const TONE: Record<string, string> = {
   order_lookup: "warn",
   shop_hold: "bad",
   maintenance: "warn",
+  app_features: "info",
 };
 const PERIODS = [
   ["7", "7 วันล่าสุด"],

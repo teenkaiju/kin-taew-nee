@@ -130,6 +130,15 @@ struct CheckoutView: View {
                 if let d = data?.shop.delivery?.text, !d.isEmpty { Text(d).font(.kFootnote).foregroundStyle(Theme.muted) }
             case "dinein":
                 TextField("เลขโต๊ะ", text: $table)
+                TableScanButton { t in
+                    if t.shopId == shopId {
+                        TableSeat.scan(t)
+                        table = t.label
+                        error = nil
+                    } else {
+                        error = "คิวอาร์นี้เป็นโต๊ะของร้านอื่น"
+                    }
+                }
             case "pickup":
                 if slotsOn {
                     Picker("รับเมื่อไหร่", selection: $whenSlot) {
@@ -251,6 +260,11 @@ struct CheckoutView: View {
             if method.isEmpty {
                 let m = d.shop.methods
                 method = m.pickup ? "pickup" : m.delivery ? "delivery" : m.dinein ? "dinein" : ""
+                // สแกน QR โต๊ะร้านนี้ไว้ (ภายใน 4 ชม.) → กินที่ร้าน + ชื่อโต๊ะให้ (เฉพาะเมื่อเปิดฟีเจอร์)
+                if session.tableScanOn, m.dinein, let seat = TableSeat.current(shopId) {
+                    method = "dinein"
+                    if table.isEmpty { table = seat }
+                }
             }
             codes = (try? await APIClient.shared.get("/shops/\(shopId)/codes", as: CodesResponse.self).codes) ?? []
         } catch {

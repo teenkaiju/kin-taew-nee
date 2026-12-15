@@ -114,6 +114,10 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 
 `GET /auth/config` → `app.google` / `app.line` / `app.apple` (true/false) บอกว่าเปิดปุ่มล็อกอินแบบไหนได้
 
+### ฟีเจอร์ที่ทำไว้แต่ซ่อน — `GET /auth/config` → `features`
+- `features.table_scan` (true/false, ค่าเริ่มต้น false): ปุ่มสแกน QR ติดโต๊ะในหน้าแรกและหน้ายืนยันสั่ง · แอดมินเปิด-ปิดที่หน้า "สถานะระบบ" (`PUT /api/admin/app-features` `{ "table_scan": true }` บันทึกใน `platform_settings.app_table_scan` และบันทึกการกระทำ) · แอปอ่านตอนเปิดแอป ไม่ต้องออกแอปใหม่
+- `table_qr_origins`: ที่อยู่เว็บลูกค้าที่ลิงก์ในคิวอาร์โต๊ะใช้ได้ · แอปรับเฉพาะ `https://<origin>/s/<shopId>?table=<ชื่อโต๊ะ>` (กติกาเดียวกับ `parseTableQr` ใน `shared/table.ts`) แล้วนั่งโต๊ะนั้น (รอบโต๊ะ 4 ชม. เหมือนเว็บ) · โค้ด iOS `ios/KinTaewNee/Views/TableScan.swift` · Android `android-native/.../store/TableScan.kt` (ตัวสแกนของ Google Play services)
+
 ## ลบบัญชี — `DELETE /account`
 (ข้อกำหนด App Store 5.1.1(v) · ต้องล็อกอิน · Bearer หรือคุกกี้ · ไม่มี body)
 - สำเร็จ `200 { "ok": true }` → token ทุกเครื่องและคุกกี้เว็บของบัญชีนี้ใช้ไม่ได้ทันที (`/me` ได้ `user: null`, API อื่นได้ `401 invalid_token`, refresh ได้ `401 invalid_grant`) → แอปลบ token ที่เก็บไว้แล้วกลับหน้าแรกแบบไม่ล็อกอิน

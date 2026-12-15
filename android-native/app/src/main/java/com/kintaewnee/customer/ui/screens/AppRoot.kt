@@ -123,7 +123,10 @@ fun AppRoot(activity: MainActivity) {
                 popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(260)) },
             ) {
                 composable(Routes.MAIN) { MainTabs() }
-                composable("shop/{id}", listOf(navArgument("id") { type = NavType.StringType })) { ShopScreen(it.arguments?.getString("id").orEmpty()) }
+                composable(
+                    "shop/{id}?table={table}",
+                    listOf(navArgument("id") { type = NavType.StringType }, navArgument("table") { type = NavType.StringType; nullable = true; defaultValue = null }),
+                ) { ShopScreen(it.arguments?.getString("id").orEmpty(), scannedTable = it.arguments?.getString("table")) }
                 composable("checkout/{id}", listOf(navArgument("id") { type = NavType.StringType })) { CheckoutScreen(it.arguments?.getString("id").orEmpty()) }
                 composable("order/{id}", listOf(navArgument("id") { type = NavType.StringType })) { OrderScreen(it.arguments?.getString("id").orEmpty()) }
                 composable("chat/{id}", listOf(navArgument("id") { type = NavType.StringType })) { ChatScreen(it.arguments?.getString("id").orEmpty()) }

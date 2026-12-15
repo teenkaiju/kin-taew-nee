@@ -9,6 +9,8 @@ import { FUNNEL_DAYS, pass } from "@shared/funnel.ts";
 import { BACKUP_KEEP_DAYS } from "@shared/backup.ts";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
 import { ask } from "../components/Ask.tsx";
+import { Switch } from "./AlertsPage.tsx";
+import { APP_FEATURES, APP_FEATURE_NAMES, type AppFeature, type AppFeatures } from "@shared/app-features.ts";
 
 type History = { created_at: number; detail: string; admin_name: string | null };
 
@@ -132,9 +134,85 @@ export default function SystemPage() {
           )}
         </section>
       )}
+      <AppFeaturesCard />
       <Funnel />
       <Backups />
     </div>
+  );
+}
+
+/** ฟีเจอร์ในแอปมือถือที่ทำไว้แต่ยังซ่อน: เปิดแล้วแอปเห็นตอนเปิดแอปครั้งถัดไป (ไม่ต้องออกแอปใหม่) */
+function AppFeaturesCard() {
+  const [features, setFeatures] = useState<AppFeatures | null>(null);
+  const [history, setHistory] = useState<History[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const load = () =>
+    api<{ features: AppFeatures; history: History[] }>("/admin/app-features")
+      .then((r) => {
+        setFeatures(r.features);
+        setHistory(r.history);
+      })
+      .catch((e) => setError(e.message));
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function toggle(f: AppFeature) {
+    if (!features) return;
+    const on = !features[f];
+    const ok = await ask(
+      on
+        ? { title: t("เปิด{0}?", { 0: t(APP_FEATURES[f].label) }), body: t("ลูกค้าที่ใช้แอป iOS และ Android จะเห็นฟีเจอร์นี้ตอนเปิดแอปครั้งถัดไป"), ok: t("เปิดใช้งาน") }
+        : { title: t("ปิด{0}?", { 0: t(APP_FEATURES[f].label) }), body: t("ลูกค้าจะไม่เห็นฟีเจอร์นี้ในแอปตอนเปิดแอปครั้งถัดไป"), ok: t("ปิดไว้") }
+    );
+    if (!ok) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ features: AppFeatures }>("/admin/app-features", { method: "PUT", json: { [f]: on } });
+      setFeatures(r.features);
+      toast(t("บันทึกแล้ว"));
+      load();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="adm-card" aria-labelledby="appf-h">
+      <div className="adm-card-head">
+        <h2 id="appf-h">{t("ฟีเจอร์ในแอปที่ซ่อนไว้")}</h2>
+      </div>
+      <ErrorBox message={error} />
+      {!features ? (
+        !error && <Loading />
+      ) : (
+        <>
+          {APP_FEATURE_NAMES.map((f) => (
+            <div key={f} className="toggle-row">
+              <span className="stack" style={{ gap: 0, flex: 1 }}>
+                <span id={`appf-${f}`}>{t(APP_FEATURES[f].label)}</span>
+                <span className="small muted">{t(APP_FEATURES[f].help)}</span>
+              </span>
+              <Switch on={features[f]} labelledBy={`appf-${f}`} disabled={busy} onToggle={() => toggle(f)} />
+            </div>
+          ))}
+          <span className="adm-help">{t("ทำไว้แล้วแต่ยังไม่เปิดให้ลูกค้าใช้ · การเปิด-ปิดถูกบันทึกในบันทึกการกระทำ")}</span>
+          {history.length > 0 && (
+            <div className="stack" style={{ gap: 4 }}>
+              {history.map((h, i) => (
+                <span key={i} className="small muted">
+                  {dayTime(h.created_at)} · {h.admin_name ?? t("แอดมิน")} · {h.detail}
+                </span>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 

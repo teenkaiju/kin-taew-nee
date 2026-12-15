@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SITE_ORIGINS } from "../../shared/sites.ts";
-import { TABLE_PRINT_MAX, customerOriginFrom, normalizeTableLabel, parseTableList, tableFromSearch, tableQrUrl } from "../../shared/table.ts";
+import { CUSTOMER_ORIGINS, SITE_ORIGINS } from "../../shared/sites.ts";
+import { TABLE_PRINT_MAX, customerOriginFrom, normalizeTableLabel, parseTableList, parseTableQr, tableFromSearch, tableQrUrl } from "../../shared/table.ts";
 
 test("ชื่อโต๊ะ: ตัดช่องว่าง ยุบช่องว่างซ้อน จำกัด 20 ตัว", () => {
   assert.equal(normalizeTableLabel("  A1  "), "A1");
@@ -43,4 +43,18 @@ test("ลิงก์ QR โต๊ะไปหน้าร้านบนเว�
   const url = tableQrUrl(SITE_ORIGINS.customer, "shop-1", "โต๊ะ 4");
   assert.equal(url, `${SITE_ORIGINS.customer}/s/shop-1?table=%E0%B9%82%E0%B8%95%E0%B9%8A%E0%B8%B0%204`);
   assert.equal(tableFromSearch(new URL(url).search), "โต๊ะ 4");
+});
+
+test("สแกนคิวอาร์โต๊ะในแอป: รับเฉพาะลิงก์หน้าร้านของเว็บลูกค้าที่มีโต๊ะ", () => {
+  const o = [SITE_ORIGINS.customer];
+  assert.deepEqual(parseTableQr(tableQrUrl(SITE_ORIGINS.customer, "shop-1", "โต๊ะ 4"), o), { shopId: "shop-1", label: "โต๊ะ 4" });
+  assert.deepEqual(parseTableQr(`  ${SITE_ORIGINS.customer}/s/abc/?table=A1  `, o), { shopId: "abc", label: "A1" });
+  assert.equal(parseTableQr(`${SITE_ORIGINS.customer}/s/abc`, o), null);
+  assert.equal(parseTableQr(`${SITE_ORIGINS.customer}/s/abc?table=%20`, o), null);
+  assert.equal(parseTableQr(`${SITE_ORIGINS.customer}/orders/abc?table=1`, o), null);
+  assert.equal(parseTableQr(`${SITE_ORIGINS.customer}/s/a/b?table=1`, o), null);
+  assert.equal(parseTableQr(`https://evil.example/s/abc?table=1`, o), null);
+  assert.equal(parseTableQr(SITE_ORIGINS.customer.replace("https:", "http:") + "/s/abc?table=1", o), null);
+  assert.equal(parseTableQr("00020101021129370016A000000677010111", o), null);
+  assert.ok(CUSTOMER_ORIGINS.includes(SITE_ORIGINS.customer));
 });
