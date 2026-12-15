@@ -56,7 +56,7 @@ Upgrade: websocket
 
 - เว็บลูกค้าและเว็บร้าน: `src/lib/chat-socket.ts` + `src/components/ChatPanel.tsx`
 - iOS: `ios/KinTaewNee/API/ChatSocket.swift` + `ChatView.swift`
-- Android: ยังไม่ทำ (ทำตามเอกสารนี้: OkHttp `newWebSocket` ใส่หัว Authorization ได้)
+- Android: `android-native/.../api/ChatSocket.kt` (OkHttp `newWebSocket` + หัว Authorization) + `ChatScreen.kt`
 
 ## โควตาแผนฟรี (ดู docs/SCALING.md)
 

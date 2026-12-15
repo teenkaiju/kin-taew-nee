@@ -1,5 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.api.ChatSocket
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -158,6 +159,9 @@ private sealed interface ChatSheet {
     data class PayExtra(val extra: OrderExtra) : ChatSheet
 }
 
+/** กันโหลดซ้อน (หน้าแชทเรียกจาก main thread อย่างเดียว) */
+private class LoadGate { var busy = false; var again = false }
+
 @Serializable private data class ExtraQr(val payload: String, val amount: Int, val promptpayName: String? = null)
 
 /** แชทกับร้านในออเดอร์ (เหมือน ChatView ใน iOS) */
@@ -199,7 +203,11 @@ fun ChatScreen(id: String) {
     var deletesAt by remember { mutableStateOf<Long?>(null) }
     var failed by remember { mutableStateOf<List<FailedText>>(emptyList()) }
     var typingSentAt by remember { mutableStateOf(0L) }
+    var typingUntil by remember { mutableStateOf(0L) }
     val online by rememberOnline()
+    // สายเรียลไทม์ (docs/CHAT-REALTIME.md) · ต่อไม่ได้ = ดึงแบบเดิม
+    val live = remember { ChatSocket(scope) }
+    val gate = remember { LoadGate() }
 
     suspend fun load() {
         val r = runCatching { Api.get<ChatResponse>("/orders/$id/messages") }.getOrNull() ?: return
@@ -213,10 +221,19 @@ fun ChatScreen(id: String) {
         note = r.closesNote
         blocked = r.blocked ?: blocked
         peerSeen = r.peerSeenAt ?: 0
-        peerTyping = r.peerTyping ?: false
+        peerTyping = (r.peerTyping ?: false) || System.currentTimeMillis() < typingUntil
         muted = r.muted ?: false
         events = r.events.orEmpty()
         deletesAt = r.deletesAt
+    }
+
+    /** โหลดทีละรอบ · สัญญาณมาระหว่างโหลด = จำไว้แล้วโหลดอีกรอบเดียวหลังเสร็จ */
+    suspend fun loadSoon() {
+        if (gate.busy) { gate.again = true; return }
+        gate.busy = true
+        try {
+            do { gate.again = false; load() } while (gate.again)
+        } finally { gate.busy = false }
     }
 
     suspend fun send(body: Map<String, Any?>): Boolean {
@@ -245,7 +262,7 @@ fun ChatScreen(id: String) {
         val t = System.currentTimeMillis()
         if (v.isBlank() || t - typingSentAt < 3000) return
         typingSentAt = t
-        scope.launch { runCatching { Api.postUnit("/orders/$id/typing") } }
+        if (!live.sendTyping()) scope.launch { runCatching { Api.postUnit("/orders/$id/typing") } }
     }
 
     fun setMuted(on: Boolean) {
@@ -282,11 +299,46 @@ fun ChatScreen(id: String) {
 
     LaunchedEffect(id) {
         runCatching { Api.get<OrderDetail>("/orders/$id") }.getOrNull()?.let { shopId = it.shop.id; shopName = it.shop.name }
-        while (true) { load(); delay(4000) }
+        live.onSignal = { sig ->
+            when (sig) {
+                ChatSocket.Signal.Typing -> {
+                    typingUntil = System.currentTimeMillis() + 6000
+                    peerTyping = true
+                    scope.launch {
+                        delay(6100)
+                        if (System.currentTimeMillis() >= typingUntil) peerTyping = false
+                    }
+                }
+                ChatSocket.Signal.Changed -> { typingUntil = 0; scope.launch { loadSoon() } }
+                ChatSocket.Signal.Seen -> scope.launch { loadSoon() }
+            }
+        }
+        live.start(id)
+        // สายต่ออยู่: ดึงสำรองทุก 20 วินาที · ไม่มีสาย: ทุก 2.5 วินาทีเหมือนเดิม
+        var last = 0L
+        while (true) {
+            val t = System.currentTimeMillis()
+            if (!live.connected || t - last >= 20_000) { loadSoon(); last = t }
+            delay(2500)
+        }
+    }
+    // ออกจากแอป = ปิดสาย · กลับมา = ต่อใหม่ + โหลด 1 รอบ
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            when (e) {
+                androidx.lifecycle.Lifecycle.Event.ON_START -> { live.start(id); scope.launch { loadSoon() } }
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> live.stop()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs); live.stop() }
     }
     // เน็ตกลับมา: ส่งที่รอไว้
     LaunchedEffect(online) {
         if (online) {
+            live.reconnectNow()
             val waiting = failed.filter { it.waiting }
             failed = failed.filterNot { it.waiting }
             for (f in waiting) sendText(f.body)

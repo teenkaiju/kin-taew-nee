@@ -21,7 +21,7 @@
 - [ ] ยืนยันเบอร์โทรลูกค้า (มีช่องใน DB แล้ว)
 - [ ] กินที่ร้าน: ร้านเห็นเลขรอบของโต๊ะในการ์ดออเดอร์ · รวมรอบข้ามเครื่อง (เพื่อนร่วมโต๊ะ)
 - [ ] แจ้งเตือนทาง LINE (ตอนนี้มีเสียง + Web Push)
-- [ ] ออเดอร์ (บอร์ดร้าน หน้าติดตามออเดอร์) แบบ real-time ด้วย Durable Objects (แชททำแล้ว: docs/CHAT-REALTIME.md) · แอป Android ต่อสายแชท
+- [ ] ออเดอร์ (บอร์ดร้าน หน้าติดตามออเดอร์) แบบ real-time ด้วย Durable Objects (แชททำแล้วทั้งเว็บ iOS Android: docs/CHAT-REALTIME.md)
 - [ ] แอปมือถือ — iOS แบบ SwiftUI ใน `ios/` (ต่อ: push) · Android แบบ Kotlin ใน `android-native/` (ต่อ: OAuth client Android + SHA-1, Firebase + `FCM_SERVICE_ACCOUNT`, ลง Play Store $25 · เลือกระหว่างนี้กับแอป TWA ใน PR #59) · สิ่งที่แอปยังขาดเทียบกับเว็บดูใน `FEATURES.md` (สแกน QR โต๊ะ, ภาษาอังกฤษ, LINE, push) — API + ล็อกอินด้วย token พร้อมแล้ว (`docs/APP-API.md`) · ตอนทำแอป Android: สร้าง OAuth client แล้วเพิ่มใน `GOOGLE_APP_CLIENT_IDS` · ล็อกอิน Apple ในแอป (`/auth/app/apple`) API พร้อมแล้ว รอเปิด capability ใน Apple Developer · หน้า "เครื่องที่เข้าสู่ระบบ" ในเว็บ (API มีแล้ว)
 - [ ] ล็อกอิน Apple บนเว็บ (ตอนนี้มีเฉพาะแอป iOS `/auth/app/apple` · เว็บต้องใช้ Services ID + กุญแจลับ) · LINE โค้ดพร้อมแล้ว รอตั้ง secret
 - [ ] ข้อกำหนด App Store (API พร้อมแล้ว: ลบบัญชี `DELETE /api/account`, แจ้งแชท, บล็อกร้าน): ใส่ปุ่มในเว็บลูกค้า (หน้าบัญชี "ลบบัญชี" แทนลิงก์อีเมลใน `LegalPage` · เมนูแจ้ง/บล็อกในแชทมีแล้ว 15 ธ.ค. · หน้ารายการร้านที่บล็อกในบัญชีเว็บยังไม่มี) · ให้เจ้าของยืนยันกฎลบบัญชี/บล็อกแล้วเพิ่มใน PRODUCT-RULES · เจ้าของร้านลบบัญชีเองยังไม่ได้ (ต้องปิดร้านผ่านทีมงาน)
