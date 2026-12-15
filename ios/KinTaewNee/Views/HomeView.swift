@@ -513,24 +513,16 @@ struct Tag: View {
     }
 }
 
-/// ทางเข้าสุ่มกิน (การ์ดคว่ำ 3 ใบ)
+/// ทางเข้าจับฉลาก (เขย่าปิ่นโต ได้ร้านเดียว)
 struct SpinEntry: View {
     var body: some View {
         HStack(spacing: 14) {
-            ZStack {
-                ForEach(0..<3) { i in
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Theme.brand.opacity(0.45 + Double(i) * 0.275))
-                        .frame(width: 26, height: 36)
-                        .rotationEffect(.degrees(Double(i - 1) * 14))
-                        .offset(x: Double(i - 1) * 8)
-                }
-                Image(systemName: "questionmark").font(.caption.bold()).foregroundStyle(.white).offset(x: 8)
-            }
-            .frame(width: 56, height: 52)
+            PintoDrawing()
+                .frame(width: 44, height: 52)
+                .frame(width: 56, height: 52)
             VStack(alignment: .leading, spacing: 2) {
-                Text("คิดไม่ออก? เขย่าสุ่มเลย").font(.kHeadline).foregroundStyle(Theme.ink)
-                Text("การ์ดคว่ำ 3 ใบ เขย่าเครื่องหรือแตะเพื่อเปิด").font(.kFootnote).foregroundStyle(Theme.muted)
+                Text("คิดไม่ออก? เขย่าปิ่นโตเลย").font(.kHeadline).foregroundStyle(Theme.ink)
+                Text("เขย่าเครื่องหรือแตะปิ่นโต ได้ร้านเดียวไปเลย").font(.kFootnote).foregroundStyle(Theme.muted)
             }
             Spacer()
             Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
