@@ -118,3 +118,14 @@ const sites = makeSites(SITE_CONFIG);
 export const SITE_ORIGINS: SiteSet = sites.primary;
 export const API_ORIGIN = sites.apiOrigin;
 export const { siteOfOrigin, originFor, crossSiteUrl, hostMove, oldPathRedirect, cookieScope } = sites;
+
+/**
+ * ล็อกการซูมไหม: เว็บลูกค้าเท่านั้น (ให้รู้สึกเหมือนแอป) · เว็บร้านค้า/แอดมินซูมได้ตามปกติ
+ * ที่อยู่จริงตัดสินจากที่อยู่เว็บ · เครื่องตัวเอง/ลิงก์ทดลอง (เว็บเดียว) ตัดสินจากหน้า
+ */
+export function zoomLocked(origin: string, path: string): boolean {
+  const site = siteOfOrigin(origin);
+  if (site) return site === "customer";
+  const owner = siteOfPath(path);
+  return owner !== "shop" && owner !== "admin";
+}

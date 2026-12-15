@@ -13,6 +13,7 @@ import ReceiptPage from "@/features/customer/pages/ReceiptPage.tsx";
 import PaymentsPage from "@/features/customer/pages/PaymentsPage.tsx";
 import DeleteAccountPage from "@/features/customer/pages/DeleteAccountPage.tsx";
 import { installTapHaptics } from "@/lib/haptics.ts";
+import { applyZoomLock, installZoomLock } from "@/lib/zoom-lock.ts";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBoundary } from "@/components/ErrorBoundary.tsx";
 import { i18nReady, useLang } from "@/lib/i18n.ts";
@@ -75,6 +76,7 @@ function App() {
   const prev = useRef(path);
   useEffect(() => {
     prev.current = path;
+    applyZoomLock(path);
   }, [path]);
   // อนิเมชันเปลี่ยนหน้าเฉพาะแอปลูกค้า (ร้าน/แอดมินเป็นหน้าคอม ไม่เลื่อนทั้งหน้า · หน้าล็อกอินไม่ใส่)
   const customer = !path.startsWith("/shop") && !path.startsWith("/admin") && !path.startsWith("/login") && !prev.current.startsWith("/login");
@@ -152,6 +154,7 @@ const away = otherSiteUrl(location.pathname + location.search + location.hash);
 if (away) location.replace(away);
 
 installTapHaptics();
+installZoomLock();
 // หน้าแรกของลูกค้าที่เคยล็อกอิน: โหลดร้านโปร/สั่งอีกครั้งพร้อม /me (ไม่ต้องรอกันทีละอัน)
 if (location.pathname === "/" && !away) prefetchSignedIn(["/favorites", "/orders/again"]);
 // ภาษาอังกฤษ: รอไฟล์คำแปล (โหลดแยก) ก่อนวาด ไม่ให้เห็นภาษาไทยแวบหนึ่ง
