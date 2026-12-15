@@ -1,1 +1,628 @@
-/* acct-d */
+/* acct-d: ข้อมูลการกิน · ชวนเพื่อน · แจ้งปัญหาออเดอร์ (ดีไซน์ AcctDiet / AcctInvite / AcctProblem) + ส่วนที่ใช้ในตะกร้าและหน้าออเดอร์ */
+
+/* พื้นเทาแบบ iOS กลุ่มการ์ดขาว */
+.phone.acd-page {
+  background: #f2f2f3;
+  color: #0a0a0a;
+}
+.acd-page .page-head {
+  background: transparent;
+}
+.acd-page .acd-body {
+  padding: 4px 16px 20px;
+  gap: 10px;
+}
+.acd-intro {
+  margin: 0;
+  padding: 0 2px;
+  font-size: 14px;
+  color: #6b6b6b;
+}
+.acd-label {
+  margin: 0 0 -4px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 400;
+  color: #6b6b6b;
+}
+.acd-hint {
+  font-size: 12px;
+  color: #6b6b6b;
+  line-height: 1.45;
+}
+.acd-indent {
+  padding: 0 14px;
+  margin-top: -4px;
+}
+.acd-muted {
+  font-size: 15px;
+  color: #6b6b6b;
+  white-space: nowrap;
+}
+.acd-foot {
+  margin: -4px 0 0;
+  padding: 0 14px;
+  font-size: 12px;
+  color: #6b6b6b;
+  line-height: 1.5;
+}
+.acd-ok {
+  color: var(--ok);
+}
+.acd-err {
+  font-size: 13px;
+  color: var(--bad);
+  padding: 0 14px;
+}
+
+/* การ์ดขาว 14px */
+.acd-card {
+  background: #fff;
+  border-radius: 14px;
+  padding: 0 14px;
+  display: flex;
+  flex-direction: column;
+  color: #0a0a0a;
+}
+.acd-card.acd-pad {
+  padding: 12px;
+  gap: 8px;
+}
+.acd-empty {
+  padding: 16px;
+  gap: 8px;
+}
+
+/* แถวในการ์ด (สวิตช์ รายชื่อ) */
+.acd-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 8px 0;
+  border-bottom: 1px solid #e7e7e7;
+  font-size: 16px;
+}
+.acd-row:last-child {
+  border-bottom: 0;
+}
+.acd-row-btn {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: #0a0a0a;
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+.acd-chev {
+  color: #a3a3a3;
+  flex: none;
+  transition: transform 150ms;
+}
+.acd-chev.open {
+  transform: rotate(90deg);
+}
+
+/* ชิปแพ้อาหาร: ดำเมื่อเลือก */
+.acd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.acd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 17px;
+  border: 1px solid #d4d4d8;
+  background: #fff;
+  color: #0a0a0a;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.acd-chip[aria-pressed="true"] {
+  background: #0a0a0a;
+  border-color: #0a0a0a;
+  color: #fff;
+}
+.acd-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.acd-chip-x {
+  font-size: 16px;
+  line-height: 1;
+  opacity: 0.8;
+}
+.acd-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.acd-add .btn {
+  flex: none;
+}
+
+/* ความเผ็ด: ปุ่มแบ่งช่องแบบ iOS */
+.acd-seg {
+  display: flex;
+  background: #e4e4e7;
+  border-radius: 10px;
+  padding: 2px;
+}
+.acd-seg button {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #0a0a0a;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.acd-seg button[aria-pressed="true"] {
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+  font-weight: 600;
+}
+
+/* สวิตช์แบบ iOS (ดำเมื่อเปิด) */
+.acd-switch {
+  position: relative;
+  width: 51px;
+  height: 31px;
+  flex: none;
+  border: 0;
+  padding: 0;
+  border-radius: 16px;
+  background: #d4d4d8;
+  cursor: pointer;
+  transition: background-color 150ms;
+}
+.acd-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  transition: transform 150ms;
+}
+.acd-switch[aria-checked="true"] {
+  background: #0a0a0a;
+}
+.acd-switch[aria-checked="true"]::after {
+  transform: translateX(20px);
+}
+.acd-switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ช่องพิมพ์ */
+.acd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.acd-field .acd-label {
+  margin: 0;
+}
+.acd-textarea {
+  width: 100%;
+  border: 0;
+  border-radius: 14px;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 15px;
+  resize: none;
+  background: #fff;
+  color: #0a0a0a;
+}
+.acd-textarea[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 2px var(--bad);
+}
+.acd-count {
+  align-self: flex-end;
+  padding: 0 14px;
+}
+
+/* ตัวอย่างตอนสั่ง / สวิตช์ส่งข้อมูลการกินในตะกร้า */
+.acd-preview {
+  padding-top: 10px;
+}
+.acd-preview-cap {
+  font-size: 12px;
+  color: #6b6b6b;
+}
+.acd-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding-bottom: 6px;
+}
+.acd-preview-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.acd-fake-check,
+.acd-check {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: #0a0a0a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.acd-diet-toggle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  cursor: pointer;
+}
+.acd-diet-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.acd-diet-toggle .acd-check {
+  background: #fff;
+  border: 2px solid #c4c4c8;
+}
+.acd-diet-toggle .acd-check svg {
+  visibility: hidden;
+}
+.acd-diet-toggle input:checked + .acd-check {
+  background: #0a0a0a;
+  border-color: #0a0a0a;
+}
+.acd-diet-toggle input:checked + .acd-check svg {
+  visibility: visible;
+}
+.acd-diet-toggle input:focus-visible + .acd-check {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* สถานะบันทึกที่หัวหน้า */
+.acd-save {
+  flex: none;
+  max-width: 50%;
+  text-align: right;
+}
+.acd-save-err {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--bad);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ปุ่มหลักดำมน 48px */
+.acd-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 24px;
+  border: 0;
+  background: #0a0a0a;
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+.acd-btn:hover {
+  color: #fff;
+}
+.acd-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.acd-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 18px;
+  border: 1px solid #d4d4d8;
+  background: #fff;
+  color: #0a0a0a;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+}
+.acd-link {
+  color: var(--brand-dark);
+  font-size: 15px;
+}
+
+/* ชวนเพื่อน */
+.acd-hero {
+  background: #0a0a0a;
+  color: #fff;
+  border-radius: 18px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.acd-hero-ic {
+  width: 48px;
+  height: 48px;
+  border-radius: 24px;
+  background: var(--brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.acd-hero-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.acd-hero-sub {
+  margin: 0;
+  font-size: 14px;
+  color: #d4d4d8;
+}
+.acd-code-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+.acd-code {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  overflow-wrap: anywhere;
+}
+.acd-steps {
+  margin: 0;
+  list-style: none;
+}
+.acd-steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 0;
+  font-size: 15px;
+  border-bottom: 1px solid #e7e7e7;
+}
+.acd-steps li:last-child {
+  border-bottom: 0;
+}
+.acd-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: #f4f4f5;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.acd-friends {
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+  border-top: 1px solid #e7e7e7;
+}
+.acd-friends > li.acd-hint {
+  padding: 10px 0;
+}
+
+/* แจ้งปัญหาออเดอร์ */
+.acd-order {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  text-decoration: none;
+}
+.acd-order:hover {
+  color: #0a0a0a;
+}
+.acd-order-ic {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: #f4f4f5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.acd-order-name {
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.acd-order .acd-muted {
+  font-size: 14px;
+}
+.acd-status {
+  padding: 14px;
+}
+.acd-status .pill {
+  align-self: flex-start;
+  white-space: normal;
+}
+.acd-status-body {
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.acd-form {
+  gap: 10px;
+}
+.acd-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.acd-fieldset legend {
+  margin: 0 0 6px;
+}
+.acd-fieldset .acd-err {
+  display: block;
+  margin-top: 6px;
+}
+.acd-radio {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 15px;
+  border-bottom: 1px solid #e7e7e7;
+  cursor: pointer;
+}
+.acd-radio:last-child {
+  border-bottom: 0;
+}
+.acd-radio input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.acd-radio-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  border: 2px solid #c4c4c8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.acd-radio input:checked + .acd-radio-dot {
+  border-color: #0a0a0a;
+}
+.acd-radio input:checked + .acd-radio-dot::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  background: #0a0a0a;
+}
+.acd-radio input:focus-visible + .acd-radio-dot {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.acd-attach {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px dashed #a3a3a3;
+  background: none;
+  color: #0a0a0a;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.acd-photos {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.acd-photos li {
+  position: relative;
+  aspect-ratio: 1;
+}
+.acd-photos img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 10px;
+  display: block;
+}
+.acd-photo-x {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  border: 2px solid #fff;
+  background: #0a0a0a;
+  color: #fff;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* หน้าออเดอร์: ลิงก์แจ้งปัญหา / สถานะเรื่องที่แจ้ง */
+.acd-problem-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.line-card.acd-problem-line {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.acd-page button:focus-visible,
+.acd-page a:focus-visible,
+.acd-page textarea:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}

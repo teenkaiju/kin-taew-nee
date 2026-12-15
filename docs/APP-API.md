@@ -213,6 +213,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - `GET /account/favorites` → `{ shops: [{id,name,image_url,rating}], menus: [{id,name,price,available,image_url,shop_id,shop_name}] }` · `PUT|DELETE /account/favorite-menus/:menuId` (ร้านโปรดใช้ `PUT|DELETE /favorites/:shopId` เดิม)
 - `GET /account/codes` → `{ codes: [{id,code,source:"invite"|"platform"|"shop",shop_id,shop_name,description,expires_at,state:"available"|"used"|"expired"}] }` · `POST /account/codes {code, shop_id?}` เก็บโค้ดร้าน · `DELETE /account/codes/:id`
 - `GET /account/invite` → `{ enabled:false }` (แอดมินปิด/งบหมด = ซ่อนการ์ด) หรือ `{ enabled:true, code, friend_amount, reward_amount, min_order, reward_days, invited_count, invited: [{name,state:"ordered"|"completed",at}] }`
+- `GET /blocks` → ตอบเพิ่ม `shops: [{id,name,image_url}]` (ร้านที่บล็อกไว้ ล่าสุดก่อน · `shop_ids` เหมือนเดิม) ใช้ในหน้าร้านที่บล็อกไว้ · เลิกบล็อกด้วย `DELETE /shops/:id/block` เดิม
 - `GET /account/reviews` → `{ pending: [{order_id,code,completed_at,shop_id,shop_name,items}], written: [{order_id,rating,body,reply,replied_at,created_at,edited_at,shop_id,shop_name,items,editable}], shown_as }`
 - `PATCH /orders/:id/review {rating, body}` · `DELETE /orders/:id/review` (ภายใน 7 วันหลังรีวิว)
 

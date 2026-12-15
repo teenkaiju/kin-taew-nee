@@ -1,1 +1,468 @@
-/* account */
+/* ---------- บัญชี: หน้าหลัก ตั้งค่า แจ้งเตือน บัญชีที่เชื่อม ร้านที่บล็อก (ดีไซน์ iOS AccountNew/AcctMore/AcctNotify/AcctLinked) ----------
+ * พื้นเทา การ์ดขาวไม่มีกรอบ แถวสูง 48px คั่นด้วยเส้นบาง
+ */
+.acct-page {
+  background: #f2f2f3;
+}
+.acct-page .page-head {
+  background: #f2f2f3;
+}
+.acct-page .acct-body {
+  gap: 12px;
+  padding: 4px 16px 24px;
+}
+.acct-title {
+  margin: 8px 0 4px;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.acct-page section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.acct-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* หัวข้อเล็กเหนือการ์ด */
+.acct-sec {
+  margin: 4px 0 0;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 400;
+  color: #6b6b6b;
+}
+.acct-note {
+  margin: -4px 0 0;
+  padding: 0 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b6b6b;
+}
+
+/* การ์ด */
+.acct-card {
+  display: block;
+  margin: 0;
+  padding: 0 14px;
+  list-style: none;
+  background: #fff;
+  border-radius: 14px;
+  color: var(--ink);
+}
+.acct-card.acct-pad {
+  padding: 14px;
+}
+
+/* แถว */
+.acct-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 0;
+  box-sizing: border-box;
+  border: 0;
+  border-bottom: 1px solid #e7e7e7;
+  background: none;
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+.acct-row:last-child {
+  border-bottom: 0;
+}
+.acct-row.static {
+  cursor: default;
+}
+.acct-row:hover {
+  color: var(--ink);
+}
+.acct-row > svg:first-child {
+  flex: none;
+}
+.acct-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.acct-row-sub {
+  font-size: 12px;
+  line-height: 1.35;
+  color: #6b6b6b;
+  overflow-wrap: anywhere;
+}
+.acct-row-val {
+  font-size: 15px;
+  color: #6b6b6b;
+  white-space: nowrap;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acct-chev {
+  flex: none;
+  color: #a3a3a3;
+}
+.acct-row.danger {
+  color: #b91c1c;
+}
+.acct-row:focus-visible,
+.acct-card:focus-visible,
+.acct-invite:focus-visible,
+.acct-recent-main:focus-visible,
+.acct-more:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+.acct-badge {
+  display: inline-block;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+}
+.acct-ellipsis {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* โปรไฟล์ */
+.acct-profile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid #e7e7e7;
+}
+.acct-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 28px;
+  background: #0a0a0a;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+.acct-profile-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+}
+.acct-profile-text strong {
+  font-size: 17px;
+  font-weight: 600;
+}
+.acct-profile-text .muted {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* สรุปการกินเดือนนี้ */
+.acct-sum {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.acct-sum:hover {
+  color: var(--ink);
+}
+.acct-sum-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.acct-sum-head strong {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 600;
+}
+.acct-sum-head .muted {
+  font-size: 13px;
+}
+.acct-sum-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+.acct-sum-grid > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.acct-sum-grid b {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.acct-sum-grid b.shop {
+  padding-top: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acct-sum-grid small {
+  font-size: 12px;
+  color: #6b6b6b;
+}
+
+/* ออเดอร์ล่าสุด */
+.acct-recent {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.acct-recent li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #e7e7e7;
+}
+.acct-recent-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink);
+}
+.acct-recent-main:hover {
+  color: var(--ink);
+}
+.acct-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.acct-recent-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.acct-recent-text strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.acct-recent-text .acct-ellipsis.muted {
+  font-size: 13px;
+}
+.acct-recent-text .small {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.acct-recent-text b {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* ปุ่มเม็ดยา (สั่งอีก, เลิกบล็อก) */
+.acct-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 18px;
+  border: 1px solid #d4d4d8;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.acct-pill:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.acct-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.acct-more:hover {
+  color: var(--ink);
+}
+
+/* การ์ดชวนเพื่อน (พื้นดำ) */
+.acct-invite {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  background: #0a0a0a;
+  color: #fff;
+}
+.acct-invite:hover {
+  color: #fff;
+}
+.acct-invite strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.acct-invite-ic {
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  background: var(--brand);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.acct-invite-sub {
+  font-size: 12px;
+  color: #d4d4d8;
+}
+.acct-invite > svg:last-child {
+  flex: none;
+  color: #d4d4d8;
+}
+
+/* ท้ายหน้า */
+.acct-foot {
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #6b6b6b;
+}
+.acct-credits {
+  text-align: center;
+}
+
+/* สวิตช์แบบ iOS: ใช้ .switch เดิม ขนาด 51×31 สีดำตอนเปิด */
+.acct-page .acct-switch {
+  min-height: 44px;
+  flex: none;
+}
+.acct-page .acct-switch .track {
+  width: 51px;
+  height: 31px;
+  border-radius: 16px;
+  background: #d4d4d8;
+}
+.acct-page .acct-switch .thumb {
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+}
+.acct-page .acct-switch[aria-checked="true"] .track {
+  background: #0a0a0a;
+}
+.acct-page .acct-switch[aria-checked="true"] .thumb {
+  transform: translateX(20px);
+}
+.acct-page .acct-switch[aria-busy="true"] {
+  opacity: 0.7;
+}
+.acct-page .acct-switch:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* ภาษาในหน้าตั้งค่า */
+.acct-page .lang-switch {
+  flex: none;
+}
+.acct-page .push-card {
+  border: 0;
+}
+
+/* บัญชีที่เชื่อมไว้ */
+.acct-linked .acct-row {
+  min-height: 60px;
+}
+.acct-linked-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.acct-linked .soon .acct-linked-main {
+  opacity: 0.55;
+}
+.acct-prov {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  font-size: 15px;
+  font-weight: 700;
+}
+.acct-prov.g {
+  background: #fff;
+  border: 1px solid #d4d4d8;
+  color: #0a0a0a;
+}
+.acct-prov.l {
+  background: #e4e4e7;
+  color: #0a0a0a;
+}
+.acct-prov.a {
+  background: #0a0a0a;
+  color: #fff;
+}
+.acct-linked-state {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-size: 13px;
+  color: #6b6b6b;
+}
+
+/* ร้านที่บล็อกไว้ */
+.acct-blocked .acct-thumb {
+  width: 44px;
+  height: 44px;
+}
+.acct-page .empty-state {
+  background: #fff;
+  border-radius: 14px;
+}

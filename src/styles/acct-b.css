@@ -1,1 +1,548 @@
-/* acct-b */
+/* acct-b — หน้าบัญชีย่อย: สรุปการกิน (/account/summary) · ประวัติการสั่ง (/account/history) · ร้านและเมนูโปรด (/account/favorites)
+ * ตามดีไซน์ iOS AcctSummary / AcctHistory / AcctFavorites: พื้นเทา #F2F2F3 การ์ดขาวมุม 14 · หัวกลางมีปุ่มกลับ "บัญชี" */
+
+.phone.acb-page,
+.cust .phone.acb-page {
+  background: #f2f2f3;
+  color: #0a0a0a;
+  line-height: 1.45;
+}
+
+/* ---------- หัวหน้า: ปุ่มกลับซ้าย ชื่อกลาง ---------- */
+.acb-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 96px 1fr 96px;
+  align-items: center;
+  min-height: 48px;
+  padding: max(4px, env(safe-area-inset-top)) 12px 4px;
+  background: #f2f2f3;
+}
+.acb-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  padding-right: 6px;
+  color: #0a0a0a;
+  font-size: 16px;
+  text-decoration: none;
+  justify-self: start;
+}
+.acb-head h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.acb-body.phone-body {
+  padding: 4px 16px 24px;
+  gap: 10px;
+}
+
+/* ---------- ชิ้นส่วนร่วม ---------- */
+.acb-card {
+  background: #fff;
+  border-radius: 14px;
+  padding: 0 14px;
+}
+.acb-card.pad {
+  padding: 14px;
+}
+.acb-label {
+  margin: 4px 0 -4px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 400;
+  color: #6b6b6b;
+}
+.acb-foot {
+  margin: -2px 0 0;
+  padding: 0 14px;
+  font-size: 12px;
+  color: #6b6b6b;
+}
+.acb-foot a {
+  color: #9a3412;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.acb-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.acb-list > li + li {
+  border-top: 1px solid #e7e7e7;
+}
+.acb-avatar {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 17px;
+  font-weight: 700;
+  object-fit: cover;
+  overflow: hidden;
+}
+/* ป้ายสถานะ: จุดสี + ข้อความ (ไม่ใช้สีอย่างเดียว) */
+.acb-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  background: #f4f4f5;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #0a0a0a;
+}
+.acb-tag::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: #a3a3a3;
+}
+.acb-tag.ok::before {
+  background: #15803d;
+}
+.acb-tag.bad::before {
+  background: #b91c1c;
+}
+.acb-tag.warn::before {
+  background: #b45309;
+}
+.acb-tag.brand::before {
+  background: #c2410c;
+}
+.acb-tag.blue::before {
+  background: #1d4ed8;
+}
+.acb-btn {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 22px;
+  border: 1px solid #d4d4d8;
+  background: #fff;
+  color: #0a0a0a;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+.acb-btn:hover:not(:disabled) {
+  background: #fafafa;
+}
+.acb-btn:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+.acb-busy {
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+
+/* ---------- สรุปการกิน ---------- */
+.acb-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.acb-month h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.acb-icon-btn {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: #0a0a0a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.acb-icon-btn:hover:not(:disabled) {
+  background: rgb(0 0 0 / 0.05);
+}
+.acb-icon-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.acb-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.acb-stat {
+  background: #fff;
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.acb-stat dt {
+  font-size: 12px;
+  color: #6b6b6b;
+}
+.acb-stat dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.acb-compare {
+  margin: -2px 0 0;
+  padding: 0 14px;
+  font-size: 12px;
+  color: #6b6b6b;
+}
+.acb-card h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.acb-weeks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 120px;
+}
+.acb-weeks li {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #6b6b6b;
+  white-space: nowrap;
+}
+.acb-weeks .bar {
+  width: 36px;
+  max-width: 100%;
+  min-height: 4px;
+  border-radius: 6px;
+  background: #d4d4d8;
+}
+.acb-weeks li.top .bar {
+  background: #c2410c;
+}
+.acb-weeks li.top .val {
+  color: #0a0a0a;
+  font-weight: 600;
+}
+.acb-rank {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  color: inherit;
+  text-decoration: none;
+}
+.acb-rank .acb-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  font-size: 15px;
+}
+.acb-rank .no {
+  width: 18px;
+  flex-shrink: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #6b6b6b;
+}
+.acb-rank.first .no {
+  color: #c2410c;
+}
+.acb-rank .name {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acb-rank .count {
+  font-size: 14px;
+  color: #6b6b6b;
+  white-space: nowrap;
+}
+.acb-facts {
+  margin: 0;
+}
+.acb-facts > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 15px;
+}
+.acb-facts > div + div {
+  border-top: 1px solid #e7e7e7;
+}
+.acb-facts dt {
+  color: #6b6b6b;
+  flex-shrink: 0;
+}
+.acb-facts dd {
+  margin: 0;
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- ประวัติการสั่ง ---------- */
+.acb-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: #e4e4e7;
+  color: #6b6b6b;
+  flex-shrink: 0;
+}
+.acb-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 16px; /* 16px กันเบราว์เซอร์มือถือซูมตอนแตะช่อง */
+  color: #0a0a0a;
+  outline: none;
+}
+.acb-search input::placeholder {
+  color: #6b6b6b;
+}
+.acb-search:focus-within {
+  outline: 2px solid #c2410c;
+  outline-offset: 2px;
+}
+.acb-chips {
+  display: flex;
+  gap: 8px;
+  margin: 0 -16px;
+  padding: 2px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+.acb-chips::-webkit-scrollbar {
+  display: none;
+}
+.acb-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 17px;
+  border: 1px solid #d4d4d8;
+  background: #fff;
+  color: #0a0a0a;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.acb-chip[aria-pressed="true"] {
+  border-color: #0a0a0a;
+  background: #0a0a0a;
+  color: #fff;
+}
+.acb-order {
+  display: flex;
+  gap: 12px;
+  padding: 11px 0;
+  color: inherit;
+  text-decoration: none;
+}
+.acb-order .acb-avatar {
+  width: 48px;
+  height: 48px;
+}
+.acb-order-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.acb-order-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.acb-order-top .shop {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acb-order-top .sum {
+  flex-shrink: 0;
+}
+.acb-order-top .sum.void {
+  color: #6b6b6b;
+  text-decoration: line-through;
+}
+.acb-order-items {
+  font-size: 13px;
+  color: #6b6b6b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acb-order-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 12px;
+  color: #6b6b6b;
+}
+
+/* ---------- ร้านและเมนูโปรด ---------- */
+.acb-seg {
+  display: flex;
+  padding: 2px;
+  border-radius: 10px;
+  background: #e4e4e7;
+  flex-shrink: 0;
+}
+.acb-seg button {
+  flex: 1;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #0a0a0a;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.acb-seg button[aria-selected="true"] {
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+  font-weight: 600;
+}
+.acb-fav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.acb-fav-link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  color: inherit;
+  text-decoration: none;
+}
+.acb-fav-link .acb-avatar.shop {
+  width: 58px;
+  height: 58px;
+  border-radius: 12px;
+}
+.acb-fav-link .acb-avatar.menu {
+  width: 44px;
+  height: 44px;
+}
+.acb-fav-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.acb-fav-text strong {
+  max-width: 100%;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acb-fav-text .sub {
+  max-width: 100%;
+  font-size: 12px;
+  color: #6b6b6b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acb-fav.off .acb-fav-link {
+  opacity: 0.6;
+}
+.acb-heart {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: #c2410c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.acb-heart:hover {
+  background: #fff7ed;
+}
+
+/* โฟกัสคีย์บอร์ดชัด ๆ */
+.acb-page :is(.acb-back, .acb-icon-btn, .acb-rank, .acb-chip, .acb-order, .acb-seg button, .acb-fav-link, .acb-heart, .acb-btn, .acb-foot a):focus-visible {
+  outline: 2px solid #c2410c;
+  outline-offset: 2px;
+}
+
+@media (max-width: 360px) {
+  .acb-stat dd {
+    font-size: 20px;
+  }
+  .acb-head {
+    grid-template-columns: 76px 1fr 76px;
+  }
+}

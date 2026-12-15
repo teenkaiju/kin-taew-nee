@@ -1,15 +1,58 @@
+/** แท็บบัญชี (ดีไซน์ AccountNew): โปรไฟล์ · สรุปการกินเดือนนี้ · ออเดอร์ล่าสุด + สั่งอีก · ของฉัน (นับจำนวน) · ชวนเพื่อน
+ * · การจ่ายเงิน · ร้านค้า · ตั้งค่า · ช่วยเหลือ · ออกจากระบบ/ลบบัญชี
+ * ตัวเลขทุกอันโหลดพร้อมกัน · อันไหนโหลดไม่ได้ก็แค่ไม่แสดงตัวเลข */
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api.ts";
+import { api, baht } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
-import { LangSwitch } from "@/components/LangSwitch.tsx";
-import { PushCard } from "@/components/PushCard.tsx";
-import { t } from "@/lib/i18n.ts";
+import { locale, t } from "@/lib/i18n.ts";
 import { Icon } from "@/features/customer/components/kit.tsx";
+import { reorder } from "@/features/customer/pages/OrderPage.tsx";
 import type { SavedRefundAccount } from "@/features/customer/components/RefundBlock.tsx";
+import { AcctIcon, AcctRow, AcctSection } from "./AccountSettingsPage.tsx";
+
+type OrderRow = { id: string; code: string; status: string; total: number; shop_name: string; created_at: number; item_summary?: string | null };
+type Summary = { month: string; orders: number; spent: number; top_shops: { id: string; name: string }[] };
+type Diet = { allergies: string[]; spice: "none" | "mild" | "normal" | "hot" | null; diets: string[]; note: string };
+type Invite = { enabled: false } | { enabled: true; code: string; invited_count: number };
+type Counts = { favorites?: number; addresses?: number; codes?: number; reviews?: number; diet?: string };
+
+const DONE = ["cancelled", "rejected"];
+const SPICE_TEXT = { none: "ไม่เผ็ด", mild: "เผ็ดน้อย", normal: "เผ็ดปกติ", hot: "เผ็ดมาก" } as const;
+/** ติดต่อทีมงาน (อีเมลเดียวกับในแชทและหน้าเข้าสู่ระบบ) */
+const TEAM_CONTACT = "teenkaiju21@gmail.com";
+
+const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString(locale(), { month: "long", timeZone: "UTC" });
+
+/** วันนี้ / เมื่อวาน / 13 ธ.ค. */
+function dayLabel(sec: number) {
+  const d = new Date(sec * 1000);
+  const today = new Date();
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  if (d.getTime() >= start) return t("วันนี้");
+  if (d.getTime() >= start - 86400000) return t("เมื่อวาน");
+  return d.toLocaleDateString(locale(), { day: "numeric", month: "short" });
+}
+
+/** "ข้าว x2 · น้ำ x1" → "ข้าว ×2, น้ำ" */
+const itemsText = (s: string | null | undefined) =>
+  (s ?? "")
+    .split(" · ")
+    .filter(Boolean)
+    .map((p) => p.replace(/ x(\d+)$/, (_, n) => (n === "1" ? "" : ` ×${n}`)))
+    .join(", ");
+
+/** ข้อมูลการกินแบบสั้น: "ไม่เผ็ด · แพ้ถั่วลิสง" */
+function dietShort(d: Diet): string {
+  const parts: string[] = [];
+  if (d.spice) parts.push(t(SPICE_TEXT[d.spice]));
+  if (d.allergies.length) parts.push(t("แพ้{0}", { 0: t(d.allergies[0]) }) + (d.allergies.length > 1 ? ` +${d.allergies.length - 1}` : ""));
+  if (parts.length < 2 && d.diets.length) parts.push(t(d.diets[0]));
+  return parts.length ? parts.join(" · ") : t("ยังไม่ได้ตั้ง");
+}
 
 export default function AccountPage() {
   const { me, reload } = useSession();
@@ -20,18 +63,42 @@ export default function AccountPage() {
   const [refundAcct, setRefundAcct] = useState<SavedRefundAccount | null>(null);
   const [acctBusy, setAcctBusy] = useState(false);
   const [acctError, setAcctError] = useState<string | null>(null);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [orders, setOrders] = useState<OrderRow[] | null>(null);
+  const [counts, setCounts] = useState<Counts>({});
+  const [invite, setInvite] = useState<Invite | null>(null);
+  const [againBusy, setAgainBusy] = useState<string | null>(null);
+  const [againError, setAgainError] = useState<string | null>(null);
+  const userId = me?.user?.id;
   const realUser = Boolean(me?.user && !me.user.is_demo);
+
+  useEffect(() => {
+    if (!userId) return;
+    const put = (k: keyof Counts) => (v: number | string) => setCounts((c) => ({ ...c, [k]: v }));
+    const skip = () => {};
+    api<Summary>("/account/summary").then(setSummary, skip);
+    api<{ orders: OrderRow[] }>("/orders").then((r) => setOrders(r.orders), skip);
+    api<{ shops: unknown[]; menus: unknown[] }>("/account/favorites").then((r) => put("favorites")(r.shops.length + r.menus.length), skip);
+    api<{ addresses: unknown[] }>("/account/addresses").then((r) => put("addresses")(r.addresses.length), skip);
+    api<{ codes: { state: string }[] }>("/account/codes").then((r) => put("codes")(r.codes.filter((c) => c.state === "available").length), skip);
+    api<{ pending: unknown[] }>("/account/reviews").then((r) => put("reviews")(r.pending.length), skip);
+    api<{ diet: Diet }>("/account/diet").then((r) => put("diet")(dietShort(r.diet)), skip);
+  }, [userId]);
   useEffect(() => {
     if (!realUser) return;
     api<{ saved: SavedRefundAccount | null }>("/account/refund-account")
       .then((r) => setRefundAcct(r.saved))
       .catch(() => {});
+    api<Invite>("/account/invite").then(setInvite, () => {});
   }, [realUser]);
+
   if (!me) return <Loading />;
   if (!me.user) {
     navigate("/login?next=/account", true);
     return null;
   }
+  const user = me.user;
+
   async function askLogout() {
     if (me?.user?.is_demo) return logoutTo(reload, "/login");
     const r = await api<{ orders: { code: string; status: string }[] }>("/orders").catch(() => ({ orders: [] }));
@@ -55,110 +122,225 @@ export default function AccountPage() {
     setBusy(true);
     await logoutTo(reload, "/");
   }
+  async function again(id: string) {
+    setAgainBusy(id);
+    setAgainError(null);
+    try {
+      reorder(await api(`/orders/${id}`));
+    } catch (e: any) {
+      setAgainError(e.message);
+      setAgainBusy(null);
+    }
+  }
+
+  const recent = (orders ?? []).filter((o) => !DONE.includes(o.status)).slice(0, 3);
+  const orderCount = orders ? (orders.length >= 50 ? "50+" : String(orders.length)) : null;
+  // แจ้งปัญหา: ออเดอร์ล่าสุดที่จ่ายแล้ว (หน้าแจ้งปัญหาเปลี่ยนออเดอร์ได้) · ไม่มี = ไปหน้าออเดอร์
+  const problemOrder = (orders ?? []).find((o) => o.status !== "pending_payment");
+  const name = user.name || user.nickname || t("ผู้ใช้");
+
   return (
-    <div className="phone account-page">
-      <div className="phone-body" style={{ gap: 14 }}>
-        <h1 className="account-title">{t("บัญชี")}</h1>
-        {me.user.is_demo ? (
-          <div className="card stack" style={{ gap: 6 }}>
+    <div className="phone acct-page account-page">
+      <div className="phone-body acct-body">
+        <h1 className="acct-title">{t("บัญชี")}</h1>
+
+        {user.is_demo ? (
+          <div className="acct-card acct-pad stack" style={{ gap: 6 }}>
             <span className="badge warn" style={{ alignSelf: "flex-start" }}>
               {t("บัญชีทดลอง")}
             </span>
-            <strong>{me.user.nickname || me.user.name}</strong>
+            <strong>{user.nickname || user.name}</strong>
             <span className="small muted">{t("บัญชีนี้ใช้ร่วมกันทุกคน สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง")}</span>
           </div>
         ) : (
-          <Link href="/account/profile" className="line-card row between" style={{ color: "var(--ink)", flexDirection: "row" }}>
-            <span className="stack" style={{ gap: 2 }}>
-              <strong>{me.user.nickname ? `${me.user.nickname} · ${me.user.name}` : me.user.name || t("ผู้ใช้")}</strong>
-              <span className="small muted">{me.user.email}</span>
-              {me.user.home_note && <span className="small muted">{t("ที่ส่งประจำ: {0}", { 0: me.user.home_note })}</span>}
+          <section className="acct-card" aria-label={t("โปรไฟล์")}>
+            <div className="acct-profile">
+              <span className="acct-avatar" aria-hidden="true">
+                {name.slice(0, 1)}
+              </span>
+              <span className="acct-profile-text">
+                <strong>{name}</strong>
+                {user.nickname && <span>{t("ชื่อเล่น: {0}", { 0: user.nickname })}</span>}
+                <span className="muted">{user.email}</span>
+              </span>
+            </div>
+            <AcctRow label={t("แก้ไขโปรไฟล์")} href="/account/profile" />
+          </section>
+        )}
+
+        {summary && (
+          <Link href="/account/summary" className="acct-card acct-pad acct-sum">
+            <span className="acct-sum-head">
+              <strong>{t("สรุปการกินเดือน{0}", { 0: monthName(summary.month) })}</strong>
+              <span className="muted">{t("ดูสรุป")}</span>
+              <AcctIcon name="chevron" size={16} className="acct-chev" />
             </span>
-            <span className="small row" style={{ color: "var(--brand-dark)", gap: 2 }}>
-              {t("แก้ไข")}
-              <Icon name="chevron" size={16} />
+            <span className="acct-sum-grid">
+              <span>
+                <b>{summary.orders.toLocaleString(locale())}</b>
+                <small>{t("ออเดอร์")}</small>
+              </span>
+              <span>
+                <b>{baht(summary.spent)}</b>
+                <small>{t("ใช้ไป")}</small>
+              </span>
+              <span>
+                <b className="shop">{summary.top_shops[0]?.name ?? "–"}</b>
+                <small>{t("ร้านที่สั่งบ่อย")}</small>
+              </span>
             </span>
           </Link>
         )}
-        <div className="line-card list-card">
-          <Link href="/orders" className="list-row" style={{ color: "var(--ink)" }}>
-            <span>{t("ออเดอร์ของฉัน")}</span>
-            <Icon name="chevron" size={18} />
-          </Link>
-          {!me.user.is_demo && (
-            <Link href="/account/payments" className="list-row" style={{ color: "var(--ink)" }}>
-              <span>{t("ประวัติการจ่าย")}</span>
-              <Icon name="chevron" size={18} />
-            </Link>
-          )}
-          {me.staff ? (
-            <Link href="/shop" className="list-row" style={{ color: "var(--ink)" }}>
-              <span>{t("ร้านที่ทำงาน · {0}", { 0: me.staff.name })}</span>
-              <Icon name="chevron" size={18} />
-            </Link>
-          ) : (
-            <>
-              <Link href="/shop" className="list-row" style={{ color: "var(--ink)" }}>
-                <span>{me.shop ? t("ร้านของฉัน · {0}", { 0: me.shop.name }) : t("สมัครเปิดร้าน")}</span>
-                <Icon name="chevron" size={18} />
+
+        {recent.length > 0 && (
+          <section aria-labelledby="acct-recent">
+            <AcctSection id="acct-recent">{t("ประวัติการสั่งล่าสุด")}</AcctSection>
+            <div className="acct-card">
+              <ul className="acct-recent">
+                {recent.map((o) => (
+                  <li key={o.id}>
+                    <Link href={`/o/${o.id}`} className="acct-recent-main">
+                      <span className="ord-avatar acct-thumb" aria-hidden="true">
+                        {o.shop_name.slice(0, 1)}
+                      </span>
+                      <span className="acct-recent-text">
+                        <strong className="acct-ellipsis">{o.shop_name}</strong>
+                        {o.item_summary && <span className="acct-ellipsis muted">{itemsText(o.item_summary)}</span>}
+                        <span className="small muted">
+                          {dayLabel(o.created_at)} · <b>{baht(o.total)}</b>
+                        </span>
+                      </span>
+                    </Link>
+                    <button
+                      type="button"
+                      className="acct-pill"
+                      disabled={againBusy === o.id}
+                      aria-label={t("สั่งอีก {0}", { 0: o.shop_name })}
+                      onClick={() => again(o.id)}
+                    >
+                      <AcctIcon name="refresh" size={15} />
+                      {t("สั่งอีก")}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <Link href="/account/history" className="acct-more">
+                {orderCount ? t("ดูประวัติทั้งหมด {0} ออเดอร์", { 0: orderCount }) : t("ดูประวัติทั้งหมด")}
+                <AcctIcon name="chevron" size={16} />
               </Link>
-              {!me.shop && (
-                <Link href="/shop/join" className="list-row" style={{ color: "var(--ink)" }}>
-                  <span>{t("เข้าร่วมร้าน (พนักงาน)")}</span>
-                  <Icon name="chevron" size={18} />
-                </Link>
+            </div>
+            <ErrorBox message={againError} />
+          </section>
+        )}
+
+        <section aria-labelledby="acct-mine">
+          <AcctSection id="acct-mine">{t("ของฉัน")}</AcctSection>
+          <div className="acct-card">
+            <AcctRow icon="heart" label={t("ร้านและเมนูโปรด")} value={counts.favorites != null ? String(counts.favorites) : null} href="/account/favorites" />
+            <AcctRow icon="pin" label={t("ที่อยู่ที่บันทึกไว้")} value={counts.addresses != null ? String(counts.addresses) : null} href="/account/addresses" />
+            <AcctRow icon="ticket" label={t("โค้ดส่วนลดของฉัน")} value={counts.codes != null ? t("{0} ใช้ได้", { 0: counts.codes }) : null} href="/account/codes" />
+            <AcctRow
+              icon="star"
+              label={t("รีวิวของฉัน")}
+              value={
+                counts.reviews ? (
+                  <span className="acct-badge">
+                    <span aria-hidden="true">{counts.reviews}</span>
+                    <span className="sr-only">{t("รอรีวิว {0}", { 0: counts.reviews })}</span>
+                  </span>
+                ) : null
+              }
+              href="/account/reviews"
+            />
+            <AcctRow icon="bowl" label={t("ข้อมูลการกิน")} value={counts.diet ?? null} href="/account/diet" />
+          </div>
+        </section>
+
+        {invite?.enabled && (
+          <Link href="/account/invite" className="acct-invite">
+            <span className="acct-invite-ic" aria-hidden="true">
+              <AcctIcon name="gift" />
+            </span>
+            <span className="acct-row-text">
+              <strong>{t("ชวนเพื่อนมาสั่ง ได้ส่วนลดทั้งคู่")}</strong>
+              <span className="acct-invite-sub">{t("โค้ดของคุณ {0} · ชวนแล้ว {1} คน", { 0: invite.code, 1: invite.invited_count })}</span>
+            </span>
+            <AcctIcon name="chevron" size={16} />
+          </Link>
+        )}
+
+        {realUser && (
+          <section aria-labelledby="acct-pay">
+            <AcctSection id="acct-pay">{t("การจ่ายเงิน")}</AcctSection>
+            <div className="acct-card">
+              <AcctRow icon="receipt" label={t("ประวัติการจ่าย")} href="/account/payments" />
+              {refundAcct && (
+                <div className="acct-row static">
+                  <AcctIcon name="wallet" />
+                  <span className="acct-row-text">
+                    <span>{t("บัญชีรับเงินคืนที่บันทึกไว้")}</span>
+                    <span className="acct-row-sub">
+                      {refundAcct.channel === "bank" ? `${t("บัญชีธนาคาร")} · ${t(refundAcct.bank ?? "")}` : t("พร้อมเพย์")} {refundAcct.account_hint}
+                    </span>
+                    <span className="acct-row-sub">{t("เข้ารหัสไว้ ใช้เติมตอนขอเงินคืน")}</span>
+                  </span>
+                  <button type="button" className="btn sm" disabled={acctBusy} onClick={removeRefundAcct}>
+                    {t("ลบ")}
+                  </button>
+                </div>
               )}
+            </div>
+            <ErrorBox message={acctError} />
+          </section>
+        )}
+
+        <section aria-labelledby="acct-shop">
+          <AcctSection id="acct-shop">{t("ร้านค้า")}</AcctSection>
+          <div className="acct-card">
+            {me.staff ? (
+              <AcctRow icon="store" label={t("ร้านที่ทำงาน · {0}", { 0: me.staff.name })} href="/shop" />
+            ) : (
+              <>
+                <AcctRow icon="store" label={me.shop ? t("ร้านของฉัน · {0}", { 0: me.shop.name }) : t("สมัครเปิดร้าน")} href="/shop" />
+                {!me.shop && <AcctRow icon="team" label={t("เข้าร่วมร้าน (พนักงาน)")} href="/shop/join" />}
+              </>
+            )}
+            {user.role === "admin" && <AcctRow icon="key" label={t("แอปเจ้าของเว็บ")} href="/admin" />}
+          </div>
+        </section>
+
+        <div className="acct-card">
+          <AcctRow icon="gear" label={t("ตั้งค่า")} sub={t("แจ้งเตือน · ภาษา · บัญชีที่เชื่อม · ร้านที่บล็อก")} href="/account/settings" />
+        </div>
+
+        <section aria-labelledby="acct-help">
+          <AcctSection id="acct-help">{t("ช่วยเหลือและความปลอดภัย")}</AcctSection>
+          <div className="acct-card">
+            <AcctRow icon="warn" label={t("แจ้งปัญหาออเดอร์")} href={problemOrder ? `/o/${problemOrder.id}/problem` : "/orders"} />
+            <AcctRow
+              icon="help"
+              label={t("ติดต่อและช่วยเหลือ")}
+              sub={TEAM_CONTACT}
+              href={`mailto:${TEAM_CONTACT}?subject=${encodeURIComponent(t("ติดต่อทีมงาน กินแถวนี้"))}`}
+            />
+          </div>
+        </section>
+
+        <div className="acct-card">
+          <AcctRow label={user.is_demo ? t("ออกจากโหมดทดลอง") : t("ออกจากระบบ")} onClick={askLogout} danger />
+          {!user.is_demo && <AcctRow label={t("ลบบัญชี")} href="/account/delete" danger />}
+        </div>
+
+        <p className="acct-foot">
+          {t("กินแถวนี้ · เวอร์ชันเว็บ")}
+          {!user.is_demo && (
+            <>
+              <br />
+              {t("ลบบัญชีแล้วกู้คืนไม่ได้ ประวัติที่ร้านต้องใช้จะเก็บแบบไม่ระบุชื่อ")}
             </>
           )}
-          {me.user.role === "admin" && (
-            <Link href="/admin" className="list-row" style={{ color: "var(--ink)" }}>
-              <span>{t("แอปเจ้าของเว็บ")}</span>
-              <Icon name="chevron" size={18} />
-            </Link>
-          )}
-        </div>
-        {refundAcct && (
-          <div className="line-card row between" style={{ flexDirection: "row", gap: 10 }}>
-            <span className="stack" style={{ gap: 2 }}>
-              <strong>{t("บัญชีรับเงินคืนที่บันทึกไว้")}</strong>
-              <span className="small muted">
-                {refundAcct.channel === "bank" ? `${t("บัญชีธนาคาร")} · ${t(refundAcct.bank ?? "")}` : t("พร้อมเพย์")} {refundAcct.account_hint}
-              </span>
-              <span className="small muted">{t("เข้ารหัสไว้ ใช้เติมตอนขอเงินคืน")}</span>
-            </span>
-            <button className="btn sm" disabled={acctBusy} onClick={removeRefundAcct}>
-              {t("ลบ")}
-            </button>
-          </div>
-        )}
-        <ErrorBox message={acctError} />
-        <div className="line-card row between wrap" style={{ flexDirection: "row" }}>
-          <strong>{t("ภาษา · Language")}</strong>
-          <LangSwitch />
-        </div>
-        <PushCard purpose={t("แจ้งเมื่ออาหารเสร็จ ร้านตอบแชท หรือมีออเดอร์ใหม่ (ร้านค้า)")} />
-        <div className="line-card list-card">
-          <Link href="/privacy" className="list-row" style={{ color: "var(--ink)" }}>
-            <span>{t("นโยบายความเป็นส่วนตัว")}</span>
-            <Icon name="chevron" size={18} />
-          </Link>
-          <Link href="/terms" className="list-row" style={{ color: "var(--ink)" }}>
-            <span>{t("ข้อตกลงการใช้งาน")}</span>
-            <Icon name="chevron" size={18} />
-          </Link>
-        </div>
-        {!me.user.is_demo && (
-          <div className="line-card list-card">
-            <Link href="/account/delete" className="list-row" style={{ color: "var(--bad)" }}>
-              <span>{t("ลบบัญชี")}</span>
-              <Icon name="chevron" size={18} />
-            </Link>
-          </div>
-        )}
-        <button className="btn logout-btn" onClick={askLogout}>
-          {me.user.is_demo ? t("ออกจากโหมดทดลอง") : t("ออกจากระบบ")}
-        </button>
-        <details className="small muted">
+        </p>
+        <details className="small muted acct-credits">
           <summary style={{ cursor: "pointer" }}>{t("เครดิตรูปภาพร้านตัวอย่าง")}</summary>
           <p style={{ margin: "8px 0 0" }}>
             {t("รูปถ่ายอาหารของร้านตัวอย่างมาจาก Wikimedia Commons (ครอปและย่อขนาด): Takeaway (CC BY-SA 3.0) และ Vyacheslav Argenberg (CC BY 4.0) ·")}{" "}

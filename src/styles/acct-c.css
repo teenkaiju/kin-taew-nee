@@ -1,1 +1,454 @@
-/* acct-c */
+/* acct-c: หน้าบัญชีย่อย ที่อยู่ที่บันทึกไว้ (/account/addresses) · โค้ดส่วนลดของฉัน (/account/codes) · รีวิวของฉัน (/account/reviews)
+ * ตามแคนวาส AcctAddresses / AcctCodes / AcctReviews: พื้นเทา การ์ดขาวมุม 14 ไม่มีเส้นขอบ หัวหน้ามีปุ่มกลับ "บัญชี" ชื่อกลาง
+ */
+.cust .phone.ac3 {
+  background: #f2f2f3;
+}
+.ac3 .phone-body {
+  padding: 4px 16px 20px;
+  gap: 12px;
+}
+
+/* หัวหน้า: ‹ บัญชี | ชื่อหน้า | (ว่าง) */
+.ac3-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 96px 1fr 96px;
+  align-items: center;
+  height: 48px;
+  padding: 0 12px;
+  background: #f2f2f3;
+}
+.ac3-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  font-size: 16px;
+  color: var(--ink);
+  justify-self: start;
+}
+.ac3-head h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* การ์ดขาว ข้อความรอง หัวข้อกลุ่ม หมายเหตุท้ายหน้า */
+.ac3-card {
+  background: #fff;
+  border-radius: 14px;
+  padding: 0 14px;
+  overflow: hidden;
+}
+.ac3-sub {
+  font-size: 13px;
+  color: #6b6b6b;
+}
+.ac3-label {
+  font-size: 13px;
+  font-weight: 400;
+  color: #6b6b6b;
+  padding: 0 14px;
+  margin: 4px 0 -6px;
+}
+.ac3-foot {
+  font-size: 12px;
+  color: #6b6b6b;
+  padding: 0 14px;
+  margin: -4px 0 0;
+  line-height: 1.55;
+}
+.ac3-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #f4f4f5;
+  color: var(--ink);
+  white-space: nowrap;
+  flex: none;
+}
+.ac3-pill.brand {
+  background: #fff1ea;
+  color: var(--brand);
+}
+.ac3-icon-btn {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.ac3-wide-btn {
+  width: 100%;
+  height: 48px;
+  border-radius: 24px;
+  border: 1px solid #d4d4d8;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.ac3-wide-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ac3-empty {
+  background: #fff;
+  border-radius: 14px;
+  padding: 24px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* ---------- ที่อยู่ ---------- */
+.ac3-addr-map {
+  margin: 0 -14px;
+}
+.ac3-addr-map .map-box {
+  border: 0;
+  border-radius: 0;
+}
+.ac3-addr-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+}
+.ac3-addr-row > svg {
+  margin-top: 2px;
+}
+.ac3-addr-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ac3-addr-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ac3-addr-title strong {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- แผ่นล่าง (เพิ่ม/แก้ที่อยู่ เขียน/แก้รีวิว ยืนยันลบ) ---------- */
+.ac3-sheet.sheet.bottom-sheet {
+  gap: 14px;
+}
+.ac3-sheet h2 {
+  margin: 4px 0 0;
+  font-size: 20px;
+}
+.ac3-sheet .field > span {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.ac3-sheet .ac3-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+.ac3-sheet .btn.block {
+  border-radius: 24px;
+}
+.ac3-danger-link {
+  align-self: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--bad);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+/* ---------- โค้ดส่วนลด ---------- */
+.ac3-code-form {
+  display: flex;
+  gap: 8px;
+}
+.ac3-code-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink);
+  text-transform: uppercase;
+}
+.ac3-code-input[aria-invalid="true"] {
+  border-color: #fca5a5;
+}
+.ac3-dark-btn {
+  height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--ink);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ac3-dark-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ac3-err {
+  font-size: 13px;
+  color: var(--bad);
+  padding: 0 4px;
+  margin-top: -4px;
+}
+.ac3-seg {
+  display: flex;
+  padding: 2px;
+  border-radius: 10px;
+  background: #e4e4e7;
+}
+.ac3-seg button {
+  flex: 1;
+  min-height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ac3-seg button[aria-pressed="true"] {
+  background: #fff;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+.ac3-ticket {
+  display: flex;
+  background: #fff;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.ac3-ticket.off .ac3-ticket-amt strong,
+.ac3-ticket.off .ac3-ticket-title strong {
+  color: #6b6b6b;
+}
+.ac3-ticket-amt {
+  width: 92px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 4px;
+  border-right: 2px dashed #e7e7e7;
+  text-align: center;
+}
+.ac3-ticket-amt strong {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.ac3-ticket-amt span {
+  font-size: 11px;
+  color: #6b6b6b;
+}
+.ac3-ticket-body {
+  flex: 1;
+  min-width: 0;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ac3-ticket-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ac3-ticket-title strong {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.ac3-ticket-cond {
+  font-size: 12px;
+  color: #6b6b6b;
+}
+.ac3-code-copy {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 8px;
+  margin-left: -8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+}
+.ac3-ticket-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+}
+.ac3-ticket-foot .ac3-sub {
+  font-size: 12px;
+}
+.ac3-ticket-acts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.ac3-ticket-acts .ac3-icon-btn {
+  width: 36px;
+  height: 36px;
+  color: #6b6b6b;
+}
+.ac3-go {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 16px;
+  border: 1px solid #d4d4d8;
+  background: #fff;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---------- รีวิว ---------- */
+.ac3-rv-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0 4px;
+}
+.ac3-rv-head.written {
+  padding: 12px 0 0;
+}
+.ac3-rv-thumb {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--brand-tint);
+  color: var(--brand-dark);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ac3-rv-head.written .ac3-rv-thumb {
+  width: 36px;
+  height: 36px;
+}
+.ac3-rv-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ac3-rv-text > strong {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ac3-rv-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #6b6b6b;
+}
+.ac3-quick-stars {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 6px;
+}
+.ac3-quick-stars button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #a3a3a3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.ac3-quick-stars button:hover {
+  color: var(--brand);
+}
+.ac3-rv-body {
+  font-size: 14px;
+  padding: 6px 0 8px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.ac3-rv-reply {
+  font-size: 13px;
+  background: #f4f4f5;
+  border-radius: 10px;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.ac3-rv-reply b {
+  font-weight: 600;
+}
+.ac3-rv-end {
+  height: 8px;
+}
+.ac3-sheet .star-pick {
+  justify-content: center;
+}
