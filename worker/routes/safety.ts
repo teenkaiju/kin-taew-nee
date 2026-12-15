@@ -9,6 +9,7 @@ import { newId, now, requireAdmin, requireUser } from "../services/auth.ts";
 import { loadOrderFor } from "../services/orders.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { blockedShopIds } from "../services/blocks.ts";
+import { imageUrl } from "../services/shops.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
 
 export const safety = new Hono<AppEnv>();
@@ -18,7 +19,16 @@ const EXCERPT_MAX = 20;
 type Excerpt = { id: string; sender: string; body: string; created_at: number };
 
 // ---------- บล็อกร้าน ----------
-safety.get("/blocks", requireUser, async (c) => c.json({ shop_ids: await blockedShopIds(c.env, c.var.user!.id) }));
+safety.get("/blocks", requireUser, async (c) => {
+  const shopIds = await blockedShopIds(c.env, c.var.user!.id);
+  // ชื่อ + รูปร้านสำหรับหน้า "ร้านที่บล็อกไว้" (เรียงตามเวลาที่บล็อก ล่าสุดก่อน เหมือน shop_ids)
+  const { results } = await c.env.DB.prepare(
+    "SELECT s.id, s.name, s.image_key FROM shop_blocks b JOIN shops s ON s.id = b.shop_id WHERE b.user_id = ? ORDER BY b.created_at DESC LIMIT 500"
+  )
+    .bind(c.var.user!.id)
+    .all<{ id: string; name: string; image_key: string | null }>();
+  return c.json({ shop_ids: shopIds, shops: results.map(({ image_key, ...s }) => ({ ...s, image_url: imageUrl(image_key) })) });
+});
 
 safety.post("/shops/:id/block", requireUser, rateLimit("block", 30, 600), async (c) => {
   const shop = await c.env.DB.prepare("SELECT id FROM shops WHERE id = ?").bind(c.req.param("id")).first<{ id: string }>();

@@ -20,6 +20,9 @@ import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { hasReceipt } from "@/features/customer/pages/ReceiptPage.tsx";
 import { orderOnce, setPaying } from "@/lib/resume.ts";
 import { isIos, saveImageFile, useSavableImage } from "@/lib/save-image.ts";
+import { useSession } from "@/app/session.tsx";
+import { PROBLEM_WINDOW_DAYS } from "@shared/problems.ts";
+import type { Problem } from "@/features/customer/pages/ProblemPage.tsx";
 
 /** สลิปค้างตรวจนานเท่านี้ (นาที) แสดงทางเลือกให้ลูกค้า */
 const SLIP_SLOW_MIN = 15;
@@ -37,6 +40,11 @@ type OrderData = {
     total: number;
     discount: number;
     discount_code: string | null;
+    /** ส่วนลดจากโค้ดของแอป (รหัสชวนเพื่อน/โค้ดรางวัล) · ร้านได้เต็มราคา */
+    platform_discount?: number;
+    /** ข้อมูลการกินที่ลูกค้าเลือกส่งให้ร้านในออเดอร์นี้ */
+    diet_note?: string | null;
+    customer_id?: string;
     promo_discount?: number;
     promo_text?: string | null;
     pay_method: "promptpay" | "payshop";
@@ -90,8 +98,17 @@ const STEP_LABEL: Record<string, string> = translated({
   completed: "ได้รับอาหารแล้ว",
 });
 
+/** สถานะเรื่องที่แจ้ง (บรรทัดเดียวกับหน้าแจ้งปัญหา) */
+function problemLine(p: Problem): string {
+  if (p.status === "escalated") return t("ร้านยังไม่ตอบเกิน 24 ชม. ทีมงานกินแถวนี้กำลังช่วยดู");
+  if (p.status === "following") return t("ทีมงานกินแถวนี้กำลังช่วยตามเรื่องกับร้าน");
+  return p.shop_replied_at ? t("ร้านตอบแล้ว คุยต่อในแชทของออเดอร์") : t("ส่งเรื่องให้ร้านแล้ว รอร้านตอบในแชท");
+}
+
 export default function OrderPage({ orderId }: { orderId: string }) {
+  const { me } = useSession();
   const [data, setData] = useState<OrderData | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
 
@@ -111,6 +128,18 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   useEffect(() => {
     load();
   }, [load]);
+  // เรื่องที่แจ้งไว้ (ถ้ามี) · โหลดใหม่เมื่อสถานะออเดอร์เปลี่ยน
+  const statusNow = data?.order.status;
+  useEffect(() => {
+    if (!statusNow || statusNow === "pending_payment") return;
+    let alive = true;
+    api<{ problem: Problem | null }>(`/orders/${orderId}/problem`)
+      .then((r) => alive && setProblem(r.problem))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [orderId, statusNow]);
   // ยังรอจ่าย = จำหน้านี้ไว้ สลับไปแอปธนาคารแล้วกลับมา (แม้เครื่องปิดเว็บทิ้ง) ยังอยู่หน้านี้แนบสลิปได้
   const payingNow = !!data && (data.order.status === "pending_payment" || data.order.status === "awaiting_slip");
   useEffect(() => {
@@ -149,6 +178,11 @@ export default function OrderPage({ orderId }: { orderId: string }) {
     );
   if (!data) return <Loading />;
   const { order, items, shop } = data;
+  // แจ้งปัญหา: เฉพาะออเดอร์ของตัวเองที่จ่ายแล้ว ภายใน 7 วันหลังสั่ง (เซิร์ฟเวอร์ตรวจซ้ำ)
+  const canReport =
+    (!order.customer_id || order.customer_id === me?.user?.id) &&
+    !["pending_payment", "awaiting_slip"].includes(order.status) &&
+    nowSec - order.created_at <= PROBLEM_WINDOW_DAYS * 86400;
   const paying = order.status === "pending_payment" || order.status === "awaiting_slip";
   const left = Math.max(0, order.qr_expires_at - nowSec);
   const qrLive = order.status === "pending_payment" && left > 0;
@@ -199,7 +233,11 @@ export default function OrderPage({ orderId }: { orderId: string }) {
         )}
         {order.discount > 0 && (
           <div className="row between small" style={{ color: "var(--ok)" }}>
-            <span>{t("ส่วนลดโค้ด {0}", { 0: order.discount_code ?? "" })}</span>
+            <span>
+              {order.platform_discount
+                ? `${t("ส่วนลดจากแอป")}${order.discount_code ? ` · ${order.discount_code}` : ""}`
+                : t("ส่วนลดโค้ด {0}", { 0: order.discount_code ?? "" })}
+            </span>
             <span>−{baht(order.discount)}</span>
           </div>
         )}
@@ -207,6 +245,11 @@ export default function OrderPage({ orderId }: { orderId: string }) {
           <span>{t("รวม")}</span>
           <span>{baht(order.total)}</span>
         </div>
+        {order.diet_note && (
+          <div className="small muted">
+            {t("ข้อมูลการกิน:")} {order.diet_note}
+          </div>
+        )}
         {hasReceipt(order) && (
           <Link href={`/o/${order.id}/receipt`} className="small" style={{ alignSelf: "flex-end" }}>
             {t("ดูใบเสร็จ")}
@@ -237,6 +280,22 @@ export default function OrderPage({ orderId }: { orderId: string }) {
             {data.chat_unread > 0 && <span className="unread">{data.chat_unread}</span>}
           </button>
         </div>
+      )}
+      {problem && problem.status !== "closed" ? (
+        <Link href={`/o/${order.id}/problem`} className="line-card acd-problem-line" style={{ color: "var(--ink)" }}>
+          <span className="stack spacer" style={{ gap: 0, minWidth: 0 }}>
+            <strong className="small">{t("แจ้งปัญหา: {0}", { 0: t(problem.category_text) })}</strong>
+            <span className="small muted">{problemLine(problem)}</span>
+          </span>
+          <Icon name="chevron" size={16} />
+        </Link>
+      ) : (
+        canReport && (
+          <Link href={`/o/${order.id}/problem`} className="acd-problem-link">
+            <Icon name="flag" size={16} />
+            {problem ? t("เรื่องที่แจ้งไว้ปิดแล้ว · แจ้งปัญหาออเดอร์นี้") : t("แจ้งปัญหาออเดอร์นี้")}
+          </Link>
+        )
       )}
     </>
   );
