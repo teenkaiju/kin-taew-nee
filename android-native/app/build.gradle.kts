@@ -12,6 +12,11 @@ if (hasFirebase) apply(plugin = "com.google.gms.google-services")
 // Client ID แบบ Web ของ Google (ไม่ใช่ความลับ) · ว่าง = แอปถามจาก GET /auth/config ของเซิร์ฟเวอร์
 val googleWebClientId = (project.findProperty("ktn.googleWebClientId") as String?) ?: ""
 
+// กุญแจเซ็นแอปที่คงที่ (= กุญแจอัปโหลด Play Store) อ่านจากตัวแปรสภาพแวดล้อม/GitHub Secrets เท่านั้น ห้ามใส่ไฟล์กุญแจใน repo
+// ล็อกอิน Google ในแอปผูกกับ SHA-1 ของกุญแจที่เซ็น · ไม่มีกุญแจนี้ เครื่อง CI จะสร้างกุญแจ debug ใหม่ทุกครั้ง → SHA-1 เปลี่ยน → ล็อกอิน Google ไม่ผ่าน
+val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH") ?: ""
+val hasUploadKey = keystorePath.isNotEmpty() && file(keystorePath).exists()
+
 android {
     namespace = "com.kintaewnee.customer"
     compileSdk = 35
@@ -26,12 +31,26 @@ android {
         buildConfigField("boolean", "FIREBASE", hasFirebase.toString())
     }
 
+    signingConfigs {
+        if (hasUploadKey) {
+            create("upload") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (hasUploadKey) signingConfig = signingConfigs.getByName("upload")
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // ยังไม่มีกุญแจเซ็นของจริง: ใช้กุญแจ debug ไปก่อน (ลงเครื่องตัวเอง/แจกเพื่อนได้ · ขึ้น Play Store ต้องตั้งกุญแจจริง)
-            signingConfig = signingConfigs.getByName("debug")
+            // มีกุญแจอัปโหลด = เซ็นด้วยกุญแจนั้น (ส่ง Play ได้) · ไม่มี = กุญแจ debug (ลงเครื่องตัวเองได้ ส่ง Play ไม่ได้)
+            signingConfig = signingConfigs.getByName(if (hasUploadKey) "upload" else "debug")
         }
     }
     compileOptions {
