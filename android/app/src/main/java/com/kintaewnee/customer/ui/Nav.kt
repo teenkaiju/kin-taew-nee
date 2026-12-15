@@ -11,6 +11,7 @@ object Routes {
     const val SUPPORT = "support"
     const val BLOCKED = "blocked"
     const val PROFILE = "profile"
+    const val SPIN = "spin"
     fun shop(id: String) = "shop/$id"
     fun checkout(id: String) = "checkout/$id"
     fun order(id: String) = "order/$id"

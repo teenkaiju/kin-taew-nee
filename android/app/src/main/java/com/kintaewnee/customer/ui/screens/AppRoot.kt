@@ -129,6 +129,7 @@ fun AppRoot(activity: MainActivity) {
                 composable(Routes.SUPPORT) { SupportScreen() }
                 composable(Routes.BLOCKED) { BlockedShopsScreen() }
                 composable(Routes.PROFILE) { ProfileEditScreen(required = false) }
+                composable(Routes.SPIN) { SpinScreen(pushed = true) }
             }
 
             when {
