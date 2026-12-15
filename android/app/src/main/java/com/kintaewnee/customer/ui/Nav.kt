@@ -28,6 +28,7 @@ fun routeForUrl(url: String): String? {
     return when {
         parts.size >= 3 && parts[0] == "orders" && parts[2] == "chat" -> Routes.chat(parts[1])
         parts.size >= 2 && parts[0] == "orders" -> Routes.order(parts[1])
+        parts.size >= 2 && parts[0] == "o" -> Routes.order(parts[1])
         parts.size >= 2 && parts[0] == "shops" -> Routes.shop(parts[1])
         parts.isNotEmpty() && parts[0] == "notifications" -> Routes.NOTIFICATIONS
         else -> null
