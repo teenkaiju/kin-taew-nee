@@ -101,12 +101,14 @@ function ProblemList() {
                   </td>
                   <td>
                     {p.shop_name}
-                    {p.shop_flagged && <span className="adm-tag bad" style={{ marginLeft: 6 }}>{t("ธง")}</span>}
+                    {p.shop_flagged && (
+                      <span className="adm-tag bad" style={{ marginLeft: 6 }}>
+                        {t("ธง")}
+                      </span>
+                    )}
                   </td>
                   <td>{p.category_text}</td>
-                  <td className="nw">
-                    {tab === "closed" && p.closed_at ? whenTH(p.closed_at) : t("{n} ชม.", { n: Math.floor((now - p.created_at) / 3600) })}
-                  </td>
+                  <td className="nw">{tab === "closed" && p.closed_at ? whenTH(p.closed_at) : t("{n} ชม.", { n: Math.floor((now - p.created_at) / 3600) })}</td>
                   <td>
                     <span className={`adm-tag ${TONE[p.status]}`}>{STATUS[p.status]}</span>
                   </td>
@@ -229,7 +231,11 @@ function ProblemDetail({ id }: { id: string }) {
             <div className="v">
               {p.shop_name}
               <span className="small muted"> · {t("ไม่ตอบ {n} ครั้งใน 30 วัน", { n: d.stats?.shop_silent_30d ?? 0 })}</span>
-              {p.shop_flagged && <span className="adm-tag bad" style={{ marginLeft: 6 }}>{t("ธง")}</span>}
+              {p.shop_flagged && (
+                <span className="adm-tag bad" style={{ marginLeft: 6 }}>
+                  {t("ธง")}
+                </span>
+              )}
             </div>
           </div>
           <div>

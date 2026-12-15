@@ -16,6 +16,10 @@ export type ShopOrder = {
   discount?: number;
   discount_code?: string | null;
   promo_discount?: number;
+  /** ส่วนลดจากโค้ดของแอป (ชวนเพื่อน/โค้ดแอดมิน) ที่แอปโอนคืนให้ร้าน */
+  platform_discount?: number;
+  /** ข้อมูลการกินที่ลูกค้าเลือกส่งมากับออเดอร์นี้ */
+  diet_note?: string | null;
   promo_text?: string | null;
   cancel_reason?: string | null;
   pay_method?: "promptpay" | "payshop";
@@ -232,6 +236,11 @@ export function OrderCard({
           {t("ลูกค้ายกเลิก:")} {t(o.cancel_reason)}
         </p>
       )}
+      {o.diet_note && (
+        <p className="sv2-oc-note">
+          {t("ข้อมูลการกิน:")} {o.diet_note}
+        </p>
+      )}
       {o.delivery_note && (
         <p className="sv2-oc-note">
           {t("โน้ตจากลูกค้า:")} {o.delivery_note}
@@ -267,6 +276,7 @@ export function OrderCard({
           {o.promo_discount ? t("โปร {0} −{1}", { 0: o.promo_text ?? "", 1: baht(o.promo_discount) }) : ""}
           {o.promo_discount && o.discount ? " · " : ""}
           {o.discount ? t("โค้ด {0} −{1}", { 0: o.discount_code ?? "", 1: baht(o.discount) }) : ""}
+          {o.platform_discount ? ` · ${t("แอปออกส่วนลด โอนคืนร้านรอบ 11:00")}` : ""}
         </span>
       )}
       {chatOpen && <ChatPanel orderId={o.id} peerName={o.customer_name} onSeen={onSeen} />}
