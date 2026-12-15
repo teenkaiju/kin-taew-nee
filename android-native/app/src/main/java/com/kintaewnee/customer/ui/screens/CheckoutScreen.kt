@@ -149,7 +149,8 @@ fun CheckoutScreen(shopId: String) {
                 method = if (m.pickup) "pickup" else if (m.delivery) "delivery" else if (m.dinein) "dinein" else ""
             }
             codes = runCatching { Api.get<CodesResponse>("/shops/$shopId/codes").codes }.getOrDefault(emptyList())
-            if (me?.user != null) diet = runCatching { loadDiet().first }.getOrNull()?.takeIf { !it.isEmpty }
+            // ส่งให้ร้านได้เฉพาะข้อมูลที่เก็บบนเซิร์ฟเวอร์ (เซิร์ฟเวอร์เขียนข้อความให้ร้านเองจาก sendDiet)
+            if (me?.user != null) diet = runCatching { loadDiet() }.getOrNull()?.takeIf { it.second }?.first?.takeIf { !it.isEmpty }
         } catch (e: Exception) { error = e.message }
     }
     LaunchedEffect(method) {
@@ -180,7 +181,7 @@ fun CheckoutScreen(shopId: String) {
                     "tableLabel" to if (method == "dinein") table else null,
                     "tableSession" to if (method == "dinein") tableSession(ctx, shopId, table) else null,
                     "pickupAt" to if (slotsOn && whenSlot) slotAt else null,
-                    "dietNote" to if (sendDiet) diet?.text() else null,
+                    "sendDiet" to if (sendDiet && diet != null) true else null,
                     // เข้าร้านจากการ์ดโฆษณาภายใน 2 ชม. → ร้านจ่ายค่าโฆษณาเมื่อออเดอร์สำเร็จ
                     "fromAd" to if (Ads.cameFromAd(shopId)) true else null,
                 )))

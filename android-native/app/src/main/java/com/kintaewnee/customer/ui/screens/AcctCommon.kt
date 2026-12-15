@@ -118,9 +118,31 @@ internal fun StatBox(value: String, label: String, modifier: Modifier = Modifier
 /** ป้ายข้อความเล็ก ใช้บอกว่าหลังบ้านยังไม่เปิดเรื่องนี้ */
 internal const val NOT_READY = "ยังเปิดใช้ไม่ได้ในตอนนี้ ลองใหม่ภายหลัง"
 
+/** เดือนนี้และย้อนหลัง n-1 เดือน ("2026-12", "2026-11", …) ตามเวลาไทย */
+internal fun recentMonths(n: Int = 6): List<String> {
+    val cal = Calendar.getInstance(BKK)
+    val f = SimpleDateFormat("yyyy-MM", Locale.US).apply { timeZone = BKK }
+    return List(n) { i ->
+        if (i > 0) cal.add(Calendar.MONTH, -1)
+        f.format(cal.time)
+    }
+}
+
+/** ป้ายสัปดาห์ของเดือน: "1–7", "8–14", … ตัวสุดท้ายจบที่วันสุดท้ายของเดือน */
+internal fun weekLabels(month: String, count: Int? = null): List<String> {
+    val last = runCatching {
+        Calendar.getInstance(BKK).apply { time = SimpleDateFormat("yyyy-MM", Locale.US).apply { timeZone = BKK }.parse(month)!! }
+            .getActualMaximum(Calendar.DAY_OF_MONTH)
+    }.getOrDefault(31)
+    return List(count ?: ((last + 6) / 7)) { i -> val a = i * 7 + 1; val b = minOf(a + 6, last); if (a == b) "$a" else "$a–$b" }
+}
+
+/** "12:00–13:00" จากชั่วโมง 12 */
+internal fun hourRange(h: Int) = "%02d:00–%02d:00".format(h, (h + 1) % 24)
+
 /**
- * สรุปการกินรายเดือน: ใช้ GET /account/summary ถ้าเซิร์ฟเวอร์มีแล้ว
- * ถ้ายังไม่มี คิดในเครื่องจาก /orders/history (นับเฉพาะออเดอร์ที่จ่ายแล้ว ไม่มีเมนูที่สั่งบ่อย)
+ * สรุปการกินรายเดือน: GET /account/summary
+ * ถ้าเซิร์ฟเวอร์ยังไม่มี คิดในเครื่องจาก /orders/history (นับเฉพาะออเดอร์ที่จ่ายแล้ว ไม่มีเมนูที่สั่งบ่อย)
  */
 internal suspend fun loadSummary(month: String?): EatSummary {
     try {
@@ -132,30 +154,22 @@ internal suspend fun loadSummary(month: String?): EatSummary {
     val rows = h.orders.filter { it.status != "cancelled" && it.status != "rejected" && it.refundStatus != "done" }
     val spent = rows.sumOf { it.total }
     val cal = Calendar.getInstance(BKK)
-    val weekSums = IntArray(4)
+    val weekSums = IntArray(5)
     val hours = IntArray(24)
     for (r in rows) {
         cal.timeInMillis = r.createdAt * 1000
-        val d = cal.get(Calendar.DAY_OF_MONTH)
-        weekSums[((d - 1) / 7).coerceAtMost(3)] += r.total
+        weekSums[((cal.get(Calendar.DAY_OF_MONTH) - 1) / 7).coerceAtMost(4)] += r.total
         hours[cal.get(Calendar.HOUR_OF_DAY)]++
     }
-    val lastDay = runCatching {
-        Calendar.getInstance(BKK).apply { time = SimpleDateFormat("yyyy-MM", Locale.US).apply { timeZone = BKK }.parse(h.month)!! }
-            .getActualMaximum(Calendar.DAY_OF_MONTH)
-    }.getOrDefault(31)
-    val labels = listOf("1–7", "8–14", "15–21", "22–$lastDay")
-    val topHour = hours.indices.maxByOrNull { hours[it] }?.takeIf { hours[it] > 0 }
     return EatSummary(
         month = h.month,
-        months = h.months,
         orders = rows.size,
         spent = spent,
-        avgPerOrder = if (rows.isEmpty()) 0 else spent / rows.size,
-        weeks = labels.mapIndexed { i, l -> EatSummary.Week(l, weekSums[i]) },
-        topShops = rows.groupBy { it.shopName }.map { (name, list) -> EatSummary.TopShop("", name, list.size) }
-            .sortedByDescending { it.count }.take(3),
+        avg = if (rows.isEmpty()) 0 else spent / rows.size,
+        weekly = weekSums.take(weekLabels(h.month).size),
+        topShops = rows.groupBy { it.shopName }.map { (name, list) -> EatSummary.TopShop("", name, list.size, list.sumOf { it.total }) }
+            .sortedByDescending { it.orders }.take(3),
         topMenu = null,
-        usualHours = topHour?.let { "%02d:00–%02d:00".format(it, (it + 1) % 24) },
+        usualHour = hours.indices.maxByOrNull { hours[it] }?.takeIf { hours[it] > 0 },
     )
 }

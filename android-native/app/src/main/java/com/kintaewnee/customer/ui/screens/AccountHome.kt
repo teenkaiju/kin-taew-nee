@@ -69,6 +69,8 @@ import com.kintaewnee.customer.api.Invite
 import com.kintaewnee.customer.api.MyCodes
 import com.kintaewnee.customer.api.MyReviews
 import com.kintaewnee.customer.api.NotifyPrefs
+import com.kintaewnee.customer.api.NotifyPrefsResponse
+import com.kintaewnee.customer.api.FavoritesResponse
 import com.kintaewnee.customer.api.OrderDetail
 import com.kintaewnee.customer.api.OrderRow
 import com.kintaewnee.customer.api.OrdersResponse
@@ -108,18 +110,20 @@ private data class AcctExtras(
     val reviewsPending: Int? = null,
     val diet: Diet? = null,
     val invite: Invite? = null,
+    val favorites: Int? = null,
 )
 
 private suspend fun loadExtras(): AcctExtras = coroutineScope {
     val summary = async { runCatching { loadSummary(null) }.getOrNull() }
     val orders = async { runCatching { Api.get<OrdersResponse>("/orders").orders }.getOrDefault(emptyList()) }
     val addresses = async { runCatching { Api.get<AddressesResponse>("/account/addresses").addresses.size }.getOrNull() }
-    val codes = async { runCatching { Api.get<MyCodes>("/account/codes").available.size }.getOrNull() }
+    val codes = async { runCatching { Api.get<MyCodes>("/account/codes").codes.count { it.state == "available" } }.getOrNull() }
     val reviews = async { runCatching { Api.get<MyReviews>("/account/reviews").pending.size }.getOrNull() }
-    val diet = async { runCatching { Api.get<Diet>("/account/diet") }.getOrNull() }
+    val diet = async { runCatching { loadDiet().first }.getOrNull() }
+    val favorites = async { runCatching { Api.get<FavoritesResponse>("/account/favorites").let { it.shops.size + it.menus.size } }.getOrNull() }
     val invite = async { runCatching { Api.get<Invite>("/account/invite") }.getOrNull() }
     val done = orders.await().filter { it.status == "completed" }
-    AcctExtras(summary.await(), done.take(3), done.size, addresses.await(), codes.await(), reviews.await(), diet.await(), invite.await())
+    AcctExtras(summary.await(), done.take(3), done.size, addresses.await(), codes.await(), reviews.await(), diet.await(), invite.await(), favorites.await())
 }
 
 /** แท็บบัญชี (ดีไซน์ "บัญชี · ใหม่"): โปรไฟล์ · สรุปการกิน · ประวัติล่าสุด · ของฉัน · การจ่ายเงิน · ช่วยเหลือ */
@@ -199,7 +203,7 @@ fun AccountScreen() {
             }
 
             ListSection("ของฉัน") {
-                NavRow(Icons.Outlined.FavoriteBorder, "ร้านและเมนูโปรด", favIds.size.takeIf { it > 0 }?.toString()) { nav.navigate(Routes.ACCT_FAVORITES) }
+                NavRow(Icons.Outlined.FavoriteBorder, "ร้านและเมนูโปรด", (extras.favorites ?: favIds.size).takeIf { it > 0 }?.toString()) { nav.navigate(Routes.ACCT_FAVORITES) }
                 NavRow(Icons.Outlined.Place, "ที่อยู่ที่บันทึกไว้", extras.addresses?.takeIf { it > 0 }?.toString()) { nav.navigate(Routes.ACCT_ADDRESSES) }
                 NavRow(Icons.Outlined.LocalOffer, "โค้ดส่วนลดของฉัน", extras.codes?.takeIf { it > 0 }?.let { "$it ใช้ได้" }) { nav.navigate(Routes.ACCT_CODES) }
                 NavRow(Icons.Outlined.StarBorder, "รีวิวของฉัน", extras.reviewsPending?.takeIf { it > 0 }?.let { "รอให้คะแนน $it" }) { nav.navigate(Routes.ACCT_REVIEWS) }
@@ -295,7 +299,7 @@ private fun InviteCard(inv: Invite, onClick: () -> Unit) {
         }
         Column(Modifier.weight(1f)) {
             Text("ชวนเพื่อนมาสั่ง ได้ส่วนลดทั้งคู่", style = KType.headline, color = Color.White)
-            Text("โค้ดของคุณ ${inv.code} · ชวนแล้ว ${inv.invited} คน", style = KType.footnote, color = Color.White.copy(alpha = 0.9f))
+            Text("โค้ดของคุณ ${inv.code} · ชวนแล้ว ${inv.invitedCount} คน", style = KType.footnote, color = Color.White.copy(alpha = 0.9f))
         }
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Color.White)
     }
@@ -311,7 +315,7 @@ fun AcctMoreScreen() {
     var prefs by remember { mutableStateOf<NotifyPrefs?>(null) }
     var blocked by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(Unit) {
-        prefs = runCatching { Api.get<NotifyPrefs>("/account/notify-prefs") }.getOrNull()
+        prefs = runCatching { Api.get<NotifyPrefsResponse>("/account/notify-prefs").prefs }.getOrNull()
         blocked = runCatching { Api.get<BlocksResponse>("/blocks").shopIds.size }.getOrNull()
     }
     val themeText = when (theme) { "light" -> "สว่าง"; "dark" -> "มืด"; else -> "ตามเครื่อง" }

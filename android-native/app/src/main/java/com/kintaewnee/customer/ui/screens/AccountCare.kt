@@ -50,14 +50,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.imageLoader
 import com.kintaewnee.customer.AppState
+import com.kintaewnee.customer.Config
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.Diet
+import com.kintaewnee.customer.api.DietResponse
+import com.kintaewnee.customer.api.NotifyPrefsResponse
 import com.kintaewnee.customer.api.Invite
 import com.kintaewnee.customer.api.NotifyPrefs
 import com.kintaewnee.customer.api.OrderRow
@@ -74,7 +76,6 @@ import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.Routes
 import com.kintaewnee.customer.ui.baht
-import com.kintaewnee.customer.ui.components.Card
 import com.kintaewnee.customer.ui.components.Chip
 import com.kintaewnee.customer.ui.components.EmptyState
 import com.kintaewnee.customer.ui.components.ErrorBanner
@@ -87,7 +88,6 @@ import com.kintaewnee.customer.ui.components.ListToggle
 import com.kintaewnee.customer.ui.components.Loading
 import com.kintaewnee.customer.ui.components.NoteBox
 import com.kintaewnee.customer.ui.components.PrimaryButton
-import com.kintaewnee.customer.ui.components.SecondaryButton
 import com.kintaewnee.customer.ui.components.SettingsLinkButton
 import com.kintaewnee.customer.ui.components.Tone
 import com.kintaewnee.customer.ui.components.TopBar
@@ -112,7 +112,7 @@ private fun Page(title: String, content: @Composable () -> Unit) {
 /** โหลดข้อมูลการกิน: เซิร์ฟเวอร์ก่อน ถ้ายังไม่มี endpoint ใช้ที่เก็บในเครื่อง · คืน (ข้อมูล, เก็บที่เซิร์ฟเวอร์ได้ไหม) */
 internal suspend fun loadDiet(): Pair<Diet, Boolean> {
     try {
-        return Api.get<Diet>("/account/diet") to true
+        return Api.get<DietResponse>("/account/diet").diet to true
     } catch (e: Exception) {
         if (!e.notReady) throw e
     }
@@ -165,10 +165,11 @@ fun AcctDietScreen() {
                 }
             }
             ListSection("แบบการกิน") {
-                Diet.styleChoices.forEachIndexed { i, s ->
-                    ListToggle(s, s in d.styles, { on -> change(d.copy(styles = if (on) d.styles + s else d.styles - s)) }, divider = i < Diet.styleChoices.lastIndex)
+                Diet.dietChoices.forEachIndexed { i, s ->
+                    ListToggle(s, s in d.diets, { on -> change(d.copy(diets = if (on) d.diets + s else d.diets - s)) }, divider = i < Diet.dietChoices.lastIndex)
                 }
             }
+            Field(d.note, { change(d.copy(note = it.take(120))) }, "หมายเหตุอื่น ๆ (ไม่ใส่ก็ได้)", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             if (!d.isEmpty) {
                 ListSection("ตัวอย่างตอนสั่ง") {
                     ListRow(divider = false) {
@@ -187,7 +188,7 @@ fun AcctDietScreen() {
                     scope.launch {
                         saving = true
                         try {
-                            if (server) Api.putJson("/account/diet", mapOf("allergies" to d.allergies, "spice" to d.spice, "styles" to d.styles))
+                            if (server) Api.putJson("/account/diet", d.toMap())
                             else AppPrefs.dietJson = Api.json.encodeToString(Diet.serializer(), d)
                             saved = true; error = null
                         } catch (e: Exception) { error = e.message } finally { saving = false }
@@ -223,7 +224,8 @@ fun AcctInviteScreen() {
                 Icon(Icons.Outlined.CardGiftcard, null, tint = Color.White, modifier = Modifier.size(36.dp))
                 Text("ชวนเพื่อนมาสั่ง ได้ส่วนลดทั้งคู่", style = KType.title2, color = Color.White)
                 Text(
-                    "เพื่อนได้ลด ${baht(i.friendDiscount)} ออเดอร์แรก คุณได้โค้ดลด ${baht(i.inviterDiscount)} เมื่อเพื่อนสั่งสำเร็จ",
+                    "เพื่อนได้ลด ${baht(i.friendAmount)} ออเดอร์แรก" + (if (i.minOrder > 0) " (สั่งครบ ${baht(i.minOrder)})" else "") +
+                        " คุณได้โค้ดลด ${baht(i.rewardAmount)} เมื่อเพื่อนรับอาหารแล้ว",
                     style = KType.subheadline, color = Color.White.copy(alpha = 0.92f),
                 )
             }
@@ -234,27 +236,33 @@ fun AcctInviteScreen() {
                 }
             }
             Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                PrimaryButton("แชร์ลิงก์ชวนเพื่อน", {
-                    val text = "มาสั่งข้าวแถวมจพ.กับกินแถวนี้ ใส่โค้ด ${i.code} ลด ${baht(i.friendDiscount)} ออเดอร์แรก" + (i.shareUrl?.let { "\n$it" } ?: "")
+                PrimaryButton("แชร์ให้เพื่อน", {
+                    val text = "มาสั่งข้าวแถวมจพ.กับกินแถวนี้ ใส่โค้ด ${i.code} ลด ${baht(i.friendAmount)} ออเดอร์แรก\n${Config.SITE_ORIGIN}"
                     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "ชวนเพื่อน"))
                 }, orange = true)
             }
             ListSection("ทำยังไง") {
-                listOf("ส่งโค้ดหรือลิงก์ให้เพื่อน", "เพื่อนใส่โค้ดตอนสั่งครั้งแรก", "เพื่อนสั่งสำเร็จ คุณได้โค้ดส่วนลด").forEachIndexed { n, s ->
+                listOf("ส่งโค้ดให้เพื่อน", "เพื่อนใส่โค้ดตอนสั่งครั้งแรก", "เพื่อนรับอาหารแล้ว คุณได้โค้ดส่วนลด").forEachIndexed { n, s ->
                     ListRow(divider = n < 2) {
                         Box(Modifier.size(26.dp).clip(CircleShape).background(c.fill), contentAlignment = Alignment.Center) { Text("${n + 1}", style = KType.footnote.semibold(), color = c.ink) }
                         Text(s, style = KType.body, color = c.ink)
                     }
                 }
             }
-            ListSection {
-                ListRow(divider = false) {
-                    Text("ชวนแล้ว ${i.invited} คน", style = KType.body, color = c.ink, modifier = Modifier.weight(1f))
-                    Text("ได้โค้ด ${i.earned} ใบ", style = KType.subheadline, color = c.muted)
+            ListSection("ชวนแล้ว ${i.invitedCount} คน · สำเร็จ ${i.completed} คน") {
+                if (i.invited.isEmpty()) ListRow(divider = false) { Text("ยังไม่มีเพื่อนใช้โค้ดของคุณ", style = KType.subheadline, color = c.muted) }
+                i.invited.forEachIndexed { n, f ->
+                    ListRow(divider = n < i.invited.lastIndex) {
+                        Text(f.name, style = KType.body, color = c.ink, modifier = Modifier.weight(1f))
+                        Text(
+                            if (f.state == "completed") "สำเร็จ ได้รางวัลแล้ว" else "สั่งแล้ว รอรับอาหาร",
+                            style = KType.subheadline, color = if (f.state == "completed") c.ok else c.muted,
+                        )
+                    }
                 }
             }
             Text(
-                "ส่วนลดนี้กินแถวนี้จ่ายเอง ร้านได้เงินเต็มราคา · ใช้ได้กับผู้ใช้ใหม่ครั้งเดียว",
+                "ส่วนลดนี้กินแถวนี้จ่ายเอง ร้านได้เงินเต็มราคา · ใช้ได้กับผู้ใช้ใหม่ครั้งเดียว" + (if (i.rewardDays > 0) " · โค้ดรางวัลใช้ได้ ${i.rewardDays} วัน" else ""),
                 style = KType.footnote, color = c.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
         }
@@ -280,13 +288,14 @@ fun AcctProblemScreen(orderId: String?) {
     var done by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(true) }
     var mine by remember { mutableStateOf<List<Problem>>(emptyList()) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? -> if (uri != null && photos.size < 4) photos.add(uri) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? -> if (uri != null && photos.size < ProblemKinds.MAX_PHOTOS) photos.add(uri) }
 
     suspend fun loadMine() {
         try { mine = Api.get<ProblemsResponse>("/account/problems").problems } catch (e: Exception) { if (e.notReady) ready = false }
     }
     LaunchedEffect(Unit) {
-        orders = runCatching { Api.get<OrdersResponse>("/orders").orders.filter { it.status != "pending_payment" } }.getOrDefault(emptyList())
+        val since = nowSec() - ProblemKinds.WINDOW_DAYS * 86400L
+        orders = runCatching { Api.get<OrdersResponse>("/orders").orders.filter { it.status != "pending_payment" && it.createdAt >= since } }.getOrDefault(emptyList())
         if (picked == null) picked = orders?.firstOrNull()?.id
         loadMine()
     }
@@ -313,7 +322,7 @@ fun AcctProblemScreen(orderId: String?) {
                     }
                 }
             }
-            Field(detail, { detail = it.take(1000) }, if (kind == "other") "เล่าเพิ่มเติม" else "เล่าเพิ่มเติม (ไม่ใส่ก็ได้)", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), singleLine = false, minLines = 3)
+            Field(detail, { detail = it.take(500) }, if (kind == "other") "เล่าเพิ่มเติม" else "เล่าเพิ่มเติม (ไม่ใส่ก็ได้)", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), singleLine = false, minLines = 3)
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 photos.forEach { u ->
                     Box(Modifier.size(64.dp).clip(RoundedCornerShape(10.dp))) {
@@ -323,7 +332,7 @@ fun AcctProblemScreen(orderId: String?) {
                         }
                     }
                 }
-                if (photos.size < 4) {
+                if (photos.size < ProblemKinds.MAX_PHOTOS) {
                     Box(
                         Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)).background(c.fill)
                             .clickable { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
@@ -341,8 +350,9 @@ fun AcctProblemScreen(orderId: String?) {
                     scope.launch {
                         sending = true; error = null
                         try {
-                            val r = Api.post<ProblemCreated>("/orders/$id/problem", mapOf("kind" to k, "detail" to detail.trim()))
-                            r.id?.let { pid -> photos.forEach { u -> Api.uploadPhoto("/problems/$pid/photos", ImageEncoder.chatPhoto(ctx, u)) } }
+                            Api.post<ProblemCreated>("/orders/$id/problem", mapOf("category" to k, "body" to detail.trim()))
+                            // รูปประกอบส่งเข้าแชทของออเดอร์ ร้านเห็นต่อจากการ์ดแจ้งปัญหา
+                            photos.forEach { u -> Api.uploadPhoto("/orders/$id/messages/photo", ImageEncoder.chatPhoto(ctx, u)) }
                             done = true; kind = null; detail = ""; photos.clear(); loadMine()
                         } catch (e: Exception) { error = if (e.notReady) NOT_READY else e.message } finally { sending = false }
                     }
@@ -357,11 +367,11 @@ fun AcctProblemScreen(orderId: String?) {
                     mine.forEachIndexed { i, p ->
                         ListRow(onClick = { nav.navigate(Routes.order(p.orderId)) }, divider = i < mine.lastIndex) {
                             Column(Modifier.weight(1f)) {
-                                Text("${p.shopName} · ${ProblemKinds.label(p.kind)}", style = KType.body, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${p.shopName} · ${p.title}", style = KType.body, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("#${p.code} · ${dayText(p.createdAt)}", style = KType.footnote, color = c.muted)
                             }
                             Text(
-                                when (p.status) { "shop_replied" -> "ร้านตอบแล้ว"; "escalated" -> "ทีมกำลังดู"; "closed" -> "ปิดเรื่องแล้ว"; else -> "รอร้านตอบ" },
+                                p.statusText,
                                 style = KType.footnote.semibold(), color = if (p.status == "closed") c.muted else c.brand,
                             )
                         }
@@ -404,7 +414,7 @@ fun AcctNotifyScreen() {
     var ready by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
-        try { prefs = Api.get<NotifyPrefs>("/account/notify-prefs") } catch (e: Exception) {
+        try { prefs = Api.get<NotifyPrefsResponse>("/account/notify-prefs").prefs } catch (e: Exception) {
             if (e.notReady) { ready = false; prefs = NotifyPrefs() } else error = e.message
         }
     }
@@ -427,12 +437,12 @@ fun AcctNotifyScreen() {
                 }
                 return@Column
             }
-            ListSection("แจ้งเรื่องอะไรบ้าง") {
-                ListToggle("สถานะออเดอร์", p.orderStatus, { save(p.copy(orderStatus = it)) })
+            ListSection("แจ้งเรื่องอะไรบ้าง", footer = "ปิดแล้วยังดูย้อนหลังได้ที่กระดิ่ง · เรื่องเงินคืนและเรื่องที่แจ้งปัญหาไว้แจ้งเสมอ") {
+                ListToggle("สถานะออเดอร์", p.order, { save(p.copy(order = it)) })
                 ListToggle("ข้อความแชท", p.chat, { save(p.copy(chat = it)) })
-                ListToggle("จับฉลากรายวัน", p.spinDaily, { save(p.copy(spinDaily = it)) })
-                ListToggle("ให้คะแนนหลังกิน", p.reviewReminder, { save(p.copy(reviewReminder = it)) })
-                ListToggle("ร้านโปรดเปิดร้าน", p.favoriteOpen, { save(p.copy(favoriteOpen = it)) })
+                ListToggle("จับฉลากรายวัน", p.dailySpin, { save(p.copy(dailySpin = it)) })
+                ListToggle("ให้คะแนนหลังกิน", p.review, { save(p.copy(review = it)) })
+                ListToggle("ร้านโปรดเปิดร้าน", p.favOpen, { save(p.copy(favOpen = it)) })
                 ListToggle("โค้ดส่วนลดและโปรโมชัน", p.promo, { save(p.copy(promo = it)) }, divider = false)
             }
             if (error != null) ErrorBanner(error, Modifier.padding(horizontal = 16.dp))
