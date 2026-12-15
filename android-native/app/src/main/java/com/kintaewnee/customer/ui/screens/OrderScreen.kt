@@ -132,7 +132,7 @@ fun OrderScreen(id: String) {
     LaunchedEffect(id) {
         while (true) {
             load()
-            if (detail?.isTerminal == true) break
+            if (detail?.isSettled == true) break
             delay(6000)
         }
     }
@@ -155,12 +155,13 @@ fun OrderScreen(id: String) {
         }
         val o = d.order
         val paying = o.status == "pending_payment" || o.status == "awaiting_slip"
+        val refund = d.refund != null && !paying
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             ErrorBanner(error)
-            HeaderCard(d)
+            if (refund) RefundBlock(d) { scope.launch { load() } } else HeaderCard(d)
             if (paying) {
                 if (o.payMethod == "payshop") {
                     PayShopBlock(d, busy) {
@@ -176,7 +177,9 @@ fun OrderScreen(id: String) {
                 SecondaryButton("ยกเลิกออเดอร์", onClick = { showCancel = true }, danger = true)
             }
             if (!d.isTerminal && !paying) PushPromptCard("เปิดแจ้งเตือนเพื่อรู้ทันทีเมื่ออาหารพร้อม หรือร้านตอบแชท")
-            if (o.status !in setOf("cancelled", "rejected")) StepsCard(d)
+            if (!paying && !refund && !d.isTerminal) QueueHero(d)
+            if (!refund) SlipNotices(d, onCancel = { showCancel = true })
+            if (o.status !in setOf("cancelled", "rejected") && !refund) StepsCard(d)
             if (o.status in setOf("ready", "delivered", "served")) {
                 PrimaryButton("ได้รับอาหารแล้ว", orange = true, enabled = !busy, onClick = {
                     scope.launch {
@@ -186,8 +189,19 @@ fun OrderScreen(id: String) {
                     }
                 })
             }
-            if (o.status == "completed") ReviewBlock(id)
+            if (o.status == "slip_review" && o.payMethod != "payshop" && !refund) {
+                SecondaryButton("ยกเลิกและขอเงินคืน", onClick = { showCancel = true }, danger = true)
+            }
+            if (o.status == "preparing") Text("ร้านเริ่มทำแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านถ้าต้องการเปลี่ยน", style = KType.footnote, color = c.muted)
             ItemsCard(d)
+            if (o.hasReceipt) {
+                TextButton(onClick = { nav.navigate(Routes.receipt(id)) }) { Text("ดูใบเสร็จ", color = c.brand, style = KType.callout) }
+            }
+            TableRoundsCard(d)
+            DisputeCard(id, d.refund?.status)
+            if (o.status == "completed") ReviewBlock(id)
+            if (d.isTerminal) ReorderBlock(d)
+            ContactRow(d)
             if (o.method != "delivery") NavigateLink(d)
             Spacer(Modifier.height(24.dp))
         }
@@ -242,7 +256,10 @@ private fun PayShopBlock(d: OrderDetail, busy: Boolean, onClaim: () -> Unit) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("จ่ายตรงกับร้าน (เป๋าตัง)", style = KType.headline, color = c.ink)
             Text("ยอดชำระ ${baht(o.total)}", style = KType.title2.semibold(), color = c.ink)
-            qr?.let { Image(it.asImageBitmap(), "QR ของร้าน", Modifier.size(220.dp)) }
+            qr?.let {
+                Image(it.asImageBitmap(), "QR ของร้าน", Modifier.size(220.dp))
+                SaveQrButton(it, "paotang-${o.code}")
+            }
             Text("เปิดแอปเป๋าตังแล้วสแกน QR ของร้าน จ่ายแล้วกดปุ่มด้านล่าง ร้านจะเช็กและเริ่มทำอาหาร", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center)
             if (o.paidClaimedAt != null) NoteBox("แจ้งร้านแล้ว รอร้านเช็กยอด", Tone.Ok)
             PrimaryButton("จ่ายในเป๋าตังแล้ว", onClick = onClaim, enabled = !busy && o.paidClaimedAt == null)
@@ -294,6 +311,7 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
                     val b = qr
                     if (b != null) Image(b.asImageBitmap(), "QR พร้อมเพย์", Modifier.size(230.dp)) else Box(Modifier.size(230.dp)) { Loading() }
                 }
+                qr?.let { SaveQrButton(it, "qr-${o.code}") }
                 d.shop.promptpayName?.let { Text("ชื่อบัญชี: $it", style = KType.callout, color = c.ink) }
                 d.promptpayHint?.let { Text("พร้อมเพย์ $it", style = KType.footnote, color = c.muted) }
                 Text(
@@ -311,6 +329,18 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
             )
         }
     }
+}
+
+/** บันทึกรูป QR ลงคลังรูป (แอปธนาคาร/เป๋าตังสแกนจากรูปได้) */
+@Composable
+private fun SaveQrButton(bmp: Bitmap, name: String) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var note by remember { mutableStateOf<String?>(null) }
+    TextButton(onClick = {
+        scope.launch { note = if (saveToGallery(ctx, bmp, name)) "บันทึกรูป QR แล้ว เปิดแอปธนาคารแล้วสแกนจากรูปได้เลย" else "บันทึกรูป QR ไม่สำเร็จ แคปหน้าจอแทนได้" }
+    }) { Text("บันทึกรูป QR", color = K.colors.brand, style = KType.callout) }
+    note?.let { Text(it, style = KType.footnote, color = K.colors.muted, textAlign = TextAlign.Center) }
 }
 
 /** การ์ดชวนเปิดแจ้งเตือน (ซ่อนเมื่อเปิดแล้ว) */
@@ -350,16 +380,6 @@ private fun StepsCard(d: OrderDetail) {
     }
     Card {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val q = d.queue
-            if (q?.no != null && o.status == "preparing") {
-                val parts = buildList {
-                    add("คิวที่ ${q.no}")
-                    if ((q.ahead ?: 0) > 0) add("รออีก ${q.ahead} คิว")
-                    if ((q.waitMin ?: 0) > 0) add("~${q.waitMin} นาที")
-                }
-                Text(parts.joinToString(" · "), style = KType.headline, color = c.ink)
-                q.calling?.let { Text("ร้านกำลังเรียกคิว $it", style = KType.footnote, color = c.muted) }
-            }
             flow.forEachIndexed { i, s ->
                 val done = i <= current
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

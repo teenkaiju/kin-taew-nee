@@ -127,6 +127,7 @@ fun AppRoot(activity: MainActivity) {
                 composable("checkout/{id}", listOf(navArgument("id") { type = NavType.StringType })) { CheckoutScreen(it.arguments?.getString("id").orEmpty()) }
                 composable("order/{id}", listOf(navArgument("id") { type = NavType.StringType })) { OrderScreen(it.arguments?.getString("id").orEmpty()) }
                 composable("chat/{id}", listOf(navArgument("id") { type = NavType.StringType })) { ChatScreen(it.arguments?.getString("id").orEmpty()) }
+                composable("receipt/{id}", listOf(navArgument("id") { type = NavType.StringType })) { ReceiptScreen(it.arguments?.getString("id").orEmpty()) }
                 composable(Routes.NOTIFICATIONS) { NotificationsScreen() }
                 composable(Routes.LOGIN) { LoginScreen() }
                 composable(Routes.SUPPORT) { SupportScreen() }

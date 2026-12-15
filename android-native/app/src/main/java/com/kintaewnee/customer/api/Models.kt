@@ -196,6 +196,10 @@ data class OrderDetail(
     val extrasTotal: Int? = null,
     val shop: ShopInfo,
     val promptpayHint: String? = null,
+    /** เรื่องคืนเงิน (ร้านปฏิเสธ/ยกเลิกหลังจ่าย) */
+    val refund: Refund? = null,
+    /** กินที่ร้าน: ทุกรอบของโต๊ะนี้ */
+    val rounds: List<Round>? = null,
 ) {
     @Serializable
     data class Order(
@@ -223,9 +227,34 @@ data class OrderDetail(
         val createdAt: Long,
         val paidAt: Long? = null,
         val pickupAt: Long? = null,
+        val tableSession: String? = null,
+        val slipCheck: SlipCheck? = null,
+        val queueNo: Int? = null,
+    ) {
+        /** ใบเสร็จออกได้เมื่อจ่ายแล้ว (ร้านยืนยันเงินเข้า) */
+        val hasReceipt: Boolean get() = paidAt != null && status !in setOf("pending_payment", "awaiting_slip")
+    }
+
+    @Serializable data class SlipCheck(val autoPassed: Boolean? = null, val amountRead: Int? = null, val amountMatch: Boolean? = null)
+
+    @Serializable data class QueueInfo(
+        val no: Int? = null, val ahead: Int? = null, val waitMin: Int? = null, val calling: Int? = null, val slipWaitMin: Int? = null,
     )
 
-    @Serializable data class QueueInfo(val no: Int? = null, val ahead: Int? = null, val waitMin: Int? = null, val calling: Int? = null)
+    @Serializable
+    data class Refund(
+        val id: String,
+        val amount: Int,
+        val reason: String = "",
+        /** awaiting_info · awaiting_transfer · sent · done · disputed */
+        val status: String,
+        val channel: String? = null,
+        val accountHint: String? = null,
+        val hasSlip: Boolean? = null,
+        val deadlineAt: Long? = null,
+    )
+
+    @Serializable data class Round(val id: String, val code: String, val status: String, val total: Int, val createdAt: Long = 0)
 
     @Serializable
     data class Item(
@@ -236,6 +265,7 @@ data class OrderDetail(
         val qty: Int,
         val optionsText: String? = null,
         val note: String? = null,
+        val choices: List<String>? = null,
     )
 
     @Serializable
@@ -249,6 +279,15 @@ data class OrderDetail(
     )
 
     val isTerminal: Boolean get() = order.status in setOf("completed", "cancelled", "rejected")
+    /** หน้าออเดอร์หยุดโหลดใหม่เมื่อจบแล้วและไม่มีเรื่องคืนเงินค้าง */
+    val isSettled: Boolean get() = isTerminal && (refund == null || refund.status == "done")
+}
+
+/** บัญชีรับเงินคืนที่บันทึกไว้ (API ส่งแค่เลขแบบปิดบางส่วน) */
+@Serializable data class SavedRefundAccount(val channel: String, val bank: String? = null, val accountName: String = "", val accountHint: String? = null, val updatedAt: Long = 0)
+@Serializable data class SavedRefundResponse(val saved: SavedRefundAccount? = null)
+@Serializable data class DisputeResponse(val dispute: Dispute? = null) {
+    @Serializable data class Dispute(val kind: String = "", val slipShared: Boolean = false, val canShare: Boolean = false)
 }
 
 @Serializable

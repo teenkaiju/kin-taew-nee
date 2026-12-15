@@ -67,6 +67,16 @@ class CartStore(context: Context) {
         set(shopId, list)
     }
 
+    /** สั่งซ้ำ: ใส่เมนูเดิมพร้อมตัวเลือกเดิม (ราคาคิดใหม่ตอน /quote) */
+    fun addLine(shopId: String, itemId: String, name: String, unitPrice: Int, choices: List<String>, choiceText: String, note: String, qty: Int) {
+        val list = lines(shopId).toMutableList()
+        val key = CartLine.makeKey(itemId, choices, note)
+        val i = list.indexOfFirst { it.key == key }
+        if (i >= 0) list[i] = list[i].copy(qty = minOf(50, list[i].qty + qty))
+        else list += CartLine(key, itemId, name, unitPrice, choices, choiceText, note.trim(), minOf(50, qty))
+        set(shopId, list)
+    }
+
     /** ลดเมนูธรรมดา (ไม่มีตัวเลือก) ทีละ 1 */
     fun removeOne(shopId: String, itemId: String) {
         val list = lines(shopId).toMutableList()
