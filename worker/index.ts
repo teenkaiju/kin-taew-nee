@@ -93,29 +93,37 @@ app.get("/me", async (c) => {
         c.env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(now(), user.id),
       ]).catch(() => {})
     );
-  const row = await c.env.DB.prepare("SELECT id, name, status, is_open, hours, closed_until, closures FROM shops WHERE owner_id = ? LIMIT 1")
-    .bind(user.id)
-    .first<{ id: string; name: string; status: string; is_open: number; hours: string | null; closed_until: number; closures: string | null }>();
-  const shop = row ? { id: row.id, name: row.name, status: row.status, is_open: isShopOpen(row, now()) ? 1 : 0 } : null;
-  // เป็นพนักงานร้านไหนอยู่ (ไม่มีร้านของตัวเอง)
-  const staff = row
-    ? null
-    : await c.env.DB.prepare("SELECT s.id, s.name, st.role FROM shop_staff st JOIN shops s ON s.id = st.shop_id WHERE st.user_id = ? AND st.removed_at IS NULL")
-        .bind(user.id)
-        .first<{ id: string; name: string; role: "front" | "delivery" }>();
-  // นับเฉพาะเรื่องของเว็บนี้ (ลูกค้า/ร้าน/แอดมิน)
-  const unread = await c.env.DB.prepare(`SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND read_at IS NULL AND created_at > ?${inboxScope(c.req.url)}`)
-    .bind(user.id, now() - INBOX_DAYS * 86400)
-    .first<{ n: number }>();
-  // ถูกเอาออกจากร้านภายใน 14 วันที่ผ่านมา (ยังไม่มีร้าน/ไม่ได้เป็นพนักงานที่ไหน) → หน้าร้านบอกให้รู้
-  const removed =
-    !row && !staff
-      ? await c.env.DB.prepare(
-          "SELECT s.name, st.removed_at FROM shop_staff st JOIN shops s ON s.id = st.shop_id WHERE st.user_id = ? AND st.removed_by = 'owner' AND st.removed_at > ? ORDER BY st.removed_at DESC LIMIT 1"
-        )
-          .bind(user.id, now() - 14 * 86400)
-          .first<{ name: string; removed_at: number }>()
-      : null;
+  // ถามฐานข้อมูลรอบเดียว (batch) แทน 3–4 รอบติดกัน · ทุกหน้าเรียก /me ตอนเปิด
+  const t = now();
+  const [shopRes, staffRes, unreadRes, removedRes] = await c.env.DB.batch([
+    c.env.DB.prepare("SELECT id, name, status, is_open, hours, closed_until, closures FROM shops WHERE owner_id = ? LIMIT 1").bind(user.id),
+    // เป็นพนักงานร้านไหนอยู่ (ใช้เมื่อไม่มีร้านของตัวเอง)
+    c.env.DB.prepare(
+      "SELECT s.id, s.name, st.role FROM shop_staff st JOIN shops s ON s.id = st.shop_id WHERE st.user_id = ? AND st.removed_at IS NULL LIMIT 1"
+    ).bind(user.id),
+    // นับเฉพาะเรื่องของเว็บนี้ (ลูกค้า/ร้าน/แอดมิน)
+    c.env.DB.prepare(`SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND read_at IS NULL AND created_at > ?${inboxScope(c.req.url)}`).bind(
+      user.id,
+      t - INBOX_DAYS * 86400
+    ),
+    // ถูกเอาออกจากร้านภายใน 14 วันที่ผ่านมา (ใช้เมื่อไม่มีร้าน/ไม่ได้เป็นพนักงานที่ไหน) → หน้าร้านบอกให้รู้
+    c.env.DB.prepare(
+      "SELECT s.name, st.removed_at FROM shop_staff st JOIN shops s ON s.id = st.shop_id WHERE st.user_id = ? AND st.removed_by = 'owner' AND st.removed_at > ? ORDER BY st.removed_at DESC LIMIT 1"
+    ).bind(user.id, t - 14 * 86400),
+  ]);
+  const row = (shopRes.results[0] ?? null) as {
+    id: string;
+    name: string;
+    status: string;
+    is_open: number;
+    hours: string | null;
+    closed_until: number;
+    closures: string | null;
+  } | null;
+  const shop = row ? { id: row.id, name: row.name, status: row.status, is_open: isShopOpen(row, t) ? 1 : 0 } : null;
+  const staff = row ? null : ((staffRes.results[0] ?? null) as { id: string; name: string; role: "front" | "delivery" } | null);
+  const unread = (unreadRes.results[0] ?? null) as { n: number } | null;
+  const removed = !row && !staff ? ((removedRes.results[0] ?? null) as { name: string; removed_at: number } | null) : null;
   return c.json({
     user: {
       id: user.id,

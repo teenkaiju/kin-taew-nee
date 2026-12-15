@@ -6,6 +6,9 @@
   "triggers": { "crons": ["5 17 * * *", "*/5 * * * *"] },
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Smart Placement (ฟรี): ให้ Cloudflare ย้าย worker ไปรันใกล้ฐานข้อมูล D1 · คำขอ 1 ครั้งถาม D1 หลายรอบ
+  // รันใกล้ DB = แต่ละรอบแทบไม่เสียเวลา · ไฟล์หน้าเว็บ (assets) ยังส่งจากจุดใกล้ผู้ใช้เหมือนเดิม · ปิด: ลบบรรทัดนี้แล้ว deploy
+  "placement": { "mode": "smart" },
   "assets": {
     "directory": "./dist/client",
     "binding": "ASSETS",

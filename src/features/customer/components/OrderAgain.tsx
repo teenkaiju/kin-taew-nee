@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, baht } from "@/lib/api.ts";
+import { baht } from "@/lib/api.ts";
+import { apiOnce } from "@/lib/prefetch.ts";
 import { t } from "@/lib/i18n.ts";
 import { navigate } from "@/app/router.tsx";
 import { lineKey, readCart, writeCart } from "@/lib/cart.ts";
@@ -17,7 +18,7 @@ export function OrderAgain({ userId }: { userId: string }) {
   const [list, setList] = useState<Again[]>([]);
   useEffect(() => {
     let alive = true;
-    api<{ orders: Again[] }>("/orders/again")
+    apiOnce<{ orders: Again[] }>("/orders/again")
       .then((r) => alive && setList(r.orders))
       .catch(() => {});
     return () => {
