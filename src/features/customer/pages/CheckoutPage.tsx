@@ -15,6 +15,7 @@ import { slotText, waitMinutes } from "@/lib/queue-text.ts";
 import { replay, useCountUp } from "@/lib/motion.tsx";
 import { LoginSheet } from "@/features/auth/LoginSheet.tsx";
 import { Icon } from "@/features/customer/components/kit.tsx";
+import { cameFromAd, clearFromAd } from "@/lib/ad-source.ts";
 
 type Method = "pickup" | "delivery" | "dinein";
 type Slot = { at: number; left: number };
@@ -160,8 +161,10 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
           ...(code ? { discountCode: code } : {}),
           ...(method === "delivery" ? pin : {}),
           ...(slotsOn && when === "slot" && slotAt ? { pickupAt: slotAt } : {}),
+          ...(cameFromAd(shopId) ? { fromAd: true } : {}),
         },
       });
+      if (cameFromAd(shopId)) clearFromAd();
       setCart({});
       navigate(`/o/${r.id}`, true);
     } catch (e: any) {

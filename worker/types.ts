@@ -174,6 +174,8 @@ export type Order = {
   queue_no?: number | null;
   /** นัดรับ: เวลาเริ่มช่วง 15 นาที (unix) · null = รับเร็วที่สุด */
   pickup_at?: number | null;
+  /** 1 = ลูกค้าเข้าร้านจากการ์ดโฆษณา (คิดค่าโฆษณาเมื่อสำเร็จ) */
+  from_ad?: number;
   /** เวลาที่ออเดอร์พร้อม (พร้อมรับ/ออกไปส่ง/เสิร์ฟ) */
   ready_at?: number | null;
   queue_alerted?: number;

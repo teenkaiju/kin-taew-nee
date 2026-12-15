@@ -6,7 +6,7 @@
 import type { Env } from "../types.ts";
 import { newId, now } from "./auth.ts";
 
-export type LedgerKind = "topup" | "platform_fee" | "ad_click" | "ad_banner" | "ad_refund" | "admin_adjust" | "referral";
+export type LedgerKind = "topup" | "platform_fee" | "ad_click" | "ad_order" | "ad_banner" | "ad_refund" | "admin_adjust" | "referral";
 
 /** เพิ่ม token */
 export function creditStatements(env: Env, shopId: string, amount: number, kind: LedgerKind, note: string, ref: string | null) {
@@ -62,6 +62,8 @@ export type PlatformSettings = {
   topup_promptpay_id: string;
   topup_promptpay_name: string;
   cpc_price: number;
+  /** โฆษณาในรายการร้าน: Token ต่อออเดอร์ที่สั่งจากการ์ดโฆษณาแล้วสำเร็จ */
+  ad_order_price: number;
   banner_price: number;
   banner_slots: number;
   /** แบนเนอร์คิดต่อครั้งที่แสดง: banner_view_tokens Token ต่อการแสดง banner_view_count ครั้ง */
@@ -79,6 +81,7 @@ export type PlatformSettings = {
 };
 const NUMERIC = [
   "cpc_price",
+  "ad_order_price",
   "banner_price",
   "banner_slots",
   "banner_view_tokens",
@@ -97,6 +100,7 @@ export async function getSettings(env: Env): Promise<PlatformSettings> {
     topup_promptpay_id: m.topup_promptpay_id ?? "",
     topup_promptpay_name: m.topup_promptpay_name ?? "",
     cpc_price: Number(m.cpc_price ?? 2),
+    ad_order_price: Number(m.ad_order_price ?? 2),
     banner_price: Number(m.banner_price ?? 300),
     banner_slots: Number(m.banner_slots ?? 5),
     banner_view_tokens: Number(m.banner_view_tokens ?? 10),

@@ -93,7 +93,7 @@ export async function monthOverview(env: Env, demo: boolean) {
       `SELECT
          (SELECT COUNT(*) FROM orders WHERE created_at >= ?1 AND created_at < ?2 AND shop_id ${inShops}
             AND status NOT IN ('cancelled','pending_payment','awaiting_slip')) AS orders_month,
-         (SELECT COALESCE(-SUM(delta), 0) FROM token_ledger WHERE kind IN ('ad_click','ad_banner','ad_refund')
+         (SELECT COALESCE(-SUM(delta), 0) FROM token_ledger WHERE kind IN ('ad_click','ad_order','ad_banner','ad_refund')
             AND created_at >= ?1 AND created_at < ?2 AND shop_id ${inShops}) AS ad_tokens_month`
     )
       .bind(start, end)

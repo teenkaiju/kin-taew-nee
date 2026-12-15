@@ -24,8 +24,8 @@ type Data = {
   };
   topup: { available: boolean; receiver_name: string; min: number; max: number; recent: Topup[] };
   ads: {
-    cpc_price: number;
-    search: { active: boolean; daily_budget: number; min_daily_budget: number; today_clicks: number; today_spent: number };
+    order_price: number;
+    search: { active: boolean; daily_budget: number; min_daily_budget: number; today_clicks: number; today_orders: number; today_spent: number };
     banner: {
       price: number;
       days: number;
@@ -352,7 +352,9 @@ function SearchAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
     <section className="shop-ad">
       <h3>{t("ขึ้นอันดับต้นในหน้าแรกและการค้นหา")}</h3>
       <span className="small muted">
-        {t("หักตามคลิกจริง ·")} {data.ads.cpc_price} {t("token ต่อคลิก (1 คนนับวันละครั้ง)")}
+        {t("มีการ์ดโฆษณาแยกด้านบนรายการร้าน (ร้านยังอยู่ตำแหน่งปกติด้วย) · หัก {0} token ต่อออเดอร์ที่ลูกค้าสั่งจากการ์ดโฆษณาแล้วสำเร็จ · ออเดอร์ยกเลิกไม่คิด", {
+          0: n(data.ads.order_price),
+        })}
       </span>
       <label className="row" style={{ gap: 8 }}>
         {t("งบต่อวันสูงสุด")}
@@ -369,7 +371,7 @@ function SearchAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
       </label>
       <span className={`small ${tooLow ? "" : "muted"}`}>{t("งบต่อวันขั้นต่ำ {0} token", { 0: n(min) })}</span>
       <span className="small">
-        {t("วันนี้:")} {n(s.today_clicks)} {t("คลิก · ใช้ไป")} {n(s.today_spent)} token
+        {t("วันนี้: กดการ์ด {0} ครั้ง · ออเดอร์จากโฆษณา {1} · ใช้ไป {2} token", { 0: n(s.today_clicks), 1: n(s.today_orders), 2: n(s.today_spent) })}
       </span>
       <button className={`btn ${s.active ? "shop-ad-on" : "primary"}`} onClick={() => save(!s.active)}>
         {s.active ? t("กำลังแสดง · กดเพื่อหยุด") : t("เริ่มโฆษณา")}

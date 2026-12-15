@@ -1,6 +1,6 @@
 /**
  * โฆษณา 2 แบบ
- * 1) ดันอันดับในหน้าแรก/ค้นหา: หักตามคลิกจริง (1 ผู้ชม/ร้าน/วัน นับครั้งเดียว) มีงบต่อวัน
+ * 1) การ์ดโฆษณาในรายการร้าน: หักต่อออเดอร์ที่สั่งจากการ์ดโฆษณาแล้วสำเร็จ (ตั้งแต่ 15 ธ.ค. 2026) มีงบต่อวัน
  * 2) แบนเนอร์หน้าแรก: คิดต่อครั้งที่แสดง มีงบต่อวัน ไม่จำกัดช่อง (ตั้งแต่ 15 ธ.ค. 2026 · แบบเหมา 7 วันที่จองไว้ก่อนยังแสดงจนครบ)
  */
 import type { Env } from "../types.ts";
@@ -11,52 +11,84 @@ import { getSettings } from "./tokens.ts";
 
 export const BANNER_DAYS = 7;
 
-/** ร้านที่โฆษณาค้นหาทำงานอยู่ตอนนี้ (token พอ งบวันนี้ยังไม่หมด ไม่ค้างค่าแพลตฟอร์ม) */
+/** งบต่อวันขั้นต่ำของโฆษณาในรายการร้าน: ไม่ต่ำกว่าค่าที่แอดมินตั้ง และพอสำหรับอย่างน้อย 2 ออเดอร์ */
+export const adMinDailyBudget = (s: { search_min_daily_budget: number; ad_order_price: number }) => Math.max(s.search_min_daily_budget, 2 * s.ad_order_price);
+
+/** ร้านที่โฆษณาในรายการทำงานอยู่ตอนนี้ (Token พอ 1 ออเดอร์ งบวันนี้ยังไม่หมด ไม่ค้างค่าแพลตฟอร์ม) */
 export async function sponsoredShopIds(env: Env): Promise<Set<string>> {
-  const { cpc_price } = await getSettings(env);
+  const { ad_order_price } = await getSettings(env);
   const { results } = await env.DB.prepare(
     `SELECT a.shop_id FROM ad_search a JOIN shops s ON s.id = a.shop_id
      WHERE a.active = 1 AND s.status = 'approved' AND s.fee_overdue = 0 AND s.demo_only = 0 AND ${listedSql("s")} AND s.token_balance >= ?
-       AND COALESCE((SELECT SUM(cost) FROM ad_clicks k WHERE k.shop_id = a.shop_id AND k.day = ?), 0) + ? <= a.daily_budget`
+       AND COALESCE((SELECT SUM(cost) FROM ad_orders k WHERE k.shop_id = a.shop_id AND k.day = ?), 0) + ? <= a.daily_budget`
   )
-    .bind(cpc_price, bkkDay(now()), cpc_price)
+    .bind(ad_order_price, bkkDay(now()), ad_order_price)
     .all<{ shop_id: string }>();
   return new Set(results.map((r) => r.shop_id));
 }
 
+/** ผู้ใช้เป็นเจ้าของหรือพนักงานร้านนี้ไหม (กดโฆษณา/สั่งร้านตัวเองไม่คิดเงิน) */
+async function isShopTeam(env: Env, shopId: string, userId: string | null) {
+  if (!userId) return false;
+  const row = await env.DB.prepare(
+    `SELECT 1 AS ok FROM shops s WHERE s.id = ? AND (s.owner_id = ?
+       OR EXISTS (SELECT 1 FROM shop_staff st WHERE st.shop_id = s.id AND st.user_id = ? AND st.removed_at IS NULL))`
+  )
+    .bind(shopId, userId, userId)
+    .first();
+  return !!row;
+}
+
 /**
- * บันทึกคลิกจากการ์ดโฆษณา: หัก token เฉพาะคลิกแรกของผู้ชมนั้นในวันนั้น
- * ไม่คิดเงินถ้าเจ้าของร้านหรือพนักงานร้านกดเอง หรือร้านไม่ได้อยู่ในสถานะโฆษณา
+ * บันทึกการกดการ์ดโฆษณาในรายการร้าน — นับเป็นสถิติให้ร้านเห็น ไม่คิดเงิน
+ * (ตั้งแต่ 15 ธ.ค. 2026 คิดเงินต่อออเดอร์ที่สั่งจากการ์ดโฆษณาแล้วสำเร็จ ดู chargeAdOrder)
  */
 export async function recordAdClick(env: Env, shopId: string, viewer: string, viewerUserId: string | null) {
-  const shop = await env.DB.prepare("SELECT owner_id FROM shops WHERE id = ?").bind(shopId).first<{ owner_id: string }>();
-  if (!shop || shop.owner_id === viewerUserId) return { charged: false };
-  // พนักงานร้านกดร้านตัวเองก็ไม่คิด
-  if (
-    viewerUserId &&
-    (await env.DB.prepare("SELECT 1 AS ok FROM shop_staff WHERE shop_id = ? AND user_id = ? AND removed_at IS NULL").bind(shopId, viewerUserId).first())
-  )
-    return { charged: false };
-  if (!(await sponsoredShopIds(env)).has(shopId)) return { charged: false };
-  const { cpc_price } = await getSettings(env);
-  const day = bkkDay(now());
+  if (await isShopTeam(env, shopId, viewerUserId)) return { counted: false };
+  if (!(await sponsoredShopIds(env)).has(shopId)) return { counted: false };
+  const r = await env.DB.prepare("INSERT OR IGNORE INTO ad_clicks (shop_id, viewer, day, cost, created_at) VALUES (?, ?, ?, 0, ?)")
+    .bind(shopId, viewer, bkkDay(now()), now())
+    .run();
+  return { counted: (r.meta.changes ?? 0) === 1 };
+}
+
+/** ออเดอร์ที่ลูกค้าบอกว่ามาจากการ์ดโฆษณา: นับเป็นออเดอร์จากโฆษณาเมื่อร้านอยู่ในโฆษณาตอนสั่ง และผู้สั่งไม่ใช่คนของร้าน */
+export async function markAdOrder(env: Env, orderId: string, shopId: string, userId: string) {
+  if (await isShopTeam(env, shopId, userId)) return false;
+  if (!(await sponsoredShopIds(env)).has(shopId)) return false;
+  await env.DB.prepare("UPDATE orders SET from_ad = 1 WHERE id = ? AND shop_id = ?").bind(orderId, shopId).run();
+  return true;
+}
+
+/**
+ * คิดค่าโฆษณาเมื่อออเดอร์จากการ์ดโฆษณาสำเร็จ: หัก ad_order_price Token ครั้งเดียวต่อออเดอร์ (ad_orders กันซ้ำ)
+ * ไม่คิดถ้างบวันนี้เต็มหรือ Token ไม่พอ · ออเดอร์ที่ยกเลิก/ไม่สำเร็จไม่มาถึงตรงนี้
+ */
+export async function chargeAdOrder(env: Env, orderId: string) {
+  const { ad_order_price: price } = await getSettings(env);
   const t = now();
-  const ref = `${shopId}:${viewer}:${day}`;
+  const day = bkkDay(t);
+  const shopOf = "(SELECT shop_id FROM orders WHERE id = ?)";
   const r = await env.DB.batch([
-    env.DB.prepare("INSERT OR IGNORE INTO ad_clicks (shop_id, viewer, day, cost, created_at) VALUES (?, ?, ?, ?, ?)").bind(shopId, viewer, day, cpc_price, t),
-    env.DB.prepare("UPDATE shops SET token_balance = token_balance - ? WHERE id = ? AND changes() = 1 AND token_balance >= ?").bind(
-      cpc_price,
-      shopId,
-      cpc_price
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO ad_orders (order_id, shop_id, day, cost, created_at)
+       SELECT o.id, o.shop_id, ?, ?, ? FROM orders o JOIN ad_search a ON a.shop_id = o.shop_id JOIN shops s ON s.id = o.shop_id
+       WHERE o.id = ? AND o.from_ad = 1 AND o.status = 'completed' AND s.token_balance >= ?
+         AND COALESCE((SELECT SUM(cost) FROM ad_orders x WHERE x.shop_id = o.shop_id AND x.day = ?), 0) + ? <= a.daily_budget`
+    ).bind(day, price, t, orderId, price, day, price),
+    env.DB.prepare(`UPDATE shops SET token_balance = token_balance - ? WHERE id = ${shopOf} AND changes() = 1 AND token_balance >= ?`).bind(
+      price,
+      orderId,
+      price
     ),
     env.DB.prepare(
-      "INSERT INTO token_ledger (id, shop_id, delta, kind, note, ref, created_at) SELECT ?, ?, ?, 'ad_click', 'ค่าคลิกโฆษณา', ?, ? WHERE changes() = 1"
-    ).bind(newId(), shopId, -cpc_price, ref, t),
+      `INSERT INTO token_ledger (id, shop_id, delta, kind, note, ref, created_at)
+       SELECT ?, ${shopOf}, ?, 'ad_order', (SELECT 'ค่าโฆษณา ออเดอร์ ' || code FROM orders WHERE id = ?), ?, ? WHERE changes() = 1`
+    ).bind(newId(), orderId, -price, orderId, orderId, t),
   ]);
-  const inserted = (r[0].meta.changes ?? 0) === 1;
-  const charged = (r[1].meta.changes ?? 0) === 1;
-  // นับคลิกแล้วแต่หักไม่ได้ (token หมดพอดี) → ไม่คิดเงินคลิกนี้
-  if (inserted && !charged) await env.DB.prepare("UPDATE ad_clicks SET cost = 0 WHERE shop_id = ? AND viewer = ? AND day = ?").bind(shopId, viewer, day).run();
+  const charged = (r[2].meta.changes ?? 0) === 1;
+  // บันทึกแล้วแต่หักไม่ได้ (Token หมดพอดี) → ไม่คิดเงินออเดอร์นี้
+  if ((r[0].meta.changes ?? 0) === 1 && !charged) await env.DB.prepare("UPDATE ad_orders SET cost = 0 WHERE order_id = ?").bind(orderId).run();
   return { charged };
 }
 
