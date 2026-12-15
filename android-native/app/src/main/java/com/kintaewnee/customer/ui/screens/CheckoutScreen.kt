@@ -3,6 +3,7 @@ package com.kintaewnee.customer.ui.screens
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.store.Ads
+import com.kintaewnee.customer.api.Address
+import com.kintaewnee.customer.api.AddressesResponse
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.Diet
 import com.kintaewnee.customer.api.ApiError
@@ -121,7 +124,10 @@ fun CheckoutScreen(shopId: String) {
     var sendDiet by remember { mutableStateOf(false) }
     val slotsOn = method == "pickup" && data?.shop?.pickupSlots == true
 
-    val pin = location?.let { it.latitude to it.longitude }
+    // ที่อยู่ที่บันทึกไว้ (บัญชี) · เลือกแล้วใช้หมุดนั้นแทนตำแหน่งปัจจุบัน
+    var saved by remember { mutableStateOf<List<Address>>(emptyList()) }
+    var chosen by remember { mutableStateOf<Address?>(null) }
+    val pin = chosen?.let { it.lat to it.lng } ?: location?.let { it.latitude to it.longitude }
     val payshopOK = method != "delivery" && (data?.shop?.payshopAllowed(method) ?: false)
     val canOrder = lines.isNotEmpty() && method.isNotEmpty() && quote != null && quoteError == null &&
         (method != "delivery" || (pin != null && phone.count { it.isDigit() } >= 9)) &&
@@ -150,11 +156,18 @@ fun CheckoutScreen(shopId: String) {
             }
             codes = runCatching { Api.get<CodesResponse>("/shops/$shopId/codes").codes }.getOrDefault(emptyList())
             // ส่งให้ร้านได้เฉพาะข้อมูลที่เก็บบนเซิร์ฟเวอร์ (เซิร์ฟเวอร์เขียนข้อความให้ร้านเองจาก sendDiet)
+            if (me?.user != null) saved = runCatching { Api.get<AddressesResponse>("/account/addresses").addresses }.getOrDefault(emptyList())
             if (me?.user != null) diet = runCatching { loadDiet() }.getOrNull()?.takeIf { it.second }?.first?.takeIf { !it.isEmpty }
         } catch (e: Exception) { error = e.message }
     }
-    LaunchedEffect(method) {
+    fun choose(a: Address) {
+        chosen = a
+        note = listOf(a.label, a.note.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
+    }
+    LaunchedEffect(method, saved) {
         if (!payshopOK) payMethod = "promptpay"
+        // ร้านส่ง: ใช้ที่อยู่ค่าเริ่มต้นให้เลย ถ้ายังไม่ได้ปักหมุด
+        if (method == "delivery" && chosen == null && location == null) saved.firstOrNull { it.isDefault }?.let { choose(it) }
         if (method == "delivery" && note.isEmpty()) note = me?.user?.homeNote.orEmpty()
     }
     LaunchedEffect(slotsOn, whenSlot) {
@@ -242,13 +255,30 @@ fun CheckoutScreen(shopId: String) {
                     Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         when (method) {
                             "delivery" -> {
+                                if (saved.isNotEmpty()) {
+                                    Text("ที่อยู่ที่บันทึกไว้", style = KType.footnote, color = c.muted)
+                                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        saved.forEach { a -> Chip(a.label, chosen?.id == a.id) { choose(a) } }
+                                    }
+                                }
                                 Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { if (loc.hasPermission) scope.launch { loc.fetch() } else requestLocation() }.padding(vertical = 8.dp),
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
+                                        chosen = null
+                                        if (loc.hasPermission) scope.launch { loc.fetch() } else requestLocation()
+                                    }.padding(vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Icon(if (pin == null) Icons.Outlined.AddLocationAlt else Icons.Filled.CheckCircle, null, tint = if (pin == null) c.brand else c.ok)
-                                    Text(if (pin == null) "ปักหมุดที่ส่งจากตำแหน่งปัจจุบัน" else "ปักหมุดแล้ว · แตะเพื่ออัปเดต", style = KType.body, color = c.brand)
+                                    val here = chosen == null && pin != null
+                                    Icon(if (here) Icons.Filled.CheckCircle else Icons.Outlined.AddLocationAlt, null, tint = if (here) c.ok else c.brand)
+                                    Text(
+                                        when {
+                                            chosen != null -> "ใช้ตำแหน่งปัจจุบันแทน"
+                                            pin == null -> "ปักหมุดที่ส่งจากตำแหน่งปัจจุบัน"
+                                            else -> "ปักหมุดแล้ว · แตะเพื่ออัปเดต"
+                                        },
+                                        style = KType.body, color = c.brand,
+                                    )
                                 }
                                 if (locError != null) Text(locError!!, style = KType.footnote, color = c.bad)
                                 Field(note, { note = it }, "รายละเอียดที่ส่ง เช่น หอ 3 ห้อง 512")
