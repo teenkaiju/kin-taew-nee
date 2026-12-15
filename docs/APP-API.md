@@ -193,3 +193,34 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - `image_url` ของร้านและเมนูเป็น `/api/img/...` · ต่อท้าย `?s=sm` เพื่อขอรูปเล็ก (ร้าน 480×270, เมนู 320) ใช้ในการ์ดและรายการ · หน้ารายละเอียด/ปกร้านใช้รูปเต็ม
 - รูปเก่าที่ยังไม่มีรูปเล็ก เซิร์ฟเวอร์ส่งรูปเต็มแทน (แคช 1 วัน) จึงขอ `?s=sm` ได้เสมอ
 - อัปโหลดรูป (`POST /shop/image`, `POST /shop/menu/items/:id/image`) ส่ง field `thumb` เพิ่มได้ (WebP/JPEG ไม่เกิน 200 KB) · ไม่ส่งก็ได้
+
+## หน้าบัญชีใหม่ ชวนเพื่อน แจ้งปัญหา (16 ธ.ค. 2569 · migration 0039)
+
+ใช้ร่วมกันทั้งเว็บ iOS Android · เงินเป็นสตางค์ · เวลาเป็น unix วินาที · ทุกเส้นต้องล็อกอิน
+
+**สั่งอาหาร (เพิ่มจากเดิม)**
+- `POST /quote`, `POST /orders`: `discountCode` รับได้ทั้งโค้ดร้าน รหัสชวนเพื่อน และโค้ดรางวัล (ใช้ได้ทุกร้าน) · 1 โค้ดต่อออเดอร์เหมือนเดิม
+- `/quote` ตอบเพิ่ม `platform_discount` (ส่วนลดที่แอปออกให้ ร้านได้เต็มราคา · 0 = โค้ดร้านหรือไม่มีโค้ด)
+- `POST /orders` รับเพิ่ม `sendDiet: true` = ส่งข้อมูลการกินที่ตั้งไว้ให้ร้านในออเดอร์นี้ (ร้านเห็นใน `diet_note`)
+- ออเดอร์ตอบเพิ่ม `platform_discount`, `diet_note`
+- `GET /orders?filter=pickup|delivery|dinein|cancelled&q=คำค้น&before=<created_at>&limit=20` (ไม่ส่ง = 50 ล่าสุดเหมือนเดิม)
+
+**บัญชี**
+- `GET /account/summary?month=YYYY-MM` → `{ month, orders, spent, avg, prev_spent, weekly: number[], top_shops: [{id,name,orders,spent}], top_menu: {name,qty}|null, usual_hour: 0–23|null }` (นับออเดอร์ที่ร้านยืนยันเงินแล้ว ไม่รวมยกเลิก)
+- `GET|PUT /account/diet` → `{ diet: { allergies: string[], spice: "none"|"mild"|"normal"|"hot"|null, diets: string[], note } }` (ตัวเลือกมาตรฐานใน `shared/diet.ts`)
+- `GET|PUT /account/notify-prefs` → `{ prefs: { order, chat, daily_spin, review, fav_open, promo: boolean } }` (ปิด = ไม่ส่ง Push หมวดนั้น ยังเก็บในกล่อง)
+- `GET /account/addresses` → `{ addresses: [{id,label,note,lat,lng,is_default,created_at}], max: 10 }` · `POST` `{label,note?,lat,lng,is_default?}` → `{id}` · `PATCH /account/addresses/:id` · `DELETE /account/addresses/:id`
+- `GET /account/favorites` → `{ shops: [{id,name,image_url,rating}], menus: [{id,name,price,available,image_url,shop_id,shop_name}] }` · `PUT|DELETE /account/favorite-menus/:menuId` (ร้านโปรดใช้ `PUT|DELETE /favorites/:shopId` เดิม)
+- `GET /account/codes` → `{ codes: [{id,code,source:"invite"|"platform"|"shop",shop_id,shop_name,description,expires_at,state:"available"|"used"|"expired"}] }` · `POST /account/codes {code, shop_id?}` เก็บโค้ดร้าน · `DELETE /account/codes/:id`
+- `GET /account/invite` → `{ enabled:false }` (แอดมินปิด/งบหมด = ซ่อนการ์ด) หรือ `{ enabled:true, code, friend_amount, reward_amount, min_order, reward_days, invited_count, invited: [{name,state:"ordered"|"completed",at}] }`
+- `GET /account/reviews` → `{ pending: [{order_id,code,completed_at,shop_id,shop_name,items}], written: [{order_id,rating,body,reply,replied_at,created_at,edited_at,shop_id,shop_name,items,editable}], shown_as }`
+- `PATCH /orders/:id/review {rating, body}` · `DELETE /orders/:id/review` (ภายใน 7 วันหลังรีวิว)
+
+**แจ้งปัญหาออเดอร์** (ส่งถึงร้านในแชท · ร้านไม่ตอบ 24 ชม. → ทีมงาน)
+- `POST /orders/:id/problem {category, body}` → `{id}` · category: `missing` `wrong` `food` `not_confirmed` `no_refund` `other` (other ต้องมี body) · แนบรูปต่อด้วย `POST /orders/:id/messages/photo` เดิม (ไม่เกิน 4 รูป)
+- แชทได้การ์ด `kind: "problem"` meta `{problem_id, category}`
+- `GET /orders/:id/problem` → `{ problem: {id,category,category_text,body,status:"open"|"escalated"|"following"|"closed",created_at,shop_replied_at,escalated_at,closed_at} | null }`
+- `GET /account/problems` → `{ problems: [...] }`
+
+**ร้าน**: `GET /shop/payback` (ยอดโอนคืนส่วนลดโค้ดของแอป) · `GET /shop/problems`
+**แอดมิน**: `GET|PUT /admin/invite` · `GET|POST /admin/paybacks` · `GET /admin/problems?tab=waiting|following|closed` · `GET /admin/problems/:id` · `POST /admin/problems/:id/action {action: follow|message_customer|flag_shop|close, text}`

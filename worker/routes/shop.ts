@@ -16,6 +16,9 @@ import { findReferrer } from "../services/referral.ts";
 import { CUISINES, cleanIds, cleanOptions, isCuisine } from "../lib/menu-options.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { currentSlot, isShopOpen, parseHours, slotCloseAt } from "../../shared/hours.ts";
+import { onPlatformOrderCompleted } from "../services/invite.ts";
+import { shopPaybackView } from "../services/payback.ts";
+import { PROBLEM_CATEGORIES } from "../../shared/problems.ts";
 import { notify, statusNote } from "../services/notify.ts";
 import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
 import { shortName } from "./engage.ts";
@@ -649,6 +652,8 @@ shop.post("/orders/:id/advance", async (c) => {
     await countCleanOrder(c.env, f.o.customer_id).run();
     // ออเดอร์จากการ์ดโฆษณาสำเร็จ → คิดค่าโฆษณา
     if (f.o.from_ad) await chargeAdOrder(c.env, f.o.id);
+    // ชวนเพื่อน: ปิดโค้ดแพลตฟอร์มที่ใช้ + ออกรางวัลให้ผู้ชวน
+    if (f.o.invited_by || f.o.platform_code_id) c.executionCtx.waitUntil(onPlatformOrderCompleted(c.env, f.o, t));
   }
   if (r.meta.changes) {
     tellCustomer(c, f.o, next);
@@ -772,6 +777,27 @@ shop.post("/refunds/:id/slip", async (c) => {
   await putSlip(c.env, key, buf, file.type);
   await c.env.DB.prepare("UPDATE refunds SET status = 'sent', slip_key = ?, updated_at = ? WHERE id = ?").bind(key, now(), r.id).run();
   return c.json({ ok: true });
+});
+
+// ---------- โอนคืนส่วนลดจากโค้ดของแอป (เจ้าของร้านเท่านั้น) ----------
+// ลูกค้าใช้รหัสชวนเพื่อน/โค้ดรางวัล → ร้านได้เงินน้อยลงเท่าส่วนลด แอปโอนคืนทุกวัน 11:00 (ออเดอร์ก่อนเที่ยงคืน)
+shop.get("/payback", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  return c.json(await shopPaybackView(c.env, s.id));
+});
+
+// ---------- เรื่องที่ลูกค้าแจ้งปัญหา (ตอบในแชทภายใน 24 ชม. ไม่อย่างนั้นทีมงานเข้ามาช่วย) ----------
+shop.get("/problems", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const { results } = await c.env.DB.prepare(
+    `SELECT p.id, p.order_id, o.code, p.category, p.body, p.status, p.created_at, p.shop_replied_at, p.escalated_at, p.closed_at
+     FROM order_problems p JOIN orders o ON o.id = p.order_id WHERE p.shop_id = ? ORDER BY p.status = 'closed', p.created_at DESC LIMIT 50`
+  )
+    .bind(s.id)
+    .all<{ category: keyof typeof PROBLEM_CATEGORIES }>();
+  return c.json({ problems: results.map((p) => ({ ...p, category_text: PROBLEM_CATEGORIES[p.category] ?? p.category })) });
 });
 
 // ---------- รีวิวของร้าน ----------

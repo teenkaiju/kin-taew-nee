@@ -23,6 +23,8 @@ const LABEL: Record<AdminAlertKind, [string, string]> = {
   topup: ["สลิปเติม Token", "ร้านแนบสลิปรอตรวจ"],
   banner: ["แบนเนอร์รอตรวจ", "ร้านจองแบนเนอร์หน้าแรก"],
   support: ["ร้านทักซัพพอร์ต", "แจ้งครั้งเดียวต่อรอบที่ยังไม่ได้อ่าน"],
+  problem: ["ร้านไม่ตอบเกิน 24 ชม.", "ลูกค้าแจ้งปัญหาออเดอร์ แล้วร้านเงียบ"],
+  payback: ["ยอดโอนคืนร้าน", "ทุกวัน 11:00 เมื่อมียอดส่วนลดจากโค้ดของแอปที่ต้องโอนคืน"],
 };
 
 type AlertNote = { id: string; kind: string; title: string; body: string; url: string; created_at: number; read: boolean };

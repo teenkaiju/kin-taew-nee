@@ -29,6 +29,8 @@ import { QUEUE_LAST, bumpQueue, orderQueue, queueCounts, shopQueueCount } from "
 import { pickupSlots } from "../../shared/queue.ts";
 import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
 import { applyCode, publicCodes } from "../services/discounts.ts";
+import { applyPlatformCode, onPlatformOrderCompleted, type PlatformApplied } from "../services/invite.ts";
+import { dietNote, parseDiet } from "../../shared/diet.ts";
 import { comboable, livePromos, publicPromos } from "../services/promos.ts";
 import { applyPromos, comboIdOf, type ComboConfig, type PromoLine } from "../../shared/promo.ts";
 import { payshopMethods } from "../services/shops.ts";
@@ -170,6 +172,8 @@ type CartInput = {
   fromAd?: boolean;
   /** โค้ดส่วนลดของร้าน (1 โค้ดต่อออเดอร์) */
   discountCode?: string;
+  /** ส่งข้อมูลการกิน (แพ้อาหาร ระดับเผ็ด) ที่ตั้งไว้ในบัญชีให้ร้านในออเดอร์นี้ */
+  sendDiet?: boolean;
   /** promptpay = QR พร้อมเพย์ + สลิป (ค่าเริ่มต้น), payshop = จ่ายตรงกับร้านผ่านเป๋าตัง */
   payMethod?: "promptpay" | "payshop";
 };
@@ -276,13 +280,21 @@ async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput, userI
       .join(", ")
       .slice(0, 200) || null;
   // โค้ดส่วนลด: ลดจากค่าอาหารหลังหักโปร (ไม่รวมค่าส่ง) · ใช้ไม่ได้ = แจ้งเหตุผล แต่ยังคิดราคาปกติให้ดูได้
+  // ไม่ใช่โค้ดร้าน → ลองเป็นโค้ดของแพลตฟอร์ม (รหัสชวนเพื่อน / โค้ดรางวัล ใช้ได้ทุกร้าน · แพลตฟอร์มออกส่วนลด ร้านได้เต็มราคา)
   let discount = 0;
   let discountCode: { id: string; code: string } | null = null;
   let discountError: string | null = null;
+  let platform: PlatformApplied | null = null;
   if (typeof input.discountCode === "string" && input.discountCode.trim()) {
     const d = await applyCode(c.env, shop.id, input.discountCode, userId, subtotal - promoDiscount, now());
-    if ("error" in d) discountError = d.error;
-    else {
+    if ("error" in d) {
+      const p = d.notFound ? await applyPlatformCode(c.env, input.discountCode, userId, subtotal - promoDiscount) : null;
+      if (p && "error" in p) discountError = p.error;
+      else if (p) {
+        platform = p;
+        discount = p.amount;
+      } else discountError = d.error;
+    } else {
       discount = d.amount;
       discountCode = { id: d.code.id, code: d.code.code };
     }
@@ -302,6 +314,7 @@ async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput, userI
     discount,
     discountCode,
     discountError,
+    platform,
     total: subtotal - promoDiscount - discount + deliveryFee,
   } as const;
 }
@@ -317,7 +330,9 @@ customer.post("/quote", async (c) => {
     promos: r.promoApplied,
     free_delivery: r.freeDelivery,
     discount: r.discount,
-    discount_code: r.discountCode?.code ?? null,
+    discount_code: r.discountCode?.code ?? r.platform?.code ?? null,
+    // ส่วนลดจากโค้ดแพลตฟอร์ม (รหัสชวนเพื่อน/โค้ดรางวัล) · ร้านได้เต็มราคา
+    platform_discount: r.platform?.amount ?? 0,
     discount_error: r.discountError,
     total: r.total,
     distance_m: r.distanceM,
@@ -358,8 +373,9 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
     c.env.DB.prepare(
       `INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, delivery_fee, total, phone,
         delivery_lat, delivery_lng, delivery_note, distance_m, table_label, table_session, pickup_code, qr_payload, qr_expires_at, created_at, updated_at, pickup_at,
-        discount, discount_code_id, discount_code, pay_method, promo_discount, promo_text)
-       VALUES (?, ?, ?, ?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        discount, discount_code_id, discount_code, pay_method, promo_discount, promo_text,
+        platform_discount, platform_code_id, invited_by, diet_note)
+       VALUES (?, ?, ?, ?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       id,
       code,
@@ -385,10 +401,15 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
       pickupAt,
       r.discount,
       r.discountCode?.id ?? null,
-      r.discountCode?.code ?? null,
+      r.discountCode?.code ?? r.platform?.code ?? null,
       r.payMethod,
       r.promoDiscount,
-      r.promoText
+      r.promoText,
+      r.platform?.amount ?? 0,
+      r.platform?.codeId ?? null,
+      r.platform?.invitedBy ?? null,
+      // ข้อมูลการกิน: ส่งเฉพาะเมื่อลูกค้าเลือก "ส่งข้อมูลการกินให้ร้าน" ในออเดอร์นี้
+      input.sendDiet === true ? dietNote(parseDiet(user.diet_json)) : null
     ),
     ...r.priced.map((l) =>
       c.env.DB.prepare(
@@ -402,16 +423,35 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
 });
 
 // ---------- ออเดอร์ของลูกค้า ----------
+// ประวัติออเดอร์: ?filter=pickup|delivery|dinein|cancelled · ?q=ชื่อร้าน/เมนู · ?before=created_at (หน้าถัดไป) · ?limit (สูงสุด 50)
 customer.get("/orders", requireUser, async (c) => {
+  const filter = c.req.query("filter");
+  const q = (c.req.query("q") ?? "").trim().slice(0, 40);
+  const before = Number(c.req.query("before"));
+  const limit = Math.min(50, Math.max(1, Number(c.req.query("limit")) || 50));
+  const where: string[] = ["o.customer_id = ?"];
+  const args: (string | number)[] = [c.var.user!.id];
+  if (filter === "pickup" || filter === "delivery" || filter === "dinein") {
+    where.push("o.method = ? AND o.status NOT IN ('cancelled','rejected')");
+    args.push(filter);
+  } else if (filter === "cancelled") where.push("o.status IN ('cancelled','rejected')");
+  if (q) {
+    where.push("(s.name LIKE ? OR EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id AND i.name LIKE ?))");
+    args.push(`%${q}%`, `%${q}%`);
+  }
+  if (Number.isFinite(before) && before > 0) {
+    where.push("o.created_at < ?");
+    args.push(before);
+  }
   const { results } = await c.env.DB.prepare(
     `SELECT o.*, s.name AS shop_name,
        (SELECT COALESCE(SUM(i.qty), 0) FROM order_items i WHERE i.order_id = o.id) AS item_count,
        (SELECT GROUP_CONCAT(i.name || ' x' || i.qty, ' · ') FROM order_items i WHERE i.order_id = o.id) AS item_summary,
        (SELECT r.status FROM refunds r WHERE r.order_id = o.id) AS refund_status
      FROM orders o JOIN shops s ON s.id = o.shop_id
-     WHERE o.customer_id = ? ORDER BY o.created_at DESC LIMIT 50`
+     WHERE ${where.join(" AND ")} ORDER BY o.created_at DESC LIMIT ${limit}`
   )
-    .bind(c.var.user!.id)
+    .bind(...args)
     .all<Order & { shop_name: string; item_count: number; item_summary: string | null; refund_status: string | null }>();
   // จำนวนชิ้น สรุปเมนูสั้น ๆ และสถานะเงินคืน สำหรับการ์ดในหน้าออเดอร์ของฉัน
   return c.json({
@@ -814,6 +854,7 @@ customer.post("/orders/:id/received", requireUser, async (c) => {
     c.env.DB.prepare("UPDATE orders SET status = 'completed', updated_at = ? WHERE id = ?").bind(now(), found.order.id),
     countCleanOrder(c.env, found.order.customer_id),
   ]);
+  if (found.order.invited_by || found.order.platform_code_id) c.executionCtx.waitUntil(onPlatformOrderCompleted(c.env, found.order));
   return c.json({ ok: true });
 });
 

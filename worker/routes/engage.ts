@@ -5,6 +5,7 @@ import { outIngredients, stockItem } from "../services/stock.ts";
 import { Hono } from "hono";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { loadOrderFor } from "../services/orders.ts";
+import { markShopReplied } from "../services/problems.ts";
 import { notifyShopTeam } from "../services/staff.ts";
 import { isShopBlocked } from "../services/blocks.ts";
 import { allowedPushEndpoint, INBOX_DAYS, inboxScope, notify, pushConfigured } from "../services/notify.ts";
@@ -137,6 +138,8 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
       `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?, ${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0 WHERE id = ?`
     ).bind(t, order.id),
   ]);
+  // ร้านตอบในแชท → เรื่องแจ้งปัญหาที่เปิดอยู่ไม่ต้องส่งต่อทีมงาน
+  if (sender === "shop") await markShopReplied(c.env, order.id, t).run();
   const preview = body.length > 80 ? `${body.slice(0, 80)}…` : body;
   c.executionCtx.waitUntil(notifyChat(c.env, order, shop, sender, [preview, preview]));
   // ร้านปิดอยู่และตั้งข้อความตอบอัตโนมัติไว้: ตอบลูกค้าให้ (ไม่เกินชั่วโมงละครั้งต่อออเดอร์)
@@ -258,6 +261,7 @@ engage.post("/orders/:id/messages/photo", requireUser, rateLimit("chat_photo", 1
       `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?, ${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0 WHERE id = ?`
     ).bind(t, order.id),
   ]);
+  if (sender === "shop") await markShopReplied(c.env, order.id, t).run();
   c.executionCtx.waitUntil(notifyChat(c.env, order, shop, sender, ["ส่งรูป", "Sent a photo"]));
   return c.json({ id, created_at: t });
 });

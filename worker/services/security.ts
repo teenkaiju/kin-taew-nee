@@ -90,6 +90,8 @@ export function auditKind(method: string, path: string): { kind: string; target_
     return { kind: "dispute_slip", target_type: "dispute", target_id: m[1], detail: "เปิดดูสลิป (เจ้าของยินยอมแล้ว)" };
   // ค้นหาออเดอร์ = เห็นข้อมูลลูกค้า → บันทึกด้วย (ตัวช่วยใส่ target ให้เอง)
   if (/^\/orders\/by-code\//.test(p)) return { kind: "order_lookup" };
+  // หน้าโอนคืนร้านแสดงพร้อมเพย์ของร้าน (ใช้โอนคืนส่วนลดจากโค้ดของแอป) → บันทึกทุกครั้งที่เปิด
+  if (method === "GET" && p === "/paybacks") return { kind: "payback_view", detail: "เปิดดูพร้อมเพย์ร้านเพื่อโอนคืนส่วนลด" };
   if (method === "GET") return null;
   // ตั้งค่าแจ้งเตือนของตัวเอง ไม่ใช่การกระทำกับร้านหรือผู้ใช้
   if (p === "/alerts") return null;
@@ -100,6 +102,9 @@ export function auditKind(method: string, path: string): { kind: string; target_
   if (/^\/(settings|topups|billing|fees|banners)/.test(p)) return { kind: "tokens" };
   if ((m = p.match(/^\/support\/([^/]+)/))) return { kind: "support", target_type: "shop", target_id: m[1] };
   if (/^\/codes/.test(p)) return { kind: "codes" };
+  if (/^\/invite/.test(p)) return { kind: "invite" };
+  if (/^\/paybacks/.test(p)) return { kind: "payback" };
+  if ((m = p.match(/^\/problems\/([^/]+)/))) return { kind: "problem", target_type: "problem", target_id: m[1] };
   if (/^\/admins/.test(p)) return { kind: "admin_roles" };
   if (/^\/maintenance/.test(p)) return { kind: "maintenance" };
   if (/^\/broadcasts/.test(p)) return { kind: "broadcast" };

@@ -1,6 +1,6 @@
 /** การแจ้งเตือนถึงแอดมิน: ประเภท ค่าเริ่มต้น และช่วงไม่รบกวน (ไม่แตะ DB — ใช้ทั้ง worker และหน้าเว็บ) */
 
-export const ADMIN_ALERT_KINDS = ["shop_new", "dispute", "topup", "banner", "support"] as const;
+export const ADMIN_ALERT_KINDS = ["shop_new", "dispute", "topup", "banner", "support", "problem", "payback"] as const;
 export type AdminAlertKind = (typeof ADMIN_ALERT_KINDS)[number];
 
 /** ปิดไว้เป็นค่าเริ่มต้น (แบนเนอร์มาบ่อยและไม่ด่วน) */
