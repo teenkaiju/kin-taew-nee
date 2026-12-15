@@ -365,6 +365,8 @@ struct ChatRow: Decodable, Identifiable, Hashable {
     let lastAt: Int?
     let unread: Int
     let open: Bool
+    /// ออเดอร์จบแล้ว: เวลาที่แชทจะลบเอง (unix วินาที) · ยังเปิด = nil
+    var deletesAt: Int? = nil
     var id: String { orderId }
 }
 struct ChatsResponse: Decodable { let chats: [ChatRow] }

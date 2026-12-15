@@ -42,7 +42,7 @@ struct ChatView: View {
     @State private var viewing: ChatMessage?
     @FocusState private var typing: Bool
 
-    private static let quickReplies = ["อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม"]
+    private static let quickReplies = ["อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม", "ขอบคุณ"]
 
     var body: some View {
         NavigationStack {
@@ -57,7 +57,8 @@ struct ChatView: View {
                             Text("ยังไม่มีข้อความ · แชทนี้ลบเองหลังออเดอร์จบ 24 ชม.")
                                 .font(.kFootnote).foregroundStyle(Theme.muted).padding(.top, 24)
                         }
-                        ForEach(messages) { m in
+                        ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
+                            if i == 0 || !sameDay(messages[i - 1].createdAt, m.createdAt) { dayDivider(m.createdAt) }
                             row(m)
                                 .id(m.id)
                                 .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: m.mine ? .bottomTrailing : .bottomLeading).combined(with: .opacity))
@@ -157,7 +158,8 @@ struct ChatView: View {
                 Text("ออเดอร์ #\(o.code)").font(.kSubheadline.weight(.semibold))
                 Text("\(Labels.method(o.method)) · \(baht(o.newTotal))").font(.kCaption).foregroundStyle(Theme.muted)
             }
-            Spacer()
+            Spacer(minLength: 8)
+            ChatStatusPill(status: o.status)
             if fromOrder {
                 Button("ดูออเดอร์") { dismiss() }.font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             } else {
@@ -183,9 +185,9 @@ struct ChatView: View {
         default:
             HStack(alignment: .bottom) {
                 if m.mine { Spacer(minLength: 48) }
-                VStack(alignment: m.mine ? .trailing : .leading, spacing: 3) {
+                VStack(alignment: m.mine ? .trailing : .leading, spacing: 4) {
                     bubble(m)
-                    Text(clock(m.createdAt)).font(.kCaption2).foregroundStyle(Theme.muted)
+                    Text(m.mine ? clock(m.createdAt) : "ร้าน · \(clock(m.createdAt))").font(.kCaption).foregroundStyle(Theme.muted)
                 }
                 if !m.mine { Spacer(minLength: 48) }
             }
@@ -226,12 +228,44 @@ struct ChatView: View {
         }
     }
 
+    /// ข้อความเราสีเข้ม มุมล่างขวาแหลม · ของร้านพื้นขาวมีเส้นขอบ มุมล่างซ้ายแหลม (ตามแคนวาส)
     private func textBubble(_ m: ChatMessage) -> some View {
-        Text(m.body)
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: 18, bottomLeadingRadius: m.mine ? 18 : 4, bottomTrailingRadius: m.mine ? 4 : 18, topTrailingRadius: 18, style: .continuous
+        )
+        return Text(m.body)
             .font(.kBody)
             .padding(.horizontal, 14).padding(.vertical, 10)
             .foregroundStyle(m.mine ? Theme.onInk : Theme.ink)
-            .background(m.mine ? Theme.ink : Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(m.mine ? Theme.ink : Theme.surface, in: shape)
+            .overlay(shape.stroke(m.mine ? Color.clear : Theme.line))
+    }
+
+    private func sameDay(_ a: Int, _ b: Int) -> Bool {
+        Calendar.current.isDate(Date(timeIntervalSince1970: TimeInterval(a)), inSameDayAs: Date(timeIntervalSince1970: TimeInterval(b)))
+    }
+
+    /// ป้ายวันคั่นข้อความ: วันนี้ · เมื่อวาน · วันที่
+    private func dayDivider(_ sec: Int) -> some View {
+        let d = Date(timeIntervalSince1970: TimeInterval(sec))
+        let cal = Calendar.current
+        let label: String
+        if cal.isDateInToday(d) {
+            label = "วันนี้"
+        } else if cal.isDateInYesterday(d) {
+            label = "เมื่อวาน"
+        } else {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "th_TH")
+            f.dateFormat = "d MMM"
+            label = f.string(from: d)
+        }
+        return Text(label)
+            .font(.kCaption).foregroundStyle(Theme.muted)
+            .padding(.horizontal, 12).padding(.vertical, 4)
+            .background(Theme.fill, in: Capsule())
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 4)
     }
 
     private func clock(_ sec: Int) -> String {
@@ -252,7 +286,7 @@ struct ChatView: View {
                         ForEach(Self.quickReplies, id: \.self) { q in
                             Button(q) { Task { await send(["body": q]) } }
                                 .font(.kSubheadline)
-                                .padding(.horizontal, 14).frame(height: 34)
+                                .padding(.horizontal, 16).frame(height: 40)
                                 .foregroundStyle(Theme.ink)
                                 .background(Theme.surface, in: Capsule())
                                 .overlay(Capsule().stroke(Theme.line))
@@ -270,9 +304,9 @@ struct ChatView: View {
                     Image(systemName: "plus")
                         .font(.title3.weight(.semibold))
                         .rotationEffect(.degrees(showAttach ? 45 : 0))
-                        .frame(width: 40, height: 40)
-                        .foregroundStyle(Theme.ink)
-                        .background(Theme.fill, in: Circle())
+                        .frame(width: 48, height: 48)
+                        .foregroundStyle(showAttach ? Theme.onInk : Theme.ink)
+                        .background(showAttach ? Theme.ink : Theme.fill, in: Circle())
                 }
                 .disabled(!open)
                 .sensoryFeedback(.impact(weight: .light), trigger: showAttach)
@@ -280,8 +314,8 @@ struct ChatView: View {
                 TextField(open ? "พิมพ์ข้อความถึงร้าน" : "แชทปิดแล้ว", text: $text, axis: .vertical)
                     .font(.kBody)
                     .lineLimit(1...4)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Theme.fill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .padding(.horizontal, 16).padding(.vertical, 13)
+                    .background(Theme.fill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .focused($typing)
                     .disabled(!open)
                     .onChange(of: typing) { _, on in if on { withAnimation { showAttach = false } } }
@@ -291,7 +325,7 @@ struct ChatView: View {
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.headline)
-                        .frame(width: 40, height: 40)
+                        .frame(width: 48, height: 48)
                         .foregroundStyle(.white)
                         .background(canSend ? Theme.brand : Theme.muted.opacity(0.5), in: Circle())
                 }
@@ -328,7 +362,7 @@ struct ChatView: View {
                 AttachTile(title: "ส่งจุดรับของ", icon: "mappin.and.ellipse") { sheet = .pickupPoint }
                     .disabled(!isDelivery)
             }
-            Text("รูปถูกย่อก่อนส่ง และลบพร้อมแชท 24 ชม. หลังออเดอร์จบ")
+            Text("ส่งจุดรับของใช้ได้เฉพาะออเดอร์ที่ร้านส่ง · ขอเพิ่มเมนูได้หลังจ่ายเงิน")
                 .font(.kCaption).foregroundStyle(Theme.muted)
         }
         .padding(.horizontal)
