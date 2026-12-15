@@ -25,6 +25,12 @@ window.addEventListener("popstate", () => {
   listeners.forEach((l) => l());
 });
 
+/** ฟังเมื่อเปลี่ยนหน้า (ทั้งกดลิงก์และปุ่มย้อนกลับ) · คืนฟังก์ชันเลิกฟัง */
+export function onPathChange(l: () => void): () => void {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+}
+
 export function usePath(): string {
   const [path, setPath] = useState(location.pathname);
   useEffect(() => {

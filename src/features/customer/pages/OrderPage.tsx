@@ -19,6 +19,7 @@ import type { ReactNode } from "react";
 import { Icon, Note, PageHead } from "@/features/customer/components/kit.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { hasReceipt } from "@/features/customer/pages/ReceiptPage.tsx";
+import { orderOnce, setPaying } from "@/lib/resume.ts";
 
 /** สลิปค้างตรวจนานเท่านี้ (นาที) แสดงทางเลือกให้ลูกค้า */
 const SLIP_SLOW_MIN = 15;
@@ -94,9 +95,14 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
 
+  const first = useRef(true);
   const load = useCallback(async () => {
     try {
-      setData(await api<OrderData>(`/orders/${orderId}`));
+      // ครั้งแรก: ใช้ผลที่โหลดไว้ตอนเปิดแอปกลับมาหน้านี้ (ถ้ามี)
+      const path = `/orders/${orderId}`;
+      const once = first.current;
+      first.current = false;
+      setData(await (once ? orderOnce<OrderData>(path) : api<OrderData>(path)));
     } catch (e: any) {
       setError(e.message);
     }
@@ -105,6 +111,12 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   useEffect(() => {
     load();
   }, [load]);
+  // ยังรอจ่าย = จำหน้านี้ไว้ สลับไปแอปธนาคารแล้วกลับมา (แม้เครื่องปิดเว็บทิ้ง) ยังอยู่หน้านี้แนบสลิปได้
+  const payingNow = !!data && (data.order.status === "pending_payment" || data.order.status === "awaiting_slip");
+  useEffect(() => {
+    if (data) setPaying(orderId, payingNow);
+  }, [orderId, payingNow, !!data]);
+  useEffect(() => () => setPaying(orderId, false), [orderId]);
   const live = !(data && TERMINAL.includes(data.order.status) && (!data.refund || data.refund.status === "done"));
   usePolling(load, 6000, live);
   const [chatOpen, setChatOpen] = useState(() => new URLSearchParams(location.search).has("chat"));

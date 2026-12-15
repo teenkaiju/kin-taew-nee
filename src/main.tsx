@@ -19,6 +19,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary.tsx";
 import { i18nReady, useLang } from "@/lib/i18n.ts";
 import { registerServiceWorker } from "@/lib/push.ts";
 import { prefetchSignedIn } from "@/lib/prefetch.ts";
+import { restoreSpot, startRemembering } from "@/lib/resume.ts";
 
 registerServiceWorker();
 
@@ -155,10 +156,13 @@ if (away) location.replace(away);
 
 installTapHaptics();
 installZoomLock();
+// เปิดแอปกลับมาหลังสลับไปแอปธนาคาร: พากลับหน้าเดิม (หน้าจ่ายเงินเช็กกับเซิร์ฟเวอร์ก่อน) — src/lib/resume.ts
+const restored = away ? Promise.resolve() : restoreSpot().catch(() => {});
 // หน้าแรกของลูกค้าที่เคยล็อกอิน: โหลดร้านโปร/สั่งอีกครั้งพร้อม /me (ไม่ต้องรอกันทีละอัน)
 if (location.pathname === "/" && !away) prefetchSignedIn(["/favorites", "/orders/again"]);
-// ภาษาอังกฤษ: รอไฟล์คำแปล (โหลดแยก) ก่อนวาด ไม่ให้เห็นภาษาไทยแวบหนึ่ง
-i18nReady().then(() =>
+// ภาษาอังกฤษ: รอไฟล์คำแปล (โหลดแยก) ก่อนวาด ไม่ให้เห็นภาษาไทยแวบหนึ่ง · รอเลือกหน้าที่จะพากลับก่อนวาด
+Promise.all([i18nReady(), restored]).then(() => {
+  startRemembering();
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <SessionProvider>
@@ -167,7 +171,7 @@ i18nReady().then(() =>
         </Suspense>
       </SessionProvider>
     </StrictMode>
-  )
-);
+  );
+});
 // หน้าร้านค้า/แอดมินไม่ต้องโหลดหน้ารองของลูกค้า
 if (!location.pathname.startsWith("/shop") && !location.pathname.startsWith("/admin")) addEventListener("load", preloadPages, { once: true });
