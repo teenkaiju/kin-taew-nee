@@ -7,6 +7,7 @@ struct KinTaewNeeApp: App {
     @StateObject private var session = Session()
     @StateObject private var cart = CartStore()
     @StateObject private var favorites = FavoritesStore()
+    @AppStorage(AppTheme.storageKey) private var theme = AppTheme.system.rawValue
 
     init() { AppFonts.register() }
 
@@ -18,6 +19,7 @@ struct KinTaewNeeApp: App {
                 .environmentObject(favorites)
                 .tint(Theme.ink)
                 .font(.kBody)
+                .preferredColorScheme(AppTheme(rawValue: theme)?.scheme)
                 .task {
                     await session.start()
                     await PushManager.shared.refresh()

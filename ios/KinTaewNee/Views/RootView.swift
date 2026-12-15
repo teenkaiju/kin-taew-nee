@@ -15,7 +15,7 @@ struct RootView: View {
                 .tabItem { Label("หน้าแรก", systemImage: "house") }
                 .tag(0)
             NavigationStack { SpinView().appDestinations() }
-                .tabItem { Label("จับฉลาก", systemImage: "rectangle.on.rectangle.angled") }
+                .tabItem { Label("จับฉลาก", image: "PintoTab") }
                 .tag(1)
             NavigationStack { OrdersListView().appDestinations() }
                 .tabItem { Label("ออเดอร์", systemImage: "receipt") }
