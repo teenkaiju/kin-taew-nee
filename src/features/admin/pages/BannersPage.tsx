@@ -8,7 +8,7 @@ import { ask } from "../components/Ask.tsx";
 import { dayMonth, whenTH } from "../lib/format.ts";
 
 type Settings = {
-  cpc_price: number;
+  ad_order_price: number;
   banner_price: number;
   banner_slots: number;
   search_min_daily_budget: number;
@@ -273,7 +273,7 @@ function PriceForm({ settings, onSaved, onError }: { settings: Settings; onSaved
     banner_min_daily_budget: String(settings.banner_min_daily_budget),
     banner_price: String(settings.banner_price),
     banner_slots: String(settings.banner_slots),
-    cpc_price: String(settings.cpc_price),
+    ad_order_price: String(settings.ad_order_price),
     search_min_daily_budget: String(settings.search_min_daily_budget),
   });
   const [busy, setBusy] = useState(false);
@@ -303,8 +303,8 @@ function PriceForm({ settings, onSaved, onError }: { settings: Settings; onSaved
       {field("banner_min_daily_budget", t("แบนเนอร์: งบต่อวันขั้นต่ำ (token)"))}
       {field("banner_price", t("แบนเนอร์เหมา 7 วันแบบเดิม (token)"))}
       {field("banner_slots", t("จำนวนช่องแบนเนอร์เหมาแบบเดิม"))}
-      {field("cpc_price", t("ดันร้านในผลค้นหา: ราคาต่อคลิก (token)"))}
-      {field("search_min_daily_budget", t("งบต่อวันขั้นต่ำ (token)"))}
+      {field("ad_order_price", t("การ์ดโฆษณาในรายการร้าน: ราคาต่อออเดอร์สำเร็จ (token)"))}
+      {field("search_min_daily_budget", t("การ์ดโฆษณา: งบต่อวันขั้นต่ำ (token, ระบบใช้อย่างน้อยค่า 2 ออเดอร์)"))}
       <button className="btn primary" style={{ alignSelf: "flex-start" }} disabled={busy || !changed} onClick={save}>
         {t("บันทึกราคา")}
       </button>

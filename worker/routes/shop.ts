@@ -6,6 +6,7 @@ import { normalizePromptPayId } from "../lib/promptpay.ts";
 import { SHOP_TERMS_VERSION } from "../../shared/terms.ts";
 import { deliverySummary, imageUrl, shopOfOwner } from "../services/shops.ts";
 import { NEXT_STATUS, countCleanOrder, orderView, refreshExpiry } from "../services/orders.ts";
+import { chargeAdOrder } from "../services/ads.ts";
 import { refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
 import { platformTier } from "../lib/platform-fee.ts";
 import { deleteImage, deleteSlip, isImageBytes, maxSlipBytes, putSlip, readImageUpload as readImage, thumbKeyFor } from "../services/storage.ts";
@@ -603,7 +604,11 @@ shop.post("/orders/:id/advance", async (c) => {
   )
     .bind(...(readyNow ? [next, t, t, f.o.id, f.o.status] : [next, t, f.o.id, f.o.status]))
     .run();
-  if (next === "completed" && r.meta.changes) await countCleanOrder(c.env, f.o.customer_id).run();
+  if (next === "completed" && r.meta.changes) {
+    await countCleanOrder(c.env, f.o.customer_id).run();
+    // ออเดอร์จากการ์ดโฆษณาสำเร็จ → คิดค่าโฆษณา
+    if (f.o.from_ad) await chargeAdOrder(c.env, f.o.id);
+  }
   if (r.meta.changes) {
     tellCustomer(c, f.o, next);
     // คิวขยับ → แจ้งลูกค้าที่ใกล้ถึงคิว

@@ -18,7 +18,7 @@ import { seal, unseal } from "../lib/vault.ts";
 import { getSlip, isImageBytes, maxSlipBytes, putSlip, thumbKeys } from "../services/storage.ts";
 import { priceSelection } from "../lib/menu-options.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
-import { sponsoredShopIds } from "../services/ads.ts";
+import { markAdOrder, sponsoredShopIds } from "../services/ads.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 import { notify } from "../services/notify.ts";
 import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
@@ -166,6 +166,8 @@ type CartInput = {
   tableSession?: string;
   /** นัดรับ: เวลาเริ่มช่วง (unix) เฉพาะรับที่ร้าน · ไม่ส่ง = รับเร็วที่สุด */
   pickupAt?: number;
+  /** ลูกค้าเข้าร้านจากการ์ดโฆษณาในรายการร้าน (คิดค่าโฆษณาเมื่อออเดอร์สำเร็จ) */
+  fromAd?: boolean;
   /** โค้ดส่วนลดของร้าน (1 โค้ดต่อออเดอร์) */
   discountCode?: string;
   /** promptpay = QR พร้อมเพย์ + สลิป (ค่าเริ่มต้น), payshop = จ่ายตรงกับร้านผ่านเป๋าตัง */
@@ -395,6 +397,7 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
     ),
   ];
   await c.env.DB.batch(stmts);
+  if (input.fromAd === true) await markAdOrder(c.env, id, r.shop.id, user.id);
   return c.json({ id, code });
 });
 

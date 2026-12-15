@@ -11,7 +11,7 @@ import { slipCheckLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check
 type Settings = {
   topup_promptpay_id: string;
   topup_promptpay_name: string;
-  cpc_price: number;
+  ad_order_price: number;
   banner_price: number;
   banner_slots: number;
   fee_grace_days: number;
@@ -309,7 +309,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
         <div className="adm-stat">
           <span className="k">{t("ร้านที่เปิดโฆษณาค้นหา")}</span>
           <span className="v md">{t("{n} ร้าน", { n: data.search_ads_active })}</span>
-          <Link href="/admin/banners#prices">{t("ตั้งราคาต่อคลิก")}</Link>
+          <Link href="/admin/banners#prices">{t("ตั้งราคาต่อออเดอร์")}</Link>
         </div>
       </section>
 

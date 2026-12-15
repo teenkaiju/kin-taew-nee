@@ -18,6 +18,7 @@ import { OrderAgain } from "@/features/customer/components/OrderAgain.tsx";
 import { BellIcon, EmptyState, SkeletonList, replay, stagger, usePrevious } from "@/lib/motion.tsx";
 import WelcomePage, { welcomeSeen } from "./WelcomePage.tsx";
 import { thumbUrl } from "@/lib/thumb.ts";
+import { markFromAd } from "@/lib/ad-source.ts";
 import { canServe, noteFirstSeen, orderBanners, viewsToCount, VIEW_GAP_S, type FirstSeenLog } from "@shared/banner-rotation.ts";
 
 type ShopSummary = {
@@ -147,16 +148,17 @@ export default function HomePage() {
       )
       .map((s) => ({ ...s, dist: distanceTo(loc, s) }));
     const wait = (s: ShopSummary) => waitMinutes(s.queue_count, s.prep_minutes, s.queue_minutes);
-    // ร้านเปิดก่อนเสมอ → (เลือกเรียง) รอน้อยสุด / ใกล้สุด → ร้านที่ลงโฆษณา (ขึ้นก่อนในกลุ่มที่เปิด) → ระยะใกล้
+    // ร้านเปิดก่อนเสมอ → (เลือกเรียง) รอน้อยสุด / ใกล้สุด → ระยะใกล้ · ร้านที่ลงโฆษณาไม่ถูกดันในรายการนี้ (มีการ์ดโฆษณาแยกด้านบน)
     return list.sort(
       (a, b) =>
         Number(b.is_open) - Number(a.is_open) ||
         (sortBy === "wait" ? wait(a) - wait(b) : 0) ||
         (sortBy === "near" ? (a.dist?.m ?? 1e9) - (b.dist?.m ?? 1e9) : 0) ||
-        Number(!!b.sponsored && b.is_open) - Number(!!a.sponsored && a.is_open) ||
         (a.dist?.m ?? 1e9) - (b.dist?.m ?? 1e9)
     );
   }, [shops, q, filter, cuisine, loc, openOnly, favOnly, sortBy, favs.ids]);
+  // การ์ดโฆษณาด้านบนรายการ (ร้านที่เปิดอยู่และตรงกับตัวกรอง ไม่เกิน AD_CARDS ร้าน) — คิดเงินเมื่อสั่งจากการ์ดนี้แล้วสำเร็จ
+  const adShops = useMemo(() => shown.filter((s) => s.sponsored && s.is_open).slice(0, AD_CARDS), [shown]);
   const openCount = (shops ?? []).filter((s) => s.is_open).length;
   const sorting = openOnly || favOnly || sortBy !== "auto";
   // ยอดนิยมใกล้คุณ (เหมือนแอป iOS): ร้านที่เปิดอยู่ คะแนนรีวิวเยอะสุด 6 ร้าน
@@ -167,6 +169,46 @@ export default function HomePage() {
         .sort((a, b) => b.rating_count - a.rating_count || (b.rating ?? 0) - (a.rating ?? 0))
         .slice(0, 6),
     [shops]
+  );
+
+  /** การ์ดร้าน · ad = การ์ดโฆษณาด้านบน (ร้านเดียวกันยังอยู่ตำแหน่งจริงด้านล่างแบบไม่มีป้าย) */
+  const card = (s: (typeof shown)[number], i: number, ad = false) => (
+    <div key={ad ? `ad-${s.id}` : s.id} className="shop-card-wrap an-up" style={stagger(i)}>
+      <Link href={`/s/${s.id}`} className={`shop-card${s.is_open ? "" : " closed"}`} onClick={ad ? () => (trackAdClick(s.id), markFromAd(s.id)) : undefined}>
+        <div className="thumb" aria-hidden="true">
+          {s.image_url ? <img src={thumbUrl(s.image_url)!} alt="" loading="lazy" /> : s.name.slice(0, 1)}
+          {!s.is_open && (
+            <span className="thumb-closed">
+              {s.closure?.now ? t("หยุดถึง {0}", { 0: closureText({ from: s.closure.to, to: s.closure.to }, getLang() === "en" ? "en" : "th") }) : t("ปิดอยู่")}
+            </span>
+          )}
+        </div>
+        <div className="stack" style={{ gap: 4, minWidth: 0 }}>
+          <div className="row" style={{ gap: 6 }}>
+            <span style={{ fontSize: 15, fontWeight: 600 }}>{s.name}</span>
+            {ad && <span className="ad-tag">{t("โฆษณา")}</span>}
+            {!s.is_open && <span className="sr-only">{t("ปิดอยู่")}</span>}
+            {s.rating != null && (
+              <span className="small" style={{ marginLeft: "auto", whiteSpace: "nowrap" }} aria-label={t("คะแนน {n} จาก 5", { n: s.rating })}>
+                <span style={{ color: "#f59e0b" }}>★</span> {s.rating.toFixed(1)}
+              </span>
+            )}
+          </div>
+          <span className="small muted">
+            {[s.cuisine ? t(s.cuisine) : s.description, s.dist?.text, t("ทำ {0} นาที", { 0: s.prep_minutes })].filter(Boolean).join(" · ")}
+          </span>
+          {s.methods.delivery && deliveryText(s.delivery) ? (
+            <span className="small price">{deliveryText(s.delivery)}</span>
+          ) : (
+            <span className="small muted">
+              {[s.methods.pickup && t("รับที่ร้าน"), s.methods.delivery && t("ร้านส่ง"), s.methods.dinein && t("กินที่ร้าน")].filter(Boolean).join(" · ")}
+            </span>
+          )}
+          {s.is_open && <span className={`queue-tag${s.queue_count ? "" : " free"}`}>{queueText(s)}</span>}
+        </div>
+      </Link>
+      <FavButton on={favs.ids.has(s.id)} name={s.name} onToggle={() => favs.toggle(s.id)} onShowList={() => setFavOnly(true)} />
+    </div>
   );
 
   if (welcome && me && !me.user) return <WelcomePage onDone={() => setWelcome(false)} />;
@@ -341,46 +383,8 @@ export default function HomePage() {
           />
         )}
         <div className="stack">
-          {shown.map((s, i) => (
-            <div key={s.id} className="shop-card-wrap an-up" style={stagger(i)}>
-              <Link href={`/s/${s.id}`} className={`shop-card${s.is_open ? "" : " closed"}`} onClick={() => s.sponsored && trackAdClick(s.id)}>
-                <div className="thumb" aria-hidden="true">
-                  {s.image_url ? <img src={thumbUrl(s.image_url)!} alt="" loading="lazy" /> : s.name.slice(0, 1)}
-                  {!s.is_open && (
-                    <span className="thumb-closed">
-                      {s.closure?.now
-                        ? t("หยุดถึง {0}", { 0: closureText({ from: s.closure.to, to: s.closure.to }, getLang() === "en" ? "en" : "th") })
-                        : t("ปิดอยู่")}
-                    </span>
-                  )}
-                </div>
-                <div className="stack" style={{ gap: 4, minWidth: 0 }}>
-                  <div className="row" style={{ gap: 6 }}>
-                    <span style={{ fontSize: 15, fontWeight: 600 }}>{s.name}</span>
-                    {s.sponsored && s.is_open && <span className="ad-tag">{t("โฆษณา")}</span>}
-                    {!s.is_open && <span className="sr-only">{t("ปิดอยู่")}</span>}
-                    {s.rating != null && (
-                      <span className="small" style={{ marginLeft: "auto", whiteSpace: "nowrap" }} aria-label={t("คะแนน {n} จาก 5", { n: s.rating })}>
-                        <span style={{ color: "#f59e0b" }}>★</span> {s.rating.toFixed(1)}
-                      </span>
-                    )}
-                  </div>
-                  <span className="small muted">
-                    {[s.cuisine ? t(s.cuisine) : s.description, s.dist?.text, t("ทำ {0} นาที", { 0: s.prep_minutes })].filter(Boolean).join(" · ")}
-                  </span>
-                  {s.methods.delivery && deliveryText(s.delivery) ? (
-                    <span className="small price">{deliveryText(s.delivery)}</span>
-                  ) : (
-                    <span className="small muted">
-                      {[s.methods.pickup && t("รับที่ร้าน"), s.methods.delivery && t("ร้านส่ง"), s.methods.dinein && t("กินที่ร้าน")].filter(Boolean).join(" · ")}
-                    </span>
-                  )}
-                  {s.is_open && <span className={`queue-tag${s.queue_count ? "" : " free"}`}>{queueText(s)}</span>}
-                </div>
-              </Link>
-              <FavButton on={favs.ids.has(s.id)} name={s.name} onToggle={() => favs.toggle(s.id)} onShowList={() => setFavOnly(true)} />
-            </div>
-          ))}
+          {adShops.map((s, i) => card(s, i, true))}
+          {shown.map((s, i) => card(s, i + adShops.length))}
         </div>
       </div>
       <TabBar active="home" />
@@ -504,7 +508,9 @@ function flushBannerViews(pending: Set<string>) {
   for (let i = 0; i < ids.length; i += BANNER_EVENTS_MAX) sendBannerEvents({ views: ids.slice(i, i + BANNER_EVENTS_MAX) });
 }
 
-/** คลิกการ์ดร้านที่ลงโฆษณา: บันทึกให้เซิร์ฟเวอร์คิดเงิน (ไม่รอผล ไม่ขวางการเปิดร้าน) */
+const AD_CARDS = 2;
+
+/** กดการ์ดโฆษณา: บันทึกยอดกดให้ร้านเห็น (ไม่คิดเงิน ไม่รอผล ไม่ขวางการเปิดร้าน) */
 function trackAdClick(shopId: string) {
   fetch("/api/ads/click", {
     method: "POST",

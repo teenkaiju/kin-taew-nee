@@ -2553,4 +2553,10 @@ export const EN: Record<string, string> = {
   ไม่ซ้ำคน: "Unique people",
   "นับคนที่เปิดเว็บหรือแอปขณะล็อกอิน วันละครั้งต่อคน · เริ่มนับตั้งแต่อัปเดตนี้ · ไม่นับบัญชีทดลอง บัญชีที่ลบแล้ว และแอดมิน · แท่งสีเข้ม = วันนี้ (ยังนับไม่จบวัน)":
     "Counts signed-in customers who open the web or app, once per person per day · counting starts from this update · excludes trial, deleted and admin accounts · dark bar = today (still counting)",
+  "การ์ดโฆษณาในรายการร้าน: ราคาต่อออเดอร์สำเร็จ (token)": "Ad card in shop list: price per completed order (tokens)",
+  "การ์ดโฆษณา: งบต่อวันขั้นต่ำ (token, ระบบใช้อย่างน้อยค่า 2 ออเดอร์)": "Ad card: minimum daily budget (tokens, at least 2 orders' worth)",
+  ตั้งราคาต่อออเดอร์: "Set price per order",
+  "มีการ์ดโฆษณาแยกด้านบนรายการร้าน (ร้านยังอยู่ตำแหน่งปกติด้วย) · หัก {0} token ต่อออเดอร์ที่ลูกค้าสั่งจากการ์ดโฆษณาแล้วสำเร็จ · ออเดอร์ยกเลิกไม่คิด":
+    "A separate ad card sits at the top of the shop list (your shop also stays in its usual place) · {0} tokens per completed order placed from the ad card · cancelled orders are free",
+  "วันนี้: กดการ์ด {0} ครั้ง · ออเดอร์จากโฆษณา {1} · ใช้ไป {2} token": "Today: {0} card taps · {1} orders from ads · {2} tokens spent",
 };

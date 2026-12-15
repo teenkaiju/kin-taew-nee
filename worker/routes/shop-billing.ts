@@ -6,7 +6,7 @@ import { newId, now, requireUser } from "../services/auth.ts";
 import { shopOfOwner } from "../services/shops.ts";
 import { getSlip, isImageBytes, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
 import { getSettings } from "../services/tokens.ts";
-import { activeBanners, bannerSlotsUsed, bannerStats, bookBanner, BANNER_DAYS, setBannerBudget, stopBanner } from "../services/ads.ts";
+import { activeBanners, adMinDailyBudget, bannerSlotsUsed, bannerStats, bookBanner, BANNER_DAYS, setBannerBudget, stopBanner } from "../services/ads.ts";
 import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
 import { feeForMonth, platformTier } from "../lib/platform-fee.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
@@ -57,9 +57,13 @@ billing.get("/tokens", async (c) => {
       .first<{ n: number }>(),
     c.env.DB.prepare("SELECT id, month, fee, tier, status, due_at, paid_at FROM platform_fees WHERE shop_id = ? ORDER BY month DESC LIMIT 6").bind(s.id).all(),
     c.env.DB.prepare("SELECT active, daily_budget FROM ad_search WHERE shop_id = ?").bind(s.id).first<{ active: number; daily_budget: number }>(),
-    c.env.DB.prepare("SELECT COUNT(*) AS clicks, COALESCE(SUM(cost), 0) AS spent FROM ad_clicks WHERE shop_id = ? AND day = ?")
+    c.env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM ad_clicks WHERE shop_id = ?1 AND day = ?2) AS clicks,
+         (SELECT COUNT(*) FROM ad_orders WHERE shop_id = ?1 AND day = ?2 AND cost > 0) AS orders,
+         (SELECT COALESCE(SUM(cost), 0) FROM ad_orders WHERE shop_id = ?1 AND day = ?2) AS spent`
+    )
       .bind(s.id, bkkDay(t))
-      .first<{ clicks: number; spent: number }>(),
+      .first<{ clicks: number; orders: number; spent: number }>(),
     c.env.DB.prepare("SELECT id, amount, status, admin_note, created_at FROM token_topups WHERE shop_id = ? ORDER BY created_at DESC LIMIT 10")
       .bind(s.id)
       .all(),
@@ -99,12 +103,13 @@ billing.get("/tokens", async (c) => {
       recent: topups.results,
     },
     ads: {
-      cpc_price: settings.cpc_price,
+      order_price: settings.ad_order_price,
       search: {
         active: !!ad?.active,
-        daily_budget: ad?.daily_budget ?? Math.max(20, settings.search_min_daily_budget),
-        min_daily_budget: settings.search_min_daily_budget,
+        daily_budget: ad?.daily_budget ?? Math.max(20, adMinDailyBudget(settings)),
+        min_daily_budget: adMinDailyBudget(settings),
         today_clicks: today?.clicks ?? 0,
+        today_orders: today?.orders ?? 0,
         today_spent: today?.spent ?? 0,
       },
       banner: {
@@ -240,7 +245,7 @@ billing.put("/ads/search", async (c) => {
   const s = await approvedShop(c);
   if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
   const b = await c.req.json<{ active?: boolean; daily_budget?: number }>().catch(() => ({}) as { active?: boolean; daily_budget?: number });
-  const minBudget = (await getSettings(c.env)).search_min_daily_budget;
+  const minBudget = adMinDailyBudget(await getSettings(c.env));
   const budget = Math.floor(Number(b.daily_budget ?? Math.max(20, minBudget)));
   if (!Number.isInteger(budget) || budget < minBudget || budget > 10000)
     return c.json({ error: `งบต่อวัน ${minBudget.toLocaleString("en-US")}–10,000 token` }, 400);

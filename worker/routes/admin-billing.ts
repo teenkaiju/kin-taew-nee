@@ -86,6 +86,7 @@ admin.put("/settings", async (c) => {
     const n = Math.floor(Number(v));
     const limits: Record<string, [number, number]> = {
       cpc_price: [1, 100],
+      ad_order_price: [1, 100],
       banner_price: [1, 100000],
       banner_slots: [0, 20],
       banner_view_tokens: [1, 1000],
