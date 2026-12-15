@@ -59,7 +59,12 @@ class Session {
         loginError.value = null
         busy.value = true
         try {
-            val clientId = Config.googleWebClientId.ifEmpty { config.value?.app?.googleWebClientId.orEmpty() }
+            var clientId = Config.googleWebClientId.ifEmpty { config.value?.app?.googleWebClientId.orEmpty() }
+            if (clientId.isEmpty()) {
+                // ตอนเปิดแอปเน็ตอาจยังไม่พร้อม ทำให้โหลด /auth/config ไม่ได้: ลองโหลดใหม่ก่อนกดล็อกอิน
+                runCatching { Api.get<AuthConfig>("/auth/config") }.getOrNull()?.let { config.value = it }
+                clientId = config.value?.app?.googleWebClientId.orEmpty()
+            }
             val google = GoogleSignIn.signIn(activity, clientId)
             val pair = Api.post<TokenPair>(
                 "/auth/app/google",

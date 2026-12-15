@@ -22,7 +22,7 @@ Google ยอมให้ ID token กับแอปที่ลงทะเบ
    - Package name: `com.kintaewnee.customer`
    - SHA-1: ค่าจากข้อ 1 → Create
 3. ไม่ต้องใส่อะไรในแอปหรือ `wrangler.jsonc` เพิ่ม · แอปใช้ Client ID แบบ Web ที่ได้จาก `GET /api/auth/config` (`app.google_web_client_id`)
-   - ถ้าเซิร์ฟเวอร์ยังไม่ส่งค่านี้ ใส่เองได้ใน `android-native/gradle.properties`: `ktn.googleWebClientId=<Client ID แบบ Web>` (ไม่ใช่ความลับ)
+   - ใส่ค่านี้ไว้แล้วใน `android-native/gradle.properties` (`ktn.googleWebClientId`, ไม่ใช่ความลับ) ใช้ค่านี้ก่อน ถ้าว่างแอปจะถามเซิร์ฟเวอร์
 4. ตอนลง Play Store ต้องเพิ่ม OAuth client แบบ Android อีกตัวด้วย SHA-1 ของกุญแจ release (Play Console → App integrity)
 
 ## แจ้งเตือน (FCM) — ต่อสายไว้แล้วแต่ปิด
