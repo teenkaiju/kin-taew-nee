@@ -1,0 +1,1099 @@
+/* ระบบแชท (แคนวาส "ระบบแชท" 15 ธ.ค.) — ใช้ทั้งลูกค้าและร้าน · คลาส kc-* แยกจากแชทซัพพอร์ต (.chat/.bubble)
+   ข้อความเรา = สีเข้ม · ส้มอิฐใช้แค่ปุ่มส่ง ตัวเลขยังไม่อ่าน และปุ่มหลัก */
+:root {
+  --kc-ink: #1c1917;
+  --kc-bg: #fafaf9;
+  --kc-line: #e7e5e4;
+  --kc-muted: #57534e;
+  --kc-soft: #f5f5f4;
+  --kc-edge: #d6d3d1;
+}
+.kc {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--kc-bg);
+  color: var(--kc-ink);
+  border: 1px solid var(--kc-line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.kc.fill {
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+}
+.kc-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 420px;
+}
+.kc.fill .kc-list {
+  max-height: none;
+}
+.kc-list > :first-child {
+  margin-top: auto;
+}
+.kc-day {
+  align-self: center;
+  font-size: 12px;
+  color: var(--kc-muted);
+  padding: 2px 10px;
+  border-radius: 10px;
+  background: var(--kc-soft);
+}
+.kc-sys {
+  align-self: center;
+  max-width: 90%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--kc-muted);
+  text-align: center;
+}
+.kc-sys.ok {
+  color: #15803d;
+}
+.kc-msg {
+  align-self: flex-start;
+  max-width: 78%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+.kc-msg.mine {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+.kc-msg.wide {
+  width: 82%;
+  max-width: 340px;
+}
+.kc-bub {
+  padding: 10px 14px;
+  border-radius: 18px 18px 18px 4px;
+  background: #fff;
+  border: 1px solid var(--kc-line);
+  font-size: 15px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kc-msg.mine .kc-bub {
+  border-radius: 18px 18px 4px 18px;
+  background: var(--kc-ink);
+  border-color: var(--kc-ink);
+  color: var(--kc-bg);
+}
+.kc-meta {
+  font-size: 12px;
+  color: var(--kc-muted);
+}
+.kc-meta b {
+  color: var(--kc-ink);
+  font-weight: 600;
+}
+.kc-photo {
+  display: block;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fde7d7;
+  padding: 0;
+  border: 0;
+  cursor: zoom-in;
+}
+.kc-photo img {
+  display: block;
+  width: 220px;
+  max-width: 100%;
+  height: 160px;
+  object-fit: cover;
+}
+/* การ์ดในแชท: ออเดอร์ จุดรับของ ถึงร้าน ขอเพิ่มเมนู */
+.kc-card {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--kc-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.kc-card.tint {
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+.kc-card-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.kc-card-h svg {
+  flex: none;
+  color: #c2410c;
+}
+.kc-card .mut {
+  color: var(--kc-muted);
+}
+.kc-card .amt {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.kc-card-acts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--kc-soft);
+}
+.kc-card-acts .row2 {
+  display: flex;
+  gap: 8px;
+}
+.kc-card-acts .row2 > * {
+  flex: 1;
+}
+.kc-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: var(--kc-soft);
+  color: var(--kc-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.kc-pill.warn {
+  background: #fffbeb;
+  color: #92400e;
+}
+.kc-pill.ok {
+  background: #f0fdf4;
+  color: #15803d;
+}
+.kc-pill.bad {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.kc-pill.brand {
+  background: #fff7ed;
+  color: #c2410c;
+}
+.kc-btn {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--kc-ink);
+  border: 1px solid var(--kc-edge);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  box-sizing: border-box;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.kc-btn.primary {
+  height: 48px;
+  background: #c2410c;
+  border-color: #c2410c;
+  color: #fff;
+}
+.kc-btn.ink {
+  background: var(--kc-ink);
+  border-color: var(--kc-ink);
+  color: var(--kc-bg);
+}
+.kc-btn.sm {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+.kc-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.kc-qr {
+  align-self: center;
+  width: 180px;
+  height: 180px;
+  border-radius: 12px;
+  border: 1px solid var(--kc-line);
+  background: #fff;
+}
+/* แถบออเดอร์ติดหัวห้อง */
+.kc-obar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 16px;
+  background: #fff;
+  border-bottom: 1px solid var(--kc-line);
+}
+.kc-obar-ic {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
+  background: #fff7ed;
+  color: #c2410c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.kc-obar-txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.kc-obar-txt strong {
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+/* ข้อความด่วน + ช่องพิมพ์ */
+.kc-quick {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 10px 16px 0;
+  background: #fff;
+  border-top: 1px solid var(--kc-line);
+  scrollbar-width: none;
+}
+.kc-quick::-webkit-scrollbar {
+  display: none;
+}
+.kc-quick button {
+  flex: none;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  background: #fff;
+  color: var(--kc-ink);
+  border: 1px solid var(--kc-edge);
+}
+.kc-form {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 1px solid var(--kc-line);
+}
+.kc-quick + .kc-form,
+.kc-attach + .kc-form,
+.kc-sheet + .kc-form {
+  border-top: 0;
+}
+.kc-round {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border: 0;
+  border-radius: 24px;
+  background: var(--kc-soft);
+  color: var(--kc-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+.kc-round.on {
+  background: var(--kc-ink);
+  color: var(--kc-bg);
+}
+.kc-round svg {
+  transition: transform 160ms ease-out;
+}
+.kc-round.on svg {
+  transform: rotate(45deg);
+}
+.kc-send {
+  background: #c2410c;
+  color: #fff;
+}
+.kc-send:disabled {
+  background: var(--kc-edge);
+  cursor: default;
+}
+.kc-input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  border: 1px solid var(--kc-edge);
+  border-radius: 24px;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--kc-ink);
+  background: var(--kc-bg);
+  box-sizing: border-box;
+}
+.kc-input::placeholder {
+  color: #78716c;
+}
+.kc :is(button, a, input):focus-visible {
+  outline: 2px solid #fb923c;
+  outline-offset: 2px;
+}
+/* แผง + */
+.kc-attach {
+  flex: none;
+  background: #fff;
+  border-top: 1px solid var(--kc-line);
+  padding: 16px 16px 4px;
+}
+.kc-attach-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px 8px;
+}
+.kc-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  color: var(--kc-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.kc-tile > span {
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  background: var(--kc-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.kc-tile:disabled {
+  color: #a8a29e;
+  opacity: 1;
+}
+.kc-attach p,
+.kc-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--kc-muted);
+  text-align: center;
+}
+.kc-sheet {
+  flex: none;
+  max-height: 55vh;
+  overflow-y: auto;
+  background: #fff;
+  border-top: 1px solid var(--kc-line);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.kc-sheet-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.kc-closed {
+  flex: none;
+  background: #fff;
+  border-top: 1px solid var(--kc-line);
+  padding: 14px 16px max(14px, env(safe-area-inset-bottom));
+  font-size: 13px;
+  color: var(--kc-muted);
+  text-align: center;
+}
+.kc-err {
+  flex: none;
+  margin: 0;
+  padding: 8px 16px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 13px;
+}
+.kc-total {
+  flex: none;
+  padding: 8px 16px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+.kc-empty {
+  align-self: center;
+  text-align: center;
+  font-size: 13px;
+  color: var(--kc-muted);
+  padding: 24px 12px;
+}
+.kc-sk {
+  height: 44px;
+  border-radius: 18px;
+  background: linear-gradient(90deg, #f5f5f4 25%, #e7e5e4 50%, #f5f5f4 75%);
+  background-size: 300% 100%;
+  animation: kcsk 1.4s ease-in-out infinite;
+}
+@keyframes kcsk {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: 0 0;
+  }
+}
+.kc-msg.an-in {
+  animation: an-bubble 180ms var(--ktn-out, ease-out) backwards;
+  transform-origin: bottom left;
+}
+.kc-msg.mine.an-in {
+  transform-origin: bottom right;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kc-sk,
+  .kc-msg.an-in {
+    animation: none;
+  }
+  .kc-round svg {
+    transition: none;
+  }
+}
+
+/* ---------- หน้าห้องแชทเต็มจอ (ลูกค้า) ---------- */
+.kc-page {
+  height: 100dvh;
+  min-height: 0 !important;
+  display: flex;
+  flex-direction: column;
+  background: #fafaf9;
+  overflow: hidden;
+}
+.kc-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) 4px 8px;
+  min-height: 64px;
+  box-sizing: border-box;
+  background: #fff;
+  border-bottom: 1px solid #e7e5e4;
+}
+.kc-icon-btn {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 12px;
+  color: #1c1917;
+  background: none;
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.kc-av {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 20px;
+  background: #f5f5f4;
+  color: #1c1917;
+  font-size: 16px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.kc-head-txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.kc-head-txt h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kc-head-txt span {
+  font-size: 13px;
+  color: #57534e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* เมนู ⋯ แบบแผ่นล่าง */
+.kc-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgb(28 25 23 / 0.45);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.kc-menu {
+  width: 100%;
+  max-width: 480px;
+  background: #fff;
+  border-radius: 20px 20px 0 0;
+  padding: 8px 8px max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  animation: an-up 200ms var(--ktn-out, ease-out) backwards;
+}
+.kc-menu-grab {
+  align-self: center;
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: #d6d3d1;
+  margin: 4px 0 8px;
+}
+.kc-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: #1c1917;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: none;
+}
+.kc-menu-row:hover {
+  background: #fafaf9;
+}
+.kc-menu-row svg {
+  flex: none;
+}
+.kc-menu-row span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.kc-menu-row small {
+  font-size: 13px;
+  font-weight: 400;
+  color: #57534e;
+}
+.kc-menu-row.bad {
+  color: #b91c1c;
+}
+.kc-menu-row.bad small {
+  color: #57534e;
+}
+.kc-menu .kc-btn {
+  margin: 8px 4px 0;
+}
+.kc-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 12px 8px;
+}
+.kc-reasons button {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  border: 1px solid #d6d3d1;
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.kc-reasons button[aria-pressed="true"] {
+  background: #1c1917;
+  border-color: #1c1917;
+  color: #fafaf9;
+}
+/* ดูรูปเต็มจอ */
+.kc-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: #0c0a09;
+  color: #fafaf9;
+  display: flex;
+  flex-direction: column;
+}
+.kc-viewer header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) 8px 8px;
+}
+.kc-viewer header .kc-icon-btn {
+  color: #fafaf9;
+}
+.kc-viewer img {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+}
+.kc-viewer footer {
+  padding: 12px 16px max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+  font-size: 13px;
+  color: #d6d3d1;
+}
+
+/* ---------- รายการแชทลูกค้า ---------- */
+.kc-sec {
+  margin: 8px 4px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #57534e;
+}
+.kc-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #fff;
+  color: #1c1917;
+  text-decoration: none;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+}
+.kc-row.done {
+  opacity: 0.85;
+}
+.kc-row-txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.kc-row-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.kc-row-line strong {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kc-row-line time {
+  flex: none;
+  font-size: 12px;
+  color: #57534e;
+}
+.kc-row-last {
+  font-size: 14px;
+  color: #57534e;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kc-row-last.new {
+  color: #1c1917;
+  font-weight: 600;
+}
+.kc-unread {
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: #c2410c;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.kc-foot {
+  margin: 12px 8px;
+  font-size: 13px;
+  color: #57534e;
+  text-align: center;
+  line-height: 1.6;
+}
+.kc-blank {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 24px;
+  text-align: center;
+}
+.kc-blank-ic {
+  width: 72px;
+  height: 72px;
+  border-radius: 36px;
+  background: #fff7ed;
+  color: #c2410c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.kc-blank h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.kc-blank p {
+  margin: 0;
+  font-size: 14px;
+  color: #57534e;
+}
+.kc-blank .kc-btn {
+  margin-top: 12px;
+}
+
+/* ---------- ร้าน: ห้องในหน้าแชท ---------- */
+.shop-chat-room .kc {
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+}
+.shop-chat-room .kc .kc-list {
+  max-height: calc(100dvh - 300px);
+  min-height: 360px;
+}
+.shop-chat-room.m .kc .kc-list {
+  max-height: calc(100dvh - 260px);
+}
+/* ---------- ร้าน: รายการแชท ---------- */
+.shop-chat-row .pv.new {
+  color: #1c1917;
+  font-weight: 600;
+}
+.shop-chat-row .st {
+  display: flex;
+  margin-top: 4px;
+}
+.shop-chat-row .unread {
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: #c2410c;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.shop-chat-head .av {
+  background: #f5f5f4;
+  color: #1c1917;
+}
+
+/* ---------- ของเสริมในแชท (15 ธ.ค.): ส่งไม่สำเร็จ · เน็ตหลุด · กำลังพิมพ์ · แชทจบ ---------- */
+.kc-offline {
+  flex: none;
+  padding: 8px 16px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 13px;
+  text-align: center;
+  border-bottom: 1px solid #fde68a;
+}
+.kc-msg.pending .kc-bub {
+  opacity: 0.6;
+}
+.kc-msg.failed .kc-bub,
+.kc-msg.failed .kc-photo {
+  opacity: 1;
+  outline: 1.5px solid #dc2626;
+  outline-offset: 1px;
+}
+.kc-retry {
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: #dc2626;
+  cursor: pointer;
+}
+button.kc-photo {
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: zoom-in;
+}
+.kc-typing {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  min-height: 22px;
+}
+.kc-typing i {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--kc-muted);
+  animation: kc-dot 1.2s infinite ease-in-out;
+}
+.kc-typing i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.kc-typing i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes kc-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+    transform: none;
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kc-typing i {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+.kc-closed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.kc-closed-acts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+.kc-viewer .kc-head-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.kc-viewer .kc-head-txt span {
+  font-size: 12px;
+  color: #a8a29e;
+}
+
+/* ---------- ร้าน: ตั้งค่าข้อความด่วน · ป้ายรอตอบ · ช่องออเดอร์ (คอม 3 ช่อง) ---------- */
+.kc-settings {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  color: var(--kc-ink);
+}
+.kc-settings-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+.kc-qlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.kc-qlist li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 52px;
+  padding: 0 4px 0 14px;
+  border: 1px solid var(--kc-line);
+  border-radius: 12px;
+  background: #fff;
+}
+.kc-qlist .txt {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+}
+.kc-qlist .kc-icon-btn:disabled {
+  opacity: 0.3;
+}
+.kc-qadd {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.kc-qadd .kc-input {
+  min-width: 180px;
+}
+.kc-settings textarea.kc-input {
+  height: auto;
+  border-radius: 12px;
+  padding: 10px 14px;
+  resize: vertical;
+}
+.kc-auto {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--kc-line);
+}
+.kc-auto-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+.kc-auto-row input {
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  accent-color: #c2410c;
+}
+.kc-auto-row span {
+  display: flex;
+  flex-direction: column;
+}
+.kc-auto-row small {
+  font-size: 12px;
+  color: var(--kc-muted);
+}
+.shop-chat-row .wait {
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 600;
+}
+.shop-chat-head .grow {
+  flex: 1;
+  min-width: 0;
+}
+.shop-chat-head .kc-btn {
+  height: 40px;
+  font-size: 14px;
+}
+.shop-chat-box.three {
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(240px, 300px);
+}
+.shop-chat-order {
+  border-left: 1px solid var(--kc-line);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  overflow-y: auto;
+  color: var(--kc-ink);
+}
+.shop-chat-order h2 {
+  font-size: 16px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.shop-chat-order dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  font-size: 13px;
+}
+.shop-chat-order dt {
+  color: var(--kc-muted);
+}
+.shop-chat-order dd {
+  margin: 0;
+}
+.shop-chat-order ul {
+  list-style: none;
+  margin: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--kc-line);
+  border-bottom: 1px solid var(--kc-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+}
+.shop-chat-order li small {
+  display: block;
+  color: var(--kc-muted);
+  font-size: 12px;
+}
+.shop-chat-order .sum {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 700;
+}

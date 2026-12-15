@@ -6,6 +6,8 @@ struct RootView: View {
     @EnvironmentObject private var favorites: FavoritesStore
     @AppStorage("ktn.welcome") private var welcomeSeen = false
     @State private var tab = 0
+    /// จำนวนแชทที่ร้านตอบแล้วยังไม่ได้อ่าน (ตัวเลขบนแท็บแชท)
+    @State private var chatUnread = 0
 
     var body: some View {
         TabView(selection: $tab) {
@@ -20,6 +22,7 @@ struct RootView: View {
                 .tag(2)
             NavigationStack { ChatsListView().appDestinations() }
                 .tabItem { Label("แชท", systemImage: "bubble.left.and.bubble.right") }
+                .badge(chatUnread)
                 .tag(3)
             NavigationStack { AccountView().appDestinations() }
                 .tabItem { Label("บัญชี", systemImage: "person") }
@@ -37,6 +40,18 @@ struct RootView: View {
         }
         .task(id: session.user?.id) {
             if session.isLoggedIn { await favorites.load() } else { favorites.reset() }
+        }
+        .task(id: "\(session.user?.id ?? "")-\(tab)") {
+            // ดูแชทที่ยังไม่อ่านทุก 20 วินาที (ออกจากระบบ = ไม่แสดง)
+            while !Task.isCancelled {
+                if session.isLoggedIn,
+                   let r: ChatUnreadResponse = try? await APIClient.shared.get("/chats/unread") {
+                    chatUnread = r.chats
+                } else if !session.isLoggedIn {
+                    chatUnread = 0
+                }
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             Task { await session.reload() }

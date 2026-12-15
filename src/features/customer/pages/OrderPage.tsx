@@ -4,7 +4,6 @@ import { Link } from "@/app/router.tsx";
 import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import { uploadSlip } from "@/lib/image.ts";
 import RefundBlock, { type CustomerRefund } from "@/features/customer/components/RefundBlock.tsx";
-import { ChatPanel } from "@/components/ChatPanel.tsx";
 import { DisputeConsent } from "@/components/DisputeConsent.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { StarPicker, Stars } from "@/components/Stars.tsx";
@@ -120,7 +119,13 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   useEffect(() => () => setPaying(orderId, false), [orderId]);
   const live = !(data && TERMINAL.includes(data.order.status) && (!data.refund || data.refund.status === "done"));
   usePolling(load, 6000, live);
-  const [chatOpen, setChatOpen] = useState(() => new URLSearchParams(location.search).has("chat"));
+  // แชทเปิดเป็นหน้าของตัวเอง (/chat/:id) · ลิงก์เดิม /o/:id?chat (แจ้งเตือน) พาเข้าห้องแชท กดย้อนกลับมาหน้านี้ได้
+  const openChat = () => navigate(`/chat/${orderId}`);
+  useEffect(() => {
+    if (!new URLSearchParams(location.search).has("chat")) return;
+    history.replaceState(null, "", `/o/${orderId}`);
+    openChat();
+  }, [orderId]);
   useEffect(() => {
     const t = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
     return () => clearInterval(t);
@@ -129,8 +134,8 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   const unread = data?.chat_unread ?? 0;
   const prevUnread = usePrevious(unread);
   useEffect(() => {
-    if (!data || chatOpen || prevUnread == null || unread <= prevUnread) return;
-    toast(t("ร้านตอบแชทแล้ว"), { top: true, title: data.shop.name, action: { label: t("เปิดแชท"), run: () => setChatOpen(true) } });
+    if (!data || prevUnread == null || unread <= prevUnread) return;
+    toast(t("ร้านตอบแชทแล้ว"), { top: true, title: data.shop.name, action: { label: t("เปิดแชท"), run: openChat } });
   }, [unread]);
 
   if (error && !data)
@@ -227,13 +232,12 @@ export default function OrderPage({ orderId }: { orderId: string }) {
               {t("โทรหาร้าน")}
             </a>
           )}
-          <button className={`btn spacer${chatOpen ? " on" : ""}`} onClick={() => setChatOpen((v) => !v)} aria-expanded={chatOpen}>
+          <button className="btn spacer" onClick={openChat}>
             {t("แชทกับร้าน")}
-            {data.chat_unread > 0 && !chatOpen && <span className="unread">{data.chat_unread}</span>}
+            {data.chat_unread > 0 && <span className="unread">{data.chat_unread}</span>}
           </button>
         </div>
       )}
-      {chatOpen && <ChatPanel orderId={order.id} peerName={shop.name} shopId={shop.id} />}
     </>
   );
 
@@ -256,7 +260,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
         <ErrorBox message={error} />
         {paying ? (
           order.pay_method === "payshop" ? (
-            <PayShopBlock data={data} onDone={load} onAskShop={() => setChatOpen(true)}>
+            <PayShopBlock data={data} onDone={load} onAskShop={openChat}>
               {middle}
             </PayShopBlock>
           ) : (
@@ -269,7 +273,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
             {middle}
           </RefundBlock>
         ) : (
-          <StatusBlock data={data} onChange={load} chatOpen={chatOpen} onChat={() => setChatOpen((v) => !v)}>
+          <StatusBlock data={data} onChange={load} onChat={openChat}>
             {middle}
           </StatusBlock>
         )}
@@ -440,19 +444,7 @@ function PayShopBlock({ data, onDone, onAskShop, children }: { data: OrderData; 
   );
 }
 
-function StatusBlock({
-  data,
-  onChange,
-  onChat,
-  chatOpen,
-  children,
-}: {
-  data: OrderData;
-  onChange: () => void;
-  onChat: () => void;
-  chatOpen: boolean;
-  children?: ReactNode;
-}) {
+function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; onChange: () => void; onChat: () => void; children?: ReactNode }) {
   const { order, shop } = data;
   const [error, setError] = useState<string | null>(null);
   const flow = FLOW[order.method];
@@ -541,10 +533,10 @@ function StatusBlock({
                 {t("นำทาง")}
               </a>
             )}
-            <button className={`btn spacer lg${chatOpen ? " on" : ""}`} onClick={onChat} aria-expanded={chatOpen}>
+            <button className="btn spacer lg" onClick={onChat}>
               <Icon name="chat" />
               {t("แชทกับร้าน")}
-              {data.chat_unread > 0 && !chatOpen && <span className="unread">{data.chat_unread}</span>}
+              {data.chat_unread > 0 && <span className="unread">{data.chat_unread}</span>}
             </button>
           </div>
           <button className={`btn primary block lg${prev ? " an-bump" : ""}`} onClick={received}>
@@ -729,10 +721,14 @@ function ReviewBlock({ orderId }: { orderId: string }) {
   useEffect(() => {
     load();
   }, [load]);
+  // มาจากปุ่ม "รีวิวร้าน" ในแชทที่ปิดแล้ว: เลื่อนมาที่กล่องรีวิว
+  useEffect(() => {
+    if (state && location.hash === "#review") document.getElementById("review")?.scrollIntoView({ block: "center" });
+  }, [state]);
   if (!state || (!state.review && !state.can_review)) return null;
   if (state.review)
     return (
-      <div className="line-card stack" style={{ gap: 4 }}>
+      <div id="review" className="line-card stack" style={{ gap: 4 }}>
         <span className="small muted">{t("รีวิวของคุณ")}</span>
         <Stars value={state.review.rating} size={18} />
         {state.review.body && <span>{state.review.body}</span>}
@@ -756,7 +752,7 @@ function ReviewBlock({ orderId }: { orderId: string }) {
     }
   }
   return (
-    <div className="line-card stack review-card">
+    <div id="review" className="line-card stack review-card">
       <strong style={{ fontSize: 15 }}>{t("อาหารเป็นยังไงบ้าง?")}</strong>
       <StarPicker value={rating} onChange={setRating} />
       <textarea className="input" rows={2} maxLength={300} placeholder={t("เล่าให้ร้านฟังสั้น ๆ (ไม่บังคับ)")} value={body} onChange={(e) => setBody(e.target.value)} />

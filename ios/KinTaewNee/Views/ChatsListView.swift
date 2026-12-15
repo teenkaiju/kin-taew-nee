@@ -13,12 +13,26 @@ struct ChatsListView: View {
                 LoginRequiredView(title: "ยังไม่ได้เข้าสู่ระบบ", message: "เข้าสู่ระบบเพื่อคุยกับร้านเรื่องออเดอร์")
             } else if let chats, chats.isEmpty {
                 ContentUnavailableView("ยังไม่มีแชท", systemImage: "bubble.left.and.bubble.right",
-                                       description: Text("คุยกับร้านได้เมื่อมีออเดอร์ แชทจะหายไป 24 ชม. หลังออเดอร์ปิด"))
+                                       description: Text("สั่งอาหารแล้วคุยกับร้านได้ที่นี่\nเช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว"))
             } else if let chats {
+                let live = chats.filter(\.open)
+                let done = chats.filter { !$0.open }
                 List {
-                    ForEach(chats) { c in
-                        Button { opened = c } label: { row(c) }
-                            .buttonStyle(.plain)
+                    if !live.isEmpty {
+                        Section("กำลังคุย · \(live.count) ออเดอร์") {
+                            ForEach(live) { c in
+                                Button { opened = c } label: { row(c) }
+                                    .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    if !done.isEmpty {
+                        Section("ออเดอร์จบแล้ว · ลบเองใน 24 ชม.") {
+                            ForEach(done) { c in
+                                Button { opened = c } label: { row(c) }
+                                    .buttonStyle(.plain)
+                            }
+                        }
                     }
                     Text("แชทผูกกับออเดอร์ และจะถูกลบอัตโนมัติ 24 ชั่วโมงหลังออเดอร์จบ")
                         .font(.kFootnote).foregroundStyle(Theme.muted)
@@ -44,11 +58,12 @@ struct ChatsListView: View {
 
     private func row(_ c: ChatRow) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "storefront")
-                .font(.title3)
+            Text(String(c.shopName.prefix(1)))
+                .font(.kHeadline)
                 .foregroundStyle(Theme.ink)
                 .frame(width: 48, height: 48)
                 .background(Theme.fill, in: Circle())
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
                     Text(c.shopName).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(1)
@@ -69,14 +84,25 @@ struct ChatsListView: View {
                             .background(Theme.brand, in: Capsule())
                     }
                 }
-                Text("ออเดอร์ #\(c.code) · \(Labels.status(c.status))\(c.open ? "" : " · ปิดแล้ว")")
-                    .font(.kCaption).foregroundStyle(Theme.muted)
+                HStack {
+                    ChatStatusPill(status: c.status, prefix: "#\(c.code)")
+                    Spacer(minLength: 8)
+                    if c.unread == 0, let at = c.deletesAt {
+                        Text("ลบใน \(hoursLeft(at)) ชม.")
+                            .font(.kCaption).foregroundStyle(Theme.muted)
+                    }
+                }
             }
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityHint("เปิดแชทกับร้าน")
+    }
+
+    /// ชั่วโมงที่เหลือก่อนแชทลบเอง (อย่างน้อย 1)
+    private func hoursLeft(_ at: Int) -> Int {
+        max(1, Int(ceil((Double(at) - Date().timeIntervalSince1970) / 3600)))
     }
 
     private func preview(_ c: ChatRow) -> String {
@@ -93,4 +119,27 @@ struct ChatsListView: View {
             self.error = error.localizedDescription
         }
     }
+}
+
+/// ป้ายสถานะออเดอร์ในแชท (ตามแคนวาส): รอ/กำลังทำ = เหลือง · พร้อม/สำเร็จ = เขียว · ยกเลิก/ปฏิเสธ = แดง
+struct ChatStatusPill: View {
+    let status: String
+    var prefix: String?
+
+    var body: some View {
+        Text(prefix.map { "\($0) · \(Labels.status(status))" } ?? Labels.status(status))
+            .font(.kCaption.weight(.medium))
+            .lineLimit(1)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .foregroundStyle(fg)
+            .background(bg, in: Capsule())
+    }
+
+    private var tone: Int {
+        if ["cancelled", "rejected"].contains(status) { return 2 }
+        if ["ready", "delivered", "served", "completed"].contains(status) { return 1 }
+        return 0
+    }
+    private var fg: Color { tone == 1 ? Theme.ok : tone == 2 ? Theme.bad : Theme.warn }
+    private var bg: Color { tone == 1 ? Theme.okBg : tone == 2 ? Theme.badBg : Theme.warnBg }
 }

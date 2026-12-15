@@ -436,7 +436,7 @@ customer.get("/chats", requireUser, async (c) => {
   const blocked = "EXISTS (SELECT 1 FROM shop_blocks b WHERE b.user_id = o.customer_id AND b.shop_id = o.shop_id)";
   const shown = `(m.sender <> 'shop' OR NOT ${blocked})`;
   const { results } = await c.env.DB.prepare(
-    `SELECT o.id, o.code, o.status, o.shop_id, s.name AS shop_name, o.created_at,
+    `SELECT o.id, o.code, o.status, o.shop_id, s.name AS shop_name, o.created_at, o.updated_at,
        ${blocked} AS blocked,
        (SELECT m.body FROM order_messages m WHERE m.order_id = o.id AND ${shown} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body,
        (SELECT m.sender FROM order_messages m WHERE m.order_id = o.id AND ${shown} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_sender,
@@ -454,6 +454,7 @@ customer.get("/chats", requireUser, async (c) => {
       shop_id: string;
       shop_name: string;
       created_at: number;
+      updated_at: number;
       last_body: string | null;
       last_sender: string | null;
       last_at: number | null;
@@ -473,8 +474,34 @@ customer.get("/chats", requireUser, async (c) => {
       last_at: r.last_at,
       unread: r.unread,
       open: !["completed", "cancelled", "rejected"].includes(r.status),
+      // ออเดอร์จบแล้ว: แชทลบเองเวลานี้ (24 ชม. หลังจบ) · ยังเปิดอยู่ = null
+      deletes_at: ["completed", "cancelled", "rejected"].includes(r.status) ? r.updated_at + 24 * 3600 : null,
       blocked: Boolean(r.blocked),
     })),
+  });
+});
+
+/**
+ * แจ้งข้อความใหม่ขณะอยู่หน้าอื่น (แถบบนสุด + ตัวเลขบนแท็บแชท): จำนวนแชทที่ยังไม่อ่าน + ข้อความล่าสุดจากร้าน
+ * เบากว่า /chats (ดูเฉพาะออเดอร์ที่ยังเปิด) · ไม่นับร้านที่บล็อก
+ */
+customer.get("/chats/unread", requireUser, async (c) => {
+  const blocked = "EXISTS (SELECT 1 FROM shop_blocks b WHERE b.user_id = o.customer_id AND b.shop_id = o.shop_id)";
+  const { results } = await c.env.DB.prepare(
+    `SELECT o.id, o.code, s.name AS shop_name, m.body, m.created_at AS at
+     FROM orders o JOIN shops s ON s.id = o.shop_id
+     JOIN order_messages m ON m.order_id = o.id AND m.sender = 'shop' AND m.created_at > COALESCE(o.chat_seen_customer, 0)
+     WHERE o.customer_id = ? AND o.status NOT IN ('completed', 'cancelled', 'rejected') AND NOT ${blocked}
+     ORDER BY m.created_at DESC, m.id DESC LIMIT 50`
+  )
+    .bind(c.var.user!.id)
+    .all<{ id: string; code: string; shop_name: string; body: string; at: number }>();
+  const top = results[0];
+  return c.json({
+    chats: new Set(results.map((r) => r.id)).size,
+    latest: top
+      ? { order_id: top.id, code: top.code, shop_name: top.shop_name, body: top.body.length > 80 ? top.body.slice(0, 79) + "…" : top.body, at: top.at }
+      : null,
   });
 });
 

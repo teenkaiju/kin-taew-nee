@@ -5,6 +5,7 @@ import { SessionProvider } from "@/app/session.tsx";
 import { match, navKind, otherSiteUrl, usePath } from "@/app/router.tsx";
 import { DemoHandoff } from "@/features/auth/LoginOptions.tsx";
 import { Toaster } from "@/lib/motion.tsx";
+import { ChatNotifier } from "@/features/customer/components/ChatNotifier.tsx";
 import { SystemBanner } from "@/components/SystemBanner.tsx";
 import { Loading } from "@/components/ui.tsx";
 import HomePage from "@/features/customer/pages/HomePage.tsx";
@@ -39,6 +40,7 @@ const pages = {
   LegalPage: () => import("@/features/customer/pages/LegalPage.tsx"),
   SpinPage: () => import("@/features/customer/pages/SpinPage.tsx"),
   ChatsPage: () => import("@/features/customer/pages/ChatsPage.tsx"),
+  ChatRoomPage: () => import("@/features/customer/pages/ChatRoomPage.tsx"),
   ContinuePage: () => import("@/features/auth/ContinuePage.tsx"),
   TermsPage: () => import("@/features/auth/TermsPage.tsx"),
   ProfilePage: () => import("@/features/auth/ProfilePage.tsx"),
@@ -54,6 +56,7 @@ const AccountPage = lazy(pages.AccountPage);
 const LegalPage = lazy(pages.LegalPage);
 const SpinPage = lazy(pages.SpinPage);
 const ChatsPage = lazy(pages.ChatsPage);
+const ChatRoomPage = lazy(pages.ChatRoomPage);
 const ContinuePage = lazy(pages.ContinuePage);
 const TermsPage = lazy(pages.TermsPage);
 const ProfilePage = lazy(pages.ProfilePage);
@@ -103,6 +106,7 @@ function App() {
         <Routes path={path} />
       )}
       <Toaster />
+      {customer && <ChatNotifier path={path} />}
       <DemoHandoff />
     </ErrorBoundary>
   );
@@ -138,6 +142,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/account/delete") return <DeleteAccountPage />;
   if (path === "/notifications") return <NotificationsPage />;
   if (path === "/chats") return <ChatsPage />;
+  if ((m = match("/chat/:id", path))) return <ChatRoomPage orderId={m.id} />;
   if (path === "/spin") return <SpinPage />;
   if ((m = match("/s/:id/checkout", path))) return <CheckoutPage shopId={m.id} />;
   if ((m = match("/s/:id/promos", path))) return <PromosPage shopId={m.id} />;

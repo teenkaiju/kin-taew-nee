@@ -338,6 +338,27 @@ struct ChatResponse: Decodable {
     let blocked: Bool?
     let extras: [OrderExtra]?
     let order: OrderInfo?
+    /// ร้านเปิดดูแชทล่าสุด (ข้อความเราก่อนเวลานี้ = อ่านแล้ว)
+    var peerSeenAt: Int? = nil
+    /// ร้านกำลังพิมพ์
+    var peerTyping: Bool? = nil
+    /// ปิดเสียงแจ้งเตือนแชทนี้อยู่
+    var muted: Bool? = nil
+    /// บรรทัดสถานะออเดอร์ในแชท
+    var events: [ChatEvent]? = nil
+    /// ออเดอร์จบแล้ว: แชทลบเองเวลานี้
+    var deletesAt: Int? = nil
+}
+
+/// บรรทัดสถานะออเดอร์ในแชท เช่น "ร้านรับออเดอร์แล้ว เริ่มทำอาหาร"
+struct ChatEvent: Decodable, Hashable {
+    let at: Int
+    let text: String
+}
+
+/// GET /chats/unread: จำนวนแชทที่ยังไม่อ่าน (ตัวเลขบนแท็บแชท)
+struct ChatUnreadResponse: Decodable {
+    let chats: Int
 }
 
 /// ออเดอร์ของฉันที่ร้านนี้ (เลือกส่งเข้าแชท)
@@ -365,6 +386,8 @@ struct ChatRow: Decodable, Identifiable, Hashable {
     let lastAt: Int?
     let unread: Int
     let open: Bool
+    /// ออเดอร์จบแล้ว: เวลาที่แชทจะลบเอง (unix วินาที) · ยังเปิด = nil
+    var deletesAt: Int? = nil
     var id: String { orderId }
 }
 struct ChatsResponse: Decodable { let chats: [ChatRow] }

@@ -1,6 +1,7 @@
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { t } from "@/lib/i18n.ts";
+import { useChatUnread } from "./ChatNotifier.tsx";
 
 const ICONS = {
   home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z",
@@ -14,6 +15,7 @@ export type CustomerTab = keyof typeof ICONS;
 /** แท็บล่างของแอปลูกค้า 5 แท็บ เหมือนแอป iOS (หน้าแรก/จับฉลาก/ออเดอร์/แชท/บัญชี) · active ว่าง = ไม่ไฮไลต์แท็บไหน */
 export function TabBar({ active }: { active?: CustomerTab }) {
   const { me } = useSession();
+  const chatUnread = useChatUnread();
   const login = (to: string) => (me?.user ? to : `/login?next=${encodeURIComponent(to)}`);
   const tab = (key: CustomerTab, href: string, label: string, badge = 0) => (
     <Link href={href} className={active === key ? "active" : ""} aria-current={active === key ? "page" : undefined}>
@@ -46,7 +48,7 @@ export function TabBar({ active }: { active?: CustomerTab }) {
       {tab("home", "/", t("หน้าแรก"))}
       {tab("spin", "/spin", t("จับฉลาก"))}
       {tab("orders", login("/orders"), t("ออเดอร์"))}
-      {tab("chats", login("/chats"), t("แชท"))}
+      {tab("chats", login("/chats"), t("แชท"), me?.user ? chatUnread : 0)}
       {tab("account", login("/account"), t("บัญชี"))}
     </nav>
   );

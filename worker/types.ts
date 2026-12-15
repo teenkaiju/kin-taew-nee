@@ -117,6 +117,9 @@ export type Shop = {
   payshop_pickup?: number;
   payshop_dinein?: number;
   payshop_qr_key?: string | null;
+  /** ข้อความด่วนที่ร้านตั้งเอง JSON array · ตอบอัตโนมัติเมื่อร้านปิด (migration 0036) */
+  chat_quick_replies?: string | null;
+  chat_auto_reply?: string | null;
   id: string;
   owner_id: string;
   name: string;
@@ -170,6 +173,12 @@ export type Order = {
   reject_reason: string | null;
   chat_seen_customer?: number;
   chat_seen_shop?: number;
+  /** กำลังพิมพ์ · ปิดเสียงแชท · ตอบอัตโนมัติล่าสุด (migration 0036) */
+  typing_customer_at?: number;
+  typing_shop_at?: number;
+  chat_mute_customer?: number;
+  chat_mute_shop?: number;
+  chat_auto_at?: number;
   /** เลขคิวรายวัน (ได้ตอนแนบสลิป) */
   queue_no?: number | null;
   /** นัดรับ: เวลาเริ่มช่วง 15 นาที (unix) · null = รับเร็วที่สุด */

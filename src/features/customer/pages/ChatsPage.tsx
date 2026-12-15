@@ -1,10 +1,11 @@
-/** แท็บแชท (เหมือนแอป iOS): รวมแชทของออเดอร์ที่ยังเปิด หรือจบไม่เกิน 24 ชม. แตะแล้วเปิดแชทในหน้าออเดอร์ */
+/** แท็บแชท (เหมือนแอป iOS): รวมแชทของออเดอร์ที่ยังเปิด หรือจบไม่เกิน 24 ชม. แตะแล้วเปิดห้องแชท (/chat/:id) */
 import { useEffect, useState } from "react";
-import { api, timeTH } from "@/lib/api.ts";
+import { api, STATUS_TH, timeTH } from "@/lib/api.ts";
+import { statusTone } from "@/components/ChatPanel.tsx";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
-import { EmptyState, SkeletonList, stagger } from "@/lib/motion.tsx";
+import { SkeletonList, stagger } from "@/lib/motion.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { PageHead } from "@/features/customer/components/kit.tsx";
 import { usePolling } from "@/lib/polling.ts";
@@ -21,6 +22,7 @@ type Chat = {
   last_at: number | null;
   unread: number;
   open: boolean;
+  deletes_at: number | null;
   blocked: boolean;
 };
 
@@ -29,6 +31,9 @@ const CHAT_ICON = (
     <path d="M4 5h16v11H9l-5 4z" />
   </svg>
 );
+
+/** ชั่วโมงที่เหลือก่อนแชทลบเอง (อย่างน้อย 1) */
+const hoursLeft = (at: number) => Math.max(1, Math.ceil((at - Date.now() / 1000) / 3600));
 
 /** เวลาโพสต์ล่าสุด: วันนี้แสดงเวลา วันอื่นแสดงวันที่ */
 function when(sec: number) {
@@ -52,50 +57,60 @@ export default function ChatsPage() {
   }, [me?.user?.id]);
   usePolling(load, 10000, !!me?.user);
 
+  const live = chats?.filter((c) => c.open) ?? [];
+  const done = chats?.filter((c) => !c.open) ?? [];
+  const row = (c: Chat, i: number) => (
+    <Link key={c.order_id} href={`/chat/${c.order_id}`} className={`kc-row an-up${c.open ? "" : " done"}`} style={stagger(i)}>
+      <span className="kc-av" aria-hidden="true">
+        {c.shop_name.slice(0, 1)}
+      </span>
+      <span className="kc-row-txt">
+        <span className="kc-row-line">
+          <strong>{c.shop_name}</strong>
+          <time>{when(c.last_at ?? c.created_at)}</time>
+        </span>
+        <span className={`kc-row-last${c.unread ? " new" : ""}`}>
+          {c.last_body ? `${c.last_mine ? t("คุณ: ") : ""}${c.last_body}` : t("ออเดอร์ #{code} · ยังไม่มีข้อความ", { code: c.code })}
+        </span>
+        <span className="kc-row-line">
+          <span className={`kc-pill ${statusTone(c.status)}`}>
+            #{c.code} · {STATUS_TH[c.status] ?? c.status}
+          </span>
+          {c.unread > 0 ? (
+            <span className="kc-unread">
+              <span aria-hidden="true">{c.unread > 9 ? "9+" : c.unread}</span>
+              <span className="sr-only">{t("ยังไม่อ่าน {0}", { 0: c.unread })}</span>
+            </span>
+          ) : (
+            c.deletes_at && <span className="small muted">{t("ลบใน {0} ชม.", { 0: hoursLeft(c.deletes_at) })}</span>
+          )}
+        </span>
+      </span>
+    </Link>
+  );
+
   return (
     <div className="phone chats-page">
       <PageHead title={t("แชท")} />
       <div className="phone-body" style={{ paddingTop: 4, gap: 10 }}>
         <ErrorBox message={error} />
-        {!chats && !error && <SkeletonList label={t("กำลังโหลด…")} />}
+        {!chats && !error && <SkeletonList label={t("กำลังโหลดแชท")} />}
         {chats?.length === 0 && (
-          <EmptyState icon={CHAT_ICON} title={t("ยังไม่มีแชท")} sub={t("แชทกับร้านได้จากหน้าออเดอร์ หลังสั่งอาหาร")}>
-            <Link href="/orders" className="btn sm">
-              {t("ดูออเดอร์")}
+          <div className="kc-blank">
+            <span className="kc-blank-ic">{CHAT_ICON}</span>
+            <h2>{t("ยังไม่มีแชท")}</h2>
+            <p>{t("สั่งอาหารแล้วคุยกับร้านได้ที่นี่")}</p>
+            <p>{t("เช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว")}</p>
+            <Link href="/" className="kc-btn primary">
+              {t("เลือกร้าน")}
             </Link>
-          </EmptyState>
+          </div>
         )}
-        {chats?.map((c, i) => (
-          <Link key={c.order_id} href={`/o/${c.order_id}?chat`} className="line-card chat-row an-up" style={stagger(i)}>
-            <span className="chat-avatar" aria-hidden="true">
-              {c.shop_name.slice(0, 1)}
-            </span>
-            <span className="stack spacer" style={{ gap: 2, minWidth: 0 }}>
-              <span className="row between" style={{ gap: 8 }}>
-                <strong className="chat-name">{c.shop_name}</strong>
-                <span className="small muted">{when(c.last_at ?? c.created_at)}</span>
-              </span>
-              <span className="row between" style={{ gap: 8 }}>
-                <span className={`chat-last small${c.unread ? "" : " muted"}`}>
-                  {c.last_body ? `${c.last_mine ? t("คุณ: ") : ""}${c.last_body}` : t("ออเดอร์ #{code} · ยังไม่มีข้อความ", { code: c.code })}
-                </span>
-                {c.unread > 0 ? (
-                  <span className="unread">
-                    <span aria-hidden="true">{c.unread > 9 ? "9+" : c.unread}</span>
-                    <span className="sr-only">{t("ยังไม่อ่าน {0}", { 0: c.unread })}</span>
-                  </span>
-                ) : (
-                  !c.open && <span className="pill">{t("ปิดแล้ว")}</span>
-                )}
-              </span>
-            </span>
-          </Link>
-        ))}
-        {!!chats?.length && (
-          <p className="small muted" style={{ textAlign: "center" }}>
-            {t("แชทผูกกับออเดอร์ และจะถูกลบอัตโนมัติ 24 ชั่วโมงหลังออเดอร์จบ")}
-          </p>
-        )}
+        {live.length > 0 && <h2 className="kc-sec">{t("กำลังคุย · {0} ออเดอร์", { 0: live.length })}</h2>}
+        {live.map(row)}
+        {done.length > 0 && <h2 className="kc-sec">{t("ออเดอร์จบแล้ว · ลบเองใน 24 ชม.")}</h2>}
+        {done.map((c, i) => row(c, live.length + i))}
+        {!!chats?.length && <p className="kc-foot">{t("แชทผูกกับออเดอร์ และจะถูกลบอัตโนมัติ 24 ชั่วโมงหลังออเดอร์จบ")}</p>}
       </div>
       <TabBar active="chats" />
     </div>

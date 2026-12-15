@@ -19,6 +19,7 @@ import { currentSlot, isShopOpen, parseHours, slotCloseAt } from "../../shared/h
 import { notify, statusNote } from "../services/notify.ts";
 import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
 import { shortName } from "./engage.ts";
+import { QUICK_MAX, SHOP_QUICK_DEFAULT, shopQuickReplies } from "../lib/chat-extras.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
 import { QUEUE_LAST, bumpQueue, notifyNearQueue } from "../services/queue.ts";
 import { COUNTED_USE, type DiscountCode } from "../services/discounts.ts";
@@ -118,6 +119,35 @@ shop.post("/", async (c) => {
       })
     );
   return c.json({ id });
+});
+
+// ตั้งค่าแชท: ข้อความด่วน (สูงสุด 8) + ตอบอัตโนมัติเมื่อร้านปิด · เจ้าของร้านเท่านั้น
+shop.get("/chat-settings", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  return c.json({ quick: shopQuickReplies(s.chat_quick_replies), auto_reply: s.chat_auto_reply ?? null, defaults: SHOP_QUICK_DEFAULT, max: QUICK_MAX });
+});
+
+shop.put("/chat-settings", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const b = await c.req.json<{ quick?: unknown; auto_reply?: unknown }>().catch(() => ({}) as Record<string, unknown>);
+  const quick = Array.isArray(b.quick)
+    ? [
+        ...new Set(
+          b.quick
+            .filter((x): x is string => typeof x === "string")
+            .map((x) => x.trim().slice(0, 60))
+            .filter(Boolean)
+        ),
+      ].slice(0, QUICK_MAX)
+    : [];
+  if (!quick.length) return c.json({ error: "ใส่ข้อความด่วนอย่างน้อย 1 ข้อความ" }, 400);
+  const auto = typeof b.auto_reply === "string" ? b.auto_reply.trim().slice(0, 200) : "";
+  await c.env.DB.prepare("UPDATE shops SET chat_quick_replies = ?, chat_auto_reply = ? WHERE id = ?")
+    .bind(JSON.stringify(quick), auto || null, s.id)
+    .run();
+  return c.json({ ok: true, quick, auto_reply: auto || null });
 });
 
 // แก้ข้อมูลร้าน / เปิดปิด / วิธีรับ / ค่าส่ง
@@ -360,6 +390,13 @@ shop.patch("/ingredients/:id", async (c) => {
 const shopOrderIds = `SELECT id FROM orders WHERE status IN ('slip_review','preparing','ready','delivering','delivered','served') AND shop_id = ?1
   UNION SELECT id FROM orders WHERE shop_id = ?1 AND updated_at > ?2 AND status IN ('completed','rejected')`;
 
+/** ข้อความล่าสุดของแชทออเดอร์ (JSON จาก SQL) → { body ตัดที่ 80 ตัวอักษร, mine = ร้านส่งเอง, at } */
+function chatLast(raw: string | null): { body: string; mine: boolean; at: number } | null {
+  if (!raw) return null;
+  const m = JSON.parse(raw) as { body: string; sender: string; at: number };
+  return { body: m.body.length > 80 ? m.body.slice(0, 79) + "…" : m.body, mine: m.sender === "shop", at: m.at };
+}
+
 /** ตัวเลขที่เปลี่ยนช้า (ออเดอร์สำเร็จเดือนนี้ → ขั้นค่าแพลตฟอร์ม, คืนเงินค้าง): แคชในหน่วยความจำ 2 นาทีต่อร้าน */
 const SLOW_TTL_MS = 120_000;
 const slowCache = new Map<string, { until: number; v: { month_completed: number; refunds_pending: number } }>();
@@ -392,12 +429,15 @@ shop.get("/orders", async (c) => {
         // แยก 2 ส่วนให้ใช้ index ได้ (OR ในก้อนเดียวทำให้ D1 ไล่ออเดอร์ทั้งประวัติร้านทุกครั้งที่เช็ก)
         `WITH ids AS (${shopOrderIds})
          SELECT o.*, u.name AS customer_name, u.verify_mode AS customer_flagged, cu.name AS courier_name,
-           (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = o.id AND m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread
+           (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = o.id AND m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread,
+           -- ข้อความล่าสุดของแชท (แสดงในรายการแชทของร้าน) · ใช้ index (order_id, created_at)
+           (SELECT json_object('body', m.body, 'sender', m.sender, 'at', m.created_at) FROM order_messages m
+             WHERE m.order_id = o.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS chat_last
          FROM ids JOIN orders o ON o.id = ids.id JOIN users u ON u.id = o.customer_id LEFT JOIN users cu ON cu.id = o.courier_id
          ORDER BY o.created_at`
       )
         .bind(s.id, now() - 6 * 3600)
-        .all<Order & { customer_name: string; customer_flagged: number; chat_unread: number; courier_name: string | null }>();
+        .all<Order & { customer_name: string; customer_flagged: number; chat_unread: number; chat_last: string | null; courier_name: string | null }>();
       const ids = results.map((o) => o.id);
       const items = ids.length
         ? (
@@ -435,6 +475,7 @@ shop.get("/orders", async (c) => {
       customer_name: o.customer_name,
       customer_flagged: Boolean(o.customer_flagged),
       chat_unread: o.chat_unread,
+      chat_last: chatLast(o.chat_last),
       courier_name: o.courier_name ? shortName(o.courier_name) : null,
       items: items
         .filter((i) => i.order_id === o.id)
