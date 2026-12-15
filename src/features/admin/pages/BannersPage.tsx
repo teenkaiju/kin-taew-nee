@@ -7,9 +7,18 @@ import { PageHead } from "../components/AdminLayout.tsx";
 import { ask } from "../components/Ask.tsx";
 import { dayMonth, whenTH } from "../lib/format.ts";
 
-type Settings = { cpc_price: number; banner_price: number; banner_slots: number; search_min_daily_budget: number };
-type Active = { id: string; shop_name: string; image_url: string; price: number; ends_at: number };
-type Pending = { id: string; shop_name: string; image_url: string; price: number; created_at: number };
+type Settings = {
+  cpc_price: number;
+  banner_price: number;
+  banner_slots: number;
+  search_min_daily_budget: number;
+  banner_view_tokens: number;
+  banner_view_count: number;
+  banner_min_daily_budget: number;
+};
+type Billing = "flat" | "per_view";
+type Active = { id: string; shop_name: string; image_url: string; price: number; ends_at: number; billing: Billing; daily_budget: number; cost_today: number };
+type Pending = { id: string; shop_name: string; image_url: string; price: number; created_at: number; billing: Billing; daily_budget: number };
 type Cell = { slot: number; state: "live" | "pending" | "free"; shop_name?: string; until?: number };
 type Schedule = {
   weeks: { start_day: string; end_day: string; cells: Cell[] }[];
@@ -71,7 +80,8 @@ export default function BannersPage() {
   if (!data) return error ? <ErrorBox message={error} /> : <Loading />;
   const review = data.pending_banners[0];
   const schedule = data.banner_schedule;
-  const noSlots = data.banner_slots.total <= 0;
+  // ตารางช่องใช้กับแบนเนอร์เหมา 7 วันแบบเดิมเท่านั้น — แสดงเมื่อยังมีแบนเนอร์แบบนั้นค้างอยู่
+  const legacy = schedule.weeks.some((w) => w.cells.some((c) => c.state !== "free"));
 
   return (
     <>
@@ -79,10 +89,8 @@ export default function BannersPage() {
       <ErrorBox message={error} />
       <div className="adm-split wide">
         <div className="stack" style={{ gap: 14, minWidth: 0 }}>
-          <h2>{t("ช่องแบนเนอร์ (หมุนทุก 6 วินาที)")}</h2>
-          {noSlots ? (
-            <div className="empty">{t("ยังไม่ได้เปิดช่องแบนเนอร์ ตั้งจำนวนช่องทางขวา")}</div>
-          ) : (
+          {legacy && <h2>{t("ช่องแบนเนอร์เหมา 7 วัน (แบบเดิม)")}</h2>}
+          {legacy && (
             <div className="adm-slots">
               {schedule.weeks.flatMap((w) =>
                 w.cells.map((s) => (
@@ -102,11 +110,18 @@ export default function BannersPage() {
               banner={review}
               leaving={leaving === review.id}
               more={data.pending_banners.length - 1}
-              canApprove={schedule.can_approve_now}
+              canApprove={review.billing === "per_view" || schedule.can_approve_now}
               nextFreeAt={schedule.next_free_at}
               onApprove={() => act(`/admin/banners/${review.id}/approve`, {}, t("แบนเนอร์ของ {0} ขึ้นหน้าแรกแล้ว", { 0: review.shop_name }), review.id)}
               onReject={(note) =>
-                act(`/admin/banners/${review.id}/reject`, { note }, t("ไม่ให้ผ่านแล้ว คืน {0} Token ให้ {1}", { 0: review.price, 1: review.shop_name }), review.id)
+                act(
+                  `/admin/banners/${review.id}/reject`,
+                  { note },
+                  review.price > 0
+                    ? t("ไม่ให้ผ่านแล้ว คืน {0} Token ให้ {1}", { 0: review.price, 1: review.shop_name })
+                    : t("ไม่ให้ผ่านแล้ว แจ้ง {0} แล้ว", { 0: review.shop_name }),
+                  review.id
+                )
               }
             />
           ) : (
@@ -122,14 +137,18 @@ export default function BannersPage() {
                 <div key={b.id} className="stack" style={{ gap: 6 }}>
                   <img className="adm-banner-img" src={b.image_url} alt={t("แบนเนอร์ {0}", { 0: b.shop_name })} />
                   <div className="adm-card-head">
-                    <span className="small">{t("{0} · ถึง {1}", { 0: b.shop_name, 1: dayMonth(b.ends_at) })}</span>
+                    <span className="small">
+                      {b.billing === "per_view"
+                        ? t("{0} · วันนี้ใช้ {1}/{2} Token", { 0: b.shop_name, 1: b.cost_today, 2: b.daily_budget })
+                        : t("{0} · ถึง {1}", { 0: b.shop_name, 1: dayMonth(b.ends_at) })}
+                    </span>
                     <button
                       className="btn sm danger"
                       onClick={async () => {
                         const r = await ask({
                           title: t("เอาแบนเนอร์ของ {0} ลง?", { 0: b.shop_name }),
                           body: t("แบนเนอร์จะหายจากหน้าแรกทันที"),
-                          choice: { label: t("คืน Token ตามวันที่เหลือให้ร้านด้วย"), value: true },
+                          choice: b.billing === "flat" ? { label: t("คืน Token ตามวันที่เหลือให้ร้านด้วย"), value: true } : undefined,
                           ok: t("เอาลง"),
                           danger: true,
                         });
@@ -192,7 +211,9 @@ function ReviewCard({
         {t("ไม่มีข้อความเกินจริงหรือรูปที่ไม่ใช่อาหารของร้าน")}
       </label>
       <span className="adm-text adm-muted" style={{ fontSize: 13, lineHeight: 1.55 }}>
-        {t('ป้าย "โฆษณา" ใส่ให้อัตโนมัติ ร้านจ่าย {0} token แล้ว คืนเป็น token ถ้าไม่ผ่าน', { 0: b.price })}
+        {b.billing === "per_view"
+          ? t('ป้าย "โฆษณา" ใส่ให้อัตโนมัติ ร้านตั้งงบวันละ {0} token หักตามการแสดงจริงหลังผ่าน', { 0: b.daily_budget })
+          : t('ป้าย "โฆษณา" ใส่ให้อัตโนมัติ ร้านจ่าย {0} token แล้ว คืนเป็น token ถ้าไม่ผ่าน', { 0: b.price })}
       </span>
       {!canApprove && (
         <span className="adm-help">{nextFreeAt ? t("ช่องที่ขึ้นอยู่เต็ม กดผ่านได้ตั้งแต่ {0}", { 0: whenTH(nextFreeAt) }) : t("ยังไม่ได้เปิดช่องแบนเนอร์ ตั้งจำนวนช่องทางขวา")}</span>
@@ -203,7 +224,7 @@ function ReviewCard({
             {canApprove || !nextFreeAt ? t("ผ่าน ขึ้นแบนเนอร์วันนี้") : t("ผ่าน ขึ้นแบนเนอร์ {0}", { 0: dayMonth(nextFreeAt) })}
           </button>
           <button className="btn danger" onClick={() => setRejecting(true)}>
-            {t("ไม่ผ่าน คืน token")}
+            {b.price > 0 ? t("ไม่ผ่าน คืน token") : t("ไม่ผ่าน")}
           </button>
         </div>
       ) : (
@@ -235,7 +256,7 @@ function ReviewCard({
               {t("กลับ")}
             </button>
             <button className="btn danger" disabled={!note} onClick={() => onReject(note)}>
-              {t("ไม่ให้ผ่านและคืน Token")}
+              {b.price > 0 ? t("ไม่ให้ผ่านและคืน Token") : t("ไม่ให้ผ่าน")}
             </button>
           </div>
         </div>
@@ -247,6 +268,9 @@ function ReviewCard({
 /** ราคาและจำนวนช่อง (ค่าที่ระบบรองรับอยู่แล้ว) */
 function PriceForm({ settings, onSaved, onError }: { settings: Settings; onSaved: () => void; onError: (m: string) => void }) {
   const [f, setF] = useState({
+    banner_view_tokens: String(settings.banner_view_tokens),
+    banner_view_count: String(settings.banner_view_count),
+    banner_min_daily_budget: String(settings.banner_min_daily_budget),
     banner_price: String(settings.banner_price),
     banner_slots: String(settings.banner_slots),
     cpc_price: String(settings.cpc_price),
@@ -274,8 +298,11 @@ function PriceForm({ settings, onSaved, onError }: { settings: Settings; onSaved
   return (
     <section className="adm-card" id="prices" aria-labelledby="prices-h">
       <h2 id="prices-h">{t("ราคาและจำนวนช่อง")}</h2>
-      {field("banner_price", t("ราคาแบนเนอร์ 7 วัน (token)"))}
-      {field("banner_slots", t("จำนวนช่องแบนเนอร์"))}
+      {field("banner_view_tokens", t("แบนเนอร์: Token ที่หัก"))}
+      {field("banner_view_count", t("แบนเนอร์: ต่อการแสดงกี่ครั้ง"))}
+      {field("banner_min_daily_budget", t("แบนเนอร์: งบต่อวันขั้นต่ำ (token)"))}
+      {field("banner_price", t("แบนเนอร์เหมา 7 วันแบบเดิม (token)"))}
+      {field("banner_slots", t("จำนวนช่องแบนเนอร์เหมาแบบเดิม"))}
       {field("cpc_price", t("ดันร้านในผลค้นหา: ราคาต่อคลิก (token)"))}
       {field("search_min_daily_budget", t("งบต่อวันขั้นต่ำ (token)"))}
       <button className="btn primary" style={{ alignSelf: "flex-start" }} disabled={busy || !changed} onClick={save}>

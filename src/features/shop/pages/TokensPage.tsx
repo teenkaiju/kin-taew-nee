@@ -31,12 +31,17 @@ type Data = {
       days: number;
       slots: number;
       used: number;
+      view_tokens: number;
+      view_count: number;
+      min_daily_budget: number;
       mine: {
         id: string;
         starts_at: number;
         ends_at: number;
         review: "pending" | "approved";
-        stats: { views: number; taps: number; today_views: number; today_taps: number } | null;
+        billing: "flat" | "per_view";
+        daily_budget: number;
+        stats: { views: number; taps: number; cost: number; today_views: number; today_taps: number; today_cost: number } | null;
       } | null;
       rejected: { id: string; review_note: string; price: number; reviewed_at: number } | null;
     };
@@ -380,15 +385,21 @@ function SearchAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
 
 function BannerAd({ data, onDone, onError }: { data: Data; onDone: () => void; onError: (m: string) => void }) {
   const b = data.ads.banner;
+  const mine = b.mine;
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const free = Math.max(0, b.slots - b.used);
+  const [budget, setBudget] = useState(String(mine?.daily_budget || b.min_daily_budget));
+  const min = b.min_daily_budget;
+  const tooLow = !(Number(budget) >= min);
+  const lowBalance = data.balance < min;
   const crop = useImageCrop("banner", (f) => book(f));
+  const price = t("{0} Token ต่อการแสดง {1} ครั้ง", { 0: n(b.view_tokens), 1: n(b.view_count) });
   async function book(file: File) {
-    if (!confirm(t("จองแบนเนอร์ {0} วัน ใช้ {1} token? แอดมินจะตรวจก่อนขึ้น ถ้าไม่ผ่านได้ Token คืนเต็ม", { 0: b.days, 1: n(b.price) }))) return;
+    if (tooLow) return onError(t("งบต่อวันขั้นต่ำ {0} token", { 0: n(min) }));
+    if (!confirm(t("ส่งแบนเนอร์ให้แอดมินตรวจ? ผ่านแล้วจะหัก {0} ไม่เกินวันละ {1} Token", { 0: price, 1: n(Number(budget)) }))) return;
     setBusy(true);
     try {
-      await upload("/shop/ads/banner", await compressImage(file, 1200));
+      await upload(`/shop/ads/banner?daily_budget=${Number(budget)}`, await compressImage(file, 1200));
       onDone();
     } catch (e: any) {
       onError(e.message);
@@ -397,38 +408,119 @@ function BannerAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
       if (fileRef.current) fileRef.current.value = "";
     }
   }
+  async function saveBudget() {
+    if (tooLow) return onError(t("งบต่อวันขั้นต่ำ {0} token", { 0: n(min) }));
+    try {
+      await api("/shop/ads/banner/budget", { method: "PUT", json: { daily_budget: Number(budget) } });
+      onDone();
+    } catch (e: any) {
+      onError(e.message);
+    }
+  }
+  async function stop() {
+    if (!confirm(mine?.review === "pending" ? t("ยกเลิกแบนเนอร์ที่รอตรวจ?") : t("หยุดแสดงแบนเนอร์ตอนนี้? ถ้าจะลงอีกต้องส่งรูปให้ตรวจใหม่"))) return;
+    try {
+      await api("/shop/ads/banner/stop", { method: "POST" });
+      onDone();
+    } catch (e: any) {
+      onError(e.message);
+    }
+  }
+  const budgetField = (
+    <>
+      <label className="row" style={{ gap: 8 }}>
+        {t("งบต่อวันสูงสุด")}
+        <input
+          className="input sm"
+          type="number"
+          min={min}
+          inputMode="numeric"
+          value={budget}
+          onChange={(e) => setBudget(e.target.value)}
+          aria-invalid={tooLow || undefined}
+        />
+        token
+      </label>
+      <span className={`small ${tooLow ? "" : "muted"}`}>{t("งบต่อวันขั้นต่ำ {0} token", { 0: n(min) })}</span>
+    </>
+  );
   return (
     <section className="shop-ad">
       <h3>{t("แบนเนอร์หน้าแรก")}</h3>
-      <span className="small muted">
-        {t("เหมาจ่าย")} {b.days} {t("วัน ·")} {n(b.price)} {t("token · ว่าง")} {free} {t("จาก")} {b.slots} {t("ช่อง")}
-      </span>
-      {b.mine?.review === "pending" ? (
+      {mine?.billing === "flat" ? (
+        <span className="small muted">
+          {t("เหมาจ่าย")} {b.days} {t("วัน ·")} {n(b.price)} token
+        </span>
+      ) : (
+        <span className="small muted">{t("หักตามการแสดงจริง · {0} (1 คนนับครั้งเดียวในครึ่งชั่วโมง)", { 0: price })}</span>
+      )}
+      {mine?.review === "pending" ? (
         <div className="stack" style={{ gap: 4 }}>
           <span className="badge warn">{t("รอแอดมินตรวจแบนเนอร์")}</span>
-          <span className="small muted">{t("ผ่านแล้วจะขึ้นหน้าแรกและเริ่มนับ {0} วัน ถ้าไม่ผ่าน ร้านได้ Token คืนเต็มจำนวน", { 0: b.days })}</span>
+          <span className="small muted">
+            {mine.billing === "flat"
+              ? t("ผ่านแล้วจะขึ้นหน้าแรกและเริ่มนับ {0} วัน ถ้าไม่ผ่าน ร้านได้ Token คืนเต็มจำนวน", { 0: b.days })
+              : t("ผ่านแล้วขึ้นหน้าแรกทันที ยังไม่หัก Token จนกว่าแบนเนอร์จะแสดงจริง")}
+          </span>
+          {mine.billing === "per_view" && (
+            <>
+              {budgetField}
+              {budget !== String(mine.daily_budget) && (
+                <button className="btn sm" onClick={saveBudget}>
+                  {t("บันทึกงบใหม่")}
+                </button>
+              )}
+              <button className="btn sm" onClick={stop}>
+                {t("ยกเลิกแบนเนอร์")}
+              </button>
+            </>
+          )}
         </div>
-      ) : b.mine ? (
+      ) : mine ? (
         <div className="stack" style={{ gap: 4 }}>
           <span className="badge ok">
-            {t("แบนเนอร์ของร้านแสดงถึง")} {new Date(b.mine.ends_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" })}
+            {mine.billing === "flat"
+              ? `${t("แบนเนอร์ของร้านแสดงถึง")} ${new Date(mine.ends_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" })}`
+              : t("แบนเนอร์ของร้านกำลังแสดง")}
           </span>
-          {b.mine.stats && (
+          {mine.stats && (
             <span className="small">
-              {t("วันนี้: แสดง {0} ครั้ง · กด {1} ครั้ง", { 0: n(b.mine.stats.today_views), 1: n(b.mine.stats.today_taps) })}
+              {t("วันนี้: แสดง {0} ครั้ง · กด {1} ครั้ง", { 0: n(mine.stats.today_views), 1: n(mine.stats.today_taps) })}
+              {mine.billing === "per_view" && <> · {t("ใช้ไป {0}/{1} Token", { 0: n(mine.stats.today_cost), 1: n(mine.daily_budget) })}</>}
               <br />
-              {t("ทั้งแคมเปญ: แสดง {0} ครั้ง · กด {1} ครั้ง", { 0: n(b.mine.stats.views), 1: n(b.mine.stats.taps) })}
+              {t("ทั้งแคมเปญ: แสดง {0} ครั้ง · กด {1} ครั้ง", { 0: n(mine.stats.views), 1: n(mine.stats.taps) })}
+              {mine.billing === "per_view" && <> · {t("ใช้ไป {0} Token", { 0: n(mine.stats.cost) })}</>}
             </span>
           )}
-          <span className="small muted">{t("แบนเนอร์หลายร้านสลับกันขึ้นเป็นรูปแรกแบบสุ่ม ร้านที่จ่ายเท่ากันได้โอกาสเท่ากัน")}</span>
+          {mine.billing === "per_view" && (mine.stats?.today_cost ?? 0) >= mine.daily_budget && (
+            <span className="small muted">{t("งบวันนี้ครบแล้ว แบนเนอร์จะกลับมาแสดงพรุ่งนี้")}</span>
+          )}
+          {mine.billing === "per_view" && data.balance <= 0 && <span className="small">{t("Token หมด แบนเนอร์หยุดแสดงจนกว่าจะเติม Token")}</span>}
+          <span className="small muted">{t("แบนเนอร์หลายร้านสลับกันขึ้นเป็นรูปแรกแบบสุ่ม ร้านที่ตั้งงบเท่ากันได้โอกาสเท่ากัน")}</span>
+          {mine.billing === "per_view" && (
+            <>
+              {budgetField}
+              {budget !== String(mine.daily_budget) && (
+                <button className="btn sm" onClick={saveBudget}>
+                  {t("บันทึกงบใหม่")}
+                </button>
+              )}
+              <button className="btn sm" onClick={stop}>
+                {t("หยุดแบนเนอร์")}
+              </button>
+            </>
+          )}
         </div>
       ) : (
         <>
           {b.rejected && (
             <div className="notice" role="status">
-              {t("แบนเนอร์ล่าสุดไม่ผ่านการตรวจ: {0} · คืน {1} Token แล้ว", { 0: b.rejected.review_note, 1: n(b.rejected.price) })}
+              {b.rejected.price > 0
+                ? t("แบนเนอร์ล่าสุดไม่ผ่านการตรวจ: {0} · คืน {1} Token แล้ว", { 0: b.rejected.review_note, 1: n(b.rejected.price) })
+                : t("แบนเนอร์ล่าสุดไม่ผ่านการตรวจ: {0}", { 0: b.rejected.review_note })}
             </div>
           )}
+          {budgetField}
           <span className="row small muted" style={{ gap: 6 }}>
             {t("รูปแบนเนอร์ 1200×400 (3:1) ปรับกรอบได้หลังเลือกรูป")} <ImageTips kind="banner" />
           </span>
@@ -444,14 +536,8 @@ function BannerAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
               if (f) crop.pick(f);
             }}
           />
-          <button className="btn shop-ad-book" disabled={busy || free <= 0 || data.balance < b.price} onClick={() => fileRef.current?.click()}>
-            {busy
-              ? t("กำลังจอง…")
-              : free <= 0
-                ? t("ช่องเต็ม")
-                : data.balance < b.price
-                  ? t("Token ไม่พอ (ต้องใช้ {0})", { 0: n(b.price) })
-                  : t("เลือกรูปแล้วส่งแบนเนอร์ให้ตรวจ")}
+          <button className="btn shop-ad-book" disabled={busy || lowBalance || tooLow} onClick={() => fileRef.current?.click()}>
+            {busy ? t("กำลังส่ง…") : lowBalance ? t("Token ไม่พอ (ต้องมีอย่างน้อย {0})", { 0: n(min) }) : t("เลือกรูปแล้วส่งแบนเนอร์ให้ตรวจ")}
           </button>
         </>
       )}

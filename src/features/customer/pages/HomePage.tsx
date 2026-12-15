@@ -476,6 +476,8 @@ function writeJson(key: string, v: unknown) {
 }
 
 /** ยอดแสดง/ยอดกดแบนเนอร์ให้ร้านดู (ไม่คิดเงิน ไม่รอผล) */
+const BANNER_EVENTS_MAX = 5;
+
 function sendBannerEvents(body: { views?: string[]; tap?: string }) {
   fetch("/api/ads/banner-events", {
     method: "POST",
@@ -498,7 +500,8 @@ function flushBannerViews(pending: Set<string>) {
   for (const [k, at] of Object.entries(last)) if (at > t - VIEW_GAP_S) keep[k] = at;
   for (const id of ids) keep[id] = t;
   writeJson(VIEWS_KEY, keep);
-  sendBannerEvents({ views: ids });
+  // ส่งทีละไม่เกิน BANNER_EVENTS_MAX (เซิร์ฟเวอร์รับต่อครั้งเท่านี้ เพราะแต่ละยอดใช้หลายคำสั่งฐานข้อมูล)
+  for (let i = 0; i < ids.length; i += BANNER_EVENTS_MAX) sendBannerEvents({ views: ids.slice(i, i + BANNER_EVENTS_MAX) });
 }
 
 /** คลิกการ์ดร้านที่ลงโฆษณา: บันทึกให้เซิร์ฟเวอร์คิดเงิน (ไม่รอผล ไม่ขวางการเปิดร้าน) */

@@ -64,6 +64,11 @@ export type PlatformSettings = {
   cpc_price: number;
   banner_price: number;
   banner_slots: number;
+  /** แบนเนอร์คิดต่อครั้งที่แสดง: banner_view_tokens Token ต่อการแสดง banner_view_count ครั้ง */
+  banner_view_tokens: number;
+  banner_view_count: number;
+  /** งบต่อวันขั้นต่ำของแบนเนอร์ (token) */
+  banner_min_daily_budget: number;
   fee_grace_days: number;
   /** งบต่อวันขั้นต่ำของโฆษณาค้นหา (token) */
   search_min_daily_budget: number;
@@ -72,7 +77,18 @@ export type PlatformSettings = {
   /** ร้านที่ถูกชวนต้องมีออเดอร์สำเร็จเท่านี้ก่อนจ่าย */
   referral_orders: number;
 };
-const NUMERIC = ["cpc_price", "banner_price", "banner_slots", "fee_grace_days", "search_min_daily_budget", "referral_tokens", "referral_orders"] as const;
+const NUMERIC = [
+  "cpc_price",
+  "banner_price",
+  "banner_slots",
+  "banner_view_tokens",
+  "banner_view_count",
+  "banner_min_daily_budget",
+  "fee_grace_days",
+  "search_min_daily_budget",
+  "referral_tokens",
+  "referral_orders",
+] as const;
 
 export async function getSettings(env: Env): Promise<PlatformSettings> {
   const { results } = await env.DB.prepare("SELECT key, value FROM platform_settings").all<{ key: string; value: string }>();
@@ -83,6 +99,9 @@ export async function getSettings(env: Env): Promise<PlatformSettings> {
     cpc_price: Number(m.cpc_price ?? 2),
     banner_price: Number(m.banner_price ?? 300),
     banner_slots: Number(m.banner_slots ?? 5),
+    banner_view_tokens: Number(m.banner_view_tokens ?? 10),
+    banner_view_count: Number(m.banner_view_count ?? 150),
+    banner_min_daily_budget: Number(m.banner_min_daily_budget ?? 40),
     fee_grace_days: Number(m.fee_grace_days ?? 7),
     search_min_daily_budget: Number(m.search_min_daily_budget ?? 1),
     referral_tokens: Number(m.referral_tokens ?? 100),

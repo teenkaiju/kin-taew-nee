@@ -6,7 +6,7 @@ import { newId, now, requireUser } from "../services/auth.ts";
 import { shopOfOwner } from "../services/shops.ts";
 import { getSlip, isImageBytes, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
 import { getSettings } from "../services/tokens.ts";
-import { activeBanners, bannerSlotsUsed, bannerStats, bookBanner, BANNER_DAYS } from "../services/ads.ts";
+import { activeBanners, bannerSlotsUsed, bannerStats, bookBanner, BANNER_DAYS, setBannerBudget, stopBanner } from "../services/ads.ts";
 import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
 import { feeForMonth, platformTier } from "../lib/platform-fee.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
@@ -64,7 +64,7 @@ billing.get("/tokens", async (c) => {
       .bind(s.id)
       .all(),
     c.env.DB.prepare(
-      "SELECT id, starts_at, ends_at, review FROM ad_banners WHERE shop_id = ? AND status = 'active' AND (review = 'pending' OR ends_at > ?) ORDER BY created_at DESC LIMIT 1"
+      "SELECT id, starts_at, ends_at, review, billing, daily_budget FROM ad_banners WHERE shop_id = ? AND status = 'active' AND (review = 'pending' OR ends_at > ?) ORDER BY created_at DESC LIMIT 1"
     )
       .bind(s.id, t)
       .first(),
@@ -110,6 +110,9 @@ billing.get("/tokens", async (c) => {
       banner: {
         price: settings.banner_price,
         days: BANNER_DAYS,
+        view_tokens: settings.banner_view_tokens,
+        view_count: settings.banner_view_count,
+        min_daily_budget: settings.banner_min_daily_budget,
         slots: settings.banner_slots,
         used: slotsUsed,
         mine: myBanner ? { ...myBanner, stats: myBanner.review === "approved" ? await bannerStats(c.env, String(myBanner.id)) : null } : null,
@@ -251,26 +254,48 @@ billing.put("/ads/search", async (c) => {
 });
 
 // ---------- แบนเนอร์ ----------
+const BANNER_MAX_DAILY_BUDGET = 10000;
+
 billing.post("/ads/banner", async (c) => {
   const s = await approvedShop(c);
   if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
   if (s.fee_overdue) return c.json({ error: "ค้างค่าแพลตฟอร์มอยู่ เติม Token ก่อน" }, 409);
+  const { banner_min_daily_budget: minBudget } = await getSettings(c.env);
+  const budget = Math.floor(Number(c.req.query("daily_budget") ?? minBudget));
+  if (!Number.isInteger(budget) || budget < minBudget || budget > BANNER_MAX_DAILY_BUDGET)
+    return c.json({ error: `งบต่อวัน ${minBudget.toLocaleString("en-US")}–${BANNER_MAX_DAILY_BUDGET.toLocaleString("en-US")} token` }, 400);
+  if (s.token_balance < minBudget) return c.json({ error: `Token ไม่พอ (ต้องมีอย่างน้อย ${minBudget})` }, 409);
   const img = await readImageUpload(c);
   if ("error" in img) return c.json(img, 400);
   const key = `images/banners/${s.id}/${img.hash.slice(0, 24)}.${img.type.split("/")[1]}`;
   await putSlip(c.env, key, img.buf, img.type);
-  const booked = await bookBanner(c.env, s.id, key);
-  if (!booked) {
-    const { banner_price, banner_slots } = await getSettings(c.env);
-    const used = await bannerSlotsUsed(c.env);
-    const reason =
-      used >= banner_slots ? "ช่องแบนเนอร์เต็มแล้ว" : s.token_balance < banner_price ? `Token ไม่พอ (ต้องใช้ ${banner_price})` : "ร้านมีแบนเนอร์ที่รอตรวจหรือยังแสดงอยู่แล้ว";
-    return c.json({ error: reason }, 409);
-  }
+  const booked = await bookBanner(c.env, s.id, key, budget);
+  if (!booked) return c.json({ error: "ร้านมีแบนเนอร์ที่รอตรวจหรือยังแสดงอยู่แล้ว" }, 409);
   c.executionCtx.waitUntil(
     notifyAdmins(c.env, "banner", (shop) => ({ title: ["แบนเนอร์รอตรวจ", "Banner to review"], body: [shop, shop], url: "/admin/banners" }), { shopId: s.id })
   );
   return c.json({ ok: true, id: booked.id, review: "pending" });
+});
+
+/** เปลี่ยนงบต่อวันของแบนเนอร์ (คิดต่อครั้งที่แสดง) · body: { daily_budget } */
+billing.put("/ads/banner/budget", async (c) => {
+  const s = await approvedShop(c);
+  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+  const b = await c.req.json<{ daily_budget?: number }>().catch(() => ({}) as { daily_budget?: number });
+  const { banner_min_daily_budget: minBudget } = await getSettings(c.env);
+  const budget = Math.floor(Number(b.daily_budget));
+  if (!Number.isInteger(budget) || budget < minBudget || budget > BANNER_MAX_DAILY_BUDGET)
+    return c.json({ error: `งบต่อวัน ${minBudget.toLocaleString("en-US")}–${BANNER_MAX_DAILY_BUDGET.toLocaleString("en-US")} token` }, 400);
+  if (!(await setBannerBudget(c.env, s.id, budget))) return c.json({ error: "ไม่มีแบนเนอร์ที่แสดงอยู่" }, 404);
+  return c.json({ ok: true });
+});
+
+/** หยุดแบนเนอร์ (คิดต่อครั้งที่แสดง): แสดงอยู่ = หยุดทันที · รอตรวจ = ยกเลิก */
+billing.post("/ads/banner/stop", async (c) => {
+  const s = await approvedShop(c);
+  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+  if (!(await stopBanner(c.env, s.id))) return c.json({ error: "ไม่มีแบนเนอร์ที่หยุดได้" }, 404);
+  return c.json({ ok: true });
 });
 
 billing.get("/ads/banners/active", async (c) =>
