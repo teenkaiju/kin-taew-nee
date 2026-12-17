@@ -446,7 +446,8 @@
   cursor: pointer;
 }
 .fav-btn.on,
-.fav-inline.on {
+.fav-inline.on,
+.fav-menu.on {
   color: var(--brand);
 }
 .fav-inline {
@@ -460,6 +461,50 @@
   place-items: center;
   cursor: pointer;
   flex-shrink: 0;
+}
+/* หัวใจเมนูโปรดในแถวเมนูหน้าร้าน (ล็อกอินแล้วเท่านั้น) */
+.fav-menu {
+  width: 36px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: #9ca3af;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+/* ตะกร้า ร้านส่ง: เลือกที่อยู่ที่บันทึกไว้ */
+.addr-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+.addr-chips::-webkit-scrollbar {
+  display: none;
+}
+.addr-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.addr-chip[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: #fff;
 }
 .queue-tag {
   align-self: flex-start;

@@ -3160,6 +3160,10 @@ export const EN: Record<string, string> = {
   จ่ายแล้วแต่ร้านยังไม่ยืนยัน: "Paid but the shop hasn't confirmed",
   ร้านยกเลิกแต่ยังไม่ได้เงินคืน: "Shop cancelled but no refund yet",
   "แจ้งเรื่องออเดอร์นี้ไว้แล้ว รอร้านตอบในแชท": "You already reported this order. Wait for the shop's reply in chat",
+  "เก็บ {0} เป็นเมนูโปรดแล้ว": "Saved {0} to favorite dishes",
+  "เก็บ {0} เป็นเมนูโปรด": "Save {0} as a favorite dish",
+  ปักหมุดเอง: "Drop a pin",
+  "แผนที่จุดส่ง {0}": "Map of delivery spot {0}",
   เวอร์ชันแอป: "App version",
   "บันทึกเวอร์ชันขั้นต่ำ?": "Save minimum versions?",
   "เครื่องที่ใช้แอปเวอร์ชันเก่ากว่านี้จะใช้ต่อไม่ได้จนกว่าจะอัปเดต · มีผลภายใน 1 นาที":

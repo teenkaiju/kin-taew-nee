@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
 import { useCart } from "@/lib/cart.ts";
-import { MapPicker } from "@/components/MapPicker.tsx";
+import { MapPicker, MapView } from "@/components/MapPicker.tsx";
 import { cartLines } from "@/features/customer/promo-view.tsx";
 import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
@@ -19,6 +19,8 @@ import { cameFromAd, clearFromAd } from "@/lib/ad-source.ts";
 import { SPICE_TEXT, type Diet } from "@shared/diet.ts";
 
 type Method = "pickup" | "delivery" | "dinein";
+/** ที่อยู่ที่บันทึกไว้ในบัญชี (GET /account/addresses) */
+type SavedAddr = { id: string; label: string; note: string | null; lat: number; lng: number; is_default: boolean };
 type Slot = { at: number; left: number };
 type PayMethod = "promptpay" | "payshop";
 type Quote = {
@@ -89,6 +91,29 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
       .then((r) => setDietText(dietSummary(r.diet)))
       .catch(() => {});
   }, [userId]);
+  // ที่อยู่ที่บันทึกไว้ (/account/addresses) · ร้านส่ง: เลือกที่อยู่ค่าเริ่มต้นให้ก่อน เปลี่ยนเป็นที่อื่นหรือปักหมุดเองได้
+  const [addresses, setAddresses] = useState<SavedAddr[]>([]);
+  const [addrId, setAddrId] = useState<string | null>(null);
+  const addrPicked = useRef(false);
+  useEffect(() => {
+    if (!userId) return setAddresses([]);
+    api<{ addresses: SavedAddr[] }>("/account/addresses")
+      .then((r) => setAddresses(r.addresses))
+      .catch(() => {});
+  }, [userId]);
+  const chooseAddr = useCallback((a: SavedAddr | null) => {
+    addrPicked.current = true;
+    setAddrId(a?.id ?? null);
+    if (!a) return;
+    setPin({ lat: a.lat, lng: a.lng });
+    setNote([a.label, a.note ?? ""].filter(Boolean).join(" · "));
+  }, []);
+  useEffect(() => {
+    if (method !== "delivery" || addrPicked.current || pin || !addresses.length) return;
+    chooseAddr(addresses.find((a) => a.is_default) ?? addresses[0]);
+  }, [method, addresses, pin, chooseAddr]);
+  const savedAddr = addresses.find((a) => a.id === addrId) ?? null;
+
   // ให้ร้านส่ง: ใช้ "ที่ส่งประจำ" ในบัญชีเป็นค่าเริ่มต้น (แก้ได้)
   const homeNote = me?.user?.home_note ?? "";
   useEffect(() => {
@@ -337,7 +362,23 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
                 </span>
               )}
             </div>
-            <MapPicker value={pin} onChange={setPinStable} />
+            {addresses.length > 0 && (
+              <div className="addr-chips" role="group" aria-label={t("ที่อยู่ที่บันทึกไว้")}>
+                {addresses.map((a) => (
+                  <button key={a.id} type="button" className="addr-chip" aria-pressed={addrId === a.id} onClick={() => chooseAddr(a)}>
+                    {a.label}
+                  </button>
+                ))}
+                <button type="button" className="addr-chip" aria-pressed={addrId === null} onClick={() => chooseAddr(null)}>
+                  {t("ปักหมุดเอง")}
+                </button>
+              </div>
+            )}
+            {savedAddr ? (
+              <MapView key={savedAddr.id} point={{ lat: savedAddr.lat, lng: savedAddr.lng }} label={t("แผนที่จุดส่ง {0}", { 0: savedAddr.label })} />
+            ) : (
+              <MapPicker value={pin} onChange={setPinStable} />
+            )}
             <label className="field">
               {t("รายละเอียดจุดส่ง")}
               <input className="input" placeholder={t("เช่น หน้าตึก 81 ชั้น 1 ใส่เสื้อสีแดง")} value={note} onChange={(e) => setNote(e.target.value)} />

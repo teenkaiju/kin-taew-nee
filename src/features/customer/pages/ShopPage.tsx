@@ -13,7 +13,7 @@ import { DAY_EN, DAY_TH, bkkClock, currentSlot, fmtMinute, slotsText, type Hours
 import { getLang, t, locale } from "@/lib/i18n.ts";
 import { closureText, type Closure } from "@shared/closures.ts";
 import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
-import { useFavorites } from "@/lib/favorites.ts";
+import { useFavoriteMenus, useFavorites } from "@/lib/favorites.ts";
 import { waitMinutes } from "@/lib/queue-text.ts";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
 import { Icon } from "@/features/customer/components/kit.tsx";
@@ -80,6 +80,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   const [open, setOpen] = useState<MenuItem | null>(null);
   const [myLoc] = useMyLocation();
   const favs = useFavorites();
+  const favMenus = useFavoriteMenus();
 
   useEffect(() => {
     api<ShopDetail>(`/shops/${shopId}`)
@@ -301,6 +302,9 @@ export default function ShopPage({ shopId }: { shopId: string }) {
                   {it.description ? ` · ${it.description}` : ""}
                 </span>
               </div>
+              {favMenus.ready && (
+                <FavButton className="fav-menu" kind="menu" on={favMenus.ids.has(it.id)} name={it.name} onToggle={() => favMenus.toggle(it.id)} />
+              )}
               {!it.available ? (
                 <span className="sold-tag">{t("หมดแล้ว")}</span>
               ) : (

@@ -21,6 +21,12 @@ struct CheckoutView: View {
     @State private var busy = false
     @State private var showLogin = false
     @State private var placed: String?
+    // ข้อมูลการกิน: ลูกค้าเลือกเองทุกออเดอร์ว่าจะส่งให้ร้านไหม (ค่าเริ่มต้นไม่ส่ง)
+    @State private var diet = DietInfo()
+    @State private var sendDiet = false
+    /// ที่อยู่ที่บันทึกไว้ (/account/addresses) · addrId nil = ใช้ตำแหน่งปัจจุบัน
+    @State private var addresses: [SavedAddress] = []
+    @State private var addrId: String?
     // นัดเวลารับ (ร้านเปิดช่วงนัดรับ + รับที่ร้าน)
     @State private var whenSlot = false
     @State private var slots: [PickupSlot]?
@@ -28,8 +34,10 @@ struct CheckoutView: View {
     private var slotsOn: Bool { method == "pickup" && data?.shop.pickupSlots == true }
 
     private var lines: [CartLine] { cart.lines(shopId) }
+    private var savedAddress: SavedAddress? { addresses.first { $0.id == addrId } }
     private var pin: (lat: Double, lng: Double)? {
-        loc.location.map { ($0.coordinate.latitude, $0.coordinate.longitude) }
+        if let a = savedAddress { return (a.lat, a.lng) }
+        return loc.location.map { ($0.coordinate.latitude, $0.coordinate.longitude) }
     }
     private var payshopOK: Bool { method != "delivery" && (data?.shop.payshopAllowed(method) ?? false) }
     private var canOrder: Bool {
@@ -52,6 +60,7 @@ struct CheckoutView: View {
                 methodSection
                 paySection
                 codeSection
+                dietSection
                 totalSection
             }
             if let error { Section { ErrorBanner(message: error) } }
@@ -70,6 +79,12 @@ struct CheckoutView: View {
             }
         }
         .task { await loadShop() }
+        .task(id: session.user?.id) {
+            guard session.isLoggedIn else { return }
+            diet = await DietStore.load() ?? DietInfo()
+            addresses = (try? await APIClient.shared.getIfAvailable("/account/addresses", as: AddressesResponse.self))?.addresses ?? []
+            if method == "delivery" { pickDefaultAddress() }
+        }
         .task(id: quoteKey) { await loadQuote() }
         .task(id: "\(slotsOn)|\(whenSlot)") {
             guard slotsOn, whenSlot else { return }
@@ -78,12 +93,26 @@ struct CheckoutView: View {
         }
         .onChange(of: method) { _, m in
             if !payshopOK { payMethod = "promptpay" }
+            if m == "delivery" { pickDefaultAddress() }
             if m == "delivery" && note.isEmpty { note = session.user?.homeNote ?? "" }
+        }
+        .onChange(of: addrId) { _, _ in
+            if let a = savedAddress { note = Self.noteText(a) }
         }
         .sheet(isPresented: $showLogin) { LoginView() }
         .sensoryFeedback(.success, trigger: placed) { _, new in new != nil }
         .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
         .navigationDestination(item: $placed) { id in OrderView(orderId: id) }
+    }
+
+    /// ยังไม่ได้ปักหมุดและยังไม่ได้เลือก → ใช้ที่อยู่ค่าเริ่มต้น (หรือที่แรก)
+    private func pickDefaultAddress() {
+        guard addrId == nil, loc.location == nil, !addresses.isEmpty else { return }
+        addrId = (addresses.first { $0.isDefault == true } ?? addresses[0]).id
+    }
+
+    private static func noteText(_ a: SavedAddress) -> String {
+        [a.label, a.note ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     // MARK: - ส่วนต่าง ๆ
@@ -119,12 +148,21 @@ struct CheckoutView: View {
             }
             switch method {
             case "delivery":
-                Button {
-                    loc.request()
-                } label: {
-                    Label(pin == nil ? "ปักหมุดที่ส่งจากตำแหน่งปัจจุบัน" : "ปักหมุดแล้ว · แตะเพื่ออัปเดต", systemImage: pin == nil ? "mappin.and.ellipse" : "checkmark.circle.fill")
+                if !addresses.isEmpty {
+                    Picker("ที่อยู่ที่บันทึกไว้", selection: $addrId) {
+                        ForEach(addresses) { a in Text(a.label).tag(Optional(a.id)) }
+                        Text("ใช้ตำแหน่งปัจจุบันแทน").tag(String?.none)
+                    }
+                    .pickerStyle(.navigationLink)
                 }
-                if let e = loc.error { Text(e).font(.kFootnote).foregroundStyle(Theme.bad) }
+                if savedAddress == nil {
+                    Button {
+                        loc.request()
+                    } label: {
+                        Label(loc.location == nil ? "ปักหมุดที่ส่งจากตำแหน่งปัจจุบัน" : "ปักหมุดแล้ว · แตะเพื่ออัปเดต", systemImage: loc.location == nil ? "mappin.and.ellipse" : "checkmark.circle.fill")
+                    }
+                    if let e = loc.error { Text(e).font(.kFootnote).foregroundStyle(Theme.bad) }
+                }
                 TextField("รายละเอียดที่ส่ง เช่น หอ 3 ห้อง 512", text: $note)
                 TextField("เบอร์โทรให้ร้านติดต่อ", text: $phone).keyboardType(.phonePad)
                 if let d = data?.shop.delivery?.text, !d.isEmpty { Text(d).font(.kFootnote).foregroundStyle(Theme.muted) }
@@ -285,6 +323,22 @@ struct CheckoutView: View {
         }
     }
 
+    @ViewBuilder private var dietSection: some View {
+        if !diet.isEmpty {
+            Section {
+                Toggle(isOn: $sendDiet) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("ส่งข้อมูลการกินให้ร้าน")
+                        Text(diet.text).font(.kFootnote).foregroundStyle(Theme.muted)
+                    }
+                }
+                .tint(Theme.brand)
+            } footer: {
+                Text("แก้ข้อมูลการกินได้ที่ บัญชี > ข้อมูลการกิน")
+            }
+        }
+    }
+
     private func placeOrder() async {
         guard session.isLoggedIn else { showLogin = true; return }
         busy = true
@@ -297,6 +351,7 @@ struct CheckoutView: View {
                 "tableLabel": method == "dinein" ? table : nil,
                 "tableSession": method == "dinein" ? TableSession.id(for: shopId, label: table) : nil,
                 "pickupAt": slotsOn && whenSlot ? slotAt : nil,
+                "sendDiet": sendDiet && !diet.isEmpty ? true : nil,
                 // เข้าร้านจากการ์ดโฆษณาภายใน 2 ชม. → เซิร์ฟเวอร์คิดค่าโฆษณาร้านเมื่อออเดอร์สำเร็จ
                 "fromAd": Ads.cameFromAd(shopId) ? true : nil,
             ]))

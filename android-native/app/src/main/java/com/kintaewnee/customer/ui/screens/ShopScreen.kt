@@ -118,6 +118,7 @@ fun ShopScreen(shopId: String) {
     val haptic = LocalHapticFeedback.current
     val me by AppState.session.me.collectAsState()
     val favIds by AppState.favorites.ids.collectAsState()
+    val favMenus by AppState.favorites.menuIds.collectAsState()
     val carts by cart.carts.collectAsState()
     var data by remember { mutableStateOf<ShopDetail?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -133,6 +134,7 @@ fun ShopScreen(shopId: String) {
         Funnel.track("view_shop")
         try { data = Api.get<ShopDetail>("/shops/$shopId") } catch (e: Exception) { error = e.message }
     }
+    LaunchedEffect(me?.user?.id) { if (me?.user != null) AppState.favorites.loadMenus() }
 
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar(data?.shop?.name ?: "ร้าน", onBack = { nav.popBackStack() }) {
@@ -159,7 +161,11 @@ fun ShopScreen(shopId: String) {
             when {
                 d != null -> ShopContent(d, category, { category = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, carts[shopId].orEmpty().let { lines -> { id: String -> lines.filter { it.itemId == id }.sumOf { it.qty } } }, onAdd = { item ->
                     if (item.hasOptions) picking = item else { cart.add(shopId, item); haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
-                }, onRemove = { item -> cart.removeOne(shopId, item.id); haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) })
+                }, onRemove = { item -> cart.removeOne(shopId, item.id); haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+                    isFav = { it in favMenus },
+                    onFav = { item ->
+                        if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggleMenu(item.id) } else nav.navigate(Routes.LOGIN)
+                    })
                 error != null -> ErrorBanner(error, Modifier.padding(16.dp))
                 else -> Loading()
             }
@@ -208,6 +214,8 @@ private fun ShopContent(
     qtyOf: (String) -> Int,
     onAdd: (MenuItem) -> Unit,
     onRemove: (MenuItem) -> Unit,
+    isFav: (String) -> Boolean,
+    onFav: (MenuItem) -> Unit,
 ) {
     val c = K.colors
     val shop = d.shop
@@ -270,7 +278,7 @@ private fun ShopContent(
             }
         }
         items(items, key = { it.id }) { item ->
-            MenuRow(item, d.deals?.get(item.id), qtyOf(item.id), shop.isOpen && item.isAvailable, { onAdd(item) }, { onRemove(item) })
+            MenuRow(item, d.deals?.get(item.id), qtyOf(item.id), shop.isOpen && item.isAvailable, { onAdd(item) }, { onRemove(item) }, isFav(item.id), { onFav(item) })
         }
         shop.hours?.let { h -> if (h.auto) item(key = "hours") { HoursTable(h) } }
         if ((shop.ratingCount ?: 0) > 0) item(key = "reviews") { ReviewsSection(shop.id, shop.ratingCount ?: 0) }
@@ -279,13 +287,21 @@ private fun ShopContent(
 
 /** แถวเมนู: รูป ชื่อ ราคา ปุ่ม - จำนวน + */
 @Composable
-private fun MenuRow(item: MenuItem, deal: Deal?, qty: Int, enabled: Boolean, onAdd: () -> Unit, onRemove: () -> Unit) {
+private fun MenuRow(item: MenuItem, deal: Deal?, qty: Int, enabled: Boolean, onAdd: () -> Unit, onRemove: () -> Unit, fav: Boolean, onFav: () -> Unit) {
     val c = K.colors
     Card(Modifier.alpha(if (item.isAvailable) 1f else 0.55f)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (item.imageUrl != null) RemoteImage(item.imageUrl, Modifier.size(84.dp).clip(RoundedCornerShape(14.dp)))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(item.name, style = KType.headline, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(item.name, style = KType.headline, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Icon(
+                        if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        if (fav) "เอา ${item.name} ออกจากเมนูโปรด" else "เก็บ ${item.name} เป็นเมนูโปรด",
+                        tint = if (fav) c.brand else c.muted,
+                        modifier = Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onFav).padding(6.dp),
+                    )
+                }
                 if (!item.description.isNullOrEmpty()) Text(item.description, style = KType.footnote, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (deal != null && deal.kind == "item" && deal.saving > 0) {

@@ -19,6 +19,8 @@ type Code = {
   shop_id: string | null;
   shop_name: string | null;
   description: string;
+  /** ยอดลดแยกช่อง · baht: value = สตางค์ · percent: value = 1..100, max_discount = ลดสูงสุด (สตางค์) */
+  discount?: { kind: "baht" | "percent"; value: number; min_order: number; max_discount: number | null };
   expires_at: number | null;
   state: CodeState;
 };
@@ -62,19 +64,25 @@ function shortDate(sec: number) {
   return d.toLocaleDateString(locale(), { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
+/** ยอดลดตัวใหญ่จากช่อง discount ของ API เช่น 20฿ หรือ 15% */
+function amountText(d: NonNullable<Code["discount"]>): string {
+  return d.kind === "percent" ? `${d.value}%` : `${(d.value / 100).toLocaleString(locale())}฿`;
+}
+
 /**
- * แยกคำอธิบายจากเซิร์ฟเวอร์ (เช่น "ลด 15% สูงสุด 30฿ เมื่อซื้อครบ 100฿") เป็นยอดลดตัวใหญ่ + เงื่อนไข
- * API ไม่มีช่องยอดลดแยก จึงอ่านจากคำอธิบาย · อ่านไม่ออก = ไม่มีตัวใหญ่ แสดงคำอธิบายเต็มแทน
+ * ยอดลดตัวใหญ่ + เงื่อนไข · ยอดลดมาจากช่อง discount (API เก่าไม่มีช่องนี้ จึงอ่านจากคำอธิบายแทน)
+ * เงื่อนไขตัดจากคำอธิบายของเซิร์ฟเวอร์ (เช่น "ลด 15% สูงสุด 30฿ เมื่อซื้อครบ 100฿")
  */
 function splitDescription(c: Code): { amount: string | null; cond: string } {
   const m = /^ลด\s*([\d,.]+\s*[฿%])\s*(.*)$/.exec(c.description.trim());
-  if (!m) return { amount: null, cond: c.description };
-  if (getLang() === "en") return { amount: m[1].replace(/\s+/g, ""), cond: c.description };
+  const fromField = c.discount && c.discount.value > 0 ? amountText(c.discount) : null;
+  if (!m) return { amount: fromField, cond: c.description };
+  if (getLang() === "en") return { amount: fromField ?? m[1].replace(/\s+/g, ""), cond: c.description };
   const rest = m[2]
     .replace(/\s*·?\s*ใช้ได้ทุกร้าน\s*$/, "")
     .replace(/^สูงสุด/, "ลดสูงสุด")
     .trim();
-  return { amount: m[1].replace(/\s+/g, ""), cond: rest };
+  return { amount: fromField ?? m[1].replace(/\s+/g, ""), cond: rest };
 }
 
 export default function AccountCodesPage() {

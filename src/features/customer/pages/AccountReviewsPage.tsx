@@ -113,7 +113,7 @@ export default function AccountReviewsPage() {
     toast(msg);
     load();
   };
-  const publicName = shortName(me.user.name);
+  const publicName = data?.shown_as || shortName(me.user.name);
 
   return (
     <div className="phone ac3 ac3-reviews">
