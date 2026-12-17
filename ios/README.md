@@ -55,3 +55,5 @@ KinTaewNee/
 โปรเจกต์ใช้โฟลเดอร์แบบซิงก์ของ Xcode 16 เพิ่มไฟล์ `.swift` ในโฟลเดอร์ `KinTaewNee/` ได้เลยโดยไม่ต้องแก้ `project.pbxproj`
 
 GitHub Actions (`.github/workflows/ios.yml`) คอมไพล์แอปบน macOS ทุกครั้งที่แก้โฟลเดอร์ `ios/`
+
+ไฟล์สำหรับ App Store และการส่ง TestFlight อัตโนมัติ: `.github/workflows/release-apps.yml` ดู [docs/RELEASE-APPS.md](../docs/RELEASE-APPS.md) · เวอร์ชันแอปตั้งจาก tag `app-v1.2.3` (ไม่ต้องแก้ MARKETING_VERSION เอง)

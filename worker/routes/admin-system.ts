@@ -6,6 +6,8 @@ import { readMaintenance, saveMaintenance } from "../services/maintenance.ts";
 import { funnelDays } from "../services/funnel.ts";
 import { FUNNEL_DAYS } from "../../shared/funnel.ts";
 import { backupRuns } from "../services/backup.ts";
+import { cleanAppVersions } from "../../shared/app-version.ts";
+import { readAppVersions, saveAppVersions } from "../services/app-version.ts";
 
 /** แอดมิน: หน้าสถานะระบบ — โหมดปิดปรับปรุง (บันทึกการกระทำผ่าน adminAudit kind = maintenance) */
 const admin = new Hono<AppEnv>();
@@ -30,6 +32,18 @@ admin.put("/maintenance", async (c) => {
     detail: m.on ? `เปิดโหมดปิดปรับปรุง${until ? ` ถึง ${until}` : " (จนกว่าจะปิดเอง)"}${m.note ? ` · ${m.note}` : ""}` : "ปิดโหมดปิดปรับปรุง",
   });
   return c.json({ maintenance: m });
+});
+
+// เวอร์ชันขั้นต่ำของแอปมือถือ (แอปเก่ากว่านี้ขึ้นหน้าให้อัปเดต) + ลิงก์หน้าแอปในสโตร์
+admin.get("/app-version", async (c) => c.json({ versions: await readAppVersions(c.env) }));
+
+admin.put("/app-version", async (c) => {
+  const v = cleanAppVersions(await c.req.json().catch(() => null));
+  if ("error" in v) return c.json(v, 400);
+  await saveAppVersions(c.env, v);
+  const show = (p: "ios" | "android", name: string) => `${name} ขั้นต่ำ ${v[p].min_version || "ไม่บังคับ"}${v[p].store_url ? "" : " (ยังไม่มีลิงก์สโตร์)"}`;
+  c.set("audit", { kind: "app_version", detail: `ตั้งเวอร์ชันแอป · ${show("ios", "iOS")} · ${show("android", "Android")}` });
+  return c.json({ versions: v });
 });
 
 // สถิติลูกค้าหลุดตรงไหน 7 วันล่าสุด

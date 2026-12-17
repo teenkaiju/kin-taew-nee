@@ -30,6 +30,7 @@ import { runBroadcasts } from "./services/broadcast.ts";
 import { runReferrals } from "./services/referral.ts";
 import { countStep } from "./services/funnel.ts";
 import { currentMaintenance, maintenanceGuard } from "./services/maintenance.ts";
+import { readAppVersions } from "./services/app-version.ts";
 import { adminSupport, shopSupport } from "./routes/support.ts";
 import { shopStaff, staffJoin } from "./routes/staff.ts";
 import { shopPromotions } from "./routes/promos.ts";
@@ -87,6 +88,9 @@ app.use("/admin/orders/*", chatChanged);
 
 /** สถานะระบบสำหรับทุกเว็บ (แถบแจ้งปิดปรับปรุง) — ไม่ขึ้นกับผู้ใช้ */
 app.get("/status", async (c) => c.json({ maintenance: await currentMaintenance(c.env) }));
+
+/** แอปมือถือ: เวอร์ชันขั้นต่ำ + ลิงก์สโตร์ของแต่ละแพลตฟอร์ม (แอปเช็กตอนเปิด · แคช 60 วิใน edgeCache) — ดู shared/app-version.ts */
+app.get("/app/version", async (c) => c.json(await readAppVersions(c.env)));
 
 // สถิติลูกค้าหลุดตรงไหน: นับแบบไม่ระบุตัวตน (ไม่อ่านบัญชี ไม่เก็บ IP) · หน้าเว็บกันซ้ำเครื่องละครั้งต่อวัน
 app.use("/funnel", rateLimit("funnel", 30, 3600));

@@ -36,6 +36,7 @@ Google ยอมให้ ID token กับแอปที่ลงทะเบ
 - `store/` ตะกร้า ร้านโปรด ตำแหน่ง บล็อก/แจ้ง แจ้งเตือน บีบรูป (WebP)
 - `ui/` ธีม (ขาว-ดำ ส้ม #C2410C เป็นจุดเน้น ฟอนต์ Noto Sans Thai) คอมโพเนนต์ และหน้าจอ
 - CI: `.github/workflows/android-native.yml` คอมไพล์ + ถ่ายภาพหน้าจอในเครื่องจำลอง (โหลด APK debug ได้จากหน้า Actions)
+- ไฟล์ .aab สำหรับ Play Store + ส่ง Internal testing อัตโนมัติ: `.github/workflows/release-apps.yml` ดู [docs/RELEASE-APPS.md](../docs/RELEASE-APPS.md) · กุญแจเซ็นอ่านจาก secrets (ไม่มี = กุญแจ debug)
 
 ## ยังไม่ทำ
 - ลง Play Store (บัญชี Google Play $25 ครั้งเดียว · ต้องมีกุญแจ release + หน้านโยบายความเป็นส่วนตัว)

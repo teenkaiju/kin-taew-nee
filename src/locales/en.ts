@@ -3164,4 +3164,16 @@ export const EN: Record<string, string> = {
   "เก็บ {0} เป็นเมนูโปรด": "Save {0} as a favorite dish",
   ปักหมุดเอง: "Drop a pin",
   "แผนที่จุดส่ง {0}": "Map of delivery spot {0}",
+  เวอร์ชันแอป: "App version",
+  "บันทึกเวอร์ชันขั้นต่ำ?": "Save minimum versions?",
+  "เครื่องที่ใช้แอปเวอร์ชันเก่ากว่านี้จะใช้ต่อไม่ได้จนกว่าจะอัปเดต · มีผลภายใน 1 นาที":
+    "Phones on an older app version can't keep using it until they update · takes effect within 1 minute",
+  เวอร์ชันแอปขั้นต่ำ: "Minimum app version",
+  "แอปที่เก่ากว่าเวอร์ชันนี้จะขึ้นหน้าให้อัปเดตก่อนใช้ต่อ · เว้นว่าง = ไม่บังคับ · เปลี่ยนได้ทันทีไม่ต้องส่งแอปใหม่":
+    "Apps older than this show an update screen before they can be used · leave empty for no minimum · changes apply without a new app release",
+  "{0} ขั้นต่ำ": "{0} minimum",
+  "เช่น 1.0.0": "e.g. 1.0.0",
+  "ลิงก์หน้าแอปใน {0}": "App page link on {0}",
+  "ยังไม่มีลิงก์สโตร์ หน้าอัปเดตจะไม่มีปุ่มไปสโตร์": "No store link yet, so the update screen has no store button",
+  การเปลี่ยนถูกบันทึกในบันทึกการกระทำ: "Changes are recorded in the audit log",
 };

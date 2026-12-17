@@ -114,6 +114,8 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 
 `GET /auth/config` → `app.google` / `app.line` / `app.apple` (true/false) บอกว่าเปิดปุ่มล็อกอินแบบไหนได้
 
+`GET /app/version` → `{ "ios": { "min_version", "store_url" }, "android": { ... } }` (ไม่ต้องล็อกอิน · แคช 60 วิ) · เวอร์ชันในเครื่องต่ำกว่า `min_version` = ขึ้นหน้าให้อัปเดต · ค่าว่าง = ไม่บังคับ · ดู [RELEASE-APPS.md](RELEASE-APPS.md)
+
 ## ลบบัญชี — `DELETE /account`
 (ข้อกำหนด App Store 5.1.1(v) · ต้องล็อกอิน · Bearer หรือคุกกี้ · ไม่มี body)
 - สำเร็จ `200 { "ok": true }` → token ทุกเครื่องและคุกกี้เว็บของบัญชีนี้ใช้ไม่ได้ทันที (`/me` ได้ `user: null`, API อื่นได้ `401 invalid_token`, refresh ได้ `401 invalid_grant`) → แอปลบ token ที่เก็บไว้แล้วกลับหน้าแรกแบบไม่ล็อกอิน
