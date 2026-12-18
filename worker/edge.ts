@@ -7,8 +7,15 @@
  * ตั้งค่าใน wrangler.shop.jsonc / wrangler.admin.jsonc
  */
 import { SITE_HOME, hostMove, originFor, siteOfPath } from "../shared/sites.ts";
+import { ASSET_LINKS_PATH, SHOP_ANDROID_PACKAGE, assetLinks } from "../shared/android.ts";
 
-type EdgeEnv = { API: Fetcher; ASSETS: Fetcher; SITE: "shop" | "admin" };
+type EdgeEnv = {
+  API: Fetcher;
+  ASSETS: Fetcher;
+  SITE: "shop" | "admin";
+  /** แอปร้านค้า Android: ลายนิ้วมือ SHA-256 ของกุญแจเซ็นแอป คั่นด้วยจุลภาค (ไม่ใช่ความลับ) · wrangler.shop.jsonc */
+  ANDROID_CERT_SHA256?: string;
+};
 
 /**
  * ไอคอนและ manifest ที่แต่ละเว็บมีชุดของตัวเอง (ปิ่นโต + ป้ายร้าน/แอดมิน) อยู่ที่ public/icons/{shop,admin}/
@@ -26,9 +33,11 @@ export const SITE_ICON_PATHS: Record<string, string> = {
   "/icons/logo-256.png": "logo-256.png",
 };
 
-export function edgeRoute(url: URL, site: EdgeEnv["SITE"]): { api: true } | { redirect: string } | { asset: true; path?: string } {
+export function edgeRoute(url: URL, site: EdgeEnv["SITE"]): { api: true } | { redirect: string } | { asset: true; path?: string } | { assetLinks: true } {
   const p = url.pathname;
   if (p === "/api" || p.startsWith("/api/")) return { api: true };
+  // แอปร้านค้า Android (TWA) ยืนยันว่าแอปเป็นของเว็บนี้ → เปิดเต็มจอ · ตอบก่อนย้ายโดเมน (โดเมนเก่าและใหม่ต้องตอบได้ทั้งคู่)
+  if (p === ASSET_LINKS_PATH && site === "shop") return { assetLinks: true };
   const icon = SITE_ICON_PATHS[p];
   if (icon) return { asset: true, path: `/icons/${site}/${icon}` };
   // ย้ายไปโดเมนของตัวเองแล้ว (redirectWorkersDev ใน shared/site-config.ts)
@@ -44,6 +53,10 @@ export default {
   async fetch(request, env) {
     const r = edgeRoute(new URL(request.url), env.SITE);
     if ("api" in r) return env.API.fetch(request);
+    if ("assetLinks" in r)
+      return new Response(JSON.stringify(assetLinks(SHOP_ANDROID_PACKAGE, env.ANDROID_CERT_SHA256)), {
+        headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=3600" },
+      });
     if ("redirect" in r) return new Response(null, { status: 302, headers: { Location: r.redirect, "Cache-Control": "no-store" } });
     if (r.path) {
       const u = new URL(request.url);

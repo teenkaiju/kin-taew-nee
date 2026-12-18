@@ -31,10 +31,15 @@
       "/icons/maskable-192.png",
       "/icons/maskable-512.png",
       "/icons/logo-256.png",
+      "/.well-known/assetlinks.json",
     ],
   },
   "services": [{ "binding": "API", "service": "kin-taew-nee" }],
-  "vars": { "SITE": "shop" },
+  "vars": {
+    "SITE": "shop",
+    // แอปร้านค้า Android: ลายนิ้วมือ SHA-256 ของกุญแจเซ็นแอป (ไม่ใช่ความลับ) คั่นด้วยจุลภาค · ว่าง = ยังไม่มีแอป (docs/ANDROID-SHOP.md)
+    "ANDROID_CERT_SHA256": "",
+  },
   // redact_query_string: ไม่เก็บ ?q=... ใน log (คำค้นชื่อ/อีเมลลูกค้าของแอดมิน, รหัสจาก Google ตอนล็อกอิน)
   "observability": { "enabled": true, "redact_query_string": true },
 }
