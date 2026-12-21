@@ -1,7 +1,7 @@
 name: Android native build
 
 # คอมไพล์แอปลูกค้า Android (Kotlin + Compose) บนเครื่อง Ubuntu ของ GitHub ทุกครั้งที่แก้โฟลเดอร์ android-native/
-# ได้ไฟล์ APK แบบ debug ให้ดาวน์โหลดลงมือถือลองได้ (ไม่เซ็นแบบปล่อยจริง ไม่อัปโหลดไปไหน)
+# ได้ไฟล์ APK แบบ debug ให้ดาวน์โหลดลงมือถือลองได้ (เซ็นด้วยกุญแจอัปโหลดจาก Secrets ถ้าตั้งแล้ว · ไม่อัปโหลดไปไหน)
 on:
   pull_request:
     paths:
@@ -27,8 +27,40 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      # กุญแจอัปโหลดจาก Secrets (ถ้าตั้งแล้ว): APK ทุกตัวเซ็นด้วยกุญแจเดียวกัน → SHA-1 คงที่ → ล็อกอิน Google ในแอปใช้ได้
+      - name: Load upload key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ยังไม่ได้ตั้ง Secret ANDROID_KEYSTORE_BASE64 — APK เซ็นด้วยกุญแจ debug ชั่วคราวของเครื่อง CI ล็อกอิน Google ในแอปจะไม่ผ่าน (ดู android-native/README.md)"
+          fi
       - name: Build debug APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew --no-daemon assembleDebug lintDebug
+      # ลายนิ้วมือกุญแจ (ไม่ใช่ความลับ) สำหรับลงทะเบียน OAuth client แบบ Android ใน Google Cloud
+      - name: Show signing fingerprints
+        run: |
+          APK=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          CERTS=$("$SIGNER" verify --print-certs "$APK" | grep -E "SHA-1|SHA-256")
+          echo "$CERTS"
+          {
+            echo "### ลายนิ้วมือกุญแจที่เซ็น APK นี้"
+            echo '```'
+            echo "$CERTS"
+            echo '```'
+            echo "ใส่ SHA-1 นี้ใน Google Cloud → Credentials → OAuth client แบบ Android (แพ็กเกจ com.kintaewnee.customer)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove upload key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
       - uses: actions/upload-artifact@v4
         with:
           name: kin-taew-nee-native-debug-apk

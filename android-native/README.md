@@ -16,11 +16,25 @@ package `com.kintaewnee.customer` · Android 8.0 ขึ้นไป (minSdk 26)
 ยังเข้าดูร้านและเมนูได้โดยไม่ล็อกอิน · สั่งอาหารต้องล็อกอิน Google (ดูข้อถัดไป)
 
 ## ล็อกอิน Google (เจ้าของต้องทำ 1 ครั้ง)
-Google ยอมให้ ID token กับแอปที่ลงทะเบียน package + SHA-1 ไว้เท่านั้น
-1. หา SHA-1: ใน Android Studio เปิดแท็บ **Terminal** (ล่างจอ) ที่โฟลเดอร์ `android-native` แล้วพิมพ์ `./gradlew signingReport` → ดูบรรทัด `SHA1:` ของ `Variant: debug`
+Google ยอมให้ ID token กับแอปที่ลงทะเบียน package + SHA-1 ไว้เท่านั้น · **SHA-1 มาจากกุญแจที่เซ็นแอป** ต่างกุญแจ = ล็อกอินไม่ผ่าน
+(ขึ้นว่า "No credentials available" หรือ "Developer console is not set up correctly")
+
+ที่มาของ APK แต่ละแบบใช้กุญแจไม่เหมือนกัน — ต้องลงทะเบียน SHA-1 ของทุกกุญแจที่ใช้:
+
+| APK จาก | กุญแจ | SHA-1 หาจาก |
+|---|---|---|
+| Android Studio ในเครื่องตัวเอง (Run) | debug ของเครื่องนั้น | `./gradlew signingReport` → `Variant: debug` |
+| GitHub Actions "Android native build" | กุญแจอัปโหลดจาก Secrets (ไม่ตั้ง = กุญแจสุ่มใหม่ทุกครั้ง **ล็อกอินไม่ได้**) | หน้าสรุปของ run นั้น "ลายนิ้วมือกุญแจที่เซ็น APK นี้" |
+| Play Store | กุญแจ Play App Signing | Play Console → App integrity → App signing key |
+
+ตั้งกุญแจอัปโหลดครั้งเดียว (ใช้ส่ง Play ด้วย): บนคอมตัวเอง `keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`
+→ GitHub repo → Settings → Secrets and variables → Actions: `ANDROID_KEYSTORE_BASE64` (= `base64 -w0 upload.jks`, Mac: `base64 -i upload.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`upload`), `ANDROID_KEY_PASSWORD`
+· เก็บ `upload.jks` และรหัสไว้ 2 ที่ ห้าม commit ห้ามส่งให้ใคร
+
+1. หา SHA-1 ตามตารางข้างบน
 2. Google Cloud Console (โปรเจกต์เดียวกับล็อกอินเว็บ) → APIs & Services → Credentials → **Create credentials → OAuth client ID** → Application type **Android**
    - Package name: `com.kintaewnee.customer`
-   - SHA-1: ค่าจากข้อ 1 → Create
+   - SHA-1: ค่าจากข้อ 1 → Create (สร้าง 1 client ต่อ 1 SHA-1 · แพ็กเกจเดียวกันสร้างได้หลายตัว)
 3. ไม่ต้องใส่อะไรในแอปหรือ `wrangler.jsonc` เพิ่ม · แอปใช้ Client ID แบบ Web ที่ได้จาก `GET /api/auth/config` (`app.google_web_client_id`)
    - ใส่ค่านี้ไว้แล้วใน `android-native/gradle.properties` (`ktn.googleWebClientId`, ไม่ใช่ความลับ) ใช้ค่านี้ก่อน ถ้าว่างแอปจะถามเซิร์ฟเวอร์
 4. ตอนลง Play Store ต้องเพิ่ม OAuth client แบบ Android อีกตัวด้วย SHA-1 ของกุญแจ release (Play Console → App integrity)

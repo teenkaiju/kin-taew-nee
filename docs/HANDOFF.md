@@ -59,7 +59,7 @@ push เข้า `main` → Cloudflare Workers Builds build + apply migration +
 | แยก 3 เว็บ: ลูกค้า / ร้านค้า / แอดมิน (ที่อยู่ workers.dev ฟรี) · `/shop` `/admin` บนเว็บลูกค้าส่งไปที่อยู่ใหม่ · ล็อกอินแยกตามเว็บ | ✅ `shared/sites.ts`, `worker/edge.ts`, `wrangler.shop.jsonc`, `wrangler.admin.jsonc` |
 | ไอคอนใหม่ "ปิ่นโต" (แคนวาส "โลโก้ใหม่ · ร่าง" แนว C): ลูกค้าพื้นส้มอิฐ ร้านค้าพื้นส้มเข้ม + ป้ายหน้าร้าน แอดมินพื้นดำอุ่น + ป้ายโล่ · ต่ำกว่า 48px ใช้ปิ่นโต 2 ชั้น · เว็บร้าน/แอดมินได้ไอคอนและ manifest ของตัวเองผ่าน `worker/edge.ts` (`SITE_ICON_PATHS`) · แอป iOS/Android เปลี่ยนไอคอนแล้ว (Android พื้นไอคอน `icon_bg` = #C2410C) | 🟡 PR รอเจ้าของยืนยัน · ไฟล์ใน `public/icons/`, `public/icons/{shop,admin}/` |
 | อนิเมชัน 3 แอป ตามหน้า "อนิเมชัน" ในแคนวาส (เปลี่ยนหน้า ชีต ตะกร้า โค้ด สถานะ แชท บอร์ดร้าน แอดมิน) · รองรับโหมดลดการเคลื่อนไหว | ✅ ชุดเวลาใน `src/styles/motion.css` ตัวช่วยใน `src/lib/motion.tsx` |
-| ล็อกอิน | ⚠️ ยังไม่ได้ใส่ Google/LINE client id/secret · ตอนนี้มี **เข้าใช้แบบทดลอง** + ฟอร์มอีเมล 1234 รหัสผ่าน 1234 (ลูกค้า/ร้าน/แอดมินทดลอง แอดมินทดลองเห็นแต่ข้อมูลทดลอง) + รหัสทดสอบสำหรับแอดมินจริง |
+| ล็อกอิน | ✅ Google ใช้ได้จริงทั้ง 3 เว็บ (ลูกค้า ร้านค้า แอดมิน ทดสอบครบรอบ 15 ธ.ค.) · Apple เปิดฝั่งเซิร์ฟเวอร์แล้ว (แอป iOS ต้องเปิด capability ด้วยบัญชี Apple Developer แบบเสียเงิน) · LINE ยังปิด · ล็อกอินทดลอง/รหัสทดสอบปิดแล้ว (`DEV_LOGIN`, `DEMO_LOGIN` = false) · แอป Android: Google ผ่านเฉพาะ APK ที่เซ็นด้วยกุญแจที่ลงทะเบียน SHA-1 ไว้ (ดู `android-native/README.md`) |
 | ระบบเข้าสู่ระบบใหม่ตามแคนวาส: ดูร้านไม่ต้องล็อกอิน, แผ่นเข้าสู่ระบบตอนสั่ง, ยอมรับข้อกำหนด (ร่าง) ลูกค้า/ร้าน, กรอกชื่อ-ชื่อเล่นครั้งแรก, ยินดีต้อนรับกลับ, บัญชีถูกระงับ, ร้าน: เลือกเปิดร้าน/เข้าร่วม, ถูกนำออกจากร้าน, แอดมิน Google เท่านั้น, พนักงานส่งคุยผ่านแชต | ✅ (migration 0017) `src/features/auth/` · ฉบับข้อกำหนด `shared/terms.ts` · โหมดทดลอง `worker/services/demo.ts` |
 | API กลางสำหรับแอปมือถือ: ล็อกอินด้วย token (access 1 ชม. + refresh 90 วัน หมุนทุกครั้ง), Google ID token จากแอป, LINE, ออกจากระบบ, ดู/ยกเลิกเครื่อง · เว็บ 3 เว็บใช้คุกกี้เหมือนเดิม | ✅ (migration 0020) `docs/APP-API.md` · Google ในแอปต้องตั้ง `GOOGLE_APP_CLIENT_IDS` ตอนทำแอป |
 | แอปลูกค้า iOS (SwiftUI, ร่างแรก) ในโฟลเดอร์ `ios/`: 5 แท็บ (หน้าแรก · จับฉลาก · ออเดอร์ · แชท · บัญชี; แจ้งเตือนอยู่ที่กระดิ่งหน้าแรก) หน้าร้าน ตะกร้า สั่ง ออเดอร์ (QR พร้อมเพย์ แนบสลิป แชท รีวิว) จับฉลากแบบการ์ดคว่ำ 3 ใบ (เขย่า/แตะ) บัญชี · หน้าตาขาว-ดำ ส้มเป็นจุดเน้น โหมดสว่าง/มืด haptic ตอนกด หัวหน้าแรกโชว์ย่านจากตำแหน่งปัจจุบัน ฟอนต์ Noto Sans Thai · ข้อกำหนด App Store: ลบบัญชี แจ้ง/บล็อกแชท บล็อกร้าน หน้าติดต่อ Sign in with Apple `PrivacyInfo.xcprivacy` · CI คอมไพล์และเปิดในเครื่องจำลองบน macOS (`.github/workflows/ios.yml`) | 🟡 ผู้ใช้ลองบน iPhone จริงแล้ว · Google ในแอป: Client แบบ iOS สร้างแล้ว + `GOOGLE_APP_CLIENT_IDS` (PR #46) · API ลบบัญชี/แจ้ง/บล็อก/Apple อยู่ใน main (PR #45) · Apple ต้องมีบัญชี Developer แบบเสียเงิน + เพิ่ม capability · ยังไม่เพิกถอน token ของ Apple ตอนลบบัญชี · push ยังไม่ทำ · ยังไม่ลง App Store (รายการที่เจ้าของต้องทำใน `ios/README.md`) |
@@ -114,7 +114,7 @@ push เข้า `main` → Cloudflare Workers Builds build + apply migration +
 
 ## งานถัดไป (เรียงตามความสำคัญ)
 1. แอดมินตั้งพร้อมเพย์รับเงินเติม Token (ในแอป → Token และค่าแพลตฟอร์ม)
-2. ตั้ง Google OAuth แล้วปิดล็อกอินทดสอบ (`DEV_LOGIN`) ก่อนให้คนนอกใช้ — ดู RUNBOOK
+2. แอป Android: ตั้งกุญแจอัปโหลดใน GitHub Secrets แล้วลงทะเบียน SHA-1 เป็น OAuth client แบบ Android (ล็อกอิน Google ในแอป) — ดู `android-native/README.md`
 3. เปิด R2 แล้วย้ายที่เก็บสลิป/รูปออกจาก D1
 4. ผูกโดเมนของตัวเอง (แคชเต็มประสิทธิภาพ ดู SCALING.md)
 5. ลบร้านตัวอย่างเมื่อมีร้านจริง (`scripts/db/remove-demo.sql`)
@@ -128,7 +128,7 @@ push เข้า `main` → Cloudflare Workers Builds build + apply migration +
 | `DEV_LOGIN_CODE` | Cloudflare secret | รหัสล็อกอินทดสอบ (ขอจากเจ้าของโปรเจกต์ตัวต่อตัว) |
 | `DATA_KEY` | Cloudflare secret | กุญแจเข้ารหัสข้อมูลเงิน — **หายแล้วอ่านข้อมูลเก่าไม่ได้** เจ้าของต้องสำรองไว้ |
 | `VAPID_PRIVATE_JWK` | Cloudflare secret | ลงชื่อ Web Push (กุญแจสาธารณะอยู่ใน `wrangler.jsonc`) |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Cloudflare secret (ยังไม่ตั้ง) | ล็อกอินด้วย Google |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Cloudflare secret (ตั้งแล้ว) | ล็อกอินด้วย Google |
 | `.dev.vars` | เครื่องตัวเองเท่านั้น | ค่าลับตอนรันในเครื่อง |
 
 ## ถ้าเป็น AI ที่มารับงานต่อ
