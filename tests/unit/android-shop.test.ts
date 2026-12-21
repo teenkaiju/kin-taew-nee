@@ -35,3 +35,15 @@ test("แอปร้านค้าเปิดเว็บร้านค้�
   assert.ok(gradle.includes(`applicationId "${SHOP_ANDROID_PACKAGE}"`));
   assert.ok(gradle.includes('def webHost = "kin-taew-nee-shop.kintaewnee.workers.dev"'));
 });
+
+test("isShopAppReferrer: รู้ว่าเปิดในแอปร้านค้าจาก Play (ซ่อนการเติม Token)", async () => {
+  const { isShopAppReferrer } = await import("../../shared/android.ts");
+  assert.equal(isShopAppReferrer(`android-app://${SHOP_ANDROID_PACKAGE}`), true);
+  assert.equal(isShopAppReferrer(`android-app://${SHOP_ANDROID_PACKAGE}/`), true);
+  assert.equal(isShopAppReferrer(`ANDROID-APP://${SHOP_ANDROID_PACKAGE.toUpperCase()}`), true);
+  assert.equal(isShopAppReferrer("android-app://com.kintaewnee.customer"), false);
+  assert.equal(isShopAppReferrer(`android-app://${SHOP_ANDROID_PACKAGE}.evil`), false);
+  assert.equal(isShopAppReferrer("https://kin-taew-nee-shop.kintaewnee.workers.dev/shop"), false);
+  assert.equal(isShopAppReferrer(""), false);
+  assert.equal(isShopAppReferrer(undefined), false);
+});

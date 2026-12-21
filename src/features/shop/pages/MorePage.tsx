@@ -10,6 +10,7 @@ import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { Glyph } from "@/features/shop/icons.tsx";
 import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
 import { toast } from "@/lib/motion.tsx";
+import { inShopApp } from "@/lib/shop-app.ts";
 
 /** หมวดเดียวกับแถบเมนูซ้ายบนคอม เพื่อให้หาเมนูเจอที่เดิมทั้งสองจอ */
 const SECTIONS = [
@@ -129,7 +130,7 @@ export default function MorePage({
                 <Link key={href} href={href} className="sv2-more-row">
                   <span className="txt">
                     <span className="lbl">{t(label)}</span>
-                    <span className="sub">{t(sub)}</span>
+                    <span className="sub">{href === "/shop/tokens" && inShopApp() ? t("ยอด Token แบนเนอร์ ดันอันดับ") : t(sub)}</span>
                   </span>
                   {!!badges[href] && <span className="sv2-count hot">{badges[href]}</span>}
                   <Glyph name="chev-r" size={18} />

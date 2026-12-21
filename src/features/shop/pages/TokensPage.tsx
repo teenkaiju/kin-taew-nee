@@ -4,6 +4,7 @@ import { compressImage, uploadSlip } from "@/lib/image.ts";
 import { ImageTips, useImageCrop } from "@/components/ImageCrop.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { t, translated, locale } from "@/lib/i18n.ts";
+import { inShopApp } from "@/lib/shop-app.ts";
 
 type Ledger = { delta: number; kind: string; note: string; created_at: number };
 type Fee = { id: string; month: string; fee: number; tier: number; status: "unpaid" | "paid" | "overdue" | "waived"; due_at: number; paid_at: number | null };
@@ -88,7 +89,9 @@ export default function TokensPage() {
       <ErrorBox message={error} />
       {data.fee_overdue && (
         <div className="card" style={{ borderColor: "var(--bad)", color: "var(--bad)" }} role="alert">
-          {t("ค้างค่าแพลตฟอร์มเกินกำหนด ร้านถูกซ่อนจากหน้าแรกชั่วคราว — เติม Token แล้วระบบจะหักและแสดงร้านให้อัตโนมัติ")}
+          {inShopApp()
+            ? t("ค้างค่าแพลตฟอร์มเกินกำหนด ร้านถูกซ่อนจากหน้าแรกชั่วคราว เมื่อมี Token พอ ระบบจะหักและแสดงร้านให้อัตโนมัติ")
+            : t("ค้างค่าแพลตฟอร์มเกินกำหนด ร้านถูกซ่อนจากหน้าแรกชั่วคราว — เติม Token แล้วระบบจะหักและแสดงร้านให้อัตโนมัติ")}
         </div>
       )}
       <div className="board shop-token-top">
@@ -97,7 +100,8 @@ export default function TokensPage() {
             <span className="small muted">{t("Token คงเหลือ (1 token = 1 บาท)")}</span>
             <div style={{ fontSize: 32, fontWeight: 600 }}>{n(data.balance)}</div>
           </div>
-          <Topup data={data} onDone={load} />
+          {/* แอปจาก Play: ห้ามมีทางจ่ายเงินนอก Google Play หรือข้อความชวนไปเติมที่อื่น (กฎ Payments ของ Play) */}
+          {!inShopApp() && <Topup data={data} onDone={load} />}
           <span className="small muted">{t("คืนเป็นเงินไม่ได้ · ไม่มีวันหมดอายุ")}</span>
         </section>
 
@@ -497,7 +501,9 @@ function BannerAd({ data, onDone, onError }: { data: Data; onDone: () => void; o
           {mine.billing === "per_view" && (mine.stats?.today_cost ?? 0) >= mine.daily_budget && (
             <span className="small muted">{t("งบวันนี้ครบแล้ว แบนเนอร์จะกลับมาแสดงพรุ่งนี้")}</span>
           )}
-          {mine.billing === "per_view" && data.balance <= 0 && <span className="small">{t("Token หมด แบนเนอร์หยุดแสดงจนกว่าจะเติม Token")}</span>}
+          {mine.billing === "per_view" && data.balance <= 0 && (
+            <span className="small">{inShopApp() ? t("Token หมด แบนเนอร์หยุดแสดง") : t("Token หมด แบนเนอร์หยุดแสดงจนกว่าจะเติม Token")}</span>
+          )}
           <span className="small muted">{t("แบนเนอร์หลายร้านสลับกันขึ้นเป็นรูปแรกแบบสุ่ม ร้านที่ตั้งงบเท่ากันได้โอกาสเท่ากัน")}</span>
           {mine.billing === "per_view" && (
             <>

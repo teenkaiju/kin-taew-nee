@@ -1,5 +1,9 @@
 /** คำแปลอังกฤษของหน้าร้านดีไซน์ใหม่ (แยกไฟล์ไว้ไม่ให้ชนกับงานฝั่งลูกค้า) · รวมเข้า EN ใน en.ts */
 export const EN_SHOP: Record<string, string> = {
+  "ค้างค่าแพลตฟอร์มเกินกำหนด ร้านถูกซ่อนจากหน้าแรกชั่วคราว เมื่อมี Token พอ ระบบจะหักและแสดงร้านให้อัตโนมัติ":
+    "Platform fee overdue. Your shop is hidden from the home page for now. Once you have enough tokens, it is charged and your shop shows again automatically",
+  "Token หมด แบนเนอร์หยุดแสดง": "Out of tokens. The banner is paused",
+  "ยอด Token แบนเนอร์ ดันอันดับ": "Token balance, banners, boosts",
   "วันนี้: แสดง {0} ครั้ง · กด {1} ครั้ง": "Today: shown {0} times · tapped {1} times",
   "ทั้งแคมเปญ: แสดง {0} ครั้ง · กด {1} ครั้ง": "Whole campaign: shown {0} times · tapped {1} times",
   "แบนเนอร์หลายร้านสลับกันขึ้นเป็นรูปแรกแบบสุ่ม ร้านที่ตั้งงบเท่ากันได้โอกาสเท่ากัน":

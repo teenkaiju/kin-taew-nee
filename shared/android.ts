@@ -29,3 +29,13 @@ export function assetLinks(packageName: string, raw: string | undefined) {
     },
   ];
 }
+
+/**
+ * referrer ที่แอปร้านค้า (TWA) ส่งมาตอนเปิดเว็บ คือ android-app://com.kintaewnee.shop[/...]
+ * ใช้รู้ว่ากำลังเปิดในแอปจาก Play เพื่อซ่อนการเติม Token (กฎ Google Play · ผู้ใช้เลือก 21 ธ.ค. 2026)
+ */
+export function isShopAppReferrer(referrer: string | undefined | null): boolean {
+  const r = (referrer ?? "").trim().toLowerCase();
+  const base = `android-app://${SHOP_ANDROID_PACKAGE}`;
+  return r === base || r.startsWith(`${base}/`);
+}
