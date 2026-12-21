@@ -71,7 +71,13 @@ async function call(method: string, path: string, opts: { body?: unknown; cookie
   return { status: res.status, json, headers: res.headers };
 }
 const lastCode = () => /(\d{6})/.exec(sent.at(-1)?.text ?? "")?.[1] ?? "";
-const cookieOf = (r: { headers: Headers }) => (r.headers.get("Set-Cookie") ?? "").split(";")[0];
+/** คุกกี้ session ตัวสุดท้ายที่ตั้งค่า (ก่อนหน้าอาจเป็นคำสั่งลบคุกกี้เดิม) */
+const cookieOf = (r: { headers: Headers }) =>
+  r.headers
+    .getSetCookie()
+    .map((v) => v.split(";")[0])
+    .filter((v) => /^ktn_sid=./.test(v))
+    .at(-1) ?? "";
 const age = (sec: number) => raw.prepare("UPDATE email_codes SET sent_at = sent_at - ?").run(sec);
 
 test("กติกา: อีเมล รหัสผ่าน และผู้ส่ง", async () => {
