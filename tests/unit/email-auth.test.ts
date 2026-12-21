@@ -58,7 +58,11 @@ async function call(method: string, path: string, opts: { body?: unknown; cookie
   if (opts.cookie) headers.Cookie = opts.cookie;
   if (opts.app) headers["X-Client"] = "app";
   else headers.Origin = origin;
-  const res = await worker.fetch(new Request(origin + path, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }) as never, env as never, ctx);
+  const res = await worker.fetch(
+    new Request(origin + path, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) }) as never,
+    env as never,
+    ctx
+  );
   const text = await res.text();
   let json: Record<string, unknown> = {};
   try {
@@ -128,7 +132,10 @@ test("สมัคร → รหัสทางอีเมล → ยืนย�
 
 test("แอป: ยืนยัน/เข้าสู่ระบบได้คู่ token ไม่มีคุกกี้", async () => {
   await call("POST", "/api/auth/email/signup", { app: true, body: { email: "app@example.com", password: "kintaew99" } });
-  const v = await call("POST", "/api/auth/email/verify", { app: true, body: { email: "app@example.com", code: lastCode(), device_name: "Pixel", platform: "android" } });
+  const v = await call("POST", "/api/auth/email/verify", {
+    app: true,
+    body: { email: "app@example.com", code: lastCode(), device_name: "Pixel", platform: "android" },
+  });
   assert.equal(v.status, 200);
   assert.match(String(v.json.access_token), /^ktn_at_/);
   assert.equal(v.headers.get("Set-Cookie"), null);

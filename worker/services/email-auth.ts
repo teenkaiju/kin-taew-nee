@@ -30,16 +30,27 @@ export type EmailAuthError = { error: string; code: string; status: 400 | 401 | 
 type Ok<T> = { ok: true } & T;
 type Result<T = object> = Ok<T> | (EmailAuthError & { ok?: undefined });
 
-const fail = (status: EmailAuthError["status"], code: string, error: string, extra: Partial<EmailAuthError> = {}): EmailAuthError => ({ status, code, error, ...extra });
+const fail = (status: EmailAuthError["status"], code: string, error: string, extra: Partial<EmailAuthError> = {}): EmailAuthError => ({
+  status,
+  code,
+  error,
+  ...extra,
+});
 
-const codeHash = (email: string, purpose: Purpose, code: string) => sha256Hex(new TextEncoder().encode(`${purpose}|${email}|${code.trim()}`).buffer as ArrayBuffer);
+const codeHash = (email: string, purpose: Purpose, code: string) =>
+  sha256Hex(new TextEncoder().encode(`${purpose}|${email}|${code.trim()}`).buffer as ArrayBuffer);
 
 type UserRow = Pick<User, "id" | "suspended_at"> & { password_hash: string | null; deleted_at: number | null };
 const findUser = (c: Context<AppEnv>, email: string) =>
   c.env.DB.prepare("SELECT id, suspended_at, password_hash, deleted_at FROM users WHERE email = ? AND deleted_at IS NULL").bind(email).first<UserRow>();
 
 /** ส่ง (หรือส่งใหม่) รหัสยืนยัน · ขอถี่เกิน = บอกว่าอีกกี่วินาที */
-async function sendCode(c: Context<AppEnv>, email: string, purpose: Purpose, pending: { password_hash?: string; name?: string } = {}): Promise<Result<{ resend_in: number }>> {
+async function sendCode(
+  c: Context<AppEnv>,
+  email: string,
+  purpose: Purpose,
+  pending: { password_hash?: string; name?: string } = {}
+): Promise<Result<{ resend_in: number }>> {
   const t = now();
   const prev = await c.env.DB.prepare("SELECT sent_at FROM email_codes WHERE email = ? AND purpose = ?").bind(email, purpose).first<{ sent_at: number }>();
   if (prev && t - prev.sent_at < RESEND_AFTER_SEC) {
@@ -64,7 +75,12 @@ async function sendCode(c: Context<AppEnv>, email: string, purpose: Purpose, pen
 }
 
 /** ตรวจรหัส 6 หลัก · ผิดเกิน 5 ครั้งหรือหมดอายุ = ต้องขอรหัสใหม่ · ถูก = ลบทิ้ง (ใช้ได้ครั้งเดียว) */
-async function takeCode(c: Context<AppEnv>, email: string, purpose: Purpose, code: unknown): Promise<Result<{ password_hash: string | null; name: string | null }>> {
+async function takeCode(
+  c: Context<AppEnv>,
+  email: string,
+  purpose: Purpose,
+  code: unknown
+): Promise<Result<{ password_hash: string | null; name: string | null }>> {
   if (!codeOk(code)) return fail(400, "bad_code", "กรอกรหัส 6 หลักจากอีเมล");
   const row = await c.env.DB.prepare("SELECT code_hash, password_hash, name, attempts, expires_at FROM email_codes WHERE email = ? AND purpose = ?")
     .bind(email, purpose)
