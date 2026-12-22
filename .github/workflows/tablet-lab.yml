@@ -32,7 +32,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build
         working-directory: android-shop-native
-        run: ./gradlew --no-daemon assembleDebug > ../build.log 2>&1 || { grep -E "^e: |error:|FAILURE|What went wrong" -A 2 ../build.log | head -200; exit 1; }
+        run: |
+          ./gradlew --no-daemon assembleDebug > ../build.log 2>&1 || { grep -E "^e: |error:|FAILURE|What went wrong" -A 2 ../build.log | head -200; exit 1; }
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
       - run: npm ci > npm.log 2>&1 && scripts/ci-shop-backend.sh
