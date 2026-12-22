@@ -7,7 +7,7 @@ adb shell pm grant com.kintaewnee.customer android.permission.POST_NOTIFICATIONS
 adb shell pm grant com.kintaewnee.customer android.permission.ACCESS_FINE_LOCATION; adb shell pm grant com.kintaewnee.customer android.permission.ACCESS_COARSE_LOCATION
 adb emu geo fix 100.5106 13.8216
 adb logcat -c
-adb shell am instrument -w com.kintaewnee.customer.test/androidx.test.runner.AndroidJUnitRunner | head -30
+adb shell am instrument -w com.kintaewnee.customer.test/androidx.test.runner.AndroidJUnitRunner | head -45
 adb logcat -d -s UILAB:I | tail -20
 adb logcat -d | grep -iE 'mbgl|maplibre' | cut -c1-260 | sort | uniq -c | sort -rn | head -25
 adb logcat -d | grep -E "FATAL EXCEPTION" -A 25 | head -60
