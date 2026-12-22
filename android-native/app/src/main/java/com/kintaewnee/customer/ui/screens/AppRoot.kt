@@ -1,5 +1,8 @@
 package com.kintaewnee.customer.ui.screens
 
+import androidx.lifecycle.repeatOnLifecycle
+import com.kintaewnee.customer.ui.LocalTab
+import com.kintaewnee.customer.store.OrdersStore
 import com.kintaewnee.customer.ui.Nav
 import com.kintaewnee.customer.ui.components.LocalScreen
 import com.kintaewnee.customer.ui.components.PaneLine
@@ -161,8 +164,15 @@ fun AppRoot(activity: MainActivity) {
     }
     val screen = rememberScreen()
     val haptic = LocalHapticFeedback.current
+    // มือถือ: ออเดอร์ที่กำลังทำ (แถบหน้าแรก ตัวเลขบนแท็บ แท็บออเดอร์) · ดูเฉพาะตอนแอปอยู่หน้าจอ
+    val pokes by OrdersStore.pokes.collectAsState()
+    LaunchedEffect(me?.user?.id) { OrdersStore.reset() }
+    LaunchedEffect(me?.user?.id, tab, pokes, screen.wide) {
+        if (me?.user == null || screen.wide) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { OrdersStore.watch() }
+    }
 
-    CompositionLocalProvider(LocalNav provides remember(nav) { Nav(nav) }, LocalScreen provides screen) {
+    CompositionLocalProvider(LocalNav provides remember(nav) { Nav(nav) }, LocalScreen provides screen, LocalTab provides { tab = it }) {
         Box(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
             Row(Modifier.fillMaxSize()) {
                 // จอกว้าง: แถบซ้ายอยู่ตลอดทุกหน้า แทนแถบล่าง
@@ -186,6 +196,7 @@ fun AppRoot(activity: MainActivity) {
             }
 
             when {
+                loaded && me?.user == null && !welcomeSeen && !screen.wide -> PhoneLogin { welcomeSeen = true; prefs.edit().putBoolean("welcome", true).apply() }
                 loaded && me?.user == null && !welcomeSeen -> WelcomeScreen(
                     onLogin = { welcomeSeen = true; prefs.edit().putBoolean("welcome", true).apply(); nav.navigate(Routes.LOGIN) },
                     onSkip = { welcomeSeen = true; prefs.edit().putBoolean("welcome", true).apply() },
@@ -210,6 +221,7 @@ private fun NavGraphBuilder.pages() {
     composable(Routes.BLOCKED) { Readable { BlockedShopsScreen() } }
     composable(Routes.PAYMENTS) { Readable { PaymentsScreen() } }
     composable(Routes.PROFILE) { Readable { ProfileEditScreen(required = false) } }
+    composable(Routes.SEARCH) { SearchScreen() }
     composable(Routes.SPIN) { Readable(640.dp) { SpinScreen(pushed = true) } }
     composable(Routes.ACCT_MORE) { Readable { AcctMoreScreen() } }
     composable(Routes.ACCT_SUMMARY) { Readable { AcctSummaryScreen() } }
@@ -248,58 +260,10 @@ private fun MainTabs(tab: Int, setTab: (Int) -> Unit, chatUnread: Int) {
         containerColor = c.bgSoft,
         bottomBar = bar@{
             if (screen.wide) return@bar
-            // แถบสีหลังไอคอนเลื่อนไปแท็บที่กด (วัดตำแหน่งจากไอคอนจริง)
-            val spots = remember { arrayOfNulls<LayoutCoordinates>(tabs.size + 1) }
-            val centers = remember { mutableStateMapOf<Int, Offset>() }
-            fun placed(i: Int, at: LayoutCoordinates) {
-                spots[i] = at
-                val bar = spots.last()?.takeIf { it.isAttached } ?: return
-                tabs.indices.forEach { n ->
-                    val icon = spots[n]?.takeIf { it.isAttached } ?: return@forEach
-                    centers[n] = bar.localPositionOf(icon, Offset(icon.size.width / 2f, icon.size.height / 2f))
-                }
-            }
-            val at = centers[tab]
-            val pillX = remember { Animatable(Float.NaN) }
-            LaunchedEffect(at?.x) {
-                val x = at?.x ?: return@LaunchedEffect
-                if (pillX.value.isNaN()) pillX.snapTo(x) else pillX.animateTo(x, Motion.open())
-            }
-            NavigationBar(
-                Modifier.background(c.surface).onGloballyPositioned { placed(tabs.size, it) }.drawBehind {
-                    val y = at?.y ?: return@drawBehind
-                    if (pillX.value.isNaN()) return@drawBehind
-                    val s = Size(64.dp.toPx(), 32.dp.toPx())
-                    drawRoundRect(c.fill, Offset(pillX.value - s.width / 2, y - s.height / 2), s, CornerRadius(s.height / 2))
-                },
-                containerColor = Color.Transparent, tonalElevation = 0.dp,
-            ) {
-                tabs.forEachIndexed { i, t ->
-                    NavigationBarItem(
-                        selected = tab == i,
-                        onClick = {
-                            if (tab != i) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            setTab(i)
-                        },
-                        icon = {
-                            Box(Modifier.onGloballyPositioned { placed(i, it) }) {
-                                if (i == 3 && chatUnread > 0) {
-                                    BadgedBox(badge = { Badge(containerColor = c.brand) { Text("$chatUnread") } }) { TabIcon(t) }
-                                } else {
-                                    TabIcon(t)
-                                }
-                            }
-                        },
-                        label = { Text(t.title, style = KType.caption2) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = c.ink,
-                            selectedTextColor = c.ink,
-                            indicatorColor = Color.Transparent,
-                            unselectedIconColor = c.muted,
-                            unselectedTextColor = c.muted,
-                        ),
-                    )
-                }
+            val orders by OrdersStore.state.collectAsState()
+            PhoneTabBar(tabs, tab, { if (it == 2 && me?.user != null) orders.active.size else if (it == 3) chatUnread else 0 }) { i ->
+                if (tab != i) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                setTab(i)
             }
         },
     ) { pad ->
@@ -358,10 +322,4 @@ private fun SplitTab(split: Boolean, empty: String, onHome: () -> Unit, list: @C
             }
         }
     }
-}
-
-@Composable
-private fun TabIcon(t: RailItem) {
-    if (t.res != null) Icon(androidx.compose.ui.res.painterResource(t.res), null)
-    else if (t.icon != null) Icon(t.icon, null)
 }
