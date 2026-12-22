@@ -29,9 +29,18 @@ sealed interface Route {
     /** จอกว้าง: คืนเงินทีละรายการ · บัญชี เสียง และหน้าจอ */
     data class Refund(val id: String) : Route
     data object Account : Route
+    /** มือถือ: ตรวจสลิป ขายหน้าร้าน แก้เมนู (null = เพิ่มใหม่) ข้อมูลร้านเต็ม งานส่งทีละงาน */
+    data class Slip(val id: String) : Route
+    data object Walkin : Route
+    data class Dish(val id: String?) : Route
+    data object ShopForm : Route
+    data class Job(val id: String) : Route
 }
 
 enum class Tab { Home, Chat, Menu, More }
+
+/** ช่องของออเดอร์บนมือถือ */
+enum class Lane { New, Cooking, Ready, Done }
 
 /** แท็บล่างและหน้าที่ซ้อนอยู่ในแต่ละแท็บ (จำแยกกัน) */
 class Router {
@@ -39,6 +48,8 @@ class Router {
         private set
     /** จอกว้าง: ออเดอร์ที่กำลังตรวจสลิปเต็มจอ */
     var slip by mutableStateOf<String?>(null)
+    /** มือถือ: จำไว้ข้างนอกหน้า เพราะรับออเดอร์จากหน้าเต็มจอแล้วต้องพาไปช่องกำลังทำ */
+    var lane by mutableStateOf(Lane.New)
     private val stacks: Map<Tab, SnapshotStateList<Route>> = Tab.entries.associateWith { mutableStateListOf() }
 
     fun stack(t: Tab = tab): List<Route> = stacks.getValue(t)
@@ -66,12 +77,25 @@ class Router {
     fun reset() {
         tab = Tab.Home
         slip = null
+        lane = Lane.New
         stacks.values.forEach { it.clear() }
     }
 
     fun openChat(orderId: String) {
         slip = null
         show(Tab.Chat, Route.Chat(orderId))
+    }
+
+    /** ไปช่องของหน้าออเดอร์บนมือถือ */
+    fun home(l: Lane) {
+        lane = l
+        show(Tab.Home)
+    }
+
+    /** มือถือ: ตรวจสลิปเป็นหน้าที่เลื่อนเข้ามาในแท็บออเดอร์ */
+    fun pushSlip(id: String) {
+        slip = null
+        show(Tab.Home, Route.Slip(id))
     }
 
     /** ปิดหน้าที่เปิดอยู่ในแท็บ กลับไปรายการแรก */

@@ -119,8 +119,8 @@ fun NewOrderScreen() {
     // ดังซ้ำจนกว่าจะมีคนกด (รอบแรกดังตอนออเดอร์เข้าแล้ว)
     LaunchedEffect(Unit) {
         while (true) {
-            delay(5000)
-            Chime.play(3)
+            delay(5500)
+            Chime.play(Chime.Name.NewOrder)
         }
     }
     Column(

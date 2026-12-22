@@ -21,7 +21,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -66,7 +66,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: bash -c 'F=0; bash android-shop-native/ci-screenshots.sh || F=1; bash android-shop-native/ci-tablet.sh || F=1; exit $F'
+          script: bash -c 'F=0; bash android-shop-native/ci-screenshots.sh || F=1; bash android-shop-native/ci-phone.sh || F=1; bash android-shop-native/ci-tablet.sh || F=1; exit $F'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

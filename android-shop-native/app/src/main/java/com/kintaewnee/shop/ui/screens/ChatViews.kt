@@ -39,9 +39,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.NotificationsNone
@@ -124,11 +126,13 @@ import com.kintaewnee.shop.ui.components.OutlineButton
 import com.kintaewnee.shop.ui.components.PAGE_WIDTH
 import com.kintaewnee.shop.ui.components.Page
 import com.kintaewnee.shop.ui.components.PaneLine
+import com.kintaewnee.shop.ui.components.PhoneTop
 import com.kintaewnee.shop.ui.components.Pill
 import com.kintaewnee.shop.ui.components.PrimaryButton
 import com.kintaewnee.shop.ui.components.SecondaryButton
 import com.kintaewnee.shop.ui.components.Section
 import com.kintaewnee.shop.ui.components.Segments
+import com.kintaewnee.shop.ui.components.SegsFill
 import com.kintaewnee.shop.ui.components.Sheet
 import com.kintaewnee.shop.ui.components.SwitchRow
 import com.kintaewnee.shop.ui.components.T
@@ -437,17 +441,22 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
         }
     }
 
+    // มือถือ: หัวเหลือชื่อกับเลขออเดอร์ รายการอยู่ในป้ายที่แตะดูได้ บอลลูนส้ม
+    val phone = quick == null && !LocalScreen.current.wide
+    val context = LocalContext.current
     // ห้องกว้างพอ: การ์ดออเดอร์เต็มอยู่ข้างแชท ทำต่อได้โดยไม่ต้องกลับหน้าออเดอร์
     val side = order?.takeIf { LocalScreen.current.pane >= 720.dp && App.store.role != Role.Delivery && !it.isClosed }
     var sheet by remember { mutableStateOf<OrderSheet?>(null) }
     Row(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            if (quick == null) TopBar(order?.let { "#${it.code} · ${it.customer}" } ?: data?.order?.let { "#${it.code}" } ?: "แชท", routerBack) {
-                if (data != null && data.open) IconBtn(
-                    if (data.muted) Icons.Filled.NotificationsOff else Icons.Filled.NotificationsNone, if (data.muted) "เปิดเสียงแจ้งเตือนแชทนี้" else "ปิดเสียงแจ้งเตือนแชทนี้",
-                ) { room.act("chat/mute", mapOf("muted" to !data.muted)) }
+            if (phone) PhoneTop(order?.customer ?: data?.order?.let { "#${it.code}" } ?: "แชท", order?.let { "#${it.code} ${Labels.method(it.method)}" } ?: data?.order?.let { Labels.method(it.method) }) {
+                val tel = if (App.store.role == Role.Delivery) null else order?.phone?.filter { it.isDigit() || it == '+' }?.ifEmpty { null }
+                if (tel != null) IconBtn(Icons.Filled.Call, "โทรหา${order?.customer.orEmpty()}") { context.openUrl("tel:$tel") }
+                Mute(room, data)
+            } else if (quick == null) TopBar(order?.let { "#${it.code} · ${it.customer}" } ?: data?.order?.let { "#${it.code}" } ?: "แชท", routerBack) {
+                Mute(room, data)
             }
-            if (quick == null || !online) RoomHeader(room, order, online, action = side == null, info = quick == null)
+            if (!online || !(phone || quick != null)) RoomHeader(room, order, online, action = side == null, info = quick == null && !phone)
 
             val list = rememberLazyListState()
             val rows = remember(data) { data?.let { rows(it) }.orEmpty() }
@@ -459,10 +468,12 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
                 }
                 items(room.pending.reversed(), key = { "p${it.id}" }) { p -> PendingRow(p) { room.deliver(p) } }
                 items(rows.asReversed(), key = { it.key }) { r -> RowView(r, data, room, { viewing = it }, { slip = it }) }
+                if (phone && order != null) item("order") { OrderChip(order) { sheet = OrderSheet.Detail(order.id) } }
                 if (data == null) item("load") { LoadingOrError(room.error) { room.load() } }
                 else if (rows.isEmpty() && room.pending.isEmpty()) item("empty") { Hint("ยังไม่มีข้อความ\nแชทนี้ลบเองหลังออเดอร์จบ 24 ชม.", Modifier.padding(bottom = 40.dp), TextAlign.Center) }
             }
-            if (data != null) Composer(room, data, quick)
+            // พนักงานส่ง: ข้อความด่วนเรียงลงมา แตะแล้วส่งเลย
+            if (data != null) Composer(room, data, quick ?: courierQuick.takeIf { phone && App.store.role == Role.Delivery })
         }
         if (side != null) {
             PaneLine()
@@ -474,6 +485,23 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
     sheet?.let { s -> OrderSheets(s) { sheet = null } }
     viewing?.let { m -> PhotoViewer("/orders/$orderId/messages/${m.id}/photo", "${if (m.mine) "คุณ" else "ลูกค้า"} · ${BKK.dayTime(m.createdAt)}") { viewing = null } }
     slip?.let { path -> Sheet({ slip = null }, "สลิปส่วนเพิ่ม") { ZoomImage(path) } }
+}
+
+@Composable
+private fun Mute(room: RoomState, d: ChatResponse?) {
+    if (d != null && d.open) IconBtn(
+        if (d.muted) Icons.Filled.NotificationsOff else Icons.Filled.NotificationsNone, if (d.muted) "เปิดเสียงแจ้งเตือนแชทนี้" else "ปิดเสียงแจ้งเตือนแชทนี้",
+    ) { room.act("chat/mute", mapOf("muted" to !d.muted)) }
+}
+
+/** ป้ายออเดอร์บนสุดของห้อง: แตะเพื่อดูออเดอร์และทำขั้นต่อไป */
+@Composable
+private fun OrderChip(o: ShopOrder, onOpen: () -> Unit) = Row(
+    Modifier.heightIn(min = 32.dp).tap(!o.isClosed, label = "ดูออเดอร์และทำขั้นต่อไป", onClick = onOpen).clip(CircleShape).background(SegsFill).padding(horizontal = 14.dp),
+    Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+) {
+    T("#${o.code} " + o.items.joinToString(", ") { "${it.name} ${it.qty}" }, b(13, W6), K.colors.muted, Modifier.weight(1f, fill = false), maxLines = 1)
+    if (!o.isClosed) Ic(Icons.AutoMirrored.Filled.KeyboardArrowRight, 16.dp)
 }
 
 @Composable
@@ -496,7 +524,7 @@ private fun RoomHeader(room: RoomState, order: ShopOrder?, online: Boolean, acti
         }
     }
     if (!online) T("ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์", KType.caption, K.colors.warn, Modifier.fillMaxWidth().background(K.colors.warnBg).padding(6.dp), TextAlign.Center)
-    Line()
+    if (info) Line()
 }
 
 @Composable
@@ -558,11 +586,13 @@ private fun Bubble(m: ChatMessage, d: ChatResponse?, room: RoomState, onPhoto: (
 
 @Composable
 private fun TextBubble(body: String, mine: Boolean, onLong: (() -> Unit)? = null) {
-    val shape = RoundedCornerShape(18.dp)
+    val phone = !LocalScreen.current.wide
+    // มือถือ: หางบอลลูน = มุมล่างฝั่งคนพูด
+    val shape = if (phone) RoundedCornerShape(20.dp, 20.dp, if (mine) 6.dp else 20.dp, if (mine) 20.dp else 6.dp) else RoundedCornerShape(18.dp)
     val base = if (onLong != null) Modifier.tap(scale = 0.99f, role = null, onLongClick = onLong) {} else Modifier
     T(
         body, KType.body, if (mine) Color.White else K.colors.ink,
-        base.clip(shape).background(if (mine) K.colors.shop else K.colors.surface).border(1.dp, if (mine) Color.Transparent else K.colors.line, shape).padding(horizontal = 14.dp, vertical = 10.dp),
+        base.clip(shape).background(if (!mine) K.colors.surface else if (phone) K.colors.brand else K.colors.shop).border(1.dp, if (mine || phone) Color.Transparent else K.colors.line, shape).padding(horizontal = 14.dp, vertical = 10.dp),
     )
 }
 

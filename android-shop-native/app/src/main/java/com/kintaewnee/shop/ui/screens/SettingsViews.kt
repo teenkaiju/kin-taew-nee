@@ -75,9 +75,9 @@ import com.kintaewnee.shop.userMessage
 
 /** ตั้งค่าร้าน: ข้อมูล รับเงิน วิธีรับ รูป เวลาเปิด-ปิด ตำแหน่ง คิว ค่าส่ง */
 @Composable
-fun SettingsPage() {
+fun SettingsPage(title: String = "ตั้งค่าร้าน") {
     val shop = App.store.shop
-    if (shop == null) LoadingOrError(null) { App.store.load() } else SettingsForm(shop)
+    if (shop == null) LoadingOrError(null) { App.store.load() } else SettingsForm(shop, title)
 }
 
 private class TierDraft(km: String = "", fee: String = "") {
@@ -152,7 +152,7 @@ private class SettingsDraft(s: MyShop) {
 }
 
 @Composable
-private fun SettingsForm(shop: MyShop) {
+private fun SettingsForm(shop: MyShop, title: String) {
     val d = remember(shop.id) { SettingsDraft(shop) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -163,7 +163,7 @@ private fun SettingsForm(shop: MyShop) {
         Toast.show("เปลี่ยนรูปหน้าร้านแล้ว")
     }
 
-    Page("ตั้งค่าร้าน", footer = {
+    Page(title, footer = {
         Column(Modifier.background(K.colors.surface)) {
             Line()
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {

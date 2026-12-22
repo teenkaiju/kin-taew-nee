@@ -72,11 +72,11 @@ import com.kintaewnee.shop.ui.theme.W6
 import com.kintaewnee.shop.ui.theme.W7
 import com.kintaewnee.shop.ui.theme.b
 
-private val courierQuick = listOf("ถึงหน้าหอแล้ว", "วางไว้หน้าห้องให้แล้ว", "หาห้องไม่เจอ ช่วยบอกทางหน่อย")
+val courierQuick = listOf("ถึงหน้าหอแล้ว", "วางไว้หน้าห้องให้แล้ว", "หาห้องไม่เจอ ช่วยบอกทางหน่อย")
 
-private val DeliveryJob.place: String get() = deliveryNote?.ifEmpty { null } ?: "ส่งตามหมุดบนแผนที่"
-private val DeliveryJob.kmText: String? get() = distanceM?.let { "${km(it)} กม." }
-private val DeliveryJob.who: String get() = "#$code ${customerName ?: "ลูกค้า"}"
+val DeliveryJob.place: String get() = deliveryNote?.ifEmpty { null } ?: "ส่งตามหมุดบนแผนที่"
+val DeliveryJob.kmText: String? get() = distanceM?.let { "${km(it)} กม." }
+val DeliveryJob.who: String get() = "#$code ${customerName ?: "ลูกค้า"}"
 private val DeliveryJob.out: Boolean get() = status == "delivering"
 
 /** งานส่งบนจอกว้าง: งานของฉัน | แผนที่และปุ่มใหญ่ | แชทกับลูกค้า · แบบ: S2-Jobs */

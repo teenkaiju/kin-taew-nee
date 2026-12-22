@@ -4,8 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -23,8 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -34,11 +40,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.res.ResourcesCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.Config
+import com.kintaewnee.shop.R
 import com.kintaewnee.shop.api.km
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.rememberLocationRequester
@@ -48,8 +56,6 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.sin
-import org.maplibre.android.annotations.IconFactory
-import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.annotations.PolygonOptions
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -78,12 +84,13 @@ private fun MapBox(
     val context = LocalContext.current
     val tap by rememberUpdatedState(onTap)
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    var styled by remember { mutableStateOf(false) }
     val view = remember {
         // TextureView: แผนที่เลื่อนไปกับหน้าและโดนตัดมุมได้
         MapView(context, MapLibreMapOptions.createFromAttributes(context).textureMode(true).compassEnabled(false).rotateGesturesEnabled(false).tiltGesturesEnabled(false)).apply {
             onCreate(null)
             getMapAsync { m ->
-                m.setStyle(Style.Builder().fromUri(STYLE))
+                m.setStyle(Style.Builder().fromUri(STYLE)) { styled = true }
                 m.addOnMapClickListener { p ->
                     tap?.invoke(Coord(p.latitude, p.longitude))
                     tap != null
@@ -116,16 +123,30 @@ private fun MapBox(
     // แผนที่เส้นทาง: ปรับให้เห็นทั้งร้านและจุดส่ง
     var size by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current.density
-    LaunchedEffect(map, pin, shop, radiiKm) {
-        val m = map ?: return@LaunchedEffect
+    LaunchedEffect(map, styled, pin, radiiKm) {
+        val m = map?.takeIf { styled } ?: return@LaunchedEffect
         m.clear()
         if (pin != null) {
             radiiKm.forEach { km ->
                 m.addPolygon(PolygonOptions().addAll(circle(pin, km * 1000 / 1.3)).fillColor(BRAND).strokeColor(BRAND).alpha(0.1f))
             }
-            m.addMarker(MarkerOptions().position(LatLng(pin.lat, pin.lng)).icon(IconFactory.getInstance(context).fromBitmap(if (route) spotBitmap else pinBitmap)))
         }
-        if (shop != null) m.addMarker(MarkerOptions().position(LatLng(shop.lat, shop.lng)).icon(IconFactory.getInstance(context).fromBitmap(pinBitmap)))
+    }
+    // หมุดวาดทับแผนที่เอง ขยับตามกล้อง (ขึ้นทันที ไม่ต้องรอตัวหนังสือและไอคอนของแผนที่โหลด)
+    var pins by remember { mutableStateOf<List<Pair<Offset, ImageBitmap>>>(emptyList()) }
+    DisposableEffect(map, pin, shop, size) {
+        val m = map
+        val points = listOfNotNull(shop?.let { it to shopBitmap }, pin?.let { it to if (route) spotBitmap else pinBitmap }).map { (at, b) -> LatLng(at.lat, at.lng) to b.asImageBitmap() }
+        fun place() { pins = m?.let { points.map { (at, b) -> it.projection.toScreenLocation(at).let { p -> Offset(p.x, p.y) } to b } }.orEmpty() }
+        val move = MapLibreMap.OnCameraMoveListener { place() }
+        val idle = MapLibreMap.OnCameraIdleListener { place() }
+        m?.addOnCameraMoveListener(move)
+        m?.addOnCameraIdleListener(idle)
+        place()
+        onDispose {
+            m?.removeOnCameraMoveListener(move)
+            m?.removeOnCameraIdleListener(idle)
+        }
     }
     LaunchedEffect(map, center, radiiKm, size) {
         val m = map ?: return@LaunchedEffect
@@ -148,15 +169,20 @@ private fun MapBox(
         val zoom = ln(156543.03 / 2 * cos(center.lat * PI / 180) * px / meters) / ln(2.0)
         m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(center.lat, center.lng), zoom.coerceIn(9.0, 17.0)))
     }
-    AndroidView({
-        view.apply {
-            // แผนที่อยู่ในหน้าเลื่อน: ลากบนแผนที่ = เลื่อนแผนที่ ไม่ใช่เลื่อนหน้า
-            setOnTouchListener { v, e ->
-                if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN && live) v.parent?.requestDisallowInterceptTouchEvent(true)
-                false
+    Box(modifier.onSizeChanged { size = it }.semantics { contentDescription = label }) {
+        AndroidView({
+            view.apply {
+                // แผนที่อยู่ในหน้าเลื่อน: ลากบนแผนที่ = เลื่อนแผนที่ ไม่ใช่เลื่อนหน้า
+                setOnTouchListener { v, e ->
+                    if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN && live) v.parent?.requestDisallowInterceptTouchEvent(true)
+                    false
+                }
             }
+        }, Modifier.fillMaxSize())
+        androidx.compose.foundation.Canvas(Modifier.matchParentSize().clipToBounds()) {
+            pins.forEach { (at, b) -> drawImage(b, Offset(at.x - b.width / 2f, at.y - b.height / 2f)) }
         }
-    }, modifier.onSizeChanged { size = it }.semantics { contentDescription = label })
+    }
 }
 
 private fun circle(c: Coord, meters: Double): List<LatLng> = (0..72).map {
@@ -166,12 +192,18 @@ private fun circle(c: Coord, meters: Double): List<LatLng> = (0..72).map {
 
 /** หมุดส้มอิฐวาดเอง (ครึ่งล่างโปร่งใส ปลายหมุดจึงอยู่ตรงจุด) */
 private val pinBitmap: Bitmap by lazy { drawPin(BRAND) }
-private val spotBitmap: Bitmap by lazy { drawPin(0xFF111111.toInt()) }
+private val spotBitmap: Bitmap by lazy { drawPin(0xFF111111.toInt(), "จุดส่ง") }
+private val shopBitmap: Bitmap by lazy { drawPin(BRAND, "ร้าน") }
 
-private fun drawPin(ink: Int): Bitmap {
+private fun drawPin(ink: Int, label: String = ""): Bitmap {
     val d = App.context.resources.displayMetrics.density
     val r = 11 * d
-    return Bitmap.createBitmap((r * 2 + 4 * d).toInt(), (64 * d).toInt(), Bitmap.Config.ARGB_8888).also {
+    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 12 * d
+        textAlign = Paint.Align.CENTER
+        typeface = ResourcesCompat.getFont(App.context, R.font.noto_sans_thai)
+    }
+    return Bitmap.createBitmap(maxOf(r * 2 + 4 * d, text.measureText(label) + 8 * d).toInt(), (64 * d).toInt(), Bitmap.Config.ARGB_8888).also {
         val c = Canvas(it)
         val x = it.width / 2f
         val tip = it.height / 2f
@@ -187,6 +219,16 @@ private fun drawPin(ink: Int): Bitmap {
         c.drawCircle(x, y, r, p)
         p.color = android.graphics.Color.WHITE
         c.drawCircle(x, y, r * 0.42f, p)
+        if (label.isNotEmpty()) {
+            // ชื่อใต้หมุด ขอบขาวให้อ่านออกบนถนนและตึก
+            text.style = Paint.Style.STROKE
+            text.strokeWidth = 3 * d
+            text.color = android.graphics.Color.WHITE
+            c.drawText(label, x, tip + 17 * d, text)
+            text.style = Paint.Style.FILL
+            text.color = 0xFF1C1917.toInt()
+            c.drawText(label, x, tip + 17 * d, text)
+        }
     }
 }
 
@@ -217,6 +259,3 @@ fun PinMap(value: Coord?, onChange: (Coord) -> Unit, radiiKm: List<Double> = emp
 fun RouteMap(shop: Coord?, spot: Coord, modifier: Modifier, bottom: Dp = 0.dp) =
     MapBox(spot, spot, emptyList(), 0.dp, "แผนที่ร้านและจุดส่ง", live = true, onTap = null, modifier = modifier, shop = shop, bottom = bottom, route = true)
 
-/** แผนที่จุดส่ง (ดูอย่างเดียว) */
-@Composable
-fun SpotMap(point: Coord) = MapBox(point, point, emptyList(), 200.dp, "แผนที่จุดส่ง", live = false, onTap = null)

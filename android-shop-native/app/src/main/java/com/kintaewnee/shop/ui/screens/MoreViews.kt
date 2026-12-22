@@ -1,9 +1,7 @@
 package com.kintaewnee.shop.ui.screens
 
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,27 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.CardGiftcard
-import androidx.compose.material.icons.filled.ConfirmationNumber
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material.icons.filled.NotificationsNone
-import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.ReportProblem
-import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,14 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -61,7 +36,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.DeliveriesResponse
-import com.kintaewnee.shop.api.DeliveryJob
 import com.kintaewnee.shop.api.DisputeResponse
 import com.kintaewnee.shop.api.NotificationsResponse
 import com.kintaewnee.shop.api.PaybackResponse
@@ -70,7 +44,6 @@ import com.kintaewnee.shop.api.RefundsResponse
 import com.kintaewnee.shop.api.ReportResponse
 import com.kintaewnee.shop.api.ReviewsResponse
 import com.kintaewnee.shop.api.ShopRefund
-import com.kintaewnee.shop.api.km
 import com.kintaewnee.shop.auth.quiet
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Chime
@@ -79,17 +52,14 @@ import com.kintaewnee.shop.store.ImageEncoder
 import com.kintaewnee.shop.store.Toast
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Labels
-import com.kintaewnee.shop.ui.Motion
 import com.kintaewnee.shop.ui.Route
 import com.kintaewnee.shop.ui.baht
 import com.kintaewnee.shop.ui.components.Ask
 import com.kintaewnee.shop.ui.components.AskDialog
 import com.kintaewnee.shop.ui.components.Card
-import com.kintaewnee.shop.ui.components.Coord
 import com.kintaewnee.shop.ui.components.EmptyNote
 import com.kintaewnee.shop.ui.components.ErrorBanner
 import com.kintaewnee.shop.ui.components.Hint
-import com.kintaewnee.shop.ui.components.Ic
 import com.kintaewnee.shop.ui.components.Input
 import com.kintaewnee.shop.ui.components.KV
 import com.kintaewnee.shop.ui.components.LazyPage
@@ -103,7 +73,6 @@ import com.kintaewnee.shop.ui.components.PrimaryButton
 import com.kintaewnee.shop.ui.components.SecondaryButton
 import com.kintaewnee.shop.ui.components.Section
 import com.kintaewnee.shop.ui.components.Segments
-import com.kintaewnee.shop.ui.components.SpotMap
 import com.kintaewnee.shop.ui.components.Stars
 import com.kintaewnee.shop.ui.components.StatBox
 import com.kintaewnee.shop.ui.components.SwitchRow
@@ -112,7 +81,6 @@ import com.kintaewnee.shop.ui.components.Tone
 import com.kintaewnee.shop.ui.components.card
 import com.kintaewnee.shop.ui.components.colors
 import com.kintaewnee.shop.ui.components.grid
-import com.kintaewnee.shop.ui.components.orderTone
 import com.kintaewnee.shop.ui.components.rememberColumns
 import com.kintaewnee.shop.ui.components.rememberLoader
 import com.kintaewnee.shop.ui.components.rememberPhotoPicker
@@ -128,46 +96,11 @@ import kotlinx.coroutines.delay
 
 // แท็บเพิ่มเติม และหน้าอ่านข้อมูล: แจ้งเตือน คืนเงิน ปัญหา รีวิว ยอดโอนคืน รายงาน งานส่ง
 
-@Composable
-fun MoreView() {
-    val store = App.store
-    val session = App.session
-    LaunchedEffect(Unit) { session.refreshUnread() }
-    Page("เพิ่มเติม", refresh = { session.refreshUnread(); store.load() }) {
-        if (store.isOwner) {
-            Group("ลูกค้า")
-            MoreRow(Route.Notifications, Icons.Filled.NotificationsNone, "แจ้งเตือน", "ออเดอร์ใหม่ รีวิว Token ซัพพอร์ต ย้อนหลัง 7 วัน", session.unread)
-            MoreRow(Route.Refunds, Icons.AutoMirrored.Filled.Undo, "คืนเงินลูกค้า", "ออเดอร์ที่ต้องโอนคืนลูกค้า", store.refundsPending)
-            MoreRow(Route.Problems, Icons.Filled.ReportProblem, "ลูกค้าแจ้งปัญหา", "ตอบในแชทภายใน 24 ชม. ไม่อย่างนั้นทีมงานรับเรื่อง")
-            MoreRow(Route.Reviews, Icons.Filled.StarBorder, "รีวิว", "ดาวและความเห็นลูกค้า ตอบกลับได้")
-            Group("เมนูและการขาย")
-            MoreRow(Route.Promos, Icons.Filled.CardGiftcard, "ส่งเสริมการขาย", "ชุดคอมโบ ลดราคาเมนู ซื้อครบลด ซื้อ 1 แถม 1")
-            MoreRow(Route.Codes, Icons.Filled.ConfirmationNumber, "โค้ดส่วนลด", "สร้างโค้ดให้ลูกค้ากรอกตอนสั่ง ดูจำนวนที่ใช้")
-            Group("ยอดขายและโฆษณา")
-            MoreRow(Route.Report, Icons.Filled.BarChart, "รายงานยอดขาย", "ยอดรายวัน เมนูขายดี")
-            MoreRow(Route.Payback, Icons.Filled.Payments, "ยอดโอนคืนจากแอป", "ส่วนลดโค้ดของแอปที่เราโอนคืนทุกวัน 11:00")
-            MoreRow(Route.Tokens, Icons.Filled.Campaign, "Token และโฆษณา", "ยอด Token แบนเนอร์ ดันอันดับ")
-            Group("ร้านของฉัน")
-            MoreRow(Route.Staff, Icons.Filled.Group, "พนักงานและรหัสเชิญ", "ชวนพนักงานด้วยรหัสเชิญ กำหนดสิทธิ์")
-            MoreRow(Route.Settings, Icons.Filled.Tune, "ตั้งค่าร้าน", "เวลาเปิด-ปิด · ค่าส่ง · แผนที่ · รูป")
-            MoreRow(Route.Holidays, Icons.Filled.CalendarMonth, "วันหยุดร้าน", "หยุดวันนี้ · ตั้งวันหยุดล่วงหน้า ลูกค้าเห็นก่อน 7 วัน")
-            MoreRow(Route.Tables, Icons.Filled.QrCode2, "พิมพ์ QR โต๊ะ", "ให้ลูกค้าสแกนสั่งจากโต๊ะ")
-            Group("ช่วยเหลือ")
-            MoreRow(Route.Support, Icons.AutoMirrored.Filled.HelpOutline, "ติดต่อทีมงาน", "ตอบในเวลาทำการ 9:00–21:00", store.supportUnread)
-        } else {
-            LeaveCard()
-            MoreRow(Route.Notifications, Icons.Filled.NotificationsNone, "แจ้งเตือน", "งานที่ได้รับมอบหมายและเรื่องของร้าน ย้อนหลัง 7 วัน", session.unread)
-        }
-        SoundCard()
-        AccountCard()
-    }
-}
-
 /** เสียงเตือนและหน้าจอของเครื่องนี้ */
 @Composable
 fun SoundCard() = Section("เสียงและหน้าจอ") {
-    SwitchRow("เสียงเตือน", Feedback.sound, "ออเดอร์ใหม่ดัง 3 ครั้ง ข้อความใหม่ดัง 1 ครั้ง (ต้องเปิดแอปอยู่)") { Feedback.updateSound(it) }
-    SecondaryButton("ลองฟังเสียง", full = false, height = 38.dp) { Chime.play(1, force = true) }
+    SwitchRow("เสียงเตือน", Feedback.sound, "ออเดอร์ใหม่ ออเดอร์รอเกิน 5 นาที แชทใหม่ และเสียงสั้นตอนกดปุ่ม (ต้องเปิดแอปอยู่)") { Feedback.updateSound(it) }
+    SecondaryButton("ลองฟังเสียง", full = false, height = 38.dp) { Chime.play(Chime.Name.NewOrder, force = true) }
     Line()
     SwitchRow("ไม่ให้หน้าจอดับ", Feedback.awake, "ใช้ตอนวางเครื่องไว้หน้าร้าน") { Feedback.updateAwake(it) }
 }
@@ -193,9 +126,6 @@ fun LeaveCard() {
     }
     AskDialog(ask) { ask = null }
 }
-
-@Composable
-private fun Group(title: String) = T(title, KType.subheadline.semibold(), K.colors.muted, Modifier.padding(top = 6.dp).semantics { heading() })
 
 @Composable
 fun NotificationsPage() {
@@ -484,60 +414,13 @@ fun DeliveriesView() {
         App.store.activeJobs = ids.size
         seen?.let { old ->
             if ((ids - old).isNotEmpty()) {
-                Chime.play(3)
+                Chime.play(Chime.Name.NewOrder)
                 Feedback.warning()
                 Toast.show("มีงานส่งใหม่")
             }
         }
         seen = ids
     }
-    if (LocalScreen.current.wide) return WideJobs(list)
-    Page("งานส่งของฉัน", refresh = { list.load() }) {
-        if (jobs == null) return@Page LoadingOrError(list.error) { list.load() }
-        ErrorBanner(list.error)
-        val (active, done) = jobs.partition { it.active }
-        if (active.isEmpty()) EmptyNote("ยังไม่มีงานส่ง ร้านมอบงานให้เมื่อไหร่จะขึ้นที่นี่")
-        active.forEach { j -> JobCard(j, !list.busy) { step -> list.go(done = { Feedback.success() }) { Api.run("POST", "/shop/deliveries/${j.id}/$step") } } }
-        if (done.isNotEmpty()) Section("ส่งแล้ว (6 ชม. ล่าสุด)") {
-            done.forEach { j ->
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    T("#${j.code} · ${j.customerName ?: "ลูกค้า"}", KType.subheadline)
-                    Pill(Labels.status(j.status), orderTone(j.status))
-                }
-            }
-        }
-        Hint("เห็นเฉพาะออเดอร์ที่ร้านมอบให้คุณ")
-    }
+    if (LocalScreen.current.wide) WideJobs(list) else PhoneJobs(list)
 }
 
-@Composable
-private fun JobCard(j: DeliveryJob, enabled: Boolean, step: (String) -> Unit) = Card {
-    val context = LocalContext.current
-    var map by remember { mutableStateOf(false) }
-    val out = j.status == "delivering"
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        T("#${j.code}", KType.headline)
-        Pill(if (out) "กำลังส่ง" else "รอออกไปส่ง", if (out) Tone.Brand else Tone.Ok)
-    }
-    T(j.items.joinToString(", ") { it.name + (if (it.optionsText.isNullOrEmpty()) "" else " ${it.optionsText}") + " x${it.qty}" }, KType.body)
-    val where = listOfNotNull(j.distanceM?.let { "${km(it)} กม." }, j.deliveryNote?.ifEmpty { null }).joinToString(" · ")
-    if (where.isNotEmpty()) NoteBox(where)
-    Hint("${j.customerName ?: "ลูกค้า"} · ${if (j.paid) "จ่ายแล้ว" else "ยังไม่จ่าย"} ${baht(j.total)}")
-    val lat = j.deliveryLat
-    val lng = j.deliveryLng
-    if (lat != null && lng != null) AnimatedVisibility(map, enter = Motion.open, exit = Motion.close) { SpotMap(Coord(lat, lng)) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PrimaryButton(if (out) "ส่งถึงแล้ว" else "ออกไปส่ง", Modifier.weight(1f), enabled, 48.dp, cap = Dp.Infinity) { step(if (out) "done" else "out") }
-        Square(Icons.Filled.Forum, "แชทกับลูกค้า") { App.router.push(Route.Chat(j.id)) }
-        if (lat != null && lng != null) {
-            Square(Icons.Filled.Map, if (map) "ซ่อนแผนที่" else "ดูแผนที่") { map = !map }
-            Square(Icons.Filled.Navigation, "นำทางด้วย Google Maps") { context.openUrl("https://www.google.com/maps/dir/?api=1&destination=$lat,$lng") }
-        }
-    }
-}
-
-@Composable
-private fun Square(icon: ImageVector, label: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(Modifier.size(48.dp).tap(scale = 0.95f, onClick = onClick).clip(shape).background(K.colors.surface).border(1.dp, K.colors.line, shape), Alignment.Center) { Ic(icon, 22.dp, K.colors.ink, label) }
-}

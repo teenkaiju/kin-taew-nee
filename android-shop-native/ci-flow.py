@@ -6,10 +6,12 @@ from ci_ui import adb, open_page, tap
 
 ok = True
 open_page("orders")
-ok &= tap("เงินเข้าแล้ว · เริ่มทำ", wait=4)
+# สลิปอ่านยอดไม่ได้ ต้องเปิดดูก่อนรับ → รับแล้วไปอยู่ช่องกำลังทำ → เรียกลูกค้า
+ok &= tap("ตรวจสลิป")
+ok &= tap("เงินเข้าครบแล้ว", scroll=False, wait=4)
 open_page("orders")
-ok &= tap("กำลังทำ ")
-ok &= tap("ทำเสร็จ · เรียกลูกค้า", wait=4)
+ok &= tap("กำลังทำ ", scroll=False)
+ok &= tap("เรียกลูกค้า", wait=4)
 
 open_page("?chat=ci-o2")
 ok &= tap("รับคำขอ", wait=4)
@@ -19,10 +21,10 @@ time.sleep(1)
 ok &= tap("ส่งข้อความ", scroll=False, wait=4)
 
 open_page("orders")
-ok &= tap("+ ออกคิว")
+ok &= tap("ขายหน้าร้าน", scroll=False)
 ok &= tap("เพิ่ม ข้าวมันไก่ต้ม", scroll=False)
-ok &= tap("ออกเลขคิว", scroll=False, wait=4)
+ok &= tap("ออกคิว", scroll=False, exact=True, wait=4)
 
 open_page("menu")
-ok &= tap("มีขาย แตะเมื่อหมด", wait=4)
+ok &= tap("ขาย ", on=True, wait=4)
 sys.exit(0 if ok else 1)

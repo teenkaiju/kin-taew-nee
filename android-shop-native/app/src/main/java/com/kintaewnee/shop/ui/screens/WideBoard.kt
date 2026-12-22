@@ -236,7 +236,7 @@ private fun Lane(title: String, items: List<Ticket>, fill: Color, modifier: Modi
 
 /** เรื่องที่ต้องรู้ก่อนดูบอร์ด (ขึ้นเฉพาะตอนมี): ร้านถูกระงับ ปิดรับอยู่ โหมดยุ่ง */
 @Composable
-private fun WideNotices(now: Long) {
+fun WideNotices(now: Long) {
     val store = App.store
     val shop = store.shop ?: return
     shop.hold?.let { h ->

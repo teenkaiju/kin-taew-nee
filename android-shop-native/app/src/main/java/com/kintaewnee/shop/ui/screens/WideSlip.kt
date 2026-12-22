@@ -120,11 +120,15 @@ fun SlipScreen(id: String) {
         }
     }
     sheet?.let { s -> OrderSheets(s) { sheet = null } }
-    if (zoom) Dialog({ zoom = false }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
-            ZoomImage("/orders/$id/slip", Modifier.fillMaxSize().padding(16.dp))
-            IconBtn(Icons.Filled.Close, "ปิด", Modifier.statusBarsPadding().padding(8.dp), Color.White) { zoom = false }
-        }
+    if (zoom) SlipZoom(id) { zoom = false }
+}
+
+/** ดูสลิปเต็มจอ */
+@Composable
+fun SlipZoom(id: String, onClose: () -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        ZoomImage("/orders/$id/slip", Modifier.fillMaxSize().padding(16.dp))
+        IconBtn(Icons.Filled.Close, "ปิด", Modifier.statusBarsPadding().padding(8.dp), Color.White, onClick = onClose)
     }
 }
 
@@ -195,7 +199,8 @@ private fun SlipZone(o: ShopOrder, modifier: Modifier, onZoom: () -> Unit) = Zon
     }
 }
 
-private fun checks(o: ShopOrder): List<Pair<Tone, String>> = buildList {
+/** ผลตรวจสลิปทีละข้อ */
+fun slipChecks(o: ShopOrder): List<Pair<Tone, String>> = buildList {
     val c = o.slipCheck
     val gap = o.slipGap
     add(if (gap != null) Tone.Bad to (if (gap > 0) "ยอดไม่ครบ" else "ยอดเกิน ${baht(-gap)}") else if (c?.amountMatch == true) Tone.Ok to "ยอดครบ" else Tone.Warn to "อ่านยอดในสลิปไม่ได้")
@@ -218,7 +223,7 @@ private fun ResultZone(o: ShopOrder, modifier: Modifier, onSheet: (OrderSheet) -
     Zone("ผลตรวจ", title, modifier, if (bad) K.colors.bad else if (o.slipOK) K.colors.ok else K.colors.warn, Color.White) {
         Column(Modifier.fillMaxSize().padding(18.dp), Arrangement.spacedBy(14.dp)) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
-                checks(o).forEach { (tone, text) ->
+                slipChecks(o).forEach { (tone, text) ->
                     val (fg, bg) = tone.colors()
                     Row(Modifier.heightIn(min = 36.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
                         Box(Modifier.size(28.dp).clip(CircleShape).background(bg), Alignment.Center) { Ic(if (tone == Tone.Ok) Icons.Filled.Check else if (tone == Tone.Bad) Icons.Filled.Close else Icons.Filled.PriorityHigh, 17.dp, fg) }

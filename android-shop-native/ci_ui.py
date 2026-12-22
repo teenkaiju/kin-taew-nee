@@ -29,7 +29,7 @@ def nodes():
         for text in (n.get("text"), n.get("content-desc")):
             if text:
                 x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
-                out.append((text, (x1 + x2) // 2, (y1 + y2) // 2, y2 - y1))
+                out.append((text, (x1 + x2) // 2, (y1 + y2) // 2, y2 - y1, n.get("checked") == "true"))
     return out
 
 
@@ -37,13 +37,13 @@ def screen():
     return map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
 
 
-def tap(part, scroll=True, wait=2.5, exact=False):
-    """แตะสิ่งแรกที่มีข้อความนี้ · ไม่เจอหรือชิดขอบล่างก็เลื่อนลงหา"""
+def tap(part, scroll=True, wait=2.5, exact=False, on=False):
+    """แตะสิ่งแรกที่มีข้อความนี้ (on = เฉพาะสวิตช์ที่เปิดอยู่) · ไม่เจอหรือชิดขอบล่างก็เลื่อนลงหา"""
     W, H = screen()
     seen = []
     for _ in range(7):
         seen = nodes()
-        hit = next((n for n in seen if (n[0] == part if exact else part in n[0]) and n[3] > 4 and n[2] < H * (0.88 if scroll else 0.99)), None)
+        hit = next((n for n in seen if (n[0] == part if exact else part in n[0]) and (n[4] or not on) and n[3] > 4 and n[2] < H * (0.88 if scroll else 0.99)), None)
         if hit:
             adb("shell", "input", "tap", str(hit[1]), str(hit[2]))
             print(f"FLOW tap {part}")

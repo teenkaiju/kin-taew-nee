@@ -112,7 +112,7 @@ import kotlinx.serialization.json.JsonNull
 // เมนูบนจอกว้าง · เจ้าของ: หมวด | รายการ | ฟอร์มแก้ (S2-Menu) · หน้าร้าน/ครัว: วัตถุดิบ | รายการ เปิดปิดขายอย่างเดียว (S2-FrontSold)
 
 /** ทำไมขายไม่ได้: ไก่ทอดหมด · ปิดขายไว้ */
-private fun MenuItem.why(all: List<Ingredient>): String? {
+fun MenuItem.why(all: List<Ingredient>): String? {
     if (!available) return "ปิดขายไว้"
     if (sellable) return null
     val out = stockOut.orEmpty().mapNotNull { id -> all.firstOrNull { it.id == id }?.name }
@@ -145,7 +145,7 @@ private fun MenuCell(i: MenuItem, all: List<Ingredient>, working: Boolean, modif
 private fun shopSwitch() = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = K.colors.brand, uncheckedThumbColor = Color.White, uncheckedTrackColor = Color(0xFF8E8E93), uncheckedBorderColor = Color(0xFF8E8E93))
 
 @Composable
-private fun rememberPatch(menu: Loader<MenuResponse>): Pair<Set<String>, (String, String, Map<String, Any?>) -> Unit> {
+fun rememberPatch(menu: Loader<MenuResponse>): Pair<Set<String>, (String, String, Map<String, Any?>) -> Unit> {
     var working by remember { mutableStateOf(emptySet<String>()) }
     return working to { path, id, body ->
         working = working + id
