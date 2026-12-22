@@ -1,0 +1,23 @@
+-- ข้อมูลเพิ่มสำหรับทดสอบหน้ามือถือของแอปลูกค้าใน GitHub Actions (ฐานข้อมูลในเครื่องของ Actions เท่านั้น ห้ามรันกับของจริง)
+-- ใช้หลัง seed-ci-customer.sql · ลูกค้า ci-c2 มีออเดอร์ครบทุกหน้า: รอจ่าย พร้อมรับ เพิ่งจบ (ยังไม่ให้คะแนน) และคืนเงินแล้ว
+INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, delivery_fee, total, phone, delivery_lat, delivery_lng, delivery_note, distance_m, table_label, pickup_code, qr_payload, qr_expires_at,
+  slip_key, slip_uploaded_at, slip_check, paid_at, created_at, updated_at, queue_no, pickup_at, discount, discount_code, promo_discount, promo_text, courier_id, diet_note, platform_discount) VALUES
+ ('ci-p1', 'A110', 'demo-shop-4', 'ci-c2', 'pickup', 'pending_payment', 10500, 0, 10000, NULL, NULL, NULL, NULL, NULL, NULL, '5521', '00020101021229370016A000000677010111011300668123456785802TH5406100.0053037646304ABCD', unixepoch() + 3600, NULL, NULL, NULL, NULL, unixepoch() - 60, unixepoch() - 60, NULL, NULL, 0, NULL, 500, 'ลดเที่ยงวัน', NULL, NULL, 0),
+ ('ci-p2', 'A111', 'demo-shop-2', 'ci-c2', 'pickup', 'ready', 10500, 0, 10000, NULL, NULL, NULL, NULL, NULL, NULL, '4821', 'x', unixepoch(), 'ci/none', unixepoch() - 1400, NULL, unixepoch() - 1300, unixepoch() - 1500, unixepoch() - 100, 12, NULL, 0, NULL, 500, 'ลดเที่ยงวัน', NULL, NULL, 0),
+ ('ci-p3', 'A112', 'demo-shop-2', 'ci-c2', 'pickup', 'completed', 5500, 0, 5500, NULL, NULL, NULL, NULL, NULL, NULL, '6110', 'x', unixepoch(), 'ci/none', unixepoch() - 176000, NULL, unixepoch() - 176000, unixepoch() - 176200, unixepoch() - 174000, 3, NULL, 0, NULL, 0, NULL, NULL, NULL, 0),
+ ('ci-p4', 'A113', 'demo-shop-5', 'ci-c2', 'pickup', 'rejected', 8000, 0, 8000, NULL, NULL, NULL, NULL, NULL, NULL, '7110', 'x', unixepoch(), 'ci/none', unixepoch() - 432000, NULL, NULL, unixepoch() - 432200, unixepoch() - 430000, 5, NULL, 0, NULL, 0, NULL, NULL, NULL, 0);
+INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_text, note) VALUES
+ ('ci-pl1', 'ci-p1', 'demo-i-4-1', 'กะเพราหมูสับ', 5250, 2, 'ไข่ดาว', 'เผ็ดน้อย'),
+ ('ci-pl2', 'ci-p2', 'demo-i-2-1', 'ก๋วยเตี๋ยวเรือน้ำตก หมู', 4500, 2, 'พิเศษ', 'ไม่ใส่ผักชี'), ('ci-pl3', 'ci-p2', 'demo-i-2-3', 'ก๋วยเตี๋ยวน้ำใส หมู', 1500, 1, NULL, NULL),
+ ('ci-pl4', 'ci-p3', 'demo-i-2-1', 'ก๋วยเตี๋ยวเรือน้ำตก หมู', 5500, 1, NULL, NULL), ('ci-pl5', 'ci-p4', 'demo-i-5-1', 'ส้มตำไทย', 8000, 1, NULL, NULL);
+INSERT INTO refunds (id, order_id, amount, reason, status, channel, account_no, account_name, bank, deadline_at, created_at, updated_at) VALUES
+ ('ci-pr1', 'ci-p4', 8000, 'ของหมด', 'done', 'promptpay', NULL, NULL, NULL, unixepoch() - 300000, unixepoch() - 430000, unixepoch() - 400000);
+INSERT INTO order_messages (id, order_id, sender, body, created_at, kind, meta) VALUES
+ ('ci-pm1', 'ci-p2', 'customer', 'ฝากไม่ใส่ผักชีด้วยนะ', unixepoch() - 1300, 'text', NULL), ('ci-pm2', 'ci-p2', 'shop', 'ได้เลย อีกแป๊บเสร็จ', unixepoch() - 700, 'text', NULL);
+INSERT INTO notifications (id, user_id, kind, title, body, url, created_at) VALUES
+ ('ci-pn1', 'ci-c2', 'order_ready', 'อาหารพร้อมแล้ว', '#A111 มารับได้เลย รหัส 4821', '/o/ci-p2', unixepoch() - 100),
+ ('ci-pn2', 'ci-c2', 'chat', 'ก๋วยเตี๋ยวเรือลุงชัย ส่งข้อความ', 'ได้เลย อีกแป๊บเสร็จ', '/o/ci-p2', unixepoch() - 700),
+ ('ci-pn3', 'ci-c2', 'review_ask', 'มื้อเมื่อวานเป็นไงบ้าง', 'ให้คะแนนก๋วยเตี๋ยวเรือลุงชัยได้เลย', '/o/ci-p3', unixepoch() - 100000);
+UPDATE platform_settings SET value = '1' WHERE key = 'invite_enabled';
+UPDATE platform_settings SET value = '2000' WHERE key IN ('invite_friend_amount', 'invite_reward_amount');
+UPDATE users SET invite_code = 'MINT24' WHERE id = 'ci-c2';

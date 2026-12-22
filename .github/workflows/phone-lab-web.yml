@@ -1,0 +1,48 @@
+name: Phone lab web (temporary)
+on:
+  push:
+    branches: [phone-lab-web]
+permissions:
+  contents: read
+concurrency:
+  group: phone-lab-web
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci > npm.log 2>&1
+      - if: ${{ !cancelled() }}
+        run: npm run typecheck
+      - if: ${{ !cancelled() }}
+        run: npm test 2>&1 | grep -E "^not ok|^# (pass|fail)|AssertionError" | head -40
+      - if: ${{ !cancelled() }}
+        run: npm run i18n:check && npm run features:check
+      - name: format patch
+        if: ${{ !cancelled() }}
+        run: |
+          npx prettier --write src worker shared tests > /dev/null
+          git diff -- src worker shared tests > f.patch; wc -l f.patch
+          gzip -9c f.patch | base64 -w 4000 | sed 's/^/FMT:/'
+  shots:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { part: ["1", "2", "3", "4"] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: |
+          npm ci > npm.log 2>&1
+          npx vite build > vite.log 2>&1 || { tail -40 vite.log; exit 1; }
+          scripts/ci-shop-backend.sh
+          for f in customer phone; do npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-$f.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }; done
+          npm i --no-save playwright-core > pw.log 2>&1
+      - env: { PART: "${{ matrix.part }}" }
+        run: node lab/shots.mjs
+      - if: ${{ !cancelled() }}
+        run: python3 -m pip install --break-system-packages -q pillow; python3 lab/montage.py shots/web${{ matrix.part }}
