@@ -18,6 +18,7 @@ ws.onmessage = (e) => {
   if (m.id) (m.error ? waits.get(m.id)[1](new Error(JSON.stringify(m.error))) : waits.get(m.id)[0](m.result)), waits.delete(m.id);
   else subs.forEach((f) => f(m));
 };
+setTimeout(async () => { console.log("ค้างเกิน 5 นาที"); try { fs.writeFileSync(`${process.env.OUT}/stuck.png`, Buffer.from((await Promise.race([send("Page.captureScreenshot"), new Promise((_, r) => setTimeout(r, 5000))])).data, "base64")); console.log(await Promise.race([ev("location.href+document.body.innerText.slice(0,600)"), new Promise((_, r) => setTimeout(r, 5000))])); } catch (e) { console.log("หน้าไม่ตอบ", String(e)); } process.exit(1); }, 300000).unref();
 const send = (method, params = {}) => new Promise((a, b) => (waits.set(++id, [a, b]), ws.send(JSON.stringify({ id, method, params }))));
 const ev = async (expression) => {
   const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
@@ -46,7 +47,7 @@ const nav = async (u) => { const p = new Promise((r) => { const f = (m) => m.met
 const click = (sel) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)}); if(!e) throw new Error("not found: "+${JSON.stringify(sel)}); e.click(); return 1})()`);
 const shot = async (n) => fs.writeFileSync(`${process.env.OUT}/${n}.png`, Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
 const out = {};
-const add = (k, v) => (out[k] ??= []).push(v);
+const add = (k, v) => (console.log(k, v), (out[k] ??= []).push(v));
 let events = [];
 subs.push((m) => m.method === "Tracing.dataCollected" && events.push(...m.params.value));
 async function traced(fn) {

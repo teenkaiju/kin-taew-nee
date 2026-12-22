@@ -10,10 +10,11 @@ jobs:
       web: ${{ steps.p.outputs.web }}
       android: ${{ steps.p.outputs.android }}
       ios: ${{ steps.p.outputs.ios }}
+      fmt: ${{ steps.p.outputs.fmt }}
     steps:
       - uses: actions/checkout@v4
       - id: p
-        run: for k in web android ios; do echo "$k=$(node -p "JSON.stringify(require('./perf/refs.json').$k)")" >> "$GITHUB_OUTPUT"; done
+        run: for k in web android ios fmt; do echo "$k=$(node -p "JSON.stringify(require('./perf/refs.json').$k)")" >> "$GITHUB_OUTPUT"; done
   web:
     needs: plan
     if: needs.plan.outputs.web != '[]'
@@ -40,6 +41,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "web-${{ strategy.job-index }}", path: out }
+  fmt:
+    needs: plan
+    if: needs.plan.outputs.fmt != '[]'
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { ref: "${{ fromJSON(needs.plan.outputs.fmt) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.ref }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci >/dev/null; npx prettier --write . >/dev/null; git diff --stat; git diff | gzip -9 | base64 -w 4000 | sed 's/^/PATCH:/'; npx tsc --noEmit; npm run i18n:check; npm run features:check
   android:
     needs: plan
     if: needs.plan.outputs.android != '[]'
