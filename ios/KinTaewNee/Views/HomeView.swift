@@ -50,7 +50,7 @@ struct HomeView: View {
     private var phoneBody: some View {
         // คิดรายการครั้งเดียวต่อการวาด 1 รอบ (เดิมกรอง+เรียง+คิดระยะซ้ำหลายรอบ)
         let list = shown
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
                 if session.user?.isDemo == true {
