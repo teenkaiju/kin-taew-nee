@@ -94,7 +94,7 @@ struct ShopView: View {
                           onFavorite: { if session.isLoggedIn { favorites.toggleMenu(item.id) } }) { choices, note, qty in
                     cart.add(shopId: shopId, item: item, choices: choices, note: note, qty: qty)
                 }
-                .presentationDetents([.medium, .large])
+                .presentationDetents(wide ? [.large] : [.medium, .large])
                 .solidSheet()
             } else {
                 PhoneItemSheet(item: item, deal: data?.deals?[item.id], cuisine: data?.shop.cuisine, open: data?.shop.isOpen == true) { choices, note, qty in
@@ -289,12 +289,19 @@ extension ShopView {
                 wideMenu(d)
                 CheckoutView(shopId: shopId, panel: true)
                     .panel()
-                    .frame(width: screen.roomy ? 370 : min(364, screen.pane * 0.46))
+                    .frame(width: cartWidth)
             }
             .padding(.horizontal, Screen.edge)
         }
         .background(Theme.bgSoft.ignoresSafeArea())
         .sheet(isPresented: $info) { ShopInfoSheet(detail: d, onBlock: session.isLoggedIn ? { info = false; confirmBlock = true } : nil) }
+    }
+
+    private var cartWidth: CGFloat { screen.roomy ? 370 : min(364, screen.pane * 0.46) }
+    /// จำนวนคอลัมน์เมนูคิดจากความกว้างที่เหลือจริง การ์ดกว้างอย่างน้อย 250
+    private var menuColumns: Int {
+        let left = screen.pane - cartWidth - Screen.gap - (screen.roomy ? 168 + Screen.gap : 0)
+        return max(1, Int((left + 8) / 258))
     }
 
     private func closesAt(_ shop: ShopDetail.Shop) -> String? {
@@ -382,7 +389,7 @@ extension ShopView {
                         }
                     }
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 8, alignment: .top)], spacing: 8) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: menuColumns), spacing: 8) {
                     ForEach(items) { item in
                         MenuCell(item: item, deal: d.deals?[item.id], qty: cart.qty(of: item.id, in: shopId), open: d.shop.isOpen,
                                  favorite: favorites.menuIds.contains(item.id)) {
@@ -392,8 +399,10 @@ extension ShopView {
                 }
                 if items.isEmpty { Text("ไม่เจอเมนูนี้ในร้าน").font(.kSubheadline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).padding(.vertical, 40) }
             }
+            .frame(maxWidth: .infinity)
             .padding(.bottom, 32)
         }
+        .frame(maxWidth: .infinity)
         .scrollDismissesKeyboard(.immediately)
     }
 }

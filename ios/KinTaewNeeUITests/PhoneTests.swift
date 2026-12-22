@@ -82,10 +82,12 @@ final class PhoneTests: XCTestCase {
         home()
         sees("อาหารพร้อมแล้ว", "แถบออเดอร์หน้าแรก")
         shot("01-home")
+        sees("สั่งอีกครั้ง", "หน้าแรก")
         button("ตัวกรอง")
         shot("02-filter")
         button("ตัวกรอง")
         app.swipeUp(velocity: 500)
+        XCTAssertTrue(any("สั่งอีกครั้ง") != nil, "สั่งอีกครั้งไม่อยู่ในจอ")
         shot("03-home-list")
         app.swipeDown(velocity: 2000)
         sleep(1)
@@ -157,6 +159,7 @@ final class PhoneTests: XCTestCase {
         sees("อร่อยไหม", "แผ่นให้คะแนนหลังกดได้รับแล้ว")
         shot("32-received")
         button("ไว้ทีหลัง")
+        sees("ให้คะแนนร้านนี้", "ออเดอร์ที่จบแล้ว")
         shot("33-completed")
         back()
         tap("ข้าวมันไก่ป้าแดง", "ในรายการออเดอร์")
@@ -169,6 +172,20 @@ final class PhoneTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "การแจ้งเตือน")).firstMatch.tap()
         sees("ก่อนหน้านี้", "แจ้งเตือน")
         shot("36-notifications")
+    }
+
+    /// ออเดอร์เก่าที่ร้านแจ้งว่าไม่ได้รับเงิน: กล่องข้อพิพาทและปุ่มให้คะแนนต้องขึ้นเอง
+    func testHistory() {
+        launch()
+        home()
+        tab("ออเดอร์")
+        button("ที่ผ่านมา")
+        tap("ก๋วยเตี๋ยวเรือลุงชัย", "ในที่ผ่านมา")
+        sees("ให้คะแนนร้านนี้", "ออเดอร์เก่า")
+        sees("ร้านแจ้งว่าไม่ได้รับเงิน", "ออเดอร์เก่า")
+        shot("37-history")
+        app.swipeUp(velocity: 900)
+        shot("38-history-end")
     }
 
     func testCart() {

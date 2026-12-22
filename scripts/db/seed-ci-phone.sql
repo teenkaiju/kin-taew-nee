@@ -25,3 +25,5 @@ INSERT INTO notifications (id, user_id, kind, title, body, url, created_at) VALU
 UPDATE platform_settings SET value = '1' WHERE key = 'invite_enabled';
 UPDATE platform_settings SET value = '2000' WHERE key IN ('invite_friend_amount', 'invite_reward_amount');
 UPDATE users SET invite_code = 'MINT24' WHERE id = 'ci-c2';
+-- ร้านแจ้งว่าไม่ได้รับเงินของออเดอร์เก่า 1 ใบ
+INSERT INTO disputes (id, kind, order_id, shop_id, customer_id, status, created_at) VALUES ('ci-pd1', 'payment_not_received', 'ci-p3', 'demo-shop-2', 'ci-c2', 'open', unixepoch() - 170000);

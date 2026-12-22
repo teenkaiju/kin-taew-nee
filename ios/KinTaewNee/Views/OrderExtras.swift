@@ -226,40 +226,32 @@ struct RefundBlock: View {
 /// ข้อพิพาทเรื่องเงิน: ให้เจ้าของสลิปกดยินยอมให้แอดมินดูสลิปเฉพาะเรื่องนี้
 struct DisputeCard: View {
     let orderId: String
-    let refreshKey: String
-    @State private var dispute: DisputeResponse.Dispute?
+    let dispute: DisputeResponse.Dispute
+    let reload: () async -> Void
     @State private var ask = false
 
     var body: some View {
-        Group {
-            if let d = dispute {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(d.kind == "payment_not_received" ? "ร้านแจ้งว่าไม่ได้รับเงิน" : "ลูกค้าแจ้งว่ายังไม่ได้เงินคืน").font(.kHeadline).foregroundStyle(Theme.warn)
-                    Text("แอดมินกำลังตรวจเรื่องนี้ แอดมินมองไม่เห็นข้อมูลเงินของคุณ เว้นแต่คุณยินยอมให้ดูสลิปของออเดอร์นี้เท่านั้น").font(.kFootnote)
-                    if d.slipShared {
-                        Text("✓ ยินยอมให้แอดมินดูสลิปแล้ว (หมดสิทธิ์ดูเมื่อปิดเรื่อง)").font(.kFootnote).foregroundStyle(Theme.ok)
-                    } else if d.canShare {
-                        Button("ยินยอมให้แอดมินดูสลิป") { ask = true }.buttonStyle(.bordered)
-                    }
-                }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: Theme.radius))
+        let d = dispute
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(d.kind == "payment_not_received" ? "ร้านแจ้งว่าไม่ได้รับเงิน" : "ลูกค้าแจ้งว่ายังไม่ได้เงินคืน").font(.kHeadline).foregroundStyle(Theme.warn)
+            Text("แอดมินกำลังตรวจเรื่องนี้ แอดมินมองไม่เห็นข้อมูลเงินของคุณ เว้นแต่คุณยินยอมให้ดูสลิปของออเดอร์นี้เท่านั้น").font(.kFootnote)
+            if d.slipShared {
+                Text("✓ ยินยอมให้แอดมินดูสลิปแล้ว (หมดสิทธิ์ดูเมื่อปิดเรื่อง)").font(.kFootnote).foregroundStyle(Theme.ok)
+            } else if d.canShare {
+                Button("ยินยอมให้แอดมินดูสลิป") { ask = true }.buttonStyle(.bordered)
             }
         }
-        .task(id: refreshKey) { await load() }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: Theme.radius))
         .confirm("ให้แอดมินดูสลิปของออเดอร์นี้เพื่อตัดสินเรื่องนี้?", isPresented: $ask) {
             Button("ยินยอม") {
                 Task {
                     let _: EmptyResponse? = try? await APIClient.shared.post("/orders/\(orderId)/dispute/share-slip")
-                    await load()
+                    await reload()
                 }
             }
         }
-    }
-
-    private func load() async {
-        dispute = (try? await APIClient.shared.get("/orders/\(orderId)/dispute", as: DisputeResponse.self))?.dispute
     }
 }
 
