@@ -274,7 +274,7 @@ private fun OrdersBar(onBusy: () -> Unit) {
                 PopMenu(menu, { menu = false }, buildList {
                     add(Item("เสียงเตือนออเดอร์ใหม่", Feedback.sound) { Feedback.updateSound(!Feedback.sound) })
                     add(Item("เปิดหน้าจอค้างไว้", Feedback.awake) { Feedback.updateAwake(!Feedback.awake) })
-                    add(Item("ลองเสียงเตือน") { Chime.play(1, force = true) })
+                    add(Item("ลองเสียงเตือน") { Chime.play(Chime.Name.NewOrder, force = true) })
                     if (store.shop?.isOpen == true) add(Item("ร้านยุ่ง", action = onBusy))
                 })
             }

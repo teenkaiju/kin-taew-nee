@@ -226,6 +226,8 @@ data class ShopOrder(
     companion object {
         /** สลิปค้างตรวจนานเท่านี้ (วินาที) นับว่าลูกค้ารอนาน */
         const val STALE_SLIP = 5 * 60
+        /** แล้วเตือนซ้ำทุกเท่านี้ (ตรงกับ shared/order-sounds.ts และ Push ของเซิร์ฟเวอร์) */
+        const val STALE_REPEAT = 10 * 60
     }
 
     val unread: Int get() = chatUnread ?: 0

@@ -71,6 +71,8 @@ class ShopStore {
 
     private var seenNew: Set<String>? = null
     private var seenUnread: Int? = null
+    /** เวลาที่เตือนออเดอร์รอนานครั้งล่าสุด (ต่อออเดอร์) */
+    private var remindedAt: Map<String, Long> = emptyMap()
     private var loadingOrders = false
 
     val isOwner: Boolean get() = role == Role.Owner || role == Role.Help
@@ -162,18 +164,26 @@ class ShopStore {
             val r: OrdersResponse = Api.get("/shop/orders")
             val waiting = r.orders.filter { it.status == "slip_review" }.map { it.id }.toSet()
             val unread = r.orders.sumOf { it.unread }
-            // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · ข้อความแชทใหม่ = ดัง 1 รอบ
+            val late = dueReminders(r.orders)
+            remindedAt = remindedAt.filterKeys { it in waiting } + late.associateWith { System.currentTimeMillis() / 1000 }
+            // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · รอนาน = เสียงเร่ง · ข้อความแชทใหม่ = ดังครั้งเดียว
+            var rang = false
             val seen = seenNew
             if (seen != null) {
                 val added = r.orders.filter { it.id in waiting && it.id !in seen }
                 if (added.isNotEmpty()) {
-                    Chime.play(3)
+                    rang = true
+                    Chime.play(Chime.Name.NewOrder)
                     Feedback.warning()
                     Toast.show(if (added.size == 1) "ออเดอร์ใหม่ #${added[0].code} · รอตรวจสลิป" else "ออเดอร์ใหม่ ${added.size} รายการ · รอตรวจสลิป")
                     fresh = added.map { it.id }.toSet()
-                } else if (unread > (seenUnread ?: unread)) {
-                    Chime.play(1)
+                } else if (late.isEmpty() && unread > (seenUnread ?: unread)) {
+                    Chime.play(Chime.Name.Chat)
                 }
+            }
+            if (late.isNotEmpty() && !rang) {
+                Chime.play(Chime.Name.Waiting)
+                Feedback.warning()
             }
             seenNew = waiting
             seenUnread = unread
@@ -192,10 +202,19 @@ class ShopStore {
         }
     }
 
+    /** ออเดอร์รอตรวจสลิปที่ถึงเวลาเตือน (ครบ 5 นาที แล้วทุก 10 นาที) */
+    private fun dueReminders(list: List<ShopOrder>): List<String> {
+        val now = System.currentTimeMillis() / 1000
+        return list.filter {
+            it.status == "slip_review" && now - it.clockStart >= ShopOrder.STALE_SLIP && now - (remindedAt[it.id] ?: 0L) >= ShopOrder.STALE_REPEAT
+        }.map { it.id }
+    }
+
     private suspend fun loadBadges() {
         val b = quiet { Api.get<Badges>("/shop/badges") } ?: return
         // อยู่หน้าอื่น: มีออเดอร์ใหม่เข้า → ไปดึงรายการมา (เสียงและข้อความดังจากที่เดียวกัน)
-        if (watch == Watch.Badges && (b.newOrders > newOrders || b.chatUnread > chatUnread)) loadOrders()
+        // หรือมีออเดอร์ที่ถึงเวลาเตือนซ้ำ
+        if (watch == Watch.Badges && (b.newOrders > newOrders || b.chatUnread > chatUnread || (b.newOrders > 0 && dueReminders(orders.orEmpty()).isNotEmpty()))) loadOrders()
         if (watch == Watch.Badges) {
             newOrders = b.newOrders
             chatUnread = b.chatUnread
@@ -213,11 +232,13 @@ class ShopStore {
         val ok = try {
             Api.run("POST", "/shop/orders/${order.id}/$action", body)
             Feedback.success()
+            if (action == "confirm-payment" || action == "advance") Chime.play(Chime.Name.Done)
             true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Feedback.error()
+            Chime.play(Chime.Name.Error)
             Toast.show(e)
             false
         }

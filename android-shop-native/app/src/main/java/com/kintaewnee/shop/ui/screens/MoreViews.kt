@@ -170,8 +170,8 @@ fun MoreView() {
             MoreRow(Route.Notifications, Icons.Filled.NotificationsNone, "แจ้งเตือน", "งานที่ได้รับมอบหมายและเรื่องของร้าน ย้อนหลัง 7 วัน", session.unread)
         }
         Section("เสียงและหน้าจอ") {
-            SwitchRow("เสียงเตือน", Feedback.sound, "ออเดอร์ใหม่ดัง 3 ครั้ง ข้อความใหม่ดัง 1 ครั้ง (ต้องเปิดแอปอยู่)") { Feedback.updateSound(it) }
-            SecondaryButton("ลองฟังเสียง", full = false, height = 38.dp) { Chime.play(1, force = true) }
+            SwitchRow("เสียงเตือน", Feedback.sound, "ออเดอร์ใหม่ ออเดอร์รอเกิน 5 นาที แชทใหม่ และเสียงสั้นตอนกดปุ่ม (ต้องเปิดแอปอยู่)") { Feedback.updateSound(it) }
+            SecondaryButton("ลองฟังเสียง", full = false, height = 38.dp) { Chime.play(Chime.Name.NewOrder, force = true) }
             Line()
             SwitchRow("ไม่ให้หน้าจอดับ", Feedback.awake, "ใช้ตอนวางเครื่องไว้หน้าร้าน") { Feedback.updateAwake(it) }
         }
@@ -468,7 +468,7 @@ fun DeliveriesView() {
         val ids = jobs?.filter { it.active }?.map { it.id }?.toSet() ?: return@LaunchedEffect
         seen?.let { old ->
             if ((ids - old).isNotEmpty()) {
-                Chime.play(3)
+                Chime.play(Chime.Name.NewOrder)
                 Feedback.warning()
                 Toast.show("มีงานส่งใหม่")
             }
@@ -480,7 +480,7 @@ fun DeliveriesView() {
         ErrorBanner(list.error)
         val (active, done) = jobs.partition { it.active }
         if (active.isEmpty()) EmptyNote("ยังไม่มีงานส่ง ร้านมอบงานให้เมื่อไหร่จะขึ้นที่นี่")
-        active.forEach { j -> JobCard(j, !list.busy) { step -> list.go(done = { Feedback.success() }) { Api.run("POST", "/shop/deliveries/${j.id}/$step") } } }
+        active.forEach { j -> JobCard(j, !list.busy) { step -> list.go(done = { Feedback.success(); Chime.play(Chime.Name.Done) }) { Api.run("POST", "/shop/deliveries/${j.id}/$step") } } }
         if (done.isNotEmpty()) Section("ส่งแล้ว (6 ชม. ล่าสุด)") {
             done.forEach { j ->
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
