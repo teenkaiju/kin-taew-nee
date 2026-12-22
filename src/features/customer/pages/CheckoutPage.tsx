@@ -20,6 +20,7 @@ import { Icon } from "@/features/customer/components/kit.tsx";
 import { cameFromAd, clearFromAd } from "@/lib/ad-source.ts";
 import { SPICE_TEXT, type Diet } from "@shared/diet.ts";
 import { customerSound } from "@/lib/sound.ts";
+import WideCart from "@/features/customer/wide/WideCart.tsx";
 
 type Method = "pickup" | "delivery" | "dinein";
 /** ที่อยู่ที่บันทึกไว้ในบัญชี (GET /account/addresses) */
@@ -61,8 +62,8 @@ function dietSummary(d: Diet): string {
   return parts.join(" · ");
 }
 
-export default function CheckoutPage({ shopId }: { shopId: string }) {
-  const wide = useWide();
+/** สถานะและงานทั้งหมดของหน้ายืนยัน (คิดราคา โค้ด ที่อยู่ เวลารับ สั่ง) · หน้าตามือถืออยู่ phone/PhoneCart.tsx จอกว้างอยู่ด้านล่าง */
+function useCheckout(shopId: string) {
   const { me, reload } = useSession();
   const [data, setData] = useState<ShopDetail | null>(null);
   const [cart, setCart] = useCart(shopId);
@@ -259,7 +260,6 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
     if (codeErrKey) replay(codeFormRef.current, "an-shake");
   }, [codeErrKey]);
 
-  if (!data && !error) return <Loading />;
   const shop = data?.shop;
   const options: { id: Method; label: string; sub: string; on: boolean }[] = shop
     ? [
@@ -284,6 +284,136 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
     (!slotsOn || when === "asap" || slotAt != null) &&
     !quote.discount_error;
   const codeOk = !!code && !!quote && !quote.discount_error && quote.discount_code === code;
+  return {
+    shopId,
+    me,
+    data,
+    shop,
+    error,
+    lines,
+    rows,
+    setQty,
+    method,
+    setMethod,
+    options,
+    pin,
+    setPin,
+    setPinStable,
+    note,
+    setNote,
+    phone,
+    setPhone,
+    table,
+    setTable,
+    addresses,
+    addrId,
+    chooseAddr,
+    savedAddr,
+    quote,
+    quoteError,
+    slotsOn,
+    when,
+    setWhen,
+    slots,
+    slotAt,
+    setSlotAt,
+    payMethod,
+    setPayMethod,
+    payshopOk,
+    codeInput,
+    setCodeInput,
+    code,
+    setCode,
+    codeOk,
+    codeErrKey,
+    codeFormRef,
+    shopCodes,
+    myCodes,
+    showCodes,
+    setShowCodes,
+    applyCode,
+    removeCode,
+    dietText,
+    sendDiet,
+    setSendDiet,
+    userId,
+    canOrder,
+    press,
+    busy,
+    placeOrder,
+    askLogin,
+    setAskLogin,
+  };
+}
+export type Checkout = ReturnType<typeof useCheckout>;
+
+export default function CheckoutPage({ shopId }: { shopId: string }) {
+  const wide = useWide();
+  const f = useCheckout(shopId);
+  if (!f.data && !f.error) return <Loading />;
+  return wide ? <WideCart f={f} /> : <CheckoutForm f={f} />;
+}
+
+/** ฟอร์มสั่ง · only = เอาเฉพาะส่วน (แผ่นบนจอกว้าง): how = วิธีรับ จุดส่ง เวลา วิธีจ่าย · code = โค้ดส่วนลด */
+export function CheckoutForm({ f, only }: { f: Checkout; only?: "how" | "code" }) {
+  const {
+    shopId,
+    me,
+    shop,
+    error,
+    lines,
+    rows,
+    setQty,
+    method,
+    setMethod,
+    options,
+    pin,
+    setPinStable,
+    note,
+    setNote,
+    phone,
+    setPhone,
+    table,
+    setTable,
+    addresses,
+    addrId,
+    chooseAddr,
+    savedAddr,
+    quote,
+    quoteError,
+    slotsOn,
+    when,
+    setWhen,
+    slots,
+    slotAt,
+    setSlotAt,
+    payMethod,
+    setPayMethod,
+    payshopOk,
+    codeInput,
+    setCodeInput,
+    code,
+    setCode,
+    codeOk,
+    codeErrKey,
+    codeFormRef,
+    shopCodes,
+    myCodes,
+    showCodes,
+    setShowCodes,
+    applyCode,
+    removeCode,
+    dietText,
+    sendDiet,
+    setSendDiet,
+    userId,
+    canOrder,
+    press,
+    busy,
+    placeOrder,
+    askLogin,
+    setAskLogin,
+  } = f;
 
   const alerts = (
     <>
@@ -657,26 +787,7 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
     </div>
   );
 
-  // จอกว้าง: ซ้ายเลือกวิธีรับและจ่าย ขวารายการ โค้ด ยอดรวม และปุ่มจ่าย (แบบเดียวกับแอป iPad / แท็บเล็ต)
-  if (wide && rows.length > 0)
-    return (
-      <div className="phone checkout-page">
-        <BackBar href={`/s/${shopId}`} title={t("ตะกร้า · {0}", { 0: shop?.name ?? "" })} />
-        <div className="co-wide">
-          <div className="phone-body">
-            {alerts}
-            {howPart}
-          </div>
-          <div className="co-side">
-            <div className="phone-body">
-              {cartPart}
-              {codePart}
-            </div>
-            {payBar}
-          </div>
-        </div>
-      </div>
-    );
+  if (only) return only === "how" ? howPart : codePart;
   return (
     <div className="phone checkout-page">
       <BackBar href={`/s/${shopId}`} title={t("ตะกร้า · {0}", { 0: shop?.name ?? "" })} />

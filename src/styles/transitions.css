@@ -6,6 +6,10 @@
 .slide {
   position: relative;
 }
+/* แถบล่างติดขอบจออยู่แล้ว (sticky) ห้ามเปลี่ยนเป็น relative ไม่งั้นหายไปท้ายหน้ายาว */
+.tabbar.slide {
+  position: sticky;
+}
 .slide-mark {
   position: absolute;
   top: 0;
