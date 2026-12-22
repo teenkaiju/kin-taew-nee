@@ -9,6 +9,7 @@ for f in files:
     groups.setdefault(b[:-2] if b[-2:] in ("-l", "-p") else b, []).append(f)
 for name, fs in groups.items():
     ims = [Image.open(f).convert("RGB") for f in fs]
+    ims = [i.rotate(90, expand=True) if f.endswith("-l.png") and i.height > i.width else i for i, f in zip(ims, fs)]
     ims = [i.resize((round(i.width * H / i.height), H), Image.LANCZOS) for i in ims]
     out = Image.new("RGB", (sum(i.width + 6 for i in ims), H), "white"); x = 0
     for i in ims: out.paste(i, (x, 0)); x += i.width + 6
