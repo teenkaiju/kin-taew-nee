@@ -444,10 +444,19 @@ data class ChatRow(
 @Serializable data class ChatEvent(val at: Long, val text: String)
 
 /** GET /chats/unread: จำนวนแชทที่ยังไม่อ่าน (ตัวเลขบนแท็บแชท) */
-@Serializable data class ChatUnreadResponse(val chats: Int = 0, /** ข้อความล่าสุดที่ยังไม่อ่าน (ใช้รู้ว่ามีข้อความใหม่) */ val latest: Latest? = null) {
+@Serializable data class ChatUnreadResponse(val chats: Int = 0, /** ทีมงานตอบแล้วยังไม่อ่าน */ val team: Int = 0, /** ข้อความล่าสุดที่ยังไม่อ่าน (ใช้รู้ว่ามีข้อความใหม่) */ val latest: Latest? = null) {
     @Serializable data class Latest(val at: Long = 0)
 }
-@Serializable data class ChatsResponse(val chats: List<ChatRow> = emptyList())
+/** ห้องทีมงานในแท็บแชท · last = null คือยังไม่เคยคุย */
+@Serializable data class TeamChatRow(val unread: Int = 0, val last: Last? = null) {
+    @Serializable data class Last(val body: String, val mine: Boolean = false, val at: Long)
+    val words: String get() = last?.let { if (it.mine) "คุณ: ${it.body}" else it.body } ?: "มีปัญหาหรือสงสัยอะไร ทักทีมงานได้"
+}
+@Serializable data class ChatsResponse(val chats: List<ChatRow> = emptyList(), val team: TeamChatRow? = null)
+
+/** แชทกับทีมงาน (GET /team-chat) */
+@Serializable data class TeamMessage(val id: String, val authorName: String? = null, val body: String, val createdAt: Long, val mine: Boolean = false)
+@Serializable data class TeamChatResponse(val messages: List<TeamMessage> = emptyList())
 
 @Serializable data class BlocksResponse(
     val shopIds: List<String> = emptyList(),
@@ -515,7 +524,7 @@ data class AuthConfig(val demo: Boolean? = null, val app: App? = null) {
 /** วันหยุดร้าน (วันนี้ หรือที่จะถึงภายใน 7 วัน) วันที่ "YYYY-MM-DD" */
 @Serializable data class ClosureNotice(val from: String, val to: String, val note: String? = null, val now: Boolean = false, val reopen: String = "")
 
-@Serializable data class Review(val rating: Int, val body: String? = null, val reply: String? = null, val createdAt: Long = 0, val name: String = "")
+@Serializable data class Review(val rating: Int, val body: String? = null, val tags: List<String>? = null, val reply: String? = null, val createdAt: Long = 0, val name: String = "")
 @Serializable data class ReviewsResponse(val reviews: List<Review> = emptyList())
 
 /** สั่งอีกครั้ง (/orders/again): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 */

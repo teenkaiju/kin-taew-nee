@@ -171,6 +171,7 @@ fun ReviewsSection(shopId: String, count: Int) {
                         Stars(r.rating.toDouble())
                         Text("${r.name} · ${SimpleDateFormat("d MMM", TH).format(Date(r.createdAt * 1000))}", style = KType.footnote, color = c.muted)
                     }
+                    ReviewTagLine(r.tags)
                     if (!r.body.isNullOrBlank()) Text(r.body, style = KType.body, color = c.ink)
                     if (!r.reply.isNullOrBlank()) Text(
                         "ร้านตอบ: ${r.reply}", style = KType.footnote, color = c.ink,

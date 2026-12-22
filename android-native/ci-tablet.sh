@@ -71,6 +71,7 @@ tap "#A122"; see "แชทกับร้าน" "ใบที่กำลั�
 tap "#A102"; see "ร้านกำลังทำ" "ใบที่กำลังทำ"; both 03-orders-cooking
 login --ei ktn.tab 3; both 04-chats
 tap "ข้าวมันไก่ป้าแดง"; both 05-chatroom
+tap "ทีมงานกินแถวนี้"; see "เปลี่ยนเบอร์โทรในบัญชีตรงไหน" "ห้องทีมงาน"; both 05b-team
 login --ei ktn.tab 4; both 06-account
 i=1
 for row in "ร้านและเมนูโปรด" "ที่อยู่ที่บันทึกไว้" "ข้อมูลการกิน" "ประวัติการจ่าย" "ตั้งค่า"; do

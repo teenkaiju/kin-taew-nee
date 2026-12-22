@@ -285,7 +285,7 @@ private fun ActiveCard(o: OrderRow, d: OrderDetail?, onClick: () -> Unit) {
 // ---------------- แชท ----------------
 
 @Composable
-fun PhoneChats(loggedIn: Boolean, chats: List<ChatRow>?, error: String?, reload: suspend () -> Unit) {
+fun PhoneChats(loggedIn: Boolean, chats: List<ChatRow>?, team: TeamChatRow?, error: String?, reload: suspend () -> Unit) {
     val c = K.colors
     val nav = LocalNav.current
     TabPage("แชท", if (loggedIn) reload else null) {
@@ -293,35 +293,53 @@ fun PhoneChats(loggedIn: Boolean, chats: List<ChatRow>?, error: String?, reload:
             !loggedIn -> PhoneGate("เข้าระบบแล้วคุยกับร้านเรื่องออเดอร์ได้ที่นี่")
             chats == null && error != null -> ErrorBanner(error)
             chats == null -> Loading(Modifier.padding(top = 80.dp))
-            chats.isEmpty() -> EmptyPinto("ยังไม่มีแชท", "สั่งอาหารแล้วคุยกับร้านได้ที่นี่\nเช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว")
+            chats.isEmpty() -> {
+                EmptyPinto("ยังไม่มีแชท", "สั่งอาหารแล้วคุยกับร้านได้ที่นี่\nเช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว")
+                RowGroup { TeamLine(team) }
+            }
             else -> {
+                // ห้องทีมงานเรียงตามเวลาข้อความล่าสุดปนกับแชทร้าน · ยังไม่เคยคุยหรือเก่าสุด = ท้ายรายการ
+                val at = team?.last?.at
+                val teamAt = if (at == null) -1 else chats.indexOfFirst { (it.lastAt ?: it.createdAt) < at }
                 RowGroup {
                     chats.forEachIndexed { i, r ->
                         if (i > 0) RowLine()
-                        Row(
-                            Modifier.fillMaxWidth().clickable(onClickLabel = "เปิดแชทกับร้าน", role = Role.Button) { nav.navigate(Routes.chat(r.orderId)) }.padding(horizontal = 16.dp, vertical = 12.dp),
-                            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-                        ) {
-                            Thumb(shopImage(r.shopId), 50.dp, radius = 25.dp)
-                            Column(Modifier.weight(1f)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(r.shopName, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    Text(whenText(r.lastAt ?: r.createdAt), style = KType.footnote, color = c.muted)
-                                }
-                                Text(
-                                    r.lastBody?.let { if (r.lastMine) "คุณ: $it" else it } ?: "แตะเพื่อทักร้าน",
-                                    style = if (r.unread > 0) KType.subheadline.semibold() else KType.subheadline, color = if (r.unread > 0) c.ink else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (r.unread > 0) Box(Modifier.heightIn(min = 20.dp).widthIn(min = 20.dp).background(c.brand, CircleShape).padding(horizontal = 5.dp).semantics { contentDescription = "ยังไม่อ่าน ${r.unread}" }, Alignment.Center) {
-                                Text("${r.unread}", style = KType.caption.bold(), color = Color.White, modifier = Modifier.clearAndSetSemantics {})
-                            }
-                        }
+                        if (i == teamAt) { TeamLine(team); RowLine() }
+                        ChatLine(shopImage(r.shopId), r.shopName, r.lastAt ?: r.createdAt, r.lastBody?.let { if (r.lastMine) "คุณ: $it" else it } ?: "แตะเพื่อทักร้าน", r.unread, "เปิดแชทกับร้าน") { nav.navigate(Routes.chat(r.orderId)) }
                     }
+                    if (teamAt < 0) { RowLine(); TeamLine(team) }
                 }
                 Text("แชทลบเอง 24 ชั่วโมงหลังออเดอร์จบ", style = KType.footnote, color = c.muted)
                 ErrorBanner(error)
             }
+        }
+    }
+}
+
+/** ห้องทีมงานในแท็บแชท (มีเสมอ) */
+@Composable
+private fun TeamLine(team: TeamChatRow?) {
+    val nav = LocalNav.current
+    ChatLine(null, TEAM_NAME, team?.last?.at, (team ?: TeamChatRow()).words, team?.unread ?: 0, "เปิดแชทกับทีมงาน") { nav.navigate(Routes.team()) }
+}
+
+@Composable
+private fun ChatLine(photo: String?, name: String, at: Long?, say: String, unread: Int, label: String, onClick: () -> Unit) {
+    val c = K.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(onClickLabel = label, role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Thumb(photo, 50.dp, radius = 25.dp)
+        Column(Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (at != null) Text(whenText(at), style = KType.footnote, color = c.muted)
+            }
+            Text(say, style = if (unread > 0) KType.subheadline.semibold() else KType.subheadline, color = if (unread > 0) c.ink else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (unread > 0) Box(Modifier.heightIn(min = 20.dp).widthIn(min = 20.dp).background(c.brand, CircleShape).padding(horizontal = 5.dp).semantics { contentDescription = "ยังไม่อ่าน $unread" }, Alignment.Center) {
+            Text("$unread", style = KType.caption.bold(), color = Color.White, modifier = Modifier.clearAndSetSemantics {})
         }
     }
 }
@@ -365,9 +383,9 @@ private fun NotiRow(n: AppNotification, onClick: () -> Unit) {
     val c = K.colors
     // ไอคอนตามเรื่อง · ไม่มีไอคอน = ปิ่นโต (เรื่องอาหารของออเดอร์)
     val (icon, fg, bg) = when (n.kind) {
-        "chat" -> Triple(Icons.AutoMirrored.Outlined.Chat, c.ink, c.fill)
-        "order_completed" -> Triple(Icons.Filled.Check, c.ok, c.okBg)
-        "order_cancelled", "order_rejected" -> Triple(Icons.AutoMirrored.Outlined.Undo, c.ink, c.fill)
+        "chat", "team_chat" -> Triple(Icons.AutoMirrored.Outlined.Chat, c.ink, c.fill)
+        "order_completed", "slip_passed" -> Triple(Icons.Filled.Check, c.ok, c.okBg)
+        "order_cancelled", "order_rejected", "refund_sent" -> Triple(Icons.AutoMirrored.Outlined.Undo, c.ink, c.fill)
         "review_ask" -> Triple(Icons.Outlined.StarBorder, c.warn, c.warnBg)
         "fav_open" -> Triple(Icons.Outlined.FavoriteBorder, P.brandText, c.brandTint)
         "broadcast", "promo" -> Triple(Icons.Outlined.LocalOffer, P.brandText, c.brandTint)
