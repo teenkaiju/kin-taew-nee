@@ -13,3 +13,8 @@ xcuserdata/
 DerivedData/
 *.xcuserstate
 ios/build/
+ios-shop/build/
+
+# หลังบ้านจำลองของ GitHub Actions (scripts/ci-shop-backend.sh)
+wrangler.ci.jsonc
+shots/
