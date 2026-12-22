@@ -451,7 +451,7 @@ private fun AddressDialog(a: Address, onDismiss: () -> Unit, onSave: (String, St
     val locError by AppState.location.error.collectAsState()
     fun usePhone() {
         scope.launch {
-            AppState.location.fetch()
+            AppState.location.fetch(exact = true)
             AppState.location.location.value?.let { pin = it.latitude to it.longitude }
         }
     }
