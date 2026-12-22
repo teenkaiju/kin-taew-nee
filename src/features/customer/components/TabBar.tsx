@@ -4,6 +4,7 @@ import { useSession } from "@/app/session.tsx";
 import { t } from "@/lib/i18n.ts";
 import { SlideMark } from "@/lib/transitions.tsx";
 import { useWide } from "@/lib/use-wide.ts";
+import { useActiveCount } from "@/features/customer/phone/orders.ts";
 import { useChatUnread } from "./ChatNotifier.tsx";
 
 const ICONS = {
@@ -19,25 +20,29 @@ const ORDER = Object.keys(ICONS);
 /** แท็บก่อนหน้า: แถบล่างถูกวาดใหม่ทุกหน้า จึงจำไว้ให้ตัวเลือกเลื่อนมาจากแท็บเดิม */
 let previous: CustomerTab | null = null;
 /** ตัวเลขที่เห็นอยู่แล้ว: เด้งเฉพาะตอนเพิ่ม ไม่เด้งซ้ำตอนเปลี่ยนหน้า */
-let shownBadge = 0;
+const shown: Partial<Record<CustomerTab, number>> = {};
 const iconOf = (bar: HTMLElement, key: CustomerTab | null | undefined) =>
   (key ? bar.querySelectorAll<HTMLElement>(".tab-ic")[ORDER.indexOf(key)] : null) ?? null;
 
 /** แท็บล่างของแอปลูกค้า 5 แท็บ เหมือนแอป iOS (หน้าแรก/จับฉลาก/ออเดอร์/แชท/บัญชี) · active ว่าง = ไม่ไฮไลต์แท็บไหน */
 export function TabBar({ active, rail = false }: { active?: CustomerTab; rail?: boolean }) {
   const { me } = useSession();
-  const chatUnread = useChatUnread();
+  const signedIn = !!me?.user;
+  const chats = useChatUnread();
+  const ordersNow = useActiveCount();
+  const chatUnread = signedIn ? chats : 0;
+  const orders = signedIn && !rail ? ordersNow : 0;
   const wide = useWide();
   useEffect(() => {
     if (!wide) previous = active ?? null;
   }, [active, wide]);
   useEffect(() => {
-    if (wide === rail) shownBadge = chatUnread;
-  }, [chatUnread, wide, rail]);
+    if (wide === rail) Object.assign(shown, { chats: chatUnread, orders });
+  }, [chatUnread, orders, wide, rail]);
   // จอกว้างใช้แถบซ้ายที่อยู่นอกหน้า (WideFrame) แทนแถบล่างของแต่ละหน้า
   if (wide !== rail) return null;
   const login = (to: string) => (me?.user ? to : `/login?next=${encodeURIComponent(to)}`);
-  const tab = (key: CustomerTab, href: string, label: string, badge = 0) => (
+  const tab = (key: CustomerTab, href: string, label: string, badge = 0, words = "") => (
     <Link href={href} className={active === key ? "active" : ""} aria-current={active === key ? "page" : undefined}>
       <span className="tab-ic">
         <svg
@@ -54,13 +59,13 @@ export function TabBar({ active, rail = false }: { active?: CustomerTab; rail?: 
           <path d={ICONS[key]} />
         </svg>
         {badge > 0 && (
-          <span key={badge} className={`tab-badge${badge > shownBadge ? " pop" : ""}`} aria-hidden="true">
+          <span key={badge} className={`tab-badge${badge > (shown[key] ?? 0) ? " pop" : ""}`} aria-hidden="true">
             {badge > 9 ? "9+" : badge}
           </span>
         )}
       </span>
       {label}
-      {badge > 0 && <span className="sr-only">{t("ยังไม่อ่าน {0}", { 0: badge })}</span>}
+      {badge > 0 && <span className="sr-only">{words}</span>}
     </Link>
   );
   return (
@@ -72,8 +77,8 @@ export function TabBar({ active, rail = false }: { active?: CustomerTab; rail?: 
       )}
       {tab("home", "/", t("หน้าแรก"))}
       {tab("spin", "/spin", t("จับฉลาก"))}
-      {tab("orders", login("/orders"), t("ออเดอร์"))}
-      {tab("chats", login("/chats"), t("แชท"), me?.user ? chatUnread : 0)}
+      {tab("orders", login("/orders"), t("ออเดอร์"), orders, t("กำลังทำ {0}", { 0: orders }))}
+      {tab("chats", login("/chats"), t("แชท"), chatUnread, t("ยังไม่อ่าน {0}", { 0: chatUnread }))}
       {tab("account", login("/account"), t("บัญชี"))}
     </nav>
   );

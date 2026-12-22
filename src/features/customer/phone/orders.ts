@@ -1,5 +1,5 @@
 /** ออเดอร์ของฉัน ใช้ร่วมกันระหว่างแท็บออเดอร์กับแถบ "กำลังทำ" หน้าแรก · เหมือน iOS Store/OrdersStore.swift */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { api } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { usePolling } from "@/lib/polling.ts";
@@ -44,6 +44,21 @@ const RANK = ["ready", "delivered", "served", "delivering", "preparing", "slip_r
 export const heroOrder = (active: OrderRow[]) =>
   active.filter((o) => RANK.includes(o.status)).sort((a, b) => RANK.indexOf(a.status) - RANK.indexOf(b.status) || b.created_at - a.created_at)[0] ?? null;
 
+/* จำนวนออเดอร์ที่ยังไม่จบ (ตัวเลขบนแท็บออเดอร์) · อัปเดตทุกครั้งที่หน้าแรกหรือแท็บออเดอร์โหลดรายการ */
+let count = 0;
+const subs = new Set<() => void>();
+function setCount(n: number) {
+  if (n === count) return;
+  count = n;
+  subs.forEach((f) => f());
+}
+export function useActiveCount() {
+  return useSyncExternalStore(
+    (f) => (subs.add(f), () => void subs.delete(f)),
+    () => count
+  );
+}
+
 export function useActiveOrders(signedIn: boolean) {
   const [rows, setRows] = useState<OrderRow[] | null>(() => (signedIn ? (last<{ orders: OrderRow[] }>("/orders")?.orders ?? null) : null));
   const [details, setDetails] = useState<Record<string, OrderBrief>>({});
@@ -65,6 +80,9 @@ export function useActiveOrders(signedIn: boolean) {
     else setRows(null);
   }, [signedIn, reload]);
   const active = rows?.filter((o) => !ENDED.includes(o.status)) ?? NONE;
+  useEffect(() => {
+    if (rows || !signedIn) setCount(active.length);
+  }, [rows, signedIn]);
   const past = rows?.filter((o) => ENDED.includes(o.status)) ?? NONE;
   // มีออเดอร์ค้าง = ดึงสถานะเรื่อย ๆ (ไม่แตะจอ = ห่างขึ้น · ซ่อนแท็บ = หยุด)
   usePolling(reload, 8000, signedIn && active.length > 0);
