@@ -36,4 +36,23 @@ if (part === "3") {
 if (part === "4") {
   await login(); for (const [u, n] of [["/", "60-w-home"], ["/s/demo-shop-4", "61-w-shop"], ["/orders", "62-w-orders"], ["/o/ci-p2", "63-w-ready"], ["/chat/ci-p2", "64-w-room"], ["/spin", "65-w-spin"], ["/account", "66-w-account"], ["/s/demo-shop-4/checkout", "67-w-cart"]]) await go(u, n);
 }
+if (part === "5") {
+  const { execSync } = await import("node:child_process");
+  const sql = (q) => execSync(`npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --command "${q}"`, { stdio: "pipe" });
+  await ctx.addInitScript(() => { window.__s = []; const f = window.fetch; window.fetch = (u, ...a) => { if (String(u).includes("/sounds/")) window.__s.push("load " + u); return f(u, ...a); };
+    const st = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { window.__s.push("start " + this.buffer.duration.toFixed(2) + "s"); return st.apply(this, a); }; });
+  const heard = async (n) => { const h = await p.evaluate(() => window.__s); console.log("SOUND", n, JSON.stringify(h)); if (!h.some((x) => x.startsWith("start"))) { fail = 1; console.log("NOSOUND", n); } };
+  await login();
+  await go("/spin"); await tap("เขย่าเลย"); await p.waitForTimeout(1500); await heard("shake");
+  await go("/orders"); await tap(/ข้าวมันไก่ป้าแดง/, "link"); await p.waitForTimeout(1500); const id = p.url().split("/").pop();
+  await p.mouse.click(195, 300); sql(`UPDATE orders SET status = 'ready', ready_at = unixepoch(), updated_at = unixepoch() WHERE id = '${id}'`); await p.waitForTimeout(9000); await heard("ready"); await shot("70-became-ready");
+  await go("/o/ci-p1"); await p.mouse.click(195, 300); fs.writeFileSync("/tmp/bad.png", fs.readFileSync(`${dir}/70-became-ready.png`));
+  await p.locator('input[type=file]').first().setInputFiles("/tmp/bad.png"); await p.waitForTimeout(5000); await heard("slip error"); await shot("71-slip-error");
+  await go("/account/settings"); await tap("เสียงในแอป", "switch"); await tap("เสียงในแอป", "switch"); await p.waitForTimeout(1500); await heard("settings");
+  // สั่งจริงจนถึงหน้าจ่าย
+  await go("/s/demo-shop-4"); await tap(/^เพิ่ม ข้าวผัดหมู/); const add = p.getByRole("button", { name: /ใส่ตะกร้า/ }); if (await add.count()) await add.click(); await p.waitForTimeout(600); await tap(/ดูตะกร้า/, "link"); await p.waitForTimeout(1500); await tap("ไปจ่ายเงิน"); await p.waitForTimeout(3500); console.log("ORDERED", p.url()); await shot("72-ordered");
+  // ดึงลงเพื่อโหลดใหม่
+  await go("/orders"); const c = await ctx.newCDPSession(p); const t = (type, y) => c.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 195, y }] });
+  await t("touchStart", 200); for (let y = 220; y <= 420; y += 20) await t("touchMove", y); await p.screenshot({ path: `${dir}/73-pull.png` }); await t("touchEnd"); await p.waitForTimeout(300); await p.screenshot({ path: `${dir}/74-pull-busy.png` }); await p.waitForTimeout(1500); await shot("75-pull-done");
+}
 await br.close(); process.exit(fail);
