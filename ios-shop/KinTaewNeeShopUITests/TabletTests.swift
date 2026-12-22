@@ -161,7 +161,8 @@ final class TabletTests: XCTestCase {
     func testChatSplit() {
         turn(.landscapeLeft)
         open("chat")
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "A102")).firstMatch
+        // A111 ใหม่สุดในข้อมูลจำลอง อยู่บนสุดของรายการเสมอ
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "A111")).firstMatch
         guard row.waitForExistence(timeout: 15) else {
             shot("80-chat-missing")
             return XCTFail("ไม่เห็นรายการแชท · บนจอ: " + app.staticTexts.allElementsBoundByIndex.prefix(40).map { $0.exists ? $0.label : "" }.joined(separator: " | "))
