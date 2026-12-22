@@ -107,7 +107,9 @@ final class TabletTests: XCTestCase {
         both("20-shop")
         // เมนูที่ไม่มีตัวเลือก = ใส่ตะกร้าทันที
         let plain = app.buttons["เพิ่ม ไข่เจียวหมูสับ"].firstMatch
-        for _ in 0 ..< 5 where !(plain.exists && plain.isHittable) { app.swipeUp() }
+        // เลื่อนช้าทีละช่วง แล้วย้อนกลับ: ปัดแรงบนจอเล็กเลยเมนูไปได้ และเมนูที่พ้นจอจะหายจากรายการ
+        for i in 0 ..< 16 where !(plain.exists && plain.isHittable) { if i < 8 { app.swipeUp(velocity: 400) } else { app.swipeDown(velocity: 400) } }
+        guard plain.exists else { return XCTFail("ไม่เจอเมนู · เห็น: " + app.buttons.allElementsBoundByIndex.map(\.label).joined(separator: " | ")) }
         plain.tap()
         sleep(1)
         // เมนูที่มีตัวเลือก = แผ่นเลือกก่อน
