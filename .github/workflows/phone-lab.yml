@@ -1,11 +1,11 @@
 name: Phone lab ios (temporary)
 on:
   push:
-    branches: [phone-lab-ios2]
+    branches: [phone-lab-ios]
 permissions:
   contents: read
 concurrency:
-  group: phone-lab-ios2
+  group: phone-lab-ios
   cancel-in-progress: true
 jobs:
   build:
@@ -27,8 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { only: testCart, look: "" }
-          - { only: testOrders, look: "" }
+          - { only: testTabs, look: "" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
