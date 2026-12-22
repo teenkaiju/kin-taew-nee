@@ -25,8 +25,8 @@ class MapUiTest {
         Thread.sleep(9000)
         d.findObject(By.textContains("Allow"))?.let { note("dialog ${it.text}"); d.pressBack(); Thread.sleep(1000) }
         shot("a1-home")
-        down(6) { d.hasObject(By.textContains("ร้านทดสอบ 4")) }
-        find("ร้านทดสอบ 4")!!.click(); Thread.sleep(3000); shot("a2-shop")
+        down(14) { d.hasObject(By.textContains("ร้านทดสอบ 10")) }
+        find("ร้านทดสอบ 10")!!.click(); Thread.sleep(3000); shot("a2-shop")
         down(40) { d.hasObject(By.descContains("แผนที่ตำแหน่งร้าน")) }
         d.swipe(d.displayWidth / 2, d.displayHeight * 6 / 10, d.displayWidth / 2, d.displayHeight * 3 / 10, 40); Thread.sleep(8000); shot("a3-map")
         val m = desc("แผนที่ตำแหน่งร้าน") ?: run { note("no map"); return }

@@ -18,7 +18,7 @@ final class UiTests: XCTestCase {
     func testMaps() {
         continueAfterFailure = true
         app.launch(); alerts(); sleep(4); alerts(); shot("i1-home")
-        let shop = text("ร้านทดสอบ 4"); down(shop, 6); shop.tap(); sleep(3); shot("i2-shop")
+        let shop = text("ร้านทดสอบ 10"); down(shop, 12); shop.tap(); sleep(3); shot("i2-shop")
         for _ in 0..<12 where !text("ที่ตั้งร้าน").exists { app.swipeUp(velocity: 3000) }
         app.swipeUp(velocity: 800); sleep(6); shot("i3-map")
         let map = text("แผนที่ตำแหน่งร้าน")
