@@ -25,7 +25,7 @@ if (part === "2") {
   await login(); await go("/orders", "20-orders"); await tap("ที่ผ่านมา", "tab"); await shot("21-past"); await tap(/ให้คะแนน/); await shot("22-review0"); await tap("5 ดาว", "radio"); await tap("อร่อย"); await shot("23-review");
   await go("/o/ci-p1", "24-pay"); await go("/o/ci-p2", "25-ready"); await go("/orders"); await tap(/ข้าวมันไก่ป้าแดง/, "link"); await p.waitForTimeout(6500); await shot("26-track", true);
   await go("/o/ci-p4", "27-refund", true); await go("/chats", "28-chats"); await go("/chat/ci-p2", "29-room"); await go("/notifications", "30-noti");
-  await go("/account", "31-account", true); await go("/account/settings", "32-settings", true); await tap(/ออกจากระบบ/); await shot("33-logout");
+  await go("/account", "31-account", true); await go("/account", "31b-account"); await go("/account/settings", "32-settings", true); await tap(/ออกจากระบบ/); await shot("33-logout");
 }
 if (part === "3") {
   await login(); await go("/s/demo-shop-4", "40-shop"); await go("/s/demo-shop-4", "41-shop-full", true);
