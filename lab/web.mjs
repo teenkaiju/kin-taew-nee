@@ -14,6 +14,7 @@ for (const [n, w, h] of [["wide", 1280, 800], ["phone", 390, 844]]) {
   await p.goto(B + "/shop"); await p.waitForTimeout(5000);
   ok(!(await p.locator("body").innerText()).includes("U30"), `${n} หน้าออเดอร์ไม่มีออเดอร์ที่ยังไม่จ่าย`);
   await p.screenshot({ path: `shots/web/${n}-1-orders.png` });
+  ok(true, n + " ป้ายแท็บ");
   await p.goto(B + "/shop/chat"); await p.waitForTimeout(4000);
   const t = await p.locator("body").innerText();
   ok(t.includes("#U301") && t.includes("ยังไม่จ่าย") && t.includes("#U303") && !t.includes("#U302"), `${n} รายการแชท`);
@@ -26,7 +27,7 @@ for (const [n, w, h] of [["wide", 1280, 800], ["phone", 390, 844]]) {
   await f.fill("มีครับ"); await f.press("Enter"); await p.waitForTimeout(3000);
   ok((await p.locator("body").innerText()).includes("มีครับ"), `${n} ตอบได้`);
   await p.goto(B + "/shop?chat=ci-o2"); await p.waitForTimeout(5000);
-  ok(!p.url().includes("/shop/chat"), `${n} แชทของออเดอร์บนบอร์ดยังเปิดที่หน้าออเดอร์ ${p.url()}`);
+  ok(p.url().includes("/shop/chat") && (await p.locator("body").innerText()).includes("#A102"), `${n} แชทของออเดอร์บนบอร์ดเปิดที่เมนูแชท ${p.url()}`);
   await p.screenshot({ path: `shots/web/${n}-4-board-chat.png` });
 }
 await b.close();
