@@ -78,6 +78,8 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   // เคยเปิดร้านนี้แล้ว = เห็นเมนูทันที แล้วโหลดของใหม่มาแทน (ราคา/ของหมดตรวจซ้ำที่เซิร์ฟเวอร์ตอนสั่งเสมอ)
   const [data, setData] = useState<ShopDetail | null>(() => last<ShopDetail>(`/shops/${shopId}`));
   const [fresh, setFresh] = useState(false);
+  // ขอข้อมูลตั้งแต่กำลังวาดหน้าแรก ไม่รอให้วาดเสร็จก่อน
+  const [early] = useState(() => ({ id: shopId, p: fetchRecent<ShopDetail>(`/shops/${shopId}`) }));
   const [error, setError] = useState<string | null>(null);
   const [cart, setCart] = useCart(shopId);
   const [cat, setCat] = useState<string>("all");
@@ -88,7 +90,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
 
   useEffect(() => {
     let alive = true;
-    fetchRecent<ShopDetail>(`/shops/${shopId}`)
+    (early.id === shopId ? early.p : fetchRecent<ShopDetail>(`/shops/${shopId}`))
       .then((d) => {
         if (!alive) return;
         setData(d);
