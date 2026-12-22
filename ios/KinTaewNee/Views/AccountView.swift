@@ -26,6 +26,7 @@ struct AccountView: View {
     @State var reviews: MyReviews?
     @State var diet: DietInfo?
     @State var invite: InviteInfo?
+    @State var savedRefund: SavedRefundAccount?
     @State var reordering: String?
     @State var goShop: String?
 
@@ -42,7 +43,7 @@ struct AccountView: View {
                     Section("การจ่ายเงิน") {
                         PaneLink(id: "payments") { PaymentsView() } label: { row("ประวัติการจ่าย", icon: "creditcard") }
                     }
-                    SavedRefundAccountSection()
+                    SavedRefundAccountSection(saved: $savedRefund)
                     Section {
                         PaneLink(id: "more") { AcctMoreView() } label: {
                             row("ตั้งค่า", icon: "gearshape", detail: "แจ้งเตือน · ภาษา · บัญชีที่เชื่อม · ร้านที่บล็อก")
@@ -247,6 +248,7 @@ struct AccountView: View {
         async let r = try? APIClient.shared.getIfAvailable("/account/reviews", as: MyReviews.self)
         async let d = DietStore.load()
         async let i = try? APIClient.shared.getIfAvailable("/account/invite", as: InviteInfo.self)
+        async let rf = try? APIClient.shared.get("/account/refund-account", as: SavedRefundResponse.self).saved
         summary = await s
         let orders = await o ?? []
         recent = Array(orders.filter { $0.status == "completed" }.prefix(3))
@@ -256,6 +258,7 @@ struct AccountView: View {
         reviews = await r
         diet = await d
         invite = await i
+        savedRefund = await rf
         // จอกว้าง: เปิดประวัติการสั่งไว้ในช่องขวาก่อน
         pane?.first("history") { AcctHistoryView().readable() }
         await favorites.load()

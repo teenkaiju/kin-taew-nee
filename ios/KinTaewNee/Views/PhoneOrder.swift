@@ -61,11 +61,11 @@ extension OrderView {
                 if refunding { RefundBlock(detail: d) { Task { await load() } } } else { hero(d) }
                 SlipNotices(detail: d) { showCancel = true }
                 if !refunding, !["cancelled", "rejected"].contains(o.status) { OrderSteps(order: o) }
-                if o.status == "completed" { ReviewRow(orderId: orderId, shopName: d.shop.name, bump: reviewing) }
+                if o.status == "completed", let review { ReviewRow(orderId: orderId, shopName: d.shop.name, state: review) { await loadReview() } }
                 if !d.isTerminal { PushPromptCard(text: "เปิดแจ้งเตือนเพื่อรู้ทันทีเมื่ออาหารพร้อม หรือร้านตอบแชท") }
                 items(d)
                 TableRoundsCard(detail: d)
-                DisputeCard(orderId: orderId, refreshKey: d.refund?.status ?? "")
+                if let dispute { DisputeCard(orderId: orderId, dispute: dispute) { await loadDispute() } }
                 if d.isTerminal { ReorderBlock(detail: d) }
                 more(d, showWay: o.status != "ready")
                 if o.status == "slip_review" && o.payMethod != "payshop" && !refunding {
@@ -503,7 +503,7 @@ struct PhonePayShop: View {
 
 // MARK: - ให้คะแนน
 
-private struct ReviewState: Decodable {
+struct ReviewState: Decodable {
     struct R: Decodable { let rating: Int; let body: String? }
     let review: R?
 }
@@ -512,14 +512,13 @@ private struct ReviewState: Decodable {
 struct ReviewRow: View {
     let orderId: String
     let shopName: String
-    /// เปลี่ยนเมื่อแผ่นให้คะแนนเปิดหรือปิด จะได้โหลดใหม่
-    let bump: Bool
-    @State private var state: ReviewState?
+    let state: ReviewState
+    let reload: () async -> Void
     @State private var open = false
 
     var body: some View {
         Group {
-            if let r = state?.review {
+            if let r = state.review {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 4) {
                         Text("คะแนนที่คุณให้").font(.noto(16, .body, .medium)).foregroundStyle(Theme.ink)
@@ -535,17 +534,12 @@ struct ReviewRow: View {
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            } else if state != nil {
+            } else {
                 Button { open = true } label: { Label("ให้คะแนนร้านนี้", systemImage: "star") }
                     .buttonStyle(PillButton(kind: .ink, height: 50, size: 16))
             }
         }
-        .task(id: bump) { await load() }
-        .sheet(isPresented: $open, onDismiss: { Task { await load() } }) { ReviewSheet(orderId: orderId, shopName: shopName) }
-    }
-
-    private func load() async {
-        if let s = try? await APIClient.shared.get("/orders/\(orderId)/review", as: ReviewState.self) { state = s }
+        .sheet(isPresented: $open, onDismiss: { Task { await reload() } }) { ReviewSheet(orderId: orderId, shopName: shopName) }
     }
 }
 

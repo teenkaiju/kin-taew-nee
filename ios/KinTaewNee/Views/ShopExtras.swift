@@ -166,33 +166,25 @@ struct ReviewsSection: View {
 
 /// สั่งอีกครั้ง (หน้าแรก): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 · กดแล้วใส่เมนูเดิมลงตะกร้าแล้วไปหน้ายืนยัน
 struct OrderAgainRow: View {
-    let userId: String
+    let list: [AgainOrder]
     /// จอกว้าง: เรียงลงมาในช่องขวา
     var column = false
     @EnvironmentObject private var cart: CartStore
-    @State private var list: [AgainOrder] = APIClient.shared.last("/orders/again", as: AgainResponse.self)?.orders ?? []
     @State private var busy: String?
     @State private var goShop: String?
 
     var body: some View {
-        Group {
-            if !list.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("สั่งอีกครั้ง").font(.kTitle3)
-                    if column {
-                        ForEach(list.prefix(4)) { o in card(o) }
-                    } else {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(list) { o in card(o) }
-                            }
-                        }
+        VStack(alignment: .leading, spacing: 10) {
+            Text("สั่งอีกครั้ง").font(.kTitle3)
+            if column {
+                ForEach(list.prefix(4)) { o in card(o) }
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) {
+                        ForEach(list) { o in card(o) }
                     }
                 }
             }
-        }
-        .task(id: userId) {
-            list = (try? await APIClient.shared.fetch("/orders/again", as: AgainResponse.self).orders) ?? list
         }
         .opensCheckout($goShop)
     }

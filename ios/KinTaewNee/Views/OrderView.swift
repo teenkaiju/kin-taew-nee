@@ -18,6 +18,9 @@ struct OrderView: View {
     @State var busy = false
     /// แผ่นให้คะแนนหลังกด "ได้รับแล้ว" (มือถือ)
     @State var reviewing = false
+    /// โหลดที่หน้านี้: SwiftUI ไม่เรียก .task ของการ์ดที่ยังไม่มีอะไรให้วาด
+    @State var dispute: DisputeResponse.Dispute?
+    @State var review: ReviewState?
     @EnvironmentObject var orders: OrdersStore
 
     init(orderId: String, plain: Bool = false) { self.orderId = orderId; self.plain = plain }
@@ -52,10 +55,20 @@ struct OrderView: View {
                 try? await Task.sleep(nanoseconds: 6_000_000_000)
             }
         }
+        .task(id: "\(data == nil)-\(data?.refund?.status ?? "")") { if data != nil { await loadDispute() } }
+        .task(id: "\(data?.order.status ?? "")-\(reviewing)") { if data?.order.status == "completed" { await loadReview() } }
         .onReceive(tick) { _ in now = Int(Date().timeIntervalSince1970) }
         .sheet(isPresented: $showCancel) {
             CancelOrderView(orderId: orderId) { Task { await load() } }
         }
+    }
+
+    func loadDispute() async {
+        if let r = try? await APIClient.shared.get("/orders/\(orderId)/dispute", as: DisputeResponse.self) { dispute = r.dispute }
+    }
+
+    func loadReview() async {
+        if let r = try? await APIClient.shared.get("/orders/\(orderId)/review", as: ReviewState.self) { review = r }
     }
 
     private var cards: some View {
@@ -227,7 +240,7 @@ struct OrderView: View {
         .card()
 
         TableRoundsCard(detail: d)
-        DisputeCard(orderId: orderId, refreshKey: d.refund?.status ?? "")
+        if let dispute { DisputeCard(orderId: orderId, dispute: dispute) { await loadDispute() } }
         if d.isTerminal { ReorderBlock(detail: d) }
         ContactRow(detail: d) { showChat = true }
         if o.status != "pending_payment" {
@@ -387,9 +400,6 @@ final class WebHolder {
 struct SVGView: UIViewRepresentable {
     let svg: String
     var holder: WebHolder? = nil
-    /// หน้าออเดอร์วาดใหม่ทุกวินาที (นับถอยหลัง): โหลดเฉพาะตอน QR เปลี่ยน ไม่งั้นรูปกะพริบหรือไม่ทันขึ้น
-    final class Coordinator { var shown: String? }
-    func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIView(context: Context) -> WKWebView {
         let v = WKWebView()
         holder?.view = v
@@ -398,9 +408,12 @@ struct SVGView: UIViewRepresentable {
         v.scrollView.isScrollEnabled = false
         return v
     }
+    /// โหลดเฉพาะตอน QR เปลี่ยน: หน้านี้วาดใหม่ทุกวินาทีตามเวลานับถอยหลัง ถ้าโหลดซ้ำทุกครั้ง QR จะหายวูบหรือไม่ขึ้นเลย
+    final class Loaded { var svg: String? }
+    func makeCoordinator() -> Loaded { Loaded() }
     func updateUIView(_ view: WKWebView, context: Context) {
-        guard context.coordinator.shown != svg else { return }
-        context.coordinator.shown = svg
+        guard context.coordinator.svg != svg else { return }
+        context.coordinator.svg = svg
         let html = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>html,body{margin:0;background:#fff}svg{width:100%;height:100%}</style></head><body>\(svg)</body></html>"
         view.loadHTMLString(html, baseURL: nil)
     }
