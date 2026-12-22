@@ -1577,7 +1577,7 @@
   .ph-menu .plus:disabled {
     opacity: 0.45;
   }
-  .cart-bar.ph-cartbar {
+  .page .ph .cart-bar.ph-cartbar {
     position: fixed;
     left: 14px;
     right: 14px;
