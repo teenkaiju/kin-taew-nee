@@ -164,18 +164,18 @@ function MapTools({ map, on, locating, onLocate, zoom = true }: { map: GlMap | n
         </svg>
       </button>
       {map && zoom && (
-      <div className="map-zoom">
-        <button type="button" className="map-tool" onClick={() => map.zoomIn()} aria-label={t("ซูมเข้า")}>
-          <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-        </button>
-        <button type="button" className="map-tool" onClick={() => map.zoomOut()} aria-label={t("ซูมออก")}>
-          <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
-            <path d="M5 12h14" />
-          </svg>
-        </button>
-      </div>
+        <div className="map-zoom">
+          <button type="button" className="map-tool" onClick={() => map.zoomIn()} aria-label={t("ซูมเข้า")}>
+            <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+          <button type="button" className="map-tool" onClick={() => map.zoomOut()} aria-label={t("ซูมออก")}>
+            <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+        </div>
       )}
     </>
   );
@@ -225,7 +225,17 @@ function PlaceSearch({ onPick }: { onPick: (p: LatLng) => void }) {
 
   return (
     <div className="map-search">
-      <svg className="map-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+      <svg
+        className="map-search-icon"
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        aria-hidden="true"
+      >
         <circle cx="11" cy="11" r="7" />
         <path d="M16.5 16.5L21 21" />
       </svg>
