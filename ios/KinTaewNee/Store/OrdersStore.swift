@@ -12,7 +12,7 @@ final class OrdersStore: ObservableObject {
     @Published private(set) var pokes = 0
 
     static let done: Set<String> = ["completed", "cancelled", "rejected"]
-    static let unpaid: Set<String> = ["pending_payment", "awaiting_slip"]
+    nonisolated static let unpaid: Set<String> = ["pending_payment", "awaiting_slip"]
 
     var active: [OrderRow] { (rows ?? []).filter { !Self.done.contains($0.status) } }
     var past: [OrderRow] { (rows ?? []).filter { Self.done.contains($0.status) } }

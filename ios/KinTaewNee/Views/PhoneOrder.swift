@@ -336,8 +336,9 @@ struct PhonePay: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Footer {
                 ErrorBanner(message: error)
+                let (words, phase) = (step, press.phase)
                 PhotosPicker(selection: $pick, matching: .images) {
-                    PressLabel(title: "แนบสลิป", busyText: step, phase: press.phase, icon: "paperclip")
+                    PressLabel(title: "แนบสลิป", busyText: words, phase: phase, icon: "paperclip")
                 }
                 .buttonStyle(PillButton())
                 .allowsHitTesting(!press.busy)
