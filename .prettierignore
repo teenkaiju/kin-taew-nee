@@ -11,5 +11,8 @@ public/demo-photos/CREDITS.md
 CONTRIBUTING.md
 CLAUDE.md
 ios
+
+# หน้าตาแผนที่ (สร้างจาก scripts/map-style.mjs)
+**/map-style.json
 ios-shop
 android-shop-native

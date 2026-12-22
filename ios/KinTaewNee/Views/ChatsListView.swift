@@ -3,13 +3,17 @@ import SwiftUI
 /// แท็บแชท: แชทกับร้านของแต่ละออเดอร์ (ออเดอร์ที่ยังเปิด หรือปิดไม่เกิน 24 ชม.)
 struct ChatsListView: View {
     @EnvironmentObject private var session: Session
+    @Environment(\.pane) private var pane
+    @Environment(\.screen) private var screen
     @State private var chats: [ChatRow]?
     @State private var error: String?
     @State private var opened: ChatRow?
 
     var body: some View {
         Group {
-            if !session.isLoggedIn {
+            if !screen.wide {
+                PhoneChats(chats: chats, error: error) { await load() }
+            } else if !session.isLoggedIn {
                 LoginRequiredView(title: "ยังไม่ได้เข้าสู่ระบบ", message: "เข้าสู่ระบบเพื่อคุยกับร้านเรื่องออเดอร์")
             } else if let chats, chats.isEmpty {
                 ContentUnavailableView("ยังไม่มีแชท", systemImage: "bubble.left.and.bubble.right",
@@ -20,18 +24,12 @@ struct ChatsListView: View {
                 List {
                     if !live.isEmpty {
                         Section("กำลังคุย · \(live.count) ออเดอร์") {
-                            ForEach(live) { c in
-                                Button { opened = c } label: { row(c) }
-                                    .buttonStyle(.plain)
-                            }
+                            ForEach(live) { c in link(c) }
                         }
                     }
                     if !done.isEmpty {
                         Section("ออเดอร์จบแล้ว · ลบเองใน 24 ชม.") {
-                            ForEach(done) { c in
-                                Button { opened = c } label: { row(c) }
-                                    .buttonStyle(.plain)
-                            }
+                            ForEach(done) { c in link(c) }
                         }
                     }
                     Text("แชทผูกกับออเดอร์ และจะถูกลบอัตโนมัติ 24 ชั่วโมงหลังออเดอร์จบ")
@@ -48,11 +46,41 @@ struct ChatsListView: View {
             }
         }
         .navigationTitle("แชท")
-        .task(id: session.user?.id) { await load() }
-        .refreshable { await load() }
+        .task(id: session.user?.id) {
+            await load()
+            // จอกว้าง: รายการค้างอยู่ข้างแชทตลอด จึงต้องดึงข้อความล่าสุดเอง
+            while pane != nil, !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                if !Task.isCancelled { await load() }
+            }
+        }
+        .modifier(RefreshIf(on: screen.wide) { await load() })
+        // กลับจากห้องแชท: ตัวเลขยังไม่อ่านต้องหาย
+        .onAppear { if !screen.wide, chats != nil { Task { await load() } } }
         .sensoryFeedback(.selection, trigger: opened) { _, new in new != nil }
         .sheet(item: $opened, onDismiss: { Task { await load() } }) { c in
             ChatView(orderId: c.orderId, shopId: c.shopId, shopName: c.shopName)
+        }
+    }
+
+    @ViewBuilder
+    private func link(_ c: ChatRow) -> some View {
+        if let pane {
+            let id = "chat-" + c.orderId
+            Button {
+                pane.open(id, ownStack: true) { ChatView(orderId: c.orderId, shopId: c.shopId, shopName: c.shopName, beside: true) }
+                // เปิดอ่านแล้ว: ตัวเลขยังไม่อ่านในรายการหายตาม
+                Task {
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    await load()
+                }
+            } label: { row(c) }
+                .buttonStyle(.plain)
+                .listRowBackground(pane.id == id ? Theme.brandTint : Color(uiColor: .systemBackground))
+                .accessibilityAddTraits(pane.id == id ? .isSelected : [])
+        } else {
+            Button { opened = c } label: { row(c) }
+                .buttonStyle(.plain)
         }
     }
 
@@ -142,4 +170,13 @@ struct ChatStatusPill: View {
     }
     private var fg: Color { tone == 1 ? Theme.ok : tone == 2 ? Theme.bad : Theme.warn }
     private var bg: Color { tone == 1 ? Theme.okBg : tone == 2 ? Theme.badBg : Theme.warnBg }
+}
+
+/// ดึงลงเพื่อโหลดใหม่ของระบบ (มือถือใช้ปิ่นโตใน TabPage แทน)
+struct RefreshIf: ViewModifier {
+    let on: Bool
+    let work: () async -> Void
+    func body(content: Content) -> some View {
+        if on { content.refreshable { await work() } } else { content }
+    }
 }

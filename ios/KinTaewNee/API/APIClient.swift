@@ -104,6 +104,30 @@ final class APIClient {
         try await send(path, method: "GET", body: nil)
     }
 
+    // MARK: - คำตอบล่าสุด (เปิดหน้าเดิมซ้ำเห็นของทันที แล้วค่อยโหลดของใหม่มาแทน)
+
+    private let recent = RecentResponses()
+
+    /// คำตอบล่าสุดของ GET นี้ที่โหลดผ่าน `fetch` ในรอบการเปิดแอปนี้ · ไม่มี = nil
+    func last<T: Decodable>(_ path: String, as type: T.Type = T.self) -> T? {
+        if let value = recent.value(path) as? T { return value }
+        guard let data = recent.kept(path), let value = try? Self.decoder.decode(T.self, from: data) else { return nil }
+        recent.set(path, value, kept: true)
+        return value
+    }
+
+    /// GET แล้วจำคำตอบไว้ให้ `last` · keep = เก็บลงเครื่องด้วย (เฉพาะข้อมูลสาธารณะ เช่น รายการร้าน) ให้เปิดแอปครั้งหน้าเห็นทันที
+    func fetch<T: Decodable>(_ path: String, as type: T.Type = T.self, keep: Bool = false) async throws -> T {
+        let data = try await sendRaw(path, method: "GET", body: nil).0
+        let value: T = try decode(path, data)
+        recent.set(path, value, kept: keep)
+        if keep { recent.keep(path, data) }
+        return value
+    }
+
+    /// ออกจากระบบ/ลบบัญชี: ลืมคำตอบทั้งหมด
+    func forgetRecent() { recent.clear() }
+
     func post<T: Decodable>(_ path: String, json: [String: Any?] = [:], as type: T.Type = T.self) async throws -> T {
         let clean = json.compactMapValues { $0 }
         return try await send(path, method: "POST", body: try JSONSerialization.data(withJSONObject: clean))
@@ -184,6 +208,10 @@ final class APIClient {
     }
 
     private func send<T: Decodable>(_ path: String, method: String, body: Data?) async throws -> T {
+        try decode(path, try await sendRaw(path, method: method, body: body).0)
+    }
+
+    private func sendRaw(_ path: String, method: String, body: Data?) async throws -> (Data, HTTPURLResponse) {
         let (data, http) = try await perform { token in
             var req = URLRequest(url: self.url(path))
             req.httpMethod = method
@@ -196,6 +224,10 @@ final class APIClient {
             return req
         }
         guard (200..<300).contains(http.statusCode) else { throw Self.error(http.statusCode, data) }
+        return (data, http)
+    }
+
+    private func decode<T: Decodable>(_ path: String, _ data: Data) throws -> T {
         if T.self == EmptyResponse.self { return EmptyResponse() as! T }
         do {
             return try Self.decoder.decode(T.self, from: data)
@@ -203,7 +235,7 @@ final class APIClient {
             #if DEBUG
             print("decode \(path):", error)
             #endif
-            throw APIError(status: http.statusCode, message: "อ่านข้อมูลจากเซิร์ฟเวอร์ไม่ได้", code: "decode", needs: false)
+            throw APIError(status: 200, message: "อ่านข้อมูลจากเซิร์ฟเวอร์ไม่ได้", code: "decode", needs: false)
         }
     }
 
@@ -227,6 +259,47 @@ final class APIClient {
         var message = body?.error ?? "เกิดข้อผิดพลาด (\(status))"
         if let ref = body?.ref { message += " · รหัสอ้างอิง \(ref)" }
         return APIError(status: status, message: message, code: body?.code, needs: body?.needs != nil)
+    }
+}
+
+/// คำตอบ GET ล่าสุดตาม path · ค่าที่ถอดแล้วอยู่ในหน่วยความจำ 30 นาที (สูงสุด 60 รายการ) · ตัวที่ keep เก็บเป็นไฟล์ใน Caches ด้วย ใช้ได้ 24 ชม.
+private final class RecentResponses: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String: (value: Any, until: Date)] = [:]
+    private let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("ktn-recent", isDirectory: true)
+    private static let keptAge: TimeInterval = 24 * 3600
+    private static let memoryAge: TimeInterval = 30 * 60
+
+    func value(_ path: String) -> Any? {
+        lock.withLock { values[path].flatMap { $0.until > Date() ? $0.value : nil } }
+    }
+
+    func set(_ path: String, _ value: Any, kept: Bool) {
+        lock.withLock {
+            if values.count >= 60 { values.removeAll() }
+            values[path] = (value, Date().addingTimeInterval(kept ? Self.keptAge : Self.memoryAge))
+        }
+    }
+
+    func kept(_ path: String) -> Data? {
+        let file = fileURL(path)
+        guard let at = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+              -at.timeIntervalSinceNow < Self.keptAge else { return nil }
+        return try? Data(contentsOf: file)
+    }
+
+    func keep(_ path: String, _ data: Data) {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? data.write(to: fileURL(path), options: .atomic)
+    }
+
+    func clear() {
+        lock.withLock { values.removeAll() }
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    private func fileURL(_ path: String) -> URL {
+        dir.appendingPathComponent(path.replacingOccurrences(of: "/", with: "_") + ".json")
     }
 }
 

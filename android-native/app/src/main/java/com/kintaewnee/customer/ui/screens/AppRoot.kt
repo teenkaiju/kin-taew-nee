@@ -1,5 +1,36 @@
 package com.kintaewnee.customer.ui.screens
 
+import androidx.lifecycle.repeatOnLifecycle
+import com.kintaewnee.customer.ui.LocalTab
+import com.kintaewnee.customer.store.OrdersStore
+import com.kintaewnee.customer.ui.Nav
+import com.kintaewnee.customer.ui.components.LocalScreen
+import com.kintaewnee.customer.ui.components.EDGE
+import com.kintaewnee.customer.ui.components.GAP
+import com.kintaewnee.customer.ui.components.LocalInPane
+import com.kintaewnee.customer.ui.components.MainBar
+import com.kintaewnee.customer.ui.components.panel
+import com.kintaewnee.customer.ui.components.RailItem
+import com.kintaewnee.customer.ui.components.Readable
+import com.kintaewnee.customer.ui.components.rememberScreen
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.Alignment
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.compose.ui.graphics.Color
+import com.kintaewnee.customer.ui.components.Motion
 import android.content.Context
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
@@ -14,12 +45,7 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.ReceiptLong
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +61,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -57,6 +84,7 @@ import com.kintaewnee.customer.auth.needsProfile
 import com.kintaewnee.customer.auth.needsTerms
 import com.kintaewnee.customer.store.AppUpdate
 import com.kintaewnee.customer.store.Push
+import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
 import com.kintaewnee.customer.ui.routeForUrl
@@ -81,7 +109,12 @@ fun AppRoot(activity: MainActivity) {
     val pendingUrl by activity.pendingUrl.collectAsState()
     val updateRule by AppUpdate.required.collectAsState()
 
-    LaunchedEffect(Unit) { session.start() }
+    LaunchedEffect(Unit) {
+        // ทดสอบอัตโนมัติ (แอป debug เท่านั้น): เข้าบัญชีทดลองก่อนเปิดหน้า
+        val email = activity.intent?.getStringExtra("ktn.demo_email")
+        if (BuildConfig.DEBUG && email != null) session.signInDemo(email, activity.intent?.getStringExtra("ktn.demo_password").orEmpty())
+        session.start()
+    }
     // เวอร์ชันขั้นต่ำจากหลังบ้าน (เช็กอีกครั้งทุกครั้งที่กลับเข้าแอป)
     LaunchedEffect(Unit) { AppUpdate.check() }
     // ล็อกอินแล้ว: โหลดร้านโปรด + ส่ง token แจ้งเตือน
@@ -118,6 +151,33 @@ fun AppRoot(activity: MainActivity) {
         routeForUrl(url)?.let { nav.navigate(it) }
     }
 
+    var tab by rememberSaveable { mutableIntStateOf(if (BuildConfig.DEBUG) activity.intent?.getIntExtra("ktn.tab", 0) ?: 0 else 0) }
+    var chatUnread by remember { mutableIntStateOf(0) }
+    // เวลาข้อความล่าสุดที่รู้แล้ว · null = เพิ่งเปิดแอป (ไม่ดังย้อนหลัง)
+    var chatSeenAt by remember { mutableStateOf<Long?>(null) }
+    // ดูแชทที่ยังไม่อ่านทุก 20 วินาที (ออกจากระบบ = ไม่แสดง)
+    LaunchedEffect(me?.user?.id, tab) {
+        while (true) {
+            if (me?.user == null) { chatUnread = 0; chatSeenAt = null; break }
+            runCatching { Api.get<ChatUnreadResponse>("/chats/unread") }.getOrNull()?.let {
+                chatUnread = it.chats
+                val at = it.latest?.at ?: 0L
+                val seen = chatSeenAt
+                if (seen != null && at > seen) Sounds.play(Sounds.Name.Chat)
+                chatSeenAt = maxOf(seen ?: 0L, at)
+            }
+            delay(20_000)
+        }
+    }
+    val screen = rememberScreen()
+    // มือถือ: ออเดอร์ที่กำลังทำ (แถบหน้าแรก ตัวเลขบนแท็บ แท็บออเดอร์) · ดูเฉพาะตอนแอปอยู่หน้าจอ
+    val pokes by OrdersStore.pokes.collectAsState()
+    LaunchedEffect(me?.user?.id) { OrdersStore.reset() }
+    LaunchedEffect(me?.user?.id, tab, pokes, screen.wide) {
+        if (me?.user == null || screen.wide) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { OrdersStore.watch() }
+    }
+
     // เวอร์ชันเก่ากว่าขั้นต่ำที่หลังบ้านตั้ง = หน้าให้อัปเดตแทนทั้งแอป
     val rule = updateRule
     if (rule != null) {
@@ -125,47 +185,23 @@ fun AppRoot(activity: MainActivity) {
         return
     }
 
-    CompositionLocalProvider(LocalNav provides nav) {
+    CompositionLocalProvider(LocalNav provides remember(nav) { Nav(nav) }, LocalScreen provides screen, LocalTab provides { tab = it }) {
         Box(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
             NavHost(
                 nav,
                 startDestination = Routes.MAIN,
-                enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(260)) },
-                exitTransition = { fadeOut(tween(200)) },
-                popEnterTransition = { fadeIn(tween(200)) },
-                popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(260)) },
+                modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+                enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, Motion.open()) },
+                exitTransition = { fadeOut(tween(Motion.OPEN)) },
+                popEnterTransition = { fadeIn(tween(Motion.CLOSE)) },
+                popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(Motion.OPEN, easing = Motion.Out)) },
             ) {
-                composable(Routes.MAIN) { MainTabs() }
-                composable("shop/{id}", listOf(navArgument("id") { type = NavType.StringType })) { ShopScreen(it.arguments?.getString("id").orEmpty()) }
-                composable("checkout/{id}", listOf(navArgument("id") { type = NavType.StringType })) { CheckoutScreen(it.arguments?.getString("id").orEmpty()) }
-                composable("order/{id}", listOf(navArgument("id") { type = NavType.StringType })) { OrderScreen(it.arguments?.getString("id").orEmpty()) }
-                composable("chat/{id}", listOf(navArgument("id") { type = NavType.StringType })) { ChatScreen(it.arguments?.getString("id").orEmpty()) }
-                composable("receipt/{id}", listOf(navArgument("id") { type = NavType.StringType })) { ReceiptScreen(it.arguments?.getString("id").orEmpty()) }
-                composable(Routes.NOTIFICATIONS) { NotificationsScreen() }
-                composable(Routes.LOGIN) { LoginScreen() }
-                composable(Routes.SUPPORT) { SupportScreen() }
-                composable(Routes.BLOCKED) { BlockedShopsScreen() }
-                composable(Routes.PAYMENTS) { PaymentsScreen() }
-                composable(Routes.PROFILE) { ProfileEditScreen(required = false) }
-                composable(Routes.SPIN) { SpinScreen(pushed = true) }
-                composable(Routes.ACCT_MORE) { AcctMoreScreen() }
-                composable(Routes.ACCT_SUMMARY) { AcctSummaryScreen() }
-                composable(Routes.ACCT_HISTORY) { AcctHistoryScreen() }
-                composable(Routes.ACCT_FAVORITES) { AcctFavoritesScreen() }
-                composable(Routes.ACCT_ADDRESSES) { AcctAddressesScreen() }
-                composable(Routes.ACCT_CODES) { AcctCodesScreen() }
-                composable(Routes.ACCT_REVIEWS) { AcctReviewsScreen() }
-                composable(Routes.ACCT_DIET) { AcctDietScreen() }
-                composable(Routes.ACCT_INVITE) { AcctInviteScreen() }
-                composable(Routes.ACCT_NOTIFY) { AcctNotifyScreen() }
-                composable(Routes.ACCT_SETTINGS) { AcctSettingsScreen() }
-                composable(Routes.ACCT_LINKED) { AcctLinkedScreen() }
-                composable("problem?order={order}", listOf(navArgument("order") { type = NavType.StringType; nullable = true; defaultValue = null })) {
-                    AcctProblemScreen(it.arguments?.getString("order"))
-                }
+                composable(Routes.MAIN) { MainTabs(tab, { tab = it }, chatUnread) }
+                pages()
             }
 
             when {
+                loaded && me?.user == null && !welcomeSeen && !screen.wide -> PhoneLogin { welcomeSeen = true; prefs.edit().putBoolean("welcome", true).apply() }
                 loaded && me?.user == null && !welcomeSeen -> WelcomeScreen(
                     onLogin = { welcomeSeen = true; prefs.edit().putBoolean("welcome", true).apply(); nav.navigate(Routes.LOGIN) },
                     onSkip = { welcomeSeen = true; prefs.edit().putBoolean("welcome", true).apply() },
@@ -177,78 +213,136 @@ fun AppRoot(activity: MainActivity) {
     }
 }
 
-/** icon = ไอคอน Material · res = ไอคอนวาดเอง (ปิ่นโตของแท็บจับฉลาก) */
-private data class Tab(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector? = null, val res: Int? = null)
+/** ทุกหน้าที่เปิดซ้อนได้ (ใช้ทั้งเต็มจอ และในช่องขวาของหน้าสองช่อง) */
+private fun NavGraphBuilder.pages() {
+    composable("shop/{id}", listOf(navArgument("id") { type = NavType.StringType })) { ShopScreen(it.arguments?.getString("id").orEmpty()) }
+    composable("checkout/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
+        val id = it.arguments?.getString("id").orEmpty()
+        // จอกว้าง: ตะกร้าและการสั่งอยู่ข้างเมนูในหน้าร้าน
+        if (LocalScreen.current.wide && !LocalInPane.current) ShopScreen(id) else Readable { CheckoutScreen(id) }
+    }
+    composable("order/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
+        val id = it.arguments?.getString("id").orEmpty()
+        if (LocalScreen.current.wide && !LocalInPane.current) WideOrderPage(id) else Readable { OrderScreen(id) }
+    }
+    composable("chat/{id}", listOf(navArgument("id") { type = NavType.StringType })) { Readable(820.dp) { ChatScreen(it.arguments?.getString("id").orEmpty()) } }
+    composable("receipt/{id}", listOf(navArgument("id") { type = NavType.StringType })) { Readable(640.dp) { ReceiptScreen(it.arguments?.getString("id").orEmpty()) } }
+    composable(Routes.NOTIFICATIONS) { Readable { NotificationsScreen() } }
+    composable(Routes.LOGIN) { Readable(640.dp) { LoginScreen() } }
+    composable(Routes.SUPPORT) { Readable { SupportScreen() } }
+    composable(Routes.BLOCKED) { Readable { BlockedShopsScreen() } }
+    composable(Routes.PAYMENTS) { Readable { PaymentsScreen() } }
+    composable(Routes.PROFILE) { Readable { ProfileEditScreen(required = false) } }
+    composable(Routes.SEARCH) { SearchScreen() }
+    composable(Routes.SPIN) { Readable(640.dp) { SpinScreen(pushed = true) } }
+    composable(Routes.ACCT_MORE) { Readable { AcctMoreScreen() } }
+    composable(Routes.ACCT_SUMMARY) { Readable { AcctSummaryScreen() } }
+    composable(Routes.ACCT_HISTORY) { Readable { AcctHistoryScreen() } }
+    composable(Routes.ACCT_FAVORITES) { Readable { AcctFavoritesScreen() } }
+    composable(Routes.ACCT_ADDRESSES) { Readable { AcctAddressesScreen() } }
+    composable(Routes.ACCT_CODES) { Readable { AcctCodesScreen() } }
+    composable(Routes.ACCT_REVIEWS) { Readable { AcctReviewsScreen() } }
+    composable(Routes.ACCT_DIET) { Readable { AcctDietScreen() } }
+    composable(Routes.ACCT_INVITE) { Readable { AcctInviteScreen() } }
+    composable(Routes.ACCT_NOTIFY) { Readable { AcctNotifyScreen() } }
+    composable(Routes.ACCT_SETTINGS) { Readable { AcctSettingsScreen() } }
+    composable(Routes.ACCT_LINKED) { Readable { AcctLinkedScreen() } }
+    composable("problem?order={order}", listOf(navArgument("order") { type = NavType.StringType; nullable = true; defaultValue = null })) {
+        Readable { AcctProblemScreen(it.arguments?.getString("order")) }
+    }
+}
 
 private val tabs = listOf(
-    Tab("หน้าแรก", Icons.Outlined.Home),
-    Tab("จับฉลาก", res = com.kintaewnee.customer.R.drawable.ic_pinto),
-    Tab("ออเดอร์", Icons.Outlined.ReceiptLong),
-    Tab("แชท", Icons.AutoMirrored.Outlined.Chat),
-    Tab("บัญชี", Icons.Outlined.Person),
+    RailItem("หน้าแรก", Icons.Outlined.Home),
+    RailItem("จับฉลาก", res = com.kintaewnee.customer.R.drawable.ic_pinto),
+    RailItem("ออเดอร์", Icons.Outlined.ReceiptLong),
+    RailItem("แชท", Icons.AutoMirrored.Outlined.Chat),
+    RailItem("บัญชี", Icons.Outlined.Person),
 )
 
-/** แถบล่าง 5 แท็บ (แจ้งเตือนอยู่ที่ปุ่มกระดิ่งหน้าแรก) */
+/** 5 แท็บ (แจ้งเตือนอยู่ที่ปุ่มกระดิ่งหน้าแรก) · จอแคบมีแถบล่าง · จอกว้างใช้แถบบน (MainBar) และแชท บัญชีเป็นสองช่อง */
 @Composable
-private fun MainTabs() {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+private fun MainTabs(tab: Int, setTab: (Int) -> Unit, chatUnread: Int) {
+    val screen = LocalScreen.current
+    val tabStates = rememberSaveableStateHolder()
     val haptic = LocalHapticFeedback.current
     val c = K.colors
     val me by AppState.session.me.collectAsState()
-    var chatUnread by remember { mutableIntStateOf(0) }
-    // ดูแชทที่ยังไม่อ่านทุก 20 วินาที (ออกจากระบบ = ไม่แสดง)
-    LaunchedEffect(me?.user?.id, tab) {
-        while (true) {
-            if (me?.user == null) { chatUnread = 0; break }
-            runCatching { Api.get<ChatUnreadResponse>("/chats/unread") }.getOrNull()?.let { chatUnread = it.chats }
-            delay(20_000)
+    // จำตำแหน่งเลื่อนของแต่ละแท็บไว้ สลับกลับมาอยู่ที่เดิม
+    val page: @Composable () -> Unit = {
+        tabStates.SaveableStateProvider(tab) {
+            val split = screen.wide && me?.user != null
+            when (tab) {
+                0 -> HomeScreen()
+                1 -> Readable(640.dp) { SpinScreen() }
+                2 -> if (split) WideOrders() else Readable { OrdersListScreen() }
+                3 -> SplitTab(split, "เลือกแชทจากรายการด้านซ้าย", { setTab(0) }) { ChatsListScreen() }
+                else -> SplitTab(split, "เลือกจากรายการด้านซ้าย", { setTab(0) }) { AccountScreen() }
+            }
         }
+    }
+    if (screen.wide) {
+        // เว้นขอบระบบครั้งเดียวตรงนี้ หน้าข้างในไม่เว้นซ้ำ
+        Column(Modifier.fillMaxSize().background(c.bgSoft).statusBarsPadding().navigationBarsPadding()) {
+            MainBar(tabs, tab, { if (it == 3) chatUnread else 0 }) { i ->
+                if (tab != i) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                setTab(i)
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) { page() }
+        }
+        return
     }
     Scaffold(
         containerColor = c.bgSoft,
         bottomBar = {
-            NavigationBar(containerColor = c.surface, tonalElevation = 0.dp) {
-                tabs.forEachIndexed { i, t ->
-                    NavigationBarItem(
-                        selected = tab == i,
-                        onClick = {
-                            if (tab != i) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            tab = i
-                        },
-                        icon = {
-                            if (i == 3 && chatUnread > 0) {
-                                BadgedBox(badge = { Badge(containerColor = c.brand) { Text("$chatUnread") } }) { TabIcon(t) }
-                            } else {
-                                TabIcon(t)
-                            }
-                        },
-                        label = { Text(t.title, style = KType.caption2) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = c.ink,
-                            selectedTextColor = c.ink,
-                            indicatorColor = c.fill,
-                            unselectedIconColor = c.muted,
-                            unselectedTextColor = c.muted,
-                        ),
-                    )
-                }
+            val orders by OrdersStore.state.collectAsState()
+            PhoneTabBar(tabs, tab, { if (it == 2 && me?.user != null) orders.active.size else if (it == 3) chatUnread else 0 }) { i ->
+                if (tab != i) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                setTab(i)
             }
         },
     ) { pad ->
-        Box(Modifier.padding(bottom = pad.calculateBottomPadding()).fillMaxSize()) {
-            when (tab) {
-                0 -> HomeScreen()
-                1 -> SpinScreen()
-                2 -> OrdersListScreen()
-                3 -> ChatsListScreen()
-                else -> AccountScreen()
-            }
-        }
+        Box(Modifier.padding(bottom = pad.calculateBottomPadding()).fillMaxSize()) { page() }
     }
 }
 
+private const val EMPTY = "empty"
+
+/** จอกว้าง: รายการค้างไว้ซ้าย เปิดหน้าย่อยในช่องขวา · จอแคบหรือยังไม่ได้เข้าสู่ระบบ: หน้าเดียวเหมือนเดิม */
 @Composable
-private fun TabIcon(t: Tab) {
-    if (t.res != null) Icon(androidx.compose.ui.res.painterResource(t.res), null)
-    else if (t.icon != null) Icon(t.icon, null)
+private fun SplitTab(split: Boolean, empty: String, onHome: () -> Unit, list: @Composable () -> Unit) {
+    if (!split) return Readable { list() }
+    val screen = LocalScreen.current
+    val detail = rememberNavController()
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    val entry by detail.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    fun open(r: String) {
+        picked = r
+        detail.navigate(r) { popUpTo(EMPTY); launchSingleTop = false }
+    }
+    Row(Modifier.fillMaxSize().padding(horizontal = EDGE), Arrangement.spacedBy(GAP)) {
+        CompositionLocalProvider(
+            LocalNav provides Nav(detail, if (route == EMPTY) null else picked, onPick = ::open, onFirst = { if (picked == null) open(it) }, onHome = onHome),
+            LocalScreen provides screen.copy(pane = screen.list),
+        ) { Box(Modifier.width(screen.list).fillMaxHeight().panel()) { list() } }
+        CompositionLocalProvider(
+            LocalNav provides Nav(detail, atRoot = detail.previousBackStackEntry?.destination?.route == EMPTY, onHome = onHome),
+            LocalScreen provides screen.copy(pane = screen.pane - screen.list - GAP),
+            LocalInPane provides true,
+        ) {
+            NavHost(
+                detail, startDestination = EMPTY, modifier = Modifier.weight(1f).fillMaxHeight().panel(K.colors.bgSoft),
+                enterTransition = { fadeIn(tween(Motion.CLOSE)) }, exitTransition = { fadeOut(tween(Motion.CLOSE)) },
+                popEnterTransition = { fadeIn(tween(Motion.CLOSE)) }, popExitTransition = { fadeOut(tween(Motion.CLOSE)) },
+            ) {
+                composable(EMPTY) {
+                    Box(Modifier.fillMaxSize().background(K.colors.bgSoft), contentAlignment = Alignment.Center) {
+                        Text(empty, style = KType.subheadline, color = K.colors.muted)
+                    }
+                }
+                pages()
+            }
+        }
+    }
 }

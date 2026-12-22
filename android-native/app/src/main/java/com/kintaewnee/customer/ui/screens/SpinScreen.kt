@@ -1,5 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.LocalScreen
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -65,6 +66,7 @@ import com.kintaewnee.customer.api.SpinMenu
 import com.kintaewnee.customer.api.SpinMenuResponse
 import com.kintaewnee.customer.store.AppPrefs
 import com.kintaewnee.customer.store.Safety
+import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
@@ -74,6 +76,7 @@ import com.kintaewnee.customer.ui.components.Chip
 import com.kintaewnee.customer.ui.components.EmptyState
 import com.kintaewnee.customer.ui.components.ErrorBanner
 import com.kintaewnee.customer.ui.components.ListToggle
+import com.kintaewnee.customer.ui.components.LocalScreen
 import com.kintaewnee.customer.ui.components.PrimaryButton
 import com.kintaewnee.customer.ui.components.RemoteImage
 import com.kintaewnee.customer.ui.components.SecondaryButton
@@ -131,6 +134,7 @@ fun SpinScreen(pushed: Boolean = false) {
         if (list.isEmpty()) return
         shaking = true
         buzz()
+        Sounds.play(Sounds.Name.Shake)
         scope.launch {
             for (d in listOf(-12f, 12f, -9f, 9f, -5f, 5f, 0f)) wobble.animateTo(d, tween(70))
             delay(120)
@@ -154,8 +158,15 @@ fun SpinScreen(pushed: Boolean = false) {
     ShakeDetector { shake() }
 
     val count = candidates().size
+    if (!LocalScreen.current.wide) return PhoneSpin(
+        SpinForm(
+            openOnly, { openOnly = it }, budget, { budget = it }, method, { method = it }, loaded, error, count, shaking, { wobble.value }, { shake() },
+            picked, picked?.let { p -> menus.filter { it.shopId == p.id }.minOfOrNull { it.price } }, skipped.isNotEmpty(),
+            { picked?.let { AppPrefs.skipToday(it.id) }; skipped = AppPrefs.skippedToday(); picked = null }, { AppPrefs.clearSkipped(); skipped = emptySet() },
+        ), if (pushed) backAction() else null,
+    )
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
-        TopBar("จับฉลาก", onBack = if (pushed) backAction() else null)
+        if (pushed || !LocalScreen.current.wide) TopBar("จับฉลาก", onBack = if (pushed) backAction() else null)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -243,7 +254,7 @@ private fun SpinResult(s: ShopSummary, pool: Int, menus: List<SpinMenu>, onActio
         }
         Card(padding = 0.dp) {
             Column {
-                RemoteImage(s.imageUrl, Modifier.fillMaxWidth().height(150.dp))
+                RemoteImage(s.imageUrl, Modifier.fillMaxWidth().height(150.dp), full = true)
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(cleanName(s.name), style = KType.title3, color = c.ink, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)

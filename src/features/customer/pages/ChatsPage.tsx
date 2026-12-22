@@ -1,6 +1,7 @@
 /** แท็บแชท (เหมือนแอป iOS): รวมแชทของออเดอร์ที่ยังเปิด หรือจบไม่เกิน 24 ชม. แตะแล้วเปิดห้องแชท (/chat/:id) */
 import { useEffect, useState } from "react";
-import { api, STATUS_TH, timeTH } from "@/lib/api.ts";
+import { STATUS_TH, timeTH } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { statusTone } from "@/components/ChatPanel.tsx";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
@@ -10,9 +11,12 @@ import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { PageHead } from "@/features/customer/components/kit.tsx";
 import { usePolling } from "@/lib/polling.ts";
 import { locale, t } from "@/lib/i18n.ts";
+import { useWide } from "@/lib/use-wide.ts";
+import { PhoneChats } from "@/features/customer/phone/PhoneLists.tsx";
 
-type Chat = {
+export type Chat = {
   order_id: string;
+  shop_id?: string;
   code: string;
   status: string;
   shop_name: string;
@@ -43,11 +47,13 @@ function when(sec: number) {
 
 export default function ChatsPage() {
   const { me } = useSession();
-  const [chats, setChats] = useState<Chat[] | null>(null);
+  const wide = useWide();
+  const [chats, setChats] = useState<Chat[] | null>(() => last<{ chats: Chat[] }>("/chats")?.chats ?? null);
+  const [warm] = useState(() => chats !== null);
   const [error, setError] = useState<string | null>(null);
 
   const load = () =>
-    api<{ chats: Chat[] }>("/chats")
+    fetchRecent<{ chats: Chat[] }>("/chats")
       .then((r) => (setChats(r.chats), setError(null)))
       .catch((e) => setError(e.message));
 
@@ -57,10 +63,16 @@ export default function ChatsPage() {
   }, [me?.user?.id]);
   usePolling(load, 10000, !!me?.user);
 
+  if (!wide) return <PhoneChats chats={chats} error={error} reload={load} />;
   const live = chats?.filter((c) => c.open) ?? [];
   const done = chats?.filter((c) => !c.open) ?? [];
   const row = (c: Chat, i: number) => (
-    <Link key={c.order_id} href={`/chat/${c.order_id}`} className={`kc-row an-up${c.open ? "" : " done"}`} style={stagger(i)}>
+    <Link
+      key={c.order_id}
+      href={`/chat/${c.order_id}`}
+      className={`kc-row${warm ? "" : " an-up"}${c.open ? "" : " done"}`}
+      style={warm ? undefined : stagger(i)}
+    >
       <span className="kc-av" aria-hidden="true">
         {c.shop_name.slice(0, 1)}
       </span>
