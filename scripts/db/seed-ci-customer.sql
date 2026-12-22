@@ -16,3 +16,5 @@ INSERT INTO saved_addresses (id, user_id, label, note, lat, lng, is_default, cre
  ('ci-a1', 'ci-c2', 'หอพัก', 'ตึก 2 ห้อง 204', 13.8203, 100.5139, 1, unixepoch()), ('ci-a2', 'ci-c2', 'ตึกคณะวิศวะ', 'หน้าลิฟต์ชั้น 1', 13.8189, 100.5147, 0, unixepoch());
 INSERT INTO notifications (id, user_id, kind, title, body, url, created_at) VALUES
  ('ci-cn1', 'ci-c2', 'order', 'ร้านรับออเดอร์แล้ว', 'ออเดอร์ #A102 กำลังทำ', '/orders/ci-o2', unixepoch() - 1300);
+-- คำขอเพิ่มเมนูใน seed-ci-shop.sql ใช้ชื่อช่องไม่ตรงกับของจริง (item_id) แอปลูกค้าจึงอ่านแชทไม่ได้
+UPDATE order_extras SET items = replace(items, '"menu_item_id"', '"item_id"') WHERE id = 'ci-x1';

@@ -371,34 +371,22 @@ fun HomeScreen() {
                     )
                 }
             }
-            grid(adShops, columns, { "ad-" + it.id }, "shop", side = 16.dp) { s ->
+            // โฆษณาขึ้นก่อน แล้วต่อด้วยร้านตามลำดับ (ร้านเดียวกันอยู่ได้ทั้งสองที่)
+            grid(adShops.map { true to it } + shown.map { false to it }, columns, { (ad, s) -> if (ad) "ad-" + s.id else s.id }, "shop", side = 16.dp) { (ad, s) ->
                 ShopCard(
                     s,
                     distance = loc.distanceText(s.lat, s.lng),
                     fav = s.id in favIds,
                     modifier = Modifier.padding(horizontal = if (columns > 1) 0.dp else 16.dp),
-                    ad = true,
-                    onFav = {
-                        if (me?.user != null) AppState.favorites.toggle(s.id) else nav.navigate(Routes.LOGIN)
-                    },
-                ) {
-                    Ads.tapAdCard(s.id)
-                    nav.navigate(Routes.shop(s.id))
-                }
-            }
-            grid(shown, columns, { it.id }, "shop", side = 16.dp) { s ->
-                ShopCard(
-                    s,
-                    distance = loc.distanceText(s.lat, s.lng),
-                    fav = s.id in favIds,
-                    modifier = Modifier.padding(horizontal = if (columns > 1) 0.dp else 16.dp),
+                    ad = ad,
                     onFav = {
                         if (me?.user != null) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (!ad) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             AppState.favorites.toggle(s.id)
                         } else nav.navigate(Routes.LOGIN)
                     },
                 ) {
+                    if (ad) Ads.tapAdCard(s.id)
                     nav.navigate(Routes.shop(s.id))
                 }
             }
