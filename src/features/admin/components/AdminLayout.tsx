@@ -5,6 +5,7 @@ import { LangSwitch } from "@/components/LangSwitch.tsx";
 import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { t } from "@/lib/i18n.ts";
 import { AskHost } from "./Ask.tsx";
+import { webVersion } from "@/lib/version.ts";
 
 /** รายการเมนู: ที่อยู่ ชื่อ จำนวนงาน และสีเลข (hot = ส้มอิฐ เงินค้าง · warn = เหลือง รอตรวจ) */
 export type AdminNavItem = readonly [href: string, label: string, count?: number, tone?: "hot" | "warn"];
@@ -157,6 +158,7 @@ export function AdminLayout({
               {email}
             </span>
           )}
+          <span className="adm-who">{t("เวอร์ชันเว็บ {0}", { 0: webVersion("admin") })}</span>
           <button className="adm-logout" onClick={() => logoutTo(reload, "/admin")}>
             <Icon name="out" size={18} />
             <span className="lbl">{t("ออกจากระบบ")}</span>

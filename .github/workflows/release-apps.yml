@@ -1,28 +1,33 @@
 name: Release apps
 
-# สร้างไฟล์แอปสำหรับสโตร์ (Android .aab · iOS .ipa) และส่งขึ้นสโตร์ · คู่มือ: docs/RELEASE-APPS.md
+# สร้างไฟล์แอปสำหรับสโตร์ (Android .aab · iOS .ipa) ของแอปลูกค้าและแอปร้านค้า แล้วส่งขึ้นช่องทดสอบของสโตร์
+# คู่มือ: docs/RELEASE-APPS.md · เลขเวอร์ชันและที่ตั้งโปรเจกต์อ่านจาก versions.json ที่เดียว
 #
-# - merge เข้า main ที่แก้ ios/ หรือ android-native/ → สร้างไฟล์แบบ release ไว้ดาวน์โหลด (ไม่ส่งสโตร์)
-# - push tag `app-v1.2.3` หรือกด "Run workflow" → สร้างไฟล์เวอร์ชัน 1.2.3 แล้วส่งเข้าช่องทดสอบ
-#   (iOS: TestFlight · Android: Internal testing) หลังมีคนกดอนุมัติใน environment `app-stores`
+# - merge เข้า main ที่แก้แอปไหน → สร้างไฟล์ release ของแอปนั้นไว้ดาวน์โหลด 14 วัน (ไม่ส่งสโตร์)
+# - push tag `customer-v1.2.3` / `shop-v1.2.3` (ต้องตรงกับ versions.json) → สร้างไฟล์ เก็บไว้ใน GitHub Release แบบร่าง
+#   แล้วส่งเข้าช่องทดสอบ (iOS: TestFlight · Android: Internal testing) หลังมีคนกดอนุมัติใน environment `app-stores`
+# - กด "Run workflow" = สร้างไฟล์ของแอปที่เลือก · ติ๊ก upload เพื่อส่งช่องทดสอบด้วย
 # - ยังไม่มี secrets ของสโตร์ = ข้ามขั้นที่ต้องใช้ (ไม่ fail) และเขียนในหน้าสรุปว่าขาดอะไร
 on:
   push:
     branches: [main]
-    tags: ["app-v*"]
-  # แก้ไฟล์นี้ใน PR = ลองสร้างไฟล์ release ทั้งสองแอป (ไม่ส่งสโตร์)
+    tags: ["customer-v*", "shop-v*"]
+  # แก้ไฟล์นี้หรือ versions.json ใน PR = ลองสร้างไฟล์ release ทุกแอป (ไม่ส่งสโตร์ ไม่เก็บ)
   pull_request:
     paths:
       - ".github/workflows/release-apps.yml"
+      - "versions.json"
   workflow_dispatch:
     inputs:
-      version:
-        description: "เวอร์ชันแอป เช่น 1.0.0"
+      app:
+        description: "แอปที่จะสร้าง"
+        type: choice
+        options: [customer, shop]
         required: true
       upload:
         description: "ส่งขึ้นสโตร์ (ช่องทดสอบ) หลังสร้างเสร็จ"
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -35,64 +40,106 @@ jobs:
   meta:
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.v.outputs.version }}
-      build: ${{ steps.v.outputs.build }}
-      upload: ${{ steps.v.outputs.upload }}
-      android: ${{ steps.changed.outputs.android }}
-      ios: ${{ steps.changed.outputs.ios }}
+      build: ${{ steps.plan.outputs.build }}
+      upload: ${{ steps.plan.outputs.upload }}
+      keep: ${{ steps.plan.outputs.keep }}
+      ios: ${{ steps.plan.outputs.ios }}
+      android: ${{ steps.plan.outputs.android }}
+      has_ios: ${{ steps.plan.outputs.has_ios }}
+      has_android: ${{ steps.plan.outputs.has_android }}
+      ios_signed: ${{ steps.keys.outputs.ios }}
+      android_signed: ${{ steps.keys.outputs.android }}
     steps:
       - uses: actions/checkout@v4
-      - name: Version and build number
-        id: v
+        with:
+          fetch-depth: 2
+      - name: Which store keys exist
+        id: keys
         env:
-          INPUT_VERSION: ${{ inputs.version }}
-          INPUT_UPLOAD: ${{ inputs.upload }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
-          version=""
-          upload=false
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            version="$INPUT_VERSION"
-            upload="$INPUT_UPLOAD"
-          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            version="${GITHUB_REF_NAME#app-v}"
-            upload=true
-          fi
-          if [ -n "$version" ] && ! echo "$version" | grep -Eq '^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$'; then
-            echo "::error::เวอร์ชันต้องเป็นแบบ 1.2.3 (ได้ '$version')"
-            exit 1
-          fi
-          # เลขบิลด์เพิ่มขึ้นทุกครั้ง (สโตร์ไม่รับเลขซ้ำ) · รันซ้ำรอบเดิมก็ได้เลขใหม่
-          build=$(( GITHUB_RUN_NUMBER * 10 + GITHUB_RUN_ATTEMPT ))
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "build=$build" >> "$GITHUB_OUTPUT"
-          echo "upload=$upload" >> "$GITHUB_OUTPUT"
-          echo "เวอร์ชัน ${version:-ตามไฟล์โปรเจกต์} · บิลด์ $build · ส่งสโตร์: $upload" >> "$GITHUB_STEP_SUMMARY"
-      - name: Which apps changed
-        id: changed
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          # tag หรือกดเอง = สร้างทั้งสองแอป · merge เข้า main = เฉพาะแอปที่แก้
-          if [ "$GITHUB_EVENT_NAME" != "push" ] || [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            echo "android=true" >> "$GITHUB_OUTPUT"; echo "ios=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          if [ -z "$BEFORE" ] || ! git fetch --depth=1 origin "$BEFORE" 2>/dev/null; then
-            echo "android=true" >> "$GITHUB_OUTPUT"; echo "ios=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
           a=false; i=false
-          echo "$files" | grep -Eq '^(android-native/|\.github/workflows/release-apps\.yml)' && a=true
-          echo "$files" | grep -Eq '^(ios/|\.github/workflows/release-apps\.yml)' && i=true
+          [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ] && a=true
+          [ -n "$TEAM_ID" ] && [ -n "$KEY_ID" ] && [ -n "$ISSUER_ID" ] && [ -n "$KEY_P8" ] && i=true
           echo "android=$a" >> "$GITHUB_OUTPUT"
           echo "ios=$i" >> "$GITHUB_OUTPUT"
+          [ "$a" = true ] || echo "⚠️ Android: ยังไม่มีกุญแจเซ็น (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) · ไฟล์เซ็นด้วยกุญแจ debug ส่ง Play Store ไม่ได้" >> "$GITHUB_STEP_SUMMARY"
+          [ "$i" = true ] || echo "⚠️ iOS: ยังไม่มีบัญชี Apple Developer / กุญแจ App Store Connect (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8) · ตรวจแค่ว่าคอมไพล์แบบ release ผ่าน ยังไม่ได้ไฟล์ .ipa" >> "$GITHUB_STEP_SUMMARY"
+      - name: Plan apps, versions and build number
+        id: plan
+        env:
+          INPUT_APP: ${{ inputs.app }}
+          INPUT_UPLOAD: ${{ inputs.upload }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          apps="customer shop"; upload=false; keep=false
+          # แต่ละแอปสร้างระบบไหน: all = ทั้งสอง · ios / android = ระบบเดียว · ว่าง = ไม่สร้าง
+          declare -A want=([customer]=all [shop]=all)
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            apps="$INPUT_APP"; upload="$INPUT_UPLOAD"
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            app="${GITHUB_REF_NAME%%-v*}"; tagv="${GITHUB_REF_NAME#*-v}"
+            filev=$(jq -r --arg a "$app" '.[$a].version // empty' versions.json)
+            if [ "$tagv" != "$filev" ]; then
+              echo "::error::tag $GITHUB_REF_NAME ไม่ตรงกับ versions.json ($app = ${filev:-ไม่มี}) · แก้ versions.json ผ่าน PR ก่อน แล้วค่อยติด tag"
+              exit 1
+            fi
+            apps="$app"; upload=true; keep=true
+          elif [ "$GITHUB_EVENT_NAME" = "push" ] && [ -n "$BEFORE" ] && git fetch --depth=1 origin "$BEFORE" 2>/dev/null; then
+            # merge เข้า main: สร้างเฉพาะแอปและระบบที่แก้ (แก้ versions.json หรือไฟล์นี้ = ทุกตัว)
+            files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+            all=false
+            echo "$files" | grep -Eq '^(versions\.json|\.github/workflows/release-apps\.yml)$' && all=true
+            for a in customer shop; do
+              idir=$(dirname "$(jq -r --arg a "$a" '.[$a].ios.project' versions.json)")
+              adir=$(jq -r --arg a "$a" '.[$a].android.dir' versions.json)
+              i=$all; d=$all
+              echo "$files" | grep -q "^$idir/" && i=true
+              echo "$files" | grep -q "^$adir/" && d=true
+              if [ "$i" = true ] && [ "$d" = true ]; then want[$a]=all
+              elif [ "$i" = true ]; then want[$a]=ios
+              elif [ "$d" = true ]; then want[$a]=android
+              else want[$a]=""; fi
+            done
+          fi
+          # เลขบิลด์เพิ่มขึ้นทุกครั้ง (สโตร์ไม่รับเลขซ้ำ) · รันซ้ำรอบเดิมก็ได้เลขใหม่ · ใช้เลขเดียวกันทุกแอปในรอบนั้น
+          build=$(( GITHUB_RUN_NUMBER * 10 + GITHUB_RUN_ATTEMPT ))
+          ios='[]'; android='[]'
+          for a in $apps; do
+            v=$(jq -r --arg a "$a" '.[$a].version' versions.json)
+            if [ "${want[$a]}" = all ] || [ "${want[$a]}" = ios ]; then
+              ios=$(jq -c --arg a "$a" --arg v "$v" --slurpfile f versions.json '. + [{app: $a, version: $v} + $f[0][$a].ios]' <<< "$ios")
+            fi
+            if [ "${want[$a]}" = all ] || [ "${want[$a]}" = android ]; then
+              android=$(jq -c --arg a "$a" --arg v "$v" --slurpfile f versions.json '. + [{app: $a, version: $v} + $f[0][$a].android]' <<< "$android")
+            fi
+            echo "- $a $v · บิลด์ $build · ${want[$a]:-ไม่ได้แก้ ข้าม}" >> "$GITHUB_STEP_SUMMARY"
+          done
+          {
+            echo "build=$build"; echo "upload=$upload"; echo "keep=$keep"
+            echo "ios={\"include\":$ios}"; echo "android={\"include\":$android}"
+            echo "has_ios=$([ "$ios" != '[]' ] && echo true || echo false)"
+            echo "has_android=$([ "$android" != '[]' ] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+          echo "ส่งสโตร์: $upload · เก็บใน GitHub Release: $keep" >> "$GITHUB_STEP_SUMMARY"
 
   android:
     needs: meta
-    if: needs.meta.outputs.android == 'true'
+    if: needs.meta.outputs.has_android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    outputs:
-      signed: ${{ steps.key.outputs.signed }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.meta.outputs.android) }}
+    name: android (${{ matrix.app }})
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -101,81 +148,83 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - name: Upload key from secrets
-        id: key
+        if: needs.meta.outputs.android_signed == 'true'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
-            {
-              echo "KTN_KEYSTORE_FILE=$RUNNER_TEMP/upload.jks"
-              echo "KTN_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
-              echo "KTN_KEY_ALIAS=$KEY_ALIAS"
-              echo "KTN_KEY_PASSWORD=$KEY_PASSWORD"
-            } >> "$GITHUB_ENV"
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "⚠️ Android: ยังไม่มีกุญแจเซ็น (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) · ไฟล์นี้เซ็นด้วยกุญแจ debug ส่ง Play Store ไม่ได้" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          {
+            echo "KTN_KEYSTORE_FILE=$RUNNER_TEMP/upload.jks"
+            echo "KTN_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "KTN_KEY_ALIAS=$KEY_ALIAS"
+            echo "KTN_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
       - name: Build release bundle and APK
-        working-directory: android-native
+        working-directory: ${{ matrix.dir }}
         env:
-          VERSION: ${{ needs.meta.outputs.version }}
+          VERSION: ${{ matrix.version }}
           BUILD: ${{ needs.meta.outputs.build }}
         run: ./gradlew --no-daemon bundleRelease assembleRelease "-Pktn.versionName=$VERSION" "-Pktn.versionCode=$BUILD"
       - name: Remove key file
         if: always()
         run: rm -f "$RUNNER_TEMP/upload.jks"
+      - name: Name files by system, app and version
+        id: out
+        env:
+          DIR: ${{ matrix.dir }}
+          APP: ${{ matrix.app }}
+          VERSION: ${{ matrix.version }}
+          BUILD: ${{ needs.meta.outputs.build }}
+        run: |
+          base="android-$APP-$VERSION-b$BUILD"
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$DIR"/app/build/outputs/bundle/release/*.aab "$RUNNER_TEMP/out/$base.aab"
+          cp "$DIR"/app/build/outputs/apk/release/*.apk "$RUNNER_TEMP/out/$base.apk"
+          cp "$DIR"/app/build/outputs/mapping/release/mapping.txt "$RUNNER_TEMP/out/$base-mapping.txt"
+          echo "name=$base" >> "$GITHUB_OUTPUT"
+          echo "✅ $base (.aab .apk)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: android-release
-          path: |
-            android-native/app/build/outputs/bundle/release/*.aab
-            android-native/app/build/outputs/apk/release/*.apk
-            android-native/app/build/outputs/mapping/release/mapping.txt
+          name: ${{ steps.out.outputs.name }}
+          path: ${{ runner.temp }}/out/*
           if-no-files-found: error
+          retention-days: ${{ needs.meta.outputs.keep == 'true' && 90 || 14 }}
 
   ios:
     needs: meta
-    if: needs.meta.outputs.ios == 'true'
-    runs-on: macos-15
-    timeout-minutes: 45
-    outputs:
-      signed: ${{ steps.key.outputs.signed }}
+    if: needs.meta.outputs.has_ios == 'true'
+    # เครื่อง macos-15 แบบ arm คิวยาว · Intel ได้เครื่องเร็วกว่า และ archive สำหรับเครื่องจริงได้เหมือนกัน
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.meta.outputs.ios) }}
+    name: ios (${{ matrix.app }})
+    env:
+      SIGNED: ${{ needs.meta.outputs.ios_signed }}
     steps:
       - uses: actions/checkout@v4
       - name: App Store Connect key from secrets
-        id: key
+        if: env.SIGNED == 'true'
         env:
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: |
-          if [ -n "$TEAM_ID" ] && [ -n "$KEY_ID" ] && [ -n "$ISSUER_ID" ] && [ -n "$KEY_P8" ]; then
-            printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "⚠️ iOS: ยังไม่มีบัญชี Apple Developer / กุญแจ App Store Connect (APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8) · ตรวจแค่ว่าคอมไพล์แบบ release ผ่าน ยังไม่ได้ไฟล์ .ipa" >> "$GITHUB_STEP_SUMMARY"
-          fi
+        run: printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
       - name: Archive
         env:
-          SIGNED: ${{ steps.key.outputs.signed }}
-          VERSION: ${{ needs.meta.outputs.version }}
+          PROJECT: ${{ matrix.project }}
+          SCHEME: ${{ matrix.scheme }}
+          VERSION: ${{ matrix.version }}
           BUILD: ${{ needs.meta.outputs.build }}
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
-          args=(-project ios/KinTaewNee.xcodeproj -scheme KinTaewNee -configuration Release
-                -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/KinTaewNee.xcarchive"
-                "CURRENT_PROJECT_VERSION=$BUILD")
-          [ -n "$VERSION" ] && args+=("MARKETING_VERSION=$VERSION")
+          args=(-project "$PROJECT" -scheme "$SCHEME" -configuration Release
+                -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/app.xcarchive"
+                "MARKETING_VERSION=$VERSION" "CURRENT_PROJECT_VERSION=$BUILD")
           if [ "$SIGNED" = "true" ]; then
             # เซ็นอัตโนมัติผ่าน App Store Connect API (สร้าง/ใช้ใบรับรองและ profile ให้เอง)
             args+=(-allowProvisioningUpdates
@@ -187,11 +236,14 @@ jobs:
           xcodebuild archive "${args[@]}" > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -100; tail -40 build.log; exit 1; }
           tail -3 build.log
       - name: Export .ipa
-        if: steps.key.outputs.signed == 'true'
+        if: env.SIGNED == 'true'
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APP: ${{ matrix.app }}
+          VERSION: ${{ matrix.version }}
+          BUILD: ${{ needs.meta.outputs.build }}
         run: |
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
@@ -205,25 +257,59 @@ jobs:
             <key>manageAppVersionAndBuildNumber</key><false/>
           </dict></plist>
           EOF
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/KinTaewNee.xcarchive" -exportPath "$RUNNER_TEMP/ipa" \
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" -exportPath "$RUNNER_TEMP/ipa" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -allowProvisioningUpdates \
             -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID"
+          mkdir -p "$RUNNER_TEMP/out"
+          mv "$RUNNER_TEMP"/ipa/*.ipa "$RUNNER_TEMP/out/ios-$APP-$VERSION-b$BUILD.ipa"
+          echo "✅ ios-$APP-$VERSION-b$BUILD.ipa" >> "$GITHUB_STEP_SUMMARY"
       - name: Remove key file
         if: always()
         run: rm -f "$RUNNER_TEMP/AuthKey.p8"
       - uses: actions/upload-artifact@v4
-        if: steps.key.outputs.signed == 'true'
+        if: env.SIGNED == 'true'
         with:
-          name: ios-release
-          path: ${{ runner.temp }}/ipa/*.ipa
+          name: ios-${{ matrix.app }}-${{ matrix.version }}-b${{ needs.meta.outputs.build }}
+          path: ${{ runner.temp }}/out/*.ipa
           if-no-files-found: error
+          retention-days: ${{ needs.meta.outputs.keep == 'true' && 90 || 14 }}
 
-  # ส่งขึ้นสโตร์: เฉพาะ tag / กดเอง และต้องมีไฟล์ที่เซ็นแล้ว · environment `app-stores` = ที่ตั้งให้ต้องกดอนุมัติก่อน (docs/RELEASE-APPS.md)
+  # เก็บไฟล์ของรุ่นที่ปล่อย (tag) ไว้ถาวรใน GitHub Release แบบร่าง · ร่างเห็นได้เฉพาะคนที่แก้ repo ได้ คนทั่วไปไม่เห็น
+  keep:
+    needs: [meta, android, ios]
+    if: always() && needs.meta.outputs.keep == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - name: Draft release with the files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -la files
+          notes="ไฟล์แอปของรุ่น $TAG (ระบบ-แอป-เวอร์ชัน-บิลด์) · ไฟล์ -mapping.txt ใช้อ่าน crash ของ Android · ดู docs/RELEASE-APPS.md"
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" files/* --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" files/* --draft --verify-tag --title "$TAG" --notes "$notes" -R "$GITHUB_REPOSITORY"
+          fi
+          echo "📦 เก็บไฟล์ไว้ใน Release แบบร่าง $TAG แล้ว" >> "$GITHUB_STEP_SUMMARY"
+
+  # ส่งขึ้นสโตร์: เฉพาะ tag / กดเองแบบติ๊ก upload และต้องมีไฟล์ที่เซ็นแล้ว · environment `app-stores` = ต้องกดอนุมัติก่อน (docs/RELEASE-APPS.md)
   upload-android:
     needs: [meta, android]
-    if: needs.meta.outputs.upload == 'true' && needs.android.outputs.signed == 'true'
+    if: needs.meta.outputs.upload == 'true' && needs.meta.outputs.android_signed == 'true' && needs.android.result == 'success'
     runs-on: ubuntu-latest
     environment: app-stores
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.meta.outputs.android) }}
+    name: upload-android (${{ matrix.app }})
     steps:
       - name: Check Play Console key
         id: check
@@ -237,29 +323,33 @@ jobs:
       - uses: actions/download-artifact@v4
         if: steps.check.outputs.ok == 'true'
         with:
-          name: android-release
+          name: android-${{ matrix.app }}-${{ matrix.version }}-b${{ needs.meta.outputs.build }}
           path: release
       - name: Upload to Google Play (internal testing)
         if: steps.check.outputs.ok == 'true'
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: com.kintaewnee.customer
-          releaseFiles: release/bundle/release/*.aab
-          mappingFile: release/mapping/release/mapping.txt
+          packageName: ${{ matrix.applicationId }}
+          releaseFiles: release/*.aab
+          mappingFile: release/android-${{ matrix.app }}-${{ matrix.version }}-b${{ needs.meta.outputs.build }}-mapping.txt
           track: internal
           # แอปที่ยังไม่เคยเผยแพร่ใน Play Console ต้องเป็น draft · ตั้งตัวแปร PLAY_RELEASE_STATUS=completed เมื่อพร้อม
           status: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
 
   upload-ios:
     needs: [meta, ios]
-    if: needs.meta.outputs.upload == 'true' && needs.ios.outputs.signed == 'true'
-    runs-on: macos-15
+    if: needs.meta.outputs.upload == 'true' && needs.meta.outputs.ios_signed == 'true' && needs.ios.result == 'success'
+    runs-on: macos-15-intel
     environment: app-stores
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.meta.outputs.ios) }}
+    name: upload-ios (${{ matrix.app }})
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: ios-release
+          name: ios-${{ matrix.app }}-${{ matrix.version }}-b${{ needs.meta.outputs.build }}
           path: release
       - name: Upload to App Store Connect (TestFlight)
         env:

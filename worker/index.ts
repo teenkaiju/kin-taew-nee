@@ -90,7 +90,8 @@ app.use("/admin/orders/*", chatChanged);
 app.get("/status", async (c) => c.json({ maintenance: await currentMaintenance(c.env) }));
 
 /** แอปมือถือ: เวอร์ชันขั้นต่ำ + ลิงก์สโตร์ของแต่ละแพลตฟอร์ม (แอปเช็กตอนเปิด · แคช 60 วิใน edgeCache) — ดู shared/app-version.ts */
-app.get("/app/version", async (c) => c.json(await readAppVersions(c.env)));
+app.get("/app/version", async (c) => c.json(await readAppVersions(c.env, "customer")));
+app.get("/app/version/shop", async (c) => c.json(await readAppVersions(c.env, "shop")));
 
 // สถิติลูกค้าหลุดตรงไหน: นับแบบไม่ระบุตัวตน (ไม่อ่านบัญชี ไม่เก็บ IP) · หน้าเว็บกันซ้ำเครื่องละครั้งต่อวัน
 app.use("/funnel", rateLimit("funnel", 30, 3600));

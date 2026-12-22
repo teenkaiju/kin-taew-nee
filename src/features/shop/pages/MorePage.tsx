@@ -10,6 +10,7 @@ import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { Glyph } from "@/features/shop/icons.tsx";
 import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
 import { toast } from "@/lib/motion.tsx";
+import { webVersion } from "@/lib/version.ts";
 
 /** หมวดเดียวกับแถบเมนูซ้ายบนคอม เพื่อให้หาเมนูเจอที่เดิมทั้งสองจอ */
 const SECTIONS = [
@@ -161,6 +162,7 @@ export default function MorePage({
             <Glyph name="logout" size={18} />
             {t("ออกจากระบบ")}
           </button>
+          <span className="small muted">{t("เวอร์ชันเว็บ {0}", { 0: webVersion("shop") })}</span>
         </div>
       </section>
     </div>

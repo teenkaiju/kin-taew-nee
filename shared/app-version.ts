@@ -2,9 +2,13 @@
  * เวอร์ชันขั้นต่ำของแอปมือถือ (แอดมินตั้งที่หน้า "สถานะระบบ" ไม่ต้อง deploy)
  * แอปเช็ก `GET /api/app/version` ตอนเปิดและตอนกลับเข้าแอป · เวอร์ชันในเครื่องต่ำกว่าขั้นต่ำ = ขึ้นหน้าให้อัปเดต (ใช้ต่อไม่ได้)
  * ขั้นต่ำว่าง = ไม่บังคับ · ลิงก์สโตร์ว่าง = หน้าอัปเดตไม่มีปุ่มไปสโตร์ (ยังไม่ได้ลงสโตร์ แอปไม่แครช)
+ * แอปลูกค้า `GET /api/app/version` · แอปร้านค้า `GET /api/app/version/shop` (ตั้งแยกกัน เพราะเลขเวอร์ชันแยกกัน ดู shared/release.ts)
  * เว็บไม่ใช้ (เปิดเว็บได้เวอร์ชันล่าสุดเสมอ)
  */
 export type AppPlatform = "ios" | "android";
+/** แอปที่ตั้งขั้นต่ำได้ (แอดมินมีแต่เว็บ) */
+export type MinVersionApp = "customer" | "shop";
+export const MIN_VERSION_APPS: readonly MinVersionApp[] = ["customer", "shop"];
 export const APP_PLATFORMS: readonly AppPlatform[] = ["ios", "android"];
 
 export type AppVersionRule = { min_version: string; store_url: string };
@@ -18,8 +22,11 @@ export const STORE_URL_MAX = 300;
 
 export const NO_RULE: AppVersionRule = { min_version: "", store_url: "" };
 
-/** key ในตาราง platform_settings */
-export const appVersionKeys = (p: AppPlatform) => ({ min: `app_min_${p}`, store: `app_store_${p}` });
+/** key ในตาราง platform_settings · แอปลูกค้า app_min_ios · แอปร้านค้า app_shop_min_ios */
+export const appVersionKeys = (p: AppPlatform, app: MinVersionApp = "customer") => {
+  const pre = app === "customer" ? "app" : `app_${app}`;
+  return { min: `${pre}_min_${p}`, store: `${pre}_store_${p}` };
+};
 
 /** เทียบเวอร์ชันทีละช่อง (ช่องที่ไม่มี = 0) · คืนค่า <0, 0, >0 */
 export function compareVersions(a: string, b: string): number {
@@ -50,9 +57,9 @@ export function validStoreUrl(p: AppPlatform, url: string): boolean {
 }
 
 /** แปลงค่าจากตาราง platform_settings (ค่าที่ไม่ผ่านรูปแบบ = ถือว่าว่าง) */
-export function parseAppVersions(m: Record<string, string | undefined>): AppVersions {
+export function parseAppVersions(m: Record<string, string | undefined>, app: MinVersionApp = "customer"): AppVersions {
   const one = (p: AppPlatform): AppVersionRule => {
-    const k = appVersionKeys(p);
+    const k = appVersionKeys(p, app);
     const min = (m[k.min] ?? "").trim();
     const store = (m[k.store] ?? "").trim();
     return { min_version: VERSION_RE.test(min) ? min : "", store_url: store && validStoreUrl(p, store) ? store : "" };

@@ -12,8 +12,13 @@ if (hasFirebase) apply(plugin = "com.google.gms.google-services")
 // Client ID แบบ Web ของ Google (ไม่ใช่ความลับ) · ว่าง = แอปถามจาก GET /auth/config ของเซิร์ฟเวอร์
 val googleWebClientId = (project.findProperty("ktn.googleWebClientId") as String?) ?: ""
 
-// เวอร์ชัน: GitHub Actions (.github/workflows/release-apps.yml) ส่งมาด้วย -Pktn.versionName= -Pktn.versionCode= · สร้างเองในเครื่อง = ค่าด้านล่าง
-val ktnVersionName = (project.findProperty("ktn.versionName") as String?)?.takeIf { it.isNotBlank() } ?: "0.1.0"
+// เลขเวอร์ชันที่คนเห็นอยู่ที่ versions.json รากโปรเจกต์ (แอปละ 1 เลข ใช้ร่วม iOS, Android และเว็บ · docs/RELEASE-APPS.md)
+// หาไฟล์ขึ้นไปทีละชั้น จึงไม่ผูกกับที่ตั้งโฟลเดอร์แอป
+val versionsJson = generateSequence(rootDir) { it.parentFile }.map { it.resolve("versions.json") }.firstOrNull { it.isFile }
+val versionFromFile = versionsJson?.let { (groovy.json.JsonSlurper().parse(it) as Map<*, *>)["customer"] as Map<*, *>? }?.get("version") as String?
+
+// GitHub Actions (.github/workflows/release-apps.yml) ส่งมาด้วย -Pktn.versionName= -Pktn.versionCode= (เลขบิลด์) · สร้างเองในเครื่อง = เลขจาก versions.json · บิลด์ 1
+val ktnVersionName = (project.findProperty("ktn.versionName") as String?)?.takeIf { it.isNotBlank() } ?: versionFromFile ?: "0.0.0"
 val ktnVersionCode = (project.findProperty("ktn.versionCode") as String?)?.toIntOrNull() ?: 1
 
 // กุญแจเซ็นแอปสำหรับ Play Store (upload key): อ่านจากตัวแปรแวดล้อมที่ GitHub Actions ตั้งจาก secrets

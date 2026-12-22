@@ -7,7 +7,7 @@ import { locale, t } from "@/lib/i18n.ts";
 import { MAINT_DURATIONS, MAINT_NOTE_MAX, type Maintenance } from "@shared/maintenance.ts";
 import { FUNNEL_DAYS, pass } from "@shared/funnel.ts";
 import { BACKUP_KEEP_DAYS } from "@shared/backup.ts";
-import { APP_PLATFORMS, STORE_HOSTS, STORE_URL_MAX, type AppPlatform, type AppVersions } from "@shared/app-version.ts";
+import { APP_PLATFORMS, STORE_HOSTS, STORE_URL_MAX, type AppPlatform, type AppVersions, type MinVersionApp } from "@shared/app-version.ts";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
 import { ask } from "../components/Ask.tsx";
 
@@ -133,7 +133,8 @@ export default function SystemPage() {
           )}
         </section>
       )}
-      <AppVersionCard />
+      <AppVersionCard app="customer" />
+      <AppVersionCard app="shop" />
       <Funnel />
       <Backups />
     </div>
@@ -142,23 +143,25 @@ export default function SystemPage() {
 
 const PLATFORM_NAME: Record<AppPlatform, string> = { ios: "iOS", android: "Android" };
 
-/** เวอร์ชันขั้นต่ำของแอปมือถือ: เครื่องที่เก่ากว่านี้ขึ้นหน้าให้อัปเดต ใช้ต่อไม่ได้ (ดู shared/app-version.ts) */
-function AppVersionCard() {
+const APP_LABEL: Record<MinVersionApp, string> = { customer: "แอปลูกค้า", shop: "แอปร้านค้า" };
+
+/** เวอร์ชันขั้นต่ำของแอปมือถือ: เครื่องที่เก่ากว่านี้ขึ้นหน้าให้อัปเดต ใช้ต่อไม่ได้ (ดู shared/app-version.ts) · การ์ดละแอป */
+function AppVersionCard({ app }: { app: MinVersionApp }) {
   const [v, setV] = useState<AppVersions | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api<{ versions: AppVersions }>("/admin/app-version")
+    api<{ versions: AppVersions }>(`/admin/app-version/${app}`)
       .then((r) => setV(r.versions))
       .catch((e) => setError(e.message));
-  }, []);
+  }, [app]);
 
   const edit = (p: AppPlatform, k: "min_version" | "store_url", val: string) => setV((cur) => (cur ? { ...cur, [p]: { ...cur[p], [k]: val } } : cur));
 
   async function save() {
     if (!v) return;
     const ok = await ask({
-      title: t("บันทึกเวอร์ชันขั้นต่ำ?"),
+      title: t("บันทึกเวอร์ชันขั้นต่ำของ{0}?", { 0: t(APP_LABEL[app]) }),
       body: t("เครื่องที่ใช้แอปเวอร์ชันเก่ากว่านี้จะใช้ต่อไม่ได้จนกว่าจะอัปเดต · มีผลภายใน 1 นาที"),
       ok: t("บันทึก"),
     });
@@ -166,7 +169,7 @@ function AppVersionCard() {
     setBusy(true);
     setError(null);
     try {
-      const r = await api<{ versions: AppVersions }>("/admin/app-version", { method: "PUT", json: v });
+      const r = await api<{ versions: AppVersions }>(`/admin/app-version/${app}`, { method: "PUT", json: v });
       setV(r.versions);
       toast(t("บันทึกแล้ว"));
     } catch (e: any) {
@@ -177,9 +180,9 @@ function AppVersionCard() {
   }
 
   return (
-    <section className="adm-card" aria-labelledby="appver-h">
+    <section className="adm-card" aria-labelledby={`appver-h-${app}`}>
       <div className="adm-card-head">
-        <h2 id="appver-h">{t("เวอร์ชันแอปขั้นต่ำ")}</h2>
+        <h2 id={`appver-h-${app}`}>{t("เวอร์ชันขั้นต่ำ · {0}", { 0: t(APP_LABEL[app]) })}</h2>
       </div>
       <span className="adm-help">{t("แอปที่เก่ากว่าเวอร์ชันนี้จะขึ้นหน้าให้อัปเดตก่อนใช้ต่อ · เว้นว่าง = ไม่บังคับ · เปลี่ยนได้ทันทีไม่ต้องส่งแอปใหม่")}</span>
       <ErrorBox message={error} />

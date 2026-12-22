@@ -6,7 +6,7 @@ import { readMaintenance, saveMaintenance } from "../services/maintenance.ts";
 import { funnelDays } from "../services/funnel.ts";
 import { FUNNEL_DAYS } from "../../shared/funnel.ts";
 import { backupRuns } from "../services/backup.ts";
-import { cleanAppVersions } from "../../shared/app-version.ts";
+import { MIN_VERSION_APPS, cleanAppVersions, type MinVersionApp } from "../../shared/app-version.ts";
 import { readAppVersions, saveAppVersions } from "../services/app-version.ts";
 
 /** แอดมิน: หน้าสถานะระบบ — โหมดปิดปรับปรุง (บันทึกการกระทำผ่าน adminAudit kind = maintenance) */
@@ -34,15 +34,24 @@ admin.put("/maintenance", async (c) => {
   return c.json({ maintenance: m });
 });
 
-// เวอร์ชันขั้นต่ำของแอปมือถือ (แอปเก่ากว่านี้ขึ้นหน้าให้อัปเดต) + ลิงก์หน้าแอปในสโตร์
-admin.get("/app-version", async (c) => c.json({ versions: await readAppVersions(c.env) }));
+// เวอร์ชันขั้นต่ำของแอปมือถือ (แอปเก่ากว่านี้ขึ้นหน้าให้อัปเดต) + ลิงก์หน้าแอปในสโตร์ · แยกแอปลูกค้า (customer) กับแอปร้านค้า (shop)
+const APP_NAME: Record<MinVersionApp, string> = { customer: "แอปลูกค้า", shop: "แอปร้านค้า" };
+const appParam = (s: string): MinVersionApp | null => (MIN_VERSION_APPS.includes(s as MinVersionApp) ? (s as MinVersionApp) : null);
 
-admin.put("/app-version", async (c) => {
+admin.get("/app-version/:app", async (c) => {
+  const app = appParam(c.req.param("app"));
+  if (!app) return c.json({ error: "ไม่รู้จักแอปนี้" }, 404);
+  return c.json({ versions: await readAppVersions(c.env, app) });
+});
+
+admin.put("/app-version/:app", async (c) => {
+  const app = appParam(c.req.param("app"));
+  if (!app) return c.json({ error: "ไม่รู้จักแอปนี้" }, 404);
   const v = cleanAppVersions(await c.req.json().catch(() => null));
   if ("error" in v) return c.json(v, 400);
-  await saveAppVersions(c.env, v);
+  await saveAppVersions(c.env, v, app);
   const show = (p: "ios" | "android", name: string) => `${name} ขั้นต่ำ ${v[p].min_version || "ไม่บังคับ"}${v[p].store_url ? "" : " (ยังไม่มีลิงก์สโตร์)"}`;
-  c.set("audit", { kind: "app_version", detail: `ตั้งเวอร์ชันแอป · ${show("ios", "iOS")} · ${show("android", "Android")}` });
+  c.set("audit", { kind: "app_version", detail: `ตั้งเวอร์ชัน${APP_NAME[app]} · ${show("ios", "iOS")} · ${show("android", "Android")}` });
   return c.json({ versions: v });
 });
 

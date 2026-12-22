@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanAppVersions, compareVersions, needsUpdate, parseAppVersions, validStoreUrl } from "../../shared/app-version.ts";
+import { appVersionKeys, cleanAppVersions, compareVersions, needsUpdate, parseAppVersions, validStoreUrl } from "../../shared/app-version.ts";
+import { bumpVersion, parseReleaseTag, releaseFileName, releaseTag, webVersionLabel } from "../../shared/release.ts";
 
 test("เทียบเวอร์ชันทีละช่อง", () => {
   assert.ok(compareVersions("1.2.0", "1.10.0") < 0);
@@ -43,4 +44,32 @@ test("ตรวจค่าที่แอดมินส่งมา", () => {
   assert.ok("error" in cleanAppVersions({ ios: { min_version: "1.0-beta" } }));
   assert.ok("error" in cleanAppVersions({ android: { store_url: "https://apps.apple.com/app/id1" } }));
   assert.deepEqual(cleanAppVersions(null), { ios: { min_version: "", store_url: "" }, android: { min_version: "", store_url: "" } });
+});
+
+test("แอปลูกค้ากับแอปร้านค้าตั้งขั้นต่ำแยกกัน", () => {
+  assert.deepEqual(appVersionKeys("ios"), { min: "app_min_ios", store: "app_store_ios" });
+  assert.deepEqual(appVersionKeys("android", "shop"), { min: "app_shop_min_android", store: "app_shop_store_android" });
+  const m = { app_min_ios: "1.0.0", app_shop_min_ios: "2.0.0" };
+  assert.equal(parseAppVersions(m).ios.min_version, "1.0.0");
+  assert.equal(parseAppVersions(m, "shop").ios.min_version, "2.0.0");
+});
+
+test("ขยับเลขเวอร์ชันแบบ MAJOR.MINOR.PATCH", () => {
+  assert.equal(bumpVersion("1.4.2", "patch"), "1.4.3");
+  assert.equal(bumpVersion("1.4.2", "minor"), "1.5.0");
+  assert.equal(bumpVersion("1.4.2", "major"), "2.0.0");
+  assert.throws(() => bumpVersion("1.4", "patch"));
+});
+
+test("tag ปล่อยแอปและชื่อไฟล์", () => {
+  assert.equal(releaseTag("shop", "1.0.0"), "shop-v1.0.0");
+  assert.deepEqual(parseReleaseTag("customer-v1.2.3"), { app: "customer", version: "1.2.3" });
+  assert.equal(parseReleaseTag("admin-v1.0.0"), null);
+  assert.equal(parseReleaseTag("customer-v1.2"), null);
+  assert.equal(releaseFileName("ios", "customer", "1.2.3", 431, "ipa"), "ios-customer-1.2.3-b431.ipa");
+});
+
+test("เลขเวอร์ชันบนเว็บ = เลขแอป + commit 7 ตัว", () => {
+  assert.equal(webVersionLabel("1.2.3", "a1b2c3d4e5"), "1.2.3 (a1b2c3d)");
+  assert.equal(webVersionLabel("1.2.3", ""), "1.2.3");
 });
