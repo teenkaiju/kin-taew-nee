@@ -43,6 +43,8 @@ const REVIEW_WINDOW_SEC = 7 * 86400;
 const TYPING_SEC = 6;
 /** ตอบอัตโนมัติเมื่อร้านปิด: ไม่เกินชั่วโมงละครั้งต่อออเดอร์ */
 const AUTO_REPLY_GAP_SEC = 3600;
+/** คุยกันก่อนจ่าย: เลื่อนเวลาล่าสุดของออเดอร์ แชทจึงอยู่ในเมนูแชทของร้านต่อ (นับจากข้อความล่าสุด) */
+const KEEP_UNPAID_CHAT = ", updated_at = CASE WHEN status IN ('pending_payment','awaiting_slip') THEN ? ELSE updated_at END";
 // ---------- แชท ----------
 engage.get("/orders/:id/messages", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
@@ -149,8 +151,8 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
       ? c.env.DB.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, order.id, sender, body, t)
       : chatInsert(c.env, order.id, sender, kind, body, meta, t, id),
     c.env.DB.prepare(
-      `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?, ${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0 WHERE id = ?`
-    ).bind(t, order.id),
+      `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?, ${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0${KEEP_UNPAID_CHAT} WHERE id = ?`
+    ).bind(t, t, order.id),
   ]);
   // ร้านตอบในแชท → เรื่องแจ้งปัญหาที่เปิดอยู่ไม่ต้องส่งต่อทีมงาน
   if (sender === "shop") await markShopReplied(c.env, order.id, t).run();
@@ -272,8 +274,8 @@ engage.post("/orders/:id/messages/photo", requireUser, rateLimit("chat_photo", 1
   await c.env.DB.batch([
     chatInsert(c.env, order.id, sender, "image", "ส่งรูป", { photo: `${id}.${EXT[up.type]}` }, t, id),
     c.env.DB.prepare(
-      `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?, ${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0 WHERE id = ?`
-    ).bind(t, order.id),
+      `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?, ${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0${KEEP_UNPAID_CHAT} WHERE id = ?`
+    ).bind(t, t, order.id),
   ]);
   if (sender === "shop") await markShopReplied(c.env, order.id, t).run();
   c.executionCtx.waitUntil(notifyChat(c.env, order, shop, sender, ["ส่งรูป", "Sent a photo"]));

@@ -6,7 +6,7 @@ struct PhoneChats: View {
     @State private var peek: SupportPeek?
 
     private var list: [ShopOrder] {
-        (store.orders ?? []).sorted { ($0.unread > 0) != ($1.unread > 0) ? $0.unread > 0 : $0.lastChatAt > $1.lastChatAt }
+        (store.chatOrders ?? []).sorted { ($0.unread > 0) != ($1.unread > 0) ? $0.unread > 0 : $0.lastChatAt > $1.lastChatAt }
     }
 
     var body: some View {
@@ -45,14 +45,14 @@ struct PhoneChats: View {
 
     private func row(_ o: ShopOrder, _ now: Int) -> some View {
         let wait = o.chatLast.map { !$0.mine && now - $0.at >= 180 ? (now - $0.at) / 60 : 0 } ?? 0
-        return line(name: o.customer, code: "#\(o.code)", time: BKK.relative(o.lastChatAt), text: o.chatLast.map { ($0.mine ? "คุณ: " : "") + $0.body } ?? "ยังไม่มีข้อความ", unread: o.unread, wait: wait)
+        return line(name: o.customer, code: "#\(o.code)", time: BKK.relative(o.lastChatAt), text: o.chatLast.map { ($0.mine ? "คุณ: " : "") + $0.body } ?? "ยังไม่มีข้อความ", unread: o.unread, wait: wait, status: o.unpaid || o.status == "cancelled" ? o.status : nil)
     }
 
     private var team: some View {
         line(name: "ทีมงานกินแถวนี้", code: nil, time: peek?.last.map { BKK.relative($0.createdAt) } ?? "", text: peek?.last?.body ?? "ถามทีมงานได้ตลอด", unread: store.supportUnread, wait: 0)
     }
 
-    private func line(name: String, code: String?, time: String, text: String, unread: Int, wait: Int) -> some View {
+    private func line(name: String, code: String?, time: String, text: String, unread: Int, wait: Int, status: String? = nil) -> some View {
         HStack(spacing: 12) {
             Text(String(name.first { $0.isLetter && !"เแโใไ".contains($0) } ?? "ล")).font(.b(19, .bold))
                 .foregroundStyle(unread > 0 ? .white : Theme.ink)
@@ -68,6 +68,7 @@ struct PhoneChats: View {
                 HStack(spacing: 8) {
                     Text(text).font(.b(14, unread > 0 ? .semibold : .regular)).foregroundStyle(unread > 0 ? Theme.ink : Theme.muted).lineLimit(1)
                     Spacer(minLength: 0)
+                    if let status { Pill.order(status) }
                     if wait > 0 { Text("รอตอบ \(wait) นาที").font(.b(12, .bold)).foregroundStyle(Theme.bad).fixedSize() }
                     PopBadge(count: unread)
                 }
@@ -77,6 +78,6 @@ struct PhoneChats: View {
         .frame(minHeight: 76)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([name, code, text, unread > 0 ? "ยังไม่อ่าน \(unread)" : nil, wait > 0 ? "รอตอบ \(wait) นาที" : nil].compactMap { $0 }.joined(separator: " "))
+        .accessibilityLabel([name, code, status.map(Labels.status), text, unread > 0 ? "ยังไม่อ่าน \(unread)" : nil, wait > 0 ? "รอตอบ \(wait) นาที" : nil].compactMap { $0 }.joined(separator: " "))
     }
 }

@@ -93,8 +93,8 @@ enum AppFonts {
 
 enum Labels {
     static let status: [String: String] = [
-        "pending_payment": "รอชำระเงิน",
-        "awaiting_slip": "QR หมดอายุ · รอแนบสลิป",
+        "pending_payment": "ยังไม่จ่าย",
+        "awaiting_slip": "ยังไม่จ่าย",
         "slip_review": "รอตรวจสลิป",
         "preparing": "กำลังทำ",
         "ready": "พร้อมรับ",

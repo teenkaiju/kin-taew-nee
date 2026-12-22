@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
-import { Link } from "@/app/router.tsx";
+import { Link, navigate } from "@/app/router.tsx";
 import type { MyShop, ShopRole } from "@/features/shop/ShopApp.tsx";
 import type { Courier } from "@/features/shop/components/OrderCard.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
@@ -64,9 +64,14 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ orders: ShopOrder[]; stats: Stats; walkins?: Walkin[] }>("/shop/orders");
+      const r = await api<{ orders: ShopOrder[]; chats?: ShopOrder[]; stats: Stats; walkins?: Walkin[] }>("/shop/orders");
       const ids = new Set(r.orders.filter((o) => o.status === "slip_review").map((o) => o.id));
-      const unread = r.orders.reduce((s, o) => s + o.chat_unread, 0);
+      // เปิดจากแจ้งเตือนแชท (?chat=) แต่ออเดอร์ไม่อยู่บนบอร์ด เช่นลูกค้ายังไม่จ่ายหรือจบแล้ว → ไปห้องแชทในเมนูแชท
+      const linked = seen.current ? null : new URLSearchParams(location.search).get("chat");
+      if (linked && !r.orders.some((o) => o.id === linked && !["completed", "rejected"].includes(o.status)))
+        return navigate(`/shop/chat?chat=${encodeURIComponent(linked)}`, true);
+      // ข้อความใหม่ในเมนูแชทดังด้วย ทั้งของออเดอร์บนหน้านี้และแชทที่ยังไม่จ่าย
+      const unread = [...r.orders, ...(r.chats ?? [])].reduce((s, o) => s + o.chat_unread, 0);
       // ออเดอร์รอตรวจสลิปนาน: เตือนที่ 5 นาที แล้วทุก 10 นาที
       const now = Math.floor(Date.now() / 1000);
       const late = dueReminders(

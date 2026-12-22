@@ -108,6 +108,25 @@ final class PhoneTests: XCTestCase {
         shot("20-shop-form")
     }
 
+    /// ลูกค้าเขียนมาก่อนจ่าย: อยู่ในรายการแชทพร้อมป้าย เปิดแล้วตอบได้ แต่ไม่อยู่หน้าออเดอร์ · ยังไม่จ่ายและไม่ได้เขียน = ไม่เห็น
+    func test2UnpaidChat() {
+        open("chat")
+        see("#U301")
+        see("#U303")
+        XCTAssertTrue(button("#U301").label.contains("ยังไม่จ่าย"), "ไม่มีป้ายยังไม่จ่าย")
+        XCTAssertTrue(button("#U303").label.contains("ยกเลิกแล้ว"), "ไม่มีป้ายยกเลิกแล้ว")
+        XCTAssertFalse(button("#U302").exists, "ออเดอร์ที่ยังไม่จ่ายและไม่ได้เขียนมาต้องไม่ขึ้นในแชท")
+        shot("10-chats-unpaid")
+        open("?chat=ci-u1")
+        see("ยังมีน่องไก่เหลือไหมครับ")
+        see("ยังไม่จ่าย")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue CONTAINS %@", "พิมพ์ข้อความ")).firstMatch.waitForExistence(timeout: 10), "ตอบลูกค้าไม่ได้")
+        shot("11-room-unpaid")
+        open("orders")
+        see("#A113")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "#U30")).firstMatch.exists, "ออเดอร์ที่ยังไม่จ่ายต้องไม่ขึ้นหน้าออเดอร์")
+    }
+
     // MARK: - ตามสิทธิ์
 
     func test3Staff() {

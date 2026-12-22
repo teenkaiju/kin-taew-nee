@@ -31,6 +31,7 @@ import com.kintaewnee.shop.api.ShopOrder
 import com.kintaewnee.shop.api.SupportPeek
 import com.kintaewnee.shop.store.ShopStore.Watch
 import com.kintaewnee.shop.ui.BKK
+import com.kintaewnee.shop.ui.Labels
 import com.kintaewnee.shop.ui.Route
 import com.kintaewnee.shop.ui.components.CircleButton
 import com.kintaewnee.shop.ui.components.LoadingOrError
@@ -38,10 +39,12 @@ import com.kintaewnee.shop.ui.components.PhoneGroup
 import com.kintaewnee.shop.ui.components.PhoneRoot
 import com.kintaewnee.shop.ui.components.PhoneRows
 import com.kintaewnee.shop.ui.components.PhoneScroll
+import com.kintaewnee.shop.ui.components.Pill
 import com.kintaewnee.shop.ui.components.PintoEmpty
 import com.kintaewnee.shop.ui.components.PopBadge
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.colors
+import com.kintaewnee.shop.ui.components.orderTone
 import com.kintaewnee.shop.ui.components.rememberLoader
 import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
@@ -60,7 +63,7 @@ fun PhoneChats() {
         store.updateWatch(Watch.Chats)
         onDispose { if (store.watch == Watch.Chats) store.updateWatch(Watch.Badges) }
     }
-    val list = remember(store.orders) { store.orders.orEmpty().sortedWith(compareByDescending<ShopOrder> { it.unread > 0 }.thenByDescending { it.lastChatAt }) }
+    val list = remember(store.orders, store.chats) { store.chatOrders.orEmpty().sortedWith(compareByDescending<ShopOrder> { it.unread > 0 }.thenByDescending { it.lastChatAt }) }
     PhoneRoot("แชท", { if (store.isOwner) CircleButton(Icons.AutoMirrored.Filled.PlaylistAdd, "ตั้งค่าข้อความด่วน") { router.push(Route.ChatSettings) } }) {
         PhoneScroll({ store.loadOrders(); peek?.load() }, Modifier.weight(1f)) {
             if (store.orders == null) LoadingOrError(store.error) { store.loadOrders() }
@@ -69,7 +72,7 @@ fun PhoneChats() {
                 else PhoneRows(list, { it.id }) { o ->
                     val last = o.chatLast
                     val wait = if (last != null && !last.mine && now - last.at >= 180) (now - last.at) / 60 else 0
-                    ChatLine(o.customer, "#${o.code}", BKK.relative(o.lastChatAt), last?.let { (if (it.mine) "คุณ: " else "") + it.body } ?: "ยังไม่มีข้อความ", o.unread, wait) { router.push(Route.Chat(o.id)) }
+                    ChatLine(o.customer, "#${o.code}", BKK.relative(o.lastChatAt), last?.let { (if (it.mine) "คุณ: " else "") + it.body } ?: "ยังไม่มีข้อความ", o.unread, wait, o.status.takeIf { o.unpaid || it == "cancelled" }) { router.push(Route.Chat(o.id)) }
                 }
                 if (store.isOwner) PhoneGroup {
                     val last = peek?.data?.last
@@ -82,7 +85,7 @@ fun PhoneChats() {
 }
 
 @Composable
-private fun ChatLine(name: String, code: String?, time: String, text: String, unread: Int, wait: Long, onClick: () -> Unit) = Row(
+private fun ChatLine(name: String, code: String?, time: String, text: String, unread: Int, wait: Long, status: String? = null, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().heightIn(min = 76.dp).tap(scale = 0.99f, onClick = onClick).semantics(mergeDescendants = true) {}.padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
     Box(Modifier.size(48.dp).background(if (unread > 0) K.colors.shop else Color(0xFFE4E4E8), CircleShape).clearAndSetSemantics {}, Alignment.Center) {
@@ -97,6 +100,7 @@ private fun ChatLine(name: String, code: String?, time: String, text: String, un
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             T(text, b(14, if (unread > 0) W6 else FontWeight.Normal), if (unread > 0) K.colors.ink else K.colors.muted, Modifier.weight(1f), maxLines = 1)
+            if (status != null) Pill(Labels.status(status), orderTone(status))
             if (wait > 0) T("รอตอบ $wait นาที", b(12, W7), K.colors.bad, maxLines = 1)
             PopBadge(unread)
         }
