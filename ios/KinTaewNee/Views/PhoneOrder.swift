@@ -65,7 +65,11 @@ extension OrderView {
                 items(d)
                 TableRoundsCard(detail: d)
                 if let dispute { DisputeCard(orderId: orderId, dispute: dispute) { await loadDispute() } }
-                if d.isTerminal { ReorderBlock(detail: d) }
+                if d.isTerminal {
+                    NavigationLink("สั่งอีกครั้ง", value: Route.checkout(d.shop.id))
+                        .buttonStyle(PillButton(kind: .line, height: 50, size: 16))
+                        .simultaneousGesture(TapGesture().onEnded { ReorderBlock.fill(cart, d) })
+                }
                 more(d, showWay: o.status != "ready")
                 if o.status == "slip_review" && o.payMethod != "payshop" && !refunding {
                     Button("ยกเลิกและขอเงินคืน") { showCancel = true }
