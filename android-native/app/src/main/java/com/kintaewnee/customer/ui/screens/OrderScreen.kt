@@ -4,6 +4,7 @@ import com.kintaewnee.customer.ui.components.Press
 import com.kintaewnee.customer.ui.components.rememberPress
 import com.kintaewnee.customer.ui.components.StarPicker
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,7 +61,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.caverock.androidsvg.SVG
 import com.kintaewnee.customer.AppState
@@ -75,14 +74,11 @@ import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
 import com.kintaewnee.customer.ui.baht
 import com.kintaewnee.customer.ui.components.Card
-import com.kintaewnee.customer.ui.components.CardColumns
 import com.kintaewnee.customer.ui.components.ErrorBanner
 import com.kintaewnee.customer.ui.components.Field
 import com.kintaewnee.customer.ui.components.Loading
-import com.kintaewnee.customer.ui.components.LocalScreen
 import com.kintaewnee.customer.ui.components.NoteBox
 import com.kintaewnee.customer.ui.components.PrimaryButton
-import com.kintaewnee.customer.ui.components.rememberColumns
 import com.kintaewnee.customer.ui.components.SecondaryButton
 import com.kintaewnee.customer.ui.components.SettingsLinkButton
 import com.kintaewnee.customer.ui.components.Tone
@@ -119,9 +115,9 @@ private val cancelReasons = listOf("สั่งผิด", "เปลี่ย�
     @Serializable data class Review(val rating: Int = 0, val body: String? = null)
 }
 
-/** หน้าออเดอร์: สถานะ จ่ายเงิน แนบสลิป รีวิว (เหมือน OrderView ใน iOS) */
+/** หน้าออเดอร์: สถานะ จ่ายเงิน แนบสลิป รีวิว (เหมือน OrderView ใน iOS) · plain = ฝังในหน้าจอกว้างที่มีหัวแล้ว */
 @Composable
-fun OrderScreen(id: String) {
+fun OrderScreen(id: String, plain: Boolean = false) {
     val c = K.colors
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
@@ -152,7 +148,7 @@ fun OrderScreen(id: String) {
 
     val d = detail
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
-        TopBar(title = d?.order?.let { "ออเดอร์ #${it.code}" } ?: "ออเดอร์", onBack = backAction()) {
+        if (!plain) TopBar(title = d?.order?.let { "ออเดอร์ #${it.code}" } ?: "ออเดอร์", onBack = backAction()) {
             if (d != null && !d.isTerminal) {
                 IconButton(onClick = { nav.navigate(Routes.chat(id)) }) {
                     BadgedBox(badge = { if ((d.chatUnread ?: 0) > 0) Badge { Text("${d.chatUnread}") } }) {
@@ -168,11 +164,10 @@ fun OrderScreen(id: String) {
         val o = d.order
         val paying = o.status == "pending_payment" || o.status == "awaiting_slip"
         val refund = d.refund != null && !paying
-        val screen = LocalScreen.current
-        // จอกว้าง: การ์ดสองคอลัมน์
-        val columns = minOf(2, rememberColumns(min = 330.dp, gap = 14.dp, width = minOf(screen.pane, 1040.dp)))
-        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-        CardColumns(columns, Modifier.widthIn(max = if (screen.wide) 1040.dp else Dp.Unspecified).fillMaxWidth().padding(16.dp).navigationBarsPadding()) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
             ErrorBanner(error)
             if (refund) RefundBlock(d) { scope.launch { load() } } else HeaderCard(d)
             if (paying) {
@@ -216,7 +211,6 @@ fun OrderScreen(id: String) {
             if (o.method != "delivery") NavigateLink(d)
             Spacer(Modifier.height(24.dp))
         }
-        }
     }
 
     if (showCancel) {
@@ -259,7 +253,7 @@ private fun HeaderCard(d: OrderDetail) {
 }
 
 @Composable
-private fun PayShopBlock(d: OrderDetail, paid: Press, onClaim: () -> Unit) {
+fun PayShopBlock(d: OrderDetail, paid: Press, onClaim: () -> Unit) {
     val c = K.colors
     val o = d.order
     var qr by remember { mutableStateOf<Bitmap?>(null) }
@@ -277,6 +271,15 @@ private fun PayShopBlock(d: OrderDetail, paid: Press, onClaim: () -> Unit) {
             PrimaryButton("จ่ายในเป๋าตังแล้ว", onClick = onClaim, enabled = o.paidClaimedAt == null, press = paid, busyText = "กำลังแจ้งร้าน…")
         }
     }
+}
+
+/** อ่าน QR บนสลิปแล้วส่งให้ร้าน (มือถือและจอกว้างใช้ร่วมกัน) */
+suspend fun sendSlip(ctx: Context, uri: Uri, orderId: String, onRead: () -> Unit) {
+    val bmp = ImageEncoder.load(ctx, uri, 2400)
+    val text = ImageEncoder.readQr(bmp)
+    if (text.isEmpty()) error("อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)")
+    onRead()
+    Api.uploadSlip("/orders/$orderId/slip", ImageEncoder.encode(bmp, 1080, 65, gray = true), text)
 }
 
 @Composable
@@ -299,11 +302,7 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
             try {
                 press.run {
                     busyText = "กำลังอ่านสลิป…"
-                    val bmp = ImageEncoder.load(ctx, uri, 2400)
-                    val text = ImageEncoder.readQr(bmp)
-                    if (text.isEmpty()) error("อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)")
-                    busyText = "กำลังส่งสลิป…"
-                    Api.uploadSlip("/orders/${o.id}/slip", ImageEncoder.encode(bmp, 1080, 65, gray = true), text)
+                    sendSlip(ctx, uri, o.id) { busyText = "กำลังส่งสลิป…" }
                 } ?: return@launch
                 onUploaded()
             } catch (e: Exception) {
@@ -508,7 +507,7 @@ private fun NavigateLink(d: OrderDetail) {
 }
 
 @Composable
-private fun CancelDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+fun CancelDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     val c = K.colors
     var pick by remember { mutableStateOf(cancelReasons[0]) }
     var other by remember { mutableStateOf("") }

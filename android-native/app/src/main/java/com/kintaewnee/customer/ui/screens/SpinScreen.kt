@@ -75,6 +75,7 @@ import com.kintaewnee.customer.ui.components.Chip
 import com.kintaewnee.customer.ui.components.EmptyState
 import com.kintaewnee.customer.ui.components.ErrorBanner
 import com.kintaewnee.customer.ui.components.ListToggle
+import com.kintaewnee.customer.ui.components.LocalScreen
 import com.kintaewnee.customer.ui.components.PrimaryButton
 import com.kintaewnee.customer.ui.components.RemoteImage
 import com.kintaewnee.customer.ui.components.SecondaryButton
@@ -157,7 +158,7 @@ fun SpinScreen(pushed: Boolean = false) {
 
     val count = candidates().size
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
-        TopBar("จับฉลาก", onBack = if (pushed) backAction() else null)
+        if (pushed || !LocalScreen.current.wide) TopBar("จับฉลาก", onBack = if (pushed) backAction() else null)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
