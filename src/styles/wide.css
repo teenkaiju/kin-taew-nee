@@ -1,12 +1,24 @@
 /* ---------- แอปลูกค้าบนจอกว้าง (แท็บเล็ต คอม) ----------
    ตั้งแต่ 700px: แถบเมนูซ้าย + หน้าสองช่อง แบบเดียวกับแอป iPad / แท็บเล็ต Android
    ต่ำกว่านั้น (มือถือ แบ่งครึ่งจอ) ไม่มีกฎไหนในไฟล์นี้ทำงาน · โครงอยู่ใน features/customer/WideFrame.tsx */
+/* กล่องที่มีไว้ให้จอกว้างเท่านั้น: มือถือเรียงเหมือนไม่มีกล่อง */
+.home-top {
+  display: contents;
+}
+.menu-grid .list-row:last-child {
+  border-bottom: 1px solid var(--line-soft);
+}
 @media (min-width: 700px) {
   .wide-frame {
     display: flex;
     align-items: flex-start;
     min-height: 100dvh;
-    background: var(--bg-soft);
+    background: #f5f5f5;
+    /* สีเส้นและตัวอักษรชุดเดียวกับ .cust (แถบซ้ายอยู่นอกหน้า) */
+    --line: #e7e5e4;
+    --muted: #57534e;
+    --line-soft: #f5f5f4;
+    --bg-soft: #fafaf9;
   }
   .wide-main,
   .wide-detail {
@@ -147,9 +159,6 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
     column-gap: 24px;
-  }
-  .menu-grid .list-row:last-child {
-    border-bottom: 1px solid var(--line-soft);
   }
   .cart-panel {
     position: sticky;

@@ -2629,12 +2629,12 @@ a.shop-choice:hover {
   width: 56px;
   padding: 0;
 }
-.sv2-desk.rail .lbl,
-.sv2-desk.rail .hrs,
+.sv2-desk.rail .sv2-side .lbl,
+.sv2-desk.rail .sv2-side .hrs,
 .sv2-desk.rail .sv2-group-btn .chev {
   display: none;
 }
-.sv2-desk.rail .sv2-count {
+.sv2-desk.rail .sv2-side .sv2-count {
   position: absolute;
   top: -4px;
   right: -6px;
