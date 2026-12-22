@@ -278,12 +278,15 @@
   }
 }
 
-/* รูปค่อย ๆ ชัดขึ้นตอนโหลดเสร็จ (เฉพาะครั้งแรก) */
+/* รูปค่อย ๆ ชัดขึ้นตอนโหลดเสร็จ (เฉพาะครั้งแรก) · รูปในรายการจางอย่างเดียว เบลอเฉพาะรูปใหญ่หัวร้าน จะได้ไม่หน่วงตอนเลื่อน */
 .photo:not(.in) {
   opacity: 0;
 }
 .photo.in {
-  animation: photo-in 300ms ease-out;
+  animation: an-fade 300ms ease-out;
+}
+.cover .photo.in {
+  animation-name: photo-in;
 }
 @keyframes photo-in {
   from {

@@ -633,9 +633,7 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
             </span>
           ) : (
             <span style={{ fontWeight: 500 }}>
-              {q.ahead
-                ? t("ก่อนหน้าคุณอีก {0} คิว · ประมาณ {1} นาที", { 0: q.ahead, 1: q.wait_min })
-                : t("คิวถัดไปคือคุณ · ประมาณ {0} นาที", { 0: q.wait_min })}
+              {q.ahead ? t("ก่อนหน้าคุณอีก {0} คิว · ประมาณ {1} นาที", { 0: q.ahead, 1: q.wait_min }) : t("คิวถัดไปคือคุณ · ประมาณ {0} นาที", { 0: q.wait_min })}
             </span>
           )}
           {q.calling != null && <span className="calling">{t("ร้านเรียกคิวล่าสุด {0}", { 0: queueLabel(q.calling) })}</span>}
@@ -752,11 +750,7 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
       {showReceive && (
         <div className="bottom-bar">
           <button className={`btn primary block xl${prev && canReceive ? " an-bump" : ""}`} disabled={!canReceive} onClick={received}>
-            {canReceive
-              ? t("ได้รับอาหารแล้ว")
-              : order.method === "delivery"
-                ? t("ได้รับอาหารแล้ว (กดได้เมื่อส่งถึง)")
-                : t("ได้รับอาหารแล้ว (กดได้เมื่ออาหารพร้อม)")}
+            {canReceive ? t("ได้รับอาหารแล้ว") : order.method === "delivery" ? t("ได้รับอาหารแล้ว (กดได้เมื่อส่งถึง)") : t("ได้รับอาหารแล้ว (กดได้เมื่ออาหารพร้อม)")}
           </button>
         </div>
       )}
@@ -825,14 +819,7 @@ function ReviewBlock({ orderId }: { orderId: string }) {
     <div id="review" className="line-card stack review-card">
       <strong style={{ fontSize: 15 }}>{t("อาหารเป็นยังไงบ้าง?")}</strong>
       <StarPicker value={rating} onChange={setRating} />
-      <textarea
-        className="input"
-        rows={2}
-        maxLength={300}
-        placeholder={t("เล่าให้ร้านฟังสั้น ๆ (ไม่บังคับ)")}
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-      />
+      <textarea className="input" rows={2} maxLength={300} placeholder={t("เล่าให้ร้านฟังสั้น ๆ (ไม่บังคับ)")} value={body} onChange={(e) => setBody(e.target.value)} />
       <span className="small muted">{t("รีวิวได้ภายใน 7 วัน · ทุกคนเห็นชื่อแบบย่อ · ร้านตอบกลับได้")}</span>
       <ErrorBox message={error} />
       <button className="btn primary" disabled={!rating || busy} onClick={send}>

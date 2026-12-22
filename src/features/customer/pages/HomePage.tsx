@@ -250,11 +250,7 @@ export default function HomePage() {
               </span>
             </button>
             {me?.user && (
-              <Link
-                href="/notifications"
-                className="icon-circle"
-                aria-label={me.unread ? t("การแจ้งเตือน ยังไม่อ่าน {0}", { 0: me.unread }) : t("การแจ้งเตือน")}
-              >
+              <Link href="/notifications" className="icon-circle" aria-label={me.unread ? t("การแจ้งเตือน ยังไม่อ่าน {0}", { 0: me.unread }) : t("การแจ้งเตือน")}>
                 <span ref={bellRef} style={{ display: "inline-flex", transformOrigin: "50% 10%" }}>
                   <BellIcon />
                 </span>
@@ -277,12 +273,7 @@ export default function HomePage() {
                 <circle cx="11" cy="11" r="7" />
                 <path d="M20 20l-4-4" />
               </svg>
-              <input
-                placeholder={t("ค้นหาร้านหรือเมนู เช่น ข้าวมันไก่")}
-                aria-label={t("ค้นหาร้านหรือเมนู")}
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-              />
+              <input placeholder={t("ค้นหาร้านหรือเมนู เช่น ข้าวมันไก่")} aria-label={t("ค้นหาร้านหรือเมนู")} value={q} onChange={(e) => setQ(e.target.value)} />
             </label>
             <button
               type="button"

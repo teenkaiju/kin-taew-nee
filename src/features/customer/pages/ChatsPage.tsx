@@ -62,7 +62,12 @@ export default function ChatsPage() {
   const live = chats?.filter((c) => c.open) ?? [];
   const done = chats?.filter((c) => !c.open) ?? [];
   const row = (c: Chat, i: number) => (
-    <Link key={c.order_id} href={`/chat/${c.order_id}`} className={`kc-row${warm ? "" : " an-up"}${c.open ? "" : " done"}`} style={warm ? undefined : stagger(i)}>
+    <Link
+      key={c.order_id}
+      href={`/chat/${c.order_id}`}
+      className={`kc-row${warm ? "" : " an-up"}${c.open ? "" : " done"}`}
+      style={warm ? undefined : stagger(i)}
+    >
       <span className="kc-av" aria-hidden="true">
         {c.shop_name.slice(0, 1)}
       </span>
