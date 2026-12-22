@@ -179,7 +179,7 @@ struct WideOrders: View {
                     if items.isEmpty {
                         Text(empty).font(.b(15)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.horizontal, 12).padding(.top, 40).frame(maxWidth: .infinity)
                     }
-                    CardColumns(spacing: 8, columns: columns) {
+                    CardColumns(columns: columns, spacing: 8) {
                         ForEach(items) { i in
                             card(i)
                                 .columnItem()
