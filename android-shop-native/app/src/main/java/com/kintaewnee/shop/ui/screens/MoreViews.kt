@@ -92,6 +92,7 @@ import com.kintaewnee.shop.ui.components.KV
 import com.kintaewnee.shop.ui.components.LazyPage
 import com.kintaewnee.shop.ui.components.Line
 import com.kintaewnee.shop.ui.components.LoadingOrError
+import com.kintaewnee.shop.ui.components.LocalScreen
 import com.kintaewnee.shop.ui.components.NoteBox
 import com.kintaewnee.shop.ui.components.Page
 import com.kintaewnee.shop.ui.components.Pill
@@ -106,7 +107,9 @@ import com.kintaewnee.shop.ui.components.SwitchRow
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.Tone
 import com.kintaewnee.shop.ui.components.card
+import com.kintaewnee.shop.ui.components.grid
 import com.kintaewnee.shop.ui.components.orderTone
+import com.kintaewnee.shop.ui.components.rememberColumns
 import com.kintaewnee.shop.ui.components.rememberLoader
 import com.kintaewnee.shop.ui.components.rememberPhotoPicker
 import com.kintaewnee.shop.ui.dayShort
@@ -116,8 +119,8 @@ import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
 import com.kintaewnee.shop.ui.theme.semibold
-import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 // แท็บเพิ่มเติม และหน้าอ่านข้อมูล: แจ้งเตือน คืนเงิน ปัญหา รีวิว ยอดโอนคืน รายงาน งานส่ง
 
@@ -189,11 +192,12 @@ fun NotificationsPage() {
             App.session.refreshUnread()
         }
     }
+    val columns = rememberColumns()
     LazyPage("แจ้งเตือนของร้าน", refresh = { list.load() }, gap = 8.dp) {
         if (d == null) return@LazyPage item { LoadingOrError(list.error) { list.load() } }
         if (d.notifications.isEmpty()) item { EmptyNote("ยังไม่มีแจ้งเตือน") }
-        items(d.notifications, key = { it.id }) { n ->
-            Row(Modifier.tap(n.url != null) { n.url?.let { App.router.open(it) } }.card(), Arrangement.spacedBy(10.dp)) {
+        grid(d.notifications, columns, { it.id }, "noti", 8.dp) { n, m ->
+            Row(m.tap(n.url != null) { n.url?.let { App.router.open(it) } }.card(), Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.padding(top = 8.dp).size(8.dp).clip(CircleShape).background(if (n.read) Color.Transparent else K.colors.brand))
                 Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                     T(n.title, if (n.read) KType.body else KType.body.semibold())
@@ -321,6 +325,7 @@ fun ReviewsPage() {
     val list = rememberLoader<ReviewsResponse>("/shop/reviews")
     val draft = remember { mutableStateMapOf<String, String>() }
     val d = list.data
+    val columns = rememberColumns()
     LazyPage("รีวิวจากลูกค้า", refresh = { list.load() }) {
         if (d == null) return@LazyPage item { LoadingOrError(list.error) { list.load() } }
         if (d.rating != null) item("sum") {
@@ -332,8 +337,8 @@ fun ReviewsPage() {
         }
         if (list.error != null) item("error") { ErrorBanner(list.error) }
         if (d.reviews.isEmpty()) item("empty") { EmptyNote("ยังไม่มีรีวิว ลูกค้ารีวิวได้หลังได้รับอาหาร") }
-        items(d.reviews, key = { it.orderId }) { r ->
-            Card(gap = 8.dp) {
+        grid(d.reviews, columns, { it.orderId }, "review") { r, m ->
+            Card(m, gap = 8.dp) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Stars(r.rating.toDouble())
                     T("${r.name ?: "ลูกค้า"} · #${r.code.orEmpty()} · ${BKK.day(r.createdAt)}", KType.caption, K.colors.muted, Modifier.weight(1f), TextAlign.End, 1)
@@ -403,13 +408,14 @@ fun ReportPage() {
         val revenue = if (period == "month") month?.revenue ?: 0 else picked.sumOf { it.revenue }
         val orders = if (period == "month") month?.orders ?: 0 else picked.sumOf { it.orders }
         Segments(listOf("today" to "วันนี้", "week" to "7 วัน", "month" to "เดือนนี้"), period) { period = it }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatBox("ยอดขาย", baht(revenue), hot = true, modifier = Modifier.weight(1f))
-            StatBox("ออเดอร์", num(orders), modifier = Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatBox("เฉลี่ยต่อออเดอร์", if (orders > 0) baht(revenue / orders) else "–", modifier = Modifier.weight(1f))
-            StatBox("ยกเลิก/ปฏิเสธ (เดือนนี้)", num(r.rejectedThisMonth), modifier = Modifier.weight(1f))
+        val stats = listOf<@Composable (Modifier) -> Unit>(
+            { StatBox("ยอดขาย", baht(revenue), hot = true, modifier = it) },
+            { StatBox("ออเดอร์", num(orders), modifier = it) },
+            { StatBox("เฉลี่ยต่อออเดอร์", if (orders > 0) baht(revenue / orders) else "–", modifier = it) },
+            { StatBox("ยกเลิก/ปฏิเสธ (เดือนนี้)", num(r.rejectedThisMonth), modifier = it) },
+        )
+        stats.chunked(if (LocalScreen.current.pane >= 660.dp) 4 else 2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { it(Modifier.weight(1f)) } }
         }
         Section("ยอดรายวัน 7 วันล่าสุด") {
             val top = maxOf(1, week.maxOf { it.revenue })

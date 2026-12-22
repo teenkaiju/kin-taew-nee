@@ -46,6 +46,14 @@ class Router {
         if (s.lastOrNull() != r) s.add(r)
     }
 
+    /** เปิดจากรายการซ้ายของหน้าสองช่อง: แทนที่ทุกหน้าที่เปิดอยู่ในช่องขวา */
+    fun replace(r: Route) {
+        val s = stacks.getValue(tab)
+        if (s.size == 1 && s[0] == r) return
+        s.clear()
+        s.add(r)
+    }
+
     fun back() { stacks.getValue(tab).removeLastOrNull() }
 
     fun reset() {
