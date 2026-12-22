@@ -1,7 +1,6 @@
 import PhotosUI
 import SwiftUI
 import UIKit
-import WebKit
 
 // MARK: - โครงหน้า
 
@@ -545,22 +544,6 @@ struct PickImageButton<L: View>: View {
                     item = nil
                 }
             }
-    }
-}
-
-/// QR จากเซิร์ฟเวอร์เป็น SVG
-struct SVGView: UIViewRepresentable {
-    let svg: String
-    func makeUIView(context: Context) -> WKWebView {
-        let v = WKWebView()
-        v.isOpaque = false
-        v.backgroundColor = .clear
-        v.scrollView.isScrollEnabled = false
-        return v
-    }
-    func updateUIView(_ view: WKWebView, context: Context) {
-        let html = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>html,body{margin:0;background:#fff}svg{width:100%;height:100%}</style></head><body>\(svg)</body></html>"
-        view.loadHTMLString(html, baseURL: nil)
     }
 }
 

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# เปิดแอปร้านค้าในเครื่องจำลองทีละหน้า ถ่ายภาพ และเช็กว่าอ่านข้อมูลจากหลังบ้านได้ครบ ไม่แครช
+set -uo pipefail
+APK=android-shop-native/app/build/outputs/apk/debug/app-debug.apk
+PKG=com.kintaewnee.shop
+mkdir -p shots
+FAIL=0
+adb install -r "$APK" || exit 1
+adb logcat -G 8M
+adb logcat -c
+open_page() { # ชื่อไฟล์ หน้า วินาทีที่รอ [ตัวเลือกเพิ่ม]
+  local name=$1 page=$2 wait=$3; shift 3
+  adb shell am force-stop $PKG
+  adb shell "am start -W -n $PKG/.MainActivity --es ktn.api_base http://10.0.2.2:8787/api --es ktn.open '$page' $*" > /dev/null || FAIL=1
+  sleep "$wait"
+  adb exec-out screencap -p > "shots/$name.png"
+  adb shell pidof $PKG > /dev/null || { echo "::error::แอปปิดเองที่หน้า $page"; FAIL=1; }
+}
+open_page 00-login orders 12
+LOGIN="--es ktn.demo_email shop1 --es ktn.demo_password 1234"
+i=1
+for page in orders chat "?chat=ci-o2" menu more notifications refunds problems reviews promos discounts report payback tokens staff settings holidays tables support; do
+  open_page "$(printf %02d $i)-$(echo "$page" | tr -dc a-z0-9)" "$page" 8 "$LOGIN"
+  i=$((i + 1))
+done
+# เลื่อนดูการ์ดออเดอร์ และเปิดแผ่นสร้างโปร
+open_page 30-orders orders 8 "$LOGIN"
+adb shell input swipe 500 1600 500 500 250; sleep 2
+adb exec-out screencap -p > shots/31-orders-scrolled.png
+adb shell cmd uimode night yes
+open_page 40-orders-dark orders 8 "$LOGIN"
+open_page 41-more-dark more 6 "$LOGIN"
+adb logcat -d | grep -E "KTN-" | sed 's/^.*KTN-/KTN-/' | sort -u | head -40 > shots/errors.txt
+if [ -s shots/errors.txt ]; then cat shots/errors.txt; echo "::error::แอปอ่านข้อมูลบางหน้าไม่ได้"; FAIL=1; fi
+if adb logcat -d | grep -q "FATAL EXCEPTION"; then adb logcat -d | grep -E "FATAL EXCEPTION" -A 25 | head -150; FAIL=1; fi
+exit $FAIL
