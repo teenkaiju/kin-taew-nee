@@ -253,7 +253,7 @@ function Ready({ data, reload }: { data: OrderData; reload: () => Promise<void> 
   return (
     <>
       <div className="w-ready" role="status">
-        <Pinto level={0} color="#fff" className="art" />
+        <Pinto level={3} color="#fff" mark="#fff" className="art" />
         <h1>{o.status === "ready" ? t("อาหารพร้อมแล้ว") : o.status === "served" ? t("เสิร์ฟแล้ว") : t("ส่งถึงแล้ว")}</h1>
         {code ? (
           <>

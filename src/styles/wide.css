@@ -20,10 +20,16 @@
     min-height: 0;
     background: transparent;
   }
-  .wide-frame .phone {
+  .wide-frame.cust .phone {
     max-width: 720px;
     min-height: 0;
     background: transparent;
+  }
+  /* หัวหน้าย่อย: อยู่ใต้แถบบน ไม่ต้องติดขอบจอเอง */
+  .wide-frame.cust :is(.page-head, .topbar) {
+    position: static;
+    background: transparent;
+    border-bottom: 0;
   }
   .wide-frame .txt {
     flex: 1;
@@ -346,7 +352,7 @@
     min-height: 48px;
     font-size: 15px;
   }
-  .w-cancel:is(.w-btn, :hover) {
+  .w-btn.w-cancel:is(.line, .line:hover) {
     color: var(--bad);
   }
   .w-link {
@@ -424,11 +430,7 @@
   .w-detail {
     background: #fafafa;
   }
-  .w-panel :is(.page-head, .topbar) {
-    background: transparent;
-    border-bottom: 0;
-  }
-  .w-list :is(.page-head, .topbar) {
+  .wide-frame .w-list :is(.page-head, .topbar) {
     display: none;
   }
   .w-detail .page {
@@ -836,7 +838,7 @@
   }
   .w-cart > .w-lines {
     flex: 0 1 auto;
-    min-height: 76px;
+    min-height: 58px;
     max-height: 250px;
     overflow-y: auto;
   }
@@ -881,6 +883,32 @@
     font-size: 18px;
     font-weight: 400;
     cursor: pointer;
+  }
+  .w-seg {
+    padding: 3px;
+    border-radius: 12px;
+    display: flex;
+    gap: 4px;
+    background: var(--w-soft);
+  }
+  .w-seg button {
+    flex: 1;
+    height: 40px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 500;
+    transition: background-color 150ms;
+    cursor: pointer;
+  }
+  .w-seg button.on {
+    background: #fff;
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
   }
   .w-cart > .w-cart-map {
     position: relative;
@@ -1468,6 +1496,14 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+  }
+  .w-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .w-form.code h2 {
+    display: none;
   }
   .w-dialog-body .w-btn {
     flex: none;

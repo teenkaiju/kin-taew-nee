@@ -122,12 +122,12 @@ function App() {
     applyZoomLock(path);
   }, [path]);
   // อนิเมชันเปลี่ยนหน้าเฉพาะแอปลูกค้า (ร้าน/แอดมินเป็นหน้าคอม ไม่เลื่อนทั้งหน้า · หน้าล็อกอินไม่ใส่)
-  const customer = !path.startsWith("/shop") && !path.startsWith("/admin") && !path.startsWith("/login") && !prev.current.startsWith("/login");
+  const customer = !path.startsWith("/shop") && !path.startsWith("/admin") && !path.startsWith("/login");
   const from = prev.current;
   const wide = useWide();
   const gated = Gate({ path }) != null || path.startsWith("/login");
   const anim =
-    !customer || from === path
+    !customer || from === path || from.startsWith("/login")
       ? ""
       : TABS.includes(path) && TABS.includes(from)
         ? "page-tab"

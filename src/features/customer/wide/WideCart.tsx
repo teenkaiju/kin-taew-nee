@@ -4,7 +4,7 @@ import { baht } from "@/lib/api.ts";
 import { useCart } from "@/lib/cart.ts";
 import { t } from "@/lib/i18n.ts";
 import { slotText } from "@/lib/queue-text.ts";
-import { FoldRow, PressLabel, SlideMark, SoftPrice } from "@/lib/transitions.tsx";
+import { FoldRow, PressLabel, SoftPrice } from "@/lib/transitions.tsx";
 import { TABLE_LABEL_MAX } from "@shared/table.ts";
 import { TwoPinMap } from "@/components/MapPicker.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
@@ -93,8 +93,7 @@ export default function WideCart({ f }: { f: Checkout }) {
           </FoldRow>
         ))}
       </div>
-      <div className="seg-tabs slide w-seg" role="tablist" aria-label={t("วิธีรับอาหาร")}>
-        <SlideMark on={method} />
+      <div className="w-seg" role="tablist" aria-label={t("วิธีรับอาหาร")}>
         {f.options
           .filter((o) => o.on)
           .map((o) => (
@@ -201,7 +200,9 @@ export default function WideCart({ f }: { f: Checkout }) {
       </div>
       {sheet && (
         <WideDialog title={sheet === "how" ? t("วิธีรับอาหาร") : t("โค้ดส่วนลด")} onClose={() => setSheet(null)}>
-          <CheckoutForm f={f} only={sheet} />
+          <div className={`w-form ${sheet}`}>
+            <CheckoutForm f={f} only={sheet} />
+          </div>
         </WideDialog>
       )}
       {f.askLogin && <LoginSheet count={f.lines.length} next={`/s/${f.shopId}/checkout`} onClose={() => f.setAskLogin(false)} />}
