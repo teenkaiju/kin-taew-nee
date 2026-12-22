@@ -18,7 +18,7 @@ final class UiTests: XCTestCase {
     func testMaps() {
         continueAfterFailure = true
         app.launch(); alerts(); sleep(4); alerts(); shot("i1-home")
-        let shop = text("ร้านทดสอบ 3"); down(shop, 6); shop.tap(); sleep(3); shot("i2-shop")
+        let shop = text("ร้านทดสอบ 4"); down(shop, 6); shop.tap(); sleep(3); shot("i2-shop")
         for _ in 0..<12 where !text("ที่ตั้งร้าน").exists { app.swipeUp(velocity: 3000) }
         app.swipeUp(velocity: 800); sleep(6); shot("i3-map")
         let map = text("แผนที่ตำแหน่งร้าน")
@@ -32,7 +32,7 @@ final class UiTests: XCTestCase {
         let y1 = map.frame.minY
         map.pinch(withScale: 3, velocity: 2); sleep(3); note("ถ่างสองนิ้ว: หน้าเลื่อน \(map.frame.minY - y1)"); shot("i5-pinch")
         mid.press(forDuration: 0.02, thenDragTo: mid.withOffset(.init(dx: 90, dy: 0)), withVelocity: 300, thenHoldForDuration: 0); shot("i6-hint")
-        app.buttons["ซูมออก"].firstMatch.tap(); app.buttons["ซูมออก"].firstMatch.tap(); sleep(2); shot("i7-zoom-out")
+        app.buttons["ไปตำแหน่งของฉัน"].firstMatch.tap(); alerts(); sleep(4); shot("i7-me")
         // ใส่ตะกร้า → ปักหมุดตอนสั่ง
         app.swipeDown(velocity: 1000); sleep(1)
         let add = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'เพิ่ม เมนู'")).allElementsBoundByIndex.first { $0.isHittable }
@@ -45,6 +45,8 @@ final class UiTests: XCTestCase {
             c.press(forDuration: 0.02, thenDragTo: c.withOffset(.init(dx: -60, dy: 70)), withVelocity: 250, thenHoldForDuration: 0.2)
             sleep(3); note("ลากแผนที่ปักหมุด: หน้าเลื่อน \(pick.frame.minY - p0)"); shot("i10-pin-moved")
         }
+        let box = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'ค้นหาสถานที่'")).firstMatch
+        if box.exists { box.tap(); box.typeText("หอพัก"); sleep(3); shot("i10b-search"); let r = text("หอพักทดสอบ"); if r.exists { r.tap(); sleep(4) }; shot("i10c-picked") } else { note("no search") }
         // ที่อยู่ที่บันทึก (ภาพนิ่ง)
         for _ in 0..<3 { let b = app.navigationBars.buttons.firstMatch; if b.exists && b.isHittable { b.tap(); sleep(1) } }
         app.tabBars.buttons["บัญชี"].tap(); sleep(2); let a = text("ที่อยู่ที่บันทึก"); down(a, 5); a.tap(); sleep(7); shot("i11-addresses")
