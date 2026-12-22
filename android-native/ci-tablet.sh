@@ -90,7 +90,7 @@ size 600x1920 240; login; shot 30-narrow-home; login --ei ktn.tab 2; shot 31-nar
 # มือถือ: หน้าตาเดิม และล็อกแนวตั้ง
 size 1080x1920 420
 login; shot 50-phone-home; login --ei ktn.tab 2; shot 51-phone-orders; login --ei ktn.tab 4; shot 52-phone-account
-login --es url /shops/demo-shop-4; shot 53-phone-shop; tap "เพิ่ม ไข่เจียวหมูสับ"; tap "ดูตะกร้า"; shot 54-phone-checkout
+login --es url /shops/demo-shop-4; shot 53-phone-shop; adb shell input swipe 540 1500 540 500; sleep 3; tap "เพิ่ม ไข่เจียวหมูสับ"; tap "ดูตะกร้า"; shot 54-phone-checkout
 size reset reset
 if [ "$(adb logcat -d | grep -c "FATAL EXCEPTION")" -gt 0 ]; then adb logcat -d | grep -E "FATAL EXCEPTION" -A 25 | head -100; FAIL=1; fi
 exit $FAIL
