@@ -93,16 +93,18 @@ final class TabletTests: XCTestCase {
         launch()
         // ร้านในรายการ (ไม่ใช่การ์ดยอดนิยมที่เลื่อนข้าง หรือปุ่มหัวใจที่มีชื่อร้านอยู่ด้วย): การ์ดกว้างที่อยู่ล่างสุด
         func card() -> XCUIElement? {
-            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")).allElementsBoundByIndex.filter { $0.exists && $0.frame.minX >= 0 && $0.frame.width > 200 }.max { $0.frame.minY < $1.frame.minY }
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")).allElementsBoundByIndex.filter { $0.exists && $0.frame.minX >= 0 && $0.frame.maxX <= app.frame.width && $0.frame.width > 200 }.max { $0.frame.minY < $1.frame.minY }
         }
         for _ in 0 ..< 6 {
             if let c = card(), c.frame.maxY < app.frame.height - 90 { break }
             app.swipeUp()
         }
+        sleep(2) // รอรายการหยุดเลื่อนก่อนอ่านตำแหน่ง ไม่งั้นแตะโดนร้านข้างๆ
         guard let shop = card() else { return XCTFail("ไม่เจอร้านในรายการ") }
         shop.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.3)).tap()
         let add = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND enabled == true", "เพิ่ม "))
         XCTAssertTrue(add.firstMatch.waitForExistence(timeout: 10), "หน้าร้านไม่ขึ้น")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")).firstMatch.waitForExistence(timeout: 5), "เปิดผิดร้าน")
         sleep(2)
         both("20-shop")
         // เมนูที่ไม่มีตัวเลือก = ใส่ตะกร้าทันที
