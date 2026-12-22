@@ -1,5 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.LocalScreen
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -101,13 +102,16 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /** ข้อมูลประกอบหน้าบัญชี (แต่ละอย่างอาจเป็น null ถ้าเซิร์ฟเวอร์ยังไม่มี) */
-private data class AcctExtras(
+internal data class AcctExtras(
     val summary: EatSummary? = null,
     val recent: List<OrderRow> = emptyList(),
     val doneCount: Int = 0,
     val addresses: Int? = null,
     val codes: Int? = null,
     val reviewsPending: Int? = null,
+    val reviewsWritten: Int = 0,
+    /** ชื่อที่อยู่หลัก */
+    val addressName: String? = null,
     val diet: Diet? = null,
     val invite: Invite? = null,
     val favorites: Int? = null,
@@ -119,15 +123,22 @@ private var lastExtras: Pair<String, AcctExtras>? = null
 private suspend fun loadExtras(): AcctExtras = coroutineScope {
     val summary = async { runCatching { loadSummary(null) }.getOrNull() }
     val orders = async { runCatching { Api.get<OrdersResponse>("/orders").orders }.getOrDefault(emptyList()) }
-    val addresses = async { runCatching { Api.get<AddressesResponse>("/account/addresses").addresses.size }.getOrNull() }
+    val addresses = async { runCatching { Api.get<AddressesResponse>("/account/addresses").addresses }.getOrNull() }
     val codes = async { runCatching { Api.get<MyCodes>("/account/codes").codes.count { it.state == "available" } }.getOrNull() }
-    val reviews = async { runCatching { Api.get<MyReviews>("/account/reviews").pending.size }.getOrNull() }
+    val reviews = async { runCatching { Api.get<MyReviews>("/account/reviews") }.getOrNull() }
     val diet = async { runCatching { loadDiet().first }.getOrNull() }
     val favorites = async { runCatching { Api.get<AccountFavorites>("/account/favorites").let { it.shops.size + it.menus.size } }.getOrNull() }
     val invite = async { runCatching { Api.get<Invite>("/account/invite") }.getOrNull() }
     val done = orders.await().filter { it.status == "completed" }
-    AcctExtras(summary.await(), done.take(3), done.size, addresses.await(), codes.await(), reviews.await(), diet.await(), invite.await(), favorites.await())
+    val places = addresses.await()
+    val rated = reviews.await()
+    AcctExtras(
+        summary.await(), done.take(3), done.size, places?.size, codes.await(), rated?.pending?.size, rated?.written?.size ?: 0,
+        (places?.firstOrNull { it.isDefault } ?: places?.firstOrNull())?.label, diet.await(), invite.await(), favorites.await(),
+    )
 }
+
+internal const val DELETE_WARNING = "ชื่อ อีเมล ร้านโปรด การแจ้งเตือน แชท เบอร์โทร และจุดส่งในออเดอร์เก่าจะถูกลบ ออเดอร์ที่ยังไม่จ่ายจะถูกยกเลิก เข้าสู่ระบบด้วย Google เดิมอีกครั้งจะได้บัญชีใหม่"
 
 /** แท็บบัญชี (ดีไซน์ "บัญชี · ใหม่"): โปรไฟล์ · สรุปการกิน · ประวัติล่าสุด · ของฉัน · การจ่ายเงิน · ช่วยเหลือ */
 @Composable
@@ -151,6 +162,7 @@ fun AccountScreen() {
     LaunchedEffect(u?.id) { if (u != null) extras = loadExtras().also { lastExtras = u.id to it } }
     // จอกว้าง: เปิดประวัติการสั่งไว้ในช่องขวาก่อน
     LaunchedEffect(u?.id) { if (u != null) nav.first(Routes.ACCT_HISTORY) }
+    if (!LocalScreen.current.wide) return PhoneAccount(u, extras, favIds.size) { if (u != null) extras = loadExtras().also { lastExtras = u.id to it } }
 
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar("บัญชี", large = true)
@@ -251,7 +263,7 @@ fun AccountScreen() {
     }, onDismiss = { confirmLogout = false })
     if (confirmDelete) ConfirmDialog(
         "ลบบัญชีถาวร?",
-        "ชื่อ อีเมล ร้านโปรด การแจ้งเตือน แชท เบอร์โทร และจุดส่งในออเดอร์เก่าจะถูกลบ ออเดอร์ที่ยังไม่จ่ายจะถูกยกเลิก เข้าสู่ระบบด้วย Google เดิมอีกครั้งจะได้บัญชีใหม่",
+        DELETE_WARNING,
         "ลบบัญชี",
         onConfirm = {
             scope.launch {
@@ -313,6 +325,7 @@ private fun InviteCard(inv: Invite, onClick: () -> Unit) {
 /** ตั้งค่า (ย้ายออกจากหน้าบัญชี): แจ้งเตือน · ตั้งค่าแอป · บัญชีที่เชื่อม · ร้านที่บล็อก · เกี่ยวกับ */
 @Composable
 fun AcctMoreScreen() {
+    if (!LocalScreen.current.wide) return PhoneSettings()
     val nav = LocalNav.current
     val ctx = LocalContext.current
     val c = K.colors
