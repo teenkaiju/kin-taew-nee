@@ -1,3 +1,4 @@
+import CoreImage
 import XCTest
 
 /// เปิดหน้าหลักทุกหน้าของแอปลูกค้า ถ่ายภาพ และเช็กว่าจัดหน้าถูกแบบ (รันใน GitHub Actions กับหลังบ้านในเครื่อง)
@@ -38,13 +39,23 @@ final class TabletTests: XCTestCase {
         turn(.portrait)
     }
 
+    /// อ่าน QR จากภาพหน้าจอ
+    private func scan() -> String? {
+        guard let cg = XCUIScreen.main.screenshot().image.cgImage else { return nil }
+        let reader = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
+        return reader?.features(in: CIImage(cgImage: cg)).compactMap { ($0 as? CIQRCodeFeature)?.messageString }.first
+    }
+
     private func turn(_ o: UIDeviceOrientation) {
         XCUIDevice.shared.orientation = o
         sleep(2)
     }
 
     private func tab(_ title: String) {
-        let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title))
+        XCTAssertTrue(all.firstMatch.waitForExistence(timeout: 5), "ไม่เจอแท็บ \(title)")
+        // จอกว้าง: แถบเมนูอยู่บนสุด (ในหน้าอาจมีปุ่มชื่อเดียวกัน เช่น "แชท (1)" บนออเดอร์)
+        let b = all.allElementsBoundByIndex.first { pad && $0.frame.maxY < 130 } ?? all.firstMatch
         XCTAssertTrue(b.waitForExistence(timeout: 5), "ไม่เจอแท็บ \(title)")
         b.tap()
         sleep(3)
@@ -105,9 +116,11 @@ final class TabletTests: XCTestCase {
         func card() -> XCUIElement? {
             app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")).allElementsBoundByIndex.filter { $0.exists && $0.frame.minX >= 0 && $0.frame.maxX <= app.frame.width && $0.frame.width > 200 }.max { $0.frame.minY < $1.frame.minY }
         }
-        for _ in 0 ..< 6 {
-            if let c = card(), c.frame.maxY < app.frame.height - 90 { break }
-            app.swipeUp()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "[ตัวอย่าง]")).firstMatch.waitForExistence(timeout: 30), "รายการร้านโหลดไม่ขึ้น")
+        // เลื่อนช้าทีละช่วง แล้วย้อนกลับถ้าเลยไป (การ์ดที่พ้นจอจะหายจากรายการ)
+        for i in 0 ..< 16 {
+            if let c = card(), c.frame.maxY < app.frame.height - 90, c.frame.minY > 60 { break }
+            if i < 8 { app.swipeUp(velocity: 400) } else { app.swipeDown(velocity: 400) }
         }
         sleep(2) // รอรายการหยุดเลื่อนก่อนอ่านตำแหน่ง ไม่งั้นแตะโดนร้านข้างๆ
         guard let shop = card() else { return XCTFail("ไม่เจอร้านในรายการ") }
@@ -155,7 +168,10 @@ final class TabletTests: XCTestCase {
         wait(for: [ready], timeout: 15)
         pay.tap()
         XCTAssertTrue(app.staticTexts["ยอดที่ต้องโอน"].waitForExistence(timeout: 20), "ไม่ไปหน้าจ่ายเงิน")
-        sleep(3)
+        // QR ต้องขึ้นจริงและสแกนได้จากจอ
+        var qr: String?
+        for _ in 0 ..< 15 where qr == nil { sleep(1); qr = scan() }
+        XCTAssertTrue(qr?.hasPrefix("000201") == true, "สแกน QR พร้อมเพย์จากจอไม่ได้")
         both("23-pay")
         XCTAssertTrue(app.buttons["แนบสลิป"].exists, "ไม่มีช่องแนบสลิป")
         app.buttons["กลับ"].firstMatch.tap()

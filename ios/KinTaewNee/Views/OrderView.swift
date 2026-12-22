@@ -382,7 +382,12 @@ struct SVGView: UIViewRepresentable {
         v.scrollView.isScrollEnabled = false
         return v
     }
+    /// โหลดเฉพาะตอน QR เปลี่ยน: หน้านี้วาดใหม่ทุกวินาทีตามเวลานับถอยหลัง ถ้าโหลดซ้ำทุกครั้ง QR จะหายวูบหรือไม่ขึ้นเลย
+    final class Loaded { var svg: String? }
+    func makeCoordinator() -> Loaded { Loaded() }
     func updateUIView(_ view: WKWebView, context: Context) {
+        guard context.coordinator.svg != svg else { return }
+        context.coordinator.svg = svg
         let html = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>html,body{margin:0;background:#fff}svg{width:100%;height:100%}</style></head><body>\(svg)</body></html>"
         view.loadHTMLString(html, baseURL: nil)
     }
