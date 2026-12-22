@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -59,12 +60,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -89,12 +92,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.ui.Motion
+import com.kintaewnee.shop.ui.Tab
+import com.kintaewnee.shop.ui.screens.hot
+import com.kintaewnee.shop.ui.screens.line
 import com.kintaewnee.shop.ui.short
 import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
 import com.kintaewnee.shop.ui.theme.medium
 import com.kintaewnee.shop.ui.theme.semibold
+import kotlin.math.max
 import kotlinx.coroutines.launch
 
 // ---------- ข้อความ ----------
@@ -165,11 +172,12 @@ fun LazyPage(
     title: String, refresh: (suspend () -> Unit)? = null, onBack: (() -> Unit)? = routerBack, state: LazyListState = rememberLazyListState(),
     gap: Dp = 12.dp, header: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, content: LazyListScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
+    Column(Modifier.fillMaxSize().background(if (LocalListPane.current != null) K.colors.surface else K.colors.bgSoft)) {
         if (header != null) header() else TopBar(title, onBack, actions)
         Refreshable(refresh, Modifier.weight(1f)) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val side = maxOf(16.dp, (maxWidth - if (LocalScreen.current.wide) WIDE_PAGE else PAGE_WIDTH) / 2 + 16.dp)
+                val edge = if (LocalListPane.current != null) 12.dp else 16.dp
+                val side = maxOf(edge, (maxWidth - if (LocalScreen.current.wide) WIDE_PAGE else PAGE_WIDTH) / 2 + 16.dp)
                 LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(side, 16.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
             }
         }

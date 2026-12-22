@@ -1,7 +1,6 @@
 package com.kintaewnee.shop.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -46,11 +45,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.App
+import com.kintaewnee.shop.api.Badges
 import com.kintaewnee.shop.api.Courier
 import com.kintaewnee.shop.api.MyShop
 import com.kintaewnee.shop.api.ShopOrder
@@ -98,6 +96,7 @@ import com.kintaewnee.shop.ui.components.Tone
 import com.kintaewnee.shop.ui.components.card
 import com.kintaewnee.shop.ui.components.colors
 import com.kintaewnee.shop.ui.hhmm
+import com.kintaewnee.shop.ui.imageUrl
 import com.kintaewnee.shop.ui.queueLabel
 import com.kintaewnee.shop.ui.slotText
 import com.kintaewnee.shop.ui.tap
@@ -122,10 +121,13 @@ sealed interface OrderSheet {
     data class Refund(val o: ShopOrder) : OrderSheet
     data class ReportUnpaid(val o: ShopOrder) : OrderSheet
     data object NewWalkin : OrderSheet
+    /** เปิดจากบอร์ดบนจอกว้าง */
+    data class Detail(val id: String) : OrderSheet
+    data object Done : OrderSheet
 }
 
 /** หน้าออเดอร์ (แท็บแรก): สรุปตัวเลข · แท็บ ใหม่ กำลังทำ พร้อม/ส่ง เสร็จ · โหมดยุ่ง · คิวหน้าร้าน · ของหมดกดเร็ว
- *  จอกว้าง (แท็บเล็ต): ทุกขั้นขึ้นพร้อมกันเป็นบอร์ด 2–4 คอลัมน์ ไม่ต้องสลับแท็บ */
+ *  จอกว้าง (แท็บเล็ต): ทุกขั้นขึ้นพร้อมกันเป็นบอร์ด (WideBoard.kt) */
 @Composable
 fun OrdersView() {
     val store = App.store
@@ -158,7 +160,11 @@ fun OrdersView() {
     }
     fun count(s: Stage) = lists.getValue(s).size
 
-    val screen = LocalScreen.current
+    if (LocalScreen.current.wide) {
+        WideOrders(now) { sheet = it }
+        sheet?.let { s -> OrderSheets(s) { sheet = null } }
+        return
+    }
     val due = if (store.isOwner) maxOf(store.refundsPending, store.stats?.refundsPending ?: 0) else 0
     LazyPage(
         "ออเดอร์", refresh = { store.load(); store.loadOrders(); store.loadCouriers() },
@@ -173,11 +179,6 @@ fun OrdersView() {
         }
         item("method") {
             ChipRow { listOf("all" to "ทั้งหมด", "pickup" to "รับที่ร้าน", "delivery" to "ร้านส่ง", "dinein" to "กินที่ร้าน").forEach { (k, v) -> Chip(v, method == k) { method = k } } }
-        }
-        if (screen.wide) {
-            if (store.orders == null) item("load") { LoadingOrError(store.error) { store.loadOrders() } }
-            else item("board") { Board(lists, screen.pane, now, due) { sheet = it } }
-            return@LazyPage
         }
         item("stage") {
             Segments(
@@ -207,58 +208,6 @@ private fun RefundDue(due: Int) = Section("ต้องโอนเงินค�
     PrimaryButton("ไปหน้าคืนเงิน · $due รายการ") { App.router.open("/shop/refunds") }
 }
 
-// ---------- บอร์ด (จอกว้าง) ----------
-
-/** กว้าง ≥1160dp: ใหม่ | กำลังทำ | พร้อม/ส่ง | หน้าร้าน+เสร็จ · ≥880dp: 3 ขั้น แล้วหน้าร้าน+เสร็จอยู่แถวล่าง · แคบกว่านั้น: 2 คอลัมน์ */
-@Composable
-private fun Board(lists: Map<Stage, List<ShopOrder>>, width: Dp, now: Long, due: Int, onSheet: (OrderSheet) -> Unit) {
-    val column: @Composable (Stage, Modifier) -> Unit = { s, m -> StageColumn(s, lists.getValue(s), now, m, onSheet) }
-    val side: @Composable () -> Unit = {
-        if (due > 0) RefundDue(due)
-        WalkinCard { onSheet(OrderSheet.NewWalkin) }
-        if (App.store.isOwner) SoldOutCard()
-    }
-    val done: @Composable () -> Unit = {
-        T(Stage.Done.title, KType.headline, modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() })
-        DoneList(lists.getValue(Stage.Done), onSheet)
-    }
-    val gap = Arrangement.spacedBy(12.dp)
-    if (width >= 1160.dp) return Row(Modifier.fillMaxWidth(), gap) {
-        column(Stage.New, Modifier.weight(1f))
-        column(Stage.Cooking, Modifier.weight(1f))
-        column(Stage.Ready, Modifier.weight(1f))
-        Column(Modifier.weight(1f), gap) { side(); done() }
-    }
-    Column(verticalArrangement = gap) {
-        if (width >= 880.dp) Row(Modifier.fillMaxWidth(), gap) {
-            column(Stage.New, Modifier.weight(1f))
-            column(Stage.Cooking, Modifier.weight(1f))
-            column(Stage.Ready, Modifier.weight(1f))
-        } else Row(Modifier.fillMaxWidth(), gap) {
-            Column(Modifier.weight(1f), gap) { column(Stage.New, Modifier); column(Stage.Ready, Modifier) }
-            column(Stage.Cooking, Modifier.weight(1f))
-        }
-        Row(Modifier.fillMaxWidth(), gap) {
-            Column(Modifier.weight(1f), gap) { side() }
-            Column(Modifier.weight(1f), gap) { done() }
-        }
-    }
-}
-
-@Composable
-private fun StageColumn(stage: Stage, list: List<ShopOrder>, now: Long, modifier: Modifier, onSheet: (OrderSheet) -> Unit) =
-    Column(modifier.clip(RoundedCornerShape(20.dp)).background(K.colors.fill).animateContentSize(Motion.move()).padding(10.dp), Arrangement.spacedBy(10.dp)) {
-        val hot = stage == Stage.New && list.isNotEmpty()
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            T(stage.title, KType.headline, modifier = Modifier.weight(1f).semantics { heading() }, maxLines = 1)
-            Box(Modifier.height(28.dp).widthIn(min = 28.dp).clip(CircleShape).background(if (hot) K.colors.brand else K.colors.surface).padding(horizontal = 9.dp), Alignment.Center) {
-                T("${list.size}", KType.subheadline.bold(), if (hot) Color.White else K.colors.ink)
-            }
-        }
-        if (list.isEmpty()) EmptyNote(stage.empty)
-        list.forEach { o -> key(o.id) { OrderCard(o, now, App.store.shop?.prepMinutes ?: 15, App.store.couriers, o.id in App.store.fresh, Modifier, onSheet = onSheet) } }
-    }
-
 /** หัวหน้าออเดอร์: รูปและชื่อร้าน ปุ่มเปิด/ปิดร้าน ตัวเลือกเสียง */
 @Composable
 private fun OrdersBar(onBusy: () -> Unit) {
@@ -266,7 +215,7 @@ private fun OrdersBar(onBusy: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.background(K.colors.surface)) {
         Row(Modifier.statusBarsPadding().fillMaxWidth().height(54.dp).padding(start = 16.dp, end = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            if (!LocalScreen.current.wide) RemoteImage(store.shop?.imageUrl, Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)), Icons.Filled.Storefront)
+            RemoteImage(store.shop?.imageUrl, Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)), Icons.Filled.Storefront)
             T(store.shop?.name.orEmpty(), KType.headline, modifier = Modifier.weight(1f), maxLines = 1)
             if (store.isOwner) store.shop?.let { s -> OpenButton(s.isOpen) { launchApp { store.toggleOpen() } } }
             Box {
@@ -375,7 +324,7 @@ private fun Stats(all: List<ShopOrder>, now: Long) {
 }
 
 @Composable
-private fun DoneList(list: List<ShopOrder>, onSheet: (OrderSheet) -> Unit) {
+fun DoneList(list: List<ShopOrder>, onSheet: (OrderSheet) -> Unit) {
     if (list.isEmpty()) return EmptyNote("ยังไม่มีออเดอร์ที่ปิดใน 6 ชม. ล่าสุด")
     Card(gap = 0.dp) {
         list.forEachIndexed { i, o ->
@@ -510,8 +459,8 @@ private fun Actions(o: ShopOrder, enabled: Boolean, go: (String, Map<String, Any
 }
 
 @Composable
-private fun ChatButton(o: ShopOrder) = Box(
-    Modifier.width(56.dp).height(44.dp).tap(scale = 0.95f) { App.router.push(Route.Chat(o.id)) }
+private fun ChatButton(o: ShopOrder, wide: Boolean = LocalScreen.current.wide) = Box(
+    Modifier.width(56.dp).height(44.dp).tap(scale = 0.95f) { if (wide) App.router.openChat(o.id) else App.router.push(Route.Chat(o.id)) }
         .semantics { contentDescription = "แชทกับลูกค้า" + if (o.unread > 0) " ยังไม่อ่าน ${o.unread}" else "" },
 ) {
     Box(Modifier.width(52.dp).height(44.dp).clip(RoundedCornerShape(12.dp)).background(K.colors.surface).border(1.dp, K.colors.line, RoundedCornerShape(12.dp)), Alignment.Center) {

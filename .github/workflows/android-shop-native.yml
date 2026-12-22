@@ -7,7 +7,7 @@ on:
     paths:
       - "android-shop-native/**"
       - "scripts/ci-shop-*.sh"
-      - "scripts/db/seed-ci-shop.sql"
+      - "scripts/db/seed-ci-*.sql"
       - ".github/workflows/android-shop-native.yml"
   push:
     branches: [main]

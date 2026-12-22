@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,11 +25,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,6 +38,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
@@ -50,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,12 +60,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.R
+import com.kintaewnee.shop.api.ChatSettings
 import com.kintaewnee.shop.api.Role
 import com.kintaewnee.shop.store.ShopStore.Phase
 import com.kintaewnee.shop.ui.Motion
 import com.kintaewnee.shop.ui.Route
 import com.kintaewnee.shop.ui.Tab
 import com.kintaewnee.shop.ui.components.Badge
+import com.kintaewnee.shop.ui.components.EDGE
+import com.kintaewnee.shop.ui.components.GAP
 import com.kintaewnee.shop.ui.components.Ic
 import com.kintaewnee.shop.ui.components.Line
 import com.kintaewnee.shop.ui.components.ListPane
@@ -76,15 +78,16 @@ import com.kintaewnee.shop.ui.components.LocalPaneRoot
 import com.kintaewnee.shop.ui.components.LocalScreen
 import com.kintaewnee.shop.ui.components.Page
 import com.kintaewnee.shop.ui.components.PaneEmpty
-import com.kintaewnee.shop.ui.components.PaneLine
 import com.kintaewnee.shop.ui.components.RailItem
-import com.kintaewnee.shop.ui.components.SideRail
 import com.kintaewnee.shop.ui.components.Spin
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.ToastOverlay
+import com.kintaewnee.shop.ui.components.colors
+import com.kintaewnee.shop.ui.components.panel
 import com.kintaewnee.shop.ui.components.rememberScreen
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
+import com.kintaewnee.shop.ui.theme.b
 import com.kintaewnee.shop.ui.theme.semibold
 
 /** ทางเข้าแอป: เข้าสู่ระบบ → ข้อกำหนด → ชื่อ → เลือกเปิดร้าน/เข้าร่วมร้าน → แท็บตามบทบาท */
@@ -138,7 +141,7 @@ private fun Splash() = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp
 
 private typealias TabInfo = RailItem
 
-/** แท็บตามบทบาท: จอแคบ = แถบล่าง · จอกว้าง (แท็บเล็ต) = แถบซ้าย แชทกับเพิ่มเติมเป็นสองช่อง
+/** แท็บตามบทบาท: จอแคบ = แถบล่าง · จอกว้าง (แท็บเล็ต) = แถบบน แชทกับเพิ่มเติมเป็นสองช่อง ออเดอร์ใหม่และตรวจสลิปขึ้นเต็มจอ
  *  เจ้าของ: ออเดอร์ แชท เมนู เพิ่มเติม · หน้าร้าน: ออเดอร์ แชท ของหมด เพิ่มเติม · พนักงานส่ง: งานส่ง เพิ่มเติม
  *  ร้านรออนุมัติ: สถานะ เมนู เพิ่มเติม */
 @Composable
@@ -148,7 +151,11 @@ private fun ShopTabs() {
     val shop = store.shop ?: return
     val extra = if (store.isOwner) store.supportUnread else 0
     val more = TabInfo(Tab.More, "เพิ่มเติม", Icons.Filled.MoreHoriz, App.session.unread + if (store.isOwner) store.supportUnread + store.refundsPending else 0)
+    val screen = LocalScreen.current
     val tabs = when {
+        store.role == Role.Delivery && screen.wide -> listOf(
+            TabInfo(Tab.Home, "งานส่งของฉัน", Icons.AutoMirrored.Filled.DirectionsBike, store.activeJobs), TabInfo(Tab.More, "บัญชี", Icons.Filled.Person, App.session.unread),
+        )
         store.role == Role.Delivery -> listOf(TabInfo(Tab.Home, "งานส่ง", Icons.AutoMirrored.Filled.DirectionsBike), more)
         !shop.approved -> listOf(
             TabInfo(Tab.Home, "สถานะ", Icons.Filled.Description), TabInfo(Tab.Menu, "เมนู", Icons.Filled.Restaurant),
@@ -164,20 +171,19 @@ private fun ShopTabs() {
     val tab = if (tabs.any { it.tab == router.tab }) router.tab else Tab.Home
     val stack = router.stack(tab)
     val top = stack.lastOrNull()
-    val screen = LocalScreen.current
     val split = screen.wide && (tab == Tab.Chat || tab == Tab.More)
     BackHandler(stack.isNotEmpty() || tab != Tab.Home) { if (stack.size > (if (split) 1 else 0)) router.back() else router.select(Tab.Home) }
 
     val holder = rememberSaveableStateHolder()
+    // จอกว้างและดูแลออเดอร์ของร้านได้: ออเดอร์ใหม่และตรวจสลิปขึ้นเต็มจอ
+    val wideOrders = screen.wide && store.role != Role.Delivery && shop.approved
+    LaunchedEffect(wideOrders) {
+        store.takeover = wideOrders
+        if (!wideOrders) router.slip = null
+    }
     if (screen.wide) {
-        Row(Modifier.fillMaxSize().background(K.colors.surface).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
-            SideRail(tabs, tab)
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                Box(Modifier.weight(1f)) {
-                    if (split) SplitTab(tab, stack, holder, shop.approved, store.role) else Pages(tab, stack, holder, shop.approved, store.role)
-                }
-                if (!WindowInsets.isImeVisible) Box(Modifier.fillMaxWidth().background(K.colors.surface).navigationBarsPadding())
-            }
+        WideShell(tabs, tab, wideOrders) {
+            if (split) SplitTab(tab, stack, holder, shop.approved, store.role) else Pages(tab, stack, holder, shop.approved, store.role)
         }
         return
     }
@@ -215,22 +221,29 @@ private fun Pages(tab: Tab, stack: List<Route>, holder: SaveableStateHolder, app
 @Composable
 private fun SplitTab(tab: Tab, stack: List<Route>, holder: SaveableStateHolder, approved: Boolean, role: Role) {
     val screen = LocalScreen.current
-    // เพิ่มเติม: เปิดหน้าที่ใช้บ่อยไว้ก่อน · แชท: ให้เลือกห้องเอง (เปิดห้อง = นับว่าอ่านแล้ว)
-    val first = if (tab == Tab.Chat) null else if (!App.store.isOwner) Route.Notifications else if (approved) Route.Report else Route.Settings
-    Row(Modifier.fillMaxSize()) {
-        Box(Modifier.width(screen.list).fillMaxHeight()) {
-            CompositionLocalProvider(LocalListPane provides ListPane(stack.firstOrNull() ?: first), LocalScreen provides screen.copy(pane = screen.list)) {
-                holder.SaveableStateProvider("$tab/0/null") { TabRoot(tab, approved, role) }
+    val desk = remember { MoreDesk() }
+    // เพิ่มเติม: เปิดเรื่องคืนเงินที่ค้างไว้ก่อน ไม่มีก็รายงาน · แชท: ให้เลือกห้องเอง (เปิดห้อง = นับว่าอ่านแล้ว)
+    val first = if (tab == Tab.Chat) null else if (!App.store.isOwner) Route.Account else if (approved) desk.first ?: Route.Report else Route.Settings
+    val shown = stack.firstOrNull() ?: first
+    // หน้าพนักงานใช้ทั้งจอ (รายชื่อเป็นรายการซ้ายของตัวเอง) · หน้าที่แบ่งช่องเองไม่ต้องครอบอีกชั้น
+    val full = shown == Route.Staff && stack.size == 1
+    val own = stack.size <= 1 && (shown is Route.Refund || shown == Route.Staff)
+    Row(Modifier.fillMaxSize().padding(horizontal = EDGE), Arrangement.spacedBy(GAP)) {
+        if (!full) Box(Modifier.width(screen.list).fillMaxHeight().panel()) {
+            CompositionLocalProvider(LocalListPane provides ListPane(shown), LocalScreen provides screen.copy(pane = screen.list)) {
+                if (tab == Tab.More && (approved || role == Role.Delivery)) WideMore(desk) else holder.SaveableStateProvider("$tab/0/null") { TabRoot(tab, approved, role) }
             }
         }
-        PaneLine()
-        CompositionLocalProvider(LocalPaneRoot provides 1, LocalScreen provides screen.copy(pane = screen.pane - screen.list - 1.dp)) {
-            AnimatedContent(
-                maxOf(1, stack.size) to (stack.lastOrNull() ?: first), Modifier.weight(1f).fillMaxHeight(), label = "detail",
-                transitionSpec = { fadeIn(Motion.quick()) togetherWith fadeOut(Motion.quick()) },
-            ) { (depth, route) ->
-                if (route == null) PaneEmpty(Icons.Filled.Forum, "เลือกแชทจากรายการด้านซ้าย")
-                else holder.SaveableStateProvider("$tab/$depth/$route") { RouteView(route) }
+        val pane = if (full) screen.pane else screen.pane - screen.list - GAP
+        Box(Modifier.weight(1f).fillMaxHeight().then(if (own) Modifier else Modifier.panel(K.colors.bgSoft))) {
+            CompositionLocalProvider(LocalPaneRoot provides 1, LocalScreen provides screen.copy(pane = pane)) {
+                AnimatedContent(
+                    maxOf(1, stack.size) to (stack.lastOrNull() ?: first), Modifier.fillMaxSize(), label = "detail",
+                    transitionSpec = { fadeIn(Motion.quick()) togetherWith fadeOut(Motion.quick()) },
+                ) { (depth, route) ->
+                    if (route == null) PaneEmpty(Icons.Filled.Forum, "เลือกแชทจากรายการด้านซ้าย")
+                    else holder.SaveableStateProvider("$tab/$depth/$route") { RouteView(route) }
+                }
             }
         }
     }
@@ -261,7 +274,7 @@ private fun TabBar(tabs: List<TabInfo>, current: Tab) = Column(Modifier.backgrou
 private fun TabRoot(tab: Tab, approved: Boolean, role: Role) = when (tab) {
     Tab.Home -> if (role == Role.Delivery) DeliveriesView() else if (!approved) PendingView() else OrdersView()
     Tab.Chat -> ChatsView()
-    Tab.Menu -> if (role == Role.Front) SoldOutPage() else MenuView()
+    Tab.Menu -> if (LocalScreen.current.wide) { if (role == Role.Front) WideSoldOut() else WideMenu() } else if (role == Role.Front) SoldOutPage() else MenuView()
     Tab.More -> if (!approved && role != Role.Delivery) PendingMore() else MoreView()
 }
 
@@ -283,6 +296,8 @@ private fun RouteView(r: Route) = when (r) {
     Route.Support -> SupportPage()
     Route.ChatSettings -> ChatSettingsPage()
     is Route.Chat -> ChatRoom(r.orderId)
+    is Route.Refund -> RefundRoute(r.id)
+    Route.Account -> AccountPage()
 }
 
 /** ร้านยังไม่อนุมัติ: หน้าเพิ่มเติมแบบสั้น */

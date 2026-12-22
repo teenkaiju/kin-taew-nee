@@ -1,5 +1,6 @@
 package com.kintaewnee.shop.ui.screens
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -108,6 +110,7 @@ import com.kintaewnee.shop.ui.components.SwitchRow
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.Tone
 import com.kintaewnee.shop.ui.components.card
+import com.kintaewnee.shop.ui.components.colors
 import com.kintaewnee.shop.ui.components.grid
 import com.kintaewnee.shop.ui.components.orderTone
 import com.kintaewnee.shop.ui.components.rememberColumns
@@ -129,7 +132,6 @@ import kotlinx.coroutines.delay
 fun MoreView() {
     val store = App.store
     val session = App.session
-    var ask by remember { mutableStateOf<Ask?>(null) }
     LaunchedEffect(Unit) { session.refreshUnread() }
     Page("เพิ่มเติม", refresh = { session.refreshUnread(); store.load() }) {
         if (store.isOwner) {
@@ -153,29 +155,41 @@ fun MoreView() {
             Group("ช่วยเหลือ")
             MoreRow(Route.Support, Icons.AutoMirrored.Filled.HelpOutline, "ติดต่อทีมงาน", "ตอบในเวลาทำการ 9:00–21:00", store.supportUnread)
         } else {
-            Card {
-                T(store.shop?.name.orEmpty(), KType.headline)
-                Hint("คุณเป็น${store.role.title} · เงิน พร้อมเพย์ Token รายงาน และการแก้เมนูเป็นของเจ้าของร้าน")
-                SecondaryButton("ออกจากร้าน", danger = true) {
-                    ask = Ask("ออกจากร้าน ${store.shop?.name.orEmpty()}?", "ต้องขอรหัสเชิญใหม่จากเจ้าของร้านถ้าจะกลับมา", "ออกจากร้าน", cancel = "อยู่ต่อ") {
-                        launchApp {
-                            Api.run("POST", "/staff/leave")
-                            store.reset()
-                            session.reload()
-                            store.load()
-                        }
-                    }
-                }
-            }
+            LeaveCard()
             MoreRow(Route.Notifications, Icons.Filled.NotificationsNone, "แจ้งเตือน", "งานที่ได้รับมอบหมายและเรื่องของร้าน ย้อนหลัง 7 วัน", session.unread)
         }
-        Section("เสียงและหน้าจอ") {
-            SwitchRow("เสียงเตือน", Feedback.sound, "ออเดอร์ใหม่ดัง 3 ครั้ง ข้อความใหม่ดัง 1 ครั้ง (ต้องเปิดแอปอยู่)") { Feedback.updateSound(it) }
-            SecondaryButton("ลองฟังเสียง", full = false, height = 38.dp) { Chime.play(1, force = true) }
-            Line()
-            SwitchRow("ไม่ให้หน้าจอดับ", Feedback.awake, "ใช้ตอนวางเครื่องไว้หน้าร้าน") { Feedback.updateAwake(it) }
-        }
+        SoundCard()
         AccountCard()
+    }
+}
+
+/** เสียงเตือนและหน้าจอของเครื่องนี้ */
+@Composable
+fun SoundCard() = Section("เสียงและหน้าจอ") {
+    SwitchRow("เสียงเตือน", Feedback.sound, "ออเดอร์ใหม่ดัง 3 ครั้ง ข้อความใหม่ดัง 1 ครั้ง (ต้องเปิดแอปอยู่)") { Feedback.updateSound(it) }
+    SecondaryButton("ลองฟังเสียง", full = false, height = 38.dp) { Chime.play(1, force = true) }
+    Line()
+    SwitchRow("ไม่ให้หน้าจอดับ", Feedback.awake, "ใช้ตอนวางเครื่องไว้หน้าร้าน") { Feedback.updateAwake(it) }
+}
+
+/** พนักงาน: ร้านและบทบาทที่ใช้อยู่ + ออกจากร้าน */
+@Composable
+fun LeaveCard() {
+    val store = App.store
+    var ask by remember { mutableStateOf<Ask?>(null) }
+    Card {
+        T(store.shop?.name.orEmpty(), KType.headline)
+        Hint("คุณเป็น${store.role.title} · เงิน พร้อมเพย์ Token รายงาน และการแก้เมนูเป็นของเจ้าของร้าน")
+        SecondaryButton("ออกจากร้าน", danger = true) {
+            ask = Ask("ออกจากร้าน ${store.shop?.name.orEmpty()}?", "ต้องขอรหัสเชิญใหม่จากเจ้าของร้านถ้าจะกลับมา", "ออกจากร้าน", cancel = "อยู่ต่อ") {
+                launchApp {
+                    Api.run("POST", "/staff/leave")
+                    store.reset()
+                    App.session.reload()
+                    store.load()
+                }
+            }
+        }
     }
     AskDialog(ask) { ask = null }
 }
@@ -275,7 +289,7 @@ private fun DueRefund(r: ShopRefund, now: Long, busy: Boolean, onSlip: (android.
 
 /** ข้อพิพาทเรื่องเงิน: เจ้าของสลิปกดยินยอมให้แอดมินดูสลิปเฉพาะเรื่องนี้ */
 @Composable
-private fun DisputeCard(r: ShopRefund) {
+fun DisputeCard(r: ShopRefund) {
     val info = rememberLoader<DisputeResponse>("/orders/${r.orderId}/dispute")
     var ask by remember { mutableStateOf<Ask?>(null) }
     val d = info.data?.dispute ?: return
@@ -460,12 +474,14 @@ fun DeliveriesView() {
             while (true) {
                 delay(10_000)
                 list.load()
+                if (list.error == null) App.store.connected()
             }
         }
     }
     val jobs = list.data?.jobs
     LaunchedEffect(jobs) {
         val ids = jobs?.filter { it.active }?.map { it.id }?.toSet() ?: return@LaunchedEffect
+        App.store.activeJobs = ids.size
         seen?.let { old ->
             if ((ids - old).isNotEmpty()) {
                 Chime.play(3)
@@ -475,6 +491,7 @@ fun DeliveriesView() {
         }
         seen = ids
     }
+    if (LocalScreen.current.wide) return WideJobs(list)
     Page("งานส่งของฉัน", refresh = { list.load() }) {
         if (jobs == null) return@Page LoadingOrError(list.error) { list.load() }
         ErrorBanner(list.error)

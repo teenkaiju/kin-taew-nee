@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -19,19 +21,33 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kintaewnee.shop.App
+import com.kintaewnee.shop.Config
+import com.kintaewnee.shop.api.km
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.rememberLocationRequester
+import com.kintaewnee.shop.ui.tap
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.ln
+import kotlin.math.sin
 import org.maplibre.android.annotations.IconFactory
 import org.maplibre.android.annotations.MarkerOptions
 import org.maplibre.android.annotations.PolygonOptions
@@ -41,10 +57,6 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.ln
-import kotlin.math.sin
 
 data class Coord(val lat: Double, val lng: Double) {
     companion object {
@@ -59,7 +71,10 @@ private const val BRAND = 0xFFC2410C.toInt()
 /** แผนที่ OpenFreeMap (ชุดเดียวกับเว็บ) · หมุด 1 จุด + วงระยะส่ง (ระยะตรง = ระยะถนน ÷ 1.3 เท่าเว็บ) */
 @Suppress("DEPRECATION")
 @Composable
-private fun MapBox(pin: Coord?, center: Coord, radiiKm: List<Double>, height: Dp, label: String, live: Boolean, onTap: ((Coord) -> Unit)?) {
+private fun MapBox(
+    pin: Coord?, center: Coord, radiiKm: List<Double>, height: Dp, label: String, live: Boolean, onTap: ((Coord) -> Unit)?,
+    modifier: Modifier = Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(14.dp)), shop: Coord? = null, bottom: Dp = 0.dp, route: Boolean = false,
+) {
     val context = LocalContext.current
     val tap by rememberUpdatedState(onTap)
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -98,18 +113,35 @@ private fun MapBox(pin: Coord?, center: Coord, radiiKm: List<Double>, height: Dp
             view.onDestroy()
         }
     }
-    LaunchedEffect(map, pin, radiiKm) {
+    // แผนที่เส้นทาง: ปรับให้เห็นทั้งร้านและจุดส่ง
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current.density
+    LaunchedEffect(map, pin, shop, radiiKm) {
         val m = map ?: return@LaunchedEffect
         m.clear()
         if (pin != null) {
             radiiKm.forEach { km ->
                 m.addPolygon(PolygonOptions().addAll(circle(pin, km * 1000 / 1.3)).fillColor(BRAND).strokeColor(BRAND).alpha(0.1f))
             }
-            m.addMarker(MarkerOptions().position(LatLng(pin.lat, pin.lng)).icon(IconFactory.getInstance(context).fromBitmap(pinBitmap)))
+            m.addMarker(MarkerOptions().position(LatLng(pin.lat, pin.lng)).icon(IconFactory.getInstance(context).fromBitmap(if (route) spotBitmap else pinBitmap)))
         }
+        if (shop != null) m.addMarker(MarkerOptions().position(LatLng(shop.lat, shop.lng)).icon(IconFactory.getInstance(context).fromBitmap(pinBitmap)))
     }
-    LaunchedEffect(map, center, radiiKm) {
+    LaunchedEffect(map, center, radiiKm, size) {
         val m = map ?: return@LaunchedEffect
+        if (route && pin != null) {
+            val w = size.width / density
+            val h = size.height / density - bottom.value
+            if (w < 60 || h < 60) return@LaunchedEffect
+            m.setPadding(0, 0, 0, (bottom.value * density).toInt())
+            val to = shop ?: pin
+            val mid = LatLng((pin.lat + to.lat) / 2, (pin.lng + to.lng) / 2)
+            val k = cos(mid.latitude * PI / 180)
+            val perDp = maxOf(kotlin.math.abs(pin.lng - to.lng) * 111320 * k / w, kotlin.math.abs(pin.lat - to.lat) * 111320 / h) * 1.7
+            val zoom = ln(156543.03 / 2 * k / maxOf(perDp, 0.8)) / ln(2.0)
+            m.moveCamera(CameraUpdateFactory.newLatLngZoom(mid, zoom.coerceIn(9.0, 17.0)))
+            return@LaunchedEffect
+        }
         // กว้างพอเห็นวงใหญ่สุด (อย่างน้อย 700 ม.)
         val meters = maxOf(700.0, (radiiKm.maxOrNull() ?: 0.0) * 1000 / 1.3 * 2.4)
         val px = height.value.toDouble()
@@ -124,7 +156,7 @@ private fun MapBox(pin: Coord?, center: Coord, radiiKm: List<Double>, height: Dp
                 false
             }
         }
-    }, Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(14.dp)).semantics { contentDescription = label })
+    }, modifier.onSizeChanged { size = it }.semantics { contentDescription = label })
 }
 
 private fun circle(c: Coord, meters: Double): List<LatLng> = (0..72).map {
@@ -133,15 +165,18 @@ private fun circle(c: Coord, meters: Double): List<LatLng> = (0..72).map {
 }
 
 /** หมุดส้มอิฐวาดเอง (ครึ่งล่างโปร่งใส ปลายหมุดจึงอยู่ตรงจุด) */
-private val pinBitmap: Bitmap by lazy {
+private val pinBitmap: Bitmap by lazy { drawPin(BRAND) }
+private val spotBitmap: Bitmap by lazy { drawPin(0xFF111111.toInt()) }
+
+private fun drawPin(ink: Int): Bitmap {
     val d = App.context.resources.displayMetrics.density
     val r = 11 * d
-    Bitmap.createBitmap((r * 2 + 4 * d).toInt(), (64 * d).toInt(), Bitmap.Config.ARGB_8888).also {
+    return Bitmap.createBitmap((r * 2 + 4 * d).toInt(), (64 * d).toInt(), Bitmap.Config.ARGB_8888).also {
         val c = Canvas(it)
         val x = it.width / 2f
         val tip = it.height / 2f
         val y = tip - 18 * d
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BRAND }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink }
         val path = android.graphics.Path().apply {
             moveTo(x - r * 0.75f, y + r * 0.65f)
             lineTo(x, tip)
@@ -165,10 +200,10 @@ fun PinMap(value: Coord?, onChange: (Coord) -> Unit, radiiKm: List<Double> = emp
         center = c
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        MapBox(value, center, radiiKm, height, "แผนที่ร้าน แตะเพื่อปักหมุด", live = true) {
+        MapBox(value, center, radiiKm, height, "แผนที่ร้าน แตะเพื่อปักหมุด", live = true, onTap = {
             Feedback.tap()
             onChange(it)
-        }
+        })
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Hint(if (value == null) "แตะแผนที่เพื่อปักหมุดร้าน" else "แตะที่ใหม่เพื่อย้ายหมุด", Modifier.weight(1f))
             TextBtn(if (location.busy) "กำลังหา…" else "ใช้ตำแหน่งปัจจุบัน", enabled = !location.busy) { location.request() }
@@ -176,6 +211,11 @@ fun PinMap(value: Coord?, onChange: (Coord) -> Unit, radiiKm: List<Double> = emp
         if (location.denied) Hint("เปิดสิทธิ์ตำแหน่งได้ในการตั้งค่าของเครื่อง หรือแตะแผนที่เพื่อปักหมุดเอง")
     }
 }
+
+/** แผนที่ร้านกับจุดส่ง (ดูอย่างเดียว ไม่มีตำแหน่งคนส่ง) · bottom = กันที่ด้านล่างให้การ์ดลอย */
+@Composable
+fun RouteMap(shop: Coord?, spot: Coord, modifier: Modifier, bottom: Dp = 0.dp) =
+    MapBox(spot, spot, emptyList(), 0.dp, "แผนที่ร้านและจุดส่ง", live = true, onTap = null, modifier = modifier, shop = shop, bottom = bottom, route = true)
 
 /** แผนที่จุดส่ง (ดูอย่างเดียว) */
 @Composable
