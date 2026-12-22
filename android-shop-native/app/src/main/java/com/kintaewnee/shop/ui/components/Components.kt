@@ -121,6 +121,8 @@ fun Spin(size: Dp = 26.dp, color: Color = K.colors.brand) = CircularProgressIndi
 // ---------- โครงหน้า ----------
 
 val PAGE_WIDTH = 720.dp
+/** หน้าที่เรียงการ์ดหลายคอลัมน์บนจอกว้าง */
+val WIDE_PAGE = 1400.dp
 
 @Composable
 fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
@@ -135,19 +137,21 @@ fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.(
 }
 
 /** ปุ่มย้อนกลับของหน้าที่ซ้อนในแท็บ (หน้าแรกของแท็บ = ไม่มี) */
-val routerBack: (() -> Unit)? get() = if (App.router.stack().isEmpty()) null else App.router::back
+val routerBack: (() -> Unit)?
+    @Composable get() = if (LocalListPane.current != null || App.router.stack().size <= LocalPaneRoot.current) null else App.router::back
 
-/** หน้าย่อยทั่วไป: เลื่อนได้ การ์ดเรียงลงมา ดึงลงเพื่อรีเฟรช */
+/** หน้าย่อยทั่วไป: เลื่อนได้ การ์ดเรียงลงมา ดึงลงเพื่อรีเฟรช · จอกว้าง: การ์ดเรียงหลายคอลัมน์ตามที่ว่าง (form = แบบกรอก คงคอลัมน์เดียว) */
 @Composable
 fun Page(
     title: String, refresh: (suspend () -> Unit)? = null, onBack: (() -> Unit)? = routerBack,
-    actions: @Composable RowScope.() -> Unit = {}, footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+    actions: @Composable RowScope.() -> Unit = {}, footer: (@Composable () -> Unit)? = null, form: Boolean = false, content: @Composable () -> Unit,
 ) {
+    val columns = LocalScreen.current.wide && !form
     Column(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
         TopBar(title, onBack, actions)
         Refreshable(refresh, Modifier.weight(1f)) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                Column(Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth().padding(16.dp), Arrangement.spacedBy(14.dp), content = content)
+                CardColumns(Modifier.widthIn(max = if (columns) WIDE_PAGE else PAGE_WIDTH).fillMaxWidth().padding(16.dp), single = !columns, content = content)
             }
         }
         footer?.invoke()
@@ -164,7 +168,7 @@ fun LazyPage(
         if (header != null) header() else TopBar(title, onBack, actions)
         Refreshable(refresh, Modifier.weight(1f)) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val side = maxOf(16.dp, (maxWidth - PAGE_WIDTH) / 2 + 16.dp)
+                val side = maxOf(16.dp, (maxWidth - if (LocalScreen.current.wide) WIDE_PAGE else PAGE_WIDTH) / 2 + 16.dp)
                 LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(side, 16.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
             }
         }
@@ -202,7 +206,7 @@ private val cardShape = RoundedCornerShape(16.dp)
 
 @Composable
 fun Modifier.card(pad: Dp = 14.dp, border: Color = K.colors.line, width: Dp = 1.dp): Modifier =
-    this.fillMaxWidth().clip(cardShape).background(K.colors.surface).border(width, border, cardShape).padding(pad)
+    this.columnItem().fillMaxWidth().clip(cardShape).background(K.colors.surface).border(width, border, cardShape).padding(pad)
 
 @Composable
 fun Card(modifier: Modifier = Modifier, gap: Dp = 10.dp, content: @Composable ColumnScope.() -> Unit) =
@@ -243,13 +247,15 @@ fun orderTone(status: String): Tone = when (status) {
 }
 
 private val btnShape = RoundedCornerShape(12.dp)
+/** ปุ่มเต็มแถวไม่ยืดเกินนี้บนจอกว้าง */
+private val BTN_WIDTH = 520.dp
 
 /** ปุ่มหลักส้มอิฐ */
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = 50.dp, danger: Boolean = false, full: Boolean = true, onClick: () -> Unit) {
     val bg by animateColorAsState(if (!enabled) K.colors.muted.copy(alpha = 0.5f) else if (danger) Color(0xFFB91C1C) else K.colors.brand, Motion.quick(), label = "btn")
     Box(
-        (if (full) modifier.fillMaxWidth() else modifier).heightIn(min = height).tap(enabled, onClick = onClick).clip(btnShape).background(bg).padding(horizontal = 16.dp, vertical = 8.dp),
+        (if (full) modifier.widthIn(max = BTN_WIDTH).fillMaxWidth() else modifier).heightIn(min = height).tap(enabled, onClick = onClick).clip(btnShape).background(bg).padding(horizontal = 16.dp, vertical = 8.dp),
         Alignment.Center,
     ) { T(text, KType.headline, Color.White, align = TextAlign.Center) }
 }
@@ -262,7 +268,7 @@ fun SecondaryButton(
 ) {
     val fg = (if (danger) K.colors.bad else K.colors.ink).copy(alpha = if (enabled) 1f else 0.45f)
     Row(
-        (if (full) modifier.fillMaxWidth() else modifier).heightIn(min = height).tap(enabled, onClick = onClick).clip(btnShape).background(K.colors.surface)
+        (if (full) modifier.widthIn(max = BTN_WIDTH).fillMaxWidth() else modifier).heightIn(min = height).tap(enabled, onClick = onClick).clip(btnShape).background(K.colors.surface)
             .border(1.dp, if (danger) K.colors.bad.copy(alpha = 0.35f) else K.colors.line, btnShape).padding(horizontal = 14.dp, vertical = 6.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {

@@ -7,57 +7,77 @@ struct LoginView: View {
     @State private var email = ""
     @State private var password = ""
 
+    @Environment(\.screen) private var screen
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                VStack(spacing: 14) {
-                    Image("Logo").resizable().scaledToFit().frame(width: 92)
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(.white.opacity(0.25)))
-                        .accessibilityHidden(true)
-                    Text("กินแถวนี้ ร้านค้า").font(.kTitle).foregroundStyle(.white)
-                    Text("รับออเดอร์ ตอบแชทลูกค้า ดูยอดขาย\nเงินเข้าพร้อมเพย์ร้านโดยตรง")
-                        .font(.kSubheadline).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center)
+        // จอกว้างแนวนอน: แนะนำแอปครึ่งซ้าย เข้าสู่ระบบครึ่งขวา
+        if screen.window >= 900 {
+            HStack(spacing: 0) {
+                hero.frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.shop.ignoresSafeArea())
+                GeometryReader { g in
+                    ScrollView { form.padding(32).frame(maxWidth: 520).frame(maxWidth: .infinity, minHeight: g.size.height) }
                 }
-                .padding(.vertical, 36)
-                .frame(maxWidth: .infinity)
-                .background(Theme.shop, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-
-                Text("เจ้าของร้านและพนักงานเข้าที่นี่ ใช้บัญชีเดียวกับตอนสั่งอาหารได้")
-                    .hint().multilineTextAlignment(.center)
-                Button {
-                    Task { await session.signInWithGoogle() }
-                } label: {
-                    Label(session.busy ? "กำลังเข้าสู่ระบบ…" : "ดำเนินการต่อด้วย Google", systemImage: "g.circle.fill")
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(session.busy)
-
-                ErrorBanner(message: session.loginError)
-
-                if session.config?.demo == true {
-                    Section2(title: "บัญชีทดลอง") {
-                        Field(label: "อีเมล", text: $email, caps: .never)
-                        SecureField("รหัสผ่าน", text: $password).textFieldStyle(.roundedBorder)
-                        Button("เข้าแบบทดลอง") { Task { await session.signInDemo(email: email, password: password) } }
-                            .buttonStyle(SecondaryButtonStyle())
-                            .disabled(session.busy || email.isEmpty || password.isEmpty)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("เข้าแล้วเลือกได้").font(.kFootnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                    choice("storefront", "ยังไม่มีร้าน", "สมัครเปิดร้าน ทีมงานตรวจก่อนเปิดรับออเดอร์")
-                    choice("key", "เป็นพนักงานร้าน", "ใส่รหัสเชิญ 6 ตัวที่เจ้าของร้านส่งให้")
-                }
-                .card()
-                TermsLinks()
             }
-            .padding(16)
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
+            .background(Theme.bgSoft)
+        } else {
+            ScrollView {
+                VStack(spacing: 16) {
+                    hero.frame(maxWidth: .infinity).background(Theme.shop, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    form
+                }
+                .padding(16)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
+            }
+            .background(Theme.bgSoft)
         }
-        .background(Theme.bgSoft)
+    }
+
+    private var hero: some View {
+        VStack(spacing: 14) {
+            Image("Logo").resizable().scaledToFit().frame(width: 92)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(.white.opacity(0.25)))
+                .accessibilityHidden(true)
+            Text("กินแถวนี้ ร้านค้า").font(.kTitle).foregroundStyle(.white)
+            Text("รับออเดอร์ ตอบแชทลูกค้า ดูยอดขาย\nเงินเข้าพร้อมเพย์ร้านโดยตรง")
+                .font(.kSubheadline).foregroundStyle(.white.opacity(0.85)).multilineTextAlignment(.center)
+        }
+        .padding(.vertical, 36)
+    }
+
+    private var form: some View {
+        VStack(spacing: 16) {
+            Text("เจ้าของร้านและพนักงานเข้าที่นี่ ใช้บัญชีเดียวกับตอนสั่งอาหารได้")
+                .hint().multilineTextAlignment(.center)
+            Button {
+                Task { await session.signInWithGoogle() }
+            } label: {
+                Label(session.busy ? "กำลังเข้าสู่ระบบ…" : "ดำเนินการต่อด้วย Google", systemImage: "g.circle.fill")
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(session.busy)
+
+            ErrorBanner(message: session.loginError)
+
+            if session.config?.demo == true {
+                Section2(title: "บัญชีทดลอง") {
+                    Field(label: "อีเมล", text: $email, caps: .never)
+                    SecureField("รหัสผ่าน", text: $password).textFieldStyle(.roundedBorder)
+                    Button("เข้าแบบทดลอง") { Task { await session.signInDemo(email: email, password: password) } }
+                        .buttonStyle(SecondaryButtonStyle())
+                        .disabled(session.busy || email.isEmpty || password.isEmpty)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text("เข้าแล้วเลือกได้").font(.kFootnote.weight(.semibold)).foregroundStyle(Theme.muted)
+                choice("storefront", "ยังไม่มีร้าน", "สมัครเปิดร้าน ทีมงานตรวจก่อนเปิดรับออเดอร์")
+                choice("key", "เป็นพนักงานร้าน", "ใส่รหัสเชิญ 6 ตัวที่เจ้าของร้านส่งให้")
+            }
+            .card()
+            TermsLinks()
+        }
     }
 
     private func choice(_ icon: String, _ title: String, _ sub: String) -> some View {
@@ -276,7 +296,7 @@ struct JoinView: View {
     private var clean: String { String(code.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(6)) }
 
     var body: some View {
-        Page(title: "เข้าร่วมร้าน") {
+        Page(title: "เข้าร่วมร้าน", form: true) {
             if let p = preview {
                 HStack(spacing: 12) {
                     RemoteImage(path: p.shop.imageUrl, icon: "storefront").frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 12))
@@ -369,7 +389,7 @@ struct RegisterView: View {
     private var canNext: Bool { step == 0 ? filled(name) : step == 1 ? filled(ppId) && filled(ppName) : true }
 
     var body: some View {
-        Page(title: "สมัครเปิดร้าน") {
+        Page(title: "สมัครเปิดร้าน", form: true) {
             HStack(spacing: 8) {
                 ForEach(steps.indices, id: \.self) { i in
                     VStack(alignment: .leading, spacing: 4) {
@@ -462,7 +482,7 @@ struct PendingView: View {
     @State private var items: Int?
 
     var body: some View {
-        Page(title: "สถานะการสมัคร", refresh: { await store.load() }) {
+        Page(title: "สถานะการสมัคร", form: true, refresh: { await store.load() }) {
             if let shop = store.shop {
                 Text(shop.name).font(.kTitle2)
                 VStack(alignment: .leading, spacing: 6) {

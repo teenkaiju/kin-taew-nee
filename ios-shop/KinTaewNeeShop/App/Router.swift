@@ -30,6 +30,16 @@ final class Router: ObservableObject {
     }
     #endif
 
+    /// แตะแท็บเดิมซ้ำ = กลับหน้าแรกของแท็บ
+    func pop(_ t: AppTab) {
+        switch t {
+        case .home: home = []
+        case .chat: chat = []
+        case .menu: menu = []
+        case .more: more = []
+        }
+    }
+
     func reset() {
         tab = .home
         home = []
@@ -75,27 +85,32 @@ final class Router: ObservableObject {
     }
 }
 
+struct RoutePage: View {
+    let route: Route
+    var body: some View {
+        switch route {
+        case .notifications: NotificationsPage()
+        case .refunds: RefundsPage()
+        case .problems: ProblemsPage()
+        case .reviews: ReviewsPage()
+        case .promos: PromosPage()
+        case .codes: CodesPage()
+        case .report: ReportPage()
+        case .payback: PaybackPage()
+        case .tokens: TokensPage()
+        case .staff: StaffPage()
+        case .settings: SettingsPage()
+        case .holidays: ClosuresPage()
+        case .tables: TableQrPage()
+        case .support: SupportPage()
+        case .chatSettings: ChatSettingsPage()
+        case .chat(let id): ChatRoom(orderId: id)
+        }
+    }
+}
+
 extension View {
     func shopDestinations() -> some View {
-        navigationDestination(for: Route.self) { route in
-            switch route {
-            case .notifications: NotificationsPage()
-            case .refunds: RefundsPage()
-            case .problems: ProblemsPage()
-            case .reviews: ReviewsPage()
-            case .promos: PromosPage()
-            case .codes: CodesPage()
-            case .report: ReportPage()
-            case .payback: PaybackPage()
-            case .tokens: TokensPage()
-            case .staff: StaffPage()
-            case .settings: SettingsPage()
-            case .holidays: ClosuresPage()
-            case .tables: TableQrPage()
-            case .support: SupportPage()
-            case .chatSettings: ChatSettingsPage()
-            case .chat(let id): ChatRoom(orderId: id)
-            }
-        }
+        navigationDestination(for: Route.self) { RoutePage(route: $0) }
     }
 }

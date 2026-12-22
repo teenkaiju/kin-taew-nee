@@ -22,7 +22,7 @@ struct ChatsView: View {
                     value: $tab
                 )
                 if store.isOwner, tab != "reply" {
-                    NavigationLink(value: Route.support) {
+                    RouteLink(route: .support) {
                         row(icon: "questionmark.circle.fill", letter: "", title: "ทีมกินแถวนี้ · ซัพพอร์ต", time: peek?.last.map { BKK.relative($0.createdAt) } ?? "", body: peek?.last?.body ?? "ถามทีมงานได้ตลอด", unread: store.supportUnread)
                     }
                     .buttonStyle(RowButtonStyle())
@@ -37,7 +37,7 @@ struct ChatsView: View {
                         let now = Int(ctx.date.timeIntervalSince1970)
                         LazyVStack(spacing: 8) {
                             ForEach(shown) { o in
-                                NavigationLink(value: Route.chat(o.id)) {
+                                RouteLink(route: .chat(o.id)) {
                                     row(
                                         icon: nil, letter: String(o.customer.prefix(1)), title: "#\(o.code) · \(o.customer)", time: BKK.relative(o.lastChatAt),
                                         body: o.chatLast.map { ($0.mine ? "คุณ: " : "") + $0.body } ?? "ยังไม่มีข้อความ", unread: o.unread, status: o.status, wait: waiting(o, now)
@@ -59,7 +59,7 @@ struct ChatsView: View {
         .toolbar {
             if store.isOwner {
                 ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink(value: Route.chatSettings) { Image(systemName: "text.badge.plus") }.accessibilityLabel("ตั้งค่าข้อความด่วน")
+                    RouteLink(route: .chatSettings, ring: false) { Image(systemName: "text.badge.plus") }.accessibilityLabel("ตั้งค่าข้อความด่วน")
                 }
             }
         }
@@ -154,7 +154,11 @@ struct ChatRoom: View {
     @State private var viewing: ChatMessage?
     @State private var slipPath: SlipPath?
     @State private var camera = false
+    @State private var sheet: OrderSheet?
+    @Environment(\.screen) private var screen
     @FocusState private var typing: Bool
+    /// ข้อความที่พิมพ์ค้างไว้ของแต่ละห้อง (สลับห้องหรือย่อหน้าต่างแล้วไม่หาย)
+    @MainActor private static var drafts: [String: String] = [:]
 
     struct Pending: Identifiable, Equatable {
         enum State { case sending, waiting, failed }
@@ -197,7 +201,45 @@ struct ChatRoom: View {
         return out
     }
 
+    /// ห้องกว้างพอ: การ์ดออเดอร์เต็มอยู่ข้างแชท ทำต่อได้โดยไม่ต้องกลับหน้าออเดอร์
+    private var sideOrder: ShopOrder? {
+        guard screen.pane >= 720, store.role != .delivery, let o = order, !o.isClosed else { return nil }
+        return o
+    }
+
     var body: some View {
+        HStack(spacing: 0) {
+            room
+            if let o = sideOrder {
+                Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea()
+                TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                    ScrollView {
+                        OrderCard(order: o, now: Int(ctx.date.timeIntervalSince1970), prep: store.shop?.prepMinutes ?? 15, couriers: store.couriers, inChat: true) { sheet = $0 }
+                            .padding(14)
+                    }
+                }
+                .frame(width: 320)
+                .background(Theme.bgSoft)
+            }
+        }
+        .background(Theme.bgSoft)
+        .orderSheets($sheet)
+        .onAppear { if text.isEmpty { text = Self.drafts[orderId] ?? "" } }
+        .onChange(of: text) { _, v in Self.drafts[orderId] = v.isEmpty ? nil : v }
+        .navigationTitle(order.map { "#\($0.code) · \($0.customer)" } ?? data?.order.map { "#\($0.code)" } ?? "แชท")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
+        .toolbar {
+            if let d = data, d.open {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { mute(!d.muted) } label: { Image(systemName: d.muted ? "bell.slash" : "bell") }
+                        .accessibilityLabel(d.muted ? "เปิดเสียงแจ้งเตือนแชทนี้" : "ปิดเสียงแจ้งเตือนแชทนี้")
+                }
+            }
+        }
+    }
+
+    private var room: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 // VStack ธรรมดา (ข้อความไม่เกิน 200): ความสูงแน่นอน เปิดห้องแล้วอยู่ที่ข้อความล่าสุดพอดี
@@ -234,17 +276,6 @@ struct ChatRoom: View {
         .background(Theme.bgSoft)
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { composer }
-        .navigationTitle(order.map { "#\($0.code) · \($0.customer)" } ?? data?.order.map { "#\($0.code)" } ?? "แชท")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
-        .toolbar {
-            if let d = data, d.open {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { mute(!d.muted) } label: { Image(systemName: d.muted ? "bell.slash" : "bell") }
-                        .accessibilityLabel(d.muted ? "เปิดเสียงแจ้งเตือนแชทนี้" : "ปิดเสียงแจ้งเตือนแชทนี้")
-                }
-            }
-        }
         .fullScreenCover(item: $viewing) { m in PhotoViewer(path: "/orders/\(orderId)/messages/\(m.id)/photo", title: m.mine ? "คุณ" : "ลูกค้า", at: m.createdAt) }
         .fullScreenCover(isPresented: $camera) { CameraPicker { img in enqueue("รูปภาพ", img) }.ignoresSafeArea() }
         .sheet(item: $slipPath) { s in
@@ -282,7 +313,7 @@ struct ChatRoom: View {
                         Pill.order(o.status)
                     }
                     Spacer()
-                    if let ord = order, let next = ord.next, store.role != .delivery {
+                    if sideOrder == nil, let ord = order, let next = ord.next, store.role != .delivery {
                         Button(next) {
                             busy = true
                             Task {
@@ -663,7 +694,7 @@ struct ChatSettingsPage: View {
     private var max: Int { settings.data?.max ?? 8 }
 
     var body: some View {
-        Page(title: "ข้อความด่วน") {
+        Page(title: "ข้อความด่วน", form: true) {
             if !ready {
                 LoadingOrError(error: settings.error) { await load() }
             } else {

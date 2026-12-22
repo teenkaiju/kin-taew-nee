@@ -76,6 +76,8 @@ import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.TextBtn
 import com.kintaewnee.shop.ui.components.Tone
 import com.kintaewnee.shop.ui.components.card
+import com.kintaewnee.shop.ui.components.grid
+import com.kintaewnee.shop.ui.components.rememberColumns
 import com.kintaewnee.shop.ui.components.rememberCropPicker
 import com.kintaewnee.shop.ui.components.rememberLoader
 import com.kintaewnee.shop.ui.satang
@@ -123,6 +125,7 @@ fun MenuView() {
     val categories = d?.categories.orEmpty()
     val out = ingredients.filter { !it.available }
 
+    val columns = rememberColumns()
     LazyPage("เมนู", refresh = { menu.load() }, actions = {
         TextBtn("+ เพิ่ม", Modifier.padding(end = 8.dp)) { sheet = if (tab == "menu") MenuSheet.Add else MenuSheet.NewIngredient }
     }) {
@@ -139,17 +142,17 @@ fun MenuView() {
                 }
             }
             if (d.items.isEmpty()) item("empty") { EmptyNote("ยังไม่มีเมนู กด \"+ เพิ่ม\" เพื่อเริ่ม") }
-            items(d.items.filter { category == "all" || it.categoryId == category }, key = { it.id }, contentType = { "menu" }) { i ->
+            grid(d.items.filter { category == "all" || it.categoryId == category }, columns, { it.id }, "menu") { i, m ->
                 MenuRow(
-                    i, ingredients, i.id in working, Modifier.animateItem(), onPhoto = { photoFor = i.id; pick() },
+                    i, ingredients, i.id in working, m, onPhoto = { photoFor = i.id; pick() },
                     onStock = { patch("/shop/menu/items/${i.id}", i.id, mapOf("available" to !i.available)) }, onSheet = { sheet = it },
                 ) { ask = Ask("ลบ ${i.name}?", null, "ลบเมนู") { patch("/shop/menu/items/${i.id}", i.id, mapOf("deleted" to true)) } }
             }
             if (d.items.isNotEmpty()) item("note") { Hint("ปิดเมนูที่หมดแล้ว ลูกค้าจะเห็นเป็น \"หมดแล้ว\" และสั่งไม่ได้ทันที") }
         } else {
             if (ingredients.isEmpty()) item("empty") { EmptyNote("ยังไม่มีวัตถุดิบ เพิ่มแล้วไปผูกกับเมนูหรือตัวเลือกในแท็บเมนู") }
-            items(ingredients, key = { it.id }, contentType = { "ing" }) { x ->
-                Row(Modifier.animateItem().card(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            grid(ingredients, columns, { it.id }, "ing") { x, m ->
+                Row(m.card(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         T(x.name, KType.body.semibold(), if (x.available) K.colors.ink else K.colors.bad)
                         Hint(usage(x.id, d.items))

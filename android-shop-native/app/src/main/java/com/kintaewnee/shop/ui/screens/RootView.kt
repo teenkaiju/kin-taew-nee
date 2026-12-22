@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,7 +26,11 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,14 +44,15 @@ import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role as Kind
 import androidx.compose.ui.unit.dp
@@ -63,11 +69,20 @@ import com.kintaewnee.shop.ui.Tab
 import com.kintaewnee.shop.ui.components.Badge
 import com.kintaewnee.shop.ui.components.Ic
 import com.kintaewnee.shop.ui.components.Line
+import com.kintaewnee.shop.ui.components.ListPane
 import com.kintaewnee.shop.ui.components.LoadingOrError
+import com.kintaewnee.shop.ui.components.LocalListPane
+import com.kintaewnee.shop.ui.components.LocalPaneRoot
+import com.kintaewnee.shop.ui.components.LocalScreen
 import com.kintaewnee.shop.ui.components.Page
+import com.kintaewnee.shop.ui.components.PaneEmpty
+import com.kintaewnee.shop.ui.components.PaneLine
+import com.kintaewnee.shop.ui.components.RailItem
+import com.kintaewnee.shop.ui.components.SideRail
 import com.kintaewnee.shop.ui.components.Spin
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.ToastOverlay
+import com.kintaewnee.shop.ui.components.rememberScreen
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
 import com.kintaewnee.shop.ui.theme.semibold
@@ -91,7 +106,7 @@ fun RootView(activity: Activity) {
     }
 
     Box(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
-        Column(Modifier.fillMaxSize().imePadding()) {
+        CompositionLocalProvider(LocalScreen provides rememberScreen()) { Column(Modifier.fillMaxSize().imePadding()) {
             val needs = session.me?.needs
             when {
                 !session.loaded -> Splash()
@@ -107,7 +122,7 @@ fun RootView(activity: Activity) {
                     Phase.Ready -> ShopTabs()
                 }
             }
-        }
+        } }
         ToastOverlay()
     }
 }
@@ -121,9 +136,9 @@ private fun Splash() = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp
     Spin()
 }
 
-private class TabInfo(val tab: Tab, val title: String, val icon: ImageVector, val badge: Int = 0)
+private typealias TabInfo = RailItem
 
-/** แท็บล่างตามบทบาท
+/** แท็บตามบทบาท: จอแคบ = แถบล่าง · จอกว้าง (แท็บเล็ต) = แถบซ้าย แชทกับเพิ่มเติมเป็นสองช่อง
  *  เจ้าของ: ออเดอร์ แชท เมนู เพิ่มเติม · หน้าร้าน: ออเดอร์ แชท ของหมด เพิ่มเติม · พนักงานส่ง: งานส่ง เพิ่มเติม
  *  ร้านรออนุมัติ: สถานะ เมนู เพิ่มเติม */
 @Composable
@@ -149,32 +164,75 @@ private fun ShopTabs() {
     val tab = if (tabs.any { it.tab == router.tab }) router.tab else Tab.Home
     val stack = router.stack(tab)
     val top = stack.lastOrNull()
-    BackHandler(stack.isNotEmpty() || tab != Tab.Home) { if (stack.isNotEmpty()) router.back() else router.select(Tab.Home) }
+    val screen = LocalScreen.current
+    val split = screen.wide && (tab == Tab.Chat || tab == Tab.More)
+    BackHandler(stack.isNotEmpty() || tab != Tab.Home) { if (stack.size > (if (split) 1 else 0)) router.back() else router.select(Tab.Home) }
 
     val holder = rememberSaveableStateHolder()
-    Column(Modifier.fillMaxSize()) {
-        AnimatedContent(
-            Triple(tab, stack.size, top), Modifier.weight(1f).fillMaxWidth(), label = "page",
-            transitionSpec = {
-                val a = initialState
-                val b = targetState
-                if (a.first != b.first || a.second == b.second) fadeIn(Motion.quick()) togetherWith fadeOut(Motion.quick())
-                else {
-                    // เปิดหน้าใหม่ = เข้าจากขวา · ย้อนกลับ = ออกทางขวา
-                    val dir = if (b.second > a.second) 1 else -1
-                    (slideInHorizontally(Motion.move()) { it / 6 * dir } + fadeIn(Motion.move())) togetherWith (slideOutHorizontally(Motion.move()) { -it / 6 * dir } + fadeOut(Motion.quick()))
+    if (screen.wide) {
+        Row(Modifier.fillMaxSize().background(K.colors.surface).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+            SideRail(tabs, tab)
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                Box(Modifier.weight(1f)) {
+                    if (split) SplitTab(tab, stack, holder, shop.approved, store.role) else Pages(tab, stack, holder, shop.approved, store.role)
                 }
-            },
-        ) { (t, depth, route) ->
-            holder.SaveableStateProvider("$t/$depth/$route") {
-                if (route != null) RouteView(route) else TabRoot(t, shop.approved, store.role)
+                if (!WindowInsets.isImeVisible) Box(Modifier.fillMaxWidth().background(K.colors.surface).navigationBarsPadding())
             }
         }
+        return
+    }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) { Pages(tab, stack, holder, shop.approved, store.role) }
         // แชทใช้พื้นที่เต็มจอ · เปิดแป้นพิมพ์ = ซ่อนแท็บ
         val full = top is Route.Chat || top == Route.Support
         if (WindowInsets.isImeVisible) Unit
         else if (full) Box(Modifier.fillMaxWidth().background(K.colors.surface).navigationBarsPadding())
         else TabBar(tabs, tab)
+    }
+}
+
+/** หน้าที่ซ้อนกันในแท็บ */
+@Composable
+private fun Pages(tab: Tab, stack: List<Route>, holder: SaveableStateHolder, approved: Boolean, role: Role) = AnimatedContent(
+    Triple(tab, stack.size, stack.lastOrNull()), Modifier.fillMaxSize(), label = "page",
+    transitionSpec = {
+        val a = initialState
+        val b = targetState
+        if (a.first != b.first || a.second == b.second) fadeIn(Motion.quick()) togetherWith fadeOut(Motion.quick())
+        else {
+            // เปิดหน้าใหม่ = เข้าจากขวา · ย้อนกลับ = ออกทางขวา
+            val dir = if (b.second > a.second) 1 else -1
+            (slideInHorizontally(Motion.move()) { it / 6 * dir } + fadeIn(Motion.move())) togetherWith (slideOutHorizontally(Motion.move()) { -it / 6 * dir } + fadeOut(Motion.quick()))
+        }
+    },
+) { (t, depth, route) ->
+    holder.SaveableStateProvider("$t/$depth/$route") {
+        if (route != null) RouteView(route) else TabRoot(t, approved, role)
+    }
+}
+
+/** สองช่อง: รายการค้างไว้ซ้าย เปิดหน้าย่อยในช่องขวา · ใช้ลำดับหน้าเดียวกับจอแคบ หมุนจอหรือย่อหน้าต่างแล้วยังอยู่หน้าเดิม */
+@Composable
+private fun SplitTab(tab: Tab, stack: List<Route>, holder: SaveableStateHolder, approved: Boolean, role: Role) {
+    val screen = LocalScreen.current
+    // เพิ่มเติม: เปิดหน้าที่ใช้บ่อยไว้ก่อน · แชท: ให้เลือกห้องเอง (เปิดห้อง = นับว่าอ่านแล้ว)
+    val first = if (tab == Tab.Chat) null else if (!App.store.isOwner) Route.Notifications else if (approved) Route.Report else Route.Settings
+    Row(Modifier.fillMaxSize()) {
+        Box(Modifier.width(screen.list).fillMaxHeight()) {
+            CompositionLocalProvider(LocalListPane provides ListPane(stack.firstOrNull() ?: first), LocalScreen provides screen.copy(pane = screen.list)) {
+                holder.SaveableStateProvider("$tab/0/null") { TabRoot(tab, approved, role) }
+            }
+        }
+        PaneLine()
+        CompositionLocalProvider(LocalPaneRoot provides 1, LocalScreen provides screen.copy(pane = screen.pane - screen.list - 1.dp)) {
+            AnimatedContent(
+                maxOf(1, stack.size) to (stack.lastOrNull() ?: first), Modifier.weight(1f).fillMaxHeight(), label = "detail",
+                transitionSpec = { fadeIn(Motion.quick()) togetherWith fadeOut(Motion.quick()) },
+            ) { (depth, route) ->
+                if (route == null) PaneEmpty(Icons.Filled.Forum, "เลือกแชทจากรายการด้านซ้าย")
+                else holder.SaveableStateProvider("$tab/$depth/$route") { RouteView(route) }
+            }
+        }
     }
 }
 

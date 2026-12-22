@@ -5,16 +5,21 @@ import UIKit
 // MARK: - โครงหน้า
 
 /// หน้าย่อยทั่วไป: เลื่อนได้ การ์ดเรียงลงมา ดึงลงเพื่อรีเฟรช
+/// จอกว้าง: การ์ดเรียงหลายคอลัมน์ตามที่ว่าง (form = แบบกรอก คงคอลัมน์เดียว)
 struct Page<Content: View>: View {
     let title: String
+    var form = false
     var refresh: (() async -> Void)?
     @ViewBuilder let content: () -> Content
+    @Environment(\.screen) private var screen
+
+    private var columns: Bool { screen.wide && !form }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) { content() }
+            (columns ? AnyLayout(CardColumns()) : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))) { content() }
                 .padding(16)
-                .frame(maxWidth: 720)
+                .frame(maxWidth: columns ? 1240 : 720)
                 .frame(maxWidth: .infinity)
         }
         .background(Theme.bgSoft)
@@ -100,7 +105,7 @@ struct CardBackground: ViewModifier {
 }
 
 extension View {
-    func card() -> some View { modifier(CardBackground()) }
+    func card() -> some View { modifier(CardBackground()).columnItem() }
     func solidSheet() -> some View { presentationBackground(Theme.bgSoft) }
     /// ข้อความรอง
     func hint() -> some View { font(.kFootnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true) }
@@ -169,7 +174,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .font(.kHeadline)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 16)
-            .frame(maxWidth: full ? .infinity : nil, minHeight: height)
+            .frame(maxWidth: full ? 520 : nil, minHeight: height)
             .foregroundStyle(.white)
             .background(enabled ? Theme.brand : Theme.muted.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .opacity(configuration.isPressed ? 0.85 : 1)
@@ -189,7 +194,7 @@ struct SecondaryButtonStyle: ButtonStyle {
             .font(.kSubheadline.weight(.semibold))
             .multilineTextAlignment(.center)
             .padding(.horizontal, 14)
-            .frame(maxWidth: full ? .infinity : nil, minHeight: height)
+            .frame(maxWidth: full ? 520 : nil, minHeight: height)
             .foregroundStyle(danger ? Theme.bad : Theme.ink)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(danger ? Theme.bad.opacity(0.35) : Theme.line))
