@@ -91,10 +91,10 @@ struct TeamChatView: View {
                 Text(m.body)
                     .font(.kBody)
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .frame(maxWidth: 520, alignment: m.mine ? .trailing : .leading)
-                    .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(ink)
                     .background(back, in: shape)
+                    .frame(maxWidth: 520, alignment: m.mine ? .trailing : .leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(who + timeText(m.createdAt)).font(.kCaption).foregroundStyle(Theme.muted)
             }
             if !m.mine { Spacer(minLength: 48) }

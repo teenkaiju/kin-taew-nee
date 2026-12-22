@@ -416,11 +416,11 @@ struct ChatView: View {
         return Text(m.body)
             .font(.kBody)
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .frame(maxWidth: 520, alignment: m.mine ? .trailing : .leading)
-            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(m.mine ? mineInk : Theme.ink)
             .background(m.mine ? mineBack : Theme.surface, in: shape)
             .overlay(shape.stroke(m.mine || pushed ? Color.clear : Theme.line))
+            .frame(maxWidth: 520, alignment: m.mine ? .trailing : .leading)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// มือถือ: ข้อความเราสีส้ม · จอกว้าง: สีเข้มตามแบบแท็บเล็ต

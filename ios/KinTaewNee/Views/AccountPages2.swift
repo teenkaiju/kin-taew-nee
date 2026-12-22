@@ -119,7 +119,8 @@ struct WrapLayout: Layout {
         var x = bounds.minX, y = bounds.minY, row: CGFloat = 0
         for s in subviews {
             let size = s.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + size.width > bounds.maxX { x = bounds.minX; y += row + spacing; row = 0 }
+            // +0.5: ความกว้างที่ระบบปัดลงต้องไม่ทำให้ชิ้นสุดท้ายหล่นไปแถวใหม่
+            if x > bounds.minX, x + size.width > bounds.maxX + 0.5 { x = bounds.minX; y += row + spacing; row = 0 }
             s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
             x += size.width + spacing
             row = max(row, size.height)
