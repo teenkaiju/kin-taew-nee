@@ -21,8 +21,10 @@ const WAIT_ALERT_SEC = 3 * 60;
 /** ลูกค้าเขียนมาก่อนจ่าย: คุยได้ แต่ยังไม่มีอะไรให้ร้านทำ */
 const unpaid = (status: string) => status === "pending_payment" || status === "awaiting_slip";
 const statusText = (status: string) => (unpaid(status) ? t("ยังไม่จ่าย") : (STATUS_TH[status] ?? status));
+/** ข้อความล่าสุดเป็นของลูกค้า และยังตอบได้ (ออเดอร์จบหรือยกเลิกแล้ว = ไม่ต้องรอตอบ) */
+const waiting = (o: ShopOrder) => !!o.chat_last && !o.chat_last.mine && !["completed", "cancelled", "rejected"].includes(o.status);
 /** ลูกค้าส่งข้อความล่าสุด (หรือยังไม่อ่าน) = ต้องตอบ */
-const needsReply = (o: ShopOrder) => o.chat_unread > 0 || (!!o.chat_last && !o.chat_last.mine);
+const needsReply = (o: ShopOrder) => o.chat_unread > 0 || waiting(o);
 
 /** ช่องขวาสุดบนคอม: รายละเอียดออเดอร์ของห้องที่เปิด */
 function OrderPane({ o, next, busy, onBoard, onAdvance }: { o: ShopOrder; next?: string; busy: boolean; onBoard: boolean; onAdvance: () => void }) {
@@ -338,7 +340,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
                       o.chat_unread,
                       false,
                       o.status,
-                      o.chat_last && !o.chat_last.mine && nowS - o.chat_last.at >= WAIT_ALERT_SEC ? Math.floor((nowS - o.chat_last.at) / 60) : 0
+                      o.chat_last && waiting(o) && nowS - o.chat_last.at >= WAIT_ALERT_SEC ? Math.floor((nowS - o.chat_last.at) / 60) : 0
                     )
                   )}
                 </>
