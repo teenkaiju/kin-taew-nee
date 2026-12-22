@@ -10,9 +10,9 @@ FAIL=0
 adb install -r "$APK" > /dev/null || exit 1
 adb logcat -c
 adb shell cmd uimode night no > /dev/null
-adb shell settings put system accelerometer_rotation 0
 size() { adb shell wm size "$1"; adb shell wm density "$2"; sleep 3; }
-turn() { adb shell settings put system user_rotation "$1"; sleep 3; }
+# สลับแนวด้วยการสลับกว้าง/สูงของจอตอนแอปเปิดอยู่ (แอปได้รับ configuration change แบบเดียวกับหมุนจอ)
+turn() { if [ "$1" = 1 ]; then adb shell wm size 2560x1600; else adb shell wm size 1600x2560; fi; sleep 3; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; adb shell pidof $PKG > /dev/null || { echo "::error::แอปปิดเองที่ $1"; FAIL=1; }; }
 open_page() { # หน้า บัญชี
   adb shell am force-stop $PKG
@@ -23,7 +23,6 @@ both() { # ชื่อไฟล์ หน้า บัญชี
   turn 0; open_page "$2" "${3:-shop1}"; shot "$1-p"; turn 1; shot "$1-l"
 }
 size 1600x2560 320
-turn 0
 adb shell am force-stop $PKG
 adb shell "am start -W -n $PKG/.MainActivity --es ktn.api_base http://10.0.2.2:8787/api" > /dev/null; sleep 8
 shot 00-login-p; turn 1; shot 00-login-l
@@ -35,10 +34,10 @@ done
 both 50-front-orders orders shop4
 both 60-courier orders shop5
 # แบ่งครึ่งจอ: หน้าต่างกว้าง 400dp ต้องเป็นหน้าแบบมือถือ
-turn 0; size 800x2560 320; open_page orders; shot 70-narrow
+size 800x2560 320; open_page orders; shot 70-narrow
 # มือถือตะแคงเตี้ยเกินไป ต้องยังเป็นหน้าแบบมือถือ
-size reset reset; turn 1; open_page orders; shot 71-phone-landscape
-turn 0
+size 2400x1080 420; open_page orders; shot 71-phone-landscape
+size reset reset
 adb logcat -d | grep -E "KTN-" | sed 's/^.*KTN-/KTN-/' | sort -u | head -20 > "$OUT/errors.txt"
 [ -s "$OUT/errors.txt" ] && { cat "$OUT/errors.txt"; echo "::error::แอปอ่านข้อมูลบางหน้าไม่ได้"; FAIL=1; }
 if [ "$(adb logcat -d | grep -c "FATAL EXCEPTION")" -gt 0 ]; then adb logcat -d | grep -E "FATAL EXCEPTION" -A 25 | head -100; FAIL=1; fi

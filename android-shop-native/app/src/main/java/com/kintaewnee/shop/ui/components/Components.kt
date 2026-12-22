@@ -248,7 +248,7 @@ fun orderTone(status: String): Tone = when (status) {
 
 private val btnShape = RoundedCornerShape(12.dp)
 /** ปุ่มเต็มแถวไม่ยืดเกินนี้บนจอกว้าง */
-private val BTN_WIDTH = 520.dp
+private val BTN_WIDTH = 560.dp
 
 /** ปุ่มหลักส้มอิฐ */
 @Composable
