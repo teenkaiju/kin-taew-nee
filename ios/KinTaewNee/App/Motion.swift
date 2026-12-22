@@ -20,7 +20,7 @@ final class Press: ObservableObject {
     @Published private(set) var phase: Phase = .idle
     var busy: Bool { phase != .idle }
 
-    /// เสร็จเร็วกว่า 0.3 วิ ไม่ต้องขึ้นวงหมุน · ขึ้นแล้วค้างอย่างน้อย 0.5 วิ · เครื่องหมายถูกค้าง 0.45 วิแล้วค่อยไปต่อ
+    /// เสร็จเร็วกว่า 0.3 วิ ไม่ต้องขึ้นวงหมุน · ขึ้นแล้วค้างอย่างน้อย 0.5 วิ · เครื่องหมายถูกค้าง 0.6 วิแล้วค่อยไปต่อ
     /// งานพลาด = กลับเป็นข้อความเดิมและโยน error ต่อ · กดซ้ำระหว่างทำ = nil
     func run<T>(_ task: () async throws -> T) async throws -> T? {
         guard phase == .idle else { return nil }
@@ -36,7 +36,7 @@ final class Press: ObservableObject {
             reveal.cancel()
             if let shownAt { await Self.wait(0.5 - Date().timeIntervalSince(shownAt)) }
             phase = .done
-            await Self.wait(0.45)
+            await Self.wait(0.6)
             // ปกติหน้าเปลี่ยนไปแล้ว · ถ้ายังอยู่หน้าเดิมค่อยคืนข้อความ
             Task { @MainActor in await Self.wait(1.2); if phase == .done { phase = .idle } }
             return result
@@ -159,11 +159,12 @@ struct StarPicker: View {
     @Binding var rating: Int
     var enabled = true
     var font: Font = .kTitle2
+    var spacing: CGFloat? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var before = 0
 
     var body: some View {
-        HStack {
+        HStack(spacing: spacing) {
             ForEach(1...5, id: \.self) { i in
                 let on = i <= rating
                 Button {
@@ -179,7 +180,7 @@ struct StarPicker: View {
                     }
                     .font(font)
                     .foregroundStyle(Color(hex: 0xF59E0B))
-                    .animation(on && !reduceMotion ? Motion.pop.delay(Double(max(0, i - before - 1)) * 0.06) : nil, value: on)
+                    .animation(on && !reduceMotion ? Motion.spring.delay(Double(max(0, i - before - 1)) * 0.06) : nil, value: on)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(i) ดาว")

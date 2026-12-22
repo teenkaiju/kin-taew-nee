@@ -1,0 +1,228 @@
+import XCTest
+
+/// เปิดหน้ามือถือชุดใหม่ (แบบ M-*) ทีละหน้า ถ่ายภาพ และเช็กของสำคัญของแต่ละหน้า · รันบน iPhone เท่านั้น (ios/ci-tablet.sh iPhone)
+/// ข้อมูล: seed-ci-customer.sql + seed-ci-phone.sql
+final class PhoneTests: XCTestCase {
+    private let app = XCUIApplication()
+    private let shots = ProcessInfo.processInfo.environment["SHOTS"]
+    private let suffix = ProcessInfo.processInfo.environment["SHOT_SUFFIX"] ?? ""
+
+    override func setUpWithError() throws {
+        continueAfterFailure = true
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "หน้ามือถือ")
+    }
+
+    private func launch(login: Bool = true, welcome: Bool = false, _ extra: [String] = []) {
+        app.terminate()
+        app.launchArguments = ["-ktn.origin", "http://localhost:8787", "-ktn.welcome", welcome ? "NO" : "YES"] + (login ? ["-ktn.demoEmail", "1234", "-ktn.demoPassword", "1234"] : []) + extra
+        app.launch()
+    }
+
+    private func home() { XCTAssertTrue(app.staticTexts["ร้านทั้งหมด"].waitForExistence(timeout: 40), "หน้าแรกไม่ขึ้น"); sleep(3) }
+
+    private func shot(_ name: String) {
+        XCTAssertEqual(app.state, .runningForeground, "แอปปิดเองที่ \(name)")
+        let s = XCUIScreen.main.screenshot()
+        if let shots { try? s.pngRepresentation.write(to: URL(fileURLWithPath: shots).appendingPathComponent(name + suffix + ".png")) }
+        let a = XCTAttachment(screenshot: s)
+        a.name = name + suffix
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    private func any(_ part: String) -> XCUIElement? {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).allElementsBoundByIndex.last { $0.isHittable }
+    }
+
+    private func sees(_ part: String, _ where_: String) {
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch.waitForExistence(timeout: 15), "ไม่เห็น \"\(part)\" ที่\(where_)")
+    }
+
+    private func tap(_ part: String, _ note: String = "") {
+        var e = any(part)
+        for _ in 0 ..< 4 where e == nil { app.swipeUp(velocity: 600); e = any(part) }
+        guard let e else { return XCTFail("ไม่เจอ \(part) \(note)") }
+        e.tap()
+        sleep(2)
+    }
+
+    private func button(_ start: String) {
+        let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).allElementsBoundByIndex.last { $0.isHittable }
+        guard let b else { return XCTFail("ไม่เจอปุ่ม \(start)") }
+        b.tap()
+        sleep(2)
+    }
+
+    private func back() {
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        sleep(2)
+    }
+
+    /// แท็บของแถบล่างที่วาดเอง
+    private func tab(_ title: String) {
+        let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).allElementsBoundByIndex.last { $0.isHittable && $0.frame.minY > app.frame.height - 120 }
+        guard let b else { return XCTFail("ไม่เจอแท็บ \(title)") }
+        b.tap()
+        sleep(3)
+    }
+
+    func testHome() {
+        launch()
+        home()
+        sees("อาหารพร้อมแล้ว", "แถบออเดอร์หน้าแรก")
+        shot("01-home")
+        button("ตัวกรอง")
+        shot("02-filter")
+        button("ตัวกรอง")
+        app.swipeUp(velocity: 500)
+        shot("03-home-list")
+        app.swipeDown(velocity: 2000)
+        sleep(1)
+        button("ค้นหา")
+        shot("04-search")
+        app.typeText("ข้าว")
+        sleep(2)
+        shot("05-search-found")
+    }
+
+    func testTabs() {
+        launch()
+        home()
+        tab("จับฉลาก")
+        shot("10-spin")
+        button("เขย่าเลย")
+        sleep(2)
+        shot("11-spin-result")
+        button("ตัวกรอง")
+        shot("12-spin-filter")
+        app.swipeDown(velocity: 2000)
+        sleep(1)
+        tab("ออเดอร์")
+        sees("พร้อมรับ", "รายการออเดอร์")
+        shot("13-orders")
+        button("ที่ผ่านมา")
+        sees("ให้คะแนน", "ที่ผ่านมา")
+        shot("14-past")
+        button("ให้คะแนน")
+        app.buttons["5 ดาว"].firstMatch.tap()
+        sleep(1)
+        button("อร่อย")
+        shot("15-review")
+        button("ส่งรีวิว")
+        sleep(2)
+        XCTAssertFalse(app.buttons["ส่งรีวิว"].exists, "ส่งรีวิวแล้วแผ่นไม่ปิด")
+        tab("แชท")
+        sees("ก๋วยเตี๋ยวเรือลุงชัย", "รายการแชท")
+        shot("16-chats")
+        tap("ขอเพิ่มเมนู", "ในรายการแชท")
+        sees("ขอน้ำจิ้มเพิ่ม", "ห้องแชท")
+        shot("17-room")
+        back()
+        tab("บัญชี")
+        sees("จ่ายไป", "บัญชี")
+        shot("18-account")
+        button("ตั้งค่า")
+        sees("เสียงในแอป", "ตั้งค่า")
+        shot("19-settings")
+        app.swipeUp(velocity: 1500)
+        shot("20-settings-end")
+    }
+
+    func testOrders() {
+        launch()
+        home()
+        tab("ออเดอร์")
+        tap("รอจ่ายเงิน")
+        sees("QR ใช้ได้อีก", "หน้าจ่ายเงิน")
+        sleep(3)
+        shot("30-pay")
+        back()
+        tap("พร้อมรับ")
+        sees("บอกรหัสนี้ที่หน้าร้าน", "หน้าพร้อมรับ")
+        shot("31-ready")
+        button("ได้รับแล้ว")
+        sleep(2)
+        sees("อร่อยไหม", "แผ่นให้คะแนนหลังกดได้รับแล้ว")
+        shot("32-received")
+        button("ไว้ทีหลัง")
+        shot("33-completed")
+        back()
+        tap("ข้าวมันไก่ป้าแดง", "ในรายการออเดอร์")
+        sees("ร้านรับออเดอร์", "หน้าติดตาม")
+        shot("34-track")
+        app.swipeUp(velocity: 900)
+        shot("35-track-end")
+        back()
+        tab("หน้าแรก")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "แจ้งเตือน")).firstMatch.tap()
+        sees("ก่อนหน้านี้", "แจ้งเตือน")
+        shot("36-notifications")
+    }
+
+    func testCart() {
+        launch()
+        home()
+        func card() -> XCUIElement? {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")).allElementsBoundByIndex.filter { $0.exists && $0.frame.minX >= 0 && $0.frame.maxX <= app.frame.width && $0.frame.width > 200 }.max { $0.frame.minY < $1.frame.minY }
+        }
+        for _ in 0 ..< 8 {
+            if let c = card(), c.frame.maxY < app.frame.height - 170 { break }
+            app.swipeUp(velocity: 600)
+        }
+        sleep(2)
+        guard let shop = card() else { return XCTFail("ไม่เจอร้านในรายการ") }
+        shop.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.3)).tap()
+        let add = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND enabled == true", "เพิ่ม "))
+        XCTAssertTrue(add.firstMatch.waitForExistence(timeout: 10), "หน้าร้านไม่ขึ้น")
+        sleep(2)
+        shot("40-shop")
+        add.firstMatch.tap()
+        sleep(2)
+        shot("41-item")
+        let put = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "ใส่ตะกร้า")).firstMatch
+        if put.waitForExistence(timeout: 3) {
+            // ข้อที่ต้องเลือกยังไม่เลือก = ปุ่มยังกดไม่ได้
+            if !put.isEnabled, let o = any("ธรรมดา") { o.tap(); sleep(1) }
+            put.tap()
+        }
+        sleep(2)
+        shot("42-shop-cart")
+        button("ดูตะกร้า")
+        sleep(3)
+        shot("43-cart")
+        let send = app.buttons["ร้านส่ง"].firstMatch
+        if send.exists {
+            send.tap()
+            sleep(2)
+            shot("44-cart-delivery")
+            if let pin = any("ที่ส่ง") ?? any("หอพัก") { pin.tap(); sleep(5); shot("45-address") }
+        }
+    }
+
+    func testSignedOut() {
+        launch(login: false, welcome: true)
+        XCTAssertTrue(app.buttons["เข้าด้วย Google"].waitForExistence(timeout: 30), "หน้าเข้าระบบไม่ขึ้น")
+        sleep(2)
+        shot("50-login")
+        button("ดูร้านก่อน")
+        home()
+        shot("51-signedout-home")
+        tab("ออเดอร์")
+        shot("52-signedout-orders")
+        tab("บัญชี")
+        shot("53-signedout-account")
+    }
+
+    /// ตัวหนังสือใหญ่สุดที่คนใช้ทั่วไปตั้ง: ปุ่มหลักต้องไม่ตกจอ
+    func testLargeText() {
+        launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"])
+        home()
+        shot("60-large-home")
+        tab("จับฉลาก")
+        shot("61-large-spin")
+        tab("ออเดอร์")
+        shot("62-large-orders")
+        tab("บัญชี")
+        shot("63-large-account")
+    }
+}

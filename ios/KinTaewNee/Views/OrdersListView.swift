@@ -5,6 +5,7 @@ struct OrdersListView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var cart: CartStore
     @Environment(\.pane) private var pane
+    @Environment(\.screen) private var screen
     @State private var orders: [OrderRow]?
     @State private var hero: OrderDetail?
     @State private var error: String?
@@ -21,6 +22,10 @@ struct OrdersListView: View {
     private var heroRow: OrderRow? { active.first { !Self.unpaid.contains($0.status) } ?? active.first }
 
     var body: some View {
+        if screen.wide { wide } else { PhoneOrders() }
+    }
+
+    private var wide: some View {
         Group {
             if !session.isLoggedIn {
                 LoginRequiredView(title: "ยังไม่ได้เข้าสู่ระบบ", message: "เข้าสู่ระบบเพื่อดูออเดอร์ของคุณ")

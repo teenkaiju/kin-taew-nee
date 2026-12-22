@@ -3,31 +3,37 @@ import SwiftUI
 /// บัญชี (ดีไซน์ใหม่ AccountNew): สรุปการกิน · ประวัติล่าสุด · ของฉัน · การจ่ายเงิน · ตั้งค่า · ช่วยเหลือ
 /// แถวที่เซิร์ฟเวอร์ยังไม่เปิด (404) จะซ่อนไว้ ไม่โชว์ปุ่มที่กดแล้วใช้ไม่ได้
 struct AccountView: View {
-    @EnvironmentObject private var session: Session
-    @EnvironmentObject private var favorites: FavoritesStore
-    @EnvironmentObject private var cart: CartStore
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var favorites: FavoritesStore
+    @EnvironmentObject var cart: CartStore
     @Environment(\.pane) private var pane
-    @State private var editing = false
-    @State private var confirmLogout = false
-    @State private var confirmDelete = false
-    @State private var deleting = false
-    @State private var deleteError: String?
-    @State private var deleted = false
+    @State var editing = false
+    @State var confirmLogout = false
+    @State var confirmDelete = false
+    @State var deleting = false
+    @State var deleteError: String?
+    /// ลบเสร็จแล้วทั้งหน้าถูกสร้างใหม่ (ออกจากระบบ) จึงจำไว้นอก view
+    static let deletedKey = "ktn.account.deleted"
+    static let deleteWarning = "ชื่อ อีเมล ร้านโปรด การแจ้งเตือน แชท เบอร์โทร และจุดส่งในออเดอร์เก่าจะถูกลบ ออเดอร์ที่ยังไม่จ่ายจะถูกยกเลิก เข้าสู่ระบบด้วย Google หรือ Apple เดิมอีกครั้งจะได้บัญชีใหม่"
+    @AppStorage(AccountView.deletedKey) var deleted = false
+    @Environment(\.screen) private var screen
 
-    @State private var summary: EatingSummary?
-    @State private var recent: [OrderRow] = []
-    @State private var favCount: Int?
-    @State private var addresses: [SavedAddress]?
-    @State private var codes: [MyCode]?
-    @State private var reviews: MyReviews?
-    @State private var diet: DietInfo?
-    @State private var invite: InviteInfo?
-    @State private var reordering: String?
-    @State private var goShop: String?
+    @State var summary: EatingSummary?
+    @State var recent: [OrderRow] = []
+    @State var favCount: Int?
+    @State var addresses: [SavedAddress]?
+    @State var codes: [MyCode]?
+    @State var reviews: MyReviews?
+    @State var diet: DietInfo?
+    @State var invite: InviteInfo?
+    @State var reordering: String?
+    @State var goShop: String?
 
     var body: some View {
         Group {
-            if let u = session.user {
+            if !screen.wide {
+                phone
+            } else if let u = session.user {
                 List {
                     profile(u)
                     summarySection
@@ -63,7 +69,7 @@ struct AccountView: View {
                 .confirm("ลบบัญชีถาวร?", isPresented: $confirmDelete) {
                     Button("ลบบัญชี", role: .destructive) { Task { await deleteAccount() } }
                 } message: {
-                    Text("ชื่อ อีเมล ร้านโปรด การแจ้งเตือน แชท เบอร์โทร และจุดส่งในออเดอร์เก่าจะถูกลบ ออเดอร์ที่ยังไม่จ่ายจะถูกยกเลิก เข้าสู่ระบบด้วย Google หรือ Apple เดิมอีกครั้งจะได้บัญชีใหม่")
+                    Text(Self.deleteWarning)
                 }
                 .confirm("ออกจากระบบ?", isPresented: $confirmLogout) {
                     Button("ออกจากระบบ", role: .destructive) {
@@ -232,7 +238,7 @@ struct AccountView: View {
 
     // MARK: - โหลด
 
-    private func load() async {
+    func load() async {
         async let s = AcctSummaryView.fetch(month: nil)
         async let o = try? APIClient.shared.get("/orders", as: OrdersResponse.self).orders
         async let fi = try? APIClient.shared.getIfAvailable("/account/favorites", as: AccountFavorites.self)

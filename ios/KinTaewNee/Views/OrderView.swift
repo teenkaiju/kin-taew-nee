@@ -338,20 +338,26 @@ struct PromptPayBlock: View {
     }
 
     private func send(_ item: PhotosPickerItem) async throws {
-        guard let raw = try await item.loadTransferable(type: Data.self), let image = UIImage(data: raw) else {
-            throw APIError(status: 0, message: "เปิดรูปไม่ได้", code: nil, needs: false)
-        }
-        // ต้องอ่าน QR บนสลิปได้ (เซิร์ฟเวอร์ใช้ข้อมูล QR อ้างอิง)
-        guard let qr = SlipReader.readQR(image) else {
-            throw APIError(status: 0, message: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)", code: nil, needs: false)
-        }
-        busy = "กำลังส่งสลิป…"
-        try await APIClient.shared.uploadSlip(orderId: detail.order.id, image: ImageEncoder.slip(image), qr: qr)
+        try await SlipReader.send(item, orderId: detail.order.id) { busy = "กำลังส่งสลิป…" }
     }
 }
 
 /// อ่าน QR บนสลิปด้วย Vision (ย่อรูปก่อนส่ง: ImageEncoder.slip)
 enum SlipReader {
+    /// อ่าน QR บนสลิปแล้วส่งขึ้นเซิร์ฟเวอร์ · onRead = อ่านเสร็จ กำลังส่ง
+    @MainActor
+    static func send(_ item: PhotosPickerItem, orderId: String, onRead: () -> Void) async throws {
+        guard let raw = try await item.loadTransferable(type: Data.self), let image = UIImage(data: raw) else {
+            throw APIError(status: 0, message: "เปิดรูปไม่ได้", code: nil, needs: false)
+        }
+        // ต้องอ่าน QR บนสลิปได้ (เซิร์ฟเวอร์ใช้ข้อมูล QR อ้างอิง)
+        guard let qr = readQR(image) else {
+            throw APIError(status: 0, message: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)", code: nil, needs: false)
+        }
+        onRead()
+        try await APIClient.shared.uploadSlip(orderId: orderId, image: ImageEncoder.slip(image), qr: qr)
+    }
+
     static func readQR(_ image: UIImage) -> String? {
         guard let cg = image.cgImage else { return nil }
         let request = VNDetectBarcodesRequest()

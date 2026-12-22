@@ -134,7 +134,7 @@ struct WelcomeView: View {
     @State private var showLogin = false
 
     var body: some View {
-        if UIDevice.current.userInterfaceIdiom == .pad { tablet } else { PhoneLogin(onBrowse: onDone, onDone: onDone) }
+        if UIDevice.current.userInterfaceIdiom == .pad { tablet } else { LoginView(onBrowse: onDone) }
     }
 
     private var tablet: some View {

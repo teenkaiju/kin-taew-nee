@@ -4,13 +4,16 @@ import SwiftUI
 struct ChatsListView: View {
     @EnvironmentObject private var session: Session
     @Environment(\.pane) private var pane
+    @Environment(\.screen) private var screen
     @State private var chats: [ChatRow]?
     @State private var error: String?
     @State private var opened: ChatRow?
 
     var body: some View {
         Group {
-            if !session.isLoggedIn {
+            if !screen.wide {
+                PhoneChats(chats: chats, error: error) { await load() }
+            } else if !session.isLoggedIn {
                 LoginRequiredView(title: "ยังไม่ได้เข้าสู่ระบบ", message: "เข้าสู่ระบบเพื่อคุยกับร้านเรื่องออเดอร์")
             } else if let chats, chats.isEmpty {
                 ContentUnavailableView("ยังไม่มีแชท", systemImage: "bubble.left.and.bubble.right",
@@ -51,7 +54,9 @@ struct ChatsListView: View {
                 if !Task.isCancelled { await load() }
             }
         }
-        .refreshable { await load() }
+        .modifier(RefreshIf(on: screen.wide) { await load() })
+        // กลับจากห้องแชท: ตัวเลขยังไม่อ่านต้องหาย
+        .onAppear { if !screen.wide, chats != nil { Task { await load() } } }
         .sensoryFeedback(.selection, trigger: opened) { _, new in new != nil }
         .sheet(item: $opened, onDismiss: { Task { await load() } }) { c in
             ChatView(orderId: c.orderId, shopId: c.shopId, shopName: c.shopName)
@@ -165,4 +170,13 @@ struct ChatStatusPill: View {
     }
     private var fg: Color { tone == 1 ? Theme.ok : tone == 2 ? Theme.bad : Theme.warn }
     private var bg: Color { tone == 1 ? Theme.okBg : tone == 2 ? Theme.badBg : Theme.warnBg }
+}
+
+/// ดึงลงเพื่อโหลดใหม่ของระบบ (มือถือใช้ปิ่นโตใน TabPage แทน)
+struct RefreshIf: ViewModifier {
+    let on: Bool
+    let work: () async -> Void
+    func body(content: Content) -> some View {
+        if on { content.refreshable { await work() } } else { content }
+    }
 }

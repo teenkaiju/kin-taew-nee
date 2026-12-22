@@ -16,6 +16,8 @@ struct ChatView: View {
     var fromOrder = false
     /// อยู่ในช่องขวาของหน้าสองช่อง (จอกว้าง): ไม่มีปุ่มปิด
     var beside = false
+    /// มือถือ: เลื่อนเข้ามาจากหน้าก่อน (มีลูกศรกลับ) ไม่ใช่แผ่นลอย
+    var pushed = false
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -93,179 +95,205 @@ struct ChatView: View {
         }.map(\.element)
     }
 
-    private static let quickReplies = ["อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม", "ขอบคุณ"]
+    private static let quickReplies = ["ถึงหน้าร้านแล้ว", "ขอบคุณ", "อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม"]
+
+    /// เบอร์ร้าน (แชทไม่ส่งมา ดึงจากออเดอร์ครั้งเดียว)
+    @State private var phone: URL?
 
     var body: some View {
-        NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 10) {
-                        if let info { orderHeader(info) }
-                        if blocked {
-                            NoteBox(text: "คุณบล็อกร้านนี้แล้ว ร้านส่งข้อความหาคุณไม่ได้ และข้อความเดิมจากร้านถูกซ่อน", tone: .info)
-                        }
-                        if !net.online {
-                            NoteBox(text: "ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์", tone: .info)
-                        }
-                        if messages.isEmpty && events.isEmpty {
-                            Text("ยังไม่มีข้อความ · แชทนี้ลบเองหลังออเดอร์จบ 24 ชม.")
-                                .font(.kFootnote).foregroundStyle(Theme.muted).padding(.top, 24)
-                        }
-                        let list = items
-                        ForEach(Array(list.enumerated()), id: \.element.id) { i, it in
-                            if i == 0 || !sameDay(list[i - 1].at, it.at) { dayDivider(it.at) }
-                            switch it {
-                            case .event(let e):
-                                Text("\(clock(e.at)) · \(e.text)")
-                                    .font(.kCaption).foregroundStyle(Theme.muted)
-                                    .multilineTextAlignment(.center)
-                                    .frame(maxWidth: .infinity)
-                            case .msg(let m):
-                                row(m)
-                                    .id(m.id)
-                                    .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: m.mine ? .bottomTrailing : .bottomLeading).combined(with: .opacity))
-                            }
-                        }
-                        ForEach(failed) { f in failedRow(f).id(f.id) }
-                        if open && peerTyping {
-                            HStack {
-                                Text("กำลังพิมพ์…")
-                                    .font(.kBody).foregroundStyle(Theme.muted)
-                                    .padding(.horizontal, 14).padding(.vertical, 10)
-                                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.line))
-                                    .accessibilityLabel("\(shopName) กำลังพิมพ์")
-                                Spacer(minLength: 48)
-                            }
-                        }
-                        if sendingPhoto {
-                            HStack(spacing: 8) {
-                                ProgressView()
-                                Text("กำลังส่งรูป…").font(.kFootnote).foregroundStyle(Theme.muted)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                        }
-                        if let note { Text(note).font(.kFootnote).foregroundStyle(Theme.muted) }
+        if pushed { room.toolbarRole(.editor) } else { NavigationStack { room } }
+    }
+
+    private var room: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    if let info { if pushed { orderPill(info) } else { orderHeader(info) } }
+                    if blocked {
+                        NoteBox(text: "คุณบล็อกร้านนี้แล้ว ร้านส่งข้อความหาคุณไม่ได้ และข้อความเดิมจากร้านถูกซ่อน", tone: .info)
                     }
-                    .padding()
-                    .frame(maxWidth: 820)
-                    .frame(maxWidth: .infinity)
-                    .animation(reduceMotion ? nil : .spring(duration: 0.28), value: messages.count)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .onChange(of: failed.count) { _, _ in
-                    if let last = failed.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
-                }
-                .onChange(of: messages.count) { _, _ in
-                    if let last = messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
-                }
-            }
-            .background(Theme.bgSoft)
-            .safeAreaInset(edge: .bottom, spacing: 0) { composer }
-            .toolbar {
-                if !beside { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } } }
-                ToolbarItem(placement: .principal) {
-                    VStack(spacing: 0) {
-                        Text(shopName).font(.kHeadline).lineLimit(1)
-                        if let info {
-                            Text("ออเดอร์ #\(info.code) · \(Labels.status(info.status))").font(.kCaption).foregroundStyle(Theme.muted)
+                    if !net.online {
+                        NoteBox(text: "ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์", tone: .info)
+                    }
+                    if messages.isEmpty && events.isEmpty {
+                        Text("ยังไม่มีข้อความ · แชทนี้ลบเองหลังออเดอร์จบ 24 ชม.")
+                            .font(.kFootnote).foregroundStyle(Theme.muted).padding(.top, 24)
+                    }
+                    let list = items
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, it in
+                        if i == 0 || !sameDay(list[i - 1].at, it.at) { dayDivider(it.at) }
+                        switch it {
+                        case .event(let e):
+                            Text("\(clock(e.at)) · \(e.text)")
+                                .font(.kCaption).foregroundStyle(Theme.muted)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity)
+                        case .msg(let m):
+                            row(m)
+                                .id(m.id)
+                                .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: m.mine ? .bottomTrailing : .bottomLeading).combined(with: .opacity))
                         }
                     }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("รูปและออเดอร์ในแชทนี้", systemImage: "photo.on.rectangle") { sheet = .media }
-                        if open {
-                            Button(muted ? "เปิดเสียงแจ้งเตือนแชทนี้" : "ปิดเสียงแจ้งเตือนแชทนี้", systemImage: muted ? "bell" : "bell.slash") {
-                                Task { await setMuted(!muted) }
-                            }
+                    ForEach(failed) { f in failedRow(f).id(f.id) }
+                    if open && peerTyping {
+                        HStack {
+                            Text("กำลังพิมพ์…")
+                                .font(.kBody).foregroundStyle(Theme.muted)
+                                .padding(.horizontal, 14).padding(.vertical, 10)
+                                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.line))
+                                .accessibilityLabel("\(shopName) กำลังพิมพ์")
+                            Spacer(minLength: 48)
                         }
-                        Button("แจ้งข้อความไม่เหมาะสม", systemImage: "exclamationmark.bubble") { reportAll = true }
-                        if blocked {
-                            Button("เลิกบล็อกร้านนี้", systemImage: "hand.raised.slash") { Task { await setBlocked(false) } }
-                        } else {
-                            Button("บล็อกร้านนี้", systemImage: "hand.raised", role: .destructive) { confirmBlock = true }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
                     }
-                    .accessibilityLabel("ตัวเลือกแชท")
-                }
-            }
-            .navigationBarTitleDisplayMode(.inline)
-            .confirm("บล็อก\(shopName)?", isPresented: $confirmBlock) {
-                Button("บล็อกร้านนี้", role: .destructive) { Task { await setBlocked(true) } }
-            } message: {
-                Text("ร้านจะส่งข้อความหาคุณไม่ได้ ข้อความเดิมจากร้านจะถูกซ่อน และร้านจะไม่แสดงในหน้าแรกกับการสุ่ม ออเดอร์นี้ยังดูได้ตามปกติ เลิกบล็อกได้ที่ บัญชี")
-            }
-            .sheet(item: $reporting) { m in
-                ReportChatView(orderId: orderId, messageId: m.id, quoted: m.body, onBlock: blocked ? nil : { Task { await setBlocked(true) } })
-            }
-            .sheet(isPresented: $reportAll) {
-                ReportChatView(orderId: orderId, messageId: nil, quoted: nil, onBlock: blocked ? nil : { Task { await setBlocked(true) } })
-            }
-            .sheet(item: $sheet) { s in sheetView(s) }
-            .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
-            .onChange(of: photoItem) { _, item in
-                guard let item else { return }
-                Task { await sendPicked(item) }
-            }
-            .fullScreenCover(isPresented: $showCamera) {
-                CameraPicker { image in Task { await sendPhoto(image) } }
-                    .ignoresSafeArea()
-            }
-            .fullScreenCover(item: $viewing) { m in
-                PhotoViewer(orderId: orderId, messageId: m.id)
-            }
-            .sensoryFeedback(.success, trigger: photoPing)
-            .sensoryFeedback(.impact(weight: .light), trigger: sentCount)
-            .sensoryFeedback(.success, trigger: paidPing)
-            .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
-            .sensoryFeedback(.warning, trigger: blocked) { _, now in now }
-            .task {
-                live.onSignal = { ev in
-                    switch ev {
-                    case .typing:
-                        typingUntil = Date().addingTimeInterval(6)
-                        peerTyping = true
-                        Task {
-                            try? await Task.sleep(nanoseconds: 6_100_000_000)
-                            if Date() >= typingUntil { peerTyping = false }
+                    if sendingPhoto {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("กำลังส่งรูป…").font(.kFootnote).foregroundStyle(Theme.muted)
                         }
-                    case .changed:
-                        typingUntil = .distantPast
-                        Task { await loadSoon() }
-                    case .seen:
-                        Task { await loadSoon() }
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    if let note { Text(note).font(.kFootnote).foregroundStyle(Theme.muted) }
+                }
+                .padding()
+                .frame(maxWidth: 820)
+                .frame(maxWidth: .infinity)
+                .animation(reduceMotion ? nil : .spring(duration: 0.28), value: messages.count)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: failed.count) { _, _ in
+                if let last = failed.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+            }
+            .onChange(of: messages.count) { _, _ in
+                if let last = messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+            }
+        }
+        .background(Theme.bgSoft)
+        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+        .toolbar {
+            if !beside && !pushed { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } } }
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 0) {
+                    Text(shopName).font(.kHeadline).lineLimit(1)
+                    if let info, !pushed {
+                        Text("ออเดอร์ #\(info.code) · \(Labels.status(info.status))").font(.kCaption).foregroundStyle(Theme.muted)
                     }
                 }
-                live.start(orderId: orderId)
-                // สายต่ออยู่: ดึงสำรองทุก 20 วินาที · ไม่มีสาย: ทุก 2.5 วินาทีเหมือนเดิม
-                var last = Date.distantPast
-                while !Task.isCancelled {
-                    if !live.connected || Date().timeIntervalSince(last) >= 20 {
-                        await loadSoon()
-                        last = Date()
-                    }
-                    try? await Task.sleep(nanoseconds: 2_500_000_000)
-                }
             }
-            .onDisappear { live.stop() }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active {
-                    live.start(orderId: orderId)
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if pushed, let phone {
+                    Link(destination: phone) { Image(systemName: "phone").foregroundStyle(Theme.ink) }.accessibilityLabel("โทรหาร้าน")
+                }
+                Menu {
+                    Button("รูปและออเดอร์ในแชทนี้", systemImage: "photo.on.rectangle") { sheet = .media }
+                    if open {
+                        Button(muted ? "เปิดเสียงแจ้งเตือนแชทนี้" : "ปิดเสียงแจ้งเตือนแชทนี้", systemImage: muted ? "bell" : "bell.slash") {
+                            Task { await setMuted(!muted) }
+                        }
+                    }
+                    Button("แจ้งข้อความไม่เหมาะสม", systemImage: "exclamationmark.bubble") { reportAll = true }
+                    if blocked {
+                        Button("เลิกบล็อกร้านนี้", systemImage: "hand.raised.slash") { Task { await setBlocked(false) } }
+                    } else {
+                        Button("บล็อกร้านนี้", systemImage: "hand.raised", role: .destructive) { confirmBlock = true }
+                    }
+                } label: {
+                    Image(systemName: pushed ? "ellipsis" : "ellipsis.circle").foregroundStyle(pushed ? Theme.ink : Theme.brand)
+                }
+                .accessibilityLabel("ตัวเลือกแชท")
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .confirm("บล็อก\(shopName)?", isPresented: $confirmBlock) {
+            Button("บล็อกร้านนี้", role: .destructive) { Task { await setBlocked(true) } }
+        } message: {
+            Text("ร้านจะส่งข้อความหาคุณไม่ได้ ข้อความเดิมจากร้านจะถูกซ่อน และร้านจะไม่แสดงในหน้าแรกกับการสุ่ม ออเดอร์นี้ยังดูได้ตามปกติ เลิกบล็อกได้ที่ บัญชี")
+        }
+        .sheet(item: $reporting) { m in
+            ReportChatView(orderId: orderId, messageId: m.id, quoted: m.body, onBlock: blocked ? nil : { Task { await setBlocked(true) } })
+        }
+        .sheet(isPresented: $reportAll) {
+            ReportChatView(orderId: orderId, messageId: nil, quoted: nil, onBlock: blocked ? nil : { Task { await setBlocked(true) } })
+        }
+        .sheet(item: $sheet) { s in sheetView(s) }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
+        .onChange(of: photoItem) { _, item in
+            guard let item else { return }
+            Task { await sendPicked(item) }
+        }
+        .fullScreenCover(isPresented: $showCamera) {
+            CameraPicker { image in Task { await sendPhoto(image) } }
+                .ignoresSafeArea()
+        }
+        .fullScreenCover(item: $viewing) { m in
+            PhotoViewer(orderId: orderId, messageId: m.id)
+        }
+        .sensoryFeedback(.success, trigger: photoPing)
+        .sensoryFeedback(.impact(weight: .light), trigger: sentCount)
+        .sensoryFeedback(.success, trigger: paidPing)
+        .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
+        .sensoryFeedback(.warning, trigger: blocked) { _, now in now }
+        .task {
+            live.onSignal = { ev in
+                switch ev {
+                case .typing:
+                    typingUntil = Date().addingTimeInterval(6)
+                    peerTyping = true
+                    Task {
+                        try? await Task.sleep(nanoseconds: 6_100_000_000)
+                        if Date() >= typingUntil { peerTyping = false }
+                    }
+                case .changed:
+                    typingUntil = .distantPast
                     Task { await loadSoon() }
-                } else if phase == .background {
-                    live.stop()
+                case .seen:
+                    Task { await loadSoon() }
                 }
             }
-            .onChange(of: net.online) { _, on in
-                if on { Task { await flushWaiting() } }
+            live.start(orderId: orderId)
+            // สายต่ออยู่: ดึงสำรองทุก 20 วินาที · ไม่มีสาย: ทุก 2.5 วินาทีเหมือนเดิม
+            var last = Date.distantPast
+            while !Task.isCancelled {
+                if !live.connected || Date().timeIntervalSince(last) >= 20 {
+                    await loadSoon()
+                    last = Date()
+                }
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
             }
+        }
+        .task {
+            guard pushed, let d = try? await APIClient.shared.get("/orders/\(orderId)", as: OrderDetail.self), let p = d.shop.phone, !p.isEmpty else { return }
+            phone = URL(string: "tel:\(p.filter { $0.isNumber || $0 == "+" })")
+        }
+        .onDisappear { live.stop() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                live.start(orderId: orderId)
+                Task { await loadSoon() }
+            } else if phase == .background {
+                live.stop()
+            }
+        }
+        .onChange(of: net.online) { _, on in
+            if on { Task { await flushWaiting() } }
         }
     }
 
     // MARK: - หัวการ์ดออเดอร์
+
+    /// มือถือ: ป้ายเล็กกลางจอ แตะแล้วไปหน้าออเดอร์
+    @ViewBuilder private func orderPill(_ o: ChatResponse.OrderInfo) -> some View {
+        let text = Text("ออเดอร์ #\(o.code) \(OrderWords.title(o.status, method: o.method))")
+            .font(.noto(13, .footnote, .semibold)).foregroundStyle(Theme.muted)
+            .padding(.horizontal, 12).frame(minHeight: 28)
+            .background(Color(light: 0xEAEAED, dark: 0x1C1C1E), in: Capsule())
+            .frame(minHeight: 40).contentShape(Rectangle())
+        Group {
+            if fromOrder { Button { dismiss() } label: { text } } else { NavigationLink(value: Route.order(orderId)) { text } }
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("ดูออเดอร์")
+    }
 
     private func orderHeader(_ o: ChatResponse.OrderInfo) -> some View {
         HStack(spacing: 12) {
@@ -306,7 +334,7 @@ struct ChatView: View {
                 if m.mine { Spacer(minLength: 48) }
                 VStack(alignment: m.mine ? .trailing : .leading, spacing: 4) {
                     bubble(m)
-                    Text(m.mine ? clock(m.createdAt) + (peerSeen > m.createdAt ? " · อ่านแล้ว" : "") : "ร้าน · \(clock(m.createdAt))")
+                    Text(m.mine ? clock(m.createdAt) + (peerSeen > m.createdAt ? " · อ่านแล้ว" : "") : (pushed ? "" : "ร้าน · ") + clock(m.createdAt))
                         .font(.kCaption).foregroundStyle(Theme.muted)
                 }
                 if !m.mine { Spacer(minLength: 48) }
@@ -358,10 +386,14 @@ struct ChatView: View {
             .padding(.horizontal, 14).padding(.vertical, 10)
             .frame(maxWidth: 520, alignment: m.mine ? .trailing : .leading)
             .fixedSize(horizontal: false, vertical: true)
-            .foregroundStyle(m.mine ? Theme.onInk : Theme.ink)
-            .background(m.mine ? Theme.ink : Theme.surface, in: shape)
-            .overlay(shape.stroke(m.mine ? Color.clear : Theme.line))
+            .foregroundStyle(m.mine ? mineInk : Theme.ink)
+            .background(m.mine ? mineBack : Theme.surface, in: shape)
+            .overlay(shape.stroke(m.mine || pushed ? Color.clear : Theme.line))
     }
+
+    /// มือถือ: ข้อความเราสีส้ม · จอกว้าง: สีเข้มตามแบบแท็บเล็ต
+    private var mineBack: Color { pushed ? Theme.brand : Theme.ink }
+    private var mineInk: Color { pushed ? .white : Theme.onInk }
 
     private func sameDay(_ a: Int, _ b: Int) -> Bool {
         Calendar.current.isDate(Date(timeIntervalSince1970: TimeInterval(a)), inSameDayAs: Date(timeIntervalSince1970: TimeInterval(b)))
@@ -652,8 +684,8 @@ struct ChatView: View {
                 Text(f.body)
                     .font(.kBody)
                     .padding(.horizontal, 14).padding(.vertical, 10)
-                    .foregroundStyle(Theme.onInk)
-                    .background(Theme.ink.opacity(f.waiting || f.sending ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .foregroundStyle(mineInk)
+                    .background(mineBack.opacity(f.waiting || f.sending ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 if f.sending {
                     Text("กำลังส่ง…").font(.kCaption).foregroundStyle(Theme.muted)
                 } else if f.waiting {

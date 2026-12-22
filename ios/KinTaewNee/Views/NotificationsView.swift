@@ -3,6 +3,7 @@ import SwiftUI
 /// แจ้งเตือน (เก็บย้อนหลังตามที่เซิร์ฟเวอร์กำหนด)
 struct NotificationsView: View {
     @EnvironmentObject private var session: Session
+    @Environment(\.screen) private var screen
     @State private var items: [AppNotification]?
     @State private var days: Int?
     @State private var error: String?
@@ -12,6 +13,8 @@ struct NotificationsView: View {
         Group {
             if !session.isLoggedIn {
                 LoginRequiredView(title: "ยังไม่ได้เข้าสู่ระบบ", message: "เข้าสู่ระบบเพื่อรับแจ้งเตือนออเดอร์")
+            } else if let items, !screen.wide {
+                PhoneNotifications(items: items, days: days) { ids in Task { await markRead(ids) } }
             } else if let items, items.isEmpty {
                 ContentUnavailableView("ยังไม่มีแจ้งเตือน", systemImage: "bell")
             } else if let items {
@@ -46,7 +49,9 @@ struct NotificationsView: View {
         }
         .sensoryFeedback(.success, trigger: markedAll)
         .task(id: session.user?.id) { await load() }
-        .refreshable { await load() }
+        .refreshable { if screen.wide { await load() } else { await PintoPull.hold { await load() } } }
+        .background(screen.wide ? Color.clear : Theme.bgSoft)
+        .navigationBarTitleDisplayMode(screen.wide ? .automatic : .inline)
     }
 
     private func row(_ n: AppNotification) -> some View {
@@ -82,6 +87,13 @@ struct NotificationsView: View {
     static func orderId(_ url: String) -> String? {
         let parts = url.split(separator: "/")
         guard parts.count >= 2, parts[0] == "o" else { return nil }
+        return String(parts[1])
+    }
+
+    /// "/s/<id>" → id ร้าน (ร้านโปรดเปิดแล้ว)
+    static func shopId(_ url: String) -> String? {
+        let parts = url.split(separator: "/")
+        guard parts.count >= 2, parts[0] == "s" else { return nil }
         return String(parts[1])
     }
 

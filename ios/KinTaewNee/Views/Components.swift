@@ -7,6 +7,7 @@ enum Route: Hashable, Identifiable {
     case order(String)
     case receipt(String)
     case notifications
+    case chat(order: String, shop: String, name: String)
 
     var id: String {
         switch self {
@@ -15,6 +16,7 @@ enum Route: Hashable, Identifiable {
         case .order(let id): "order-" + id
         case .receipt(let id): "receipt-" + id
         case .notifications: "notifications"
+        case .chat(let id, _, _): "chat-" + id
         }
     }
 }
@@ -27,6 +29,7 @@ struct RoutePage: View {
         case .checkout(let id): CheckoutView(shopId: id)
         case .order(let id): OrderView(orderId: id)
         case .receipt(let id): ReceiptView(orderId: id)
+        case .chat(let id, let shop, let name): ChatView(orderId: id, shopId: shop, shopName: name, pushed: true)
         case .notifications: NotificationsView().readable(background: Color(uiColor: .systemBackground))
         }
     }
