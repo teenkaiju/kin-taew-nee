@@ -64,8 +64,8 @@ struct HomeView: View {
             .padding(.top, 8)
             .padding(.bottom, 32)
             .frame(maxWidth: 1240)
-            // เนื้อหากว้างเท่าจอเสมอ
-            .containerRelativeFrame(.horizontal)
+            // เนื้อหากว้างเท่าจอเสมอ (จอกว้างใช้ความกว้างช่องจริง เพราะค่าจากกรอบเลื่อนค้างเป็นของเดิมหลังหมุน iPad)
+            .containerRelativeFrame(.horizontal) { width, _ in screen.wide ? screen.pane : width }
         }
         .scrollDismissesKeyboard(.immediately)
         .background(Theme.bgSoft)
