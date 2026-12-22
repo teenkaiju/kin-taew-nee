@@ -1,5 +1,9 @@
 package com.kintaewnee.customer.ui.components
 
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -84,7 +88,9 @@ fun RemoteImage(path: String?, modifier: Modifier = Modifier, full: Boolean = fa
         val ctx = LocalContext.current
         val request = remember(url) {
             ImageRequest.Builder(ctx).data(url).memoryCacheKey(url)
-                .apply { if (full) placeholderMemoryCacheKey(thumb) }.build()
+                .apply { if (full) placeholderMemoryCacheKey(thumb) }
+                // โหลดครั้งแรกค่อย ๆ ชัดขึ้น · รูปที่อยู่ในหน่วยความจำแล้วขึ้นทันที (Coil ข้ามให้เอง)
+                .crossfade(Motion.OPEN).build()
         }
         var waiting by remember(url) { mutableStateOf(false) }
         AsyncImage(
@@ -116,11 +122,12 @@ private fun PlaceholderIcon() {
 fun Chip(title: String, on: Boolean, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val c = K.colors
+    val bg by animateColorAsState(if (on) c.ink else c.surface, tween(Motion.CLOSE), label = "chip")
     Box(
         Modifier
             .height(36.dp)
             .clip(CircleShape)
-            .background(if (on) c.ink else c.surface)
+            .drawBehind { drawRect(bg) }
             .border(1.dp, if (on) Color.Transparent else c.line, CircleShape)
             .clickable {
                 if (!on) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -170,11 +177,18 @@ fun PrimaryButton(
     orange: Boolean = false,
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
+    /** ราคาต่อท้ายข้อความ (ตัวเลขเปลี่ยนแบบนุ่ม) */
+    price: Int? = null,
+    /** ปุ่มสั่ง/จ่าย: ข้อความ → วงหมุน → เครื่องหมายถูก */
+    press: Press? = null,
+    busyText: String = text,
 ) {
     val c = K.colors
     val haptic = LocalHapticFeedback.current
     Button(
-        onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onClick() },
+        onClick = {
+            if (press?.busy != true) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onClick() }
+        },
         enabled = enabled,
         modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
         shape = CircleShape,
@@ -186,8 +200,14 @@ fun PrimaryButton(
         ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        if (leading != null) { leading(); Spacer(Modifier.width(8.dp)) }
-        Text(text, style = KType.headline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val label = @Composable {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (leading != null) { leading(); Spacer(Modifier.width(8.dp)) }
+                Text(if (price != null) "$text · " else text, style = KType.headline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (price != null) SoftPrice(price, KType.headline, LocalContentColor.current)
+            }
+        }
+        if (press != null) PressLabel(press.phase, text, busyText, label) else label()
     }
 }
 

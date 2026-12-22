@@ -1,5 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.HeartIcon
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -33,13 +34,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.Cake
 import androidx.compose.material.icons.outlined.DeliveryDining
 import androidx.compose.material.icons.outlined.EmojiFoodBeverage
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.LocalCafe
 import androidx.compose.material.icons.outlined.LocationSearching
 import androidx.compose.material.icons.outlined.LunchDining
@@ -526,10 +525,9 @@ fun ShopCard(shop: ShopSummary, distance: String?, fav: Boolean, modifier: Modif
             if (shop.methods.delivery && !d.isNullOrEmpty()) Text(d, style = KType.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = onFav, modifier = Modifier.size(36.dp)) {
-            Icon(
-                if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+            HeartIcon(
+                fav,
                 if (fav) "เอา ${shop.name} ออกจากร้านโปรด" else "เก็บ ${shop.name} เป็นร้านโปรด",
-                tint = if (fav) c.brand else c.muted,
             )
         }
     }

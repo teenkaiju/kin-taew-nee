@@ -1,5 +1,15 @@
 package com.kintaewnee.customer.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.kintaewnee.customer.ui.components.Motion
 import android.content.Context
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
@@ -117,10 +127,10 @@ fun AppRoot(activity: MainActivity) {
             NavHost(
                 nav,
                 startDestination = Routes.MAIN,
-                enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(260)) },
-                exitTransition = { fadeOut(tween(200)) },
-                popEnterTransition = { fadeIn(tween(200)) },
-                popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(260)) },
+                enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, Motion.open()) },
+                exitTransition = { fadeOut(tween(Motion.OPEN)) },
+                popEnterTransition = { fadeIn(tween(Motion.CLOSE)) },
+                popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(Motion.OPEN, easing = Motion.Out)) },
             ) {
                 composable(Routes.MAIN) { MainTabs() }
                 composable("shop/{id}", listOf(navArgument("id") { type = NavType.StringType })) { ShopScreen(it.arguments?.getString("id").orEmpty()) }
@@ -195,7 +205,32 @@ private fun MainTabs() {
     Scaffold(
         containerColor = c.bgSoft,
         bottomBar = {
-            NavigationBar(containerColor = c.surface, tonalElevation = 0.dp) {
+            // แถบสีหลังไอคอนเลื่อนไปแท็บที่กด (วัดตำแหน่งจากไอคอนจริง)
+            val spots = remember { arrayOfNulls<LayoutCoordinates>(tabs.size + 1) }
+            val centers = remember { mutableStateMapOf<Int, Offset>() }
+            fun placed(i: Int, at: LayoutCoordinates) {
+                spots[i] = at
+                val bar = spots.last()?.takeIf { it.isAttached } ?: return
+                tabs.indices.forEach { n ->
+                    val icon = spots[n]?.takeIf { it.isAttached } ?: return@forEach
+                    centers[n] = bar.localPositionOf(icon, Offset(icon.size.width / 2f, icon.size.height / 2f))
+                }
+            }
+            val at = centers[tab]
+            val pillX = remember { Animatable(Float.NaN) }
+            LaunchedEffect(at?.x) {
+                val x = at?.x ?: return@LaunchedEffect
+                if (pillX.value.isNaN()) pillX.snapTo(x) else pillX.animateTo(x, Motion.open())
+            }
+            NavigationBar(
+                Modifier.background(c.surface).onGloballyPositioned { placed(tabs.size, it) }.drawBehind {
+                    val y = at?.y ?: return@drawBehind
+                    if (pillX.value.isNaN()) return@drawBehind
+                    val s = Size(64.dp.toPx(), 32.dp.toPx())
+                    drawRoundRect(c.fill, Offset(pillX.value - s.width / 2, y - s.height / 2), s, CornerRadius(s.height / 2))
+                },
+                containerColor = Color.Transparent, tonalElevation = 0.dp,
+            ) {
                 tabs.forEachIndexed { i, t ->
                     NavigationBarItem(
                         selected = tab == i,
@@ -204,17 +239,19 @@ private fun MainTabs() {
                             tab = i
                         },
                         icon = {
-                            if (i == 3 && chatUnread > 0) {
-                                BadgedBox(badge = { Badge(containerColor = c.brand) { Text("$chatUnread") } }) { TabIcon(t) }
-                            } else {
-                                TabIcon(t)
+                            Box(Modifier.onGloballyPositioned { placed(i, it) }) {
+                                if (i == 3 && chatUnread > 0) {
+                                    BadgedBox(badge = { Badge(containerColor = c.brand) { Text("$chatUnread") } }) { TabIcon(t) }
+                                } else {
+                                    TabIcon(t)
+                                }
                             }
                         },
                         label = { Text(t.title, style = KType.caption2) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = c.ink,
                             selectedTextColor = c.ink,
-                            indicatorColor = c.fill,
+                            indicatorColor = Color.Transparent,
                             unselectedIconColor = c.muted,
                             unselectedTextColor = c.muted,
                         ),

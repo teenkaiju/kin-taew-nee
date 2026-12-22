@@ -1,5 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.CopyButton
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -47,9 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -205,10 +204,8 @@ fun AcctDietScreen() {
 fun AcctInviteScreen() {
     val c = K.colors
     val ctx = LocalContext.current
-    val clip = LocalClipboardManager.current
     var inv by remember { mutableStateOf<Invite?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var copied by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         try { inv = Api.get<Invite>("/account/invite") } catch (e: Exception) { if (e.notReady) inv = Invite(enabled = false) else error = e.message }
     }
@@ -232,7 +229,7 @@ fun AcctInviteScreen() {
             ListSection("โค้ดของคุณ") {
                 ListRow(divider = false) {
                     Text(i.code, style = KType.title2.semibold(), color = c.ink, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { clip.setText(AnnotatedString(i.code)); copied = true }) { Text(if (copied) "คัดลอกแล้ว" else "คัดลอก", color = c.brand) }
+                    CopyButton(i.code)
                 }
             }
             Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {

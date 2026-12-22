@@ -1,5 +1,9 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.HeartIcon
+import com.kintaewnee.customer.ui.components.SoftPrice
+import com.kintaewnee.customer.ui.components.Motion
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -33,7 +37,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -41,7 +44,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.DeliveryDining
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PanTool
@@ -144,7 +146,7 @@ fun ShopScreen(shopId: String) {
                 IconButton(onClick = {
                     if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggle(shopId) } else nav.navigate(Routes.LOGIN)
                 }) {
-                    Icon(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, if (fav) "เอาออกจากร้านโปรด" else "เก็บเป็นร้านโปรด", tint = c.brand)
+                    HeartIcon(fav, if (fav) "เอาออกจากร้านโปรด" else "เก็บเป็นร้านโปรด", off = c.brand)
                 }
                 if (me?.user != null) Box {
                     IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.MoreVert, "ตัวเลือกร้าน", tint = c.ink) }
@@ -183,7 +185,7 @@ fun ShopScreen(shopId: String) {
                         Text("$count", style = KType.subheadline.bold(), color = Color.White, modifier = Modifier.padding(horizontal = 6.dp))
                     }
                     Text("ดูตะกร้า", style = KType.headline, color = Color.White, modifier = Modifier.weight(1f))
-                    Text(baht(total), style = KType.headline, color = Color.White)
+                    SoftPrice(total, KType.headline, Color.White)
                 }
             }
         }
@@ -314,10 +316,8 @@ private fun MenuRow(item: MenuItem, deal: Deal?, qty: Int, enabled: Boolean, onA
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(item.name, style = KType.headline, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Icon(
-                        if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        if (fav) "เอา ${item.name} ออกจากเมนูโปรด" else "เก็บ ${item.name} เป็นเมนูโปรด",
-                        tint = if (fav) c.brand else c.muted,
+                    HeartIcon(
+                        fav, if (fav) "เอา ${item.name} ออกจากเมนูโปรด" else "เก็บ ${item.name} เป็นเมนูโปรด",
                         modifier = Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onFav).padding(6.dp),
                     )
                 }
@@ -426,11 +426,12 @@ private fun ItemSheet(item: MenuItem, onAdd: (List<String>, String, Int) -> Unit
             Spacer(Modifier.height(4.dp))
         }
         PrimaryButton(
-            missing?.let { "เลือก${it.name}ก่อน" } ?: "ใส่ตะกร้า · ${baht((item.price + extra) * qty)}",
+            missing?.let { "เลือก${it.name}ก่อน" } ?: "ใส่ตะกร้า",
             { onAdd(picked.toList(), note, qty) },
             Modifier.padding(16.dp).navigationBarsPadding(),
             orange = true,
             enabled = missing == null && item.isAvailable,
+            price = ((item.price + extra) * qty).takeIf { missing == null },
         )
     }
 }
@@ -441,7 +442,7 @@ private fun BottomSlide(visible: Boolean, modifier: Modifier, content: @Composab
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = slideInVertically { it } + fadeIn(),
-        exit = slideOutVertically { it } + fadeOut(),
+        enter = slideInVertically(tween(350, easing = Motion.Out)) { it } + fadeIn(tween(Motion.OPEN)),
+        exit = slideOutVertically(tween(Motion.OPEN, easing = Motion.Out)) { it } + fadeOut(tween(Motion.OPEN)),
     ) { content() }
 }
