@@ -53,7 +53,7 @@ jobs:
         run: python3 -m venv v && v/bin/pip -q install pillow && v/bin/python lab/perf/montage.py /tmp/uishots
   android:
     if: contains(github.event.head_commit.message, '[android]')
-    strategy: { fail-fast: false, matrix: { lib: ["android-sdk-opengl:12.3.1", "android-sdk:12.3.1"] } }
+    strategy: { fail-fast: false, matrix: { lib: ["android-sdk-vulkan:12.3.1", "android-sdk:13.8.0", "android-sdk:11.7.1"] } }
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
