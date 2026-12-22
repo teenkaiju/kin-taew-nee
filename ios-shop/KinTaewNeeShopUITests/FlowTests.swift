@@ -22,6 +22,7 @@ final class FlowTests: XCTestCase {
         if !b.waitForExistence(timeout: 8) {
             for _ in 0 ..< 12 where !b.exists { app.swipeUp(velocity: .slow) }
         }
+        if !b.exists { dump("หาไม่เจอ \(part)") }
         XCTAssertTrue(b.exists, "หาปุ่มไม่เจอ: \(part)", file: file, line: line)
         for _ in 0 ..< 6 where !b.isHittable { app.swipeUp(velocity: .slow) }
         b.tap()
@@ -36,6 +37,8 @@ final class FlowTests: XCTestCase {
         open("orders")
         tap("เงินเข้าแล้ว · เริ่มทำ")
         sleep(3)
+        dump("หลังยืนยันเงิน")
+        open("orders") // กลับไปบนสุดของหน้า แท็บสถานะอยู่ด้านบน
         tap("กำลังทำ ")
         tap("ทำเสร็จ · เรียกลูกค้า")
         sleep(4)
