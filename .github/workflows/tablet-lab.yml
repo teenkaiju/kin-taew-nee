@@ -1,0 +1,27 @@
+name: Tablet lab web (temporary)
+on:
+  push:
+    branches: [tablet-lab-web]
+permissions:
+  contents: read
+concurrency:
+  group: tablet-lab-web
+  cancel-in-progress: true
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { role: [customer, shop, admin] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: |
+          npm ci > npm.log 2>&1 && npm run build > b.log 2>&1 || { tail -30 b.log; exit 1; }
+          scripts/ci-shop-backend.sh
+          sudo apt-get install -y -q fonts-thai-tlwg > /dev/null 2>&1 || true
+          ONLY=${{ matrix.role }} node lab/web.mjs
+      - if: always()
+        run: python3 -m pip install --break-system-packages -q pillow; python3 lab/montage.py out
