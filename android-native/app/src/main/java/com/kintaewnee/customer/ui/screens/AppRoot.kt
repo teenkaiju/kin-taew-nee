@@ -80,6 +80,7 @@ import com.kintaewnee.customer.MainActivity
 import com.kintaewnee.customer.auth.needsProfile
 import com.kintaewnee.customer.auth.needsTerms
 import com.kintaewnee.customer.store.Push
+import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
 import com.kintaewnee.customer.ui.routeForUrl
@@ -142,11 +143,19 @@ fun AppRoot(activity: MainActivity) {
 
     var tab by rememberSaveable { mutableIntStateOf(if (BuildConfig.DEBUG) activity.intent?.getIntExtra("ktn.tab", 0) ?: 0 else 0) }
     var chatUnread by remember { mutableIntStateOf(0) }
+    // เวลาข้อความล่าสุดที่รู้แล้ว · null = เพิ่งเปิดแอป (ไม่ดังย้อนหลัง)
+    var chatSeenAt by remember { mutableStateOf<Long?>(null) }
     // ดูแชทที่ยังไม่อ่านทุก 20 วินาที (ออกจากระบบ = ไม่แสดง)
     LaunchedEffect(me?.user?.id, tab) {
         while (true) {
-            if (me?.user == null) { chatUnread = 0; break }
-            runCatching { Api.get<ChatUnreadResponse>("/chats/unread") }.getOrNull()?.let { chatUnread = it.chats }
+            if (me?.user == null) { chatUnread = 0; chatSeenAt = null; break }
+            runCatching { Api.get<ChatUnreadResponse>("/chats/unread") }.getOrNull()?.let {
+                chatUnread = it.chats
+                val at = it.latest?.at ?: 0L
+                val seen = chatSeenAt
+                if (seen != null && at > seen) Sounds.play(Sounds.Name.Chat)
+                chatSeenAt = maxOf(seen ?: 0L, at)
+            }
             delay(20_000)
         }
     }

@@ -69,6 +69,7 @@ import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.OrderDetail
 import com.kintaewnee.customer.store.ImageEncoder
 import com.kintaewnee.customer.store.Push
+import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
@@ -132,7 +133,12 @@ fun OrderScreen(id: String) {
     var busy by remember { mutableStateOf(false) }
 
     suspend fun load() {
-        try { detail = Api.get("/orders/$id"); error = null } catch (e: Exception) { error = e.message }
+        try {
+            val next = Api.get<OrderDetail>("/orders/$id")
+            Sounds.status(detail?.order?.status, next.order.status)
+            detail = next
+            error = null
+        } catch (e: Exception) { error = e.message }
     }
 
     LaunchedEffect(id) {
@@ -302,6 +308,7 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
                 onUploaded()
             } catch (e: Exception) {
                 onError(e.message ?: "ส่งสลิปไม่สำเร็จ")
+                if (e !is java.util.concurrent.CancellationException) Sounds.play(Sounds.Name.Error)
             }
         }
     }

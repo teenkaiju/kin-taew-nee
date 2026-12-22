@@ -71,6 +71,7 @@ import com.kintaewnee.customer.api.notReady
 import com.kintaewnee.customer.api.putJson
 import com.kintaewnee.customer.store.AppPrefs
 import com.kintaewnee.customer.store.ImageEncoder
+import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.Routes
@@ -455,6 +456,7 @@ fun AcctSettingsScreen() {
     val ctx = LocalContext.current
     val theme by AppPrefs.theme.collectAsState()
     val haptics by AppPrefs.haptics.collectAsState()
+    val sound by AppPrefs.sound.collectAsState()
     val denied by AppState.location.denied.collectAsState()
     var hasLoc by remember { mutableStateOf(AppState.location.hasPermission) }
     var cleared by remember { mutableStateOf(false) }
@@ -484,6 +486,7 @@ fun AcctSettingsScreen() {
                 }
             }
             ListSection {
+                ListToggle("เสียงในแอป", sound, { AppPrefs.setSound(it); if (it) Sounds.play(Sounds.Name.Chat) })
                 ListToggle("การสั่นตอบสนอง", haptics, { AppPrefs.setHaptics(it) })
                 ListRow(divider = true) {
                     Column(Modifier.weight(1f)) {

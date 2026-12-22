@@ -65,6 +65,7 @@ import com.kintaewnee.customer.api.SpinMenu
 import com.kintaewnee.customer.api.SpinMenuResponse
 import com.kintaewnee.customer.store.AppPrefs
 import com.kintaewnee.customer.store.Safety
+import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
@@ -131,6 +132,7 @@ fun SpinScreen(pushed: Boolean = false) {
         if (list.isEmpty()) return
         shaking = true
         buzz()
+        Sounds.play(Sounds.Name.Shake)
         scope.launch {
             for (d in listOf(-12f, 12f, -9f, 9f, -5f, 5f, 0f)) wobble.animateTo(d, tween(70))
             delay(120)

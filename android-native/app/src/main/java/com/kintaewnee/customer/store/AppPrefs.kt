@@ -10,7 +10,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/** ตั้งค่าในเครื่อง (หน้า ตั้งค่าแอป): ธีม การสั่น · ร้านที่ "ไม่เอาวันนี้" ในจับฉลาก */
+/** ตั้งค่าในเครื่อง (หน้า ตั้งค่าแอป): ธีม การสั่น เสียง · ร้านที่ "ไม่เอาวันนี้" ในจับฉลาก */
 object AppPrefs {
     private lateinit var prefs: SharedPreferences
 
@@ -19,15 +19,19 @@ object AppPrefs {
     val theme: StateFlow<String> = _theme.asStateFlow()
     private val _haptics = MutableStateFlow(true)
     val haptics: StateFlow<Boolean> = _haptics.asStateFlow()
+    private val _sound = MutableStateFlow(true)
+    val sound: StateFlow<Boolean> = _sound.asStateFlow()
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("ktn.app", Context.MODE_PRIVATE)
         _theme.value = prefs.getString("theme", "system") ?: "system"
         _haptics.value = prefs.getBoolean("haptics", true)
+        _sound.value = prefs.getBoolean("sound", true)
     }
 
     fun setTheme(v: String) { _theme.value = v; prefs.edit().putString("theme", v).apply() }
     fun setHaptics(v: Boolean) { _haptics.value = v; prefs.edit().putBoolean("haptics", v).apply() }
+    fun setSound(v: Boolean) { _sound.value = v; prefs.edit().putBoolean("sound", v).apply() }
 
     /** วันนี้ตามเวลาไทย เช่น 2026-12-16 */
     private fun today(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("Asia/Bangkok") }.format(Date())

@@ -112,6 +112,7 @@ import com.kintaewnee.customer.api.ShopDetail
 import com.kintaewnee.customer.store.ImageEncoder
 import com.kintaewnee.customer.store.QrImage
 import com.kintaewnee.customer.store.Safety
+import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
@@ -211,6 +212,9 @@ fun ChatScreen(id: String) {
 
     suspend fun load() {
         val r = runCatching { Api.get<ChatResponse>("/orders/$id/messages") }.getOrNull() ?: return
+        // ร้านตอบระหว่างเปิดห้องอยู่ = เสียงแชท (ครั้งแรกที่โหลดและแชทที่ปิดเสียงไว้ ไม่ดัง)
+        val peer = r.messages.lastOrNull { !it.mine }
+        if (info != null && r.muted != true && peer != null && messages.none { it.id == peer.id }) Sounds.play(Sounds.Name.Chat)
         if (r.messages != messages) messages = r.messages
         extras = r.extras.orEmpty()
         val paid = extras.count { it.status == "paid" }

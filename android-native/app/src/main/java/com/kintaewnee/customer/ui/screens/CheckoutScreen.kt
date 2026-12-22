@@ -57,6 +57,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.store.Ads
+import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.api.Address
 import com.kintaewnee.customer.api.AddressesResponse
 import com.kintaewnee.customer.api.Api
@@ -219,8 +220,8 @@ fun CheckoutScreen(shopId: String) {
                 nav.navigate(Routes.order(r.id)) { popUpTo("checkout/{id}") { inclusive = true } }
             } catch (e: ApiError) {
                 // ยังไม่ได้ยอมรับข้อกำหนด/กรอกชื่อ → โหลดบัญชีใหม่ แล้วหน้านั้นจะขึ้นให้ทำ (ตะกร้ายังอยู่)
-                if (e.needs) session.reload() else error = e.message
-            } catch (e: Exception) { error = e.message } finally {
+                if (e.needs) session.reload() else { error = e.message; Sounds.play(Sounds.Name.Error) }
+            } catch (e: Exception) { error = e.message; if (e !is java.util.concurrent.CancellationException) Sounds.play(Sounds.Name.Error) } finally {
                 // สั่งสำเร็จแล้วต้องล้างตะกร้าเสมอ แม้กดกลับระหว่างขึ้นเครื่องหมายถูก (กันสั่งซ้ำ)
                 if (placed) cart.clear(shopId)
             }

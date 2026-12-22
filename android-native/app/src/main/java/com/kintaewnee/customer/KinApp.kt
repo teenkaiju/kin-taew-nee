@@ -46,5 +46,6 @@ class KinApp : Application() {
         Ads.init(this)
         Funnel.init(this)
         com.kintaewnee.customer.store.AppPrefs.init(this)
+        com.kintaewnee.customer.store.Sounds.init(this)
     }
 }

@@ -434,7 +434,9 @@ data class ChatRow(
 @Serializable data class ChatEvent(val at: Long, val text: String)
 
 /** GET /chats/unread: จำนวนแชทที่ยังไม่อ่าน (ตัวเลขบนแท็บแชท) */
-@Serializable data class ChatUnreadResponse(val chats: Int = 0)
+@Serializable data class ChatUnreadResponse(val chats: Int = 0, /** ข้อความล่าสุดที่ยังไม่อ่าน (ใช้รู้ว่ามีข้อความใหม่) */ val latest: Latest? = null) {
+    @Serializable data class Latest(val at: Long = 0)
+}
 @Serializable data class ChatsResponse(val chats: List<ChatRow> = emptyList())
 
 @Serializable data class BlocksResponse(
