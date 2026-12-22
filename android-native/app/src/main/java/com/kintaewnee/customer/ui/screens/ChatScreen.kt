@@ -364,7 +364,7 @@ fun ChatScreen(id: String) {
     Column(Modifier.fillMaxSize().background(c.bgSoft).imePadding()) {
         // หัว: ปุ่มกลับ ชื่อร้าน ออเดอร์ และเมนู ⋯
         Row(Modifier.fillMaxWidth().background(c.bgSoft).statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (nav.atRoot) Spacer(Modifier.width(48.dp)) else if (phone) BackRound(backAction() ?: {}, bg = Color.Transparent) else IconButton(onClick = backAction()) { Icon(Icons.Filled.Close, "ปิด", tint = c.ink) }
+            if (nav.atRoot) Spacer(Modifier.width(48.dp)) else if (phone) BackRound(backAction(), bg = Color.Transparent) else IconButton(onClick = backAction()) { Icon(Icons.Filled.Close, "ปิด", tint = c.ink) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(shopName.ifEmpty { "แชท" }, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!phone) info?.let { Text("ออเดอร์ #${it.code}", style = KType.caption, color = c.muted, maxLines = 1) }
