@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -170,10 +171,10 @@ private class LoadGate { var busy = false; var again = false }
 
 @Serializable private data class ExtraQr(val payload: String, val amount: Int, val promptpayName: String? = null)
 
-/** แชทกับร้านในออเดอร์ (เหมือน ChatView ใน iOS) */
-@OptIn(ExperimentalMaterial3Api::class)
+/** แชทกับร้านในออเดอร์ (เหมือน ChatView ใน iOS) · order = ฝังในหน้าออเดอร์จอกว้าง: หัวสั้น มีปุ่มโทร และรายการอาหารเหนือช่องพิมพ์ */
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun ChatScreen(id: String) {
+fun ChatScreen(id: String, order: OrderDetail? = null) {
     val c = K.colors
     val ctx = LocalContext.current
     val nav = LocalNav.current
@@ -361,11 +362,12 @@ fun ChatScreen(id: String) {
     // ออกจากแชทแล้วให้ตัวเลขยังไม่อ่านในแท็บอัปเดต
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { AppState.scope.launch { AppState.session.reload() } } }
 
-    Column(Modifier.fillMaxSize().background(c.bgSoft).imePadding()) {
+    Column(Modifier.fillMaxSize().background(if (order == null) c.bgSoft else c.surface).imePadding()) {
         // หัว: ปุ่มกลับ ชื่อร้าน ออเดอร์ และเมนู ⋯
-        Row(Modifier.fillMaxWidth().background(c.bgSoft).statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (nav.atRoot) Spacer(Modifier.width(48.dp)) else if (phone) BackRound(backAction(), bg = Color.Transparent) else IconButton(onClick = backAction()) { Icon(Icons.Filled.Close, "ปิด", tint = c.ink) }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth().background(if (order == null) c.bgSoft else c.surface).then(if (order == null) Modifier.statusBarsPadding() else Modifier).height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (order != null) Text("แชทกับร้าน", style = KType.headline.bold(), color = c.ink, modifier = Modifier.weight(1f).padding(start = 12.dp))
+            else if (nav.atRoot) Spacer(Modifier.width(48.dp)) else if (phone) BackRound(backAction(), bg = Color.Transparent) else IconButton(onClick = backAction()) { Icon(Icons.Filled.Close, "ปิด", tint = c.ink) }
+            if (order == null) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(shopName.ifEmpty { "แชท" }, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!phone) info?.let { Text("ออเดอร์ #${it.code}", style = KType.caption, color = c.muted, maxLines = 1) }
             }
@@ -384,10 +386,14 @@ fun ChatScreen(id: String) {
                     }
                 }
             }
+            order?.shop?.phone?.takeIf { it.isNotBlank() }?.let { p ->
+                Box(Modifier.padding(end = 8.dp)) { com.kintaewnee.customer.ui.components.RoundButton(Icons.Outlined.Phone, "โทรหาร้าน", 44.dp, c.fill) { dial(ctx, p) } }
+            }
         }
+        if (order != null) com.kintaewnee.customer.ui.components.Hair()
 
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            info?.let { o ->
+            info?.takeIf { order == null }?.let { o ->
                 if (phone) item(key = "header") {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Box(
@@ -478,6 +484,11 @@ fun ChatScreen(id: String) {
             note?.let { n -> item(key = "note") { Text(n, style = KType.footnote, color = c.muted) } }
         }
 
+        // หน้าออเดอร์จอกว้าง: รายการที่สั่งอยู่เหนือช่องพิมพ์ (ซ่อนตอนแป้นพิมพ์เปิด)
+        if (order != null && !androidx.compose.foundation.layout.WindowInsets.isImeVisible) {
+            com.kintaewnee.customer.ui.components.Hair()
+            Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) { OrderLines(order) }
+        }
         // แชทปิดแล้ว: บอกว่าลบเองเมื่อไร · รีวิวร้าน · ติดต่อทีมงาน
         if (!open && info != null) {
             val o = info!!

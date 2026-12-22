@@ -86,7 +86,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -108,8 +110,12 @@ import org.maplibre.android.snapshotter.MapSnapshotter
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Point
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.ln
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -161,6 +167,33 @@ fun PlaceMap(point: MapPoint, modifier: Modifier = Modifier, label: String = "�
                 Text("ใช้ 2 นิ้วเลื่อนแผนที่", style = KType.subheadline.semibold(), color = Color.White)
             }
         }
+    }
+}
+
+/** ร้านกับจุดส่งในแผนที่เดียว (หมุดปิ่นโต = ร้าน หมุดบ้าน = จุดส่ง) ซูมให้เห็นครบทั้งคู่ · ขนาดตาม modifier · bottom = กันที่ให้การ์ดลอย */
+@Composable
+fun TwoPinMap(shop: MapPoint?, home: MapPoint?, modifier: Modifier, bottom: Dp = 0.dp, radius: Dp = 16.dp) {
+    val center = home ?: shop ?: return
+    val ctx = LocalContext.current
+    val holder = remember { MapHolder(ctx, center, 16.0, true, {}, {}, {}) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val watch = LifecycleEventObserver { _, e -> holder.lifecycle(e) }
+        owner.lifecycle.addObserver(watch)
+        onDispose { owner.lifecycle.removeObserver(watch); holder.close() }
+    }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val gap = with(LocalDensity.current) { bottom.roundToPx() }
+    LaunchedEffect(shop, home, size, gap, holder.styled) { holder.fit(shop, home, size, gap) }
+    Box(modifier.clip(RoundedCornerShape(radius)).background(K.colors.fill).onSizeChanged { size = it }.semantics { contentDescription = if (home == null) "แผนที่ตำแหน่งร้าน" else if (shop == null) "แผนที่จุดส่ง" else "แผนที่ร้านและจุดส่ง" }) {
+        AndroidView({ holder.root }, Modifier.fillMaxSize())
+        if (shop != null) Pin(Modifier.align(Alignment.Center).graphicsLayer { val at = holder.pinAt; alpha = if (at == null) 0f else 1f; translationX = at?.x ?: 0f; translationY = at?.y ?: 0f })
+        if (home != null) Pin(Modifier.align(Alignment.Center).graphicsLayer { val at = holder.homeAt; alpha = if (at == null) 0f else 1f; translationX = at?.x ?: 0f; translationY = at?.y ?: 0f }, R.drawable.pin_home)
+        Text(
+            "© OpenMapTiles © OpenStreetMap", fontSize = 10.sp, lineHeight = 15.sp, color = Color(0xFF44403C),
+            modifier = Modifier.align(if (bottom > 0.dp) Alignment.TopStart else Alignment.BottomStart).padding(if (bottom > 0.dp) 10.dp else 0.dp).background(Color.White.copy(alpha = 0.82f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 1.dp),
+        )
+        if (holder.failed) Box(Modifier.fillMaxSize().background(K.colors.fill), contentAlignment = Alignment.Center) { Text("โหลดแผนที่ไม่ได้", style = KType.footnote, color = K.colors.muted) }
     }
 }
 
@@ -364,8 +397,8 @@ private fun MapButton(icon: ImageVector, label: String, tint: Color = K.colors.i
 
 /** หมุดปิ่นโตรูปเดียวกับเว็บ ปลายหมุดอยู่ตรงจุดกลาง */
 @Composable
-private fun Pin(modifier: Modifier = Modifier) {
-    Image(painterResource(R.drawable.pin_pinto), null, modifier.offset(y = (-27).dp).size(44.dp, 56.dp))
+private fun Pin(modifier: Modifier = Modifier, image: Int = R.drawable.pin_pinto) {
+    Image(painterResource(image), null, modifier.offset(y = (-27).dp).size(44.dp, 56.dp))
 }
 
 /** ถือ MapView ตัวจริง + วงจรชีวิต (MapView ต้องได้ onCreate … onDestroy ครบตามลำดับ) */
@@ -388,6 +421,10 @@ private class MapHolder(
     /** หมุดห่างจากกลางแผนที่กี่พิกเซล */
     var pinAt by mutableStateOf<Offset?>(null)
         private set
+    /** หมุดที่สอง (จุดส่ง) ใน TwoPinMap */
+    var homeAt by mutableStateOf<Offset?>(null)
+        private set
+    private var home: MapPoint? = null
     private var map: MapLibreMap? = null
     private var byHand = false
     private var at = Lifecycle.State.INITIALIZED
@@ -452,9 +489,32 @@ private class MapHolder(
 
     private fun movePin() {
         val m = map ?: return
-        val p = point ?: return
-        val at = m.projection.toScreenLocation(LatLng(p.lat, p.lng))
-        pinAt = Offset(at.x - view.width / 2f, at.y - view.height / 2f)
+        fun on(p: MapPoint) = m.projection.toScreenLocation(LatLng(p.lat, p.lng)).let { Offset(it.x - view.width / 2f, it.y - view.height / 2f) }
+        pinAt = point?.let { on(it) }
+        homeAt = home?.let { on(it) }
+    }
+
+    /** ให้เห็นทั้งร้านและจุดส่ง (เผื่อความสูงหมุดด้านบน) · bottom = พิกเซลที่การ์ดลอยบัง */
+    fun fit(shop: MapPoint?, home: MapPoint?, size: IntSize, bottom: Int) {
+        point = shop
+        this.home = home
+        val m = map ?: return
+        val a = shop ?: home ?: return
+        val b = home ?: a
+        val d = view.resources.displayMetrics.density
+        val w = size.width / d
+        val h = (size.height - bottom) / d
+        if (w < 60 || h < 60) return
+        m.setPadding(0, 0, 0, bottom)
+        val mid = LatLng((a.lat + b.lat) / 2, (a.lng + b.lng) / 2)
+        val k = cos(mid.latitude * PI / 180)
+        // ช่องที่วางหมุดได้จริง: เว้นข้างละ 34 และด้านบนเท่าความสูงหมุด
+        val perDp = max(abs(a.lng - b.lng) * 111320 * k / max(w - 68, 40f), abs(a.lat - b.lat) * 111320 / max(h - 88, 30f))
+        val zoom = (ln(156543.03 / 2 * k / max(perDp, 0.5)) / ln(2.0)).coerceIn(9.0, 16.0)
+        // เลื่อนลงครึ่งหมุด ให้หมุดบนไม่ชนขอบ
+        val down = 26 * (156543.03 / 2 * k / 2.0.pow(zoom)) / 111320
+        m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(mid.latitude + down, mid.longitude), zoom))
+        movePin()
     }
 
     /** จุดฟ้า + เลื่อนไปดูว่าเราอยู่ตรงไหน */
