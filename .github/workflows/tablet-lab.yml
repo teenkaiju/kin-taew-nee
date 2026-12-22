@@ -29,11 +29,13 @@ jobs:
           run() { # เครื่อง เทสต์ รอบ
             xcodebuild -project ios-shop/KinTaewNeeShop.xcodeproj -scheme KinTaewNeeShop -destination "id=$1" -derivedDataPath ios-shop/build CODE_SIGNING_ALLOWED=NO -only-testing:KinTaewNeeShopUITests/$2 test-without-building > "t$3.log" 2>&1
             echo "=== $3 exit $?"; grep -E "error:|Test Case.*(passed|failed)|FLOW screen|KTN-LOGIN" "t$3.log" | sort -u | cut -c1-1500; }
+          set +e
           P=$(pick iPhone); xcrun simctl boot $P; xcrun simctl bootstatus $P -b > /dev/null
-          for i in 1 2 3; do run $P FlowTests/test2Chat phone$i; xcrun simctl io $P screenshot shots/phone$i-p.png > /dev/null 2>&1; done
+          run $P FlowTests/testLabOpen phone; run $P FlowTests/test1ConfirmPaymentAndFinish phone1; run $P FlowTests/test2Chat phone2
           xcrun simctl shutdown all
           D=$(pick iPad); xcrun simctl boot $D; xcrun simctl bootstatus $D -b > /dev/null
-          for i in 1 2 3; do run $D TabletTests/testChatSplit pad$i; done
+          run $D TabletTests/testChatSplit pad1; run $D FlowTests/testLabOpen pad; run $D TabletTests/testChatSplit pad2
+          exit 0
       - if: ${{ !cancelled() }}
         run: |
           ls shots

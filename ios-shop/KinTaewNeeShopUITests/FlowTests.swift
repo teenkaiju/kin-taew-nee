@@ -74,4 +74,22 @@ final class FlowTests: XCTestCase {
         sleep(3)
         dump("หลังออกคิว")
     }
+
+    /// lab: เปิดหน้าแชทซ้ำ ๆ ดูว่ามีครั้งไหนเปิดไม่ขึ้น
+    func testLabOpen() {
+        for i in 1 ... 12 {
+            let room = i % 2 == 1
+            let t0 = Date()
+            open(room ? "?chat=ci-o2" : "chat")
+            let e = room ? app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "ขอน้ำจิ้มเพิ่ม")).firstMatch : app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "A102")).firstMatch
+            let ok = e.waitForExistence(timeout: 15)
+            print("FLOW screen LAB \(i) \(room ? "room" : "list") ok=\(ok) \(Int(Date().timeIntervalSince(t0)))s")
+            if !ok {
+                dump("LAB-MISS \(i)")
+                try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHOTS"]! + "/miss\(UIDevice.current.userInterfaceIdiom == .pad ? "pad" : "phone")\(i).png"))
+                sleep(10)
+                dump("LAB-MISS later \(i)")
+            }
+        }
+    }
 }
