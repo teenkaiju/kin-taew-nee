@@ -38,7 +38,7 @@ export function PhoneAccount({ user, me, summary, invite, counts, problemHref, c
           title={t("บัญชี")}
           right={
             <Link href="/account/settings" className="ph-round solid" aria-label={t("ตั้งค่า")}>
-              <PhIcon name="gear" />
+              <PhIcon name="filter" />
             </Link>
           }
         />
@@ -249,15 +249,8 @@ export function PhoneSettings({ user }: { user: NonNullable<Me["user"]> }) {
         <section>
           <h2 className="ph-sec">{t("บัญชี")}</h2>
           <div className="ph-group">
-            {!user.is_demo && (
-              <PhRow icon={<AcctIcon name="link" />} label={t("บัญชีที่เชื่อมไว้")} value={VIA[user.via ?? ""] ?? t("อีเมล")} href="/account/linked" />
-            )}
-            <PhRow
-              icon={<AcctIcon name="block" />}
-              label={t("ร้านที่บล็อก")}
-              value={blocked == null ? undefined : blocked || t("ไม่มี")}
-              href="/account/blocked"
-            />
+            {!user.is_demo && <PhRow icon={<AcctIcon name="link" />} label={t("บัญชีที่เชื่อมไว้")} value={VIA[user.via ?? ""] ?? t("อีเมล")} href="/account/linked" />}
+            <PhRow icon={<AcctIcon name="block" />} label={t("ร้านที่บล็อก")} value={blocked == null ? undefined : blocked || t("ไม่มี")} href="/account/blocked" />
             {refund && (
               <PhRow
                 icon="undo"

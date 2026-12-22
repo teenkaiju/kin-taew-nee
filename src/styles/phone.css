@@ -2,7 +2,8 @@
    ต่ำกว่า 700px เท่านั้น จอกว้างอยู่ใน wide.css · ตัวหน้าอยู่ใน features/customer/phone/
    พื้น #F6F6F6 การ์ดขาวมุม 18–24 · ส้มอิฐ = สิ่งที่ต้องกดหรือกำลังเกิดขึ้น */
 @media (max-width: 699.98px) {
-  .cust {
+  .cust,
+  .cust-login {
     --ink: #111;
     --muted: #6b6b6b;
     --ph-line: #ececee;
@@ -24,7 +25,7 @@
     padding: 4px 16px 24px;
     gap: 14px;
   }
-  .ph :is(h1, h2, h3, p, ol) {
+  .ph :where(h1, h2, h3, p, ol) {
     margin: 0;
     padding: 0;
   }
@@ -200,10 +201,17 @@
   a.ph-row:hover {
     color: var(--ink);
   }
+  .ph-row.field {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    font-size: 16px;
+    color: var(--ink);
+  }
   .ph-row > svg {
     flex: none;
   }
-  .ph-row > svg:last-child:not(:first-child) {
+  .ph-row:not(.field) > svg:last-child:not(:first-child) {
     color: var(--muted);
   }
   .ph-row small {
@@ -1010,7 +1018,7 @@
     align-items: center;
     gap: 12px;
   }
-  .ph .line {
+  .ph .txt > .line {
     width: 100%;
     display: flex;
     align-items: baseline;
@@ -1201,7 +1209,6 @@
   .ph-addr .map-pick {
     flex: 1;
     height: auto !important;
-    margin-bottom: -26px;
     border: 0;
     border-radius: 0;
   }
@@ -1220,8 +1227,15 @@
     background: #fff;
     box-shadow: 0 2px 10px rgb(17 17 17 / 0.12);
   }
+  .ph-addr .map-loc {
+    bottom: 40px;
+  }
+  .ph-addr .map-credit {
+    bottom: 26px;
+  }
   .ph-addr .panel {
     position: relative;
+    margin-top: -26px !important;
     z-index: 6;
     padding: 20px 16px max(20px, env(safe-area-inset-bottom));
     border-radius: 26px 26px 0 0;
@@ -1352,6 +1366,9 @@
     align-items: center;
     gap: 8px;
     transition: background-color 200ms ease-out;
+  }
+  .ph-heart.on {
+    color: var(--brand);
   }
   .ph-shopbar > span {
     flex: 1;
@@ -1820,6 +1837,36 @@
     font-weight: 600;
     color: #fdba74;
   }
+  .ph-spin-entry {
+    padding: 14px 16px;
+    border-radius: 18px;
+    background: #fff;
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .ph-spin-entry:hover {
+    color: var(--ink);
+  }
+  .ph-spin-entry .txt {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+  .ph-spin-entry strong {
+    font-size: 16px;
+    color: var(--ink);
+  }
+  .ph-spin-entry > svg:last-child {
+    flex: none;
+    color: var(--muted);
+  }
   .phone:has(.ph-status) .phone-body {
     padding-bottom: 92px;
   }
@@ -1936,8 +1983,12 @@
     background: #f6f6f6;
   }
 
+  .acb-card.acb-list {
+    padding: 0 14px;
+  }
+
   /* เข้าสู่ระบบและหน้าต้อนรับ */
-  .cust .phone.cust-login {
+  .phone.phone.cust-login {
     max-width: none;
     padding: 0;
     background: var(--brand);
@@ -1983,11 +2034,23 @@
     color: var(--ink);
     gap: 10px;
   }
+  .cust-login .login-actions .btn.text-brand {
+    border-color: transparent;
+    background: none;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--brand-dark);
+  }
   .cust-login .login-actions .btn.block {
     height: auto;
     min-height: 54px;
     border-radius: 27px;
     font-size: 17px;
+  }
+  .cust-login .lang-seg {
+    border-color: transparent;
+    border-radius: 12px;
+    color: var(--ink);
   }
   .cust-login .login-foot {
     margin: 0;

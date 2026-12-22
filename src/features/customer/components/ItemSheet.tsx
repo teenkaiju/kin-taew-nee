@@ -195,9 +195,7 @@ export function ItemSheet({
             disabled={disabled || !!missing}
             onClick={() => leave(() => onAdd(picked, quick ? words : note, qty))}
           >
-            <span>
-              {disabled ? (item.available ? t("ร้านปิดอยู่") : t("วันนี้หมดแล้ว")) : missing ? t("เลือก{0}ก่อน", { 0: missing.name }) : t("ใส่ตะกร้า")}
-            </span>
+            <span>{disabled ? (item.available ? t("ร้านปิดอยู่") : t("วันนี้หมดแล้ว")) : missing ? t("เลือก{0}ก่อน", { 0: missing.name }) : t("ใส่ตะกร้า")}</span>
             <SoftPrice value={unit * qty} />
           </button>
         </div>
