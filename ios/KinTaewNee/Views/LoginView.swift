@@ -3,7 +3,7 @@ import CryptoKit
 import Security
 import SwiftUI
 
-/// เข้าสู่ระบบ: Google (ต้องตั้ง Client ID ของ iOS ก่อน) · Apple (เมื่อเซิร์ฟเวอร์เปิด + มีความสามารถ Sign in with Apple ในโปรเจกต์) · LINE ยังไม่เปิด · บัญชีทดลอง
+/// เข้าสู่ระบบ: Google (ต้องตั้ง Client ID ของ iOS ก่อน) · อีเมล + รหัสผ่าน (EmailAuthView) · Apple (เมื่อเซิร์ฟเวอร์เปิด + มีความสามารถ Sign in with Apple ในโปรเจกต์) · LINE ยังไม่เปิด · บัญชีทดลอง
 struct LoginView: View {
     @EnvironmentObject private var session: Session
     @Environment(\.dismiss) private var dismiss
@@ -64,6 +64,18 @@ struct LoginView: View {
                     .disabled(true)
 
                     Text(appleOn ? "LINE ยังไม่เปิดใช้" : "Apple และ LINE ยังไม่เปิดใช้").font(.kFootnote).foregroundStyle(Theme.muted)
+
+                    if session.config?.app?.email == true {
+                        NavigationLink {
+                            EmailAuthView()
+                        } label: {
+                            HStack { Image(systemName: "envelope.fill"); Text("ใช้อีเมลและรหัสผ่าน") }
+                                .frame(maxWidth: .infinity, minHeight: 52)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(Theme.brand)
+                        .disabled(session.busy)
+                    }
 
                     ErrorBanner(message: session.loginError)
 

@@ -178,6 +178,9 @@ app.get("/me", async (c) => {
 const authLimit = rateLimit("auth", 30, 600);
 app.use("/auth/*", (c, next) => (c.req.path === "/api/auth/app/refresh" ? next() : authLimit(c, next)));
 app.use("/auth/app/refresh", rateLimit("refresh", 300, 600));
+// ส่งอีเมลรหัสยืนยัน (สมัคร/ลืมรหัสผ่าน): ต่อเครื่อง 10 ครั้งต่อชั่วโมง (ต่ออีเมลจำกัดอีกชั้นใน services/email-auth.ts)
+app.use("/auth/email/signup", rateLimit("mailsend", 10, 3600));
+app.use("/auth/email/reset", rateLimit("mailsend", 10, 3600));
 app.use("/ads/click", rateLimit("adclick", 60, 3600));
 app.use("/ads/banner-events", rateLimit("adbanner", 120, 3600));
 
