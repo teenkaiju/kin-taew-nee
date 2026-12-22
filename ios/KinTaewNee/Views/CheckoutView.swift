@@ -54,6 +54,8 @@ struct CheckoutView: View {
         "\(method)|\(payMethod)|\(code ?? "")|\(pin.map { "\($0.lat),\($0.lng)" } ?? "")|\(lines.map { "\($0.key)x\($0.qty)" }.joined(separator: ";"))"
     }
 
+    @State private var searches = 0
+
     var body: some View {
         Form {
             if lines.isEmpty {
@@ -68,6 +70,7 @@ struct CheckoutView: View {
             }
             if let error { Section { ErrorBanner(message: error) } }
         }
+        .showsPicker(on: searches)
         .navigationTitle(data?.shop.name ?? "ตะกร้า")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
@@ -174,7 +177,8 @@ struct CheckoutView: View {
                         .id(a.id)
                         .listRowSeparator(.hidden)
                 } else {
-                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, onLocate: usePhone) { picked = $0 }
+                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, onLocate: usePhone, onSearch: { searches += 1 }) { picked = $0 }
+                        .id(PinPicker.row)
                         .listRowSeparator(.hidden)
                     pinStatus(set: pin != nil)
                     if let e = loc.error { Text(e).font(.kFootnote).foregroundStyle(Theme.bad) }

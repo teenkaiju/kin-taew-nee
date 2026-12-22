@@ -433,6 +433,7 @@ private struct AddressForm: View {
     @State private var pin: (lat: Double, lng: Double)?
     @State private var busy = false
     @State private var error: String?
+    @State private var searches = 0
 
     var body: some View {
         NavigationStack {
@@ -443,7 +444,8 @@ private struct AddressForm: View {
                     Toggle("ใช้เป็นที่ส่งประจำ", isOn: $isDefault).tint(Theme.brand)
                 }
                 Section {
-                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, onLocate: { loc.request() }) { pin = ($0.lat, $0.lng) }
+                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, onLocate: { loc.request() }, onSearch: { searches += 1 }) { pin = ($0.lat, $0.lng) }
+                        .id(PinPicker.row)
                         .listRowSeparator(.hidden)
                     pinStatus(set: pin != nil)
                     if let e = loc.error { Text(e).font(.kFootnote).foregroundStyle(Theme.bad) }
@@ -452,6 +454,7 @@ private struct AddressForm: View {
                 }
                 if let error { ErrorBanner(message: error) }
             }
+            .showsPicker(on: searches)
             .navigationTitle(address == nil ? "เพิ่มที่อยู่" : "แก้ที่อยู่")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

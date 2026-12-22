@@ -76,10 +76,13 @@ struct PlaceMap: View {
 // MARK: - ปักหมุด
 
 struct PinPicker: View {
+    static let row = "pin-picker"
     let point: MapPoint?
     var height: CGFloat = 320
     /// กดปุ่มตำแหน่งของฉัน (หน้าที่ใช้เป็นคนขอตำแหน่งและย้ายหมุด)
     let onLocate: () -> Void
+    /// แตะช่องค้นหา (หน้าที่ใช้เลื่อนแผนที่ขึ้นบนสุดด้วย showsPicker ผลค้นหาจะได้ไม่อยู่ใต้แป้นพิมพ์)
+    var onSearch: () -> Void = {}
     let onPick: (MapPoint) -> Void
     @StateObject private var control = MapControl()
     @State private var located = false
@@ -98,7 +101,7 @@ struct PinPicker: View {
                 }
             }
             .overlay(alignment: .top) {
-                PlaceSearch { located = false; onPick($0) }.id(search).padding(8)
+                PlaceSearch(onFocus: onSearch) { located = false; onPick($0) }.id(search).padding(8)
             }
             // ลากแผนที่เอง: ล้างคำค้นหา (ไม่ใช่ที่ที่ค้นแล้ว)
             .onChange(of: control.lifted) { _, up in if up { located = false; search += 1 } }
@@ -125,8 +128,19 @@ private struct FoundPlace: Decodable, Hashable {
 }
 private struct FoundPlaces: Decodable { let places: [FoundPlace] }
 
-/// พิมพ์ชื่อ → เลือก → แผนที่ไปที่นั่น แล้วเลื่อนหมุดต่อเองได้ (ค้นผ่านเซิร์ฟเวอร์เรา ส่งไปแค่คำที่พิมพ์)
+extension View {
+    /// ติดที่ Form ที่มี PinPicker (แถวต้องมี .id(PinPicker.row)) · searches เปลี่ยน = เลื่อนแผนที่ขึ้นบนสุดเมื่อแป้นพิมพ์ขึ้นแล้ว
+    func showsPicker(on searches: Int) -> some View {
+        ScrollViewReader { proxy in
+            onChange(of: searches) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { withAnimation { proxy.scrollTo(PinPicker.row, anchor: .top) } }
+            }
+        }
+    }
+}
+
 private struct PlaceSearch: View {
+    let onFocus: () -> Void
     let onPick: (MapPoint) -> Void
     @State private var text = ""
     @State private var picked = ""
@@ -177,6 +191,7 @@ private struct PlaceSearch: View {
         }
         .font(.kBody)
         .task(id: query) { await search() }
+        .onChange(of: focused) { _, on in if on { onFocus() } }
     }
 
     private func note(_ s: String) -> some View { Text(s).font(.kFootnote).foregroundStyle(Theme.muted).padding(.horizontal, 14).padding(.vertical, 12) }
