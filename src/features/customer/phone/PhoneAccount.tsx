@@ -214,9 +214,7 @@ export function PhoneSettings({ user }: { user: NonNullable<Me["user"]> }) {
                 icon={<AcctIcon name="bell" />}
                 label={t("เปิดแจ้งเตือนในเครื่องนี้")}
                 sub={t("ถ้าปิดในเครื่องนี้ จะไม่มีแจ้งเตือนเด้งเลย")}
-                onClick={() =>
-                  enablePush().then(setPush, async () => setPush(await pushState()))
-                }
+                onClick={() => enablePush().then(setPush, async () => setPush(await pushState()))}
               >
                 <b className="go">{t("เปิด")}</b>
               </PhRow>
@@ -251,8 +249,15 @@ export function PhoneSettings({ user }: { user: NonNullable<Me["user"]> }) {
         <section>
           <h2 className="ph-sec">{t("บัญชี")}</h2>
           <div className="ph-group">
-            {!user.is_demo && <PhRow icon={<AcctIcon name="link" />} label={t("บัญชีที่เชื่อมไว้")} value={VIA[user.via ?? ""] ?? t("อีเมล")} href="/account/linked" />}
-            <PhRow icon={<AcctIcon name="block" />} label={t("ร้านที่บล็อก")} value={blocked == null ? undefined : blocked || t("ไม่มี")} href="/account/blocked" />
+            {!user.is_demo && (
+              <PhRow icon={<AcctIcon name="link" />} label={t("บัญชีที่เชื่อมไว้")} value={VIA[user.via ?? ""] ?? t("อีเมล")} href="/account/linked" />
+            )}
+            <PhRow
+              icon={<AcctIcon name="block" />}
+              label={t("ร้านที่บล็อก")}
+              value={blocked == null ? undefined : blocked || t("ไม่มี")}
+              href="/account/blocked"
+            />
             {refund && (
               <PhRow
                 icon="undo"
@@ -313,4 +318,3 @@ export function PhoneSettings({ user }: { user: NonNullable<Me["user"]> }) {
     </div>
   );
 }
-

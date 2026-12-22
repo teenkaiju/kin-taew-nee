@@ -397,7 +397,11 @@ function heroLines({ order, queue: q }: OrderData): string[] {
   if (order.pickup_at) out.push(t("นัดรับ {0}", { 0: slotText(order.pickup_at) }));
   else if ((order.status === "preparing" || order.status === "delivering") && q?.wait_min) {
     const at = timeTH(Math.floor(Date.now() / 1000) + q.wait_min * 60);
-    out.push(order.method === "delivery" ? t("อีกราว {0} นาที ถึงราว {1} น.", { 0: q.wait_min, 1: at }) : t("อีกราว {0} นาที พร้อมราว {1} น.", { 0: q.wait_min, 1: at }));
+    out.push(
+      order.method === "delivery"
+        ? t("อีกราว {0} นาที ถึงราว {1} น.", { 0: q.wait_min, 1: at })
+        : t("อีกราว {0} นาที พร้อมราว {1} น.", { 0: q.wait_min, 1: at })
+    );
   }
   if (order.status === "completed") out.push(t("ขอบคุณที่สั่งกับเรา"));
   if (q && !TERMINAL.includes(order.status)) {
@@ -581,12 +585,24 @@ export function ReviewSheet({ orderId, shopName, onClose }: { orderId: string; s
           <StarPicker value={rating} onChange={setRating} />
           <div className="ph-chips center" role="group" aria-label={t("คำชม")}>
             {PRAISE.map((p) => (
-              <button key={p} type="button" aria-pressed={tags.includes(p)} onClick={() => setTags((x) => (x.includes(p) ? x.filter((y) => y !== p) : [...x, p]))}>
+              <button
+                key={p}
+                type="button"
+                aria-pressed={tags.includes(p)}
+                onClick={() => setTags((x) => (x.includes(p) ? x.filter((y) => y !== p) : [...x, p]))}
+              >
                 {t(p)}
               </button>
             ))}
           </div>
-          <textarea rows={3} maxLength={260} aria-label={t("เล่าให้ร้านฟัง")} placeholder={t("เล่าเพิ่มได้ ไม่บังคับ")} value={body} onChange={(e) => setBody(e.target.value)} />
+          <textarea
+            rows={3}
+            maxLength={260}
+            aria-label={t("เล่าให้ร้านฟัง")}
+            placeholder={t("เล่าเพิ่มได้ ไม่บังคับ")}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+          />
           <span className="ph-small">{t("รีวิวได้ภายใน 7 วัน · ทุกคนเห็นชื่อแบบย่อ · ร้านตอบกลับได้")}</span>
           <ErrorBox message={error} />
           <button type="button" className="ph-btn primary" disabled={!rating} aria-busy={press.state !== "idle"} onClick={() => send(close)}>

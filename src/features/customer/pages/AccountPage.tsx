@@ -270,7 +270,12 @@ export default function AccountPage() {
           <div className="acct-card">
             <AcctRow icon="heart" label={t("ร้านและเมนูโปรด")} value={counts.favorites != null ? String(counts.favorites) : null} href="/account/favorites" />
             <AcctRow icon="pin" label={t("ที่อยู่ที่บันทึกไว้")} value={counts.addresses != null ? String(counts.addresses) : null} href="/account/addresses" />
-            <AcctRow icon="ticket" label={t("โค้ดส่วนลดของฉัน")} value={counts.codes != null ? t("{0} ใช้ได้", { 0: counts.codes }) : null} href="/account/codes" />
+            <AcctRow
+              icon="ticket"
+              label={t("โค้ดส่วนลดของฉัน")}
+              value={counts.codes != null ? t("{0} ใช้ได้", { 0: counts.codes }) : null}
+              href="/account/codes"
+            />
             <AcctRow
               icon="star"
               label={t("รีวิวของฉัน")}
@@ -389,7 +394,9 @@ export default function AccountPage() {
           <div className="sheet bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="logout-q">
             <span className="sheet-handle" aria-hidden="true" />
             <h2 id="logout-q">{t("ออกจากระบบเครื่องนี้?")}</h2>
-            <span style={{ fontSize: 14, color: "var(--ink-2)", lineHeight: 1.6 }}>{t("ออเดอร์ ประวัติ และร้านโปรดยังอยู่ในบัญชี เข้าใหม่เมื่อไหร่ก็เห็นเหมือนเดิม")}</span>
+            <span style={{ fontSize: 14, color: "var(--ink-2)", lineHeight: 1.6 }}>
+              {t("ออเดอร์ ประวัติ และร้านโปรดยังอยู่ในบัญชี เข้าใหม่เมื่อไหร่ก็เห็นเหมือนเดิม")}
+            </span>
             {confirm.active && (
               <div className="kit-note warn" role="status">
                 <Icon name="warn" />

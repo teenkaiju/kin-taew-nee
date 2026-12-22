@@ -18,7 +18,10 @@ function sub(o: OrderRow, d: OrderBrief | undefined): string {
   if (o.status === "ready" && o.pickup_code) return t("รหัส {0} ที่{1}", { 0: o.pickup_code, 1: o.shop_name });
   const wait = d?.queue?.wait_min ?? 0;
   const no = d?.queue?.no ?? o.queue_no;
-  return [no != null && t("คิว {0}", { 0: queueLabel(no) }), (o.status === "preparing" || o.status === "slip_review") && wait > 0 && t("อีกราว {0} นาที", { 0: wait })]
+  return [
+    no != null && t("คิว {0}", { 0: queueLabel(no) }),
+    (o.status === "preparing" || o.status === "slip_review") && wait > 0 && t("อีกราว {0} นาที", { 0: wait }),
+  ]
     .filter(Boolean)
     .join(" ");
 }

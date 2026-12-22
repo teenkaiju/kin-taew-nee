@@ -235,193 +235,198 @@ export default function HomePage() {
 
   if (welcome && me && !me.user) return <WelcomePage onDone={() => setWelcome(false)} />;
   const body = (
-      <div className="phone-body">
-        <div className="home-hero">
-          <div className="home-head">
-            <button
-              type="button"
-              className="home-place"
-              onClick={() =>
-                askLoc().then(
-                  () => setLocError(null),
-                  (e) => setLocError(e.message)
-                )
-              }
-              aria-label={loc ? t("สั่งจากตำแหน่งปัจจุบัน แตะเพื่ออัปเดต") : t("สั่งจากร้านหลัง มจพ. แตะเพื่อใช้ตำแหน่งปัจจุบัน")}
-            >
-              <span className="home-place-label">{t("สั่งจาก")}</span>
-              <span className="home-place-name">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" />
-                </svg>
-                <span>{loc ? t("ตำแหน่งปัจจุบัน") : t("ร้านหลัง มจพ.")}</span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
-                  <path d="M6 9l6 6 6-6" />
-                </svg>
+    <div className="phone-body">
+      <div className="home-hero">
+        <div className="home-head">
+          <button
+            type="button"
+            className="home-place"
+            onClick={() =>
+              askLoc().then(
+                () => setLocError(null),
+                (e) => setLocError(e.message)
+              )
+            }
+            aria-label={loc ? t("สั่งจากตำแหน่งปัจจุบัน แตะเพื่ออัปเดต") : t("สั่งจากร้านหลัง มจพ. แตะเพื่อใช้ตำแหน่งปัจจุบัน")}
+          >
+            <span className="home-place-label">{t("สั่งจาก")}</span>
+            <span className="home-place-name">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" />
+              </svg>
+              <span>{loc ? t("ตำแหน่งปัจจุบัน") : t("ร้านหลัง มจพ.")}</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </span>
+          </button>
+          {me?.user && (
+            <Link href="/notifications" className="icon-circle" aria-label={me.unread ? t("การแจ้งเตือน ยังไม่อ่าน {0}", { 0: me.unread }) : t("การแจ้งเตือน")}>
+              <span ref={bellRef} style={{ display: "inline-flex", transformOrigin: "50% 10%" }}>
+                <BellIcon />
               </span>
-            </button>
-            {me?.user && (
-              <Link href="/notifications" className="icon-circle" aria-label={me.unread ? t("การแจ้งเตือน ยังไม่อ่าน {0}", { 0: me.unread }) : t("การแจ้งเตือน")}>
-                <span ref={bellRef} style={{ display: "inline-flex", transformOrigin: "50% 10%" }}>
-                  <BellIcon />
-                </span>
-                {!!me.unread && <span key={me.unread} className="dot an-pop" aria-hidden="true" />}
-              </Link>
-            )}
-            {!me?.user && (
-              <Link href="/login" className="home-login">
-                {t("เข้าสู่ระบบ")}
-              </Link>
-            )}
-          </div>
-          <div className="home-greet">
-            <h1>{t("วันนี้กินอะไรดี?")}</h1>
-            {shops && <span className="home-sub">{openCount ? t("เปิดอยู่ {n} ร้าน", { n: openCount }) : t("ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้")}</span>}
-          </div>
-          <div className="home-search-row">
-            {wide ? (
+              {!!me.unread && <span key={me.unread} className="dot an-pop" aria-hidden="true" />}
+            </Link>
+          )}
+          {!me?.user && (
+            <Link href="/login" className="home-login">
+              {t("เข้าสู่ระบบ")}
+            </Link>
+          )}
+        </div>
+        <div className="home-greet">
+          <h1>{t("วันนี้กินอะไรดี?")}</h1>
+          {shops && <span className="home-sub">{openCount ? t("เปิดอยู่ {n} ร้าน", { n: openCount }) : t("ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้")}</span>}
+        </div>
+        <div className="home-search-row">
+          {wide ? (
             <label className="search">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" />
                 <path d="M20 20l-4-4" />
               </svg>
-              <input placeholder={t("ค้นหาร้านหรือเมนู เช่น ข้าวมันไก่")} aria-label={t("ค้นหาร้านหรือเมนู")} value={q} onChange={(e) => setQ(e.target.value)} />
+              <input
+                placeholder={t("ค้นหาร้านหรือเมนู เช่น ข้าวมันไก่")}
+                aria-label={t("ค้นหาร้านหรือเมนู")}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
             </label>
-            ) : (
-              <Link href="/search" className="search">
-                <PhIcon name="search" size={20} />
-                <span>{t("ค้นหาร้านหรือเมนู")}</span>
-              </Link>
-            )}
-            <button
-              type="button"
-              className="home-filter"
-              aria-expanded={showFilters}
-              aria-label={sorting ? t("ตัวกรองและการเรียง (เลือกไว้แล้ว)") : t("ตัวกรองและการเรียง")}
-              onClick={() => setShowFilters(!showFilters)}
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                <path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4" />
-              </svg>
-              {sorting && <span className="dot" aria-hidden="true" />}
-            </button>
-          </div>
+          ) : (
+            <Link href="/search" className="search">
+              <PhIcon name="search" size={20} />
+              <span>{t("ค้นหาร้านหรือเมนู")}</span>
+            </Link>
+          )}
+          <button
+            type="button"
+            className="home-filter"
+            aria-expanded={showFilters}
+            aria-label={sorting ? t("ตัวกรองและการเรียง (เลือกไว้แล้ว)") : t("ตัวกรองและการเรียง")}
+            onClick={() => setShowFilters(!showFilters)}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4" />
+            </svg>
+            {sorting && <span className="dot" aria-hidden="true" />}
+          </button>
         </div>
-        {demo && (
-          <div className="notice demo-notice">
-            {t("คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง")} <Link href="/account">{t("ออกจากโหมดทดลอง")}</Link>
-          </div>
-        )}
-        <div className="home-filters">
-          <div className="chips" role="group" aria-label={t("กรองวิธีรับอาหาร")}>
-            {FILTERS.map(([k, label]) => (
-              <button key={k} className={`chip${filter === k ? " on" : ""}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>
-                {t(label)}
-              </button>
-            ))}
-          </div>
-          <Fold open={showFilters}>
-            <div className="chips" role="group" aria-label={t("กรองและเรียงร้าน")}>
-              <button className={`chip${openOnly ? " on" : ""}`} aria-pressed={openOnly} onClick={() => setOpenOnly(!openOnly)}>
-                {t("เปิดอยู่ตอนนี้")}
-              </button>
-              <button
-                className={`chip${sortBy === "wait" ? " on" : ""}`}
-                aria-pressed={sortBy === "wait"}
-                onClick={() => setSortBy(sortBy === "wait" ? "auto" : "wait")}
-              >
-                {t("รอน้อยสุด")}
-              </button>
-              <button
-                className={`chip${sortBy === "near" ? " on" : ""}`}
-                aria-pressed={sortBy === "near"}
-                onClick={() => {
-                  if (sortBy === "near") return setSortBy("auto");
-                  setSortBy("near");
-                  if (!loc) askLoc().catch((e) => setLocError(e.message));
-                }}
-              >
-                {t("ใกล้สุด")}
-              </button>
-              <button
-                className={`chip${favOnly ? " on" : ""}`}
-                aria-pressed={favOnly}
-                onClick={() => (me?.user ? setFavOnly(!favOnly) : navigate(`/login?next=${encodeURIComponent("/")}`))}
-              >
-                {t("ร้านโปรด")}
-              </button>
-            </div>
-          </Fold>
+      </div>
+      {demo && (
+        <div className="notice demo-notice">
+          {t("คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง")} <Link href="/account">{t("ออกจากโหมดทดลอง")}</Link>
         </div>
-        {locError && <span className="small muted">{locError}</span>}
-        <h2 className="home-h">{t("หมวดหมู่")}</h2>
-        <div className="cat-row cat-icons" role="group" aria-label={t("หมวดอาหาร")}>
-          {HOME_CUISINES.map((c) => (
-            <button key={c} aria-pressed={cuisine === c} onClick={() => setCuisine(cuisine === c ? null : c)}>
-              <span className="cat-ic" aria-hidden="true">
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                  <path d={CUISINE_ICONS[c] ?? CUISINE_ICONS["ตามสั่ง"]} />
-                </svg>
-              </span>
-              <span className="cat-label">{t(c)}</span>
+      )}
+      <div className="home-filters">
+        <div className="chips" role="group" aria-label={t("กรองวิธีรับอาหาร")}>
+          {FILTERS.map(([k, label]) => (
+            <button key={k} className={`chip${filter === k ? " on" : ""}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>
+              {t(label)}
             </button>
           ))}
         </div>
-        {!q && !cuisine && (openBanners.length > 0 || wide) && (
-          <div className={`home-top${openBanners.length ? "" : " solo"}`}>
-            {openBanners.length > 0 && <BannerStrip banners={openBanners} fresh={bannersFresh} />}
-            {wide && <SpinEntry />}
-          </div>
-        )}
-        {me?.user && !q && !cuisine && <OrderAgain userId={me.user.id} />}
-        {!wide && !q && !cuisine && <SpinEntry />}
-        {popular.length > 1 && !q && !cuisine && (
-          <section className="stack" style={{ gap: 8 }}>
-            <h2 className="home-h">{t("ยอดนิยมใกล้คุณ")}</h2>
-            <div className="popular-row">
-              {popular.map((s) => (
-                <Link key={s.id} href={`/s/${s.id}`} className="popular-card">
-                  <span className="popular-img" aria-hidden="true">
-                    {s.image_url ? <Photo src={thumbUrl(s.image_url)!} /> : s.name.slice(0, 1)}
-                  </span>
-                  <strong>{s.name}</strong>
-                  <span className="small muted">
-                    {[s.rating != null && `★ ${s.rating.toFixed(1)}`, distanceTo(loc, s)?.text ?? (s.cuisine && t(s.cuisine))].filter(Boolean).join(" · ")}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </section>
-        )}
-        {q.trim() && <MenuResults q={q.trim()} />}
-        <div className="section-head">
-          <h2>{t("ร้านทั้งหมด")}</h2>
-          {loc ? (
-            <span className="small muted">{t("เรียงตามระยะ")}</span>
-          ) : (
-            <button
-              className="btn sm"
-              style={{ border: 0, color: "var(--brand-dark)", padding: 0, height: 32 }}
-              onClick={() => askLoc().catch((e) => setLocError(e.message))}
-            >
-              {t("แสดงระยะทาง")}
+        <Fold open={showFilters}>
+          <div className="chips" role="group" aria-label={t("กรองและเรียงร้าน")}>
+            <button className={`chip${openOnly ? " on" : ""}`} aria-pressed={openOnly} onClick={() => setOpenOnly(!openOnly)}>
+              {t("เปิดอยู่ตอนนี้")}
             </button>
-          )}
-        </div>
-        <ErrorBox message={error} />
-        {!shops && !error && <SkeletonList label={t("กำลังโหลดร้าน")} />}
-        {shops && shown.length === 0 && (
-          <EmptyState
-            icon={STORE_ICON}
-            title={favOnly && !favs.ids.size ? t("ยังไม่มีร้านโปรด") : t("ยังไม่มีร้านที่ตรงกับที่ค้นหา")}
-            sub={favOnly && !favs.ids.size ? t("กดรูปหัวใจที่ร้านเพื่อเก็บไว้") : undefined}
-          />
-        )}
-        <div className="stack shop-grid">
-          {adShops.map((s, i) => card(s, i, true))}
-          {shown.map((s, i) => card(s, i + adShops.length))}
-        </div>
+            <button
+              className={`chip${sortBy === "wait" ? " on" : ""}`}
+              aria-pressed={sortBy === "wait"}
+              onClick={() => setSortBy(sortBy === "wait" ? "auto" : "wait")}
+            >
+              {t("รอน้อยสุด")}
+            </button>
+            <button
+              className={`chip${sortBy === "near" ? " on" : ""}`}
+              aria-pressed={sortBy === "near"}
+              onClick={() => {
+                if (sortBy === "near") return setSortBy("auto");
+                setSortBy("near");
+                if (!loc) askLoc().catch((e) => setLocError(e.message));
+              }}
+            >
+              {t("ใกล้สุด")}
+            </button>
+            <button
+              className={`chip${favOnly ? " on" : ""}`}
+              aria-pressed={favOnly}
+              onClick={() => (me?.user ? setFavOnly(!favOnly) : navigate(`/login?next=${encodeURIComponent("/")}`))}
+            >
+              {t("ร้านโปรด")}
+            </button>
+          </div>
+        </Fold>
       </div>
+      {locError && <span className="small muted">{locError}</span>}
+      <h2 className="home-h">{t("หมวดหมู่")}</h2>
+      <div className="cat-row cat-icons" role="group" aria-label={t("หมวดอาหาร")}>
+        {HOME_CUISINES.map((c) => (
+          <button key={c} aria-pressed={cuisine === c} onClick={() => setCuisine(cuisine === c ? null : c)}>
+            <span className="cat-ic" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d={CUISINE_ICONS[c] ?? CUISINE_ICONS["ตามสั่ง"]} />
+              </svg>
+            </span>
+            <span className="cat-label">{t(c)}</span>
+          </button>
+        ))}
+      </div>
+      {!q && !cuisine && (openBanners.length > 0 || wide) && (
+        <div className={`home-top${openBanners.length ? "" : " solo"}`}>
+          {openBanners.length > 0 && <BannerStrip banners={openBanners} fresh={bannersFresh} />}
+          {wide && <SpinEntry />}
+        </div>
+      )}
+      {me?.user && !q && !cuisine && <OrderAgain userId={me.user.id} />}
+      {!wide && !q && !cuisine && <SpinEntry />}
+      {popular.length > 1 && !q && !cuisine && (
+        <section className="stack" style={{ gap: 8 }}>
+          <h2 className="home-h">{t("ยอดนิยมใกล้คุณ")}</h2>
+          <div className="popular-row">
+            {popular.map((s) => (
+              <Link key={s.id} href={`/s/${s.id}`} className="popular-card">
+                <span className="popular-img" aria-hidden="true">
+                  {s.image_url ? <Photo src={thumbUrl(s.image_url)!} /> : s.name.slice(0, 1)}
+                </span>
+                <strong>{s.name}</strong>
+                <span className="small muted">
+                  {[s.rating != null && `★ ${s.rating.toFixed(1)}`, distanceTo(loc, s)?.text ?? (s.cuisine && t(s.cuisine))].filter(Boolean).join(" · ")}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+      {q.trim() && <MenuResults q={q.trim()} />}
+      <div className="section-head">
+        <h2>{t("ร้านทั้งหมด")}</h2>
+        {loc ? (
+          <span className="small muted">{t("เรียงตามระยะ")}</span>
+        ) : (
+          <button
+            className="btn sm"
+            style={{ border: 0, color: "var(--brand-dark)", padding: 0, height: 32 }}
+            onClick={() => askLoc().catch((e) => setLocError(e.message))}
+          >
+            {t("แสดงระยะทาง")}
+          </button>
+        )}
+      </div>
+      <ErrorBox message={error} />
+      {!shops && !error && <SkeletonList label={t("กำลังโหลดร้าน")} />}
+      {shops && shown.length === 0 && (
+        <EmptyState
+          icon={STORE_ICON}
+          title={favOnly && !favs.ids.size ? t("ยังไม่มีร้านโปรด") : t("ยังไม่มีร้านที่ตรงกับที่ค้นหา")}
+          sub={favOnly && !favs.ids.size ? t("กดรูปหัวใจที่ร้านเพื่อเก็บไว้") : undefined}
+        />
+      )}
+      <div className="stack shop-grid">
+        {adShops.map((s, i) => card(s, i, true))}
+        {shown.map((s, i) => card(s, i + adShops.length))}
+      </div>
+    </div>
   );
   return (
     <div className="phone home-page">

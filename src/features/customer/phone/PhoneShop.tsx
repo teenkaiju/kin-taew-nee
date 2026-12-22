@@ -115,7 +115,12 @@ export function PhoneShopHead({ shop, distance, children }: { shop: Shop; distan
       </div>
       {(words || shop.payshop || shop.pickup_slots || !!shop.busy?.extra_min) && (
         <p className="ph-small">
-          {[words, shop.payshop && t("จ่ายผ่านเป๋าตังได้"), shop.pickup_slots && t("นัดเวลารับได้"), shop.is_open && !!shop.busy?.extra_min && t("ร้านยุ่งอยู่ เวลารอรวมเวลาที่ร้านบวกไว้แล้ว")]
+          {[
+            words,
+            shop.payshop && t("จ่ายผ่านเป๋าตังได้"),
+            shop.pickup_slots && t("นัดเวลารับได้"),
+            shop.is_open && !!shop.busy?.extra_min && t("ร้านยุ่งอยู่ เวลารอรวมเวลาที่ร้านบวกไว้แล้ว"),
+          ]
             .filter(Boolean)
             .join(" · ")}
         </p>
@@ -196,7 +201,17 @@ export function PhoneMenuRow({
   );
 }
 
-export function PhoneCartBar({ shopId, count, total, countRef }: { shopId: string; count: number; total: number; countRef: RefObject<HTMLSpanElement | null> }) {
+export function PhoneCartBar({
+  shopId,
+  count,
+  total,
+  countRef,
+}: {
+  shopId: string;
+  count: number;
+  total: number;
+  countRef: RefObject<HTMLSpanElement | null>;
+}) {
   return (
     <div className="cart-bar ph-cartbar">
       <Link href={`/s/${shopId}/checkout`}>

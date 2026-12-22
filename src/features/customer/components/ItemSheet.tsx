@@ -86,7 +86,12 @@ export function ItemSheet({
   return (
     <>
       <div className={`sheet-backdrop${leaving ? " leaving" : ""}`} onClick={close} aria-hidden="true" />
-      <div className={`sheet item-sheet${item.image_url ? "" : " plain"}${leaving ? " leaving" : ""}`} role="dialog" aria-modal="true" aria-label={t("ปรับแต่ง {0}", { 0: item.name })}>
+      <div
+        className={`sheet item-sheet${item.image_url ? "" : " plain"}${leaving ? " leaving" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("ปรับแต่ง {0}", { 0: item.name })}
+      >
         <div className="sheet-body">
           <div className="cover-wrap">
             {(item.image_url || !quick) && (
@@ -157,7 +162,12 @@ export function ItemSheet({
             {quick && (
               <div className="ph-chips" role="group" aria-label={t("บอกร้าน")}>
                 {quick.map((w) => (
-                  <button key={w} type="button" aria-pressed={said.includes(w)} onClick={() => setSaid((x) => (x.includes(w) ? x.filter((y) => y !== w) : [...x, w]))}>
+                  <button
+                    key={w}
+                    type="button"
+                    aria-pressed={said.includes(w)}
+                    onClick={() => setSaid((x) => (x.includes(w) ? x.filter((y) => y !== w) : [...x, w]))}
+                  >
                     {t(w)}
                   </button>
                 ))}
@@ -185,7 +195,9 @@ export function ItemSheet({
             disabled={disabled || !!missing}
             onClick={() => leave(() => onAdd(picked, quick ? words : note, qty))}
           >
-            <span>{disabled ? (item.available ? t("ร้านปิดอยู่") : t("วันนี้หมดแล้ว")) : missing ? t("เลือก{0}ก่อน", { 0: missing.name }) : t("ใส่ตะกร้า")}</span>
+            <span>
+              {disabled ? (item.available ? t("ร้านปิดอยู่") : t("วันนี้หมดแล้ว")) : missing ? t("เลือก{0}ก่อน", { 0: missing.name }) : t("ใส่ตะกร้า")}
+            </span>
             <SoftPrice value={unit * qty} />
           </button>
         </div>

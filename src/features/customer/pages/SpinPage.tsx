@@ -18,6 +18,8 @@ import { thumbUrl } from "@/lib/thumb.ts";
 import { isShake, spinShops, type SpinMethod } from "@shared/spin.ts";
 import { bkkYmd } from "@shared/closures.ts";
 import { customerSound } from "@/lib/sound.ts";
+import { useWide } from "@/lib/use-wide.ts";
+import { PhIcon, PhSheet, PhThumb, Pinto } from "@/features/customer/phone/kit.tsx";
 
 type Shop = {
   id: string;
@@ -67,6 +69,8 @@ function saveSkipped(v: Skipped) {
 
 export default function SpinPage() {
   const { me } = useSession();
+  const wide = useWide();
+  const [filterOpen, setFilterOpen] = useState(false);
   const demo = !!me?.user?.is_demo;
   const [loc] = useMyLocation();
   const [shops, setShops] = useState<Shop[] | null>(null);
@@ -213,6 +217,139 @@ export default function SpinPage() {
   const summary = [openOnly ? t("เปิดอยู่") : t("ทุกร้าน"), budgetLabel(budget), t(methodLabel)].join(" · ");
   const filtered = openOnly || budget > 0 || method !== "all";
 
+  // มือถือ (M-Spin): ปิ่นโตใหญ่กลางจอ ได้ร้านแล้วขึ้นการ์ดใต้ปิ่นโต · ตัวกรองอยู่หลังปุ่มมุมขวา
+  // ปุ่มไม่ใช้ disabled ระหว่างเขย่า (โฟกัสจะหลุด) — roll() กันกดซ้ำเอง
+  if (!wide) {
+    const none = !error && !loading && candidates.length === 0;
+    const again = () => roll(skipped.ids, winner);
+    const from = shop ? menus?.filter((m) => m.shop_id === shop.id).map((m) => m.price) : undefined;
+    const lead = error
+      ? ""
+      : loading
+        ? t("กำลังโหลดร้าน…")
+        : none
+          ? t("ไม่มีร้านที่ตรงเงื่อนไข")
+          : openOnly
+            ? t("ได้ร้านเดียวไปเลย จากร้านที่เปิดอยู่ {0} ร้าน", { 0: candidates.length })
+            : t("ได้ร้านเดียวไปเลย จาก {0} ร้าน", { 0: candidates.length });
+    return (
+      <div className="phone ph ph-spin">
+        <header className="ph-title">
+          <h1 ref={titleRef} tabIndex={-1}>
+            {t("คิดไม่ออก เขย่าเลย")}
+          </h1>
+          <button
+            type="button"
+            className="ph-round solid"
+            onClick={() => setFilterOpen(true)}
+            aria-label={filtered ? t("ตัวกรอง: {0}", { 0: summary }) : t("ตัวกรอง")}
+            aria-haspopup="dialog"
+          >
+            <PhIcon name="filter" />
+            {filtered && <i aria-hidden="true" />}
+          </button>
+        </header>
+        <p className="ph-sub">{lead}</p>
+        <ErrorBox message={error} />
+        <button type="button" ref={pintoRef} className={`ph-spin-art${shaking ? " shaking" : ""}`} onClick={again} aria-label={t("แตะปิ่นโตเพื่อสุ่มร้าน")}>
+          <Pinto height={306} />
+        </button>
+        <div className="ph-spin-got">
+          {shop && !shaking ? (
+            <>
+              <Link href={`/s/${shop.id}`} className="ph-spin-card" key={shop.id}>
+                <PhThumb src={shop.image_url ? thumbUrl(shop.image_url) : null} size={76} />
+                <span className="txt">
+                  <strong>{shop.name}</strong>
+                  <small>
+                    {[
+                      distanceTo(loc, shop)?.text,
+                      shop.is_open ? t("ราว {0} นาที", { 0: waitMinutes(shop.queue_count, shop.prep_minutes, shop.queue_minutes) }) : t("ปิดอยู่"),
+                      from?.length ? t("เริ่ม {0}", { 0: baht(Math.min(...from)) }) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                  </small>
+                </span>
+                <PhIcon name="next" size={20} />
+              </Link>
+              <button type="button" className="ph-link quiet" onClick={skipToday}>
+                {t("ไม่เอาร้านนี้วันนี้")}
+              </button>
+            </>
+          ) : none ? (
+            <>
+              <p>{skipped.ids.length ? t("ร้านที่ตรงเงื่อนไขถูกข้ามไว้วันนี้ทั้งหมด") : t("ลองปิด “เปิดอยู่เท่านั้น” หรือเพิ่มงบ")}</p>
+              {skipped.ids.length > 0 && (
+                <button type="button" className="ph-link" onClick={bringBack}>
+                  {t("ล้างร้านที่ข้ามไว้วันนี้")}
+                </button>
+              )}
+            </>
+          ) : (
+            !error && (
+              <>
+                <p>{motion === "on" ? t("เขย่าเครื่อง หรือแตะที่ปิ่นโต") : t("แตะที่ปิ่นโต หรือกดปุ่มด้านล่าง")}</p>
+                {motion === "ask" && (
+                  <button type="button" className="ph-link" onClick={allowShake}>
+                    {t("เปิดใช้การเขย่ามือถือ")}
+                  </button>
+                )}
+              </>
+            )
+          )}
+        </div>
+        {error ? (
+          <button type="button" className="ph-btn primary" onClick={() => setReload(reload + 1)}>
+            {t("ลองอีกครั้ง")}
+          </button>
+        ) : (
+          <button type="button" className="ph-btn primary" onClick={again} disabled={loading || none}>
+            {winner ? t("เขย่าอีกที") : t("เขย่าเลย")}
+          </button>
+        )}
+        <div className="sr-only" aria-live="polite">
+          {announce}
+        </div>
+        <TabBar active="spin" />
+        {filterOpen && (
+          <PhSheet label={t("ร้านแบบไหน")} onClose={() => setFilterOpen(false)}>
+            {(close) => (
+              <>
+                <h2>{t("ร้านแบบไหน")}</h2>
+                <button type="button" className="switch ph-switch" role="switch" aria-checked={openOnly} onClick={() => setOpenOnly(!openOnly)}>
+                  <span>{t("เปิดอยู่เท่านั้น")}</span>
+                  <span className="track" aria-hidden="true">
+                    <span className="thumb" />
+                  </span>
+                </button>
+                <h3>{t("งบต่อเมนู")}</h3>
+                <div className="ph-chips" role="group" aria-label={t("งบต่อเมนู")}>
+                  {BUDGETS.map((b) => (
+                    <button key={b} type="button" aria-pressed={budget === b} onClick={() => setBudget(b)}>
+                      {b ? t("ไม่เกิน {0}", { 0: baht(b) }) : t("ไม่จำกัด")}
+                    </button>
+                  ))}
+                </div>
+                <h3>{t("วิธีรับ")}</h3>
+                <div className="ph-chips" role="group" aria-label={t("วิธีรับอาหาร")}>
+                  {METHODS.map(([k, label]) => (
+                    <button key={k} type="button" aria-pressed={method === k} onClick={() => setMethod(k)}>
+                      {t(label)}
+                    </button>
+                  ))}
+                </div>
+                <button type="button" className="ph-btn primary" onClick={close}>
+                  {candidates.length ? t("ใช้ตัวกรองนี้ {0} ร้าน", { 0: candidates.length }) : t("ไม่มีร้านที่ตรงเงื่อนไข")}
+                </button>
+              </>
+            )}
+          </PhSheet>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="phone spn-page">
       <div className="phone-body spn-body">
@@ -329,7 +466,13 @@ export default function SpinPage() {
                 <EmptyState
                   icon={<PintoIcon />}
                   title={skipped.ids.length && !filtered ? t("วันนี้ข้ามไปหมดทุกร้านแล้ว") : t("ไม่มีร้านที่ตรงเงื่อนไข")}
-                  sub={filtered ? t("ลองเปลี่ยนงบ วิธีรับ หรือปิด “เปิดอยู่เท่านั้น”") : skipped.ids.length ? t("เอาร้านที่ข้ามไว้วันนี้กลับมาสุ่มได้") : t("ยังไม่มีร้านให้สุ่มตอนนี้")}
+                  sub={
+                    filtered
+                      ? t("ลองเปลี่ยนงบ วิธีรับ หรือปิด “เปิดอยู่เท่านั้น”")
+                      : skipped.ids.length
+                        ? t("เอาร้านที่ข้ามไว้วันนี้กลับมาสุ่มได้")
+                        : t("ยังไม่มีร้านให้สุ่มตอนนี้")
+                  }
                 >
                   <span className="spn-empty-actions">
                     {filtered && (

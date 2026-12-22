@@ -15,7 +15,22 @@ import { reorder } from "@/features/customer/pages/OrderPage.tsx";
 import type { Chat } from "@/features/customer/pages/ChatsPage.tsx";
 import { getLang, t } from "@/lib/i18n.ts";
 import { itemsLine, useActiveOrders, UNPAID, type OrderRow } from "./orders.ts";
-import { isToday, orderTitle, PhBar, PhEmpty, PhIcon, PhThumb, PhTitle, Pinto, pintoTiers, PullPinto, shopPhoto, shortDay, whenText, type PhIconName } from "./kit.tsx";
+import {
+  isToday,
+  orderTitle,
+  PhBar,
+  PhEmpty,
+  PhIcon,
+  PhThumb,
+  PhTitle,
+  Pinto,
+  pintoTiers,
+  PullPinto,
+  shopPhoto,
+  shortDay,
+  whenText,
+  type PhIconName,
+} from "./kit.tsx";
 import { ReviewSheet } from "./PhoneOrder.tsx";
 
 /* ---------- ออเดอร์ ---------- */
@@ -89,14 +104,7 @@ export function PhoneOrders() {
               <>
                 <div className="ph-group">
                   {past.map((o) => (
-                    <PastRow
-                      key={o.id}
-                      o={o}
-                      canRate={pending.has(o.id)}
-                      filling={filling}
-                      onRate={() => setRating(o)}
-                      onAgain={() => again(o.id)}
-                    />
+                    <PastRow key={o.id} o={o} canRate={pending.has(o.id)} filling={filling} onRate={() => setRating(o)} onAgain={() => again(o.id)} />
                   ))}
                 </div>
                 <Link href="/account/history" className="ph-link">

@@ -80,6 +80,7 @@ const PATHS = {
   chat: "M4 5h16v11H9l-5 4z",
   phone: "M6.5 3.5h3l1.5 4.5-2 1.5a11 11 0 0 0 5.5 5.500l1.5-2 4.5 1.500v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.5 5.700a2 2 0 0 1 2-2.200z",
   way: "M20.5 3.5 3.5 10.500l7 3 3 7z",
+  filter: "M4 7h9M17 7h3M4 17h3M11 17h9M17 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM11 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0z",
   gear: "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM12 3v2.5M12 18.5V21M3 12h2.500M18.5 12H21M5.6 5.600l1.8 1.800M16.6 16.600l1.8 1.800M5.6 18.400l1.8-1.800M16.6 7.400l1.8-1.8",
   share: "M12 15V3.500M8 7l4-3.500L16 7M6 11H5v9.500h14V11h-1",
   search: "M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0zM20.5 20.5 16 16",
@@ -103,7 +104,17 @@ const PATHS = {
 export type PhIconName = keyof typeof PATHS;
 export function PhIcon({ name, size = 22, width = 1.8 }: { name: PhIconName; size?: number; width?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={width}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d={PATHS[name]} />
     </svg>
   );
@@ -209,7 +220,17 @@ export function PhEmpty({ title, sub, children }: { title: string; sub?: string;
 }
 
 /* ---------- แผ่นเลื่อนขึ้น: แตะนอกแผ่น ลากหูลง หรือ Esc = ปิด ---------- */
-export function PhSheet({ label, onClose, children, className = "" }: { label: string; onClose: () => void; children: (close: () => void) => ReactNode; className?: string }) {
+export function PhSheet({
+  label,
+  onClose,
+  children,
+  className = "",
+}: {
+  label: string;
+  onClose: () => void;
+  children: (close: () => void) => ReactNode;
+  className?: string;
+}) {
   const [leaving, setLeaving] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const gone = useRef(false);
@@ -288,7 +309,10 @@ export function PullPinto({ onRefresh, children }: { onRefresh: () => Promise<un
       el.style.setProperty("--pull", String(Math.min(1, y / PULL_AT)));
     };
     const down = (e: TouchEvent) => {
-      start = !loading && window.scrollY <= 0 && e.touches.length === 1 && el.contains(e.target as Node) ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+      start =
+        !loading && window.scrollY <= 0 && e.touches.length === 1 && el.contains(e.target as Node)
+          ? { x: e.touches[0].clientX, y: e.touches[0].clientY }
+          : null;
       pull = 0;
     };
     const move = (e: TouchEvent) => {

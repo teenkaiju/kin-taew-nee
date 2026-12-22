@@ -357,7 +357,9 @@ export default function ShopPage({ shopId }: { shopId: string }) {
                 {t("คิวตอนนี้ (หน้าร้าน + ออนไลน์)")}
               </span>
               <span className="n">{shop.queue_count ? t("{n} คิว", { n: shop.queue_count }) : t("ไม่มีคิว")}</span>
-              <span className="small muted">{t("ถ้าสั่งตอนนี้ รอประมาณ {n} นาที", { n: waitMinutes(shop.queue_count, shop.prep_minutes, shop.queue_minutes) })}</span>
+              <span className="small muted">
+                {t("ถ้าสั่งตอนนี้ รอประมาณ {n} นาที", { n: waitMinutes(shop.queue_count, shop.prep_minutes, shop.queue_minutes) })}
+              </span>
               {!!shop.busy?.extra_min && <span className="small muted">{t("ร้านยุ่งอยู่ เวลารอรวมเวลาที่ร้านบวกไว้แล้ว")}</span>}
             </div>
             {shop.pickup_slots && <span className="small price">{t("นัดเวลารับได้")}</span>}
