@@ -8,12 +8,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,6 +64,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.Role
@@ -142,9 +143,12 @@ private fun ShopBar(tabs: List<RailItem>, tab: Tab, onWalkin: () -> Unit) {
     // ตัวอักษรใหญ่ของเครื่อง: แถบบนขยายได้ไม่เกิน 1.15 เท่า ปุ่มจะได้ไม่ล้น
     val d = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(d.density, minOf(d.fontScale, 1.15f))) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE, top = 8.dp)) {
-            val width = rememberBarWidth(tabs, tab)
-            BarRow(tabs, tab, if (width(Fit.Full) <= maxWidth) Fit.Full else if (width(Fit.Medium) <= maxWidth) Fit.Medium else Fit.Tight, onWalkin)
+        // คิดความกว้างจากหน้าต่างเอง ไม่ใช้ BoxWithConstraints: ประกอบหน้าซ้อนระหว่างวัดขนาดตอนขอบจอกำลังเปลี่ยน (หมุนจอ) ทำให้แอปปิดเอง
+        val side = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal).asPaddingValues()
+        val room = LocalScreen.current.window - side.calculateLeftPadding(LayoutDirection.Ltr) - side.calculateRightPadding(LayoutDirection.Ltr) - EDGE * 2
+        val width = rememberBarWidth(tabs, tab)
+        Box(Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE, top = 8.dp)) {
+            BarRow(tabs, tab, if (width(Fit.Full) <= room) Fit.Full else if (width(Fit.Medium) <= room) Fit.Medium else Fit.Tight, onWalkin)
         }
     }
 }
