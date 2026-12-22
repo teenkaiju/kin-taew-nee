@@ -45,7 +45,7 @@
 
 ```
 KinTaewNee/
-  App/      ค่าตั้ง สี จุดเริ่มแอป
+  App/      ค่าตั้ง สี จุดเริ่มแอป · Wide.swift จัดหน้าจอกว้าง
   API/      APIClient (token + ต่ออายุอัตโนมัติ), Keychain, Models
   Auth/     Session, Google sign-in (PKCE)
   Store/    ตะกร้า ร้านโปรด ตำแหน่ง
@@ -55,3 +55,10 @@ KinTaewNee/
 โปรเจกต์ใช้โฟลเดอร์แบบซิงก์ของ Xcode 16 เพิ่มไฟล์ `.swift` ในโฟลเดอร์ `KinTaewNee/` ได้เลยโดยไม่ต้องแก้ `project.pbxproj`
 
 GitHub Actions (`.github/workflows/ios.yml`) คอมไพล์แอปบน macOS ทุกครั้งที่แก้โฟลเดอร์ `ios/`
+แล้วเปิดหน้าหลักทุกหน้าในเครื่องจำลอง iPhone และ iPad (แนวตั้ง + แนวนอน + หน้าต่างแคบ) ต่อกับหลังบ้านในเครื่องที่มีข้อมูลจำลอง (`ios/ci-tablet.sh`, `KinTaewNeeUITests/TabletTests.swift`) ภาพอยู่ใน artifact `ios-screenshots`
+
+แอป Debug รับตัวเลือก `-ktn.origin <เว็บ>`, `-ktn.demoEmail`, `-ktn.demoPassword` (ใช้กับเซิร์ฟเวอร์ที่เปิด DEMO_LOGIN เท่านั้น) และ `-ktn.window <กว้าง>` ลองหน้าต่างแคบ
+
+## iPad
+
+ดูจาก**ความกว้างหน้าต่าง** ไม่ดูรุ่นเครื่อง (`App/Wide.swift`): ตั้งแต่ 700 ขึ้นไปใช้แถบเมนูซ้าย ออเดอร์/แชท/บัญชีแบ่งสองช่อง หน้าร้านมีตะกร้าอยู่ข้างเมนู หน้าจ่ายแบ่งสองคอลัมน์ · แคบกว่านั้น (iPhone หรือแบ่งครึ่งจอ) ใช้หน้าแบบมือถือเดิมทุกอย่าง

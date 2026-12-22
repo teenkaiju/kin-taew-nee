@@ -51,7 +51,11 @@ final class TabletTests: XCTestCase {
     }
 
     private func tapText(_ part: String, _ note: String = "") {
-        let e = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).allElementsBoundByIndex.last { $0.isHittable }
+        func find() -> XCUIElement? {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).allElementsBoundByIndex.last { $0.isHittable }
+        }
+        var e = find()
+        if e == nil { app.swipeUp(); e = find() }
         guard let e else { return XCTFail("ไม่เจอ \(part) \(note)") }
         e.tap()
         sleep(3)
@@ -72,28 +76,47 @@ final class TabletTests: XCTestCase {
         if !pad { app.buttons["ปิด"].firstMatch.tap(); sleep(1) }
         tab("บัญชี")
         both("06-account")
-        for (i, p) in ["ร้านและเมนูโปรด", "ที่อยู่ที่บันทึกไว้", "ข้อมูลการกิน", "ประวัติการจ่าย", "ตั้งค่า"].enumerated() {
+        // ร้านโปรดต้องโหลดขึ้นจริง ไม่ค้างที่วงหมุน
+        tapText("ร้านและเมนูโปรด")
+        XCTAssertTrue(app.buttons["ร้าน (2)"].waitForExistence(timeout: 20), "หน้าร้านและเมนูโปรดโหลดไม่ขึ้น")
+        both("07-favorites")
+        for (i, p) in ["ที่อยู่ที่บันทึกไว้", "ข้อมูลการกิน", "ประวัติการจ่าย", "ตั้งค่า"].enumerated() {
             guard pad else { break }
             tapText(p)
-            both("0\(7 + i)-account")
+            both("08-account-\(i + 1)")
         }
     }
 
     /// หน้าแรก → ร้าน → ใส่ตะกร้า → หน้าจ่าย
     func testOrdering() {
         launch()
-        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")).allElementsBoundByIndex.last
-        for _ in 0 ..< 6 where card?.isHittable != true { app.swipeUp() }
-        card?.tap()
+        // ร้านในรายการ (ไม่ใช่การ์ดยอดนิยมที่เลื่อนข้าง): การ์ดที่อยู่ล่างสุด
+        func card() -> XCUIElement? {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")).allElementsBoundByIndex.filter { $0.exists && $0.frame.minX >= 0 }.max { $0.frame.minY < $1.frame.minY }
+        }
+        for _ in 0 ..< 6 {
+            if let c = card(), c.frame.maxY < app.frame.height - 90 { break }
+            app.swipeUp()
+        }
+        guard let shop = card() else { return XCTFail("ไม่เจอร้านในรายการ") }
+        shop.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.3)).tap()
         let add = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND enabled == true", "เพิ่ม "))
         XCTAssertTrue(add.firstMatch.waitForExistence(timeout: 10), "หน้าร้านไม่ขึ้น")
         sleep(2)
         both("20-shop")
-        for i in 0 ..< min(3, add.count) where add.element(boundBy: i).isHittable {
-            add.element(boundBy: i).tap()
-            sleep(1)
-            if app.buttons["ปิด"].firstMatch.exists { app.buttons["ปิด"].firstMatch.tap(); sleep(1) }
-        }
+        // เมนูที่ไม่มีตัวเลือก = ใส่ตะกร้าทันที
+        let plain = app.buttons["เพิ่ม ไข่เจียวหมูสับ"].firstMatch
+        for _ in 0 ..< 5 where !(plain.exists && plain.isHittable) { app.swipeUp() }
+        plain.tap()
+        sleep(1)
+        // เมนูที่มีตัวเลือก = แผ่นเลือกก่อน
+        for _ in 0 ..< 5 where !add.firstMatch.isHittable { app.swipeDown() }
+        add.firstMatch.tap()
+        sleep(2)
+        both("24-options")
+        let put = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "ใส่ตะกร้า")).firstMatch
+        if put.waitForExistence(timeout: 3), put.isEnabled { put.tap() } else { app.buttons["ปิด"].firstMatch.tap() }
+        sleep(2)
         both("21-shop-cart")
         let pay = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", pad ? "ไปจ่ายเงิน" : "ดูตะกร้า")).firstMatch
         XCTAssertTrue(pay.waitForExistence(timeout: 5), "ไม่เจอปุ่มไปหน้าจ่าย")

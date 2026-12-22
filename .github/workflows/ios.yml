@@ -1,11 +1,14 @@
 name: iOS build
 
 # คอมไพล์แอปลูกค้า iOS (SwiftUI) บนเครื่อง macOS ของ GitHub ทุกครั้งที่แก้โฟลเดอร์ ios/
-# ไม่เซ็นแอป ไม่อัปโหลดไปไหน แค่ตรวจว่าโค้ดคอมไพล์ผ่านใน Xcode
+# แล้วเปิดหน้าหลักทุกหน้าในเครื่องจำลอง iPad (สองแนว) และ iPhone ต่อกับหลังบ้านในเครื่องที่มีข้อมูลจำลอง
+# ไม่เซ็นแอป ไม่อัปโหลดไปไหน ไม่แตะข้อมูลจริง
 on:
   pull_request:
     paths:
       - "ios/**"
+      - "scripts/ci-shop-backend.sh"
+      - "scripts/db/seed-ci-customer.sql"
       - ".github/workflows/ios.yml"
   push:
     branches: [main]
@@ -16,7 +19,7 @@ on:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Xcode version
@@ -30,7 +33,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath ios/build \
             CODE_SIGNING_ALLOWED=NO \
-            build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -150; tail -40 build.log; exit 1; }
+            build-for-testing > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -150; tail -40 build.log; exit 1; }
           grep -E "warning:" build.log | sort -u | head -50 || true
           tail -3 build.log
       - name: Launch in Simulator and take screenshots
@@ -54,6 +57,20 @@ jobs:
           xcrun simctl io "$DEVICE" screenshot shots/2-home.png
           # แอปยังทำงานอยู่ (ไม่แครช)
           xcrun simctl spawn "$DEVICE" launchctl list | grep -q kintaewnee
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Start local backend with sample data
+        run: |
+          xcrun simctl shutdown all
+          npm ci > npm.log 2>&1 || { tail -30 npm.log; exit 1; }
+          scripts/ci-shop-backend.sh
+      - name: Open every page on an iPhone
+        run: bash ios/ci-tablet.sh iPhone
+      - name: Open every page on an iPad, portrait and landscape
+        if: ${{ !cancelled() }}
+        run: bash ios/ci-tablet.sh iPad
       - uses: actions/upload-artifact@v4
         if: always()
         with:
