@@ -27,6 +27,8 @@ struct CheckoutView: View {
     /// ที่อยู่ที่บันทึกไว้ (/account/addresses) · addrId nil = ใช้ตำแหน่งปัจจุบัน
     @State private var addresses: [SavedAddress] = []
     @State private var addrId: String?
+    /// หมุดที่เลื่อนแผนที่ปักเอง (มาก่อนตำแหน่งปัจจุบัน)
+    @State private var picked: MapPoint?
     // นัดเวลารับ (ร้านเปิดช่วงนัดรับ + รับที่ร้าน)
     @State private var whenSlot = false
     @State private var slots: [PickupSlot]?
@@ -37,6 +39,7 @@ struct CheckoutView: View {
     private var savedAddress: SavedAddress? { addresses.first { $0.id == addrId } }
     private var pin: (lat: Double, lng: Double)? {
         if let a = savedAddress { return (a.lat, a.lng) }
+        if let picked { return (picked.lat, picked.lng) }
         return loc.location.map { ($0.coordinate.latitude, $0.coordinate.longitude) }
     }
     private var payshopOK: Bool { method != "delivery" && (data?.shop.payshopAllowed(method) ?? false) }
@@ -156,15 +159,22 @@ struct CheckoutView: View {
                 if !addresses.isEmpty {
                     Picker("ที่อยู่ที่บันทึกไว้", selection: $addrId) {
                         ForEach(addresses) { a in Text(a.label).tag(Optional(a.id)) }
-                        Text("ใช้ตำแหน่งปัจจุบันแทน").tag(String?.none)
+                        Text("ปักหมุดเอง").tag(String?.none)
                     }
                     .pickerStyle(.navigationLink)
                 }
-                if savedAddress == nil {
+                if let a = savedAddress {
+                    PlaceMap(point: MapPoint(lat: a.lat, lng: a.lng), label: "แผนที่จุดส่ง \(a.label)", height: 160)
+                        .id(a.id)
+                        .listRowSeparator(.hidden)
+                } else {
+                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }) { picked = $0 }
+                        .listRowSeparator(.hidden)
                     Button {
+                        picked = nil
                         loc.request()
                     } label: {
-                        Label(loc.location == nil ? "ปักหมุดที่ส่งจากตำแหน่งปัจจุบัน" : "ปักหมุดแล้ว · แตะเพื่ออัปเดต", systemImage: loc.location == nil ? "mappin.and.ellipse" : "checkmark.circle.fill")
+                        Label(pin == nil ? "เลื่อนแผนที่ให้หมุดตรงจุด หรือใช้ตำแหน่งปัจจุบัน" : "ปักหมุดแล้ว · ใช้ตำแหน่งปัจจุบัน", systemImage: pin == nil ? "mappin.and.ellipse" : "checkmark.circle.fill")
                     }
                     if let e = loc.error { Text(e).font(.kFootnote).foregroundStyle(Theme.bad) }
                 }

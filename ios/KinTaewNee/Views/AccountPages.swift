@@ -354,7 +354,7 @@ struct AcctAddressesView: View {
             if let data {
                 if data.addresses.isEmpty { Text("ยังไม่มีที่อยู่ที่บันทึกไว้").foregroundStyle(Theme.muted) }
                 ForEach(data.addresses) { a in
-                    Button { editing = a } label: { addressRow(label: a.label, note: a.note, main: a.isDefault == true) }
+                    Button { editing = a } label: { addressRow(label: a.label, note: a.note, main: a.isDefault == true, point: MapPoint(lat: a.lat, lng: a.lng)) }
                         .buttonStyle(.plain)
                 }
                 .onDelete { idx in
@@ -395,13 +395,14 @@ struct AcctAddressesView: View {
         .sheet(isPresented: $editProfile) { ProfileEditView(required: false) }
     }
 
-    private func addressRow(label: String, note: String?, main: Bool) -> some View {
+    private func addressRow(label: String, note: String?, main: Bool, point: MapPoint? = nil) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
                 Text(label).font(.kHeadline)
                 if main { Tag(text: "ที่ส่งประจำ") }
             }
             if let note, !note.isEmpty { Text(note).font(.kSubheadline).foregroundStyle(Theme.muted) }
+            if let point { PlaceThumb(point: point).padding(.top, 5) }
         }
         .padding(.vertical, 2)
     }
@@ -442,14 +443,14 @@ private struct AddressForm: View {
                     Toggle("ใช้เป็นที่ส่งประจำ", isOn: $isDefault).tint(Theme.brand)
                 }
                 Section {
-                    if let pin {
-                        Label(String(format: "ปักหมุดแล้ว %.5f, %.5f", pin.lat, pin.lng), systemImage: "mappin.circle.fill")
-                            .foregroundStyle(Theme.ok)
+                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }) { pin = ($0.lat, $0.lng) }
+                        .listRowSeparator(.hidden)
+                    Button { loc.request() } label: {
+                        Label(pin == nil ? "ใช้ตำแหน่งปัจจุบัน" : "ปักหมุดแล้ว · ใช้ตำแหน่งปัจจุบัน", systemImage: pin == nil ? "mappin.and.ellipse" : "checkmark.circle.fill")
                     }
-                    Button(pin == nil ? "ปักหมุดที่ตำแหน่งตอนนี้" : "ปักใหม่ที่ตำแหน่งตอนนี้") { loc.request() }
                     if let e = loc.error { Text(e).font(.kFootnote).foregroundStyle(Theme.bad) }
                 } footer: {
-                    Text("ร้านใช้หมุดคิดค่าส่งและหาทาง")
+                    Text("เลื่อนแผนที่ให้หมุดตรงจุด · ร้านใช้หมุดคิดค่าส่งและหาทาง")
                 }
                 if let error { ErrorBanner(message: error) }
             }

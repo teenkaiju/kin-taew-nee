@@ -183,6 +183,13 @@ struct ShopView: View {
                     }
                 }
                 if let h = shop.hours, h.auto { HoursTable(hours: h) }
+                if let lat = shop.lat, let lng = shop.lng {
+                    // เปิดแผนที่เมื่อเลื่อนมาถึงเท่านั้น
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        Text("ที่ตั้งร้าน").font(.kHeadline).foregroundStyle(Theme.ink)
+                        PlaceMap(point: MapPoint(lat: lat, lng: lng))
+                    }
+                }
                 if (shop.ratingCount ?? 0) > 0 { ReviewsSection(shopId: shop.id, count: shop.ratingCount ?? 0) }
             }
             .padding()
