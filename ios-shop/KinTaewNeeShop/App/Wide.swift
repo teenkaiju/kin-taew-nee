@@ -488,11 +488,13 @@ struct CardColumns: Layout {
 
     private func frames(_ width: CGFloat, _ subviews: Subviews) -> [CGRect] {
         let fit = max(1, Int((width + spacing) / (minWidth + spacing)))
+        // จำนวนคอลัมน์ตายตัว = ทุกชิ้นเป็นการ์ด
+        let isCard = subviews.map { columns != nil || $0[ColumnItem.self] }
         var out = [CGRect](repeating: .zero, count: subviews.count)
         var y: CGFloat = 0
         var i = 0
         while i < subviews.count {
-            if !subviews[i][ColumnItem.self] {
+            if !isCard[i] {
                 let h = subviews[i].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
                 out[i] = CGRect(x: 0, y: y, width: width, height: h)
                 // ชิ้นที่ว่างเปล่า (เช่น ไม่มีข้อผิดพลาด) ไม่เว้นช่อง
@@ -501,7 +503,7 @@ struct CardColumns: Layout {
                 continue
             }
             var end = i
-            while end < subviews.count, subviews[end][ColumnItem.self] { end += 1 }
+            while end < subviews.count, isCard[end] { end += 1 }
             let n = columns ?? min(fit, end - i)
             let w = max(1, (width - spacing * CGFloat(n - 1)) / CGFloat(n))
             var tops = [CGFloat](repeating: y, count: n)
