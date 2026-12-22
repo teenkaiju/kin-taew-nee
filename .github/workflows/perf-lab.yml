@@ -84,37 +84,44 @@ jobs:
     needs: plan
     if: needs.plan.outputs.ios != '[]'
     runs-on: macos-15
-    timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { ref: "${{ fromJSON(needs.plan.outputs.ios) }}" } }
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { refs: "${{ fromJSON(needs.plan.outputs.ios) }}" } }
     steps:
       - uses: actions/checkout@v4
         with: { path: lab }
       - uses: actions/checkout@v4
-        with: { path: app, ref: "${{ matrix.ref }}" }
-      - name: build
+        with: { path: app, fetch-depth: 0 }
+      - name: build (ทุก ref บนเครื่องเดียวกัน จะได้เทียบกันได้)
         run: |
-          cp lab/perf/PerfHarness.swift app/ios/KinTaewNee/App/
-          sed -i '' 's#https://kin-taew-nee.kintaewnee.workers.dev#http://localhost:8123#' app/ios/KinTaewNee/App/Config.swift
-          sed -i '' 's#AppFonts.register()#AppFonts.register(); PerfHarness.start()#' app/ios/KinTaewNee/App/KinTaewNeeApp.swift
-          grep -n PerfHarness app/ios/KinTaewNee/App/KinTaewNeeApp.swift
-          xcodebuild -project app/ios/KinTaewNee.xcodeproj -scheme KinTaewNee -configuration Release -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -80; tail -30 build.log; exit 1; }
+          mkdir -p out apps
+          for ref in ${{ matrix.refs }}; do
+            git -C app checkout -q -f "origin/$ref"; git -C app clean -fdq
+            cp lab/perf/PerfHarness.swift app/ios/KinTaewNee/App/
+            sed -i '' 's#https://kin-taew-nee.kintaewnee.workers.dev#http://localhost:8123#' app/ios/KinTaewNee/App/Config.swift
+            sed -i '' 's#AppFonts.register()#AppFonts.register(); PerfHarness.start()#' app/ios/KinTaewNee/App/KinTaewNeeApp.swift
+            xcodebuild -project app/ios/KinTaewNee.xcodeproj -scheme KinTaewNee -configuration Release -sdk iphonesimulator \
+              -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -80; tail -30 build.log; exit 1; }
+            APP=$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)
+            /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$APP/Info.plist"
+            cp -R "$APP" "apps/$ref.app"
+          done
       - name: measure
         run: |
-          mkdir -p out
-          APP=$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)
-          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$APP/Info.plist"
           (node lab/perf/mock.mjs > /dev/null 2>&1 &)
           D=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
           xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b
-          xcrun simctl install "$D" "$APP"
-          xcrun simctl spawn "$D" defaults write com.kintaewnee.customer ktn.welcome -bool YES
-          xcrun simctl launch "$D" com.kintaewnee.customer; sleep 10; xcrun simctl io "$D" screenshot out/home.png; xcrun simctl terminate "$D" com.kintaewnee.customer
-          for i in 1 2 3; do curl -s localhost:8123/__reset >/dev/null; (xcrun simctl launch --console-pty "$D" com.kintaewnee.customer -ktnPerf & P=$!; sleep 42; kill $P 2>/dev/null) | grep PERF | tee -a out/ios.txt
-            curl -s localhost:8123/__log | python3 -c "import json,sys;l=json.load(sys.stdin);print('api:',[x['p'] for x in l if '/img/' not in x['p']],'images full:',sum('/img/' in x['p'] and 's=sm' not in x['p'] for x in l),'small:',sum('s=sm' in x['p'] for x in l))" | tee -a out/ios.txt; done
-          cat out/ios.txt >> "$GITHUB_STEP_SUMMARY"
+          sleep 60 # ให้เครื่องจำลองทำงานเบื้องหลังหลังเปิดให้เสร็จก่อน
+          for round in 1 2 3; do for ref in ${{ matrix.refs }}; do
+            xcrun simctl uninstall "$D" com.kintaewnee.customer 2>/dev/null || true
+            xcrun simctl install "$D" "apps/$ref.app"
+            xcrun simctl spawn "$D" defaults write com.kintaewnee.customer ktn.welcome -bool YES
+            [ $round = 1 ] && { xcrun simctl launch "$D" com.kintaewnee.customer; sleep 8; xcrun simctl io "$D" screenshot "out/home-$ref.png"; xcrun simctl terminate "$D" com.kintaewnee.customer; }
+            curl -s localhost:8123/__reset >/dev/null
+            (xcrun simctl launch --console-pty "$D" com.kintaewnee.customer -ktnPerf & P=$!; sleep 40; kill $P 2>/dev/null) | grep PERF | sed "s/^/$ref | /" | tee -a out/ios.txt
+          done; done
+          sort out/ios.txt; cat out/ios.txt >> "$GITHUB_STEP_SUMMARY"
       - if: always()
-        run: python3 -m venv v && v/bin/pip -q install pillow && v/bin/python lab/perf/montage.py out "home"
+        run: python3 -m venv v && v/bin/pip -q install pillow && v/bin/python lab/perf/montage.py out
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "ios-${{ strategy.job-index }}", path: out }
