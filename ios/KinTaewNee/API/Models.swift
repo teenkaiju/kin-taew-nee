@@ -414,7 +414,10 @@ struct ChatEvent: Decodable, Hashable {
 
 /// GET /chats/unread: จำนวนแชทที่ยังไม่อ่าน (ตัวเลขบนแท็บแชท)
 struct ChatUnreadResponse: Decodable {
+    struct Latest: Decodable { let at: Int }
     let chats: Int
+    /// ข้อความล่าสุดที่ยังไม่อ่าน (ใช้รู้ว่ามีข้อความใหม่)
+    let latest: Latest?
 }
 
 /// ออเดอร์ของฉันที่ร้านนี้ (เลือกส่งเข้าแชท)

@@ -592,6 +592,10 @@ struct ChatView: View {
 
     private func load() async {
         guard let r = try? await APIClient.shared.get("/orders/\(orderId)/messages", as: ChatResponse.self) else { return }
+        // ร้านตอบระหว่างเปิดห้องอยู่ = เสียงแชท (ครั้งแรกที่โหลดและแชทที่ปิดเสียงไว้ ไม่ดัง)
+        if info != nil, r.muted != true, let peer = r.messages.last(where: { !$0.mine }), !messages.contains(where: { $0.id == peer.id }) {
+            Sounds.shared.play(.chat)
+        }
         if r.messages != messages { messages = r.messages }
         extras = r.extras ?? []
         let paid = extras.filter { $0.status == "paid" }.count

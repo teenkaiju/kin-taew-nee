@@ -321,7 +321,7 @@ struct AcctMoreView: View {
                     }
                 }
                 NavigationLink { AcctAppSettingsView() } label: {
-                    LabeledContent { Text("ภาษา · ธีม") } label: { Label("ตั้งค่าแอป", systemImage: "slider.horizontal.3") }
+                    LabeledContent { Text("ภาษา · ธีม · เสียง") } label: { Label("ตั้งค่าแอป", systemImage: "slider.horizontal.3") }
                 }
                 NavigationLink { AcctLinkedView() } label: {
                     Label("บัญชีที่เชื่อมไว้", systemImage: "link")
@@ -404,6 +404,7 @@ enum AppTheme: String, CaseIterable {
 
 struct AcctAppSettingsView: View {
     @AppStorage(AppTheme.storageKey) private var theme = AppTheme.system.rawValue
+    @AppStorage(Sounds.key) private var sound = true
     @State private var cacheBytes = URLCache.shared.currentDiskUsage
     @State private var location = CLLocationManager().authorizationStatus
 
@@ -418,6 +419,12 @@ struct AcctAppSettingsView: View {
                     ForEach(AppTheme.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
                 }
                 .pickerStyle(.segmented)
+            }
+            Section {
+                Toggle("เสียงในแอป", isOn: $sound)
+                    .onChange(of: sound) { _, on in if on { Sounds.shared.play(.chat) } }
+            } footer: {
+                Text("อาหารพร้อม ร้านตอบแชท ส่งสลิป และเขย่าปิ่นโต ตอนเปิดแอปอยู่ เงียบตามปุ่มปิดเสียงของเครื่อง")
             }
             Section {
                 HStack {

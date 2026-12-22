@@ -413,6 +413,7 @@ struct CheckoutView: View {
             await session.reload()
         } catch {
             self.error = error.localizedDescription
+            Sounds.shared.play(.error)
         }
     }
 }

@@ -8,6 +8,8 @@ struct RootView: View {
     @State private var tab = 0
     /// จำนวนแชทที่ร้านตอบแล้วยังไม่ได้อ่าน (ตัวเลขบนแท็บแชท)
     @State private var chatUnread = 0
+    /// เวลาข้อความล่าสุดที่รู้แล้ว · nil = เพิ่งเปิดแอป (ไม่ดังย้อนหลัง)
+    @State private var chatSeenAt: Int?
 
     var body: some View {
         ScreenReader { MainTabs(tab: $tab, chatUnread: chatUnread) }
@@ -30,8 +32,12 @@ struct RootView: View {
                 if session.isLoggedIn,
                    let r: ChatUnreadResponse = try? await APIClient.shared.get("/chats/unread") {
                     chatUnread = r.chats
+                    let at = r.latest?.at ?? 0
+                    if let seen = chatSeenAt, at > seen { Sounds.shared.play(.chat) }
+                    chatSeenAt = max(chatSeenAt ?? 0, at)
                 } else if !session.isLoggedIn {
                     chatUnread = 0
+                    chatSeenAt = nil
                 }
                 try? await Task.sleep(nanoseconds: 20_000_000_000)
             }

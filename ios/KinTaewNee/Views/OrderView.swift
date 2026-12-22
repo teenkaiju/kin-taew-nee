@@ -244,7 +244,9 @@ struct OrderView: View {
 
     private func load() async {
         do {
-            data = try await APIClient.shared.get("/orders/\(orderId)")
+            let next: OrderDetail = try await APIClient.shared.get("/orders/\(orderId)")
+            Sounds.shared.status(from: data?.order.status, to: next.order.status)
+            data = next
             error = nil
         } catch {
             if data == nil { self.error = error.localizedDescription }
@@ -321,6 +323,7 @@ struct PromptPayBlock: View {
             onDone()
         } catch {
             self.error = error.localizedDescription
+            Sounds.shared.play(.error)
         }
     }
 

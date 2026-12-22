@@ -200,6 +200,7 @@ struct SpinView: View {
         guard !p.isEmpty else { return }
         shaking = true
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        if !reduceMotion { Sounds.shared.play(.shake) }
         wobble += 1
         DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.1 : 0.7)) {
             poolCount = p.count
