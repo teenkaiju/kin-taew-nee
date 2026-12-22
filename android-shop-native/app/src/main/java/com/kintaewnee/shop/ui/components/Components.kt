@@ -248,16 +248,16 @@ fun orderTone(status: String): Tone = when (status) {
 }
 
 private val btnShape = RoundedCornerShape(12.dp)
-/** ปุ่มเต็มแถวไม่ยืดเกินนี้บนจอกว้าง */
+/** ปุ่มเต็มแถวไม่ยืดเกินนี้บนจอกว้าง (cap = Dp.Infinity: ปุ่มที่มีปุ่มอื่นต่อท้ายในแถว ให้เต็มที่ว่าง) */
 private val BTN_WIDTH = 720.dp
-private fun Modifier.fullButton() = fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = BTN_WIDTH).fillMaxWidth()
+private fun Modifier.fullButton(cap: Dp = BTN_WIDTH) = fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = cap).fillMaxWidth()
 
 /** ปุ่มหลักส้มอิฐ */
 @Composable
-fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = 50.dp, danger: Boolean = false, full: Boolean = true, onClick: () -> Unit) {
+fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = 50.dp, danger: Boolean = false, full: Boolean = true, cap: Dp = BTN_WIDTH, onClick: () -> Unit) {
     val bg by animateColorAsState(if (!enabled) K.colors.muted.copy(alpha = 0.5f) else if (danger) Color(0xFFB91C1C) else K.colors.brand, Motion.quick(), label = "btn")
     Box(
-        (if (full) modifier.fullButton() else modifier).heightIn(min = height).tap(enabled, onClick = onClick).clip(btnShape).background(bg).padding(horizontal = 16.dp, vertical = 8.dp),
+        (if (full) modifier.fullButton(cap) else modifier).heightIn(min = height).tap(enabled, onClick = onClick).clip(btnShape).background(bg).padding(horizontal = 16.dp, vertical = 8.dp),
         Alignment.Center,
     ) { T(text, KType.headline, Color.White, align = TextAlign.Center) }
 }

@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -509,7 +510,7 @@ private fun JobCard(j: DeliveryJob, enabled: Boolean, step: (String) -> Unit) = 
     val lng = j.deliveryLng
     if (lat != null && lng != null) AnimatedVisibility(map, enter = Motion.open, exit = Motion.close) { SpotMap(Coord(lat, lng)) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PrimaryButton(if (out) "ส่งถึงแล้ว" else "ออกไปส่ง", Modifier.weight(1f), enabled, 48.dp) { step(if (out) "done" else "out") }
+        PrimaryButton(if (out) "ส่งถึงแล้ว" else "ออกไปส่ง", Modifier.weight(1f), enabled, 48.dp, cap = Dp.Infinity) { step(if (out) "done" else "out") }
         Square(Icons.Filled.Forum, "แชทกับลูกค้า") { App.router.push(Route.Chat(j.id)) }
         if (lat != null && lng != null) {
             Square(Icons.Filled.Map, if (map) "ซ่อนแผนที่" else "ดูแผนที่") { map = !map }
