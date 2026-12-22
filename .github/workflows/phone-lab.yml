@@ -1,11 +1,11 @@
 name: Phone lab ios (temporary)
 on:
   push:
-    branches: [phone-lab-ios2]
+    branches: [phone-lab-ios]
 permissions:
   contents: read
 concurrency:
-  group: phone-lab-ios2
+  group: phone-lab-ios
   cancel-in-progress: true
 jobs:
   build:
