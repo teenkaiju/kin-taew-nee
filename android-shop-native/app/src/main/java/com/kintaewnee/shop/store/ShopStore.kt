@@ -1,9 +1,11 @@
 package com.kintaewnee.shop.store
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kintaewnee.shop.api.Api
+import com.kintaewnee.shop.api.ApiError
 import com.kintaewnee.shop.api.Badges
 import com.kintaewnee.shop.api.Courier
 import com.kintaewnee.shop.api.CouriersResponse
@@ -17,6 +19,8 @@ import com.kintaewnee.shop.api.ShopSaved
 import com.kintaewnee.shop.api.Walkin
 import com.kintaewnee.shop.auth.quiet
 import com.kintaewnee.shop.launchApp
+import com.kintaewnee.shop.ui.nowSec
+import com.kintaewnee.shop.ui.theme.b
 import com.kintaewnee.shop.userMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -66,11 +70,34 @@ class ShopStore {
     var fresh by mutableStateOf<Set<String>>(emptySet())
         private set
 
+    /** จอกว้าง: ออเดอร์ใหม่ขึ้นเต็มจอจนกว่าจะกดรับหรือกดหยุดเสียง (ว่าง = ไม่ขึ้น) */
+    var incoming by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** จอกว้างใช้หน้าออเดอร์ใหม่เต็มจอ (จอแคบเตือนด้วยข้อความสั้นแบบเดิม) */
+    var takeover = false
+        set(v) { field = v; if (!v) incoming = emptySet() }
+
+    /** ต่อเซิร์ฟเวอร์ไม่ได้ตั้งแต่กี่โมง (null = ต่อได้) · นับเมื่อพลาดติดกัน 2 ครั้ง กันขึ้นเพราะสัญญาณสะดุดแวบเดียว */
+    var offlineSince by mutableStateOf<Long?>(null)
+        private set
+    private var misses = 0
+    private var lastContact = nowSec()
+
+    /** พนักงานส่ง: งานที่ยังส่งไม่เสร็จ (หน้างานส่งเป็นคนบอก) */
+    var activeJobs by mutableStateOf(0)
+
+    /** ใช้ถ่ายภาพหน้าจออัตโนมัติ (debug เท่านั้น) */
+    var testNewOrder = false
+    var testOffline = false
+
     var watch: Watch = Watch.Badges
         private set
 
     private var seenNew: Set<String>? = null
     private var seenUnread: Int? = null
+    /** เวลาที่เตือนออเดอร์รอนานครั้งล่าสุด (ต่อออเดอร์) */
+    private var remindedAt: Map<String, Long> = emptyMap()
     private var loadingOrders = false
 
     val isOwner: Boolean get() = role == Role.Owner || role == Role.Help
@@ -108,6 +135,10 @@ class ShopStore {
         chatUnread = 0
         supportUnread = 0
         refundsPending = 0
+        activeJobs = 0
+        incoming = emptySet()
+        offlineSince = null
+        misses = 0
         fresh = emptySet()
         error = null
         seenNew = null
@@ -160,23 +191,35 @@ class ShopStore {
         loadingOrders = true
         try {
             val r: OrdersResponse = Api.get("/shop/orders")
+            connected()
             val waiting = r.orders.filter { it.status == "slip_review" }.map { it.id }.toSet()
             val unread = r.orders.sumOf { it.unread }
-            // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · ข้อความแชทใหม่ = ดัง 1 รอบ
+            val late = dueReminders(r.orders)
+            remindedAt = remindedAt.filterKeys { it in waiting } + late.associateWith { System.currentTimeMillis() / 1000 }
+            // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · รอนาน = เสียงเร่ง · ข้อความแชทใหม่ = ดังครั้งเดียว
+            var rang = false
             val seen = seenNew
             if (seen != null) {
                 val added = r.orders.filter { it.id in waiting && it.id !in seen }
                 if (added.isNotEmpty()) {
-                    Chime.play(3)
+                    rang = true
+                    Chime.play(Chime.Name.NewOrder)
                     Feedback.warning()
-                    Toast.show(if (added.size == 1) "ออเดอร์ใหม่ #${added[0].code} · รอตรวจสลิป" else "ออเดอร์ใหม่ ${added.size} รายการ · รอตรวจสลิป")
+                    if (!takeover) Toast.show(if (added.size == 1) "ออเดอร์ใหม่ #${added[0].code} · รอตรวจสลิป" else "ออเดอร์ใหม่ ${added.size} รายการ · รอตรวจสลิป")
                     fresh = added.map { it.id }.toSet()
-                } else if (unread > (seenUnread ?: unread)) {
-                    Chime.play(1)
+                    if (takeover) incoming = waiting
+                } else if (late.isEmpty() && unread > (seenUnread ?: unread)) {
+                    Chime.play(Chime.Name.Chat)
                 }
             }
+            if (late.isNotEmpty() && !rang) {
+                Chime.play(Chime.Name.Waiting)
+                Feedback.warning()
+            }
+            if (seen == null && takeover && testNewOrder) incoming = waiting
             seenNew = waiting
             seenUnread = unread
+            incoming = incoming intersect waiting
             orders = r.orders
             stats = r.stats
             walkins = r.walkins.orEmpty()
@@ -186,16 +229,52 @@ class ShopStore {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            missed(e)
             error = userMessage(e)
         } finally {
             loadingOrders = false
         }
     }
 
-    private suspend fun loadBadges() {
-        val b = quiet { Api.get<Badges>("/shop/badges") } ?: return
+    /** กด "หยุดเสียง ดูทีหลัง" หรือไปตรวจสลิป */
+    fun silence() {
+        incoming = emptySet()
+        Chime.stop()
+    }
+
+    fun connected() {
+        misses = 0
+        lastContact = nowSec()
+        offlineSince = if (testOffline) offlineSince ?: nowSec() else null
+    }
+
+    fun missed(e: Exception) {
+        if ((e as? ApiError)?.status != 0) return
+        misses++
+        if (misses >= 2 && offlineSince == null) offlineSince = lastContact
+    }
+
+    /** ออเดอร์รอตรวจสลิปที่ถึงเวลาเตือน (ครบ 5 นาที แล้วทุก 10 นาที) */
+    private fun dueReminders(list: List<ShopOrder>): List<String> {
+        val now = System.currentTimeMillis() / 1000
+        return list.filter {
+            it.status == "slip_review" && now - it.clockStart >= ShopOrder.STALE_SLIP && now - (remindedAt[it.id] ?: 0L) >= ShopOrder.STALE_REPEAT
+        }.map { it.id }
+    }
+
+    suspend fun loadBadges() {
+        val b: Badges = try {
+            Api.get("/shop/badges")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            missed(e)
+            return
+        }
+        connected()
         // อยู่หน้าอื่น: มีออเดอร์ใหม่เข้า → ไปดึงรายการมา (เสียงและข้อความดังจากที่เดียวกัน)
-        if (watch == Watch.Badges && (b.newOrders > newOrders || b.chatUnread > chatUnread)) loadOrders()
+        // หรือมีออเดอร์ที่ถึงเวลาเตือนซ้ำ
+        if (watch == Watch.Badges && (b.newOrders > newOrders || b.chatUnread > chatUnread || (b.newOrders > 0 && dueReminders(orders.orEmpty()).isNotEmpty()))) loadOrders()
         if (watch == Watch.Badges) {
             newOrders = b.newOrders
             chatUnread = b.chatUnread
@@ -213,18 +292,44 @@ class ShopStore {
         val ok = try {
             Api.run("POST", "/shop/orders/${order.id}/$action", body)
             Feedback.success()
+            if (action == "confirm-payment" || action == "advance") Chime.play(Chime.Name.Done)
             true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Feedback.error()
+            Chime.play(Chime.Name.Error)
             Toast.show(e)
             false
         }
-        // คำขอที่กำลังวิ่งอยู่อาจเก่ากว่าปุ่มที่เพิ่งกด รอให้จบแล้วดึงใหม่
+        resync()
+        return ok
+    }
+
+    /** สั่งงานอย่างเดียว ยังไม่ดึงรายการใหม่ (มือถือ: ให้ปุ่มขึ้นเครื่องหมายถูกก่อนการ์ดหาย) */
+    suspend fun post(order: ShopOrder, action: String, body: Map<String, Any?> = emptyMap(), quiet: Boolean = false): Boolean = try {
+        Api.run("POST", "/shop/orders/${order.id}/$action", body)
+        if (!quiet) {
+            Feedback.success()
+            Chime.play(Chime.Name.Done)
+        }
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (!quiet) {
+            Feedback.error()
+            Chime.play(Chime.Name.Error)
+            Toast.show(e)
+            resync()
+        }
+        false
+    }
+
+    /** ดึงออเดอร์ใหม่หลังกดปุ่ม: คำขอที่กำลังวิ่งอยู่อาจเก่ากว่าปุ่มที่เพิ่งกด รอให้จบก่อน */
+    suspend fun resync() {
         while (loadingOrders) delay(80)
         loadOrders()
-        return ok
     }
 
     fun markRead(id: String) {

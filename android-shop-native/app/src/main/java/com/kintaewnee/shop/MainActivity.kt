@@ -1,7 +1,9 @@
 package com.kintaewnee.shop
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.kintaewnee.shop.ui.screens.RootView
@@ -10,7 +12,8 @@ import com.kintaewnee.shop.ui.theme.KinTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // แอปร้านมีโหมดสว่างอย่างเดียว: ไอคอนแถบสถานะเป็นสีเข้มเสมอ
+        enableEdgeToEdge(SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT), SystemBarStyle.light(Color.TRANSPARENT, Color.argb(0x80, 0xFF, 0xFF, 0xFF)))
         var email: String? = null
         var password: String? = null
         if (BuildConfig.DEBUG) {
@@ -19,7 +22,9 @@ class MainActivity : ComponentActivity() {
             intent.getStringExtra("ktn.api_base")?.let { Config.apiBase = it }
             email = intent.getStringExtra("ktn.demo_email")
             password = intent.getStringExtra("ktn.demo_password")
-            intent.getStringExtra("ktn.open")?.let { App.router.open("/shop/" + if (it == "orders") "" else it) }
+            intent.getStringExtra("ktn.open")?.let { if (it.startsWith("slip=")) App.router.slip = it.drop(5) else App.router.open("/shop/" + if (it == "orders") "" else it) }
+            App.store.testNewOrder = intent.hasExtra("ktn.new_order")
+            App.store.testOffline = intent.hasExtra("ktn.offline")
         }
         App.session.start(email, password)
         setContent { KinTheme { RootView(this) } }
