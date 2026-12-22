@@ -29,13 +29,14 @@ class LocationStore(private val context: Context) {
         get() = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+    /** exact = ปักหมุด/ดูตำแหน่งบนแผนที่: ใช้ GPS (ถ้าให้สิทธิ์ตำแหน่งละเอียด) เหมือนเว็บและ iOS · ปกติแค่รู้ย่าน ประหยัดแบต */
     @SuppressLint("MissingPermission")
-    suspend fun fetch() {
+    suspend fun fetch(exact: Boolean = false) {
         if (!hasPermission) return
         error.value = null
         try {
             val client = LocationServices.getFusedLocationProviderClient(context)
-            val loc = client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null).await()
+            val loc = client.getCurrentLocation(if (exact) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY, null).await()
                 ?: client.lastLocation.await()
             if (loc == null) {
                 error.value = "หาตำแหน่งไม่ได้ ลองใหม่อีกครั้ง"

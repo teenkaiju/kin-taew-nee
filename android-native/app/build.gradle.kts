@@ -80,8 +80,10 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.caverock:androidsvg-aar:1.4")
 
-    // แผนที่ OpenStreetMap ผ่าน OpenFreeMap (ฟรี ไม่ต้องมี key) · ตัว OpenGL ใช้ได้กับมือถือรุ่นเก่า
-    implementation("org.maplibre.gl:android-sdk-opengl:12.3.1")
+    // แผนที่ OpenStreetMap ผ่าน OpenFreeMap (ฟรี ไม่ต้องมี key)
+    // ตัวจริงใช้ OpenGL (รองรับเครื่องเก่ากว่า) · ตัว debug ใช้ Vulkan เพราะ OpenGL ในเครื่องจำลองไม่วาดชื่อสถานที่ (maplibre-native #3648)
+    debugImplementation("org.maplibre.gl:android-sdk-vulkan:12.3.1")
+    releaseImplementation("org.maplibre.gl:android-sdk-opengl:12.3.1")
 
     // แจ้งเตือน (ใช้จริงเมื่อมี google-services.json)
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))

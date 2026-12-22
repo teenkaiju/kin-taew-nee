@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,7 +33,10 @@ import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -80,7 +80,6 @@ import com.kintaewnee.customer.ui.components.ListToggle
 import com.kintaewnee.customer.ui.components.ListSection
 import com.kintaewnee.customer.ui.components.Chip
 import com.kintaewnee.customer.ui.components.Loading
-import com.kintaewnee.customer.ui.components.LocalScreen
 import com.kintaewnee.customer.ui.components.PrimaryButton
 import com.kintaewnee.customer.ui.components.TopBar
 import com.kintaewnee.customer.ui.components.rememberLocationRequest
@@ -90,11 +89,16 @@ import com.kintaewnee.customer.ui.theme.bold
 import com.kintaewnee.customer.ui.theme.semibold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 
-/** ตะกร้า + วิธีรับ + วิธีจ่าย + โค้ดส่วนลด → ราคาจริงจาก POST /quote → สร้างออเดอร์ POST /orders */
+/**
+ * ตะกร้า + วิธีรับ + วิธีจ่าย + โค้ดส่วนลด → ราคาจริงจาก POST /quote → สร้างออเดอร์ POST /orders
+ * panel = จอกว้าง: เป็นช่องขวาของหน้าร้าน (CartPanel)
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CheckoutScreen(shopId: String) {
+fun CheckoutScreen(shopId: String, panel: Boolean = false) {
     val nav = LocalNav.current
     val ctx = LocalContext.current
     val c = K.colors
@@ -144,7 +148,7 @@ fun CheckoutScreen(shopId: String) {
         (!slotsOn || !whenSlot || slotAt != null)
     val quoteKey = "$method|$payMethod|${code.orEmpty()}|${pin?.let { "${it.first},${it.second}" }.orEmpty()}|" + lines.joinToString(";") { "${it.key}x${it.qty}" }
 
-    val requestLocation = rememberLocationRequest { ok -> if (ok) scope.launch { loc.fetch() } else loc.onDenied() }
+    val requestLocation = rememberLocationRequest { ok -> if (ok) scope.launch { loc.fetch(exact = true) } else loc.onDenied() }
 
     fun body(extra: Map<String, Any?> = emptyMap()): Map<String, Any?> {
         val b = mutableMapOf<String, Any?>(
@@ -195,7 +199,7 @@ fun CheckoutScreen(shopId: String) {
     fun usePhone() {
         chosen = null
         picked = null
-        if (loc.hasPermission) scope.launch { loc.fetch() } else requestLocation()
+        if (loc.hasPermission) scope.launch { loc.fetch(exact = true) } else requestLocation()
     }
 
     fun placeOrder() {
@@ -227,7 +231,7 @@ fun CheckoutScreen(shopId: String) {
         }
     }
 
-    // หมวดในหน้าจ่าย · จอแคบเรียงลงมา จอกว้างแบ่งสองคอลัมน์
+    // หมวดในหน้าจ่าย · จอกว้างใช้ methodPart กับ codePart ในแผ่นที่เปิดจากช่องตะกร้า
     val itemsPart: @Composable () -> Unit = {
         ListSection("รายการ") {
             FoldRows(lines, { it.key }) { l, last ->
@@ -391,23 +395,41 @@ fun CheckoutScreen(shopId: String) {
         )
     }
 
-    val screen = LocalScreen.current
-    Column(Modifier.fillMaxSize().background(c.bgSoft)) {
-        TopBar(data?.shop?.name ?: "ตะกร้า", onBack = { nav.popBackStack() })
-        if (screen.wide && screen.pane >= 700.dp && lines.isNotEmpty()) {
-            // จอกว้าง: ซ้ายเลือกวิธีรับและจ่าย ขวารายการ ยอดรวม และปุ่มจ่าย
-            Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 1080.dp).weight(1f).imePadding()) {
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) { methodPart(); payPart() }
-                Column(Modifier.width(if (screen.pane < 900.dp) 340.dp else 420.dp).fillMaxHeight()) {
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                        itemsPart(); codePart(); totalPart()
-                        ErrorBanner(error, Modifier.padding(16.dp))
-                    }
-                    Box(Modifier.navigationBarsPadding().padding(16.dp)) { payButton() }
+    if (panel) {
+        var sheet by remember { mutableStateOf<String?>(null) }
+        val ready = pin != null && phone.count { it.isDigit() } >= 9
+        CartPanel(
+            data?.shop, lines, { l, n -> cart.setQty(shopId, l.key, minOf(50, n)) }, { cart.clear(shopId) },
+            method, { method = it }, pin?.let { MapPoint(it.first, it.second) },
+            if (method == "delivery") PlaceLine(
+                note.ifEmpty { chosen?.label ?: if (pin == null) "ยังไม่ได้ปักหมุดที่ส่ง" else "ปักหมุดแล้ว" },
+                if (ready) listOfNotNull(quote?.distanceM?.let { String.format(Locale.US, "%.1f กม.", it / 1000) }, "โทร $phone").joinToString(" ") else if (pin == null) "เลือกจุดส่งและใส่เบอร์โทรก่อนสั่ง" else "ใส่เบอร์โทรให้ร้านติดต่อก่อนสั่ง",
+                !ready, if (ready) "เปลี่ยน" else "ใส่",
+            ) else PlaceLine(
+                if (slotsOn && whenSlot) slotAt?.let { "นัดรับ ${timeText(it)}" } ?: "ยังไม่ได้เลือกเวลานัดรับ" else "รับเร็วที่สุด ประมาณ ${data?.shop?.waitMinutes ?: 0} นาที",
+                note.ifEmpty { "เพิ่มหมายเหตุถึงร้านได้" }, slotsOn && whenSlot && slotAt == null, "เปลี่ยน",
+            ),
+            { sheet = "place" }, table, { table = it },
+            code, codes.size, quote, { sheet = "code" }, { code = null },
+            diet?.text(), sendDiet, { sendDiet = it },
+            payshopOK, payMethod, { payMethod = it }, quote?.total ?: lines.sumOf { it.qty * it.unitPrice }, error ?: quoteError,
+            if (me?.user == null) "เข้าสู่ระบบเพื่อสั่ง" else if (payMethod == "payshop") "ไปจ่ายในเป๋าตัง" else "ไปจ่ายเงิน",
+            press.busy || me?.user == null || canOrder, press, { placeOrder() },
+        )
+        LaunchedEffect(code) { if (code != null) sheet = null }
+        sheet?.let { which ->
+            ModalBottomSheet({ sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.bgSoft) {
+                Column(Modifier.verticalScroll(rememberScrollState()).imePadding().padding(bottom = 24.dp)) {
+                    if (which == "place") methodPart() else codePart()
+                    PrimaryButton("เสร็จแล้ว", { sheet = null }, Modifier.padding(16.dp))
                 }
             }
-            return@Column
         }
+        return
+    }
+
+    Column(Modifier.fillMaxSize().background(c.bgSoft)) {
+        TopBar(data?.shop?.name ?: "ตะกร้า", onBack = { nav.popBackStack() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).imePadding().padding(bottom = 16.dp)) {
             if (lines.isEmpty()) {
                 ListSection { ListRow(divider = false) { Text("ตะกร้าว่าง", style = KType.body, color = c.muted) } }

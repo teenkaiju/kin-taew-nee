@@ -248,6 +248,8 @@ fun TopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val c = K.colors
+    // จอกว้าง: หน้าแรกของแท็บมีแถบบน (MainBar) อยู่แล้ว ไม่ต้องมีหัวซ้ำ
+    if (LocalScreen.current.wide && large) return Spacer(Modifier.height(10.dp))
     Column(Modifier.fillMaxWidth().background(c.bgSoft).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             // หน้าแรกของช่องขวา (จอกว้าง) ไม่มีที่ให้กลับ
