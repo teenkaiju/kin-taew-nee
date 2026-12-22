@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [phone, pad, shop]
+        app: [phone]
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ matrix.app == 'shop' && 'screen-data-shop-apps' || 'screen-data-ios' }}" }
@@ -81,5 +81,5 @@ jobs:
         run: |
           python3 -m pip install --break-system-packages -q pillow
           find shots -name '*.png' | sort; mkdir pick
-          for f in $(find shots -name '*.png' | grep -Ei "review|chats|team|noti|slip|done|report|05b|04-"); do cp "$f" "pick/$(basename "$f")"; done
+          for f in $(find shots -name '*.png' | grep -Ei "review|chats|team|noti|slip|done|report|05b|04-|17-"); do cp "$f" "pick/$(basename "$f")"; done
           python3 labsrc/lab/montage.py pick
