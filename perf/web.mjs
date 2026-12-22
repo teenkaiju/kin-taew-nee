@@ -3,11 +3,12 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 const BASE = "http://localhost:8123";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const chrome = spawn(process.env.CHROME ?? "google-chrome", ["--headless=new", "--remote-debugging-port=9333", "--no-sandbox", "--user-data-dir=" + fs.mkdtempSync("/tmp/ch-"), "--window-size=390,844", "about:blank"], { stdio: "ignore" });
+const chrome = spawn(process.env.CHROME ?? "google-chrome", ["--headless=new", "--remote-debugging-port=9333", "--no-sandbox", "--user-data-dir=" + fs.mkdtempSync("/tmp/ch-"), "--window-size=390,844", "about:blank"], { stdio: ["ignore", "ignore", fs.openSync("/tmp/chrome.log", "w")] });
 let ver;
-for (let i = 0; i < 50 && !ver; i++) ver = await fetch("http://localhost:9333/json/version").then((r) => r.json()).catch(() => sleep(300).then(() => null));
+for (let i = 0; i < 130 && !ver; i++) ver = await fetch("http://127.0.0.1:9333/json/version").then((r) => r.json()).catch(() => sleep(300).then(() => null));
+if (!ver) { console.log(fs.readFileSync("/tmp/chrome.log", "utf8").slice(-3000)); process.exit(1); }
 console.log(ver.Browser);
-const tab = await (await fetch("http://localhost:9333/json/new?about:blank", { method: "PUT" })).json();
+const tab = await (await fetch("http://127.0.0.1:9333/json/new?about:blank", { method: "PUT" })).json();
 const ws = new WebSocket(tab.webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));
 let id = 0;

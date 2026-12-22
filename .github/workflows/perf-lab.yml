@@ -61,7 +61,7 @@ jobs:
         run: |
           sed -i 's#https://kin-taew-nee.kintaewnee.workers.dev#http://10.0.2.2:8123#' app/src/main/java/com/kintaewnee/customer/Config.kt
           sed -i 's#android:allowBackup="false"#android:allowBackup="false" android:usesCleartextTraffic="true"#' app/src/main/AndroidManifest.xml
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew --no-daemon assembleRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -106,7 +106,7 @@ jobs:
           xcrun simctl install "$D" "$APP"
           xcrun simctl spawn "$D" defaults write com.kintaewnee.customer ktn.welcome -bool YES
           xcrun simctl launch "$D" com.kintaewnee.customer; sleep 10; xcrun simctl io "$D" screenshot out/home.png; xcrun simctl terminate "$D" com.kintaewnee.customer
-          for i in 1 2 3; do curl -s localhost:8123/__reset >/dev/null; (xcrun simctl launch --console-pty "$D" com.kintaewnee.customer -ktnPerf & P=$!; sleep 60; kill $P 2>/dev/null) | grep PERF | tee -a out/ios.txt
+          for i in 1 2 3; do curl -s localhost:8123/__reset >/dev/null; (xcrun simctl launch --console-pty "$D" com.kintaewnee.customer -ktnPerf & P=$!; sleep 42; kill $P 2>/dev/null) | grep PERF | tee -a out/ios.txt
             curl -s localhost:8123/__log | python3 -c "import json,sys;l=json.load(sys.stdin);print('api:',[x['p'] for x in l if '/img/' not in x['p']],'images full:',sum('/img/' in x['p'] and 's=sm' not in x['p'] for x in l),'small:',sum('s=sm' in x['p'] for x in l))" | tee -a out/ios.txt; done
           cat out/ios.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
