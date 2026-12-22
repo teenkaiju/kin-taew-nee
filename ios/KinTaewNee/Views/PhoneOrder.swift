@@ -57,7 +57,6 @@ extension OrderView {
         let refunding = d.refund != nil
         return ScrollView {
             VStack(spacing: 14) {
-                PintoPull().padding(.bottom, -14)
                 if refunding { RefundBlock(detail: d) { Task { await load() } } } else { hero(d) }
                 SlipNotices(detail: d) { showCancel = true }
                 if !refunding, !["cancelled", "rejected"].contains(o.status) { OrderSteps(order: o) }
@@ -74,6 +73,7 @@ extension OrderView {
                 }
                 ErrorBanner(message: error)
             }
+            .overlay(alignment: .top) { PintoPull() }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
         }
         .refreshable { await PintoPull.hold { await load() } }
