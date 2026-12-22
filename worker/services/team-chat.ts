@@ -1,0 +1,117 @@
+import type { Env } from "../types.ts";
+import { newId } from "./auth.ts";
+
+/**
+ * แชทลูกค้ากับทีมงาน (ลูกค้า: /api/team-chat · แอดมิน: /api/admin/team-chats)
+ * ลูกค้า 1 คนมี 1 ห้อง · คนละชุดกับซัพพอร์ตของร้าน (support_messages)
+ */
+export const TEAM_CHAT_KEEP_SEC = 90 * 86400;
+export const TEAM_CHAT_MAX = 1000;
+
+export type TeamSender = "customer" | "team";
+export type TeamMsg = { id: string; sender: TeamSender; author_name: string | null; body: string; created_at: number };
+
+export const cleanTeamBody = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, TEAM_CHAT_MAX) : "");
+export const teamPreview = (body: string) => (body.length > 80 ? body.slice(0, 79) + "…" : body);
+
+/** 200 ข้อความล่าสุด เก่า → ใหม่ */
+export async function teamMessages(env: Env, userId: string): Promise<TeamMsg[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT m.id, m.sender, u.name AS author_name, m.body, m.created_at
+     FROM team_messages m LEFT JOIN users u ON u.id = m.author_id
+     WHERE m.user_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 200`
+  )
+    .bind(userId)
+    .all<TeamMsg>();
+  return results.reverse();
+}
+
+/** ส่งข้อความ · คืน first = อีกฝั่งยังไม่มีข้อความค้างอ่านมาก่อน (แจ้งเตือนครั้งเดียวต่อรอบ ไม่แจ้งทุกข้อความที่พิมพ์ติดกัน) */
+export async function postTeamMessage(env: Env, userId: string, sender: TeamSender, authorId: string, body: string, at: number) {
+  const before = await env.DB.prepare("SELECT last_at, last_customer_at, last_team_at, seen_customer, seen_team FROM team_threads WHERE user_id = ?")
+    .bind(userId)
+    .first<{ last_at: number; last_customer_at: number; last_team_at: number; seen_customer: number; seen_team: number }>();
+  // เวลาเก็บเป็นวินาที: ตอบภายในวินาทีเดียวกันต้องไม่ถูกนับว่าอีกฝั่งอ่านแล้ว จึงให้เวลาในห้องเดินหน้าเสมอ
+  const t = Math.max(at, (before?.last_at ?? 0) + 1);
+  const id = newId();
+  const mine = sender === "customer";
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO team_messages (id, user_id, sender, author_id, body, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(
+      id,
+      userId,
+      sender,
+      authorId,
+      body,
+      t
+    ),
+    // คนส่งถือว่าอ่านถึงตอนนี้แล้ว
+    env.DB.prepare(
+      mine
+        ? `INSERT INTO team_threads (user_id, last_at, last_customer_at, seen_customer) VALUES (?1, ?2, ?2, ?2)
+           ON CONFLICT(user_id) DO UPDATE SET last_at = ?2, last_customer_at = ?2, seen_customer = ?2`
+        : `INSERT INTO team_threads (user_id, last_at, last_team_at, seen_team) VALUES (?1, ?2, ?2, ?2)
+           ON CONFLICT(user_id) DO UPDATE SET last_at = ?2, last_team_at = ?2, seen_team = ?2`
+    ).bind(userId, t),
+  ]);
+  const waiting = before ? (mine ? before.last_customer_at > before.seen_team : before.last_team_at > before.seen_customer) : false;
+  return { id, at: t, first: !waiting };
+}
+
+/** เปิดอ่านแล้ว: อ่านถึงข้อความล่าสุดที่เห็น · เขียนเฉพาะตอนมีของใหม่ (หน้านี้โหลดซ้ำทุกไม่กี่วินาที) */
+export async function markTeamSeen(env: Env, userId: string, who: TeamSender, upTo: number) {
+  const [seen, last] = who === "customer" ? ["seen_customer", "last_team_at"] : ["seen_team", "last_customer_at"];
+  await env.DB.prepare(`UPDATE team_threads SET ${seen} = ?1 WHERE user_id = ?2 AND ${seen} < ?1 AND ${last} > ${seen}`).bind(upTo, userId).run();
+}
+
+/** จำนวนข้อความจากทีมงานที่ลูกค้ายังไม่อ่าน · ปกติ (ไม่มีของใหม่) อ่านแถวเดียว */
+export async function teamUnreadForCustomer(env: Env, userId: string): Promise<number> {
+  const th = await env.DB.prepare("SELECT last_team_at, seen_customer FROM team_threads WHERE user_id = ?")
+    .bind(userId)
+    .first<{ last_team_at: number; seen_customer: number }>();
+  if (!th || th.last_team_at <= th.seen_customer) return 0;
+  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM team_messages WHERE user_id = ? AND created_at > ? AND sender = 'team'")
+    .bind(userId, th.seen_customer)
+    .first<{ n: number }>();
+  return r?.n ?? 0;
+}
+
+/** แถว "ทีมงานกินแถวนี้" ในรายการแชทของลูกค้า · ไม่เคยคุย = last null */
+export async function teamPeek(env: Env, userId: string) {
+  const [unread, last] = await Promise.all([
+    teamUnreadForCustomer(env, userId),
+    env.DB.prepare("SELECT body, sender, created_at FROM team_messages WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1")
+      .bind(userId)
+      .first<{ body: string; sender: TeamSender; created_at: number }>(),
+  ]);
+  return { unread, last: last ? { body: teamPreview(last.body), mine: last.sender === "customer", at: last.created_at } : null };
+}
+
+/** กล่องของแอดมิน: ยังไม่อ่านขึ้นก่อน */
+export async function teamThreads(env: Env) {
+  const { results } = await env.DB.prepare(
+    `SELECT th.user_id, u.name AS user_name, th.last_at, (th.last_customer_at > th.seen_team) AS waiting,
+       (SELECT body FROM team_messages m WHERE m.user_id = th.user_id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_body,
+       (SELECT COUNT(*) FROM team_messages m WHERE m.user_id = th.user_id AND m.created_at > th.seen_team AND m.sender = 'customer') AS unread
+     FROM team_threads th JOIN users u ON u.id = th.user_id
+     ORDER BY waiting DESC, th.last_at DESC LIMIT 100`
+  ).all<{ user_id: string; user_name: string; last_at: number; waiting: number; last_body: string | null; unread: number }>();
+  return results.map(({ waiting: _w, last_body, ...r }) => ({ ...r, last_body: last_body ? teamPreview(last_body) : null }));
+}
+
+/** จำนวนลูกค้าที่ทักมาแล้วทีมงานยังไม่อ่าน (รวมในตัวเลขบนเมนูซัพพอร์ตของแอดมิน) */
+export async function teamUnreadForAdmins(env: Env): Promise<number> {
+  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM team_threads WHERE last_customer_at > seen_team").first<{ n: number }>();
+  return r?.n ?? 0;
+}
+
+/** ลบข้อความเกิน 90 วัน และห้องที่ไม่เหลือข้อความ (cron รายวัน) */
+export const teamCleanupStatements = (env: Pick<Env, "DB">, t: number) => [
+  env.DB.prepare("DELETE FROM team_messages WHERE created_at < ?").bind(t - TEAM_CHAT_KEEP_SEC),
+  env.DB.prepare("DELETE FROM team_threads WHERE last_at < ?").bind(t - TEAM_CHAT_KEEP_SEC),
+];
+
+/** ลบบัญชีลูกค้า: ลบแชททั้งห้อง */
+export const deleteTeamChatStatements = (db: D1Database, userId: string) => [
+  db.prepare("DELETE FROM team_messages WHERE user_id = ?").bind(userId),
+  db.prepare("DELETE FROM team_threads WHERE user_id = ?").bind(userId),
+];
