@@ -8,6 +8,8 @@ import { googleAppAudiences } from "../services/google-id.ts";
 import { appleAppAudiences } from "../services/apple-id.ts";
 import { DEMO_ADMIN_ID, DEMO_CUSTOMER_ID, DEMO_OWNER_ID, DEMO_TEST_LOGIN, SAMPLE_SHOP_LOGINS, demoEnabled, ensureDemo } from "../services/demo.ts";
 import type { User } from "../types.ts";
+import { emailConfigured } from "../services/email.ts";
+import { finishReset, finishSignup, loginWithPassword, startReset, startSignup, type EmailAuthError } from "../services/email-auth.ts";
 
 const auth = new Hono<AppEnv>();
 
@@ -21,6 +23,8 @@ auth.get("/config", (c) =>
   c.json({
     google: googleConfigured(c.env),
     line: Boolean(c.env.LINE_CHANNEL_ID && c.env.LINE_CHANNEL_SECRET),
+    // สมัคร/เข้าด้วยอีเมล + รหัสผ่าน (ไม่มีในเว็บแอดมิน: แอดมินเข้าด้วย Google เท่านั้น)
+    email: emailConfigured(c.env) && siteOfOrigin(new URL(c.req.url).origin) !== "admin",
     dev: c.env.DEV_LOGIN === "true",
     dev_code: Boolean(c.env.DEV_LOGIN_CODE),
     demo: demoEnabled(c.env),
@@ -29,6 +33,7 @@ auth.get("/config", (c) =>
       google: googleAppAudiences(c.env).length > 0,
       line: Boolean(c.env.LINE_CHANNEL_ID),
       apple: appleAppAudiences(c.env).length > 0,
+      email: emailConfigured(c.env),
       google_web_client_id: c.env.GOOGLE_CLIENT_ID ?? null,
     },
   })
@@ -199,6 +204,63 @@ auth.post("/dev", async (c) => {
   if (isAppClient(c)) return c.json({ ok: true, ...(await issueAppTokens(c.env, user.id, "dev", body as Record<string, unknown>)) });
   await createSession(c, user.id, "dev");
   return c.json({ ok: true });
+});
+
+// ---------- อีเมล + รหัสผ่าน (services/email-auth.ts) ----------
+// เว็บ: ได้คุกกี้ แล้วหน้าเว็บพาไป /login/continue (ยอมรับข้อกำหนด/กรอกชื่อถ้ายังไม่ทำ) · แอป (X-Client: app): ได้คู่ token
+// แอดมินเข้าด้วย Google เท่านั้น: เว็บแอดมินเรียก route พวกนี้ไม่ได้
+type EmailBody = { email?: unknown; password?: unknown; name?: unknown; code?: unknown; device_name?: unknown; platform?: unknown };
+const emailBody = (c: Context<AppEnv>) => c.req.json<EmailBody>().catch(() => ({}) as EmailBody);
+const emailFail = (c: Context<AppEnv>, e: EmailAuthError) => c.json({ error: e.error, code: e.code, resend_in: e.resend_in }, e.status);
+const onAdminSite = (c: Context<AppEnv>) => siteOfOrigin(new URL(c.req.url).origin) === "admin";
+
+/** ยืนยันตัวตนผ่านแล้ว: บัญชีถูกระงับ = ไม่ให้เข้า · แอปได้ token · เว็บได้คุกกี้ */
+async function emailLoggedIn(c: Context<AppEnv>, user: User, body: EmailBody) {
+  if (user.suspended_at) {
+    if (isAppClient(c)) {
+      const note = await c.env.DB.prepare("SELECT suspend_note FROM users WHERE id = ?").bind(user.id).first<{ suspend_note: string | null }>();
+      return c.json({ error: "บัญชีนี้ถูกระงับ", code: "suspended", suspended: true, reason: note?.suspend_note ?? null }, 403);
+    }
+    await createSession(c, user.id, "suspended", 600);
+    return c.json({ error: "บัญชีนี้ถูกระงับ", code: "suspended", suspended: true }, 403);
+  }
+  if (isAppClient(c)) return c.json({ ok: true, ...(await issueAppTokens(c.env, user.id, "email", body as Record<string, unknown>)) });
+  await destroySession(c);
+  await createSession(c, user.id, "email");
+  return c.json({ ok: true });
+}
+
+auth.post("/email/signup", async (c) => {
+  if (onAdminSite(c)) return c.json({ error: "แอดมินเข้าด้วย Google เท่านั้น", code: "admin_google_only" }, 403);
+  const r = await startSignup(c, await emailBody(c));
+  return r.ok ? c.json({ ok: true, resend_in: r.resend_in }) : emailFail(c, r);
+});
+
+auth.post("/email/verify", async (c) => {
+  if (onAdminSite(c)) return c.json({ error: "แอดมินเข้าด้วย Google เท่านั้น", code: "admin_google_only" }, 403);
+  const body = await emailBody(c);
+  const r = await finishSignup(c, body);
+  return r.ok ? emailLoggedIn(c, r.user, body) : emailFail(c, r);
+});
+
+auth.post("/email/login", async (c) => {
+  if (onAdminSite(c)) return c.json({ error: "แอดมินเข้าด้วย Google เท่านั้น", code: "admin_google_only" }, 403);
+  const body = await emailBody(c);
+  const r = await loginWithPassword(c, body);
+  return r.ok ? emailLoggedIn(c, r.user, body) : emailFail(c, r);
+});
+
+auth.post("/email/reset", async (c) => {
+  if (onAdminSite(c)) return c.json({ error: "แอดมินเข้าด้วย Google เท่านั้น", code: "admin_google_only" }, 403);
+  const r = await startReset(c, await emailBody(c));
+  return r.ok ? c.json({ ok: true, resend_in: r.resend_in }) : emailFail(c, r);
+});
+
+auth.post("/email/reset/confirm", async (c) => {
+  if (onAdminSite(c)) return c.json({ error: "แอดมินเข้าด้วย Google เท่านั้น", code: "admin_google_only" }, 403);
+  const body = await emailBody(c);
+  const r = await finishReset(c, body);
+  return r.ok ? emailLoggedIn(c, r.user, body) : emailFail(c, r);
 });
 
 // ---------- เข้าใช้แบบทดลอง (ปิดได้ด้วย DEMO_LOGIN=false) ----------

@@ -498,7 +498,7 @@ struct Me: Decodable {
 }
 
 struct AuthConfig: Decodable {
-    struct App: Decodable { let google: Bool; let line: Bool; let apple: Bool? }
+    struct App: Decodable { let google: Bool; let line: Bool; let apple: Bool?; let email: Bool? }
     let demo: Bool?
     let app: App?
 }

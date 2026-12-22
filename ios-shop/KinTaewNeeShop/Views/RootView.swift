@@ -1,0 +1,204 @@
+import SwiftUI
+
+/// ทางเข้าแอป: เข้าสู่ระบบ → ข้อกำหนด → ชื่อ → เลือกเปิดร้าน/เข้าร่วมร้าน → แท็บตามบทบาท
+struct RootView: View {
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var store: ShopStore
+    @EnvironmentObject private var router: Router
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        ScreenReader { content }
+            .task(id: session.user?.id) {
+                store.reset()
+                guard session.isLoggedIn else {
+                    router.reset()
+                    return
+                }
+                await store.load()
+                #if DEBUG
+                router.openLaunchPage()
+                #endif
+            }
+            .task(id: phase) {
+                guard phase == .active else { return }
+                if session.isLoggedIn, store.phase == .ready { await store.load() }
+                await store.pollLoop()
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if !session.loaded {
+            Splash()
+        } else if session.offline {
+            LoadingOrError(error: "เชื่อมต่ออินเทอร์เน็ตไม่ได้") { await session.reload() }.background(Theme.bgSoft)
+        } else if !session.isLoggedIn {
+            LoginView()
+        } else if session.me?.needs?.terms != nil {
+            TermsView(kind: .customer)
+        } else if session.me?.needs?.profile == true {
+            ProfileView()
+        } else if session.me?.needs?.shopTerms == true {
+            TermsView(kind: .shop)
+        } else {
+            switch store.phase {
+            case .loading: Splash()
+            case .failed(let m): LoadingOrError(error: m) { await store.load() }.background(Theme.bgSoft)
+            case .none: ChooseView()
+            case .ready: ShopTabs()
+            }
+        }
+    }
+}
+
+struct Splash: View {
+    var body: some View {
+        VStack(spacing: 20) {
+            Image("Logo").resizable().scaledToFit().frame(width: 96).clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            ProgressView()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.bgSoft)
+    }
+}
+
+/// แท็บตามบทบาท: จอแคบ = แถบล่าง · จอกว้าง (iPad) = แถบบน แชทกับเพิ่มเติมเป็นสองช่อง ออเดอร์ใหม่และตรวจสลิปขึ้นเต็มจอ
+/// เจ้าของ: ออเดอร์ แชท เมนู เพิ่มเติม · หน้าร้าน: ออเดอร์ แชท ของหมด เพิ่มเติม · พนักงานส่ง: งานส่ง เพิ่มเติม
+/// ร้านรออนุมัติ: สถานะ เมนู ข้อมูลร้าน
+struct ShopTabs: View {
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var store: ShopStore
+    @EnvironmentObject private var router: Router
+    @Environment(\.screen) private var screen
+    @StateObject private var desk = MoreDesk()
+    @StateObject private var lanes = PhoneDesk()
+    @State private var sheet: OrderSheet?
+
+    private var pending: Bool { store.shop?.approved != true }
+
+    private var items: [RailItem] {
+        let more = RailItem(tab: .more, title: "เพิ่มเติม", icon: "ellipsis", badge: pending ? 0 : session.unread + (store.isOwner ? store.supportUnread + store.refundsPending : 0))
+        if store.role == .delivery {
+            if screen.wide { return [RailItem(tab: .home, title: "งานส่งของฉัน", icon: "bicycle", badge: store.activeJobs), RailItem(tab: .more, title: "บัญชี", icon: "person", badge: session.unread)] }
+            return [RailItem(tab: .home, title: "งานส่ง", icon: "bicycle", badge: store.activeJobs), RailItem(tab: .more, title: "บัญชี", icon: "person", badge: session.unread)]
+        }
+        let front = store.role == .front
+        if pending {
+            return [RailItem(tab: .home, title: "สถานะ", icon: "doc.text"), RailItem(tab: .menu, title: "เมนู", icon: "fork.knife"), more]
+        }
+        return [
+            RailItem(tab: .home, title: "ออเดอร์", icon: "list.clipboard", badge: store.newOrders),
+            RailItem(tab: .chat, title: "แชท", icon: "bubble.left.and.bubble.right", badge: store.chatUnread + (store.isOwner ? store.supportUnread : 0)),
+            RailItem(tab: .menu, title: front ? "ของหมด" : "เมนู", icon: "fork.knife"),
+            front && !screen.wide ? RailItem(tab: .more, title: "บัญชี", icon: "person", badge: session.unread) : more,
+        ]
+    }
+
+    var body: some View {
+        if store.shop != nil {
+            VStack(spacing: screen.wide ? 10 : 0) {
+                if screen.wide {
+                    TopBar(items: items) { sheet = .walkin }.padding(.top, 4)
+                    if let since = store.offlineSince { OfflineBanner(since: since).transition(.move(edge: .top).combined(with: .opacity)) }
+                }
+                // TabView ตัวเดียวกันทั้งจอแคบและกว้าง: ย่อ/ขยายหน้าต่างแล้วทุกแท็บยังอยู่ที่เดิม
+                TabView(selection: $router.tab) {
+                    ForEach(items) { i in
+                        page(i.tab)
+                            .toolbar(.hidden, for: .tabBar)
+                            .tag(i.tab)
+                    }
+                }
+                if showBar { PhoneBar(items: items, tab: $router.tab) { router.pop($0) }.transition(.move(edge: .bottom)) }
+            }
+            // แถบล่างอยู่ที่เดิมตอนแป้นพิมพ์ขึ้น (หน้าแรกของแท็บไม่มีช่องพิมพ์)
+            .ignoresSafeArea(showBar ? .keyboard : [], edges: .bottom)
+            .animation(Motion.quick, value: showBar)
+            .accessibilityHidden(covered)
+            .overlay { cover }
+            .background(Theme.bgSoft.ignoresSafeArea())
+            .animation(Motion.move, value: store.offlineSince)
+            .orderSheets($sheet)
+            .environmentObject(lanes)
+            .onAppear {
+                store.takeover = takesOrders
+                pushSlip()
+            }
+            .onChange(of: takesOrders) { _, on in store.takeover = on }
+            .onChange(of: wideOrders) { _, _ in pushSlip() }
+            .onChange(of: router.slip) { _, _ in pushSlip() }
+            .onChange(of: store.incoming.isEmpty) { _, none in if !none { sheet = nil } }
+        }
+    }
+
+    /// จอกว้างและดูแลออเดอร์ของร้านได้: ออเดอร์ใหม่และตรวจสลิปขึ้นเต็มจอ
+    private var takesOrders: Bool { store.role != .delivery && !pending }
+    private var wideOrders: Bool { screen.wide && takesOrders }
+    private var covered: Bool { takesOrders && (!store.incoming.isEmpty || (wideOrders && router.slip != nil)) }
+
+    /// มือถือ: แถบล่างอยู่เฉพาะหน้าแรกของแท็บ
+    private var showBar: Bool {
+        guard !screen.wide else { return false }
+        switch router.tab {
+        case .home: return router.home.isEmpty
+        case .chat: return router.chat.isEmpty
+        case .menu: return router.menu.isEmpty
+        case .more: return router.more.isEmpty
+        }
+    }
+
+    /// มือถือตรวจสลิปเป็นหน้าที่เลื่อนเข้ามาในแท็บออเดอร์ (จอกว้างขึ้นเต็มจอ)
+    private func pushSlip() {
+        guard !screen.wide, let id = router.slip else { return }
+        router.slip = nil
+        router.tab = .home
+        router.home = [.phone(.slip(id))]
+    }
+
+    @ViewBuilder
+    private var cover: some View {
+        if takesOrders, !store.incoming.isEmpty {
+            if screen.wide { NewOrderScreen().transition(.opacity) } else { PhoneIncoming().environmentObject(lanes).transition(Motion.reduced ? .opacity : .move(edge: .bottom)) }
+        } else if wideOrders, let id = router.slip { SlipScreen(id: id).id(id).transition(.opacity) }
+    }
+
+    @ViewBuilder
+    private func page(_ tab: AppTab) -> some View {
+        switch tab {
+        case .home:
+            NavigationStack(path: $router.home) {
+                Group {
+                    if store.role == .delivery { DeliveriesView() } else if pending { PendingView() } else { OrdersView() }
+                }
+                .shopDestinations()
+            }
+        case .chat:
+            SplitStack(path: $router.chat, empty: "เลือกแชทจากรายการด้านซ้าย", icon: "bubble.left.and.bubble.right") { if screen.wide { ChatsView() } else { PhoneChats() } }
+        case .menu:
+            NavigationStack(path: $router.menu) {
+                Group {
+                    if screen.wide { if store.role == .front { WideSoldOut() } else { WideMenu() } } else { PhoneMenu(edit: store.isOwner) }
+                }
+                .shopDestinations()
+            }
+        case .more:
+            SplitStack(path: $router.more, first: store.isOwner ? (pending ? .settings : desk.first ?? .report) : .account) {
+                if pending, store.role != .delivery { PendingMore() } else if screen.wide { WideMore(desk: desk) } else if store.isOwner { PhoneMore(desk: desk) } else { PhoneMe(root: true) }
+            }
+        }
+    }
+}
+
+/// ร้านยังไม่อนุมัติ: หน้าเพิ่มเติมแบบสั้น
+struct PendingMore: View {
+    @EnvironmentObject private var session: Session
+    var body: some View {
+        Page(title: "เพิ่มเติม") {
+            MoreRow(route: .settings, icon: "slider.horizontal.3", title: "ข้อมูลร้าน", sub: "เวลาเปิด-ปิด · ค่าส่ง · แผนที่ · รูป")
+            MoreRow(route: .notifications, icon: "bell", title: "แจ้งเตือน", sub: "ผลการตรวจและข้อความจากทีมงาน", badge: session.unread)
+            MoreRow(route: .support, icon: "questionmark.circle", title: "ติดต่อทีมงาน", sub: "ตอบในเวลาทำการ 9:00–21:00")
+            AccountCard()
+        }
+    }
+}
