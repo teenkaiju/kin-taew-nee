@@ -27,5 +27,6 @@ jobs:
           sed -i '' "s#-only-testing:KinTaewNeeShopUITests/TabletTests #$ONLY#" ios-shop/ci-tablet.sh
           bash ios-shop/ci-tablet.sh || true
           python3 -m pip install --break-system-packages -q pillow
+          sleep 5; python3 lab/crash.py
           python3 lab/montage.py shots/tablet
           grep -c . backend.log; grep -iE "error" backend.log | head -20 || true
