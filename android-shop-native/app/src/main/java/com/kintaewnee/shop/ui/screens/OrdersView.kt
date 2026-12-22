@@ -1,7 +1,6 @@
 package com.kintaewnee.shop.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -46,9 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.Badges
@@ -183,11 +180,6 @@ fun OrdersView() {
         item("method") {
             ChipRow { listOf("all" to "ทั้งหมด", "pickup" to "รับที่ร้าน", "delivery" to "ร้านส่ง", "dinein" to "กินที่ร้าน").forEach { (k, v) -> Chip(v, method == k) { method = k } } }
         }
-        if (screen.wide) {
-            if (store.orders == null) item("load") { LoadingOrError(store.error) { store.loadOrders() } }
-            else item("board") { Board(lists, screen.pane, now, due) { sheet = it } }
-            return@LazyPage
-        }
         item("stage") {
             Segments(
                 listOf(Stage.New to "ใหม่ ${count(Stage.New)}", Stage.Cooking to "กำลังทำ ${count(Stage.Cooking)}", Stage.Ready to "พร้อม/ส่ง ${count(Stage.Ready)}", Stage.Done to "เสร็จ"),
@@ -223,7 +215,7 @@ private fun OrdersBar(onBusy: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.background(K.colors.surface)) {
         Row(Modifier.statusBarsPadding().fillMaxWidth().height(54.dp).padding(start = 16.dp, end = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            if (!LocalScreen.current.wide) RemoteImage(store.shop?.imageUrl, Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)), Icons.Filled.Storefront)
+            RemoteImage(store.shop?.imageUrl, Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)), Icons.Filled.Storefront)
             T(store.shop?.name.orEmpty(), KType.headline, modifier = Modifier.weight(1f), maxLines = 1)
             if (store.isOwner) store.shop?.let { s -> OpenButton(s.isOpen) { launchApp { store.toggleOpen() } } }
             Box {

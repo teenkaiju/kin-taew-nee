@@ -47,8 +47,8 @@ struct OrdersView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             HStack(spacing: 8) {
-                if !screen.wide { RemoteImage(path: store.shop?.imageUrl, icon: "storefront").frame(width: 32, height: 32).clipShape(RoundedRectangle(cornerRadius: 8)) }
-                Text(store.shop?.name ?? "").font(.kHeadline).lineLimit(1).frame(maxWidth: screen.wide ? 360 : 170, alignment: .leading)
+                RemoteImage(path: store.shop?.imageUrl, icon: "storefront").frame(width: 32, height: 32).clipShape(RoundedRectangle(cornerRadius: 8))
+                Text(store.shop?.name ?? "").font(.kHeadline).lineLimit(1).frame(maxWidth: 170, alignment: .leading)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -86,12 +86,11 @@ struct OrdersView: View {
                         Chip(title: m.1, on: method == m.0) { method = m.0 }
                     }
                 }
-                if screen.wide {
-                    if store.orders == nil {
-                        LoadingOrError(error: store.error) { await store.loadOrders() }
-                    } else {
-                        board(new, cooking, ready, done, now)
-                    }
+                Segments(options: [
+                    (Tab.new, "ใหม่ \(new.count)"), (.cooking, "กำลังทำ \(cooking.count)"), (.ready, "พร้อม/ส่ง \(ready.count)"), (.done, "เสร็จ"),
+                ], value: $tab)
+                if store.orders == nil {
+                    LoadingOrError(error: store.error) { await store.loadOrders() }
                 } else {
                     switch tab {
                     case .new: cards(new, now, empty: "ออเดอร์ใหม่จะขึ้นที่นี่พร้อมเสียงเตือน")
@@ -105,7 +104,7 @@ struct OrdersView: View {
                 refundCard
             }
             .padding(16)
-            .frame(maxWidth: screen.wide ? .infinity : 720)
+            .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
         .refreshable {
@@ -256,21 +255,6 @@ extension View {
             case .walkin: WalkinSheet()
             case .detail(let id): OrderDetailSheet(id: id)
             case .done: DoneSheet()
-            }
-        }
-    }
-}
-
-extension View {
-    /// แผ่นของการ์ดออเดอร์ (หน้าออเดอร์และข้างห้องแชท)
-    func orderSheets(_ sheet: Binding<OrderSheet?>) -> some View {
-        self.sheet(item: sheet) { s in
-            switch s {
-            case .slip(let o): SlipSheet(order: o)
-            case .notPaid(let o): NotPaidSheet(order: o)
-            case .refund(let o): RefundSheet(order: o)
-            case .reportUnpaid(let o): ReportUnpaidSheet(order: o)
-            case .walkin: WalkinSheet()
             }
         }
     }
