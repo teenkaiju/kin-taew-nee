@@ -22,7 +22,7 @@ jobs:
           ./gradlew --no-daemon assembleDebug > ../build.log 2>&1 || { grep -E "^e: |error:|FAILURE|What went wrong" -A 2 ../build.log | head -200; exit 1; }
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
-      - run: npm ci > npm.log 2>&1 && scripts/ci-shop-backend.sh
+      - run: npm ci > npm.log 2>&1 && scripts/ci-shop-backend.sh && npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-customer.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
