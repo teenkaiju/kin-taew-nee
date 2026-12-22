@@ -119,6 +119,50 @@ final class Session: ObservableObject {
         }
     }
 
+    // MARK: - อีเมล + รหัสผ่าน (POST /auth/email/* พร้อม X-Client: app → ได้ token · docs/APP-API.md)
+
+    /// ส่งคำขอแบบแอป (ได้ token ไม่ใช่คุกกี้) · ผิด = throw ข้อความจากเซิร์ฟเวอร์
+    private func appPost(_ path: String, _ body: [String: Any]) async throws -> Data {
+        var req = URLRequest(url: URL(string: Config.apiBase.absoluteString + path)!)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("app", forHTTPHeaderField: "X-Client")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, res) = try await URLSession.shared.data(for: req)
+        let status = (res as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { throw APIClient.error(status, data) }
+        return data
+    }
+
+    private func storeTokens(_ data: Data) async throws {
+        let pair = try APIClient.decoder.decode(TokenPair.self, from: data)
+        await api.tokens.store(pair)
+        await reload()
+    }
+
+    private var device: [String: Any] { ["device_name": UIDevice.current.deviceLabel, "platform": Config.platform] }
+
+    func emailLogin(email: String, password: String) async throws {
+        try await storeTokens(try await appPost("/auth/email/login", device.merging(["email": email, "password": password]) { a, _ in a }))
+    }
+
+    /// ขั้นแรกของการสมัคร: ส่งรหัส 6 หลักไปที่อีเมล
+    func emailSignup(email: String, password: String, name: String) async throws {
+        _ = try await appPost("/auth/email/signup", ["email": email, "password": password, "name": name])
+    }
+
+    func emailVerify(email: String, code: String) async throws {
+        try await storeTokens(try await appPost("/auth/email/verify", device.merging(["email": email, "code": code]) { a, _ in a }))
+    }
+
+    func emailForgot(email: String) async throws {
+        _ = try await appPost("/auth/email/reset", ["email": email])
+    }
+
+    func emailReset(email: String, code: String, password: String) async throws {
+        try await storeTokens(try await appPost("/auth/email/reset/confirm", device.merging(["email": email, "code": code, "password": password]) { a, _ in a }))
+    }
+
     func logout() async {
         await PushManager.shared.forget()
         let _: EmptyResponse? = try? await api.post("/auth/app/logout")
