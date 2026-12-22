@@ -168,13 +168,15 @@ struct Pill: View {
 struct PrimaryButtonStyle: ButtonStyle {
     var full = true
     var height: CGFloat = 50
+    /// กว้างสุดบนจอกว้าง (.infinity = มีปุ่มอื่นต่อท้ายในแถว ให้เต็มที่ว่าง)
+    var cap: CGFloat = 720
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.kHeadline)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 16)
-            .frame(maxWidth: full ? 720 : nil, minHeight: height)
+            .frame(maxWidth: full ? cap : nil, minHeight: height)
             .foregroundStyle(.white)
             .background(enabled ? Theme.brand : Theme.muted.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .opacity(configuration.isPressed ? 0.85 : 1)

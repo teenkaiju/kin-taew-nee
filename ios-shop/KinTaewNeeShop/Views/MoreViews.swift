@@ -586,7 +586,7 @@ struct DeliveriesView: View {
             if mapFor == j.id, let lat = j.deliveryLat, let lng = j.deliveryLng { SpotMap(point: Coord(lat: lat, lng: lng)) }
             HStack(spacing: 8) {
                 Button(j.status == "preparing" ? "ออกไปส่ง" : "ส่งถึงแล้ว") { step(j, j.status == "preparing" ? "out" : "done") }
-                    .buttonStyle(PrimaryButtonStyle(height: 48)).disabled(busy == j.id)
+                    .buttonStyle(PrimaryButtonStyle(height: 48, cap: .infinity)).disabled(busy == j.id)
                 NavigationLink(value: Route.chat(j.id)) { square("bubble.left") }.accessibilityLabel("แชทกับลูกค้า")
                 if let lat = j.deliveryLat, let lng = j.deliveryLng {
                     Button { withAnimation(Motion.move) { mapFor = mapFor == j.id ? nil : j.id } } label: { square("map") }.accessibilityLabel(mapFor == j.id ? "ซ่อนแผนที่" : "ดูแผนที่")
