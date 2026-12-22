@@ -107,6 +107,46 @@ class Session {
         }
     }
 
+    // MARK: อีเมล + รหัสผ่าน (POST /auth/email/* พร้อม X-Client: app → ได้ token · docs/APP-API.md)
+
+    /** ส่งคำขอแบบแอป · ไม่ใช่ 200 = throw ApiError ข้อความจากเซิร์ฟเวอร์ */
+    private suspend fun appPost(path: String, body: Map<String, Any?>): String {
+        val json = Api.toJson(body).toString()
+        val (code, text) = withContext(Dispatchers.IO) {
+            val req = Request.Builder().url(Api.url(path))
+                .post(json.toRequestBody("application/json".toMediaType()))
+                .header("X-Client", "app").build()
+            Api.http.newCall(req).execute().use { it.code to it.body?.string().orEmpty() }
+        }
+        if (code != 200) throw Api.error(code, text)
+        return text
+    }
+
+    private suspend fun storeTokens(text: String) {
+        Api.tokens.store(Api.json.decodeFromString<TokenPair>(text))
+        reload()
+    }
+
+    private val device get() = mapOf("device_name" to Config.deviceLabel, "platform" to Config.PLATFORM)
+
+    suspend fun emailLogin(email: String, password: String) =
+        storeTokens(appPost("/auth/email/login", device + mapOf("email" to email, "password" to password)))
+
+    /** ขั้นแรกของการสมัคร: ส่งรหัส 6 หลักไปที่อีเมล */
+    suspend fun emailSignup(email: String, password: String, name: String) {
+        appPost("/auth/email/signup", mapOf("email" to email, "password" to password, "name" to name))
+    }
+
+    suspend fun emailVerify(email: String, code: String) =
+        storeTokens(appPost("/auth/email/verify", device + mapOf("email" to email, "code" to code)))
+
+    suspend fun emailForgot(email: String) {
+        appPost("/auth/email/reset", mapOf("email" to email))
+    }
+
+    suspend fun emailReset(email: String, code: String, password: String) =
+        storeTokens(appPost("/auth/email/reset/confirm", device + mapOf("email" to email, "code" to code, "password" to password)))
+
     suspend fun logout() {
         Push.forget()
         runCatching { Api.postUnit("/auth/app/logout") }

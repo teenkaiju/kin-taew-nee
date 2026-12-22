@@ -59,7 +59,7 @@ export async function deleteAccount(env: Env, userId: string, t: number): Promis
     db
       .prepare(
         `UPDATE users SET name = ?, nickname = NULL, home_note = NULL, avatar_url = NULL, email = ?, apple_sub = NULL,
-         phone = NULL, phone_verified_at = NULL, promo_opt_in = 0, role = 'customer', deleted_at = ?
+         phone = NULL, phone_verified_at = NULL, password_hash = NULL, password_set_at = NULL, promo_opt_in = 0, role = 'customer', deleted_at = ?
        WHERE id = ?`
       )
       .bind(DELETED_NAME, `deleted+${userId}@deleted.invalid`, t, userId),

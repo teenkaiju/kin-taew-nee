@@ -491,7 +491,7 @@ data class Me(val user: User? = null, val needs: Needs? = null, val unread: Int?
 @Serializable
 data class AuthConfig(val demo: Boolean? = null, val app: App? = null) {
     /** googleWebClientId: Client ID แบบ Web สำหรับ Credential Manager บน Android (เซิร์ฟเวอร์ส่งให้ ไม่ใช่ความลับ) */
-    @Serializable data class App(val google: Boolean = false, val line: Boolean = false, val apple: Boolean? = null, val googleWebClientId: String? = null)
+    @Serializable data class App(val google: Boolean = false, val line: Boolean = false, val apple: Boolean? = null, val email: Boolean? = null, val googleWebClientId: String? = null)
 }
 
 @Serializable data class FavoritesResponse(val shopIds: List<String> = emptyList())
