@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -52,6 +53,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,10 +66,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -81,6 +83,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.Api
+import com.kintaewnee.shop.api.Badges
 import com.kintaewnee.shop.api.ChatMessage
 import com.kintaewnee.shop.api.ChatResponse
 import com.kintaewnee.shop.api.ChatSettings
@@ -117,6 +120,7 @@ import com.kintaewnee.shop.ui.components.Line
 import com.kintaewnee.shop.ui.components.LoadingOrError
 import com.kintaewnee.shop.ui.components.LocalListPane
 import com.kintaewnee.shop.ui.components.LocalScreen
+import com.kintaewnee.shop.ui.components.OutlineButton
 import com.kintaewnee.shop.ui.components.PAGE_WIDTH
 import com.kintaewnee.shop.ui.components.Page
 import com.kintaewnee.shop.ui.components.PaneLine
@@ -132,6 +136,7 @@ import com.kintaewnee.shop.ui.components.TextBtn
 import com.kintaewnee.shop.ui.components.Tone
 import com.kintaewnee.shop.ui.components.TopBar
 import com.kintaewnee.shop.ui.components.ZoomImage
+import com.kintaewnee.shop.ui.components.colors
 import com.kintaewnee.shop.ui.components.orderTone
 import com.kintaewnee.shop.ui.components.rememberLoader
 import com.kintaewnee.shop.ui.components.rememberOpen
@@ -141,15 +146,19 @@ import com.kintaewnee.shop.ui.nowSec
 import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
+import com.kintaewnee.shop.ui.theme.W6
+import com.kintaewnee.shop.ui.theme.b
 import com.kintaewnee.shop.ui.theme.bold
 import com.kintaewnee.shop.ui.theme.semibold
 import com.kintaewnee.shop.userMessage
 import java.io.File
+import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
@@ -404,9 +413,10 @@ private fun rows(d: ChatResponse): List<RowItem> {
 
 private val quickDefaults = listOf("รอสักครู่นะ", "อาหารพร้อมแล้ว", "ของหมด ขอเปลี่ยนได้ไหม", "ขอบคุณ")
 
-/** ห้องแชทของออเดอร์ (ฝั่งร้าน): ข้อความด่วน ส่งรูป/ถ่ายรูป การ์ดขอเพิ่มเมนู ปุ่มขั้นถัดไปของออเดอร์ · เรียลไทม์ผ่าน WebSocket */
+/** quick = อยู่ในช่องของหน้าอื่นที่บอกออเดอร์ให้แล้ว (งานส่งบนจอกว้าง): ไม่ต้องมีหัวซ้ำ ข้อความด่วนเรียงลงมา
+ *  ห้องแชทของออเดอร์ (ฝั่งร้าน): ข้อความด่วน ส่งรูป/ถ่ายรูป การ์ดขอเพิ่มเมนู ปุ่มขั้นถัดไปของออเดอร์ · เรียลไทม์ผ่าน WebSocket */
 @Composable
-fun ChatRoom(orderId: String) {
+fun ChatRoom(orderId: String, quick: List<String>? = null) {
     val scope = rememberCoroutineScope()
     val room = remember(orderId) { RoomState(orderId, scope) }
     val owner = LocalLifecycleOwner.current
@@ -432,12 +442,12 @@ fun ChatRoom(orderId: String) {
     var sheet by remember { mutableStateOf<OrderSheet?>(null) }
     Row(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            TopBar(order?.let { "#${it.code} · ${it.customer}" } ?: data?.order?.let { "#${it.code}" } ?: "แชท", routerBack) {
+            if (quick == null) TopBar(order?.let { "#${it.code} · ${it.customer}" } ?: data?.order?.let { "#${it.code}" } ?: "แชท", routerBack) {
                 if (data != null && data.open) IconBtn(
                     if (data.muted) Icons.Filled.NotificationsOff else Icons.Filled.NotificationsNone, if (data.muted) "เปิดเสียงแจ้งเตือนแชทนี้" else "ปิดเสียงแจ้งเตือนแชทนี้",
                 ) { room.act("chat/mute", mapOf("muted" to !data.muted)) }
             }
-            RoomHeader(room, order, online, action = side == null)
+            if (quick == null || !online) RoomHeader(room, order, online, action = side == null, info = quick == null)
 
             val list = rememberLazyListState()
             val rows = remember(data) { data?.let { rows(it) }.orEmpty() }
@@ -452,7 +462,7 @@ fun ChatRoom(orderId: String) {
                 if (data == null) item("load") { LoadingOrError(room.error) { room.load() } }
                 else if (rows.isEmpty() && room.pending.isEmpty()) item("empty") { Hint("ยังไม่มีข้อความ\nแชทนี้ลบเองหลังออเดอร์จบ 24 ชม.", Modifier.padding(bottom = 40.dp), TextAlign.Center) }
             }
-            if (data != null) Composer(room, data)
+            if (data != null) Composer(room, data, quick)
         }
         if (side != null) {
             PaneLine()
@@ -467,8 +477,8 @@ fun ChatRoom(orderId: String) {
 }
 
 @Composable
-private fun RoomHeader(room: RoomState, order: ShopOrder?, online: Boolean, action: Boolean) = Column(Modifier.background(K.colors.surface)) {
-    room.data?.order?.let { o ->
+private fun RoomHeader(room: RoomState, order: ShopOrder?, online: Boolean, action: Boolean, info: Boolean) = Column(Modifier.background(K.colors.surface)) {
+    if (info) room.data?.order?.let { o ->
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                 T("${Labels.method(o.method)} · ${baht(o.newTotal ?: o.total)}" + if (o.pickupCode.isNullOrEmpty()) "" else " · รหัส ${o.pickupCode}", KType.subheadline.semibold())
@@ -611,7 +621,7 @@ private fun MessageField(value: String, onChange: (String) -> Unit, placeholder:
 )
 
 @Composable
-private fun Composer(room: RoomState, d: ChatResponse) = Column(Modifier.fillMaxWidth().background(K.colors.surface).padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?) = Column(Modifier.fillMaxWidth().background(K.colors.surface).padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
     room.error?.let { T(it, KType.footnote, K.colors.bad, Modifier.padding(horizontal = 16.dp)) }
     if (!d.open) {
         val left = d.deletesAt?.minus(nowSec())
@@ -623,7 +633,10 @@ private fun Composer(room: RoomState, d: ChatResponse) = Column(Modifier.fillMax
     var shot by rememberSaveable { mutableStateOf<Uri?>(null) }
     val pick = rememberPhotoPicker { room.enqueue("รูปภาพ", it) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) shot?.let { room.enqueue("รูปภาพ", it) } }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+    if (quick != null) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
+        T("แตะเพื่อส่งเลย", b(13, W6), K.colors.muted)
+        quick.forEach { q -> OutlineButton(q, height = 46.dp) { room.enqueue(q) } }
+    } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
         (d.quick ?: quickDefaults).forEach { q -> Chip(q) { room.enqueue(q) } }
     }
     Row(Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(2.dp), Alignment.Bottom) {

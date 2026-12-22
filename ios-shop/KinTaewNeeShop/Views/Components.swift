@@ -94,13 +94,12 @@ struct LoadingOrError: View {
 // MARK: - การ์ด ป้าย ปุ่ม
 
 struct CardBackground: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
         content
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.line.opacity(scheme == .dark ? 1 : 0.7), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.line.opacity(0.7), lineWidth: 1))
     }
 }
 
@@ -168,18 +167,21 @@ struct Pill: View {
 struct PrimaryButtonStyle: ButtonStyle {
     var full = true
     var height: CGFloat = 50
+    /// กว้างสุดบนจอกว้าง (.infinity = มีปุ่มอื่นต่อท้ายในแถว ให้เต็มที่ว่าง)
+    var cap: CGFloat = 720
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.kHeadline)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 16)
-            .frame(maxWidth: full ? 520 : nil, minHeight: height)
+            .frame(maxWidth: full ? cap : nil, minHeight: height)
             .foregroundStyle(.white)
             .background(enabled ? Theme.brand : Theme.muted.opacity(0.5), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .opacity(configuration.isPressed ? 0.85 : 1)
             .modifier(PressEffect(pressed: configuration.isPressed))
             .contentShape(Rectangle())
+            .frame(maxWidth: full ? .infinity : nil)
     }
 }
 
@@ -194,13 +196,14 @@ struct SecondaryButtonStyle: ButtonStyle {
             .font(.kSubheadline.weight(.semibold))
             .multilineTextAlignment(.center)
             .padding(.horizontal, 14)
-            .frame(maxWidth: full ? 520 : nil, minHeight: height)
+            .frame(maxWidth: full ? 720 : nil, minHeight: height)
             .foregroundStyle(danger ? Theme.bad : Theme.ink)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(danger ? Theme.bad.opacity(0.35) : Theme.line))
             .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.75 : 1)
             .modifier(PressEffect(pressed: configuration.isPressed))
             .contentShape(Rectangle())
+            .frame(maxWidth: full ? .infinity : nil)
     }
 }
 

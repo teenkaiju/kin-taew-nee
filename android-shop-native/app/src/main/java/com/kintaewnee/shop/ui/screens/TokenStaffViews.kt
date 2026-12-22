@@ -3,10 +3,10 @@ package com.kintaewnee.shop.ui.screens
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -39,6 +39,7 @@ import com.kintaewnee.shop.ui.components.Item
 import com.kintaewnee.shop.ui.components.Line
 import com.kintaewnee.shop.ui.components.Loader
 import com.kintaewnee.shop.ui.components.LoadingOrError
+import com.kintaewnee.shop.ui.components.LocalScreen
 import com.kintaewnee.shop.ui.components.NoteBox
 import com.kintaewnee.shop.ui.components.Page
 import com.kintaewnee.shop.ui.components.PickButton
@@ -50,12 +51,14 @@ import com.kintaewnee.shop.ui.components.Segments
 import com.kintaewnee.shop.ui.components.SmallNumber
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.Tone
+import com.kintaewnee.shop.ui.components.colors
 import com.kintaewnee.shop.ui.components.rememberCropPicker
 import com.kintaewnee.shop.ui.components.rememberLoader
 import com.kintaewnee.shop.ui.nowSec
 import com.kintaewnee.shop.ui.num
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
+import com.kintaewnee.shop.ui.theme.b
 import com.kintaewnee.shop.ui.theme.bold
 import com.kintaewnee.shop.ui.theme.semibold
 import kotlin.math.abs
@@ -246,7 +249,10 @@ private val rights = listOf(
 private fun roleLabel(r: String) = if (r == "front") "หน้าร้าน/ครัว" else "พนักงานส่ง"
 
 @Composable
-fun StaffPage() {
+fun StaffPage() = if (LocalScreen.current.wide) WideStaff() else PhoneStaff()
+
+@Composable
+private fun PhoneStaff() {
     val staff = rememberLoader<StaffResponse>("/shop/staff")
     var ask by remember { mutableStateOf<Ask?>(null) }
     Page("พนักงาน", refresh = { staff.load() }) {

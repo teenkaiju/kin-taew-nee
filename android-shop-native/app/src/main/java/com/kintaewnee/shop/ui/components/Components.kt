@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -59,12 +60,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -89,12 +92,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.ui.Motion
+import com.kintaewnee.shop.ui.Tab
+import com.kintaewnee.shop.ui.screens.hot
+import com.kintaewnee.shop.ui.screens.line
 import com.kintaewnee.shop.ui.short
 import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
 import com.kintaewnee.shop.ui.theme.medium
 import com.kintaewnee.shop.ui.theme.semibold
+import kotlin.math.max
 import kotlinx.coroutines.launch
 
 // ---------- ข้อความ ----------
@@ -165,11 +172,12 @@ fun LazyPage(
     title: String, refresh: (suspend () -> Unit)? = null, onBack: (() -> Unit)? = routerBack, state: LazyListState = rememberLazyListState(),
     gap: Dp = 12.dp, header: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, content: LazyListScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
+    Column(Modifier.fillMaxSize().background(if (LocalListPane.current != null) K.colors.surface else K.colors.bgSoft)) {
         if (header != null) header() else TopBar(title, onBack, actions)
         Refreshable(refresh, Modifier.weight(1f)) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val side = maxOf(16.dp, (maxWidth - if (LocalScreen.current.wide) WIDE_PAGE else PAGE_WIDTH) / 2 + 16.dp)
+                val edge = if (LocalListPane.current != null) 12.dp else 16.dp
+                val side = maxOf(edge, (maxWidth - if (LocalScreen.current.wide) WIDE_PAGE else PAGE_WIDTH) / 2 + 16.dp)
                 LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(side, 16.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
             }
         }
@@ -248,16 +256,16 @@ fun orderTone(status: String): Tone = when (status) {
 }
 
 private val btnShape = RoundedCornerShape(12.dp)
-/** ปุ่มเต็มแถวไม่ยืดเกินนี้บนจอกว้าง */
+/** ปุ่มเต็มแถวไม่ยืดเกินนี้บนจอกว้าง (cap = Dp.Infinity: ปุ่มที่มีปุ่มอื่นต่อท้ายในแถว ให้เต็มที่ว่าง) */
 private val BTN_WIDTH = 720.dp
-private fun Modifier.fullButton() = fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = BTN_WIDTH).fillMaxWidth()
+private fun Modifier.fullButton(cap: Dp = BTN_WIDTH) = fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = cap).fillMaxWidth()
 
 /** ปุ่มหลักส้มอิฐ */
 @Composable
-fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = 50.dp, danger: Boolean = false, full: Boolean = true, onClick: () -> Unit) {
+fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = 50.dp, danger: Boolean = false, full: Boolean = true, cap: Dp = BTN_WIDTH, onClick: () -> Unit) {
     val bg by animateColorAsState(if (!enabled) K.colors.muted.copy(alpha = 0.5f) else if (danger) Color(0xFFB91C1C) else K.colors.brand, Motion.quick(), label = "btn")
     Box(
-        (if (full) modifier.fullButton() else modifier).heightIn(min = height).tap(enabled, onClick = onClick).clip(btnShape).background(bg).padding(horizontal = 16.dp, vertical = 8.dp),
+        (if (full) modifier.fullButton(cap) else modifier).heightIn(min = height).tap(enabled, onClick = onClick).clip(btnShape).background(bg).padding(horizontal = 16.dp, vertical = 8.dp),
         Alignment.Center,
     ) { T(text, KType.headline, Color.White, align = TextAlign.Center) }
 }

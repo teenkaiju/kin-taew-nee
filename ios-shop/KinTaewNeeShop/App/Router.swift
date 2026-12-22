@@ -8,6 +8,8 @@ enum Route: Hashable {
     case staff, settings, holidays, tables
     case support, chatSettings
     case chat(String)
+    /// จอกว้าง: คืนเงินทีละรายการ · บัญชี เสียง และหน้าจอ
+    case refund(String), account
 }
 
 enum AppTab: Hashable { case home, chat, menu, more }
@@ -19,6 +21,8 @@ final class Router: ObservableObject {
     @Published var chat: [Route] = []
     @Published var menu: [Route] = []
     @Published var more: [Route] = []
+    /// จอกว้าง: ออเดอร์ที่กำลังตรวจสลิปเต็มจอ
+    @Published var slip: String?
 
     #if DEBUG
     /// ถ่ายภาพหน้าจออัตโนมัติ: -ktn.open settings · เปิดหลังล็อกอินและโหลดร้านเสร็จ
@@ -26,6 +30,10 @@ final class Router: ObservableObject {
     func openLaunchPage() {
         guard let s = launchPage else { return }
         launchPage = nil
+        if s.hasPrefix("slip=") {
+            slip = String(s.dropFirst(5))
+            return
+        }
         open(url: "/shop/" + (s == "orders" ? "" : s))
     }
     #endif
@@ -46,6 +54,13 @@ final class Router: ObservableObject {
         chat = []
         menu = []
         more = []
+        slip = nil
+    }
+
+    func openChat(_ orderId: String) {
+        slip = nil
+        tab = .chat
+        chat = [.chat(orderId)]
     }
 
     /// เปิดหน้าตามลิงก์ของเว็บร้าน (แจ้งเตือนส่งมาเป็น "/shop/..." )
@@ -105,6 +120,8 @@ struct RoutePage: View {
         case .support: SupportPage()
         case .chatSettings: ChatSettingsPage()
         case .chat(let id): ChatRoom(orderId: id)
+        case .refund(let id): RefundRoute(id: id)
+        case .account: AccountPage()
         }
     }
 }

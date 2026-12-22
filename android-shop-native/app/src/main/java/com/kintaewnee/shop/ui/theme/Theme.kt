@@ -1,9 +1,9 @@
 package com.kintaewnee.shop.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -19,8 +19,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kintaewnee.shop.R
+import com.kintaewnee.shop.ui.components.colors
+import com.kintaewnee.shop.ui.screens.line
 
-/** สีของแอป: ขาว-ดำเป็นหลัก ส้มอิฐ #C2410C ใช้เป็นจุดเน้นเล็กๆ · การ์ดขาวมุมมน · โหมดสว่างและมืด (เหมือนแอป iOS) */
+/** สีของแอป: ขาว-ดำเป็นหลัก ส้มอิฐ #C2410C ใช้เป็นจุดเน้นเล็กๆ · การ์ดขาวมุมมน · โหมดสว่างอย่างเดียว (เจ้าของตัดสิน 22 ธ.ค. · เหมือนแอป iOS) */
 @Immutable
 data class KColors(
     val brand: Color,
@@ -45,7 +47,14 @@ data class KColors(
     val warn: Color,
     val badBg: Color,
     val bad: Color,
-    val dark: Boolean,
+    /** บอร์ดบนจอกว้าง: พื้นคอลัมน์ ใหม่ / กำลังทำ / พร้อม · หัวการ์ด หัวช่อง และเส้นขอบบาง */
+    val laneNew: Color,
+    val laneCook: Color,
+    val laneReady: Color,
+    val cardHead: Color,
+    val zoneHead: Color,
+    val hair: Color,
+    val online: Color,
 )
 
 private fun c(hex: Long) = Color(0xFF000000 or hex)
@@ -55,15 +64,8 @@ private val Light = KColors(
     amber = c(0xFBBF24), brandDeep = c(0x9A3412), heroBg = c(0x1C1917), heroText = c(0xFAFAF9),
     ink = c(0x111111), muted = c(0x6E6E73), line = c(0xE5E5EA), onInk = c(0xFFFFFF),
     bgSoft = c(0xF6F6F6), surface = c(0xFFFFFF), okBg = c(0xE7F8EE), ok = c(0x166534),
-    warnBg = c(0xFFF7E0), warn = c(0x92400E), badBg = c(0xFEF0F0), bad = c(0x991B1B), dark = false,
-)
-
-private val Dark = KColors(
-    brand = c(0xC2410C), shop = c(0x7C2D12), brandDark = c(0xFDBA74), brandTint = c(0x3A2218), fill = c(0x2C2C2E),
-    amber = c(0xFBBF24), brandDeep = c(0x9A3412), heroBg = c(0x1C1917), heroText = c(0xFAFAF9),
-    ink = c(0xF5F5F5), muted = c(0xA1A1A6), line = c(0x38383A), onInk = c(0x111111),
-    bgSoft = c(0x000000), surface = c(0x1C1C1E), okBg = c(0x12301F), ok = c(0x86EFAC),
-    warnBg = c(0x332611), warn = c(0xFCD34D), badBg = c(0x3A1515), bad = c(0xFCA5A5), dark = true,
+    warnBg = c(0xFFF7E0), warn = c(0x92400E), badBg = c(0xFEF0F0), bad = c(0x991B1B),
+    laneNew = c(0xFFE4D3), laneCook = c(0xE9E9EC), laneReady = c(0xDDF3E5), cardHead = c(0xF6F6F7), zoneHead = c(0xF0F0F2), hair = c(0xECECEE), online = c(0x22C55E),
 )
 
 val LocalK = staticCompositionLocalOf { Light }
@@ -95,27 +97,24 @@ object KType {
     val caption2 = TextStyle(fontFamily = Noto, fontSize = 11.sp, lineHeight = 15.sp)
 }
 
+/** ขนาดตามแบบจอแท็บเล็ต (ขยายตามขนาดตัวอักษรของเครื่อง) */
+fun b(size: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(fontFamily = Noto, fontSize = size.sp, fontWeight = weight, lineHeight = (size * 1.42f).sp)
+val W5 = FontWeight.Medium
+val W6 = FontWeight.SemiBold
+val W7 = FontWeight.Bold
+
 fun TextStyle.semibold() = copy(fontWeight = FontWeight.SemiBold)
 fun TextStyle.medium() = copy(fontWeight = FontWeight.Medium)
 fun TextStyle.bold() = copy(fontWeight = FontWeight.Bold)
 
 @Composable
 fun KinTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val k = if (dark) Dark else Light
-    val scheme = if (dark) {
-        darkColorScheme(
-            primary = k.ink, onPrimary = k.onInk, secondary = k.brand, background = k.bgSoft, surface = k.surface,
-            onBackground = k.ink, onSurface = k.ink, surfaceVariant = k.fill, onSurfaceVariant = k.muted, outline = k.line,
-            error = k.bad, surfaceContainer = k.surface, surfaceContainerHigh = k.surface, surfaceContainerLow = k.bgSoft,
-        )
-    } else {
-        lightColorScheme(
-            primary = k.ink, onPrimary = k.onInk, secondary = k.brand, background = k.bgSoft, surface = k.surface,
-            onBackground = k.ink, onSurface = k.ink, surfaceVariant = k.fill, onSurfaceVariant = k.muted, outline = k.line,
-            error = k.bad, surfaceContainer = k.surface, surfaceContainerHigh = k.surface, surfaceContainerLow = k.bgSoft,
-        )
-    }
+    val k = Light
+    val scheme = lightColorScheme(
+        primary = k.ink, onPrimary = k.onInk, secondary = k.brand, background = k.bgSoft, surface = k.surface,
+        onBackground = k.ink, onSurface = k.ink, surfaceVariant = k.fill, onSurfaceVariant = k.muted, outline = k.line,
+        error = k.bad, surfaceContainer = k.surface, surfaceContainerHigh = k.surface, surfaceContainerLow = k.bgSoft,
+    )
     val base = Typography()
     val typo = Typography(
         displayLarge = base.displayLarge.copy(fontFamily = Noto), displayMedium = base.displayMedium.copy(fontFamily = Noto),
