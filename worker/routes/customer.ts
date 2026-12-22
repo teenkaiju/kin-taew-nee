@@ -20,7 +20,8 @@ import { priceSelection } from "../lib/menu-options.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { markAdOrder, sponsoredShopIds } from "../services/ads.ts";
 import { isShopOpen } from "../../shared/hours.ts";
-import { notify } from "../services/notify.ts";
+import { notify, slipPassedNote } from "../services/notify.ts";
+import { teamUnreadForCustomer } from "../services/team-chat.ts";
 import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { refreshRefund, refundForCustomer, closeRefund, loadSavedRefundAccount, saveRefundAccount, type Refund } from "../services/refunds.ts";
@@ -527,18 +528,24 @@ customer.get("/chats", requireUser, async (c) => {
  */
 customer.get("/chats/unread", requireUser, async (c) => {
   const blocked = "EXISTS (SELECT 1 FROM shop_blocks b WHERE b.user_id = o.customer_id AND b.shop_id = o.shop_id)";
-  const { results } = await c.env.DB.prepare(
-    `SELECT o.id, o.code, s.name AS shop_name, m.body, m.created_at AS at
-     FROM orders o JOIN shops s ON s.id = o.shop_id
-     JOIN order_messages m ON m.order_id = o.id AND m.sender = 'shop' AND m.created_at > COALESCE(o.chat_seen_customer, 0)
-     WHERE o.customer_id = ? AND o.status NOT IN ('completed', 'cancelled', 'rejected') AND NOT ${blocked}
-     ORDER BY m.created_at DESC, m.id DESC LIMIT 50`
-  )
-    .bind(c.var.user!.id)
-    .all<{ id: string; code: string; shop_name: string; body: string; at: number }>();
+  const uid = c.var.user!.id;
+  const [{ results }, team] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT o.id, o.code, s.name AS shop_name, m.body, m.created_at AS at
+       FROM orders o JOIN shops s ON s.id = o.shop_id
+       JOIN order_messages m ON m.order_id = o.id AND m.sender = 'shop' AND m.created_at > COALESCE(o.chat_seen_customer, 0)
+       WHERE o.customer_id = ? AND o.status NOT IN ('completed', 'cancelled', 'rejected') AND NOT ${blocked}
+       ORDER BY m.created_at DESC, m.id DESC LIMIT 50`
+    )
+      .bind(uid)
+      .all<{ id: string; code: string; shop_name: string; body: string; at: number }>(),
+    teamUnreadForCustomer(c.env, uid),
+  ]);
   const top = results[0];
   return c.json({
     chats: new Set(results.map((r) => r.id)).size,
+    // ข้อความจากทีมงานที่ยังไม่อ่าน (GET /team-chat)
+    team,
     latest: top
       ? { order_id: top.id, code: top.code, shop_name: top.shop_name, body: top.body.length > 80 ? top.body.slice(0, 79) + "…" : top.body, at: top.at }
       : null,
@@ -742,6 +749,9 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
       url: "/shop",
     })
   );
+  // เก็บในกล่องแจ้งเตือนอย่างเดียว ไม่เด้ง Push: ลูกค้าเพิ่งแนบสลิปและเห็นผลบนจออยู่แล้ว · แนบซ้ำหลังผ่านแล้วไม่แจ้งอีก
+  if (auto && !order.slip_check?.includes('"auto_passed":true'))
+    c.executionCtx.waitUntil(notify(c.env, order.customer_id, slipPassedNote(found.shop.name, order.code, order.id, order.total), { push: false }));
   return c.json({ ok: true, check, status: "slip_review" });
 });
 

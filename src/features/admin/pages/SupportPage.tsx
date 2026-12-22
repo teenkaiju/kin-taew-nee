@@ -8,6 +8,7 @@ import { HelpEditLog, SupportThread, dayTime, useMinutesLeft, type HelpEdit, typ
 import { t } from "@/lib/i18n.ts";
 import { PageHead } from "../components/AdminLayout.tsx";
 import { span } from "../components/Overview.tsx";
+import { CustomerInbox, type CustomerThread } from "./CustomerInbox.tsx";
 
 type Thread = {
   shop_id: string;
@@ -20,10 +21,13 @@ type Thread = {
 };
 type Detail = { shop: { id: string; name: string; status: string }; messages: SupportMsg[]; grant: HelpGrant; edits: HelpEdit[]; now: number };
 
-/** กล่องซัพพอร์ต (แอดมิน): คุยกับร้าน · ขอสิทธิ์ช่วยตั้งค่า 1 ชม. · เข้าโหมดช่วยแก้ร้าน */
+/** กล่องซัพพอร์ต (แอดมิน): คุยกับร้านหรือลูกค้า (คนละแท็บ) · ขอสิทธิ์ช่วยตั้งค่า 1 ชม. · เข้าโหมดช่วยแก้ร้าน */
 export default function SupportPage() {
   const [threads, setThreads] = useState<Thread[] | null>(null);
   const [serverNow, setServerNow] = useState<number>();
+  const [customers, setCustomers] = useState<CustomerThread[] | null>(null);
+  // แจ้งเตือน "ลูกค้าทักทีมงาน" พามาที่ ?user=… · ร้านทัก ?shop=…
+  const [tab, setTab] = useState<"shop" | "customer">(() => (new URLSearchParams(location.search).get("user") ? "customer" : "shop"));
   const [open, setOpen] = useState<string | null>(() => new URLSearchParams(location.search).get("shop"));
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -32,8 +36,9 @@ export default function SupportPage() {
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ threads: Thread[]; now: number }>("/admin/support");
+      const [r, cu] = await Promise.all([api<{ threads: Thread[]; now: number }>("/admin/support"), api<{ threads: CustomerThread[] }>("/admin/team-chats")]);
       setThreads(r.threads);
+      setCustomers(cu.threads);
       setServerNow(r.now);
       setError(null);
     } catch (e: any) {
@@ -54,15 +59,32 @@ export default function SupportPage() {
     } catch {}
   }
 
-  const unanswered = threads?.filter((x) => x.unread > 0).length ?? 0;
+  const waitingShops = threads?.filter((x) => x.unread > 0).length ?? 0;
+  const waitingCustomers = customers?.filter((x) => x.unread > 0).length ?? 0;
+  const unanswered = waitingShops + waitingCustomers;
   const pane = open ? <ThreadPane key={open} shopId={open} onChange={load} /> : <div className="empty">{t("เลือกร้านทางซ้ายเพื่อเปิดอ่าน")}</div>;
 
   return (
     <>
       <PageHead title={unanswered > 0 ? t("กล่องซัพพอร์ต · ยังไม่ตอบ {0}", { 0: unanswered }) : t("กล่องซัพพอร์ต")} />
       <ErrorBox message={error} />
-      {!threads ? (
+      <div className="adm-pills" role="group" aria-label={t("คุยกับใคร")}>
+        {(
+          [
+            ["shop", t("ร้านค้า"), waitingShops],
+            ["customer", t("ลูกค้า"), waitingCustomers],
+          ] as const
+        ).map(([k, label, n]) => (
+          <button key={k} className={tab === k ? "on" : ""} aria-pressed={tab === k} onClick={() => setTab(k)}>
+            {label}
+            {n > 0 && <span className="adm-count">{n}</span>}
+          </button>
+        ))}
+      </div>
+      {!threads || !customers ? (
         <Loading />
+      ) : tab === "customer" ? (
+        <CustomerInbox threads={customers} serverNow={serverNow} onChange={load} />
       ) : (
         <div className="adm-split">
           <div className="stack" style={{ gap: 8, minWidth: 0 }}>

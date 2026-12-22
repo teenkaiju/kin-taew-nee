@@ -88,6 +88,30 @@ export function statusNote(status: string, code: string, orderId: string, reason
   return v ? { kind: `order_${status}`, title: [v[0], v[1]], body: [v[2], v[3]], url } : null;
 }
 
+const bahtOf = (satang: number) => [`${(satang / 100).toLocaleString("th-TH")}฿`, `${(satang / 100).toLocaleString("en-US")}฿`] as const;
+
+/** สลิปผ่านการตรวจอัตโนมัติ · ร้านยังต้องกดรับออเดอร์เอง จึงไม่บอกว่าเริ่มทำแล้ว */
+export function slipPassedNote(shopName: string, code: string, orderId: string, total: number): Note {
+  const b = bahtOf(total);
+  return {
+    kind: "slip_passed",
+    title: [`สลิปผ่านแล้ว ${b[0]}`, `Slip checked ${b[1]}`],
+    body: [`${shopName} · #${code} รอร้านกดรับออเดอร์`, `${shopName} · #${code} waiting for the shop to accept`],
+    url: `/o/${orderId}`,
+  };
+}
+
+/** ร้านแนบสลิปโอนคืนแล้ว · ลูกค้าต้องเช็กบัญชีและกดยืนยันเอง (ไม่กดใน 3 วันระบบปิดเรื่องให้) */
+export function refundSentNote(shopName: string, code: string, orderId: string, amount: number): Note {
+  const b = bahtOf(amount);
+  return {
+    kind: "refund_sent",
+    title: [`ร้านโอนคืนแล้ว ${b[0]}`, `Refund sent ${b[1]}`],
+    body: [`${shopName} · #${code} เช็กบัญชีแล้วกดยืนยัน`, `${shopName} · #${code} check your account, then confirm`],
+    url: `/o/${orderId}`,
+  };
+}
+
 /** รหัสอ้างอิงข้อผิดพลาด เช่น E-7K2Q (ให้ลูกค้าบอกทีมงาน แล้วค้นใน log) */
 export function errorRef(): string {
   const a = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

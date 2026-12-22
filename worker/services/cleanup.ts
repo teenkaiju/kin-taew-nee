@@ -5,6 +5,7 @@ import { expiredGrantStatements } from "./app-tokens.ts";
 import { isSealed, isSealedBytes, seal, sealBytes } from "../lib/vault.ts";
 import { deletePrefix, deleteSlip } from "./storage.ts";
 import { problemKeepsChatSql } from "./problems.ts";
+import { teamCleanupStatements } from "./team-chat.ts";
 
 /** เก็บรูปสลิปไว้กี่วัน (เจ้าของตัดสิน 11 ธ.ค.: เก็บเบื้องหลัง 1 เดือนแล้วลบ) · ข้อมูลกันสลิปซ้ำใน slip_refs ไม่ลบ */
 export const SLIP_KEEP_DAYS = 30;
@@ -37,6 +38,8 @@ export async function runDailyCleanup(env: Env) {
     clearOrderContactStatement(env, t),
     // ข้อความซัพพอร์ตเก็บ 90 วัน (บันทึกการแก้โดยแอดมินเก็บไว้ ไม่ลบ)
     env.DB.prepare("DELETE FROM support_messages WHERE created_at < ?").bind(t - 90 * 86400),
+    // แชทลูกค้ากับทีมงานเก็บ 90 วันเท่ากัน
+    ...teamCleanupStatements(env, t),
     // ตัวกันนับยอดแสดงแบนเนอร์ซ้ำ ใช้แค่ช่วง 30 นาที — เก็บไว้ 1 วันพอ
     env.DB.prepare("DELETE FROM ad_banner_viewers WHERE slot < ?").bind(Math.floor(t / 1800) - 48),
     // รหัสยืนยันอีเมล (สมัคร/ลืมรหัสผ่าน) ที่หมดอายุ
