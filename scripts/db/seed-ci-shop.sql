@@ -6,6 +6,16 @@ UPDATE users SET nickname = name, terms_version = '2026-12-11', terms_at = unixe
 INSERT INTO users (id, email, name, nickname, created_at) VALUES
  ('ci-c1', 'ci-c1@demo.kintaewnee', 'มินท์', 'มินท์', unixepoch()), ('ci-c2', 'ci-c2@demo.kintaewnee', 'ต้น', 'ต้น', unixepoch()),
  ('ci-c3', 'ci-c3@demo.kintaewnee', 'ฟ้า', 'ฟ้า', unixepoch()), ('ci-s1', 'ci-s1@demo.kintaewnee', 'พี่หนึ่ง', 'หนึ่ง', unixepoch()), ('ci-s2', 'ci-s2@demo.kintaewnee', 'น้องเจ', 'เจ', unixepoch());
+UPDATE users SET terms_version = '2026-12-11', terms_at = unixepoch(), shop_terms_version = '2026-12-11', shop_terms_at = unixepoch() WHERE id LIKE 'ci-s%';
+
+-- บัญชีทดลองแก้ข้อมูลได้ไม่กี่อย่าง (demoGuard) ใน CI ให้เข้าแบบบัญชีจริงเพื่อลองกดบันทึกได้ทุกหน้า
+-- shop4 = พนักงานหน้าร้านของร้านแรก · shop5 = พนักงานส่งของร้านแรก
+CREATE TRIGGER ci_session AFTER INSERT ON sessions WHEN NEW.via = 'demo' BEGIN
+  UPDATE sessions SET via = 'google', user_id = CASE NEW.user_id WHEN 'demo-owner-4' THEN 'ci-s1' WHEN 'demo-owner-5' THEN 'ci-s2' ELSE NEW.user_id END WHERE id = NEW.id;
+END;
+CREATE TRIGGER ci_grant AFTER INSERT ON app_grants WHEN NEW.via = 'demo' BEGIN
+  UPDATE app_grants SET via = 'google', user_id = CASE NEW.user_id WHEN 'demo-owner-4' THEN 'ci-s1' WHEN 'demo-owner-5' THEN 'ci-s2' ELSE NEW.user_id END WHERE id = NEW.id;
+END;
 
 UPDATE shops SET token_balance = 420, rating_sum = 14, rating_count = 3, ref_code = 'CHKN24', slot_capacity = 4, queue_minutes_auto = 4, payshop_enabled = 1,
   hours = '{"auto":true,"days":[[],[[0,1440]],[[0,1440]],[[0,1440]],[[0,1440]],[[0,1440]],[[420,840],[1020,1200]]]}',

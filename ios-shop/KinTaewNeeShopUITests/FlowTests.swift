@@ -19,12 +19,17 @@ final class FlowTests: XCTestCase {
     /// รอให้ปุ่มขึ้น เลื่อนลงหาถ้าอยู่นอกจอ แล้วกด
     private func tap(_ part: String, file: StaticString = #filePath, line: UInt = #line) {
         let b = button(part)
-        if !b.waitForExistence(timeout: 20) {
-            for _ in 0 ..< 4 where !b.exists { app.swipeUp(velocity: .slow) }
+        if !b.waitForExistence(timeout: 8) {
+            for _ in 0 ..< 12 where !b.exists { app.swipeUp(velocity: .slow) }
         }
         XCTAssertTrue(b.exists, "หาปุ่มไม่เจอ: \(part)", file: file, line: line)
-        for _ in 0 ..< 5 where !b.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0 ..< 6 where !b.isHittable { app.swipeUp(velocity: .slow) }
         b.tap()
+    }
+
+    /// พิมพ์ข้อความที่เห็นบนจอลง log (รวมข้อความแจ้งผล)
+    private func dump(_ name: String) {
+        print("FLOW screen \(name): " + app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
     }
 
     func test1ConfirmPaymentAndFinish() {
@@ -39,7 +44,8 @@ final class FlowTests: XCTestCase {
     func test2Chat() {
         open("?chat=ci-o2")
         tap("รับคำขอ")
-        sleep(2)
+        sleep(3)
+        dump("หลังรับคำขอ")
         let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == %@", "พิมพ์ข้อความถึงลูกค้า")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "หาช่องพิมพ์ไม่เจอ")
         field.tap()
@@ -59,6 +65,7 @@ final class FlowTests: XCTestCase {
         tap("+ ออกคิว")
         tap("เพิ่ม ข้าวมันไก่ต้ม")
         tap("ออกเลขคิว")
-        sleep(4)
+        sleep(3)
+        dump("หลังออกคิว")
     }
 }

@@ -35,6 +35,9 @@ adb exec-out screencap -p > shots/31-orders-scrolled.png
 scripts/ci-shop-verify.sh before || FAIL=1
 python3 android-shop-native/ci-flow.py || FAIL=1
 scripts/ci-shop-verify.sh after || FAIL=1
+# พนักงาน: หน้าร้าน/ครัว (shop4) และพนักงานส่ง (shop5) ดู seed-ci-shop.sql
+for page in orders chat menu more; do open_page "50-front-$page" "$page" 8 "--es ktn.demo_email shop4 --es ktn.demo_password 1234"; done
+for page in orders more; do open_page "60-courier-$page" "$page" 8 "--es ktn.demo_email shop5 --es ktn.demo_password 1234"; done
 adb shell cmd uimode night yes
 open_page 40-orders-dark orders 8 "$LOGIN"
 open_page 41-more-dark more 6 "$LOGIN"

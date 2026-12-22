@@ -25,6 +25,9 @@ for page in orders chat "?chat=ci-o2" menu more notifications refunds problems r
   open_page "$(printf %02d $i)-$(echo "$page" | tr -dc a-z0-9)" "$page" 9 "${LOGIN[@]}"
   i=$((i + 1))
 done
+# พนักงาน: หน้าร้าน/ครัว (shop4) และพนักงานส่ง (shop5) ดู seed-ci-shop.sql
+for page in orders chat menu more; do open_page "50-front-$page" "$page" 9 -ktn.demoEmail shop4 -ktn.demoPassword 1234; done
+for page in orders more; do open_page "60-courier-$page" "$page" 9 -ktn.demoEmail shop5 -ktn.demoPassword 1234; done
 xcrun simctl ui "$DEVICE" appearance dark
 open_page 40-orders-dark orders 9 "${LOGIN[@]}"
 xcrun simctl spawn "$DEVICE" log show --last 20m --style compact --predicate 'eventMessage CONTAINS "KTN-"' 2> /dev/null | grep "KTN-" | grep -v "log run noninteractively" | sort -u | head -40 > shots/errors.txt

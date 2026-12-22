@@ -200,7 +200,8 @@ struct ChatRoom: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 10) {
+                // VStack ธรรมดา (ข้อความไม่เกิน 200): ความสูงแน่นอน เปิดห้องแล้วอยู่ที่ข้อความล่าสุดพอดี
+                VStack(spacing: 10) {
                     if data == nil {
                         LoadingOrError(error: error) { await loadSoon() }
                     } else if messages.isEmpty, pending.isEmpty, (data?.events ?? []).isEmpty {
@@ -223,7 +224,11 @@ struct ChatRoom: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: messages.count + pending.count) { _, _ in withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: messages.count + pending.count) { old, _ in
+                // เปิดห้องครั้งแรก: ไปท้ายห้องทันที · ข้อความใหม่: เลื่อนลงนุ่ม ๆ
+                if old == 0 { DispatchQueue.main.async { proxy.scrollTo("end", anchor: .bottom) } }
+                else { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } }
+            }
             .onChange(of: typing) { _, on in if on { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } } }
         }
         .background(Theme.bgSoft)
@@ -742,7 +747,7 @@ struct SupportPage: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 12) {
                     if let d = support.data {
                         grant(d)
                         access
@@ -769,7 +774,10 @@ struct SupportPage: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: support.data?.messages.count) { _, _ in withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: support.data?.messages.count) { old, _ in
+                if old == nil { DispatchQueue.main.async { proxy.scrollTo("end", anchor: .bottom) } }
+                else { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } }
+            }
         }
         .background(Theme.bgSoft)
         .safeAreaInset(edge: .bottom, spacing: 0) {
