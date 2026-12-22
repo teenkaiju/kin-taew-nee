@@ -2,12 +2,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { apiOnce } from "@/lib/prefetch.ts";
+import { fetchRecent, last, patchRecent } from "@/lib/recent.ts";
 import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 
 export function useFavorites(): { ids: Set<string>; toggle: (shopId: string) => void } {
   const { me } = useSession();
-  const [ids, setIds] = useState<Set<string>>(new Set());
+  const [ids, setIds] = useState<Set<string>>(() => new Set(last<{ shop_ids: string[] }>("/favorites")?.shop_ids));
   const userId = me?.user?.id ?? null;
 
   useEffect(() => {
@@ -16,7 +17,7 @@ export function useFavorites(): { ids: Set<string>; toggle: (shopId: string) => 
       return;
     }
     let alive = true;
-    apiOnce<{ shop_ids: string[] }>("/favorites")
+    fetchRecent<{ shop_ids: string[] }>("/favorites", apiOnce)
       .then((r) => alive && setIds(new Set(r.shop_ids)))
       .catch(() => {});
     return () => {
@@ -33,6 +34,7 @@ export function useFavorites(): { ids: Set<string>; toggle: (shopId: string) => 
           const next = new Set(prev);
           if (add) next.add(shopId);
           else next.delete(shopId);
+          patchRecent<{ shop_ids: string[] }>("/favorites", (r) => ({ ...r, shop_ids: [...next] }));
           return next;
         });
       flip(on);

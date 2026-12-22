@@ -5,10 +5,14 @@ import android.os.Build
 /** ค่าตั้งของแอป (ไม่มีความลับ · repo เป็นสาธารณะ) */
 object Config {
     /** เว็บลูกค้า (ใช้แปลงที่อยู่รูป "/api/img/..." และเปิดหน้าข้อกำหนด) */
-    const val SITE_ORIGIN = "https://kin-taew-nee.kintaewnee.workers.dev"
+    var SITE_ORIGIN = "https://kin-taew-nee.kintaewnee.workers.dev"
+        private set
+
+    /** แอป debug เปลี่ยนไปต่อเซิร์ฟเวอร์ในเครื่องตอนทดสอบ (MainActivity: ktn.origin) */
+    fun useOrigin(origin: String) { if (BuildConfig.DEBUG) SITE_ORIGIN = origin }
 
     /** API กลาง (ตัวเดียวกับเว็บ ล็อกอินแบบ Bearer token · ดู docs/APP-API.md) */
-    const val API_BASE = "$SITE_ORIGIN/api"
+    val API_BASE get() = "$SITE_ORIGIN/api"
 
     /** Client ID แบบ Web ของ Google (ตัวเดียวกับเว็บ) ใช้เป็น serverClientId ของ Credential Manager
      *  ตั้งใน gradle.properties ได้ (ktn.googleWebClientId) · ว่าง = ใช้ค่าจาก GET /auth/config */

@@ -1,7 +1,10 @@
 /** หน้าต้อนรับครั้งแรก (ยังไม่ล็อกอิน และยังไม่เคยเห็นหน้านี้) */
+import { lazy, Suspense } from "react";
 import { navigate } from "@/app/router.tsx";
+import { useWide } from "@/lib/use-wide.ts";
 import { getLang, setLang, t } from "@/lib/i18n.ts";
 
+const LoginPage = lazy(() => import("./LoginPage.tsx"));
 const SEEN = "ktn.welcome";
 
 /** เคยเห็นหน้าต้อนรับแล้วหรือยัง */
@@ -26,7 +29,20 @@ const POINTS: [icon: string, title: string, body: string][] = [
 ];
 
 export default function WelcomePage({ onDone }: { onDone: () => void }) {
+  const wide = useWide();
   const lang = getLang();
+  // มือถือ: หน้าเดียวกับหน้าเข้าสู่ระบบ (M-Login)
+  if (!wide)
+    return (
+      <Suspense fallback={<div className="phone cust-login" />}>
+        <LoginPage
+          onBrowse={() => {
+            markSeen();
+            onDone();
+          }}
+        />
+      </Suspense>
+    );
   return (
     <div className="phone welcome-page">
       <div className="welcome-lang">

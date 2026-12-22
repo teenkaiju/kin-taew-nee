@@ -1,5 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.CopyButton
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -47,9 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -72,6 +71,7 @@ import com.kintaewnee.customer.api.notReady
 import com.kintaewnee.customer.api.putJson
 import com.kintaewnee.customer.store.AppPrefs
 import com.kintaewnee.customer.store.ImageEncoder
+import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.Routes
@@ -205,10 +205,8 @@ fun AcctDietScreen() {
 fun AcctInviteScreen() {
     val c = K.colors
     val ctx = LocalContext.current
-    val clip = LocalClipboardManager.current
     var inv by remember { mutableStateOf<Invite?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var copied by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         try { inv = Api.get<Invite>("/account/invite") } catch (e: Exception) { if (e.notReady) inv = Invite(enabled = false) else error = e.message }
     }
@@ -232,7 +230,7 @@ fun AcctInviteScreen() {
             ListSection("โค้ดของคุณ") {
                 ListRow(divider = false) {
                     Text(i.code, style = KType.title2.semibold(), color = c.ink, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { clip.setText(AnnotatedString(i.code)); copied = true }) { Text(if (copied) "คัดลอกแล้ว" else "คัดลอก", color = c.brand) }
+                    CopyButton(i.code)
                 }
             }
             Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -458,6 +456,7 @@ fun AcctSettingsScreen() {
     val ctx = LocalContext.current
     val theme by AppPrefs.theme.collectAsState()
     val haptics by AppPrefs.haptics.collectAsState()
+    val sound by AppPrefs.sound.collectAsState()
     val denied by AppState.location.denied.collectAsState()
     var hasLoc by remember { mutableStateOf(AppState.location.hasPermission) }
     var cleared by remember { mutableStateOf(false) }
@@ -487,6 +486,7 @@ fun AcctSettingsScreen() {
                 }
             }
             ListSection {
+                ListToggle("เสียงในแอป", sound, { AppPrefs.setSound(it); if (it) Sounds.play(Sounds.Name.Chat) })
                 ListToggle("การสั่นตอบสนอง", haptics, { AppPrefs.setHaptics(it) })
                 ListRow(divider = true) {
                     Column(Modifier.weight(1f)) {

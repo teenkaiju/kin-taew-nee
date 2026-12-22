@@ -1,5 +1,14 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.LocalScreen
+import com.kintaewnee.customer.ui.components.PinStatus
+import com.kintaewnee.customer.ui.components.MapPoint
+import com.kintaewnee.customer.ui.components.PlaceMap
+import com.kintaewnee.customer.ui.components.PinPicker
+import com.kintaewnee.customer.ui.components.FoldRows
+import com.kintaewnee.customer.ui.components.SoftPrice
+import com.kintaewnee.customer.ui.components.SlidingTabs
+import com.kintaewnee.customer.ui.components.rememberPress
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,16 +30,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.outlined.AddLocationAlt
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,6 +58,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.store.Ads
+import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.api.Address
 import com.kintaewnee.customer.api.AddressesResponse
 import com.kintaewnee.customer.api.Api
@@ -83,11 +91,16 @@ import com.kintaewnee.customer.ui.theme.bold
 import com.kintaewnee.customer.ui.theme.semibold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 import java.util.UUID
 
-/** ตะกร้า + วิธีรับ + วิธีจ่าย + โค้ดส่วนลด → ราคาจริงจาก POST /quote → สร้างออเดอร์ POST /orders */
+/**
+ * ตะกร้า + วิธีรับ + วิธีจ่าย + โค้ดส่วนลด → ราคาจริงจาก POST /quote → สร้างออเดอร์ POST /orders
+ * panel = จอกว้าง: เป็นช่องขวาของหน้าร้าน (CartPanel)
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CheckoutScreen(shopId: String) {
+fun CheckoutScreen(shopId: String, panel: Boolean = false) {
     val nav = LocalNav.current
     val ctx = LocalContext.current
     val c = K.colors
@@ -99,6 +112,8 @@ fun CheckoutScreen(shopId: String) {
     val me by session.me.collectAsState()
     val carts by cart.carts.collectAsState()
     val location by loc.location.collectAsState()
+    // หมุดที่เลื่อนแผนที่ปักเอง (มาก่อนตำแหน่งปัจจุบัน)
+    var picked by remember { mutableStateOf<MapPoint?>(null) }
     val locError by loc.error.collectAsState()
     val lines = carts[shopId].orEmpty()
 
@@ -114,7 +129,7 @@ fun CheckoutScreen(shopId: String) {
     var quote by remember { mutableStateOf<Quote?>(null) }
     var quoteError by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    val press = rememberPress()
     // นัดเวลารับ (ร้านเปิดช่วงนัดรับ + รับที่ร้าน)
     var whenSlot by remember { mutableStateOf(false) }
     var slots by remember { mutableStateOf<List<PickupSlot>?>(null) }
@@ -127,7 +142,7 @@ fun CheckoutScreen(shopId: String) {
     // ที่อยู่ที่บันทึกไว้ (บัญชี) · เลือกแล้วใช้หมุดนั้นแทนตำแหน่งปัจจุบัน
     var saved by remember { mutableStateOf<List<Address>>(emptyList()) }
     var chosen by remember { mutableStateOf<Address?>(null) }
-    val pin = chosen?.let { it.lat to it.lng } ?: location?.let { it.latitude to it.longitude }
+    val pin = chosen?.let { it.lat to it.lng } ?: picked?.let { it.lat to it.lng } ?: location?.let { it.latitude to it.longitude }
     val payshopOK = method != "delivery" && (data?.shop?.payshopAllowed(method) ?: false)
     val canOrder = lines.isNotEmpty() && method.isNotEmpty() && quote != null && quoteError == null &&
         (method != "delivery" || (pin != null && phone.count { it.isDigit() } >= 9)) &&
@@ -135,7 +150,7 @@ fun CheckoutScreen(shopId: String) {
         (!slotsOn || !whenSlot || slotAt != null)
     val quoteKey = "$method|$payMethod|${code.orEmpty()}|${pin?.let { "${it.first},${it.second}" }.orEmpty()}|" + lines.joinToString(";") { "${it.key}x${it.qty}" }
 
-    val requestLocation = rememberLocationRequest { ok -> if (ok) scope.launch { loc.fetch() } else loc.onDenied() }
+    val requestLocation = rememberLocationRequest { ok -> if (ok) scope.launch { loc.fetch(exact = true) } else loc.onDenied() }
 
     fun body(extra: Map<String, Any?> = emptyMap()): Map<String, Any?> {
         val b = mutableMapOf<String, Any?>(
@@ -182,13 +197,20 @@ fun CheckoutScreen(shopId: String) {
         try { quote = Api.post<Quote>("/quote", body()); quoteError = null } catch (e: Exception) { quote = null; quoteError = e.message }
     }
 
+    /** ย้ายหมุดมาที่ตำแหน่งปัจจุบัน */
+    fun usePhone() {
+        chosen = null
+        picked = null
+        if (loc.hasPermission) scope.launch { loc.fetch(exact = true) } else requestLocation()
+    }
+
     fun placeOrder() {
         if (me?.user == null) { nav.navigate(Routes.LOGIN); return }
         scope.launch {
-            busy = true
             error = null
+            var placed = false
             try {
-                val r = Api.post<CreatedOrder>("/orders", body(mapOf(
+                val r = press.run { Api.post<CreatedOrder>("/orders", body(mapOf(
                     "phone" to if (method == "delivery") phone else null,
                     "note" to note.ifEmpty { null },
                     "tableLabel" to if (method == "dinein") table else null,
@@ -197,16 +219,229 @@ fun CheckoutScreen(shopId: String) {
                     "sendDiet" to if (sendDiet && diet != null) true else null,
                     // เข้าร้านจากการ์ดโฆษณาภายใน 2 ชม. → ร้านจ่ายค่าโฆษณาเมื่อออเดอร์สำเร็จ
                     "fromAd" to if (Ads.cameFromAd(shopId)) true else null,
-                )))
+                ))).also { placed = true } } ?: return@launch
                 if (Ads.cameFromAd(shopId)) Ads.clearFromAd()
-                cart.clear(shopId)
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 nav.navigate(Routes.order(r.id)) { popUpTo("checkout/{id}") { inclusive = true } }
             } catch (e: ApiError) {
                 // ยังไม่ได้ยอมรับข้อกำหนด/กรอกชื่อ → โหลดบัญชีใหม่ แล้วหน้านั้นจะขึ้นให้ทำ (ตะกร้ายังอยู่)
-                if (e.needs) session.reload() else error = e.message
-            } catch (e: Exception) { error = e.message } finally { busy = false }
+                if (e.needs) session.reload() else { error = e.message; Sounds.play(Sounds.Name.Error) }
+            } catch (e: Exception) { error = e.message; if (e !is java.util.concurrent.CancellationException) Sounds.play(Sounds.Name.Error) } finally {
+                // สั่งสำเร็จแล้วต้องล้างตะกร้าเสมอ แม้กดกลับระหว่างขึ้นเครื่องหมายถูก (กันสั่งซ้ำ)
+                if (placed) cart.clear(shopId)
+            }
         }
+    }
+
+    // มือถือ: หน้าตะกร้าตามแบบใหม่ (PhoneCart.kt)
+    if (!LocalScreen.current.wide) {
+        PhoneCart(CartForm(
+            shopId, data?.shop, lines, { l, q -> cart.setQty(shopId, l.key, q) }, method, { method = it }, payMethod, { payMethod = it }, payshopOK,
+            note, { note = it }, phone, table, { table = it },
+            slotsOn, if (slotsOn && whenSlot) slotAt else null, { slotAt = it; whenSlot = it != null },
+            pin?.let { MapPoint.of(it.first, it.second) }, chosen?.label, saved, chosen?.id,
+            { id, at, text, tel -> chosen = saved.firstOrNull { it.id == id }; if (chosen == null) picked = at; note = text; phone = tel },
+            { p -> Api.post<Quote>("/quote", body(mapOf("lat" to p.lat, "lng" to p.lng))) },
+            code, { code = it }, codes, diet, sendDiet, { sendDiet = it }, quote, quoteError, error, me?.user != null, canOrder, press, { placeOrder() },
+        ))
+        return
+    }
+
+    // หมวดในหน้าจ่าย · จอกว้างใช้ methodPart กับ codePart ในแผ่นที่เปิดจากช่องตะกร้า
+    val itemsPart: @Composable () -> Unit = {
+        ListSection("รายการ") {
+            FoldRows(lines, { it.key }) { l, last ->
+                ListRow(divider = !last) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(l.name, style = KType.body, color = c.ink)
+                        if (l.choiceText.isNotEmpty()) Text(l.choiceText, style = KType.footnote, color = c.muted)
+                        if (l.note.isNotEmpty()) Text("หมายเหตุ: ${l.note}", style = KType.footnote, color = c.muted)
+                        SoftPrice(l.unitPrice * l.qty, KType.subheadline, c.ink)
+                    }
+                    RoundIcon(Icons.Filled.Remove, "ลด ${l.name}", c.fill, c.ink, true) { cart.setQty(shopId, l.key, l.qty - 1) }
+                    Text("${l.qty}", style = KType.headline, color = c.ink)
+                    RoundIcon(Icons.Filled.Add, "เพิ่ม ${l.name}", c.fill, c.ink, l.qty < 50) { cart.setQty(shopId, l.key, l.qty + 1) }
+                }
+            }
+        }
+    }
+    val methodPart: @Composable () -> Unit = {
+        ListSection("วิธีรับอาหาร") {
+            val m = data?.shop?.methods
+            if (m != null) {
+                val options = buildList {
+                    if (m.pickup) add("pickup" to "รับที่ร้าน")
+                    if (m.delivery) add("delivery" to "ร้านส่ง")
+                    if (m.dinein) add("dinein" to "กินที่ร้าน")
+                }
+                Box(Modifier.padding(12.dp)) {
+                    SlidingTabs(options, method, { method = it })
+                }
+            }
+            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (method) {
+                    "delivery" -> {
+                        if (saved.isNotEmpty()) {
+                            Text("ที่อยู่ที่บันทึกไว้", style = KType.footnote, color = c.muted)
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                saved.forEach { a -> Chip(a.label, chosen?.id == a.id) { choose(a) } }
+                                Chip("ปักหมุดเอง", chosen == null) { chosen = null }
+                            }
+                        }
+                        chosen?.let { a -> PlaceMap(MapPoint.of(a.lat, a.lng), label = "แผนที่จุดส่ง ${a.label}", height = 200.dp) }
+                        if (chosen == null) {
+                            PinPicker(pin?.let { MapPoint.of(it.first, it.second) }, { picked = it }, { usePhone() })
+                            PinStatus(pin != null)
+                        }
+                        if (locError != null) Text(locError!!, style = KType.footnote, color = c.bad)
+                        Field(note, { note = it }, "รายละเอียดที่ส่ง เช่น หอ 3 ห้อง 512")
+                        Field(phone, { phone = it }, "เบอร์โทรให้ร้านติดต่อ", keyboard = KeyboardType.Phone)
+                        val d = data?.shop?.delivery?.text
+                        if (!d.isNullOrEmpty()) Text(d, style = KType.footnote, color = c.muted)
+                    }
+                    "dinein" -> Field(table, { table = it }, "เลขโต๊ะ")
+                    "pickup" -> {
+                        if (slotsOn) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Chip("รับเร็วที่สุด", !whenSlot) { whenSlot = false }
+                            Chip("นัดเวลารับ", whenSlot) { whenSlot = true }
+                        }
+                        if (slotsOn && whenSlot) {
+                            val l = slots
+                            when {
+                                l == null -> Loading()
+                                l.isEmpty() -> Text("วันนี้ไม่มีช่วงนัดรับที่ว่างแล้ว", style = KType.subheadline, color = c.muted)
+                                else -> androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(l.size) { i ->
+                                        val sl = l[i]
+                                        val full = sl.left <= 0
+                                        Column(
+                                            Modifier.clip(RoundedCornerShape(12.dp)).background(if (slotAt == sl.at) c.ink else c.bgSoft)
+                                                .clickable(enabled = !full) { slotAt = sl.at }.padding(horizontal = 14.dp, vertical = 8.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            Text(timeText(sl.at), style = KType.subheadline.semibold(), color = if (slotAt == sl.at) c.onInk else if (full) c.muted else c.ink)
+                                            Text(if (full) "เต็มแล้ว" else "เหลือ ${sl.left} ที่", style = KType.caption, color = if (slotAt == sl.at) c.onInk else c.muted)
+                                        }
+                                    }
+                                }
+                            }
+                        } else Text("รับเร็วที่สุด · ร้านทำประมาณ ${data?.shop?.waitMinutes ?: 0} นาที", style = KType.subheadline, color = c.muted)
+                        Field(note, { note = it }, "หมายเหตุถึงร้าน (ไม่บังคับ)")
+                    }
+                }
+            }
+        }
+    }
+    val payPart: @Composable () -> Unit = {
+        diet?.let { d ->
+            ListSection("ข้อมูลการกิน", footer = "ส่งเฉพาะออเดอร์นี้ ร้านใช้ครัวร่วมกัน ถ้าแพ้รุนแรงทักแชทถามร้านก่อน") {
+                ListToggle("ส่งข้อมูลการกินให้ร้าน", sendDiet, { sendDiet = it }, divider = true)
+                ListRow(divider = false) { Text(d.text(), style = KType.footnote, color = c.muted) }
+            }
+        }
+        ListSection("วิธีจ่าย") {
+            PayOption("พร้อมเพย์ + แนบสลิป", payMethod == "promptpay", divider = payshopOK) { payMethod = "promptpay" }
+            if (payshopOK) PayOption("จ่ายตรงกับร้าน (เป๋าตัง)", payMethod == "payshop", divider = payMethod == "payshop") { payMethod = "payshop" }
+            if (payMethod == "payshop") ListRow(divider = false) {
+                Text("สแกน QR ถุงเงินของร้านในแอปเป๋าตัง ใช้สิทธิรัฐได้ตามรอบของรัฐ", style = KType.footnote, color = c.muted)
+            }
+        }
+    }
+    val codePart: @Composable () -> Unit = {
+        ListSection("โค้ดส่วนลด") {
+            val applied = code
+            if (applied != null) {
+                ListRow {
+                    Icon(Icons.Filled.ConfirmationNumber, null, tint = c.brand)
+                    Text(applied, style = KType.body, color = c.ink, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { code = null }) { Text("เอาออก", color = c.brand, style = KType.callout) }
+                }
+            } else {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Field(codeInput, { codeInput = it.uppercase() }, "กรอกโค้ด", Modifier.weight(1f))
+                    TextButton(onClick = { code = codeInput.trim().uppercase() }, enabled = codeInput.isNotBlank()) {
+                        Text("ใช้โค้ด", color = if (codeInput.isNotBlank()) c.brand else c.muted, style = KType.callout)
+                    }
+                }
+                codes.forEach { pc ->
+                    ListRow(onClick = { code = pc.code }) {
+                        Column {
+                            Text(pc.code, style = KType.subheadline.bold(), color = c.ink)
+                            if (pc.description.isNotEmpty()) Text(pc.description, style = KType.footnote, color = c.muted)
+                        }
+                    }
+                }
+            }
+            val e = quote?.discountError
+            if (e != null) ListRow(divider = false) { Text(e, style = KType.footnote, color = c.bad) }
+        }
+    }
+    val totalPart: @Composable () -> Unit = {
+        ListSection {
+            val q = quote
+            when {
+                q != null -> {
+                    TotalRow("ค่าอาหาร", q.subtotal)
+                    q.promos.orEmpty().forEach { p -> TotalRow(p.name, p.amount, "-") }
+                    if (method == "delivery") TotalRow("ค่าส่ง", q.deliveryFee, free = q.freeDelivery == true)
+                    if (q.discount > 0) TotalRow("ส่วนลด ${q.discountCode.orEmpty()}", q.discount, "-")
+                    ListRow(divider = false) {
+                        Text("รวม", style = KType.headline, color = c.ink, modifier = Modifier.weight(1f))
+                        SoftPrice(q.total, KType.title3.bold(), c.ink)
+                    }
+                }
+                quoteError != null -> ListRow(divider = false) { Text(quoteError!!, style = KType.body, color = c.bad) }
+                method == "delivery" && pin == null -> ListRow(divider = false) { Text("ปักหมุดที่ส่งก่อน จึงจะคิดค่าส่งได้", style = KType.body, color = c.muted) }
+                else -> Loading()
+            }
+        }
+    }
+    val payButton: @Composable () -> Unit = {
+        PrimaryButton(
+            when {
+                me?.user == null -> "เข้าสู่ระบบเพื่อสั่ง"
+                payMethod == "payshop" -> "ไปจ่ายในเป๋าตัง"
+                else -> "ไปจ่ายเงิน"
+            },
+            { placeOrder() },
+            orange = true,
+            enabled = press.busy || me?.user == null || canOrder,
+            press = press,
+            busyText = "กำลังสร้างออเดอร์…",
+        )
+    }
+
+    if (panel) {
+        var sheet by remember { mutableStateOf<String?>(null) }
+        val ready = pin != null && phone.count { it.isDigit() } >= 9
+        CartPanel(
+            data?.shop, lines, { l, n -> cart.setQty(shopId, l.key, minOf(50, n)) }, { cart.clear(shopId) },
+            method, { method = it }, pin?.let { MapPoint(it.first, it.second) },
+            if (method == "delivery") PlaceLine(
+                note.ifEmpty { chosen?.label ?: if (pin == null) "ยังไม่ได้ปักหมุดที่ส่ง" else "ปักหมุดแล้ว" },
+                if (ready) listOfNotNull(quote?.distanceM?.let { String.format(Locale.US, "%.1f กม.", it / 1000) }, "โทร $phone").joinToString(" ") else if (pin == null) "เลือกจุดส่งและใส่เบอร์โทรก่อนสั่ง" else "ใส่เบอร์โทรให้ร้านติดต่อก่อนสั่ง",
+                !ready, if (ready) "เปลี่ยน" else "ใส่",
+            ) else PlaceLine(
+                if (slotsOn && whenSlot) slotAt?.let { "นัดรับ ${timeText(it)}" } ?: "ยังไม่ได้เลือกเวลานัดรับ" else "รับเร็วที่สุด ประมาณ ${data?.shop?.waitMinutes ?: 0} นาที",
+                note.ifEmpty { "เพิ่มหมายเหตุถึงร้านได้" }, slotsOn && whenSlot && slotAt == null, "เปลี่ยน",
+            ),
+            { sheet = "place" }, table, { table = it },
+            code, codes.size, quote, { sheet = "code" }, { code = null },
+            diet?.text(), sendDiet, { sendDiet = it },
+            payshopOK, payMethod, { payMethod = it }, quote?.total ?: lines.sumOf { it.qty * it.unitPrice }, error ?: quoteError,
+            if (me?.user == null) "เข้าสู่ระบบเพื่อสั่ง" else if (payMethod == "payshop") "ไปจ่ายในเป๋าตัง" else "ไปจ่ายเงิน",
+            press.busy || me?.user == null || canOrder, press, { placeOrder() },
+        )
+        LaunchedEffect(code) { if (code != null) sheet = null }
+        sheet?.let { which ->
+            ModalBottomSheet({ sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.bgSoft) {
+                Column(Modifier.verticalScroll(rememberScrollState()).imePadding().padding(bottom = 24.dp)) {
+                    if (which == "place") methodPart() else codePart()
+                    PrimaryButton("เสร็จแล้ว", { sheet = null }, Modifier.padding(16.dp))
+                }
+            }
+        }
+        return
     }
 
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
@@ -215,185 +450,11 @@ fun CheckoutScreen(shopId: String) {
             if (lines.isEmpty()) {
                 ListSection { ListRow(divider = false) { Text("ตะกร้าว่าง", style = KType.body, color = c.muted) } }
             } else {
-                ListSection("รายการ") {
-                    lines.forEachIndexed { i, l ->
-                        ListRow(divider = i < lines.lastIndex) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(l.name, style = KType.body, color = c.ink)
-                                if (l.choiceText.isNotEmpty()) Text(l.choiceText, style = KType.footnote, color = c.muted)
-                                if (l.note.isNotEmpty()) Text("หมายเหตุ: ${l.note}", style = KType.footnote, color = c.muted)
-                                Text(baht(l.unitPrice * l.qty), style = KType.subheadline, color = c.ink)
-                            }
-                            RoundIcon(Icons.Filled.Remove, "ลด ${l.name}", c.fill, c.ink, true) { cart.setQty(shopId, l.key, l.qty - 1) }
-                            Text("${l.qty}", style = KType.headline, color = c.ink)
-                            RoundIcon(Icons.Filled.Add, "เพิ่ม ${l.name}", c.fill, c.ink, l.qty < 50) { cart.setQty(shopId, l.key, l.qty + 1) }
-                        }
-                    }
-                }
-                ListSection("วิธีรับอาหาร") {
-                    val m = data?.shop?.methods
-                    if (m != null) {
-                        val options = buildList {
-                            if (m.pickup) add("pickup" to "รับที่ร้าน")
-                            if (m.delivery) add("delivery" to "ร้านส่ง")
-                            if (m.dinein) add("dinein" to "กินที่ร้าน")
-                        }
-                        Box(Modifier.padding(12.dp)) {
-                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                options.forEachIndexed { i, (k, label) ->
-                                    SegmentedButton(
-                                        selected = method == k,
-                                        onClick = { method = k },
-                                        shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                                        colors = SegmentedButtonDefaults.colors(activeContainerColor = c.ink, activeContentColor = c.onInk, inactiveContainerColor = c.surface, inactiveContentColor = c.ink, activeBorderColor = c.ink, inactiveBorderColor = c.line),
-                                        icon = {},
-                                    ) { Text(label, style = KType.subheadline) }
-                                }
-                            }
-                        }
-                    }
-                    Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        when (method) {
-                            "delivery" -> {
-                                if (saved.isNotEmpty()) {
-                                    Text("ที่อยู่ที่บันทึกไว้", style = KType.footnote, color = c.muted)
-                                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        saved.forEach { a -> Chip(a.label, chosen?.id == a.id) { choose(a) } }
-                                    }
-                                }
-                                Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
-                                        chosen = null
-                                        if (loc.hasPermission) scope.launch { loc.fetch() } else requestLocation()
-                                    }.padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    val here = chosen == null && pin != null
-                                    Icon(if (here) Icons.Filled.CheckCircle else Icons.Outlined.AddLocationAlt, null, tint = if (here) c.ok else c.brand)
-                                    Text(
-                                        when {
-                                            chosen != null -> "ใช้ตำแหน่งปัจจุบันแทน"
-                                            pin == null -> "ปักหมุดที่ส่งจากตำแหน่งปัจจุบัน"
-                                            else -> "ปักหมุดแล้ว · แตะเพื่ออัปเดต"
-                                        },
-                                        style = KType.body, color = c.brand,
-                                    )
-                                }
-                                if (locError != null) Text(locError!!, style = KType.footnote, color = c.bad)
-                                Field(note, { note = it }, "รายละเอียดที่ส่ง เช่น หอ 3 ห้อง 512")
-                                Field(phone, { phone = it }, "เบอร์โทรให้ร้านติดต่อ", keyboard = KeyboardType.Phone)
-                                val d = data?.shop?.delivery?.text
-                                if (!d.isNullOrEmpty()) Text(d, style = KType.footnote, color = c.muted)
-                            }
-                            "dinein" -> Field(table, { table = it }, "เลขโต๊ะ")
-                            "pickup" -> {
-                                if (slotsOn) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Chip("รับเร็วที่สุด", !whenSlot) { whenSlot = false }
-                                    Chip("นัดเวลารับ", whenSlot) { whenSlot = true }
-                                }
-                                if (slotsOn && whenSlot) {
-                                    val l = slots
-                                    when {
-                                        l == null -> Loading()
-                                        l.isEmpty() -> Text("วันนี้ไม่มีช่วงนัดรับที่ว่างแล้ว", style = KType.subheadline, color = c.muted)
-                                        else -> androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            items(l.size) { i ->
-                                                val sl = l[i]
-                                                val full = sl.left <= 0
-                                                Column(
-                                                    Modifier.clip(RoundedCornerShape(12.dp)).background(if (slotAt == sl.at) c.ink else c.bgSoft)
-                                                        .clickable(enabled = !full) { slotAt = sl.at }.padding(horizontal = 14.dp, vertical = 8.dp),
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                ) {
-                                                    Text(timeText(sl.at), style = KType.subheadline.semibold(), color = if (slotAt == sl.at) c.onInk else if (full) c.muted else c.ink)
-                                                    Text(if (full) "เต็มแล้ว" else "เหลือ ${sl.left} ที่", style = KType.caption, color = if (slotAt == sl.at) c.onInk else c.muted)
-                                                }
-                                            }
-                                        }
-                                    }
-                                } else Text("รับเร็วที่สุด · ร้านทำประมาณ ${data?.shop?.waitMinutes ?: 0} นาที", style = KType.subheadline, color = c.muted)
-                                Field(note, { note = it }, "หมายเหตุถึงร้าน (ไม่บังคับ)")
-                            }
-                        }
-                    }
-                }
-                diet?.let { d ->
-                    ListSection("ข้อมูลการกิน", footer = "ส่งเฉพาะออเดอร์นี้ ร้านใช้ครัวร่วมกัน ถ้าแพ้รุนแรงทักแชทถามร้านก่อน") {
-                        ListToggle("ส่งข้อมูลการกินให้ร้าน", sendDiet, { sendDiet = it }, divider = true)
-                        ListRow(divider = false) { Text(d.text(), style = KType.footnote, color = c.muted) }
-                    }
-                }
-                ListSection("วิธีจ่าย") {
-                    PayOption("พร้อมเพย์ + แนบสลิป", payMethod == "promptpay", divider = payshopOK) { payMethod = "promptpay" }
-                    if (payshopOK) PayOption("จ่ายตรงกับร้าน (เป๋าตัง)", payMethod == "payshop", divider = payMethod == "payshop") { payMethod = "payshop" }
-                    if (payMethod == "payshop") ListRow(divider = false) {
-                        Text("สแกน QR ถุงเงินของร้านในแอปเป๋าตัง ใช้สิทธิรัฐได้ตามรอบของรัฐ", style = KType.footnote, color = c.muted)
-                    }
-                }
-                ListSection("โค้ดส่วนลด") {
-                    val applied = code
-                    if (applied != null) {
-                        ListRow {
-                            Icon(Icons.Filled.ConfirmationNumber, null, tint = c.brand)
-                            Text(applied, style = KType.body, color = c.ink, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { code = null }) { Text("เอาออก", color = c.brand, style = KType.callout) }
-                        }
-                    } else {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Field(codeInput, { codeInput = it.uppercase() }, "กรอกโค้ด", Modifier.weight(1f))
-                            TextButton(onClick = { code = codeInput.trim().uppercase() }, enabled = codeInput.isNotBlank()) {
-                                Text("ใช้โค้ด", color = if (codeInput.isNotBlank()) c.brand else c.muted, style = KType.callout)
-                            }
-                        }
-                        codes.forEach { pc ->
-                            ListRow(onClick = { code = pc.code }) {
-                                Column {
-                                    Text(pc.code, style = KType.subheadline.bold(), color = c.ink)
-                                    if (pc.description.isNotEmpty()) Text(pc.description, style = KType.footnote, color = c.muted)
-                                }
-                            }
-                        }
-                    }
-                    val e = quote?.discountError
-                    if (e != null) ListRow(divider = false) { Text(e, style = KType.footnote, color = c.bad) }
-                }
-                ListSection {
-                    val q = quote
-                    when {
-                        q != null -> {
-                            TotalRow("ค่าอาหาร", baht(q.subtotal))
-                            q.promos.orEmpty().forEach { p -> TotalRow(p.name, "-${baht(p.amount)}") }
-                            if (method == "delivery") TotalRow("ค่าส่ง", if (q.freeDelivery == true) "ส่งฟรี" else baht(q.deliveryFee))
-                            if (q.discount > 0) TotalRow("ส่วนลด ${q.discountCode.orEmpty()}", "-${baht(q.discount)}")
-                            ListRow(divider = false) {
-                                Text("รวม", style = KType.headline, color = c.ink, modifier = Modifier.weight(1f))
-                                Text(baht(q.total), style = KType.title3.bold(), color = c.ink)
-                            }
-                        }
-                        quoteError != null -> ListRow(divider = false) { Text(quoteError!!, style = KType.body, color = c.bad) }
-                        method == "delivery" && pin == null -> ListRow(divider = false) { Text("ปักหมุดที่ส่งก่อน จึงจะคิดค่าส่งได้", style = KType.body, color = c.muted) }
-                        else -> Loading()
-                    }
-                }
+                itemsPart(); methodPart(); payPart(); codePart(); totalPart()
             }
             ErrorBanner(error, Modifier.padding(16.dp))
         }
-        if (lines.isNotEmpty()) {
-            Box(Modifier.background(c.surface).navigationBarsPadding().padding(16.dp)) {
-                PrimaryButton(
-                    when {
-                        busy -> "กำลังสร้างออเดอร์…"
-                        me?.user == null -> "เข้าสู่ระบบเพื่อสั่ง"
-                        payMethod == "payshop" -> "ไปจ่ายในเป๋าตัง"
-                        else -> "ไปจ่ายเงิน"
-                    },
-                    { placeOrder() },
-                    orange = true,
-                    enabled = !busy && (me?.user == null || canOrder),
-                )
-            }
-        }
+        if (lines.isNotEmpty()) Box(Modifier.background(c.surface).navigationBarsPadding().padding(16.dp)) { payButton() }
     }
 }
 
@@ -407,11 +468,11 @@ private fun PayOption(label: String, on: Boolean, divider: Boolean, onClick: () 
 }
 
 @Composable
-private fun TotalRow(a: String, b: String) {
+private fun TotalRow(a: String, amount: Int, prefix: String = "", free: Boolean = false) {
     val c = K.colors
     ListRow(divider = false) {
         Text(a, style = KType.body, color = c.ink, modifier = Modifier.weight(1f))
-        Text(b, style = KType.body, color = c.ink)
+        if (free) Text("ส่งฟรี", style = KType.body, color = c.ink) else SoftPrice(amount, KType.body, c.ink, prefix = prefix)
     }
 }
 

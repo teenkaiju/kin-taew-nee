@@ -7,6 +7,8 @@ import { Loading } from "@/components/ui.tsx";
 import { DemoCard, DevLoginForm, ProviderButton, ProviderButtons, logoutTo, useAuthConfig } from "@/features/auth/LoginOptions.tsx";
 import { clearLastLogin, getLastLogin } from "@/lib/last-login.ts";
 import { getLang, setLang, t } from "@/lib/i18n.ts";
+import { useWide } from "@/lib/use-wide.ts";
+import { Pinto } from "@/features/customer/phone/kit.tsx";
 import { Icon, PageHead } from "@/features/customer/components/kit.tsx";
 
 const ADMIN_CONTACT = "teenkaiju21@gmail.com";
@@ -38,8 +40,10 @@ const ERRORS: Record<string, [title: string, body: string]> = {
   line_token: ["เข้าสู่ระบบไม่สำเร็จ", "เชื่อมต่อ LINE ไม่สำเร็จ ลองใหม่อีกครั้ง หรือใช้ Google แทน"],
 };
 
-export default function LoginPage() {
+/** onBrowse = เปิดเป็นหน้าต้อนรับครั้งแรก (WelcomePage) · กด "ดูร้านก่อน" แล้วไปหน้าแรกเลย */
+export default function LoginPage({ onBrowse }: { onBrowse?: () => void }) {
   const { me } = useSession();
+  const wide = useWide();
   const cfg = useAuthConfig();
   const params = new URLSearchParams(location.search);
   const next = params.get("next") || "/";
@@ -73,13 +77,17 @@ export default function LoginPage() {
     <div className="phone login-page cust-login">
       {!welcomeBack && <LangSeg />}
       <div className="login-center">
-        <img
-          src="/icons/logo-256.png"
-          alt={t("ไอคอนกินแถวนี้")}
-          className={`login-logo${welcomeBack || err ? " sm" : ""}`}
-          width={welcomeBack || err ? 80 : 104}
-          height={welcomeBack || err ? 80 : 104}
-        />
+        {wide ? (
+          <img
+            src="/icons/logo-256.png"
+            alt={t("ไอคอนกินแถวนี้")}
+            className={`login-logo${welcomeBack || err ? " sm" : ""}`}
+            width={welcomeBack || err ? 80 : 104}
+            height={welcomeBack || err ? 80 : 104}
+          />
+        ) : (
+          <Pinto height={welcomeBack || err ? 120 : 220} />
+        )}
         {welcomeBack ? (
           <>
             <h1 className="login-title plain">{t("ยินดีต้อนรับกลับ")}</h1>
@@ -90,9 +98,15 @@ export default function LoginPage() {
             <h1 className={`login-title${err ? " sm" : ""}`}>{t("กินแถวนี้")}</h1>
             {!err && (
               <p className="login-lead">
-                {t("สั่งอาหารร้านหลัง มจพ")}
-                <br />
-                {t("รับเอง ให้ร้านส่ง หรือกินที่ร้าน")}
+                {wide ? (
+                  <>
+                    {t("สั่งอาหารร้านหลัง มจพ")}
+                    <br />
+                    {t("รับเอง ให้ร้านส่ง หรือกินที่ร้าน")}
+                  </>
+                ) : (
+                  t("ข้าวหลังมอ สั่งก่อน ไปถึงได้เลย")
+                )}
               </p>
             )}
           </>
@@ -143,7 +157,7 @@ export default function LoginPage() {
           <>
             <ProviderButtons cfg={cfg} next={next} />
             {!err && (
-              <button className="btn block xl text-brand" onClick={() => navigate("/")}>
+              <button className="btn block xl text-brand" onClick={onBrowse ?? (() => navigate("/"))}>
                 {t("ดูร้านก่อน ยังไม่ต้องเข้าสู่ระบบ")}
               </button>
             )}
