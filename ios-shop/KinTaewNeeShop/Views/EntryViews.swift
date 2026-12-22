@@ -61,10 +61,12 @@ struct LoginView: View {
                     }
                 }
 
+                // กดเลือกก่อนเข้าสู่ระบบได้ · เข้าแล้ว ChooseView เปิดหน้าที่เลือกให้ทันที
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("เข้าแล้วเลือกได้").font(.kFootnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                    choice("storefront", "ยังไม่มีร้าน", "สมัครเปิดร้าน ทีมงานตรวจก่อนเปิดรับออเดอร์")
-                    choice("key", "เป็นพนักงานร้าน", "ใส่รหัสเชิญ 6 ตัวที่เจ้าของร้านส่งให้")
+                    Text(session.intent == nil ? "เลือกก่อนก็ได้ เข้าสู่ระบบแล้วไปต่อทันที" : "เลือกแล้ว เข้าสู่ระบบด้านบน แล้วไปต่อให้ทันที")
+                        .font(.kFootnote.weight(.semibold)).foregroundStyle(session.intent == nil ? Theme.muted : Theme.brandDark)
+                    choice("storefront", "ยังไม่มีร้าน", "สมัครเปิดร้าน ทีมงานตรวจก่อนเปิดรับออเดอร์", "register")
+                    choice("key", "เป็นพนักงานร้าน", "ใส่รหัสเชิญ 6 ตัวที่เจ้าของร้านส่งให้", "join")
                 }
                 .card()
                 TermsLinks()
@@ -76,15 +78,25 @@ struct LoginView: View {
         .background(Theme.bgSoft)
     }
 
-    private func choice(_ icon: String, _ title: String, _ sub: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).frame(width: 40, height: 40).foregroundStyle(Theme.brandDark).background(Theme.brandTint, in: Circle())
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.kSubheadline.weight(.semibold))
-                Text(sub).hint()
+    private func choice(_ icon: String, _ title: String, _ sub: String, _ key: String) -> some View {
+        let on = session.intent == key
+        return Button {
+            session.intent = on ? nil : key
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon).frame(width: 40, height: 40).foregroundStyle(Theme.brandDark).background(Theme.brandTint, in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(sub).hint().multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Theme.brand : Theme.muted)
             }
+            .contentShape(Rectangle())
         }
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityHint("เข้าสู่ระบบแล้วไปหน้านี้ต่อทันที")
     }
 }
 
@@ -238,9 +250,11 @@ struct ProfileView: View {
 /// บัญชีที่ยังไม่อยู่ในร้านไหน: เปิดร้านใหม่ หรือเข้าร่วมด้วยรหัสเชิญ (และบอกถ้าถูกเอาออกจากร้าน)
 struct ChooseView: View {
     @EnvironmentObject private var session: Session
+    /// หน้าที่เปิดอยู่ ("register" / "join") · เริ่มจากตัวเลือกที่กดไว้ในหน้าเข้าสู่ระบบ
+    @State private var path: [String] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if let r = session.me?.removedFrom {
@@ -251,8 +265,8 @@ struct ChooseView: View {
                         .card()
                     }
                     Text("เริ่มใช้แบบไหน").font(.kTitle2)
-                    NavigationLink { RegisterView() } label: { row("storefront", "เปิดร้านใหม่", "กรอกข้อมูล 3 ขั้น ทีมงานตรวจก่อนเปิดรับออเดอร์") }
-                    NavigationLink { JoinView() } label: { row("key", "เข้าร่วมร้าน (พนักงาน)", "ใส่รหัสเชิญ 6 ตัวที่เจ้าของร้านส่งให้") }
+                    NavigationLink(value: "register") { row("storefront", "เปิดร้านใหม่", "กรอกข้อมูล 3 ขั้น ทีมงานตรวจก่อนเปิดรับออเดอร์") }
+                    NavigationLink(value: "join") { row("key", "เข้าร่วมร้าน (พนักงาน)", "ใส่รหัสเชิญ 6 ตัวที่เจ้าของร้านส่งให้") }
                     AccountCard()
                 }
                 .padding(16)
@@ -262,6 +276,15 @@ struct ChooseView: View {
             .background(Theme.bgSoft)
             .navigationTitle("กินแถวนี้ ร้านค้า")
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(for: String.self) { page in
+                if page == "join" { JoinView() } else { RegisterView() }
+            }
+        }
+        .onAppear {
+            if let i = session.intent, path.isEmpty {
+                path = [i]
+                session.intent = nil
+            }
         }
     }
 

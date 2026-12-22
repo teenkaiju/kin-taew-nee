@@ -8,6 +8,8 @@ final class Session: ObservableObject {
     @Published private(set) var loaded = false
     @Published private(set) var config: AuthConfig?
     @Published var loginError: String?
+    /// ตัวเลือกที่กดไว้ในหน้าเข้าสู่ระบบ ("register" เปิดร้าน / "join" ใส่รหัสเชิญ) · เข้าแล้ว ChooseView เปิดหน้านั้นให้เลย
+    @Published var intent: String?
     @Published var busy = false
     /// เปิดแอปแล้วติดต่อเซิร์ฟเวอร์ไม่ได้ (ไม่ถือว่าออกจากระบบ)
     @Published private(set) var offline = false

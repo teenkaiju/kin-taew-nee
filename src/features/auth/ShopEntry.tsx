@@ -35,7 +35,7 @@ const Chev = () => (
 );
 
 /** การ์ดตัวเลือกใหญ่ (ไอคอนวงกลม + หัวข้อ + คำอธิบาย + ลูกศร) */
-function ChoiceCard({ href, icon, title, sub }: { href?: string; icon: ReactNode; title: string; sub: string }) {
+function ChoiceCard({ href, icon, title, sub, on = false }: { href?: string; icon: ReactNode; title: string; sub: string; on?: boolean }) {
   const body = (
     <>
       <span className="ic">{icon}</span>
@@ -47,7 +47,7 @@ function ChoiceCard({ href, icon, title, sub }: { href?: string; icon: ReactNode
     </>
   );
   return href ? (
-    <Link href={href} className="shop-choice">
+    <Link href={href} className={on ? "shop-choice on" : "shop-choice"} aria-current={on ? "step" : undefined}>
       {body}
     </Link>
   ) : (
@@ -65,12 +65,14 @@ export function ShopLogin({ next }: { next: string }) {
       {t("ครั้งแรกที่เข้าใช้ จะให้อ่านและกดยอมรับ")} <Link href="/terms">{t("ข้อกำหนดการใช้งาน")}</Link> {t("และ")} <Link href="/privacy">{t("นโยบายความเป็นส่วนตัว")}</Link>
     </p>
   );
-  // หลังเข้าแล้วถึงเลือก "สมัครร้าน / ใส่รหัสเชิญ" ได้ — การ์ดสองใบนี้บอกทางไว้ก่อน
+  // กดเลือก "สมัครร้าน / ใส่รหัสเชิญ" ก่อนเข้าสู่ระบบได้: ไปที่ /shop/register หรือ /shop/join
+  // ซึ่งยังไม่ได้เข้าระบบก็ขึ้นหน้านี้ แต่ next เปลี่ยน → เข้าสู่ระบบเสร็จแล้วไปหน้านั้นทันที
+  const picked = next === "/shop/register" || next === "/shop/join";
   const choices = (
     <>
-      <div className="shop-or">{t("เข้าแล้วเลือกได้")}</div>
-      <ChoiceCard icon={<StoreIc />} title={t("ยังไม่มีร้าน")} sub={t("สมัครเปิดร้าน ทีมงานตรวจก่อนเปิดรับออเดอร์")} />
-      <ChoiceCard icon={<KeyIc />} title={t("เป็นพนักงานร้าน")} sub={t("ใส่รหัสเชิญ 6 ตัวที่เจ้าของร้านส่งให้")} />
+      <div className="shop-or">{picked ? t("เลือกแล้ว เข้าสู่ระบบด้านบน แล้วไปต่อให้ทันที") : t("เลือกก่อนก็ได้ เข้าสู่ระบบแล้วไปต่อทันที")}</div>
+      <ChoiceCard href="/shop/register" on={next === "/shop/register"} icon={<StoreIc />} title={t("ยังไม่มีร้าน")} sub={t("สมัครเปิดร้าน ทีมงานตรวจก่อนเปิดรับออเดอร์")} />
+      <ChoiceCard href="/shop/join" on={next === "/shop/join"} icon={<KeyIc />} title={t("เป็นพนักงานร้าน")} sub={t("ใส่รหัสเชิญ 6 ตัวที่เจ้าของร้านส่งให้")} />
     </>
   );
   const login = (

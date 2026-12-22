@@ -3201,4 +3201,6 @@ export const EN: Record<string, string> = {
   "เคยเข้าด้วย Google? ใช้ปุ่ม Google ได้เลย หรือกดลืมรหัสผ่านเพื่อตั้งรหัสผ่านให้บัญชีเดิม":
     "Used Google before? Tap the Google button, or tap Forgot password to add a password to that account",
   กำลังเปิดบัญชีของคุณ: "Opening your account",
+  "เลือกแล้ว เข้าสู่ระบบด้านบน แล้วไปต่อให้ทันที": "Selected. Sign in above and we'll take you there",
+  "เลือกก่อนก็ได้ เข้าสู่ระบบแล้วไปต่อทันที": "Pick one now, then sign in to continue",
 };

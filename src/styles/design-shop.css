@@ -561,6 +561,11 @@
 a.shop-choice:hover {
   border-color: var(--brand);
 }
+/* ตัวเลือกที่กดไว้ก่อนเข้าสู่ระบบ (ShopLogin) */
+.shop-choice.on {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px var(--brand-tint);
+}
 .shop-choice .ic {
   width: 44px;
   height: 44px;
