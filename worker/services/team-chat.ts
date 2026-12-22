@@ -27,10 +27,12 @@ export async function teamMessages(env: Env, userId: string): Promise<TeamMsg[]>
 }
 
 /** ส่งข้อความ · คืน first = อีกฝั่งยังไม่มีข้อความค้างอ่านมาก่อน (แจ้งเตือนครั้งเดียวต่อรอบ ไม่แจ้งทุกข้อความที่พิมพ์ติดกัน) */
-export async function postTeamMessage(env: Env, userId: string, sender: TeamSender, authorId: string, body: string, t: number) {
-  const before = await env.DB.prepare("SELECT last_customer_at, last_team_at, seen_customer, seen_team FROM team_threads WHERE user_id = ?")
+export async function postTeamMessage(env: Env, userId: string, sender: TeamSender, authorId: string, body: string, at: number) {
+  const before = await env.DB.prepare("SELECT last_at, last_customer_at, last_team_at, seen_customer, seen_team FROM team_threads WHERE user_id = ?")
     .bind(userId)
-    .first<{ last_customer_at: number; last_team_at: number; seen_customer: number; seen_team: number }>();
+    .first<{ last_at: number; last_customer_at: number; last_team_at: number; seen_customer: number; seen_team: number }>();
+  // เวลาเก็บเป็นวินาที: ตอบภายในวินาทีเดียวกันต้องไม่ถูกนับว่าอีกฝั่งอ่านแล้ว จึงให้เวลาในห้องเดินหน้าเสมอ
+  const t = Math.max(at, (before?.last_at ?? 0) + 1);
   const id = newId();
   const mine = sender === "customer";
   await env.DB.batch([
@@ -52,7 +54,7 @@ export async function postTeamMessage(env: Env, userId: string, sender: TeamSend
     ).bind(userId, t),
   ]);
   const waiting = before ? (mine ? before.last_customer_at > before.seen_team : before.last_team_at > before.seen_customer) : false;
-  return { id, first: !waiting };
+  return { id, at: t, first: !waiting };
 }
 
 /** เปิดอ่านแล้ว: อ่านถึงข้อความล่าสุดที่เห็น · เขียนเฉพาะตอนมีของใหม่ (หน้านี้โหลดซ้ำทุกไม่กี่วินาที) */

@@ -28,8 +28,7 @@ teamChat.post("/team-chat/messages", requireUser, rateLimit("team-chat", 20, 300
   const user = c.var.user!;
   const body = cleanTeamBody((await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>)).body);
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
-  const t = now();
-  const r = await postTeamMessage(c.env, user.id, "customer", user.id, body, t);
+  const r = await postTeamMessage(c.env, user.id, "customer", user.id, body, now());
   // แจ้งแอดมินเฉพาะข้อความแรกที่ทีมยังไม่ได้อ่าน
   if (r.first && !user.is_demo) {
     const name = shortName(user.name);
@@ -41,7 +40,7 @@ teamChat.post("/team-chat/messages", requireUser, rateLimit("team-chat", 20, 300
       })
     );
   }
-  return c.json({ ok: true, id: r.id, created_at: t });
+  return c.json({ ok: true, id: r.id, created_at: r.at });
 });
 
 // ================= ฝั่งแอดมิน: /api/admin/team-chats =================
