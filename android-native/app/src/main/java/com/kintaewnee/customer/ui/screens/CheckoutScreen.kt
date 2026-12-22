@@ -1,6 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
-import com.kintaewnee.customer.ui.components.PlaceSearch
+import com.kintaewnee.customer.ui.components.PinStatus
 import com.kintaewnee.customer.ui.components.MapPoint
 import com.kintaewnee.customer.ui.components.PlaceMap
 import com.kintaewnee.customer.ui.components.PinPicker
@@ -29,12 +29,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.outlined.AddLocationAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -268,26 +266,10 @@ fun CheckoutScreen(shopId: String) {
                                         Chip("ปักหมุดเอง", chosen == null) { chosen = null }
                                     }
                                 }
-                                chosen?.let { a -> PlaceMap(MapPoint.of(a.lat, a.lng), label = "แผนที่จุดส่ง ${a.label}", height = 160.dp) }
+                                chosen?.let { a -> PlaceMap(MapPoint.of(a.lat, a.lng), label = "แผนที่จุดส่ง ${a.label}", height = 200.dp) }
                                 if (chosen == null) {
-                                    PlaceSearch({ picked = it })
                                     PinPicker(pin?.let { MapPoint.of(it.first, it.second) }, { picked = it }, { usePhone() })
-                                }
-                                Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { usePhone() }.padding(vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    val here = chosen == null && pin != null
-                                    Icon(if (here) Icons.Filled.CheckCircle else Icons.Outlined.AddLocationAlt, null, tint = if (here) c.ok else c.brand)
-                                    Text(
-                                        when {
-                                            chosen != null -> "ใช้ตำแหน่งปัจจุบันแทน"
-                                            pin == null -> "เลื่อนแผนที่ให้หมุดตรงจุด หรือใช้ตำแหน่งปัจจุบัน"
-                                            else -> "ปักหมุดแล้ว · ใช้ตำแหน่งปัจจุบัน"
-                                        },
-                                        style = KType.body, color = c.brand,
-                                    )
+                                    PinStatus(pin != null)
                                 }
                                 if (locError != null) Text(locError!!, style = KType.footnote, color = c.bad)
                                 Field(note, { note = it }, "รายละเอียดที่ส่ง เช่น หอ 3 ห้อง 512")

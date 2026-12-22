@@ -1,6 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
-import com.kintaewnee.customer.ui.components.PlaceSearch
+import com.kintaewnee.customer.ui.components.PinStatus
 import com.kintaewnee.customer.ui.components.MapPoint
 import com.kintaewnee.customer.ui.components.PlaceThumb
 import com.kintaewnee.customer.ui.components.PinPicker
@@ -448,14 +448,11 @@ private fun AddressDialog(a: Address, onDismiss: () -> Unit, onSave: (String, St
     var def by remember { mutableStateOf(a.isDefault) }
     // หมุด: ที่อยู่เดิมใช้หมุดเดิม · ที่อยู่ใหม่ปักจากตำแหน่งปัจจุบัน (เหมือนหน้ายืนยันออเดอร์)
     var pin by remember { mutableStateOf(if (a.id.isEmpty()) null else a.lat to a.lng) }
-    var locating by remember { mutableStateOf(false) }
     val locError by AppState.location.error.collectAsState()
     fun usePhone() {
         scope.launch {
-            locating = true
             AppState.location.fetch()
             AppState.location.location.value?.let { pin = it.latitude to it.longitude }
-            locating = false
         }
     }
     val askLocation = rememberLocationRequest { ok -> if (ok) usePhone() else AppState.location.onDenied() }
@@ -467,24 +464,12 @@ private fun AddressDialog(a: Address, onDismiss: () -> Unit, onSave: (String, St
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Field(label, { label = it.take(40) }, "ชื่อเรียก เช่น หอ, ที่ทำงาน")
                 Field(note, { note = it.take(160) }, "รายละเอียด เช่น ตึก 3 ห้อง 412 ฝากไว้ที่ป้อม", singleLine = false, minLines = 2)
-                PlaceSearch({ pin = it.lat to it.lng })
                 PinPicker(
                     pin?.let { MapPoint.of(it.first, it.second) }, { pin = it.lat to it.lng },
-                    { if (AppState.location.hasPermission) usePhone() else askLocation() }, height = 200.dp,
+                    { if (AppState.location.hasPermission) usePhone() else askLocation() },
                 )
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.fill)
-                        .clickable(enabled = !locating) { if (AppState.location.hasPermission) usePhone() else askLocation() }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(if (pin == null) Icons.Outlined.Place else Icons.Filled.CheckCircle, null, tint = if (pin == null) c.brand else c.ok)
-                    Text(
-                        when { locating -> "กำลังหาตำแหน่ง…"; pin == null -> "เลื่อนแผนที่ หรือใช้ตำแหน่งปัจจุบัน"; else -> "ปักหมุดแล้ว · ใช้ตำแหน่งปัจจุบัน" },
-                        style = KType.subheadline, color = if (pin == null) c.brand else c.ink,
-                    )
-                }
-                if (pin == null && locError != null) Text(locError!!, style = KType.caption, color = c.bad)
+                PinStatus(pin != null)
+                if (locError != null) Text(locError!!, style = KType.caption, color = c.bad)
                 ListToggle("ใช้เป็นที่ส่งประจำ", def, { def = it }, divider = false)
             }
         },

@@ -1,8 +1,20 @@
 package com.kintaewnee.customer.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.key
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.sp
+import com.kintaewnee.customer.R
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.filled.Close
@@ -24,12 +36,7 @@ import org.maplibre.android.style.layers.CircleLayer
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
 import android.util.LruCache
-import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
@@ -71,7 +78,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -112,8 +118,8 @@ import kotlin.math.roundToInt
  * - PlaceThumb: ภาพนิ่งในรายการที่อยู่ (ไม่ต้องเปิดแผนที่จริงหลายอันพร้อมกัน)
  */
 object MapStyle {
-    /** หน้าตาแผนที่ เปลี่ยนที่เดียวจบ · ใส่ลิงก์ไฟล์สไตล์ หรือไฟล์ในแอป "asset://map-style.json" */
-    const val URL = "https://tiles.openfreemap.org/styles/liberty"
+    /** หน้าตาแผนที่ เปลี่ยนที่ไฟล์นี้ที่เดียว (assets/map-style.json ไฟล์เดียวกับเว็บ public/map-style.json) */
+    const val URL = "asset://map-style.json"
 
     /** มจพ. (จุดเริ่มเมื่อยังไม่มีพิกัด) */
     val KMUTNB = MapPoint(13.8196, 100.5145)
@@ -129,7 +135,7 @@ data class MapPoint(val lat: Double, val lng: Double) {
 // ---------------- ดูตำแหน่ง ----------------
 
 @Composable
-fun PlaceMap(point: MapPoint, modifier: Modifier = Modifier, label: String = "แผนที่ตำแหน่งร้าน", height: Dp = 180.dp) {
+fun PlaceMap(point: MapPoint, modifier: Modifier = Modifier, label: String = "แผนที่ตำแหน่งร้าน", height: Dp = 260.dp) {
     var hints by remember { mutableIntStateOf(0) }
     var hint by remember { mutableStateOf(false) }
     LaunchedEffect(hints) { if (hints > 0) { hint = true; delay(1200); hint = false } }
@@ -160,8 +166,27 @@ fun PlaceMap(point: MapPoint, modifier: Modifier = Modifier, label: String = "�
 
 /** onLocate = กดปุ่มตำแหน่งของฉัน (หน้าที่ใช้เป็นคนขอตำแหน่งและย้ายหมุด) */
 @Composable
-fun PinPicker(point: MapPoint?, onPick: (MapPoint) -> Unit, onLocate: () -> Unit, modifier: Modifier = Modifier, height: Dp = 240.dp) {
-    MapFrame(point, if (point == null) 15.0 else 17.0, false, "แผนที่ เลื่อนให้หมุดตรงจุดที่ต้องการ", height, modifier, onLocate = onLocate, onPick = onPick)
+fun PinPicker(point: MapPoint?, onPick: (MapPoint) -> Unit, onLocate: () -> Unit, modifier: Modifier = Modifier, height: Dp = 320.dp) {
+    var located by remember { mutableStateOf(false) }
+    /** เปลี่ยนเลข = เริ่มช่องค้นหาใหม่ (ล้างคำค้น) */
+    var search by remember { mutableIntStateOf(0) }
+    MapFrame(point, if (point == null) 15.0 else 17.0, false, "แผนที่ เลื่อนให้หมุดตรงจุดที่ต้องการ", height, modifier,
+        // ลากแผนที่เอง: ล้างคำค้นหา (ไม่ใช่ที่ที่ค้นแล้ว)
+        onDrag = { located = false; search++ },
+        onLocate = { located = true; search++; onLocate() }, located = located, onPick = onPick,
+    ) {
+        key(search) { PlaceSearch({ located = false; onPick(it) }, Modifier.align(Alignment.TopCenter).padding(8.dp)) }
+    }
+}
+
+/** บรรทัดใต้แผนที่ปักหมุด */
+@Composable
+fun PinStatus(set: Boolean) {
+    val c = K.colors
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(if (set) Icons.Filled.CheckCircle else Icons.Outlined.Place, null, tint = if (set) c.ok else c.brand, modifier = Modifier.size(20.dp))
+        Text(if (set) "ปักหมุดแล้ว · ค้นหาหรือเลื่อนแผนที่เพื่อเปลี่ยน" else "ค้นหาหรือเลื่อนแผนที่ให้หมุดตรงจุด", style = KType.footnote, color = if (set) c.ok else c.muted)
+    }
 }
 
 // ---------------- ค้นหาสถานที่ ----------------
@@ -174,7 +199,7 @@ private data class FoundPlaces(val places: List<FoundPlace> = emptyList())
 
 /** พิมพ์ชื่อ → เลือก → แผนที่ไปที่นั่น แล้วเลื่อนหมุดต่อเองได้ (ค้นผ่านเซิร์ฟเวอร์เรา ส่งไปแค่คำที่พิมพ์) */
 @Composable
-fun PlaceSearch(onPick: (MapPoint) -> Unit, modifier: Modifier = Modifier) {
+private fun PlaceSearch(onPick: (MapPoint) -> Unit, modifier: Modifier = Modifier) {
     val c = K.colors
     val focus = LocalFocusManager.current
     var text by remember { mutableStateOf("") }
@@ -203,8 +228,8 @@ fun PlaceSearch(onPick: (MapPoint) -> Unit, modifier: Modifier = Modifier) {
         OutlinedTextField(
             value = text,
             onValueChange = { text = it.take(80) },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("ค้นหาสถานที่ เช่น หอพัก ตึก ซอย", style = KType.body, color = c.muted, maxLines = 1) },
+            modifier = Modifier.fillMaxWidth().shadow(3.dp, RoundedCornerShape(12.dp)),
+            placeholder = { Text("ค้นหาชื่อสถานที่", style = KType.body, color = c.muted, maxLines = 1) },
             leadingIcon = { Icon(Icons.Filled.Search, null, tint = c.muted) },
             trailingIcon = if (text.isEmpty()) null else ({ IconButton(onClick = { text = ""; picked = "" }) { Icon(Icons.Filled.Close, "ล้างคำค้นหา", tint = c.muted) } }),
             singleLine = true,
@@ -212,14 +237,17 @@ fun PlaceSearch(onPick: (MapPoint) -> Unit, modifier: Modifier = Modifier) {
             textStyle = KType.body,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { found?.firstOrNull()?.let { pick(it) } ?: focus.clearFocus() }),
-            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = c.brand, unfocusedBorderColor = c.line, cursorColor = c.brand, focusedTextColor = c.ink, unfocusedTextColor = c.ink),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = c.brand, unfocusedBorderColor = Color.Transparent, focusedContainerColor = c.surface, unfocusedContainerColor = c.surface, cursorColor = c.brand, focusedTextColor = c.ink, unfocusedTextColor = c.ink),
         )
-        note?.let { Text(it, style = KType.footnote, color = c.muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) }
-        val list = found
-        if (!list.isNullOrEmpty()) Column(Modifier.padding(top = 6.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.fill)) {
+        // ผลค้นหาลอยอยู่บนแผนที่ ยาวเกินเลื่อนได้
+        val list = found.orEmpty()
+        if (note != null || list.isNotEmpty()) Column(
+            Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(max = 210.dp).shadow(6.dp, RoundedCornerShape(12.dp)).background(c.surface).verticalScroll(rememberScrollState()),
+        ) {
+            note?.let { Text(it, style = KType.footnote, color = c.muted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) }
             list.forEachIndexed { i, p ->
                 if (i > 0) HorizontalDivider(color = c.line, thickness = 0.5.dp)
-                Column(Modifier.fillMaxWidth().clickable { pick(p) }.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                Column(Modifier.fillMaxWidth().clickable { pick(p) }.padding(horizontal = 14.dp, vertical = 8.dp)) {
                     Text(p.name, style = KType.body, color = c.ink)
                     if (p.detail.isNotEmpty()) Text(p.detail, style = KType.footnote, color = c.muted, maxLines = 1)
                 }
@@ -271,17 +299,20 @@ private fun MapFrame(
     label: String,
     height: Dp,
     modifier: Modifier,
+    me: MapPoint? = null,
     onHint: () -> Unit = {},
     onPick: (MapPoint) -> Unit = {},
+    onDrag: () -> Unit = {},
     onLocate: () -> Unit,
-    me: MapPoint? = null,
+    located: Boolean = me != null,
     over: @Composable BoxScope.() -> Unit = {},
 ) {
     val c = K.colors
     val ctx = LocalContext.current
     val hintNow by rememberUpdatedState(onHint)
     val pickNow by rememberUpdatedState(onPick)
-    val holder = remember { MapHolder(ctx, point, zoom, pinned, { hintNow() }, { pickNow(it) }) }
+    val dragNow by rememberUpdatedState(onDrag)
+    val holder = remember { MapHolder(ctx, point, zoom, pinned, { hintNow() }, { dragNow() }, { pickNow(it) }) }
     // แผนที่ต้องหยุดวาดเมื่อแอปไม่ได้อยู่หน้าจอ และคืนหน่วยความจำเมื่อออกจากหน้า
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
@@ -294,19 +325,25 @@ private fun MapFrame(
     Box(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(14.dp)).background(c.fill).semantics { contentDescription = label }) {
         AndroidView({ holder.root }, Modifier.fillMaxSize())
         // ปักหมุด/ระหว่างโหลด = หมุดอยู่กลางจอ · ไว้ดู = หมุดติดพิกัด (คำนวณตอนวาด ไม่ต้องจัดหน้าใหม่ทุกเฟรมที่เลื่อนแผนที่)
+        val lift by animateDpAsState(if (holder.lifted) (-10).dp else 0.dp, Motion.close(), label = "pin")
+        if (!pinned) Box(Modifier.align(Alignment.Center).size(10.dp, 5.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f)))
         Pin(Modifier.align(Alignment.Center).graphicsLayer {
-            val at = holder.pinAt?.takeIf { pinned } ?: return@graphicsLayer
-            translationX = at.x; translationY = at.y
+            val at = holder.pinAt?.takeIf { pinned }
+            translationX = at?.x ?: 0f; translationY = (at?.y ?: 0f) + lift.toPx()
         })
-        Column(Modifier.align(Alignment.TopEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val tool = Modifier.shadow(4.dp, RoundedCornerShape(12.dp)).background(c.surface)
-            Box(tool) { MapButton(Icons.Outlined.MyLocation, "ไปตำแหน่งของฉัน", onLocate) }
-            Column(tool) {
-                MapButton(Icons.Filled.Add, "ซูมเข้า") { holder.zoom(1.0) }
-                HorizontalDivider(Modifier.width(44.dp), color = c.line, thickness = 0.5.dp)
-                MapButton(Icons.Filled.Remove, "ซูมออก") { holder.zoom(-1.0) }
-            }
+        // ซูมมุมบนขวา (ใต้ช่องค้นหา) · ตำแหน่งของฉันมุมล่างขวา · เครดิตข้อมูลแผนที่ต้องแสดงเสมอ
+        Column(Modifier.align(Alignment.TopEnd).padding(top = if (pinned) 8.dp else 72.dp, end = 8.dp).shadow(3.dp, RoundedCornerShape(12.dp)).background(c.surface)) {
+            MapButton(Icons.Filled.Add, "ซูมเข้า") { holder.zoom(1.0) }
+            HorizontalDivider(Modifier.width(44.dp), color = c.line, thickness = 0.5.dp)
+            MapButton(Icons.Filled.Remove, "ซูมออก") { holder.zoom(-1.0) }
         }
+        Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).shadow(3.dp, CircleShape).background(c.surface)) {
+            MapButton(Icons.Outlined.MyLocation, "ไปตำแหน่งของฉัน", if (located) Color(0xFF2563EB) else c.ink, onLocate)
+        }
+        Text(
+            "© OpenMapTiles © OpenStreetMap", fontSize = 10.sp, lineHeight = 15.sp, color = Color(0xFF44403C),
+            modifier = Modifier.align(Alignment.BottomStart).background(Color.White.copy(alpha = 0.82f), RoundedCornerShape(topEnd = 8.dp)).padding(horizontal = 7.dp, vertical = 1.dp),
+        )
         over()
         if (holder.failed) Box(Modifier.fillMaxSize().background(c.fill), contentAlignment = Alignment.Center) {
             Text("โหลดแผนที่ไม่ได้", style = KType.footnote, color = c.muted)
@@ -315,40 +352,16 @@ private fun MapFrame(
 }
 
 @Composable
-private fun MapButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun MapButton(icon: ImageVector, label: String, tint: Color = K.colors.ink, onClick: () -> Unit) {
     Box(Modifier.size(44.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, label, tint = K.colors.ink, modifier = Modifier.size(20.dp))
+        Icon(icon, label, tint = tint, modifier = Modifier.size(20.dp))
     }
 }
 
-/** หมุดรูปเดียวกับเว็บ ปลายหมุดอยู่ตรงจุดกลาง */
+/** หมุดปิ่นโตรูปเดียวกับเว็บ ปลายหมุดอยู่ตรงจุดกลาง */
 @Composable
 private fun Pin(modifier: Modifier = Modifier) {
-    val density = LocalDensity.current.density
-    val color = K.colors.brand.toArgb()
-    val image = remember(density, color) { pinBitmap(density, color).asImageBitmap() }
-    Image(image, null, modifier.offset(y = (-20).dp).size(30.dp, 40.dp))
-}
-
-private fun pinBitmap(density: Float, color: Int): Bitmap {
-    val b = Bitmap.createBitmap((30 * density).roundToInt(), (40 * density).roundToInt(), Bitmap.Config.ARGB_8888)
-    val g = Canvas(b)
-    g.scale(b.width / 24f, b.height / 32f)
-    val path = Path().apply {
-        moveTo(12f, 31f)
-        cubicTo(12f, 31f, 22f, 19.7f, 22f, 12f)
-        arcTo(RectF(2f, 2f, 22f, 22f), 0f, -180f)
-        cubicTo(2f, 19.7f, 12f, 31f, 12f, 31f)
-        close()
-    }
-    val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    p.color = color
-    g.drawPath(path, p)
-    p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f; p.color = android.graphics.Color.WHITE
-    g.drawPath(path, p)
-    p.style = Paint.Style.FILL
-    g.drawCircle(12f, 12f, 3.6f, p)
-    return b
+    Image(painterResource(R.drawable.pin_pinto), null, modifier.offset(y = (-27).dp).size(44.dp, 56.dp))
 }
 
 /** ถือ MapView ตัวจริง + วงจรชีวิต (MapView ต้องได้ onCreate … onDestroy ครบตามลำดับ) */
@@ -358,11 +371,15 @@ private class MapHolder(
     private val firstZoom: Double,
     private val pinned: Boolean,
     onHint: () -> Unit,
+    private val onDrag: () -> Unit,
     private val onPick: (MapPoint) -> Unit,
 ) {
     var styled by mutableStateOf(false)
         private set
     var failed by mutableStateOf(false)
+        private set
+    /** กำลังลากแผนที่ปักหมุด: หมุดยกขึ้นเล็กน้อย */
+    var lifted by mutableStateOf(false)
         private set
     /** หมุดห่างจากกลางแผนที่กี่พิกเซล */
     var pinAt by mutableStateOf<Offset?>(null)
@@ -376,16 +393,14 @@ private class MapHolder(
     init {
         MapLibre.getInstance(context)
         val p = point ?: MapStyle.KMUTNB
-        val edge = (8 * context.resources.displayMetrics.density).roundToInt()
         view = MapView(
             context,
             MapLibreMapOptions.createFromAttributes(context)
                 // วาดเป็นส่วนหนึ่งของหน้า เลื่อนตามรายการและตัดมุมมนได้
                 .textureMode(true)
                 .camera(CameraPosition.Builder().target(LatLng(p.lat, p.lng)).zoom(firstZoom).build())
-                // ไม่หมุน ไม่เอียง · ชื่อเจ้าของข้อมูลแผนที่ต้องแสดงไว้ (ปุ่ม i)
-                .rotateGesturesEnabled(false).tiltGesturesEnabled(false).compassEnabled(false).logoEnabled(false)
-                .attributionGravity(Gravity.BOTTOM or Gravity.START).attributionMargins(intArrayOf(edge, 0, 0, edge)),
+                // ไม่หมุน ไม่เอียง · เครดิตเขียนเองที่มุมล่างซ้าย เห็นตลอดไม่ต้องกด
+                .rotateGesturesEnabled(false).tiltGesturesEnabled(false).compassEnabled(false).logoEnabled(false).attributionEnabled(false),
         )
         root = TouchFrame(context, pinned, onHint) { on -> map?.uiSettings?.isScrollGesturesEnabled = on }.apply { addView(view) }
         view.addOnDidFailLoadingMapListener { if (!styled) failed = true }
@@ -400,8 +415,12 @@ private class MapHolder(
                 m.addOnCameraMoveListener { movePin() }
                 m.addOnCameraIdleListener { movePin() }
             }
-            m.addOnCameraMoveStartedListener { why -> byHand = why == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE }
+            m.addOnCameraMoveStartedListener { why ->
+                byHand = why == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE
+                if (byHand && !pinned && !lifted) { lifted = true; onDrag() }
+            }
             m.addOnCameraIdleListener {
+                lifted = false
                 if (pinned || !byHand) return@addOnCameraIdleListener
                 byHand = false
                 val t = m.cameraPosition.target ?: return@addOnCameraIdleListener
