@@ -201,6 +201,9 @@ function makeStyle() {
     zoom: 15,
     sources: { [S]: { type: "vector", url: "https://tiles.openfreemap.org/planet" } },
     glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+    // อักษรไทยวาดจากไฟล์ฟอนต์ของแอปเอง สระและวรรณยุกต์จึงซ้อนถูกที่ (ฟอนต์จากเซิร์ฟเวอร์แผนที่วางทีละตัว ไม่ซ้อนให้)
+    // แอปใช้ไฟล์ในแอป · เว็บสลับเป็นไฟล์ฟอนต์ของเว็บใน MapPicker.tsx
+    "font-faces": Object.fromEntries(["Noto Sans Regular", "Noto Sans Bold"].map((f) => [f, [{ url: "asset://NotoSansThai.ttf", "unicode-range": ["U+0E00-0E7F"] }]])),
     layers: [
       { id: "ground", type: "background", paint: { "background-color": P.ground } },
       fill("green-land", "landcover", P.green, is("wood", "grass"), 0.7),

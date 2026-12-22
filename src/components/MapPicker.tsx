@@ -7,6 +7,7 @@
  * ปุ่มตำแหน่งของฉันอยู่บนแผนที่ทุกอัน: ปักหมุด = ย้ายหมุดไปที่นั่น · ไว้ดู = เลื่อนไปดูว่าเราอยู่ตรงไหน (หมุดร้านไม่ขยับ ตำแหน่งไม่ออกจากเครื่อง)
  * โหลดไลบรารีแผนที่เมื่อต้องใช้เท่านั้น ไม่ทำให้หน้าแรกช้า
  */
+import thaiFont from "../assets/fonts/noto-sans-thai.woff2?url";
 import { useEffect, useRef, useState } from "react";
 import type { LatLng } from "@shared/geo.ts";
 import { api } from "@/lib/api.ts";
@@ -71,6 +72,7 @@ function useMap(container: React.RefObject<HTMLDivElement | null>, center: LatLn
         m = new lib.Map({
           container: container.current,
           style: new URL(STYLE_URL, location.href).href,
+          transformRequest: (url) => ({ url: url.endsWith("/NotoSansThai.ttf") ? new URL(thaiFont, location.href).href : url }),
           center: [center.lng, center.lat],
           zoom,
           // เครดิตข้อมูลแผนที่แสดงเองที่มุมล่างซ้าย (MapCredit) เห็นตลอดไม่ต้องกด
