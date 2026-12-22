@@ -1,7 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
 import com.kintaewnee.customer.ui.components.LocalScreen
-import com.kintaewnee.customer.ui.components.ring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape

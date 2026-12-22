@@ -155,8 +155,6 @@ private val OrderDetail.eta: String? get() {
     return queue?.waitMin?.let { timeText(nowSec() + it * 60) }
 }
 
-fun dial(ctx: android.content.Context, phone: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) } }
-
 private val UNPAID = setOf("pending_payment", "awaiting_slip")
 private val DONE = setOf("completed", "cancelled", "rejected")
 

@@ -347,15 +347,6 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
     }
 }
 
-/** อ่าน QR บนสลิป แล้วส่งรูปให้ร้าน (ใช้ทั้งหน้ามือถือและจอกว้าง) */
-suspend fun sendSlip(ctx: android.content.Context, uri: Uri, orderId: String, onSending: () -> Unit) {
-    val bmp = ImageEncoder.load(ctx, uri, 2400)
-    val text = ImageEncoder.readQr(bmp)
-    if (text.isEmpty()) error("อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)")
-    onSending()
-    Api.uploadSlip("/orders/$orderId/slip", ImageEncoder.encode(bmp, 1080, 65, gray = true), text)
-}
-
 /** บันทึกรูป QR ลงคลังรูป (แอปธนาคาร/เป๋าตังสแกนจากรูปได้) */
 @Composable
 private fun SaveQrButton(bmp: Bitmap, name: String) {

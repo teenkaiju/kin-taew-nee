@@ -200,8 +200,6 @@ fun Modifier.pressable(enabled: Boolean = true, label: String? = null, role: Rol
     graphicsLayer { scaleX = s; scaleY = s }.clickable(src, null, enabled, label, role, onClick)
 }
 
-enum class Kind { Brand, Ink, Line, Soft }
-
 /** ปุ่มแคปซูล · Brand = ส้ม · Ink = ดำ · Line = ขาวมีขอบ · Soft = เทาอ่อน */
 @Composable
 fun PillButton(
