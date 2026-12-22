@@ -43,7 +43,7 @@ const pct = (a, p) => +[...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.
 const reset = () => fetch(BASE + "/__reset");
 const log = async () => (await fetch(BASE + "/__log")).json();
 const nav = async (u) => { const p = new Promise((r) => { const f = (m) => m.method === "Page.loadEventFired" && (subs.splice(subs.indexOf(f), 1), r()); subs.push(f); }); await send("Page.navigate", { url: u }); await p; };
-const click = (sel) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)}); if(!e) throw new Error("ไม่พบ ${sel}"); e.click(); return 1})()`);
+const click = (sel) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)}); if(!e) throw new Error("not found: "+${JSON.stringify(sel)}); e.click(); return 1})()`);
 const shot = async (n) => fs.writeFileSync(`${process.env.OUT}/${n}.png`, Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
 const out = {};
 const add = (k, v) => (out[k] ??= []).push(v);
