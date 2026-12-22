@@ -3,59 +3,65 @@ import SwiftUI
 /// ตะกร้า + เลือกวิธีรับ + วิธีจ่าย + โค้ดส่วนลด → ราคาจริงจาก POST /quote → สร้างออเดอร์ POST /orders
 struct CheckoutView: View {
     let shopId: String
-    @EnvironmentObject private var cart: CartStore
-    @EnvironmentObject private var session: Session
-    @Environment(\.screen) private var screen
-    @StateObject private var loc = LocationProvider()
-    @State private var data: ShopDetail?
-    @State private var method = ""
-    @State private var payMethod = "promptpay"
-    @State private var note = ""
-    @State private var phone = ""
-    @State private var table = ""
-    @State private var codeInput = ""
-    @State private var code: String?
-    @State private var codes: [PublicCode] = []
-    @State private var quote: Quote?
-    @State private var quoteError: String?
-    @State private var error: String?
-    @StateObject private var press = Press()
-    @State private var showLogin = false
-    @State private var placed: String?
+    @EnvironmentObject var cart: CartStore
+    @EnvironmentObject private var orders: OrdersStore
+    @EnvironmentObject var session: Session
+    @Environment(\.screen) var screen
+    @StateObject var loc = LocationProvider()
+    @State var data: ShopDetail?
+    @State var method = ""
+    @State var payMethod = "promptpay"
+    @State var note = ""
+    @State var phone = ""
+    @State var table = ""
+    @State var codeInput = ""
+    @State var code: String?
+    @State var codes: [PublicCode] = []
+    @State var quote: Quote?
+    @State var quoteError: String?
+    @State var error: String?
+    @StateObject var press = Press()
+    @State var showLogin = false
+    @State var placed: String?
     // ข้อมูลการกิน: ลูกค้าเลือกเองทุกออเดอร์ว่าจะส่งให้ร้านไหม (ค่าเริ่มต้นไม่ส่ง)
-    @State private var diet = DietInfo()
-    @State private var sendDiet = false
+    @State var diet = DietInfo()
+    @State var sendDiet = false
     /// ที่อยู่ที่บันทึกไว้ (/account/addresses) · addrId nil = ใช้ตำแหน่งปัจจุบัน
-    @State private var addresses: [SavedAddress] = []
-    @State private var addrId: String?
+    @State var addresses: [SavedAddress] = []
+    @State var addrId: String?
     /// หมุดที่เลื่อนแผนที่ปักเอง (มาก่อนตำแหน่งปัจจุบัน)
-    @State private var picked: MapPoint?
+    @State var picked: MapPoint?
     // นัดเวลารับ (ร้านเปิดช่วงนัดรับ + รับที่ร้าน)
-    @State private var whenSlot = false
-    @State private var slots: [PickupSlot]?
-    @State private var slotAt: Int?
-    private var slotsOn: Bool { method == "pickup" && data?.shop.pickupSlots == true }
+    @State var whenSlot = false
+    @State var slots: [PickupSlot]?
+    @State var slotAt: Int?
+    var slotsOn: Bool { method == "pickup" && data?.shop.pickupSlots == true }
 
-    private var lines: [CartLine] { cart.lines(shopId) }
-    private var savedAddress: SavedAddress? { addresses.first { $0.id == addrId } }
-    private var pin: (lat: Double, lng: Double)? {
+    var lines: [CartLine] { cart.lines(shopId) }
+    var savedAddress: SavedAddress? { addresses.first { $0.id == addrId } }
+    var pin: (lat: Double, lng: Double)? {
         if let a = savedAddress { return (a.lat, a.lng) }
         if let picked { return (picked.lat, picked.lng) }
         return loc.location.map { ($0.coordinate.latitude, $0.coordinate.longitude) }
     }
-    private var payshopOK: Bool { method != "delivery" && (data?.shop.payshopAllowed(method) ?? false) }
-    private var canOrder: Bool {
+    var payshopOK: Bool { method != "delivery" && (data?.shop.payshopAllowed(method) ?? false) }
+    var canOrder: Bool {
         !lines.isEmpty && !method.isEmpty && quote != nil && quoteError == nil &&
             (method != "delivery" || (pin != nil && phone.filter(\.isNumber).count >= 9)) &&
             (method != "dinein" || !table.trimmingCharacters(in: .whitespaces).isEmpty) &&
             (!slotsOn || !whenSlot || slotAt != nil)
     }
     /// เปลี่ยนเมื่อไหร่ขอราคาใหม่
-    private var quoteKey: String {
+    var quoteKey: String {
         "\(method)|\(payMethod)|\(code ?? "")|\(pin.map { "\($0.lat),\($0.lng)" } ?? "")|\(lines.map { "\($0.key)x\($0.qty)" }.joined(separator: ";"))"
     }
 
     @State private var searches = 0
+    /// มือถือ: หน้าปักหมุดที่ส่ง และแผ่นเลือกเวลารับ
+    @State var addressOpen = false
+    @State var slotsOpen = false
+
+    init(shopId: String) { self.shopId = shopId }
 
     var body: some View {
         Group {
@@ -81,6 +87,8 @@ struct CheckoutView: View {
                 .frame(maxWidth: 1240)
                 .frame(maxWidth: .infinity)
                 .background(Color(uiColor: .systemGroupedBackground))
+            } else if !screen.wide {
+                phoneCart
             } else {
                 Form {
                     if lines.isEmpty {
@@ -144,18 +152,18 @@ struct CheckoutView: View {
     }
 
     /// ย้ายหมุดมาที่ตำแหน่งปัจจุบัน
-    private func usePhone() {
+    func usePhone() {
         picked = nil
         loc.request()
     }
 
     /// ยังไม่ได้ปักหมุดและยังไม่ได้เลือก → ใช้ที่อยู่ค่าเริ่มต้น (หรือที่แรก)
-    private func pickDefaultAddress() {
+    func pickDefaultAddress() {
         guard addrId == nil, loc.location == nil, !addresses.isEmpty else { return }
         addrId = (addresses.first { $0.isDefault == true } ?? addresses[0]).id
     }
 
-    private static func noteText(_ a: SavedAddress) -> String {
+    static func noteText(_ a: SavedAddress) -> String {
         [a.label, a.note ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -346,7 +354,7 @@ struct CheckoutView: View {
         }
     }
 
-    private func requestBody(extra: [String: Any?] = [:]) -> [String: Any?] {
+    func requestBody(extra: [String: Any?] = [:]) -> [String: Any?] {
         var b: [String: Any?] = [
             "shopId": shopId,
             "items": cart.payload(shopId),
@@ -389,7 +397,7 @@ struct CheckoutView: View {
         }
     }
 
-    private func placeOrder() async {
+    func placeOrder() async {
         guard session.isLoggedIn else { showLogin = true; return }
         guard !press.busy else { return }
         error = nil
@@ -407,6 +415,7 @@ struct CheckoutView: View {
             guard let r = try await press.run({ try await APIClient.shared.post("/orders", json: body, as: CreatedOrder.self) }) else { return }
             if Ads.cameFromAd(shopId) { Ads.clearFromAd() }
             cart.clear(shopId)
+            orders.poke()
             placed = r.id
         } catch let e as APIError where e.needs {
             // ยังไม่ได้ยอมรับข้อกำหนด/กรอกชื่อ → โหลดบัญชีใหม่ แล้วหน้านั้นจะขึ้นให้ทำ (ตะกร้ายังอยู่)

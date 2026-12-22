@@ -6,6 +6,9 @@ struct HomeView: View {
     @EnvironmentObject private var favorites: FavoritesStore
     @StateObject private var loc = LocationProvider()
     @Environment(\.screen) private var screen
+    @EnvironmentObject private var chrome: TabChrome
+    /// แผงกรองใต้ชิปวิธีรับ (มือถือ)
+    @State private var filtering = false
 
     // เริ่มจากของที่เห็นล่าสุด (เปิดแอป/กลับมาหน้านี้ไม่ต้องรอหมุน) แล้วโหลดของใหม่มาแทนใน load()
     @State private var shops: [ShopSummary]? = APIClient.shared.last("/shops", as: ShopsResponse.self)?.shops
@@ -33,6 +36,7 @@ struct HomeView: View {
         // คิดรายการครั้งเดียวต่อการวาด 1 รอบ (เดิมกรอง+เรียง+คิดระยะซ้ำหลายรอบ)
         let list = shown
         ScrollView {
+            if !screen.wide { PintoPull() }
             VStack(alignment: .leading, spacing: 22) {
                 header
                 if session.user?.isDemo == true {
@@ -50,19 +54,20 @@ struct HomeView: View {
                                 .padding(.trailing)
                         }
                     } else {
+                        // มือถือ: หมวดหมู่มาก่อนแบนเนอร์
+                        cuisineRow
                         PromoCarousel(banners: openBanners)
                     }
                     if let uid = session.user?.id { OrderAgainRow(userId: uid).padding(.horizontal) }
-                    cuisineRow
-                    if !screen.wide {
-                        NavigationLink(destination: SpinView()) { SpinEntry() }.buttonStyle(.plain).padding(.horizontal)
+                    if screen.wide { cuisineRow } else {
+                        Button { chrome.select?(1) } label: { SpinEntry() }.buttonStyle(.plain).padding(.horizontal)
                     }
                     if cuisine == nil && !popular.isEmpty { popularRow }
                 }
                 shopList(list)
             }
             .padding(.top, 8)
-            .padding(.bottom, 32)
+            .padding(.bottom, screen.wide ? 32 : 90)
             .frame(maxWidth: 1240)
             // เนื้อหากว้างเท่าจอเสมอ (จอกว้างใช้ความกว้างช่องจริง เพราะค่าจากกรอบเลื่อนค้างเป็นของเดิมหลังหมุน iPad)
             .containerRelativeFrame(.horizontal) { width, _ in screen.wide ? screen.pane : width }
@@ -74,7 +79,8 @@ struct HomeView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             Color.clear.frame(height: 0).background(Theme.bgSoft)
         }
-        .refreshable { await load() }
+        .refreshable { if screen.wide { await load() } else { await PintoPull.hold { await load() } } }
+        .overlay(alignment: .bottom) { if !screen.wide { OrderStatusBar() } }
         // เทียบเป็น true/false: ตอนข้อมูลผู้ใช้เพิ่งมา (nil → false) ไม่ต้องโหลดซ้ำ
         .task(id: session.user?.isDemo == true) { await load() }
         .onAppear { loc.requestIfAllowed() }
@@ -119,6 +125,7 @@ struct HomeView: View {
                             Image(systemName: loc.location == nil ? "location.circle" : "location.circle.fill")
                                 .foregroundStyle(Theme.brand)
                             Text(placeText).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(1)
+                            if !screen.wide { Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.ink) }
                         }
                     }
                 }
@@ -153,7 +160,7 @@ struct HomeView: View {
             // จอกว้าง: ตัวกรองวิธีรับอยู่แถวเดียวกับช่องค้นหา
             let row = screen.pane >= 640 ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
             row {
-                HStack(spacing: 10) {
+                if screen.wide { HStack(spacing: 10) {
                     HStack {
                         Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
                         TextField("", text: $q, prompt: Text("ค้นหาร้านหรือเมนู").foregroundStyle(Theme.muted))
@@ -168,7 +175,7 @@ struct HomeView: View {
                     .padding(.horizontal, 14).frame(height: 50)
                     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     filterMenu
-                }
+                } } else { phoneSearch }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Self.methods, id: \.0) { m in Chip(title: m.1, on: method == m.0) { method = m.0 } }
@@ -176,6 +183,7 @@ struct HomeView: View {
                 }
                 .frame(maxWidth: screen.pane >= 640 ? 340 : .infinity)
             }
+            if !screen.wide { filterPanel }
         }
         .padding(.horizontal)
     }
@@ -191,6 +199,60 @@ struct HomeView: View {
     private var greeting: String {
         let open = shops?.filter(\.isOpen).count ?? 0
         return shops == nil ? "วันนี้กินอะไรดี?" : open > 0 ? "วันนี้กินอะไรดี? เปิดอยู่ \(open) ร้าน" : "ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้"
+    }
+
+    private var filtered: Bool { openOnly || favOnly || sortBy != "auto" }
+
+    /// มือถือ: แตะแล้วเปิดหน้าค้นหา · ปุ่มขวากางแผงกรอง
+    private var phoneSearch: some View {
+        HStack(spacing: 10) {
+            NavigationLink { SearchPage(distance: loc.distanceText) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                    Text("ค้นหาร้านหรือเมนู").font(.kBody)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Theme.muted)
+                .padding(.horizontal, 14).frame(height: 50)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(PressDown())
+            Button { withAnimation(Motion.slide) { filtering.toggle() } } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.title3)
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 50, height: 50)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(alignment: .topTrailing) {
+                        if filtered { Circle().fill(Theme.brand).frame(width: 10, height: 10).offset(x: -6, y: 6) }
+                    }
+            }
+            .buttonStyle(PressDown())
+            .accessibilityLabel("ตัวกรองและการเรียง")
+            .accessibilityValue(filtering ? "กางอยู่" : "พับอยู่")
+        }
+    }
+
+    /// แผงกรอง: กางความสูงจากแถวค้นหา 240ms
+    private var filterPanel: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                Chip(title: "เปิดอยู่ตอนนี้", on: openOnly) { openOnly.toggle() }
+                Chip(title: "รอน้อยสุด", on: sortBy == "wait") { sortBy = sortBy == "wait" ? "auto" : "wait" }
+                Chip(title: "ใกล้สุด", on: sortBy == "near") {
+                    sortBy = sortBy == "near" ? "auto" : "near"
+                    if sortBy == "near" && loc.location == nil { loc.request() }
+                }
+                Chip(title: "ร้านโปรด", on: favOnly) { if session.isLoggedIn { favOnly.toggle() } else { showLogin = true } }
+            }
+            .padding(.vertical, 1)
+        }
+        .frame(height: filtering ? 38 : 0, alignment: .top)
+        .opacity(filtering ? 1 : 0)
+        .clipped()
+        .padding(.top, filtering ? 0 : -14)
+        .allowsHitTesting(filtering)
+        .accessibilityHidden(!filtering)
     }
 
     /// ปุ่มตัวกรองสีส้ม (เปิดอยู่ · เรียง · ร้านโปรด)

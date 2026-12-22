@@ -7,20 +7,25 @@ import WebKit
 struct OrderView: View {
     let orderId: String
     @Environment(\.screen) private var screen
-    @State private var data: OrderDetail?
-    @State private var error: String?
-    @State private var now = Int(Date().timeIntervalSince1970)
-    @State private var showChat = false
-    @State private var showCancel = false
-    @State private var busy = false
+    @State var data: OrderDetail?
+    @State var error: String?
+    @State var now = Int(Date().timeIntervalSince1970)
+    @State var showChat = false
+    @State var showCancel = false
+    @State var busy = false
+    /// แผ่นให้คะแนนหลังกด "ได้รับแล้ว" (มือถือ)
+    @State var reviewing = false
+    @EnvironmentObject var orders: OrdersStore
+
+    init(orderId: String) { self.orderId = orderId }
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    private static let flow: [String: [String]] = [
+    static let flow: [String: [String]] = [
         "pickup": ["slip_review", "preparing", "ready", "completed"],
         "delivery": ["slip_review", "preparing", "delivering", "delivered", "completed"],
         "dinein": ["slip_review", "preparing", "served", "completed"],
     ]
-    private static let stepLabel: [String: String] = [
+    static let stepLabel: [String: String] = [
         "slip_review": "จ่ายเงิน · ร้านตรวจสลิป",
         "preparing": "ร้านกำลังทำ",
         "ready": "อาหารพร้อม มารับได้เลย",
@@ -31,6 +36,22 @@ struct OrderView: View {
     ]
 
     var body: some View {
+        Group { if screen.wide { wide } else { phone } }
+        .task {
+            // อัปเดตทุก 6 วินาทีจนออเดอร์จบ
+            while !Task.isCancelled {
+                await load()
+                if data?.isSettled == true { break }
+                try? await Task.sleep(nanoseconds: 6_000_000_000)
+            }
+        }
+        .onReceive(tick) { _ in now = Int(Date().timeIntervalSince1970) }
+        .sheet(isPresented: $showCancel) {
+            CancelOrderView(orderId: orderId) { Task { await load() } }
+        }
+    }
+
+    private var wide: some View {
         ScrollView {
             // จอกว้าง: การ์ดเรียงสองคอลัมน์
             let layout = screen.wide ? AnyLayout(CardColumns(minWidth: 330, most: 2)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
@@ -55,20 +76,8 @@ struct OrderView: View {
                 }
             }
         }
-        .task {
-            // อัปเดตทุก 6 วินาทีจนออเดอร์จบ
-            while !Task.isCancelled {
-                await load()
-                if data?.isSettled == true { break }
-                try? await Task.sleep(nanoseconds: 6_000_000_000)
-            }
-        }
-        .onReceive(tick) { _ in now = Int(Date().timeIntervalSince1970) }
         .sheet(isPresented: $showChat) {
             if let d = data { ChatView(orderId: orderId, shopId: d.shop.id, shopName: d.shop.name, fromOrder: true) }
-        }
-        .sheet(isPresented: $showCancel) {
-            CancelOrderView(orderId: orderId) { Task { await load() } }
         }
         .refreshable { await load() }
     }
@@ -242,10 +251,11 @@ struct OrderView: View {
         }
     }
 
-    private func load() async {
+    func load() async {
         do {
             let next: OrderDetail = try await APIClient.shared.get("/orders/\(orderId)")
             Sounds.shared.status(from: data?.order.status, to: next.order.status)
+            if let before = data?.order.status, before != next.order.status { orders.poke() }
             data = next
             error = nil
         } catch {

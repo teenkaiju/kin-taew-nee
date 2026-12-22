@@ -78,7 +78,10 @@ struct PlaceMap: View {
 struct PinPicker: View {
     static let row = "pin-picker"
     let point: MapPoint?
-    var height: CGFloat = 320
+    /// nil = เต็มพื้นที่ที่ได้ ไม่มีมุมมน (หน้าปักหมุดเต็มจอของมือถือ)
+    var height: CGFloat? = 320
+    /// เว้นที่บนซ้ายให้ปุ่มกลับ และใต้แถบสถานะ (เต็มจอ)
+    var inset = EdgeInsets()
     /// กดปุ่มตำแหน่งของฉัน (หน้าที่ใช้เป็นคนขอตำแหน่งและย้ายหมุด)
     let onLocate: () -> Void
     /// แตะช่องค้นหา (หน้าที่ใช้เลื่อนแผนที่ขึ้นบนสุดด้วย showsPicker ผลค้นหาจะได้ไม่อยู่ใต้แป้นพิมพ์)
@@ -94,14 +97,14 @@ struct PinPicker: View {
             .overlay { Ellipse().fill(.black.opacity(0.3)).frame(width: 10, height: 5).allowsHitTesting(false) }
             .overlay { MapPinIcon().offset(y: control.lifted ? -37 : -27).animation(Motion.exit, value: control.lifted) }
             .overlay {
-                MapTools(control: control, located: located, top: 60) {
+                MapTools(control: control, located: located, top: 60 + inset.top, bottom: inset.bottom) {
                     located = true
                     search += 1
                     onLocate()
                 }
             }
             .overlay(alignment: .top) {
-                PlaceSearch(onFocus: onSearch) { located = false; onPick($0) }.id(search).padding(8)
+                PlaceSearch(onFocus: onSearch) { located = false; onPick($0) }.id(search).padding(8).padding(inset)
             }
             // ลากแผนที่เอง: ล้างคำค้นหา (ไม่ใช่ที่ที่ค้นแล้ว)
             .onChange(of: control.lifted) { _, up in if up { located = false; search += 1 } }
@@ -323,6 +326,7 @@ private struct MapTools: View {
     let control: MapControl
     let located: Bool
     var top: CGFloat = 8
+    var bottom: CGFloat = 0
     let onLocate: () -> Void
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -339,13 +343,14 @@ private struct MapTools: View {
             button("dot.scope", "ไปตำแหน่งของฉัน", tint: located ? Color(hex: 0x2563EB) : Theme.ink, onLocate)
                 .background(Theme.surface, in: Circle())
                 .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
-                .padding(8)
+                .padding(8).padding(.bottom, bottom)
         }
         .overlay(alignment: .bottomLeading) {
             Text("© OpenMapTiles © OpenStreetMap")
                 .font(.system(size: 10)).foregroundStyle(Color(hex: 0x44403C))
                 .padding(.horizontal, 7).padding(.vertical, 2)
                 .background(.white.opacity(0.82), in: UnevenRoundedRectangle(topTrailingRadius: 8))
+                .padding(.bottom, bottom)
                 .allowsHitTesting(false)
         }
     }
@@ -379,8 +384,8 @@ private extension View {
         background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).shadow(color: .black.opacity(0.15), radius: 6, y: 2)
     }
 
-    func mapFrame(height: CGFloat, failed: Bool) -> some View {
-        frame(maxWidth: .infinity)
+    func mapFrame(height: CGFloat?, failed: Bool) -> some View {
+        frame(maxWidth: .infinity, maxHeight: height == nil ? .infinity : nil)
             .frame(height: height)
             .background(Theme.fill)
             .overlay {
@@ -388,7 +393,7 @@ private extension View {
                     Text("โหลดแผนที่ไม่ได้").font(.kFootnote).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.fill)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: height == nil ? 0 : 14, style: .continuous))
     }
 }
 
@@ -454,6 +459,8 @@ private struct MapCanvas: UIViewRepresentable {
         map.isRotateEnabled = false
         map.isPitchEnabled = false
         map.compassView.isHidden = true
+        // จุดกลางแผนที่ = จุดกลางกรอบเสมอ (หน้าปักหมุดเต็มจออยู่ใต้แถบสถานะ)
+        map.automaticallyAdjustsContentInset = false
         map.logoView.isHidden = true
         // เครดิตเขียนเองที่มุมล่างซ้าย (MapTools) เห็นตลอดไม่ต้องกด
         map.attributionButton.isHidden = true

@@ -232,6 +232,9 @@ struct OrderDetail: Decodable {
         let tableSession: String?
         let slipCheck: SlipCheck?
         let queueNo: Int?
+        /// เวลาที่แนบสลิป และเวลาที่อาหารพร้อม/ออกไปส่ง
+        var slipUploadedAt: Int? = nil
+        var readyAt: Int? = nil
 
         /// ใบเสร็จออกได้เมื่อจ่ายแล้ว (ร้านยืนยันเงินเข้า)
         var hasReceipt: Bool { paidAt != nil && !["pending_payment", "awaiting_slip"].contains(status) }
@@ -324,6 +327,10 @@ struct OrderRow: Decodable, Identifiable, Hashable {
     let pickupCode: String?
     let itemCount: Int?
     let itemSummary: String?
+    var shopId: String? = nil
+    var queueNo: Int? = nil
+    /// awaiting_info · awaiting_transfer · sent · done · disputed
+    var refundStatus: String? = nil
 }
 struct OrdersResponse: Decodable { let orders: [OrderRow] }
 

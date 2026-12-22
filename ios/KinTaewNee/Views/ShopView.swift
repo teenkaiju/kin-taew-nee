@@ -3,29 +3,35 @@ import SwiftUI
 /// หน้าร้าน: รูป ชื่อ คะแนน คิว วิธีรับ โปร · หมวดเมนู · เมนู (+ ตัวเลือก) · แถบตะกร้าด้านล่าง
 struct ShopView: View {
     let shopId: String
-    @EnvironmentObject private var cart: CartStore
-    @EnvironmentObject private var favorites: FavoritesStore
-    @EnvironmentObject private var session: Session
-    @State private var data: ShopDetail?
-    @State private var error: String?
-    @State private var category = "all"
-    @State private var picking: MenuItem?
-    @State private var showLogin = false
-    @State private var confirmBlock = false
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.screen) private var screen
+    @EnvironmentObject var cart: CartStore
+    @EnvironmentObject var favorites: FavoritesStore
+    @EnvironmentObject var session: Session
+    @State var data: ShopDetail?
+    @State var error: String?
+    @State var category = "all"
+    @State var picking: MenuItem?
+    @State var showLogin = false
+    @State var confirmBlock = false
+    @Environment(\.dismiss) var dismiss
+    @Environment(\.screen) var screen
     /// กว้างพอให้ตะกร้าค้างอยู่ข้างเมนู
     private var cartBeside: Bool { screen.pane >= 700 }
+
+    /// อยู่ในกองหน้าตราบที่หน้านี้ยังไม่ถูกปิด (ตะกร้าใช้รู้ว่ากดกลับแล้วเจอเมนู)
+    @State private var token: OpenShop
 
     /// เคยเปิดร้านนี้แล้ว = เห็นเมนูทันที แล้ว load() โหลดของใหม่มาแทน
     init(shopId: String) {
         self.shopId = shopId
+        _token = State(initialValue: OpenShop(shopId))
         _data = State(initialValue: APIClient.shared.last("/shops/\(shopId)"))
     }
 
     var body: some View {
         Group {
-            if let data {
+            if let data, !screen.wide {
+                phone(data)
+            } else if let data {
                 HStack(spacing: 0) {
                     content(data)
                     if cartBeside {
@@ -43,6 +49,7 @@ struct ShopView: View {
         .navigationTitle(data?.shop.name ?? "ร้าน")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+        .toolbar(screen.wide ? .automatic : .hidden, for: .navigationBar)
         .toolbar {
             if data != nil {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -85,11 +92,17 @@ struct ShopView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: favorites.ids.contains(shopId))
         .sensoryFeedback(.selection, trigger: category)
         .sheet(item: $picking) { item in
-            ItemSheet(item: item, deal: data?.deals?[item.id]) { choices, note, qty in
-                cart.add(shopId: shopId, item: item, choices: choices, note: note, qty: qty)
+            if screen.wide {
+                ItemSheet(item: item, deal: data?.deals?[item.id]) { choices, note, qty in
+                    cart.add(shopId: shopId, item: item, choices: choices, note: note, qty: qty)
+                }
+                .presentationDetents([.medium, .large])
+                .solidSheet()
+            } else {
+                PhoneItemSheet(item: item, deal: data?.deals?[item.id], cuisine: data?.shop.cuisine, open: data?.shop.isOpen == true) { choices, note, qty in
+                    cart.add(shopId: shopId, item: item, choices: choices, note: note, qty: qty)
+                }
             }
-            .presentationDetents([.medium, .large])
-            .solidSheet()
         }
         .sheet(isPresented: $showLogin) { LoginView() }
     }
@@ -487,4 +500,15 @@ struct ItemSheet: View {
         }
         picked.insert(key)
     }
+}
+
+/// ร้านที่เปิดค้างอยู่ใต้หน้าปัจจุบัน
+final class OpenShop {
+    let id: String
+    private static let open = NSHashTable<OpenShop>.weakObjects()
+    init(_ id: String) {
+        self.id = id
+        Self.open.add(self)
+    }
+    static func has(_ id: String) -> Bool { open.allObjects.contains { $0.id == id } }
 }
