@@ -22,6 +22,7 @@ const P = {
   spotService: "#6B6A8A",
   spotBus: "#4F7A6B",
 };
+const THAI = [{ url: "asset://NotoSansThai.ttf", "unicode-range": ["U+0E00-0E7F"] }];
 function makeStyle() {
   const S = "openmaptiles";
   const z = (s, b = 1.4) => ["interpolate", ["exponential", b], ["zoom"], ...s.flatMap(([a, v]) => [a, v])];
@@ -203,7 +204,7 @@ function makeStyle() {
     glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
     // อักษรไทยวาดจากไฟล์ฟอนต์ของแอปเอง สระและวรรณยุกต์จึงซ้อนถูกที่ (ฟอนต์จากเซิร์ฟเวอร์แผนที่วางทีละตัว ไม่ซ้อนให้)
     // แอปใช้ไฟล์ในแอป · เว็บสลับเป็นไฟล์ฟอนต์ของเว็บใน MapPicker.tsx
-    "font-faces": Object.fromEntries(["Noto Sans Regular", "Noto Sans Bold"].map((f) => [f, [{ url: "asset://NotoSansThai.ttf", "unicode-range": ["U+0E00-0E7F"] }]])),
+    "font-faces": { "Noto Sans Regular": THAI, "Noto Sans Bold": THAI },
     layers: [
       { id: "ground", type: "background", paint: { "background-color": P.ground } },
       fill("green-land", "landcover", P.green, is("wood", "grass"), 0.7),
