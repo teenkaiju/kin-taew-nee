@@ -10,14 +10,30 @@
 		5C2B00000000000000000020 /* libwebp in Frameworks */ = {isa = PBXBuildFile; productRef = 5C2B00000000000000000022 /* libwebp */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		5C2B00000000000000000030 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5C2B00000000000000000009 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5C2B00000000000000000006;
+			remoteInfo = KinTaewNeeShop;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		5C2B00000000000000000003 /* KinTaewNeeShop.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KinTaewNeeShop.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5C2B00000000000000000031 /* KinTaewNeeShopUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KinTaewNeeShopUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		5C2B00000000000000000004 /* KinTaewNeeShop */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = KinTaewNeeShop;
+			sourceTree = "<group>";
+		};
+		5C2B00000000000000000032 /* KinTaewNeeShopUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = KinTaewNeeShopUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -31,6 +47,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5C2B00000000000000000033 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -38,6 +61,7 @@
 			isa = PBXGroup;
 			children = (
 				5C2B00000000000000000004 /* KinTaewNeeShop */,
+				5C2B00000000000000000032 /* KinTaewNeeShopUITests */,
 				5C2B00000000000000000002 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -46,6 +70,7 @@
 			isa = PBXGroup;
 			children = (
 				5C2B00000000000000000003 /* KinTaewNeeShop.app */,
+				5C2B00000000000000000031 /* KinTaewNeeShopUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -76,6 +101,27 @@
 			productReference = 5C2B00000000000000000003 /* KinTaewNeeShop.app */;
 			productType = "com.apple.product-type.application";
 		};
+		5C2B00000000000000000034 /* KinTaewNeeShopUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C2B0000000000000000003A /* Build configuration list for PBXNativeTarget "KinTaewNeeShopUITests" */;
+			buildPhases = (
+				5C2B00000000000000000035 /* Sources */,
+				5C2B00000000000000000033 /* Frameworks */,
+				5C2B00000000000000000036 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5C2B00000000000000000037 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				5C2B00000000000000000032 /* KinTaewNeeShopUITests */,
+			);
+			name = KinTaewNeeShopUITests;
+			productName = KinTaewNeeShopUITests;
+			productReference = 5C2B00000000000000000031 /* KinTaewNeeShopUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -88,6 +134,10 @@
 				TargetAttributes = {
 					5C2B00000000000000000006 = {
 						CreatedOnToolsVersion = 16.0;
+					};
+					5C2B00000000000000000034 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 5C2B00000000000000000006;
 					};
 				};
 			};
@@ -110,12 +160,20 @@
 			projectRoot = "";
 			targets = (
 				5C2B00000000000000000006 /* KinTaewNeeShop */,
+				5C2B00000000000000000034 /* KinTaewNeeShopUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		5C2B00000000000000000008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C2B00000000000000000036 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -132,7 +190,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5C2B00000000000000000035 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5C2B00000000000000000037 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5C2B00000000000000000006 /* KinTaewNeeShop */;
+			targetProxy = 5C2B00000000000000000030 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		5C2B0000000000000000000B /* Debug */ = {
@@ -265,6 +338,38 @@
 			};
 			name = Release;
 		};
+		5C2B00000000000000000038 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kintaewnee.shop.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = KinTaewNeeShop;
+			};
+			name = Debug;
+		};
+		5C2B00000000000000000039 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kintaewnee.shop.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = KinTaewNeeShop;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -282,6 +387,15 @@
 			buildConfigurations = (
 				5C2B0000000000000000000E /* Debug */,
 				5C2B0000000000000000000F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5C2B0000000000000000003A /* Build configuration list for PBXNativeTarget "KinTaewNeeShopUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C2B00000000000000000038 /* Debug */,
+				5C2B00000000000000000039 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

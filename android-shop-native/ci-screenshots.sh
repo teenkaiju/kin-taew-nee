@@ -31,6 +31,10 @@ done
 open_page 30-orders orders 8 "$LOGIN"
 adb shell input swipe 500 1600 500 500 250; sleep 2
 adb exec-out screencap -p > shots/31-orders-scrolled.png
+# กดปุ่มจริง: ยืนยันเงิน ทำเสร็จ แชท เมนูหมด ออกคิว แล้วถามหลังบ้านว่าบันทึกจริง
+scripts/ci-shop-verify.sh before || FAIL=1
+python3 android-shop-native/ci-flow.py || FAIL=1
+scripts/ci-shop-verify.sh after || FAIL=1
 adb shell cmd uimode night yes
 open_page 40-orders-dark orders 8 "$LOGIN"
 open_page 41-more-dark more 6 "$LOGIN"

@@ -6,7 +6,7 @@ on:
   pull_request:
     paths:
       - "ios-shop/**"
-      - "scripts/ci-shop-backend.sh"
+      - "scripts/ci-shop-*.sh"
       - "scripts/db/seed-ci-shop.sql"
       - ".github/workflows/ios-shop.yml"
   push:
@@ -34,7 +34,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath ios-shop/build \
             CODE_SIGNING_ALLOWED=NO \
-            build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -150; tail -40 build.log; exit 1; }
+            build-for-testing > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -150; tail -40 build.log; exit 1; }
           grep -E "warning:" build.log | sort -u | head -50 || true
           tail -3 build.log
       - uses: actions/setup-node@v4
@@ -47,6 +47,15 @@ jobs:
           scripts/ci-shop-backend.sh
       - name: Open every page in the Simulator
         run: bash ios-shop/ci-screenshots.sh
+      - name: Tap through the main flows
+        if: ${{ !cancelled() }}
+        run: |
+          scripts/ci-shop-verify.sh before
+          DEVICE=$(xcrun simctl list devices booted -j | python3 -c "import json,sys; print(next(x['udid'] for v in json.load(sys.stdin)['devices'].values() for x in v))")
+          xcrun simctl ui "$DEVICE" appearance light
+          xcodebuild -project ios-shop/KinTaewNeeShop.xcodeproj -scheme KinTaewNeeShop -destination "id=$DEVICE" -derivedDataPath ios-shop/build CODE_SIGNING_ALLOWED=NO test-without-building > flow.log 2>&1 || { grep -E "error:|Test Case|FAILED" flow.log | head -40; tail -20 flow.log; FAIL=1; }
+          grep -E "^Test Case.*(passed|failed)" flow.log || true
+          scripts/ci-shop-verify.sh after && [ -z "${FAIL:-}" ]
       - uses: actions/upload-artifact@v4
         if: always()
         with:

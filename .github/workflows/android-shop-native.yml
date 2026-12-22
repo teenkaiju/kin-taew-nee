@@ -6,7 +6,7 @@ on:
   pull_request:
     paths:
       - "android-shop-native/**"
-      - "scripts/ci-shop-backend.sh"
+      - "scripts/ci-shop-*.sh"
       - "scripts/db/seed-ci-shop.sql"
       - ".github/workflows/android-shop-native.yml"
   push:
