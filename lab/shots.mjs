@@ -34,7 +34,7 @@ if (part === "3") {
   await go("/s/demo-shop-1/checkout", "49-cart-empty"); await go("/account/favorites", "50-fav"); await go("/account/addresses", "51-addresses"); await go("/account/history", "52-history"); await go("/o/ci-p3/receipt", "53-receipt"); await go("/o/ci-p2/problem", "54-problem"); await go("/account/profile", "55-profile"); await go("/terms", "56-terms");
 }
 if (part === "4") {
-  await login(); for (const [u, n] of [["/", "60-w-home"], ["/s/demo-shop-4", "61-w-shop"], ["/orders", "62-w-orders"], ["/o/ci-p2", "63-w-ready"], ["/chat/ci-p2", "64-w-room"], ["/spin", "65-w-spin"], ["/account", "66-w-account"], ["/s/demo-shop-4/checkout", "67-w-cart"]]) await go(u, n);
+  await login(); for (const [u, n] of [["/", "60-w-home"], ["/s/demo-shop-4", "61-w-shop"], ["/orders", "62-w-orders"], ["/o/ci-p2", "63-w-ready"], ["/chat/ci-p2", "64-w-room"], ["/spin", "65-w-spin"], ["/account", "66-w-account"], ["/s/demo-shop-4/checkout", "67-w-cart"], ["/o/ci-p1", "68-w-pay"], ["/account/history", "69-w-history"]]) await go(u, n);
 }
 if (part === "5") {
   const { execSync } = await import("node:child_process");
