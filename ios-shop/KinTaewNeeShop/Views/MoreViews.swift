@@ -252,7 +252,8 @@ struct DisputeCard: View {
     }
 
     var body: some View {
-        Group {
+        // ต้องเป็น VStack: .task บน Group ที่ข้างในยังว่างไม่ทำงาน กล่องจึงไม่เคยโหลด
+        VStack(spacing: 0) {
             if let d = info.data?.dispute {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("#\(refund.code) · \(d.kind == "payment_not_received" ? "ร้านแจ้งว่าไม่ได้รับเงิน" : "ลูกค้าแจ้งว่ายังไม่ได้เงินคืน")").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.warn)

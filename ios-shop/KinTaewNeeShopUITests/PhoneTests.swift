@@ -182,4 +182,15 @@ final class PhoneTests: XCTestCase {
         see("รับ #A113 แล้ว")
         XCTAssertTrue(app.buttons["tab-ออเดอร์"].waitForExistence(timeout: 5), "รับจากหน้าสลิปแล้วต้องกลับหน้าออเดอร์")
     }
+
+    /// ลูกค้าแจ้งว่ายังไม่ได้เงินคืน: กล่องต้องขึ้น และกดยินยอมให้แอดมินดูสลิปได้
+    func test8Dispute() {
+        open("refunds")
+        see("แอดมินกำลังตรวจเรื่องนี้")
+        shot("46-dispute")
+        tap(button("ยินยอมให้แอดมินดูสลิป"), "ยินยอมให้แอดมินดูสลิป")
+        tap(app.buttons["ยินยอม"], "ยินยอม")
+        see("ยินยอมให้แอดมินดูสลิปแล้ว")
+        shot("47-dispute-shared")
+    }
 }

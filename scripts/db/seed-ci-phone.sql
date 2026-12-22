@@ -9,3 +9,10 @@ INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, de
   '{"qr_read":true,"verdict":"pass","reasons":[],"amount_read":14000,"amount_expected":14000,"amount_match":true}', unixepoch() - 90, unixepoch() - 20, 13);
 INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_text, note) VALUES
  ('ci-pl1', 'ci-p1', 'demo-i-2-1', 'ก๋วยเตี๋ยวเรือน้ำตก หมู', 4000, 2, 'เส้นเล็ก', 'ไม่ใส่ถั่วงอก'), ('ci-pl2', 'ci-p1', 'demo-i-2-4', 'เกาเหลาเรือ', 5000, 1, NULL, NULL);
+
+-- ลูกค้าแจ้งว่ายังไม่ได้เงินคืน (ร้านกดยินยอมให้แอดมินดูสลิปได้) ของร้าน demo-shop-1
+DELETE FROM disputes WHERE id = 'ci-pd1';
+DELETE FROM refunds WHERE id = 'ci-rd1';
+INSERT INTO refunds (id, order_id, amount, reason, status, channel, account_no, account_name, bank, deadline_at, created_at, updated_at) VALUES
+ ('ci-rd1', 'ci-o7', 4000, 'ของหมด', 'disputed', 'promptpay', NULL, NULL, NULL, unixepoch() - 3600, unixepoch() - 90000, unixepoch() - 600);
+INSERT INTO disputes (id, kind, order_id, shop_id, customer_id, status, created_at) VALUES ('ci-pd1', 'refund_not_received', 'ci-o7', 'demo-shop-1', 'ci-c1', 'open', unixepoch() - 600);
