@@ -4,6 +4,8 @@ import SwiftUI
 struct OrdersListView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var cart: CartStore
+    @Environment(\.pane) private var pane
+    @Environment(\.screen) private var screen
     @State private var orders: [OrderRow]?
     @State private var hero: OrderDetail?
     @State private var error: String?
@@ -20,6 +22,10 @@ struct OrdersListView: View {
     private var heroRow: OrderRow? { active.first { !Self.unpaid.contains($0.status) } ?? active.first }
 
     var body: some View {
+        if screen.wide { wide } else { PhoneOrders() }
+    }
+
+    private var wide: some View {
         Group {
             if !session.isLoggedIn {
                 LoginRequiredView(title: "ยังไม่ได้เข้าสู่ระบบ", message: "เข้าสู่ระบบเพื่อดูออเดอร์ของคุณ")
@@ -35,9 +41,7 @@ struct OrdersListView: View {
         }
         .navigationTitle("ออเดอร์ของฉัน")
         .task(id: session.user?.id) { await load() }
-        .navigationDestination(isPresented: Binding(get: { goShop != nil }, set: { if !$0 { goShop = nil } })) {
-            if let id = goShop { CheckoutView(shopId: id) }
-        }
+        .opensCheckout($goShop)
     }
 
     private var content: some View {
@@ -49,13 +53,11 @@ struct OrdersListView: View {
                         if let hero, hero.order.id == h.id {
                             ActiveOrderCard(detail: hero)
                         } else {
-                            NavigationLink(value: Route.order(h.id)) { CompactOrderRow(order: h) }
-                                .buttonStyle(.plain)
+                            compact(h)
                         }
                     }
                     ForEach(active.filter { $0.id != heroRow?.id }) { o in
-                        NavigationLink(value: Route.order(o.id)) { CompactOrderRow(order: o) }
-                            .buttonStyle(.plain)
+                        compact(o)
                     }
                 }
                 if !past.isEmpty {
@@ -85,11 +87,16 @@ struct OrdersListView: View {
         .refreshable { await load() }
     }
 
+    private func compact(_ o: OrderRow) -> some View {
+        PaneLink(.order(o.id)) { CompactOrderRow(order: o).ring(pane?.id == Route.order(o.id).id) }
+            .buttonStyle(.plain)
+    }
+
     private func pastRow(_ o: OrderRow) -> some View {
         HStack(alignment: .center, spacing: 10) {
-            NavigationLink(value: Route.order(o.id)) {
+            PaneLink(.order(o.id)) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(o.shopName).font(.kHeadline).foregroundStyle(Theme.ink)
+                    Text(o.shopName).font(.kHeadline).foregroundStyle(pane?.id == Route.order(o.id).id ? Theme.brandDark : Theme.ink)
                     if let s = o.itemSummary {
                         Text(s).font(.kSubheadline).foregroundStyle(Theme.muted).lineLimit(1)
                     }
@@ -121,6 +128,8 @@ struct OrdersListView: View {
         do {
             orders = try await APIClient.shared.get("/orders", as: OrdersResponse.self).orders
             error = nil
+            // จอกว้าง: เปิดออเดอร์ล่าสุดไว้ในช่องขวาเลย
+            if let first = heroRow ?? past.first { pane?.first(Route.order(first.id).id) { OrderView(orderId: first.id) } }
             if let h = heroRow {
                 hero = try? await APIClient.shared.get("/orders/\(h.id)", as: OrderDetail.self)
             } else {
@@ -145,6 +154,7 @@ enum Reorder {
 /// การ์ดใหญ่ของออเดอร์ที่กำลังทำ
 struct ActiveOrderCard: View {
     let detail: OrderDetail
+    @Environment(\.pane) private var pane
     @State private var openChat = false
 
     private var o: OrderDetail.Order { detail.order }
@@ -206,20 +216,33 @@ struct ActiveOrderCard: View {
                 }
             }
             HStack(spacing: 10) {
-                Button { openChat = true } label: {
+                Button {
+                    if let pane {
+                        pane.open("chat-" + o.id, ownStack: true) { ChatView(orderId: o.id, shopId: detail.shop.id, shopName: detail.shop.name, beside: true) }
+                    } else { openChat = true }
+                } label: {
                     Label("แชทกับร้าน", systemImage: "bubble.left.and.bubble.right")
                         .frame(maxWidth: .infinity, minHeight: 40)
                 }
                 .buttonStyle(.bordered)
-                NavigationLink(value: Route.order(o.id)) {
-                    Text("ดูรายละเอียด").frame(maxWidth: .infinity, minHeight: 40)
+                if let pane {
+                    Button { pane.open(Route.order(o.id).id) { OrderView(orderId: o.id) } } label: {
+                        Text("ดูรายละเอียด").frame(maxWidth: .infinity, minHeight: 40)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.brand)
+                } else {
+                    NavigationLink(value: Route.order(o.id)) {
+                        Text("ดูรายละเอียด").frame(maxWidth: .infinity, minHeight: 40)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.brand)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.brand)
             }
             .font(.kSubheadline.weight(.semibold))
         }
         .card()
+        .ring(pane?.id == Route.order(o.id).id)
         .navigationDestination(isPresented: $openChat) {
             ChatView(orderId: o.id, shopId: detail.shop.id, shopName: detail.shop.name)
         }

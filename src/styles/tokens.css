@@ -1,3 +1,19 @@
+/* ฟอนต์ Noto Sans Thai (SIL OFL 1.1) อยู่ในเว็บเอง: ไม่ต้องรอโหลด CSS จาก Google ก่อนวาดหน้า
+   ตัดจาก ios/KinTaewNee/App/NotoSansThai.ttf เหลือน้ำหนัก 400–600 */
+@font-face {
+  font-family: "Noto Sans Thai";
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("../assets/fonts/noto-sans-thai.woff2") format("woff2");
+  unicode-range: U+0303, U+0331, U+0E01-0E5B, U+200B-200D, U+25CC;
+}
+@font-face {
+  font-family: "Noto Sans Thai";
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("../assets/fonts/noto-sans-latin.woff2") format("woff2");
+  unicode-range: U+0000-02FF, U+0304, U+0308, U+0329, U+1E00-1EFF, U+2010-2122, U+2212;
+}
 /* ตัวแปรสี ขนาด และฟอนต์ (design tokens) */
 :root {
   --brand: #c2410c;

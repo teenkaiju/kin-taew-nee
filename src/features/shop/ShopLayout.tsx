@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { useNarrow } from "@/lib/use-narrow.ts";
+import { useNarrow, useTablet } from "@/lib/use-narrow.ts";
 import { LangSwitch } from "@/components/LangSwitch.tsx";
 import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { api } from "@/lib/api.ts";
@@ -98,14 +98,22 @@ export function ShopLayout({
   const narrow = useNarrow();
   const { me, reload } = useSession();
   const activeGroup = groups.find((g) => g.items.some(([h]) => h === path))?.id;
-  const [rail, setRail] = useState(() => localStorage.getItem(RAIL_KEY) === "1");
+  // แท็บเล็ตแนวตั้ง: ย่อเมนูไว้ก่อน ให้บอร์ดมีที่พอ (กดขยายได้ จำแยกจากจอคอม)
+  const tablet = useTablet();
+  const railKey = tablet ? `${RAIL_KEY}-tablet` : RAIL_KEY;
+  const [rails, setRails] = useState<Record<string, boolean>>(() => ({
+    [RAIL_KEY]: localStorage.getItem(RAIL_KEY) === "1",
+    [`${RAIL_KEY}-tablet`]: localStorage.getItem(`${RAIL_KEY}-tablet`) !== "0",
+  }));
+  const rail = rails[railKey];
+  const setRail = (on: boolean) => setRails((r) => ({ ...r, [railKey]: on }));
   const [open, setOpen] = useState<string[]>(() => [...new Set([...readOpen(), ...(activeGroup ? [activeGroup] : [])])]);
   const [q, setQ] = useState("");
   useEffect(() => {
     if (activeGroup) setOpen((o) => (o.includes(activeGroup) ? o : [...o, activeGroup]));
   }, [activeGroup]);
   useEffect(() => localStorage.setItem(OPEN_KEY, JSON.stringify(open)), [open]);
-  useEffect(() => localStorage.setItem(RAIL_KEY, rail ? "1" : "0"), [rail]);
+  useEffect(() => localStorage.setItem(railKey, rail ? "1" : "0"), [railKey, rail]);
 
   const canToggle = !!onShopChange && shop.status === "approved" && (role === "owner" || role === "help");
   const toggle = () => onShopChange && toggleShopOpen(shop, onShopChange);
