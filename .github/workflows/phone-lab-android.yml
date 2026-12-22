@@ -1,0 +1,21 @@
+name: Phone lab android (temporary)
+on:
+  push:
+    branches: [phone-lab-android]
+concurrency:
+  group: phone-lab-android
+  cancel-in-progress: true
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile
+        working-directory: android-native
+        run: |
+          ./gradlew --no-daemon compileDebugKotlin > out.log 2>&1 && echo COMPILE_OK || { grep -E "^e: |error:|FAILED|What went wrong" -A1 out.log | head -200; exit 1; }
+          grep -E "^w: .*Phone|^w: .*OrdersStore" out.log | head -40 || true
