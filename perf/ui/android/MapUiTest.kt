@@ -24,7 +24,7 @@ class MapUiTest {
         ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)!!.putExtra("ktn.skip_welcome", true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK))
         Thread.sleep(9000)
         d.findObject(By.textContains("Allow"))?.let { note("dialog ${it.text}"); d.pressBack(); Thread.sleep(1000) }
-        shot("a1-home")
+        d.findObject(By.text("Close app"))?.let { note("ปิดกล่องของเครื่องจำลอง"); it.click(); Thread.sleep(1500) }; shot("a1-home")
         repeat(4) { d.swipe(d.displayWidth / 2, d.displayHeight * 7 / 10, d.displayWidth / 2, d.displayHeight * 3 / 10, 20); Thread.sleep(700) }
         Thread.sleep(1500); shot("a1b-list")
         val ok = java.util.regex.Pattern.compile("ร้านทดสอบ (1|2|4|5|7|8|10|11|13|14|16|17|19|20|22|23|25|26|28|29|31|32|34|35|37|38|40)")

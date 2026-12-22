@@ -49,3 +49,4 @@ for (const z of [15, 17, 18]) { await send("Page.navigate", { url: BASE + proces
   fs.writeFileSync(`${OUT}/x-z${z}.png`, Buffer.from((await send("Page.captureScreenshot", { clip: r, captureBeyondViewport: true })).data, "base64")); }
 process.exit(0);
 // 1797923260
+
