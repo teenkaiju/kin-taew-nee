@@ -71,7 +71,8 @@ final class TabletTests: XCTestCase {
         both("03-orders")
         tab("แชท")
         both("04-chats")
-        tapText("ข้าวมันไก่ป้าแดง", "ในรายการแชท")
+        tapText("A102", "ในรายการแชท")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "ขอน้ำจิ้มเพิ่ม")).firstMatch.waitForExistence(timeout: 15), "ข้อความในห้องแชทไม่ขึ้น")
         both("05-chatroom")
         if !pad { app.buttons["ปิด"].firstMatch.tap(); sleep(1) }
         tab("บัญชี")
