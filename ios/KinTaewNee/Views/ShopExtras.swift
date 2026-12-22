@@ -184,6 +184,8 @@ struct OrderAgainRow: View {
                         ForEach(list) { o in card(o) }
                     }
                 }
+                // การ์ดเลื่อนไปถึงขอบจอ ไม่ถูกตัดที่ขอบของกอง
+                .scrollClipDisabled()
             }
         }
         .opensCheckout($goShop)
