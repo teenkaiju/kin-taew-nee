@@ -17,7 +17,7 @@ await send("Emulation.setLocaleOverride", { locale: "th-TH" });
 await send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("ktn_welcome","1");localStorage.setItem("ktn_signed_in","1");localStorage.setItem("ktn_lang","th");` });
 const only = (process.env.ONLY || "customer shop admin").split(" ");
 const sets = {
-  customer: ["/", "/spin", "/orders", "/chats", "/chat/ci-o2", "/account", "/account/history", "/account/favorites", "/account/addresses", "/account/diet", "/account/settings", "/s/demo-shop-4", "/s/demo-shop-4/checkout", "/o/ci-o2", "/o/ci-o2/receipt", "/notifications", "/login"],
+  customer: ["/", "/spin", "/orders", "/o/ci-u2", "/o/ci-o2", "/chats", "/chat/ci-u2", "/account", "/account/favorites", "/account/addresses", "/s/demo-shop-4", "/s/demo-shop-4#delivery", "/s/demo-shop-4#code", "/s/demo-shop-1#info", "PAY", "/o/ci-u1/problem", "/notifications", "/login"],
   shop: ["/shop", "/shop/chat", "/shop/chat?chat=ci-o2", "/shop/menu", "/shop/more", "/shop/refunds", "/shop/problems", "/shop/reviews", "/shop/promos", "/shop/discounts", "/shop/report", "/shop/payback", "/shop/tokens", "/shop/staff", "/shop/settings", "/shop/holidays", "/shop/tables", "/shop/support", "/shop/notifications"],
   admin: ["/admin", "/admin/shops", "/admin/banners", "/admin/topups", "/admin/disputes", "/admin/problems", "/admin/support", "/admin/orders", "/admin/all-shops", "/admin/users", "/admin/broadcast", "/admin/billing", "/admin/codes", "/admin/invite", "/admin/payback", "/admin/alerts", "/admin/system", "/admin/audit", "/admin/admins", "/admin/settings"],
 };
@@ -27,10 +27,14 @@ for (const role of only) {
   console.log(role, await ev(`fetch("/api/auth/demo",{method:"POST",headers:{"content-type":"application/json"},body:'${JSON.stringify(who[role])}'}).then(r=>r.status)`));
   if (role === "customer") await ev(`fetch("/api/shops/demo-shop-4").then(r=>r.json()).then(d=>{const i=d.items.find(x=>!(x.options||[]).length);localStorage.setItem("ktn_cart_demo-shop-4",JSON.stringify({[i.id]:2}))})`);
   let n = 0;
-  for (const p of sets[role]) {
+  for (let p of sets[role]) {
+    if (p === "PAY") p = "/o/" + (await ev(`fetch("/api/shops/demo-shop-4").then(r=>r.json()).then(d=>fetch("/api/orders",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({shopId:"demo-shop-4",items:[{id:d.items.find(x=>!(x.options||[]).length).id,qty:2}],method:"pickup",payMethod:"promptpay"})})).then(r=>r.json()).then(j=>j.id||JSON.stringify(j))`));
     n++;
     const name = `${role[0]}${String(n).padStart(2, "0")}-${p.replace(/[^a-z0-9]+/gi, "_").slice(1, 30)}`;
     await size(1180, 820); await send("Page.navigate", { url: B + p }); await sleep(4000);
+    const click = (x) => ev(`(()=>{const b=[...document.querySelectorAll("button,a")].find(e=>e.offsetParent&&(e.textContent.trim()===${JSON.stringify(x)}||e.getAttribute("aria-label")===${JSON.stringify(x)}));if(b)b.click();return !!b})()`);
+    const step = { "#delivery": ["ร้านส่ง"], "#code": ["ใส่โค้ดส่วนลด"], "#info": ["ดูข้อมูลร้านและรีวิว"] }[p.slice(p.indexOf("#"))] ?? [];
+    for (const x of step) { if (!(await click(x)) && !(await ev(`(()=>{const b=document.querySelector(".w-about");if(b)b.click();return !!b})()`))) console.log("กดไม่ได้", x); await sleep(2500); }
     for (const [s, w, h] of [["-l", 1180, 820], ["-p", 820, 1180]]) {
       await size(w, h); await sleep(900);
       const over = await ev(`(()=>{const w=innerWidth;const o=document.documentElement.scrollWidth;if(o<=w+1)return "";return o+" "+[...document.querySelectorAll("body *")].filter(e=>e.getBoundingClientRect().right>w+2&&getComputedStyle(e).position!=="fixed").slice(0,3).map(e=>e.tagName+"."+e.className).join(" | ")})()`);

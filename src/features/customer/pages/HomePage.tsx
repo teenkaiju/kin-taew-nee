@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { CUISINES } from "@shared/menu.ts";
 import { api, baht } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
@@ -7,7 +7,7 @@ import { closureText } from "@shared/closures.ts";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { ErrorBox } from "@/components/ui.tsx";
+import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { useFavorites } from "@/lib/favorites.ts";
@@ -21,7 +21,12 @@ import WelcomePage, { welcomeSeen } from "./WelcomePage.tsx";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { Fold, Photo } from "@/lib/transitions.tsx";
 import { markFromAd } from "@/lib/ad-source.ts";
+import { useWide } from "@/lib/use-wide.ts";
+import { useFinder } from "@/lib/finder.ts";
 import { canServe, noteFirstSeen, orderBanners, viewsToCount, VIEW_GAP_S, type FirstSeenLog } from "@shared/banner-rotation.ts";
+
+/** หน้าแรกบนจอกว้าง โหลดเมื่อใช้ */
+const WideHome = lazy(() => import("@/features/customer/wide/WideHome.tsx"));
 
 type ShopSummary = {
   id: string;
@@ -55,18 +60,19 @@ type MenuHit = {
   shop_open: boolean;
 };
 
-const FILTERS = [
+export const FILTERS = [
   ["all", "ทั้งหมด"],
   ["pickup", "รับที่ร้าน"],
   ["delivery", "ร้านส่ง"],
   ["dinein", "กินที่ร้าน"],
 ] as const;
-type SortBy = "auto" | "wait" | "near";
+export type Filter = (typeof FILTERS)[number][0];
+export type SortBy = "auto" | "wait" | "near";
 
 // หมวดในหน้าแรก (ไม่แสดง "อื่นๆ")
-const HOME_CUISINES = CUISINES.filter((c) => c !== "อื่นๆ");
+export const HOME_CUISINES = CUISINES.filter((c) => c !== "อื่นๆ");
 /** ไอคอนหมวดอาหาร (ตามแคนวาสหน้าแรก) */
-const CUISINE_ICONS: Record<string, string> = {
+export const CUISINE_ICONS: Record<string, string> = {
   ข้าวมันไก่: "M3 12h18a9 9 0 0 1-18 0zM7 12c0-3 2-5 5-5s5 2 5 5",
   ก๋วยเตี๋ยว: "M3 12h18a9 9 0 0 1-18 0zM14 3l-3 9M19 4l-5 8",
   ตามสั่ง: "M3 13h13a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4zM16 14h5M7 9c0-1.5 1-2 1-3.5M11 9c0-1.5 1-2 1-3.5",
@@ -87,7 +93,11 @@ export default function HomePage() {
   // การ์ดขึ้นทีละใบเฉพาะครั้งที่ต้องรอโหลด
   const [warm] = useState(() => shops !== null);
   const [error, setError] = useState<string | null>(null);
-  const [q, setQ] = useState("");
+  // จอกว้าง: ช่องค้นหาอยู่บนแถบบน (MainBar)
+  const wide = useWide();
+  const finder = useFinder();
+  const [typed, setQ] = useState("");
+  const q = wide ? finder : typed;
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
   const [cuisine, setCuisine] = useState<string | null>(null);
   const [loc, askLoc] = useMyLocation();
@@ -181,6 +191,12 @@ export default function HomePage() {
     [shops]
   );
 
+  function sortNear() {
+    if (sortBy === "near") return setSortBy("auto");
+    setSortBy("near");
+    if (!loc) askLoc().catch((e) => setLocError(e.message));
+  }
+
   /** การ์ดร้าน · ad = การ์ดโฆษณาด้านบน (ร้านเดียวกันยังอยู่ตำแหน่งจริงด้านล่างแบบไม่มีป้าย) */
   const card = (s: (typeof shown)[number], i: number, ad = false) => (
     <div key={ad ? `ad-${s.id}` : s.id} className={`shop-card-wrap${warm ? "" : " an-up"}`} style={warm ? undefined : stagger(i)}>
@@ -222,6 +238,44 @@ export default function HomePage() {
   );
 
   if (welcome && me && !me.user) return <WelcomePage onDone={() => setWelcome(false)} />;
+  if (wide)
+    return (
+      <Suspense fallback={<Loading />}>
+        <WideHome
+          openCount={shops && openCount}
+          demo={demo}
+          filter={filter}
+          onFilter={setFilter}
+          sorting={sorting}
+          sorts={[
+            [t("เปิดอยู่ตอนนี้"), openOnly, () => setOpenOnly(!openOnly)],
+            [t("รอน้อยสุด"), sortBy === "wait", () => setSortBy(sortBy === "wait" ? "auto" : "wait")],
+            [t("ใกล้สุด"), sortBy === "near", sortNear],
+            [t("ร้านโปรด"), favOnly, () => (me?.user ? setFavOnly(!favOnly) : navigate(`/login?next=${encodeURIComponent("/")}`))],
+          ]}
+          cuisine={cuisine}
+          onCuisine={setCuisine}
+          searching={!!q.trim()}
+          note={locError}
+          located={!!loc}
+          onLocate={() => askLoc().catch((e) => setLocError(e.message))}
+          banner={openBanners.length > 0 && <BannerStrip banners={openBanners} fresh={bannersFresh} />}
+          hits={q.trim() && <MenuResults q={q.trim()} />}
+          state={
+            error ? (
+              <ErrorBox message={error} />
+            ) : !shops ? (
+              <SkeletonList label={t("กำลังโหลดร้าน")} />
+            ) : (
+              !shown.length && (
+                <EmptyState icon={STORE_ICON} title={favOnly && !favs.ids.size ? t("ยังไม่มีร้านโปรด") : t("ยังไม่มีร้านที่ตรงกับที่ค้นหา")} />
+              )
+            )
+          }
+          cards={[...adShops.map((s, i) => card(s, i, true)), ...shown.map((s, i) => card(s, i + adShops.length))]}
+        />
+      </Suspense>
+    );
   return (
     <div className="phone home-page">
       <div className="phone-body">
@@ -317,11 +371,7 @@ export default function HomePage() {
               <button
                 className={`chip${sortBy === "near" ? " on" : ""}`}
                 aria-pressed={sortBy === "near"}
-                onClick={() => {
-                  if (sortBy === "near") return setSortBy("auto");
-                  setSortBy("near");
-                  if (!loc) askLoc().catch((e) => setLocError(e.message));
-                }}
+                onClick={sortNear}
               >
                 {t("ใกล้สุด")}
               </button>
@@ -350,10 +400,10 @@ export default function HomePage() {
           ))}
         </div>
         {!q && !cuisine && (
-          <div className={`home-top${openBanners.length ? "" : " solo"}`}>
+          <>
             {openBanners.length > 0 && <BannerStrip banners={openBanners} fresh={bannersFresh} />}
             <SpinEntry />
-          </div>
+          </>
         )}
         {me?.user && !q && !cuisine && <OrderAgain userId={me.user.id} />}
         {popular.length > 1 && !q && !cuisine && (
@@ -398,7 +448,7 @@ export default function HomePage() {
             sub={favOnly && !favs.ids.size ? t("กดรูปหัวใจที่ร้านเพื่อเก็บไว้") : undefined}
           />
         )}
-        <div className="stack shop-grid">
+        <div className="stack">
           {adShops.map((s, i) => card(s, i, true))}
           {shown.map((s, i) => card(s, i + adShops.length))}
         </div>
@@ -459,7 +509,7 @@ function MenuResults({ q }: { q: string }) {
 }
 
 /** ทางเข้าจับฉลาก (หน้าแรก) · การ์ดคว่ำ 3 ใบสีส้มเหมือนแอป iOS */
-function SpinEntry() {
+export function SpinEntry() {
   return (
     <Link href="/spin" className="spin-entry">
       <span className="spin-mini" aria-hidden="true">

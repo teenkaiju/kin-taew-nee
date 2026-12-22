@@ -13,16 +13,18 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: { role: [customer, shop] }
+      matrix: { role: [customer] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
       - run: |
           npm ci > npm.log 2>&1 && npm run build > b.log 2>&1 || { tail -30 b.log; exit 1; }
+          npm run typecheck || true
           scripts/ci-shop-backend.sh
+          npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-customer.sql > seed.log 2>&1 || tail -20 seed.log
           sudo apt-get install -y -q fonts-thai-tlwg > /dev/null 2>&1 || true
-          if [ ${{ matrix.role }} = customer ]; then npm run typecheck || true; npx prettier --write src > /dev/null; echo PATCH; git diff | base64 -w 3000 | sed 's/^/P64:/'; echo ENDPATCH; fi
+          if [ ${{ matrix.role }} = customer ]; then npx prettier --write src > /dev/null; echo PATCH; git diff | base64 -w 3000 | sed 's/^/P64:/'; echo ENDPATCH; fi
           ONLY=${{ matrix.role }} node lab/web.mjs
       - if: always()
         run: python3 -m pip install --break-system-packages -q pillow; python3 lab/montage.py out

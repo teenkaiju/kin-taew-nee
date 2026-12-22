@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { baht } from "@/lib/api.ts";
 import { describeChoices, type OptGroup } from "@shared/menu.ts";
 import type { MenuItem } from "@/features/customer/pages/ShopPage.tsx";
@@ -13,12 +13,15 @@ export function ItemSheet({
   disabled,
   onClose,
   onAdd,
+  fav,
 }: {
   item: MenuItem;
   shopName: string;
   disabled: boolean;
   onClose: () => void;
   onAdd: (choices: string[], note: string, qty: number) => void;
+  /** ปุ่มเมนูโปรดข้างชื่อ */
+  fav?: ReactNode;
 }) {
   const groups: OptGroup[] = item.options ?? [];
   // ค่าเริ่มต้น: กลุ่มบังคับเลือก 1 → เลือกตัวแรกไว้ให้
@@ -92,7 +95,10 @@ export function ItemSheet({
           </div>
           <div className="stack" style={{ padding: 16, gap: 16 }}>
             <div className="stack" style={{ gap: 2 }}>
-              <h1 style={{ margin: 0, fontSize: 22 }}>{item.name}</h1>
+              <div className="row between" style={{ gap: 8 }}>
+                <h1 style={{ margin: 0, fontSize: 22 }}>{item.name}</h1>
+                {fav}
+              </div>
               <span className="small muted">
                 {shopName} {t("· เริ่มต้น")} {baht(minPrice)}
               </span>
