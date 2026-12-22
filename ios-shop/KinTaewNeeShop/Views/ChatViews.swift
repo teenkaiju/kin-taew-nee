@@ -126,6 +126,26 @@ struct ChatsView: View {
     }
 }
 
+/// หัวห้องแชทบนมือถือ: ชื่อลูกค้ากลางบน โทรได้จากมุมขวา
+private struct PhoneRoomBar: ViewModifier {
+    let on: Bool
+    let title: String
+    let sub: String?
+    let tel: URL?
+    @Environment(\.openURL) private var openURL
+    func body(content: Content) -> some View {
+        if on {
+            content.phonePage(title, sub: sub).toolbar {
+                if let tel {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { openURL(tel) } label: { Image(systemName: "phone").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.ink) }.accessibilityLabel("โทรหา\(title)")
+                    }
+                }
+            }
+        } else { content }
+    }
+}
+
 /// เน็ตของเครื่อง (ข้อความที่พิมพ์ตอนเน็ตหลุดจะส่งเองเมื่อกลับมา)
 @MainActor
 final class NetWatch: ObservableObject {
@@ -241,6 +261,7 @@ struct ChatRoom: View {
         .onChange(of: text) { _, v in Self.drafts[orderId] = v.isEmpty ? nil : v }
         .navigationTitle(order.map { "#\($0.code) · \($0.customer)" } ?? data?.order.map { "#\($0.code)" } ?? "แชท")
         .navigationBarTitleDisplayMode(.inline)
+        .modifier(PhoneRoomBar(on: phone, title: order?.customer ?? data?.order.map { "#\($0.code)" } ?? "แชท", sub: phoneSub, tel: store.role == .delivery ? nil : telURL(order?.phone)))
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             if let d = data, d.open {
@@ -252,11 +273,37 @@ struct ChatRoom: View {
         }
     }
 
+    /// มือถือ: หัวเหลือชื่อกับเลขออเดอร์ รายการอยู่ในป้ายที่แตะดูได้ บอลลูนส้ม
+    private var phone: Bool { !screen.wide }
+    private var phoneSub: String? {
+        guard let o = order else { return data?.order.map { Labels.method($0.method) } }
+        return "#\(o.code) \(Labels.method(o.method))"
+    }
+    /// พนักงานส่ง: ข้อความด่วนเรียงลงมา แตะแล้วส่งเลย
+    private var stacked: [String]? { quick ?? (phone && store.role == .delivery ? WideJobs.quick : nil) }
+
+    @ViewBuilder
+    private var orderChip: some View {
+        if phone, quick == nil, let o = order {
+            Button { if !o.isClosed { sheet = .detail(o.id) } } label: {
+                HStack(spacing: 5) {
+                    Text("#\(o.code) " + o.items.map { "\($0.name) \($0.qty)" }.joined(separator: ", ")).lineLimit(1)
+                    if !o.isClosed { Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)) }
+                }
+                .font(.b(13, .semibold)).foregroundStyle(Theme.muted)
+                .padding(.horizontal, 14).frame(minHeight: 32).background(Theme.segs, in: Capsule())
+            }
+            .buttonStyle(RowButtonStyle())
+            .accessibilityHint("แตะเพื่อดูออเดอร์และทำขั้นต่อไป")
+        }
+    }
+
     private var room: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 // VStack ธรรมดา (ข้อความไม่เกิน 200): ความสูงแน่นอน เปิดห้องแล้วอยู่ที่ข้อความล่าสุดพอดี
                 VStack(spacing: 10) {
+                    orderChip
                     if data == nil {
                         LoadingOrError(error: error) { await loadSoon() }
                     } else if messages.isEmpty, pending.isEmpty, (data?.events ?? []).isEmpty {
@@ -319,7 +366,7 @@ struct ChatRoom: View {
 
     private var header: some View {
         VStack(spacing: 0) {
-            if quick == nil, let o = data?.order {
+            if quick == nil, !phone, let o = data?.order {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(Labels.method(o.method)) · \(baht(o.newTotal ?? o.total))" + ((o.pickupCode ?? "").isEmpty ? "" : " · รหัส \(o.pickupCode!)")).font(.kSubheadline.weight(.semibold))
@@ -345,7 +392,7 @@ struct ChatRoom: View {
                 Text("ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์").font(.kCaption).foregroundStyle(Theme.warn)
                     .frame(maxWidth: .infinity).padding(.vertical, 6).background(Theme.warnBg)
             }
-            if quick == nil { Divider() }
+            if quick == nil, !phone { Divider() }
         }
         .background(Theme.surface)
     }
@@ -410,7 +457,16 @@ struct ChatRoom: View {
         }
     }
 
+    @ViewBuilder
     private func textBubble(_ body: String, mine: Bool) -> some View {
+        if phone {
+            // หางบอลลูน = มุมล่างฝั่งคนพูด
+            let shape = UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: mine ? 20 : 6, bottomTrailingRadius: mine ? 6 : 20, topTrailingRadius: 20, style: .continuous)
+            Text(body).font(.b(16)).padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(mine ? .white : Theme.ink).background(mine ? Theme.brand : Theme.surface, in: shape)
+        } else { wideBubble(body, mine: mine) }
+    }
+
+    private func wideBubble(_ body: String, mine: Bool) -> some View {
         Text(body)
             .font(.kBody)
             .padding(.horizontal, 14).padding(.vertical, 10)
@@ -483,7 +539,7 @@ struct ChatRoom: View {
             VStack(spacing: 8) {
                 if let error { Text(error).font(.kFootnote).foregroundStyle(Theme.bad).padding(.horizontal, 16) }
                 if d.open {
-                    if let quick {
+                    if let quick = stacked {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("แตะเพื่อส่งเลย").font(.b(13, .semibold)).foregroundStyle(Theme.muted)
                             ForEach(quick, id: \.self) { q in Button(q) { enqueue(q, nil) }.buttonStyle(OutlineButtonStyle(height: 46)) }

@@ -1,31 +1,21 @@
 import SwiftUI
 
-/// หน้าออเดอร์ (แท็บแรก): สรุปตัวเลข · แท็บ ใหม่ กำลังทำ พร้อม/ส่ง เสร็จ · โหมดยุ่ง · คิวหน้าร้าน · ของหมดกดเร็ว
-/// จอกว้าง (iPad): บอร์ดสามช่องใน WideBoard.swift
+/// หน้าออเดอร์ (แท็บแรก) · มือถือ: สี่ช่องใน PhoneOrders.swift · จอกว้าง (iPad): บอร์ดสามช่องใน WideBoard.swift
 struct OrdersView: View {
     @EnvironmentObject private var store: ShopStore
-    @EnvironmentObject private var router: Router
-    @Environment(\.scenePhase) private var phase
     @Environment(\.screen) private var screen
-    @AppStorage(Chime.key) private var sound = true
     @AppStorage("ktn.shop.awake") private var awake = true
-    @State private var tab: Tab = .new
-    @State private var method = "all"
-    @State private var showBusy = false
     @State private var sheet: OrderSheet?
     @State private var visible = false
-
-    enum Tab: Hashable { case new, cooking, ready, done }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { ctx in
             let now = Int(ctx.date.timeIntervalSince1970)
-            if screen.wide { WideOrders(sheet: $sheet, now: now) } else { page(now) }
+            if screen.wide { WideOrders(sheet: $sheet, now: now) } else { PhoneOrders(now: now) }
         }
         .background(Theme.bgSoft)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if !screen.wide { toolbar } }
-        .toolbar(screen.wide ? .hidden : .automatic, for: .navigationBar)
+        .toolbar(.hidden, for: .navigationBar)
         .orderSheets($sheet)
         .onAppear {
             visible = true
@@ -42,156 +32,6 @@ struct OrdersView: View {
     }
 
     private func keepAwake() { UIApplication.shared.isIdleTimerDisabled = visible && awake }
-
-    @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            HStack(spacing: 8) {
-                RemoteImage(path: store.shop?.imageUrl, icon: "storefront").frame(width: 32, height: 32).clipShape(RoundedRectangle(cornerRadius: 8))
-                Text(store.shop?.name ?? "").font(.kHeadline).lineLimit(1).frame(maxWidth: 170, alignment: .leading)
-            }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            if store.isOwner, let shop = store.shop {
-                OpenButton(open: shop.isOpen) { Task { await store.toggleOpen() } }
-            }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                Toggle("เสียงเตือนออเดอร์ใหม่", isOn: $sound)
-                Toggle("เปิดหน้าจอค้างไว้", isOn: $awake)
-                Button("ลองเสียงเตือน", systemImage: "speaker.wave.2") { Chime.shared.play(times: 1, force: true) }
-                if store.shop?.isOpen == true { Button("ร้านยุ่ง", systemImage: "flame") { withAnimation(Motion.move) { showBusy = true } } }
-            } label: { Image(systemName: sound ? "bell.badge" : "bell.slash") }
-                .accessibilityLabel("เสียงเตือนและตัวเลือกหน้าออเดอร์")
-        }
-    }
-
-    // MARK: - เนื้อหา
-
-    @ViewBuilder
-    private func page(_ now: Int) -> some View {
-        let all = store.orders ?? []
-        let list = all.filter { method == "all" || $0.method == method }.sorted { $0.clockStart < $1.clockStart }
-        let new = list.filter { $0.status == "slip_review" }
-        let cooking = list.filter { $0.status == "preparing" }
-        let ready = list.filter(\.isLater)
-        let done = all.filter(\.isClosed).sorted { ($0.updatedAt ?? 0) > ($1.updatedAt ?? 0) }
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
-                notices(all, now)
-                stats(all, now)
-                ChipRow {
-                    ForEach([("all", "ทั้งหมด"), ("pickup", "รับที่ร้าน"), ("delivery", "ร้านส่ง"), ("dinein", "กินที่ร้าน")], id: \.0) { m in
-                        Chip(title: m.1, on: method == m.0) { method = m.0 }
-                    }
-                }
-                Segments(options: [
-                    (Tab.new, "ใหม่ \(new.count)"), (.cooking, "กำลังทำ \(cooking.count)"), (.ready, "พร้อม/ส่ง \(ready.count)"), (.done, "เสร็จ"),
-                ], value: $tab)
-                if store.orders == nil {
-                    LoadingOrError(error: store.error) { await store.loadOrders() }
-                } else {
-                    switch tab {
-                    case .new: cards(new, now, empty: "ออเดอร์ใหม่จะขึ้นที่นี่พร้อมเสียงเตือน")
-                    case .cooking: cards(cooking, now, empty: "กด \"รับออเดอร์ · เริ่มทำ\" แล้วออเดอร์จะย้ายมาที่นี่")
-                    case .ready: cards(ready, now, empty: "ยังไม่มีออเดอร์ที่ทำเสร็จ")
-                    case .done: DoneList(orders: done) { sheet = $0 }
-                    }
-                }
-                WalkinCard { sheet = .walkin }
-                if store.isOwner { SoldOutCard() }
-                refundCard
-            }
-            .padding(16)
-            .frame(maxWidth: 720)
-            .frame(maxWidth: .infinity)
-        }
-        .refreshable {
-            await store.load()
-            await store.loadOrders()
-            await store.loadCouriers()
-        }
-    }
-
-    @ViewBuilder
-    private var refundCard: some View {
-        if store.isOwner, store.refundsPending > 0 || (store.stats?.refundsPending ?? 0) > 0 {
-            Section2(title: "ต้องโอนเงินคืน", note: "โอนคืนภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน แล้วแนบสลิปโอนคืน") {
-                Button("ไปหน้าคืนเงิน · \(max(store.refundsPending, store.stats?.refundsPending ?? 0)) รายการ") { router.open(url: "/shop/refunds") }
-                    .buttonStyle(PrimaryButtonStyle())
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func notices(_ all: [ShopOrder], _ now: Int) -> some View {
-        if let shop = store.shop {
-            if let h = shop.hold {
-                NoteBox(text: (h.kind == "suspended" ? "ร้านถูกระงับชั่วคราว" : "ร้านถูกซ่อนจากลูกค้า") + (h.until.map { " ถึง \(BKK.dayTime($0))" } ?? "") + (h.reason.map { " · \($0)" } ?? ""), tone: .bad)
-            }
-            if !shop.isOpen {
-                VStack(alignment: .leading, spacing: 10) {
-                    Label("ร้านปิดรับออเดอร์อยู่ ลูกค้าเห็นร้านแต่สั่งไม่ได้ ออเดอร์ที่รับไว้แล้วยังทำต่อได้ตามปกติ", systemImage: "lock").font(.kSubheadline)
-                    if store.isOwner { Button("เปิดรับออเดอร์") { Task { await store.toggleOpen() } }.buttonStyle(PrimaryButtonStyle(height: 44)) }
-                }
-                .card()
-            } else if let slot = shop.hours?.auto == true ? shop.hours?.currentSlot(now) : nil {
-                Text("รับออเดอร์ใหม่ได้จนถึง \(hhmm(slot[1] % 1440)) แล้วปิดอัตโนมัติ").hint()
-            }
-            BusyBar(shop: shop, now: now, open: $showBusy)
-        }
-        if store.orders != nil { ErrorBanner(message: store.error) }
-        let stale = all.filter { $0.status == "slip_review" && now - $0.clockStart >= ShopOrder.staleSlip }
-        if let oldest = stale.map(\.clockStart).min() {
-            Button {
-                method = "all"
-                tab = .new
-            } label: {
-                HStack {
-                    Image(systemName: "doc.text.magnifyingglass")
-                    Text("สลิปค้างตรวจ \(stale.count) ออเดอร์ · นานสุด \((now - oldest) / 60) นาที ลูกค้ากำลังรอ").font(.kSubheadline.weight(.semibold)).multilineTextAlignment(.leading)
-                    Spacer()
-                    Text("ตรวจเลย").font(.kSubheadline.weight(.bold))
-                }
-                .foregroundStyle(.white)
-                .padding(14)
-                .background(Theme.brand, in: RoundedRectangle(cornerRadius: 14))
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private func stats(_ all: [ShopOrder], _ now: Int) -> some View {
-        let new = all.filter { $0.status == "slip_review" }
-        let cook = all.filter { $0.status == "preparing" }
-        let walk = store.walkins.filter { $0.status == "waiting" }.count
-        let oldest = (new + cook).min { $0.clockStart < $1.clockStart }
-        let prep = store.shop?.prepMinutes ?? 15
-        return HStack(spacing: 8) {
-            if store.isOwner {
-                StatBox(label: "ยอดวันนี้", value: baht(store.stats?.salesToday ?? 0), sub: "\(store.stats?.today ?? 0) ออเดอร์")
-            } else {
-                StatBox(label: "ออเดอร์วันนี้", value: "\(store.stats?.today ?? 0)", sub: "นับทุกวิธีรับ")
-            }
-            StatBox(label: "กำลังรอ", value: "\(new.count + cook.count + walk)", sub: "ใหม่ \(new.count) · ครัว \(cook.count)" + (walk > 0 ? " · ร้าน \(walk)" : ""))
-            StatBox(
-                label: "รอนานสุด",
-                value: oldest.map { "\($0.minutes(now)) นาที" } ?? "–",
-                sub: oldest.map { "#\($0.code)" } ?? "ไม่มีออเดอร์ในครัว",
-                hot: oldest?.isLate(now, prep: prep) ?? false
-            )
-        }
-    }
-
-    @ViewBuilder
-    private func cards(_ list: [ShopOrder], _ now: Int, empty: String) -> some View {
-        if list.isEmpty { EmptyNote(text: empty) }
-        ForEach(list) { o in
-            OrderCard(order: o, now: now, prep: store.shop?.prepMinutes ?? 15, couriers: store.couriers, fresh: store.fresh.contains(o.id)) { sheet = $0 }
-                .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .trailing).combined(with: .opacity)))
-        }
-    }
 }
 
 /// ออเดอร์ที่ปิดแล้ว 6 ชม. ล่าสุด
@@ -256,85 +96,6 @@ extension View {
             case .detail(let id): OrderDetailSheet(id: id)
             case .done: DoneSheet()
             }
-        }
-    }
-}
-
-/// ปุ่มเปิด/ปิดรับออเดอร์บนหัว
-struct OpenButton: View {
-    let open: Bool
-    let action: () -> Void
-    @State private var confirm = false
-    var body: some View {
-        Button {
-            if open { confirm = true } else { action() }
-        } label: {
-            HStack(spacing: 6) {
-                Circle().fill(open ? Color(hex: 0x22C55E) : Theme.muted).frame(width: 8, height: 8)
-                Text(open ? "เปิดรับ" : "ปิดอยู่").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-            }
-            .padding(.horizontal, 10).frame(height: 32)
-            .background(Theme.fill, in: Capsule())
-        }
-        .accessibilityLabel(open ? "ร้านเปิดรับออเดอร์อยู่ แตะเพื่อปิด" : "ร้านปิดอยู่ แตะเพื่อเปิดรับออเดอร์")
-        .confirm("ปิดรับออเดอร์ชั่วคราว?", isPresented: $confirm) {
-            Button("ปิดรับออเดอร์", role: .destructive, action: action)
-            Button("ยกเลิก", role: .cancel) {}
-        } message: { Text("ลูกค้าเห็นร้านแต่สั่งไม่ได้ ออเดอร์ที่รับไว้แล้วยังทำต่อได้") }
-    }
-}
-
-/// โหมดยุ่ง: บวกเวลารอ 1 ชม. หรือพักร้านส่งชั่วคราว แล้วกลับปกติเอง
-struct BusyBar: View {
-    let shop: MyShop
-    let now: Int
-    @Binding var open: Bool
-    @EnvironmentObject private var store: ShopStore
-
-    var body: some View {
-        if shop.busy(now) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(["โหมดยุ่ง", extra, paused].compactMap { $0 }.joined(separator: " · ")).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.warn)
-                Button("กลับเป็นปกติ") { send(["action": "clear"]) }.buttonStyle(SecondaryButtonStyle())
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: 14))
-        } else if open, shop.isOpen {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("ร้านยุ่ง").font(.kHeadline)
-                    Spacer()
-                    Button("ปิด") { withAnimation(Motion.move) { open = false } }.font(.kSubheadline)
-                }
-                Text("บวกเวลารอให้ลูกค้าเห็น 1 ชม. หรือพักร้านส่งชั่วคราว แล้วกลับปกติเอง").hint()
-                HStack(spacing: 8) {
-                    ForEach([10, 20], id: \.self) { m in
-                        Button("+\(m) นาที") { send(["action": "extra", "minutes": m]) }.buttonStyle(SecondaryButtonStyle())
-                    }
-                }
-                if shop.acceptDelivery {
-                    HStack(spacing: 8) {
-                        ForEach([15, 30], id: \.self) { m in
-                            Button("พักส่ง \(m) นาที") { send(["action": "pause_delivery", "minutes": m]) }.buttonStyle(SecondaryButtonStyle())
-                        }
-                    }
-                }
-            }
-            .card()
-        }
-    }
-
-    private var extra: String? {
-        let m = shop.extraMinutes(now)
-        return m > 0 ? "ลูกค้าเห็นเวลารอ +\(m) นาที ถึง \(BKK.time(shop.busyUntil ?? now))" : nil
-    }
-    private var paused: String? { shop.deliveryPaused(now) ? "พักร้านส่งถึง \(BKK.time(shop.deliveryPauseUntil ?? now))" : nil }
-
-    private func send(_ json: [String: Any?]) {
-        Task {
-            await store.busy(json)
-            open = false
         }
     }
 }

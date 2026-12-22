@@ -223,7 +223,7 @@ struct TopBar: View {
         Menu {
             Toggle(store.role == .delivery ? "เสียงเตือนงานใหม่" : "เสียงเตือนออเดอร์ใหม่", isOn: $sound)
             if store.role != .delivery { Toggle("เปิดหน้าจอค้างไว้", isOn: $awake) }
-            Button("ลองเสียงเตือน", systemImage: "speaker.wave.2") { Chime.shared.play(times: 1, force: true) }
+            Button("ลองเสียงเตือน", systemImage: "speaker.wave.2") { Chime.shared.play(.newOrder, force: true) }
         } label: {
             Image(systemName: sound ? "speaker.wave.2" : "speaker.slash").font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(sound ? Theme.ink : Theme.bad)

@@ -153,7 +153,7 @@ final class TabletTests: XCTestCase {
         app.launchArguments = ["-ktn.apiBase", "http://localhost:8787/api", "-ktn.open", "orders", "-ktn.demoEmail", "shop1", "-ktn.demoPassword", "1234", "-ktn.window", "507"]
         app.launch()
         sleep(6)
-        XCTAssertTrue(app.tabBars.buttons["เพิ่มเติม"].exists, "หน้าต่างแคบต้องได้แถบล่างแบบมือถือ")
+        XCTAssertTrue(app.buttons["tab-เพิ่มเติม"].exists, "หน้าต่างแคบต้องได้แถบล่างแบบมือถือ")
         shot("70-narrow")
     }
 

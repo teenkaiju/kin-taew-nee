@@ -38,61 +38,14 @@ struct MoreRow: View {
     }
 }
 
-struct MoreView: View {
-    @EnvironmentObject private var session: Session
-    @EnvironmentObject private var store: ShopStore
-
-    var body: some View {
-        Page(title: "เพิ่มเติม", refresh: { await session.refreshUnread(); await store.loadBadges() }) {
-            if store.isOwner { ownerRows } else { staffRows }
-            SoundCard()
-            AccountCard()
-        }
-        .task { await session.refreshUnread() }
-    }
-
-    @ViewBuilder
-    private var ownerRows: some View {
-        group("ลูกค้า")
-        MoreRow(route: .notifications, icon: "bell", title: "แจ้งเตือน", sub: "ออเดอร์ใหม่ รีวิว Token ซัพพอร์ต ย้อนหลัง 7 วัน", badge: session.unread)
-        MoreRow(route: .refunds, icon: "arrow.uturn.backward.circle", title: "คืนเงินลูกค้า", sub: "ออเดอร์ที่ต้องโอนคืนลูกค้า", badge: store.refundsPending)
-        MoreRow(route: .problems, icon: "exclamationmark.bubble", title: "ลูกค้าแจ้งปัญหา", sub: "ตอบในแชทภายใน 24 ชม. ไม่อย่างนั้นทีมงานรับเรื่อง")
-        MoreRow(route: .reviews, icon: "star", title: "รีวิว", sub: "ดาวและความเห็นลูกค้า ตอบกลับได้")
-        group("เมนูและการขาย")
-        MoreRow(route: .promos, icon: "gift", title: "ส่งเสริมการขาย", sub: "ชุดคอมโบ ลดราคาเมนู ซื้อครบลด ซื้อ 1 แถม 1")
-        MoreRow(route: .codes, icon: "ticket", title: "โค้ดส่วนลด", sub: "สร้างโค้ดให้ลูกค้ากรอกตอนสั่ง ดูจำนวนที่ใช้")
-        group("ยอดขายและโฆษณา")
-        MoreRow(route: .report, icon: "chart.bar", title: "รายงานยอดขาย", sub: "ยอดรายวัน เมนูขายดี")
-        MoreRow(route: .payback, icon: "banknote", title: "ยอดโอนคืนจากแอป", sub: "ส่วนลดโค้ดของแอปที่เราโอนคืนทุกวัน 11:00")
-        MoreRow(route: .tokens, icon: "megaphone", title: "Token และโฆษณา", sub: "ยอด Token แบนเนอร์ ดันอันดับ")
-        group("ร้านของฉัน")
-        MoreRow(route: .staff, icon: "person.2", title: "พนักงานและรหัสเชิญ", sub: "ชวนพนักงานด้วยรหัสเชิญ กำหนดสิทธิ์")
-        MoreRow(route: .settings, icon: "slider.horizontal.3", title: "ตั้งค่าร้าน", sub: "เวลาเปิด-ปิด · ค่าส่ง · แผนที่ · รูป")
-        MoreRow(route: .holidays, icon: "calendar", title: "วันหยุดร้าน", sub: "หยุดวันนี้ · ตั้งวันหยุดล่วงหน้า ลูกค้าเห็นก่อน 7 วัน")
-        MoreRow(route: .tables, icon: "qrcode", title: "พิมพ์ QR โต๊ะ", sub: "ให้ลูกค้าสแกนสั่งจากโต๊ะ")
-        group("ช่วยเหลือ")
-        MoreRow(route: .support, icon: "questionmark.circle", title: "ติดต่อทีมงาน", sub: "ตอบในเวลาทำการ 9:00–21:00", badge: store.supportUnread)
-    }
-
-    @ViewBuilder
-    private var staffRows: some View {
-        LeaveCard()
-        MoreRow(route: .notifications, icon: "bell", title: "แจ้งเตือน", sub: "งานที่ได้รับมอบหมายและเรื่องของร้าน ย้อนหลัง 7 วัน", badge: session.unread)
-    }
-
-    private func group(_ s: String) -> some View {
-        Text(s).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.muted).padding(.top, 6).accessibilityAddTraits(.isHeader)
-    }
-}
-
 /// เสียงเตือนและหน้าจอของเครื่องนี้
 struct SoundCard: View {
     @AppStorage(Chime.key) private var sound = true
     @AppStorage("ktn.shop.awake") private var awake = true
     var body: some View {
         Section2(title: "เสียงและหน้าจอ") {
-            SwitchRow(title: "เสียงเตือน", sub: "ออเดอร์ใหม่ดัง 3 ครั้ง ข้อความใหม่ดัง 1 ครั้ง (ต้องเปิดแอปอยู่)", on: $sound)
-            Button("ลองฟังเสียง") { Chime.shared.play(times: 1, force: true) }.buttonStyle(SecondaryButtonStyle(full: false, height: 38))
+            SwitchRow(title: "เสียงเตือน", sub: "ออเดอร์ใหม่ ออเดอร์รอเกิน 5 นาที แชทใหม่ และเสียงสั้นตอนกดปุ่ม (ต้องเปิดแอปอยู่)", on: $sound)
+            Button("ลองฟังเสียง") { Chime.shared.play(.newOrder, force: true) }.buttonStyle(SecondaryButtonStyle(full: false, height: 38))
             Divider()
             SwitchRow(title: "ไม่ให้หน้าจอดับ", sub: "ใช้ตอนวางเครื่องไว้หน้าร้าน", on: $awake)
         }
@@ -545,14 +498,12 @@ struct ReportPage: View {
 
 struct DeliveriesView: View {
     @StateObject private var list = Loader<DeliveriesResponse>("/shop/deliveries")
-    @Environment(\.openURL) private var openURL
     @EnvironmentObject private var store: ShopStore
     @Environment(\.screen) private var screen
-    @State private var mapFor: String?
     @State private var busy: String?
 
     var body: some View {
-        Group { if screen.wide { WideJobs(list: list, busy: busy, step: step) } else { phone } }
+        Group { if screen.wide { WideJobs(list: list, busy: busy, step: step) } else { PhoneJobs(list: list) } }
             .task {
                 while !Task.isCancelled {
                     await list.load()
@@ -563,73 +514,18 @@ struct DeliveriesView: View {
             .onChange(of: list.data?.jobs.filter(\.active).map(\.id)) { old, new in
                 store.activeJobs = new?.count ?? 0
                 guard let old, let new, !Set(new).subtracting(old).isEmpty else { return }
-                Chime.shared.play(times: 3)
+                Chime.shared.play(.newOrder)
                 Toast.show("มีงานส่งใหม่")
             }
-    }
-
-    private var phone: some View {
-        Page(title: "งานส่งของฉัน", refresh: { await list.load() }) {
-            if let jobs = list.data?.jobs {
-                ErrorBanner(message: list.error)
-                let active = jobs.filter(\.active)
-                let done = jobs.filter { !$0.active }
-                if active.isEmpty { EmptyNote(text: "ยังไม่มีงานส่ง ร้านมอบงานให้เมื่อไหร่จะขึ้นที่นี่") }
-                ForEach(active) { j in card(j) }
-                if !done.isEmpty {
-                    Section2(title: "ส่งแล้ว (6 ชม. ล่าสุด)") {
-                        ForEach(done) { j in
-                            HStack {
-                                Text("#\(j.code) · \(j.customerName ?? "ลูกค้า")").font(.kSubheadline)
-                                Spacer()
-                                Pill.order(j.status)
-                            }
-                        }
-                    }
-                }
-                Text("เห็นเฉพาะออเดอร์ที่ร้านมอบให้คุณ").hint()
-            } else {
-                LoadingOrError(error: list.error) { await list.load() }
-            }
-        }
-    }
-
-    private func card(_ j: DeliveryJob) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("#\(j.code)").font(.kHeadline)
-                Spacer()
-                Pill(text: j.status == "delivering" ? "กำลังส่ง" : "รอออกไปส่ง", tone: j.status == "delivering" ? .brand : .ok)
-            }
-            Text(j.items.map { $0.name + (($0.optionsText ?? "").isEmpty ? "" : " \($0.optionsText!)") + " x\($0.qty)" }.joined(separator: ", ")).font(.kBody)
-            if j.distanceM != nil || !(j.deliveryNote ?? "").isEmpty {
-                Label([j.distanceM.map { String(format: "%.1f กม.", $0 / 1000) }, j.deliveryNote].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "), systemImage: "mappin.and.ellipse")
-                    .font(.kSubheadline).padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 10))
-            }
-            Text("\(j.customerName ?? "ลูกค้า") · \(j.paid ? "จ่ายแล้ว" : "ยังไม่จ่าย") \(baht(j.total))").hint()
-            if mapFor == j.id, let lat = j.deliveryLat, let lng = j.deliveryLng { SpotMap(point: Coord(lat: lat, lng: lng)) }
-            HStack(spacing: 8) {
-                Button(j.status == "preparing" ? "ออกไปส่ง" : "ส่งถึงแล้ว") { step(j, j.status == "preparing" ? "out" : "done") }
-                    .buttonStyle(PrimaryButtonStyle(height: 48, cap: .infinity)).disabled(busy == j.id)
-                NavigationLink(value: Route.chat(j.id)) { square("bubble.left") }.accessibilityLabel("แชทกับลูกค้า")
-                if let lat = j.deliveryLat, let lng = j.deliveryLng {
-                    Button { withAnimation(Motion.move) { mapFor = mapFor == j.id ? nil : j.id } } label: { square("map") }.accessibilityLabel(mapFor == j.id ? "ซ่อนแผนที่" : "ดูแผนที่")
-                    Button { openURL(URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(lat),\(lng)")!) } label: { square("location.north.line") }.accessibilityLabel("นำทางด้วย Google Maps")
-                }
-            }
-        }
-        .card()
-    }
-
-    private func square(_ icon: String) -> some View {
-        Image(systemName: icon).font(.system(size: 18)).foregroundStyle(Theme.ink).frame(width: 48, height: 48)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line))
     }
 
     private func step(_ j: DeliveryJob, _ s: String) {
         busy = j.id
         Task {
-            if await list.run({ try await APIClient.shared.run("POST", "/shop/deliveries/\(j.id)/\(s)") }) { Haptic.success() }
+            if await list.run({ try await APIClient.shared.run("POST", "/shop/deliveries/\(j.id)/\(s)") }) {
+                Haptic.success()
+                Chime.shared.play(.done)
+            }
             busy = nil
         }
     }

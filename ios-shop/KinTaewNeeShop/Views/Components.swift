@@ -68,6 +68,7 @@ final class Loader<T: Decodable>: ObservableObject {
             return true
         } catch {
             Haptic.error()
+            Chime.shared.play(.error)
             if let m = userMessage(error) { self.error = m }
             return false
         }

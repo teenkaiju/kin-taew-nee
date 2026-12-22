@@ -36,14 +36,14 @@ final class FlowTests: XCTestCase {
         print("FLOW screen \(name): " + ((try? app.snapshot()).map(texts) ?? ["อ่านจอไม่ได้"]).joined(separator: " | "))
     }
 
+    /// สลิปอ่านยอดไม่ได้ ต้องเปิดดูก่อนรับ → รับแล้วไปอยู่ช่องกำลังทำ → เรียกลูกค้า
     func test1ConfirmPaymentAndFinish() {
         open("orders")
-        tap("เงินเข้าแล้ว · เริ่มทำ")
+        tap("ตรวจสลิป")
+        tap("เงินเข้าครบแล้ว เริ่มทำ")
         sleep(3)
         dump("หลังยืนยันเงิน")
-        open("orders") // กลับไปบนสุดของหน้า แท็บสถานะอยู่ด้านบน
-        tap("กำลังทำ ")
-        tap("ทำเสร็จ · เรียกลูกค้า")
+        tap("เรียกลูกค้า")
         sleep(4)
     }
 
@@ -60,18 +60,22 @@ final class FlowTests: XCTestCase {
         sleep(4)
     }
 
-    func test4SoldOut() {
-        open("menu")
-        tap("มีขาย แตะเมื่อหมด")
-        sleep(4)
-    }
-
     func test3Walkin() {
         open("orders")
-        tap("+ ออกคิว")
+        tap("ขายหน้าร้าน")
         tap("เพิ่ม ข้าวมันไก่ต้ม")
-        tap("ออกเลขคิว")
+        let issue = app.buttons["ออกคิว"]
+        XCTAssertTrue(issue.waitForExistence(timeout: 5), "หาปุ่มออกคิวไม่เจอ")
+        issue.tap()
         sleep(3)
         dump("หลังออกคิว")
+    }
+
+    func test4SoldOut() {
+        open("menu")
+        let sell = app.switches.matching(NSPredicate(format: "label BEGINSWITH %@ AND value == '1'", "ขาย ")).firstMatch
+        XCTAssertTrue(sell.waitForExistence(timeout: 12), "หาสวิตช์เปิดขายไม่เจอ")
+        sell.tap()
+        sleep(4)
     }
 }
