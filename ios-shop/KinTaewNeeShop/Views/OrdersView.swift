@@ -1,10 +1,12 @@
 import SwiftUI
 
 /// หน้าออเดอร์ (แท็บแรก): สรุปตัวเลข · แท็บ ใหม่ กำลังทำ พร้อม/ส่ง เสร็จ · โหมดยุ่ง · คิวหน้าร้าน · ของหมดกดเร็ว
+/// จอกว้าง (iPad): ทุกขั้นขึ้นพร้อมกันเป็นบอร์ด 2–4 คอลัมน์ ไม่ต้องสลับแท็บ
 struct OrdersView: View {
     @EnvironmentObject private var store: ShopStore
     @EnvironmentObject private var router: Router
     @Environment(\.scenePhase) private var phase
+    @Environment(\.screen) private var screen
     @AppStorage(Chime.key) private var sound = true
     @AppStorage("ktn.shop.awake") private var awake = true
     @State private var tab: Tab = .new
@@ -22,15 +24,7 @@ struct OrdersView: View {
         .background(Theme.bgSoft)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .sheet(item: $sheet) { s in
-            switch s {
-            case .slip(let o): SlipSheet(order: o)
-            case .notPaid(let o): NotPaidSheet(order: o)
-            case .refund(let o): RefundSheet(order: o)
-            case .reportUnpaid(let o): ReportUnpaidSheet(order: o)
-            case .walkin: WalkinSheet()
-            }
-        }
+        .orderSheets($sheet)
         .onAppear {
             visible = true
             store.watch = .orders
@@ -51,8 +45,8 @@ struct OrdersView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             HStack(spacing: 8) {
-                RemoteImage(path: store.shop?.imageUrl, icon: "storefront").frame(width: 32, height: 32).clipShape(RoundedRectangle(cornerRadius: 8))
-                Text(store.shop?.name ?? "").font(.kHeadline).lineLimit(1).frame(maxWidth: 170, alignment: .leading)
+                if !screen.wide { RemoteImage(path: store.shop?.imageUrl, icon: "storefront").frame(width: 32, height: 32).clipShape(RoundedRectangle(cornerRadius: 8)) }
+                Text(store.shop?.name ?? "").font(.kHeadline).lineLimit(1).frame(maxWidth: screen.wide ? 360 : 170, alignment: .leading)
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
@@ -90,36 +84,126 @@ struct OrdersView: View {
                         Chip(title: m.1, on: method == m.0) { method = m.0 }
                     }
                 }
-                Segments(options: [
-                    (Tab.new, "ใหม่ \(new.count)"), (.cooking, "กำลังทำ \(cooking.count)"), (.ready, "พร้อม/ส่ง \(ready.count)"), (.done, "เสร็จ"),
-                ], value: $tab)
-                if store.orders == nil {
-                    LoadingOrError(error: store.error) { await store.loadOrders() }
+                if screen.wide {
+                    if store.orders == nil {
+                        LoadingOrError(error: store.error) { await store.loadOrders() }
+                    } else {
+                        board(new, cooking, ready, done, now)
+                    }
                 } else {
-                    switch tab {
-                    case .new: cards(new, now, empty: "ออเดอร์ใหม่จะขึ้นที่นี่พร้อมเสียงเตือน")
-                    case .cooking: cards(cooking, now, empty: "กด \"รับออเดอร์ · เริ่มทำ\" แล้วออเดอร์จะย้ายมาที่นี่")
-                    case .ready: cards(ready, now, empty: "ยังไม่มีออเดอร์ที่ทำเสร็จ")
-                    case .done: doneList(done)
+                    Segments(options: [
+                        (Tab.new, "ใหม่ \(new.count)"), (.cooking, "กำลังทำ \(cooking.count)"), (.ready, "พร้อม/ส่ง \(ready.count)"), (.done, "เสร็จ"),
+                    ], value: $tab)
+                    if store.orders == nil {
+                        LoadingOrError(error: store.error) { await store.loadOrders() }
+                    } else {
+                        switch tab {
+                        case .new: cards(new, now, empty: "ออเดอร์ใหม่จะขึ้นที่นี่พร้อมเสียงเตือน")
+                        case .cooking: cards(cooking, now, empty: "กด \"รับออเดอร์ · เริ่มทำ\" แล้วออเดอร์จะย้ายมาที่นี่")
+                        case .ready: cards(ready, now, empty: "ยังไม่มีออเดอร์ที่ทำเสร็จ")
+                        case .done: doneList(done)
+                        }
                     }
-                }
-                WalkinCard { sheet = .walkin }
-                if store.isOwner { SoldOutCard() }
-                if store.isOwner, store.refundsPending > 0 || (store.stats?.refundsPending ?? 0) > 0 {
-                    Section2(title: "ต้องโอนเงินคืน", note: "โอนคืนภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน แล้วแนบสลิปโอนคืน") {
-                        Button("ไปหน้าคืนเงิน · \(max(store.refundsPending, store.stats?.refundsPending ?? 0)) รายการ") { router.open(url: "/shop/refunds") }
-                            .buttonStyle(PrimaryButtonStyle())
-                    }
+                    WalkinCard { sheet = .walkin }
+                    if store.isOwner { SoldOutCard() }
+                    refundCard
                 }
             }
             .padding(16)
-            .frame(maxWidth: 720)
+            .frame(maxWidth: screen.wide ? .infinity : 720)
             .frame(maxWidth: .infinity)
         }
         .refreshable {
             await store.load()
             await store.loadOrders()
             await store.loadCouriers()
+        }
+    }
+
+    @ViewBuilder
+    private var refundCard: some View {
+        if store.isOwner, store.refundsPending > 0 || (store.stats?.refundsPending ?? 0) > 0 {
+            Section2(title: "ต้องโอนเงินคืน", note: "โอนคืนภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน แล้วแนบสลิปโอนคืน") {
+                Button("ไปหน้าคืนเงิน · \(max(store.refundsPending, store.stats?.refundsPending ?? 0)) รายการ") { router.open(url: "/shop/refunds") }
+                    .buttonStyle(PrimaryButtonStyle())
+            }
+        }
+    }
+
+    // MARK: - บอร์ด (จอกว้าง)
+
+    /// กว้าง ≥1160: ใหม่ | กำลังทำ | พร้อม/ส่ง | หน้าร้าน+เสร็จ · ≥880: 3 ขั้น แล้วหน้าร้าน+เสร็จอยู่แถวล่าง · แคบกว่านั้น: 2 คอลัมน์
+    @ViewBuilder
+    private func board(_ new: [ShopOrder], _ cooking: [ShopOrder], _ ready: [ShopOrder], _ done: [ShopOrder], _ now: Int) -> some View {
+        let newColumn = column("ใหม่ · รอตรวจสลิป", new, now, hot: !new.isEmpty, empty: "ออเดอร์ใหม่จะขึ้นที่นี่พร้อมเสียงเตือน")
+        let cookColumn = column("กำลังทำ", cooking, now, empty: "กด \"รับออเดอร์ · เริ่มทำ\" แล้วออเดอร์จะย้ายมาที่นี่")
+        let readyColumn = column("พร้อม / กำลังส่ง", ready, now, empty: "ยังไม่มีออเดอร์ที่ทำเสร็จ")
+        if screen.pane >= 1160 {
+            HStack(alignment: .top, spacing: 14) {
+                newColumn
+                cookColumn
+                readyColumn
+                VStack(spacing: 12) {
+                    refundCard
+                    WalkinCard { sheet = .walkin }
+                    if store.isOwner { SoldOutCard() }
+                    doneCard(done)
+                }
+                .frame(maxWidth: .infinity)
+            }
+        } else if screen.pane >= 880 {
+            HStack(alignment: .top, spacing: 14) {
+                newColumn
+                cookColumn
+                readyColumn
+            }
+            lower(done)
+        } else {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(spacing: 12) {
+                    newColumn
+                    readyColumn
+                }
+                cookColumn
+            }
+            lower(done)
+        }
+    }
+
+    private func lower(_ done: [ShopOrder]) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            VStack(spacing: 12) {
+                refundCard
+                WalkinCard { sheet = .walkin }
+                if store.isOwner { SoldOutCard() }
+            }
+            .frame(maxWidth: .infinity)
+            doneCard(done).frame(maxWidth: .infinity)
+        }
+    }
+
+    private func column(_ title: String, _ list: [ShopOrder], _ now: Int, hot: Bool = false, empty: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(title).font(.kHeadline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Text("\(list.count)").font(.kSubheadline.weight(.bold)).foregroundStyle(hot ? .white : Theme.ink)
+                    .padding(.horizontal, 9).frame(minWidth: 28, minHeight: 28)
+                    .background(hot ? Theme.brand : Theme.surface, in: Capsule())
+                    .contentTransition(.numericText())
+            }
+            .padding(.horizontal, 4)
+            cards(list, now, empty: empty)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.fill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    private func doneCard(_ done: [ShopOrder]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("เสร็จแล้ว").font(.kHeadline).padding(.horizontal, 4).accessibilityAddTraits(.isHeader)
+            doneList(done)
         }
     }
 
@@ -232,6 +316,21 @@ enum OrderSheet: Identifiable {
     }
 }
 
+extension View {
+    /// แผ่นของการ์ดออเดอร์ (หน้าออเดอร์และข้างห้องแชท)
+    func orderSheets(_ sheet: Binding<OrderSheet?>) -> some View {
+        self.sheet(item: sheet) { s in
+            switch s {
+            case .slip(let o): SlipSheet(order: o)
+            case .notPaid(let o): NotPaidSheet(order: o)
+            case .refund(let o): RefundSheet(order: o)
+            case .reportUnpaid(let o): ReportUnpaidSheet(order: o)
+            case .walkin: WalkinSheet()
+            }
+        }
+    }
+}
+
 /// ปุ่มเปิด/ปิดรับออเดอร์บนหัว
 struct OpenButton: View {
     let open: Bool
@@ -249,8 +348,9 @@ struct OpenButton: View {
             .background(Theme.fill, in: Capsule())
         }
         .accessibilityLabel(open ? "ร้านเปิดรับออเดอร์อยู่ แตะเพื่อปิด" : "ร้านปิดอยู่ แตะเพื่อเปิดรับออเดอร์")
-        .confirmationDialog("ปิดรับออเดอร์ชั่วคราว?", isPresented: $confirm, titleVisibility: .visible) {
+        .confirm("ปิดรับออเดอร์ชั่วคราว?", isPresented: $confirm) {
             Button("ปิดรับออเดอร์", role: .destructive, action: action)
+            Button("ยกเลิก", role: .cancel) {}
         } message: { Text("ลูกค้าเห็นร้านแต่สั่งไม่ได้ ออเดอร์ที่รับไว้แล้วยังทำต่อได้") }
     }
 }
@@ -318,6 +418,8 @@ struct OrderCard: View {
     let prep: Int
     let couriers: [Courier]
     var fresh = false
+    /// อยู่ข้างห้องแชทของออเดอร์นี้แล้ว: ไม่ต้องมีปุ่มแชท
+    var inChat = false
     let onSheet: (OrderSheet) -> Void
 
     @EnvironmentObject private var store: ShopStore
@@ -489,7 +591,12 @@ struct OrderCard: View {
         }
     }
 
+    @ViewBuilder
     private var chat: some View {
+        if !inChat { chatLink }
+    }
+
+    private var chatLink: some View {
         NavigationLink(value: Route.chat(order.id)) {
             Image(systemName: "bubble.left.and.bubble.right")
                 .font(.body.weight(.semibold))

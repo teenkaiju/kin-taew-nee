@@ -34,7 +34,7 @@ struct MoreRow: View {
     var sub: String?
     var badge = 0
     var body: some View {
-        NavigationLink(value: route) { RowLabel(icon: icon, title: title, sub: sub, badge: badge) }.buttonStyle(RowButtonStyle())
+        RouteLink(route: route) { RowLabel(icon: icon, title: title, sub: sub, badge: badge) }.buttonStyle(RowButtonStyle())
     }
 }
 
@@ -56,7 +56,7 @@ struct MoreView: View {
             }
             AccountCard()
         }
-        .confirmationDialog("ออกจากร้าน \(store.shop?.name ?? "")?", isPresented: $leaving, titleVisibility: .visible) {
+        .confirm("ออกจากร้าน \(store.shop?.name ?? "")?", isPresented: $leaving) {
             Button("ออกจากร้าน", role: .destructive) { leave() }
             Button("อยู่ต่อ", role: .cancel) {}
         } message: { Text("ต้องขอรหัสเชิญใหม่จากเจ้าของร้านถ้าจะกลับมา") }
@@ -126,7 +126,7 @@ struct AccountCard: View {
             Text("เวอร์ชัน \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")").font(.kCaption).foregroundStyle(Theme.muted)
         }
         .card()
-        .confirmationDialog("ออกจากระบบ?", isPresented: $asking, titleVisibility: .visible) {
+        .confirm("ออกจากระบบ?", isPresented: $asking) {
             Button("ออกจากระบบ", role: .destructive) { Task { await session.logout() } }
             Button("ยกเลิก", role: .cancel) {}
         } message: { Text("ออเดอร์ใหม่จะไม่เตือนในเครื่องนี้จนกว่าจะเข้าใหม่") }
@@ -142,7 +142,7 @@ struct NotificationsPage: View {
         Page(title: "แจ้งเตือนของร้าน", refresh: { await list.load() }) {
             if let d = list.data {
                 if d.notifications.isEmpty { EmptyNote(text: "ยังไม่มีแจ้งเตือน") }
-                LazyVStack(spacing: 8) {
+                CardGrid(spacing: 8) {
                     ForEach(d.notifications) { n in
                         Button { if let u = n.url { router.open(url: u) } } label: {
                             HStack(alignment: .top, spacing: 10) {
@@ -301,7 +301,7 @@ struct DisputeCard: View {
             }
         }
         .task { await info.load() }
-        .confirmationDialog("ให้แอดมินดูสลิปของออเดอร์นี้เพื่อตัดสินเรื่องนี้?", isPresented: $asking, titleVisibility: .visible) {
+        .confirm("ให้แอดมินดูสลิปของออเดอร์นี้เพื่อตัดสินเรื่องนี้?", isPresented: $asking) {
             Button("ยินยอม") { Task { await info.run { try await APIClient.shared.run("POST", "/orders/\(refund.orderId)/dispute/share-slip") } } }
             Button("ยกเลิก", role: .cancel) {}
         }
@@ -478,7 +478,7 @@ struct ReportPage: View {
         let revenue = period == "month" ? (month?.revenue ?? 0) : picked.reduce(0) { $0 + $1.revenue }
         let orders = period == "month" ? (month?.orders ?? 0) : picked.reduce(0) { $0 + $1.orders }
         Segments(options: [("today", "วันนี้"), ("week", "7 วัน"), ("month", "เดือนนี้")], value: $period)
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
             StatBox(label: "ยอดขาย", value: baht(revenue), hot: true)
             StatBox(label: "ออเดอร์", value: num(orders))
             StatBox(label: "เฉลี่ยต่อออเดอร์", value: orders > 0 ? baht(revenue / orders) : "–")

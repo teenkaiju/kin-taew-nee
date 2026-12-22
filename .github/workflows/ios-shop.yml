@@ -21,7 +21,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
       - name: Build for iOS Simulator
@@ -56,6 +56,9 @@ jobs:
           xcodebuild -project ios-shop/KinTaewNeeShop.xcodeproj -scheme KinTaewNeeShop -destination "id=$DEVICE" -derivedDataPath ios-shop/build CODE_SIGNING_ALLOWED=NO test-without-building > flow.log 2>&1 || { grep -E "error:|Test Case|FAILED" flow.log | head -40; tail -20 flow.log; FAIL=1; }
           grep -E "^Test Case.*(passed|failed)|FLOW screen" flow.log || true
           scripts/ci-shop-verify.sh after && [ -z "${FAIL:-}" ]
+      - name: Open every page on an iPad, portrait and landscape
+        if: ${{ !cancelled() }}
+        run: bash ios-shop/ci-tablet.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

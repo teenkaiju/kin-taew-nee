@@ -225,7 +225,7 @@ struct WalkinSheet: View {
                     ErrorBanner(message: error ?? menu.error)
                     Segments(options: [(true, "กินที่ร้าน"), (false, "กลับบ้าน")], value: $dineIn)
                     if menu.data == nil, menu.error == nil { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
                         ForEach(menu.data?.items ?? []) { m in cell(m) }
                     }
                     Field(label: "หมายเหตุ (ถ้ามี)", text: $note, placeholder: "เช่น ไม่เอาหนัง")

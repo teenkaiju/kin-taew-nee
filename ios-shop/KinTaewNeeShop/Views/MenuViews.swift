@@ -15,6 +15,7 @@ struct MenuView: View {
     @State private var askIngredient = false
     @State private var working: Set<String> = []
     @State private var crop: CropJob?
+    @Environment(\.screen) private var screen
 
     enum Sheet: Identifiable {
         case add, options(MenuItem), link(MenuItem)
@@ -44,7 +45,7 @@ struct MenuView: View {
                 }
             }
             .padding(16)
-            .frame(maxWidth: 720)
+            .frame(maxWidth: screen.wide ? 1400 : 720)
             .frame(maxWidth: .infinity)
         }
         .background(Theme.bgSoft)
@@ -87,11 +88,11 @@ struct MenuView: View {
             Button("เพิ่ม") { create("/shop/ingredients") }
             Button("ยกเลิก", role: .cancel) {}
         }
-        .confirmationDialog("ลบ \(deleting?.name ?? "")?", isPresented: .init(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { i in
+        .confirm("ลบ \(deleting?.name ?? "")?", isPresented: .init(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { i in
             Button("ลบเมนู", role: .destructive) { patch("/shop/menu/items/\(i.id)", i.id, ["deleted": true]) }
             Button("ยกเลิก", role: .cancel) {}
         }
-        .confirmationDialog("ลบวัตถุดิบ \(removing?.name ?? "")?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { i in
+        .confirm("ลบวัตถุดิบ \(removing?.name ?? "")?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { i in
             Button("ลบวัตถุดิบ", role: .destructive) { patch("/shop/ingredients/\(i.id)", i.id, ["deleted": true]) }
             Button("ยกเลิก", role: .cancel) {}
         }
@@ -112,7 +113,7 @@ struct MenuView: View {
             }
         }
         if d.items.isEmpty { EmptyNote(text: "ยังไม่มีเมนู กด \"+ เพิ่ม\" เพื่อเริ่ม") }
-        ForEach(d.items.filter { category == "all" || $0.categoryId == category }) { i in row(i) }
+        CardGrid { ForEach(d.items.filter { category == "all" || $0.categoryId == category }) { i in row(i) } }
         if !d.items.isEmpty { Text("ปิดเมนูที่หมดแล้ว ลูกค้าจะเห็นเป็น \"หมดแล้ว\" และสั่งไม่ได้ทันที").hint() }
     }
 
@@ -176,18 +177,20 @@ struct MenuView: View {
     @ViewBuilder
     private func ingredientList(_ d: MenuResponse) -> some View {
         if ingredients.isEmpty { EmptyNote(text: "ยังไม่มีวัตถุดิบ เพิ่มแล้วไปผูกกับเมนูหรือตัวเลือกในแท็บเมนู") }
-        ForEach(ingredients) { x in
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(x.name).font(.kBody.weight(.semibold)).foregroundStyle(x.available ? Theme.ink : Theme.bad)
-                    Text(usage(x.id, d.items)).hint()
+        CardGrid {
+            ForEach(ingredients) { x in
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(x.name).font(.kBody.weight(.semibold)).foregroundStyle(x.available ? Theme.ink : Theme.bad)
+                        Text(usage(x.id, d.items)).hint()
+                    }
+                    Spacer(minLength: 4)
+                    stock(x.available, on: "มีของ") { patch("/shop/ingredients/\(x.id)", x.id, ["available": !x.available]) }
+                        .disabled(working.contains(x.id))
+                    Button { removing = x } label: { Image(systemName: "xmark").frame(width: 36, height: 40).foregroundStyle(Theme.muted) }.accessibilityLabel("ลบวัตถุดิบ \(x.name)")
                 }
-                Spacer(minLength: 4)
-                stock(x.available, on: "มีของ") { patch("/shop/ingredients/\(x.id)", x.id, ["available": !x.available]) }
-                    .disabled(working.contains(x.id))
-                Button { removing = x } label: { Image(systemName: "xmark").frame(width: 36, height: 40).foregroundStyle(Theme.muted) }.accessibilityLabel("ลบวัตถุดิบ \(x.name)")
+                .card()
             }
-            .card()
         }
         Text("กด \"หมด\" ครั้งเดียว ทุกเมนู/ตัวเลือกที่ใช้วัตถุดิบนี้หมดตามทันที · กด \"มีของ\" เพื่อเปิดขายคืน").hint()
     }
@@ -227,7 +230,7 @@ private struct AddItemSheet: View {
 
     var body: some View {
         NavigationStack {
-            Page(title: "เพิ่มเมนู") {
+            Page(title: "เพิ่มเมนู", form: true) {
                 Field(label: "ชื่อเมนู", text: $name, placeholder: "เช่น ข้าวมันไก่ต้ม")
                 Field(label: "ราคา (บาท)", text: $price, placeholder: "45", keyboard: .decimalPad)
                 HStack {
@@ -276,7 +279,7 @@ private struct LinkSheet: View {
 
     var body: some View {
         NavigationStack {
-            Page(title: "วัตถุดิบของ \(item.name)") {
+            Page(title: "วัตถุดิบของ \(item.name)", form: true) {
                 Text("วัตถุดิบหลักของเมนู (หมด = เมนูหมด) · ถ้าใช้แค่บางตัวเลือก ให้ผูกที่ปุ่ม \"ตัวเลือก\" แทน").hint()
                 if ingredients.isEmpty { EmptyNote(text: "ยังไม่มีวัตถุดิบ เพิ่มได้ที่แท็บวัตถุดิบ") }
                 FlowLayout {
@@ -323,7 +326,7 @@ private struct OptionsSheet: View {
 
     var body: some View {
         NavigationStack {
-            Page(title: "ตัวเลือก · \(item.name)") {
+            Page(title: "ตัวเลือก · \(item.name)", form: true) {
                 Text("\"บังคับเลือก 1\" ใช้กับขนาด (ราคาที่ใส่คือส่วนที่บวกจากราคาเมนู) · ไม่บังคับ ใช้กับท็อปปิ้ง" + (ingredients.isEmpty ? "" : " · ผูกวัตถุดิบกับตัวเลือก: วัตถุดิบหมด = ตัวเลือกนั้นกดไม่ได้ แต่เมนูยังขายได้")).hint()
                 if groups.isEmpty { EmptyNote(text: "เมนูนี้ยังไม่มีตัวเลือก ลูกค้ากด + แล้วลงตะกร้าเลย") }
                 ForEach($groups) { $g in groupCard($g) }
