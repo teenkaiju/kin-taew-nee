@@ -53,7 +53,7 @@ class MapUiTest {
             note("ลากแผนที่ปักหมุด: หน้าเลื่อน ${desc("แผนที่ เลื่อนให้หมุด")!!.visibleBounds.top - b.top}"); shot("a12-pin-moved")
         } ?: note("no picker")
         d.findObject(By.clazz("android.widget.EditText"))?.let { it.click(); it.text = "หอพัก"; Thread.sleep(2500); shot("a12a-search"); find("หอพักทดสอบ")?.click(); Thread.sleep(4000); shot("a12b-picked") } ?: note("no search")
-        repeat(3) { d.pressBack(); Thread.sleep(800); if (d.hasObject(By.text("บัญชี"))) return@repeat }
+        for (i in 0 until 4) { if (d.hasObject(By.text("บัญชี"))) break; d.pressBack(); Thread.sleep(1200) }
         if (!d.hasObject(By.text("บัญชี"))) { note("หน้าหลักหาย"); shot("a13-lost"); return }
         find("บัญชี")!!.click(); Thread.sleep(2500); shot("a13-account")
         down(5) { d.hasObject(By.textContains("ที่อยู่ที่บันทึก")) }; find("ที่อยู่ที่บันทึก")!!.click(); Thread.sleep(8000); shot("a14-addresses")

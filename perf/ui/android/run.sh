@@ -5,7 +5,7 @@ adb install -r app/android-native/app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/android-native/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell pm grant com.kintaewnee.customer android.permission.POST_NOTIFICATIONS
 adb shell pm grant com.kintaewnee.customer android.permission.ACCESS_FINE_LOCATION; adb shell pm grant com.kintaewnee.customer android.permission.ACCESS_COARSE_LOCATION
-adb emu geo fix 100.5106 13.8216
+(for i in $(seq 1 90); do adb emu geo fix 100.51$((i%9))6 13.8216 >/dev/null 2>&1; sleep 2; done &)
 adb logcat -c
 adb shell am instrument -w com.kintaewnee.customer.test/androidx.test.runner.AndroidJUnitRunner | head -45
 adb logcat -d -s UILAB:I | tail -20
