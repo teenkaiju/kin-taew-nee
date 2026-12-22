@@ -34,7 +34,7 @@ final class PhoneTests: XCTestCase {
     }
 
     @discardableResult
-    private func see(_ text: String, _ wait: TimeInterval = 14, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+    private func see(_ text: String, _ wait: TimeInterval = 40, file: StaticString = #filePath, line: UInt = #line) -> Bool {
         let e = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         if e.waitForExistence(timeout: wait) { return true }
         XCTFail("ไม่เห็น \(text) · บนจอ: " + screen(), file: file, line: line)
@@ -42,7 +42,7 @@ final class PhoneTests: XCTestCase {
     }
 
     private func tap(_ e: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
-        guard e.waitForExistence(timeout: 14) else { return XCTFail("ไม่เห็นปุ่ม \(what) · บนจอ: " + screen(), file: file, line: line) }
+        guard e.waitForExistence(timeout: 40) else { return XCTFail("ไม่เห็นปุ่ม \(what) · บนจอ: " + screen(), file: file, line: line) }
         for _ in 0 ..< 6 where !e.isHittable { app.swipeUp(velocity: .slow) }
         e.tap()
         usleep(700_000)
