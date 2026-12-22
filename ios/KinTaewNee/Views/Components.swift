@@ -21,10 +21,13 @@ enum Route: Hashable, Identifiable {
 
 struct RoutePage: View {
     let route: Route
+    @Environment(\.screen) private var screen
+    @Environment(\.inPane) private var inPane
     var body: some View {
         switch route {
         case .shop(let id): ShopView(shopId: id)
-        case .checkout(let id): CheckoutView(shopId: id)
+        // จอกว้าง: ตะกร้าและการสั่งอยู่ข้างเมนูในหน้าร้าน
+        case .checkout(let id): if screen.wide && !inPane { ShopView(shopId: id) } else { CheckoutView(shopId: id).readable() }
         case .order(let id): OrderView(orderId: id)
         case .receipt(let id): ReceiptView(orderId: id)
         case .notifications: NotificationsView().readable(background: Color(uiColor: .systemBackground))
