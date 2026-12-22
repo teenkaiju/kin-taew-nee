@@ -8,6 +8,8 @@ struct WidePay: View {
     let detail: OrderDetail
     let reload: () async -> Void
     @Environment(\.screen) private var screen
+    /// เก็บไว้ที่นี่: หมุนจอแล้วช่อง QR ถูกสร้างใหม่ ไม่ต้องโหลดซ้ำ
+    @State private var svg: String?
 
     var body: some View {
         let shopPay = detail.order.payMethod == "payshop"
@@ -37,7 +39,7 @@ struct WidePay: View {
                     .frame(maxWidth: 520).padding(22).frame(maxWidth: .infinity)
             }
             .panel()
-        } else { QRPanel(detail: detail) }
+        } else { QRPanel(detail: detail, svg: $svg) }
     }
 }
 
@@ -55,7 +57,7 @@ struct QRClock: View {
 
 private struct QRPanel: View {
     let detail: OrderDetail
-    @State private var svg: String?
+    @Binding var svg: String?
     @State private var holder = WebHolder()
     @State private var now = Int(Date().timeIntervalSince1970)
 

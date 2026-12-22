@@ -12,6 +12,8 @@ struct HomeView: View {
     @State private var shops: [ShopSummary]? = APIClient.shared.last("/shops", as: ShopsResponse.self)?.shops
     @State private var banners: [Banner] = APIClient.shared.last("/banners", as: BannersResponse.self)?.banners ?? []
     @State private var hits: [MenuHit] = []
+    /// สั่งอีกครั้ง + ออเดอร์ที่ค้างอยู่ · โหลดที่หน้านี้ เพราะ SwiftUI ไม่เรียก .task ของแถวที่ยังว่าง
+    @State private var mine = HomeOrders()
     @State private var error: String?
     @State private var method = "all"
     @State private var cuisine: String?
@@ -42,6 +44,7 @@ struct HomeView: View {
         .onAppear { loc.requestIfAllowed() }
         .onReceive(NotificationCenter.default.publisher(for: Safety.blocksChanged)) { _ in Task { await load() } }
         .task(id: q) { await search() }
+        .task(id: session.user?.id) { await mine.run(session.user?.id) }
         .sheet(isPresented: $showLogin) { LoginView() }
         .sensoryFeedback(.selection, trigger: cuisine)
         .sensoryFeedback(.impact(weight: .light), trigger: favorites.ids) { old, new in abs(old.count - new.count) == 1 }
@@ -60,7 +63,7 @@ struct HomeView: View {
                     if !hits.isEmpty { menuResults }
                 } else {
                     PromoCarousel(banners: openBanners)
-                    if let uid = session.user?.id { OrderAgainRow(userId: uid).padding(.horizontal) }
+                    if !mine.again.isEmpty { OrderAgainRow(list: mine.again).padding(.horizontal) }
                     cuisineRow
                     NavigationLink(destination: SpinView()) { SpinEntry() }.buttonStyle(.plain).padding(.horizontal)
                     if cuisine == nil && !popular.isEmpty { popularRow }
@@ -424,7 +427,7 @@ extension HomeView {
                             wideCuisines
                             PromoCarousel(banners: openBanners, height: 138).padding(.horizontal, -16).frame(maxWidth: .infinity)
                         }
-                        if !screen.roomy, let uid = session.user?.id { OrderAgainRow(userId: uid) }
+                        if !screen.roomy, !mine.again.isEmpty { OrderAgainRow(list: mine.again) }
                     }
                     shopList(list).padding(.horizontal, -16)
                 }
@@ -436,7 +439,7 @@ extension HomeView {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 14) {
                         wideExtras
-                        if let uid = session.user?.id { OrderAgainRow(userId: uid, column: true) }
+                        if !mine.again.isEmpty { OrderAgainRow(list: mine.again, column: true) }
                     }
                     .padding(.bottom, 32)
                 }
@@ -460,7 +463,7 @@ extension HomeView {
     private var wideExtras: some View {
         let layout = screen.roomy ? AnyLayout(VStackLayout(spacing: 14)) : AnyLayout(HStackLayout(spacing: 12))
         return layout {
-            if let uid = session.user?.id { LiveOrderBar(userId: uid) }
+            if let d = mine.live { LiveOrderBar(detail: d) }
             NavigationLink(destination: SpinView()) { SpinEntry() }.buttonStyle(.plain)
         }
     }

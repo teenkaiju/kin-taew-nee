@@ -75,6 +75,9 @@ final class TabletTests: XCTestCase {
     func testPages() {
         launch()
         if pad { XCTAssertFalse(app.tabBars.firstMatch.exists && app.tabBars.firstMatch.isHittable, "iPad ยังมีแถบแท็บแบบมือถือ") } else { XCTAssertTrue(app.tabBars.firstMatch.isHittable, "iPhone ไม่มีแถบล่าง") }
+        let waiting = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "อาหารพร้อมแล้ว")).firstMatch
+        if pad { XCTAssertTrue(waiting.waitForExistence(timeout: 15), "หน้าแรกไม่มีแถบออเดอร์ที่พร้อมรับ") }
+        XCTAssertTrue(app.staticTexts["สั่งอีกครั้ง"].waitForExistence(timeout: 15), "หน้าแรกไม่มีสั่งอีกครั้ง")
         both("01-home")
         tab("จับฉลาก")
         both("02-spin")
@@ -83,6 +86,10 @@ final class TabletTests: XCTestCase {
         if pad {
             // เปิดมาเจอใบที่พร้อมรับก่อน: รหัสรับตัวใหญ่
             XCTAssertTrue(app.staticTexts["อาหารพร้อมแล้ว"].waitForExistence(timeout: 10), "ไม่ขึ้นใบที่พร้อมรับ")
+            turn(.landscapeLeft)
+            let problem = app.buttons["มีปัญหา"].firstMatch
+            XCTAssertTrue(problem.waitForExistence(timeout: 10) && problem.frame.width > problem.frame.height, "ปุ่มมีปัญหาแคบจนไม่เห็นตัวหนังสือ")
+            turn(.portrait)
             tapText("A122", "กำลังส่ง")
             XCTAssertTrue(app.staticTexts["แชทกับร้าน"].waitForExistence(timeout: 10), "ใบที่กำลังส่งไม่มีแชทข้างแผนที่")
             both("03-orders-delivering")
