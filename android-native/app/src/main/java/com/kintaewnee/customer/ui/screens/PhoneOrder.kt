@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -481,10 +479,10 @@ private fun ColumnScope.PhonePayShop(d: OrderDetail, onCancel: () -> Unit, onDon
 
 @kotlinx.serialization.Serializable
 private data class ReviewState(val review: R? = null) {
-    @kotlinx.serialization.Serializable data class R(val rating: Int = 0, val body: String? = null)
+    @kotlinx.serialization.Serializable data class R(val rating: Int = 0, val body: String? = null, val tags: List<String>? = null)
 }
 
-/** แถวให้คะแนนในออเดอร์ที่จบแล้ว: ยังไม่ให้ = ปุ่ม · ให้แล้ว = ดาวกับข้อความ · open เปลี่ยน = โหลดใหม่ */
+/** แถวให้คะแนนในออเดอร์ที่จบแล้ว: ยังไม่ให้ = ปุ่ม · ให้แล้ว = ดาว ป้าย ข้อความ · open เปลี่ยน = โหลดใหม่ */
 @Composable
 private fun ReviewRow(orderId: String, shopName: String, open: Boolean, onOpen: () -> Unit) {
     val c = K.colors
@@ -498,17 +496,16 @@ private fun ReviewRow(orderId: String, shopName: String, open: Boolean, onOpen: 
             Text("คะแนนที่คุณให้", style = KType.body.medium(), color = c.ink, modifier = Modifier.weight(1f))
             for (i in 1..5) Icon(if (i <= r.rating) Icons.Filled.Star else Icons.Outlined.StarBorder, null, Modifier.size(18.dp), tint = P.star)
         }
+        ReviewTagLine(r.tags)
         r.body?.takeIf { it.isNotBlank() }?.let { Text(it, style = KType.callout, color = c.muted) }
     }
 }
 
-/** แผ่นให้คะแนน · ป้ายที่เลือกต่อเข้าหน้าข้อความ เพราะระบบเก็บเป็นข้อความเดียว */
-@OptIn(ExperimentalLayoutApi::class)
+/** แผ่นให้คะแนน: ดาว ป้าย ข้อความ (ป้ายกับข้อความไม่บังคับ) */
 @Composable
 fun ColumnScope.ReviewSheet(orderId: String, shopName: String, close: () -> Unit) {
     val c = K.colors
     val scope = rememberCoroutineScope()
-    val all = listOf("อร่อย", "ได้เยอะ", "เร็ว", "ใจดี")
     var rating by remember { mutableIntStateOf(0) }
     var tags by remember { mutableStateOf(setOf<String>()) }
     var text by remember { mutableStateOf("") }
@@ -520,16 +517,13 @@ fun ColumnScope.ReviewSheet(orderId: String, shopName: String, close: () -> Unit
             Text(shopName, style = KType.callout, color = c.muted, textAlign = TextAlign.Center)
         }
         StarPicker(rating, 44.dp, { if (!press.busy) rating = it }, gap = 6.dp)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            all.forEach { t -> NoteChip(t, t in tags) { tags = if (t in tags) tags - t else tags + t } }
-        }
+        ReviewTagPicker(tags, { if (!press.busy) tags = it }, align = Alignment.CenterHorizontally)
         BareField(text, { text = it }, "เล่าเพิ่มได้ ไม่บังคับ", Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.bgSoft).padding(14.dp), style = KType.callout, minLines = 3)
         ErrorBanner(error)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             PillButton("ส่งรีวิว", {
-                val body = listOf(all.filter { it in tags }.joinToString(" "), text.trim()).filter { it.isNotEmpty() }.joinToString(" · ")
                 scope.launch {
-                    try { press.run { Api.postUnit("/orders/$orderId/review", mapOf("rating" to rating, "body" to body)) } ?: return@launch; close() } catch (e: Exception) { error = e.message }
+                    try { press.run { Api.postUnit("/orders/$orderId/review", mapOf("rating" to rating, "body" to text.trim(), "tags" to reviewTagCodes(tags))) } ?: return@launch; close() } catch (e: Exception) { error = e.message }
                 }
             }, enabled = rating > 0, press = press, busyText = "กำลังส่งรีวิว…")
             TextLink("ไว้ทีหลัง", close, color = c.muted)

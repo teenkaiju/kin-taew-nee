@@ -114,7 +114,7 @@ private val stepLabel = mapOf(
 private val cancelReasons = listOf("สั่งผิด", "เปลี่ยนใจ", "รอนานเกินไป", "จ่ายเงินไม่ได้")
 
 @Serializable private data class ReviewResponse(val review: Review? = null) {
-    @Serializable data class Review(val rating: Int = 0, val body: String? = null)
+    @Serializable data class Review(val rating: Int = 0, val body: String? = null, val tags: List<String>? = null)
 }
 
 /** หน้าออเดอร์: สถานะ จ่ายเงิน แนบสลิป รีวิว (เหมือน OrderView ใน iOS) · plain = ฝังในหน้าจอกว้างที่มีหัวแล้ว */
@@ -421,25 +421,27 @@ private fun ReviewBlock(orderId: String) {
     val scope = rememberCoroutineScope()
     var rating by remember { mutableStateOf(0) }
     var body by remember { mutableStateOf("") }
+    var tags by remember { mutableStateOf(setOf<String>()) }
     var sent by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(orderId) {
         runCatching { Api.get<ReviewResponse>("/orders/$orderId/review") }.getOrNull()?.review?.let {
-            rating = it.rating; body = it.body.orEmpty(); sent = it.rating > 0
+            rating = it.rating; body = it.body.orEmpty(); tags = it.tags.orEmpty().toSet(); sent = it.rating > 0
         }
     }
     Card {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (sent) "รีวิวของคุณ" else "ให้คะแนนร้านนี้", style = KType.headline, color = c.ink)
             StarPicker(rating, 34.dp, { rating = it })
+            ReviewTagPicker(tags, { tags = it })
             Field(body, { body = it }, label = "เล่าให้ร้านฟังหน่อย (ไม่ใส่ก็ได้)", singleLine = false, minLines = 2)
             ErrorBanner(error)
             if (sent && !busy) Text("ส่งรีวิวแล้ว แก้แล้วกดส่งอีกครั้งได้", style = KType.footnote, color = c.muted)
             PrimaryButton("ส่งรีวิว", enabled = rating > 0 && !busy, onClick = {
                 scope.launch {
                     busy = true
-                    try { Api.postUnit("/orders/$orderId/review", mapOf("rating" to rating, "body" to body)); sent = true; error = null } catch (e: Exception) { error = e.message }
+                    try { Api.postUnit("/orders/$orderId/review", mapOf("rating" to rating, "body" to body, "tags" to reviewTagCodes(tags))); sent = true; error = null } catch (e: Exception) { error = e.message }
                     busy = false
                 }
             })
