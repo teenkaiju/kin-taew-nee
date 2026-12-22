@@ -11,7 +11,7 @@ struct TabPage<Trailing: View, Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                if reload != nil { PintoPull() }
+                if reload != nil { PintoPull().padding(.bottom, -14) }
                 BigTitle(text: title, trailing: trailing).padding(.bottom, -6)
                 content()
             }
@@ -294,7 +294,7 @@ struct PhoneNotifications: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                PintoPull()
+                PintoPull().padding(.bottom, -14)
                 if items.isEmpty {
                     EmptyPinto(title: "ยังไม่มีแจ้งเตือน", text: "ออเดอร์ขยับเมื่อไร จะบอกที่นี่")
                 } else {
