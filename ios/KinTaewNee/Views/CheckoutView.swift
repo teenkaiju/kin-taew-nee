@@ -18,7 +18,7 @@ struct CheckoutView: View {
     @State private var quote: Quote?
     @State private var quoteError: String?
     @State private var error: String?
-    @State private var busy = false
+    @StateObject private var press = Press()
     @State private var showLogin = false
     @State private var placed: String?
     // ข้อมูลการกิน: ลูกค้าเลือกเองทุกออเดอร์ว่าจะส่งให้ร้านไหม (ค่าเริ่มต้นไม่ส่ง)
@@ -69,11 +69,13 @@ struct CheckoutView: View {
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
             if !lines.isEmpty {
-                Button(busy ? "กำลังสร้างออเดอร์…" : !session.isLoggedIn ? "เข้าสู่ระบบเพื่อสั่ง" : payMethod == "payshop" ? "ไปจ่ายในเป๋าตัง" : "ไปจ่ายเงิน") {
+                Button {
                     Task { await placeOrder() }
+                } label: {
+                    PressLabel(title: !session.isLoggedIn ? "เข้าสู่ระบบเพื่อสั่ง" : payMethod == "payshop" ? "ไปจ่ายในเป๋าตัง" : "ไปจ่ายเงิน", busyText: "กำลังสร้างออเดอร์…", phase: press.phase)
                 }
                 .buttonStyle(PrimaryButtonStyle(orange: true))
-                .disabled(busy || (session.isLoggedIn && !canOrder))
+                .disabled(!press.busy && session.isLoggedIn && !canOrder)
                 .padding()
                 .background(.bar)
             }
@@ -125,10 +127,13 @@ struct CheckoutView: View {
                         Text(l.name)
                         if !l.choiceText.isEmpty { Text(l.choiceText).font(.kFootnote).foregroundStyle(Theme.muted) }
                         if !l.note.isEmpty { Text("หมายเหตุ: \(l.note)").font(.kFootnote).foregroundStyle(Theme.muted) }
-                        Text(baht(l.unitPrice * l.qty)).font(.kSubheadline).foregroundStyle(Theme.ink)
+                        SoftPrice(value: l.unitPrice * l.qty).font(.kSubheadline).foregroundStyle(Theme.ink)
                     }
                     Spacer()
-                    Stepper("\(l.qty)", value: Binding(get: { l.qty }, set: { cart.setQty(shopId: shopId, key: l.key, qty: $0) }), in: 0...50)
+                    Stepper("\(l.qty)", value: Binding(get: { l.qty }, set: { q in
+                        // เหลือ 0 = แถวจางหาย แล้วแถวล่างเลื่อนขึ้นปิดช่อง
+                        withAnimation(Motion.out(0.3)) { cart.setQty(shopId: shopId, key: l.key, qty: q) }
+                    }), in: 0...50)
                         .fixedSize()
                         .accessibilityLabel("จำนวน \(l.name)")
                 }
@@ -257,14 +262,14 @@ struct CheckoutView: View {
     private var totalSection: some View {
         Section {
             if let q = quote {
-                row("ค่าอาหาร", baht(q.subtotal))
+                HStack { Text("ค่าอาหาร"); Spacer(); SoftPrice(value: q.subtotal) }
                 ForEach(q.promos ?? [], id: \.id) { p in row(p.name, "-\(baht(p.amount))") }
                 if method == "delivery" { row("ค่าส่ง", q.freeDelivery == true ? "ส่งฟรี" : baht(q.deliveryFee)) }
                 if q.discount > 0 { row("ส่วนลด \(q.discountCode ?? "")", "-\(baht(q.discount))") }
                 HStack {
                     Text("รวม").font(.kHeadline)
                     Spacer()
-                    Text(baht(q.total)).font(.kTitle3.bold()).foregroundStyle(Theme.ink)
+                    SoftPrice(value: q.total).font(.kTitle3.bold()).foregroundStyle(Theme.ink)
                 }
             } else if let quoteError {
                 Text(quoteError).foregroundStyle(Theme.bad)
@@ -341,11 +346,10 @@ struct CheckoutView: View {
 
     private func placeOrder() async {
         guard session.isLoggedIn else { showLogin = true; return }
-        busy = true
+        guard !press.busy else { return }
         error = nil
-        defer { busy = false }
         do {
-            let r: CreatedOrder = try await APIClient.shared.post("/orders", json: requestBody(extra: [
+            let body = requestBody(extra: [
                 "phone": method == "delivery" ? phone : nil,
                 "note": note.isEmpty ? nil : note,
                 "tableLabel": method == "dinein" ? table : nil,
@@ -354,7 +358,8 @@ struct CheckoutView: View {
                 "sendDiet": sendDiet && !diet.isEmpty ? true : nil,
                 // เข้าร้านจากการ์ดโฆษณาภายใน 2 ชม. → เซิร์ฟเวอร์คิดค่าโฆษณาร้านเมื่อออเดอร์สำเร็จ
                 "fromAd": Ads.cameFromAd(shopId) ? true : nil,
-            ]))
+            ])
+            guard let r = try await press.run({ try await APIClient.shared.post("/orders", json: body, as: CreatedOrder.self) }) else { return }
             if Ads.cameFromAd(shopId) { Ads.clearFromAd() }
             cart.clear(shopId)
             placed = r.id

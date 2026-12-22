@@ -359,6 +359,10 @@ struct AcctAddressesView: View {
                 }
                 .onDelete { idx in
                     let ids = idx.map { data.addresses[$0].id }
+                    // แถวจางหายแล้วปิดช่องทันที (โหลดของจริงตามหลัง)
+                    withAnimation(Motion.out(0.3)) {
+                        self.data = AddressesResponse(addresses: data.addresses.filter { !ids.contains($0.id) }, max: data.max)
+                    }
                     Task {
                         for id in ids { try? await APIClient.shared.delete("/account/addresses/\(id)") }
                         await load()
@@ -498,7 +502,6 @@ struct AcctCodesView: View {
     @State private var input = ""
     @State private var busy = false
     @State private var error: String?
-    @State private var copied: String?
 
     var body: some View {
         List {
@@ -536,11 +539,8 @@ struct AcctCodesView: View {
                     if !c.sourceText.isEmpty { Text(c.sourceText).font(.kFootnote).foregroundStyle(Theme.muted) }
                     if tab == "available" {
                         HStack {
-                            Button(copied == c.code ? "คัดลอกแล้ว" : "คัดลอกโค้ด") {
-                                UIPasteboard.general.string = c.code
-                                copied = c.code
-                            }
-                            .buttonStyle(.bordered)
+                            CopyButton(text: c.code, title: "คัดลอกโค้ด")
+                                .buttonStyle(.bordered)
                             if let sid = c.shopId {
                                 NavigationLink("ใช้เลย", value: Route.shop(sid))
                                     .buttonStyle(.borderedProminent).tint(Theme.brand)

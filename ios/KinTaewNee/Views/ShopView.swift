@@ -40,8 +40,7 @@ struct ShopView: View {
                     Button {
                         if session.isLoggedIn { favorites.toggle(shopId) } else { showLogin = true }
                     } label: {
-                        Image(systemName: favorites.ids.contains(shopId) ? "heart.fill" : "heart")
-                            .foregroundStyle(Theme.brand)
+                        HeartIcon(on: favorites.ids.contains(shopId), off: Theme.brand)
                     }
                     .accessibilityLabel(favorites.ids.contains(shopId) ? "เอาออกจากร้านโปรด" : "เก็บเป็นร้านโปรด")
                 }
@@ -199,7 +198,7 @@ struct ShopView: View {
                             .background(.white.opacity(0.25), in: Circle())
                         Text("ดูตะกร้า").font(.kHeadline)
                         Spacer()
-                        Text(baht(cart.total(shopId))).font(.kHeadline)
+                        SoftPrice(value: cart.total(shopId)).font(.kHeadline)
                     }
                     .padding(.horizontal, 18)
                     .frame(height: 58)
@@ -266,9 +265,8 @@ struct MenuRow: View {
             HStack(spacing: 8) {
                 if let favorite {
                     Button(action: onFavorite) {
-                        Image(systemName: favorite ? "heart.fill" : "heart")
+                        HeartIcon(on: favorite)
                             .font(.body)
-                            .foregroundStyle(favorite ? Theme.brand : Theme.muted)
                             .frame(width: 30, height: 34)
                     }
                     .accessibilityLabel(favorite ? "เอา \(item.name) ออกจากเมนูโปรด" : "เก็บ \(item.name) เป็นเมนูโปรด")
@@ -372,9 +370,11 @@ struct ItemSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } }
             }
             .safeAreaInset(edge: .bottom) {
-                Button(missing.map { "เลือก\($0.name)ก่อน" } ?? "ใส่ตะกร้า · \(baht((item.price + extra) * qty))") {
+                Button {
                     onAdd(Array(picked), note, qty)
                     dismiss()
+                } label: {
+                    if let missing { Text("เลือก\(missing.name)ก่อน") } else { SoftPrice(value: (item.price + extra) * qty, prefix: "ใส่ตะกร้า · ") }
                 }
                 .buttonStyle(PrimaryButtonStyle(orange: true))
                 .disabled(missing != nil || !item.isAvailable)

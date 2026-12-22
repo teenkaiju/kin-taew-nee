@@ -436,9 +436,8 @@ struct ShopCard: View {
                 }
             }
             Button(action: onFav) {
-                Image(systemName: fav ? "heart.fill" : "heart")
+                HeartIcon(on: fav)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(fav ? Theme.brand : Theme.muted)
                     .frame(width: 36, height: 36)
                     .contentShape(Rectangle())
             }

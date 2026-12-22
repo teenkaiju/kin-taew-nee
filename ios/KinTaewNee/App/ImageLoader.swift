@@ -97,6 +97,11 @@ private struct LoadedImage: View {
     let maxPixel: Int
     @State private var image: UIImage?
     @State private var done: Bool
+    /// รูปที่เพิ่งโหลดครั้งแรกค่อย ๆ ชัดขึ้น 0.3 วิ (มีในหน่วยความจำแล้วขึ้นทันที) · การ์ดในรายการจางอย่างเดียว ไม่เบลอ จะได้ไม่หน่วงตอนเลื่อน
+    private var arrive: AnyTransition {
+        maxPixel > RemoteImage.cardPixel && !UIAccessibility.isReduceMotionEnabled
+            ? .modifier(active: Unsharp(blur: 6, opacity: 0), identity: Unsharp(blur: 0, opacity: 1)) : .opacity
+    }
 
     init(url: URL, maxPixel: Int, preview: URL?) {
         self.url = url
@@ -109,17 +114,25 @@ private struct LoadedImage: View {
     var body: some View {
         Group {
             if let image {
-                Image(uiImage: image).resizable().scaledToFill()
+                Image(uiImage: image).resizable().scaledToFill().id(done).transition(arrive)
             } else {
                 ImagePlaceholder()
             }
         }
         .task {
             guard !done, let loaded = await ImageLoader.shared.load(url, maxPixel: maxPixel) else { return }
-            image = loaded
-            done = true
+            withAnimation(.easeOut(duration: 0.3)) {
+                image = loaded
+                done = true
+            }
         }
     }
+}
+
+private struct Unsharp: ViewModifier {
+    let blur: CGFloat
+    let opacity: Double
+    func body(content: Content) -> some View { content.blur(radius: blur).opacity(opacity) }
 }
 
 private struct ImagePlaceholder: View {

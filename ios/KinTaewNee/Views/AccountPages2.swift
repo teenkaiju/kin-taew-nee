@@ -219,15 +219,7 @@ private struct ReviewEditSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                HStack {
-                    ForEach(1...5, id: \.self) { i in
-                        Button { rating = i } label: {
-                            Image(systemName: i <= rating ? "star.fill" : "star").font(.title2).foregroundStyle(Theme.amber)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(i) ดาว")
-                    }
-                }
+                StarPicker(rating: $rating, font: .title2)
                 TextField("เล่าเพิ่มเติม", text: $text, axis: .vertical).lineLimit(3...6)
                 if let error { ErrorBanner(message: error) }
             }
@@ -255,7 +247,6 @@ private struct ReviewEditSheet: View {
 
 struct AcctInviteView: View {
     @State private var info: InviteInfo?
-    @State private var copied = false
 
     var body: some View {
         List {
@@ -280,7 +271,7 @@ struct AcctInviteView: View {
                         HStack {
                             Text(code).font(.kTitle2.monospaced())
                             Spacer()
-                            Button(copied ? "คัดลอกแล้ว" : "คัดลอก") { UIPasteboard.general.string = code; copied = true }
+                            CopyButton(text: code)
                         }
                         ShareLink(item: "ลองสั่งข้าวแถว มจพ ด้วยกินแถวนี้ ใส่โค้ด \(code) ตอนสั่งครั้งแรกได้ส่วนลด \(Config.siteOrigin.absoluteString)") {
                             Label("แชร์ลิงก์ชวนเพื่อน", systemImage: "square.and.arrow.up")

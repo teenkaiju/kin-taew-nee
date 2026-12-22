@@ -258,6 +258,7 @@ struct PromptPayBlock: View {
     @State private var qrView = WebHolder()
     @State private var pick: PhotosPickerItem?
     @State private var busy: String?
+    @StateObject private var press = Press()
     @State private var error: String?
 
     private var qrLive: Bool { detail.order.status == "pending_payment" && left > 0 }
@@ -286,11 +287,12 @@ struct PromptPayBlock: View {
                 NoteBox(text: "QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป", tone: .warn)
             }
             PhotosPicker(selection: $pick, matching: .images) {
-                Label(busy ?? "แนบสลิป", systemImage: "paperclip")
+                PressLabel(title: "แนบสลิป", busyText: busy ?? "กำลังส่งสลิป…", phase: press.phase, icon: "paperclip")
                     .frame(maxWidth: .infinity, minHeight: 52)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(busy != nil)
+            .allowsHitTesting(busy == nil)
+            if let busy { Text(busy).font(.kFootnote).foregroundStyle(Theme.muted) }
             ErrorBanner(message: error)
         }
         .frame(maxWidth: .infinity)
@@ -310,19 +312,23 @@ struct PromptPayBlock: View {
         busy = "กำลังอ่านสลิป…"
         defer { busy = nil; pick = nil }
         do {
-            guard let raw = try await item.loadTransferable(type: Data.self), let image = UIImage(data: raw) else {
-                throw APIError(status: 0, message: "เปิดรูปไม่ได้", code: nil, needs: false)
-            }
-            // ต้องอ่าน QR บนสลิปได้ (เซิร์ฟเวอร์ใช้ข้อมูล QR อ้างอิง)
-            guard let qr = SlipReader.readQR(image) else {
-                throw APIError(status: 0, message: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)", code: nil, needs: false)
-            }
-            busy = "กำลังส่งสลิป…"
-            try await APIClient.shared.uploadSlip(orderId: detail.order.id, image: ImageEncoder.slip(image), qr: qr)
+            _ = try await press.run { try await send(item) }
             onDone()
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    private func send(_ item: PhotosPickerItem) async throws {
+        guard let raw = try await item.loadTransferable(type: Data.self), let image = UIImage(data: raw) else {
+            throw APIError(status: 0, message: "เปิดรูปไม่ได้", code: nil, needs: false)
+        }
+        // ต้องอ่าน QR บนสลิปได้ (เซิร์ฟเวอร์ใช้ข้อมูล QR อ้างอิง)
+        guard let qr = SlipReader.readQR(image) else {
+            throw APIError(status: 0, message: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)", code: nil, needs: false)
+        }
+        busy = "กำลังส่งสลิป…"
+        try await APIClient.shared.uploadSlip(orderId: detail.order.id, image: ImageEncoder.slip(image), qr: qr)
     }
 }
 
@@ -372,7 +378,7 @@ struct PayShopBlock: View {
     let claimed: Bool
     let onDone: () -> Void
     @State private var image: UIImage?
-    @State private var busy = false
+    @StateObject private var press = Press()
     @State private var error: String?
 
     var body: some View {
@@ -386,18 +392,18 @@ struct PayShopBlock: View {
             }
             Text("สแกน QR ถุงเงินของร้านในแอปเป๋าตัง (ใช้สิทธิรัฐได้) แล้วกดปุ่มด้านล่าง ร้านจะเช็กยอดก่อนเริ่มทำ")
                 .font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            Button(busy ? "กำลังแจ้งร้าน…" : "จ่ายในเป๋าตังแล้ว") {
+            Button {
                 Task {
-                    busy = true
-                    defer { busy = false }
                     do {
-                        let _: EmptyResponse = try await APIClient.shared.post("/orders/\(orderId)/paid-at-shop")
+                        guard try await press.run({ try await APIClient.shared.post("/orders/\(orderId)/paid-at-shop", as: EmptyResponse.self) }) != nil else { return }
                         onDone()
                     } catch { self.error = error.localizedDescription }
                 }
+            } label: {
+                PressLabel(title: "จ่ายในเป๋าตังแล้ว", busyText: "กำลังแจ้งร้าน…", phase: press.phase)
             }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(busy || claimed)
+            .disabled(claimed)
             ErrorBanner(message: error)
         }
         .card()
@@ -468,14 +474,7 @@ struct ReviewBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(sent ? "ขอบคุณสำหรับรีวิว" : "ให้คะแนนร้านนี้").font(.kHeadline)
-            HStack {
-                ForEach(1...5, id: \.self) { i in
-                    Button { if !sent { rating = i } } label: {
-                        Image(systemName: i <= rating ? "star.fill" : "star").font(.kTitle2).foregroundStyle(Color(hex: 0xF59E0B))
-                    }
-                    .accessibilityLabel("\(i) ดาว")
-                }
-            }
+            StarPicker(rating: $rating, enabled: !sent)
             if !sent {
                 TextField("เล่าให้ร้านฟังหน่อย (ไม่บังคับ)", text: $text, axis: .vertical).lineLimit(2...4)
                 Button("ส่งรีวิว") {
