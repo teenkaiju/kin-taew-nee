@@ -3,6 +3,7 @@ name: perf-lab
 on:
   push:
     branches: [perf-lab]
+    paths: [perf/refs.json]
 jobs:
   plan:
     runs-on: ubuntu-latest

@@ -33,6 +33,9 @@ function api(p) {
   if (p === "/me") return SIGNED_IN ? { user: { id: "u1", email: "test@example.com", name: "ผู้ทดสอบ", nickname: "ทดสอบ", role: "customer", avatar_url: null, is_demo: false }, shop: null, unread: 0 } : { user: null, shop: null };
   if (p === "/favorites") return { shop_ids: ["s1", "s4"] };
   if (p === "/account/favorites") return { shops: [], menus: [] };
+  if (p === "/account/addresses") return { max: 10, addresses: [{ id: "a1", label: "หอพัก", note: "ตึก 3 ห้อง 512", lat: 13.8221, lng: 100.5122, is_default: true, created_at: 1 }, { id: "a2", label: "ที่ทำงาน", note: "ชั้น 1", lat: 13.8175, lng: 100.516, is_default: false, created_at: 2 }] };
+  if (p === "/account/codes") return { codes: [{ id: "c1", code: "RICE20", source: "shop", state: "available", shop_id: "s0", shop_name: shops[0].name, discount: { kind: "amount", value: 2000 } }] };
+  if (p === "/quote") return { subtotal: 9100, delivery_fee: 1000, discount: 0, total: 10100, distance_m: 450, promos: [] };
   if (p === "/orders/again") return { orders: [] };
   if (p === "/orders") return { orders };
   if (p === "/orders/o0") return { order: { ...orders[0], subtotal: 9000, delivery_fee: 0, discount: 0, pay_method: "promptpay", qr_expires_at: 0, qr_active: false, has_slip: true }, queue: { no: 5, ahead: 1, wait_min: 8, calling: 4 }, items: [{ id: "i1", menu_item_id: "s0-m1", name: "ข้าวมันไก่", price: 4500, qty: 2 }], chat_unread: 0, shop: { id: "s0", name: shops[0].name, phone: "" }, promptpay_hint: "", refund: null };
@@ -45,7 +48,7 @@ function api(p) {
   return {};
 }
 let log = [];
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".woff2": "font/woff2", ".webmanifest": "application/json" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".woff2": "font/woff2", ".webmanifest": "application/json" };
 // อ่านกติกา Cache-Control จาก _headers เหมือน Cloudflare (ค่าเริ่มต้นของ Cloudflare = max-age=0, must-revalidate)
 function cacheFor(p) {
   let cc = "public, max-age=0, must-revalidate";

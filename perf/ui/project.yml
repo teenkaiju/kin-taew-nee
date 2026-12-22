@@ -1,0 +1,12 @@
+name: UiLab
+options: { bundleIdPrefix: lab, deploymentTarget: { iOS: "17.0" } }
+targets:
+  Host: { type: application, platform: iOS, sources: [Host], settings: { GENERATE_INFOPLIST_FILE: YES } }
+  UiTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{ target: Host }]
+    settings: { GENERATE_INFOPLIST_FILE: YES }
+schemes:
+  UiTests: { build: { targets: { Host: all, UiTests: [test] } }, test: { targets: [UiTests] } }

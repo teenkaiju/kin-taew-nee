@@ -1,0 +1,42 @@
+// ลองแผนที่บนเว็บด้วยนิ้วจำลอง: นิ้วเดียวเลื่อนหน้า สองนิ้วซูมแผนที่ ปักหมุดด้วยการเลื่อน
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+const BASE = "http://localhost:8123", OUT = process.env.OUT;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+setTimeout(() => { console.log("นานเกิน 2 นาที"); process.exit(1); }, 120000).unref();
+spawn("google-chrome", ["--headless=new", "--remote-debugging-port=9334", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--user-data-dir=" + fs.mkdtempSync("/tmp/ch-"), "--window-size=390,844", "about:blank"], { stdio: "ignore" });
+let ok; for (let i = 0; i < 100 && !ok; i++) ok = await fetch("http://127.0.0.1:9334/json/version").catch(() => sleep(300).then(() => null));
+const tab = await (await fetch("http://127.0.0.1:9334/json/new?about:blank", { method: "PUT" })).json();
+const ws = new WebSocket(tab.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
+let id = 0; const waits = new Map();
+ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) { waits.get(m.id)(m); waits.delete(m.id); } else if (m.method === "Runtime.consoleAPICalled") console.log("console", m.params.type, m.params.args.map((a) => a.value ?? a.description).join(" ").slice(0, 300)); else if (m.method === "Runtime.exceptionThrown") console.log("EXC", m.params.exceptionDetails.exception?.description?.slice(0, 400)); };
+const send = (method, params = {}) => new Promise((r) => (waits.set(++id, r), ws.send(JSON.stringify({ id, method, params })))).then((m) => { if (m.error) console.log(method, m.error); return m.result; });
+const ev = async (x) => { const r = await send("Runtime.evaluate", { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) console.log("ERR", x.slice(0, 80), r.exceptionDetails.exception?.description?.slice(0, 200)); return r.result?.value; };
+const shot = async (n) => fs.writeFileSync(`${OUT}/${n}.png`, Buffer.from((await send("Page.captureScreenshot")).data, "base64"));
+const until = async (x, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(x)) return true; await sleep(200); } console.log("ไม่เจอ", x); return false; };
+await send("Page.enable"); await send("Runtime.enable");
+await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+await send("Emulation.setLocaleOverride", { locale: "th-TH" });
+await send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("ktn_welcome","1");localStorage.setItem("ktn_signed_in","1");localStorage.setItem("ktn_lang","th");` });
+const box = () => ev(`(()=>{const e=document.querySelector(".map-canvas"); if(!e) return null; e.scrollIntoView({block:"center"}); const r=e.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+const touch = (type, pts) => send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
+async function drag(a, b) { await touch("touchStart", a); for (let i = 1; i <= 12; i++) { await touch("touchMove", a.map(([x, y], k) => [x + ((b[k][0] - x) * i) / 12, y + ((b[k][1] - y) * i) / 12])); await sleep(16); } }
+await send("Page.navigate", { url: BASE + process.env.SHOP });
+await until(`document.querySelector(".list-row")`); await box(); await until(`document.querySelector(".maplibregl-canvas")`); await sleep(5000);
+let c = await box(); console.log("ข้อความในกล่อง:", await ev(`document.querySelector(".map-box")?.innerText`)); await shot("w1-map");
+let y0 = await ev("scrollY");
+await drag([[c.x, c.y]], [[c.x, c.y + 60]]); await shot("w2-one-finger"); await touch("touchEnd", []); await sleep(600);
+console.log("นิ้วเดียวลากบนแผนที่ 60px หน้าเลื่อน:", (await ev("scrollY")) - y0);
+c = await box(); await sleep(1500); y0 = await ev("scrollY");
+await drag([[c.x - 20, c.y], [c.x + 20, c.y]], [[c.x - 90, c.y], [c.x + 90, c.y]]); await touch("touchEnd", []); await sleep(3000);
+console.log("ถ่างสองนิ้ว: หน้าซูม =", await ev("visualViewport.scale"), "หน้าเลื่อน =", (await ev("scrollY")) - y0); await shot("w3-pinch");
+await ev(`document.querySelector(".maplibregl-ctrl-zoom-out")?.click()`); await sleep(1500); await shot("w4-zoom-out");
+// ปักหมุดตอนสั่ง
+await ev(`localStorage.setItem("ktn_cart_s0", JSON.stringify(${process.env.CART}))`);
+await send("Page.navigate", { url: BASE + process.env.CHECKOUT }); await sleep(3000);
+await ev(`[...document.querySelectorAll("button,[role=tab],label")].find(e=>/ส่ง|Deliver/i.test(e.textContent)&&e.textContent.length<20)?.click()`); await sleep(1500);
+await box(); await until(`document.querySelector(".maplibregl-canvas")`); await sleep(4000); await box(); await shot("w5-checkout-saved");
+await ev(`[...document.querySelectorAll(".addr-chip")].at(-1)?.click()`); await sleep(4500); c = await box(); await sleep(300);
+if (c) { await drag([[c.x, c.y]], [[c.x - 80, c.y - 40]]); await touch("touchEnd", []); await sleep(1500); }
+await shot("w6-checkout-pin"); process.exit(0);
