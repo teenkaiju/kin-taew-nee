@@ -215,7 +215,7 @@ final class PhoneTests: XCTestCase {
             send.tap()
             sleep(2)
             shot("44-cart-delivery")
-            if let pin = any("ที่ส่ง") ?? any("หอพัก") { pin.tap(); sleep(5); shot("45-address") }
+            if let pin = any("ปักหมุดที่ส่ง") ?? any("เปลี่ยน") ?? any("เลือก") { pin.tap(); sleep(5); shot("45-address") }
         }
     }
 
