@@ -321,7 +321,7 @@ struct HomeView: View {
             }
             // สร้างการ์ดครบตั้งแต่เปิดหน้า: วัดแล้ว LazyVStack สร้างการ์ดระหว่างเลื่อน ทำให้ main thread งานเพิ่ม ~1.5 เท่าและเฟรมหลุดมากกว่า
             // (รูปบนการ์ดย่อแล้วจึงไม่กินหน่วยความจำ · ถ้าร้านเกินหลักร้อยค่อยแบ่งหน้า)
-            let layout = screen.wide ? AnyLayout(CardColumns(minWidth: 300, spacing: 12, most: 3)) : AnyLayout(VStackLayout(spacing: 12))
+            let layout = screen.wide ? AnyLayout(CardColumns(minWidth: 340, spacing: 12, most: 3)) : AnyLayout(VStackLayout(spacing: 12))
             layout {
                 ForEach(adShops(shown).map { s in AdSlot(shop: s) }) { slot in
                     NavigationLink(value: Route.shop(slot.shop.id)) {
