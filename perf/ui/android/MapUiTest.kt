@@ -28,10 +28,11 @@ class MapUiTest {
         repeat(4) { d.swipe(d.displayWidth / 2, d.displayHeight * 7 / 10, d.displayWidth / 2, d.displayHeight * 3 / 10, 20); Thread.sleep(700) }
         Thread.sleep(1500); shot("a1b-list")
         val ok = java.util.regex.Pattern.compile("ร้านทดสอบ (1|2|4|5|7|8|10|11|13|14|16|17|19|20|22|23|25|26|28|29|31|32|34|35|37|38|40)")
-        for (t in 0 until 6) try {
-            d.waitForIdle(1500)
-            d.findObjects(By.text(ok)).first { it.visibleBounds.centerY() in d.displayHeight * 2 / 10..d.displayHeight * 8 / 10 }.also { note("open ${it.text}") }.click(); break
-        } catch (e: Exception) { note("ลองใหม่ $e"); Thread.sleep(1500) }
+        for (t in 0 until 6) {
+            val b = d.findObjects(By.text(ok)).firstNotNullOfOrNull { o -> runCatching { o.visibleBounds }.getOrNull()?.takeIf { it.centerY() in d.displayHeight * 2 / 10..d.displayHeight * 8 / 10 } }
+            if (b != null) { d.click(b.centerX(), b.centerY()); break }
+            note("ลองใหม่"); Thread.sleep(1500)
+        }
         Thread.sleep(3000); shot("a2-shop")
         down(40) { d.hasObject(By.descContains("แผนที่ตำแหน่งร้าน")) }
         d.swipe(d.displayWidth / 2, d.displayHeight * 6 / 10, d.displayWidth / 2, d.displayHeight * 3 / 10, 40); Thread.sleep(8000); shot("a3-map")
