@@ -56,11 +56,14 @@ extension EnvironmentValues {
 /// อ่านความกว้างหน้าต่างแล้วบอกทุกหน้าข้างใน
 struct ScreenReader<Content: View>: View {
     @ViewBuilder let content: () -> Content
+    @Environment(\.horizontalSizeClass) private var sizeClass
     var body: some View {
         GeometryReader { g in
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .environment(\.screen, Screen(window: g.size.width))
+                // iPadOS 18 ยกแถบแท็บขึ้นไปบนหัวเมื่อหน้าต่างกว้างแบบ regular (เช่น ครึ่งจอ 13 นิ้ว): หน้าแบบมือถือต้องได้แถบล่างเสมอ
+                .environment(\.horizontalSizeClass, g.size.width < 700 ? .compact : sizeClass)
         }
         #if DEBUG
         .frame(maxWidth: testWidth)
@@ -527,7 +530,8 @@ struct CardColumns: Layout {
     var most = 4
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let w = proposal.replacingUnspecifiedDimensions(by: CGSize(width: minWidth, height: 0)).width
+        // HStack ลองถามด้วยความกว้างอนันต์ด้วย: ต้องได้เลขจริงเสมอ
+        let w = min(max(proposal.replacingUnspecifiedDimensions(by: CGSize(width: minWidth, height: 0)).width, 1), 10_000)
         return CGSize(width: w, height: frames(w, subviews).map(\.maxY).max() ?? 0)
     }
 
@@ -554,7 +558,7 @@ struct CardColumns: Layout {
             var end = i
             while end < subviews.count, subviews[end][ColumnItem.self] { end += 1 }
             let n = min(fit, end - i)
-            let w = (width - spacing * CGFloat(n - 1)) / CGFloat(n)
+            let w = max(1, (width - spacing * CGFloat(n - 1)) / CGFloat(n))
             var tops = [CGFloat](repeating: y, count: n)
             for k in i ..< end {
                 let c = tops.indices.min { tops[$0] < tops[$1] - 0.5 } ?? 0

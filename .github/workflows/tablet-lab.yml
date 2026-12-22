@@ -24,5 +24,6 @@ jobs:
         run: |
           bash ios/ci-tablet.sh iPad || true
           python3 -m pip install --break-system-packages -q pillow
+          sleep 5; python3 lab/crash.py
           python3 lab/montage.py shots/iPad
           bash ios/ci-tablet.sh iPhone || true
