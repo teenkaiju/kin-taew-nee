@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -391,7 +392,7 @@ private fun AddressPage(shopName: String, f: CartForm, onClose: () -> Unit, onUs
         Box(Modifier.weight(1f)) {
             PinPicker(
                 point, { savedId = null; point = it }, { if (loc.hasPermission) move() else ask() }, height = null,
-                inset = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValuesPlus(start = 50.dp, bottom = 24.dp),
+                inset = PaddingValues(start = 50.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), bottom = 24.dp),
             )
             IconRound(Icons.AutoMirrored.Outlined.ArrowBackIos, "กลับ", onClose, Modifier.statusBarsPadding().padding(start = 8.dp, top = 13.dp).shadow(3.dp, CircleShape), size = 46.dp, glyph = 20.dp)
         }
@@ -417,12 +418,6 @@ private fun AddressPage(shopName: String, f: CartForm, onClose: () -> Unit, onUs
             Modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 10.dp), enabled = point != null && telOK && problem == null,
         )
     }
-}
-
-@Composable
-private fun WindowInsets.asPaddingValuesPlus(start: Dp, bottom: Dp): PaddingValues {
-    val top = with(androidx.compose.ui.platform.LocalDensity.current) { getTop(this).toDp() }
-    return PaddingValues(start = start, top = top, bottom = bottom)
 }
 
 /** ช่องกรอกมีกรอบ ชื่อช่องอยู่ข้างในด้านบน */

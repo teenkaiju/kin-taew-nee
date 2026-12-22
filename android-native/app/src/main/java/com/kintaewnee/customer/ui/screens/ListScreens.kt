@@ -1,5 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.LocalScreen
 import com.kintaewnee.customer.ui.components.ring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
@@ -88,6 +89,7 @@ private val doneStatuses = setOf("completed", "cancelled", "rejected")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrdersListScreen() {
+    if (!LocalScreen.current.wide) return PhoneOrders()
     val c = K.colors
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
@@ -307,6 +309,7 @@ fun ChatsListScreen() {
         delay(1500)
         while (true) { load(); delay(15_000) }
     }
+    if (!LocalScreen.current.wide) return PhoneChats(userId != null, chats, error) { load() }
 
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar("แชท", large = true)
@@ -422,6 +425,7 @@ fun NotificationsScreen() {
         }
     }
     LaunchedEffect(userId) { load() }
+    if (!LocalScreen.current.wide) return PhoneNotifications(userId != null, items, days, error, { load() }) { markRead(it) }
 
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar("แจ้งเตือน", onBack = backAction()) {

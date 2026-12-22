@@ -1,5 +1,20 @@
 package com.kintaewnee.customer.ui.screens
 
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
+import com.kintaewnee.customer.ui.components.slide
+import com.kintaewnee.customer.ui.components.pressable
+import com.kintaewnee.customer.ui.components.PintoPull
+import com.kintaewnee.customer.ui.LocalTab
 import com.kintaewnee.customer.ui.components.HeartIcon
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -249,14 +264,43 @@ fun HomeScreen() {
 
     val placeText = placeName ?: if (location != null) "ตำแหน่งปัจจุบัน" else "ร้านหลัง มจพ."
 
-    PullToRefreshBox(
-        isRefreshing = refreshing,
-        onRefresh = { scope.launch { refreshing = true; load(); refreshing = false } },
-        modifier = Modifier.fillMaxSize().background(c.bgSoft),
-    ) {
+    // แผงกรองใต้ชิปวิธีรับ (มือถือ)
+    var filtering by rememberSaveable { mutableStateOf(false) }
+    val toTab = LocalTab.current
+    fun sort(k: String) { sortBy = k; if (k == "near" && location == null) askLocation() }
+    fun favs(on: Boolean) { if (me?.user != null) favOnly = on else nav.navigate(Routes.LOGIN) }
+
+    fun LazyListScope.cuisineRow() {
+        item(key = "cuisines") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SectionTitle("หมวดหมู่", if (cuisine == null) null else "ดูทั้งหมด") { cuisine = null }
+                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    items(cuisines) { (name, icon) ->
+                        val on = cuisine == name
+                        Column(
+                            Modifier.width(72.dp).clip(RoundedCornerShape(12.dp)).clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                cuisine = if (on) null else name
+                            },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                Modifier.padding(top = 2.dp).size(62.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(if (on) c.ink else c.surface),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(icon, null, tint = if (on) c.onInk else c.ink) }
+                            Text(name, style = if (on) KType.caption.semibold() else KType.caption, color = c.ink, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val page: @Composable BoxScope.() -> Unit = {
         LazyColumn(
             Modifier.align(Alignment.TopCenter).widthIn(max = if (screen.wide) HOME_MAX else Dp.Unspecified).fillMaxSize().statusBarsPadding(),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = if (screen.wide) 32.dp else 90.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             item(key = "head") {
@@ -266,7 +310,8 @@ fun HomeScreen() {
                             Text("สั่งจาก", style = KType.caption, color = c.muted)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Icon(if (location == null) Icons.Outlined.LocationSearching else Icons.Filled.MyLocation, null, tint = c.brand, modifier = Modifier.size(18.dp))
-                                Text(placeText, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(placeText, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                if (!screen.wide) Icon(Icons.Filled.KeyboardArrowDown, null, tint = c.ink, modifier = Modifier.size(18.dp))
                             }
                         }
                         Spacer(Modifier.width(8.dp))
@@ -286,20 +331,31 @@ fun HomeScreen() {
                         }
                     }
                     Text(greeting, style = KType.title2, color = c.ink)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!screen.wide) PhoneSearchRow(filtering, openOnly || favOnly || sortBy != "auto", { nav.navigate(Routes.SEARCH) }) { filtering = !filtering }
+                    else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         SearchField(q, { q = it }, Modifier.weight(1f))
                         FilterMenu(
                             openOnly, { openOnly = it }, sortBy,
-                            { sortBy = it; if (it == "near" && location == null) askLocation() },
+                            { sort(it) },
                             favOnly,
-                            { if (me?.user != null) favOnly = it else nav.navigate(Routes.LOGIN) },
+                            { favs(it) },
                         )
                         if (oneRow) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             methods.forEach { m -> Chip(m.second, method == m.first) { method = m.first } }
                         }
                     }
-                    if (!oneRow) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(methods) { m -> Chip(m.second, method == m.first) { method = m.first } }
+                    if (!oneRow) Column {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(methods) { m -> Chip(m.second, method == m.first) { method = m.first } }
+                        }
+                        if (!screen.wide) AnimatedVisibility(filtering, enter = expandVertically(slide()) + fadeIn(tween(200)), exit = shrinkVertically(slide()) + fadeOut(tween(150))) {
+                            Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 14.dp), Arrangement.spacedBy(8.dp)) {
+                                Chip("เปิดอยู่ตอนนี้", openOnly) { openOnly = !openOnly }
+                                Chip("รอน้อยสุด", sortBy == "wait") { sort(if (sortBy == "wait") "auto" else "wait") }
+                                Chip("ใกล้สุด", sortBy == "near") { sort(if (sortBy == "near") "auto" else "near") }
+                                Chip("ร้านโปรด", favOnly) { favs(!favOnly) }
+                            }
+                        }
                     }
                 }
             }
@@ -307,6 +363,8 @@ fun HomeScreen() {
             if (needle.isNotEmpty()) {
                 if (hits.isNotEmpty()) item(key = "hits") { MenuResults(q, hits) }
             } else {
+                // มือถือ: หมวดหมู่มาก่อนแบนเนอร์
+                if (!screen.wide) cuisineRow()
                 item(key = "banners") {
                     if (screen.wide) Row(verticalAlignment = Alignment.Top) {
                         Box(Modifier.weight(1f)) { PromoCarousel(openBanners, 220.dp) }
@@ -314,31 +372,8 @@ fun HomeScreen() {
                     } else PromoCarousel(openBanners)
                 }
                 me?.user?.let { u -> item(key = "again-" + u.id) { OrderAgainRow(u.id) } }
-                item(key = "cuisines") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SectionTitle("หมวดหมู่", if (cuisine == null) null else "ดูทั้งหมด") { cuisine = null }
-                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            items(cuisines) { (name, icon) ->
-                                val on = cuisine == name
-                                Column(
-                                    Modifier.width(72.dp).clip(RoundedCornerShape(12.dp)).clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        cuisine = if (on) null else name
-                                    },
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Box(
-                                        Modifier.padding(top = 2.dp).size(62.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(if (on) c.ink else c.surface),
-                                        contentAlignment = Alignment.Center,
-                                    ) { Icon(icon, null, tint = if (on) c.onInk else c.ink) }
-                                    Text(name, style = if (on) KType.caption.semibold() else KType.caption, color = c.ink, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                }
-                if (!screen.wide) item(key = "spin") { SpinEntry(Modifier.padding(horizontal = 16.dp)) { nav.navigate(Routes.SPIN) } }
+                if (screen.wide) cuisineRow()
+                if (!screen.wide) item(key = "spin") { SpinEntry(Modifier.padding(horizontal = 16.dp)) { toTab(1) } }
                 if (cuisine == null && popular.isNotEmpty()) item(key = "popular") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionTitle("ยอดนิยมใกล้คุณ")
@@ -390,6 +425,34 @@ fun HomeScreen() {
                     nav.navigate(Routes.shop(s.id))
                 }
             }
+        }
+    }
+    if (screen.wide) PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = { scope.launch { refreshing = true; load(); refreshing = false } },
+        modifier = Modifier.fillMaxSize().background(c.bgSoft),
+        content = page,
+    ) else PintoPull({ load() }, Modifier.fillMaxSize().background(c.bgSoft)) {
+        page()
+        OrderStatusBar()
+    }
+}
+
+/** มือถือ: แตะแล้วเปิดหน้าค้นหา · ปุ่มขวากางแผงกรอง */
+@Composable
+private fun PhoneSearchRow(open: Boolean, dot: Boolean, onSearch: () -> Unit, onFilter: () -> Unit) {
+    val c = K.colors
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier.weight(1f).height(50.dp).pressable(onClick = onSearch).clip(RoundedCornerShape(16.dp)).background(c.surface).padding(horizontal = 14.dp),
+            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Search, null, tint = c.muted)
+            Text("ค้นหาร้านหรือเมนู", style = KType.body, color = c.muted)
+        }
+        Box(Modifier.size(50.dp).pressable(onClick = onFilter).clip(RoundedCornerShape(16.dp)).background(c.surface), Alignment.Center) {
+            Icon(Icons.Outlined.Tune, if (open) "พับตัวกรองและการเรียง" else "ตัวกรองและการเรียง", tint = c.ink)
+            if (dot) Box(Modifier.align(Alignment.TopEnd).offset((-6).dp, 6.dp).size(10.dp).clip(CircleShape).background(c.brand))
         }
     }
 }

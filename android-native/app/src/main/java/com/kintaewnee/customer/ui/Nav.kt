@@ -14,6 +14,7 @@ object Routes {
     const val PAYMENTS = "payments"
     const val PROFILE = "profile"
     const val SPIN = "spin"
+    const val SEARCH = "search"
     const val ACCT_MORE = "acct/more"
     const val ACCT_SUMMARY = "acct/summary"
     const val ACCT_HISTORY = "acct/history"
@@ -68,6 +69,9 @@ class Nav(
     }
 }
 
+/** ไปแท็บล่าง (0 หน้าแรก · 1 จับฉลาก · 2 ออเดอร์ · 3 แชท · 4 บัญชี) จากหน้าแรกของแท็บอื่น */
+val LocalTab = compositionLocalOf<(Int) -> Unit> { {} }
+
 val LocalNav = compositionLocalOf<Nav> { error("ยังไม่ได้ตั้ง NavHost") }
 
 /** แปลงลิงก์ของเว็บ (จากแจ้งเตือน) เป็นหน้าในแอป · ไม่รู้จัก = null */
@@ -80,7 +84,8 @@ fun routeForUrl(url: String): String? {
         parts.size >= 2 && parts[0] == "orders" -> Routes.order(parts[1])
         parts.size >= 3 && parts[0] == "o" && parts[2] == "receipt" -> Routes.receipt(parts[1])
         parts.size >= 2 && parts[0] == "o" -> Routes.order(parts[1])
-        parts.size >= 2 && parts[0] == "shops" -> Routes.shop(parts[1])
+        // /s/<id> = ลิงก์ที่ปุ่มแชร์ร้านส่งออกไป
+        parts.size >= 2 && (parts[0] == "shops" || parts[0] == "s") -> Routes.shop(parts[1])
         parts.isNotEmpty() && parts[0] == "notifications" -> Routes.NOTIFICATIONS
         else -> null
     }
