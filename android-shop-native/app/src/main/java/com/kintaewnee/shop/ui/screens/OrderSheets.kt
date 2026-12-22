@@ -8,12 +8,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +65,7 @@ import com.kintaewnee.shop.ui.components.Sheet
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.Tone
 import com.kintaewnee.shop.ui.components.ZoomImage
+import com.kintaewnee.shop.ui.components.colors
 import com.kintaewnee.shop.ui.components.rememberLoader
 import com.kintaewnee.shop.ui.queueLabel
 import com.kintaewnee.shop.ui.tap
@@ -82,6 +87,8 @@ fun OrderSheets(s: OrderSheet, onClose: () -> Unit) = when (s) {
     is OrderSheet.Refund -> RefundSheet(s.o, onClose)
     is OrderSheet.ReportUnpaid -> ReportUnpaidSheet(s.o, onClose)
     OrderSheet.NewWalkin -> WalkinSheet(onClose)
+    is OrderSheet.Detail -> OrderDetailSheet(s.id, onClose)
+    OrderSheet.Done -> DoneSheet(onClose)
 }
 
 /** ไม่พบเงินเข้า: ไม่ต้องคืนเงิน ระบบแจ้งแอดมิน */

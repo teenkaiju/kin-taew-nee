@@ -1,9 +1,11 @@
 package com.kintaewnee.shop.store
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kintaewnee.shop.api.Api
+import com.kintaewnee.shop.api.ApiError
 import com.kintaewnee.shop.api.Badges
 import com.kintaewnee.shop.api.Courier
 import com.kintaewnee.shop.api.CouriersResponse
@@ -17,6 +19,8 @@ import com.kintaewnee.shop.api.ShopSaved
 import com.kintaewnee.shop.api.Walkin
 import com.kintaewnee.shop.auth.quiet
 import com.kintaewnee.shop.launchApp
+import com.kintaewnee.shop.ui.nowSec
+import com.kintaewnee.shop.ui.theme.b
 import com.kintaewnee.shop.userMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -66,6 +70,27 @@ class ShopStore {
     var fresh by mutableStateOf<Set<String>>(emptySet())
         private set
 
+    /** จอกว้าง: ออเดอร์ใหม่ขึ้นเต็มจอจนกว่าจะกดรับหรือกดหยุดเสียง (ว่าง = ไม่ขึ้น) */
+    var incoming by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    /** จอกว้างใช้หน้าออเดอร์ใหม่เต็มจอ (จอแคบเตือนด้วยข้อความสั้นแบบเดิม) */
+    var takeover = false
+        set(v) { field = v; if (!v) incoming = emptySet() }
+
+    /** ต่อเซิร์ฟเวอร์ไม่ได้ตั้งแต่กี่โมง (null = ต่อได้) · นับเมื่อพลาดติดกัน 2 ครั้ง กันขึ้นเพราะสัญญาณสะดุดแวบเดียว */
+    var offlineSince by mutableStateOf<Long?>(null)
+        private set
+    private var misses = 0
+    private var lastContact = nowSec()
+
+    /** พนักงานส่ง: งานที่ยังส่งไม่เสร็จ (หน้างานส่งเป็นคนบอก) */
+    var activeJobs by mutableStateOf(0)
+
+    /** ใช้ถ่ายภาพหน้าจออัตโนมัติ (debug เท่านั้น) */
+    var testNewOrder = false
+    var testOffline = false
+
     var watch: Watch = Watch.Badges
         private set
 
@@ -108,6 +133,10 @@ class ShopStore {
         chatUnread = 0
         supportUnread = 0
         refundsPending = 0
+        activeJobs = 0
+        incoming = emptySet()
+        offlineSince = null
+        misses = 0
         fresh = emptySet()
         error = null
         seenNew = null
@@ -160,6 +189,7 @@ class ShopStore {
         loadingOrders = true
         try {
             val r: OrdersResponse = Api.get("/shop/orders")
+            connected()
             val waiting = r.orders.filter { it.status == "slip_review" }.map { it.id }.toSet()
             val unread = r.orders.sumOf { it.unread }
             // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · ข้อความแชทใหม่ = ดัง 1 รอบ
@@ -169,14 +199,17 @@ class ShopStore {
                 if (added.isNotEmpty()) {
                     Chime.play(3)
                     Feedback.warning()
-                    Toast.show(if (added.size == 1) "ออเดอร์ใหม่ #${added[0].code} · รอตรวจสลิป" else "ออเดอร์ใหม่ ${added.size} รายการ · รอตรวจสลิป")
+                    if (!takeover) Toast.show(if (added.size == 1) "ออเดอร์ใหม่ #${added[0].code} · รอตรวจสลิป" else "ออเดอร์ใหม่ ${added.size} รายการ · รอตรวจสลิป")
                     fresh = added.map { it.id }.toSet()
+                    if (takeover) incoming = waiting
                 } else if (unread > (seenUnread ?: unread)) {
                     Chime.play(1)
                 }
             }
+            if (seen == null && takeover && testNewOrder) incoming = waiting
             seenNew = waiting
             seenUnread = unread
+            incoming = incoming intersect waiting
             orders = r.orders
             stats = r.stats
             walkins = r.walkins.orEmpty()
@@ -186,14 +219,38 @@ class ShopStore {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            missed(e)
             error = userMessage(e)
         } finally {
             loadingOrders = false
         }
     }
 
-    private suspend fun loadBadges() {
-        val b = quiet { Api.get<Badges>("/shop/badges") } ?: return
+    /** กด "หยุดเสียง ดูทีหลัง" หรือไปตรวจสลิป */
+    fun silence() { incoming = emptySet() }
+
+    fun connected() {
+        misses = 0
+        lastContact = nowSec()
+        offlineSince = if (testOffline) offlineSince ?: nowSec() else null
+    }
+
+    fun missed(e: Exception) {
+        if ((e as? ApiError)?.status != 0) return
+        misses++
+        if (misses >= 2 && offlineSince == null) offlineSince = lastContact
+    }
+
+    suspend fun loadBadges() {
+        val b: Badges = try {
+            Api.get("/shop/badges")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            missed(e)
+            return
+        }
+        connected()
         // อยู่หน้าอื่น: มีออเดอร์ใหม่เข้า → ไปดึงรายการมา (เสียงและข้อความดังจากที่เดียวกัน)
         if (watch == Watch.Badges && (b.newOrders > newOrders || b.chatUnread > chatUnread)) loadOrders()
         if (watch == Watch.Badges) {
