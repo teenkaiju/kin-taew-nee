@@ -8,7 +8,8 @@ import { t } from "@/lib/i18n.ts";
 export default function ContinuePage() {
   const { me, reload } = useSession();
   const params = new URLSearchParams(location.search);
-  const via = params.get("via") === "line" ? "line" : "google";
+  const rawVia = params.get("via");
+  const via = rawVia === "line" ? "line" : rawVia === "email" ? "email" : "google";
   const rawNext = params.get("next") || "/";
   const next = rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/login") ? rawNext : "/";
   const [slow, setSlow] = useState(false);
@@ -23,11 +24,12 @@ export default function ContinuePage() {
       navigate("/login?error=state", true);
       return;
     }
-    setLastLogin({ nick: me.user.nickname || me.user.name || "", via });
+    // "ยินดีต้อนรับกลับ" แตะเดียวมีเฉพาะ Google/LINE (อีเมลต้องกรอกรหัสผ่านอยู่ดี)
+    if (via !== "email") setLastLogin({ nick: me.user.nickname || me.user.name || "", via });
     navigate(next, true);
   }, [me, next, via]);
 
-  const name = via === "line" ? "LINE" : "Google";
+  const name = via === "line" ? "LINE" : via === "email" ? t("อีเมล") : "Google";
   return (
     <div className="phone cust-login">
       <div className="login-center" style={{ gap: 18, padding: "0 32px" }}>
@@ -36,7 +38,7 @@ export default function ContinuePage() {
         <div className="stack" style={{ gap: 6 }}>
           <strong style={{ fontSize: 18 }}>{t("กำลังเข้าสู่ระบบด้วย {0}", { 0: name })}</strong>
           <span className="muted" style={{ fontSize: 14, lineHeight: 1.6 }} role="status">
-            {t("กลับมาจากหน้า {0} แล้ว กำลังเปิดบัญชีของคุณ", { 0: name })}
+            {via === "email" ? t("กำลังเปิดบัญชีของคุณ") : t("กลับมาจากหน้า {0} แล้ว กำลังเปิดบัญชีของคุณ", { 0: name })}
           </span>
         </div>
       </div>

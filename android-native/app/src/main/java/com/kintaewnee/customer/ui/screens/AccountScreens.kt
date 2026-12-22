@@ -131,7 +131,7 @@ private fun Feature(icon: androidx.compose.ui.graphics.vector.ImageVector, text:
     }
 }
 
-/** เข้าสู่ระบบ: Google · Apple และ LINE ยังไม่เปิด · บัญชีทดลอง (เมื่อเซิร์ฟเวอร์เปิด) */
+/** เข้าสู่ระบบ: Google · อีเมล + รหัสผ่าน (EmailAuthCard) · Apple และ LINE ยังไม่เปิด · บัญชีทดลอง (เมื่อเซิร์ฟเวอร์เปิด) */
 @Composable
 fun LoginScreen() {
     val session = AppState.session
@@ -145,6 +145,7 @@ fun LoginScreen() {
     val config by session.config.collectAsState()
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var showEmail by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { session.loginError.value = null }
     LaunchedEffect(me?.user?.id) { if (me?.user != null) nav.popBackStack() }
@@ -169,6 +170,9 @@ fun LoginScreen() {
             SecondaryButton("ดำเนินการต่อด้วย LINE", {}, enabled = false)
             Text("Apple และ LINE ยังไม่เปิดใช้", style = KType.footnote, color = c.muted)
             ErrorBanner(error)
+            if (config?.app?.email == true) {
+                if (showEmail) EmailAuthCard() else SecondaryButton("ใช้อีเมลและรหัสผ่าน", { showEmail = true }, enabled = !busy)
+            }
             if (config?.demo == true) {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(K.radius)).background(c.surface).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("บัญชีทดลอง", style = KType.headline, color = c.ink)
