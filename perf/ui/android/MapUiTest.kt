@@ -41,7 +41,7 @@ class MapUiTest {
         desc("แผนที่ตำแหน่งร้าน")!!.pinchOpen(0.7f, 800); Thread.sleep(4000)
         val r3 = desc("แผนที่ตำแหน่งร้าน")!!.visibleBounds; note("ถ่างสองนิ้ว: หน้าเลื่อน ${r3.top - r2.top}"); shot("a5-pinch")
         d.swipe(arrayOf(Point(r3.centerX() - 200, r3.centerY()), Point(r3.centerX() + 100, r3.centerY())), 20); Thread.sleep(250); shot("a6-hint")
-        tap(By.descContains("ไปตำแหน่งของฉัน")); Thread.sleep(4000); shot("a7-me")
+        tap(By.descContains("ไปตำแหน่งของฉัน")); Thread.sleep(14000); shot("a7-me")
         d.swipe(d.displayWidth / 2, d.displayHeight * 3 / 10, d.displayWidth / 2, d.displayHeight * 7 / 10, 20); Thread.sleep(800)
         tap(By.descContains("เพิ่ม เมนู")); Thread.sleep(700); shot("a8-cart"); tap(By.textContains("ดูตะกร้า")); Thread.sleep(3000)
         shot("a9-checkout"); tap(By.textContains("ร้านส่ง")); Thread.sleep(6000); shot("a10-checkout-saved")
@@ -51,7 +51,9 @@ class MapUiTest {
             d.swipe(b.centerX(), b.centerY() - 60, b.centerX() - 150, b.centerY() + 150, 30); Thread.sleep(3000)
             note("ลากแผนที่ปักหมุด: หน้าเลื่อน ${desc("แผนที่ เลื่อนให้หมุด")!!.visibleBounds.top - b.top}"); shot("a12-pin-moved")
         } ?: note("no picker")
-        d.findObject(By.clazz("android.widget.EditText"))?.let { it.click(); it.text = "หอพัก"; Thread.sleep(2500); shot("a12a-search"); tap(By.textContains("หอพักทดสอบ")); Thread.sleep(4000); shot("a12b-picked") } ?: note("no search")
+        val box = By.clazz("android.widget.EditText")
+        if (tap(box)) { Thread.sleep(1500); for (i in 0 until 5) { try { d.findObject(box).text = "หอพัก"; break } catch (e: Exception) { Thread.sleep(700) } }
+            Thread.sleep(3500); shot("a12a-search"); tap(By.text("หอพักทดสอบ")); Thread.sleep(5000); shot("a12b-picked") } else note("no search")
         for (i in 0 until 4) { if (d.hasObject(By.text("บัญชี"))) break; d.pressBack(); Thread.sleep(1200) }
         if (!d.hasObject(By.text("บัญชี"))) { note("หน้าหลักหาย"); shot("a13-lost"); return }
         tap(By.textContains("บัญชี")); Thread.sleep(2500); shot("a13-account")
