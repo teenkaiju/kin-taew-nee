@@ -7,19 +7,22 @@ import SwiftUI
 struct Screen: Equatable {
     /// ความกว้างหน้าต่าง
     var window: CGFloat = 390
-    /// ความกว้างของช่องที่หน้านี้อยู่ (หักแถบซ้ายและรายการด้านข้างแล้ว)
+    /// ความกว้างของช่องที่หน้านี้อยู่ (หักขอบและรายการด้านข้างแล้ว)
     var pane: CGFloat = 390
 
-    static let rail: CGFloat = 88
+    static let edge: CGFloat = 16
+    static let gap: CGFloat = 12
     var wide: Bool { window >= 700 }
-    /// ความกว้างรายการด้านซ้ายของหน้าแบบสองช่อง (ออเดอร์ แชท บัญชี)
-    var list: CGFloat { window < 800 ? 300 : window < 1200 ? 340 : 380 }
+    /// กว้างพอสำหรับสามช่อง (แท็บเล็ตแนวนอน)
+    var roomy: Bool { window >= 1000 }
+    /// ความกว้างรายการด้านซ้าย (ออเดอร์ แชท บัญชี)
+    var list: CGFloat { roomy ? 300 : 270 }
 
     init() {}
 
     init(window: CGFloat) {
         self.window = window
-        pane = window >= 700 ? window - Self.rail : window
+        pane = window >= 700 ? window - Self.edge * 2 : window
     }
 
     func resized(_ w: CGFloat) -> Screen {
@@ -31,11 +34,17 @@ struct Screen: Equatable {
 
 private struct ScreenKey: EnvironmentKey { static let defaultValue = Screen() }
 private struct PaneKey: EnvironmentKey { static let defaultValue: Pane? = nil }
+private struct InPaneKey: EnvironmentKey { static let defaultValue = false }
 
 extension EnvironmentValues {
     var screen: Screen {
         get { self[ScreenKey.self] }
         set { self[ScreenKey.self] = newValue }
+    }
+    /// อยู่ในช่องขวาของหน้าสองช่อง: ใช้หน้าแบบคอลัมน์เดียว ไม่แบ่งช่องซ้อนอีก
+    var inPane: Bool {
+        get { self[InPaneKey.self] }
+        set { self[InPaneKey.self] = newValue }
     }
     /// มีค่า = หน้านี้เป็นรายการด้านซ้าย แตะแล้วเปิดในช่องขวา
     var pane: Pane? {
@@ -83,7 +92,42 @@ private struct Readable: ViewModifier {
     }
 }
 
-// MARK: - แถบซ้าย (แทนแถบล่างของมือถือ)
+// MARK: - ช่อง (มุมบนโค้ง ยาวถึงขอบล่างจอ)
+
+struct PanelShape: ViewModifier {
+    var fill = Theme.surface
+    var border = true
+    private var shape: UnevenRoundedRectangle { UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22, style: .continuous) }
+    func body(content: Content) -> some View {
+        content
+            .background { shape.fill(fill).ignoresSafeArea(edges: .bottom) }
+            .mask { shape.ignoresSafeArea(edges: .bottom) }
+            .overlay { if border { shape.stroke(Theme.hair, lineWidth: 1).ignoresSafeArea(edges: .bottom).allowsHitTesting(false) } }
+    }
+}
+
+extension View {
+    func panel(_ fill: Color = Theme.surface, border: Bool = true) -> some View { modifier(PanelShape(fill: fill, border: border)) }
+
+    /// ปุ่มวงกลมบนแถบบน 48
+    func round(_ size: CGFloat = 48, fill: Color = Theme.surface) -> some View {
+        font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.ink)
+            .frame(width: size, height: size)
+            .background(fill, in: Circle())
+            .overlay(Circle().stroke(Theme.hair))
+            .contentShape(Circle())
+    }
+}
+
+// MARK: - แถบบน (แทนแถบล่างของมือถือ): สั่งจาก · ค้นหา · เมนูหลักเป็นแคปซูลเดียว · แจ้งเตือน
+
+/// คำค้นหน้าแรก ใช้ร่วมกันระหว่างแถบบนกับหน้าแรก
+@MainActor
+final class Finder: ObservableObject {
+    @Published var q = ""
+    /// เปลี่ยนเลข = ให้ช่องค้นหาหน้าแรกพร้อมพิมพ์ (แตะช่องค้นหาจากแท็บอื่น)
+    @Published var asks = 0
+}
 
 struct RailItem: Identifiable {
     let id: Int
@@ -92,52 +136,231 @@ struct RailItem: Identifiable {
     var badge = 0
 }
 
-struct SideRail: View {
+/// ตัวเลขบนแท็บ: เด้งตอนเพิ่ม
+struct PopBadge: View {
+    let count: Int
+    @State private var scale: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        if count > 0 {
+            Text(count > 99 ? "99+" : "\(count)").font(.b(12, .semibold)).foregroundStyle(.white)
+                .padding(.horizontal, 5).frame(minWidth: 20, minHeight: 20)
+                .background(Theme.brand, in: Capsule()).fixedSize()
+                .scaleEffect(scale)
+                .onAppear(perform: pop)
+                .onChange(of: count) { old, new in if new > old { pop() } }
+        }
+    }
+
+    private func pop() {
+        guard !reduceMotion else { return }
+        scale = 0.3
+        withAnimation(.timingCurve(0.34, 1.56, 0.64, 1, duration: 0.35)) { scale = 1 }
+    }
+}
+
+struct TopBar: View {
     let items: [RailItem]
     let selected: Int
     let onTap: (Int) -> Void
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var finder: Finder
+    @EnvironmentObject private var loc: LocationProvider
+    @Environment(\.screen) private var screen
+    @FocusState private var typing: Bool
+    @State private var bell = false
+    @State private var login = false
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 8) {
-                Image("Logo").resizable().scaledToFit().frame(width: 48, height: 48)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .padding(.top, 8).padding(.bottom, 10)
-                    .accessibilityHidden(true)
-                ForEach(items) { i in button(i) }
-            }
-            .frame(width: Screen.rail)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(width: Screen.rail)
-        .background(Theme.surface.ignoresSafeArea())
-        .overlay(alignment: .trailing) { Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea() }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("เมนูหลัก")
-    }
-
-    private func button(_ i: RailItem) -> some View {
-        let on = selected == i.id
-        return Button { onTap(i.id) } label: {
-            VStack(spacing: 4) {
-                i.icon.font(.system(size: 22, weight: on ? .semibold : .regular)).frame(height: 28)
-                    .overlay(alignment: .topTrailing) {
-                        if i.badge > 0 {
-                            Text(i.badge > 99 ? "99+" : "\(i.badge)").font(.caption2.bold()).foregroundStyle(.white)
-                                .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
-                                .background(Theme.brand, in: Capsule()).fixedSize().offset(x: 13, y: -7)
+        HStack(spacing: 8) {
+            Image("Logo").resizable().scaledToFit().frame(width: 48, height: 48)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .accessibilityHidden(true)
+            if screen.window >= 780 { place }
+            search
+            HStack(spacing: 2) { ForEach(items) { i in tab(i) } }
+                .padding(2)
+                .background(Theme.surface, in: Capsule())
+                .overlay(Capsule().stroke(Theme.hair))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("เมนูหลัก")
+            if session.isLoggedIn {
+                Button { bell = true } label: {
+                    Image(systemName: "bell").round(52)
+                        .overlay(alignment: .topTrailing) {
+                            if session.unread > 0 { Circle().fill(Theme.brand).frame(width: 10, height: 10).offset(x: -12, y: 12) }
                         }
-                    }
-                Text(i.title).font(.kCaption.weight(on ? .semibold : .medium)).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .accessibilityLabel(session.unread > 0 ? "การแจ้งเตือน ยังไม่อ่าน \(session.unread)" : "การแจ้งเตือน")
+            } else {
+                Button("เข้าสู่ระบบ") { login = true }
+                    .font(.b(15, .semibold)).foregroundStyle(Theme.onInk).lineLimit(1).fixedSize()
+                    .padding(.horizontal, 16).frame(height: 48)
+                    .background(Theme.ink, in: Capsule())
             }
-            .foregroundStyle(on ? Theme.brandDark : Theme.muted)
-            .frame(width: 72, height: 64)
-            .background(on ? Theme.brandTint : .clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .frame(height: 52)
+        .padding(.horizontal, Screen.edge)
+        .padding(.top, 4).padding(.bottom, 10)
+        .dynamicTypeSize(...DynamicTypeSize.large)
+        .sheet(isPresented: $bell) {
+            NavigationStack {
+                NotificationsView().appDestinations()
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { bell = false } } }
+            }
+            .environment(\.screen, Screen())
+        }
+        .sheet(isPresented: $login) { LoginView() }
+        .onChange(of: finder.asks) { _, _ in if selected == 0 { typing = true } }
+    }
+
+    private var place: some View {
+        Button { loc.request() } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("สั่งจาก").font(.b(12)).foregroundStyle(Theme.muted)
+                Text(loc.placeText).font(.b(15, .bold)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.tail)
+            }
+            .frame(width: 128, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("สั่งจาก \(loc.placeText)")
+        .accessibilityHint(loc.location == nil ? "แตะเพื่อใช้ตำแหน่งปัจจุบัน" : "แตะเพื่อหาตำแหน่งใหม่")
+    }
+
+    /// หน้าแรก = พิมพ์ได้เลย · แท็บอื่น = พาไปค้นที่หน้าแรก
+    private var search: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
+            if selected == 0 {
+                TextField("", text: $finder.q, prompt: Text("ค้นหาร้านหรือเมนู").foregroundStyle(Theme.muted))
+                    .focused($typing)
+                    .submitLabel(.search)
+                    .foregroundStyle(Theme.ink)
+                if !finder.q.isEmpty {
+                    Button { finder.q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted).frame(width: 32, height: 44).contentShape(Rectangle()) }
+                        .accessibilityLabel("ล้างคำค้นหา")
+                }
+            } else {
+                Text("ค้นหาร้านหรือเมนู").foregroundStyle(Theme.muted).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+        }
+        .font(.b(16))
+        .padding(.horizontal, 18)
+        .frame(maxWidth: .infinity).frame(height: 52)
+        .background(Theme.surface, in: Capsule())
+        .overlay(Capsule().stroke(Theme.hair))
+        .contentShape(Capsule())
+        .onTapGesture {
+            if selected == 0 { typing = true } else {
+                onTap(0)
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    finder.asks += 1
+                }
+            }
+        }
+    }
+
+    private func tab(_ i: RailItem) -> some View {
+        let on = selected == i.id
+        return Button { onTap(i.id) } label: {
+            HStack(spacing: 7) {
+                i.icon.renderingMode(.template).font(.system(size: 16, weight: .semibold)).frame(width: 20)
+                // ที่ไม่พอ: เหลือชื่อเฉพาะแท็บที่เปิดอยู่
+                if screen.window >= 1100 || on { Text(i.title).font(.b(15, .semibold)).lineLimit(1).fixedSize() }
+                PopBadge(count: i.badge)
+            }
+            .foregroundStyle(on ? Theme.onInk : Theme.ink)
+            .padding(.horizontal, 14)
+            .frame(height: 48)
+            .background { if on { Capsule().fill(Theme.ink) } }
+            .contentShape(Capsule())
+        }
         .accessibilityLabel(i.title + (i.badge > 0 ? " \(i.badge) รายการใหม่" : ""))
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+extension LocationProvider {
+    /// ข้อความ "สั่งจาก": ชื่อย่านของตำแหน่งปัจจุบัน
+    var placeText: String {
+        if let name = placeName { return name }
+        if location != nil { return "ตำแหน่งปัจจุบัน" }
+        // ยังไม่อนุญาตตำแหน่ง: ใช้ย่านร้านหลัง มจพ. (แตะเพื่อเปลี่ยนเป็นตำแหน่งปัจจุบัน)
+        return "ร้านหลัง มจพ."
+    }
+}
+
+/// หัวหน้าย่อยบนจอกว้าง (หน้าร้าน จ่ายเงิน ออเดอร์): ปุ่มกลับ ชื่อ ป้าย และปุ่มทางขวา
+struct PageHeader<Chips: View, Actions: View>: View {
+    let title: String
+    @ViewBuilder let chips: () -> Chips
+    @ViewBuilder let actions: () -> Actions
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { dismiss() } label: { Image(systemName: "chevron.left").round() }
+                .accessibilityLabel("กลับ")
+            HStack(spacing: 8) {
+                Text(title).font(.b(22, .bold)).foregroundStyle(Theme.ink).lineLimit(1).accessibilityAddTraits(.isHeader)
+                chips()
+            }
+            .padding(.leading, 4)
+            Spacer(minLength: 0)
+            actions()
+        }
+        .buttonStyle(.plain)
+        .frame(height: 52)
+        .padding(.horizontal, Screen.edge)
+        .padding(.top, 4).padding(.bottom, 10)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+}
+
+/// ป้ายเล็กบนจอกว้าง
+struct Badge: View {
+    enum Tone { case ok, warn, brand, bad, plain }
+    let text: String
+    var tone: Tone = .plain
+    var size: CGFloat = 12
+    var icon: String? = nil
+    init(_ text: String, _ tone: Tone = .plain, size: CGFloat = 12, icon: String? = nil) {
+        self.text = text
+        self.tone = tone
+        self.size = size
+        self.icon = icon
+    }
+    var body: some View {
+        HStack(spacing: 4) {
+            if let icon { Image(systemName: icon).font(.system(size: size - 1, weight: .semibold)) }
+            Text(text).font(.b(size, .semibold))
+        }
+        .lineLimit(1).fixedSize()
+        .padding(.horizontal, 9).frame(minHeight: 24)
+        .foregroundStyle(tone == .ok ? Theme.ok : tone == .warn ? Theme.warn : tone == .brand ? Theme.brandDark : tone == .bad ? Theme.bad : Theme.muted)
+        .background(tone == .ok ? Theme.okBg : tone == .warn ? Theme.warnBg : tone == .brand ? Theme.brandTint : tone == .bad ? Theme.badBg : Theme.fill, in: Capsule())
+    }
+}
+
+/// ปุ่มแคปซูลเต็มแถวบนจอกว้าง
+struct WideButton: ButtonStyle {
+    enum Kind { case brand, ink, line, soft }
+    var kind: Kind = .ink
+    var height: CGFloat = 52
+    var size: CGFloat = 16
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.b(size, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .foregroundStyle(kind == .brand ? .white : kind == .ink ? Theme.onInk : Theme.ink)
+            .background(!enabled && kind != .line && kind != .soft ? Theme.muted.opacity(0.5) : kind == .brand ? Theme.brand : kind == .ink ? Theme.ink : kind == .soft ? Theme.fill : Theme.surface, in: Capsule())
+            .overlay { if kind == .line { Capsule().stroke(Theme.line) } }
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .contentShape(Capsule())
     }
 }
 
@@ -175,18 +398,21 @@ struct SplitStack<Root: View>: View {
 
     var body: some View {
         if screen.wide && split {
-            HStack(spacing: 0) {
-                NavigationStack { root() }
+            HStack(spacing: Screen.gap) {
+                NavigationStack { root().toolbar(.hidden, for: .navigationBar) }
                     .environment(\.pane, pane)
                     .environment(\.screen, screen.resized(screen.list))
+                    .panel()
                     .frame(width: screen.list)
-                Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea()
                 PaneDetail(pane: pane, empty: empty, icon: icon)
-                    .environment(\.screen, screen.resized(screen.pane - screen.list - 1))
+                    .environment(\.inPane, true)
+                    .environment(\.screen, screen.resized(screen.pane - screen.list - Screen.gap))
+                    .panel(Theme.bgSoft)
                     .frame(maxWidth: .infinity)
             }
+            .padding(.horizontal, Screen.edge)
         } else {
-            NavigationStack { root().appDestinations() }
+            NavigationStack { root().appDestinations().toolbar(screen.wide ? .hidden : .automatic, for: .navigationBar) }
         }
     }
 }
@@ -207,7 +433,6 @@ private struct PaneDetail: View {
                 Text(empty).font(.kSubheadline).foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.bgSoft.ignoresSafeArea())
         }
     }
 }

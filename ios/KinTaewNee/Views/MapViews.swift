@@ -73,6 +73,42 @@ struct PlaceMap: View {
     }
 }
 
+/// ร้านกับจุดส่งในแผนที่เดียว (หมุดปิ่นโต = ร้าน หมุดบ้าน = จุดส่ง) ซูมให้เห็นครบทั้งคู่ · สูงตามที่ว่าง
+struct TwoPinMap: View {
+    let shop: MapPoint?
+    let home: MapPoint?
+    /// กันที่ด้านล่างให้การ์ดลอย
+    var bottom: CGFloat = 0
+    var radius: CGFloat = 16
+    @StateObject private var control = MapControl()
+
+    var body: some View {
+        if let center = home ?? shop {
+            MapCanvas(center: shop ?? center, zoom: 16, pinned: true, control: control, home: home, bottom: bottom, hidesShop: shop == nil)
+                .overlay(alignment: .bottomLeading) { if bottom == 0 { credit } }
+                .overlay(alignment: .topLeading) { if bottom > 0 { credit } }
+                .background(Theme.fill)
+                .overlay {
+                    if control.failed {
+                        Text("โหลดแผนที่ไม่ได้").font(.kFootnote).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.fill)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .accessibilityElement()
+                .accessibilityLabel(home == nil ? "แผนที่ตำแหน่งร้าน" : shop == nil ? "แผนที่จุดส่ง" : "แผนที่ร้านและจุดส่ง")
+        }
+    }
+
+    private var credit: some View {
+        Text("© OpenMapTiles © OpenStreetMap")
+            .font(.system(size: 10)).foregroundStyle(Color(hex: 0x44403C))
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(.white.opacity(0.82), in: RoundedRectangle(cornerRadius: 6))
+            .padding(bottom > 0 ? 10 : 0)
+            .allowsHitTesting(false)
+    }
+}
+
 // MARK: - ปักหมุด
 
 struct PinPicker: View {
@@ -394,6 +430,25 @@ private extension View {
 
 /// หมุดปิ่นโต 44 × 56 รูปเดียวกับเว็บ (ปลายหมุดอยู่ที่ 22, 55)
 private enum MapPin {
+    /// หมุดบ้านสีดำ (จุดส่ง) ทรงเดียวกับหมุดร้าน
+    static let home: UIImage = {
+        UIGraphicsImageRenderer(size: CGSize(width: 44, height: 56)).image { _ in
+            let drop = UIBezierPath()
+            drop.move(to: CGPoint(x: 22, y: 54.5))
+            drop.addCurve(to: CGPoint(x: 42, y: 21.5), controlPoint1: CGPoint(x: 22, y: 54.5), controlPoint2: CGPoint(x: 42, y: 36.6))
+            drop.addArc(withCenter: CGPoint(x: 22, y: 21.5), radius: 20, startAngle: 0, endAngle: .pi, clockwise: false)
+            drop.addCurve(to: CGPoint(x: 22, y: 54.5), controlPoint1: CGPoint(x: 2, y: 36.6), controlPoint2: CGPoint(x: 22, y: 54.5))
+            drop.close()
+            drop.lineWidth = 2.5
+            drop.lineJoinStyle = .round
+            UIColor(Color(hex: 0x111111)).setFill()
+            UIColor.white.setStroke()
+            drop.fill()
+            drop.stroke()
+            let icon = UIImage(systemName: "house.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))?.withTintColor(.white, renderingMode: .alwaysOriginal)
+            if let icon { icon.draw(at: CGPoint(x: 22 - icon.size.width / 2, y: 21 - icon.size.height / 2)) }
+        }
+    }()
     static let image: UIImage = {
         UIGraphicsImageRenderer(size: CGSize(width: 44, height: 56)).image { ctx in
             let g = ctx.cgContext
@@ -441,6 +496,10 @@ private struct MapCanvas: UIViewRepresentable {
     /// true = ไว้ดู หมุดติดพิกัด นิ้วเดียวเลื่อนหน้า · false = เลื่อนแผนที่เพื่อปักหมุด
     let pinned: Bool
     let control: MapControl
+    /// หมุดที่สอง (จุดส่ง): ซูมให้เห็นทั้งสองหมุด
+    var home: MapPoint?
+    var bottom: CGFloat = 0
+    var hidesShop = false
     var onHint: () -> Void = {}
     var onPick: (MapPoint) -> Void = { _ in }
 
@@ -475,11 +534,16 @@ private struct MapCanvas: UIViewRepresentable {
         let c = context.coordinator
         c.parent = self
         // จุดเปลี่ยนจากข้างนอก (กดตำแหน่งปัจจุบัน / เปลี่ยนที่อยู่) → แผนที่ตามไป · จุดที่มาจากการเลื่อนแผนที่เองไม่ต้องขยับ
+        if home != c.shownHome || (home != nil && map.bounds.size != c.fitted) {
+            c.shownHome = home
+            c.moveHome(map)
+        }
         guard let center, center != c.shown else { return }
         let first = c.shown == nil
         c.shown = center
         map.setCenter(center.coordinate, zoomLevel: first ? zoom : max(map.zoomLevel, 16), animated: true)
         if pinned { c.movePin(map) }
+        if home != nil { c.fit(map) }
     }
 
     static func dismantleUIView(_ map: MLNMapView, coordinator: Coordinator) { map.delegate = nil }
@@ -488,11 +552,14 @@ private struct MapCanvas: UIViewRepresentable {
     final class Coordinator: NSObject, MLNMapViewDelegate {
         var parent: MapCanvas
         var shown: MapPoint?
+        var shownHome: MapPoint?
+        var fitted: CGSize = .zero
         private var source: MLNShapeSource?
+        private var homeSource: MLNShapeSource?
         init(_ parent: MapCanvas) { self.parent = parent }
 
         func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
-            if parent.pinned, let p = parent.center, style.source(withIdentifier: "ktn-pin") == nil {
+            if parent.pinned, !parent.hidesShop, let p = parent.center, style.source(withIdentifier: "ktn-pin") == nil {
                 style.setImage(MapPin.image, forName: "ktn-pin")
                 let dot = MLNPointFeature()
                 dot.coordinate = p.coordinate
@@ -506,6 +573,19 @@ private struct MapCanvas: UIViewRepresentable {
                 layer.iconIgnoresPlacement = NSExpression(forConstantValue: true)
                 style.addLayer(layer)
                 source = s
+            }
+            if parent.pinned, style.source(withIdentifier: "ktn-home") == nil {
+                style.setImage(MapPin.home, forName: "ktn-home")
+                let s = MLNShapeSource(identifier: "ktn-home", shape: nil, options: nil)
+                style.addSource(s)
+                let layer = MLNSymbolStyleLayer(identifier: "ktn-home", source: s)
+                layer.iconImageName = NSExpression(forConstantValue: "ktn-home")
+                layer.iconAnchor = NSExpression(forConstantValue: "bottom")
+                layer.iconAllowsOverlap = NSExpression(forConstantValue: true)
+                layer.iconIgnoresPlacement = NSExpression(forConstantValue: true)
+                style.addLayer(layer)
+                homeSource = s
+                if parent.home != nil { moveHome(mapView) }
             }
             parent.control.styled = true
             parent.control.failed = false
@@ -528,6 +608,28 @@ private struct MapCanvas: UIViewRepresentable {
             guard p != shown else { return }
             shown = p
             parent.onPick(p)
+        }
+
+        func moveHome(_ map: MLNMapView) {
+            if let p = parent.home {
+                let dot = MLNPointFeature()
+                dot.coordinate = p.coordinate
+                homeSource?.shape = dot
+            } else { homeSource?.shape = nil }
+            fit(map)
+        }
+
+        /// ให้เห็นทั้งร้านและจุดส่ง
+        func fit(_ map: MLNMapView) {
+            fitted = map.bounds.size
+            guard let home = parent.home, map.bounds.width > 120, map.bounds.height > 120 + parent.bottom else { return }
+            guard !parent.hidesShop, let shop = parent.center else { map.setCenter(home.coordinate, zoomLevel: 15.5, animated: false); return }
+            let box = MLNCoordinateBounds(
+                sw: .init(latitude: min(shop.lat, home.lat), longitude: min(shop.lng, home.lng)),
+                ne: .init(latitude: max(shop.lat, home.lat), longitude: max(shop.lng, home.lng)))
+            let side = min(48, map.bounds.width / 5)
+            map.setVisibleCoordinateBounds(box, edgePadding: UIEdgeInsets(top: 68, left: side, bottom: 20 + parent.bottom, right: side), animated: false, completionHandler: nil)
+            if map.zoomLevel > 16.5 { map.setZoomLevel(16.5, animated: false) }
         }
 
         func movePin(_ map: MLNMapView) {
