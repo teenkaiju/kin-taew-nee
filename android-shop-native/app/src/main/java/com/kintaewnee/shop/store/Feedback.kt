@@ -2,25 +2,25 @@ package com.kintaewnee.shop.store
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
+import android.media.AudioManager
+import android.media.MediaPlayer
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Log
+import androidx.annotation.RawRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kintaewnee.shop.App
+import com.kintaewnee.shop.BuildConfig
+import com.kintaewnee.shop.R
 import com.kintaewnee.shop.userMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlin.math.PI
-import kotlin.math.exp
-import kotlin.math.sin
 
 /** เสียง สั่น และตัวเลือกของเครื่องนี้ */
 object Feedback {
@@ -57,49 +57,61 @@ object Feedback {
     private fun pattern(p: LongArray) = runCatching { vibrator.vibrate(VibrationEffect.createWaveform(p, -1)) }.let { }
 }
 
-/** เสียงกริ่งออเดอร์ใหม่ (สร้างเสียงเอง ไม่ใช้ไฟล์) · ใช้ช่องเสียงปลุก ดังแม้ปิดเสียงเรียกเข้า เพราะครัวต้องได้ยิน */
+/** เสียงในแอปร้าน (ไฟล์ใน res/raw ชุดเดียวกับ iOS และเว็บ) · ใช้ช่องเสียงปลุก ดังแม้ปิดเสียงเรียกเข้า เพราะครัวต้องได้ยิน */
 object Chime {
-    private const val RATE = 22050
-    private var playing: Job? = null
-
-    fun play(times: Int, force: Boolean = false) {
-        if (!force && !Feedback.sound) return
-        playing?.cancel()
-        playing = App.scope.launch {
-            withContext(Dispatchers.Default) {
-                val pcm = samples(times)
-                val track = runCatching {
-                    AudioTrack.Builder()
-                        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                        .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                        .setTransferMode(AudioTrack.MODE_STATIC)
-                        .setBufferSizeInBytes(pcm.size * 2)
-                        .build()
-                }.getOrNull() ?: return@withContext
-                try {
-                    track.write(pcm, 0, pcm.size)
-                    track.play()
-                    delay(pcm.size * 1000L / RATE + 200)
-                } finally {
-                    track.release()
-                }
-            }
-        }
+    enum class Name(@param:RawRes val res: Int, val alert: Boolean = false) {
+        /** ออเดอร์ใหม่ (ในไฟล์มีครบ 3 รอบ) */
+        NewOrder(R.raw.sound_new_order, alert = true),
+        /** ออเดอร์รอตรวจสลิปนาน */
+        Waiting(R.raw.sound_waiting, alert = true),
+        Chat(R.raw.sound_chat),
+        /** กดรับออเดอร์หรือเลื่อนขั้นสำเร็จ */
+        Done(R.raw.sound_done),
+        Error(R.raw.sound_error),
     }
 
-    /** กริ่งสองโน้ต (A5 → E6) ต่อรอบ 0.7 วินาที */
-    private fun samples(times: Int): ShortArray {
-        val round = (RATE * 0.7).toInt()
-        val out = ShortArray(round * times)
-        for (r in 0 until times) for ((start, freq) in listOf(0.0 to 880.0, 0.18 to 1318.5)) {
-            val from = (start * RATE).toInt()
-            for (i in from until round) {
-                val t = (i - from).toDouble() / RATE
-                val k = r * round + i
-                out[k] = (out[k] + sin(2 * PI * freq * t) * exp(-t * 7) * 0.6 * 32000).coerceIn(-32000.0, 32000.0).toInt().toShort()
-            }
-        }
-        return out
+    private var player: MediaPlayer? = null
+    private var current: Name? = null
+
+    fun play(name: Name, force: Boolean = false) {
+        if (!force && !Feedback.sound) return
+        App.scope.launch(Dispatchers.IO) { runCatching { start(name) } }
+    }
+
+    /** เสียงใหม่แทนเสียงเก่า ยกเว้นแชทไม่ตัดเสียงออเดอร์ใหม่ */
+    @Synchronized
+    private fun start(name: Name) {
+        if (name == Name.Chat && current?.alert == true) return
+        player?.release()
+        player = null
+        current = null
+        val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        val manager = App.context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val p = MediaPlayer.create(App.context, name.res, attrs, manager.generateAudioSessionId()) ?: return
+        player = p
+        current = name
+        p.setOnCompletionListener { finished(it) }
+        p.setOnErrorListener { mp, _, _ -> finished(mp); true }
+        p.start()
+        if (BuildConfig.DEBUG) Log.i("KTN", "CHIME ${name.name} ${if (p.isPlaying) "playing" else "silent"}")
+    }
+
+    /** หยุดเสียงที่กำลังดัง (กดรับหรือกดดูทีหลัง) */
+    fun stop() { App.scope.launch(Dispatchers.IO) { release() } }
+
+    @Synchronized
+    private fun release() {
+        player?.release()
+        player = null
+        current = null
+    }
+
+    @Synchronized
+    private fun finished(p: MediaPlayer) {
+        p.release()
+        if (player !== p) return
+        player = null
+        current = null
     }
 }
 
@@ -107,9 +119,13 @@ object Chime {
 object Toast {
     var message by mutableStateOf<String?>(null)
         private set
+    /** ทำสำเร็จ: มือถือขึ้นเครื่องหมายถูกหน้าข้อความ */
+    var good by mutableStateOf(false)
+        private set
     private var hide: Job? = null
 
-    fun show(text: String) {
+    fun show(text: String, good: Boolean = false) {
+        this.good = good
         message = text
         hide?.cancel()
         hide = App.scope.launch {

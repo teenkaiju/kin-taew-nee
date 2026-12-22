@@ -73,16 +73,3 @@ struct PinMap: View {
     }
 }
 
-/// แผนที่จุดส่ง (ดูอย่างเดียว)
-struct SpotMap: View {
-    let point: Coord
-    var body: some View {
-        Map(initialPosition: .region(MKCoordinateRegion(center: point.point, latitudinalMeters: 600, longitudinalMeters: 600))) {
-            Marker("จุดส่ง", coordinate: point.point).tint(Theme.brand)
-            UserAnnotation()
-        }
-        .frame(height: 200)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .accessibilityLabel("แผนที่จุดส่ง")
-    }
-}

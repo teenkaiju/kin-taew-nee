@@ -2,24 +2,51 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
-/// เสียงกริ่งออเดอร์ใหม่ (สร้างเสียงเอง ไม่ใช้ไฟล์) · ดังแม้เปิดโหมดเงียบ เพราะครัวต้องได้ยิน · ปิดได้ที่หน้าออเดอร์
+/// เสียงในแอปร้าน (ไฟล์ใน Sounds/ ชุดเดียวกับ Android และเว็บ) · ดังแม้เปิดโหมดเงียบ เพราะครัวต้องได้ยิน · ปิดได้ที่หน้าออเดอร์
 @MainActor
-final class Chime {
+final class Chime: NSObject, AVAudioPlayerDelegate {
+    enum Name: String {
+        /// ออเดอร์ใหม่ (ในไฟล์มีครบ 3 รอบ)
+        case newOrder = "sound_new_order"
+        /// ออเดอร์รอตรวจสลิปนาน
+        case waiting = "sound_waiting"
+        case chat = "sound_chat"
+        /// กดรับออเดอร์หรือเลื่อนขั้นสำเร็จ
+        case done = "sound_done"
+        case error = "sound_error"
+
+        /// เสียงที่ต้องได้ยิน: เบาเสียงแอปอื่นลงระหว่างดัง และแชทไม่ตัดเสียงนี้
+        var alert: Bool { self == .newOrder || self == .waiting }
+    }
+
     static let shared = Chime()
     static let key = "ktn.shop.sound"
     private var player: AVAudioPlayer?
+    private var current: Name?
 
     static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 
-    func play(times: Int, force: Bool = false) {
+    func play(_ name: Name, force: Bool = false) {
         guard force || Self.enabled else { return }
+        if name == .chat, player?.isPlaying == true, current?.alert == true { return }
+        guard let url = Bundle.main.url(forResource: name.rawValue, withExtension: "wav") else { return }
         do {
-            try AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers, .duckOthers])
-            try AVAudioSession.sharedInstance().setActive(true)
-            let p = try AVAudioPlayer(data: Self.wav(times: times))
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, options: name.alert ? [.mixWithOthers, .duckOthers] : [.mixWithOthers])
+            try session.setActive(true)
+            let p = try AVAudioPlayer(contentsOf: url)
             p.volume = 1
-            p.play()
+            p.delegate = self
+            player?.stop()
             player = p
+            current = name
+            let started = p.play()
+            #if DEBUG
+            // ให้ CI เช็กว่าเสียงดังจริงตอนไหน (ci-phone.sh)
+            NSLog("CHIME %@ %@", name.rawValue, started ? "playing" : "blocked")
+            #else
+            _ = started
+            #endif
         } catch {
             #if DEBUG
             print("chime:", error)
@@ -27,32 +54,23 @@ final class Chime {
         }
     }
 
-    /// กริ่งสองโน้ต (A5 → E6) ต่อรอบ 0.7 วินาที เป็นไฟล์ WAV 16-bit ในหน่วยความจำ
-    private static func wav(times: Int) -> Data {
-        let rate = 22050
-        let round = Int(Double(rate) * 0.7)
-        var samples = [Int16](repeating: 0, count: round * times)
-        for r in 0..<times {
-            for (start, freq) in [(0.0, 880.0), (0.18, 1318.5)] {
-                let from = Int(start * Double(rate))
-                for i in from..<round {
-                    let t = Double(i - from) / Double(rate)
-                    let v = sin(2 * .pi * freq * t) * exp(-t * 7) * 0.6
-                    let k = r * round + i
-                    let sum = Double(samples[k]) + v * 32000
-                    samples[k] = Int16(max(-32000, min(32000, sum)))
-                }
-            }
+    /// หยุดเสียงเตือนที่กำลังดัง (กดดูทีหลัง)
+    func stop() {
+        guard player != nil else { return }
+        player?.stop()
+        player = nil
+        current = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// จบเสียงแล้วคืนเสียงให้แอปอื่น (เพลงที่เบาลงกลับมาดังเท่าเดิม)
+    nonisolated func audioPlayerDidFinishPlaying(_ finished: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in
+            guard self.player?.isPlaying != true else { return }
+            self.player = nil
+            self.current = nil
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
-        var d = Data()
-        func u32(_ v: Int) { withUnsafeBytes(of: UInt32(v).littleEndian) { d.append(contentsOf: $0) } }
-        func u16(_ v: Int) { withUnsafeBytes(of: UInt16(v).littleEndian) { d.append(contentsOf: $0) } }
-        let bytes = samples.count * 2
-        d.append(contentsOf: Array("RIFF".utf8)); u32(36 + bytes); d.append(contentsOf: Array("WAVEfmt ".utf8))
-        u32(16); u16(1); u16(1); u32(rate); u32(rate * 2); u16(2); u16(16)
-        d.append(contentsOf: Array("data".utf8)); u32(bytes)
-        samples.withUnsafeBytes { d.append(contentsOf: $0) }
-        return d
     }
 }
 
@@ -69,9 +87,12 @@ enum Haptic {
 final class Toast: ObservableObject {
     static let shared = Toast()
     @Published private(set) var message: String?
+    /// ทำสำเร็จ: มีเครื่องหมายถูกข้างหน้า (มือถือ)
+    private(set) var good = false
     private var hide: Task<Void, Never>?
 
-    static func show(_ text: String) {
+    static func show(_ text: String, good: Bool = false) {
+        shared.good = good
         shared.message = text
         shared.hide?.cancel()
         shared.hide = Task {

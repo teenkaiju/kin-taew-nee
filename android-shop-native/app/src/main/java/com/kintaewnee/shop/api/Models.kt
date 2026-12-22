@@ -195,6 +195,9 @@ data class ShopOrder(
     val method: String,
     val status: String,
     val total: Int,
+    val deliveryFee: Int? = null,
+    val deliveryLat: Double? = null,
+    val deliveryLng: Double? = null,
     val discount: Int? = null,
     val discountCode: String? = null,
     val promoDiscount: Int? = null,
@@ -228,6 +231,8 @@ data class ShopOrder(
     companion object {
         /** สลิปค้างตรวจนานเท่านี้ (วินาที) นับว่าลูกค้ารอนาน */
         const val STALE_SLIP = 5 * 60
+        /** แล้วเตือนซ้ำทุกเท่านี้ (ตรงกับ shared/order-sounds.ts และ Push ของเซิร์ฟเวอร์) */
+        const val STALE_REPEAT = 10 * 60
     }
 
     val unread: Int get() = chatUnread ?: 0
@@ -279,7 +284,7 @@ fun km(meters: Double): String = String.format(java.util.Locale.US, "%.1f", mete
 @Serializable data class OrderStats(val today: Int = 0, val salesToday: Int? = null, val refundsPending: Int? = null)
 
 @Serializable
-data class Walkin(val id: String, val queueNo: Int, val dineIn: Flag = false, val items: List<Item> = emptyList(), val note: String? = null, val status: String) {
+data class Walkin(val id: String, val queueNo: Int, val dineIn: Flag = false, val items: List<Item> = emptyList(), val note: String? = null, val status: String, val createdAt: Long? = null, val updatedAt: Long? = null) {
     @Serializable data class Item(val name: String, val qty: Int)
 }
 
@@ -300,12 +305,16 @@ data class DeliveryJob(
     val deliveryLng: Double? = null,
     val deliveryNote: String? = null,
     val distanceM: Double? = null,
+    val queueNo: Int? = null,
+    val updatedAt: Long? = null,
     val items: List<Item> = emptyList(),
 ) {
     @Serializable data class Item(val name: String, val qty: Int, val optionsText: String? = null)
     val active: Boolean get() = status == "preparing" || status == "delivering"
 }
-@Serializable data class DeliveriesResponse(val jobs: List<DeliveryJob> = emptyList())
+@Serializable data class DeliveriesResponse(val shop: Shop? = null, val jobs: List<DeliveryJob> = emptyList()) {
+    @Serializable data class Shop(val name: String = "", val lat: Double? = null, val lng: Double? = null)
+}
 
 // ---------- เมนู ----------
 
@@ -323,12 +332,14 @@ data class MenuItem(
     val ingredients: List<String>? = null,
     val categoryId: String? = null,
     val imageUrl: String? = null,
+    val description: String? = null,
     val options: List<OptGroup>? = null,
 ) {
     val groups: List<OptGroup> get() = options.orEmpty()
 }
 @Serializable data class MenuCategory(val id: String, val name: String)
 @Serializable data class Ingredient(val id: String, val name: String, val available: Flag = false)
+@Serializable data class ItemCreated(val id: String)
 @Serializable data class MenuResponse(val items: List<MenuItem> = emptyList(), val categories: List<MenuCategory>? = null, val ingredients: List<Ingredient>? = null)
 
 // ---------- แชท ----------
@@ -501,7 +512,7 @@ data class ReferralResponse(val code: String? = null, val reward: Int = 0, val o
 @Serializable
 data class StaffResponse(val owner: Owner, val staff: List<Person> = emptyList(), val invites: List<Invite> = emptyList(), val inviteHours: Int? = null) {
     @Serializable data class Owner(val name: String)
-    @Serializable data class Person(val id: String, val role: String, val name: String? = null, val email: String? = null, val activeJobs: Int? = null)
+    @Serializable data class Person(val id: String, val role: String, val userId: String? = null, val name: String? = null, val email: String? = null, val activeJobs: Int? = null, val createdAt: Long? = null)
     @Serializable data class Invite(val code: String, val role: String, val expiresAt: Long)
 }
 @Serializable data class InvitePreview(val shop: Place, val role: String) {
