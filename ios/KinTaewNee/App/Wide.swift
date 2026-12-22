@@ -415,7 +415,7 @@ struct SplitStack<Root: View>: View {
             }
             .padding(.horizontal, Screen.edge)
         } else {
-            NavigationStack { root().appDestinations().toolbar(screen.wide ? .hidden : .automatic, for: .navigationBar) }
+            NavigationStack { root().appDestinations().toolbar(.hidden, for: .navigationBar) }
         }
     }
 }

@@ -174,8 +174,13 @@ final class PhoneTests: XCTestCase {
     func testCart() {
         launch()
         home()
+        // การ์ดร้าน = ปุ่มเต็มแถว หรือชื่อร้านในการ์ด (ตัวล่างสุด ไม่ใช่แถวยอดนิยม)
         func card() -> XCUIElement? {
-            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")).allElementsBoundByIndex.filter { $0.exists && $0.frame.minX >= 0 && $0.frame.maxX <= app.frame.width && $0.frame.width > 200 }.max { $0.frame.minY < $1.frame.minY }
+            let named = NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")
+            let onScreen: (XCUIElement) -> Bool = { $0.exists && $0.frame.minX >= 0 && $0.frame.maxX <= self.app.frame.width }
+            let rows = app.buttons.matching(named).allElementsBoundByIndex.filter { onScreen($0) && $0.frame.width > 200 }
+            let names = rows.isEmpty ? app.staticTexts.matching(named).allElementsBoundByIndex.filter(onScreen) : rows
+            return names.max { $0.frame.minY < $1.frame.minY }
         }
         for _ in 0 ..< 8 {
             if let c = card(), c.frame.maxY < app.frame.height - 170 { break }
