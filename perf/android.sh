@@ -6,6 +6,8 @@ mkdir -p "$OUT"
 adb uninstall "$PKG" >/dev/null 2>&1 || true
 adb install -r "$APK"
 adb shell settings put system pointer_location 0
+adb shell settings put global hide_error_dialogs 1
+adb logcat -c
 adb shell cmd package compile -m speed-profile -f "$PKG" || true
 adb shell am start -W -n "$PKG/.MainActivity" | tee "$OUT/start-cold.txt"; sleep 8
 # หน้าต้อนรับ: กด "ดูร้านก่อน" จนกว่าจะเห็นหน้าหลัก
@@ -25,6 +27,7 @@ for i in 1 2 3 4 5 6 7 8; do
 done
 sleep 4
 adb exec-out screencap -p > "$OUT/home.png"
+echo "logcat:"; adb logcat -d | grep -E "NetworkOnMain|FATAL|ktn" | head -5
 read -r W H < <(adb shell wm size | tail -1 | sed -E 's/.* ([0-9]+)x([0-9]+).*/\1 \2/')
 down(){ for i in $(seq 1 "$1"); do adb shell input swipe $((W/2)) $((H*75/100)) $((W/2)) $((H*30/100)) 160; done; }
 up(){ for i in $(seq 1 "$1"); do adb shell input swipe $((W/2)) $((H*30/100)) $((W/2)) $((H*75/100)) 160; done; }

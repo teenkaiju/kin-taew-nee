@@ -56,13 +56,13 @@ jobs:
     needs: plan
     if: needs.plan.outputs.android != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 50
-    strategy: { fail-fast: false, matrix: { ref: "${{ fromJSON(needs.plan.outputs.android) }}" } }
+    timeout-minutes: 80
+    strategy: { fail-fast: false, matrix: { refs: "${{ fromJSON(needs.plan.outputs.android) }}" } }
     steps:
       - uses: actions/checkout@v4
         with: { path: lab }
       - uses: actions/checkout@v4
-        with: { path: app, ref: "${{ matrix.ref }}" }
+        with: { path: app, fetch-depth: 0 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
@@ -70,12 +70,18 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: build release
-        working-directory: app/android-native
+      - name: build release (ref+io = ของเดิมที่ย้ายการอ่านคำตอบออกจากเธรดหลัก ให้รายการยาวโหลดขึ้นจะได้วัดการเลื่อนได้)
         run: |
-          sed -i 's#https://kin-taew-nee.kintaewnee.workers.dev#http://10.0.2.2:8123#' app/src/main/java/com/kintaewnee/customer/Config.kt
-          sed -i 's#android:allowBackup="false"#android:allowBackup="false" android:usesCleartextTraffic="true"#' app/src/main/AndroidManifest.xml
-          ./gradlew --no-daemon assembleRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease
+          mkdir -p out apks
+          for name in ${{ matrix.refs }}; do
+            git -C app checkout -q -f "origin/${name%+io}"; git -C app clean -fdq
+            cd app/android-native
+            sed -i 's#https://kin-taew-nee.kintaewnee.workers.dev#http://10.0.2.2:8123#' app/src/main/java/com/kintaewnee/customer/Config.kt
+            sed -i 's#android:allowBackup="false"#android:allowBackup="false" android:usesCleartextTraffic="true"#' app/src/main/AndroidManifest.xml
+            case $name in *+io) sed -i 's#val text = res.body?.string().orEmpty()#val text = withContext(Dispatchers.IO) { res.body?.string().orEmpty() }#' app/src/main/java/com/kintaewnee/customer/api/ApiClient.kt; git diff --stat;; esac
+            ./gradlew --no-daemon -q assembleRelease -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease
+            cd ../..; cp app/android-native/app/build/outputs/apk/release/app-release.apk "apks/$name.apk"
+          done; ls -la apks
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -86,9 +92,10 @@ jobs:
           disable-animations: false
           script: |
             (node lab/perf/mock.mjs > /dev/null 2>&1 &)
-            bash lab/perf/android.sh app/android-native/app/build/outputs/apk/release/app-release.apk out
+            sleep 60
+            for r in 1 2; do for name in ${{ matrix.refs }}; do echo "##### $name รอบ $r"; bash lab/perf/android.sh "apks/$name.apk" "out/$name-$r"; done; done
       - if: always()
-        run: python3 -m venv v && v/bin/pip -q install pillow && v/bin/python lab/perf/montage.py out "home,before-open,shop,after-back-0,after-back,tab-back-0,tab-back"
+        run: python3 -m venv v && v/bin/pip -q install pillow && for d in out/*-1; do echo "## $d"; v/bin/python lab/perf/montage.py $d "home,before-open,shop,after-back-0,after-back,tab-back-0,tab-back"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "android-${{ strategy.job-index }}", path: out }

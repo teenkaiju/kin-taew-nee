@@ -1,1 +1,1 @@
-{"web":["perf-smooth-web"],"android":[],"ios":[],"fmt":["perf-smooth-web"]}
+{"web":["perf-smooth-web"],"android":["main main+io perf-smooth-android"],"ios":[],"fmt":["perf-smooth-web"]}
