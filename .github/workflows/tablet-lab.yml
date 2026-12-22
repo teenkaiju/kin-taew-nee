@@ -1,0 +1,42 @@
+name: Tablet lab shop chat (temporary)
+on:
+  push:
+    branches: [tablet-lab-shopchat]
+permissions:
+  contents: read
+concurrency:
+  group: tablet-lab-shopchat
+  cancel-in-progress: true
+jobs:
+  chat:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci > npm.log 2>&1 && scripts/ci-shop-backend.sh
+      - name: Build
+        run: |
+          xcodebuild -project ios-shop/KinTaewNeeShop.xcodeproj -scheme KinTaewNeeShop -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios-shop/build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build-for-testing > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -80; tail -20 build.log; exit 1; }
+      - name: Chat tests
+        run: |
+          mkdir -p shots; export TEST_RUNNER_SHOTS="$PWD/shots"
+          pick() { xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          print([x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith(sys.argv[1])][0])" "$1"; }
+          run() { # เครื่อง เทสต์ รอบ
+            xcodebuild -project ios-shop/KinTaewNeeShop.xcodeproj -scheme KinTaewNeeShop -destination "id=$1" -derivedDataPath ios-shop/build CODE_SIGNING_ALLOWED=NO -only-testing:KinTaewNeeShopUITests/$2 test-without-building > "t$3.log" 2>&1
+            echo "=== $3 exit $?"; grep -E "error:|Test Case.*(passed|failed)|FLOW screen|KTN-LOGIN" "t$3.log" | sort -u | cut -c1-1500; }
+          P=$(pick iPhone); xcrun simctl boot $P; xcrun simctl bootstatus $P -b > /dev/null
+          for i in 1 2 3; do run $P FlowTests/test2Chat phone$i; xcrun simctl io $P screenshot shots/phone$i-p.png > /dev/null 2>&1; done
+          xcrun simctl shutdown all
+          D=$(pick iPad); xcrun simctl boot $D; xcrun simctl bootstatus $D -b > /dev/null
+          for i in 1 2 3; do run $D TabletTests/testChatSplit pad$i; done
+      - if: ${{ !cancelled() }}
+        run: |
+          ls shots
+          python3 -m pip install --break-system-packages -q pillow
+          python3 lab/montage.py shots || true
+          tail -40 backend.log worker.log wrangler.log 2>/dev/null || true
