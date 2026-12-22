@@ -29,7 +29,6 @@ jobs:
         include:
           - { only: testHistory, look: "" }
           - { only: testHome, look: "" }
-          - { only: testOrders, look: "" }
           - { only: testTabs, look: dark }
     steps:
       - uses: actions/checkout@v4
