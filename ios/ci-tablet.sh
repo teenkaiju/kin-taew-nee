@@ -12,6 +12,8 @@ kind=sys.argv[1]
 d=json.load(sys.stdin)['devices']
 all=[x for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith(kind)]
 print(next((x for x in all if '11-inch' in x['name']), all[0])['udid'])" "$KIND")
+# เครื่องของ GitHub เท่านั้น: ล้างเครื่องจำลอง ไม่ให้การเข้าระบบจากขั้นก่อนหน้าค้างมาถึงข้อที่ทดสอบตอนยังไม่เข้าระบบ
+[ "${CI:-}" = true ] && [ "$KIND" = iPhone ] && { xcrun simctl shutdown "$DEVICE" 2> /dev/null; xcrun simctl erase "$DEVICE"; }
 xcrun simctl boot "$DEVICE" 2> /dev/null
 xcrun simctl bootstatus "$DEVICE" -b > /dev/null
 SUITE=TabletTests

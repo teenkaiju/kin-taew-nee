@@ -17,6 +17,9 @@ final class PhoneTests: XCTestCase {
         // ค่าที่ส่งตอนเปิดทับค่าที่แอปบันทึกเอง: หน้าต้อนรับต้องไม่ส่ง ไม่งั้นกดปิดแล้วไม่หาย
         app.launchArguments = ["-ktn.origin", "http://localhost:8787"] + (welcome ? [] : ["-ktn.welcome", "YES"]) + (login ? ["-ktn.demoEmail", "1234", "-ktn.demoPassword", "1234"] : []) + extra
         app.launch()
+        // กล่องขอตำแหน่งขึ้นครั้งแรกครั้งเดียว ปิดเองก่อน ไม่ให้มาคั่นกลางข้อ
+        let no = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Don")).firstMatch
+        if no.waitForExistence(timeout: 4) { no.tap() }
     }
 
     private func home() { XCTAssertTrue(app.staticTexts["ร้านทั้งหมด"].waitForExistence(timeout: 40), "หน้าแรกไม่ขึ้น"); sleep(3) }
