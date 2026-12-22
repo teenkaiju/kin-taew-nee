@@ -52,6 +52,7 @@ jobs:
       matrix:
         app: [shop]
         ver: [screen-data-shop-apps, main]
+        rep: [1, 2]
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ matrix.ver }}" }
@@ -76,8 +77,12 @@ jobs:
           case ${{ matrix.app }} in
             phone) xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b > /dev/null; sleep 60; bash ios/ci-tablet.sh iPhone ;;
             pad) bash ios/ci-tablet.sh iPad ;;
-            shop) xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b > /dev/null; sleep 100; sed -i '' 's#KinTaewNeeShopUITests/PhoneTests #KinTaewNeeShopUITests/PhoneTests/test2OwnerPages #' ios-shop/ci-phone.sh; (sleep 100; for i in 1 2 3 4 5 6 7 8; do sleep 20; P=$(pgrep -x KinTaewNeeShop | head -1); echo "CPU $(ps -o %cpu= -p $P)"; [ $i = 4 ] && sample $P 3 2>/dev/null | head -60 | cut -c1-160; done) & bash ios-shop/ci-phone.sh && exit 0; grep -q "failed to initialize for UI testing" phone.log || exit 1; echo "simulator did not start, once more"; bash ios-shop/ci-phone.sh ;;
+            shop) xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b > /dev/null; sleep 100; sed -i '' 's#KinTaewNeeShopUITests/PhoneTests #KinTaewNeeShopUITests/PhoneTests/test2OwnerPages #' ios-shop/ci-phone.sh; bash labsrc/lab/watch.sh > /dev/null 2>&1 & bash ios-shop/ci-phone.sh && exit 0; grep -q "failed to initialize for UI testing" phone.log || exit 1; echo "simulator did not start, once more"; bash ios-shop/ci-phone.sh ;;
           esac
+      - if: ${{ !cancelled() }}
+        run: |
+          cat watch.log || true
+          for f in hang*.txt; do [ -f "$f" ] || continue; echo "HANG $f"; grep -n -A400 "Call graph" "$f" | grep -v "Thread_.*:" | grep -E "KinTaewNeeShop|AttributeGraph|SwiftUI|CoreText|UIKit|libobjc" | awk 'NR<=140' | cut -c1-230; echo "TOP"; grep -A25 "Sort by top of stack" "$f"; done
       - if: ${{ !cancelled() }}
         run: |
           python3 -m pip install --break-system-packages -q pillow
