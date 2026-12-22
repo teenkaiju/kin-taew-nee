@@ -238,10 +238,10 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 **ร้าน**: `GET /shop/payback` (ยอดโอนคืนส่วนลดโค้ดของแอป) · `GET /shop/problems`
 
 **แชทลูกค้ากับทีมงาน** (migration 0041 · ข้อความเก็บ 90 วัน · ไม่ใช่เรียลไทม์ ให้ดึงซ้ำทุก ~8 วินาทีเฉพาะตอนเปิดหน้าอยู่):
-- `GET /team-chat?peek=1` → `{ unread, last: { body, mine, at } | null }` แถว "ทีมงานกินแถวนี้" ในรายการแชท (ไม่นับว่าอ่าน)
+- `GET /chats` มี `team: { unread, last: { body, mine, at } | null }` ข้าง `chats` = แถว "ทีมงานกินแถวนี้" ในรายการแชท (ไม่นับว่าอ่าน)
 - `GET /team-chat` → `{ messages: [{ id, sender: "customer"|"team", author_name, body, created_at, mine }], now }` (นับว่าอ่านแล้ว · 200 ข้อความล่าสุด)
 - `POST /team-chat/messages { body }` (ไม่เกิน 1,000 ตัวอักษร · 20 ข้อความ/5 นาที) → `{ ok, id, created_at }`
-- `GET /chats/unread` มี `team` = ข้อความจากทีมงานที่ยังไม่อ่าน (บวกกับ `chats` เป็นตัวเลขบนแท็บแชท)
+- `GET /chats/unread` มี `team` = ข้อความจากทีมงานที่ยังไม่อ่าน (ตัวเลขบนแท็บแชท = `chats` + 1 ถ้า `team` > 0)
 - แจ้งเตือน `kind: "team_chat"` `url: "/chat/team"`
 
 **แจ้งเตือนใหม่ในกล่อง**: `slip_passed` (สลิปผ่านอัตโนมัติ ร้านยังต้องกดรับเอง · ไม่เด้ง Push) · `refund_sent` (ร้านโอนคืนแล้ว ลูกค้าเช็กบัญชีแล้วกดยืนยัน) · ทั้งคู่ `url: "/o/{id}"`
