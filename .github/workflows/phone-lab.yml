@@ -42,7 +42,7 @@ jobs:
           tar xzf app.tgz
           npm ci > npm.log 2>&1
           scripts/ci-shop-backend.sh
-          for f in seed-ci-customer seed-ci-phone; do npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/$f.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }; done
+          for f in seed-ci-customer seed-ci-customer-phone; do npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/$f.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }; done
       - name: Phone pages
         env: { ONLY: "${{ matrix.only }}", LOOK: "${{ matrix.look }}" }
         run: |
