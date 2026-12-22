@@ -7,7 +7,6 @@ on:
   pull_request:
     paths:
       - "ios/**"
-      - "scripts/ci-shop-backend.sh"
       - "scripts/db/seed-ci-customer.sql"
       - ".github/workflows/ios.yml"
   push:
@@ -66,6 +65,7 @@ jobs:
           xcrun simctl shutdown all
           npm ci > npm.log 2>&1 || { tail -30 npm.log; exit 1; }
           scripts/ci-shop-backend.sh
+          npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-customer.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
       - name: Open every page on an iPhone
         run: bash ios/ci-tablet.sh iPhone
       - name: Open every page on an iPad, portrait and landscape
