@@ -132,7 +132,7 @@ struct SpinView: View {
             .frame(maxWidth: .infinity)
 
             VStack(alignment: .leading, spacing: 10) {
-                RemoteImage(path: s.imageUrl, placeholder: s.name)
+                RemoteImage(path: s.imageUrl, placeholder: s.name, size: .full)
                     .frame(maxWidth: .infinity)
                     .frame(height: 150)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

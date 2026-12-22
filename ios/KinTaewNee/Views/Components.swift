@@ -24,34 +24,6 @@ extension View {
     }
 }
 
-/// รูปจาก API (ไม่มีรูป = ไอคอนจานบนพื้นส้มอ่อน)
-struct RemoteImage: View {
-    let path: String?
-    var placeholder: String = ""
-    /// รูปอยู่ใน overlay ของพื้นสี เพื่อให้ขนาดเท่ากรอบที่ได้รับเสมอ
-    /// (scaledToFill ใน ZStack ทำให้รูปกว้างกว่ากรอบ แล้วดันทั้งหน้าล้นขอบจอ)
-    var body: some View {
-        Theme.fill
-            .overlay {
-                if let url = imageURL(path) {
-                    AsyncImage(url: url) { phase in
-                        if let img = phase.image { img.resizable().scaledToFill() } else { initial }
-                    }
-                } else {
-                    initial
-                }
-            }
-            .clipped()
-    }
-
-    private var initial: some View {
-        Image(systemName: "fork.knife")
-            .font(.title3)
-            .foregroundStyle(Theme.muted.opacity(0.7))
-            .accessibilityHidden(true)
-    }
-}
-
 /// ชิปกรอง (เปิด/ปิด)
 struct Chip: View {
     let title: String
@@ -132,13 +104,22 @@ struct CardBackground: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(14)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-            .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.06), radius: 12, x: 0, y: 4)
+            .cardSurface(radius: Theme.radius, shadow: scheme == .dark ? 0 : 0.06, blur: 12, y: 4)
     }
 }
 
 extension View {
     func card() -> some View { modifier(CardBackground()) }
+
+    /// พื้นการ์ดมุมมน + เงา · เงาอยู่ที่แผ่นพื้นอย่างเดียว (ไม่ใช่ทั้งการ์ด) หน้าตาเหมือนเดิมเพราะพื้นทึบ
+    /// แต่เครื่องไม่ต้องคิดเงาจากตัวหนังสือและรูปทุกเฟรมตอนเลื่อน
+    func cardSurface(radius: CGFloat, shadow: Double, blur: CGFloat, y: CGFloat) -> some View {
+        background {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(Theme.surface)
+                .shadow(color: .black.opacity(shadow), radius: blur, x: 0, y: y)
+        }
+    }
 }
 
 /// แท็บที่ต้องล็อกอินก่อน

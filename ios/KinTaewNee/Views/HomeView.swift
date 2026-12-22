@@ -6,8 +6,9 @@ struct HomeView: View {
     @EnvironmentObject private var favorites: FavoritesStore
     @StateObject private var loc = LocationProvider()
 
-    @State private var shops: [ShopSummary]?
-    @State private var banners: [Banner] = []
+    // เริ่มจากของที่เห็นล่าสุด (เปิดแอป/กลับมาหน้านี้ไม่ต้องรอหมุน) แล้วโหลดของใหม่มาแทนใน load()
+    @State private var shops: [ShopSummary]? = APIClient.shared.last("/shops", as: ShopsResponse.self)?.shops
+    @State private var banners: [Banner] = APIClient.shared.last("/banners", as: BannersResponse.self)?.banners ?? []
     @State private var hits: [MenuHit] = []
     @State private var error: String?
     @State private var q = ""
@@ -18,8 +19,8 @@ struct HomeView: View {
     @State private var sortBy = "auto"
     @State private var showLogin = false
     /// ผลสุ่มต่อแบนเนอร์ คงที่ตลอดการเปิดหน้า (ลำดับไม่กระโดดตอนหน้าวาดใหม่)
-    @State private var dice: [String: Double] = [:]
-    @State private var seen: [String: [Double]] = [:]
+    @State private var dice: [String: Double] = Self.roll(APIClient.shared.last("/banners", as: BannersResponse.self)?.banners ?? [])
+    @State private var seen: [String: [Double]] = Ads.firstSeen()
 
     private static let methods = [("all", "ทั้งหมด"), ("pickup", "รับที่ร้าน"), ("delivery", "ร้านส่ง"), ("dinein", "กินที่ร้าน")]
     private static let cuisines: [(String, String)] = [
@@ -28,6 +29,8 @@ struct HomeView: View {
     ]
 
     var body: some View {
+        // คิดรายการครั้งเดียวต่อการวาด 1 รอบ (เดิมกรอง+เรียง+คิดระยะซ้ำหลายรอบ)
+        let list = shown
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
@@ -43,7 +46,7 @@ struct HomeView: View {
                     NavigationLink(destination: SpinView()) { SpinEntry() }.buttonStyle(.plain).padding(.horizontal)
                     if cuisine == nil && !popular.isEmpty { popularRow }
                 }
-                shopList
+                shopList(list)
             }
             .padding(.top, 8)
             .padding(.bottom, 32)
@@ -58,7 +61,8 @@ struct HomeView: View {
             Color.clear.frame(height: 0).background(Theme.bgSoft)
         }
         .refreshable { await load() }
-        .task(id: session.user?.isDemo) { await load() }
+        // เทียบเป็น true/false: ตอนข้อมูลผู้ใช้เพิ่งมา (nil → false) ไม่ต้องโหลดซ้ำ
+        .task(id: session.user?.isDemo == true) { await load() }
         .onAppear { loc.requestIfAllowed() }
         .onReceive(NotificationCenter.default.publisher(for: Safety.blocksChanged)) { _ in Task { await load() } }
         .task(id: q) { await search() }
@@ -80,7 +84,7 @@ struct HomeView: View {
     }
 
     /// การ์ดโฆษณาด้านบนรายการ (ร้านที่เปิดอยู่และตรงตัวกรอง ไม่เกิน 2 ร้าน) · ร้านเดียวกันยังอยู่ตำแหน่งจริงด้านล่างแบบไม่มีป้าย
-    private var adShops: [ShopSummary] {
+    private func adShops(_ shown: [ShopSummary]) -> [ShopSummary] {
         Array(shown.filter { $0.sponsored == true && $0.isOpen }.prefix(Ads.adCards))
     }
 
@@ -224,8 +228,7 @@ struct HomeView: View {
                                     .font(.title3)
                                     .frame(width: 62, height: 62)
                                     .foregroundStyle(on ? Theme.onInk : Theme.ink)
-                                    .background(on ? Theme.ink : Theme.surface, in: Circle())
-                                    .shadow(color: .black.opacity(0.05), radius: 6, y: 3)
+                                    .background { Circle().fill(on ? Theme.ink : Theme.surface).shadow(color: .black.opacity(0.05), radius: 6, y: 3) }
                                 Text(name).font(.kCaption.weight(on ? .semibold : .regular)).foregroundStyle(Theme.ink).lineLimit(1)
                             }
                             .frame(width: 72)
@@ -285,7 +288,7 @@ struct HomeView: View {
         }
     }
 
-    private var shopList: some View {
+    private func shopList(_ shown: [ShopSummary]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(cuisine ?? "ร้านทั้งหมด").font(.kTitle3).foregroundStyle(Theme.ink)
@@ -309,22 +312,25 @@ struct HomeView: View {
                     description: Text(favOnly && favorites.ids.isEmpty ? "กดรูปหัวใจที่ร้านเพื่อเก็บไว้" : "")
                 )
             }
-            ForEach(adShops.map { s in AdSlot(shop: s) }) { slot in
-                NavigationLink(value: Route.shop(slot.shop.id)) {
-                    ShopCard(shop: slot.shop, distance: loc.distanceText(lat: slot.shop.lat, lng: slot.shop.lng), fav: favorites.ids.contains(slot.shop.id), ad: true) {
-                        if session.isLoggedIn { favorites.toggle(slot.shop.id) } else { showLogin = true }
+            // สร้างการ์ดเท่าที่ใกล้จอ (เดิมสร้างทุกร้านพร้อมกัน)
+            LazyVStack(spacing: 12) {
+                ForEach(adShops(shown).map { s in AdSlot(shop: s) }) { slot in
+                    NavigationLink(value: Route.shop(slot.shop.id)) {
+                        ShopCard(shop: slot.shop, distance: loc.distanceText(lat: slot.shop.lat, lng: slot.shop.lng), fav: favorites.ids.contains(slot.shop.id), ad: true) {
+                            if session.isLoggedIn { favorites.toggle(slot.shop.id) } else { showLogin = true }
+                        }
                     }
+                    .buttonStyle(.plain)
+                    .simultaneousGesture(TapGesture().onEnded { Ads.tapAdCard(slot.shop.id) })
                 }
-                .buttonStyle(.plain)
-                .simultaneousGesture(TapGesture().onEnded { Ads.tapAdCard(slot.shop.id) })
-            }
-            ForEach(shown) { s in
-                NavigationLink(value: Route.shop(s.id)) {
-                    ShopCard(shop: s, distance: loc.distanceText(lat: s.lat, lng: s.lng), fav: favorites.ids.contains(s.id)) {
-                        if session.isLoggedIn { favorites.toggle(s.id) } else { showLogin = true }
+                ForEach(shown) { s in
+                    NavigationLink(value: Route.shop(s.id)) {
+                        ShopCard(shop: s, distance: loc.distanceText(lat: s.lat, lng: s.lng), fav: favorites.ids.contains(s.id)) {
+                            if session.isLoggedIn { favorites.toggle(s.id) } else { showLogin = true }
+                        }
                     }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal)
@@ -342,31 +348,37 @@ struct HomeView: View {
                 (needle.isEmpty || s.name.lowercased().contains(needle) || s.description.lowercased().contains(needle))
         }
         // ร้านเปิดก่อนเสมอ → (เลือกเรียง) รอน้อยสุด / ใกล้สุด → ระยะใกล้ (โฆษณาไม่ดันลำดับ ขึ้นเป็นการ์ดแยกด้านบนแทน)
-        return list.sorted { a, b in
+        // (คิดระยะครั้งเดียวต่อร้าน ไม่คิดใหม่ทุกคู่ที่เทียบ)
+        return list.map { ($0, loc.distance(lat: $0.lat, lng: $0.lng) ?? 1e9) }.sorted { x, y in
+            let a = x.0, b = y.0
             if a.isOpen != b.isOpen { return a.isOpen }
             if sortBy == "wait", a.waitMinutes != b.waitMinutes { return a.waitMinutes < b.waitMinutes }
-            let da = loc.distance(lat: a.lat, lng: a.lng) ?? 1e9
-            let db = loc.distance(lat: b.lat, lng: b.lng) ?? 1e9
-            if sortBy == "near", da != db { return da < db }
-            return da < db
-        }
+            return x.1 < y.1
+        }.map(\.0)
     }
 
     private func load() async {
         error = nil
-        async let b: BannersResponse? = try? APIClient.shared.get("/banners")
+        async let b: BannersResponse? = try? APIClient.shared.fetch("/banners", keep: true)
         do {
-            var list: [ShopSummary] = try await APIClient.shared.get("/shops", as: ShopsResponse.self).shops
+            var list: [ShopSummary] = try await APIClient.shared.fetch("/shops", as: ShopsResponse.self, keep: true).shops
             if session.user?.isDemo == true, let demo: ShopsResponse = try? await APIClient.shared.get("/demo/shops") {
                 list = demo.shops + list
             }
-            shops = list
+            // ข้อมูลเหมือนเดิม = ไม่ต้องวาดใหม่ (กลับมาหน้านี้แล้วเลื่อนได้เลยไม่สะดุด)
+            if shops != list { shops = list }
         } catch {
             self.error = error.localizedDescription
         }
-        banners = await b?.banners ?? []
-        seen = Ads.firstSeen()
-        for x in banners where dice[x.id] == nil { dice[x.id] = Double.random(in: 0..<1) }
+        let next = await b?.banners ?? banners
+        let first = Ads.firstSeen()
+        if seen != first { seen = first }
+        if next.contains(where: { dice[$0.id] == nil }) { dice.merge(Self.roll(next)) { old, _ in old } }
+        if banners != next { banners = next }
+    }
+
+    private static func roll(_ list: [Banner]) -> [String: Double] {
+        Dictionary(list.map { ($0.id, Double.random(in: 0..<1)) }) { a, _ in a }
     }
 
     /// ค้นหาเมนูทุกร้าน (หน่วง 300ms ระหว่างพิมพ์)
@@ -434,8 +446,7 @@ struct ShopCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-        .shadow(color: .black.opacity(0.05), radius: 8, y: 3)
+        .cardSurface(radius: Theme.radius, shadow: 0.05, blur: 8, y: 3)
         .opacity(shop.isOpen ? 1 : 0.7)
     }
 }
@@ -464,8 +475,7 @@ struct PopularCard: View {
         }
         .frame(width: 170)
         .padding(10)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-        .shadow(color: .black.opacity(0.06), radius: 10, y: 4)
+        .cardSurface(radius: Theme.radius, shadow: 0.06, blur: 10, y: 4)
     }
 }
 
@@ -548,7 +558,7 @@ struct PromoCarousel: View {
                     ForEach(Array(banners.enumerated()), id: \.element.id) { i, b in
                         NavigationLink(value: Route.shop(b.shopId)) {
                             ZStack(alignment: .bottomLeading) {
-                                RemoteImage(path: b.imageUrl)
+                                RemoteImage(path: b.imageUrl, size: .full)
                                 LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(b.shopName.replacingOccurrences(of: " [ตัวอย่าง]", with: ""))
@@ -611,8 +621,7 @@ struct PromoCarousel: View {
             }
             .padding(20)
             .frame(maxWidth: .infinity, minHeight: 170)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .shadow(color: .black.opacity(0.05), radius: 10, y: 4)
+            .cardSurface(radius: 22, shadow: 0.05, blur: 10, y: 4)
             .padding(.horizontal)
         }
         .buttonStyle(.plain)

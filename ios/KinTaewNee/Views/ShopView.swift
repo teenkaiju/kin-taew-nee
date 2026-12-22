@@ -14,6 +14,12 @@ struct ShopView: View {
     @State private var confirmBlock = false
     @Environment(\.dismiss) private var dismiss
 
+    /// เคยเปิดร้านนี้แล้ว = เห็นเมนูทันที แล้ว load() โหลดของใหม่มาแทน
+    init(shopId: String) {
+        self.shopId = shopId
+        _data = State(initialValue: APIClient.shared.last("/shops/\(shopId)"))
+    }
+
     var body: some View {
         Group {
             if let data {
@@ -21,7 +27,7 @@ struct ShopView: View {
             } else if let error {
                 ScrollView { ErrorBanner(message: error).padding() }
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                opening
             }
         }
         .background(Theme.bgSoft)
@@ -80,12 +86,32 @@ struct ShopView: View {
         .sheet(isPresented: $showLogin) { LoginView() }
     }
 
+    /// ระหว่างรอเมนู: รูปและชื่อร้านที่รู้แล้วจากหน้าแรก (ไม่ต้องเห็นหน้าว่าง)
+    private var opening: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if let s = APIClient.shared.last("/shops", as: ShopsResponse.self)?.shops.first(where: { $0.id == shopId }) {
+                    RemoteImage(path: s.imageUrl, size: .full)
+                        .frame(height: 210)
+                        .frame(maxWidth: .infinity)
+                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(s.name).font(.kTitle2).foregroundStyle(Theme.ink)
+                        if !s.description.isEmpty { Text(s.description).font(.kSubheadline).foregroundStyle(Theme.muted) }
+                    }
+                }
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+            }
+            .padding()
+        }
+    }
+
     private func content(_ d: ShopDetail) -> some View {
         let shop = d.shop
         let items = d.items.filter { category == "all" || $0.categoryId == category }
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                RemoteImage(path: shop.imageUrl)
+                RemoteImage(path: shop.imageUrl, size: .full)
                     .frame(height: 210)
                     .frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -192,7 +218,8 @@ struct ShopView: View {
 
     private func load() async {
         do {
-            data = try await APIClient.shared.get("/shops/\(shopId)")
+            let next: ShopDetail = try await APIClient.shared.fetch("/shops/\(shopId)")
+            if data != next { data = next }
         } catch {
             self.error = error.localizedDescription
         }

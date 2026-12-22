@@ -86,21 +86,35 @@ enum AppFonts {
     }
 }
 
+/// ตัวจัดรูปแบบใช้ซ้ำ (สร้างใหม่ทุกครั้งช้า และถูกเรียกหลายครั้งต่อการ์ดตอนเลื่อน)
+enum Formats {
+    static let wholeBaht = decimal(0)
+    static let bahtSatang = decimal(2)
+    static let clock: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "th_TH")
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+
+    private static func decimal(_ minDigits: Int) -> NumberFormatter {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.minimumFractionDigits = minDigits
+        f.maximumFractionDigits = 2
+        return f
+    }
+}
+
 /// สตางค์ → "45฿" หรือ "45.50฿"
 func baht(_ satang: Int) -> String {
-    let f = NumberFormatter()
-    f.numberStyle = .decimal
-    f.minimumFractionDigits = satang % 100 == 0 ? 0 : 2
-    f.maximumFractionDigits = 2
+    let f = satang % 100 == 0 ? Formats.wholeBaht : Formats.bahtSatang
     return (f.string(from: NSNumber(value: Double(satang) / 100)) ?? "\(satang / 100)") + "฿"
 }
 
 /// Unix วินาที → "12:30"
 func timeText(_ sec: Int) -> String {
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "th_TH")
-    f.dateFormat = "HH:mm"
-    return f.string(from: Date(timeIntervalSince1970: TimeInterval(sec)))
+    Formats.clock.string(from: Date(timeIntervalSince1970: TimeInterval(sec)))
 }
 
 /// ที่อยู่รูปจาก API ("/api/img/..." หรือ https://...) → URL เต็ม
@@ -108,6 +122,12 @@ func imageURL(_ path: String?) -> URL? {
     guard let path, !path.isEmpty else { return nil }
     if path.hasPrefix("http") { return URL(string: path) }
     return URL(string: path, relativeTo: Config.siteOrigin)?.absoluteURL
+}
+
+/// รูปเล็กสำหรับการ์ด (?s=sm: ร้าน 480×270 เมนู 320) เหมือน src/lib/thumb.ts · รูปเก่าที่ไม่มีรูปเล็กเซิร์ฟเวอร์ส่งรูปเต็มให้
+func thumbURL(_ path: String?) -> URL? {
+    guard let path, path.hasPrefix("/api/img/"), !path.contains("?") else { return imageURL(path) }
+    return imageURL(path + "?s=sm")
 }
 
 enum Labels {

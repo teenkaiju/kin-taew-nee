@@ -168,7 +168,7 @@ struct ReviewsSection: View {
 struct OrderAgainRow: View {
     let userId: String
     @EnvironmentObject private var cart: CartStore
-    @State private var list: [AgainOrder] = []
+    @State private var list: [AgainOrder] = APIClient.shared.last("/orders/again", as: AgainResponse.self)?.orders ?? []
     @State private var busy: String?
     @State private var goShop: String?
 
@@ -186,7 +186,7 @@ struct OrderAgainRow: View {
             }
         }
         .task(id: userId) {
-            list = (try? await APIClient.shared.get("/orders/again", as: AgainResponse.self).orders) ?? []
+            list = (try? await APIClient.shared.fetch("/orders/again", as: AgainResponse.self).orders) ?? list
         }
         .navigationDestination(isPresented: Binding(get: { goShop != nil }, set: { if !$0 { goShop = nil } })) {
             if let id = goShop { CheckoutView(shopId: id) }
