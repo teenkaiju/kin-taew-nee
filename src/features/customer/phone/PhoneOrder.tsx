@@ -496,7 +496,9 @@ function Items({ data }: { data: OrderData }) {
           {t("ข้อมูลการกิน:")} {o.diet_note}
         </small>
       )}
-      <small>{isToday(o.created_at) ? t("สั่งเมื่อ {0} น.", { 0: timeTH(o.created_at) }) : t("สั่ง {0} {1} น.", { 0: shortDay(o.created_at), 1: timeTH(o.created_at) })}</small>
+      <small>
+        {isToday(o.created_at) ? t("สั่งเมื่อ {0} น.", { 0: timeTH(o.created_at) }) : t("สั่ง {0} {1} น.", { 0: shortDay(o.created_at), 1: timeTH(o.created_at) })}
+      </small>
     </section>
   );
 }
