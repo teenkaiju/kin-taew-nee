@@ -22,6 +22,7 @@ struct OrderView: View {
     @State var dispute: DisputeResponse.Dispute?
     @State var review: ReviewState?
     @EnvironmentObject var orders: OrdersStore
+    @EnvironmentObject var cart: CartStore
 
     init(orderId: String, plain: Bool = false) { self.orderId = orderId; self.plain = plain }
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()

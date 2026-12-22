@@ -141,7 +141,8 @@ final class PhoneTests: XCTestCase {
         shot("20-settings-end")
     }
 
-    func testOrders() {
+    /// รันท้ายสุด: กดได้รับแล้ว ทำให้ออเดอร์พร้อมรับหายไปจากข้ออื่น
+    func testZOrders() {
         launch()
         home()
         tab("ออเดอร์")
@@ -236,7 +237,8 @@ final class PhoneTests: XCTestCase {
         }
     }
 
-    func testSignedOut() {
+    /// รันก่อนทุกข้อ (เรียงตามชื่อ): ข้ออื่นเข้าระบบแล้วเครื่องจำไว้
+    func test1SignedOut() {
         launch(login: false, welcome: true)
         XCTAssertTrue(app.buttons["เข้าด้วย Google"].waitForExistence(timeout: 30), "หน้าเข้าระบบไม่ขึ้น")
         sleep(2)
