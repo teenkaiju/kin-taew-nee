@@ -11,10 +11,11 @@ struct TabPage<Trailing: View, Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                if reload != nil { PintoPull().padding(.bottom, -14) }
                 BigTitle(text: title, trailing: trailing).padding(.bottom, -6)
                 content()
             }
+            // ซ้อนไว้ ไม่ให้กินช่องไฟของกอง หัวข้อทุกแท็บจะได้สูงเท่ากัน
+            .overlay(alignment: .top) { if reload != nil { PintoPull() } }
             .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 24)
         }
         .modifier(Reloads(work: reload))
@@ -294,7 +295,6 @@ struct PhoneNotifications: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                PintoPull().padding(.bottom, -14)
                 if items.isEmpty {
                     EmptyPinto(title: "ยังไม่มีแจ้งเตือน", text: "ออเดอร์ขยับเมื่อไร จะบอกที่นี่")
                 } else {
@@ -305,6 +305,7 @@ struct PhoneNotifications: View {
                     if let days { Text("เก็บย้อนหลัง \(days) วัน").font(.kFootnote).foregroundStyle(Theme.muted) }
                 }
             }
+            .overlay(alignment: .top) { PintoPull() }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
         }
     }
