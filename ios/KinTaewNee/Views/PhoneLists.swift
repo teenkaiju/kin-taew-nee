@@ -21,12 +21,12 @@ struct TabPage<Trailing: View, Content: View>: View {
         .background(Theme.bgSoft)
         .toolbar(.hidden, for: .navigationBar)
     }
+}
 
-    private struct Reloads: ViewModifier {
-        let work: (() async -> Void)?
-        func body(content: Content) -> some View {
-            if let work { content.refreshable { await PintoPull.hold(work) } } else { content }
-        }
+private struct Reloads: ViewModifier {
+    let work: (() async -> Void)?
+    func body(content: Content) -> some View {
+        if let work { content.refreshable { await PintoPull.hold(work) } } else { content }
     }
 }
 
