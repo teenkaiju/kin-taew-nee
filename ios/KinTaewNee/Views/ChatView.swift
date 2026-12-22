@@ -484,14 +484,12 @@ struct ChatView: View {
                     .foregroundStyle(.white)
                     .background(Theme.brand, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                if let mail = URL(string: "mailto:teenkaiju21@gmail.com?subject=" + ("ปัญหาออเดอร์ #\(info?.code ?? "")".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")) {
-                    Link(destination: mail) {
-                        Text("มีปัญหา? ติดต่อทีมงาน").font(.kSubheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .foregroundStyle(Theme.ink)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line))
+                NavigationLink { TeamChatView(about: info?.code) } label: {
+                    Text("มีปัญหา? ติดต่อทีมงาน").font(.kSubheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
                 }
+                .foregroundStyle(Theme.ink)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line))
             }
         }
         .padding()

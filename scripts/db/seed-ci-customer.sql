@@ -28,3 +28,13 @@ INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_t
  ('ci-ul3', 'ci-u2', 'demo-i-1-1', 'ข้าวมันไก่ต้ม', 4500, 2, 'พิเศษ', 'ไม่เอาแตงกวา'), ('ci-ul4', 'ci-u2', 'demo-i-1-7', 'น้ำเก๊กฮวย', 1500, 1, NULL, NULL);
 INSERT INTO order_messages (id, order_id, sender, body, created_at, kind) VALUES
  ('ci-um1', 'ci-u2', 'shop', 'รับออเดอร์แล้วค่ะ ทำให้เลย', unixepoch() - 1400, 'text'), ('ci-um2', 'ci-u2', 'customer', 'ขอบคุณครับ ฝากวางหน้าห้องได้เลย', unixepoch() - 1350, 'text'), ('ci-um3', 'ci-u2', 'shop', 'ได้ค่ะ น้องเจกำลังออกไปส่งนะคะ', unixepoch() - 190, 'text');
+
+-- แชทกับทีมงานและแจ้งเตือนแบบใหม่ (migration 0041): เคยทักไว้ 15 นาทีก่อน ทีมงานเพิ่งตอบ ยังไม่อ่าน
+DELETE FROM team_messages WHERE user_id = 'ci-c2';
+DELETE FROM team_threads WHERE user_id = 'ci-c2';
+INSERT INTO team_messages (id, user_id, sender, author_id, body, created_at) VALUES
+ ('ci-tw1', 'ci-c2', 'customer', 'ci-c2', 'เปลี่ยนเบอร์โทรในบัญชีตรงไหน', unixepoch() - 900), ('ci-tw2', 'ci-c2', 'team', 'ci-s1', 'แตะรูปโปรไฟล์ในหน้าบัญชีแล้วแก้ได้เลย', unixepoch() - 600);
+INSERT INTO team_threads (user_id, last_at, last_customer_at, last_team_at, seen_customer, seen_team) VALUES ('ci-c2', unixepoch() - 600, unixepoch() - 900, unixepoch() - 600, unixepoch() - 900, unixepoch() - 600);
+INSERT INTO notifications (id, user_id, kind, title, body, url, created_at) VALUES
+ ('ci-cn2', 'ci-c2', 'team_chat', 'ข้อความจากทีมกินแถวนี้', 'แตะรูปโปรไฟล์ในหน้าบัญชีแล้วแก้ได้เลย', '/chat/team', unixepoch() - 600);
+UPDATE reviews SET tags = '["tasty","fast"]' WHERE order_id IN ('ci-o5', 'ci-o7');

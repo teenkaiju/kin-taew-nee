@@ -430,6 +430,8 @@ struct ChatEvent: Decodable, Hashable {
 struct ChatUnreadResponse: Decodable {
     struct Latest: Decodable { let at: Int }
     let chats: Int
+    /// ข้อความจากทีมงานที่ยังไม่อ่าน
+    let team: Int?
     /// ข้อความล่าสุดที่ยังไม่อ่าน (ใช้รู้ว่ามีข้อความใหม่)
     let latest: Latest?
 }
@@ -463,7 +465,18 @@ struct ChatRow: Decodable, Identifiable, Hashable {
     var deletesAt: Int? = nil
     var id: String { orderId }
 }
-struct ChatsResponse: Decodable { let chats: [ChatRow] }
+/// แถว "ทีมงานกินแถวนี้" ในรายการแชท · last ว่าง = ยังไม่เคยคุย
+struct TeamChatRow: Decodable, Hashable {
+    struct Last: Decodable, Hashable { let body: String; let mine: Bool; let at: Int }
+    let unread: Int
+    let last: Last?
+    var words: String { last.map { $0.mine ? "คุณ: \($0.body)" : $0.body } ?? "มีปัญหาหรือสงสัยอะไร ทักทีมงานได้" }
+}
+struct ChatsResponse: Decodable { let chats: [ChatRow]; let team: TeamChatRow? }
+
+/// แชทกับทีมงาน (GET /team-chat)
+struct TeamMessage: Decodable, Identifiable, Hashable { let id: String; let authorName: String?; let body: String; let createdAt: Int; let mine: Bool }
+struct TeamChatResponse: Decodable { let messages: [TeamMessage] }
 
 struct BlocksResponse: Decodable { let shopIds: [String] }
 
@@ -528,7 +541,7 @@ struct Hours: Decodable, Equatable { let auto: Bool; let days: [[[Int]]] }
 /// วันหยุดร้าน (วันนี้ หรือที่จะถึงภายใน 7 วัน) วันที่ "YYYY-MM-DD"
 struct ClosureNotice: Decodable, Equatable { let from: String; let to: String; let note: String?; let now: Bool; let reopen: String }
 
-struct Review: Decodable, Hashable { let rating: Int; let body: String?; let reply: String?; let createdAt: Int; let name: String }
+struct Review: Decodable, Hashable { let rating: Int; let body: String?; let tags: [String]?; let reply: String?; let createdAt: Int; let name: String }
 struct ReviewsResponse: Decodable { let reviews: [Review] }
 
 /// สั่งอีกครั้ง (/orders/again): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1

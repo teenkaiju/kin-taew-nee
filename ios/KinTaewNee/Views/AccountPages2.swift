@@ -160,6 +160,7 @@ struct AcctReviewsView: View {
                                     .foregroundStyle(Theme.amber)
                                     .accessibilityLabel("\(w.rating) ดาว")
                             }
+                            ReviewTagLine(tags: w.tags)
                             if let t = w.body, !t.isEmpty { Text(t).font(.kSubheadline) }
                             Text(AcctFormat.day(w.createdAt) + (w.editedAt != nil ? " · แก้แล้ว" : ""))
                                 .font(.kCaption).foregroundStyle(Theme.muted)
@@ -213,6 +214,7 @@ private struct ReviewEditSheet: View {
     let onSaved: () async -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var rating = 5
+    @State private var tags: Set<ReviewTag> = []
     @State private var text = ""
     @State private var error: String?
 
@@ -220,6 +222,7 @@ private struct ReviewEditSheet: View {
         NavigationStack {
             Form {
                 StarPicker(rating: $rating, font: .title2)
+                ReviewTagPicker(tags: $tags)
                 TextField("เล่าเพิ่มเติม", text: $text, axis: .vertical).lineLimit(3...6)
                 if let error { ErrorBanner(message: error) }
             }
@@ -229,14 +232,14 @@ private struct ReviewEditSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("ยกเลิก") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("บันทึก") { Task { await save() } } }
             }
-            .onAppear { rating = review.rating; text = review.body ?? "" }
+            .onAppear { rating = review.rating; text = review.body ?? ""; tags = Set((review.tags ?? []).compactMap(ReviewTag.init)) }
         }
         .solidSheet()
     }
 
     private func save() async {
         do {
-            try await APIClient.shared.send("/orders/\(review.orderId)/review", method: "PATCH", json: ["rating": rating, "body": text])
+            try await APIClient.shared.send("/orders/\(review.orderId)/review", method: "PATCH", json: ["rating": rating, "body": text, "tags": tags.codes])
             await onSaved()
             dismiss()
         } catch { self.error = error.localizedDescription }
