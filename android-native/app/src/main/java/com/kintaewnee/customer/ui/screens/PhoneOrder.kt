@@ -349,7 +349,7 @@ private fun Items(d: OrderDetail) {
         }
         o.deliveryNote?.takeIf { it.isNotBlank() }?.let { Text("ที่ส่ง $it", style = KType.footnote, color = c.muted) }
         o.tableLabel?.takeIf { it.isNotBlank() }?.let { Text("โต๊ะ $it", style = KType.footnote, color = c.muted) }
-        Text("สั่งเมื่อ ${timeText(o.createdAt)} น.", style = KType.footnote, color = c.muted)
+        Text(if (android.text.format.DateUtils.isToday(o.createdAt * 1000)) "สั่งเมื่อ ${timeText(o.createdAt)} น." else "สั่ง ${shortDay(o.createdAt)} ${timeText(o.createdAt)} น.", style = KType.footnote, color = c.muted)
     }
 }
 
