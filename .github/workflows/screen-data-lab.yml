@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [phone]
+        app: [shop]
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ matrix.app == 'shop' && 'screen-data-shop-apps' || 'screen-data-ios' }}" }
@@ -75,7 +75,7 @@ jobs:
           case ${{ matrix.app }} in
             phone) xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b > /dev/null; sleep 60; bash ios/ci-tablet.sh iPhone ;;
             pad) bash ios/ci-tablet.sh iPad ;;
-            shop) bash ios-shop/ci-phone.sh ;;
+            shop) xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b > /dev/null; sleep 100; bash ios-shop/ci-phone.sh && exit 0; grep -q "failed to initialize for UI testing" phone.log || exit 1; echo "simulator did not start, once more"; bash ios-shop/ci-phone.sh ;;
           esac
       - if: ${{ !cancelled() }}
         run: |
