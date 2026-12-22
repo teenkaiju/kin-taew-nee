@@ -9,13 +9,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ios:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Build
         run: |
-          xcodebuild -project ios/KinTaewNee.xcodeproj -scheme KinTaewNee -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build-for-testing > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -80; tail -5 build.log; exit 1; }
+          xcodebuild -project ios/KinTaewNee.xcodeproj -scheme KinTaewNee -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build ONLY_ACTIVE_ARCH=YES ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO build-for-testing > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -80; tail -5 build.log; exit 1; }
           grep -E "warning:" build.log | grep -E "Phone|OrdersStore" | sort -u | head -30 || true
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
