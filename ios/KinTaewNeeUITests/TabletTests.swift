@@ -91,9 +91,9 @@ final class TabletTests: XCTestCase {
     /// หน้าแรก → ร้าน → ใส่ตะกร้า → หน้าจ่าย
     func testOrdering() {
         launch()
-        // ร้านในรายการ (ไม่ใช่การ์ดยอดนิยมที่เลื่อนข้าง): การ์ดที่อยู่ล่างสุด
+        // ร้านในรายการ (ไม่ใช่การ์ดยอดนิยมที่เลื่อนข้าง หรือปุ่มหัวใจที่มีชื่อร้านอยู่ด้วย): การ์ดกว้างที่อยู่ล่างสุด
         func card() -> XCUIElement? {
-            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")).allElementsBoundByIndex.filter { $0.exists && $0.frame.minX >= 0 }.max { $0.frame.minY < $1.frame.minY }
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")).allElementsBoundByIndex.filter { $0.exists && $0.frame.minX >= 0 && $0.frame.width > 200 }.max { $0.frame.minY < $1.frame.minY }
         }
         for _ in 0 ..< 6 {
             if let c = card(), c.frame.maxY < app.frame.height - 90 { break }
