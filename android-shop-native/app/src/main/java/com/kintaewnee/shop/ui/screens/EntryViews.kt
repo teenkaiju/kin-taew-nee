@@ -114,6 +114,7 @@ fun LoginView(activity: Activity) {
     val session = App.session
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var showEmail by remember { mutableStateOf(false) }
     val hero: @Composable (Modifier) -> Unit = { m ->
         Column(m.background(K.colors.shop).padding(horizontal = 16.dp, vertical = 36.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Image(painterResource(R.drawable.logo), null, Modifier.size(92.dp).clip(RoundedCornerShape(22.dp)))
@@ -125,6 +126,10 @@ fun LoginView(activity: Activity) {
         Hint("เจ้าของร้านและพนักงานเข้าที่นี่ ใช้บัญชีเดียวกับตอนสั่งอาหารได้", Modifier.fillMaxWidth(), TextAlign.Center)
         PrimaryButton(if (session.busy) "กำลังเข้าสู่ระบบ…" else "ดำเนินการต่อด้วย Google", enabled = !session.busy) { session.signInWithGoogle(activity) }
         ErrorBanner(session.loginError)
+        // สมัคร/เข้าด้วยอีเมล + รหัสผ่าน (เมื่อเซิร์ฟเวอร์ตั้งผู้ส่งอีเมลแล้ว)
+        if (session.config?.app?.email == true) {
+            if (showEmail) EmailAuthCard() else SecondaryButton("ใช้อีเมลและรหัสผ่าน", enabled = !session.busy) { showEmail = true }
+        }
         if (session.config?.demo == true) Section("บัญชีทดลอง") {
             Field("อีเมล", email, { email = it }, keyboard = KeyboardType.Email, caps = KeyboardCapitalization.None)
             Field("รหัสผ่าน", password, { password = it }, keyboard = KeyboardType.Password, caps = KeyboardCapitalization.None, secret = PasswordVisualTransformation())

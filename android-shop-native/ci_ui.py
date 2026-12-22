@@ -37,13 +37,13 @@ def screen():
     return map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
 
 
-def tap(part, scroll=True, wait=2.5):
+def tap(part, scroll=True, wait=2.5, exact=False):
     """แตะสิ่งแรกที่มีข้อความนี้ · ไม่เจอหรือชิดขอบล่างก็เลื่อนลงหา"""
     W, H = screen()
     seen = []
     for _ in range(7):
         seen = nodes()
-        hit = next((n for n in seen if part in n[0] and n[3] > 4 and n[2] < H * (0.88 if scroll else 0.99)), None)
+        hit = next((n for n in seen if (n[0] == part if exact else part in n[0]) and n[3] > 4 and n[2] < H * (0.88 if scroll else 0.99)), None)
         if hit:
             adb("shell", "input", "tap", str(hit[1]), str(hit[2]))
             print(f"FLOW tap {part}")
