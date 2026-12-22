@@ -1,0 +1,33 @@
+import { chromium } from "playwright-core";
+import { mkdirSync } from "node:fs";
+mkdirSync("shots/web", { recursive: true });
+const B = "http://localhost:8787";
+const b = await chromium.launch({ channel: "chrome" });
+let bad = 0;
+const ok = (c, m) => { console.log(c ? "RESULT ok " : "RESULT FAIL ", m); if (!c) bad++; };
+for (const [n, w, h] of [["wide", 1280, 800], ["phone", 390, 844]]) {
+  const ctx = await b.newContext({ viewport: { width: w, height: h }, locale: "th-TH" });
+  const p = await ctx.newPage();
+  p.on("pageerror", (e) => ok(false, `${n} ${e.message}`));
+  const r = await p.request.post(B + "/api/auth/demo", { data: { as: "shop", email: "shop1", password: "1234" }, headers: { Origin: B } });
+  console.log("RESULT login", r.status());
+  await p.goto(B + "/shop"); await p.waitForTimeout(5000);
+  ok(!(await p.locator("body").innerText()).includes("U30"), `${n} หน้าออเดอร์ไม่มีออเดอร์ที่ยังไม่จ่าย`);
+  await p.screenshot({ path: `shots/web/${n}-1-orders.png` });
+  await p.goto(B + "/shop/chat"); await p.waitForTimeout(4000);
+  const t = await p.locator("body").innerText();
+  ok(t.includes("#U301") && t.includes("ยังไม่จ่าย") && t.includes("#U303") && !t.includes("#U302"), `${n} รายการแชท`);
+  await p.screenshot({ path: `shots/web/${n}-2-chats.png` });
+  await p.goto(B + "/shop?chat=ci-u1"); await p.waitForTimeout(6000);
+  const u = await p.locator("body").innerText();
+  ok(p.url().includes("/shop/chat") && u.includes("ยังมีน่องไก่เหลือไหมครับ"), `${n} ลิงก์จากแจ้งเตือน ${p.url()}`);
+  await p.screenshot({ path: `shots/web/${n}-3-room.png` });
+  const f = p.getByPlaceholder(/พิมพ์/).last();
+  await f.fill("มีครับ"); await f.press("Enter"); await p.waitForTimeout(3000);
+  ok((await p.locator("body").innerText()).includes("มีครับ"), `${n} ตอบได้`);
+  await p.goto(B + "/shop?chat=ci-o2"); await p.waitForTimeout(5000);
+  ok(!p.url().includes("/shop/chat"), `${n} แชทของออเดอร์บนบอร์ดยังเปิดที่หน้าออเดอร์ ${p.url()}`);
+  await p.screenshot({ path: `shots/web/${n}-4-board-chat.png` });
+}
+await b.close();
+process.exit(bad ? 1 : 0);
