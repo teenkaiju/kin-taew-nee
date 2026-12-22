@@ -68,7 +68,7 @@ struct PhoneChats: View {
                 HStack(spacing: 8) {
                     Text(text).font(.b(14, unread > 0 ? .semibold : .regular)).foregroundStyle(unread > 0 ? Theme.ink : Theme.muted).lineLimit(1)
                     Spacer(minLength: 0)
-                    if let status { Pill.order(status) }
+                    if let status { Pill.order(status).fixedSize() }
                     if wait > 0 { Text("รอตอบ \(wait) นาที").font(.b(12, .bold)).foregroundStyle(Theme.bad).fixedSize() }
                     PopBadge(count: unread)
                 }
