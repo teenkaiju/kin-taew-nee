@@ -39,4 +39,5 @@ for (const role of only) {
     }
   }
 }
+if (only.includes("customer")) { let n = 0; for (const p of ["/", "/orders", "/account", "/s/demo-shop-4", "/s/demo-shop-4/checkout", "/o/ci-o2", "/notifications"]) { await size(390, 844); await send("Page.navigate", { url: B + p }); await sleep(3500); fs.writeFileSync(`${OUT}/m${++n}.png`, Buffer.from((await send("Page.captureScreenshot")).data, "base64")); } }
 process.exit(0);
