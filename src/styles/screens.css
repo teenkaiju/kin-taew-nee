@@ -895,6 +895,18 @@
   background: #fff;
   color: #06c755;
 }
+/* สมัคร/เข้าสู่ระบบด้วยอีเมล (LoginOptions.tsx EmailAuth) */
+.email-auth {
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card, #fff);
+  text-align: left;
+}
+.email-auth .field {
+  text-align: left;
+}
 .login-btn[aria-busy="true"] {
   opacity: 0.7;
   pointer-events: none;
