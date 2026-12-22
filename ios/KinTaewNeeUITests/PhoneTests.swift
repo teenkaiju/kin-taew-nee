@@ -145,7 +145,8 @@ final class PhoneTests: XCTestCase {
         tab("ออเดอร์")
         tap("รอจ่ายเงิน")
         sees("QR ใช้ได้อีก", "หน้าจ่ายเงิน")
-        sleep(3)
+        // QR วาดในเว็บวิว เครื่องจำลองช้าต้องรอ
+        sleep(10)
         shot("30-pay")
         back()
         tap("พร้อมรับ")
@@ -165,7 +166,7 @@ final class PhoneTests: XCTestCase {
         shot("35-track-end")
         back()
         tab("หน้าแรก")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "แจ้งเตือน")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "การแจ้งเตือน")).firstMatch.tap()
         sees("ก่อนหน้านี้", "แจ้งเตือน")
         shot("36-notifications")
     }
@@ -173,15 +174,23 @@ final class PhoneTests: XCTestCase {
     func testCart() {
         launch()
         home()
+        // การ์ดร้าน = ปุ่มเต็มแถว หรือชื่อร้านในการ์ด (ตัวล่างสุด ไม่ใช่แถวยอดนิยม)
         func card() -> XCUIElement? {
-            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")).allElementsBoundByIndex.filter { $0.exists && $0.frame.minX >= 0 && $0.frame.maxX <= app.frame.width && $0.frame.width > 200 }.max { $0.frame.minY < $1.frame.minY }
+            let named = NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")
+            let onScreen: (XCUIElement) -> Bool = { $0.exists && $0.frame.minX >= 0 && $0.frame.maxX <= self.app.frame.width }
+            let rows = app.buttons.matching(named).allElementsBoundByIndex.filter { onScreen($0) && $0.frame.width > 200 }
+            let names = rows.isEmpty ? app.staticTexts.matching(named).allElementsBoundByIndex.filter(onScreen) : rows
+            return names.max { $0.frame.minY < $1.frame.minY }
         }
         for _ in 0 ..< 8 {
             if let c = card(), c.frame.maxY < app.frame.height - 170 { break }
             app.swipeUp(velocity: 600)
         }
         sleep(2)
-        guard let shop = card() else { return XCTFail("ไม่เจอร้านในรายการ") }
+        guard let shop = card() else {
+            shot("39-no-shop")
+            return XCTFail("ไม่เจอร้านในรายการ · เห็น: " + app.buttons.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
+        }
         shop.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.3)).tap()
         let add = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND enabled == true", "เพิ่ม "))
         XCTAssertTrue(add.firstMatch.waitForExistence(timeout: 10), "หน้าร้านไม่ขึ้น")
