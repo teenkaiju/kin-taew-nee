@@ -10,9 +10,13 @@ struct RootView: View {
     @State private var chatUnread = 0
     /// เวลาข้อความล่าสุดที่รู้แล้ว · nil = เพิ่งเปิดแอป (ไม่ดังย้อนหลัง)
     @State private var chatSeenAt: Int?
+    @StateObject private var finder = Finder()
+    @StateObject private var loc = LocationProvider()
 
     var body: some View {
         ScreenReader { MainTabs(tab: $tab, chatUnread: chatUnread) }
+        .environmentObject(finder)
+        .environmentObject(loc)
         .sensoryFeedback(.selection, trigger: tab)
         .fullScreenCover(isPresented: Binding(get: { session.loaded && !session.isLoggedIn && !welcomeSeen }, set: { _ in })) {
             WelcomeView { welcomeSeen = true }
@@ -49,7 +53,7 @@ struct RootView: View {
 }
 
 /// 5 แท็บ (หน้าแรก · จับฉลาก · ออเดอร์ · แชท · บัญชี) แจ้งเตือนอยู่ที่ปุ่มกระดิ่งหน้าแรก
-/// จอแคบ = แถบล่าง · จอกว้าง (iPad) = แถบซ้าย ออเดอร์ แชท บัญชีเป็นสองช่อง
+/// จอแคบ = แถบล่าง · จอกว้าง (iPad) = แถบบน (TopBar) ในทุกแท็บ หน้าร้านและหน้าจ่ายเงินเลื่อนทับทั้งจอ
 private struct MainTabs: View {
     @EnvironmentObject private var session: Session
     @Environment(\.screen) private var screen
@@ -68,36 +72,56 @@ private struct MainTabs: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            if screen.wide {
-                SideRail(items: items, selected: tab) { t in
-                    // แตะแท็บเดิมซ้ำ = กลับหน้าแรกของแท็บ (เหมือนแถบล่าง)
-                    if t == tab { resets[t, default: 0] += 1 } else { tab = t }
-                }
-            }
-            // TabView ตัวเดียวกันทั้งจอแคบและกว้าง: ย่อ/ขยายหน้าต่างแล้วยังอยู่แท็บเดิม
-            TabView(selection: $tab) {
-                ForEach(items) { i in
-                    page(i.id)
-                        .id(resets[i.id, default: 0])
-                        .toolbar(screen.wide ? .hidden : .automatic, for: .tabBar)
-                        .tabItem { Label { Text(i.title) } icon: { i.icon } }
-                        .badge(i.badge)
-                        .tag(i.id)
-                }
+        // TabView ตัวเดียวกันทั้งจอแคบและกว้าง: ย่อ/ขยายหน้าต่างแล้วยังอยู่แท็บเดิม
+        TabView(selection: $tab) {
+            ForEach(items) { i in
+                page(i.id)
+                    .id(resets[i.id, default: 0])
+                    .toolbar(screen.wide ? .hidden : .automatic, for: .tabBar)
+                    .tabItem { Label { Text(i.title) } icon: { i.icon } }
+                    .badge(i.badge)
+                    .tag(i.id)
             }
         }
     }
 
+    private func bar(_ i: Int) -> TopBar {
+        TopBar(items: items, selected: i) { t in
+            // แตะแท็บเดิมซ้ำ = กลับหน้าแรกของแท็บ (เหมือนแถบล่าง)
+            if t == tab { resets[t, default: 0] += 1 } else { tab = t }
+        }
+    }
+
+    /// จอกว้าง: แถบบนอยู่ในหน้าแรกของแต่ละแท็บ หน้าที่เลื่อนต่อไปมีหัวของตัวเอง
+    private func stack<C: View>(_ i: Int, @ViewBuilder _ content: () -> C) -> some View {
+        NavigationStack {
+            if screen.wide {
+                VStack(spacing: 0) { bar(i); content() }
+                    .background(Theme.bgSoft.ignoresSafeArea())
+                    .toolbar(.hidden, for: .navigationBar)
+                    .appDestinations()
+            } else {
+                content().appDestinations()
+            }
+        }
+    }
+
+    private func split<C: View>(_ i: Int, _ empty: String, _ icon: String, @ViewBuilder _ root: @escaping () -> C) -> some View {
+        VStack(spacing: 0) {
+            if screen.wide { bar(i) }
+            SplitStack(split: session.user != nil, empty: empty, icon: icon, root: root).id(session.user?.id)
+        }
+        .background { if screen.wide { Theme.bgSoft.ignoresSafeArea() } }
+    }
+
     @ViewBuilder
     private func page(_ i: Int) -> some View {
-        let user = session.user?.id
         switch i {
-        case 0: NavigationStack { HomeView().appDestinations() }
-        case 1: NavigationStack { SpinView().appDestinations() }
-        case 2: SplitStack(split: user != nil, empty: "เลือกออเดอร์จากรายการด้านซ้าย", icon: "receipt") { OrdersListView() }.id(user)
-        case 3: SplitStack(split: user != nil, empty: "เลือกแชทจากรายการด้านซ้าย", icon: "bubble.left.and.bubble.right") { ChatsListView() }.id(user)
-        default: SplitStack(split: user != nil, empty: "เลือกจากรายการด้านซ้าย", icon: "person") { AccountView() }.id(user)
+        case 0: stack(0) { HomeView() }
+        case 1: stack(1) { SpinView() }
+        case 2: stack(2) { if screen.wide && session.isLoggedIn { WideOrders() } else { OrdersListView() } }.id(session.user?.id)
+        case 3: split(3, "เลือกแชทจากรายการด้านซ้าย", "bubble.left.and.bubble.right") { ChatsListView() }
+        default: split(4, "เลือกจากรายการด้านซ้าย", "person") { AccountView() }
         }
     }
 }
