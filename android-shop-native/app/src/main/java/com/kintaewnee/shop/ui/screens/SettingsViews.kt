@@ -166,7 +166,7 @@ private fun SettingsForm(shop: MyShop) {
     Page("ตั้งค่าร้าน", footer = {
         Column(Modifier.background(K.colors.surface)) {
             Line()
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                 ErrorBanner(error)
                 PrimaryButton(if (busy) "กำลังบันทึก…" else "บันทึก", enabled = !busy) {
                     if (d.delivery && d.pin == null) error = "เปิดร้านส่งต้องตั้งตำแหน่งร้านก่อน"

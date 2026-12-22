@@ -1,5 +1,6 @@
 package com.kintaewnee.shop.ui.screens
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -51,6 +53,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -92,6 +95,7 @@ import com.kintaewnee.shop.ui.components.KV
 import com.kintaewnee.shop.ui.components.LazyPage
 import com.kintaewnee.shop.ui.components.Line
 import com.kintaewnee.shop.ui.components.LoadingOrError
+import com.kintaewnee.shop.ui.components.LocalScreen
 import com.kintaewnee.shop.ui.components.NoteBox
 import com.kintaewnee.shop.ui.components.Page
 import com.kintaewnee.shop.ui.components.Pill
@@ -106,7 +110,10 @@ import com.kintaewnee.shop.ui.components.SwitchRow
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.Tone
 import com.kintaewnee.shop.ui.components.card
+import com.kintaewnee.shop.ui.components.colors
+import com.kintaewnee.shop.ui.components.grid
 import com.kintaewnee.shop.ui.components.orderTone
+import com.kintaewnee.shop.ui.components.rememberColumns
 import com.kintaewnee.shop.ui.components.rememberLoader
 import com.kintaewnee.shop.ui.components.rememberPhotoPicker
 import com.kintaewnee.shop.ui.dayShort
@@ -116,8 +123,8 @@ import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
 import com.kintaewnee.shop.ui.theme.semibold
-import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 // แท็บเพิ่มเติม และหน้าอ่านข้อมูล: แจ้งเตือน คืนเงิน ปัญหา รีวิว ยอดโอนคืน รายงาน งานส่ง
 
@@ -125,7 +132,6 @@ import java.util.Locale
 fun MoreView() {
     val store = App.store
     val session = App.session
-    var ask by remember { mutableStateOf<Ask?>(null) }
     LaunchedEffect(Unit) { session.refreshUnread() }
     Page("เพิ่มเติม", refresh = { session.refreshUnread(); store.load() }) {
         if (store.isOwner) {
@@ -149,29 +155,41 @@ fun MoreView() {
             Group("ช่วยเหลือ")
             MoreRow(Route.Support, Icons.AutoMirrored.Filled.HelpOutline, "ติดต่อทีมงาน", "ตอบในเวลาทำการ 9:00–21:00", store.supportUnread)
         } else {
-            Card {
-                T(store.shop?.name.orEmpty(), KType.headline)
-                Hint("คุณเป็น${store.role.title} · เงิน พร้อมเพย์ Token รายงาน และการแก้เมนูเป็นของเจ้าของร้าน")
-                SecondaryButton("ออกจากร้าน", danger = true) {
-                    ask = Ask("ออกจากร้าน ${store.shop?.name.orEmpty()}?", "ต้องขอรหัสเชิญใหม่จากเจ้าของร้านถ้าจะกลับมา", "ออกจากร้าน", cancel = "อยู่ต่อ") {
-                        launchApp {
-                            Api.run("POST", "/staff/leave")
-                            store.reset()
-                            session.reload()
-                            store.load()
-                        }
-                    }
-                }
-            }
+            LeaveCard()
             MoreRow(Route.Notifications, Icons.Filled.NotificationsNone, "แจ้งเตือน", "งานที่ได้รับมอบหมายและเรื่องของร้าน ย้อนหลัง 7 วัน", session.unread)
         }
-        Section("เสียงและหน้าจอ") {
-            SwitchRow("เสียงเตือน", Feedback.sound, "ออเดอร์ใหม่ดัง 3 ครั้ง ข้อความใหม่ดัง 1 ครั้ง (ต้องเปิดแอปอยู่)") { Feedback.updateSound(it) }
-            SecondaryButton("ลองฟังเสียง", full = false, height = 38.dp) { Chime.play(1, force = true) }
-            Line()
-            SwitchRow("ไม่ให้หน้าจอดับ", Feedback.awake, "ใช้ตอนวางเครื่องไว้หน้าร้าน") { Feedback.updateAwake(it) }
-        }
+        SoundCard()
         AccountCard()
+    }
+}
+
+/** เสียงเตือนและหน้าจอของเครื่องนี้ */
+@Composable
+fun SoundCard() = Section("เสียงและหน้าจอ") {
+    SwitchRow("เสียงเตือน", Feedback.sound, "ออเดอร์ใหม่ดัง 3 ครั้ง ข้อความใหม่ดัง 1 ครั้ง (ต้องเปิดแอปอยู่)") { Feedback.updateSound(it) }
+    SecondaryButton("ลองฟังเสียง", full = false, height = 38.dp) { Chime.play(1, force = true) }
+    Line()
+    SwitchRow("ไม่ให้หน้าจอดับ", Feedback.awake, "ใช้ตอนวางเครื่องไว้หน้าร้าน") { Feedback.updateAwake(it) }
+}
+
+/** พนักงาน: ร้านและบทบาทที่ใช้อยู่ + ออกจากร้าน */
+@Composable
+fun LeaveCard() {
+    val store = App.store
+    var ask by remember { mutableStateOf<Ask?>(null) }
+    Card {
+        T(store.shop?.name.orEmpty(), KType.headline)
+        Hint("คุณเป็น${store.role.title} · เงิน พร้อมเพย์ Token รายงาน และการแก้เมนูเป็นของเจ้าของร้าน")
+        SecondaryButton("ออกจากร้าน", danger = true) {
+            ask = Ask("ออกจากร้าน ${store.shop?.name.orEmpty()}?", "ต้องขอรหัสเชิญใหม่จากเจ้าของร้านถ้าจะกลับมา", "ออกจากร้าน", cancel = "อยู่ต่อ") {
+                launchApp {
+                    Api.run("POST", "/staff/leave")
+                    store.reset()
+                    App.session.reload()
+                    store.load()
+                }
+            }
+        }
     }
     AskDialog(ask) { ask = null }
 }
@@ -189,11 +207,12 @@ fun NotificationsPage() {
             App.session.refreshUnread()
         }
     }
+    val columns = rememberColumns()
     LazyPage("แจ้งเตือนของร้าน", refresh = { list.load() }, gap = 8.dp) {
         if (d == null) return@LazyPage item { LoadingOrError(list.error) { list.load() } }
         if (d.notifications.isEmpty()) item { EmptyNote("ยังไม่มีแจ้งเตือน") }
-        items(d.notifications, key = { it.id }) { n ->
-            Row(Modifier.tap(n.url != null) { n.url?.let { App.router.open(it) } }.card(), Arrangement.spacedBy(10.dp)) {
+        grid(d.notifications, columns, { it.id }, "noti", 8.dp) { n, m ->
+            Row(m.tap(n.url != null) { n.url?.let { App.router.open(it) } }.card(), Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.padding(top = 8.dp).size(8.dp).clip(CircleShape).background(if (n.read) Color.Transparent else K.colors.brand))
                 Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
                     T(n.title, if (n.read) KType.body else KType.body.semibold())
@@ -270,7 +289,7 @@ private fun DueRefund(r: ShopRefund, now: Long, busy: Boolean, onSlip: (android.
 
 /** ข้อพิพาทเรื่องเงิน: เจ้าของสลิปกดยินยอมให้แอดมินดูสลิปเฉพาะเรื่องนี้ */
 @Composable
-private fun DisputeCard(r: ShopRefund) {
+fun DisputeCard(r: ShopRefund) {
     val info = rememberLoader<DisputeResponse>("/orders/${r.orderId}/dispute")
     var ask by remember { mutableStateOf<Ask?>(null) }
     val d = info.data?.dispute ?: return
@@ -321,6 +340,7 @@ fun ReviewsPage() {
     val list = rememberLoader<ReviewsResponse>("/shop/reviews")
     val draft = remember { mutableStateMapOf<String, String>() }
     val d = list.data
+    val columns = rememberColumns()
     LazyPage("รีวิวจากลูกค้า", refresh = { list.load() }) {
         if (d == null) return@LazyPage item { LoadingOrError(list.error) { list.load() } }
         if (d.rating != null) item("sum") {
@@ -332,8 +352,8 @@ fun ReviewsPage() {
         }
         if (list.error != null) item("error") { ErrorBanner(list.error) }
         if (d.reviews.isEmpty()) item("empty") { EmptyNote("ยังไม่มีรีวิว ลูกค้ารีวิวได้หลังได้รับอาหาร") }
-        items(d.reviews, key = { it.orderId }) { r ->
-            Card(gap = 8.dp) {
+        grid(d.reviews, columns, { it.orderId }, "review") { r, m ->
+            Card(m, gap = 8.dp) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Stars(r.rating.toDouble())
                     T("${r.name ?: "ลูกค้า"} · #${r.code.orEmpty()} · ${BKK.day(r.createdAt)}", KType.caption, K.colors.muted, Modifier.weight(1f), TextAlign.End, 1)
@@ -403,13 +423,14 @@ fun ReportPage() {
         val revenue = if (period == "month") month?.revenue ?: 0 else picked.sumOf { it.revenue }
         val orders = if (period == "month") month?.orders ?: 0 else picked.sumOf { it.orders }
         Segments(listOf("today" to "วันนี้", "week" to "7 วัน", "month" to "เดือนนี้"), period) { period = it }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatBox("ยอดขาย", baht(revenue), hot = true, modifier = Modifier.weight(1f))
-            StatBox("ออเดอร์", num(orders), modifier = Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatBox("เฉลี่ยต่อออเดอร์", if (orders > 0) baht(revenue / orders) else "–", modifier = Modifier.weight(1f))
-            StatBox("ยกเลิก/ปฏิเสธ (เดือนนี้)", num(r.rejectedThisMonth), modifier = Modifier.weight(1f))
+        val stats = listOf<@Composable (Modifier) -> Unit>(
+            { StatBox("ยอดขาย", baht(revenue), hot = true, modifier = it) },
+            { StatBox("ออเดอร์", num(orders), modifier = it) },
+            { StatBox("เฉลี่ยต่อออเดอร์", if (orders > 0) baht(revenue / orders) else "–", modifier = it) },
+            { StatBox("ยกเลิก/ปฏิเสธ (เดือนนี้)", num(r.rejectedThisMonth), modifier = it) },
+        )
+        stats.chunked(if (LocalScreen.current.pane >= 660.dp) 4 else 2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { it(Modifier.weight(1f)) } }
         }
         Section("ยอดรายวัน 7 วันล่าสุด") {
             val top = maxOf(1, week.maxOf { it.revenue })
@@ -453,12 +474,14 @@ fun DeliveriesView() {
             while (true) {
                 delay(10_000)
                 list.load()
+                if (list.error == null) App.store.connected()
             }
         }
     }
     val jobs = list.data?.jobs
     LaunchedEffect(jobs) {
         val ids = jobs?.filter { it.active }?.map { it.id }?.toSet() ?: return@LaunchedEffect
+        App.store.activeJobs = ids.size
         seen?.let { old ->
             if ((ids - old).isNotEmpty()) {
                 Chime.play(3)
@@ -468,6 +491,7 @@ fun DeliveriesView() {
         }
         seen = ids
     }
+    if (LocalScreen.current.wide) return WideJobs(list)
     Page("งานส่งของฉัน", refresh = { list.load() }) {
         if (jobs == null) return@Page LoadingOrError(list.error) { list.load() }
         ErrorBanner(list.error)
@@ -503,7 +527,7 @@ private fun JobCard(j: DeliveryJob, enabled: Boolean, step: (String) -> Unit) = 
     val lng = j.deliveryLng
     if (lat != null && lng != null) AnimatedVisibility(map, enter = Motion.open, exit = Motion.close) { SpotMap(Coord(lat, lng)) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PrimaryButton(if (out) "ส่งถึงแล้ว" else "ออกไปส่ง", Modifier.weight(1f), enabled, 48.dp) { step(if (out) "done" else "out") }
+        PrimaryButton(if (out) "ส่งถึงแล้ว" else "ออกไปส่ง", Modifier.weight(1f), enabled, 48.dp, cap = Dp.Infinity) { step(if (out) "done" else "out") }
         Square(Icons.Filled.Forum, "แชทกับลูกค้า") { App.router.push(Route.Chat(j.id)) }
         if (lat != null && lng != null) {
             Square(Icons.Filled.Map, if (map) "ซ่อนแผนที่" else "ดูแผนที่") { map = !map }

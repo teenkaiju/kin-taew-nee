@@ -1,10 +1,12 @@
 package com.kintaewnee.shop.ui
 
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import com.kintaewnee.shop.api.ChatSettings
 
 /** หน้าที่เปิดต่อจากแท็บได้ */
 sealed interface Route {
@@ -24,6 +26,9 @@ sealed interface Route {
     data object Support : Route
     data object ChatSettings : Route
     data class Chat(val orderId: String) : Route
+    /** จอกว้าง: คืนเงินทีละรายการ · บัญชี เสียง และหน้าจอ */
+    data class Refund(val id: String) : Route
+    data object Account : Route
 }
 
 enum class Tab { Home, Chat, Menu, More }
@@ -32,6 +37,8 @@ enum class Tab { Home, Chat, Menu, More }
 class Router {
     var tab by mutableStateOf(Tab.Home)
         private set
+    /** จอกว้าง: ออเดอร์ที่กำลังตรวจสลิปเต็มจอ */
+    var slip by mutableStateOf<String?>(null)
     private val stacks: Map<Tab, SnapshotStateList<Route>> = Tab.entries.associateWith { mutableStateListOf() }
 
     fun stack(t: Tab = tab): List<Route> = stacks.getValue(t)
@@ -46,12 +53,29 @@ class Router {
         if (s.lastOrNull() != r) s.add(r)
     }
 
+    /** เปิดจากรายการซ้ายของหน้าสองช่อง: แทนที่ทุกหน้าที่เปิดอยู่ในช่องขวา */
+    fun replace(r: Route) {
+        val s = stacks.getValue(tab)
+        if (s.size == 1 && s[0] == r) return
+        s.clear()
+        s.add(r)
+    }
+
     fun back() { stacks.getValue(tab).removeLastOrNull() }
 
     fun reset() {
         tab = Tab.Home
+        slip = null
         stacks.values.forEach { it.clear() }
     }
+
+    fun openChat(orderId: String) {
+        slip = null
+        show(Tab.Chat, Route.Chat(orderId))
+    }
+
+    /** ปิดหน้าที่เปิดอยู่ในแท็บ กลับไปรายการแรก */
+    fun root(t: Tab) = stacks.getValue(t).clear()
 
     private fun show(t: Tab, vararg r: Route) {
         tab = t

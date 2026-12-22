@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.App
+import com.kintaewnee.shop.api.Badges
 import com.kintaewnee.shop.api.Courier
 import com.kintaewnee.shop.api.MyShop
 import com.kintaewnee.shop.api.ShopOrder
@@ -77,6 +79,7 @@ import com.kintaewnee.shop.ui.components.Item
 import com.kintaewnee.shop.ui.components.LazyPage
 import com.kintaewnee.shop.ui.components.Line
 import com.kintaewnee.shop.ui.components.LoadingOrError
+import com.kintaewnee.shop.ui.components.LocalScreen
 import com.kintaewnee.shop.ui.components.NoteBox
 import com.kintaewnee.shop.ui.components.PickButton
 import com.kintaewnee.shop.ui.components.Pill
@@ -93,6 +96,7 @@ import com.kintaewnee.shop.ui.components.Tone
 import com.kintaewnee.shop.ui.components.card
 import com.kintaewnee.shop.ui.components.colors
 import com.kintaewnee.shop.ui.hhmm
+import com.kintaewnee.shop.ui.imageUrl
 import com.kintaewnee.shop.ui.queueLabel
 import com.kintaewnee.shop.ui.slotText
 import com.kintaewnee.shop.ui.tap
@@ -103,7 +107,12 @@ import com.kintaewnee.shop.ui.theme.medium
 import com.kintaewnee.shop.ui.theme.semibold
 import kotlinx.serialization.json.JsonNull
 
-private enum class Stage { New, Cooking, Ready, Done }
+private enum class Stage(val title: String, val empty: String) {
+    New("ใหม่ · รอตรวจสลิป", "ออเดอร์ใหม่จะขึ้นที่นี่พร้อมเสียงเตือน"),
+    Cooking("กำลังทำ", "กด \"รับออเดอร์ · เริ่มทำ\" แล้วออเดอร์จะย้ายมาที่นี่"),
+    Ready("พร้อม / กำลังส่ง", "ยังไม่มีออเดอร์ที่ทำเสร็จ"),
+    Done("เสร็จแล้ว", ""),
+}
 
 /** แผ่นที่เปิดจากการ์ดออเดอร์ */
 sealed interface OrderSheet {
@@ -112,9 +121,13 @@ sealed interface OrderSheet {
     data class Refund(val o: ShopOrder) : OrderSheet
     data class ReportUnpaid(val o: ShopOrder) : OrderSheet
     data object NewWalkin : OrderSheet
+    /** เปิดจากบอร์ดบนจอกว้าง */
+    data class Detail(val id: String) : OrderSheet
+    data object Done : OrderSheet
 }
 
-/** หน้าออเดอร์ (แท็บแรก): สรุปตัวเลข · แท็บ ใหม่ กำลังทำ พร้อม/ส่ง เสร็จ · โหมดยุ่ง · คิวหน้าร้าน · ของหมดกดเร็ว */
+/** หน้าออเดอร์ (แท็บแรก): สรุปตัวเลข · แท็บ ใหม่ กำลังทำ พร้อม/ส่ง เสร็จ · โหมดยุ่ง · คิวหน้าร้าน · ของหมดกดเร็ว
+ *  จอกว้าง (แท็บเล็ต): ทุกขั้นขึ้นพร้อมกันเป็นบอร์ด (WideBoard.kt) */
 @Composable
 fun OrdersView() {
     val store = App.store
@@ -147,6 +160,12 @@ fun OrdersView() {
     }
     fun count(s: Stage) = lists.getValue(s).size
 
+    if (LocalScreen.current.wide) {
+        WideOrders(now) { sheet = it }
+        sheet?.let { s -> OrderSheets(s) { sheet = null } }
+        return
+    }
+    val due = if (store.isOwner) maxOf(store.refundsPending, store.stats?.refundsPending ?: 0) else 0
     LazyPage(
         "ออเดอร์", refresh = { store.load(); store.loadOrders(); store.loadCouriers() },
         header = { OrdersBar { showBusy = true } },
@@ -168,22 +187,11 @@ fun OrdersView() {
             ) { stage = it }
         }
         if (store.orders == null) item("load") { LoadingOrError(store.error) { store.loadOrders() } }
-        else when (stage) {
-            Stage.New -> cards(lists.getValue(Stage.New), now, "ออเดอร์ใหม่จะขึ้นที่นี่พร้อมเสียงเตือน") { sheet = it }
-            Stage.Cooking -> cards(lists.getValue(Stage.Cooking), now, "กด \"รับออเดอร์ · เริ่มทำ\" แล้วออเดอร์จะย้ายมาที่นี่") { sheet = it }
-            Stage.Ready -> cards(lists.getValue(Stage.Ready), now, "ยังไม่มีออเดอร์ที่ทำเสร็จ") { sheet = it }
-            Stage.Done -> item("done") { DoneList(lists.getValue(Stage.Done)) { sheet = it } }
-        }
+        else if (stage == Stage.Done) item("done") { DoneList(lists.getValue(Stage.Done)) { sheet = it } }
+        else cards(lists.getValue(stage), now, stage.empty) { sheet = it }
         item("walkin") { WalkinCard { sheet = OrderSheet.NewWalkin } }
-        if (store.isOwner) {
-            item("soldout") { SoldOutCard() }
-            val due = maxOf(store.refundsPending, store.stats?.refundsPending ?: 0)
-            if (due > 0) item("refunds") {
-                Section("ต้องโอนเงินคืน", "โอนคืนภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน แล้วแนบสลิปโอนคืน") {
-                    PrimaryButton("ไปหน้าคืนเงิน · $due รายการ") { App.router.open("/shop/refunds") }
-                }
-            }
-        }
+        if (store.isOwner) item("soldout") { SoldOutCard() }
+        if (due > 0) item("refunds") { RefundDue(due) }
     }
     sheet?.let { s -> OrderSheets(s) { sheet = null } }
 }
@@ -191,8 +199,13 @@ fun OrdersView() {
 private fun LazyListScope.cards(list: List<ShopOrder>, now: Long, empty: String, onSheet: (OrderSheet) -> Unit) {
     if (list.isEmpty()) item("empty") { EmptyNote(empty) }
     items(list, key = { it.id }, contentType = { "order" }) { o ->
-        OrderCard(o, now, App.store.shop?.prepMinutes ?: 15, App.store.couriers, o.id in App.store.fresh, Modifier.animateItem(Motion.move(), Motion.move(), Motion.quick()), onSheet)
+        OrderCard(o, now, App.store.shop?.prepMinutes ?: 15, App.store.couriers, o.id in App.store.fresh, Modifier.animateItem(Motion.move(), Motion.move(), Motion.quick()), onSheet = onSheet)
     }
+}
+
+@Composable
+private fun RefundDue(due: Int) = Section("ต้องโอนเงินคืน", "โอนคืนภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน แล้วแนบสลิปโอนคืน") {
+    PrimaryButton("ไปหน้าคืนเงิน · $due รายการ") { App.router.open("/shop/refunds") }
 }
 
 /** หัวหน้าออเดอร์: รูปและชื่อร้าน ปุ่มเปิด/ปิดร้าน ตัวเลือกเสียง */
@@ -311,7 +324,7 @@ private fun Stats(all: List<ShopOrder>, now: Long) {
 }
 
 @Composable
-private fun DoneList(list: List<ShopOrder>, onSheet: (OrderSheet) -> Unit) {
+fun DoneList(list: List<ShopOrder>, onSheet: (OrderSheet) -> Unit) {
     if (list.isEmpty()) return EmptyNote("ยังไม่มีออเดอร์ที่ปิดใน 6 ชม. ล่าสุด")
     Card(gap = 0.dp) {
         list.forEachIndexed { i, o ->
@@ -330,8 +343,9 @@ private fun DoneList(list: List<ShopOrder>, onSheet: (OrderSheet) -> Unit) {
 
 // ---------- การ์ดออเดอร์ ----------
 
+/** inChat = อยู่ข้างห้องแชทของออเดอร์นี้แล้ว ไม่ต้องมีปุ่มแชท */
 @Composable
-private fun OrderCard(o: ShopOrder, now: Long, prep: Int, couriers: List<Courier>, fresh: Boolean, modifier: Modifier, onSheet: (OrderSheet) -> Unit) {
+fun OrderCard(o: ShopOrder, now: Long, prep: Int, couriers: List<Courier>, fresh: Boolean, modifier: Modifier, inChat: Boolean = false, onSheet: (OrderSheet) -> Unit) {
     var busy by remember(o.id) { mutableStateOf(false) }
     val late = o.isLate(now, prep)
     val go: (String, Map<String, Any?>) -> Unit = { action, body ->
@@ -384,7 +398,7 @@ private fun OrderCard(o: ShopOrder, now: Long, prep: Int, couriers: List<Courier
             T(baht(o.total), KType.title3)
         }
         discountText(o)?.let { Hint(it) }
-        Actions(o, !busy, go, onSheet)
+        Actions(o, !busy, go, inChat, onSheet)
     }
 }
 
@@ -419,7 +433,7 @@ private fun DeliveryRow(o: ShopOrder, couriers: List<Courier>, assign: (String?)
 }
 
 @Composable
-private fun Actions(o: ShopOrder, enabled: Boolean, go: (String, Map<String, Any?>) -> Unit, onSheet: (OrderSheet) -> Unit) {
+private fun Actions(o: ShopOrder, enabled: Boolean, go: (String, Map<String, Any?>) -> Unit, inChat: Boolean, onSheet: (OrderSheet) -> Unit) {
     if (o.status == "slip_review") {
         if (o.payshop) Hint("ลูกค้าแจ้งว่าจ่ายผ่านเป๋าตัง ${baht(o.total)} แล้ว เช็กยอดในแอปถุงเงินก่อนกดยืนยัน")
         else {
@@ -429,7 +443,7 @@ private fun Actions(o: ShopOrder, enabled: Boolean, go: (String, Map<String, Any
         PrimaryButton(if (o.autoPassed) "รับออเดอร์ · เริ่มทำ" else "เงินเข้าแล้ว · เริ่มทำ", enabled = enabled) { go("confirm-payment", emptyMap()) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SecondaryButton(if (o.payshop) "ไม่พบเงินเข้า · ยกเลิก" else "เงินไม่เข้า · ยกเลิก", Modifier.weight(1f), danger = true, enabled = enabled) { onSheet(OrderSheet.NotPaid(o)) }
-            ChatButton(o)
+            if (!inChat) ChatButton(o)
         }
         if (!o.payshop) TextBtn("ทำให้ไม่ได้ · คืนเงิน", Modifier.fillMaxWidth(), K.colors.muted, enabled) { onSheet(OrderSheet.Refund(o)) }
         return
@@ -440,13 +454,13 @@ private fun Actions(o: ShopOrder, enabled: Boolean, go: (String, Map<String, Any
         if (o.status == "preparing" && o.autoPassed) SecondaryButton("เงินไม่เข้า", Modifier.weight(0.7f), danger = true, enabled = enabled) { onSheet(OrderSheet.NotPaid(o)) }
         if (o.status == "preparing" || o.status == "ready") SecondaryButton("ทำให้ไม่ได้ · คืนเงิน", Modifier.weight(1f), danger = true, enabled = enabled) { onSheet(OrderSheet.Refund(o)) }
         else Spacer(Modifier.weight(1f))
-        ChatButton(o)
+        if (!inChat) ChatButton(o)
     }
 }
 
 @Composable
-private fun ChatButton(o: ShopOrder) = Box(
-    Modifier.width(56.dp).height(44.dp).tap(scale = 0.95f) { App.router.push(Route.Chat(o.id)) }
+private fun ChatButton(o: ShopOrder, wide: Boolean = LocalScreen.current.wide) = Box(
+    Modifier.width(56.dp).height(44.dp).tap(scale = 0.95f) { if (wide) App.router.openChat(o.id) else App.router.push(Route.Chat(o.id)) }
         .semantics { contentDescription = "แชทกับลูกค้า" + if (o.unread > 0) " ยังไม่อ่าน ${o.unread}" else "" },
 ) {
     Box(Modifier.width(52.dp).height(44.dp).clip(RoundedCornerShape(12.dp)).background(K.colors.surface).border(1.dp, K.colors.line, RoundedCornerShape(12.dp)), Alignment.Center) {
