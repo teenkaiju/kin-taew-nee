@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
@@ -21,6 +22,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.serializer
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -166,9 +168,9 @@ object Api {
     suspend fun postUnit(path: String, body: Map<String, Any?> = emptyMap()) = run("POST", path, body)
 
     /** ข้อมูลดิบ (รูป QR ที่ต้องแนบ token) */
-    suspend fun raw(path: String): ByteArray = perform { token ->
+    suspend fun raw(path: String): ByteArray = perform({ token ->
         Request.Builder().url(url(path)).apply { if (token != null) header("Authorization", "Bearer $token") }.build()
-    }.use { res ->
+    }) { res ->
         val bytes = res.body?.bytes() ?: ByteArray(0)
         if (!res.isSuccessful) throw error(res.code, String(bytes))
         bytes
@@ -180,9 +182,9 @@ object Api {
             addFormDataPart("file", "file.${file.ext}", file.data.toRequestBody(file.mime.toMediaType()))
             if (thumb != null) addFormDataPart("thumb", "thumb.${thumb.ext}", thumb.data.toRequestBody(thumb.mime.toMediaType()))
         }.build()
-        return perform { token ->
+        return perform({ token ->
             Request.Builder().url(url(path)).post(body).apply { if (token != null) header("Authorization", "Bearer $token") }.build()
-        }.use { res ->
+        }) { res ->
             val text = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw error(res.code, text)
             text
@@ -193,47 +195,49 @@ object Api {
 
     fun url(path: String) = Config.apiBase + path
 
+    /** แปลงคำตอบนอกเธรดหลัก (รายการยาวไม่ทำให้จอสะดุด) */
     @PublishedApi
-    internal inline fun <reified T> decode(text: String): T = try {
-        json.decodeFromString<T>(text.ifEmpty { "{}" })
-    } catch (e: Exception) {
-        android.util.Log.w("KTN", "KTN-DECODE ${T::class.simpleName}: ${e.message}")
-        throw ApiError(200, "อ่านข้อมูลจากเซิร์ฟเวอร์ไม่ได้", "decode")
+    internal suspend inline fun <reified T> decode(text: String): T {
+        val de = json.serializersModule.serializer<T>()
+        return decodeWith(de, text, T::class.simpleName)
+    }
+
+    @PublishedApi
+    internal suspend fun <T> decodeWith(de: DeserializationStrategy<T>, text: String, name: String?): T = withContext(Dispatchers.Default) {
+        try {
+            json.decodeFromString(de, text.ifEmpty { "{}" })
+        } catch (e: Exception) {
+            android.util.Log.w("KTN", "KTN-DECODE $name: ${e.message}")
+            throw ApiError(200, "อ่านข้อมูลจากเซิร์ฟเวอร์ไม่ได้", "decode")
+        }
     }
 
     /** ส่งคำขอ JSON แล้วคืนข้อความคำตอบ (ไม่ใช่ 2xx = ApiError) */
     @PublishedApi
     internal suspend fun send(path: String, method: String, body: String?): String {
         val rb: RequestBody? = body?.toRequestBody("application/json".toMediaType())
-        return perform { token ->
+        return perform({ token ->
             Request.Builder().url(url(path)).method(method, rb).header("Accept", "application/json")
                 .apply { if (token != null) header("Authorization", "Bearer $token") }.build()
-        }.use { res ->
+        }) { res ->
             val text = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw error(res.code, text)
             text
         }
     }
 
-    private suspend fun perform(build: (String?) -> Request): Response {
+    /** ส่งคำขอและอ่านคำตอบบน IO ทั้งคู่ · อ่าน body บนเธรดหลักจะพังเมื่อข้อมูลยังมาไม่ครบ (NetworkOnMainThread) และทำให้จอกระตุก */
+    private suspend fun <R> perform(build: (String?) -> Request, read: (Response) -> R): R = withContext(Dispatchers.IO) {
         val token = tokens.validAccessToken()
-        val res = call(build(token))
-        if (res.code == 401 && token != null) {
-            val peek = res.peekBody(4096).string()
-            if (codeOf(peek) == "invalid_token") {
-                val fresh = tokens.refresh(force = true)
-                if (fresh != null) {
+        try {
+            var res = http.newCall(build(token)).execute()
+            if (res.code == 401 && token != null && codeOf(res.peekBody(4096).string()) == "invalid_token") {
+                tokens.refresh(force = true)?.let { fresh ->
                     res.close()
-                    return call(build(fresh))
+                    res = http.newCall(build(fresh)).execute()
                 }
             }
-        }
-        return res
-    }
-
-    private suspend fun call(req: Request): Response = withContext(Dispatchers.IO) {
-        try {
-            http.newCall(req).execute()
+            res.use(read)
         } catch (e: IOException) {
             throw ApiError(0, "เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่")
         }

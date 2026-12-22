@@ -2,6 +2,7 @@ package com.kintaewnee.shop
 
 import android.app.Application
 import android.content.Context
+import com.kintaewnee.shop.api.ApiError
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.auth.Session
 import com.kintaewnee.shop.store.Feedback
@@ -47,4 +48,7 @@ fun launchApp(onError: ((Throwable) -> Unit)? = null, block: suspend () -> Unit)
 }
 
 /** ข้อความไทยของข้อผิดพลาด */
-fun userMessage(e: Throwable): String = e.message?.ifEmpty { null } ?: "เกิดข้อผิดพลาด ลองใหม่อีกครั้ง"
+fun userMessage(e: Throwable): String {
+    if (e !is ApiError) android.util.Log.w("KTN", "KTN-UNEXPECTED ${e.javaClass.simpleName}: ${e.message}", e)
+    return e.message?.ifEmpty { null } ?: "เกิดข้อผิดพลาด ลองใหม่อีกครั้ง"
+}

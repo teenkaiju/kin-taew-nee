@@ -2,6 +2,7 @@
 import AppKit
 import Vision
 
+var failed = false
 for path in CommandLine.arguments.dropFirst() {
     guard let image = NSImage(contentsOfFile: path), let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { continue }
     let request = VNRecognizeTextRequest()
@@ -12,4 +13,9 @@ for path in CommandLine.arguments.dropFirst() {
         r.topCandidates(1).first.map { "\(Int((1 - r.boundingBox.maxY) * 100))% \($0.string)" }
     }
     print("SCREEN \((path as NSString).lastPathComponent): \(lines.joined(separator: " | "))")
+    if ["เกิดข้อผิดพลาด", "ไม่ได้ ลองใหม่", "เชื่อมต่อไม่ได้", "ระบบขัดข้อง"].contains(where: { e in lines.contains { $0.contains(e) } }) {
+        print("::error::หน้า \((path as NSString).lastPathComponent) โหลดข้อมูลไม่สำเร็จ")
+        failed = true
+    }
 }
+exit(failed ? 1 : 0)

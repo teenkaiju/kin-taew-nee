@@ -11,3 +11,6 @@ for n in ET.parse(path).iter("node"):
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
         out.append(f"{y1},{x1}-{x2} {text}".replace("\n", " "))
 print(f"SCREEN {name}: " + " | ".join(out))
+if any(e in t for t in out for e in ("เกิดข้อผิดพลาด", "อ่านข้อมูลจากเซิร์ฟเวอร์ไม่ได้", "เชื่อมต่อไม่ได้", "ระบบขัดข้อง")):
+    print(f"::error::หน้า {name} โหลดข้อมูลไม่สำเร็จ")
+    sys.exit(1)

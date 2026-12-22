@@ -33,5 +33,5 @@ for f in ~/Library/Logs/DiagnosticReports/KinTaewNeeShop*; do
   [ -f "$f" ] && { echo "::error::มีรายงานแครช $f"; head -c 6000 "$f"; FAIL=1; }
 done
 # พิมพ์ข้อความที่เห็นบนจอทุกหน้าลง log (อ่านด้วย Vision ของ macOS) ไว้ตรวจว่าแต่ละหน้าขึ้นครบโดยไม่ต้องโหลดภาพ
-swift ios-shop/ci-ocr.swift shots/*.png || true
+swift ios-shop/ci-ocr.swift shots/*.png || FAIL=1
 exit $FAIL

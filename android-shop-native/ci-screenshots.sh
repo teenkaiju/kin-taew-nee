@@ -15,7 +15,9 @@ open_page() { # ชื่อไฟล์ หน้า วินาทีที�
   sleep "$wait"
   adb exec-out screencap -p > "shots/$name.png"
   # พิมพ์ข้อความบนจอลง log ไว้ตรวจว่าแต่ละหน้าขึ้นครบโดยไม่ต้องโหลดภาพ
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb pull /sdcard/ui.xml "shots/$name.xml" > /dev/null 2>&1 && python3 android-shop-native/ci-texts.py "$name" "shots/$name.xml"
+  if adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb pull /sdcard/ui.xml "shots/$name.xml" > /dev/null 2>&1; then
+    python3 android-shop-native/ci-texts.py "$name" "shots/$name.xml" || FAIL=1
+  fi
   adb shell pidof $PKG > /dev/null || { echo "::error::แอปปิดเองที่หน้า $page"; FAIL=1; }
 }
 open_page 00-login orders 12
