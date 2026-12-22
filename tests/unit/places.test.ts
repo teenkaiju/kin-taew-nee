@@ -52,6 +52,7 @@ test("ค้นหาสถานที่: ชื่อเรียก มจ�
   for (const q of ["มจพ", "มจพ.", "KMUTNB", "พระจอมเกล้าพระนครเหนือ", "มหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ"]) assert.equal(askFor(q), uni, q);
   assert.equal(askFor("หอพัก มจพ"), "หอพัก");
   assert.equal(askFor("อาคาร 81 มจพ."), "อาคาร 81");
+  assert.equal(askFor("ตึก81 มจพ"), "อาคาร 81");
   assert.equal(askFor("พระจอมเกล้าธนบุรี"), "พระจอมเกล้าธนบุรี");
   assert.equal(askFor("วงศ์สว่าง"), "วงศ์สว่าง");
 });
