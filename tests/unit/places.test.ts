@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanQuery, searchPlaces, toPlaces } from "../../worker/services/places.ts";
+import { askFor, cleanQuery, searchPlaces, toPlaces } from "../../worker/services/places.ts";
 
 const feature = (name: string | undefined, lng: unknown, lat: unknown, more: Record<string, unknown> = {}) => ({
   type: "Feature",
@@ -45,4 +45,13 @@ test("ส่งออกไปแค่คำค้น และคำเดิ�
   assert.equal(urls.length, 1);
   assert.deepEqual([...new URL(urls[0]).searchParams.keys()], ["q", "limit", "bbox", "lat", "lon", "zoom"]);
   await assert.rejects(searchPlaces("ล่ม", (async () => new Response("", { status: 429 })) as unknown as typeof fetch));
+});
+
+test("ค้นหาสถานที่: ชื่อเรียก มจพ. ต้องไม่พาไปที่อื่น", () => {
+  const uni = "มหาวิทยาลัยเทคโนโลยีพระจอมเกล้า";
+  for (const q of ["มจพ", "มจพ.", "KMUTNB", "พระจอมเกล้าพระนครเหนือ", "มหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ"]) assert.equal(askFor(q), uni, q);
+  assert.equal(askFor("หอพัก มจพ"), "หอพัก");
+  assert.equal(askFor("อาคาร 81 มจพ."), "อาคาร 81");
+  assert.equal(askFor("พระจอมเกล้าธนบุรี"), "พระจอมเกล้าธนบุรี");
+  assert.equal(askFor("วงศ์สว่าง"), "วงศ์สว่าง");
 });

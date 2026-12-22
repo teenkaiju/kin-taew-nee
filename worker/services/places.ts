@@ -8,6 +8,8 @@ const PHOTON = "https://photon.komoot.io/api/";
 /** กรุงเทพฯ–นนทบุรี–ปทุมธานี (ตะวันตก ใต้ ตะวันออก เหนือ) และเอนไปทาง มจพ. */
 const BBOX = "100.30,13.60,100.80,14.10";
 const NEAR = { lat: 13.8196, lng: 100.5145 };
+/** ให้ความใกล้สำคัญกว่าความดัง (ค่าเดิมของเขา คำว่า "หอพัก" ได้ที่ประเวศก่อนหอแถว มจพ.) */
+const LOCAL = { zoom: "16", location_bias_scale: "0.1" };
 
 export type Place = { name: string; detail: string; lat: number; lng: number };
 
@@ -16,6 +18,16 @@ export function cleanQuery(q: unknown): string | null {
   if (typeof q !== "string") return null;
   const s = q.normalize("NFC").replace(/\s+/g, " ").trim().slice(0, 80);
   return [...s].length < 2 ? null : s;
+}
+
+/** ชื่อเรียกมหาวิทยาลัยที่คนพิมพ์กัน (ข้อมูลแผนที่ไม่รู้จัก มจพ แล้วพาไป มจธ แทน) */
+const UNI = /(?:มหาวิทยาลัย)?(?:เทคโนโลยี)?\s*(?:พระจอมเกล้า)?\s*พระนครเหนือ|มจพ\.?|kmutnb/gi;
+
+/** คำที่ส่งไปค้น: มีแค่ชื่อมหาวิทยาลัย → ชื่อที่แผนที่รู้จัก · มีคำอื่นด้วย → ใช้คำนั้น เพราะผลเอนไปทาง มจพ. อยู่แล้ว */
+export function askFor(q: string): string {
+  const rest = q.replace(UNI, " ").replace(/\s+/g, " ").trim();
+  if (rest === q) return q;
+  return [...rest].length < 2 ? "มหาวิทยาลัยเทคโนโลยีพระจอมเกล้า" : rest;
 }
 
 /** คำตอบของ Photon (GeoJSON) → รายการสั้น ๆ ที่หน้าจอใช้ */
@@ -50,7 +62,7 @@ export async function searchPlaces(q: string, get: typeof fetch = fetch): Promis
   const key = q.toLowerCase();
   const hit = memory.get(key);
   if (hit && hit.until > Date.now()) return hit.places;
-  const url = `${PHOTON}?${new URLSearchParams({ q, limit: "10", bbox: BBOX, lat: String(NEAR.lat), lon: String(NEAR.lng), zoom: "13" })}`;
+  const url = `${PHOTON}?${new URLSearchParams({ q: askFor(q), limit: "10", bbox: BBOX, lat: String(NEAR.lat), lon: String(NEAR.lng), ...LOCAL })}`;
   const res = await get(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(4000) });
   if (!res.ok) throw new Error(`places ${res.status}`);
   const places = toPlaces(await res.json());
