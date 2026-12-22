@@ -82,9 +82,16 @@ final class TabletTests: XCTestCase {
     /// หน้าแรก → ร้าน → ใส่ตะกร้า → หน้าจ่าย
     func testOrdering() {
         launch()
-        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")).allElementsBoundByIndex.last
-        for _ in 0 ..< 6 where card?.isHittable != true { app.swipeUp() }
-        card?.tap()
+        // ร้านในรายการ (ไม่ใช่การ์ดยอดนิยมที่เลื่อนข้าง): การ์ดที่อยู่ล่างสุด
+        func card() -> XCUIElement? {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")).allElementsBoundByIndex.filter { $0.exists && $0.frame.minX >= 0 }.max { $0.frame.minY < $1.frame.minY }
+        }
+        for _ in 0 ..< 6 {
+            if let c = card(), c.frame.maxY < app.frame.height - 90 { break }
+            app.swipeUp()
+        }
+        guard let shop = card() else { return XCTFail("ไม่เจอร้านในรายการ") }
+        shop.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.3)).tap()
         let add = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND enabled == true", "เพิ่ม "))
         XCTAssertTrue(add.firstMatch.waitForExistence(timeout: 10), "หน้าร้านไม่ขึ้น")
         sleep(2)
