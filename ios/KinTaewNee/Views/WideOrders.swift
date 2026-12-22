@@ -314,7 +314,7 @@ struct OrderStage: View {
 
     private var floating: some View {
         HStack(spacing: 16) {
-            Pinto(level: 3, color: Theme.ink, mark: Theme.brand).frame(width: 62, height: 76)
+            WidePinto(level: 3, color: Theme.ink, mark: Theme.brand).frame(width: 62, height: 76)
             VStack(alignment: .leading, spacing: 0) {
                 Text("ร้านกำลังไปส่ง").font(.b(24, .bold)).foregroundStyle(Theme.ink)
                 if let n = o.deliveryNote, !n.isEmpty { Text(n).font(.b(15)).foregroundStyle(Theme.muted).lineLimit(2) }
@@ -338,7 +338,7 @@ struct OrderStage: View {
     private var readyCard: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
-            Pinto(level: 3, color: .white, mark: .white).frame(maxWidth: 160, maxHeight: 196).padding(.bottom, 24).layoutPriority(-1)
+            WidePinto(level: 3, color: .white, mark: .white).frame(maxWidth: 160, maxHeight: 196).padding(.bottom, 24).layoutPriority(-1)
             Text(o.status == "ready" ? "อาหารพร้อมแล้ว" : o.status == "served" ? "เสิร์ฟแล้ว" : "ส่งถึงแล้ว").font(.b(38, .bold)).minimumScaleFactor(0.6).lineLimit(1)
             if o.status == "ready", let code = o.pickupCode {
                 Text("บอกรหัสนี้ที่หน้าร้าน").font(.b(19))
@@ -379,7 +379,7 @@ struct OrderStage: View {
             ScrollView {
                 VStack(spacing: 14) {
                     Spacer(minLength: 0)
-                    Pinto(level: o.status == "slip_review" ? 1 : 2, color: Theme.ink, mark: Theme.brand).frame(width: 112, height: 138)
+                    WidePinto(level: o.status == "slip_review" ? 1 : 2, color: Theme.ink, mark: Theme.brand).frame(width: 112, height: 138)
                     Text(o.status == "slip_review" ? "รอร้านตรวจสลิป" : "ร้านกำลังทำ").font(.b(32, .bold)).foregroundStyle(Theme.ink)
                     if let no = detail.queue?.no ?? o.queueNo {
                         VStack(spacing: 0) {
@@ -465,7 +465,7 @@ struct OrderStage: View {
 }
 
 /// ปิ่นโต 3 ชั้นแบบเส้น (ทรงเดียวกับโลโก้) · level = ชั้นที่เติมแล้ว
-struct Pinto: View {
+struct WidePinto: View {
     let level: Int
     let color: Color
     let mark: Color
@@ -505,7 +505,7 @@ struct LiveOrderBar: View {
             if let d = detail {
                 NavigationLink(value: Route.order(d.order.id)) {
                     HStack(spacing: 12) {
-                        Pinto(level: ["ready", "delivering", "delivered", "served"].contains(d.order.status) ? 3 : d.order.status == "preparing" ? 2 : 1, color: .white, mark: Color(hex: 0xFB923C)).frame(width: 36, height: 44)
+                        WidePinto(level: ["ready", "delivering", "delivered", "served"].contains(d.order.status) ? 3 : d.order.status == "preparing" ? 2 : 1, color: .white, mark: Color(hex: 0xFB923C)).frame(width: 36, height: 44)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(title(d)).font(.b(15, .bold)).foregroundStyle(.white).lineLimit(1)
                             Text(sub(d)).font(.b(13)).foregroundStyle(Color(hex: 0xE7E5E4)).lineLimit(1)
