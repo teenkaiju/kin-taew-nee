@@ -1,0 +1,99 @@
+import Foundation
+
+/// สายแชทเรียลไทม์ของออเดอร์ (WebSocket ไปห้องแชทบน Cloudflare) · โปรโตคอล: docs/CHAT-REALTIME.md
+/// - ข้อความไม่วิ่งในสาย สายแค่บอก "มีของใหม่" แล้วหน้าแชทไปโหลดเอง
+/// - ออกจากแอป = ปิดสาย · หลุด = ต่อใหม่ช้าลงเรื่อย ๆ 1→30 วินาที · ต่อไม่ได้ 6 ครั้งติด = เลิก (หน้าแชทยังดึงแบบเดิม)
+@MainActor
+final class ChatSocket: ObservableObject {
+    enum Signal: Equatable {
+        case changed
+        case seen
+        case typing
+    }
+
+    @Published private(set) var connected = false
+    var onSignal: (@MainActor (Signal) -> Void)?
+
+    private var orderId: String?
+    private var task: URLSessionWebSocketTask?
+    private var loop: Task<Void, Never>?
+    private var wait: UInt64 = 1
+    private var fails = 0
+
+    func start(orderId: String) {
+        self.orderId = orderId
+        guard loop == nil else { return }
+        wait = 1
+        loop = Task { [weak self] in await self?.run() }
+    }
+
+    func stop() {
+        loop?.cancel()
+        loop = nil
+        task?.cancel(with: .normalClosure, reason: nil)
+        task = nil
+        connected = false
+    }
+
+    /// บอกอีกฝั่งว่ากำลังพิมพ์ · ยังไม่ต่อ = false (ใช้ทางเดิม POST /typing)
+    func sendTyping() -> Bool {
+        guard connected, let task else { return false }
+        task.send(.string(#"{"t":"typing"}"#)) { _ in }
+        return true
+    }
+
+    private func run() async {
+        while !Task.isCancelled, let orderId, fails < 6 {
+            await connectOnce(orderId)
+            if Task.isCancelled { break }
+            try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
+            wait = min(wait * 2, 30)
+        }
+        loop = nil
+    }
+
+    private func connectOnce(_ orderId: String) async {
+        let http = Config.apiBase.absoluteString + "/orders/\(orderId)/ws"
+        guard let url = URL(string: http.replacingOccurrences(of: "https://", with: "wss://").replacingOccurrences(of: "http://", with: "ws://")) else { return }
+        var req = URLRequest(url: url)
+        if let token = await APIClient.shared.tokens.validAccessToken() {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        let ws = URLSession.shared.webSocketTask(with: req)
+        task = ws
+        ws.resume()
+        var opened = false
+        let ping = Task { [weak ws] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                ws?.send(.string("ping")) { _ in }
+            }
+        }
+        defer {
+            ping.cancel()
+            ws.cancel(with: .goingAway, reason: nil)
+            if task === ws { task = nil }
+            connected = false
+            if !opened { fails += 1 }
+        }
+        while !Task.isCancelled {
+            guard let msg = try? await ws.receive() else { return }
+            guard case let .string(text) = msg, text != "pong" else { continue }
+            guard let data = text.data(using: .utf8),
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let t = obj["t"] as? String else { continue }
+            switch t {
+            case "hello":
+                // ห้องรับสายแล้ว
+                opened = true
+                fails = 0
+                wait = 1
+                connected = true
+            case "changed": onSignal?(.changed)
+            case "seen": onSignal?(.seen)
+            case "typing": onSignal?(.typing)
+            default: break
+            }
+        }
+    }
+}
