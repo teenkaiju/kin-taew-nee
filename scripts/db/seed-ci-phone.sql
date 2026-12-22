@@ -1,5 +1,9 @@
 -- ข้อมูลเพิ่มสำหรับทดสอบหน้ามือถือของแอปลูกค้าใน GitHub Actions (ฐานข้อมูลในเครื่องของ Actions เท่านั้น ห้ามรันกับของจริง)
 -- ใช้หลัง seed-ci-customer.sql · ลูกค้า ci-c2 มีออเดอร์ครบทุกหน้า: รอจ่าย พร้อมรับ เพิ่งจบ (ยังไม่ให้คะแนน) และคืนเงินแล้ว
+-- มือถือใช้ออเดอร์ชุดของตัวเอง เอาสองใบของหน้าแท็บเล็ตออก (รหัสรับซ้ำกัน)
+DELETE FROM order_messages WHERE order_id IN ('ci-u1', 'ci-u2');
+DELETE FROM order_items WHERE order_id IN ('ci-u1', 'ci-u2');
+DELETE FROM orders WHERE id IN ('ci-u1', 'ci-u2');
 INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, delivery_fee, total, phone, delivery_lat, delivery_lng, delivery_note, distance_m, table_label, pickup_code, qr_payload, qr_expires_at,
   slip_key, slip_uploaded_at, slip_check, paid_at, created_at, updated_at, queue_no, pickup_at, discount, discount_code, promo_discount, promo_text, courier_id, diet_note, platform_discount) VALUES
  ('ci-p1', 'A110', 'demo-shop-4', 'ci-c2', 'pickup', 'pending_payment', 10500, 0, 10000, NULL, NULL, NULL, NULL, NULL, NULL, '5521', '00020101021229370016A000000677010111011300668123456785802TH5406100.0053037646304ABCD', unixepoch() + 3600, NULL, NULL, NULL, NULL, unixepoch() - 60, unixepoch() - 60, NULL, NULL, 0, NULL, 500, 'ลดเที่ยงวัน', NULL, NULL, 0),
