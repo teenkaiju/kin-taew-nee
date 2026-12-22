@@ -131,6 +131,48 @@ class Session {
         }
     }
 
+    // ---------- อีเมล + รหัสผ่าน (POST /auth/email/* พร้อม X-Client: app → ได้ token · docs/APP-API.md) ----------
+    // แต่ละฟังก์ชัน throw ข้อความจากเซิร์ฟเวอร์ ให้ EmailAuthCard แสดงเอง
+
+    private suspend fun appPost(path: String, body: Map<String, Any?>): String = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(Api.url(path)).header("X-Client", "app")
+            .post(Api.toJson(body).toString().toRequestBody("application/json".toMediaType())).build()
+        try {
+            Api.http.newCall(req).execute().use { res ->
+                val text = res.body?.string().orEmpty()
+                if (!res.isSuccessful) throw Api.error(res.code, text)
+                text
+            }
+        } catch (e: IOException) {
+            throw Exception("เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่")
+        }
+    }
+
+    private suspend fun storeTokens(text: String) {
+        Api.tokens.store(Api.json.decodeFromString(TokenPair.serializer(), text))
+        reload()
+    }
+
+    private val device get() = mapOf("device_name" to Config.deviceLabel, "platform" to Config.PLATFORM)
+
+    suspend fun emailLogin(email: String, password: String) =
+        storeTokens(appPost("/auth/email/login", device + mapOf("email" to email, "password" to password)))
+
+    /** ขั้นแรกของการสมัคร: ส่งรหัส 6 หลักไปที่อีเมล */
+    suspend fun emailSignup(email: String, password: String, name: String) {
+        appPost("/auth/email/signup", mapOf("email" to email, "password" to password, "name" to name))
+    }
+
+    suspend fun emailVerify(email: String, code: String) =
+        storeTokens(appPost("/auth/email/verify", device + mapOf("email" to email, "code" to code)))
+
+    suspend fun emailForgot(email: String) {
+        appPost("/auth/email/reset", mapOf("email" to email))
+    }
+
+    suspend fun emailReset(email: String, code: String, password: String) =
+        storeTokens(appPost("/auth/email/reset/confirm", device + mapOf("email" to email, "code" to code, "password" to password)))
+
     suspend fun logout() {
         quiet { Api.run("POST", "/auth/app/logout") }
         Api.tokens.clear()
