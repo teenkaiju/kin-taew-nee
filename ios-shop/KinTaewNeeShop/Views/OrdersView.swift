@@ -27,12 +27,12 @@ struct OrdersView: View {
         .orderSheets($sheet)
         .onAppear {
             visible = true
-            store.watch = .orders
+            store.opened(.orders)
             keepAwake()
         }
         .onDisappear {
             visible = false
-            if store.watch == .orders { store.watch = .badges }
+            store.closed(.orders)
             keepAwake()
         }
         .onChange(of: awake) { _, _ in keepAwake() }

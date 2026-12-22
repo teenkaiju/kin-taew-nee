@@ -25,7 +25,19 @@ final class ShopStore: ObservableObject {
 
     /// หน้าที่ต้องการข้อมูลออเดอร์สด
     enum Watch { case orders, chats, badges }
-    var watch: Watch = .badges { didSet { if watch != oldValue, watch != .badges { Task { await loadOrders() } } } }
+    /// หน้าที่เปิดอยู่ตอนนี้ (ล่าสุดอยู่ท้าย) · จำเป็นรายการ เพราะตอนสลับแท็บ หน้าใหม่ขึ้นก่อนหรือหลังหน้าเก่าหายก็ได้
+    private var watching: [Watch] = []
+    var watch: Watch { watching.last ?? .badges }
+
+    func opened(_ page: Watch) {
+        watching.removeAll { $0 == page }
+        watching.append(page)
+        Task { await loadOrders() }
+    }
+
+    func closed(_ page: Watch) {
+        watching.removeAll { $0 == page }
+    }
 
     private let api = APIClient.shared
     private var seenNew: Set<String>?

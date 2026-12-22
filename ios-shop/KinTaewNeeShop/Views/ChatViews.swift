@@ -64,8 +64,8 @@ struct ChatsView: View {
             }
         }
         .refreshable { await store.loadOrders(); await loadPeek() }
-        .onAppear { store.watch = .chats }
-        .onDisappear { if store.watch == .chats { store.watch = .badges } }
+        .onAppear { store.opened(.chats) }
+        .onDisappear { store.closed(.chats) }
         .task { await loadPeek() }
     }
 
