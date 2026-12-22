@@ -66,6 +66,7 @@ kin-taew-nee/
 - **รีวิว** (`reviews`): 1 ออเดอร์สำเร็จ = 1 รีวิว ภายใน 7 วัน · คะแนนรวมเก็บที่ `shops.rating_sum/rating_count` · ร้านตอบได้ 1 ครั้ง
 - **เวลาเปิด-ปิด** (`shops.hours` JSON, `shared/hours.ts`): โหมดอัตโนมัติคำนวณ "เปิดอยู่" ตอนอ่าน (ไม่ต้องมี cron) · ปิดชั่วคราว = `closed_until`
 - **แผนที่**: MapLibre + ข้อมูล OpenStreetMap จาก OpenFreeMap (ไม่ต้องมี key) โหลดเมื่อเปิดหน้าที่มีแผนที่ · ปุ่มนำทางเปิด Google Maps
+- **ค้นหาสถานที่**: `worker/services/places.ts` ถาม Photon ของ komoot (ข้อมูล OpenStreetMap ฟรี ใช้พอประมาณ ไม่รับประกัน) ส่งแค่คำค้น ไม่ส่งบัญชี IP หรือตำแหน่ง ไม่บันทึกคำค้น · ถ้าใช้เยอะขึ้นให้ตั้ง Photon เองหรือย้ายไปบริการอื่น เปลี่ยนไฟล์เดียว
 - **PWA**: `public/manifest.webmanifest`, `public/sw.js` (หน้าออฟไลน์ + push) · ติดตั้งลงหน้าจอโฮมได้
 
 ## คิวรวม, นัดเวลารับ, ร้านโปรด

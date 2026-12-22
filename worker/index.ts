@@ -8,6 +8,7 @@ import { CUSTOMER_TERMS_VERSION, SHOP_TERMS_VERSION, termsNeed } from "../shared
 import authRoutes from "./routes/auth.ts";
 import appAuthRoutes from "./routes/app-auth.ts";
 import customerRoutes from "./routes/customer.ts";
+import placesRoutes from "./routes/places.ts";
 import shopRoutes from "./routes/shop.ts";
 import adminRoutes from "./routes/admin.ts";
 import adminDemoRoutes, { isDemoAdmin } from "./routes/admin-demo.ts";
@@ -186,6 +187,7 @@ app.route("/auth", authRoutes);
 app.route("/account", accountRoutes);
 app.route("/", accountExtras);
 app.route("/", customerRoutes);
+app.route("/", placesRoutes);
 app.route("/", adsRoutes);
 app.route("/", engageRoutes);
 app.route("/", chatCardRoutes);
