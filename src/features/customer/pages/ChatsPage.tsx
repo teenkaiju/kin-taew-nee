@@ -12,7 +12,9 @@ import { PageHead } from "@/features/customer/components/kit.tsx";
 import { usePolling } from "@/lib/polling.ts";
 import { locale, t } from "@/lib/i18n.ts";
 import { useWide } from "@/lib/use-wide.ts";
+import { teamWords, type TeamRow } from "@/features/customer/team-row.ts";
 import { PhoneChats } from "@/features/customer/phone/PhoneLists.tsx";
+import { Pinto } from "@/features/customer/phone/kit.tsx";
 
 export type Chat = {
   order_id: string;
@@ -29,6 +31,8 @@ export type Chat = {
   deletes_at: number | null;
   blocked: boolean;
 };
+
+type ChatList = { chats: Chat[]; team?: TeamRow };
 
 const CHAT_ICON = (
   <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
@@ -48,13 +52,14 @@ function when(sec: number) {
 export default function ChatsPage() {
   const { me } = useSession();
   const wide = useWide();
-  const [chats, setChats] = useState<Chat[] | null>(() => last<{ chats: Chat[] }>("/chats")?.chats ?? null);
+  const [chats, setChats] = useState<Chat[] | null>(() => last<ChatList>("/chats")?.chats ?? null);
+  const [team, setTeam] = useState<TeamRow | null>(() => last<ChatList>("/chats")?.team ?? null);
   const [warm] = useState(() => chats !== null);
   const [error, setError] = useState<string | null>(null);
 
   const load = () =>
-    fetchRecent<{ chats: Chat[] }>("/chats")
-      .then((r) => (setChats(r.chats), setError(null)))
+    fetchRecent<ChatList>("/chats")
+      .then((r) => (setChats(r.chats), setTeam(r.team ?? null), setError(null)))
       .catch((e) => setError(e.message));
 
   useEffect(() => {
@@ -63,7 +68,7 @@ export default function ChatsPage() {
   }, [me?.user?.id]);
   usePolling(load, 10000, !!me?.user);
 
-  if (!wide) return <PhoneChats chats={chats} error={error} reload={load} />;
+  if (!wide) return <PhoneChats chats={chats} team={team} error={error} reload={load} />;
   const live = chats?.filter((c) => c.open) ?? [];
   const done = chats?.filter((c) => !c.open) ?? [];
   const row = (c: Chat, i: number) => (
@@ -101,6 +106,29 @@ export default function ChatsPage() {
     </Link>
   );
 
+  const teamRow = (
+    <Link href="/chat/team" className="kc-row">
+      <span className="kc-av team" aria-hidden="true">
+        <Pinto height={22} />
+      </span>
+      <span className="kc-row-txt">
+        <span className="kc-row-line">
+          <strong>{t("ทีมงานกินแถวนี้")}</strong>
+          {team?.last && <time>{when(team.last.at)}</time>}
+        </span>
+        <span className="kc-row-line">
+          <span className={`kc-row-last${team?.unread ? " new" : ""}`}>{teamWords(team)}</span>
+          {!!team?.unread && (
+            <span className="kc-unread">
+              <span aria-hidden="true">{team.unread > 9 ? "9+" : team.unread}</span>
+              <span className="sr-only">{t("ยังไม่อ่าน {0}", { 0: team.unread })}</span>
+            </span>
+          )}
+        </span>
+      </span>
+    </Link>
+  );
+
   return (
     <div className="phone chats-page">
       <PageHead title={t("แชท")} />
@@ -122,6 +150,12 @@ export default function ChatsPage() {
         {live.map(row)}
         {done.length > 0 && <h2 className="kc-sec">{t("ออเดอร์จบแล้ว · ลบเองใน 24 ชม.")}</h2>}
         {done.map((c, i) => row(c, live.length + i))}
+        {chats && (
+          <>
+            <h2 className="kc-sec">{t("ช่วยเหลือ")}</h2>
+            {teamRow}
+          </>
+        )}
         {!!chats?.length && <p className="kc-foot">{t("แชทผูกกับออเดอร์ และจะถูกลบอัตโนมัติ 24 ชั่วโมงหลังออเดอร์จบ")}</p>}
       </div>
       <TabBar active="chats" />

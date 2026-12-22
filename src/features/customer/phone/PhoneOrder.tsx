@@ -7,6 +7,8 @@ import { ErrorBox } from "@/components/ui.tsx";
 import { DisputeConsent } from "@/components/DisputeConsent.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { StarPicker, Stars } from "@/components/Stars.tsx";
+import { ReviewTagPicker, ReviewTags } from "@/components/ReviewTags.tsx";
+import type { ReviewTag } from "@shared/review-tags.ts";
 import RefundBlock from "@/features/customer/components/RefundBlock.tsx";
 import { hasReceipt } from "@/features/customer/pages/ReceiptPage.tsx";
 import { problemLine, reorder, SLIP_SLOW_MIN, TableRounds, type OrderData } from "@/features/customer/pages/OrderPage.tsx";
@@ -505,7 +507,7 @@ function Items({ data }: { data: OrderData }) {
 
 /* ---------- ให้คะแนน ---------- */
 
-type ReviewState = { review: { rating: number; body: string; reply: string | null } | null; can_review: boolean };
+type ReviewState = { review: { rating: number; body: string; tags?: ReviewTag[]; reply: string | null } | null; can_review: boolean };
 
 function ReviewRow({ orderId, shopName, open, onOpen }: { orderId: string; shopName: string; open: boolean; onOpen: () => void }) {
   const [state, setState] = useState<ReviewState | null>(null);
@@ -531,6 +533,7 @@ function ReviewRow({ orderId, shopName, open, onOpen }: { orderId: string; shopN
       <section id="review" className="ph-card ph-reviewed">
         <span className="ph-sub">{t("คะแนนที่คุณให้")}</span>
         <Stars value={state.review.rating} size={20} />
+        <ReviewTags tags={state.review.tags} />
         {state.review.body && <span>{state.review.body}</span>}
         {state.review.reply && (
           <p>
@@ -547,21 +550,17 @@ function ReviewRow({ orderId, shopName, open, onOpen }: { orderId: string; shopN
   );
 }
 
-/** คำชม: แตะแล้วเติมคำลงช่องข้อความ (เซิร์ฟเวอร์รับแค่ดาวกับข้อความ) */
-const PRAISE = ["อร่อย", "ได้เยอะ", "เร็ว", "ใจดี"];
-
 export function ReviewSheet({ orderId, shopName, onClose }: { orderId: string; shopName: string; onClose: () => void }) {
   const [rating, setRating] = useState(0);
-  const [tags, setTags] = useState<string[]>([]);
+  const [tags, setTags] = useState<ReviewTag[]>([]);
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
   const press = usePress();
   const send = async (close: () => void) => {
     setError(null);
     try {
-      const text = [tags.map((x) => t(x)).join(" "), body.trim()].filter(Boolean).join(" · ").slice(0, 300);
       const done = await press.run(async () => {
-        await api(`/orders/${orderId}/review`, { method: "POST", json: { rating, body: text } });
+        await api(`/orders/${orderId}/review`, { method: "POST", json: { rating, body: body.trim(), tags } });
         return true;
       });
       if (done) close();
@@ -577,21 +576,10 @@ export function ReviewSheet({ orderId, shopName, onClose }: { orderId: string; s
           <h2>{t("อร่อยไหม")}</h2>
           <span className="ph-sub">{shopName}</span>
           <StarPicker value={rating} onChange={setRating} />
-          <div className="ph-chips center" role="group" aria-label={t("คำชม")}>
-            {PRAISE.map((p) => (
-              <button
-                key={p}
-                type="button"
-                aria-pressed={tags.includes(p)}
-                onClick={() => setTags((x) => (x.includes(p) ? x.filter((y) => y !== p) : [...x, p]))}
-              >
-                {t(p)}
-              </button>
-            ))}
-          </div>
+          <ReviewTagPicker phone value={tags} onChange={setTags} />
           <textarea
             rows={3}
-            maxLength={260}
+            maxLength={300}
             aria-label={t("เล่าให้ร้านฟัง")}
             placeholder={t("เล่าเพิ่มได้ ไม่บังคับ")}
             value={body}

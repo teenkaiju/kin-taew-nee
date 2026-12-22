@@ -45,6 +45,7 @@ const pages = {
   SpinPage: () => import("@/features/customer/pages/SpinPage.tsx"),
   ChatsPage: () => import("@/features/customer/pages/ChatsPage.tsx"),
   ChatRoomPage: () => import("@/features/customer/pages/ChatRoomPage.tsx"),
+  TeamChatPage: () => import("@/features/customer/pages/TeamChatPage.tsx"),
   ContinuePage: () => import("@/features/auth/ContinuePage.tsx"),
   TermsPage: () => import("@/features/auth/TermsPage.tsx"),
   ProfilePage: () => import("@/features/auth/ProfilePage.tsx"),
@@ -77,6 +78,7 @@ const SearchPage = lazy(pages.SearchPage);
 const SpinPage = lazy(pages.SpinPage);
 const ChatsPage = lazy(pages.ChatsPage);
 const ChatRoomPage = lazy(pages.ChatRoomPage);
+const TeamChatPage = lazy(pages.TeamChatPage);
 const ContinuePage = lazy(pages.ContinuePage);
 const TermsPage = lazy(pages.TermsPage);
 const ProfilePage = lazy(pages.ProfilePage);
@@ -233,6 +235,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/account/blocked") return <AccountBlockedPage />;
   if (path === "/notifications") return <NotificationsPage />;
   if (path === "/chats") return <ChatsPage />;
+  if (path === "/chat/team") return <TeamChatPage />;
   if ((m = match("/chat/:id", path))) return <ChatRoomPage orderId={m.id} />;
   if (path === "/search") return <SearchPage />;
   if (path === "/spin") return <SpinPage />;
