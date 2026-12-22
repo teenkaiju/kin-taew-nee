@@ -11,8 +11,8 @@ FAIL=0
 adb install -r "$APK" > /dev/null || exit 1
 adb logcat -c
 adb shell cmd uimode night "$([ "${LOOK:-}" = dark ] && echo yes || echo no)" > /dev/null
-# 390dp แบบเดียวกับแบบร่าง
-adb shell wm size 1080x2340; adb shell wm density 443; sleep 2
+# 390x845dp แบบเดียวกับแบบร่าง (เครื่องจำลองรับด้านละไม่เกิน 1920px)
+adb shell wm size 886x1920; adb shell wm density 363; sleep 2; adb shell wm size
 bad() { echo "::error::$1"; FAIL=1; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; adb shell pidof $PKG > /dev/null || bad "แอปปิดเองที่ $1"; }
 launch() {
@@ -47,14 +47,15 @@ sees() { for _ in 1 2 3 4; do dump; [ -n "$(python3 - "$1" <<'PY'
 import sys; print("y" if sys.argv[1] in open("ui.xml", encoding="utf8").read() else "")
 PY
 )" ] && return; sleep 1; done; bad "ไม่เห็น \"$1\" ที่ $2"; }
-up() { adb shell input swipe 540 1700 540 "${1:-700}" 250; sleep 1; }
+up() { adb shell input swipe 443 1500 443 "${1:-600}" 250; sleep 1; }
 back() { adb shell input keyevent BACK; sleep 2; }
-tab() { adb shell input tap $((1080 * (2 * $1 + 1) / 10)) 2215; sleep 3; }
+TABS=(หน้าแรก จับฉลาก ออเดอร์ แชท บัญชี)
+tab() { tap "${TABS[$1]}" last 3; }
 
 part1() {
   login; sees "อาหารพร้อมแล้ว" "แถบออเดอร์หน้าแรก"; shot 01-home
   tap "ตัวกรอง"; shot 02-filter; tap "พับตัวกรอง"
-  up; shot 03-home-list; adb shell input swipe 540 700 540 1900 150; sleep 1
+  up; shot 03-home-list; adb shell input swipe 443 600 443 1600 150; sleep 1
   tap "ค้นหาร้านหรือเมนู"; shot 04-search; tap "ข้าวผัด"; sleep 1; shot 05-search-found
   back; back
   login; tab 1; shot 10-spin; tap "เขย่าเลย"; shot 11-spin-result; tap "ตัวกรอง"; shot 12-spin-filter; back
@@ -70,13 +71,13 @@ part2() {
   tap "ข้าวมันไก่ป้าแดง"; shot 34-track; up; shot 35-track-end
   login --es url /orders/ci-p4; shot 36-refund
   login --es url /notifications; sees "อาหารพร้อมแล้ว" "แจ้งเตือน"; shot 37-notifications
-  login --ei ktn.tab 4; tap "ตั้งค่า"; tap "ออกจากระบบ" last; shot 38-logout
+  login --ei ktn.tab 4; tap "ตั้งค่า"; up; up; tap "ออกจากระบบ" last; shot 38-logout
 }
 part3() {
   login --es url /shops/demo-shop-4; sees "ทั้งหมด" "หน้าร้าน"; shot 40-shop; up; shot 41-shop-menu
-  tap "เพิ่ม ไข่เจียวหมูสับ"; shot 42-item; tap "ใส่ตะกร้า"; sleep 1; shot 43-shop-cart
-  tap "ดูตะกร้า"; sees "ไปจ่ายเงิน" "ตะกร้า"; sleep 1; shot 44-cart; up 900; shot 45-cart-end; adb shell input swipe 540 900 540 1900 150
-  tap "ร้านส่ง"; shot 46-cart-delivery; tap "ปักหมุดที่ส่ง"; sleep 5; shot 47-address
+  tap "ไข่เจียวหมูสับ"; shot 42-item; tap "ใส่ตะกร้า"; sleep 1; shot 43-shop-cart
+  tap "ดูตะกร้า"; sees "ไปจ่ายเงิน" "ตะกร้า"; sleep 1; shot 44-cart; up 800; shot 45-cart-end; adb shell input swipe 443 700 443 1600 150
+  tap "ร้านส่ง"; shot 46-cart-delivery; tap "เลือก"; sleep 5; shot 47-address
   adb shell pm clear $PKG > /dev/null
   adb shell am start -W -n $PKG/.MainActivity --es ktn.origin http://10.0.2.2:8787 > /dev/null; sleep 8; sees "เข้าด้วย Google" "หน้าแรกสุด"; shot 50-welcome
   launch --ei ktn.tab 2; shot 51-out-orders; tab 4; shot 52-out-account
