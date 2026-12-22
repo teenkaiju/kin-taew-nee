@@ -20,12 +20,15 @@ final class Router: ObservableObject {
     @Published var menu: [Route] = []
     @Published var more: [Route] = []
 
-    init() {
-        #if DEBUG
-        // ถ่ายภาพหน้าจออัตโนมัติ: -ktn.open settings
-        if let s = UserDefaults.standard.string(forKey: "ktn.open") { open(url: "/shop/" + (s == "orders" ? "" : s)) }
-        #endif
+    #if DEBUG
+    /// ถ่ายภาพหน้าจออัตโนมัติ: -ktn.open settings · เปิดหลังล็อกอินและโหลดร้านเสร็จ
+    private var launchPage = UserDefaults.standard.string(forKey: "ktn.open")
+    func openLaunchPage() {
+        guard let s = launchPage else { return }
+        launchPage = nil
+        open(url: "/shop/" + (s == "orders" ? "" : s))
     }
+    #endif
 
     func reset() {
         tab = .home

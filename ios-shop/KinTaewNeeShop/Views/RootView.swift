@@ -12,10 +12,13 @@ struct RootView: View {
             .task(id: session.user?.id) {
                 store.reset()
                 guard session.isLoggedIn else {
-                    router.tab = .home
+                    router.reset()
                     return
                 }
                 await store.load()
+                #if DEBUG
+                router.openLaunchPage()
+                #endif
             }
             .task(id: phase) {
                 guard phase == .active else { return }

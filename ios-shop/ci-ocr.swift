@@ -17,5 +17,10 @@ for path in CommandLine.arguments.dropFirst() {
         print("::error::หน้า \((path as NSString).lastPathComponent) โหลดข้อมูลไม่สำเร็จ")
         failed = true
     }
+    // หน้าอื่นต้องไม่ค้างอยู่ที่หน้าออเดอร์
+    if !path.contains("orders"), lines.contains(where: { $0.contains("รอนานสุด") }) {
+        print("::error::\((path as NSString).lastPathComponent) ยังอยู่หน้าออเดอร์ ไม่ได้เปิดหน้าที่สั่ง")
+        failed = true
+    }
 }
 exit(failed ? 1 : 0)
