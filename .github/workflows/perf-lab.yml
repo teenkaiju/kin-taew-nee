@@ -1,0 +1,114 @@
+name: perf-lab
+# วัดก่อน/หลังชั่วคราว (branch perf-lab ไม่รวมเข้า main)
+on:
+  push:
+    branches: [perf-lab]
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.p.outputs.web }}
+      android: ${{ steps.p.outputs.android }}
+      ios: ${{ steps.p.outputs.ios }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: for k in web android ios; do echo "$k=$(node -p "JSON.stringify(require('./perf/refs.json').$k)")" >> "$GITHUB_OUTPUT"; done
+  web:
+    needs: plan
+    if: needs.plan.outputs.web != '[]'
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { ref: "${{ fromJSON(needs.plan.outputs.web) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: lab }
+      - uses: actions/checkout@v4
+        with: { path: app, ref: "${{ matrix.ref }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && npm run build
+        working-directory: app
+      - name: measure
+        run: |
+          mkdir -p out
+          (cd app/dist/client/assets && echo "ไฟล์ index: JS $(gzip -c index-*.js | wc -c) B gz, CSS $(gzip -c index-*.css | wc -c) B gz") | tee out/size.txt
+          DIST=$PWD/app/dist/client SIGNED_IN=1 node lab/perf/mock.mjs & sleep 1
+          OUT=$PWD/out node lab/perf/web.mjs
+          cat out/size.txt out/web.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "web-${{ strategy.job-index }}", path: out }
+  android:
+    needs: plan
+    if: needs.plan.outputs.android != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy: { fail-fast: false, matrix: { ref: "${{ fromJSON(needs.plan.outputs.android) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: lab }
+      - uses: actions/checkout@v4
+        with: { path: app, ref: "${{ matrix.ref }}" }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: build release
+        working-directory: app/android-native
+        run: |
+          sed -i 's#https://kin-taew-nee.kintaewnee.workers.dev#http://10.0.2.2:8123#' app/src/main/java/com/kintaewnee/customer/Config.kt
+          sed -i 's#android:allowBackup="false"#android:allowBackup="false" android:usesCleartextTraffic="true"#' app/src/main/AndroidManifest.xml
+          ./gradlew --no-daemon assembleRelease
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          disable-animations: false
+          script: |
+            (node lab/perf/mock.mjs > /dev/null 2>&1 &)
+            bash lab/perf/android.sh app/android-native/app/build/outputs/apk/release/app-release.apk out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "android-${{ strategy.job-index }}", path: out }
+  ios:
+    needs: plan
+    if: needs.plan.outputs.ios != '[]'
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { ref: "${{ fromJSON(needs.plan.outputs.ios) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: lab }
+      - uses: actions/checkout@v4
+        with: { path: app, ref: "${{ matrix.ref }}" }
+      - name: build
+        run: |
+          cp lab/perf/PerfHarness.swift app/ios/KinTaewNee/App/
+          sed -i '' 's#https://kin-taew-nee.kintaewnee.workers.dev#http://localhost:8123#' app/ios/KinTaewNee/App/Config.swift
+          sed -i '' 's#AppFonts.register()#AppFonts.register(); PerfHarness.start()#' app/ios/KinTaewNee/App/KinTaewNeeApp.swift
+          grep -n PerfHarness app/ios/KinTaewNee/App/KinTaewNeeApp.swift
+          xcodebuild -project app/ios/KinTaewNee.xcodeproj -scheme KinTaewNee -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -80; tail -30 build.log; exit 1; }
+      - name: measure
+        run: |
+          mkdir -p out
+          APP=$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$APP/Info.plist"
+          (node lab/perf/mock.mjs > /dev/null 2>&1 &)
+          D=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
+          xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b
+          xcrun simctl install "$D" "$APP"
+          xcrun simctl spawn "$D" defaults write com.kintaewnee.customer ktn.welcome -bool YES
+          xcrun simctl launch "$D" com.kintaewnee.customer; sleep 10; xcrun simctl io "$D" screenshot out/home.png; xcrun simctl terminate "$D" com.kintaewnee.customer
+          for i in 1 2 3; do curl -s localhost:8123/__reset >/dev/null; (xcrun simctl launch --console-pty "$D" com.kintaewnee.customer -ktnPerf & P=$!; sleep 60; kill $P 2>/dev/null) | grep PERF | tee -a out/ios.txt
+            curl -s localhost:8123/__log | python3 -c "import json,sys;l=json.load(sys.stdin);print('api:',[x['p'] for x in l if '/img/' not in x['p']],'images full:',sum('/img/' in x['p'] and 's=sm' not in x['p'] for x in l),'small:',sum('s=sm' in x['p'] for x in l))" | tee -a out/ios.txt; done
+          cat out/ios.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "ios-${{ strategy.job-index }}", path: out }
