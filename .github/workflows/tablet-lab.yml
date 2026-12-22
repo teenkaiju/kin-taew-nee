@@ -1,0 +1,31 @@
+name: Tablet lab S2 (temporary)
+on:
+  push:
+    branches: [tablet-lab-s2]
+permissions:
+  contents: read
+concurrency:
+  group: tablet-lab-s2
+  cancel-in-progress: true
+jobs:
+  shop:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          xcodebuild -project ios-shop/KinTaewNeeShop.xcodeproj -scheme KinTaewNeeShop -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios-shop/build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build-for-testing > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -120; tail -8 build.log; exit 1; }
+          grep -E "warning:.*(deprecated|unused|never)" build.log | sort -u | head -20 || true
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci > npm.log 2>&1 && scripts/ci-shop-backend.sh
+      - name: Tests
+        run: |
+          [ -s lab/tests ] || exit 0
+          ONLY=$(sed 's/^/-only-testing:KinTaewNeeShopUITests\/TabletTests\//' lab/tests | tr '\n' ' ')
+          sed -i '' "s#-only-testing:KinTaewNeeShopUITests/TabletTests #$ONLY#" ios-shop/ci-tablet.sh
+          bash ios-shop/ci-tablet.sh || true
+          python3 -m pip install --break-system-packages -q pillow
+          python3 lab/montage.py shots/tablet
+          grep -c . backend.log; grep -iE "error" backend.log | head -20 || true
