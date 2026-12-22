@@ -1,0 +1,75 @@
+name: Android shop app
+
+# คอมไพล์แอปร้านค้า Android (android-shop-native/) แล้วเปิดในเครื่องจำลอง ต่อกับหลังบ้านในเครื่องที่มีข้อมูลจำลอง
+# ถ่ายภาพทุกหน้า · ได้ APK แบบ debug ให้ดาวน์โหลดลองลงมือถือ ไม่อัปโหลดไปไหน ไม่แตะข้อมูลจริง
+on:
+  pull_request:
+    paths:
+      - "android-shop-native/**"
+      - "scripts/ci-shop-*.sh"
+      - "scripts/db/seed-ci-shop.sql"
+      - ".github/workflows/android-shop-native.yml"
+  push:
+    branches: [main]
+    paths:
+      - "android-shop-native/**"
+      - ".github/workflows/android-shop-native.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build debug APK
+        working-directory: android-shop-native
+        run: |
+          ./gradlew --no-daemon assembleDebug lintDebug > ../build.log 2>&1 || { grep -E "^e: |error:|FAILURE|What went wrong" -A 2 ../build.log | head -200; tail -30 ../build.log; exit 1; }
+          grep -E "^w: " ../build.log | head -40 || true
+          grep -E "(Warning|Error): " app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt | sed 's#.*/android-shop-native/##' | cut -c1-220 | head -60 || true
+          tail -3 ../build.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kin-taew-nee-shop-debug-apk
+          path: android-shop-native/app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-shop-lint
+          path: android-shop-native/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Start local backend with sample data
+        run: |
+          npm ci > npm.log 2>&1 || { tail -30 npm.log; exit 1; }
+          scripts/ci-shop-backend.sh
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Open every page in the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash android-shop-native/ci-screenshots.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-shop-screenshots
+          path: shots/
+          if-no-files-found: ignore
