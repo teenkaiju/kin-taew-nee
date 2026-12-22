@@ -86,8 +86,8 @@ for (let i = 0; i < R; i++) {
   await ev(`(()=>{const c=[...document.querySelectorAll(".shop-card-wrap:not([data-x]) .shop-card")].find(e=>e.getBoundingClientRect().top>150); window.__p=Promise.all([window.__watch(".shop-info h1"),window.__watch(".list-row")]); c.click(); return 1})()`);
   const [name, menu] = await ev("window.__p");
   add("เข้าร้าน เห็นชื่อร้าน (ms)", name); add("เข้าร้าน เห็นเมนู (ms)", menu);
-  if (!i) await shot("shop");
   await sleep(500);
+  if (!i) { await shot("shop"); await ev(`document.querySelector(".map-canvas")?.scrollIntoView({block:"center"})`); await sleep(6000); await shot("map"); await ev("scrollTo(0,0)"); await sleep(300); }
   await ev(`(()=>{document.querySelector(".cover-wrap .back").click(); return new Promise(r=>setTimeout(r,0)).then(()=>{window.__p=window.__watch(".home-hero ~ .stack .shop-card, .phone-body > .stack .shop-card")})})()`);
   add("กลับจากร้าน เห็นรายการร้าน (ms)", await ev("window.__p"));
   await sleep(700);

@@ -37,7 +37,7 @@ jobs:
           OUT=$PWD/out node lab/perf/web.mjs
           cat out/size.txt out/web.md >> "$GITHUB_STEP_SUMMARY"
       - if: always()
-        run: python3 -m venv v && v/bin/pip -q install pillow && v/bin/python lab/perf/montage.py out "home,shop"
+        run: python3 -m venv v && v/bin/pip -q install pillow && v/bin/python lab/perf/montage.py out "home,shop,map"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "web-${{ strategy.job-index }}", path: out }
