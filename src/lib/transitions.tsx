@@ -3,7 +3,7 @@
  * ดัดแปลงจาก transitions.dev (Copyright 2026 Jakub Antalik) เฉพาะท่าที่ใช้จริง: Tabs sliding, Button loading, Number subtle change,
  * List row exit, Icon swap · จังหวะอยู่ใน styles/transitions.css
  */
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { baht } from "@/lib/api.ts";
 import { reducedMotion } from "@/lib/motion.tsx";
 
@@ -184,7 +184,7 @@ const ROW_OUT = 390;
 export function useRows<T>(items: T[], keyOf: (item: T) => string): Row<T>[] {
   const shown = useRef<Row<T>[]>([]);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const [, redraw] = useState(0);
   const rows: Row<T>[] = items.map((item) => ({ item, key: keyOf(item), leaving: false }));
   if (!reducedMotion()) {
     const live = new Set(rows.map((r) => r.key));
@@ -208,7 +208,7 @@ export function useRows<T>(items: T[], keyOf: (item: T) => string): Row<T>[] {
         setTimeout(() => {
           timers.current.delete(key);
           shown.current = shown.current.filter((r) => !(r.leaving && r.key === key));
-          redraw(0);
+          redraw((n) => n + 1);
         }, ROW_OUT)
       );
     }
