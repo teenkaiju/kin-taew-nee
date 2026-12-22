@@ -8,23 +8,44 @@ concurrency:
   group: phone-lab-ios
   cancel-in-progress: true
 jobs:
-  ios:
+  build:
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Build
-        run: |
+      - run: |
           xcodebuild -project ios/KinTaewNee.xcodeproj -scheme KinTaewNee -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build ONLY_ACTIVE_ARCH=YES ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO build-for-testing > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -80; tail -5 build.log; exit 1; }
           grep -E "warning:" build.log | grep -E "Phone|OrdersStore" | sort -u | head -30 || true
+          tar czf app.tgz ios/build/Build/Products
+      - uses: actions/upload-artifact@v4
+        with: { name: lab-ios-app, path: app.tgz, retention-days: 1 }
+  pages:
+    needs: build
+    runs-on: macos-15-intel
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { only: testHome, look: "" }
+          - { only: testTabs, look: "" }
+          - { only: testOrders, look: "" }
+          - { only: testCart, look: "" }
+          - { only: testOrders, look: dark }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: lab-ios-app }
       - uses: actions/setup-node@v4
         with: { node-version-file: .nvmrc, cache: npm }
       - name: Backend
         run: |
+          tar xzf app.tgz
           npm ci > npm.log 2>&1
           scripts/ci-shop-backend.sh
           for f in seed-ci-customer seed-ci-phone; do npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/$f.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }; done
       - name: Phone pages
+        env: { ONLY: "${{ matrix.only }}", LOOK: "${{ matrix.look }}" }
         run: bash ios/ci-tablet.sh iPhone
       - if: ${{ !cancelled() }}
         run: |

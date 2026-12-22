@@ -15,7 +15,7 @@ print(next((x for x in all if '11-inch' in x['name']), all[0])['udid'])" "$KIND"
 xcrun simctl boot "$DEVICE" 2> /dev/null
 xcrun simctl bootstatus "$DEVICE" -b > /dev/null
 SUITE=TabletTests
-[ "$KIND" = iPhone ] && SUITE=PhoneTests
+[ "$KIND" = iPhone ] && SUITE=PhoneTests${ONLY:+/$ONLY}
 [ -n "${LOOK:-}" ] && xcrun simctl ui "$DEVICE" appearance "$LOOK"
 TEST_RUNNER_SHOTS="$OUT" TEST_RUNNER_SHOT_SUFFIX="${SHOT_SUFFIX:-}" xcodebuild -project ios/KinTaewNee.xcodeproj -scheme KinTaewNee -destination "id=$DEVICE" \
   -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO -only-testing:KinTaewNeeUITests/$SUITE test-without-building > "$KIND.log" 2>&1
