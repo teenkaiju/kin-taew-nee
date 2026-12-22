@@ -5,7 +5,8 @@ import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
 import { normalizePromptPayId } from "../lib/promptpay.ts";
 import { SHOP_TERMS_VERSION } from "../../shared/terms.ts";
 import { deliverySummary, imageUrl, shopOfOwner } from "../services/shops.ts";
-import { NEXT_STATUS, countCleanOrder, orderView, refreshExpiry } from "../services/orders.ts";
+import { NEXT_STATUS, countCleanOrder, refreshExpiry } from "../services/orders.ts";
+import { DONE_MAX, RECENT_SEC, doneSince, loadShopOrders, shopOrderIds, shopOrderViews, todayReport } from "../services/shop-day.ts";
 import { chargeAdOrder } from "../services/ads.ts";
 import { refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
 import { platformTier } from "../lib/platform-fee.ts";
@@ -19,7 +20,7 @@ import { currentSlot, isShopOpen, parseHours, slotCloseAt } from "../../shared/h
 import { onPlatformOrderCompleted } from "../services/invite.ts";
 import { shopPaybackView } from "../services/payback.ts";
 import { PROBLEM_CATEGORIES } from "../../shared/problems.ts";
-import { notify, statusNote } from "../services/notify.ts";
+import { notify, refundSentNote, statusNote } from "../services/notify.ts";
 import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
 import { shortName } from "./engage.ts";
 import { QUICK_MAX, SHOP_QUICK_DEFAULT, shopQuickReplies } from "../lib/chat-extras.ts";
@@ -35,6 +36,7 @@ import { isStaffOnly, staffGuard, staffShop } from "../services/staff.ts";
 import { busyUpdate } from "../../shared/busy.ts";
 import { cleanClosures, parseClosures } from "../../shared/closures.ts";
 import { holdState } from "../../shared/shop-hold.ts";
+import { parseReviewTags } from "../../shared/review-tags.ts";
 
 const shop = new Hono<AppEnv>();
 shop.use("*", requireUser);
@@ -71,6 +73,9 @@ function viewFor(c: Context<AppEnv>, s: Shop) {
   if (c.var.help || isStaffOnly(c)) for (const k of HELP_HIDDEN) delete v[k];
   return v;
 }
+
+/** ราคาและยอดขายที่เพิ่มใหม่: เจ้าของร้านเท่านั้น (พนักงานและโหมดช่วยแก้ไม่ได้) */
+const seesMoney = (c: Context<AppEnv>) => !c.var.help && !isStaffOnly(c);
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const coord = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -386,20 +391,6 @@ shop.patch("/ingredients/:id", async (c) => {
 });
 
 // ---------- ออเดอร์ของร้าน ----------
-/**
- * ออเดอร์ที่หน้าร้านต้องเห็น: ยังไม่จบ (ทุกอายุ) + จบ/ปฏิเสธหลังเวลา ?2 · ใช้ ?1 = shop id
- * UNION 2 ส่วนที่ใช้ index ของตัวเอง (idx_orders_active, idx_orders_shop_updated)
- */
-const shopOrderIds = `SELECT id FROM orders WHERE status IN ('slip_review','preparing','ready','delivering','delivered','served') AND shop_id = ?1
-  UNION SELECT id FROM orders WHERE shop_id = ?1 AND updated_at > ?2 AND status IN ('completed','rejected')`;
-
-/** ข้อความล่าสุดของแชทออเดอร์ (JSON จาก SQL) → { body ตัดที่ 80 ตัวอักษร, mine = ร้านส่งเอง, at } */
-function chatLast(raw: string | null): { body: string; mine: boolean; at: number } | null {
-  if (!raw) return null;
-  const m = JSON.parse(raw) as { body: string; sender: string; at: number };
-  return { body: m.body.length > 80 ? m.body.slice(0, 79) + "…" : m.body, mine: m.sender === "shop", at: m.at };
-}
-
 /** ตัวเลขที่เปลี่ยนช้า (ออเดอร์สำเร็จเดือนนี้ → ขั้นค่าแพลตฟอร์ม, คืนเงินค้าง): แคชในหน่วยความจำ 2 นาทีต่อร้าน */
 const SLOW_TTL_MS = 120_000;
 const slowCache = new Map<string, { until: number; v: { month_completed: number; refunds_pending: number } }>();
@@ -426,33 +417,8 @@ shop.get("/orders", async (c) => {
   today.setUTCHours(0, 0, 0, 0);
   const dayStart = today.getTime() / 1000 - 7 * 3600;
   // 4 ส่วนไม่ขึ้นต่อกัน → ถามพร้อมกัน (หน้าออเดอร์ร้านเรียกซ้ำตลอด)
-  const [{ results, items }, todayRow, slow, { results: walkins }] = await Promise.all([
-    (async () => {
-      const { results } = await c.env.DB.prepare(
-        // แยก 2 ส่วนให้ใช้ index ได้ (OR ในก้อนเดียวทำให้ D1 ไล่ออเดอร์ทั้งประวัติร้านทุกครั้งที่เช็ก)
-        `WITH ids AS (${shopOrderIds})
-         SELECT o.*, u.name AS customer_name, u.verify_mode AS customer_flagged, cu.name AS courier_name,
-           (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = o.id AND m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread,
-           -- ข้อความล่าสุดของแชท (แสดงในรายการแชทของร้าน) · ใช้ index (order_id, created_at)
-           (SELECT json_object('body', m.body, 'sender', m.sender, 'at', m.created_at) FROM order_messages m
-             WHERE m.order_id = o.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS chat_last
-         FROM ids JOIN orders o ON o.id = ids.id JOIN users u ON u.id = o.customer_id LEFT JOIN users cu ON cu.id = o.courier_id
-         ORDER BY o.created_at`
-      )
-        .bind(s.id, now() - 6 * 3600)
-        .all<Order & { customer_name: string; customer_flagged: number; chat_unread: number; chat_last: string | null; courier_name: string | null }>();
-      const ids = results.map((o) => o.id);
-      const items = ids.length
-        ? (
-            await c.env.DB.prepare(
-              `SELECT order_id, menu_item_id, name, qty, options_text, note FROM order_items WHERE order_id IN (${ids.map(() => "?").join(",")})`
-            )
-              .bind(...ids)
-              .all<{ order_id: string; menu_item_id: string; name: string; qty: number; options_text: string | null; note: string | null }>()
-          ).results
-        : [];
-      return { results, items };
-    })(),
+  const [board, todayRow, slow, { results: walkins }] = await Promise.all([
+    loadShopOrders(c.env, s.id, "board", now() - RECENT_SEC),
     // ยอดวันนี้: อ่านเฉพาะออเดอร์ 2 วันล่าสุด (จ่ายวันนี้ = สร้างไม่เกินเมื่อวาน เพราะ QR หมดอายุในไม่กี่นาที)
     c.env.DB.prepare(
       `SELECT
@@ -473,17 +439,7 @@ shop.get("/orders", async (c) => {
   const stats = { today: todayRow?.today ?? 0, sales_today: todayRow?.sales_today ?? 0, month_completed: slow?.month_completed ?? 0 };
   return c.json({
     walkins: walkins.map(walkinView),
-    orders: results.map((o) => ({
-      ...orderView(o),
-      customer_name: o.customer_name,
-      customer_flagged: Boolean(o.customer_flagged),
-      chat_unread: o.chat_unread,
-      chat_last: chatLast(o.chat_last),
-      courier_name: o.courier_name ? shortName(o.courier_name) : null,
-      items: items
-        .filter((i) => i.order_id === o.id)
-        .map(({ menu_item_id, name, qty, options_text, note }) => ({ menu_item_id, name, qty, options_text, note })),
-    })),
+    orders: shopOrderViews(board, { prices: seesMoney(c), courierName: shortName }),
     stats: isStaffOnly(c)
       ? // พนักงานไม่เห็นยอดเงิน ค่าแพลตฟอร์ม และเรื่องคืนเงิน
         { today: stats?.today ?? 0, sales_today: null, month_completed: null, platform: null, refunds_pending: 0 }
@@ -494,6 +450,28 @@ shop.get("/orders", async (c) => {
           platform: platformTier(stats?.month_completed ?? 0),
           refunds_pending: slow?.refunds_pending ?? 0,
         },
+  });
+});
+
+// ออเดอร์ที่จบแล้วของวันนี้ทั้งวัน (หน้า "เสร็จ") · แยกจาก /orders ที่โหลดซ้ำทุก 5 วินาที แอปเรียกเฉพาะตอนเปิดหน้านี้
+shop.get("/orders/done", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const since = doneSince(now());
+  const [done, { results: walkins }] = await Promise.all([
+    loadShopOrders(c.env, s.id, "done", since),
+    c.env.DB.prepare(
+      `SELECT id, queue_no, dine_in, items, total, note, status, created_at, updated_at FROM walkin_tickets
+       WHERE shop_id = ? AND status = 'done' AND updated_at > ? ORDER BY updated_at DESC LIMIT ${DONE_MAX}`
+    )
+      .bind(s.id, since)
+      .all<WalkinRow>(),
+  ]);
+  return c.json({
+    since,
+    // จบล่าสุดก่อน
+    orders: shopOrderViews(done, { prices: seesMoney(c), courierName: shortName }).sort((a, b) => b.updated_at - a.updated_at),
+    walkins: walkins.map(walkinView),
   });
 });
 
@@ -761,9 +739,9 @@ shop.get("/refunds", async (c) => {
 shop.post("/refunds/:id/slip", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
-  const r = await c.env.DB.prepare("SELECT r.* FROM refunds r JOIN orders o ON o.id = r.order_id WHERE r.id = ? AND o.shop_id = ?")
+  const r = await c.env.DB.prepare("SELECT r.*, o.code, o.customer_id FROM refunds r JOIN orders o ON o.id = r.order_id WHERE r.id = ? AND o.shop_id = ?")
     .bind(c.req.param("id"), s.id)
-    .first<Refund>();
+    .first<Refund & { code: string; customer_id: string }>();
   if (!r) return c.json({ error: "ไม่พบเรื่องคืนเงิน" }, 404);
   if (r.status !== "awaiting_transfer") return c.json({ error: "ยังไม่ถึงขั้นโอนคืน" }, 409);
   const form = await c.req.formData();
@@ -775,7 +753,10 @@ shop.post("/refunds/:id/slip", async (c) => {
   if (!isImageBytes(buf, file.type)) return c.json({ error: "ไฟล์นี้ไม่ใช่รูป JPG, PNG, WEBP" }, 400);
   const key = `refunds/${r.id}/${await sha256Hex(buf)}.${file.type.split("/")[1]}`;
   await putSlip(c.env, key, buf, file.type);
-  await c.env.DB.prepare("UPDATE refunds SET status = 'sent', slip_key = ?, updated_at = ? WHERE id = ?").bind(key, now(), r.id).run();
+  const sent = await c.env.DB.prepare("UPDATE refunds SET status = 'sent', slip_key = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_transfer'")
+    .bind(key, now(), r.id)
+    .run();
+  if (sent.meta.changes) c.executionCtx.waitUntil(notify(c.env, r.customer_id, refundSentNote(s.name, r.code, r.order_id, r.amount)));
   return c.json({ ok: true });
 });
 
@@ -805,16 +786,16 @@ shop.get("/reviews", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
   const { results } = await c.env.DB.prepare(
-    `SELECT r.order_id, r.rating, r.body, r.reply, r.created_at, u.name, o.code FROM reviews r
+    `SELECT r.order_id, r.rating, r.body, r.tags, r.reply, r.created_at, u.name, o.code FROM reviews r
      JOIN users u ON u.id = r.customer_id JOIN orders o ON o.id = r.order_id
      WHERE r.shop_id = ? ORDER BY r.created_at DESC LIMIT 100`
   )
     .bind(s.id)
-    .all<{ order_id: string; rating: number; body: string; reply: string | null; created_at: number; name: string; code: string }>();
+    .all<{ order_id: string; rating: number; body: string; tags: string | null; reply: string | null; created_at: number; name: string; code: string }>();
   return c.json({
     rating: s.rating_count ? Math.round(((s.rating_sum ?? 0) / s.rating_count) * 10) / 10 : null,
     rating_count: s.rating_count ?? 0,
-    reviews: results.map(({ name, ...r }) => ({ ...r, name: shortName(name) })),
+    reviews: results.map(({ name, tags, ...r }) => ({ ...r, tags: parseReviewTags(tags), name: shortName(name) })),
   });
 });
 
@@ -840,7 +821,8 @@ shop.get("/report", async (c) => {
   const since31 = t - 31 * 86400;
   const since12m = t - 366 * 86400;
   const thisMonth = bkkDay(t).slice(0, 7);
-  const [days, months, top, methods, lost] = await Promise.all([
+  const [today, days, months, top, methods, lost] = await Promise.all([
+    todayReport(c.env, s.id, t),
     c.env.DB.prepare(
       `SELECT ${dayExpr} AS d, COUNT(*) AS orders, SUM(total) AS revenue FROM orders
        WHERE shop_id = ? AND status = 'completed' AND created_at >= ? GROUP BY d ORDER BY d`
@@ -875,6 +857,7 @@ shop.get("/report", async (c) => {
     top_items: top.results,
     methods: methods.results,
     rejected_this_month: lost?.n ?? 0,
+    ...today,
   });
 });
 

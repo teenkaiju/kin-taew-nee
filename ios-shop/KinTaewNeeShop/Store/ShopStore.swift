@@ -13,6 +13,8 @@ final class ShopStore: ObservableObject {
     @Published private(set) var role: ShopRole = .owner
     @Published private(set) var orders: [ShopOrder]?
     @Published private(set) var stats: OrderStats?
+    /// ออเดอร์ที่ปิดแล้วทั้งวัน · ดึงเฉพาะตอนเปิดดู (nil = ยังไม่ได้ดึง ใช้ 6 ชม. ล่าสุดจาก orders ไปก่อน)
+    @Published private(set) var doneDay: DoneResponse?
     @Published private(set) var walkins: [Walkin] = []
     @Published private(set) var couriers: [Courier] = []
     @Published private(set) var newOrders = 0
@@ -76,6 +78,7 @@ final class ShopStore: ObservableObject {
     func reset() {
         shop = nil
         orders = nil
+        doneDay = nil
         stats = nil
         walkins = []
         couriers = []
@@ -184,6 +187,30 @@ final class ShopStore: ObservableObject {
             missed(error)
             if let m = userMessage(error) { self.error = m }
         }
+    }
+
+    /// ออเดอร์ที่ปิดแล้ว ใหม่สุดก่อน: ทั้งวันจาก loadDone + ที่เพิ่งปิดจากหน้าออเดอร์
+    var closedOrders: [ShopOrder] {
+        let recent = (orders ?? []).filter(\.isClosed)
+        let ids = Set(recent.map(\.id))
+        return (recent + (doneDay?.orders ?? []).filter { !ids.contains($0.id) }).sorted { ($0.updatedAt ?? 0) > ($1.updatedAt ?? 0) }
+    }
+
+    /// เปลี่ยนเมื่อมีออเดอร์ปิดเพิ่มหรือขึ้นวันใหม่ = ต้องดึงทั้งวันใหม่ (ไม่ดึงซ้ำทุก 5 วินาที)
+    var doneKey: String {
+        "\(BKK.today) \((orders ?? []).filter(\.isClosed).compactMap(\.updatedAt).max() ?? 0)"
+    }
+
+    /// "ตั้งแต่เที่ยงคืน" · ร้านที่ขายข้ามคืนเห็นย้อนหลังอย่างน้อย 6 ชม.
+    var doneNote: String {
+        guard let since = doneDay?.since else { return "ย้อนหลัง 6 ชม." }
+        return BKK.clock(since).minute == 0 && BKK.isToday(since) ? "ทั้งวันนี้ ตั้งแต่เที่ยงคืน" : "ตั้งแต่เมื่อวาน \(BKK.time(since))"
+    }
+
+    func loadDone() async {
+        guard shop?.approved == true, role == .owner || role == .front else { return }
+        guard let r: DoneResponse = try? await api.get("/shop/orders/done") else { return }
+        doneDay = r
     }
 
     /// กด "หยุดเสียง ดูทีหลัง" หรือไปตรวจสลิป

@@ -44,7 +44,8 @@ export type ShopOrder = {
   pickup_at?: number | null;
   courier_id?: string | null;
   courier_name?: string | null;
-  items: { menu_item_id?: string; name: string; qty: number; options_text?: string | null; note?: string | null }[];
+  /** price = ราคาต่อหน่วยรวมตัวเลือกแล้ว (สตางค์) · พนักงานไม่ได้ช่องนี้ */
+  items: { menu_item_id?: string; name: string; qty: number; price?: number; options_text?: string | null; note?: string | null }[];
 };
 
 export const NEXT_LABEL: Record<string, Record<string, string>> = translated({
@@ -228,6 +229,8 @@ export function OrderCard({
               {i.options_text ? <span className="opt">{i.options_text}</span> : null}
               {i.note ? <span className="item-note">↳ {i.note}</span> : null}
             </span>
+            {/* ตอนตรวจสลิป: ราคาแต่ละเมนู ไว้เทียบเมื่อยอดไม่ตรง */}
+            {o.status === "slip_review" && i.price != null && <span className="amt">{baht(i.price * i.qty)}</span>}
           </li>
         ))}
       </ul>

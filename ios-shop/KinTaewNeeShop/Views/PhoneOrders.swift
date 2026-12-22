@@ -125,6 +125,7 @@ struct PhoneOrders: View {
     private func refresh() async {
         await store.load()
         await store.loadOrders()
+        if desk.lane == .done { await store.loadDone() }
         await store.loadCouriers()
     }
 
@@ -175,29 +176,39 @@ struct PhoneOrders: View {
 
     @ViewBuilder
     private var done: some View {
-        let list = (store.orders ?? []).filter(\.isClosed).sorted { ($0.updatedAt ?? 0) > ($1.updatedAt ?? 0) }
-        if list.isEmpty {
-            PintoEmpty(title: "ไม่มีออเดอร์ในช่องนี้", sub: "ออเดอร์ที่ปิดแล้วจะอยู่ที่นี่ 6 ชม.")
-        } else {
-            PhoneRows(data: list) { o in
-                Button { ask = .closed(o) } label: {
-                    HStack(spacing: 12) {
-                        Text("#\(o.code)").font(.b(16, .bold)).lineLimit(1).frame(minWidth: 62, alignment: .leading)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(o.method == "delivery" ? "\(o.customer) ร้านส่ง" : o.boardSub).font(.b(15, .medium)).lineLimit(1)
-                            Text(BKK.time(o.updatedAt ?? o.createdAt) + (o.status == "rejected" ? " ร้านยกเลิก" : "")).font(.b(13)).foregroundStyle(o.status == "rejected" ? Theme.bad : Theme.muted)
+        let list = store.closedOrders
+        VStack(alignment: .leading, spacing: 12) {
+            if list.isEmpty {
+                PintoEmpty(title: "ไม่มีออเดอร์ในช่องนี้", sub: "ออเดอร์ที่ปิดแล้ววันนี้จะอยู่ที่นี่")
+            } else {
+                PhoneRows(data: list) { o in
+                    Button { ask = .closed(o) } label: {
+                        HStack(spacing: 12) {
+                            Text("#\(o.code)").font(.b(16, .bold)).lineLimit(1).frame(minWidth: 62, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(o.method == "delivery" ? "\(o.customer) ร้านส่ง" : o.boardSub).font(.b(15, .medium)).lineLimit(1)
+                                Text(closedTime(o) + (o.status == "rejected" ? " ร้านยกเลิก" : "")).font(.b(13)).foregroundStyle(o.status == "rejected" ? Theme.bad : Theme.muted)
+                            }
+                            Spacer(minLength: 0)
+                            if store.isOwner { Text(baht(o.total)).font(.b(16, .bold)).strikethrough(o.status == "rejected") }
                         }
-                        Spacer(minLength: 0)
-                        if store.isOwner { Text(baht(o.total)).font(.b(16, .bold)).strikethrough(o.status == "rejected") }
+                        .frame(minHeight: 62)
+                        .contentShape(Rectangle())
                     }
-                    .frame(minHeight: 62)
-                    .contentShape(Rectangle())
+                    .buttonStyle(RowButtonStyle())
                 }
-                .buttonStyle(RowButtonStyle())
+                Text(store.doneNote).font(.b(13)).foregroundStyle(Theme.muted).padding(.horizontal, 4)
             }
-            Text("ย้อนหลัง 6 ชม.").font(.b(13)).foregroundStyle(Theme.muted).padding(.horizontal, 4)
         }
+        .frame(maxWidth: .infinity)
+        .task(id: store.doneKey) { await store.loadDone() }
     }
+}
+
+/// เวลาที่ออเดอร์ปิด: วันนี้ = "11:52" · ข้ามคืน = "22 ธ.ค. 22:10"
+func closedTime(_ o: ShopOrder) -> String {
+    let at = o.updatedAt ?? o.createdAt
+    return BKK.isToday(at) ? BKK.time(at) : BKK.dayTime(at)
 }
 
 /// ต่อเน็ตไม่ได้ (แบบแคบของ OfflineBanner)

@@ -5,6 +5,8 @@ import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { StarPicker, Stars } from "@/components/Stars.tsx";
+import { ReviewTagPicker, ReviewTags } from "@/components/ReviewTags.tsx";
+import type { ReviewTag } from "@shared/review-tags.ts";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { locale, t } from "@/lib/i18n.ts";
@@ -17,6 +19,7 @@ type Written = {
   order_id: string;
   rating: number;
   body: string | null;
+  tags?: ReviewTag[];
   reply: string | null;
   replied_at: number | null;
   created_at: number;
@@ -211,6 +214,11 @@ export default function AccountReviewsPage() {
                         </button>
                       )}
                     </div>
+                    {!!r.tags?.length && (
+                      <div className="ac3-rv-body">
+                        <ReviewTags tags={r.tags} />
+                      </div>
+                    )}
                     {r.body ? <div className="ac3-rv-body">{r.body}</div> : <div className="ac3-rv-end" />}
                     {r.reply && (
                       <div className="ac3-rv-reply">
@@ -247,6 +255,7 @@ export default function AccountReviewsPage() {
           shopName={sheet.review.shop_name}
           items={sheet.review.items}
           rating={sheet.review.rating}
+          tags={sheet.review.tags}
           body={sheet.review.body ?? ""}
           editUntil={sheet.review.created_at + EDIT_DAYS * 86400}
           onClose={() => setSheet(null)}
@@ -283,6 +292,7 @@ function WriteSheet({
   shopName,
   items,
   rating: initialRating,
+  tags: initialTags = [],
   body: initialBody,
   editUntil,
   onClose,
@@ -293,6 +303,7 @@ function WriteSheet({
   shopName: string;
   items: string | null;
   rating: number;
+  tags?: ReviewTag[];
   body: string;
   /** มี = แก้รีวิวเดิม (PATCH) · ไม่มี = รีวิวใหม่ (POST) */
   editUntil?: number;
@@ -302,6 +313,7 @@ function WriteSheet({
 }) {
   const editing = editUntil != null;
   const [rating, setRating] = useState(initialRating);
+  const [tags, setTags] = useState(initialTags);
   const [body, setBody] = useState(initialBody);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -313,7 +325,7 @@ function WriteSheet({
     setBusy(true);
     setError(null);
     try {
-      await api(`/orders/${orderId}/review`, { method: editing ? "PATCH" : "POST", json: { rating, body: body.trim() } });
+      await api(`/orders/${orderId}/review`, { method: editing ? "PATCH" : "POST", json: { rating, body: body.trim(), tags } });
       onDone();
     } catch (err: any) {
       setError(err.message);
@@ -334,6 +346,7 @@ function WriteSheet({
           </span>
         </div>
         <StarPicker value={rating} onChange={setRating} />
+        <ReviewTagPicker value={tags} onChange={setTags} />
         <label className="field">
           <span>{t("เล่าให้ร้านฟังสั้น ๆ (ไม่บังคับ)")}</span>
           <textarea className="input" rows={3} maxLength={300} value={body} autoFocus onChange={(e) => setBody(e.target.value)} />

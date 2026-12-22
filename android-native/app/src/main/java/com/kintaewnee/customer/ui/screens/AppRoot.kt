@@ -153,7 +153,7 @@ fun AppRoot(activity: MainActivity) {
         while (true) {
             if (me?.user == null) { chatUnread = 0; chatSeenAt = null; break }
             runCatching { Api.get<ChatUnreadResponse>("/chats/unread") }.getOrNull()?.let {
-                chatUnread = it.chats
+                chatUnread = it.chats + minOf(it.team, 1)
                 val at = it.latest?.at ?: 0L
                 val seen = chatSeenAt
                 if (seen != null && at > seen) Sounds.play(Sounds.Name.Chat)
@@ -212,6 +212,7 @@ private fun NavGraphBuilder.pages() {
         if (LocalScreen.current.wide && !LocalInPane.current) WideOrderPage(id) else Readable { OrderScreen(id) }
     }
     composable("chat/{id}", listOf(navArgument("id") { type = NavType.StringType })) { Readable(820.dp) { ChatScreen(it.arguments?.getString("id").orEmpty()) } }
+    composable("team?about={about}", listOf(navArgument("about") { type = NavType.StringType; nullable = true; defaultValue = null })) { Readable(820.dp) { TeamChatScreen(it.arguments?.getString("about")) } }
     composable("receipt/{id}", listOf(navArgument("id") { type = NavType.StringType })) { Readable(640.dp) { ReceiptScreen(it.arguments?.getString("id").orEmpty()) } }
     composable(Routes.NOTIFICATIONS) { Readable { NotificationsScreen() } }
     composable(Routes.LOGIN) { Readable(640.dp) { LoginScreen() } }

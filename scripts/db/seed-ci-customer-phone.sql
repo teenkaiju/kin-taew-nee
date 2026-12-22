@@ -23,6 +23,8 @@ INSERT INTO order_messages (id, order_id, sender, body, created_at, kind, meta) 
 INSERT INTO notifications (id, user_id, kind, title, body, url, created_at) VALUES
  ('ci-pn1', 'ci-c2', 'order_ready', 'อาหารพร้อมแล้ว', '#A111 มารับได้เลย รหัส 4821', '/o/ci-p2', unixepoch() - 100),
  ('ci-pn2', 'ci-c2', 'chat', 'ก๋วยเตี๋ยวเรือลุงชัย ส่งข้อความ', 'ได้เลย อีกแป๊บเสร็จ', '/o/ci-p2', unixepoch() - 700),
+ ('ci-pn4', 'ci-c2', 'slip_passed', 'สลิปผ่านแล้ว 105฿', 'ก๋วยเตี๋ยวเรือลุงชัย · #A111 รอร้านกดรับออเดอร์', '/o/ci-p2', unixepoch() - 900),
+ ('ci-pn5', 'ci-c2', 'refund_sent', 'ร้านโอนคืนแล้ว 45฿', 'ข้าวมันไก่ป้าแดง · #A106 เช็กบัญชีแล้วกดยืนยัน', '/o/ci-p3', unixepoch() - 90000),
  ('ci-pn3', 'ci-c2', 'review_ask', 'มื้อเมื่อวานเป็นไงบ้าง', 'ให้คะแนนก๋วยเตี๋ยวเรือลุงชัยได้เลย', '/o/ci-p3', unixepoch() - 100000);
 UPDATE platform_settings SET value = '1' WHERE key = 'invite_enabled';
 UPDATE platform_settings SET value = '2000' WHERE key IN ('invite_friend_amount', 'invite_reward_amount');

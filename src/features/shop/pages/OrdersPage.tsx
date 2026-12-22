@@ -45,6 +45,8 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
   const seen = useRef<Set<string> | null>(null);
   const unreadSeen = useRef<number | null>(null);
   const reminded = useRef(new Map<string, number>());
+  // ออเดอร์ที่ปิดแล้วทั้งวัน (GET /shop/orders/done) · null = ยังไม่ได้โหลด ใช้ 6 ชม. ล่าสุดจากหน้าออเดอร์ไปก่อน
+  const [doneToday, setDoneToday] = useState<ShopOrder[] | null>(null);
   // อนิเมชันบอร์ด: ออเดอร์ใหม่ไฮไลต์ส้ม · การ์ดที่ย้ายคอลัมน์เลื่อนเข้าพร้อมไฮไลต์ · การ์ดที่กดแล้วเลื่อนออก
   const lastStatus = useRef<Map<string, string> | null>(null);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
@@ -152,7 +154,22 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
   ];
   const newAll = all.filter((o) => o.status === "slip_review");
   const cookAll = all.filter((o) => o.status === "preparing");
-  const done = all.filter((o) => ["completed", "rejected"].includes(o.status)).sort((a, b) => b.updated_at - a.updated_at);
+  const recentDone = all.filter((o) => ["completed", "rejected"].includes(o.status));
+  // โหลดทั้งวันเฉพาะตอนเห็นรายการนี้ และโหลดใหม่เมื่อมีออเดอร์ปิดเพิ่ม (ไม่ดึงซ้ำทุก 5 วินาที)
+  const showsDone = !narrow || tab === "done";
+  const newestDone = recentDone.reduce((m, o) => Math.max(m, o.updated_at), 0);
+  const day = Math.floor((nowS + 7 * 3600) / 86400); // ข้ามเที่ยงคืนไทย = เริ่มวันใหม่
+  useEffect(() => {
+    if (!showsDone || role === "help") return;
+    let live = true;
+    api<{ orders: ShopOrder[] }>("/shop/orders/done")
+      .then((r) => live && setDoneToday(r.orders))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [showsDone, newestDone, day, role]);
+  const done = [...new Map([...(doneToday ?? []), ...recentDone].map((o) => [o.id, o])).values()].sort((a, b) => b.updated_at - a.updated_at);
   const walkinWaiting = walkins.filter((w) => w.status === "waiting").length;
   const waiting = newAll.length + cookAll.length + walkinWaiting;
   // รอนานสุด: นับทั้งออเดอร์ที่รอตรวจสลิปและที่กำลังทำ (สลิปค้าง = ลูกค้ารออยู่เหมือนกัน)
@@ -198,7 +215,7 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
   const doneList = (
     <div className="sv2-done">
       {done.length === 0 ? (
-        <div className="sv2-empty">{t("ยังไม่มีออเดอร์ที่ปิดใน 6 ชม. ล่าสุด")}</div>
+        <div className="sv2-empty">{t("วันนี้ยังไม่มีออเดอร์ที่ปิด")}</div>
       ) : (
         <table className="sv2-tbl">
           <thead>
@@ -443,7 +460,7 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
         <section className="sv2-card" aria-labelledby="h-closed">
           <div className="sv2-card-head">
             <div>
-              <h2 id="h-closed">{t("ปิดแล้ว (6 ชม. ล่าสุด)")}</h2>
+              <h2 id="h-closed">{t("ปิดแล้ววันนี้")}</h2>
               {isOwner && <span className="sub">{t("ดูย้อนหลังทั้งหมดได้ที่รายงานยอดขาย")}</span>}
             </div>
             {isOwner && (

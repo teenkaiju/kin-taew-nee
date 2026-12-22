@@ -4,7 +4,7 @@ import subprocess
 import sys
 import time
 
-from ci_ui import adb, nodes, open_page, tap
+from ci_ui import adb, nodes, open_page, screen, tap
 
 ok = True
 
@@ -25,6 +25,17 @@ def see(part, there=True, why=""):
 def press(part, **kw):
     global ok
     ok &= tap(part, scroll=kw.pop("scroll", False), **kw)
+
+
+def down(part):
+    """เลื่อนลงหาจนเห็น"""
+    for _ in range(6):
+        if any(part in n[0] for n in nodes()):
+            break
+        W, H = screen()
+        adb("shell", "input", "swipe", str(W // 2), str(int(H * 0.7)), str(W // 2), str(int(H * 0.3)), "400")
+        time.sleep(1)
+    see(part)
 
 
 def shot(name):
@@ -51,10 +62,15 @@ def orders():
     see("รหัสรับอาหาร")
     shot("05-ready")
     press("เสร็จ", exact=True)
-    see("ย้อนหลัง 6 ชม.")
+    see("#A085")
     shot("06-done")
+    # ออเดอร์แรกของวันยังอยู่ (หน้านี้เคยย้อนหลังแค่ 6 ชม.)
+    down("#A099")
+    see("ตั้งแต่")
+    shot("06-done-end")
     open_page("slip=ci-t3")
     see("ขอให้โอนเพิ่ม")
+    see("80฿")
     shot("07-slip")
     open_page("orders")
     press("ขายหน้าร้าน")
@@ -65,7 +81,7 @@ def orders():
 def owner():
     for name, page, text in [
         ("10-chats", "chat", "ตั้งค่าข้อความด่วน"), ("11-room", "?chat=ci-o2", "#A102"), ("12-menu", "menu", "เพิ่มเมนู"), ("13-more", "more", "รายงานยอดขาย"),
-        ("14-report", "report", "ขายดีเดือนนี้"), ("15-reviews", "reviews", "รอร้านตอบ"), ("16-staff", "staff", "เชิญคนใหม่"), ("17-setup", "settings", "วิธีรับ"),
+        ("14-report", "report", "ขายดีวันนี้"), ("15-reviews", "reviews", "รอร้านตอบ"), ("16-staff", "staff", "เชิญคนใหม่"), ("17-setup", "settings", "วิธีรับ"),
     ]:
         open_page(page)
         see(text)

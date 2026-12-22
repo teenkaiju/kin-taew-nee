@@ -62,6 +62,10 @@ part1() {
   tab 2; sees "พร้อมรับ" "รายการออเดอร์"; shot 13-orders; tap "ที่ผ่านมา"; sees "ให้คะแนน" "ที่ผ่านมา"; shot 14-past
   tap "ให้คะแนน"; tap "5 ดาว"; tap "อร่อย" last; shot 15-review; tap "ส่งรีวิว"; sleep 1
   tab 3; sees "ก๋วยเตี๋ยวเรือลุงชัย" "รายการแชท"; shot 16-chats; tap "ข้าวมันไก่ป้าแดง"; sees "ออเดอร์ #" "ห้องแชท"; shot 17-room; back
+  tap "ทีมงานกินแถวนี้"; sees "เปลี่ยนเบอร์โทร" "ห้องทีมงาน"; shot 17b-team; tap "พิมพ์ข้อความถึงทีมงาน"; adb shell input text ok; sleep 1; tap "ส่งข้อความ" first 4; sees 'text="ok"' "ข้อความที่เพิ่งส่งถึงทีมงาน"; shot 17c-team-sent
+  # แป้นพิมพ์เปิดอยู่ = กดกลับครั้งแรกแค่ปิดแป้น
+  back; dump; [ -n "$(at "พิมพ์ข้อความถึงทีมงาน" first)" ] && back
+  sees "คุณ: ok" "แถวทีมงานในรายการแชท"
   tab 4; sees "จ่ายไป" "บัญชี"; shot 18-account; tap "ตั้งค่า"; sees "เสียงในแอป" "ตั้งค่า"; shot 19-settings; up 400; shot 20-settings-end
 }
 part2() {
@@ -70,7 +74,7 @@ part2() {
   tap "ไว้ทีหลัง"; shot 33-completed; back
   tap "ข้าวมันไก่ป้าแดง"; shot 34-track; up; shot 35-track-end
   login --es url /orders/ci-p4; shot 36-refund
-  login --es url /notifications; sees "อาหารพร้อมแล้ว" "แจ้งเตือน"; shot 37-notifications
+  login --es url /notifications; sees "อาหารพร้อมแล้ว" "แจ้งเตือน"; sees "สลิปผ่านแล้ว" "แจ้งเตือน"; sees "ร้านโอนคืนแล้ว" "แจ้งเตือน"; shot 37-notifications
   login --ei ktn.tab 4; tap "ตั้งค่า"; up; up; tap "ออกจากระบบ" last; shot 38-logout
 }
 part3() {

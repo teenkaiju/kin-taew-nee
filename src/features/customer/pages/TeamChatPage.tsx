@@ -1,0 +1,148 @@
+/** ห้องแชทกับทีมงานกินแถวนี้ (/chat/team) · ข้อความล้วน เก็บ 90 วัน · เปิดหน้าอยู่ดึงซ้ำทุก 8 วินาที (ไม่ใช่สายเรียลไทม์) */
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { api, timeTH } from "@/lib/api.ts";
+import { navigate } from "@/app/router.tsx";
+import { useSession } from "@/app/session.tsx";
+import { dayLabel, kcIcon } from "@/components/ChatPanel.tsx";
+import type { SupportMsg } from "@/components/SupportThread.tsx";
+import { Pinto } from "@/features/customer/phone/kit.tsx";
+import { usePolling } from "@/lib/polling.ts";
+import { customerSound } from "@/lib/sound.ts";
+import { haptic } from "@/lib/haptics.ts";
+import { useWide } from "@/lib/use-wide.ts";
+import { t } from "@/lib/i18n.ts";
+
+const MAX = 1000;
+/** มาจากห้องแชทของออเดอร์ (?about=A101): ใส่รหัสไว้ให้ ทีมงานหาเจอเลย */
+function firstText() {
+  const code = new URLSearchParams(location.search).get("about") ?? "";
+  return /^[A-Z0-9-]{2,12}$/i.test(code) ? `${t("เรื่องออเดอร์ #{code}", { code })} ` : "";
+}
+
+export default function TeamChatPage() {
+  const { me } = useSession();
+  const wide = useWide();
+  const [msgs, setMsgs] = useState<SupportMsg[] | null>(null);
+  const [text, setText] = useState(firstText);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const heard = useRef<string | null>(null);
+  const signedIn = !!me?.user;
+
+  const load = useCallback(
+    () =>
+      api<{ messages: SupportMsg[] }>("/team-chat").then(
+        (r) => {
+          const newest = r.messages.filter((m) => !m.mine).at(-1)?.id ?? "";
+          if (heard.current !== null && newest && newest !== heard.current) customerSound("chat");
+          heard.current = newest;
+          setMsgs(r.messages);
+          setError(null);
+        },
+        (e) => setError(t(e.message))
+      ),
+    []
+  );
+  useEffect(() => {
+    if (me && !me.user) navigate(`/login?next=${encodeURIComponent("/chat/team")}`, true);
+    if (me?.user) load();
+  }, [me?.user?.id, load]);
+  usePolling(load, 8_000, signedIn);
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
+  }, [msgs?.length]);
+
+  async function send() {
+    const body = text.trim();
+    if (!body || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/team-chat/messages", { method: "POST", json: { body } });
+      setText("");
+      await load();
+    } catch (e: any) {
+      haptic("warning");
+      setError(t(e.message));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const rows: ReactNode[] = [];
+  let lastDay = "";
+  for (const m of msgs ?? []) {
+    const day = new Date(m.created_at * 1000).toDateString();
+    if (day !== lastDay) {
+      lastDay = day;
+      rows.push(
+        <div key={`d-${day}`} className="kc-day">
+          {dayLabel(m.created_at)}
+        </div>
+      );
+    }
+    rows.push(
+      <div key={m.id} className={`kc-msg${m.mine ? " mine" : ""}`}>
+        <span className="kc-bub">{m.body}</span>
+        <span className="kc-meta">{m.mine || !m.author_name ? timeTH(m.created_at) : `${m.author_name} · ${timeTH(m.created_at)}`}</span>
+      </div>
+    );
+  }
+
+  if (!signedIn) return <div className="kc-page" />;
+  return (
+    <div className={`kc-page${wide ? "" : " ph-room"}`}>
+      <header className="kc-head">
+        <button type="button" className="kc-icon-btn" onClick={() => (history.length > 1 ? history.back() : navigate("/chats"))} aria-label={t("ย้อนกลับ")}>
+          {kcIcon("back", 24)}
+        </button>
+        <span className="kc-av team" aria-hidden="true">
+          <Pinto height={22} />
+        </span>
+        <div className="kc-head-txt" style={wide ? undefined : { paddingRight: 48 }}>
+          <h1>{t("ทีมงานกินแถวนี้")}</h1>
+          <span>{t("ช่วยเรื่องแอป การจ่ายเงิน และบัญชี")}</span>
+        </div>
+      </header>
+      <section className="kc fill" aria-label={t("แชทกับ {name}", { name: t("ทีมงานกินแถวนี้") })}>
+        <div className="kc-list" ref={listRef} role="log" aria-live="polite">
+          {msgs === null && !error && <span className="sr-only">{t("กำลังโหลดแชท")}</span>}
+          {msgs?.length === 0 && (
+            <div className="kc-empty">
+              {t("มีปัญหาหรือสงสัยอะไร พิมพ์บอกได้เลย")}
+              <br />
+              {t("ทีมงานตอบแล้วจะมีแจ้งเตือน · เก็บข้อความไว้ 90 วัน")}
+            </div>
+          )}
+          {rows}
+        </div>
+        {error && (
+          <p className="kc-err" role="alert">
+            {error}
+          </p>
+        )}
+        <form
+          className="kc-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <input
+            className="kc-input"
+            value={text}
+            maxLength={MAX}
+            enterKeyHint="send"
+            onChange={(e) => setText(e.target.value)}
+            placeholder={t("พิมพ์ข้อความถึงทีมงาน")}
+            aria-label={t("ข้อความ")}
+          />
+          <button className="kc-round kc-send" disabled={busy || !text.trim()} aria-label={t("ส่งข้อความ")}>
+            {kcIcon("send", 20)}
+          </button>
+        </form>
+      </section>
+    </div>
+  );
+}

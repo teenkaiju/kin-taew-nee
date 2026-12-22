@@ -499,8 +499,7 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (o.status == "completed") PrimaryButton("รีวิวร้าน", { nav.navigate(Routes.order(id)) }, Modifier.weight(1f), orange = true)
                     com.kintaewnee.customer.ui.components.SecondaryButton("มีปัญหา? ติดต่อทีมงาน", {
-                        val subject = Uri.encode("ปัญหาออเดอร์ #${o.code}")
-                        runCatching { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Safety.CONTACT_EMAIL}?subject=$subject"))) }
+                        nav.navigate(Routes.team(o.code))
                     }, Modifier.weight(1f))
                 }
             }
@@ -1021,14 +1020,14 @@ private fun PhotoViewer(url: String, loader: ImageLoader, onClose: () -> Unit) {
     }
 }
 
-private fun sameDay(a: Long, b: Long): Boolean {
+internal fun sameDay(a: Long, b: Long): Boolean {
     val f = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
     return f.format(java.util.Date(a * 1000)) == f.format(java.util.Date(b * 1000))
 }
 
 /** ป้ายวันคั่นข้อความ: วันนี้ · เมื่อวาน · วันที่ */
 @Composable
-private fun DayDivider(sec: Long) {
+internal fun DayDivider(sec: Long) {
     val c = K.colors
     val now = System.currentTimeMillis() / 1000
     val label = when {

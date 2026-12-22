@@ -41,8 +41,6 @@ export type ChatResp = {
 };
 /** ข้อความที่ยังส่งไม่ถึงเซิร์ฟเวอร์: กำลังส่ง · รอเน็ต · ส่งไม่สำเร็จ (แตะส่งใหม่) */
 type Pending = { key: string; body: string; at: number; state: "sending" | "queued" | "failed"; file?: File; preview?: string };
-/** อีเมลทีมงาน (เหมือนหน้าเข้าสู่ระบบ) */
-const TEAM_CONTACT = "teenkaiju21@gmail.com";
 type Shareable = { id: string; code: string; status: string; total: number; item_summary: string | null };
 type MenuItem = { id: string; name: string; price: number; available: boolean };
 type Sheet = "order" | "extra" | "pickup" | null;
@@ -109,7 +107,7 @@ export const KC_ICON = {
 export const kcIcon = (name: keyof typeof KC_ICON, size = 22) => svg(KC_ICON[name], size);
 
 /** ป้ายวันคั่นข้อความ: วันนี้ · เมื่อวาน · วันที่ */
-function dayLabel(sec: number) {
+export function dayLabel(sec: number) {
   const d = new Date(sec * 1000);
   const today = new Date();
   const y = new Date();
@@ -734,9 +732,9 @@ export function ChatPanel({
                   {t("รีวิวร้าน")}
                 </Link>
               )}
-              <a className="kc-btn" href={`mailto:${TEAM_CONTACT}?subject=${encodeURIComponent(t("ปัญหาออเดอร์ #{code}", { code: order.code }))}`}>
+              <Link href={`/chat/team?about=${encodeURIComponent(order.code)}`} className="kc-btn">
                 {t("มีปัญหา? ติดต่อทีมงาน")}
-              </a>
+              </Link>
             </div>
           )}
         </div>
