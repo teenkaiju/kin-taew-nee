@@ -21,10 +21,8 @@ struct PhoneTabBar: View {
                 }
             }
             .frame(height: Self.height)
-            .background(alignment: .top) {
-                Theme.surface.ignoresSafeArea(edges: .bottom)
-                RowLine()
-            }
+            .overlay(alignment: .top) { RowLine() }
+            .background { Theme.surface.ignoresSafeArea(edges: .bottom) }
             .offset(y: hidden && !still ? Self.height + 60 : 0)
             .opacity(hidden && still ? 0 : 1)
             .animation(Motion.slide, value: hidden)

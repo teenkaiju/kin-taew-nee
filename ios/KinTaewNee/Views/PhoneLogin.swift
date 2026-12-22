@@ -46,9 +46,10 @@ extension LoginView {
                     req.requestedScopes = [.fullName, .email]
                     req.nonce = AppleNonce.sha256(appleNonce)
                 } onCompletion: { handleApple($0) }
-                    .signInWithAppleButtonStyle(scheme == .dark ? .black : .whiteOutline)
+                    .signInWithAppleButtonStyle(scheme == .dark ? .black : .white)
                     .frame(height: 54)
                     .clipShape(Capsule())
+                    .overlay { Capsule().strokeBorder(Theme.line).allowsHitTesting(false) }
                     .disabled(session.busy)
             }
             if session.config?.app?.email == true {

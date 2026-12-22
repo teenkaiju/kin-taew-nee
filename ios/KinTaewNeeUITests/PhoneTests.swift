@@ -14,7 +14,8 @@ final class PhoneTests: XCTestCase {
 
     private func launch(login: Bool = true, welcome: Bool = false, _ extra: [String] = []) {
         app.terminate()
-        app.launchArguments = ["-ktn.origin", "http://localhost:8787", "-ktn.welcome", welcome ? "NO" : "YES"] + (login ? ["-ktn.demoEmail", "1234", "-ktn.demoPassword", "1234"] : []) + extra
+        // ค่าที่ส่งตอนเปิดทับค่าที่แอปบันทึกเอง: หน้าต้อนรับต้องไม่ส่ง ไม่งั้นกดปิดแล้วไม่หาย
+        app.launchArguments = ["-ktn.origin", "http://localhost:8787"] + (welcome ? [] : ["-ktn.welcome", "YES"]) + (login ? ["-ktn.demoEmail", "1234", "-ktn.demoPassword", "1234"] : []) + extra
         app.launch()
     }
 
@@ -35,11 +36,21 @@ final class PhoneTests: XCTestCase {
     }
 
     private func sees(_ part: String, _ where_: String) {
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch.waitForExistence(timeout: 15), "ไม่เห็น \"\(part)\" ที่\(where_)")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch.waitForExistence(timeout: 40), "ไม่เห็น \"\(part)\" ที่\(where_)")
+    }
+
+    /// เครื่องของ GitHub ช้า: หาซ้ำจนเจอหรือครบเวลา
+    private func wait(_ seconds: TimeInterval = 20, _ find: () -> XCUIElement?) -> XCUIElement? {
+        let end = Date().addingTimeInterval(seconds)
+        repeat {
+            if let e = find() { return e }
+            sleep(1)
+        } while Date() < end
+        return nil
     }
 
     private func tap(_ part: String, _ note: String = "") {
-        var e = any(part)
+        var e = wait(8) { any(part) }
         for _ in 0 ..< 4 where e == nil { app.swipeUp(velocity: 600); e = any(part) }
         guard let e else { return XCTFail("ไม่เจอ \(part) \(note)") }
         e.tap()
@@ -47,7 +58,7 @@ final class PhoneTests: XCTestCase {
     }
 
     private func button(_ start: String) {
-        let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).allElementsBoundByIndex.last { $0.isHittable }
+        let b = wait { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).allElementsBoundByIndex.last { $0.isHittable } }
         guard let b else { return XCTFail("ไม่เจอปุ่ม \(start)") }
         b.tap()
         sleep(2)
@@ -60,7 +71,7 @@ final class PhoneTests: XCTestCase {
 
     /// แท็บของแถบล่างที่วาดเอง
     private func tab(_ title: String) {
-        let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).allElementsBoundByIndex.last { $0.isHittable && $0.frame.minY > app.frame.height - 120 }
+        let b = wait { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).allElementsBoundByIndex.last { $0.isHittable && $0.frame.minY > app.frame.height - 120 } }
         guard let b else { return XCTFail("ไม่เจอแท็บ \(title)") }
         b.tap()
         sleep(3)
