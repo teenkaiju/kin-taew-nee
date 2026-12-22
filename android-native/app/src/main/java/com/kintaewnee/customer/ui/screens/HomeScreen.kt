@@ -13,6 +13,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.AnimatedVisibility
 import com.kintaewnee.customer.ui.components.slide
 import com.kintaewnee.customer.ui.components.pressable
+import com.kintaewnee.customer.ui.components.Pinto
 import com.kintaewnee.customer.ui.components.PintoPull
 import com.kintaewnee.customer.ui.LocalTab
 import com.kintaewnee.customer.ui.components.HeartIcon
@@ -628,16 +629,16 @@ private fun PopularCard(shop: ShopSummary, onClick: () -> Unit) {
     }
 }
 
-/** ทางเข้าสุ่มกิน (การ์ดคว่ำ 3 ใบ) */
+/** ทางเข้าจับฉลาก (เขย่าปิ่นโต ได้ร้านเดียว) เหมือน iOS */
 @Composable
 private fun SpinEntry(modifier: Modifier, onClick: () -> Unit) {
     val c = K.colors
     com.kintaewnee.customer.ui.components.Card(modifier.clickable(onClick = onClick)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            MiniCards()
+            Pinto(56.dp)
             Column(Modifier.weight(1f)) {
-                Text("คิดไม่ออก? เขย่าสุ่มเลย", style = KType.headline, color = c.ink)
-                Text("การ์ดคว่ำ 3 ใบ เขย่าเครื่องหรือแตะเพื่อเปิด", style = KType.footnote, color = c.muted)
+                Text("คิดไม่ออก? เขย่าปิ่นโตเลย", style = KType.headline, color = c.ink)
+                Text("เขย่าเครื่องหรือแตะปิ่นโต ได้ร้านเดียวไปเลย", style = KType.footnote, color = c.muted)
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = c.muted)
         }
@@ -653,23 +654,9 @@ private fun SpinTall(modifier: Modifier, onClick: () -> Unit) {
             .clip(RoundedCornerShape(22.dp)).background(c.surface).clickable(onClick = onClick).padding(14.dp),
         Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
-        MiniCards()
-        Text("คิดไม่ออก? เขย่าสุ่มเลย", style = KType.headline, color = c.ink, textAlign = TextAlign.Center)
-        Text("เขย่าเครื่องหรือแตะเพื่อเปิด", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center)
-    }
-}
-
-@Composable
-private fun MiniCards() {
-    val c = K.colors
-    Box(Modifier.size(56.dp, 52.dp), contentAlignment = Alignment.Center) {
-        for (i in 0..2) {
-            Box(
-                Modifier.offset(x = ((i - 1) * 8).dp).rotate((i - 1) * 14f).size(26.dp, 36.dp)
-                    .clip(RoundedCornerShape(6.dp)).background(c.brand.copy(alpha = 0.45f + i * 0.275f)),
-            )
-        }
-        Text("?", style = KType.caption.semibold(), color = Color.White, modifier = Modifier.offset(x = 8.dp))
+        Pinto(80.dp)
+        Text("คิดไม่ออก? เขย่าปิ่นโตเลย", style = KType.headline, color = c.ink, textAlign = TextAlign.Center)
+        Text("ได้ร้านเดียวไปเลย", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center)
     }
 }
 

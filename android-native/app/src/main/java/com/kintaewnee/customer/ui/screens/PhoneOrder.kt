@@ -150,7 +150,7 @@ fun PhoneOrder(d: OrderDetail?, id: String, now: Long, error: String?, reload: s
         val chat: @Composable RowScope.() -> Unit = {
             if (!d.isTerminal) {
                 val n = d.chatUnread ?: 0
-                IconRound(Icons.AutoMirrored.Outlined.Chat, if (n > 0) "แชทกับร้าน มีข้อความใหม่ $n" else "แชทกับร้าน", { nav.navigate(Routes.chat(id)) }, bg = Color.Transparent, badge = n > 0)
+                IconRound(Icons.AutoMirrored.Outlined.Chat, if (n > 0) "แชทกับร้าน มีข้อความใหม่ $n" else "แชทกับร้าน", { nav.navigate(Routes.chat(id)) }, badge = n > 0)
             }
         }
         when {

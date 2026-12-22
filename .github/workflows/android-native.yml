@@ -7,6 +7,7 @@ on:
     paths:
       - "android-native/**"
       - "scripts/db/seed-ci-customer.sql"
+      - "scripts/db/seed-ci-phone.sql"
       - ".github/workflows/android-native.yml"
   push:
     branches: [main, "android-**"]
@@ -82,4 +83,51 @@ jobs:
         if: always()
         with:
           name: android-screenshots
+          path: shots/
+
+  # เปิดทุกหน้าของจอมือถือทีละหน้า กดปุ่มจริง และดูว่าแอปไม่ปิดตัวเอง
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1", "2", "3"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: kin-taew-nee-native-debug-apk
+          path: android-native/app/build/outputs/apk/debug
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Start local backend with sample data
+        run: |
+          npm ci > npm.log 2>&1 || { tail -30 npm.log; exit 1; }
+          scripts/ci-shop-backend.sh
+          for f in customer phone; do
+            npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file "scripts/db/seed-ci-$f.sql" > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
+          done
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Open every phone page in the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          PART: ${{ matrix.part }}
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash android-native/ci-phone.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-phone-${{ matrix.part }}
           path: shots/
