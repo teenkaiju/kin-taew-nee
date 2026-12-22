@@ -552,6 +552,18 @@
   align-items: center;
   justify-content: center;
 }
+/* ห้องทีมงาน: ปิ่นโตแทนรูปร้าน (phone.css ใส่สีให้เฉพาะจอแคบ) */
+.kc-av.team {
+  background: var(--brand-tint);
+}
+.kc-av.team .p-line {
+  fill: none;
+  stroke: var(--brand);
+  stroke-width: 22;
+}
+.kc-av.team .p-fill {
+  fill: var(--brand);
+}
 .kc-head-txt {
   flex: 1;
   min-width: 0;
