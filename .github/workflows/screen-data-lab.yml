@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [shop]
+        app: [phone]
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ matrix.app == 'shop' && 'screen-data-shop-apps' || 'screen-data-ios' }}" }
