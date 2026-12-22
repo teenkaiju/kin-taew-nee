@@ -34,6 +34,7 @@ jobs:
         run: |
           ./gradlew --no-daemon assembleDebug lintDebug > ../build.log 2>&1 || { grep -E "^e: |error:|FAILURE|What went wrong" -A 2 ../build.log | head -200; tail -30 ../build.log; exit 1; }
           grep -E "^w: " ../build.log | head -40 || true
+          grep -E "(Warning|Error): " app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt | sed 's#.*/android-shop-native/##' | cut -c1-220 | head -60 || true
           tail -3 ../build.log
       - uses: actions/upload-artifact@v4
         with:

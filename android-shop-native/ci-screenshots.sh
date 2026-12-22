@@ -14,6 +14,8 @@ open_page() { # ชื่อไฟล์ หน้า วินาทีที�
   adb shell "am start -W -n $PKG/.MainActivity --es ktn.api_base http://10.0.2.2:8787/api --es ktn.open '$page' $*" > /dev/null || FAIL=1
   sleep "$wait"
   adb exec-out screencap -p > "shots/$name.png"
+  # พิมพ์ข้อความบนจอลง log ไว้ตรวจว่าแต่ละหน้าขึ้นครบโดยไม่ต้องโหลดภาพ
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb pull /sdcard/ui.xml "shots/$name.xml" > /dev/null 2>&1 && python3 android-shop-native/ci-texts.py "$name" "shots/$name.xml"
   adb shell pidof $PKG > /dev/null || { echo "::error::แอปปิดเองที่หน้า $page"; FAIL=1; }
 }
 open_page 00-login orders 12
@@ -32,5 +34,5 @@ open_page 40-orders-dark orders 8 "$LOGIN"
 open_page 41-more-dark more 6 "$LOGIN"
 adb logcat -d | grep -E "KTN-" | sed 's/^.*KTN-/KTN-/' | sort -u | head -40 > shots/errors.txt
 if [ -s shots/errors.txt ]; then cat shots/errors.txt; echo "::error::แอปอ่านข้อมูลบางหน้าไม่ได้"; FAIL=1; fi
-if adb logcat -d | grep -q "FATAL EXCEPTION"; then adb logcat -d | grep -E "FATAL EXCEPTION" -A 25 | head -150; FAIL=1; fi
+if [ "$(adb logcat -d | grep -c "FATAL EXCEPTION")" -gt 0 ]; then adb logcat -d | grep -E "FATAL EXCEPTION" -A 25 | head -150; FAIL=1; fi
 exit $FAIL

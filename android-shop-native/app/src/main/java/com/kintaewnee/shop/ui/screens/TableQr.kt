@@ -28,9 +28,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -125,7 +125,8 @@ fun TableQrPage() {
 @Composable
 private fun TableCard(shop: MyShop, table: String, modifier: Modifier) {
     val shape = RoundedCornerShape(14.dp)
-    val qr by produceState<ImageBitmap?>(null, shop.id, table) { value = withContext(Dispatchers.Default) { QrImage.bitmap(TableQr.url(shop.id, table), 360).asImageBitmap() } }
+    var qr by remember(shop.id, table) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(shop.id, table) { qr = withContext(Dispatchers.Default) { QrImage.bitmap(TableQr.url(shop.id, table), 360).asImageBitmap() } }
     Column(
         modifier.clearAndSetSemantics { contentDescription = "QR ${TableQr.title(table)}" }.clip(shape).background(Color.White).border(1.dp, K.colors.line, shape).padding(12.dp),
         Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,

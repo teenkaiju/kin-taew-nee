@@ -15,7 +15,8 @@ open_page() { # ชื่อไฟล์ หน้า วินาทีที�
   xcrun simctl launch "$DEVICE" $ID -ktn.apiBase http://localhost:8787/api -ktn.open "$page" "$@" > /dev/null || FAIL=1
   sleep "$wait"
   xcrun simctl io "$DEVICE" screenshot "shots/$name.png" 2> /dev/null
-  xcrun simctl spawn "$DEVICE" launchctl list | grep -q $ID || { echo "::error::แอปปิดเองที่หน้า $page"; FAIL=1; }
+  # ห้ามใช้ grep -q กับ pipefail (คำสั่งซ้ายโดน SIGPIPE แล้วนับเป็นพลาด)
+  [ "$(xcrun simctl spawn "$DEVICE" launchctl list | grep -c $ID)" -gt 0 ] || { echo "::error::แอปปิดเองที่หน้า $page"; FAIL=1; }
 }
 open_page 00-login orders 12
 LOGIN=(-ktn.demoEmail shop1 -ktn.demoPassword 1234)
@@ -26,6 +27,11 @@ for page in orders chat "?chat=ci-o2" menu more notifications refunds problems r
 done
 xcrun simctl ui "$DEVICE" appearance dark
 open_page 40-orders-dark orders 9 "${LOGIN[@]}"
-xcrun simctl spawn "$DEVICE" log show --last 20m --style compact --predicate 'eventMessage CONTAINS "KTN-"' 2> /dev/null | grep "KTN-" | sort -u | head -40 > shots/errors.txt
+xcrun simctl spawn "$DEVICE" log show --last 20m --style compact --predicate 'eventMessage CONTAINS "KTN-"' 2> /dev/null | grep "KTN-" | grep -v "log run noninteractively" | sort -u | head -40 > shots/errors.txt
 if [ -s shots/errors.txt ]; then cat shots/errors.txt; echo "::error::แอปอ่านข้อมูลบางหน้าไม่ได้"; FAIL=1; fi
+for f in ~/Library/Logs/DiagnosticReports/KinTaewNeeShop*; do
+  [ -f "$f" ] && { echo "::error::มีรายงานแครช $f"; head -c 6000 "$f"; FAIL=1; }
+done
+# พิมพ์ข้อความที่เห็นบนจอทุกหน้าลง log (อ่านด้วย Vision ของ macOS) ไว้ตรวจว่าแต่ละหน้าขึ้นครบโดยไม่ต้องโหลดภาพ
+swift ios-shop/ci-ocr.swift shots/*.png || true
 exit $FAIL
