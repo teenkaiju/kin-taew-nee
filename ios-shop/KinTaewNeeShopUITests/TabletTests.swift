@@ -139,7 +139,8 @@ final class TabletTests: XCTestCase {
         see(button("คืนเงิน #A106"), "คืนเงินที่ต้องทำ")
         see(text("โอนคืนให้"), "ช่องคืนเงิน")
         XCTAssertFalse(button("ส่งให้ลูกค้ายืนยัน").isEnabled, "ยังไม่แนบสลิปแต่กดส่งได้")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "พนักงาน")).firstMatch.tap()
+        // แตะตามตำแหน่งจริง: แถวอยู่ล่างสุดของรายการที่เลื่อนได้
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "พนักงาน")).firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         see(text("สิทธิ์ของแต่ละแบบ"), "ตารางสิทธิ์")
         app.buttons["กลับไปรายการเพิ่มเติม"].tap()
         see(button("รายงานยอดขาย"), "รายการเพิ่มเติม")
