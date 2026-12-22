@@ -27,7 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { only: "", look: "" }
+          - { only: test1SignedOut, look: "" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
