@@ -1,0 +1,45 @@
+name: Screen data lab (temporary)
+on:
+  push:
+    branches: [screen-data-lab]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: screen-data-lab
+  cancel-in-progress: true
+jobs:
+  web:
+    if: contains(github.event.head_commit.message, 'web')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: |
+          npm ci > npm.log 2>&1
+          npx vite build > vite.log 2>&1 || { tail -40 vite.log; exit 1; }
+          scripts/ci-shop-backend.sh
+          for f in seed-ci-tablet seed-ci-phone; do npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/$f.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }; done
+          npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --command "DELETE FROM order_messages WHERE order_id='ci-p1'; DELETE FROM order_items WHERE order_id='ci-p1'; DELETE FROM orders WHERE id='ci-p1'" > /dev/null
+          for f in scripts/db/seed-ci-customer.sql scripts/db/seed-ci-customer-phone.sql lab/admin.sql; do npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file $f > seed.log 2>&1 || { tail -30 seed.log; exit 1; }; done
+          npm i --no-save playwright-core > pw.log 2>&1
+      - run: node lab/shots.mjs
+      - if: ${{ !cancelled() }}
+        run: python3 -m pip install --break-system-packages -q pillow; for d in shots/*/; do python3 lab/montage.py ${d%/}; done
+  show:
+    if: contains(github.event.head_commit.message, 'show')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          python3 -m pip install --break-system-packages -q pillow
+          while read run name want; do
+            [ -z "$run" ] && continue
+            mkdir -p "a/$run-$name" pick; gh run download "$run" -n "$name" -D "a/$run-$name" || continue
+            find "a/$run-$name" -name '*.png' | sort > l.txt; echo "FILES $name $(wc -l < l.txt)"
+            rm -rf pick; mkdir pick; grep -E "$want" l.txt | while read f; do cp "$f" "pick/$name-$(basename "$f")"; done
+            python3 lab/montage.py pick
+          done < lab/runs.txt
