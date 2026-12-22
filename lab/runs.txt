@@ -1,2 +1,1 @@
-51135870395 android-phone-1 /(15-|16-|17)
-51135870395 android-phone-2 /(36-|37-)
+51135870395 android-screenshots /(04-|05b)

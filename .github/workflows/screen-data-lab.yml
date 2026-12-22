@@ -6,7 +6,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: screen-data-lab
+  group: lab-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   web:
