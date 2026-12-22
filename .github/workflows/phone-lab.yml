@@ -28,9 +28,9 @@ jobs:
       matrix:
         include:
           - { only: testHome, look: "" }
-          - { only: testTabs, look: "" }
           - { only: testOrders, look: "" }
           - { only: testCart, look: "" }
+          - { only: testSignedOut, look: "" }
           - { only: testOrders, look: dark }
     steps:
       - uses: actions/checkout@v4
@@ -46,7 +46,10 @@ jobs:
           for f in seed-ci-customer seed-ci-phone; do npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/$f.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }; done
       - name: Phone pages
         env: { ONLY: "${{ matrix.only }}", LOOK: "${{ matrix.look }}" }
-        run: bash ios/ci-tablet.sh iPhone
+        run: |
+          D=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][0]['udid'])")
+          xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b > /dev/null; sleep 90
+          bash ios/ci-tablet.sh iPhone
       - if: ${{ !cancelled() }}
         run: |
           python3 -m pip install --break-system-packages -q pillow
