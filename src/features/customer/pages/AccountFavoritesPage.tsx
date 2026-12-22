@@ -1,5 +1,6 @@
 /** ร้านและเมนูโปรด (ดีไซน์ iOS AcctFavorites): แท็บ ร้าน / เมนู · แตะแถวไปหน้าร้าน · แตะหัวใจเอาออก (มีเลิกทำในแถบแจ้งผล) */
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { SlideMark } from "@/lib/transitions.tsx";
 import { api, baht, METHOD_TH } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
@@ -164,7 +165,8 @@ export default function AccountFavoritesPage() {
       </header>
 
       <main className="phone-body acb-body">
-        <div className="acb-seg" role="tablist" aria-label={t("ร้านและเมนูโปรด")} onKeyDown={onTabKey}>
+        <div className="acb-seg slide" role="tablist" aria-label={t("ร้านและเมนูโปรด")} onKeyDown={onTabKey}>
+          <SlideMark on={tab} />
           {TABS.map((k) => (
             <button
               key={k}

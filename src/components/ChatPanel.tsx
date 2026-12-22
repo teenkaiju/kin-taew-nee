@@ -48,7 +48,7 @@ type MenuItem = { id: string; name: string; price: number; available: boolean };
 type Sheet = "order" | "extra" | "pickup" | null;
 
 /** ข้อความด่วนของลูกค้า (เหมือนแอป iOS) */
-const QUICK = ["อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม", "ขอบคุณ"];
+const QUICK = ["ถึงหน้าร้านแล้ว", "ขอบคุณ", "อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม"];
 /** ข้อความด่วนของร้าน */
 const SHOP_QUICK = ["รอสักครู่นะ", "อาหารพร้อมแล้ว", "ของหมด ขอเปลี่ยนได้ไหม", "ขอบคุณ"];
 /** ขอเพิ่มเมนูได้หลังจ่ายเงินแล้ว และก่อนออเดอร์จบ (ตรงกับเซิร์ฟเวอร์) */
@@ -132,6 +132,8 @@ export function ChatPanel({
   fill = false,
   orderHref,
   onData,
+  foot,
+  bare = false,
 }: {
   orderId: string;
   peerName: string;
@@ -142,6 +144,10 @@ export function ChatPanel({
   orderHref?: string;
   /** ส่งข้อมูลที่โหลดได้ให้หน้าที่ครอบ (หัวห้องใช้ชื่อร้าน สถานะบล็อก) */
   onData?: (r: ChatResp) => void;
+  /** ใต้ข้อความ เหนือแถบพิมพ์ (รายการอาหารบนจอกว้าง) */
+  foot?: ReactNode;
+  /** ไม่แสดงแถบออเดอร์บนสุด (หน้าที่ครอบบอกอยู่แล้ว) */
+  bare?: boolean;
 }) {
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
   const [open, setOpen] = useState(true);
@@ -581,7 +587,7 @@ export function ChatPanel({
 
   return (
     <section className={`kc${fill ? " fill" : ""}`} aria-label={t("แชทกับ {name}", { name: peerName })}>
-      {order && (
+      {order && !bare && (
         <div className="kc-obar">
           <span className="kc-obar-ic">{kcIcon("receipt", 20)}</span>
           <span className="kc-obar-txt">
@@ -629,6 +635,7 @@ export function ChatPanel({
         )}
         {rows}
       </div>
+      {foot}
       {error && (
         <p className="kc-err" role="alert">
           {error}

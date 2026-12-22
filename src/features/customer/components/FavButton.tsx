@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { t } from "@/lib/i18n.ts";
 import { replay, toast, usePrevious } from "@/lib/motion.tsx";
 
-/** ปุ่มหัวใจ เก็บ/เอาออกจากร้านโปรด (หรือเมนูโปรดเมื่อ kind="menu") · กดแล้วหัวใจเด้ง 260ms และมีแถบแจ้งผลด้านล่าง */
+/** ปุ่มหัวใจ เก็บ/เอาออกจากร้านโปรด (หรือเมนูโปรดเมื่อ kind="menu") · กดเก็บแล้วหัวใจเติมสีและเด้ง 350ms และมีแถบแจ้งผลด้านล่าง */
 export function FavButton({
   on,
   name,
@@ -25,7 +25,7 @@ export function FavButton({
   useEffect(() => {
     if (!clicked.current || prev === undefined || prev === on) return;
     clicked.current = false;
-    if (on) replay(iconRef.current, "an-bump");
+    if (on) replay(iconRef.current, "heart-pop");
     toast(
       kind === "menu"
         ? on
@@ -56,8 +56,8 @@ export function FavButton({
         onToggle();
       }}
     >
-      <span ref={iconRef} style={{ display: "inline-flex" }}>
-        <svg width="22" height="22" viewBox="0 0 24 24" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <span ref={iconRef} className="heart" style={{ display: "inline-flex" }}>
+        <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <path d="M12 21s-7-4.5-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.5-9.5 9-9.5 9z" />
         </svg>
       </span>

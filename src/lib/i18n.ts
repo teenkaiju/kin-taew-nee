@@ -65,13 +65,14 @@ export function setLang(next: Lang) {
 
 /** ใช้ในคอมโพเนนต์ระดับบนสุด เพื่อวาดใหม่ทั้งแอปเมื่อเปลี่ยนภาษา */
 export function useLang(): Lang {
-  const [v, setV] = useState(lang);
+  // นับรอบ ไม่ใช่เก็บภาษา: คำแปลโหลดเสร็จทีหลังการกด ภาษาเท่าเดิมแต่ต้องวาดใหม่
+  const [, again] = useState(0);
   useEffect(() => {
-    const l = () => setV(lang);
+    const l = () => again((n) => n + 1);
     listeners.add(l);
     return () => void listeners.delete(l);
   }, []);
-  return v;
+  return lang;
 }
 
 type Vars = Record<string, string | number | null | undefined>;

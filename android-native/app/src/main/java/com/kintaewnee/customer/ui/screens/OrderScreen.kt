@@ -1,6 +1,11 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.LocalScreen
+import com.kintaewnee.customer.ui.components.Press
+import com.kintaewnee.customer.ui.components.rememberPress
+import com.kintaewnee.customer.ui.components.StarPicker
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -25,17 +30,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Directions
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -67,6 +69,8 @@ import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.OrderDetail
 import com.kintaewnee.customer.store.ImageEncoder
 import com.kintaewnee.customer.store.Push
+import com.kintaewnee.customer.store.OrdersStore
+import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
@@ -113,9 +117,9 @@ private val cancelReasons = listOf("สั่งผิด", "เปลี่ย�
     @Serializable data class Review(val rating: Int = 0, val body: String? = null)
 }
 
-/** หน้าออเดอร์: สถานะ จ่ายเงิน แนบสลิป รีวิว (เหมือน OrderView ใน iOS) */
+/** หน้าออเดอร์: สถานะ จ่ายเงิน แนบสลิป รีวิว (เหมือน OrderView ใน iOS) · plain = ฝังในหน้าจอกว้างที่มีหัวแล้ว */
 @Composable
-fun OrderScreen(id: String) {
+fun OrderScreen(id: String, plain: Boolean = false) {
     val c = K.colors
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
@@ -123,10 +127,17 @@ fun OrderScreen(id: String) {
     var error by remember { mutableStateOf<String?>(null) }
     var now by remember { mutableLongStateOf(nowSec()) }
     var showCancel by remember { mutableStateOf(false) }
+    val paid = rememberPress()
     var busy by remember { mutableStateOf(false) }
 
     suspend fun load() {
-        try { detail = Api.get("/orders/$id"); error = null } catch (e: Exception) { error = e.message }
+        try {
+            val next = Api.get<OrderDetail>("/orders/$id")
+            Sounds.status(detail?.order?.status, next.order.status)
+            if (detail != null && detail?.order?.status != next.order.status) OrdersStore.poke()
+            detail = next
+            error = null
+        } catch (e: Exception) { error = e.message }
     }
 
     LaunchedEffect(id) {
@@ -139,8 +150,9 @@ fun OrderScreen(id: String) {
     LaunchedEffect(Unit) { while (true) { now = nowSec(); delay(1000) } }
 
     val d = detail
-    Column(Modifier.fillMaxSize().background(c.bgSoft)) {
-        TopBar(title = d?.order?.let { "ออเดอร์ #${it.code}" } ?: "ออเดอร์", onBack = backAction()) {
+    if (!LocalScreen.current.wide) PhoneOrder(d, id, now, error, { load() }) { showCancel = true }
+    else Column(Modifier.fillMaxSize().background(c.bgSoft)) {
+        if (!plain) TopBar(title = d?.order?.let { "ออเดอร์ #${it.code}" } ?: "ออเดอร์", onBack = backAction()) {
             if (d != null && !d.isTerminal) {
                 IconButton(onClick = { nav.navigate(Routes.chat(id)) }) {
                     BadgedBox(badge = { if ((d.chatUnread ?: 0) > 0) Badge { Text("${d.chatUnread}") } }) {
@@ -164,11 +176,9 @@ fun OrderScreen(id: String) {
             if (refund) RefundBlock(d) { scope.launch { load() } } else HeaderCard(d)
             if (paying) {
                 if (o.payMethod == "payshop") {
-                    PayShopBlock(d, busy) {
+                    PayShopBlock(d, paid) {
                         scope.launch {
-                            busy = true
-                            try { Api.postUnit("/orders/$id/paid-at-shop"); load() } catch (e: Exception) { error = e.message }
-                            busy = false
+                            try { paid.run { Api.postUnit("/orders/$id/paid-at-shop") }; load() } catch (e: Exception) { error = e.message }
                         }
                     }
                 } else {
@@ -247,7 +257,7 @@ private fun HeaderCard(d: OrderDetail) {
 }
 
 @Composable
-private fun PayShopBlock(d: OrderDetail, busy: Boolean, onClaim: () -> Unit) {
+fun PayShopBlock(d: OrderDetail, paid: Press, onClaim: () -> Unit) {
     val c = K.colors
     val o = d.order
     var qr by remember { mutableStateOf<Bitmap?>(null) }
@@ -262,9 +272,18 @@ private fun PayShopBlock(d: OrderDetail, busy: Boolean, onClaim: () -> Unit) {
             }
             Text("เปิดแอปเป๋าตังแล้วสแกน QR ของร้าน จ่ายแล้วกดปุ่มด้านล่าง ร้านจะเช็กและเริ่มทำอาหาร", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center)
             if (o.paidClaimedAt != null) NoteBox("แจ้งร้านแล้ว รอร้านเช็กยอด", Tone.Ok)
-            PrimaryButton("จ่ายในเป๋าตังแล้ว", onClick = onClaim, enabled = !busy && o.paidClaimedAt == null)
+            PrimaryButton("จ่ายในเป๋าตังแล้ว", onClick = onClaim, enabled = o.paidClaimedAt == null, press = paid, busyText = "กำลังแจ้งร้าน…")
         }
     }
+}
+
+/** อ่าน QR บนสลิปแล้วส่งให้ร้าน (มือถือและจอกว้างใช้ร่วมกัน) */
+suspend fun sendSlip(ctx: Context, uri: Uri, orderId: String, onRead: () -> Unit) {
+    val bmp = ImageEncoder.load(ctx, uri, 2400)
+    val text = ImageEncoder.readQr(bmp)
+    if (text.isEmpty()) error("อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)")
+    onRead()
+    Api.uploadSlip("/orders/$orderId/slip", ImageEncoder.encode(bmp, 1080, 65, gray = true), text)
 }
 
 @Composable
@@ -274,7 +293,8 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
     val scope = rememberCoroutineScope()
     val o = d.order
     var qr by remember { mutableStateOf<Bitmap?>(null) }
-    var busyText by remember { mutableStateOf<String?>(null) }
+    val press = rememberPress()
+    var busyText by remember { mutableStateOf("กำลังอ่านสลิป…") }
     val left = (o.qrExpiresAt ?: 0) - now
     val active = (o.qrActive ?: true) && o.status == "pending_payment" && left > 0
 
@@ -284,20 +304,15 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             try {
-                busyText = "กำลังอ่านสลิป…"
-                val bmp = ImageEncoder.load(ctx, uri, 2400)
-                val text = ImageEncoder.readQr(bmp)
-                if (text.isEmpty()) {
-                    onError("อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)")
-                } else {
-                    busyText = "กำลังส่งสลิป…"
-                    Api.uploadSlip("/orders/${o.id}/slip", ImageEncoder.encode(bmp, 1080, 65, gray = true), text)
-                    onUploaded()
-                }
+                press.run {
+                    busyText = "กำลังอ่านสลิป…"
+                    sendSlip(ctx, uri, o.id) { busyText = "กำลังส่งสลิป…" }
+                } ?: return@launch
+                onUploaded()
             } catch (e: Exception) {
                 onError(e.message ?: "ส่งสลิปไม่สำเร็จ")
+                if (e !is java.util.concurrent.CancellationException) Sounds.play(Sounds.Name.Error)
             }
-            busyText = null
         }
     }
 
@@ -322,9 +337,10 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
                 NoteBox("QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป", Tone.Info)
             }
             PrimaryButton(
-                busyText ?: "แนบสลิป",
+                "แนบสลิป",
                 orange = true,
-                enabled = busyText == null,
+                press = press,
+                busyText = busyText,
                 onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             )
         }
@@ -416,15 +432,7 @@ private fun ReviewBlock(orderId: String) {
     Card {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (sent) "รีวิวของคุณ" else "ให้คะแนนร้านนี้", style = KType.headline, color = c.ink)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (i in 1..5) {
-                    Icon(
-                        if (i <= rating) Icons.Filled.Star else Icons.Outlined.StarOutline, "$i ดาว",
-                        tint = if (i <= rating) Color(0xFFF59E0B) else c.line,
-                        modifier = Modifier.size(34.dp).clip(CircleShape).clickable { rating = i },
-                    )
-                }
-            }
+            StarPicker(rating, 34.dp, { rating = it })
             Field(body, { body = it }, label = "เล่าให้ร้านฟังหน่อย (ไม่ใส่ก็ได้)", singleLine = false, minLines = 2)
             ErrorBanner(error)
             if (sent && !busy) Text("ส่งรีวิวแล้ว แก้แล้วกดส่งอีกครั้งได้", style = KType.footnote, color = c.muted)
@@ -503,7 +511,7 @@ private fun NavigateLink(d: OrderDetail) {
 }
 
 @Composable
-private fun CancelDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+fun CancelDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     val c = K.colors
     var pick by remember { mutableStateOf(cancelReasons[0]) }
     var other by remember { mutableStateOf("") }

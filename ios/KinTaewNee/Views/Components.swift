@@ -1,54 +1,47 @@
 import SwiftUI
 
 /// หน้าที่ไปต่อได้ในแต่ละแท็บ
-enum Route: Hashable {
+enum Route: Hashable, Identifiable {
     case shop(String)
     case checkout(String)
     case order(String)
     case receipt(String)
     case notifications
+    case chat(order: String, shop: String, name: String)
+
+    var id: String {
+        switch self {
+        case .shop(let id): "shop-" + id
+        case .checkout(let id): "checkout-" + id
+        case .order(let id): "order-" + id
+        case .receipt(let id): "receipt-" + id
+        case .notifications: "notifications"
+        case .chat(let id, _, _): "chat-" + id
+        }
+    }
+}
+
+struct RoutePage: View {
+    let route: Route
+    @Environment(\.screen) private var screen
+    @Environment(\.inPane) private var inPane
+    var body: some View {
+        switch route {
+        case .shop(let id): ShopView(shopId: id)
+        // จอกว้าง: ตะกร้าและการสั่งอยู่ข้างเมนูในหน้าร้าน
+        case .checkout(let id): if screen.wide && !inPane { ShopView(shopId: id) } else { CheckoutView(shopId: id).readable() }
+        case .order(let id): OrderView(orderId: id)
+        case .receipt(let id): ReceiptView(orderId: id)
+        case .chat(let id, let shop, let name): ChatView(orderId: id, shopId: shop, shopName: name, pushed: true)
+        case .notifications: NotificationsView().readable(background: Color(uiColor: .systemBackground))
+        }
+    }
 }
 
 extension View {
     /// ปลายทางของ Route ใช้ร่วมกันทุกแท็บ
     func appDestinations() -> some View {
-        navigationDestination(for: Route.self) { route in
-            switch route {
-            case .shop(let id): ShopView(shopId: id)
-            case .checkout(let id): CheckoutView(shopId: id)
-            case .order(let id): OrderView(orderId: id)
-            case .receipt(let id): ReceiptView(orderId: id)
-            case .notifications: NotificationsView()
-            }
-        }
-    }
-}
-
-/// รูปจาก API (ไม่มีรูป = ไอคอนจานบนพื้นส้มอ่อน)
-struct RemoteImage: View {
-    let path: String?
-    var placeholder: String = ""
-    /// รูปอยู่ใน overlay ของพื้นสี เพื่อให้ขนาดเท่ากรอบที่ได้รับเสมอ
-    /// (scaledToFill ใน ZStack ทำให้รูปกว้างกว่ากรอบ แล้วดันทั้งหน้าล้นขอบจอ)
-    var body: some View {
-        Theme.fill
-            .overlay {
-                if let url = imageURL(path) {
-                    AsyncImage(url: url) { phase in
-                        if let img = phase.image { img.resizable().scaledToFill() } else { initial }
-                    }
-                } else {
-                    initial
-                }
-            }
-            .clipped()
-    }
-
-    private var initial: some View {
-        Image(systemName: "fork.knife")
-            .font(.title3)
-            .foregroundStyle(Theme.muted.opacity(0.7))
-            .accessibilityHidden(true)
+        navigationDestination(for: Route.self) { RoutePage(route: $0) }
     }
 }
 
@@ -132,13 +125,22 @@ struct CardBackground: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(14)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-            .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.06), radius: 12, x: 0, y: 4)
+            .cardSurface(radius: Theme.radius, shadow: scheme == .dark ? 0 : 0.06, blur: 12, y: 4)
     }
 }
 
 extension View {
-    func card() -> some View { modifier(CardBackground()) }
+    func card() -> some View { modifier(CardBackground()).columnItem() }
+
+    /// พื้นการ์ดมุมมน + เงา · เงาอยู่ที่แผ่นพื้นอย่างเดียว (ไม่ใช่ทั้งการ์ด) หน้าตาเหมือนเดิมเพราะพื้นทึบ
+    /// แต่เครื่องไม่ต้องคิดเงาจากตัวหนังสือและรูปทุกเฟรมตอนเลื่อน
+    func cardSurface(radius: CGFloat, shadow: Double, blur: CGFloat, y: CGFloat) -> some View {
+        background {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(Theme.surface)
+                .shadow(color: .black.opacity(shadow), radius: blur, x: 0, y: y)
+        }
+    }
 }
 
 /// แท็บที่ต้องล็อกอินก่อน

@@ -6,23 +6,42 @@ import UIKit
 struct SpinView: View {
     static let budgets = [0, 4000, 5000, 8000]
 
+    /// เปิดจากแถบล่าง (ไม่มีลูกศรกลับ)
+    var tab = false
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @StateObject private var loc = LocationProvider()
-    @State private var openOnly = true
-    @State private var budget = 0
-    @State private var method = "all"
-    @State private var shops: [ShopSummary] = []
-    @State private var menus: [SpinMenu] = []
-    @State private var skipToday = SkipToday.load()
-    @State private var winner: ShopSummary?
-    @State private var poolCount = 0
-    @State private var wobble = 0
-    @State private var shaking = false
-    @State private var loaded = false
-    @State private var visible = false
-    @State private var error: String?
+    @Environment(\.screen) private var screen
+    var still: Bool { reduceMotion }
+    @State var filterOpen = false
+    @StateObject var loc = LocationProvider()
+    @State var openOnly = true
+    @State var budget = 0
+    @State var method = "all"
+    @State var shops: [ShopSummary] = []
+    @State var menus: [SpinMenu] = []
+    @State var skipToday = SkipToday.load()
+    @State var winner: ShopSummary?
+    @State var poolCount = 0
+    @State var wobble = 0
+    @State var shaking = false
+    @State var loaded = false
+    @State var visible = false
+    @State var error: String?
+
+    init(tab: Bool = false) { self.tab = tab }
 
     var body: some View {
+        Group { if screen.wide { wide } else { phone } }
+        .navigationTitle("จับฉลาก")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { if !loaded { await load() } }
+        .onReceive(NotificationCenter.default.publisher(for: Safety.blocksChanged)) { _ in Task { await load() } }
+        .onAppear { visible = true; loc.requestIfAllowed() }
+        .onDisappear { visible = false }
+        .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { _ in shake() }
+    }
+
+    private var wide: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let w = winner {
@@ -32,15 +51,10 @@ struct SpinView: View {
                 }
             }
             .padding()
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
         }
         .background(Theme.bgSoft)
-        .navigationTitle("จับฉลาก")
-        .navigationBarTitleDisplayMode(.inline)
-        .task { if !loaded { await load() } }
-        .onReceive(NotificationCenter.default.publisher(for: Safety.blocksChanged)) { _ in Task { await load() } }
-        .onAppear { visible = true; loc.requestIfAllowed() }
-        .onDisappear { visible = false }
-        .onReceive(NotificationCenter.default.publisher(for: .deviceDidShake)) { _ in shake() }
     }
 
     // MARK: - หน้าเลือก
@@ -81,7 +95,7 @@ struct SpinView: View {
                 }
                 .frame(maxWidth: .infinity)
             } else {
-                Label("เขย่าเครื่อง หรือแตะที่ปิ่นโต", systemImage: "iphone.radiowaves.left.and.right")
+                Label("เขย่าเครื่อง หรือแตะที่ปิ่นโต", systemImage: UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone.radiowaves.left.and.right")
                     .font(.kSubheadline).foregroundStyle(Theme.muted)
                     .frame(maxWidth: .infinity)
                 Button { shake() } label: { Label("เปิดปิ่นโตให้เลย", systemImage: "sparkles") }
@@ -114,7 +128,7 @@ struct SpinView: View {
 
     // MARK: - ผลที่ได้
 
-    private var filterText: String {
+    var filterText: String {
         [openOnly ? "เปิดอยู่" : "ทุกร้าน", budget == 0 ? "ไม่จำกัดงบ" : "≤ \(baht(budget))", method == "all" ? "ทุกแบบ" : Labels.method(method)]
             .joined(separator: " · ")
     }
@@ -132,7 +146,7 @@ struct SpinView: View {
             .frame(maxWidth: .infinity)
 
             VStack(alignment: .leading, spacing: 10) {
-                RemoteImage(path: s.imageUrl, placeholder: s.name)
+                RemoteImage(path: s.imageUrl, placeholder: s.name, size: .full)
                     .frame(maxWidth: .infinity)
                     .frame(height: 150)
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -180,10 +194,10 @@ struct SpinView: View {
 
     // MARK: - ตรรกะ
 
-    private static func clean(_ name: String) -> String { name.replacingOccurrences(of: " [ตัวอย่าง]", with: "") }
+    static func clean(_ name: String) -> String { name.replacingOccurrences(of: " [ตัวอย่าง]", with: "") }
 
     /// ร้านในปิ่นโต (ตรงตัวกรอง ไม่รวมร้านที่ข้ามวันนี้)
-    private var pool: [ShopSummary] {
+    var pool: [ShopSummary] {
         let cheap: Set<String>? = budget > 0 ? Set(menus.filter { $0.price <= budget }.map(\.shopId)) : nil
         return shops.filter { s in
             !skipToday.ids.contains(s.id) && (!openOnly || s.isOpen) && (method == "all" || s.methods.has(method)) && (cheap?.contains(s.id) ?? true)
@@ -191,18 +205,21 @@ struct SpinView: View {
     }
 
     /// เขย่า: ปิ่นโตสั่นแล้วเปิดได้ร้านเดียว (อยู่หน้าผลแล้วเขย่า = กลับไปเขย่าใหม่)
-    private func shake() {
+    func shake() {
         guard visible, !shaking else { return }
-        if winner != nil { again(); return }
+        // จอกว้าง: อยู่หน้าผลแล้วเขย่า = กลับไปหน้าเลือก · มือถือ: เขย่าต่อได้เลย
+        if winner != nil, screen.wide { again(); return }
         let p = pool
         guard !p.isEmpty else { return }
         shaking = true
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        if !reduceMotion { Sounds.shared.play(.shake) }
         wobble += 1
         DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.1 : 0.7)) {
             poolCount = p.count
             withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.8)) {
-                winner = p.randomElement()
+                // เขย่าอีกที ไม่ให้ได้ร้านเดิมซ้ำทันที
+                winner = (p.count > 1 ? p.filter { $0.id != winner?.id } : p).randomElement()
             }
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             shaking = false

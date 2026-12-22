@@ -75,10 +75,11 @@ internal fun NavRow(
     value: String? = null,
     divider: Boolean = true,
     subtitle: String? = null,
+    selected: Boolean = false,
     onClick: () -> Unit,
 ) {
     val c = K.colors
-    ListRow(onClick = onClick, divider = divider) {
+    ListRow(onClick = onClick, divider = divider, selected = selected) {
         if (icon != null) {
             Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(c.fill), contentAlignment = Alignment.Center) {
                 Icon(icon, null, tint = c.ink, modifier = Modifier.size(18.dp))

@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# เปิดหน้ามือถือชุดใหม่ (แบบ M-*) ทีละหน้า ถ่ายภาพ และเช็กของสำคัญของแต่ละหน้า (คู่กับ ios/KinTaewNeeUITests/PhoneTests.swift)
+# ต่อหลังบ้านในเครื่อง + seed-ci-customer.sql + seed-ci-customer-phone.sql · LOOK=dark ถ่ายโหมดมืด · PART=1..3 แบ่งรันหลายเครื่อง
+set -uo pipefail
+APK=android-native/app/build/outputs/apk/debug/app-debug.apk
+PKG=com.kintaewnee.customer
+OUT=shots/phone${LOOK:+-$LOOK}
+PART=${PART:-all}
+mkdir -p "$OUT"
+FAIL=0
+adb install -r "$APK" > /dev/null || exit 1
+adb logcat -c
+adb shell cmd uimode night "$([ "${LOOK:-}" = dark ] && echo yes || echo no)" > /dev/null
+# 390x845dp แบบเดียวกับแบบร่าง (เครื่องจำลองรับด้านละไม่เกิน 1920px)
+adb shell wm size 886x1920; adb shell wm density 363; sleep 2; adb shell wm size
+bad() { echo "::error::$1"; FAIL=1; }
+shot() { adb exec-out screencap -p > "$OUT/$1.png"; adb shell pidof $PKG > /dev/null || bad "แอปปิดเองที่ $1"; }
+launch() {
+  adb shell am force-stop $PKG
+  adb shell am start -W -n $PKG/.MainActivity --es ktn.origin http://10.0.2.2:8787 --ez ktn.skip_welcome true "$@" > /dev/null || bad "เปิดแอปไม่ได้"
+  sleep 7
+}
+login() { launch --es ktn.demo_email 1234 --es ktn.demo_password 1234 "$@"; }
+dump() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml > /dev/null 2>&1; }
+at() { python3 - "$1" "${2:-first}" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+want, which = sys.argv[1], sys.argv[2]
+hits = []
+for n in ET.parse("ui.xml").iter("node"):
+    if n.get("text", "").startswith(want) or n.get("content-desc", "").startswith(want):
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+        if x2 > x1 and y2 > y1: hits.append(((x1 + x2) // 2, (y1 + y2) // 2))
+if hits: print(*(hits[-1] if which == "last" else hits[0]))
+PY
+}
+# แตะสิ่งที่มีข้อความหรือคำอธิบายขึ้นต้นด้วยคำที่ให้ (last = ตัวสุดท้าย)
+tap() {
+  local p
+  for _ in 1 2 3; do
+    dump; p=$(at "$1" "${2:-first}")
+    [ -n "$p" ] && { adb shell input tap $p; sleep "${3:-2}"; return; }
+    sleep 1
+  done
+  bad "ไม่เจอ \"$1\" บนหน้าจอ"
+}
+sees() { for _ in 1 2 3 4; do dump; [ -n "$(python3 - "$1" <<'PY'
+import sys; print("y" if sys.argv[1] in open("ui.xml", encoding="utf8").read() else "")
+PY
+)" ] && return; sleep 1; done; bad "ไม่เห็น \"$1\" ที่ $2"; }
+up() { adb shell input swipe 443 1500 443 "${1:-600}" 250; sleep 1; }
+back() { adb shell input keyevent BACK; sleep 2; }
+TABS=(หน้าแรก จับฉลาก ออเดอร์ แชท บัญชี)
+tab() { tap "${TABS[$1]}" last 3; }
+
+part1() {
+  login; sees "อาหารพร้อมแล้ว" "แถบออเดอร์หน้าแรก"; shot 01-home
+  tap "ตัวกรอง"; shot 02-filter; tap "พับตัวกรอง"
+  up; shot 03-home-list; adb shell input swipe 443 600 443 1600 150; sleep 1
+  tap "ค้นหาร้านหรือเมนู"; shot 04-search; tap "ข้าวผัด"; sleep 1; shot 05-search-found
+  back; back
+  login; tab 1; shot 10-spin; tap "เขย่าเลย"; shot 11-spin-result; tap "ตัวกรอง"; shot 12-spin-filter; back
+  tab 2; sees "พร้อมรับ" "รายการออเดอร์"; shot 13-orders; tap "ที่ผ่านมา"; sees "ให้คะแนน" "ที่ผ่านมา"; shot 14-past
+  tap "ให้คะแนน"; tap "5 ดาว"; tap "อร่อย" last; shot 15-review; tap "ส่งรีวิว"; sleep 1
+  tab 3; sees "ก๋วยเตี๋ยวเรือลุงชัย" "รายการแชท"; shot 16-chats; tap "ข้าวมันไก่ป้าแดง"; sees "ออเดอร์ #" "ห้องแชท"; shot 17-room; back
+  tab 4; sees "จ่ายไป" "บัญชี"; shot 18-account; tap "ตั้งค่า"; sees "เสียงในแอป" "ตั้งค่า"; shot 19-settings; up 400; shot 20-settings-end
+}
+part2() {
+  login --ei ktn.tab 2; tap "รอจ่ายเงิน"; sees "QR ใช้ได้อีก" "หน้าจ่ายเงิน"; sleep 2; shot 30-pay; back
+  tap "พร้อมรับ"; sees "บอกรหัสนี้ที่หน้าร้าน" "หน้าพร้อมรับ"; shot 31-ready; tap "ได้รับแล้ว" first 3; sees "อร่อยไหม" "แผ่นให้คะแนนหลังกดได้รับแล้ว"; shot 32-received
+  tap "ไว้ทีหลัง"; shot 33-completed; back
+  tap "ข้าวมันไก่ป้าแดง"; shot 34-track; up; shot 35-track-end
+  login --es url /orders/ci-p4; shot 36-refund
+  login --es url /notifications; sees "อาหารพร้อมแล้ว" "แจ้งเตือน"; shot 37-notifications
+  login --ei ktn.tab 4; tap "ตั้งค่า"; up; up; tap "ออกจากระบบ" last; shot 38-logout
+}
+part3() {
+  login --es url /shops/demo-shop-4; sees "ทั้งหมด" "หน้าร้าน"; shot 40-shop; up; shot 41-shop-menu
+  tap "ไข่เจียวหมูสับ"; shot 42-item; tap "ใส่ตะกร้า"; sleep 1; shot 43-shop-cart
+  tap "ดูตะกร้า"; sees "ไปจ่ายเงิน" "ตะกร้า"; sleep 1; shot 44-cart; up 800; shot 45-cart-end; adb shell input swipe 443 700 443 1600 150
+  tap "ร้านส่ง"; shot 46-cart-delivery; tap "เลือก"; sleep 5; shot 47-address
+  adb shell pm clear $PKG > /dev/null
+  adb shell am start -W -n $PKG/.MainActivity --es ktn.origin http://10.0.2.2:8787 > /dev/null; sleep 8; sees "เข้าด้วย Google" "หน้าแรกสุด"; shot 50-welcome
+  launch --ei ktn.tab 2; shot 51-out-orders; tab 4; shot 52-out-account
+  launch; shot 53-out-home
+  # ตัวหนังสือใหญ่
+  adb shell settings put system font_scale 1.3
+  login; shot 60-large-home; tab 2; shot 61-large-orders; tab 4; shot 62-large-account; login --es url /shops/demo-shop-4; shot 63-large-shop
+  adb shell settings put system font_scale 1.0
+}
+if [ "$PART" = all ]; then part1; part2; part3; else "part$PART"; fi
+if [ "$(adb logcat -d | grep -c "FATAL EXCEPTION")" -gt 0 ]; then adb logcat -d | grep -E "FATAL EXCEPTION" -A 25 | head -100; FAIL=1; fi
+adb shell wm size reset; adb shell wm density reset
+exit $FAIL
