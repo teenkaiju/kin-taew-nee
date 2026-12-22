@@ -24,9 +24,9 @@ final class ShopStore: ObservableObject {
     @Published var error: String?
     /// ออเดอร์ที่เพิ่งเข้า (ไฮไลต์การ์ดชั่วครู่)
     @Published private(set) var fresh: Set<String> = []
-    /// จอกว้าง: ออเดอร์ใหม่ขึ้นเต็มจอจนกว่าจะกดรับหรือกดหยุดเสียง (ว่าง = ไม่ขึ้น)
+    /// ออเดอร์ใหม่ขึ้นเต็มจอจนกว่าจะกดรับหรือกดดูทีหลัง (ว่าง = ไม่ขึ้น)
     @Published private(set) var incoming: Set<String> = []
-    /// จอกว้างใช้หน้าออเดอร์ใหม่เต็มจอ (จอแคบเตือนด้วยข้อความสั้นแบบเดิม)
+    /// คนที่ดูแลออเดอร์ได้ (เจ้าของ หน้าร้าน) ใช้หน้าออเดอร์ใหม่เต็มจอ
     var takeover = false { didSet { if !takeover, !incoming.isEmpty { incoming = [] } } }
     /// ต่อเซิร์ฟเวอร์ไม่ได้ตั้งแต่กี่โมง (nil = ต่อได้) · นับเมื่อพลาดติดกัน 2 ครั้ง กันขึ้นเพราะสัญญาณสะดุดแวบเดียว
     @Published private(set) var offlineSince: Int?
@@ -52,7 +52,9 @@ final class ShopStore: ObservableObject {
     private let api = APIClient.shared
     private var seenNew: Set<String>?
     private var seenUnread: Int?
-    private var loadingOrders = false
+    /// เวลาที่เตือนออเดอร์รอนานครั้งล่าสุด (ต่อออเดอร์)
+    private var remindedAt: [String: Int] = [:]
+    private(set) var loadingOrders = false
 
     var isOwner: Bool { role == .owner || role == .help }
 
@@ -144,18 +146,27 @@ final class ShopStore: ObservableObject {
             connected()
             let waiting = Set(r.orders.filter { $0.status == "slip_review" }.map(\.id))
             let unread = r.orders.reduce(0) { $0 + $1.unread }
-            // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · ข้อความแชทใหม่ = ดัง 1 รอบ
+            let late = dueReminders(r.orders)
+            remindedAt = remindedAt.filter { waiting.contains($0.key) }
+            for id in late { remindedAt[id] = Int(Date().timeIntervalSince1970) }
+            // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · รอนาน = เสียงเร่ง · ข้อความแชทใหม่ = ดังครั้งเดียว
+            var rang = false
             if let seenNew {
                 let added = r.orders.filter { waiting.contains($0.id) && !seenNew.contains($0.id) }
                 if !added.isEmpty {
-                    Chime.shared.play(times: 3)
+                    rang = true
+                    Chime.shared.play(.newOrder)
                     Haptic.warning()
                     if !takeover { Toast.show(added.count == 1 ? "ออเดอร์ใหม่ #\(added[0].code) · รอตรวจสลิป" : "ออเดอร์ใหม่ \(added.count) รายการ · รอตรวจสลิป") }
                     fresh = Set(added.map(\.id))
                     if takeover { incoming = waiting }
-                } else if let seenUnread, unread > seenUnread {
-                    Chime.shared.play(times: 1)
+                } else if late.isEmpty, let seenUnread, unread > seenUnread {
+                    Chime.shared.play(.chat)
                 }
+            }
+            if !late.isEmpty, !rang {
+                Chime.shared.play(.waiting)
+                Haptic.warning()
             }
             #if DEBUG
             if seenNew == nil, takeover, UserDefaults.standard.bool(forKey: "ktn.newOrder") { incoming = waiting }
@@ -176,7 +187,10 @@ final class ShopStore: ObservableObject {
     }
 
     /// กด "หยุดเสียง ดูทีหลัง" หรือไปตรวจสลิป
-    func silence() { incoming = [] }
+    func silence() {
+        incoming = []
+        Chime.shared.stop()
+    }
 
     func connected() {
         misses = 0
@@ -196,6 +210,14 @@ final class ShopStore: ObservableObject {
         if misses >= 2, offlineSince == nil { offlineSince = lastContact }
     }
 
+    /// ออเดอร์รอตรวจสลิปที่ถึงเวลาเตือน (ครบ 5 นาที แล้วทุก 10 นาที)
+    private func dueReminders(_ list: [ShopOrder]) -> [String] {
+        let now = Int(Date().timeIntervalSince1970)
+        return list.filter {
+            $0.status == "slip_review" && now - $0.clockStart >= ShopOrder.staleSlip && now - (remindedAt[$0.id] ?? 0) >= ShopOrder.staleRepeat
+        }.map(\.id)
+    }
+
     func loadBadges() async {
         let b: Badges
         do { b = try await api.get("/shop/badges") } catch {
@@ -205,7 +227,8 @@ final class ShopStore: ObservableObject {
         connected()
         let n = b.newOrders ?? 0
         // อยู่หน้าอื่น: มีออเดอร์ใหม่เข้า → ไปดึงรายการมา (เสียงและข้อความดังจากที่เดียวกัน)
-        if watch == .badges, n > newOrders || (b.chatUnread ?? 0) > chatUnread { await loadOrders() }
+        // หรือมีออเดอร์ที่ถึงเวลาเตือนซ้ำ
+        if watch == .badges, n > newOrders || (b.chatUnread ?? 0) > chatUnread || (n > 0 && !dueReminders(orders ?? []).isEmpty) { await loadOrders() }
         if watch == .badges {
             newOrders = n
             chatUnread = b.chatUnread ?? 0
@@ -225,12 +248,14 @@ final class ShopStore: ObservableObject {
         do {
             try await api.run("POST", "/shop/orders/\(order.id)/\(action)", json)
             Haptic.success()
+            if action == "confirm-payment" || action == "advance" { Chime.shared.play(.done) }
             // คำขอที่กำลังวิ่งอยู่อาจเก่ากว่าปุ่มที่เพิ่งกด รอให้จบแล้วดึงใหม่
             while loadingOrders { try? await Task.sleep(nanoseconds: 80_000_000) }
             await loadOrders()
             return true
         } catch {
             Haptic.error()
+            Chime.shared.play(.error)
             Toast.show(error)
             await loadOrders()
             return false

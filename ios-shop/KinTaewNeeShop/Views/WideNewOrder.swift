@@ -37,7 +37,7 @@ struct NewOrderScreen: View {
             // ดังซ้ำจนกว่าจะมีคนกด (รอบแรกดังตอนออเดอร์เข้าแล้ว)
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
-                if !Task.isCancelled, sound { Chime.shared.play(times: 3) }
+                if !Task.isCancelled, sound { Chime.shared.play(.newOrder) }
             }
         }
         .onAppear { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }

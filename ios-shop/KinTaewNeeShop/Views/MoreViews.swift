@@ -91,8 +91,8 @@ struct SoundCard: View {
     @AppStorage("ktn.shop.awake") private var awake = true
     var body: some View {
         Section2(title: "เสียงและหน้าจอ") {
-            SwitchRow(title: "เสียงเตือน", sub: "ออเดอร์ใหม่ดัง 3 ครั้ง ข้อความใหม่ดัง 1 ครั้ง (ต้องเปิดแอปอยู่)", on: $sound)
-            Button("ลองฟังเสียง") { Chime.shared.play(times: 1, force: true) }.buttonStyle(SecondaryButtonStyle(full: false, height: 38))
+            SwitchRow(title: "เสียงเตือน", sub: "ออเดอร์ใหม่ ออเดอร์รอเกิน 5 นาที แชทใหม่ และเสียงสั้นตอนกดปุ่ม (ต้องเปิดแอปอยู่)", on: $sound)
+            Button("ลองฟังเสียง") { Chime.shared.play(.newOrder, force: true) }.buttonStyle(SecondaryButtonStyle(full: false, height: 38))
             Divider()
             SwitchRow(title: "ไม่ให้หน้าจอดับ", sub: "ใช้ตอนวางเครื่องไว้หน้าร้าน", on: $awake)
         }
@@ -563,7 +563,7 @@ struct DeliveriesView: View {
             .onChange(of: list.data?.jobs.filter(\.active).map(\.id)) { old, new in
                 store.activeJobs = new?.count ?? 0
                 guard let old, let new, !Set(new).subtracting(old).isEmpty else { return }
-                Chime.shared.play(times: 3)
+                Chime.shared.play(.newOrder)
                 Toast.show("มีงานส่งใหม่")
             }
     }
@@ -629,7 +629,10 @@ struct DeliveriesView: View {
     private func step(_ j: DeliveryJob, _ s: String) {
         busy = j.id
         Task {
-            if await list.run({ try await APIClient.shared.run("POST", "/shop/deliveries/\(j.id)/\(s)") }) { Haptic.success() }
+            if await list.run({ try await APIClient.shared.run("POST", "/shop/deliveries/\(j.id)/\(s)") }) {
+                Haptic.success()
+                Chime.shared.play(.done)
+            }
             busy = nil
         }
     }
