@@ -37,12 +37,15 @@ function loadLib() {
 /** หมุดปิ่นโต 44 × 56 ปลายหมุดอยู่ที่ (22, 55) */
 const PINTO = `<path d="M22 54.5C22 54.5 42 36.6 42 21.5A20 20 0 0 0 2 21.5C2 36.6 22 54.5 22 54.5Z" fill="var(--pin, #c2410c)" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><g transform="translate(9.4 7.6) scale(.0985) translate(-128 -112)" fill="none" stroke="#fff" stroke-width="22"><path d="M220 200V166a36 36 0 0 1 72 0V200"/><path d="M149 399V215q0-17 17-17H346q17 0 17 17V399" stroke-linecap="round"/><g fill="#fff" stroke="none"><rect x="172" y="226" width="168" height="54" rx="12"/><rect x="172" y="291" width="168" height="54" rx="12"/><rect x="172" y="356" width="168" height="54" rx="12"/></g></g>`;
 
+/** หมุดบ้านสีดำ = จุดส่ง (ทรงเดียวกับหมุดปิ่นโต) */
+const HOME = `<path d="M22 54.5C22 54.5 42 36.6 42 21.5A20 20 0 0 0 2 21.5C2 36.6 22 54.5 22 54.5Z" fill="#111" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M22 11.5 11.5 20.5h3V31h5v-6.5h5V31h5V20.5h3z" fill="#fff"/>`;
+
 /** หมุดที่ติดกับพิกัด (เลื่อน/ซูมแผนที่แล้วยังอยู่จุดเดิม) */
-function pinElement(color: string) {
+function pinElement(color: string, art = PINTO) {
   const el = document.createElement("div");
   el.className = "map-marker";
   el.style.setProperty("--pin", color);
-  el.innerHTML = `<svg width="44" height="56" viewBox="0 0 44 56" aria-hidden="true">${PINTO}</svg>`;
+  el.innerHTML = `<svg width="44" height="56" viewBox="0 0 44 56" aria-hidden="true">${art}</svg>`;
   return el;
 }
 
@@ -363,6 +366,44 @@ export function MapView({ point, height = 240, label }: { point: LatLng; height?
           {me.error}
         </div>
       )}
+    </div>
+  );
+}
+
+/** ร้านกับจุดส่งบนแผนที่เดียว (ไว้ดู) · สูงตามกล่องที่ครอบ · bottom = ที่เว้นไว้ให้ของที่ลอยทับด้านล่าง */
+export function TwoPinMap({ shop, home, bottom = 0, className = "" }: { shop: LatLng | null; home: LatLng | null; bottom?: number; className?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { map, failed } = useMap(box, shop ?? home ?? KMUTNB, 16, shop ? "var(--brand)" : "transparent");
+  const mark = useRef<import("maplibre-gl").Marker | null>(null);
+  useEffect(() => {
+    if (!map) return;
+    if (!home) {
+      mark.current?.remove();
+      mark.current = null;
+      return;
+    }
+    let alive = true;
+    void loadLib().then((lib) => {
+      if (!alive) return;
+      mark.current ??= new lib.Marker({ element: pinElement("", HOME), anchor: "bottom", offset: [0, 1] }).setLngLat([home.lng, home.lat]).addTo(map);
+      mark.current.setLngLat([home.lng, home.lat]);
+      if (!shop) return void map.setCenter([home.lng, home.lat]);
+      map.fitBounds(new lib.LngLatBounds([shop.lng, shop.lat], [shop.lng, shop.lat]).extend([home.lng, home.lat]), {
+        padding: { top: 72, left: 40, right: 40, bottom: 28 + bottom },
+        maxZoom: 16.5,
+        duration: 0,
+      });
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, shop?.lat, shop?.lng, home?.lat, home?.lng, bottom]);
+  return (
+    <div className={`map-box ${className}`}>
+      <div ref={box} className="map-canvas" aria-label={home ? t("แผนที่ร้านและจุดส่ง") : t("แผนที่ตำแหน่งร้าน")} role="group" />
+      {failed && <div className="map-fallback small muted">{t("โหลดแผนที่ไม่ได้")}</div>}
+      <span className="map-credit">© OpenMapTiles © OpenStreetMap</span>
     </div>
   );
 }

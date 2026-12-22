@@ -14,6 +14,8 @@ export function getLocation(): Promise<LatLng> {
   });
 }
 
+const watchers = new Set<(l: LatLng) => void>();
+
 /** ตำแหน่งผู้ใช้ (ถามเฉพาะเมื่อเคยอนุญาตแล้ว หรือกดขอเอง) */
 export function useMyLocation(): [LatLng | null, () => Promise<void>] {
   const [loc, setLoc] = useState<LatLng | null>(() => {
@@ -29,7 +31,12 @@ export function useMyLocation(): [LatLng | null, () => Promise<void>] {
       sessionStorage.setItem("ktn_loc", JSON.stringify(l));
     } catch {}
     setLoc(l);
+    watchers.forEach((w) => w(l));
   };
+  useEffect(() => {
+    watchers.add(setLoc);
+    return () => void watchers.delete(setLoc);
+  }, []);
   useEffect(() => {
     if (loc || !navigator.permissions) return;
     navigator.permissions

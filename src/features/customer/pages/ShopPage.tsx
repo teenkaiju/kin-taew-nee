@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { track } from "@/lib/funnel.ts";
 import { api, baht } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
@@ -25,6 +25,9 @@ import { tableFromSearch } from "@shared/table.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { useWide } from "@/lib/use-wide.ts";
 import { CopyIcon, Photo, SlideMark, SoftPrice, useCopied } from "@/lib/transitions.tsx";
+
+/** หน้าร้านบนจอกว้าง (หมวด | เมนู | ตะกร้า) โหลดเมื่อใช้ */
+const WideShop = lazy(() => import("@/features/customer/wide/WideShop.tsx"));
 
 export type ClosureNotice = Closure & { now: boolean; reopen: string };
 
@@ -182,6 +185,23 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   const dist = distanceTo(myLoc, shop);
   const mapUrl = shop.lat != null && shop.lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${shop.lat},${shop.lng}` : null;
 
+  if (wide)
+    return (
+      <Suspense fallback={<Loading />}>
+        <WideShop
+          shopId={shopId}
+          data={data}
+          cart={cart}
+          setCart={setCart}
+          distance={dist?.text ?? null}
+          mapUrl={mapUrl}
+          favs={favs}
+          favMenus={favMenus}
+          seated={seatedLabel}
+          noDineIn={!!scan && !scan.dinein}
+        />
+      </Suspense>
+    );
   const page = (
     <div className="phone shop-page">
       <div className="cover-wrap">
@@ -292,7 +312,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
           </section>
         )}
         {shown.length === 0 && <div className="empty">{t("ร้านยังไม่มีเมนู")}</div>}
-        <div className="menu-grid">
+        <div>
           {shown.map((it) => {
             const q = qtyOf(it.id);
             return (
@@ -379,7 +399,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
           }}
         />
       )}
-      {count > 0 && !wide && (
+      {count > 0 && (
         <div className="bottom-bar cart-bar">
           <Link href={`/s/${shopId}/checkout`} className="btn primary block" style={{ justifyContent: "space-between", padding: "0 16px" }}>
             <span>
@@ -395,72 +415,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
       )}
     </div>
   );
-  if (!wide) return page;
-  return (
-    <div className="shop-wide">
-      {page}
-      <CartPanel shopId={shopId} data={data} cart={cart} setCart={setCart} total={total} countRef={countRef} />
-    </div>
-  );
-}
-
-/** จอกว้าง: ตะกร้าอยู่ข้างเมนูตลอด แก้จำนวนได้เลย (แบบเดียวกับแอป iPad / แท็บเล็ต) */
-function CartPanel({
-  shopId,
-  data,
-  cart,
-  setCart,
-  total,
-  countRef,
-}: {
-  shopId: string;
-  data: ShopDetail;
-  cart: Record<string, number>;
-  setCart: (c: Record<string, number>) => void;
-  total: number;
-  countRef: RefObject<HTMLSpanElement | null>;
-}) {
-  const lines = cartLines(data, cart);
-  const setQty = (key: string, n: number) => setCart({ ...cart, [key]: Math.max(0, n) });
-  return (
-    <aside className="cart-panel" aria-label={t("ตะกร้า")}>
-      <h2>
-        {t("ตะกร้า")}{" "}
-        {lines.length > 0 && (
-          <span ref={countRef} className="count">
-            {lines.reduce((s, l) => s + l.qty, 0)}
-          </span>
-        )}
-      </h2>
-      <div className="cart-panel-list">
-        {lines.length === 0 && <p className="empty">{data.shop.is_open ? t("แตะ + ที่เมนูเพื่อใส่ตะกร้า") : t("ร้านปิดอยู่ ยังสั่งไม่ได้")}</p>}
-        {lines.map((l) => (
-          <div key={l.key} className="cart-panel-row">
-            <span>{l.name}</span>
-            {(l.optText || l.note) && <span className="opt-line">{[l.optText, l.note && t("หมายเหตุ: {0}", { 0: l.note })].filter(Boolean).join(" · ")}</span>}
-            <div className="row between">
-              <SoftPrice value={l.price * l.qty} />
-              <div className="stepper">
-                <button aria-label={t("ลด {0}", { 0: l.name })} onClick={() => setQty(l.key, l.qty - 1)}>
-                  −
-                </button>
-                <span aria-live="polite">{l.qty}</span>
-                <button aria-label={t("เพิ่ม {0}", { 0: l.name })} onClick={() => setQty(l.key, l.qty + 1)}>
-                  +
-                </button>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-      {lines.length > 0 && (
-        <Link href={`/s/${shopId}/checkout`} className="btn primary block" style={{ justifyContent: "space-between", padding: "0 16px" }}>
-          <span>{t("ไปจ่ายเงิน")}</span>
-          <SoftPrice value={total} />
-        </Link>
-      )}
-    </aside>
-  );
+  return page;
 }
 
 /** รูปหน้าร้าน: รูปเล็กที่โหลดไว้แล้วจากหน้าแรกอยู่ข้างหลัง รูปเต็มมาถึงค่อยทับ (ไม่เห็นช่องว่าง) */
@@ -499,7 +454,7 @@ function Opening({ shopId }: { shopId: string }) {
 }
 
 /** "เปิดอยู่ · ปิด 20:00" (ตั้งเวลาอัตโนมัติ) หรือ "เปิดอยู่ · ทำ 10 นาที" */
-function openLine(shop: ShopDetail["shop"]): string {
+export function openLine(shop: ShopDetail["shop"]): string {
   const slot = shop.hours.auto ? currentSlot(shop.hours, Math.floor(Date.now() / 1000)) : null;
   return slot ? t("เปิดอยู่ · ปิด {0}", { 0: fmtMinute(slot[1] % 1440) }) : t("เปิดอยู่ · ทำ {0} นาที", { 0: shop.prep_minutes });
 }
@@ -510,7 +465,7 @@ function todayHours(h: Hours): string {
   return txt ? t("วันนี้ {hours}", { hours: txt }) : t("วันนี้ร้านหยุด");
 }
 
-function HoursTable({ hours }: { hours: Hours }) {
+export function HoursTable({ hours }: { hours: Hours }) {
   const names = getLang() === "en" ? DAY_EN : DAY_TH;
   const order = [1, 2, 3, 4, 5, 6, 0];
   return (
@@ -528,7 +483,7 @@ function HoursTable({ hours }: { hours: Hours }) {
 
 type Review = { rating: number; body: string; reply: string | null; created_at: number; name: string };
 
-function Reviews({ shopId, count }: { shopId: string; count: number }) {
+export function Reviews({ shopId, count }: { shopId: string; count: number }) {
   const [list, setList] = useState<Review[] | null>(null);
   useEffect(() => {
     if (count > 0) api<{ reviews: Review[] }>(`/shops/${shopId}/reviews`).then((r) => setList(r.reviews));
@@ -604,7 +559,7 @@ export function ShopCodes({ shopId }: { shopId: string }) {
 }
 
 /** วันหยุดร้าน: "หยุด 24–26 ธ.ค. · กลับบ้าน · เปิดอีกครั้ง 27 ธ.ค." */
-function ClosureBox({ c }: { c: ClosureNotice }) {
+export function ClosureBox({ c }: { c: ClosureNotice }) {
   const lang = getLang() === "en" ? "en" : "th";
   const reopen = closureText({ from: c.reopen, to: c.reopen }, lang);
   return (
