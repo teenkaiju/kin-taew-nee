@@ -27,7 +27,17 @@ export function MainBar({ path, active }: { path: string; active?: CustomerTab }
   const login = (to: string) => (me?.user ? to : `/login?next=${encodeURIComponent(to)}`);
   const tab = (key: CustomerTab, href: string, label: string, badge = 0) => (
     <Link href={href} className={active === key ? "on" : ""} aria-current={active === key ? "page" : undefined} aria-label={label}>
-      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg
+        width="21"
+        height="21"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
         <path d={TAB_ICONS[key]} />
       </svg>
       <span className="lbl">{label}</span>

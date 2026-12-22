@@ -267,9 +267,7 @@ export default function HomePage() {
             ) : !shops ? (
               <SkeletonList label={t("กำลังโหลดร้าน")} />
             ) : (
-              !shown.length && (
-                <EmptyState icon={STORE_ICON} title={favOnly && !favs.ids.size ? t("ยังไม่มีร้านโปรด") : t("ยังไม่มีร้านที่ตรงกับที่ค้นหา")} />
-              )
+              !shown.length && <EmptyState icon={STORE_ICON} title={favOnly && !favs.ids.size ? t("ยังไม่มีร้านโปรด") : t("ยังไม่มีร้านที่ตรงกับที่ค้นหา")} />
             )
           }
           cards={[...adShops.map((s, i) => card(s, i, true)), ...shown.map((s, i) => card(s, i + adShops.length))]}
@@ -368,11 +366,7 @@ export default function HomePage() {
               >
                 {t("รอน้อยสุด")}
               </button>
-              <button
-                className={`chip${sortBy === "near" ? " on" : ""}`}
-                aria-pressed={sortBy === "near"}
-                onClick={sortNear}
-              >
+              <button className={`chip${sortBy === "near" ? " on" : ""}`} aria-pressed={sortBy === "near"} onClick={sortNear}>
                 {t("ใกล้สุด")}
               </button>
               <button

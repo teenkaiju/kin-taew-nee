@@ -31,9 +31,7 @@ export function WidePay({ data, reload }: { data: OrderData; reload: () => void 
         marks={
           !shopPay && (
             <Mark big icon="clock" tone={live ? "brand" : "bad"}>
-              {live
-                ? t("QR ใช้ได้อีก {0}", { 0: `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}` })
-                : t("QR หมดอายุแล้ว")}
+              {live ? t("QR ใช้ได้อีก {0}", { 0: `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}` }) : t("QR หมดอายุแล้ว")}
             </Mark>
           )
         }
@@ -190,7 +188,9 @@ function Summary({ data, map }: { data: OrderData; map: boolean }) {
       <div className="w-row">
         <WideIcon name={o.method === "delivery" ? "pin" : o.method === "dinein" ? "fork" : "bag"} />
         <span className="txt">
-          <strong>{o.method === "delivery" ? o.delivery_note || t("จุดที่ปักหมุดไว้") : o.table_label ? t("โต๊ะ {0}", { 0: o.table_label }) : METHOD_TH[o.method]}</strong>
+          <strong>
+            {o.method === "delivery" ? o.delivery_note || t("จุดที่ปักหมุดไว้") : o.table_label ? t("โต๊ะ {0}", { 0: o.table_label }) : METHOD_TH[o.method]}
+          </strong>
           <span>{o.method === "delivery" && o.distance_m != null ? t("{0} กม. จากร้าน", { 0: (o.distance_m / 1000).toFixed(1) }) : shop.name}</span>
         </span>
       </div>

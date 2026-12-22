@@ -24,13 +24,33 @@ const PATHS = {
 export type WideIconName = keyof typeof PATHS;
 
 export const WideIcon = ({ name, size = 20 }: { name: WideIconName; size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
     <path d={PATHS[name]} />
   </svg>
 );
 
 /** ป้ายเล็ก */
-export const Mark = ({ tone = "", big = false, icon, children }: { tone?: "" | "ok" | "warn" | "brand" | "bad"; big?: boolean; icon?: WideIconName; children: ReactNode }) => (
+export const Mark = ({
+  tone = "",
+  big = false,
+  icon,
+  children,
+}: {
+  tone?: "" | "ok" | "warn" | "brand" | "bad";
+  big?: boolean;
+  icon?: WideIconName;
+  children: ReactNode;
+}) => (
   <span className={`w-mark ${tone}${big ? " big" : ""}`}>
     {icon && <WideIcon name={icon} size={14} />}
     {children}

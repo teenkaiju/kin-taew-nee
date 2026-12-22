@@ -119,7 +119,9 @@ export default function WideCart({ f }: { f: Checkout }) {
             ? t("เลือกจุดส่งและใส่เบอร์โทรก่อนสั่ง")
             : !phoneOk
               ? t("ใส่เบอร์โทรให้ร้านติดต่อก่อนสั่ง")
-              : [quote?.distance_m != null && t("{0} กม.", { 0: (quote.distance_m / 1000).toFixed(1) }), t("โทร {0}", { 0: f.phone })].filter(Boolean).join(" "),
+              : [quote?.distance_m != null && t("{0} กม.", { 0: (quote.distance_m / 1000).toFixed(1) }), t("โทร {0}", { 0: f.phone })]
+                  .filter(Boolean)
+                  .join(" "),
           !pin || !phoneOk,
           pin && phoneOk ? t("เปลี่ยน") : t("ใส่")
         )}
@@ -145,7 +147,9 @@ export default function WideCart({ f }: { f: Checkout }) {
         {f.code ? (
           <>
             <span className={`txt ${quote?.discount_error ? "bad" : "ok"}`}>
-              <strong>{quote?.discount_error ? t(quote.discount_error) : f.codeOk ? t("{0} ลด {1} แล้ว", { 0: f.code, 1: baht(quote!.discount) }) : f.code}</strong>
+              <strong>
+                {quote?.discount_error ? t(quote.discount_error) : f.codeOk ? t("{0} ลด {1} แล้ว", { 0: f.code, 1: baht(quote!.discount) }) : f.code}
+              </strong>
             </span>
             <button type="button" className="w-link soft" onClick={f.removeCode}>
               {t("เอาออก")}

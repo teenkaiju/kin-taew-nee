@@ -263,7 +263,9 @@ function Ready({ data, reload }: { data: OrderData; reload: () => Promise<void> 
             </strong>
           </>
         ) : (
-          <span className="sub">{o.status === "delivered" ? o.delivery_note || t("ลองดูที่จุดส่งได้เลย") : o.table_label ? t("โต๊ะ {0}", { 0: o.table_label }) : t("ทานให้อร่อย")}</span>
+          <span className="sub">
+            {o.status === "delivered" ? o.delivery_note || t("ลองดูที่จุดส่งได้เลย") : o.table_label ? t("โต๊ะ {0}", { 0: o.table_label }) : t("ทานให้อร่อย")}
+          </span>
         )}
         {queue && (
           <span className="q">
@@ -369,7 +371,9 @@ function SideShop({ data }: { data: OrderData }) {
   const p = pointsOf(data);
   const place =
     o.method === "delivery"
-      ? [t("ส่งที่ {0}", { 0: o.delivery_note || t("จุดที่ปักหมุดไว้") }), o.distance_m != null && t("{0} กม.", { 0: (o.distance_m / 1000).toFixed(1) })].filter(Boolean).join(" ")
+      ? [t("ส่งที่ {0}", { 0: o.delivery_note || t("จุดที่ปักหมุดไว้") }), o.distance_m != null && t("{0} กม.", { 0: (o.distance_m / 1000).toFixed(1) })]
+          .filter(Boolean)
+          .join(" ")
       : o.table_label
         ? t("กินที่ร้าน โต๊ะ {0}", { 0: o.table_label })
         : METHOD_TH[o.method];
@@ -382,7 +386,12 @@ function SideShop({ data }: { data: OrderData }) {
         <span className="muted">{place}</span>
       </div>
       {o.method !== "delivery" && p.shop && (
-        <a className="w-btn ink" href={`https://www.google.com/maps/dir/?api=1&destination=${p.shop.lat},${p.shop.lng}`} target="_blank" rel="noopener noreferrer">
+        <a
+          className="w-btn ink"
+          href={`https://www.google.com/maps/dir/?api=1&destination=${p.shop.lat},${p.shop.lng}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           <WideIcon name="nav" /> {t("นำทางไปร้าน")}
         </a>
       )}

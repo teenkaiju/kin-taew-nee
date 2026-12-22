@@ -53,8 +53,7 @@ export default function WideHome(p: Props) {
         )}
         <div className="w-home-head">
           <h1>
-            {t("วันนี้กินอะไรดี?")}{" "}
-            {p.openCount != null && (p.openCount ? t("เปิดอยู่ {n} ร้าน", { n: p.openCount }) : t("ตอนนี้ร้านปิดหมด"))}
+            {t("วันนี้กินอะไรดี?")} {p.openCount != null && (p.openCount ? t("เปิดอยู่ {n} ร้าน", { n: p.openCount }) : t("ตอนนี้ร้านปิดหมด"))}
           </h1>
           <div className="chips" role="group" aria-label={t("กรองวิธีรับอาหาร")}>
             {FILTERS.map(([k, label]) => (

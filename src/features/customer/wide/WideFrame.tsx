@@ -50,7 +50,9 @@ export function WideFrame({
           <div className="w-panel w-list">
             <Suspense fallback={<Loading />}>{list}</Suspense>
           </div>
-          <div className="w-panel w-detail">{empty ? <p className="w-empty">{t("เลือกแชทจากรายการด้านซ้าย")}</p> : <Suspense fallback={<Loading />}>{children}</Suspense>}</div>
+          <div className="w-panel w-detail">
+            {empty ? <p className="w-empty">{t("เลือกแชทจากรายการด้านซ้าย")}</p> : <Suspense fallback={<Loading />}>{children}</Suspense>}
+          </div>
         </div>
       ) : (
         <div className="wide-main">

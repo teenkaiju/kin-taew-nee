@@ -14,11 +14,9 @@ export function pointsOf({ order: o, shop }: OrderData) {
 export function OrderLines({ data, total = true }: { data: OrderData; total?: boolean }) {
   const { order: o, items } = data;
   const off = o.discount + (o.promo_discount ?? 0);
-  const label = [
-    o.delivery_fee > 0 ? t("รวมค่าส่ง") : t("รวม"),
-    off > 0 && t("ลดแล้ว {0}", { 0: baht(off) }),
-    !!data.extras_total && t("รวมที่ขอเพิ่ม"),
-  ].filter(Boolean);
+  const label = [o.delivery_fee > 0 ? t("รวมค่าส่ง") : t("รวม"), off > 0 && t("ลดแล้ว {0}", { 0: baht(off) }), !!data.extras_total && t("รวมที่ขอเพิ่ม")].filter(
+    Boolean
+  );
   return (
     <div className="w-olines">
       {items.map((i) => (
