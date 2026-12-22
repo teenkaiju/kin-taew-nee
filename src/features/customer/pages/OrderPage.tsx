@@ -23,6 +23,8 @@ import { orderOnce, setPaying } from "@/lib/resume.ts";
 import { isIos, saveImageFile, useSavableImage } from "@/lib/save-image.ts";
 import { useSession } from "@/app/session.tsx";
 import { PROBLEM_WINDOW_DAYS } from "@shared/problems.ts";
+import { statusSound } from "@shared/order-sounds.ts";
+import { customerSound } from "@/lib/sound.ts";
 import type { Problem } from "@/features/customer/pages/ProblemPage.tsx";
 
 /** สลิปค้างตรวจนานเท่านี้ (นาที) แสดงทางเลือกให้ลูกค้า */
@@ -129,8 +131,16 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   useEffect(() => {
     load();
   }, [load]);
-  // เรื่องที่แจ้งไว้ (ถ้ามี) · โหลดใหม่เมื่อสถานะออเดอร์เปลี่ยน
+  // เสียงเมื่อส่งสลิปแล้ว และเมื่ออาหารพร้อม/ส่งถึง (กฎใน shared/order-sounds.ts)
   const statusNow = data?.order.status;
+  const heard = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!statusNow) return;
+    const s = statusSound(heard.current, statusNow);
+    heard.current = statusNow;
+    if (s) customerSound(s);
+  }, [statusNow]);
+  // เรื่องที่แจ้งไว้ (ถ้ามี) · โหลดใหม่เมื่อสถานะออเดอร์เปลี่ยน
   useEffect(() => {
     if (!statusNow || statusNow === "pending_payment") return;
     let alive = true;
@@ -358,6 +368,7 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
       onDone();
     } catch (e: any) {
       setError(e.message);
+      customerSound("error");
     } finally {
       setBusy(null);
       if (fileRef.current) fileRef.current.value = "";

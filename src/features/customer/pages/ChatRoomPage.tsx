@@ -2,13 +2,14 @@
  * ห้องแชทเต็มจอของลูกค้า (/chat/:orderId) ตามแคนวาส "ระบบแชท"
  * หัว: ย้อนกลับ · ชื่อร้าน · ⋯ (ดูออเดอร์ · ปิดเสียงแจ้งเตือน · รายงานข้อความ · บล็อก/เลิกบล็อกร้าน) — เนื้อหาห้องใช้ ChatPanel ร่วมกับฝั่งร้าน
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ChatPanel, kcIcon, type ChatResp } from "@/components/ChatPanel.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { t } from "@/lib/i18n.ts";
+import { customerSound } from "@/lib/sound.ts";
 
 /** เหตุผลรายงาน (เหมือนแอป iOS) */
 const REASONS = ["ข้อความหยาบคายหรือคุกคาม", "สแปมหรือโฆษณา", "หลอกลวงหรือขอเงินนอกระบบ", "อื่น ๆ"];
@@ -27,7 +28,14 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
   useEffect(() => {
     if (me && !me.user) navigate(`/login?next=${encodeURIComponent(`/chat/${orderId}`)}`, true);
   }, [me?.user?.id]);
-  const onData = useCallback((r: ChatResp) => setInfo(r), []);
+  // ร้านตอบระหว่างเปิดห้องอยู่ = เสียงแชท (ครั้งแรกที่โหลดและแชทที่ปิดเสียงไว้ ไม่ดัง)
+  const lastPeer = useRef<string | null>(null);
+  const onData = useCallback((r: ChatResp) => {
+    const id = r.messages.filter((m) => !m.mine).at(-1)?.id ?? "";
+    if (lastPeer.current !== null && id && id !== lastPeer.current && !r.muted) customerSound("chat");
+    lastPeer.current = id;
+    setInfo(r);
+  }, []);
 
   const back = () => (history.length > 1 ? history.back() : navigate("/chats"));
   const shop = info?.shop;

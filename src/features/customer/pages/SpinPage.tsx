@@ -17,6 +17,7 @@ import { waitMinutes } from "@/lib/queue-text.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { isShake, spinShops, type SpinMethod } from "@shared/spin.ts";
 import { bkkYmd } from "@shared/closures.ts";
+import { customerSound } from "@/lib/sound.ts";
 
 type Shop = {
   id: string;
@@ -141,6 +142,7 @@ export default function SpinPage() {
     };
     clearTimeout(timer.current);
     if (reducedMotion()) return done();
+    customerSound("shake");
     setAnnounce(t("กำลังเขย่าปิ่นโต"));
     setShaking(true);
     timer.current = setTimeout(done, SHAKE_MS);

@@ -3184,4 +3184,6 @@ export const EN: Record<string, string> = {
   "เก็บ {0} เป็นเมนูโปรด": "Save {0} as a favorite dish",
   ปักหมุดเอง: "Drop a pin",
   "แผนที่จุดส่ง {0}": "Map of delivery spot {0}",
+  เสียงในแอป: "In-app sounds",
+  "อาหารพร้อม ร้านตอบแชท ส่งสลิป และเขย่าปิ่นโต ตอนเปิดหน้าอยู่": "Food ready, shop replies, slip sent and the pinto shake, while the page is open",
 };

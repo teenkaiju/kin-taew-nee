@@ -19,6 +19,7 @@ import { LoginSheet } from "@/features/auth/LoginSheet.tsx";
 import { Icon } from "@/features/customer/components/kit.tsx";
 import { cameFromAd, clearFromAd } from "@/lib/ad-source.ts";
 import { SPICE_TEXT, type Diet } from "@shared/diet.ts";
+import { customerSound } from "@/lib/sound.ts";
 
 type Method = "pickup" | "delivery" | "dinein";
 /** ที่อยู่ที่บันทึกไว้ในบัญชี (GET /account/addresses) */
@@ -244,7 +245,10 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
     } catch (e: any) {
       // ยังไม่ได้ยอมรับข้อกำหนด/กรอกชื่อเล่น → โหลดบัญชีใหม่ แล้วหน้านั้นจะขึ้นให้ทำ (ตะกร้ายังอยู่)
       if (e.data?.needs) await reload();
-      else setError(e.message);
+      else {
+        setError(e.message);
+        customerSound("error");
+      }
     }
   }
 

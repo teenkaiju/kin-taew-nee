@@ -16,6 +16,7 @@ import ReceiptPage from "@/features/customer/pages/ReceiptPage.tsx";
 import PaymentsPage from "@/features/customer/pages/PaymentsPage.tsx";
 import DeleteAccountPage from "@/features/customer/pages/DeleteAccountPage.tsx";
 import { installTapHaptics } from "@/lib/haptics.ts";
+import { installSoundUnlock } from "@/lib/sound.ts";
 import { applyZoomLock, installZoomLock } from "@/lib/zoom-lock.ts";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBoundary } from "@/components/ErrorBoundary.tsx";
@@ -232,6 +233,7 @@ const away = otherSiteUrl(location.pathname + location.search + location.hash);
 if (away) location.replace(away);
 
 installTapHaptics();
+installSoundUnlock();
 installZoomLock();
 // เปิดแอปกลับมาหลังสลับไปแอปธนาคาร: พากลับหน้าเดิม (หน้าจ่ายเงินเช็กกับเซิร์ฟเวอร์ก่อน) — src/lib/resume.ts
 const restored = away ? Promise.resolve() : restoreSpot().catch(() => {});
