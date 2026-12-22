@@ -38,7 +38,7 @@ final class TabletTests: XCTestCase {
 
     /// ต้องเห็นบนจอ ไม่งั้นบอกว่าบนจอมีอะไร
     private func see(_ e: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
-        guard !e.waitForExistence(timeout: 12) else { return }
+        guard !e.waitForExistence(timeout: 40) else { return } // เปิดแอปครั้งแรกหลังบูตเครื่องจำลองช้ากว่า 12 วิ
         func texts(_ s: XCUIElementSnapshot) -> [String] { (s.elementType == .staticText || s.elementType == .button ? [s.label] : []) + s.children.flatMap(texts) }
         XCTFail("ไม่เห็น \(what) · บนจอ: " + (((try? app.snapshot()).map(texts) ?? []).prefix(60).joined(separator: " | ")), file: file, line: line)
     }

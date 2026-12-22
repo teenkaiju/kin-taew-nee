@@ -37,3 +37,10 @@ INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_t
  ('ci-dl3', 'ci-d2', 'demo-i-1-1', 'ข้าวมันไก่ต้ม', 4000, 1, NULL, NULL), ('ci-dl4', 'ci-d3', 'demo-i-1-1', 'ข้าวมันไก่ต้ม', 4000, 4, NULL, NULL), ('ci-dl5', 'ci-d3', 'demo-i-1-4', 'ข้าวมันไก่ผสม', 5000, 1, NULL, NULL),
  ('ci-dl6', 'ci-d4', 'demo-i-1-1', 'ข้าวมันไก่ต้ม', 4000, 2, NULL, NULL), ('ci-dl7', 'ci-d4', 'demo-i-1-7', 'น้ำเก๊กฮวย', 1500, 1, NULL, NULL), ('ci-dl8', 'ci-d5', 'demo-i-1-3', 'ข้าวมันไก่ทอด', 4500, 1, NULL, NULL);
 UPDATE reviews SET tags = '["tasty","fast"]' WHERE order_id = 'ci-o5';
+
+-- ลูกค้าแจ้งว่ายังไม่ได้เงินคืน (ร้านกดยินยอมให้แอดมินดูสลิปได้) ของร้าน demo-shop-1
+DELETE FROM disputes WHERE id = 'ci-pd1';
+DELETE FROM refunds WHERE id = 'ci-rd1';
+INSERT INTO refunds (id, order_id, amount, reason, status, channel, account_no, account_name, bank, deadline_at, created_at, updated_at) VALUES
+ ('ci-rd1', 'ci-o7', 4000, 'ของหมด', 'disputed', 'promptpay', NULL, NULL, NULL, unixepoch() - 3600, unixepoch() - 90000, unixepoch() - 600);
+INSERT INTO disputes (id, kind, order_id, shop_id, customer_id, status, created_at) VALUES ('ci-pd1', 'refund_not_received', 'ci-o7', 'demo-shop-1', 'ci-c1', 'open', unixepoch() - 600);
