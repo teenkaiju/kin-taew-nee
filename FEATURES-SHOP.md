@@ -4,7 +4,7 @@
 
 **สัญลักษณ์:** ✅ มีแล้ว · ⚠️ มีบางส่วน · ❌ ยังไม่มี · — ไม่ใช้กับแพลตฟอร์มนี้
 
-ไฟล์อ้างอิง: เว็บ `src/features/shop/` · iOS `ios-shop/KinTaewNeeShop/` · Android `android-shop-native/app/src/main/java/com/kintaewnee/shop/` · API `/shop/*` ตัวเดียวกับเว็บ
+ไฟล์อ้างอิง: เว็บ `src/features/shop/` · iOS `ios/shop/KinTaewNeeShop/` · Android `android/shop/app/src/main/java/com/kintaewnee/shop/` · API `/shop/*` ตัวเดียวกับเว็บ
 
 ## เข้าใช้และสมัครร้าน
 

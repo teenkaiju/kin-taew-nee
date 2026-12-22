@@ -1,0 +1,157 @@
+"""เปิดทุกหน้าและทุกแผ่นของหน้ามือถือตามบทบาท แล้วลองรับหลายออเดอร์พร้อมกัน (ใช้ใน ci-phone.sh เท่านั้น ใช้ข้อมูล seed-ci-tablet.sql)
+คู่กับ ios/shop/KinTaewNeeShopUITests/PhoneTests.swift"""
+import subprocess
+import sys
+import time
+
+from ci_ui import adb, nodes, open_page, tap
+
+ok = True
+
+
+def see(part, there=True, why=""):
+    """บนจอต้องมี (หรือต้องไม่มี) ข้อความนี้ · รอได้ถึง 10 วินาที"""
+    global ok
+    seen = []
+    for _ in range(5):
+        seen = [n[0] for n in nodes()]
+        if any(part in t for t in seen) == there:
+            return
+        time.sleep(1.5)
+    ok = False
+    print(f"::error::{why or ('ไม่เห็น ' if there else 'ไม่ควรเห็น ') + part} · บนจอ: " + " | ".join(seen)[:900])
+
+
+def press(part, **kw):
+    global ok
+    ok &= tap(part, scroll=kw.pop("scroll", False), **kw)
+
+
+def shot(name):
+    with open(f"shots/phone/{name}.png", "wb") as f:
+        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout)
+
+
+def orders():
+    open_page("orders")
+    see("#A113")
+    shot("01-new")
+    press("ตัวเลือกอื่นของ #A113", scroll=True)
+    see("มีปัญหาอะไร")
+    shot("02-problem")
+    press("กลับไปทำต่อ")
+    press("กำลังทำ ")
+    see("#A102")
+    shot("03-cooking")
+    press("เปลี่ยน", scroll=True, exact=True)
+    see("ใครไปส่ง")
+    shot("04-assign")
+    open_page("orders")
+    press("พร้อม ")
+    see("รหัสรับอาหาร")
+    shot("05-ready")
+    press("เสร็จ", exact=True)
+    see("ย้อนหลัง 6 ชม.")
+    shot("06-done")
+    open_page("slip=ci-t3")
+    see("ขอให้โอนเพิ่ม")
+    shot("07-slip")
+    open_page("orders")
+    press("ขายหน้าร้าน")
+    press("เพิ่ม ข้าวมันไก่ต้ม")
+    shot("08-walkin")
+
+
+def owner():
+    for name, page, text in [
+        ("10-chats", "chat", "ตั้งค่าข้อความด่วน"), ("11-room", "?chat=ci-o2", "#A102"), ("12-menu", "menu", "เพิ่มเมนู"), ("13-more", "more", "รายงานยอดขาย"),
+        ("14-report", "report", "ขายดีเดือนนี้"), ("15-reviews", "reviews", "รอร้านตอบ"), ("16-staff", "staff", "เชิญคนใหม่"), ("17-setup", "settings", "วิธีรับ"),
+    ]:
+        open_page(page)
+        see(text)
+        shot(name)
+    # ห้องทีมงานอยู่ล่างสุดของรายการแชท
+    open_page("chat")
+    press("ทีมงานกินแถวนี้", scroll=True)
+    open_page("menu")
+    press("ข้าวมันไก่ต้ม", scroll=True, exact=True)
+    see("เปลี่ยนรูป" if any("เปลี่ยนรูป" in n[0] for n in nodes()) else "ใส่รูป")
+    shot("18-item")
+    open_page("more")
+    press("โอนคืน ")
+    see("แนบสลิปโอนคืน")
+    shot("19-refund")
+    open_page("settings")
+    press("ข้อมูลร้าน", scroll=True)
+    see("ชื่อร้าน")
+    shot("20-shop-form")
+    for _ in range(12):
+        if any("เพื่อย้ายหมุด" in n[0] for n in nodes()):
+            break
+        adb("shell", "input", "swipe", "60", "1700", "60", "900", "400")
+    see("เพื่อย้ายหมุด")
+    time.sleep(3)
+    shot("21-shop-map")
+
+
+def staff():
+    open_page("orders", "shop4")
+    see("หน้าร้าน/ครัว")
+    see("วันนี้ ", there=False, why="หน้าร้านต้องไม่เห็นยอดขาย")
+    shot("30-front-orders")
+    open_page("menu", "shop4")
+    see("แตะวัตถุดิบที่หมด")
+    see("เพิ่มเมนู", there=False, why="หน้าร้านต้องแก้เมนูไม่ได้")
+    shot("31-front-sold")
+    open_page("more", "shop4")
+    see("ออกจากร้านนี้")
+    shot("32-front-me")
+    open_page("orders", "shop5")
+    see("งานส่งของฉัน")
+    see("นำทาง")
+    see("ออเดอร์", there=False, why="คนส่งต้องเห็นแค่งานส่งกับบัญชี")
+    shot("33-jobs")
+    press("กำลังส่ง")
+    see("เปิดแอปแผนที่")
+    time.sleep(3)
+    shot("34-job")
+    press("แชท", exact=True)
+    see("แตะเพื่อส่งเลย")
+    shot("35-job-chat")
+    open_page("more", "shop5")
+    see("ออกจากร้านนี้")
+    shot("36-courier-me")
+
+
+def many():
+    """A111 A112 จ่ายครบ · A113 สลิปขาด (A101 เข้าครัวแล้วใน ci-phone.sh)"""
+    open_page("orders", extra="--es ktn.new_order 1")
+    see("ออเดอร์ใหม่")
+    see("รับพร้อมกัน 2 ใบ")
+    shot("40-many")
+    time.sleep(7)  # ต้องดังซ้ำเองระหว่างนี้
+    press("รับพร้อมกัน 2 ใบ", wait=1.5)
+    shot("42-accepted")
+    see("รับพร้อมกัน", there=False, why="รับแล้วหน้าออเดอร์ใหม่ต้องปิด")
+    open_page("orders", "shop4", "--es ktn.new_order 1")
+    see("ดูทีหลัง")
+    shot("43-left")
+    press("ดูทีหลัง")
+    see("กำลังดัง", there=False, why="กดดูทีหลังแล้วหน้าออเดอร์ใหม่ยังค้าง")
+    # ใบเดียวที่จ่ายครบ (ร้าน shop2): กดรับจากหน้าเต็มจอ
+    open_page("orders", "shop2", "--es ktn.new_order 1")
+    see("รับออเดอร์ เริ่มทำ")
+    shot("44-single")
+    press("รับออเดอร์ เริ่มทำ")
+    see("รับออเดอร์ เริ่มทำ", there=False, why="รับแล้วหน้าออเดอร์ใหม่ต้องปิด")
+    see("B201")
+    shot("45-single-accepted")
+    # ตรวจสลิปแล้วกดรับ → กลับช่องกำลังทำ
+    open_page("slip=ci-t3")
+    press("เงินเข้าครบแล้ว")
+    see("เปิดรับ", why="รับจากหน้าสลิปแล้วต้องกลับหน้าออเดอร์")
+
+
+for part in (orders, owner, staff, many):
+    part()
+sys.exit(0 if ok else 1)

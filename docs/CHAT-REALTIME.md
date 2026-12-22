@@ -55,8 +55,8 @@ Upgrade: websocket
 ## ที่ทำแล้ว
 
 - เว็บลูกค้าและเว็บร้าน: `src/lib/chat-socket.ts` + `src/components/ChatPanel.tsx`
-- iOS: `ios/KinTaewNee/API/ChatSocket.swift` + `ChatView.swift`
-- Android: `android-native/.../api/ChatSocket.kt` (OkHttp `newWebSocket` + หัว Authorization) + `ChatScreen.kt`
+- iOS: `ios/customer/KinTaewNee/API/ChatSocket.swift` + `ChatView.swift`
+- Android: `android/customer/.../api/ChatSocket.kt` (OkHttp `newWebSocket` + หัว Authorization) + `ChatScreen.kt`
 
 ## โควตาแผนฟรี (ดู docs/SCALING.md)
 

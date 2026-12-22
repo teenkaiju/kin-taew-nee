@@ -60,11 +60,11 @@
 - แอป Android/iOS ได้ ID token จาก Google Sign-In ของเครื่อง แล้วส่งมาที่ `POST /api/auth/app/google` (รายละเอียด [APP-API.md](APP-API.md))
 - Google Cloud Console → Credentials → สร้าง OAuth client แบบ **Android** (ใส่ package name + SHA-1) และ/หรือ **iOS** (bundle id) ในโปรเจกต์เดียวกับเว็บ
 - ใส่ client id ของแอป (ไม่ใช่ความลับ) ใน `wrangler.jsonc` → `vars` → `"GOOGLE_APP_CLIENT_IDS": "<android id>,<ios id>"` → PR → merge · ไม่ต้องมี client secret เพิ่ม
-- แอป Android (`android-native/`) ขอ ID token ด้วย client id ของเว็บ (ได้จาก `GET /api/auth/config`) จึงไม่ต้องเพิ่มใน `GOOGLE_APP_CLIENT_IDS` แต่**ต้องมี OAuth client แบบ Android** (package `com.kintaewnee.customer` + SHA-1 ของกุญแจที่เซ็นแอป) ในโปรเจกต์ Google เดียวกัน ไม่งั้น Google ไม่ยอมให้ token · ดู `android-native/README.md`
+- แอป Android (`android/customer/`) ขอ ID token ด้วย client id ของเว็บ (ได้จาก `GET /api/auth/config`) จึงไม่ต้องเพิ่มใน `GOOGLE_APP_CLIENT_IDS` แต่**ต้องมี OAuth client แบบ Android** (package `com.kintaewnee.customer` + SHA-1 ของกุญแจที่เซ็นแอป) ในโปรเจกต์ Google เดียวกัน ไม่งั้น Google ไม่ยอมให้ token · ดู `android/customer/README.md`
 - ถ้าแอปขอ ID token ด้วย client id ของเว็บ (`GOOGLE_CLIENT_ID`) ก็ใช้ได้เลยโดยไม่ต้องตั้งอะไรเพิ่ม · ยังไม่ได้ตั้งอะไรเลย = `/api/auth/app/google` ตอบ 503 `not_configured`
 
 ## แจ้งเตือนแอป Android (FCM) — ปิดไว้จนกว่าจะตั้ง
-- Firebase Console → เพิ่มโปรเจกต์ (ฟรี) → เพิ่มแอป Android package `com.kintaewnee.customer` → โหลด `google-services.json` ใส่ `android-native/app/` (ไฟล์นี้ไม่ commit · ไม่มีไฟล์ = แอปไม่ขอ token)
+- Firebase Console → เพิ่มโปรเจกต์ (ฟรี) → เพิ่มแอป Android package `com.kintaewnee.customer` → โหลด `google-services.json` ใส่ `android/customer/app/` (ไฟล์นี้ไม่ commit · ไม่มีไฟล์ = แอปไม่ขอ token)
 - Project settings → Service accounts → Generate new private key → ได้ไฟล์ JSON → `npx wrangler secret put FCM_SERVICE_ACCOUNT` บน `kin-taew-nee` แล้ววางทั้งไฟล์ (หรือใส่ในหน้า Cloudflare → Workers → kin-taew-nee → Settings → Variables and Secrets) · **ห้ามใส่ใน repo หรือแชท**
 - ไม่ตั้ง secret = เซิร์ฟเวอร์เก็บ token ไว้เฉย ๆ ไม่ส่ง · ต้องรัน migration `0037` ก่อน deploy
 

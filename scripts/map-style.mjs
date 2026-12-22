@@ -367,6 +367,6 @@ function makeStyle() {
     ],
   };
 }
-const TARGETS = ["public/map-style.json", "ios/KinTaewNee/map-style.json", "android-native/app/src/main/assets/map-style.json"];
+const TARGETS = ["public/map-style.json", "ios/customer/KinTaewNee/map-style.json", "android/customer/app/src/main/assets/map-style.json"];
 const json = JSON.stringify(makeStyle());
 for (const t of TARGETS) if (t.startsWith("public/") || fs.existsSync(t)) fs.writeFileSync(t, json);
