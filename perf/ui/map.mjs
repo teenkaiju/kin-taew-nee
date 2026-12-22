@@ -17,6 +17,7 @@ const until = async (x, ms = 15000) => { const t = Date.now(); while (Date.now()
 await send("Page.enable"); await send("Runtime.enable");
 await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
 await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+await send("Browser.grantPermissions", { permissions: ["geolocation"], origin: BASE }); await send("Emulation.setGeolocationOverride", { latitude: 13.8216, longitude: 100.5106, accuracy: 20 });
 await send("Emulation.setLocaleOverride", { locale: "th-TH" });
 await send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("ktn_welcome","1");localStorage.setItem("ktn_signed_in","1");localStorage.setItem("ktn_lang","th");` });
 const box = () => ev(`(()=>{const e=document.querySelector(".map-canvas"); if(!e) return null; e.scrollIntoView({block:"center"}); const r=e.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
@@ -31,12 +32,14 @@ console.log("นิ้วเดียวลากบนแผนที่ 60px �
 c = await box(); await sleep(1500); y0 = await ev("scrollY");
 await drag([[c.x - 20, c.y], [c.x + 20, c.y]], [[c.x - 90, c.y], [c.x + 90, c.y]]); await touch("touchEnd", []); await sleep(3000);
 console.log("ถ่างสองนิ้ว: หน้าซูม =", await ev("visualViewport.scale"), "หน้าเลื่อน =", (await ev("scrollY")) - y0); await shot("w3-pinch");
-await ev(`document.querySelector(".maplibregl-ctrl-zoom-out")?.click()`); await sleep(1500); await shot("w4-zoom-out");
+await ev(`document.querySelector('[aria-label="ไปตำแหน่งของฉัน"]')?.click()`); await sleep(3000); await shot("w4-me"); console.log("จุดฟ้า", await ev(`!!document.querySelector(".map-me")`));
 // ปักหมุดตอนสั่ง
 await ev(`localStorage.setItem("ktn_cart_s0", JSON.stringify(${process.env.CART}))`);
 await send("Page.navigate", { url: BASE + process.env.CHECKOUT }); await sleep(3000);
-await ev(`[...document.querySelectorAll("button,[role=tab],label")].find(e=>/ส่ง|Deliver/i.test(e.textContent)&&e.textContent.length<20)?.click()`); await sleep(1500);
+await ev(`[...document.querySelectorAll("button,[role=tab],label")].find(e=>/^ร้านส่ง/.test(e.textContent.trim()))?.click()`); await sleep(1500);
 await box(); await until(`document.querySelector(".maplibregl-canvas")`); await sleep(4000); await box(); await shot("w5-checkout-saved");
 await ev(`[...document.querySelectorAll(".addr-chip")].at(-1)?.click()`); await sleep(4500); c = await box(); await sleep(300);
 if (c) { await drag([[c.x, c.y]], [[c.x - 80, c.y - 40]]); await touch("touchEnd", []); await sleep(1500); }
-await shot("w6-checkout-pin"); process.exit(0);
+await shot("w6-checkout-pin");
+await ev(`(()=>{const e=document.querySelector(".map-search input"); if(!e) return; e.focus(); e.value="หอพัก"; e.dispatchEvent(new Event("input",{bubbles:true}))})()`); await until(`document.querySelector(".map-results button")`, 5000); await sleep(300); await shot("w7-search");
+await ev(`document.querySelector(".map-results button")?.click()`); await sleep(4500); await shot("w8-picked"); process.exit(0);

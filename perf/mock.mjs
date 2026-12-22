@@ -35,6 +35,7 @@ function api(p) {
   if (p === "/account/favorites") return { shops: [], menus: [] };
   if (p === "/account/addresses") return { max: 10, addresses: [{ id: "a1", label: "หอพัก", note: "ตึก 3 ห้อง 512", lat: 13.8221, lng: 100.5122, is_default: true, created_at: 1 }, { id: "a2", label: "ที่ทำงาน", note: "ชั้น 1", lat: 13.8175, lng: 100.516, is_default: false, created_at: 2 }] };
   if (p === "/account/codes") return { codes: [{ id: "c1", code: "RICE20", source: "shop", state: "available", shop_id: "s0", shop_name: shops[0].name, discount: { kind: "amount", value: 2000 } }] };
+  if (p === "/places") return { places: [{ name: "หอพักทดสอบ", detail: "ซอยวงศ์สว่าง 11 · บางซื่อ", lat: 13.8252, lng: 100.5189 }, { name: "ตึก 81", detail: "มจพ.", lat: 13.8209, lng: 100.5139 }] };
   if (p === "/quote") return { subtotal: 9100, delivery_fee: 1000, discount: 0, total: 10100, distance_m: 450, promos: [] };
   if (p === "/orders/again") return { orders: [] };
   if (p === "/orders") return { orders };
