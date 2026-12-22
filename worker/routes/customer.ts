@@ -21,7 +21,7 @@ import { outIngredients, stockItem } from "../services/stock.ts";
 import { markAdOrder, sponsoredShopIds } from "../services/ads.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 import { notify, slipPassedNote } from "../services/notify.ts";
-import { teamUnreadForCustomer } from "../services/team-chat.ts";
+import { teamPeek, teamUnreadForCustomer } from "../services/team-chat.ts";
 import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { refreshRefund, refundForCustomer, closeRefund, loadSavedRefundAccount, saveRefundAccount, type Refund } from "../services/refunds.ts";
@@ -476,7 +476,7 @@ customer.get("/chats", requireUser, async (c) => {
   // ร้านที่ลูกค้าบล็อก: ไม่โชว์ข้อความของร้านและไม่นับยังไม่อ่าน (เหมือน GET /orders/:id/messages)
   const blocked = "EXISTS (SELECT 1 FROM shop_blocks b WHERE b.user_id = o.customer_id AND b.shop_id = o.shop_id)";
   const shown = `(m.sender <> 'shop' OR NOT ${blocked})`;
-  const { results } = await c.env.DB.prepare(
+  const list = c.env.DB.prepare(
     `SELECT o.id, o.code, o.status, o.shop_id, s.name AS shop_name, o.created_at, o.updated_at,
        ${blocked} AS blocked,
        (SELECT m.body FROM order_messages m WHERE m.order_id = o.id AND ${shown} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body,
@@ -502,7 +502,10 @@ customer.get("/chats", requireUser, async (c) => {
       unread: number;
       blocked: number;
     }>();
+  // แถว "ทีมงานกินแถวนี้": ข้อความล่าสุดกับจำนวนที่ยังไม่อ่าน (มาพร้อมกัน แอปไม่ต้องเรียกเพิ่ม)
+  const [{ results }, team] = await Promise.all([list, teamPeek(c.env, c.var.user!.id)]);
   return c.json({
+    team,
     chats: results.map((r) => ({
       order_id: r.id,
       code: r.code,

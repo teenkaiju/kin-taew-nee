@@ -162,8 +162,9 @@ test("แชททีมงาน: ลูกค้าทัก → แอดม�
   assert.equal((await call("POST", `/admin/team-chats/${p.cust.id}/messages`, boss.token, { body: "ดูให้แล้วค่ะ" })).status, 200);
   assert.deepEqual(notes(p.cust.id), [{ kind: "team_chat", title: "ข้อความจากทีมกินแถวนี้", url: "/chat/team" }]);
   assert.equal((await call("GET", "/chats/unread", p.cust.token)).json.team, 1);
-  const peek = await call("GET", "/team-chat?peek=1", p.cust.token);
-  assert.deepEqual([peek.json.unread, peek.json.last.body, peek.json.last.mine], [1, "ดูให้แล้วค่ะ", false]);
+  const { team } = (await call("GET", "/chats", p.cust.token)).json;
+  assert.deepEqual([team.unread, team.last.body, team.last.mine], [1, "ดูให้แล้วค่ะ", false]);
+  assert.deepEqual((await call("GET", "/chats", p.owner.token)).json.team, { unread: 0, last: null });
   const mine = await call("GET", "/team-chat", p.cust.token);
   assert.deepEqual(
     mine.json.messages.map((m: any) => m.mine),

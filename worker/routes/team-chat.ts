@@ -4,7 +4,7 @@ import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { notify } from "../services/notify.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
 import { rateLimit } from "../services/ratelimit.ts";
-import { cleanTeamBody, markTeamSeen, postTeamMessage, teamMessages, teamPeek, teamPreview, teamThreads } from "../services/team-chat.ts";
+import { cleanTeamBody, markTeamSeen, postTeamMessage, teamMessages, teamPreview, teamThreads } from "../services/team-chat.ts";
 import { shortName } from "./engage.ts";
 
 const lastAt = (msgs: { created_at: number }[]) => msgs[msgs.length - 1]?.created_at ?? 0;
@@ -12,10 +12,9 @@ const lastAt = (msgs: { created_at: number }[]) => msgs[msgs.length - 1]?.create
 // ================= ฝั่งลูกค้า: /api/team-chat =================
 export const teamChat = new Hono<AppEnv>();
 
-// ?peek=1 = แค่ข้อความล่าสุดกับจำนวนที่ยังไม่อ่าน (รายการแชท) ไม่นับว่าอ่านแล้ว
+// เปิดห้อง = นับว่าอ่านแล้ว · แถวในรายการแชทมากับ GET /chats (ช่อง team)
 teamChat.get("/team-chat", requireUser, async (c) => {
   const uid = c.var.user!.id;
-  if (c.req.query("peek")) return c.json(await teamPeek(c.env, uid));
   const msgs = await teamMessages(c.env, uid);
   if (msgs.length) await markTeamSeen(c.env, uid, "customer", lastAt(msgs));
   return c.json({
