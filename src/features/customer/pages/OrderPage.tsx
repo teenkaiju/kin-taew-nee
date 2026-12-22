@@ -7,6 +7,8 @@ import RefundBlock, { type CustomerRefund } from "@/features/customer/components
 import { DisputeConsent } from "@/components/DisputeConsent.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { StarPicker, Stars } from "@/components/Stars.tsx";
+import { ReviewTagPicker, ReviewTags } from "@/components/ReviewTags.tsx";
+import type { ReviewTag } from "@shared/review-tags.ts";
 import { usePolling } from "@/lib/polling.ts";
 import { lineKey, readCart, writeCart } from "@/lib/cart.ts";
 import { navigate } from "@/app/router.tsx";
@@ -793,7 +795,11 @@ export function reorder(data: Pick<OrderData, "shop" | "items">) {
 }
 
 function ReviewBlock({ orderId }: { orderId: string }) {
-  const [state, setState] = useState<{ review: { rating: number; body: string; reply: string | null } | null; can_review: boolean } | null>(null);
+  const [state, setState] = useState<{
+    review: { rating: number; body: string; tags?: ReviewTag[]; reply: string | null } | null;
+    can_review: boolean;
+  } | null>(null);
+  const [tags, setTags] = useState<ReviewTag[]>([]);
   const [rating, setRating] = useState(0);
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -818,6 +824,7 @@ function ReviewBlock({ orderId }: { orderId: string }) {
       <div id="review" className="line-card stack" style={{ gap: 4 }}>
         <span className="small muted">{t("รีวิวของคุณ")}</span>
         <Stars value={state.review.rating} size={18} />
+        <ReviewTags tags={state.review.tags} />
         {state.review.body && <span>{state.review.body}</span>}
         {state.review.reply && (
           <span className="small" style={{ background: "var(--bg-soft)", padding: "6px 10px", borderRadius: 8 }}>
@@ -830,7 +837,7 @@ function ReviewBlock({ orderId }: { orderId: string }) {
     setBusy(true);
     setError(null);
     try {
-      await api(`/orders/${orderId}/review`, { method: "POST", json: { rating, body } });
+      await api(`/orders/${orderId}/review`, { method: "POST", json: { rating, body, tags } });
       await load();
     } catch (e: any) {
       setError(e.message);
@@ -842,6 +849,7 @@ function ReviewBlock({ orderId }: { orderId: string }) {
     <div id="review" className="line-card stack review-card">
       <strong style={{ fontSize: 15 }}>{t("อาหารเป็นยังไงบ้าง?")}</strong>
       <StarPicker value={rating} onChange={setRating} />
+      <ReviewTagPicker value={tags} onChange={setTags} />
       <textarea className="input" rows={2} maxLength={300} placeholder={t("เล่าให้ร้านฟังสั้น ๆ (ไม่บังคับ)")} value={body} onChange={(e) => setBody(e.target.value)} />
       <span className="small muted">{t("รีวิวได้ภายใน 7 วัน · ทุกคนเห็นชื่อแบบย่อ · ร้านตอบกลับได้")}</span>
       <ErrorBox message={error} />
