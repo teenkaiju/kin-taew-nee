@@ -21,7 +21,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 70
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Build for iOS Simulator
@@ -53,9 +53,12 @@ jobs:
           scripts/ci-shop-verify.sh before
           DEVICE=$(xcrun simctl list devices booted -j | python3 -c "import json,sys; print(next(x['udid'] for v in json.load(sys.stdin)['devices'].values() for x in v))")
           xcrun simctl ui "$DEVICE" appearance light
-          xcodebuild -project ios-shop/KinTaewNeeShop.xcodeproj -scheme KinTaewNeeShop -destination "id=$DEVICE" -derivedDataPath ios-shop/build CODE_SIGNING_ALLOWED=NO test-without-building > flow.log 2>&1 || { grep -E "error:|Test Case|FAILED" flow.log | head -40; tail -20 flow.log; FAIL=1; }
+          xcodebuild -project ios-shop/KinTaewNeeShop.xcodeproj -scheme KinTaewNeeShop -destination "id=$DEVICE" -derivedDataPath ios-shop/build CODE_SIGNING_ALLOWED=NO -only-testing:KinTaewNeeShopUITests/FlowTests test-without-building > flow.log 2>&1 || { grep -E "error:|Test Case|FAILED" flow.log | head -40; tail -20 flow.log; FAIL=1; }
           grep -E "^Test Case.*(passed|failed)|FLOW screen" flow.log || true
           scripts/ci-shop-verify.sh after && [ -z "${FAIL:-}" ]
+      - name: Phone screens, accepting several orders at once, and sounds
+        if: ${{ !cancelled() }}
+        run: bash ios-shop/ci-phone.sh
       - name: Open every page on an iPad, portrait and landscape
         if: ${{ !cancelled() }}
         run: bash ios-shop/ci-tablet.sh

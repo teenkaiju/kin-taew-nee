@@ -40,7 +40,13 @@ final class Chime: NSObject, AVAudioPlayerDelegate {
             player?.stop()
             player = p
             current = name
-            p.play()
+            let started = p.play()
+            #if DEBUG
+            // ให้ CI เช็กว่าเสียงดังจริงตอนไหน (ci-phone.sh)
+            NSLog("CHIME %@ %@", name.rawValue, started ? "playing" : "blocked")
+            #else
+            _ = started
+            #endif
         } catch {
             #if DEBUG
             print("chime:", error)
@@ -81,9 +87,12 @@ enum Haptic {
 final class Toast: ObservableObject {
     static let shared = Toast()
     @Published private(set) var message: String?
+    /// ทำสำเร็จ: มีเครื่องหมายถูกข้างหน้า (มือถือ)
+    private(set) var good = false
     private var hide: Task<Void, Never>?
 
-    static func show(_ text: String) {
+    static func show(_ text: String, good: Bool = false) {
+        shared.good = good
         shared.message = text
         shared.hide?.cancel()
         shared.hide = Task {

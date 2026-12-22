@@ -10,6 +10,8 @@ enum Route: Hashable {
     case chat(String)
     /// จอกว้าง: คืนเงินทีละรายการ · บัญชี เสียง และหน้าจอ
     case refund(String), account
+    /// หน้าที่มีเฉพาะบนมือถือ (PhoneKit.swift)
+    case phone(PhoneRoute)
 }
 
 enum AppTab: Hashable { case home, chat, menu, more }
@@ -102,7 +104,28 @@ final class Router: ObservableObject {
 
 struct RoutePage: View {
     let route: Route
-    var body: some View {
+    @Environment(\.screen) private var screen
+    @EnvironmentObject private var store: ShopStore
+
+    var body: some View { if screen.wide { wide } else { phone } }
+
+    /// มือถือ: หน้าที่ออกแบบใหม่ · ที่เหลือใช้หน้าเดียวกับจอกว้าง
+    @ViewBuilder
+    private var phone: some View {
+        switch route {
+        case .report: PhoneReport()
+        case .reviews: PhoneReviews()
+        case .refund(let id): PhoneRefund(id: id)
+        case .account: PhoneMe()
+        case .settings: if store.shop?.approved == true { PhoneSetup() } else { SettingsPage() }
+        case .phone(.shopForm): SettingsPage().phoneBack("ข้อมูลร้าน")
+        case .phone, .chat: wide
+        default: wide.phoneBack()
+        }
+    }
+
+    @ViewBuilder
+    private var wide: some View {
         switch route {
         case .notifications: NotificationsPage()
         case .refunds: RefundsPage()
@@ -122,7 +145,22 @@ struct RoutePage: View {
         case .chat(let id): ChatRoom(orderId: id)
         case .refund(let id): RefundRoute(id: id)
         case .account: AccountPage()
+        case .phone(let r):
+            switch r {
+            case .slip(let id): PhoneSlip(id: id)
+            case .walkin: PhoneWalkin()
+            case .item(let id): PhoneItem(id: id)
+            case .shopForm: SettingsPage()
+            case .job(let id): PhoneJob(id: id)
+            }
         }
+    }
+}
+
+private extension View {
+    /// หน้าเดิมบนมือถือ: ปุ่มย้อนกลับมีแต่ลูกศรเหมือนหน้าใหม่ · title = ชื่อที่ต่างจากจอกว้าง
+    func phoneBack(_ title: String? = nil) -> some View {
+        toolbarRole(.editor).toolbar { if let title { ToolbarItem(placement: .principal) { Text(title).font(.b(17, .bold)) } } }
     }
 }
 
