@@ -219,6 +219,9 @@ struct OrderDetail: Decodable {
         let payMethod: String
         let paidClaimedAt: Int?
         let deliveryNote: String?
+        let deliveryLat: Double?
+        let deliveryLng: Double?
+        let distanceM: Double?
         let tableLabel: String?
         let pickupCode: String?
         let qrExpiresAt: Int?
@@ -285,6 +288,10 @@ struct OrderDetail: Decodable {
         let promptpayName: String?
         let lat: Double?
         let lng: Double?
+        var phoneURL: URL? {
+            guard let phone, !phone.isEmpty else { return nil }
+            return URL(string: "tel:\(phone.filter { $0.isNumber || $0 == "+" })")
+        }
     }
     let order: Order
     let queue: QueueInfo?

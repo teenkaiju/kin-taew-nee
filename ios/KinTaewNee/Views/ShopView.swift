@@ -14,8 +14,13 @@ struct ShopView: View {
     @State var confirmBlock = false
     @Environment(\.dismiss) var dismiss
     @Environment(\.screen) var screen
-    /// กว้างพอให้ตะกร้าค้างอยู่ข้างเมนู
-    private var cartBeside: Bool { screen.pane >= 700 }
+    @Environment(\.inPane) private var inPane
+    /// จอกว้าง: ค้นหาในร้าน และแผ่นข้อมูลร้าน
+    @State private var find = ""
+    @State private var finding = false
+    @FocusState private var findFocus: Bool
+    @State private var info = false
+    private var wide: Bool { screen.wide && !inPane }
 
     /// อยู่ในกองหน้าตราบที่หน้านี้ยังไม่ถูกปิด (ตะกร้าใช้รู้ว่ากดกลับแล้วเจอเมนู)
     @State private var token: OpenShop
@@ -29,16 +34,8 @@ struct ShopView: View {
 
     var body: some View {
         Group {
-            if let data, !screen.wide {
-                phone(data)
-            } else if let data {
-                HStack(spacing: 0) {
-                    content(data)
-                    if cartBeside {
-                        Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea()
-                        CartPanel(shopId: shopId, open: data.shop.isOpen).frame(width: screen.pane < 900 ? 280 : 340)
-                    }
-                }
+            if let data {
+                if !screen.wide { phone(data) } else if wide { wideBody(data) } else { content(data) }
             } else if let error {
                 ScrollView { ErrorBanner(message: error).padding() }
             } else {
@@ -49,7 +46,7 @@ struct ShopView: View {
         .navigationTitle(data?.shop.name ?? "ร้าน")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
-        .toolbar(screen.wide ? .automatic : .hidden, for: .navigationBar)
+        .toolbar(!screen.wide || (wide && data != nil) ? .hidden : .automatic, for: .navigationBar)
         .toolbar {
             if data != nil {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -72,7 +69,7 @@ struct ShopView: View {
                 }
             }
         }
-        .confirm("บล็อกร้านนี้?", isPresented: $confirmBlock) {
+        .confirmationDialog("บล็อกร้านนี้?", isPresented: $confirmBlock, titleVisibility: .visible) {
             Button("บล็อกร้านนี้", role: .destructive) {
                 Task {
                     do {
@@ -93,7 +90,8 @@ struct ShopView: View {
         .sensoryFeedback(.selection, trigger: category)
         .sheet(item: $picking) { item in
             if screen.wide {
-                ItemSheet(item: item, deal: data?.deals?[item.id]) { choices, note, qty in
+                ItemSheet(item: item, deal: data?.deals?[item.id], favorite: wide && favorites.menusAvailable ? favorites.menuIds.contains(item.id) : nil,
+                          onFavorite: { if session.isLoggedIn { favorites.toggleMenu(item.id) } }) { choices, note, qty in
                     cart.add(shopId: shopId, item: item, choices: choices, note: note, qty: qty)
                 }
                 .presentationDetents([.medium, .large])
@@ -132,35 +130,30 @@ struct ShopView: View {
         let items = d.items.filter { category == "all" || $0.categoryId == category }
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // จอกว้างมาก: รูปร้านอยู่ข้างข้อมูลร้าน เมนูจะได้ขึ้นมาอยู่ในจอแรก
-                let hero = screen.pane >= 900 ? AnyLayout(HStackLayout(alignment: .top, spacing: 20)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
-                hero {
-                    RemoteImage(path: shop.imageUrl, size: .full)
-                        .frame(height: 210)
-                        .frame(maxWidth: screen.pane >= 900 ? 380 : .infinity)
-                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                RemoteImage(path: shop.imageUrl, size: .full)
+                    .frame(height: 210)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(shop.name).font(.kTitle2).foregroundStyle(Theme.ink)
-                        if !shop.description.isEmpty { Text(shop.description).font(.kSubheadline).foregroundStyle(Theme.muted) }
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                if let r = shop.rating {
-                                    InfoChip(icon: "star.fill", text: String(format: "%.1f", r) + ((shop.ratingCount ?? 0) > 0 ? " (\(shop.ratingCount ?? 0))" : ""), tone: .warn)
-                                }
-                                InfoChip(icon: "clock", text: shop.isOpen ? (shop.queueCount > 0 ? "\(shop.queueCount) คิว · ~\(shop.waitMinutes) นาที" : "\(shop.prepMinutes) นาที") : "ปิดอยู่",
-                                         tone: shop.isOpen ? .ok : .neutral)
-                                if shop.methods.pickup { InfoChip(icon: "bag", text: "รับที่ร้าน") }
-                                if shop.methods.delivery { InfoChip(icon: "bicycle", text: "ร้านส่ง", tone: .brand) }
-                                if shop.methods.dinein { InfoChip(icon: "fork.knife", text: "กินที่ร้าน") }
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(shop.name).font(.kTitle2).foregroundStyle(Theme.ink)
+                    if !shop.description.isEmpty { Text(shop.description).font(.kSubheadline).foregroundStyle(Theme.muted) }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            if let r = shop.rating {
+                                InfoChip(icon: "star.fill", text: String(format: "%.1f", r) + ((shop.ratingCount ?? 0) > 0 ? " (\(shop.ratingCount ?? 0))" : ""), tone: .warn)
                             }
-                        }
-                        ShopStatusExtras(shop: shop)
-                        if shop.methods.delivery, let t = shop.delivery?.text, !t.isEmpty {
-                            Label(t, systemImage: "shippingbox").font(.kFootnote).foregroundStyle(Theme.muted)
+                            InfoChip(icon: "clock", text: shop.isOpen ? (shop.queueCount > 0 ? "\(shop.queueCount) คิว · ~\(shop.waitMinutes) นาที" : "\(shop.prepMinutes) นาที") : "ปิดอยู่",
+                                     tone: shop.isOpen ? .ok : .neutral)
+                            if shop.methods.pickup { InfoChip(icon: "bag", text: "รับที่ร้าน") }
+                            if shop.methods.delivery { InfoChip(icon: "bicycle", text: "ร้านส่ง", tone: .brand) }
+                            if shop.methods.dinein { InfoChip(icon: "fork.knife", text: "กินที่ร้าน") }
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    ShopStatusExtras(shop: shop)
+                    if shop.methods.delivery, let t = shop.delivery?.text, !t.isEmpty {
+                        Label(t, systemImage: "shippingbox").font(.kFootnote).foregroundStyle(Theme.muted)
+                    }
                 }
 
                 if let promos = d.promos, !promos.isEmpty {
@@ -191,7 +184,7 @@ struct ShopView: View {
                     }
                 }
 
-                CardGrid {
+                LazyVStack(spacing: 12) {
                     ForEach(items) { item in
                         MenuRow(
                             item: item,
@@ -221,11 +214,9 @@ struct ShopView: View {
             }
             .padding()
             .padding(.bottom, 24)
-            .frame(maxWidth: 1100)
-            .frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .bottom) {
-            if cart.count(shopId) > 0 && !cartBeside {
+            if cart.count(shopId) > 0 {
                 NavigationLink(value: Route.checkout(shopId)) {
                     HStack {
                         Text("\(cart.count(shopId))")
@@ -261,70 +252,240 @@ struct ShopView: View {
     }
 }
 
-/// ตะกร้าที่ค้างอยู่ข้างเมนูบนจอกว้าง (แทนแถบตะกร้าด้านล่าง)
-struct CartPanel: View {
-    let shopId: String
-    let open: Bool
-    @EnvironmentObject private var cart: CartStore
+// MARK: - จอกว้าง (แบบ C2-Shop / C2-ShopP): หมวด | เมนู | ตะกร้าและการสั่ง
 
-    var body: some View {
-        let lines = cart.lines(shopId)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("ตะกร้า").font(.kTitle3).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                if lines.isEmpty {
-                    VStack(spacing: 10) {
-                        Image(systemName: "bag").font(.system(size: 30)).foregroundStyle(Theme.muted)
-                        Text(open ? "แตะ + ที่เมนูเพื่อใส่ตะกร้า" : "ร้านปิดอยู่ ยังสั่งไม่ได้").font(.kSubheadline).foregroundStyle(Theme.muted)
+extension ShopView {
+    private func wideBody(_ d: ShopDetail) -> some View {
+        let shop = d.shop
+        return VStack(spacing: 0) {
+            PageHeader(title: shop.name) {
+                if let r = shop.rating {
+                    Button { info = true } label: { Badge(String(format: "%.1f", r) + ((shop.ratingCount ?? 0) > 0 ? " จาก \(shop.ratingCount ?? 0) รีวิว" : ""), .warn, size: 14) }
+                }
+                Badge(shop.isOpen ? (shop.queueCount > 0 ? "\(shop.queueCount) คิว ~\(shop.waitMinutes) นาที" : "\(shop.prepMinutes) นาที") : "ปิดอยู่", shop.isOpen ? .ok : .bad, size: 14, icon: "clock")
+                if screen.roomy, shop.isOpen, let t = closesAt(shop) { Badge("เปิดถึง \(t)", size: 14) }
+            } actions: {
+                if finding {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
+                        TextField("", text: $find, prompt: Text("ค้นหาในร้าน").foregroundStyle(Theme.muted)).focused($findFocus).submitLabel(.search)
+                        Button { find = ""; finding = false } label: { Image(systemName: "xmark").foregroundStyle(Theme.muted).frame(width: 32, height: 44).contentShape(Rectangle()) }
+                            .accessibilityLabel("ปิดการค้นหา")
                     }
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 40)
+                    .font(.b(16)).padding(.leading, 16).padding(.trailing, 6)
+                    .frame(width: 230, height: 48)
+                    .background(Theme.surface, in: Capsule()).overlay(Capsule().stroke(Theme.hair))
+                } else {
+                    Button { finding = true; findFocus = true } label: { Image(systemName: "magnifyingglass").round() }.accessibilityLabel("ค้นหาในร้าน")
                 }
-                ForEach(lines) { l in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(l.name).font(.kHeadline).foregroundStyle(Theme.ink)
-                        if !l.choiceText.isEmpty { Text(l.choiceText).font(.kFootnote).foregroundStyle(Theme.muted) }
-                        if !l.note.isEmpty { Text("หมายเหตุ: \(l.note)").font(.kFootnote).foregroundStyle(Theme.muted) }
-                        HStack(spacing: 10) {
-                            SoftPrice(value: l.unitPrice * l.qty).font(.kHeadline).foregroundStyle(Theme.ink)
-                            Spacer(minLength: 0)
-                            step("minus", "ลด \(l.name)") { cart.setQty(shopId: shopId, key: l.key, qty: l.qty - 1) }
-                            Text("\(l.qty)").font(.kHeadline).frame(minWidth: 18)
-                            step("plus", "เพิ่ม \(l.name)") { cart.setQty(shopId: shopId, key: l.key, qty: l.qty + 1) }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Divider()
-                }
+                ShareLink(item: Config.siteOrigin.appendingPathComponent("s/\(shopId)")) { Image(systemName: "square.and.arrow.up").round() }.accessibilityLabel("แชร์ร้าน")
+                Button {
+                    if session.isLoggedIn { favorites.toggle(shopId) } else { showLogin = true }
+                } label: { HeartIcon(on: favorites.ids.contains(shopId), off: Theme.ink).round() }
+                    .accessibilityLabel(favorites.ids.contains(shopId) ? "เอาออกจากร้านโปรด" : "เก็บเป็นร้านโปรด")
             }
-            .padding()
-        }
-        .background(Theme.surface.ignoresSafeArea())
-        .safeAreaInset(edge: .bottom) {
-            if !lines.isEmpty {
-                NavigationLink(value: Route.checkout(shopId)) {
-                    HStack(spacing: 0) { SoftPrice(value: cart.total(shopId), prefix: "ไปจ่ายเงิน · ") }
-                }
-                .buttonStyle(PrimaryButtonStyle(orange: true))
-                .padding()
-                .background(Theme.surface)
+            HStack(alignment: .top, spacing: Screen.gap) {
+                if screen.roomy { wideSide(d).frame(width: 168) }
+                wideMenu(d)
+                CheckoutView(shopId: shopId, panel: true)
+                    .panel()
+                    .frame(width: screen.roomy ? 370 : min(364, screen.pane * 0.46))
             }
+            .padding(.horizontal, Screen.edge)
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("ตะกร้า")
+        .background(Theme.bgSoft.ignoresSafeArea())
+        .sheet(isPresented: $info) { ShopInfoSheet(detail: d, onBlock: session.isLoggedIn ? { info = false; confirmBlock = true } : nil) }
     }
 
-    private func step(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button { withAnimation(Motion.out(0.3)) { action() } } label: {
-            Image(systemName: icon).font(.subheadline.weight(.bold))
-                .frame(width: 34, height: 34)
-                .foregroundStyle(Theme.ink)
-                .background(Theme.fill, in: Circle())
-                .contentShape(Circle())
+    private func closesAt(_ shop: ShopDetail.Shop) -> String? {
+        guard let h = shop.hours, h.auto, let slot = ShopTime.currentSlot(h, Int(Date().timeIntervalSince1970)) else { return nil }
+        return ShopTime.fmt(slot[1] % 1440)
+    }
+
+    /// ซ้าย: รูปร้าน หมวด ข้อมูลร้าน
+    private func wideSide(_ d: ShopDetail) -> some View {
+        VStack(spacing: 10) {
+            RemoteImage(path: d.shop.imageUrl, size: .full).frame(height: 126)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 4) {
+                    categoryRow("all", "ทั้งหมด", d.items.count)
+                    ForEach(d.categories) { c in categoryRow(c.id, c.name, d.items.filter { $0.categoryId == c.id }.count) }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            Button { info = true } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    if d.shop.methods.delivery, let t = d.shop.delivery?.text, !t.isEmpty { Text(t).font(.b(14, .semibold)).foregroundStyle(Theme.ink) }
+                    Text([d.shop.methods.pickup ? "รับที่ร้าน" : nil, d.shop.methods.dinein ? "กินที่ร้าน" : nil].compactMap { $0 }.joined(separator: " และ") + "ได้")
+                        .font(.b(13)).foregroundStyle(Theme.muted)
+                        .opacity(d.shop.methods.pickup || d.shop.methods.dinein ? 1 : 0)
+                    Text("ดูข้อมูลร้านและรีวิว").font(.b(13, .semibold)).foregroundStyle(Theme.brandDark)
+                }
+                .multilineTextAlignment(.leading)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.hair))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.bottom, 12)
+    }
+
+    private func categoryRow(_ id: String, _ name: String, _ count: Int) -> some View {
+        let on = category == id
+        return Button { category = id } label: {
+            HStack {
+                Text(name).font(.b(15, .semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                Spacer(minLength: 4)
+                Text("\(count)").font(.b(14, .medium))
+            }
+            .foregroundStyle(on ? Theme.onInk : Theme.ink)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(on ? Theme.ink : .clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        .accessibilityLabel("\(name) \(count) เมนู")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// กลาง: เมนู · แตะ + ใส่ตะกร้า แตะชื่อเลือกตัวเลือกและหมายเหตุ
+    private func wideMenu(_ d: ShopDetail) -> some View {
+        let word = find.trimmingCharacters(in: .whitespaces).lowercased()
+        let items = d.items.filter { (category == "all" || !word.isEmpty || $0.categoryId == category) && (word.isEmpty || $0.name.lowercased().contains(word) || ($0.description ?? "").lowercased().contains(word)) }
+        return ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 8) {
+                if !screen.roomy {
+                    Button { info = true } label: {
+                        RemoteImage(path: d.shop.imageUrl, size: .full).frame(height: 150)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("ข้อมูลร้านและรีวิว")
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            Chip(title: "ทั้งหมด", on: category == "all") { category = "all" }
+                            ForEach(d.categories) { c in Chip(title: c.name, on: category == c.id) { category = c.id } }
+                        }
+                    }
+                }
+                if let c = d.shop.closure { ClosureBox(closure: c) }
+                if !d.shop.isOpen && d.shop.closure?.now != true { NoteBox(text: ShopTime.openLine(d.shop) + " ดูเมนูได้ แต่ยังสั่งไม่ได้", tone: .warn) }
+                if let error { ErrorBanner(message: error) }
+                if let promos = d.promos, !promos.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(promos) { p in Badge([p.name, p.text].compactMap { $0 }.joined(separator: " "), .brand, size: 13, icon: "tag.fill").opacity(p.available == false ? 0.5 : 1) }
+                        }
+                    }
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 8, alignment: .top)], spacing: 8) {
+                    ForEach(items) { item in
+                        MenuCell(item: item, deal: d.deals?[item.id], qty: cart.qty(of: item.id, in: shopId), open: d.shop.isOpen,
+                                 favorite: favorites.menuIds.contains(item.id)) {
+                            if item.hasOptions { picking = item } else { cart.add(shopId: shopId, item: item) }
+                        } onOpen: { picking = item }
+                    }
+                }
+                if items.isEmpty { Text("ไม่เจอเมนูนี้ในร้าน").font(.kSubheadline).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).padding(.vertical, 40) }
+            }
+            .padding(.bottom, 32)
+        }
+        .scrollDismissesKeyboard(.immediately)
+    }
+}
+
+/// การ์ดเมนูบนจอกว้าง: + ใส่ตะกร้า · อยู่ในตะกร้าแล้วขึ้นกรอบส้มและจำนวน
+private struct MenuCell: View {
+    let item: MenuItem
+    let deal: Deal?
+    let qty: Int
+    let open: Bool
+    let favorite: Bool
+    let onAdd: () -> Void
+    let onOpen: () -> Void
+
+    var body: some View {
+        let ok = item.isAvailable
+        HStack(spacing: 10) {
+            Button(action: onOpen) {
+                HStack(spacing: 10) {
+                    if item.imageUrl != nil {
+                        RemoteImage(path: item.imageUrl).frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 5) {
+                            Text(item.name).font(.b(16, .semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                            if favorite { Image(systemName: "heart.fill").font(.system(size: 12)).foregroundStyle(Theme.brand).accessibilityLabel("เมนูโปรด") }
+                        }
+                        HStack(spacing: 6) {
+                            if let deal, deal.kind == "item", deal.saving > 0 {
+                                Text(baht(item.price - deal.saving)).font(.b(15, .bold))
+                                Text(baht(item.price)).font(.b(13)).strikethrough().foregroundStyle(Theme.muted)
+                            } else { Text(baht(item.price)).font(.b(15, .bold)) }
+                            if let deal, deal.kind == "bogo" { Tag(text: "ซื้อ 1 แถม 1") }
+                        }
+                    }
+                    .foregroundStyle(ok ? Theme.ink : Theme.muted)
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .disabled(!ok || !open)
+            .accessibilityHint("เลือกตัวเลือก หมายเหตุ และจำนวน")
+            if !ok { Badge("หมด", .bad) } else {
+                Button(action: onAdd) {
+                    Group {
+                        if qty > 0 { Text("\(qty)").font(.b(16, .bold)).contentTransition(.numericText()) } else { Image(systemName: "plus").font(.system(size: 18, weight: .semibold)) }
+                    }
+                    .foregroundStyle(qty > 0 ? .white : Theme.onInk)
+                    .frame(width: 44, height: 44)
+                    .background(qty > 0 ? Theme.brand : open ? Theme.ink : Theme.muted.opacity(0.5), in: Circle())
+                    .contentShape(Circle())
+                }
+                .disabled(!open)
+                .accessibilityLabel("เพิ่ม \(item.name)")
+                .accessibilityValue(qty > 0 ? "\(qty) ในตะกร้า" : "")
+            }
+        }
+        .buttonStyle(.plain)
+        .animation(Motion.swap, value: qty)
+        .padding(.leading, item.imageUrl == nil ? 14 : 8).padding(.trailing, 10).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: 80)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(qty > 0 ? Theme.brand : Theme.hair, lineWidth: qty > 0 ? 2 : 1))
+    }
+}
+
+/// ข้อมูลร้านบนจอกว้าง: คำแนะนำร้าน เวลาเปิด ที่ตั้ง รีวิว
+private struct ShopInfoSheet: View {
+    let detail: ShopDetail
+    let onBlock: (() -> Void)?
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        let shop = detail.shop
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if !shop.description.isEmpty { Text(shop.description).font(.kSubheadline).foregroundStyle(Theme.muted) }
+                    ShopStatusExtras(shop: shop)
+                    if shop.methods.delivery, let t = shop.delivery?.text, !t.isEmpty { Label(t, systemImage: "bicycle").font(.kSubheadline) }
+                    if let lat = shop.lat, let lng = shop.lng { PlaceMap(point: MapPoint(lat: lat, lng: lng)) }
+                    if let h = shop.hours, h.auto { HoursTable(hours: h) }
+                    if (shop.ratingCount ?? 0) > 0 { ReviewsSection(shopId: shop.id, count: shop.ratingCount ?? 0) }
+                    if let onBlock { Button("บล็อกร้านนี้", role: .destructive, action: onBlock).frame(maxWidth: .infinity, minHeight: 44) }
+                }
+                .padding()
+            }
+            .background(Theme.bgSoft)
+            .navigationTitle(shop.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } } }
+        }
     }
 }
 
@@ -407,6 +568,9 @@ struct MenuRow: View {
 struct ItemSheet: View {
     let item: MenuItem
     let deal: Deal?
+    /// จอกว้าง: เก็บเมนูโปรดจากแผ่นนี้ (มือถือมีหัวใจที่แถวเมนู)
+    var favorite: Bool? = nil
+    var onFavorite: () -> Void = {}
     let onAdd: ([String], String, Int) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var picked: Set<String> = []
@@ -471,6 +635,11 @@ struct ItemSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } }
+                if let favorite {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(action: onFavorite) { HeartIcon(on: favorite) }.accessibilityLabel(favorite ? "เอา \(item.name) ออกจากเมนูโปรด" : "เก็บ \(item.name) เป็นเมนูโปรด")
+                    }
+                }
             }
             .safeAreaInset(edge: .bottom) {
                 Button {

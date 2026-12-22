@@ -4,7 +4,8 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var favorites: FavoritesStore
-    @StateObject private var loc = LocationProvider()
+    @EnvironmentObject private var loc: LocationProvider
+    @EnvironmentObject private var finder: Finder
     @Environment(\.screen) private var screen
     @EnvironmentObject private var chrome: TabChrome
     /// แผงกรองใต้ชิปวิธีรับ (มือถือ)
@@ -15,7 +16,6 @@ struct HomeView: View {
     @State private var banners: [Banner] = APIClient.shared.last("/banners", as: BannersResponse.self)?.banners ?? []
     @State private var hits: [MenuHit] = []
     @State private var error: String?
-    @State private var q = ""
     @State private var method = "all"
     @State private var cuisine: String?
     @State private var openOnly = false
@@ -32,55 +32,11 @@ struct HomeView: View {
         ("ชานม กาแฟ", "cup.and.saucer"), ("ของหวาน", "birthday.cake"), ("ของทานเล่น", "carrot"),
     ]
 
+    /// คำค้นอยู่ที่ Finder เพราะจอกว้างพิมพ์จากแถบบน · มือถือค้นหาที่หน้าค้นหา
+    private var q: String { screen.wide ? finder.q : "" }
+
     var body: some View {
-        // คิดรายการครั้งเดียวต่อการวาด 1 รอบ (เดิมกรอง+เรียง+คิดระยะซ้ำหลายรอบ)
-        let list = shown
-        ScrollView {
-            if !screen.wide { PintoPull() }
-            VStack(alignment: .leading, spacing: 22) {
-                header
-                if session.user?.isDemo == true {
-                    NoteBox(text: "คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง", tone: .warn).padding(.horizontal)
-                }
-                if !q.trimmingCharacters(in: .whitespaces).isEmpty {
-                    if !hits.isEmpty { menuResults }
-                } else {
-                    if screen.wide {
-                        // จอกว้าง: แบนเนอร์คู่กับทางเข้าจับฉลาก
-                        HStack(spacing: 0) {
-                            PromoCarousel(banners: openBanners).frame(maxWidth: .infinity)
-                            NavigationLink(destination: SpinView()) { SpinEntry(tall: true) }.buttonStyle(.plain)
-                                .frame(width: screen.pane < 900 ? 220 : 300)
-                                .padding(.trailing)
-                        }
-                    } else {
-                        // มือถือ: หมวดหมู่มาก่อนแบนเนอร์
-                        cuisineRow
-                        PromoCarousel(banners: openBanners)
-                    }
-                    if let uid = session.user?.id { OrderAgainRow(userId: uid).padding(.horizontal) }
-                    if screen.wide { cuisineRow } else {
-                        Button { chrome.select?(1) } label: { SpinEntry() }.buttonStyle(.plain).padding(.horizontal)
-                    }
-                    if cuisine == nil && !popular.isEmpty { popularRow }
-                }
-                shopList(list)
-            }
-            .padding(.top, 8)
-            .padding(.bottom, screen.wide ? 32 : 90)
-            .frame(maxWidth: 1240)
-            // เนื้อหากว้างเท่าจอเสมอ (จอกว้างใช้ความกว้างช่องจริง เพราะค่าจากกรอบเลื่อนค้างเป็นของเดิมหลังหมุน iPad)
-            .containerRelativeFrame(.horizontal) { width, _ in screen.wide ? screen.pane : width }
-        }
-        .scrollDismissesKeyboard(.immediately)
-        .background(Theme.bgSoft)
-        .toolbar(.hidden, for: .navigationBar)
-        // ไม่มีแถบนำทาง: ใส่พื้นทึบใต้แถบสถานะ ไม่ให้เนื้อหาเลื่อนไปซ้อนเวลา/Dynamic Island
-        .safeAreaInset(edge: .top, spacing: 0) {
-            Color.clear.frame(height: 0).background(Theme.bgSoft)
-        }
-        .refreshable { if screen.wide { await load() } else { await PintoPull.hold { await load() } } }
-        .overlay(alignment: .bottom) { if !screen.wide { OrderStatusBar() } }
+        Group { if screen.wide { wideBody } else { phoneBody } }
         // เทียบเป็น true/false: ตอนข้อมูลผู้ใช้เพิ่งมา (nil → false) ไม่ต้องโหลดซ้ำ
         .task(id: session.user?.isDemo == true) { await load() }
         .onAppear { loc.requestIfAllowed() }
@@ -89,6 +45,40 @@ struct HomeView: View {
         .sheet(isPresented: $showLogin) { LoginView() }
         .sensoryFeedback(.selection, trigger: cuisine)
         .sensoryFeedback(.impact(weight: .light), trigger: favorites.ids) { old, new in abs(old.count - new.count) == 1 }
+    }
+
+    private var phoneBody: some View {
+        // คิดรายการครั้งเดียวต่อการวาด 1 รอบ (เดิมกรอง+เรียง+คิดระยะซ้ำหลายรอบ)
+        let list = shown
+        return ScrollView {
+            PintoPull()
+            VStack(alignment: .leading, spacing: 22) {
+                header
+                if session.user?.isDemo == true {
+                    NoteBox(text: "คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง", tone: .warn).padding(.horizontal)
+                }
+                // หมวดหมู่มาก่อนแบนเนอร์ · ค้นหาอยู่ที่หน้าค้นหา
+                cuisineRow
+                PromoCarousel(banners: openBanners)
+                if let uid = session.user?.id { OrderAgainRow(userId: uid).padding(.horizontal) }
+                Button { chrome.select?(1) } label: { SpinEntry() }.buttonStyle(.plain).padding(.horizontal)
+                if cuisine == nil && !popular.isEmpty { popularRow }
+                shopList(list)
+            }
+            .padding(.top, 8)
+            .padding(.bottom, 90)
+            // เนื้อหากว้างเท่าจอเสมอ
+            .containerRelativeFrame(.horizontal)
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .background(Theme.bgSoft)
+        .toolbar(.hidden, for: .navigationBar)
+        // ไม่มีแถบนำทาง: ใส่พื้นทึบใต้แถบสถานะ ไม่ให้เนื้อหาเลื่อนไปซ้อนเวลา/Dynamic Island
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear.frame(height: 0).background(Theme.bgSoft)
+        }
+        .refreshable { await PintoPull.hold { await load() } }
+        .overlay(alignment: .bottom) { OrderStatusBar() }
     }
 
     /// แบนเนอร์: เฉพาะร้านที่เปิดและสั่งได้จากตำแหน่งนี้ แล้วสุ่มลำดับถ่วงน้ำหนัก (กติกาเดียวกับเว็บ)
@@ -125,7 +115,7 @@ struct HomeView: View {
                             Image(systemName: loc.location == nil ? "location.circle" : "location.circle.fill")
                                 .foregroundStyle(Theme.brand)
                             Text(placeText).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(1)
-                            if !screen.wide { Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.ink) }
+                            Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.ink)
                         }
                     }
                 }
@@ -157,44 +147,18 @@ struct HomeView: View {
                 }
             }
             Text(greeting).font(.kTitle2).foregroundStyle(Theme.ink)
-            // จอกว้าง: ตัวกรองวิธีรับอยู่แถวเดียวกับช่องค้นหา
-            let row = screen.pane >= 640 ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
-            row {
-                if screen.wide { HStack(spacing: 10) {
-                    HStack {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
-                        TextField("", text: $q, prompt: Text("ค้นหาร้านหรือเมนู").foregroundStyle(Theme.muted))
-                            .font(.kBody)
-                            .foregroundStyle(Theme.ink)
-                            .submitLabel(.search)
-                        if !q.isEmpty {
-                            Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted) }
-                                .accessibilityLabel("ล้างคำค้นหา")
-                        }
-                    }
-                    .padding(.horizontal, 14).frame(height: 50)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    filterMenu
-                } } else { phoneSearch }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(Self.methods, id: \.0) { m in Chip(title: m.1, on: method == m.0) { method = m.0 } }
-                    }
+            phoneSearch
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Self.methods, id: \.0) { m in Chip(title: m.1, on: method == m.0) { method = m.0 } }
                 }
-                .frame(maxWidth: screen.pane >= 640 ? 340 : .infinity)
             }
-            if !screen.wide { filterPanel }
+            filterPanel
         }
         .padding(.horizontal)
     }
 
-    /// ข้อความ "สั่งจาก": ชื่อย่านของตำแหน่งปัจจุบัน
-    private var placeText: String {
-        if let name = loc.placeName { return name }
-        if loc.location != nil { return "ตำแหน่งปัจจุบัน" }
-        // ยังไม่อนุญาตตำแหน่ง: ใช้ย่านร้านหลัง มจพ. (แตะเพื่อเปลี่ยนเป็นตำแหน่งปัจจุบัน)
-        return "ร้านหลัง มจพ."
-    }
+    private var placeText: String { loc.placeText }
 
     private var greeting: String {
         let open = shops?.filter(\.isOpen).count ?? 0
@@ -299,29 +263,31 @@ struct HomeView: View {
             sectionTitle("หมวดหมู่", trailing: cuisine == nil ? nil : "ดูทั้งหมด") { cuisine = nil }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
-                    ForEach(Self.cuisines, id: \.0) { c in
-                        let name = c.0, icon = c.1, on = cuisine == name
-                        Button {
-                            withAnimation(.snappy) { cuisine = on ? nil : name }
-                        } label: {
-                            VStack(spacing: 8) {
-                                Image(systemName: icon)
-                                    .font(.title3)
-                                    .frame(width: 62, height: 62)
-                                    .foregroundStyle(on ? Theme.onInk : Theme.ink)
-                                    .background { Circle().fill(on ? Theme.ink : Theme.surface).shadow(color: .black.opacity(0.05), radius: 6, y: 3) }
-                                Text(name).font(.kCaption.weight(on ? .semibold : .regular)).foregroundStyle(Theme.ink).lineLimit(1)
-                            }
-                            .frame(width: 72)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(on ? .isSelected : [])
-                    }
+                    ForEach(Self.cuisines, id: \.0) { c in cuisineButton(c.0, c.1) }
                 }
                 .padding(.horizontal)
                 .padding(.vertical, 2)
             }
         }
+    }
+
+    private func cuisineButton(_ name: String, _ icon: String) -> some View {
+        let on = cuisine == name
+        return Button {
+            withAnimation(.snappy) { cuisine = on ? nil : name }
+        } label: {
+            VStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.title3)
+                    .frame(width: 62, height: 62)
+                    .foregroundStyle(on ? Theme.onInk : Theme.ink)
+                    .background { Circle().fill(on ? Theme.ink : Theme.surface).shadow(color: .black.opacity(0.05), radius: 6, y: 3) }
+                Text(name).font(.kCaption.weight(on ? .semibold : .regular)).foregroundStyle(Theme.ink).lineLimit(1)
+            }
+            .frame(width: 72)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var popularRow: some View {
@@ -395,7 +361,7 @@ struct HomeView: View {
             }
             // สร้างการ์ดครบตั้งแต่เปิดหน้า: วัดแล้ว LazyVStack สร้างการ์ดระหว่างเลื่อน ทำให้ main thread งานเพิ่ม ~1.5 เท่าและเฟรมหลุดมากกว่า
             // (รูปบนการ์ดย่อแล้วจึงไม่กินหน่วยความจำ · ถ้าร้านเกินหลักร้อยค่อยแบ่งหน้า)
-            let layout = screen.wide ? AnyLayout(CardColumns(minWidth: 320, spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
+            let layout = screen.wide ? AnyLayout(CardColumns(minWidth: 340, spacing: 12, most: 3)) : AnyLayout(VStackLayout(spacing: 12))
             layout {
                 ForEach(adShops(shown).map { s in AdSlot(shop: s) }) { slot in
                     NavigationLink(value: Route.shop(slot.shop.id)) {
@@ -476,6 +442,85 @@ struct HomeView: View {
         hits = (try? await APIClient.shared.get("/search?q=\(encoded)", as: SearchResponse.self).items) ?? []
     }
 
+}
+
+// MARK: - จอกว้าง (แบบ C2-HomeB): ร้านทางซ้าย ออเดอร์ที่กำลังทำ จับฉลาก และสั่งอีกครั้งทางขวา
+
+extension HomeView {
+    private var searching: Bool { !q.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    private var wideBody: some View {
+        let list = shown
+        return HStack(alignment: .top, spacing: Screen.gap) {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    if session.user?.isDemo == true { NoteBox(text: "คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง", tone: .warn) }
+                    wideHead
+                    if searching {
+                        if !hits.isEmpty { menuResults.padding(.horizontal, -16) }
+                    } else {
+                        if !screen.roomy { wideExtras }
+                        HStack(alignment: .top, spacing: 20) {
+                            wideCuisines
+                            PromoCarousel(banners: openBanners, height: 138).padding(.horizontal, -16).frame(maxWidth: .infinity)
+                        }
+                        if !screen.roomy, let uid = session.user?.id { OrderAgainRow(userId: uid) }
+                    }
+                    shopList(list).padding(.horizontal, -16)
+                }
+                .padding(.bottom, 32)
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .refreshable { await load() }
+            if screen.roomy {
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        wideExtras
+                        if let uid = session.user?.id { OrderAgainRow(userId: uid, column: true) }
+                    }
+                    .padding(.bottom, 32)
+                }
+                .frame(width: 306)
+            }
+        }
+        .padding(.horizontal, Screen.edge)
+    }
+
+    private var wideHead: some View {
+        HStack(spacing: 8) {
+            Text(greeting).font(.b(22, .bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+            ForEach(Self.methods, id: \.0) { m in Chip(title: m.1, on: method == m.0) { method = m.0 } }
+            filterMenu
+        }
+        .frame(minHeight: 44)
+    }
+
+    /// ออเดอร์ที่กำลังทำ + ทางเข้าจับฉลาก
+    private var wideExtras: some View {
+        let layout = screen.roomy ? AnyLayout(VStackLayout(spacing: 14)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            if let uid = session.user?.id { LiveOrderBar(userId: uid) }
+            NavigationLink(destination: SpinView()) { SpinEntry() }.buttonStyle(.plain)
+        }
+    }
+
+    private var wideCuisines: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("หมวดหมู่").font(.kTitle3).foregroundStyle(Theme.ink)
+                Spacer()
+                if cuisine != nil { Button("ดูทั้งหมด") { cuisine = nil }.font(.kSubheadline.weight(.medium)).foregroundStyle(Theme.brand) }
+            }
+            HStack(spacing: 0) {
+                ForEach(Self.cuisines, id: \.0) { c in
+                    cuisineButton(c.0, c.1)
+                    if c.0 != Self.cuisines.last?.0 { Spacer(minLength: 0) }
+                }
+            }
+        }
+        .frame(width: screen.window < 800 ? 432 : 468)
+    }
 }
 
 /// ช่องการ์ดโฆษณา (id แยกจากการ์ดปกติของร้านเดียวกัน)
@@ -609,25 +654,7 @@ struct Tag: View {
 
 /// ทางเข้าจับฉลาก (เขย่าปิ่นโต ได้ร้านเดียว)
 struct SpinEntry: View {
-    /// จอกว้าง: การ์ดสูงเท่าแบนเนอร์ ปิ่นโตอยู่บน
-    var tall = false
     var body: some View {
-        if tall { column } else { row }
-    }
-
-    private var column: some View {
-        VStack(spacing: 10) {
-            PintoDrawing().frame(width: 66, height: 80)
-            Text("คิดไม่ออก? เขย่าปิ่นโตเลย").font(.kHeadline).foregroundStyle(Theme.ink)
-            Text("ได้ร้านเดียวไปเลย").font(.kFootnote).foregroundStyle(Theme.muted)
-        }
-        .multilineTextAlignment(.center)
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: 220)
-        .cardSurface(radius: 22, shadow: 0.05, blur: 10, y: 4)
-    }
-
-    private var row: some View {
         HStack(spacing: 14) {
             PintoDrawing()
                 .frame(width: 44, height: 52)
@@ -646,11 +673,10 @@ struct SpinEntry: View {
 /// แบนเนอร์ใหญ่ด้านบน: โฆษณาร้าน (เลื่อนเองทุก 6 วินาที) · ไม่มีโฆษณา = การ์ดแนะนำของแอป
 struct PromoCarousel: View {
     let banners: [Banner]
+    var height: CGFloat = 170
     @State private var index = 0
     /// แบนเนอร์ที่ขึ้นในกรอบแล้วแต่ยังไม่ได้ส่งยอดแสดง
     @State private var pending: Set<String> = []
-    @Environment(\.screen) private var screen
-    private var height: CGFloat { screen.wide ? 220 : 170 }
     private let timer = Timer.publish(every: 6, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -702,7 +728,7 @@ struct PromoCarousel: View {
             }
         }
         // แบนเนอร์สูงคงที่ ส่วนการ์ดของแอปสูงตามข้อความ (ตัวอักษรใหญ่ก็ไม่ถูกตัด)
-        .frame(height: banners.isEmpty ? nil : height)
+        .frame(height: banners.isEmpty ? nil : 170)
     }
 
     private var houseCard: some View {
@@ -724,7 +750,7 @@ struct PromoCarousel: View {
                     .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
             }
             .padding(20)
-            .frame(maxWidth: .infinity, minHeight: height)
+            .frame(maxWidth: .infinity, minHeight: 170)
             .cardSurface(radius: 22, shadow: 0.05, blur: 10, y: 4)
             .padding(.horizontal)
         }
