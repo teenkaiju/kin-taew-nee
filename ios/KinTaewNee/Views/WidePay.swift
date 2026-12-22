@@ -8,26 +8,21 @@ struct WidePay: View {
     let detail: OrderDetail
     let reload: () async -> Void
     @Environment(\.screen) private var screen
-    /// เก็บไว้ที่นี่: หมุนจอแล้วช่อง QR ถูกสร้างใหม่ ไม่ต้องโหลดซ้ำ
-    @State private var svg: String?
 
     var body: some View {
         let shopPay = detail.order.payMethod == "payshop"
-        if screen.roomy {
+        // โครงเดียวกันทั้งสองแนว: หมุนจอแล้วช่อง QR ไม่ถูกสร้างใหม่ QR จึงไม่หายวูบ
+        let roomy = screen.roomy
+        let layout = roomy ? AnyLayout(HStackLayout(alignment: .top, spacing: Screen.gap)) : AnyLayout(VStackLayout(spacing: Screen.gap))
+        layout {
             HStack(alignment: .top, spacing: Screen.gap) {
-                pay(shopPay).frame(width: shopPay ? nil : 420).frame(maxWidth: shopPay ? .infinity : nil)
+                pay(shopPay).frame(maxWidth: roomy && !shopPay ? 420 : .infinity)
                 if !shopPay { SlipPanel(detail: detail, reload: reload).frame(maxWidth: .infinity) }
-                OrderSummary(detail: detail, map: true).frame(width: 296)
             }
-        } else {
-            VStack(spacing: Screen.gap) {
-                HStack(alignment: .top, spacing: Screen.gap) {
-                    pay(shopPay).frame(maxWidth: .infinity)
-                    if !shopPay { SlipPanel(detail: detail, reload: reload).frame(maxWidth: .infinity) }
-                }
-                .frame(maxHeight: 640)
-                OrderSummary(detail: detail, map: false).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            .frame(maxHeight: roomy ? .infinity : 640)
+            OrderSummary(detail: detail, map: roomy)
+                .frame(maxWidth: roomy ? 296 : .infinity, maxHeight: .infinity)
+                .frame(width: roomy ? 296 : nil)
         }
     }
 
@@ -39,7 +34,7 @@ struct WidePay: View {
                     .frame(maxWidth: 520).padding(22).frame(maxWidth: .infinity)
             }
             .panel()
-        } else { QRPanel(detail: detail, svg: $svg) }
+        } else { QRPanel(detail: detail) }
     }
 }
 
@@ -57,7 +52,7 @@ struct QRClock: View {
 
 private struct QRPanel: View {
     let detail: OrderDetail
-    @Binding var svg: String?
+    @State private var svg: String?
     @State private var holder = WebHolder()
     @State private var now = Int(Date().timeIntervalSince1970)
 

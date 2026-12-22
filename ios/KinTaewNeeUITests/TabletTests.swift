@@ -121,7 +121,12 @@ final class TabletTests: XCTestCase {
         launch()
         // ร้านในรายการ (ไม่ใช่การ์ดยอดนิยมที่เลื่อนข้าง หรือปุ่มหัวใจที่มีชื่อร้านอยู่ด้วย): การ์ดกว้างที่อยู่ล่างสุด
         func card() -> XCUIElement? {
-            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")).allElementsBoundByIndex.filter { $0.exists && $0.frame.minX >= 0 && $0.frame.maxX <= app.frame.width && $0.frame.width > 200 }.max { $0.frame.minY < $1.frame.minY }
+            let named = NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")
+            let onScreen: (XCUIElement) -> Bool = { $0.exists && $0.frame.minX >= 0 && $0.frame.maxX <= self.app.frame.width }
+            let rows = app.buttons.matching(named).allElementsBoundByIndex.filter { onScreen($0) && $0.frame.width > 200 }
+            // iPhone อ่านการ์ดเป็นชื่อร้านแยกจากปุ่ม
+            let found = rows.isEmpty ? app.staticTexts.matching(named).allElementsBoundByIndex.filter(onScreen) : rows
+            return found.max { $0.frame.minY < $1.frame.minY }
         }
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "[ตัวอย่าง]")).firstMatch.waitForExistence(timeout: 30), "รายการร้านโหลดไม่ขึ้น")
         // เลื่อนช้าทีละช่วง แล้วย้อนกลับถ้าเลยไป (การ์ดที่พ้นจอจะหายจากรายการ)
@@ -176,9 +181,15 @@ final class TabletTests: XCTestCase {
         pay.tap()
         XCTAssertTrue(app.staticTexts["ยอดที่ต้องโอน"].waitForExistence(timeout: 20), "ไม่ไปหน้าจ่ายเงิน")
         // QR ต้องขึ้นจริงและสแกนได้จากจอ
-        var qr: String?
-        for _ in 0 ..< 15 where qr == nil { sleep(1); qr = scan() }
-        XCTAssertTrue(qr?.hasPrefix("000201") == true, "สแกน QR พร้อมเพย์จากจอไม่ได้")
+        func scannable(_ side: String) {
+            var qr: String?
+            for _ in 0 ..< 15 where qr == nil { sleep(1); qr = scan() }
+            XCTAssertTrue(qr?.hasPrefix("000201") == true, "สแกน QR พร้อมเพย์จากจอ\(side)ไม่ได้")
+        }
+        scannable("แนวตั้ง")
+        turn(.landscapeLeft)
+        scannable("แนวนอน")
+        turn(.portrait)
         both("23-pay")
         XCTAssertTrue(app.buttons["แนบสลิป"].exists, "ไม่มีช่องแนบสลิป")
         app.buttons["กลับ"].firstMatch.tap()
