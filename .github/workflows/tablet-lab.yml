@@ -23,6 +23,7 @@ jobs:
         run: |
           npm ci > npm.log 2>&1
           scripts/ci-shop-backend.sh
+          npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-customer.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
       - name: Build
         run: |
           xcodebuild -project ios/KinTaewNee.xcodeproj -scheme KinTaewNee -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build-for-testing > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -80; tail -20 build.log; exit 1; }
