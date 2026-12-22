@@ -18,6 +18,8 @@ export type CustomerTab = keyof typeof ICONS;
 const ORDER = Object.keys(ICONS);
 /** แท็บก่อนหน้า: แถบล่างถูกวาดใหม่ทุกหน้า จึงจำไว้ให้ตัวเลือกเลื่อนมาจากแท็บเดิม */
 let previous: CustomerTab | null = null;
+/** ตัวเลขที่เห็นอยู่แล้ว: เด้งเฉพาะตอนเพิ่ม ไม่เด้งซ้ำตอนเปลี่ยนหน้า */
+let shownBadge = 0;
 const iconOf = (bar: HTMLElement, key: CustomerTab | null | undefined) =>
   (key ? bar.querySelectorAll<HTMLElement>(".tab-ic")[ORDER.indexOf(key)] : null) ?? null;
 
@@ -29,6 +31,9 @@ export function TabBar({ active, rail = false }: { active?: CustomerTab; rail?: 
   useEffect(() => {
     if (!wide) previous = active ?? null;
   }, [active, wide]);
+  useEffect(() => {
+    if (wide === rail) shownBadge = chatUnread;
+  }, [chatUnread, wide, rail]);
   // จอกว้างใช้แถบซ้ายที่อยู่นอกหน้า (WideFrame) แทนแถบล่างของแต่ละหน้า
   if (wide !== rail) return null;
   const login = (to: string) => (me?.user ? to : `/login?next=${encodeURIComponent(to)}`);
@@ -49,7 +54,7 @@ export function TabBar({ active, rail = false }: { active?: CustomerTab; rail?: 
           <path d={ICONS[key]} />
         </svg>
         {badge > 0 && (
-          <span className="tab-badge" aria-hidden="true">
+          <span key={badge} className={`tab-badge${badge > shownBadge ? " pop" : ""}`} aria-hidden="true">
             {badge > 9 ? "9+" : badge}
           </span>
         )}

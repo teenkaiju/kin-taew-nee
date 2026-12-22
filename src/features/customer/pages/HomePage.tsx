@@ -21,6 +21,9 @@ import WelcomePage, { welcomeSeen } from "./WelcomePage.tsx";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { Fold, Photo } from "@/lib/transitions.tsx";
 import { markFromAd } from "@/lib/ad-source.ts";
+import { useWide } from "@/lib/use-wide.ts";
+import { PhIcon, Pinto, PullPinto } from "@/features/customer/phone/kit.tsx";
+import { OrderStatusBar } from "@/features/customer/phone/PhoneHome.tsx";
 import { canServe, noteFirstSeen, orderBanners, viewsToCount, VIEW_GAP_S, type FirstSeenLog } from "@shared/banner-rotation.ts";
 
 type ShopSummary = {
@@ -77,6 +80,7 @@ const CUISINE_ICONS: Record<string, string> = {
 
 export default function HomePage() {
   const { me } = useSession();
+  const wide = useWide();
   const [welcome, setWelcome] = useState(() => !welcomeSeen());
   // บัญชีทดลอง: เห็นร้านทดลองด้วย (ร้านจริงสั่งไม่ได้)
   const demo = !!me?.user?.is_demo;
@@ -105,19 +109,27 @@ export default function HomePage() {
     if (unread > (prevUnread ?? 0)) replay(bellRef.current, "an-wiggle");
   }, [unread, prevUnread]);
 
-  useEffect(() => {
+  const loadBanners = () =>
     fetchRecent<{ banners: Banner[] }>("/banners")
       .then((r) => (setBanners(r.banners), setBannersFresh(true)))
       .catch(() => {});
-  }, []);
-  useEffect(() => {
-    let alive = true;
+  const loadShops = (alive: () => boolean = () => true) =>
     Promise.all([
       fetchRecent<{ shops: ShopSummary[] }>("/shops"),
       demo ? api<{ shops: ShopSummary[] }>("/demo/shops").catch(() => ({ shops: [] })) : Promise.resolve({ shops: [] as ShopSummary[] }),
     ])
-      .then(([r, d]) => alive && setShops(d.shops.length ? [...d.shops, ...r.shops] : r.shops))
-      .catch((e) => alive && setError(e.message));
+      .then(([r, d]) => {
+        if (!alive()) return;
+        setShops(d.shops.length ? [...d.shops, ...r.shops] : r.shops);
+        setError(null);
+      })
+      .catch((e) => alive() && setError(e.message));
+  useEffect(() => {
+    loadBanners();
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    loadShops(() => alive);
     return () => {
       alive = false;
     };
@@ -222,8 +234,7 @@ export default function HomePage() {
   );
 
   if (welcome && me && !me.user) return <WelcomePage onDone={() => setWelcome(false)} />;
-  return (
-    <div className="phone home-page">
+  const body = (
       <div className="phone-body">
         <div className="home-hero">
           <div className="home-head">
@@ -268,6 +279,7 @@ export default function HomePage() {
             {shops && <span className="home-sub">{openCount ? t("เปิดอยู่ {n} ร้าน", { n: openCount }) : t("ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้")}</span>}
           </div>
           <div className="home-search-row">
+            {wide ? (
             <label className="search">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" />
@@ -275,6 +287,12 @@ export default function HomePage() {
               </svg>
               <input placeholder={t("ค้นหาร้านหรือเมนู เช่น ข้าวมันไก่")} aria-label={t("ค้นหาร้านหรือเมนู")} value={q} onChange={(e) => setQ(e.target.value)} />
             </label>
+            ) : (
+              <Link href="/search" className="search">
+                <PhIcon name="search" size={20} />
+                <span>{t("ค้นหาร้านหรือเมนู")}</span>
+              </Link>
+            )}
             <button
               type="button"
               className="home-filter"
@@ -349,13 +367,14 @@ export default function HomePage() {
             </button>
           ))}
         </div>
-        {!q && !cuisine && (
+        {!q && !cuisine && (openBanners.length > 0 || wide) && (
           <div className={`home-top${openBanners.length ? "" : " solo"}`}>
             {openBanners.length > 0 && <BannerStrip banners={openBanners} fresh={bannersFresh} />}
-            <SpinEntry />
+            {wide && <SpinEntry />}
           </div>
         )}
         {me?.user && !q && !cuisine && <OrderAgain userId={me.user.id} />}
+        {!wide && !q && !cuisine && <SpinEntry />}
         {popular.length > 1 && !q && !cuisine && (
           <section className="stack" style={{ gap: 8 }}>
             <h2 className="home-h">{t("ยอดนิยมใกล้คุณ")}</h2>
@@ -403,6 +422,11 @@ export default function HomePage() {
           {shown.map((s, i) => card(s, i + adShops.length))}
         </div>
       </div>
+  );
+  return (
+    <div className="phone home-page">
+      {wide ? body : <PullPinto onRefresh={() => Promise.all([loadShops(), loadBanners()])}>{body}</PullPinto>}
+      {!wide && <OrderStatusBar />}
       <TabBar active="home" />
     </div>
   );
@@ -460,6 +484,18 @@ function MenuResults({ q }: { q: string }) {
 
 /** ทางเข้าจับฉลาก (หน้าแรก) · การ์ดคว่ำ 3 ใบสีส้มเหมือนแอป iOS */
 function SpinEntry() {
+  const wide = useWide();
+  if (!wide)
+    return (
+      <Link href="/spin" className="ph-spin-entry">
+        <Pinto height={56} />
+        <span className="txt">
+          <strong>{t("คิดไม่ออก? เขย่าปิ่นโตเลย")}</strong>
+          <span>{t("เขย่าเครื่องหรือแตะปิ่นโต ได้ร้านเดียวไปเลย")}</span>
+        </span>
+        <PhIcon name="next" size={18} />
+      </Link>
+    );
   return (
     <Link href="/spin" className="spin-entry">
       <span className="spin-mini" aria-hidden="true">

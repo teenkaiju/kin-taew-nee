@@ -22,17 +22,19 @@ import { hasReceipt } from "@/features/customer/pages/ReceiptPage.tsx";
 import { orderOnce, setPaying } from "@/lib/resume.ts";
 import { isIos, saveImageFile, useSavableImage } from "@/lib/save-image.ts";
 import { useSession } from "@/app/session.tsx";
+import { useWide } from "@/lib/use-wide.ts";
+import PhoneOrder from "@/features/customer/phone/PhoneOrder.tsx";
 import { PROBLEM_WINDOW_DAYS } from "@shared/problems.ts";
 import { statusSound } from "@shared/order-sounds.ts";
 import { customerSound } from "@/lib/sound.ts";
 import type { Problem } from "@/features/customer/pages/ProblemPage.tsx";
 
 /** สลิปค้างตรวจนานเท่านี้ (นาที) แสดงทางเลือกให้ลูกค้า */
-const SLIP_SLOW_MIN = 15;
+export const SLIP_SLOW_MIN = 15;
 
 type Round = { id: string; code: string; status: string; total: number; created_at: number };
 
-type OrderData = {
+export type OrderData = {
   order: {
     id: string;
     code: string;
@@ -63,6 +65,8 @@ type OrderData = {
     table_session?: string | null;
     created_at: number;
     paid_at: number | null;
+    slip_uploaded_at?: number | null;
+    ready_at?: number | null;
     pickup_at?: number | null;
     slip_check?: { auto_passed?: boolean; amount_read?: number | null; amount_match?: boolean | null } | null;
   };
@@ -78,6 +82,7 @@ type OrderData = {
     choices?: string[];
   }[];
   chat_unread: number;
+  extras_total?: number;
   shop: { id: string; name: string; phone: string; promptpay_name: string; lat?: number | null; lng?: number | null };
   promptpay_hint: string;
   refund: CustomerRefund | null;
@@ -102,7 +107,7 @@ const STEP_LABEL: Record<string, string> = translated({
 });
 
 /** สถานะเรื่องที่แจ้ง (บรรทัดเดียวกับหน้าแจ้งปัญหา) */
-function problemLine(p: Problem): string {
+export function problemLine(p: Problem): string {
   if (p.status === "escalated") return t("ร้านยังไม่ตอบเกิน 24 ชม. ทีมงานกินแถวนี้กำลังช่วยดู");
   if (p.status === "following") return t("ทีมงานกินแถวนี้กำลังช่วยตามเรื่องกับร้าน");
   return p.shop_replied_at ? t("ร้านตอบแล้ว คุยต่อในแชทของออเดอร์") : t("ส่งเรื่องให้ร้านแล้ว รอร้านตอบในแชท");
@@ -110,6 +115,7 @@ function problemLine(p: Problem): string {
 
 export default function OrderPage({ orderId }: { orderId: string }) {
   const { me } = useSession();
+  const wide = useWide();
   const [data, setData] = useState<OrderData | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -198,6 +204,8 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   const left = Math.max(0, order.qr_expires_at - nowSec);
   const qrLive = order.status === "pending_payment" && left > 0;
 
+  if (!wide)
+    return <PhoneOrder data={data} left={left} qrLive={qrLive} reload={load} error={error} problem={problem} canReport={canReport} onChat={openChat} />;
   const terminal = TERMINAL.includes(order.status);
   const pickupReady = order.method === "pickup" && order.status === "ready" && !data.refund;
   const title = paying
@@ -841,7 +849,7 @@ function ReviewBlock({ orderId }: { orderId: string }) {
 }
 
 /** กินที่ร้านเป็นรอบ: ทุกรอบของโต๊ะนี้ แต่ละรอบจ่ายแยก + ยอดรวมทั้งโต๊ะ · สั่งเพิ่ม / ออกจากโต๊ะ */
-function TableRounds({ data }: { data: OrderData }) {
+export function TableRounds({ data }: { data: OrderData }) {
   const { order, shop } = data;
   const rounds = data.rounds ?? [];
   const seated = getTable(shop.id)?.sid === order.table_session;

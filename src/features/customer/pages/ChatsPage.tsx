@@ -11,9 +11,12 @@ import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { PageHead } from "@/features/customer/components/kit.tsx";
 import { usePolling } from "@/lib/polling.ts";
 import { locale, t } from "@/lib/i18n.ts";
+import { useWide } from "@/lib/use-wide.ts";
+import { PhoneChats } from "@/features/customer/phone/PhoneLists.tsx";
 
-type Chat = {
+export type Chat = {
   order_id: string;
+  shop_id?: string;
   code: string;
   status: string;
   shop_name: string;
@@ -44,6 +47,7 @@ function when(sec: number) {
 
 export default function ChatsPage() {
   const { me } = useSession();
+  const wide = useWide();
   const [chats, setChats] = useState<Chat[] | null>(() => last<{ chats: Chat[] }>("/chats")?.chats ?? null);
   const [warm] = useState(() => chats !== null);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +63,7 @@ export default function ChatsPage() {
   }, [me?.user?.id]);
   usePolling(load, 10000, !!me?.user);
 
+  if (!wide) return <PhoneChats chats={chats} error={error} reload={load} />;
   const live = chats?.filter((c) => c.open) ?? [];
   const done = chats?.filter((c) => !c.open) ?? [];
   const row = (c: Chat, i: number) => (

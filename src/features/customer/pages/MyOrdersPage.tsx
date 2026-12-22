@@ -12,6 +12,8 @@ import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { PageHead } from "@/features/customer/components/kit.tsx";
 import { reorder } from "@/features/customer/pages/OrderPage.tsx";
 import { locale, t } from "@/lib/i18n.ts";
+import { useWide } from "@/lib/use-wide.ts";
+import { PhoneOrders } from "@/features/customer/phone/PhoneLists.tsx";
 
 type Row = {
   id: string;
@@ -148,7 +150,12 @@ const Avatar = ({ name, size }: { name: string; size: number }) => (
   </span>
 );
 
+/** มือถือ = สองช่อง กำลังทำ/ที่ผ่านมา (phone/PhoneLists.tsx) · จอกว้าง = รายการข้างซ้ายแบบเดิม */
 export default function MyOrdersPage() {
+  return useWide() ? <WideOrders /> : <PhoneOrders />;
+}
+
+function WideOrders() {
   const { me } = useSession();
   // กลับมาแท็บนี้ = เห็นรายการล่าสุดทันที แล้วโหลดสถานะใหม่มาแทน
   const [orders, setOrders] = useState<Row[] | null>(() => last<{ orders: Row[] }>("/orders")?.orders ?? null);

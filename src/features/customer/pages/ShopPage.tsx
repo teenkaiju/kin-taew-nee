@@ -24,6 +24,8 @@ import { getTable, scanTable } from "@/lib/table.ts";
 import { tableFromSearch } from "@shared/table.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { useWide } from "@/lib/use-wide.ts";
+import { PhIcon } from "@/features/customer/phone/kit.tsx";
+import { PhoneCartBar, PhoneMenuRow, PhoneMenuTabs, PhoneShopBar, PhoneShopHead, quickNotes } from "@/features/customer/phone/PhoneShop.tsx";
 import { CopyIcon, Photo, SlideMark, SoftPrice, useCopied } from "@/lib/transitions.tsx";
 
 export type ClosureNotice = Closure & { now: boolean; reopen: string };
@@ -182,6 +184,104 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   const dist = distanceTo(myLoc, shop);
   const mapUrl = shop.lat != null && shop.lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${shop.lat},${shop.lng}` : null;
 
+  /** ที่ตั้ง เวลาเปิด และรีวิว ท้ายหน้า (มือถือและจอกว้างใช้ร่วมกัน) */
+  const about = (
+    <>
+      {shop.hours.auto && <HoursTable hours={shop.hours} />}
+      {shop.lat != null && shop.lng != null && (
+        <section className="stack" style={{ gap: 8, padding: "16px 0" }}>
+          <h2 style={{ fontSize: 17 }}>{t("ที่ตั้งร้าน")}</h2>
+          <MapView point={{ lat: shop.lat, lng: shop.lng }} />
+          {!wide && mapUrl && (
+            <a className="ph-btn soft s42" href={mapUrl} target="_blank" rel="noopener noreferrer">
+              <PhIcon name="way" size={20} />
+              {t("นำทางไปร้าน")}
+            </a>
+          )}
+        </section>
+      )}
+      <Reviews shopId={shop.id} count={shop.rating_count} />
+    </>
+  );
+  const promoPart = cat === "all" && promos.length > 0 && (
+    <section className="stack" style={{ gap: 8, padding: "12px 0 4px" }} aria-labelledby="promo-h">
+      <div className="row between">
+        <h2 id="promo-h" style={{ fontSize: 17 }}>
+          {t("โปรโมชัน")}
+        </h2>
+        <Link href={`/s/${shopId}/promos`} className="small">
+          {t("โปรและโค้ดทั้งหมด")}
+        </Link>
+      </div>
+      <PromoCards promos={promos} inCart={(k) => cart[k] ?? 0} onAdd={(k) => add(k, 1)} canAdd={shop.is_open} />
+    </section>
+  );
+  const sheet = open && (
+    <ItemSheet
+      item={open}
+      shopName={shop.name}
+      disabled={!shop.is_open || !open.available}
+      onClose={() => setOpen(null)}
+      quick={wide ? undefined : quickNotes(shop.cuisine)}
+      fav={
+        !wide && favMenus.ready ? (
+          <FavButton className="ph-round ph-heart" kind="menu" on={favMenus.ids.has(open.id)} name={open.name} onToggle={() => favMenus.toggle(open.id)} />
+        ) : undefined
+      }
+      onAdd={(choices, note, n) => {
+        const k = lineKey(open.id, choices, note);
+        setCart({ ...cart, [k]: (cart[k] ?? 0) + n });
+        setOpen(null);
+      }}
+    />
+  );
+  if (!wide)
+    return (
+      <div className="phone ph ph-shop">
+        <PhoneShopBar shop={shop} fav={favs.ids.has(shop.id)} onFav={() => favs.toggle(shop.id)} />
+        <Cover shop={shop} />
+        <div className="ph-shopsheet">
+          <PhoneShopHead shop={shop} distance={dist?.text ?? null}>
+            {shop.closure && <ClosureBox c={shop.closure} />}
+            {seatedLabel ? (
+              <div className="table-seated" role="status">
+                <span className="ic">
+                  <Icon name="qr" size={22} />
+                </span>
+                <span className="stack" style={{ gap: 0 }}>
+                  <strong>{t("สแกนโต๊ะ {0} แล้ว", { 0: seatedLabel })}</strong>
+                  <span className="small">{t("สั่งได้เลย ร้านเสิร์ฟที่โต๊ะ จ่ายตอนสั่ง")}</span>
+                </span>
+              </div>
+            ) : (
+              scan && !scan.dinein && <div className="ph-note warn">{t("ร้านนี้ยังไม่เปิดสั่งแบบกินที่ร้าน · สั่งแบบอื่นได้ตามปกติ")}</div>
+            )}
+            <ShopCodes shopId={shop.id} />
+          </PhoneShopHead>
+          {categories.length > 0 && <PhoneMenuTabs list={categories} on={cat} onPick={setCat} />}
+          {promoPart}
+          {shown.length === 0 && <div className="empty">{t("ร้านยังไม่มีเมนู")}</div>}
+          {shown.map((it) => (
+            <PhoneMenuRow
+              key={it.id}
+              item={it}
+              deal={deals[it.id]}
+              qty={qtyOf(it.id)}
+              open={shop.is_open}
+              onOpen={() => setOpen(it)}
+              onAdd={(from) => {
+                if (hasOpts(it)) return setOpen(it);
+                flyFrom.current = from;
+                add(it.id, 1);
+              }}
+            />
+          ))}
+          {about}
+        </div>
+        {sheet}
+        {count > 0 && <PhoneCartBar shopId={shopId} count={count} total={total} countRef={countRef} />}
+      </div>
+    );
   const page = (
     <div className="phone shop-page">
       <div className="cover-wrap">
@@ -278,19 +378,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
         </div>
       )}
       <div style={{ padding: "0 16px", flex: 1 }}>
-        {cat === "all" && promos.length > 0 && (
-          <section className="stack" style={{ gap: 8, padding: "12px 0 4px" }} aria-labelledby="promo-h">
-            <div className="row between">
-              <h2 id="promo-h" style={{ fontSize: 17 }}>
-                {t("โปรโมชัน")}
-              </h2>
-              <Link href={`/s/${shopId}/promos`} className="small">
-                {t("โปรและโค้ดทั้งหมด")}
-              </Link>
-            </div>
-            <PromoCards promos={promos} inCart={(k) => cart[k] ?? 0} onAdd={(k) => add(k, 1)} canAdd={shop.is_open} />
-          </section>
-        )}
+        {promoPart}
         {shown.length === 0 && <div className="empty">{t("ร้านยังไม่มีเมนู")}</div>}
         <div className="menu-grid">
           {shown.map((it) => {
@@ -357,45 +445,11 @@ export default function ShopPage({ shopId }: { shopId: string }) {
             );
           })}
         </div>
-        {shop.hours.auto && <HoursTable hours={shop.hours} />}
-        {shop.lat != null && shop.lng != null && (
-          <section className="stack" style={{ gap: 8, padding: "16px 0" }}>
-            <h2 style={{ fontSize: 17 }}>{t("ที่ตั้งร้าน")}</h2>
-            <MapView point={{ lat: shop.lat, lng: shop.lng }} />
-          </section>
-        )}
-        <Reviews shopId={shop.id} count={shop.rating_count} />
+        {about}
       </div>
-      {open && (
-        <ItemSheet
-          item={open}
-          shopName={shop.name}
-          disabled={!shop.is_open}
-          onClose={() => setOpen(null)}
-          onAdd={(choices, note, n) => {
-            const k = lineKey(open.id, choices, note);
-            setCart({ ...cart, [k]: (cart[k] ?? 0) + n });
-            setOpen(null);
-          }}
-        />
-      )}
-      {count > 0 && !wide && (
-        <div className="bottom-bar cart-bar">
-          <Link href={`/s/${shopId}/checkout`} className="btn primary block" style={{ justifyContent: "space-between", padding: "0 16px" }}>
-            <span>
-              {t("ดูตะกร้า ·")}{" "}
-              <span ref={countRef} className="count">
-                {count}
-              </span>{" "}
-              {t("รายการ")}
-            </span>
-            <SoftPrice value={total} />
-          </Link>
-        </div>
-      )}
+      {sheet}
     </div>
   );
-  if (!wide) return page;
   return (
     <div className="shop-wide">
       {page}

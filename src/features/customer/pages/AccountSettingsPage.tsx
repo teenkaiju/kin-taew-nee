@@ -11,6 +11,8 @@ import { PageHead } from "@/features/customer/components/kit.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { setSoundEnabled, soundEnabled, unlockSound, customerSound } from "@/lib/sound.ts";
 import { t } from "@/lib/i18n.ts";
+import { useWide } from "@/lib/use-wide.ts";
+import { PhoneSettings } from "@/features/customer/phone/PhoneAccount.tsx";
 
 /** ไอคอนเส้นของหน้าบัญชี (ตามดีไซน์ iOS) */
 const ACCT_ICONS = {
@@ -139,12 +141,17 @@ export function useSignedIn(path: string): NonNullable<Me["user"]> | null {
 export const providerName = (via: string | null | undefined) => (via === "line" ? "LINE" : via === "apple" ? "Apple" : "Google");
 
 export default function AccountSettingsPage() {
+  const wide = useWide();
   const user = useSignedIn("/account/settings");
+  if (!user) return <Loading />;
+  return wide ? <WideSettings user={user} /> : <PhoneSettings user={user} />;
+}
+
+function WideSettings({ user }: { user: NonNullable<Me["user"]> }) {
   const [notifyOn, setNotifyOn] = useState<number | null>(null);
   const [blocked, setBlocked] = useState<number | null>(null);
   const [sound, setSound] = useState(soundEnabled);
   useEffect(() => {
-    if (!user) return;
     // นับไม่ได้ = ซ่อนตัวเลขเฉย ๆ
     api<{ prefs: Record<string, boolean> }>("/account/notify-prefs")
       .then((r) => setNotifyOn(Object.values(r.prefs).filter(Boolean).length))
@@ -152,8 +159,7 @@ export default function AccountSettingsPage() {
     api<{ shop_ids: string[] }>("/blocks")
       .then((r) => setBlocked(r.shop_ids.length))
       .catch(() => {});
-  }, [user?.id]);
-  if (!user) return <Loading />;
+  }, [user.id]);
   return (
     <AcctSubpage back="/account" title={t("ตั้งค่า")}>
       <section aria-labelledby="set-main">

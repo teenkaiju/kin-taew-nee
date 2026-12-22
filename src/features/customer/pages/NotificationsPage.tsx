@@ -7,14 +7,18 @@ import { PushCard } from "@/components/PushCard.tsx";
 import { NotificationList } from "@/components/NotificationList.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { t } from "@/lib/i18n.ts";
+import { useWide } from "@/lib/use-wide.ts";
+import { PhoneNotifications } from "@/features/customer/phone/PhoneLists.tsx";
 
 export default function NotificationsPage() {
   const { me } = useSession();
+  const wide = useWide();
 
   useEffect(() => {
     if (me && !me.user) navigate("/login?next=/notifications");
   }, [me]);
 
+  if (!wide) return <PhoneNotifications />;
   return (
     <div className="phone notify-page">
       <PageHead title={t("การแจ้งเตือน")} />
