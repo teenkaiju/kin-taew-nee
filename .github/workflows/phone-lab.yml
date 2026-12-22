@@ -1,11 +1,11 @@
 name: Phone lab ios (temporary)
 on:
   push:
-    branches: [phone-lab-ios2]
+    branches: [phone-lab-ios]
 permissions:
   contents: read
 concurrency:
-  group: phone-lab-ios2
+  group: phone-lab-ios
   cancel-in-progress: true
 jobs:
   build:
@@ -22,14 +22,12 @@ jobs:
   pages:
     needs: build
     runs-on: macos-15-intel
-    timeout-minutes: 50
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { only: testHistory, look: "" }
-          - { only: testHome, look: "" }
-          - { only: testTabs, look: dark }
+          - { only: "", look: "" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
