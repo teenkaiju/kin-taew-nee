@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 5 แท็บล่าง (หน้าแรก · จับฉลาก · ออเดอร์ · แชท · บัญชี) แจ้งเตือนอยู่ที่ปุ่มกระดิ่งหน้าแรก
+/// ทางเข้าแอป: แท็บ + หน้าต้อนรับ ข้อกำหนด และตัวเลขแชทที่ยังไม่อ่าน
 struct RootView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var favorites: FavoritesStore
@@ -10,24 +10,7 @@ struct RootView: View {
     @State private var chatUnread = 0
 
     var body: some View {
-        TabView(selection: $tab) {
-            NavigationStack { HomeView().appDestinations() }
-                .tabItem { Label("หน้าแรก", systemImage: "house") }
-                .tag(0)
-            NavigationStack { SpinView().appDestinations() }
-                .tabItem { Label("จับฉลาก", image: "PintoTab") }
-                .tag(1)
-            NavigationStack { OrdersListView().appDestinations() }
-                .tabItem { Label("ออเดอร์", systemImage: "receipt") }
-                .tag(2)
-            NavigationStack { ChatsListView().appDestinations() }
-                .tabItem { Label("แชท", systemImage: "bubble.left.and.bubble.right") }
-                .badge(chatUnread)
-                .tag(3)
-            NavigationStack { AccountView().appDestinations() }
-                .tabItem { Label("บัญชี", systemImage: "person") }
-                .tag(4)
-        }
+        ScreenReader { MainTabs(tab: $tab, chatUnread: chatUnread) }
         .sensoryFeedback(.selection, trigger: tab)
         .fullScreenCover(isPresented: Binding(get: { session.loaded && !session.isLoggedIn && !welcomeSeen }, set: { _ in })) {
             WelcomeView { welcomeSeen = true }
@@ -55,6 +38,60 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             Task { await session.reload() }
+        }
+    }
+}
+
+/// 5 แท็บ (หน้าแรก · จับฉลาก · ออเดอร์ · แชท · บัญชี) แจ้งเตือนอยู่ที่ปุ่มกระดิ่งหน้าแรก
+/// จอแคบ = แถบล่าง · จอกว้าง (iPad) = แถบซ้าย ออเดอร์ แชท บัญชีเป็นสองช่อง
+private struct MainTabs: View {
+    @EnvironmentObject private var session: Session
+    @Environment(\.screen) private var screen
+    @Binding var tab: Int
+    let chatUnread: Int
+    @State private var resets: [Int: Int] = [:]
+
+    private var items: [RailItem] {
+        [
+            RailItem(id: 0, title: "หน้าแรก", icon: Image(systemName: "house")),
+            RailItem(id: 1, title: "จับฉลาก", icon: Image("PintoTab")),
+            RailItem(id: 2, title: "ออเดอร์", icon: Image(systemName: "receipt")),
+            RailItem(id: 3, title: "แชท", icon: Image(systemName: "bubble.left.and.bubble.right"), badge: chatUnread),
+            RailItem(id: 4, title: "บัญชี", icon: Image(systemName: "person")),
+        ]
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if screen.wide {
+                SideRail(items: items, selected: tab) { t in
+                    // แตะแท็บเดิมซ้ำ = กลับหน้าแรกของแท็บ (เหมือนแถบล่าง)
+                    if t == tab { resets[t, default: 0] += 1 } else { tab = t }
+                }
+            }
+            // TabView ตัวเดียวกันทั้งจอแคบและกว้าง: ย่อ/ขยายหน้าต่างแล้วยังอยู่แท็บเดิม
+            TabView(selection: $tab) {
+                ForEach(items) { i in
+                    page(i.id)
+                        .id(resets[i.id, default: 0])
+                        .toolbar(screen.wide ? .hidden : .automatic, for: .tabBar)
+                        .tabItem { Label { Text(i.title) } icon: { i.icon } }
+                        .badge(i.badge)
+                        .tag(i.id)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func page(_ i: Int) -> some View {
+        let user = session.user?.id
+        switch i {
+        case 0: NavigationStack { HomeView().appDestinations() }
+        case 1: NavigationStack { SpinView().appDestinations() }
+        case 2: SplitStack(split: user != nil, empty: "เลือกออเดอร์จากรายการด้านซ้าย", icon: "receipt") { OrdersListView() }.id(user)
+        case 3: SplitStack(split: user != nil, empty: "เลือกแชทจากรายการด้านซ้าย", icon: "bubble.left.and.bubble.right") { ChatsListView() }.id(user)
+        default: SplitStack(split: user != nil, empty: "เลือกจากรายการด้านซ้าย", icon: "person") { AccountView() }.id(user)
         }
     }
 }
@@ -89,6 +126,7 @@ struct WelcomeView: View {
                 .padding(.bottom, 8)
         }
         .padding(24)
+        .frame(maxWidth: 520)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.heroBg)
         .sheet(isPresented: $showLogin, onDismiss: onDone) { LoginView() }

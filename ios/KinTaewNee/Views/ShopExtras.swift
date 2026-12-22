@@ -188,9 +188,7 @@ struct OrderAgainRow: View {
         .task(id: userId) {
             list = (try? await APIClient.shared.fetch("/orders/again", as: AgainResponse.self).orders) ?? list
         }
-        .navigationDestination(isPresented: Binding(get: { goShop != nil }, set: { if !$0 { goShop = nil } })) {
-            if let id = goShop { CheckoutView(shopId: id) }
-        }
+        .opensCheckout($goShop)
     }
 
     private func card(_ o: AgainOrder) -> some View {

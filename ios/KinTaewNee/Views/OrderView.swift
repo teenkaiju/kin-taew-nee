@@ -6,6 +6,7 @@ import WebKit
 /// หน้าออเดอร์: สถานะ (อัปเดตทุก 6 วินาที) · จ่ายเงิน (QR พร้อมเพย์ + แนบสลิป / เป๋าตัง) · คิว · แชท · รีวิว
 struct OrderView: View {
     let orderId: String
+    @Environment(\.screen) private var screen
     @State private var data: OrderDetail?
     @State private var error: String?
     @State private var now = Int(Date().timeIntervalSince1970)
@@ -31,11 +32,15 @@ struct OrderView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            // จอกว้าง: การ์ดเรียงสองคอลัมน์
+            let layout = screen.wide ? AnyLayout(CardColumns(minWidth: 330, most: 2)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+            layout {
                 ErrorBanner(message: error)
                 if let d = data { content(d) } else if error == nil { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
             }
             .padding()
+            .frame(maxWidth: screen.wide ? 1040 : .infinity)
+            .frame(maxWidth: .infinity)
         }
         .background(Theme.bgSoft)
         .navigationTitle(data.map { "ออเดอร์ #\($0.order.code)" } ?? "ออเดอร์")

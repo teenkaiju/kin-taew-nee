@@ -5,6 +5,7 @@ struct HomeView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var favorites: FavoritesStore
     @StateObject private var loc = LocationProvider()
+    @Environment(\.screen) private var screen
 
     // เริ่มจากของที่เห็นล่าสุด (เปิดแอป/กลับมาหน้านี้ไม่ต้องรอหมุน) แล้วโหลดของใหม่มาแทนใน load()
     @State private var shops: [ShopSummary]? = APIClient.shared.last("/shops", as: ShopsResponse.self)?.shops
@@ -40,16 +41,29 @@ struct HomeView: View {
                 if !q.trimmingCharacters(in: .whitespaces).isEmpty {
                     if !hits.isEmpty { menuResults }
                 } else {
-                    PromoCarousel(banners: openBanners)
+                    if screen.wide {
+                        // จอกว้าง: แบนเนอร์คู่กับทางเข้าจับฉลาก
+                        HStack(spacing: 0) {
+                            PromoCarousel(banners: openBanners).frame(maxWidth: .infinity)
+                            NavigationLink(destination: SpinView()) { SpinEntry(tall: true) }.buttonStyle(.plain)
+                                .frame(width: screen.pane < 900 ? 220 : 300)
+                                .padding(.trailing)
+                        }
+                    } else {
+                        PromoCarousel(banners: openBanners)
+                    }
                     if let uid = session.user?.id { OrderAgainRow(userId: uid).padding(.horizontal) }
                     cuisineRow
-                    NavigationLink(destination: SpinView()) { SpinEntry() }.buttonStyle(.plain).padding(.horizontal)
+                    if !screen.wide {
+                        NavigationLink(destination: SpinView()) { SpinEntry() }.buttonStyle(.plain).padding(.horizontal)
+                    }
                     if cuisine == nil && !popular.isEmpty { popularRow }
                 }
                 shopList(list)
             }
             .padding(.top, 8)
             .padding(.bottom, 32)
+            .frame(maxWidth: 1240)
             // เนื้อหากว้างเท่าจอเสมอ
             .containerRelativeFrame(.horizontal)
         }
@@ -136,26 +150,31 @@ struct HomeView: View {
                 }
             }
             Text(greeting).font(.kTitle2).foregroundStyle(Theme.ink)
-            HStack(spacing: 10) {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
-                    TextField("", text: $q, prompt: Text("ค้นหาร้านหรือเมนู").foregroundStyle(Theme.muted))
-                        .font(.kBody)
-                        .foregroundStyle(Theme.ink)
-                        .submitLabel(.search)
-                    if !q.isEmpty {
-                        Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted) }
-                            .accessibilityLabel("ล้างคำค้นหา")
+            // จอกว้าง: ตัวกรองวิธีรับอยู่แถวเดียวกับช่องค้นหา
+            let row = screen.pane >= 640 ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+            row {
+                HStack(spacing: 10) {
+                    HStack {
+                        Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
+                        TextField("", text: $q, prompt: Text("ค้นหาร้านหรือเมนู").foregroundStyle(Theme.muted))
+                            .font(.kBody)
+                            .foregroundStyle(Theme.ink)
+                            .submitLabel(.search)
+                        if !q.isEmpty {
+                            Button { q = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted) }
+                                .accessibilityLabel("ล้างคำค้นหา")
+                        }
+                    }
+                    .padding(.horizontal, 14).frame(height: 50)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    filterMenu
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Self.methods, id: \.0) { m in Chip(title: m.1, on: method == m.0) { method = m.0 } }
                     }
                 }
-                .padding(.horizontal, 14).frame(height: 50)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                filterMenu
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Self.methods, id: \.0) { m in Chip(title: m.1, on: method == m.0) { method = m.0 } }
-                }
+                .frame(maxWidth: screen.pane >= 640 ? 340 : .infinity)
             }
         }
         .padding(.horizontal)
@@ -314,7 +333,8 @@ struct HomeView: View {
             }
             // สร้างการ์ดครบตั้งแต่เปิดหน้า: วัดแล้ว LazyVStack สร้างการ์ดระหว่างเลื่อน ทำให้ main thread งานเพิ่ม ~1.5 เท่าและเฟรมหลุดมากกว่า
             // (รูปบนการ์ดย่อแล้วจึงไม่กินหน่วยความจำ · ถ้าร้านเกินหลักร้อยค่อยแบ่งหน้า)
-            VStack(spacing: 12) {
+            let layout = screen.wide ? AnyLayout(CardColumns(minWidth: 320, spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
+            layout {
                 ForEach(adShops(shown).map { s in AdSlot(shop: s) }) { slot in
                     NavigationLink(value: Route.shop(slot.shop.id)) {
                         ShopCard(shop: slot.shop, distance: loc.distanceText(lat: slot.shop.lat, lng: slot.shop.lng), fav: favorites.ids.contains(slot.shop.id), ad: true) {
@@ -323,6 +343,7 @@ struct HomeView: View {
                     }
                     .buttonStyle(.plain)
                     .simultaneousGesture(TapGesture().onEnded { Ads.tapAdCard(slot.shop.id) })
+                    .columnItem()
                 }
                 ForEach(shown) { s in
                     NavigationLink(value: Route.shop(s.id)) {
@@ -331,6 +352,7 @@ struct HomeView: View {
                         }
                     }
                     .buttonStyle(.plain)
+                    .columnItem()
                 }
             }
         }
@@ -525,7 +547,25 @@ struct Tag: View {
 
 /// ทางเข้าจับฉลาก (เขย่าปิ่นโต ได้ร้านเดียว)
 struct SpinEntry: View {
+    /// จอกว้าง: การ์ดสูงเท่าแบนเนอร์ ปิ่นโตอยู่บน
+    var tall = false
     var body: some View {
+        if tall { column } else { row }
+    }
+
+    private var column: some View {
+        VStack(spacing: 10) {
+            PintoDrawing().frame(width: 66, height: 80)
+            Text("คิดไม่ออก? เขย่าปิ่นโตเลย").font(.kHeadline).foregroundStyle(Theme.ink)
+            Text("ได้ร้านเดียวไปเลย").font(.kFootnote).foregroundStyle(Theme.muted)
+        }
+        .multilineTextAlignment(.center)
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 220)
+        .cardSurface(radius: 22, shadow: 0.05, blur: 10, y: 4)
+    }
+
+    private var row: some View {
         HStack(spacing: 14) {
             PintoDrawing()
                 .frame(width: 44, height: 52)
@@ -547,6 +587,8 @@ struct PromoCarousel: View {
     @State private var index = 0
     /// แบนเนอร์ที่ขึ้นในกรอบแล้วแต่ยังไม่ได้ส่งยอดแสดง
     @State private var pending: Set<String> = []
+    @Environment(\.screen) private var screen
+    private var height: CGFloat { screen.wide ? 220 : 170 }
     private let timer = Timer.publish(every: 6, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -598,7 +640,7 @@ struct PromoCarousel: View {
             }
         }
         // แบนเนอร์สูงคงที่ ส่วนการ์ดของแอปสูงตามข้อความ (ตัวอักษรใหญ่ก็ไม่ถูกตัด)
-        .frame(height: banners.isEmpty ? nil : 170)
+        .frame(height: banners.isEmpty ? nil : height)
     }
 
     private var houseCard: some View {
@@ -620,7 +662,7 @@ struct PromoCarousel: View {
                     .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
             }
             .padding(20)
-            .frame(maxWidth: .infinity, minHeight: 170)
+            .frame(maxWidth: .infinity, minHeight: height)
             .cardSurface(radius: 22, shadow: 0.05, blur: 10, y: 4)
             .padding(.horizontal)
         }

@@ -14,6 +14,8 @@ struct ChatView: View {
     let shopName: String
     /// เปิดจากหน้าออเดอร์อยู่แล้ว: ปุ่ม "ดูออเดอร์" แค่ปิดแชท
     var fromOrder = false
+    /// อยู่ในช่องขวาของหน้าสองช่อง (จอกว้าง): ไม่มีปุ่มปิด
+    var beside = false
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -146,6 +148,8 @@ struct ChatView: View {
                         if let note { Text(note).font(.kFootnote).foregroundStyle(Theme.muted) }
                     }
                     .padding()
+                    .frame(maxWidth: 820)
+                    .frame(maxWidth: .infinity)
                     .animation(reduceMotion ? nil : .spring(duration: 0.28), value: messages.count)
                 }
                 .scrollDismissesKeyboard(.interactively)
@@ -159,7 +163,7 @@ struct ChatView: View {
             .background(Theme.bgSoft)
             .safeAreaInset(edge: .bottom, spacing: 0) { composer }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } }
+                if !beside { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } } }
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 0) {
                         Text(shopName).font(.kHeadline).lineLimit(1)
@@ -189,7 +193,7 @@ struct ChatView: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog("บล็อก\(shopName)?", isPresented: $confirmBlock, titleVisibility: .visible) {
+            .confirm("บล็อก\(shopName)?", isPresented: $confirmBlock) {
                 Button("บล็อกร้านนี้", role: .destructive) { Task { await setBlocked(true) } }
             } message: {
                 Text("ร้านจะส่งข้อความหาคุณไม่ได้ ข้อความเดิมจากร้านจะถูกซ่อน และร้านจะไม่แสดงในหน้าแรกกับการสุ่ม ออเดอร์นี้ยังดูได้ตามปกติ เลิกบล็อกได้ที่ บัญชี")
@@ -352,6 +356,8 @@ struct ChatView: View {
         return Text(m.body)
             .font(.kBody)
             .padding(.horizontal, 14).padding(.vertical, 10)
+            .frame(maxWidth: 520, alignment: m.mine ? .trailing : .leading)
+            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(m.mine ? Theme.onInk : Theme.ink)
             .background(m.mine ? Theme.ink : Theme.surface, in: shape)
             .overlay(shape.stroke(m.mine ? Color.clear : Theme.line))

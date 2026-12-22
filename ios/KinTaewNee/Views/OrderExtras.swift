@@ -94,7 +94,7 @@ struct RefundBlock: View {
                 }
             }
             .task(id: r.status) { await loadSaved(r) }
-            .confirmationDialog("แจ้งแอดมินว่ายังไม่ได้รับเงินคืน?", isPresented: $askDispute, titleVisibility: .visible) {
+            .confirm("แจ้งแอดมินว่ายังไม่ได้รับเงินคืน?", isPresented: $askDispute) {
                 Button("ส่งให้ทีมงาน") { run { let _: EmptyResponse = try await APIClient.shared.post("/orders/\(orderId)/refund-not-received", json: ["note": disputeNote]) } }
             }
         }
@@ -248,7 +248,7 @@ struct DisputeCard: View {
             }
         }
         .task(id: refreshKey) { await load() }
-        .confirmationDialog("ให้แอดมินดูสลิปของออเดอร์นี้เพื่อตัดสินเรื่องนี้?", isPresented: $ask, titleVisibility: .visible) {
+        .confirm("ให้แอดมินดูสลิปของออเดอร์นี้เพื่อตัดสินเรื่องนี้?", isPresented: $ask) {
             Button("ยินยอม") {
                 Task {
                     let _: EmptyResponse? = try? await APIClient.shared.post("/orders/\(orderId)/dispute/share-slip")
@@ -445,6 +445,8 @@ struct ReceiptView: View {
                 }
             }
             .padding()
+            .frame(maxWidth: 520)
+            .frame(maxWidth: .infinity)
         }
         .background(Theme.bgSoft)
         .navigationTitle(data.map { "ใบเสร็จ #\($0.order.code)" } ?? "ใบเสร็จ")

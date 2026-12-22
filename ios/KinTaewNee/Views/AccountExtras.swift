@@ -113,7 +113,7 @@ struct SavedRefundAccountSection: View {
                 } footer: {
                     Text("ใช้ตอนร้านต้องโอนเงินคืน กรอกครั้งเดียวไม่ต้องกรอกใหม่")
                 }
-                .confirmationDialog("ลบบัญชีรับเงินคืน?", isPresented: $ask, titleVisibility: .visible) {
+                .confirm("ลบบัญชีรับเงินคืน?", isPresented: $ask) {
                     Button("ลบ", role: .destructive) {
                         Task {
                             do { try await APIClient.shared.delete("/account/refund-account"); saved = nil } catch { self.error = error.localizedDescription }

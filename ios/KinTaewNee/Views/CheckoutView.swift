@@ -5,6 +5,7 @@ struct CheckoutView: View {
     let shopId: String
     @EnvironmentObject private var cart: CartStore
     @EnvironmentObject private var session: Session
+    @Environment(\.screen) private var screen
     @StateObject private var loc = LocationProvider()
     @State private var data: ShopDetail?
     @State private var method = ""
@@ -57,35 +58,50 @@ struct CheckoutView: View {
     @State private var searches = 0
 
     var body: some View {
-        Form {
-            if lines.isEmpty {
-                Section { Text("ตะกร้าว่าง").foregroundStyle(Theme.muted) }
+        Group {
+            if screen.pane >= 700 && !lines.isEmpty {
+                // จอกว้าง: วิธีรับและวิธีจ่ายอยู่ซ้าย รายการกับยอดรวมค้างอยู่ขวา
+                HStack(spacing: 0) {
+                    Form {
+                        methodSection
+                        paySection
+                        dietSection
+                    }
+                    .showsPicker(on: searches)
+                    Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea()
+                    Form {
+                        cartSection
+                        codeSection
+                        totalSection
+                        if let error { Section { ErrorBanner(message: error) } }
+                    }
+                    .safeAreaInset(edge: .bottom) { orderButton }
+                    .frame(width: screen.pane < 900 ? 340 : 420)
+                }
+                .frame(maxWidth: 1240)
+                .frame(maxWidth: .infinity)
+                .background(Color(uiColor: .systemGroupedBackground))
             } else {
-                cartSection
-                methodSection
-                paySection
-                codeSection
-                dietSection
-                totalSection
+                Form {
+                    if lines.isEmpty {
+                        Section { Text("ตะกร้าว่าง").foregroundStyle(Theme.muted) }
+                    } else {
+                        cartSection
+                        methodSection
+                        paySection
+                        codeSection
+                        dietSection
+                        totalSection
+                    }
+                    if let error { Section { ErrorBanner(message: error) } }
+                }
+                .showsPicker(on: searches)
+                .safeAreaInset(edge: .bottom) { orderButton }
+                .readable()
             }
-            if let error { Section { ErrorBanner(message: error) } }
         }
-        .showsPicker(on: searches)
         .navigationTitle(data?.shop.name ?? "ตะกร้า")
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .bottom) {
-            if !lines.isEmpty {
-                Button {
-                    Task { await placeOrder() }
-                } label: {
-                    PressLabel(title: !session.isLoggedIn ? "เข้าสู่ระบบเพื่อสั่ง" : payMethod == "payshop" ? "ไปจ่ายในเป๋าตัง" : "ไปจ่ายเงิน", busyText: "กำลังสร้างออเดอร์…", phase: press.phase)
-                }
-                .buttonStyle(PrimaryButtonStyle(orange: true))
-                .disabled(!press.busy && session.isLoggedIn && !canOrder)
-                .padding()
-                .background(.bar)
-            }
-        }
         .task { await loadShop() }
         .task(id: session.user?.id) {
             guard session.isLoggedIn else { return }
@@ -111,6 +127,20 @@ struct CheckoutView: View {
         .sensoryFeedback(.success, trigger: placed) { _, new in new != nil }
         .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
         .navigationDestination(item: $placed) { id in OrderView(orderId: id) }
+    }
+
+    @ViewBuilder private var orderButton: some View {
+        if !lines.isEmpty {
+            Button {
+                Task { await placeOrder() }
+            } label: {
+                PressLabel(title: !session.isLoggedIn ? "เข้าสู่ระบบเพื่อสั่ง" : payMethod == "payshop" ? "ไปจ่ายในเป๋าตัง" : "ไปจ่ายเงิน", busyText: "กำลังสร้างออเดอร์…", phase: press.phase)
+            }
+            .buttonStyle(PrimaryButtonStyle(orange: true))
+            .disabled(!press.busy && session.isLoggedIn && !canOrder)
+            .padding()
+            .background(.bar)
+        }
     }
 
     /// ย้ายหมุดมาที่ตำแหน่งปัจจุบัน

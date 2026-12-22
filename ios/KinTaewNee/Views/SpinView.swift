@@ -32,6 +32,8 @@ struct SpinView: View {
                 }
             }
             .padding()
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
         }
         .background(Theme.bgSoft)
         .navigationTitle("จับฉลาก")
@@ -81,7 +83,7 @@ struct SpinView: View {
                 }
                 .frame(maxWidth: .infinity)
             } else {
-                Label("เขย่าเครื่อง หรือแตะที่ปิ่นโต", systemImage: "iphone.radiowaves.left.and.right")
+                Label("เขย่าเครื่อง หรือแตะที่ปิ่นโต", systemImage: UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone.radiowaves.left.and.right")
                     .font(.kSubheadline).foregroundStyle(Theme.muted)
                     .frame(maxWidth: .infinity)
                 Button { shake() } label: { Label("เปิดปิ่นโตให้เลย", systemImage: "sparkles") }

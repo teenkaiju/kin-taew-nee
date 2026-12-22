@@ -1,26 +1,41 @@
 import SwiftUI
 
 /// หน้าที่ไปต่อได้ในแต่ละแท็บ
-enum Route: Hashable {
+enum Route: Hashable, Identifiable {
     case shop(String)
     case checkout(String)
     case order(String)
     case receipt(String)
     case notifications
+
+    var id: String {
+        switch self {
+        case .shop(let id): "shop-" + id
+        case .checkout(let id): "checkout-" + id
+        case .order(let id): "order-" + id
+        case .receipt(let id): "receipt-" + id
+        case .notifications: "notifications"
+        }
+    }
+}
+
+struct RoutePage: View {
+    let route: Route
+    var body: some View {
+        switch route {
+        case .shop(let id): ShopView(shopId: id)
+        case .checkout(let id): CheckoutView(shopId: id)
+        case .order(let id): OrderView(orderId: id)
+        case .receipt(let id): ReceiptView(orderId: id)
+        case .notifications: NotificationsView().readable(background: Color(uiColor: .systemBackground))
+        }
+    }
 }
 
 extension View {
     /// ปลายทางของ Route ใช้ร่วมกันทุกแท็บ
     func appDestinations() -> some View {
-        navigationDestination(for: Route.self) { route in
-            switch route {
-            case .shop(let id): ShopView(shopId: id)
-            case .checkout(let id): CheckoutView(shopId: id)
-            case .order(let id): OrderView(orderId: id)
-            case .receipt(let id): ReceiptView(orderId: id)
-            case .notifications: NotificationsView()
-            }
-        }
+        navigationDestination(for: Route.self) { RoutePage(route: $0) }
     }
 }
 
@@ -109,7 +124,7 @@ struct CardBackground: ViewModifier {
 }
 
 extension View {
-    func card() -> some View { modifier(CardBackground()) }
+    func card() -> some View { modifier(CardBackground()).columnItem() }
 
     /// พื้นการ์ดมุมมน + เงา · เงาอยู่ที่แผ่นพื้นอย่างเดียว (ไม่ใช่ทั้งการ์ด) หน้าตาเหมือนเดิมเพราะพื้นทึบ
     /// แต่เครื่องไม่ต้องคิดเงาจากตัวหนังสือและรูปทุกเฟรมตอนเลื่อน

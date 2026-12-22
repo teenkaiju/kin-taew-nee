@@ -6,6 +6,7 @@ struct AccountView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var favorites: FavoritesStore
     @EnvironmentObject private var cart: CartStore
+    @Environment(\.pane) private var pane
     @State private var editing = false
     @State private var confirmLogout = false
     @State private var confirmDelete = false
@@ -33,17 +34,17 @@ struct AccountView: View {
                     recentSection
                     mineSection
                     Section("การจ่ายเงิน") {
-                        NavigationLink { PaymentsView() } label: { row("ประวัติการจ่าย", icon: "creditcard") }
+                        PaneLink(id: "payments") { PaymentsView() } label: { row("ประวัติการจ่าย", icon: "creditcard") }
                     }
                     SavedRefundAccountSection()
                     Section {
-                        NavigationLink { AcctMoreView() } label: {
+                        PaneLink(id: "more") { AcctMoreView() } label: {
                             row("ตั้งค่า", icon: "gearshape", detail: "แจ้งเตือน · ภาษา · บัญชีที่เชื่อม · ร้านที่บล็อก")
                         }
                     }
                     Section("ช่วยเหลือและความปลอดภัย") {
-                        NavigationLink { AcctProblemView() } label: { row("แจ้งปัญหาออเดอร์", icon: "exclamationmark.bubble") }
-                        NavigationLink { SupportView() } label: { row("ติดต่อและช่วยเหลือ", icon: "questionmark.circle") }
+                        PaneLink(id: "problem") { AcctProblemView() } label: { row("แจ้งปัญหาออเดอร์", icon: "exclamationmark.bubble") }
+                        PaneLink(id: "support") { SupportView() } label: { row("ติดต่อและช่วยเหลือ", icon: "questionmark.circle") }
                     }
                     Section {
                         Button("ออกจากระบบ", role: .destructive) { confirmLogout = true }
@@ -59,12 +60,12 @@ struct AccountView: View {
                 }
                 .refreshable { await load() }
                 .task(id: u.id) { await load() }
-                .confirmationDialog("ลบบัญชีถาวร?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                .confirm("ลบบัญชีถาวร?", isPresented: $confirmDelete) {
                     Button("ลบบัญชี", role: .destructive) { Task { await deleteAccount() } }
                 } message: {
                     Text("ชื่อ อีเมล ร้านโปรด การแจ้งเตือน แชท เบอร์โทร และจุดส่งในออเดอร์เก่าจะถูกลบ ออเดอร์ที่ยังไม่จ่ายจะถูกยกเลิก เข้าสู่ระบบด้วย Google หรือ Apple เดิมอีกครั้งจะได้บัญชีใหม่")
                 }
-                .confirmationDialog("ออกจากระบบ?", isPresented: $confirmLogout, titleVisibility: .visible) {
+                .confirm("ออกจากระบบ?", isPresented: $confirmLogout) {
                     Button("ออกจากระบบ", role: .destructive) {
                         Task {
                             await session.logout()
@@ -73,9 +74,7 @@ struct AccountView: View {
                     }
                 }
                 .sheet(isPresented: $editing) { ProfileEditView(required: false) }
-                .navigationDestination(isPresented: Binding(get: { goShop != nil }, set: { if !$0 { goShop = nil } })) {
-                    if let id = goShop { CheckoutView(shopId: id) }
-                }
+                .opensCheckout($goShop)
             } else {
                 LoginRequiredView(title: "ยังไม่ได้เข้าสู่ระบบ", message: "เข้าสู่ระบบด้วย Google เพื่อสั่งอาหาร ดูออเดอร์ และเก็บร้านโปรด")
                     .safeAreaInset(edge: .bottom) {
@@ -126,7 +125,7 @@ struct AccountView: View {
     @ViewBuilder private var summarySection: some View {
         if let s = summary {
             Section {
-                NavigationLink { AcctSummaryView() } label: {
+                PaneLink(id: "summary") { AcctSummaryView() } label: {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("สรุปการกิน\(AcctFormat.monthName(s.month))").font(.kHeadline)
@@ -157,7 +156,7 @@ struct AccountView: View {
             Section {
                 ForEach(recent) { o in
                     HStack {
-                        NavigationLink(value: Route.order(o.id)) {
+                        PaneLink(.order(o.id)) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(o.shopName).font(.kBody)
                                 Text("\(o.itemSummary ?? "#\(o.code)") · \(baht(o.total))")
@@ -176,7 +175,7 @@ struct AccountView: View {
                         .disabled(reordering != nil)
                     }
                 }
-                NavigationLink { AcctHistoryView() } label: {
+                PaneLink(id: "history") { AcctHistoryView() } label: {
                     Text("ดูประวัติทั้งหมด").foregroundStyle(Theme.brand)
                 }
             } header: {
@@ -187,29 +186,29 @@ struct AccountView: View {
 
     private var mineSection: some View {
         Section("ของฉัน") {
-            NavigationLink { AcctFavoritesView() } label: {
+            PaneLink(id: "favorites") { AcctFavoritesView() } label: {
                 row("ร้านและเมนูโปรด", icon: "heart", detail: "\(favCount ?? favorites.ids.count)")
             }
-            NavigationLink { AcctAddressesView() } label: {
+            PaneLink(id: "addresses") { AcctAddressesView() } label: {
                 row("ที่อยู่ที่บันทึกไว้", icon: "mappin.and.ellipse", detail: addressDetail)
             }
             if let codes {
-                NavigationLink { AcctCodesView() } label: {
+                PaneLink(id: "codes") { AcctCodesView() } label: {
                     row("โค้ดส่วนลดของฉัน", icon: "ticket", detail: "\(codes.filter { $0.tab == "available" }.count) ใช้ได้")
                 }
             }
             if let reviews {
-                NavigationLink { AcctReviewsView() } label: {
+                PaneLink(id: "reviews") { AcctReviewsView() } label: {
                     row("รีวิวของฉัน", icon: "star", detail: reviews.pending.isEmpty ? "\(reviews.written.count)" : "รอให้คะแนน \(reviews.pending.count)")
                 }
             }
             if let diet {
-                NavigationLink { AcctDietView() } label: {
+                PaneLink(id: "diet") { AcctDietView() } label: {
                     row("ข้อมูลการกิน", icon: "leaf", detail: diet.isEmpty ? "ยังไม่ได้ตั้ง" : diet.text)
                 }
             }
             if let invite, invite.enabled {
-                NavigationLink { AcctInviteView() } label: {
+                PaneLink(id: "invite") { AcctInviteView() } label: {
                     row("ชวนเพื่อนมาสั่ง", icon: "gift", detail: (invite.invitedCount ?? 0) > 0 ? "ชวนแล้ว \(invite.invitedCount ?? 0) คน" : "ได้ส่วนลดทั้งคู่")
                 }
             }
@@ -251,6 +250,8 @@ struct AccountView: View {
         reviews = await r
         diet = await d
         invite = await i
+        // จอกว้าง: เปิดประวัติการสั่งไว้ในช่องขวาก่อน
+        pane?.first("history") { AcctHistoryView().readable() }
         await favorites.load()
     }
 

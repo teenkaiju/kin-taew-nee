@@ -20,10 +20,23 @@ final class Session: ObservableObject {
     private let api = APIClient.shared
 
     func start() async {
+        #if DEBUG
+        await debugLogin()
+        #endif
         async let cfg: AuthConfig? = try? api.get("/auth/config")
         await reload()
         config = await cfg
     }
+
+    #if DEBUG
+    /// ใช้ในการทดสอบอัตโนมัติเท่านั้น: -ktn.demoEmail / -ktn.demoPassword กับเซิร์ฟเวอร์ในเครื่องที่เปิด DEMO_LOGIN
+    private func debugLogin() async {
+        let d = UserDefaults.standard
+        guard let email = d.string(forKey: "ktn.demoEmail"), let pass = d.string(forKey: "ktn.demoPassword") else { return }
+        await api.tokens.clear()
+        await signInDemo(email: email, password: pass)
+    }
+    #endif
 
     /// เน็ตสะดุดไม่ถือว่าออกจากระบบ: ลองใหม่ก่อน
     func reload() async {

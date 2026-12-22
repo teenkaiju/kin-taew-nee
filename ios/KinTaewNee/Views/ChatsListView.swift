@@ -3,6 +3,7 @@ import SwiftUI
 /// แท็บแชท: แชทกับร้านของแต่ละออเดอร์ (ออเดอร์ที่ยังเปิด หรือปิดไม่เกิน 24 ชม.)
 struct ChatsListView: View {
     @EnvironmentObject private var session: Session
+    @Environment(\.pane) private var pane
     @State private var chats: [ChatRow]?
     @State private var error: String?
     @State private var opened: ChatRow?
@@ -20,18 +21,12 @@ struct ChatsListView: View {
                 List {
                     if !live.isEmpty {
                         Section("กำลังคุย · \(live.count) ออเดอร์") {
-                            ForEach(live) { c in
-                                Button { opened = c } label: { row(c) }
-                                    .buttonStyle(.plain)
-                            }
+                            ForEach(live) { c in link(c) }
                         }
                     }
                     if !done.isEmpty {
                         Section("ออเดอร์จบแล้ว · ลบเองใน 24 ชม.") {
-                            ForEach(done) { c in
-                                Button { opened = c } label: { row(c) }
-                                    .buttonStyle(.plain)
-                            }
+                            ForEach(done) { c in link(c) }
                         }
                     }
                     Text("แชทผูกกับออเดอร์ และจะถูกลบอัตโนมัติ 24 ชั่วโมงหลังออเดอร์จบ")
@@ -48,11 +43,39 @@ struct ChatsListView: View {
             }
         }
         .navigationTitle("แชท")
-        .task(id: session.user?.id) { await load() }
+        .task(id: session.user?.id) {
+            await load()
+            // จอกว้าง: รายการค้างอยู่ข้างแชทตลอด จึงต้องดึงข้อความล่าสุดเอง
+            while pane != nil, !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                if !Task.isCancelled { await load() }
+            }
+        }
         .refreshable { await load() }
         .sensoryFeedback(.selection, trigger: opened) { _, new in new != nil }
         .sheet(item: $opened, onDismiss: { Task { await load() } }) { c in
             ChatView(orderId: c.orderId, shopId: c.shopId, shopName: c.shopName)
+        }
+    }
+
+    @ViewBuilder
+    private func link(_ c: ChatRow) -> some View {
+        if let pane {
+            let id = "chat-" + c.orderId
+            Button {
+                pane.open(id, ownStack: true) { ChatView(orderId: c.orderId, shopId: c.shopId, shopName: c.shopName, beside: true) }
+                // เปิดอ่านแล้ว: ตัวเลขยังไม่อ่านในรายการหายตาม
+                Task {
+                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                    await load()
+                }
+            } label: { row(c) }
+                .buttonStyle(.plain)
+                .listRowBackground(pane.id == id ? Theme.brandTint : Color(uiColor: .systemBackground))
+                .accessibilityAddTraits(pane.id == id ? .isSelected : [])
+        } else {
+            Button { opened = c } label: { row(c) }
+                .buttonStyle(.plain)
         }
     }
 
