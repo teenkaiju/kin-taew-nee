@@ -108,7 +108,7 @@ jobs:
         run: |
           npm ci > npm.log 2>&1 || { tail -30 npm.log; exit 1; }
           scripts/ci-shop-backend.sh
-          for f in customer phone; do
+          for f in customer customer-phone; do
             npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file "scripts/db/seed-ci-$f.sql" > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
           done
       - name: Enable KVM
