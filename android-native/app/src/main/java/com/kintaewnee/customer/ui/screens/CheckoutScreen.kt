@@ -228,6 +228,20 @@ fun CheckoutScreen(shopId: String) {
         }
     }
 
+    // มือถือ: หน้าตะกร้าตามแบบใหม่ (PhoneCart.kt)
+    if (!LocalScreen.current.wide) {
+        PhoneCart(CartForm(
+            shopId, data?.shop, lines, { l, q -> cart.setQty(shopId, l.key, q) }, method, { method = it }, payMethod, { payMethod = it }, payshopOK,
+            note, { note = it }, phone, table, { table = it },
+            slotsOn, if (slotsOn && whenSlot) slotAt else null, { slotAt = it; whenSlot = it != null },
+            pin?.let { MapPoint.of(it.first, it.second) }, chosen?.label, saved, chosen?.id,
+            { id, at, text, tel -> chosen = saved.firstOrNull { it.id == id }; if (chosen == null) picked = at; note = text; phone = tel },
+            { p -> Api.post<Quote>("/quote", body(mapOf("lat" to p.lat, "lng" to p.lng))) },
+            code, { code = it }, codes, diet, sendDiet, { sendDiet = it }, quote, quoteError, error, me?.user != null, canOrder, press, { placeOrder() },
+        ))
+        return
+    }
+
     // หมวดในหน้าจ่าย · จอแคบเรียงลงมา จอกว้างแบ่งสองคอลัมน์
     val itemsPart: @Composable () -> Unit = {
         ListSection("รายการ") {
