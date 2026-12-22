@@ -1,0 +1,16 @@
+name: places-lab
+on:
+  push:
+    branches: [perf-lab]
+    paths: ["perf/places/**"]
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: lab }
+      - uses: actions/checkout@v4
+        with: { path: app, ref: place-search }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: APP=$PWD/app node --experimental-strip-types lab/perf/places/try.mjs
