@@ -443,7 +443,8 @@ private struct AddressForm: View {
                     Toggle("ใช้เป็นที่ส่งประจำ", isOn: $isDefault).tint(Theme.brand)
                 }
                 Section {
-                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }) { pin = ($0.lat, $0.lng) }
+                    PlaceSearch { pin = ($0.lat, $0.lng) }
+                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, onLocate: { loc.request() }) { pin = ($0.lat, $0.lng) }
                         .listRowSeparator(.hidden)
                     Button { loc.request() } label: {
                         Label(pin == nil ? "ใช้ตำแหน่งปัจจุบัน" : "ปักหมุดแล้ว · ใช้ตำแหน่งปัจจุบัน", systemImage: pin == nil ? "mappin.and.ellipse" : "checkmark.circle.fill")

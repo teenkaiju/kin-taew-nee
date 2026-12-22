@@ -110,6 +110,12 @@ struct CheckoutView: View {
         .navigationDestination(item: $placed) { id in OrderView(orderId: id) }
     }
 
+    /// ย้ายหมุดมาที่ตำแหน่งปัจจุบัน
+    private func usePhone() {
+        picked = nil
+        loc.request()
+    }
+
     /// ยังไม่ได้ปักหมุดและยังไม่ได้เลือก → ใช้ที่อยู่ค่าเริ่มต้น (หรือที่แรก)
     private func pickDefaultAddress() {
         guard addrId == nil, loc.location == nil, !addresses.isEmpty else { return }
@@ -168,12 +174,10 @@ struct CheckoutView: View {
                         .id(a.id)
                         .listRowSeparator(.hidden)
                 } else {
-                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }) { picked = $0 }
+                    PlaceSearch { picked = $0 }
+                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, onLocate: usePhone) { picked = $0 }
                         .listRowSeparator(.hidden)
-                    Button {
-                        picked = nil
-                        loc.request()
-                    } label: {
+                    Button(action: usePhone) {
                         Label(pin == nil ? "เลื่อนแผนที่ให้หมุดตรงจุด หรือใช้ตำแหน่งปัจจุบัน" : "ปักหมุดแล้ว · ใช้ตำแหน่งปัจจุบัน", systemImage: pin == nil ? "mappin.and.ellipse" : "checkmark.circle.fill")
                     }
                     if let e = loc.error { Text(e).font(.kFootnote).foregroundStyle(Theme.bad) }
