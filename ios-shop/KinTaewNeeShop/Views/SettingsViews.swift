@@ -518,7 +518,7 @@ struct TableQrPage: View {
                     Text("ลูกค้าสแกนแล้วเปิดหน้าร้าน เลือกกินที่ร้านและใส่ชื่อโต๊ะให้อัตโนมัติ").hint()
                 }
                 .card()
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 320), spacing: 10)], spacing: 10) {
                     ForEach(tables, id: \.self) { t in
                         VStack(spacing: 6) {
                             Text(shop.name).font(.kFootnote).lineLimit(1)

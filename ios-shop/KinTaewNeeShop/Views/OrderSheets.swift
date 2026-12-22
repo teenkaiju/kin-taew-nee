@@ -155,54 +155,6 @@ struct ReportUnpaidSheet: View {
 
 // MARK: - คิวหน้าร้าน
 
-struct WalkinCard: View {
-    let onNew: () -> Void
-    @EnvironmentObject private var store: ShopStore
-    @State private var cancel: Walkin?
-
-    var body: some View {
-        let active = store.walkins.filter { $0.status == "waiting" || $0.status == "ready" }
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("คิวลูกค้าหน้าร้าน").font(.kHeadline)
-                Spacer()
-                Button("+ ออกคิว", action: onNew).buttonStyle(SecondaryButtonStyle(full: false, height: 38))
-            }
-            if active.isEmpty { Text("ไม่มีคิวหน้าร้านที่รออยู่").hint() }
-            ForEach(active) { w in
-                Divider()
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("คิว \(queueLabel(w.queueNo))").font(.kHeadline)
-                        Text(w.dineIn ? "กินที่ร้าน" : "กลับบ้าน").hint()
-                        if w.status == "ready" { Pill(text: "เรียกแล้ว", tone: .ok) }
-                    }
-                    Text(w.items.map { "\($0.name) ×\($0.qty)" }.joined(separator: " · ") + ((w.note ?? "").isEmpty ? "" : " · \(w.note!)")).font(.kSubheadline)
-                    HStack(spacing: 8) {
-                        Button(w.status == "waiting" ? "เสร็จ · เรียกคิว" : "ลูกค้ารับแล้ว") { act(w, "advance") }.buttonStyle(PrimaryButtonStyle(height: 44))
-                        Button("ยกเลิก") { cancel = w }.buttonStyle(SecondaryButtonStyle(full: false))
-                    }
-                }
-            }
-        }
-        .card()
-        .alert("ยกเลิกคิว \(cancel.map { queueLabel($0.queueNo) } ?? "")?", isPresented: Binding(get: { cancel != nil }, set: { if !$0 { cancel = nil } }), presenting: cancel) { w in
-            Button("ยกเลิกคิว", role: .destructive) { act(w, "cancel") }
-            Button("ไม่ยกเลิก", role: .cancel) {}
-        }
-    }
-
-    private func act(_ w: Walkin, _ action: String) {
-        Task {
-            do {
-                try await APIClient.shared.run("POST", "/shop/walkins/\(w.id)/\(action)")
-                Haptic.success()
-            } catch { Toast.show(error) }
-            await store.loadOrders()
-        }
-    }
-}
-
 /// ออกเลขคิวให้ลูกค้าหน้าร้าน (คิวเดียวกับออนไลน์)
 struct WalkinSheet: View {
     @EnvironmentObject private var store: ShopStore
@@ -225,7 +177,7 @@ struct WalkinSheet: View {
                     ErrorBanner(message: error ?? menu.error)
                     Segments(options: [(true, "กินที่ร้าน"), (false, "กลับบ้าน")], value: $dineIn)
                     if menu.data == nil, menu.error == nil { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
                         ForEach(menu.data?.items ?? []) { m in cell(m) }
                     }
                     Field(label: "หมายเหตุ (ถ้ามี)", text: $note, placeholder: "เช่น ไม่เอาหนัง")
@@ -289,81 +241,6 @@ struct WalkinSheet: View {
                 await store.loadOrders()
             } catch { self.error = userMessage(error) }
             busy = false
-        }
-    }
-}
-
-// MARK: - ของหมดกดเร็ว
-
-struct SoldOutCard: View {
-    @State private var open = false
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button { withAnimation(Motion.move) { open.toggle() } } label: {
-                HStack {
-                    Text("ของหมด · กดเร็ว").font(.kHeadline).foregroundStyle(Theme.ink)
-                    Spacer()
-                    Text(open ? "ซ่อน" : "เปิดดู").hint()
-                }
-                .frame(minHeight: 32)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if open { SoldOutList() }
-        }
-        .card()
-    }
-}
-
-/// กดเมนูหรือวัตถุดิบที่หมด ลูกค้าสั่งไม่ได้ทันที
-struct SoldOutList: View {
-    @StateObject private var menu = Loader<MenuResponse>("/shop/menu")
-    @State private var working: Set<String> = []
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if menu.data == nil { LoadingOrError(error: menu.error) { await menu.load() } }
-            if let r = menu.data {
-                if let ings = r.ingredients, !ings.isEmpty {
-                    Text("วัตถุดิบ (หมดแล้วเมนู/ตัวเลือกที่ผูกไว้หมดตาม)").hint()
-                    FlowLayout {
-                        ForEach(ings) { x in chip(x.id, x.name, x.available, "/shop/ingredients/\(x.id)") }
-                    }
-                    Text("เมนู").hint()
-                }
-                FlowLayout {
-                    ForEach(r.items) { i in chip(i.id, i.name, i.available, "/shop/menu/items/\(i.id)") }
-                }
-                Text("แตะเมื่อหมด แตะอีกครั้งเพื่อเปิดขาย").hint()
-            }
-        }
-        .task { await menu.load() }
-    }
-
-    private func chip(_ id: String, _ name: String, _ available: Bool, _ path: String) -> some View {
-        Chip(title: available ? name : "\(name) · หมด", off: !available) {
-            working.insert(id)
-            Task {
-                do {
-                    try await APIClient.shared.run("PATCH", path, ["available": !available])
-                    Haptic.success()
-                } catch { Toast.show(error) }
-                await menu.load()
-                working.remove(id)
-            }
-        }
-        .opacity(working.contains(id) ? 0.5 : 1)
-        .disabled(working.contains(id))
-        .accessibilityLabel(available ? "\(name) มีขาย แตะเมื่อหมด" : "\(name) หมด แตะเพื่อเปิดขาย")
-    }
-}
-
-/// แท็บ "ของหมด" ของพนักงานหน้าร้าน/ครัว
-struct SoldOutPage: View {
-    var body: some View {
-        Page(title: "ของหมด") {
-            Text("กดเมนูหรือวัตถุดิบที่หมด ลูกค้าจะสั่งไม่ได้จนกว่าจะกดเปิดขายอีกครั้ง · แก้เมนูและราคาได้เฉพาะเจ้าของร้าน").hint()
-            SoldOutList().card()
         }
     }
 }
