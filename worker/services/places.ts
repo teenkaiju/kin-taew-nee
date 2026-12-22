@@ -26,7 +26,8 @@ const UNI = /(?:มหาวิทยาลัย)?(?:เทคโนโลย�
 /** คำที่ส่งไปค้น: มีแค่ชื่อมหาวิทยาลัย → ชื่อที่แผนที่รู้จัก · มีคำอื่นด้วย → ใช้คำนั้น เพราะผลเอนไปทาง มจพ. อยู่แล้ว */
 export function askFor(q: string): string {
   // ตึกเรียนในแผนที่ชื่อ "อาคาร 81" แต่คนเรียก "ตึก 81"
-  const rest = q.replace(/ตึก\s*(?=\d)/g, "อาคาร ").replace(UNI, " ").replace(/\s+/g, " ").trim();
+  const named = q.replace(/ตึก\s*(?=\d)/g, "อาคาร ");
+  const rest = named.replace(UNI, " ").replace(/\s+/g, " ").trim();
   if (rest === q) return q;
   return [...rest].length < 2 ? "มหาวิทยาลัยเทคโนโลยีพระจอมเกล้า" : rest;
 }
