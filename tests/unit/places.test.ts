@@ -43,7 +43,7 @@ test("ส่งออกไปแค่คำค้น และคำเดิ�
   assert.equal((await searchPlaces("วงศ์สว่าง", get))[0].name, "สถานีวงศ์สว่าง");
   await searchPlaces("วงศ์สว่าง", get);
   assert.equal(urls.length, 1);
-  assert.deepEqual([...new URL(urls[0]).searchParams.keys()], ["q", "limit", "bbox", "lat", "lon", "zoom"]);
+  assert.deepEqual([...new URL(urls[0]).searchParams.keys()], ["q", "limit", "bbox", "lat", "lon", "zoom", "location_bias_scale"]);
   await assert.rejects(searchPlaces("ล่ม", (async () => new Response("", { status: 429 })) as unknown as typeof fetch));
 });
 
