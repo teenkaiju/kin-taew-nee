@@ -312,8 +312,9 @@ struct HomeView: View {
                     description: Text(favOnly && favorites.ids.isEmpty ? "กดรูปหัวใจที่ร้านเพื่อเก็บไว้" : "")
                 )
             }
-            // สร้างการ์ดเท่าที่ใกล้จอ (เดิมสร้างทุกร้านพร้อมกัน)
-            LazyVStack(spacing: 12) {
+            // สร้างการ์ดครบตั้งแต่เปิดหน้า: วัดแล้ว LazyVStack สร้างการ์ดระหว่างเลื่อน ทำให้ main thread งานเพิ่ม ~1.5 เท่าและเฟรมหลุดมากกว่า
+            // (รูปบนการ์ดย่อแล้วจึงไม่กินหน่วยความจำ · ถ้าร้านเกินหลักร้อยค่อยแบ่งหน้า)
+            VStack(spacing: 12) {
                 ForEach(adShops(shown).map { s in AdSlot(shop: s) }) { slot in
                     NavigationLink(value: Route.shop(slot.shop.id)) {
                         ShopCard(shop: slot.shop, distance: loc.distanceText(lat: slot.shop.lat, lng: slot.shop.lng), fav: favorites.ids.contains(slot.shop.id), ad: true) {
