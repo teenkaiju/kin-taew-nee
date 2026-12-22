@@ -1,7 +1,7 @@
 import XCTest
 
 /// เปิดหน้ามือถือชุดใหม่ (แบบ M-*) ทีละหน้า ถ่ายภาพ และเช็กของสำคัญของแต่ละหน้า · รันบน iPhone เท่านั้น (ios/ci-tablet.sh iPhone)
-/// ข้อมูล: seed-ci-customer.sql + seed-ci-phone.sql
+/// ข้อมูล: seed-ci-customer.sql + seed-ci-customer-phone.sql
 final class PhoneTests: XCTestCase {
     private let app = XCUIApplication()
     private let shots = ProcessInfo.processInfo.environment["SHOTS"]
