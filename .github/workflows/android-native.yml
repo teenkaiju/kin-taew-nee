@@ -6,7 +6,6 @@ on:
   pull_request:
     paths:
       - "android-native/**"
-      - "scripts/ci-shop-backend.sh"
       - "scripts/db/seed-ci-customer.sql"
       - ".github/workflows/android-native.yml"
   push:
@@ -68,6 +67,7 @@ jobs:
         run: |
           npm ci > npm.log 2>&1 || { tail -30 npm.log; exit 1; }
           scripts/ci-shop-backend.sh
+          npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-customer.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
       - name: Run in emulator, take screenshots, then open every page at tablet size
         uses: reactivecircus/android-emulator-runner@v2
         with:
