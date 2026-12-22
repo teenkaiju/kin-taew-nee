@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- หมุดบ้านสีดำ (จุดส่ง) ทรงเดียวกับ pin_pinto (ปลายหมุดอยู่ที่ 22, 55) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="44dp" android:height="56dp" android:viewportWidth="44" android:viewportHeight="56">
+    <path android:fillColor="#111111" android:strokeColor="#FFFFFF" android:strokeWidth="2.5" android:strokeLineJoin="round"
+        android:pathData="M22 54.5C22 54.5 42 36.6 42 21.5A20 20 0 0 0 2 21.5C2 36.6 22 54.5 22 54.5Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M22 11.5L11.5 20.5H14.5V31H19.5V24.5H24.5V31H29.5V20.5H32.5Z" />
+</vector>

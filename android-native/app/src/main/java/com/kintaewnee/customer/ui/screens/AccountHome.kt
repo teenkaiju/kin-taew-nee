@@ -1,5 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.LocalScreen
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -101,30 +102,43 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /** ข้อมูลประกอบหน้าบัญชี (แต่ละอย่างอาจเป็น null ถ้าเซิร์ฟเวอร์ยังไม่มี) */
-private data class AcctExtras(
+internal data class AcctExtras(
     val summary: EatSummary? = null,
     val recent: List<OrderRow> = emptyList(),
     val doneCount: Int = 0,
     val addresses: Int? = null,
     val codes: Int? = null,
     val reviewsPending: Int? = null,
+    val reviewsWritten: Int = 0,
+    /** ชื่อที่อยู่หลัก */
+    val addressName: String? = null,
     val diet: Diet? = null,
     val invite: Invite? = null,
     val favorites: Int? = null,
 )
 
+/** ข้อมูลหน้าบัญชีล่าสุดของผู้ใช้คนนี้ (สลับแท็บกลับมาตัวเลขไม่หายแล้วเด้งใหม่) */
+private var lastExtras: Pair<String, AcctExtras>? = null
+
 private suspend fun loadExtras(): AcctExtras = coroutineScope {
     val summary = async { runCatching { loadSummary(null) }.getOrNull() }
     val orders = async { runCatching { Api.get<OrdersResponse>("/orders").orders }.getOrDefault(emptyList()) }
-    val addresses = async { runCatching { Api.get<AddressesResponse>("/account/addresses").addresses.size }.getOrNull() }
+    val addresses = async { runCatching { Api.get<AddressesResponse>("/account/addresses").addresses }.getOrNull() }
     val codes = async { runCatching { Api.get<MyCodes>("/account/codes").codes.count { it.state == "available" } }.getOrNull() }
-    val reviews = async { runCatching { Api.get<MyReviews>("/account/reviews").pending.size }.getOrNull() }
+    val reviews = async { runCatching { Api.get<MyReviews>("/account/reviews") }.getOrNull() }
     val diet = async { runCatching { loadDiet().first }.getOrNull() }
     val favorites = async { runCatching { Api.get<AccountFavorites>("/account/favorites").let { it.shops.size + it.menus.size } }.getOrNull() }
     val invite = async { runCatching { Api.get<Invite>("/account/invite") }.getOrNull() }
     val done = orders.await().filter { it.status == "completed" }
-    AcctExtras(summary.await(), done.take(3), done.size, addresses.await(), codes.await(), reviews.await(), diet.await(), invite.await(), favorites.await())
+    val places = addresses.await()
+    val rated = reviews.await()
+    AcctExtras(
+        summary.await(), done.take(3), done.size, places?.size, codes.await(), rated?.pending?.size, rated?.written?.size ?: 0,
+        (places?.firstOrNull { it.isDefault } ?: places?.firstOrNull())?.label, diet.await(), invite.await(), favorites.await(),
+    )
 }
+
+internal const val DELETE_WARNING = "ชื่อ อีเมล ร้านโปรด การแจ้งเตือน แชท เบอร์โทร และจุดส่งในออเดอร์เก่าจะถูกลบ ออเดอร์ที่ยังไม่จ่ายจะถูกยกเลิก เข้าสู่ระบบด้วย Google เดิมอีกครั้งจะได้บัญชีใหม่"
 
 /** แท็บบัญชี (ดีไซน์ "บัญชี · ใหม่"): โปรไฟล์ · สรุปการกิน · ประวัติล่าสุด · ของฉัน · การจ่ายเงิน · ช่วยเหลือ */
 @Composable
@@ -137,7 +151,7 @@ fun AccountScreen() {
     val me by session.me.collectAsState()
     val favIds by AppState.favorites.ids.collectAsState()
     val u = me?.user
-    var extras by remember { mutableStateOf(AcctExtras()) }
+    var extras by remember(u?.id) { mutableStateOf(lastExtras?.takeIf { it.first == u?.id }?.second ?: AcctExtras()) }
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -145,7 +159,10 @@ fun AccountScreen() {
     var deleted by remember { mutableStateOf(false) }
     var reorderError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(u?.id) { if (u != null) extras = loadExtras() }
+    LaunchedEffect(u?.id) { if (u != null) extras = loadExtras().also { lastExtras = u.id to it } }
+    // จอกว้าง: เปิดประวัติการสั่งไว้ในช่องขวาก่อน
+    LaunchedEffect(u?.id) { if (u != null) nav.first(Routes.ACCT_HISTORY) }
+    if (!LocalScreen.current.wide) return PhoneAccount(u, extras, favIds.size) { if (u != null) extras = loadExtras().also { lastExtras = u.id to it } }
 
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar("บัญชี", large = true)
@@ -180,7 +197,7 @@ fun AccountScreen() {
             if (extras.recent.isNotEmpty()) {
                 ListSection("ประวัติการสั่งล่าสุด") {
                     extras.recent.forEach { o ->
-                        ListRow(onClick = { nav.navigate(Routes.order(o.id)) }) {
+                        ListRow(onClick = { nav.navigate(Routes.order(o.id)) }, selected = nav.selected == Routes.order(o.id)) {
                             Column(Modifier.weight(1f)) {
                                 Text(o.shopName, style = KType.body.semibold(), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(listOfNotNull(o.itemSummary, dayText(o.createdAt)).joinToString(" · "), style = KType.footnote, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -203,24 +220,24 @@ fun AccountScreen() {
             }
 
             ListSection("ของฉัน") {
-                NavRow(Icons.Outlined.FavoriteBorder, "ร้านและเมนูโปรด", (extras.favorites ?: favIds.size).takeIf { it > 0 }?.toString()) { nav.navigate(Routes.ACCT_FAVORITES) }
-                NavRow(Icons.Outlined.Place, "ที่อยู่ที่บันทึกไว้", extras.addresses?.takeIf { it > 0 }?.toString()) { nav.navigate(Routes.ACCT_ADDRESSES) }
-                NavRow(Icons.Outlined.LocalOffer, "โค้ดส่วนลดของฉัน", extras.codes?.takeIf { it > 0 }?.let { "$it ใช้ได้" }) { nav.navigate(Routes.ACCT_CODES) }
-                NavRow(Icons.Outlined.StarBorder, "รีวิวของฉัน", extras.reviewsPending?.takeIf { it > 0 }?.let { "รอให้คะแนน $it" }) { nav.navigate(Routes.ACCT_REVIEWS) }
-                NavRow(Icons.Outlined.Restaurant, "ข้อมูลการกิน", extras.diet?.takeIf { !it.isEmpty }?.text(), divider = false) { nav.navigate(Routes.ACCT_DIET) }
+                NavRow(Icons.Outlined.FavoriteBorder, "ร้านและเมนูโปรด", (extras.favorites ?: favIds.size).takeIf { it > 0 }?.toString(), selected = nav.selected == Routes.ACCT_FAVORITES) { nav.navigate(Routes.ACCT_FAVORITES) }
+                NavRow(Icons.Outlined.Place, "ที่อยู่ที่บันทึกไว้", extras.addresses?.takeIf { it > 0 }?.toString(), selected = nav.selected == Routes.ACCT_ADDRESSES) { nav.navigate(Routes.ACCT_ADDRESSES) }
+                NavRow(Icons.Outlined.LocalOffer, "โค้ดส่วนลดของฉัน", extras.codes?.takeIf { it > 0 }?.let { "$it ใช้ได้" }, selected = nav.selected == Routes.ACCT_CODES) { nav.navigate(Routes.ACCT_CODES) }
+                NavRow(Icons.Outlined.StarBorder, "รีวิวของฉัน", extras.reviewsPending?.takeIf { it > 0 }?.let { "รอให้คะแนน $it" }, selected = nav.selected == Routes.ACCT_REVIEWS) { nav.navigate(Routes.ACCT_REVIEWS) }
+                NavRow(Icons.Outlined.Restaurant, "ข้อมูลการกิน", extras.diet?.takeIf { !it.isEmpty }?.text(), divider = false, selected = nav.selected == Routes.ACCT_DIET) { nav.navigate(Routes.ACCT_DIET) }
             }
 
             extras.invite?.takeIf { it.enabled }?.let { inv -> InviteCard(inv) { nav.navigate(Routes.ACCT_INVITE) } }
 
             ListSection("การจ่ายเงิน") {
-                NavRow(Icons.Outlined.ReceiptLong, "ประวัติการจ่าย") { nav.navigate(Routes.PAYMENTS) }
-                NavRow(Icons.Outlined.Settings, "ตั้งค่า", subtitle = "แจ้งเตือน · ภาษา · บัญชีที่เชื่อม · ร้านที่บล็อก", divider = false) { nav.navigate(Routes.ACCT_MORE) }
+                NavRow(Icons.Outlined.ReceiptLong, "ประวัติการจ่าย", selected = nav.selected == Routes.PAYMENTS) { nav.navigate(Routes.PAYMENTS) }
+                NavRow(Icons.Outlined.Settings, "ตั้งค่า", subtitle = "แจ้งเตือน · ภาษา · บัญชีที่เชื่อม · ร้านที่บล็อก", divider = false, selected = nav.selected == Routes.ACCT_MORE) { nav.navigate(Routes.ACCT_MORE) }
             }
             SavedRefundAccountSection()
 
             ListSection("ช่วยเหลือและความปลอดภัย") {
-                NavRow(Icons.Outlined.ReportProblem, "แจ้งปัญหาออเดอร์") { nav.navigate(Routes.problem()) }
-                NavRow(Icons.Outlined.HelpOutline, "ติดต่อและช่วยเหลือ", divider = false) { nav.navigate(Routes.SUPPORT) }
+                NavRow(Icons.Outlined.ReportProblem, "แจ้งปัญหาออเดอร์", selected = nav.selected == Routes.problem()) { nav.navigate(Routes.problem()) }
+                NavRow(Icons.Outlined.HelpOutline, "ติดต่อและช่วยเหลือ", divider = false, selected = nav.selected == Routes.SUPPORT) { nav.navigate(Routes.SUPPORT) }
             }
 
             ListSection { ListButton("ออกจากระบบ", { confirmLogout = true }, danger = true, divider = false) }
@@ -246,7 +263,7 @@ fun AccountScreen() {
     }, onDismiss = { confirmLogout = false })
     if (confirmDelete) ConfirmDialog(
         "ลบบัญชีถาวร?",
-        "ชื่อ อีเมล ร้านโปรด การแจ้งเตือน แชท เบอร์โทร และจุดส่งในออเดอร์เก่าจะถูกลบ ออเดอร์ที่ยังไม่จ่ายจะถูกยกเลิก เข้าสู่ระบบด้วย Google เดิมอีกครั้งจะได้บัญชีใหม่",
+        DELETE_WARNING,
         "ลบบัญชี",
         onConfirm = {
             scope.launch {
@@ -308,6 +325,7 @@ private fun InviteCard(inv: Invite, onClick: () -> Unit) {
 /** ตั้งค่า (ย้ายออกจากหน้าบัญชี): แจ้งเตือน · ตั้งค่าแอป · บัญชีที่เชื่อม · ร้านที่บล็อก · เกี่ยวกับ */
 @Composable
 fun AcctMoreScreen() {
+    if (!LocalScreen.current.wide) return PhoneSettings()
     val nav = LocalNav.current
     val ctx = LocalContext.current
     val c = K.colors
@@ -367,7 +385,7 @@ internal fun PushSettingRow() {
         when {
             allowed -> Text("เปิดอยู่", style = KType.body, color = c.muted)
             asked || Build.VERSION.SDK_INT < 33 -> SettingsLinkButton()
-            else -> TextButton(onClick = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("เปิด", color = c.brand, style = KType.callout) }
+            else -> TextButton(onClick = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("เปิด", color = c.brandDark, style = KType.callout) }
         }
     }
 }

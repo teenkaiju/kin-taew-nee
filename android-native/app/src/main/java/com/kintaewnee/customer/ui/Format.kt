@@ -6,9 +6,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+// ตัวจัดรูปแบบใช้ซ้ำต่อ thread (สร้างใหม่ช้า และถูกเรียกหลายครั้งต่อการ์ดตอนเลื่อน)
+private val wholeBaht = ThreadLocal.withInitial { DecimalFormat("#,##0") }
+private val bahtSatang = ThreadLocal.withInitial { DecimalFormat("#,##0.00") }
+
 /** สตางค์ → "45฿" หรือ "45.50฿" */
 fun baht(satang: Int): String {
-    val f = if (satang % 100 == 0) DecimalFormat("#,##0") else DecimalFormat("#,##0.00")
+    val f = (if (satang % 100 == 0) wholeBaht else bahtSatang).get()!!
     return f.format(satang / 100.0) + "฿"
 }
 

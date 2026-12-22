@@ -354,11 +354,15 @@ struct AcctAddressesView: View {
             if let data {
                 if data.addresses.isEmpty { Text("ยังไม่มีที่อยู่ที่บันทึกไว้").foregroundStyle(Theme.muted) }
                 ForEach(data.addresses) { a in
-                    Button { editing = a } label: { addressRow(label: a.label, note: a.note, main: a.isDefault == true) }
+                    Button { editing = a } label: { addressRow(label: a.label, note: a.note, main: a.isDefault == true, point: MapPoint(lat: a.lat, lng: a.lng)) }
                         .buttonStyle(.plain)
                 }
                 .onDelete { idx in
                     let ids = idx.map { data.addresses[$0].id }
+                    // แถวจางหายแล้วปิดช่องทันที (โหลดของจริงตามหลัง)
+                    withAnimation(Motion.out(0.3)) {
+                        self.data = AddressesResponse(addresses: data.addresses.filter { !ids.contains($0.id) }, max: data.max)
+                    }
                     Task {
                         for id in ids { try? await APIClient.shared.delete("/account/addresses/\(id)") }
                         await load()
@@ -391,13 +395,14 @@ struct AcctAddressesView: View {
         .sheet(isPresented: $editProfile) { ProfileEditView(required: false) }
     }
 
-    private func addressRow(label: String, note: String?, main: Bool) -> some View {
+    private func addressRow(label: String, note: String?, main: Bool, point: MapPoint? = nil) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack {
                 Text(label).font(.kHeadline)
                 if main { Tag(text: "ที่ส่งประจำ") }
             }
             if let note, !note.isEmpty { Text(note).font(.kSubheadline).foregroundStyle(Theme.muted) }
+            if let point { PlaceThumb(point: point).padding(.top, 5) }
         }
         .padding(.vertical, 2)
     }
@@ -428,6 +433,7 @@ private struct AddressForm: View {
     @State private var pin: (lat: Double, lng: Double)?
     @State private var busy = false
     @State private var error: String?
+    @State private var searches = 0
 
     var body: some View {
         NavigationStack {
@@ -438,17 +444,17 @@ private struct AddressForm: View {
                     Toggle("ใช้เป็นที่ส่งประจำ", isOn: $isDefault).tint(Theme.brand)
                 }
                 Section {
-                    if let pin {
-                        Label(String(format: "ปักหมุดแล้ว %.5f, %.5f", pin.lat, pin.lng), systemImage: "mappin.circle.fill")
-                            .foregroundStyle(Theme.ok)
-                    }
-                    Button(pin == nil ? "ปักหมุดที่ตำแหน่งตอนนี้" : "ปักใหม่ที่ตำแหน่งตอนนี้") { loc.request() }
+                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, onLocate: { loc.request() }, onSearch: { searches += 1 }) { pin = ($0.lat, $0.lng) }
+                        .id(PinPicker.row)
+                        .listRowSeparator(.hidden)
+                    pinStatus(set: pin != nil)
                     if let e = loc.error { Text(e).font(.kFootnote).foregroundStyle(Theme.bad) }
                 } footer: {
                     Text("ร้านใช้หมุดคิดค่าส่งและหาทาง")
                 }
                 if let error { ErrorBanner(message: error) }
             }
+            .showsPicker(on: searches)
             .navigationTitle(address == nil ? "เพิ่มที่อยู่" : "แก้ที่อยู่")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -498,7 +504,6 @@ struct AcctCodesView: View {
     @State private var input = ""
     @State private var busy = false
     @State private var error: String?
-    @State private var copied: String?
 
     var body: some View {
         List {
@@ -536,11 +541,8 @@ struct AcctCodesView: View {
                     if !c.sourceText.isEmpty { Text(c.sourceText).font(.kFootnote).foregroundStyle(Theme.muted) }
                     if tab == "available" {
                         HStack {
-                            Button(copied == c.code ? "คัดลอกแล้ว" : "คัดลอกโค้ด") {
-                                UIPasteboard.general.string = c.code
-                                copied = c.code
-                            }
-                            .buttonStyle(.bordered)
+                            CopyButton(text: c.code, title: "คัดลอกโค้ด")
+                                .buttonStyle(.bordered)
                             if let sid = c.shopId {
                                 NavigationLink("ใช้เลย", value: Route.shop(sid))
                                     .buttonStyle(.borderedProminent).tint(Theme.brand)

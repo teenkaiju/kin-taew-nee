@@ -94,7 +94,7 @@ struct PaymentsView: View {
 
 /// บัญชีรับเงินคืนที่บันทึกไว้ (แสดงแบบปิดบางส่วน) · ลบได้
 struct SavedRefundAccountSection: View {
-    @State private var saved: SavedRefundAccount?
+    @Binding var saved: SavedRefundAccount?
     @State private var ask = false
     @State private var error: String?
 
@@ -113,7 +113,7 @@ struct SavedRefundAccountSection: View {
                 } footer: {
                     Text("ใช้ตอนร้านต้องโอนเงินคืน กรอกครั้งเดียวไม่ต้องกรอกใหม่")
                 }
-                .confirmationDialog("ลบบัญชีรับเงินคืน?", isPresented: $ask, titleVisibility: .visible) {
+                .confirm("ลบบัญชีรับเงินคืน?", isPresented: $ask) {
                     Button("ลบ", role: .destructive) {
                         Task {
                             do { try await APIClient.shared.delete("/account/refund-account"); saved = nil } catch { self.error = error.localizedDescription }
@@ -122,6 +122,5 @@ struct SavedRefundAccountSection: View {
                 } message: { Text("ครั้งหน้าที่ต้องรับเงินคืนจะต้องกรอกใหม่") }
             }
         }
-        .task { saved = try? await APIClient.shared.get("/account/refund-account", as: SavedRefundResponse.self).saved }
     }
 }

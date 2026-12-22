@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- หมุดปิ่นโต รูปเดียวกับเว็บ (ปลายหมุดอยู่ที่ 22, 55) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="44dp" android:height="56dp" android:viewportWidth="44" android:viewportHeight="56">
+    <path android:fillColor="#C2410C" android:strokeColor="#FFFFFF" android:strokeWidth="2.5" android:strokeLineJoin="round"
+        android:pathData="M22 54.5C22 54.5 42 36.6 42 21.5A20 20 0 0 0 2 21.5C2 36.6 22 54.5 22 54.5Z" />
+    <group android:translateX="-3.208" android:translateY="-3.432" android:scaleX="0.0985" android:scaleY="0.0985">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="22" android:pathData="M220 200V166a36 36 0 0 1 72 0V200" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="22" android:strokeLineCap="round" android:pathData="M149 399V215q0-17 17-17H346q17 0 17 17V399" />
+        <path android:fillColor="#FFFFFF" android:pathData="M184 226H328a12 12 0 0 1 12 12V268a12 12 0 0 1-12 12H184a12 12 0 0 1-12-12V238a12 12 0 0 1 12-12Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M184 291H328a12 12 0 0 1 12 12V333a12 12 0 0 1-12 12H184a12 12 0 0 1-12-12V303a12 12 0 0 1 12-12Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M184 356H328a12 12 0 0 1 12 12V398a12 12 0 0 1-12 12H184a12 12 0 0 1-12-12V368a12 12 0 0 1 12-12Z" />
+    </group>
+</vector>

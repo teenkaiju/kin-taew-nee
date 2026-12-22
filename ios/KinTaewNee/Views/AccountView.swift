@@ -3,47 +3,55 @@ import SwiftUI
 /// บัญชี (ดีไซน์ใหม่ AccountNew): สรุปการกิน · ประวัติล่าสุด · ของฉัน · การจ่ายเงิน · ตั้งค่า · ช่วยเหลือ
 /// แถวที่เซิร์ฟเวอร์ยังไม่เปิด (404) จะซ่อนไว้ ไม่โชว์ปุ่มที่กดแล้วใช้ไม่ได้
 struct AccountView: View {
-    @EnvironmentObject private var session: Session
-    @EnvironmentObject private var favorites: FavoritesStore
-    @EnvironmentObject private var cart: CartStore
-    @State private var editing = false
-    @State private var confirmLogout = false
-    @State private var confirmDelete = false
-    @State private var deleting = false
-    @State private var deleteError: String?
-    @State private var deleted = false
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var favorites: FavoritesStore
+    @EnvironmentObject var cart: CartStore
+    @Environment(\.pane) private var pane
+    @State var editing = false
+    @State var confirmLogout = false
+    @State var confirmDelete = false
+    @State var deleting = false
+    @State var deleteError: String?
+    /// ลบเสร็จแล้วทั้งหน้าถูกสร้างใหม่ (ออกจากระบบ) จึงจำไว้นอก view
+    static let deletedKey = "ktn.account.deleted"
+    static let deleteWarning = "ชื่อ อีเมล ร้านโปรด การแจ้งเตือน แชท เบอร์โทร และจุดส่งในออเดอร์เก่าจะถูกลบ ออเดอร์ที่ยังไม่จ่ายจะถูกยกเลิก เข้าสู่ระบบด้วย Google หรือ Apple เดิมอีกครั้งจะได้บัญชีใหม่"
+    @AppStorage(AccountView.deletedKey) var deleted = false
+    @Environment(\.screen) private var screen
 
-    @State private var summary: EatingSummary?
-    @State private var recent: [OrderRow] = []
-    @State private var favCount: Int?
-    @State private var addresses: [SavedAddress]?
-    @State private var codes: [MyCode]?
-    @State private var reviews: MyReviews?
-    @State private var diet: DietInfo?
-    @State private var invite: InviteInfo?
-    @State private var reordering: String?
-    @State private var goShop: String?
+    @State var summary: EatingSummary?
+    @State var recent: [OrderRow] = []
+    @State var favCount: Int?
+    @State var addresses: [SavedAddress]?
+    @State var codes: [MyCode]?
+    @State var reviews: MyReviews?
+    @State var diet: DietInfo?
+    @State var invite: InviteInfo?
+    @State var savedRefund: SavedRefundAccount?
+    @State var reordering: String?
+    @State var goShop: String?
 
     var body: some View {
         Group {
-            if let u = session.user {
+            if !screen.wide {
+                phone
+            } else if let u = session.user {
                 List {
                     profile(u)
                     summarySection
                     recentSection
                     mineSection
                     Section("การจ่ายเงิน") {
-                        NavigationLink { PaymentsView() } label: { row("ประวัติการจ่าย", icon: "creditcard") }
+                        PaneLink(id: "payments") { PaymentsView() } label: { row("ประวัติการจ่าย", icon: "creditcard") }
                     }
-                    SavedRefundAccountSection()
+                    SavedRefundAccountSection(saved: $savedRefund)
                     Section {
-                        NavigationLink { AcctMoreView() } label: {
+                        PaneLink(id: "more") { AcctMoreView() } label: {
                             row("ตั้งค่า", icon: "gearshape", detail: "แจ้งเตือน · ภาษา · บัญชีที่เชื่อม · ร้านที่บล็อก")
                         }
                     }
                     Section("ช่วยเหลือและความปลอดภัย") {
-                        NavigationLink { AcctProblemView() } label: { row("แจ้งปัญหาออเดอร์", icon: "exclamationmark.bubble") }
-                        NavigationLink { SupportView() } label: { row("ติดต่อและช่วยเหลือ", icon: "questionmark.circle") }
+                        PaneLink(id: "problem") { AcctProblemView() } label: { row("แจ้งปัญหาออเดอร์", icon: "exclamationmark.bubble") }
+                        PaneLink(id: "support") { SupportView() } label: { row("ติดต่อและช่วยเหลือ", icon: "questionmark.circle") }
                     }
                     Section {
                         Button("ออกจากระบบ", role: .destructive) { confirmLogout = true }
@@ -59,12 +67,12 @@ struct AccountView: View {
                 }
                 .refreshable { await load() }
                 .task(id: u.id) { await load() }
-                .confirmationDialog("ลบบัญชีถาวร?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                .confirm("ลบบัญชีถาวร?", isPresented: $confirmDelete) {
                     Button("ลบบัญชี", role: .destructive) { Task { await deleteAccount() } }
                 } message: {
-                    Text("ชื่อ อีเมล ร้านโปรด การแจ้งเตือน แชท เบอร์โทร และจุดส่งในออเดอร์เก่าจะถูกลบ ออเดอร์ที่ยังไม่จ่ายจะถูกยกเลิก เข้าสู่ระบบด้วย Google หรือ Apple เดิมอีกครั้งจะได้บัญชีใหม่")
+                    Text(Self.deleteWarning)
                 }
-                .confirmationDialog("ออกจากระบบ?", isPresented: $confirmLogout, titleVisibility: .visible) {
+                .confirm("ออกจากระบบ?", isPresented: $confirmLogout) {
                     Button("ออกจากระบบ", role: .destructive) {
                         Task {
                             await session.logout()
@@ -73,9 +81,7 @@ struct AccountView: View {
                     }
                 }
                 .sheet(isPresented: $editing) { ProfileEditView(required: false) }
-                .navigationDestination(isPresented: Binding(get: { goShop != nil }, set: { if !$0 { goShop = nil } })) {
-                    if let id = goShop { CheckoutView(shopId: id) }
-                }
+                .opensCheckout($goShop)
             } else {
                 LoginRequiredView(title: "ยังไม่ได้เข้าสู่ระบบ", message: "เข้าสู่ระบบด้วย Google เพื่อสั่งอาหาร ดูออเดอร์ และเก็บร้านโปรด")
                     .safeAreaInset(edge: .bottom) {
@@ -126,7 +132,7 @@ struct AccountView: View {
     @ViewBuilder private var summarySection: some View {
         if let s = summary {
             Section {
-                NavigationLink { AcctSummaryView() } label: {
+                PaneLink(id: "summary") { AcctSummaryView() } label: {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("สรุปการกิน\(AcctFormat.monthName(s.month))").font(.kHeadline)
@@ -157,7 +163,7 @@ struct AccountView: View {
             Section {
                 ForEach(recent) { o in
                     HStack {
-                        NavigationLink(value: Route.order(o.id)) {
+                        PaneLink(.order(o.id)) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(o.shopName).font(.kBody)
                                 Text("\(o.itemSummary ?? "#\(o.code)") · \(baht(o.total))")
@@ -176,7 +182,7 @@ struct AccountView: View {
                         .disabled(reordering != nil)
                     }
                 }
-                NavigationLink { AcctHistoryView() } label: {
+                PaneLink(id: "history") { AcctHistoryView() } label: {
                     Text("ดูประวัติทั้งหมด").foregroundStyle(Theme.brand)
                 }
             } header: {
@@ -187,29 +193,29 @@ struct AccountView: View {
 
     private var mineSection: some View {
         Section("ของฉัน") {
-            NavigationLink { AcctFavoritesView() } label: {
+            PaneLink(id: "favorites") { AcctFavoritesView() } label: {
                 row("ร้านและเมนูโปรด", icon: "heart", detail: "\(favCount ?? favorites.ids.count)")
             }
-            NavigationLink { AcctAddressesView() } label: {
+            PaneLink(id: "addresses") { AcctAddressesView() } label: {
                 row("ที่อยู่ที่บันทึกไว้", icon: "mappin.and.ellipse", detail: addressDetail)
             }
             if let codes {
-                NavigationLink { AcctCodesView() } label: {
+                PaneLink(id: "codes") { AcctCodesView() } label: {
                     row("โค้ดส่วนลดของฉัน", icon: "ticket", detail: "\(codes.filter { $0.tab == "available" }.count) ใช้ได้")
                 }
             }
             if let reviews {
-                NavigationLink { AcctReviewsView() } label: {
+                PaneLink(id: "reviews") { AcctReviewsView() } label: {
                     row("รีวิวของฉัน", icon: "star", detail: reviews.pending.isEmpty ? "\(reviews.written.count)" : "รอให้คะแนน \(reviews.pending.count)")
                 }
             }
             if let diet {
-                NavigationLink { AcctDietView() } label: {
+                PaneLink(id: "diet") { AcctDietView() } label: {
                     row("ข้อมูลการกิน", icon: "leaf", detail: diet.isEmpty ? "ยังไม่ได้ตั้ง" : diet.text)
                 }
             }
             if let invite, invite.enabled {
-                NavigationLink { AcctInviteView() } label: {
+                PaneLink(id: "invite") { AcctInviteView() } label: {
                     row("ชวนเพื่อนมาสั่ง", icon: "gift", detail: (invite.invitedCount ?? 0) > 0 ? "ชวนแล้ว \(invite.invitedCount ?? 0) คน" : "ได้ส่วนลดทั้งคู่")
                 }
             }
@@ -233,7 +239,7 @@ struct AccountView: View {
 
     // MARK: - โหลด
 
-    private func load() async {
+    func load() async {
         async let s = AcctSummaryView.fetch(month: nil)
         async let o = try? APIClient.shared.get("/orders", as: OrdersResponse.self).orders
         async let fi = try? APIClient.shared.getIfAvailable("/account/favorites", as: AccountFavorites.self)
@@ -242,6 +248,7 @@ struct AccountView: View {
         async let r = try? APIClient.shared.getIfAvailable("/account/reviews", as: MyReviews.self)
         async let d = DietStore.load()
         async let i = try? APIClient.shared.getIfAvailable("/account/invite", as: InviteInfo.self)
+        async let rf = try? APIClient.shared.get("/account/refund-account", as: SavedRefundResponse.self).saved
         summary = await s
         let orders = await o ?? []
         recent = Array(orders.filter { $0.status == "completed" }.prefix(3))
@@ -251,6 +258,9 @@ struct AccountView: View {
         reviews = await r
         diet = await d
         invite = await i
+        savedRefund = await rf
+        // จอกว้าง: เปิดประวัติการสั่งไว้ในช่องขวาก่อน
+        pane?.first("history") { AcctHistoryView().readable() }
         await favorites.load()
     }
 
@@ -282,12 +292,27 @@ struct AccountView: View {
 
 /// แถวสถานะการแจ้งเตือนของเครื่อง
 struct PushSettingRow: View {
+    /// แถวในหน้าตั้งค่าบนมือถือ: ไอคอนและตัวหนังสือตรงกับแถวอื่น
+    var phone = false
     @ObservedObject private var push = PushManager.shared
     @State private var taps = 0
     var body: some View {
-        HStack {
-            Label("แจ้งเตือนในเครื่อง", systemImage: "bell")
-            Spacer()
+        if phone {
+            InfoRow(icon: "bell.badge", title: "แจ้งเตือนในเครื่อง") { state }
+                .task { await push.refresh() }
+        } else {
+            HStack {
+                Label("แจ้งเตือนในเครื่อง", systemImage: "bell")
+                Spacer()
+                state
+            }
+            .font(.kBody)
+            .task { await push.refresh() }
+        }
+    }
+
+    @ViewBuilder private var state: some View {
+        Group {
             if push.isOn {
                 Text("เปิดอยู่").foregroundStyle(Theme.muted)
             } else if push.isDenied {
@@ -298,7 +323,6 @@ struct PushSettingRow: View {
             }
         }
         .font(.kBody)
-        .task { await push.refresh() }
     }
 }
 

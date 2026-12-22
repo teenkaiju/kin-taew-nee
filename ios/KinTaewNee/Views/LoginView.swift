@@ -5,16 +5,28 @@ import SwiftUI
 
 /// เข้าสู่ระบบ: Google (ต้องตั้ง Client ID ของ iOS ก่อน) · อีเมล + รหัสผ่าน (EmailAuthView) · Apple (เมื่อเซิร์ฟเวอร์เปิด + มีความสามารถ Sign in with Apple ในโปรเจกต์) · LINE ยังไม่เปิด · บัญชีทดลอง
 struct LoginView: View {
-    @EnvironmentObject private var session: Session
-    @Environment(\.dismiss) private var dismiss
-    @State private var demoEmail = ""
-    @State private var demoPassword = ""
-    @State private var appleNonce = ""
-    @Environment(\.colorScheme) private var scheme
+    @EnvironmentObject var session: Session
+    @Environment(\.dismiss) var dismiss
+    @State var demoEmail = ""
+    @State var demoPassword = ""
+    @State var appleNonce = ""
+    @Environment(\.colorScheme) var scheme
 
-    private var appleOn: Bool { session.config?.app?.apple == true }
+    /// หน้าต้อนรับครั้งแรก: กด "ดูร้านก่อน" แล้วเข้าแอปเลย · nil = ปิดหน้านี้
+    var onBrowse: (() -> Void)?
+    init(onBrowse: (() -> Void)? = nil) { self.onBrowse = onBrowse }
+
+    var appleOn: Bool { session.config?.app?.apple == true }
 
     var body: some View {
+        Group { if UIDevice.current.userInterfaceIdiom == .pad { tablet } else { phone } }
+        .onChange(of: session.isLoggedIn) { _, loggedIn in
+            if loggedIn { dismiss() }
+        }
+        .onAppear { session.loginError = nil }
+    }
+
+    private var tablet: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
@@ -104,10 +116,6 @@ struct LoginView: View {
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } } }
         }
-        .onChange(of: session.isLoggedIn) { _, loggedIn in
-            if loggedIn { dismiss() }
-        }
-        .onAppear { session.loginError = nil }
     }
 
     private var termsText: AttributedString {
@@ -117,7 +125,7 @@ struct LoginView: View {
         return (try? AttributedString(markdown: md)) ?? AttributedString(md)
     }
 
-    private func handleApple(_ result: Result<ASAuthorization, Error>) {
+    func handleApple(_ result: Result<ASAuthorization, Error>) {
         switch result {
         case .success(let auth):
             guard let cred = auth.credential as? ASAuthorizationAppleIDCredential,
