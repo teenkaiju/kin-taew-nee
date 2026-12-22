@@ -32,14 +32,26 @@ read -r W H < <(adb shell wm size | tail -1 | sed -E 's/.* ([0-9]+)x([0-9]+).*/\
 down(){ for i in $(seq 1 "$1"); do adb shell input swipe $((W/2)) $((H*75/100)) $((W/2)) $((H*30/100)) 160; done; }
 up(){ for i in $(seq 1 "$1"); do adb shell input swipe $((W/2)) $((H*30/100)) $((W/2)) $((H*75/100)) 160; done; }
 stat(){ adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfx-$1.txt"; echo "== $1"; grep -E "Total frames|Janky frames:|50th percentile|90th percentile|95th percentile|99th percentile|Number (Missed|Slow|Frame)" "$OUT/gfx-$1.txt" | head -12; }
-for r in 1 2 3; do
-  adb shell dumpsys gfxinfo "$PKG" reset >/dev/null; down 10; sleep 1; up 10; sleep 1; stat "scroll-$r"
+# เวลาที่แอปใช้เองต่อเฟรม (เธรดหลัก) ไม่รวมงานวาดของการ์ดจอจำลอง
+ui(){ adb shell dumpsys gfxinfo "$PKG" framestats | python3 -c "
+import sys
+h=None; a=[]
+for l in sys.stdin:
+    c=l.strip().split(',')
+    if c[0]=='Flags': h={n:i for i,n in enumerate(c)}; continue
+    if h and len(c)>=len(h)-1 and c[0].isdigit() and c[0]=='0':
+        try: a.append((int(c[h['SyncQueued']])-int(c[h['HandleInputStart']]))/1e6)
+        except Exception: pass
+a.sort(); n=len(a)
+print('UIMS', '$1', 'frames',n, *( ['median %.1f p90 %.1f p95 %.1f max %.1f'%(a[n//2],a[int(n*.9)],a[int(n*.95)],a[-1])] if n else []))"; }
+for r in 1 2 3 4; do
+  adb shell dumpsys gfxinfo "$PKG" reset >/dev/null; down 10; sleep 1; ui "down-$r"; adb shell dumpsys gfxinfo "$PKG" reset >/dev/null; up 10; sleep 1; ui "up-$r"
 done
 adb shell dumpsys meminfo "$PKG" | grep -E "TOTAL PSS|Graphics|Native Heap" | head -4
 # เลื่อนลง เข้าร้าน แล้วกลับ: ตำแหน่งเดิมไหม
 curl -s localhost:8123/__reset >/dev/null
 down 4; sleep 2; adb exec-out screencap -p > "$OUT/before-open.png"
-adb shell input tap $((W/3)) $((H/2)); sleep 3; adb exec-out screencap -p > "$OUT/shop.png"
+adb shell input tap $((W/3)) $((H*46/100)); sleep 3; adb exec-out screencap -p > "$OUT/shop.png"
 adb shell dumpsys gfxinfo "$PKG" reset >/dev/null; down 6; sleep 1; stat shop-scroll
 adb shell input keyevent BACK; sleep 0.15; adb exec-out screencap -p > "$OUT/after-back-0.png"; sleep 2; adb exec-out screencap -p > "$OUT/after-back.png"
 # สลับแท็บไปจับฉลากแล้วกลับ
