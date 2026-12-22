@@ -21,7 +21,7 @@ jobs:
           mkdir -p out; (DIST=$PWD/app/dist/client SIGNED_IN=1 node lab/perf/mock.mjs &) ; sleep 1
           OUT=$PWD/out SHOP=/s/s0 CHECKOUT=/s/s0/checkout CART='{"s0-m1":2}' node lab/perf/ui/map.mjs
       - if: always()
-        run: python3 -m venv v && v/bin/pip -q install pillow && v/bin/python lab/perf/montage.py out
+        run: python3 -m venv v && v/bin/pip -q install pillow && v/bin/python lab/perf/montage.py out; echo ZOOMS; mkdir z; cp out/x-*.png z/; v/bin/python lab/perf/montage.py z
   ios:
     if: contains(github.event.head_commit.message, '[ios]')
     runs-on: macos-15

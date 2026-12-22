@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 const BASE = "http://localhost:8123", OUT = process.env.OUT;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-setTimeout(() => { console.log("นานเกิน 2 นาที"); process.exit(1); }, 120000).unref();
+setTimeout(() => { console.log("นานเกิน 2 นาที"); process.exit(1); }, 170000).unref();
 spawn("google-chrome", ["--headless=new", "--remote-debugging-port=9334", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--user-data-dir=" + fs.mkdtempSync("/tmp/ch-"), "--window-size=390,844", "about:blank"], { stdio: "ignore" });
 let ok; for (let i = 0; i < 100 && !ok; i++) ok = await fetch("http://127.0.0.1:9334/json/version").catch(() => sleep(300).then(() => null));
 const tab = await (await fetch("http://127.0.0.1:9334/json/new?about:blank", { method: "PUT" })).json();
@@ -42,4 +42,9 @@ await ev(`[...document.querySelectorAll(".addr-chip")].at(-1)?.click()`); await 
 if (c) { await drag([[c.x, c.y]], [[c.x - 80, c.y - 40]]); await touch("touchEnd", []); await sleep(1500); }
 await shot("w6-checkout-pin");
 await ev(`(()=>{const e=document.querySelector(".map-search input"); if(!e) return; e.focus(); e.value="หอพัก"; e.dispatchEvent(new Event("input",{bubbles:true}))})()`); await until(`document.querySelector(".map-results button")`, 5000); await sleep(300); await shot("w7-search");
-await ev(`document.querySelector(".map-results button")?.click()`); await sleep(4500); await shot("w8-picked"); process.exit(0);
+await ev(`document.querySelector(".map-results button")?.click()`); await sleep(4500); await shot("w8-picked");
+for (const z of [15, 17]) { await send("Page.navigate", { url: BASE + process.env.SHOP }); await until(`document.querySelector(".list-row")`); await box(); await until(`document.querySelector(".maplibregl-canvas")`); await sleep(2500);
+  await ev(`document.querySelector('[aria-label="ซูม${z < 16 ? "ออก" : "เข้า"}"]')?.click()`); await sleep(4000);
+  const r = await ev(`(()=>{const r=document.querySelector(".map-box").getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,scale:1.5}})()`);
+  fs.writeFileSync(`${OUT}/x-z${z}.png`, Buffer.from((await send("Page.captureScreenshot", { clip: r })).data, "base64")); }
+process.exit(0);
