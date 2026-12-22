@@ -6,6 +6,7 @@ struct ChatsView: View {
     @EnvironmentObject private var store: ShopStore
     @State private var tab = "all"
     @State private var peek: SupportPeek?
+    @Environment(\.paneList) private var pane
 
     private var list: [ShopOrder] {
         (store.orders ?? []).sorted { $0.unread != $1.unread ? $0.unread > $1.unread : $0.lastChatAt > $1.lastChatAt }
@@ -16,13 +17,23 @@ struct ChatsView: View {
         let shown = tab == "reply" ? reply : list
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
+                if pane != nil {
+                    HStack {
+                        Text("แชท").font(.b(18, .bold)).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        if store.isOwner {
+                            RouteLink(route: .chatSettings, ring: false) { Image(systemName: "text.badge.plus").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 36) }
+                                .accessibilityLabel("ตั้งค่าข้อความด่วน")
+                        }
+                    }
+                }
                 Segments(
                     options: [("reply", reply.isEmpty ? "ต้องตอบ" : "ต้องตอบ · \(reply.count)"), ("all", "ทั้งหมด")]
                         + (store.isOwner ? [("support", store.supportUnread > 0 ? "ทีมงาน \(store.supportUnread)" : "ทีมงาน")] : []),
                     value: $tab
                 )
                 if store.isOwner, tab != "reply" {
-                    NavigationLink(value: Route.support) {
+                    RouteLink(route: .support) {
                         row(icon: "questionmark.circle.fill", letter: "", title: "ทีมกินแถวนี้ · ซัพพอร์ต", time: peek?.last.map { BKK.relative($0.createdAt) } ?? "", body: peek?.last?.body ?? "ถามทีมงานได้ตลอด", unread: store.supportUnread)
                     }
                     .buttonStyle(RowButtonStyle())
@@ -37,7 +48,7 @@ struct ChatsView: View {
                         let now = Int(ctx.date.timeIntervalSince1970)
                         LazyVStack(spacing: 8) {
                             ForEach(shown) { o in
-                                NavigationLink(value: Route.chat(o.id)) {
+                                RouteLink(route: .chat(o.id)) {
                                     row(
                                         icon: nil, letter: String(o.customer.prefix(1)), title: "#\(o.code) · \(o.customer)", time: BKK.relative(o.lastChatAt),
                                         body: o.chatLast.map { ($0.mine ? "คุณ: " : "") + $0.body } ?? "ยังไม่มีข้อความ", unread: o.unread, status: o.status, wait: waiting(o, now)
@@ -50,22 +61,22 @@ struct ChatsView: View {
                 }
                 Text(store.isOwner ? "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ · แชททีมงานเก็บไว้" : "แชทลูกค้าลบเองหลังออเดอร์จบ 24 ชม.").hint()
             }
-            .padding(16)
+            .padding(pane == nil ? 16 : 12)
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.bgSoft)
+        .background(pane == nil ? Theme.bgSoft : Theme.surface)
         .navigationTitle("แชท")
         .toolbar {
             if store.isOwner {
                 ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink(value: Route.chatSettings) { Image(systemName: "text.badge.plus") }.accessibilityLabel("ตั้งค่าข้อความด่วน")
+                    RouteLink(route: .chatSettings, ring: false) { Image(systemName: "text.badge.plus") }.accessibilityLabel("ตั้งค่าข้อความด่วน")
                 }
             }
         }
         .refreshable { await store.loadOrders(); await loadPeek() }
-        .onAppear { store.watch = .chats }
-        .onDisappear { if store.watch == .chats { store.watch = .badges } }
+        .onAppear { store.opened(.chats) }
+        .onDisappear { store.closed(.chats) }
         .task { await loadPeek() }
     }
 
@@ -135,6 +146,8 @@ final class NetWatch: ObservableObject {
 /// ห้องแชทของออเดอร์ (ฝั่งร้าน): ข้อความด่วน ส่งรูป/ถ่ายรูป การ์ดขอเพิ่มเมนู ปุ่มขั้นถัดไปของออเดอร์ · เรียลไทม์ผ่าน WebSocket
 struct ChatRoom: View {
     let orderId: String
+    /// อยู่ในช่องของหน้าอื่นที่บอกออเดอร์ให้แล้ว (งานส่งบนจอกว้าง): ไม่ต้องมีหัวซ้ำ ข้อความด่วนเรียงลงมา
+    var quick: [String]?
 
     @EnvironmentObject private var store: ShopStore
     @Environment(\.scenePhase) private var phase
@@ -154,7 +167,11 @@ struct ChatRoom: View {
     @State private var viewing: ChatMessage?
     @State private var slipPath: SlipPath?
     @State private var camera = false
+    @State private var sheet: OrderSheet?
+    @Environment(\.screen) private var screen
     @FocusState private var typing: Bool
+    /// ข้อความที่พิมพ์ค้างไว้ของแต่ละห้อง (สลับห้องหรือย่อหน้าต่างแล้วไม่หาย)
+    @MainActor private static var drafts: [String: String] = [:]
 
     struct Pending: Identifiable, Equatable {
         enum State { case sending, waiting, failed }
@@ -197,7 +214,45 @@ struct ChatRoom: View {
         return out
     }
 
+    /// ห้องกว้างพอ: การ์ดออเดอร์เต็มอยู่ข้างแชท ทำต่อได้โดยไม่ต้องกลับหน้าออเดอร์
+    private var sideOrder: ShopOrder? {
+        guard screen.pane >= 720, store.role != .delivery, let o = order, !o.isClosed else { return nil }
+        return o
+    }
+
     var body: some View {
+        HStack(spacing: 0) {
+            room
+            if let o = sideOrder {
+                Rectangle().fill(Theme.line).frame(width: 1).ignoresSafeArea()
+                TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                    ScrollView {
+                        OrderCard(order: o, now: Int(ctx.date.timeIntervalSince1970), prep: store.shop?.prepMinutes ?? 15, couriers: store.couriers, inChat: true) { sheet = $0 }
+                            .padding(14)
+                    }
+                }
+                .frame(width: 320)
+                .background(Theme.bgSoft)
+            }
+        }
+        .background(Theme.bgSoft)
+        .orderSheets($sheet)
+        .onAppear { if text.isEmpty { text = Self.drafts[orderId] ?? "" } }
+        .onChange(of: text) { _, v in Self.drafts[orderId] = v.isEmpty ? nil : v }
+        .navigationTitle(order.map { "#\($0.code) · \($0.customer)" } ?? data?.order.map { "#\($0.code)" } ?? "แชท")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
+        .toolbar {
+            if let d = data, d.open {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { mute(!d.muted) } label: { Image(systemName: d.muted ? "bell.slash" : "bell") }
+                        .accessibilityLabel(d.muted ? "เปิดเสียงแจ้งเตือนแชทนี้" : "ปิดเสียงแจ้งเตือนแชทนี้")
+                }
+            }
+        }
+    }
+
+    private var room: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 // VStack ธรรมดา (ข้อความไม่เกิน 200): ความสูงแน่นอน เปิดห้องแล้วอยู่ที่ข้อความล่าสุดพอดี
@@ -234,17 +289,6 @@ struct ChatRoom: View {
         .background(Theme.bgSoft)
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { composer }
-        .navigationTitle(order.map { "#\($0.code) · \($0.customer)" } ?? data?.order.map { "#\($0.code)" } ?? "แชท")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
-        .toolbar {
-            if let d = data, d.open {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { mute(!d.muted) } label: { Image(systemName: d.muted ? "bell.slash" : "bell") }
-                        .accessibilityLabel(d.muted ? "เปิดเสียงแจ้งเตือนแชทนี้" : "ปิดเสียงแจ้งเตือนแชทนี้")
-                }
-            }
-        }
         .fullScreenCover(item: $viewing) { m in PhotoViewer(path: "/orders/\(orderId)/messages/\(m.id)/photo", title: m.mine ? "คุณ" : "ลูกค้า", at: m.createdAt) }
         .fullScreenCover(isPresented: $camera) { CameraPicker { img in enqueue("รูปภาพ", img) }.ignoresSafeArea() }
         .sheet(item: $slipPath) { s in
@@ -275,14 +319,14 @@ struct ChatRoom: View {
 
     private var header: some View {
         VStack(spacing: 0) {
-            if let o = data?.order {
+            if quick == nil, let o = data?.order {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(Labels.method(o.method)) · \(baht(o.newTotal ?? o.total))" + ((o.pickupCode ?? "").isEmpty ? "" : " · รหัส \(o.pickupCode!)")).font(.kSubheadline.weight(.semibold))
                         Pill.order(o.status)
                     }
                     Spacer()
-                    if let ord = order, let next = ord.next, store.role != .delivery {
+                    if sideOrder == nil, let ord = order, let next = ord.next, store.role != .delivery {
                         Button(next) {
                             busy = true
                             Task {
@@ -301,7 +345,7 @@ struct ChatRoom: View {
                 Text("ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์").font(.kCaption).foregroundStyle(Theme.warn)
                     .frame(maxWidth: .infinity).padding(.vertical, 6).background(Theme.warnBg)
             }
-            Divider()
+            if quick == nil { Divider() }
         }
         .background(Theme.surface)
     }
@@ -439,11 +483,19 @@ struct ChatRoom: View {
             VStack(spacing: 8) {
                 if let error { Text(error).font(.kFootnote).foregroundStyle(Theme.bad).padding(.horizontal, 16) }
                 if d.open {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(d.quick ?? Self.defaults, id: \.self) { q in Chip(title: q) { enqueue(q, nil) } }
+                    if let quick {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("แตะเพื่อส่งเลย").font(.b(13, .semibold)).foregroundStyle(Theme.muted)
+                            ForEach(quick, id: \.self) { q in Button(q) { enqueue(q, nil) }.buttonStyle(OutlineButtonStyle(height: 46)) }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 12)
+                    } else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(d.quick ?? Self.defaults, id: \.self) { q in Chip(title: q) { enqueue(q, nil) } }
+                            }
+                            .padding(.horizontal, 16)
+                        }
                     }
                     HStack(alignment: .bottom, spacing: 8) {
                         PickImageButton { img in enqueue("รูปภาพ", img) } label: {
@@ -663,7 +715,7 @@ struct ChatSettingsPage: View {
     private var max: Int { settings.data?.max ?? 8 }
 
     var body: some View {
-        Page(title: "ข้อความด่วน") {
+        Page(title: "ข้อความด่วน", form: true) {
             if !ready {
                 LoadingOrError(error: settings.error) { await load() }
             } else {

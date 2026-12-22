@@ -207,7 +207,7 @@ private struct BannerAdCard: View {
             Button("ส่งให้ตรวจ") { send(r.image) }
             Button("ยกเลิก", role: .cancel) {}
         } message: { _ in Text("ผ่านแล้วจะหัก \(price) ไม่เกินวันละ \(num(Int(budget) ?? 0)) Token") }
-        .confirmationDialog(b.mine?.review == "pending" ? "ยกเลิกแบนเนอร์ที่รอตรวจ?" : "หยุดแสดงแบนเนอร์ตอนนี้? ถ้าจะลงอีกต้องส่งรูปให้ตรวจใหม่", isPresented: $stopping, titleVisibility: .visible) {
+        .confirm(b.mine?.review == "pending" ? "ยกเลิกแบนเนอร์ที่รอตรวจ?" : "หยุดแสดงแบนเนอร์ตอนนี้? ถ้าจะลงอีกต้องส่งรูปให้ตรวจใหม่", isPresented: $stopping) {
             Button("หยุดแบนเนอร์", role: .destructive) { Task { await tokens.run { try await APIClient.shared.run("POST", "/shop/ads/banner/stop") } } }
             Button("ไม่", role: .cancel) {}
         }
@@ -224,6 +224,11 @@ private struct BannerAdCard: View {
 // MARK: - พนักงาน
 
 struct StaffPage: View {
+    @Environment(\.screen) private var screen
+    var body: some View { if screen.wide { WideStaff() } else { PhoneStaff() } }
+}
+
+private struct PhoneStaff: View {
     @StateObject private var staff = Loader<StaffResponse>("/shop/staff")
     @State private var role = "front"
     @State private var removing: StaffResponse.Person?
@@ -298,11 +303,11 @@ struct StaffPage: View {
             }
         }
         .task { await staff.load() }
-        .confirmationDialog("เอา \(removing?.name ?? "") ออกจากร้าน?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { p in
+        .confirm("เอา \(removing?.name ?? "") ออกจากร้าน?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { p in
             Button("เอาออก", role: .destructive) { run("POST", "/shop/staff/\(p.id)/remove") }
             Button("ยกเลิก", role: .cancel) {}
         }
-        .confirmationDialog("\(changing?.name ?? "") มีงานส่งค้างอยู่ \(changing?.activeJobs ?? 0) งาน เปลี่ยนสิทธิ์แล้วงานจะกลับมาที่ร้าน", isPresented: .init(get: { changing != nil }, set: { if !$0 { changing = nil } }), titleVisibility: .visible, presenting: changing) { p in
+        .confirm("\(changing?.name ?? "") มีงานส่งค้างอยู่ \(changing?.activeJobs ?? 0) งาน เปลี่ยนสิทธิ์แล้วงานจะกลับมาที่ร้าน", isPresented: .init(get: { changing != nil }, set: { if !$0 { changing = nil } }), presenting: changing) { p in
             Button("เปลี่ยนสิทธิ์") { change(p) }
             Button("ยกเลิก", role: .cancel) {}
         }
@@ -315,7 +320,7 @@ struct StaffPage: View {
                 VStack(spacing: 2) {
                     Text("รหัสเชิญ").hint()
                     Text(i.code).font(.system(size: 30, weight: .bold, design: .monospaced)).textSelection(.enabled)
-                    Text("ใช้ได้ครั้งเดียว · \(expires(i.expiresAt))").hint()
+                    Text("ใช้ได้ครั้งเดียว · \(i.expiresText)").hint()
                 }
                 .frame(maxWidth: .infinity)
                 .padding(12)
@@ -338,14 +343,16 @@ struct StaffPage: View {
         }
     }
 
-    private func expires(_ at: Int) -> String {
-        let left = max(0, at - nowSec)
-        return left >= 3600 ? "หมดอายุใน \(left / 3600) ชม." : "หมดอายุใน \((left + 59) / 60) นาที"
-    }
-
     private func change(_ p: StaffResponse.Person) { run("PATCH", "/shop/staff/\(p.id)", ["role": p.role == "front" ? "delivery" : "front"]) }
 
     private func run(_ method: String, _ path: String, _ json: [String: Any?] = [:]) {
         Task { await staff.run { try await APIClient.shared.run(method, path, json) } }
+    }
+}
+
+extension StaffResponse.Invite {
+    var expiresText: String {
+        let left = max(0, expiresAt - nowSec)
+        return left >= 3600 ? "หมดอายุใน \(left / 3600) ชม." : "หมดอายุใน \((left + 59) / 60) นาที"
     }
 }

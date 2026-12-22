@@ -19,13 +19,35 @@ final class ShopStore: ObservableObject {
     @Published private(set) var chatUnread = 0
     @Published private(set) var supportUnread = 0
     @Published private(set) var refundsPending = 0
+    /// พนักงานส่ง: งานที่ยังส่งไม่เสร็จ (หน้างานส่งเป็นคนบอก)
+    @Published var activeJobs = 0
     @Published var error: String?
     /// ออเดอร์ที่เพิ่งเข้า (ไฮไลต์การ์ดชั่วครู่)
     @Published private(set) var fresh: Set<String> = []
+    /// จอกว้าง: ออเดอร์ใหม่ขึ้นเต็มจอจนกว่าจะกดรับหรือกดหยุดเสียง (ว่าง = ไม่ขึ้น)
+    @Published private(set) var incoming: Set<String> = []
+    /// จอกว้างใช้หน้าออเดอร์ใหม่เต็มจอ (จอแคบเตือนด้วยข้อความสั้นแบบเดิม)
+    var takeover = false { didSet { if !takeover, !incoming.isEmpty { incoming = [] } } }
+    /// ต่อเซิร์ฟเวอร์ไม่ได้ตั้งแต่กี่โมง (nil = ต่อได้) · นับเมื่อพลาดติดกัน 2 ครั้ง กันขึ้นเพราะสัญญาณสะดุดแวบเดียว
+    @Published private(set) var offlineSince: Int?
+    private var misses = 0
+    private var lastContact = nowSec
 
     /// หน้าที่ต้องการข้อมูลออเดอร์สด
     enum Watch { case orders, chats, badges }
-    var watch: Watch = .badges { didSet { if watch != oldValue, watch != .badges { Task { await loadOrders() } } } }
+    /// หน้าที่เปิดอยู่ตอนนี้ (ล่าสุดอยู่ท้าย) · จำเป็นรายการ เพราะตอนสลับแท็บ หน้าใหม่ขึ้นก่อนหรือหลังหน้าเก่าหายก็ได้
+    private var watching: [Watch] = []
+    var watch: Watch { watching.last ?? .badges }
+
+    func opened(_ page: Watch) {
+        watching.removeAll { $0 == page }
+        watching.append(page)
+        Task { await loadOrders() }
+    }
+
+    func closed(_ page: Watch) {
+        watching.removeAll { $0 == page }
+    }
 
     private let api = APIClient.shared
     private var seenNew: Set<String>?
@@ -59,6 +81,10 @@ final class ShopStore: ObservableObject {
         chatUnread = 0
         supportUnread = 0
         refundsPending = 0
+        activeJobs = 0
+        incoming = []
+        offlineSince = nil
+        misses = 0
         seenNew = nil
         seenUnread = nil
         phase = .loading
@@ -115,6 +141,7 @@ final class ShopStore: ObservableObject {
         defer { loadingOrders = false }
         do {
             let r: OrdersResponse = try await api.get("/shop/orders")
+            connected()
             let waiting = Set(r.orders.filter { $0.status == "slip_review" }.map(\.id))
             let unread = r.orders.reduce(0) { $0 + $1.unread }
             // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · ข้อความแชทใหม่ = ดัง 1 รอบ
@@ -123,14 +150,19 @@ final class ShopStore: ObservableObject {
                 if !added.isEmpty {
                     Chime.shared.play(times: 3)
                     Haptic.warning()
-                    Toast.show(added.count == 1 ? "ออเดอร์ใหม่ #\(added[0].code) · รอตรวจสลิป" : "ออเดอร์ใหม่ \(added.count) รายการ · รอตรวจสลิป")
+                    if !takeover { Toast.show(added.count == 1 ? "ออเดอร์ใหม่ #\(added[0].code) · รอตรวจสลิป" : "ออเดอร์ใหม่ \(added.count) รายการ · รอตรวจสลิป") }
                     fresh = Set(added.map(\.id))
+                    if takeover { incoming = waiting }
                 } else if let seenUnread, unread > seenUnread {
                     Chime.shared.play(times: 1)
                 }
             }
+            #if DEBUG
+            if seenNew == nil, takeover, UserDefaults.standard.bool(forKey: "ktn.newOrder") { incoming = waiting }
+            #endif
             seenNew = waiting
             seenUnread = unread
+            if !incoming.isSubset(of: waiting) { incoming.formIntersection(waiting) }
             if orders != r.orders { withAnimation(Motion.move) { orders = r.orders } }
             if stats != r.stats { stats = r.stats }
             if walkins != (r.walkins ?? []) { walkins = r.walkins ?? [] }
@@ -138,12 +170,39 @@ final class ShopStore: ObservableObject {
             if chatUnread != unread { chatUnread = unread }
             if error != nil { error = nil }
         } catch {
+            missed(error)
             if let m = userMessage(error) { self.error = m }
         }
     }
 
+    /// กด "หยุดเสียง ดูทีหลัง" หรือไปตรวจสลิป
+    func silence() { incoming = [] }
+
+    func connected() {
+        misses = 0
+        lastContact = nowSec
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "ktn.offline") {
+            offlineSince = offlineSince ?? nowSec
+            return
+        }
+        #endif
+        if offlineSince != nil { offlineSince = nil }
+    }
+
+    func missed(_ error: Error) {
+        guard let e = error as? URLError, e.code != .cancelled else { return }
+        misses += 1
+        if misses >= 2, offlineSince == nil { offlineSince = lastContact }
+    }
+
     func loadBadges() async {
-        guard let b: Badges = try? await api.get("/shop/badges") else { return }
+        let b: Badges
+        do { b = try await api.get("/shop/badges") } catch {
+            missed(error)
+            return
+        }
+        connected()
         let n = b.newOrders ?? 0
         // อยู่หน้าอื่น: มีออเดอร์ใหม่เข้า → ไปดึงรายการมา (เสียงและข้อความดังจากที่เดียวกัน)
         if watch == .badges, n > newOrders || (b.chatUnread ?? 0) > chatUnread { await loadOrders() }

@@ -8,7 +8,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        content
+        ScreenReader { content }
             .task(id: session.user?.id) {
                 store.reset()
                 guard session.isLoggedIn else {
@@ -63,56 +63,104 @@ struct Splash: View {
     }
 }
 
-/// แท็บล่างตามบทบาท
+/// แท็บตามบทบาท: จอแคบ = แถบล่าง · จอกว้าง (iPad) = แถบบน แชทกับเพิ่มเติมเป็นสองช่อง ออเดอร์ใหม่และตรวจสลิปขึ้นเต็มจอ
 /// เจ้าของ: ออเดอร์ แชท เมนู เพิ่มเติม · หน้าร้าน: ออเดอร์ แชท ของหมด เพิ่มเติม · พนักงานส่ง: งานส่ง เพิ่มเติม
 /// ร้านรออนุมัติ: สถานะ เมนู ข้อมูลร้าน
 struct ShopTabs: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var store: ShopStore
     @EnvironmentObject private var router: Router
+    @Environment(\.screen) private var screen
+    @StateObject private var desk = MoreDesk()
+    @State private var sheet: OrderSheet?
+
+    private var pending: Bool { store.shop?.approved != true }
+
+    private var items: [RailItem] {
+        let more = RailItem(tab: .more, title: "เพิ่มเติม", icon: "ellipsis", badge: pending ? 0 : session.unread + (store.isOwner ? store.supportUnread + store.refundsPending : 0))
+        if store.role == .delivery {
+            if screen.wide { return [RailItem(tab: .home, title: "งานส่งของฉัน", icon: "bicycle", badge: store.activeJobs), RailItem(tab: .more, title: "บัญชี", icon: "person", badge: session.unread)] }
+            return [RailItem(tab: .home, title: "งานส่ง", icon: "bicycle"), more]
+        }
+        let front = store.role == .front
+        if pending {
+            return [RailItem(tab: .home, title: "สถานะ", icon: "doc.text"), RailItem(tab: .menu, title: "เมนู", icon: "fork.knife"), more]
+        }
+        return [
+            RailItem(tab: .home, title: "ออเดอร์", icon: "list.clipboard", badge: store.newOrders),
+            RailItem(tab: .chat, title: "แชท", icon: "bubble.left.and.bubble.right", badge: store.chatUnread + (store.isOwner ? store.supportUnread : 0)),
+            RailItem(tab: .menu, title: front ? "ของหมด" : "เมนู", icon: "fork.knife"),
+            more,
+        ]
+    }
 
     var body: some View {
-        if let shop = store.shop {
-            TabView(selection: $router.tab) {
-                if store.role == .delivery {
-                    stack($router.home) { DeliveriesView() }
-                        .tabItem { Label("งานส่ง", systemImage: "bicycle") }.tag(AppTab.home)
-                    more
-                } else if !shop.approved {
-                    stack($router.home) { PendingView() }
-                        .tabItem { Label("สถานะ", systemImage: "doc.text") }.tag(AppTab.home)
-                    stack($router.menu) { MenuView() }
-                        .tabItem { Label("เมนู", systemImage: "fork.knife") }.tag(AppTab.menu)
-                    stack($router.more) { PendingMore() }
-                        .tabItem { Label("เพิ่มเติม", systemImage: "ellipsis") }.tag(AppTab.more)
-                } else {
-                    stack($router.home) { OrdersView() }
-                        .tabItem { Label("ออเดอร์", systemImage: "list.clipboard") }.tag(AppTab.home)
-                        .badge(store.newOrders)
-                    stack($router.chat) { ChatsView() }
-                        .tabItem { Label("แชท", systemImage: "bubble.left.and.bubble.right") }.tag(AppTab.chat)
-                        .badge(store.chatUnread + (store.isOwner ? store.supportUnread : 0))
-                    if store.role == .front {
-                        stack($router.menu) { SoldOutPage() }
-                            .tabItem { Label("ของหมด", systemImage: "fork.knife") }.tag(AppTab.menu)
-                    } else {
-                        stack($router.menu) { MenuView() }
-                            .tabItem { Label("เมนู", systemImage: "fork.knife") }.tag(AppTab.menu)
+        if store.shop != nil {
+            VStack(spacing: 10) {
+                if screen.wide {
+                    TopBar(items: items) { sheet = .walkin }.padding(.top, 4)
+                    if let since = store.offlineSince { OfflineBanner(since: since).transition(.move(edge: .top).combined(with: .opacity)) }
+                }
+                // TabView ตัวเดียวกันทั้งจอแคบและกว้าง: ย่อ/ขยายหน้าต่างแล้วทุกแท็บยังอยู่ที่เดิม
+                TabView(selection: $router.tab) {
+                    ForEach(items) { i in
+                        page(i.tab)
+                            .toolbar(screen.wide ? .hidden : .automatic, for: .tabBar)
+                            .tabItem { Label(i.title, systemImage: i.icon) }
+                            .tag(i.tab)
+                            .badge(i.badge)
                     }
-                    more
                 }
             }
+            .accessibilityHidden(covered)
+            .overlay { cover }
+            .background(Theme.bgSoft.ignoresSafeArea())
+            .animation(Motion.move, value: store.offlineSince)
+            .orderSheets($sheet)
+            .onAppear { store.takeover = wideOrders }
+            .onChange(of: wideOrders) { _, on in
+                store.takeover = on
+                if !on { router.slip = nil }
+            }
+            .onChange(of: store.incoming.isEmpty) { _, none in if !none { sheet = nil } }
         }
     }
 
-    private var more: some View {
-        stack($router.more) { MoreView() }
-            .tabItem { Label("เพิ่มเติม", systemImage: "ellipsis") }.tag(AppTab.more)
-            .badge(session.unread + (store.isOwner ? store.supportUnread + store.refundsPending : 0))
+    /// จอกว้างและดูแลออเดอร์ของร้านได้: ออเดอร์ใหม่และตรวจสลิปขึ้นเต็มจอ
+    private var wideOrders: Bool { screen.wide && store.role != .delivery && !pending }
+    private var covered: Bool { wideOrders && (router.slip != nil || !store.incoming.isEmpty) }
+
+    @ViewBuilder
+    private var cover: some View {
+        if wideOrders {
+            if !store.incoming.isEmpty { NewOrderScreen().transition(.opacity) } else if let id = router.slip { SlipScreen(id: id).id(id).transition(.opacity) }
+        }
     }
 
-    private func stack<V: View>(_ path: Binding<[Route]>, @ViewBuilder _ root: () -> V) -> some View {
-        NavigationStack(path: path) { root().shopDestinations() }
+    @ViewBuilder
+    private func page(_ tab: AppTab) -> some View {
+        switch tab {
+        case .home:
+            NavigationStack(path: $router.home) {
+                Group {
+                    if store.role == .delivery { DeliveriesView() } else if pending { PendingView() } else { OrdersView() }
+                }
+                .shopDestinations()
+            }
+        case .chat:
+            SplitStack(path: $router.chat, empty: "เลือกแชทจากรายการด้านซ้าย", icon: "bubble.left.and.bubble.right") { ChatsView() }
+        case .menu:
+            NavigationStack(path: $router.menu) {
+                Group {
+                    if screen.wide { if store.role == .front { WideSoldOut() } else { WideMenu() } } else if store.role == .front { SoldOutPage() } else { MenuView() }
+                }
+                .shopDestinations()
+            }
+        case .more:
+            SplitStack(path: $router.more, first: store.isOwner ? (pending ? .settings : desk.first ?? .report) : .account) {
+                if pending, store.role != .delivery { PendingMore() } else if screen.wide { WideMore(desk: desk) } else { MoreView() }
+            }
+        }
     }
 }
 

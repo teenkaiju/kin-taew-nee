@@ -1,10 +1,12 @@
 import SwiftUI
 
 /// หน้าออเดอร์ (แท็บแรก): สรุปตัวเลข · แท็บ ใหม่ กำลังทำ พร้อม/ส่ง เสร็จ · โหมดยุ่ง · คิวหน้าร้าน · ของหมดกดเร็ว
+/// จอกว้าง (iPad): บอร์ดสามช่องใน WideBoard.swift
 struct OrdersView: View {
     @EnvironmentObject private var store: ShopStore
     @EnvironmentObject private var router: Router
     @Environment(\.scenePhase) private var phase
+    @Environment(\.screen) private var screen
     @AppStorage(Chime.key) private var sound = true
     @AppStorage("ktn.shop.awake") private var awake = true
     @State private var tab: Tab = .new
@@ -17,28 +19,22 @@ struct OrdersView: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { ctx in
-            page(Int(ctx.date.timeIntervalSince1970))
+            let now = Int(ctx.date.timeIntervalSince1970)
+            if screen.wide { WideOrders(sheet: $sheet, now: now) } else { page(now) }
         }
         .background(Theme.bgSoft)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { toolbar }
-        .sheet(item: $sheet) { s in
-            switch s {
-            case .slip(let o): SlipSheet(order: o)
-            case .notPaid(let o): NotPaidSheet(order: o)
-            case .refund(let o): RefundSheet(order: o)
-            case .reportUnpaid(let o): ReportUnpaidSheet(order: o)
-            case .walkin: WalkinSheet()
-            }
-        }
+        .toolbar { if !screen.wide { toolbar } }
+        .toolbar(screen.wide ? .hidden : .automatic, for: .navigationBar)
+        .orderSheets($sheet)
         .onAppear {
             visible = true
-            store.watch = .orders
+            store.opened(.orders)
             keepAwake()
         }
         .onDisappear {
             visible = false
-            if store.watch == .orders { store.watch = .badges }
+            store.closed(.orders)
             keepAwake()
         }
         .onChange(of: awake) { _, _ in keepAwake() }
@@ -100,17 +96,12 @@ struct OrdersView: View {
                     case .new: cards(new, now, empty: "ออเดอร์ใหม่จะขึ้นที่นี่พร้อมเสียงเตือน")
                     case .cooking: cards(cooking, now, empty: "กด \"รับออเดอร์ · เริ่มทำ\" แล้วออเดอร์จะย้ายมาที่นี่")
                     case .ready: cards(ready, now, empty: "ยังไม่มีออเดอร์ที่ทำเสร็จ")
-                    case .done: doneList(done)
+                    case .done: DoneList(orders: done) { sheet = $0 }
                     }
                 }
                 WalkinCard { sheet = .walkin }
                 if store.isOwner { SoldOutCard() }
-                if store.isOwner, store.refundsPending > 0 || (store.stats?.refundsPending ?? 0) > 0 {
-                    Section2(title: "ต้องโอนเงินคืน", note: "โอนคืนภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน แล้วแนบสลิปโอนคืน") {
-                        Button("ไปหน้าคืนเงิน · \(max(store.refundsPending, store.stats?.refundsPending ?? 0)) รายการ") { router.open(url: "/shop/refunds") }
-                            .buttonStyle(PrimaryButtonStyle())
-                    }
-                }
+                refundCard
             }
             .padding(16)
             .frame(maxWidth: 720)
@@ -120,6 +111,16 @@ struct OrdersView: View {
             await store.load()
             await store.loadOrders()
             await store.loadCouriers()
+        }
+    }
+
+    @ViewBuilder
+    private var refundCard: some View {
+        if store.isOwner, store.refundsPending > 0 || (store.stats?.refundsPending ?? 0) > 0 {
+            Section2(title: "ต้องโอนเงินคืน", note: "โอนคืนภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน แล้วแนบสลิปโอนคืน") {
+                Button("ไปหน้าคืนเงิน · \(max(store.refundsPending, store.stats?.refundsPending ?? 0)) รายการ") { router.open(url: "/shop/refunds") }
+                    .buttonStyle(PrimaryButtonStyle())
+            }
         }
     }
 
@@ -191,27 +192,33 @@ struct OrdersView: View {
                 .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .trailing).combined(with: .opacity)))
         }
     }
+}
 
-    @ViewBuilder
-    private func doneList(_ list: [ShopOrder]) -> some View {
-        if list.isEmpty {
+/// ออเดอร์ที่ปิดแล้ว 6 ชม. ล่าสุด
+struct DoneList: View {
+    let orders: [ShopOrder]
+    let onSheet: (OrderSheet) -> Void
+    @EnvironmentObject private var store: ShopStore
+
+    var body: some View {
+        if orders.isEmpty {
             EmptyNote(text: "ยังไม่มีออเดอร์ที่ปิดใน 6 ชม. ล่าสุด")
         } else {
             VStack(spacing: 0) {
-                ForEach(list) { o in
+                ForEach(orders) { o in
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("#\(o.code) · \(o.customer)").font(.kSubheadline.weight(.semibold))
                             Text("\(Labels.method(o.method)) · \(Labels.status(o.status)) \(BKK.time(o.updatedAt ?? o.createdAt))").hint()
                             if store.isOwner, o.paidAt != nil, o.status == "completed" {
-                                Button("แจ้งว่าไม่ได้รับเงิน") { sheet = .reportUnpaid(o) }.font(.kFootnote.weight(.semibold)).foregroundStyle(Theme.bad).frame(minHeight: 32)
+                                Button("แจ้งว่าไม่ได้รับเงิน") { onSheet(.reportUnpaid(o)) }.font(.kFootnote.weight(.semibold)).foregroundStyle(Theme.bad).frame(minHeight: 32)
                             }
                         }
                         Spacer()
                         Text(baht(o.total)).font(.kSubheadline.weight(.semibold))
                     }
                     .padding(.vertical, 10)
-                    if o.id != list.last?.id { Divider() }
+                    if o.id != orders.last?.id { Divider() }
                 }
             }
             .card()
@@ -221,6 +228,8 @@ struct OrdersView: View {
 
 enum OrderSheet: Identifiable {
     case slip(ShopOrder), notPaid(ShopOrder), refund(ShopOrder), reportUnpaid(ShopOrder), walkin
+    /// เปิดจากบอร์ดบนจอกว้าง
+    case detail(String), done
     var id: String {
         switch self {
         case .slip(let o): return "s" + o.id
@@ -228,6 +237,25 @@ enum OrderSheet: Identifiable {
         case .refund(let o): return "r" + o.id
         case .reportUnpaid(let o): return "u" + o.id
         case .walkin: return "walkin"
+        case .detail(let id): return "d" + id
+        case .done: return "done"
+        }
+    }
+}
+
+extension View {
+    /// แผ่นของการ์ดออเดอร์ (หน้าออเดอร์และข้างห้องแชท)
+    func orderSheets(_ sheet: Binding<OrderSheet?>) -> some View {
+        self.sheet(item: sheet) { s in
+            switch s {
+            case .slip(let o): SlipSheet(order: o)
+            case .notPaid(let o): NotPaidSheet(order: o)
+            case .refund(let o): RefundSheet(order: o)
+            case .reportUnpaid(let o): ReportUnpaidSheet(order: o)
+            case .walkin: WalkinSheet()
+            case .detail(let id): OrderDetailSheet(id: id)
+            case .done: DoneSheet()
+            }
         }
     }
 }
@@ -249,8 +277,9 @@ struct OpenButton: View {
             .background(Theme.fill, in: Capsule())
         }
         .accessibilityLabel(open ? "ร้านเปิดรับออเดอร์อยู่ แตะเพื่อปิด" : "ร้านปิดอยู่ แตะเพื่อเปิดรับออเดอร์")
-        .confirmationDialog("ปิดรับออเดอร์ชั่วคราว?", isPresented: $confirm, titleVisibility: .visible) {
+        .confirm("ปิดรับออเดอร์ชั่วคราว?", isPresented: $confirm) {
             Button("ปิดรับออเดอร์", role: .destructive, action: action)
+            Button("ยกเลิก", role: .cancel) {}
         } message: { Text("ลูกค้าเห็นร้านแต่สั่งไม่ได้ ออเดอร์ที่รับไว้แล้วยังทำต่อได้") }
     }
 }
@@ -318,6 +347,8 @@ struct OrderCard: View {
     let prep: Int
     let couriers: [Courier]
     var fresh = false
+    /// อยู่ข้างห้องแชทของออเดอร์นี้แล้ว: ไม่ต้องมีปุ่มแชท
+    var inChat = false
     let onSheet: (OrderSheet) -> Void
 
     @EnvironmentObject private var store: ShopStore
@@ -489,7 +520,12 @@ struct OrderCard: View {
         }
     }
 
+    @ViewBuilder
     private var chat: some View {
+        if !inChat { chatLink }
+    }
+
+    private var chatLink: some View {
         NavigationLink(value: Route.chat(order.id)) {
             Image(systemName: "bubble.left.and.bubble.right")
                 .font(.body.weight(.semibold))

@@ -8,6 +8,8 @@ enum Route: Hashable {
     case staff, settings, holidays, tables
     case support, chatSettings
     case chat(String)
+    /// จอกว้าง: คืนเงินทีละรายการ · บัญชี เสียง และหน้าจอ
+    case refund(String), account
 }
 
 enum AppTab: Hashable { case home, chat, menu, more }
@@ -19,6 +21,8 @@ final class Router: ObservableObject {
     @Published var chat: [Route] = []
     @Published var menu: [Route] = []
     @Published var more: [Route] = []
+    /// จอกว้าง: ออเดอร์ที่กำลังตรวจสลิปเต็มจอ
+    @Published var slip: String?
 
     #if DEBUG
     /// ถ่ายภาพหน้าจออัตโนมัติ: -ktn.open settings · เปิดหลังล็อกอินและโหลดร้านเสร็จ
@@ -26,9 +30,23 @@ final class Router: ObservableObject {
     func openLaunchPage() {
         guard let s = launchPage else { return }
         launchPage = nil
+        if s.hasPrefix("slip=") {
+            slip = String(s.dropFirst(5))
+            return
+        }
         open(url: "/shop/" + (s == "orders" ? "" : s))
     }
     #endif
+
+    /// แตะแท็บเดิมซ้ำ = กลับหน้าแรกของแท็บ
+    func pop(_ t: AppTab) {
+        switch t {
+        case .home: home = []
+        case .chat: chat = []
+        case .menu: menu = []
+        case .more: more = []
+        }
+    }
 
     func reset() {
         tab = .home
@@ -36,6 +54,13 @@ final class Router: ObservableObject {
         chat = []
         menu = []
         more = []
+        slip = nil
+    }
+
+    func openChat(_ orderId: String) {
+        slip = nil
+        tab = .chat
+        chat = [.chat(orderId)]
     }
 
     /// เปิดหน้าตามลิงก์ของเว็บร้าน (แจ้งเตือนส่งมาเป็น "/shop/..." )
@@ -75,27 +100,34 @@ final class Router: ObservableObject {
     }
 }
 
+struct RoutePage: View {
+    let route: Route
+    var body: some View {
+        switch route {
+        case .notifications: NotificationsPage()
+        case .refunds: RefundsPage()
+        case .problems: ProblemsPage()
+        case .reviews: ReviewsPage()
+        case .promos: PromosPage()
+        case .codes: CodesPage()
+        case .report: ReportPage()
+        case .payback: PaybackPage()
+        case .tokens: TokensPage()
+        case .staff: StaffPage()
+        case .settings: SettingsPage()
+        case .holidays: ClosuresPage()
+        case .tables: TableQrPage()
+        case .support: SupportPage()
+        case .chatSettings: ChatSettingsPage()
+        case .chat(let id): ChatRoom(orderId: id)
+        case .refund(let id): RefundRoute(id: id)
+        case .account: AccountPage()
+        }
+    }
+}
+
 extension View {
     func shopDestinations() -> some View {
-        navigationDestination(for: Route.self) { route in
-            switch route {
-            case .notifications: NotificationsPage()
-            case .refunds: RefundsPage()
-            case .problems: ProblemsPage()
-            case .reviews: ReviewsPage()
-            case .promos: PromosPage()
-            case .codes: CodesPage()
-            case .report: ReportPage()
-            case .payback: PaybackPage()
-            case .tokens: TokensPage()
-            case .staff: StaffPage()
-            case .settings: SettingsPage()
-            case .holidays: ClosuresPage()
-            case .tables: TableQrPage()
-            case .support: SupportPage()
-            case .chatSettings: ChatSettingsPage()
-            case .chat(let id): ChatRoom(orderId: id)
-            }
-        }
+        navigationDestination(for: Route.self) { RoutePage(route: $0) }
     }
 }
