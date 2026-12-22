@@ -7,7 +7,7 @@ import { distanceTo, useMyLocation } from "@/lib/location.ts";
 import { describeChoices, type OptGroup } from "@shared/menu.ts";
 import { ItemSheet } from "@/features/customer/components/ItemSheet.tsx";
 import { Link } from "@/app/router.tsx";
-import { BackBar, ErrorBox } from "@/components/ui.tsx";
+import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import { Stars } from "@/components/Stars.tsx";
 import { MapView } from "@/components/MapPicker.tsx";
 import { DAY_EN, DAY_TH, bkkClock, currentSlot, fmtMinute, slotsText, type Hours } from "@shared/hours.ts";
