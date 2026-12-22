@@ -72,6 +72,15 @@
 - ผิดพลาด: `400 bad_request` (ไม่ส่ง `identity_token`/`nonce`) · `401 invalid_id_token` (ลายเซ็น/aud/iss/หมดอายุ/nonce ไม่ตรง) · `403 suspended` · `503 not_configured` (ไม่ได้ตั้ง `APPLE_APP_CLIENT_IDS`)
 - เปิด capability "Sign in with Apple" ใน Xcode/Apple Developer ของ Bundle ID นี้ · ไม่ต้องมีกุญแจลับฝั่งเซิร์ฟเวอร์ (ไม่ได้แลก authorization code)
 
+### อีเมล + รหัสผ่าน — `POST /auth/email/*` (ส่ง `X-Client: app`)
+เปิดเมื่อ `/auth/config` → `app.email: true` · route เดียวกับเว็บ แต่ใส่ header `X-Client: app` จะได้คู่ token แทนคุกกี้ · ใส่ `device_name`, `platform` ได้เหมือน Google
+- สมัคร: `POST /auth/email/signup` `{ email, password, name? }` → `{ ok, resend_in }` (ส่งรหัส 6 หลักทางอีเมล ยังไม่สร้างบัญชี) → `POST /auth/email/verify` `{ email, code }` → token
+- เข้าสู่ระบบ: `POST /auth/email/login` `{ email, password }` → token
+- ลืมรหัสผ่าน: `POST /auth/email/reset` `{ email }` → `{ ok }` เสมอ (ไม่บอกว่าอีเมลมีบัญชีไหม) → `POST /auth/email/reset/confirm` `{ email, code, password }` → token (เครื่องอื่นของบัญชีนี้ถูกออกจากระบบหมด)
+- รหัสผ่าน 8–72 ตัว มีทั้งตัวอักษรและตัวเลข · รหัสใช้ได้ 15 นาที ผิดได้ 5 ครั้ง ขอใหม่ได้ทุก 60 วินาที · เข้าผิด 10 ครั้ง/15 นาทีต่ออีเมล = พัก
+- `code` ที่ตอบกลับตอนผิด: `bad_email` `weak_password` `exists`(409) `wrong_password`(401) `locked`(429) `bad_code` `wrong_code` `code_expired` `code_locked` `too_soon`(429 + `resend_in`) `too_many` `send_failed`(502) `not_configured`(503) `suspended`(403)
+- อีเมลที่เคยเข้าด้วย Google: สมัครด้วยอีเมลเดิมหรือกดลืมรหัสผ่าน = ตั้งรหัสผ่านให้บัญชีเดิม ไม่สร้างบัญชีใหม่
+
 ### ทดสอบ (ปิดได้)
 ส่ง header `X-Client: app` ไปที่ endpoint ทดสอบเดิม จะได้คู่ token แทนคุกกี้:
 - `POST /auth/demo` `{ "as": "customer" | "shop" | "admin", "email": "1234", "password": "1234" }` (เมื่อ `DEMO_LOGIN` เปิด)
