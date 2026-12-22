@@ -154,7 +154,17 @@ fun ShopScreen(shopId: String) {
     }
     LaunchedEffect(me?.user?.id) { if (me?.user != null) AppState.favorites.loadMenus() }
 
-    Column(Modifier.fillMaxSize().background(c.bgSoft)) {
+    fun favItem(item: MenuItem) {
+        if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggleMenu(item.id) } else nav.navigate(Routes.LOGIN)
+    }
+    val phone = !screen.wide
+    val shown = data
+    if (phone && shown != null) PhoneShop(
+        shown, shopId, category, { category = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+        carts[shopId].orEmpty().let { lines -> { id: String -> lines.filter { it.itemId == id }.sumOf { it.qty } } }, count, total, fav, me?.user != null,
+        onFav = { if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggle(shopId) } else nav.navigate(Routes.LOGIN) },
+        onOpen = { picking = it }, onAdd = { cart.add(shopId, it); haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, onBlock = { confirmBlock = true },
+    ) else Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar(data?.shop?.name ?: "ร้าน", onBack = { nav.popBackStack() }) {
             if (data != null) {
                 IconButton(onClick = {
@@ -212,7 +222,15 @@ fun ShopScreen(shopId: String) {
         }
     }
 
-    picking?.let { item ->
+    if (phone) picking?.let { item ->
+        PhoneSheet({ picking = null }) { close ->
+            PhoneItemSheet(item, data?.shop?.cuisine, data?.shop?.isOpen == true, item.id in favMenus, { favItem(item) }, close) { choices, note, qty ->
+                cart.add(shopId, item, choices, note, qty)
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                close()
+            }
+        }
+    } else picking?.let { item ->
         val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet({ picking = null }, sheetState = sheet, containerColor = c.bgSoft) {
             ItemSheet(item) { choices, note, qty ->

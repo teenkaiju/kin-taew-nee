@@ -1,5 +1,7 @@
 package com.kintaewnee.customer.ui.components
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.filled.CheckCircle
@@ -165,17 +167,18 @@ fun PlaceMap(point: MapPoint, modifier: Modifier = Modifier, label: String = "�
 // ---------------- ปักหมุด ----------------
 
 /** onLocate = กดปุ่มตำแหน่งของฉัน (หน้าที่ใช้เป็นคนขอตำแหน่งและย้ายหมุด) */
+/** height = null: เต็มที่ว่าง ไม่มีมุมมน (หน้าปักหมุดเต็มจอบนมือถือ) · inset = เว้นที่ให้ปุ่มกลับและแผ่นล่างที่ซ้อนอยู่ */
 @Composable
-fun PinPicker(point: MapPoint?, onPick: (MapPoint) -> Unit, onLocate: () -> Unit, modifier: Modifier = Modifier, height: Dp = 320.dp) {
+fun PinPicker(point: MapPoint?, onPick: (MapPoint) -> Unit, onLocate: () -> Unit, modifier: Modifier = Modifier, height: Dp? = 320.dp, inset: PaddingValues = PaddingValues(0.dp)) {
     var located by remember { mutableStateOf(false) }
     /** เปลี่ยนเลข = เริ่มช่องค้นหาใหม่ (ล้างคำค้น) */
     var search by remember { mutableIntStateOf(0) }
     MapFrame(point, if (point == null) 15.0 else 17.0, false, "แผนที่ เลื่อนให้หมุดตรงจุดที่ต้องการ", height, modifier,
         // ลากแผนที่เอง: ล้างคำค้นหา (ไม่ใช่ที่ที่ค้นแล้ว)
         onDrag = { located = false; search++ },
-        onLocate = { located = true; search++; onLocate() }, located = located, onPick = onPick,
+        onLocate = { located = true; search++; onLocate() }, located = located, onPick = onPick, inset = inset,
     ) {
-        key(search) { PlaceSearch({ located = false; onPick(it) }, Modifier.align(Alignment.TopCenter).padding(8.dp)) }
+        key(search) { PlaceSearch({ located = false; onPick(it) }, Modifier.align(Alignment.TopCenter).padding(inset).padding(8.dp)) }
     }
 }
 
@@ -297,7 +300,7 @@ private fun MapFrame(
     zoom: Double,
     pinned: Boolean,
     label: String,
-    height: Dp,
+    height: Dp?,
     modifier: Modifier,
     me: MapPoint? = null,
     onHint: () -> Unit = {},
@@ -305,6 +308,7 @@ private fun MapFrame(
     onDrag: () -> Unit = {},
     onLocate: () -> Unit,
     located: Boolean = me != null,
+    inset: PaddingValues = PaddingValues(0.dp),
     over: @Composable BoxScope.() -> Unit = {},
 ) {
     val c = K.colors
@@ -322,7 +326,7 @@ private fun MapFrame(
     }
     LaunchedEffect(point) { holder.show(point) }
     LaunchedEffect(me, holder.styled) { if (me != null) holder.showMe(me) }
-    Box(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(14.dp)).background(c.fill).semantics { contentDescription = label }) {
+    Box(modifier.fillMaxWidth().then(if (height == null) Modifier.fillMaxHeight() else Modifier.height(height).clip(RoundedCornerShape(14.dp))).background(c.fill).semantics { contentDescription = label }) {
         AndroidView({ holder.root }, Modifier.fillMaxSize())
         // ปักหมุด/ระหว่างโหลด = หมุดอยู่กลางจอ · ไว้ดู = หมุดติดพิกัด (คำนวณตอนวาด ไม่ต้องจัดหน้าใหม่ทุกเฟรมที่เลื่อนแผนที่)
         val lift by animateDpAsState(if (holder.lifted) (-10).dp else 0.dp, Motion.close(), label = "pin")
@@ -332,17 +336,17 @@ private fun MapFrame(
             translationX = at?.x ?: 0f; translationY = (at?.y ?: 0f) + lift.toPx()
         })
         // ซูมมุมบนขวา (ใต้ช่องค้นหา) · ตำแหน่งของฉันมุมล่างขวา · เครดิตข้อมูลแผนที่ต้องแสดงเสมอ
-        Column(Modifier.align(Alignment.TopEnd).padding(top = if (pinned) 8.dp else 72.dp, end = 8.dp).shadow(3.dp, RoundedCornerShape(12.dp)).background(c.surface)) {
+        Column(Modifier.align(Alignment.TopEnd).padding(inset).padding(top = if (pinned) 8.dp else 72.dp, end = 8.dp).shadow(3.dp, RoundedCornerShape(12.dp)).background(c.surface)) {
             MapButton(Icons.Filled.Add, "ซูมเข้า") { holder.zoom(1.0) }
             HorizontalDivider(Modifier.width(44.dp), color = c.line, thickness = 0.5.dp)
             MapButton(Icons.Filled.Remove, "ซูมออก") { holder.zoom(-1.0) }
         }
-        Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).shadow(3.dp, CircleShape).background(c.surface)) {
+        Box(Modifier.align(Alignment.BottomEnd).padding(inset).padding(8.dp).shadow(3.dp, CircleShape).background(c.surface)) {
             MapButton(Icons.Outlined.MyLocation, "ไปตำแหน่งของฉัน", if (located) Color(0xFF2563EB) else c.ink, onLocate)
         }
         Text(
             "© OpenMapTiles © OpenStreetMap", fontSize = 10.sp, lineHeight = 15.sp, color = Color(0xFF44403C),
-            modifier = Modifier.align(Alignment.BottomStart).background(Color.White.copy(alpha = 0.82f), RoundedCornerShape(topEnd = 8.dp)).padding(horizontal = 7.dp, vertical = 1.dp),
+            modifier = Modifier.align(Alignment.BottomStart).padding(bottom = inset.calculateBottomPadding()).background(Color.White.copy(alpha = 0.82f), RoundedCornerShape(topEnd = 8.dp)).padding(horizontal = 7.dp, vertical = 1.dp),
         )
         over()
         if (holder.failed) Box(Modifier.fillMaxSize().background(c.fill), contentAlignment = Alignment.Center) {
