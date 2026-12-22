@@ -177,7 +177,7 @@ struct PhoneOrders: View {
     @ViewBuilder
     private var done: some View {
         let list = store.closedOrders
-        Group {
+        VStack(alignment: .leading, spacing: 12) {
             if list.isEmpty {
                 PintoEmpty(title: "ไม่มีออเดอร์ในช่องนี้", sub: "ออเดอร์ที่ปิดแล้ววันนี้จะอยู่ที่นี่")
             } else {
@@ -200,6 +200,7 @@ struct PhoneOrders: View {
                 Text(store.doneNote).font(.b(13)).foregroundStyle(Theme.muted).padding(.horizontal, 4)
             }
         }
+        .frame(maxWidth: .infinity)
         .task(id: store.doneKey) { await store.loadDone() }
     }
 }
