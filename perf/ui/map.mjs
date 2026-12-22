@@ -48,3 +48,4 @@ for (const z of [15, 17, 18]) { await send("Page.navigate", { url: BASE + proces
   const r = await ev(`(()=>{const r=document.querySelector(".map-box").getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:1.5}})()`);
   fs.writeFileSync(`${OUT}/x-z${z}.png`, Buffer.from((await send("Page.captureScreenshot", { clip: r, captureBeyondViewport: true })).data, "base64")); }
 process.exit(0);
+// 1797923260
