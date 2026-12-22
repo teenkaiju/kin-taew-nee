@@ -48,13 +48,13 @@ final class FlowTests: XCTestCase {
         sleep(4)
     }
 
-    func test3SoldOut() {
+    func test4SoldOut() {
         open("menu")
         tap("มีขาย แตะเมื่อหมด")
         sleep(4)
     }
 
-    func test4Walkin() {
+    func test3Walkin() {
         open("orders")
         tap("+ ออกคิว")
         tap("เพิ่ม ข้าวมันไก่ต้ม")

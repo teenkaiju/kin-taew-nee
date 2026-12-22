@@ -47,6 +47,8 @@ def tap(part, scroll=True, wait=2.5):
             adb("shell", "input", "tap", str(hit[1]), str(hit[2]))
             print(f"FLOW tap {part}")
             time.sleep(wait)
+            if wait >= 4:  # จังหวะที่บันทึก: พิมพ์ข้อความบนจอ (รวม toast) ไว้ดูเหตุถ้าพลาด
+                print("FLOW screen " + " | ".join(n[0] for n in nodes())[:700])
             return True
         if scroll:
             adb("shell", "input", "swipe", str(W // 2), str(int(H * 0.7)), str(W // 2), str(int(H * 0.4)), "400")
@@ -69,11 +71,11 @@ adb("shell", "input", "text", "Flow%stest")
 time.sleep(1)
 ok &= tap("ส่งข้อความ", scroll=False, wait=4)
 
-open_page("menu")
-ok &= tap("มีขาย แตะเมื่อหมด", wait=4)
-
 open_page("orders")
 ok &= tap("+ ออกคิว")
 ok &= tap("เพิ่ม ข้าวมันไก่ต้ม", scroll=False)
 ok &= tap("ออกเลขคิว", scroll=False, wait=4)
+
+open_page("menu")
+ok &= tap("มีขาย แตะเมื่อหมด", wait=4)
 sys.exit(0 if ok else 1)
