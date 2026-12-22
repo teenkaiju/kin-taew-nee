@@ -269,6 +269,8 @@ struct OrderStage: View {
     @State private var problem = false
     @StateObject private var press = Press()
     @State private var error: String?
+    /// ร้านแจ้งว่าไม่ได้รับเงินได้ตั้งแต่ยังทำอาหารอยู่ · ออเดอร์ที่จบแล้วมีกล่องนี้ใน OrderView
+    @State private var dispute: DisputeResponse.Dispute?
 
     private var o: OrderDetail.Order { detail.order }
     private var done: Bool { ["ready", "delivered", "served"].contains(o.status) }
@@ -277,15 +279,18 @@ struct OrderStage: View {
     var body: some View {
         Group {
             if live {
-                if width >= 720 {
-                    HStack(alignment: .top, spacing: Screen.gap) {
-                        center.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        side.frame(width: 330)
-                    }
-                } else {
-                    VStack(spacing: Screen.gap) {
-                        center.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        side.frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: Screen.gap) {
+                    if let dispute { DisputeCard(orderId: o.id, dispute: dispute) { await loadDispute() } }
+                    if width >= 720 {
+                        HStack(alignment: .top, spacing: Screen.gap) {
+                            center.frame(maxWidth: .infinity, maxHeight: .infinity)
+                            side.frame(width: 330)
+                        }
+                    } else {
+                        VStack(spacing: Screen.gap) {
+                            center.frame(maxWidth: .infinity, maxHeight: .infinity)
+                            side.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
                     }
                 }
             } else {
@@ -293,11 +298,16 @@ struct OrderStage: View {
                 OrderView(orderId: o.id, plain: true).id("\(o.id)-\(o.status)").panel(Theme.bgSoft)
             }
         }
+        .task(id: "\(o.id)-\(o.status)") { if live { await loadDispute() } }
         .sheet(isPresented: $cancelling) { CancelOrderView(orderId: o.id) { Task { await reload() } } }
         .sheet(isPresented: $chatting) { ChatView(orderId: o.id, shopId: detail.shop.id, shopName: detail.shop.name, fromOrder: true) }
         .sheet(isPresented: $problem) {
             NavigationStack { AcctProblemView(orderId: o.id).toolbar { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { problem = false } } } }
         }
+    }
+
+    private func loadDispute() async {
+        if let r = try? await APIClient.shared.get("/orders/\(o.id)/dispute", as: DisputeResponse.self) { dispute = r.dispute }
     }
 
     // MARK: กลาง

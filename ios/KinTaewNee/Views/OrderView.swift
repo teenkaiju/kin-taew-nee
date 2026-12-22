@@ -55,7 +55,7 @@ struct OrderView: View {
                 try? await Task.sleep(nanoseconds: 6_000_000_000)
             }
         }
-        .task(id: "\(data == nil)-\(data?.refund?.status ?? "")") { if data != nil { await loadDispute() } }
+        .task(id: "\(data?.order.status ?? "")-\(data?.refund?.status ?? "")") { if data != nil { await loadDispute() } }
         .task(id: "\(data?.order.status ?? "")-\(reviewing)") { if data?.order.status == "completed" { await loadReview() } }
         .onReceive(tick) { _ in now = Int(Date().timeIntervalSince1970) }
         .sheet(isPresented: $showCancel) {
