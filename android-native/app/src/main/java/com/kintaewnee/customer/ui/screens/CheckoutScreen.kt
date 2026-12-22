@@ -1,5 +1,8 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.MapPoint
+import com.kintaewnee.customer.ui.components.PlaceMap
+import com.kintaewnee.customer.ui.components.PinPicker
 import com.kintaewnee.customer.ui.components.FoldRows
 import com.kintaewnee.customer.ui.components.SoftPrice
 import com.kintaewnee.customer.ui.components.SlidingTabs
@@ -100,6 +103,8 @@ fun CheckoutScreen(shopId: String) {
     val me by session.me.collectAsState()
     val carts by cart.carts.collectAsState()
     val location by loc.location.collectAsState()
+    // หมุดที่เลื่อนแผนที่ปักเอง (มาก่อนตำแหน่งปัจจุบัน)
+    var picked by remember { mutableStateOf<MapPoint?>(null) }
     val locError by loc.error.collectAsState()
     val lines = carts[shopId].orEmpty()
 
@@ -128,7 +133,7 @@ fun CheckoutScreen(shopId: String) {
     // ที่อยู่ที่บันทึกไว้ (บัญชี) · เลือกแล้วใช้หมุดนั้นแทนตำแหน่งปัจจุบัน
     var saved by remember { mutableStateOf<List<Address>>(emptyList()) }
     var chosen by remember { mutableStateOf<Address?>(null) }
-    val pin = chosen?.let { it.lat to it.lng } ?: location?.let { it.latitude to it.longitude }
+    val pin = chosen?.let { it.lat to it.lng } ?: picked?.let { it.lat to it.lng } ?: location?.let { it.latitude to it.longitude }
     val payshopOK = method != "delivery" && (data?.shop?.payshopAllowed(method) ?: false)
     val canOrder = lines.isNotEmpty() && method.isNotEmpty() && quote != null && quoteError == null &&
         (method != "delivery" || (pin != null && phone.count { it.isDigit() } >= 9)) &&
@@ -252,11 +257,15 @@ fun CheckoutScreen(shopId: String) {
                                     Text("ที่อยู่ที่บันทึกไว้", style = KType.footnote, color = c.muted)
                                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         saved.forEach { a -> Chip(a.label, chosen?.id == a.id) { choose(a) } }
+                                        Chip("ปักหมุดเอง", chosen == null) { chosen = null }
                                     }
                                 }
+                                chosen?.let { a -> PlaceMap(MapPoint.of(a.lat, a.lng), label = "แผนที่จุดส่ง ${a.label}", height = 160.dp) }
+                                if (chosen == null) PinPicker(pin?.let { MapPoint.of(it.first, it.second) }, { picked = it })
                                 Row(
                                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
                                         chosen = null
+                                        picked = null
                                         if (loc.hasPermission) scope.launch { loc.fetch() } else requestLocation()
                                     }.padding(vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -267,8 +276,8 @@ fun CheckoutScreen(shopId: String) {
                                     Text(
                                         when {
                                             chosen != null -> "ใช้ตำแหน่งปัจจุบันแทน"
-                                            pin == null -> "ปักหมุดที่ส่งจากตำแหน่งปัจจุบัน"
-                                            else -> "ปักหมุดแล้ว · แตะเพื่ออัปเดต"
+                                            pin == null -> "เลื่อนแผนที่ให้หมุดตรงจุด หรือใช้ตำแหน่งปัจจุบัน"
+                                            else -> "ปักหมุดแล้ว · ใช้ตำแหน่งปัจจุบัน"
                                         },
                                         style = KType.body, color = c.brand,
                                     )

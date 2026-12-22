@@ -1,5 +1,7 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.MapPoint
+import com.kintaewnee.customer.ui.components.PlaceMap
 import com.kintaewnee.customer.ui.components.HeartIcon
 import com.kintaewnee.customer.ui.components.SoftPrice
 import com.kintaewnee.customer.ui.components.Motion
@@ -302,6 +304,12 @@ private fun ShopContent(
             MenuRow(item, d.deals?.get(item.id), qtyOf(item.id), shop.isOpen && item.isAvailable, { onAdd(item) }, { onRemove(item) }, isFav(item.id), { onFav(item) })
         }
         shop.hours?.let { h -> if (h.auto) item(key = "hours") { HoursTable(h) } }
+        if (shop.lat != null && shop.lng != null) item(key = "map") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("ที่ตั้งร้าน", style = KType.headline, color = K.colors.ink)
+                PlaceMap(MapPoint.of(shop.lat, shop.lng))
+            }
+        }
         if ((shop.ratingCount ?: 0) > 0) item(key = "reviews") { ReviewsSection(shop.id, shop.ratingCount ?: 0) }
     }
 }
