@@ -144,7 +144,7 @@ fun CheckoutScreen(shopId: String) {
         (!slotsOn || !whenSlot || slotAt != null)
     val quoteKey = "$method|$payMethod|${code.orEmpty()}|${pin?.let { "${it.first},${it.second}" }.orEmpty()}|" + lines.joinToString(";") { "${it.key}x${it.qty}" }
 
-    val requestLocation = rememberLocationRequest { ok -> if (ok) scope.launch { loc.fetch() } else loc.onDenied() }
+    val requestLocation = rememberLocationRequest { ok -> if (ok) scope.launch { loc.fetch(exact = true) } else loc.onDenied() }
 
     fun body(extra: Map<String, Any?> = emptyMap()): Map<String, Any?> {
         val b = mutableMapOf<String, Any?>(
@@ -195,7 +195,7 @@ fun CheckoutScreen(shopId: String) {
     fun usePhone() {
         chosen = null
         picked = null
-        if (loc.hasPermission) scope.launch { loc.fetch() } else requestLocation()
+        if (loc.hasPermission) scope.launch { loc.fetch(exact = true) } else requestLocation()
     }
 
     fun placeOrder() {
