@@ -18,6 +18,7 @@ import { getInviteSettings, inviteCodeOf, platformSpendThisMonth } from "../serv
 import { inviteLive } from "../../shared/invite.ts";
 import { cleanDiet, parseDiet } from "../../shared/diet.ts";
 import { NOTIFY_CATEGORIES, parseNotifyPrefs } from "../../shared/notify-prefs.ts";
+import { cleanReviewTags, parseReviewTags, reviewTagsValue } from "../../shared/review-tags.ts";
 import { isProblemCategory, PROBLEM_CATEGORIES, PROBLEM_WINDOW_DAYS } from "../../shared/problems.ts";
 
 const x = new Hono<AppEnv>();
@@ -345,14 +346,18 @@ x.get("/account/reviews", async (c) => {
        ORDER BY o.updated_at DESC LIMIT 20`
     ).bind(uid, t - REVIEW_EDIT_SEC),
     c.env.DB.prepare(
-      `SELECT r.order_id, r.rating, r.body, r.reply, r.replied_at, r.created_at, r.edited_at, s.id AS shop_id, s.name AS shop_name,
+      `SELECT r.order_id, r.rating, r.body, r.tags, r.reply, r.replied_at, r.created_at, r.edited_at, s.id AS shop_id, s.name AS shop_name,
          (SELECT GROUP_CONCAT(i.name, ' · ') FROM order_items i WHERE i.order_id = r.order_id) AS items
        FROM reviews r JOIN shops s ON s.id = r.shop_id WHERE r.customer_id = ? ORDER BY r.created_at DESC LIMIT 50`
     ).bind(uid),
   ]);
   return c.json({
     pending: pending.results,
-    written: (written.results as { created_at: number }[]).map((r) => ({ ...r, editable: t - r.created_at <= REVIEW_EDIT_SEC })),
+    written: (written.results as { created_at: number; tags: string | null }[]).map((r) => ({
+      ...r,
+      tags: parseReviewTags(r.tags),
+      editable: t - r.created_at <= REVIEW_EDIT_SEC,
+    })),
     // ชื่อที่ร้านและคนอื่นเห็นในรีวิว: ชื่อแบบย่อ (ชื่อแรก + อักษรแรกนามสกุล) เหมือนหน้ารีวิวร้าน (เจ้าของเลือก 16 ธ.ค.)
     shown_as: shortName(c.var.user!.name),
   });
@@ -366,12 +371,22 @@ x.patch("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), async 
     .first<{ rating: number; created_at: number }>();
   if (!r) return c.json({ error: "ยังไม่ได้รีวิวออเดอร์นี้" }, 404);
   if (now() - r.created_at > REVIEW_EDIT_SEC) return c.json({ error: "แก้รีวิวได้ภายใน 7 วันหลังรีวิว" }, 409);
-  const b = await c.req.json<{ rating?: unknown; body?: unknown }>().catch(() => ({}) as { rating?: unknown; body?: unknown });
+  const b = await c.req.json<{ rating?: unknown; body?: unknown; tags?: unknown }>().catch(() => ({}) as { rating?: unknown; body?: unknown; tags?: unknown });
   const rating = Math.round(Number(b.rating));
   if (!(rating >= 1 && rating <= 5)) return c.json({ error: "เลือกดาว 1–5" }, 400);
   const body = typeof b.body === "string" ? b.body.trim().slice(0, 300) : "";
+  const tags = cleanReviewTags(b.tags);
   await c.env.DB.batch([
-    c.env.DB.prepare("UPDATE reviews SET rating = ?, body = ?, edited_at = ? WHERE order_id = ?").bind(rating, body, now(), found.order.id),
+    // แอปรุ่นเก่าไม่ส่ง tags มา = ป้ายเดิมอยู่ต่อ
+    tags
+      ? c.env.DB.prepare("UPDATE reviews SET rating = ?, body = ?, tags = ?, edited_at = ? WHERE order_id = ?").bind(
+          rating,
+          body,
+          reviewTagsValue(tags),
+          now(),
+          found.order.id
+        )
+      : c.env.DB.prepare("UPDATE reviews SET rating = ?, body = ?, edited_at = ? WHERE order_id = ?").bind(rating, body, now(), found.order.id),
     c.env.DB.prepare("UPDATE shops SET rating_sum = rating_sum + ? WHERE id = ?").bind(rating - r.rating, found.shop.id),
   ]);
   return c.json({ ok: true });
