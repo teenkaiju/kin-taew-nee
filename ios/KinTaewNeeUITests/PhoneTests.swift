@@ -145,7 +145,8 @@ final class PhoneTests: XCTestCase {
         tab("ออเดอร์")
         tap("รอจ่ายเงิน")
         sees("QR ใช้ได้อีก", "หน้าจ่ายเงิน")
-        sleep(3)
+        // QR วาดในเว็บวิว เครื่องจำลองช้าต้องรอ
+        sleep(10)
         shot("30-pay")
         back()
         tap("พร้อมรับ")
@@ -165,7 +166,7 @@ final class PhoneTests: XCTestCase {
         shot("35-track-end")
         back()
         tab("หน้าแรก")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "แจ้งเตือน")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "การแจ้งเตือน")).firstMatch.tap()
         sees("ก่อนหน้านี้", "แจ้งเตือน")
         shot("36-notifications")
     }
@@ -181,7 +182,10 @@ final class PhoneTests: XCTestCase {
             app.swipeUp(velocity: 600)
         }
         sleep(2)
-        guard let shop = card() else { return XCTFail("ไม่เจอร้านในรายการ") }
+        guard let shop = card() else {
+            shot("39-no-shop")
+            return XCTFail("ไม่เจอร้านในรายการ · เห็น: " + app.buttons.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
+        }
         shop.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.3)).tap()
         let add = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND enabled == true", "เพิ่ม "))
         XCTAssertTrue(add.firstMatch.waitForExistence(timeout: 10), "หน้าร้านไม่ขึ้น")

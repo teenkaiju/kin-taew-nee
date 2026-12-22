@@ -362,10 +362,8 @@ struct Footer<Content: View>: View {
         VStack(spacing: 10) { content() }
             .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6)
             .frame(maxWidth: .infinity)
-            .background(alignment: .top) {
-                Theme.surface.ignoresSafeArea(edges: .bottom)
-                RowLine()
-            }
+            .overlay(alignment: .top) { RowLine() }
+            .background { Theme.surface.ignoresSafeArea(edges: .bottom) }
     }
 }
 

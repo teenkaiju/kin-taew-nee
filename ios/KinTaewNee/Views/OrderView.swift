@@ -387,6 +387,9 @@ final class WebHolder {
 struct SVGView: UIViewRepresentable {
     let svg: String
     var holder: WebHolder? = nil
+    /// หน้าออเดอร์วาดใหม่ทุกวินาที (นับถอยหลัง): โหลดเฉพาะตอน QR เปลี่ยน ไม่งั้นรูปกะพริบหรือไม่ทันขึ้น
+    final class Coordinator { var shown: String? }
+    func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIView(context: Context) -> WKWebView {
         let v = WKWebView()
         holder?.view = v
@@ -396,6 +399,8 @@ struct SVGView: UIViewRepresentable {
         return v
     }
     func updateUIView(_ view: WKWebView, context: Context) {
+        guard context.coordinator.shown != svg else { return }
+        context.coordinator.shown = svg
         let html = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>html,body{margin:0;background:#fff}svg{width:100%;height:100%}</style></head><body>\(svg)</body></html>"
         view.loadHTMLString(html, baseURL: nil)
     }
