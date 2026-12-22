@@ -508,7 +508,7 @@ struct PhonePayShop: View {
 // MARK: - ให้คะแนน
 
 struct ReviewState: Decodable {
-    struct R: Decodable { let rating: Int; let body: String? }
+    struct R: Decodable { let rating: Int; let body: String?; let tags: [String]? }
     let review: R?
 }
 
@@ -533,6 +533,7 @@ struct ReviewRow: View {
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("คุณให้ \(r.rating) ดาว")
+                    ReviewTagLine(tags: r.tags)
                     if let b = r.body, !b.isEmpty { Text(b).font(.kCallout).foregroundStyle(Theme.muted) }
                 }
                 .padding(16)
@@ -547,18 +548,17 @@ struct ReviewRow: View {
     }
 }
 
-/// แผ่นให้คะแนน · ป้ายที่เลือกต่อเข้าหน้าข้อความ เพราะระบบเก็บเป็นข้อความเดียว
+/// แผ่นให้คะแนน: ดาว ป้าย (ไม่บังคับ) และข้อความ
 struct ReviewSheet: View {
     let orderId: String
     let shopName: String
     var onDone: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @State private var rating = 0
-    @State private var tags: Set<String> = []
+    @State private var tags: Set<ReviewTag> = []
     @State private var text = ""
     @StateObject private var press = Press()
     @State private var error: String?
-    private let all = ["อร่อย", "ได้เยอะ", "เร็ว", "ใจดี"]
 
     var body: some View {
         VStack(spacing: 16) {
@@ -567,20 +567,7 @@ struct ReviewSheet: View {
                 Text(shopName).font(.kCallout).foregroundStyle(Theme.muted)
             }
             StarPicker(rating: $rating, enabled: !press.busy, font: .system(size: 32), spacing: 6)
-            HStack(spacing: 8) {
-                ForEach(all, id: \.self) { t in
-                    let on = tags.contains(t)
-                    Button { if on { tags.remove(t) } else { tags.insert(t) } } label: {
-                        Text(t).font(.noto(14, .subheadline, .semibold))
-                            .foregroundStyle(on ? Theme.onInk : Theme.ink)
-                            .padding(.horizontal, 15).frame(minHeight: 40)
-                            .background(on ? Theme.ink : Theme.surface, in: Capsule())
-                            .overlay { if !on { Capsule().strokeBorder(Theme.line) } }
-                    }
-                    .buttonStyle(PressDown())
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
+            ReviewTagPicker(tags: $tags)
             TextField("", text: $text, prompt: Text("เล่าเพิ่มได้ ไม่บังคับ").foregroundStyle(Theme.muted), axis: .vertical)
                 .lineLimit(3...5)
                 .font(.kCallout)
@@ -600,11 +587,10 @@ struct ReviewSheet: View {
     }
 
     private func send() {
-        let picked = all.filter(tags.contains).joined(separator: " ")
-        let body = [picked, text.trimmingCharacters(in: .whitespacesAndNewlines)].filter { !$0.isEmpty }.joined(separator: " · ")
+        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
         Task {
             do {
-                guard try await press.run({ try await APIClient.shared.post("/orders/\(orderId)/review", json: ["rating": rating, "body": body], as: EmptyResponse.self) }) != nil else { return }
+                guard try await press.run({ try await APIClient.shared.post("/orders/\(orderId)/review", json: ["rating": rating, "body": body, "tags": tags.codes], as: EmptyResponse.self) }) != nil else { return }
                 onDone()
                 dismiss()
             } catch { self.error = error.localizedDescription }

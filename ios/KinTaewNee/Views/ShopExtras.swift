@@ -135,6 +135,7 @@ struct ReviewsSection: View {
                             Spacer()
                             Text("\(r.name) · \(Self.day(r.createdAt))").font(.kFootnote).foregroundStyle(Theme.muted)
                         }
+                        ReviewTagLine(tags: r.tags)
                         if let b = r.body, !b.isEmpty { Text(b) }
                         if let reply = r.reply, !reply.isEmpty {
                             Text("ร้านตอบ: \(reply)").font(.kFootnote)

@@ -102,6 +102,9 @@ final class TabletTests: XCTestCase {
         tapText("A102", "ในรายการแชท")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "ขอน้ำจิ้มเพิ่ม")).firstMatch.waitForExistence(timeout: 15), "ข้อความในห้องแชทไม่ขึ้น")
         both("05-chatroom")
+        tapText("ทีมงานกินแถวนี้", "ในรายการแชท")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "เปลี่ยนเบอร์โทรในบัญชีตรงไหน")).firstMatch.waitForExistence(timeout: 15), "ห้องทีมงานไม่ขึ้น")
+        both("05b-team")
         if !pad { app.buttons["ปิด"].firstMatch.tap(); sleep(1) }
         tab("บัญชี")
         both("06-account")

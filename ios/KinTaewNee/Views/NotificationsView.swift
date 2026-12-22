@@ -23,6 +23,9 @@ struct NotificationsView: View {
                         if let id = Self.orderId(n.url) {
                             NavigationLink(value: Route.order(id)) { row(n) }
                                 .simultaneousGesture(TapGesture().onEnded { Task { await markRead([n.id]) } })
+                        } else if n.url == "/chat/team" {
+                            NavigationLink(value: Route.teamChat) { row(n) }
+                                .simultaneousGesture(TapGesture().onEnded { Task { await markRead([n.id]) } })
                         } else {
                             row(n)
                                 .contentShape(Rectangle())

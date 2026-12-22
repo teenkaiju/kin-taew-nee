@@ -517,6 +517,7 @@ struct CancelOrderView: View {
 struct ReviewBlock: View {
     let orderId: String
     @State private var rating = 0
+    @State private var tags: Set<ReviewTag> = []
     @State private var text = ""
     @State private var sent = false
     @State private var error: String?
@@ -525,12 +526,14 @@ struct ReviewBlock: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(sent ? "ขอบคุณสำหรับรีวิว" : "ให้คะแนนร้านนี้").font(.kHeadline)
             StarPicker(rating: $rating, enabled: !sent)
+            if sent { ReviewTagLine(tags: tags.codes) }
             if !sent {
+                ReviewTagPicker(tags: $tags)
                 TextField("เล่าให้ร้านฟังหน่อย (ไม่บังคับ)", text: $text, axis: .vertical).lineLimit(2...4)
                 Button("ส่งรีวิว") {
                     Task {
                         do {
-                            let _: EmptyResponse = try await APIClient.shared.post("/orders/\(orderId)/review", json: ["rating": rating, "body": text])
+                            let _: EmptyResponse = try await APIClient.shared.post("/orders/\(orderId)/review", json: ["rating": rating, "body": text, "tags": tags.codes])
                             sent = true
                         } catch { self.error = error.localizedDescription }
                     }
@@ -542,10 +545,11 @@ struct ReviewBlock: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
         .task {
-            struct Existing: Decodable { struct R: Decodable { let rating: Int; let body: String? }; let review: R? }
+            struct Existing: Decodable { struct R: Decodable { let rating: Int; let body: String?; let tags: [String]? }; let review: R? }
             if let r = try? await APIClient.shared.get("/orders/\(orderId)/review", as: Existing.self).review {
                 rating = r.rating
                 text = r.body ?? ""
+                tags = Set((r.tags ?? []).compactMap(ReviewTag.init))
                 sent = true
             }
         }
