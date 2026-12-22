@@ -1,0 +1,86 @@
+package com.kintaewnee.shop.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+
+/** หน้าที่เปิดต่อจากแท็บได้ */
+sealed interface Route {
+    data object Notifications : Route
+    data object Refunds : Route
+    data object Problems : Route
+    data object Reviews : Route
+    data object Promos : Route
+    data object Codes : Route
+    data object Report : Route
+    data object Payback : Route
+    data object Tokens : Route
+    data object Staff : Route
+    data object Settings : Route
+    data object Holidays : Route
+    data object Tables : Route
+    data object Support : Route
+    data object ChatSettings : Route
+    data class Chat(val orderId: String) : Route
+}
+
+enum class Tab { Home, Chat, Menu, More }
+
+/** แท็บล่างและหน้าที่ซ้อนอยู่ในแต่ละแท็บ (จำแยกกัน) */
+class Router {
+    var tab by mutableStateOf(Tab.Home)
+        private set
+    private val stacks: Map<Tab, SnapshotStateList<Route>> = Tab.entries.associateWith { mutableStateListOf() }
+
+    fun stack(t: Tab = tab): List<Route> = stacks.getValue(t)
+
+    /** แตะแท็บเดิมซ้ำ = กลับหน้าแรกของแท็บ */
+    fun select(t: Tab) {
+        if (t == tab) stacks.getValue(t).clear() else tab = t
+    }
+
+    fun push(r: Route) {
+        val s = stacks.getValue(tab)
+        if (s.lastOrNull() != r) s.add(r)
+    }
+
+    fun back() { stacks.getValue(tab).removeLastOrNull() }
+
+    fun reset() {
+        tab = Tab.Home
+        stacks.values.forEach { it.clear() }
+    }
+
+    private fun show(t: Tab, vararg r: Route) {
+        tab = t
+        stacks.getValue(t).apply { clear(); addAll(r) }
+    }
+
+    /** เปิดหน้าตามลิงก์ของเว็บร้าน (แจ้งเตือนส่งมาเป็น "/shop/...") */
+    fun open(url: String) {
+        val chat = Regex("[?&]chat=([^&#]+)").find(url)?.groupValues?.get(1)
+        if (chat != null) return show(Tab.Chat, Route.Chat(chat))
+        when (url.substringBefore('?').substringBefore('#').trimEnd('/').substringAfterLast('/')) {
+            "chat" -> show(Tab.Chat)
+            "menu" -> show(Tab.Menu)
+            "more" -> show(Tab.More)
+            "support" -> show(Tab.More, Route.Support)
+            "refunds" -> show(Tab.More, Route.Refunds)
+            "problems" -> show(Tab.More, Route.Problems)
+            "reviews" -> show(Tab.More, Route.Reviews)
+            "promos" -> show(Tab.More, Route.Promos)
+            "discounts" -> show(Tab.More, Route.Codes)
+            "report" -> show(Tab.More, Route.Report)
+            "payback" -> show(Tab.More, Route.Payback)
+            "tokens" -> show(Tab.More, Route.Tokens)
+            "staff" -> show(Tab.More, Route.Staff)
+            "settings" -> show(Tab.More, Route.Settings)
+            "holidays" -> show(Tab.More, Route.Holidays)
+            "tables" -> show(Tab.More, Route.Tables)
+            "notifications" -> show(Tab.More, Route.Notifications)
+            else -> show(Tab.Home)
+        }
+    }
+}

@@ -1,0 +1,611 @@
+import Foundation
+
+// รูปแบบข้อมูลตาม API ของเว็บร้าน (src/features/shop/*) · snake_case แปลงเป็น camelCase อัตโนมัติ
+// เงินเป็นสตางค์ · เวลาเป็น Unix วินาที
+
+// MARK: - ผู้ใช้
+
+struct Me: Decodable {
+    struct User: Decodable {
+        let id: String
+        let email: String?
+        let name: String
+        let nickname: String?
+        let via: String?
+        @Flag var isDemo: Bool
+    }
+    struct Needs: Decodable {
+        let terms: String?
+        @Flag var shopTerms: Bool
+        @Flag var profile: Bool
+    }
+    struct Place: Decodable { let id: String; let name: String }
+    struct Removed: Decodable { let name: String; let at: Int }
+    let user: User?
+    let needs: Needs?
+    let shop: Place?
+    let staff: Place?
+    let unread: Int?
+    let removedFrom: Removed?
+
+    static let signedOut = Me(user: nil, needs: nil, shop: nil, staff: nil, unread: 0, removedFrom: nil)
+}
+
+struct AuthConfig: Decodable {
+    let demo: Bool?
+}
+
+// MARK: - ร้าน
+
+struct Hours: Decodable, Hashable {
+    var auto: Bool
+    /// days[0] = อาทิตย์ · ช่วงละ [เปิด, ปิด] เป็นนาทีจากเที่ยงคืนเวลาไทย
+    var days: [[[Int]]]
+
+    static let empty = Hours(auto: false, days: Array(repeating: [], count: 7))
+
+    var json: [String: Any] { ["auto": auto, "days": days] }
+
+    /// ช่วงที่กำลังเปิดอยู่
+    func currentSlot(_ sec: Int) -> [Int]? {
+        let (day, minute) = BKK.clock(sec)
+        guard days.indices.contains(day) else { return nil }
+        return days[day].first { $0.count == 2 && minute >= $0[0] && minute < $0[1] }
+    }
+}
+
+struct Closure: Decodable, Hashable {
+    let from: String
+    let to: String
+    var note: String?
+
+    var json: [String: Any] {
+        var j: [String: Any] = ["from": from, "to": to]
+        if let note, !note.isEmpty { j["note"] = note }
+        return j
+    }
+
+    /// "24–26 ธ.ค." / "1 ม.ค."
+    var text: String {
+        guard let a = BKK.date(from), let b = BKK.date(to) else { return "\(from) – \(to)" }
+        let s = Int(a.timeIntervalSince1970), e = Int(b.timeIntervalSince1970)
+        if from == to { return BKK.day(s) }
+        let start = from.prefix(7) == to.prefix(7) ? BKK.text(s, "d") : BKK.day(s)
+        return "\(start)–\(BKK.day(e))"
+    }
+}
+
+struct DeliveryConfig: Decodable, Hashable {
+    struct Tier: Decodable, Hashable { let upToKm: Double; let fee: Int }
+    struct Rule: Decodable, Hashable { let type: String; let minSubtotal: Int; let discount: Int? }
+    let minOrder: Int
+    let feeTiers: [Tier]
+    let rules: [Rule]
+}
+
+enum ShopRole: String, Decodable {
+    case owner, front, delivery, help
+
+    var title: String {
+        switch self {
+        case .owner: return "เจ้าของร้าน"
+        case .front: return "พนักงานหน้าร้าน/ครัว"
+        case .delivery: return "พนักงานส่ง"
+        case .help: return "ทีมงานช่วยตั้งค่า"
+        }
+    }
+}
+
+struct MyShop: Decodable, Hashable {
+    struct Hold: Decodable, Hashable { let kind: String; let until: Int?; let reason: String? }
+    let id: String
+    let name: String
+    let description: String?
+    let phone: String?
+    let cuisine: String?
+    var imageUrl: String?
+    let lat: Double?
+    let lng: Double?
+    let promptpayId: String?
+    let promptpayName: String?
+    let status: String
+    let adminNote: String?
+    @Flag var isOpen: Bool
+    @Flag var acceptPickup: Bool
+    @Flag var acceptDelivery: Bool
+    @Flag var acceptDinein: Bool
+    let prepMinutes: Int
+    let busyExtraMin: Int?
+    let busyUntil: Int?
+    let deliveryPauseUntil: Int?
+    let queueMinutes: Double?
+    let slotCapacity: Int?
+    let queueAuto: Int?
+    let queueMinutesAuto: Double?
+    let hours: Hours?
+    let closedUntil: Int?
+    let closures: [Closure]?
+    let hold: Hold?
+    let createdAt: Int?
+    let deliveryConfig: DeliveryConfig?
+    @Flag var payshopEnabled: Bool
+    @Flag var payshopPickup: Bool
+    @Flag var payshopDinein: Bool
+    @Flag var payshopHasQr: Bool
+
+    var approved: Bool { status == "approved" }
+    /// ปิดชั่วคราวในโหมดเปิด-ปิดอัตโนมัติ
+    func paused(_ now: Int) -> Bool { hours?.auto == true && (closedUntil ?? 0) > now }
+    func extraMinutes(_ now: Int) -> Int { (busyUntil ?? 0) > now ? (busyExtraMin ?? 0) : 0 }
+    func deliveryPaused(_ now: Int) -> Bool { (deliveryPauseUntil ?? 0) > now }
+    func busy(_ now: Int) -> Bool { extraMinutes(now) > 0 || deliveryPaused(now) }
+}
+
+struct ShopResponse: Decodable { let shop: MyShop?; let role: ShopRole? }
+struct ShopSaved: Decodable { let shop: MyShop }
+struct Badges: Decodable { let newOrders: Int?; let chatUnread: Int?; let supportUnread: Int?; let refundsPending: Int? }
+
+// MARK: - ออเดอร์
+
+struct SlipCheck: Decodable, Hashable {
+    let qrRead: Bool?
+    let bankCode: String?
+    let bankName: String?
+    let refTail: String?
+    let slipDate: String?
+    let verdict: String?
+    let reasons: [String]?
+    let uploadedAfterQrExpiry: Bool?
+    let withinQrTime: Bool?
+    let duplicate: Bool?
+    let autoPassed: Bool?
+    let amountRead: Int?
+    let amountExpected: Int?
+    let amountMatch: Bool?
+
+    enum Tone { case ok, warn, bad, plain }
+
+    /// ยอดเงินบนสลิป (src/lib/slip-check.ts slipAmountLine)
+    var amountLine: (String, Tone)? {
+        guard let want = amountExpected else { return nil }
+        if amountMatch == true, let got = amountRead { return ("ยอดในสลิป \(baht(got)) ตรงกับออเดอร์", .ok) }
+        if amountMatch == false, let got = amountRead {
+            let diff = want - got
+            return diff > 0
+                ? ("ยอดไม่ตรง: สลิป \(baht(got)) · ออเดอร์ \(baht(want)) (ขาด \(baht(diff))) เช็กแอปธนาคารก่อนรับ", .bad)
+                : ("ยอดไม่ตรง: สลิป \(baht(got)) · ออเดอร์ \(baht(want)) (เกิน \(baht(-diff)))", .bad)
+        }
+        return ("อ่านยอดในสลิปไม่ได้ เช็กยอดในแอปธนาคาร", .warn)
+    }
+
+    /// ผลตรวจ QR บนสลิป (src/lib/slip-check.ts slipCheckLine)
+    var checkLine: (String, Tone) {
+        if duplicate == true { return ("สลิปซ้ำ", .bad) }
+        guard let verdict else {
+            if qrRead != true { return ("อ่าน QR บนสลิปไม่ได้ ตรวจรูปให้ละเอียด", .warn) }
+            if uploadedAfterQrExpiry == true || withinQrTime == false { return ("แนบหลัง QR หมดอายุ ดูเวลาโอนในแอปธนาคาร", .warn) }
+            return ("อ่าน QR บนสลิปได้ ไม่ซ้ำ", .ok)
+        }
+        var parts = ["QR สลิปถูกต้อง ไม่ซ้ำ", "โอนจาก \(bankName ?? "รหัสธนาคาร \(bankCode ?? "-")")"]
+        if let slipDate, let d = BKK.date(slipDate) { parts.append("โอนวันที่ \(BKK.day(Int(d.timeIntervalSince1970))) ตรงกับรายการ") }
+        if let refTail, !refTail.isEmpty { parts.append("เลขอ้างอิงลงท้าย \(refTail)") }
+        if verdict == "pass" { return (parts.joined(separator: " · "), .ok) }
+        for r in reasons ?? [] {
+            switch r {
+            case "bank_unknown": parts.append("ธนาคารที่ระบบไม่รู้จัก")
+            case "date_unknown": parts.append("QR ธนาคารนี้ไม่มีวันที่ ดูวันที่โอนในแอปธนาคาร")
+            default: parts.append("แนบหลัง QR หมดอายุ ดูเวลาโอนในแอปธนาคาร")
+            }
+        }
+        return (parts.joined(separator: " · "), .warn)
+    }
+}
+
+struct ShopOrder: Decodable, Identifiable, Hashable {
+    struct Item: Decodable, Hashable { let menuItemId: String?; let name: String; let qty: Int; let optionsText: String?; let note: String? }
+    struct LastChat: Decodable, Hashable { let body: String; @Flag var mine: Bool; let at: Int }
+    let id: String
+    let code: String
+    let method: String
+    let status: String
+    let total: Int
+    let discount: Int?
+    let discountCode: String?
+    let promoDiscount: Int?
+    let platformDiscount: Int?
+    let dietNote: String?
+    let promoText: String?
+    let cancelReason: String?
+    let payMethod: String?
+    let deliveryNote: String?
+    let tableLabel: String?
+    let phone: String?
+    let distanceM: Double?
+    let pickupCode: String?
+    @Flag var hasSlip: Bool
+    let slipCheck: SlipCheck?
+    let slipUploadedAt: Int?
+    let createdAt: Int
+    let updatedAt: Int?
+    let customerName: String?
+    @Flag var customerFlagged: Bool
+    let paidAt: Int?
+    var chatUnread: Int?
+    let chatLast: LastChat?
+    let queueNo: Int?
+    let pickupAt: Int?
+    let courierId: String?
+    let courierName: String?
+    let items: [Item]
+
+    /// สลิปค้างตรวจนานเท่านี้ (วินาที) นับว่าลูกค้ารอนาน
+    static let staleSlip = 5 * 60
+
+    var unread: Int { chatUnread ?? 0 }
+    var customer: String { (customerName ?? "").isEmpty ? "ลูกค้า" : customerName! }
+    var payshop: Bool { payMethod == "payshop" }
+    var autoPassed: Bool { slipCheck?.autoPassed == true }
+    var isLater: Bool { ["ready", "delivering", "delivered", "served"].contains(status) }
+    var isClosed: Bool { ["completed", "rejected"].contains(status) }
+    var needsReply: Bool { unread > 0 || (chatLast.map { !$0.mine } ?? false) }
+    var lastChatAt: Int { chatLast?.at ?? createdAt }
+    var next: String? { Labels.next(method: method, status: status) }
+
+    /// จุดเริ่มจับเวลา: รอตรวจสลิป = ตั้งแต่ส่งสลิป · กำลังทำ = ตั้งแต่รับออเดอร์ · ขั้นหลัง = ตั้งแต่เปลี่ยนสถานะ
+    var clockStart: Int {
+        switch status {
+        case "slip_review": return slipUploadedAt ?? createdAt
+        case "preparing": return paidAt ?? createdAt
+        default: return updatedAt ?? createdAt
+        }
+    }
+
+    func minutes(_ now: Int) -> Int { max(0, (now - clockStart) / 60) }
+
+    func clockText(_ now: Int) -> String {
+        let m = minutes(now)
+        switch status {
+        case "slip_review": return m < 1 ? "เพิ่งเข้า" : "รอ \(m) นาที"
+        case "preparing": return "ทำมา \(m) นาที"
+        default:
+            if method == "pickup" { return "รอรับ \(m) นาที" }
+            if method == "delivery" { return "ส่งมา \(m) นาที" }
+            return "\(m) นาที"
+        }
+    }
+
+    func isLate(_ now: Int, prep: Int) -> Bool {
+        (status == "preparing" && minutes(now) > prep) || (status == "slip_review" && now - clockStart >= Self.staleSlip)
+    }
+
+    var whereText: String {
+        let m = Labels.method(method)
+        if method == "delivery", let d = distanceM { return "\(m) · \(String(format: "%.1f", d / 1000)) กม." }
+        if method == "dinein", let t = tableLabel, !t.isEmpty { return "\(m) · \(t)" }
+        if method == "pickup", let c = pickupCode, !c.isEmpty { return "\(m) · รหัส \(c)" }
+        return m
+    }
+}
+
+struct OrderStats: Decodable, Hashable {
+    let today: Int
+    let salesToday: Int?
+    let monthCompleted: Int?
+    let refundsPending: Int?
+}
+
+struct Walkin: Decodable, Identifiable, Hashable {
+    struct Item: Decodable, Hashable { let name: String; let qty: Int }
+    let id: String
+    let queueNo: Int
+    @Flag var dineIn: Bool
+    let items: [Item]
+    let total: Int?
+    let note: String?
+    let status: String
+}
+
+struct OrdersResponse: Decodable { let orders: [ShopOrder]; let stats: OrderStats; let walkins: [Walkin]? }
+struct WalkinCreated: Decodable { let walkin: Walkin? }
+struct Courier: Decodable, Identifiable, Hashable { let id: String; let name: String; let activeJobs: Int? }
+struct CouriersResponse: Decodable { let couriers: [Courier] }
+
+struct DeliveryJob: Decodable, Identifiable, Hashable {
+    struct Item: Decodable, Hashable { let name: String; let qty: Int; let optionsText: String? }
+    let id: String
+    let code: String
+    let status: String
+    let total: Int
+    @Flag var paid: Bool
+    let customerName: String?
+    let deliveryLat: Double?
+    let deliveryLng: Double?
+    let deliveryNote: String?
+    let distanceM: Double?
+    let items: [Item]
+    var active: Bool { status == "preparing" || status == "delivering" }
+}
+struct DeliveriesResponse: Decodable { let jobs: [DeliveryJob] }
+
+// MARK: - เมนู
+
+struct OptChoice: Decodable, Hashable { let id: String; let name: String; let price: Int; let ingredients: [String]? }
+struct OptGroup: Decodable, Hashable { let id: String; let name: String; let min: Int; let max: Int; let choices: [OptChoice] }
+
+struct MenuItem: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let price: Int
+    @Flag var available: Bool
+    @Flag var sellable: Bool
+    let stockOut: [String]?
+    let ingredients: [String]?
+    let categoryId: String?
+    let imageUrl: String?
+    let options: [OptGroup]?
+    var optionGroups: [OptGroup] { options ?? [] }
+}
+struct MenuCategory: Decodable, Identifiable, Hashable { let id: String; let name: String }
+struct Ingredient: Decodable, Identifiable, Hashable { let id: String; let name: String; @Flag var available: Bool }
+struct MenuResponse: Decodable { let items: [MenuItem]; let categories: [MenuCategory]?; let ingredients: [Ingredient]? }
+
+// MARK: - แชท
+
+struct ChatMessage: Decodable, Identifiable, Hashable {
+    struct Meta: Decodable, Hashable {
+        struct Line: Decodable, Hashable { let name: String; let qty: Int }
+        let code: String?
+        let status: String?
+        let total: Int?
+        let pickupCode: String?
+        let items: [Line]?
+        let note: String?
+        let lat: Double?
+        let lng: Double?
+        let extraId: String?
+    }
+    let id: String
+    let body: String
+    let createdAt: Int
+    @Flag var mine: Bool
+    /// text · image · order · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update
+    let kind: String?
+    let meta: Meta?
+}
+
+struct OrderExtra: Decodable, Identifiable, Hashable {
+    struct Line: Decodable, Hashable { let name: String; let qty: Int; let price: Int? }
+    let id: String
+    let items: [Line]
+    let note: String?
+    let amount: Int
+    let status: String
+
+    var pill: (String, Pill.Tone) {
+        switch status {
+        case "pending": return ("รอร้านตอบ", .warn)
+        case "accepted": return ("ร้านรับแล้ว", .ok)
+        case "rejected": return ("ร้านไม่รับ", .bad)
+        case "paid_review": return ("รอร้านเช็กเงินส่วนเพิ่ม", .warn)
+        case "paid": return ("จ่ายส่วนเพิ่มแล้ว", .ok)
+        default: return ("ยกเลิกแล้ว", .gray)
+        }
+    }
+}
+
+struct ChatEvent: Decodable, Hashable { let at: Int; let text: String }
+
+struct ChatResponse: Decodable {
+    struct OrderInfo: Decodable, Hashable { let code: String; let status: String; let method: String; let total: Int; let newTotal: Int?; let pickupCode: String? }
+    let messages: [ChatMessage]
+    @Flag var open: Bool
+    let closesNote: String?
+    let extras: [OrderExtra]?
+    let order: OrderInfo?
+    let peerSeenAt: Int?
+    @Flag var peerTyping: Bool
+    @Flag var muted: Bool
+    let events: [ChatEvent]?
+    let quick: [String]?
+    let deletesAt: Int?
+}
+
+struct ChatSettings: Decodable { let quick: [String]; let autoReply: String?; let defaults: [String]?; let max: Int? }
+
+struct SupportMessage: Decodable, Identifiable, Hashable {
+    let id: String
+    let sender: String
+    let authorName: String?
+    let body: String
+    let createdAt: Int
+    @Flag var mine: Bool
+}
+struct HelpGrant: Decodable, Hashable { let id: String; let status: String; let expiresAt: Int? }
+struct HelpEdit: Decodable, Identifiable, Hashable { let id: String; let area: String; let summary: String; let createdAt: Int; let adminName: String? }
+struct SupportResponse: Decodable { let messages: [SupportMessage]; let grant: HelpGrant?; let edits: [HelpEdit]?; let now: Int? }
+struct SupportPeek: Decodable { struct Last: Decodable { let body: String; let createdAt: Int }; let unread: Int?; let last: Last? }
+
+// MARK: - หน้าอื่น
+
+struct ShopRefund: Decodable, Identifiable, Hashable {
+    let id: String
+    let code: String
+    let amount: Int
+    let reason: String?
+    let orderId: String
+    let status: String
+    let channel: String?
+    let accountNo: String?
+    let accountName: String?
+    let bank: String?
+    let deadlineAt: Int?
+}
+struct RefundsResponse: Decodable { let refunds: [ShopRefund] }
+struct DisputeResponse: Decodable {
+    struct Dispute: Decodable { let kind: String; @Flag var slipShared: Bool; @Flag var canShare: Bool }
+    let dispute: Dispute?
+}
+
+struct ProblemsResponse: Decodable {
+    struct Problem: Decodable, Identifiable, Hashable {
+        let id: String
+        let orderId: String
+        let code: String
+        let categoryText: String?
+        let body: String?
+        let status: String
+        let createdAt: Int
+        let shopRepliedAt: Int?
+    }
+    let problems: [Problem]
+}
+
+struct PaybackResponse: Decodable {
+    struct Due: Decodable, Hashable { let code: String; let platformDiscount: Int; let discountCode: String?; @Flag var isInvite: Bool; let createdAt: Int }
+    struct Paid: Decodable, Identifiable, Hashable { let id: String; let amount: Int; let orderCount: Int; let slipRef: String?; let paidAt: Int }
+    let nextRoundAt: Int
+    let dueAmount: Int
+    let todayAmount: Int
+    let orders: [Due]
+    let history: [Paid]
+}
+
+struct ReviewsResponse: Decodable {
+    struct Review: Decodable, Hashable { let orderId: String; let code: String?; let rating: Int; let body: String?; let reply: String?; let createdAt: Int; let name: String? }
+    let rating: Double?
+    let ratingCount: Int?
+    let reviews: [Review]
+}
+
+struct ReportResponse: Decodable {
+    struct Day: Decodable, Hashable { let d: String; let orders: Int; let revenue: Int }
+    struct Month: Decodable, Hashable { let m: String; let orders: Int; let revenue: Int }
+    struct Top: Decodable, Hashable { let name: String; let qty: Int; let revenue: Int }
+    struct Method: Decodable, Hashable { let method: String; let orders: Int }
+    let today: String
+    let month: String
+    let days: [Day]
+    let months: [Month]
+    let topItems: [Top]
+    let methods: [Method]
+    let rejectedThisMonth: Int
+}
+
+struct NotificationsResponse: Decodable {
+    struct Note: Decodable, Identifiable, Hashable { let id: String; let kind: String; let title: String; let body: String?; let url: String?; let createdAt: Int; @Flag var read: Bool }
+    let notifications: [Note]
+    let days: Int?
+}
+
+struct PromoSchedule: Decodable, Hashable { let days: [Int]; let from: Int; let to: Int }
+struct PromoConfig: Decodable, Hashable {
+    struct Line: Decodable, Hashable { let id: String; let qty: Int }
+    let items: [Line]?
+    let price: Int?
+    let itemIds: [String]?
+    let mode: String?
+    let value: Int?
+    let max: Int?
+    let min: Int?
+    let itemId: String?
+}
+struct Promo: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let kind: String
+    @Flag var active: Bool
+    let startsAt: Int
+    let endsAt: Int?
+    let schedule: PromoSchedule?
+    let config: PromoConfig
+
+    /// ใช้ได้ตอนนี้ไหม (shared/promo.ts promoLive)
+    func live(_ now: Int) -> Bool {
+        guard active, now >= startsAt else { return false }
+        if let endsAt, now > endsAt { return false }
+        guard let s = schedule else { return true }
+        let (d, m) = BKK.clock(now)
+        return s.days.contains(d) && m >= s.from && m < s.to
+    }
+}
+struct PromosResponse: Decodable {
+    struct Month: Decodable { let orders: Int; let saving: Int }
+    let promotions: [Promo]
+    let month: Month
+    let max: Int
+}
+
+struct DiscountCode: Decodable, Identifiable, Hashable {
+    let id: String
+    let code: String
+    let kind: String
+    let value: Int
+    let minOrder: Int
+    let maxDiscount: Int?
+    let totalLimit: Int?
+    let perUserLimit: Int?
+    let audience: String
+    let startsAt: Int
+    let endsAt: Int?
+    @Flag var showPublic: Bool
+    @Flag var active: Bool
+    let adminSuspendedAt: Int?
+    let adminSuspendReason: String?
+    let used: Int
+    let description: String?
+    @Flag var expired: Bool
+}
+struct CodesResponse: Decodable {
+    struct Month: Decodable { let uses: Int; let discountTotal: Int }
+    let codes: [DiscountCode]
+    let month: Month
+}
+
+struct TokensResponse: Decodable {
+    struct Ledger: Decodable, Hashable { let delta: Int; let note: String?; let createdAt: Int }
+    struct Fee: Decodable, Identifiable, Hashable { let id: String; let month: String; let fee: Int; let status: String }
+    struct Estimate: Decodable { let tier: Int?; let fee: Int }
+    struct Platform: Decodable {
+        let completed: Int
+        @Flag var firstMonth: Bool
+        let estimate: Estimate
+        let tier: Int
+        let nextAt: Int?
+        let nextFee: Int?
+        let history: [Fee]
+    }
+    struct Search: Decodable { @Flag var active: Bool; let dailyBudget: Int; let minDailyBudget: Int?; let todayClicks: Int; let todayOrders: Int; let todaySpent: Int }
+    struct BannerStats: Decodable { let views: Int; let taps: Int; let cost: Int; let todayViews: Int; let todayTaps: Int; let todayCost: Int }
+    struct MyBanner: Decodable { let id: String; let endsAt: Int?; let review: String; let billing: String; let dailyBudget: Int?; let stats: BannerStats? }
+    struct Rejected: Decodable { let reviewNote: String?; let price: Int? }
+    struct Banner: Decodable { let price: Int; let days: Int; let viewTokens: Int; let viewCount: Int; let minDailyBudget: Int; let mine: MyBanner?; let rejected: Rejected? }
+    struct Ads: Decodable { let orderPrice: Int; let search: Search; let banner: Banner }
+    let balance: Int
+    @Flag var feeOverdue: Bool
+    let ledger: [Ledger]
+    let platform: Platform
+    let ads: Ads
+}
+struct ReferralResponse: Decodable {
+    struct Invited: Decodable, Hashable { let name: String; let status: String; let completed: Int; @Flag var paid: Bool }
+    let code: String?
+    let reward: Int
+    let orders: Int
+    let invited: [Invited]
+}
+
+struct StaffResponse: Decodable {
+    struct Owner: Decodable { let name: String }
+    struct Person: Decodable, Identifiable, Hashable { let id: String; let role: String; let name: String?; let email: String?; let activeJobs: Int? }
+    struct Invite: Decodable, Hashable { let code: String; let role: String; let expiresAt: Int }
+    let owner: Owner
+    let staff: [Person]
+    let invites: [Invite]
+    let inviteHours: Int?
+}
+struct InvitePreview: Decodable {
+    struct Shop: Decodable { let name: String; let imageUrl: String? }
+    let shop: Shop
+    let role: String
+}
+struct ImageSaved: Decodable { let imageUrl: String? }
