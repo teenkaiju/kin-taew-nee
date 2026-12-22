@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { baht } from "@/lib/api.ts";
 import { describeChoices, type OptGroup } from "@shared/menu.ts";
 import type { MenuItem } from "@/features/customer/pages/ShopPage.tsx";
 import { t } from "@/lib/i18n.ts";
+import { SoftPrice } from "@/lib/transitions.tsx";
 import { reducedMotion } from "@/lib/motion.tsx";
 
 /** หน้าปรับแต่งเมนู (ขนาด / เพิ่มเติม / หมายเหตุ / จำนวน) */
@@ -12,12 +13,18 @@ export function ItemSheet({
   disabled,
   onClose,
   onAdd,
+  quick,
+  fav,
 }: {
   item: MenuItem;
   shopName: string;
   disabled: boolean;
   onClose: () => void;
   onAdd: (choices: string[], note: string, qty: number) => void;
+  /** คำที่บอกร้านบ่อย (มือถือ) · แตะแล้วไปอยู่ในหมายเหตุ */
+  quick?: string[];
+  /** ปุ่มเมนูโปรดข้างชื่อ */
+  fav?: ReactNode;
 }) {
   const groups: OptGroup[] = item.options ?? [];
   // ค่าเริ่มต้น: กลุ่มบังคับเลือก 1 → เลือกตัวแรกไว้ให้
@@ -31,16 +38,18 @@ export function ItemSheet({
       })
   );
   const [note, setNote] = useState("");
+  const [said, setSaid] = useState<string[]>([]);
+  const words = [...said.map((w) => t(w)), note.trim()].filter(Boolean).join(" ").slice(0, 100);
   const [qty, setQty] = useState(1);
   const closeRef = useRef<HTMLButtonElement>(null);
-  // ปิดชีต = ลงล่าง 200ms (ฉากหลังจางพร้อมกัน) แล้วค่อยถอดออก
+  // ปิดชีต = ลงล่าง 250ms (ฉากหลังจางพร้อมกัน) แล้วค่อยถอดออก
   const [leaving, setLeaving] = useState(false);
   const left = useRef(false);
   const leave = (then: () => void) => {
     if (left.current) return;
     left.current = true;
     setLeaving(true);
-    setTimeout(then, reducedMotion() ? 120 : 200);
+    setTimeout(then, reducedMotion() ? 120 : 250);
   };
   const close = () => leave(onClose);
 
@@ -77,12 +86,19 @@ export function ItemSheet({
   return (
     <>
       <div className={`sheet-backdrop${leaving ? " leaving" : ""}`} onClick={close} aria-hidden="true" />
-      <div className={`sheet item-sheet${leaving ? " leaving" : ""}`} role="dialog" aria-modal="true" aria-label={t("ปรับแต่ง {0}", { 0: item.name })}>
+      <div
+        className={`sheet item-sheet${item.image_url ? "" : " plain"}${leaving ? " leaving" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("ปรับแต่ง {0}", { 0: item.name })}
+      >
         <div className="sheet-body">
           <div className="cover-wrap">
-            <div className="cover" style={{ height: 180 }}>
-              {item.image_url ? <img src={item.image_url} alt={item.name} /> : item.name.slice(0, 1)}
-            </div>
+            {(item.image_url || !quick) && (
+              <div className="cover" style={{ height: 180 }}>
+                {item.image_url ? <img src={item.image_url} alt={item.name} /> : item.name.slice(0, 1)}
+              </div>
+            )}
             <button ref={closeRef} className="back" aria-label={t("ปิด กลับไปหน้าเมนูร้าน")} onClick={close} style={{ border: 0 }}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                 <path d="M6 6l12 12M18 6L6 18" />
@@ -91,7 +107,10 @@ export function ItemSheet({
           </div>
           <div className="stack" style={{ padding: 16, gap: 16 }}>
             <div className="stack" style={{ gap: 2 }}>
-              <h1 style={{ margin: 0, fontSize: 22 }}>{item.name}</h1>
+              <div className="row between" style={{ gap: 8 }}>
+                <h1 style={{ margin: 0, fontSize: 22 }}>{item.name}</h1>
+                {fav}
+              </div>
               <span className="small muted">
                 {shopName} {t("· เริ่มต้น")} {baht(minPrice)}
               </span>
@@ -142,6 +161,20 @@ export function ItemSheet({
               );
             })}
 
+            {quick && (
+              <div className="ph-chips" role="group" aria-label={t("บอกร้าน")}>
+                {quick.map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    aria-pressed={said.includes(w)}
+                    onClick={() => setSaid((x) => (x.includes(w) ? x.filter((y) => y !== w) : [...x, w]))}
+                  >
+                    {t(w)}
+                  </button>
+                ))}
+              </div>
+            )}
             <label className="field">
               {t("หมายเหตุถึงร้าน")}
               <input className="input" maxLength={100} placeholder={t("เช่น ไม่เอาแตงกวา น้ำจิ้มแยก")} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -162,10 +195,10 @@ export function ItemSheet({
             className="btn primary"
             style={{ flex: 1, height: 52, borderRadius: 12, justifyContent: "space-between", padding: "0 16px" }}
             disabled={disabled || !!missing}
-            onClick={() => leave(() => onAdd(picked, note, qty))}
+            onClick={() => leave(() => onAdd(picked, quick ? words : note, qty))}
           >
-            <span>{disabled ? t("ร้านปิดอยู่") : missing ? t("เลือก{0}ก่อน", { 0: missing.name }) : t("ใส่ตะกร้า")}</span>
-            <span>{baht(unit * qty)}</span>
+            <span>{disabled ? (item.available ? t("ร้านปิดอยู่") : t("วันนี้หมดแล้ว")) : missing ? t("เลือก{0}ก่อน", { 0: missing.name }) : t("ใส่ตะกร้า")}</span>
+            <SoftPrice value={unit * qty} />
           </button>
         </div>
       </div>

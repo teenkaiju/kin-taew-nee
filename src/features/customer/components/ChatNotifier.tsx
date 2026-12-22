@@ -9,6 +9,7 @@ import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { usePolling } from "@/lib/polling.ts";
 import { toast } from "@/lib/motion.tsx";
+import { customerSound } from "@/lib/sound.ts";
 import { t } from "@/lib/i18n.ts";
 
 type Unread = { chats: number; latest: { order_id: string; code: string; shop_name: string; body: string; at: number } | null };
@@ -45,6 +46,7 @@ export function ChatNotifier({ path }: { path: string }) {
     sessionStorage.setItem(SEEN_KEY, String(l.at));
     // เปิดแอปครั้งแรกในแท็บนี้: ไม่เด้งของเก่า (ดูได้จากตัวเลขบนแท็บแชท)
     if (first || location.pathname.startsWith("/chat/")) return;
+    customerSound("chat");
     toast(l.body, {
       top: true,
       title: `${l.shop_name} · #${l.code}`,

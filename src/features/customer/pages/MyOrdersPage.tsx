@@ -1,6 +1,7 @@
 /** แท็บออเดอร์ (ดีไซน์ iOS "ออเดอร์ของฉัน" แบบ A): ออเดอร์ที่ร้านกำลังทำแสดงเป็นการ์ดเต็มใบแรก ที่เหลือเป็นการ์ดย่อ + ก่อนหน้า 5 รายการล่าสุด */
 import { useCallback, useEffect, useState } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
@@ -11,6 +12,8 @@ import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { PageHead } from "@/features/customer/components/kit.tsx";
 import { reorder } from "@/features/customer/pages/OrderPage.tsx";
 import { locale, t } from "@/lib/i18n.ts";
+import { useWide } from "@/lib/use-wide.ts";
+import { PhoneOrders } from "@/features/customer/phone/PhoneLists.tsx";
 
 type Row = {
   id: string;
@@ -147,9 +150,16 @@ const Avatar = ({ name, size }: { name: string; size: number }) => (
   </span>
 );
 
+/** มือถือ = สองช่อง กำลังทำ/ที่ผ่านมา (phone/PhoneLists.tsx) · จอกว้าง = รายการข้างซ้ายแบบเดิม */
 export default function MyOrdersPage() {
+  return useWide() ? <WideOrders /> : <PhoneOrders />;
+}
+
+function WideOrders() {
   const { me } = useSession();
-  const [orders, setOrders] = useState<Row[] | null>(null);
+  // กลับมาแท็บนี้ = เห็นรายการล่าสุดทันที แล้วโหลดสถานะใหม่มาแทน
+  const [orders, setOrders] = useState<Row[] | null>(() => last<{ orders: Row[] }>("/orders")?.orders ?? null);
+  const [warm] = useState(() => orders !== null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -163,7 +173,7 @@ export default function MyOrdersPage() {
 
   const loadList = useCallback(
     () =>
-      api<{ orders: Row[] }>("/orders")
+      fetchRecent<{ orders: Row[] }>("/orders")
         .then((r) => setOrders(r.orders))
         .catch((e) => setError(e.message)),
     []
@@ -217,7 +227,7 @@ export default function MyOrdersPage() {
     const code = featured.method === "pickup" ? (d?.order.pickup_code ?? featured.pickup_code) : null;
     const off = d ? d.order.discount + (d.order.promo_discount ?? 0) : 0;
     featuredCard = (
-      <article className="ord-card an-up" aria-labelledby={`ord-${featured.id}`}>
+      <article className={`ord-card${warm ? "" : " an-up"}`} aria-labelledby={`ord-${featured.id}`}>
         <Link href={`/o/${featured.id}`} className="ord-card-head">
           <Avatar name={featured.shop_name} size={48} />
           <span className="ord-card-title">
@@ -332,7 +342,7 @@ export default function MyOrdersPage() {
               const items = itemsText(o.item_summary);
               const extra = o.method === "pickup" && o.status === "ready" && o.pickup_code ? t("รหัส {0}", { 0: o.pickup_code }) : items || "";
               return (
-                <div key={o.id} className={`ord-mini an-up${paying ? " pay" : ""}`} style={stagger(i + 1)}>
+                <div key={o.id} className={`ord-mini${warm ? "" : " an-up"}${paying ? " pay" : ""}`} style={warm ? undefined : stagger(i + 1)}>
                   <Avatar name={o.shop_name} size={40} />
                   <Link href={`/o/${o.id}`} className="ord-mini-text">
                     <strong>
@@ -369,7 +379,7 @@ export default function MyOrdersPage() {
                 const detailText = done ? itemsText(o.item_summary) : o.reject_reason || STATUS_TH[o.status];
                 const canReview = done && nowSec - o.created_at < REVIEW_SEC;
                 return (
-                  <li key={o.id} className="ord-row an-up" style={stagger(i)}>
+                  <li key={o.id} className={`ord-row${warm ? "" : " an-up"}`} style={warm ? undefined : stagger(i)}>
                     <Link href={`/o/${o.id}`} className="ord-row-main">
                       <Avatar name={o.shop_name} size={44} />
                       <span className="ord-row-text">

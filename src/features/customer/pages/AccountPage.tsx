@@ -1,8 +1,9 @@
 /** แท็บบัญชี (ดีไซน์ AccountNew): โปรไฟล์ · สรุปการกินเดือนนี้ · ออเดอร์ล่าสุด + สั่งอีก · ของฉัน (นับจำนวน) · ชวนเพื่อน
  * · การจ่ายเงิน · ร้านค้า · ตั้งค่า · ช่วยเหลือ · ออกจากระบบ/ลบบัญชี
  * ตัวเลขทุกอันโหลดพร้อมกัน · อันไหนโหลดไม่ได้ก็แค่ไม่แสดงตัวเลข */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { useSession } from "@/app/session.tsx";
@@ -12,13 +13,15 @@ import { locale, t } from "@/lib/i18n.ts";
 import { Icon } from "@/features/customer/components/kit.tsx";
 import { reorder } from "@/features/customer/pages/OrderPage.tsx";
 import type { SavedRefundAccount } from "@/features/customer/components/RefundBlock.tsx";
+import { useWide } from "@/lib/use-wide.ts";
+import { PhoneAccount } from "@/features/customer/phone/PhoneAccount.tsx";
 import { AcctIcon, AcctRow, AcctSection } from "./AccountSettingsPage.tsx";
 
 type OrderRow = { id: string; code: string; status: string; total: number; shop_name: string; created_at: number; item_summary?: string | null };
 type Summary = { month: string; orders: number; spent: number; top_shops: { id: string; name: string }[] };
 type Diet = { allergies: string[]; spice: "none" | "mild" | "normal" | "hot" | null; diets: string[]; note: string };
 type Invite = { enabled: false } | { enabled: true; code: string; invited_count: number };
-type Counts = { favorites?: number; addresses?: number; codes?: number; reviews?: number; diet?: string };
+type Counts = { favorites?: number; addresses?: number; addressName?: string; codes?: number; reviews?: number; written?: number; diet?: string };
 
 const DONE = ["cancelled", "rejected"];
 const SPICE_TEXT = { none: "ไม่เผ็ด", mild: "เผ็ดน้อย", normal: "เผ็ดปกติ", hot: "เผ็ดมาก" } as const;
@@ -54,8 +57,13 @@ function dietShort(d: Diet): string {
   return parts.length ? parts.join(" · ") : t("ยังไม่ได้ตั้ง");
 }
 
+/** ตัวเลขในเมนูของแต่ละบัญชีจากครั้งก่อน (เปิดแท็บซ้ำไม่กะพริบ) */
+const lastCounts = new Map<string, Counts>();
+
 export default function AccountPage() {
   const { me, reload } = useSession();
+  const wide = useWide();
+  const userId = me?.user?.id;
   // ออกจากระบบ: ถามก่อน · มีออเดอร์ที่ยังทำอยู่ เตือนว่าเครื่องนี้จะไม่ได้รับแจ้งเตือน
   const [confirm, setConfirm] = useState<{ active: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -63,34 +71,45 @@ export default function AccountPage() {
   const [refundAcct, setRefundAcct] = useState<SavedRefundAccount | null>(null);
   const [acctBusy, setAcctBusy] = useState(false);
   const [acctError, setAcctError] = useState<string | null>(null);
-  const [summary, setSummary] = useState<Summary | null>(null);
-  const [orders, setOrders] = useState<OrderRow[] | null>(null);
-  const [counts, setCounts] = useState<Counts>({});
-  const [invite, setInvite] = useState<Invite | null>(null);
+  const [summary, setSummary] = useState<Summary | null>(() => last<Summary>("/account/summary"));
+  const [orders, setOrders] = useState<OrderRow[] | null>(() => last<{ orders: OrderRow[] }>("/orders")?.orders ?? null);
+  const [counts, setCounts] = useState<Counts>(() => (userId ? (lastCounts.get(userId) ?? {}) : {}));
+  const [invite, setInvite] = useState<Invite | null>(() => last<Invite>("/account/invite"));
   const [againBusy, setAgainBusy] = useState<string | null>(null);
   const [againError, setAgainError] = useState<string | null>(null);
-  const userId = me?.user?.id;
   const realUser = Boolean(me?.user && !me.user.is_demo);
 
-  useEffect(() => {
+  const loadAll = useCallback(async () => {
     if (!userId) return;
-    const put = (k: keyof Counts) => (v: number | string) => setCounts((c) => ({ ...c, [k]: v }));
+    const add = (v: Counts) =>
+      setCounts((c) => {
+        const next = { ...c, ...v };
+        lastCounts.set(userId, next);
+        return next;
+      });
     const skip = () => {};
-    api<Summary>("/account/summary").then(setSummary, skip);
-    api<{ orders: OrderRow[] }>("/orders").then((r) => setOrders(r.orders), skip);
-    api<{ shops: unknown[]; menus: unknown[] }>("/account/favorites").then((r) => put("favorites")(r.shops.length + r.menus.length), skip);
-    api<{ addresses: unknown[] }>("/account/addresses").then((r) => put("addresses")(r.addresses.length), skip);
-    api<{ codes: { state: string }[] }>("/account/codes").then((r) => put("codes")(r.codes.filter((c) => c.state === "available").length), skip);
-    api<{ pending: unknown[] }>("/account/reviews").then((r) => put("reviews")(r.pending.length), skip);
-    api<{ diet: Diet }>("/account/diet").then((r) => put("diet")(dietShort(r.diet)), skip);
-  }, [userId]);
+    await Promise.all([
+      fetchRecent<Summary>("/account/summary").then(setSummary, skip),
+      fetchRecent<{ orders: OrderRow[] }>("/orders").then((r) => setOrders(r.orders), skip),
+      api<{ shops: unknown[]; menus: unknown[] }>("/account/favorites").then((r) => add({ favorites: r.shops.length + r.menus.length }), skip),
+      api<{ addresses: { label: string; is_default: boolean }[] }>("/account/addresses").then(
+        (r) => add({ addresses: r.addresses.length, addressName: (r.addresses.find((a) => a.is_default) ?? r.addresses[0])?.label }),
+        skip
+      ),
+      api<{ codes: { state: string }[] }>("/account/codes").then((r) => add({ codes: r.codes.filter((c) => c.state === "available").length }), skip),
+      api<{ pending: unknown[]; written: unknown[] }>("/account/reviews").then((r) => add({ reviews: r.pending.length, written: r.written.length }), skip),
+      api<{ diet: Diet }>("/account/diet").then((r) => add({ diet: dietShort(r.diet) }), skip),
+      ...(realUser
+        ? [
+            api<{ saved: SavedRefundAccount | null }>("/account/refund-account").then((r) => setRefundAcct(r.saved), skip),
+            fetchRecent<Invite>("/account/invite").then(setInvite, skip),
+          ]
+        : []),
+    ]);
+  }, [userId, realUser]);
   useEffect(() => {
-    if (!realUser) return;
-    api<{ saved: SavedRefundAccount | null }>("/account/refund-account")
-      .then((r) => setRefundAcct(r.saved))
-      .catch(() => {});
-    api<Invite>("/account/invite").then(setInvite, () => {});
-  }, [realUser]);
+    loadAll();
+  }, [loadAll]);
 
   if (!me) return <Loading />;
   if (!me.user) {
@@ -137,6 +156,19 @@ export default function AccountPage() {
   const orderCount = orders ? (orders.length >= 50 ? "50+" : String(orders.length)) : null;
   // แจ้งปัญหา: ออเดอร์ล่าสุดที่จ่ายแล้ว (หน้าแจ้งปัญหาเปลี่ยนออเดอร์ได้) · ไม่มี = ไปหน้าออเดอร์
   const problemOrder = (orders ?? []).find((o) => o.status !== "pending_payment");
+  if (!wide)
+    return (
+      <PhoneAccount
+        user={user}
+        me={me}
+        summary={summary}
+        invite={invite}
+        counts={counts}
+        problemHref={problemOrder ? `/o/${problemOrder.id}/problem` : "/orders"}
+        contact={TEAM_CONTACT}
+        reload={loadAll}
+      />
+    );
   const name = user.name || user.nickname || t("ผู้ใช้");
 
   return (

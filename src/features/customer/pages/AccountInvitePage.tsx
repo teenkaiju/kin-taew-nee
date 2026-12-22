@@ -4,6 +4,7 @@
  * ลิงก์แชร์เป็นหน้าแรกของเว็บ (ยังไม่มีหน้าไหนอ่านโค้ดจากลิงก์) จึงใส่โค้ดไว้ในข้อความแชร์
  */
 import { useEffect, useState } from "react";
+import { CopyIcon, useCopied } from "@/lib/transitions.tsx";
 import { api, baht } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
@@ -80,13 +81,16 @@ export default function AccountInvitePage() {
 }
 
 function InviteBody({ d, open, setOpen }: { d: Extract<Invite, { enabled: true }>; open: boolean; setOpen: (v: boolean) => void }) {
+  const { copied, mark } = useCopied();
   const reward = d.reward_amount > 0;
   const rewards = d.invited.filter((f) => f.state === "completed").length;
   const shareText = t("ใช้โค้ด {0} ตอนสั่งครั้งแรกในกินแถวนี้ ลด {1}", { 0: d.code, 1: baht(d.friend_amount) });
 
   async function copyCode() {
-    if (await copyText(d.code)) toast(t("คัดลอกโค้ดแล้ว"));
-    else toast(t("คัดลอกไม่ได้ จดรหัสไว้แทน"));
+    if (await copyText(d.code)) {
+      mark(d.code);
+      toast(t("คัดลอกโค้ดแล้ว"));
+    } else toast(t("คัดลอกไม่ได้ จดรหัสไว้แทน"));
   }
   async function share() {
     const url = `${location.origin}/`;
@@ -140,20 +144,7 @@ function InviteBody({ d, open, setOpen }: { d: Extract<Invite, { enabled: true }
           <span className="acd-code">{d.code}</span>
         </span>
         <button type="button" className="acd-pill-btn" onClick={copyCode} aria-label={t("คัดลอกโค้ด {0}", { 0: d.code })}>
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <rect x="8" y="8" width="12" height="12" rx="2" />
-            <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
-          </svg>
+          <CopyIcon copied={copied(d.code)} size={15} />
           {t("คัดลอก")}
         </button>
       </div>
