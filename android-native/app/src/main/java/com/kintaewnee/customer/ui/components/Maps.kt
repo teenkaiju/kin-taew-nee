@@ -479,19 +479,28 @@ private class MapHolder(
 private class TouchFrame(context: Context, private val pinned: Boolean, private val onHint: () -> Unit, private val scrolls: (Boolean) -> Unit) : FrameLayout(context) {
     private var startX = Float.NaN
     private val far = 24 * resources.displayMetrics.density
+    private var two = false
+
+    /** แผนที่ขอจับนิ้วไว้คนเดียวไม่ได้ ถ้ายังใช้นิ้วเดียวบนแผนที่ไว้ดู */
+    override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
+        if (!pinned || two) super.requestDisallowInterceptTouchEvent(disallowIntercept)
+    }
 
     override fun dispatchTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                two = false
                 if (pinned) { startX = e.x; scrolls(false) } else parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_POINTER_DOWN -> if (pinned) {
                 startX = Float.NaN
+                two = true
                 scrolls(true)
                 parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> if (!startX.isNaN() && abs(e.x - startX) > far) { startX = Float.NaN; onHint() }
         }
+        if (pinned && !two && e.actionMasked == MotionEvent.ACTION_MOVE) return true
         return super.dispatchTouchEvent(e)
     }
 }
