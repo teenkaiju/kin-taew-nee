@@ -225,7 +225,9 @@ data class ShopOrder(
     val courierName: String? = null,
     val items: List<Item> = emptyList(),
 ) {
-    @Serializable data class Item(val menuItemId: String? = null, val name: String, val qty: Int, val optionsText: String? = null, val note: String? = null)
+    @Serializable data class Item(val menuItemId: String? = null, val name: String, val qty: Int, val optionsText: String? = null, val note: String? = null,
+        /** ราคาต่อหน่วยรวมตัวเลือก · หลังบ้านส่งให้เจ้าของเท่านั้น (พนักงานไม่มีช่องนี้) */
+        val price: Int? = null)
     @Serializable data class LastChat(val body: String = "", val mine: Flag = false, val at: Long = 0)
 
     companion object {
@@ -289,6 +291,8 @@ data class Walkin(val id: String, val queueNo: Int, val dineIn: Flag = false, va
 }
 
 @Serializable data class OrdersResponse(val orders: List<ShopOrder>, val stats: OrderStats = OrderStats(), val walkins: List<Walkin>? = null)
+/** ออเดอร์ที่ปิดแล้วทั้งวัน (GET /shop/orders/done) */
+@Serializable data class DoneResponse(val since: Long, val orders: List<ShopOrder> = emptyList())
 @Serializable data class WalkinCreated(val walkin: Walkin? = null)
 @Serializable data class Courier(val id: String, val name: String, val activeJobs: Int? = null)
 @Serializable data class CouriersResponse(val couriers: List<Courier> = emptyList())
@@ -427,14 +431,30 @@ data class PaybackResponse(val nextRoundAt: Long, val dueAmount: Int = 0, val to
 @Serializable
 data class ReviewsResponse(val rating: Double? = null, val ratingCount: Int? = null, val reviews: List<Review> = emptyList()) {
     @Serializable
-    data class Review(val orderId: String, val code: String? = null, val rating: Int, val body: String? = null, val reply: String? = null, val createdAt: Long, val name: String? = null)
+    data class Review(val orderId: String, val code: String? = null, val rating: Int, val body: String? = null, val reply: String? = null, val createdAt: Long, val name: String? = null, val tags: List<String>? = null) {
+        /** ป้ายที่ลูกค้าแตะตอนรีวิว (ตรงกับ shared/review-tags.ts) · ป้ายที่แอปรุ่นนี้ไม่รู้จักไม่แสดง */
+        val tagLabels: List<String> get() = tags.orEmpty().mapNotNull { REVIEW_TAGS[it] }
+    }
 }
+private val REVIEW_TAGS = mapOf("tasty" to "อร่อย", "generous" to "ได้เยอะ", "fast" to "เร็ว", "kind" to "ใจดี")
 
 @Serializable
 data class ReportResponse(
     val today: String, val month: String, val days: List<Day> = emptyList(), val months: List<Month> = emptyList(),
     val topItems: List<Top> = emptyList(), val methods: List<Method> = emptyList(), val rejectedThisMonth: Int = 0,
+    // ของวันนี้ (หลังบ้านรุ่นก่อนยังไม่ส่ง)
+    val hoursToday: List<Hour>? = null, val topToday: List<Top>? = null, val rejectedToday: Int? = null,
 ) {
+    @Serializable data class Hour(val h: Int, val orders: Int, val revenue: Int)
+
+    /** ชั่วโมงแรกที่ขายได้ถึงชั่วโมงล่าสุด · ชั่วโมงที่ไม่มีออเดอร์สำเร็จคั่นกลาง = 0 */
+    val hours: List<Hour>
+        get() {
+            val list = hoursToday.orEmpty()
+            if (list.isEmpty()) return list
+            return (list.minOf { it.h }..list.maxOf { it.h }).map { h -> list.firstOrNull { it.h == h } ?: Hour(h, 0, 0) }
+        }
+
     @Serializable data class Day(val d: String, val orders: Int, val revenue: Int)
     @Serializable data class Month(val m: String, val orders: Int, val revenue: Int)
     @Serializable data class Top(val name: String, val qty: Int, val revenue: Int)

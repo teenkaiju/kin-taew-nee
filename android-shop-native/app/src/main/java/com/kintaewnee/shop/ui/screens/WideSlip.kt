@@ -169,11 +169,12 @@ private fun OrderZone(o: ShopOrder, modifier: Modifier) = Zone("ออเดอ�
             Line()
             Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.defaultMinSize(36.dp, 36.dp).box(K.colors.fill, 11.dp), Alignment.Center) { T("${i.qty}", b(18, W7)) }
-                Column(Modifier.padding(top = 5.dp), Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.weight(1f).padding(top = 5.dp), Arrangement.spacedBy(2.dp)) {
                     T(i.name, b(17, W6))
                     if (!i.optionsText.isNullOrEmpty()) T(i.optionsText, b(14), K.colors.muted)
                     if (!i.note.isNullOrEmpty()) NoteTag(i.note)
                 }
+                if (i.price != null) T(baht(i.price * i.qty), b(17, W6), modifier = Modifier.padding(top = 5.dp), maxLines = 1)
             }
         }
         val off = (o.discount ?: 0) + (o.promoDiscount ?: 0)

@@ -9,6 +9,7 @@ import com.kintaewnee.shop.api.ApiError
 import com.kintaewnee.shop.api.Badges
 import com.kintaewnee.shop.api.Courier
 import com.kintaewnee.shop.api.CouriersResponse
+import com.kintaewnee.shop.api.DoneResponse
 import com.kintaewnee.shop.api.MyShop
 import com.kintaewnee.shop.api.OrderStats
 import com.kintaewnee.shop.api.OrdersResponse
@@ -19,6 +20,7 @@ import com.kintaewnee.shop.api.ShopSaved
 import com.kintaewnee.shop.api.Walkin
 import com.kintaewnee.shop.auth.quiet
 import com.kintaewnee.shop.launchApp
+import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.nowSec
 import com.kintaewnee.shop.ui.theme.b
 import com.kintaewnee.shop.userMessage
@@ -50,6 +52,9 @@ class ShopStore {
     var orders by mutableStateOf<List<ShopOrder>?>(null)
         private set
     var stats by mutableStateOf<OrderStats?>(null)
+        private set
+    /** ออเดอร์ที่ปิดแล้วทั้งวัน · ดึงเฉพาะตอนเปิดดู (null = ยังไม่ได้ดึง ใช้ 6 ชม. ล่าสุดจาก orders ไปก่อน) */
+    var doneDay by mutableStateOf<DoneResponse?>(null)
         private set
     var walkins by mutableStateOf<List<Walkin>>(emptyList())
         private set
@@ -128,6 +133,7 @@ class ShopStore {
     fun reset() {
         shop = null
         orders = null
+        doneDay = null
         stats = null
         walkins = emptyList()
         couriers = emptyList()
@@ -233,6 +239,32 @@ class ShopStore {
             error = userMessage(e)
         } finally {
             loadingOrders = false
+        }
+    }
+
+    /** ออเดอร์ที่ปิดแล้ว ใหม่สุดก่อน: ทั้งวันจาก loadDone + ที่เพิ่งปิดจากหน้าออเดอร์ */
+    val closedOrders: List<ShopOrder>
+        get() = (orders.orEmpty().filter { it.isClosed } + doneDay?.orders.orEmpty()).distinctBy { it.id }.sortedByDescending { it.updatedAt ?: 0 }
+
+    /** เปลี่ยนเมื่อมีออเดอร์ปิดเพิ่มหรือขึ้นวันใหม่ = ต้องดึงทั้งวันใหม่ (ไม่ดึงซ้ำทุก 5 วินาที) */
+    val doneKey: String
+        get() = "${BKK.today} ${orders.orEmpty().filter { it.isClosed }.maxOfOrNull { it.updatedAt ?: 0 } ?: 0}"
+
+    /** "ตั้งแต่เที่ยงคืน" · ร้านที่ขายข้ามคืนเห็นย้อนหลังอย่างน้อย 6 ชม. */
+    val doneNote: String
+        get() {
+            val since = doneDay?.since ?: return "ย้อนหลัง 6 ชม."
+            return if (BKK.clock(since).second == 0 && BKK.isToday(since)) "ทั้งวันนี้ ตั้งแต่เที่ยงคืน" else "ตั้งแต่เมื่อวาน ${BKK.time(since)}"
+        }
+
+    suspend fun loadDone() {
+        if (shop?.approved != true || (role != Role.Owner && role != Role.Front)) return
+        try {
+            doneDay = Api.get("/shop/orders/done")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // ยังเห็น 6 ชม. ล่าสุดจากหน้าออเดอร์ และป้ายท้ายรายการบอกตามนั้น
         }
     }
 

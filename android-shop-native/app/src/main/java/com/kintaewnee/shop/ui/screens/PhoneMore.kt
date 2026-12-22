@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -91,6 +92,7 @@ import com.kintaewnee.shop.ui.components.AskDialog
 import com.kintaewnee.shop.ui.components.CopyButton
 import com.kintaewnee.shop.ui.components.Dim
 import com.kintaewnee.shop.ui.components.ErrorBanner
+import com.kintaewnee.shop.ui.components.Flow
 import com.kintaewnee.shop.ui.components.Ic
 import com.kintaewnee.shop.ui.components.Initial
 import com.kintaewnee.shop.ui.components.Line
@@ -376,18 +378,29 @@ fun PhoneReport() {
                 val today = all.last().revenue
                 if (period == "today" && before > 0 && today != before) Pill("${if (today > before) "มากกว่า" else "น้อยกว่า"}เมื่อวาน ${Math.round(abs(today - before) * 100.0 / before)}%", if (today > before) Tone.Ok else Tone.Gray)
             }
-            Bars(week, r.today)
-            T("ยอดรายวัน 7 วันล่าสุด นับเฉพาะออเดอร์สำเร็จ", b(13), K.colors.muted, Modifier.padding(top = 8.dp))
+            if (period == "today" && r.hoursToday != null) {
+                if (r.hours.isEmpty()) T("วันนี้ยังไม่มีออเดอร์สำเร็จ", b(15), K.colors.muted, Modifier.padding(top = 14.dp))
+                else {
+                    HourBars(r.hours, Modifier.padding(top = 14.dp))
+                    T("ยอดรายชั่วโมง นับเฉพาะออเดอร์สำเร็จ", b(13), K.colors.muted, Modifier.padding(top = 8.dp))
+                }
+            } else {
+                Bars(week, r.today)
+                T("ยอดรายวัน 7 วันล่าสุด นับเฉพาะออเดอร์สำเร็จ", b(13), K.colors.muted, Modifier.padding(top = 8.dp))
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Sum("ออเดอร์", num(orders), Modifier.weight(1f))
             Sum("เฉลี่ยต่อใบ", if (orders > 0) baht(Math.round(revenue / 100.0 / orders).toInt() * 100) else "–", Modifier.weight(1f))
-            Sum("ยกเลิกเดือนนี้", num(r.rejectedThisMonth), Modifier.weight(1f))
+            if (period == "today" && r.rejectedToday != null) Sum("ยกเลิก", num(r.rejectedToday), Modifier.weight(1f))
+            else Sum("ยกเลิกเดือนนี้", num(r.rejectedThisMonth), Modifier.weight(1f))
         }
         PhoneCard {
-            T("ขายดีเดือนนี้", b(16, W7))
-            if (r.topItems.isEmpty()) T("ยังไม่มีข้อมูล", b(15), K.colors.muted)
-            r.topItems.forEachIndexed { i, t ->
+            val today = if (period == "today") r.topToday else null
+            val top = today ?: r.topItems
+            T(if (today != null) "ขายดีวันนี้" else "ขายดีเดือนนี้", b(16, W7))
+            if (top.isEmpty()) T(if (today != null) "วันนี้ยังไม่มีออเดอร์สำเร็จ" else "ยังไม่มีข้อมูล", b(15), K.colors.muted)
+            top.forEachIndexed { i, t ->
                 Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp)) {
                     T("${i + 1}", b(15), K.colors.muted, Modifier.widthIn(min = 14.dp))
                     T(t.name, b(15, W5), modifier = Modifier.weight(1f))
@@ -419,6 +432,23 @@ private fun Bars(week: List<DaySum>, today: String) {
                 T(if (d.revenue > 0) num(d.revenue / 100) else " ", b(12, W7), if (on) K.colors.ink else K.colors.muted, maxLines = 1)
                 Box(Modifier.fillMaxWidth().height(maxOf(4.dp, 104.dp * (d.revenue.toFloat() / top))).background(if (on) K.colors.brand else Color(0xFFF2C9B5), RoundedCornerShape(6.dp, 6.dp, 3.dp, 3.dp)))
                 T(BKK.sec(d.id)?.let { dayShort[BKK.clock(it).first] }.orEmpty(), b(12), K.colors.muted)
+            }
+        }
+    }
+}
+
+/** ยอดวันนี้รายชั่วโมง: เน้นชั่วโมงที่ขายได้มากสุดพร้อมตัวเลข */
+@Composable
+fun HourBars(hours: List<ReportResponse.Hour>, modifier: Modifier = Modifier) {
+    val top = hours.maxOf { it.revenue }
+    Row(modifier.fillMaxWidth().height(150.dp), Arrangement.spacedBy(if (hours.size > 9) 4.dp else 7.dp), Alignment.Bottom) {
+        hours.forEach { h ->
+            val best = h.revenue == top && top > 0
+            Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "${h.h} นาฬิกา ${baht(h.revenue)} ${h.orders} ออเดอร์" }, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
+                // ตัวเลขกว้างกว่าแท่งได้เมื่อมีหลายชั่วโมง
+                T(if (best) num(h.revenue / 100) else " ", b(12, W7), modifier = Modifier.wrapContentWidth(unbounded = true), maxLines = 1)
+                Box(Modifier.fillMaxWidth().height(maxOf(4.dp, 104.dp * (h.revenue.toFloat() / maxOf(1, top)))).background(if (best) K.colors.brand else Color(0xFFF2C9B5), RoundedCornerShape(6.dp, 6.dp, 3.dp, 3.dp)))
+                T("${h.h}", b(if (hours.size > 14) 10 else 12), K.colors.muted, maxLines = 1)
             }
         }
     }
@@ -542,6 +572,12 @@ private fun Event(text: String, at: String = "", now: Boolean = false) = Row(Mod
 
 // ---------- รีวิว ----------
 
+/** ป้ายที่ลูกค้าแตะตอนรีวิว */
+@Composable
+fun ReviewTags(tags: List<String>) {
+    if (tags.isNotEmpty()) Flow(6.dp) { tags.forEach { Pill(it) } }
+}
+
 @Composable
 fun PhoneReviews() {
     val list = rememberLoader<ReviewsResponse>("/shop/reviews")
@@ -571,6 +607,7 @@ fun PhoneReviews() {
                         }
                         T(if (BKK.isToday(r.createdAt)) "วันนี้" else BKK.relative(r.createdAt), b(14), K.colors.muted)
                     }
+                    ReviewTags(r.tagLabels)
                     if (!r.body.isNullOrEmpty()) T(r.body, b(15))
                     if (!r.reply.isNullOrEmpty()) Column(Modifier.fillMaxWidth().box(K.colors.bgSoft, 14.dp).padding(horizontal = 13.dp, vertical = 9.dp)) {
                         T("ร้านตอบ", b(13, W7), K.colors.brandDark)

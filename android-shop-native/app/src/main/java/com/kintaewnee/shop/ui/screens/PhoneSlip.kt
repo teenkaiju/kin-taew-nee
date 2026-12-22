@@ -109,11 +109,12 @@ fun PhoneSlip(id: String) {
             o.items.forEach { i ->
                 Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp)) {
                     T("${i.qty}×", b(16, W7), K.colors.brandDark, Modifier.widthIn(min = 26.dp))
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         T(i.name, b(16, W5))
                         if (!i.optionsText.isNullOrEmpty()) T(i.optionsText, b(13), K.colors.muted)
                         if (!i.note.isNullOrEmpty()) NoteTag(i.note)
                     }
+                    if (i.price != null) T(baht(i.price * i.qty), b(16, W5), maxLines = 1)
                 }
             }
             PhoneLine()

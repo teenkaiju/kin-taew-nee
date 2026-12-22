@@ -204,7 +204,10 @@ struct SlipCheck: Decodable, Hashable {
 }
 
 struct ShopOrder: Decodable, Identifiable, Hashable {
-    struct Item: Decodable, Hashable { let menuItemId: String?; let name: String; let qty: Int; let optionsText: String?; let note: String? }
+    struct Item: Decodable, Hashable { let menuItemId: String?; let name: String; let qty: Int; let optionsText: String?; let note: String?
+        /// ราคาต่อหน่วยรวมตัวเลือก · หลังบ้านส่งให้เจ้าของเท่านั้น (พนักงานไม่มีช่องนี้)
+        let price: Int?
+    }
     struct LastChat: Decodable, Hashable { let body: String; @Flag var mine: Bool; let at: Int }
     let id: String
     let code: String
@@ -316,6 +319,8 @@ struct Walkin: Decodable, Identifiable, Hashable {
 }
 
 struct OrdersResponse: Decodable { let orders: [ShopOrder]; let stats: OrderStats; let walkins: [Walkin]? }
+/// ออเดอร์ที่ปิดแล้วทั้งวัน (GET /shop/orders/done)
+struct DoneResponse: Decodable { let since: Int; let orders: [ShopOrder] }
 struct WalkinCreated: Decodable { let walkin: Walkin? }
 struct Courier: Decodable, Identifiable, Hashable { let id: String; let name: String; let activeJobs: Int? }
 struct CouriersResponse: Decodable { let couriers: [Courier] }
@@ -489,7 +494,12 @@ struct PaybackResponse: Decodable {
 }
 
 struct ReviewsResponse: Decodable {
-    struct Review: Decodable, Hashable { let orderId: String; let code: String?; let rating: Int; let body: String?; let reply: String?; let createdAt: Int; let name: String? }
+    struct Review: Decodable, Hashable {
+        let orderId: String; let code: String?; let rating: Int; let body: String?; let reply: String?; let createdAt: Int; let name: String?
+        let tags: [String]?
+        /// ป้ายที่ลูกค้าแตะตอนรีวิว (ตรงกับ shared/review-tags.ts) · ป้ายที่แอปรุ่นนี้ไม่รู้จักไม่แสดง
+        var tagLabels: [String] { (tags ?? []).compactMap { ["tasty": "อร่อย", "generous": "ได้เยอะ", "fast": "เร็ว", "kind": "ใจดี"][$0] } }
+    }
     let rating: Double?
     let ratingCount: Int?
     let reviews: [Review]
@@ -507,6 +517,17 @@ struct ReportResponse: Decodable {
     let topItems: [Top]
     let methods: [Method]
     let rejectedThisMonth: Int
+    /// ของวันนี้ (หลังบ้านรุ่นก่อนยังไม่ส่ง)
+    struct Hour: Decodable, Hashable, Identifiable { let h: Int; let orders: Int; let revenue: Int; var id: Int { h } }
+    let hoursToday: [Hour]?
+    let topToday: [Top]?
+    let rejectedToday: Int?
+
+    /// ชั่วโมงแรกที่ขายได้ถึงชั่วโมงล่าสุด · ชั่วโมงที่ไม่มีออเดอร์สำเร็จคั่นกลาง = 0
+    var hours: [Hour] {
+        guard let list = hoursToday, let a = list.map(\.h).min(), let b = list.map(\.h).max() else { return [] }
+        return (a...b).map { h in list.first { $0.h == h } ?? Hour(h: h, orders: 0, revenue: 0) }
+    }
 }
 
 struct NotificationsResponse: Decodable {

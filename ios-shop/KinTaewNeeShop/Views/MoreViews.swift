@@ -342,7 +342,8 @@ struct ReviewsPage: View {
                             Spacer()
                             Text("\(r.name ?? "ลูกค้า") · #\(r.code ?? "") · \(BKK.day(r.createdAt))").font(.kCaption).foregroundStyle(Theme.muted)
                         }
-                        if let b = r.body, !b.isEmpty { Text(b).font(.kBody) } else { Text("ไม่มีข้อความ").hint() }
+                        ReviewTags(tags: r.tagLabels)
+                        if let b = r.body, !b.isEmpty { Text(b).font(.kBody) } else if r.tagLabels.isEmpty { Text("ไม่มีข้อความ").hint() }
                         if let a = r.reply, !a.isEmpty {
                             Text("**ร้านตอบ:** \(a)").font(.kSubheadline).padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 10))
                         } else {
@@ -451,7 +452,12 @@ struct ReportPage: View {
             StatBox(label: "ยอดขาย", value: baht(revenue), hot: true)
             StatBox(label: "ออเดอร์", value: num(orders))
             StatBox(label: "เฉลี่ยต่อออเดอร์", value: orders > 0 ? baht(revenue / orders) : "–")
-            StatBox(label: "ยกเลิก/ปฏิเสธ (เดือนนี้)", value: num(r.rejectedThisMonth))
+            if period == "today", let n = r.rejectedToday { StatBox(label: "ยกเลิก/ปฏิเสธ (วันนี้)", value: num(n)) } else { StatBox(label: "ยกเลิก/ปฏิเสธ (เดือนนี้)", value: num(r.rejectedThisMonth)) }
+        }
+        if period == "today", r.hoursToday != nil {
+            Section2(title: "ยอดวันนี้รายชั่วโมง") {
+                if r.hours.isEmpty { Text("วันนี้ยังไม่มีออเดอร์สำเร็จ").hint() } else { HourBars(hours: r.hours) }
+            }
         }
         Section2(title: "ยอดรายวัน 7 วันล่าสุด") {
             let top = max(1, week.map(\.revenue).max() ?? 1)
@@ -472,9 +478,10 @@ struct ReportPage: View {
             .frame(height: 150, alignment: .bottom)
             Text("นับเฉพาะออเดอร์สำเร็จ · เวลาไทย").hint()
         }
-        Section2(title: "เมนูขายดีเดือนนี้") {
-            if r.topItems.isEmpty { Text("ยังไม่มีข้อมูล").hint() }
-            ForEach(Array(r.topItems.enumerated()), id: \.offset) { i, t in KV(key: "\(i + 1). \(t.name)", value: "\(num(t.qty)) จาน · \(baht(t.revenue))") }
+        let today = period == "today" ? r.topToday : nil
+        Section2(title: today != nil ? "เมนูขายดีวันนี้" : "เมนูขายดีเดือนนี้") {
+            if (today ?? r.topItems).isEmpty { Text(today != nil ? "วันนี้ยังไม่มีออเดอร์สำเร็จ" : "ยังไม่มีข้อมูล").hint() }
+            ForEach(Array((today ?? r.topItems).enumerated()), id: \.offset) { i, t in KV(key: "\(i + 1). \(t.name)", value: "\(num(t.qty)) จาน · \(baht(t.revenue))") }
         }
         Section2(title: "วิธีรับอาหาร (เดือนนี้)") {
             if r.methods.isEmpty { Text("ยังไม่มีข้อมูล").hint() }
