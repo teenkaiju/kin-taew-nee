@@ -106,8 +106,6 @@ fun OrdersListScreen() {
         try {
             val list = Api.fetch<OrdersResponse>("/orders").orders
             orders = list; error = null
-            // จอกว้าง: เปิดออเดอร์ล่าสุดไว้ในช่องขวาเลย
-            (list.firstOrNull { it.status !in doneStatuses } ?: list.firstOrNull())?.let { nav.first(Routes.order(it.id)) }
             // ออเดอร์ที่กำลังทำ: โหลดรายละเอียด (รายการอาหาร คิว) มาแสดงในการ์ดใหญ่
             val live = list.filter { it.status !in doneStatuses && it.status != "pending_payment" }.take(3)
             details = coroutineScope { live.map { o -> async { runCatching { o.id to Api.get<OrderDetail>("/orders/${o.id}") }.getOrNull() } }.awaitAll() }.filterNotNull().toMap()
@@ -138,7 +136,7 @@ fun OrdersListScreen() {
                         items(live, key = { "l" + it.id }) { o -> ActiveOrderCard(o, details[o.id]) }
                         items(pending, key = { "p" + it.id }) { o ->
                             Row(
-                                Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().ring(nav.selected == Routes.order(o.id)).clip(RoundedCornerShape(K.radius)).background(c.surface)
+                                Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(K.radius)).background(c.surface)
                                     .clickable { nav.navigate(Routes.order(o.id)) }.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -191,7 +189,7 @@ private fun ActiveOrderCard(o: OrderRow, d: OrderDetail?) {
     val steps = shortSteps(o.method)
     val at = stepIndex(o.status)
     Column(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().ring(nav.selected == Routes.order(o.id)).clip(RoundedCornerShape(K.radius)).background(c.surface)
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(K.radius)).background(c.surface)
             .clickable { nav.navigate(Routes.order(o.id)) }.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -260,7 +258,7 @@ private fun PastOrderRow(o: OrderRow) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().ring(nav.selected == Routes.order(o.id), 14.dp).clip(RoundedCornerShape(14.dp)).background(c.surface)
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
             .clickable { nav.navigate(Routes.order(o.id)) }.padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

@@ -1,21 +1,18 @@
 package com.kintaewnee.customer.ui.screens
 
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.AnimatedVisibility
-import com.kintaewnee.customer.ui.components.slide
-import com.kintaewnee.customer.ui.components.pressable
-import com.kintaewnee.customer.ui.components.Pinto
-import com.kintaewnee.customer.ui.components.PintoPull
 import com.kintaewnee.customer.ui.LocalTab
+import com.kintaewnee.customer.ui.components.PintoPull
+import com.kintaewnee.customer.ui.components.Pinto
+import com.kintaewnee.customer.ui.components.pressable
+import com.kintaewnee.customer.ui.components.slide
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import com.kintaewnee.customer.ui.components.HeartIcon
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -28,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,20 +35,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.Cake
@@ -98,14 +93,10 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -125,8 +116,11 @@ import com.kintaewnee.customer.ui.Routes
 import com.kintaewnee.customer.ui.baht
 import com.kintaewnee.customer.ui.components.Chip
 import com.kintaewnee.customer.ui.components.ChipTone
+import com.kintaewnee.customer.ui.components.EDGE
 import com.kintaewnee.customer.ui.components.EmptyState
 import com.kintaewnee.customer.ui.components.ErrorBanner
+import com.kintaewnee.customer.ui.components.Finder
+import com.kintaewnee.customer.ui.components.GAP
 import com.kintaewnee.customer.ui.components.InfoChip
 import com.kintaewnee.customer.ui.components.Loading
 import com.kintaewnee.customer.ui.components.LocalScreen
@@ -135,8 +129,11 @@ import com.kintaewnee.customer.ui.components.Pill
 import com.kintaewnee.customer.ui.components.RatingLabel
 import com.kintaewnee.customer.ui.components.RemoteImage
 import com.kintaewnee.customer.ui.components.SettingsLinkButton
+import com.kintaewnee.customer.ui.components.T
 import com.kintaewnee.customer.ui.components.Tag
 import com.kintaewnee.customer.ui.components.Tone
+import com.kintaewnee.customer.ui.components.W7
+import com.kintaewnee.customer.ui.components.b
 import com.kintaewnee.customer.ui.components.grid
 import com.kintaewnee.customer.ui.components.rememberColumns
 import com.kintaewnee.customer.ui.components.rememberLocationRequest
@@ -149,8 +146,6 @@ import kotlinx.coroutines.launch
 import java.net.URLEncoder
 import java.util.Locale
 
-/** เนื้อหาหน้าแรกไม่กว้างเกินนี้บนจอใหญ่ */
-private val HOME_MAX = 1240.dp
 private val methods = listOf("all" to "ทั้งหมด", "pickup" to "รับที่ร้าน", "delivery" to "ร้านส่ง", "dinein" to "กินที่ร้าน")
 private val cuisines: List<Pair<String, ImageVector>> = listOf(
     "ข้าวมันไก่" to Icons.Outlined.Restaurant,
@@ -185,7 +180,8 @@ fun HomeScreen() {
     var hits by remember { mutableStateOf<List<MenuHit>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
-    var q by rememberSaveable { mutableStateOf("") }
+    // คำค้นอยู่ที่ Finder เพราะจอกว้างพิมพ์จากแถบบน
+    var q by Finder::q
     var method by rememberSaveable { mutableStateOf("all") }
     var cuisine by rememberSaveable { mutableStateOf<String?>(null) }
     var openOnly by rememberSaveable { mutableStateOf(false) }
@@ -236,7 +232,9 @@ fun HomeScreen() {
         shops.orEmpty().filter { it.isOpen }
             .sortedWith(compareByDescending<ShopSummary> { it.rating ?: 0.0 }.thenBy { it.waitMinutes }).take(8)
     }
-    val needle = q.trim().lowercase()
+    // มือถือค้นหาที่หน้าค้นหา คำที่พิมพ์ค้างบนจอกว้างไม่กรองรายการ
+    val screen = LocalScreen.current
+    val needle = if (screen.wide) q.trim().lowercase() else ""
     val shown = remember(shops, method, openOnly, favOnly, if (favOnly) favIds else null, cuisine, needle, sortBy, location) {
         val far = HashMap<String, Double>()
         shops.orEmpty().filter { s ->
@@ -258,12 +256,108 @@ fun HomeScreen() {
         openCount > 0 -> "วันนี้กินอะไรดี? เปิดอยู่ $openCount ร้าน"
         else -> "ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้"
     }
-    // จอกว้าง: ค้นหากับตัวกรองแถวเดียว แบนเนอร์คู่กับจับฉลาก ร้านหลายคอลัมน์
-    val screen = LocalScreen.current
-    val columns = rememberColumns(width = minOf(screen.pane, HOME_MAX))
-    val oneRow = screen.wide && screen.pane >= 640.dp
-
     val placeText = placeName ?: if (location != null) "ตำแหน่งปัจจุบัน" else "ร้านหลัง มจพ."
+
+    val listHead: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(cuisine ?: "ร้านทั้งหมด", style = KType.title3, color = c.ink, modifier = Modifier.weight(1f))
+                if (location == null) TextButton(onClick = { askLocation() }) {
+                    Icon(Icons.Outlined.LocationSearching, null, tint = c.brand, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("แสดงระยะทาง", style = KType.subheadline.medium(), color = c.brand)
+                }
+            }
+            if (locError != null) {
+                Text(locError!!, style = KType.footnote, color = c.muted)
+                if (locDenied) SettingsLinkButton()
+            }
+            ErrorBanner(error)
+            if (shops == null && error == null) Loading()
+            else if (shown.isEmpty()) EmptyState(
+                if (favOnly && favIds.isEmpty()) "ยังไม่มีร้านโปรด" else "ยังไม่มีร้านที่ตรงกับที่ค้นหา",
+                if (favOnly && favIds.isEmpty()) "กดรูปหัวใจที่ร้านเพื่อเก็บไว้" else null,
+                Icons.Outlined.Storefront,
+            )
+        }
+    }
+    val shopCard: @Composable (ShopSummary, Boolean, Modifier) -> Unit = { s, ad, m ->
+        ShopCard(
+            s, distance = loc.distanceText(s.lat, s.lng), fav = s.id in favIds, modifier = m, ad = ad,
+            onFav = {
+                if (me?.user != null) {
+                    if (!ad) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    AppState.favorites.toggle(s.id)
+                } else nav.navigate(Routes.LOGIN)
+            },
+        ) {
+            if (ad) Ads.tapAdCard(s.id)
+            nav.navigate(Routes.shop(s.id))
+        }
+    }
+    fun pickCuisine(name: String) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        cuisine = if (cuisine == name) null else name
+    }
+
+    // จอกว้าง (แบบ C2-HomeB): ร้านทางซ้าย ออเดอร์ที่กำลังทำ จับฉลาก และสั่งอีกครั้งทางขวา
+    if (screen.wide) {
+        val uid = me?.user?.id
+        val columns = minOf(3, rememberColumns(min = 340.dp, side = 0.dp, width = if (screen.roomy) screen.pane - 306.dp - GAP else screen.pane))
+        Row(Modifier.fillMaxSize().padding(horizontal = EDGE), horizontalArrangement = Arrangement.spacedBy(GAP)) {
+            PullToRefreshBox(refreshing, { scope.launch { refreshing = true; load(); refreshing = false } }, Modifier.weight(1f).fillMaxHeight()) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (isDemo) item(key = "demo") { NoteBox("คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง", Tone.Warn) }
+                    item(key = "head") {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            T(greeting, b(if (screen.window < 900.dp) 19 else 22, W7), modifier = Modifier.weight(1f), lines = 1)
+                            methods.forEach { m -> Chip(m.second, method == m.first) { method = m.first } }
+                            FilterMenu(
+                                openOnly, { openOnly = it }, sortBy,
+                                { sortBy = it; if (it == "near" && location == null) askLocation() },
+                                favOnly,
+                                { if (me?.user != null) favOnly = it else nav.navigate(Routes.LOGIN) },
+                                round = true,
+                            )
+                        }
+                    }
+                    if (needle.isNotEmpty()) {
+                        if (hits.isNotEmpty()) item(key = "hits") { MenuResults(q, hits) }
+                    } else {
+                        if (!screen.roomy) item(key = "live") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (uid != null) LiveOrderBar(uid, Modifier.weight(1f))
+                                SpinEntry(Modifier.weight(1f)) { nav.navigate(Routes.SPIN) }
+                            }
+                        }
+                        item(key = "banners") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                Column(Modifier.width(if (screen.window < 800.dp) 432.dp else 468.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(Modifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("หมวดหมู่", style = KType.title3, color = c.ink, modifier = Modifier.weight(1f))
+                                        if (cuisine != null) Text("ดูทั้งหมด", style = KType.subheadline.medium(), color = c.brand, modifier = Modifier.clip(CircleShape).clickable { cuisine = null }.padding(horizontal = 10.dp, vertical = 4.dp))
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        cuisines.forEach { (name, icon) -> CuisineButton(name, icon, cuisine == name) { pickCuisine(name) } }
+                                    }
+                                }
+                                Box(Modifier.weight(1f)) { PromoCarousel(openBanners, 138.dp, 0.dp) }
+                            }
+                        }
+                        if (!screen.roomy && uid != null) item(key = "again-$uid") { OrderAgainRow(uid) }
+                    }
+                    item(key = "list-head") { listHead() }
+                    grid(adShops.map { true to it } + shown.map { false to it }, columns, { (ad, s) -> if (ad) "ad-" + s.id else s.id }, "shop") { (ad, s) -> shopCard(s, ad, Modifier) }
+                }
+            }
+            if (screen.roomy) Column(Modifier.width(306.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (uid != null) LiveOrderBar(uid, Modifier.fillMaxWidth())
+                SpinEntry(Modifier) { nav.navigate(Routes.SPIN) }
+                if (uid != null) OrderAgainRow(uid, column = true)
+            }
+        }
+        return
+    }
 
     // แผงกรองใต้ชิปวิธีรับ (มือถือ)
     var filtering by rememberSaveable { mutableStateOf(false) }
@@ -271,37 +365,10 @@ fun HomeScreen() {
     fun sort(k: String) { sortBy = k; if (k == "near" && location == null) askLocation() }
     fun favs(on: Boolean) { if (me?.user != null) favOnly = on else nav.navigate(Routes.LOGIN) }
 
-    fun LazyListScope.cuisineRow() {
-        item(key = "cuisines") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SectionTitle("หมวดหมู่", if (cuisine == null) null else "ดูทั้งหมด") { cuisine = null }
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    items(cuisines) { (name, icon) ->
-                        val on = cuisine == name
-                        Column(
-                            Modifier.width(72.dp).clip(RoundedCornerShape(12.dp)).clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                cuisine = if (on) null else name
-                            },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Box(
-                                Modifier.padding(top = 2.dp).size(62.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(if (on) c.ink else c.surface),
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(icon, null, tint = if (on) c.onInk else c.ink) }
-                            Text(name, style = if (on) KType.caption.semibold() else KType.caption, color = c.ink, maxLines = 1)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    val page: @Composable BoxScope.() -> Unit = {
+    PintoPull({ load() }, Modifier.fillMaxSize().background(c.bgSoft)) {
         LazyColumn(
-            Modifier.align(Alignment.TopCenter).widthIn(max = if (screen.wide) HOME_MAX else Dp.Unspecified).fillMaxSize().statusBarsPadding(),
-            contentPadding = PaddingValues(top = 8.dp, bottom = if (screen.wide) 32.dp else 90.dp),
+            Modifier.fillMaxSize().statusBarsPadding(),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 90.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             item(key = "head") {
@@ -312,7 +379,7 @@ fun HomeScreen() {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Icon(if (location == null) Icons.Outlined.LocationSearching else Icons.Filled.MyLocation, null, tint = c.brand, modifier = Modifier.size(18.dp))
                                 Text(placeText, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                if (!screen.wide) Icon(Icons.Filled.KeyboardArrowDown, null, tint = c.ink, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Filled.KeyboardArrowDown, null, tint = c.ink, modifier = Modifier.size(18.dp))
                             }
                         }
                         Spacer(Modifier.width(8.dp))
@@ -332,24 +399,12 @@ fun HomeScreen() {
                         }
                     }
                     Text(greeting, style = KType.title2, color = c.ink)
-                    if (!screen.wide) PhoneSearchRow(filtering, openOnly || favOnly || sortBy != "auto", { nav.navigate(Routes.SEARCH) }) { filtering = !filtering }
-                    else Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SearchField(q, { q = it }, Modifier.weight(1f))
-                        FilterMenu(
-                            openOnly, { openOnly = it }, sortBy,
-                            { sort(it) },
-                            favOnly,
-                            { favs(it) },
-                        )
-                        if (oneRow) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            methods.forEach { m -> Chip(m.second, method == m.first) { method = m.first } }
-                        }
-                    }
-                    if (!oneRow) Column {
+                    PhoneSearchRow(filtering, openOnly || favOnly || sortBy != "auto", { nav.navigate(Routes.SEARCH) }) { filtering = !filtering }
+                    Column {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(methods) { m -> Chip(m.second, method == m.first) { method = m.first } }
                         }
-                        if (!screen.wide) AnimatedVisibility(filtering, enter = expandVertically(slide()) + fadeIn(tween(200)), exit = shrinkVertically(slide()) + fadeOut(tween(150))) {
+                        AnimatedVisibility(filtering, enter = expandVertically(slide()) + fadeIn(tween(200)), exit = shrinkVertically(slide()) + fadeOut(tween(150))) {
                             Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 14.dp), Arrangement.spacedBy(8.dp)) {
                                 Chip("เปิดอยู่ตอนนี้", openOnly) { openOnly = !openOnly }
                                 Chip("รอน้อยสุด", sortBy == "wait") { sort(if (sortBy == "wait") "auto" else "wait") }
@@ -361,80 +416,31 @@ fun HomeScreen() {
                 }
             }
             if (isDemo) item(key = "demo") { NoteBox("คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง", Tone.Warn, Modifier.padding(horizontal = 16.dp)) }
-            if (needle.isNotEmpty()) {
-                if (hits.isNotEmpty()) item(key = "hits") { MenuResults(q, hits) }
-            } else {
-                // มือถือ: หมวดหมู่มาก่อนแบนเนอร์
-                if (!screen.wide) cuisineRow()
-                item(key = "banners") {
-                    if (screen.wide) Row(verticalAlignment = Alignment.Top) {
-                        Box(Modifier.weight(1f)) { PromoCarousel(openBanners, 220.dp) }
-                        SpinTall(Modifier.padding(end = 16.dp).width(if (screen.pane < 900.dp) 220.dp else 300.dp).height(220.dp)) { nav.navigate(Routes.SPIN) }
-                    } else PromoCarousel(openBanners)
-                }
-                me?.user?.let { u -> item(key = "again-" + u.id) { OrderAgainRow(u.id) } }
-                if (screen.wide) cuisineRow()
-                if (!screen.wide) item(key = "spin") { SpinEntry(Modifier.padding(horizontal = 16.dp)) { toTab(1) } }
-                if (cuisine == null && popular.isNotEmpty()) item(key = "popular") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SectionTitle("ยอดนิยมใกล้คุณ")
-                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            items(popular, key = { it.id }) { s -> PopularCard(s) { nav.navigate(Routes.shop(s.id)) } }
-                        }
+            // หมวดหมู่มาก่อนแบนเนอร์ · ค้นหาอยู่ที่หน้าค้นหา
+            item(key = "cuisines") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SectionTitle("หมวดหมู่", if (cuisine == null) null else "ดูทั้งหมด") { cuisine = null }
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        items(cuisines) { (name, icon) -> CuisineButton(name, icon, cuisine == name) { pickCuisine(name) } }
                     }
                 }
             }
-            item(key = "list-head") {
-                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(cuisine ?: "ร้านทั้งหมด", style = KType.title3, color = c.ink, modifier = Modifier.weight(1f))
-                        if (location == null) TextButton(onClick = { askLocation() }) {
-                            Icon(Icons.Outlined.LocationSearching, null, tint = c.brand, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("แสดงระยะทาง", style = KType.subheadline.medium(), color = c.brand)
-                        }
+            item(key = "banners") { PromoCarousel(openBanners) }
+            me?.user?.let { u -> item(key = "again-" + u.id) { OrderAgainRow(u.id) } }
+            item(key = "spin") { SpinEntry(Modifier.padding(horizontal = 16.dp)) { toTab(1) } }
+            if (cuisine == null && popular.isNotEmpty()) item(key = "popular") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SectionTitle("ยอดนิยมใกล้คุณ")
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(popular, key = { it.id }) { s -> PopularCard(s) { nav.navigate(Routes.shop(s.id)) } }
                     }
-                    if (locError != null) {
-                        Text(locError!!, style = KType.footnote, color = c.muted)
-                        if (locDenied) SettingsLinkButton()
-                    }
-                    ErrorBanner(error)
-                    if (shops == null && error == null) Loading()
-                    else if (shown.isEmpty()) EmptyState(
-                        if (favOnly && favIds.isEmpty()) "ยังไม่มีร้านโปรด" else "ยังไม่มีร้านที่ตรงกับที่ค้นหา",
-                        if (favOnly && favIds.isEmpty()) "กดรูปหัวใจที่ร้านเพื่อเก็บไว้" else null,
-                        Icons.Outlined.Storefront,
-                    )
                 }
             }
+            item(key = "list-head") { Box(Modifier.padding(horizontal = 16.dp)) { listHead() } }
             // โฆษณาขึ้นก่อน แล้วต่อด้วยร้านตามลำดับ (ร้านเดียวกันอยู่ได้ทั้งสองที่)
-            grid(adShops.map { true to it } + shown.map { false to it }, columns, { (ad, s) -> if (ad) "ad-" + s.id else s.id }, "shop", side = 16.dp) { (ad, s) ->
-                ShopCard(
-                    s,
-                    distance = loc.distanceText(s.lat, s.lng),
-                    fav = s.id in favIds,
-                    modifier = Modifier.padding(horizontal = if (columns > 1) 0.dp else 16.dp),
-                    ad = ad,
-                    onFav = {
-                        if (me?.user != null) {
-                            if (!ad) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            AppState.favorites.toggle(s.id)
-                        } else nav.navigate(Routes.LOGIN)
-                    },
-                ) {
-                    if (ad) Ads.tapAdCard(s.id)
-                    nav.navigate(Routes.shop(s.id))
-                }
-            }
+            items(adShops, key = { "ad-" + it.id }, contentType = { "shop" }) { s -> shopCard(s, true, Modifier.padding(horizontal = 16.dp)) }
+            items(shown, key = { it.id }, contentType = { "shop" }) { s -> shopCard(s, false, Modifier.padding(horizontal = 16.dp)) }
         }
-    }
-    if (screen.wide) PullToRefreshBox(
-        isRefreshing = refreshing,
-        onRefresh = { scope.launch { refreshing = true; load(); refreshing = false } },
-        modifier = Modifier.fillMaxSize().background(c.bgSoft),
-        content = page,
-    ) else PintoPull({ load() }, Modifier.fillMaxSize().background(c.bgSoft)) {
-        page()
         OrderStatusBar()
     }
 }
@@ -459,28 +465,18 @@ private fun PhoneSearchRow(open: Boolean, dot: Boolean, onSearch: () -> Unit, on
 }
 
 @Composable
-private fun SearchField(q: String, onChange: (String) -> Unit, modifier: Modifier) {
+private fun CuisineButton(name: String, icon: ImageVector, on: Boolean, onClick: () -> Unit) {
     val c = K.colors
-    val focus = LocalFocusManager.current
-    Row(
-        modifier.height(50.dp).clip(RoundedCornerShape(16.dp)).background(c.surface).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(
+        Modifier.width(72.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Icons.Outlined.Search, null, tint = c.muted)
-        Box(Modifier.weight(1f)) {
-            if (q.isEmpty()) Text("ค้นหาร้านหรือเมนู", style = KType.body, color = c.muted)
-            BasicTextField(
-                q, onChange,
-                singleLine = true,
-                textStyle = KType.body.copy(color = c.ink),
-                cursorBrush = SolidColor(c.brand),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        if (q.isNotEmpty()) Icon(Icons.Filled.Cancel, "ล้างคำค้นหา", tint = c.muted, modifier = Modifier.size(20.dp).clickable { onChange("") })
+        Box(
+            Modifier.padding(top = 2.dp).size(62.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(if (on) c.ink else c.surface),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = if (on) c.onInk else c.ink) }
+        Text(name, style = if (on) KType.caption.semibold() else KType.caption, color = c.ink, maxLines = 1)
     }
 }
 
@@ -489,13 +485,13 @@ private fun SearchField(q: String, onChange: (String) -> Unit, modifier: Modifie
 private fun FilterMenu(
     openOnly: Boolean, setOpenOnly: (Boolean) -> Unit,
     sortBy: String, setSort: (String) -> Unit,
-    favOnly: Boolean, setFavOnly: (Boolean) -> Unit,
+    favOnly: Boolean, setFavOnly: (Boolean) -> Unit, round: Boolean = false,
 ) {
     val c = K.colors
     var open by remember { mutableStateOf(false) }
     Box {
         Box(
-            Modifier.size(50.dp).clip(RoundedCornerShape(16.dp)).background(c.surface).clickable { open = true },
+            Modifier.size(if (round) 44.dp else 50.dp).clip(RoundedCornerShape(if (round) 22.dp else 16.dp)).background(c.surface).clickable { open = true },
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Outlined.Tune, "ตัวกรองและการเรียง", tint = c.ink)
@@ -645,30 +641,15 @@ private fun SpinEntry(modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
-/** ทางเข้าสุ่มกินบนจอกว้าง: การ์ดสูงเท่าแบนเนอร์ */
-@Composable
-private fun SpinTall(modifier: Modifier, onClick: () -> Unit) {
-    val c = K.colors
-    Column(
-        modifier.shadow(6.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black.copy(alpha = 0.05f), spotColor = Color.Black.copy(alpha = 0.06f))
-            .clip(RoundedCornerShape(22.dp)).background(c.surface).clickable(onClick = onClick).padding(14.dp),
-        Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
-    ) {
-        Pinto(80.dp)
-        Text("คิดไม่ออก? เขย่าปิ่นโตเลย", style = KType.headline, color = c.ink, textAlign = TextAlign.Center)
-        Text("ได้ร้านเดียวไปเลย", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center)
-    }
-}
-
 /** แบนเนอร์ใหญ่ด้านบน: โฆษณาร้าน (เลื่อนเองทุก 6 วินาที) · ไม่มีโฆษณา = การ์ดแนะนำของแอป */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PromoCarousel(banners: List<Banner>, height: Dp = 170.dp) {
+private fun PromoCarousel(banners: List<Banner>, height: Dp = 170.dp, side: Dp = 16.dp) {
     val c = K.colors
     val nav = LocalNav.current
     if (banners.isEmpty()) {
         Row(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().heightIn(min = height)
+            Modifier.padding(horizontal = side).fillMaxWidth().heightIn(min = height)
                 .shadow(6.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black.copy(alpha = 0.05f), spotColor = Color.Black.copy(alpha = 0.06f))
                 .clip(RoundedCornerShape(22.dp)).background(c.surface).clickable { nav.navigate(Routes.SPIN) }.padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -701,7 +682,7 @@ private fun PromoCarousel(banners: List<Banner>, height: Dp = 170.dp) {
         }
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HorizontalPager(pager, contentPadding = PaddingValues(horizontal = 16.dp), pageSpacing = 10.dp, modifier = Modifier.height(height)) { i ->
+        HorizontalPager(pager, contentPadding = PaddingValues(horizontal = side), pageSpacing = 10.dp, modifier = Modifier.height(height)) { i ->
             val b = banners[i]
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).clickable { Ads.tapBanner(b.id); nav.navigate(Routes.shop(b.shopId)) }) {
                 RemoteImage(b.imageUrl, Modifier.fillMaxSize(), full = true)
