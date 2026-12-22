@@ -85,7 +85,6 @@ export const CUISINE_ICONS: Record<string, string> = {
 
 export default function HomePage() {
   const { me } = useSession();
-  const wide = useWide();
   const [welcome, setWelcome] = useState(() => !welcomeSeen());
   // บัญชีทดลอง: เห็นร้านทดลองด้วย (ร้านจริงสั่งไม่ได้)
   const demo = !!me?.user?.is_demo;
