@@ -296,7 +296,7 @@ fun HomeScreen() {
     val screen = LocalScreen.current
     if (screen.wide) {
         val uid = me?.user?.id
-        val columns = minOf(3, rememberColumns(min = 300.dp, side = 0.dp, width = if (screen.roomy) screen.pane - 306.dp - GAP else screen.pane))
+        val columns = minOf(3, rememberColumns(min = 340.dp, side = 0.dp, width = if (screen.roomy) screen.pane - 306.dp - GAP else screen.pane))
         Row(Modifier.fillMaxSize().padding(horizontal = EDGE), horizontalArrangement = Arrangement.spacedBy(GAP)) {
             PullToRefreshBox(refreshing, { scope.launch { refreshing = true; load(); refreshing = false } }, Modifier.weight(1f).fillMaxHeight()) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
