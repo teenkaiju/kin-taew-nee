@@ -179,10 +179,9 @@ struct WideOrders: View {
                     if items.isEmpty {
                         Text(empty).font(.b(15)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.horizontal, 12).padding(.top, 40).frame(maxWidth: .infinity)
                     }
-                    CardColumns(spacing: 8, columns: columns) {
+                    CardColumns(columns: columns, spacing: 8) {
                         ForEach(items) { i in
                             card(i)
-                                .columnItem()
                                 .onGeometryChange(for: Bool.self) { g in
                                     guard let seen = g.bounds(of: .scrollView(axis: .vertical)) else { return false }
                                     return seen.maxY < 48
@@ -190,6 +189,7 @@ struct WideOrders: View {
                                     if off { below.insert(i.id) } else { below.remove(i.id) }
                                 }
                                 .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 0.96).combined(with: .opacity)))
+                                .columnItem()
                         }
                     }
                     .padding(.bottom, 12)
