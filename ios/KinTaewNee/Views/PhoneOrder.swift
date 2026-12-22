@@ -208,7 +208,7 @@ extension OrderView {
             }
             if let note = o.deliveryNote, !note.isEmpty { small("ที่ส่ง \(note)") }
             if let t = o.tableLabel { small("โต๊ะ \(t)") }
-            small("สั่งเมื่อ \(timeText(o.createdAt)) น.")
+            small(Calendar.current.isDateInToday(Date(timeIntervalSince1970: TimeInterval(o.createdAt))) ? "สั่งเมื่อ \(timeText(o.createdAt)) น." : "สั่ง \(dayText(o.createdAt)) \(timeText(o.createdAt)) น.")
         }
         .padding(16)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -336,8 +336,9 @@ struct PhonePay: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Footer {
                 ErrorBanner(message: error)
+                let (words, phase) = (step, press.phase)
                 PhotosPicker(selection: $pick, matching: .images) {
-                    PressLabel(title: "แนบสลิป", busyText: step, phase: press.phase, icon: "paperclip")
+                    PressLabel(title: "แนบสลิป", busyText: words, phase: phase, icon: "paperclip")
                 }
                 .buttonStyle(PillButton())
                 .allowsHitTesting(!press.busy)
