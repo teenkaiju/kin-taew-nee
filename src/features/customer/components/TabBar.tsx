@@ -1,6 +1,8 @@
+import { useEffect } from "react";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { t } from "@/lib/i18n.ts";
+import { SlideMark } from "@/lib/transitions.tsx";
 import { useChatUnread } from "./ChatNotifier.tsx";
 
 const ICONS = {
@@ -12,11 +14,19 @@ const ICONS = {
   account: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 4-6 8-6s8 2 8 6",
 };
 export type CustomerTab = keyof typeof ICONS;
+const ORDER = Object.keys(ICONS);
+/** แท็บก่อนหน้า: แถบล่างถูกวาดใหม่ทุกหน้า จึงจำไว้ให้ตัวเลือกเลื่อนมาจากแท็บเดิม */
+let previous: CustomerTab | null = null;
+const iconOf = (bar: HTMLElement, key: CustomerTab | null | undefined) =>
+  (key ? bar.querySelectorAll<HTMLElement>(".tab-ic")[ORDER.indexOf(key)] : null) ?? null;
 
 /** แท็บล่างของแอปลูกค้า 5 แท็บ เหมือนแอป iOS (หน้าแรก/จับฉลาก/ออเดอร์/แชท/บัญชี) · active ว่าง = ไม่ไฮไลต์แท็บไหน */
 export function TabBar({ active }: { active?: CustomerTab }) {
   const { me } = useSession();
   const chatUnread = useChatUnread();
+  useEffect(() => {
+    previous = active ?? null;
+  }, [active]);
   const login = (to: string) => (me?.user ? to : `/login?next=${encodeURIComponent(to)}`);
   const tab = (key: CustomerTab, href: string, label: string, badge = 0) => (
     <Link href={href} className={active === key ? "active" : ""} aria-current={active === key ? "page" : undefined}>
@@ -45,7 +55,8 @@ export function TabBar({ active }: { active?: CustomerTab }) {
     </Link>
   );
   return (
-    <nav className="tabbar cust-tabbar" aria-label={t("เมนูหลัก")}>
+    <nav className="tabbar cust-tabbar slide" aria-label={t("เมนูหลัก")}>
+      <SlideMark on={active} pick={(bar) => iconOf(bar, active)} from={(bar) => iconOf(bar, previous)} />
       {tab("home", "/", t("หน้าแรก"))}
       {tab("spin", "/spin", t("จับฉลาก"))}
       {tab("orders", login("/orders"), t("ออเดอร์"))}

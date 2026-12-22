@@ -1,0 +1,326 @@
+/* ---------- ท่าของส่วนประกอบเล็ก ๆ (ใช้กับ src/lib/transitions.tsx) ----------
+   ดัดแปลงจาก transitions.dev (Copyright 2026 Jakub Antalik · ใช้ในผลิตภัณฑ์ได้ ห้ามนำไปแจกเป็นชุดท่าของตัวเอง)
+   จังหวะใช้ตัวแปร --ktn-* ชุดเดียวกับ motion.css · ทุกท่ามีแบบ "ลดการเคลื่อนไหว" ท้ายไฟล์ */
+
+/* แท็บ: ตัวเลือกเลื่อนไปหาปุ่มที่กด */
+.slide {
+  position: relative;
+}
+.slide-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  transition:
+    transform var(--ktn-enter) var(--ktn-out),
+    width var(--ktn-enter) var(--ktn-out);
+}
+.slide > button,
+.slide > a {
+  position: relative;
+  z-index: 1;
+  transition:
+    color var(--ktn-enter) var(--ktn-out),
+    transform var(--ktn-exit) var(--ktn-out);
+}
+:is(.ac3-seg, .acb-seg, .acd-seg).slide > button:is([aria-pressed="true"], [aria-selected="true"]) {
+  background: none;
+  box-shadow: none;
+}
+:is(.ac3-seg, .acb-seg, .acd-seg) > .slide-mark {
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+.seg-tabs.slide > button.on {
+  background: none;
+  border-color: transparent;
+}
+.seg-tabs > .slide-mark {
+  border-radius: 999px;
+  background: var(--ink);
+}
+.underline-tabs.slide > button.on {
+  border-bottom-color: transparent;
+}
+.underline-tabs > .slide-mark {
+  box-sizing: border-box;
+  border-bottom: 2px solid var(--brand);
+}
+.cust-tabbar > .slide-mark {
+  border-radius: 15px;
+  background: #f0f0f0;
+}
+.cust .cust-tabbar.slide a.active .tab-ic {
+  background: none;
+}
+
+/* ปุ่มสั่ง/จ่าย: ข้อความ → วงหมุน → เครื่องหมายถูก */
+.press {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+}
+.press > * {
+  grid-area: 1 / 1;
+}
+.press-label,
+.press-icon {
+  transition:
+    opacity 200ms ease-in-out,
+    transform 200ms ease-in-out,
+    filter 200ms ease-in-out;
+}
+.press-icon {
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.6);
+  filter: blur(2px);
+}
+.press:is([data-state="loading"], [data-state="done"]) .press-label {
+  opacity: 0;
+  transform: scale(0.6);
+  filter: blur(2px);
+}
+.press[data-state="loading"] .press-spin,
+.press[data-state="done"] .press-done {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+.press[data-state="loading"] .press-spin svg {
+  animation: ktn-spin 700ms linear infinite;
+}
+.btn:has(.press:not([data-state="idle"])) {
+  opacity: 1;
+  cursor: progress;
+}
+.order-page .bottom-bar .btn.primary:has(.press:not([data-state="idle"])) {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+
+/* ราคา: ตัวเลขที่เปลี่ยนจางสลับ ขึ้น = เลื่อนขึ้น ลง = เลื่อนลง */
+.soft-price {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.soft-slot {
+  position: relative;
+  display: inline-block;
+}
+.soft-old {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  animation: soft-out 450ms var(--ktn-out) both;
+}
+.soft-new {
+  display: inline-block;
+  animation: soft-in 450ms var(--ktn-out) backwards;
+}
+@keyframes soft-in {
+  from {
+    transform: translateY(calc(0.14em * var(--soft-dir, 1)));
+    opacity: 0;
+    filter: blur(0.042em);
+  }
+}
+@keyframes soft-out {
+  to {
+    transform: translateY(calc(-0.14em * var(--soft-dir, 1)));
+    opacity: 0;
+    filter: blur(0.042em);
+  }
+}
+
+/* แถวที่ลบ: จาง 150 แล้วค่อยพับ 200 */
+.fold-row {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.fold-clip {
+  min-width: 0;
+  min-height: 0;
+}
+.fold-row[data-state="closed"] {
+  grid-template-rows: 0fr;
+  pointer-events: none;
+  transition: grid-template-rows 200ms var(--ktn-out) var(--ktn-exit);
+}
+.fold-row[data-state="closed"] > .fold-clip {
+  overflow: hidden;
+}
+.fold-row[data-state="closed"] .fold-inner {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity var(--ktn-exit) ease-out,
+    transform var(--ktn-exit) ease-out;
+}
+.fold-row:not(:last-child) .list-row {
+  border-bottom: 1px solid var(--line-soft);
+}
+.fold-list > .fold-row:not(:last-of-type) .fold-inner {
+  padding-bottom: 12px;
+}
+
+/* สวิตช์: ปุ่มเลื่อนเลยปลายนิดหนึ่งแล้วเข้าที่ สีพื้นเปลี่ยนตาม */
+.switch .thumb,
+.acd-switch::after {
+  transition: transform 350ms var(--ktn-pop);
+}
+.switch .track,
+.acd-switch {
+  transition: background-color 200ms ease-out;
+}
+
+/* หน้าแรก: แถวกรองกับแผงกรองเป็นกล่องเดียว (พับแล้วไม่เหลือช่องว่าง) */
+.home-filters {
+  margin: 0 -16px;
+}
+.home-filters .chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 0 16px;
+  scrollbar-width: none;
+}
+.home-filters .chips::-webkit-scrollbar {
+  display: none;
+}
+.home-filters .fold .chips {
+  padding-top: 12px;
+}
+
+/* แผงตัวกรอง: กางและพับ (เวลาเท่ากันทั้งสองทาง) */
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--ktn-enter) var(--ktn-out),
+    visibility 0s linear var(--ktn-enter);
+}
+.fold[data-open="true"] {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition: grid-template-rows var(--ktn-enter) var(--ktn-out);
+}
+.fold-panel {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity var(--ktn-enter) var(--ktn-out);
+}
+.fold[data-open="true"] > .fold-panel {
+  opacity: 1;
+}
+
+/* สลับไอคอนในที่เดิม (คัดลอก → เครื่องหมายถูก) */
+.swap-icon {
+  display: inline-grid;
+  flex: none;
+}
+.swap-icon > span {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.25);
+  filter: blur(2px);
+  transition:
+    opacity 250ms ease-in-out,
+    transform 250ms ease-in-out,
+    filter 250ms ease-in-out;
+}
+.swap-icon[data-state="a"] > [data-icon="a"],
+.swap-icon[data-state="b"] > [data-icon="b"] {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+
+/* หัวใจ: เติมสี แล้วยุบเด้งตอนกดเก็บ */
+.heart path {
+  fill: transparent;
+  transition: fill 150ms ease-out;
+}
+.on > .heart path {
+  fill: currentColor;
+}
+.heart-pop {
+  animation: heart-pop 350ms var(--ktn-pop);
+}
+@keyframes heart-pop {
+  30% {
+    transform: scale(0.8);
+  }
+}
+
+/* ดาวรีวิว: เติมทีละดวงจากคะแนนเดิมขึ้นไป · ลดคะแนน = ดับพร้อมกันทันที */
+.star-pick button.on {
+  transition: color 80ms ease-out calc(var(--n, 0) * 60ms);
+}
+.star-pick button.pop > span {
+  animation: star-pop 350ms var(--ktn-pop) calc(var(--n, 0) * 60ms);
+}
+.star-pick button > span {
+  display: inline-block;
+}
+@keyframes star-pop {
+  40% {
+    transform: scale(1.25);
+  }
+}
+
+/* รูปค่อย ๆ ชัดขึ้นตอนโหลดเสร็จ (เฉพาะครั้งแรก) */
+.photo:not(.in) {
+  opacity: 0;
+}
+.photo.in {
+  animation: photo-in 300ms ease-out;
+}
+@keyframes photo-in {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slide-mark,
+  .slide > button,
+  .slide > a,
+  .fold,
+  .fold[data-open="true"],
+  .fold-panel,
+  .fold-row[data-state="closed"],
+  .fold-row[data-state="closed"] .fold-inner,
+  .star-pick button.on,
+  .switch .thumb,
+  .acd-switch::after {
+    transition: none;
+  }
+  .press-label,
+  .press-icon,
+  .swap-icon > span {
+    transform: none !important;
+    filter: none !important;
+  }
+  .soft-old {
+    display: none;
+  }
+  .soft-new,
+  .heart-pop,
+  .star-pick button.pop > span {
+    animation: none;
+  }
+  .photo.in {
+    animation: an-fade 150ms linear;
+  }
+}

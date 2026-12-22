@@ -651,6 +651,13 @@ table.tbl {
   pointer-events: none;
   filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.25));
 }
+.map-marker {
+  line-height: 0;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.25));
+}
+.map-box .maplibregl-cooperative-gesture-screen {
+  font-size: 15px;
+}
 .map-fallback {
   position: absolute;
   inset: 0;

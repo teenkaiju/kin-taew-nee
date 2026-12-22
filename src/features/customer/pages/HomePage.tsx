@@ -19,6 +19,7 @@ import { OrderAgain } from "@/features/customer/components/OrderAgain.tsx";
 import { BellIcon, EmptyState, SkeletonList, replay, stagger, usePrevious } from "@/lib/motion.tsx";
 import WelcomePage, { welcomeSeen } from "./WelcomePage.tsx";
 import { thumbUrl } from "@/lib/thumb.ts";
+import { Fold, Photo } from "@/lib/transitions.tsx";
 import { markFromAd } from "@/lib/ad-source.ts";
 import { canServe, noteFirstSeen, orderBanners, viewsToCount, VIEW_GAP_S, type FirstSeenLog } from "@shared/banner-rotation.ts";
 
@@ -185,7 +186,7 @@ export default function HomePage() {
     <div key={ad ? `ad-${s.id}` : s.id} className={`shop-card-wrap${warm ? "" : " an-up"}`} style={warm ? undefined : stagger(i)}>
       <Link href={`/s/${s.id}`} className={`shop-card${s.is_open ? "" : " closed"}`} onClick={ad ? () => (trackAdClick(s.id), markFromAd(s.id)) : undefined}>
         <div className="thumb" aria-hidden="true">
-          {s.image_url ? <img src={thumbUrl(s.image_url)!} alt="" loading="lazy" decoding="async" /> : s.name.slice(0, 1)}
+          {s.image_url ? <Photo src={thumbUrl(s.image_url)!} /> : s.name.slice(0, 1)}
           {!s.is_open && (
             <span className="thumb-closed">
               {s.closure?.now ? t("หยุดถึง {0}", { 0: closureText({ from: s.closure.to, to: s.closure.to }, getLang() === "en" ? "en" : "th") }) : t("ปิดอยู่")}
@@ -249,7 +250,11 @@ export default function HomePage() {
               </span>
             </button>
             {me?.user && (
-              <Link href="/notifications" className="icon-circle" aria-label={me.unread ? t("การแจ้งเตือน ยังไม่อ่าน {0}", { 0: me.unread }) : t("การแจ้งเตือน")}>
+              <Link
+                href="/notifications"
+                className="icon-circle"
+                aria-label={me.unread ? t("การแจ้งเตือน ยังไม่อ่าน {0}", { 0: me.unread }) : t("การแจ้งเตือน")}
+              >
                 <span ref={bellRef} style={{ display: "inline-flex", transformOrigin: "50% 10%" }}>
                   <BellIcon />
                 </span>
@@ -272,7 +277,12 @@ export default function HomePage() {
                 <circle cx="11" cy="11" r="7" />
                 <path d="M20 20l-4-4" />
               </svg>
-              <input placeholder={t("ค้นหาร้านหรือเมนู เช่น ข้าวมันไก่")} aria-label={t("ค้นหาร้านหรือเมนู")} value={q} onChange={(e) => setQ(e.target.value)} />
+              <input
+                placeholder={t("ค้นหาร้านหรือเมนู เช่น ข้าวมันไก่")}
+                aria-label={t("ค้นหาร้านหรือเมนู")}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
             </label>
             <button
               type="button"
@@ -293,45 +303,47 @@ export default function HomePage() {
             {t("คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง")} <Link href="/account">{t("ออกจากโหมดทดลอง")}</Link>
           </div>
         )}
-        <div className="chips" role="group" aria-label={t("กรองวิธีรับอาหาร")}>
-          {FILTERS.map(([k, label]) => (
-            <button key={k} className={`chip${filter === k ? " on" : ""}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>
-              {t(label)}
-            </button>
-          ))}
-        </div>
-        {showFilters && (
-          <div className="chips an-up" role="group" aria-label={t("กรองและเรียงร้าน")}>
-            <button className={`chip${openOnly ? " on" : ""}`} aria-pressed={openOnly} onClick={() => setOpenOnly(!openOnly)}>
-              {t("เปิดอยู่ตอนนี้")}
-            </button>
-            <button
-              className={`chip${sortBy === "wait" ? " on" : ""}`}
-              aria-pressed={sortBy === "wait"}
-              onClick={() => setSortBy(sortBy === "wait" ? "auto" : "wait")}
-            >
-              {t("รอน้อยสุด")}
-            </button>
-            <button
-              className={`chip${sortBy === "near" ? " on" : ""}`}
-              aria-pressed={sortBy === "near"}
-              onClick={() => {
-                if (sortBy === "near") return setSortBy("auto");
-                setSortBy("near");
-                if (!loc) askLoc().catch((e) => setLocError(e.message));
-              }}
-            >
-              {t("ใกล้สุด")}
-            </button>
-            <button
-              className={`chip${favOnly ? " on" : ""}`}
-              aria-pressed={favOnly}
-              onClick={() => (me?.user ? setFavOnly(!favOnly) : navigate(`/login?next=${encodeURIComponent("/")}`))}
-            >
-              {t("ร้านโปรด")}
-            </button>
+        <div className="home-filters">
+          <div className="chips" role="group" aria-label={t("กรองวิธีรับอาหาร")}>
+            {FILTERS.map(([k, label]) => (
+              <button key={k} className={`chip${filter === k ? " on" : ""}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>
+                {t(label)}
+              </button>
+            ))}
           </div>
-        )}
+          <Fold open={showFilters}>
+            <div className="chips" role="group" aria-label={t("กรองและเรียงร้าน")}>
+              <button className={`chip${openOnly ? " on" : ""}`} aria-pressed={openOnly} onClick={() => setOpenOnly(!openOnly)}>
+                {t("เปิดอยู่ตอนนี้")}
+              </button>
+              <button
+                className={`chip${sortBy === "wait" ? " on" : ""}`}
+                aria-pressed={sortBy === "wait"}
+                onClick={() => setSortBy(sortBy === "wait" ? "auto" : "wait")}
+              >
+                {t("รอน้อยสุด")}
+              </button>
+              <button
+                className={`chip${sortBy === "near" ? " on" : ""}`}
+                aria-pressed={sortBy === "near"}
+                onClick={() => {
+                  if (sortBy === "near") return setSortBy("auto");
+                  setSortBy("near");
+                  if (!loc) askLoc().catch((e) => setLocError(e.message));
+                }}
+              >
+                {t("ใกล้สุด")}
+              </button>
+              <button
+                className={`chip${favOnly ? " on" : ""}`}
+                aria-pressed={favOnly}
+                onClick={() => (me?.user ? setFavOnly(!favOnly) : navigate(`/login?next=${encodeURIComponent("/")}`))}
+              >
+                {t("ร้านโปรด")}
+              </button>
+            </div>
+          </Fold>
+        </div>
         {locError && <span className="small muted">{locError}</span>}
         <h2 className="home-h">{t("หมวดหมู่")}</h2>
         <div className="cat-row cat-icons" role="group" aria-label={t("หมวดอาหาร")}>
@@ -356,7 +368,7 @@ export default function HomePage() {
               {popular.map((s) => (
                 <Link key={s.id} href={`/s/${s.id}`} className="popular-card">
                   <span className="popular-img" aria-hidden="true">
-                    {s.image_url ? <img src={thumbUrl(s.image_url)!} alt="" loading="lazy" decoding="async" /> : s.name.slice(0, 1)}
+                    {s.image_url ? <Photo src={thumbUrl(s.image_url)!} /> : s.name.slice(0, 1)}
                   </span>
                   <strong>{s.name}</strong>
                   <span className="small muted">

@@ -8,6 +8,7 @@ import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { MapPicker, MapView } from "@/components/MapPicker.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { toast } from "@/lib/motion.tsx";
+import { FoldRow, useRows } from "@/lib/transitions.tsx";
 import { t } from "@/lib/i18n.ts";
 
 const PATH = "/account/addresses";
@@ -101,9 +102,9 @@ export default function AccountAddressesPage() {
     if (signedIn) load();
   }, [signedIn, load]);
 
-  if (!me?.user) return <Loading />;
-
   const list = data?.addresses ?? [];
+  const rows = useRows(list, (a) => a.id);
+  if (!me?.user) return <Loading />;
   const full = !!data && list.length >= data.max;
 
   return (
@@ -115,34 +116,49 @@ export default function AccountAddressesPage() {
           !error && <Loading />
         ) : (
           <>
-            {list.length === 0 && (
+            {rows.length === 0 && (
               <div className="ac3-empty">
                 <strong>{t("ยังไม่มีที่อยู่ที่บันทึกไว้")}</strong>
                 <span className="ac3-sub">{t("บันทึกหอหรือที่เรียนไว้ ตอนสั่งให้ร้านส่งจะเลือกได้เลย ไม่ต้องปักหมุดใหม่")}</span>
               </div>
             )}
-            {list.map((a) => (
-              <section key={a.id} className="ac3-card" aria-label={a.label}>
-                {a.is_default && (
-                  <div className="ac3-addr-map">
-                    <MapView point={{ lat: a.lat, lng: a.lng }} height={110} label={t("แผนที่ตำแหน่ง {0}", { 0: a.label })} />
-                  </div>
-                )}
-                <div className="ac3-addr-row">
-                  {!a.is_default && <PinIcon />}
-                  <span className="ac3-addr-text">
-                    <span className="ac3-addr-title">
-                      <strong>{a.label}</strong>
-                      {a.is_default && <span className="ac3-pill">{t("ที่ส่งประจำ")}</span>}
-                    </span>
-                    {a.note ? <span className="ac3-sub">{t("ฝากถึงร้าน: {0}", { 0: a.note })}</span> : <span className="ac3-sub">{t("ไม่มีข้อความฝากถึงร้าน")}</span>}
-                  </span>
-                  <button type="button" className="ac3-icon-btn" aria-label={t("แก้ไข {0}", { 0: a.label })} onClick={() => setSheet({ kind: "edit", addr: a })}>
-                    <PencilIcon />
-                  </button>
-                </div>
-              </section>
-            ))}
+            {rows.length > 0 && (
+              <div className="fold-list">
+                {rows.map(({ item: a, key, leaving }) => (
+                  <FoldRow key={key} leaving={leaving}>
+                    <section className="ac3-card" aria-label={a.label}>
+                      {a.is_default && (
+                        <div className="ac3-addr-map">
+                          <MapView point={{ lat: a.lat, lng: a.lng }} height={110} label={t("แผนที่ตำแหน่ง {0}", { 0: a.label })} />
+                        </div>
+                      )}
+                      <div className="ac3-addr-row">
+                        {!a.is_default && <PinIcon />}
+                        <span className="ac3-addr-text">
+                          <span className="ac3-addr-title">
+                            <strong>{a.label}</strong>
+                            {a.is_default && <span className="ac3-pill">{t("ที่ส่งประจำ")}</span>}
+                          </span>
+                          {a.note ? (
+                            <span className="ac3-sub">{t("ฝากถึงร้าน: {0}", { 0: a.note })}</span>
+                          ) : (
+                            <span className="ac3-sub">{t("ไม่มีข้อความฝากถึงร้าน")}</span>
+                          )}
+                        </span>
+                        <button
+                          type="button"
+                          className="ac3-icon-btn"
+                          aria-label={t("แก้ไข {0}", { 0: a.label })}
+                          onClick={() => setSheet({ kind: "edit", addr: a })}
+                        >
+                          <PencilIcon />
+                        </button>
+                      </div>
+                    </section>
+                  </FoldRow>
+                ))}
+              </div>
+            )}
             <button
               type="button"
               className="ac3-wide-btn"

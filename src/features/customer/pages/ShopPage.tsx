@@ -23,6 +23,7 @@ import { PromoCards, cartLines, type Deal, type PublicPromo } from "@/features/c
 import { getTable, scanTable } from "@/lib/table.ts";
 import { tableFromSearch } from "@shared/table.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
+import { CopyIcon, Photo, SlideMark, SoftPrice, useCopied } from "@/lib/transitions.tsx";
 
 export type ClosureNotice = Closure & { now: boolean; reopen: string };
 
@@ -252,7 +253,9 @@ export default function ShopPage({ shopId }: { shopId: string }) {
                 {t("คิวตอนนี้ (หน้าร้าน + ออนไลน์)")}
               </span>
               <span className="n">{shop.queue_count ? t("{n} คิว", { n: shop.queue_count }) : t("ไม่มีคิว")}</span>
-              <span className="small muted">{t("ถ้าสั่งตอนนี้ รอประมาณ {n} นาที", { n: waitMinutes(shop.queue_count, shop.prep_minutes, shop.queue_minutes) })}</span>
+              <span className="small muted">
+                {t("ถ้าสั่งตอนนี้ รอประมาณ {n} นาที", { n: waitMinutes(shop.queue_count, shop.prep_minutes, shop.queue_minutes) })}
+              </span>
               {!!shop.busy?.extra_min && <span className="small muted">{t("ร้านยุ่งอยู่ เวลารอรวมเวลาที่ร้านบวกไว้แล้ว")}</span>}
             </div>
             {shop.pickup_slots && <span className="small price">{t("นัดเวลารับได้")}</span>}
@@ -260,7 +263,8 @@ export default function ShopPage({ shopId }: { shopId: string }) {
         )}
       </div>
       {categories.length > 0 && (
-        <div className="underline-tabs" role="tablist" aria-label={t("หมวดเมนู")}>
+        <div className="underline-tabs slide" role="tablist" aria-label={t("หมวดเมนู")}>
+          <SlideMark on={cat} />
           <button role="tab" aria-selected={cat === "all"} className={cat === "all" ? "on" : ""} onClick={() => setCat("all")}>
             {t("ทั้งหมด")}
           </button>
@@ -292,7 +296,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
             <div key={it.id} id={`item-${it.id}`} className="list-row">
               {it.image_url && (
                 <div className="item-img" style={{ opacity: it.available ? 1 : 0.5 }}>
-                  <img src={thumbUrl(it.image_url)!} alt="" loading="lazy" decoding="async" />
+                  <Photo src={thumbUrl(it.image_url)!} />
                 </div>
               )}
               <div className="stack spacer" style={{ gap: 2, minWidth: 0 }}>
@@ -381,7 +385,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
               </span>{" "}
               {t("รายการ")}
             </span>
-            <span>{baht(total)}</span>
+            <SoftPrice value={total} />
           </Link>
         </div>
       )}
@@ -394,7 +398,7 @@ function Cover({ shop }: { shop: { name: string; image_url: string | null } }) {
   const small = thumbUrl(shop.image_url);
   return (
     <div className="cover" style={small && small !== shop.image_url ? { backgroundImage: `url("${small}")` } : undefined}>
-      {shop.image_url ? <img src={shop.image_url} alt={t("รูปร้าน {0}", { 0: shop.name })} decoding="async" /> : shop.name.slice(0, 1)}
+      {shop.image_url ? <Photo src={shop.image_url} alt={t("รูปร้าน {0}", { 0: shop.name })} lazy={false} /> : shop.name.slice(0, 1)}
     </div>
   );
 }
@@ -490,7 +494,7 @@ function Reviews({ shopId, count }: { shopId: string; count: number }) {
 /** โค้ดส่วนลดที่ร้านแจก (ร้านเลือกให้แสดง) · กดคัดลอกแล้วไปใส่ตอนสั่ง */
 export function ShopCodes({ shopId }: { shopId: string }) {
   const [codes, setCodes] = useState<PublicCode[]>([]);
-  const [copied, setCopied] = useState<string | null>(null);
+  const { copied, mark } = useCopied();
   useEffect(() => {
     api<{ codes: PublicCode[] }>(`/shops/${shopId}/codes`)
       .then((r) => setCodes(r.codes))
@@ -501,7 +505,7 @@ export function ShopCodes({ shopId }: { shopId: string }) {
     try {
       await navigator.clipboard.writeText(code);
     } catch {}
-    setCopied(code);
+    mark(code);
   }
   return (
     <div className="stack" style={{ gap: 8 }} aria-label={t("โค้ดส่วนลดของร้าน")}>
@@ -519,8 +523,8 @@ export function ShopCodes({ shopId }: { shopId: string }) {
               {meta.length > 0 && <span className="small muted">{meta.join(" · ")}</span>}
             </span>
             <button className="btn" onClick={() => copy(c.code)} aria-live="polite" aria-label={t("คัดลอกโค้ด {0}", { 0: c.code })}>
-              <Icon name="copy" size={16} />
-              {copied === c.code ? t("คัดลอกแล้ว") : t("คัดลอก")}
+              <CopyIcon copied={copied(c.code)} />
+              {copied(c.code) ? t("คัดลอกแล้ว") : t("คัดลอก")}
             </button>
           </div>
         );

@@ -1,7 +1,9 @@
 /**
  * แผนที่ MapLibre + OpenStreetMap (ข้อมูลแผนที่จาก OpenFreeMap — ฟรี ไม่ต้องมี key)
  * - MapPicker: เลื่อนแผนที่ให้หมุดกลางจอตรงจุดที่ต้องการ (ปักจุดส่ง / ตำแหน่งร้าน)
- * - MapView: แสดงตำแหน่งร้าน (ปุ่มนำทางยังเปิด Google Maps ตามเดิม)
+ * - MapView: แสดงตำแหน่งร้าน/ที่อยู่ เลื่อนและซูมได้ หมุดติดอยู่กับจุดเดิม (ปุ่มนำทางยังเปิด Google Maps ตามเดิม)
+ * แผนที่ที่ไว้ดู (MapView, วงค่าส่ง) อยู่กลางหน้าที่เลื่อนได้ → นิ้วเดียวเลื่อนหน้า สองนิ้วเลื่อน/ซูมแผนที่ (มีปุ่ม + − ด้วย)
+ * แผนที่ปักหมุดใช้นิ้วเดียวเลื่อนได้เลย เพราะการเลื่อนคือการปักหมุด
  * โหลดไลบรารีแผนที่เมื่อต้องใช้เท่านั้น ไม่ทำให้หน้าแรกช้า
  */
 import { useEffect, useRef, useState } from "react";
@@ -28,8 +30,18 @@ function loadLib() {
   return libPromise;
 }
 
-function useMap(container: React.RefObject<HTMLDivElement | null>, center: LatLng, zoom: number, interactive: boolean) {
+/** หมุดที่ติดกับพิกัด (เลื่อน/ซูมแผนที่แล้วยังอยู่จุดเดิม) */
+function pinElement(color: string) {
+  const el = document.createElement("div");
+  el.className = "map-marker";
+  el.innerHTML = `<svg width="30" height="40" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 31s10-11.3 10-19A10 10 0 0 0 2 12c0 7.7 10 19 10 19z" fill="${color}" stroke="#fff" stroke-width="1.5"/><circle cx="12" cy="12" r="3.6" fill="#fff"/></svg>`;
+  return el;
+}
+
+/** pin = แผนที่ไว้ดู: หมุดติดพิกัด ปุ่มซูม และนิ้วเดียวเลื่อนหน้าได้ตามปกติ · ไม่ใส่ = แผนที่ปักหมุด */
+function useMap(container: React.RefObject<HTMLDivElement | null>, center: LatLng, zoom: number, pin?: string) {
   const [map, setMap] = useState<import("maplibre-gl").Map | null>(null);
+  const marker = useRef<import("maplibre-gl").Marker | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let m: import("maplibre-gl").Map | null = null;
@@ -42,9 +54,24 @@ function useMap(container: React.RefObject<HTMLDivElement | null>, center: LatLn
           style: STYLE_URL,
           center: [center.lng, center.lat],
           zoom,
-          interactive,
           attributionControl: { compact: true },
+          cooperativeGestures: Boolean(pin),
+          locale: {
+            "CooperativeGesturesHandler.MobileHelpText": t("ใช้ 2 นิ้วเลื่อนแผนที่"),
+            "CooperativeGesturesHandler.WindowsHelpText": t("กด Ctrl ค้างแล้วเลื่อนเพื่อซูมแผนที่"),
+            "CooperativeGesturesHandler.MacHelpText": t("กด ⌘ ค้างแล้วเลื่อนเพื่อซูมแผนที่"),
+            "NavigationControl.ZoomIn": t("ซูมเข้า"),
+            "NavigationControl.ZoomOut": t("ซูมออก"),
+          },
         });
+        if (pin) {
+          // ไว้ดูตำแหน่ง ไม่ต้องหมุน/เอียง (สองนิ้วเลื่อนแล้วแผนที่ไม่บิด)
+          m.dragRotate.disable();
+          m.touchZoomRotate.disableRotation();
+          m.touchPitch.disable();
+          m.addControl(new lib.NavigationControl({ showCompass: false }), "bottom-right");
+          marker.current = new lib.Marker({ element: pinElement(pin), anchor: "bottom" }).setLngLat([center.lng, center.lat]).addTo(m);
+        }
         m.on("error", () => {});
         setMap(m);
       })
@@ -55,12 +82,18 @@ function useMap(container: React.RefObject<HTMLDivElement | null>, center: LatLn
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // จุดเปลี่ยน (เช่น ร้านย้ายหมุด) → หมุดและแผนที่ตามไป
+  useEffect(() => {
+    if (!map || !marker.current) return;
+    marker.current.setLngLat([center.lng, center.lat]);
+    map.setCenter([center.lng, center.lat]);
+  }, [map, center.lat, center.lng]);
   return { map, failed };
 }
 
 export function MapPicker({ value, onChange, height = 260 }: { value: LatLng | null; onChange: (p: LatLng) => void; height?: number }) {
   const box = useRef<HTMLDivElement>(null);
-  const { map, failed } = useMap(box, value ?? KMUTNB, value ? 17 : 15, true);
+  const { map, failed } = useMap(box, value ?? KMUTNB, value ? 17 : 15);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -115,14 +148,16 @@ export function MapPicker({ value, onChange, height = 260 }: { value: LatLng | n
 
 export function MapView({ point, height = 160, label }: { point: LatLng; height?: number; label?: string }) {
   const box = useRef<HTMLDivElement>(null);
-  const { failed } = useMap(box, point, 16, false);
+  const { map, failed } = useMap(box, point, 16, "var(--brand)");
   return (
     <div className="map-box" style={{ height }}>
-      <div ref={box} className="map-canvas" aria-label={label ?? t("แผนที่ตำแหน่งร้าน")} role="img" />
-      <svg className="map-pin" width="30" height="40" viewBox="0 0 24 32" aria-hidden="true">
-        <path d="M12 31s10-11.3 10-19A10 10 0 0 0 2 12c0 7.7 10 19 10 19z" fill="var(--brand)" stroke="#fff" strokeWidth="1.5" />
-        <circle cx="12" cy="12" r="3.6" fill="#fff" />
-      </svg>
+      <div ref={box} className="map-canvas" aria-label={label ?? t("แผนที่ตำแหน่งร้าน")} role="group" />
+      {!map && (
+        <svg className="map-pin" width="30" height="40" viewBox="0 0 24 32" aria-hidden="true">
+          <path d="M12 31s10-11.3 10-19A10 10 0 0 0 2 12c0 7.7 10 19 10 19z" fill="var(--brand)" stroke="#fff" strokeWidth="1.5" />
+          <circle cx="12" cy="12" r="3.6" fill="#fff" />
+        </svg>
+      )}
       {failed && <div className="map-fallback small muted">{t("โหลดแผนที่ไม่ได้")}</div>}
     </div>
   );
@@ -159,7 +194,7 @@ export function DeliveryRadiusMap({
   height?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const { map, failed } = useMap(box, center, 14, true);
+  const { map, failed } = useMap(box, center, 14, "var(--ink)");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -205,11 +240,7 @@ export function DeliveryRadiusMap({
   return (
     <div className="stack" style={{ gap: 6 }}>
       <div className="map-box" style={{ height }}>
-        <div ref={box} className="map-canvas" role="img" aria-label={t("แผนที่พื้นที่ส่งรอบร้าน")} />
-        <svg className="map-pin" width="30" height="40" viewBox="0 0 24 32" aria-hidden="true">
-          <path d="M12 31s10-11.3 10-19A10 10 0 0 0 2 12c0 7.7 10 19 10 19z" fill="var(--ink)" stroke="#fff" strokeWidth="1.5" />
-          <circle cx="12" cy="12" r="3.6" fill="#fff" />
-        </svg>
+        <div ref={box} className="map-canvas" role="group" aria-label={t("แผนที่พื้นที่ส่งรอบร้าน")} />
         {failed && <div className="map-fallback small muted">{t("โหลดแผนที่ไม่ได้")}</div>}
       </div>
       <div className="chips" style={{ flexWrap: "wrap", gap: 6 }}>

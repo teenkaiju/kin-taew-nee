@@ -6,6 +6,7 @@ import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { Icon } from "@/features/customer/components/kit.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
+import { CopyIcon, SlideMark, useCopied } from "@/lib/transitions.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { getLang, locale, t } from "@/lib/i18n.ts";
 
@@ -153,9 +154,11 @@ export default function AccountCodesPage() {
     }
   }
 
+  const { copied, mark } = useCopied();
   async function copy(code: string) {
     try {
       await navigator.clipboard.writeText(code);
+      mark(code);
       toast(t("คัดลอกโค้ด {0} แล้ว", { 0: code }));
     } catch {
       toast(t("คัดลอกไม่ได้ จดโค้ด {0} ไว้ใส่ตอนจ่ายเงิน", { 0: code }));
@@ -198,7 +201,8 @@ export default function AccountCodesPage() {
             {t(addError)}
           </div>
         )}
-        <div className="ac3-seg" role="group" aria-label={t("สถานะโค้ด")}>
+        <div className="ac3-seg slide" role="group" aria-label={t("สถานะโค้ด")}>
+          <SlideMark on={tab} />
           {TABS.map(([key, label]) => (
             <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>
               {key === "available" && codes ? t("ใช้ได้ ({0})", { 0: availableCount }) : t(label)}
@@ -217,7 +221,7 @@ export default function AccountCodesPage() {
           <ul className="stack" style={{ gap: 10, listStyle: "none", margin: 0, padding: 0 }} aria-label={t("โค้ดส่วนลด")}>
             {shown.map((c) => (
               <li key={`${c.source}:${c.id}`}>
-                <Ticket code={c} onCopy={copy} onRemove={remove} />
+                <Ticket code={c} copied={copied(c.code)} onCopy={copy} onRemove={remove} />
               </li>
             ))}
           </ul>
@@ -231,7 +235,7 @@ export default function AccountCodesPage() {
   );
 }
 
-function Ticket({ code: c, onCopy, onRemove }: { code: Code; onCopy: (code: string) => void; onRemove: (c: Code) => void }) {
+function Ticket({ code: c, copied, onCopy, onRemove }: { code: Code; copied: boolean; onCopy: (code: string) => void; onRemove: (c: Code) => void }) {
   const { amount, cond } = splitDescription(c);
   const conds = [cond, c.source === "invite" ? t("ได้จากชวนเพื่อน") : null, c.source !== "shop" ? t("1 ครั้ง") : null].filter(Boolean).join(" · ");
   const expired = c.expires_at != null && c.expires_at * 1000 < Date.now();
@@ -266,7 +270,7 @@ function Ticket({ code: c, onCopy, onRemove }: { code: Code; onCopy: (code: stri
         {conds && <span className="ac3-ticket-cond">{conds}</span>}
         <button type="button" className="ac3-code-copy" aria-label={t("คัดลอกโค้ด {0}", { 0: c.code })} onClick={() => onCopy(c.code)}>
           {c.code}
-          <Icon name="copy" size={14} />
+          <CopyIcon copied={copied} size={14} />
         </button>
         <span className="ac3-ticket-foot">
           <span className="ac3-sub">{when}</span>

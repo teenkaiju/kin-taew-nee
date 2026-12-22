@@ -12,7 +12,8 @@ import type { PublicCode, ShopDetail } from "./ShopPage.tsx";
 import { t } from "@/lib/i18n.ts";
 import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { slotText, waitMinutes } from "@/lib/queue-text.ts";
-import { replay, useCountUp } from "@/lib/motion.tsx";
+import { replay } from "@/lib/motion.tsx";
+import { FoldRow, PressLabel, SlideMark, SoftPrice, usePress, useRows } from "@/lib/transitions.tsx";
 import { LoginSheet } from "@/features/auth/LoginSheet.tsx";
 import { Icon } from "@/features/customer/components/kit.tsx";
 import { cameFromAd, clearFromAd } from "@/lib/ad-source.ts";
@@ -70,7 +71,8 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const press = usePress();
+  const busy = press.state !== "idle";
   const [when, setWhen] = useState<"asap" | "slot">("asap");
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [slotAt, setSlotAt] = useState<number | null>(null);
@@ -137,6 +139,7 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
   const items = lines.map((l) => ({ id: l.id, qty: l.qty, choices: l.choices, note: l.note || undefined }));
   const setQty = (key: string, q: number) => setCart({ ...cart, [key]: Math.max(0, Math.min(50, q)) });
   const itemsKey = JSON.stringify(items);
+  const rows = useRows(lines, (l) => l.key);
 
   useEffect(() => {
     if (!method || !items.length) return;
@@ -209,27 +212,30 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
 
   async function placeOrder() {
     if (!me?.user) return setAskLogin(true);
-    setBusy(true);
+    if (busy) return;
     setError(null);
     try {
-      const r = await api<{ id: string }>("/orders", {
-        method: "POST",
-        json: {
-          shopId,
-          items,
-          method,
-          phone,
-          note,
-          tableLabel: table,
-          tableSession: method === "dinein" ? seatTable(shopId, normalizeTableLabel(table) ?? "").sid : undefined,
-          payMethod,
-          ...(code ? { discountCode: code } : {}),
-          ...(sendDiet && dietText ? { sendDiet: true } : {}),
-          ...(method === "delivery" ? pin : {}),
-          ...(slotsOn && when === "slot" && slotAt ? { pickupAt: slotAt } : {}),
-          ...(cameFromAd(shopId) ? { fromAd: true } : {}),
-        },
-      });
+      const order = () =>
+        api<{ id: string }>("/orders", {
+          method: "POST",
+          json: {
+            shopId,
+            items,
+            method,
+            phone,
+            note,
+            tableLabel: table,
+            tableSession: method === "dinein" ? seatTable(shopId, normalizeTableLabel(table) ?? "").sid : undefined,
+            payMethod,
+            ...(code ? { discountCode: code } : {}),
+            ...(sendDiet && dietText ? { sendDiet: true } : {}),
+            ...(method === "delivery" ? pin : {}),
+            ...(slotsOn && when === "slot" && slotAt ? { pickupAt: slotAt } : {}),
+            ...(cameFromAd(shopId) ? { fromAd: true } : {}),
+          },
+        });
+      const r = await press.run(order);
+      if (!r) return;
       if (cameFromAd(shopId)) clearFromAd();
       setCart({});
       navigate(`/o/${r.id}`, true);
@@ -237,18 +243,15 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
       // ยังไม่ได้ยอมรับข้อกำหนด/กรอกชื่อเล่น → โหลดบัญชีใหม่ แล้วหน้านั้นจะขึ้นให้ทำ (ตะกร้ายังอยู่)
       if (e.data?.needs) await reload();
       else setError(e.message);
-    } finally {
-      setBusy(false);
     }
   }
 
-  // อนิเมชันโค้ด: โค้ดผิดให้ช่องสั่น · ยอดรวมนับลงเมื่อมีส่วนลด
+  // อนิเมชันโค้ด: โค้ดผิดให้ช่องสั่น · ยอดรวมเปลี่ยนตัวเลขแบบนุ่ม (SoftPrice)
   const codeFormRef = useRef<HTMLFormElement>(null);
   const codeErrKey = code && quote?.discount_error ? `${code}:${quote.discount_error}` : null;
   useEffect(() => {
     if (codeErrKey) replay(codeFormRef.current, "an-shake");
   }, [codeErrKey]);
-  const shownTotal = useCountUp(quote?.total, 400);
 
   if (!data && !error) return <Loading />;
   const shop = data?.shop;
@@ -307,29 +310,33 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
             <span className="small muted">{t("ปกติแล้ว {1} จาก {0} ออเดอร์", { 0: me.verify.need, 1: me.verify.clean })}</span>
           </section>
         )}
-        {lines.length === 0 ? (
+        {rows.length === 0 ? (
           <div className="empty">{t("ตะกร้าว่าง")}</div>
         ) : (
           <div className="card" style={{ padding: "4px 14px" }}>
-            {lines.map((l) => (
-              <div key={l.key} className="list-row">
-                <div className="stack spacer" style={{ gap: 2, minWidth: 0 }}>
-                  <span>{l.name}</span>
-                  {(l.optText || l.note) && (
-                    <span className="opt-line">{[l.optText, l.note && t("หมายเหตุ: {0}", { 0: l.note })].filter(Boolean).join(" · ")}</span>
-                  )}
-                  <span className="small">{baht(l.price * l.qty)}</span>
+            {rows.map(({ item: l, key, leaving }) => (
+              <FoldRow key={key} leaving={leaving}>
+                <div className="list-row">
+                  <div className="stack spacer" style={{ gap: 2, minWidth: 0 }}>
+                    <span>{l.name}</span>
+                    {(l.optText || l.note) && (
+                      <span className="opt-line">{[l.optText, l.note && t("หมายเหตุ: {0}", { 0: l.note })].filter(Boolean).join(" · ")}</span>
+                    )}
+                    <span className="small">
+                      <SoftPrice value={l.price * l.qty} />
+                    </span>
+                  </div>
+                  <div className="stepper" style={{ height: 40 }}>
+                    <button aria-label={t("ลด {0}", { 0: l.name })} style={{ height: 38, width: 38 }} onClick={() => setQty(l.key, l.qty - 1)}>
+                      −
+                    </button>
+                    <span aria-live="polite">{l.qty}</span>
+                    <button aria-label={t("เพิ่ม {0}", { 0: l.name })} style={{ height: 38, width: 38 }} onClick={() => setQty(l.key, l.qty + 1)}>
+                      +
+                    </button>
+                  </div>
                 </div>
-                <div className="stepper" style={{ height: 40 }}>
-                  <button aria-label={t("ลด {0}", { 0: l.name })} style={{ height: 38, width: 38 }} onClick={() => setQty(l.key, l.qty - 1)}>
-                    −
-                  </button>
-                  <span aria-live="polite">{l.qty}</span>
-                  <button aria-label={t("เพิ่ม {0}", { 0: l.name })} style={{ height: 38, width: 38 }} onClick={() => setQty(l.key, l.qty + 1)}>
-                    +
-                  </button>
-                </div>
-              </div>
+              </FoldRow>
             ))}
           </div>
         )}
@@ -404,7 +411,8 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
         {slotsOn && (
           <div className="stack">
             <h2>{t("รับเมื่อไหร่")}</h2>
-            <div className="seg-tabs" role="tablist" aria-label={t("รับเมื่อไหร่")}>
+            <div className="seg-tabs slide" role="tablist" aria-label={t("รับเมื่อไหร่")}>
+              <SlideMark on={when} />
               <button role="tab" aria-selected={when === "asap"} className={when === "asap" ? "on" : ""} onClick={() => setWhen("asap")}>
                 {t("รับเร็วที่สุด")}
               </button>
@@ -592,7 +600,7 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
         )}
         <div className="row between small muted">
           <span>{t("ค่าอาหาร")}</span>
-          <span>{baht(quote?.subtotal ?? lines.reduce((s, l) => s + l.price * l.qty, 0))}</span>
+          <SoftPrice value={quote?.subtotal ?? lines.reduce((s, l) => s + l.price * l.qty, 0)} />
         </div>
         {method === "delivery" && (
           <div className="row between small muted">
@@ -620,10 +628,12 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
         )}
         <div className="row between" style={{ fontSize: 17, fontWeight: 600 }}>
           <span>{t("รวม")}</span>
-          <span>{quote && shownTotal != null ? baht(shownTotal) : "–"}</span>
+          <span>{quote ? <SoftPrice value={quote.total} /> : "–"}</span>
         </div>
-        <button className="btn primary block" disabled={(me?.user ? !canOrder : lines.length === 0) || busy} onClick={placeOrder}>
-          {busy ? t("กำลังสร้างออเดอร์…") : !me?.user ? t("เข้าสู่ระบบเพื่อสั่ง") : payMethod === "payshop" ? t("ไปจ่ายในเป๋าตัง") : t("ไปจ่ายเงิน")}
+        <button className="btn primary block" disabled={!busy && (me?.user ? !canOrder : lines.length === 0)} aria-busy={busy} onClick={placeOrder}>
+          <PressLabel state={press.state} busyText={t("กำลังสร้างออเดอร์…")}>
+            {!me?.user ? t("เข้าสู่ระบบเพื่อสั่ง") : payMethod === "payshop" ? t("ไปจ่ายในเป๋าตัง") : t("ไปจ่ายเงิน")}
+          </PressLabel>
         </button>
         {askLogin && <LoginSheet count={lines.length} next={location.pathname} onClose={() => setAskLogin(false)} />}
       </div>

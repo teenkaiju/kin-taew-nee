@@ -10,6 +10,7 @@ import { StarPicker, Stars } from "@/components/Stars.tsx";
 import { usePolling } from "@/lib/polling.ts";
 import { lineKey, readCart, writeCart } from "@/lib/cart.ts";
 import { navigate } from "@/app/router.tsx";
+import { PressLabel, usePress } from "@/lib/transitions.tsx";
 import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@/lib/queue-text.ts";
 import { getTable, leaveTable } from "@/lib/table.ts";
@@ -345,6 +346,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
 function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; left: number; qrLive: boolean; onDone: () => void; children?: ReactNode }) {
   const { order, shop, promptpay_hint } = data;
   const fileRef = useRef<HTMLInputElement>(null);
+  const press = usePress();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -352,7 +354,7 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
     setError(null);
     setBusy(t("กำลังอ่านสลิป…"));
     try {
-      await uploadSlip(`/orders/${order.id}/slip`, file);
+      await press.run(() => uploadSlip(`/orders/${order.id}/slip`, file));
       onDone();
     } catch (e: any) {
       setError(e.message);
@@ -409,8 +411,10 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
       </button>
       {children}
       <div className="bottom-bar">
-        <button className="btn primary block xl" disabled={!!busy} onClick={() => fileRef.current?.click()}>
-          {t("เลือกรูปสลิป")}
+        <button className="btn primary block xl" aria-busy={!!busy} onClick={() => !busy && fileRef.current?.click()}>
+          <PressLabel state={press.state} busyText={t("กำลังส่งสลิป…")}>
+            {t("เลือกรูปสลิป")}
+          </PressLabel>
         </button>
         <Link href={`/o/${order.id}/cancel`} className="btn text-muted">
           {t("ยกเลิกออเดอร์")}
@@ -452,20 +456,19 @@ function SaveQrButton({ url, name }: { url: string; name: string }) {
 /** จ่ายตรงกับร้าน: สแกน QR ถุงเงินของร้านในแอปเป๋าตัง (ใช้สิทธิ 60/40 ได้) แล้วกดบอกร้าน ร้านเช็กยอดในแอปถุงเงินแล้วยืนยัน */
 function PayShopBlock({ data, onDone, onAskShop, children }: { data: OrderData; onDone: () => void; onAskShop: () => void; children?: ReactNode }) {
   const { order, shop } = data;
-  const [busy, setBusy] = useState(false);
+  const press = usePress();
+  const busy = press.state !== "idle";
   const [error, setError] = useState<string | null>(null);
   const qrUrl = `/api/orders/${order.id}/payshop-qr`;
 
   async function paid() {
-    setBusy(true);
+    if (busy) return;
     setError(null);
     try {
-      await api(`/orders/${order.id}/paid-at-shop`, { method: "POST" });
+      await press.run(() => api(`/orders/${order.id}/paid-at-shop`, { method: "POST" }));
       onDone();
     } catch (e: any) {
       setError(e.message);
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -489,8 +492,10 @@ function PayShopBlock({ data, onDone, onAskShop, children }: { data: OrderData; 
       <ErrorBox message={error} />
       {children}
       <div className="bottom-bar">
-        <button className="btn primary block xl" disabled={busy} onClick={paid}>
-          {busy ? t("กำลังแจ้งร้าน…") : t("จ่ายในเป๋าตังแล้ว")}
+        <button className="btn primary block xl" aria-busy={busy} onClick={paid}>
+          <PressLabel state={press.state} busyText={t("กำลังแจ้งร้าน…")}>
+            {t("จ่ายในเป๋าตังแล้ว")}
+          </PressLabel>
         </button>
         <button className="btn text-brand" disabled={busy} onClick={onAskShop}>
           {t("จ่ายไม่ได้ ถามร้าน")}
@@ -628,7 +633,9 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
             </span>
           ) : (
             <span style={{ fontWeight: 500 }}>
-              {q.ahead ? t("ก่อนหน้าคุณอีก {0} คิว · ประมาณ {1} นาที", { 0: q.ahead, 1: q.wait_min }) : t("คิวถัดไปคือคุณ · ประมาณ {0} นาที", { 0: q.wait_min })}
+              {q.ahead
+                ? t("ก่อนหน้าคุณอีก {0} คิว · ประมาณ {1} นาที", { 0: q.ahead, 1: q.wait_min })
+                : t("คิวถัดไปคือคุณ · ประมาณ {0} นาที", { 0: q.wait_min })}
             </span>
           )}
           {q.calling != null && <span className="calling">{t("ร้านเรียกคิวล่าสุด {0}", { 0: queueLabel(q.calling) })}</span>}
@@ -745,7 +752,11 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
       {showReceive && (
         <div className="bottom-bar">
           <button className={`btn primary block xl${prev && canReceive ? " an-bump" : ""}`} disabled={!canReceive} onClick={received}>
-            {canReceive ? t("ได้รับอาหารแล้ว") : order.method === "delivery" ? t("ได้รับอาหารแล้ว (กดได้เมื่อส่งถึง)") : t("ได้รับอาหารแล้ว (กดได้เมื่ออาหารพร้อม)")}
+            {canReceive
+              ? t("ได้รับอาหารแล้ว")
+              : order.method === "delivery"
+                ? t("ได้รับอาหารแล้ว (กดได้เมื่อส่งถึง)")
+                : t("ได้รับอาหารแล้ว (กดได้เมื่ออาหารพร้อม)")}
           </button>
         </div>
       )}
@@ -814,7 +825,14 @@ function ReviewBlock({ orderId }: { orderId: string }) {
     <div id="review" className="line-card stack review-card">
       <strong style={{ fontSize: 15 }}>{t("อาหารเป็นยังไงบ้าง?")}</strong>
       <StarPicker value={rating} onChange={setRating} />
-      <textarea className="input" rows={2} maxLength={300} placeholder={t("เล่าให้ร้านฟังสั้น ๆ (ไม่บังคับ)")} value={body} onChange={(e) => setBody(e.target.value)} />
+      <textarea
+        className="input"
+        rows={2}
+        maxLength={300}
+        placeholder={t("เล่าให้ร้านฟังสั้น ๆ (ไม่บังคับ)")}
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+      />
       <span className="small muted">{t("รีวิวได้ภายใน 7 วัน · ทุกคนเห็นชื่อแบบย่อ · ร้านตอบกลับได้")}</span>
       <ErrorBox message={error} />
       <button className="btn primary" disabled={!rating || busy} onClick={send}>

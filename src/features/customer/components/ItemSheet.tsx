@@ -3,6 +3,7 @@ import { baht } from "@/lib/api.ts";
 import { describeChoices, type OptGroup } from "@shared/menu.ts";
 import type { MenuItem } from "@/features/customer/pages/ShopPage.tsx";
 import { t } from "@/lib/i18n.ts";
+import { SoftPrice } from "@/lib/transitions.tsx";
 import { reducedMotion } from "@/lib/motion.tsx";
 
 /** หน้าปรับแต่งเมนู (ขนาด / เพิ่มเติม / หมายเหตุ / จำนวน) */
@@ -33,14 +34,14 @@ export function ItemSheet({
   const [note, setNote] = useState("");
   const [qty, setQty] = useState(1);
   const closeRef = useRef<HTMLButtonElement>(null);
-  // ปิดชีต = ลงล่าง 200ms (ฉากหลังจางพร้อมกัน) แล้วค่อยถอดออก
+  // ปิดชีต = ลงล่าง 250ms (ฉากหลังจางพร้อมกัน) แล้วค่อยถอดออก
   const [leaving, setLeaving] = useState(false);
   const left = useRef(false);
   const leave = (then: () => void) => {
     if (left.current) return;
     left.current = true;
     setLeaving(true);
-    setTimeout(then, reducedMotion() ? 120 : 200);
+    setTimeout(then, reducedMotion() ? 120 : 250);
   };
   const close = () => leave(onClose);
 
@@ -165,7 +166,7 @@ export function ItemSheet({
             onClick={() => leave(() => onAdd(picked, note, qty))}
           >
             <span>{disabled ? t("ร้านปิดอยู่") : missing ? t("เลือก{0}ก่อน", { 0: missing.name }) : t("ใส่ตะกร้า")}</span>
-            <span>{baht(unit * qty)}</span>
+            <SoftPrice value={unit * qty} />
           </button>
         </div>
       </div>
