@@ -839,6 +839,11 @@ export const EN: Record<string, string> = {
   เมนูและวัตถุดิบ: "Menu & ingredients",
   "เลือกรูปแล้วปรับกรอบ 16:9 ได้ก่อนบันทึก · ลูกค้าเห็นในหน้าแรกและหน้าเมนู":
     "Choose a photo and adjust the 16:9 frame before saving · customers see it on the home and menu pages",
+  ตะกร้า: "Cart",
+  เลือกแชทจากรายการด้านซ้าย: "Pick a chat from the list on the left",
+  เลือกออเดอร์จากรายการด้านซ้าย: "Pick an order from the list on the left",
+  "แตะ + ที่เมนูเพื่อใส่ตะกร้า": "Tap + on a dish to add it to your cart",
+  "ร้านปิดอยู่ ยังสั่งไม่ได้": "The shop is closed, so you can't order yet",
   เลือกแชททางซ้ายเพื่อเปิดอ่าน: "Pick a chat on the left to read it",
   เสร็จ: "Done",
   "แชทกับลูกค้าแยกตามออเดอร์ · ข้อความถูกลบเองหลังออเดอร์ปิด 24 ชม.": "Customer chats by order · messages are deleted 24 h after the order closes",

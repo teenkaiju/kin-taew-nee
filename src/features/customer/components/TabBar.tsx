@@ -3,6 +3,7 @@ import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { t } from "@/lib/i18n.ts";
 import { SlideMark } from "@/lib/transitions.tsx";
+import { useWide } from "@/lib/use-wide.ts";
 import { useChatUnread } from "./ChatNotifier.tsx";
 
 const ICONS = {
@@ -21,12 +22,15 @@ const iconOf = (bar: HTMLElement, key: CustomerTab | null | undefined) =>
   (key ? bar.querySelectorAll<HTMLElement>(".tab-ic")[ORDER.indexOf(key)] : null) ?? null;
 
 /** แท็บล่างของแอปลูกค้า 5 แท็บ เหมือนแอป iOS (หน้าแรก/จับฉลาก/ออเดอร์/แชท/บัญชี) · active ว่าง = ไม่ไฮไลต์แท็บไหน */
-export function TabBar({ active }: { active?: CustomerTab }) {
+export function TabBar({ active, rail = false }: { active?: CustomerTab; rail?: boolean }) {
   const { me } = useSession();
   const chatUnread = useChatUnread();
+  const wide = useWide();
   useEffect(() => {
-    previous = active ?? null;
-  }, [active]);
+    if (!wide) previous = active ?? null;
+  }, [active, wide]);
+  // จอกว้างใช้แถบซ้ายที่อยู่นอกหน้า (WideFrame) แทนแถบล่างของแต่ละหน้า
+  if (wide !== rail) return null;
   const login = (to: string) => (me?.user ? to : `/login?next=${encodeURIComponent(to)}`);
   const tab = (key: CustomerTab, href: string, label: string, badge = 0) => (
     <Link href={href} className={active === key ? "active" : ""} aria-current={active === key ? "page" : undefined}>
@@ -55,8 +59,12 @@ export function TabBar({ active }: { active?: CustomerTab }) {
     </Link>
   );
   return (
-    <nav className="tabbar cust-tabbar slide" aria-label={t("เมนูหลัก")}>
-      <SlideMark on={active} pick={(bar) => iconOf(bar, active)} from={(bar) => iconOf(bar, previous)} />
+    <nav className={rail ? "cust-rail" : "tabbar cust-tabbar slide"} aria-label={t("เมนูหลัก")}>
+      {rail ? (
+        <img className="cust-rail-logo" src="/icons/icon-192.png" alt="" width="48" height="48" />
+      ) : (
+        <SlideMark on={active} pick={(bar) => iconOf(bar, active)} from={(bar) => iconOf(bar, previous)} />
+      )}
       {tab("home", "/", t("หน้าแรก"))}
       {tab("spin", "/spin", t("จับฉลาก"))}
       {tab("orders", login("/orders"), t("ออเดอร์"))}

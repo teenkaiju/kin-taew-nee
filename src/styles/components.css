@@ -534,7 +534,8 @@ table.tbl {
   flex: 1;
   min-width: 0;
 }
-.unread {
+/* จุดนับ (แถวแจ้งเตือนใช้ .note-row.unread ไม่ใช่จุดนับ) */
+.unread:not(.note-row) {
   display: inline-grid;
   place-items: center;
   min-width: 20px;

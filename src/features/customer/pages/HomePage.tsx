@@ -223,7 +223,7 @@ export default function HomePage() {
 
   if (welcome && me && !me.user) return <WelcomePage onDone={() => setWelcome(false)} />;
   return (
-    <div className="phone">
+    <div className="phone home-page">
       <div className="phone-body">
         <div className="home-hero">
           <div className="home-head">
@@ -349,8 +349,12 @@ export default function HomePage() {
             </button>
           ))}
         </div>
-        {openBanners.length > 0 && !q && !cuisine && <BannerStrip banners={openBanners} fresh={bannersFresh} />}
-        {!q && !cuisine && <SpinEntry />}
+        {!q && !cuisine && (
+          <div className={`home-top${openBanners.length ? "" : " solo"}`}>
+            {openBanners.length > 0 && <BannerStrip banners={openBanners} fresh={bannersFresh} />}
+            <SpinEntry />
+          </div>
+        )}
         {me?.user && !q && !cuisine && <OrderAgain userId={me.user.id} />}
         {popular.length > 1 && !q && !cuisine && (
           <section className="stack" style={{ gap: 8 }}>
@@ -394,7 +398,7 @@ export default function HomePage() {
             sub={favOnly && !favs.ids.size ? t("กดรูปหัวใจที่ร้านเพื่อเก็บไว้") : undefined}
           />
         )}
-        <div className="stack">
+        <div className="stack shop-grid">
           {adShops.map((s, i) => card(s, i, true))}
           {shown.map((s, i) => card(s, i + adShops.length))}
         </div>

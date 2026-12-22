@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { track } from "@/lib/funnel.ts";
 import { api, baht } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
@@ -23,6 +23,7 @@ import { PromoCards, cartLines, type Deal, type PublicPromo } from "@/features/c
 import { getTable, scanTable } from "@/lib/table.ts";
 import { tableFromSearch } from "@shared/table.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
+import { useWide } from "@/lib/use-wide.ts";
 import { CopyIcon, Photo, SlideMark, SoftPrice, useCopied } from "@/lib/transitions.tsx";
 
 export type ClosureNotice = Closure & { now: boolean; reopen: string };
@@ -87,6 +88,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   const [myLoc] = useMyLocation();
   const favs = useFavorites();
   const favMenus = useFavoriteMenus();
+  const wide = useWide();
 
   useEffect(() => {
     let alive = true;
@@ -180,8 +182,8 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   const dist = distanceTo(myLoc, shop);
   const mapUrl = shop.lat != null && shop.lng != null ? `https://www.google.com/maps/dir/?api=1&destination=${shop.lat},${shop.lng}` : null;
 
-  return (
-    <div className="phone">
+  const page = (
+    <div className="phone shop-page">
       <div className="cover-wrap">
         <Cover shop={shop} />
         <CoverBack />
@@ -290,6 +292,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
           </section>
         )}
         {shown.length === 0 && <div className="empty">{t("ร้านยังไม่มีเมนู")}</div>}
+        <div className="menu-grid">
         {shown.map((it) => {
           const q = qtyOf(it.id);
           return (
@@ -353,6 +356,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
             </div>
           );
         })}
+        </div>
         {shop.hours.auto && <HoursTable hours={shop.hours} />}
         {shop.lat != null && shop.lng != null && (
           <section className="stack" style={{ gap: 8, padding: "16px 0" }}>
@@ -375,7 +379,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
           }}
         />
       )}
-      {count > 0 && (
+      {count > 0 && !wide && (
         <div className="bottom-bar cart-bar">
           <Link href={`/s/${shopId}/checkout`} className="btn primary block" style={{ justifyContent: "space-between", padding: "0 16px" }}>
             <span>
@@ -390,6 +394,67 @@ export default function ShopPage({ shopId }: { shopId: string }) {
         </div>
       )}
     </div>
+  );
+  if (!wide) return page;
+  return (
+    <div className="shop-wide">
+      {page}
+      <CartPanel shopId={shopId} data={data} cart={cart} setCart={setCart} total={total} countRef={countRef} />
+    </div>
+  );
+}
+
+/** จอกว้าง: ตะกร้าอยู่ข้างเมนูตลอด แก้จำนวนได้เลย (แบบเดียวกับแอป iPad / แท็บเล็ต) */
+function CartPanel({
+  shopId,
+  data,
+  cart,
+  setCart,
+  total,
+  countRef,
+}: {
+  shopId: string;
+  data: ShopDetail;
+  cart: Record<string, number>;
+  setCart: (c: Record<string, number>) => void;
+  total: number;
+  countRef: RefObject<HTMLSpanElement | null>;
+}) {
+  const lines = cartLines(data, cart);
+  const setQty = (key: string, n: number) => setCart({ ...cart, [key]: Math.max(0, n) });
+  return (
+    <aside className="cart-panel" aria-label={t("ตะกร้า")}>
+      <h2>
+        {t("ตะกร้า")} {lines.length > 0 && <span ref={countRef} className="count">{lines.reduce((s, l) => s + l.qty, 0)}</span>}
+      </h2>
+      <div className="cart-panel-list">
+        {lines.length === 0 && <p className="empty">{data.shop.is_open ? t("แตะ + ที่เมนูเพื่อใส่ตะกร้า") : t("ร้านปิดอยู่ ยังสั่งไม่ได้")}</p>}
+        {lines.map((l) => (
+          <div key={l.key} className="cart-panel-row">
+            <span>{l.name}</span>
+            {(l.optText || l.note) && <span className="opt-line">{[l.optText, l.note && t("หมายเหตุ: {0}", { 0: l.note })].filter(Boolean).join(" · ")}</span>}
+            <div className="row between">
+              <SoftPrice value={l.price * l.qty} />
+              <div className="stepper">
+                <button aria-label={t("ลด {0}", { 0: l.name })} onClick={() => setQty(l.key, l.qty - 1)}>
+                  −
+                </button>
+                <span aria-live="polite">{l.qty}</span>
+                <button aria-label={t("เพิ่ม {0}", { 0: l.name })} onClick={() => setQty(l.key, l.qty + 1)}>
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      {lines.length > 0 && (
+        <Link href={`/s/${shopId}/checkout`} className="btn primary block" style={{ justifyContent: "space-between", padding: "0 16px" }}>
+          <span>{t("ไปจ่ายเงิน")}</span>
+          <SoftPrice value={total} />
+        </Link>
+      )}
+    </aside>
   );
 }
 
