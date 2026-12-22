@@ -7,7 +7,7 @@ on:
     paths:
       - "android-native/**"
       - "scripts/db/seed-ci-customer.sql"
-      - "scripts/db/seed-ci-phone.sql"
+      - "scripts/db/seed-ci-customer-phone.sql"
       - ".github/workflows/android-native.yml"
   push:
     branches: [main, "android-**"]

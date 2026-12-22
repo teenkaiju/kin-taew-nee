@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # เปิดหน้ามือถือชุดใหม่ (แบบ M-*) ทีละหน้า ถ่ายภาพ และเช็กของสำคัญของแต่ละหน้า (คู่กับ ios/KinTaewNeeUITests/PhoneTests.swift)
-# ต่อหลังบ้านในเครื่อง + seed-ci-customer.sql + seed-ci-phone.sql · LOOK=dark ถ่ายโหมดมืด · PART=1..3 แบ่งรันหลายเครื่อง
+# ต่อหลังบ้านในเครื่อง + seed-ci-customer.sql + seed-ci-customer-phone.sql · LOOK=dark ถ่ายโหมดมืด · PART=1..3 แบ่งรันหลายเครื่อง
 set -uo pipefail
 APK=android-native/app/build/outputs/apk/debug/app-debug.apk
 PKG=com.kintaewnee.customer
