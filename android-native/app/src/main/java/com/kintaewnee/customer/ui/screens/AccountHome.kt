@@ -149,6 +149,8 @@ fun AccountScreen() {
     var reorderError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(u?.id) { if (u != null) extras = loadExtras().also { lastExtras = u.id to it } }
+    // จอกว้าง: เปิดประวัติการสั่งไว้ในช่องขวาก่อน
+    LaunchedEffect(u?.id) { if (u != null) nav.first(Routes.ACCT_HISTORY) }
 
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar("บัญชี", large = true)
@@ -183,7 +185,7 @@ fun AccountScreen() {
             if (extras.recent.isNotEmpty()) {
                 ListSection("ประวัติการสั่งล่าสุด") {
                     extras.recent.forEach { o ->
-                        ListRow(onClick = { nav.navigate(Routes.order(o.id)) }) {
+                        ListRow(onClick = { nav.navigate(Routes.order(o.id)) }, selected = nav.selected == Routes.order(o.id)) {
                             Column(Modifier.weight(1f)) {
                                 Text(o.shopName, style = KType.body.semibold(), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(listOfNotNull(o.itemSummary, dayText(o.createdAt)).joinToString(" · "), style = KType.footnote, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -206,24 +208,24 @@ fun AccountScreen() {
             }
 
             ListSection("ของฉัน") {
-                NavRow(Icons.Outlined.FavoriteBorder, "ร้านและเมนูโปรด", (extras.favorites ?: favIds.size).takeIf { it > 0 }?.toString()) { nav.navigate(Routes.ACCT_FAVORITES) }
-                NavRow(Icons.Outlined.Place, "ที่อยู่ที่บันทึกไว้", extras.addresses?.takeIf { it > 0 }?.toString()) { nav.navigate(Routes.ACCT_ADDRESSES) }
-                NavRow(Icons.Outlined.LocalOffer, "โค้ดส่วนลดของฉัน", extras.codes?.takeIf { it > 0 }?.let { "$it ใช้ได้" }) { nav.navigate(Routes.ACCT_CODES) }
-                NavRow(Icons.Outlined.StarBorder, "รีวิวของฉัน", extras.reviewsPending?.takeIf { it > 0 }?.let { "รอให้คะแนน $it" }) { nav.navigate(Routes.ACCT_REVIEWS) }
-                NavRow(Icons.Outlined.Restaurant, "ข้อมูลการกิน", extras.diet?.takeIf { !it.isEmpty }?.text(), divider = false) { nav.navigate(Routes.ACCT_DIET) }
+                NavRow(Icons.Outlined.FavoriteBorder, "ร้านและเมนูโปรด", (extras.favorites ?: favIds.size).takeIf { it > 0 }?.toString(), selected = nav.selected == Routes.ACCT_FAVORITES) { nav.navigate(Routes.ACCT_FAVORITES) }
+                NavRow(Icons.Outlined.Place, "ที่อยู่ที่บันทึกไว้", extras.addresses?.takeIf { it > 0 }?.toString(), selected = nav.selected == Routes.ACCT_ADDRESSES) { nav.navigate(Routes.ACCT_ADDRESSES) }
+                NavRow(Icons.Outlined.LocalOffer, "โค้ดส่วนลดของฉัน", extras.codes?.takeIf { it > 0 }?.let { "$it ใช้ได้" }, selected = nav.selected == Routes.ACCT_CODES) { nav.navigate(Routes.ACCT_CODES) }
+                NavRow(Icons.Outlined.StarBorder, "รีวิวของฉัน", extras.reviewsPending?.takeIf { it > 0 }?.let { "รอให้คะแนน $it" }, selected = nav.selected == Routes.ACCT_REVIEWS) { nav.navigate(Routes.ACCT_REVIEWS) }
+                NavRow(Icons.Outlined.Restaurant, "ข้อมูลการกิน", extras.diet?.takeIf { !it.isEmpty }?.text(), divider = false, selected = nav.selected == Routes.ACCT_DIET) { nav.navigate(Routes.ACCT_DIET) }
             }
 
             extras.invite?.takeIf { it.enabled }?.let { inv -> InviteCard(inv) { nav.navigate(Routes.ACCT_INVITE) } }
 
             ListSection("การจ่ายเงิน") {
-                NavRow(Icons.Outlined.ReceiptLong, "ประวัติการจ่าย") { nav.navigate(Routes.PAYMENTS) }
-                NavRow(Icons.Outlined.Settings, "ตั้งค่า", subtitle = "แจ้งเตือน · ภาษา · บัญชีที่เชื่อม · ร้านที่บล็อก", divider = false) { nav.navigate(Routes.ACCT_MORE) }
+                NavRow(Icons.Outlined.ReceiptLong, "ประวัติการจ่าย", selected = nav.selected == Routes.PAYMENTS) { nav.navigate(Routes.PAYMENTS) }
+                NavRow(Icons.Outlined.Settings, "ตั้งค่า", subtitle = "แจ้งเตือน · ภาษา · บัญชีที่เชื่อม · ร้านที่บล็อก", divider = false, selected = nav.selected == Routes.ACCT_MORE) { nav.navigate(Routes.ACCT_MORE) }
             }
             SavedRefundAccountSection()
 
             ListSection("ช่วยเหลือและความปลอดภัย") {
-                NavRow(Icons.Outlined.ReportProblem, "แจ้งปัญหาออเดอร์") { nav.navigate(Routes.problem()) }
-                NavRow(Icons.Outlined.HelpOutline, "ติดต่อและช่วยเหลือ", divider = false) { nav.navigate(Routes.SUPPORT) }
+                NavRow(Icons.Outlined.ReportProblem, "แจ้งปัญหาออเดอร์", selected = nav.selected == Routes.problem()) { nav.navigate(Routes.problem()) }
+                NavRow(Icons.Outlined.HelpOutline, "ติดต่อและช่วยเหลือ", divider = false, selected = nav.selected == Routes.SUPPORT) { nav.navigate(Routes.SUPPORT) }
             }
 
             ListSection { ListButton("ออกจากระบบ", { confirmLogout = true }, danger = true, divider = false) }

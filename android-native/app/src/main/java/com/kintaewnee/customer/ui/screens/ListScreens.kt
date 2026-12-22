@@ -1,5 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.ring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -103,6 +104,8 @@ fun OrdersListScreen() {
         try {
             val list = Api.fetch<OrdersResponse>("/orders").orders
             orders = list; error = null
+            // จอกว้าง: เปิดออเดอร์ล่าสุดไว้ในช่องขวาเลย
+            (list.firstOrNull { it.status !in doneStatuses } ?: list.firstOrNull())?.let { nav.first(Routes.order(it.id)) }
             // ออเดอร์ที่กำลังทำ: โหลดรายละเอียด (รายการอาหาร คิว) มาแสดงในการ์ดใหญ่
             val live = list.filter { it.status !in doneStatuses && it.status != "pending_payment" }.take(3)
             details = coroutineScope { live.map { o -> async { runCatching { o.id to Api.get<OrderDetail>("/orders/${o.id}") }.getOrNull() } }.awaitAll() }.filterNotNull().toMap()
@@ -133,7 +136,7 @@ fun OrdersListScreen() {
                         items(live, key = { "l" + it.id }) { o -> ActiveOrderCard(o, details[o.id]) }
                         items(pending, key = { "p" + it.id }) { o ->
                             Row(
-                                Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(K.radius)).background(c.surface)
+                                Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().ring(nav.selected == Routes.order(o.id)).clip(RoundedCornerShape(K.radius)).background(c.surface)
                                     .clickable { nav.navigate(Routes.order(o.id)) }.padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
@@ -186,7 +189,7 @@ private fun ActiveOrderCard(o: OrderRow, d: OrderDetail?) {
     val steps = shortSteps(o.method)
     val at = stepIndex(o.status)
     Column(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(K.radius)).background(c.surface)
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().ring(nav.selected == Routes.order(o.id)).clip(RoundedCornerShape(K.radius)).background(c.surface)
             .clickable { nav.navigate(Routes.order(o.id)) }.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -255,7 +258,7 @@ private fun PastOrderRow(o: OrderRow) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface)
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().ring(nav.selected == Routes.order(o.id), 14.dp).clip(RoundedCornerShape(14.dp)).background(c.surface)
             .clickable { nav.navigate(Routes.order(o.id)) }.padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -298,6 +301,12 @@ fun ChatsListScreen() {
     }
     // โหลดใหม่ทุกครั้งที่กลับมาหน้านี้ (unread เปลี่ยน)
     LaunchedEffect(userId, me?.unread) { load() }
+    // จอกว้าง: รายการค้างอยู่ข้างแชทตลอด จึงต้องดึงข้อความล่าสุดเอง (เปิดห้องใหม่ = ตัวเลขยังไม่อ่านหายตาม)
+    LaunchedEffect(nav.isList, nav.selected) {
+        if (!nav.isList) return@LaunchedEffect
+        delay(1500)
+        while (true) { load(); delay(15_000) }
+    }
 
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar("แชท", large = true)
@@ -311,11 +320,11 @@ fun ChatsListScreen() {
                 LazyColumn(Modifier.fillMaxSize()) {
                     if (live.isNotEmpty()) {
                         item(key = "h-live") { SectionHeader("กำลังคุย · ${live.size} ออเดอร์") }
-                        items(live, key = { it.orderId }) { row -> ChatRowView(row) { nav.navigate(Routes.chat(row.orderId)) } }
+                        items(live, key = { it.orderId }) { row -> ChatRowView(row, nav.selected == Routes.chat(row.orderId)) { nav.navigate(Routes.chat(row.orderId)) } }
                     }
                     if (done.isNotEmpty()) {
                         item(key = "h-done") { SectionHeader("ออเดอร์จบแล้ว · ลบเองใน 24 ชม.") }
-                        items(done, key = { it.orderId }) { row -> ChatRowView(row) { nav.navigate(Routes.chat(row.orderId)) } }
+                        items(done, key = { it.orderId }) { row -> ChatRowView(row, nav.selected == Routes.chat(row.orderId)) { nav.navigate(Routes.chat(row.orderId)) } }
                     }
                     item {
                         Text(
@@ -333,10 +342,10 @@ fun ChatsListScreen() {
 }
 
 @Composable
-private fun ChatRowView(r: ChatRow, onClick: () -> Unit) {
+private fun ChatRowView(r: ChatRow, selected: Boolean, onClick: () -> Unit) {
     val c = K.colors
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).background(c.surface).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).background(if (selected) c.brandTint else c.surface).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

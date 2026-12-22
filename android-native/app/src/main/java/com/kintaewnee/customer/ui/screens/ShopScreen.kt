@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -53,6 +54,7 @@ import androidx.compose.material.icons.outlined.Restaurant
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -76,8 +78,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.api.Api
@@ -99,12 +103,16 @@ import com.kintaewnee.customer.ui.components.ErrorBanner
 import com.kintaewnee.customer.ui.components.Field
 import com.kintaewnee.customer.ui.components.InfoChip
 import com.kintaewnee.customer.ui.components.Loading
+import com.kintaewnee.customer.ui.components.LocalScreen
 import com.kintaewnee.customer.ui.components.NoteBox
+import com.kintaewnee.customer.ui.components.PaneLine
 import com.kintaewnee.customer.ui.components.PrimaryButton
 import com.kintaewnee.customer.ui.components.RemoteImage
 import com.kintaewnee.customer.ui.components.Tag
 import com.kintaewnee.customer.ui.components.Tone
 import com.kintaewnee.customer.ui.components.TopBar
+import com.kintaewnee.customer.ui.components.grid
+import com.kintaewnee.customer.ui.components.rememberColumns
 import com.kintaewnee.customer.ui.theme.K
 import com.kintaewnee.customer.ui.theme.KType
 import com.kintaewnee.customer.ui.theme.bold
@@ -135,6 +143,10 @@ fun ShopScreen(shopId: String) {
     val count = carts[shopId].orEmpty().sumOf { it.qty }
     val total = carts[shopId].orEmpty().sumOf { it.qty * it.unitPrice }
     val fav = shopId in favIds
+    // จอกว้าง: ตะกร้าอยู่ข้างเมนูตลอด แทนแถบด้านล่าง
+    val screen = LocalScreen.current
+    val beside = screen.wide && screen.pane >= 700.dp
+    val cartWidth = if (screen.pane < 900.dp) 280.dp else 340.dp
 
     LaunchedEffect(shopId) {
         Funnel.track("view_shop")
@@ -162,33 +174,40 @@ fun ShopScreen(shopId: String) {
                 }
             }
         }
-        Box(Modifier.weight(1f)) {
-            val d = data
-            when {
-                d != null -> ShopContent(d, category, { category = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, carts[shopId].orEmpty().let { lines -> { id: String -> lines.filter { it.itemId == id }.sumOf { it.qty } } }, onAdd = { item ->
-                    if (item.hasOptions) picking = item else { cart.add(shopId, item); haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
-                }, onRemove = { item -> cart.removeOne(shopId, item.id); haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
-                    isFav = { it in favMenus },
-                    onFav = { item ->
-                        if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggleMenu(item.id) } else nav.navigate(Routes.LOGIN)
-                    })
-                error != null -> ErrorBanner(error, Modifier.padding(16.dp))
-                else -> Opening(shopId)
-            }
-            BottomSlide(count > 0, Modifier.align(Alignment.BottomCenter)) {
-                Row(
-                    Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(58.dp)
-                        .shadow(12.dp, CircleShape, spotColor = c.brand.copy(alpha = 0.4f)).clip(CircleShape).background(c.brand)
-                        .clickable { nav.navigate(Routes.checkout(shopId)) }.padding(horizontal = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(Modifier.defaultMinSize(30.dp, 30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
-                        Text("$count", style = KType.subheadline.bold(), color = Color.White, modifier = Modifier.padding(horizontal = 6.dp))
-                    }
-                    Text("ดูตะกร้า", style = KType.headline, color = Color.White, modifier = Modifier.weight(1f))
-                    SoftPrice(total, KType.headline, Color.White)
+        Row(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f)) {
+                val d = data
+                when {
+                    d != null -> ShopContent(d, if (beside) screen.pane - cartWidth else screen.pane, category, { category = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, carts[shopId].orEmpty().let { lines -> { id: String -> lines.filter { it.itemId == id }.sumOf { it.qty } } }, onAdd = { item ->
+                        if (item.hasOptions) picking = item else { cart.add(shopId, item); haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+                    }, onRemove = { item -> cart.removeOne(shopId, item.id); haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+                        isFav = { it in favMenus },
+                        onFav = { item ->
+                            if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggleMenu(item.id) } else nav.navigate(Routes.LOGIN)
+                        })
+                    error != null -> ErrorBanner(error, Modifier.padding(16.dp))
+                    else -> Opening(shopId)
                 }
+                BottomSlide(count > 0 && !beside, Modifier.align(Alignment.BottomCenter)) {
+                    Row(
+                        Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(58.dp)
+                            .shadow(12.dp, CircleShape, spotColor = c.brand.copy(alpha = 0.4f)).clip(CircleShape).background(c.brand)
+                            .clickable { nav.navigate(Routes.checkout(shopId)) }.padding(horizontal = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(Modifier.defaultMinSize(30.dp, 30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
+                            Text("$count", style = KType.subheadline.bold(), color = Color.White, modifier = Modifier.padding(horizontal = 6.dp))
+                        }
+                        Text("ดูตะกร้า", style = KType.headline, color = Color.White, modifier = Modifier.weight(1f))
+                        SoftPrice(total, KType.headline, Color.White)
+                    }
+                }
+            }
+            val shop = data?.shop
+            if (beside && shop != null) {
+                PaneLine()
+                CartPanel(shopId, shop.isOpen, Modifier.width(cartWidth).fillMaxHeight())
             }
         }
     }
@@ -232,6 +251,7 @@ private fun Opening(shopId: String) {
 @Composable
 private fun ShopContent(
     d: ShopDetail,
+    width: Dp,
     category: String,
     setCategory: (String) -> Unit,
     qtyOf: (String) -> Int,
@@ -242,39 +262,22 @@ private fun ShopContent(
 ) {
     val c = K.colors
     val shop = d.shop
+    val columns = rememberColumns(min = 300.dp, width = width)
+    val sideHero = LocalScreen.current.wide && LocalScreen.current.pane >= 900.dp
     val items = remember(d, category) { d.items.filter { category == "all" || it.categoryId == category } }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item { RemoteImage(shop.imageUrl, Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(24.dp)), full = true) }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(shop.name, style = KType.title2, color = c.ink)
-                if (shop.description.isNotEmpty()) Text(shop.description, style = KType.subheadline, color = c.muted)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (shop.rating != null) item {
-                        InfoChip(Icons.Filled.Star, String.format(Locale.US, "%.1f", shop.rating) + if ((shop.ratingCount ?: 0) > 0) " (${shop.ratingCount})" else "", ChipTone.Warn)
-                    }
-                    item {
-                        InfoChip(
-                            Icons.Outlined.AccessTime,
-                            if (!shop.isOpen) "ปิดอยู่" else if (shop.queueCount > 0) "${shop.queueCount} คิว · ~${shop.waitMinutes} นาที" else "${shop.prepMinutes} นาที",
-                            if (shop.isOpen) ChipTone.Ok else ChipTone.Neutral,
-                        )
-                    }
-                    if (shop.methods.pickup) item { InfoChip(Icons.Outlined.ShoppingBag, "รับที่ร้าน") }
-                    if (shop.methods.delivery) item { InfoChip(Icons.Outlined.DeliveryDining, "ร้านส่ง", ChipTone.Brand) }
-                    if (shop.methods.dinein) item { InfoChip(Icons.Outlined.Restaurant, "กินที่ร้าน") }
-                }
-                ShopStatusExtras(shop)
-                val t = shop.delivery?.text
-                if (shop.methods.delivery && !t.isNullOrEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Inventory2, null, tint = c.muted, modifier = Modifier.size(15.dp))
-                    Text(t, style = KType.footnote, color = c.muted)
-                }
+        if (sideHero) item {
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                RemoteImage(shop.imageUrl, Modifier.width(minOf(380.dp, width * 0.45f)).height(210.dp).clip(RoundedCornerShape(24.dp)), full = true)
+                Box(Modifier.weight(1f)) { ShopInfo(d) }
             }
+        } else {
+            item { RemoteImage(shop.imageUrl, Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(24.dp)), full = true) }
+            item { ShopInfo(d) }
         }
         val promos = d.promos.orEmpty()
         if (promos.isNotEmpty()) item {
@@ -300,7 +303,7 @@ private fun ShopContent(
                 items(d.categories, key = { it.id }) { cat -> Chip(cat.name, category == cat.id) { setCategory(cat.id) } }
             }
         }
-        items(items, key = { it.id }, contentType = { "menu" }) { item ->
+        grid(items, columns, { it.id }, "menu", gap = 14.dp) { item ->
             MenuRow(item, d.deals?.get(item.id), qtyOf(item.id), shop.isOpen && item.isAvailable, { onAdd(item) }, { onRemove(item) }, isFav(item.id), { onFav(item) })
         }
         shop.hours?.let { h -> if (h.auto) item(key = "hours") { HoursTable(h) } }
@@ -311,6 +314,77 @@ private fun ShopContent(
             }
         }
         if ((shop.ratingCount ?: 0) > 0) item(key = "reviews") { ReviewsSection(shop.id, shop.ratingCount ?: 0) }
+    }
+}
+
+/** ชื่อร้าน คำอธิบาย คะแนน คิว วิธีรับ */
+@Composable
+private fun ShopInfo(d: ShopDetail) {
+    val c = K.colors
+    val shop = d.shop
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(shop.name, style = KType.title2, color = c.ink)
+        if (shop.description.isNotEmpty()) Text(shop.description, style = KType.subheadline, color = c.muted)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (shop.rating != null) item {
+                InfoChip(Icons.Filled.Star, String.format(Locale.US, "%.1f", shop.rating) + if ((shop.ratingCount ?: 0) > 0) " (${shop.ratingCount})" else "", ChipTone.Warn)
+            }
+            item {
+                InfoChip(
+                    Icons.Outlined.AccessTime,
+                    if (!shop.isOpen) "ปิดอยู่" else if (shop.queueCount > 0) "${shop.queueCount} คิว · ~${shop.waitMinutes} นาที" else "${shop.prepMinutes} นาที",
+                    if (shop.isOpen) ChipTone.Ok else ChipTone.Neutral,
+                )
+            }
+            if (shop.methods.pickup) item { InfoChip(Icons.Outlined.ShoppingBag, "รับที่ร้าน") }
+            if (shop.methods.delivery) item { InfoChip(Icons.Outlined.DeliveryDining, "ร้านส่ง", ChipTone.Brand) }
+            if (shop.methods.dinein) item { InfoChip(Icons.Outlined.Restaurant, "กินที่ร้าน") }
+        }
+        ShopStatusExtras(shop)
+        val t = shop.delivery?.text
+        if (shop.methods.delivery && !t.isNullOrEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Inventory2, null, tint = c.muted, modifier = Modifier.size(15.dp))
+            Text(t, style = KType.footnote, color = c.muted)
+        }
+    }
+}
+
+/** ตะกร้าข้างเมนูบนจอกว้าง: แก้จำนวนได้เลย ปุ่มไปจ่ายอยู่ด้านล่าง */
+@Composable
+private fun CartPanel(shopId: String, open: Boolean, modifier: Modifier) {
+    val c = K.colors
+    val nav = LocalNav.current
+    val cart = AppState.cart
+    val carts by cart.carts.collectAsState()
+    val lines = carts[shopId].orEmpty()
+    Column(modifier.background(c.surface)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("ตะกร้า", style = KType.title3, color = c.ink)
+            if (lines.isEmpty()) Column(
+                Modifier.fillMaxWidth().padding(vertical = 40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally,
+            ) {
+                Icon(Icons.Outlined.ShoppingBag, null, tint = c.muted, modifier = Modifier.size(30.dp))
+                Text(if (open) "แตะ + ที่เมนูเพื่อใส่ตะกร้า" else "ร้านปิดอยู่ ยังสั่งไม่ได้", style = KType.subheadline, color = c.muted, textAlign = TextAlign.Center)
+            }
+            lines.forEach { l ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(l.name, style = KType.headline, color = c.ink)
+                    if (l.choiceText.isNotEmpty()) Text(l.choiceText, style = KType.footnote, color = c.muted)
+                    if (l.note.isNotEmpty()) Text("หมายเหตุ: ${l.note}", style = KType.footnote, color = c.muted)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.weight(1f)) { SoftPrice(l.unitPrice * l.qty, KType.headline, c.ink) }
+                        RoundIcon(Icons.Filled.Remove, "ลด ${l.name}", c.fill, c.ink, true) { cart.setQty(shopId, l.key, l.qty - 1) }
+                        Text("${l.qty}", style = KType.headline, color = c.ink)
+                        RoundIcon(Icons.Filled.Add, "เพิ่ม ${l.name}", c.fill, c.ink, l.qty < 50) { cart.setQty(shopId, l.key, l.qty + 1) }
+                    }
+                    HorizontalDivider(Modifier.padding(top = 8.dp), color = c.line)
+                }
+            }
+        }
+        if (lines.isNotEmpty()) PrimaryButton(
+            "ไปจ่ายเงิน", { nav.navigate(Routes.checkout(shopId)) }, Modifier.navigationBarsPadding().padding(16.dp),
+            orange = true, price = lines.sumOf { it.qty * it.unitPrice },
+        )
     }
 }
 

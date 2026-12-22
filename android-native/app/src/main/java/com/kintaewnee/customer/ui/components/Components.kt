@@ -250,7 +250,8 @@ fun TopBar(
     val c = K.colors
     Column(Modifier.fillMaxWidth().background(c.bgSoft).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) {
+            // หน้าแรกของช่องขวา (จอกว้าง) ไม่มีที่ให้กลับ
+            if (onBack != null && !LocalNav.current.atRoot) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "กลับ", tint = c.ink) }
             } else {
                 Spacer(Modifier.width(12.dp))

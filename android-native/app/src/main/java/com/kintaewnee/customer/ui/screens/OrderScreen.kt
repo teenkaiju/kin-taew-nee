@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -60,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.caverock.androidsvg.SVG
 import com.kintaewnee.customer.AppState
@@ -72,11 +74,14 @@ import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
 import com.kintaewnee.customer.ui.baht
 import com.kintaewnee.customer.ui.components.Card
+import com.kintaewnee.customer.ui.components.CardColumns
 import com.kintaewnee.customer.ui.components.ErrorBanner
 import com.kintaewnee.customer.ui.components.Field
 import com.kintaewnee.customer.ui.components.Loading
+import com.kintaewnee.customer.ui.components.LocalScreen
 import com.kintaewnee.customer.ui.components.NoteBox
 import com.kintaewnee.customer.ui.components.PrimaryButton
+import com.kintaewnee.customer.ui.components.rememberColumns
 import com.kintaewnee.customer.ui.components.SecondaryButton
 import com.kintaewnee.customer.ui.components.SettingsLinkButton
 import com.kintaewnee.customer.ui.components.Tone
@@ -157,10 +162,11 @@ fun OrderScreen(id: String) {
         val o = d.order
         val paying = o.status == "pending_payment" || o.status == "awaiting_slip"
         val refund = d.refund != null && !paying
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
+        val screen = LocalScreen.current
+        // จอกว้าง: การ์ดสองคอลัมน์
+        val columns = minOf(2, rememberColumns(min = 330.dp, gap = 14.dp, width = minOf(screen.pane, 1040.dp)))
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+        CardColumns(columns, Modifier.widthIn(max = if (screen.wide) 1040.dp else Dp.Unspecified).fillMaxWidth().padding(16.dp).navigationBarsPadding()) {
             ErrorBanner(error)
             if (refund) RefundBlock(d) { scope.launch { load() } } else HeaderCard(d)
             if (paying) {
@@ -203,6 +209,7 @@ fun OrderScreen(id: String) {
             ContactRow(d)
             if (o.method != "delivery") NavigateLink(d)
             Spacer(Modifier.height(24.dp))
+        }
         }
     }
 

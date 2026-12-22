@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -88,7 +89,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.R
@@ -110,6 +113,7 @@ import com.kintaewnee.customer.ui.components.EmptyState
 import com.kintaewnee.customer.ui.components.ErrorBanner
 import com.kintaewnee.customer.ui.components.InfoChip
 import com.kintaewnee.customer.ui.components.Loading
+import com.kintaewnee.customer.ui.components.LocalScreen
 import com.kintaewnee.customer.ui.components.NoteBox
 import com.kintaewnee.customer.ui.components.Pill
 import com.kintaewnee.customer.ui.components.RatingLabel
@@ -117,6 +121,8 @@ import com.kintaewnee.customer.ui.components.RemoteImage
 import com.kintaewnee.customer.ui.components.SettingsLinkButton
 import com.kintaewnee.customer.ui.components.Tag
 import com.kintaewnee.customer.ui.components.Tone
+import com.kintaewnee.customer.ui.components.grid
+import com.kintaewnee.customer.ui.components.rememberColumns
 import com.kintaewnee.customer.ui.components.rememberLocationRequest
 import com.kintaewnee.customer.ui.theme.K
 import com.kintaewnee.customer.ui.theme.KType
@@ -127,6 +133,8 @@ import kotlinx.coroutines.launch
 import java.net.URLEncoder
 import java.util.Locale
 
+/** เนื้อหาหน้าแรกไม่กว้างเกินนี้บนจอใหญ่ */
+private val HOME_MAX = 1240.dp
 private val methods = listOf("all" to "ทั้งหมด", "pickup" to "รับที่ร้าน", "delivery" to "ร้านส่ง", "dinein" to "กินที่ร้าน")
 private val cuisines: List<Pair<String, ImageVector>> = listOf(
     "ข้าวมันไก่" to Icons.Outlined.Restaurant,
@@ -234,6 +242,11 @@ fun HomeScreen() {
         openCount > 0 -> "วันนี้กินอะไรดี? เปิดอยู่ $openCount ร้าน"
         else -> "ตอนนี้ร้านปิดหมด ดูเมนูไว้ก่อนได้"
     }
+    // จอกว้าง: ค้นหากับตัวกรองแถวเดียว แบนเนอร์คู่กับจับฉลาก ร้านหลายคอลัมน์
+    val screen = LocalScreen.current
+    val columns = rememberColumns(width = minOf(screen.pane, HOME_MAX))
+    val oneRow = screen.wide && screen.pane >= 640.dp
+
     val placeText = placeName ?: if (location != null) "ตำแหน่งปัจจุบัน" else "ร้านหลัง มจพ."
 
     PullToRefreshBox(
@@ -242,7 +255,7 @@ fun HomeScreen() {
         modifier = Modifier.fillMaxSize().background(c.bgSoft),
     ) {
         LazyColumn(
-            Modifier.fillMaxSize().statusBarsPadding(),
+            Modifier.align(Alignment.TopCenter).widthIn(max = if (screen.wide) HOME_MAX else Dp.Unspecified).fillMaxSize().statusBarsPadding(),
             contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
@@ -273,7 +286,7 @@ fun HomeScreen() {
                         }
                     }
                     Text(greeting, style = KType.title2, color = c.ink)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         SearchField(q, { q = it }, Modifier.weight(1f))
                         FilterMenu(
                             openOnly, { openOnly = it }, sortBy,
@@ -281,8 +294,11 @@ fun HomeScreen() {
                             favOnly,
                             { if (me?.user != null) favOnly = it else nav.navigate(Routes.LOGIN) },
                         )
+                        if (oneRow) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            methods.forEach { m -> Chip(m.second, method == m.first) { method = m.first } }
+                        }
                     }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!oneRow) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(methods) { m -> Chip(m.second, method == m.first) { method = m.first } }
                     }
                 }
@@ -291,7 +307,12 @@ fun HomeScreen() {
             if (needle.isNotEmpty()) {
                 if (hits.isNotEmpty()) item(key = "hits") { MenuResults(q, hits) }
             } else {
-                item(key = "banners") { PromoCarousel(openBanners) }
+                item(key = "banners") {
+                    if (screen.wide) Row(verticalAlignment = Alignment.Top) {
+                        Box(Modifier.weight(1f)) { PromoCarousel(openBanners, 220.dp) }
+                        SpinTall(Modifier.padding(end = 16.dp).width(if (screen.pane < 900.dp) 220.dp else 300.dp).height(220.dp)) { nav.navigate(Routes.SPIN) }
+                    } else PromoCarousel(openBanners)
+                }
                 me?.user?.let { u -> item(key = "again-" + u.id) { OrderAgainRow(u.id) } }
                 item(key = "cuisines") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -317,7 +338,7 @@ fun HomeScreen() {
                         }
                     }
                 }
-                item(key = "spin") { SpinEntry(Modifier.padding(horizontal = 16.dp)) { nav.navigate(Routes.SPIN) } }
+                if (!screen.wide) item(key = "spin") { SpinEntry(Modifier.padding(horizontal = 16.dp)) { nav.navigate(Routes.SPIN) } }
                 if (cuisine == null && popular.isNotEmpty()) item(key = "popular") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionTitle("ยอดนิยมใกล้คุณ")
@@ -350,12 +371,12 @@ fun HomeScreen() {
                     )
                 }
             }
-            items(adShops, key = { "ad-" + it.id }, contentType = { "shop" }) { s ->
+            grid(adShops, columns, { "ad-" + it.id }, "shop", side = 16.dp) { s ->
                 ShopCard(
                     s,
                     distance = loc.distanceText(s.lat, s.lng),
                     fav = s.id in favIds,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = if (columns > 1) 0.dp else 16.dp),
                     ad = true,
                     onFav = {
                         if (me?.user != null) AppState.favorites.toggle(s.id) else nav.navigate(Routes.LOGIN)
@@ -365,12 +386,12 @@ fun HomeScreen() {
                     nav.navigate(Routes.shop(s.id))
                 }
             }
-            items(shown, key = { it.id }, contentType = { "shop" }) { s ->
+            grid(shown, columns, { it.id }, "shop", side = 16.dp) { s ->
                 ShopCard(
                     s,
                     distance = loc.distanceText(s.lat, s.lng),
                     fav = s.id in favIds,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = if (columns > 1) 0.dp else 16.dp),
                     onFav = {
                         if (me?.user != null) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -572,6 +593,21 @@ private fun SpinEntry(modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
+/** ทางเข้าสุ่มกินบนจอกว้าง: การ์ดสูงเท่าแบนเนอร์ */
+@Composable
+private fun SpinTall(modifier: Modifier, onClick: () -> Unit) {
+    val c = K.colors
+    Column(
+        modifier.shadow(6.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black.copy(alpha = 0.05f), spotColor = Color.Black.copy(alpha = 0.06f))
+            .clip(RoundedCornerShape(22.dp)).background(c.surface).clickable(onClick = onClick).padding(14.dp),
+        Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+    ) {
+        MiniCards()
+        Text("คิดไม่ออก? เขย่าสุ่มเลย", style = KType.headline, color = c.ink, textAlign = TextAlign.Center)
+        Text("เขย่าเครื่องหรือแตะเพื่อเปิด", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center)
+    }
+}
+
 @Composable
 private fun MiniCards() {
     val c = K.colors
@@ -589,12 +625,12 @@ private fun MiniCards() {
 /** แบนเนอร์ใหญ่ด้านบน: โฆษณาร้าน (เลื่อนเองทุก 6 วินาที) · ไม่มีโฆษณา = การ์ดแนะนำของแอป */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PromoCarousel(banners: List<Banner>) {
+private fun PromoCarousel(banners: List<Banner>, height: Dp = 170.dp) {
     val c = K.colors
     val nav = LocalNav.current
     if (banners.isEmpty()) {
         Row(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().heightIn(min = 170.dp)
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().heightIn(min = height)
                 .shadow(6.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black.copy(alpha = 0.05f), spotColor = Color.Black.copy(alpha = 0.06f))
                 .clip(RoundedCornerShape(22.dp)).background(c.surface).clickable { nav.navigate(Routes.SPIN) }.padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -627,7 +663,7 @@ private fun PromoCarousel(banners: List<Banner>) {
         }
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HorizontalPager(pager, contentPadding = PaddingValues(horizontal = 16.dp), pageSpacing = 10.dp, modifier = Modifier.height(170.dp)) { i ->
+        HorizontalPager(pager, contentPadding = PaddingValues(horizontal = 16.dp), pageSpacing = 10.dp, modifier = Modifier.height(height)) { i ->
             val b = banners[i]
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).clickable { Ads.tapBanner(b.id); nav.navigate(Routes.shop(b.shopId)) }) {
                 RemoteImage(b.imageUrl, Modifier.fillMaxSize(), full = true)
