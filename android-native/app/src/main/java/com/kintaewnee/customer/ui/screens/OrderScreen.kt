@@ -69,6 +69,7 @@ import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.OrderDetail
 import com.kintaewnee.customer.store.ImageEncoder
 import com.kintaewnee.customer.store.Push
+import com.kintaewnee.customer.store.OrdersStore
 import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.LocalNav
@@ -136,6 +137,7 @@ fun OrderScreen(id: String) {
         try {
             val next = Api.get<OrderDetail>("/orders/$id")
             Sounds.status(detail?.order?.status, next.order.status)
+            if (detail != null && detail?.order?.status != next.order.status) OrdersStore.poke()
             detail = next
             error = null
         } catch (e: Exception) { error = e.message }
@@ -151,7 +153,8 @@ fun OrderScreen(id: String) {
     LaunchedEffect(Unit) { while (true) { now = nowSec(); delay(1000) } }
 
     val d = detail
-    Column(Modifier.fillMaxSize().background(c.bgSoft)) {
+    if (!LocalScreen.current.wide) PhoneOrder(d, id, now, error, { load() }) { showCancel = true }
+    else Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar(title = d?.order?.let { "ออเดอร์ #${it.code}" } ?: "ออเดอร์", onBack = backAction()) {
             if (d != null && !d.isTerminal) {
                 IconButton(onClick = { nav.navigate(Routes.chat(id)) }) {
@@ -299,11 +302,7 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
             try {
                 press.run {
                     busyText = "กำลังอ่านสลิป…"
-                    val bmp = ImageEncoder.load(ctx, uri, 2400)
-                    val text = ImageEncoder.readQr(bmp)
-                    if (text.isEmpty()) error("อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)")
-                    busyText = "กำลังส่งสลิป…"
-                    Api.uploadSlip("/orders/${o.id}/slip", ImageEncoder.encode(bmp, 1080, 65, gray = true), text)
+                    sendSlip(ctx, uri, o.id) { busyText = "กำลังส่งสลิป…" }
                 } ?: return@launch
                 onUploaded()
             } catch (e: Exception) {
@@ -342,6 +341,15 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
             )
         }
     }
+}
+
+/** อ่าน QR บนสลิป แล้วส่งรูปให้ร้าน (ใช้ทั้งหน้ามือถือและจอกว้าง) */
+suspend fun sendSlip(ctx: android.content.Context, uri: Uri, orderId: String, onSending: () -> Unit) {
+    val bmp = ImageEncoder.load(ctx, uri, 2400)
+    val text = ImageEncoder.readQr(bmp)
+    if (text.isEmpty()) error("อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)")
+    onSending()
+    Api.uploadSlip("/orders/$orderId/slip", ImageEncoder.encode(bmp, 1080, 65, gray = true), text)
 }
 
 /** บันทึกรูป QR ลงคลังรูป (แอปธนาคาร/เป๋าตังสแกนจากรูปได้) */

@@ -278,13 +278,13 @@ fun CopyButton(text: String, title: String = "คัดลอก") {
 
 /** ให้ดาว: ไล่เติมทีละดวงจนถึงดวงที่กด */
 @Composable
-fun StarPicker(rating: Int, size: Dp, onPick: (Int) -> Unit, modifier: Modifier = Modifier) {
+fun StarPicker(rating: Int, size: Dp, onPick: (Int) -> Unit, modifier: Modifier = Modifier, gap: Dp = 4.dp) {
     var shown by remember { mutableIntStateOf(rating) }
     LaunchedEffect(rating) {
         while (shown < rating) { shown++; delay(45) }
         shown = rating
     }
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(gap)) {
         for (n in 1..5) {
             val on = n <= shown
             val pop by animateFloatAsState(if (on) 1f else 0f, if (on) spring(0.45f, Spring.StiffnessMedium) else tween(Motion.CLOSE), label = "star")
