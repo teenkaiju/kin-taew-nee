@@ -175,7 +175,7 @@ private fun rememberBarWidth(tabs: List<RailItem>, tab: Tab): (Fit) -> Dp {
             }
             sum += 8.dp + 48.dp
         }
-        if (front || store.role == Role.Delivery) sum += 8.dp + if (full) 65.dp + maxOf(w(personName(), b(14, W7)), w("หน้าร้าน/ครัว", b(12))) + 34.dp else 78.dp
+        if (front || store.role == Role.Delivery) sum += 8.dp + if (full) 65.dp + maxOf(w(personName(), b(14, W7)), w("หน้าร้าน/ครัว", b(12))) else 48.dp
         sum + 12.dp
     }
 }
