@@ -240,6 +240,8 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
 
     /// สลิปค้างตรวจนานเท่านี้ (วินาที) นับว่าลูกค้ารอนาน
     static let staleSlip = 5 * 60
+    /// แล้วเตือนซ้ำทุกเท่านี้ (ตรงกับ shared/order-sounds.ts และ Push ของเซิร์ฟเวอร์)
+    static let staleRepeat = 10 * 60
 
     var unread: Int { chatUnread ?? 0 }
     var customer: String { (customerName ?? "").isEmpty ? "ลูกค้า" : customerName! }

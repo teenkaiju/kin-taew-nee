@@ -58,7 +58,7 @@ struct OrdersView: View {
             Menu {
                 Toggle("เสียงเตือนออเดอร์ใหม่", isOn: $sound)
                 Toggle("เปิดหน้าจอค้างไว้", isOn: $awake)
-                Button("ลองเสียงเตือน", systemImage: "speaker.wave.2") { Chime.shared.play(times: 1, force: true) }
+                Button("ลองเสียงเตือน", systemImage: "speaker.wave.2") { Chime.shared.play(.newOrder, force: true) }
                 if store.shop?.isOpen == true { Button("ร้านยุ่ง", systemImage: "flame") { withAnimation(Motion.move) { showBusy = true } } }
             } label: { Image(systemName: sound ? "bell.badge" : "bell.slash") }
                 .accessibilityLabel("เสียงเตือนและตัวเลือกหน้าออเดอร์")
