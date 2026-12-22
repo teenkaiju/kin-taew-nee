@@ -1652,7 +1652,8 @@
     right: 12px;
     background: var(--ph-soft);
   }
-  .item-sheet.plain h1 {
+  /* ปุ่มปิดอยู่มุมขวาของแถวชื่อ เว้นที่ให้หัวใจ */
+  .item-sheet.plain .cover-wrap + .stack > .stack > .row:first-child {
     padding-right: 52px;
   }
   .item-sheet .option,
