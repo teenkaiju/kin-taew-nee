@@ -6,6 +6,7 @@ struct LoginView: View {
     @EnvironmentObject private var session: Session
     @State private var email = ""
     @State private var password = ""
+    @State private var showEmail = false
 
     @Environment(\.screen) private var screen
 
@@ -59,6 +60,21 @@ struct LoginView: View {
             .disabled(session.busy)
 
             ErrorBanner(message: session.loginError)
+
+            // สมัคร/เข้าด้วยอีเมล + รหัสผ่าน (เมื่อเซิร์ฟเวอร์ตั้งผู้ส่งอีเมลแล้ว)
+            if session.config?.app?.email == true {
+                if showEmail {
+                    EmailAuthView()
+                } else {
+                    Button {
+                        showEmail = true
+                    } label: {
+                        Label("ใช้อีเมลและรหัสผ่าน", systemImage: "envelope.fill")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(session.busy)
+                }
+            }
 
             if session.config?.demo == true {
                 Section2(title: "บัญชีทดลอง") {

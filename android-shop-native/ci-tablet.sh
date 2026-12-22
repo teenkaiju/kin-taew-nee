@@ -47,7 +47,7 @@ both 51-front-menu menu shop4
 both 52-front-account more shop4
 both 60-courier orders shop5
 both 61-courier-account more shop5
-# กดปุ่มจริงบนจอแนวนอน
+# กดปุ่มจริง (เริ่มแนวนอน)
 turn 1; python3 android-shop-native/ci-tablet-flow.py || FAIL=1
 # แบ่งครึ่งจอ: หน้าต่างกว้าง 400dp ต้องเป็นหน้าแบบมือถือ
 size 600x1920 240; open_page orders; shot 70-narrow

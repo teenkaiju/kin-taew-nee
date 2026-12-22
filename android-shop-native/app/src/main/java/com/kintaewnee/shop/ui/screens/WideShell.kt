@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,7 +53,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role as Kind
@@ -60,8 +60,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.Role
@@ -135,22 +137,50 @@ fun WideShell(tabs: List<RailItem>, tab: Tab, wideOrders: Boolean, content: @Com
 /** เต็ม → ตัดยอดวันนี้และย่อปุ่ม → เหลือชื่อเฉพาะแท็บที่เปิดอยู่ */
 private enum class Fit { Full, Medium, Tight }
 
-/** วางแถวแรกที่พอดีความกว้าง (ลองจากเต็มสุดไปย่อสุด) */
-@Composable
-private fun FitRow(modifier: Modifier, rows: List<@Composable () -> Unit>) = SubcomposeLayout(modifier) { c ->
-    val pick = rows.indices.firstOrNull { i -> i == rows.lastIndex || subcompose("m$i", rows[i]).first().minIntrinsicWidth(c.maxHeight).let { it <= c.maxWidth } } ?: rows.lastIndex
-    val p = subcompose("r$pick", rows[pick]).first().measure(Constraints.fixedWidth(c.maxWidth))
-    layout(c.maxWidth, p.height) { p.place(0, 0) }
-}
-
 @Composable
 private fun ShopBar(tabs: List<RailItem>, tab: Tab, onWalkin: () -> Unit) {
     // ตัวอักษรใหญ่ของเครื่อง: แถบบนขยายได้ไม่เกิน 1.15 เท่า ปุ่มจะได้ไม่ล้น
     val d = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(d.density, minOf(d.fontScale, 1.15f))) {
-        FitRow(Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE, top = 8.dp), Fit.entries.map { f -> { BarRow(tabs, tab, f, onWalkin) } })
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(start = EDGE, end = EDGE, top = 8.dp)) {
+            val width = rememberBarWidth(tabs, tab)
+            BarRow(tabs, tab, if (width(Fit.Full) <= maxWidth) Fit.Full else if (width(Fit.Medium) <= maxWidth) Fit.Medium else Fit.Tight, onWalkin)
+        }
     }
 }
+
+/** ความกว้างที่ BarRow ต้องใช้ในแต่ละแบบ · วัดจากตัวอักษรจริง (ระยะต้องตรงกับ BarRow) */
+@Composable
+private fun rememberBarWidth(tabs: List<RailItem>, tab: Tab): (Fit) -> Dp {
+    val measurer = rememberTextMeasurer(24)
+    val density = LocalDensity.current
+    val store = App.store
+    val front = store.role == Role.Front
+    val now = rememberNow()
+    fun w(text: String, style: TextStyle): Dp = with(density) { measurer.measure(text, style, maxLines = 1).size.width.toDp() }
+    return { fit ->
+        val full = fit == Fit.Full
+        var sum = 44.dp + 12.dp
+        val shown = if (front) tabs.filter { it.tab != Tab.More } else tabs
+        shown.forEach { i ->
+            sum += 2.dp + 28.dp + 19.dp
+            if (fit != Fit.Tight || i.tab == tab) sum += 7.dp + w(i.title, b(15, W6))
+            if (i.badge > 0) sum += 7.dp + maxOf(20.dp, w(if (i.badge > 99) "99+" else "${i.badge}", b(12, W6)) + 10.dp)
+        }
+        if (store.shop?.approved == true) {
+            if (full) sum += 24.dp + maxOf(w("วันนี้ ${num(store.stats?.today ?: 0)} ออเดอร์", b(14, W5)), w(baht(store.stats?.salesToday ?: 0), b(17, W7)))
+            if (store.role != Role.Delivery) {
+                sum += 8.dp + if (full) 60.dp + w("ขายหน้าร้าน", b(15, W6)) else 48.dp
+                sum += 8.dp + if (fit == Fit.Tight) 48.dp else 32.dp + 26.dp + w(if (store.shop?.busy(now) == true) "ยุ่งอยู่" else "ร้านยุ่ง", b(15, W6))
+            }
+            sum += 8.dp + 48.dp
+        }
+        if (front || store.role == Role.Delivery) sum += 8.dp + if (full) 65.dp + maxOf(w(personName(), b(14, W7)), w("หน้าร้าน/ครัว", b(12))) else 48.dp
+        sum + 12.dp
+    }
+}
+
+private fun personName(): String = App.session.user.let { u -> u?.nickname?.ifEmpty { null } ?: u?.name?.ifEmpty { null } ?: "พนักงาน" }
 
 @Composable
 private fun BarRow(tabs: List<RailItem>, tab: Tab, fit: Fit, onWalkin: () -> Unit) {
@@ -260,8 +290,7 @@ private fun SoundMenu() {
 
 @Composable
 private fun Person(full: Boolean, on: Boolean) {
-    val user = App.session.user
-    val name = user?.nickname?.ifEmpty { null } ?: user?.name?.ifEmpty { null } ?: "พนักงาน"
+    val name = personName()
     val front = App.store.role == Role.Front
     Row(
         Modifier.height(48.dp).tap { if (App.router.tab != Tab.More) App.router.select(Tab.More) }.semantics { contentDescription = "บัญชีของ $name" }

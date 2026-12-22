@@ -1,4 +1,4 @@
-"""กดปุ่มจริงบนจอแท็บเล็ตแนวนอน (ใช้ใน ci-tablet.sh เท่านั้น ใช้ข้อมูล seed-ci-tablet.sql) · คู่กับ ios-shop/KinTaewNeeShopUITests/TabletTests.swift"""
+"""กดปุ่มจริงบนจอแท็บเล็ต (ใช้ใน ci-tablet.sh เท่านั้น ใช้ข้อมูล seed-ci-tablet.sql) · คู่กับ ios-shop/KinTaewNeeShopUITests/TabletTests.swift"""
 import subprocess
 import sys
 import time
@@ -49,12 +49,17 @@ expect("กำลังทำ", "ต้องกลับมาที่บอ�
 # ตรวจสลิปแล้วกลับบอร์ด
 open_page("slip=ci-t3")
 expect("ตรวจสลิป #A113", "ต้องเปิดหน้าตรวจสลิป")
-ok &= tap("กลับ", scroll=False)
+ok &= tap("กลับ", scroll=False, exact=True)
 expect("พร้อมแล้ว", "ปิดหน้าสลิปแล้วต้องกลับบอร์ด")
 
+# แนวตั้งเห็นรายการยาวกว่า
+adb("shell", "wm", "size", "1200x1920")
+time.sleep(3)
+
 # รับออเดอร์ที่จ่ายครบจากบอร์ด
+open_page("orders")
 before = count("รับออเดอร์")
-ok &= tap("รับออเดอร์", scroll=False, wait=4)
+ok &= tap("รับออเดอร์", scroll=False, wait=4, exact=True)
 if before == 0 or count("รับออเดอร์") != before - 1:
     ok = False
     print(f"::error::กดรับแล้วใบยังอยู่ช่องใหม่ ({before})")
@@ -63,7 +68,7 @@ shot("22-accepted")
 # เพิ่มเติม: เจอเรื่องคืนเงินที่ค้างก่อน · พนักงานใช้ทั้งจอและกลับมารายการได้
 open_page("more")
 expect("โอนคืนให้", "เพิ่มเติมต้องเปิดเรื่องคืนเงินที่ค้าง")
-ok &= tap("พนักงาน", scroll=False)
+ok &= tap("พนักงาน", scroll=False, exact=True)
 expect("สิทธิ์ของแต่ละแบบ", "หน้าพนักงานต้องมีตารางสิทธิ์")
 ok &= tap("กลับไปรายการเพิ่มเติม", scroll=False)
 expect("รายงานยอดขาย", "ต้องกลับมารายการเพิ่มเติม")
@@ -75,11 +80,11 @@ expect("พิมพ์ข้อความถึงลูกค้า", "ห�
 
 # เมนู: แก้ราคาแล้วรายการกลางต้องเปลี่ยนตาม
 open_page("menu")
-ok &= tap("ราคา", scroll=False)
+ok &= tap("40", scroll=False, exact=True)
 adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
 adb("shell", "input", "text", "7")
 time.sleep(1)
 ok &= tap("บันทึก", scroll=False, wait=4)
-expect("7฿", "ราคาใหม่ต้องขึ้นในรายการเมนู")
+expect("407฿", "ราคาใหม่ต้องขึ้นในรายการเมนู")
 shot("31-menu-saved")
 sys.exit(0 if ok else 1)

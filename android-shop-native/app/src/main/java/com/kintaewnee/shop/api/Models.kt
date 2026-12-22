@@ -28,7 +28,9 @@ object FlagSerializer : KSerializer<Boolean> {
 typealias Flag = @Serializable(with = FlagSerializer::class) Boolean
 
 @Serializable data class TokenPair(val accessToken: String, val refreshToken: String, val expiresIn: Int = 3600)
-@Serializable data class AuthConfig(val demo: Boolean? = null)
+@Serializable data class AuthConfig(val demo: Boolean? = null, val app: App? = null) {
+    @Serializable data class App(val email: Boolean? = null)
+}
 
 // ---------- ผู้ใช้ ----------
 
