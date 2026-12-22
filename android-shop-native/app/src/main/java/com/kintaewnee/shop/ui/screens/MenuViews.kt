@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,8 +78,12 @@ import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.TextBtn
 import com.kintaewnee.shop.ui.components.Tone
 import com.kintaewnee.shop.ui.components.card
+import com.kintaewnee.shop.ui.components.colors
+import com.kintaewnee.shop.ui.components.grid
+import com.kintaewnee.shop.ui.components.rememberColumns
 import com.kintaewnee.shop.ui.components.rememberCropPicker
 import com.kintaewnee.shop.ui.components.rememberLoader
+import com.kintaewnee.shop.ui.imageUrl
 import com.kintaewnee.shop.ui.satang
 import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
@@ -85,6 +91,7 @@ import com.kintaewnee.shop.ui.theme.KType
 import com.kintaewnee.shop.ui.theme.medium
 import com.kintaewnee.shop.ui.theme.semibold
 import com.kintaewnee.shop.ui.thumb
+import kotlin.math.max
 import kotlinx.serialization.json.JsonNull
 
 private sealed interface MenuSheet {
@@ -123,6 +130,7 @@ fun MenuView() {
     val categories = d?.categories.orEmpty()
     val out = ingredients.filter { !it.available }
 
+    val columns = rememberColumns()
     LazyPage("เมนู", refresh = { menu.load() }, actions = {
         TextBtn("+ เพิ่ม", Modifier.padding(end = 8.dp)) { sheet = if (tab == "menu") MenuSheet.Add else MenuSheet.NewIngredient }
     }) {
@@ -139,17 +147,17 @@ fun MenuView() {
                 }
             }
             if (d.items.isEmpty()) item("empty") { EmptyNote("ยังไม่มีเมนู กด \"+ เพิ่ม\" เพื่อเริ่ม") }
-            items(d.items.filter { category == "all" || it.categoryId == category }, key = { it.id }, contentType = { "menu" }) { i ->
+            grid(d.items.filter { category == "all" || it.categoryId == category }, columns, { it.id }, "menu") { i, m ->
                 MenuRow(
-                    i, ingredients, i.id in working, Modifier.animateItem(), onPhoto = { photoFor = i.id; pick() },
+                    i, ingredients, i.id in working, m, onPhoto = { photoFor = i.id; pick() },
                     onStock = { patch("/shop/menu/items/${i.id}", i.id, mapOf("available" to !i.available)) }, onSheet = { sheet = it },
                 ) { ask = Ask("ลบ ${i.name}?", null, "ลบเมนู") { patch("/shop/menu/items/${i.id}", i.id, mapOf("deleted" to true)) } }
             }
             if (d.items.isNotEmpty()) item("note") { Hint("ปิดเมนูที่หมดแล้ว ลูกค้าจะเห็นเป็น \"หมดแล้ว\" และสั่งไม่ได้ทันที") }
         } else {
             if (ingredients.isEmpty()) item("empty") { EmptyNote("ยังไม่มีวัตถุดิบ เพิ่มแล้วไปผูกกับเมนูหรือตัวเลือกในแท็บเมนู") }
-            items(ingredients, key = { it.id }, contentType = { "ing" }) { x ->
-                Row(Modifier.animateItem().card(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            grid(ingredients, columns, { it.id }, "ing") { x, m ->
+                Row(m.card(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         T(x.name, KType.body.semibold(), if (x.available) K.colors.ink else K.colors.bad)
                         Hint(usage(x.id, d.items))
@@ -176,7 +184,7 @@ fun MenuView() {
     }
 }
 
-private fun names(ids: List<String>, all: List<Ingredient>) = ids.mapNotNull { id -> all.firstOrNull { it.id == id }?.name }.joinToString(", ")
+fun names(ids: List<String>, all: List<Ingredient>) = ids.mapNotNull { id -> all.firstOrNull { it.id == id }?.name }.joinToString(", ")
 
 private fun whyOut(i: MenuItem, all: List<Ingredient>): String? {
     if (!i.available || i.sellable) return null
@@ -226,7 +234,7 @@ private fun MenuRow(
 private fun save(menu: Loader<MenuResponse>, method: String, path: String, body: Map<String, Any?>, done: () -> Unit) = menu.go(done) { Api.run(method, path, body) }
 
 @Composable
-private fun NameSheet(title: String, placeholder: String, path: String, menu: Loader<MenuResponse>, onClose: () -> Unit) {
+fun NameSheet(title: String, placeholder: String, path: String, menu: Loader<MenuResponse>, onClose: () -> Unit) {
     var name by remember { mutableStateOf("") }
     Sheet(onClose, title, locked = menu.busy) { close ->
         Field("ชื่อ", name, { name = it.take(40) }, placeholder = placeholder)
@@ -277,7 +285,7 @@ private fun AddItemSheet(categories: List<MenuCategory>, menu: Loader<MenuRespon
 
 /** ผูกวัตถุดิบหลักกับเมนู (หมดตัวไหน = เมนูหมด) */
 @Composable
-private fun LinkSheet(i: MenuItem, ingredients: List<Ingredient>, menu: Loader<MenuResponse>, onClose: () -> Unit) {
+fun LinkSheet(i: MenuItem, ingredients: List<Ingredient>, menu: Loader<MenuResponse>, onClose: () -> Unit) {
     var picked by remember { mutableStateOf(i.ingredients.orEmpty()) }
     Sheet(onClose, "วัตถุดิบของ ${i.name}", locked = menu.busy) { close ->
         Hint("วัตถุดิบหลักของเมนู (หมด = เมนูหมด) · ถ้าใช้แค่บางตัวเลือก ให้ผูกที่ปุ่ม \"ตัวเลือก\" แทน")
@@ -309,7 +317,7 @@ private class GroupDraft(name: String = "", required: Boolean = false, max: Stri
 
 /** แก้ตัวเลือกของเมนู (ขนาด ท็อปปิ้ง) ผูกวัตถุดิบต่อตัวเลือกได้ */
 @Composable
-private fun OptionsSheet(i: MenuItem, ingredients: List<Ingredient>, menu: Loader<MenuResponse>, onClose: () -> Unit) {
+fun OptionsSheet(i: MenuItem, ingredients: List<Ingredient>, menu: Loader<MenuResponse>, onClose: () -> Unit) {
     val groups = remember {
         mutableStateListOf<GroupDraft>().apply {
             addAll(i.groups.map { g -> GroupDraft(g.name, g.min >= 1, g.max.toString(), g.choices.map { ChoiceDraft(it.name, bahtInput(it.price), it.ingredients?.firstOrNull().orEmpty(), it.id) }, g.id) })
