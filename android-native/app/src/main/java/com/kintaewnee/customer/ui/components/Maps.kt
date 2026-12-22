@@ -1,5 +1,7 @@
 package com.kintaewnee.customer.ui.components
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -95,9 +97,7 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.snapshotter.MapSnapshotter
-import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Point
 import kotlin.math.abs
@@ -281,7 +281,7 @@ private fun MapFrame(
     val ctx = LocalContext.current
     val hintNow by rememberUpdatedState(onHint)
     val pickNow by rememberUpdatedState(onPick)
-    val holder = remember { MapHolder(ctx, point, zoom, pinned, c.brand.toArgb(), { hintNow() }, { pickNow(it) }) }
+    val holder = remember { MapHolder(ctx, point, zoom, pinned, { hintNow() }, { pickNow(it) }) }
     // แผนที่ต้องหยุดวาดเมื่อแอปไม่ได้อยู่หน้าจอ และคืนหน่วยความจำเมื่อออกจากหน้า
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
@@ -293,7 +293,11 @@ private fun MapFrame(
     LaunchedEffect(me, holder.styled) { if (me != null) holder.showMe(me) }
     Box(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(14.dp)).background(c.fill).semantics { contentDescription = label }) {
         AndroidView({ holder.root }, Modifier.fillMaxSize())
-        if (!pinned || !holder.styled) Pin(Modifier.align(Alignment.Center))
+        // ปักหมุด/ระหว่างโหลด = หมุดอยู่กลางจอ · ไว้ดู = หมุดติดพิกัด (คำนวณตอนวาด ไม่ต้องจัดหน้าใหม่ทุกเฟรมที่เลื่อนแผนที่)
+        Pin(Modifier.align(Alignment.Center).graphicsLayer {
+            val at = holder.pinAt?.takeIf { pinned } ?: return@graphicsLayer
+            translationX = at.x; translationY = at.y
+        })
         Column(Modifier.align(Alignment.TopEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val tool = Modifier.shadow(4.dp, RoundedCornerShape(12.dp)).background(c.surface)
             Box(tool) { MapButton(Icons.Outlined.MyLocation, "ไปตำแหน่งของฉัน", onLocate) }
@@ -353,7 +357,6 @@ private class MapHolder(
     private var point: MapPoint?,
     private val firstZoom: Double,
     private val pinned: Boolean,
-    private val pinColor: Int,
     onHint: () -> Unit,
     private val onPick: (MapPoint) -> Unit,
 ) {
@@ -361,8 +364,10 @@ private class MapHolder(
         private set
     var failed by mutableStateOf(false)
         private set
+    /** หมุดห่างจากกลางแผนที่กี่พิกเซล */
+    var pinAt by mutableStateOf<Offset?>(null)
+        private set
     private var map: MapLibreMap? = null
-    private var source: GeoJsonSource? = null
     private var byHand = false
     private var at = Lifecycle.State.INITIALIZED
     private val view: MapView
@@ -390,7 +395,11 @@ private class MapHolder(
             map = m
             // จุดเปลี่ยนไประหว่างรอแผนที่เปิด
             point?.takeIf { it != p }?.let { m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(it.lat, it.lng), 17.0)) }
-            if (pinned) m.uiSettings.isScrollGesturesEnabled = false
+            if (pinned) {
+                m.uiSettings.isScrollGesturesEnabled = false
+                m.addOnCameraMoveListener { movePin() }
+                m.addOnCameraIdleListener { movePin() }
+            }
             m.addOnCameraMoveStartedListener { why -> byHand = why == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE }
             m.addOnCameraIdleListener {
                 if (pinned || !byHand) return@addOnCameraIdleListener
@@ -399,21 +408,9 @@ private class MapHolder(
                 val now = MapPoint.of(t.latitude, t.longitude)
                 if (now != point) { point = now; onPick(now) }
             }
-            m.setStyle(Style.Builder().fromUri(MapStyle.URL)) { s ->
-                val spot = point
-                if (pinned && spot != null) {
-                    s.addImage(PIN, pinBitmap(view.resources.displayMetrics.density, pinColor))
-                    val src = GeoJsonSource(PIN, Point.fromLngLat(spot.lng, spot.lat))
-                    s.addSource(src)
-                    s.addLayer(
-                        SymbolLayer(PIN, PIN).withProperties(
-                            PropertyFactory.iconImage(PIN), PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
-                            PropertyFactory.iconAllowOverlap(true), PropertyFactory.iconIgnorePlacement(true),
-                        ),
-                    )
-                    source = src
-                }
+            m.setStyle(Style.Builder().fromUri(MapStyle.URL)) {
                 styled = true
+                movePin()
                 failed = false
             }
         }
@@ -427,7 +424,14 @@ private class MapHolder(
         val m = map ?: return
         val z = if (first) 17.0 else max(m.cameraPosition.zoom, 16.0)
         m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(p.lat, p.lng), z), 500)
-        source?.setGeoJson(Point.fromLngLat(p.lng, p.lat))
+        movePin()
+    }
+
+    private fun movePin() {
+        val m = map ?: return
+        val p = point ?: return
+        val at = m.projection.toScreenLocation(LatLng(p.lat, p.lng))
+        pinAt = Offset(at.x - view.width / 2f, at.y - view.height / 2f)
     }
 
     /** จุดฟ้า + เลื่อนไปดูว่าเราอยู่ตรงไหน */
@@ -468,7 +472,7 @@ private class MapHolder(
         if (at != Lifecycle.State.DESTROYED) { view.onDestroy(); at = Lifecycle.State.DESTROYED }
     }
 
-    private companion object { const val PIN = "ktn-pin"; const val ME = "ktn-me" }
+    private companion object { const val ME = "ktn-me" }
 }
 
 /**
