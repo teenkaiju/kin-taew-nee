@@ -41,7 +41,7 @@ def orders():
     shot("02-problem")
     press("กลับไปทำต่อ")
     press("กำลังทำ ")
-    see("#A114")
+    see("#A102")
     shot("03-cooking")
     press("เปลี่ยน", scroll=True, exact=True)
     see("ใครไปส่ง")
