@@ -28,6 +28,7 @@ jobs:
       matrix:
         include:
           - { only: testCart, look: "" }
+          - { only: testOrders, look: "" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -45,7 +46,9 @@ jobs:
         run: |
           D=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][0]['udid'])")
           xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b > /dev/null; sleep 90
-          bash ios/ci-tablet.sh iPhone
+          bash ios/ci-tablet.sh iPhone && exit 0
+          grep -q "failed to initialize for UI testing" iPhone.log || exit 1
+          echo "simulator did not start, once more"; bash ios/ci-tablet.sh iPhone
       - if: ${{ !cancelled() }}
         run: |
           python3 -m pip install --break-system-packages -q pillow
