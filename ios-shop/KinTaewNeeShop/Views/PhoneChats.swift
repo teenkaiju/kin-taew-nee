@@ -44,7 +44,7 @@ struct PhoneChats: View {
     private func loadPeek() async { if store.isOwner { peek = try? await APIClient.shared.get("/shop/support?peek=1") } }
 
     private func row(_ o: ShopOrder, _ now: Int) -> some View {
-        let wait = o.chatLast.map { !$0.mine && now - $0.at >= 180 ? (now - $0.at) / 60 : 0 } ?? 0
+        let wait = o.awaitingReply.map { now - $0 >= 180 ? (now - $0) / 60 : 0 } ?? 0
         return line(name: o.customer, code: "#\(o.code)", time: BKK.relative(o.lastChatAt), text: o.chatLast.map { ($0.mine ? "คุณ: " : "") + $0.body } ?? "ยังไม่มีข้อความ", unread: o.unread, wait: wait, status: o.unpaid || o.status == "cancelled" ? o.status : nil)
     }
 

@@ -204,7 +204,7 @@ fun ChatsView() {
             items(shown, key = { it.id }) { o ->
                 val last = o.chatLast
                 // ลูกค้าทักแล้วยังไม่ตอบกี่นาที (ไม่ถึง 3 นาที = 0)
-                val wait = if (last != null && !last.mine && now - last.at >= 180) (now - last.at) / 60 else 0
+                val wait = o.awaitingReply?.takeIf { now - it >= 180 }?.let { (now - it) / 60 } ?: 0
                 ChatRow(
                     o.customer.take(1), "#${o.code} · ${o.customer}", BKK.relative(o.lastChatAt), last?.let { (if (it.mine) "คุณ: " else "") + it.body } ?: "ยังไม่มีข้อความ",
                     o.unread, o.status, wait, selected == Route.Chat(o.id), Modifier.animateItem(),

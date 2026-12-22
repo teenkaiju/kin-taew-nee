@@ -71,7 +71,7 @@ fun PhoneChats() {
                 if (list.isEmpty()) PintoEmpty("ยังไม่มีแชทลูกค้า", "มีออเดอร์แล้วคุยกับลูกค้าได้ที่นี่")
                 else PhoneRows(list, { it.id }) { o ->
                     val last = o.chatLast
-                    val wait = if (last != null && !last.mine && now - last.at >= 180) (now - last.at) / 60 else 0
+                    val wait = o.awaitingReply?.takeIf { now - it >= 180 }?.let { (now - it) / 60 } ?: 0
                     ChatLine(o.customer, "#${o.code}", BKK.relative(o.lastChatAt), last?.let { (if (it.mine) "คุณ: " else "") + it.body } ?: "ยังไม่มีข้อความ", o.unread, wait, o.status.takeIf { o.unpaid || it == "cancelled" }) { router.push(Route.Chat(o.id)) }
                 }
                 if (store.isOwner) PhoneGroup {

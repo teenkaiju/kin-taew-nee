@@ -86,8 +86,8 @@ struct ChatsView: View {
 
     /// ลูกค้าทักแล้วยังไม่ตอบกี่นาที (ไม่ถึง 3 นาที = 0)
     private func waiting(_ o: ShopOrder, _ now: Int) -> Int {
-        guard let c = o.chatLast, !c.mine, now - c.at >= 180 else { return 0 }
-        return (now - c.at) / 60
+        guard let at = o.awaitingReply, now - at >= 180 else { return 0 }
+        return (now - at) / 60
     }
 
     private func row(icon: String?, letter: String, title: String, time: String, body: String, unread: Int, status: String? = nil, wait: Int = 0) -> some View {

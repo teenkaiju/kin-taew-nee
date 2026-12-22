@@ -52,7 +52,7 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [moved, setMoved] = useState<Set<string>>(new Set());
   const [leaving, setLeaving] = useState<Record<string, string>>({});
-  const [chatFor, setChatFor] = useState<string | null>(() => new URLSearchParams(location.search).get("chat"));
+  const [chatFor, setChatFor] = useState<string | null>(null);
   const [soundOn, setSoundOn] = useState(soundReady());
   const [tab, setTab] = useState<ColKey>("new");
   const [method, setMethod] = useState<MethodFilter>("all");
@@ -66,10 +66,6 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
     try {
       const r = await api<{ orders: ShopOrder[]; chats?: ShopOrder[]; stats: Stats; walkins?: Walkin[] }>("/shop/orders");
       const ids = new Set(r.orders.filter((o) => o.status === "slip_review").map((o) => o.id));
-      // เปิดจากแจ้งเตือนแชท (?chat=) แต่ออเดอร์ไม่อยู่บนบอร์ด เช่นลูกค้ายังไม่จ่ายหรือจบแล้ว → ไปห้องแชทในเมนูแชท
-      const linked = seen.current ? null : new URLSearchParams(location.search).get("chat");
-      if (linked && !r.orders.some((o) => o.id === linked && !["completed", "rejected"].includes(o.status)))
-        return navigate(`/shop/chat?chat=${encodeURIComponent(linked)}`, true);
       // ข้อความใหม่ในเมนูแชทดังด้วย ทั้งของออเดอร์บนหน้านี้และแชทที่ยังไม่จ่าย
       const unread = [...r.orders, ...(r.chats ?? [])].reduce((s, o) => s + o.chat_unread, 0);
       // ออเดอร์รอตรวจสลิปนาน: เตือนที่ 5 นาที แล้วทุก 10 นาที
@@ -105,6 +101,11 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
     }
   }, []);
 
+  useEffect(() => {
+    // เปิดจากแจ้งเตือนแชท (?chat=) → ห้องแชทในเมนูแชท เหมือนในแอป (ออเดอร์อาจไม่อยู่หน้านี้ เช่นลูกค้ายังไม่จ่าย)
+    const chat = new URLSearchParams(location.search).get("chat");
+    if (chat) navigate(`/shop/chat?chat=${encodeURIComponent(chat)}`, true);
+  }, []);
   useEffect(() => {
     load();
   }, [load]);

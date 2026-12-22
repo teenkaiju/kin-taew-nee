@@ -262,7 +262,9 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
     var unpaid: Bool { ["pending_payment", "awaiting_slip"].contains(status) }
     /// อยู่หน้าออเดอร์และยังทำขั้นต่อไปได้ (ยังไม่จ่าย ยกเลิก หรือจบแล้ว = คุยได้อย่างเดียว)
     var active: Bool { !isClosed && !unpaid && status != "cancelled" }
-    var needsReply: Bool { unread > 0 || (chatLast.map { !$0.mine } ?? false) }
+    var needsReply: Bool { unread > 0 || awaitingReply != nil }
+    /// ลูกค้าทักล่าสุดเมื่อไร ถ้ายังไม่ได้ตอบและยังตอบได้ (จบหรือยกเลิกแล้ว = ไม่ต้องรอตอบ)
+    var awaitingReply: Int? { isClosed || status == "cancelled" ? nil : chatLast.flatMap { $0.mine ? nil : $0.at } }
     var lastChatAt: Int { chatLast?.at ?? createdAt }
     var next: String? { Labels.next(method: method, status: status) }
 

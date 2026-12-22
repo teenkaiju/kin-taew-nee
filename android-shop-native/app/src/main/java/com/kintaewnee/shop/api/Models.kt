@@ -247,7 +247,9 @@ data class ShopOrder(
     val unpaid: Boolean get() = status == "pending_payment" || status == "awaiting_slip"
     /** อยู่หน้าออเดอร์และยังทำขั้นต่อไปได้ (ยังไม่จ่าย ยกเลิก หรือจบแล้ว = คุยได้อย่างเดียว) */
     val active: Boolean get() = !isClosed && !unpaid && status != "cancelled"
-    val needsReply: Boolean get() = unread > 0 || (chatLast?.let { !it.mine } ?: false)
+    val needsReply: Boolean get() = unread > 0 || awaitingReply != null
+    /** ลูกค้าทักล่าสุดเมื่อไร ถ้ายังไม่ได้ตอบและยังตอบได้ (จบหรือยกเลิกแล้ว = ไม่ต้องรอตอบ) */
+    val awaitingReply: Long? get() = if (isClosed || status == "cancelled") null else chatLast?.takeIf { !it.mine }?.at
     val lastChatAt: Long get() = chatLast?.at ?: createdAt
     val next: String? get() = Labels.next(method, status)
 
