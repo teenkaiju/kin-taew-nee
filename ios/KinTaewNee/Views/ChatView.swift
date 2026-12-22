@@ -18,6 +18,8 @@ struct ChatView: View {
     var beside = false
     /// มือถือ: เลื่อนเข้ามาจากหน้าก่อน (มีลูกศรกลับ) ไม่ใช่แผ่นลอย
     var pushed = false
+    /// ฝังในหน้าออเดอร์บนจอกว้าง: หัวของตัวเอง (มีปุ่มโทรถ้าร้านให้เบอร์) และรายการอาหารเหนือช่องพิมพ์
+    var order: OrderDetail?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -101,14 +103,52 @@ struct ChatView: View {
     @State private var phone: URL?
 
     var body: some View {
-        if pushed { room.toolbarRole(.editor) } else { NavigationStack { room } }
+        if let order {
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Text("แชทกับร้าน").font(.b(17, .bold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    options.font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 44)
+                    if let url = order.shop.phoneURL {
+                        Link(destination: url) { Image(systemName: "phone").round(44, fill: Theme.fill) }.accessibilityLabel("โทรหาร้าน")
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                Divider()
+                room
+            }
+        } else if pushed {
+            room.toolbarRole(.editor)
+        } else {
+            NavigationStack { room }
+        }
+    }
+
+    private var options: some View {
+        Menu {
+            Button("รูปและออเดอร์ในแชทนี้", systemImage: "photo.on.rectangle") { sheet = .media }
+            if open {
+                Button(muted ? "เปิดเสียงแจ้งเตือนแชทนี้" : "ปิดเสียงแจ้งเตือนแชทนี้", systemImage: muted ? "bell" : "bell.slash") {
+                    Task { await setMuted(!muted) }
+                }
+            }
+            Button("แจ้งข้อความไม่เหมาะสม", systemImage: "exclamationmark.bubble") { reportAll = true }
+            if blocked {
+                Button("เลิกบล็อกร้านนี้", systemImage: "hand.raised.slash") { Task { await setBlocked(false) } }
+            } else {
+                Button("บล็อกร้านนี้", systemImage: "hand.raised", role: .destructive) { confirmBlock = true }
+            }
+        } label: {
+            Image(systemName: pushed ? "ellipsis" : "ellipsis.circle").foregroundStyle(pushed || order != nil ? Theme.ink : Theme.brand)
+        }
+        .accessibilityLabel("ตัวเลือกแชท")
     }
 
     private var room: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 10) {
-                    if let info { if pushed { orderPill(info) } else { orderHeader(info) } }
+                    if let info, order == nil { if pushed { orderPill(info) } else { orderHeader(info) } }
                     if blocked {
                         NoteBox(text: "คุณบล็อกร้านนี้แล้ว ร้านส่งข้อความหาคุณไม่ได้ และข้อความเดิมจากร้านถูกซ่อน", tone: .info)
                     }
@@ -168,8 +208,16 @@ struct ChatView: View {
                 if let last = messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
             }
         }
-        .background(Theme.bgSoft)
-        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+        .background(order == nil ? Theme.bgSoft : Theme.surface)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                if let order {
+                    Divider()
+                    OrderLines(detail: order).padding(.horizontal, 16).padding(.vertical, 12).background(Theme.surface)
+                }
+                composer
+            }
+        }
         .toolbar {
             if !beside && !pushed { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } } }
             ToolbarItem(placement: .principal) {
@@ -184,23 +232,7 @@ struct ChatView: View {
                 if pushed, let phone {
                     Link(destination: phone) { Image(systemName: "phone").foregroundStyle(Theme.ink) }.accessibilityLabel("โทรหาร้าน")
                 }
-                Menu {
-                    Button("รูปและออเดอร์ในแชทนี้", systemImage: "photo.on.rectangle") { sheet = .media }
-                    if open {
-                        Button(muted ? "เปิดเสียงแจ้งเตือนแชทนี้" : "ปิดเสียงแจ้งเตือนแชทนี้", systemImage: muted ? "bell" : "bell.slash") {
-                            Task { await setMuted(!muted) }
-                        }
-                    }
-                    Button("แจ้งข้อความไม่เหมาะสม", systemImage: "exclamationmark.bubble") { reportAll = true }
-                    if blocked {
-                        Button("เลิกบล็อกร้านนี้", systemImage: "hand.raised.slash") { Task { await setBlocked(false) } }
-                    } else {
-                        Button("บล็อกร้านนี้", systemImage: "hand.raised", role: .destructive) { confirmBlock = true }
-                    }
-                } label: {
-                    Image(systemName: pushed ? "ellipsis" : "ellipsis.circle").foregroundStyle(pushed ? Theme.ink : Theme.brand)
-                }
-                .accessibilityLabel("ตัวเลือกแชท")
+                options
             }
         }
         .navigationBarTitleDisplayMode(.inline)

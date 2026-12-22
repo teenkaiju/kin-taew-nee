@@ -18,6 +18,8 @@ enum Theme {
     static let ink = Color(light: 0x111111, dark: 0xF5F5F5)
     static let muted = Color(light: 0x6E6E73, dark: 0xA1A1A6)
     static let line = Color(light: 0xE5E5EA, dark: 0x38383A)
+    /// เส้นขอบช่องและปุ่มบนจอกว้าง
+    static let hair = Color(light: 0xECECEE, dark: 0x2C2C2E)
     /// ตัวหนังสือบนปุ่มหลัก (ปุ่มดำในโหมดสว่าง / ขาวในโหมดมืด)
     static let onInk = Color(light: 0xFFFFFF, dark: 0x111111)
     /// พื้นหลังหน้า (อุ่น) และพื้นการ์ด
@@ -52,6 +54,10 @@ extension Color {
 extension Font {
     static func noto(_ size: CGFloat, _ style: Font.TextStyle, _ weight: Font.Weight = .regular) -> Font {
         .custom(Theme.fontName, size: size, relativeTo: style).weight(weight)
+    }
+    /// ขนาดตามแบบจอแท็บเล็ต (ยังขยายตามขนาดตัวอักษรของเครื่อง)
+    static func b(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        noto(size, size >= 28 ? .largeTitle : size >= 19 ? .title3 : size >= 15 ? .body : .footnote, weight)
     }
     static let kLargeTitle = noto(32, .largeTitle, .bold)
     static let kTitle = noto(27, .title, .bold)

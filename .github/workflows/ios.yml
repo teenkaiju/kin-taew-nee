@@ -67,12 +67,14 @@ jobs:
           npm ci > npm.log 2>&1 || { tail -30 npm.log; exit 1; }
           scripts/ci-shop-backend.sh
           npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-customer.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
-          npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-phone.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
-      - name: Open every page on an iPhone
-        run: bash ios/ci-tablet.sh iPhone
       - name: Open every page on an iPad, portrait and landscape
-        if: ${{ !cancelled() }}
         run: bash ios/ci-tablet.sh iPad
+      # ข้อมูลชุดมือถือแทนที่ออเดอร์ของหน้าแท็บเล็ต จึงรันหลัง iPad
+      - name: Open every page on an iPhone
+        if: ${{ !cancelled() }}
+        run: |
+          npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-phone.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
+          bash ios/ci-tablet.sh iPhone
       - uses: actions/upload-artifact@v4
         if: always()
         with:

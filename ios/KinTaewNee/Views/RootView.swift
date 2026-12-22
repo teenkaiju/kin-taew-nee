@@ -12,11 +12,15 @@ struct RootView: View {
     @State private var chatSeenAt: Int?
     @StateObject private var orders = OrdersStore()
     @StateObject private var chrome = TabChrome()
+    @StateObject private var finder = Finder()
+    @StateObject private var loc = LocationProvider()
 
     var body: some View {
         ScreenReader { MainTabs(tab: $tab, chatUnread: chatUnread) }
         .environmentObject(orders)
         .environmentObject(chrome)
+        .environmentObject(finder)
+        .environmentObject(loc)
         .sensoryFeedback(.selection, trigger: tab)
         .fullScreenCover(isPresented: Binding(get: { session.loaded && !session.isLoggedIn && !welcomeSeen }, set: { _ in })) {
             WelcomeView { welcomeSeen = true }
@@ -59,7 +63,7 @@ struct RootView: View {
 }
 
 /// 5 แท็บ (หน้าแรก · จับฉลาก · ออเดอร์ · แชท · บัญชี) แจ้งเตือนอยู่ที่ปุ่มกระดิ่งหน้าแรก
-/// จอแคบ = แถบล่าง · จอกว้าง (iPad) = แถบซ้าย ออเดอร์ แชท บัญชีเป็นสองช่อง
+/// จอแคบ = แถบล่าง · จอกว้าง (iPad) = แถบบน (TopBar) ในทุกแท็บ หน้าร้านและหน้าจ่ายเงินเลื่อนทับทั้งจอ
 private struct MainTabs: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var orders: OrdersStore
@@ -73,27 +77,22 @@ private struct MainTabs: View {
         [
             RailItem(id: 0, title: "หน้าแรก", icon: Image(systemName: "house")),
             RailItem(id: 1, title: "จับฉลาก", icon: Image("PintoTab")),
-            RailItem(id: 2, title: "ออเดอร์", icon: Image(systemName: "receipt"), badge: orders.active.count),
+            RailItem(id: 2, title: "ออเดอร์", icon: Image(systemName: "receipt"), badge: screen.wide ? 0 : orders.active.count),
             RailItem(id: 3, title: "แชท", icon: Image(systemName: "bubble.left.and.bubble.right"), badge: chatUnread),
             RailItem(id: 4, title: "บัญชี", icon: Image(systemName: "person")),
         ]
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            if screen.wide {
-                SideRail(items: items, selected: tab, onTap: pick)
-            }
-            // TabView ตัวเดียวกันทั้งจอแคบและกว้าง: ย่อ/ขยายหน้าต่างแล้วยังอยู่แท็บเดิม
-            TabView(selection: $tab) {
-                ForEach(items) { i in
-                    page(i.id)
-                        .id(resets[i.id, default: 0])
-                        .toolbar(.hidden, for: .tabBar)
-                        .tabItem { Label { Text(i.title) } icon: { i.icon } }
-                        .badge(i.badge)
-                        .tag(i.id)
-                }
+        // TabView ตัวเดียวกันทั้งจอแคบและกว้าง: ย่อ/ขยายหน้าต่างแล้วยังอยู่แท็บเดิม
+        TabView(selection: $tab) {
+            ForEach(items) { i in
+                page(i.id)
+                    .id(resets[i.id, default: 0])
+                    .toolbar(.hidden, for: .tabBar)
+                    .tabItem { Label { Text(i.title) } icon: { i.icon } }
+                    .badge(i.badge)
+                    .tag(i.id)
             }
         }
         // มือถือ: แถบล่างวาดเอง (แผ่นเลื่อนตามแท็บ) ซ่อนเมื่อเปิดหน้าซ้อน
@@ -115,15 +114,40 @@ private struct MainTabs: View {
         }
     }
 
+    private func bar(_ i: Int) -> TopBar {
+        TopBar(items: items, selected: i, onTap: pick)
+    }
+
+    /// จอกว้าง: แถบบนอยู่ในหน้าแรกของแต่ละแท็บ หน้าที่เลื่อนต่อไปมีหัวของตัวเอง
+    private func stack<C: View>(_ i: Int, @ViewBuilder _ content: () -> C) -> some View {
+        NavigationStack {
+            if screen.wide {
+                VStack(spacing: 0) { bar(i); content() }
+                    .background(Theme.bgSoft.ignoresSafeArea())
+                    .toolbar(.hidden, for: .navigationBar)
+                    .appDestinations()
+            } else {
+                content().tabRoot(i).appDestinations()
+            }
+        }
+    }
+
+    private func split<C: View>(_ i: Int, _ empty: String, _ icon: String, @ViewBuilder _ root: @escaping () -> C) -> some View {
+        VStack(spacing: 0) {
+            if screen.wide { bar(i) }
+            SplitStack(split: session.user != nil, empty: empty, icon: icon) { root().tabRoot(i) }.id(session.user?.id)
+        }
+        .background { if screen.wide { Theme.bgSoft.ignoresSafeArea() } }
+    }
+
     @ViewBuilder
     private func page(_ i: Int) -> some View {
-        let user = session.user?.id
         switch i {
-        case 0: NavigationStack { HomeView().tabRoot(0).appDestinations() }
-        case 1: NavigationStack { SpinView(tab: true).tabRoot(1).appDestinations() }
-        case 2: SplitStack(split: user != nil, empty: "เลือกออเดอร์จากรายการด้านซ้าย", icon: "receipt") { OrdersListView().tabRoot(2) }.id(user)
-        case 3: SplitStack(split: user != nil, empty: "เลือกแชทจากรายการด้านซ้าย", icon: "bubble.left.and.bubble.right") { ChatsListView().tabRoot(3) }.id(user)
-        default: SplitStack(split: user != nil, empty: "เลือกจากรายการด้านซ้าย", icon: "person") { AccountView().tabRoot(4) }.id(user)
+        case 0: stack(0) { HomeView() }
+        case 1: stack(1) { SpinView(tab: true) }
+        case 2: stack(2) { if screen.wide && session.isLoggedIn { WideOrders() } else { OrdersListView() } }.id(session.user?.id)
+        case 3: split(3, "เลือกแชทจากรายการด้านซ้าย", "bubble.left.and.bubble.right") { ChatsListView() }
+        default: split(4, "เลือกจากรายการด้านซ้าย", "person") { AccountView() }
         }
     }
 }

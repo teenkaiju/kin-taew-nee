@@ -1,7 +1,7 @@
 import XCTest
 
 /// เปิดหน้าหลักทุกหน้าของแอปลูกค้า ถ่ายภาพ และเช็กว่าจัดหน้าถูกแบบ (รันใน GitHub Actions กับหลังบ้านในเครื่อง)
-/// iPad: แนวตั้งและแนวนอน ต้องได้แถบซ้ายกับหน้าสองช่อง · iPhone: ต้องยังเป็นแถบล่างแบบเดิม
+/// iPad: แนวตั้งและแนวนอน ต้องได้แถบบนกับหน้าหลายช่อง · iPhone: ต้องยังเป็นแถบล่างแบบเดิม
 /// ภาพลงที่ TEST_RUNNER_SHOTS (ไม่ตั้ง = แนบใน xcresult อย่างเดียว)
 final class TabletTests: XCTestCase {
     private let app = XCUIApplication()
@@ -69,6 +69,16 @@ final class TabletTests: XCTestCase {
         both("02-spin")
         tab("ออเดอร์")
         both("03-orders")
+        if pad {
+            // เปิดมาเจอใบที่พร้อมรับก่อน: รหัสรับตัวใหญ่
+            XCTAssertTrue(app.staticTexts["อาหารพร้อมแล้ว"].waitForExistence(timeout: 10), "ไม่ขึ้นใบที่พร้อมรับ")
+            tapText("A122", "กำลังส่ง")
+            XCTAssertTrue(app.staticTexts["แชทกับร้าน"].waitForExistence(timeout: 10), "ใบที่กำลังส่งไม่มีแชทข้างแผนที่")
+            both("03-orders-delivering")
+            tapText("A102", "กำลังทำ")
+            XCTAssertTrue(app.staticTexts["ร้านกำลังทำ"].waitForExistence(timeout: 10), "ใบที่กำลังทำไม่ขึ้นสถานะ")
+            both("03-orders-cooking")
+        }
         tab("แชท")
         both("04-chats")
         tapText("A102", "ในรายการแชท")
@@ -123,13 +133,34 @@ final class TabletTests: XCTestCase {
         if put.waitForExistence(timeout: 3), put.isEnabled { put.tap() } else { app.buttons["ปิด"].firstMatch.tap() }
         sleep(2)
         both("21-shop-cart")
-        let pay = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", pad ? "ไปจ่ายเงิน" : "ดูตะกร้า")).firstMatch
+        if pad { return payOnPad() }
+        let pay = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "ดูตะกร้า")).firstMatch
         XCTAssertTrue(pay.waitForExistence(timeout: 5), "ไม่เจอปุ่มไปหน้าจ่าย")
         pay.tap()
         sleep(4)
         both("22-checkout")
         let send = app.buttons["ร้านส่ง"].firstMatch
         if send.exists { send.tap(); sleep(4); both("23-checkout-delivery") }
+    }
+
+    /// iPad: สั่งจากตะกร้าข้างเมนูได้เลย ไม่มีหน้าคั่น แล้วเปิดหน้าจ่ายเงินที่มี QR
+    private func payOnPad() {
+        let send = app.buttons["ร้านส่ง"].firstMatch
+        if send.exists { send.tap(); sleep(4); both("22-cart-delivery") }
+        let place = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "ใส่โค้ดส่วนลด")).firstMatch
+        XCTAssertTrue(place.waitForExistence(timeout: 5), "ไม่มีช่องโค้ดในตะกร้า")
+        app.buttons["รับที่ร้าน"].firstMatch.tap()
+        let pay = app.buttons["ไปจ่ายเงิน"].firstMatch
+        let ready = expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: pay)
+        wait(for: [ready], timeout: 15)
+        pay.tap()
+        XCTAssertTrue(app.staticTexts["ยอดที่ต้องโอน"].waitForExistence(timeout: 20), "ไม่ไปหน้าจ่ายเงิน")
+        sleep(3)
+        both("23-pay")
+        XCTAssertTrue(app.buttons["แนบสลิป"].exists, "ไม่มีช่องแนบสลิป")
+        app.buttons["กลับ"].firstMatch.tap()
+        sleep(2)
+        XCTAssertTrue(app.buttons["ค้นหาในร้าน"].exists, "กลับแล้วไม่เจอหน้าร้าน")
     }
 
     /// หน้าต่างแคบ (แบ่งครึ่งจอ) ต้องได้หน้าแบบมือถือ

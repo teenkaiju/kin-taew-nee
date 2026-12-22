@@ -167,6 +167,8 @@ struct ReviewsSection: View {
 /// สั่งอีกครั้ง (หน้าแรก): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 · กดแล้วใส่เมนูเดิมลงตะกร้าแล้วไปหน้ายืนยัน
 struct OrderAgainRow: View {
     let userId: String
+    /// จอกว้าง: เรียงลงมาในช่องขวา
+    var column = false
     @EnvironmentObject private var cart: CartStore
     @State private var list: [AgainOrder] = APIClient.shared.last("/orders/again", as: AgainResponse.self)?.orders ?? []
     @State private var busy: String?
@@ -177,9 +179,13 @@ struct OrderAgainRow: View {
             if !list.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("สั่งอีกครั้ง").font(.kTitle3)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(list) { o in card(o) }
+                    if column {
+                        ForEach(list.prefix(4)) { o in card(o) }
+                    } else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(list) { o in card(o) }
+                            }
                         }
                     }
                 }
@@ -215,7 +221,8 @@ struct OrderAgainRow: View {
             .disabled(!o.shop.isOpen || busy != nil)
         }
         .padding(12)
-        .frame(width: 220, height: 150, alignment: .topLeading)
+        .frame(maxWidth: column ? .infinity : nil, alignment: .topLeading)
+        .frame(width: column ? nil : 220, height: 150, alignment: .topLeading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
