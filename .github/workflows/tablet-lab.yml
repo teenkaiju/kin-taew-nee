@@ -1,0 +1,28 @@
+name: Tablet lab cust iOS (temporary)
+on:
+  push:
+    branches: [tablet-lab-cust-ios]
+permissions:
+  contents: read
+concurrency:
+  group: tablet-lab-cust-ios
+  cancel-in-progress: true
+jobs:
+  shop:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          xcodebuild -project ios/KinTaewNee.xcodeproj -scheme KinTaewNee -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build-for-testing > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -120; tail -8 build.log; exit 1; }
+          grep -E "warning:.*(deprecated|unused|never)" build.log | sort -u | head -20 || true
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci > npm.log 2>&1 && scripts/ci-shop-backend.sh && npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-customer.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
+      - name: Tests
+        run: |
+          bash ios/ci-tablet.sh iPad || true
+          python3 -m pip install --break-system-packages -q pillow
+          python3 lab/montage.py shots/iPad
+          bash ios/ci-tablet.sh iPhone || true
