@@ -1,1 +1,1 @@
-51135870395 android-screenshots /(04-|05b)
+51134596291 android-shop-screenshots /[^/]*(done|report|slip|review|new-order|rush|01-)[^/]*$

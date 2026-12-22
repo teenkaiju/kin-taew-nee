@@ -39,7 +39,7 @@ jobs:
           while read run name want; do
             [ -z "$run" ] && continue
             mkdir -p "a/$run-$name" pick; gh run download "$run" -n "$name" -D "a/$run-$name" || continue
-            find "a/$run-$name" -name '*.png' | sort > l.txt; echo "FILES $name $(wc -l < l.txt)"
+            find "a/$run-$name" -name '*.png' | sort > l.txt; echo "FILES $name $(wc -l < l.txt) $(xargs -n1 basename < l.txt | tr "\n" " ")"
             rm -rf pick; mkdir pick; grep -E "$want" l.txt | while read f; do cp "$f" "pick/$name-$(basename "$f")"; done
             python3 lab/montage.py pick
           done < lab/runs.txt
