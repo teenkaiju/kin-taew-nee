@@ -24,8 +24,8 @@ jobs:
       - name: format patch
         if: ${{ !cancelled() }}
         run: |
-          npx prettier --write src worker shared tests > /dev/null
-          git diff -- src worker shared tests > f.patch; wc -l f.patch
+          npx prettier --write src worker shared tests FEATURES.md > /dev/null
+          git diff -- src worker shared tests FEATURES.md > f.patch; wc -l f.patch
           gzip -9c f.patch | base64 -w 4000 | sed 's/^/FMT:/'
   shots:
     runs-on: ubuntu-latest
