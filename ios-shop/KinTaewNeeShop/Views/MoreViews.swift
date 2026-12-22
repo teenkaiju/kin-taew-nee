@@ -41,25 +41,13 @@ struct MoreRow: View {
 struct MoreView: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var store: ShopStore
-    @AppStorage(Chime.key) private var sound = true
-    @AppStorage("ktn.shop.awake") private var awake = true
-    @State private var leaving = false
 
     var body: some View {
         Page(title: "เพิ่มเติม", refresh: { await session.refreshUnread(); await store.loadBadges() }) {
             if store.isOwner { ownerRows } else { staffRows }
-            Section2(title: "เสียงและหน้าจอ") {
-                SwitchRow(title: "เสียงเตือน", sub: "ออเดอร์ใหม่ดัง 3 ครั้ง ข้อความใหม่ดัง 1 ครั้ง (ต้องเปิดแอปอยู่)", on: $sound)
-                Button("ลองฟังเสียง") { Chime.shared.play(times: 1, force: true) }.buttonStyle(SecondaryButtonStyle(full: false, height: 38))
-                Divider()
-                SwitchRow(title: "ไม่ให้หน้าจอดับ", sub: "ใช้ตอนวางเครื่องไว้หน้าร้าน", on: $awake)
-            }
+            SoundCard()
             AccountCard()
         }
-        .confirm("ออกจากร้าน \(store.shop?.name ?? "")?", isPresented: $leaving) {
-            Button("ออกจากร้าน", role: .destructive) { leave() }
-            Button("อยู่ต่อ", role: .cancel) {}
-        } message: { Text("ต้องขอรหัสเชิญใหม่จากเจ้าของร้านถ้าจะกลับมา") }
         .task { await session.refreshUnread() }
     }
 
@@ -88,17 +76,45 @@ struct MoreView: View {
 
     @ViewBuilder
     private var staffRows: some View {
+        LeaveCard()
+        MoreRow(route: .notifications, icon: "bell", title: "แจ้งเตือน", sub: "งานที่ได้รับมอบหมายและเรื่องของร้าน ย้อนหลัง 7 วัน", badge: session.unread)
+    }
+
+    private func group(_ s: String) -> some View {
+        Text(s).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.muted).padding(.top, 6).accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// เสียงเตือนและหน้าจอของเครื่องนี้
+struct SoundCard: View {
+    @AppStorage(Chime.key) private var sound = true
+    @AppStorage("ktn.shop.awake") private var awake = true
+    var body: some View {
+        Section2(title: "เสียงและหน้าจอ") {
+            SwitchRow(title: "เสียงเตือน", sub: "ออเดอร์ใหม่ดัง 3 ครั้ง ข้อความใหม่ดัง 1 ครั้ง (ต้องเปิดแอปอยู่)", on: $sound)
+            Button("ลองฟังเสียง") { Chime.shared.play(times: 1, force: true) }.buttonStyle(SecondaryButtonStyle(full: false, height: 38))
+            Divider()
+            SwitchRow(title: "ไม่ให้หน้าจอดับ", sub: "ใช้ตอนวางเครื่องไว้หน้าร้าน", on: $awake)
+        }
+    }
+}
+
+/// พนักงาน: ร้านและบทบาทที่ใช้อยู่ + ออกจากร้าน
+struct LeaveCard: View {
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var store: ShopStore
+    @State private var leaving = false
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(store.shop?.name ?? "").font(.kHeadline)
             Text("คุณเป็น\(store.role.title) · เงิน พร้อมเพย์ Token รายงาน และการแก้เมนูเป็นของเจ้าของร้าน").hint()
             Button("ออกจากร้าน") { leaving = true }.buttonStyle(SecondaryButtonStyle(danger: true))
         }
         .card()
-        MoreRow(route: .notifications, icon: "bell", title: "แจ้งเตือน", sub: "งานที่ได้รับมอบหมายและเรื่องของร้าน ย้อนหลัง 7 วัน", badge: session.unread)
-    }
-
-    private func group(_ s: String) -> some View {
-        Text(s).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.muted).padding(.top, 6).accessibilityAddTraits(.isHeader)
+        .confirm("ออกจากร้าน \(store.shop?.name ?? "")?", isPresented: $leaving) {
+            Button("ออกจากร้าน", role: .destructive) { leave() }
+            Button("อยู่ต่อ", role: .cancel) {}
+        } message: { Text("ต้องขอรหัสเชิญใหม่จากเจ้าของร้านถ้าจะกลับมา") }
     }
 
     private func leave() {
@@ -530,10 +546,29 @@ struct ReportPage: View {
 struct DeliveriesView: View {
     @StateObject private var list = Loader<DeliveriesResponse>("/shop/deliveries")
     @Environment(\.openURL) private var openURL
+    @EnvironmentObject private var store: ShopStore
+    @Environment(\.screen) private var screen
     @State private var mapFor: String?
     @State private var busy: String?
 
     var body: some View {
+        Group { if screen.wide { WideJobs(list: list, busy: busy, step: step) } else { phone } }
+            .task {
+                while !Task.isCancelled {
+                    await list.load()
+                    if list.error == nil { store.connected() }
+                    try? await Task.sleep(nanoseconds: 10_000_000_000)
+                }
+            }
+            .onChange(of: list.data?.jobs.filter(\.active).map(\.id)) { old, new in
+                store.activeJobs = new?.count ?? 0
+                guard let old, let new, !Set(new).subtracting(old).isEmpty else { return }
+                Chime.shared.play(times: 3)
+                Toast.show("มีงานส่งใหม่")
+            }
+    }
+
+    private var phone: some View {
         Page(title: "งานส่งของฉัน", refresh: { await list.load() }) {
             if let jobs = list.data?.jobs {
                 ErrorBanner(message: list.error)
@@ -556,17 +591,6 @@ struct DeliveriesView: View {
             } else {
                 LoadingOrError(error: list.error) { await list.load() }
             }
-        }
-        .task {
-            while !Task.isCancelled {
-                await list.load()
-                try? await Task.sleep(nanoseconds: 10_000_000_000)
-            }
-        }
-        .onChange(of: list.data?.jobs.filter(\.active).map(\.id)) { old, new in
-            guard let old, let new, !Set(new).subtracting(old).isEmpty else { return }
-            Chime.shared.play(times: 3)
-            Toast.show("มีงานส่งใหม่")
         }
     }
 

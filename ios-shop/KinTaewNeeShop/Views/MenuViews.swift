@@ -220,7 +220,7 @@ struct MenuView: View {
 }
 
 /// เพิ่มเมนูใหม่ (เพิ่มต่อเนื่องได้หลายรายการ)
-private struct AddItemSheet: View {
+struct AddItemSheet: View {
     let categories: [MenuCategory]
     @ObservedObject var menu: Loader<MenuResponse>
     @Environment(\.dismiss) private var dismiss
@@ -263,7 +263,7 @@ private struct AddItemSheet: View {
 }
 
 /// ผูกวัตถุดิบหลักกับเมนู (หมดตัวไหน = เมนูหมด)
-private struct LinkSheet: View {
+struct LinkSheet: View {
     let item: MenuItem
     let ingredients: [Ingredient]
     @ObservedObject var menu: Loader<MenuResponse>
@@ -302,7 +302,7 @@ private struct LinkSheet: View {
 }
 
 /// แก้ตัวเลือกของเมนู (ขนาด ท็อปปิ้ง) ผูกวัตถุดิบต่อตัวเลือกได้
-private struct OptionsSheet: View {
+struct OptionsSheet: View {
     struct Choice: Identifiable { var id = OptionsSheet.newId(); var name = ""; var price = "0"; var ingredient = "" }
     struct Group: Identifiable { var id = OptionsSheet.newId(); var name = ""; var required = false; var max = "1"; var choices = [Choice()] }
 
