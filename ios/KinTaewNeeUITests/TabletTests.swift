@@ -181,9 +181,15 @@ final class TabletTests: XCTestCase {
         pay.tap()
         XCTAssertTrue(app.staticTexts["ยอดที่ต้องโอน"].waitForExistence(timeout: 20), "ไม่ไปหน้าจ่ายเงิน")
         // QR ต้องขึ้นจริงและสแกนได้จากจอ
-        var qr: String?
-        for _ in 0 ..< 15 where qr == nil { sleep(1); qr = scan() }
-        XCTAssertTrue(qr?.hasPrefix("000201") == true, "สแกน QR พร้อมเพย์จากจอไม่ได้")
+        func scannable(_ side: String) {
+            var qr: String?
+            for _ in 0 ..< 15 where qr == nil { sleep(1); qr = scan() }
+            XCTAssertTrue(qr?.hasPrefix("000201") == true, "สแกน QR พร้อมเพย์จากจอ\(side)ไม่ได้")
+        }
+        scannable("แนวตั้ง")
+        turn(.landscapeLeft)
+        scannable("แนวนอน")
+        turn(.portrait)
         both("23-pay")
         XCTAssertTrue(app.buttons["แนบสลิป"].exists, "ไม่มีช่องแนบสลิป")
         app.buttons["กลับ"].firstMatch.tap()
