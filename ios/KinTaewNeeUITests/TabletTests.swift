@@ -75,6 +75,9 @@ final class TabletTests: XCTestCase {
     func testPages() {
         launch()
         if pad { XCTAssertFalse(app.tabBars.firstMatch.exists && app.tabBars.firstMatch.isHittable, "iPad ยังมีแถบแท็บแบบมือถือ") } else { XCTAssertTrue(app.tabBars.firstMatch.isHittable, "iPhone ไม่มีแถบล่าง") }
+        let waiting = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "อาหารพร้อมแล้ว")).firstMatch
+        if pad { XCTAssertTrue(waiting.waitForExistence(timeout: 15), "หน้าแรกไม่มีแถบออเดอร์ที่พร้อมรับ") }
+        XCTAssertTrue(app.staticTexts["สั่งอีกครั้ง"].waitForExistence(timeout: 15), "หน้าแรกไม่มีสั่งอีกครั้ง")
         both("01-home")
         tab("จับฉลาก")
         both("02-spin")
@@ -83,6 +86,10 @@ final class TabletTests: XCTestCase {
         if pad {
             // เปิดมาเจอใบที่พร้อมรับก่อน: รหัสรับตัวใหญ่
             XCTAssertTrue(app.staticTexts["อาหารพร้อมแล้ว"].waitForExistence(timeout: 10), "ไม่ขึ้นใบที่พร้อมรับ")
+            turn(.landscapeLeft)
+            let problem = app.buttons["มีปัญหา"].firstMatch
+            XCTAssertTrue(problem.waitForExistence(timeout: 10) && problem.frame.width > problem.frame.height, "ปุ่มมีปัญหาแคบจนไม่เห็นตัวหนังสือ")
+            turn(.portrait)
             tapText("A122", "กำลังส่ง")
             XCTAssertTrue(app.staticTexts["แชทกับร้าน"].waitForExistence(timeout: 10), "ใบที่กำลังส่งไม่มีแชทข้างแผนที่")
             both("03-orders-delivering")
@@ -114,7 +121,12 @@ final class TabletTests: XCTestCase {
         launch()
         // ร้านในรายการ (ไม่ใช่การ์ดยอดนิยมที่เลื่อนข้าง หรือปุ่มหัวใจที่มีชื่อร้านอยู่ด้วย): การ์ดกว้างที่อยู่ล่างสุด
         func card() -> XCUIElement? {
-            app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")).allElementsBoundByIndex.filter { $0.exists && $0.frame.minX >= 0 && $0.frame.maxX <= app.frame.width && $0.frame.width > 200 }.max { $0.frame.minY < $1.frame.minY }
+            let named = NSPredicate(format: "label CONTAINS %@", "กะเพราตามสั่ง")
+            let onScreen: (XCUIElement) -> Bool = { $0.exists && $0.frame.minX >= 0 && $0.frame.maxX <= self.app.frame.width }
+            let rows = app.buttons.matching(named).allElementsBoundByIndex.filter { onScreen($0) && $0.frame.width > 200 }
+            // iPhone อ่านการ์ดเป็นชื่อร้านแยกจากปุ่ม
+            let found = rows.isEmpty ? app.staticTexts.matching(named).allElementsBoundByIndex.filter(onScreen) : rows
+            return found.max { $0.frame.minY < $1.frame.minY }
         }
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "[ตัวอย่าง]")).firstMatch.waitForExistence(timeout: 30), "รายการร้านโหลดไม่ขึ้น")
         // เลื่อนช้าทีละช่วง แล้วย้อนกลับถ้าเลยไป (การ์ดที่พ้นจอจะหายจากรายการ)

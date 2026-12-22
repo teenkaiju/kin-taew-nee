@@ -354,9 +354,8 @@ struct OrderStage: View {
                         .font(.b(18, .semibold)).foregroundStyle(Color(hex: 0x111111))
                         .frame(maxWidth: .infinity, minHeight: 60).background(.white, in: Capsule()).contentShape(Capsule())
                 }
-                .frame(maxWidth: .infinity).layoutPriority(1)
                 Button { problem = true } label: {
-                    Text("มีปัญหา").font(.b(16, .semibold)).padding(.horizontal, 34).frame(minHeight: 60)
+                    Text("มีปัญหา").font(.b(16, .semibold)).lineLimit(1).fixedSize().padding(.horizontal, 34).frame(minHeight: 60)
                         .background(.white.opacity(0.16), in: Capsule()).overlay(Capsule().stroke(.white.opacity(0.3))).contentShape(Capsule())
                 }
             }
@@ -491,42 +490,55 @@ struct Pinto: View {
 
 // MARK: - แถบออเดอร์ที่กำลังทำบนหน้าแรก
 
+/// ออเดอร์ของฉันบนหน้าแรก: ใบที่ต้องสนใจที่สุดตอนนี้ และรายการสั่งอีกครั้ง
+@MainActor @Observable
+final class HomeOrders {
+    private(set) var again: [AgainOrder] = []
+    private(set) var live: OrderDetail?
+
+    /// เรียกซ้ำทุก 15 วินาทีขณะหน้าแรกเปิดอยู่ · ออกจากระบบ = ล้าง
+    func run(_ userId: String?) async {
+        guard userId != nil else { again = []; live = nil; return }
+        if again.isEmpty { again = APIClient.shared.last("/orders/again", as: AgainResponse.self)?.orders ?? [] }
+        if let r = try? await APIClient.shared.fetch("/orders/again", as: AgainResponse.self) { again = r.orders }
+        while !Task.isCancelled {
+            await loadLive()
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+        }
+    }
+
+    private func loadLive() async {
+        guard let rows = try? await APIClient.shared.get("/orders", as: OrdersResponse.self).orders else { return }
+        let rank = ["ready", "delivering", "delivered", "served", "pending_payment", "preparing", "slip_review", "awaiting_slip"]
+        guard let row = rank.lazy.compactMap({ s in rows.first { $0.status == s } }).first else { live = nil; return }
+        if let d = try? await APIClient.shared.get("/orders/\(row.id)", as: OrderDetail.self), !Task.isCancelled { live = d }
+    }
+}
+
 struct LiveOrderBar: View {
-    let userId: String
-    @State private var detail: OrderDetail?
+    let detail: OrderDetail
 
     var body: some View {
-        Group {
-            if let d = detail {
-                NavigationLink(value: Route.order(d.order.id)) {
-                    HStack(spacing: 12) {
-                        Pinto(level: ["ready", "delivering", "delivered", "served"].contains(d.order.status) ? 3 : d.order.status == "preparing" ? 2 : 1, color: .white, mark: Color(hex: 0xFB923C)).frame(width: 36, height: 44)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(title(d)).font(.b(15, .bold)).foregroundStyle(.white).lineLimit(1)
-                            Text(sub(d)).font(.b(13)).foregroundStyle(Color(hex: 0xE7E5E4)).lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                        Text(d.paying ? "จ่ายเงิน" : "ดู").font(.b(15, .bold)).foregroundStyle(Color(hex: 0xFDBA74))
-                    }
-                    .padding(.leading, 14).padding(.trailing, 18)
-                    .frame(maxWidth: .infinity, minHeight: 60)
-                    .background(Color(hex: 0x1C1917), in: Capsule())
-                    .overlay(Capsule().stroke(.white.opacity(0.12)))
-                    .contentShape(Capsule())
+        let d = detail
+        return NavigationLink(value: Route.order(d.order.id)) {
+            HStack(spacing: 12) {
+                Pinto(level: ["ready", "delivering", "delivered", "served"].contains(d.order.status) ? 3 : d.order.status == "preparing" ? 2 : 1, color: .white, mark: Color(hex: 0xFB923C)).frame(width: 36, height: 44)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title(d)).font(.b(15, .bold)).foregroundStyle(.white).lineLimit(1)
+                    Text(sub(d)).font(.b(13)).foregroundStyle(Color(hex: 0xE7E5E4)).lineLimit(1)
                 }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isButton)
+                Spacer(minLength: 0)
+                Text(d.paying ? "จ่ายเงิน" : "ดู").font(.b(15, .bold)).foregroundStyle(Color(hex: 0xFDBA74))
             }
+            .padding(.leading, 14).padding(.trailing, 18)
+            .frame(maxWidth: .infinity, minHeight: 60)
+            .background(Color(hex: 0x1C1917), in: Capsule())
+            .overlay(Capsule().stroke(.white.opacity(0.12)))
+            .contentShape(Capsule())
         }
-        .animation(Motion.enter, value: detail?.order.id)
-        .task(id: userId) {
-            while !Task.isCancelled {
-                await load()
-                try? await Task.sleep(nanoseconds: 15_000_000_000)
-            }
-        }
-        .onAppear { Task { await load() } }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 
     private func title(_ d: OrderDetail) -> String {
@@ -548,12 +560,5 @@ struct LiveOrderBar: View {
         var parts = (d.queue?.no ?? d.order.queueNo).map { ["คิว \(queueLabel($0))"] } ?? ["#\(d.order.code)"]
         if ["preparing", "delivering"].contains(d.order.status), let w = d.queue?.waitMin { parts.append("อีกราว \(w) นาที") }
         return parts.joined(separator: " ")
-    }
-
-    private func load() async {
-        guard let rows = try? await APIClient.shared.get("/orders", as: OrdersResponse.self).orders else { return }
-        let rank = ["ready", "delivering", "delivered", "served", "pending_payment", "preparing", "slip_review", "awaiting_slip"]
-        guard let row = rank.lazy.compactMap({ s in rows.first { $0.status == s } }).first else { detail = nil; return }
-        if let d = try? await APIClient.shared.get("/orders/\(row.id)", as: OrderDetail.self), !Task.isCancelled { detail = d }
     }
 }
