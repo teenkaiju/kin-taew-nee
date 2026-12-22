@@ -1,0 +1,230 @@
+/* ---------- แอปลูกค้าบนจอกว้าง (แท็บเล็ต คอม) ----------
+   ตั้งแต่ 700px: แถบเมนูซ้าย + หน้าสองช่อง แบบเดียวกับแอป iPad / แท็บเล็ต Android
+   ต่ำกว่านั้น (มือถือ แบ่งครึ่งจอ) ไม่มีกฎไหนในไฟล์นี้ทำงาน · โครงอยู่ใน features/customer/WideFrame.tsx */
+@media (min-width: 700px) {
+  .wide-frame {
+    display: flex;
+    align-items: flex-start;
+    min-height: 100dvh;
+    background: var(--bg-soft);
+  }
+  .wide-main,
+  .wide-detail {
+    flex: 1;
+    min-width: 0;
+  }
+  .wide-frame .phone {
+    max-width: 720px;
+  }
+
+  /* แถบซ้าย */
+  .cust-rail {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    flex: none;
+    width: 88px;
+    height: 100dvh;
+    box-sizing: border-box;
+    padding: max(12px, env(safe-area-inset-top)) 0 12px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    background: #fff;
+    border-right: 1px solid var(--line);
+  }
+  .cust-rail-logo {
+    flex: none;
+    margin-bottom: 10px;
+    border-radius: 12px;
+  }
+  .cust-rail a {
+    flex: none;
+    width: 72px;
+    height: 64px;
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--muted);
+    text-decoration: none;
+  }
+  .cust-rail a.active {
+    background: var(--brand-tint);
+    color: var(--brand-dark);
+    font-weight: 600;
+  }
+  .cust-rail .tab-ic {
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+  @media (hover: hover) {
+    .cust-rail a:not(.active):hover {
+      background: var(--bg-soft);
+    }
+  }
+
+  /* สองช่อง: รายการซ้ายค้างไว้ เลื่อนแยกจากช่องขวา */
+  .wide-split {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: clamp(300px, 32vw, 380px) minmax(0, 1fr);
+    align-items: start;
+  }
+  .wide-list {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    overflow-y: auto;
+    border-right: 1px solid var(--line);
+  }
+  .wide-empty {
+    min-height: 100dvh;
+    margin: 0;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  /* หน้าแรก: เนื้อหากว้างขึ้น แบนเนอร์คู่กับจับฉลาก ร้านหลายคอลัมน์ */
+  .wide-frame .home-page {
+    max-width: 1240px;
+  }
+  .home-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(200px, 26vw, 300px);
+    gap: 16px;
+    align-items: stretch;
+  }
+  .home-top.solo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-top .banner-frame {
+    aspect-ratio: auto;
+    height: 200px;
+  }
+  .home-top:not(.solo) .spin-entry {
+    height: 200px;
+    box-sizing: border-box;
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+  }
+  .home-top:not(.solo) .spin-entry-go {
+    display: none;
+  }
+  .shop-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+    align-items: start;
+  }
+
+  /* หน้าร้าน: เมนูสองคอลัมน์ถ้ามีที่ ตะกร้าค้างอยู่ขวา */
+  .shop-wide {
+    display: flex;
+    align-items: flex-start;
+    max-width: 1240px;
+    margin: 0 auto;
+  }
+  .wide-frame .shop-page {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+  }
+  .wide-frame .shop-page .cover {
+    height: 220px;
+  }
+  .menu-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+    column-gap: 24px;
+  }
+  .menu-grid .list-row:last-child {
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .cart-panel {
+    position: sticky;
+    top: 0;
+    flex: none;
+    width: clamp(270px, 30vw, 340px);
+    height: 100dvh;
+    box-sizing: border-box;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: #fff;
+    border-left: 1px solid var(--line);
+  }
+  .cart-panel h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .cart-panel .count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 24px;
+    height: 24px;
+    margin-left: 4px;
+    border-radius: 12px;
+    background: var(--brand);
+    color: #fff;
+    font-size: 13px;
+  }
+  .cart-panel-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .cart-panel-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line-soft);
+  }
+
+  /* หน้าจ่าย: สองคอลัมน์ ยอดรวมกับปุ่มค้างอยู่ขวา */
+  .wide-frame .checkout-page:has(.co-wide) {
+    max-width: 1080px;
+  }
+  .co-wide {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 36vw, 420px);
+    align-items: start;
+  }
+  .co-side {
+    position: sticky;
+    top: 56px;
+    max-height: calc(100dvh - 56px);
+    display: flex;
+    flex-direction: column;
+  }
+  .co-side .phone-body {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .co-side .bottom-bar {
+    position: static;
+    margin: 0 16px 16px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+  }
+
+  /* แผ่นตัวเลือกเมนู: ลอยกลางจอ ไม่ยืดเต็มความสูง */
+  .wide-frame .sheet {
+    inset: 5dvh 0;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.4);
+  }
+}

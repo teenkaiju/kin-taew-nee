@@ -1,4 +1,4 @@
-import { StrictMode, Suspense, lazy, useEffect, useLayoutEffect, useRef } from "react";
+import { StrictMode, Suspense, lazy, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/index.css";
 import { SessionProvider } from "@/app/session.tsx";
@@ -6,6 +6,8 @@ import { match, navKind, otherSiteUrl, restoreScroll, usePath } from "@/app/rout
 import { DemoHandoff } from "@/features/auth/LoginOptions.tsx";
 import { Toaster } from "@/lib/motion.tsx";
 import { ChatNotifier } from "@/features/customer/components/ChatNotifier.tsx";
+import { WideFrame, splitTab } from "@/features/customer/WideFrame.tsx";
+import { useWide } from "@/lib/use-wide.ts";
 import { SystemBanner } from "@/components/SystemBanner.tsx";
 import { Loading } from "@/components/ui.tsx";
 import HomePage from "@/features/customer/pages/HomePage.tsx";
@@ -120,6 +122,8 @@ function App() {
   // อนิเมชันเปลี่ยนหน้าเฉพาะแอปลูกค้า (ร้าน/แอดมินเป็นหน้าคอม ไม่เลื่อนทั้งหน้า · หน้าล็อกอินไม่ใส่)
   const customer = !path.startsWith("/shop") && !path.startsWith("/admin") && !path.startsWith("/login") && !prev.current.startsWith("/login");
   const from = prev.current;
+  const wide = useWide();
+  const gated = Gate({ path }) != null || path.startsWith("/login");
   const anim =
     !customer || from === path
       ? ""
@@ -130,13 +134,18 @@ function App() {
           : navKind() === "push"
             ? "page-push"
             : "page-tab";
+  const page = (
+    <div key={path} className={`page cust ${anim}`}>
+      <Routes path={path} />
+    </div>
+  );
   return (
     <ErrorBoundary>
       {!path.startsWith("/admin") && <SystemBanner />}
-      {customer ? (
-        <div key={path} className={`page cust ${anim}`}>
-          <Routes path={path} />
-        </div>
+      {customer && wide && !gated ? (
+        <WidePage path={path} page={page} />
+      ) : customer ? (
+        page
       ) : (
         <Routes path={path} />
       )}
@@ -144,6 +153,27 @@ function App() {
       {customer && <ChatNotifier path={path} />}
       <DemoHandoff />
     </ErrorBoundary>
+  );
+}
+
+/** จอกว้าง: แถบเมนูซ้าย · ออเดอร์ แชท บัญชี เป็นสองช่อง (รายการซ้ายไม่โหลดใหม่ตอนเปิดหน้าย่อย) */
+function WidePage({ path, page }: { path: string; page: ReactNode }) {
+  const { me } = useSession();
+  const tab = me?.user ? splitTab(path) : null;
+  if (!tab) return <WideFrame path={path}>{page}</WideFrame>;
+  const list = <div className="page cust">{tab === "orders" ? <MyOrdersPage /> : tab === "chats" ? <ChatsPage /> : <AccountPage />}</div>;
+  if (path === "/account")
+    return (
+      <WideFrame key={tab} path="/account/history" list={list}>
+        <div className="page cust">
+          <AccountHistoryPage />
+        </div>
+      </WideFrame>
+    );
+  return (
+    <WideFrame key={tab} path={path} list={list} empty={path === "/orders" || path === "/chats"}>
+      {page}
+    </WideFrame>
   );
 }
 
