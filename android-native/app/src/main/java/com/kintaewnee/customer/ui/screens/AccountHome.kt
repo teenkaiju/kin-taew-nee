@@ -385,7 +385,7 @@ internal fun PushSettingRow() {
         when {
             allowed -> Text("เปิดอยู่", style = KType.body, color = c.muted)
             asked || Build.VERSION.SDK_INT < 33 -> SettingsLinkButton()
-            else -> TextButton(onClick = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("เปิด", color = c.brand, style = KType.callout) }
+            else -> TextButton(onClick = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("เปิด", color = c.brandDark, style = KType.callout) }
         }
     }
 }
