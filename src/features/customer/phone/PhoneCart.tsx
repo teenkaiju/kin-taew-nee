@@ -89,8 +89,7 @@ export default function PhoneCart({ f }: { f: Checkout }) {
         {f.me?.verify && (
           <div className="ph-note warn" role="status">
             <strong>{t("ร้านจะยืนยันออเดอร์ของคุณก่อนทำ")}</strong>
-            {t("สั่งปกติครบ {0} ครั้ง ธงจะหายเอง", { 0: f.me.verify.need })} ({t("ปกติแล้ว {1} จาก {0} ออเดอร์", { 0: f.me.verify.need, 1: f.me.verify.clean })}
-            )
+            {t("สั่งปกติครบ {0} ครั้ง ธงจะหายเอง", { 0: f.me.verify.need })} ({t("ปกติแล้ว {1} จาก {0} ออเดอร์", { 0: f.me.verify.need, 1: f.me.verify.clean })})
           </div>
         )}
         <div className="ph-group">

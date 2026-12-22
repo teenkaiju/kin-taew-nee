@@ -225,13 +225,7 @@ function PayShop({ data, reload, error, onChat }: Props) {
           <strong className="who">{t("QR ถุงเงินของ {0}", { 0: shop.name })}</strong>
           <QrTools url={qr} name={`paotang-${order.code}`} total={order.total} />
         </section>
-        <Steps
-          list={[
-            t("บันทึก QR แล้วเปิดแอปเป๋าตัง"),
-            t("ใส่ยอด {0} แล้วจ่าย ใช้สิทธิรัฐได้", { 0: baht(order.total) }),
-            t("กลับมากดปุ่มด้านล่าง ร้านจะเช็กยอดก่อนทำ"),
-          ]}
-        />
+        <Steps list={[t("บันทึก QR แล้วเปิดแอปเป๋าตัง"), t("ใส่ยอด {0} แล้วจ่าย ใช้สิทธิรัฐได้", { 0: baht(order.total) }), t("กลับมากดปุ่มด้านล่าง ร้านจะเช็กยอดก่อนทำ")]} />
         <Items data={data} />
         <button type="button" className="ph-link" disabled={busy} onClick={onChat}>
           {t("จ่ายไม่ได้ ถามร้าน")}
@@ -398,9 +392,7 @@ function heroLines({ order, queue: q }: OrderData): string[] {
   else if ((order.status === "preparing" || order.status === "delivering") && q?.wait_min) {
     const at = timeTH(Math.floor(Date.now() / 1000) + q.wait_min * 60);
     out.push(
-      order.method === "delivery"
-        ? t("อีกราว {0} นาที ถึงราว {1} น.", { 0: q.wait_min, 1: at })
-        : t("อีกราว {0} นาที พร้อมราว {1} น.", { 0: q.wait_min, 1: at })
+      order.method === "delivery" ? t("อีกราว {0} นาที ถึงราว {1} น.", { 0: q.wait_min, 1: at }) : t("อีกราว {0} นาที พร้อมราว {1} น.", { 0: q.wait_min, 1: at })
     );
   }
   if (order.status === "completed") out.push(t("ขอบคุณที่สั่งกับเรา"));

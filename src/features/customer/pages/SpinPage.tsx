@@ -220,6 +220,7 @@ export default function SpinPage() {
   // มือถือ (M-Spin): ปิ่นโตใหญ่กลางจอ ได้ร้านแล้วขึ้นการ์ดใต้ปิ่นโต · ตัวกรองอยู่หลังปุ่มมุมขวา
   // ปุ่มไม่ใช้ disabled ระหว่างเขย่า (โฟกัสจะหลุด) — roll() กันกดซ้ำเอง
   if (!wide) {
+    const filtered = !openOnly || budget > 0 || method !== "all";
     const none = !error && !loading && candidates.length === 0;
     const again = () => roll(skipped.ids, winner);
     const from = shop ? menus?.filter((m) => m.shop_id === shop.id).map((m) => m.price) : undefined;
@@ -466,13 +467,7 @@ export default function SpinPage() {
                 <EmptyState
                   icon={<PintoIcon />}
                   title={skipped.ids.length && !filtered ? t("วันนี้ข้ามไปหมดทุกร้านแล้ว") : t("ไม่มีร้านที่ตรงเงื่อนไข")}
-                  sub={
-                    filtered
-                      ? t("ลองเปลี่ยนงบ วิธีรับ หรือปิด “เปิดอยู่เท่านั้น”")
-                      : skipped.ids.length
-                        ? t("เอาร้านที่ข้ามไว้วันนี้กลับมาสุ่มได้")
-                        : t("ยังไม่มีร้านให้สุ่มตอนนี้")
-                  }
+                  sub={filtered ? t("ลองเปลี่ยนงบ วิธีรับ หรือปิด “เปิดอยู่เท่านั้น”") : skipped.ids.length ? t("เอาร้านที่ข้ามไว้วันนี้กลับมาสุ่มได้") : t("ยังไม่มีร้านให้สุ่มตอนนี้")}
                 >
                   <span className="spn-empty-actions">
                     {filtered && (

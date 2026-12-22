@@ -285,12 +285,7 @@ export default function HomePage() {
                 <circle cx="11" cy="11" r="7" />
                 <path d="M20 20l-4-4" />
               </svg>
-              <input
-                placeholder={t("ค้นหาร้านหรือเมนู เช่น ข้าวมันไก่")}
-                aria-label={t("ค้นหาร้านหรือเมนู")}
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-              />
+              <input placeholder={t("ค้นหาร้านหรือเมนู เช่น ข้าวมันไก่")} aria-label={t("ค้นหาร้านหรือเมนู")} value={q} onChange={(e) => setQ(e.target.value)} />
             </label>
           ) : (
             <Link href="/search" className="search">
