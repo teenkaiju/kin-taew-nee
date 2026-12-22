@@ -399,7 +399,8 @@ struct PhonePay: View {
         do {
             _ = try await press.run {
                 step = "กำลังอ่านสลิป…"
-                try await SlipReader.send(item, orderId: detail.order.id) { step = "กำลังส่งสลิป…" }
+                guard let raw = try await item.loadTransferable(type: Data.self) else { throw SlipReader.unreadable }
+                try await SlipReader.send(raw, orderId: detail.order.id) { step = "กำลังส่งสลิป…" }
             }
             onDone()
         } catch {
