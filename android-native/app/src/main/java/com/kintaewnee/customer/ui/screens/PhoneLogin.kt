@@ -154,8 +154,9 @@ fun PhoneLogin(onBrowse: () -> Unit) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().statusBarsPadding(), Alignment.Center) {
             // จอเตี้ยหรือตัวหนังสือใหญ่: ปิ่นโตเล็กลงก่อน
             val text = with(androidx.compose.ui.platform.LocalDensity.current) { 120.sp.toDp() } + 60.dp
+            val room = maxHeight
             Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                val h = minOf(276.dp, maxHeight - text)
+                val h = minOf(276.dp, room - text)
                 if (h >= 60.dp) Pinto(h, Modifier.padding(bottom = 28.dp), ink = Color.White, fill = Color.White)
                 Text("กินแถวนี้", style = KType.largeTitle.copy(fontSize = 34.sp, lineHeight = 46.sp), color = Color.White, modifier = Modifier.semantics { heading() })
                 Text("ข้าวหลังมอ สั่งก่อน ไปถึงได้เลย", style = KType.body, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
