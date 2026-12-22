@@ -3364,6 +3364,7 @@ export const EN: Record<string, string> = {
   "รวม ลดแล้ว {0}": "Total, {0} off",
   "ที่ส่ง {0}": "Deliver to {0}",
   "สั่งเมื่อ {0} น.": "Ordered at {0}",
+  "สั่ง {0} {1} น.": "Ordered {0} at {1}",
   คะแนนที่คุณให้: "Your rating",
   ให้คะแนนร้านนี้: "Rate this shop",
   อร่อยไหม: "How was it?",
