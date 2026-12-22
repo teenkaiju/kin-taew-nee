@@ -23,6 +23,9 @@ await send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setI
 const box = () => ev(`(()=>{const e=document.querySelector(".map-canvas"); if(!e) return null; e.scrollIntoView({block:"center"}); const r=e.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
 const touch = (type, pts) => send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
 async function drag(a, b) { await touch("touchStart", a); for (let i = 1; i <= 12; i++) { await touch("touchMove", a.map(([x, y], k) => [x + ((b[k][0] - x) * i) / 12, y + ((b[k][1] - y) * i) / 12])); await sleep(16); } }
+for (const u of ["/", "/orders", "/account"]) { await send("Page.navigate", { url: BASE + u }); await until(`document.querySelector(".cust-tabbar")`); await sleep(2500);
+  const at = () => ev(`(async()=>{const b=document.querySelector(".cust-tabbar"),o=[];for(const y of [0,300]){window.scrollTo(0,y);await new Promise(r=>setTimeout(r,250));o.push(Math.round(b.getBoundingClientRect().bottom))}return "ขอบล่างแถบ "+o+" จอ "+innerHeight+" หน้าสูง "+document.documentElement.scrollHeight+" "+getComputedStyle(b).position})()`);
+  console.log("TAB", u, "แก้แล้ว:", await at()); await ev(`document.querySelector(".cust-tabbar").style.position="relative"`); console.log("TAB", u, "แบบเดิม:", await at()); }
 await send("Page.navigate", { url: BASE + process.env.SHOP });
 await until(`document.querySelector(".list-row")`); await box(); await until(`document.querySelector(".maplibregl-canvas")`); await sleep(5000);
 let c = await box(); console.log("ข้อความในกล่อง:", await ev(`document.querySelector(".map-box")?.innerText`)); await shot("w1-map");
