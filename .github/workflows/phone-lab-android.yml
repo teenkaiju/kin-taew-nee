@@ -2,6 +2,8 @@ name: Phone lab android (temporary)
 on:
   push:
     branches: [phone-lab-android]
+permissions:
+  contents: read
 concurrency:
   group: phone-lab-android
   cancel-in-progress: true
@@ -17,5 +19,44 @@ jobs:
       - name: Compile
         working-directory: android-native
         run: |
-          ./gradlew --no-daemon compileDebugKotlin > out.log 2>&1 && echo COMPILE_OK || { grep -E "^e: |error:|FAILED|What went wrong" -A1 out.log | head -200; exit 1; }
+          ./gradlew --no-daemon assembleDebug > out.log 2>&1 && echo COMPILE_OK || { grep -E "^e: |error:|FAILED|What went wrong" -A3 out.log | head -200; exit 1; }
           grep -E "^w: .*Phone|^w: .*OrdersStore" out.log | head -40 || true
+      - uses: actions/upload-artifact@v4
+        with: { name: lab-apk, path: android-native/app/build/outputs/apk/debug/app-debug.apk, retention-days: 2 }
+      - name: Lint
+        working-directory: android-native
+        run: ./gradlew --no-daemon lintDebug > lint.log 2>&1 && echo LINT_OK || { grep -E "Error|error:" lint.log | head -40; }
+  shots:
+    needs: compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["1", "2", "3"]
+        look: ["", "dark"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: lab-apk, path: android-native/app/build/outputs/apk/debug }
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: |
+          npm ci > npm.log 2>&1 && scripts/ci-shop-backend.sh || { tail -30 npm.log; exit 1; }
+          for f in customer phone; do npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-$f.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }; done
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          PART: ${{ matrix.part }}
+          LOOK: ${{ matrix.look }}
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash android-native/ci-phone.sh
+      - if: ${{ !cancelled() }}
+        run: python3 -m pip install --break-system-packages -q pillow; python3 lab/montage.py shots/phone*
