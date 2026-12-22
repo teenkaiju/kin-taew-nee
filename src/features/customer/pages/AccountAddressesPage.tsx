@@ -129,7 +129,7 @@ export default function AccountAddressesPage() {
                     <section className="ac3-card" aria-label={a.label}>
                       {a.is_default && (
                         <div className="ac3-addr-map">
-                          <MapView point={{ lat: a.lat, lng: a.lng }} height={110} label={t("แผนที่ตำแหน่ง {0}", { 0: a.label })} />
+                          <MapView point={{ lat: a.lat, lng: a.lng }} height={180} label={t("แผนที่ตำแหน่ง {0}", { 0: a.label })} />
                         </div>
                       )}
                       <div className="ac3-addr-row">
@@ -284,8 +284,8 @@ function EditSheet({
           <span id="ac3-addr-pin" className="small" style={{ color: "var(--ink-2)", fontWeight: 600 }}>
             {t("ตำแหน่งบนแผนที่")}
           </span>
-          <MapPicker value={pin} onChange={onPin} height={200} />
-          {!pin && <span className="ac3-hint">{t("เลื่อนแผนที่หรือกดใช้ตำแหน่งปัจจุบันเพื่อปักหมุด")}</span>}
+          <MapPicker value={pin} onChange={onPin} />
+          {!pin && <span className="ac3-hint">{t("ค้นหา เลื่อนแผนที่ หรือกดตำแหน่งของฉันเพื่อปักหมุด")}</span>}
         </div>
         <label className="field">
           <span>{t("ฝากถึงร้าน (ไม่บังคับ)")}</span>

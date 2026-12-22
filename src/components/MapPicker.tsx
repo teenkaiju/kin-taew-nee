@@ -13,7 +13,8 @@ import { api } from "@/lib/api.ts";
 import { getLocation } from "@/lib/location.ts";
 import { t } from "@/lib/i18n.ts";
 
-const STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
+/** หน้าตาแผนที่ เปลี่ยนที่ไฟล์นี้ที่เดียว (สร้างจาก scripts/map-style.mjs · iOS และ Android ใช้ไฟล์เดียวกัน) */
+const STYLE_URL = "/map-style.json";
 /** มจพ. (ใช้เป็นจุดเริ่มเมื่อยังไม่มีพิกัด) */
 export const KMUTNB: LatLng = { lat: 13.8196, lng: 100.5145 };
 
@@ -32,13 +33,20 @@ function loadLib() {
   return libPromise;
 }
 
+/** หมุดปิ่นโต 44 × 56 ปลายหมุดอยู่ที่ (22, 55) */
+const PINTO = `<path d="M22 54.5C22 54.5 42 36.6 42 21.5A20 20 0 0 0 2 21.5C2 36.6 22 54.5 22 54.5Z" fill="var(--pin, #c2410c)" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><g transform="translate(9.4 7.6) scale(.0985) translate(-128 -112)" fill="none" stroke="#fff" stroke-width="22"><path d="M220 200V166a36 36 0 0 1 72 0V200"/><path d="M149 399V215q0-17 17-17H346q17 0 17 17V399" stroke-linecap="round"/><g fill="#fff" stroke="none"><rect x="172" y="226" width="168" height="54" rx="12"/><rect x="172" y="291" width="168" height="54" rx="12"/><rect x="172" y="356" width="168" height="54" rx="12"/></g></g>`;
+
 /** หมุดที่ติดกับพิกัด (เลื่อน/ซูมแผนที่แล้วยังอยู่จุดเดิม) */
 function pinElement(color: string) {
   const el = document.createElement("div");
   el.className = "map-marker";
-  el.innerHTML = `<svg width="30" height="40" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 31s10-11.3 10-19A10 10 0 0 0 2 12c0 7.7 10 19 10 19z" fill="${color}" stroke="#fff" stroke-width="1.5"/><circle cx="12" cy="12" r="3.6" fill="#fff"/></svg>`;
+  el.style.setProperty("--pin", color);
+  el.innerHTML = `<svg width="44" height="56" viewBox="0 0 44 56" aria-hidden="true">${PINTO}</svg>`;
   return el;
 }
+
+/** หมุดกลางแผนที่ (ปักหมุด / ระหว่างรอแผนที่) */
+const CenterPin = () => <svg className="map-pin" width="44" height="56" viewBox="0 0 44 56" aria-hidden="true" dangerouslySetInnerHTML={{ __html: PINTO }} />;
 
 /** จุดฟ้า = เราอยู่ตรงนี้ */
 function meElement() {
@@ -62,10 +70,11 @@ function useMap(container: React.RefObject<HTMLDivElement | null>, center: LatLn
         if (cancelled || !container.current) return;
         m = new lib.Map({
           container: container.current,
-          style: STYLE_URL,
+          style: new URL(STYLE_URL, location.href).href,
           center: [center.lng, center.lat],
           zoom,
-          attributionControl: { compact: true },
+          // เครดิตข้อมูลแผนที่แสดงเองที่มุมล่างซ้าย (MapCredit) เห็นตลอดไม่ต้องกด
+          attributionControl: false,
           cooperativeGestures: Boolean(pin),
           locale: {
             "CooperativeGesturesHandler.MobileHelpText": t("ใช้ 2 นิ้วเลื่อนแผนที่"),
@@ -78,11 +87,9 @@ function useMap(container: React.RefObject<HTMLDivElement | null>, center: LatLn
           m.dragRotate.disable();
           m.touchZoomRotate.disableRotation();
           m.touchPitch.disable();
-          marker.current = new lib.Marker({ element: pinElement(pin), anchor: "bottom" }).setLngLat([center.lng, center.lat]).addTo(m);
+          marker.current = new lib.Marker({ element: pinElement(pin), anchor: "bottom", offset: [0, 1] }).setLngLat([center.lng, center.lat]).addTo(m);
         }
         m.on("error", () => {});
-        // เครดิตข้อมูลแผนที่ (ต้องแสดง) ขึ้นเต็มก่อน แล้วย่อเหลือปุ่ม ⓘ จะได้ไม่บังแผนที่เล็ก
-        setTimeout(() => container.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"), 5000);
         setMap(m);
       })
       .catch(() => setFailed(true));
@@ -107,18 +114,20 @@ type GlMap = import("maplibre-gl").Map;
 function useLocate(found: (p: LatLng) => void) {
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ok, setOk] = useState(false);
   async function locate() {
     setLocating(true);
     setError(null);
     try {
       found(await getLocation());
+      setOk(true);
     } catch (e: any) {
       setError(t(e.message));
     } finally {
       setLocating(false);
     }
   }
-  return { locating, error, locate };
+  return { locating, error, locate, found: ok };
 }
 
 /** แผนที่ไว้ดู: เลื่อนไปที่ตัวเราและวางจุดฟ้า · หมุดเดิมอยู่ที่เดิม */
@@ -134,17 +143,27 @@ function useShowMe(map: GlMap | null) {
   });
 }
 
-/** ปุ่มบนแผนที่: ตำแหน่งของฉัน · ซูม */
-function MapTools({ map, locating, onLocate }: { map: GlMap; locating: boolean; onLocate: () => void }) {
+/** ปุ่มบนแผนที่: ซูม (มุมบนขวา) · ตำแหน่งของฉัน (มุมล่างขวา) · เครดิตข้อมูลแผนที่ (ต้องแสดงเสมอ) */
+function MapTools({ map, on, locating, onLocate, zoom = true }: { map: GlMap | null; on: boolean; locating: boolean; onLocate: () => void; zoom?: boolean }) {
   return (
-    <div className="map-tools">
-      <button type="button" className="map-tool" onClick={onLocate} disabled={locating} aria-busy={locating} aria-label={t("ไปตำแหน่งของฉัน")}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="6.5" />
-          <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
-          <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
+    <>
+      <span className="map-credit">© OpenMapTiles © OpenStreetMap</span>
+      <button
+        type="button"
+        className="map-tool map-loc"
+        data-on={on || undefined}
+        onClick={onLocate}
+        disabled={locating}
+        aria-busy={locating}
+        aria-label={t("ไปตำแหน่งของฉัน")}
+      >
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="7" />
+          <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />
+          <path d="M12 1.5V5M12 19v3.5M1.5 12H5M19 12h3.5" />
         </svg>
       </button>
+      {map && zoom && (
       <div className="map-zoom">
         <button type="button" className="map-tool" onClick={() => map.zoomIn()} aria-label={t("ซูมเข้า")}>
           <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
@@ -157,7 +176,8 @@ function MapTools({ map, locating, onLocate }: { map: GlMap; locating: boolean; 
           </svg>
         </button>
       </div>
-    </div>
+      )}
+    </>
   );
 }
 
@@ -205,14 +225,17 @@ function PlaceSearch({ onPick }: { onPick: (p: LatLng) => void }) {
 
   return (
     <div className="map-search">
+      <svg className="map-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="M16.5 16.5L21 21" />
+      </svg>
       <input
-        className="input"
-        type="search"
+        type="text"
         enterKeyHint="search"
         autoComplete="off"
         maxLength={80}
-        placeholder={t("ค้นหาสถานที่ เช่น หอพัก ตึก ซอย")}
-        aria-label={t("ค้นหาสถานที่")}
+        placeholder={t("ค้นหาชื่อสถานที่")}
+        aria-label={t("ค้นหาชื่อสถานที่")}
         value={q}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {
@@ -222,8 +245,18 @@ function PlaceSearch({ onPick }: { onPick: (p: LatLng) => void }) {
           if (state.list?.[0]) pick(state.list[0]);
         }}
       />
-      {state.busy && !state.list && <div className="map-search-note small muted">{t("กำลังค้นหา…")}</div>}
-      {state.error && <div className="map-search-note small muted">{state.error}</div>}
+      {q && (
+        <button type="button" className="map-search-x" onClick={() => setQ("")} aria-label={t("ล้างคำค้นหา")}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+            <path d="M5 5l14 14M19 5L5 19" />
+          </svg>
+        </button>
+      )}
+      {((state.busy && !state.list) || state.error) && (
+        <div className="map-results">
+          <div className="map-search-note small muted">{state.error ?? t("กำลังค้นหา…")}</div>
+        </div>
+      )}
       {state.list && (
         <div className="map-results" role="group" aria-label={t("ผลการค้นหา")}>
           {state.list.map((p) => (
@@ -239,64 +272,80 @@ function PlaceSearch({ onPick }: { onPick: (p: LatLng) => void }) {
   );
 }
 
-export function MapPicker({ value, onChange, height = 260 }: { value: LatLng | null; onChange: (p: LatLng) => void; height?: number }) {
+export function MapPicker({ value, onChange, height = 320 }: { value: LatLng | null; onChange: (p: LatLng) => void; height?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const { map, failed } = useMap(box, value ?? KMUTNB, value ? 17 : 15);
 
+  const [lifted, setLifted] = useState(false);
+  const [located, setLocated] = useState(false);
+  /** เปลี่ยนเลข = เริ่มช่องค้นหาใหม่ (ล้างคำค้น) */
+  const [search, setSearch] = useState(0);
   useEffect(() => {
     if (!map) return;
     const done = () => {
       const c = map.getCenter();
       onChange({ lat: Math.round(c.lat * 1e6) / 1e6, lng: Math.round(c.lng * 1e6) / 1e6 });
     };
+    // ลากแผนที่เอง: หมุดยกขึ้นเล็กน้อย และล้างคำค้นหา (ไม่ใช่ที่ที่ค้นแล้ว)
+    const lift = (e: { originalEvent?: unknown }) => {
+      if (!e.originalEvent) return;
+      setLifted(true);
+      setLocated(false);
+      setSearch((n) => n + 1);
+    };
+    const drop = () => setLifted(false);
+    map.on("movestart", lift);
+    map.on("moveend", drop);
     map.on("moveend", done);
-    return () => void map.off("moveend", done);
+    return () => {
+      map.off("movestart", lift);
+      map.off("moveend", drop);
+      map.off("moveend", done);
+    };
   }, [map, onChange]);
 
   function go(p: LatLng) {
     map?.flyTo({ center: [p.lng, p.lat], zoom: 17 });
     onChange(p);
   }
-  const me = useLocate(go);
+  const me = useLocate((p) => {
+    setSearch((n) => n + 1);
+    setLocated(true);
+    go(p);
+  });
 
   return (
     <div className="stack" style={{ gap: 6 }}>
-      <PlaceSearch onPick={go} />
-      <div className="map-box" style={{ height }}>
+      <div className="map-box map-pick" data-lifted={lifted || undefined} style={{ height }}>
         <div ref={box} className="map-canvas" aria-label={t("แผนที่ เลื่อนให้หมุดตรงจุดที่ต้องการ")} />
-        <svg className="map-pin" width="34" height="44" viewBox="0 0 24 32" aria-hidden="true">
-          <path d="M12 31s10-11.3 10-19A10 10 0 0 0 2 12c0 7.7 10 19 10 19z" fill="var(--brand)" stroke="#fff" strokeWidth="1.5" />
-          <circle cx="12" cy="12" r="3.6" fill="#fff" />
-        </svg>
+        <span className="map-pin-dot" aria-hidden="true" />
+        <CenterPin />
         {failed && <div className="map-fallback small muted">{t("โหลดแผนที่ไม่ได้ ใช้ปุ่มตำแหน่งปัจจุบันแทน")}</div>}
-        {map && <MapTools map={map} locating={me.locating} onLocate={me.locate} />}
+        <MapTools map={map} on={located} locating={me.locating} onLocate={me.locate} />
+        <PlaceSearch
+          key={search}
+          onPick={(p) => {
+            setLocated(false);
+            go(p);
+          }}
+        />
       </div>
-      <div className="row between wrap">
-        <span className="small muted">{t("เลื่อนแผนที่ให้หมุดตรงจุด")}</span>
-        <button type="button" className="btn sm" onClick={me.locate} disabled={me.locating}>
-          {me.locating ? t("กำลังหาตำแหน่ง…") : t("ใช้ตำแหน่งปัจจุบัน")}
-        </button>
-      </div>
+      <span className="small muted">{t("ค้นหาหรือเลื่อนแผนที่ให้หมุดตรงจุด")}</span>
       <LocateError text={me.error} />
     </div>
   );
 }
 
-export function MapView({ point, height = 160, label }: { point: LatLng; height?: number; label?: string }) {
+export function MapView({ point, height = 240, label }: { point: LatLng; height?: number; label?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const { map, failed } = useMap(box, point, 16, "var(--brand)");
   const me = useShowMe(map);
   return (
     <div className="map-box" style={{ height }}>
       <div ref={box} className="map-canvas" aria-label={label ?? t("แผนที่ตำแหน่งร้าน")} role="group" />
-      {!map && !failed && (
-        <svg className="map-pin" width="30" height="40" viewBox="0 0 24 32" aria-hidden="true">
-          <path d="M12 31s10-11.3 10-19A10 10 0 0 0 2 12c0 7.7 10 19 10 19z" fill="var(--brand)" stroke="#fff" strokeWidth="1.5" />
-          <circle cx="12" cy="12" r="3.6" fill="#fff" />
-        </svg>
-      )}
+      {!map && !failed && <CenterPin />}
       {failed && <div className="map-fallback small muted">{t("โหลดแผนที่ไม่ได้")}</div>}
-      {map && <MapTools map={map} locating={me.locating} onLocate={me.locate} />}
+      {!failed && <MapTools map={map} on={me.found} locating={me.locating} onLocate={me.locate} zoom={height >= 170} />}
       {me.error && (
         <div className="map-note small" role="status">
           {me.error}
@@ -385,7 +434,7 @@ export function DeliveryRadiusMap({
     <div className="stack" style={{ gap: 6 }}>
       <div className="map-box" style={{ height }}>
         <div ref={box} className="map-canvas" role="group" aria-label={t("แผนที่พื้นที่ส่งรอบร้าน")} />
-        {map && <MapTools map={map} locating={me.locating} onLocate={me.locate} />}
+        {!failed && <MapTools map={map} on={me.found} locating={me.locating} onLocate={me.locate} />}
         {failed && <div className="map-fallback small muted">{t("โหลดแผนที่ไม่ได้")}</div>}
       </div>
       <div className="chips" style={{ flexWrap: "wrap", gap: 6 }}>

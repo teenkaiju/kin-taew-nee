@@ -327,7 +327,7 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
           <section className="card stack">
             <h2>{t("ตำแหน่งร้าน")}</h2>
             <span className="small muted">{t("ใช้คิดระยะส่งและปุ่มนำทาง (ปุ่มนำทางของลูกค้าเปิด Google Maps)")}</span>
-            <MapPicker value={pin} onChange={setPin} height={220} />
+            <MapPicker value={pin} onChange={setPin} />
           </section>
           {!help && (
             <section className="card stack">

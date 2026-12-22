@@ -382,7 +382,7 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
               </div>
             )}
             {savedAddr ? (
-              <MapView key={savedAddr.id} point={{ lat: savedAddr.lat, lng: savedAddr.lng }} label={t("แผนที่จุดส่ง {0}", { 0: savedAddr.label })} />
+              <MapView key={savedAddr.id} point={{ lat: savedAddr.lat, lng: savedAddr.lng }} height={200} label={t("แผนที่จุดส่ง {0}", { 0: savedAddr.label })} />
             ) : (
               <MapPicker value={pin} onChange={setPinStable} />
             )}
