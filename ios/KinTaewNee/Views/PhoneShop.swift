@@ -228,6 +228,7 @@ private struct PhoneShop: View {
                 .shadow(color: Theme.brandDeep.opacity(0.3), radius: 11, y: 8)
             }
             .buttonStyle(PressDown())
+            .accessibilityLabel("ดูตะกร้า \(cart.count(shopId)) รายการ \(baht(cart.total(shopId)))")
             .padding(.horizontal, 14).padding(.bottom, 6)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
