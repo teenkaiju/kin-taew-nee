@@ -170,16 +170,13 @@ struct CheckoutView: View {
                     .pickerStyle(.navigationLink)
                 }
                 if let a = savedAddress {
-                    PlaceMap(point: MapPoint(lat: a.lat, lng: a.lng), label: "แผนที่จุดส่ง \(a.label)", height: 160)
+                    PlaceMap(point: MapPoint(lat: a.lat, lng: a.lng), label: "แผนที่จุดส่ง \(a.label)", height: 200)
                         .id(a.id)
                         .listRowSeparator(.hidden)
                 } else {
-                    PlaceSearch { picked = $0 }
                     PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, onLocate: usePhone) { picked = $0 }
                         .listRowSeparator(.hidden)
-                    Button(action: usePhone) {
-                        Label(pin == nil ? "เลื่อนแผนที่ให้หมุดตรงจุด หรือใช้ตำแหน่งปัจจุบัน" : "ปักหมุดแล้ว · ใช้ตำแหน่งปัจจุบัน", systemImage: pin == nil ? "mappin.and.ellipse" : "checkmark.circle.fill")
-                    }
+                    pinStatus(set: pin != nil)
                     if let e = loc.error { Text(e).font(.kFootnote).foregroundStyle(Theme.bad) }
                 }
                 TextField("รายละเอียดที่ส่ง เช่น หอ 3 ห้อง 512", text: $note)

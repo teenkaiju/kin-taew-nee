@@ -443,15 +443,12 @@ private struct AddressForm: View {
                     Toggle("ใช้เป็นที่ส่งประจำ", isOn: $isDefault).tint(Theme.brand)
                 }
                 Section {
-                    PlaceSearch { pin = ($0.lat, $0.lng) }
                     PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, onLocate: { loc.request() }) { pin = ($0.lat, $0.lng) }
                         .listRowSeparator(.hidden)
-                    Button { loc.request() } label: {
-                        Label(pin == nil ? "ใช้ตำแหน่งปัจจุบัน" : "ปักหมุดแล้ว · ใช้ตำแหน่งปัจจุบัน", systemImage: pin == nil ? "mappin.and.ellipse" : "checkmark.circle.fill")
-                    }
+                    pinStatus(set: pin != nil)
                     if let e = loc.error { Text(e).font(.kFootnote).foregroundStyle(Theme.bad) }
                 } footer: {
-                    Text("เลื่อนแผนที่ให้หมุดตรงจุด · ร้านใช้หมุดคิดค่าส่งและหาทาง")
+                    Text("ร้านใช้หมุดคิดค่าส่งและหาทาง")
                 }
                 if let error { ErrorBanner(message: error) }
             }

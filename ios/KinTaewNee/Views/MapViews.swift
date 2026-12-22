@@ -10,8 +10,8 @@ import UIKit.UIGestureRecognizerSubclass
 /// - ปุ่มตำแหน่งของฉันอยู่บนแผนที่ทุกอัน: ปักหมุด = ย้ายหมุดไปที่นั่น · ไว้ดู = จุดฟ้า หมุดเดิมไม่ขยับ ตำแหน่งไม่ออกจากเครื่อง
 /// - PlaceThumb: ภาพนิ่งในรายการที่อยู่ (ไม่ต้องเปิดแผนที่จริงหลายอันพร้อมกัน)
 enum MapStyle {
-    /// หน้าตาแผนที่ เปลี่ยนที่เดียวจบ · ใส่ลิงก์ไฟล์สไตล์ หรือไฟล์ในแอป: Bundle.main.url(forResource: "map-style", withExtension: "json")!
-    static let url = URL(string: "https://tiles.openfreemap.org/styles/liberty")!
+    /// หน้าตาแผนที่ เปลี่ยนที่ไฟล์นี้ที่เดียว (ไฟล์เดียวกับเว็บ public/map-style.json)
+    static let url = Bundle.main.url(forResource: "map-style", withExtension: "json")!
     /// มจพ. (จุดเริ่มเมื่อยังไม่มีพิกัด)
     static let kmutnb = CLLocationCoordinate2D(latitude: 13.8196, longitude: 100.5145)
 }
@@ -32,23 +32,26 @@ struct MapPoint: Equatable {
 struct PlaceMap: View {
     let point: MapPoint
     var label = "แผนที่ตำแหน่งร้าน"
-    var height: CGFloat = 180
+    var height: CGFloat = 260
     @StateObject private var control = MapControl()
     @StateObject private var loc = LocationProvider()
     @State private var hint = false
+    /// ขึ้นจุดฟ้าเมื่อกดปุ่มเท่านั้น
+    @State private var wantsMe = false
 
     var body: some View {
         MapCanvas(center: point, zoom: 16, pinned: true, control: control, onHint: showHint)
-            .overlay { if !control.styled { MapPinIcon().offset(y: -20) } }
-            .overlay(alignment: .topTrailing) {
-                MapTools(control: control) {
+            .overlay { if !control.styled { MapPinIcon().offset(y: -27) } }
+            .overlay {
+                MapTools(control: control, located: wantsMe && loc.location != nil) {
+                    wantsMe = true
                     if let here = loc.location { control.showMe(here.coordinate) }
                     loc.request()
                 }
             }
             .overlay { if hint { MapHint() } }
             .overlay(alignment: .topLeading) {
-                if let e = loc.error {
+                if wantsMe, let e = loc.error {
                     Text(e).font(.kFootnote).foregroundStyle(Theme.bad).padding(.horizontal, 12).padding(.vertical, 8)
                         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .padding(10).padding(.trailing, 50)
@@ -57,7 +60,7 @@ struct PlaceMap: View {
             .mapFrame(height: height, failed: control.failed)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(label)
-            .onChange(of: loc.location) { _, now in if let now { control.showMe(now.coordinate) } }
+            .onChange(of: loc.location) { _, now in if wantsMe, let now { control.showMe(now.coordinate) } }
     }
 
     private func showHint() {
@@ -74,20 +77,42 @@ struct PlaceMap: View {
 
 struct PinPicker: View {
     let point: MapPoint?
-    var height: CGFloat = 240
+    var height: CGFloat = 320
     /// กดปุ่มตำแหน่งของฉัน (หน้าที่ใช้เป็นคนขอตำแหน่งและย้ายหมุด)
     let onLocate: () -> Void
     let onPick: (MapPoint) -> Void
     @StateObject private var control = MapControl()
+    @State private var located = false
+    /// เปลี่ยนเลข = เริ่มช่องค้นหาใหม่ (ล้างคำค้น)
+    @State private var search = 0
 
     var body: some View {
         MapCanvas(center: point, zoom: point == nil ? 15 : 17, pinned: false, control: control, onPick: onPick)
-            .overlay { MapPinIcon().offset(y: -20) }
-            .overlay(alignment: .topTrailing) { MapTools(control: control, onLocate: onLocate) }
+            .overlay { Ellipse().fill(.black.opacity(0.3)).frame(width: 10, height: 5).allowsHitTesting(false) }
+            .overlay { MapPinIcon().offset(y: control.lifted ? -37 : -27).animation(Motion.exit, value: control.lifted) }
+            .overlay {
+                MapTools(control: control, located: located, top: 60) {
+                    located = true
+                    search += 1
+                    onLocate()
+                }
+            }
+            .overlay(alignment: .top) {
+                PlaceSearch { located = false; onPick($0) }.id(search).padding(8)
+            }
+            // ลากแผนที่เอง: ล้างคำค้นหา (ไม่ใช่ที่ที่ค้นแล้ว)
+            .onChange(of: control.lifted) { _, up in if up { located = false; search += 1 } }
             .mapFrame(height: height, failed: control.failed)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("แผนที่ เลื่อนให้หมุดตรงจุดที่ต้องการ")
     }
+}
+
+/// บรรทัดใต้แผนที่ปักหมุด
+func pinStatus(set: Bool) -> some View {
+    Label(set ? "ปักหมุดแล้ว · ค้นหาหรือเลื่อนแผนที่เพื่อเปลี่ยน" : "ค้นหาหรือเลื่อนแผนที่ให้หมุดตรงจุด", systemImage: set ? "checkmark.circle.fill" : "mappin.and.ellipse")
+        .font(.kSubheadline)
+        .foregroundStyle(set ? Theme.ok : Theme.muted)
 }
 
 // MARK: - ค้นหาสถานที่
@@ -101,7 +126,7 @@ private struct FoundPlace: Decodable, Hashable {
 private struct FoundPlaces: Decodable { let places: [FoundPlace] }
 
 /// พิมพ์ชื่อ → เลือก → แผนที่ไปที่นั่น แล้วเลื่อนหมุดต่อเองได้ (ค้นผ่านเซิร์ฟเวอร์เรา ส่งไปแค่คำที่พิมพ์)
-struct PlaceSearch: View {
+private struct PlaceSearch: View {
     let onPick: (MapPoint) -> Void
     @State private var text = ""
     @State private var picked = ""
@@ -113,42 +138,57 @@ struct PlaceSearch: View {
     private var query: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Theme.muted)
-                TextField("ค้นหาสถานที่ เช่น หอพัก ตึก ซอย", text: $text)
+                TextField("ค้นหาชื่อสถานที่", text: $text)
                     .focused($focused)
                     .submitLabel(.search)
                     .autocorrectionDisabled()
                     .onSubmit { if let p = found?.first { pick(p) } }
                 if busy { ProgressView() } else if !text.isEmpty {
-                    Button { text = ""; picked = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.muted) }
+                    Button { text = ""; picked = "" } label: { Image(systemName: "xmark").foregroundStyle(Theme.muted).frame(width: 32, height: 44).contentShape(Rectangle()) }
                         .buttonStyle(.plain)
                         .accessibilityLabel("ล้างคำค้นหา")
                 }
             }
-            .frame(minHeight: 36)
-            if let error { note(error) }
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .toolSurface()
+            if let error { results { note(error) } }
             if let found {
-                if found.isEmpty { note("ไม่เจอชื่อนี้ ลองคำอื่น หรือเลื่อนแผนที่ปักหมุดเอง") }
-                ForEach(found, id: \.self) { p in
-                    Divider()
-                    Button { pick(p) } label: {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(p.name).foregroundStyle(Theme.ink)
-                            if !p.detail.isEmpty { Text(p.detail).font(.kFootnote).foregroundStyle(Theme.muted).lineLimit(1) }
+                results {
+                    if found.isEmpty { note("ไม่เจอชื่อนี้ ลองคำอื่น หรือเลื่อนแผนที่ปักหมุดเอง") }
+                    ForEach(Array(found.enumerated()), id: \.element) { i, p in
+                        if i > 0 { Divider() }
+                        Button { pick(p) } label: {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(p.name).foregroundStyle(Theme.ink).lineLimit(1)
+                                if !p.detail.isEmpty { Text(p.detail).font(.kFootnote).foregroundStyle(Theme.muted).lineLimit(1) }
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
+        .font(.kBody)
         .task(id: query) { await search() }
     }
 
-    private func note(_ s: String) -> some View { Text(s).font(.kFootnote).foregroundStyle(Theme.muted).padding(.vertical, 6) }
+    private func note(_ s: String) -> some View { Text(s).font(.kFootnote).foregroundStyle(Theme.muted).padding(.horizontal, 14).padding(.vertical, 12) }
+
+    /// ผลค้นหาลอยอยู่บนแผนที่ ยาวเกินเลื่อนได้
+    private func results<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        ScrollView { VStack(alignment: .leading, spacing: 0) { content() }.frame(maxWidth: .infinity, alignment: .leading) }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: 210)
+            .fixedSize(horizontal: false, vertical: true)
+            .toolSurface()
+    }
 
     private func pick(_ p: FoundPlace) {
         picked = p.name
@@ -187,7 +227,7 @@ struct PlaceThumb: View {
             ZStack {
                 Theme.fill
                 if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) }
-                MapPinIcon().offset(y: -20)
+                MapPinIcon().offset(y: -27)
             }
             .frame(width: box.size.width, height: box.size.height)
             .clipped()
@@ -206,6 +246,7 @@ struct PlaceThumb: View {
         camera.centerCoordinate = point.coordinate
         let options = MLNMapSnapshotOptions(styleURL: MapStyle.url, camera: camera, size: size)
         options.zoomLevel = 16
+        options.showsLogo = false
         options.scale = scale
         let maker = MLNMapSnapshotter(options: options)
         let shot: UIImage? = await withCheckedContinuation { done in
@@ -230,6 +271,8 @@ struct PlaceThumb: View {
 final class MapControl: ObservableObject {
     @Published var styled = false
     @Published var failed = false
+    /// กำลังลากแผนที่ปักหมุด: หมุดยกขึ้นเล็กน้อย
+    @Published var lifted = false
     weak var map: MLNMapView?
     func zoom(_ by: Double) {
         guard let map else { return }
@@ -260,26 +303,41 @@ final class MapControl: ObservableObject {
     }
 }
 
-/// ปุ่มบนแผนที่: ตำแหน่งของฉัน · ซูม
+/// ปุ่มบนแผนที่: ซูม (มุมบนขวา) · ตำแหน่งของฉัน (มุมล่างขวา) · เครดิตข้อมูลแผนที่ (ต้องแสดงเสมอ)
 private struct MapTools: View {
     let control: MapControl
+    let located: Bool
+    var top: CGFloat = 8
     let onLocate: () -> Void
     var body: some View {
-        VStack(spacing: 8) {
-            button("location", "ไปตำแหน่งของฉัน", onLocate).toolSurface()
+        ZStack(alignment: .topTrailing) {
+            Color.clear.allowsHitTesting(false)
             VStack(spacing: 0) {
                 button("plus", "ซูมเข้า") { control.zoom(1) }
-                Divider().frame(width: 40)
+                Divider().frame(width: 44)
                 button("minus", "ซูมออก") { control.zoom(-1) }
             }
             .toolSurface()
+            .padding(.top, top).padding(.trailing, 8)
         }
-        .padding(10)
+        .overlay(alignment: .bottomTrailing) {
+            button("dot.scope", "ไปตำแหน่งของฉัน", tint: located ? Color(hex: 0x2563EB) : Theme.ink, onLocate)
+                .background(Theme.surface, in: Circle())
+                .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
+                .padding(8)
+        }
+        .overlay(alignment: .bottomLeading) {
+            Text("© OpenMapTiles © OpenStreetMap")
+                .font(.system(size: 10)).foregroundStyle(Color(hex: 0x44403C))
+                .padding(.horizontal, 7).padding(.vertical, 2)
+                .background(.white.opacity(0.82), in: UnevenRoundedRectangle(topTrailingRadius: 8))
+                .allowsHitTesting(false)
+        }
     }
 
-    private func button(_ icon: String, _ label: String, _ act: @escaping () -> Void) -> some View {
+    private func button(_ icon: String, _ label: String, tint: Color = Theme.ink, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
-            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).frame(width: 40, height: 40).contentShape(Rectangle())
+            Image(systemName: icon).font(.system(size: 17, weight: .medium)).foregroundStyle(tint).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -319,26 +377,43 @@ private extension View {
     }
 }
 
-/// หมุดรูปเดียวกับเว็บ (30 × 40 ปลายหมุดอยู่กลางขอบล่าง)
+/// หมุดปิ่นโต 44 × 56 รูปเดียวกับเว็บ (ปลายหมุดอยู่ที่ 22, 55)
 private enum MapPin {
     static let image: UIImage = {
-        let size = CGSize(width: 30, height: 40)
-        return UIGraphicsImageRenderer(size: size).image { ctx in
+        UIGraphicsImageRenderer(size: CGSize(width: 44, height: 56)).image { ctx in
             let g = ctx.cgContext
-            g.scaleBy(x: size.width / 24, y: size.height / 32)
-            let p = UIBezierPath()
-            p.move(to: CGPoint(x: 12, y: 31))
-            p.addCurve(to: CGPoint(x: 22, y: 12), controlPoint1: CGPoint(x: 12, y: 31), controlPoint2: CGPoint(x: 22, y: 19.7))
-            p.addArc(withCenter: CGPoint(x: 12, y: 12), radius: 10, startAngle: 0, endAngle: .pi, clockwise: false)
-            p.addCurve(to: CGPoint(x: 12, y: 31), controlPoint1: CGPoint(x: 2, y: 19.7), controlPoint2: CGPoint(x: 12, y: 31))
-            p.close()
+            let drop = UIBezierPath()
+            drop.move(to: CGPoint(x: 22, y: 54.5))
+            drop.addCurve(to: CGPoint(x: 42, y: 21.5), controlPoint1: CGPoint(x: 22, y: 54.5), controlPoint2: CGPoint(x: 42, y: 36.6))
+            drop.addArc(withCenter: CGPoint(x: 22, y: 21.5), radius: 20, startAngle: 0, endAngle: .pi, clockwise: false)
+            drop.addCurve(to: CGPoint(x: 22, y: 54.5), controlPoint1: CGPoint(x: 2, y: 36.6), controlPoint2: CGPoint(x: 22, y: 54.5))
+            drop.close()
+            drop.lineWidth = 2.5
+            drop.lineJoinStyle = .round
             UIColor(Theme.brand).setFill()
-            p.fill()
             UIColor.white.setStroke()
-            p.lineWidth = 1.5
-            p.stroke()
+            drop.fill()
+            drop.stroke()
+            // ปิ่นโต
+            g.translateBy(x: 9.4, y: 7.6)
+            g.scaleBy(x: 0.0985, y: 0.0985)
+            g.translateBy(x: -128, y: -112)
+            let handle = UIBezierPath()
+            handle.move(to: CGPoint(x: 220, y: 200))
+            handle.addLine(to: CGPoint(x: 220, y: 166))
+            handle.addArc(withCenter: CGPoint(x: 256, y: 166), radius: 36, startAngle: .pi, endAngle: 0, clockwise: true)
+            handle.addLine(to: CGPoint(x: 292, y: 200))
+            let frame = UIBezierPath()
+            frame.move(to: CGPoint(x: 149, y: 399))
+            frame.addLine(to: CGPoint(x: 149, y: 215))
+            frame.addQuadCurve(to: CGPoint(x: 166, y: 198), controlPoint: CGPoint(x: 149, y: 198))
+            frame.addLine(to: CGPoint(x: 346, y: 198))
+            frame.addQuadCurve(to: CGPoint(x: 363, y: 215), controlPoint: CGPoint(x: 363, y: 198))
+            frame.addLine(to: CGPoint(x: 363, y: 399))
+            frame.lineCapStyle = .round
+            for p in [handle, frame] { p.lineWidth = 22; p.stroke() }
             UIColor.white.setFill()
-            UIBezierPath(ovalIn: CGRect(x: 8.4, y: 8.4, width: 7.2, height: 7.2)).fill()
+            for y in [226, 291, 356] { UIBezierPath(roundedRect: CGRect(x: 172, y: y, width: 168, height: 54), cornerRadius: 12).fill() }
         }
     }()
 }
@@ -360,13 +435,13 @@ private struct MapCanvas: UIViewRepresentable {
         let map = MLNMapView(frame: CGRect(x: 0, y: 0, width: 300, height: 200), styleURL: MapStyle.url)
         map.delegate = context.coordinator
         map.setCenter(center?.coordinate ?? MapStyle.kmutnb, zoomLevel: zoom, animated: false)
-        // ไม่หมุน ไม่เอียง · ชื่อเจ้าของข้อมูลแผนที่ต้องแสดงไว้ (ปุ่ม i)
+        // ไม่หมุน ไม่เอียง
         map.isRotateEnabled = false
         map.isPitchEnabled = false
         map.compassView.isHidden = true
         map.logoView.isHidden = true
-        map.attributionButtonPosition = .bottomLeft
-        map.attributionButton.tintColor = UIColor(Theme.muted)
+        // เครดิตเขียนเองที่มุมล่างซ้าย (MapTools) เห็นตลอดไม่ต้องกด
+        map.attributionButton.isHidden = true
         if pinned {
             for case let g as UIPanGestureRecognizer in map.gestureRecognizers ?? [] {
                 g.minimumNumberOfTouches = 2
@@ -411,6 +486,7 @@ private struct MapCanvas: UIViewRepresentable {
                 let layer = MLNSymbolStyleLayer(identifier: "ktn-pin", source: s)
                 layer.iconImageName = NSExpression(forConstantValue: "ktn-pin")
                 layer.iconAnchor = NSExpression(forConstantValue: "bottom")
+                layer.iconOffset = NSExpression(forConstantValue: NSValue(cgVector: CGVector(dx: 0, dy: 1)))
                 layer.iconAllowsOverlap = NSExpression(forConstantValue: true)
                 layer.iconIgnoresPlacement = NSExpression(forConstantValue: true)
                 style.addLayer(layer)
@@ -424,8 +500,14 @@ private struct MapCanvas: UIViewRepresentable {
             if !parent.control.styled { parent.control.failed = true }
         }
 
+        func mapView(_ mapView: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+            guard !parent.pinned, !reason.isEmpty, !reason.contains(.programmatic), !parent.control.lifted else { return }
+            parent.control.lifted = true
+        }
+
         func mapView(_ mapView: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
             // เฉพาะที่นิ้วเลื่อน/ซูมเอง
+            if parent.control.lifted { parent.control.lifted = false }
             guard !parent.pinned, !reason.isEmpty, !reason.contains(.programmatic) else { return }
             let p = MapPoint(lat: mapView.centerCoordinate.latitude, lng: mapView.centerCoordinate.longitude)
             guard p != shown else { return }
