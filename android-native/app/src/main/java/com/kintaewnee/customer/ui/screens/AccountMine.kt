@@ -1,5 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.PlaceSearch
 import com.kintaewnee.customer.ui.components.MapPoint
 import com.kintaewnee.customer.ui.components.PlaceThumb
 import com.kintaewnee.customer.ui.components.PinPicker
@@ -466,7 +467,11 @@ private fun AddressDialog(a: Address, onDismiss: () -> Unit, onSave: (String, St
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Field(label, { label = it.take(40) }, "ชื่อเรียก เช่น หอ, ที่ทำงาน")
                 Field(note, { note = it.take(160) }, "รายละเอียด เช่น ตึก 3 ห้อง 412 ฝากไว้ที่ป้อม", singleLine = false, minLines = 2)
-                PinPicker(pin?.let { MapPoint.of(it.first, it.second) }, { pin = it.lat to it.lng }, height = 200.dp)
+                PlaceSearch({ pin = it.lat to it.lng })
+                PinPicker(
+                    pin?.let { MapPoint.of(it.first, it.second) }, { pin = it.lat to it.lng },
+                    { if (AppState.location.hasPermission) usePhone() else askLocation() }, height = 200.dp,
+                )
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.fill)
                         .clickable(enabled = !locating) { if (AppState.location.hasPermission) usePhone() else askLocation() }

@@ -1,5 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.PlaceSearch
 import com.kintaewnee.customer.ui.components.MapPoint
 import com.kintaewnee.customer.ui.components.PlaceMap
 import com.kintaewnee.customer.ui.components.PinPicker
@@ -188,6 +189,13 @@ fun CheckoutScreen(shopId: String) {
         try { quote = Api.post<Quote>("/quote", body()); quoteError = null } catch (e: Exception) { quote = null; quoteError = e.message }
     }
 
+    /** ย้ายหมุดมาที่ตำแหน่งปัจจุบัน */
+    fun usePhone() {
+        chosen = null
+        picked = null
+        if (loc.hasPermission) scope.launch { loc.fetch() } else requestLocation()
+    }
+
     fun placeOrder() {
         if (me?.user == null) { nav.navigate(Routes.LOGIN); return }
         scope.launch {
@@ -261,13 +269,12 @@ fun CheckoutScreen(shopId: String) {
                                     }
                                 }
                                 chosen?.let { a -> PlaceMap(MapPoint.of(a.lat, a.lng), label = "แผนที่จุดส่ง ${a.label}", height = 160.dp) }
-                                if (chosen == null) PinPicker(pin?.let { MapPoint.of(it.first, it.second) }, { picked = it })
+                                if (chosen == null) {
+                                    PlaceSearch({ picked = it })
+                                    PinPicker(pin?.let { MapPoint.of(it.first, it.second) }, { picked = it }, { usePhone() })
+                                }
                                 Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
-                                        chosen = null
-                                        picked = null
-                                        if (loc.hasPermission) scope.launch { loc.fetch() } else requestLocation()
-                                    }.padding(vertical = 8.dp),
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { usePhone() }.padding(vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
