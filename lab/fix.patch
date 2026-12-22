@@ -1,0 +1,67 @@
+commit eee0e1bae08ad1257407b851ee345dfbdba49cb6
+Author: Claude <noreply@anthropic.com>
+Date:   Tue Dec 22 10:42:47 2026 +0000
+
+    แอปร้านค้า iOS: รายการแชทและออเดอร์ไม่ค้างโหลดเมื่อสลับแท็บเร็ว
+    
+    Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+diff --git a/ios-shop/KinTaewNeeShop/Store/ShopStore.swift b/ios-shop/KinTaewNeeShop/Store/ShopStore.swift
+index 1f50f0c..36d45fe 100644
+--- a/ios-shop/KinTaewNeeShop/Store/ShopStore.swift
++++ b/ios-shop/KinTaewNeeShop/Store/ShopStore.swift
+@@ -25,7 +25,19 @@ final class ShopStore: ObservableObject {
+ 
+     /// หน้าที่ต้องการข้อมูลออเดอร์สด
+     enum Watch { case orders, chats, badges }
+-    var watch: Watch = .badges { didSet { if watch != oldValue, watch != .badges { Task { await loadOrders() } } } }
++    /// หน้าที่เปิดอยู่ตอนนี้ (ล่าสุดอยู่ท้าย) · จำเป็นรายการ เพราะตอนสลับแท็บ หน้าใหม่ขึ้นก่อนหรือหลังหน้าเก่าหายก็ได้
++    private var watching: [Watch] = []
++    var watch: Watch { watching.last ?? .badges }
++
++    func opened(_ page: Watch) {
++        watching.removeAll { $0 == page }
++        watching.append(page)
++        Task { await loadOrders() }
++    }
++
++    func closed(_ page: Watch) {
++        watching.removeAll { $0 == page }
++    }
+ 
+     private let api = APIClient.shared
+     private var seenNew: Set<String>?
+diff --git a/ios-shop/KinTaewNeeShop/Views/ChatViews.swift b/ios-shop/KinTaewNeeShop/Views/ChatViews.swift
+index fb5e804..e371344 100644
+--- a/ios-shop/KinTaewNeeShop/Views/ChatViews.swift
++++ b/ios-shop/KinTaewNeeShop/Views/ChatViews.swift
+@@ -64,8 +64,8 @@ struct ChatsView: View {
+             }
+         }
+         .refreshable { await store.loadOrders(); await loadPeek() }
+-        .onAppear { store.watch = .chats }
+-        .onDisappear { if store.watch == .chats { store.watch = .badges } }
++        .onAppear { store.opened(.chats) }
++        .onDisappear { store.closed(.chats) }
+         .task { await loadPeek() }
+     }
+ 
+diff --git a/ios-shop/KinTaewNeeShop/Views/OrdersView.swift b/ios-shop/KinTaewNeeShop/Views/OrdersView.swift
+index 26e110f..fa6e9d8 100644
+--- a/ios-shop/KinTaewNeeShop/Views/OrdersView.swift
++++ b/ios-shop/KinTaewNeeShop/Views/OrdersView.swift
+@@ -27,12 +27,12 @@ struct OrdersView: View {
+         .orderSheets($sheet)
+         .onAppear {
+             visible = true
+-            store.watch = .orders
++            store.opened(.orders)
+             keepAwake()
+         }
+         .onDisappear {
+             visible = false
+-            if store.watch == .orders { store.watch = .badges }
++            store.closed(.orders)
+             keepAwake()
+         }
+         .onChange(of: awake) { _, _ in keepAwake() }
