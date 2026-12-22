@@ -152,7 +152,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   const openChat = () => navigate(`/chat/${orderId}`);
   useEffect(() => {
     if (!new URLSearchParams(location.search).has("chat")) return;
-    history.replaceState(null, "", `/o/${orderId}`);
+    history.replaceState(history.state, "", `/o/${orderId}`);
     openChat();
   }, [orderId]);
   useEffect(() => {

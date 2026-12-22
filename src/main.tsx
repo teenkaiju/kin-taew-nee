@@ -1,8 +1,8 @@
-import { StrictMode, Suspense, lazy, useEffect, useRef } from "react";
+import { StrictMode, Suspense, lazy, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/index.css";
 import { SessionProvider } from "@/app/session.tsx";
-import { match, navKind, otherSiteUrl, usePath } from "@/app/router.tsx";
+import { match, navKind, otherSiteUrl, restoreScroll, usePath } from "@/app/router.tsx";
 import { DemoHandoff } from "@/features/auth/LoginOptions.tsx";
 import { Toaster } from "@/lib/motion.tsx";
 import { ChatNotifier } from "@/features/customer/components/ChatNotifier.tsx";
@@ -87,11 +87,19 @@ const AccountLinkedPage = lazy(pages.AccountLinkedPage);
 const AccountBlockedPage = lazy(pages.AccountBlockedPage);
 const ProblemPage = lazy(pages.ProblemPage);
 
+/** ทีละหน้าต่อช่วงว่าง 1 ครั้ง: โหลดพร้อมกันทั้งหมดทำให้เลื่อนกระตุกช่วงแรกหลังเปิดเว็บ */
 function preloadPages() {
-  const run = () => Object.values(pages).forEach((load) => void load().catch(() => {}));
+  const queue = Object.values(pages);
   const idle = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
-  if (idle) idle(run, { timeout: 4000 });
-  else setTimeout(run, 2500);
+  const next = () => {
+    const load = queue.shift();
+    if (!load) return;
+    void load()
+      .catch(() => {})
+      .then(soon);
+  };
+  const soon = () => (idle ? idle(next, { timeout: 4000 }) : setTimeout(next, 200));
+  setTimeout(soon, 1500);
 }
 
 const ShopApp = lazy(() => import("@/features/shop/ShopApp.tsx"));
@@ -104,6 +112,7 @@ function App() {
   const path = usePath();
   useLang(); // เปลี่ยนภาษา = วาดใหม่ทั้งแอป (state ในหน้ายังอยู่)
   const prev = useRef(path);
+  useLayoutEffect(() => restoreScroll(), [path]);
   useEffect(() => {
     prev.current = path;
     applyZoomLock(path);

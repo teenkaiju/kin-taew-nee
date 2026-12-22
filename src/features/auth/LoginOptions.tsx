@@ -104,7 +104,7 @@ export function DemoHandoff() {
   useEffect(() => {
     const m = /^#demo=(customer|shop|admin):(.*)$/.exec(location.hash);
     if (!m || !me) return;
-    history.replaceState(null, "", location.pathname + location.search);
+    history.replaceState(history.state, "", location.pathname + location.search);
     if (me.user && !me.user.is_demo) return;
     const email = decodeURIComponent(m[2]);
     api("/auth/demo", { method: "POST", json: email ? { as: m[1], email, password: "1234" } : { as: m[1] } })

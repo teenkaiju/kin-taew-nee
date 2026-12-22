@@ -3,6 +3,7 @@
  * ตัวเลขทุกอันโหลดพร้อมกัน · อันไหนโหลดไม่ได้ก็แค่ไม่แสดงตัวเลข */
 import { useEffect, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { useSession } from "@/app/session.tsx";
@@ -54,8 +55,12 @@ function dietShort(d: Diet): string {
   return parts.length ? parts.join(" · ") : t("ยังไม่ได้ตั้ง");
 }
 
+/** ตัวเลขในเมนูของแต่ละบัญชีจากครั้งก่อน (เปิดแท็บซ้ำไม่กะพริบ) */
+const lastCounts = new Map<string, Counts>();
+
 export default function AccountPage() {
   const { me, reload } = useSession();
+  const userId = me?.user?.id;
   // ออกจากระบบ: ถามก่อน · มีออเดอร์ที่ยังทำอยู่ เตือนว่าเครื่องนี้จะไม่ได้รับแจ้งเตือน
   const [confirm, setConfirm] = useState<{ active: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -63,21 +68,25 @@ export default function AccountPage() {
   const [refundAcct, setRefundAcct] = useState<SavedRefundAccount | null>(null);
   const [acctBusy, setAcctBusy] = useState(false);
   const [acctError, setAcctError] = useState<string | null>(null);
-  const [summary, setSummary] = useState<Summary | null>(null);
-  const [orders, setOrders] = useState<OrderRow[] | null>(null);
-  const [counts, setCounts] = useState<Counts>({});
-  const [invite, setInvite] = useState<Invite | null>(null);
+  const [summary, setSummary] = useState<Summary | null>(() => last<Summary>("/account/summary"));
+  const [orders, setOrders] = useState<OrderRow[] | null>(() => last<{ orders: OrderRow[] }>("/orders")?.orders ?? null);
+  const [counts, setCounts] = useState<Counts>(() => (userId ? (lastCounts.get(userId) ?? {}) : {}));
+  const [invite, setInvite] = useState<Invite | null>(() => last<Invite>("/account/invite"));
   const [againBusy, setAgainBusy] = useState<string | null>(null);
   const [againError, setAgainError] = useState<string | null>(null);
-  const userId = me?.user?.id;
   const realUser = Boolean(me?.user && !me.user.is_demo);
 
   useEffect(() => {
     if (!userId) return;
-    const put = (k: keyof Counts) => (v: number | string) => setCounts((c) => ({ ...c, [k]: v }));
+    const put = (k: keyof Counts) => (v: number | string) =>
+      setCounts((c) => {
+        const next = { ...c, [k]: v };
+        lastCounts.set(userId, next);
+        return next;
+      });
     const skip = () => {};
-    api<Summary>("/account/summary").then(setSummary, skip);
-    api<{ orders: OrderRow[] }>("/orders").then((r) => setOrders(r.orders), skip);
+    fetchRecent<Summary>("/account/summary").then(setSummary, skip);
+    fetchRecent<{ orders: OrderRow[] }>("/orders").then((r) => setOrders(r.orders), skip);
     api<{ shops: unknown[]; menus: unknown[] }>("/account/favorites").then((r) => put("favorites")(r.shops.length + r.menus.length), skip);
     api<{ addresses: unknown[] }>("/account/addresses").then((r) => put("addresses")(r.addresses.length), skip);
     api<{ codes: { state: string }[] }>("/account/codes").then((r) => put("codes")(r.codes.filter((c) => c.state === "available").length), skip);
@@ -89,7 +98,7 @@ export default function AccountPage() {
     api<{ saved: SavedRefundAccount | null }>("/account/refund-account")
       .then((r) => setRefundAcct(r.saved))
       .catch(() => {});
-    api<Invite>("/account/invite").then(setInvite, () => {});
+    fetchRecent<Invite>("/account/invite").then(setInvite, () => {});
   }, [realUser]);
 
   if (!me) return <Loading />;

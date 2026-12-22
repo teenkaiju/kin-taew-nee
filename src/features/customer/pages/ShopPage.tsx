@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { track } from "@/lib/funnel.ts";
 import { api, baht } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { lineKey, parseLineKey, useCart } from "@/lib/cart.ts";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
 import { describeChoices, type OptGroup } from "@shared/menu.ts";
 import { ItemSheet } from "@/features/customer/components/ItemSheet.tsx";
 import { Link } from "@/app/router.tsx";
-import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
+import { BackBar, ErrorBox } from "@/components/ui.tsx";
 import { Stars } from "@/components/Stars.tsx";
 import { MapView } from "@/components/MapPicker.tsx";
 import { DAY_EN, DAY_TH, bkkClock, currentSlot, fmtMinute, slotsText, type Hours } from "@shared/hours.ts";
@@ -17,7 +18,7 @@ import { useFavoriteMenus, useFavorites } from "@/lib/favorites.ts";
 import { waitMinutes } from "@/lib/queue-text.ts";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
 import { Icon } from "@/features/customer/components/kit.tsx";
-import { flyDot, replay, usePrevious } from "@/lib/motion.tsx";
+import { flyDot, replay, SkeletonList, usePrevious } from "@/lib/motion.tsx";
 import { PromoCards, cartLines, type Deal, type PublicPromo } from "@/features/customer/promo-view.tsx";
 import { getTable, scanTable } from "@/lib/table.ts";
 import { tableFromSearch } from "@shared/table.ts";
@@ -73,7 +74,9 @@ export type ShopDetail = {
 };
 
 export default function ShopPage({ shopId }: { shopId: string }) {
-  const [data, setData] = useState<ShopDetail | null>(null);
+  // เคยเปิดร้านนี้แล้ว = เห็นเมนูทันที แล้วโหลดของใหม่มาแทน (ราคา/ของหมดตรวจซ้ำที่เซิร์ฟเวอร์ตอนสั่งเสมอ)
+  const [data, setData] = useState<ShopDetail | null>(() => last<ShopDetail>(`/shops/${shopId}`));
+  const [fresh, setFresh] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cart, setCart] = useCart(shopId);
   const [cat, setCat] = useState<string>("all");
@@ -83,18 +86,24 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   const favMenus = useFavoriteMenus();
 
   useEffect(() => {
-    api<ShopDetail>(`/shops/${shopId}`)
+    let alive = true;
+    fetchRecent<ShopDetail>(`/shops/${shopId}`)
       .then((d) => {
+        if (!alive) return;
         setData(d);
+        setFresh(true);
         track("view_shop");
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => alive && setError(e.message));
+    return () => {
+      alive = false;
+    };
   }, [shopId]);
 
   // สแกน QR ติดโต๊ะ (?table=…) → นั่งโต๊ะนั้น (ตะกร้าเลือกกินที่ร้าน + ชื่อโต๊ะให้) · ร้านปิดกินที่ร้าน = บอกแล้วสั่งแบบอื่นได้ตามปกติ
   const [scan, setScan] = useState<{ label: string; dinein: boolean } | null>(null);
   useEffect(() => {
-    if (!data) return;
+    if (!data || !fresh) return;
     const params = new URLSearchParams(location.search);
     if (!params.has("table")) return;
     const label = tableFromSearch(location.search);
@@ -103,12 +112,14 @@ export default function ShopPage({ shopId }: { shopId: string }) {
     // ลบ ?table= ออกจากที่อยู่ กันรีเฟรช/แชร์ลิงก์แล้วนั่งโต๊ะซ้ำ
     params.delete("table");
     const rest = params.toString();
-    history.replaceState(null, "", location.pathname + (rest ? `?${rest}` : "") + location.hash);
-  }, [data, shopId]);
+    history.replaceState(history.state, "", location.pathname + (rest ? `?${rest}` : "") + location.hash);
+  }, [data, fresh, shopId]);
 
   // มาจากผลค้นหาเมนู (#item-…) → เลื่อนไปที่เมนูนั้น
+  const jumped = useRef(false);
   useEffect(() => {
-    if (!data || !location.hash.startsWith("#item-")) return;
+    if (!data || jumped.current || !location.hash.startsWith("#item-")) return;
+    jumped.current = true;
     const el = document.getElementById(location.hash.slice(1));
     el?.scrollIntoView({ block: "center" });
     el?.classList.add("flash");
@@ -140,7 +151,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
         </div>
       </div>
     );
-  if (!data) return <Loading />;
+  if (!data) return <Opening shopId={shopId} />;
   const { shop, categories, items } = data;
   const promos = data.promos ?? [];
   const deals = data.deals ?? {};
@@ -169,12 +180,8 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   return (
     <div className="phone">
       <div className="cover-wrap">
-        <div className="cover">{shop.image_url ? <img src={shop.image_url} alt={t("รูปร้าน {0}", { 0: shop.name })} /> : shop.name.slice(0, 1)}</div>
-        <Link href="/" className="back" aria-label={t("กลับ")}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-        </Link>
+        <Cover shop={shop} />
+        <CoverBack />
       </div>
       <div className="shop-info">
         <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
@@ -285,7 +292,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
             <div key={it.id} id={`item-${it.id}`} className="list-row">
               {it.image_url && (
                 <div className="item-img" style={{ opacity: it.available ? 1 : 0.5 }}>
-                  <img src={thumbUrl(it.image_url)!} alt="" loading="lazy" />
+                  <img src={thumbUrl(it.image_url)!} alt="" loading="lazy" decoding="async" />
                 </div>
               )}
               <div className="stack spacer" style={{ gap: 2, minWidth: 0 }}>
@@ -378,6 +385,41 @@ export default function ShopPage({ shopId }: { shopId: string }) {
           </Link>
         </div>
       )}
+    </div>
+  );
+}
+
+/** รูปหน้าร้าน: รูปเล็กที่โหลดไว้แล้วจากหน้าแรกอยู่ข้างหลัง รูปเต็มมาถึงค่อยทับ (ไม่เห็นช่องว่าง) */
+function Cover({ shop }: { shop: { name: string; image_url: string | null } }) {
+  const small = thumbUrl(shop.image_url);
+  return (
+    <div className="cover" style={small && small !== shop.image_url ? { backgroundImage: `url("${small}")` } : undefined}>
+      {shop.image_url ? <img src={shop.image_url} alt={t("รูปร้าน {0}", { 0: shop.name })} decoding="async" /> : shop.name.slice(0, 1)}
+    </div>
+  );
+}
+
+const CoverBack = () => (
+  <Link href="/" className="back" aria-label={t("กลับ")}>
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M15 5l-7 7 7 7" />
+    </svg>
+  </Link>
+);
+
+/** ระหว่างโหลดร้านครั้งแรก: ชื่อและรูปที่รู้แล้วจากหน้าแรกขึ้นก่อน เมนูตามมา */
+function Opening({ shopId }: { shopId: string }) {
+  const known = last<{ shops: { id: string; name: string; image_url: string | null }[] }>("/shops")?.shops.find((s) => s.id === shopId);
+  return (
+    <div className="phone">
+      <div className="cover-wrap">
+        {known ? <Cover shop={known} /> : <div className="cover" />}
+        <CoverBack />
+      </div>
+      <div className="shop-info">
+        {known && <h1>{known.name}</h1>}
+        <SkeletonList rows={4} label={t("กำลังโหลด…")} />
+      </div>
     </div>
   );
 }

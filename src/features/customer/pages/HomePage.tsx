@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CUISINES } from "@shared/menu.ts";
 import { api, baht } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { getLang, t } from "@/lib/i18n.ts";
 import { closureText } from "@shared/closures.ts";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
@@ -76,8 +77,14 @@ const CUISINE_ICONS: Record<string, string> = {
 export default function HomePage() {
   const { me } = useSession();
   const [welcome, setWelcome] = useState(() => !welcomeSeen());
-  const [shops, setShops] = useState<ShopSummary[] | null>(null);
-  const [banners, setBanners] = useState<Banner[]>([]);
+  // บัญชีทดลอง: เห็นร้านทดลองด้วย (ร้านจริงสั่งไม่ได้)
+  const demo = !!me?.user?.is_demo;
+  // เริ่มจากรายการที่เห็นล่าสุด (กดกลับมา/เปิดแอปใหม่ไม่เจอหน้าว่าง) แล้วโหลดของใหม่มาแทน
+  const [shops, setShops] = useState<ShopSummary[] | null>(() => (demo ? null : (last<{ shops: ShopSummary[] }>("/shops")?.shops ?? null)));
+  const [banners, setBanners] = useState<Banner[]>(() => last<{ banners: Banner[] }>("/banners")?.banners ?? []);
+  const [bannersFresh, setBannersFresh] = useState(false);
+  // การ์ดขึ้นทีละใบเฉพาะครั้งที่ต้องรอโหลด
+  const [warm] = useState(() => shops !== null);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
@@ -98,19 +105,21 @@ export default function HomePage() {
   }, [unread, prevUnread]);
 
   useEffect(() => {
-    api<{ banners: Banner[] }>("/banners")
-      .then((r) => setBanners(r.banners))
+    fetchRecent<{ banners: Banner[] }>("/banners")
+      .then((r) => (setBanners(r.banners), setBannersFresh(true)))
       .catch(() => {});
   }, []);
-  // บัญชีทดลอง: เห็นร้านทดลองด้วย (ร้านจริงสั่งไม่ได้)
-  const demo = !!me?.user?.is_demo;
   useEffect(() => {
+    let alive = true;
     Promise.all([
-      api<{ shops: ShopSummary[] }>("/shops"),
+      fetchRecent<{ shops: ShopSummary[] }>("/shops"),
       demo ? api<{ shops: ShopSummary[] }>("/demo/shops").catch(() => ({ shops: [] })) : Promise.resolve({ shops: [] as ShopSummary[] }),
     ])
-      .then(([r, d]) => setShops([...d.shops, ...r.shops]))
-      .catch((e) => setError(e.message));
+      .then(([r, d]) => alive && setShops(d.shops.length ? [...d.shops, ...r.shops] : r.shops))
+      .catch((e) => alive && setError(e.message));
+    return () => {
+      alive = false;
+    };
   }, [demo]);
 
   // แบนเนอร์: โชว์เฉพาะร้านที่เปิดอยู่ (ร้านปิดกดไปก็สั่งไม่ได้) และสั่งได้จากตำแหน่งลูกค้า แล้วสุ่มลำดับต่อการเปิดหน้า
@@ -173,10 +182,10 @@ export default function HomePage() {
 
   /** การ์ดร้าน · ad = การ์ดโฆษณาด้านบน (ร้านเดียวกันยังอยู่ตำแหน่งจริงด้านล่างแบบไม่มีป้าย) */
   const card = (s: (typeof shown)[number], i: number, ad = false) => (
-    <div key={ad ? `ad-${s.id}` : s.id} className="shop-card-wrap an-up" style={stagger(i)}>
+    <div key={ad ? `ad-${s.id}` : s.id} className={`shop-card-wrap${warm ? "" : " an-up"}`} style={warm ? undefined : stagger(i)}>
       <Link href={`/s/${s.id}`} className={`shop-card${s.is_open ? "" : " closed"}`} onClick={ad ? () => (trackAdClick(s.id), markFromAd(s.id)) : undefined}>
         <div className="thumb" aria-hidden="true">
-          {s.image_url ? <img src={thumbUrl(s.image_url)!} alt="" loading="lazy" /> : s.name.slice(0, 1)}
+          {s.image_url ? <img src={thumbUrl(s.image_url)!} alt="" loading="lazy" decoding="async" /> : s.name.slice(0, 1)}
           {!s.is_open && (
             <span className="thumb-closed">
               {s.closure?.now ? t("หยุดถึง {0}", { 0: closureText({ from: s.closure.to, to: s.closure.to }, getLang() === "en" ? "en" : "th") }) : t("ปิดอยู่")}
@@ -337,7 +346,7 @@ export default function HomePage() {
             </button>
           ))}
         </div>
-        {openBanners.length > 0 && !q && !cuisine && <BannerStrip banners={openBanners} />}
+        {openBanners.length > 0 && !q && !cuisine && <BannerStrip banners={openBanners} fresh={bannersFresh} />}
         {!q && !cuisine && <SpinEntry />}
         {me?.user && !q && !cuisine && <OrderAgain userId={me.user.id} />}
         {popular.length > 1 && !q && !cuisine && (
@@ -347,7 +356,7 @@ export default function HomePage() {
               {popular.map((s) => (
                 <Link key={s.id} href={`/s/${s.id}`} className="popular-card">
                   <span className="popular-img" aria-hidden="true">
-                    {s.image_url ? <img src={thumbUrl(s.image_url)!} alt="" loading="lazy" /> : s.name.slice(0, 1)}
+                    {s.image_url ? <img src={thumbUrl(s.image_url)!} alt="" loading="lazy" decoding="async" /> : s.name.slice(0, 1)}
                   </span>
                   <strong>{s.name}</strong>
                   <span className="small muted">
@@ -524,7 +533,7 @@ function trackAdClick(shopId: string) {
 /**
  * แบนเนอร์โฆษณาหน้าแรก: กรอบเดียวอยู่กับที่ รูปเลื่อนเปลี่ยนอยู่ "ในกรอบ" ทุก 6 วินาที วนไม่สิ้นสุดทางเดียว
  * (ต่อสำเนารูปแรกท้ายแถว เลื่อนถึงสำเนาแล้วรีเซ็ตกลับรูปแรกแบบไม่มีอนิเมชั่น)
- * ปัดซ้าย/ขวาได้ · หยุดเมื่อแตะ/ชี้/โฟกัส หรือแท็บถูกซ่อน · ลดการเคลื่อนไหว = เปลี่ยนรูปทันที
+ * ปัดซ้าย/ขวาได้ (เลื่อนจอขึ้นลงผ่านแบนเนอร์ไม่นับเป็นปัด) · หยุดเมื่อแตะ/ชี้/โฟกัส หรือแท็บถูกซ่อน · ลดการเคลื่อนไหว = เปลี่ยนรูปทันที
  */
 const STORE_ICON = (
   <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -534,31 +543,36 @@ const STORE_ICON = (
 
 const AUTOPLAY_MS = 6000;
 const SLIDE_MS = 450;
-function BannerStrip({ banners }: { banners: Banner[] }) {
+const SLIDE = `transform ${SLIDE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+/** นิ้วขยับแนวนอนเกินนี้ (px) และมากกว่าแนวตั้ง = ตั้งใจปัดแบนเนอร์ */
+const SWIPE_START = 8;
+const place = (index: number, dx = 0) => `translateX(calc(${-index * 100}% + ${dx}px))`;
+/** fresh = รายการแบนเนอร์จากเซิร์ฟเวอร์รอบนี้แล้ว (ของที่จำไว้จากครั้งก่อนไม่นับยอดแสดง) */
+function BannerStrip({ banners, fresh }: { banners: Banner[]; fresh: boolean }) {
   const n = banners.length;
   const many = n > 1;
   const [index, setIndex] = useState(0); // 0..n (n = สำเนารูปแรก)
   const [animate, setAnimate] = useState(true);
   const [paused, setPaused] = useState(false);
-  const [drag, setDrag] = useState(0); // px ระหว่างปัด
-  const touch = useRef<{ x: number; w: number } | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const track = useRef<HTMLDivElement>(null);
   const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const pending = useRef(new Set<string>());
 
   // จำว่ารูปแรกของการเปิดหน้านี้เป็นของร้านไหน (เห็นซ้ำบ่อยใน 1 ชม. จะถูกเลื่อนไปท้าย ๆ ครั้งหน้า)
   const firstId = banners[0]?.id;
   useEffect(() => {
-    if (firstId) writeJson(FIRST_SEEN_KEY, noteFirstSeen(readJson<FirstSeenLog>(FIRST_SEEN_KEY, {}), firstId, Math.floor(Date.now() / 1000)));
-  }, [firstId]);
+    if (firstId && fresh) writeJson(FIRST_SEEN_KEY, noteFirstSeen(readJson<FirstSeenLog>(FIRST_SEEN_KEY, {}), firstId, Math.floor(Date.now() / 1000)));
+  }, [firstId, fresh]);
 
   // ยอดแสดง: นับรูปที่ขึ้นในกรอบตอนหน้าเปิดอยู่ · ส่งรวมกันหลังนิ่ง 8 วิ หรือตอนออกจากหน้า
   const shownId = banners[index % Math.max(n, 1)]?.id;
   useEffect(() => {
-    if (!shownId || document.hidden) return;
+    if (!shownId || !fresh || document.hidden) return;
     pending.current.add(shownId);
     const t = setTimeout(() => flushBannerViews(pending.current), 8000);
     return () => clearTimeout(t);
-  }, [shownId]);
+  }, [shownId, fresh]);
   useEffect(() => {
     const flush = () => document.visibilityState === "hidden" && flushBannerViews(pending.current);
     document.addEventListener("visibilitychange", flush);
@@ -588,27 +602,65 @@ function BannerStrip({ banners }: { banners: Banner[] }) {
     }
   }, [index, n, many]);
 
-  const onTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    setPaused(true);
-    touch.current = { x: e.touches[0].clientX, w: e.currentTarget.clientWidth };
-  };
-  const onTouchMove = (e: React.TouchEvent) => touch.current && setDrag(e.touches[0].clientX - touch.current.x);
-  const onTouchEnd = () => {
-    const t = touch.current;
-    touch.current = null;
-    if (t && Math.abs(drag) > t.w * 0.2) {
-      if (drag < 0) go(index + 1);
-      else if (index > 0) go(index - 1);
-      else {
-        // ปัดย้อนจากรูปแรก: กระโดดไปสำเนาท้าย แล้วเลื่อนถอยไปรูปสุดท้าย
-        setAnimate(false);
-        setIndex(n);
-        requestAnimationFrame(() => requestAnimationFrame(() => go(n - 1)));
-      }
+  // ปัดด้วยนิ้ว: ขยับแถวรูปตรง ๆ ไม่ผ่าน state (ไม่วาดหน้าใหม่ทุกเฟรม) และฟังแบบ passive จึงไม่หน่วงการเลื่อนจอ
+  const swipe = useRef<(way: -1 | 0 | 1) => void>(() => {});
+  swipe.current = (way) => {
+    if (track.current) track.current.style.transform = place(index);
+    if (way === 1 || way === 0) go(Math.min(index + way, n));
+    else if (index > 0) go(index - 1);
+    else {
+      // ปัดย้อนจากรูปแรก: กระโดดไปสำเนาท้าย แล้วเลื่อนถอยไปรูปสุดท้าย
+      if (track.current) track.current.style.transition = "none";
+      setAnimate(false);
+      setIndex(n);
+      requestAnimationFrame(() => requestAnimationFrame(() => go(n - 1)));
     }
-    setDrag(0);
-    setTimeout(() => setPaused(false), AUTOPLAY_MS);
   };
+  const shownIndex = useRef(index);
+  shownIndex.current = index;
+  useEffect(() => {
+    const el = frame.current;
+    const row = track.current;
+    if (!many || !el || !row) return;
+    let at: { x: number; y: number; dx: number; on: boolean } | null = null;
+    let resume: ReturnType<typeof setTimeout> | undefined;
+    const start = (e: TouchEvent) => {
+      clearTimeout(resume);
+      setPaused(true);
+      at = { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, on: false };
+    };
+    const move = (e: TouchEvent) => {
+      if (!at) return;
+      const dx = e.touches[0].clientX - at.x;
+      if (!at.on) {
+        if (Math.abs(dx) < SWIPE_START || Math.abs(dx) <= Math.abs(e.touches[0].clientY - at.y)) return;
+        at.on = true;
+      }
+      at.dx = dx;
+      row.style.transition = "none";
+      row.style.transform = place(shownIndex.current, dx);
+    };
+    const end = (e: TouchEvent) => {
+      const done = at;
+      at = null;
+      resume = setTimeout(() => setPaused(false), AUTOPLAY_MS);
+      if (!done?.on) return;
+      const far = e.type === "touchend" && Math.abs(done.dx) > el.clientWidth * 0.2;
+      row.style.transition = reduce ? "none" : SLIDE;
+      swipe.current(!far ? 0 : done.dx < 0 ? 1 : -1);
+    };
+    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchmove", move, { passive: true });
+    el.addEventListener("touchend", end, { passive: true });
+    el.addEventListener("touchcancel", end, { passive: true });
+    return () => {
+      clearTimeout(resume);
+      el.removeEventListener("touchstart", start);
+      el.removeEventListener("touchmove", move);
+      el.removeEventListener("touchend", end);
+      el.removeEventListener("touchcancel", end);
+    };
+  }, [many]);
 
   const slides = many ? [...banners, banners[0]] : banners;
   const current = index % n;
@@ -616,6 +668,7 @@ function BannerStrip({ banners }: { banners: Banner[] }) {
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div
+        ref={frame}
         className="banner-frame"
         role="region"
         aria-roledescription="carousel"
@@ -624,17 +677,8 @@ function BannerStrip({ banners }: { banners: Banner[] }) {
         onPointerLeave={(e) => e.pointerType === "mouse" && setPaused(false)}
         onFocus={() => setPaused(true)}
         onBlur={() => setPaused(false)}
-        onTouchStart={many ? onTouchStart : undefined}
-        onTouchMove={many ? onTouchMove : undefined}
-        onTouchEnd={many ? onTouchEnd : undefined}
       >
-        <div
-          className="banner-track"
-          style={{
-            transform: `translateX(calc(${-index * 100}% + ${drag}px))`,
-            transition: animate && !drag ? `transform ${SLIDE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)` : "none",
-          }}
-        >
+        <div ref={track} className="banner-track" style={{ transform: place(index), transition: animate ? SLIDE : "none" }}>
           {slides.map((b, i) => {
             const clone = i === n;
             return (
@@ -648,7 +692,7 @@ function BannerStrip({ banners }: { banners: Banner[] }) {
                 draggable={false}
                 onClick={() => sendBannerEvents({ tap: b.id })}
               >
-                <img src={b.image_url} alt="" loading={i <= 1 ? "eager" : "lazy"} draggable={false} />
+                <img src={b.image_url} alt="" loading={i <= 1 ? "eager" : "lazy"} decoding="async" draggable={false} />
                 <span className="banner-name">{b.shop_name.replace(/\s*\[ตัวอย่าง\]$/, "")}</span>
               </Link>
             );

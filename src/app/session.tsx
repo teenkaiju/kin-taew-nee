@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/api.ts";
 import { rememberSignedIn } from "@/lib/prefetch.ts";
+import { forgetRecent } from "@/lib/recent.ts";
 
 export type Me = {
   user: {
@@ -39,12 +40,17 @@ const Ctx = createContext<{ me: Me | null; reload: () => Promise<void> }>({ me: 
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
+  const userId = useRef<string | null | undefined>(undefined);
   const reload = useCallback(async () => {
     // เน็ตสะดุดไม่ถือว่าออกจากระบบ: ลองใหม่ก่อน แล้วค่อยถือว่ายังไม่ล็อกอิน
     for (let i = 0; i < 3; i++) {
       try {
         const next = await api<Me>("/me");
         rememberSignedIn(Boolean(next.user));
+        // เข้า/ออก/เปลี่ยนบัญชี → ลืมข้อมูลที่จำไว้ของคนก่อน
+        const id = next.user?.id ?? null;
+        if (userId.current !== undefined && userId.current !== id) forgetRecent();
+        userId.current = id;
         setMe(next);
         return;
       } catch {

@@ -433,7 +433,7 @@ table.tbl {
 .cover {
   width: 100%;
   aspect-ratio: 16 / 7;
-  background: #ffedd5;
+  background: #ffedd5 center / cover no-repeat;
   color: #7c2d12;
   display: flex;
   align-items: center;
