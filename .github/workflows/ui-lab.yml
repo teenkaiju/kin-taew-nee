@@ -53,6 +53,7 @@ jobs:
         run: python3 -m venv v && v/bin/pip -q install pillow && v/bin/python lab/perf/montage.py /tmp/uishots
   android:
     if: contains(github.event.head_commit.message, '[android]')
+    strategy: { fail-fast: false, matrix: { lib: ["android-sdk-opengl:12.3.1", "android-sdk-opengl:13.8.0", "android-sdk:13.8.0"] } }
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -73,7 +74,8 @@ jobs:
           sed -i 's#android:allowBackup="false"#android:allowBackup="false" android:usesCleartextTraffic="true"#' app/src/main/AndroidManifest.xml
           sed -i 's#versionCode = 1#versionCode = 1\n        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"#; s#^    testImplementation("junit:junit:4.13.2")#    testImplementation("junit:junit:4.13.2")\n    androidTestImplementation("androidx.test:runner:1.6.2")\n    androidTestImplementation("androidx.test.ext:junit:1.2.1")\n    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")#' app/build.gradle.kts
           mkdir -p app/src/androidTest/java/com/kintaewnee/customer && cp ../../lab/perf/ui/android/MapUiTest.kt app/src/androidTest/java/com/kintaewnee/customer/
-          ./gradlew --no-daemon -q assembleDebug assembleDebugAndroidTest
+          sed -i 's#org.maplibre.gl:android-sdk-opengl:12.3.1#org.maplibre.gl:${{ matrix.lib }}#' app/build.gradle.kts
+          for i in 1 2 3; do ./gradlew --no-daemon -q assembleDebug assembleDebugAndroidTest > g.log 2>&1 && break; grep -q "429" g.log || { cat g.log; exit 1; }; sleep 60; done
           ls -la app/build/outputs/apk/debug
       - uses: reactivecircus/android-emulator-runner@v2
         with:
