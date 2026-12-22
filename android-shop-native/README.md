@@ -23,6 +23,8 @@ Android 8.0 ขึ้นไป · แพ็กเกจ `com.kintaewnee.shop`
 `.github/workflows/android-shop-native.yml` คอมไพล์ + lint แล้วเปิดทุกหน้าในเครื่องจำลอง ต่อกับหลังบ้านจริงที่รันในเครื่องของ GitHub
 ภาพทุกหน้าอยู่ใน artifact `android-shop-screenshots` · ไม่ผ่านถ้าแอปแครชหรืออ่านข้อมูลไม่ได้
 
+จากนั้นกดปุ่มจริง (ยืนยันเงิน → ทำเสร็จ · รับคำขอเพิ่มเมนู · แชท · ออกคิว · เมนูหมด) แล้ว `scripts/ci-shop-verify.sh` ถามหลังบ้านว่าบันทึกจริง
+
 แอป debug รับ intent extra `ktn.api_base`, `ktn.open`, `ktn.demo_email`, `ktn.demo_password` (ใช้กับเซิร์ฟเวอร์ที่เปิด DEMO_LOGIN เท่านั้น)
 
 ## ห้ามใส่

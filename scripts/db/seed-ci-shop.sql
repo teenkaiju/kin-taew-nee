@@ -8,6 +8,10 @@ INSERT INTO users (id, email, name, nickname, created_at) VALUES
  ('ci-c3', 'ci-c3@demo.kintaewnee', 'ฟ้า', 'ฟ้า', unixepoch()), ('ci-s1', 'ci-s1@demo.kintaewnee', 'พี่หนึ่ง', 'หนึ่ง', unixepoch()), ('ci-s2', 'ci-s2@demo.kintaewnee', 'น้องเจ', 'เจ', unixepoch());
 UPDATE users SET terms_version = '2026-12-11', terms_at = unixepoch(), shop_terms_version = '2026-12-11', shop_terms_at = unixepoch() WHERE id LIKE 'ci-s%';
 
+-- CI ล็อกอินใหม่ทุกหน้า: ไม่ให้ติดจำกัดจำนวนครั้ง
+CREATE TRIGGER ci_rate AFTER UPDATE ON rate_limits WHEN NEW.count > 1 BEGIN
+  UPDATE rate_limits SET count = 0 WHERE key = NEW.key;
+END;
 -- บัญชีทดลองแก้ข้อมูลได้ไม่กี่อย่าง (demoGuard) ใน CI ให้เข้าแบบบัญชีจริงเพื่อลองกดบันทึกได้ทุกหน้า
 -- shop4 = พนักงานหน้าร้านของร้านแรก · shop5 = พนักงานส่งของร้านแรก
 CREATE TRIGGER ci_session AFTER INSERT ON sessions WHEN NEW.via = 'demo' BEGIN

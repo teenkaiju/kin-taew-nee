@@ -21,6 +21,8 @@
 `.github/workflows/ios-shop.yml` คอมไพล์แล้วเปิดทุกหน้าในเครื่องจำลอง ต่อกับหลังบ้านจริงที่รันในเครื่องของ GitHub (`scripts/ci-shop-backend.sh` ข้อมูลจำลอง `scripts/db/seed-ci-shop.sql`)
 ภาพทุกหน้าอยู่ใน artifact `ios-shop-screenshots` · ไม่ผ่านถ้าแอปแครชหรืออ่านข้อมูลไม่ได้
 
+จากนั้นกดปุ่มจริง (ยืนยันเงิน → ทำเสร็จ · รับคำขอเพิ่มเมนู · แชท · ออกคิว · เมนูหมด) แล้ว `scripts/ci-shop-verify.sh` ถามหลังบ้านว่าบันทึกจริง
+
 แอป Debug รับตัวเลือก `-ktn.apiBase`, `-ktn.open <หน้า>`, `-ktn.demoEmail`, `-ktn.demoPassword` (ใช้กับเซิร์ฟเวอร์ที่เปิด DEMO_LOGIN เท่านั้น)
 
 ## ห้ามใส่
