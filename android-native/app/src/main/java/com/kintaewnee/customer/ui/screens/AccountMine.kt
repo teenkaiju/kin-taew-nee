@@ -1,5 +1,14 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.PinStatus
+import com.kintaewnee.customer.ui.components.MapPoint
+import com.kintaewnee.customer.ui.components.PlaceThumb
+import com.kintaewnee.customer.ui.components.PinPicker
+import com.kintaewnee.customer.ui.components.FoldRows
+import com.kintaewnee.customer.ui.components.Motion
+import com.kintaewnee.customer.ui.components.StarPicker
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.key
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -307,8 +316,8 @@ fun AcctFavoritesScreen() {
             LazyColumn {
                 item {
                     ListSection {
-                        sh.forEachIndexed { i, s ->
-                            ListRow(onClick = { nav.navigate(Routes.shop(s.id)) }, divider = i < sh.lastIndex) {
+                        FoldRows(sh, { it.id }) { s, last ->
+                            ListRow(onClick = { nav.navigate(Routes.shop(s.id)) }, divider = !last) {
                                 RemoteImage(s.imageUrl, Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)))
                                 Column(Modifier.weight(1f)) {
                                     Text(s.name, style = KType.body.semibold(), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -327,8 +336,8 @@ fun AcctFavoritesScreen() {
             LazyColumn {
                 item {
                     ListSection {
-                        list.forEachIndexed { i, m ->
-                            ListRow(onClick = { nav.navigate(Routes.shop(m.shopId)) }, divider = i < list.lastIndex) {
+                        FoldRows(list, { it.id }) { m, last ->
+                            ListRow(onClick = { nav.navigate(Routes.shop(m.shopId)) }, divider = !last) {
                                 RemoteImage(m.imageUrl, Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)))
                                 Column(Modifier.weight(1f)) {
                                     Text(m.name, style = KType.body.semibold(), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -383,7 +392,7 @@ fun AcctAddressesScreen() {
             }
             if (error != null) ErrorBanner(error, Modifier.padding(horizontal = 16.dp))
             if (l.isEmpty()) EmptyState("ยังไม่มีที่อยู่", "เพิ่มไว้ ตอนสั่งให้ร้านส่งจะเลือกได้เลย", Icons.Outlined.Place)
-            l.forEach { a ->
+            FoldRows(l, { it.id }) { a, _ ->
                 Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                     Card(Modifier.clickable { editing = a }) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -393,6 +402,7 @@ fun AcctAddressesScreen() {
                                 if (a.isDefault) Tag("ที่ส่งประจำ")
                             }
                             if (!a.note.isNullOrBlank()) Text(a.note, style = KType.subheadline, color = c.ink)
+                            PlaceThumb(MapPoint.of(a.lat, a.lng), Modifier.padding(vertical = 4.dp))
                             Text(
                                 listOfNotNull("ปักหมุดแล้ว", AppState.location.distanceText(a.lat, a.lng)?.let { "ห่างจากคุณ $it" }).joinToString(" · "),
                                 style = KType.footnote, color = c.muted,
@@ -424,7 +434,7 @@ fun AcctAddressesScreen() {
     }
     removing?.let { a ->
         ConfirmDialog("ลบที่อยู่ ${a.label}?", null, "ลบที่อยู่", onConfirm = {
-            scope.launch { try { Api.delete("/account/addresses/${a.id}"); load() } catch (e: Exception) { error = e.message } }
+            scope.launch { try { Api.delete("/account/addresses/${a.id}"); list = list?.filter { it.id != a.id }; load() } catch (e: Exception) { error = e.message } }
         }, onDismiss = { removing = null })
     }
 }
@@ -438,14 +448,11 @@ private fun AddressDialog(a: Address, onDismiss: () -> Unit, onSave: (String, St
     var def by remember { mutableStateOf(a.isDefault) }
     // หมุด: ที่อยู่เดิมใช้หมุดเดิม · ที่อยู่ใหม่ปักจากตำแหน่งปัจจุบัน (เหมือนหน้ายืนยันออเดอร์)
     var pin by remember { mutableStateOf(if (a.id.isEmpty()) null else a.lat to a.lng) }
-    var locating by remember { mutableStateOf(false) }
     val locError by AppState.location.error.collectAsState()
     fun usePhone() {
         scope.launch {
-            locating = true
-            AppState.location.fetch()
+            AppState.location.fetch(exact = true)
             AppState.location.location.value?.let { pin = it.latitude to it.longitude }
-            locating = false
         }
     }
     val askLocation = rememberLocationRequest { ok -> if (ok) usePhone() else AppState.location.onDenied() }
@@ -454,22 +461,15 @@ private fun AddressDialog(a: Address, onDismiss: () -> Unit, onSave: (String, St
         containerColor = c.surface,
         title = { Text(if (a.id.isEmpty()) "เพิ่มที่อยู่" else "แก้ไขที่อยู่", style = KType.headline, color = c.ink) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Field(label, { label = it.take(40) }, "ชื่อเรียก เช่น หอ, ที่ทำงาน")
                 Field(note, { note = it.take(160) }, "รายละเอียด เช่น ตึก 3 ห้อง 412 ฝากไว้ที่ป้อม", singleLine = false, minLines = 2)
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.fill)
-                        .clickable(enabled = !locating) { if (AppState.location.hasPermission) usePhone() else askLocation() }
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(if (pin == null) Icons.Outlined.Place else Icons.Filled.CheckCircle, null, tint = if (pin == null) c.brand else c.ok)
-                    Text(
-                        when { locating -> "กำลังหาตำแหน่ง…"; pin == null -> "ปักหมุดจากตำแหน่งปัจจุบัน"; else -> "ปักหมุดแล้ว · แตะเพื่อใช้ตำแหน่งตอนนี้" },
-                        style = KType.subheadline, color = if (pin == null) c.brand else c.ink,
-                    )
-                }
-                if (pin == null && locError != null) Text(locError!!, style = KType.caption, color = c.bad)
+                PinPicker(
+                    pin?.let { MapPoint.of(it.first, it.second) }, { pin = it.lat to it.lng },
+                    { if (AppState.location.hasPermission) usePhone() else askLocation() },
+                )
+                PinStatus(pin != null)
+                if (locError != null) Text(locError!!, style = KType.caption, color = c.bad)
                 ListToggle("ใช้เป็นที่ส่งประจำ", def, { def = it }, divider = false)
             }
         },
@@ -526,14 +526,15 @@ fun AcctCodesScreen() {
         ChipRow(listOf("available" to "ใช้ได้ (${cs.codes.count { it.state == "available" }})", "used" to "ใช้แล้ว", "expired" to "หมดอายุ"), tab) { tab = it }
         val list = cs.codes.filter { it.state == tab }
         if (list.isEmpty()) { EmptyState("ไม่มีโค้ดในหมวดนี้", null, Icons.Outlined.LocalOffer); return@Screen }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
-            items(list, key = { it.source + it.id }) { code -> CodeCard(code, usable = tab == "available",
+        key(tab) { LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+            // ลบโค้ด: จางหายแล้วแถวล่างเลื่อนขึ้น
+            items(list, key = { it.source + it.id }) { code -> Box(Modifier.animateItem(null, Motion.open(), tween(Motion.CLOSE))) { CodeCard(code, usable = tab == "available",
                 onUse = { if (code.shopId != null) nav.navigate(Routes.shop(code.shopId)) else nav.popBackStack(Routes.MAIN, false) },
                 onRemove = if (code.source == "shop") ({
                     scope.launch { try { Api.delete("/account/codes/${code.id}"); load() } catch (e: Exception) { addMsg = e.message } }
                 }) else null,
-            ) }
-        }
+            ) } }
+        } }
     }
 }
 
@@ -662,14 +663,14 @@ fun AcctReviewsScreen() {
 }
 
 @Composable
-internal fun Stars(rating: Int, size: Int = 16, onPick: ((Int) -> Unit)? = null) {
+internal fun Stars(rating: Int, size: Int = 16) {
     val c = K.colors
     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         (1..5).forEach { n ->
             Icon(
                 if (n <= rating) Icons.Filled.Star else Icons.Outlined.StarBorder, "$n ดาว",
                 tint = if (n <= rating) c.amber else c.muted,
-                modifier = Modifier.size(size.dp).then(if (onPick != null) Modifier.clickable { onPick(n) } else Modifier),
+                modifier = Modifier.size(size.dp),
             )
         }
     }
@@ -686,7 +687,7 @@ private fun ReviewEditDialog(w: MyReviews.Written, onDismiss: () -> Unit, onSave
         title = { Text("แก้รีวิว ${w.shopName}", style = KType.headline, color = c.ink) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Stars(rating, 32) { rating = it }
+                StarPicker(rating, 34.dp, { rating = it })
                 Field(body, { body = it.take(300) }, "เล่าเพิ่มเติม (ไม่ใส่ก็ได้)", singleLine = false, minLines = 3)
             }
         },

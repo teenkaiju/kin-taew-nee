@@ -9,6 +9,9 @@ import { useSession } from "@/app/session.tsx";
 import { ChatPanel, kcIcon, type ChatResp } from "@/components/ChatPanel.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { t } from "@/lib/i18n.ts";
+import { useWide } from "@/lib/use-wide.ts";
+import { PhIcon } from "@/features/customer/phone/kit.tsx";
+import { useReplySound } from "@/lib/reply-sound.ts";
 
 /** เหตุผลรายงาน (เหมือนแอป iOS) */
 const REASONS = ["ข้อความหยาบคายหรือคุกคาม", "สแปมหรือโฆษณา", "หลอกลวงหรือขอเงินนอกระบบ", "อื่น ๆ"];
@@ -23,11 +26,21 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
   const [err, setErr] = useState<string | null>(null);
   // เปลี่ยนค่า = โหลดห้องใหม่ (หลังบล็อก/เลิกบล็อก ข้อความของร้านซ่อนหรือกลับมา)
   const [round, setRound] = useState(0);
+  const wide = useWide();
+  const [phone, setPhone] = useState("");
+  // มือถือมีปุ่มโทรบนหัว: เบอร์ร้านอยู่ในออเดอร์ ไม่ได้มากับแชท
+  useEffect(() => {
+    if (wide || !me?.user) return;
+    api<{ shop: { phone: string | null } }>(`/orders/${orderId}`)
+      .then((d) => setPhone((d.shop.phone ?? "").replace(/[^\d+]/g, "")))
+      .catch(() => {});
+  }, [wide, me?.user?.id, orderId]);
 
   useEffect(() => {
     if (me && !me.user) navigate(`/login?next=${encodeURIComponent(`/chat/${orderId}`)}`, true);
   }, [me?.user?.id]);
-  const onData = useCallback((r: ChatResp) => setInfo(r), []);
+  const heard = useReplySound(orderId);
+  const onData = useCallback((r: ChatResp) => (heard(r), setInfo(r)), [heard]);
 
   const back = () => (history.length > 1 ? history.back() : navigate("/chats"));
   const shop = info?.shop;
@@ -70,7 +83,7 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
   if (!me?.user) return <div className="kc-page" />;
 
   return (
-    <div className="kc-page">
+    <div className={`kc-page${wide ? "" : " ph-room"}`}>
       <header className="kc-head">
         <button type="button" className="kc-icon-btn" onClick={back} aria-label={t("ย้อนกลับ")}>
           {kcIcon("back", 24)}
@@ -85,6 +98,11 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
             {info?.muted ? ` · ${t("ปิดเสียงอยู่")}` : ""}
           </span>
         </div>
+        {phone && (
+          <a className="kc-icon-btn kc-call" href={`tel:${phone}`} aria-label={t("โทรหาร้าน")}>
+            <PhIcon name="phone" size={20} />
+          </a>
+        )}
         <button type="button" className="kc-icon-btn" onClick={() => setMenu("menu")} aria-label={t("ตัวเลือกแชท")} aria-haspopup="dialog">
           {kcIcon("more", 24)}
         </button>

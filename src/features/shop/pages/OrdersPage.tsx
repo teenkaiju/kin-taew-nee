@@ -5,7 +5,8 @@ import { Link } from "@/app/router.tsx";
 import type { MyShop, ShopRole } from "@/features/shop/ShopApp.tsx";
 import type { Courier } from "@/features/shop/components/OrderCard.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
-import { chime, soundReady, unlockSound } from "@/lib/push.ts";
+import { playSound, soundReady, unlockShopSound } from "@/lib/sound.ts";
+import { dueReminders } from "@shared/order-sounds.ts";
 import { usePolling } from "@/lib/polling.ts";
 import { useNarrow } from "@/lib/use-narrow.ts";
 import { SoldOutQuick } from "@/features/shop/components/SoldOutQuick.tsx";
@@ -43,6 +44,7 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
   const [slipFor, setSlipFor] = useState<string | null>(null);
   const seen = useRef<Set<string> | null>(null);
   const unreadSeen = useRef<number | null>(null);
+  const reminded = useRef(new Map<string, number>());
   // ออเดอร์ที่ปิดแล้วทั้งวัน (GET /shop/orders/done) · null = ยังไม่ได้โหลด ใช้ 6 ชม. ล่าสุดจากหน้าออเดอร์ไปก่อน
   const [doneToday, setDoneToday] = useState<ShopOrder[] | null>(null);
   // อนิเมชันบอร์ด: ออเดอร์ใหม่ไฮไลต์ส้ม · การ์ดที่ย้ายคอลัมน์เลื่อนเข้าพร้อมไฮไลต์ · การ์ดที่กดแล้วเลื่อนออก
@@ -65,14 +67,24 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
       const r = await api<{ orders: ShopOrder[]; stats: Stats; walkins?: Walkin[] }>("/shop/orders");
       const ids = new Set(r.orders.filter((o) => o.status === "slip_review").map((o) => o.id));
       const unread = r.orders.reduce((s, o) => s + o.chat_unread, 0);
-      // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · ข้อความแชทใหม่ = ดัง 1 รอบ
+      // ออเดอร์รอตรวจสลิปนาน: เตือนที่ 5 นาที แล้วทุก 10 นาที
+      const now = Math.floor(Date.now() / 1000);
+      const late = dueReminders(
+        r.orders.filter((o) => ids.has(o.id)).map((o) => ({ id: o.id, since: orderClockStart(o) })),
+        reminded.current,
+        now
+      );
+      reminded.current = new Map([...reminded.current].filter(([id]) => ids.has(id)));
+      late.forEach((id) => reminded.current.set(id, now));
+      // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · รอนาน = เสียงเร่ง · ข้อความแชทใหม่ = ดังครั้งเดียว
       const newOnes = seen.current ? r.orders.filter((o) => ids.has(o.id) && !seen.current!.has(o.id)) : [];
       if (newOnes.length) {
-        chime(3);
+        playSound("shop-new-order");
         toast(newOnes.length === 1 ? t("ออเดอร์ใหม่ #{0} · รอตรวจสลิป", { 0: newOnes[0].code }) : t("ออเดอร์ใหม่ {n} รายการ · รอตรวจสลิป", { n: newOnes.length }), {
           top: true,
         });
-      } else if (unreadSeen.current !== null && unread > unreadSeen.current) chime(1);
+      } else if (late.length) playSound("shop-waiting");
+      else if (unreadSeen.current !== null && unread > unreadSeen.current) playSound("shop-chat");
       const before = lastStatus.current;
       setFresh(new Set(newOnes.map((o) => o.id)));
       setMoved(new Set(before ? r.orders.filter((o) => before.has(o.id) && before.get(o.id) !== o.status).map((o) => o.id) : []));
@@ -107,6 +119,7 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
   async function act(id: string, action: string, body?: object) {
     try {
       await api(`/shop/orders/${id}/${action}`, { method: "POST", json: body ?? {} });
+      if (action === "confirm-payment" || action === "advance") playSound("shop-done");
       setSlipFor(null);
       // การ์ดเลื่อนออกทางขวา 200ms · ออเดอร์ที่จบแล้วหรือถูกปฏิเสธ จางออก
       const o = orders?.find((x) => x.id === id);
@@ -119,6 +132,7 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
       await load();
       setLeaving((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== id)));
     } catch (e: any) {
+      playSound("error");
       setError(e.message);
     }
   }
@@ -287,9 +301,10 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
             className="sv2-btn"
             aria-pressed={soundOn}
             onClick={() => {
-              unlockSound();
-              chime(1);
+              unlockShopSound();
               setSoundOn(true);
+              // รอเบราว์เซอร์ปลดล็อกก่อน แล้วค่อยลองเสียงให้ฟัง
+              setTimeout(() => playSound("shop-new-order"), 150);
             }}
           >
             <Glyph name={soundOn ? "sound" : "mute"} size={18} />

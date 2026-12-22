@@ -9,7 +9,10 @@ import { LangSwitch } from "@/components/LangSwitch.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { PageHead } from "@/features/customer/components/kit.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
+import { setSoundEnabled, soundEnabled, unlockSound, customerSound } from "@/lib/sound.ts";
 import { t } from "@/lib/i18n.ts";
+import { useWide } from "@/lib/use-wide.ts";
+import { PhoneSettings } from "@/features/customer/phone/PhoneAccount.tsx";
 
 /** ไอคอนเส้นของหน้าบัญชี (ตามดีไซน์ iOS) */
 const ACCT_ICONS = {
@@ -24,6 +27,7 @@ const ACCT_ICONS = {
   warn: "M12 3.5 21 19.5H3zM12 10v4M12 17v.1",
   help: "M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4M12 16.8v.1",
   bell: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0",
+  sound: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11",
   globe: "M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0zM3.5 12h17M12 3.5c2.3 2.4 3.5 5.2 3.5 8.5s-1.2 6.1-3.5 8.5c-2.3-2.4-3.5-5.2-3.5-8.5s1.2-6.1 3.5-8.5z",
   link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
   block: "M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0zM6 6l12 12",
@@ -137,11 +141,17 @@ export function useSignedIn(path: string): NonNullable<Me["user"]> | null {
 export const providerName = (via: string | null | undefined) => (via === "line" ? "LINE" : via === "apple" ? "Apple" : "Google");
 
 export default function AccountSettingsPage() {
+  const wide = useWide();
   const user = useSignedIn("/account/settings");
+  if (!user) return <Loading />;
+  return wide ? <WideSettings user={user} /> : <PhoneSettings user={user} />;
+}
+
+function WideSettings({ user }: { user: NonNullable<Me["user"]> }) {
   const [notifyOn, setNotifyOn] = useState<number | null>(null);
   const [blocked, setBlocked] = useState<number | null>(null);
+  const [sound, setSound] = useState(soundEnabled);
   useEffect(() => {
-    if (!user) return;
     // นับไม่ได้ = ซ่อนตัวเลขเฉย ๆ
     api<{ prefs: Record<string, boolean> }>("/account/notify-prefs")
       .then((r) => setNotifyOn(Object.values(r.prefs).filter(Boolean).length))
@@ -149,8 +159,7 @@ export default function AccountSettingsPage() {
     api<{ shop_ids: string[] }>("/blocks")
       .then((r) => setBlocked(r.shop_ids.length))
       .catch(() => {});
-  }, [user?.id]);
-  if (!user) return <Loading />;
+  }, [user.id]);
   return (
     <AcctSubpage back="/account" title={t("ตั้งค่า")}>
       <section aria-labelledby="set-main">
@@ -166,6 +175,35 @@ export default function AccountSettingsPage() {
               </span>
             </span>
             <LangSwitch />
+          </div>
+          <div className="acct-row static">
+            <AcctIcon name="sound" />
+            <span className="acct-row-text" id="set-sound">
+              <span>{t("เสียงในแอป")}</span>
+              <span className="acct-row-sub" id="set-sound-sub">
+                {t("อาหารพร้อม ร้านตอบแชท ส่งสลิป และเขย่าปิ่นโต ตอนเปิดหน้าอยู่")}
+              </span>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              className="switch acct-switch"
+              aria-checked={sound}
+              aria-labelledby="set-sound"
+              aria-describedby="set-sound-sub"
+              onClick={() => {
+                setSoundEnabled(!sound);
+                setSound(!sound);
+                if (!sound) {
+                  unlockSound();
+                  setTimeout(() => customerSound("chat"), 150);
+                }
+              }}
+            >
+              <span className="track" aria-hidden="true">
+                <span className="thumb" />
+              </span>
+            </button>
           </div>
           {!user.is_demo && <AcctRow icon="link" label={t("บัญชีที่เชื่อมไว้")} value={providerName(user.via)} href="/account/linked" />}
           <AcctRow icon="block" label={t("ร้านที่บล็อกไว้")} value={blocked == null ? null : String(blocked)} href="/account/blocked" />

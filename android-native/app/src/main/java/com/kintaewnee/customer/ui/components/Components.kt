@@ -1,5 +1,9 @@
 package com.kintaewnee.customer.ui.components
 
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -41,6 +45,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,31 +62,51 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.SubcomposeAsyncImage
+import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.request.ImageRequest
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
 import com.kintaewnee.customer.ui.imageUrl
+import com.kintaewnee.customer.ui.thumbUrl
 import com.kintaewnee.customer.ui.theme.K
 import com.kintaewnee.customer.ui.theme.KType
 import com.kintaewnee.customer.ui.theme.semibold
 
-/** รูปจาก API (ไม่มีรูป = ไอคอนจานบนพื้นเทา) */
+/** รูปจาก API (ไม่มีรูป = ไอคอนจานบนพื้นเทา)
+ *  ปกติขอรูปเล็ก (?s=sm) สำหรับการ์ด · full = รูปใหญ่เต็มความกว้างจอ (หัวร้าน แบนเนอร์) ระหว่างรอใช้รูปเล็กที่เคยโหลดคั่น
+ *  ใช้ AsyncImage แทน SubcomposeAsyncImage: ไม่ต้องวัดซ้อนทุกรูปตอนเลื่อน */
 @Composable
-fun RemoteImage(path: String?, modifier: Modifier = Modifier) {
-    val url = imageUrl(path)
+fun RemoteImage(path: String?, modifier: Modifier = Modifier, full: Boolean = false) {
+    val thumb = thumbUrl(path)
+    val url = if (full) imageUrl(path) else thumb
     Box(modifier.background(K.colors.fill), contentAlignment = Alignment.Center) {
-        if (url != null) {
-            SubcomposeAsyncImage(
-                model = url,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                loading = { PlaceholderIcon() },
-                error = { PlaceholderIcon() },
-            )
-        } else {
+        if (url == null) {
             PlaceholderIcon()
+            return@Box
         }
+        val ctx = LocalContext.current
+        val request = remember(url) {
+            ImageRequest.Builder(ctx).data(url).memoryCacheKey(url)
+                .apply { if (full) placeholderMemoryCacheKey(thumb) }
+                // โหลดครั้งแรกค่อย ๆ ชัดขึ้น · รูปที่อยู่ในหน่วยความจำแล้วขึ้นทันที (Coil ข้ามให้เอง)
+                .crossfade(Motion.OPEN).build()
+        }
+        var waiting by remember(url) { mutableStateOf(false) }
+        AsyncImage(
+            model = request,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+            onState = { st ->
+                waiting = when (st) {
+                    is AsyncImagePainter.State.Success -> false
+                    is AsyncImagePainter.State.Loading -> st.painter == null
+                    else -> true
+                }
+            },
+        )
+        if (waiting) PlaceholderIcon()
     }
 }
 
@@ -94,11 +122,12 @@ private fun PlaceholderIcon() {
 fun Chip(title: String, on: Boolean, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val c = K.colors
+    val bg by animateColorAsState(if (on) c.ink else c.surface, tween(Motion.CLOSE), label = "chip")
     Box(
         Modifier
             .height(36.dp)
             .clip(CircleShape)
-            .background(if (on) c.ink else c.surface)
+            .drawBehind { drawRect(bg) }
             .border(1.dp, if (on) Color.Transparent else c.line, CircleShape)
             .clickable {
                 if (!on) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -148,11 +177,18 @@ fun PrimaryButton(
     orange: Boolean = false,
     enabled: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
+    /** ราคาต่อท้ายข้อความ (ตัวเลขเปลี่ยนแบบนุ่ม) */
+    price: Int? = null,
+    /** ปุ่มสั่ง/จ่าย: ข้อความ → วงหมุน → เครื่องหมายถูก */
+    press: Press? = null,
+    busyText: String = text,
 ) {
     val c = K.colors
     val haptic = LocalHapticFeedback.current
     Button(
-        onClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onClick() },
+        onClick = {
+            if (press?.busy != true) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onClick() }
+        },
         enabled = enabled,
         modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
         shape = CircleShape,
@@ -164,8 +200,14 @@ fun PrimaryButton(
         ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        if (leading != null) { leading(); Spacer(Modifier.width(8.dp)) }
-        Text(text, style = KType.headline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val label = @Composable {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (leading != null) { leading(); Spacer(Modifier.width(8.dp)) }
+                Text(if (price != null) "$text · " else text, style = KType.headline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (price != null) SoftPrice(price, KType.headline, LocalContentColor.current)
+            }
+        }
+        if (press != null) PressLabel(press.phase, text, busyText, label) else label()
     }
 }
 
@@ -206,9 +248,12 @@ fun TopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val c = K.colors
+    // จอกว้าง: หน้าแรกของแท็บมีแถบบน (MainBar) อยู่แล้ว ไม่ต้องมีหัวซ้ำ
+    if (LocalScreen.current.wide && large) return Spacer(Modifier.height(10.dp))
     Column(Modifier.fillMaxWidth().background(c.bgSoft).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) {
+            // หน้าแรกของช่องขวา (จอกว้าง) ไม่มีที่ให้กลับ
+            if (onBack != null && !LocalNav.current.atRoot) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "กลับ", tint = c.ink) }
             } else {
                 Spacer(Modifier.width(12.dp))

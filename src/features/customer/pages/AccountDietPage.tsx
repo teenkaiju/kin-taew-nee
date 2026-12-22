@@ -3,6 +3,7 @@
  * บันทึกเองหลังแก้ (GET/PUT /account/diet) · ตอนสั่งลูกค้าเลือกเองทีละออเดอร์ว่าจะส่งให้ร้านไหม (ตะกร้า "ส่งข้อมูลการกินให้ร้าน")
  */
 import { useEffect, useRef, useState } from "react";
+import { SlideMark } from "@/lib/transitions.tsx";
 import { api } from "@/lib/api.ts";
 import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
@@ -216,7 +217,8 @@ export default function AccountDietPage() {
             <h2 className="acd-label" id="acd-spice">
               {t("ความเผ็ด")}
             </h2>
-            <div className="acd-seg" role="group" aria-labelledby="acd-spice">
+            <div className="acd-seg slide" role="group" aria-labelledby="acd-spice">
+              <SlideMark on={diet.spice} />
               {SPICE.map((s) => (
                 <button key={s} type="button" aria-pressed={diet.spice === s} onClick={() => update({ ...diet, spice: diet.spice === s ? null : s })}>
                   {t(SPICE_BUTTON[s])}

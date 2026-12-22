@@ -1,5 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.LocalScreen
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -149,6 +150,7 @@ fun LoginScreen() {
 
     LaunchedEffect(Unit) { session.loginError.value = null }
     LaunchedEffect(me?.user?.id) { if (me?.user != null) nav.popBackStack() }
+    if (!LocalScreen.current.wide) return PhoneLogin { nav.popBackStack() }
 
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar("") { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.Filled.Close, "ปิด", tint = c.ink) } }

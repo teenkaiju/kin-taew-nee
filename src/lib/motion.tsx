@@ -113,7 +113,7 @@ export function flyDot(from: DOMRect, to: Element | null | undefined, onArrive?:
   anim.oncancel = done;
 }
 
-/* ---------- แถบแจ้งผล (ล่าง: ขึ้น 220ms ค้าง 2.4 วิ ลง 180ms) · แจ้งเตือนในแอป (บน: ลง 240ms ค้าง 3 วิ ขึ้น 180ms) ---------- */
+/* ---------- แถบแจ้งผล (ล่าง: ขึ้น 350ms ค้าง 2.4 วิ ลง 250ms) · แจ้งเตือนในแอป (บน: ลง 350ms ค้าง 3 วิ ขึ้น 250ms) ---------- */
 type Toast = { id: number; text: string; title?: string; top?: boolean; action?: { label: string; run: () => void }; leaving?: boolean };
 let current: Toast | null = null;
 let seq = 0;
@@ -132,7 +132,7 @@ export function toast(text: string, opts: { title?: string; top?: boolean; actio
   const id = ++seq;
   setToast({ id, text, ...opts });
   const hold = opts.top ? 3000 : 2400;
-  const out = reducedMotion() ? 120 : opts.top ? 180 : 180;
+  const out = reducedMotion() ? 120 : 250;
   timers = [
     setTimeout(() => current?.id === id && setToast({ ...current, leaving: true }), hold),
     setTimeout(() => current?.id === id && setToast(null), hold + out),

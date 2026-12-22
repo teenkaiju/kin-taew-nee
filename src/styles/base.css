@@ -2,9 +2,9 @@
 * {
   box-sizing: border-box;
 }
-/* เว็บลูกค้า: แตะสองครั้งไม่ซูม (src/lib/zoom-lock.ts) */
+/* เว็บลูกค้า: เลื่อนได้อย่างเดียว ถ่างนิ้วและแตะสองครั้งไม่ซูม (src/lib/zoom-lock.ts) */
 html.zoom-lock {
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
 }
 body {
   margin: 0;

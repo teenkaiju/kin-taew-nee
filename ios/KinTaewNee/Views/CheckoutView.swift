@@ -3,55 +3,75 @@ import SwiftUI
 /// ตะกร้า + เลือกวิธีรับ + วิธีจ่าย + โค้ดส่วนลด → ราคาจริงจาก POST /quote → สร้างออเดอร์ POST /orders
 struct CheckoutView: View {
     let shopId: String
-    @EnvironmentObject private var cart: CartStore
-    @EnvironmentObject private var session: Session
-    @StateObject private var loc = LocationProvider()
-    @State private var data: ShopDetail?
-    @State private var method = ""
-    @State private var payMethod = "promptpay"
-    @State private var note = ""
-    @State private var phone = ""
-    @State private var table = ""
-    @State private var codeInput = ""
-    @State private var code: String?
-    @State private var codes: [PublicCode] = []
-    @State private var quote: Quote?
-    @State private var quoteError: String?
-    @State private var error: String?
-    @State private var busy = false
-    @State private var showLogin = false
-    @State private var placed: String?
+    /// จอกว้าง: ตะกร้าและการสั่งเป็นช่องขวาของหน้าร้าน (แบบ C2-Shop)
+    var panel: Bool
+    @EnvironmentObject var cart: CartStore
+    @EnvironmentObject private var orders: OrdersStore
+    @EnvironmentObject var session: Session
+    @Environment(\.screen) var screen
+    @StateObject var loc = LocationProvider()
+    @State var data: ShopDetail?
+    @State var method = ""
+    @State var payMethod = "promptpay"
+    @State var note = ""
+    @State var phone = ""
+    @State var table = ""
+    @State var codeInput = ""
+    @State var code: String?
+    @State var codes: [PublicCode] = []
+    @State var quote: Quote?
+    @State var quoteError: String?
+    @State var error: String?
+    @StateObject var press = Press()
+    @State var showLogin = false
+    @State var placed: String?
     // ข้อมูลการกิน: ลูกค้าเลือกเองทุกออเดอร์ว่าจะส่งให้ร้านไหม (ค่าเริ่มต้นไม่ส่ง)
-    @State private var diet = DietInfo()
-    @State private var sendDiet = false
+    @State var diet = DietInfo()
+    @State var sendDiet = false
     /// ที่อยู่ที่บันทึกไว้ (/account/addresses) · addrId nil = ใช้ตำแหน่งปัจจุบัน
-    @State private var addresses: [SavedAddress] = []
-    @State private var addrId: String?
+    @State var addresses: [SavedAddress] = []
+    @State var addrId: String?
+    /// หมุดที่เลื่อนแผนที่ปักเอง (มาก่อนตำแหน่งปัจจุบัน)
+    @State var picked: MapPoint?
     // นัดเวลารับ (ร้านเปิดช่วงนัดรับ + รับที่ร้าน)
-    @State private var whenSlot = false
-    @State private var slots: [PickupSlot]?
-    @State private var slotAt: Int?
-    private var slotsOn: Bool { method == "pickup" && data?.shop.pickupSlots == true }
+    @State var whenSlot = false
+    @State var slots: [PickupSlot]?
+    @State var slotAt: Int?
+    var slotsOn: Bool { method == "pickup" && data?.shop.pickupSlots == true }
 
-    private var lines: [CartLine] { cart.lines(shopId) }
-    private var savedAddress: SavedAddress? { addresses.first { $0.id == addrId } }
-    private var pin: (lat: Double, lng: Double)? {
+    var lines: [CartLine] { cart.lines(shopId) }
+    var savedAddress: SavedAddress? { addresses.first { $0.id == addrId } }
+    var pin: (lat: Double, lng: Double)? {
         if let a = savedAddress { return (a.lat, a.lng) }
+        if let picked { return (picked.lat, picked.lng) }
         return loc.location.map { ($0.coordinate.latitude, $0.coordinate.longitude) }
     }
-    private var payshopOK: Bool { method != "delivery" && (data?.shop.payshopAllowed(method) ?? false) }
-    private var canOrder: Bool {
+    var payshopOK: Bool { method != "delivery" && (data?.shop.payshopAllowed(method) ?? false) }
+    var canOrder: Bool {
         !lines.isEmpty && !method.isEmpty && quote != nil && quoteError == nil &&
             (method != "delivery" || (pin != nil && phone.filter(\.isNumber).count >= 9)) &&
             (method != "dinein" || !table.trimmingCharacters(in: .whitespaces).isEmpty) &&
             (!slotsOn || !whenSlot || slotAt != nil)
     }
     /// เปลี่ยนเมื่อไหร่ขอราคาใหม่
-    private var quoteKey: String {
+    var quoteKey: String {
         "\(method)|\(payMethod)|\(code ?? "")|\(pin.map { "\($0.lat),\($0.lng)" } ?? "")|\(lines.map { "\($0.key)x\($0.qty)" }.joined(separator: ";"))"
     }
 
-    var body: some View {
+    @State private var searches = 0
+    /// มือถือ: หน้าปักหมุดที่ส่ง และแผ่นเลือกเวลารับ
+    @State var addressOpen = false
+    @State var slotsOpen = false
+
+    init(shopId: String, panel: Bool = false) { self.shopId = shopId; self.panel = panel }
+
+    @State private var sheet: PanelSheet?
+    private enum PanelSheet: String, Identifiable {
+        case place, code
+        var id: String { rawValue }
+    }
+
+    private var form: some View {
         Form {
             if lines.isEmpty {
                 Section { Text("ตะกร้าว่าง").foregroundStyle(Theme.muted) }
@@ -65,19 +85,26 @@ struct CheckoutView: View {
             }
             if let error { Section { ErrorBanner(message: error) } }
         }
+        .showsPicker(on: searches)
         .navigationTitle(data?.shop.name ?? "ตะกร้า")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
             if !lines.isEmpty {
-                Button(busy ? "กำลังสร้างออเดอร์…" : !session.isLoggedIn ? "เข้าสู่ระบบเพื่อสั่ง" : payMethod == "payshop" ? "ไปจ่ายในเป๋าตัง" : "ไปจ่ายเงิน") {
+                Button {
                     Task { await placeOrder() }
+                } label: {
+                    PressLabel(title: !session.isLoggedIn ? "เข้าสู่ระบบเพื่อสั่ง" : payMethod == "payshop" ? "ไปจ่ายในเป๋าตัง" : "ไปจ่ายเงิน", busyText: "กำลังสร้างออเดอร์…", phase: press.phase)
                 }
                 .buttonStyle(PrimaryButtonStyle(orange: true))
-                .disabled(busy || (session.isLoggedIn && !canOrder))
+                .disabled(!press.busy && session.isLoggedIn && !canOrder)
                 .padding()
                 .background(.bar)
             }
         }
+    }
+
+    var body: some View {
+        Group { if panel { panelBody } else if screen.wide { form } else { phoneCart } }
         .task { await loadShop() }
         .task(id: session.user?.id) {
             guard session.isLoggedIn else { return }
@@ -105,13 +132,19 @@ struct CheckoutView: View {
         .navigationDestination(item: $placed) { id in OrderView(orderId: id) }
     }
 
+    /// ย้ายหมุดมาที่ตำแหน่งปัจจุบัน
+    func usePhone() {
+        picked = nil
+        loc.request()
+    }
+
     /// ยังไม่ได้ปักหมุดและยังไม่ได้เลือก → ใช้ที่อยู่ค่าเริ่มต้น (หรือที่แรก)
-    private func pickDefaultAddress() {
+    func pickDefaultAddress() {
         guard addrId == nil, loc.location == nil, !addresses.isEmpty else { return }
         addrId = (addresses.first { $0.isDefault == true } ?? addresses[0]).id
     }
 
-    private static func noteText(_ a: SavedAddress) -> String {
+    static func noteText(_ a: SavedAddress) -> String {
         [a.label, a.note ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -125,10 +158,13 @@ struct CheckoutView: View {
                         Text(l.name)
                         if !l.choiceText.isEmpty { Text(l.choiceText).font(.kFootnote).foregroundStyle(Theme.muted) }
                         if !l.note.isEmpty { Text("หมายเหตุ: \(l.note)").font(.kFootnote).foregroundStyle(Theme.muted) }
-                        Text(baht(l.unitPrice * l.qty)).font(.kSubheadline).foregroundStyle(Theme.ink)
+                        SoftPrice(value: l.unitPrice * l.qty).font(.kSubheadline).foregroundStyle(Theme.ink)
                     }
                     Spacer()
-                    Stepper("\(l.qty)", value: Binding(get: { l.qty }, set: { cart.setQty(shopId: shopId, key: l.key, qty: $0) }), in: 0...50)
+                    Stepper("\(l.qty)", value: Binding(get: { l.qty }, set: { q in
+                        // เหลือ 0 = แถวจางหาย แล้วแถวล่างเลื่อนขึ้นปิดช่อง
+                        withAnimation(Motion.out(0.3)) { cart.setQty(shopId: shopId, key: l.key, qty: q) }
+                    }), in: 0...50)
                         .fixedSize()
                         .accessibilityLabel("จำนวน \(l.name)")
                 }
@@ -151,16 +187,19 @@ struct CheckoutView: View {
                 if !addresses.isEmpty {
                     Picker("ที่อยู่ที่บันทึกไว้", selection: $addrId) {
                         ForEach(addresses) { a in Text(a.label).tag(Optional(a.id)) }
-                        Text("ใช้ตำแหน่งปัจจุบันแทน").tag(String?.none)
+                        Text("ปักหมุดเอง").tag(String?.none)
                     }
                     .pickerStyle(.navigationLink)
                 }
-                if savedAddress == nil {
-                    Button {
-                        loc.request()
-                    } label: {
-                        Label(loc.location == nil ? "ปักหมุดที่ส่งจากตำแหน่งปัจจุบัน" : "ปักหมุดแล้ว · แตะเพื่ออัปเดต", systemImage: loc.location == nil ? "mappin.and.ellipse" : "checkmark.circle.fill")
-                    }
+                if let a = savedAddress {
+                    PlaceMap(point: MapPoint(lat: a.lat, lng: a.lng), label: "แผนที่จุดส่ง \(a.label)", height: 200)
+                        .id(a.id)
+                        .listRowSeparator(.hidden)
+                } else {
+                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, onLocate: usePhone, onSearch: { searches += 1 }) { picked = $0 }
+                        .id(PinPicker.row)
+                        .listRowSeparator(.hidden)
+                    pinStatus(set: pin != nil)
                     if let e = loc.error { Text(e).font(.kFootnote).foregroundStyle(Theme.bad) }
                 }
                 TextField("รายละเอียดที่ส่ง เช่น หอ 3 ห้อง 512", text: $note)
@@ -257,14 +296,14 @@ struct CheckoutView: View {
     private var totalSection: some View {
         Section {
             if let q = quote {
-                row("ค่าอาหาร", baht(q.subtotal))
+                HStack { Text("ค่าอาหาร"); Spacer(); SoftPrice(value: q.subtotal) }
                 ForEach(q.promos ?? [], id: \.id) { p in row(p.name, "-\(baht(p.amount))") }
                 if method == "delivery" { row("ค่าส่ง", q.freeDelivery == true ? "ส่งฟรี" : baht(q.deliveryFee)) }
                 if q.discount > 0 { row("ส่วนลด \(q.discountCode ?? "")", "-\(baht(q.discount))") }
                 HStack {
                     Text("รวม").font(.kHeadline)
                     Spacer()
-                    Text(baht(q.total)).font(.kTitle3.bold()).foregroundStyle(Theme.ink)
+                    SoftPrice(value: q.total).font(.kTitle3.bold()).foregroundStyle(Theme.ink)
                 }
             } else if let quoteError {
                 Text(quoteError).foregroundStyle(Theme.bad)
@@ -296,7 +335,7 @@ struct CheckoutView: View {
         }
     }
 
-    private func requestBody(extra: [String: Any?] = [:]) -> [String: Any?] {
+    func requestBody(extra: [String: Any?] = [:]) -> [String: Any?] {
         var b: [String: Any?] = [
             "shopId": shopId,
             "items": cart.payload(shopId),
@@ -339,13 +378,12 @@ struct CheckoutView: View {
         }
     }
 
-    private func placeOrder() async {
+    func placeOrder() async {
         guard session.isLoggedIn else { showLogin = true; return }
-        busy = true
+        guard !press.busy else { return }
         error = nil
-        defer { busy = false }
         do {
-            let r: CreatedOrder = try await APIClient.shared.post("/orders", json: requestBody(extra: [
+            let body = requestBody(extra: [
                 "phone": method == "delivery" ? phone : nil,
                 "note": note.isEmpty ? nil : note,
                 "tableLabel": method == "dinein" ? table : nil,
@@ -354,16 +392,245 @@ struct CheckoutView: View {
                 "sendDiet": sendDiet && !diet.isEmpty ? true : nil,
                 // เข้าร้านจากการ์ดโฆษณาภายใน 2 ชม. → เซิร์ฟเวอร์คิดค่าโฆษณาร้านเมื่อออเดอร์สำเร็จ
                 "fromAd": Ads.cameFromAd(shopId) ? true : nil,
-            ]))
+            ])
+            guard let r = try await press.run({ try await APIClient.shared.post("/orders", json: body, as: CreatedOrder.self) }) else { return }
             if Ads.cameFromAd(shopId) { Ads.clearFromAd() }
             cart.clear(shopId)
+            orders.poke()
             placed = r.id
         } catch let e as APIError where e.needs {
             // ยังไม่ได้ยอมรับข้อกำหนด/กรอกชื่อ → โหลดบัญชีใหม่ แล้วหน้านั้นจะขึ้นให้ทำ (ตะกร้ายังอยู่)
             await session.reload()
         } catch {
             self.error = error.localizedDescription
+            Sounds.shared.play(.error)
         }
+    }
+}
+
+// MARK: - จอกว้าง: ช่องขวาของหน้าร้าน
+
+extension CheckoutView {
+    private var panelBody: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("ตะกร้า").font(.b(20, .bold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if !lines.isEmpty { Button("ล้าง") { withAnimation(Motion.out(0.3)) { cart.clear(shopId) } }.font(.b(14, .semibold)).foregroundStyle(Theme.muted) }
+            }
+            .frame(minHeight: 30)
+            if lines.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "bag").font(.system(size: 30))
+                    Text(data?.shop.isOpen == false ? "ร้านปิดอยู่ ยังสั่งไม่ได้" : "แตะ + ที่เมนูเพื่อใส่ตะกร้า").font(.kSubheadline)
+                }
+                .foregroundStyle(Theme.muted)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ViewThatFits(in: .vertical) {
+                    VStack(spacing: 10) { panelLines }
+                    ScrollView { VStack(spacing: 10) { panelLines } }
+                }
+                .frame(maxHeight: 250)
+                .fixedSize(horizontal: false, vertical: lines.count <= 3)
+                panelMethod
+                panelPlace
+                panelExtras
+                Divider()
+                panelTotal
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("ตะกร้า")
+        .sheet(item: $sheet) { which in
+            NavigationStack {
+                Form { if which == .place { methodSection } else { codeSection } }
+                    .showsPicker(on: searches)
+                    .navigationTitle(which == .place ? "วิธีรับอาหาร" : "โค้ดส่วนลด")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("เสร็จแล้ว") { sheet = nil } } }
+            }
+            .onChange(of: code) { _, now in if now != nil { sheet = nil } }
+        }
+    }
+
+    private var panelLines: some View {
+        ForEach(lines) { l in
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(l.name + (l.choiceText.isEmpty ? "" : " " + l.choiceText)).font(.b(16, .semibold)).lineLimit(3)
+                    if !l.note.isEmpty { Text(l.note).font(.b(13, .semibold)).foregroundStyle(Theme.brandDark) }
+                    SoftPrice(value: l.unitPrice * l.qty).font(.b(15, .semibold))
+                }
+                .foregroundStyle(Theme.ink)
+                Spacer(minLength: 0)
+                HStack(spacing: 0) {
+                    step("minus", "ลดจำนวน \(l.name)", l, -1)
+                    Text("\(l.qty)").font(.b(15, .semibold)).contentTransition(.numericText()).frame(maxWidth: .infinity)
+                    step("plus", "เพิ่มจำนวน \(l.name)", l, 1)
+                }
+                .foregroundStyle(Theme.ink)
+                .frame(width: 128, height: 44)
+                .overlay(Capsule().stroke(Theme.line))
+            }
+        }
+    }
+
+    private func step(_ icon: String, _ label: String, _ l: CartLine, _ by: Int) -> some View {
+        Button { withAnimation(Motion.out(0.3)) { cart.setQty(shopId: shopId, key: l.key, qty: min(50, l.qty + by)) } } label: {
+            Image(systemName: icon).font(.system(size: 14, weight: .semibold)).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel(label)
+    }
+
+    @ViewBuilder private var panelMethod: some View {
+        if let m = data?.shop.methods {
+            let all = [("pickup", "รับที่ร้าน"), ("delivery", "ร้านส่ง"), ("dinein", "กินที่ร้าน")].filter { m.has($0.0) }
+            HStack(spacing: 4) {
+                ForEach(all, id: \.0) { k, title in
+                    let on = method == k
+                    Button { withAnimation(Motion.enter) { method = k } } label: {
+                        Text(title).font(.b(14, on ? .semibold : .medium)).foregroundStyle(on ? Theme.ink : Theme.muted)
+                            .frame(maxWidth: .infinity).frame(height: 40)
+                            .background { if on { RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Theme.surface).shadow(color: .black.opacity(0.08), radius: 3, y: 1) } }
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(3)
+            .background(Theme.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+
+    private var shopPoint: MapPoint? {
+        guard let s = data?.shop, let lat = s.lat, let lng = s.lng else { return nil }
+        return MapPoint(lat: lat, lng: lng)
+    }
+
+    /// แผนที่ (ขยายตามที่ว่าง) และรายละเอียดของวิธีรับที่เลือก
+    @ViewBuilder private var panelPlace: some View {
+        TwoPinMap(shop: shopPoint, home: method == "delivery" ? pin.map { MapPoint(lat: $0.lat, lng: $0.lng) } : nil)
+            .frame(maxWidth: .infinity, minHeight: 90, maxHeight: .infinity)
+            .overlay(alignment: .bottomLeading) {
+                if method == "delivery" {
+                    Button(pin == nil ? "ปักหมุดที่ส่ง" : "ย้ายหมุด") { sheet = .place }
+                        .font(.b(14, .semibold)).foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 14).frame(height: 44)
+                        .background(Theme.surface, in: Capsule())
+                        .padding(8).padding(.bottom, 10)
+                }
+            }
+        switch method {
+        case "delivery":
+            let ready = pin != nil && phone.filter(\.isNumber).count >= 9
+            infoRow("mappin.and.ellipse", note.isEmpty ? (savedAddress?.label ?? (pin == nil ? "ยังไม่ได้ปักหมุดที่ส่ง" : "ปักหมุดแล้ว")) : note,
+                    ready ? [quote?.distanceM.map { String(format: "%.1f กม.", $0 / 1000) }, "โทร \(phone)"].compactMap { $0 }.joined(separator: " ")
+                        : pin == nil ? "เลือกจุดส่งและใส่เบอร์โทรก่อนสั่ง" : "ใส่เบอร์โทรให้ร้านติดต่อก่อนสั่ง",
+                    bad: !ready, action: ready ? "เปลี่ยน" : "ใส่")
+        case "dinein":
+            HStack(spacing: 10) {
+                Image(systemName: "fork.knife").frame(width: 20)
+                Text("เลขโต๊ะ").font(.b(15, .semibold))
+                TextField("เช่น 5", text: $table).font(.b(17, .bold)).multilineTextAlignment(.center).submitLabel(.done)
+                    .frame(width: 96, height: 44).background(Theme.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Theme.ink)
+        default:
+            infoRow("clock", slotsOn && whenSlot ? (slotAt.map { "นัดรับ \(timeText($0))" } ?? "ยังไม่ได้เลือกเวลานัดรับ") : "รับเร็วที่สุด ประมาณ \(data?.shop.waitMinutes ?? 0) นาที",
+                    note.isEmpty ? "เพิ่มหมายเหตุถึงร้านได้" : note, bad: slotsOn && whenSlot && slotAt == nil, action: "เปลี่ยน")
+        }
+    }
+
+    private func infoRow(_ icon: String, _ title: String, _ sub: String, bad: Bool, action: String) -> some View {
+        Button { sheet = .place } label: {
+            HStack(spacing: 8) {
+                Image(systemName: icon).frame(width: 20).foregroundStyle(Theme.ink)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).font(.b(15, .semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                    Text(sub).font(.b(13)).foregroundStyle(bad ? Theme.bad : Theme.muted).lineLimit(1)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Text(action).font(.b(14, .semibold)).foregroundStyle(Theme.brand)
+            }
+            .frame(minHeight: 40)
+            .contentShape(Rectangle())
+        }
+    }
+
+    @ViewBuilder private var panelExtras: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "ticket").frame(width: 20).foregroundStyle(Theme.ink)
+            if let code {
+                Text(quote?.discountError ?? ((quote?.discount ?? 0) > 0 ? "\(code) ลด \(baht(quote?.discount ?? 0)) แล้ว" : code))
+                    .font(.b(14, .semibold)).foregroundStyle(quote?.discountError == nil ? Theme.ok : Theme.bad).lineLimit(2)
+                Spacer(minLength: 0)
+                Button("เอาออก") { self.code = nil }.font(.b(14, .semibold)).foregroundStyle(Theme.muted).frame(minHeight: 30)
+            } else {
+                Button { sheet = .code } label: {
+                    HStack {
+                        Text(codes.isEmpty ? "ใส่โค้ดส่วนลด" : "ใส่โค้ดส่วนลด มี \(codes.count) โค้ดให้เลือก").font(.b(14, .semibold)).foregroundStyle(Theme.ink)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(Theme.muted)
+                    }
+                    .frame(minHeight: 30).contentShape(Rectangle())
+                }
+            }
+        }
+        if !diet.isEmpty {
+            Toggle(isOn: $sendDiet) {
+                Text("ส่งข้อมูลการกินให้ร้าน: \(diet.text)").font(.b(13)).foregroundStyle(Theme.ink).lineLimit(2)
+            }
+            .tint(Theme.brand)
+        }
+    }
+
+    private var priceLine: String {
+        guard let q = quote else { return "ราคาจากเมนู ยังไม่รวมค่าส่งและส่วนลด" }
+        let off = q.discount + (q.promoDiscount ?? 0)
+        var parts = ["อาหาร \(baht(q.subtotal))"]
+        if method == "delivery" { parts.append(q.freeDelivery == true ? "ส่งฟรี" : "ส่ง \(baht(q.deliveryFee))") }
+        if off > 0 { parts.append("ลด \(baht(off))") }
+        return parts.joined(separator: " ")
+    }
+
+    @ViewBuilder private var panelTotal: some View {
+        ErrorBanner(message: error ?? quoteError)
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(priceLine)
+                if payshopOK {
+                    Menu {
+                        Picker("วิธีจ่าย", selection: $payMethod) {
+                            Text("พร้อมเพย์ + แนบสลิป").tag("promptpay")
+                            Text("จ่ายตรงกับร้าน (เป๋าตัง)").tag("payshop")
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(payMethod == "payshop" ? "จ่ายในแอปเป๋าตัง" : "จ่ายพร้อมเพย์เข้าร้าน")
+                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold))
+                        }
+                        .foregroundStyle(Theme.brandDark).frame(minHeight: 30)
+                    }
+                } else { Text("จ่ายพร้อมเพย์เข้าร้าน") }
+            }
+            .font(.b(13)).foregroundStyle(Theme.muted)
+            Spacer(minLength: 0)
+            SoftPrice(value: quote?.total ?? cart.total(shopId)).font(.b(34, .bold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        Button {
+            Task { await placeOrder() }
+        } label: {
+            PressLabel(title: !session.isLoggedIn ? "เข้าสู่ระบบเพื่อสั่ง" : payMethod == "payshop" ? "ไปจ่ายในเป๋าตัง" : "ไปจ่ายเงิน", busyText: "กำลังสร้างออเดอร์…", phase: press.phase)
+        }
+        .buttonStyle(WideButton(kind: .brand, height: 56, size: 18))
+        .disabled(!press.busy && session.isLoggedIn && !canOrder)
     }
 }
 

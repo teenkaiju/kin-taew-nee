@@ -18,6 +18,8 @@ enum Theme {
     static let ink = Color(light: 0x111111, dark: 0xF5F5F5)
     static let muted = Color(light: 0x6E6E73, dark: 0xA1A1A6)
     static let line = Color(light: 0xE5E5EA, dark: 0x38383A)
+    /// เส้นขอบช่องและปุ่มบนจอกว้าง
+    static let hair = Color(light: 0xECECEE, dark: 0x2C2C2E)
     /// ตัวหนังสือบนปุ่มหลัก (ปุ่มดำในโหมดสว่าง / ขาวในโหมดมืด)
     static let onInk = Color(light: 0xFFFFFF, dark: 0x111111)
     /// พื้นหลังหน้า (อุ่น) และพื้นการ์ด
@@ -53,6 +55,10 @@ extension Font {
     static func noto(_ size: CGFloat, _ style: Font.TextStyle, _ weight: Font.Weight = .regular) -> Font {
         .custom(Theme.fontName, size: size, relativeTo: style).weight(weight)
     }
+    /// ขนาดตามแบบจอแท็บเล็ต (ยังขยายตามขนาดตัวอักษรของเครื่อง)
+    static func b(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        noto(size, size >= 28 ? .largeTitle : size >= 19 ? .title3 : size >= 15 ? .body : .footnote, weight)
+    }
     static let kLargeTitle = noto(32, .largeTitle, .bold)
     static let kTitle = noto(27, .title, .bold)
     static let kTitle2 = noto(22, .title2, .bold)
@@ -86,21 +92,35 @@ enum AppFonts {
     }
 }
 
+/// ตัวจัดรูปแบบใช้ซ้ำ (สร้างใหม่ทุกครั้งช้า และถูกเรียกหลายครั้งต่อการ์ดตอนเลื่อน)
+enum Formats {
+    static let wholeBaht = decimal(0)
+    static let bahtSatang = decimal(2)
+    static let clock: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "th_TH")
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+
+    private static func decimal(_ minDigits: Int) -> NumberFormatter {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.minimumFractionDigits = minDigits
+        f.maximumFractionDigits = 2
+        return f
+    }
+}
+
 /// สตางค์ → "45฿" หรือ "45.50฿"
 func baht(_ satang: Int) -> String {
-    let f = NumberFormatter()
-    f.numberStyle = .decimal
-    f.minimumFractionDigits = satang % 100 == 0 ? 0 : 2
-    f.maximumFractionDigits = 2
+    let f = satang % 100 == 0 ? Formats.wholeBaht : Formats.bahtSatang
     return (f.string(from: NSNumber(value: Double(satang) / 100)) ?? "\(satang / 100)") + "฿"
 }
 
 /// Unix วินาที → "12:30"
 func timeText(_ sec: Int) -> String {
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "th_TH")
-    f.dateFormat = "HH:mm"
-    return f.string(from: Date(timeIntervalSince1970: TimeInterval(sec)))
+    Formats.clock.string(from: Date(timeIntervalSince1970: TimeInterval(sec)))
 }
 
 /// ที่อยู่รูปจาก API ("/api/img/..." หรือ https://...) → URL เต็ม
@@ -108,6 +128,12 @@ func imageURL(_ path: String?) -> URL? {
     guard let path, !path.isEmpty else { return nil }
     if path.hasPrefix("http") { return URL(string: path) }
     return URL(string: path, relativeTo: Config.siteOrigin)?.absoluteURL
+}
+
+/// รูปเล็กสำหรับการ์ด (?s=sm: ร้าน 480×270 เมนู 320) เหมือน src/lib/thumb.ts · รูปเก่าที่ไม่มีรูปเล็กเซิร์ฟเวอร์ส่งรูปเต็มให้
+func thumbURL(_ path: String?) -> URL? {
+    guard let path, path.hasPrefix("/api/img/"), !path.contains("?") else { return imageURL(path) }
+    return imageURL(path + "?s=sm")
 }
 
 enum Labels {

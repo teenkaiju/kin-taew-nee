@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { baht } from "@/lib/api.ts";
 import { apiOnce } from "@/lib/prefetch.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { t } from "@/lib/i18n.ts";
 import { navigate } from "@/app/router.tsx";
 import { lineKey, readCart, writeCart } from "@/lib/cart.ts";
@@ -15,10 +16,10 @@ type Again = {
 
 /** สั่งอีกครั้ง: ออเดอร์ล่าสุดที่สำเร็จ (ร้านละ 1) กดแล้วใส่เมนูเดิมลงตะกร้า แล้วไปหน้ายืนยัน */
 export function OrderAgain({ userId }: { userId: string }) {
-  const [list, setList] = useState<Again[]>([]);
+  const [list, setList] = useState<Again[]>(() => last<{ orders: Again[] }>("/orders/again")?.orders ?? []);
   useEffect(() => {
     let alive = true;
-    apiOnce<{ orders: Again[] }>("/orders/again")
+    fetchRecent<{ orders: Again[] }>("/orders/again", apiOnce)
       .then((r) => alive && setList(r.orders))
       .catch(() => {});
     return () => {
