@@ -55,6 +55,10 @@ export type OrderData = {
     pay_method: "promptpay" | "payshop";
     paid_claimed_at: number | null;
     delivery_note: string | null;
+    delivery_lat?: number | null;
+    delivery_lng?: number | null;
+    distance_m?: number | null;
+    phone?: string | null;
     table_label: string | null;
     pickup_code: string | null;
     qr_expires_at: number;
@@ -447,7 +451,7 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
  * ปุ่มบันทึก QR เป็นรูป PNG ที่ลงอัลบั้มได้ (แอปธนาคาร/เป๋าตังสแกนจากอัลบั้ม)
  * iPhone เปิดแผ่นแชร์ให้เลือก "บันทึกรูปภาพ" · Android/คอม ดาวน์โหลดไฟล์รูป — src/lib/save-image.ts
  */
-function SaveQrButton({ url, name }: { url: string; name: string }) {
+export function SaveQrButton({ url, name }: { url: string; name: string }) {
   const { file, prepare } = useSavableImage(url, name);
   const [busy, setBusy] = useState(false);
   const ios = isIos();
@@ -473,7 +477,7 @@ function SaveQrButton({ url, name }: { url: string; name: string }) {
 }
 
 /** จ่ายตรงกับร้าน: สแกน QR ถุงเงินของร้านในแอปเป๋าตัง (ใช้สิทธิ 60/40 ได้) แล้วกดบอกร้าน ร้านเช็กยอดในแอปถุงเงินแล้วยืนยัน */
-function PayShopBlock({ data, onDone, onAskShop, children }: { data: OrderData; onDone: () => void; onAskShop: () => void; children?: ReactNode }) {
+export function PayShopBlock({ data, onDone, onAskShop, children }: { data: OrderData; onDone: () => void; onAskShop: () => void; children?: ReactNode }) {
   const { order, shop } = data;
   const press = usePress();
   const busy = press.state !== "idle";
