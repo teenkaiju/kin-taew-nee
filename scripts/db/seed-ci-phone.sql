@@ -1,5 +1,6 @@
 -- ออเดอร์ใหม่ใบเดียวที่จ่ายครบ ของร้าน demo-shop-2 (shop2) สำหรับทดสอบหน้ารับออเดอร์ใบเดียวบนมือถือ
 -- GitHub Actions เท่านั้น ใช้หลัง seed-ci-shop.sql และ seed-ci-tablet.sql · รันซ้ำได้
+DELETE FROM order_messages WHERE order_id = 'ci-p1';
 DELETE FROM order_items WHERE order_id = 'ci-p1';
 DELETE FROM orders WHERE id = 'ci-p1';
 INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, delivery_fee, total, phone, delivery_lat, delivery_lng, delivery_note, distance_m, qr_payload, qr_expires_at,

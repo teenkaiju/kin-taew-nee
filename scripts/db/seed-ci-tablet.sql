@@ -1,5 +1,6 @@
 -- ออเดอร์หลายใบพร้อมกันของร้าน demo-shop-1 สำหรับทดสอบแอปร้านค้าบนแท็บเล็ต (GitHub Actions เท่านั้น ใช้หลัง seed-ci-shop.sql)
 -- ใหม่ 4 ใบ (ผ่าน 2 · ยอดขาด 1 · ร้านส่ง) · กำลังทำ 5 ใบ · พร้อม 2 ใบ · รันซ้ำได้
+DELETE FROM order_messages WHERE order_id LIKE 'ci-t%';
 DELETE FROM order_items WHERE order_id LIKE 'ci-t%';
 DELETE FROM orders WHERE id LIKE 'ci-t%';
 INSERT INTO users (id, email, name, nickname, created_at) VALUES
