@@ -1,5 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.LocalScreen
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -156,6 +157,13 @@ fun SpinScreen(pushed: Boolean = false) {
     ShakeDetector { shake() }
 
     val count = candidates().size
+    if (!LocalScreen.current.wide) return PhoneSpin(
+        SpinForm(
+            openOnly, { openOnly = it }, budget, { budget = it }, method, { method = it }, loaded, error, count, shaking, { wobble.value }, { shake() },
+            picked, picked?.let { p -> menus.filter { it.shopId == p.id }.minOfOrNull { it.price } }, skipped.isNotEmpty(),
+            { picked?.let { AppPrefs.skipToday(it.id) }; skipped = AppPrefs.skippedToday(); picked = null }, { AppPrefs.clearSkipped(); skipped = emptySet() },
+        ), if (pushed) backAction() else null,
+    )
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar("จับฉลาก", onBack = if (pushed) backAction() else null)
         Column(
