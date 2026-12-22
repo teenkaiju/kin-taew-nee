@@ -43,3 +43,43 @@ jobs:
             rm -rf pick; mkdir pick; grep -E "$want" l.txt | while read f; do cp "$f" "pick/$name-$(basename "$f")"; done
             python3 lab/montage.py pick
           done < lab/runs.txt
+  ios:
+    if: contains(github.event.head_commit.message, 'mac')
+    runs-on: macos-15-intel
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [phone, pad, shop]
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.app == 'shop' && 'screen-data-shop-apps' || 'screen-data-ios' }}" }
+      - uses: actions/checkout@v4
+        with: { path: labsrc }
+      - name: Build
+        run: |
+          [ ${{ matrix.app }} = shop ] && { P=ios-shop; N=KinTaewNeeShop; } || { P=ios; N=KinTaewNee; }
+          xcodebuild -project $P/$N.xcodeproj -scheme $N -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath $P/build ONLY_ACTIVE_ARCH=YES ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO build-for-testing > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -80; tail -5 build.log; exit 1; }
+          echo COMPILE_OK
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - name: Backend
+        run: |
+          npm ci > npm.log 2>&1
+          scripts/ci-shop-backend.sh
+          S="seed-ci-customer"; [ ${{ matrix.app }} = phone ] && S="$S seed-ci-customer-phone"; [ ${{ matrix.app }} = shop ] && S=""
+          for f in $S; do npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/$f.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }; done
+      - name: Run
+        run: |
+          D=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('${{ matrix.app == 'pad' && 'iPad' || 'iPhone' }}')][0]['udid'])")
+          case ${{ matrix.app }} in
+            phone) xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" -b > /dev/null; sleep 60; bash ios/ci-tablet.sh iPhone ;;
+            pad) bash ios/ci-tablet.sh iPad ;;
+            shop) bash ios-shop/ci-phone.sh ;;
+          esac
+      - if: ${{ !cancelled() }}
+        run: |
+          python3 -m pip install --break-system-packages -q pillow
+          find shots -name '*.png' | sort; mkdir pick
+          for f in $(find shots -name '*.png' | grep -Ei "review|chats|team|noti|slip|done|report|05b|04-"); do cp "$f" "pick/$(basename "$f")"; done
+          python3 labsrc/lab/montage.py pick
