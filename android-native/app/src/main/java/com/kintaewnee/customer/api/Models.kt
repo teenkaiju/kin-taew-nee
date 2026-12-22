@@ -235,6 +235,9 @@ data class OrderDetail(
         val tableSession: String? = null,
         val slipCheck: SlipCheck? = null,
         val queueNo: Int? = null,
+        /** เวลาที่แนบสลิป และเวลาที่อาหารพร้อม/ออกไปส่ง */
+        val slipUploadedAt: Long? = null,
+        val readyAt: Long? = null,
     ) {
         /** ใบเสร็จออกได้เมื่อจ่ายแล้ว (ร้านยืนยันเงินเข้า) */
         val hasReceipt: Boolean get() = paidAt != null && status !in setOf("pending_payment", "awaiting_slip")
@@ -307,6 +310,10 @@ data class OrderRow(
     val pickupCode: String? = null,
     val itemCount: Int? = null,
     val itemSummary: String? = null,
+    val shopId: String? = null,
+    val queueNo: Int? = null,
+    /** awaiting_info · awaiting_transfer · sent · done · disputed */
+    val refundStatus: String? = null,
 )
 @Serializable data class OrdersResponse(val orders: List<OrderRow> = emptyList())
 

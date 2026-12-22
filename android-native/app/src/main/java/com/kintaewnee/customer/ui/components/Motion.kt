@@ -104,7 +104,7 @@ class Press(private val scope: CoroutineScope) {
     val busy get() = phase != Phase.Idle
 
     /**
-     * เสร็จเร็วกว่า 0.3 วิ ไม่ต้องขึ้นวงหมุน · ขึ้นแล้วค้างอย่างน้อย 0.5 วิ · เครื่องหมายถูกค้าง 0.45 วิแล้วค่อยไปต่อ
+     * เสร็จเร็วกว่า 0.3 วิ ไม่ต้องขึ้นวงหมุน · ขึ้นแล้วค้างอย่างน้อย 0.5 วิ · เครื่องหมายถูกค้าง 0.6 วิแล้วค่อยไปต่อ
      * งานพลาด = กลับเป็นข้อความเดิมและโยน error ต่อ · กดซ้ำระหว่างทำ = null
      */
     suspend fun <T> run(task: suspend () -> T): T? {
@@ -117,7 +117,7 @@ class Press(private val scope: CoroutineScope) {
             reveal.cancel()
             if (shownAt > 0) delay(500 - (System.currentTimeMillis() - shownAt))
             phase = Phase.Done
-            delay(450)
+            delay(600)
             // ปกติหน้าเปลี่ยนไปแล้ว · ถ้ายังอยู่หน้าเดิมค่อยคืนข้อความ
             scope.launch { delay(1200); if (phase == Phase.Done) phase = Phase.Idle }
             return result
@@ -148,7 +148,7 @@ fun PressLabel(phase: Press.Phase, text: String, busyText: String, label: @Compo
 }
 
 @Composable
-private fun Swap(shown: Boolean, content: @Composable () -> Unit) {
+fun Swap(shown: Boolean, content: @Composable () -> Unit) {
     val p by animateFloatAsState(if (shown) 1f else 0f, tween(200), label = "swap")
     Box(Modifier.graphicsLayer { alpha = p; scaleX = 0.6f + 0.4f * p; scaleY = scaleX }) { content() }
 }
