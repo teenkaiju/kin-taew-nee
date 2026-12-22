@@ -38,14 +38,17 @@ final class UiTests: XCTestCase {
         let add = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'เพิ่ม เมนู'")).allElementsBoundByIndex.first { $0.isHittable }
         add?.tap(); sleep(1); text("ดูตะกร้า").tap(); sleep(3)
         app.buttons["ร้านส่ง"].firstMatch.tap(); sleep(5); shot("i8-checkout-saved")
-        let choose = text("ที่อยู่ที่บันทึกไว้"); if choose.exists { choose.tap(); sleep(1); shot("i8b"); text("ปักหมุดเอง").tap(); sleep(5) }
+        let choose = text("ที่อยู่ที่บันทึกไว้"); if choose.exists {
+            choose.tap(); sleep(1); shot("i8b"); app.buttons.matching(NSPredicate(format: "label CONTAINS 'หอพัก'")).firstMatch.tap(); sleep(5); shot("i8c-saved")
+            text("ที่อยู่ที่บันทึกไว้").tap(); sleep(1); app.buttons.matching(NSPredicate(format: "label CONTAINS 'ปักหมุดเอง'")).firstMatch.tap(); sleep(5)
+        }
         let pick = text("แผนที่ เลื่อนให้หมุดตรงจุดที่ต้องการ"); note("picker exists \(pick.exists) \(pick.frame)"); shot("i9-pin")
         if pick.exists {
             let p0 = pick.frame.minY, c = pick.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.3))
             c.press(forDuration: 0.02, thenDragTo: c.withOffset(.init(dx: -60, dy: 70)), withVelocity: 250, thenHoldForDuration: 0.2)
             sleep(3); note("ลากแผนที่ปักหมุด: หน้าเลื่อน \(pick.frame.minY - p0)"); shot("i10-pin-moved")
         }
-        let box = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'ค้นหาสถานที่'")).firstMatch
+        let box = app.textFields.matching(NSPredicate(format: "placeholderValue BEGINSWITH 'ค้นหาชื่อ'")).firstMatch
         if box.exists { box.tap(); box.typeText("หอพัก"); sleep(3); shot("i10b-search"); let r = text("หอพักทดสอบ"); if r.exists { r.tap(); sleep(4) }; shot("i10c-picked") } else { note("no search") }
         // ที่อยู่ที่บันทึก (ภาพนิ่ง)
         for _ in 0..<3 { let b = app.navigationBars.buttons.firstMatch; if b.exists && b.isHittable { b.tap(); sleep(1) } }

@@ -43,8 +43,8 @@ if (c) { await drag([[c.x, c.y]], [[c.x - 80, c.y - 40]]); await touch("touchEnd
 await shot("w6-checkout-pin");
 await ev(`(()=>{const e=document.querySelector(".map-search input"); if(!e) return; e.focus(); e.value="หอพัก"; e.dispatchEvent(new Event("input",{bubbles:true}))})()`); await until(`document.querySelector(".map-results button")`, 5000); await sleep(300); await shot("w7-search");
 await ev(`document.querySelector(".map-results button")?.click()`); await sleep(4500); await shot("w8-picked");
-for (const z of [15, 17]) { await send("Page.navigate", { url: BASE + process.env.SHOP }); await until(`document.querySelector(".list-row")`); await box(); await until(`document.querySelector(".maplibregl-canvas")`); await sleep(2500);
-  await ev(`document.querySelector('[aria-label="ซูม${z < 16 ? "ออก" : "เข้า"}"]')?.click()`); await sleep(4000);
-  const r = await ev(`(()=>{const r=document.querySelector(".map-box").getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,scale:1.5}})()`);
-  fs.writeFileSync(`${OUT}/x-z${z}.png`, Buffer.from((await send("Page.captureScreenshot", { clip: r })).data, "base64")); }
+for (const z of [15, 17, 18]) { await send("Page.navigate", { url: BASE + process.env.SHOP }); await until(`document.querySelector(".list-row")`); await box(); await until(`document.querySelector(".maplibregl-canvas")`); await sleep(2500);
+  await ev(`document.querySelector('[aria-label="ซูม${z < 16 ? "ออก" : "เข้า"}"]')?.click()`); if (z !== 17) { await sleep(1200); await ev(`document.querySelector('[aria-label="ซูม${z < 16 ? "ออก" : "เข้า"}"]')?.click()`); } await sleep(4000);
+  const r = await ev(`(()=>{const r=document.querySelector(".map-box").getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:1.5}})()`);
+  fs.writeFileSync(`${OUT}/x-z${z}.png`, Buffer.from((await send("Page.captureScreenshot", { clip: r, captureBeyondViewport: true })).data, "base64")); }
 process.exit(0);
