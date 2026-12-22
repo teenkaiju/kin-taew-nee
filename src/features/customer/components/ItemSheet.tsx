@@ -23,7 +23,7 @@ export function ItemSheet({
   onAdd: (choices: string[], note: string, qty: number) => void;
   /** คำที่บอกร้านบ่อย (มือถือ) · แตะแล้วไปอยู่ในหมายเหตุ */
   quick?: string[];
-  /** ปุ่มเมนูโปรด (มือถือ) */
+  /** ปุ่มเมนูโปรดข้างชื่อ */
   fav?: ReactNode;
 }) {
   const groups: OptGroup[] = item.options ?? [];
@@ -107,12 +107,14 @@ export function ItemSheet({
           </div>
           <div className="stack" style={{ padding: 16, gap: 16 }}>
             <div className="stack" style={{ gap: 2 }}>
-              <h1 style={{ margin: 0, fontSize: 22 }}>{item.name}</h1>
+              <div className="row between" style={{ gap: 8 }}>
+                <h1 style={{ margin: 0, fontSize: 22 }}>{item.name}</h1>
+                {fav}
+              </div>
               <span className="small muted">
                 {shopName} {t("· เริ่มต้น")} {baht(minPrice)}
               </span>
               {item.description && <span className="small muted">{item.description}</span>}
-              {fav}
             </div>
 
             {groups.map((g) => {

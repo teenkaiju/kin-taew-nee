@@ -6,7 +6,7 @@ import { match, navKind, otherSiteUrl, restoreScroll, usePath } from "@/app/rout
 import { DemoHandoff } from "@/features/auth/LoginOptions.tsx";
 import { Toaster } from "@/lib/motion.tsx";
 import { ChatNotifier } from "@/features/customer/components/ChatNotifier.tsx";
-import { WideFrame, splitTab } from "@/features/customer/WideFrame.tsx";
+import { WideFrame, splitTab } from "@/features/customer/wide/WideFrame.tsx";
 import { useWide } from "@/lib/use-wide.ts";
 import { SystemBanner } from "@/components/SystemBanner.tsx";
 import { Loading } from "@/components/ui.tsx";
@@ -62,6 +62,8 @@ const pages = {
   AccountBlockedPage: () => import("@/features/customer/pages/AccountBlockedPage.tsx"),
   ProblemPage: () => import("@/features/customer/pages/ProblemPage.tsx"),
 };
+/** ออเดอร์บนจอกว้าง (รายการ | สถานะ | แชท) โหลดเมื่อใช้ */
+const WideOrders = lazy(() => import("@/features/customer/wide/WideOrders.tsx"));
 const LoginPage = lazy(pages.LoginPage);
 const CheckoutPage = lazy(pages.CheckoutPage);
 const PromosPage = lazy(pages.PromosPage);
@@ -123,12 +125,12 @@ function App() {
     applyZoomLock(path);
   }, [path]);
   // อนิเมชันเปลี่ยนหน้าเฉพาะแอปลูกค้า (ร้าน/แอดมินเป็นหน้าคอม ไม่เลื่อนทั้งหน้า · หน้าล็อกอินไม่ใส่)
-  const customer = !path.startsWith("/shop") && !path.startsWith("/admin") && !path.startsWith("/login") && !prev.current.startsWith("/login");
+  const customer = !path.startsWith("/shop") && !path.startsWith("/admin") && !path.startsWith("/login");
   const from = prev.current;
   const wide = useWide();
   const gated = Gate({ path }) != null || path.startsWith("/login");
   const anim =
-    !customer || from === path
+    !customer || from === path || from.startsWith("/login")
       ? ""
       : TABS.includes(path) && TABS.includes(from)
         ? "page-tab"
@@ -153,22 +155,37 @@ function App() {
   );
 }
 
-/** จอกว้าง: แถบเมนูซ้าย · ออเดอร์ แชท บัญชี เป็นสองช่อง (รายการซ้ายไม่โหลดใหม่ตอนเปิดหน้าย่อย) */
+/** จอกว้าง: แถบบน + หน้าหลายช่อง · หน้าร้านรวมตะกร้าไว้ด้วย · ออเดอร์เป็นสามช่อง · แชทกับบัญชีเป็นสองช่อง (รายการซ้ายไม่โหลดใหม่) */
 function WidePage({ path, page }: { path: string; page: ReactNode }) {
   const { me } = useSession();
+  const shop = match("/s/:id", path) ?? match("/s/:id/checkout", path);
+  if (shop)
+    return (
+      <WideFrame path={path} bar={false} fixed>
+        <ShopPage key={shop.id} shopId={shop.id} />
+      </WideFrame>
+    );
+  const order = match("/o/:id", path);
+  if (order || path === "/orders") {
+    if (!me) return <WideFrame path={path}>{<Loading />}</WideFrame>;
+    if (me.user)
+      return (
+        <Suspense fallback={<Loading />}>
+          <WideOrders path={path} orderId={order?.id} />
+        </Suspense>
+      );
+  }
   const tab = me?.user ? splitTab(path) : null;
   if (!tab) return <WideFrame path={path}>{page}</WideFrame>;
-  const list = <div className="page cust">{tab === "orders" ? <MyOrdersPage /> : tab === "chats" ? <ChatsPage /> : <AccountPage />}</div>;
+  const list = tab === "chats" ? <ChatsPage /> : <AccountPage />;
   if (path === "/account")
     return (
-      <WideFrame key={tab} path="/account/history" list={list}>
-        <div className="page cust">
-          <AccountHistoryPage />
-        </div>
+      <WideFrame path="/account/history" list={list}>
+        <AccountHistoryPage />
       </WideFrame>
     );
   return (
-    <WideFrame key={tab} path={path} list={list} empty={path === "/orders" || path === "/chats"}>
+    <WideFrame path={path} list={list} empty={path === "/chats"}>
       {page}
     </WideFrame>
   );

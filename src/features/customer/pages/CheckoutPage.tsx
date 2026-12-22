@@ -8,19 +8,18 @@ import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { getTable, seatTable } from "@/lib/table.ts";
 import { TABLE_LABEL_MAX, normalizeTableLabel } from "@shared/table.ts";
-import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
+import { Loading } from "@/components/ui.tsx";
 import type { PublicCode, ShopDetail } from "./ShopPage.tsx";
 import { t } from "@/lib/i18n.ts";
-import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
+import { deliveryText } from "@/lib/delivery-text.ts";
 import { slotText, waitMinutes } from "@/lib/queue-text.ts";
 import { replay } from "@/lib/motion.tsx";
-import { FoldRow, PressLabel, SlideMark, SoftPrice, usePress, useRows } from "@/lib/transitions.tsx";
-import { LoginSheet } from "@/features/auth/LoginSheet.tsx";
-import { Icon } from "@/features/customer/components/kit.tsx";
+import { SlideMark, usePress, useRows } from "@/lib/transitions.tsx";
 import { cameFromAd, clearFromAd } from "@/lib/ad-source.ts";
 import { SPICE_TEXT, type Diet } from "@shared/diet.ts";
 import { customerSound } from "@/lib/sound.ts";
 import PhoneCart from "@/features/customer/phone/PhoneCart.tsx";
+import WideCart from "@/features/customer/wide/WideCart.tsx";
 
 type Method = "pickup" | "delivery" | "dinein";
 /** ที่อยู่ที่บันทึกไว้ในบัญชี (GET /account/addresses) */
@@ -62,7 +61,7 @@ function dietSummary(d: Diet): string {
   return parts.join(" · ");
 }
 
-/** สถานะและงานทั้งหมดของหน้ายืนยัน (คิดราคา โค้ด ที่อยู่ เวลารับ สั่ง) · หน้าตามือถืออยู่ phone/PhoneCart.tsx จอกว้างอยู่ด้านล่าง */
+/** สถานะและงานทั้งหมดของหน้ายืนยัน (คิดราคา โค้ด ที่อยู่ เวลารับ สั่ง) · หน้าตามือถืออยู่ phone/PhoneCart.tsx จอกว้างอยู่ wide/WideCart.tsx */
 function useCheckout(shopId: string) {
   const { me, reload } = useSession();
   const [data, setData] = useState<ShopDetail | null>(null);
@@ -351,18 +350,14 @@ export default function CheckoutPage({ shopId }: { shopId: string }) {
   const wide = useWide();
   const f = useCheckout(shopId);
   if (!f.data && !f.error) return <Loading />;
-  return wide ? <WideCheckout f={f} /> : <PhoneCart f={f} />;
+  return wide ? <WideCart f={f} /> : <PhoneCart f={f} />;
 }
 
-function WideCheckout({ f }: { f: Checkout }) {
+/** ส่วนของฟอร์มสั่งในแผ่นบนจอกว้าง (WideCart): how = วิธีรับ จุดส่ง เวลา วิธีจ่าย · code = โค้ดส่วนลด */
+export function CheckoutForm({ f, only }: { f: Checkout; only: "how" | "code" }) {
   const {
-    shopId,
-    me,
     shop,
-    error,
     lines,
-    rows,
-    setQty,
     method,
     setMethod,
     options,
@@ -379,7 +374,6 @@ function WideCheckout({ f }: { f: Checkout }) {
     chooseAddr,
     savedAddr,
     quote,
-    quoteError,
     slotsOn,
     when,
     setWhen,
@@ -406,79 +400,8 @@ function WideCheckout({ f }: { f: Checkout }) {
     sendDiet,
     setSendDiet,
     userId,
-    canOrder,
-    press,
-    busy,
-    placeOrder,
-    askLogin,
-    setAskLogin,
   } = f;
 
-  const alerts = (
-    <>
-      <ErrorBox message={error} />
-      {me?.verify && lines.length > 0 && (
-        <section className="stack" style={{ gap: 10 }} aria-label={t("ร้านจะยืนยันออเดอร์ของคุณก่อนทำ")}>
-          <div className="flag-card">
-            <div className="row" style={{ gap: 8 }}>
-              <Icon name="flag" />
-              <strong>{t("ร้านจะยืนยันออเดอร์ของคุณก่อนทำ")}</strong>
-            </div>
-            <span>{t("มีร้านแจ้งว่าไม่ได้รับเงินจากออเดอร์ก่อนหน้า ทีมงานกำลังตรวจสอบ ระหว่างนี้สั่งได้ตามปกติ แต่ร้านจะเช็กสลิปเองก่อนเริ่มทำ")}</span>
-          </div>
-          <h2>{t("สั่งปกติครบ {0} ครั้ง ธงจะหายเอง", { 0: me.verify.need })}</h2>
-          <div
-            className="flag-progress"
-            role="progressbar"
-            aria-valuenow={me.verify.clean}
-            aria-valuemin={0}
-            aria-valuemax={me.verify.need}
-            aria-label={t("ออเดอร์ปกติ {0} จาก {1}", { 0: me.verify.clean, 1: me.verify.need })}
-            style={{ gridTemplateColumns: `repeat(${Math.max(1, me.verify.need)}, minmax(0, 1fr))` }}
-          >
-            {Array.from({ length: me.verify.need }, (_, i) => (
-              <span key={i} className={i < me.verify!.clean ? "on" : ""} />
-            ))}
-          </div>
-          <span className="small muted">{t("ปกติแล้ว {1} จาก {0} ออเดอร์", { 0: me.verify.need, 1: me.verify.clean })}</span>
-        </section>
-      )}
-    </>
-  );
-  const cartPart = (
-    <>
-      {rows.length === 0 ? (
-        <div className="empty">{t("ตะกร้าว่าง")}</div>
-      ) : (
-        <div className="card" style={{ padding: "4px 14px" }}>
-          {rows.map(({ item: l, key, leaving }) => (
-            <FoldRow key={key} leaving={leaving}>
-              <div className="list-row">
-                <div className="stack spacer" style={{ gap: 2, minWidth: 0 }}>
-                  <span>{l.name}</span>
-                  {(l.optText || l.note) && (
-                    <span className="opt-line">{[l.optText, l.note && t("หมายเหตุ: {0}", { 0: l.note })].filter(Boolean).join(" · ")}</span>
-                  )}
-                  <span className="small">
-                    <SoftPrice value={l.price * l.qty} />
-                  </span>
-                </div>
-                <div className="stepper" style={{ height: 40 }}>
-                  <button aria-label={t("ลด {0}", { 0: l.name })} style={{ height: 38, width: 38 }} onClick={() => setQty(l.key, l.qty - 1)}>
-                    −
-                  </button>
-                  <span aria-live="polite">{l.qty}</span>
-                  <button aria-label={t("เพิ่ม {0}", { 0: l.name })} style={{ height: 38, width: 38 }} onClick={() => setQty(l.key, l.qty + 1)}>
-                    +
-                  </button>
-                </div>
-              </div>
-            </FoldRow>
-          ))}
-        </div>
-      )}
-    </>
-  );
   const howPart = (
     <>
       <div className="stack" role="radiogroup" aria-label={t("วิธีรับอาหาร")}>
@@ -737,85 +660,5 @@ function WideCheckout({ f }: { f: Checkout }) {
       )}
     </>
   );
-  const payBar = (
-    <div className="bottom-bar">
-      {quoteError && <div className="error">{quoteError}</div>}
-      {quote?.next_free_at && (
-        <div className="notice">
-          {t("ซื้ออีก")} {baht(quote.next_free_at - quote.subtotal)} {t("ส่งฟรี")}
-        </div>
-      )}
-      <div className="row between small muted">
-        <span>{t("ค่าอาหาร")}</span>
-        <SoftPrice value={quote?.subtotal ?? lines.reduce((s, l) => s + l.price * l.qty, 0)} />
-      </div>
-      {method === "delivery" && (
-        <div className="row between small muted">
-          <span>{quote?.distance_m != null ? t("ค่าส่ง ({0} กม.)", { 0: (quote.distance_m / 1000).toFixed(1) }) : t("ค่าส่ง")}</span>
-          <span>{quote ? (quote.free_delivery ? t("ส่งฟรี") : baht(quote.delivery_fee)) : t("ปักหมุดก่อน")}</span>
-        </div>
-      )}
-      {quote?.promos
-        ?.filter((p) => p.amount > 0)
-        .map((p) => (
-          <div key={p.id} className="row between small" style={{ color: "var(--ok)" }}>
-            <span>{t("โปร {0}", { 0: p.name })}</span>
-            <span>−{baht(p.amount)}</span>
-          </div>
-        ))}
-      {!!quote?.discount && (
-        <div key={quote.discount_code ?? ""} className="row between small an-down" style={{ color: "var(--ok)" }}>
-          <span>
-            {quote.platform_discount
-              ? `${t("ส่วนลดจากแอป")}${quote.discount_code ? ` · ${quote.discount_code}` : ""}`
-              : t("ส่วนลดโค้ด {0}", { 0: quote.discount_code ?? "" })}
-          </span>
-          <span>−{baht(quote.discount)}</span>
-        </div>
-      )}
-      <div className="row between" style={{ fontSize: 17, fontWeight: 600 }}>
-        <span>{t("รวม")}</span>
-        <span>{quote ? <SoftPrice value={quote.total} /> : "–"}</span>
-      </div>
-      <button className="btn primary block" disabled={!busy && (me?.user ? !canOrder : lines.length === 0)} aria-busy={busy} onClick={placeOrder}>
-        <PressLabel state={press.state} busyText={t("กำลังสร้างออเดอร์…")}>
-          {!me?.user ? t("เข้าสู่ระบบเพื่อสั่ง") : payMethod === "payshop" ? t("ไปจ่ายในเป๋าตัง") : t("ไปจ่ายเงิน")}
-        </PressLabel>
-      </button>
-      {askLogin && <LoginSheet count={lines.length} next={location.pathname} onClose={() => setAskLogin(false)} />}
-    </div>
-  );
-
-  // จอกว้าง: ซ้ายเลือกวิธีรับและจ่าย ขวารายการ โค้ด ยอดรวม และปุ่มจ่าย (แบบเดียวกับแอป iPad / แท็บเล็ต)
-  if (rows.length > 0)
-    return (
-      <div className="phone checkout-page">
-        <BackBar href={`/s/${shopId}`} title={t("ตะกร้า · {0}", { 0: shop?.name ?? "" })} />
-        <div className="co-wide">
-          <div className="phone-body">
-            {alerts}
-            {howPart}
-          </div>
-          <div className="co-side">
-            <div className="phone-body">
-              {cartPart}
-              {codePart}
-            </div>
-            {payBar}
-          </div>
-        </div>
-      </div>
-    );
-  return (
-    <div className="phone checkout-page">
-      <BackBar href={`/s/${shopId}`} title={t("ตะกร้า · {0}", { 0: shop?.name ?? "" })} />
-      <div className="phone-body">
-        {alerts}
-        {cartPart}
-        {howPart}
-        {codePart}
-      </div>
-      {payBar}
-    </div>
-  );
+  return only === "how" ? howPart : codePart;
 }
