@@ -257,7 +257,7 @@ object Api {
     /** ข้อมูลดิบ (รูป QR ที่ต้องแนบ token) */
     suspend fun raw(path: String): ByteArray = perform { token ->
         Request.Builder().url(url(path)).apply { if (token != null) header("Authorization", "Bearer $token") }.build()
-    }.use { res ->
+    }.away { res ->
         val bytes = res.body?.bytes() ?: ByteArray(0)
         if (!res.isSuccessful) throw error(res.code, String(bytes))
         bytes
@@ -276,7 +276,7 @@ object Api {
         }.build()
         perform { token ->
             Request.Builder().url(url(path)).post(body).apply { if (token != null) header("Authorization", "Bearer $token") }.build()
-        }.use { res ->
+        }.away { res ->
             val text = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw error(res.code, text)
         }
@@ -302,21 +302,21 @@ object Api {
             Request.Builder().url(url(path)).method(method, rb).header("Accept", "application/json")
                 .apply { if (token != null) header("Authorization", "Bearer $token") }.build()
         }
-        // อ่านเนื้อคำตอบจากเครือข่ายนอก main thread (เดิมอ่านบน main thread หน้าจอค้างระหว่างรอ)
-        return withContext(Dispatchers.IO) {
-            res.use {
-                val text = it.body?.string().orEmpty()
-                if (!it.isSuccessful) throw error(it.code, text)
-                text
-            }
+        return res.away {
+            val text = it.body?.string().orEmpty()
+            if (!it.isSuccessful) throw error(it.code, text)
+            text
         }
     }
+
+    /** อ่านเนื้อคำตอบจากเครือข่ายนอก main thread แล้วปิด (เดิมอ่านบน main thread หน้าจอค้างระหว่างรอ) */
+    private suspend fun <R> Response.away(read: (Response) -> R): R = withContext(Dispatchers.IO) { use(read) }
 
     private suspend fun perform(build: (String?) -> Request): Response {
         val token = tokens.validAccessToken()
         val res = call(build(token))
         if (res.code == 401 && token != null) {
-            val peek = res.peekBody(4096).string()
+            val peek = withContext(Dispatchers.IO) { res.peekBody(4096).string() }
             if (codeOf(peek) == "invalid_token") {
                 val fresh = tokens.refresh(force = true)
                 if (fresh != null) {
