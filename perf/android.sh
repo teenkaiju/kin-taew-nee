@@ -8,15 +8,22 @@ adb install -r "$APK"
 adb shell settings put system pointer_location 0
 adb shell cmd package compile -m speed-profile -f "$PKG" || true
 adb shell am start -W -n "$PKG/.MainActivity" | tee "$OUT/start-cold.txt"; sleep 8
-# หน้าต้อนรับ: กด "ดูร้านก่อน"
-adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml "$OUT/u.xml" >/dev/null
-P=$(python3 -c "
+# หน้าต้อนรับ: กด "ดูร้านก่อน" จนกว่าจะเห็นหน้าหลัก
+find_xy(){ adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml "$OUT/u.xml" >/dev/null 2>&1; python3 - "$OUT/u.xml" "$1" <<'PY'
 import re,sys
-x=open('$OUT/u.xml',encoding='utf8').read()
-m=re.search(r'text=\"[^\"]*(ดูร้านก่อน)[^\"]*\".*?bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"',x)
-print((int(m[2])+int(m[4]))//2,(int(m[3])+int(m[5]))//2) if m else print('')")
-[ -n "$P" ] && adb shell input tap $P
-sleep 6
+try: x=open(sys.argv[1],encoding='utf8').read()
+except Exception: x=''
+m=re.search(r'text="[^"]*('+sys.argv[2]+r')[^"]*".*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
+print((int(m[2])+int(m[4]))//2,(int(m[3])+int(m[5]))//2) if m else print('')
+PY
+}
+for i in 1 2 3 4 5 6 7 8; do
+  P=$(find_xy "ดูร้านก่อน"); H1=$(find_xy "วันนี้กินอะไรดี"); echo "try $i welcome=[$P] home=[$H1]"
+  [ -n "$H1" ] && [ -z "$P" ] && break
+  [ -n "$P" ] && adb shell input tap $P
+  sleep 5
+done
+sleep 4
 adb exec-out screencap -p > "$OUT/home.png"
 read -r W H < <(adb shell wm size | tail -1 | sed -E 's/.* ([0-9]+)x([0-9]+).*/\1 \2/')
 down(){ for i in $(seq 1 "$1"); do adb shell input swipe $((W/2)) $((H*75/100)) $((W/2)) $((H*30/100)) 160; done; }

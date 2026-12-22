@@ -35,6 +35,8 @@ jobs:
           DIST=$PWD/app/dist/client SIGNED_IN=1 node lab/perf/mock.mjs & sleep 1
           OUT=$PWD/out node lab/perf/web.mjs
           cat out/size.txt out/web.md >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        run: python3 -m venv v && v/bin/pip -q install pillow && v/bin/python lab/perf/montage.py out "home,shop"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "web-${{ strategy.job-index }}", path: out }
@@ -73,6 +75,8 @@ jobs:
           script: |
             (node lab/perf/mock.mjs > /dev/null 2>&1 &)
             bash lab/perf/android.sh app/android-native/app/build/outputs/apk/release/app-release.apk out
+      - if: always()
+        run: python3 -m venv v && v/bin/pip -q install pillow && v/bin/python lab/perf/montage.py out "home,before-open,shop,after-back-0,after-back,tab-back-0,tab-back"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "android-${{ strategy.job-index }}", path: out }
@@ -109,6 +113,8 @@ jobs:
           for i in 1 2 3; do curl -s localhost:8123/__reset >/dev/null; (xcrun simctl launch --console-pty "$D" com.kintaewnee.customer -ktnPerf & P=$!; sleep 42; kill $P 2>/dev/null) | grep PERF | tee -a out/ios.txt
             curl -s localhost:8123/__log | python3 -c "import json,sys;l=json.load(sys.stdin);print('api:',[x['p'] for x in l if '/img/' not in x['p']],'images full:',sum('/img/' in x['p'] and 's=sm' not in x['p'] for x in l),'small:',sum('s=sm' in x['p'] for x in l))" | tee -a out/ios.txt; done
           cat out/ios.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        run: python3 -m venv v && v/bin/pip -q install pillow && v/bin/python lab/perf/montage.py out "home"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "ios-${{ strategy.job-index }}", path: out }
