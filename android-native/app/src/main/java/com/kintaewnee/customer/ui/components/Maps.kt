@@ -146,7 +146,10 @@ fun PlaceMap(point: MapPoint, modifier: Modifier = Modifier, label: String = "�
     val locError by loc.error.collectAsState()
     fun locate() {
         loc.location.value?.let { me = MapPoint.of(it.latitude, it.longitude) }
-        scope.launch { loc.fetch(exact = true); loc.location.value?.let { me = MapPoint.of(it.latitude, it.longitude) } }
+        // รู้ตำแหน่งคร่าว ๆ อยู่แล้วไปก่อน ค่อยขยับตาม GPS (จับครั้งแรกใช้หลายวินาที)
+        fun put() { loc.location.value?.let { me = MapPoint.of(it.latitude, it.longitude) } }
+        put()
+        scope.launch { loc.fetch(exact = true); put() }
     }
     val ask = rememberLocationRequest { ok -> if (ok) locate() else loc.onDenied() }
     MapFrame(point, 16.0, true, label, height, modifier, onHint = { hints++ }, onLocate = { asked = true; me = null; if (loc.hasPermission) locate() else ask() }, me = me) {
