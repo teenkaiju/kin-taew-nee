@@ -22,7 +22,7 @@ async function open(dir, wide, as, email, dark) {
   const { p, go, tap, shot } = await open("web", false, "customer", "1234");
   await go("/chats", "10-chats"); await tap(/ทีมงานกินแถวนี้/, "link"); await shot("11-team");
   await p.getByPlaceholder(/ทีมงาน/).fill("ขอบคุณค่ะ"); await tap(/ส่ง/); await p.waitForTimeout(900); await shot("12-team-sent");
-  await go("/chat/team?about=A112", "13-team-about"); await go("/notifications", "14-noti");
+  await go("/chat/team?about=C112", "13-team-about"); await go("/notifications", "14-noti");
   await go("/orders"); await tap("ที่ผ่านมา", "tab"); await tap(/ให้คะแนน/); await tap("4 ดาว", "radio"); await tap("อร่อย"); await tap("เร็ว"); await shot("15-review"); await tap("ส่งรีวิว"); await p.waitForTimeout(900);
   await go("/o/ci-p3", "16-reviewed", true); await go("/account/reviews", "17-my-reviews"); await go("/s/demo-shop-1", "18-shop-reviews", true); await go("/account", "19-account", true);
 }
