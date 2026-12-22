@@ -23,7 +23,7 @@ async function open(dir, wide, as, email, dark) {
   await go("/chats", "10-chats"); await tap(/ทีมงานกินแถวนี้/, "link"); await shot("11-team");
   await p.getByPlaceholder(/ทีมงาน/).fill("ขอบคุณค่ะ"); await tap(/ส่ง/); await p.waitForTimeout(900); await shot("12-team-sent");
   await go("/chat/team?about=C112", "13-team-about"); await go("/notifications", "14-noti");
-  await go("/orders"); await tap("ที่ผ่านมา", "tab"); await tap(/ให้คะแนน/); await tap("4 ดาว", "radio"); await tap("อร่อย"); await tap("เร็ว"); await shot("15-review"); await tap("ส่งรีวิว"); await p.waitForTimeout(900);
+  await go("/orders"); await tap("ที่ผ่านมา", "tab"); await tap(/ให้คะแนน/); await tap("4 ดาว", "radio"); await tap("อร่อย"); await tap("เร็ว"); await shot("15-review"); await tap("ส่งรีวิว"); await p.waitForTimeout(900); 
   await go("/o/ci-p3", "16-reviewed", true); await go("/account/reviews", "17-my-reviews"); await go("/s/demo-shop-1", "18-shop-reviews", true); await go("/account", "19-account", true);
 }
 {
@@ -36,10 +36,10 @@ async function open(dir, wide, as, email, dark) {
 for (const wide of [true, false]) {
   const { p, go, tap, shot } = await open(wide ? "shopwide" : "shop", wide, "shop", "shop1"); const s = wide ? "-w" : "";
   await go("/shop", "40-orders" + s, true); await go("/shop/report", "42-report" + s, true); await go("/shop/reviews", "43-reviews" + s, true);
-  await go("/shop"); for (const r of ["tab", "button"]) { const b = p.getByRole(r, { name: /เสร็จแล้ว|ปิดแล้ว|จบแล้ว/ }); if (await b.count()) { await b.first().click(); await p.waitForTimeout(1200); await shot("41-done" + s, true); break; } }
+  await go("/shop"); for (const r of ["tab", "button"]) { const b = p.getByRole(r, { name: /^เสร็จ$/ }); if (await b.count()) { await b.first().click(); await p.waitForTimeout(1200); await shot("41-done" + s, true); break; } }
 }
 {
   const { go, tap, shot, p } = await open("admin", true, "admin", "1234"); await go("/admin/support", "50-support"); await tap(/^ลูกค้า/); await shot("51-customers"); await go("/admin/support?user=ci-c2", "52-customer-room");
-  const f = p.locator("textarea, input[type=text]").last(); await f.fill("ยินดีครับ"); await tap(/^ส่ง/); await shot("53-replied");
+  await p.getByPlaceholder("พิมพ์ตอบลูกค้า").fill("ยินดีครับ"); await tap(/^ส่ง/); await shot("53-replied");
 }
 await br.close(); process.exit(fail);
