@@ -36,13 +36,7 @@ function setup() {
       .prepare("INSERT INTO shops (id, owner_id, name, promptpay_id, promptpay_name, status, created_at) VALUES (?, 'owner', ?, 'x', 'x', 'approved', 0)")
       .run(s, s);
   let n = 0;
-  const order = (
-    status: string,
-    created: number,
-    updated = created,
-    items: [name: string, price: number, qty: number][] = [["ข้าว", 5000, 1]],
-    shop = "s1"
-  ) => {
+  const order = (status: string, created: number, updated = created, items: [name: string, price: number, qty: number][] = [["ข้าว", 5000, 1]], shop = "s1") => {
     const id = `o${++n}`;
     const total = items.reduce((a, [, p, q]) => a + p * q, 0);
     raw

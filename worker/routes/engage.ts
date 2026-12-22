@@ -477,7 +477,9 @@ engage.post("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), as
   const body = typeof b.body === "string" ? b.body.trim().slice(0, 300) : "";
   const tags = cleanReviewTags(b.tags) ?? [];
   const t = now();
-  const r = await c.env.DB.prepare("INSERT OR IGNORE INTO reviews (order_id, shop_id, customer_id, rating, body, tags, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+  const r = await c.env.DB.prepare(
+    "INSERT OR IGNORE INTO reviews (order_id, shop_id, customer_id, rating, body, tags, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  )
     .bind(order.id, shop.id, order.customer_id, rating, body, reviewTagsValue(tags), t)
     .run();
   if (!r.meta.changes) return c.json({ error: "รีวิวออเดอร์นี้ไปแล้ว" }, 409);

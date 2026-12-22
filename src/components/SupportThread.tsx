@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { api, timeTH } from "@/lib/api.ts";
 import { locale, t } from "@/lib/i18n.ts";
 
-export type SupportMsg = { id: string; sender: "shop" | "customer" | "team" | "system"; author_name: string | null; body: string; created_at: number; mine: boolean };
+export type SupportMsg = {
+  id: string;
+  sender: "shop" | "customer" | "team" | "system";
+  author_name: string | null;
+  body: string;
+  created_at: number;
+  mine: boolean;
+};
 export type HelpGrant = { id: string; status: "requested" | "granted"; requested_at: number; expires_at: number | null } | null;
 export type HelpEdit = { id: string; area: string; summary: string; created_at: number; admin_name: string };
 
