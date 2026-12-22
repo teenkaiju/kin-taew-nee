@@ -9,6 +9,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -27,7 +28,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -66,6 +66,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -91,6 +92,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -122,6 +124,7 @@ import com.kintaewnee.shop.ui.theme.W6
 import com.kintaewnee.shop.ui.theme.W7
 import com.kintaewnee.shop.ui.theme.b
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -261,14 +264,20 @@ fun PhoneScroll(refresh: suspend () -> Unit, modifier: Modifier = Modifier, spac
 
 // ---------- แถบล่าง หัวหน้า ----------
 
+/** วางไว้กลางช่องที่ at จากทั้งหมด n ช่องกว้างเท่ากัน (at เป็นเศษได้ระหว่างเลื่อน) */
+private fun Modifier.slot(n: Int, at: State<Float>) = layout { m, c ->
+    val w = c.maxWidth / n
+    val p = m.measure(c.copy(minWidth = 0, minHeight = 0, maxWidth = w))
+    layout(c.maxWidth, p.height) { p.place((at.value * w + (w - p.width) / 2f).roundToInt(), 0) }
+}
+
 /** แท็บล่าง: เม็ดสีเลื่อนไปใต้แท็บที่เลือก ตัวเลขเด้งตอนเพิ่ม */
 @Composable
 fun PhoneBar(items: List<RailItem>, tab: Tab, onPick: (Tab) -> Unit) = Column(Modifier.fillMaxWidth().background(K.colors.surface), horizontalAlignment = Alignment.CenterHorizontally) {
     Line()
-    BoxWithConstraints(Modifier.navigationBarsPadding().widthIn(max = PHONE_WIDTH).fillMaxWidth().height(58.dp)) {
-        val w = maxWidth / items.size
-        val x by animateDpAsState(w * items.indexOfFirst { it.tab == tab }.coerceAtLeast(0) + (w - 60.dp) / 2, Beat.slide(), label = "mark")
-        Box(Modifier.offset(x, 6.dp).size(60.dp, 32.dp).background(K.colors.brandTint, CircleShape))
+    Box(Modifier.navigationBarsPadding().widthIn(max = PHONE_WIDTH).fillMaxWidth().height(58.dp)) {
+        val at = animateFloatAsState(items.indexOfFirst { it.tab == tab }.coerceAtLeast(0).toFloat(), Beat.slide(), label = "mark")
+        Box(Modifier.slot(items.size, at).padding(top = 6.dp).size(60.dp, 32.dp).background(K.colors.brandTint, CircleShape))
         Row(Modifier.fillMaxSize()) {
             items.forEach { t ->
                 val on = t.tab == tab
@@ -325,10 +334,9 @@ fun CircleButton(icon: ImageVector, label: String, size: Dp = 42.dp, onClick: ()
 
 /** ช่องเลือกแบบเม็ดเลื่อน */
 @Composable
-fun <V> PhoneSegs(options: List<Pair<V, String>>, value: V, modifier: Modifier = Modifier, onChange: (V) -> Unit) = BoxWithConstraints(modifier.fillMaxWidth().box(SegsFill, 13.dp).padding(3.dp).height(40.dp)) {
-    val w = maxWidth / options.size
-    val x by animateDpAsState(w * options.indexOfFirst { it.first == value }.coerceAtLeast(0), Beat.slide(), label = "pill")
-    Box(Modifier.offset(x = x).width(w).fillMaxHeight().shadow(2.dp, RoundedCornerShape(10.dp)).background(Color.White, RoundedCornerShape(10.dp)))
+fun <V> PhoneSegs(options: List<Pair<V, String>>, value: V, modifier: Modifier = Modifier, onChange: (V) -> Unit) = Box(modifier.fillMaxWidth().box(SegsFill, 13.dp).padding(3.dp).height(40.dp)) {
+    val at = animateFloatAsState(options.indexOfFirst { it.first == value }.coerceAtLeast(0).toFloat(), Beat.slide(), label = "pill")
+    Box(Modifier.slot(options.size, at).fillMaxSize().shadow(2.dp, RoundedCornerShape(10.dp)).background(Color.White, RoundedCornerShape(10.dp)))
     Row(Modifier.fillMaxSize()) {
         options.forEach { (v, title) ->
             val on = v == value
