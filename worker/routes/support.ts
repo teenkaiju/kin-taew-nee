@@ -7,6 +7,7 @@ import { notify } from "../services/notify.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
 import { hit } from "../services/ratelimit.ts";
 import { shortName } from "./engage.ts";
+import { teamUnreadForAdmins } from "../services/team-chat.ts";
 
 /** ข้อความซัพพอร์ตเก็บ 90 วัน (ลบใน cron รายวัน) */
 export const SUPPORT_KEEP_SEC = 90 * 86400;
@@ -281,11 +282,14 @@ adminSupport.get("/help/:shopId", async (c) => {
   return c.json({ shop, grant: grantView(await currentGrant(c.env, shopId)), now: now() });
 });
 
-/** จำนวนร้านที่ส่งข้อความมาแล้วทีมงานยังไม่อ่าน */
+/** จำนวนร้าน + ลูกค้า ที่ส่งข้อความมาแล้วทีมงานยังไม่อ่าน */
 export async function supportUnreadForTeam(env: Env): Promise<number> {
-  const r = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM support_threads th
-     WHERE EXISTS (SELECT 1 FROM support_messages m WHERE m.shop_id = th.shop_id AND m.sender = 'shop' AND m.created_at > th.seen_team)`
-  ).first<{ n: number }>();
-  return r?.n ?? 0;
+  const [r, customers] = await Promise.all([
+    env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM support_threads th
+       WHERE EXISTS (SELECT 1 FROM support_messages m WHERE m.shop_id = th.shop_id AND m.sender = 'shop' AND m.created_at > th.seen_team)`
+    ).first<{ n: number }>(),
+    teamUnreadForAdmins(env),
+  ]);
+  return (r?.n ?? 0) + customers;
 }

@@ -7,6 +7,7 @@
  * ออเดอร์เก็บไว้ให้ร้าน แต่ล้างเบอร์โทร จุดส่ง และแชท · ออเดอร์ที่ยังไม่จ่ายยกเลิกให้อัตโนมัติ
  */
 import type { Env } from "../types.ts";
+import { deleteTeamChatStatements } from "./team-chat.ts";
 
 export const DELETED_NAME = "ผู้ใช้ที่ลบบัญชีแล้ว";
 const FINISHED = "('completed', 'cancelled', 'rejected')";
@@ -53,6 +54,7 @@ export async function deleteAccount(env: Env, userId: string, t: number): Promis
     db.prepare("DELETE FROM fcm_tokens WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM notifications WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM shop_blocks WHERE user_id = ?").bind(userId),
+    ...deleteTeamChatStatements(db, userId),
     db.prepare("DELETE FROM admin_alert_prefs WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM app_grants WHERE user_id = ?").bind(userId),

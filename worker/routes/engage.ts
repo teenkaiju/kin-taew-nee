@@ -20,6 +20,7 @@ import { shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
 import { chatSignal } from "../lib/chat-signal.ts";
 import { isOwnOrigin } from "../services/security.ts";
 import { problemChatState } from "../services/problems.ts";
+import { REVIEW_TAG_LABEL, cleanReviewTags, parseReviewTags, reviewTagsValue } from "../../shared/review-tags.ts";
 
 const engage = new Hono<AppEnv>();
 
@@ -470,13 +471,14 @@ engage.post("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), as
   const { order, shop } = found;
   if (order.status !== "completed") return c.json({ error: "รีวิวได้หลังได้รับอาหารแล้ว" }, 409);
   if (now() - order.updated_at > REVIEW_WINDOW_SEC) return c.json({ error: "รีวิวได้ภายใน 7 วันหลังออเดอร์สำเร็จ" }, 409);
-  const b = await c.req.json<{ rating?: unknown; body?: unknown }>().catch(() => ({}) as { rating?: unknown; body?: unknown });
+  const b = await c.req.json<{ rating?: unknown; body?: unknown; tags?: unknown }>().catch(() => ({}) as { rating?: unknown; body?: unknown; tags?: unknown });
   const rating = Math.round(Number(b.rating));
   if (!(rating >= 1 && rating <= 5)) return c.json({ error: "เลือกดาว 1–5" }, 400);
   const body = typeof b.body === "string" ? b.body.trim().slice(0, 300) : "";
+  const tags = cleanReviewTags(b.tags) ?? [];
   const t = now();
-  const r = await c.env.DB.prepare("INSERT OR IGNORE INTO reviews (order_id, shop_id, customer_id, rating, body, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(order.id, shop.id, order.customer_id, rating, body, t)
+  const r = await c.env.DB.prepare("INSERT OR IGNORE INTO reviews (order_id, shop_id, customer_id, rating, body, tags, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(order.id, shop.id, order.customer_id, rating, body, reviewTagsValue(tags), t)
     .run();
   if (!r.meta.changes) return c.json({ error: "รีวิวออเดอร์นี้ไปแล้ว" }, 409);
   await c.env.DB.prepare("UPDATE shops SET rating_sum = rating_sum + ?, rating_count = rating_count + 1 WHERE id = ?").bind(rating, shop.id).run();
@@ -484,7 +486,7 @@ engage.post("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), as
     notify(c.env, shop.owner_id, {
       kind: "review",
       title: [`รีวิวใหม่ ${"★".repeat(rating)}`, `New review ${"★".repeat(rating)}`],
-      body: [body || `ออเดอร์ #${order.code}`, body || `Order #${order.code}`],
+      body: [body || tags.map((k) => REVIEW_TAG_LABEL[k]).join(" · ") || `ออเดอร์ #${order.code}`, body || `Order #${order.code}`],
       url: "/shop/reviews",
     })
   );
@@ -494,20 +496,23 @@ engage.post("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), as
 engage.get("/orders/:id/review", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  const review = await c.env.DB.prepare("SELECT rating, body, reply, created_at FROM reviews WHERE order_id = ?").bind(found.order.id).first();
+  const row = await c.env.DB.prepare("SELECT rating, body, tags, reply, created_at FROM reviews WHERE order_id = ?")
+    .bind(found.order.id)
+    .first<{ tags: string | null }>();
+  const review = row ? { ...row, tags: parseReviewTags(row.tags) } : null;
   const canReview = found.role === "customer" && !review && found.order.status === "completed" && now() - found.order.updated_at <= REVIEW_WINDOW_SEC;
   return c.json({ review, can_review: canReview });
 });
 
 engage.get("/shops/:id/reviews", async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT r.rating, r.body, r.reply, r.created_at, u.name FROM reviews r JOIN users u ON u.id = r.customer_id
+    `SELECT r.rating, r.body, r.tags, r.reply, r.created_at, u.name FROM reviews r JOIN users u ON u.id = r.customer_id
      WHERE r.shop_id = ? ORDER BY r.created_at DESC LIMIT 30`
   )
     .bind(c.req.param("id"))
-    .all<{ rating: number; body: string; reply: string | null; created_at: number; name: string }>();
+    .all<{ rating: number; body: string; tags: string | null; reply: string | null; created_at: number; name: string }>();
   // แสดงชื่อลูกค้าแบบย่อ ไม่เปิดเผยชื่อเต็ม
-  return c.json({ reviews: results.map(({ name, ...r }) => ({ ...r, name: shortName(name) })) });
+  return c.json({ reviews: results.map(({ name, tags, ...r }) => ({ ...r, tags: parseReviewTags(tags), name: shortName(name) })) });
 });
 
 export function shortName(name: string): string {

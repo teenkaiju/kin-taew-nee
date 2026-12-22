@@ -1940,6 +1940,11 @@ a.shop-choice:hover {
 .shop-week .bar.now {
   background: var(--brand);
 }
+.shop-week .top {
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 .shop-week .d {
   font-size: 11px;
   color: var(--muted);
@@ -3278,6 +3283,10 @@ a.shop-choice:hover {
 }
 .sv2-oc-items .txt {
   min-width: 0;
+  flex: 1;
+}
+.sv2-oc-items .amt {
+  font-variant-numeric: tabular-nums;
 }
 .sv2-oc-items .txt b {
   font-weight: 600;

@@ -212,6 +212,12 @@ demo.get(
   })
 );
 
+// แชทลูกค้ากับทีมงาน: แอดมินทดลองไม่เห็นข้อความของลูกค้าจริง
+demo.get(
+  "/team-chats",
+  only((c) => c.json({ threads: [], now: now(), demo: true }))
+);
+
 demo.get(
   "/support/shops",
   only(async (c) => {
