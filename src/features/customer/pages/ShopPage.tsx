@@ -293,69 +293,69 @@ export default function ShopPage({ shopId }: { shopId: string }) {
         )}
         {shown.length === 0 && <div className="empty">{t("ร้านยังไม่มีเมนู")}</div>}
         <div className="menu-grid">
-        {shown.map((it) => {
-          const q = qtyOf(it.id);
-          return (
-            <div key={it.id} id={`item-${it.id}`} className="list-row">
-              {it.image_url && (
-                <div className="item-img" style={{ opacity: it.available ? 1 : 0.5 }}>
-                  <Photo src={thumbUrl(it.image_url)!} />
+          {shown.map((it) => {
+            const q = qtyOf(it.id);
+            return (
+              <div key={it.id} id={`item-${it.id}`} className="list-row">
+                {it.image_url && (
+                  <div className="item-img" style={{ opacity: it.available ? 1 : 0.5 }}>
+                    <Photo src={thumbUrl(it.image_url)!} />
+                  </div>
+                )}
+                <div className="stack spacer" style={{ gap: 2, minWidth: 0 }}>
+                  <span style={{ fontSize: 15, fontWeight: 500, color: it.available ? undefined : "var(--muted)" }}>
+                    {it.name}
+                    {deals[it.id] && (
+                      <span className="badge brand" style={{ marginLeft: 6 }}>
+                        {deals[it.id].kind === "bogo" ? t("1 แถม 1") : t("โปร")}
+                      </span>
+                    )}
+                  </span>
+                  <span className="small muted">
+                    {priceText(it)}
+                    {it.description ? ` · ${it.description}` : ""}
+                  </span>
                 </div>
-              )}
-              <div className="stack spacer" style={{ gap: 2, minWidth: 0 }}>
-                <span style={{ fontSize: 15, fontWeight: 500, color: it.available ? undefined : "var(--muted)" }}>
-                  {it.name}
-                  {deals[it.id] && (
-                    <span className="badge brand" style={{ marginLeft: 6 }}>
-                      {deals[it.id].kind === "bogo" ? t("1 แถม 1") : t("โปร")}
-                    </span>
-                  )}
-                </span>
-                <span className="small muted">
-                  {priceText(it)}
-                  {it.description ? ` · ${it.description}` : ""}
-                </span>
-              </div>
-              {favMenus.ready && (
-                <FavButton className="fav-menu" kind="menu" on={favMenus.ids.has(it.id)} name={it.name} onToggle={() => favMenus.toggle(it.id)} />
-              )}
-              {!it.available ? (
-                <span className="sold-tag">{t("หมดแล้ว")}</span>
-              ) : (
-                <>
-                  {q > 0 && hasOpts(it) && (
-                    <span className="in-cart">
-                      {q} {t("ในตะกร้า")}
-                    </span>
-                  )}
-                  {q > 0 && !hasOpts(it) && (
+                {favMenus.ready && (
+                  <FavButton className="fav-menu" kind="menu" on={favMenus.ids.has(it.id)} name={it.name} onToggle={() => favMenus.toggle(it.id)} />
+                )}
+                {!it.available ? (
+                  <span className="sold-tag">{t("หมดแล้ว")}</span>
+                ) : (
+                  <>
+                    {q > 0 && hasOpts(it) && (
+                      <span className="in-cart">
+                        {q} {t("ในตะกร้า")}
+                      </span>
+                    )}
+                    {q > 0 && !hasOpts(it) && (
+                      <button
+                        className="in-cart"
+                        style={{ border: 0, background: "none", cursor: "pointer" }}
+                        onClick={() => add(it.id, -1)}
+                        aria-label={t("ลด {0} (มี {1} ในตะกร้า)", { 0: it.name, 1: q })}
+                      >
+                        {q} {t("ในตะกร้า −")}
+                      </button>
+                    )}
                     <button
-                      className="in-cart"
-                      style={{ border: 0, background: "none", cursor: "pointer" }}
-                      onClick={() => add(it.id, -1)}
-                      aria-label={t("ลด {0} (มี {1} ในตะกร้า)", { 0: it.name, 1: q })}
+                      className={`round-add${q > 0 ? "" : " ghost"}`}
+                      style={{ width: 44, height: 44, borderRadius: 22 }}
+                      aria-label={t("เพิ่ม {0}", { 0: it.name })}
+                      onClick={(e) => {
+                        if (hasOpts(it)) return setOpen(it);
+                        flyFrom.current = e.currentTarget.getBoundingClientRect();
+                        add(it.id, 1);
+                      }}
+                      disabled={!shop.is_open}
                     >
-                      {q} {t("ในตะกร้า −")}
+                      +
                     </button>
-                  )}
-                  <button
-                    className={`round-add${q > 0 ? "" : " ghost"}`}
-                    style={{ width: 44, height: 44, borderRadius: 22 }}
-                    aria-label={t("เพิ่ม {0}", { 0: it.name })}
-                    onClick={(e) => {
-                      if (hasOpts(it)) return setOpen(it);
-                      flyFrom.current = e.currentTarget.getBoundingClientRect();
-                      add(it.id, 1);
-                    }}
-                    disabled={!shop.is_open}
-                  >
-                    +
-                  </button>
-                </>
-              )}
-            </div>
-          );
-        })}
+                  </>
+                )}
+              </div>
+            );
+          })}
         </div>
         {shop.hours.auto && <HoursTable hours={shop.hours} />}
         {shop.lat != null && shop.lng != null && (
@@ -425,7 +425,12 @@ function CartPanel({
   return (
     <aside className="cart-panel" aria-label={t("ตะกร้า")}>
       <h2>
-        {t("ตะกร้า")} {lines.length > 0 && <span ref={countRef} className="count">{lines.reduce((s, l) => s + l.qty, 0)}</span>}
+        {t("ตะกร้า")}{" "}
+        {lines.length > 0 && (
+          <span ref={countRef} className="count">
+            {lines.reduce((s, l) => s + l.qty, 0)}
+          </span>
+        )}
       </h2>
       <div className="cart-panel-list">
         {lines.length === 0 && <p className="empty">{data.shop.is_open ? t("แตะ + ที่เมนูเพื่อใส่ตะกร้า") : t("ร้านปิดอยู่ ยังสั่งไม่ได้")}</p>}

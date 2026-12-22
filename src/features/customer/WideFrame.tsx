@@ -27,12 +27,16 @@ export function WideFrame({ path, list, empty, children }: { path: string; list?
       {list ? (
         <div className="wide-split">
           {/* การ์ดที่เปิดอยู่ในช่องขวามีกรอบ */}
-          <style>{`.wide-list :is(.ord-mini, .ord-row, .ord-card, .kc-row, .acct-row):is([href="${CSS.escape(path)}"], :has(a[href="${CSS.escape(path)}"])) { box-shadow: inset 0 0 0 2px var(--brand); }`}</style>
+          <style>{`.wide-list :is(.ord-mini, .ord-row, .ord-card, .kc-row):is([href="${CSS.escape(path)}"], :has(a[href="${CSS.escape(path)}"])) { box-shadow: inset 0 0 0 2px var(--brand); } .wide-list .acct-row[href="${CSS.escape(path)}"] { background: var(--brand-tint); }`}</style>
           <div className="wide-list">
             <Suspense fallback={<Loading />}>{list}</Suspense>
           </div>
           <div className="wide-detail">
-            {empty ? <p className="wide-empty">{path === "/chats" ? t("เลือกแชทจากรายการด้านซ้าย") : t("เลือกออเดอร์จากรายการด้านซ้าย")}</p> : <Suspense fallback={<Loading />}>{children}</Suspense>}
+            {empty ? (
+              <p className="wide-empty">{path === "/chats" ? t("เลือกแชทจากรายการด้านซ้าย") : t("เลือกออเดอร์จากรายการด้านซ้าย")}</p>
+            ) : (
+              <Suspense fallback={<Loading />}>{children}</Suspense>
+            )}
           </div>
         </div>
       ) : (

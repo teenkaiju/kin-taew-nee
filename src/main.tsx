@@ -142,13 +142,7 @@ function App() {
   return (
     <ErrorBoundary>
       {!path.startsWith("/admin") && <SystemBanner />}
-      {customer && wide && !gated ? (
-        <WidePage path={path} page={page} />
-      ) : customer ? (
-        page
-      ) : (
-        <Routes path={path} />
-      )}
+      {customer && wide && !gated ? <WidePage path={path} page={page} /> : customer ? page : <Routes path={path} />}
       <Toaster />
       {customer && <ChatNotifier path={path} />}
       <DemoHandoff />
