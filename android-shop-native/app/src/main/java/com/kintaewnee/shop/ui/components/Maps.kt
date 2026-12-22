@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -199,10 +200,10 @@ fun PinMap(value: Coord?, onChange: (Coord) -> Unit, radiiKm: List<Double> = emp
         center = c
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        MapBox(value, center, radiiKm, height, "แผนที่ร้าน แตะเพื่อปักหมุด", live = true) {
+        MapBox(value, center, radiiKm, height, "แผนที่ร้าน แตะเพื่อปักหมุด", live = true, onTap = {
             Feedback.tap()
             onChange(it)
-        }
+        })
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Hint(if (value == null) "แตะแผนที่เพื่อปักหมุดร้าน" else "แตะที่ใหม่เพื่อย้ายหมุด", Modifier.weight(1f))
             TextBtn(if (location.busy) "กำลังหา…" else "ใช้ตำแหน่งปัจจุบัน", enabled = !location.busy) { location.request() }
