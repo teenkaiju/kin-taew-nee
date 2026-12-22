@@ -1,0 +1,98 @@
+import SwiftUI
+
+/// หน้าที่เปิดต่อจากแท็บได้
+enum Route: Hashable {
+    case notifications, refunds, problems, reviews
+    case promos, codes
+    case report, payback, tokens
+    case staff, settings, holidays, tables
+    case support, chatSettings
+    case chat(String)
+}
+
+enum AppTab: Hashable { case home, chat, menu, more }
+
+@MainActor
+final class Router: ObservableObject {
+    @Published var tab: AppTab = .home
+    @Published var home: [Route] = []
+    @Published var chat: [Route] = []
+    @Published var menu: [Route] = []
+    @Published var more: [Route] = []
+
+    init() {
+        #if DEBUG
+        // ถ่ายภาพหน้าจออัตโนมัติ: -ktn.open settings
+        if let s = UserDefaults.standard.string(forKey: "ktn.open") { open(url: "/shop/" + (s == "orders" ? "" : s)) }
+        #endif
+    }
+
+    func reset() {
+        tab = .home
+        home = []
+        chat = []
+        menu = []
+        more = []
+    }
+
+    /// เปิดหน้าตามลิงก์ของเว็บร้าน (แจ้งเตือนส่งมาเป็น "/shop/..." )
+    func open(url: String) {
+        if let q = url.range(of: "chat="), url.contains("?") {
+            let id = String(url[q.upperBound...].prefix { $0 != "&" })
+            tab = .chat
+            chat = [.chat(id)]
+            return
+        }
+        let page = url.split(separator: "?").first.map(String.init)?.split(separator: "/").last.map(String.init) ?? "shop"
+        switch page {
+        case "chat": tab = .chat; chat = []
+        case "menu": tab = .menu; menu = []
+        case "more": tab = .more; more = []
+        case "support": go(.support)
+        case "refunds": go(.refunds)
+        case "problems": go(.problems)
+        case "reviews": go(.reviews)
+        case "promos": go(.promos)
+        case "discounts": go(.codes)
+        case "report": go(.report)
+        case "payback": go(.payback)
+        case "tokens": go(.tokens)
+        case "staff": go(.staff)
+        case "settings": go(.settings)
+        case "holidays": go(.holidays)
+        case "tables": go(.tables)
+        case "notifications": go(.notifications)
+        default: tab = .home; home = []
+        }
+    }
+
+    private func go(_ r: Route) {
+        tab = .more
+        more = [r]
+    }
+}
+
+extension View {
+    func shopDestinations() -> some View {
+        navigationDestination(for: Route.self) { route in
+            switch route {
+            case .notifications: NotificationsPage()
+            case .refunds: RefundsPage()
+            case .problems: ProblemsPage()
+            case .reviews: ReviewsPage()
+            case .promos: PromosPage()
+            case .codes: CodesPage()
+            case .report: ReportPage()
+            case .payback: PaybackPage()
+            case .tokens: TokensPage()
+            case .staff: StaffPage()
+            case .settings: SettingsPage()
+            case .holidays: ClosuresPage()
+            case .tables: TableQrPage()
+            case .support: SupportPage()
+            case .chatSettings: ChatSettingsPage()
+            case .chat(let id): ChatRoom(orderId: id)
+            }
+        }
+    }
+}
