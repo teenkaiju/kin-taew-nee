@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -248,14 +249,15 @@ fun orderTone(status: String): Tone = when (status) {
 
 private val btnShape = RoundedCornerShape(12.dp)
 /** ปุ่มเต็มแถวไม่ยืดเกินนี้บนจอกว้าง */
-private val BTN_WIDTH = 560.dp
+private val BTN_WIDTH = 720.dp
+private fun Modifier.fullButton() = fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = BTN_WIDTH).fillMaxWidth()
 
 /** ปุ่มหลักส้มอิฐ */
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = 50.dp, danger: Boolean = false, full: Boolean = true, onClick: () -> Unit) {
     val bg by animateColorAsState(if (!enabled) K.colors.muted.copy(alpha = 0.5f) else if (danger) Color(0xFFB91C1C) else K.colors.brand, Motion.quick(), label = "btn")
     Box(
-        (if (full) modifier.widthIn(max = BTN_WIDTH).fillMaxWidth() else modifier).heightIn(min = height).tap(enabled, onClick = onClick).clip(btnShape).background(bg).padding(horizontal = 16.dp, vertical = 8.dp),
+        (if (full) modifier.fullButton() else modifier).heightIn(min = height).tap(enabled, onClick = onClick).clip(btnShape).background(bg).padding(horizontal = 16.dp, vertical = 8.dp),
         Alignment.Center,
     ) { T(text, KType.headline, Color.White, align = TextAlign.Center) }
 }
@@ -268,7 +270,7 @@ fun SecondaryButton(
 ) {
     val fg = (if (danger) K.colors.bad else K.colors.ink).copy(alpha = if (enabled) 1f else 0.45f)
     Row(
-        (if (full) modifier.widthIn(max = BTN_WIDTH).fillMaxWidth() else modifier).heightIn(min = height).tap(enabled, onClick = onClick).clip(btnShape).background(K.colors.surface)
+        (if (full) modifier.fullButton() else modifier).heightIn(min = height).tap(enabled, onClick = onClick).clip(btnShape).background(K.colors.surface)
             .border(1.dp, if (danger) K.colors.bad.copy(alpha = 0.35f) else K.colors.line, btnShape).padding(horizontal = 14.dp, vertical = 6.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
