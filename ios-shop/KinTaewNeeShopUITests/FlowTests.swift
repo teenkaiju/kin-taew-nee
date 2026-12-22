@@ -28,9 +28,12 @@ final class FlowTests: XCTestCase {
         b.tap()
     }
 
-    /// พิมพ์ข้อความที่เห็นบนจอลง log (รวมข้อความแจ้งผล)
+    /// พิมพ์ข้อความที่เห็นบนจอลง log (รวมข้อความแจ้งผล) · อ่านจอครั้งเดียว: ข้อความที่หายไประหว่างอ่าน (แถบแจ้งผล) ไม่ทำให้เทสต์ล้ม
     private func dump(_ name: String) {
-        print("FLOW screen \(name): " + app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " | "))
+        func texts(_ e: XCUIElementSnapshot) -> [String] {
+            (e.elementType == .staticText || e.elementType == .button ? [e.label] : []) + e.children.flatMap(texts)
+        }
+        print("FLOW screen \(name): " + ((try? app.snapshot()).map(texts) ?? ["อ่านจอไม่ได้"]).joined(separator: " | "))
     }
 
     func test1ConfirmPaymentAndFinish() {

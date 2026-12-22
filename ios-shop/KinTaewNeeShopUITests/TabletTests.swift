@@ -78,7 +78,10 @@ final class TabletTests: XCTestCase {
         turn(.landscapeLeft)
         open("chat")
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "A102")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 15), "ไม่เห็นรายการแชท")
+        guard row.waitForExistence(timeout: 15) else {
+            shot("80-chat-missing")
+            return XCTFail("ไม่เห็นรายการแชท · บนจอ: " + app.staticTexts.allElementsBoundByIndex.prefix(40).map { $0.exists ? $0.label : "" }.joined(separator: " | "))
+        }
         row.tap()
         let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == %@", "พิมพ์ข้อความถึงลูกค้า")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "ห้องแชทไม่เปิดในช่องขวา")
