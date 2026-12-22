@@ -30,7 +30,9 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /** ข้อผิดพลาดจาก API: { "error": "ข้อความไทย", "code": "..." } */
@@ -44,7 +46,10 @@ class Encoded(val data: ByteArray, val mime: String) {
 /** ถือ token และต่ออายุทีละครั้ง (กันต่ออายุซ้อนกันจนโดนนับว่า refresh token ถูกใช้ซ้ำ)
  *  refresh token เก็บใน EncryptedSharedPreferences (กุญแจอยู่ใน Android Keystore) · access token อยู่ในหน่วยความจำ */
 class TokenManager(context: Context) {
-    private val prefs: SharedPreferences = try {
+    // เปิดเมื่อใช้ครั้งแรก (อยู่นอก main thread): สร้างกุญแจใน Keystore ช้า เดิมทำตอนเปิดแอปจนหน้าแรกมาช้า
+    private val prefs: SharedPreferences by lazy { open(context.applicationContext) }
+
+    private fun open(context: Context): SharedPreferences = try {
         val key = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
         EncryptedSharedPreferences.create(
             context, "ktn.secure", key,
@@ -84,7 +89,7 @@ class TokenManager(context: Context) {
     /** access token ที่ยังใช้ได้ (เหลือไม่ถึง 5 นาที = ต่ออายุก่อน) · null = ยังไม่ล็อกอิน */
     suspend fun validAccessToken(): String? {
         fresh()?.let { return it }
-        if (!hasRefreshToken) return null
+        if (!withContext(Dispatchers.IO) { hasRefreshToken }) return null
         return refresh()
     }
 
@@ -125,6 +130,42 @@ class TokenManager(context: Context) {
     }
 }
 
+/** คำตอบ GET ล่าสุดตาม path (ใช้ผ่าน Api.last / Api.fetch) */
+@PublishedApi
+internal object Recent {
+    private const val MAX = 60
+    private const val MEMORY_MS = 30 * 60_000L
+    private const val KEPT_MS = 24 * 3600_000L
+    private val items = ConcurrentHashMap<String, Pair<Any, Long>>()
+    private lateinit var dir: File
+
+    fun init(context: Context) { dir = File(context.cacheDir, "ktn-recent") }
+
+    fun get(path: String): Any? = items[path]?.takeIf { it.second > System.currentTimeMillis() }?.first
+
+    fun set(path: String, value: Any, kept: Boolean) {
+        if (items.size >= MAX) items.clear()
+        items[path] = value to System.currentTimeMillis() + if (kept) KEPT_MS else MEMORY_MS
+    }
+
+    fun setIfAbsent(path: String, value: Any) {
+        items.putIfAbsent(path, value to System.currentTimeMillis() + KEPT_MS)
+    }
+
+    private fun file(path: String) = File(dir, path.replace('/', '_') + ".json")
+
+    fun write(path: String, text: String) { runCatching { dir.mkdirs(); file(path).writeText(text) } }
+
+    fun read(path: String): String? = runCatching {
+        file(path).takeIf { it.exists() && it.lastModified() > System.currentTimeMillis() - KEPT_MS }?.readText()
+    }.getOrNull()
+
+    fun clear() {
+        items.clear()
+        runCatching { dir.deleteRecursively() }
+    }
+}
+
 /** ตัวเรียก API กลาง (ตัวเดียวกับเว็บ) · แนบ Bearer ให้เอง · โดน 401 invalid_token = ต่ออายุแล้วลองใหม่ 1 ครั้ง */
 object Api {
     lateinit var tokens: TokenManager
@@ -132,6 +173,7 @@ object Api {
 
     fun init(context: Context) {
         tokens = TokenManager(context.applicationContext)
+        Recent.init(context.applicationContext)
     }
 
     @OptIn(ExperimentalSerializationApi::class)
@@ -164,12 +206,40 @@ object Api {
 
     private fun String.toHttpHost() = removePrefix("https://").substringBefore("/")
 
+    /** เข้า/ออกจากระบบ ลบบัญชี: ลืมคำตอบทั้งหมด */
+    fun forgetRecent() = Recent.clear()
+
     // MARK: เรียกใช้
 
-    suspend inline fun <reified T> get(path: String): T = decode(send(path, "GET", null))
+    suspend inline fun <reified T> get(path: String): T = decodeAway(send(path, "GET", null))
 
     suspend inline fun <reified T> post(path: String, body: Map<String, Any?> = emptyMap()): T =
-        decode(send(path, "POST", toJson(body).toString()))
+        decodeAway(send(path, "POST", toJson(body).toString()))
+
+    // ---- คำตอบล่าสุด: เปิดหน้าเดิมซ้ำเห็นของทันที แล้วค่อยโหลดของใหม่มาแทน ----
+
+    /** คำตอบล่าสุดของ GET นี้ที่โหลดผ่าน fetch (ไม่เกิน 30 นาที · ตัวที่ keep 24 ชม.) · ไม่มี = null */
+    inline fun <reified T : Any> last(path: String): T? = Recent.get(path) as? T
+
+    /** GET แล้วจำคำตอบไว้ให้ last · keep = เก็บลงเครื่องด้วย (เฉพาะข้อมูลสาธารณะ เช่น รายการร้าน) ให้เปิดแอปครั้งหน้าเห็นทันที */
+    suspend inline fun <reified T : Any> fetch(path: String, keep: Boolean = false): T {
+        val text = send(path, "GET", null)
+        val value = decodeAway<T>(text)
+        Recent.set(path, value, keep)
+        if (keep) withContext(Dispatchers.IO) { Recent.write(path, text) }
+        return value
+    }
+
+    /** อ่านคำตอบที่เก็บลงเครื่องไว้ขึ้นมารอ (เรียกตอนเปิดแอป นอก main thread) */
+    inline fun <reified T : Any> warm(path: String) {
+        val text = Recent.read(path) ?: return
+        val value = runCatching { json.decodeFromString<T>(text) }.getOrNull() ?: return
+        Recent.setIfAbsent(path, value)
+    }
+
+    /** ถอด JSON นอก main thread (รายการร้าน/เมนูยาว ๆ เคยทำให้เฟรมสะดุด) */
+    @PublishedApi
+    internal suspend inline fun <reified T> decodeAway(text: String): T = withContext(Dispatchers.Default) { decode<T>(text) }
 
     /** POST ที่ไม่สนคำตอบ */
     suspend fun postUnit(path: String, body: Map<String, Any?> = emptyMap()) {
@@ -187,7 +257,7 @@ object Api {
     /** ข้อมูลดิบ (รูป QR ที่ต้องแนบ token) */
     suspend fun raw(path: String): ByteArray = perform { token ->
         Request.Builder().url(url(path)).apply { if (token != null) header("Authorization", "Bearer $token") }.build()
-    }.use { res ->
+    }.away { res ->
         val bytes = res.body?.bytes() ?: ByteArray(0)
         if (!res.isSuccessful) throw error(res.code, String(bytes))
         bytes
@@ -206,7 +276,7 @@ object Api {
         }.build()
         perform { token ->
             Request.Builder().url(url(path)).post(body).apply { if (token != null) header("Authorization", "Bearer $token") }.build()
-        }.use { res ->
+        }.away { res ->
             val text = res.body?.string().orEmpty()
             if (!res.isSuccessful) throw error(res.code, text)
         }
@@ -228,21 +298,25 @@ object Api {
     @PublishedApi
     internal suspend fun send(path: String, method: String, body: String?): String {
         val rb: RequestBody? = body?.toRequestBody("application/json".toMediaType())
-        return perform { token ->
+        val res = perform { token ->
             Request.Builder().url(url(path)).method(method, rb).header("Accept", "application/json")
                 .apply { if (token != null) header("Authorization", "Bearer $token") }.build()
-        }.use { res ->
-            val text = res.body?.string().orEmpty()
-            if (!res.isSuccessful) throw error(res.code, text)
+        }
+        return res.away {
+            val text = it.body?.string().orEmpty()
+            if (!it.isSuccessful) throw error(it.code, text)
             text
         }
     }
+
+    /** อ่านเนื้อคำตอบจากเครือข่ายนอก main thread แล้วปิด (เดิมอ่านบน main thread หน้าจอค้างระหว่างรอ) */
+    private suspend fun <R> Response.away(read: (Response) -> R): R = withContext(Dispatchers.IO) { use(read) }
 
     private suspend fun perform(build: (String?) -> Request): Response {
         val token = tokens.validAccessToken()
         val res = call(build(token))
         if (res.code == 401 && token != null) {
-            val peek = res.peekBody(4096).string()
+            val peek = withContext(Dispatchers.IO) { res.peekBody(4096).string() }
             if (codeOf(peek) == "invalid_token") {
                 val fresh = tokens.refresh(force = true)
                 if (fresh != null) {

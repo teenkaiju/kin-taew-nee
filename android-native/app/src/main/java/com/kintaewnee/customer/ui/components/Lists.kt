@@ -47,10 +47,12 @@ fun ListSection(header: String? = null, footer: String? = null, content: @Compos
 fun ListRow(
     onClick: (() -> Unit)? = null,
     divider: Boolean = true,
+    /** กำลังเปิดอยู่ในช่องขวา (จอกว้าง) */
+    selected: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 50.dp)
+        Modifier.fillMaxWidth().then(if (selected) Modifier.background(K.colors.brandTint) else Modifier).heightIn(min = 50.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

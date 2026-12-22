@@ -71,6 +71,7 @@ class Session {
                 mapOf("id_token" to google.idToken, "nonce" to google.nonce, "device_name" to Config.deviceLabel, "platform" to Config.PLATFORM),
             )
             Api.tokens.store(pair)
+            Api.forgetRecent()
             reload()
         } catch (e: GoogleSignIn.Cancelled) {
             // ผู้ใช้กดยกเลิกเอง ไม่ต้องแจ้ง
@@ -95,6 +96,7 @@ class Session {
             }
             if (code != 200) throw Api.error(code, text)
             Api.tokens.store(Api.json.decodeFromString<TokenPair>(text))
+            Api.forgetRecent()
             reload()
         } catch (e: ApiError) {
             loginError.value = e.message
@@ -149,6 +151,7 @@ class Session {
         Push.forget()
         runCatching { Api.postUnit("/auth/app/logout") }
         Api.tokens.clear()
+        Api.forgetRecent()
         _me.value = Me(user = null, needs = null, unread = 0)
     }
 
@@ -156,6 +159,7 @@ class Session {
     suspend fun deleteAccount() {
         Api.delete("/account")
         Api.tokens.clear()
+        Api.forgetRecent()
         _me.value = Me(user = null, needs = null, unread = 0)
     }
 

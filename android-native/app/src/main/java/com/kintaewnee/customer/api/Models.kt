@@ -222,6 +222,9 @@ data class OrderDetail(
         val payMethod: String = "promptpay",
         val paidClaimedAt: Long? = null,
         val deliveryNote: String? = null,
+        val deliveryLat: Double? = null,
+        val deliveryLng: Double? = null,
+        val distanceM: Double? = null,
         val tableLabel: String? = null,
         val pickupCode: String? = null,
         val qrExpiresAt: Long? = null,
@@ -235,6 +238,9 @@ data class OrderDetail(
         val tableSession: String? = null,
         val slipCheck: SlipCheck? = null,
         val queueNo: Int? = null,
+        /** เวลาที่แนบสลิป และเวลาที่อาหารพร้อม/ออกไปส่ง */
+        val slipUploadedAt: Long? = null,
+        val readyAt: Long? = null,
     ) {
         /** ใบเสร็จออกได้เมื่อจ่ายแล้ว (ร้านยืนยันเงินเข้า) */
         val hasReceipt: Boolean get() = paidAt != null && status !in setOf("pending_payment", "awaiting_slip")
@@ -307,6 +313,10 @@ data class OrderRow(
     val pickupCode: String? = null,
     val itemCount: Int? = null,
     val itemSummary: String? = null,
+    val shopId: String? = null,
+    val queueNo: Int? = null,
+    /** awaiting_info · awaiting_transfer · sent · done · disputed */
+    val refundStatus: String? = null,
 )
 @Serializable data class OrdersResponse(val orders: List<OrderRow> = emptyList())
 
@@ -434,7 +444,9 @@ data class ChatRow(
 @Serializable data class ChatEvent(val at: Long, val text: String)
 
 /** GET /chats/unread: จำนวนแชทที่ยังไม่อ่าน (ตัวเลขบนแท็บแชท) */
-@Serializable data class ChatUnreadResponse(val chats: Int = 0)
+@Serializable data class ChatUnreadResponse(val chats: Int = 0, /** ข้อความล่าสุดที่ยังไม่อ่าน (ใช้รู้ว่ามีข้อความใหม่) */ val latest: Latest? = null) {
+    @Serializable data class Latest(val at: Long = 0)
+}
 @Serializable data class ChatsResponse(val chats: List<ChatRow> = emptyList())
 
 @Serializable data class BlocksResponse(
