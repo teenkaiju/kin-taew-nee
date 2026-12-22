@@ -1,0 +1,241 @@
+package com.kintaewnee.shop.store
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.kintaewnee.shop.api.Api
+import com.kintaewnee.shop.api.Badges
+import com.kintaewnee.shop.api.Courier
+import com.kintaewnee.shop.api.CouriersResponse
+import com.kintaewnee.shop.api.MyShop
+import com.kintaewnee.shop.api.OrderStats
+import com.kintaewnee.shop.api.OrdersResponse
+import com.kintaewnee.shop.api.Role
+import com.kintaewnee.shop.api.ShopOrder
+import com.kintaewnee.shop.api.ShopResponse
+import com.kintaewnee.shop.api.ShopSaved
+import com.kintaewnee.shop.api.Walkin
+import com.kintaewnee.shop.auth.quiet
+import com.kintaewnee.shop.launchApp
+import com.kintaewnee.shop.userMessage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+
+/** ข้อมูลร้านและออเดอร์ที่ใช้ร่วมกันทั้งแอป (เหมือน ios-shop/KinTaewNeeShop/Store/ShopStore.swift)
+ *  - หน้าออเดอร์เปิดอยู่: ดึงทุก 5 วินาที · หน้าแชท: ทุก 8 วินาที · หน้าอื่น: ถามแค่ตัวเลขทุก 15 วินาที (เท่าเว็บร้าน)
+ *  - ค่าเท่าเดิม = Compose ไม่วาดใหม่ รายการจึงไม่กระตุก */
+class ShopStore {
+    sealed interface Phase {
+        data object Loading : Phase
+        data object None : Phase
+        data object Ready : Phase
+        data class Failed(val message: String) : Phase
+    }
+
+    /** หน้าที่ต้องการข้อมูลออเดอร์สด */
+    enum class Watch { Orders, Chats, Badges }
+
+    var phase by mutableStateOf<Phase>(Phase.Loading)
+        private set
+    var shop by mutableStateOf<MyShop?>(null)
+        private set
+    var role by mutableStateOf(Role.Owner)
+        private set
+    var orders by mutableStateOf<List<ShopOrder>?>(null)
+        private set
+    var stats by mutableStateOf<OrderStats?>(null)
+        private set
+    var walkins by mutableStateOf<List<Walkin>>(emptyList())
+        private set
+    var couriers by mutableStateOf<List<Courier>>(emptyList())
+        private set
+    var newOrders by mutableStateOf(0)
+        private set
+    var chatUnread by mutableStateOf(0)
+        private set
+    var supportUnread by mutableStateOf(0)
+        private set
+    var refundsPending by mutableStateOf(0)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    /** ออเดอร์ที่เพิ่งเข้า (ไฮไลต์การ์ด) */
+    var fresh by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    var watch: Watch = Watch.Badges
+        private set
+
+    private var seenNew: Set<String>? = null
+    private var seenUnread: Int? = null
+    private var loadingOrders = false
+
+    val isOwner: Boolean get() = role == Role.Owner || role == Role.Help
+
+    fun updateWatch(w: Watch) {
+        if (watch == w) return
+        watch = w
+        if (w != Watch.Badges) launchApp { loadOrders() }
+    }
+
+    // MARK: ร้าน
+
+    suspend fun load() {
+        try {
+            val r: ShopResponse = Api.get("/shop")
+            role = Role.of(r.role)
+            shop = r.shop
+            phase = if (r.shop == null) Phase.None else Phase.Ready
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (shop == null) phase = Phase.Failed(userMessage(e))
+        }
+    }
+
+    fun update(s: MyShop) { shop = s }
+
+    fun reset() {
+        shop = null
+        orders = null
+        stats = null
+        walkins = emptyList()
+        couriers = emptyList()
+        newOrders = 0
+        chatUnread = 0
+        supportUnread = 0
+        refundsPending = 0
+        fresh = emptySet()
+        error = null
+        seenNew = null
+        seenUnread = null
+        phase = Phase.Loading
+    }
+
+    /** แก้ข้อมูลร้าน (PATCH /shop) แล้วใช้ค่าที่เซิร์ฟเวอร์ส่งกลับ */
+    suspend fun patch(body: Map<String, Any?>) {
+        shop = Api.call<ShopSaved>("PATCH", "/shop", body).shop
+    }
+
+    suspend fun toggleOpen() {
+        val s = shop ?: return
+        patch(mapOf("is_open" to !s.isOpen))
+        Feedback.success()
+        Toast.show(if (shop?.isOpen == true) "เปิดรับออเดอร์แล้ว" else "ปิดรับออเดอร์แล้ว ลูกค้าเห็นร้านแต่สั่งไม่ได้")
+    }
+
+    suspend fun busy(body: Map<String, Any?>) {
+        shop = Api.post<ShopSaved>("/shop/busy", body).shop
+        Toast.show(if (body["action"] == "clear") "กลับเป็นปกติแล้ว" else "ลูกค้าเห็นแล้ว")
+    }
+
+    // MARK: ออเดอร์
+
+    /** วนดึงข้อมูลตลอดที่แอปเปิดอยู่หน้าจอ (หยุดเมื่อออกจากแอป) */
+    suspend fun pollLoop() {
+        var lastOrders = 0L
+        var lastBadges = 0L
+        while (currentCoroutineContext().isActive) {
+            if (shop?.approved == true && role != Role.Delivery) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                val every = if (watch == Watch.Orders) 5000 else 8000
+                if (watch != Watch.Badges && now - lastOrders >= every - 300) {
+                    lastOrders = now
+                    loadOrders()
+                }
+                if (now - lastBadges >= 15000) {
+                    lastBadges = now
+                    loadBadges()
+                }
+            }
+            delay(1000)
+        }
+    }
+
+    suspend fun loadOrders() {
+        if (loadingOrders || shop?.approved != true || role == Role.Delivery) return
+        loadingOrders = true
+        try {
+            val r: OrdersResponse = Api.get("/shop/orders")
+            val waiting = r.orders.filter { it.status == "slip_review" }.map { it.id }.toSet()
+            val unread = r.orders.sumOf { it.unread }
+            // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · ข้อความแชทใหม่ = ดัง 1 รอบ
+            val seen = seenNew
+            if (seen != null) {
+                val added = r.orders.filter { it.id in waiting && it.id !in seen }
+                if (added.isNotEmpty()) {
+                    Chime.play(3)
+                    Feedback.warning()
+                    Toast.show(if (added.size == 1) "ออเดอร์ใหม่ #${added[0].code} · รอตรวจสลิป" else "ออเดอร์ใหม่ ${added.size} รายการ · รอตรวจสลิป")
+                    fresh = added.map { it.id }.toSet()
+                } else if (unread > (seenUnread ?: unread)) {
+                    Chime.play(1)
+                }
+            }
+            seenNew = waiting
+            seenUnread = unread
+            orders = r.orders
+            stats = r.stats
+            walkins = r.walkins.orEmpty()
+            newOrders = waiting.size
+            chatUnread = unread
+            error = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = userMessage(e)
+        } finally {
+            loadingOrders = false
+        }
+    }
+
+    private suspend fun loadBadges() {
+        val b = quiet { Api.get<Badges>("/shop/badges") } ?: return
+        // อยู่หน้าอื่น: มีออเดอร์ใหม่เข้า → ไปดึงรายการมา (เสียงและข้อความดังจากที่เดียวกัน)
+        if (watch == Watch.Badges && (b.newOrders > newOrders || b.chatUnread > chatUnread)) loadOrders()
+        if (watch == Watch.Badges) {
+            newOrders = b.newOrders
+            chatUnread = b.chatUnread
+        }
+        supportUnread = b.supportUnread
+        refundsPending = b.refundsPending
+    }
+
+    suspend fun loadCouriers() {
+        quiet { Api.get<CouriersResponse>("/shop/staff/couriers") }?.let { couriers = it.couriers }
+    }
+
+    /** ปุ่มบนการ์ดออเดอร์: confirm-payment · advance · reject · assign · not-paid */
+    suspend fun act(order: ShopOrder, action: String, body: Map<String, Any?> = emptyMap()): Boolean {
+        val ok = try {
+            Api.run("POST", "/shop/orders/${order.id}/$action", body)
+            Feedback.success()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Feedback.error()
+            Toast.show(e)
+            false
+        }
+        // คำขอที่กำลังวิ่งอยู่อาจเก่ากว่าปุ่มที่เพิ่งกด รอให้จบแล้วดึงใหม่
+        while (loadingOrders) delay(80)
+        loadOrders()
+        return ok
+    }
+
+    fun markRead(id: String) {
+        val list = orders ?: return
+        if (list.none { it.id == id && it.unread > 0 }) return
+        val next = list.map { if (it.id == id) it.copy(chatUnread = 0) else it }
+        orders = next
+        val unread = next.sumOf { it.unread }
+        chatUnread = unread
+        seenUnread = unread
+    }
+
+    fun supportSeen() { supportUnread = 0 }
+}
