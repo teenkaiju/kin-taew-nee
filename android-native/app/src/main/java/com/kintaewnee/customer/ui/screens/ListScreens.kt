@@ -92,7 +92,8 @@ fun OrdersListScreen() {
     val scope = rememberCoroutineScope()
     val me by AppState.session.me.collectAsState()
     val userId = me?.user?.id
-    var orders by remember { mutableStateOf<List<OrderRow>?>(null) }
+    // สลับแท็บกลับมา = เห็นรายการล่าสุดทันที แล้วโหลดของใหม่มาแทน
+    var orders by remember { mutableStateOf(Api.last<OrdersResponse>("/orders")?.orders) }
     var details by remember { mutableStateOf<Map<String, OrderDetail>>(emptyMap()) }
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
@@ -100,7 +101,7 @@ fun OrdersListScreen() {
     suspend fun load() {
         if (userId == null) { orders = null; return }
         try {
-            val list = Api.get<OrdersResponse>("/orders").orders
+            val list = Api.fetch<OrdersResponse>("/orders").orders
             orders = list; error = null
             // ออเดอร์ที่กำลังทำ: โหลดรายละเอียด (รายการอาหาร คิว) มาแสดงในการ์ดใหญ่
             val live = list.filter { it.status !in doneStatuses && it.status != "pending_payment" }.take(3)
@@ -287,13 +288,13 @@ fun ChatsListScreen() {
     val scope = rememberCoroutineScope()
     val me by AppState.session.me.collectAsState()
     val userId = me?.user?.id
-    var chats by remember { mutableStateOf<List<ChatRow>?>(null) }
+    var chats by remember { mutableStateOf(Api.last<ChatsResponse>("/chats")?.chats) }
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
 
     suspend fun load() {
         if (userId == null) { chats = null; return }
-        try { chats = Api.get<ChatsResponse>("/chats").chats; error = null } catch (e: Exception) { error = e.message }
+        try { chats = Api.fetch<ChatsResponse>("/chats").chats; error = null } catch (e: Exception) { error = e.message }
     }
     // โหลดใหม่ทุกครั้งที่กลับมาหน้านี้ (unread เปลี่ยน)
     LaunchedEffect(userId, me?.unread) { load() }

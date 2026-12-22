@@ -156,8 +156,9 @@ fun HomeScreen() {
     val locDenied by loc.denied.collectAsState()
     val blocksVersion by Safety.blocksVersion.collectAsState()
 
-    var shops by remember { mutableStateOf<List<ShopSummary>?>(null) }
-    var banners by remember { mutableStateOf<List<Banner>>(emptyList()) }
+    // เริ่มจากของที่เห็นล่าสุด: กลับจากหน้าร้านหรือสลับแท็บมาแล้วอยู่ตำแหน่งเดิมทันที แล้วโหลดของใหม่มาแทน
+    var shops by remember { mutableStateOf(Api.last<ShopsResponse>("/shops")?.shops) }
+    var banners by remember { mutableStateOf(Api.last<BannersResponse>("/banners")?.banners.orEmpty()) }
     var hits by remember { mutableStateOf<List<MenuHit>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
@@ -174,9 +175,9 @@ fun HomeScreen() {
 
     suspend fun load() {
         error = null
-        val b = scope.launch { banners = runCatching { Api.get<BannersResponse>("/banners").banners }.getOrDefault(emptyList()) }
+        val b = scope.launch { banners = runCatching { Api.fetch<BannersResponse>("/banners", keep = true).banners }.getOrDefault(banners) }
         try {
-            var list = Api.get<ShopsResponse>("/shops").shops
+            var list = Api.fetch<ShopsResponse>("/shops", keep = true).shops
             if (isDemo) runCatching { Api.get<ShopsResponse>("/demo/shops") }.getOrNull()?.let { list = it.shops + list }
             shops = list
         } catch (e: Exception) {
@@ -207,25 +208,28 @@ fun HomeScreen() {
             if (Ads.canServe(s.methods, maxKm, km)) b to km else null
         }) { id -> dice.getOrPut(id) { Math.random() } }
     }
-    val popular = shops.orEmpty().filter { it.isOpen }
-        .sortedWith(compareByDescending<ShopSummary> { it.rating ?: 0.0 }.thenBy { it.waitMinutes }).take(8)
+    // กรอง/เรียง/คิดระยะเฉพาะตอนข้อมูลหรือตัวกรองเปลี่ยน (เดิมคิดใหม่ทุกครั้งที่หน้าวาดซ้ำ)
+    val popular = remember(shops) {
+        shops.orEmpty().filter { it.isOpen }
+            .sortedWith(compareByDescending<ShopSummary> { it.rating ?: 0.0 }.thenBy { it.waitMinutes }).take(8)
+    }
     val needle = q.trim().lowercase()
-    val shown = shops.orEmpty().filter { s ->
-        (method == "all" || s.methods.has(method)) && (!openOnly || s.isOpen) && (!favOnly || s.id in favIds) &&
-            (cuisine == null || s.cuisine == cuisine) &&
-            (needle.isEmpty() || s.name.lowercase().contains(needle) || s.description.lowercase().contains(needle))
-    }.sortedWith { a, b ->
-        // ร้านเปิดก่อนเสมอ → (เลือกเรียง) รอน้อยสุด / ใกล้สุด → ร้านที่ลงโฆษณา → ระยะใกล้
-        if (a.isOpen != b.isOpen) return@sortedWith if (a.isOpen) -1 else 1
-        if (sortBy == "wait" && a.waitMinutes != b.waitMinutes) return@sortedWith a.waitMinutes.compareTo(b.waitMinutes)
-        val da = loc.distance(a.lat, a.lng) ?: 1e9
-        val db = loc.distance(b.lat, b.lng) ?: 1e9
-        if (sortBy == "near" && da != db) return@sortedWith da.compareTo(db)
-        da.compareTo(db)
+    val shown = remember(shops, method, openOnly, favOnly, if (favOnly) favIds else null, cuisine, needle, sortBy, location) {
+        val far = HashMap<String, Double>()
+        shops.orEmpty().filter { s ->
+            (method == "all" || s.methods.has(method)) && (!openOnly || s.isOpen) && (!favOnly || s.id in favIds) &&
+                (cuisine == null || s.cuisine == cuisine) &&
+                (needle.isEmpty() || s.name.lowercase().contains(needle) || s.description.lowercase().contains(needle))
+        }.onEach { far[it.id] = loc.distance(it.lat, it.lng) ?: 1e9 }.sortedWith { a, b ->
+            // ร้านเปิดก่อนเสมอ → (เลือกเรียง) รอน้อยสุด / ใกล้สุด → ระยะใกล้ (โฆษณาไม่ดันลำดับ ขึ้นเป็นการ์ดแยกด้านบนแทน)
+            if (a.isOpen != b.isOpen) return@sortedWith if (a.isOpen) -1 else 1
+            if (sortBy == "wait" && a.waitMinutes != b.waitMinutes) return@sortedWith a.waitMinutes.compareTo(b.waitMinutes)
+            far.getValue(a.id).compareTo(far.getValue(b.id))
+        }
     }
     // การ์ดโฆษณาด้านบนรายการ (ร้านที่เปิดอยู่และตรงตัวกรอง ไม่เกิน 2 ร้าน) · ร้านเดียวกันยังอยู่ตำแหน่งจริงด้านล่างแบบไม่มีป้าย
-    val adShops = shown.filter { it.sponsored == true && it.isOpen }.take(Ads.AD_CARDS)
-    val openCount = shops?.count { it.isOpen } ?: 0
+    val adShops = remember(shown) { shown.filter { it.sponsored == true && it.isOpen }.take(Ads.AD_CARDS) }
+    val openCount = remember(shops) { shops?.count { it.isOpen } ?: 0 }
     val greeting = when {
         shops == null -> "วันนี้กินอะไรดี?"
         openCount > 0 -> "วันนี้กินอะไรดี? เปิดอยู่ $openCount ร้าน"
@@ -243,7 +247,7 @@ fun HomeScreen() {
             contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            item {
+            item(key = "head") {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { askLocation() }) {
@@ -284,13 +288,13 @@ fun HomeScreen() {
                     }
                 }
             }
-            if (isDemo) item { NoteBox("คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง", Tone.Warn, Modifier.padding(horizontal = 16.dp)) }
+            if (isDemo) item(key = "demo") { NoteBox("คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง", Tone.Warn, Modifier.padding(horizontal = 16.dp)) }
             if (needle.isNotEmpty()) {
-                if (hits.isNotEmpty()) item { MenuResults(q, hits) }
+                if (hits.isNotEmpty()) item(key = "hits") { MenuResults(q, hits) }
             } else {
-                item { PromoCarousel(openBanners) }
+                item(key = "banners") { PromoCarousel(openBanners) }
                 me?.user?.let { u -> item(key = "again-" + u.id) { OrderAgainRow(u.id) } }
-                item {
+                item(key = "cuisines") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionTitle("หมวดหมู่", if (cuisine == null) null else "ดูทั้งหมด") { cuisine = null }
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -314,8 +318,8 @@ fun HomeScreen() {
                         }
                     }
                 }
-                item { SpinEntry(Modifier.padding(horizontal = 16.dp)) { nav.navigate(Routes.SPIN) } }
-                if (cuisine == null && popular.isNotEmpty()) item {
+                item(key = "spin") { SpinEntry(Modifier.padding(horizontal = 16.dp)) { nav.navigate(Routes.SPIN) } }
+                if (cuisine == null && popular.isNotEmpty()) item(key = "popular") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SectionTitle("ยอดนิยมใกล้คุณ")
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -324,7 +328,7 @@ fun HomeScreen() {
                     }
                 }
             }
-            item {
+            item(key = "list-head") {
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(cuisine ?: "ร้านทั้งหมด", style = KType.title3, color = c.ink, modifier = Modifier.weight(1f))
@@ -347,7 +351,7 @@ fun HomeScreen() {
                     )
                 }
             }
-            items(adShops, key = { "ad-" + it.id }) { s ->
+            items(adShops, key = { "ad-" + it.id }, contentType = { "shop" }) { s ->
                 ShopCard(
                     s,
                     distance = loc.distanceText(s.lat, s.lng),
@@ -362,7 +366,7 @@ fun HomeScreen() {
                     nav.navigate(Routes.shop(s.id))
                 }
             }
-            items(shown, key = { it.id }) { s ->
+            items(shown, key = { it.id }, contentType = { "shop" }) { s ->
                 ShopCard(
                     s,
                     distance = loc.distanceText(s.lat, s.lng),
@@ -518,7 +522,7 @@ fun ShopCard(shop: ShopSummary, distance: String?, fav: Boolean, modifier: Modif
                 if (shop.methods.delivery) InfoChip(Icons.Outlined.DeliveryDining, "ร้านส่ง", ChipTone.Brand)
                 else if (shop.methods.pickup) InfoChip(Icons.Outlined.ShoppingBag, "รับที่ร้าน")
             }
-            val d = shop.delivery?.text
+            val d = remember(shop.delivery) { shop.delivery?.text }
             if (shop.methods.delivery && !d.isNullOrEmpty()) Text(d, style = KType.caption, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = onFav, modifier = Modifier.size(36.dp)) {
@@ -628,7 +632,7 @@ private fun PromoCarousel(banners: List<Banner>) {
         HorizontalPager(pager, contentPadding = PaddingValues(horizontal = 16.dp), pageSpacing = 10.dp, modifier = Modifier.height(170.dp)) { i ->
             val b = banners[i]
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)).clickable { Ads.tapBanner(b.id); nav.navigate(Routes.shop(b.shopId)) }) {
-                RemoteImage(b.imageUrl, Modifier.fillMaxSize())
+                RemoteImage(b.imageUrl, Modifier.fillMaxSize(), full = true)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))))
                 Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
                     Text(b.shopName.replace(" [ตัวอย่าง]", ""), style = KType.title3, color = Color.White)

@@ -81,6 +81,7 @@ import com.kintaewnee.customer.api.Deal
 import com.kintaewnee.customer.api.MenuItem
 import com.kintaewnee.customer.api.OptGroup
 import com.kintaewnee.customer.api.ShopDetail
+import com.kintaewnee.customer.api.ShopsResponse
 import com.kintaewnee.customer.store.Funnel
 import com.kintaewnee.customer.store.Safety
 import com.kintaewnee.customer.ui.LocalNav
@@ -120,7 +121,8 @@ fun ShopScreen(shopId: String) {
     val favIds by AppState.favorites.ids.collectAsState()
     val favMenus by AppState.favorites.menuIds.collectAsState()
     val carts by cart.carts.collectAsState()
-    var data by remember { mutableStateOf<ShopDetail?>(null) }
+    // เคยเปิดร้านนี้แล้ว = เห็นเมนูทันที แล้วโหลดของใหม่มาแทน
+    var data by remember { mutableStateOf(Api.last<ShopDetail>("/shops/$shopId")) }
     var error by remember { mutableStateOf<String?>(null) }
     var category by remember { mutableStateOf("all") }
     var picking by remember { mutableStateOf<MenuItem?>(null) }
@@ -132,7 +134,7 @@ fun ShopScreen(shopId: String) {
 
     LaunchedEffect(shopId) {
         Funnel.track("view_shop")
-        try { data = Api.get<ShopDetail>("/shops/$shopId") } catch (e: Exception) { error = e.message }
+        try { data = Api.fetch<ShopDetail>("/shops/$shopId") } catch (e: Exception) { error = e.message }
     }
     LaunchedEffect(me?.user?.id) { if (me?.user != null) AppState.favorites.loadMenus() }
 
@@ -167,7 +169,7 @@ fun ShopScreen(shopId: String) {
                         if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggleMenu(item.id) } else nav.navigate(Routes.LOGIN)
                     })
                 error != null -> ErrorBanner(error, Modifier.padding(16.dp))
-                else -> Loading()
+                else -> Opening(shopId)
             }
             BottomSlide(count > 0, Modifier.align(Alignment.BottomCenter)) {
                 Row(
@@ -206,6 +208,23 @@ fun ShopScreen(shopId: String) {
     )
 }
 
+/** ระหว่างรอเมนู: รูปและชื่อร้านที่รู้แล้วจากหน้าแรก (ไม่ต้องเห็นหน้าว่าง) */
+@Composable
+private fun Opening(shopId: String) {
+    val c = K.colors
+    val s = remember(shopId) { Api.last<ShopsResponse>("/shops")?.shops?.firstOrNull { it.id == shopId } }
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (s != null) {
+            RemoteImage(s.imageUrl, Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(24.dp)), full = true)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(s.name, style = KType.title2, color = c.ink)
+                if (s.description.isNotEmpty()) Text(s.description, style = KType.subheadline, color = c.muted)
+            }
+        }
+        Loading()
+    }
+}
+
 @Composable
 private fun ShopContent(
     d: ShopDetail,
@@ -219,13 +238,13 @@ private fun ShopContent(
 ) {
     val c = K.colors
     val shop = d.shop
-    val items = d.items.filter { category == "all" || it.categoryId == category }
+    val items = remember(d, category) { d.items.filter { category == "all" || it.categoryId == category } }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item { RemoteImage(shop.imageUrl, Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(24.dp))) }
+        item { RemoteImage(shop.imageUrl, Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(24.dp)), full = true) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(shop.name, style = KType.title2, color = c.ink)
@@ -277,7 +296,7 @@ private fun ShopContent(
                 items(d.categories, key = { it.id }) { cat -> Chip(cat.name, category == cat.id) { setCategory(cat.id) } }
             }
         }
-        items(items, key = { it.id }) { item ->
+        items(items, key = { it.id }, contentType = { "menu" }) { item ->
             MenuRow(item, d.deals?.get(item.id), qtyOf(item.id), shop.isOpen && item.isAvailable, { onAdd(item) }, { onRemove(item) }, isFav(item.id), { onFav(item) })
         }
         shop.hours?.let { h -> if (h.auto) item(key = "hours") { HoursTable(h) } }

@@ -243,7 +243,7 @@ private fun SpinResult(s: ShopSummary, pool: Int, menus: List<SpinMenu>, onActio
         }
         Card(padding = 0.dp) {
             Column {
-                RemoteImage(s.imageUrl, Modifier.fillMaxWidth().height(150.dp))
+                RemoteImage(s.imageUrl, Modifier.fillMaxWidth().height(150.dp), full = true)
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(cleanName(s.name), style = KType.title3, color = c.ink, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)

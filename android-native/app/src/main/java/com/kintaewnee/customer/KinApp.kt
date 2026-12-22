@@ -2,6 +2,8 @@ package com.kintaewnee.customer
 
 import android.app.Application
 import com.kintaewnee.customer.api.Api
+import com.kintaewnee.customer.api.BannersResponse
+import com.kintaewnee.customer.api.ShopsResponse
 import com.kintaewnee.customer.auth.Session
 import com.kintaewnee.customer.store.Ads
 import com.kintaewnee.customer.store.CartStore
@@ -12,6 +14,7 @@ import com.kintaewnee.customer.store.Push
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlin.concurrent.thread
 
 /** ของที่ใช้ร่วมกันทั้งแอป (เหมือน EnvironmentObject ของ iOS) */
 object AppState {
@@ -33,6 +36,11 @@ class KinApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Api.init(this)
+        // รายการร้านที่เห็นครั้งก่อน: อ่านขึ้นมารอระหว่างแอปกำลังเปิด หน้าแรกจะมีของแสดงทันที
+        thread {
+            Api.warm<ShopsResponse>("/shops")
+            Api.warm<BannersResponse>("/banners")
+        }
         Push.init(this)
         AppState.init(this)
         Ads.init(this)

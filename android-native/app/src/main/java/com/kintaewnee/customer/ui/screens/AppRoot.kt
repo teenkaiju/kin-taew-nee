@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -178,6 +179,7 @@ private val tabs = listOf(
 @Composable
 private fun MainTabs() {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val tabStates = rememberSaveableStateHolder()
     val haptic = LocalHapticFeedback.current
     val c = K.colors
     val me by AppState.session.me.collectAsState()
@@ -222,12 +224,15 @@ private fun MainTabs() {
         },
     ) { pad ->
         Box(Modifier.padding(bottom = pad.calculateBottomPadding()).fillMaxSize()) {
-            when (tab) {
-                0 -> HomeScreen()
-                1 -> SpinScreen()
-                2 -> OrdersListScreen()
-                3 -> ChatsListScreen()
-                else -> AccountScreen()
+            // จำตำแหน่งเลื่อนของแต่ละแท็บไว้ สลับกลับมาอยู่ที่เดิม
+            tabStates.SaveableStateProvider(tab) {
+                when (tab) {
+                    0 -> HomeScreen()
+                    1 -> SpinScreen()
+                    2 -> OrdersListScreen()
+                    3 -> ChatsListScreen()
+                    else -> AccountScreen()
+                }
             }
         }
     }

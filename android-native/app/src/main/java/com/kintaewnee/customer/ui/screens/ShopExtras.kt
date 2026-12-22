@@ -188,10 +188,10 @@ fun OrderAgainRow(userId: String) {
     val c = K.colors
     val nav = com.kintaewnee.customer.ui.LocalNav.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var list by remember { mutableStateOf<List<com.kintaewnee.customer.api.AgainOrder>>(emptyList()) }
+    var list by remember { mutableStateOf(Api.last<com.kintaewnee.customer.api.AgainResponse>("/orders/again")?.orders.orEmpty()) }
     var busy by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(userId) {
-        list = runCatching { Api.get<com.kintaewnee.customer.api.AgainResponse>("/orders/again").orders }.getOrDefault(emptyList())
+        list = runCatching { Api.fetch<com.kintaewnee.customer.api.AgainResponse>("/orders/again").orders }.getOrDefault(list)
     }
     if (list.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

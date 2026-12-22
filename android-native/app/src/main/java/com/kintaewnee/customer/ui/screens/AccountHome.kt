@@ -113,6 +113,9 @@ private data class AcctExtras(
     val favorites: Int? = null,
 )
 
+/** ข้อมูลหน้าบัญชีล่าสุดของผู้ใช้คนนี้ (สลับแท็บกลับมาตัวเลขไม่หายแล้วเด้งใหม่) */
+private var lastExtras: Pair<String, AcctExtras>? = null
+
 private suspend fun loadExtras(): AcctExtras = coroutineScope {
     val summary = async { runCatching { loadSummary(null) }.getOrNull() }
     val orders = async { runCatching { Api.get<OrdersResponse>("/orders").orders }.getOrDefault(emptyList()) }
@@ -137,7 +140,7 @@ fun AccountScreen() {
     val me by session.me.collectAsState()
     val favIds by AppState.favorites.ids.collectAsState()
     val u = me?.user
-    var extras by remember { mutableStateOf(AcctExtras()) }
+    var extras by remember(u?.id) { mutableStateOf(lastExtras?.takeIf { it.first == u?.id }?.second ?: AcctExtras()) }
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -145,7 +148,7 @@ fun AccountScreen() {
     var deleted by remember { mutableStateOf(false) }
     var reorderError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(u?.id) { if (u != null) extras = loadExtras() }
+    LaunchedEffect(u?.id) { if (u != null) extras = loadExtras().also { lastExtras = u.id to it } }
 
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar("บัญชี", large = true)

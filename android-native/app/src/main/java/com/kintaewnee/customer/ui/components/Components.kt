@@ -41,6 +41,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,31 +58,49 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.SubcomposeAsyncImage
+import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.request.ImageRequest
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.Routes
 import com.kintaewnee.customer.ui.imageUrl
+import com.kintaewnee.customer.ui.thumbUrl
 import com.kintaewnee.customer.ui.theme.K
 import com.kintaewnee.customer.ui.theme.KType
 import com.kintaewnee.customer.ui.theme.semibold
 
-/** รูปจาก API (ไม่มีรูป = ไอคอนจานบนพื้นเทา) */
+/** รูปจาก API (ไม่มีรูป = ไอคอนจานบนพื้นเทา)
+ *  ปกติขอรูปเล็ก (?s=sm) สำหรับการ์ด · full = รูปใหญ่เต็มความกว้างจอ (หัวร้าน แบนเนอร์) ระหว่างรอใช้รูปเล็กที่เคยโหลดคั่น
+ *  ใช้ AsyncImage แทน SubcomposeAsyncImage: ไม่ต้องวัดซ้อนทุกรูปตอนเลื่อน */
 @Composable
-fun RemoteImage(path: String?, modifier: Modifier = Modifier) {
-    val url = imageUrl(path)
+fun RemoteImage(path: String?, modifier: Modifier = Modifier, full: Boolean = false) {
+    val thumb = thumbUrl(path)
+    val url = if (full) imageUrl(path) else thumb
     Box(modifier.background(K.colors.fill), contentAlignment = Alignment.Center) {
-        if (url != null) {
-            SubcomposeAsyncImage(
-                model = url,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                loading = { PlaceholderIcon() },
-                error = { PlaceholderIcon() },
-            )
-        } else {
+        if (url == null) {
             PlaceholderIcon()
+            return@Box
         }
+        val ctx = LocalContext.current
+        val request = remember(url) {
+            ImageRequest.Builder(ctx).data(url).memoryCacheKey(url)
+                .apply { if (full) placeholderMemoryCacheKey(thumb) }.build()
+        }
+        var waiting by remember(url) { mutableStateOf(false) }
+        AsyncImage(
+            model = request,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+            onState = { st ->
+                waiting = when (st) {
+                    is AsyncImagePainter.State.Success -> false
+                    is AsyncImagePainter.State.Loading -> st.painter == null
+                    else -> true
+                }
+            },
+        )
+        if (waiting) PlaceholderIcon()
     }
 }
 
