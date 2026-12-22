@@ -15,6 +15,7 @@ class MapUiTest {
     private fun note(s: String) { Log.i("UILAB", s) }
     private fun shot(n: String) { d.executeShellCommand("screencap -p /data/local/tmp/shots/$n.png") }
     private fun find(s: String, ms: Long = 4000) = d.wait(Until.findObject(By.textContains(s)), ms)
+    private fun tap(sel: BySelector): Boolean { for (i in 0 until 5) { try { (d.wait(Until.findObject(sel), 3000) ?: return false).click(); return true } catch (e: StaleObjectException) { Thread.sleep(500) } }; return false }
     private fun desc(s: String, ms: Long = 4000) = d.wait(Until.findObject(By.descContains(s)), ms)
     private fun down(max: Int, seen: () -> Boolean) { for (i in 0 until max) { if (seen()) return; d.swipe(d.displayWidth / 2, d.displayHeight * 7 / 10, d.displayWidth / 2, d.displayHeight * 3 / 10, 8); Thread.sleep(400) } }
 
@@ -28,11 +29,8 @@ class MapUiTest {
         repeat(4) { d.swipe(d.displayWidth / 2, d.displayHeight * 7 / 10, d.displayWidth / 2, d.displayHeight * 3 / 10, 20); Thread.sleep(700) }
         Thread.sleep(1500); shot("a1b-list")
         val ok = java.util.regex.Pattern.compile("ร้านทดสอบ (1|2|4|5|7|8|10|11|13|14|16|17|19|20|22|23|25|26|28|29|31|32|34|35|37|38|40)")
-        for (t in 0 until 6) {
-            val b = d.findObjects(By.text(ok)).firstNotNullOfOrNull { o -> runCatching { o.visibleBounds }.getOrNull()?.takeIf { it.centerY() in d.displayHeight * 2 / 10..d.displayHeight * 8 / 10 } }
-            if (b != null) { d.click(b.centerX(), b.centerY()); break }
-            note("ลองใหม่"); Thread.sleep(1500)
-        }
+        // ชื่อร้านในรายการเปลี่ยนโหนดตลอด หาจากข้อความไม่นิ่ง → แตะการ์ดตรง ๆ แล้วดูว่าเข้าร้านไหม
+        for (y in listOf(28, 44, 60, 28, 76)) { d.click(d.displayWidth * 45 / 100, d.displayHeight * y / 100); if (d.wait(Until.hasObject(By.text("ร้านส่ง").pkg(ctx.packageName)), 100) == true) Unit; Thread.sleep(2500); if (!d.hasObject(By.text("จับฉลาก"))) { note("เข้าร้านที่ $y%"); break } }
         Thread.sleep(3000); shot("a2-shop")
         down(40) { d.hasObject(By.descContains("แผนที่ตำแหน่งร้าน")) }
         d.swipe(d.displayWidth / 2, d.displayHeight * 6 / 10, d.displayWidth / 2, d.displayHeight * 3 / 10, 40); Thread.sleep(8000); shot("a3-map")
@@ -43,21 +41,21 @@ class MapUiTest {
         desc("แผนที่ตำแหน่งร้าน")!!.pinchOpen(0.7f, 800); Thread.sleep(4000)
         val r3 = desc("แผนที่ตำแหน่งร้าน")!!.visibleBounds; note("ถ่างสองนิ้ว: หน้าเลื่อน ${r3.top - r2.top}"); shot("a5-pinch")
         d.swipe(arrayOf(Point(r3.centerX() - 200, r3.centerY()), Point(r3.centerX() + 100, r3.centerY())), 20); Thread.sleep(250); shot("a6-hint")
-        desc("ไปตำแหน่งของฉัน")?.click(); Thread.sleep(4000); shot("a7-me")
+        tap(By.descContains("ไปตำแหน่งของฉัน")); Thread.sleep(4000); shot("a7-me")
         d.swipe(d.displayWidth / 2, d.displayHeight * 3 / 10, d.displayWidth / 2, d.displayHeight * 7 / 10, 20); Thread.sleep(800)
-        desc("เพิ่ม เมนู")!!.click(); Thread.sleep(700); shot("a8-cart"); find("ดูตะกร้า")!!.click(); Thread.sleep(3000)
-        shot("a9-checkout"); find("ร้านส่ง")!!.click(); Thread.sleep(6000); shot("a10-checkout-saved")
-        find("ปักหมุดเอง")?.click(); Thread.sleep(6000); shot("a11-pin")
+        tap(By.descContains("เพิ่ม เมนู")); Thread.sleep(700); shot("a8-cart"); tap(By.textContains("ดูตะกร้า")); Thread.sleep(3000)
+        shot("a9-checkout"); tap(By.textContains("ร้านส่ง")); Thread.sleep(6000); shot("a10-checkout-saved")
+        tap(By.textContains("ปักหมุดเอง")); Thread.sleep(6000); shot("a11-pin")
         desc("แผนที่ เลื่อนให้หมุด")?.let { p ->
             val b = p.visibleBounds
             d.swipe(b.centerX(), b.centerY() - 60, b.centerX() - 150, b.centerY() + 150, 30); Thread.sleep(3000)
             note("ลากแผนที่ปักหมุด: หน้าเลื่อน ${desc("แผนที่ เลื่อนให้หมุด")!!.visibleBounds.top - b.top}"); shot("a12-pin-moved")
         } ?: note("no picker")
-        d.findObject(By.clazz("android.widget.EditText"))?.let { it.click(); it.text = "หอพัก"; Thread.sleep(2500); shot("a12a-search"); find("หอพักทดสอบ")?.click(); Thread.sleep(4000); shot("a12b-picked") } ?: note("no search")
+        d.findObject(By.clazz("android.widget.EditText"))?.let { it.click(); it.text = "หอพัก"; Thread.sleep(2500); shot("a12a-search"); tap(By.textContains("หอพักทดสอบ")); Thread.sleep(4000); shot("a12b-picked") } ?: note("no search")
         for (i in 0 until 4) { if (d.hasObject(By.text("บัญชี"))) break; d.pressBack(); Thread.sleep(1200) }
         if (!d.hasObject(By.text("บัญชี"))) { note("หน้าหลักหาย"); shot("a13-lost"); return }
-        find("บัญชี")!!.click(); Thread.sleep(2500); shot("a13-account")
-        down(5) { d.hasObject(By.textContains("ที่อยู่ที่บันทึก")) }; find("ที่อยู่ที่บันทึก")!!.click(); Thread.sleep(8000); shot("a14-addresses")
-        find("แก้ไข")!!.click(); Thread.sleep(6000); shot("a15-address-form")
+        tap(By.textContains("บัญชี")); Thread.sleep(2500); shot("a13-account")
+        down(5) { d.hasObject(By.textContains("ที่อยู่ที่บันทึก")) }; tap(By.textContains("ที่อยู่ที่บันทึก")); Thread.sleep(8000); shot("a14-addresses")
+        tap(By.textContains("แก้ไข")); Thread.sleep(6000); shot("a15-address-form")
     }
 }
