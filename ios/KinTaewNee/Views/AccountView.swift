@@ -289,12 +289,27 @@ struct AccountView: View {
 
 /// แถวสถานะการแจ้งเตือนของเครื่อง
 struct PushSettingRow: View {
+    /// แถวในหน้าตั้งค่าบนมือถือ: ไอคอนและตัวหนังสือตรงกับแถวอื่น
+    var phone = false
     @ObservedObject private var push = PushManager.shared
     @State private var taps = 0
     var body: some View {
-        HStack {
-            Label("แจ้งเตือนในเครื่อง", systemImage: "bell")
-            Spacer()
+        if phone {
+            InfoRow(icon: "bell.badge", title: "แจ้งเตือนในเครื่อง") { state }
+                .task { await push.refresh() }
+        } else {
+            HStack {
+                Label("แจ้งเตือนในเครื่อง", systemImage: "bell")
+                Spacer()
+                state
+            }
+            .font(.kBody)
+            .task { await push.refresh() }
+        }
+    }
+
+    @ViewBuilder private var state: some View {
+        Group {
             if push.isOn {
                 Text("เปิดอยู่").foregroundStyle(Theme.muted)
             } else if push.isDenied {
@@ -305,7 +320,6 @@ struct PushSettingRow: View {
             }
         }
         .font(.kBody)
-        .task { await push.refresh() }
     }
 }
 

@@ -186,7 +186,7 @@ struct PhoneSettings: View {
                 RowGroup {
                     if session.isLoggedIn {
                         if !push.isOn {
-                            PushSettingRow().frame(minHeight: 54)
+                            PushSettingRow(phone: true)
                             RowLine()
                         }
                         if notify != nil {
