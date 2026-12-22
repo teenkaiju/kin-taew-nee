@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -75,6 +76,7 @@ import com.kintaewnee.shop.ui.components.Hint
 import com.kintaewnee.shop.ui.components.Ic
 import com.kintaewnee.shop.ui.components.Input
 import com.kintaewnee.shop.ui.components.Item
+import com.kintaewnee.shop.ui.components.LocalScreen
 import com.kintaewnee.shop.ui.components.Page
 import com.kintaewnee.shop.ui.components.PickButton
 import com.kintaewnee.shop.ui.components.Pill
@@ -102,8 +104,8 @@ import kotlinx.serialization.json.JsonNull
 
 /** หน้าเต็มจอไม่มีหัว */
 @Composable
-private fun Plain(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Plain(modifier: Modifier = Modifier.fillMaxSize(), content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), content = content)
     }
 
@@ -113,15 +115,14 @@ fun LoginView(activity: Activity) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showEmail by remember { mutableStateOf(false) }
-    Plain {
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(K.colors.shop).padding(horizontal = 16.dp, vertical = 36.dp),
-            Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally,
-        ) {
+    val hero: @Composable (Modifier) -> Unit = { m ->
+        Column(m.background(K.colors.shop).padding(horizontal = 16.dp, vertical = 36.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Image(painterResource(R.drawable.logo), null, Modifier.size(92.dp).clip(RoundedCornerShape(22.dp)))
             T("กินแถวนี้ ร้านค้า", KType.title, Color.White)
             T("รับออเดอร์ ตอบแชทลูกค้า ดูยอดขาย\nเงินเข้าพร้อมเพย์ร้านโดยตรง", KType.subheadline, Color.White.copy(alpha = 0.85f), align = TextAlign.Center)
         }
+    }
+    val form: @Composable () -> Unit = {
         Hint("เจ้าของร้านและพนักงานเข้าที่นี่ ใช้บัญชีเดียวกับตอนสั่งอาหารได้", Modifier.fillMaxWidth(), TextAlign.Center)
         PrimaryButton(if (session.busy) "กำลังเข้าสู่ระบบ…" else "ดำเนินการต่อด้วย Google", enabled = !session.busy) { session.signInWithGoogle(activity) }
         ErrorBanner(session.loginError)
@@ -140,6 +141,15 @@ fun LoginView(activity: Activity) {
             Choice(Icons.Filled.Key, "เป็นพนักงานร้าน", "ใส่รหัสเชิญ 6 ตัวที่เจ้าของร้านส่งให้")
         }
         TermsLinks()
+    }
+    val screen = LocalScreen.current
+    // จอกว้างแนวนอน: แนะนำแอปครึ่งซ้าย เข้าสู่ระบบครึ่งขวา
+    if (screen.wide && screen.window >= 900.dp) Row(Modifier.fillMaxSize()) {
+        hero(Modifier.weight(1f).fillMaxHeight())
+        Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { Plain(Modifier) { form() } }
+    } else Plain {
+        hero(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)))
+        form()
     }
 }
 
@@ -243,7 +253,7 @@ fun ChooseView() {
     when (page) {
         "register" -> RegisterView { page = "" }
         "join" -> JoinView { page = "" }
-        else -> Page("กินแถวนี้ ร้านค้า", onBack = null) {
+        else -> Page("กินแถวนี้ ร้านค้า", onBack = null, form = true) {
             App.session.me?.removedFrom?.let { r ->
                 Card(gap = 6.dp) {
                     T("คุณไม่ได้อยู่ในร้าน ${r.name} แล้ว", KType.headline)
@@ -278,7 +288,7 @@ private fun JoinView(onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val fail: (Throwable) -> Unit = { error = userMessage(it); preview = null; busy = false }
 
-    Page("เข้าร่วมร้าน", onBack = onBack) {
+    Page("เข้าร่วมร้าน", onBack = onBack, form = true) {
         val p = preview
         if (p != null) {
             Row(Modifier.card(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -353,7 +363,7 @@ private fun RegisterView(onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
 
     BackHandler(step > 0) { step-- }
-    Page("สมัครเปิดร้าน", onBack = onBack) {
+    Page("สมัครเปิดร้าน", onBack = onBack, form = true) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("1. ข้อมูลร้าน", "2. รับเงิน", "3. ตำแหน่ง").forEachIndexed { i, s ->
                 Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
@@ -432,7 +442,7 @@ fun PendingView() {
         store.load()
         items = quiet { Api.get<MenuResponse>("/shop/menu") }?.items?.size
     }
-    Page("สถานะการสมัคร", refresh = { store.load() }) {
+    Page("สถานะการสมัคร", refresh = { store.load() }, form = true) {
         val shop = store.shop ?: return@Page
         val bad = shop.status == "rejected"
         val fg = if (bad) K.colors.bad else K.colors.warn

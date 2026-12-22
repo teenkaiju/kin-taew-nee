@@ -210,6 +210,10 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
     let code: String
     let method: String
     let status: String
+    let subtotal: Int?
+    let deliveryFee: Int?
+    let deliveryLat: Double?
+    let deliveryLng: Double?
     let total: Int
     let discount: Int?
     let discountCode: String?
@@ -242,6 +246,8 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
 
     /// สลิปค้างตรวจนานเท่านี้ (วินาที) นับว่าลูกค้ารอนาน
     static let staleSlip = 5 * 60
+    /// แล้วเตือนซ้ำทุกเท่านี้ (ตรงกับ shared/order-sounds.ts และ Push ของเซิร์ฟเวอร์)
+    static let staleRepeat = 10 * 60
 
     var unread: Int { chatUnread ?? 0 }
     var customer: String { (customerName ?? "").isEmpty ? "ลูกค้า" : customerName! }
@@ -305,6 +311,8 @@ struct Walkin: Decodable, Identifiable, Hashable {
     let total: Int?
     let note: String?
     let status: String
+    let createdAt: Int?
+    let updatedAt: Int?
 }
 
 struct OrdersResponse: Decodable { let orders: [ShopOrder]; let stats: OrderStats; let walkins: [Walkin]? }
@@ -324,10 +332,16 @@ struct DeliveryJob: Decodable, Identifiable, Hashable {
     let deliveryLng: Double?
     let deliveryNote: String?
     let distanceM: Double?
+    let queueNo: Int?
+    let updatedAt: Int?
     let items: [Item]
     var active: Bool { status == "preparing" || status == "delivering" }
 }
-struct DeliveriesResponse: Decodable { let jobs: [DeliveryJob] }
+struct DeliveriesResponse: Decodable {
+    struct Shop: Decodable, Hashable { let name: String; let lat: Double?; let lng: Double? }
+    let shop: Shop?
+    let jobs: [DeliveryJob]
+}
 
 // MARK: - เมนู
 
@@ -344,11 +358,13 @@ struct MenuItem: Decodable, Identifiable, Hashable {
     let ingredients: [String]?
     let categoryId: String?
     let imageUrl: String?
+    let description: String?
     let options: [OptGroup]?
     var optionGroups: [OptGroup] { options ?? [] }
 }
 struct MenuCategory: Decodable, Identifiable, Hashable { let id: String; let name: String }
 struct Ingredient: Decodable, Identifiable, Hashable { let id: String; let name: String; @Flag var available: Bool }
+struct ItemCreated: Decodable { let id: String }
 struct MenuResponse: Decodable { let items: [MenuItem]; let categories: [MenuCategory]?; let ingredients: [Ingredient]? }
 
 // MARK: - แชท
@@ -598,7 +614,7 @@ struct ReferralResponse: Decodable {
 
 struct StaffResponse: Decodable {
     struct Owner: Decodable { let name: String }
-    struct Person: Decodable, Identifiable, Hashable { let id: String; let role: String; let name: String?; let email: String?; let activeJobs: Int? }
+    struct Person: Decodable, Identifiable, Hashable { let id: String; let userId: String?; let role: String; let name: String?; let email: String?; let activeJobs: Int?; let createdAt: Int? }
     struct Invite: Decodable, Hashable { let code: String; let role: String; let expiresAt: Int }
     let owner: Owner
     let staff: [Person]

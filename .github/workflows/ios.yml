@@ -8,7 +8,7 @@ on:
     paths:
       - "ios/**"
       - "scripts/db/seed-ci-customer.sql"
-      - "scripts/db/seed-ci-phone.sql"
+      - "scripts/db/seed-ci-customer-phone.sql"
       - ".github/workflows/ios.yml"
   push:
     branches: [main]
@@ -73,7 +73,7 @@ jobs:
       - name: Open every page on an iPhone
         if: ${{ !cancelled() }}
         run: |
-          npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-phone.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
+          npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-customer-phone.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
           bash ios/ci-tablet.sh iPhone
       - uses: actions/upload-artifact@v4
         if: always()

@@ -28,8 +28,9 @@ done
 # พนักงาน: หน้าร้าน/ครัว (shop4) และพนักงานส่ง (shop5) ดู seed-ci-shop.sql
 for page in orders chat menu more; do open_page "50-front-$page" "$page" 9 -ktn.demoEmail shop4 -ktn.demoPassword 1234; done
 for page in orders more; do open_page "60-courier-$page" "$page" 9 -ktn.demoEmail shop5 -ktn.demoPassword 1234; done
+# แอปร้านมีโหมดสว่างอย่างเดียว: เครื่องเป็นโหมดมืดแล้วหน้าต้องยังสว่าง
 xcrun simctl ui "$DEVICE" appearance dark
-open_page 40-orders-dark orders 9 "${LOGIN[@]}"
+open_page 40-orders-system-dark orders 9 "${LOGIN[@]}"
 xcrun simctl spawn "$DEVICE" log show --last 20m --style compact --predicate 'eventMessage CONTAINS "KTN-"' 2> /dev/null | grep "KTN-" | grep -v "log run noninteractively" | sort -u | head -40 > shots/errors.txt
 if [ -s shots/errors.txt ]; then cat shots/errors.txt; echo "::error::แอปอ่านข้อมูลบางหน้าไม่ได้"; FAIL=1; fi
 for f in ~/Library/Logs/DiagnosticReports/KinTaewNeeShop*; do
