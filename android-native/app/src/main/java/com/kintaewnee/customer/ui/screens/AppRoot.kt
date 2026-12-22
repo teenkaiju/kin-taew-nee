@@ -2,12 +2,25 @@ package com.kintaewnee.customer.ui.screens
 
 import com.kintaewnee.customer.ui.Nav
 import com.kintaewnee.customer.ui.components.LocalScreen
-import com.kintaewnee.customer.ui.components.PaneLine
+import com.kintaewnee.customer.ui.components.EDGE
+import com.kintaewnee.customer.ui.components.GAP
+import com.kintaewnee.customer.ui.components.LocalInPane
+import com.kintaewnee.customer.ui.components.MainBar
+import com.kintaewnee.customer.ui.components.panel
 import com.kintaewnee.customer.ui.components.RailItem
 import com.kintaewnee.customer.ui.components.Readable
-import com.kintaewnee.customer.ui.components.SideRail
 import com.kintaewnee.customer.ui.components.rememberScreen
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.Alignment
@@ -151,29 +164,20 @@ fun AppRoot(activity: MainActivity) {
         }
     }
     val screen = rememberScreen()
-    val haptic = LocalHapticFeedback.current
 
     CompositionLocalProvider(LocalNav provides remember(nav) { Nav(nav) }, LocalScreen provides screen) {
         Box(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
-            Row(Modifier.fillMaxSize()) {
-                // จอกว้าง: แถบซ้ายอยู่ตลอดทุกหน้า แทนแถบล่าง
-                if (screen.wide) SideRail(tabs, tab, { if (it == 3) chatUnread else 0 }) { i ->
-                    if (tab != i) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    tab = i
-                    nav.popBackStack(Routes.MAIN, false)
-                }
-                NavHost(
-                    nav,
-                    startDestination = Routes.MAIN,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, Motion.open()) },
-                    exitTransition = { fadeOut(tween(Motion.OPEN)) },
-                    popEnterTransition = { fadeIn(tween(Motion.CLOSE)) },
-                    popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(Motion.OPEN, easing = Motion.Out)) },
-                ) {
-                    composable(Routes.MAIN) { MainTabs(tab, { tab = it }, chatUnread) }
-                    pages()
-                }
+            NavHost(
+                nav,
+                startDestination = Routes.MAIN,
+                modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+                enterTransition = { slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, Motion.open()) },
+                exitTransition = { fadeOut(tween(Motion.OPEN)) },
+                popEnterTransition = { fadeIn(tween(Motion.CLOSE)) },
+                popExitTransition = { slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(Motion.OPEN, easing = Motion.Out)) },
+            ) {
+                composable(Routes.MAIN) { MainTabs(tab, { tab = it }, chatUnread) }
+                pages()
             }
 
             when {
@@ -191,8 +195,15 @@ fun AppRoot(activity: MainActivity) {
 /** ทุกหน้าที่เปิดซ้อนได้ (ใช้ทั้งเต็มจอ และในช่องขวาของหน้าสองช่อง) */
 private fun NavGraphBuilder.pages() {
     composable("shop/{id}", listOf(navArgument("id") { type = NavType.StringType })) { ShopScreen(it.arguments?.getString("id").orEmpty()) }
-    composable("checkout/{id}", listOf(navArgument("id") { type = NavType.StringType })) { CheckoutScreen(it.arguments?.getString("id").orEmpty()) }
-    composable("order/{id}", listOf(navArgument("id") { type = NavType.StringType })) { OrderScreen(it.arguments?.getString("id").orEmpty()) }
+    composable("checkout/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
+        val id = it.arguments?.getString("id").orEmpty()
+        // จอกว้าง: ตะกร้าและการสั่งอยู่ข้างเมนูในหน้าร้าน
+        if (LocalScreen.current.wide && !LocalInPane.current) ShopScreen(id) else Readable { CheckoutScreen(id) }
+    }
+    composable("order/{id}", listOf(navArgument("id") { type = NavType.StringType })) {
+        val id = it.arguments?.getString("id").orEmpty()
+        if (LocalScreen.current.wide && !LocalInPane.current) WideOrderPage(id) else Readable { OrderScreen(id) }
+    }
     composable("chat/{id}", listOf(navArgument("id") { type = NavType.StringType })) { Readable(820.dp) { ChatScreen(it.arguments?.getString("id").orEmpty()) } }
     composable("receipt/{id}", listOf(navArgument("id") { type = NavType.StringType })) { Readable(640.dp) { ReceiptScreen(it.arguments?.getString("id").orEmpty()) } }
     composable(Routes.NOTIFICATIONS) { Readable { NotificationsScreen() } }
@@ -227,7 +238,7 @@ private val tabs = listOf(
     RailItem("บัญชี", Icons.Outlined.Person),
 )
 
-/** 5 แท็บ (แจ้งเตือนอยู่ที่ปุ่มกระดิ่งหน้าแรก) · จอแคบมีแถบล่าง · จอกว้างใช้แถบซ้าย และออเดอร์ แชท บัญชีเป็นสองช่อง */
+/** 5 แท็บ (แจ้งเตือนอยู่ที่ปุ่มกระดิ่งหน้าแรก) · จอแคบมีแถบล่าง · จอกว้างใช้แถบบน (MainBar) และแชท บัญชีเป็นสองช่อง */
 @Composable
 private fun MainTabs(tab: Int, setTab: (Int) -> Unit, chatUnread: Int) {
     val screen = LocalScreen.current
@@ -235,10 +246,33 @@ private fun MainTabs(tab: Int, setTab: (Int) -> Unit, chatUnread: Int) {
     val haptic = LocalHapticFeedback.current
     val c = K.colors
     val me by AppState.session.me.collectAsState()
+    // จำตำแหน่งเลื่อนของแต่ละแท็บไว้ สลับกลับมาอยู่ที่เดิม
+    val page: @Composable () -> Unit = {
+        tabStates.SaveableStateProvider(tab) {
+            val split = screen.wide && me?.user != null
+            when (tab) {
+                0 -> HomeScreen()
+                1 -> Readable(640.dp) { SpinScreen() }
+                2 -> if (split) WideOrders() else Readable { OrdersListScreen() }
+                3 -> SplitTab(split, "เลือกแชทจากรายการด้านซ้าย", { setTab(0) }) { ChatsListScreen() }
+                else -> SplitTab(split, "เลือกจากรายการด้านซ้าย", { setTab(0) }) { AccountScreen() }
+            }
+        }
+    }
+    if (screen.wide) {
+        // เว้นขอบระบบครั้งเดียวตรงนี้ หน้าข้างในไม่เว้นซ้ำ
+        Column(Modifier.fillMaxSize().background(c.bgSoft).statusBarsPadding().navigationBarsPadding()) {
+            MainBar(tabs, tab, { if (it == 3) chatUnread else 0 }) { i ->
+                if (tab != i) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                setTab(i)
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) { page() }
+        }
+        return
+    }
     Scaffold(
         containerColor = c.bgSoft,
-        bottomBar = bar@{
-            if (screen.wide) return@bar
+        bottomBar = {
             // แถบสีหลังไอคอนเลื่อนไปแท็บที่กด (วัดตำแหน่งจากไอคอนจริง)
             val spots = remember { arrayOfNulls<LayoutCoordinates>(tabs.size + 1) }
             val centers = remember { mutableStateMapOf<Int, Offset>() }
@@ -294,19 +328,7 @@ private fun MainTabs(tab: Int, setTab: (Int) -> Unit, chatUnread: Int) {
             }
         },
     ) { pad ->
-        Box(Modifier.padding(bottom = pad.calculateBottomPadding()).fillMaxSize()) {
-            // จำตำแหน่งเลื่อนของแต่ละแท็บไว้ สลับกลับมาอยู่ที่เดิม
-            tabStates.SaveableStateProvider(tab) {
-                val split = screen.wide && me?.user != null
-                when (tab) {
-                    0 -> HomeScreen()
-                    1 -> Readable(640.dp) { SpinScreen() }
-                    2 -> SplitTab(split, "เลือกออเดอร์จากรายการด้านซ้าย", { setTab(0) }) { OrdersListScreen() }
-                    3 -> SplitTab(split, "เลือกแชทจากรายการด้านซ้าย", { setTab(0) }) { ChatsListScreen() }
-                    else -> SplitTab(split, "เลือกจากรายการด้านซ้าย", { setTab(0) }) { AccountScreen() }
-                }
-            }
-        }
+        Box(Modifier.padding(bottom = pad.calculateBottomPadding()).fillMaxSize()) { page() }
     }
 }
 
@@ -315,7 +337,7 @@ private const val EMPTY = "empty"
 /** จอกว้าง: รายการค้างไว้ซ้าย เปิดหน้าย่อยในช่องขวา · จอแคบหรือยังไม่ได้เข้าสู่ระบบ: หน้าเดียวเหมือนเดิม */
 @Composable
 private fun SplitTab(split: Boolean, empty: String, onHome: () -> Unit, list: @Composable () -> Unit) {
-    if (!split) return list()
+    if (!split) return Readable { list() }
     val screen = LocalScreen.current
     val detail = rememberNavController()
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
@@ -325,18 +347,18 @@ private fun SplitTab(split: Boolean, empty: String, onHome: () -> Unit, list: @C
         picked = r
         detail.navigate(r) { popUpTo(EMPTY); launchSingleTop = false }
     }
-    Row(Modifier.fillMaxSize()) {
+    Row(Modifier.fillMaxSize().padding(horizontal = EDGE), Arrangement.spacedBy(GAP)) {
         CompositionLocalProvider(
             LocalNav provides Nav(detail, if (route == EMPTY) null else picked, onPick = ::open, onFirst = { if (picked == null) open(it) }, onHome = onHome),
             LocalScreen provides screen.copy(pane = screen.list),
-        ) { Box(Modifier.width(screen.list).fillMaxHeight()) { list() } }
-        PaneLine()
+        ) { Box(Modifier.width(screen.list).fillMaxHeight().panel()) { list() } }
         CompositionLocalProvider(
             LocalNav provides Nav(detail, atRoot = detail.previousBackStackEntry?.destination?.route == EMPTY, onHome = onHome),
-            LocalScreen provides screen.copy(pane = screen.pane - screen.list - 1.dp),
+            LocalScreen provides screen.copy(pane = screen.pane - screen.list - GAP),
+            LocalInPane provides true,
         ) {
             NavHost(
-                detail, startDestination = EMPTY, modifier = Modifier.weight(1f).fillMaxHeight(),
+                detail, startDestination = EMPTY, modifier = Modifier.weight(1f).fillMaxHeight().panel(K.colors.bgSoft),
                 enterTransition = { fadeIn(tween(Motion.CLOSE)) }, exitTransition = { fadeOut(tween(Motion.CLOSE)) },
                 popEnterTransition = { fadeIn(tween(Motion.CLOSE)) }, popExitTransition = { fadeOut(tween(Motion.CLOSE)) },
             ) {

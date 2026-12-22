@@ -50,12 +50,25 @@ PY
   bad "ไม่เจอ \"$1\" บนหน้าจอ"
 }
 
+# ต้องเห็นข้อความนี้บนจอ
+see() {
+  for _ in 1 2 3 4; do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml ui.xml > /dev/null 2>&1
+    grep -qF "$1" ui.xml && return
+    sleep 3
+  done
+  bad "บนจอไม่มี \"$1\" (${2:-})"
+}
+
 size 1200x1920 240
 launch; both 40-signedout-home
 launch --ei ktn.tab 4; both 41-signedout-account
 login; both 01-home
 login --ei ktn.tab 1; both 02-spin
-login --ei ktn.tab 2; both 03-orders
+# ออเดอร์: เปิดมาเจอใบที่พร้อมรับก่อน แล้วสลับไปใบที่กำลังส่งและกำลังทำ
+login --ei ktn.tab 2; see "อาหารพร้อมแล้ว" "ใบที่พร้อมรับ"; both 03-orders
+tap "#A122"; see "แชทกับร้าน" "ใบที่กำลังส่ง"; both 03-orders-delivering
+tap "#A102"; see "ร้านกำลังทำ" "ใบที่กำลังทำ"; both 03-orders-cooking
 login --ei ktn.tab 3; both 04-chats
 tap "ข้าวมันไก่ป้าแดง"; both 05-chatroom
 login --ei ktn.tab 4; both 06-account
@@ -63,19 +76,21 @@ i=1
 for row in "ร้านและเมนูโปรด" "ที่อยู่ที่บันทึกไว้" "ข้อมูลการกิน" "ประวัติการจ่าย" "ตั้งค่า"; do
   tap "$row"; both "07-account-$i"; i=$((i + 1))
 done
+# ร้าน: ใส่ตะกร้าแล้วสั่งจากช่องขวาได้เลย ไปหน้าจ่ายเงินที่มี QR
 login --es url /shops/demo-shop-4; both 20-shop
 tap "เพิ่ม ไข่เจียวหมูสับ"; tap "เพิ่ม ข้าว"; both 21-options
 adb shell input keyevent BACK; sleep 2; both 22-cart
-tap "ไปจ่ายเงิน"; both 23-checkout
-tap "ร้านส่ง"; both 24-checkout-delivery
-login --es url /orders/ci-o2; both 25-order
+tap "ร้านส่ง"; sleep 4; both 23-cart-delivery
+tap "ใส่โค้ดส่วนลด"; shot 24-code-p; adb shell input keyevent BACK; sleep 2
+tap "รับที่ร้าน"; sleep 3; tap "ไปจ่ายเงิน" first 8; see "ยอดที่ต้องโอน" "หน้าจ่ายเงิน"; see "แนบสลิป" "ช่องแนบสลิป"; both 25-pay
+tap "กลับ"; see "ค้นหาในร้าน" "กลับหน้าร้าน"
 login --es url /notifications; both 26-notifications
 # แบ่งครึ่งจอ: หน้าต่างกว้าง 400dp ต้องเป็นหน้าแบบมือถือ
 size 600x1920 240; login; shot 30-narrow-home; login --ei ktn.tab 2; shot 31-narrow-orders
 # มือถือ: หน้าตาเดิม และล็อกแนวตั้ง
 size 1080x1920 420
 login; shot 50-phone-home; login --ei ktn.tab 2; shot 51-phone-orders; login --ei ktn.tab 4; shot 52-phone-account
-login --es url /shops/demo-shop-4; shot 53-phone-shop; tap "ดูตะกร้า"; shot 54-phone-checkout
+login --es url /shops/demo-shop-4; shot 53-phone-shop; adb shell input swipe 540 1500 540 500; sleep 3; tap "เพิ่ม ไข่เจียวหมูสับ"; tap "ดูตะกร้า"; shot 54-phone-checkout
 size reset reset
 if [ "$(adb logcat -d | grep -c "FATAL EXCEPTION")" -gt 0 ]; then adb logcat -d | grep -E "FATAL EXCEPTION" -A 25 | head -100; FAIL=1; fi
 exit $FAIL
