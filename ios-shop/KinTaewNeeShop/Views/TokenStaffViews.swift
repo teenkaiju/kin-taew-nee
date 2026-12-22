@@ -224,6 +224,11 @@ private struct BannerAdCard: View {
 // MARK: - พนักงาน
 
 struct StaffPage: View {
+    @Environment(\.screen) private var screen
+    var body: some View { if screen.wide { WideStaff() } else { PhoneStaff() } }
+}
+
+private struct PhoneStaff: View {
     @StateObject private var staff = Loader<StaffResponse>("/shop/staff")
     @State private var role = "front"
     @State private var removing: StaffResponse.Person?
@@ -315,7 +320,7 @@ struct StaffPage: View {
                 VStack(spacing: 2) {
                     Text("รหัสเชิญ").hint()
                     Text(i.code).font(.system(size: 30, weight: .bold, design: .monospaced)).textSelection(.enabled)
-                    Text("ใช้ได้ครั้งเดียว · \(expires(i.expiresAt))").hint()
+                    Text("ใช้ได้ครั้งเดียว · \(i.expiresText)").hint()
                 }
                 .frame(maxWidth: .infinity)
                 .padding(12)
@@ -338,14 +343,16 @@ struct StaffPage: View {
         }
     }
 
-    private func expires(_ at: Int) -> String {
-        let left = max(0, at - nowSec)
-        return left >= 3600 ? "หมดอายุใน \(left / 3600) ชม." : "หมดอายุใน \((left + 59) / 60) นาที"
-    }
-
     private func change(_ p: StaffResponse.Person) { run("PATCH", "/shop/staff/\(p.id)", ["role": p.role == "front" ? "delivery" : "front"]) }
 
     private func run(_ method: String, _ path: String, _ json: [String: Any?] = [:]) {
         Task { await staff.run { try await APIClient.shared.run(method, path, json) } }
+    }
+}
+
+extension StaffResponse.Invite {
+    var expiresText: String {
+        let left = max(0, expiresAt - nowSec)
+        return left >= 3600 ? "หมดอายุใน \(left / 3600) ชม." : "หมดอายุใน \((left + 59) / 60) นาที"
     }
 }

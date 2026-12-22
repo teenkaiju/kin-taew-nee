@@ -63,7 +63,7 @@ struct Splash: View {
     }
 }
 
-/// แท็บตามบทบาท: จอแคบ = แถบล่าง · จอกว้าง (iPad) = แถบซ้าย แชทกับเพิ่มเติมเป็นสองช่อง
+/// แท็บตามบทบาท: จอแคบ = แถบล่าง · จอกว้าง (iPad) = แถบบน แชทกับเพิ่มเติมเป็นสองช่อง ออเดอร์ใหม่และตรวจสลิปขึ้นเต็มจอ
 /// เจ้าของ: ออเดอร์ แชท เมนู เพิ่มเติม · หน้าร้าน: ออเดอร์ แชท ของหมด เพิ่มเติม · พนักงานส่ง: งานส่ง เพิ่มเติม
 /// ร้านรออนุมัติ: สถานะ เมนู ข้อมูลร้าน
 struct ShopTabs: View {
@@ -71,12 +71,17 @@ struct ShopTabs: View {
     @EnvironmentObject private var store: ShopStore
     @EnvironmentObject private var router: Router
     @Environment(\.screen) private var screen
+    @StateObject private var desk = MoreDesk()
+    @State private var sheet: OrderSheet?
 
     private var pending: Bool { store.shop?.approved != true }
 
     private var items: [RailItem] {
         let more = RailItem(tab: .more, title: "เพิ่มเติม", icon: "ellipsis", badge: pending ? 0 : session.unread + (store.isOwner ? store.supportUnread + store.refundsPending : 0))
-        if store.role == .delivery { return [RailItem(tab: .home, title: "งานส่ง", icon: "bicycle"), more] }
+        if store.role == .delivery {
+            if screen.wide { return [RailItem(tab: .home, title: "งานส่งของฉัน", icon: "bicycle", badge: store.activeJobs), RailItem(tab: .more, title: "บัญชี", icon: "person", badge: session.unread)] }
+            return [RailItem(tab: .home, title: "งานส่ง", icon: "bicycle"), more]
+        }
         let front = store.role == .front
         if pending {
             return [RailItem(tab: .home, title: "สถานะ", icon: "doc.text"), RailItem(tab: .menu, title: "เมนู", icon: "fork.knife"), more]
@@ -91,8 +96,11 @@ struct ShopTabs: View {
 
     var body: some View {
         if store.shop != nil {
-            HStack(spacing: 0) {
-                if screen.wide { SideRail(items: items) }
+            VStack(spacing: 10) {
+                if screen.wide {
+                    TopBar(items: items) { sheet = .walkin }.padding(.top, 4)
+                    if let since = store.offlineSince { OfflineBanner(since: since).transition(.move(edge: .top).combined(with: .opacity)) }
+                }
                 // TabView ตัวเดียวกันทั้งจอแคบและกว้าง: ย่อ/ขยายหน้าต่างแล้วทุกแท็บยังอยู่ที่เดิม
                 TabView(selection: $router.tab) {
                     ForEach(items) { i in
@@ -104,6 +112,28 @@ struct ShopTabs: View {
                     }
                 }
             }
+            .accessibilityHidden(covered)
+            .overlay { cover }
+            .background(Theme.bgSoft.ignoresSafeArea())
+            .animation(Motion.move, value: store.offlineSince)
+            .orderSheets($sheet)
+            .onAppear { store.takeover = wideOrders }
+            .onChange(of: wideOrders) { _, on in
+                store.takeover = on
+                if !on { router.slip = nil }
+            }
+            .onChange(of: store.incoming.isEmpty) { _, none in if !none { sheet = nil } }
+        }
+    }
+
+    /// จอกว้างและดูแลออเดอร์ของร้านได้: ออเดอร์ใหม่และตรวจสลิปขึ้นเต็มจอ
+    private var wideOrders: Bool { screen.wide && store.role != .delivery && !pending }
+    private var covered: Bool { wideOrders && (router.slip != nil || !store.incoming.isEmpty) }
+
+    @ViewBuilder
+    private var cover: some View {
+        if wideOrders {
+            if !store.incoming.isEmpty { NewOrderScreen().transition(.opacity) } else if let id = router.slip { SlipScreen(id: id).id(id).transition(.opacity) }
         }
     }
 
@@ -121,11 +151,14 @@ struct ShopTabs: View {
             SplitStack(path: $router.chat, empty: "เลือกแชทจากรายการด้านซ้าย", icon: "bubble.left.and.bubble.right") { ChatsView() }
         case .menu:
             NavigationStack(path: $router.menu) {
-                Group { if store.role == .front { SoldOutPage() } else { MenuView() } }.shopDestinations()
+                Group {
+                    if screen.wide { if store.role == .front { WideSoldOut() } else { WideMenu() } } else if store.role == .front { SoldOutPage() } else { MenuView() }
+                }
+                .shopDestinations()
             }
         case .more:
-            SplitStack(path: $router.more, first: store.isOwner ? (pending ? .settings : .report) : .notifications) {
-                if pending, store.role != .delivery { PendingMore() } else { MoreView() }
+            SplitStack(path: $router.more, first: store.isOwner ? (pending ? .settings : desk.first ?? .report) : .account) {
+                if pending, store.role != .delivery { PendingMore() } else if screen.wide { WideMore(desk: desk) } else { MoreView() }
             }
         }
     }

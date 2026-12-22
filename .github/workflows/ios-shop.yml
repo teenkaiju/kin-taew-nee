@@ -7,7 +7,7 @@ on:
     paths:
       - "ios-shop/**"
       - "scripts/ci-shop-*.sh"
-      - "scripts/db/seed-ci-shop.sql"
+      - "scripts/db/seed-ci-*.sql"
       - ".github/workflows/ios-shop.yml"
   push:
     branches: [main]
