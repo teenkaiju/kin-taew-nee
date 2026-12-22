@@ -62,13 +62,13 @@ struct PhoneChats: View {
                 HStack(spacing: 8) {
                     Text(name).font(.b(16, .bold)).lineLimit(1)
                     if let code { Text(code).font(.b(13, .semibold)).foregroundStyle(Theme.brandDark).padding(.horizontal, 9).padding(.vertical, 1).background(Theme.brandTint, in: Capsule()).fixedSize() }
+                    if let status { Pill.order(status).fixedSize() }
                     Spacer(minLength: 0)
                     Text(time).font(.b(13)).foregroundStyle(Theme.muted).fixedSize()
                 }
                 HStack(spacing: 8) {
                     Text(text).font(.b(14, unread > 0 ? .semibold : .regular)).foregroundStyle(unread > 0 ? Theme.ink : Theme.muted).lineLimit(1)
                     Spacer(minLength: 0)
-                    if let status { Pill.order(status).fixedSize() }
                     if wait > 0 { Text("รอตอบ \(wait) นาที").font(.b(12, .bold)).foregroundStyle(Theme.bad).fixedSize() }
                     PopBadge(count: unread)
                 }

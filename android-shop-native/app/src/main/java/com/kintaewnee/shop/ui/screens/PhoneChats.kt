@@ -95,12 +95,12 @@ private fun ChatLine(name: String, code: String?, time: String, text: String, un
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             T(name, b(16, W7), modifier = Modifier.weight(1f, fill = false), maxLines = 1)
             if (code != null) T(code, b(13, W6), K.colors.brandDark, Modifier.background(K.colors.brandTint, CircleShape).padding(horizontal = 9.dp, vertical = 1.dp), maxLines = 1)
+            if (status != null) Pill(Labels.status(status), orderTone(status))
             Spacer(Modifier.weight(0.01f))
             T(time, b(13), K.colors.muted, maxLines = 1)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             T(text, b(14, if (unread > 0) W6 else FontWeight.Normal), if (unread > 0) K.colors.ink else K.colors.muted, Modifier.weight(1f), maxLines = 1)
-            if (status != null) Pill(Labels.status(status), orderTone(status))
             if (wait > 0) T("รอตอบ $wait นาที", b(12, W7), K.colors.bad, maxLines = 1)
             PopBadge(unread)
         }
