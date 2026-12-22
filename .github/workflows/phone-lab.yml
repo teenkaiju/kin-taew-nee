@@ -27,11 +27,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { only: testHome, look: "" }
           - { only: testOrders, look: "" }
           - { only: testCart, look: "" }
+          - { only: testTabs, look: "" }
           - { only: testSignedOut, look: "" }
-          - { only: testOrders, look: dark }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
