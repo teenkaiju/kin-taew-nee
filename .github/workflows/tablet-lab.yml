@@ -1,0 +1,33 @@
+name: Tablet lab ios (temporary)
+on:
+  push:
+    branches: [tablet-lab-ios]
+permissions:
+  contents: read
+concurrency:
+  group: tablet-lab-ios
+  cancel-in-progress: true
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [iPad, iPhone]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - name: Backend
+        run: |
+          npm ci > npm.log 2>&1
+          scripts/ci-shop-backend.sh
+      - name: Build
+        run: |
+          xcodebuild -project ios/KinTaewNee.xcodeproj -scheme KinTaewNee -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build ONLY_ACTIVE_ARCH=YES ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build-for-testing > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -80; tail -20 build.log; exit 1; }
+      - run: bash ios/ci-tablet.sh ${{ matrix.kind }}
+      - if: ${{ !cancelled() }}
+        run: |
+          python3 -m pip install --break-system-packages -q pillow
+          python3 lab/montage.py shots/${{ matrix.kind }}
