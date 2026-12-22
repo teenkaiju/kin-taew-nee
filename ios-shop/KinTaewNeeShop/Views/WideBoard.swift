@@ -105,7 +105,7 @@ struct WideOrders: View {
     }
 
     var body: some View {
-        let done = (store.orders ?? []).filter(\.isClosed).count
+        let done = store.closedOrders.count
         VStack(spacing: 10) {
             WideNotices(now: now)
             if store.orders == nil {
@@ -127,6 +127,7 @@ struct WideOrders: View {
             }
         }
         .padding(.horizontal, Screen.edge)
+        .task(id: store.doneKey) { await store.loadDone() }
     }
 
     private func refresh() async {
@@ -565,10 +566,14 @@ struct DoneSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                DoneList(orders: (store.orders ?? []).filter(\.isClosed).sorted { ($0.updatedAt ?? 0) > ($1.updatedAt ?? 0) }) { sheet = $0 }.padding(16)
+                VStack(alignment: .leading, spacing: 10) {
+                    DoneList(orders: store.closedOrders) { sheet = $0 }
+                    Text(store.doneNote).hint()
+                }
+                .padding(16)
             }
             .background(Theme.bgSoft)
-            .navigationTitle("เสร็จแล้ว 6 ชม. ล่าสุด")
+            .navigationTitle("เสร็จแล้ววันนี้")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("ปิด") { dismiss() } } }
         }

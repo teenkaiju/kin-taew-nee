@@ -161,13 +161,13 @@ fun PhoneOrders(now: Long) {
             listOf(Lane.New to "ใหม่ ${new.size}", Lane.Cooking to "กำลังทำ ${cook.size}", Lane.Ready to "พร้อม ${ready.size}", Lane.Done to "เสร็จ"), router.lane,
             Modifier.padding(start = phoneSide(), end = phoneSide(), top = 6.dp, bottom = 10.dp),
         ) { router.lane = it }
-        PhonePull({ store.load(); store.loadOrders(); store.loadCouriers() }, Modifier.weight(1f)) {
+        PhonePull({ store.load(); store.loadOrders(); if (router.lane == Lane.Done) store.loadDone(); store.loadCouriers() }, Modifier.weight(1f)) {
             val list = when (router.lane) { Lane.New -> new; Lane.Cooking -> cook; Lane.Ready -> ready; Lane.Done -> emptyList() }
             LazyColumn(Modifier.fillMaxSize(), key(router.lane) { rememberLazyListState() }, PaddingValues(start = phoneSide(), end = phoneSide(), top = 2.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 store.offlineSince?.let { since -> item("offline") { PhoneOffline(since) } }
                 item("notices") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { WideNotices(now) } }
                 if (store.orders == null) item("load") { LoadingOrError(store.error) { store.loadOrders() } }
-                else if (router.lane == Lane.Done) item("done") { Done(all) { ask = it } }
+                else if (router.lane == Lane.Done) item("done") { Done { ask = it } }
                 else {
                     if (list.isEmpty()) item("empty") {
                         PintoEmpty("ไม่มีออเดอร์ในช่องนี้", when (router.lane) { Lane.New -> "ออเดอร์ใหม่เข้าจะดังและเด้งขึ้นมา"; Lane.Cooking -> "กดรับออเดอร์แล้วจะย้ายมาที่นี่"; else -> "ทำเสร็จแล้วจะย้ายมาที่นี่" })
@@ -205,9 +205,11 @@ private fun Head(now: Long) = Row(Modifier.fillMaxWidth().height(52.dp).padding(
 }
 
 @Composable
-private fun Done(all: List<ShopOrder>, ask: (PhoneAsk) -> Unit) {
-    val list = all.filter { it.isClosed }.sortedByDescending { it.updatedAt ?: 0 }
-    if (list.isEmpty()) return PintoEmpty("ไม่มีออเดอร์ในช่องนี้", "ออเดอร์ที่ปิดแล้วจะอยู่ที่นี่ 6 ชม.")
+private fun Done(ask: (PhoneAsk) -> Unit) {
+    val store = App.store
+    LaunchedEffect(store.doneKey) { store.loadDone() }
+    val list = store.closedOrders
+    if (list.isEmpty()) return PintoEmpty("ไม่มีออเดอร์ในช่องนี้", "ออเดอร์ที่ปิดแล้ววันนี้จะอยู่ที่นี่")
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PhoneRows(list, { it.id }) { o ->
             val off = o.status == "rejected"
@@ -215,14 +217,17 @@ private fun Done(all: List<ShopOrder>, ask: (PhoneAsk) -> Unit) {
                 T("#${o.code}", b(16, W7), modifier = Modifier.widthIn(min = 62.dp), maxLines = 1)
                 Column(Modifier.weight(1f)) {
                     T(if (o.method == "delivery") "${o.customer} ร้านส่ง" else o.boardSub, b(15, W5), maxLines = 1)
-                    T(BKK.time(o.updatedAt ?: o.createdAt) + if (off) " ร้านยกเลิก" else "", b(13), if (off) K.colors.bad else K.colors.muted)
+                    T(closedTime(o) + if (off) " ร้านยกเลิก" else "", b(13), if (off) K.colors.bad else K.colors.muted)
                 }
                 if (App.store.isOwner) T(baht(o.total), b(16, W7).copy(textDecoration = if (off) TextDecoration.LineThrough else null), maxLines = 1)
             }
         }
-        T("ย้อนหลัง 6 ชม.", b(13), K.colors.muted, Modifier.padding(horizontal = 4.dp))
+        T(store.doneNote, b(13), K.colors.muted, Modifier.padding(horizontal = 4.dp))
     }
 }
+
+/** เวลาที่ออเดอร์ปิด: วันนี้ = "11:52" · ข้ามคืน = "22 ธ.ค. 22:10" */
+fun closedTime(o: ShopOrder): String = (o.updatedAt ?: o.createdAt).let { if (BKK.isToday(it)) BKK.time(it) else BKK.dayTime(it) }
 
 /** ต่อเน็ตไม่ได้ */
 @Composable

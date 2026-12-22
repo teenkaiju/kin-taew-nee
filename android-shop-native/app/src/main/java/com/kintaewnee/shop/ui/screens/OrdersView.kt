@@ -118,14 +118,14 @@ fun OrdersView() {
 
 @Composable
 fun DoneList(list: List<ShopOrder>, onSheet: (OrderSheet) -> Unit) {
-    if (list.isEmpty()) return EmptyNote("ยังไม่มีออเดอร์ที่ปิดใน 6 ชม. ล่าสุด")
+    if (list.isEmpty()) return EmptyNote("วันนี้ยังไม่มีออเดอร์ที่ปิด")
     Card(gap = 0.dp) {
         list.forEachIndexed { i, o ->
             if (i > 0) Line()
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
                 Column(Modifier.weight(1f)) {
                     T("#${o.code} · ${o.customer}", KType.subheadline.semibold())
-                    Hint("${Labels.method(o.method)} · ${Labels.status(o.status)} ${BKK.time(o.updatedAt ?: o.createdAt)}")
+                    Hint("${Labels.method(o.method)} · ${Labels.status(o.status)} ${closedTime(o)}")
                     if (App.store.isOwner && o.paidAt != null && o.status == "completed") TextBtn("แจ้งว่าไม่ได้รับเงิน", color = K.colors.bad) { onSheet(OrderSheet.ReportUnpaid(o)) }
                 }
                 T(baht(o.total), KType.subheadline.semibold())

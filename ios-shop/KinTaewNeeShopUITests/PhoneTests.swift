@@ -70,10 +70,12 @@ final class PhoneTests: XCTestCase {
         see("รหัสรับอาหาร")
         shot("05-ready")
         tap(button("เสร็จ"), "ช่องเสร็จ")
-        see("ย้อนหลัง 6 ชม.")
+        see("ตั้งแต่")
+        see("#A099")
         shot("06-done")
         open("slip=ci-t3")
         see("ขอให้โอนเพิ่ม")
+        see("80฿")
         shot("07-slip")
         open("orders")
         tap(button("ขายหน้าร้าน"), "บวก")
@@ -86,7 +88,7 @@ final class PhoneTests: XCTestCase {
     func test2OwnerPages() {
         for (name, page, text) in [
             ("10-chats", "chat", "ทีมงานกินแถวนี้"), ("11-room", "?chat=ci-o2", "#A102"), ("12-menu", "menu", "เพิ่มเมนู"), ("13-more", "more", "รายงานยอดขาย"),
-            ("14-report", "report", "ขายดีเดือนนี้"), ("15-reviews", "reviews", "รอร้านตอบ"), ("16-staff", "staff", "เชิญคนใหม่"), ("17-setup", "settings", "วิธีรับ"),
+            ("14-report", "report", "ขายดีวันนี้"), ("15-reviews", "reviews", "รอร้านตอบ"), ("16-staff", "staff", "เชิญคนใหม่"), ("17-setup", "settings", "วิธีรับ"),
         ] {
             open(page)
             see(text)

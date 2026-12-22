@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -73,6 +74,7 @@ import com.kintaewnee.shop.ui.components.CardColumns
 import com.kintaewnee.shop.ui.components.EDGE
 import com.kintaewnee.shop.ui.components.EmptyNote
 import com.kintaewnee.shop.ui.components.GAP
+import com.kintaewnee.shop.ui.components.Hint
 import com.kintaewnee.shop.ui.components.Ic
 import com.kintaewnee.shop.ui.components.Item
 import com.kintaewnee.shop.ui.components.LoadingOrError
@@ -177,7 +179,8 @@ fun WideOrders(now: Long, onSheet: (OrderSheet) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = EDGE), Arrangement.spacedBy(10.dp)) {
         WideNotices(now)
         if (all == null) return@Column LoadingOrError(store.error) { store.loadOrders() }
-        val done = all.count { it.isClosed }
+        LaunchedEffect(store.doneKey) { store.loadDone() }
+        val done = store.closedOrders.size
         fun lane(walkin: String?, keep: (ShopOrder) -> Boolean): List<Ticket> =
             (all.filter(keep).map { Ticket.Order(it) } + store.walkins.filter { it.status == walkin }.map { Ticket.Queue(it) }).sortedBy { it.at }
         // แนวนอน ใหม่ 1 : กำลังทำ 1.97 : พร้อม 1 · แนวตั้งเท่ากันสามช่อง
@@ -420,6 +423,9 @@ fun OrderDetailSheet(id: String, onClose: () -> Unit) {
 @Composable
 fun DoneSheet(onClose: () -> Unit) {
     var sheet by remember { mutableStateOf<OrderSheet?>(null) }
-    Sheet(onClose, "เสร็จแล้ว 6 ชม. ล่าสุด") { DoneList(App.store.orders.orEmpty().filter { it.isClosed }.sortedByDescending { it.updatedAt ?: 0 }) { sheet = it } }
+    Sheet(onClose, "เสร็จแล้ววันนี้") {
+        DoneList(App.store.closedOrders) { sheet = it }
+        Hint(App.store.doneNote)
+    }
     sheet?.let { s -> OrderSheets(s) { sheet = null } }
 }
