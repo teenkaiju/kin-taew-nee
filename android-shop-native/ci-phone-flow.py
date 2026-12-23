@@ -112,7 +112,7 @@ def owner():
     press("ลูกค้าโอนมาไม่ครบ")
     see("เช็กยอดที่เข้าจริง")
     shot("34-admin-help")
-    press("คุยกับแอดมิน", scroll=True, exact=True)
+    press("คุยกับแอดมิน", exact=True)  # ปุ่มอยู่ชิดล่างจอ ไม่ต้องเลื่อนหา
     press("เปิดเมนู")
     see("ให้ทีมช่วยตั้งค่า")
     shot("35-admin-panel")
