@@ -11,11 +11,24 @@ type ItemLite = { id: string; name: string; ingredients?: string[] };
 const flat = (s: string) => s.replace(/\s+/g, "").toLowerCase();
 const MAX = 8;
 
-/** item = เลือกวัตถุดิบของเมนูนี้ · ไม่มี item = เพิ่มเข้าร้าน แล้วเลือกได้ว่าใช้กับเมนูไหน */
-export function IngredientPicker({ item, own, items, onDone }: { item?: ItemLite; own: Ingredient[]; items: ItemLite[]; onDone: () => void }) {
+/** draft = เลือกในฟอร์มเมนู (ยังไม่บันทึก คืนชื่อที่เลือก) · item = เลือกวัตถุดิบของเมนูนี้ · ไม่มี item = เพิ่มเข้าร้าน แล้วเลือกได้ว่าใช้กับเมนูไหน */
+export function IngredientPicker({
+  item: saved,
+  draft,
+  own,
+  items,
+  onDone,
+}: {
+  item?: ItemLite;
+  draft?: { name: string; picked: string[]; onPick: (names: string[]) => void };
+  own: Ingredient[];
+  items: ItemLite[];
+  onDone: () => void;
+}) {
+  const item = saved ?? (draft && { id: "", name: draft.name, ingredients: [] });
   const [data, setData] = useState<{ groups: NameGroup[]; suggest: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [picked, setPicked] = useState<string[]>(() => own.filter((x) => item?.ingredients?.includes(x.id)).map((x) => x.name));
+  const [picked, setPicked] = useState<string[]>(() => draft?.picked ?? own.filter((x) => item?.ingredients?.includes(x.id)).map((x) => x.name));
   const [q, setQ] = useState("");
   const [using, setUsing] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -38,6 +51,10 @@ export function IngredientPicker({ item, own, items, onDone }: { item?: ItemLite
   const typed = picked.filter((x) => !own.some((o) => o.name === x) && !data?.groups.some((g) => g.names.some((n) => n.name === x)));
 
   async function save(itemIds?: string[]) {
+    if (draft) {
+      draft.onPick(picked);
+      return onDone();
+    }
     setBusy(true);
     setError(null);
     try {
@@ -147,7 +164,13 @@ export function IngredientPicker({ item, own, items, onDone }: { item?: ItemLite
           disabled={busy || !data || (!item && !picked.length)}
           onClick={() => (item || !items.length ? save() : setUsing([]))}
         >
-          {item ? t("บันทึก {0}/8 อย่าง", { 0: picked.length }) : picked.length ? t("ต่อไป · เลือกแล้ว {0} อย่าง", { 0: picked.length }) : t("แตะเลือกวัตถุดิบ")}
+          {draft
+            ? t("ใช้ {0}/8 อย่างนี้", { 0: picked.length })
+            : item
+              ? t("บันทึก {0}/8 อย่าง", { 0: picked.length })
+              : picked.length
+                ? t("ต่อไป · เลือกแล้ว {0} อย่าง", { 0: picked.length })
+                : t("แตะเลือกวัตถุดิบ")}
         </button>
       </footer>
     </div>
