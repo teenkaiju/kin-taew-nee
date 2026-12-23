@@ -97,3 +97,18 @@ test("เพิ่มหลายอย่างเข้าหลายเม�
   await call("POST", "/ingredients", { names: [] }, 400);
   assert.equal((await call("GET", "/menu")).ingredients.length, 3);
 });
+
+test("ฟอร์มเมนูหน้าเดียว: เพิ่มและแก้พร้อมวัตถุดิบ ตัวเลือก และปิดขายไว้ก่อน", async () => {
+  const json = { name: "ข้าวหมูกรอบ", price: 6000, description: "กรอบ", options: [], ingredient_names: ["หมูกรอบ", "ข้าวสวย"], available: false };
+  const { id } = await call("POST", "/menu/items", json);
+  assert.deepEqual(await item(id), ["หมูกรอบ", "ข้าวสวย"]);
+  const row = (await call("GET", "/menu")).items.find((x: any) => x.id === id);
+  assert.deepEqual([row.available, row.description], [0, "กรอบ"]);
+  await call("PATCH", `/menu/items/${id}`, { name: "ข้าวหมูแดง", ingredient_names: ["หมูแดง"], available: true });
+  assert.deepEqual(await item(id), ["หมูแดง"]);
+  // แอปรุ่นเก่าไม่ส่งวัตถุดิบมา = ของเดิมอยู่ครบ
+  await call("PATCH", `/menu/items/${id}`, { price: 7000 });
+  assert.deepEqual(await item(id), ["หมูแดง"]);
+  await call("POST", "/menu/items", { name: "ก", price: 100, ingredient_names: Array.from({ length: 9 }, (_, i) => `ข${i}`) }, 400);
+  assert.equal((raw.prepare("SELECT available FROM menu_items WHERE name = 'ข้าวผัดหมู'").get() as any).available, 1);
+});

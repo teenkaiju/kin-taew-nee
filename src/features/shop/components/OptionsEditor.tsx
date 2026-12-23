@@ -44,12 +44,15 @@ export function OptionsEditor({
   initial,
   ingredients,
   onDone,
+  onPick,
 }: {
-  itemId: string;
+  itemId?: string;
   itemName: string;
   initial: OptGroup[];
   ingredients: Ingredient[];
   onDone: () => void;
+  /** ใช้ในฟอร์มเมนู: คืนตัวเลือกให้ฟอร์ม ยังไม่บันทึก */
+  onPick?: (options: OptGroup[]) => void;
 }) {
   const [groups, setGroups] = useState<DraftGroup[]>(() => toDraft(initial));
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +72,10 @@ export function OptionsEditor({
       return { id: g.id, name: g.name.trim(), min: g.required ? 1 : 0, max, choices };
     });
     if (options.some((g) => !g.name || !g.choices.length)) return setError(t("ทุกกลุ่มต้องมีชื่อ และมีตัวเลือกอย่างน้อย 1 อย่าง"));
+    if (onPick) {
+      onPick(options);
+      return onDone();
+    }
     setBusy(true);
     try {
       await api(`/shop/menu/items/${itemId}`, { method: "PATCH", json: { options } });
@@ -192,7 +199,7 @@ export function OptionsEditor({
       </div>
       {error && <div className="error">{error}</div>}
       <button className="btn primary" onClick={save} disabled={busy}>
-        {busy ? t("กำลังบันทึก…") : t("บันทึกตัวเลือก")}
+        {busy ? t("กำลังบันทึก…") : onPick ? t("ใช้ตัวเลือกนี้") : t("บันทึกตัวเลือก")}
       </button>
     </section>
   );

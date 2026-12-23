@@ -335,9 +335,24 @@ shop.post("/menu/items", async (c) => {
   if (!Number.isInteger(price) || price <= 0) return c.json({ error: "ราคาไม่ถูกต้อง" }, 400);
   const options = cleanOptions(b.options);
   if (!options) return c.json({ error: "ตัวเลือกเมนูไม่ถูกต้อง" }, 400);
+  const ings = await namedIngredients(c.env, s.id, b.ingredient_names);
+  if ("error" in ings) return c.json(ings, 400);
   const id = newId();
-  await c.env.DB.prepare("INSERT INTO menu_items (id, shop_id, category_id, name, description, price, sort, options) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, s.id, str(b.category_id, 40) || null, name, str(b.description, 200), price, now(), JSON.stringify(options))
+  await c.env.DB.prepare(
+    "INSERT INTO menu_items (id, shop_id, category_id, name, description, price, sort, options, ingredients, available) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  )
+    .bind(
+      id,
+      s.id,
+      str(b.category_id, 40) || null,
+      name,
+      str(b.description, 200),
+      price,
+      now(),
+      JSON.stringify(options),
+      JSON.stringify(ings.ids ?? []),
+      b.available === false ? 0 : 1
+    )
     .run();
   return c.json({ id });
 });
@@ -366,6 +381,11 @@ shop.patch("/menu/items/:id", async (c) => {
     const ids = cleanIds(b.ingredients);
     if (!ids) return c.json({ error: "วัตถุดิบไม่ถูกต้อง" }, 400);
     (sets.push("ingredients = ?"), vals.push(JSON.stringify(ids)));
+  }
+  if ("ingredient_names" in b) {
+    const ings = await namedIngredients(c.env, s.id, b.ingredient_names);
+    if ("error" in ings) return c.json(ings, 400);
+    (sets.push("ingredients = ?"), vals.push(JSON.stringify(ings.ids ?? [])));
   }
   if ("deleted" in b && b.deleted) (sets.push("deleted_at = ?"), vals.push(now()));
   if (!sets.length) return c.json({ ok: true });
@@ -417,6 +437,16 @@ async function ingredientsByName(env: AppEnv["Bindings"], shopId: string, names:
   if (results.length + add.length > MAX_INGREDIENTS) return null;
   if (add.length) await env.DB.batch(add);
   return { ids, added: add.length };
+}
+
+/** ชื่อวัตถุดิบที่มากับฟอร์มเมนู (ไม่เกิน 8) · ที่ร้านยังไม่มีสร้างให้ */
+async function namedIngredients(env: AppEnv["Bindings"], shopId: string, raw: unknown): Promise<{ ids?: string[] } | { error: string }> {
+  if (raw == null) return {};
+  if (!Array.isArray(raw)) return { error: "วัตถุดิบไม่ถูกต้อง" };
+  const names = [...new Set(raw.map((x) => str(x, 40)).filter(Boolean))];
+  if (names.length > 8) return { error: "เมนูหนึ่งเลือกวัตถุดิบได้ไม่เกิน 8 อย่าง" };
+  const r = names.length ? await ingredientsByName(env, shopId, names) : { ids: [] };
+  return r ? { ids: r.ids } : { error: `วัตถุดิบได้ไม่เกิน ${MAX_INGREDIENTS} รายการ` };
 }
 
 /**
