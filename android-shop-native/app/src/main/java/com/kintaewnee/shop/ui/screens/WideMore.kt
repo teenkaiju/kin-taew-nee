@@ -182,11 +182,9 @@ fun WideMore(desk: MoreDesk) {
     }
     LaunchedEffect(store.refundsPending) { if (store.isOwner && desk.first != null) desk.load() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 32.dp)) {
-        val unread = if (session.unread > 0) "${session.unread} ใหม่" else null
         if (!store.isOwner) {
             Head(store.shop?.name ?: "ร้าน")
             MoreLine(Route.Account, "บัญชี เสียง และหน้าจอ")
-            MoreLine(Route.Notifications, "แจ้งเตือน", unread, hot = unread != null)
             return@Column
         }
         if (desk.refunds.isNotEmpty() || desk.problems.isNotEmpty()) {
@@ -204,14 +202,13 @@ fun WideMore(desk: MoreDesk) {
         MoreLine(Route.Payback, "ยอดโอนคืนจากแอป", "11:00")
         MoreLine(Route.Refunds, "คืนเงินลูกค้าทั้งหมด")
         Head("ร้าน")
-        MoreLine(Route.Notifications, "แจ้งเตือน", unread, hot = unread != null)
         MoreLine(Route.Reviews, "รีวิว", desk.rating?.let { String.format(Locale.US, "%.1f", it) })
         if (desk.problems.isEmpty()) MoreLine(Route.Problems, "ลูกค้าแจ้งปัญหา")
         MoreLine(Route.Settings, "ตั้งค่าร้าน")
         MoreLine(Route.Holidays, "วันหยุดร้าน")
         MoreLine(Route.Staff, "พนักงาน", desk.staff?.let { "$it คน" })
         MoreLine(Route.Tables, "พิมพ์ QR โต๊ะ")
-        MoreLine(Route.Support, "ติดต่อทีมงาน", if (store.supportUnread > 0) "${store.supportUnread} ใหม่" else null, hot = store.supportUnread > 0)
+        MoreLine(Route.Support, "แชทกับแอดมิน", if (store.supportUnread > 0) "${store.supportUnread} ใหม่" else null, hot = store.supportUnread > 0)
         MoreLine(Route.Account, "บัญชี เสียง และหน้าจอ")
     }
 }

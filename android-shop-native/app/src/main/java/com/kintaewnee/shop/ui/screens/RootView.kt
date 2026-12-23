@@ -134,7 +134,7 @@ private fun Splash() = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp
 private typealias TabInfo = RailItem
 
 /** แท็บตามบทบาท: จอแคบ = แถบล่าง · จอกว้าง (แท็บเล็ต) = แถบบน แชทกับเพิ่มเติมเป็นสองช่อง ออเดอร์ใหม่และตรวจสลิปขึ้นเต็มจอ
- *  เจ้าของ: ออเดอร์ แชท เมนู เพิ่มเติม · หน้าร้าน: ออเดอร์ แชท ของหมด เพิ่มเติม · พนักงานส่ง: งานส่ง เพิ่มเติม
+ *  เจ้าของ: ออเดอร์ แชท เมนู แจ้งเตือน เพิ่มเติม · หน้าร้าน: ออเดอร์ แชท ของหมด แจ้งเตือน บัญชี · พนักงานส่ง: งานส่ง แจ้งเตือน บัญชี
  *  ร้านรออนุมัติ: สถานะ เมนู เพิ่มเติม */
 @Composable
 private fun ShopTabs() {
@@ -142,13 +142,14 @@ private fun ShopTabs() {
     val router = App.router
     val shop = store.shop ?: return
     val extra = if (store.isOwner) store.supportUnread else 0
-    val more = TabInfo(Tab.More, "เพิ่มเติม", Icons.Filled.MoreHoriz, App.session.unread + if (store.isOwner) store.supportUnread + store.refundsPending else 0)
+    val more = TabInfo(Tab.More, "เพิ่มเติม", Icons.Filled.MoreHoriz, if (store.isOwner) store.supportUnread + store.refundsPending else 0)
+    val alerts = TabInfo(Tab.Alerts, "แจ้งเตือน", Icons.Filled.NotificationsNone, store.alertsUnread ?: App.session.unread)
     val screen = LocalScreen.current
     val tabs = when {
         store.role == Role.Delivery && screen.wide -> listOf(
-            TabInfo(Tab.Home, "งานส่งของฉัน", Icons.AutoMirrored.Filled.DirectionsBike, store.activeJobs), TabInfo(Tab.More, "บัญชี", Icons.Filled.Person, App.session.unread),
+            TabInfo(Tab.Home, "งานส่งของฉัน", Icons.AutoMirrored.Filled.DirectionsBike, store.activeJobs), alerts, TabInfo(Tab.More, "บัญชี", Icons.Filled.Person),
         )
-        store.role == Role.Delivery -> listOf(TabInfo(Tab.Home, "งานส่ง", Icons.AutoMirrored.Filled.DirectionsBike, store.activeJobs), TabInfo(Tab.More, "บัญชี", Icons.Filled.Person, App.session.unread))
+        store.role == Role.Delivery -> listOf(TabInfo(Tab.Home, "งานส่ง", Icons.AutoMirrored.Filled.DirectionsBike, store.activeJobs), alerts, TabInfo(Tab.More, "บัญชี", Icons.Filled.Person))
         !shop.approved -> listOf(
             TabInfo(Tab.Home, "สถานะ", Icons.Filled.Description), TabInfo(Tab.Menu, "เมนู", Icons.Filled.Restaurant),
             TabInfo(Tab.More, "เพิ่มเติม", Icons.Filled.MoreHoriz, App.session.unread),
@@ -157,9 +158,11 @@ private fun ShopTabs() {
             TabInfo(Tab.Home, "ออเดอร์", Icons.AutoMirrored.Filled.Assignment, store.newOrders),
             TabInfo(Tab.Chat, "แชท", Icons.Filled.Forum, store.chatUnread + extra),
             TabInfo(Tab.Menu, if (store.role == Role.Front) "ของหมด" else "เมนู", Icons.Filled.Restaurant),
-            if (store.role == Role.Front && !screen.wide) TabInfo(Tab.More, "บัญชี", Icons.Filled.Person, App.session.unread) else more,
+            alerts,
+            if (store.role == Role.Front && !screen.wide) TabInfo(Tab.More, "บัญชี", Icons.Filled.Person) else more,
         )
     }
+    LaunchedEffect(router.tab, shop.approved) { if (router.tab == Tab.Alerts && tabs.none { it.tab == Tab.Alerts }) router.alertsInMore() }
     val tab = if (tabs.any { it.tab == router.tab }) router.tab else Tab.Home
     val stack = router.stack(tab)
     val top = stack.lastOrNull()
@@ -253,6 +256,7 @@ private fun TabRoot(tab: Tab, approved: Boolean, role: Role) = if (LocalScreen.c
     Tab.Home -> if (role == Role.Delivery) DeliveriesView() else if (!approved) PendingView() else OrdersView()
     Tab.Chat -> PhoneChats()
     Tab.Menu -> PhoneMenu(edit = App.store.isOwner)
+    Tab.Alerts -> NotificationsPage(root = true)
     Tab.More -> if (!approved && role != Role.Delivery) PendingMore() else if (App.store.isOwner) PhoneMore() else PhoneMe(root = true)
 }
 
@@ -261,6 +265,7 @@ private fun WideRoot(tab: Tab, approved: Boolean, role: Role) = when (tab) {
     Tab.Home -> if (role == Role.Delivery) DeliveriesView() else if (!approved) PendingView() else OrdersView()
     Tab.Chat -> ChatsView()
     Tab.Menu -> if (role == Role.Front) WideSoldOut() else WideMenu()
+    Tab.Alerts -> NotificationsPage()
     Tab.More -> PendingMore()
 }
 

@@ -101,14 +101,13 @@ struct WideMore: View {
         row(.payback, "ยอดโอนคืนจากแอป", "11:00")
         row(.refunds, "คืนเงินลูกค้าทั้งหมด")
         head("ร้าน")
-        row(.notifications, "แจ้งเตือน", session.unread > 0 ? "\(session.unread) ใหม่" : nil, hot: session.unread > 0)
         row(.reviews, "รีวิว", desk.rating.map { String(format: "%.1f", $0) })
         if desk.problems.isEmpty { row(.problems, "ลูกค้าแจ้งปัญหา") }
         row(.settings, "ตั้งค่าร้าน")
         row(.holidays, "วันหยุดร้าน")
         row(.staff, "พนักงาน", desk.staff.map { "\($0) คน" })
         row(.tables, "พิมพ์ QR โต๊ะ")
-        row(.support, "ติดต่อทีมงาน", store.supportUnread > 0 ? "\(store.supportUnread) ใหม่" : nil, hot: store.supportUnread > 0)
+        row(.support, "แชทกับแอดมิน", store.supportUnread > 0 ? "\(store.supportUnread) ใหม่" : nil, hot: store.supportUnread > 0)
         row(.account, "บัญชี เสียง และหน้าจอ")
     }
 
@@ -116,7 +115,6 @@ struct WideMore: View {
     private var staff: some View {
         head(store.shop?.name ?? "ร้าน")
         row(.account, "บัญชี เสียง และหน้าจอ")
-        row(.notifications, "แจ้งเตือน", session.unread > 0 ? "\(session.unread) ใหม่" : nil, hot: session.unread > 0)
     }
 
     private func head(_ s: String) -> some View {

@@ -77,3 +77,31 @@ test("ออกจากร้านหรือบัญชีถูกระ�
   raw.prepare("UPDATE users SET suspended_at = 1 WHERE id = 'own'").run();
   assert.equal((await call("own", "GET", "/shop")).status, 401);
 });
+
+test("สถานะร้าน: ปิดชั่วคราวต้องกดเปิดเอง · ปิดร้านตามเวลาที่ตั้งไว้ · แอปรุ่นเก่ายังใช้ได้", async () => {
+  const set = async (b: object) => (await call("own", "PATCH", "/shop", b)).json.shop;
+  assert.equal((await set({ open_state: "open" })).open_state, "open");
+  assert.equal((await set({ is_open: false })).open_state, "paused");
+  assert.equal((await set({ is_open: true })).open_state, "open");
+  const c = await set({ open_state: "closed" });
+  assert.deepEqual([c.open_state, c.is_open, c.opens_at], ["closed", 0, null]);
+  assert.equal((await call("own", "PATCH", "/shop", { open_state: "x" })).status, 400);
+  assert.equal((await call("front", "PATCH", "/shop", { open_state: "paused" })).status, 403);
+
+  // เปิดตามเวลาทั้งวัน: ปิดชั่วคราวไม่หลุดแม้แก้เวลา · ปิดร้านบอกเวลาเปิดเอง
+  const all = { auto: true, days: Array.from({ length: 7 }, () => [[0, 1440]]) };
+  await set({ open_state: "paused" });
+  assert.equal((await set({ hours: all })).open_state, "paused");
+  assert.equal((await set({ open_state: "open" })).open_state, "open");
+  const d = await set({ open_state: "closed" });
+  assert.equal(d.open_state, "closed");
+  assert.equal((d.opens_at + 7 * 3600) % 86400, 0);
+});
+
+test("ชื่อคนตอบที่ร้านเห็นเป็น แอดมิน เท่านั้น", async () => {
+  const t = Math.floor(Date.now() / 1000);
+  raw.prepare("INSERT INTO support_messages (id, shop_id, sender, author_id, body, created_at) VALUES ('m','s1','team','none','สวัสดี',?)").run(t);
+  const r = await call("own", "GET", "/shop/support");
+  assert.equal(r.json.messages[0].author_name, "แอดมิน");
+  assert.equal(r.json.messages[0].author_id, null);
+});

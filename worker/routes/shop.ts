@@ -16,11 +16,11 @@ import { seal } from "../lib/vault.ts";
 import { findReferrer } from "../services/referral.ts";
 import { CUISINES, cleanIds, cleanOptions, isCuisine } from "../lib/menu-options.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
-import { currentSlot, isShopOpen, parseHours, slotCloseAt } from "../../shared/hours.ts";
+import { PAUSED_UNTIL, currentSlot, dayCloseAt, isShopOpen, nextOpenAt, openState, parseHours } from "../../shared/hours.ts";
 import { onPlatformOrderCompleted } from "../services/invite.ts";
 import { shopPaybackView } from "../services/payback.ts";
 import { PROBLEM_CATEGORIES } from "../../shared/problems.ts";
-import { notify, refundSentNote, statusNote } from "../services/notify.ts";
+import { INBOX_DAYS, inboxScope, notify, refundSentNote, statusNote } from "../services/notify.ts";
 import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
 import { shortName } from "./engage.ts";
 import { QUICK_MAX, SHOP_QUICK_DEFAULT, shopQuickReplies } from "../lib/chat-extras.ts";
@@ -57,6 +57,10 @@ function shopView(s: Shop) {
   return {
     ...s,
     is_open: isShopOpen(s, now()) ? 1 : 0,
+    /** open / paused (ปิดชั่วคราว ต้องกดเปิดเอง) / closed */
+    open_state: openState(s, now()),
+    /** ร้านจะเปิดเองเมื่อไร (โหมดอัตโนมัติ) */
+    opens_at: nextOpenAt(s, now()),
     manual_open: s.is_open,
     hours: parseHours(s.hours ?? null),
     rating: s.rating_count ? Math.round(((s.rating_sum ?? 0) / s.rating_count) * 10) / 10 : null,
@@ -174,6 +178,12 @@ shop.patch("/", async (c) => {
     sets.push(`${col} = ?`);
     vals.push(v);
   };
+  /** คอลัมน์ที่อาจตั้งไปแล้วในคำขอเดียวกัน (SQLite ใช้ค่าขวาสุด แต่เขียนให้ชัด) */
+  const setLast = (col: string, v: unknown) => {
+    const i = sets.indexOf(`${col} = ?`);
+    if (i < 0) set(col, v);
+    else vals[i] = v;
+  };
   if ("name" in b && str(b.name, 80)) set("name", str(b.name, 80));
   if ("description" in b) set("description", str(b.description, 300));
   if ("phone" in b) set("phone", str(b.phone, 20));
@@ -190,18 +200,24 @@ shop.patch("/", async (c) => {
     const h = parseHours(b.hours);
     if (h.auto && !h.days.some((d) => d.length)) return c.json({ error: "ตั้งเวลาเปิดอย่างน้อย 1 วันก่อนเปิดโหมดอัตโนมัติ" }, 400);
     set("hours", JSON.stringify(h));
-    set("closed_until", 0);
+    // กดปิดชั่วคราวไว้ = ยังปิดอยู่จนกว่าจะกดเปิดเอง แม้แก้เวลา
+    if ((s.closed_until ?? 0) < PAUSED_UNTIL) set("closed_until", 0);
   }
-  if ("is_open" in b) {
-    if (b.is_open && s.status !== "approved") return c.json({ error: "ร้านยังไม่ได้รับการอนุมัติ" }, 409);
+  // แอปรุ่นเก่าส่ง is_open: ปุ่มปิดของรุ่นนั้นคือ "ปิดรับออเดอร์ชั่วคราว"
+  const want = "open_state" in b ? b.open_state : "is_open" in b ? (b.is_open ? "open" : "paused") : undefined;
+  if (want !== undefined) {
+    if (want !== "open" && want !== "paused" && want !== "closed") return c.json({ error: "สถานะร้านไม่ถูกต้อง" }, 400);
+    if (want === "open" && s.status !== "approved") return c.json({ error: "ร้านยังไม่ได้รับการอนุมัติ" }, 409);
     const h = parseHours("hours" in b ? b.hours : (s.hours ?? null));
+    const t = now();
     if (h.auto) {
-      // โหมดอัตโนมัติ: ปุ่มปิด = ปิดชั่วคราวถึงหมดช่วงเวลานี้, ปุ่มเปิด = ยกเลิกการปิดชั่วคราว
-      const t = now();
-      const slot = currentSlot(h, t);
-      if (b.is_open && !slot) return c.json({ error: "ตอนนี้อยู่นอกเวลาเปิดที่ตั้งไว้ ปิดโหมดอัตโนมัติก่อนถ้าจะเปิดเอง" }, 409);
-      set("closed_until", b.is_open ? 0 : slot ? slotCloseAt(slot, t) : 0);
-    } else set("is_open", b.is_open ? 1 : 0);
+      // เปิด = ยกเลิกการปิดที่กดไว้ (นอกเวลาก็ยกเลิกได้ ร้านจะเปิดเองตามเวลา) · ปิดร้าน = ถึงหมดวัน
+      if (want === "open" && !currentSlot(h, t) && (s.closed_until ?? 0) <= t) return c.json({ error: "ตอนนี้อยู่นอกเวลาเปิดที่ตั้งไว้ ปิดโหมดอัตโนมัติก่อนถ้าจะเปิดเอง" }, 409);
+      setLast("closed_until", want === "open" ? 0 : want === "paused" ? PAUSED_UNTIL : dayCloseAt(h, t));
+    } else {
+      setLast("is_open", want === "open" ? 1 : 0);
+      setLast("closed_until", want === "paused" ? PAUSED_UNTIL : 0);
+    }
   }
   for (const k of ["accept_pickup", "accept_delivery", "accept_dinein", "payshop_pickup", "payshop_dinein"]) if (k in b) set(k, b[k] ? 1 : 0);
   if ("payshop_enabled" in b) {
@@ -492,7 +508,7 @@ shop.get("/badges", async (c) => {
   const staff = isStaffOnly(c);
   const t = now();
   // 3 อย่างไม่ขึ้นต่อกัน → ถามพร้อมกัน (ร้านเรียกทุก 15 วินาที)
-  const [r, support_unread, refunds_pending] = await Promise.all([
+  const [r, support_unread, refunds_pending, alerts] = await Promise.all([
     c.env.DB.prepare(
       // ข้อความยังไม่อ่าน: ชุดเดียวกับรายการในเมนูแชท (orders + chats ของ GET /orders) ตัวเลขกับรายการจึงตรงกันเสมอ
       `WITH ids AS (${shopChatIds})
@@ -506,12 +522,17 @@ shop.get("/badges", async (c) => {
     staff ? 0 : supportUnreadForShop(c.env, s.id),
     // ตัวเลขบนเมนู "คืนเงินลูกค้า" (ใช้ค่าที่แคชไว้กับหน้าออเดอร์ ไม่เพิ่มคิวรีทุก 15 วินาที)
     staff ? 0 : shopSlowStats(c.env, s.id).then((x) => x.refunds_pending),
+    // แท็บ "แจ้งเตือน": นับแบบเดียวกับ unread ของ /me
+    c.env.DB.prepare(`SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND read_at IS NULL AND created_at > ?${inboxScope(c.req.url)}`)
+      .bind(c.var.user!.id, t - INBOX_DAYS * 86400)
+      .first<{ n: number }>(),
   ]);
   return c.json({
     new_orders: r?.new_orders ?? 0,
     chat_unread: r?.chat_unread ?? 0,
     support_unread,
     refunds_pending,
+    alerts_unread: alerts?.n ?? 0,
   });
 });
 

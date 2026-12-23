@@ -16,50 +16,46 @@ struct ChatsView: View {
         let reply = list.filter(\.needsReply)
         let shown = tab == "reply" ? reply : list
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
-                if pane != nil {
-                    HStack {
-                        Text("แชท").font(.b(18, .bold)).accessibilityAddTraits(.isHeader)
-                        Spacer()
-                        if store.isOwner {
-                            RouteLink(route: .chatSettings, ring: false) { Image(systemName: "text.badge.plus").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 36) }
-                                .accessibilityLabel("ตั้งค่าข้อความด่วน")
-                        }
+            LazyVStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    if store.isOwner { RouteLink(route: .support, ring: false) { AdminChatPill(unread: store.supportUnread) }.buttonStyle(RowButtonStyle()) }
+                    if pane != nil { Text("แชท").font(.b(18, .bold)).lineLimit(1).fixedSize().accessibilityAddTraits(.isHeader) }
+                    Spacer(minLength: 0)
+                    if pane != nil, store.isOwner {
+                        RouteLink(route: .chatSettings, ring: false) { Image(systemName: "text.badge.plus").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).frame(width: 36, height: 42) }
+                            .accessibilityLabel("ตั้งค่าข้อความด่วน")
                     }
                 }
                 Segments(
-                    options: [("reply", reply.isEmpty ? "ต้องตอบ" : "ต้องตอบ · \(reply.count)"), ("all", "ทั้งหมด")]
-                        + (store.isOwner ? [("support", store.supportUnread > 0 ? "ทีมงาน \(store.supportUnread)" : "ทีมงาน")] : []),
+                    options: [("reply", reply.isEmpty ? "ต้องตอบ" : "ต้องตอบ · \(reply.count)"), ("all", "ทั้งหมด")],
                     value: $tab
                 )
                 if store.isOwner, tab != "reply" {
                     RouteLink(route: .support) {
-                        row(icon: "questionmark.circle.fill", letter: "", title: "ทีมกินแถวนี้ · ซัพพอร์ต", time: peek?.last.map { BKK.relative($0.createdAt) } ?? "", body: peek?.last?.body ?? "ถามทีมงานได้ตลอด", unread: store.supportUnread)
+                        row(icon: "questionmark.circle.fill", letter: "", title: "แอดมินกินแถวนี้", time: peek?.last.map { BKK.relative($0.createdAt) } ?? "", body: peek?.last?.body ?? "ถามทีมงานได้ตลอด", unread: store.supportUnread)
                     }
                     .buttonStyle(RowButtonStyle())
                 }
-                if tab != "support" {
-                    if store.orders == nil {
-                        LoadingOrError(error: store.error) { await store.loadOrders() }
-                    } else if shown.isEmpty {
-                        EmptyNote(text: tab == "reply" ? "ตอบลูกค้าครบแล้ว" : "ยังไม่มีออเดอร์ที่คุยได้ตอนนี้")
-                    }
-                    TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                        let now = Int(ctx.date.timeIntervalSince1970)
-                        LazyVStack(spacing: 8) {
-                            ForEach(shown) { o in
-                                RouteLink(route: .chat(o.id)) {
-                                    row(
-                                        icon: nil, letter: String(o.customer.prefix(1)), title: "#\(o.code) · \(o.customer)", time: BKK.relative(o.lastChatAt),
-                                        body: o.chatLast.map { ($0.mine ? "คุณ: " : "") + $0.body } ?? "ยังไม่มีข้อความ", unread: o.unread, status: o.status, wait: waiting(o, now)
-                                    )
-                                }
-                                .buttonStyle(RowButtonStyle())
+                if store.orders == nil {
+                    LoadingOrError(error: store.error) { await store.loadOrders() }
+                } else if shown.isEmpty {
+                    Text(tab == "reply" ? "ตอบลูกค้าครบแล้ว" : "ยังไม่มีแชทจากลูกค้า").hint().padding(.vertical, 12)
+                }
+                TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                    let now = Int(ctx.date.timeIntervalSince1970)
+                    LazyVStack(spacing: 0) {
+                        ForEach(shown) { o in
+                            RouteLink(route: .chat(o.id)) {
+                                row(
+                                    icon: nil, letter: String(o.customer.prefix(1)), title: "#\(o.code) · \(o.customer)", time: BKK.relative(o.lastChatAt),
+                                    body: o.chatLast.map { ($0.mine ? "คุณ: " : "") + $0.body } ?? "ยังไม่มีข้อความ", unread: o.unread, status: o.status, wait: waiting(o, now)
+                                )
                             }
+                            .buttonStyle(RowButtonStyle())
                         }
                     }
                 }
-                Text(store.isOwner ? "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ · แชททีมงานเก็บไว้" : "แชทลูกค้าลบเองหลังออเดอร์จบ 24 ชม.").hint()
+                Text(store.isOwner ? "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ · แชทแอดมินเก็บไว้" : "แชทลูกค้าลบเองหลังออเดอร์จบ 24 ชม.").hint()
             }
             .padding(pane == nil ? 16 : 12)
             .frame(maxWidth: 720)
@@ -119,9 +115,9 @@ struct ChatsView: View {
             }
         }
         .foregroundStyle(Theme.ink)
-        .padding(12)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
+        .padding(.horizontal, 8).padding(.vertical, 12)
+        .background(Theme.surface)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 0.5).padding(.leading, 64) }
         .contentShape(Rectangle())
     }
 }
@@ -897,7 +893,7 @@ struct SupportPage: View {
             .padding(12)
             .background(.bar)
         }
-        .navigationTitle("ทีมกินแถวนี้ · ซัพพอร์ต")
+        .navigationTitle("แอดมินกินแถวนี้")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .task {

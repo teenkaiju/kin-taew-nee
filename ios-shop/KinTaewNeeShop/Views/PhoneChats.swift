@@ -11,28 +11,38 @@ struct PhoneChats: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PhoneTitle(text: "แชท") {
+            HStack(spacing: 12) {
+                if store.isOwner { NavigationLink(value: Route.support) { AdminChatPill(unread: store.supportUnread) }.buttonStyle(RowButtonStyle()) }
+                Text("แชท").font(.b(28, .bold)).lineLimit(1).fixedSize().accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
                 if store.isOwner {
                     NavigationLink(value: Route.chatSettings) { RoundIcon(icon: "text.badge.plus") }.buttonStyle(RowButtonStyle()).accessibilityLabel("ตั้งค่าข้อความด่วน")
                 }
             }
-            PhoneScroll(refresh: { await store.loadOrders(); await loadPeek() }) {
+            .padding(.horizontal, 16).frame(height: 54).frame(maxWidth: 640)
+            PhoneScroll(spacing: 0, refresh: { await store.loadOrders(); await loadPeek() }) {
                 if store.orders == nil {
                     LoadingOrError(error: store.error) { await store.loadOrders() }
                 } else {
                     TimelineView(.periodic(from: .now, by: 30)) { ctx in
                         let now = Int(ctx.date.timeIntervalSince1970)
-                        VStack(spacing: 14) {
-                            if list.isEmpty { PintoEmpty(title: "ยังไม่มีแชทลูกค้า", sub: "มีออเดอร์แล้วคุยกับลูกค้าได้ที่นี่") } else {
-                                PhoneRows(data: list) { o in NavigationLink(value: Route.chat(o.id)) { row(o, now) }.buttonStyle(RowButtonStyle()) }
-                            }
+                        // เต็มกว้าง ชิดบน แบบแอปแชททั่วไป: ห้องแอดมินปักบนสุด แล้วตามด้วยลูกค้า
+                        LazyVStack(spacing: 0) {
                             if store.isOwner {
-                                PhoneGroup { NavigationLink(value: Route.support) { team } }
+                                NavigationLink(value: Route.support) { team }.buttonStyle(RowButtonStyle())
+                                divider
                             }
+                            ForEach(list) { o in
+                                NavigationLink(value: Route.chat(o.id)) { row(o, now) }.buttonStyle(RowButtonStyle())
+                                divider
+                            }
+                            Text((list.isEmpty ? "ยังไม่มีแชทจากลูกค้า\n" : "") + (store.isOwner ? "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ แชทแอดมินเก็บไว้" : "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ"))
+                                .font(.b(13)).foregroundStyle(Theme.muted).padding(16).frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        .background(Theme.surface)
+                        .padding(.horizontal, -16)
                     }
                 }
-                Text(store.isOwner ? "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ แชททีมงานเก็บไว้" : "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ").font(.b(13)).foregroundStyle(Theme.muted).padding(.horizontal, 4)
             }
         }
         .phoneRoot()
@@ -48,19 +58,24 @@ struct PhoneChats: View {
         return line(name: o.customer, code: "#\(o.code)", time: BKK.relative(o.lastChatAt), text: o.chatLast.map { ($0.mine ? "คุณ: " : "") + $0.body } ?? "ยังไม่มีข้อความ", unread: o.unread, wait: wait, status: o.unpaid || o.status == "cancelled" ? o.status : nil)
     }
 
+    private var divider: some View { Rectangle().fill(Theme.line).frame(height: 0.5).padding(.leading, 76) }
+
     private var team: some View {
-        line(name: "ทีมงานกินแถวนี้", code: nil, time: peek?.last.map { BKK.relative($0.createdAt) } ?? "", text: peek?.last?.body ?? "ถามทีมงานได้ตลอด", unread: store.supportUnread, wait: 0)
+        line(name: "แอดมินกินแถวนี้", icon: "questionmark.bubble.fill", code: nil, time: peek?.last.map { BKK.relative($0.createdAt) } ?? "", text: peek?.last?.body ?? "ถามทีมงานได้ตลอด", unread: store.supportUnread, wait: 0)
     }
 
-    private func line(name: String, code: String?, time: String, text: String, unread: Int, wait: Int, status: String? = nil) -> some View {
+    private func line(name: String, icon: String? = nil, code: String?, time: String, text: String, unread: Int, wait: Int, status: String? = nil) -> some View {
         HStack(spacing: 12) {
-            Text(String(name.first { $0.isLetter && !"เแโใไ".contains($0) } ?? "ล")).font(.b(19, .bold))
-                .foregroundStyle(unread > 0 ? .white : Theme.ink)
-                .frame(width: 48, height: 48).background(unread > 0 ? Theme.shop : Color(hex: 0xE4E4E8), in: Circle())
+            Group {
+                if let icon { Image(systemName: icon).font(.system(size: 21, weight: .semibold)) } else { Text(String(name.first { $0.isLetter && !"เแโใไ".contains($0) } ?? "ล")).font(.b(19, .bold)) }
+            }
+                .foregroundStyle(icon != nil ? Theme.brandDark : unread > 0 ? .white : Theme.ink)
+                .frame(width: 48, height: 48).background(icon != nil ? Theme.brandTint : unread > 0 ? Theme.shop : Color(hex: 0xE4E4E8), in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 8) {
                     Text(name).font(.b(16, .bold)).lineLimit(1)
+                    if icon != nil { Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(Theme.muted).accessibilityLabel("ปักหมุด") }
                     if let code { Text(code).font(.b(13, .semibold)).foregroundStyle(Theme.brandDark).padding(.horizontal, 9).padding(.vertical, 1).background(Theme.brandTint, in: Capsule()).fixedSize() }
                     if let status { Pill.order(status).fixedSize() }
                     Spacer(minLength: 0)
@@ -74,10 +89,30 @@ struct PhoneChats: View {
                 }
             }
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 10).padding(.horizontal, 16)
         .frame(minHeight: 76)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel([name, code, status.map(Labels.status), text, unread > 0 ? "ยังไม่อ่าน \(unread)" : nil, wait > 0 ? "รอตอบ \(wait) นาที" : nil].compactMap { $0 }.joined(separator: " "))
+    }
+}
+
+/// ปุ่ม "แชทกับแอดมิน" บนหัวหน้าแชท
+struct AdminChatPill: View {
+    let unread: Int
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "questionmark.bubble").font(.system(size: 15, weight: .semibold))
+            Text("แชทกับแอดมิน").font(.b(14, .semibold)).lineLimit(1)
+            PopBadge(count: unread)
+        }
+        .foregroundStyle(Theme.ink)
+        .padding(.horizontal, 13).frame(height: 42)
+        .background(Theme.surface, in: Capsule())
+        .overlay(Capsule().stroke(Theme.line))
+        .fixedSize()
+        .contentShape(Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("แชทกับแอดมิน" + (unread > 0 ? " ยังไม่อ่าน \(unread)" : ""))
     }
 }

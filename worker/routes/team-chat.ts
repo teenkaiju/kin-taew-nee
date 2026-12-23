@@ -18,7 +18,7 @@ teamChat.get("/team-chat", requireUser, async (c) => {
   const msgs = await teamMessages(c.env, uid);
   if (msgs.length) await markTeamSeen(c.env, uid, "customer", lastAt(msgs));
   return c.json({
-    messages: msgs.map((m) => ({ ...m, author_name: m.sender === "team" ? shortName(m.author_name ?? "ทีมงาน") : null, mine: m.sender === "customer" })),
+    messages: msgs.map((m) => ({ ...m, author_name: m.sender === "team" ? "แอดมิน" : null, mine: m.sender === "customer" })),
     now: now(),
   });
 });

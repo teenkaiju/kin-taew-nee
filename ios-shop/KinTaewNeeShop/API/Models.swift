@@ -126,6 +126,10 @@ struct MyShop: Decodable, Hashable {
     let queueMinutesAuto: Double?
     let hours: Hours?
     let closedUntil: Int?
+    /// open · paused (ปิดชั่วคราว ต้องกดเปิดเอง) · closed
+    let openState: String?
+    /// ร้านจะเปิดเองเมื่อไร (ตั้งเวลาอัตโนมัติไว้)
+    let opensAt: Int?
     let closures: [Closure]?
     let hold: Hold?
     let createdAt: Int?
@@ -136,8 +140,15 @@ struct MyShop: Decodable, Hashable {
     @Flag var payshopHasQr: Bool
 
     var approved: Bool { status == "approved" }
-    /// ปิดชั่วคราวในโหมดเปิด-ปิดอัตโนมัติ
-    func paused(_ now: Int) -> Bool { hours?.auto == true && (closedUntil ?? 0) > now }
+    var isPaused: Bool { openState == "paused" }
+    /// สถานะเต็มประโยค
+    var openWords: String {
+        if isOpen { return "เปิดรับออเดอร์อยู่" }
+        if isPaused { return "ปิดรับออเดอร์ชั่วคราว จนกว่าจะกดเปิดเอง" }
+        return opensAt.map { "ร้านปิดอยู่ เปิดเอง \(BKK.isToday($0) ? "วันนี้ \(BKK.time($0))" : BKK.dayTime($0))" } ?? "ปิดร้านอยู่ ลูกค้าสั่งไม่ได้"
+    }
+    /// กดเปิดได้ตอนนี้ (นอกเวลาที่ตั้งไว้เฉย ๆ = รอเปิดเองตามเวลา)
+    func canOpen(_ now: Int) -> Bool { !isOpen && (isPaused || hours?.auto != true || (closedUntil ?? 0) > now) }
     func extraMinutes(_ now: Int) -> Int { (busyUntil ?? 0) > now ? (busyExtraMin ?? 0) : 0 }
     func deliveryPaused(_ now: Int) -> Bool { (deliveryPauseUntil ?? 0) > now }
     func busy(_ now: Int) -> Bool { extraMinutes(now) > 0 || deliveryPaused(now) }
@@ -145,7 +156,7 @@ struct MyShop: Decodable, Hashable {
 
 struct ShopResponse: Decodable { let shop: MyShop?; let role: ShopRole? }
 struct ShopSaved: Decodable { let shop: MyShop }
-struct Badges: Decodable { let newOrders: Int?; let chatUnread: Int?; let supportUnread: Int?; let refundsPending: Int? }
+struct Badges: Decodable { let newOrders: Int?; let chatUnread: Int?; let supportUnread: Int?; let refundsPending: Int?; let alertsUnread: Int? }
 
 // MARK: - ออเดอร์
 

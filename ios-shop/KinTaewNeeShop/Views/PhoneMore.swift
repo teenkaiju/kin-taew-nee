@@ -54,13 +54,11 @@ struct PhoneMore: View {
             row(.tables, "qrcode", "พิมพ์ QR โต๊ะ")
         }
         PhoneGroup {
-            row(.notifications, "bell", "แจ้งเตือน", session.unread > 0 ? "\(session.unread) ใหม่" : nil, hot: session.unread > 0)
-            PhoneLine()
             row(.refunds, "arrow.uturn.backward", "คืนเงินลูกค้าทั้งหมด")
             PhoneLine()
             row(.problems, "exclamationmark.triangle", "ลูกค้าแจ้งปัญหา")
             PhoneLine()
-            row(.support, "questionmark.circle", "ติดต่อทีมงาน", store.supportUnread > 0 ? "\(store.supportUnread) ใหม่" : nil, hot: store.supportUnread > 0)
+            row(.support, "questionmark.circle", "แชทกับแอดมิน", store.supportUnread > 0 ? "\(store.supportUnread) ใหม่" : nil, hot: store.supportUnread > 0)
             PhoneLine()
             row(.account, "person", "บัญชี เสียง และหน้าจอ")
         }
@@ -143,10 +141,6 @@ struct PhoneMe: View {
             }
             PhoneHead("แอป")
             PhoneGroup {
-                if !store.isOwner {
-                    NavigationLink(value: Route.notifications) { PhoneRow(icon: "bell", title: "แจ้งเตือน", value: session.unread > 0 ? "\(session.unread) ใหม่" : nil, hot: session.unread > 0) }
-                    PhoneLine()
-                }
                 PhoneSwitch(icon: "speaker.wave.2", title: "เสียงเตือน", sub: store.role == .delivery ? "งานใหม่ แชทใหม่ และเสียงสั้นตอนกดปุ่ม ต้องเปิดแอปอยู่" : "ออเดอร์ใหม่ ออเดอร์รอนาน แชทใหม่ และเสียงสั้นตอนกดปุ่ม ต้องเปิดแอปอยู่", on: $sound)
                 PhoneLine()
                 Button { Chime.shared.play(.newOrder, force: true) } label: { PhoneRow(icon: "play.circle", title: "ลองฟังเสียง", chevron: false) }

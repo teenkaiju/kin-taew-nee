@@ -9,6 +9,7 @@ struct RootView: View {
 
     var body: some View {
         ScreenReader { content }
+            .background { IslandGuard() }
             .task(id: session.user?.id) {
                 store.reset()
                 guard session.isLoggedIn else {
@@ -64,7 +65,7 @@ struct Splash: View {
 }
 
 /// แท็บตามบทบาท: จอแคบ = แถบล่าง · จอกว้าง (iPad) = แถบบน แชทกับเพิ่มเติมเป็นสองช่อง ออเดอร์ใหม่และตรวจสลิปขึ้นเต็มจอ
-/// เจ้าของ: ออเดอร์ แชท เมนู เพิ่มเติม · หน้าร้าน: ออเดอร์ แชท ของหมด เพิ่มเติม · พนักงานส่ง: งานส่ง เพิ่มเติม
+/// เจ้าของ: ออเดอร์ แชท เมนู แจ้งเตือน เพิ่มเติม · หน้าร้าน: ออเดอร์ แชท ของหมด แจ้งเตือน บัญชี · พนักงานส่ง: งานส่ง แจ้งเตือน บัญชี
 /// ร้านรออนุมัติ: สถานะ เมนู ข้อมูลร้าน
 struct ShopTabs: View {
     @EnvironmentObject private var session: Session
@@ -78,10 +79,11 @@ struct ShopTabs: View {
     private var pending: Bool { store.shop?.approved != true }
 
     private var items: [RailItem] {
-        let more = RailItem(tab: .more, title: "เพิ่มเติม", icon: "ellipsis", badge: pending ? 0 : session.unread + (store.isOwner ? store.supportUnread + store.refundsPending : 0))
+        let more = RailItem(tab: .more, title: "เพิ่มเติม", icon: "ellipsis", badge: !pending && store.isOwner ? store.supportUnread + store.refundsPending : 0)
+        let alerts = RailItem(tab: .alerts, title: "แจ้งเตือน", icon: "bell", badge: store.alertsUnread ?? session.unread)
         if store.role == .delivery {
-            if screen.wide { return [RailItem(tab: .home, title: "งานส่งของฉัน", icon: "bicycle", badge: store.activeJobs), RailItem(tab: .more, title: "บัญชี", icon: "person", badge: session.unread)] }
-            return [RailItem(tab: .home, title: "งานส่ง", icon: "bicycle", badge: store.activeJobs), RailItem(tab: .more, title: "บัญชี", icon: "person", badge: session.unread)]
+            if screen.wide { return [RailItem(tab: .home, title: "งานส่งของฉัน", icon: "bicycle", badge: store.activeJobs), alerts, RailItem(tab: .more, title: "บัญชี", icon: "person")] }
+            return [RailItem(tab: .home, title: "งานส่ง", icon: "bicycle", badge: store.activeJobs), alerts, RailItem(tab: .more, title: "บัญชี", icon: "person")]
         }
         let front = store.role == .front
         if pending {
@@ -91,7 +93,8 @@ struct ShopTabs: View {
             RailItem(tab: .home, title: "ออเดอร์", icon: "list.clipboard", badge: store.newOrders),
             RailItem(tab: .chat, title: "แชท", icon: "bubble.left.and.bubble.right", badge: store.chatUnread + (store.isOwner ? store.supportUnread : 0)),
             RailItem(tab: .menu, title: front ? "ของหมด" : "เมนู", icon: "fork.knife"),
-            front && !screen.wide ? RailItem(tab: .more, title: "บัญชี", icon: "person", badge: session.unread) : more,
+            alerts,
+            front && !screen.wide ? RailItem(tab: .more, title: "บัญชี", icon: "person") : more,
         ]
     }
 
@@ -124,7 +127,9 @@ struct ShopTabs: View {
             .onAppear {
                 store.takeover = takesOrders
                 pushSlip()
+                fixTab()
             }
+            .onChange(of: router.tab) { _, _ in fixTab() }
             .onChange(of: takesOrders) { _, on in store.takeover = on }
             .onChange(of: wideOrders) { _, _ in pushSlip() }
             .onChange(of: router.slip) { _, _ in pushSlip() }
@@ -144,8 +149,16 @@ struct ShopTabs: View {
         case .home: return router.home.isEmpty
         case .chat: return router.chat.isEmpty
         case .menu: return router.menu.isEmpty
+        case .alerts: return router.alerts.isEmpty
         case .more: return router.more.isEmpty
         }
+    }
+
+    /// ร้านที่ยังไม่อนุมัติไม่มีแท็บแจ้งเตือน: เปิดเป็นหน้าในเพิ่มเติมแทน
+    private func fixTab() {
+        guard router.tab == .alerts, !items.contains(where: { $0.tab == .alerts }) else { return }
+        router.tab = .more
+        router.more = [.notifications]
     }
 
     /// มือถือตรวจสลิปเป็นหน้าที่เลื่อนเข้ามาในแท็บออเดอร์ (จอกว้างขึ้นเต็มจอ)
@@ -181,6 +194,10 @@ struct ShopTabs: View {
                     if screen.wide { if store.role == .front { WideSoldOut() } else { WideMenu() } } else { PhoneMenu(edit: store.isOwner) }
                 }
                 .shopDestinations()
+            }
+        case .alerts:
+            NavigationStack(path: $router.alerts) {
+                Group { if screen.wide { NotificationsPage() } else { PhoneAlerts() } }.shopDestinations()
             }
         case .more:
             SplitStack(path: $router.more, first: store.isOwner ? (pending ? .settings : desk.first ?? .report) : .account) {

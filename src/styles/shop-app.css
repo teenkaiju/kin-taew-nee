@@ -58,16 +58,23 @@
 }
 .sa-dot {
   flex: none;
-  width: 9px;
-  height: 9px;
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
-  background: #22c55e;
+  background: #16a34a;
+  box-shadow: 0 0 0 3px rgb(22 163 74 / 0.18);
 }
 .sa-dot.off {
-  background: var(--sa-muted);
+  background: #52525b;
+  box-shadow: 0 0 0 3px rgb(82 82 91 / 0.16);
+}
+.sa-dot.paused {
+  background: #dc2626;
+  box-shadow: 0 0 0 3px rgb(220 38 38 / 0.18);
 }
 .sa-dot.busy {
   background: #f59e0b;
+  box-shadow: 0 0 0 3px rgb(245 158 11 / 0.22);
 }
 .sa-round,
 .sa-me {
@@ -465,6 +472,7 @@ button.sa-note {
 }
 .sa-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: calc(8px + env(safe-area-inset-top)) 16px 6px;
@@ -487,6 +495,21 @@ button.sa-note {
 .sa-head .who span {
   color: var(--sa-muted);
   font-size: 13px;
+}
+.sa-head .line2 {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sa-head .day {
+  overflow: hidden;
+  color: var(--sa-muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .sa-m .sa-cap {
   padding: 0 14px;
@@ -1345,6 +1368,49 @@ button.sa-note {
 }
 
 /* ---------- แชท ---------- */
+/* หัว: แชทกับแอดมินซ้าย ชื่อหน้าถัดมา ตั้งค่าขวา */
+.shop-chat-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sa .shop-chat-title h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.shop-chat-pin {
+  color: var(--sa-muted);
+}
+.sa .shop-chat-side {
+  padding: 0;
+}
+.sa .shop-chat-rows {
+  gap: 0;
+}
+.sa .shop-chat-row {
+  padding: 12px 16px;
+  border-radius: 0;
+}
+.sa .shop-chat-rows li + li .shop-chat-row {
+  border-top: 1px solid var(--sa-line);
+}
+.sa .shop-chat-rows .empty-row,
+.sa .shop-chat-rows .foot {
+  padding: 14px 16px;
+  border-top: 1px solid var(--sa-line);
+  color: var(--sa-muted);
+  font-size: 13px;
+}
+.sa .shop-chat-rows .foot {
+  font-size: 12px;
+}
+.sa-m .shop-chat-box {
+  margin: 0 -16px;
+}
+.sa-m .shop-chat-side {
+  border-radius: 0;
+}
 .sa .shop-chat-side .shop-seg {
   padding: 12px 12px 4px;
 }

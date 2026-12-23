@@ -102,8 +102,20 @@ struct AccountCard: View {
     }
 }
 
+/// แท็บแจ้งเตือนบนมือถือ
+struct PhoneAlerts: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            PhoneTitle("แจ้งเตือน")
+            NotificationsPage()
+        }
+        .phoneRoot()
+    }
+}
+
 struct NotificationsPage: View {
     @EnvironmentObject private var session: Session
+    @EnvironmentObject private var store: ShopStore
     @EnvironmentObject private var router: Router
     @StateObject private var list = Loader<NotificationsResponse>("/notifications?lang=th")
 
@@ -134,12 +146,18 @@ struct NotificationsPage: View {
                 LoadingOrError(error: list.error) { await list.load() }
             }
         }
-        .task {
-            await list.load()
-            guard list.data?.notifications.contains(where: { !$0.read }) == true else { return }
-            try? await APIClient.shared.run("POST", "/notifications/read")
-            await session.refreshUnread()
-        }
+        .task { await open() }
+        // มีเรื่องใหม่เข้ามาระหว่างเปิดหน้านี้ค้างไว้
+        .onChange(of: store.alertsUnread) { old, new in if (new ?? 0) > (old ?? 0) { Task { await open() } } }
+    }
+
+    /// เปิดดูแล้ว = อ่านแล้วทั้งหมด (จุดยังแสดงในรอบนี้ ให้รู้ว่าอันไหนใหม่)
+    private func open() async {
+        await list.load()
+        guard list.data?.notifications.contains(where: { !$0.read }) == true else { return }
+        try? await APIClient.shared.run("POST", "/notifications/read")
+        store.alertsUnread = 0
+        await session.refreshUnread()
     }
 }
 

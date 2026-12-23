@@ -12,7 +12,7 @@ import { haptic } from "@/lib/haptics.ts";
 import { t } from "@/lib/i18n.ts";
 import { GrantBox, useSupport } from "./SupportPage.tsx";
 import { SupportThread } from "@/components/SupportThread.tsx";
-import { BackIcon } from "@/features/shop/icons.tsx";
+import { BackIcon, Glyph } from "@/features/shop/icons.tsx";
 
 type Peek = { unread: number; last: { body: string; created_at: number } | null };
 const SUPPORT = "support";
@@ -98,7 +98,7 @@ function SupportPane({ onSeen }: { onSeen: () => void }) {
       <ErrorBox message={error} />
       <GrantBox data={data} reload={load} onError={setError} />
       <SupportThread
-        title={t("ทีมกินแถวนี้ · ซัพพอร์ต")}
+        title={t("แอดมินกินแถวนี้")}
         sub={t("ตอบในเวลาทำการ 9:00–21:00")}
         messages={data.messages}
         sendPath="/shop/support/messages"
@@ -125,7 +125,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
   const [chats, setChats] = useState<ShopOrder[]>(kept?.chats ?? []);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(() => new URLSearchParams(location.search).get("chat")); // จากการ์ดออเดอร์และแจ้งเตือน
-  const [tab, setTab] = useState<"reply" | "all" | "support">("all");
+  const [tab, setTab] = useState<"reply" | "all">("all");
   const [peek, setPeek] = useState<Peek | null>(null);
   const [room, setRoom] = useState<ChatResp | null>(null);
   const [busy, setBusy] = useState(false);
@@ -163,11 +163,10 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
   }, []);
   const supportSeen = useCallback(() => setPeek((p) => (p ? { ...p, unread: 0 } : p)), []);
   const replyCount = list.filter(needsReply).length;
-  const shownOrders = tab === "support" ? [] : tab === "reply" ? list.filter(needsReply) : list;
+  const shownOrders = tab === "reply" ? list.filter(needsReply) : list;
   const TABS: [typeof tab, string, number][] = [
     ["reply", t("ต้องตอบ"), replyCount],
     ["all", t("ทั้งหมด"), 0],
-    ...(owner ? [["support", t("ทีมงาน"), peek?.unread ?? 0] as [typeof tab, string, number]] : []),
   ];
   const onRoom = useCallback((r: ChatResp) => setRoom(r), []);
   useEffect(() => setRoom(null), [open]);
@@ -290,21 +289,39 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
 
   return (
     <div className="stack shop-chat" style={{ gap: 12 }}>
-      <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
-        <h1>{t("แชท")}</h1>
+      <header className="shop-chat-title">
         {owner && (
-          <button type="button" className="kc-btn sm" onClick={() => setOpen(SETTINGS)} aria-current={open === SETTINGS ? "true" : undefined}>
-            {t("ตั้งค่าข้อความด่วน")}
+          <button type="button" className="sa-cap" onClick={() => setOpen(SUPPORT)} aria-current={open === SUPPORT ? "true" : undefined}>
+            <Glyph name="help" />
+            <span className="lbl">{t("แชทกับแอดมิน")}</span>
+            {!!peek?.unread && (
+              <span className="sa-badge">
+                {peek.unread > 9 ? "9+" : peek.unread}
+                <span className="sr-only">{t("ยังไม่อ่าน {0}", { 0: peek.unread })}</span>
+              </span>
+            )}
           </button>
         )}
-      </div>
+        <h1>{t("แชท")}</h1>
+        {owner && (
+          <button
+            type="button"
+            className="sa-round"
+            onClick={() => setOpen(SETTINGS)}
+            aria-current={open === SETTINGS ? "true" : undefined}
+            aria-label={t("ตั้งค่าข้อความด่วน")}
+          >
+            <Glyph name="sliders" />
+          </button>
+        )}
+      </header>
       <ErrorBox message={error} />
       {!orders ? (
         <Loading />
       ) : (
         <div className={`shop-chat-box${cur && roomy ? " three" : ""}`}>
           <div className="shop-chat-side">
-            {TABS.length > 0 && (
+            {list.length > 0 && (
               <div className="seg-tabs shop-seg" role="tablist" aria-label={t("ประเภทแชท")}>
                 {TABS.map(([k, label, n]) => (
                   <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
@@ -315,40 +332,35 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
               </div>
             )}
             <ul className="shop-chat-rows" aria-label={t("รายการแชท")}>
-              {owner && tab !== "reply" && (
-                <>
-                  <li className="sec">{t("ทีมกินแถวนี้")}</li>
-                  {row(
-                    SUPPORT,
-                    <HelpIcon />,
-                    t("ทีมกินแถวนี้ · ซัพพอร์ต"),
-                    peek?.last ? timeTH(peek.last.created_at) : "",
-                    peek?.last ? t(peek.last.body) : t("ถามทีมงานได้ตลอด"),
-                    peek?.unread ?? 0,
-                    true
-                  )}
-                </>
-              )}
-              {tab !== "support" && (
-                <>
-                  <li className="sec">{t("ลูกค้า · ตามออเดอร์")}</li>
-                  {shownOrders.length === 0 && <li className="empty-row">{tab === "reply" ? t("ตอบลูกค้าครบแล้ว") : t("ยังไม่มีออเดอร์ที่คุยได้ตอนนี้")}</li>}
-                  {shownOrders.map((o) =>
-                    row(
-                      o.id,
-                      (o.customer_name || "#").slice(0, 1),
-                      <>
-                        {o.customer_name} <span className="sa-code-pill">#{o.code}</span>
-                      </>,
-                      timeTH(lastAt(o)),
-                      o.chat_last ? `${o.chat_last.mine ? t("คุณ: ") : ""}${o.chat_last.body}` : t("ยังไม่มีข้อความ"),
-                      o.chat_unread,
-                      false,
-                      o.status,
-                      o.chat_last && waiting(o) && nowS - o.chat_last.at >= WAIT_ALERT_SEC ? Math.floor((nowS - o.chat_last.at) / 60) : 0
-                    )
-                  )}
-                </>
+              {/* ห้องแอดมินปักบนสุดเสมอ แล้วตามด้วยลูกค้า */}
+              {owner &&
+                tab !== "reply" &&
+                row(
+                  SUPPORT,
+                  <HelpIcon />,
+                  <>
+                    {t("แอดมินกินแถวนี้")} <Glyph name="pin" size={14} className="shop-chat-pin" />
+                  </>,
+                  peek?.last ? timeTH(peek.last.created_at) : "",
+                  peek?.last ? t(peek.last.body) : t("ถามทีมงานได้ตลอด"),
+                  peek?.unread ?? 0,
+                  true
+                )}
+              {shownOrders.length === 0 && <li className="empty-row">{tab === "reply" ? t("ตอบลูกค้าครบแล้ว") : t("ยังไม่มีแชทจากลูกค้า")}</li>}
+              {shownOrders.map((o) =>
+                row(
+                  o.id,
+                  (o.customer_name || "#").slice(0, 1),
+                  <>
+                    {o.customer_name} <span className="sa-code-pill">#{o.code}</span>
+                  </>,
+                  timeTH(lastAt(o)),
+                  o.chat_last ? `${o.chat_last.mine ? t("คุณ: ") : ""}${o.chat_last.body}` : t("ยังไม่มีข้อความ"),
+                  o.chat_unread,
+                  false,
+                  o.status,
+                  o.chat_last && waiting(o) && nowS - o.chat_last.at >= WAIT_ALERT_SEC ? Math.floor((nowS - o.chat_last.at) / 60) : 0
+                )
               )}
               <li className="foot">{owner ? t("แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ · แชททีมงานเก็บไว้") : t("แชทลูกค้าลบเองหลังออเดอร์จบ 24 ชม.")}</li>
             </ul>

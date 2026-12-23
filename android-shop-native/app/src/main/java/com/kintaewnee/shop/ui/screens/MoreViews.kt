@@ -54,6 +54,7 @@ import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Labels
 import com.kintaewnee.shop.ui.Route
 import com.kintaewnee.shop.ui.baht
+import com.kintaewnee.shop.ui.components.PhoneTitle
 import com.kintaewnee.shop.ui.components.Ask
 import com.kintaewnee.shop.ui.components.AskDialog
 import com.kintaewnee.shop.ui.components.Card
@@ -127,18 +128,22 @@ fun LeaveCard() {
     AskDialog(ask) { ask = null }
 }
 
+/** root = แท็บแจ้งเตือนบนมือถือ (หัวใหญ่แบบแท็บอื่น) */
 @Composable
-fun NotificationsPage() {
+fun NotificationsPage(root: Boolean = false) {
     val list = rememberLoader<NotificationsResponse>("/notifications?lang=th")
     val d = list.data
     LaunchedEffect(d) {
         if (d?.notifications?.any { !it.read } == true) {
             quiet { Api.run("POST", "/notifications/read") }
+            App.store.alertsSeen()
             App.session.refreshUnread()
         }
     }
+    // มีเรื่องใหม่เข้ามาระหว่างเปิดหน้านี้ค้างไว้
+    LaunchedEffect(App.store.alertsUnread) { if ((App.store.alertsUnread ?: 0) > 0 && d != null) list.load() }
     val columns = rememberColumns()
-    LazyPage("แจ้งเตือนของร้าน", refresh = { list.load() }, gap = 8.dp) {
+    LazyPage("แจ้งเตือนของร้าน", refresh = { list.load() }, gap = 8.dp, header = if (root) ({ PhoneTitle("แจ้งเตือน") }) else null) {
         if (d == null) return@LazyPage item { LoadingOrError(list.error) { list.load() } }
         if (d.notifications.isEmpty()) item { EmptyNote("ยังไม่มีแจ้งเตือน") }
         grid(d.notifications, columns, { it.id }, "noti", 8.dp) { n, m ->
