@@ -3,7 +3,7 @@ import { api, baht, METHOD_TH } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { getLang, t, locale } from "@/lib/i18n.ts";
-import { useNarrow } from "@/lib/use-narrow.ts";
+import { useWide } from "@/lib/use-wide.ts";
 
 type Report = {
   today: string;
@@ -33,7 +33,7 @@ export default function ReportPage() {
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<"day" | "month">("day");
   const [period, setPeriod] = useState<"today" | "week" | "month">("today");
-  const narrow = useNarrow();
+  const narrow = !useWide();
   useEffect(() => {
     fetchRecent<Report>("/shop/report")
       .then(setR)

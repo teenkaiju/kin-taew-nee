@@ -1,87 +1,95 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
+import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { toast } from "@/lib/motion.tsx";
 import { t } from "@/lib/i18n.ts";
+import { PintoEmpty, Switch } from "@/features/shop/components/Sheet.tsx";
 
-type Item = { id: string; name: string; available: number };
+type Item = { id: string; name: string; available: number; sellable: number };
 type Ing = { id: string; name: string; available: number };
+type Menu = { items: Item[]; ingredients?: Ing[] };
 
-/** ปุ่ม "หมด" แบบกดเดียวจากหน้าออเดอร์ (ไม่ต้องเข้าหน้าเมนู) */
-export function SoldOutQuick({ defaultOpen = false }: { defaultOpen?: boolean } = {}) {
-  const [items, setItems] = useState<Item[] | null>(() => (defaultOpen ? (last<{ items: Item[] }>("/shop/menu")?.items ?? null) : null));
-  const [ings, setIngs] = useState<Ing[]>(() => (defaultOpen ? (last<{ ingredients?: Ing[] }>("/shop/menu")?.ingredients ?? []) : []));
-  const [open, setOpen] = useState(defaultOpen);
+/** วัตถุดิบเป็นปุ่ม: แตะเมื่อหมด เมนูที่ใช้ปิดตามเอง (ของหมดขึ้นก่อน) */
+export function StockGrid({ list, onToggle }: { list: Ing[]; onToggle: (x: Ing) => void }) {
+  if (!list.length) return null;
+  return (
+    <div className="sa-stock">
+      {[...list]
+        .sort((a, b) => a.available - b.available)
+        .map((x) => (
+          <button key={x.id} className={x.available ? "" : "out"} aria-pressed={!x.available} onClick={() => onToggle(x)}>
+            <b>{x.name}</b>
+            <span>{x.available ? t("มีของ") : t("หมด")}</span>
+          </button>
+        ))}
+    </div>
+  );
+}
+
+/** หน้า "ของหมด" ของพนักงานหน้าร้าน/ครัว: เปิดปิดขายอย่างเดียว */
+export function SoldOutQuick() {
+  const [kept] = useState(() => last<Menu>("/shop/menu"));
+  const [items, setItems] = useState<Item[] | null>(kept?.items ?? null);
+  const [ings, setIngs] = useState<Ing[]>(kept?.ingredients ?? []);
+  const [error, setError] = useState<string | null>(null);
   const load = useCallback(
     () =>
-      fetchRecent<{ items: Item[]; ingredients: Ing[] }>("/shop/menu").then((r) => {
-        setItems(r.items);
-        setIngs(r.ingredients ?? []);
-      }),
+      fetchRecent<Menu>("/shop/menu")
+        .then((r) => {
+          setItems(r.items);
+          setIngs(r.ingredients ?? []);
+          setError(null);
+        })
+        .catch((e) => setError(e.message)),
     []
   );
   useEffect(() => {
-    if (open) load().catch(() => {});
-  }, [open, load]);
-  const out = (items?.filter((i) => !i.available).length ?? 0) + ings.filter((x) => !x.available).length;
+    load();
+  }, [load]);
 
-  async function toggleIng(x: Ing) {
-    setIngs((list) => list.map((y) => (y.id === x.id ? { ...y, available: y.available ? 0 : 1 } : y)));
+  /** เปลี่ยนบนจอทันที แล้วโหลดของจริงมาแทน (บันทึกไม่ได้ก็กลับเป็นของเดิม) */
+  async function save(path: string, available: boolean) {
     try {
-      await api(`/shop/ingredients/${x.id}`, { method: "PATCH", json: { available: !x.available } });
-    } catch {
-      load();
+      await api(path, { method: "PATCH", json: { available } });
+    } catch (e: any) {
+      toast(e.message);
     }
+    load();
   }
-
-  async function toggle(i: Item) {
-    setItems((list) => list?.map((x) => (x.id === i.id ? { ...x, available: x.available ? 0 : 1 } : x)) ?? null);
-    try {
-      await api(`/shop/menu/items/${i.id}`, { method: "PATCH", json: { available: !i.available } });
-    } catch {
-      load();
-    }
+  function toggleIng(x: Ing) {
+    setIngs((l) => l.map((y) => (y.id === x.id ? { ...y, available: x.available ? 0 : 1 } : y)));
+    void save(`/shop/ingredients/${x.id}`, !x.available);
+  }
+  function toggle(i: Item) {
+    if (i.available && !i.sellable) return toast(t("เปิดวัตถุดิบที่หมดก่อน ถึงจะขายเมนูนี้ได้"));
+    setItems((l) => l?.map((x) => (x.id === i.id ? { ...x, available: i.available ? 0 : 1, sellable: i.available ? 0 : 1 } : x)) ?? null);
+    void save(`/shop/menu/items/${i.id}`, !i.available);
   }
 
   return (
-    <section className="card stack" style={{ gap: 8 }}>
-      <button
-        className="row between"
-        style={{ border: 0, background: "none", padding: 0, font: "inherit", cursor: "pointer" }}
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-      >
-        <strong>{t("ของหมด · กดเร็ว")}</strong>
-        <span className="small muted">{open ? t("ซ่อน") : out ? t("หมดอยู่ {n} รายการ", { n: out }) : t("เปิดดู")}</span>
-      </button>
-      {open && ings.length > 0 && (
-        <>
-          <span className="small muted">{t("วัตถุดิบ (หมดแล้วเมนู/ตัวเลือกที่ผูกไว้หมดตาม)")}</span>
-          <div className="chips" style={{ flexWrap: "wrap" }}>
-            {ings.map((x) => (
-              <button key={x.id} className={`chip${x.available ? "" : " off"}`} aria-pressed={!x.available} onClick={() => toggleIng(x)}>
-                {x.available ? x.name : `${x.name} · ${t("หมด")}`}
-              </button>
-            ))}
-          </div>
-          <span className="small muted">{t("เมนู")}</span>
-        </>
-      )}
-      {open && (
-        <div className="chips" style={{ flexWrap: "wrap" }}>
-          {!items && <span className="small muted">{t("กำลังโหลด…")}</span>}
-          {items?.map((i) => (
-            <button
-              key={i.id}
-              className={`chip${i.available ? "" : " off"}`}
-              aria-pressed={!i.available}
-              onClick={() => toggle(i)}
-              title={i.available ? t("กดเมื่อหมด") : t("กดเพื่อเปิดขาย")}
-            >
-              {i.available ? i.name : `${i.name} · ${t("หมด")}`}
-            </button>
+    <div className="sa-page">
+      <h1>{t("ของหมด")}</h1>
+      <ErrorBox message={error} />
+      <p className="small muted">{t("แตะวัตถุดิบที่หมด เมนูที่ใช้จะปิดให้เอง · แก้เมนูและราคาได้เฉพาะเจ้าของร้าน")}</p>
+      <StockGrid list={ings} onToggle={toggleIng} />
+      {!items ? (
+        !error && <Loading />
+      ) : items.length === 0 ? (
+        <PintoEmpty title={t("ยังไม่มีเมนู")} />
+      ) : (
+        <ul className="sa-items">
+          {items.map((i) => (
+            <li key={i.id} className="sa-item">
+              <span className="txt">
+                <strong className={i.sellable ? "" : "off"}>{i.name}</strong>
+                {!i.sellable && <span className="why">{i.available ? t("วัตถุดิบหมด") : t("ปิดขายไว้")}</span>}
+              </span>
+              <Switch on={!!i.sellable} label={t("ขาย {0}", { 0: i.name })} onChange={() => toggle(i)} />
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-    </section>
+    </div>
   );
 }

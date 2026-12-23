@@ -119,7 +119,7 @@ export default function ClosuresPage({ shop, onSaved }: { shop: MyShop; onSaved:
       <form className="sv2-card" onSubmit={add}>
         <div className="sv2-card-body">
           <strong>{t("เพิ่มวันหยุด")}</strong>
-          <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))", gap: 8 }}>
             <label className="stack" style={{ gap: 4 }}>
               <span className="small">{t("ตั้งแต่")}</span>
               <input

@@ -1139,7 +1139,7 @@ a.shop-choice:hover {
   margin: 12px 16px 0;
 }
 /* มือถือ: รายการเต็มกว้าง แถวมีเส้นคั่น · ห้องแชทเต็มหน้า */
-@media (max-width: 760px) {
+@media (max-width: 699.98px) {
   .shop-chat-box {
     display: block;
     border: 0;
