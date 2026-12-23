@@ -696,7 +696,7 @@ fun shareFile(context: Context, name: String): Pair<File, Uri> {
 
 /** ดูรูปในแชทเต็มจอ + บันทึก/ส่งต่อ */
 @Composable
-private fun PhotoViewer(path: String, title: String, onClose: () -> Unit) {
+internal fun PhotoViewer(path: String, title: String, note: String = "รูปในแชทลบพร้อมแชท 24 ชม. หลังออเดอร์จบ · บันทึกเก็บไว้ได้", onClose: () -> Unit) {
     val context = LocalContext.current
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
@@ -713,7 +713,7 @@ private fun PhotoViewer(path: String, title: String, onClose: () -> Unit) {
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { ZoomImage(path) }
-            T("รูปในแชทลบพร้อมแชท 24 ชม. หลังออเดอร์จบ · บันทึกเก็บไว้ได้", KType.caption, Color.White.copy(alpha = 0.7f), Modifier.fillMaxWidth().padding(16.dp), TextAlign.Center)
+            T(note, KType.caption, Color.White.copy(alpha = 0.7f), Modifier.fillMaxWidth().padding(16.dp), TextAlign.Center)
         }
     }
 }
@@ -788,6 +788,11 @@ fun SupportPage() {
     val support = rememberLoader<SupportResponse>("/shop/support")
     val owner = LocalLifecycleOwner.current
     var text by rememberSaveable { mutableStateOf("") }
+    // เรื่องที่เลือกในเมนูช่วยเหลือ (ส่งไปกับข้อความแรก = หัวข้อเคส)
+    var topic by rememberSaveable { mutableStateOf<String?>(null) }
+    var plus by remember { mutableStateOf(false) }
+    var form by remember { mutableStateOf<AdminForm?>(null) }
+    var viewing by remember { mutableStateOf<SupportMessage?>(null) }
     LaunchedEffect(owner) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
@@ -797,7 +802,23 @@ fun SupportPage() {
         }
     }
     val d = support.data
-    LaunchedEffect(d) { if (d != null) App.store.supportSeen() }
+    LaunchedEffect(d) {
+        if (d != null) App.store.supportSeen()
+        if (d?.kase?.open == true) topic = null
+    }
+    // ยังไม่มีเคสเปิดอยู่: ต้องเลือกเรื่องก่อนถึงพิมพ์ได้
+    val asking = d?.help != null && topic == null
+
+    /** ข้อความหรือการ์ดจากแผงเมนู */
+    fun post(body: Map<String, Any?>, done: () -> Unit = {}) = launchApp {
+        if (support.run { Api.run("POST", "/shop/support/messages", if (body["topic"] == null) body + ("topic" to topic) else body) }) {
+            plus = false
+            done()
+        } else Toast.show(support.error ?: "ส่งไม่สำเร็จ")
+    }
+    fun photo(uri: Uri) = launchApp {
+        if (support.run { Api.upload("/shop/support/photo?topic=${topic.orEmpty()}", ImageEncoder.chatPhoto(App.context, uri)) }) plus = false else Toast.show(support.error ?: "ส่งรูปไม่สำเร็จ")
+    }
 
     Column(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
         TopBar("แอดมินกินแถวนี้", routerBack)
@@ -806,8 +827,18 @@ fun SupportPage() {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, PaddingValues(16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom), horizontalAlignment = Alignment.CenterHorizontally) {
             if (d == null) item("load") { LoadingOrError(support.error) { support.load() } }
             else {
-                items(d.messages.asReversed(), key = { it.id }) { SupportRow(it) }
-                if (d.messages.isEmpty()) item("empty") { Hint("ยังไม่มีข้อความ ทักทีมงานได้เลย") }
+                // รายการกลับหัว: ตัวแรกอยู่ล่างสุด
+                val help = d.help
+                if (asking && help != null) item("help") { HelpMenu(help) { topic = it } }
+                val k = d.kase
+                if (k != null && !k.open && (k.canRate || k.stars != null)) item("rate${k.no}") {
+                    RateCase(k, support.busy) { stars, note ->
+                        support.go { Api.run("POST", "/shop/support/cases/${k.no}/rate", mapOf("stars" to stars, "note" to note)) }
+                    }
+                }
+                items(d.messages.asReversed(), key = { it.id }) { m -> SupportRow(m) { viewing = m } }
+                if (k != null && k.open) item("case") { Hint("เคส #${k.no} · ${k.title}", align = TextAlign.Center) }
+                if (d.messages.isEmpty() && !asking) item("empty") { Hint("ยังไม่มีข้อความ ทักทีมงานได้เลย") }
                 item("top") {
                     Column(Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                         Grant(d, support.busy) { path -> support.go { Api.run("POST", path) } }
@@ -825,19 +856,20 @@ fun SupportPage() {
                 }
             }
         }
-        Column(Modifier.background(K.colors.surface)) {
+        if (d != null && !asking) Column(Modifier.background(K.colors.surface)) {
             Line()
+            if (plus) AdminPanel(support.busy, { photo(it) }) { form = it }
             Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
+                PlusButton(plus) { plus = !plus }
                 MessageField(text, { text = it.take(1000) }, "ข้อความถึงทีมงาน", Modifier.weight(1f))
                 PrimaryButton("ส่ง", full = false, height = 46.dp, enabled = !support.busy && text.isNotBlank()) {
-                    val body = text.trim()
-                    launchApp {
-                        if (support.run { Api.run("POST", "/shop/support/messages", mapOf("body" to body)) }) text = "" else Toast.show(support.error ?: "ส่งไม่สำเร็จ")
-                    }
+                    post(mapOf("body" to text.trim())) { text = "" }
                 }
             }
         }
     }
+    form?.let { f -> AdminFormSheet(f, { form = null }) { post(it) } }
+    viewing?.let { m -> PhotoViewer("/shop/support/photos/${m.id}", "${if (m.mine) "คุณ" else "แอดมิน"} · ${BKK.dayTime(m.createdAt)}", "รูปในห้องนี้ลบเองใน 90 วัน · บันทึกเก็บไว้ได้") { viewing = null } }
 }
 
 @Composable
@@ -876,12 +908,16 @@ private fun Grant(d: SupportResponse, busy: Boolean, act: (String) -> Unit) {
 }
 
 @Composable
-private fun SupportRow(m: SupportMessage) {
+private fun SupportRow(m: SupportMessage, onPhoto: () -> Unit) {
     val context = LocalContext.current
     if (m.sender == "system") return Hint("${m.body} · ${BKK.time(m.createdAt)}", align = TextAlign.Center)
     Side(m.mine) {
         if (!m.mine && m.authorName != null) T(m.authorName, KType.caption.semibold())
-        TextBubble(m.body, m.mine) { context.copyText(m.body) }
+        when {
+            m.kind == "image" -> AuthImage("/shop/support/photos/${m.id}", Modifier.size(200.dp).tap(onClick = onPhoto).clip(RoundedCornerShape(16.dp)), label = "รูปที่ร้านส่ง แตะเพื่อดูเต็มจอ")
+            m.meta != null -> ChatCard(supportCardTitle(m.kind, m.meta)) { SupportCardBody(m.kind, m.meta) }
+            else -> TextBubble(m.body, m.mine) { context.copyText(m.body) }
+        }
         T(BKK.relative(m.createdAt), KType.caption2, K.colors.muted)
     }
 }

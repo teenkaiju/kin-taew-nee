@@ -720,6 +720,7 @@ struct PhotoViewer: View {
     let path: String
     let title: String
     let at: Int
+    var note = "รูปในแชทลบพร้อมแชท 24 ชม. หลังออเดอร์จบ · บันทึกเก็บไว้ได้"
     @Environment(\.dismiss) private var dismiss
     @State private var image: UIImage?
     var body: some View {
@@ -728,7 +729,7 @@ struct PhotoViewer: View {
                 Spacer()
                 ZoomImage(path: path)
                 Spacer()
-                Text("รูปในแชทลบพร้อมแชท 24 ชม. หลังออเดอร์จบ · บันทึกเก็บไว้ได้").font(.kCaption).foregroundStyle(.white.opacity(0.7))
+                Text(note).font(.kCaption).foregroundStyle(.white.opacity(0.7))
             }
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -843,6 +844,14 @@ struct SupportPage: View {
     @StateObject private var support = Loader<SupportResponse>("/shop/support")
     @State private var text = ""
     @State private var busy = false
+    /// เรื่องที่เลือกในเมนูช่วยเหลือ (ส่งไปกับข้อความแรก = หัวข้อเคส)
+    @State private var topic: String?
+    @State private var plus = false
+    @State private var camera = false
+    @State private var form: AdminForm?
+    @State private var viewing: SupportMessage?
+    /// ยังไม่มีเคสเปิดอยู่: ต้องเลือกเรื่องก่อนถึงพิมพ์ได้
+    private var asking: Bool { support.data?.help != nil && topic == nil }
 
     private static let can = ["เมนู ตัวเลือก วัตถุดิบ", "รูป", "เวลาเปิด-ปิด", "ค่าส่ง แผนที่"]
     private static let cannot = ["พร้อมเพย์ สลิป ยอดเงิน", "Token", "ออเดอร์ของลูกค้า"]
@@ -865,8 +874,11 @@ struct SupportPage: View {
                                 }
                             }
                         }
-                        if d.messages.isEmpty { Text("ยังไม่มีข้อความ ทักทีมงานได้เลย").hint().frame(maxWidth: .infinity) }
+                        if d.messages.isEmpty, !asking { Text("ยังไม่มีข้อความ ทักทีมงานได้เลย").hint().frame(maxWidth: .infinity) }
+                        if let k = d.case, k.open { Text("เคส #\(k.no) · \(k.title)").hint().frame(maxWidth: .infinity) }
                         ForEach(d.messages) { m in message(m) }
+                        if let k = d.case, !k.open { RateCaseCard(info: k, send: { rate(k.no, $0, $1) }, busy: busy).id(k.no) }
+                        if asking, let help = d.help { HelpMenuView(topics: help) { topic = $0 } }
                     } else {
                         LoadingOrError(error: support.error) { await support.load() }
                     }
@@ -884,15 +896,11 @@ struct SupportPage: View {
             }
         }
         .background(Theme.bgSoft)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack(alignment: .bottom, spacing: 8) {
-                TextField("ข้อความถึงทีมงาน", text: $text, axis: .vertical).font(.kBody).lineLimit(1...4)
-                    .padding(.horizontal, 14).padding(.vertical, 11).background(Theme.fill, in: RoundedRectangle(cornerRadius: 22))
-                Button("ส่ง") { send() }.buttonStyle(PrimaryButtonStyle(full: false, height: 46)).disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-            .padding(12)
-            .background(.bar)
-        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if support.data != nil, !asking { composer } }
+        .fullScreenCover(isPresented: $camera) { CameraPicker { img in Task { await photo(img) } }.ignoresSafeArea() }
+        .fullScreenCover(item: $viewing) { m in PhotoViewer(path: "/shop/support/photos/\(m.id)", title: m.mine ? "คุณ" : "แอดมิน", at: m.createdAt, note: "รูปในห้องนี้ลบเองใน 90 วัน · บันทึกเก็บไว้ได้") }
+        .sheet(item: $form) { f in AdminFormSheet(form: f) { json in post(json) } }
+        .onChange(of: support.data?.case) { _, k in if k?.open == true { topic = nil } }
         .navigationTitle("แอดมินกินแถวนี้")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
@@ -903,6 +911,28 @@ struct SupportPage: View {
                 try? await Task.sleep(nanoseconds: 8_000_000_000)
             }
         }
+    }
+
+    private var composer: some View {
+        VStack(spacing: 8) {
+            if let error = support.error { Text(error).font(.kFootnote).foregroundStyle(Theme.bad) }
+            if plus {
+                AdminPanel(busy: busy, onPhoto: { await photo($0) }, onCamera: { camera = true }, onForm: { form = $0 })
+            }
+            HStack(alignment: .bottom, spacing: 8) {
+                Button { withAnimation(Motion.move) { plus.toggle() } } label: {
+                    Image(systemName: "plus").font(.headline).rotationEffect(.degrees(plus ? 45 : 0)).frame(width: 46, height: 46)
+                        .foregroundStyle(plus ? Theme.onInk : Theme.ink).background(plus ? Theme.ink : Theme.fill, in: Circle())
+                }
+                .buttonStyle(RowButtonStyle())
+                .accessibilityLabel(plus ? "ปิดเมนู" : "เปิดเมนู")
+                TextField("ข้อความถึงทีมงาน", text: $text, axis: .vertical).font(.kBody).lineLimit(1...4)
+                    .padding(.horizontal, 14).padding(.vertical, 11).background(Theme.fill, in: RoundedRectangle(cornerRadius: 22))
+                Button("ส่ง") { send() }.buttonStyle(PrimaryButtonStyle(full: false, height: 46)).disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(12)
+        .background(.bar)
     }
 
     private var access: some View {
@@ -957,10 +987,16 @@ struct SupportPage: View {
                 if m.mine { Spacer(minLength: 48) }
                 VStack(alignment: m.mine ? .trailing : .leading, spacing: 3) {
                     if !m.mine, let n = m.authorName { Text(n).font(.kCaption.weight(.semibold)) }
-                    Text(m.body).font(.kBody).padding(.horizontal, 14).padding(.vertical, 10)
+                    if m.kind == "image" {
+                        Button { viewing = m } label: { AuthImage(path: "/shop/support/photos/\(m.id)").frame(width: 200, height: 200).clipShape(RoundedRectangle(cornerRadius: 16)) }
+                            .buttonStyle(RowButtonStyle())
+                            .accessibilityLabel("รูปที่ร้านส่ง แตะเพื่อดูเต็มจอ")
+                    } else { Group { if let meta = m.meta { SupportCard(kind: m.kind ?? "", meta: meta) } else { Text(m.body).font(.kBody) } }
+                        .padding(.horizontal, 14).padding(.vertical, 10)
                         .foregroundStyle(m.mine ? .white : Theme.ink)
                         .background(m.mine ? Theme.shop : Theme.surface, in: RoundedRectangle(cornerRadius: 18))
                         .textSelection(.enabled)
+                    }
                     Text(BKK.relative(m.createdAt)).font(.kCaption2).foregroundStyle(Theme.muted)
                 }
                 if !m.mine { Spacer(minLength: 48) }
@@ -978,9 +1014,34 @@ struct SupportPage: View {
 
     private func send() {
         let body = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1000))
+        post(["body": body]) { text = "" }
+    }
+
+    /// ข้อความหรือการ์ดจากแผงเมนู
+    private func post(_ json: [String: Any?], done: @escaping () -> Void = {}) {
         busy = true
         Task {
-            if await support.run({ try await APIClient.shared.run("POST", "/shop/support/messages", ["body": body]) }) { text = "" } else { Toast.show(support.error ?? "ส่งไม่สำเร็จ") }
+            var j = json
+            if j["topic"] == nil { j["topic"] = topic }
+            if await support.run({ try await APIClient.shared.run("POST", "/shop/support/messages", j) }) {
+                plus = false
+                done()
+            } else { Toast.show(support.error ?? "ส่งไม่สำเร็จ") }
+            busy = false
+        }
+    }
+
+    private func photo(_ img: UIImage) async {
+        busy = true
+        let file = await Task.detached(priority: .userInitiated) { ImageEncoder.chatPhoto(img) }.value
+        if await support.run({ _ = try await APIClient.shared.upload("/shop/support/photo?topic=\(topic ?? "")", file: file, as: EmptyResponse.self) }) { plus = false } else { Toast.show(support.error ?? "ส่งรูปไม่สำเร็จ") }
+        busy = false
+    }
+
+    private func rate(_ no: Int, _ stars: Int, _ note: String) {
+        busy = true
+        Task {
+            if !(await support.run({ try await APIClient.shared.run("POST", "/shop/support/cases/\(no)/rate", ["stars": stars, "note": note]) })) { Toast.show(support.error ?? "ส่งคะแนนไม่สำเร็จ") }
             busy = false
         }
     }

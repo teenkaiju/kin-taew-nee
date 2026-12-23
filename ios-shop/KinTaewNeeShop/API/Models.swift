@@ -454,6 +454,20 @@ struct ChatResponse: Decodable {
 struct ChatSettings: Decodable { let quick: [String]; let autoReply: String?; let defaults: [String]?; let max: Int? }
 
 struct SupportMessage: Decodable, Identifiable, Hashable {
+    /// รายละเอียดในการ์ด (order | problem | setup | callback)
+    struct Meta: Decodable, Hashable {
+        struct Line: Decodable, Hashable { let name: String; let qty: Int }
+        let code: String?
+        let method: String?
+        let status: String?
+        let items: [Line]?
+        let title: String?
+        let note: String?
+        let phone: String?
+        let when: String?
+    }
+    let kind: String?
+    let meta: Meta?
     let id: String
     let sender: String
     let authorName: String?
@@ -463,7 +477,17 @@ struct SupportMessage: Decodable, Identifiable, Hashable {
 }
 struct HelpGrant: Decodable, Hashable { let id: String; let status: String; let expiresAt: Int? }
 struct HelpEdit: Decodable, Identifiable, Hashable { let id: String; let area: String; let summary: String; let createdAt: Int; let adminName: String? }
-struct SupportResponse: Decodable { let messages: [SupportMessage]; let grant: HelpGrant?; let edits: [HelpEdit]?; let now: Int? }
+/// เคสล่าสุดของห้องแอดมิน · ให้ดาวได้ภายใน 7 วันหลังปิด
+struct SupportCase: Decodable, Hashable { let no: Int; let title: String; let open: Bool; let canRate: Bool; let stars: Int? }
+/// เมนูช่วยเหลือ (ข้อความมาจากเซิร์ฟเวอร์ shared/help-topics.ts)
+struct HelpTopic: Decodable, Identifiable, Hashable {
+    struct Answer: Decodable, Identifiable, Hashable { let q: String; let steps: [String]; let url: String?; let go: String?; var id: String { q } }
+    let id: String
+    let icon: String
+    let title: String
+    let answers: [Answer]
+}
+struct SupportResponse: Decodable { let `case`: SupportCase?; let help: [HelpTopic]?; let messages: [SupportMessage]; let grant: HelpGrant?; let edits: [HelpEdit]?; let now: Int? }
 struct SupportPeek: Decodable { struct Last: Decodable { let body: String; let createdAt: Int }; let unread: Int?; let last: Last? }
 
 // MARK: - หน้าอื่น
