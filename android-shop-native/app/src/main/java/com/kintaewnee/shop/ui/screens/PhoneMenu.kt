@@ -161,7 +161,7 @@ fun PhoneMenu(edit: Boolean) {
     }
     AskDialog(ask) { ask = null }
     if (adding == "category") NameSheet("เพิ่มหมวด", "เช่น เครื่องดื่ม", "/shop/menu/categories", menu) { adding = "" }
-    if (adding == "ingredient") IngredientSheet(null, menu) { adding = "" }
+    if (adding == "ingredient") NameSheet("เพิ่มวัตถุดิบ", "เช่น หมูแดง ไข่ต้ม", "/shop/ingredients", menu) { adding = "" }
 }
 
 @Composable
@@ -312,7 +312,7 @@ private fun DishForm(item: MenuItem?, menu: Loader<MenuResponse>) {
     }
     AskDialog(ask) { ask = null }
     if (item != null && sheet == "options") OptionsSheet(item, ings, menu) { sheet = "" }
-    if (item != null && sheet == "link") IngredientSheet(item, menu) { sheet = "" }
+    if (item != null && sheet == "link") LinkSheet(item, ings, menu) { sheet = "" }
 }
 
 // ---------- ขายหน้าร้าน ----------

@@ -387,13 +387,6 @@ struct MenuItem: Decodable, Identifiable, Hashable {
 }
 struct MenuCategory: Decodable, Identifiable, Hashable { let id: String; let name: String }
 struct Ingredient: Decodable, Identifiable, Hashable { let id: String; let name: String; @Flag var available: Bool }
-/// รายชื่อวัตถุดิบสำเร็จรูป (shared/ingredient-names.ts)
-struct IngredientNames: Decodable {
-    struct Name: Decodable, Hashable { let name: String; let also: [String] }
-    struct Group: Decodable, Hashable { let title: String; let names: [Name] }
-    let groups: [Group]
-    let suggest: [String]
-}
 struct ItemCreated: Decodable { let id: String }
 struct MenuResponse: Decodable { let items: [MenuItem]; let categories: [MenuCategory]?; let ingredients: [Ingredient]? }
 
