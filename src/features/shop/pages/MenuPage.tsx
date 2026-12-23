@@ -7,7 +7,8 @@ import { thumbUrl } from "@/lib/thumb.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import type { OptGroup } from "@shared/menu.ts";
 import { OptionsEditor, type Ingredient } from "@/features/shop/components/OptionsEditor.tsx";
-import { IngredientsPanel, ItemIngredients } from "@/features/shop/components/IngredientsPanel.tsx";
+import { IngredientsPanel } from "@/features/shop/components/IngredientsPanel.tsx";
+import { IngredientPicker } from "@/features/shop/components/IngredientPicker.tsx";
 import { Glyph } from "@/features/shop/icons.tsx";
 import { StockGrid } from "@/features/shop/components/SoldOutQuick.tsx";
 import { PintoEmpty, Sheet, SheetRow, Switch } from "@/features/shop/components/Sheet.tsx";
@@ -296,7 +297,15 @@ export default function MenuPage() {
               }}
             />
           ) : linking ? (
-            <ItemIngredients item={cur} ingredients={ings} run={run} onDone={() => setLinking(null)} />
+            <IngredientPicker
+              item={cur}
+              own={ings}
+              items={items ?? []}
+              onDone={() => {
+                setLinking(null);
+                load();
+              }}
+            />
           ) : (
             <>
               <form
