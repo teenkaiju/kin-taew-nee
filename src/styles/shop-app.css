@@ -1598,3 +1598,49 @@ button.sa-note {
 .sa .switch {
   min-height: 44px;
 }
+
+/* ห้องแชทสูงพอดีจอ: ข้อความเลื่อนในกรอบ ช่องพิมพ์และแผง ＋ อยู่ล่างเสมอ */
+.sa .shop-chat-room .chat .chat-list {
+  min-height: 0;
+}
+.sa-m:has(.shop-chat-room.m) {
+  height: 100dvh;
+  min-height: 0;
+}
+.sa-m:has(.shop-chat-room.m) .sa-mmain {
+  flex: 1;
+  min-height: 0;
+}
+.sa .shop-chat-room.m {
+  min-height: 0;
+  border-radius: 0;
+}
+.sa .shop-chat-room.m > * {
+  flex: none;
+}
+.sa .shop-chat-room.m > :is(.chat, .kc) {
+  flex: 1;
+  min-height: 0;
+}
+.sa .shop-chat-room.m .kc-list {
+  max-height: none;
+}
+.sa .shop-chat-room .kc-attach {
+  max-height: 60%;
+  overflow-y: auto;
+}
+@media (min-width: 700px) {
+  .sa .shop-chat-room {
+    position: sticky;
+    top: 0;
+    height: calc(100dvh - 158px);
+    min-height: 420px;
+  }
+  .sa .shop-chat-room > .kc {
+    flex: 1;
+    min-height: 0;
+  }
+  .sa .shop-chat-room > .kc .kc-list {
+    max-height: none;
+  }
+}

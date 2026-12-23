@@ -10,8 +10,7 @@ import { ChatSettings } from "@/features/shop/components/ChatSettings.tsx";
 import { Link } from "@/app/router.tsx";
 import { haptic } from "@/lib/haptics.ts";
 import { t } from "@/lib/i18n.ts";
-import { GrantBox, useSupport } from "./SupportPage.tsx";
-import { SupportThread } from "@/components/SupportThread.tsx";
+import { AdminRoom, GrantBox, useSupport } from "./SupportPage.tsx";
 import { BackIcon, Glyph } from "@/features/shop/icons.tsx";
 
 type Peek = { unread: number; last: { body: string; created_at: number } | null };
@@ -97,14 +96,7 @@ function SupportPane({ onSeen }: { onSeen: () => void }) {
     <>
       <ErrorBox message={error} />
       <GrantBox data={data} reload={load} onError={setError} />
-      <SupportThread
-        title={t("แอดมินกินแถวนี้")}
-        sub={t("ตอบในเวลาทำการ 9:00–21:00")}
-        messages={data.messages}
-        sendPath="/shop/support/messages"
-        onSent={load}
-        placeholder={t("พิมพ์ข้อความ…")}
-      />
+      <AdminRoom data={data} reload={load} />
     </>
   );
 }

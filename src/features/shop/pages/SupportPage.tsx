@@ -5,9 +5,12 @@ import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { usePolling } from "@/lib/polling.ts";
 import { HelpEditLog, SupportThread, useMinutesLeft, type HelpEdit, type HelpGrant, type SupportMsg } from "@/components/SupportThread.tsx";
 import { timeTH } from "@/lib/api.ts";
+import type { CaseInfo } from "@/components/CaseHelp.tsx";
+import type { HelpTopic } from "../../../../shared/help-topics.ts";
+import { AdminPanel } from "@/features/shop/components/AdminPanel.tsx";
 import { t } from "@/lib/i18n.ts";
 
-type Data = { messages: SupportMsg[]; grant: HelpGrant; edits: HelpEdit[]; now: number };
+type Data = { messages: SupportMsg[]; grant: HelpGrant; edits: HelpEdit[]; case: CaseInfo; help: HelpTopic[] | null; now: number };
 
 const CAN = ["เมนู ตัวเลือก วัตถุดิบ", "รูป", "เวลาเปิด-ปิด", "ค่าส่ง แผนที่"];
 const CANNOT = ["พร้อมเพย์ สลิป ยอดเงิน", "Token", "ออเดอร์ของลูกค้า"];
@@ -29,6 +32,25 @@ export function useSupport(onChange?: () => void) {
   }, [load]);
   usePolling(load, 8000);
   return { data, error, setError, load };
+}
+
+/** ห้องแอดมินของร้าน (ใช้ทั้งหน้าแชทและหน้าซัพพอร์ต): เมนูช่วยเหลือ → แชท + แผง ＋ → ให้ดาวหลังปิดเคส */
+export function AdminRoom({ data, reload }: { data: Data; reload: () => void }) {
+  return (
+    <SupportThread
+      title={t("แอดมินกินแถวนี้")}
+      sub={data.case?.open ? t("เคส #{0} · {1}", { 0: data.case.no, 1: t(data.case.title) }) : t("ตอบในเวลาทำการ 9:00–21:00")}
+      messages={data.messages}
+      sendPath="/shop/support/messages"
+      onSent={reload}
+      placeholder={t("ข้อความถึงทีมงาน")}
+      help={data.help}
+      caseInfo={data.case}
+      ratePath="/shop/support/cases"
+      photoPath="/api/shop/support/photos"
+      panel={(topic, done, fail) => <AdminPanel topic={topic} onSent={done} onError={fail} />}
+    />
+  );
 }
 
 /** แถบ "แอดมินกำลังช่วยตั้งค่าร้าน" + การ์ดคำขอสิทธิ์ (อนุญาต/ไม่อนุญาต) */
@@ -138,14 +160,7 @@ export default function SupportPage() {
             <section className="shop-panel">
               <h2>{t("คุยกับทีมงาน")}</h2>
               {data.grant?.status === "requested" && <GrantBox data={data} reload={load} onError={setError} />}
-              <SupportThread
-                title={t("แอดมินกินแถวนี้")}
-                sub={t("ตอบในเวลาทำการ 9:00–21:00")}
-                messages={data.messages}
-                sendPath="/shop/support/messages"
-                onSent={load}
-                placeholder={t("ข้อความถึงทีมงาน")}
-              />
+              <AdminRoom data={data} reload={load} />
             </section>
             <section className="shop-panel">
               <h2>{t("อนุญาตให้แอดมินช่วยตั้งค่า")}</h2>

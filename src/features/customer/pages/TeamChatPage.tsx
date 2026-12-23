@@ -1,4 +1,4 @@
-/** ห้องแชทกับทีมงานกินแถวนี้ (/chat/team) · ข้อความล้วน เก็บ 90 วัน · เปิดหน้าอยู่ดึงซ้ำทุก 8 วินาที (ไม่ใช่สายเรียลไทม์) */
+/** ห้องแชทกับทีมงานกินแถวนี้ (/chat/team) · เมนูช่วยเหลือก่อนคุย ให้ดาวหลังปิดเคส เก็บ 90 วัน · เปิดหน้าอยู่ดึงซ้ำทุก 8 วินาที (ไม่ใช่สายเรียลไทม์) */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, timeTH } from "@/lib/api.ts";
 import { navigate } from "@/app/router.tsx";
@@ -11,6 +11,8 @@ import { customerSound } from "@/lib/sound.ts";
 import { haptic } from "@/lib/haptics.ts";
 import { useWide } from "@/lib/use-wide.ts";
 import { t } from "@/lib/i18n.ts";
+import { HelpMenu, RateCase, type CaseInfo } from "@/components/CaseHelp.tsx";
+import type { HelpTopic } from "../../../../shared/help-topics.ts";
 
 const MAX = 1000;
 /** มาจากห้องแชทของออเดอร์ (?about=A101): ใส่รหัสไว้ให้ ทีมงานหาเจอเลย */
@@ -23,21 +25,30 @@ export default function TeamChatPage() {
   const { me } = useSession();
   const wide = useWide();
   const [msgs, setMsgs] = useState<SupportMsg[] | null>(null);
+  const [help, setHelp] = useState<HelpTopic[] | null>(null);
+  const [kase, setKase] = useState<CaseInfo>(null);
+  /** เรื่องที่เลือกในเมนูช่วยเหลือ (ส่งไปกับข้อความแรก) */
+  const [topic, setTopic] = useState<string>();
   const [text, setText] = useState(firstText);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const helpRef = useRef<HTMLDivElement>(null);
   const heard = useRef<string | null>(null);
   const signedIn = !!me?.user;
+  const asking = !!help && !topic;
 
   const load = useCallback(
     () =>
-      api<{ messages: SupportMsg[] }>("/team-chat").then(
+      api<{ messages: SupportMsg[]; case: CaseInfo; help: HelpTopic[] | null }>("/team-chat").then(
         (r) => {
           const newest = r.messages.filter((m) => !m.mine).at(-1)?.id ?? "";
           if (heard.current !== null && newest && newest !== heard.current) customerSound("chat");
           heard.current = newest;
           setMsgs(r.messages);
+          setKase(r.case);
+          setHelp(r.help);
+          if (r.case?.open) setTopic(undefined);
           setError(null);
         },
         (e) => setError(t(e.message))
@@ -50,8 +61,9 @@ export default function TeamChatPage() {
   }, [me?.user?.id, load]);
   usePolling(load, 8_000, signedIn);
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [msgs?.length]);
+    const el = listRef.current;
+    el?.scrollTo({ top: asking && helpRef.current ? helpRef.current.offsetTop - el.offsetTop - 8 : el.scrollHeight });
+  }, [msgs?.length, asking]);
 
   async function send() {
     const body = text.trim();
@@ -59,7 +71,7 @@ export default function TeamChatPage() {
     setBusy(true);
     setError(null);
     try {
-      await api("/team-chat/messages", { method: "POST", json: { body } });
+      await api("/team-chat/messages", { method: "POST", json: { body, topic } });
       setText("");
       await load();
     } catch (e: any) {
@@ -82,6 +94,14 @@ export default function TeamChatPage() {
         </div>
       );
     }
+    if (m.kind === "system") {
+      rows.push(
+        <div key={m.id} className="kc-sys">
+          {t(m.body)} · {timeTH(m.created_at)}
+        </div>
+      );
+      continue;
+    }
     rows.push(
       <div key={m.id} className={`kc-msg${m.mine ? " mine" : ""}`}>
         <span className="kc-bub">{m.body}</span>
@@ -102,13 +122,13 @@ export default function TeamChatPage() {
         </span>
         <div className="kc-head-txt" style={wide ? undefined : { paddingRight: 48 }}>
           <h1>{t("ทีมงานกินแถวนี้")}</h1>
-          <span>{t("ช่วยเรื่องแอป การจ่ายเงิน และบัญชี")}</span>
+          <span>{kase?.open ? t("เคส #{0} · {1}", { 0: kase.no, 1: t(kase.title) }) : t("ช่วยเรื่องแอป การจ่ายเงิน และบัญชี")}</span>
         </div>
       </header>
       <section className="kc fill" aria-label={t("แชทกับ {name}", { name: t("ทีมงานกินแถวนี้") })}>
         <div className="kc-list" ref={listRef} role="log" aria-live="polite">
           {msgs === null && !error && <span className="sr-only">{t("กำลังโหลดแชท")}</span>}
-          {msgs?.length === 0 && (
+          {msgs?.length === 0 && !asking && (
             <div className="kc-empty">
               {t("มีปัญหาหรือสงสัยอะไร พิมพ์บอกได้เลย")}
               <br />
@@ -116,32 +136,40 @@ export default function TeamChatPage() {
             </div>
           )}
           {rows}
+          {(asking || (kase && !kase.open)) && (
+            <div className="ch-wrap" ref={helpRef}>
+              {kase && !kase.open && <RateCase key={kase.no} k={kase} path="/team-chat/cases" onDone={load} />}
+              {asking && <HelpMenu topics={help!} onAdmin={setTopic} />}
+            </div>
+          )}
         </div>
         {error && (
           <p className="kc-err" role="alert">
             {error}
           </p>
         )}
-        <form
-          className="kc-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            send();
-          }}
-        >
-          <input
-            className="kc-input"
-            value={text}
-            maxLength={MAX}
-            enterKeyHint="send"
-            onChange={(e) => setText(e.target.value)}
-            placeholder={t("พิมพ์ข้อความถึงทีมงาน")}
-            aria-label={t("ข้อความ")}
-          />
-          <button className="kc-round kc-send" disabled={busy || !text.trim()} aria-label={t("ส่งข้อความ")}>
-            {kcIcon("send", 20)}
-          </button>
-        </form>
+        {msgs !== null && !asking && (
+          <form
+            className="kc-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              send();
+            }}
+          >
+            <input
+              className="kc-input"
+              value={text}
+              maxLength={MAX}
+              enterKeyHint="send"
+              onChange={(e) => setText(e.target.value)}
+              placeholder={t("พิมพ์ข้อความถึงทีมงาน")}
+              aria-label={t("ข้อความ")}
+            />
+            <button className="kc-round kc-send" disabled={busy || !text.trim()} aria-label={t("ส่งข้อความ")}>
+              {kcIcon("send", 20)}
+            </button>
+          </form>
+        )}
       </section>
     </div>
   );
