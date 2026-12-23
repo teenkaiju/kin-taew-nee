@@ -243,7 +243,13 @@ data class ShopOrder(
     val autoPassed: Boolean get() = slipCheck?.autoPassed == true
     val isLater: Boolean get() = status in setOf("ready", "delivering", "delivered", "served")
     val isClosed: Boolean get() = status == "completed" || status == "rejected"
-    val needsReply: Boolean get() = unread > 0 || (chatLast?.let { !it.mine } ?: false)
+    /** ลูกค้าเขียนมาก่อนจ่าย: คุยได้ แต่ยังไม่มีอะไรให้ร้านทำ */
+    val unpaid: Boolean get() = status == "pending_payment" || status == "awaiting_slip"
+    /** อยู่หน้าออเดอร์และยังทำขั้นต่อไปได้ (ยังไม่จ่าย ยกเลิก หรือจบแล้ว = คุยได้อย่างเดียว) */
+    val active: Boolean get() = !isClosed && !unpaid && status != "cancelled"
+    val needsReply: Boolean get() = unread > 0 || awaitingReply != null
+    /** ลูกค้าทักล่าสุดเมื่อไร ถ้ายังไม่ได้ตอบและยังตอบได้ (จบหรือยกเลิกแล้ว = ไม่ต้องรอตอบ) */
+    val awaitingReply: Long? get() = if (isClosed || status == "cancelled") null else chatLast?.takeIf { !it.mine }?.at
     val lastChatAt: Long get() = chatLast?.at ?: createdAt
     val next: String? get() = Labels.next(method, status)
 
@@ -290,7 +296,8 @@ data class Walkin(val id: String, val queueNo: Int, val dineIn: Flag = false, va
     @Serializable data class Item(val name: String, val qty: Int)
 }
 
-@Serializable data class OrdersResponse(val orders: List<ShopOrder>, val stats: OrderStats = OrderStats(), val walkins: List<Walkin>? = null)
+/** chats = มีแชทแต่ไม่อยู่หน้าออเดอร์ (ยังไม่จ่าย ยกเลิก หรือจบเกิน 6 ชม.) */
+@Serializable data class OrdersResponse(val orders: List<ShopOrder>, val chats: List<ShopOrder> = emptyList(), val stats: OrderStats = OrderStats(), val walkins: List<Walkin>? = null)
 /** ออเดอร์ที่ปิดแล้วทั้งวัน (GET /shop/orders/done) */
 @Serializable data class DoneResponse(val since: Long, val orders: List<ShopOrder> = emptyList())
 @Serializable data class WalkinCreated(val walkin: Walkin? = null)

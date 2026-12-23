@@ -9,7 +9,7 @@ struct ChatsView: View {
     @Environment(\.paneList) private var pane
 
     private var list: [ShopOrder] {
-        (store.orders ?? []).sorted { $0.unread != $1.unread ? $0.unread > $1.unread : $0.lastChatAt > $1.lastChatAt }
+        (store.chatOrders ?? []).sorted { $0.unread != $1.unread ? $0.unread > $1.unread : $0.lastChatAt > $1.lastChatAt }
     }
 
     var body: some View {
@@ -86,8 +86,8 @@ struct ChatsView: View {
 
     /// ลูกค้าทักแล้วยังไม่ตอบกี่นาที (ไม่ถึง 3 นาที = 0)
     private func waiting(_ o: ShopOrder, _ now: Int) -> Int {
-        guard let c = o.chatLast, !c.mine, now - c.at >= 180 else { return 0 }
-        return (now - c.at) / 60
+        guard let at = o.awaitingReply, now - at >= 180 else { return 0 }
+        return (now - at) / 60
     }
 
     private func row(icon: String?, letter: String, title: String, time: String, body: String, unread: Int, status: String? = nil, wait: Int = 0) -> some View {
@@ -217,7 +217,7 @@ struct ChatRoom: View {
 
     private static let defaults = ["รอสักครู่นะ", "อาหารพร้อมแล้ว", "ของหมด ขอเปลี่ยนได้ไหม", "ขอบคุณ"]
 
-    private var order: ShopOrder? { store.orders?.first { $0.id == orderId } }
+    private var order: ShopOrder? { store.chatOrders?.first { $0.id == orderId } }
 
     private var rows: [Row] {
         var items: [(Int, Int, Row)] = (data?.events ?? []).map { ($0.at, 0, .event($0)) }
@@ -236,7 +236,7 @@ struct ChatRoom: View {
 
     /// ห้องกว้างพอ: การ์ดออเดอร์เต็มอยู่ข้างแชท ทำต่อได้โดยไม่ต้องกลับหน้าออเดอร์
     private var sideOrder: ShopOrder? {
-        guard screen.pane >= 720, store.role != .delivery, let o = order, !o.isClosed else { return nil }
+        guard screen.pane >= 720, store.role != .delivery, let o = order, o.active else { return nil }
         return o
     }
 
@@ -277,7 +277,7 @@ struct ChatRoom: View {
     private var phone: Bool { !screen.wide }
     private var phoneSub: String? {
         guard let o = order else { return data?.order.map { Labels.method($0.method) } }
-        return "#\(o.code) \(Labels.method(o.method))"
+        return "#\(o.code) \(Labels.method(o.method))" + (o.unpaid ? " · \(Labels.status(o.status))" : "")
     }
     /// พนักงานส่ง: ข้อความด่วนเรียงลงมา แตะแล้วส่งเลย
     private var stacked: [String]? { quick ?? (phone && store.role == .delivery ? WideJobs.quick : nil) }
@@ -285,16 +285,16 @@ struct ChatRoom: View {
     @ViewBuilder
     private var orderChip: some View {
         if phone, quick == nil, let o = order {
-            Button { if !o.isClosed { sheet = .detail(o.id) } } label: {
+            Button { if o.active { sheet = .detail(o.id) } } label: {
                 HStack(spacing: 5) {
                     Text("#\(o.code) " + o.items.map { "\($0.name) \($0.qty)" }.joined(separator: ", ")).lineLimit(1)
-                    if !o.isClosed { Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)) }
+                    if o.active { Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)) }
                 }
                 .font(.b(13, .semibold)).foregroundStyle(Theme.muted)
                 .padding(.horizontal, 14).frame(minHeight: 32).background(Theme.segs, in: Capsule())
             }
             .buttonStyle(RowButtonStyle())
-            .accessibilityHint("แตะเพื่อดูออเดอร์และทำขั้นต่อไป")
+            .accessibilityHint(o.active ? "แตะเพื่อดูออเดอร์และทำขั้นต่อไป" : "")
         }
     }
 

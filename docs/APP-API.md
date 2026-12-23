@@ -248,6 +248,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 
 **ร้าน · ออเดอร์และรายงาน**
 - `GET /shop/orders` → `items[].price` ราคาต่อหน่วยรวมตัวเลือกแล้ว (สตางค์) เฉพาะเจ้าของร้าน · พนักงานไม่มีช่องนี้ = ไม่แสดงราคา
+- `GET /shop/orders` → `chats[]` หน้าตาเดียวกับ `orders[]`: ออเดอร์ที่มีแชทแต่ไม่อยู่หน้าออเดอร์ (ยังไม่จ่าย ยกเลิก หรือจบเกิน 6 ชม.) ใช้ในเมนูแชทและนับข้อความยังไม่อ่านเท่านั้น ห้ามเอาไปขึ้นบอร์ด · ยังไม่จ่าย/ยกเลิก = `phone` `delivery_*` เป็น null · `GET /shop/badges` → `chat_unread` นับจาก `orders` + `chats` (migration 0042)
 - `GET /shop/orders/done` → `{ since, orders, walkins }` ที่จบแล้วตั้งแต่เที่ยงคืน (อย่างน้อย 6 ชม. ย้อนหลัง ไม่เกิน 200 ใบ) ใหม่สุดก่อน · เรียกเฉพาะตอนเปิดหน้า "เสร็จ" อย่าดึงซ้ำถี่
 - `GET /shop/report` เพิ่ม `hours_today: [{ h, orders, revenue }]` (เฉพาะชั่วโมงที่มีออเดอร์ รวมแล้วเท่ายอดวันนี้) · `top_today` · `rejected_today`
 **แอดมิน**: `GET|PUT /admin/invite` · `GET|POST /admin/paybacks` · `GET /admin/problems?tab=waiting|following|closed` · `GET /admin/problems/:id` · `POST /admin/problems/:id/action {action: follow|message_customer|flag_shop|close, text}`

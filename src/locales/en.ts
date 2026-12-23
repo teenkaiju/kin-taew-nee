@@ -2690,6 +2690,7 @@ export const EN: Record<string, string> = {
   "พร้อมเพย์ · ร้านยืนยันแล้ว": "PromptPay · Confirmed by shop",
   "พร้อมเพย์ · รอตรวจสลิป": "PromptPay · Slip waiting for check",
   "พร้อมเพย์ · ยังไม่จ่าย": "PromptPay · Not paid yet",
+  ยังไม่จ่าย: "Not paid yet",
   เปิดหน้าออเดอร์: "Open orders page",
   ต้องตอบ: "To reply",
   "รอตอบ {0} นาที": "Waiting {0} min",

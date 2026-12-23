@@ -6,7 +6,7 @@ import { normalizePromptPayId } from "../lib/promptpay.ts";
 import { SHOP_TERMS_VERSION } from "../../shared/terms.ts";
 import { deliverySummary, imageUrl, shopOfOwner } from "../services/shops.ts";
 import { NEXT_STATUS, countCleanOrder, refreshExpiry } from "../services/orders.ts";
-import { DONE_MAX, RECENT_SEC, doneSince, loadShopOrders, shopOrderIds, shopOrderViews, todayReport } from "../services/shop-day.ts";
+import { DONE_MAX, RECENT_SEC, chatOnlyViews, doneSince, loadShopOrders, shopChatIds, shopOrderViews, todayReport } from "../services/shop-day.ts";
 import { chargeAdOrder } from "../services/ads.ts";
 import { refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
 import { platformTier } from "../lib/platform-fee.ts";
@@ -416,9 +416,11 @@ shop.get("/orders", async (c) => {
   const today = new Date(Date.now() + 7 * 3600 * 1000);
   today.setUTCHours(0, 0, 0, 0);
   const dayStart = today.getTime() / 1000 - 7 * 3600;
-  // 4 ส่วนไม่ขึ้นต่อกัน → ถามพร้อมกัน (หน้าออเดอร์ร้านเรียกซ้ำตลอด)
-  const [board, todayRow, slow, { results: walkins }] = await Promise.all([
-    loadShopOrders(c.env, s.id, "board", now() - RECENT_SEC),
+  const t = now();
+  // 5 ส่วนไม่ขึ้นต่อกัน → ถามพร้อมกัน (หน้าออเดอร์ร้านเรียกซ้ำตลอด)
+  const [board, chats, todayRow, slow, { results: walkins }] = await Promise.all([
+    loadShopOrders(c.env, s.id, "board", t - RECENT_SEC),
+    loadShopOrders(c.env, s.id, "chats", t),
     // ยอดวันนี้: อ่านเฉพาะออเดอร์ 2 วันล่าสุด (จ่ายวันนี้ = สร้างไม่เกินเมื่อวาน เพราะ QR หมดอายุในไม่กี่นาที)
     c.env.DB.prepare(
       `SELECT
@@ -436,10 +438,13 @@ shop.get("/orders", async (c) => {
       .bind(s.id, now() - 6 * 3600)
       .all<WalkinRow>(),
   ]);
+  const view = { prices: seesMoney(c), courierName: shortName };
   const stats = { today: todayRow?.today ?? 0, sales_today: todayRow?.sales_today ?? 0, month_completed: slow?.month_completed ?? 0 };
   return c.json({
     walkins: walkins.map(walkinView),
-    orders: shopOrderViews(board, { prices: seesMoney(c), courierName: shortName }),
+    orders: shopOrderViews(board, view),
+    // มีแชทแต่ไม่อยู่หน้าออเดอร์ (ยังไม่จ่าย ยกเลิก จบเกิน 6 ชม.) · แยกช่องไว้: แอปร้านรุ่นเก่าไม่รู้จัก จึงไม่เอาไปขึ้นบอร์ด
+    chats: chatOnlyViews(chats, view),
     stats: isStaffOnly(c)
       ? // พนักงานไม่เห็นยอดเงิน ค่าแพลตฟอร์ม และเรื่องคืนเงิน
         { today: stats?.today ?? 0, sales_today: null, month_completed: null, platform: null, refunds_pending: 0 }
@@ -480,17 +485,18 @@ shop.get("/badges", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
   const staff = isStaffOnly(c);
+  const t = now();
   // 3 อย่างไม่ขึ้นต่อกัน → ถามพร้อมกัน (ร้านเรียกทุก 15 วินาที)
   const [r, support_unread, refunds_pending] = await Promise.all([
     c.env.DB.prepare(
-      // แชทถูกลบ 24 ชม. หลังออเดอร์จบ → ดูเฉพาะออเดอร์ที่ยังไม่จบ + จบใน 26 ชม. (ไม่ไล่ทั้งประวัติร้าน)
-      `WITH ids AS (${shopOrderIds})
+      // ข้อความยังไม่อ่าน: ชุดเดียวกับรายการในเมนูแชท (orders + chats ของ GET /orders) ตัวเลขกับรายการจึงตรงกันเสมอ
+      `WITH ids AS (${shopChatIds})
        SELECT
          (SELECT COUNT(*) FROM orders WHERE shop_id = ?1 AND status = 'slip_review') AS new_orders,
          (SELECT COUNT(*) FROM ids JOIN orders o ON o.id = ids.id JOIN order_messages m ON m.order_id = o.id
             WHERE m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread`
     )
-      .bind(s.id, now() - 26 * 3600)
+      .bind(s.id, t - RECENT_SEC, t)
       .first<{ new_orders: number; chat_unread: number }>(),
     staff ? 0 : supportUnreadForShop(c.env, s.id),
     // ตัวเลขบนเมนู "คืนเงินลูกค้า" (ใช้ค่าที่แคชไว้กับหน้าออเดอร์ ไม่เพิ่มคิวรีทุก 15 วินาที)
