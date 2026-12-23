@@ -898,6 +898,7 @@ table.adm-tbl {
 /* แท็บแบบเม็ดยา (ผู้ใช้ / โค้ด / โหมดช่วยแก้) */
 .adm-pills {
   display: flex;
+  align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
@@ -1509,4 +1510,32 @@ table.adm-tbl {
   font-size: 11px;
   color: var(--muted, #6b7280);
   padding-top: 2px;
+}
+
+/* เคสในกล่องซัพพอร์ต */
+.adm-case {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.adm-casebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--line-soft);
+  font-size: 14px;
+}
+.adm-casebar q,
+.adm-casebar small {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.adm-casebar .btn {
+  flex: none;
 }

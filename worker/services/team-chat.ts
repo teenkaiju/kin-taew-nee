@@ -1,6 +1,8 @@
 import { openChat, openChatRows, sealChat } from "../lib/chat-crypt.ts";
 import type { Env } from "../types.ts";
-import { newId } from "./auth.ts";
+import { newId, now } from "./auth.ts";
+import { caseCols, CLOSED_TEXT, closeCase, inboxCase, touchCase } from "./cases.ts";
+import { notify } from "./notify.ts";
 
 /**
  * แชทลูกค้ากับทีมงาน (ลูกค้า: /api/team-chat · แอดมิน: /api/admin/team-chats)
@@ -10,7 +12,7 @@ export const TEAM_CHAT_KEEP_SEC = 90 * 86400;
 export const TEAM_CHAT_MAX = 1000;
 
 export type TeamSender = "customer" | "team";
-export type TeamMsg = { id: string; sender: TeamSender; author_name: string | null; body: string; created_at: number };
+export type TeamMsg = { id: string; sender: TeamSender; author_name: string | null; body: string; kind: string; created_at: number };
 
 export const cleanTeamBody = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, TEAM_CHAT_MAX) : "");
 export const teamPreview = (body: string) => (body.length > 80 ? body.slice(0, 79) + "…" : body);
@@ -18,7 +20,7 @@ export const teamPreview = (body: string) => (body.length > 80 ? body.slice(0, 7
 /** 200 ข้อความล่าสุด เก่า → ใหม่ */
 export async function teamMessages(env: Env, userId: string): Promise<TeamMsg[]> {
   const { results } = await env.DB.prepare(
-    `SELECT m.id, m.sender, u.name AS author_name, m.body, m.created_at
+    `SELECT m.id, m.sender, u.name AS author_name, m.body, m.kind, m.created_at
      FROM team_messages m LEFT JOIN users u ON u.id = m.author_id
      WHERE m.user_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 200`
   )
@@ -28,7 +30,15 @@ export async function teamMessages(env: Env, userId: string): Promise<TeamMsg[]>
 }
 
 /** ส่งข้อความ · คืน first = อีกฝั่งยังไม่มีข้อความค้างอ่านมาก่อน (แจ้งเตือนครั้งเดียวต่อรอบ ไม่แจ้งทุกข้อความที่พิมพ์ติดกัน) */
-export async function postTeamMessage(env: Env, userId: string, sender: TeamSender, authorId: string, body: string, at: number) {
+export async function postTeamMessage(
+  env: Env,
+  userId: string,
+  sender: TeamSender,
+  authorId: string | null,
+  body: string,
+  at: number,
+  opt: { topic?: unknown; closing?: boolean } = {}
+) {
   const before = await env.DB.prepare("SELECT last_at, last_customer_at, last_team_at, seen_customer, seen_team FROM team_threads WHERE user_id = ?")
     .bind(userId)
     .first<{ last_at: number; last_customer_at: number; last_team_at: number; seen_customer: number; seen_team: number }>();
@@ -38,14 +48,16 @@ export async function postTeamMessage(env: Env, userId: string, sender: TeamSend
   const mine = sender === "customer";
   const sealed = await sealChat(env, body);
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO team_messages (id, user_id, sender, author_id, body, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(
+    env.DB.prepare("INSERT INTO team_messages (id, user_id, sender, author_id, body, created_at, kind) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(
       id,
       userId,
       sender,
       authorId,
       sealed,
-      t
+      t,
+      opt.closing ? "system" : "text"
     ),
+    ...(opt.closing ? [] : touchCase(env, "customer", userId, mine ? "user" : "team", t, opt.topic)),
     // คนส่งถือว่าอ่านถึงตอนนี้แล้ว
     env.DB.prepare(
       mine
@@ -57,6 +69,26 @@ export async function postTeamMessage(env: Env, userId: string, sender: TeamSend
   ]);
   const waiting = before ? (mine ? before.last_customer_at > before.seen_team : before.last_team_at > before.seen_customer) : false;
   return { id, at: t, first: !waiting };
+}
+
+/** ปิดเคสของลูกค้า · by = แอดมินที่กด หรือ 'auto' · ข้อความบอกปิดนับเป็นของทีมงาน (แอปรุ่นเก่าเห็นเป็นข้อความจากแอดมิน) */
+export async function closeTeamCase(env: Env, userId: string, by: string): Promise<number | null> {
+  const no = await closeCase(env, "customer", userId, by);
+  if (no == null) return null;
+  const text = CLOSED_TEXT[by === "auto" ? "auto" : "team"];
+  await postTeamMessage(env, userId, "team", null, text, now(), { closing: true });
+  await notify(
+    env,
+    userId,
+    {
+      kind: "team_chat",
+      title: [`ปิดเคส #${no} แล้ว`, `Case #${no} is closed`],
+      body: ["ให้ดาวทีมงานได้ภายใน 7 วัน · มีเรื่องอีกพิมพ์มาได้เลย", "Rate the help within 7 days · message us any time for something new"],
+      url: "/chat/team",
+    },
+    { push: by !== "auto" }
+  );
+  return no;
 }
 
 /** เปิดอ่านแล้ว: อ่านถึงข้อความล่าสุดที่เห็น · เขียนเฉพาะตอนมีของใหม่ (หน้านี้โหลดซ้ำทุกไม่กี่วินาที) */
@@ -93,12 +125,13 @@ export async function teamThreads(env: Env) {
   const { results } = await env.DB.prepare(
     `SELECT th.user_id, u.name AS user_name, th.last_at, (th.last_customer_at > th.seen_team) AS waiting,
        (SELECT body FROM team_messages m WHERE m.user_id = th.user_id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_body,
-       (SELECT COUNT(*) FROM team_messages m WHERE m.user_id = th.user_id AND m.created_at > th.seen_team AND m.sender = 'customer') AS unread
+       (SELECT COUNT(*) FROM team_messages m WHERE m.user_id = th.user_id AND m.created_at > th.seen_team AND m.sender = 'customer') AS unread,
+       ${caseCols("customer", "th.user_id")}
      FROM team_threads th JOIN users u ON u.id = th.user_id
-     ORDER BY waiting DESC, th.last_at DESC LIMIT 100`
-  ).all<{ user_id: string; user_name: string; last_at: number; waiting: number; last_body: string | null; unread: number }>();
+     ORDER BY waiting DESC, th.last_at DESC LIMIT 200`
+  ).all<{ user_id: string; user_name: string; last_at: number; waiting: number; last_body: string | null; unread: number; case_topic: string | null }>();
   return (await openChatRows(env, results, "last_body")).map(({ waiting: _w, last_body, ...r }) => ({
-    ...r,
+    ...inboxCase("customer", r),
     last_body: last_body ? teamPreview(last_body) : null,
   }));
 }
@@ -119,4 +152,5 @@ export const teamCleanupStatements = (env: Pick<Env, "DB">, t: number) => [
 export const deleteTeamChatStatements = (db: D1Database, userId: string) => [
   db.prepare("DELETE FROM team_messages WHERE user_id = ?").bind(userId),
   db.prepare("DELETE FROM team_threads WHERE user_id = ?").bind(userId),
+  db.prepare("DELETE FROM support_cases WHERE side = 'customer' AND ref_id = ?").bind(userId),
 ];

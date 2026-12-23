@@ -5,11 +5,21 @@ import { usePolling } from "@/lib/polling.ts";
 import { useNarrow } from "@/lib/use-narrow.ts";
 import { SupportThread, dayTime } from "@/components/SupportThread.tsx";
 import { t } from "@/lib/i18n.ts";
+import type { CaseInfo } from "@/components/CaseHelp.tsx";
+import { CaseBar, CaseTag, type CaseCols } from "../components/CaseBits.tsx";
 import { span } from "../components/Overview.tsx";
 
-export type CustomerThread = { user_id: string; user_name: string; last_at: number; last_body: string | null; unread: number };
-type CustomerMsg = { id: string; sender: "customer" | "team"; author_name: string | null; body: string; created_at: number; mine: boolean };
-type Detail = { user: { id: string; name: string; suspended: boolean }; messages: CustomerMsg[]; now: number };
+export type CustomerThread = { user_id: string; user_name: string; last_at: number; last_body: string | null; unread: number } & CaseCols;
+type CustomerMsg = {
+  id: string;
+  sender: "customer" | "team" | "system";
+  author_name: string | null;
+  body: string;
+  kind?: string;
+  created_at: number;
+  mine: boolean;
+};
+type Detail = { user: { id: string; name: string; suspended: boolean }; messages: CustomerMsg[]; case?: CaseInfo; now: number };
 
 /** แท็บ "ลูกค้า" ในกล่องซัพพอร์ต: ลูกค้าทักทีมงานจากแอป · ข้อความเก็บ 90 วัน */
 export function CustomerInbox({ threads, serverNow, onChange }: { threads: CustomerThread[]; serverNow?: number; onChange: () => void }) {
@@ -19,7 +29,7 @@ export function CustomerInbox({ threads, serverNow, onChange }: { threads: Custo
   return (
     <div className="adm-split">
       <ul className="adm-picks" aria-label={t("รายการลูกค้า")}>
-        {threads.length === 0 && <li className="empty">{t("ยังไม่มีลูกค้าทักมา")}</li>}
+        {threads.length === 0 && <li className="empty">{t("ไม่มีเคสในกล่องนี้")}</li>}
         {threads.map((th) => (
           <li key={th.user_id}>
             <button
@@ -28,7 +38,10 @@ export function CustomerInbox({ threads, serverNow, onChange }: { threads: Custo
               aria-expanded={open === th.user_id}
             >
               <span className="name">
-                <span>{th.user_name}</span>
+                <span>
+                  {th.user_name}
+                  <CaseTag c={th} />
+                </span>
                 {th.unread > 0 && <span className="adm-count">{th.unread}</span>}
               </span>
               <span className="meta">{`${th.last_body ?? ""} · ${serverNow ? span(serverNow - th.last_at) : dayTime(th.last_at)}`}</span>
@@ -45,6 +58,7 @@ export function CustomerInbox({ threads, serverNow, onChange }: { threads: Custo
 function CustomerPane({ userId, onChange }: { userId: string; onChange: () => void }) {
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     try {
       setD(await api<Detail>(`/admin/team-chats/${userId}`));
@@ -58,6 +72,18 @@ function CustomerPane({ userId, onChange }: { userId: string; onChange: () => vo
     load().then(onChange);
   }, [load, onChange]);
   usePolling(load, 6000);
+  async function close() {
+    setBusy(true);
+    try {
+      await api(`/admin/team-chats/${userId}/close`, { method: "POST" });
+      await load();
+      onChange();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   if (!d) return error ? <ErrorBox message={error} /> : <Loading />;
   return (
     <section className="adm-card adm-thread" aria-labelledby="customer-thread-h">
@@ -65,10 +91,11 @@ function CustomerPane({ userId, onChange }: { userId: string; onChange: () => vo
         <h2 id="customer-thread-h">{d.user.name}</h2>
         {d.user.suspended && <span className="adm-tag warn">{t("บัญชีถูกระงับ")}</span>}
       </div>
+      <CaseBar k={d.case} busy={busy} onClose={close} />
       <ErrorBox message={error} />
       <SupportThread
         title={d.user.name}
-        messages={d.messages}
+        messages={d.messages.map((m) => (m.kind === "system" ? { ...m, sender: "system" as const } : m))}
         sendPath={`/admin/team-chats/${userId}/messages`}
         onSent={() => {
           load();

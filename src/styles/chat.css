@@ -1109,3 +1109,219 @@ button.kc-photo {
   justify-content: space-between;
   font-weight: 700;
 }
+
+/* ---------- เมนูช่วยเหลือ ให้ดาว และการ์ดในห้องแอดมิน (CaseHelp.tsx) ---------- */
+.ch-wrap {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ch {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ch-title {
+  font-size: 17px;
+  line-height: 1.4;
+}
+.ch-group {
+  background: #fff;
+  border: 1px solid var(--kc-line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.ch-row,
+.ch-qa summary {
+  width: 100%;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  color: var(--kc-ink);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.ch-row + .ch-row,
+.ch-qa + .ch-qa {
+  border-top: 1px solid var(--kc-line);
+}
+.ch-row > span,
+.ch-qa summary > span {
+  flex: 1;
+  min-width: 0;
+}
+.ch-row small {
+  display: block;
+  font-size: 13px;
+  color: var(--kc-muted);
+}
+.ch-row svg,
+.ch-qa svg {
+  flex: none;
+  color: var(--kc-muted);
+}
+.ch-qa summary {
+  list-style: none;
+  font-weight: 600;
+}
+.ch-qa summary::-webkit-details-marker {
+  display: none;
+}
+.ch-qa[open] summary svg {
+  transform: rotate(90deg);
+}
+.ch-qa ol {
+  margin: 0;
+  padding: 0 14px 12px 34px;
+  display: grid;
+  gap: 6px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.ch-go {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0 14px 8px;
+  color: var(--brand);
+  font-weight: 600;
+  font-size: 15px;
+}
+.ch-back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 8px 0 0;
+  border: 0;
+  background: none;
+  color: var(--kc-muted);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.ch-acts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.ch-btn {
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 24px;
+  border: 1px solid var(--kc-edge);
+  background: #fff;
+  color: var(--kc-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ch-btn.main {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.ch-btn:disabled {
+  opacity: 0.6;
+}
+.ch-rate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid var(--kc-line);
+  border-radius: 16px;
+  text-align: center;
+}
+.ch-rate > .input,
+.ch-rate > .ch-btn {
+  width: 100%;
+}
+.ch-rate.done {
+  gap: 4px;
+  font-size: 14px;
+  color: var(--kc-muted);
+}
+.ch-rate.done > :first-child {
+  color: #b45309;
+  font-size: 20px;
+}
+.ch-stars {
+  display: flex;
+}
+.ch-stars button {
+  width: 48px;
+  height: 48px;
+  border: 0;
+  background: none;
+  color: #a8a29e;
+  font-size: 32px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ch-stars .on {
+  color: #f59e0b;
+}
+.ch-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: min(200px, 100%);
+}
+.ch-card a {
+  color: inherit;
+  font-weight: 700;
+  font-size: 17px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.ch-card small {
+  font-size: 13px;
+  opacity: 0.85;
+}
+.ch-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ch-chips button {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  border: 1px solid var(--kc-edge);
+  background: #fff;
+  color: var(--kc-ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.ch-chips .on {
+  background: var(--kc-ink);
+  border-color: var(--kc-ink);
+  color: #fff;
+}
+.ch :is(button, a, summary):focus-visible,
+.ch-stars button:focus-visible,
+.ch-chips button:focus-visible {
+  outline: 2px solid #fb923c;
+  outline-offset: -2px;
+}
+.chat .kc-round {
+  width: 44px;
+  height: 44px;
+}
+.chat .chat-form {
+  align-items: center;
+}

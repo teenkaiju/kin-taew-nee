@@ -8,6 +8,8 @@ import { HelpEditLog, SupportThread, dayTime, useMinutesLeft, type HelpEdit, typ
 import { t } from "@/lib/i18n.ts";
 import { PageHead } from "../components/AdminLayout.tsx";
 import { span } from "../components/Overview.tsx";
+import type { CaseInfo } from "@/components/CaseHelp.tsx";
+import { BoxPills, CaseBar, CaseTag, inBox, type Box, type CaseCols } from "../components/CaseBits.tsx";
 import { CustomerInbox, type CustomerThread } from "./CustomerInbox.tsx";
 
 type Thread = {
@@ -18,8 +20,8 @@ type Thread = {
   unread: number;
   grant_status: "requested" | "granted" | null;
   grant_expires: number | null;
-};
-type Detail = { shop: { id: string; name: string; status: string }; messages: SupportMsg[]; grant: HelpGrant; edits: HelpEdit[]; now: number };
+} & CaseCols;
+type Detail = { shop: { id: string; name: string; status: string }; messages: SupportMsg[]; grant: HelpGrant; edits: HelpEdit[]; case?: CaseInfo; now: number };
 
 /** กล่องซัพพอร์ต (แอดมิน): คุยกับร้านหรือลูกค้า (คนละแท็บ) · ขอสิทธิ์ช่วยตั้งค่า 1 ชม. · เข้าโหมดช่วยแก้ร้าน */
 export default function SupportPage() {
@@ -29,6 +31,8 @@ export default function SupportPage() {
   // แจ้งเตือน "ลูกค้าทักทีมงาน" พามาที่ ?user=… · ร้านทัก ?shop=…
   const [tab, setTab] = useState<"shop" | "customer">(() => (new URLSearchParams(location.search).get("user") ? "customer" : "shop"));
   const [open, setOpen] = useState<string | null>(() => new URLSearchParams(location.search).get("shop"));
+  const [box, setBox] = useState<Box>("open");
+  const [score, setScore] = useState<{ avg: number | null; count: number }>();
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [found, setFound] = useState<{ id: string; name: string }[]>([]);
@@ -36,8 +40,12 @@ export default function SupportPage() {
 
   const load = useCallback(async () => {
     try {
-      const [r, cu] = await Promise.all([api<{ threads: Thread[]; now: number }>("/admin/support"), api<{ threads: CustomerThread[] }>("/admin/team-chats")]);
+      const [r, cu] = await Promise.all([
+        api<{ threads: Thread[]; score?: { avg: number | null; count: number }; now: number }>("/admin/support"),
+        api<{ threads: CustomerThread[] }>("/admin/team-chats"),
+      ]);
       setThreads(r.threads);
+      setScore(r.score);
       setCustomers(cu.threads);
       setServerNow(r.now);
       setError(null);
@@ -62,6 +70,7 @@ export default function SupportPage() {
   const waitingShops = threads?.filter((x) => x.unread > 0).length ?? 0;
   const waitingCustomers = customers?.filter((x) => x.unread > 0).length ?? 0;
   const unanswered = waitingShops + waitingCustomers;
+  const shown = threads?.filter((x) => inBox(x, box)) ?? [];
   const pane = open ? <ThreadPane key={open} shopId={open} onChange={load} /> : <div className="empty">{t("เลือกร้านทางซ้ายเพื่อเปิดอ่าน")}</div>;
 
   return (
@@ -81,10 +90,15 @@ export default function SupportPage() {
           </button>
         ))}
       </div>
+      {threads && customers && (
+        <BoxPills box={box} onChange={setBox} rows={tab === "shop" ? threads : customers}>
+          {!!score?.count && <span className="adm-help">{t("คะแนน 30 วัน {0} ★ จาก {1} เคส", { 0: score.avg ?? "-", 1: score.count })}</span>}
+        </BoxPills>
+      )}
       {!threads || !customers ? (
         <Loading />
       ) : tab === "customer" ? (
-        <CustomerInbox threads={customers} serverNow={serverNow} onChange={load} />
+        <CustomerInbox threads={customers.filter((x) => inBox(x, box))} serverNow={serverNow} onChange={load} />
       ) : (
         <div className="adm-split">
           <div className="stack" style={{ gap: 8, minWidth: 0 }}>
@@ -109,8 +123,8 @@ export default function SupportPage() {
               </div>
             )}
             <ul className="adm-picks" aria-label={t("รายการร้าน")}>
-              {threads.length === 0 && <li className="empty">{t("ยังไม่มีร้านทักมา")}</li>}
-              {threads.map((th) => (
+              {shown.length === 0 && <li className="empty">{box === "open" ? t("ไม่มีเคสที่เปิดอยู่") : t("ยังไม่มีเคสที่ปิดแล้ว")}</li>}
+              {shown.map((th) => (
                 <li key={th.shop_id}>
                   <button
                     className={`adm-pick${open === th.shop_id ? " on" : ""}`}
@@ -118,7 +132,10 @@ export default function SupportPage() {
                     aria-expanded={open === th.shop_id}
                   >
                     <span className="name">
-                      <span>{th.shop_name}</span>
+                      <span>
+                        {th.shop_name}
+                        <CaseTag c={th} />
+                      </span>
                       {th.unread > 0 && <span className="adm-count">{th.unread}</span>}
                     </span>
                     <span className="meta">
@@ -190,10 +207,12 @@ function ThreadPane({ shopId, onChange }: { shopId: string; onChange: () => void
             <span className="adm-tag">{t("ยังไม่มีสิทธิ์ช่วยตั้งค่า")}</span>
           )}
         </div>
+        <CaseBar k={d.case} busy={busy} onClose={() => act(`/admin/support/${shopId}/close`)} note={g ? t("สิทธิ์ช่วยตั้งค่าจะปิดตามไปด้วย") : undefined} />
         <ErrorBox message={error} />
         <SupportThread
           title={d.shop.name}
           messages={d.messages}
+          photoPath={`/api/admin/support/${shopId}/photos`}
           sendPath={`/admin/support/${shopId}/messages`}
           onSent={() => {
             load();

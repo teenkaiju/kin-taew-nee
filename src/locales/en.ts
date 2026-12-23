@@ -4,8 +4,10 @@
  * ตรวจข้อความที่ยังไม่มีคำแปล: npm run i18n:check
  */
 import { EN_SHOP } from "./en-shop.ts";
+import { EN_HELP } from "./en-help.ts";
 export const EN: Record<string, string> = {
   ...EN_SHOP,
+  ...EN_HELP,
   "ร้านหลัง มจพ · เปิดอยู่ {n} ร้าน": "Shops near KMUTNB · {n} open now",
   "ร้านหลัง มจพ": "Shops near KMUTNB",
   "สำเร็จ {n} ออเดอร์": "{n} completed",

@@ -31,7 +31,7 @@ import { runBroadcasts } from "./services/broadcast.ts";
 import { runReferrals } from "./services/referral.ts";
 import { countStep } from "./services/funnel.ts";
 import { currentMaintenance, maintenanceGuard } from "./services/maintenance.ts";
-import { adminSupport, shopSupport } from "./routes/support.ts";
+import { adminSupport, closeIdleCases, shopSupport } from "./routes/support.ts";
 import { adminTeamChat, teamChat } from "./routes/team-chat.ts";
 import { shopStaff, staffJoin } from "./routes/staff.ts";
 import { shopPromotions } from "./routes/promos.ts";
@@ -259,5 +259,6 @@ export default {
     }
     ctx.waitUntil(runDailyBilling(env).then((r) => console.log("billing", JSON.stringify(r))));
     ctx.waitUntil(runDailyCleanup(env).then((r) => console.log("cleanup", JSON.stringify(r))));
+    ctx.waitUntil(closeIdleCases(env).then((n) => n && console.log("cases closed", n)));
   },
 } satisfies ExportedHandler<Env>;
