@@ -50,6 +50,7 @@ const ALLOWED: [method: string, path: RegExp][] = [
   ["POST", /^\/menu\/items$/],
   ["PATCH", /^\/menu\/items\/[^/]+$/],
   ["POST", /^\/menu\/items\/[^/]+\/image$/],
+  ["GET", /^\/ingredient-names$/],
   ["POST", /^\/ingredients$/],
   ["PATCH", /^\/ingredients\/[^/]+$/],
 ];
@@ -208,7 +209,13 @@ export function describeEdit(method: string, path: string, before: Snap, after: 
     return { area, summary: parts.join(" · ") || "บันทึกการตั้งค่า (ไม่มีอะไรเปลี่ยน)" };
   }
   if (path === "/menu/categories") return { area: "menu", summary: `เพิ่มหมวด "${String(body?.name ?? "").slice(0, 40)}"` };
-  if (path === "/ingredients") return { area: "ingredients", summary: `เพิ่มวัตถุดิบ "${after?.name ?? body?.name ?? ""}"` };
+  if (path === "/ingredients")
+    return {
+      area: "ingredients",
+      summary: Array.isArray(body?.names)
+        ? `${body.set_item ? "ตั้งวัตถุดิบของเมนู" : "เพิ่มวัตถุดิบ"}: ${body.names.join(", ")}`
+        : `เพิ่มวัตถุดิบ "${after?.name ?? body?.name ?? ""}"`,
+    };
   if (path.startsWith("/ingredients/")) {
     if (body?.deleted) return { area: "ingredients", summary: `ลบวัตถุดิบ "${before?.name ?? ""}"` };
     if (before && after && before.available !== after.available)

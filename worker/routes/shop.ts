@@ -1,3 +1,4 @@
+import { INGREDIENT_NAMES, sameKey, suggestIngredients } from "../../shared/ingredient-names.ts";
 import { Hono, type Context } from "hono";
 import type { AppEnv, Env, Order, Shop } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
@@ -14,7 +15,7 @@ import { deleteImage, deleteSlip, isImageBytes, maxSlipBytes, putSlip, readImage
 import { sha256Hex } from "../lib/slip-qr.ts";
 import { seal } from "../lib/vault.ts";
 import { findReferrer } from "../services/referral.ts";
-import { CUISINES, cleanIds, cleanOptions, isCuisine } from "../lib/menu-options.ts";
+import { CUISINES, cleanIds, cleanOptions, isCuisine, parseIds } from "../lib/menu-options.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { PAUSED_UNTIL, currentSlot, dayCloseAt, isShopOpen, nextOpenAt, openState, parseHours } from "../../shared/hours.ts";
 import { onPlatformOrderCompleted } from "../services/invite.ts";
@@ -334,9 +335,24 @@ shop.post("/menu/items", async (c) => {
   if (!Number.isInteger(price) || price <= 0) return c.json({ error: "ราคาไม่ถูกต้อง" }, 400);
   const options = cleanOptions(b.options);
   if (!options) return c.json({ error: "ตัวเลือกเมนูไม่ถูกต้อง" }, 400);
+  const ings = await namedIngredients(c.env, s.id, b.ingredient_names);
+  if ("error" in ings) return c.json(ings, 400);
   const id = newId();
-  await c.env.DB.prepare("INSERT INTO menu_items (id, shop_id, category_id, name, description, price, sort, options) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, s.id, str(b.category_id, 40) || null, name, str(b.description, 200), price, now(), JSON.stringify(options))
+  await c.env.DB.prepare(
+    "INSERT INTO menu_items (id, shop_id, category_id, name, description, price, sort, options, ingredients, available) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  )
+    .bind(
+      id,
+      s.id,
+      str(b.category_id, 40) || null,
+      name,
+      str(b.description, 200),
+      price,
+      now(),
+      JSON.stringify(options),
+      JSON.stringify(ings.ids ?? []),
+      b.available === false ? 0 : 1
+    )
     .run();
   return c.json({ id });
 });
@@ -366,6 +382,11 @@ shop.patch("/menu/items/:id", async (c) => {
     if (!ids) return c.json({ error: "วัตถุดิบไม่ถูกต้อง" }, 400);
     (sets.push("ingredients = ?"), vals.push(JSON.stringify(ids)));
   }
+  if ("ingredient_names" in b) {
+    const ings = await namedIngredients(c.env, s.id, b.ingredient_names);
+    if ("error" in ings) return c.json(ings, 400);
+    (sets.push("ingredients = ?"), vals.push(JSON.stringify(ings.ids ?? [])));
+  }
   if ("deleted" in b && b.deleted) (sets.push("deleted_at = ?"), vals.push(now()));
   if (!sets.length) return c.json({ ok: true });
   const r = await c.env.DB.prepare(`UPDATE menu_items SET ${sets.join(", ")} WHERE id = ? AND shop_id = ?`)
@@ -378,16 +399,85 @@ shop.patch("/menu/items/:id", async (c) => {
 // ---------- วัตถุดิบ (หมด = เมนู/ตัวเลือกที่ผูกไว้หมดตาม) ----------
 const ingredientId = () => newId().replace(/-/g, "").slice(0, 20);
 
+/** รายชื่อสำเร็จรูปให้แตะเลือก · for = ชื่อเมนู (ขอคำแนะนำ) · have = ชื่อที่ร้านมีแล้ว */
+shop.get("/ingredient-names", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const { results } = await c.env.DB.prepare("SELECT name FROM ingredients WHERE shop_id = ?").bind(s.id).all<{ name: string }>();
+  const own = new Set(results.map((x) => sameKey(x.name)));
+  const suggest = suggestIngredients((c.req.query("for") ?? "").slice(0, 80));
+  return c.json({
+    groups: INGREDIENT_NAMES.map((g) => ({ ...g, names: g.names.filter((n) => !own.has(sameKey(n.name))) })).filter((g) => g.names.length),
+    // ร้านมีของเดียวกันในชื่ออื่นอยู่แล้ว = แนะนำด้วยชื่อที่ร้านใช้
+    suggest: suggest.map((n) => results.find((x) => sameKey(x.name) === sameKey(n))?.name ?? n),
+  });
+});
+
+const MAX_INGREDIENTS = 60;
+/** หาวัตถุดิบตามชื่อ ที่ยังไม่มีสร้างให้ (ของเดียวกันคนละชื่อไม่สร้างซ้ำ) · คืน id ตามลำดับชื่อ */
+async function ingredientsByName(env: AppEnv["Bindings"], shopId: string, names: string[]): Promise<{ ids: string[]; added: number } | null> {
+  const { results } = await env.DB.prepare("SELECT id, name FROM ingredients WHERE shop_id = ? ORDER BY sort").bind(shopId).all<{ id: string; name: string }>();
+  // ชื่อตรงตัวมาก่อน (ร้านอาจมี "หมูบด" กับ "หมูสับ" แยกกันไว้ตั้งแต่เดิม)
+  const exact = new Map(results.map((x) => [x.name, x.id]));
+  const same = new Map<string, string>();
+  for (const x of results) if (!same.has(sameKey(x.name))) same.set(sameKey(x.name), x.id);
+  const ids: string[] = [];
+  const add: D1PreparedStatement[] = [];
+  for (const name of names) {
+    let id = exact.get(name) ?? same.get(sameKey(name));
+    if (!id) {
+      id = ingredientId();
+      same.set(sameKey(name), id);
+      add.push(
+        env.DB.prepare("INSERT INTO ingredients (id, shop_id, name, sort, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, shopId, name, now() + add.length, now())
+      );
+    }
+    if (!ids.includes(id)) ids.push(id);
+  }
+  if (results.length + add.length > MAX_INGREDIENTS) return null;
+  if (add.length) await env.DB.batch(add);
+  return { ids, added: add.length };
+}
+
+/** ชื่อวัตถุดิบที่มากับฟอร์มเมนู (ไม่เกิน 8) · ที่ร้านยังไม่มีสร้างให้ */
+async function namedIngredients(env: AppEnv["Bindings"], shopId: string, raw: unknown): Promise<{ ids?: string[] } | { error: string }> {
+  if (raw == null) return {};
+  if (!Array.isArray(raw)) return { error: "วัตถุดิบไม่ถูกต้อง" };
+  const names = [...new Set(raw.map((x) => str(x, 40)).filter(Boolean))];
+  if (names.length > 8) return { error: "เมนูหนึ่งเลือกวัตถุดิบได้ไม่เกิน 8 อย่าง" };
+  const r = names.length ? await ingredientsByName(env, shopId, names) : { ids: [] };
+  return r ? { ids: r.ids } : { error: `วัตถุดิบได้ไม่เกิน ${MAX_INGREDIENTS} รายการ` };
+}
+
+/**
+ * เพิ่มวัตถุดิบ: name = ทีละอย่าง · names = หลายอย่าง
+ * names + set_item = เมนูนี้ใช้ตามรายการนี้พอดี · names + item_ids = เพิ่มเข้าเมนูที่เลือก (เมนูหนึ่งได้ไม่เกิน 8)
+ */
 shop.post("/ingredients", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
-  const name = str((await c.req.json<Record<string, unknown>>()).name, 40);
-  if (!name) return c.json({ error: "กรุณาใส่ชื่อวัตถุดิบ" }, 400);
-  const n = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM ingredients WHERE shop_id = ?").bind(s.id).first<{ n: number }>();
-  if ((n?.n ?? 0) >= 60) return c.json({ error: "วัตถุดิบได้ไม่เกิน 60 รายการ" }, 400);
-  const id = ingredientId();
-  await c.env.DB.prepare("INSERT INTO ingredients (id, shop_id, name, sort, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, s.id, name, now(), now()).run();
-  return c.json({ id });
+  const b = await c.req.json<Record<string, unknown>>();
+  const many = Array.isArray(b.names);
+  const names = [...new Set((many ? (b.names as unknown[]) : [b.name]).map((x) => str(x, 40)).filter(Boolean))].slice(0, MAX_INGREDIENTS + 1);
+  const setItem = str(b.set_item, 40);
+  if (!names.length && !setItem) return c.json({ error: "กรุณาใส่ชื่อวัตถุดิบ" }, 400);
+  if (setItem && names.length > 8) return c.json({ error: "เมนูหนึ่งเลือกวัตถุดิบได้ไม่เกิน 8 อย่าง" }, 400);
+  const itemIds = setItem ? [setItem] : Array.isArray(b.item_ids) ? [...new Set(b.item_ids.map((x) => str(x, 40)).filter(Boolean))].slice(0, 300) : [];
+  const { results: items } = itemIds.length
+    ? await c.env.DB.prepare("SELECT id, ingredients FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL")
+        .bind(s.id)
+        .all<{ id: string; ingredients: string | null }>()
+    : { results: [] };
+  const chosen = items.filter((i) => itemIds.includes(i.id));
+  if (setItem && !chosen.length) return c.json({ error: "ไม่พบเมนู" }, 404);
+  const r = await ingredientsByName(c.env, s.id, names);
+  if (!r) return c.json({ error: `วัตถุดิบได้ไม่เกิน ${MAX_INGREDIENTS} รายการ` }, 400);
+  const links = chosen.map((i) => {
+    const ids = setItem ? r.ids : [...new Set([...parseIds(i.ingredients), ...r.ids])].slice(0, 8);
+    return c.env.DB.prepare("UPDATE menu_items SET ingredients = ? WHERE id = ? AND shop_id = ?").bind(JSON.stringify(ids), i.id, s.id);
+  });
+  if (links.length) await c.env.DB.batch(links);
+  return c.json({ id: r.ids[0], ids: r.ids, added: r.added });
 });
 
 shop.patch("/ingredients/:id", async (c) => {
