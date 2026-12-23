@@ -34,7 +34,7 @@ const ACTIVE_LATER = ["ready", "delivering", "delivered", "served"];
 type ColKey = "new" | "cooking" | "ready" | "done";
 
 const NO_WALKINS: Walkin[] = [];
-type Board = { orders: ShopOrder[]; stats: Stats; walkins?: Walkin[] };
+type Board = { orders: ShopOrder[]; chats?: ShopOrder[]; stats: Stats; walkins?: Walkin[] };
 /** ไม่มีอะไรเปลี่ยน = คืนก้อนเดิม ไม่ต้องวาดบอร์ดใหม่ทุกรอบเช็ก */
 const keepEmpty = (next: Set<string>) => (prev: Set<string>) => (next.size || prev.size ? next : prev);
 
@@ -90,7 +90,8 @@ export default function OrdersPage({
         if (n < shown.current) return;
         shown.current = n;
         const ids = new Set(r.orders.filter((o) => o.status === "slip_review").map((o) => o.id));
-        const unread = r.orders.reduce((s, o) => s + o.chat_unread, 0);
+        // ข้อความใหม่ในเมนูแชทดังด้วย ทั้งของออเดอร์บนหน้านี้และแชทที่ยังไม่จ่าย
+        const unread = [...r.orders, ...(r.chats ?? [])].reduce((s, o) => s + o.chat_unread, 0);
         // ออเดอร์รอตรวจสลิปนาน: เตือนที่ 5 นาที แล้วทุก 10 นาที
         const now = Math.floor(Date.now() / 1000);
         const late = dueReminders(
@@ -126,6 +127,11 @@ export default function OrdersPage({
     [fetchBoard]
   );
 
+  useEffect(() => {
+    // เปิดจากแจ้งเตือนแชท (?chat=) → ห้องแชทในเมนูแชท เหมือนในแอป (ออเดอร์อาจไม่อยู่หน้านี้ เช่นลูกค้ายังไม่จ่าย)
+    const chat = new URLSearchParams(location.search).get("chat");
+    if (chat) navigate(`/shop/chat?chat=${encodeURIComponent(chat)}`, true);
+  }, []);
   useEffect(() => {
     load();
   }, [load]);
@@ -169,11 +175,6 @@ export default function OrdersPage({
     }
   }
 
-  // ลิงก์จากแจ้งเตือน /shop?chat=… → เปิดห้องแชทนั้น
-  useEffect(() => {
-    const id = new URLSearchParams(location.search).get("chat");
-    if (id) navigate(`/shop/chat?o=${encodeURIComponent(id)}`, true);
-  }, []);
   useEffect(() => {
     if (stats) onToday?.({ n: stats.today, sales: stats.sales_today });
   }, [stats, onToday]);

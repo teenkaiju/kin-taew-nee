@@ -51,6 +51,11 @@ class ShopStore {
         private set
     var orders by mutableStateOf<List<ShopOrder>?>(null)
         private set
+    /** มีแชทแต่ไม่อยู่หน้าออเดอร์ (ยังไม่จ่าย ยกเลิก หรือจบเกิน 6 ชม.) · ขึ้นเฉพาะเมนูแชท */
+    var chats by mutableStateOf<List<ShopOrder>>(emptyList())
+        private set
+    /** ทุกแชทในเมนูแชท (null = ยังโหลดไม่เสร็จ) */
+    val chatOrders: List<ShopOrder>? get() = orders?.plus(chats)
     var stats by mutableStateOf<OrderStats?>(null)
         private set
     /** ออเดอร์ที่ปิดแล้วทั้งวัน · ดึงเฉพาะตอนเปิดดู (null = ยังไม่ได้ดึง ใช้ 6 ชม. ล่าสุดจาก orders ไปก่อน) */
@@ -133,6 +138,7 @@ class ShopStore {
     fun reset() {
         shop = null
         orders = null
+        chats = emptyList()
         doneDay = null
         stats = null
         walkins = emptyList()
@@ -199,7 +205,7 @@ class ShopStore {
             val r: OrdersResponse = Api.get("/shop/orders")
             connected()
             val waiting = r.orders.filter { it.status == "slip_review" }.map { it.id }.toSet()
-            val unread = r.orders.sumOf { it.unread }
+            val unread = (r.orders + r.chats).sumOf { it.unread }
             val late = dueReminders(r.orders)
             remindedAt = remindedAt.filterKeys { it in waiting } + late.associateWith { System.currentTimeMillis() / 1000 }
             // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · รอนาน = เสียงเร่ง · ข้อความแชทใหม่ = ดังครั้งเดียว
@@ -227,6 +233,7 @@ class ShopStore {
             seenUnread = unread
             incoming = incoming intersect waiting
             orders = r.orders
+            chats = r.chats
             stats = r.stats
             walkins = r.walkins.orEmpty()
             newOrders = waiting.size
@@ -365,11 +372,11 @@ class ShopStore {
     }
 
     fun markRead(id: String) {
-        val list = orders ?: return
-        if (list.none { it.id == id && it.unread > 0 }) return
-        val next = list.map { if (it.id == id) it.copy(chatUnread = 0) else it }
-        orders = next
-        val unread = next.sumOf { it.unread }
+        if (chatOrders.orEmpty().none { it.id == id && it.unread > 0 }) return
+        fun read(list: List<ShopOrder>) = list.map { if (it.id == id) it.copy(chatUnread = 0) else it }
+        orders = orders?.let(::read)
+        chats = read(chats)
+        val unread = chatOrders.orEmpty().sumOf { it.unread }
         chatUnread = unread
         seenUnread = unread
     }

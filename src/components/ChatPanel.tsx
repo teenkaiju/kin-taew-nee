@@ -592,7 +592,10 @@ export function ChatPanel({
             <strong>
               #{order.code} · {METHOD_TH[order.method] ?? order.method} · {baht(order.new_total)}
             </strong>
-            <span className={`kc-pill ${statusTone(order.status)}`}>{STATUS_TH[order.status] ?? order.status}</span>
+            <span className={`kc-pill ${statusTone(order.status)}`}>
+              {/* ร้านเห็นว่า "ยังไม่จ่าย" ตรงกับรายการแชท · ลูกค้าเห็นขั้นตอนที่ต้องทำต่อ */}
+              {me === "shop" && ["pending_payment", "awaiting_slip"].includes(order.status) ? t("ยังไม่จ่าย") : (STATUS_TH[order.status] ?? order.status)}
+            </span>
           </span>
           {orderHref && (
             <Link href={orderHref} className="kc-btn sm">

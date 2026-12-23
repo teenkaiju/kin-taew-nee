@@ -18,6 +18,27 @@ export const doneSince = (t: number) => Math.min(bkkMidnight(t), t - RECENT_SEC)
  */
 export const shopOrderIds = `SELECT id FROM orders WHERE status IN ('slip_review','preparing','ready','delivering','delivered','served') AND shop_id = ?1
   UNION SELECT id FROM orders WHERE shop_id = ?1 AND updated_at > ?2 AND status IN ('completed','rejected')`;
+/** ลูกค้าเขียนมาก่อนจ่าย: อยู่ในเมนูแชทของร้านเท่านี้หลังข้อความล่าสุด (ส่งข้อความใหม่ = นับใหม่) */
+export const UNPAID_CHAT_SEC = 3 * 86400;
+/** แชทของออเดอร์ที่ปิดแล้วอยู่เท่านี้ แล้วระบบลบ (ตรงกับแท็บแชทของลูกค้า) */
+export const CLOSED_CHAT_SEC = 86400;
+/** ยังไม่จ่าย: ร้านยังไม่ต้องทำอะไร จึงไม่ขึ้นหน้าออเดอร์ */
+export const UNPAID: readonly string[] = ["pending_payment", "awaiting_slip"];
+const hasChat = "EXISTS (SELECT 1 FROM order_messages m WHERE m.order_id = o.id)";
+/**
+ * ออเดอร์ที่มีแชทแต่ไม่อยู่หน้าออเดอร์ (ไม่ซ้ำกับ shopOrderIds ที่ ?2 = ตอนนี้ − RECENT_SEC) · ใช้ ?1 = shop id, t = ตัวแปรเวลาตอนนี้
+ * 1) ยังไม่จ่าย / ยกเลิกก่อนร้านรับ (index เฉพาะกลุ่มนี้ idx_orders_shop_unpaid: เงื่อนไข status ต้องเขียนเหมือนใน migration)
+ * 2) จบเกิน 6 ชม. แต่แชทยังไม่ถูกลบ  3) ปิดไปนานแล้วแต่ยังมีเรื่องแจ้งปัญหาค้าง (แชทยังเปิดอยู่)
+ */
+const chatOnlyIds = (t: string) => `SELECT o.id FROM orders o WHERE o.shop_id = ?1 AND o.status IN ('pending_payment','awaiting_slip','cancelled')
+    AND o.updated_at > ${t} - ${UNPAID_CHAT_SEC} AND (o.status <> 'cancelled' OR o.updated_at > ${t} - ${CLOSED_CHAT_SEC}) AND ${hasChat}
+  UNION SELECT o.id FROM orders o WHERE o.shop_id = ?1 AND o.updated_at > ${t} - ${CLOSED_CHAT_SEC} AND o.updated_at <= ${t} - ${RECENT_SEC}
+    AND o.status IN ('completed','rejected') AND ${hasChat}
+  UNION SELECT o.id FROM order_problems p JOIN orders o ON o.id = p.order_id WHERE p.shop_id = ?1 AND p.status <> 'closed'
+    AND o.updated_at <= ${t} - ${CLOSED_CHAT_SEC} AND o.status IN ('completed','rejected','cancelled')`;
+/** ทุกแชทที่ร้านเห็นในเมนูแชท (ตัวเลขบนเมนูต้องนับจากชุดเดียวกับรายการ) · ?1 = shop id, ?2 = ตอนนี้ − RECENT_SEC, ?3 = ตอนนี้ */
+export const shopChatIds = `${shopOrderIds}
+  UNION ${chatOnlyIds("?3")}`;
 /** เฉพาะที่จบแล้ว (ใหม่สุดก่อน ไม่เกิน DONE_MAX) */
 const doneOrderIds = `SELECT id FROM orders WHERE shop_id = ?1 AND updated_at > ?2 AND status IN ('completed','rejected') ORDER BY updated_at DESC LIMIT ${DONE_MAX}`;
 
@@ -38,9 +59,12 @@ export type ShopOrderItem = {
   note: string | null;
 };
 
-/** โหลดออเดอร์พร้อมรายการอาหาร · which: board = หน้าออเดอร์ (ยังไม่จบ + เพิ่งจบ) · done = จบแล้วตั้งแต่ since */
-export async function loadShopOrders(env: Env, shopId: string, which: "board" | "done", since: number) {
-  const ids = which === "done" ? doneOrderIds : shopOrderIds;
+/**
+ * โหลดออเดอร์พร้อมรายการอาหาร · which: board = หน้าออเดอร์ (ยังไม่จบ + เพิ่งจบ) · done = จบแล้วตั้งแต่ since
+ * chats = มีแชทแต่ไม่อยู่หน้าออเดอร์ (since = เวลาตอนนี้)
+ */
+export async function loadShopOrders(env: Env, shopId: string, which: "board" | "done" | "chats", since: number) {
+  const ids = which === "done" ? doneOrderIds : which === "chats" ? chatOnlyIds("?2") : shopOrderIds;
   // แยก 2 ส่วนให้ใช้ index ได้ (OR ในก้อนเดียวทำให้ D1 ไล่ออเดอร์ทั้งประวัติร้านทุกครั้งที่เช็ก)
   const orders = env.DB.prepare(
     `WITH ids AS (${ids})
@@ -92,6 +116,15 @@ export function shopOrderViews(d: { orders: ShopOrderRow[]; items: ShopOrderItem
       note,
     })),
   }));
+}
+
+/**
+ * ออเดอร์ที่ร้านเห็นเฉพาะในเมนูแชท · ลูกค้ายังไม่จ่าย (หรือยกเลิกไปแล้ว) = ร้านคุยได้ แต่ยังไม่ได้เบอร์โทรและจุดส่ง
+ */
+export function chatOnlyViews(...a: Parameters<typeof shopOrderViews>) {
+  return shopOrderViews(...a).map((o) =>
+    UNPAID.includes(o.status) || o.status === "cancelled" ? { ...o, phone: null, delivery_note: null, delivery_lat: null, delivery_lng: null } : o
+  );
 }
 
 /**

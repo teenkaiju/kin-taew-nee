@@ -258,7 +258,13 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
     var autoPassed: Bool { slipCheck?.autoPassed == true }
     var isLater: Bool { ["ready", "delivering", "delivered", "served"].contains(status) }
     var isClosed: Bool { ["completed", "rejected"].contains(status) }
-    var needsReply: Bool { unread > 0 || (chatLast.map { !$0.mine } ?? false) }
+    /// ลูกค้าเขียนมาก่อนจ่าย: คุยได้ แต่ยังไม่มีอะไรให้ร้านทำ
+    var unpaid: Bool { ["pending_payment", "awaiting_slip"].contains(status) }
+    /// อยู่หน้าออเดอร์และยังทำขั้นต่อไปได้ (ยังไม่จ่าย ยกเลิก หรือจบแล้ว = คุยได้อย่างเดียว)
+    var active: Bool { !isClosed && !unpaid && status != "cancelled" }
+    var needsReply: Bool { unread > 0 || awaitingReply != nil }
+    /// ลูกค้าทักล่าสุดเมื่อไร ถ้ายังไม่ได้ตอบและยังตอบได้ (จบหรือยกเลิกแล้ว = ไม่ต้องรอตอบ)
+    var awaitingReply: Int? { isClosed || status == "cancelled" ? nil : chatLast.flatMap { $0.mine ? nil : $0.at } }
     var lastChatAt: Int { chatLast?.at ?? createdAt }
     var next: String? { Labels.next(method: method, status: status) }
 
@@ -318,7 +324,8 @@ struct Walkin: Decodable, Identifiable, Hashable {
     let updatedAt: Int?
 }
 
-struct OrdersResponse: Decodable { let orders: [ShopOrder]; let stats: OrderStats; let walkins: [Walkin]? }
+/// chats = มีแชทแต่ไม่อยู่หน้าออเดอร์ (ยังไม่จ่าย ยกเลิก หรือจบเกิน 6 ชม.)
+struct OrdersResponse: Decodable { let orders: [ShopOrder]; let chats: [ShopOrder]?; let stats: OrderStats; let walkins: [Walkin]? }
 /// ออเดอร์ที่ปิดแล้วทั้งวัน (GET /shop/orders/done)
 struct DoneResponse: Decodable { let since: Int; let orders: [ShopOrder] }
 struct WalkinCreated: Decodable { let walkin: Walkin? }

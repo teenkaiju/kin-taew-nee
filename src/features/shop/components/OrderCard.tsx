@@ -288,7 +288,7 @@ export function OrderCard({
           ) : (
             <span className="grow" />
           )}
-          <Link className="sa-sq" href={`/shop/chat?o=${o.id}`} aria-label={t("แชทกับลูกค้า")}>
+          <Link className="sa-sq" href={`/shop/chat?chat=${o.id}`} aria-label={t("แชทกับลูกค้า")}>
             <ChatIcon size={20} />
             {o.chat_unread > 0 && <span className="sa-badge">{o.chat_unread}</span>}
           </Link>
