@@ -5,9 +5,12 @@ import { Glyph } from "@/features/shop/icons.tsx";
 /** แผ่นของแอปร้าน: มือถือเลื่อนขึ้นจากล่าง จอกว้างอยู่กลางจอ · ใช้ <dialog> จึงล็อกโฟกัสและปิดด้วย Esc ได้เอง */
 export function Sheet({ title, sub, onClose, wide, children }: { title: string; sub?: ReactNode; onClose: () => void; wide?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
+    // โฟกัสที่หัวข้อ ไม่ใช่ปุ่มปิด (ไม่งั้นปุ่มปิดมีวงส้มทุกครั้งที่เปิดแผ่น)
+    head.current?.focus({ preventScroll: true });
     return () => d?.close();
   }, []);
   return (
@@ -24,7 +27,9 @@ export function Sheet({ title, sub, onClose, wide, children }: { title: string; 
       <div className="sa-sheet-in">
         <header className="sa-sheet-head">
           <span className="txt">
-            <h2>{title}</h2>
+            <h2 ref={head} tabIndex={-1}>
+              {title}
+            </h2>
             {sub && <span className="sub">{sub}</span>}
           </span>
           <button className="sa-round" onClick={onClose} aria-label={t("ปิด")}>

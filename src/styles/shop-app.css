@@ -1674,3 +1674,212 @@ button.sa-note {
 .sa-pick footer .primary {
   flex: 1;
 }
+.sa-sheet-head h2:focus {
+  outline: 0;
+}
+.sa-addline {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* ฟอร์มเมนูหน้าเดียว (ItemForm.tsx) */
+.mi {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.mi h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.mi h3 small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.mi-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--brand-tint);
+  font-size: 14px;
+}
+.mi-note button,
+.mi-del {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mi-del {
+  color: var(--bad);
+}
+.mi-top {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: 14px;
+}
+.mi-photo {
+  position: relative;
+  aspect-ratio: 1;
+  align-self: start;
+  margin-top: 22px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #f5f5f4;
+  cursor: pointer;
+}
+.mi-photo > span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1.5px dashed #a8a29e;
+  border-radius: 18px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.mi-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mi-photo small {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 4px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+}
+.mi-photo input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.mi-photo:focus-within {
+  outline: 2px solid #fb923c;
+  outline-offset: 2px;
+}
+.mi-main {
+  display: grid;
+  gap: 10px;
+}
+.mi-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.mi-line.between {
+  justify-content: space-between;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.mi-line .input {
+  flex: 1;
+  min-width: 0;
+}
+.mi .dash {
+  border-style: dashed;
+  border-color: #a8a29e;
+  font-weight: 600;
+}
+.mi-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--sa-dim);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.mi-row > span {
+  flex: 1;
+  min-width: 0;
+}
+.mi-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.mi-preview img,
+.mi-preview .none {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  border-radius: 12px;
+  object-fit: cover;
+  background: #f5f5f4;
+}
+.mi-preview > span:not(.none) {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mi-preview small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.mi-preview.off img {
+  opacity: 0.5;
+}
+.mi-preview em {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--bad);
+}
+.mi-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 -20px calc(-20px - env(safe-area-inset-bottom));
+  padding: 12px 20px calc(16px + env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 1px solid var(--line);
+}
+.mi-foot > .btn {
+  flex: 1;
+  padding-inline: 8px;
+}
+.mi-foot > .mi-del {
+  padding-inline: 14px;
+}
+.mi-foot > [role="alert"] {
+  flex: 1 0 100%;
+}
