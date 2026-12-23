@@ -1,3 +1,4 @@
+import { openChat, openChatRows, sealChat } from "../lib/chat-crypt.ts";
 import { Hono, type Context } from "hono";
 import type { AppEnv, Env } from "../types.ts";
 import { newId, now, requireAdmin, requireUser } from "../services/auth.ts";
@@ -22,7 +23,7 @@ async function messages(env: Env, shopId: string) {
   )
     .bind(shopId)
     .all<Msg>();
-  return results.reverse();
+  return (await openChatRows(env, results, "body")).reverse();
 }
 
 async function edits(env: Env, shopId: string) {
@@ -38,13 +39,14 @@ async function edits(env: Env, shopId: string) {
 
 async function post(env: Env, shopId: string, sender: Msg["sender"], authorId: string | null, body: string) {
   const t = now();
+  const sealed = await sealChat(env, body);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO support_messages (id, shop_id, sender, author_id, body, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(
       newId(),
       shopId,
       sender,
       authorId,
-      body,
+      sealed,
       t
     ),
     env.DB.prepare(
@@ -76,7 +78,7 @@ shopSupport.get("/support", async (c) => {
     const last = await c.env.DB.prepare("SELECT body, created_at FROM support_messages WHERE shop_id = ? ORDER BY created_at DESC LIMIT 1")
       .bind(s.id)
       .first<{ body: string; created_at: number }>();
-    return c.json({ unread: await supportUnreadForShop(c.env, s.id), last });
+    return c.json({ unread: await supportUnreadForShop(c.env, s.id), last: last && { ...last, body: await openChat(c.env, last.body) } });
   }
   const [msgs, grant, log] = await Promise.all([messages(c.env, s.id), currentGrant(c.env, s.id), edits(c.env, s.id)]);
   await c.env.DB.prepare("UPDATE support_threads SET seen_shop = ? WHERE shop_id = ?").bind(now(), s.id).run();
@@ -188,8 +190,8 @@ adminSupport.get("/support", async (c) => {
      ORDER BY unread > 0 DESC, th.last_at DESC LIMIT 100`
   )
     .bind(t)
-    .all();
-  return c.json({ threads: results, now: t });
+    .all<{ last_body: string | null }>();
+  return c.json({ threads: await openChatRows(c.env, results, "last_body"), now: t });
 });
 
 /** ร้านทั้งหมด (สำหรับเริ่มคุยกับร้านที่ยังไม่เคยทัก) */
