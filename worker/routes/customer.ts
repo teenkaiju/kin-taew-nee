@@ -1,3 +1,4 @@
+import { openChatRows } from "../lib/chat-crypt.ts";
 import { Hono } from "hono";
 import { renderSVG } from "uqr";
 import type { AppEnv, Order, Shop } from "../types.ts";
@@ -503,7 +504,8 @@ customer.get("/chats", requireUser, async (c) => {
       blocked: number;
     }>();
   // แถว "ทีมงานกินแถวนี้": ข้อความล่าสุดกับจำนวนที่ยังไม่อ่าน (มาพร้อมกัน แอปไม่ต้องเรียกเพิ่ม)
-  const [{ results }, team] = await Promise.all([list, teamPeek(c.env, c.var.user!.id)]);
+  const [{ results: sealed }, team] = await Promise.all([list, teamPeek(c.env, c.var.user!.id)]);
+  const results = await openChatRows(c.env, sealed, "last_body");
   return c.json({
     team,
     chats: results.map((r) => ({

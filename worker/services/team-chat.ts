@@ -1,3 +1,4 @@
+import { openChat, openChatRows, sealChat } from "../lib/chat-crypt.ts";
 import type { Env } from "../types.ts";
 import { newId } from "./auth.ts";
 
@@ -23,7 +24,7 @@ export async function teamMessages(env: Env, userId: string): Promise<TeamMsg[]>
   )
     .bind(userId)
     .all<TeamMsg>();
-  return results.reverse();
+  return (await openChatRows(env, results, "body")).reverse();
 }
 
 /** ส่งข้อความ · คืน first = อีกฝั่งยังไม่มีข้อความค้างอ่านมาก่อน (แจ้งเตือนครั้งเดียวต่อรอบ ไม่แจ้งทุกข้อความที่พิมพ์ติดกัน) */
@@ -35,13 +36,14 @@ export async function postTeamMessage(env: Env, userId: string, sender: TeamSend
   const t = Math.max(at, (before?.last_at ?? 0) + 1);
   const id = newId();
   const mine = sender === "customer";
+  const sealed = await sealChat(env, body);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO team_messages (id, user_id, sender, author_id, body, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(
       id,
       userId,
       sender,
       authorId,
-      body,
+      sealed,
       t
     ),
     // คนส่งถือว่าอ่านถึงตอนนี้แล้ว
@@ -83,7 +85,7 @@ export async function teamPeek(env: Env, userId: string) {
       .bind(userId)
       .first<{ body: string; sender: TeamSender; created_at: number }>(),
   ]);
-  return { unread, last: last ? { body: teamPreview(last.body), mine: last.sender === "customer", at: last.created_at } : null };
+  return { unread, last: last ? { body: teamPreview(await openChat(env, last.body)), mine: last.sender === "customer", at: last.created_at } : null };
 }
 
 /** กล่องของแอดมิน: ยังไม่อ่านขึ้นก่อน */
@@ -95,7 +97,10 @@ export async function teamThreads(env: Env) {
      FROM team_threads th JOIN users u ON u.id = th.user_id
      ORDER BY waiting DESC, th.last_at DESC LIMIT 100`
   ).all<{ user_id: string; user_name: string; last_at: number; waiting: number; last_body: string | null; unread: number }>();
-  return results.map(({ waiting: _w, last_body, ...r }) => ({ ...r, last_body: last_body ? teamPreview(last_body) : null }));
+  return (await openChatRows(env, results, "last_body")).map(({ waiting: _w, last_body, ...r }) => ({
+    ...r,
+    last_body: last_body ? teamPreview(last_body) : null,
+  }));
 }
 
 /** จำนวนลูกค้าที่ทักมาแล้วทีมงานยังไม่อ่าน (รวมในตัวเลขบนเมนูซัพพอร์ตของแอดมิน) */

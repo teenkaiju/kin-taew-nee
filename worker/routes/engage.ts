@@ -1,6 +1,7 @@
 /**
  * แชทชั่วคราวต่อออเดอร์ · แจ้งเตือน Push · รีวิว · ค้นหาเมนูข้ามร้าน — mount ที่ /
  */
+import { openChatRows, openMeta, sealChat } from "../lib/chat-crypt.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { Hono } from "hono";
 import { newId, now, requireUser } from "../services/auth.ts";
@@ -75,6 +76,9 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
   if (role !== "admin" && results.some((m) => m.sender === peerRole && m.created_at >= seenBefore))
     c.executionCtx.waitUntil(chatSignal(c.env, order.id, { t: "seen", role: me }, me));
   const visible = blocked && role === "customer" ? results.filter((m) => m.sender !== "shop") : results;
+  const messages = expired
+    ? []
+    : await Promise.all((await openChatRows(c.env, visible, "body")).map(async (m) => ({ ...m, meta: await openMeta(c.env, m.meta), mine: m.sender === me })));
   const peerSeen = role === "shop" ? order.chat_seen_customer : order.chat_seen_shop;
   const peerTyping = role === "shop" ? order.typing_customer_at : order.typing_shop_at;
   return c.json({
@@ -91,7 +95,7 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
     closes_note: gate.closed ? "ออเดอร์ปิดแล้ว แชทนี้จะถูกลบภายใน 24 ชม." : null,
     // blocked: ลูกค้าบล็อกร้านนี้ (ฝั่งลูกค้าเห็นปุ่มยกเลิกบล็อก · ฝั่งร้านส่งข้อความไม่ได้)
     blocked,
-    messages: expired ? [] : visible.map((m) => ({ ...m, meta: m.meta ? JSON.parse(m.meta) : null, mine: m.sender === me })),
+    messages,
     extras: expired ? [] : extras,
     // หัวห้องแชทของลูกค้าใช้ชื่อร้าน
     shop: { id: shop.id, name: shop.name },
@@ -148,8 +152,14 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
   const id = newId();
   await c.env.DB.batch([
     kind === "text"
-      ? c.env.DB.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, order.id, sender, body, t)
-      : chatInsert(c.env, order.id, sender, kind, body, meta, t, id),
+      ? c.env.DB.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at) VALUES (?, ?, ?, ?, ?)").bind(
+          id,
+          order.id,
+          sender,
+          await sealChat(c.env, body),
+          t
+        )
+      : await chatInsert(c.env, order.id, sender, kind, body, meta, t, id),
     c.env.DB.prepare(
       `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?, ${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0${KEEP_UNPAID_CHAT} WHERE id = ?`
     ).bind(t, t, order.id),
@@ -162,7 +172,7 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
   const auto = shop.chat_auto_reply?.trim();
   if (sender === "customer" && auto && !isShopOpen(shop, t) && t - (order.chat_auto_at ?? 0) >= AUTO_REPLY_GAP_SEC) {
     await c.env.DB.batch([
-      chatInsert(c.env, order.id, "shop", "text", auto, { auto: true }, t + 1),
+      await chatInsert(c.env, order.id, "shop", "text", auto, { auto: true }, t + 1),
       c.env.DB.prepare("UPDATE orders SET chat_auto_at = ? WHERE id = ?").bind(t, order.id),
     ]);
   }
@@ -272,7 +282,7 @@ engage.post("/orders/:id/messages/photo", requireUser, rateLimit("chat_photo", 1
   const t = now();
   await putSlip(c.env, `chat/${order.id}/${id}.${EXT[up.type]}`, up.buf, up.type);
   await c.env.DB.batch([
-    chatInsert(c.env, order.id, sender, "image", "ส่งรูป", { photo: `${id}.${EXT[up.type]}` }, t, id),
+    await chatInsert(c.env, order.id, sender, "image", "ส่งรูป", { photo: `${id}.${EXT[up.type]}` }, t, id),
     c.env.DB.prepare(
       `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?, ${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0${KEEP_UNPAID_CHAT} WHERE id = ?`
     ).bind(t, t, order.id),
@@ -299,7 +309,7 @@ engage.get("/orders/:id/messages/:mid/photo", requireUser, async (c) => {
   } else if (role === "customer" && m.sender === "shop" && (await isShopBlocked(c.env, order.customer_id, shop.id))) {
     return c.text("not found", 404);
   }
-  const file = (m.meta ? (JSON.parse(m.meta) as { photo?: unknown }).photo : null) as string | null;
+  const file = ((await openMeta(c.env, m.meta)) as { photo?: unknown } | null)?.photo;
   if (typeof file !== "string" || !/^[\w-]+\.(jpg|png|webp)$/.test(file)) return c.text("not found", 404);
   const obj = await getSlip(c.env, `chat/${order.id}/${file}`);
   if (!obj) return c.text("not found", 404);
@@ -398,12 +408,13 @@ engage.get("/push/inbox", async (c) => {
   if (!user) return c.json({ notifications: [] });
   const en = c.req.query("lang") === "en";
   const t = now();
-  const { results } = await c.env.DB.prepare(
+  const { results: sealed } = await c.env.DB.prepare(
     `SELECT id, title, body, title_en, body_en, url, kind FROM notifications
      WHERE user_id = ? AND delivered_at IS NULL AND created_at > ? ORDER BY created_at LIMIT 5`
   )
     .bind(user.id, t - 3600)
     .all<{ id: string; title: string; body: string; title_en: string; body_en: string; url: string; kind: string }>();
+  const results = await openChatRows(c.env, sealed, "body", "body_en");
   if (results.length)
     await c.env.DB.prepare(`UPDATE notifications SET delivered_at = ? WHERE id IN (${results.map(() => "?").join(",")})`)
       .bind(t, ...results.map((r) => r.id))
@@ -422,7 +433,7 @@ engage.get("/push/inbox", async (c) => {
 // ---------- กล่องแจ้งเตือนในแอป ----------
 engage.get("/notifications", requireUser, async (c) => {
   const en = c.req.query("lang") === "en";
-  const { results } = await c.env.DB.prepare(
+  const { results: sealed } = await c.env.DB.prepare(
     `SELECT id, kind, title, body, title_en, body_en, url, created_at, read_at FROM notifications
      WHERE user_id = ? AND created_at > ?${inboxScope(c.req.url)} ORDER BY created_at DESC LIMIT 50`
   )
@@ -438,6 +449,7 @@ engage.get("/notifications", requireUser, async (c) => {
       created_at: number;
       read_at: number | null;
     }>();
+  const results = await openChatRows(c.env, sealed, "body", "body_en");
   return c.json({
     notifications: results.map((r) => ({
       id: r.id,

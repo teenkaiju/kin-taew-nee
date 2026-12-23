@@ -451,7 +451,7 @@ x.post("/orders/:id/problem", requireUser, rateLimit("problem", 5, 3600), async 
       t
     ),
     // การ์ดในแชทออเดอร์ (แอปเก่าที่ไม่รู้จัก kind นี้เห็นเป็นข้อความ)
-    chatInsert(c.env, order.id, "customer", "problem", text, { problem_id: id, category: b.category }, t),
+    await chatInsert(c.env, order.id, "customer", "problem", text, { problem_id: id, category: b.category }, t),
   ]);
   c.executionCtx.waitUntil(
     notify(c.env, shop.owner_id, {

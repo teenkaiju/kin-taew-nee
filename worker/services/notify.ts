@@ -1,3 +1,4 @@
+import { CHAT_NOTES, sealChat } from "../lib/chat-crypt.ts";
 import type { Env } from "../types.ts";
 import { newId, now } from "./auth.ts";
 import { sendTickle } from "../lib/vapid.ts";
@@ -38,8 +39,10 @@ export type Note = { kind: string; title: [th: string, en: string]; body: [th: s
 export async function notify(env: Env, userId: string, note: Note, opts: { push?: boolean } = {}): Promise<void> {
   try {
     const t = now();
+    // ตัวอย่างข้อความแชทเข้ารหัสเหมือนข้อความในห้อง
+    const [body, bodyEn] = CHAT_NOTES.includes(note.kind) ? await Promise.all(note.body.map((b) => sealChat(env, b))) : note.body;
     await env.DB.prepare("INSERT INTO notifications (id, user_id, kind, title, body, title_en, body_en, url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(newId(), userId, note.kind, note.title[0], note.body[0], note.title[1], note.body[1], note.url, t)
+      .bind(newId(), userId, note.kind, note.title[0], body, note.title[1], bodyEn, note.url, t)
       .run();
     if (opts.push === false) return;
     // ลูกค้าปิดหมวดนี้ไว้ (หน้า "การแจ้งเตือน") → เก็บในกล่องอย่างเดียว ไม่ส่ง Push

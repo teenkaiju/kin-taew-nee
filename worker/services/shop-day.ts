@@ -1,3 +1,4 @@
+import { openChat } from "../lib/chat-crypt.ts";
 import type { Env, Order } from "../types.ts";
 import { orderView } from "./orders.ts";
 import { bkkMidnight } from "../../shared/invite.ts";
@@ -83,8 +84,18 @@ export async function loadShopOrders(env: Env, shopId: string, which: "board" | 
   ).bind(shopId, since);
   // ถามพร้อมกันรอบเดียว (เดิมรอออเดอร์ก่อนแล้วค่อยถามรายการอาหาร)
   const [o, i] = await env.DB.batch([orders, items]);
-  return { orders: o.results as ShopOrderRow[], items: i.results as ShopOrderItem[] };
+  return { orders: await openLast(env, o.results as ShopOrderRow[]), items: i.results as ShopOrderItem[] };
 }
+
+/** ข้อความล่าสุดเก็บแบบเข้ารหัส → ถอดไว้ก่อนส่งให้หน้าออเดอร์และหน้าแชท */
+const openLast = (env: Env, rows: ShopOrderRow[]) =>
+  Promise.all(
+    rows.map(async (r) => {
+      if (!r.chat_last) return r;
+      const m = JSON.parse(r.chat_last) as { body: string };
+      return { ...r, chat_last: JSON.stringify({ ...m, body: await openChat(env, m.body) }) };
+    })
+  );
 
 /** ข้อความล่าสุดของแชทออเดอร์ (JSON จาก SQL) → { body ตัดที่ 80 ตัวอักษร, mine = ร้านส่งเอง, at } */
 function chatLast(raw: string | null): { body: string; mine: boolean; at: number } | null {

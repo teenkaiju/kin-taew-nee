@@ -10,6 +10,7 @@
  *
  * ปิดพร้อมโหมดทดลอง: DEMO_LOGIN = "false"
  */
+import { openChatRows } from "../lib/chat-crypt.ts";
 import { Hono, type Context, type Next } from "hono";
 import type { AppEnv } from "../types.ts";
 import { now } from "../services/auth.ts";
@@ -207,8 +208,8 @@ demo.get(
          (SELECT body FROM support_messages m WHERE m.shop_id = s.id ORDER BY created_at DESC LIMIT 1) AS last_body,
          0 AS unread, NULL AS grant_status, NULL AS grant_expires
        FROM support_threads th JOIN shops s ON s.id = th.shop_id WHERE s.demo_only = 1 ORDER BY th.last_at DESC LIMIT 20`
-    ).all();
-    return c.json({ threads: results, now: now() });
+    ).all<{ last_body: string | null }>();
+    return c.json({ threads: await openChatRows(c.env, results, "last_body"), now: now() });
   })
 );
 
@@ -236,8 +237,14 @@ demo.get(
     if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
     const { results } = await c.env.DB.prepare("SELECT id, sender, body, created_at FROM support_messages WHERE shop_id = ? ORDER BY created_at LIMIT 200")
       .bind(shop.id)
-      .all<{ sender: string }>();
-    return c.json({ shop, messages: results.map((m) => ({ ...m, author_name: null, mine: m.sender === "team" })), grant: null, edits: [], now: now() });
+      .all<{ sender: string; body: string }>();
+    return c.json({
+      shop,
+      messages: (await openChatRows(c.env, results, "body")).map((m) => ({ ...m, author_name: null, mine: m.sender === "team" })),
+      grant: null,
+      edits: [],
+      now: now(),
+    });
   })
 );
 

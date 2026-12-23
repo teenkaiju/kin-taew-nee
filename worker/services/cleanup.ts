@@ -61,7 +61,7 @@ export async function runDailyCleanup(env: Env) {
 }
 
 /**
- * ทยอยเข้ารหัสข้อมูลเงินที่บันทึกไว้ก่อนเปิดการเข้ารหัส (ทำซ้ำได้ ไม่เข้ารหัสซ้ำ)
+ * ทยอยเข้ารหัสข้อมูลเงินและแชทที่บันทึกไว้ก่อนเปิดการเข้ารหัส (ทำซ้ำได้ ไม่เข้ารหัสซ้ำ)
  * จำกัดจำนวนต่อรอบ กันงาน cron ยาวเกิน
  */
 export async function encryptLegacy(env: Env, limit = 200) {
@@ -78,6 +78,12 @@ export async function encryptLegacy(env: Env, limit = 200) {
     ["saved_refund_accounts", "user_id", "account_no"],
     ["saved_refund_accounts", "user_id", "account_name"],
     ["saved_refund_accounts", "user_id", "bank"],
+    // แชททุกห้อง (เจ้าของสั่ง 23 ธ.ค. 2569)
+    ["order_messages", "id", "body"],
+    ["order_messages", "id", "meta"],
+    ["support_messages", "id", "body"],
+    ["team_messages", "id", "body"],
+    ["chat_reports", "id", "excerpt"],
   ];
   for (const [table, idCol, col] of cols) {
     const { results } = await env.DB.prepare(
