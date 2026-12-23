@@ -1644,3 +1644,33 @@ button.sa-note {
     max-height: none;
   }
 }
+
+/* เลือกวัตถุดิบ: รายการเลื่อนในแผ่น ช่องค้นหาและปุ่มบันทึกเห็นตลอด */
+.sa-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.sa-pick-list {
+  max-height: min(56dvh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  align-content: flex-start;
+}
+.sa-pick-list > section + section {
+  margin-top: 16px;
+}
+.sa-pick h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.sa-pick footer {
+  display: flex;
+  gap: 8px;
+}
+.sa-pick footer .primary {
+  flex: 1;
+}

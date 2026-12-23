@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
+import { Sheet } from "@/features/shop/components/Sheet.tsx";
+import { IngredientPicker } from "@/features/shop/components/IngredientPicker.tsx";
 import { api } from "@/lib/api.ts";
 import type { OptGroup } from "@shared/menu.ts";
 import type { Ingredient } from "@/features/shop/components/OptionsEditor.tsx";
@@ -16,40 +18,27 @@ export function ingredientUsage(id: string, items: ItemLite[]) {
 
 /** แท็บ "วัตถุดิบ": เพิ่ม/ลบ และกด หมด/มีของ ครั้งเดียว เมนูและตัวเลือกที่ผูกไว้หมดตาม */
 export function IngredientsPanel({ ingredients, items, run }: { ingredients: Ingredient[]; items: ItemLite[]; run: (fn: () => Promise<unknown>) => void }) {
-  const [name, setName] = useState("");
   const [adding, setAdding] = useState(false);
-
-  function add(e: FormEvent) {
-    e.preventDefault();
-    run(async () => {
-      await api("/shop/ingredients", { method: "POST", json: { name } });
-      setName("");
-      setAdding(false);
-    });
-  }
 
   return (
     <section className="shop-panel shop-ing" aria-label={t("วัตถุดิบ")}>
       <div className="row between" style={{ paddingBottom: 6 }}>
         <h2>{t("วัตถุดิบ")}</h2>
-        <button className="btn sm" onClick={() => setAdding(!adding)} aria-expanded={adding}>
+        <button className="btn sm" onClick={() => setAdding(true)} aria-haspopup="dialog">
           {t("+ เพิ่มวัตถุดิบ")}
         </button>
       </div>
       {adding && (
-        <form className="row wrap an-down" style={{ gap: 8, padding: "6px 0 10px" }} onSubmit={add}>
-          <input
-            className="input"
-            style={{ flex: "1 1 200px", width: "auto" }}
-            required
-            maxLength={40}
-            aria-label={t("ชื่อวัตถุดิบใหม่")}
-            placeholder={t("เช่น หมูแดง ไข่ต้ม")}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
+        <Sheet title={t("เพิ่มวัตถุดิบ")} wide onClose={() => setAdding(false)}>
+          <IngredientPicker
+            own={ingredients}
+            items={items}
+            onDone={() => {
+              setAdding(false);
+              run(async () => {});
+            }}
           />
-          <button className="btn primary">{t("เพิ่ม")}</button>
-        </form>
+        </Sheet>
       )}
       {ingredients.length === 0 ? (
         <div className="empty">{t("ยังไม่มีวัตถุดิบ เพิ่มแล้วไปผูกกับเมนูหรือตัวเลือกในแท็บเมนู")}</div>
@@ -104,58 +93,6 @@ export function IngredientsPanel({ ingredients, items, run }: { ingredients: Ing
       <span className="small muted" style={{ paddingTop: 8 }}>
         {t('กด "หมด" ครั้งเดียว → ทุกเมนู/ตัวเลือกที่ใช้วัตถุดิบนี้หมดตามทันที · กด "มีของ" เพื่อเปิดขายคืน')}
       </span>
-    </section>
-  );
-}
-
-/** ผูกวัตถุดิบหลักกับเมนู 1 รายการ (หมดตัวไหน = เมนูหมด) */
-export function ItemIngredients({
-  item,
-  ingredients,
-  onDone,
-  run,
-}: {
-  item: ItemLite;
-  ingredients: Ingredient[];
-  onDone: () => void;
-  run: (fn: () => Promise<unknown>) => void;
-}) {
-  const [picked, setPicked] = useState<string[]>(item.ingredients ?? []);
-  const flip = (id: string) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id].slice(0, 8));
-  return (
-    <section className="card stack" aria-label={t("วัตถุดิบของ {0}", { 0: item.name })}>
-      <div className="row between">
-        <h2>{t("ผูกวัตถุดิบกับเมนู: {0}", { 0: item.name })}</h2>
-        <button className="btn sm" onClick={onDone}>
-          {t("ปิด")}
-        </button>
-      </div>
-      <p className="small muted" style={{ margin: 0 }}>
-        {t('วัตถุดิบหลักของเมนู (หมด = เมนูหมด) · ถ้าใช้แค่บางตัวเลือก ให้ผูกที่ปุ่ม "ตัวเลือก" แทน')}
-      </p>
-      {ingredients.length === 0 ? (
-        <span className="small muted">{t("ยังไม่มีวัตถุดิบ เพิ่มได้ที่แท็บวัตถุดิบ")}</span>
-      ) : (
-        <div className="chips" style={{ flexWrap: "wrap" }}>
-          {ingredients.map((x) => (
-            <button key={x.id} className={`chip${picked.includes(x.id) ? " on" : ""}`} aria-pressed={picked.includes(x.id)} onClick={() => flip(x.id)}>
-              {x.available ? x.name : t("{0} (หมด)", { 0: x.name })}
-            </button>
-          ))}
-        </div>
-      )}
-      <button
-        className="btn primary"
-        style={{ alignSelf: "flex-start" }}
-        onClick={() =>
-          run(async () => {
-            await api(`/shop/menu/items/${item.id}`, { method: "PATCH", json: { ingredients: picked } });
-            onDone();
-          })
-        }
-      >
-        {t("บันทึก")}
-      </button>
     </section>
   );
 }

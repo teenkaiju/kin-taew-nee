@@ -124,11 +124,7 @@ struct WideMenu: View {
             Button("เพิ่ม") { create("/shop/menu/categories") }
             Button("ยกเลิก", role: .cancel) {}
         }
-        .alert("เพิ่มวัตถุดิบ", isPresented: $askIngredient) {
-            TextField("เช่น หมูแดง ไข่ต้ม", text: $newName)
-            Button("เพิ่ม") { create("/shop/ingredients") }
-            Button("ยกเลิก", role: .cancel) {}
-        }
+        .sheet(isPresented: $askIngredient) { IngredientSheet(item: nil, menu: menu) }
         .confirm("ลบวัตถุดิบ \(removing?.name ?? "")?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { i in
             Button("ลบวัตถุดิบ", role: .destructive) { desk.patch(menu, "/shop/ingredients/\(i.id)", i.id, ["deleted": true]) }
             Button("ยกเลิก", role: .cancel) {}
@@ -159,10 +155,7 @@ struct WideMenu: View {
                         Text("วัตถุดิบ แตะเมื่อหมด").font(.b(14, .bold)).lineLimit(1).minimumScaleFactor(0.8)
                         Spacer(minLength: 0)
                         Menu {
-                            Button("เพิ่มวัตถุดิบ", systemImage: "plus") {
-                                newName = ""
-                                askIngredient = true
-                            }
+                            Button("เพิ่มวัตถุดิบ", systemImage: "plus") { askIngredient = true }
                             if !ings.isEmpty { Menu("ลบวัตถุดิบ") { ForEach(ings) { x in Button(x.name, role: .destructive) { removing = x } } } }
                         } label: { Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).frame(width: 36, height: 36) }
                             .accessibilityLabel("จัดการวัตถุดิบ")
@@ -312,7 +305,7 @@ private struct ItemEditor: View {
         .sheet(item: $sheet) { s in
             switch s {
             case .options(let i): OptionsSheet(item: i, ingredients: ingredients, menu: menu).solidSheet()
-            case .link(let i): LinkSheet(item: i, ingredients: ingredients, menu: menu).presentationDetents([.medium, .large]).solidSheet()
+            case .link(let i): IngredientSheet(item: i, menu: menu)
             case .add: EmptyView()
             }
         }

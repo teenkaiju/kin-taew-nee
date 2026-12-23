@@ -358,6 +358,11 @@ data class MenuItem(
 }
 @Serializable data class MenuCategory(val id: String, val name: String)
 @Serializable data class Ingredient(val id: String, val name: String, val available: Flag = false)
+/** รายชื่อวัตถุดิบสำเร็จรูป (shared/ingredient-names.ts) */
+@Serializable data class IngredientNames(val groups: List<Group> = emptyList(), val suggest: List<String> = emptyList()) {
+    @Serializable data class Name(val name: String, val also: List<String> = emptyList())
+    @Serializable data class Group(val title: String, val names: List<Name> = emptyList())
+}
 @Serializable data class ItemCreated(val id: String)
 @Serializable data class MenuResponse(val items: List<MenuItem> = emptyList(), val categories: List<MenuCategory>? = null, val ingredients: List<Ingredient>? = null)
 
