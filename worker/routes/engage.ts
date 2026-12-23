@@ -98,7 +98,7 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
     messages,
     extras: expired ? [] : extras,
     // หัวห้องแชทของลูกค้าใช้ชื่อร้าน
-    shop: { id: shop.id, name: shop.name },
+    shop: { id: shop.id, name: shop.name, lat: shop.lat ?? null, lng: shop.lng ?? null },
     order: {
       code: order.code,
       status: order.status,
@@ -121,8 +121,8 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
     .json<{ body?: unknown; kind?: unknown; order_id?: unknown; note?: unknown; lat?: unknown; lng?: unknown }>()
     .catch(() => ({}) as Record<string, unknown>);
   const sender = role === "shop" ? "shop" : "customer";
-  // การ์ด (ลูกค้าเท่านั้น): order = ส่งออเดอร์ · arrived = ถึงร้านแล้ว · pickup = จุดรับของ
-  const kind = sender === "customer" && (b.kind === "order" || b.kind === "arrived" || b.kind === "pickup") ? b.kind : "text";
+  // การ์ด: order = ส่งออเดอร์ · arrived = ถึงร้านแล้ว (ลูกค้าเท่านั้น) · pickup = จุดรับของ (ส่งได้ทั้งสองฝั่ง)
+  const kind = b.kind === "pickup" || (sender === "customer" && (b.kind === "order" || b.kind === "arrived")) ? b.kind : "text";
   let body = typeof b.body === "string" ? b.body.trim().slice(0, 500) : "";
   let meta: unknown = null;
   if (kind === "order") {
