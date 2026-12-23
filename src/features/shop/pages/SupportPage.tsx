@@ -139,7 +139,7 @@ export default function SupportPage() {
               <h2>{t("คุยกับทีมงาน")}</h2>
               {data.grant?.status === "requested" && <GrantBox data={data} reload={load} onError={setError} />}
               <SupportThread
-                title={t("ทีมกินแถวนี้ · ซัพพอร์ต")}
+                title={t("แอดมินกินแถวนี้")}
                 sub={t("ตอบในเวลาทำการ 9:00–21:00")}
                 messages={data.messages}
                 sendPath="/shop/support/messages"

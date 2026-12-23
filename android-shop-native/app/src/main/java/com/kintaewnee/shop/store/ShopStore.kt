@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kintaewnee.shop.ui.openWords
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.ApiError
 import com.kintaewnee.shop.api.Badges
@@ -72,6 +73,9 @@ class ShopStore {
     var supportUnread by mutableStateOf(0)
         private set
     var refundsPending by mutableStateOf(0)
+        private set
+    /** แจ้งเตือนของร้านที่ยังไม่อ่าน (null = ยังไม่รู้ ใช้ค่าจาก /me) */
+    var alertsUnread by mutableStateOf<Int?>(null)
         private set
     var error by mutableStateOf<String?>(null)
         private set
@@ -147,6 +151,7 @@ class ShopStore {
         chatUnread = 0
         supportUnread = 0
         refundsPending = 0
+        alertsUnread = null
         activeJobs = 0
         incoming = emptySet()
         offlineSince = null
@@ -163,11 +168,11 @@ class ShopStore {
         shop = Api.call<ShopSaved>("PATCH", "/shop", body).shop
     }
 
-    suspend fun toggleOpen() {
-        val s = shop ?: return
-        patch(mapOf("is_open" to !s.isOpen))
+    /** open · paused (ปิดรับชั่วคราว ต้องกดเปิดเอง) · closed (ปิดร้าน ตั้งเวลาไว้ = เปิดเองวันถัดไป) */
+    suspend fun setOpen(state: String) {
+        patch(mapOf("open_state" to state))
         Feedback.success()
-        Toast.show(if (shop?.isOpen == true) "เปิดรับออเดอร์แล้ว" else "ปิดรับออเดอร์แล้ว ลูกค้าเห็นร้านแต่สั่งไม่ได้")
+        shop?.let { Toast.show(if (it.isOpen) "เปิดรับออเดอร์แล้ว" else openWords(it)) }
     }
 
     suspend fun busy(body: Map<String, Any?>) {
@@ -320,6 +325,7 @@ class ShopStore {
         }
         supportUnread = b.supportUnread
         refundsPending = b.refundsPending
+        alertsUnread = b.alertsUnread
     }
 
     suspend fun loadCouriers() {
@@ -382,4 +388,6 @@ class ShopStore {
     }
 
     fun supportSeen() { supportUnread = 0 }
+
+    fun alertsSeen() { alertsUnread = 0 }
 }

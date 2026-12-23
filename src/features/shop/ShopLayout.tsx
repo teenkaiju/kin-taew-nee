@@ -202,15 +202,16 @@ export function ShopLayout({
             <Thumb shop={shop} />
             <span className="who">
               <strong>{shop.name}</strong>
-              <span>
-                {owner && today
-                  ? t("วันนี้ {0} ออเดอร์ {1}", { 0: today.n, 1: baht(today.sales ?? 0) })
-                  : [role === "pending" ? "" : name, t(ROLE_LABEL[role])].filter(Boolean).join(" ")}
-              </span>
+              {!owner && <span>{[role === "pending" ? "" : name, t(ROLE_LABEL[role])].filter(Boolean).join(" ")}</span>}
             </span>
-            {status}
             {walkinBtn}
             {!working && meBtn}
+            {status && (
+              <span className="line2">
+                {status}
+                {owner && today && <span className="day">{t("วันนี้ {0} ออเดอร์ {1}", { 0: today.n, 1: baht(today.sales ?? 0) })}</span>}
+              </span>
+            )}
           </header>
         ) : (
           !root && (

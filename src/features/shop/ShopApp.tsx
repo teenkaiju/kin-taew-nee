@@ -30,7 +30,7 @@ import { SoldOutQuick } from "./components/SoldOutQuick.tsx";
 import { ShopLayout, type NavItem, type Today } from "./ShopLayout.tsx";
 import { ShopChoose, ShopLogin } from "@/features/auth/ShopEntry.tsx";
 import { t } from "@/lib/i18n.ts";
-import type { Hours } from "@shared/hours.ts";
+import type { Hours, OpenState } from "@shared/hours.ts";
 import type { Closure } from "@shared/closures.ts";
 
 export type MyShop = {
@@ -47,6 +47,10 @@ export type MyShop = {
   status: "pending" | "approved" | "changes_requested" | "rejected";
   admin_note: string | null;
   is_open: number;
+  /** open / paused (ต้องกดเปิดเอง) / closed */
+  open_state: OpenState;
+  /** ร้านจะเปิดเองเมื่อไร */
+  opens_at: number | null;
   accept_pickup: number;
   accept_delivery: number;
   accept_dinein: number;
@@ -81,20 +85,18 @@ export type MyShop = {
 };
 
 const HOME: NavItem = ["/shop", "ออเดอร์", "orders"];
+const ALERTS: NavItem = ["/shop/notifications", "แจ้งเตือน", "bell"];
 const MORE: NavItem = ["/shop/more", "เพิ่มเติม", "dots"];
 
 /** บทบาทในร้าน (help = แอดมินในโหมดช่วยแก้) */
 export type ShopRole = "owner" | "front" | "delivery" | "help";
 
 /** แท็บหลัก ชุดเดียวกับแอป iOS/Android · หน้าอื่นอยู่ใน "เพิ่มเติม" */
-const OWNER_TABS: readonly NavItem[] = [HOME, ["/shop/chat", "แชท", "chat"], ["/shop/menu", "เมนู", "bowl"], MORE];
+const OWNER_TABS: readonly NavItem[] = [HOME, ["/shop/chat", "แชท", "chat"], ["/shop/menu", "เมนู", "bowl"], ALERTS, MORE];
 /** พนักงานหน้าร้าน/ครัว: ออเดอร์ แชท ของหมด */
-const FRONT_TABS: readonly NavItem[] = [HOME, ["/shop/chat", "แชท", "chat"], ["/shop/menu", "ของหมด", "bowl"], ["/shop/more", "บัญชี", "people"]];
+const FRONT_TABS: readonly NavItem[] = [HOME, ["/shop/chat", "แชท", "chat"], ["/shop/menu", "ของหมด", "bowl"], ALERTS, ["/shop/more", "บัญชี", "people"]];
 /** พนักงานส่ง: เฉพาะงานที่มอบให้ */
-const DELIVERY_TABS: readonly NavItem[] = [
-  ["/shop/deliveries", "งานส่ง", "bike"],
-  ["/shop/more", "บัญชี", "people"],
-];
+const DELIVERY_TABS: readonly NavItem[] = [["/shop/deliveries", "งานส่ง", "bike"], ALERTS, ["/shop/more", "บัญชี", "people"]];
 const PENDING_TABS: readonly NavItem[] = [
   ["/shop", "สถานะการสมัคร", "orders"],
   ["/shop/menu", "เมนู", "bowl"],
@@ -142,7 +144,7 @@ export default function ShopApp({ path }: { path: string }) {
 
   // แจ้งเตือนที่ยังไม่อ่าน (เซิร์ฟเวอร์นับเฉพาะเรื่องของร้านเมื่อเรียกจากเว็บร้าน)
   const unread = me?.unread ?? 0;
-  const allBadges: Badges = { ...badges, "/shop/notifications": unread, "/shop/more": (badges["/shop/more"] ?? 0) + unread };
+  const allBadges: Badges = { ...badges, "/shop/notifications": unread };
 
   if (!me) return <Loading />;
   if (!me.user) return <ShopLogin next={path} />;

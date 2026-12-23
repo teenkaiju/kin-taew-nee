@@ -14,7 +14,7 @@ enum Route: Hashable {
     case phone(PhoneRoute)
 }
 
-enum AppTab: Hashable { case home, chat, menu, more }
+enum AppTab: Hashable { case home, chat, menu, alerts, more }
 
 @MainActor
 final class Router: ObservableObject {
@@ -22,6 +22,7 @@ final class Router: ObservableObject {
     @Published var home: [Route] = []
     @Published var chat: [Route] = []
     @Published var menu: [Route] = []
+    @Published var alerts: [Route] = []
     @Published var more: [Route] = []
     /// จอกว้าง: ออเดอร์ที่กำลังตรวจสลิปเต็มจอ
     @Published var slip: String?
@@ -46,6 +47,7 @@ final class Router: ObservableObject {
         case .home: home = []
         case .chat: chat = []
         case .menu: menu = []
+        case .alerts: alerts = []
         case .more: more = []
         }
     }
@@ -55,6 +57,7 @@ final class Router: ObservableObject {
         home = []
         chat = []
         menu = []
+        alerts = []
         more = []
         slip = nil
     }
@@ -91,7 +94,7 @@ final class Router: ObservableObject {
         case "settings": go(.settings)
         case "holidays": go(.holidays)
         case "tables": go(.tables)
-        case "notifications": go(.notifications)
+        case "notifications": tab = .alerts; alerts = []
         default: tab = .home; home = []
         }
     }

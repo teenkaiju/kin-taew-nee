@@ -75,8 +75,6 @@ import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Motion
 import com.kintaewnee.shop.ui.Tab
 import com.kintaewnee.shop.ui.baht
-import com.kintaewnee.shop.ui.components.Ask
-import com.kintaewnee.shop.ui.components.AskDialog
 import com.kintaewnee.shop.ui.components.Capsule
 import com.kintaewnee.shop.ui.components.EDGE
 import com.kintaewnee.shop.ui.components.Ic
@@ -175,7 +173,7 @@ private fun rememberBarWidth(tabs: List<RailItem>, tab: Tab): (Fit) -> Dp {
             if (full) sum += 24.dp + maxOf(w("วันนี้ ${num(store.stats?.today ?: 0)} ออเดอร์", b(14, W5)), w(baht(store.stats?.salesToday ?: 0), b(17, W7)))
             if (store.role != Role.Delivery) {
                 sum += 8.dp + if (full) 60.dp + w("ขายหน้าร้าน", b(15, W6)) else 48.dp
-                sum += 8.dp + if (fit == Fit.Tight) 48.dp else 32.dp + 26.dp + w(if (store.shop?.busy(now) == true) "ยุ่งอยู่" else "ร้านยุ่ง", b(15, W6))
+                sum += 8.dp + if (fit == Fit.Tight) 48.dp else 32.dp + 27.dp + w(store.shop?.let { if (front) "ร้านยุ่ง" else statusWord(it, now) }.orEmpty(), b(15, W6))
             }
             sum += 8.dp + 48.dp
         }
@@ -232,47 +230,28 @@ private fun Today() {
         T("วันนี้ ${num(s.today)} ออเดอร์", b(14, W5), K.colors.muted, maxLines = 1)
         T(baht(s.salesToday ?: 0), b(17, W7), maxLines = 1)
     } else if (store.role == Role.Front) Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-        val open = store.shop?.isOpen == true
-        Box(Modifier.size(9.dp).clip(CircleShape).background(if (open) K.colors.online else K.colors.muted))
-        T(if (open) "ร้านเปิดอยู่" else "ร้านปิดอยู่", b(14, W6), maxLines = 1)
+        val now = rememberNow()
+        store.shop?.let { StatusDot(it, now); T(statusWord(it, now), b(14, W6), maxLines = 1) }
     }
 }
 
-/** เจ้าของ: เปิด/ปิดรับ + โหมดยุ่งในปุ่มเดียว · หน้าร้าน: โหมดยุ่งอย่างเดียว */
+/** เจ้าของ: สถานะร้าน + โหมดยุ่งในปุ่มเดียว · หน้าร้าน: โหมดยุ่งอย่างเดียว */
 @Composable
 private fun ShopMenu(front: Boolean, compact: Boolean) {
-    val store = App.store
-    val shop = store.shop ?: return
+    val shop = App.store.shop ?: return
     val now = rememberNow()
     val busy = shop.busy(now)
     var open by remember { mutableStateOf(false) }
-    var ask by remember { mutableStateOf<Ask?>(null) }
-    val send: (Map<String, Any?>) -> Unit = { body -> launchApp { store.busy(body) } }
-    Box {
-        Row(
-            Modifier.height(48.dp).widthIn(min = 48.dp).tap { open = true }
-                .semantics { contentDescription = if (front) "โหมดร้านยุ่ง" else if (shop.isOpen) "ร้านเปิดรับออเดอร์อยู่ แตะเพื่อปิดหรือตั้งโหมดยุ่ง" else "ร้านปิดอยู่ แตะเพื่อเปิดรับออเดอร์" }
-                .box(K.colors.surface, 24.dp, K.colors.line).padding(horizontal = if (compact) 0.dp else 16.dp),
-            Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
-        ) {
-            if (front) Ic(Icons.Filled.Schedule, 19.dp, K.colors.ink)
-            else Box(Modifier.size(9.dp).clip(CircleShape).background(if (!shop.isOpen) K.colors.muted else if (busy) K.colors.amber else K.colors.online))
-            if (!compact) T(if (front) { if (busy) "ยุ่งอยู่" else "ร้านยุ่ง" } else if (!shop.isOpen) "ปิดอยู่" else if (busy) "ร้านยุ่ง" else "เปิดรับ", b(15, W6), modifier = Modifier.clearAndSetSemantics {}, maxLines = 1)
-        }
-        PopMenu(open, { open = false }, buildList {
-            if (!front) {
-                if (shop.isOpen) add(Item("ปิดรับออเดอร์", danger = true) {
-                    ask = Ask("ปิดรับออเดอร์ชั่วคราว?", "ลูกค้าเห็นร้านแต่สั่งไม่ได้ ออเดอร์ที่รับไว้แล้วยังทำต่อได้", "ปิดรับออเดอร์") { launchApp { store.toggleOpen() } }
-                }) else add(Item("เปิดรับออเดอร์") { launchApp { store.toggleOpen() } })
-            }
-            if (busy) add(Item("เลิกโหมดยุ่ง กลับเป็นปกติ") { send(mapOf("action" to "clear")) })
-            else if (shop.isOpen) {
-                listOf(10, 20).forEach { m -> add(Item("ร้านยุ่ง บวกเวลา +$m นาที (1 ชม.)") { send(mapOf("action" to "extra", "minutes" to m)) }) }
-                if (shop.acceptDelivery) listOf(15, 30).forEach { m -> add(Item("พักร้านส่ง $m นาที") { send(mapOf("action" to "pause_delivery", "minutes" to m)) }) }
-            }
-        })
+    Row(
+        Modifier.height(48.dp).widthIn(min = 48.dp).tap { open = true }
+            .semantics { contentDescription = if (front) "โหมดร้านยุ่ง" else "สถานะร้าน ${statusWord(shop, now)} แตะเพื่อเปลี่ยน" }
+            .box(K.colors.surface, 24.dp, K.colors.line).padding(horizontal = if (compact) 0.dp else 16.dp),
+        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+    ) {
+        if (front) Ic(Icons.Filled.Schedule, 19.dp, K.colors.ink) else StatusDot(shop, now)
+        if (!compact) T(if (front) { if (busy) "ยุ่งอยู่" else "ร้านยุ่ง" } else statusWord(shop, now), b(15, W6), modifier = Modifier.clearAndSetSemantics {}, maxLines = 1)
     }
-    AskDialog(ask) { ask = null }
+    if (open) StatusSheet(now) { open = false }
 }
 
 @Composable
@@ -306,7 +285,6 @@ private fun Person(full: Boolean, on: Boolean) {
             T(name, b(14, W7), maxLines = 1)
             T(if (front) "หน้าร้าน/ครัว" else "พนักงานส่ง", b(12), K.colors.muted, maxLines = 1)
         }
-        if (front) PopBadge(App.session.unread)
     }
 }
 

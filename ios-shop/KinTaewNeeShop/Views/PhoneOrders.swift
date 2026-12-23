@@ -131,28 +131,34 @@ struct PhoneOrders: View {
 
     // MARK: หัว
 
-    private var sub: String {
-        guard store.isOwner else { return [session.user?.nickname ?? session.user?.name, "หน้าร้าน/ครัว"].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ") }
-        guard let s = store.stats else { return " " }
-        return "วันนี้ \(num(s.today)) ออเดอร์ \(baht(s.salesToday ?? 0))"
-    }
+    /// พนักงาน: ชื่อตัวเองใต้ชื่อร้าน
+    private var me: String { [session.user?.nickname ?? session.user?.name, "หน้าร้าน/ครัว"].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ") }
 
+    /// ชื่อร้านกับปุ่มขายหน้าร้านแถวบน · สถานะกับยอดวันนี้แถวล่าง
     private var head: some View {
-        HStack(spacing: 10) {
-            RemoteImage(path: thumb(store.shop?.imageUrl), icon: "storefront").frame(width: 42, height: 42).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-            VStack(alignment: .leading, spacing: 0) {
-                Text(store.shop?.name ?? "").font(.b(17, .bold)).lineLimit(1)
-                Text(sub).font(.b(13)).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8).contentTransition(.numericText())
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                RemoteImage(path: thumb(store.shop?.imageUrl), icon: "storefront").frame(width: 42, height: 42).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(store.shop?.name ?? "").font(.b(18, .bold)).lineLimit(1)
+                    if !store.isOwner { Text(me).font(.b(13)).foregroundStyle(Theme.muted).lineLimit(1) }
+                }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 0)
+                NavigationLink(value: Route.phone(.walkin)) { RoundIcon(icon: "plus") }
+                    .buttonStyle(RowButtonStyle())
+                    .accessibilityLabel("ขายหน้าร้าน ออกคิว")
             }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            PhoneStatus(now: now)
-            NavigationLink(value: Route.phone(.walkin)) { RoundIcon(icon: "plus") }
-                .buttonStyle(RowButtonStyle())
-                .accessibilityLabel("ขายหน้าร้าน ออกคิว")
+            HStack(spacing: 10) {
+                PhoneStatus(now: now)
+                Spacer(minLength: 0)
+                if store.isOwner, let s = store.stats {
+                    Text("วันนี้ \(num(s.today)) ออเดอร์ \(baht(s.salesToday ?? 0))").font(.b(14, .semibold)).foregroundStyle(Theme.muted)
+                        .lineLimit(1).minimumScaleFactor(0.8).contentTransition(.numericText())
+                }
+            }
         }
-        .padding(.horizontal, 16)
-        .frame(height: 50)
+        .padding(.horizontal, 16).padding(.top, 4)
         .frame(maxWidth: 640)
     }
 
@@ -231,49 +237,104 @@ struct PhoneOffline: View {
     }
 }
 
-/// เปิดรับอยู่ / ปิดอยู่ / โหมดยุ่ง ในปุ่มเดียว · หน้าร้านกดได้เฉพาะโหมดยุ่ง
+/// เปิดรับ / ยุ่งอยู่ / ปิดชั่วคราว / ปิดร้าน ในปุ่มเดียว · แตะแล้วเปิดแผ่นจากล่าง
 struct PhoneStatus: View {
     let now: Int
     @EnvironmentObject private var store: ShopStore
-    @State private var closing = false
+    @State private var open = false
 
     var body: some View {
         if let shop = store.shop {
-            Menu {
-                if store.isOwner {
-                    if shop.isOpen { Button("ปิดรับออเดอร์", systemImage: "lock") { closing = true } } else { Button("เปิดรับออเดอร์", systemImage: "lock.open") { Task { await store.toggleOpen() } } }
-                }
-                if shop.busy(now) {
-                    Button("กลับเป็นปกติ", systemImage: "arrow.uturn.backward") { send(["action": "clear"]) }
-                } else if shop.isOpen {
-                    Section("ร้านยุ่ง บวกเวลารอ 1 ชม.") {
-                        ForEach([10, 20], id: \.self) { m in Button("+\(m) นาที", systemImage: "clock") { send(["action": "extra", "minutes": m]) } }
-                    }
-                    if shop.acceptDelivery {
-                        Section("พักร้านส่ง") {
-                            ForEach([15, 30], id: \.self) { m in Button("พักส่ง \(m) นาที", systemImage: "bicycle") { send(["action": "pause_delivery", "minutes": m]) } }
-                        }
-                    }
-                }
-            } label: {
-                let busy = shop.busy(now)
-                HStack(spacing: 7) {
-                    if store.isOwner || busy { Circle().fill(!shop.isOpen ? Theme.muted : busy ? Color(hex: 0xF59E0B) : Theme.online).frame(width: 9, height: 9) }
-                    Text(!shop.isOpen ? "ปิดอยู่" : busy ? "ยุ่งอยู่" : store.isOwner ? "เปิดรับ" : "ร้านยุ่ง").font(.b(14, .semibold))
+            Button { open = true } label: {
+                HStack(spacing: 9) {
+                    StatusDot(shop: shop, now: now)
+                    Text(StatusDot.word(shop, now)).font(.b(15, .semibold))
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.muted)
                 }
                 .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 14).frame(height: 42)
                 .background(Theme.surface, in: Capsule()).fixedSize()
+                .contentShape(Capsule())
             }
-            .accessibilityLabel(shop.isOpen ? "ร้านเปิดรับออเดอร์อยู่ แตะเพื่อปิดหรือบอกว่าร้านยุ่ง" : "ร้านปิดรับออเดอร์อยู่")
-            .confirm("ปิดรับออเดอร์ชั่วคราว?", isPresented: $closing) {
-                Button("ปิดรับออเดอร์", role: .destructive) { Task { await store.toggleOpen() } }
-                Button("ยกเลิก", role: .cancel) {}
-            } message: { Text("ลูกค้าเห็นร้านแต่สั่งไม่ได้ ออเดอร์ที่รับไว้แล้วยังทำต่อได้") }
+            .buttonStyle(RowButtonStyle())
+            .accessibilityLabel("สถานะร้าน \(StatusDot.word(shop, now))")
+            .accessibilityHint("แตะเพื่อเปลี่ยน")
+            .accessibilityIdentifier("shop-status")
+            .sheet(isPresented: $open) { StatusSheet(now: now) }
+        }
+    }
+}
+
+/// จุดสีของสถานะร้าน: เขียว เปิดรับ · เหลือง ยุ่งอยู่ · แดง ปิดชั่วคราว · เทาเข้ม ปิดร้าน
+struct StatusDot: View {
+    let shop: MyShop
+    let now: Int
+
+    static func word(_ s: MyShop, _ now: Int) -> String { s.isPaused ? "ปิดชั่วคราว" : !s.isOpen ? "ปิดร้าน" : s.busy(now) ? "ยุ่งอยู่" : "เปิดรับ" }
+
+    var body: some View {
+        let c = shop.isPaused ? Color(hex: 0xDC2626) : !shop.isOpen ? Color(hex: 0x52525B) : shop.busy(now) ? Color(hex: 0xF59E0B) : Color(hex: 0x16A34A)
+        Circle().fill(c).frame(width: 13, height: 13).padding(3).background(c.opacity(0.2), in: Circle()).accessibilityHidden(true)
+    }
+}
+
+/// แผ่นสถานะร้าน: เปิด · ปิดรับชั่วคราว · ปิดร้าน · โหมดยุ่ง (หน้าร้านเห็นเฉพาะโหมดยุ่ง)
+struct StatusSheet: View {
+    let now: Int
+    @EnvironmentObject private var store: ShopStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        if let shop = store.shop {
+            PhoneSheet(title: "สถานะร้าน", sub: shop.openWords) {
+                VStack(alignment: .leading, spacing: 0) {
+                    if store.isOwner {
+                        if !shop.isOpen {
+                            row("lock.open", shop.isPaused ? "เปิดรับออเดอร์" : "เปิดร้าน", shop.canOpen(now) ? nil : "ตอนนี้อยู่นอกเวลาที่ตั้งไว้") { await store.setOpen("open") }
+                                .disabled(!shop.canOpen(now)).opacity(shop.canOpen(now) ? 1 : 0.5)
+                        } else {
+                            row("pause.circle", "ปิดรับออเดอร์ชั่วคราว", "ปิดจนกว่าคุณจะกดเปิดเอง ออเดอร์ที่รับไว้แล้วทำต่อได้") { await store.setOpen("paused") }
+                        }
+                        if shop.isOpen || shop.isPaused {
+                            PhoneLine()
+                            row("lock", "ปิดร้าน", shop.hours?.auto == true ? "ปิดถึงหมดวัน แล้วเปิดเองตามเวลาที่ตั้งไว้" : "ปิดจนกว่าคุณจะกดเปิดร้าน", Theme.bad) { await store.setOpen("closed") }
+                        }
+                    }
+                    if shop.busy(now) {
+                        if store.isOwner { PhoneLine() }
+                        row("arrow.uturn.backward", "กลับเป็นปกติ", "เลิกโหมดยุ่ง") { await store.busy(["action": "clear"]) }
+                    } else if shop.isOpen {
+                        head("ร้านยุ่ง บวกเวลารอให้ลูกค้าเห็น 1 ชม.")
+                        choices([10, 20], "+") { ["action": "extra", "minutes": $0] }
+                        if shop.acceptDelivery {
+                            head("พักร้านส่งชั่วคราว")
+                            choices([15, 30], "พักส่ง ") { ["action": "pause_delivery", "minutes": $0] }
+                        }
+                    }
+                }
+                .padding(.top, 10)
+            }
         }
     }
 
-    private func send(_ json: [String: Any?]) { Task { await store.busy(json) } }
+    private func head(_ s: String) -> some View { Text(s).font(.b(14, .semibold)).foregroundStyle(Theme.muted).padding(.top, 14).padding(.bottom, 8) }
+
+    private func row(_ icon: String, _ title: String, _ sub: String? = nil, _ ink: Color = Theme.ink, _ action: @escaping () async -> Void) -> some View {
+        Button { go(action) } label: { PhoneRow(icon: icon, title: title, sub: sub, chevron: false, ink: ink) }.buttonStyle(RowButtonStyle())
+    }
+
+    private func choices(_ list: [Int], _ word: String, _ json: @escaping (Int) -> [String: Any?]) -> some View {
+        HStack(spacing: 8) {
+            ForEach(list, id: \.self) { m in
+                Button("\(word)\(m) นาที") { go { await store.busy(json(m)) } }.buttonStyle(PhoneButtonStyle(look: .soft, height: 48))
+            }
+        }
+    }
+
+    private func go(_ action: @escaping () async -> Void) {
+        dismiss()
+        Task { await action() }
+    }
 }
 
 // MARK: - การ์ด 3 โซน

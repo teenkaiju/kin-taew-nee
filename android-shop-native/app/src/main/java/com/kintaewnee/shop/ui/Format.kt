@@ -1,5 +1,6 @@
 package com.kintaewnee.shop.ui
 
+import com.kintaewnee.shop.api.MyShop
 import com.kintaewnee.shop.Config
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
@@ -130,4 +131,11 @@ object Labels {
         "dinein/served" -> "ปิดออเดอร์"
         else -> null
     }
+}
+
+/** สถานะร้านเต็มประโยค */
+fun openWords(s: MyShop): String = when {
+    s.isOpen -> "เปิดรับออเดอร์อยู่"
+    s.isPaused -> "ปิดรับออเดอร์ชั่วคราว จนกว่าจะกดเปิดเอง"
+    else -> s.opensAt?.let { "ร้านปิดอยู่ เปิดเอง ${if (BKK.isToday(it)) "วันนี้ ${BKK.time(it)}" else BKK.dayTime(it)}" } ?: "ปิดร้านอยู่ ลูกค้าสั่งไม่ได้"
 }

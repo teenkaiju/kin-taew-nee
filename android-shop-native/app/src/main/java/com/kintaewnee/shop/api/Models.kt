@@ -112,6 +112,11 @@ data class MyShop(
     val queueAuto: Int? = null,
     val queueMinutesAuto: Double? = null,
     val hours: Hours? = null,
+    val closedUntil: Long? = null,
+    /** open · paused (ปิดชั่วคราว ต้องกดเปิดเอง) · closed */
+    val openState: String? = null,
+    /** ร้านจะเปิดเองเมื่อไร (ตั้งเวลาอัตโนมัติไว้) */
+    val opensAt: Long? = null,
     val closures: List<Closure>? = null,
     val hold: Hold? = null,
     val createdAt: Long? = null,
@@ -124,6 +129,9 @@ data class MyShop(
     @Serializable data class Hold(val kind: String, val until: Long? = null, val reason: String? = null)
 
     val approved: Boolean get() = status == "approved"
+    val isPaused: Boolean get() = openState == "paused"
+    /** กดเปิดได้ตอนนี้ (นอกเวลาที่ตั้งไว้เฉย ๆ = รอเปิดเองตามเวลา) */
+    fun canOpen(now: Long) = !isOpen && (isPaused || hours?.auto != true || (closedUntil ?: 0) > now)
     fun extraMinutes(now: Long) = if ((busyUntil ?: 0) > now) busyExtraMin ?: 0 else 0
     fun deliveryPaused(now: Long) = (deliveryPauseUntil ?: 0) > now
     fun busy(now: Long) = extraMinutes(now) > 0 || deliveryPaused(now)
@@ -131,7 +139,7 @@ data class MyShop(
 
 @Serializable data class ShopResponse(val shop: MyShop? = null, val role: String? = null)
 @Serializable data class ShopSaved(val shop: MyShop)
-@Serializable data class Badges(val newOrders: Int = 0, val chatUnread: Int = 0, val supportUnread: Int = 0, val refundsPending: Int = 0)
+@Serializable data class Badges(val newOrders: Int = 0, val chatUnread: Int = 0, val supportUnread: Int = 0, val refundsPending: Int = 0, val alertsUnread: Int? = null)
 
 // ---------- ออเดอร์ ----------
 

@@ -81,9 +81,10 @@ shopSupport.get("/support", async (c) => {
   const [msgs, grant, log] = await Promise.all([messages(c.env, s.id), currentGrant(c.env, s.id), edits(c.env, s.id)]);
   await c.env.DB.prepare("UPDATE support_threads SET seen_shop = ? WHERE shop_id = ?").bind(now(), s.id).run();
   return c.json({
-    messages: msgs.map((m) => ({ ...m, author_name: m.sender === "team" ? shortName(m.author_name ?? "ทีมงาน") : null, mine: m.sender === "shop" })),
+    // ร้านเห็นแค่ "แอดมิน" (หลายคนช่วยกันตอบ) ชื่อจริงอยู่เฉพาะฝั่งแอดมิน
+    messages: msgs.map((m) => ({ ...m, author_id: null, author_name: m.sender === "team" ? "แอดมิน" : null, mine: m.sender === "shop" })),
     grant: grantView(grant),
-    edits: log,
+    edits: log.map((e) => ({ ...e, admin_name: "แอดมิน" })),
     now: now(),
   });
 });

@@ -87,7 +87,7 @@ final class PhoneTests: XCTestCase {
 
     func test2OwnerPages() {
         for (name, page, text) in [
-            ("10-chats", "chat", "ทีมงานกินแถวนี้"), ("11-room", "?chat=ci-o2", "#A102"), ("12-menu", "menu", "เพิ่มเมนู"), ("13-more", "more", "รายงานยอดขาย"),
+            ("10-chats", "chat", "แอดมินกินแถวนี้"), ("11-room", "?chat=ci-o2", "#A102"), ("12-menu", "menu", "เพิ่มเมนู"), ("13-more", "more", "รายงานยอดขาย"),
             ("14-report", "report", "ขายดีวันนี้"), ("15-reviews", "reviews", "รอร้านตอบ"), ("16-staff", "staff", "เชิญคนใหม่"), ("17-setup", "settings", "วิธีรับ"),
         ] {
             open(page)
@@ -106,6 +106,27 @@ final class PhoneTests: XCTestCase {
         tap(button("ข้อมูลร้าน"), "ข้อมูลร้าน")
         see("บันทึก")
         shot("20-shop-form")
+    }
+
+    /// สถานะร้าน: ปิดรับชั่วคราวแล้วขึ้นแถบเตือน เปิดกลับได้ · แท็บแจ้งเตือน · ปุ่มแชทกับแอดมิน
+    func test2ShopStatus() {
+        open("orders")
+        tap(app.buttons["shop-status"], "สถานะร้าน")
+        see("ปิดรับออเดอร์ชั่วคราว")
+        see("ปิดร้าน")
+        shot("30-status-sheet")
+        tap(button("ปิดรับออเดอร์ชั่วคราว"), "ปิดรับออเดอร์ชั่วคราว")
+        see("จนกว่าจะกดเปิดเอง")
+        shot("31-status-paused")
+        tap(app.buttons["เปิดรับออเดอร์"], "เปิดรับออเดอร์บนแถบเตือน")
+        XCTAssertTrue(app.buttons["shop-status"].label.contains("เปิดรับ") || app.buttons["shop-status"].label.contains("ปิดร้าน"), "กดเปิดแล้วยังขึ้นปิดชั่วคราว")
+        tap(app.buttons["tab-แจ้งเตือน"], "แท็บแจ้งเตือน")
+        see("เก็บย้อนหลัง")
+        shot("32-alerts")
+        open("chat")
+        tap(button("แชทกับแอดมิน"), "แชทกับแอดมิน")
+        see("ทีมงานช่วยตั้งค่าร้านได้แค่ไหน")
+        shot("33-admin-chat")
     }
 
     /// ลูกค้าเขียนมาก่อนจ่าย: อยู่ในรายการแชทพร้อมป้าย เปิดแล้วตอบได้ แต่ไม่อยู่หน้าออเดอร์ · ยังไม่จ่ายและไม่ได้เขียน = ไม่เห็น

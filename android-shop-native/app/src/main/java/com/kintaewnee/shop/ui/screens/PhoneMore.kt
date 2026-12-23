@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.PlayCircleOutline
@@ -175,13 +174,11 @@ fun PhoneMore() {
                 row(Route.Tables, Icons.Filled.QrCode2, "พิมพ์ QR โต๊ะ", null, false)
             }
             PhoneGroup {
-                row(Route.Notifications, Icons.Filled.NotificationsNone, "แจ้งเตือน", if (session.unread > 0) "${session.unread} ใหม่" else null, session.unread > 0)
-                PhoneLine()
                 row(Route.Refunds, Icons.AutoMirrored.Filled.Undo, "คืนเงินลูกค้าทั้งหมด", null, false)
                 PhoneLine()
                 row(Route.Problems, Icons.Filled.ReportProblem, "ลูกค้าแจ้งปัญหา", null, false)
                 PhoneLine()
-                row(Route.Support, Icons.AutoMirrored.Filled.HelpOutline, "ติดต่อทีมงาน", if (store.supportUnread > 0) "${store.supportUnread} ใหม่" else null, store.supportUnread > 0)
+                row(Route.Support, Icons.AutoMirrored.Filled.HelpOutline, "แชทกับแอดมิน", if (store.supportUnread > 0) "${store.supportUnread} ใหม่" else null, store.supportUnread > 0)
                 PhoneLine()
                 row(Route.Account, Icons.Filled.PersonOutline, "บัญชี เสียง และหน้าจอ", null, false)
             }
@@ -239,10 +236,6 @@ private fun Me() {
     }
     PhoneHead("แอป")
     PhoneGroup {
-        if (!store.isOwner) {
-            PhoneRow("แจ้งเตือน", Icons.Filled.NotificationsNone, value = if (session.unread > 0) "${session.unread} ใหม่" else null, hot = session.unread > 0) { App.router.push(Route.Notifications) }
-            PhoneLine()
-        }
         PhoneSwitch(
             "เสียงเตือน", Feedback.sound, Icons.AutoMirrored.Filled.VolumeUp,
             if (store.role == Kind.Delivery) "งานใหม่ แชทใหม่ และเสียงสั้นตอนกดปุ่ม ต้องเปิดแอปอยู่" else "ออเดอร์ใหม่ ออเดอร์รอนาน แชทใหม่ และเสียงสั้นตอนกดปุ่ม ต้องเปิดแอปอยู่",

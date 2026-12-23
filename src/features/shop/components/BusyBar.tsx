@@ -4,19 +4,36 @@ import type { MyShop, ShopRole } from "@/features/shop/ShopApp.tsx";
 import { Glyph } from "@/features/shop/icons.tsx";
 import { Sheet, SheetRow } from "@/features/shop/components/Sheet.tsx";
 import { toast } from "@/lib/motion.tsx";
-import { t } from "@/lib/i18n.ts";
-import { bkkClock, currentSlot, fmtMinute } from "@shared/hours.ts";
+import { locale, t } from "@/lib/i18n.ts";
+import { bkkYmd } from "@shared/closures.ts";
+import { bkkClock, currentSlot, fmtMinute, type OpenState } from "@shared/hours.ts";
 import { BUSY_EXTRA_OPTIONS, DELIVERY_PAUSE_OPTIONS, busyState, isBusy, type BusyAction } from "@shared/busy.ts";
 
 /** เวลาไทย HH:MM จากวินาที */
 const hhmm = (sec: number) => fmtMinute(bkkClock(sec).minute);
 
-/** เปิด/ปิดรับออเดอร์ (เจ้าของร้านและทีมงานช่วยตั้งค่า) */
-export async function toggleShopOpen(shop: MyShop, onShopChange: (s: MyShop) => void) {
+/** "พรุ่งนี้ 10:00" / "วันนี้ 17:00" / "จ. 28 ธ.ค. 10:00" */
+function whenOpens(sec: number) {
+  const days = Date.parse(bkkYmd(sec)) - Date.parse(bkkYmd(Date.now() / 1000));
+  if (days <= 0) return t("วันนี้ {0}", { 0: hhmm(sec) });
+  if (days <= 86400000) return t("พรุ่งนี้ {0}", { 0: hhmm(sec) });
+  return `${new Date(sec * 1000).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Bangkok" })} ${hhmm(sec)}`;
+}
+
+/** เปิดรับ · ปิดรับชั่วคราว (ต้องกดเปิดเอง) · ปิดร้าน (ตั้งเวลาอัตโนมัติไว้ = เปิดเองวันถัดไป) */
+export async function setShopOpen(open_state: OpenState, onShopChange: (s: MyShop) => void) {
   try {
-    const r = await api<{ shop: MyShop }>("/shop", { method: "PATCH", json: { is_open: !shop.is_open } });
-    onShopChange(r.shop);
-    toast(r.shop.is_open ? t("เปิดรับออเดอร์แล้ว") : t("ปิดรับออเดอร์แล้ว ลูกค้าเห็นร้านแต่สั่งไม่ได้"));
+    const { shop } = await api<{ shop: MyShop }>("/shop", { method: "PATCH", json: { open_state } });
+    onShopChange(shop);
+    toast(
+      shop.open_state === "open"
+        ? t("เปิดรับออเดอร์แล้ว")
+        : shop.open_state === "paused"
+          ? t("ปิดรับออเดอร์ชั่วคราวแล้ว กดเปิดเองเมื่อพร้อม")
+          : shop.opens_at
+            ? t("ร้านปิดอยู่ เปิดเอง {0}", { 0: whenOpens(shop.opens_at) })
+            : t("ปิดร้านแล้ว กดเปิดเองเมื่อพร้อม")
+    );
   } catch (e: any) {
     toast(e.message);
   }
@@ -24,7 +41,8 @@ export async function toggleShopOpen(shop: MyShop, onShopChange: (s: MyShop) => 
 
 /** ข้อความสถานะเปิด/ปิดร้านแบบเต็ม */
 function openLabel(shop: MyShop) {
-  if (!shop.is_open) return shop.hours?.auto && shop.closed_until > Date.now() / 1000 ? t("ปิดชั่วคราว · ถึงหมดรอบนี้") : t("ปิดอยู่ · ลูกค้าสั่งไม่ได้");
+  if (shop.open_state === "paused") return t("ปิดรับออเดอร์ชั่วคราว จนกว่าจะกดเปิดเอง");
+  if (shop.open_state === "closed") return shop.opens_at ? t("ร้านปิดอยู่ เปิดเอง {0}", { 0: whenOpens(shop.opens_at) }) : t("ปิดอยู่ · ลูกค้าสั่งไม่ได้");
   const slot = shop.hours?.auto ? currentSlot(shop.hours, Date.now() / 1000) : null;
   return slot ? t("เปิดรับออเดอร์ · ถึง {0}", { 0: fmtMinute(slot[1] % 1440) }) : t("เปิดรับออเดอร์");
 }
@@ -52,9 +70,10 @@ function useBusy(shop: MyShop, onShopChange: (s: MyShop) => void) {
 export function ShopStatus({ shop, role, onShopChange }: { shop: MyShop; role: ShopRole; onShopChange: (s: MyShop) => void }) {
   const [open, setOpen] = useState(false);
   const busy = useBusy(shop, onShopChange);
-  const canOpen = role === "owner" || role === "help";
+  const canOpen = role === "owner";
   const canBusy = role === "owner" || role === "front";
-  const label = !shop.is_open ? t("ปิดอยู่") : busy.on ? t("ยุ่งอยู่") : t("เปิดรับ");
+  const st = shop.open_state;
+  const label = st === "paused" ? t("ปิดชั่วคราว") : st === "closed" ? t("ปิดร้าน") : busy.on ? t("ยุ่งอยู่") : t("เปิดรับ");
   const act = (fn: () => Promise<void>) => () => {
     setOpen(false);
     void fn();
@@ -62,18 +81,29 @@ export function ShopStatus({ shop, role, onShopChange }: { shop: MyShop; role: S
   return (
     <>
       <button className="sa-cap" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={`${openLabel(shop)} · ${t("แตะเพื่อเปลี่ยน")}`}>
-        <span className={`sa-dot${!shop.is_open ? " off" : busy.on ? " busy" : ""}`} />
+        <span className={`sa-dot${st === "paused" ? " paused" : st === "closed" ? " off" : busy.on ? " busy" : ""}`} />
         <span className="lbl">{label}</span>
       </button>
       {open && (
         <Sheet title={t("สถานะร้าน")} sub={openLabel(shop)} onClose={() => setOpen(false)}>
-          {canOpen && (
+          {canOpen && st !== "open" && (
+            <SheetRow icon="check" label={st === "paused" ? t("เปิดรับออเดอร์") : t("เปิดร้าน")} onClick={act(() => setShopOpen("open", onShopChange))} />
+          )}
+          {canOpen && st === "open" && (
+            <SheetRow
+              icon="clock"
+              label={t("ปิดรับออเดอร์ชั่วคราว")}
+              sub={t("ปิดจนกว่าคุณจะกดเปิดเอง ออเดอร์ที่รับไว้แล้วทำต่อได้")}
+              onClick={act(() => setShopOpen("paused", onShopChange))}
+            />
+          )}
+          {canOpen && st !== "closed" && (
             <SheetRow
               icon="lock"
-              danger={!!shop.is_open}
-              label={shop.is_open ? t("ปิดรับออเดอร์") : t("เปิดรับออเดอร์")}
-              sub={shop.is_open ? t("ลูกค้าเห็นร้านแต่สั่งไม่ได้ ออเดอร์ที่รับไว้แล้วยังทำต่อได้") : undefined}
-              onClick={act(() => toggleShopOpen(shop, onShopChange))}
+              danger
+              label={t("ปิดร้าน")}
+              sub={shop.hours?.auto ? t("ปิดถึงหมดวัน แล้วเปิดเองตามเวลาที่ตั้งไว้") : t("ปิดจนกว่าคุณจะกดเปิดร้าน")}
+              onClick={act(() => setShopOpen("closed", onShopChange))}
             />
           )}
           {canBusy && busy.on && <SheetRow icon="clock" label={t("กลับเป็นปกติ")} disabled={busy.saving} onClick={act(() => busy.send({ action: "clear" }))} />}
@@ -114,11 +144,15 @@ export function ShopNotices({ shop, role, onShopChange }: { shop: MyShop; role: 
   return (
     <>
       {!shop.is_open && (
-        <div className="sa-note">
-          <Glyph name="lock" />
-          <span>{t("ร้านปิดรับออเดอร์อยู่ ออเดอร์ที่รับไว้แล้วทำต่อได้")}</span>
-          {(role === "owner" || role === "help") && (
-            <button className="sv2-btn" onClick={() => toggleShopOpen(shop, onShopChange)}>
+        <div className={`sa-note${shop.open_state === "paused" ? " bad" : ""}`} role="status">
+          <Glyph name={shop.open_state === "paused" ? "clock" : "lock"} />
+          <span>
+            {openLabel(shop)}
+            {" · "}
+            {t("ออเดอร์ที่รับไว้แล้วทำต่อได้")}
+          </span>
+          {role === "owner" && (shop.open_state === "paused" || !shop.hours?.auto || shop.closed_until > Date.now() / 1000) && (
+            <button className="sv2-btn" onClick={() => setShopOpen("open", onShopChange)}>
               {t("เปิดรับออเดอร์")}
             </button>
           )}

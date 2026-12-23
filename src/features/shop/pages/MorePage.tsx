@@ -40,7 +40,6 @@ const GROUPS: { label: string; links: [href: string, icon: string, label: string
   {
     label: "ลูกค้าและทีมงาน",
     links: [
-      ["/shop/notifications", "bell", "แจ้งเตือน"],
       ["/shop/refunds", "back", "คืนเงินลูกค้า"],
       ["/shop/problems", "warn", "ลูกค้าแจ้งปัญหา"],
       ["/shop/support", "help", "ติดต่อทีมงาน"],
@@ -137,19 +136,6 @@ export default function MorePage({
       {!staff && !wide && <MoreList badges={badges} today={today} />}
       <PushCard purpose={role === "delivery" ? t("แจ้งเมื่อร้านมอบงานส่งใหม่ให้คุณ") : t("แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่")} />
       <div className="sa-group">
-        {staff && (
-          <Link href="/shop/notifications" className="sa-row">
-            <Glyph name="bell" />
-            <span className="txt">
-              <span className="lbl">{t("แจ้งเตือน")}</span>
-            </span>
-            {badges["/shop/notifications"] ? (
-              <span className="val hot">{t("{0} ใหม่", { 0: badges["/shop/notifications"] })}</span>
-            ) : (
-              <Glyph name="chev-r" size={16} className="sa-chev" />
-            )}
-          </Link>
-        )}
         <SheetRow
           icon="sound"
           label={t("ลองฟังเสียงเตือน")}

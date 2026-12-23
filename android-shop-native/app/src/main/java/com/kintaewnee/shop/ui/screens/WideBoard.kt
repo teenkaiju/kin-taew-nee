@@ -64,6 +64,7 @@ import com.kintaewnee.shop.api.km
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.Toast
+import com.kintaewnee.shop.ui.openWords
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.baht
 import com.kintaewnee.shop.ui.components.Ask
@@ -245,7 +246,10 @@ fun WideNotices(now: Long) {
     shop.hold?.let { h ->
         Notice(Icons.Filled.Block, (if (h.kind == "suspended") "ร้านถูกระงับชั่วคราว" else "ร้านถูกซ่อนจากลูกค้า") + (h.until?.let { " ถึง ${BKK.dayTime(it)}" } ?: "") + (h.reason?.let { " $it" } ?: ""), K.colors.bad, K.colors.badBg)
     }
-    if (!shop.isOpen) Notice(Icons.Filled.Lock, "ร้านปิดรับออเดอร์อยู่ ออเดอร์ที่รับไว้แล้วทำต่อได้", K.colors.ink, K.colors.surface, if (store.isOwner) "เปิดรับออเดอร์" else null) { store.toggleOpen() }
+    if (!shop.isOpen) Notice(
+        Icons.Filled.Lock, openWords(shop) + " ออเดอร์ที่รับไว้แล้วทำต่อได้", if (shop.isPaused) K.colors.bad else K.colors.ink, if (shop.isPaused) K.colors.badBg else K.colors.surface,
+        if (store.isOwner && shop.canOpen(now)) "เปิดรับออเดอร์" else null,
+    ) { store.setOpen("open") }
     if (shop.busy(now)) {
         val extra = shop.extraMinutes(now)
         val text = listOfNotNull(
@@ -261,7 +265,7 @@ private fun Notice(icon: ImageVector, text: String, ink: Color, fill: Color, but
     Modifier.fillMaxWidth().heightIn(min = 48.dp).box(fill, 14.dp, K.colors.hair).padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
 ) {
     Ic(icon, 19.dp, ink)
-    T(text, b(15, W6), ink, Modifier.weight(1f), maxLines = 2)
+    T(text, b(15, W6), ink, Modifier.weight(1f), maxLines = 3)
     if (button != null) Capsule(button, height = 36.dp) { launchApp { action() } }
 }
 
