@@ -19,16 +19,21 @@ const SUPPORT = "support";
 const SETTINGS = "settings";
 /** ลูกค้าทักแล้วรอเกินกี่วินาที ขึ้นป้ายแดง "รอตอบ X นาที" */
 const WAIT_ALERT_SEC = 3 * 60;
+/** ลูกค้าเขียนมาก่อนจ่าย: คุยได้ แต่ยังไม่มีอะไรให้ร้านทำ */
+const unpaid = (status: string) => status === "pending_payment" || status === "awaiting_slip";
+const statusText = (status: string) => (unpaid(status) ? t("ยังไม่จ่าย") : (STATUS_TH[status] ?? status));
+/** ข้อความล่าสุดเป็นของลูกค้า และยังตอบได้ (ออเดอร์จบหรือยกเลิกแล้ว = ไม่ต้องรอตอบ) */
+const waiting = (o: ShopOrder) => !!o.chat_last && !o.chat_last.mine && !["completed", "cancelled", "rejected"].includes(o.status);
 /** ลูกค้าส่งข้อความล่าสุด (หรือยังไม่อ่าน) = ต้องตอบ */
-const needsReply = (o: ShopOrder) => o.chat_unread > 0 || (!!o.chat_last && !o.chat_last.mine);
+const needsReply = (o: ShopOrder) => o.chat_unread > 0 || waiting(o);
 
 /** ช่องขวาสุดบนคอม: รายละเอียดออเดอร์ของห้องที่เปิด */
-function OrderPane({ o, next, busy, onAdvance }: { o: ShopOrder; next?: string; busy: boolean; onAdvance: () => void }) {
+function OrderPane({ o, next, busy, onBoard, onAdvance }: { o: ShopOrder; next?: string; busy: boolean; onBoard: boolean; onAdvance: () => void }) {
   return (
     <aside className="shop-chat-order" aria-label={t("ออเดอร์ #{0}", { 0: o.code })}>
       <h2>
         {t("ออเดอร์ #{0}", { 0: o.code })}
-        <span className={`kc-pill ${statusTone(o.status)}`}>{STATUS_TH[o.status] ?? o.status}</span>
+        <span className={`kc-pill ${statusTone(o.status)}`}>{statusText(o.status)}</span>
       </h2>
       <dl>
         <dt>{t("ลูกค้า")}</dt>
@@ -75,9 +80,11 @@ function OrderPane({ o, next, busy, onAdvance }: { o: ShopOrder; next?: string; 
           {next}
         </button>
       )}
-      <Link href="/shop" className="kc-btn">
-        {t("เปิดหน้าออเดอร์")}
-      </Link>
+      {onBoard && (
+        <Link href="/shop" className="kc-btn">
+          {t("เปิดหน้าออเดอร์")}
+        </Link>
+      )}
     </aside>
   );
 }
@@ -112,9 +119,12 @@ const HelpIcon = () => (
 /** หน้า "แชท" (Shop-Chat / Shop-M-Chat): รวมแชทลูกค้าทุกออเดอร์ + ซัพพอร์ต · คอม = รายการซ้าย ห้องขวา · มือถือ = แตะแล้วเปิดห้องเต็มจอ */
 /** owner = เจ้าของร้าน (เห็นแชทซัพพอร์ตด้วย) · พนักงานเห็นเฉพาะแชทลูกค้า — แชทลูกค้าลบเองหลังออเดอร์ปิด 24 ชม. */
 export default function ChatPage({ owner = true }: { owner?: boolean }) {
-  const [orders, setOrders] = useState<ShopOrder[] | null>(() => last<{ orders: ShopOrder[] }>("/shop/orders", BOARD_MS)?.orders ?? null);
+  const [kept] = useState(() => last<{ orders: ShopOrder[]; chats?: ShopOrder[] }>("/shop/orders", BOARD_MS));
+  const [orders, setOrders] = useState<ShopOrder[] | null>(kept?.orders ?? null);
+  /** มีแชทแต่ไม่อยู่หน้าออเดอร์: ยังไม่จ่าย ยกเลิก หรือจบเกิน 6 ชม. */
+  const [chats, setChats] = useState<ShopOrder[]>(kept?.chats ?? []);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(() => new URLSearchParams(location.search).get("chat"));
   const [tab, setTab] = useState<"reply" | "all" | "support">("all");
   const [peek, setPeek] = useState<Peek | null>(null);
   const [room, setRoom] = useState<ChatResp | null>(null);
@@ -125,10 +135,11 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
   const load = useCallback(async () => {
     try {
       const [r, p] = await Promise.all([
-        fetchRecent<{ orders: ShopOrder[] }>("/shop/orders"),
+        fetchRecent<{ orders: ShopOrder[]; chats?: ShopOrder[] }>("/shop/orders"),
         owner ? api<Peek>("/shop/support?peek=1").catch(() => null) : null,
       ]);
       setOrders(r.orders);
+      setChats(r.chats ?? []);
       setPeek(p);
       setError(null);
     } catch (e: any) {
@@ -142,9 +153,13 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
 
   // ยังไม่อ่านขึ้นก่อน แล้วเรียงตามข้อความล่าสุด (ไม่มีข้อความ = เวลาสั่ง)
   const lastAt = (o: ShopOrder) => o.chat_last?.at ?? o.created_at;
-  const list = [...(orders ?? [])].sort((a, b) => b.chat_unread - a.chat_unread || lastAt(b) - lastAt(a));
+  const list = [...(orders ?? []), ...chats].sort((a, b) => b.chat_unread - a.chat_unread || lastAt(b) - lastAt(a));
   const cur = list.find((o) => o.id === open);
-  const markSeen = useCallback((id: string) => setOrders((l) => l?.map((o) => (o.id === id ? { ...o, chat_unread: 0 } : o)) ?? l), []);
+  const markSeen = useCallback((id: string) => {
+    const read = (o: ShopOrder) => (o.id === id ? { ...o, chat_unread: 0 } : o);
+    setOrders((l) => l?.map(read) ?? l);
+    setChats((l) => l.map(read));
+  }, []);
   const supportSeen = useCallback(() => setPeek((p) => (p ? { ...p, unread: 0 } : p)), []);
   const replyCount = list.filter(needsReply).length;
   const shownOrders = tab === "support" ? [] : tab === "reply" ? list.filter(needsReply) : list;
@@ -205,7 +220,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
           <span className={`pv${unread > 0 ? " new" : ""}`}>{preview}</span>
           {status && (
             <span className="st">
-              <span className={`kc-pill ${statusTone(status)}`}>{STATUS_TH[status] ?? status}</span>
+              <span className={`kc-pill ${statusTone(status)}`}>{statusText(status)}</span>
               {waitMin > 0 && <span className="wait">{t("รอตอบ {0} นาที", { 0: waitMin })}</span>}
             </span>
           )}
@@ -327,7 +342,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
                       o.chat_unread,
                       false,
                       o.status,
-                      o.chat_last && !o.chat_last.mine && nowS - o.chat_last.at >= WAIT_ALERT_SEC ? Math.floor((nowS - o.chat_last.at) / 60) : 0
+                      o.chat_last && waiting(o) && nowS - o.chat_last.at >= WAIT_ALERT_SEC ? Math.floor((nowS - o.chat_last.at) / 60) : 0
                     )
                   )}
                 </>
@@ -336,7 +351,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
             </ul>
           </div>
           {!narrow && <div className="shop-chat-room">{pane ?? <div className="empty">{t("เลือกแชททางซ้ายเพื่อเปิดอ่าน")}</div>}</div>}
-          {!narrow && cur && <OrderPane o={cur} next={next} busy={busy} onAdvance={() => advance(cur)} />}
+          {!narrow && cur && <OrderPane o={cur} next={next} busy={busy} onBoard={!chats.includes(cur)} onAdvance={() => advance(cur)} />}
         </div>
       )}
     </div>

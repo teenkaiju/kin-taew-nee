@@ -103,8 +103,8 @@ val cuisines = listOf("ข้าวมันไก่", "ก๋วยเตี�
 
 object Labels {
     private val status = mapOf(
-        "pending_payment" to "รอชำระเงิน",
-        "awaiting_slip" to "QR หมดอายุ · รอแนบสลิป",
+        "pending_payment" to "ยังไม่จ่าย",
+        "awaiting_slip" to "ยังไม่จ่าย",
         "slip_review" to "รอตรวจสลิป",
         "preparing" to "กำลังทำ",
         "ready" to "พร้อมรับ",

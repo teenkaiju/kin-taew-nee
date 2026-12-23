@@ -178,7 +178,7 @@ fun ChatsView() {
         store.updateWatch(Watch.Chats)
         onDispose { if (store.watch == Watch.Chats) store.updateWatch(Watch.Badges) }
     }
-    val list = remember(store.orders) { store.orders.orEmpty().sortedWith(compareByDescending<ShopOrder> { it.unread }.thenByDescending { it.lastChatAt }) }
+    val list = remember(store.orders, store.chats) { store.chatOrders.orEmpty().sortedWith(compareByDescending<ShopOrder> { it.unread }.thenByDescending { it.lastChatAt }) }
     val reply = list.filter { it.needsReply }
     val shown = if (tab == "reply") reply else list
 
@@ -204,7 +204,7 @@ fun ChatsView() {
             items(shown, key = { it.id }) { o ->
                 val last = o.chatLast
                 // ลูกค้าทักแล้วยังไม่ตอบกี่นาที (ไม่ถึง 3 นาที = 0)
-                val wait = if (last != null && !last.mine && now - last.at >= 180) (now - last.at) / 60 else 0
+                val wait = o.awaitingReply?.takeIf { now - it >= 180 }?.let { (now - it) / 60 } ?: 0
                 ChatRow(
                     o.customer.take(1), "#${o.code} · ${o.customer}", BKK.relative(o.lastChatAt), last?.let { (if (it.mine) "คุณ: " else "") + it.body } ?: "ยังไม่มีข้อความ",
                     o.unread, o.status, wait, selected == Route.Chat(o.id), Modifier.animateItem(),
@@ -427,7 +427,7 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
     val online = rememberOnline()
     var viewing by remember { mutableStateOf<ChatMessage?>(null) }
     var slip by remember { mutableStateOf<String?>(null) }
-    val order = App.store.orders?.firstOrNull { it.id == orderId }
+    val order = App.store.chatOrders?.firstOrNull { it.id == orderId }
     val data = room.data
 
     LaunchedEffect(room, owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { room.watch() } }
@@ -445,11 +445,11 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
     val phone = quick == null && !LocalScreen.current.wide
     val context = LocalContext.current
     // ห้องกว้างพอ: การ์ดออเดอร์เต็มอยู่ข้างแชท ทำต่อได้โดยไม่ต้องกลับหน้าออเดอร์
-    val side = order?.takeIf { LocalScreen.current.pane >= 720.dp && App.store.role != Role.Delivery && !it.isClosed }
+    val side = order?.takeIf { LocalScreen.current.pane >= 720.dp && App.store.role != Role.Delivery && it.active }
     var sheet by remember { mutableStateOf<OrderSheet?>(null) }
     Row(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            if (phone) PhoneTop(order?.customer ?: data?.order?.let { "#${it.code}" } ?: "แชท", order?.let { "#${it.code} ${Labels.method(it.method)}" } ?: data?.order?.let { Labels.method(it.method) }) {
+            if (phone) PhoneTop(order?.customer ?: data?.order?.let { "#${it.code}" } ?: "แชท", order?.let { "#${it.code} ${Labels.method(it.method)}" + if (it.unpaid) " · ${Labels.status(it.status)}" else "" } ?: data?.order?.let { Labels.method(it.method) }) {
                 val tel = if (App.store.role == Role.Delivery) null else order?.phone?.filter { it.isDigit() || it == '+' }?.ifEmpty { null }
                 if (tel != null) IconBtn(Icons.Filled.Call, "โทรหา${order?.customer.orEmpty()}") { context.openUrl("tel:$tel") }
                 Mute(room, data)
@@ -497,11 +497,11 @@ private fun Mute(room: RoomState, d: ChatResponse?) {
 /** ป้ายออเดอร์บนสุดของห้อง: แตะเพื่อดูออเดอร์และทำขั้นต่อไป */
 @Composable
 private fun OrderChip(o: ShopOrder, onOpen: () -> Unit) = Row(
-    Modifier.heightIn(min = 32.dp).tap(!o.isClosed, label = "ดูออเดอร์และทำขั้นต่อไป", onClick = onOpen).clip(CircleShape).background(SegsFill).padding(horizontal = 14.dp),
+    Modifier.heightIn(min = 32.dp).tap(o.active, label = "ดูออเดอร์และทำขั้นต่อไป", onClick = onOpen).clip(CircleShape).background(SegsFill).padding(horizontal = 14.dp),
     Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
 ) {
     T("#${o.code} " + o.items.joinToString(", ") { "${it.name} ${it.qty}" }, b(13, W6), K.colors.muted, Modifier.weight(1f, fill = false), maxLines = 1)
-    if (!o.isClosed) Ic(Icons.AutoMirrored.Filled.KeyboardArrowRight, 16.dp)
+    if (o.active) Ic(Icons.AutoMirrored.Filled.KeyboardArrowRight, 16.dp)
 }
 
 @Composable

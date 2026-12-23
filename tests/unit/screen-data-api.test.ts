@@ -219,3 +219,70 @@ test("แจ้งเตือนร้านโอนคืน: ร้านแ
   assert.equal((await call("POST", "/shop/refunds/r1/slip", p.owner.token, file())).status, 409);
   assert.equal(notes(p.cust.id).length, 1);
 });
+
+test("เมนูแชทของร้าน: ลูกค้าเขียนมาก่อนจ่ายก็ขึ้น · ไม่ปนหน้าออเดอร์ · ตัวเลขบนเมนู = รายการ · ร้านเปิดอ่านและตอบได้", async () => {
+  const p = await people();
+  for (const [id, status, at] of [
+    ["paid", "slip_review", p.t],
+    ["quiet", "pending_payment", p.t],
+    ["unpaid", "pending_payment", p.t - 60],
+    ["expired", "awaiting_slip", p.t - 60],
+    ["gone", "awaiting_slip", p.t - 4 * 86400],
+    ["cancel", "cancelled", p.t - 23 * 3600],
+    ["oldcancel", "cancelled", p.t - 25 * 3600],
+    ["done", "completed", p.t - 7 * 3600],
+    ["olddone", "completed", p.t - 25 * 3600],
+    ["problem", "completed", p.t - 3 * 86400],
+  ] as const)
+    order(id, p.cust.id, status, at);
+  raw.exec("UPDATE orders SET phone = '0811111111', delivery_note = 'หอ 5'");
+  for (const id of ["paid", "unpaid", "expired", "gone", "cancel", "oldcancel", "done", "olddone", "problem"])
+    raw
+      .prepare(
+        "INSERT INTO order_messages (id, order_id, sender, body, created_at) VALUES (?, ?, 'customer', 'มีน่องไก่ไหม', (SELECT updated_at FROM orders WHERE id = ?))"
+      )
+      .run(`m-${id}`, id, id);
+  raw
+    .prepare(
+      "INSERT INTO order_problems (id, order_id, shop_id, customer_id, category, body, status, created_at) VALUES ('pr1', 'problem', 's1', ?, 'other', 'x', 'open', ?)"
+    )
+    .run(p.cust.id, p.t);
+
+  const look = async (token = p.owner.token) => {
+    const r = (await call("GET", "/shop/orders", token)).json;
+    const b = (await call("GET", "/shop/badges", token)).json;
+    const sum = [...r.orders, ...r.chats].reduce((n: number, o: any) => n + o.chat_unread, 0);
+    assert.equal(b.chat_unread, sum, "ตัวเลขบนเมนูต้องเท่ากับที่เห็นในรายการ");
+    return { r, sum, chats: r.chats.map((o: any) => o.id).sort() };
+  };
+  const first = await look();
+  assert.deepEqual(
+    first.r.orders.map((o: any) => o.id),
+    ["paid"]
+  );
+  assert.deepEqual(first.chats, ["cancel", "done", "expired", "problem", "unpaid"]);
+  assert.equal(first.sum, 6);
+  const u = first.r.chats.find((o: any) => o.id === "unpaid");
+  assert.deepEqual([u.phone, u.delivery_note, u.chat_last.body, u.items.length], [null, null, "มีน่องไก่ไหม", 1]);
+  // พนักงานหน้าร้านเห็นแชทด้วย แต่ไม่เห็นราคา · พนักงานส่งไม่เห็น
+  const front = await look(p.front.token);
+  assert.deepEqual(front.chats, first.chats);
+  assert.equal("price" in front.r.chats[0].items[0], false);
+  assert.equal((await call("GET", "/shop/orders", p.rider.token)).status, 403);
+
+  // ลูกค้าเขียนมาใหม่ในแชทที่เงียบไปนาน → ขึ้นใหม่ · ร้านเปิดอ่านแล้วตัวเลขลด และตอบได้
+  assert.equal((await call("POST", "/orders/gone/messages", p.cust.token, { body: "ยังอยู่ไหมครับ" })).status, 200);
+  assert.ok((await look()).chats.includes("gone"));
+  const room = await call("GET", "/orders/unpaid/messages", p.owner.token);
+  assert.deepEqual([room.json.open, room.json.order.status], [true, "pending_payment"]);
+  const before = first.r.chats.length;
+  assert.equal((await call("POST", "/orders/unpaid/messages", p.owner.token, { body: "มีครับ" })).status, 200);
+  const after = await look();
+  assert.equal(after.r.chats.find((o: any) => o.id === "unpaid").chat_last.mine, true);
+  assert.equal(after.r.chats.find((o: any) => o.id === "unpaid").chat_unread, 0);
+  assert.equal(after.chats.length, before + 1);
+  // จ่ายแล้ว → ย้ายจากเมนูแชทอย่างเดียว ไปหน้าออเดอร์
+  raw.exec("UPDATE orders SET status = 'slip_review' WHERE id = 'unpaid'");
+  const paid = await look();
+  assert.ok(paid.r.orders.some((o: any) => o.id === "unpaid") && !paid.chats.includes("unpaid"));
+});

@@ -10,6 +10,19 @@ INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, de
 INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_text, note) VALUES
  ('ci-pl1', 'ci-p1', 'demo-i-2-1', 'ก๋วยเตี๋ยวเรือน้ำตก หมู', 4000, 2, 'เส้นเล็ก', 'ไม่ใส่ถั่วงอก'), ('ci-pl2', 'ci-p1', 'demo-i-2-4', 'เกาเหลาเรือ', 5000, 1, NULL, NULL);
 
+-- ลูกค้าเขียนมาก่อนจ่าย และเขียนแล้วยกเลิก: ต้องอยู่ในเมนูแชท แต่ไม่อยู่หน้าออเดอร์ · U302 ยังไม่จ่ายและไม่ได้เขียน = ไม่เห็นที่ไหนเลย
+DELETE FROM order_messages WHERE order_id LIKE 'ci-u%';
+DELETE FROM order_items WHERE order_id LIKE 'ci-u%';
+DELETE FROM orders WHERE id LIKE 'ci-u%';
+INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, delivery_fee, total, qr_payload, qr_expires_at, created_at, updated_at) VALUES
+ ('ci-u1', 'U301', 'demo-shop-1', 'ci-c3', 'pickup', 'pending_payment', 4000, 0, 4000, 'x', unixepoch() + 86400, unixepoch() - 7200, unixepoch() - 7100),
+ ('ci-u2', 'U302', 'demo-shop-1', 'ci-c2', 'pickup', 'pending_payment', 4000, 0, 4000, 'x', unixepoch() + 86400, unixepoch() - 7200, unixepoch() - 7200),
+ ('ci-u3', 'U303', 'demo-shop-1', 'ci-c1', 'pickup', 'cancelled', 4000, 0, 4000, 'x', unixepoch() - 7200, unixepoch() - 9000, unixepoch() - 7300);
+INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_text, note) VALUES
+ ('ci-ul1', 'ci-u1', 'demo-i-1-1', 'ข้าวมันไก่ต้ม', 4000, 1, NULL, NULL), ('ci-ul2', 'ci-u2', 'demo-i-1-1', 'ข้าวมันไก่ต้ม', 4000, 1, NULL, NULL), ('ci-ul3', 'ci-u3', 'demo-i-1-1', 'ข้าวมันไก่ต้ม', 4000, 1, NULL, NULL);
+INSERT INTO order_messages (id, order_id, sender, body, created_at) VALUES
+ ('ci-um1', 'ci-u1', 'customer', 'ยังมีน่องไก่เหลือไหมครับ', unixepoch() - 7100), ('ci-um3', 'ci-u3', 'customer', 'ขอยกเลิกก่อนนะคะ', unixepoch() - 7400);
+
 -- ออเดอร์ที่ปิดแล้วของวันนี้ กระจายตั้งแต่เที่ยงคืนถึงตอนนี้ (หน้า "เสร็จ" ทั้งวัน ยอดรายชั่วโมง ขายดีวันนี้) · A099 ปิดตั้งแต่ต้นวัน
 DELETE FROM order_items WHERE order_id LIKE 'ci-d%';
 DELETE FROM orders WHERE id LIKE 'ci-d%';
@@ -24,3 +37,10 @@ INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty, options_t
  ('ci-dl3', 'ci-d2', 'demo-i-1-1', 'ข้าวมันไก่ต้ม', 4000, 1, NULL, NULL), ('ci-dl4', 'ci-d3', 'demo-i-1-1', 'ข้าวมันไก่ต้ม', 4000, 4, NULL, NULL), ('ci-dl5', 'ci-d3', 'demo-i-1-4', 'ข้าวมันไก่ผสม', 5000, 1, NULL, NULL),
  ('ci-dl6', 'ci-d4', 'demo-i-1-1', 'ข้าวมันไก่ต้ม', 4000, 2, NULL, NULL), ('ci-dl7', 'ci-d4', 'demo-i-1-7', 'น้ำเก๊กฮวย', 1500, 1, NULL, NULL), ('ci-dl8', 'ci-d5', 'demo-i-1-3', 'ข้าวมันไก่ทอด', 4500, 1, NULL, NULL);
 UPDATE reviews SET tags = '["tasty","fast"]' WHERE order_id = 'ci-o5';
+
+-- ลูกค้าแจ้งว่ายังไม่ได้เงินคืน (ร้านกดยินยอมให้แอดมินดูสลิปได้) ของร้าน demo-shop-1
+DELETE FROM disputes WHERE id = 'ci-pd1';
+DELETE FROM refunds WHERE id = 'ci-rd1';
+INSERT INTO refunds (id, order_id, amount, reason, status, channel, account_no, account_name, bank, deadline_at, created_at, updated_at) VALUES
+ ('ci-rd1', 'ci-o7', 4000, 'ของหมด', 'disputed', 'promptpay', NULL, NULL, NULL, unixepoch() - 3600, unixepoch() - 90000, unixepoch() - 600);
+INSERT INTO disputes (id, kind, order_id, shop_id, customer_id, status, created_at) VALUES ('ci-pd1', 'refund_not_received', 'ci-o7', 'demo-shop-1', 'ci-c1', 'open', unixepoch() - 600);

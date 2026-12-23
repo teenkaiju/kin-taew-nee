@@ -3,7 +3,7 @@ import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { apiOnce } from "@/lib/prefetch.ts";
 import { BOARD_MS, fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
-import { Link } from "@/app/router.tsx";
+import { Link, navigate } from "@/app/router.tsx";
 import type { MyShop, ShopRole } from "@/features/shop/ShopApp.tsx";
 import type { Courier } from "@/features/shop/components/OrderCard.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
@@ -36,7 +36,7 @@ type ColKey = "new" | "cooking" | "ready" | "done";
 type MethodFilter = "all" | "pickup" | "delivery" | "dinein";
 
 const NO_WALKINS: Walkin[] = [];
-type Board = { orders: ShopOrder[]; stats: Stats; walkins?: Walkin[] };
+type Board = { orders: ShopOrder[]; chats?: ShopOrder[]; stats: Stats; walkins?: Walkin[] };
 /** ไม่มีอะไรเปลี่ยน = คืนก้อนเดิม ไม่ต้องวาดบอร์ดใหม่ทุกรอบเช็ก */
 const keepEmpty = (next: Set<string>) => (prev: Set<string>) => (next.size || prev.size ? next : prev);
 
@@ -60,7 +60,7 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [moved, setMoved] = useState<Set<string>>(new Set());
   const [leaving, setLeaving] = useState<Record<string, string>>({});
-  const [chatFor, setChatFor] = useState<string | null>(() => new URLSearchParams(location.search).get("chat"));
+  const [chatFor, setChatFor] = useState<string | null>(null);
   const [soundOn, setSoundOn] = useState(soundReady());
   const [tab, setTab] = useState<ColKey>("new");
   const [method, setMethod] = useState<MethodFilter>("all");
@@ -86,7 +86,8 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
         if (n < shown.current) return;
         shown.current = n;
         const ids = new Set(r.orders.filter((o) => o.status === "slip_review").map((o) => o.id));
-        const unread = r.orders.reduce((s, o) => s + o.chat_unread, 0);
+        // ข้อความใหม่ในเมนูแชทดังด้วย ทั้งของออเดอร์บนหน้านี้และแชทที่ยังไม่จ่าย
+        const unread = [...r.orders, ...(r.chats ?? [])].reduce((s, o) => s + o.chat_unread, 0);
         // ออเดอร์รอตรวจสลิปนาน: เตือนที่ 5 นาที แล้วทุก 10 นาที
         const now = Math.floor(Date.now() / 1000);
         const late = dueReminders(
@@ -122,6 +123,11 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
     [fetchBoard]
   );
 
+  useEffect(() => {
+    // เปิดจากแจ้งเตือนแชท (?chat=) → ห้องแชทในเมนูแชท เหมือนในแอป (ออเดอร์อาจไม่อยู่หน้านี้ เช่นลูกค้ายังไม่จ่าย)
+    const chat = new URLSearchParams(location.search).get("chat");
+    if (chat) navigate(`/shop/chat?chat=${encodeURIComponent(chat)}`, true);
+  }, []);
   useEffect(() => {
     load();
   }, [load]);

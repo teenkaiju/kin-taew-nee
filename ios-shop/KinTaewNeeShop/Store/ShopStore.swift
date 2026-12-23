@@ -12,6 +12,8 @@ final class ShopStore: ObservableObject {
     @Published private(set) var shop: MyShop?
     @Published private(set) var role: ShopRole = .owner
     @Published private(set) var orders: [ShopOrder]?
+    /// มีแชทแต่ไม่อยู่หน้าออเดอร์ (ยังไม่จ่าย ยกเลิก หรือจบเกิน 6 ชม.) · ขึ้นเฉพาะเมนูแชท
+    @Published private(set) var chats: [ShopOrder] = []
     @Published private(set) var stats: OrderStats?
     /// ออเดอร์ที่ปิดแล้วทั้งวัน · ดึงเฉพาะตอนเปิดดู (nil = ยังไม่ได้ดึง ใช้ 6 ชม. ล่าสุดจาก orders ไปก่อน)
     @Published private(set) var doneDay: DoneResponse?
@@ -58,6 +60,8 @@ final class ShopStore: ObservableObject {
     private var remindedAt: [String: Int] = [:]
     private(set) var loadingOrders = false
 
+    /// ทุกแชทในเมนูแชท (nil = ยังโหลดไม่เสร็จ)
+    var chatOrders: [ShopOrder]? { orders.map { $0 + chats } }
     var isOwner: Bool { role == .owner || role == .help }
 
     // MARK: - ร้าน
@@ -78,6 +82,7 @@ final class ShopStore: ObservableObject {
     func reset() {
         shop = nil
         orders = nil
+        chats = []
         doneDay = nil
         stats = nil
         walkins = []
@@ -148,7 +153,8 @@ final class ShopStore: ObservableObject {
             let r: OrdersResponse = try await api.get("/shop/orders")
             connected()
             let waiting = Set(r.orders.filter { $0.status == "slip_review" }.map(\.id))
-            let unread = r.orders.reduce(0) { $0 + $1.unread }
+            let chatOnly = r.chats ?? []
+            let unread = (r.orders + chatOnly).reduce(0) { $0 + $1.unread }
             let late = dueReminders(r.orders)
             remindedAt = remindedAt.filter { waiting.contains($0.key) }
             for id in late { remindedAt[id] = Int(Date().timeIntervalSince1970) }
@@ -178,6 +184,7 @@ final class ShopStore: ObservableObject {
             seenUnread = unread
             if !incoming.isSubset(of: waiting) { incoming.formIntersection(waiting) }
             if orders != r.orders { withAnimation(Motion.move) { orders = r.orders } }
+            if chats != chatOnly { chats = chatOnly }
             if stats != r.stats { stats = r.stats }
             if walkins != (r.walkins ?? []) { walkins = r.walkins ?? [] }
             if newOrders != waiting.count { newOrders = waiting.count }
@@ -290,9 +297,12 @@ final class ShopStore: ObservableObject {
     }
 
     func markRead(_ id: String) {
-        guard let i = orders?.firstIndex(where: { $0.id == id }), orders?[i].unread ?? 0 > 0 else { return }
-        orders?[i].chatUnread = 0
-        let unread = orders?.reduce(0) { $0 + $1.unread } ?? 0
+        if let i = orders?.firstIndex(where: { $0.id == id && $0.unread > 0 }) {
+            orders?[i].chatUnread = 0
+        } else if let i = chats.firstIndex(where: { $0.id == id && $0.unread > 0 }) {
+            chats[i].chatUnread = 0
+        } else { return }
+        let unread = (chatOrders ?? []).reduce(0) { $0 + $1.unread }
         chatUnread = unread
         seenUnread = unread
     }
