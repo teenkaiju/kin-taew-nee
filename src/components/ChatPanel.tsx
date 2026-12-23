@@ -1,3 +1,4 @@
+import { ShopChatMenu, SWAP_OK } from "@/components/ShopChatMenu.tsx";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { locale, t } from "@/lib/i18n.ts";
@@ -27,7 +28,7 @@ export type ChatResp = {
   blocked?: boolean;
   extras?: Extra[];
   order?: OrderInfo;
-  shop?: { id: string; name: string };
+  shop?: { id: string; name: string; lat?: number | null; lng?: number | null };
   /** อีกฝั่งเปิดดูแชทล่าสุดเมื่อไร (ข้อความเราก่อนเวลานี้ = อ่านแล้ว) */
   peer_seen_at?: number;
   peer_typing?: boolean;
@@ -101,6 +102,8 @@ export const KC_ICON = {
   flag: "M5 21V4h11l-1.5 4L16 12H5",
   block: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8",
   close: "M6 6l12 12M18 6L6 18",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
+  swap: "M4 8h14l-3-3M20 16H6l3 3",
   bell: "M6 9a6 6 0 1 1 12 0c0 6 3 8 3 8H3s3-2 3-8M10 21a2 2 0 0 0 4 0",
   bellOff: "M6 9a6 6 0 0 1 .5-2.4M9.5 3.6A6 6 0 0 1 18 9c0 6 3 8 3 8H8M3 17h2M10 21a2 2 0 0 0 4 0M3 3l18 18",
 };
@@ -163,6 +166,7 @@ export function ChatPanel({
   const [peerTyping, setPeerTyping] = useState(false);
   const [events, setEvents] = useState<{ at: number; text: string }[]>([]);
   const [quick, setQuick] = useState<string[] | null>(null);
+  const [shopPos, setShopPos] = useState<ChatResp["shop"] | null>(null);
   const [deletesAt, setDeletesAt] = useState<number | null>(null);
   const [pending, setPending] = useState<Pending[]>([]);
   const [online, setOnline] = useState(() => navigator.onLine);
@@ -203,6 +207,7 @@ export function ChatPanel({
       setPeerTyping(!!r.peer_typing || Date.now() < typingUntil.current);
       setEvents(r.events ?? []);
       setQuick(r.quick ?? null);
+      setShopPos(r.shop ?? null);
       setDeletesAt(r.deletes_at ?? null);
       onDataRef.current?.(r);
       onSeen?.();
@@ -349,6 +354,22 @@ export function ChatPanel({
     }
   }
 
+  /** ลูกค้าตอบข้อเสนอเปลี่ยนเมนู */
+  async function answerSwap(id: string, accept: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/orders/${orderId}/swaps/${id}/answer`, { method: "POST", json: { accept } });
+      haptic("success");
+    } catch (e: any) {
+      haptic("warning");
+      setError(t(e.message));
+    } finally {
+      setBusy(false);
+      load();
+    }
+  }
+
   /** ส่งรูปในแชท (ย่อเป็น WebP ในเครื่องก่อนส่ง) */
   function sendPhoto(input: HTMLInputElement | null, file: File | undefined) {
     if (input) input.value = "";
@@ -426,6 +447,37 @@ export function ChatPanel({
         </div>,
         true,
       ];
+    if (m.kind === "swap") {
+      const [label, tone] =
+        meta.status === "accepted" ? ["ตกลงแล้ว", "ok"] : meta.status === "rejected" ? ["ไม่เปลี่ยน", "bad"] : [me === "shop" ? "รอลูกค้าตอบ" : "รอคุณตอบ", "warn"];
+      const live = meta.status === "pending" && !!order && SWAP_OK.includes(order.status);
+      return [
+        <div className="kc-card">
+          <span className="kc-card-h">
+            {kcIcon("swap", 20)}
+            {t("เสนอเมนูแทน")}
+          </span>
+          <span>{t("{0} หมด เปลี่ยนเป็น {1} ×{2}", { 0: meta.from, 1: meta.to, 2: meta.qty })}</span>
+          <span className="amt">
+            <span>{t("ราคาเท่าเดิม {0}", { 0: baht(meta.price * meta.qty) })}</span>
+            {(live || meta.status !== "pending") && <span className={`kc-pill ${tone}`}>{t(label)}</span>}
+          </span>
+          {live && me === "customer" && (
+            <div className="kc-card-acts">
+              <div className="row2">
+                <button type="button" className="kc-btn primary" disabled={busy} onClick={() => answerSwap(m.id, true)}>
+                  {t("ตกลงเปลี่ยน")}
+                </button>
+                <button type="button" className="kc-btn" disabled={busy} onClick={() => answerSwap(m.id, false)}>
+                  {t("ไม่เปลี่ยน")}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>,
+        true,
+      ];
+    }
     if (m.kind === "arrived")
       return [
         <div className={`kc-card${me === "shop" ? " tint" : ""}`}>
@@ -710,9 +762,31 @@ export function ChatPanel({
           <p>{t("ส่งจุดรับของใช้ได้เฉพาะออเดอร์ที่ร้านส่ง · ขอเพิ่มเมนูได้หลังจ่ายเงิน")}</p>
         </div>
       )}
-      {open && me && !sheet && !attach && (
+      {open && me === "shop" && attach && (
+        <ShopChatMenu
+          orderId={orderId}
+          status={order?.status ?? ""}
+          quick={quick ?? SHOP_QUICK}
+          shop={shopPos}
+          busy={busy}
+          onPhoto={() => photoRef.current?.click()}
+          onCamera={() => cameraRef.current?.click()}
+          onText={(q) => {
+            enqueue(q);
+            setAttach(false);
+          }}
+          onCard={post}
+          onSent={() => {
+            haptic("success");
+            setAttach(false);
+            load();
+          }}
+          onError={setError}
+        />
+      )}
+      {open && isCustomer && !sheet && !attach && (
         <div className="kc-quick" role="group" aria-label={t("ข้อความด่วน")}>
-          {(isCustomer ? QUICK : (quick ?? SHOP_QUICK)).map((q) => (
+          {QUICK.map((q) => (
             <button key={q} type="button" onClick={() => enqueue(q)}>
               {t(q)}
             </button>
@@ -764,8 +838,14 @@ export function ChatPanel({
               {kcIcon("plus", 22)}
             </button>
           ) : (
-            <button type="button" className="kc-round" disabled={busy} aria-label={t("ส่งรูป")} onClick={() => photoRef.current?.click()}>
-              {kcIcon("photo", 22)}
+            <button
+              type="button"
+              className={`kc-round${attach ? " on" : ""}`}
+              aria-expanded={attach}
+              aria-label={attach ? t("ปิดแผงเมนู") : t("เปิดแผงเมนูแชทลูกค้า")}
+              onClick={() => setAttach(!attach)}
+            >
+              {kcIcon("plus", 22)}
             </button>
           )}
           <input ref={photoRef} type="file" accept="image/*" hidden onChange={(e) => sendPhoto(photoRef.current, e.target.files?.[0])} />

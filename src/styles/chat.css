@@ -1325,3 +1325,24 @@ button.kc-photo {
 .chat .chat-form {
   align-items: center;
 }
+
+/* ปุ่มเลือกในแผงแชทของร้าน (ShopChatMenu.tsx) */
+.kc-picks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.kc-picks.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.kc-picks .kc-btn {
+  height: auto;
+  min-height: 48px;
+  padding: 8px;
+  white-space: normal;
+}
+@media (max-width: 359.98px) {
+  .kc-picks.four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

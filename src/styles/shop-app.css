@@ -1625,9 +1625,32 @@ button.sa-note {
 .sa .shop-chat-room.m .kc-list {
   max-height: none;
 }
-.sa .shop-chat-room .kc-attach {
-  max-height: 60%;
+/* จอเตี้ย: แผงกับแผ่นย่อยเลื่อนในตัวเอง ช่องพิมพ์ต้องเห็นเสมอ */
+.sa .shop-chat-room .kc-list {
+  min-height: 0;
+}
+.sa .shop-chat-room .kc-attach,
+.sa .shop-chat-room .kc-sheet {
+  flex: 0 1 auto;
+  min-height: 0;
   overflow-y: auto;
+}
+.sa .shop-chat-room .kc-form,
+.sa .shop-chat-room .kc-obar {
+  flex: none;
+}
+/* หัวห้องบนมือถือ: ปุ่มขั้นต่อไปลงแถวใหม่ ชื่อลูกค้าไม่โดนบีบ */
+.sa .shop-chat-room.m .shop-chat-head {
+  flex-wrap: wrap;
+  padding: 8px 16px;
+}
+.sa .shop-chat-room.m .shop-chat-head .grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.sa .shop-chat-room.m .shop-chat-head > .kc-btn.primary {
+  order: 1;
+  flex: 1 0 100%;
 }
 @media (min-width: 700px) {
   .sa .shop-chat-room {
