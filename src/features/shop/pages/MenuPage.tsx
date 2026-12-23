@@ -8,8 +8,11 @@ import { ErrorBox, Loading } from "@/components/ui.tsx";
 import type { OptGroup } from "@shared/menu.ts";
 import { OptionsEditor, type Ingredient } from "@/features/shop/components/OptionsEditor.tsx";
 import { IngredientsPanel, ItemIngredients } from "@/features/shop/components/IngredientsPanel.tsx";
+import { Glyph } from "@/features/shop/icons.tsx";
+import { StockGrid } from "@/features/shop/components/SoldOutQuick.tsx";
+import { PintoEmpty, Sheet, SheetRow, Switch } from "@/features/shop/components/Sheet.tsx";
+import { toast } from "@/lib/motion.tsx";
 import { t } from "@/lib/i18n.ts";
-import { useNarrow } from "@/lib/use-narrow.ts";
 
 type Item = {
   id: string;
@@ -45,7 +48,6 @@ export default function MenuPage() {
   const [addingCat, setAddingCat] = useState(false);
   const [cat, setCat] = useState<string>("all");
   const [openRow, setOpenRow] = useState<string | null>(null);
-  const narrow = useNarrow();
 
   const load = useCallback(async () => {
     try {
@@ -77,6 +79,7 @@ export default function MenuPage() {
     run(async () => {
       await api("/shop/menu/items", { method: "POST", json: { name: form.name, price, category_id: form.category_id || null } });
       setForm({ ...form, name: "", price: "" });
+      setAdding(false);
     });
   }
 
@@ -85,40 +88,41 @@ export default function MenuPage() {
     run(async () => {
       await api("/shop/menu/categories", { method: "POST", json: { name: newCat } });
       setNewCat("");
+      setAddingCat(false);
     });
   }
 
-  const catName = (id: string | null) => cats.find((c) => c.id === id)?.name ?? "-";
+  const why = (i: Item) =>
+    i.available && !i.sellable
+      ? i.stock_out.length
+        ? t("หมดเพราะวัตถุดิบ: {0}", { 0: i.stock_out.map(ingName).join(", ") })
+        : t("หมดเพราะตัวเลือกบังคับหมดทุกตัว")
+      : null;
+
   const ingName = (id: string) => ings.find((x) => x.id === id)?.name ?? "";
   const outCount = ings.filter((x) => !x.available).length;
-  const subTabs = (
-    <div className="lang-switch shop-subtabs" role="tablist" aria-label={t("หน้าย่อย")}>
-      <button role="tab" aria-selected={tab === "menu"} className={tab === "menu" ? "on" : ""} onClick={() => setTab("menu")}>
-        {t("เมนู")}
-      </button>
-      <button role="tab" aria-selected={tab === "ingredients"} className={tab === "ingredients" ? "on" : ""} onClick={() => setTab("ingredients")}>
-        {t("วัตถุดิบ")}
-        {outCount > 0 && <span className="unread">{outCount}</span>}
-      </button>
-    </div>
-  );
-
-  const shown = (items ?? []).filter((i) => cat === "all" || i.category_id === cat);
-  const outNames = ings.filter((x) => !x.available).map((x) => x.name);
   // เปลี่ยนบนจอทันที แล้วค่อยบันทึก · บันทึกไม่ได้ = กลับเป็นของเดิม
   const toggleItem = (i: Item) => {
-    const set = (available: number) => setItems((list) => list?.map((x) => (x.id === i.id ? { ...x, available } : x)) ?? null);
-    set(i.available ? 0 : 1);
+    const w = why(i);
+    if (i.available && w) return toast(t("{0} · เปิดวัตถุดิบก่อนถึงจะขายได้", { 0: w }));
+    const set = (x: Item) => setItems((list) => list?.map((y) => (y.id === i.id ? x : y)) ?? null);
+    set({ ...i, available: i.available ? 0 : 1, sellable: i.available ? 0 : 1 });
     void run(() =>
       api(`/shop/menu/items/${i.id}`, { method: "PATCH", json: { available: !i.available } }).catch((e) => {
-        set(i.available);
+        set(i);
         throw e;
       })
     );
   };
-  const editPrice = (i: Item) => {
-    const p = prompt(t("ราคาใหม่ของ {0} (บาท)", { 0: i.name }), String(i.price / 100));
-    if (p) run(() => api(`/shop/menu/items/${i.id}`, { method: "PATCH", json: { price: Math.round(Number(p) * 100) } }));
+  const toggleIng = (x: { id: string; available: number }) => {
+    const set = (available: number) => setIngs((l) => l.map((y) => (y.id === x.id ? { ...y, available } : y)));
+    set(x.available ? 0 : 1);
+    void run(() =>
+      api(`/shop/ingredients/${x.id}`, { method: "PATCH", json: { available: !x.available } }).catch((e) => {
+        set(x.available);
+        throw e;
+      })
+    );
   };
   const photoInput = (i: Item) => (
     <input
@@ -129,245 +133,227 @@ export default function MenuPage() {
         const f = e.target.files?.[0];
         e.target.value = "";
         if (f) {
+          setOpenRow(null);
           setPhotoFor(i.id);
           crop.pick(f);
         }
       }}
     />
   );
-  const statusBtn = (i: Item, short = false) => (
-    <button className={`shop-stock${i.available ? " on" : narrow ? " bad" : ""}`} aria-pressed={!i.available} onClick={() => toggleItem(i)}>
-      {short ? (i.available ? t("มีขาย") : t("หมด")) : i.available ? t("มีขาย · กดเพื่อปิด") : t("หมด · กดเพื่อเปิดขาย")}
-    </button>
-  );
-  const actions = (i: Item) => (
-    <span className="shop-row-actions">
-      <button className="btn sm" onClick={() => editPrice(i)}>
-        {t("แก้ราคา")}
-      </button>
-      <button className="btn sm" onClick={() => (setLinking(null), setEditing(i.id))}>
-        {t("ตัวเลือก")}
-        {i.options.length ? ` (${i.options.length})` : ""}
-      </button>
-      <button className="btn sm" onClick={() => (setEditing(null), setLinking(i.id))}>
-        {t("วัตถุดิบ")}
-        {i.ingredients.length ? ` (${i.ingredients.length})` : ""}
-      </button>
-      <button
-        className="btn sm danger"
-        onClick={() => confirm(t("ลบ {0}?", { 0: i.name })) && run(() => api(`/shop/menu/items/${i.id}`, { method: "PATCH", json: { deleted: true } }))}
-      >
-        {t("ลบ")}
-      </button>
-    </span>
-  );
-  const why = (i: Item) =>
-    i.available && !i.sellable
-      ? i.stock_out.length
-        ? t("หมดเพราะวัตถุดิบ: {0}", { 0: i.stock_out.map(ingName).join(", ") })
-        : t("หมดเพราะตัวเลือกบังคับหมดทุกตัว")
-      : null;
+  // มีหมวด = แยกกลุ่มตามหมวด · ไม่มี = กลุ่มเดียว
+  const known = new Set(cats.map((c) => c.id));
+  const rest = (items ?? []).filter((i) => !i.category_id || !known.has(i.category_id));
+  const groups = [
+    ...cats.map((c) => ({ id: c.id, name: c.name, items: (items ?? []).filter((i) => i.category_id === c.id) })),
+    { id: "", name: cats.length && rest.length !== items?.length ? t("ไม่มีหมวด") : "", items: rest },
+  ].filter((g) => g.items.length && (cat === "all" || g.id === cat));
+  const cur = items?.find((i) => i.id === openRow) ?? null;
+  const close = () => {
+    setOpenRow(null);
+    setEditing(null);
+    setLinking(null);
+  };
+
+  const row = (i: Item) => {
+    const w = why(i);
+    return (
+      <li key={i.id} className="sa-item">
+        <button className="open" onClick={() => setOpenRow(i.id)} aria-haspopup="dialog" aria-label={t("แก้เมนู {0}", { 0: i.name })}>
+          {i.image_url ? (
+            <img className="pic" src={thumbUrl(i.image_url)!} alt="" loading="lazy" />
+          ) : (
+            <span className="pic none">
+              <Glyph name="camera" size={18} />
+            </span>
+          )}
+          <span className="txt">
+            <strong className={i.sellable ? "" : "off"}>{i.name}</strong>
+            <span className={w || !i.available ? "why" : "price"}>
+              {baht(i.price)} {w ?? (i.available ? "" : t("ปิดขายไว้"))}
+            </span>
+          </span>
+        </button>
+        <Switch on={!!i.sellable} label={t("ขาย {0}", { 0: i.name })} onChange={() => toggleItem(i)} />
+      </li>
+    );
+  };
 
   return (
-    <div className="stack shop-menu" style={{ gap: 16 }}>
-      <div className="row between wrap shop-head">
-        <h1 style={{ fontSize: 26 }}>{narrow ? t("เมนู") : t("เมนูและวัตถุดิบ")}</h1>
-        <div className="row" style={{ gap: 10 }}>
-          {!narrow && subTabs}
-          {tab === "menu" && (
-            <button className="btn primary" onClick={() => setAdding(!adding)} aria-expanded={adding}>
-              {narrow ? t("+ เพิ่ม") : t("+ เพิ่มเมนู")}
-            </button>
-          )}
-        </div>
+    <div className="sa-page wide">
+      <div className="sa-title">
+        <h1>{t("เมนู")}</h1>
+        <button className="sa-cap" onClick={() => setTab(tab === "menu" ? "ingredients" : "menu")}>
+          {tab === "menu" ? t("จัดการวัตถุดิบ") : t("กลับไปเมนู")}
+        </button>
+        {tab === "menu" && (
+          <button className="sa-cap ink" onClick={() => setAdding(true)} aria-haspopup="dialog">
+            <Glyph name="plus" />
+            {t("เพิ่มเมนู")}
+          </button>
+        )}
       </div>
-      {narrow && subTabs}
       <ErrorBox message={error} />
       {crop.dialog}
-      {outNames.length > 0 && <div className="shop-out-alert">{t("วัตถุดิบหมด: {0} · เมนูและตัวเลือกที่ผูกไว้ปิดอยู่", { 0: outNames.join(", ") })}</div>}
-      {tab === "ingredients" &&
-        (items ? (
-          <div className="shop-ing-grid">
-            <IngredientsPanel ingredients={ings} items={items} run={run} />
-            {linking && items.find((i) => i.id === linking) && (
-              <ItemIngredients key={linking} item={items.find((i) => i.id === linking)!} ingredients={ings} run={run} onDone={() => setLinking(null)} />
-            )}
-          </div>
-        ) : (
-          <Loading />
-        ))}
-      {tab === "menu" && (
-        <>
-          {adding && (
-            <form className="card stack an-down" onSubmit={addItem}>
-              <h2>{t("เพิ่มเมนู")}</h2>
-              <div className="grid" style={{ gap: 10 }}>
-                <label className="field">
-                  {t("ชื่อเมนู")}
-                  <input className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-                </label>
-                <label className="field">
-                  {t("ราคา (บาท)")}
-                  <input
-                    className="input"
-                    required
-                    type="number"
-                    min="1"
-                    step="0.5"
-                    inputMode="decimal"
-                    value={form.price}
-                    onChange={(e) => setForm({ ...form, price: e.target.value })}
-                  />
-                </label>
-                <label className="field">
-                  {t("หมวด")}
-                  <select className="input" value={form.category_id} onChange={(e) => setForm({ ...form, category_id: e.target.value })}>
-                    <option value="">{t("ไม่ระบุ")}</option>
-                    {cats.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <div className="row" style={{ gap: 8 }}>
-                <button className="btn primary">{t("เพิ่มเมนู")}</button>
-                <button type="button" className="btn" onClick={() => setAdding(false)}>
-                  {t("ปิด")}
-                </button>
-              </div>
-            </form>
-          )}
-          <div className="chips shop-cats" role="group" aria-label={t("หมวดเมนู")}>
-            <button className={`chip${cat === "all" ? " on" : ""}`} aria-pressed={cat === "all"} onClick={() => setCat("all")}>
-              {t("ทั้งหมด · {n}", { n: items?.length ?? 0 })}
-            </button>
-            {cats.map((c) => (
-              <button key={c.id} className={`chip${cat === c.id ? " on" : ""}`} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>
-                {c.name} · {(items ?? []).filter((i) => i.category_id === c.id).length}
+      {!items ? (
+        !error && <Loading />
+      ) : tab === "ingredients" ? (
+        <IngredientsPanel ingredients={ings} items={items} run={run} />
+      ) : (
+        <div className="sa-menu">
+          <div className="sa-menu-side">
+            <div className="sa-cats" role="group" aria-label={t("หมวดเมนู")}>
+              {[{ id: "all", name: t("ทั้งหมด"), n: items.length }, ...cats.map((c) => ({ ...c, n: items.filter((i) => i.category_id === c.id).length }))].map(
+                (c) => (
+                  <button key={c.id} aria-pressed={cat === c.id} onClick={() => setCat(c.id)}>
+                    <span>{c.name}</span>
+                    <span>{c.n}</span>
+                  </button>
+                )
+              )}
+              <button className="add" onClick={() => setAddingCat(true)} aria-haspopup="dialog">
+                {t("+ หมวด")}
               </button>
-            ))}
-            <button className="chip dashed" onClick={() => setAddingCat(!addingCat)} aria-expanded={addingCat}>
-              {t("+ หมวด")}
-            </button>
+            </div>
+            <span className="sa-side-h">
+              {ings.length ? t("วัตถุดิบ แตะเมื่อหมด") : t("เพิ่มวัตถุดิบแล้วผูกกับเมนู กดหมดครั้งเดียวปิดทุกเมนูที่ใช้")}
+              {outCount > 0 && <b> · {t("หมด {0}", { 0: outCount })}</b>}
+            </span>
+            <StockGrid list={ings} onToggle={toggleIng} />
           </div>
-          {addingCat && (
-            <form className="row wrap an-down" style={{ gap: 8 }} onSubmit={addCat}>
-              <input
-                className="input"
-                style={{ flex: "1 1 200px", width: "auto" }}
-                required
-                value={newCat}
-                onChange={(e) => setNewCat(e.target.value)}
-                placeholder={t("เช่น เครื่องดื่ม")}
-                aria-label={t("ชื่อหมวดใหม่")}
-              />
-              <button className="btn">{t("เพิ่มหมวด")}</button>
-            </form>
-          )}
-          {editing && items?.find((i) => i.id === editing) && (
+          <div className="sa-menu-list">
+            {items.length === 0 && <PintoEmpty title={t("ยังไม่มีเมนู")} sub={t("แตะเพิ่มเมนูเพื่อเริ่มขาย")} />}
+            {groups.map((g) => (
+              <section key={g.id} aria-label={g.name || t("เมนู")}>
+                {g.name && <h2>{g.name}</h2>}
+                <ul className="sa-items">{g.items.map(row)}</ul>
+              </section>
+            ))}
+          </div>
+        </div>
+      )}
+      {adding && (
+        <Sheet title={t("เพิ่มเมนู")} onClose={() => setAdding(false)}>
+          <form className="stack" style={{ gap: 14 }} onSubmit={addItem}>
+            <ErrorBox message={error} />
+            <div className="grid" style={{ gap: 10 }}>
+              <label className="field">
+                {t("ชื่อเมนู")}
+                <input className="input" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              </label>
+              <label className="field">
+                {t("ราคา (บาท)")}
+                <input
+                  className="input"
+                  required
+                  type="number"
+                  min="1"
+                  step="0.5"
+                  inputMode="decimal"
+                  value={form.price}
+                  onChange={(e) => setForm({ ...form, price: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                {t("หมวด")}
+                <select className="input" value={form.category_id} onChange={(e) => setForm({ ...form, category_id: e.target.value })}>
+                  <option value="">{t("ไม่ระบุ")}</option>
+                  {cats.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <button className="sv2-btn primary sa-block">{t("เพิ่มเมนู")}</button>
+          </form>
+        </Sheet>
+      )}
+      {addingCat && (
+        <Sheet title={t("เพิ่มหมวด")} onClose={() => setAddingCat(false)}>
+          <form className="stack" style={{ gap: 14 }} onSubmit={addCat}>
+            <ErrorBox message={error} />
+            <label className="field">
+              {t("ชื่อหมวดใหม่")}
+              <input className="input" required maxLength={40} value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder={t("เช่น เครื่องดื่ม")} />
+            </label>
+            <button className="sv2-btn primary sa-block">{t("เพิ่มหมวด")}</button>
+          </form>
+        </Sheet>
+      )}
+      {cur && (
+        <Sheet key={cur.id} title={cur.name} sub={baht(cur.price)} wide={!!editing || !!linking} onClose={close}>
+          <ErrorBox message={error} />
+          {editing ? (
             <OptionsEditor
-              key={editing}
-              itemId={editing}
-              itemName={items.find((i) => i.id === editing)!.name}
-              initial={items.find((i) => i.id === editing)!.options}
+              itemId={cur.id}
+              itemName={cur.name}
+              initial={cur.options}
               ingredients={ings}
               onDone={() => {
                 setEditing(null);
                 load();
               }}
             />
-          )}
-          {linking && items?.find((i) => i.id === linking) && (
-            <ItemIngredients key={linking} item={items.find((i) => i.id === linking)!} ingredients={ings} run={run} onDone={() => setLinking(null)} />
-          )}
-          {!items ? (
-            <Loading />
-          ) : items.length === 0 ? (
-            <div className="empty">{t('ยังไม่มีเมนู กด "+ เพิ่มเมนู" เพื่อเริ่ม')}</div>
-          ) : narrow ? (
-            <ul className="shop-mlist">
-              {shown.map((i) => (
-                <li key={i.id}>
-                  <div className="shop-mrow">
-                    <label className="thumb img-pick" title={t("เปลี่ยนรูป {0}", { 0: i.name })}>
-                      {i.image_url ? <img src={thumbUrl(i.image_url)!} alt={i.name} /> : null}
-                      {photoInput(i)}
-                    </label>
-                    <button className="txt" onClick={() => setOpenRow(openRow === i.id ? null : i.id)} aria-expanded={openRow === i.id}>
-                      <strong className={i.sellable ? "" : "off"}>{i.name}</strong>
-                      <span className="small muted">
-                        {baht(i.price)}
-                        {why(i)
-                          ? ` · ${why(i)}`
-                          : i.ingredients.length
-                            ? ` · ${t("ใช้ {0}", { 0: i.ingredients.map(ingName).filter(Boolean).join(", ") })}`
-                            : ""}
-                      </span>
-                    </button>
-                    {statusBtn(i, true)}
-                  </div>
-                  {openRow === i.id && <div className="shop-mrow-more an-down">{actions(i)}</div>}
-                </li>
-              ))}
-            </ul>
+          ) : linking ? (
+            <ItemIngredients item={cur} ingredients={ings} run={run} onDone={() => setLinking(null)} />
           ) : (
-            <div className="shop-table">
-              <table className="tbl" style={{ minWidth: 560 }}>
-                <thead>
-                  <tr>
-                    <th>{t("รูป")}</th>
-                    <th>{t("เมนู")}</th>
-                    <th>{t("ราคา")}</th>
-                    <th>{t("หมวด")}</th>
-                    <th>{t("สถานะ")}</th>
-                    <th style={{ textAlign: "right" }}>{t("จัดการ")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {shown.map((i) => (
-                    <tr key={i.id}>
-                      <td style={{ width: 76 }}>
-                        <label
-                          className="item-img img-pick"
-                          style={{ display: "flex", alignItems: "center", justifyContent: "center" }}
-                          title={t("เปลี่ยนรูป {0}", { 0: i.name })}
-                        >
-                          {i.image_url ? <img src={thumbUrl(i.image_url)!} alt={i.name} /> : <span className="small muted">{t("+ รูป")}</span>}
-                          {photoInput(i)}
-                        </label>
-                      </td>
-                      <td style={{ fontWeight: 500, color: i.sellable ? undefined : "var(--muted)" }}>
-                        {i.name}
-                        {i.ingredients.length > 0 && (
-                          <span className="opt-line" style={{ display: "block", fontWeight: 400 }}>
-                            {t("วัตถุดิบ: {0}", { 0: i.ingredients.map(ingName).filter(Boolean).join(", ") })}
-                          </span>
-                        )}
-                        {why(i) ? (
-                          <span className="small" style={{ display: "block", color: "var(--bad)", fontWeight: 400 }}>
-                            {why(i)}
-                          </span>
-                        ) : null}
-                        {i.options.length > 0 && (
-                          <span className="opt-line" style={{ display: "block", fontWeight: 400 }}>
-                            {i.options.map((g) => `${g.name}: ${g.choices.map((c) => c.name).join("/")}`).join(" · ")}
-                          </span>
-                        )}
-                      </td>
-                      <td style={{ color: i.sellable ? undefined : "var(--muted)" }}>{baht(i.price)}</td>
-                      <td className="muted">{catName(i.category_id)}</td>
-                      <td>{statusBtn(i)}</td>
-                      <td style={{ textAlign: "right" }}>{actions(i)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <form
+                className="sa-price"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const p = Math.round(Number(new FormData(e.currentTarget).get("price")) * 100);
+                  if (p > 0) run(() => api(`/shop/menu/items/${cur.id}`, { method: "PATCH", json: { price: p } }));
+                }}
+              >
+                <label className="field">
+                  {t("ราคา (บาท)")}
+                  <input
+                    key={cur.price}
+                    name="price"
+                    className="input"
+                    type="number"
+                    required
+                    min="1"
+                    step="0.5"
+                    inputMode="decimal"
+                    defaultValue={cur.price / 100}
+                  />
+                </label>
+                <button className="sv2-btn">{t("บันทึกราคา")}</button>
+              </form>
+              <label className="sa-row sa-file">
+                <Glyph name="camera" />
+                <span className="txt">
+                  <span className="lbl">{cur.image_url ? t("เปลี่ยนรูป") : t("เพิ่มรูป")}</span>
+                </span>
+                {photoInput(cur)}
+              </label>
+              <SheetRow
+                icon="sliders"
+                label={t("ตัวเลือก") + (cur.options.length ? ` (${cur.options.length})` : "")}
+                sub={cur.options.map((g) => g.name).join(" · ") || undefined}
+                onClick={() => setEditing(cur.id)}
+              />
+              <SheetRow
+                icon="bowl"
+                label={t("วัตถุดิบ") + (cur.ingredients.length ? ` (${cur.ingredients.length})` : "")}
+                sub={cur.ingredients.map(ingName).filter(Boolean).join(" · ") || undefined}
+                onClick={() => setLinking(cur.id)}
+              />
+              <SheetRow
+                icon="trash"
+                danger
+                label={t("ลบเมนู")}
+                onClick={() => {
+                  close();
+                  if (confirm(t("ลบ {0}?", { 0: cur.name }))) run(() => api(`/shop/menu/items/${cur.id}`, { method: "PATCH", json: { deleted: true } }));
+                }}
+              />
+            </>
           )}
-          {items && items.length > 0 && <span className="small muted">{t('ปิดเมนูที่หมดแล้ว ลูกค้าจะเห็นเป็น "หมดแล้ว" และสั่งไม่ได้ทันที')}</span>}
-        </>
+        </Sheet>
       )}
     </div>
   );

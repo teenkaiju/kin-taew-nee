@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
 
-/** จอแคบ (มือถือ) — ใช้สลับหน้าร้านค้าเป็นแบบมือถือ */
+/** จอแคบ (มือถือ) · หน้าร้านค้าใช้ useWide (700) แทน ให้เท่ากับแอป */
 export const NARROW_QUERY = "(max-width: 760px)";
-
-/** แท็บเล็ตแนวตั้ง — หน้าร้านย่อเมนูซ้ายไว้ก่อน */
-const TABLET_QUERY = "(max-width: 1000px)";
 
 function useMedia(query: string) {
   const [on, setOn] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
@@ -18,4 +15,3 @@ function useMedia(query: string) {
 }
 
 export const useNarrow = () => useMedia(NARROW_QUERY);
-export const useTablet = () => useMedia(TABLET_QUERY);

@@ -4,7 +4,7 @@ import { BOARD_MS, fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { ChatPanel, kcIcon, statusTone, type ChatResp } from "@/components/ChatPanel.tsx";
 import { usePolling } from "@/lib/polling.ts";
-import { useNarrow } from "@/lib/use-narrow.ts";
+import { useRoomy, useWide } from "@/lib/use-wide.ts";
 import { NEXT_LABEL, useNow, type ShopOrder } from "@/features/shop/components/OrderCard.tsx";
 import { ChatSettings } from "@/features/shop/components/ChatSettings.tsx";
 import { Link } from "@/app/router.tsx";
@@ -114,12 +114,13 @@ const HelpIcon = () => (
 export default function ChatPage({ owner = true }: { owner?: boolean }) {
   const [orders, setOrders] = useState<ShopOrder[] | null>(() => last<{ orders: ShopOrder[] }>("/shop/orders", BOARD_MS)?.orders ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(() => new URLSearchParams(location.search).get("o")); // จากการ์ดออเดอร์และแจ้งเตือน
   const [tab, setTab] = useState<"reply" | "all" | "support">("all");
   const [peek, setPeek] = useState<Peek | null>(null);
   const [room, setRoom] = useState<ChatResp | null>(null);
   const [busy, setBusy] = useState(false);
-  const narrow = useNarrow();
+  const narrow = !useWide();
+  const roomy = useRoomy(); // กว้างพอสำหรับสามช่อง (รายละเอียดออเดอร์ทางขวา)
   const nowS = useNow(30_000);
 
   const load = useCallback(async () => {
@@ -182,7 +183,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
   const row = (
     key: string,
     avatar: React.ReactNode,
-    title: string,
+    title: React.ReactNode,
     time: string,
     preview: string,
     unread: number,
@@ -238,7 +239,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
               {t("ลูกค้า · สั่ง {0}", { 0: timeTH(cur.created_at) })} · {METHOD_TH[cur.method] ?? cur.method}
             </span>
           </span>
-          {next && narrow && (
+          {next && !roomy && (
             <button type="button" className="kc-btn primary" disabled={busy} onClick={() => advance(cur)}>
               {next}
             </button>
@@ -275,7 +276,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
   return (
     <div className="stack shop-chat" style={{ gap: 12 }}>
       <div className="row" style={{ justifyContent: "space-between", gap: 8 }}>
-        <h1 style={{ fontSize: 26 }}>{t("แชท")}</h1>
+        <h1>{t("แชท")}</h1>
         {owner && (
           <button type="button" className="kc-btn sm" onClick={() => setOpen(SETTINGS)} aria-current={open === SETTINGS ? "true" : undefined}>
             {t("ตั้งค่าข้อความด่วน")}
@@ -286,7 +287,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
       {!orders ? (
         <Loading />
       ) : (
-        <div className={`shop-chat-box${cur && !narrow ? " three" : ""}`}>
+        <div className={`shop-chat-box${cur && roomy ? " three" : ""}`}>
           <div className="shop-chat-side">
             {TABS.length > 0 && (
               <div className="seg-tabs shop-seg" role="tablist" aria-label={t("ประเภทแชท")}>
@@ -321,7 +322,9 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
                     row(
                       o.id,
                       (o.customer_name || "#").slice(0, 1),
-                      `#${o.code} · ${o.customer_name}`,
+                      <>
+                        {o.customer_name} <span className="sa-code-pill">#{o.code}</span>
+                      </>,
                       timeTH(lastAt(o)),
                       o.chat_last ? `${o.chat_last.mine ? t("คุณ: ") : ""}${o.chat_last.body}` : t("ยังไม่มีข้อความ"),
                       o.chat_unread,
@@ -336,7 +339,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
             </ul>
           </div>
           {!narrow && <div className="shop-chat-room">{pane ?? <div className="empty">{t("เลือกแชททางซ้ายเพื่อเปิดอ่าน")}</div>}</div>}
-          {!narrow && cur && <OrderPane o={cur} next={next} busy={busy} onAdvance={() => advance(cur)} />}
+          {roomy && cur && <OrderPane o={cur} next={next} busy={busy} onAdvance={() => advance(cur)} />}
         </div>
       )}
     </div>

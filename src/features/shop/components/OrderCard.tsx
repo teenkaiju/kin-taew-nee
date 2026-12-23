@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { baht, METHOD_TH, timeTH } from "@/lib/api.ts";
-import { ChatPanel } from "@/components/ChatPanel.tsx";
+import { Link } from "@/app/router.tsx";
+import { Sheet, SheetRow } from "./Sheet.tsx";
 import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@shared/queue.ts";
 import { ChatIcon, Glyph } from "@/features/shop/icons.tsx";
@@ -77,15 +78,37 @@ export function useNow(ms = 30_000) {
   return n;
 }
 
+/** คำบนปุ่มหลักของการ์ด (คำสั้นเดียวกับแอป) · ขั้นถัดไปตัวเดียวกับ NEXT_LABEL */
+const CARD_NEXT: Record<string, Record<string, string>> = translated({
+  pickup: { preparing: "เรียกลูกค้า", ready: "รับแล้ว" },
+  delivery: { preparing: "ออกไปส่ง", delivering: "ส่งถึงแล้ว", delivered: "ปิดออเดอร์" },
+  dinein: { preparing: "เสิร์ฟแล้ว", served: "ปิดออเดอร์" },
+});
+
+/** สลิปผ่านครบ: กดรับได้เลยจากการ์ด · ไม่ผ่านหรืออ่านไม่ได้ต้องเปิดดูสลิปก่อน (กฎเดียวกับแอป) */
+export function slipOK(o: ShopOrder) {
+  const c = o.slip_check;
+  return !!c && (!!c.auto_passed || (c.amount_match === true && !c.duplicate && c.verdict === "pass"));
+}
+
+/** บรรทัดเตือนเหนือปุ่มของออเดอร์ใหม่ */
+function slipIssue(o: ShopOrder): string | null {
+  if (o.status !== "slip_review" || o.pay_method === "payshop" || slipOK(o)) return null;
+  const amount = slipAmountLine(o.slip_check);
+  const [line, tone] = slipCheckLine(o.slip_check);
+  if (tone === "bad" || !amount || amount[1] === "ok") return line.replace(/^[✓!] /, "");
+  return amount[0];
+}
+
+const METHOD_ICON = { pickup: "bag", delivery: "bike", dinein: "bowl" } as const;
+
+/** การ์ด 3 โซนแบบเดียวกับแอป: หัว (ส้ม = รอนานหรือสลิปมีปัญหา) · รายการ · ปุ่มหลักปุ่มเดียว + แชท + ตัวเลือกอื่น */
 export function OrderCard({
   o,
   nowS,
   prepMinutes,
-  chatOpen,
   slipOpen,
-  onChat,
   onSlip,
-  onSeen,
   act,
   busy = false,
   couriers = [],
@@ -94,54 +117,34 @@ export function OrderCard({
   o: ShopOrder;
   nowS: number;
   prepMinutes: number;
-  chatOpen: boolean;
   slipOpen: boolean;
-  onChat: () => void;
-  onSlip: () => void;
-  onSeen: () => void;
+  onSlip: (open: boolean) => void;
   act: (id: string, action: string, body?: object) => void;
   /** กำลังบันทึกที่เพิ่งกด: ปุ่มจางทันที กดซ้ำไม่ได้ */
   busy?: boolean;
   couriers?: Courier[];
-  /** คลาสอนิเมชันจากหน้าออเดอร์ เช่น waiting flash / entered / an-out-right */
+  /** คลาสอนิเมชันจากหน้าออเดอร์ เช่น flash / entered / an-out-right */
   anim?: string;
 }) {
+  const [more, setMore] = useState(false);
   const mins = Math.max(0, Math.floor((nowS - orderClockStart(o)) / 60));
-  const late = o.status === "preparing" && mins > prepMinutes;
-  const slipLate = o.status === "slip_review" && mins * 60 >= STALE_SLIP_SEC;
-  const clock =
-    o.status === "slip_review"
-      ? mins < 1
-        ? t("เพิ่งเข้า")
-        : t("รอ {n} นาที", { n: mins })
-      : o.status === "preparing"
-        ? t("ทำมา {n} นาที", { n: mins })
-        : o.method === "pickup"
-          ? t("รอรับ {n} นาที", { n: mins })
-          : o.method === "delivery"
-            ? t("ส่งมา {n} นาที", { n: mins })
-            : t("{n} นาที", { n: mins });
-  const where =
-    o.method === "delivery" && o.distance_m != null
-      ? `${METHOD_TH[o.method]} · ${t("{0} กม.", { 0: (o.distance_m / 1000).toFixed(1) })}`
-      : o.method === "dinein" && o.table_label
-        ? `${METHOD_TH[o.method]} · ${o.table_label}`
-        : o.method === "pickup" && o.pickup_code
-          ? `${METHOD_TH[o.method]} · ${t("รหัส {0}", { 0: o.pickup_code })}`
-          : METHOD_TH[o.method];
+  const review = o.status === "slip_review";
+  const late = (o.status === "preparing" && mins > prepMinutes) || (review && mins * 60 >= STALE_SLIP_SEC);
   const payshop = o.pay_method === "payshop";
   const auto = !!o.slip_check?.auto_passed;
-  const pay = payshop
-    ? [t("จ่ายที่ร้าน · เป๋าตัง"), "gray"]
-    : auto
-      ? [t("สลิปผ่านอัตโนมัติ"), "ok"]
-      : o.slip_check?.amount_match === false && o.status === "slip_review"
-        ? [t("ยอดไม่ตรง"), "bad"]
-        : o.status === "slip_review"
-          ? [t("รอเช็กยอด"), "warn"]
-          : o.paid_at
-            ? [t("ร้านยืนยันเงินเข้าแล้ว"), "gray"]
-            : null;
+  const ok = slipOK(o);
+  const issue = slipIssue(o);
+  const hot = late || (review && (o.slip_check?.amount_match === false || !!o.slip_check?.duplicate));
+  const clock = mins < 1 ? t("เมื่อกี้") : o.status === "ready" ? t("รอ {n} นาที", { n: mins }) : t("{n} นาที", { n: mins });
+  const where =
+    o.method === "delivery"
+      ? [o.customer_name, o.distance_m != null ? t("{0} กม.", { 0: (o.distance_m / 1000).toFixed(1) }) : ""].filter(Boolean).join(" · ")
+      : o.method === "dinein" && o.table_label
+        ? o.table_label
+        : `${o.customer_name} · ${METHOD_TH[o.method]}`;
+  const next = CARD_NEXT[o.method][o.status];
+  const canUnpaid = review || (o.status === "preparing" && auto);
+  const canRefund = (review && !payshop) || o.status === "preparing" || o.status === "ready";
 
   /** ไม่พบเงินเข้า: ไม่ต้องคืนเงิน ระบบแจ้งแอดมิน */
   const askNotPaid = async () => {
@@ -185,170 +188,157 @@ export function OrderCard({
     if (r) act(o.id, "reject", r.picked.length ? { reason: r.reason, sold_out: r.picked } : { reason: r.reason });
   };
 
-  const chatBtn = (
-    <button className="sv2-btn oc-chat" onClick={onChat} aria-expanded={chatOpen} aria-label={t("แชทกับลูกค้า")} title={t("แชท")}>
-      <ChatIcon size={20} />
-      {o.chat_unread > 0 && !chatOpen && <span className="unread">{o.chat_unread}</span>}
-    </button>
-  );
-  const next = NEXT_LABEL[o.method][o.status];
-  const methodTone = o.method === "delivery" ? "hot" : "gray";
+  const pick = (fn: () => void) => () => {
+    setMore(false);
+    fn();
+  };
+  const mustLook = review && !payshop && !ok && !slipOpen;
 
   return (
-    <article
-      aria-busy={busy}
-      className={`sv2-oc order-card shop-oc${late || slipLate ? " over" : o.status === "slip_review" ? " new" : ""}${anim ? ` ${anim}` : ""}`}
-      aria-label={t("ออเดอร์ #{0}", { 0: o.code })}
-    >
-      <div className="sv2-oc-top">
-        <div className="sv2-oc-id">
-          <span className="row wrap" style={{ gap: 8 }}>
+    <article className={`sa-oc${hot ? " hot" : ""}${anim ? ` ${anim}` : ""}`} aria-busy={busy} aria-label={t("ออเดอร์ #{0}", { 0: o.code })}>
+      <div className="sa-oc-head">
+        <span className="id">
+          <span className="code">
             <strong>#{o.code}</strong>
-            {o.queue_no != null && <span className="sv2-pill dark">{t("คิว {0}", { 0: queueLabel(o.queue_no) })}</span>}
+            {o.queue_no != null && <span className="queue">{t("คิว {0}", { 0: queueLabel(o.queue_no) })}</span>}
           </span>
-          <span className="sub">
-            {o.customer_name} · {timeTH(o.created_at)}
+          <span className="where">
+            <Glyph name={METHOD_ICON[o.method]} size={16} />
+            <span>{where}</span>
           </span>
-        </div>
-        <span className={`sv2-oc-clock${late || slipLate ? " over" : ""}`} title={late ? t("เกินเวลาทำที่ร้านตั้ง ({0} นาที)", { 0: prepMinutes }) : undefined}>
+        </span>
+        <span className="clock" title={late && !review ? t("เกินเวลาทำที่ร้านตั้ง ({0} นาที)", { 0: prepMinutes }) : undefined}>
           {clock}
         </span>
       </div>
-      <span className="row wrap" style={{ gap: 6 }}>
-        <span className={`sv2-pill ${methodTone}`}>{where}</span>
-        {o.pickup_at ? <span className="sv2-pill warn">{t("นัด {0}", { 0: slotText(o.pickup_at) })}</span> : null}
-      </span>
-      {o.customer_flagged && o.status === "slip_review" && (
-        <div className="sv2-oc-warn">
-          <Glyph name="warn" size={18} />
-          <span>{t("ลูกค้าเคยมีปัญหาเรื่องเงิน ตรวจในแอปธนาคารให้แน่ใจ")}</span>
-        </div>
-      )}
-      <ul className="sv2-oc-items">
+      <ul className="sa-lines">
         {o.items.map((i, n) => (
           <li key={n}>
-            <span className="q">{i.qty}×</span>
+            <span className="q">{i.qty}</span>
             <span className="txt">
-              <b>{i.name}</b>
-              {i.options_text ? <span className="opt">{i.options_text}</span> : null}
-              {i.note ? <span className="item-note">↳ {i.note}</span> : null}
+              <b>{[i.name, i.options_text].filter(Boolean).join(" ")}</b>
+              {i.note && <span className="tag">{i.note}</span>}
             </span>
             {/* ตอนตรวจสลิป: ราคาแต่ละเมนู ไว้เทียบเมื่อยอดไม่ตรง */}
-            {o.status === "slip_review" && i.price != null && <span className="amt">{baht(i.price * i.qty)}</span>}
+            {review && i.price != null && <span className="amt">{baht(i.price * i.qty)}</span>}
           </li>
         ))}
+        {o.diet_note && <li className="tag bad">{o.diet_note}</li>}
+        {o.delivery_note && <li className="tag">{o.delivery_note}</li>}
+        {o.pickup_at && (review || o.status === "preparing") ? <li className="tag">{t("นัด {0}", { 0: slotText(o.pickup_at) })}</li> : null}
       </ul>
-      {o.status === "cancelled" && o.cancel_reason && (
-        <p className="sv2-oc-note">
-          {t("ลูกค้ายกเลิก:")} {t(o.cancel_reason)}
-        </p>
-      )}
-      {o.diet_note && (
-        <p className="sv2-oc-note">
-          {t("ข้อมูลการกิน:")} {o.diet_note}
-        </p>
-      )}
-      {o.delivery_note && (
-        <p className="sv2-oc-note">
-          {t("โน้ตจากลูกค้า:")} {o.delivery_note}
-        </p>
-      )}
-      {o.method === "delivery" && ["preparing", "delivering"].includes(o.status) && (couriers.length > 0 || o.courier_id) && (
-        <label className="sv2-oc-courier">
-          <Glyph name="bike" size={18} />
-          <span className="muted">{t("คนส่ง")}</span>
-          <select className="input" value={o.courier_id ?? ""} onChange={(e) => act(o.id, "assign", { courier_id: e.target.value || null })}>
-            <option value="">{t("ร้านส่งเอง")}</option>
-            {o.courier_id && !couriers.some((c) => c.id === o.courier_id) && <option value={o.courier_id}>{o.courier_name ?? t("พนักงานส่ง")}</option>}
-            {couriers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-                {c.active_jobs ? ` · ${t("งานค้าง {0}", { 0: c.active_jobs })}` : ""}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {o.method === "delivery" && o.phone ? (
-        <a className="sv2-oc-phone" href={`tel:${o.phone}`}>
-          {o.phone}
-        </a>
-      ) : null}
-      <div className="sv2-oc-pay">
-        {pay ? <span className={`sv2-pill ${pay[1]}`}>{pay[0]}</span> : <span />}
-        <span className="sv2-oc-total">{baht(o.total)}</span>
-      </div>
-      {!!(o.promo_discount || o.discount) && (
-        <span className="sv2-oc-disc">
-          {o.promo_discount ? t("โปร {0} −{1}", { 0: o.promo_text ?? "", 1: baht(o.promo_discount) }) : ""}
-          {o.promo_discount && o.discount ? " · " : ""}
-          {o.discount ? t("โค้ด {0} −{1}", { 0: o.discount_code ?? "", 1: baht(o.discount) }) : ""}
-          {o.platform_discount ? ` · ${t("แอปออกส่วนลด โอนคืนร้านรอบ 11:00")}` : ""}
-        </span>
-      )}
-      {chatOpen && <ChatPanel orderId={o.id} peerName={o.customer_name} onSeen={onSeen} />}
-      {o.status === "slip_review" && payshop && (
-        <>
-          <span className="sv2-oc-hint">{t("ลูกค้าแจ้งว่าจ่ายผ่านเป๋าตัง {0} แล้ว เช็กยอดในแอปถุงเงินก่อนกดยืนยัน", { 0: baht(o.total) })}</span>
-          <div className="sv2-oc-actions">
-            <button className="sv2-btn primary" disabled={busy} onClick={() => act(o.id, "confirm-payment")}>
-              {t("เงินเข้าแล้ว · เริ่มทำ")}
-            </button>
-            <div className="sv2-oc-row">
-              <button className="sv2-btn danger" disabled={busy} onClick={askNotPaid}>
-                {t("ไม่พบเงินเข้า · ยกเลิก")}
-              </button>
-              {chatBtn}
-            </div>
-          </div>
-        </>
-      )}
-      {o.status === "slip_review" && !payshop && (
-        <>
-          <SlipSummary o={o} slipOpen={slipOpen} onSlip={onSlip} />
-          {!auto && (
-            <span className="sv2-oc-hint">
-              {t("เช็กในแอปธนาคารว่าเงิน")} {baht(o.total)} {t("เข้าจริงก่อนกดยืนยัน")}
-            </span>
-          )}
-          <div className="sv2-oc-actions">
-            <button className="sv2-btn primary" disabled={busy} onClick={() => act(o.id, "confirm-payment")}>
-              {auto ? t("รับออเดอร์ · เริ่มทำ") : t("เงินเข้าแล้ว · เริ่มทำ")}
-            </button>
-            <div className="sv2-oc-row">
-              <button className="sv2-btn danger" disabled={busy} onClick={askNotPaid}>
-                {t("เงินไม่เข้า · ยกเลิก")}
-              </button>
-              {chatBtn}
-            </div>
-            <button className="sv2-btn ghost" disabled={busy} onClick={askRefund}>
-              {t("ทำให้ไม่ได้ · คืนเงิน")}
-            </button>
-          </div>
-        </>
-      )}
-      {o.status === "preparing" && auto && <SlipSummary o={o} slipOpen={slipOpen} onSlip={onSlip} />}
-      {next && (
-        <div className="sv2-oc-actions">
-          <button className="sv2-btn primary" disabled={busy} onClick={() => act(o.id, "advance")}>
-            {next}
-          </button>
-          <div className="sv2-oc-row">
-            {o.status === "preparing" && auto && (
-              <button className="sv2-btn danger" disabled={busy} onClick={askNotPaid}>
-                {t("เงินไม่เข้า · ยกเลิก")}
-              </button>
-            )}
-            {(o.status === "preparing" || o.status === "ready") && (
-              <button className="sv2-btn danger" disabled={busy} onClick={askRefund}>
-                {t("ทำให้ไม่ได้ · คืนเงิน")}
-              </button>
-            )}
-            {chatBtn}
-          </div>
+      <div className="sa-oc-foot">
+        <div className="sa-sum">
+          <span>{o.discount || o.promo_discount ? t("รวม (หักส่วนลดแล้ว)") : t("รวม")}</span>
+          <strong>{baht(o.total)}</strong>
         </div>
+        {o.customer_flagged && review && (
+          <span className="sa-alert">
+            <Glyph name="warn" size={16} />
+            {t("ลูกค้าเคยมีปัญหาเรื่องเงิน ตรวจในแอปธนาคารให้แน่ใจ")}
+          </span>
+        )}
+        {issue && !slipOpen && (
+          <span className="sa-alert">
+            <Glyph name="warn" size={16} />
+            {issue}
+          </span>
+        )}
+        {review && payshop && <span className="sa-alert soft">{t("ลูกค้าแจ้งว่าจ่ายผ่านเป๋าตัง {0} แล้ว เช็กยอดในแอปถุงเงินก่อนกดยืนยัน", { 0: baht(o.total) })}</span>}
+        {slipOpen && !payshop && o.has_slip && <SlipSummary o={o} slipOpen onSlip={() => onSlip(false)} />}
+        {review && slipOpen && !ok && (
+          <span className="sa-hint">
+            {t("เช็กในแอปธนาคารว่าเงิน")} {baht(o.total)} {t("เข้าจริงก่อนกดยืนยัน")}
+          </span>
+        )}
+        {o.method === "delivery" && ["preparing", "delivering"].includes(o.status) && (couriers.length > 0 || o.courier_id) && (
+          <label className="sa-courier">
+            <span>{t("คนส่ง")}</span>
+            <select value={o.courier_id ?? ""} onChange={(e) => act(o.id, "assign", { courier_id: e.target.value || null })}>
+              <option value="">{t("ร้านส่งเอง")}</option>
+              {o.courier_id && !couriers.some((c) => c.id === o.courier_id) && <option value={o.courier_id}>{o.courier_name ?? t("พนักงานส่ง")}</option>}
+              {couriers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                  {c.active_jobs ? ` · ${t("งานค้าง {0}", { 0: c.active_jobs })}` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {o.status === "ready" && o.pickup_code && (
+          <div className="sa-code">
+            <span>{t("รหัสรับอาหาร")}</span>
+            <strong>{o.pickup_code}</strong>
+          </div>
+        )}
+        <div className="sa-acts">
+          {mustLook ? (
+            <button className="sa-go dark" onClick={() => onSlip(true)}>
+              {t("ตรวจสลิป")}
+            </button>
+          ) : review ? (
+            <button className={`sa-go${payshop ? " dark" : ""}`} disabled={busy} onClick={() => act(o.id, "confirm-payment")}>
+              {ok ? t("รับออเดอร์ · เริ่มทำ") : t("เงินเข้าแล้ว · เริ่มทำ")}
+            </button>
+          ) : next ? (
+            <button className="sa-go" disabled={busy} onClick={() => act(o.id, "advance")}>
+              {next}
+            </button>
+          ) : (
+            <span className="grow" />
+          )}
+          <Link className="sa-sq" href={`/shop/chat?o=${o.id}`} aria-label={t("แชทกับลูกค้า")}>
+            <ChatIcon size={20} />
+            {o.chat_unread > 0 && <span className="sa-badge">{o.chat_unread}</span>}
+          </Link>
+          <button className="sa-sq" onClick={() => setMore(true)} aria-haspopup="dialog" aria-label={t("ตัวเลือกอื่นของ #{0}", { 0: o.code })}>
+            <Glyph name="dots" />
+          </button>
+        </div>
+      </div>
+      {more && (
+        <Sheet
+          title={`#${o.code}`}
+          sub={`${o.customer_name} · ${METHOD_TH[o.method]} · ${t("สั่ง {0}", { 0: timeTH(o.created_at) })}`}
+          onClose={() => setMore(false)}
+        >
+          {!!(o.promo_discount || o.discount) && (
+            <p className="sa-note-text">
+              {o.promo_discount ? t("โปร {0} −{1}", { 0: o.promo_text ?? "", 1: baht(o.promo_discount) }) : ""}
+              {o.promo_discount && o.discount ? " · " : ""}
+              {o.discount ? t("โค้ด {0} −{1}", { 0: o.discount_code ?? "", 1: baht(o.discount) }) : ""}
+              {o.platform_discount ? ` · ${t("แอปออกส่วนลด โอนคืนร้านรอบ 11:00")}` : ""}
+            </p>
+          )}
+          {o.has_slip && !payshop && (review || o.status === "preparing") && (
+            <SheetRow icon="slip" label={slipOpen ? t("ซ่อนสลิป") : t("ดูสลิป")} onClick={pick(() => onSlip(!slipOpen))} />
+          )}
+          {o.method === "delivery" && o.phone && (
+            <a className="sa-row" href={`tel:${o.phone}`}>
+              <Glyph name="phone" />
+              <span className="txt">
+                <span className="lbl">{t("โทรหาลูกค้า")}</span>
+                <span className="sub">{o.phone}</span>
+              </span>
+            </a>
+          )}
+          {canUnpaid && (
+            <SheetRow
+              icon="warn"
+              danger
+              disabled={busy}
+              label={payshop ? t("ไม่พบเงินเข้า · ยกเลิก") : t("เงินไม่เข้า · ยกเลิก")}
+              sub={t("ไม่ต้องคืนเงิน ระบบแจ้งทีมงานให้")}
+              onClick={pick(askNotPaid)}
+            />
+          )}
+          {canRefund && (
+            <SheetRow icon="back" danger disabled={busy} label={t("ทำให้ไม่ได้ · คืนเงิน")} sub={t("ของหมด ทำไม่ทัน หรือลูกค้าขอยกเลิก")} onClick={pick(askRefund)} />
+          )}
+          {!canUnpaid && !canRefund && !(o.method === "delivery" && o.phone) && <p className="sa-note-text">{t("ออเดอร์ขั้นนี้ยกเลิกไม่ได้แล้ว คุยกับลูกค้าในแชท")}</p>}
+        </Sheet>
       )}
-      {o.status !== "slip_review" && !next && <div className="sv2-oc-row">{chatBtn}</div>}
     </article>
   );
 }
