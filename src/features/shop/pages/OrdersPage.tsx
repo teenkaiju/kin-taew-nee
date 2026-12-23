@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
+import { apiOnce } from "@/lib/prefetch.ts";
+import { BOARD_MS, fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { Link } from "@/app/router.tsx";
 import type { MyShop, ShopRole } from "@/features/shop/ShopApp.tsx";
@@ -33,20 +35,26 @@ const ACTIVE_LATER = ["ready", "delivering", "delivered", "served"];
 type ColKey = "new" | "cooking" | "ready" | "done";
 type MethodFilter = "all" | "pickup" | "delivery" | "dinein";
 
+const NO_WALKINS: Walkin[] = [];
+type Board = { orders: ShopOrder[]; stats: Stats; walkins?: Walkin[] };
+/** ไม่มีอะไรเปลี่ยน = คืนก้อนเดิม ไม่ต้องวาดบอร์ดใหม่ทุกรอบเช็ก */
+const keepEmpty = (next: Set<string>) => (prev: Set<string>) => (next.size || prev.size ? next : prev);
+
 /** หน้าออเดอร์ = แดชบอร์ด: ตัวเลขสรุป + คอลัมน์ตามขั้นตอน (มือถือเป็นแท็บ) */
 export default function OrdersPage({ shop, onShopChange, role = "owner" }: { shop: MyShop; onShopChange: (s: MyShop) => void; role?: ShopRole }) {
   const isOwner = role === "owner" || role === "help";
+  const [kept] = useState(() => last<Board>("/shop/orders", BOARD_MS));
   const [couriers, setCouriers] = useState<Courier[]>([]);
-  const [orders, setOrders] = useState<ShopOrder[] | null>(null);
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [walkins, setWalkins] = useState<Walkin[]>([]);
+  const [orders, setOrders] = useState<ShopOrder[] | null>(kept?.orders ?? null);
+  const [stats, setStats] = useState<Stats | null>(kept?.stats ?? null);
+  const [walkins, setWalkins] = useState<Walkin[]>(kept?.walkins ?? NO_WALKINS);
   const [error, setError] = useState<string | null>(null);
   const [slipFor, setSlipFor] = useState<string | null>(null);
   const seen = useRef<Set<string> | null>(null);
   const unreadSeen = useRef<number | null>(null);
   const reminded = useRef(new Map<string, number>());
   // ออเดอร์ที่ปิดแล้วทั้งวัน (GET /shop/orders/done) · null = ยังไม่ได้โหลด ใช้ 6 ชม. ล่าสุดจากหน้าออเดอร์ไปก่อน
-  const [doneToday, setDoneToday] = useState<ShopOrder[] | null>(null);
+  const [doneToday, setDoneToday] = useState<ShopOrder[] | null>(() => last<{ orders: ShopOrder[] }>("/shop/orders/done")?.orders ?? null);
   // อนิเมชันบอร์ด: ออเดอร์ใหม่ไฮไลต์ส้ม · การ์ดที่ย้ายคอลัมน์เลื่อนเข้าพร้อมไฮไลต์ · การ์ดที่กดแล้วเลื่อนออก
   const lastStatus = useRef<Map<string, string> | null>(null);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
@@ -57,48 +65,62 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
   const [tab, setTab] = useState<ColKey>("new");
   const [method, setMethod] = useState<MethodFilter>("all");
   const narrow = useNarrow();
+  const acting = useRef(new Set<string>());
+  const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   const nowS = useNow();
   // โหมดยุ่ง: เจ้าของ + พนักงานหน้าร้าน (โหมดช่วยแก้ของแอดมินไม่มี)
   const busy = useBusy(shop, onShopChange, nowS);
   const canBusy = role === "owner" || role === "front";
 
-  const load = useCallback(async () => {
-    try {
-      const r = await api<{ orders: ShopOrder[]; stats: Stats; walkins?: Walkin[] }>("/shop/orders");
-      const ids = new Set(r.orders.filter((o) => o.status === "slip_review").map((o) => o.id));
-      const unread = r.orders.reduce((s, o) => s + o.chat_unread, 0);
-      // ออเดอร์รอตรวจสลิปนาน: เตือนที่ 5 นาที แล้วทุก 10 นาที
-      const now = Math.floor(Date.now() / 1000);
-      const late = dueReminders(
-        r.orders.filter((o) => ids.has(o.id)).map((o) => ({ id: o.id, since: orderClockStart(o) })),
-        reminded.current,
-        now
-      );
-      reminded.current = new Map([...reminded.current].filter(([id]) => ids.has(id)));
-      late.forEach((id) => reminded.current.set(id, now));
-      // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · รอนาน = เสียงเร่ง · ข้อความแชทใหม่ = ดังครั้งเดียว
-      const newOnes = seen.current ? r.orders.filter((o) => ids.has(o.id) && !seen.current!.has(o.id)) : [];
-      if (newOnes.length) {
-        playSound("shop-new-order");
-        toast(newOnes.length === 1 ? t("ออเดอร์ใหม่ #{0} · รอตรวจสลิป", { 0: newOnes[0].code }) : t("ออเดอร์ใหม่ {n} รายการ · รอตรวจสลิป", { n: newOnes.length }), {
-          top: true,
-        });
-      } else if (late.length) playSound("shop-waiting");
-      else if (unreadSeen.current !== null && unread > unreadSeen.current) playSound("shop-chat");
-      const before = lastStatus.current;
-      setFresh(new Set(newOnes.map((o) => o.id)));
-      setMoved(new Set(before ? r.orders.filter((o) => before.has(o.id) && before.get(o.id) !== o.status).map((o) => o.id) : []));
-      lastStatus.current = new Map(r.orders.map((o) => [o.id, o.status]));
-      seen.current = ids;
-      unreadSeen.current = unread;
-      setOrders(r.orders);
-      setStats(r.stats);
-      setWalkins(r.walkins ?? []);
-      setError(null);
-    } catch (e: any) {
-      setError(e.message);
-    }
+  // คำตอบที่มาช้ากว่ารอบใหม่ = ทิ้ง (ไม่ให้การ์ดที่เพิ่งกดเด้งกลับที่เดิม)
+  const asked = useRef(0);
+  const shown = useRef(0);
+  const fetchBoard = useCallback(async () => {
+    const n = ++asked.current;
+    return { n, r: await fetchRecent<Board>("/shop/orders", apiOnce) };
   }, []);
+  const load = useCallback(
+    async (early?: ReturnType<typeof fetchBoard>) => {
+      try {
+        const { n, r } = await (early ?? fetchBoard());
+        if (n < shown.current) return;
+        shown.current = n;
+        const ids = new Set(r.orders.filter((o) => o.status === "slip_review").map((o) => o.id));
+        const unread = r.orders.reduce((s, o) => s + o.chat_unread, 0);
+        // ออเดอร์รอตรวจสลิปนาน: เตือนที่ 5 นาที แล้วทุก 10 นาที
+        const now = Math.floor(Date.now() / 1000);
+        const late = dueReminders(
+          r.orders.filter((o) => ids.has(o.id)).map((o) => ({ id: o.id, since: orderClockStart(o) })),
+          reminded.current,
+          now
+        );
+        reminded.current = new Map([...reminded.current].filter(([id]) => ids.has(id)));
+        late.forEach((id) => reminded.current.set(id, now));
+        // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · รอนาน = เสียงเร่ง · ข้อความแชทใหม่ = ดังครั้งเดียว
+        const newOnes = seen.current ? r.orders.filter((o) => ids.has(o.id) && !seen.current!.has(o.id)) : [];
+        if (newOnes.length) {
+          playSound("shop-new-order");
+          toast(newOnes.length === 1 ? t("ออเดอร์ใหม่ #{0} · รอตรวจสลิป", { 0: newOnes[0].code }) : t("ออเดอร์ใหม่ {n} รายการ · รอตรวจสลิป", { n: newOnes.length }), {
+            top: true,
+          });
+        } else if (late.length) playSound("shop-waiting");
+        else if (unreadSeen.current !== null && unread > unreadSeen.current) playSound("shop-chat");
+        const before = lastStatus.current;
+        setFresh(keepEmpty(new Set(newOnes.map((o) => o.id))));
+        setMoved(keepEmpty(new Set(before ? r.orders.filter((o) => before.has(o.id) && before.get(o.id) !== o.status).map((o) => o.id) : [])));
+        lastStatus.current = new Map(r.orders.map((o) => [o.id, o.status]));
+        seen.current = ids;
+        unreadSeen.current = unread;
+        setOrders(r.orders);
+        setStats(r.stats);
+        setWalkins(r.walkins ?? NO_WALKINS);
+        setError(null);
+      } catch (e: any) {
+        setError(e.message);
+      }
+    },
+    [fetchBoard]
+  );
 
   useEffect(() => {
     load();
@@ -111,16 +133,22 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
       .catch(() => setCouriers([]));
   }, [role, orders?.length]);
   // ร้านต้องเห็นออเดอร์ใหม่เร็ว: เช็กทุก 5 วินาที (หยุดเมื่อซ่อนแท็บ — Push แจ้งแทน)
-  usePolling(load, 5000);
+  usePolling(() => load(), 5000);
 
   // เปิดแชทแล้ว = อ่านแล้ว ลบตัวเลขค้างในการ์ดทันที
   const markSeen = (id: string) => () => setOrders((list) => list?.map((o) => (o.id === id && o.chat_unread ? { ...o, chat_unread: 0 } : o)) ?? list);
 
   async function act(id: string, action: string, body?: object) {
+    if (acting.current.has(id)) return; // กันกดซ้ำระหว่างรอ
+    acting.current.add(id);
+    setBusyIds(new Set(acting.current));
     try {
       await api(`/shop/orders/${id}/${action}`, { method: "POST", json: body ?? {} });
       if (action === "confirm-payment" || action === "advance") playSound("shop-done");
       setSlipFor(null);
+      // โหลดบอร์ดใหม่ไปพร้อมอนิเมชัน ไม่ต้องรอต่อกัน
+      const next = fetchBoard();
+      next.catch(() => {});
       // การ์ดเลื่อนออกทางขวา 200ms · ออเดอร์ที่จบแล้วหรือถูกปฏิเสธ จางออก
       const o = orders?.find((x) => x.id === id);
       const ending =
@@ -129,11 +157,14 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
         setLeaving((m) => ({ ...m, [id]: ending ? "an-out" : "an-out-right" }));
         await new Promise((r) => setTimeout(r, reducedMotion() ? 120 : 200));
       }
-      await load();
+      await load(next);
       setLeaving((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== id)));
     } catch (e: any) {
       playSound("error");
       setError(e.message);
+    } finally {
+      acting.current.delete(id);
+      setBusyIds(new Set(acting.current));
     }
   }
 
@@ -157,18 +188,19 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
   const recentDone = all.filter((o) => ["completed", "rejected"].includes(o.status));
   // โหลดทั้งวันเฉพาะตอนเห็นรายการนี้ และโหลดใหม่เมื่อมีออเดอร์ปิดเพิ่ม (ไม่ดึงซ้ำทุก 5 วินาที)
   const showsDone = !narrow || tab === "done";
+  const ready = orders !== null; // รอบอร์ดก่อน ไม่อย่างนั้นโหลดซ้ำสองรอบตอนเปิดหน้า
   const newestDone = recentDone.reduce((m, o) => Math.max(m, o.updated_at), 0);
   const day = Math.floor((nowS + 7 * 3600) / 86400); // ข้ามเที่ยงคืนไทย = เริ่มวันใหม่
   useEffect(() => {
-    if (!showsDone || role === "help") return;
+    if (!ready || !showsDone || role === "help") return;
     let live = true;
-    api<{ orders: ShopOrder[] }>("/shop/orders/done")
+    fetchRecent<{ orders: ShopOrder[] }>("/shop/orders/done")
       .then((r) => live && setDoneToday(r.orders))
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [showsDone, newestDone, day, role]);
+  }, [ready, showsDone, newestDone, day, role]);
   const done = [...new Map([...(doneToday ?? []), ...recentDone].map((o) => [o.id, o])).values()].sort((a, b) => b.updated_at - a.updated_at);
   const walkinWaiting = walkins.filter((w) => w.status === "waiting").length;
   const waiting = newAll.length + cookAll.length + walkinWaiting;
@@ -195,6 +227,7 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
       onSlip={() => setSlipFor(o.id)}
       onSeen={markSeen(o.id)}
       act={act}
+      busy={busyIds.has(o.id)}
       couriers={couriers}
       anim={
         leaving[o.id] ?? [o.status === "slip_review" ? "waiting" : "", fresh.has(o.id) ? "flash" : moved.has(o.id) ? "entered" : ""].filter(Boolean).join(" ")
@@ -437,7 +470,7 @@ export default function OrdersPage({ shop, onShopChange, role = "owner" }: { sho
       )}
       <div className="sv2-panels">
         {isOwner && <SoldOutQuick />}
-        <WalkinPanel walkins={walkins} onChange={load} />
+        <WalkinPanel walkins={walkins} onChange={() => load()} />
         {!!stats?.refunds_pending && (
           <section className="sv2-card sv2-refund" aria-labelledby="h-ref">
             <div className="sv2-card-head">

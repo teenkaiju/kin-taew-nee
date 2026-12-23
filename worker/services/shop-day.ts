@@ -42,7 +42,7 @@ export type ShopOrderItem = {
 export async function loadShopOrders(env: Env, shopId: string, which: "board" | "done", since: number) {
   const ids = which === "done" ? doneOrderIds : shopOrderIds;
   // แยก 2 ส่วนให้ใช้ index ได้ (OR ในก้อนเดียวทำให้ D1 ไล่ออเดอร์ทั้งประวัติร้านทุกครั้งที่เช็ก)
-  const { results } = await env.DB.prepare(
+  const orders = env.DB.prepare(
     `WITH ids AS (${ids})
      SELECT o.*, u.name AS customer_name, u.verify_mode AS customer_flagged, cu.name AS courier_name,
        (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = o.id AND m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread,
@@ -51,18 +51,15 @@ export async function loadShopOrders(env: Env, shopId: string, which: "board" | 
          WHERE m.order_id = o.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS chat_last
      FROM ids JOIN orders o ON o.id = ids.id JOIN users u ON u.id = o.customer_id LEFT JOIN users cu ON cu.id = o.courier_id
      ORDER BY o.created_at`
-  )
-    .bind(shopId, since)
-    .all<ShopOrderRow>();
-  if (!results.length) return { orders: results, items: [] as ShopOrderItem[] };
+  ).bind(shopId, since);
   // หาออเดอร์ชุดเดิมใน SQL (ไม่ส่ง id ทีละตัว: D1 รับค่าได้ไม่เกิน 100 ตัวต่อคำสั่ง)
-  const items = await env.DB.prepare(
+  const items = env.DB.prepare(
     `WITH ids AS (${ids})
      SELECT i.order_id, i.menu_item_id, i.name, i.qty, i.price, i.options_text, i.note FROM ids JOIN order_items i ON i.order_id = ids.id`
-  )
-    .bind(shopId, since)
-    .all<ShopOrderItem>();
-  return { orders: results, items: items.results };
+  ).bind(shopId, since);
+  // ถามพร้อมกันรอบเดียว (เดิมรอออเดอร์ก่อนแล้วค่อยถามรายการอาหาร)
+  const [o, i] = await env.DB.batch([orders, items]);
+  return { orders: o.results as ShopOrderRow[], items: i.results as ShopOrderItem[] };
 }
 
 /** ข้อความล่าสุดของแชทออเดอร์ (JSON จาก SQL) → { body ตัดที่ 80 ตัวอักษร, mine = ร้านส่งเอง, at } */

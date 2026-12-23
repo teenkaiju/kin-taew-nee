@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { getLang, locale, t } from "@/lib/i18n.ts";
 import { DAY_EN, DAY_TH } from "@shared/hours.ts";
@@ -117,8 +118,8 @@ function configOf(f: Form) {
 
 /** ส่งเสริมการขาย: ชุดคอมโบ ลดราคาเมนู ซื้อครบลด ซื้อ 1 แถม 1 · ส่วนลดออกจากเงินของร้าน */
 export default function PromosPage() {
-  const [data, setData] = useState<Data | null>(null);
-  const [menu, setMenu] = useState<MenuItem[]>([]);
+  const [data, setData] = useState<Data | null>(() => last("/shop/promotions"));
+  const [menu, setMenu] = useState<MenuItem[]>(() => last<{ items: MenuItem[] }>("/shop/menu")?.items ?? []);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [form, setForm] = useState<Form>(EMPTY);
@@ -126,14 +127,14 @@ export default function PromosPage() {
 
   const load = useCallback(
     () =>
-      api<Data>("/shop/promotions")
+      fetchRecent<Data>("/shop/promotions")
         .then(setData)
         .catch((e) => setError(e.message)),
     []
   );
   useEffect(() => {
     load();
-    api<{ items: MenuItem[] }>("/shop/menu")
+    fetchRecent<{ items: MenuItem[] }>("/shop/menu")
       .then((r) => setMenu(r.items))
       .catch(() => setMenu([]));
   }, [load]);

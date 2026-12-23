@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, baht, upload } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { ImageTips, useImageCrop } from "@/components/ImageCrop.tsx";
 import { makeThumb } from "@/lib/image.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
@@ -25,8 +26,9 @@ type Item = {
 type Cat = { id: string; name: string };
 
 export default function MenuPage() {
-  const [items, setItems] = useState<Item[] | null>(null);
-  const [cats, setCats] = useState<Cat[]>([]);
+  const [kept] = useState(() => last<{ items: Item[]; categories: Cat[]; ingredients: Ingredient[] }>("/shop/menu"));
+  const [items, setItems] = useState<Item[] | null>(kept?.items ?? null);
+  const [cats, setCats] = useState<Cat[]>(kept?.categories ?? []);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", price: "", category_id: "" });
   const [newCat, setNewCat] = useState("");
@@ -37,7 +39,7 @@ export default function MenuPage() {
     const id = photoFor;
     if (id) run(async () => upload(`/shop/menu/items/${id}/image`, f, await makeThumb(f, "menu")));
   });
-  const [ings, setIngs] = useState<Ingredient[]>([]);
+  const [ings, setIngs] = useState<Ingredient[]>(kept?.ingredients ?? []);
   const [tab, setTab] = useState<"menu" | "ingredients">(() => (location.hash === "#ingredients" ? "ingredients" : "menu"));
   const [adding, setAdding] = useState(false);
   const [addingCat, setAddingCat] = useState(false);
@@ -47,7 +49,7 @@ export default function MenuPage() {
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ items: Item[]; categories: Cat[]; ingredients: Ingredient[] }>("/shop/menu");
+      const r = await fetchRecent<{ items: Item[]; categories: Cat[]; ingredients: Ingredient[] }>("/shop/menu");
       setItems(r.items);
       setCats(r.categories);
       setIngs(r.ingredients ?? []);
@@ -103,7 +105,17 @@ export default function MenuPage() {
 
   const shown = (items ?? []).filter((i) => cat === "all" || i.category_id === cat);
   const outNames = ings.filter((x) => !x.available).map((x) => x.name);
-  const toggleItem = (i: Item) => run(() => api(`/shop/menu/items/${i.id}`, { method: "PATCH", json: { available: !i.available } }));
+  // เปลี่ยนบนจอทันที แล้วค่อยบันทึก · บันทึกไม่ได้ = กลับเป็นของเดิม
+  const toggleItem = (i: Item) => {
+    const set = (available: number) => setItems((list) => list?.map((x) => (x.id === i.id ? { ...x, available } : x)) ?? null);
+    set(i.available ? 0 : 1);
+    void run(() =>
+      api(`/shop/menu/items/${i.id}`, { method: "PATCH", json: { available: !i.available } }).catch((e) => {
+        set(i.available);
+        throw e;
+      })
+    );
+  };
   const editPrice = (i: Item) => {
     const p = prompt(t("ราคาใหม่ของ {0} (บาท)", { 0: i.name }), String(i.price / 100));
     if (p) run(() => api(`/shop/menu/items/${i.id}`, { method: "PATCH", json: { price: Math.round(Number(p) * 100) } }));

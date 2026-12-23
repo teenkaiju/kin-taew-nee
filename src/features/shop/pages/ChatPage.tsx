@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
+import { BOARD_MS, fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { ChatPanel, kcIcon, statusTone, type ChatResp } from "@/components/ChatPanel.tsx";
 import { usePolling } from "@/lib/polling.ts";
@@ -111,7 +112,7 @@ const HelpIcon = () => (
 /** หน้า "แชท" (Shop-Chat / Shop-M-Chat): รวมแชทลูกค้าทุกออเดอร์ + ซัพพอร์ต · คอม = รายการซ้าย ห้องขวา · มือถือ = แตะแล้วเปิดห้องเต็มจอ */
 /** owner = เจ้าของร้าน (เห็นแชทซัพพอร์ตด้วย) · พนักงานเห็นเฉพาะแชทลูกค้า — แชทลูกค้าลบเองหลังออเดอร์ปิด 24 ชม. */
 export default function ChatPage({ owner = true }: { owner?: boolean }) {
-  const [orders, setOrders] = useState<ShopOrder[] | null>(null);
+  const [orders, setOrders] = useState<ShopOrder[] | null>(() => last<{ orders: ShopOrder[] }>("/shop/orders", BOARD_MS)?.orders ?? null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [tab, setTab] = useState<"reply" | "all" | "support">("all");
@@ -123,7 +124,10 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
 
   const load = useCallback(async () => {
     try {
-      const [r, p] = await Promise.all([api<{ orders: ShopOrder[] }>("/shop/orders"), owner ? api<Peek>("/shop/support?peek=1").catch(() => null) : null]);
+      const [r, p] = await Promise.all([
+        fetchRecent<{ orders: ShopOrder[] }>("/shop/orders"),
+        owner ? api<Peek>("/shop/support?peek=1").catch(() => null) : null,
+      ]);
       setOrders(r.orders);
       setPeek(p);
       setError(null);

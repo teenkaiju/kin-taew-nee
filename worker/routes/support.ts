@@ -1,7 +1,7 @@
 import { Hono, type Context } from "hono";
 import type { AppEnv, Env } from "../types.ts";
 import { newId, now, requireAdmin, requireUser } from "../services/auth.ts";
-import { shopOfOwner } from "../services/shops.ts";
+import { ownShopOf } from "../services/shops.ts";
 import { HELP_SEC, currentGrant, grantView, type HelpGrant } from "../services/help.ts";
 import { notify } from "../services/notify.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
@@ -66,7 +66,7 @@ async function tooFast(c: Context<AppEnv>) {
 export const shopSupport = new Hono<AppEnv>();
 shopSupport.use("*", requireUser);
 
-const ownShop = (c: Context<AppEnv>) => shopOfOwner(c.env, c.var.user!.id);
+const ownShop = (c: Context<AppEnv>) => ownShopOf(c);
 
 shopSupport.get("/support", async (c) => {
   const s = await ownShop(c);

@@ -17,6 +17,8 @@ let helpShopId: string | null = null;
 export function setHelpShop(id: string | null) {
   helpShopId = id;
 }
+/** ร้านที่แอดมินกำลังช่วยแก้ (recent.ts ใช้แยกข้อมูลที่จำไว้ ไม่ให้ปนข้ามร้าน) */
+export const helpShop = () => helpShopId;
 const helpHeader = (path: string): Record<string, string> =>
   helpShopId && path.startsWith("/shop") && !path.startsWith("/shop/support") ? { "X-Help-Shop": helpShopId } : {};
 

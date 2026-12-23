@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, baht, METHOD_TH } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { getLang, t, locale } from "@/lib/i18n.ts";
 import { useNarrow } from "@/lib/use-narrow.ts";
@@ -28,13 +29,13 @@ function fillHours(hours: Hour[] = []): Hour[] {
 
 /** รายงานยอดขาย: นับเฉพาะออเดอร์สำเร็จ เวลาไทย */
 export default function ReportPage() {
-  const [r, setR] = useState<Report | null>(null);
+  const [r, setR] = useState<Report | null>(() => last("/shop/report"));
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<"day" | "month">("day");
   const [period, setPeriod] = useState<"today" | "week" | "month">("today");
   const narrow = useNarrow();
   useEffect(() => {
-    api<Report>("/shop/report")
+    fetchRecent<Report>("/shop/report")
       .then(setR)
       .catch((e) => setError(e.message));
   }, []);
