@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { usePolling } from "@/lib/polling.ts";
 import { api } from "@/lib/api.ts";
+import { apiOnce } from "@/lib/prefetch.ts";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import RegisterPage from "./pages/RegisterPage.tsx";
@@ -169,7 +170,7 @@ export default function ShopApp({ path }: { path: string }) {
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ shop: MyShop | null; role: ShopRole | null }>("/shop");
+      const r = await apiOnce<{ shop: MyShop | null; role: ShopRole | null }>("/shop");
       setShop(r.shop);
       setRole(r.role ?? "owner");
     } catch (e: any) {

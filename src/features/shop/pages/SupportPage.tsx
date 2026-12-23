@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { usePolling } from "@/lib/polling.ts";
 import { HelpEditLog, SupportThread, useMinutesLeft, type HelpEdit, type HelpGrant, type SupportMsg } from "@/components/SupportThread.tsx";
@@ -12,11 +13,11 @@ const CAN = ["เมนู ตัวเลือก วัตถุดิบ", "
 const CANNOT = ["พร้อมเพย์ สลิป ยอดเงิน", "Token", "ออเดอร์ของลูกค้า"];
 
 export function useSupport(onChange?: () => void) {
-  const [data, setData] = useState<Data | null>(null);
+  const [data, setData] = useState<Data | null>(() => last("/shop/support"));
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
-      setData(await api<Data>("/shop/support"));
+      setData(await fetchRecent<Data>("/shop/support"));
       setError(null);
       onChange?.();
     } catch (e: any) {

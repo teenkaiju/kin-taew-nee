@@ -1,4 +1,6 @@
-import type { Env, Shop } from "../types.ts";
+import type { Context } from "hono";
+import type { AppEnv, Env, Shop } from "../types.ts";
+import { takeShopRow } from "./shop-context.ts";
 import { effectiveQueueMinutes } from "../../shared/queue.ts";
 import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
 import { isShopOpen, parseHours } from "../../shared/hours.ts";
@@ -70,6 +72,12 @@ export function deliverySummary(configRaw: string): string {
 export async function shopOfOwner(env: Env, userId: string) {
   const s = await env.DB.prepare("SELECT * FROM shops WHERE owner_id = ? ORDER BY created_at LIMIT 1").bind(userId).first<Shop>();
   return s ? openShop(env, s) : null;
+}
+
+/** ร้านของผู้ขอ: ใช้แถวที่โหลดมาพร้อม session ก่อน (ครั้งแรกของคำขอ) */
+export async function ownShopOf(c: Context<AppEnv>) {
+  const row = takeShopRow(c, "owner");
+  return row ? openShop(c.env, row) : shopOfOwner(c.env, c.var.user!.id);
 }
 
 /** ถอดรหัสพร้อมเพย์ของร้าน (เก็บแบบเข้ารหัส) — ใช้เฉพาะตอนต้องสร้าง QR หรือร้านดูข้อมูลตัวเอง */

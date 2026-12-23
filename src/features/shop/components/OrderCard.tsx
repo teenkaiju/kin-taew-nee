@@ -87,6 +87,7 @@ export function OrderCard({
   onSlip,
   onSeen,
   act,
+  busy = false,
   couriers = [],
   anim = "",
 }: {
@@ -99,6 +100,8 @@ export function OrderCard({
   onSlip: () => void;
   onSeen: () => void;
   act: (id: string, action: string, body?: object) => void;
+  /** กำลังบันทึกที่เพิ่งกด: ปุ่มจางทันที กดซ้ำไม่ได้ */
+  busy?: boolean;
   couriers?: Courier[];
   /** คลาสอนิเมชันจากหน้าออเดอร์ เช่น waiting flash / entered / an-out-right */
   anim?: string;
@@ -193,6 +196,7 @@ export function OrderCard({
 
   return (
     <article
+      aria-busy={busy}
       className={`sv2-oc order-card shop-oc${late || slipLate ? " over" : o.status === "slip_review" ? " new" : ""}${anim ? ` ${anim}` : ""}`}
       aria-label={t("ออเดอร์ #{0}", { 0: o.code })}
     >
@@ -287,11 +291,11 @@ export function OrderCard({
         <>
           <span className="sv2-oc-hint">{t("ลูกค้าแจ้งว่าจ่ายผ่านเป๋าตัง {0} แล้ว เช็กยอดในแอปถุงเงินก่อนกดยืนยัน", { 0: baht(o.total) })}</span>
           <div className="sv2-oc-actions">
-            <button className="sv2-btn primary" onClick={() => act(o.id, "confirm-payment")}>
+            <button className="sv2-btn primary" disabled={busy} onClick={() => act(o.id, "confirm-payment")}>
               {t("เงินเข้าแล้ว · เริ่มทำ")}
             </button>
             <div className="sv2-oc-row">
-              <button className="sv2-btn danger" onClick={askNotPaid}>
+              <button className="sv2-btn danger" disabled={busy} onClick={askNotPaid}>
                 {t("ไม่พบเงินเข้า · ยกเลิก")}
               </button>
               {chatBtn}
@@ -308,16 +312,16 @@ export function OrderCard({
             </span>
           )}
           <div className="sv2-oc-actions">
-            <button className="sv2-btn primary" onClick={() => act(o.id, "confirm-payment")}>
+            <button className="sv2-btn primary" disabled={busy} onClick={() => act(o.id, "confirm-payment")}>
               {auto ? t("รับออเดอร์ · เริ่มทำ") : t("เงินเข้าแล้ว · เริ่มทำ")}
             </button>
             <div className="sv2-oc-row">
-              <button className="sv2-btn danger" onClick={askNotPaid}>
+              <button className="sv2-btn danger" disabled={busy} onClick={askNotPaid}>
                 {t("เงินไม่เข้า · ยกเลิก")}
               </button>
               {chatBtn}
             </div>
-            <button className="sv2-btn ghost" onClick={askRefund}>
+            <button className="sv2-btn ghost" disabled={busy} onClick={askRefund}>
               {t("ทำให้ไม่ได้ · คืนเงิน")}
             </button>
           </div>
@@ -326,17 +330,17 @@ export function OrderCard({
       {o.status === "preparing" && auto && <SlipSummary o={o} slipOpen={slipOpen} onSlip={onSlip} />}
       {next && (
         <div className="sv2-oc-actions">
-          <button className="sv2-btn primary" onClick={() => act(o.id, "advance")}>
+          <button className="sv2-btn primary" disabled={busy} onClick={() => act(o.id, "advance")}>
             {next}
           </button>
           <div className="sv2-oc-row">
             {o.status === "preparing" && auto && (
-              <button className="sv2-btn danger" onClick={askNotPaid}>
+              <button className="sv2-btn danger" disabled={busy} onClick={askNotPaid}>
                 {t("เงินไม่เข้า · ยกเลิก")}
               </button>
             )}
             {(o.status === "preparing" || o.status === "ready") && (
-              <button className="sv2-btn danger" onClick={askRefund}>
+              <button className="sv2-btn danger" disabled={busy} onClick={askRefund}>
                 {t("ทำให้ไม่ได้ · คืนเงิน")}
               </button>
             )}

@@ -37,7 +37,10 @@ export async function staffContext(env: Env, userId: string): Promise<StaffCtx |
 /** ข้อมูลร้านสำหรับพนักงาน: ไม่ถอดรหัสพร้อมเพย์/เป๋าตัง */
 export async function staffShop(env: Env, shopId: string): Promise<Shop | null> {
   const s = await env.DB.prepare("SELECT * FROM shops WHERE id = ?").bind(shopId).first<Shop>();
-  if (!s) return null;
+  return s ? hideShopMoney(s) : null;
+}
+
+export function hideShopMoney(s: Shop): Shop {
   return { ...s, promptpay_id: "", promptpay_name: "", payshop_qr_key: null } as Shop;
 }
 
@@ -91,7 +94,7 @@ const subPath = (c: Context<AppEnv>) => new URL(c.req.url).pathname.replace(/^\/
  */
 export const staffGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (c.var.help) return next();
-  const ctx = await staffContext(c.env, c.var.user!.id);
+  const ctx = c.var.preShop?.staff ?? (await staffContext(c.env, c.var.user!.id));
   if (!ctx) return next();
   c.set("staff", ctx);
   if (ctx.role === "owner") return next();

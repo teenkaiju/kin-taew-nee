@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { t } from "@/lib/i18n.ts";
 
 type Item = { id: string; name: string; available: number };
@@ -7,20 +8,20 @@ type Ing = { id: string; name: string; available: number };
 
 /** ปุ่ม "หมด" แบบกดเดียวจากหน้าออเดอร์ (ไม่ต้องเข้าหน้าเมนู) */
 export function SoldOutQuick({ defaultOpen = false }: { defaultOpen?: boolean } = {}) {
-  const [items, setItems] = useState<Item[] | null>(null);
-  const [ings, setIngs] = useState<Ing[]>([]);
+  const [items, setItems] = useState<Item[] | null>(() => (defaultOpen ? (last<{ items: Item[] }>("/shop/menu")?.items ?? null) : null));
+  const [ings, setIngs] = useState<Ing[]>(() => (defaultOpen ? (last<{ ingredients?: Ing[] }>("/shop/menu")?.ingredients ?? []) : []));
   const [open, setOpen] = useState(defaultOpen);
   const load = useCallback(
     () =>
-      api<{ items: Item[]; ingredients: Ing[] }>("/shop/menu").then((r) => {
+      fetchRecent<{ items: Item[]; ingredients: Ing[] }>("/shop/menu").then((r) => {
         setItems(r.items);
         setIngs(r.ingredients ?? []);
       }),
     []
   );
   useEffect(() => {
-    if (open && !items) load();
-  }, [open, items, load]);
+    if (open) load().catch(() => {});
+  }, [open, load]);
   const out = (items?.filter((i) => !i.available).length ?? 0) + ings.filter((x) => !x.available).length;
 
   async function toggleIng(x: Ing) {

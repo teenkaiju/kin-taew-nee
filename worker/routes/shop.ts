@@ -4,7 +4,7 @@ import { newId, now, requireUser } from "../services/auth.ts";
 import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
 import { normalizePromptPayId } from "../lib/promptpay.ts";
 import { SHOP_TERMS_VERSION } from "../../shared/terms.ts";
-import { deliverySummary, imageUrl, shopOfOwner } from "../services/shops.ts";
+import { deliverySummary, imageUrl, ownShopOf } from "../services/shops.ts";
 import { NEXT_STATUS, countCleanOrder, refreshExpiry } from "../services/orders.ts";
 import { DONE_MAX, RECENT_SEC, chatOnlyViews, doneSince, loadShopOrders, shopChatIds, shopOrderViews, todayReport } from "../services/shop-day.ts";
 import { chargeAdOrder } from "../services/ads.ts";
@@ -30,9 +30,10 @@ import { COUNTED_USE, type DiscountCode } from "../services/discounts.ts";
 import { describeDiscount, normalizeCode } from "../../shared/discount.ts";
 import { getSlip } from "../services/storage.ts";
 import { payshopMethods } from "../services/shops.ts";
+import { takeShopRow } from "../services/shop-context.ts";
 import { helpGuard, helpShop } from "../services/help.ts";
 import { supportUnreadForShop } from "./support.ts";
-import { isStaffOnly, staffGuard, staffShop } from "../services/staff.ts";
+import { hideShopMoney, isStaffOnly, staffGuard, staffShop } from "../services/staff.ts";
 import { busyUpdate } from "../../shared/busy.ts";
 import { cleanClosures, parseClosures } from "../../shared/closures.ts";
 import { holdState } from "../../shared/shop-hold.ts";
@@ -45,8 +46,12 @@ shop.use("*", helpGuard);
 // เจ้าของ / พนักงานหน้าร้าน-ครัว / พนักงานส่ง — ตรวจสิทธิ์ตามบทบาทใน services/staff.ts
 shop.use("*", staffGuard);
 
-const myShop = (c: Context<AppEnv>) =>
-  c.var.help ? helpShop(c.env, c.var.help) : isStaffOnly(c) ? staffShop(c.env, c.var.staff!.shopId) : shopOfOwner(c.env, c.var.user!.id);
+async function myShop(c: Context<AppEnv>): Promise<Shop | null> {
+  if (c.var.help) return helpShop(c.env, c.var.help);
+  if (!isStaffOnly(c)) return ownShopOf(c);
+  const row = takeShopRow(c, "staff");
+  return row ? hideShopMoney(row) : staffShop(c.env, c.var.staff!.shopId);
+}
 
 function shopView(s: Shop) {
   return {
