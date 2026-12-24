@@ -24,7 +24,10 @@ final class EntryTests: XCTestCase {
         let confirm = app.buttons.matching(NSPredicate(format: "label == %@", "ออกจากระบบ"))
         let end = Date().addingTimeInterval(10)
         while confirm.count < 2, Date() < end { usleep(300_000) }
-        tap(confirm.element(boundBy: confirm.count - 1), "ยืนยันออกจากระบบ")
+        usleep(700_000)
+        // ปุ่มในหน้าถูกกล่องยืนยันบังอยู่ เหลือปุ่มในกล่องที่กดได้
+        guard let yes = confirm.allElementsBoundByIndex.first(where: { $0.isHittable }) else { return XCTFail("ไม่มีปุ่มยืนยันให้กด · บนจอ: " + screen()) }
+        yes.tap()
         XCTAssertTrue(text("เลือกก่อนก็ได้").waitForExistence(timeout: 30), "ไม่กลับมาหน้าเข้าสู่ระบบ · บนจอ: " + screen())
 
         let card = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", choice)).firstMatch
