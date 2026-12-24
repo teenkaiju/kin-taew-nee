@@ -55,6 +55,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.api.Api
+import com.kintaewnee.customer.api.HelpTopic
+import com.kintaewnee.customer.api.TeamCase
 import com.kintaewnee.customer.api.TeamChatResponse
 import com.kintaewnee.customer.api.TeamMessage
 import com.kintaewnee.customer.store.Sounds
@@ -77,7 +79,7 @@ import kotlinx.coroutines.launch
 
 const val TEAM_NAME = "ทีมงานกินแถวนี้"
 
-/** แชทกับทีมงานกินแถวนี้ (/team-chat): ข้อความล้วน เก็บ 90 วัน · เปิดอยู่ดึงซ้ำทุก 8 วินาที · คู่กับ TeamChatPage.tsx และ TeamChatView.swift */
+/** แชทกับทีมงานกินแถวนี้ (/team-chat): เมนูช่วยเหลือก่อนคุย ให้ดาวหลังปิดเคส เก็บ 90 วัน · เปิดอยู่ดึงซ้ำทุก 8 วินาที · คู่กับ TeamChatPage.tsx และ TeamChatView.swift */
 @Composable
 fun TeamChatScreen(about: String? = null) {
     val c = K.colors
@@ -91,6 +93,11 @@ fun TeamChatScreen(about: String? = null) {
     var messages by remember { mutableStateOf<List<TeamMessage>?>(null) }
     // มาจากห้องแชทของออเดอร์ที่จบแล้ว: ใส่รหัสไว้ให้ ทีมงานหาเจอเลย
     var text by rememberSaveable { mutableStateOf(about?.let { "เรื่องออเดอร์ #$it " }.orEmpty()) }
+    var help by remember { mutableStateOf<List<HelpTopic>?>(null) }
+    var kase by remember { mutableStateOf<TeamCase?>(null) }
+    // เรื่องที่เลือกในเมนูช่วยเหลือ (ส่งไปกับข้อความแรก = หัวข้อเคส)
+    var topic by rememberSaveable { mutableStateOf<String?>(null) }
+    val asking = help != null && topic == null
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     // ข้อความล่าสุดของทีมงานที่เห็นแล้ว (null = เพิ่งเปิดห้อง ยังไม่ดัง)
@@ -98,7 +105,11 @@ fun TeamChatScreen(about: String? = null) {
 
     suspend fun load() {
         try {
-            val list = Api.get<TeamChatResponse>("/team-chat").messages
+            val r = Api.get<TeamChatResponse>("/team-chat")
+            val list = r.messages
+            help = r.help
+            kase = r.kase
+            if (r.kase?.open == true) topic = null
             val newest = list.lastOrNull { !it.mine }?.id.orEmpty()
             if (heard != null && newest.isNotEmpty() && newest != heard) Sounds.play(Sounds.Name.Chat)
             heard = newest
@@ -113,9 +124,21 @@ fun TeamChatScreen(about: String? = null) {
         scope.launch {
             busy = true
             try {
-                Api.postUnit("/team-chat/messages", mapOf("body" to body))
+                Api.postUnit("/team-chat/messages", mapOf("body" to body, "topic" to topic))
                 text = ""; error = null
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                load()
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message } finally { busy = false }
+        }
+    }
+
+    fun rate(no: Int, stars: Int, note: String) {
+        if (busy) return
+        scope.launch {
+            busy = true
+            try {
+                Api.postUnit("/team-chat/cases/$no/rate", mapOf("stars" to stars, "note" to note))
+                error = null
                 load()
             } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message } finally { busy = false }
         }
@@ -126,7 +149,8 @@ fun TeamChatScreen(about: String? = null) {
     }
     LaunchedEffect(messages?.size) {
         val n = messages?.size ?: 0
-        if (n > 0) listState.animateScrollToItem(n - 1)
+        // มีเมนูช่วยเหลือหรือช่องให้ดาวต่อท้าย: ให้เห็นอันนั้น
+        if (n > 0) listState.animateScrollToItem(if (kase?.open == false) n else n - 1)
     }
     // ออกจากห้องแล้วให้ตัวเลขยังไม่อ่านในแท็บอัปเดต
     DisposableEffect(Unit) { onDispose { AppState.scope.launch { AppState.session.reload() } } }
@@ -137,7 +161,7 @@ fun TeamChatScreen(about: String? = null) {
         val list = messages
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter) {
             if (list == null) { if (error == null) Loading(Modifier.padding(top = 80.dp)) }
-            else if (list.isEmpty()) Column(Modifier.padding(start = 32.dp, end = 32.dp, top = 48.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+            else if (list.isEmpty() && !asking) Column(Modifier.padding(start = 32.dp, end = 32.dp, top = 48.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
                 Pinto(64.dp, ink = c.brand)
                 Text("มีปัญหาหรือสงสัยอะไร พิมพ์บอกได้เลย\nทีมงานตอบแล้วจะมีแจ้งเตือน · เก็บข้อความไว้ 90 วัน", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center)
             }
@@ -145,11 +169,17 @@ fun TeamChatScreen(about: String? = null) {
                 itemsIndexed(list, key = { _, m -> m.id }) { i, m ->
                     Column {
                         if (i == 0 || !sameDay(list[i - 1].createdAt, m.createdAt)) DayDivider(m.createdAt)
-                        TeamBubble(m, phone)
+                        if (m.kind == "system") Text("${m.body} · ${timeText(m.createdAt)}", style = KType.caption, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                        else TeamBubble(m, phone)
                     }
                 }
+                val k = kase
+                if (k != null && !k.open && (k.canRate || k.stars != null)) item(key = "rate${k.no}") { RateCase(k, busy) { stars, note -> rate(k.no, stars, note) } }
+                val topics = help
+                if (asking && topics != null) item(key = "help") { HelpMenu(topics) { topic = it } }
             }
         }
+        if (list == null || asking) { Box(Modifier.navigationBarsPadding()) { ErrorBanner(error) }; return@Column }
         Column(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
             ErrorBanner(error)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
