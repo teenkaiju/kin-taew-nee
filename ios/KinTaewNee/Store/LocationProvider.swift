@@ -10,7 +10,18 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
     private let manager = CLLocationManager()
     private let geocoder = CLGeocoder()
 
-    override init() {
+    /// หน้าต้อนรับหรือข้อตกลงบังอยู่: จำไว้ก่อน ค่อยถามตอนเห็นหน้าแรกแล้ว
+    var held: Bool {
+        didSet {
+            guard !held, waiting else { return }
+            waiting = false
+            requestIfAllowed()
+        }
+    }
+    private var waiting = false
+
+    init(held: Bool = false) {
+        self.held = held
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
@@ -27,6 +38,7 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
 
     /// ขอตำแหน่งตอนเปิดหน้า: ถ้าเคยอนุญาตแล้วหรือยังไม่เคยถาม (ถ้าเคยปฏิเสธจะไม่ขึ้นข้อความเตือน)
     func requestIfAllowed() {
+        guard !held else { waiting = true; return }
         switch manager.authorizationStatus {
         case .denied, .restricted: return
         default: if location == nil { request() }

@@ -230,6 +230,7 @@ final class TabletTests: XCTestCase {
             app.launchArguments = ["-ktn.origin", "http://localhost:8787", "-ktn.gate", g]
             app.launch()
             sleep(8)
+            XCTAssertFalse(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.exists, "กล่องขอตำแหน่งทับหน้า \(g)")
             both("54-\(g)")
         }
     }
