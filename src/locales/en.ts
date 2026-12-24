@@ -3476,4 +3476,6 @@ export const EN: Record<string, string> = {
   "มีปัญหาหรือสงสัยอะไร พิมพ์บอกได้เลย": "Got a problem or a question? Tell us here",
   "ทีมงานตอบแล้วจะมีแจ้งเตือน · เก็บข้อความไว้ 90 วัน": "You get a notification when we reply · Messages are kept for 90 days",
   พิมพ์ข้อความถึงทีมงาน: "Message our team",
+  "เลือกแล้ว เข้าสู่ระบบด้านบน แล้วไปต่อให้ทันที": "Selected. Sign in above and we'll take you there",
+  "เลือกก่อนก็ได้ เข้าสู่ระบบแล้วไปต่อทันที": "Pick one now, then sign in to continue",
 };
