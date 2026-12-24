@@ -54,6 +54,7 @@ final class EntryTests: XCTestCase {
         tap(app.buttons["ต่อไป: รับเงิน"], "ต่อไป")
         type("ชื่อบัญชี", "Daeng")
         type("พร้อมเพย์", "0812345678")
+        shot("52-register-2-keys")
         XCTAssertTrue(text("Daeng").exists, "ตัวอย่างชื่อบัญชีไม่เปลี่ยนตามที่พิมพ์")
         shot("52-register-2")
         tap(app.buttons["ต่อไป: ตำแหน่งร้าน"], "ต่อไป")
@@ -87,9 +88,15 @@ final class EntryTests: XCTestCase {
 
     private func tap(_ e: XCUIElement, _ what: String) {
         XCTAssertTrue(e.waitForExistence(timeout: 20), "ไม่เห็น \(what) · บนจอ: " + screen())
-        for _ in 0 ..< 6 where !e.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0 ..< 6 where !e.isHittable || underKeyboard(e) { app.swipeUp(velocity: .slow); usleep(500_000) }
         e.tap()
         usleep(700_000)
+    }
+
+    /// isHittable ไม่รู้จักแป้นพิมพ์: ปุ่มที่ถูกบังอยู่แตะแล้วโดนแป้นแทน
+    private func underKeyboard(_ e: XCUIElement) -> Bool {
+        let k = app.keyboards.firstMatch
+        return k.exists && k.frame.height > 0 && e.frame.midY > k.frame.minY
     }
 
     private func shot(_ name: String) {
