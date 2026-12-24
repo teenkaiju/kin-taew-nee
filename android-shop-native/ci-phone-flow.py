@@ -227,6 +227,8 @@ def fill(label, text):
     time.sleep(1)
     adb("shell", "input", "text", text)
     time.sleep(1)
+    adb("shell", "input", "keyevent", "BACK")  # ปิดแป้นพิมพ์ ไม่ให้บังช่องถัดไป
+    time.sleep(1.5)
 
 
 def entry():
@@ -246,8 +248,6 @@ def entry():
         down("เข้าแบบทดลอง")
         fill("อีเมล", "shop5")
         fill("รหัสผ่าน", "1234")
-        adb("shell", "input", "keyevent", "BACK")  # ปิดแป้นพิมพ์
-        time.sleep(1)
         press("เข้าแบบทดลอง", wait=5)
         see(page)
         see("เริ่มใช้แบบไหน", there=False, why="เลือกไว้แล้วต้องไม่ถามซ้ำ")
