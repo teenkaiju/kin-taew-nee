@@ -5,6 +5,7 @@
 // แต่ละหน้าเขียนแค่: AuthStage ครอบ → AuthHead → ช่องกรอก → AuthButton แล้วต่อ API
 package com.kintaewnee.shop.ui.components
 
+import android.app.Activity
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -22,6 +23,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -54,6 +57,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,6 +91,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -105,6 +111,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import com.kintaewnee.shop.ui.theme.*
 import kotlin.math.PI
 import kotlin.math.max
@@ -326,6 +333,19 @@ fun PintoMini(now: Int, modifier: Modifier = Modifier) {
 
 // ---------------- โครงหน้า ----------------
 
+/** ไอคอนแถบสถานะเป็นสีขาวระหว่างที่พื้นสีอยู่บนสุด ออกจากหน้าแล้วคืนค่าเดิม */
+@Composable
+private fun WhiteStatusIcons() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = (view.context as? Activity)?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        val was = bars?.isAppearanceLightStatusBars
+        bars?.isAppearanceLightStatusBars = false
+        onDispose { if (was != null) bars.isAppearanceLightStatusBars = was }
+    }
+}
+
 /** หน้าต่างกว้าง 700 ขึ้นไป (AuthStage ตั้งให้) */
 private val LocalAuthWide = staticCompositionLocalOf { false }
 
@@ -355,19 +375,25 @@ fun AuthStage(
     val w = maxWidth
     val h = maxHeight
     val now = if (mood == PintoMood.Open && opened) PintoMood.Idle else mood
-    // จอเตี้ย: ปิ่นโตเล็กลง
-    val mark = if (wide) (if (land || title == null) 320.dp else 230.dp) else (if (AUTH_SHOP) 176.dp else 240.dp) * (h / 844.dp).coerceIn(0.45f, 1f)
-    val round = if (wide) mark + 90.dp else mark * (if (AUTH_SHOP) 1.48f else 1.42f)
+    if ((hero || wide) && !land) WhiteStatusIcons()
 
     @Composable
-    fun Side(m: Modifier, dx: Dp, dy: Dp) = Column(m.background(Ground).statusBarsPadding().padding(20.dp, 12.dp), Arrangement.spacedBy(if (land) 60.dp else if (wide) 34.dp else 48.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Box(Modifier.height(mark).graphicsLayer { translationX = dx.toPx() * (1 - home.value); translationY = dy.toPx() * (1 - home.value) }, Alignment.Center) {
-            Canvas(Modifier.size(mark)) { drawCircle(Disc, round.toPx() / 2 * (0.2f + 0.8f * disc.value), alpha = disc.value) }
-            if (steps != null && wide) PintoSteps(steps, mark) else PintoMark(mark, mood = now)
-        }
-        if (title != null) Column(Modifier.alpha(home.value), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, Modifier.semantics { heading() }, style = type(if (AUTH_SHOP) 32f else 40f, FontWeight.Bold), color = Color.White, textAlign = TextAlign.Center)
-            if (sub != null) Text(sub, style = type(17f), color = Sub, textAlign = TextAlign.Center)
+    fun Side(m: Modifier, dx: Dp, dy: Dp) = BoxWithConstraints(m.background(Ground).statusBarsPadding().padding(20.dp, 12.dp), Alignment.Center) {
+        // จอเตี้ย ตัวหนังสือใหญ่ หรือมีข้อความผิดพลาด: ปิ่นโตเล็กลงก่อน ชื่อแอปไม่ถูกตัด
+        val gap = if (land) 60.dp else if (wide) 34.dp else if (maxHeight < 400.dp) 28.dp else 48.dp
+        val lines = if (LocalDensity.current.fontScale > 1.15f) 2 else 1
+        val text = if (title == null) 0.dp else with(LocalDensity.current) { ((if (AUTH_SHOP) 32 else 40) * 1.42f + 17 * 1.42f * lines).sp.toDp() } + gap
+        val mark = minOf(if (wide) (if (land || title == null) 320.dp else 230.dp) else if (AUTH_SHOP) 176.dp else 240.dp, maxHeight - text).coerceAtLeast(56.dp)
+        val round = if (wide) mark + 90.dp else mark * (if (AUTH_SHOP) 1.48f else 1.42f)
+        Column(verticalArrangement = Arrangement.spacedBy(gap, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.height(mark).graphicsLayer { translationX = dx.toPx() * (1 - home.value); translationY = dy.toPx() * (1 - home.value) }, Alignment.Center) {
+                Canvas(Modifier.size(mark)) { drawCircle(Disc, round.toPx() / 2 * (0.2f + 0.8f * disc.value), alpha = disc.value) }
+                if (steps != null && wide) PintoSteps(steps, mark) else PintoMark(mark, mood = now)
+            }
+            if (title != null) Column(Modifier.alpha(home.value), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(title, Modifier.semantics { heading() }, style = type(if (AUTH_SHOP) 32f else 40f, FontWeight.Bold), color = Color.White, textAlign = TextAlign.Center)
+                if (sub != null) Text(sub, style = type(17f), color = Sub, textAlign = TextAlign.Center)
+            }
         }
     }
 
@@ -499,8 +525,9 @@ fun passwordLong(s: String) = s.length >= 8
 fun passwordMixed(s: String) = Regex("[A-Za-z\u0E00-\u0E7F]").containsMatchIn(s) && Regex("[0-9]").containsMatchIn(s)
 
 /** ติ๊กให้ทันทีที่ครบ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PasswordRules(text: String) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+fun PasswordRules(text: String) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     listOf("8 ตัวขึ้นไป" to passwordLong(text), "มีตัวอักษรและตัวเลข" to passwordMixed(text)).forEach { (t, ok) ->
         Row(
             Modifier.background(if (ok) K.colors.okBg else K.colors.fill, CircleShape).padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 6.dp).clearAndSetSemantics { contentDescription = "$t ${if (ok) "ครบแล้ว" else "ยังไม่ครบ"}" },

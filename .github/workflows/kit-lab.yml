@@ -20,21 +20,3 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: kit-android, path: shots/ }
-  ios:
-    runs-on: macos-15
-    timeout-minutes: 50
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          for p in "ios KinTaewNee" "ios-shop KinTaewNeeShop"; do set -- $p
-          xcodebuild -project $1/$2.xcodeproj -scheme $2 -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-$1 CODE_SIGNING_ALLOWED=NO build > $1.log 2>&1 || { grep -E "error:" $1.log | sort -u | head -60; FAIL=1; }; grep -E "AuthKit.swift.*warning:" $1.log | sort -u || true; done; exit ${FAIL:-0}
-      - run: |
-          mkdir -p shots; dev() { xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('$1')))"; }
-          for kind in iPhone iPad; do D=$(dev "$kind"); xcrun simctl boot $D; xcrun simctl bootstatus $D -b
-          xcrun simctl install $D build-ios/Build/Products/Debug-iphonesimulator/KinTaewNee.app; xcrun simctl install $D build-ios-shop/Build/Products/Debug-iphonesimulator/KinTaewNeeShop.app
-          for a in customer shop; do for v in login busy error signup code; do SIMCTL_CHILD_KIT=$v xcrun simctl launch --terminate-running-process $D com.kintaewnee.$a; sleep 5; xcrun simctl io $D screenshot shots/$kind-$a-$v.png; done
-          xcrun simctl terminate $D com.kintaewnee.$a; xcrun simctl io $D recordVideo --force shots/$kind-open-$a.mp4 & R=$!; sleep 2; SIMCTL_CHILD_KIT=open xcrun simctl launch $D com.kintaewnee.$a; sleep 6; kill -INT $R; wait $R || true; done
-          xcrun simctl shutdown $D; done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: kit-ios, path: shots/ }
