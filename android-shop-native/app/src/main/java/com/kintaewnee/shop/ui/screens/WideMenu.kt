@@ -1,6 +1,5 @@
 package com.kintaewnee.shop.ui.screens
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,20 +21,14 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -51,36 +43,27 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.Ingredient
-import com.kintaewnee.shop.api.ItemCreated
 import com.kintaewnee.shop.api.MenuItem
 import com.kintaewnee.shop.api.MenuResponse
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Feedback
-import com.kintaewnee.shop.store.ImageEncoder
 import com.kintaewnee.shop.store.Toast
 import com.kintaewnee.shop.ui.baht
-import com.kintaewnee.shop.ui.bahtInput
 import com.kintaewnee.shop.ui.components.Ask
 import com.kintaewnee.shop.ui.components.AskDialog
-import com.kintaewnee.shop.ui.components.BoardButton
-import com.kintaewnee.shop.ui.components.Capsule
 import com.kintaewnee.shop.ui.components.Chip
 import com.kintaewnee.shop.ui.components.EDGE
 import com.kintaewnee.shop.ui.components.EmptyNote
-import com.kintaewnee.shop.ui.components.ErrorBanner
 import com.kintaewnee.shop.ui.components.GAP
 import com.kintaewnee.shop.ui.components.Ic
 import com.kintaewnee.shop.ui.components.Item
-import com.kintaewnee.shop.ui.components.Line
 import com.kintaewnee.shop.ui.components.Loader
 import com.kintaewnee.shop.ui.components.LoadingOrError
 import com.kintaewnee.shop.ui.components.LocalScreen
@@ -90,16 +73,13 @@ import com.kintaewnee.shop.ui.components.PopMenu
 import com.kintaewnee.shop.ui.components.RemoteImage
 import com.kintaewnee.shop.ui.components.StockChip
 import com.kintaewnee.shop.ui.components.T
-import com.kintaewnee.shop.ui.components.TextBtn
 import com.kintaewnee.shop.ui.components.Tone
 import com.kintaewnee.shop.ui.components.ZoneTitle
 import com.kintaewnee.shop.ui.components.box
 import com.kintaewnee.shop.ui.components.colors
 import com.kintaewnee.shop.ui.components.panel
-import com.kintaewnee.shop.ui.components.rememberCropPicker
 import com.kintaewnee.shop.ui.components.rememberLoader
 import com.kintaewnee.shop.ui.imageUrl
-import com.kintaewnee.shop.ui.satang
 import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.W5
@@ -107,7 +87,6 @@ import com.kintaewnee.shop.ui.theme.W6
 import com.kintaewnee.shop.ui.theme.W7
 import com.kintaewnee.shop.ui.theme.b
 import com.kintaewnee.shop.ui.thumb
-import kotlinx.serialization.json.JsonNull
 
 // เมนูบนจอกว้าง · เจ้าของ: หมวด | รายการ | ฟอร์มแก้ (S2-Menu) · หน้าร้าน/ครัว: วัตถุดิบ | รายการ เปิดปิดขายอย่างเดียว (S2-FrontSold)
 
@@ -219,7 +198,16 @@ fun WideMenu() {
             MenuCell(i, all, i.id in working, m, selected = i.id == now, open = { edit(i.id) }) { on -> patch("/shop/menu/items/${i.id}", i.id, mapOf("available" to on)) }
         }
         Box(Modifier.width(if (screen.roomy) 372.dp else 330.dp).fillMaxHeight().panel()) {
-            key(now) { ItemEditor(d.items.firstOrNull { it.id == now }, category.takeIf { it != "all" }, menu, { dirty = it }) { id -> dirty = false; editing = id } }
+            key(now) {
+                ItemForm(d.items.firstOrNull { it.id == now }, menu, wide = true, startCategory = category.takeIf { it != "all" }, onDirty = { dirty = it }) { r ->
+                    dirty = false
+                    when (r) {
+                        is ItemDone.Saved -> editing = r.id
+                        ItemDone.Deleted -> editing = null
+                        ItemDone.More -> Unit
+                    }
+                }
+            }
         }
     }
     AskDialog(ask) { ask = null }
@@ -227,113 +215,6 @@ fun WideMenu() {
         "category" -> NameSheet("เพิ่มหมวด", "เช่น เครื่องดื่ม", "/shop/menu/categories", menu) { naming = null }
         "ingredient" -> IngredientSheet(null, menu) { naming = null }
     }
-}
-
-/** ฟอร์มแก้เมนู (item = null คือเพิ่มใหม่) · go = เปลี่ยนไปแก้เมนูไหนหลังเพิ่มหรือลบ */
-@Composable
-private fun ItemEditor(item: MenuItem?, startCategory: String?, menu: Loader<MenuResponse>, onDirty: (Boolean) -> Unit, go: (String?) -> Unit) {
-    var name by rememberSaveable { mutableStateOf(item?.name.orEmpty()) }
-    var price by rememberSaveable { mutableStateOf(item?.let { bahtInput(it.price) }.orEmpty()) }
-    var category by rememberSaveable { mutableStateOf(item?.categoryId ?: startCategory.orEmpty()) }
-    var about by rememberSaveable { mutableStateOf(item?.description.orEmpty()) }
-    var sheet by remember { mutableStateOf("") }
-    var ask by remember { mutableStateOf<Ask?>(null) }
-    val all = menu.data?.ingredients.orEmpty()
-    val categories = menu.data?.categories.orEmpty()
-    val changed = name != item?.name.orEmpty() || price != item?.let { bahtInput(it.price) }.orEmpty() || about != item?.description.orEmpty() || (item != null && category != item.categoryId.orEmpty())
-    LaunchedEffect(changed) { onDirty(changed) }
-    val valid = name.isNotBlank() && (satang(price) ?: 0) > 0
-    val pick = rememberCropPicker(1f, "รูปเมนู") { bmp ->
-        val (full, small) = ImageEncoder.menuPhoto(bmp)
-        if (menu.run { Api.upload("/shop/menu/items/${item?.id}/image", full, small) }) Toast.show("เปลี่ยนรูปแล้ว") else Toast.show(menu.error ?: "บันทึกไม่สำเร็จ")
-    }
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                ZoneTitle(if (item == null) "เพิ่มเมนู" else "แก้เมนู")
-                if (item != null) TextBtn("ลบ", Modifier.semantics { contentDescription = "ลบ ${item.name}" }, K.colors.bad) {
-                    ask = Ask("ลบ ${item.name}?", "ลูกค้าจะไม่เห็นเมนูนี้อีก", "ลบเมนู") {
-                        menu.go({ go(null) }) { Api.run("PATCH", "/shop/menu/items/${item.id}", mapOf("deleted" to true)) }
-                    }
-                }
-            }
-            if (item != null) Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(16.dp))) {
-                RemoteImage(item.imageUrl, Modifier.fillMaxSize(), Icons.Filled.PhotoCamera)
-                Capsule(if (item.imageUrl == null) "ใส่รูป" else "เปลี่ยนรูป", Modifier.align(Alignment.BottomEnd).padding(8.dp), 44.dp, icon = Icons.Filled.PhotoCamera, onClick = pick)
-            }
-            Labeled("ชื่อเมนู") { Plain("ชื่อเมนู", name, { name = it }, "เช่น ข้าวมันไก่ต้ม") }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Labeled("ราคา", Modifier.weight(1f)) { Plain("ราคา", price, { price = it }, "45", KeyboardType.Decimal, suffix = "บาท") }
-                Labeled("หมวด", Modifier.weight(1f)) {
-                    var open by remember { mutableStateOf(false) }
-                    Box {
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).tap { open = true }.border(1.dp, Color(0xFFC9C9CE), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                            T(categories.firstOrNull { it.id == category }?.name ?: "ไม่ระบุ", b(16), modifier = Modifier.weight(1f), maxLines = 1)
-                            Ic(Icons.Filled.UnfoldMore, 17.dp)
-                        }
-                        PopMenu(open, { open = false }, listOf(Item("ไม่ระบุ", category.isEmpty()) { category = "" }) + categories.map { c -> Item(c.name, c.id == category) { category = c.id } })
-                    }
-                }
-            }
-            Labeled("คำอธิบาย ไม่บังคับ") { Plain("คำอธิบาย", about, { about = it.take(200) }, "เช่น ไก่บ้านต้ม", multiline = true) }
-            if (item != null) Column {
-                LinkRow("ตัวเลือกให้ลูกค้าเลือก", item.groups.joinToString(", ") { "${it.name} ${it.choices.size} แบบ" }.ifEmpty { "ยังไม่มี" }) { sheet = "options" }
-                Line()
-                LinkRow("วัตถุดิบที่ใช้", names(item.ingredients.orEmpty(), all).ifEmpty { "ยังไม่ผูก" }) { sheet = "link" }
-            } else T("เพิ่มแล้วใส่รูป ตัวเลือก และวัตถุดิบต่อได้", b(14), K.colors.muted)
-            ErrorBanner(menu.error)
-        }
-        BoardButton(if (menu.busy) "กำลังบันทึก…" else if (item == null) "เพิ่มเมนู" else "บันทึก", Modifier.padding(16.dp), height = 52.dp, size = 16, enabled = !menu.busy && valid && changed) {
-            val body = mapOf("name" to name.trim(), "price" to (satang(price) ?: 0), "category_id" to category.ifEmpty { JsonNull }, "description" to about.trim())
-            if (item != null) menu.go({
-                name = name.trim()
-                about = about.trim()
-                Feedback.success()
-                Toast.show("บันทึกแล้ว")
-            }) { Api.run("PATCH", "/shop/menu/items/${item.id}", body) }
-            else {
-                var id: String? = null
-                menu.go({
-                    Feedback.success()
-                    Toast.show("เพิ่ม ${name.trim()} แล้ว")
-                    go(id)
-                }) { id = Api.post<ItemCreated>("/shop/menu/items", body).id }
-            }
-        }
-    }
-    if (item != null && sheet == "options") OptionsSheet(item, all, menu) { sheet = "" }
-    if (item != null && sheet == "link") IngredientSheet(item, menu) { sheet = "" }
-    AskDialog(ask) { ask = null }
-}
-
-@Composable
-private fun Labeled(label: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) = Column(modifier, Arrangement.spacedBy(5.dp)) {
-    T(label, b(14, W5))
-    content()
-}
-
-@Composable
-private fun Plain(label: String, value: String, onChange: (String) -> Unit, placeholder: String, keyboard: KeyboardType = KeyboardType.Text, suffix: String? = null, multiline: Boolean = false) = BasicTextField(
-    value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label }, textStyle = b(16).copy(color = K.colors.ink), singleLine = !multiline, maxLines = if (multiline) 4 else 1,
-    keyboardOptions = KeyboardOptions(keyboardType = keyboard), cursorBrush = SolidColor(K.colors.brand),
-    decorationBox = { inner ->
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).border(1.dp, Color(0xFFC9C9CE), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                if (value.isEmpty()) T(placeholder, b(16), K.colors.muted.copy(alpha = 0.7f), maxLines = 1)
-                inner()
-            }
-            if (suffix != null) T(suffix, b(15), K.colors.muted, maxLines = 1)
-        }
-    },
-)
-
-@Composable
-private fun LinkRow(title: String, sub: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tap(onClick = onClick).padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) {
-        T(title, b(15, W6))
-        T(sub, b(13), K.colors.muted, maxLines = 2)
-    }
-    Ic(Icons.AutoMirrored.Filled.KeyboardArrowRight)
 }
 
 // ---------- ของหมด (หน้าร้าน/ครัว) ----------

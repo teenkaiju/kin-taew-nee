@@ -159,7 +159,7 @@ final class NetWatch: ObservableObject {
     deinit { monitor.cancel() }
 }
 
-/// ห้องแชทของออเดอร์ (ฝั่งร้าน): ข้อความด่วน ส่งรูป/ถ่ายรูป การ์ดขอเพิ่มเมนู ปุ่มขั้นถัดไปของออเดอร์ · เรียลไทม์ผ่าน WebSocket
+/// ห้องแชทของออเดอร์ (ฝั่งร้าน): แผงเมนู ＋ (ChatPanel.swift) การ์ดขอเพิ่มเมนู ปุ่มขั้นถัดไปของออเดอร์ · เรียลไทม์ผ่าน WebSocket
 struct ChatRoom: View {
     let orderId: String
     /// อยู่ในช่องของหน้าอื่นที่บอกออเดอร์ให้แล้ว (งานส่งบนจอกว้าง): ไม่ต้องมีหัวซ้ำ ข้อความด่วนเรียงลงมา
@@ -183,6 +183,8 @@ struct ChatRoom: View {
     @State private var viewing: ChatMessage?
     @State private var slipPath: SlipPath?
     @State private var camera = false
+    /// แผงเมนู ＋ เปิดอยู่
+    @State private var plus = false
     @State private var sheet: OrderSheet?
     @Environment(\.screen) private var screen
     @FocusState private var typing: Bool
@@ -327,13 +329,20 @@ struct ChatRoom: View {
                 if old == 0 { DispatchQueue.main.async { proxy.scrollTo("end", anchor: .bottom) } }
                 else { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } }
             }
-            .onChange(of: typing) { _, on in if on { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } } }
+            .onChange(of: typing) { _, on in
+                guard on else { return }
+                withAnimation(Motion.move) {
+                    plus = false
+                    proxy.scrollTo("end", anchor: .bottom)
+                }
+            }
+            .onChange(of: plus) { _, on in if on { DispatchQueue.main.async { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } } } }
         }
         .background(Theme.bgSoft)
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom, spacing: 0) { composer }
         .fullScreenCover(item: $viewing) { m in PhotoViewer(path: "/orders/\(orderId)/messages/\(m.id)/photo", title: m.mine ? "คุณ" : "ลูกค้า", at: m.createdAt) }
-        .fullScreenCover(isPresented: $camera) { CameraPicker { img in enqueue("รูปภาพ", img) }.ignoresSafeArea() }
+        .fullScreenCover(isPresented: $camera) { CameraPicker { img in send("รูปภาพ", img) }.ignoresSafeArea() }
         .sheet(item: $slipPath) { s in
             NavigationStack {
                 ScrollView { ZoomImage(path: s.id).padding(16) }
@@ -447,6 +456,17 @@ struct ChatRoom: View {
             }
         case "extra":
             if let ex = data?.extras?.first(where: { $0.id == m.meta?.extraId }) { extraCard(ex) } else { textBubble(m.body, mine: m.mine) }
+        case "swap":
+            let answer = m.meta?.status ?? ""
+            let open = answer == "pending" && ShopChatPanel.swapOk.contains(data?.order?.status ?? "")
+            chatCard("arrow.left.arrow.right", "เสนอเมนูแทน") {
+                Text("\(m.meta?.from ?? "") หมด เปลี่ยนเป็น \(m.meta?.to ?? "") ×\(m.meta?.qty ?? 1)").font(.kSubheadline)
+                HStack {
+                    Text("ราคาเท่าเดิม \(baht((m.meta?.price ?? 0) * (m.meta?.qty ?? 1)))").font(.kSubheadline.weight(.semibold))
+                    Spacer()
+                    if answer == "accepted" { Pill(text: "ตกลงแล้ว", tone: .ok) } else if answer == "rejected" { Pill(text: "ไม่เปลี่ยน", tone: .bad) } else if open { Pill(text: "รอลูกค้าตอบ", tone: .warn) }
+                }
+            }
         default:
             textBubble(m.body, mine: m.mine)
                 .contextMenu { Button("คัดลอก", systemImage: "doc.on.doc") { UIPasteboard.general.string = m.body } }
@@ -535,29 +555,28 @@ struct ChatRoom: View {
             VStack(spacing: 8) {
                 if let error { Text(error).font(.kFootnote).foregroundStyle(Theme.bad).padding(.horizontal, 16) }
                 if d.open {
-                    if let quick = stacked {
+                    if plus {
+                        ShopChatPanel(
+                            orderId: orderId, status: d.order?.status ?? "", quick: d.quick ?? Self.defaults, place: d.shop, busy: busy,
+                            onPhoto: { send("รูปภาพ", $0) }, onCamera: { camera = true }, onText: { send($0, nil) }, onSpot: spot, onSwap: swap
+                        )
+                    } else if let quick = stacked {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("แตะเพื่อส่งเลย").font(.b(13, .semibold)).foregroundStyle(Theme.muted)
                             ForEach(quick, id: \.self) { q in Button(q) { enqueue(q, nil) }.buttonStyle(OutlineButtonStyle(height: 46)) }
                         }
                         .padding(.horizontal, 12)
-                    } else {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(d.quick ?? Self.defaults, id: \.self) { q in Chip(title: q) { enqueue(q, nil) } }
-                            }
-                            .padding(.horizontal, 16)
-                        }
                     }
                     HStack(alignment: .bottom, spacing: 8) {
-                        PickImageButton { img in enqueue("รูปภาพ", img) } label: {
-                            Image(systemName: "photo").font(.title3).frame(width: 44, height: 46).foregroundStyle(Theme.ink)
+                        Button {
+                            typing = false
+                            withAnimation(Motion.move) { plus.toggle() }
+                        } label: {
+                            Image(systemName: "plus").font(.headline).rotationEffect(.degrees(plus ? 45 : 0)).frame(width: 46, height: 46)
+                                .foregroundStyle(plus ? Theme.onInk : Theme.ink).background(plus ? Theme.ink : Theme.fill, in: Circle())
                         }
-                        .accessibilityLabel("ส่งรูป")
-                        if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                            Button { camera = true } label: { Image(systemName: "camera").font(.title3).frame(width: 40, height: 46).foregroundStyle(Theme.ink) }
-                                .accessibilityLabel("ถ่ายรูป")
-                        }
+                        .buttonStyle(RowButtonStyle())
+                        .accessibilityLabel(plus ? "ปิดเมนู" : "เปิดเมนู")
                         TextField("พิมพ์ข้อความถึงลูกค้า", text: $text, axis: .vertical)
                             .font(.kBody).lineLimit(1...4)
                             .padding(.horizontal, 14).padding(.vertical, 11)
@@ -651,6 +670,37 @@ struct ChatRoom: View {
             store.markRead(orderId)
         } catch {
             if net.online, let m = userMessage(error) { self.error = m }
+        }
+    }
+
+    /// ส่งจากแผงเมนู แล้วพับแผง
+    private func send(_ body: String, _ image: UIImage?) {
+        withAnimation(Motion.move) { plus = false }
+        enqueue(body, image)
+    }
+
+    private func spot(_ note: String, _ pin: Bool) {
+        var json: [String: Any?] = ["kind": "pickup", "note": note]
+        if pin, let lat = data?.shop?.lat, let lng = data?.shop?.lng {
+            json["lat"] = lat
+            json["lng"] = lng
+        }
+        card("/orders/\(orderId)/messages", json)
+    }
+
+    private func swap(_ line: String, _ item: String) { card("/orders/\(orderId)/swaps", ["line_id": line, "menu_item_id": item]) }
+
+    private func card(_ path: String, _ json: [String: Any?]) {
+        guard !busy else { return }
+        busy = true
+        Task {
+            do {
+                try await APIClient.shared.run("POST", path, json)
+                Haptic.success()
+                withAnimation(Motion.move) { plus = false }
+            } catch { Toast.show(error) }
+            await loadSoon()
+            busy = false
         }
     }
 

@@ -61,7 +61,7 @@ part1() {
   login; tab 1; shot 10-spin; tap "เขย่าเลย"; shot 11-spin-result; tap "ตัวกรอง"; shot 12-spin-filter; back
   tab 2; sees "พร้อมรับ" "รายการออเดอร์"; shot 13-orders; tap "ที่ผ่านมา"; sees "ให้คะแนน" "ที่ผ่านมา"; shot 14-past
   tap "ให้คะแนน"; tap "5 ดาว"; tap "อร่อย" last; shot 15-review; tap "ส่งรีวิว"; sleep 1
-  tab 3; sees "ก๋วยเตี๋ยวเรือลุงชัย" "รายการแชท"; shot 16-chats; tap "ข้าวมันไก่ป้าแดง"; sees "ออเดอร์ #" "ห้องแชท"; shot 17-room; back
+  tab 3; sees "ก๋วยเตี๋ยวเรือลุงชัย" "รายการแชท"; shot 16-chats; tap "ข้าวมันไก่ป้าแดง"; sees "รอคุณตอบ" "การ์ดเสนอเมนูแทน"; shot 17-room; tap "ตกลงเปลี่ยน" first 4; sees "ตกลงแล้ว" "การ์ดเสนอเมนูแทนหลังตอบ"; shot 17a-swap-done; back
   tap "ทีมงานกินแถวนี้"; sees "เปลี่ยนเบอร์โทร" "ห้องทีมงาน"; shot 17b-team; tap "พิมพ์ข้อความถึงทีมงาน"; adb shell input text ok; sleep 1; tap "ส่งข้อความ" first 4; sees 'text="ok"' "ข้อความที่เพิ่งส่งถึงทีมงาน"; shot 17c-team-sent
   # แป้นพิมพ์เปิดอยู่ = กดกลับครั้งแรกแค่ปิดแป้น
   back; dump; [ -n "$(at "พิมพ์ข้อความถึงทีมงาน" first)" ] && back

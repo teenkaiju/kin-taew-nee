@@ -327,7 +327,7 @@ data class ChatMessage(
     val body: String = "",
     val createdAt: Long,
     val mine: Boolean = false,
-    /** text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ) */
+    /** text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ) · swap (ร้านเสนอเมนูแทน) */
     val kind: String? = null,
     val meta: Meta? = null,
 ) {
@@ -345,6 +345,11 @@ data class ChatMessage(
         val lat: Double? = null,
         val lng: Double? = null,
         val extraId: String? = null,
+        /** เสนอเมนูแทน (kind swap): เมนูที่หมด → เมนูราคาเท่ากัน */
+        val from: String? = null,
+        val to: String? = null,
+        val price: Int? = null,
+        val qty: Int? = null,
         /** รูปในแชท (kind image): ชื่อไฟล์ในเซิร์ฟเวอร์ · ดูรูปผ่าน /orders/:id/messages/:mid/photo */
         val photo: String? = null,
     ) {

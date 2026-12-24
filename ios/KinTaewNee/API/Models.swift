@@ -356,6 +356,11 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
         let lat: Double?
         let lng: Double?
         let extraId: String?
+        /// เสนอเมนูแทน (kind swap): เมนูที่หมด → เมนูราคาเท่ากัน
+        let from: String?
+        let to: String?
+        let price: Int?
+        let qty: Int?
         /// รูปในแชท (kind image): ชื่อไฟล์ในเซิร์ฟเวอร์ · ดูรูปผ่าน /orders/:id/messages/:mid/photo
         let photo: String?
     }
@@ -363,7 +368,7 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
     let body: String
     let createdAt: Int
     let mine: Bool
-    /// text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ)
+    /// text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ) · swap (ร้านเสนอเมนูแทน)
     let kind: String?
     let meta: Meta?
 }

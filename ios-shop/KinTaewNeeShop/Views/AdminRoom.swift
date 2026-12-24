@@ -203,13 +203,13 @@ struct AdminPanel: View {
     var body: some View {
         VStack(spacing: 10) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 12) {
-                PickImageButton(onPick: onPhoto) { tile("photo", "รูปภาพ") }
-                Button(action: onCamera) { tile("camera", "ถ่ายรูป") }
+                PickImageButton(onPick: onPhoto) { PanelTile(icon: "photo", title: "รูปภาพ") }
+                Button(action: onCamera) { PanelTile(icon: "camera", title: "ถ่ายรูป") }
                     .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
-                Button { onForm(.order) } label: { tile("receipt", "ส่งออเดอร์") }
-                Button { onForm(.problem) } label: { tile("exclamationmark.triangle", "แจ้งปัญหา") }
-                Button { onForm(.setup) } label: { tile("slider.horizontal.3", "ให้ทีมช่วยตั้งค่า") }
-                Button { onForm(.callback) } label: { tile("phone", "ขอให้โทรกลับ") }
+                Button { onForm(.order) } label: { PanelTile(icon: "receipt", title: "ส่งออเดอร์") }
+                Button { onForm(.problem) } label: { PanelTile(icon: "exclamationmark.triangle", title: "แจ้งปัญหา") }
+                Button { onForm(.setup) } label: { PanelTile(icon: "slider.horizontal.3", title: "ให้ทีมช่วยตั้งค่า") }
+                Button { onForm(.callback) } label: { PanelTile(icon: "phone", title: "ขอให้โทรกลับ") }
             }
             .buttonStyle(RowButtonStyle())
             .disabled(busy)
@@ -218,16 +218,6 @@ struct AdminPanel: View {
         .padding(.horizontal, 12).padding(.top, 4)
         .frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
-    }
-
-    private func tile(_ icon: String, _ title: String) -> some View {
-        VStack(spacing: 6) {
-            Image(systemName: icon).font(.title2).frame(width: 56, height: 56).background(Theme.fill, in: RoundedRectangle(cornerRadius: 18))
-            Text(title).font(.kFootnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-        }
-        .foregroundStyle(Theme.ink)
-        .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
     }
 }
 

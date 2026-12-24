@@ -92,9 +92,13 @@ struct WideMenu: View {
                 side(d).frame(width: screen.roomy ? 168 : 148)
                 grid(d)
                 if let editing {
-                    ItemEditor(item: d.items.first { $0.id == editing }, category: category == "all" ? nil : category, menu: menu, dirty: $dirty) { id in
+                    ItemForm(item: d.items.first { $0.id == editing }, category: category == "all" ? nil : category, menu: menu, wide: true, dirty: $dirty) { r in
                         dirty = false
-                        self.editing = id
+                        switch r {
+                        case .saved(let id): self.editing = id
+                        case .deleted: self.editing = menu.data?.items.first?.id ?? ""
+                        case .more: break
+                        }
                     }
                     .id(editing)
                     .panel()
@@ -124,7 +128,7 @@ struct WideMenu: View {
             Button("เพิ่ม") { create("/shop/menu/categories") }
             Button("ยกเลิก", role: .cancel) {}
         }
-        .sheet(isPresented: $askIngredient) { IngredientSheet(item: nil, menu: menu) }
+        .sheet(isPresented: $askIngredient) { IngredientSheet(menu: menu) }
         .confirm("ลบวัตถุดิบ \(removing?.name ?? "")?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { i in
             Button("ลบวัตถุดิบ", role: .destructive) { desk.patch(menu, "/shop/ingredients/\(i.id)", i.id, ["deleted": true]) }
             Button("ยกเลิก", role: .cancel) {}
@@ -210,181 +214,6 @@ struct WideMenu: View {
         let name = String(newName.trimmingCharacters(in: .whitespaces).prefix(40))
         guard !name.isEmpty else { return }
         Task { if !(await menu.run { try await APIClient.shared.run("POST", path, ["name": name]) }) { Toast.show(menu.error ?? "บันทึกไม่สำเร็จ") } }
-    }
-}
-
-/// ฟอร์มแก้เมนู (item = nil คือเพิ่มใหม่)
-private struct ItemEditor: View {
-    let item: MenuItem?
-    @ObservedObject var menu: Loader<MenuResponse>
-    @Binding var dirty: Bool
-    /// เปลี่ยนไปแก้เมนูไหน (หลังเพิ่มหรือลบ)
-    let go: (String?) -> Void
-    @State private var name: String
-    @State private var price: String
-    @State private var category: String
-    @State private var about: String
-    @State private var sheet: MenuView.Sheet?
-    @State private var crop: CropJob?
-    @State private var deleting = false
-
-    init(item: MenuItem?, category: String?, menu: Loader<MenuResponse>, dirty: Binding<Bool>, go: @escaping (String?) -> Void) {
-        self.item = item
-        self.menu = menu
-        self.go = go
-        _dirty = dirty
-        _name = State(initialValue: item?.name ?? "")
-        _price = State(initialValue: item.map { bahtInput($0.price) } ?? "")
-        _category = State(initialValue: item?.categoryId ?? category ?? "")
-        _about = State(initialValue: item?.description ?? "")
-    }
-
-    private var ingredients: [Ingredient] { menu.data?.ingredients ?? [] }
-    private var changed: Bool {
-        name != (item?.name ?? "") || price != (item.map { bahtInput($0.price) } ?? "") || about != (item?.description ?? "") || (item != nil && category != (item?.categoryId ?? ""))
-    }
-    private var valid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && (satang(price) ?? 0) > 0 }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(item == nil ? "เพิ่มเมนู" : "แก้เมนู").font(.b(18, .bold)).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    if item != nil { Button("ลบ") { deleting = true }.font(.b(15, .semibold)).foregroundStyle(Theme.bad).frame(minWidth: 44, minHeight: 36).accessibilityLabel("ลบ \(name)") }
-                }
-                if let item { photo(item) }
-                field("ชื่อเมนู") { TextField("เช่น ข้าวมันไก่ต้ม", text: $name) }
-                HStack(alignment: .top, spacing: 10) {
-                    field("ราคา") {
-                        HStack {
-                            TextField("45", text: $price).keyboardType(.decimalPad)
-                            Text("บาท").font(.b(15)).foregroundStyle(Theme.muted)
-                        }
-                    }
-                    field("หมวด") {
-                        Menu {
-                            Picker("หมวด", selection: $category) {
-                                Text("ไม่ระบุ").tag("")
-                                ForEach(menu.data?.categories ?? []) { Text($0.name).tag($0.id) }
-                            }
-                        } label: {
-                            HStack {
-                                Text(menu.data?.categories?.first { $0.id == category }?.name ?? "ไม่ระบุ").lineLimit(1)
-                                Spacer(minLength: 0)
-                                Image(systemName: "chevron.up.chevron.down").font(.system(size: 12)).foregroundStyle(Theme.muted)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                    }
-                }
-                field("คำอธิบาย ไม่บังคับ") { TextField("เช่น ไก่บ้านต้ม", text: $about, axis: .vertical).lineLimit(1...4).onChange(of: about) { _, v in if v.count > 200 { about = String(v.prefix(200)) } } }
-                if let item {
-                    VStack(spacing: 0) {
-                        link("ตัวเลือกให้ลูกค้าเลือก", item.optionGroups.isEmpty ? "ยังไม่มี" : item.optionGroups.map { "\($0.name) \($0.choices.count) แบบ" }.joined(separator: ", ")) { sheet = .options(item) }
-                        Divider()
-                        let ids = item.ingredients ?? []
-                        link("วัตถุดิบที่ใช้", ids.isEmpty ? "ยังไม่ผูก" : ids.compactMap { id in ingredients.first { $0.id == id }?.name }.joined(separator: ", ")) { sheet = .link(item) }
-                    }
-                } else {
-                    Text("เพิ่มแล้วใส่รูป ตัวเลือก และวัตถุดิบต่อได้").font(.b(14)).foregroundStyle(Theme.muted)
-                }
-                ErrorBanner(message: menu.error)
-            }
-            .padding(16)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom) {
-            Button(menu.busy ? "กำลังบันทึก…" : item == nil ? "เพิ่มเมนู" : "บันทึก", action: save)
-                .buttonStyle(BoardButtonStyle(height: 52, size: 16))
-                .disabled(menu.busy || !valid || !changed)
-                .padding(16)
-                .background(Theme.surface)
-        }
-        .onChange(of: changed) { _, v in dirty = v }
-        .sheet(item: $sheet) { s in
-            switch s {
-            case .options(let i): OptionsSheet(item: i, ingredients: ingredients, menu: menu).solidSheet()
-            case .link(let i): IngredientSheet(item: i, menu: menu)
-            case .add: EmptyView()
-            }
-        }
-        .sheet(item: $crop) { job in
-            CropView(image: job.image, ratio: 1, title: "รูปเมนู") { img in
-                let (full, small) = await Task.detached(priority: .userInitiated) { ImageEncoder.menuPhoto(img) }.value
-                if await menu.run({ try await APIClient.shared.upload("/shop/menu/items/\(job.target)/image", file: full, thumb: small, as: ImageSaved.self) }) { Toast.show("เปลี่ยนรูปแล้ว") }
-            }
-        }
-        .confirm("ลบ \(item?.name ?? "")?", isPresented: $deleting) {
-            Button("ลบเมนู", role: .destructive) {
-                guard let item else { return }
-                Task {
-                    if await menu.run({ try await APIClient.shared.run("PATCH", "/shop/menu/items/\(item.id)", ["deleted": true]) }) { go(menu.data?.items.first?.id ?? "") }
-                }
-            }
-            Button("ยกเลิก", role: .cancel) {}
-        } message: { Text("ลูกค้าจะไม่เห็นเมนูนี้อีก") }
-    }
-
-    private func photo(_ i: MenuItem) -> some View {
-        RemoteImage(path: i.imageUrl, icon: "camera")
-            .frame(maxWidth: .infinity).frame(height: 170)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(alignment: .bottomTrailing) {
-                PickImageButton { img in crop = CropJob(image: img, target: i.id) } label: {
-                    Label(i.imageUrl == nil ? "ใส่รูป" : "เปลี่ยนรูป", systemImage: "camera").font(.b(14, .semibold)).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 14).frame(height: 44).background(.white, in: Capsule())
-                }
-                .padding(8)
-            }
-    }
-
-    private func field<C: View>(_ label: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.b(14, .medium)).accessibilityHidden(true)
-            content().font(.b(16)).foregroundStyle(Theme.ink)
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color(hex: 0xC9C9CE)))
-                .accessibilityLabel(label)
-        }
-    }
-
-    private func link(_ title: String, _ sub: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(.b(15, .semibold))
-                    Text(sub).font(.b(13)).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
-            }
-            .foregroundStyle(Theme.ink).padding(.vertical, 8).frame(minHeight: 56).contentShape(Rectangle())
-        }
-        .buttonStyle(RowButtonStyle())
-    }
-
-    private func save() {
-        let json: [String: Any?] = ["name": name.trimmingCharacters(in: .whitespaces), "price": satang(price) ?? 0, "category_id": orNull(category.isEmpty ? nil : category), "description": about.trimmingCharacters(in: .whitespacesAndNewlines)]
-        Task {
-            if let item {
-                if await menu.run({ try await APIClient.shared.run("PATCH", "/shop/menu/items/\(item.id)", json) }) {
-                    name = name.trimmingCharacters(in: .whitespaces)
-                    about = about.trimmingCharacters(in: .whitespacesAndNewlines)
-                    dirty = false
-                    Haptic.success()
-                    Toast.show("บันทึกแล้ว")
-                }
-            } else {
-                var id: String?
-                if await menu.run({ id = try await APIClient.shared.post("/shop/menu/items", json: json, as: ItemCreated.self).id }) {
-                    Haptic.success()
-                    Toast.show("เพิ่ม \(name) แล้ว")
-                    go(id)
-                }
-            }
-        }
     }
 }
 

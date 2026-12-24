@@ -228,25 +228,26 @@ internal fun AdminPanel(busy: Boolean, onPhoto: (Uri) -> Unit, onForm: (AdminFor
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) shot?.let(onPhoto) }
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
         Row(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
-            Tile(Icons.Filled.Image, "รูปภาพ", busy, Modifier.weight(1f), pick)
-            Tile(Icons.Filled.PhotoCamera, "ถ่ายรูป", busy, Modifier.weight(1f)) {
+            PanelTile(Icons.Filled.Image, "รูปภาพ", busy, Modifier.weight(1f), pick)
+            PanelTile(Icons.Filled.PhotoCamera, "ถ่ายรูป", busy, Modifier.weight(1f)) {
                 val uri = shareFile(context, "photo-${System.currentTimeMillis()}.jpg").second
                 shot = uri
                 try { camera.launch(uri) } catch (e: Exception) { Toast.show("เครื่องนี้เปิดกล้องไม่ได้") }
             }
-            Tile(Icons.AutoMirrored.Filled.ReceiptLong, "ส่งออเดอร์", busy, Modifier.weight(1f)) { onForm(AdminForm.Order) }
+            PanelTile(Icons.AutoMirrored.Filled.ReceiptLong, "ส่งออเดอร์", busy, Modifier.weight(1f)) { onForm(AdminForm.Order) }
         }
         Row(Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
-            Tile(Icons.Filled.WarningAmber, "แจ้งปัญหา", busy, Modifier.weight(1f)) { onForm(AdminForm.Problem) }
-            Tile(Icons.Filled.Tune, "ให้ทีมช่วยตั้งค่า", busy, Modifier.weight(1f)) { onForm(AdminForm.Setup) }
-            Tile(Icons.Filled.Call, "ขอให้โทรกลับ", busy, Modifier.weight(1f)) { onForm(AdminForm.Callback) }
+            PanelTile(Icons.Filled.WarningAmber, "แจ้งปัญหา", busy, Modifier.weight(1f)) { onForm(AdminForm.Problem) }
+            PanelTile(Icons.Filled.Tune, "ให้ทีมช่วยตั้งค่า", busy, Modifier.weight(1f)) { onForm(AdminForm.Setup) }
+            PanelTile(Icons.Filled.Call, "ขอให้โทรกลับ", busy, Modifier.weight(1f)) { onForm(AdminForm.Callback) }
         }
         Hint(if (busy) "กำลังส่ง…" else "รูปในห้องนี้ลบเองใน 90 วัน", align = TextAlign.Center)
     }
 }
 
+/** ปุ่มไอคอนในแผงเมนู ＋ (ห้องลูกค้าและห้องแอดมิน) */
 @Composable
-private fun Tile(icon: ImageVector, title: String, busy: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(modifier.tap(!busy, onClick = onClick), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+internal fun PanelTile(icon: ImageVector, title: String, busy: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(modifier.tap(!busy, onClick = onClick), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
     Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(K.colors.fill), Alignment.Center) { Ic(icon, 24.dp, K.colors.ink) }
     T(title, KType.footnote.semibold(), maxLines = 1)
 }
