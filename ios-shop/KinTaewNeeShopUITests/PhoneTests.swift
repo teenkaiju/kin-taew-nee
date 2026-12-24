@@ -131,7 +131,10 @@ final class PhoneTests: XCTestCase {
         let pork = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "+ หมู")).firstMatch
         XCTAssertTrue(pork.waitForExistence(timeout: 20), "ไม่แนะนำวัตถุดิบจากชื่อเมนู")
         shot("18d-add-form")
+        // ชิปอยู่หลังแป้นพิมพ์กับแถบปุ่มล่าง: เลื่อนขึ้นมาก่อน ไม่งั้นนิ้วไปโดนปุ่ม "เพิ่มเมนู"
+        app.swipeUp(velocity: .slow)
         tap(pork, "วัตถุดิบแนะนำ")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "หมู")).firstMatch.waitForExistence(timeout: 10), "แตะวัตถุดิบแล้วไม่ถูกเลือก · บนจอ: " + screen())
         shot("18e-add-picked")
         tap(app.buttons["เพิ่มเมนู"].firstMatch, "ปุ่มเพิ่มเมนู")
         XCTAssertTrue(button("จัดการวัตถุดิบและหมวด").waitForExistence(timeout: 20), "บันทึกแล้วไม่กลับหน้าเมนู · บนจอ: " + screen())
@@ -153,7 +156,7 @@ final class PhoneTests: XCTestCase {
         see("อาหารเสร็จในอีกประมาณ 10 นาที")
         tap(app.buttons["เปิดเมนู"], "เปิดแผงเมนู")
         tap(button("เสนอเมนูแทน"), "เสนอเมนูแทน")
-        tap(button("ข้าวมันไก่ผสม"), "รายการที่หมด")
+        tap(app.buttons["ข้าวมันไก่ผสม ×1"], "รายการที่หมด") // ชื่อเต็ม: การ์ดออเดอร์ในแชทมีชื่อเมนูนี้ด้วย
         see("ลูกค้าต้องกดตกลงก่อน")
         shot("37c-chat-swap")
         tap(app.buttons["ข้าวมันไก่สับ"], "เมนูที่เสนอแทน")
