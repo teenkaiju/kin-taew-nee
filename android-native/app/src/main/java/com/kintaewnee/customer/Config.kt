@@ -9,7 +9,7 @@ object Config {
         private set
 
     /** แอป debug เปลี่ยนไปต่อเซิร์ฟเวอร์ในเครื่องตอนทดสอบ (MainActivity: ktn.origin) */
-    fun useOrigin(origin: String) { if (BuildConfig.DEBUG) SITE_ORIGIN = origin }
+    fun useOrigin(origin: String) { if (BuildConfig.TEST_HOOKS) SITE_ORIGIN = origin }
 
     /** API กลาง (ตัวเดียวกับเว็บ ล็อกอินแบบ Bearer token · ดู docs/APP-API.md) */
     val API_BASE get() = "$SITE_ORIGIN/api"
