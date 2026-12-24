@@ -90,6 +90,8 @@ export async function encryptLegacy(env: Env, limit = 200) {
     ["support_messages", "id", "meta"],
     ["team_messages", "id", "body"],
     ["chat_reports", "id", "excerpt"],
+    // แฮชรหัสผ่านที่ตั้งก่อนเพิ่มชั้นกุญแจ
+    ["users", "id", "password_hash"],
   ];
   for (const [table, idCol, col] of cols) {
     const { results } = await env.DB.prepare(
