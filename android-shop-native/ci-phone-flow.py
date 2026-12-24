@@ -4,7 +4,7 @@ import subprocess
 import sys
 import time
 
-from ci_ui import adb, nodes, open_page, screen, tap
+from ci_ui import PKG, adb, nodes, open_page, screen, tap
 
 ok = True
 
@@ -225,6 +225,47 @@ def many():
     see("เปิดรับ", why="รับจากหน้าสลิปแล้วต้องกลับหน้าออเดอร์")
 
 
-for part in (orders, owner, staff, many):
+def sql(command):
+    subprocess.run(["npx", "wrangler", "d1", "execute", "kin-taew-nee", "--local", "-c", "wrangler.ci.jsonc", "--command", command], check=True, capture_output=True, timeout=120)
+
+
+def fill(label, text):
+    """พิมพ์ลงช่อง (ป้ายกับช่องชื่อเดียวกัน ช่องอยู่ตัวหลัง)"""
+    hit = [n for n in nodes() if n[0] == label]
+    if not hit:
+        return see(label)
+    adb("shell", "input", "tap", str(hit[-1][1]), str(hit[-1][2]))
+    time.sleep(1)
+    adb("shell", "input", "text", text)
+    time.sleep(1)
+    adb("shell", "input", "keyevent", "BACK")  # ปิดแป้นพิมพ์ ไม่ให้บังช่องถัดไป
+    time.sleep(1.5)
+
+
+def entry():
+    """บัญชีที่ยังไม่มีร้าน: กดเลือกในหน้าเข้าสู่ระบบ แล้วเข้าไปเจอหน้านั้นเลย ไม่ต้องเลือกซ้ำ"""
+    sql("UPDATE shop_staff SET removed_at = unixepoch() WHERE id = 'ci-st2'")
+    for choice, page in (("เป็นพนักงานร้าน", "เข้าร่วมร้าน"), ("ยังไม่มีร้าน", "ชื่อร้าน")):
+        adb("shell", "pm", "clear", PKG)
+        adb("shell", f"am start -W -n {PKG}/.MainActivity --es ktn.api_base http://10.0.2.2:8787/api")
+        time.sleep(6)
+        down(choice)
+        press(choice, exact=True)
+        see("เลือกแล้ว เข้าสู่ระบบด้านบน")
+        shot(f"50-entry-{'join' if page == 'เข้าร่วมร้าน' else 'register'}")
+        W, H = screen()
+        adb("shell", "input", "swipe", str(W // 2), str(int(H * 0.3)), str(W // 2), str(int(H * 0.8)), "300")
+        time.sleep(1)
+        down("เข้าแบบทดลอง")
+        fill("อีเมล", "shop5")
+        fill("รหัสผ่าน", "1234")
+        press("เข้าแบบทดลอง", wait=5)
+        see(page)
+        see("เริ่มใช้แบบไหน", there=False, why="เลือกไว้แล้วต้องไม่ถามซ้ำ")
+        shot(f"51-entry-{'join' if page == 'เข้าร่วมร้าน' else 'register'}-done")
+    sql("UPDATE shop_staff SET removed_at = NULL WHERE id = 'ci-st2'")
+
+
+for part in (orders, owner, staff, many, entry):
     part()
 sys.exit(0 if ok else 1)
