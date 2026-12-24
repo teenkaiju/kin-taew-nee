@@ -141,7 +141,7 @@ struct ItemForm: View {
 
     /// มือถือ = กล่องขาวแยกเรื่อง · จอกว้างอยู่ในแผงขาวอยู่แล้ว
     @ViewBuilder
-    private func box<C: View>(@ViewBuilder _ c: () -> C) -> some View {
+    private func box<C: View>(@ViewBuilder _ c: @escaping () -> C) -> some View {
         if wide { VStack(alignment: .leading, spacing: 10) { c() }.frame(maxWidth: .infinity, alignment: .leading) } else { PhoneCard { c() } }
     }
 

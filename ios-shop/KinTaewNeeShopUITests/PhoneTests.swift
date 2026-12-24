@@ -156,7 +156,7 @@ final class PhoneTests: XCTestCase {
         tap(button("ข้าวมันไก่ผสม"), "รายการที่หมด")
         see("ลูกค้าต้องกดตกลงก่อน")
         shot("37c-chat-swap")
-        tap(app.buttons["ข้าวมันไก่ต้ม พิเศษ"], "เมนูที่เสนอแทน")
+        tap(app.buttons["ข้าวมันไก่สับ"], "เมนูที่เสนอแทน")
         see("รอลูกค้าตอบ")
         shot("37d-chat-swap-sent")
     }

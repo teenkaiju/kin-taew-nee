@@ -44,3 +44,6 @@ DELETE FROM refunds WHERE id = 'ci-rd1';
 INSERT INTO refunds (id, order_id, amount, reason, status, channel, account_no, account_name, bank, deadline_at, created_at, updated_at) VALUES
  ('ci-rd1', 'ci-o7', 4000, 'ของหมด', 'disputed', 'promptpay', NULL, NULL, NULL, unixepoch() - 3600, unixepoch() - 90000, unixepoch() - 600);
 INSERT INTO disputes (id, kind, order_id, shop_id, customer_id, status, created_at) VALUES ('ci-pd1', 'refund_not_received', 'ci-o7', 'demo-shop-1', 'ci-c1', 'open', unixepoch() - 600);
+-- เมนูราคาเท่าข้าวมันไก่ผสม ไม่มีตัวเลือกบังคับ: ใช้ทดสอบเสนอเมนูแทนในแชท (ออเดอร์ ci-o2)
+INSERT INTO menu_items (id, shop_id, category_id, name, description, price, available, sort) VALUES ('ci-i1', 'demo-shop-1', 'demo-cat-1a', 'ข้าวมันไก่สับ', '', 5000, 1, 8)
+ ON CONFLICT DO NOTHING;

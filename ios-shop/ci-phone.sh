@@ -9,7 +9,9 @@ sql --file scripts/db/seed-ci-tablet.sql
 sql --file scripts/db/seed-ci-phone.sql
 # ออเดอร์จากชุดแรกที่ยังรอตรวจ เข้าครัวไปก่อน (ให้จำนวนใบในหน้ารับพร้อมกันแน่นอน)
 sql --command "UPDATE orders SET status = 'preparing', paid_at = unixepoch() WHERE code = 'A101' AND status = 'slip_review'"
-DEVICE=$(xcrun simctl list devices available -j | python3 -c "
+# SIM_ID = เครื่องจำลองที่ scripts/mac-test.sh สร้างไว้
+DEVICE=${SIM_ID:-}
+[ -n "$DEVICE" ] || DEVICE=$(xcrun simctl list devices available -j | python3 -c "
 import json,sys
 d=json.load(sys.stdin)['devices']
 print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
