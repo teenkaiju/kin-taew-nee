@@ -3483,4 +3483,6 @@ export const EN: Record<string, string> = {
   มีตัวอักษรและตัวเลข: "Letters and numbers",
   ครบแล้ว: "Met",
   ยังไม่ครบ: "Not met yet",
+  "เลือกแล้ว เข้าสู่ระบบด้านบน แล้วไปต่อให้ทันที": "Selected. Sign in above and we'll take you there",
+  "เลือกก่อนก็ได้ เข้าสู่ระบบแล้วไปต่อทันที": "Pick one now, then sign in to continue",
 };
