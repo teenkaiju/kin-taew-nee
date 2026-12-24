@@ -17,7 +17,6 @@ import { queueText } from "@/lib/queue-text.ts";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
 import { OrderAgain } from "@/features/customer/components/OrderAgain.tsx";
 import { BellIcon, EmptyState, SkeletonList, replay, stagger, usePrevious } from "@/lib/motion.tsx";
-import WelcomePage, { welcomeSeen } from "./WelcomePage.tsx";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { Fold, Photo } from "@/lib/transitions.tsx";
 import { markFromAd } from "@/lib/ad-source.ts";
@@ -85,7 +84,6 @@ export const CUISINE_ICONS: Record<string, string> = {
 
 export default function HomePage() {
   const { me } = useSession();
-  const [welcome, setWelcome] = useState(() => !welcomeSeen());
   // บัญชีทดลอง: เห็นร้านทดลองด้วย (ร้านจริงสั่งไม่ได้)
   const demo = !!me?.user?.is_demo;
   // เริ่มจากรายการที่เห็นล่าสุด (กดกลับมา/เปิดแอปใหม่ไม่เจอหน้าว่าง) แล้วโหลดของใหม่มาแทน
@@ -246,7 +244,6 @@ export default function HomePage() {
     </div>
   );
 
-  if (welcome && me && !me.user) return <WelcomePage onDone={() => setWelcome(false)} />;
   if (wide)
     return (
       <Suspense fallback={<Loading />}>

@@ -106,6 +106,9 @@ export function AuthStage({
   sub,
   steps,
   roomy = false,
+  done = false,
+  corner,
+  speech,
   children,
 }: {
   brand: AuthBrand;
@@ -115,6 +118,12 @@ export function AuthStage({
   sub?: string;
   steps?: AuthSteps;
   roomy?: boolean;
+  /** หน้าสำเร็จ: พื้นสีเต็มจอ ปุ่มขาวล่างจอ */
+  done?: boolean;
+  /** มุมขวาบน (สลับภาษา) */
+  corner?: ReactNode;
+  /** ฟองคำพูดของปิ่นโต (จอกว้าง) */
+  speech?: ReactNode;
   children: ReactNode;
 }) {
   const wide = useWide();
@@ -137,13 +146,19 @@ export function AuthStage({
   const show = hero || wide;
   return (
     <main
-      className={`ak ${brand}${show ? " hero" : ""}${roomy ? " roomy" : ""}${opened ? "" : " opening"}`}
+      className={`ak ${brand}${show ? " hero" : ""}${roomy ? " roomy" : ""}${done ? " done" : ""}${opened ? "" : " opening"}`}
       onPointerDown={opened ? undefined : () => setOpened(true)}
     >
+      {corner && <div className={`ak-corner${show ? " on" : ""}`}>{corner}</div>}
       {show && (
         <div className="ak-stage">
+          {speech && wide && <div className="ak-speech">{speech}</div>}
           <div className="ak-grp" ref={grp}>
-            {steps && wide ? <PintoSteps {...steps} height={320} /> : <PintoMark brand={brand} height={wide ? 320 : brand === "shop" ? 176 : 240} mood={now} />}
+            {steps && wide ? (
+              <PintoSteps {...steps} height={320} />
+            ) : (
+              <PintoMark brand={brand} height={wide ? 320 : brand === "shop" && !done ? 176 : 240} mood={now} />
+            )}
           </div>
           {title && (
             <div className="ak-title">
@@ -181,7 +196,7 @@ export function AuthHead({ title, sub, step, onBack }: { title: string; sub?: Re
   );
 }
 
-/** main = ปุ่มหลัก (ลูกค้าดำแคปซูล ร้านค้าส้ม) · line = ขาวมีขอบ · text = ตัวหนังสือล้วน · ใส่ href ได้ */
+/** main = ปุ่มหลัก (ลูกค้าดำแคปซูล ร้านค้าส้ม) · line = ขาวมีขอบ · text = ตัวหนังสือล้วน · white = ขาวบนพื้นสี · ใส่ href ได้ */
 export function AuthButton({
   kind = "main",
   busy = false,
@@ -190,7 +205,7 @@ export function AuthButton({
   children,
   ...rest
 }: {
-  kind?: "main" | "line" | "text";
+  kind?: "main" | "line" | "text" | "white";
   busy?: boolean;
   icon?: ReactNode;
   href?: string;
@@ -299,11 +314,13 @@ export function CodeBoxes({
   onChange,
   kind = "digits",
   label,
+  autoFocus,
 }: {
   value: string;
   onChange: (v: string) => void;
   kind?: "digits" | "letters";
   label: string;
+  autoFocus?: boolean;
 }) {
   const clean = (v: string) => (kind === "digits" ? v.replace(/[^0-9]/g, "") : v.toUpperCase().replace(/[^A-Z0-9]/g, "")).slice(0, CODE_LEN);
   return (
@@ -317,6 +334,7 @@ export function CodeBoxes({
       </div>
       <input
         aria-label={label}
+        autoFocus={autoFocus}
         value={value}
         onChange={(e) => {
           const el = e.target as HTMLInputElement;
@@ -362,7 +380,7 @@ export const AuthAlert = ({ children }: { children: ReactNode }) => (
   </p>
 );
 
-const Ic = ({ d, size, width = 1.9 }: { d: string; size: number; width?: number }) => (
+export const Ic = ({ d, size = 22, width = 1.9 }: { d: string; size?: number; width?: number }) => (
   <svg
     width={size}
     height={size}

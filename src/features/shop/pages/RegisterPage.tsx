@@ -1,13 +1,13 @@
-import { Link, navigate } from "@/app/router.tsx";
+import { navigate } from "@/app/router.tsx";
 import { useState, type FormEvent } from "react";
 import { api } from "@/lib/api.ts";
-import { getLocation } from "@/lib/location.ts";
-import { ErrorBox, PinIcon } from "@/components/ui.tsx";
+import { MapPicker } from "@/components/MapPicker.tsx";
 import { t } from "@/lib/i18n.ts";
 import { CUISINES } from "@shared/menu.ts";
-import { BackIcon } from "@/features/shop/icons.tsx";
+import { AuthAlert, AuthButton, AuthField, AuthFoot, AuthHead, AuthNote, AuthStage, ChoiceTiles, Ic } from "@/features/auth/kit/AuthKit.tsx";
+import { AuthSelect, IC, IcBox } from "@/features/auth/kit/AuthParts.tsx";
 
-const STEPS = ["1. ข้อมูลร้าน", "2. รับเงิน", "3. ตำแหน่ง"] as const;
+const METHODS = ["accept_pickup", "accept_delivery", "accept_dinein"] as const;
 
 /** สมัครเปิดร้าน 3 ขั้น (Shop-Signup): ข้อมูลร้าน → รับเงิน → ตำแหน่ง แล้วส่งให้ทีมงานตรวจ */
 export default function RegisterPage({ onDone }: { onDone: () => void }) {
@@ -26,15 +26,17 @@ export default function RegisterPage({ onDone }: { onDone: () => void }) {
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const bind = (k: keyof typeof f) => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) });
+  const bind = (k: keyof typeof f) => ({ value: f[k], onChange: (v: string) => setF({ ...f, [k]: v }) });
 
+  const go = (n: number) => {
+    setError(null);
+    setStep(n);
+    scrollTo(0, 0);
+  };
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (step < 2) return go(step + 1);
     setError(null);
-    if (step < STEPS.length - 1) {
-      setStep(step + 1);
-      return;
-    }
     setBusy(true);
     try {
       const { cuisine, ...rest } = f;
@@ -49,119 +51,87 @@ export default function RegisterPage({ onDone }: { onDone: () => void }) {
     }
   }
 
-  const back = () => (step > 0 ? setStep(step - 1) : history.length > 1 ? history.back() : navigate("/shop"));
-  const methodRows: [keyof typeof methods, string][] = [
-    ["accept_pickup", t("รับที่ร้าน (ลูกค้าบอกรหัสรับ)")],
-    ["accept_delivery", t("ร้านส่งเอง (ตั้งค่าส่งตามระยะทีหลัง)")],
-    ["accept_dinein", t("กินที่ร้าน (สแกน QR ที่โต๊ะ)")],
-  ];
+  const back = () => (step > 0 ? go(step - 1) : history.length > 1 ? history.back() : navigate("/shop"));
+  const now = (step + 1) as 1 | 2 | 3;
+  const steps = { names: [t("ข้อมูลร้าน"), t("รับเงิน"), t("ตำแหน่งร้าน")] as [string, string, string], now };
+  const title = [t("ร้านของคุณ"), t("เงินเข้าบัญชีไหน"), t("ร้านอยู่ตรงไหน")][step];
+  const ready = step === 0 ? !!f.name.trim() : step === 1 ? !!f.promptpay_id.trim() && !!f.promptpay_name.trim() : true;
 
   return (
-    <div className="phone shop-signup">
-      <div className="shop-m-head">
-        <button type="button" className="icon-btn shop-back" aria-label={t("ย้อนกลับ")} onClick={back}>
-          <BackIcon />
-        </button>
-        <h1>{t("สมัครเปิดร้าน")}</h1>
-      </div>
-      <ol className="shop-stepbar" aria-label={t("ขั้นตอนสมัคร")}>
-        {STEPS.map((s, i) => (
-          <li key={s} className={i <= step ? "on" : ""} aria-current={i === step ? "step" : undefined}>
-            <span className="bar" />
-            <span className="lbl">{t(s)}</span>
-          </li>
-        ))}
-      </ol>
-      <form className="shop-join-form" onSubmit={submit}>
-        <div className="shop-join-body shop-form">
-          <ErrorBox message={error} />
+    <AuthStage key={step} brand="shop" roomy steps={steps} mood={error ? "error" : "idle"}>
+      <AuthHead title={title} sub={t("ขั้นที่ {0} จาก {1}", { 0: now, 1: 3 })} step={now} onBack={back} />
+      <form className="ak-form" onSubmit={submit}>
+        {step === 0 && (
+          <>
+            <div className="ak-two">
+              <AuthField label={t("ชื่อร้าน")} required placeholder={t("เช่น ข้าวมันไก่ป้าแดง")} {...bind("name")} />
+              <AuthField label={t("เบอร์โทรร้าน")} type="tel" placeholder="08x-xxx-xxxx" note={t("ลูกค้าเห็นเบอร์นี้เมื่อสั่งให้ร้านส่ง")} {...bind("phone")} />
+              <AuthSelect label={t("ประเภทอาหารหลัก")} empty={t("เลือก")} options={CUISINES.map((c) => [c, t(c)])} {...bind("cuisine")} />
+              <AuthField label={t("ขายอะไร")} optional placeholder={t("เช่น ข้าวมันไก่ ต้ม ทอด")} {...bind("description")} />
+            </div>
+            <fieldset className="ak-set">
+              <legend>{t("ลูกค้ารับอาหารแบบไหนได้บ้าง")}</legend>
+              <ChoiceTiles
+                label={t("ลูกค้ารับอาหารแบบไหนได้บ้าง")}
+                picked={METHODS.filter((k) => methods[k])}
+                onPick={(k) => setMethods({ ...methods, [k]: !methods[k] })}
+                items={[
+                  { key: "accept_pickup", icon: <Ic d={IC.bag} size={26} />, label: t("รับที่ร้าน") },
+                  { key: "accept_delivery", icon: <Ic d={IC.bike} size={26} />, label: t("ร้านส่งเอง") },
+                  { key: "accept_dinein", icon: <Ic d={IC.eat} size={26} />, label: t("กินที่ร้าน") },
+                ]}
+              />
+            </fieldset>
+          </>
+        )}
+        {step === 1 && (
+          <>
+            <div className="ak-two">
+              <AuthField label={t("พร้อมเพย์")} required inputMode="numeric" placeholder={t("เบอร์โทรหรือเลขบัตร")} {...bind("promptpay_id")} />
+              <AuthField label={t("ชื่อบัญชี")} required placeholder={t("ชื่อตามบัญชีธนาคาร")} {...bind("promptpay_name")} />
+            </div>
+            <div>
+              <p className="ak-seen">{t("ลูกค้าจะเห็นแบบนี้ตอนจ่าย")}</p>
+              <div className="ak-pay">
+                <IcBox d={IC.qr} size={26} />
+                <span>
+                  {t("โอนให้")}
+                  <strong>{f.promptpay_name.trim() || t("ชื่อบัญชี")}</strong>
+                </span>
+              </div>
+            </div>
+            <AuthNote icon={<Ic d={IC.lock} />}>{t("เงินเข้าบัญชีร้านโดยตรง ทีมงานตรวจข้อมูลก่อนร้านขึ้นในแอป")}</AuthNote>
+          </>
+        )}
+        {step === 2 && (
+          <>
+            <MapPicker value={pin} onChange={setPin} height={300} />
+            <p className="ak-under" role="status">
+              {pin ? t("บันทึกตำแหน่งร้านแล้ว") : t("ยังไม่ได้ปักหมุด ข้ามไปก่อนได้ แล้วตั้งในตั้งค่าร้านทีหลัง")}
+            </p>
+            <AuthField
+              label={t("รหัสชวนจากร้านเพื่อน")}
+              optional
+              autoCapitalize="characters"
+              maxLength={8}
+              placeholder={t("เช่น K7M2QX")}
+              note={t("ร้านที่ชวนคุณจะได้ Token เมื่อร้านคุณขายได้ตามเงื่อนไข")}
+              {...bind("ref_code")}
+            />
+          </>
+        )}
+        {error && <AuthAlert>{error}</AuthAlert>}
+        <AuthFoot>
+          <AuthButton type="submit" busy={busy} disabled={!ready}>
+            {step === 0 ? t("ต่อไป: รับเงิน") : step === 1 ? t("ต่อไป: ตำแหน่งร้าน") : t("ส่งให้ทีมงานตรวจ")}
+          </AuthButton>
           {step === 0 && (
-            <>
-              <label className="field">
-                {t("ชื่อร้าน")}
-                <input className="input" required placeholder={t("เช่น ข้าวมันไก่ป้าแดง")} {...bind("name")} />
-              </label>
-              <label className="field">
-                {t("เบอร์โทรร้าน")}
-                <input className="input" type="tel" placeholder="08x-xxx-xxxx" {...bind("phone")} />
-                <span className="hint">{t("ลูกค้าเห็นเบอร์นี้เมื่อสั่งให้ร้านส่ง")}</span>
-              </label>
-              <label className="field">
-                {t("ประเภทอาหารหลัก")}
-                <select className="input" {...bind("cuisine")}>
-                  <option value="">{t("เลือก")}</option>
-                  {CUISINES.map((c) => (
-                    <option key={c} value={c}>
-                      {t(c)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                {t("ขายอะไร (สั้น ๆ)")}
-                <input className="input" placeholder={t("เช่น ข้าวมันไก่ ต้ม ทอด")} {...bind("description")} />
-              </label>
-              <fieldset className="shop-checks">
-                <legend>{t("วิธีรับที่ร้านเปิด")}</legend>
-                {methodRows.map(([k, label]) => (
-                  <label key={k}>
-                    <input type="checkbox" checked={methods[k]} onChange={(e) => setMethods({ ...methods, [k]: e.target.checked })} />
-                    {label}
-                  </label>
-                ))}
-              </fieldset>
-            </>
-          )}
-          {step === 1 && (
-            <>
-              <p className="muted" style={{ margin: 0 }}>
-                {t("ลูกค้าจะโอนเงินเข้าพร้อมเพย์ของร้านโดยตรง แอดมินจะตรวจข้อมูลก่อนร้านขึ้นในแอป")}
-              </p>
-              <label className="field">
-                {t("พร้อมเพย์รับเงิน (เบอร์โทรหรือเลขบัตร)")}
-                <input className="input" required inputMode="numeric" {...bind("promptpay_id")} />
-              </label>
-              <label className="field">
-                {t("ชื่อบัญชีพร้อมเพย์")}
-                <input className="input" required {...bind("promptpay_name")} />
-              </label>
-            </>
-          )}
-          {step === 2 && (
-            <>
-              <button
-                type="button"
-                className="btn"
-                style={{ justifyContent: "flex-start" }}
-                onClick={() =>
-                  getLocation()
-                    .then(setPin)
-                    .catch((e) => setError(e.message))
-                }
-              >
-                <PinIcon />
-                {pin ? t("บันทึกตำแหน่งร้านแล้ว") : t("ใช้ตำแหน่งปัจจุบันเป็นตำแหน่งร้าน (ใช้คิดค่าส่ง)")}
-              </button>
-              <span className="small muted">{t("ใส่รูปหน้าร้าน ปักหมุดละเอียด และเวลาเปิด-ปิด ได้ในตั้งค่าร้านระหว่างรอตรวจ")}</span>
-              <label className="field">
-                {t("รหัสชวนจากร้านเพื่อน (ถ้ามี)")}
-                <input className="input" autoCapitalize="characters" maxLength={8} placeholder={t("เช่น K7M2QX")} {...bind("ref_code")} />
-                <span className="hint">{t("ร้านที่ชวนคุณจะได้ Token เมื่อร้านคุณขายได้ตามเงื่อนไข")}</span>
-              </label>
-            </>
-          )}
-        </div>
-        <div className="shop-entry-foot">
-          <button className="btn primary block shop-big-btn" disabled={busy}>
-            {step === 0 ? t("ถัดไป: ตั้งค่ารับเงิน") : step === 1 ? t("ถัดไป: ตำแหน่งร้าน") : busy ? t("กำลังส่ง…") : t("ส่งให้แอดมินตรวจ")}
-          </button>
-          {step === 0 && (
-            <Link href="/shop/join" className="small" style={{ textAlign: "center" }}>
+            <AuthButton kind="text" onClick={() => navigate("/shop/join")}>
               {t("เป็นพนักงานร้าน? เข้าร่วมด้วยรหัสเชิญ")}
-            </Link>
+            </AuthButton>
           )}
-        </div>
+        </AuthFoot>
       </form>
-    </div>
+    </AuthStage>
   );
 }

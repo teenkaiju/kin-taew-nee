@@ -1,5 +1,6 @@
 /* ---------- ชิ้นส่วนหน้าเข้าสู่ระบบชุดใหม่ (docs/design/login) ใช้คู่กับ features/auth/kit/AuthKit.tsx ---------- */
-.ak {
+.ak,
+.ak-kit {
   --ak-bg: #c2410c;
   --ak-disc: #b13a0a;
   --ak-sub: #ffe9dc;
@@ -9,6 +10,8 @@
   --ak-d: min(340px, 88vw);
   --ak-out: cubic-bezier(0.2, 0.7, 0.2, 1);
   --ak-back: cubic-bezier(0.3, 1.35, 0.5, 1);
+}
+.ak {
   position: relative;
   min-height: 100dvh;
   overflow: hidden;
@@ -18,7 +21,8 @@
   display: flex;
   flex-direction: column;
 }
-.ak.shop {
+.ak.shop,
+.ak-kit.shop {
   --ak-bg: #7c2d12;
   --ak-disc: #6a240d;
   --ak-sub: #f3ddd3;
@@ -122,6 +126,16 @@
   gap: 6px;
 }
 
+.ak-form {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.ak-kit {
+  display: grid;
+  gap: 10px;
+}
 /* หัวหน้า */
 .ak-head {
   display: flex;
@@ -409,6 +423,504 @@
   text-align: center;
 }
 
+.ak-btn.white {
+  background: #fff;
+  color: #111;
+}
+/* มุมขวาบน: สลับภาษา */
+.ak-corner {
+  position: absolute;
+  z-index: 2;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 16px;
+}
+.ak-corner .lang-switch {
+  gap: 0;
+}
+.ak-corner.on .lang-switch {
+  border-color: rgb(255 255 255 / 0.45);
+  background: none;
+}
+.ak-corner.on .lang-switch button {
+  background: none;
+  color: #fff;
+}
+.ak-corner.on .lang-switch button.on {
+  background: #fff;
+  color: var(--ak-bg);
+}
+.ak:has(.ak-corner) .ak-stage {
+  padding-top: calc(84px + env(safe-area-inset-top));
+}
+/* ข้อความเล็กท้ายหน้า และลิงก์แถวเดียว */
+.ak-fine {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #6e6e73;
+  text-align: center;
+}
+.ak-fine a {
+  display: inline-block;
+  padding: 4px 0;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ak-under {
+  font-size: 14px;
+  color: #6e6e73;
+  text-align: center;
+}
+.ak-duo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+}
+.ak-duo .ak-btn {
+  width: auto;
+  padding: 0 14px;
+}
+.ak-duo .ak-btn + .ak-btn::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  margin: 0 4px 0 -14px;
+  border-radius: 50%;
+  background: #cfcfd4;
+}
+.ak-h2 {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.ak-g {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  display: grid;
+  place-items: center;
+}
+.ak-btn.line .ak-line {
+  color: #06a94d;
+  font-weight: 800;
+}
+.ak-line {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+.ak-dim {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.ak-link {
+  align-self: flex-end;
+  min-height: 44px;
+  margin: -12px 0;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: #9a3412;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ak-again {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: #9a3412;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ak-again:disabled {
+  color: #6e6e73;
+  font-weight: 400;
+  cursor: default;
+}
+/* บัญชีทดลองและรหัสทดสอบ (พับไว้) */
+.ak-demo > summary {
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  list-style: none;
+  color: #6e6e73;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.ak-demo > summary::-webkit-details-marker {
+  display: none;
+}
+.ak .dev-login {
+  text-align: center;
+}
+.ak .dev-login form {
+  text-align: left;
+}
+/* ช่องเลือก */
+.ak-field select {
+  box-sizing: border-box;
+  width: 100%;
+  height: 56px;
+  padding: 0 44px 0 16px;
+  border: 1px solid #cfcfd4;
+  border-radius: 16px;
+  background: #fff;
+  color: #111;
+  font: inherit;
+  font-size: 17px;
+  appearance: none;
+}
+.ak-field select:focus {
+  outline: 2px solid #c2410c;
+  outline-offset: -1px;
+}
+.ak-field select + svg {
+  position: absolute;
+  right: 14px;
+  top: 17px;
+  pointer-events: none;
+}
+/* การ์ดเลือกทาง */
+.ak-cards {
+  display: grid;
+  gap: 12px;
+}
+.ak-card {
+  box-sizing: border-box;
+  min-height: 104px;
+  padding: 18px;
+  border: 1px solid #dcdce0;
+  border-radius: 22px;
+  background: #fff;
+  color: inherit;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ak-card > span:not(.ak-ic) {
+  flex: 1;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #6e6e73;
+}
+.ak-card strong {
+  display: block;
+  color: #111;
+  font-size: 18px;
+}
+.ak-ic {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #ffede3;
+  color: #9a3412;
+  display: grid;
+  place-items: center;
+}
+/* ข้อตกลง */
+.ak-points {
+  list-style: none;
+  display: grid;
+  gap: 18px;
+}
+.ak-points li {
+  display: flex;
+  gap: 14px;
+}
+.ak-points .ak-ic {
+  width: 42px;
+  height: 42px;
+}
+.ak-points strong {
+  display: block;
+  font-size: 16px;
+}
+.ak-points li > span:last-child {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #55555a;
+}
+.ak-draft {
+  align-self: flex-start;
+  padding: 5px 12px;
+  border-radius: 12px;
+  background: #fff3d6;
+  color: #7a4a00;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ak-more {
+  align-self: flex-start;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #9a3412;
+  font-weight: 600;
+  text-decoration: none;
+}
+.ak-ticks {
+  margin: auto -20px calc(-28px - env(safe-area-inset-bottom));
+  padding: 14px 20px calc(20px + env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0;
+  background: #f6f6f6;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ak-tick {
+  min-height: 44px;
+  padding: 4px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.ak-tick input {
+  flex: none;
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  border: 2px solid #8e8e93;
+  border-radius: 9px;
+  background: #fff;
+  cursor: pointer;
+}
+.ak-tick input:checked {
+  border-color: #c2410c;
+  background: #c2410c
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")
+    center / 20px no-repeat;
+}
+.ak-tick small {
+  display: block;
+  font-size: 13px;
+  color: #6e6e73;
+}
+.ak-tick a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ak-ticks .ak-btn.main {
+  margin-top: 8px;
+}
+/* หน้าข้อตกลง: อ่านซ้าย ติ๊กขวา (จอกว้าง) */
+.ak-read {
+  box-sizing: border-box;
+  padding: calc(28px + env(safe-area-inset-top)) 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.ak-side {
+  margin-top: auto;
+}
+.ak-terms .ak-ticks {
+  margin: 0;
+}
+/* ชื่อเล่นในฟองคำ */
+.ak-hello {
+  position: relative;
+  height: 176px;
+  overflow: hidden;
+  border-radius: 26px;
+  background: var(--ak-bg);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0 20px 26px 44px;
+}
+.ak-hello::before {
+  content: "";
+  position: absolute;
+  left: -48px;
+  top: -20px;
+  width: 260px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--ak-disc);
+}
+.ak-hello > * {
+  position: relative;
+}
+.ak-bubble {
+  display: block;
+  width: max-content;
+  align-self: center;
+  max-width: 48%;
+  padding: 10px 18px 12px;
+  border-radius: 20px 20px 20px 4px;
+  background: #fff;
+  color: #9a3412;
+  font-size: 14px;
+}
+.ak-bubble strong {
+  display: block;
+  font-size: 24px;
+  line-height: 1.35;
+  color: #7c2d12;
+  overflow-wrap: anywhere;
+}
+.ak-speech {
+  position: absolute;
+  z-index: 2;
+  left: calc(50% + 118px);
+  top: 44px;
+}
+.ak-speech .ak-bubble {
+  max-width: 200px;
+}
+.ak-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: #f6f6f6;
+  font-size: 15px;
+}
+.ak-toggle small {
+  display: block;
+  font-size: 13px;
+  color: #6e6e73;
+}
+/* สมัครร้าน เข้าร่วมร้าน */
+.ak-set {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.ak-set legend {
+  padding: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ak-two {
+  display: grid;
+  gap: 20px;
+}
+.ak-seen {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: #6e6e73;
+}
+.ak-pay {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 20px;
+  background: #f1f1f3;
+  font-size: 14px;
+  color: #6e6e73;
+}
+.ak-pay strong {
+  display: block;
+  font-size: 17px;
+  color: #111;
+  overflow-wrap: anywhere;
+}
+.ak-pay .ak-ic {
+  background: #fff;
+  color: #111;
+}
+.ak-shop {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px;
+  border-radius: 24px;
+  background: var(--ak-bg);
+  color: var(--ak-sub);
+  font-size: 15px;
+}
+.ak-shop strong {
+  display: block;
+  font-size: 20px;
+  color: #fff;
+}
+.ak-shop :is(img, .ak-ic) {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  object-fit: cover;
+  background: #fff;
+}
+.ak-can {
+  list-style: none;
+  display: grid;
+  gap: 14px;
+  font-size: 16px;
+}
+.ak-can li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ak-can i {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #ffede3;
+  color: #9a3412;
+  display: grid;
+  place-items: center;
+}
+.ak-can .no {
+  color: #6e6e73;
+}
+.ak-can .no i {
+  background: #ececee;
+  color: #55555a;
+}
+/* รอทีมงานตรวจ (อยู่ในโครงหน้าร้าน) */
+.ak-wait {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 26px 24px;
+  border-radius: 28px;
+  background: var(--ak-bg);
+  color: var(--ak-sub);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.ak-wait h1 {
+  margin: 2px 0 6px;
+  font-size: 26px;
+  line-height: 1.3;
+  color: #fff;
+}
+.ak-wait p {
+  margin: 0;
+}
+.ak-wait .ak-pinto {
+  flex: none;
+}
+/* หน้าสำเร็จ */
+.ak.done .ak-sheet {
+  background: none;
+  border-radius: 0;
+}
 /* ---------- ปิ่นโต ---------- */
 .ak-pinto {
   display: block;
@@ -549,6 +1061,137 @@
   }
 }
 
+/* จอกว้าง: รายละเอียดของแต่ละหน้า */
+@media (min-width: 700px) {
+  .ak:has(.ak-corner) .ak-stage {
+    padding-top: 24px;
+  }
+  .ak-link {
+    margin: -12px 0;
+  }
+  .ak-two {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ak-cards {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ak-card {
+    position: relative;
+    min-height: 236px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 24px;
+    border-radius: 28px;
+  }
+  .ak-card > span:not(.ak-ic) {
+    flex: none;
+  }
+  .ak-card > svg {
+    position: absolute;
+    right: 20px;
+    top: 24px;
+  }
+  .ak-ticks {
+    margin: 0;
+    padding: 20px;
+    border-radius: 28px;
+  }
+  .ak-read {
+    padding: 48px 48px 20px;
+  }
+  .ak-side {
+    display: grid;
+    justify-items: center;
+    gap: 24px;
+    padding: 40px 32px;
+    background: var(--ak-bg);
+    color: #fff;
+  }
+  .ak-side,
+  .ak.shop .ak-side {
+    --ak-d: 220px;
+  }
+  .ak-side .ak-pinto {
+    zoom: 0.6;
+  }
+  .ak-side .ak-ticks {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 480px;
+    background: #fff;
+    color: #111;
+  }
+  .ak.done {
+    flex-direction: column;
+  }
+  .ak.done .ak-stage {
+    flex: 1;
+    width: auto;
+    height: auto;
+    gap: 40px;
+  }
+  .ak.hero.done .ak-sheet {
+    flex: none;
+    border-radius: 0;
+    padding: 0 32px 80px;
+  }
+}
+@media (min-width: 1000px) {
+  .ak-read {
+    flex: 1;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 64px 56px;
+  }
+  .ak-side,
+  .ak.shop .ak-side {
+    --ak-d: 340px;
+  }
+  .ak-side {
+    position: sticky;
+    top: 0;
+    box-sizing: border-box;
+    width: 42%;
+    min-height: 100dvh;
+    margin: 0;
+    align-content: space-around;
+    align-self: flex-start;
+    border-radius: 40px 0 0 40px;
+  }
+  .ak-side .ak-pinto {
+    zoom: 1;
+  }
+  .ak-stage {
+    position: sticky;
+    top: 0;
+    box-sizing: border-box;
+    min-height: 600px;
+    height: 100dvh;
+    align-self: flex-start;
+  }
+  .ak-corner.on .lang-switch {
+    border-color: #e5e5ea;
+  }
+  .ak-corner.on .lang-switch button {
+    color: #55555a;
+  }
+  .ak-corner.on .lang-switch button.on {
+    background: #111;
+    color: #fff;
+  }
+  .ak-speech {
+    left: 54%;
+    top: auto;
+    bottom: calc(50% + 196px);
+  }
+  .ak.done .ak-stage {
+    position: static;
+    min-height: 0;
+    align-self: stretch;
+  }
+}
+
 /* ---------- การเคลื่อนไหว · เปิดแอป 1.6 วินาที (0.1 วินาที = 6.25%) ---------- */
 @media (prefers-reduced-motion: no-preference) {
   .ak-pinto.m-open :is(.ak-frame, .ak-t1, .ak-t2, .ak-body, .ak-badge),
@@ -667,7 +1310,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ak-steam {
+  .ak-pinto:is(.m-open, .m-idle, .m-done) .ak-steam {
     opacity: 0.4;
   }
   .ak *,

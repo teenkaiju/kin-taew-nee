@@ -1,140 +1,84 @@
-/** แอปร้านค้า: หน้าเข้าสู่ระบบ (ยังไม่เข้า) และหน้าเลือก "เปิดร้านใหม่ / เข้าร่วมร้าน" (บัญชีที่ยังไม่อยู่ในร้านไหน) — ตามแคนวาส Login-S-* */
-import type { ReactNode } from "react";
-import { Link } from "@/app/router.tsx";
+/** แอปร้านค้า: หน้าเข้าสู่ระบบ (เลือกได้เลยว่ามีร้านแล้ว เปิดร้านใหม่ หรือเป็นพนักงาน) และหน้าเลือกทางของบัญชีที่ยังไม่อยู่ในร้านไหน */
+import { useState } from "react";
+import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { DemoCard, DevLoginForm, ProviderButtons, logoutTo, useAuthConfig } from "@/features/auth/LoginOptions.tsx";
+import { AuthProviders, DemoCard, TryOut, logoutTo, useAuthConfig, useGoing, useLoginProblem, useOpening } from "@/features/auth/LoginOptions.tsx";
+import { EmailFlow } from "@/features/auth/EmailFlow.tsx";
+import { AuthAlert, AuthButton, AuthFoot, AuthHead, AuthNote, AuthStage, ChoiceTiles, Ic } from "@/features/auth/kit/AuthKit.tsx";
+import { AuthCard, IC } from "@/features/auth/kit/AuthParts.tsx";
 import { Loading } from "@/components/ui.tsx";
 import { LangSwitch } from "@/components/LangSwitch.tsx";
-import { useNarrow } from "@/lib/use-narrow.ts";
+import { useWide } from "@/lib/use-wide.ts";
 import { t, locale } from "@/lib/i18n.ts";
 
-const Ic = ({ size = 22, children }: { size?: number; children: ReactNode }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-    {children}
-  </svg>
-);
-const StoreIc = () => (
-  <Ic>
-    <path d="M4 10l1.5-5h13L20 10" />
-    <path d="M4 10v9h16v-9" />
-    <path d="M4 10c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 3 3" />
-  </Ic>
-);
-const KeyIc = () => (
-  <Ic>
-    <circle cx="8" cy="15" r="4" />
-    <path d="M11 12l9-9M16 7l3 3" />
-  </Ic>
-);
-const Chev = () => (
-  <span className="chev">
-    <Ic size={18}>
-      <path d="M9 5l7 7-7 7" />
-    </Ic>
-  </span>
-);
+type Who = "have" | "open" | "staff";
+/** เลือกแล้ว next เปลี่ยนตาม → เข้าสู่ระบบเสร็จไปหน้านั้นทันที */
+const GO: Record<Who, string> = { have: "/shop", open: "/shop/register", staff: "/shop/join" };
 
-/** การ์ดตัวเลือกใหญ่ (ไอคอนวงกลม + หัวข้อ + คำอธิบาย + ลูกศร) */
-function ChoiceCard({ href, icon, title, sub, on = false }: { href?: string; icon: ReactNode; title: string; sub: string; on?: boolean }) {
-  const body = (
-    <>
-      <span className="ic">{icon}</span>
-      <span className="txt">
-        <strong>{title}</strong>
-        <span>{sub}</span>
-      </span>
-      {href && <Chev />}
-    </>
-  );
-  return href ? (
-    <Link href={href} className={on ? "shop-choice on" : "shop-choice"} aria-current={on ? "step" : undefined}>
-      {body}
-    </Link>
-  ) : (
-    <div className="shop-choice">{body}</div>
-  );
-}
-
-export function ShopLogin({ next }: { next: string }) {
+export function ShopLogin({ next, errorKey = "" }: { next: string; errorKey?: string }) {
   const cfg = useAuthConfig();
-  const narrow = useNarrow();
+  const wide = useWide();
+  const [email, setEmail] = useState(false);
+  const [going, setGoing] = useGoing();
+  const problem = useLoginProblem(errorKey);
+  const opening = useOpening(!errorKey);
   if (!cfg) return <Loading />;
-  const providers = cfg.google || !!cfg.line;
-  const terms = (
-    <p className="small muted shop-entry-terms">
-      {t("ครั้งแรกที่เข้าใช้ จะให้อ่านและกดยอมรับ")} <Link href="/terms">{t("ข้อกำหนดการใช้งาน")}</Link> {t("และ")} <Link href="/privacy">{t("นโยบายความเป็นส่วนตัว")}</Link>
-    </p>
-  );
-  // กดเลือก "สมัครร้าน / ใส่รหัสเชิญ" ก่อนเข้าสู่ระบบได้: ไปที่ /shop/register หรือ /shop/join
-  // ซึ่งยังไม่ได้เข้าระบบก็ขึ้นหน้านี้ แต่ next เปลี่ยน → เข้าสู่ระบบเสร็จแล้วไปหน้านั้นทันที
-  const picked = next === "/shop/register" || next === "/shop/join";
-  const choices = (
-    <>
-      <div className="shop-or">{picked ? t("เลือกแล้ว เข้าสู่ระบบด้านบน แล้วไปต่อให้ทันที") : t("เลือกก่อนก็ได้ เข้าสู่ระบบแล้วไปต่อทันที")}</div>
-      <ChoiceCard href="/shop/register" on={next === "/shop/register"} icon={<StoreIc />} title={t("ยังไม่มีร้าน")} sub={t("สมัครเปิดร้าน ทีมงานตรวจก่อนเปิดรับออเดอร์")} />
-      <ChoiceCard href="/shop/join" on={next === "/shop/join"} icon={<KeyIc />} title={t("เป็นพนักงานร้าน")} sub={t("ใส่รหัสเชิญ 6 ตัวที่เจ้าของร้านส่งให้")} />
-    </>
-  );
-  const login = (
-    <>
-      <ProviderButtons cfg={cfg} next={next} />
-      {cfg.demo && <DemoCard primary={!providers} focus="shop" />}
-      <DevLoginForm cfg={cfg} open={!providers && !cfg.demo} />
-    </>
-  );
-  if (narrow)
-    return (
-      <div className="phone shop-entry-m">
-        <div className="shop-entry-top">
-          <h1>{t("สำหรับร้านค้า")}</h1>
-          <LangSwitch />
-        </div>
-        <div className="shop-entry-brand">
-          <img src="/icons/logo-256.png" alt={t("ไอคอนกินแถวนี้")} width={64} height={64} />
-          <span className="stack" style={{ gap: 2 }}>
-            <strong>{t("กินแถวนี้ ร้านค้า")}</strong>
-            <span className="muted">{t("เจ้าของร้านและพนักงานเข้าที่นี่")}</span>
-          </span>
-        </div>
-        <div className="shop-entry-body">
-          {login}
-          {choices}
-        </div>
-        <div className="shop-entry-foot plain">
-          {terms}
-          <Link href="/" className="shop-entry-cust">
-            {t("มาสั่งอาหาร? ไปหน้าลูกค้า")}
-          </Link>
-        </div>
-      </div>
-    );
+  if (email && cfg.email) return <EmailFlow brand="shop" next={next} onBack={() => setEmail(false)} />;
+  const who: Who = next === GO.open ? "open" : next === GO.staff ? "staff" : "have";
+  const hint: Record<Who, string> = {
+    have: t("เข้าแล้วไปหน้าออเดอร์ทันที"),
+    open: t("กรอก 3 ขั้น ทีมงานตรวจก่อนเปิดรับออเดอร์"),
+    staff: t("เตรียมรหัสเชิญ 6 ตัวจากเจ้าของร้าน"),
+  };
+  const anyProvider = cfg.google || !!cfg.line;
   return (
-    <div className="shop-entry-desk">
-      <section className="shop-entry-side">
-        <img src="/icons/logo-256.png" alt={t("ไอคอนกินแถวนี้")} width={112} height={112} />
-        <h1>
-          {t("กินแถวนี้")}
-          <br />
-          {t("สำหรับร้านค้า")}
-        </h1>
-        <p>{t("รับออเดอร์ ตอบแชทลูกค้า ดูยอดขาย เงินเข้าพร้อมเพย์ร้านโดยตรง")}</p>
-      </section>
-      <main className="shop-entry-main">
-        <div className="shop-entry-col">
-          <div className="row between">
-            <h2>{t("เข้าสู่ระบบร้านค้า")}</h2>
-            <LangSwitch />
-          </div>
-          <span className="shop-entry-lead">{t("เจ้าของร้านและพนักงานเข้าที่นี่ ใช้บัญชีเดียวกับตอนสั่งอาหารได้")}</span>
-          {login}
-          {choices}
-          {terms}
-          <Link href="/" className="shop-entry-cust">
-            {t("มาสั่งอาหาร? ไปหน้าลูกค้า")}
-          </Link>
+    <AuthStage
+      brand="shop"
+      hero
+      mood={going ? "busy" : problem ? (problem.calm ? "still" : "error") : opening ? "open" : "idle"}
+      title={t("กินแถวนี้ ร้านค้า")}
+      sub={t("รับออเดอร์ ตอบแชท ดูยอดขาย")}
+      corner={<LangSwitch short />}
+    >
+      {wide && <h2 className="ak-h2">{t("เข้าสู่ระบบ")}</h2>}
+      <ChoiceTiles
+        label={t("คุณเข้าในฐานะอะไร")}
+        picked={[who]}
+        onPick={(k) => k !== who && navigate(GO[k], true)}
+        items={[
+          { key: "have", icon: <Ic d={IC.clip} size={26} />, label: t("มีร้านแล้ว") },
+          { key: "open", icon: <Ic d={IC.store} size={26} />, label: t("เปิดร้านใหม่") },
+          { key: "staff", icon: <Ic d={IC.key} size={26} />, label: t("เป็นพนักงาน") },
+        ]}
+      />
+      {problem ? (
+        problem.calm ? (
+          <AuthNote>{problem.text}</AuthNote>
+        ) : (
+          <AuthAlert>{problem.text}</AuthAlert>
+        )
+      ) : (
+        <p className="ak-under" role="status">
+          {hint[who]}
+        </p>
+      )}
+      <AuthProviders cfg={cfg} next={next} going={going} onGo={setGoing} again={!!problem} />
+      {cfg.email && (
+        <div className={going ? "ak-dim" : undefined}>
+          <AuthButton kind={anyProvider ? "line" : "main"} icon={<Ic d={IC.mail} />} onClick={() => setEmail(true)}>
+            {t("ใช้อีเมลและรหัสผ่าน")}
+          </AuthButton>
         </div>
-      </main>
-    </div>
+      )}
+      <p className="ak-fine">
+        {t("ใช้บัญชีเดียวกับตอนสั่งอาหารได้")}
+        <br />
+        {t("ครั้งแรกจะให้อ่าน")} <Link href="/terms">{t("ข้อตกลง")}</Link> {t("และ")} <Link href="/privacy">{t("ความเป็นส่วนตัว")}</Link> {t("ก่อน")}
+        <br />
+        <Link href="/">{t("มาสั่งอาหาร? ไปหน้าลูกค้า")}</Link>
+      </p>
+      <TryOut cfg={cfg} focus="shop" />
+    </AuthStage>
   );
 }
 
@@ -143,71 +87,48 @@ export function ShopChoose() {
   const u = me?.user;
   if (!u) return null;
   const removed = me?.removed_from;
-  const via = u.via === "line" ? "LINE" : u.via === "google" ? "Google" : null;
+  const out = () => logoutTo(reload, "/shop");
   if (removed && !u.is_demo)
     return (
-      <div className="phone shop-removed">
-        <div className="shop-removed-body">
-          <span className="shop-removed-ic">
-            <Ic size={30}>
-              <path d="M4 10l1.5-5h13L20 10v9H4z" />
-              <path d="M9 14h6" />
-            </Ic>
-          </span>
-          <strong className="shop-removed-title">{t("คุณไม่ได้อยู่ในร้าน {0} แล้ว", { 0: removed.name })}</strong>
-          <span className="shop-removed-text">
-            {t("เจ้าของร้านเอาบัญชีนี้ออกจากทีมเมื่อ {0} ถ้าไม่ได้ตั้งใจ บอกเจ้าของร้านให้ส่งรหัสเชิญใหม่", {
-              0: new Date(removed.at * 1000).toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
-            })}
-          </span>
-          <div className="shop-ok-box">
-            <Ic size={18}>
-              <circle cx="12" cy="12" r="9" />
-              <path d="M8 12l3 3 5-6" />
-            </Ic>
-            <span>{t("บัญชีของคุณยังใช้สั่งอาหารได้ตามปกติ")}</span>
-          </div>
-        </div>
-        <div className="shop-entry-foot">
-          <Link href="/shop/join" className="btn primary block shop-big-btn">
-            {t("ใส่รหัสเชิญใหม่")}
-          </Link>
-          <Link href="/" className="btn block shop-big-btn shop-text-btn">
+      <AuthStage brand="shop" mood="error">
+        <AuthHead
+          title={t("คุณไม่ได้อยู่ในร้าน {0} แล้ว", { 0: removed.name })}
+          sub={t("เจ้าของร้านเอาบัญชีนี้ออกจากทีมเมื่อ {0} ถ้าไม่ได้ตั้งใจ บอกเจ้าของร้านให้ส่งรหัสเชิญใหม่", {
+            0: new Date(removed.at * 1000).toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
+          })}
+        />
+        <AuthNote icon={<Ic d={IC.check} />}>{t("บัญชีของคุณยังใช้สั่งอาหารได้ตามปกติ")}</AuthNote>
+        <AuthFoot>
+          <AuthButton onClick={() => navigate("/shop/join")}>{t("ใส่รหัสเชิญใหม่")}</AuthButton>
+          <AuthButton kind="line" onClick={() => navigate("/shop/register")}>
+            {t("เปิดร้านใหม่")}
+          </AuthButton>
+          <AuthButton kind="text" onClick={() => navigate("/")}>
             {t("ไปหน้าสั่งอาหาร")}
-          </Link>
-          <Link href="/shop/register" className="small" style={{ textAlign: "center" }}>
-            {t("หรือเปิดร้านใหม่")}
-          </Link>
-        </div>
-      </div>
+          </AuthButton>
+        </AuthFoot>
+      </AuthStage>
     );
   return (
-    <div className="phone shop-choose">
-      <div className="shop-choose-head">
-        <img src="/icons/logo-256.png" alt={t("ไอคอนกินแถวนี้")} width={56} height={56} />
-        <h1>{t("สวัสดี {0}", { 0: u.nickname || u.name || t("ผู้ใช้") })}</h1>
-        <span className="shop-entry-lead">{t("บัญชีนี้ยังไม่ได้อยู่ในร้านไหน จะทำอะไรต่อ")}</span>
-      </div>
-      <div className="shop-entry-body">
-        {u.is_demo && <DemoCard primary focus="shop" />}
-        {!u.is_demo && (
-          <>
-            <ChoiceCard href="/shop/register" icon={<StoreIc />} title={t("เปิดร้านใหม่")} sub={t("กรอกข้อมูลร้าน พร้อมเพย์ และรูป 3 ขั้น แล้วรอทีมงานตรวจ")} />
-            <ChoiceCard href="/shop/join" icon={<KeyIc />} title={t("เข้าร่วมร้านด้วยรหัสเชิญ")} sub={t("สำหรับพนักงานหน้าร้าน ครัว หรือพนักงานส่ง")} />
-          </>
-        )}
-      </div>
-      <div className="shop-entry-foot">
-        <span className="small muted" style={{ textAlign: "center" }}>
-          {via && u.email ? t("เข้าด้วย {0} · {1}", { 0: via, 1: u.email }) : u.email}
-        </span>
-        <button className="btn block shop-big-btn shop-text-btn" onClick={() => logoutTo(reload, "/shop")}>
-          {t("ใช้บัญชีอื่น")}
-        </button>
-        <Link href="/" className="small" style={{ textAlign: "center" }}>
+    <AuthStage brand="shop" roomy>
+      <AuthHead title={t("เริ่มแบบไหนดี")} sub={t("บัญชีนี้ยังไม่ได้อยู่ในร้านไหน")} />
+      {u.is_demo ? (
+        <DemoCard focus="shop" />
+      ) : (
+        <div className="ak-cards">
+          <AuthCard href="/shop/register" icon={IC.store} title={t("เปิดร้านใหม่")} sub={t("กรอก 3 ขั้น ทีมงานตรวจก่อนเปิดรับออเดอร์")} />
+          <AuthCard href="/shop/join" icon={IC.key} title={t("เข้าร่วมร้าน")} sub={t("ใช้รหัสเชิญ 6 ตัวจากเจ้าของร้าน")} />
+        </div>
+      )}
+      <AuthNote icon={<Ic d={IC.team} />}>{t("เข้าผิดบัญชีหรือเปล่า ตอนนี้ใช้ {0}", { 0: u.email || u.nickname || u.name || t("ผู้ใช้") })}</AuthNote>
+      <AuthFoot>
+        <AuthButton kind="text" onClick={out}>
+          {t("ออกจากระบบ")}
+        </AuthButton>
+        <AuthButton kind="text" onClick={() => navigate("/")}>
           {t("ไปหน้าสั่งอาหาร")}
-        </Link>
-      </div>
-    </div>
+        </AuthButton>
+      </AuthFoot>
+    </AuthStage>
   );
 }

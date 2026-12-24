@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@/app/router.tsx";
 import { api } from "@/lib/api.ts";
 import { locale, t } from "@/lib/i18n.ts";
+import { PintoMark } from "@/features/auth/kit/AuthKit.tsx";
 import type { MyShop } from "@/features/shop/ShopApp.tsx";
 import { ChatIcon, CheckIcon, ChevronIcon, ClockIcon, DocIcon, PhotoIcon } from "@/features/shop/icons.tsx";
 
@@ -19,7 +20,7 @@ export default function PendingPage({ shop }: { shop: MyShop }) {
     : "";
   const box =
     shop.status === "pending"
-      ? { tone: "warn", title: t("ส่งใบสมัครแล้ว รอทีมงานตรวจ"), body: t("เราจะแจ้งผ่านแอปเมื่ออนุมัติ ปกติไม่เกิน 1 วันทำการ") }
+      ? { tone: "warn", title: t("กำลังตรวจร้าน"), body: t("เราจะแจ้งผ่านแอปเมื่ออนุมัติ ปกติไม่เกิน 1 วันทำการ") }
       : shop.status === "changes_requested"
         ? { tone: "warn", title: t("แอดมินขอให้แก้ไขข้อมูล"), body: t("แก้ตามหมายเหตุแล้วทีมงานจะตรวจอีกครั้ง") }
         : { tone: "bad", title: t("ร้านไม่ผ่านการอนุมัติ"), body: t("สอบถามเหตุผลหรือส่งข้อมูลเพิ่มได้ที่ทีมงาน") };
@@ -39,16 +40,23 @@ export default function PendingPage({ shop }: { shop: MyShop }) {
   ];
   return (
     <div className="shop-pending">
-      <h1>{shop.name}</h1>
-      <div className={`shop-status-box ${box.tone}`} role="status">
-        <strong>{box.title}</strong>
-        <span>{box.body}</span>
-        {shop.admin_note && (
+      <div className="ak-kit shop">
+        <div className="ak-wait" role="status">
+          <div>
+            <p>{shop.name}</p>
+            <h1>{box.title}</h1>
+            <p>{box.body}</p>
+          </div>
+          <PintoMark brand="shop" height={104} mood={shop.status === "pending" ? "wait" : shop.status === "changes_requested" ? "still" : "error"} />
+        </div>
+      </div>
+      {shop.admin_note && (
+        <div className={`shop-status-box ${box.tone}`}>
           <span>
             <b>{t("หมายเหตุจากแอดมิน:")}</b> {shop.admin_note}
           </span>
-        )}
-      </div>
+        </div>
+      )}
       <ol className="shop-steps">
         {steps.map((s, i) => (
           <li key={i} className={s.done ? "done" : ""}>
