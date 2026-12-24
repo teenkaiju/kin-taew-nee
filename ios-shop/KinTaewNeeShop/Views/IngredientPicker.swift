@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// เลือกวัตถุดิบจากรายชื่อสำเร็จรูป (ค้นหา แยกหมวด เลือกหลายอย่าง) ไม่มีค่อยพิมพ์เพิ่ม · คู่กับ IngredientPicker.tsx และ IngredientPicker.kt
-/// item = เลือกวัตถุดิบของเมนูนี้ · nil = เพิ่มเข้าร้าน แล้วเลือกได้ว่าใช้กับเมนูไหน
+/// draft = เลือกให้ฟอร์มเมนู (ยังไม่บันทึก) · nil = เพิ่มเข้าร้าน แล้วเลือกได้ว่าใช้กับเมนูไหน
 struct IngredientSheet: View {
-    let item: MenuItem?
+    struct Draft { let name: String; let picked: [String]; let onPick: ([String]) -> Void }
+    let draft: Draft?
     @ObservedObject var menu: Loader<MenuResponse>
     @Environment(\.dismiss) private var dismiss
     @State private var data: IngredientNames?
@@ -15,11 +16,10 @@ struct IngredientSheet: View {
     @State private var busy = false
     private static let max = 8
 
-    init(item: MenuItem?, menu: Loader<MenuResponse>) {
-        self.item = item
+    init(draft: Draft? = nil, menu: Loader<MenuResponse>) {
+        self.draft = draft
         self.menu = menu
-        let ids = item?.ingredients ?? []
-        _picked = State(initialValue: (menu.data?.ingredients ?? []).filter { ids.contains($0.id) }.map(\.name))
+        _picked = State(initialValue: draft?.picked ?? [])
     }
 
     private var own: [Ingredient] { menu.data?.ingredients ?? [] }
@@ -49,7 +49,7 @@ struct IngredientSheet: View {
         NavigationStack {
             Group { if using == nil { names } else { menus } }
                 .background(Theme.bgSoft)
-                .navigationTitle(item.map { "วัตถุดิบของ \($0.name)" } ?? "เพิ่มวัตถุดิบ")
+                .navigationTitle(draft.map { $0.name.isEmpty ? "วัตถุดิบหลัก" : "วัตถุดิบของ \($0.name)" } ?? "เพิ่มวัตถุดิบ")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } } }
         }
@@ -74,7 +74,7 @@ struct IngredientSheet: View {
                 if find.isEmpty, let s = data?.suggest, !s.isEmpty { section("แนะนำสำหรับเมนูนี้") { ForEach(s, id: \.self) { chip($0) } } }
                 if find.isEmpty, !typed.isEmpty { section("พิมพ์เพิ่มเอง") { ForEach(typed, id: \.self) { chip($0) } } }
                 let mine = own.filter { hit($0.name) }
-                if !mine.isEmpty, item != nil {
+                if !mine.isEmpty, draft != nil {
                     section("ร้านมีอยู่แล้ว") { ForEach(mine) { x in chip(x.name, x.available ? x.name : "\(x.name) (หมด)") } }
                 } else if !mine.isEmpty, !find.isEmpty {
                     Text("ร้านมีอยู่แล้ว: " + mine.map(\.name).joined(separator: " · ")).hint()
@@ -97,11 +97,14 @@ struct IngredientSheet: View {
             .background(Theme.bgSoft)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Button(item != nil ? "บันทึก \(picked.count)/\(Self.max) อย่าง" : picked.isEmpty ? "แตะเลือกวัตถุดิบ" : "ต่อไป · เลือกแล้ว \(picked.count) อย่าง") {
-                if item != nil || items.isEmpty { save([]) } else { using = [] }
+            Button(draft != nil ? "ใช้ \(picked.count)/\(Self.max) อย่าง" : picked.isEmpty ? "แตะเลือกวัตถุดิบ" : "ต่อไป · เลือกแล้ว \(picked.count) อย่าง") {
+                if let draft {
+                    draft.onPick(picked)
+                    dismiss()
+                } else if items.isEmpty { save([]) } else { using = [] }
             }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(busy || data == nil || (item == nil && picked.isEmpty))
+            .disabled(busy || data == nil || (draft == nil && picked.isEmpty))
             .padding(16)
             .background(.bar)
         }
@@ -146,12 +149,12 @@ struct IngredientSheet: View {
 
     private func flip(_ name: String) {
         if let i = picked.firstIndex(of: name) { picked.remove(at: i) }
-        else if item != nil, picked.count >= Self.max { Toast.show("เมนูหนึ่งเลือกวัตถุดิบได้ไม่เกิน \(Self.max) อย่าง") }
+        else if draft != nil, picked.count >= Self.max { Toast.show("เมนูหนึ่งเลือกวัตถุดิบได้ไม่เกิน \(Self.max) อย่าง") }
         else { picked.append(name) }
     }
 
     private func load() async {
-        let name = (item?.name ?? "").addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        let name = (draft?.name ?? "").addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
         do {
             data = try await APIClient.shared.get("/shop/ingredient-names?for=\(name)")
             error = nil
@@ -160,9 +163,7 @@ struct IngredientSheet: View {
 
     private func save(_ itemIds: [String]) {
         busy = true
-        var json: [String: Any?] = ["names": picked]
-        if let item { json["set_item"] = item.id } else { json["item_ids"] = itemIds }
-        let body = json
+        let body: [String: Any?] = ["names": picked, "item_ids": itemIds]
         Task {
             if await menu.run({ try await APIClient.shared.run("POST", "/shop/ingredients", body) }) { dismiss() } else { error = menu.error ?? "บันทึกไม่สำเร็จ" }
             busy = false

@@ -368,8 +368,8 @@ struct DeliveriesResponse: Decodable {
 
 // MARK: - เมนู
 
-struct OptChoice: Decodable, Hashable { let id: String; let name: String; let price: Int; let ingredients: [String]? }
-struct OptGroup: Decodable, Hashable { let id: String; let name: String; let min: Int; let max: Int; let choices: [OptChoice] }
+struct OptChoice: Codable, Hashable { let id: String; let name: String; let price: Int; let ingredients: [String]? }
+struct OptGroup: Codable, Hashable { let id: String; let name: String; let min: Int; let max: Int; let choices: [OptChoice] }
 
 struct MenuItem: Decodable, Identifiable, Hashable {
     let id: String
@@ -411,12 +411,17 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
         let lat: Double?
         let lng: Double?
         let extraId: String?
+        /// เสนอเมนูแทน (kind = swap)
+        let from: String?
+        let to: String?
+        let price: Int?
+        let qty: Int?
     }
     let id: String
     let body: String
     let createdAt: Int
     @Flag var mine: Bool
-    /// text · image · order · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update
+    /// text · image · order · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update · swap (เสนอเมนูแทน)
     let kind: String?
     let meta: Meta?
 }
@@ -444,6 +449,7 @@ struct OrderExtra: Decodable, Identifiable, Hashable {
 struct ChatEvent: Decodable, Hashable { let at: Int; let text: String }
 
 struct ChatResponse: Decodable {
+    struct Place: Decodable, Hashable { let lat: Double?; let lng: Double? }
     struct OrderInfo: Decodable, Hashable { let code: String; let status: String; let method: String; let total: Int; let newTotal: Int?; let pickupCode: String? }
     let messages: [ChatMessage]
     @Flag var open: Bool
@@ -456,6 +462,14 @@ struct ChatResponse: Decodable {
     let events: [ChatEvent]?
     let quick: [String]?
     let deletesAt: Int?
+    let shop: Place?
+}
+
+/// รายการในออเดอร์กับเมนูราคาเท่ากันที่เสนอแทนได้ (GET /orders/:id/swaps)
+struct SwapOptions: Decodable {
+    struct Choice: Decodable, Identifiable, Hashable { let id: String; let name: String }
+    struct Line: Decodable, Identifiable, Hashable { let id: String; let name: String; let price: Int; let qty: Int; let choices: [Choice] }
+    let lines: [Line]
 }
 
 struct ChatSettings: Decodable { let quick: [String]; let autoReply: String?; let defaults: [String]?; let max: Int? }

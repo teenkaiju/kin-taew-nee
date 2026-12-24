@@ -2,45 +2,32 @@ import SwiftUI
 
 // แผ่นแก้เมนูที่ใช้ร่วมกันทั้งมือถือ (PhoneMenu.swift) และจอกว้าง (WideMenu.swift)
 
-enum MenuView {
-    enum Sheet: Identifiable {
-        case add, options(MenuItem), link(MenuItem)
-        var id: String {
-            switch self {
-            case .add: return "add"
-            case .options(let i): return "o" + i.id
-            case .link(let i): return "l" + i.id
-            }
-        }
-    }
-}
-
-/// แก้ตัวเลือกของเมนู (ขนาด ท็อปปิ้ง) ผูกวัตถุดิบต่อตัวเลือกได้
+/// แก้ตัวเลือกของเมนู (ขนาด ท็อปปิ้ง) ผูกวัตถุดิบต่อตัวเลือกได้ · ส่งกลับให้ฟอร์มเมนู บันทึกพร้อมเมนู
 struct OptionsSheet: View {
     struct Choice: Identifiable { var id = OptionsSheet.newId(); var name = ""; var price = "0"; var ingredient = "" }
     struct Group: Identifiable { var id = OptionsSheet.newId(); var name = ""; var required = false; var max = "1"; var choices = [Choice()] }
 
-    let item: MenuItem
+    let title: String
     let ingredients: [Ingredient]
-    @ObservedObject var menu: Loader<MenuResponse>
+    let onPick: ([OptGroup]) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var groups: [Group]
     @State private var error: String?
 
     static func newId() -> String { String((0..<8).map { _ in "abcdefghijklmnopqrstuvwxyz0123456789".randomElement()! }) }
 
-    init(item: MenuItem, ingredients: [Ingredient], menu: Loader<MenuResponse>) {
-        self.item = item
+    init(title: String, groups: [OptGroup], ingredients: [Ingredient], onPick: @escaping ([OptGroup]) -> Void) {
+        self.title = title
         self.ingredients = ingredients
-        self.menu = menu
-        _groups = State(initialValue: item.optionGroups.map { g in
+        self.onPick = onPick
+        _groups = State(initialValue: groups.map { g in
             Group(id: g.id, name: g.name, required: g.min >= 1, max: String(g.max), choices: g.choices.map { Choice(id: $0.id, name: $0.name, price: bahtInput($0.price), ingredient: $0.ingredients?.first ?? "") })
         })
     }
 
     var body: some View {
         NavigationStack {
-            Page(title: "ตัวเลือก · \(item.name)", form: true) {
+            Page(title: "ตัวเลือก · \(title)", form: true) {
                 Text("\"บังคับเลือก 1\" ใช้กับขนาด (ราคาที่ใส่คือส่วนที่บวกจากราคาเมนู) · ไม่บังคับ ใช้กับท็อปปิ้ง" + (ingredients.isEmpty ? "" : " · ผูกวัตถุดิบกับตัวเลือก: วัตถุดิบหมด = ตัวเลือกนั้นกดไม่ได้ แต่เมนูยังขายได้")).hint()
                 if groups.isEmpty { EmptyNote(text: "เมนูนี้ยังไม่มีตัวเลือก ลูกค้ากด + แล้วลงตะกร้าเลย") }
                 ForEach($groups) { $g in groupCard($g) }
@@ -50,7 +37,7 @@ struct OptionsSheet: View {
                     Chip(title: "+ กลุ่มว่าง") { groups.append(Group()) }
                 }
                 ErrorBanner(message: error)
-                Button(menu.busy ? "กำลังบันทึก…" : "บันทึกตัวเลือก") { save() }.buttonStyle(PrimaryButtonStyle()).disabled(menu.busy)
+                Button("ใช้ตัวเลือกนี้") { save() }.buttonStyle(PrimaryButtonStyle())
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } } }
         }
@@ -95,10 +82,10 @@ struct OptionsSheet: View {
     }
 
     private func save() {
-        var out: [[String: Any]] = []
+        var out: [OptGroup] = []
         for g in groups {
-            let choices: [[String: Any]] = g.choices.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }.map {
-                ["id": $0.id, "name": $0.name.trimmingCharacters(in: .whitespaces), "price": satang($0.price) ?? 0, "ingredients": $0.ingredient.isEmpty ? [String]() : [$0.ingredient]]
+            let choices = g.choices.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }.map {
+                OptChoice(id: $0.id, name: $0.name.trimmingCharacters(in: .whitespaces), price: satang($0.price) ?? 0, ingredients: $0.ingredient.isEmpty ? [] : [$0.ingredient])
             }
             let name = g.name.trimmingCharacters(in: .whitespaces)
             guard !name.isEmpty, !choices.isEmpty else {
@@ -106,14 +93,9 @@ struct OptionsSheet: View {
                 return
             }
             let top = g.required ? 1 : max(1, min(Int(g.max) ?? 1, choices.count))
-            out.append(["id": g.id, "name": name, "min": g.required ? 1 : 0, "max": top, "choices": choices])
+            out.append(OptGroup(id: g.id, name: name, min: g.required ? 1 : 0, max: top, choices: choices))
         }
-        error = nil
-        Task {
-            if await menu.run({ try await APIClient.shared.run("PATCH", "/shop/menu/items/\(item.id)", ["options": out]) }) {
-                Toast.show("บันทึกตัวเลือกแล้ว")
-                dismiss()
-            } else { error = menu.error }
-        }
+        onPick(out)
+        dismiss()
     }
 }

@@ -32,6 +32,13 @@ git push -u origin feat/ชื่องานสั้นๆ
 ```
 แล้วเปิด PR บน GitHub → ขอรีวิว → แก้ตามคอมเมนต์ → กด **Squash and merge** → ลบ branch
 
+## ทดสอบแอป iOS บน Mac ของเรา
+ไม่ต้องรอคิวเครื่อง Mac ของ GitHub (ต้องมี Xcode และเครื่องจำลอง iOS)
+```bash
+bash scripts/mac-test.sh ชื่อbranch all   # หรือ shop / customer
+```
+ทำงานในโฟลเดอร์แยก `~/kin-taew-nee-test` ใช้หลังบ้านจำลองในเครื่อง ผลและภาพหน้าจออยู่ใน `results`
+
 ## ชื่อ branch
 | ขึ้นต้น | ใช้เมื่อ |
 |---|---|

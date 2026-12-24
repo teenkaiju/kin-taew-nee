@@ -369,13 +369,15 @@ data class MenuItem(
 
 // ---------- แชท ----------
 
-/** kind: text · image · order · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update */
+/** kind: text · image · order · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update · swap (เสนอเมนูแทน) */
 @Serializable
 data class ChatMessage(val id: String, val body: String = "", val createdAt: Long, val mine: Flag = false, val kind: String? = null, val meta: Meta? = null) {
     @Serializable
     data class Meta(
         val code: String? = null, val status: String? = null, val total: Int? = null, val pickupCode: String? = null, val items: List<Line>? = null,
         val note: String? = null, val lat: Double? = null, val lng: Double? = null, val extraId: String? = null,
+        // เสนอเมนูแทน (kind = swap)
+        val from: String? = null, val to: String? = null, val price: Int? = null, val qty: Int? = null,
     )
     @Serializable data class Line(val name: String, val qty: Int)
 }
@@ -408,8 +410,16 @@ data class ChatResponse(
     val events: List<ChatEvent>? = null,
     val quick: List<String>? = null,
     val deletesAt: Long? = null,
+    val shop: Place? = null,
 ) {
+    @Serializable data class Place(val lat: Double? = null, val lng: Double? = null)
     @Serializable data class Info(val code: String, val status: String, val method: String, val total: Int, val newTotal: Int? = null, val pickupCode: String? = null)
+}
+
+/** รายการในออเดอร์กับเมนูราคาเท่ากันที่เสนอแทนได้ (GET /orders/:id/swaps) */
+@Serializable data class SwapOptions(val lines: List<Line> = emptyList()) {
+    @Serializable data class Choice(val id: String, val name: String)
+    @Serializable data class Line(val id: String, val name: String, val price: Int = 0, val qty: Int = 1, val choices: List<Choice> = emptyList())
 }
 
 @Serializable data class ChatSettings(val quick: List<String> = emptyList(), val autoReply: String? = null, val defaults: List<String>? = null, val max: Int? = null)

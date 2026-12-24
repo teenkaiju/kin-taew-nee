@@ -6,11 +6,11 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,10 +45,8 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -66,10 +64,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -109,7 +109,6 @@ import com.kintaewnee.shop.ui.baht
 import com.kintaewnee.shop.ui.components.AuthImage
 import com.kintaewnee.shop.ui.components.Badge
 import com.kintaewnee.shop.ui.components.Card
-import com.kintaewnee.shop.ui.components.Chip
 import com.kintaewnee.shop.ui.components.ErrorBanner
 import com.kintaewnee.shop.ui.components.Expand
 import com.kintaewnee.shop.ui.components.Field
@@ -382,12 +381,13 @@ private class RoomState(val orderId: String, val scope: CoroutineScope) {
         if (!live.sendTyping()) scope.launch { quiet { Api.run("POST", "/orders/$orderId/typing") } }
     }
 
-    fun act(path: String, body: Map<String, Any?>) {
+    fun act(path: String, body: Map<String, Any?>, done: () -> Unit = {}) {
         if (busy) return
         busy = true
         launchApp(onError = { busy = false; Toast.show(it) }) {
             Api.run("POST", "/orders/$orderId/$path", body)
             Feedback.success()
+            done()
             load()
             busy = false
         }
@@ -418,7 +418,7 @@ private fun rows(d: ChatResponse): List<RowItem> {
 private val quickDefaults = listOf("รอสักครู่นะ", "อาหารพร้อมแล้ว", "ของหมด ขอเปลี่ยนได้ไหม", "ขอบคุณ")
 
 /** quick = อยู่ในช่องของหน้าอื่นที่บอกออเดอร์ให้แล้ว (งานส่งบนจอกว้าง): ไม่ต้องมีหัวซ้ำ ข้อความด่วนเรียงลงมา
- *  ห้องแชทของออเดอร์ (ฝั่งร้าน): ข้อความด่วน ส่งรูป/ถ่ายรูป การ์ดขอเพิ่มเมนู ปุ่มขั้นถัดไปของออเดอร์ · เรียลไทม์ผ่าน WebSocket */
+ *  ห้องแชทของออเดอร์ (ฝั่งร้าน): แผงเมนู ＋ (ChatPanel.kt) การ์ดขอเพิ่มเมนู ปุ่มขั้นถัดไปของออเดอร์ · เรียลไทม์ผ่าน WebSocket */
 @Composable
 fun ChatRoom(orderId: String, quick: List<String>? = null) {
     val scope = rememberCoroutineScope()
@@ -580,6 +580,17 @@ private fun Bubble(m: ChatMessage, d: ChatResponse?, room: RoomState, onPhoto: (
             val ex = d?.extras?.firstOrNull { it.id == meta?.extraId }
             if (ex != null) ExtraCard(ex, d, room, onSlip) else TextBubble(m.body, m.mine)
         }
+        "swap" -> ChatCard("เสนอเมนูแทน") {
+            T("${meta?.from.orEmpty()} หมด เปลี่ยนเป็น ${meta?.to.orEmpty()} ×${meta?.qty ?: 1}", KType.subheadline)
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                T("ราคาเท่าเดิม ${baht((meta?.price ?: 0) * (meta?.qty ?: 1))}", KType.subheadline.semibold())
+                when {
+                    meta?.status == "accepted" -> Pill("ตกลงแล้ว", Tone.Ok)
+                    meta?.status == "rejected" -> Pill("ไม่เปลี่ยน", Tone.Bad)
+                    d?.order?.status in swapOk -> Pill("รอลูกค้าตอบ", Tone.Warn)
+                }
+            }
+        }
         else -> TextBubble(m.body, m.mine, onLong = { context.copyText(m.body) })
     }
 }
@@ -661,22 +672,34 @@ private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?) = C
     val context = LocalContext.current
     var text by rememberSaveable { mutableStateOf("") }
     var shot by rememberSaveable { mutableStateOf<Uri?>(null) }
-    val pick = rememberPhotoPicker { room.enqueue("รูปภาพ", it) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) shot?.let { room.enqueue("รูปภาพ", it) } }
-    if (quick != null) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
-        T("แตะเพื่อส่งเลย", b(13, W6), K.colors.muted)
-        quick.forEach { q -> OutlineButton(q, height = 46.dp) { room.enqueue(q) } }
-    } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-        (d.quick ?: quickDefaults).forEach { q -> Chip(q) { room.enqueue(q) } }
+    var plus by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    // ส่งจากแผงเมนู แล้วพับแผง
+    fun send(body: String, photo: Uri? = null) {
+        plus = false
+        room.enqueue(body, photo)
     }
-    Row(Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth().padding(horizontal = 8.dp), Arrangement.spacedBy(2.dp), Alignment.Bottom) {
-        IconBtn(Icons.Filled.Image, "ส่งรูป", onClick = pick)
-        IconBtn(Icons.Filled.PhotoCamera, "ถ่ายรูป") {
+    val pick = rememberPhotoPicker { send("รูปภาพ", it) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) shot?.let { send("รูปภาพ", it) } }
+    BackHandler(plus) { plus = false }
+    if (plus) ShopChatPanel(
+        room.orderId, d, d.quick ?: quickDefaults, room.busy, onPhoto = pick,
+        onCamera = {
             val uri = shareFile(context, "photo-${System.currentTimeMillis()}.jpg").second
             shot = uri
             try { camera.launch(uri) } catch (e: Exception) { Toast.show("เครื่องนี้เปิดกล้องไม่ได้") }
+        },
+        onText = { send(it) }, onCard = { path, body -> room.act(path, body) { plus = false } },
+    ) else if (quick != null) Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
+        T("แตะเพื่อส่งเลย", b(13, W6), K.colors.muted)
+        quick.forEach { q -> OutlineButton(q, height = 46.dp) { room.enqueue(q) } }
+    }
+    Row(Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
+        PlusButton(plus) {
+            focus.clearFocus()
+            plus = !plus
         }
-        MessageField(text, { v -> text = v.take(500); room.typed(v) }, "พิมพ์ข้อความถึงลูกค้า", Modifier.weight(1f).heightIn(min = 46.dp).padding(horizontal = 4.dp))
+        MessageField(text, { v -> text = v.take(500); room.typed(v) }, "พิมพ์ข้อความถึงลูกค้า", Modifier.weight(1f).heightIn(min = 46.dp).onFocusChanged { if (it.isFocused) plus = false })
         Box(
             Modifier.size(46.dp).tap(text.isNotBlank(), scale = 0.95f) {
                 val body = text.trim()

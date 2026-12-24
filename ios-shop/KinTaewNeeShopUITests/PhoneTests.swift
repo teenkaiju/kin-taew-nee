@@ -99,7 +99,7 @@ final class PhoneTests: XCTestCase {
         see("เปลี่ยนรูป", 8)
         shot("18-item")
         // วัตถุดิบสำเร็จรูป: แนะนำจากชื่อเมนู และเพิ่มจากหน้าเมนู
-        tap(button("วัตถุดิบที่ใช้"), "วัตถุดิบที่ใช้")
+        tap(button("เลือกจากรายชื่อ"), "เลือกจากรายชื่อ")
         see("แนะนำสำหรับเมนูนี้")
         shot("18b-item-ingredients")
         open("menu")
@@ -117,6 +117,56 @@ final class PhoneTests: XCTestCase {
         tap(button("ข้อมูลร้าน"), "ข้อมูลร้าน")
         see("บันทึก")
         shot("20-shop-form")
+    }
+
+    /// เพิ่มเมนูจบในหน้าเดียว: ชื่อ ราคา วัตถุดิบแนะนำ แล้วบันทึก เมนูต้องขึ้นในรายการพร้อมวัตถุดิบ
+    func test2AddMenu() {
+        open("menu")
+        tap(button("เพิ่มเมนู"), "เพิ่มเมนู")
+        tap(app.textFields["ชื่อเมนู"].firstMatch, "ช่องชื่อเมนู")
+        app.typeText("ผัดซีอิ๊วหมู")
+        tap(app.textFields["ราคา"].firstMatch, "ช่องราคา")
+        app.typeText("55")
+        see("ลูกค้าเห็นแบบนี้")
+        let pork = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "+ หมู")).firstMatch
+        XCTAssertTrue(pork.waitForExistence(timeout: 20), "ไม่แนะนำวัตถุดิบจากชื่อเมนู")
+        shot("18d-add-form")
+        // ชิปอยู่หลังแป้นพิมพ์กับแถบปุ่มล่าง: เลื่อนขึ้นมาก่อน ไม่งั้นนิ้วไปโดนปุ่ม "เพิ่มเมนู"
+        let bar = app.buttons["เพิ่มต่ออีกเมนู"].firstMatch
+        for _ in 0 ..< 5 where pork.frame.maxY > bar.frame.minY - 8 {
+            // ลากในตัวฟอร์มเท่านั้น กลางจอเป็นแป้นพิมพ์
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+            sleep(1)
+        }
+        tap(pork, "วัตถุดิบแนะนำ")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "หมู")).firstMatch.waitForExistence(timeout: 10), "แตะวัตถุดิบแล้วไม่ถูกเลือก · บนจอ: " + screen())
+        shot("18e-add-picked")
+        tap(app.buttons["เพิ่มเมนู"].firstMatch, "ปุ่มเพิ่มเมนู")
+        XCTAssertTrue(button("จัดการวัตถุดิบและหมวด").waitForExistence(timeout: 20), "บันทึกแล้วไม่กลับหน้าเมนู · บนจอ: " + screen())
+        let row = button("ผัดซีอิ๊วหมู")
+        for _ in 0 ..< 8 where !row.exists { app.swipeUp() }
+        XCTAssertTrue(row.exists, "เมนูใหม่ไม่ขึ้นในรายการ · บนจอ: " + screen())
+        shot("18f-added")
+    }
+
+    /// แผงเมนู ＋ ในแชทลูกค้า: 6 ปุ่ม แจ้งเวลา และเสนอเมนูแทนราคาเท่ากัน
+    func test2ChatPanel() {
+        open("?chat=ci-o2")
+        tap(app.buttons["เปิดเมนู"], "เปิดแผงเมนู")
+        see("จุดรับของ")
+        shot("37-chat-panel")
+        tap(button("แจ้งเวลา"), "แจ้งเวลา")
+        shot("37b-chat-eta")
+        tap(app.buttons["10 นาที"], "10 นาที")
+        see("อาหารเสร็จในอีกประมาณ 10 นาที")
+        tap(app.buttons["เปิดเมนู"], "เปิดแผงเมนู")
+        tap(button("เสนอเมนูแทน"), "เสนอเมนูแทน")
+        tap(app.buttons["ข้าวมันไก่ผสม ×1"], "รายการที่หมด") // ชื่อเต็ม: การ์ดออเดอร์ในแชทมีชื่อเมนูนี้ด้วย
+        see("ลูกค้าต้องกดตกลงก่อน")
+        shot("37c-chat-swap")
+        tap(app.buttons["ข้าวมันไก่สับ"], "เมนูที่เสนอแทน")
+        see("รอลูกค้าตอบ")
+        shot("37d-chat-swap-sent")
     }
 
     /// สถานะร้าน: ปิดรับชั่วคราวแล้วขึ้นแถบเตือน เปิดกลับได้ · แท็บแจ้งเตือน · ปุ่มแชทกับแอดมิน

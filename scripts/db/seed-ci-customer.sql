@@ -40,3 +40,7 @@ INSERT INTO team_threads (user_id, last_at, last_customer_at, last_team_at, seen
 INSERT INTO notifications (id, user_id, kind, title, body, url, created_at) VALUES
  ('ci-cn2', 'ci-c2', 'team_chat', 'ข้อความจากทีมกินแถวนี้', 'แตะรูปโปรไฟล์ในหน้าบัญชีแล้วแก้ได้เลย', '/chat/team', unixepoch() - 600);
 UPDATE reviews SET tags = '["tasty","fast"]' WHERE order_id IN ('ci-o5', 'ci-o7');
+-- ร้านเสนอเมนูแทนของที่หมด (ออเดอร์ที่กำลังทำ) รอลูกค้าตอบ
+INSERT INTO order_messages (id, order_id, sender, body, created_at, kind, meta) VALUES
+ ('ci-sw1', 'ci-o2', 'shop', 'ข้าวมันไก่ผสม หมด เสนอ ข้าวมันไก่ต้ม พิเศษ แทน ราคาเท่าเดิม', unixepoch() - 100, 'swap',
+  '{"line_id":"ci-l3","from_id":"demo-i-1-4","from":"ข้าวมันไก่ผสม","to_id":"demo-i-1-2","to":"ข้าวมันไก่ต้ม พิเศษ","price":5000,"qty":1,"status":"pending"}');
