@@ -11,7 +11,7 @@ struct KinTaewNeeShopApp: App {
 
     var body: some Scene {
         WindowGroup {
-            KitDemo(shop: true)
+            KitDemo(shop: true).frame(width: ProcessInfo.processInfo.environment["KITLAND"] != nil ? 1194 : nil, height: ProcessInfo.processInfo.environment["KITLAND"] != nil ? 834 : nil).scaleEffect(ProcessInfo.processInfo.environment["KITLAND"] != nil ? 0.66 : 1)
                 .environmentObject(session)
                 .environmentObject(store)
                 .environmentObject(router)
