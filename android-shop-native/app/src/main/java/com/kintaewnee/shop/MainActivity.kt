@@ -16,7 +16,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT), SystemBarStyle.light(Color.TRANSPARENT, Color.argb(0x80, 0xFF, 0xFF, 0xFF)))
         var email: String? = null
         var password: String? = null
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.TEST_HOOKS) {
             // ใช้ในการทดสอบอัตโนมัติเท่านั้น (เซิร์ฟเวอร์ในเครื่องที่เปิด DEMO_LOGIN)
             // adb shell am start -n com.kintaewnee.shop/.MainActivity --es ktn.api_base http://10.0.2.2:8787/api --es ktn.open settings
             intent.getStringExtra("ktn.api_base")?.let { Config.apiBase = it }
