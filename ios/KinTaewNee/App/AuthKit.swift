@@ -341,9 +341,10 @@ struct AuthStage<Content: View>: View {
                 } else if wide || hero {
                     VStack(spacing: 0) {
                         stage(wide, land, away ? CGSize(width: 0, height: g.size.height * (wide ? 0.3 : 0.18)) : .zero)
-                            .frame(maxHeight: wide ? 440 : .infinity)
-                        sheet(wide, land).layoutPriority(1).offset(y: away ? g.size.height * 0.7 : 0)
+                            .frame(height: wide ? 440 : nil)
+                        sheet(wide, land).layoutPriority(wide ? 0 : 1).offset(y: away ? g.size.height * 0.7 : 0)
                     }
+                    .background(Ink.ground.ignoresSafeArea())
                 } else {
                     ScrollView { column(wide).frame(minHeight: g.size.height - 24, alignment: .top) }
                         .scrollBounceBehavior(.basedOnSize)
