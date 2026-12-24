@@ -15,45 +15,6 @@ enum MenuView {
     }
 }
 
-/// ผูกวัตถุดิบหลักกับเมนู (หมดตัวไหน = เมนูหมด)
-struct LinkSheet: View {
-    let item: MenuItem
-    let ingredients: [Ingredient]
-    @ObservedObject var menu: Loader<MenuResponse>
-    @Environment(\.dismiss) private var dismiss
-    @State private var picked: [String]
-
-    init(item: MenuItem, ingredients: [Ingredient], menu: Loader<MenuResponse>) {
-        self.item = item
-        self.ingredients = ingredients
-        self.menu = menu
-        _picked = State(initialValue: item.ingredients ?? [])
-    }
-
-    var body: some View {
-        NavigationStack {
-            Page(title: "วัตถุดิบของ \(item.name)", form: true) {
-                Text("วัตถุดิบหลักของเมนู (หมด = เมนูหมด) · ถ้าใช้แค่บางตัวเลือก ให้ผูกที่ปุ่ม \"ตัวเลือก\" แทน").hint()
-                if ingredients.isEmpty { EmptyNote(text: "ยังไม่มีวัตถุดิบ เพิ่มได้ที่แท็บวัตถุดิบ") }
-                FlowLayout {
-                    ForEach(ingredients) { x in
-                        Chip(title: x.available ? x.name : "\(x.name) (หมด)", on: picked.contains(x.id)) {
-                            if let i = picked.firstIndex(of: x.id) { picked.remove(at: i) } else if picked.count < 8 { picked.append(x.id) }
-                        }
-                    }
-                }
-                ErrorBanner(message: menu.error)
-                Button("บันทึก") {
-                    Task { if await menu.run({ try await APIClient.shared.run("PATCH", "/shop/menu/items/\(item.id)", ["ingredients": picked]) }) { dismiss() } }
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(menu.busy)
-            }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } } }
-        }
-    }
-}
-
 /// แก้ตัวเลือกของเมนู (ขนาด ท็อปปิ้ง) ผูกวัตถุดิบต่อตัวเลือกได้
 struct OptionsSheet: View {
     struct Choice: Identifiable { var id = OptionsSheet.newId(); var name = ""; var price = "0"; var ingredient = "" }

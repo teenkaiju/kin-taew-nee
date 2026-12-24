@@ -68,23 +68,6 @@ fun NameSheet(title: String, placeholder: String, path: String, menu: Loader<Men
     }
 }
 
-/** ผูกวัตถุดิบหลักกับเมนู (หมดตัวไหน = เมนูหมด) */
-@Composable
-fun LinkSheet(i: MenuItem, ingredients: List<Ingredient>, menu: Loader<MenuResponse>, onClose: () -> Unit) {
-    var picked by remember { mutableStateOf(i.ingredients.orEmpty()) }
-    Sheet(onClose, "วัตถุดิบของ ${i.name}", locked = menu.busy) { close ->
-        Hint("วัตถุดิบหลักของเมนู (หมด = เมนูหมด) · ถ้าใช้แค่บางตัวเลือก ให้ผูกที่ปุ่ม \"ตัวเลือก\" แทน")
-        if (ingredients.isEmpty()) EmptyNote("ยังไม่มีวัตถุดิบ เพิ่มได้ที่แท็บวัตถุดิบ")
-        Flow {
-            ingredients.forEach { x ->
-                Chip(if (x.available) x.name else "${x.name} (หมด)", x.id in picked) { picked = if (x.id in picked) picked - x.id else if (picked.size < 8) picked + x.id else picked }
-            }
-        }
-        ErrorBanner(menu.error)
-        PrimaryButton(if (menu.busy) "กำลังบันทึก…" else "บันทึก", enabled = !menu.busy) { save(menu, "PATCH", "/shop/menu/items/${i.id}", mapOf("ingredients" to picked), close) }
-    }
-}
-
 private fun newId() = (1..8).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString("")
 
 private class ChoiceDraft(name: String = "", price: String = "0", ingredient: String = "", val id: String = newId()) {
