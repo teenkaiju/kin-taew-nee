@@ -5,6 +5,7 @@ import com.kintaewnee.shop.ui.Labels
 import com.kintaewnee.shop.ui.baht
 import com.kintaewnee.shop.ui.components.Tone
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
@@ -413,10 +414,23 @@ data class ChatResponse(
 
 @Serializable data class ChatSettings(val quick: List<String> = emptyList(), val autoReply: String? = null, val defaults: List<String>? = null, val max: Int? = null)
 
-@Serializable data class SupportMessage(val id: String, val sender: String, val authorName: String? = null, val body: String, val createdAt: Long, val mine: Flag = false)
+@Serializable data class SupportMessage(val id: String, val sender: String, val authorName: String? = null, val body: String, val createdAt: Long, val mine: Flag = false, val kind: String? = null, val meta: Meta? = null) {
+    /** รายละเอียดในการ์ด (order | problem | setup | callback) */
+    @Serializable
+    data class Meta(
+        val code: String? = null, val method: String? = null, val status: String? = null, val items: List<ChatMessage.Line>? = null,
+        val title: String? = null, val note: String? = null, val phone: String? = null, @SerialName("when") val at: String? = null,
+    )
+}
+/** เคสล่าสุดของห้องแอดมิน · ให้ดาวได้ภายใน 7 วันหลังปิด */
+@Serializable data class SupportCase(val no: Int, val title: String = "", val open: Boolean = false, val canRate: Boolean = false, val stars: Int? = null)
+/** เมนูช่วยเหลือ (ข้อความมาจากเซิร์ฟเวอร์ shared/help-topics.ts) */
+@Serializable data class HelpTopic(val id: String, val icon: String = "", val title: String, val answers: List<Answer> = emptyList()) {
+    @Serializable data class Answer(val q: String, val steps: List<String> = emptyList(), val url: String? = null, val go: String? = null)
+}
 @Serializable data class HelpGrant(val id: String, val status: String, val expiresAt: Long? = null)
 @Serializable data class HelpEdit(val id: String, val area: String, val summary: String, val createdAt: Long, val adminName: String? = null)
-@Serializable data class SupportResponse(val messages: List<SupportMessage> = emptyList(), val grant: HelpGrant? = null, val edits: List<HelpEdit>? = null, val now: Long? = null)
+@Serializable data class SupportResponse(val messages: List<SupportMessage> = emptyList(), val grant: HelpGrant? = null, val edits: List<HelpEdit>? = null, val now: Long? = null, @SerialName("case") val kase: SupportCase? = null, val help: List<HelpTopic>? = null)
 @Serializable data class SupportPeek(val unread: Int? = null, val last: Last? = null) {
     @Serializable data class Last(val body: String, val createdAt: Long)
 }

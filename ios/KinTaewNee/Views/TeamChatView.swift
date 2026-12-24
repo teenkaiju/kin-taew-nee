@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// แชทกับทีมงานกินแถวนี้ (/team-chat): ข้อความล้วน เก็บ 90 วัน · เปิดอยู่ดึงซ้ำทุก 8 วินาที · คู่กับ TeamChatPage.tsx และ TeamChat.kt
+/// แชทกับทีมงานกินแถวนี้ (/team-chat): เมนูช่วยเหลือก่อนคุย ให้ดาวหลังปิดเคส เก็บ 90 วัน · เปิดอยู่ดึงซ้ำทุก 8 วินาที · คู่กับ TeamChatPage.tsx และ TeamChat.kt
 struct TeamChatView: View {
     /// มาจากห้องแชทของออเดอร์ที่จบแล้ว: ใส่รหัสไว้ให้ ทีมงานหาเจอเลย
     var about: String?
@@ -8,6 +8,12 @@ struct TeamChatView: View {
     @Environment(\.screen) private var screen
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var messages: [TeamMessage]?
+    @State private var info: TeamCase?
+    @State private var help: [HelpTopic]?
+    /// เรื่องที่เลือกในเมนูช่วยเหลือ (ส่งไปกับข้อความแรก = หัวข้อเคส)
+    @State private var topic: String?
+    /// ยังไม่มีเคสเปิดอยู่: ต้องเลือกเรื่องก่อนถึงพิมพ์ได้
+    private var asking: Bool { help != nil && topic == nil }
     @State private var text = ""
     @State private var busy = false
     @State private var error: String?
@@ -43,7 +49,7 @@ struct TeamChatView: View {
             ScrollView {
                 LazyVStack(spacing: 10) {
                     if let list = messages {
-                        if list.isEmpty {
+                        if list.isEmpty, !asking {
                             VStack(spacing: 14) {
                                 Pinto(ink: Theme.brand, height: 64).accessibilityHidden(true)
                                 Text("มีปัญหาหรือสงสัยอะไร พิมพ์บอกได้เลย\nทีมงานตอบแล้วจะมีแจ้งเตือน · เก็บข้อความไว้ 90 วัน")
@@ -57,8 +63,12 @@ struct TeamChatView: View {
                                     .padding(.horizontal, 12).padding(.vertical, 4).background(Theme.fill, in: Capsule())
                                     .frame(maxWidth: .infinity).padding(.vertical, 4)
                             }
-                            row(m).id(m.id)
+                            if m.kind == "system" {
+                                Text("\(m.body) · \(timeText(m.createdAt))").font(.kCaption).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity).id(m.id)
+                            } else { row(m).id(m.id) }
                         }
+                        if let info, !info.open { RateCaseCard(info: info, send: { s, n in Task { await rate(info.no, s, n) } }, busy: busy).id("rate\(info.no)") }
+                        if asking, let help { HelpMenuView(topics: help) { topic = $0 }.id("help") }
                     } else if error == nil {
                         ProgressView().padding(.top, 80)
                     }
@@ -71,10 +81,10 @@ struct TeamChatView: View {
             .defaultScrollAnchor(messages?.isEmpty == false ? .bottom : .top)
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: messages?.count) { _, _ in
-                if let last = messages?.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+                if asking { withAnimation { proxy.scrollTo("help", anchor: .bottom) } } else if let last = messages?.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if messages != nil, !asking { composer } else { ErrorBanner(message: error).padding(error == nil ? 0 : 16) } }
     }
 
     private func row(_ m: TeamMessage) -> some View {
@@ -132,7 +142,11 @@ struct TeamChatView: View {
 
     private func load() async {
         do {
-            let list = try await APIClient.shared.get("/team-chat", as: TeamChatResponse.self).messages
+            let r = try await APIClient.shared.get("/team-chat", as: TeamChatResponse.self)
+            let list = r.messages
+            info = r.case
+            help = r.help
+            if r.case?.open == true { topic = nil }
             let newest = list.last { !$0.mine }?.id ?? ""
             if let heard, !newest.isEmpty, newest != heard { Sounds.shared.play(.chat) }
             heard = newest
@@ -151,10 +165,24 @@ struct TeamChatView: View {
         busy = true
         defer { busy = false }
         do {
-            let _: EmptyResponse = try await APIClient.shared.post("/team-chat/messages", json: ["body": body])
+            let _: EmptyResponse = try await APIClient.shared.post("/team-chat/messages", json: ["body": body, "topic": topic])
             text = ""
             error = nil
             sentCount += 1
+            await load()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+extension TeamChatView {
+    private func rate(_ no: Int, _ stars: Int, _ note: String) async {
+        busy = true
+        defer { busy = false }
+        do {
+            let _: EmptyResponse = try await APIClient.shared.post("/team-chat/cases/\(no)/rate", json: ["stars": stars, "note": note])
+            error = nil
             await load()
         } catch {
             self.error = error.localizedDescription

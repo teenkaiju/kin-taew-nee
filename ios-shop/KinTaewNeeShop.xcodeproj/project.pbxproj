@@ -284,7 +284,7 @@
 				INFOPLIST_FILE = "Debug-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "กินแถวนี้ ร้านค้า";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.food-and-drink";
-				INFOPLIST_KEY_NSCameraUsageDescription = "ใช้กล้องถ่ายรูปส่งให้ลูกค้าในแชทของออเดอร์ เฉพาะตอนที่คุณกดถ่ายรูป";
+				INFOPLIST_KEY_NSCameraUsageDescription = "ใช้กล้องถ่ายรูปส่งในแชทให้ลูกค้าหรือแอดมิน เฉพาะตอนที่คุณกดถ่ายรูป";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "ใช้ตำแหน่งเพื่อปักหมุดร้านบนแผนที่ และแสดงว่าคุณอยู่ตรงไหนเทียบกับจุดส่ง เฉพาะตอนใช้แอป";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "ใช้บันทึกรูปในแชทและ QR โต๊ะลงคลังรูปเมื่อคุณกดบันทึก แอปไม่อ่านรูปอื่นในเครื่อง";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -318,7 +318,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "กินแถวนี้ ร้านค้า";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.food-and-drink";
-				INFOPLIST_KEY_NSCameraUsageDescription = "ใช้กล้องถ่ายรูปส่งให้ลูกค้าในแชทของออเดอร์ เฉพาะตอนที่คุณกดถ่ายรูป";
+				INFOPLIST_KEY_NSCameraUsageDescription = "ใช้กล้องถ่ายรูปส่งในแชทให้ลูกค้าหรือแอดมิน เฉพาะตอนที่คุณกดถ่ายรูป";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "ใช้ตำแหน่งเพื่อปักหมุดร้านบนแผนที่ และแสดงว่าคุณอยู่ตรงไหนเทียบกับจุดส่ง เฉพาะตอนใช้แอป";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "ใช้บันทึกรูปในแชทและ QR โต๊ะลงคลังรูปเมื่อคุณกดบันทึก แอปไม่อ่านรูปอื่นในเครื่อง";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
