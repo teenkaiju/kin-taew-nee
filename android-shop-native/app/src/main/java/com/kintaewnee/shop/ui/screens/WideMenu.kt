@@ -225,7 +225,7 @@ fun WideMenu() {
     AskDialog(ask) { ask = null }
     when (naming) {
         "category" -> NameSheet("เพิ่มหมวด", "เช่น เครื่องดื่ม", "/shop/menu/categories", menu) { naming = null }
-        "ingredient" -> NameSheet("เพิ่มวัตถุดิบ", "เช่น หมูแดง ไข่ต้ม", "/shop/ingredients", menu) { naming = null }
+        "ingredient" -> IngredientSheet(null, menu) { naming = null }
     }
 }
 
@@ -302,7 +302,7 @@ private fun ItemEditor(item: MenuItem?, startCategory: String?, menu: Loader<Men
         }
     }
     if (item != null && sheet == "options") OptionsSheet(item, all, menu) { sheet = "" }
-    if (item != null && sheet == "link") LinkSheet(item, all, menu) { sheet = "" }
+    if (item != null && sheet == "link") IngredientSheet(item, menu) { sheet = "" }
     AskDialog(ask) { ask = null }
 }
 
