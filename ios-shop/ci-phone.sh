@@ -26,4 +26,10 @@ scripts/ci-shop-verify.sh rush || CODE=1
 xcrun simctl spawn "$DEVICE" log show --start "$START" --style compact --predicate 'eventMessage CONTAINS "CHIME "' 2> /dev/null | grep -oE "CHIME [a-z_]+ [a-z]+" | sort | uniq -c > chime.log
 cat chime.log
 for s in sound_new_order sound_done; do grep -q "$s playing" chime.log || { echo "::error::ไม่ได้ยินเสียง $s"; CODE=1; }; done
+# เลือกสมัครร้าน/เป็นพนักงานก่อนเข้าสู่ระบบ: ใช้บัญชีที่ไม่อยู่ในร้านไหน (เอา shop5 ออกจากร้านชั่วคราว)
+sql --command "UPDATE shop_staff SET removed_at = unixepoch() WHERE id = 'ci-st2'"
+TEST_RUNNER_SHOTS="$OUT" xcodebuild -project ios-shop/KinTaewNeeShop.xcodeproj -scheme KinTaewNeeShop -destination "id=$DEVICE" \
+  -derivedDataPath ios-shop/build CODE_SIGNING_ALLOWED=NO -only-testing:KinTaewNeeShopUITests/EntryTests test-without-building > entry.log 2>&1 || { CODE=1; tail -20 entry.log; }
+grep -E "error:|^Test Case.*(passed|failed)" entry.log | sort -u | head -20
+sql --command "UPDATE shop_staff SET removed_at = NULL WHERE id = 'ci-st2'"
 exit $CODE
