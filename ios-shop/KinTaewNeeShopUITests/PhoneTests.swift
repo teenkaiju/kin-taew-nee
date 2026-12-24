@@ -132,7 +132,12 @@ final class PhoneTests: XCTestCase {
         XCTAssertTrue(pork.waitForExistence(timeout: 20), "ไม่แนะนำวัตถุดิบจากชื่อเมนู")
         shot("18d-add-form")
         // ชิปอยู่หลังแป้นพิมพ์กับแถบปุ่มล่าง: เลื่อนขึ้นมาก่อน ไม่งั้นนิ้วไปโดนปุ่ม "เพิ่มเมนู"
-        app.swipeUp(velocity: .slow)
+        let bar = app.buttons["เพิ่มต่ออีกเมนู"].firstMatch
+        for _ in 0 ..< 5 where pork.frame.maxY > bar.frame.minY - 8 {
+            // ลากในตัวฟอร์มเท่านั้น กลางจอเป็นแป้นพิมพ์
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+            sleep(1)
+        }
         tap(pork, "วัตถุดิบแนะนำ")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "หมู")).firstMatch.waitForExistence(timeout: 10), "แตะวัตถุดิบแล้วไม่ถูกเลือก · บนจอ: " + screen())
         shot("18e-add-picked")

@@ -48,7 +48,10 @@ final class TabletTests: XCTestCase {
 
     private func turn(_ o: UIDeviceOrientation) {
         XCUIDevice.shared.orientation = o
-        sleep(2)
+        // รอจนหน้าต่างหมุนเสร็จจริงแล้วนิ่ง (เครื่องทดสอบช้า แตะเร็วไปจอจะไม่รับ)
+        let end = Date().addingTimeInterval(10)
+        while Date() < end, (app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height) != o.isLandscape { usleep(200_000) }
+        sleep(3)
     }
 
     private func tab(_ title: String) {
@@ -59,6 +62,8 @@ final class TabletTests: XCTestCase {
         XCTAssertTrue(b.waitForExistence(timeout: 5), "ไม่เจอแท็บ \(title)")
         b.tap()
         sleep(3)
+        // จอกว้างบอกได้ว่าแท็บไหนเปิดอยู่: แตะครั้งแรกหลุดให้แตะซ้ำ
+        if pad, b.exists, !b.isSelected { b.tap(); sleep(3) }
     }
 
     private func tapText(_ part: String, _ note: String = "") {
