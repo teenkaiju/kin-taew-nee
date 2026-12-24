@@ -142,7 +142,7 @@ push เข้า `main` → Cloudflare Workers Builds build + apply migration +
 | ชื่อ | อยู่ที่ | ใช้ทำอะไร |
 |---|---|---|
 | `DEV_LOGIN_CODE` | Cloudflare secret | รหัสล็อกอินทดสอบ (ขอจากเจ้าของโปรเจกต์ตัวต่อตัว) |
-| `DATA_KEY` | Cloudflare secret | กุญแจเข้ารหัสข้อมูลเงิน — **หายแล้วอ่านข้อมูลเก่าไม่ได้** เจ้าของต้องสำรองไว้ |
+| `DATA_KEY` | Cloudflare secret | กุญแจเข้ารหัสข้อมูลเงิน แชท และแฮชรหัสผ่าน — **หายแล้วอ่านข้อมูลเก่าไม่ได้** เจ้าของต้องสำรองไว้ |
 | `VAPID_PRIVATE_JWK` | Cloudflare secret | ลงชื่อ Web Push (กุญแจสาธารณะอยู่ใน `wrangler.jsonc`) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Cloudflare secret (ยังไม่ตั้ง) | ล็อกอินด้วย Google |
 | `.dev.vars` | เครื่องตัวเองเท่านั้น | ค่าลับตอนรันในเครื่อง |

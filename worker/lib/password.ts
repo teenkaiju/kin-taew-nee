@@ -1,7 +1,11 @@
 /**
  * แฮชรหัสผ่านด้วย PBKDF2-SHA256 (WebCrypto ของ Workers รองรับสูงสุด 100,000 รอบ)
- * รูปแบบที่เก็บ: pbkdf2-sha256$<รอบ>$<salt base64>$<hash base64>
+ * รูปแบบแฮช: pbkdf2-sha256$<รอบ>$<salt base64>$<hash base64>
+ * ก่อนลงฐานข้อมูลเข้ารหัสแฮชซ้ำด้วย DATA_KEY (enc1:...) ฐานข้อมูลรั่วอย่างเดียวจึงเอาแฮชไปไล่เดารหัสผ่านไม่ได้
  */
+import { seal, unseal } from "./vault.ts";
+
+type KeyEnv = { DATA_KEY?: string };
 const ITERATIONS = 100_000;
 const enc = new TextEncoder();
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
@@ -36,6 +40,16 @@ export async function verifyPassword(password: string, stored: string | null | u
   let diff = 0;
   for (let i = 0; i < got.length; i++) diff |= got[i] ^ want[i];
   return diff === 0;
+}
+
+/** ค่าที่เก็บลงฐานข้อมูล: แฮชแล้วเข้ารหัสด้วย DATA_KEY (ไม่ตั้งกุญแจ เช่นรันในเครื่อง = เก็บแฮชอย่างเดียว) */
+export async function passwordForDb(env: KeyEnv, password: string): Promise<string> {
+  return (await seal(env, await hashPassword(password)))!;
+}
+
+/** ตรวจกับค่าจากฐานข้อมูล · อ่านแฮชเดิมที่ยังไม่เข้ารหัสได้ · กุญแจหาย/ผิด = โยน error ไม่ใช่บอกว่ารหัสผ่านผิด */
+export async function checkDbPassword(env: KeyEnv, password: string, stored: string | null | undefined): Promise<boolean> {
+  return verifyPassword(password, await unseal(env, stored));
 }
 
 /** แฮชกันทำงานเปล่า: ใช้ตอนไม่พบบัญชี ให้เวลาตอบใกล้เคียงกับกรณีพบ (กันเดาว่าอีเมลไหนมีบัญชี) */
