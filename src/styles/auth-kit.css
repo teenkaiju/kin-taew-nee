@@ -1,0 +1,867 @@
+/* ---------- ชิ้นส่วนหน้าเข้าสู่ระบบชุดใหม่ (docs/design/login) ใช้คู่กับ features/auth/kit/AuthKit.tsx ---------- */
+.ak {
+  --ak-bg: #c2410c;
+  --ak-disc: #b13a0a;
+  --ak-sub: #ffe9dc;
+  --ak-frame: #111;
+  --ak-main: #111;
+  --ak-r: 27px;
+  --ak-d: min(340px, 88vw);
+  --ak-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ak-back: cubic-bezier(0.3, 1.35, 0.5, 1);
+  position: relative;
+  min-height: 100dvh;
+  overflow: hidden;
+  background: #fff;
+  color: #111;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+}
+.ak.shop {
+  --ak-bg: #7c2d12;
+  --ak-disc: #6a240d;
+  --ak-sub: #f3ddd3;
+  --ak-frame: #7c2d12;
+  --ak-main: #c2410c;
+  --ak-r: 16px;
+  --ak-d: 260px;
+}
+.ak :where(h1, p, ul) {
+  margin: 0;
+  padding: 0;
+}
+.ak :where(button, a, input) {
+  font: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+.ak :focus-visible {
+  outline: 2px solid #c2410c;
+  outline-offset: 2px;
+}
+.ak.hero {
+  background: var(--ak-bg);
+}
+
+/* พื้นสีกับปิ่นโต */
+.ak-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 48px;
+  padding: calc(56px + env(safe-area-inset-top)) 20px 28px;
+  color: #fff;
+  text-align: center;
+}
+.ak-grp {
+  position: relative;
+}
+.ak-grp::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--ak-d);
+  aspect-ratio: 1;
+  margin: calc(var(--ak-d) / -2) 0 0 calc(var(--ak-d) / -2);
+  border-radius: 50%;
+  background: var(--ak-disc);
+}
+.ak-grp > * {
+  position: relative;
+}
+.ak-title {
+  position: relative;
+}
+.ak-title h1 {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.ak.shop .ak-title h1 {
+  font-size: 32px;
+}
+.ak-title p {
+  font-size: 17px;
+  color: var(--ak-sub);
+}
+
+/* แผ่นขาว */
+.ak-sheet {
+  box-sizing: border-box;
+  background: #fff;
+  color: #111;
+  padding: calc(54px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom));
+  flex: 1;
+  display: flex;
+  justify-content: center;
+}
+.ak.hero .ak-sheet {
+  flex: none;
+  padding-top: 28px;
+  border-radius: 30px 30px 0 0;
+}
+.ak-col {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.ak.hero .ak-col {
+  gap: 12px;
+}
+/* หน้าฟอร์มบนมือถือ: ปุ่มอยู่ล่างจอ */
+.ak-foot {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* หัวหน้า */
+.ak-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ak-head h1 {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.ak-head p {
+  margin-top: 4px;
+  font-size: 15px;
+  color: #6e6e73;
+}
+.ak-back {
+  width: 44px;
+  height: 44px;
+  margin: 0 0 4px -10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.ak-mini {
+  flex: none;
+  margin-top: 6px;
+  overflow: visible;
+}
+.ak-mini path {
+  fill: none;
+  stroke: var(--ak-frame);
+  stroke-width: 22;
+}
+.ak-mini .on {
+  fill: #c2410c;
+}
+.ak-mini .off {
+  fill: none;
+  stroke: #cfcfd4;
+  stroke-width: 8;
+}
+.ak-mini .now {
+  animation: ak-drop-in 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) 0.35s both;
+}
+
+/* ปุ่ม */
+.ak-btn {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 54px;
+  padding: 6px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--ak-r);
+  background: none;
+  color: #111;
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: transform 0.12s ease-out;
+}
+.ak-btn:active {
+  transform: scale(0.98);
+}
+.ak-btn.main {
+  background: var(--ak-main);
+  color: #fff;
+}
+.ak-btn.line {
+  background: #fff;
+  border-color: #e5e5ea;
+}
+.ak-btn.text {
+  min-height: 48px;
+  font-size: 15px;
+}
+.ak-btn:disabled:not([aria-busy="true"]) {
+  background: #e6e6e9;
+  border-color: transparent;
+  color: #66666b;
+  cursor: default;
+}
+.ak-spin {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 2.5px solid rgb(255 255 255 / 0.35);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: ak-turn 0.8s linear infinite;
+}
+
+/* ช่องกรอก */
+.ak-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ak-field label {
+  font-size: 15px;
+  font-weight: 600;
+}
+.ak-field label span {
+  font-weight: 400;
+  color: #6e6e73;
+}
+.ak-field > div {
+  position: relative;
+}
+.ak-field input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 56px;
+  padding: 0 16px;
+  border: 1px solid #cfcfd4;
+  border-radius: 16px;
+  background: #fff;
+  color: #111;
+  font-size: 17px;
+}
+.ak-field input:focus {
+  outline: 2px solid #c2410c;
+  outline-offset: -1px;
+}
+.ak-field input[aria-invalid] {
+  border-color: #b42318;
+}
+.ak-field input:not(:last-child) {
+  padding-right: 56px;
+}
+.ak-field p {
+  font-size: 13px;
+  color: #6e6e73;
+}
+.ak-field p.bad {
+  color: #8f1d1d;
+}
+.ak-eye {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #66666b;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.ak-eye.on {
+  color: #c2410c;
+}
+.ak-rules {
+  margin-top: -8px;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ak-rules li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px 7px 8px;
+  border-radius: 16px;
+  background: #f1f1f3;
+  color: #66666b;
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.ak-rules li.ok {
+  background: #e7f5ea;
+  color: #1f6b35;
+}
+
+/* ช่องรหัส 6 ตัว */
+.ak-code {
+  position: relative;
+}
+.ak-code > div {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 9px;
+}
+.ak-code > div span {
+  box-sizing: border-box;
+  height: 64px;
+  border: 1px solid #cfcfd4;
+  border-radius: 16px;
+  background: #fafafa;
+  display: grid;
+  place-items: center;
+  font-size: 28px;
+  font-weight: 700;
+}
+.ak-code > div .on {
+  border: 2px solid #111;
+  background: #fff;
+}
+.ak-code:focus-within .next {
+  border: 2px solid #c2410c;
+}
+.ak-code input {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 16px;
+}
+.ak-code input:focus {
+  outline: none;
+}
+.ak-code input::selection {
+  background: transparent;
+}
+
+/* การ์ดตัวเลือก กล่องบอก */
+.ak-tiles {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.ak-tiles button {
+  min-height: 88px;
+  padding: 6px 4px;
+  border: 1px solid #dcdce0;
+  border-radius: 20px;
+  background: #fff;
+  color: #3c3c40;
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.ak-tiles button[aria-pressed="true"] {
+  border-color: #c2410c;
+  box-shadow: inset 0 0 0 1px #c2410c;
+  background: #ffede3;
+  color: #9a3412;
+}
+.ak-note {
+  padding: 14px 16px !important;
+  border-radius: 18px;
+  background: #f6f6f6;
+  color: #55555a;
+  font-size: 14px;
+  line-height: 1.55;
+  display: flex;
+  gap: 12px;
+}
+.ak-note svg {
+  flex: none;
+  color: #9a3412;
+}
+.ak-alert {
+  padding: 13px 16px !important;
+  border-radius: 16px;
+  background: #fdecec;
+  color: #8f1d1d;
+  font-size: 15px;
+  text-align: center;
+}
+
+/* ---------- ปิ่นโต ---------- */
+.ak-pinto {
+  display: block;
+  overflow: visible;
+}
+.ak-pinto rect,
+.ak-badge circle {
+  fill: #fff;
+}
+.ak-badge .ring {
+  fill: var(--ak-disc);
+}
+.ak-badge .store {
+  fill: none;
+  stroke: var(--ak-bg);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ak-badge {
+  transform-origin: 342px 392px;
+}
+.ak-body {
+  transform-origin: 256px 410px;
+}
+.ak-frame path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 22;
+}
+.ak-steam {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 11;
+  stroke-linecap: round;
+  opacity: 0;
+}
+.ak-t1 {
+  transform-origin: 256px 253px;
+}
+.ak-pinto.m-error .ak-t1 {
+  transform: translate(4px, -2px) rotate(5deg);
+}
+.ak-steps {
+  position: relative;
+}
+.ak-steps svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.ak-steps path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 22;
+}
+.ak-steps span {
+  box-sizing: border-box;
+  position: absolute;
+  left: calc(34px * var(--k));
+  width: calc(168px * var(--k));
+  height: calc(54px * var(--k));
+  border: 2px dashed #ffc9ae;
+  border-radius: calc(12px * var(--k));
+  color: #ffe3d4;
+  font-size: calc(16px * var(--k));
+  font-weight: 600;
+  white-space: nowrap;
+  display: grid;
+  place-items: center;
+}
+.ak-steps span.on {
+  border: 0;
+  background: #fff;
+  color: var(--ak-bg);
+}
+.ak-steps span.now {
+  animation: ak-drop-in 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) 0.35s both;
+}
+
+/* ---------- จอกว้าง ---------- */
+@media (min-width: 700px) {
+  .ak-stage {
+    flex: none;
+    height: 440px;
+    box-sizing: border-box;
+    padding: 24px;
+    gap: 20px;
+  }
+  .ak,
+  .ak.shop {
+    --ak-d: 400px;
+  }
+  .ak-stage:has(.ak-title) .ak-grp {
+    zoom: 0.72;
+  }
+  .ak.hero .ak-sheet {
+    flex: 1;
+    padding: 48px 32px;
+    border-radius: 40px 40px 0 0;
+  }
+  .ak-col,
+  .ak.hero .ak-col {
+    max-width: 440px;
+    gap: 20px;
+  }
+  .ak.roomy .ak-col {
+    max-width: 580px;
+  }
+  .ak-mini {
+    display: none;
+  }
+  .ak-head h1 {
+    font-size: 34px;
+  }
+  .ak-foot {
+    margin-top: 0;
+  }
+  .ak-tiles button {
+    min-height: 100px;
+  }
+}
+@media (min-width: 1000px) {
+  .ak {
+    flex-direction: row;
+  }
+  .ak-stage {
+    width: 42%;
+    height: auto;
+    gap: 64px;
+  }
+  .ak-stage:has(.ak-title) .ak-grp {
+    zoom: 1;
+  }
+  .ak.hero .ak-sheet {
+    align-items: center;
+    border-radius: 40px 0 0 40px;
+  }
+}
+
+/* ---------- การเคลื่อนไหว · เปิดแอป 1.6 วินาที (0.1 วินาที = 6.25%) ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .ak-pinto.m-open :is(.ak-frame, .ak-t1, .ak-t2, .ak-body, .ak-badge),
+  .ak.opening .ak-grp::before,
+  .ak.opening :is(.ak-grp, .ak-title, .ak-sheet) {
+    animation-duration: 1.6s;
+    animation-fill-mode: both;
+  }
+  .ak-pinto.m-open .ak-frame {
+    --up: -118px;
+    animation-name: ak-lift;
+  }
+  .ak-pinto.m-open .ak-t1 {
+    --up: -52px;
+    animation-name: ak-lift;
+  }
+  .ak-pinto.m-open .ak-t2 {
+    --up: -26px;
+    animation-name: ak-lift;
+  }
+  .ak-pinto.m-open .ak-body {
+    animation-name: ak-squash;
+  }
+  .ak-pinto.m-open .ak-badge {
+    animation-name: ak-badge;
+  }
+  .ak-pinto.m-open .ak-steam {
+    animation: ak-steam-in 0.55s var(--ak-out) 1.05s both;
+  }
+  .ak.opening .ak-grp {
+    animation-name: ak-home;
+  }
+  .ak.opening .ak-grp::before {
+    animation-name: ak-disc;
+  }
+  .ak.opening .ak-title {
+    animation-name: ak-late;
+  }
+  .ak.opening .ak-sheet {
+    animation-name: ak-sheet;
+  }
+  .ak.opening .ak-col > * {
+    animation: ak-rise 0.36s var(--ak-out) 1.24s both;
+  }
+  .ak.opening .ak-col > :nth-child(1) {
+    animation-delay: 1.06s;
+  }
+  .ak.opening .ak-col > :nth-child(2) {
+    animation-delay: 1.12s;
+  }
+  .ak.opening .ak-col > :nth-child(3) {
+    animation-delay: 1.18s;
+  }
+
+  .ak-pinto:is(.m-idle, .m-done) .ak-steam {
+    stroke-dasharray: 62 120;
+    animation: ak-puff 3.4s linear infinite both;
+  }
+  .ak-pinto:is(.m-idle, .m-done) .ak-steam:nth-of-type(2) {
+    animation-delay: 1.1s;
+  }
+  .ak-pinto:is(.m-idle, .m-done) .ak-steam:nth-of-type(3) {
+    animation-delay: 2.2s;
+  }
+  .ak-pinto.m-idle :is(.ak-t1, .ak-t2, .ak-t3) {
+    animation: ak-wave 3.6s ease-in-out infinite;
+  }
+  .ak-pinto.m-idle .ak-t2 {
+    animation-delay: 0.18s;
+  }
+  .ak-pinto.m-idle .ak-t3 {
+    animation-delay: 0.36s;
+  }
+  .ak-pinto.m-busy :is(.ak-t1, .ak-t2, .ak-t3) {
+    animation: ak-fill 1.5s ease-in-out infinite;
+  }
+  .ak-pinto.m-wait :is(.ak-t1, .ak-t2, .ak-t3) {
+    animation: ak-fill 1.8s ease-in-out infinite;
+  }
+  .ak-pinto:is(.m-busy, .m-wait) .ak-t2 {
+    animation-delay: 0.22s;
+  }
+  .ak-pinto:is(.m-busy, .m-wait) .ak-t1 {
+    animation-delay: 0.44s;
+  }
+  .ak-pinto.m-error .ak-body {
+    animation: ak-shake 0.55s ease-in-out 0.1s;
+  }
+  .ak-pinto.m-done :is(.ak-t1, .ak-t2, .ak-t3) {
+    animation: ak-fall 0.55s var(--ak-back) 0.1s both;
+  }
+  .ak-pinto.m-done .ak-t2 {
+    animation-delay: 0.24s;
+  }
+  .ak-pinto.m-done .ak-t1 {
+    animation-delay: 0.38s;
+  }
+  .ak-pinto.m-done .ak-frame {
+    animation: ak-fall 0.5s var(--ak-back) 0.75s both;
+  }
+  .ak-pinto.m-done .ak-badge {
+    animation: ak-pop 0.45s var(--ak-back) 1.15s both;
+  }
+  /* หน้าฟอร์ม: เนื้อหาขึ้นทีละแถว */
+  .ak:not(.opening) .ak-col > * {
+    animation: ak-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .ak:not(.opening) .ak-col > :nth-child(2) {
+    animation-delay: 0.06s;
+  }
+  .ak:not(.opening) .ak-col > :nth-child(3) {
+    animation-delay: 0.12s;
+  }
+  .ak:not(.opening) .ak-col > :nth-child(n + 4) {
+    animation-delay: 0.18s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ak-steam {
+    opacity: 0.4;
+  }
+  .ak *,
+  .ak *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@keyframes ak-lift {
+  0%,
+  12.5% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  34%,
+  50% {
+    transform: translateY(var(--up));
+    animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
+  }
+  62.5%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes ak-squash {
+  0%,
+  7.5%,
+  22.5%,
+  61%,
+  100% {
+    transform: none;
+  }
+  13.75% {
+    transform: scale(1.04, 0.94);
+  }
+  66% {
+    transform: scale(1.05, 0.92);
+    animation-timing-function: cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+  81% {
+    transform: none;
+  }
+}
+@keyframes ak-badge {
+  0%,
+  11%,
+  85%,
+  100% {
+    transform: none;
+  }
+  21%,
+  66% {
+    transform: scale(0);
+    animation-timing-function: cubic-bezier(0.3, 1.6, 0.5, 1);
+  }
+}
+@keyframes ak-steam-in {
+  from {
+    opacity: 0;
+    transform: translateY(60px);
+  }
+  to {
+    opacity: 0.45;
+    transform: none;
+  }
+}
+@keyframes ak-home {
+  0%,
+  59% {
+    transform: translate(var(--dx, 0), var(--dy, 0));
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  87.5%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes ak-disc {
+  0%,
+  22% {
+    transform: scale(0.2);
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  59%,
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes ak-late {
+  0%,
+  62% {
+    transform: translateY(30px);
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  87.5%,
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes ak-sheet {
+  0%,
+  59% {
+    transform: translate(var(--sx, 0), var(--sy, 100%));
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  86%,
+  100% {
+    transform: none;
+  }
+}
+@media (min-width: 1000px) {
+  .ak-sheet {
+    --sx: 100%;
+    --sy: 0;
+  }
+}
+@keyframes ak-rise {
+  from {
+    transform: translateY(22px);
+    opacity: 0;
+  }
+}
+@keyframes ak-drop-in {
+  from {
+    transform: translateY(-150px);
+    opacity: 0;
+  }
+}
+@keyframes ak-fall {
+  from {
+    transform: translateY(-240px);
+    opacity: 0;
+  }
+}
+@keyframes ak-pop {
+  from {
+    transform: scale(0);
+  }
+}
+@keyframes ak-puff {
+  0% {
+    stroke-dashoffset: 62;
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.5;
+  }
+  100% {
+    stroke-dashoffset: -122;
+    opacity: 0;
+  }
+}
+@keyframes ak-wave {
+  0%,
+  70%,
+  100% {
+    transform: none;
+  }
+  35% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes ak-fill {
+  0%,
+  100% {
+    opacity: 0.28;
+  }
+  35%,
+  65% {
+    opacity: 1;
+  }
+}
+@keyframes ak-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translateX(-13px) rotate(-3deg);
+  }
+  45% {
+    transform: translateX(11px) rotate(2.5deg);
+  }
+  70% {
+    transform: translateX(-6px);
+  }
+}
+@keyframes ak-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* โหมดมืด: เว็บใช้โหมดสว่างอย่างเดียว ส่วนแอปลูกค้ามีในโค้ดของแต่ละแอป */

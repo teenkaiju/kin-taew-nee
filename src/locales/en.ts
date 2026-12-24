@@ -3476,4 +3476,11 @@ export const EN: Record<string, string> = {
   "มีปัญหาหรือสงสัยอะไร พิมพ์บอกได้เลย": "Got a problem or a question? Tell us here",
   "ทีมงานตอบแล้วจะมีแจ้งเตือน · เก็บข้อความไว้ 90 วัน": "You get a notification when we reply · Messages are kept for 90 days",
   พิมพ์ข้อความถึงทีมงาน: "Message our team",
+  "ขั้นที่ {0} จาก {1}": "Step {0} of {1}",
+  ซ่อนรหัสผ่าน: "Hide password",
+  แสดงรหัสผ่าน: "Show password",
+  "{0} ตัวขึ้นไป": "{0} or more characters",
+  มีตัวอักษรและตัวเลข: "Letters and numbers",
+  ครบแล้ว: "Met",
+  ยังไม่ครบ: "Not met yet",
 };
