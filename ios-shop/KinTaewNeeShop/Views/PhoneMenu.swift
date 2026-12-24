@@ -17,10 +17,7 @@ struct PhoneMenu: View {
             PhoneTitle(text: edit ? "เมนู" : "ของหมด") {
                 if edit {
                     Menu {
-                        Button("เพิ่มวัตถุดิบ", systemImage: "plus") {
-                            newName = ""
-                            askIngredient = true
-                        }
+                        Button("เพิ่มวัตถุดิบ", systemImage: "plus") { askIngredient = true }
                         Button("เพิ่มหมวด", systemImage: "folder.badge.plus") {
                             newName = ""
                             askCategory = true
@@ -56,11 +53,7 @@ struct PhoneMenu: View {
             Button("เพิ่ม") { create("/shop/menu/categories") }
             Button("ยกเลิก", role: .cancel) {}
         }
-        .alert("เพิ่มวัตถุดิบ", isPresented: $askIngredient) {
-            TextField("เช่น หมูแดง ไข่ต้ม", text: $newName)
-            Button("เพิ่ม") { create("/shop/ingredients") }
-            Button("ยกเลิก", role: .cancel) {}
-        }
+        .sheet(isPresented: $askIngredient) { IngredientSheet(item: nil, menu: menu) }
         .confirm("ลบวัตถุดิบ \(removing?.name ?? "")?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { i in
             Button("ลบวัตถุดิบ", role: .destructive) { desk.patch(menu, "/shop/ingredients/\(i.id)", i.id, ["deleted": true]) }
             Button("ยกเลิก", role: .cancel) {}
@@ -273,7 +266,7 @@ private struct PhoneItemForm: View {
         .sheet(item: $sheet) { s in
             switch s {
             case .options(let i): OptionsSheet(item: i, ingredients: ingredients, menu: menu).solidSheet()
-            case .link(let i): LinkSheet(item: i, ingredients: ingredients, menu: menu).presentationDetents([.medium, .large]).solidSheet()
+            case .link(let i): IngredientSheet(item: i, menu: menu)
             case .add: EmptyView()
             }
         }

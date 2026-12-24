@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # เปิดแอปร้านค้าในเครื่องจำลองทีละหน้า ถ่ายภาพ และเช็กว่าอ่านข้อมูลจากหลังบ้านได้ครบ ไม่แครช
 set -uo pipefail
-APK=android-shop-native/app/build/outputs/apk/debug/app-debug.apk
+APK=${APK:-android-shop-native/app/build/outputs/apk/debug/app-debug.apk}
 PKG=com.kintaewnee.shop
 mkdir -p shots
 FAIL=0
