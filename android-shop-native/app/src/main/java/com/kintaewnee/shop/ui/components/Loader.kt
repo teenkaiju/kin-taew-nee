@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.Api
+import com.kintaewnee.shop.store.Chime
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.userMessage
 import kotlinx.coroutines.CancellationException
@@ -45,6 +46,7 @@ class Loader<T : Any>(private val fetch: suspend () -> T) {
             throw e
         } catch (e: Exception) {
             Feedback.error()
+            Chime.play(Chime.Name.Error)
             error = userMessage(e)
             false
         } finally {

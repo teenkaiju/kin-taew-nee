@@ -59,13 +59,14 @@ import com.kintaewnee.shop.ui.components.PrimaryButton
 import com.kintaewnee.shop.ui.components.SecondaryButton
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.Tone
+import com.kintaewnee.shop.ui.components.rememberColumns
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
 import com.kintaewnee.shop.ui.theme.bold
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** QR ติดโต๊ะ: ใส่จำนวนหรือรายชื่อโต๊ะ → พิมพ์ A4 หน้าละ 6 ใบ หรือแชร์เป็น PDF */
 @Composable
@@ -86,6 +87,7 @@ fun TableQrPage() {
             }
         }
     }
+    val columns = maxOf(2, rememberColumns(150.dp, 10.dp))
     LazyPage("พิมพ์ QR โต๊ะ", gap = 10.dp) {
         if (shop?.acceptDinein != true) item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -112,10 +114,10 @@ fun TableQrPage() {
                     Hint("ลูกค้าสแกนแล้วเปิดหน้าร้าน เลือกกินที่ร้านและใส่ชื่อโต๊ะให้อัตโนมัติ")
                 }
             }
-            items(tables.chunked(2), key = { it.first() }) { row ->
+            items(tables.chunked(columns), key = { it.first() }) { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { TableCard(shop, it, Modifier.weight(1f)) }
-                    if (row.size == 1) Box(Modifier.weight(1f))
+                    repeat(columns - row.size) { Box(Modifier.weight(1f)) }
                 }
             }
         }

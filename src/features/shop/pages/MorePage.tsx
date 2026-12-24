@@ -2,55 +2,89 @@ import { Link } from "@/app/router.tsx";
 import { LangSwitch } from "@/components/LangSwitch.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { t } from "@/lib/i18n.ts";
-import { api } from "@/lib/api.ts";
+import { api, baht } from "@/lib/api.ts";
+import { useWide } from "@/lib/use-wide.ts";
+import { playSound, unlockShopSound } from "@/lib/sound.ts";
+import type { Today } from "@/features/shop/ShopLayout.tsx";
 import { navigate } from "@/app/router.tsx";
 import type { ShopRole } from "@/features/shop/ShopApp.tsx";
 import { useSession } from "@/app/session.tsx";
 import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { Glyph } from "@/features/shop/icons.tsx";
+import { SheetRow } from "@/features/shop/components/Sheet.tsx";
 import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
 import { toast } from "@/lib/motion.tsx";
 
-/** หมวดเดียวกับแถบเมนูซ้ายบนคอม เพื่อให้หาเมนูเจอที่เดิมทั้งสองจอ */
-const SECTIONS = [
+/** กลุ่มและลำดับเดียวกับแอป (ios-shop PhoneMore / WideMore) */
+const GROUPS: { label: string; links: [href: string, icon: string, label: string][] }[] = [
   {
-    label: "ลูกค้า",
-    icon: "people",
+    label: "การขาย",
     links: [
-      ["/shop/notifications", "แจ้งเตือน", "ออเดอร์ใหม่ รีวิว Token ซัพพอร์ต ย้อนหลัง 7 วัน"],
-      ["/shop/refunds", "คืนเงินลูกค้า", "ออเดอร์ที่ต้องโอนคืนลูกค้า"],
-      ["/shop/problems", "ลูกค้าแจ้งปัญหา", "ตอบในแชทภายใน 24 ชม. ไม่อย่างนั้นทีมงานรับเรื่อง"],
-      ["/shop/reviews", "รีวิว", "ดาวและความเห็นลูกค้า ตอบกลับได้"],
+      ["/shop/report", "chart", "รายงานยอดขาย"],
+      ["/shop/promos", "tag", "ส่งเสริมการขาย"],
+      ["/shop/discounts", "slip", "โค้ดส่วนลด"],
+      ["/shop/tokens", "coin", "Token และโฆษณา"],
+      ["/shop/payback", "bank", "ยอดโอนคืนจากแอป"],
     ],
   },
   {
-    label: "เมนูและการขาย",
-    icon: "bowl",
+    label: "ร้าน",
     links: [
-      ["/shop/promos", "ส่งเสริมการขาย", "ชุดคอมโบ ลดราคาเมนู ซื้อครบลด ซื้อ 1 แถม 1"],
-      ["/shop/discounts", "โค้ดส่วนลด", "สร้างโค้ดให้ลูกค้ากรอกตอนสั่ง ดูจำนวนที่ใช้"],
+      ["/shop/reviews", "star", "รีวิว"],
+      ["/shop/staff", "people", "พนักงานและรหัสเชิญ"],
+      ["/shop/settings", "sliders", "ตั้งค่าร้าน"],
+      ["/shop/holidays", "cal", "วันหยุดร้าน"],
+      ["/shop/tables", "qr", "พิมพ์ QR โต๊ะ"],
     ],
   },
   {
-    label: "ยอดขายและโฆษณา",
-    icon: "chart",
+    label: "ลูกค้าและทีมงาน",
     links: [
-      ["/shop/report", "รายงานยอดขาย", "ยอดรายวัน เมนูขายดี"],
-      ["/shop/payback", "ยอดโอนคืนจากแอป", "ส่วนลดโค้ดของแอปที่เราโอนคืนทุกวัน 11:00"],
-      ["/shop/tokens", "Token และโฆษณา", "เติม Token แบนเนอร์ ดันอันดับ"],
+      ["/shop/refunds", "back", "คืนเงินลูกค้า"],
+      ["/shop/problems", "warn", "ลูกค้าแจ้งปัญหา"],
+      ["/shop/support", "help", "ติดต่อทีมงาน"],
     ],
   },
-  {
-    label: "ร้านของฉัน",
-    icon: "sliders",
-    links: [
-      ["/shop/staff", "พนักงานและรหัสเชิญ", "ชวนพนักงานด้วยรหัสเชิญ กำหนดสิทธิ์"],
-      ["/shop/settings", "ตั้งค่าร้าน", "เวลาเปิด-ปิด · ค่าส่ง · แผนที่ · รูป"],
-      ["/shop/holidays", "วันหยุดร้าน", "หยุดวันนี้ · ตั้งวันหยุดล่วงหน้า ลูกค้าเห็นก่อน 7 วัน"],
-      ["/shop/tables", "พิมพ์ QR โต๊ะ", "ให้ลูกค้าสแกนสั่งจากโต๊ะ"],
-    ],
-  },
-] as const;
+];
+
+/** รายการหน้าอื่นของร้าน: มือถือ = ทั้งหน้า · จอกว้าง = ช่องซ้ายค้างไว้ (compact) */
+export function MoreList({ path, badges = {}, today, compact }: { path?: string; badges?: Record<string, number>; today?: Today | null; compact?: boolean }) {
+  const due = badges["/shop/refunds"] ?? 0;
+  const row = (href: string, icon: string, label: string) => {
+    const n = badges[href] ?? 0;
+    const value = n ? t("{0} ใหม่", { 0: n }) : href === "/shop/report" && today?.sales != null ? baht(today.sales) : null;
+    return (
+      <Link key={href} href={href} className={`sa-row${path === href ? " on" : ""}`} aria-current={path === href ? "page" : undefined}>
+        {!compact && <Glyph name={icon} />}
+        <span className="txt">
+          <span className="lbl">{t(label)}</span>
+        </span>
+        {value ? <span className={`val${n ? " hot" : ""}`}>{value}</span> : !compact && <Glyph name="chev-r" size={16} className="sa-chev" />}
+      </Link>
+    );
+  };
+  return (
+    <nav className={`sa-more${compact ? " compact" : ""}`} aria-label={t("เพิ่มเติม")}>
+      {due > 0 && (
+        <Link href="/shop/refunds" className="sa-duty">
+          <Glyph name="back" />
+          <span className="txt">
+            <strong>{t("ต้องโอนเงินคืน {0} รายการ", { 0: due })}</strong>
+            <span>{t("ภายใน 24 ชม. หลังลูกค้าส่งบัญชี")}</span>
+          </span>
+          <Glyph name="chev-r" size={16} />
+        </Link>
+      )}
+      {GROUPS.map((g) => (
+        <section key={g.label} aria-label={t(g.label)}>
+          <h2>{t(g.label)}</h2>
+          <div className="sa-group">{g.links.map(([h, i, l]) => row(h, i, l))}</div>
+        </section>
+      ))}
+      {compact && <div className="sa-group">{row("/shop/more", "people", "บัญชี เสียง และภาษา")}</div>}
+    </nav>
+  );
+}
 
 /** แท็บ "เพิ่มเติม" บนมือถือ: หน้าอื่น ๆ ของร้าน (พนักงานเห็นแค่ร้านที่ทำงาน + ออกจากร้าน) */
 export default function MorePage({
@@ -58,13 +92,16 @@ export default function MorePage({
   shopName,
   onLeft,
   badges = {},
+  today,
 }: {
+  today?: Today | null;
   role?: ShopRole;
   shopName?: string;
   onLeft?: () => void;
   badges?: Record<string, number>;
 }) {
   const staff = role === "front" || role === "delivery";
+  const wide = useWide();
   const { reload } = useSession();
   async function leave() {
     const ok = await shopAsk({
@@ -84,85 +121,41 @@ export default function MorePage({
     }
   }
   return (
-    <div className="sv2-more">
-      <header className="sv2-head">
-        <div className="txt">
-          <h1>{t("เพิ่มเติม")}</h1>
-          {!staff && <p>{t("หน้าอื่นของร้าน จัดหมวดเหมือนเมนูบนคอม")}</p>}
-        </div>
-      </header>
+    <div className="sa-page">
+      <h1>{staff ? t("บัญชี") : wide ? t("บัญชี เสียง และภาษา") : t("เพิ่มเติม")}</h1>
       {staff && (
-        <section className="sv2-card">
-          <div className="sv2-card-body">
-            <strong>{shopName}</strong>
-            <span className="small muted">
-              {t("คุณเป็น{0} · เงิน พร้อมเพย์ Token รายงาน และการแก้เมนูเป็นของเจ้าของร้าน", {
-                0: t(role === "front" ? "พนักงานหน้าร้าน/ครัว" : "พนักงานส่ง"),
-              })}
-            </span>
-            <button className="sv2-btn danger" onClick={leave}>
-              {t("ออกจากร้าน")}
-            </button>
-          </div>
+        <section className="sa-card">
+          <strong>{shopName}</strong>
+          <span className="small muted">
+            {t("คุณเป็น{0} · เงิน พร้อมเพย์ Token รายงาน และการแก้เมนูเป็นของเจ้าของร้าน", {
+              0: t(role === "front" ? "พนักงานหน้าร้าน/ครัว" : "พนักงานส่ง"),
+            })}
+          </span>
         </section>
       )}
-      {staff && (
-        <Link href="/shop/notifications" className="sv2-more-row">
-          <Glyph name="bell" />
-          <span className="txt">
-            <span className="lbl">{t("แจ้งเตือน")}</span>
-            <span className="sub">{t("งานที่ได้รับมอบหมายและเรื่องของร้าน ย้อนหลัง 7 วัน")}</span>
-          </span>
-          {!!badges["/shop/notifications"] && <span className="sv2-count hot">{badges["/shop/notifications"]}</span>}
-          <Glyph name="chev-r" size={18} />
-        </Link>
-      )}
-      {!staff &&
-        SECTIONS.map((sec) => (
-          <nav key={sec.label} className="sv2-more-sec" aria-label={t(sec.label)}>
-            <h2>
-              <Glyph name={sec.icon} size={18} />
-              {t(sec.label)}
-            </h2>
-            <div className="sv2-more-list">
-              {sec.links.map(([href, label, sub]) => (
-                <Link key={href} href={href} className="sv2-more-row">
-                  <span className="txt">
-                    <span className="lbl">{t(label)}</span>
-                    <span className="sub">{t(sub)}</span>
-                  </span>
-                  {!!badges[href] && <span className="sv2-count hot">{badges[href]}</span>}
-                  <Glyph name="chev-r" size={18} />
-                </Link>
-              ))}
-            </div>
-          </nav>
-        ))}
-      {!staff && (
-        <Link href="/shop/support" className="sv2-more-row sv2-more-support">
-          <Glyph name="help" />
-          <span className="txt">
-            <span className="lbl">{t("ติดต่อทีมงาน")}</span>
-            <span className="sub">{t("ตอบในเวลาทำการ 9:00–21:00")}</span>
-          </span>
-          {!!badges["/shop/support"] && <span className="sv2-count hot">{badges["/shop/support"]}</span>}
-          <Glyph name="chev-r" size={18} />
-        </Link>
-      )}
+      {!staff && !wide && <MoreList badges={badges} today={today} />}
       <PushCard purpose={role === "delivery" ? t("แจ้งเมื่อร้านมอบงานส่งใหม่ให้คุณ") : t("แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่")} />
-      <section className="sv2-card">
-        <div className="sv2-card-body">
-          <span className="small muted">{t('ติดตั้งลงหน้าจอโฮม: Android กด "ติดตั้งแอป" · iPhone กดแชร์ → เพิ่มไปยังหน้าจอโฮม')}</span>
-          <div className="row between">
-            <span className="small muted">{t("ภาษา")}</span>
-            <LangSwitch />
-          </div>
-          <button className="sv2-btn" onClick={() => logoutTo(reload, "/shop")}>
-            <Glyph name="logout" size={18} />
-            {t("ออกจากระบบ")}
-          </button>
+      <div className="sa-group">
+        <SheetRow
+          icon="sound"
+          label={t("ลองฟังเสียงเตือน")}
+          sub={t("เสียงดังเมื่อเปิดหน้านี้ค้างไว้")}
+          onClick={() => {
+            unlockShopSound();
+            setTimeout(() => playSound("shop-new-order"), 150);
+          }}
+        />
+        <div className="sa-row static">
+          <Glyph name="chat" />
+          <span className="txt">
+            <span className="lbl">{t("ภาษา")}</span>
+          </span>
+          <LangSwitch />
         </div>
-      </section>
+        {staff && <SheetRow icon="people" label={t("ออกจากร้าน")} danger onClick={leave} />}
+        <SheetRow icon="logout" label={t("ออกจากระบบ")} onClick={() => logoutTo(reload, "/shop")} />
+      </div>
+      <span className="small muted">{t('ติดตั้งลงหน้าจอโฮม: Android กด "ติดตั้งแอป" · iPhone กดแชร์ → เพิ่มไปยังหน้าจอโฮม')}</span>
     </div>
   );
 }

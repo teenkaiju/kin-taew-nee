@@ -53,36 +53,3 @@ export async function disablePush(): Promise<PushState> {
   }
   return "off";
 }
-
-/** เสียงแจ้งเตือนในแอป (ร้าน) — เบราว์เซอร์ยอมให้เล่นหลังผู้ใช้แตะหน้าจอครั้งแรก */
-let audio: AudioContext | null = null;
-export function unlockSound() {
-  try {
-    audio ??= new AudioContext();
-    if (audio.state === "suspended") audio.resume();
-  } catch {}
-}
-export const soundReady = () => audio?.state === "running";
-
-export function chime(times = 2) {
-  try {
-    audio ??= new AudioContext();
-    const ctx = audio;
-    const start = ctx.currentTime + 0.02;
-    for (let r = 0; r < times; r++) {
-      [988, 1319].forEach((f, i) => {
-        const t0 = start + r * 0.7 + i * 0.16;
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        o.type = "sine";
-        o.frequency.value = f;
-        g.gain.setValueAtTime(0.0001, t0);
-        g.gain.exponentialRampToValueAtTime(0.5, t0 + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.4);
-        o.connect(g).connect(ctx.destination);
-        o.start(t0);
-        o.stop(t0 + 0.42);
-      });
-    }
-  } catch {}
-}

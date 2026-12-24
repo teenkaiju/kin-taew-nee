@@ -34,71 +34,40 @@ struct MoreRow: View {
     var sub: String?
     var badge = 0
     var body: some View {
-        NavigationLink(value: route) { RowLabel(icon: icon, title: title, sub: sub, badge: badge) }.buttonStyle(RowButtonStyle())
+        RouteLink(route: route) { RowLabel(icon: icon, title: title, sub: sub, badge: badge) }.buttonStyle(RowButtonStyle())
     }
 }
 
-struct MoreView: View {
-    @EnvironmentObject private var session: Session
-    @EnvironmentObject private var store: ShopStore
+/// เสียงเตือนและหน้าจอของเครื่องนี้
+struct SoundCard: View {
     @AppStorage(Chime.key) private var sound = true
     @AppStorage("ktn.shop.awake") private var awake = true
-    @State private var leaving = false
-
     var body: some View {
-        Page(title: "เพิ่มเติม", refresh: { await session.refreshUnread(); await store.loadBadges() }) {
-            if store.isOwner { ownerRows } else { staffRows }
-            Section2(title: "เสียงและหน้าจอ") {
-                SwitchRow(title: "เสียงเตือน", sub: "ออเดอร์ใหม่ดัง 3 ครั้ง ข้อความใหม่ดัง 1 ครั้ง (ต้องเปิดแอปอยู่)", on: $sound)
-                Button("ลองฟังเสียง") { Chime.shared.play(times: 1, force: true) }.buttonStyle(SecondaryButtonStyle(full: false, height: 38))
-                Divider()
-                SwitchRow(title: "ไม่ให้หน้าจอดับ", sub: "ใช้ตอนวางเครื่องไว้หน้าร้าน", on: $awake)
-            }
-            AccountCard()
+        Section2(title: "เสียงและหน้าจอ") {
+            SwitchRow(title: "เสียงเตือน", sub: "ออเดอร์ใหม่ ออเดอร์รอเกิน 5 นาที แชทใหม่ และเสียงสั้นตอนกดปุ่ม (ต้องเปิดแอปอยู่)", on: $sound)
+            Button("ลองฟังเสียง") { Chime.shared.play(.newOrder, force: true) }.buttonStyle(SecondaryButtonStyle(full: false, height: 38))
+            Divider()
+            SwitchRow(title: "ไม่ให้หน้าจอดับ", sub: "ใช้ตอนวางเครื่องไว้หน้าร้าน", on: $awake)
         }
-        .confirmationDialog("ออกจากร้าน \(store.shop?.name ?? "")?", isPresented: $leaving, titleVisibility: .visible) {
-            Button("ออกจากร้าน", role: .destructive) { leave() }
-            Button("อยู่ต่อ", role: .cancel) {}
-        } message: { Text("ต้องขอรหัสเชิญใหม่จากเจ้าของร้านถ้าจะกลับมา") }
-        .task { await session.refreshUnread() }
     }
+}
 
-    @ViewBuilder
-    private var ownerRows: some View {
-        group("ลูกค้า")
-        MoreRow(route: .notifications, icon: "bell", title: "แจ้งเตือน", sub: "ออเดอร์ใหม่ รีวิว Token ซัพพอร์ต ย้อนหลัง 7 วัน", badge: session.unread)
-        MoreRow(route: .refunds, icon: "arrow.uturn.backward.circle", title: "คืนเงินลูกค้า", sub: "ออเดอร์ที่ต้องโอนคืนลูกค้า", badge: store.refundsPending)
-        MoreRow(route: .problems, icon: "exclamationmark.bubble", title: "ลูกค้าแจ้งปัญหา", sub: "ตอบในแชทภายใน 24 ชม. ไม่อย่างนั้นทีมงานรับเรื่อง")
-        MoreRow(route: .reviews, icon: "star", title: "รีวิว", sub: "ดาวและความเห็นลูกค้า ตอบกลับได้")
-        group("เมนูและการขาย")
-        MoreRow(route: .promos, icon: "gift", title: "ส่งเสริมการขาย", sub: "ชุดคอมโบ ลดราคาเมนู ซื้อครบลด ซื้อ 1 แถม 1")
-        MoreRow(route: .codes, icon: "ticket", title: "โค้ดส่วนลด", sub: "สร้างโค้ดให้ลูกค้ากรอกตอนสั่ง ดูจำนวนที่ใช้")
-        group("ยอดขายและโฆษณา")
-        MoreRow(route: .report, icon: "chart.bar", title: "รายงานยอดขาย", sub: "ยอดรายวัน เมนูขายดี")
-        MoreRow(route: .payback, icon: "banknote", title: "ยอดโอนคืนจากแอป", sub: "ส่วนลดโค้ดของแอปที่เราโอนคืนทุกวัน 11:00")
-        MoreRow(route: .tokens, icon: "megaphone", title: "Token และโฆษณา", sub: "ยอด Token แบนเนอร์ ดันอันดับ")
-        group("ร้านของฉัน")
-        MoreRow(route: .staff, icon: "person.2", title: "พนักงานและรหัสเชิญ", sub: "ชวนพนักงานด้วยรหัสเชิญ กำหนดสิทธิ์")
-        MoreRow(route: .settings, icon: "slider.horizontal.3", title: "ตั้งค่าร้าน", sub: "เวลาเปิด-ปิด · ค่าส่ง · แผนที่ · รูป")
-        MoreRow(route: .holidays, icon: "calendar", title: "วันหยุดร้าน", sub: "หยุดวันนี้ · ตั้งวันหยุดล่วงหน้า ลูกค้าเห็นก่อน 7 วัน")
-        MoreRow(route: .tables, icon: "qrcode", title: "พิมพ์ QR โต๊ะ", sub: "ให้ลูกค้าสแกนสั่งจากโต๊ะ")
-        group("ช่วยเหลือ")
-        MoreRow(route: .support, icon: "questionmark.circle", title: "ติดต่อทีมงาน", sub: "ตอบในเวลาทำการ 9:00–21:00", badge: store.supportUnread)
-    }
-
-    @ViewBuilder
-    private var staffRows: some View {
+/// พนักงาน: ร้านและบทบาทที่ใช้อยู่ + ออกจากร้าน
+struct LeaveCard: View {
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var store: ShopStore
+    @State private var leaving = false
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(store.shop?.name ?? "").font(.kHeadline)
             Text("คุณเป็น\(store.role.title) · เงิน พร้อมเพย์ Token รายงาน และการแก้เมนูเป็นของเจ้าของร้าน").hint()
             Button("ออกจากร้าน") { leaving = true }.buttonStyle(SecondaryButtonStyle(danger: true))
         }
         .card()
-        MoreRow(route: .notifications, icon: "bell", title: "แจ้งเตือน", sub: "งานที่ได้รับมอบหมายและเรื่องของร้าน ย้อนหลัง 7 วัน", badge: session.unread)
-    }
-
-    private func group(_ s: String) -> some View {
-        Text(s).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.muted).padding(.top, 6).accessibilityAddTraits(.isHeader)
+        .confirm("ออกจากร้าน \(store.shop?.name ?? "")?", isPresented: $leaving) {
+            Button("ออกจากร้าน", role: .destructive) { leave() }
+            Button("อยู่ต่อ", role: .cancel) {}
+        } message: { Text("ต้องขอรหัสเชิญใหม่จากเจ้าของร้านถ้าจะกลับมา") }
     }
 
     private func leave() {
@@ -126,15 +95,27 @@ struct AccountCard: View {
             Text("เวอร์ชัน \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")").font(.kCaption).foregroundStyle(Theme.muted)
         }
         .card()
-        .confirmationDialog("ออกจากระบบ?", isPresented: $asking, titleVisibility: .visible) {
+        .confirm("ออกจากระบบ?", isPresented: $asking) {
             Button("ออกจากระบบ", role: .destructive) { Task { await session.logout() } }
             Button("ยกเลิก", role: .cancel) {}
         } message: { Text("ออเดอร์ใหม่จะไม่เตือนในเครื่องนี้จนกว่าจะเข้าใหม่") }
     }
 }
 
+/// แท็บแจ้งเตือนบนมือถือ
+struct PhoneAlerts: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            PhoneTitle("แจ้งเตือน")
+            NotificationsPage()
+        }
+        .phoneRoot()
+    }
+}
+
 struct NotificationsPage: View {
     @EnvironmentObject private var session: Session
+    @EnvironmentObject private var store: ShopStore
     @EnvironmentObject private var router: Router
     @StateObject private var list = Loader<NotificationsResponse>("/notifications?lang=th")
 
@@ -142,7 +123,7 @@ struct NotificationsPage: View {
         Page(title: "แจ้งเตือนของร้าน", refresh: { await list.load() }) {
             if let d = list.data {
                 if d.notifications.isEmpty { EmptyNote(text: "ยังไม่มีแจ้งเตือน") }
-                LazyVStack(spacing: 8) {
+                CardGrid(spacing: 8) {
                     ForEach(d.notifications) { n in
                         Button { if let u = n.url { router.open(url: u) } } label: {
                             HStack(alignment: .top, spacing: 10) {
@@ -165,12 +146,18 @@ struct NotificationsPage: View {
                 LoadingOrError(error: list.error) { await list.load() }
             }
         }
-        .task {
-            await list.load()
-            guard list.data?.notifications.contains(where: { !$0.read }) == true else { return }
-            try? await APIClient.shared.run("POST", "/notifications/read")
-            await session.refreshUnread()
-        }
+        .task { await open() }
+        // มีเรื่องใหม่เข้ามาระหว่างเปิดหน้านี้ค้างไว้
+        .onChange(of: store.alertsUnread) { old, new in if (new ?? 0) > (old ?? 0) { Task { await open() } } }
+    }
+
+    /// เปิดดูแล้ว = อ่านแล้วทั้งหมด (จุดยังแสดงในรอบนี้ ให้รู้ว่าอันไหนใหม่)
+    private func open() async {
+        await list.load()
+        guard list.data?.notifications.contains(where: { !$0.read }) == true else { return }
+        try? await APIClient.shared.run("POST", "/notifications/read")
+        store.alertsUnread = 0
+        await session.refreshUnread()
     }
 }
 
@@ -283,7 +270,8 @@ struct DisputeCard: View {
     }
 
     var body: some View {
-        Group {
+        // ต้องเป็น VStack: .task บน Group ที่ข้างในยังว่างไม่ทำงาน กล่องจึงไม่เคยโหลด
+        VStack(spacing: 0) {
             if let d = info.data?.dispute {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("#\(refund.code) · \(d.kind == "payment_not_received" ? "ร้านแจ้งว่าไม่ได้รับเงิน" : "ลูกค้าแจ้งว่ายังไม่ได้เงินคืน")").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.warn)
@@ -301,7 +289,7 @@ struct DisputeCard: View {
             }
         }
         .task { await info.load() }
-        .confirmationDialog("ให้แอดมินดูสลิปของออเดอร์นี้เพื่อตัดสินเรื่องนี้?", isPresented: $asking, titleVisibility: .visible) {
+        .confirm("ให้แอดมินดูสลิปของออเดอร์นี้เพื่อตัดสินเรื่องนี้?", isPresented: $asking) {
             Button("ยินยอม") { Task { await info.run { try await APIClient.shared.run("POST", "/orders/\(refund.orderId)/dispute/share-slip") } } }
             Button("ยกเลิก", role: .cancel) {}
         }
@@ -373,7 +361,8 @@ struct ReviewsPage: View {
                             Spacer()
                             Text("\(r.name ?? "ลูกค้า") · #\(r.code ?? "") · \(BKK.day(r.createdAt))").font(.kCaption).foregroundStyle(Theme.muted)
                         }
-                        if let b = r.body, !b.isEmpty { Text(b).font(.kBody) } else { Text("ไม่มีข้อความ").hint() }
+                        ReviewTags(tags: r.tagLabels)
+                        if let b = r.body, !b.isEmpty { Text(b).font(.kBody) } else if r.tagLabels.isEmpty { Text("ไม่มีข้อความ").hint() }
                         if let a = r.reply, !a.isEmpty {
                             Text("**ร้านตอบ:** \(a)").font(.kSubheadline).padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 10))
                         } else {
@@ -478,11 +467,16 @@ struct ReportPage: View {
         let revenue = period == "month" ? (month?.revenue ?? 0) : picked.reduce(0) { $0 + $1.revenue }
         let orders = period == "month" ? (month?.orders ?? 0) : picked.reduce(0) { $0 + $1.orders }
         Segments(options: [("today", "วันนี้"), ("week", "7 วัน"), ("month", "เดือนนี้")], value: $period)
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
             StatBox(label: "ยอดขาย", value: baht(revenue), hot: true)
             StatBox(label: "ออเดอร์", value: num(orders))
             StatBox(label: "เฉลี่ยต่อออเดอร์", value: orders > 0 ? baht(revenue / orders) : "–")
-            StatBox(label: "ยกเลิก/ปฏิเสธ (เดือนนี้)", value: num(r.rejectedThisMonth))
+            if period == "today", let n = r.rejectedToday { StatBox(label: "ยกเลิก/ปฏิเสธ (วันนี้)", value: num(n)) } else { StatBox(label: "ยกเลิก/ปฏิเสธ (เดือนนี้)", value: num(r.rejectedThisMonth)) }
+        }
+        if period == "today", r.hoursToday != nil {
+            Section2(title: "ยอดวันนี้รายชั่วโมง") {
+                if r.hours.isEmpty { Text("วันนี้ยังไม่มีออเดอร์สำเร็จ").hint() } else { HourBars(hours: r.hours) }
+            }
         }
         Section2(title: "ยอดรายวัน 7 วันล่าสุด") {
             let top = max(1, week.map(\.revenue).max() ?? 1)
@@ -503,9 +497,10 @@ struct ReportPage: View {
             .frame(height: 150, alignment: .bottom)
             Text("นับเฉพาะออเดอร์สำเร็จ · เวลาไทย").hint()
         }
-        Section2(title: "เมนูขายดีเดือนนี้") {
-            if r.topItems.isEmpty { Text("ยังไม่มีข้อมูล").hint() }
-            ForEach(Array(r.topItems.enumerated()), id: \.offset) { i, t in KV(key: "\(i + 1). \(t.name)", value: "\(num(t.qty)) จาน · \(baht(t.revenue))") }
+        let today = period == "today" ? r.topToday : nil
+        Section2(title: today != nil ? "เมนูขายดีวันนี้" : "เมนูขายดีเดือนนี้") {
+            if (today ?? r.topItems).isEmpty { Text(today != nil ? "วันนี้ยังไม่มีออเดอร์สำเร็จ" : "ยังไม่มีข้อมูล").hint() }
+            ForEach(Array((today ?? r.topItems).enumerated()), id: \.offset) { i, t in KV(key: "\(i + 1). \(t.name)", value: "\(num(t.qty)) จาน · \(baht(t.revenue))") }
         }
         Section2(title: "วิธีรับอาหาร (เดือนนี้)") {
             if r.methods.isEmpty { Text("ยังไม่มีข้อมูล").hint() }
@@ -529,83 +524,34 @@ struct ReportPage: View {
 
 struct DeliveriesView: View {
     @StateObject private var list = Loader<DeliveriesResponse>("/shop/deliveries")
-    @Environment(\.openURL) private var openURL
-    @State private var mapFor: String?
+    @EnvironmentObject private var store: ShopStore
+    @Environment(\.screen) private var screen
     @State private var busy: String?
 
     var body: some View {
-        Page(title: "งานส่งของฉัน", refresh: { await list.load() }) {
-            if let jobs = list.data?.jobs {
-                ErrorBanner(message: list.error)
-                let active = jobs.filter(\.active)
-                let done = jobs.filter { !$0.active }
-                if active.isEmpty { EmptyNote(text: "ยังไม่มีงานส่ง ร้านมอบงานให้เมื่อไหร่จะขึ้นที่นี่") }
-                ForEach(active) { j in card(j) }
-                if !done.isEmpty {
-                    Section2(title: "ส่งแล้ว (6 ชม. ล่าสุด)") {
-                        ForEach(done) { j in
-                            HStack {
-                                Text("#\(j.code) · \(j.customerName ?? "ลูกค้า")").font(.kSubheadline)
-                                Spacer()
-                                Pill.order(j.status)
-                            }
-                        }
-                    }
-                }
-                Text("เห็นเฉพาะออเดอร์ที่ร้านมอบให้คุณ").hint()
-            } else {
-                LoadingOrError(error: list.error) { await list.load() }
-            }
-        }
-        .task {
-            while !Task.isCancelled {
-                await list.load()
-                try? await Task.sleep(nanoseconds: 10_000_000_000)
-            }
-        }
-        .onChange(of: list.data?.jobs.filter(\.active).map(\.id)) { old, new in
-            guard let old, let new, !Set(new).subtracting(old).isEmpty else { return }
-            Chime.shared.play(times: 3)
-            Toast.show("มีงานส่งใหม่")
-        }
-    }
-
-    private func card(_ j: DeliveryJob) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("#\(j.code)").font(.kHeadline)
-                Spacer()
-                Pill(text: j.status == "delivering" ? "กำลังส่ง" : "รอออกไปส่ง", tone: j.status == "delivering" ? .brand : .ok)
-            }
-            Text(j.items.map { $0.name + (($0.optionsText ?? "").isEmpty ? "" : " \($0.optionsText!)") + " x\($0.qty)" }.joined(separator: ", ")).font(.kBody)
-            if j.distanceM != nil || !(j.deliveryNote ?? "").isEmpty {
-                Label([j.distanceM.map { String(format: "%.1f กม.", $0 / 1000) }, j.deliveryNote].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "), systemImage: "mappin.and.ellipse")
-                    .font(.kSubheadline).padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 10))
-            }
-            Text("\(j.customerName ?? "ลูกค้า") · \(j.paid ? "จ่ายแล้ว" : "ยังไม่จ่าย") \(baht(j.total))").hint()
-            if mapFor == j.id, let lat = j.deliveryLat, let lng = j.deliveryLng { SpotMap(point: Coord(lat: lat, lng: lng)) }
-            HStack(spacing: 8) {
-                Button(j.status == "preparing" ? "ออกไปส่ง" : "ส่งถึงแล้ว") { step(j, j.status == "preparing" ? "out" : "done") }
-                    .buttonStyle(PrimaryButtonStyle(height: 48)).disabled(busy == j.id)
-                NavigationLink(value: Route.chat(j.id)) { square("bubble.left") }.accessibilityLabel("แชทกับลูกค้า")
-                if let lat = j.deliveryLat, let lng = j.deliveryLng {
-                    Button { withAnimation(Motion.move) { mapFor = mapFor == j.id ? nil : j.id } } label: { square("map") }.accessibilityLabel(mapFor == j.id ? "ซ่อนแผนที่" : "ดูแผนที่")
-                    Button { openURL(URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(lat),\(lng)")!) } label: { square("location.north.line") }.accessibilityLabel("นำทางด้วย Google Maps")
+        Group { if screen.wide { WideJobs(list: list, busy: busy, step: step) } else { PhoneJobs(list: list) } }
+            .task {
+                while !Task.isCancelled {
+                    await list.load()
+                    if list.error == nil { store.connected() }
+                    try? await Task.sleep(nanoseconds: 10_000_000_000)
                 }
             }
-        }
-        .card()
-    }
-
-    private func square(_ icon: String) -> some View {
-        Image(systemName: icon).font(.system(size: 18)).foregroundStyle(Theme.ink).frame(width: 48, height: 48)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line))
+            .onChange(of: list.data?.jobs.filter(\.active).map(\.id)) { old, new in
+                store.activeJobs = new?.count ?? 0
+                guard let old, let new, !Set(new).subtracting(old).isEmpty else { return }
+                Chime.shared.play(.newOrder)
+                Toast.show("มีงานส่งใหม่")
+            }
     }
 
     private func step(_ j: DeliveryJob, _ s: String) {
         busy = j.id
         Task {
-            if await list.run({ try await APIClient.shared.run("POST", "/shop/deliveries/\(j.id)/\(s)") }) { Haptic.success() }
+            if await list.run({ try await APIClient.shared.run("POST", "/shop/deliveries/\(j.id)/\(s)") }) {
+                Haptic.success()
+                Chime.shared.play(.done)
+            }
             busy = nil
         }
     }

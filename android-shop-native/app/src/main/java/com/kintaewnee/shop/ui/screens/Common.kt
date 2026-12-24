@@ -49,8 +49,10 @@ import com.kintaewnee.shop.ui.components.Badge
 import com.kintaewnee.shop.ui.components.Card
 import com.kintaewnee.shop.ui.components.Hint
 import com.kintaewnee.shop.ui.components.Ic
+import com.kintaewnee.shop.ui.components.LocalListPane
 import com.kintaewnee.shop.ui.components.SecondaryButton
 import com.kintaewnee.shop.ui.components.T
+import com.kintaewnee.shop.ui.components.rememberOpen
 import com.kintaewnee.shop.ui.nowSec
 import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
@@ -104,10 +106,11 @@ fun TermsLinks() {
 }
 
 @Composable
-fun RowLabel(icon: ImageVector, title: String, sub: String? = null, badge: Int = 0, onClick: () -> Unit) {
+fun RowLabel(icon: ImageVector, title: String, sub: String? = null, badge: Int = 0, selected: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.fillMaxWidth().tap(onClick = onClick).clip(shape).background(K.colors.surface).border(1.dp, K.colors.line, shape).padding(12.dp),
+        Modifier.fillMaxWidth().tap(onClick = onClick).clip(shape).background(K.colors.surface)
+            .border(if (selected) 2.dp else 1.dp, if (selected) K.colors.brand else K.colors.line, shape).padding(12.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)).background(K.colors.brandTint), Alignment.Center) { Ic(icon, 21.dp, K.colors.brandDark) }
@@ -121,7 +124,10 @@ fun RowLabel(icon: ImageVector, title: String, sub: String? = null, badge: Int =
 }
 
 @Composable
-fun MoreRow(route: Route, icon: ImageVector, title: String, sub: String? = null, badge: Int = 0) = RowLabel(icon, title, sub, badge) { App.router.push(route) }
+fun MoreRow(route: Route, icon: ImageVector, title: String, sub: String? = null, badge: Int = 0) {
+    val open = rememberOpen()
+    RowLabel(icon, title, sub, badge, LocalListPane.current?.selected == route) { open(route) }
+}
 
 /** บัญชีที่ใช้อยู่ + ออกจากระบบ */
 @Composable

@@ -38,6 +38,7 @@ git push -u origin feat/ชื่องานสั้นๆ
 | `feat/` | เพิ่มความสามารถใหม่ |
 | `fix/` | แก้บั๊ก |
 | `ui/` | ปรับหน้าตาอย่างเดียว |
+| `android/` | งานในแอป Android |
 | `docs/` | เอกสาร |
 | `chore/` | ตั้งค่า เครื่องมือ อัปเดต package |
 
@@ -50,6 +51,7 @@ git push -u origin feat/ชื่องานสั้นๆ
 `.dev.vars`, รหัส/โทเคน/คีย์ใด ๆ, ข้อมูลลูกค้าจริง, รูปที่ไม่มีสิทธิ์ใช้
 
 ## แบ่งงานกัน
+- **แยกตามแพลตฟอร์ม:** ทีมเว็บ + iOS ทำเว็บ หลังบ้าน และ iOS · คนทำ Android ทำ `android-native/` และ `android-shop-native/` · กติกาและคิวงาน: [docs/ANDROID.md](docs/ANDROID.md)
 - งานทุกชิ้นเปิดเป็น **Issue** (มีแบบฟอร์มให้) แล้ว assign คนรับผิดชอบ
 - ดูภาพรวมที่แท็บ **Projects** ของ repo
 - โครงสร้างโค้ดและกติกาการเขียน: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)

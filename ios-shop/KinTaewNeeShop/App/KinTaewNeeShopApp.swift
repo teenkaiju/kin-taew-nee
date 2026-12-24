@@ -18,7 +18,7 @@ struct KinTaewNeeShopApp: App {
                 .tint(Theme.brand)
                 .font(.kBody)
                 .foregroundStyle(Theme.ink)
-                .overlay { ToastOverlay() }
+                .overlay { ToastPlace() }
                 .task { await session.start() }
         }
     }

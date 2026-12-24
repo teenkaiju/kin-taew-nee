@@ -88,4 +88,6 @@ INSERT INTO paybacks (id, shop_id, amount, order_count, cutoff_at, slip_ref, pai
 
 INSERT INTO support_messages (id, shop_id, sender, author_id, body, created_at) VALUES ('ci-u1', 'demo-shop-1', 'shop', 'demo-owner-1', 'สอบถามเรื่องตั้งค่าส่ง', unixepoch() - 4000), ('ci-u2', 'demo-shop-1', 'team', 'demo-owner-2', 'ให้ทีมงานช่วยตั้งให้ได้นะ', unixepoch() - 3000);
 INSERT INTO support_threads (shop_id, last_at, seen_shop, seen_team) VALUES ('demo-shop-1', unixepoch() - 3000, 0, unixepoch());
+-- เคสก่อนหน้าปิดแล้ว ยังไม่ให้ดาว: เปิดห้องมาเห็นช่องให้ดาวกับเมนูช่วยเหลือ
+INSERT INTO support_cases (side, ref_id, topic, opened_at, last_user_at, last_team_at, closed_at, closed_by) VALUES ('shop', 'demo-shop-1', 'other', unixepoch() - 4000, unixepoch() - 4000, unixepoch() - 3000, unixepoch() - 2500, 'demo-owner-2');
 INSERT INTO help_grants (id, shop_id, requested_by, status, requested_at) VALUES ('ci-h1', 'demo-shop-1', 'demo-owner-2', 'requested', unixepoch() - 2000);

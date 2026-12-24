@@ -6,20 +6,33 @@ import WebKit
 /// หน้าออเดอร์: สถานะ (อัปเดตทุก 6 วินาที) · จ่ายเงิน (QR พร้อมเพย์ + แนบสลิป / เป๋าตัง) · คิว · แชท · รีวิว
 struct OrderView: View {
     let orderId: String
-    @State private var data: OrderDetail?
-    @State private var error: String?
-    @State private var now = Int(Date().timeIntervalSince1970)
-    @State private var showChat = false
-    @State private var showCancel = false
-    @State private var busy = false
+    /// หน้าแบบการ์ดเรียงลงมาแม้จอกว้าง (อยู่ในช่องของหน้าอื่น)
+    var plain: Bool
+    @Environment(\.screen) private var screen
+    @Environment(\.inPane) private var inPane
+    @State var data: OrderDetail?
+    @State var error: String?
+    @State var now = Int(Date().timeIntervalSince1970)
+    @State var showChat = false
+    @State var showCancel = false
+    @State var busy = false
+    /// แผ่นให้คะแนนหลังกด "ได้รับแล้ว" (มือถือ)
+    @State var reviewing = false
+    /// โหลดที่หน้านี้: SwiftUI ไม่เรียก .task ของการ์ดที่ยังไม่มีอะไรให้วาด
+    @State var dispute: DisputeResponse.Dispute?
+    @State var review: ReviewState?
+    @EnvironmentObject var orders: OrdersStore
+    @EnvironmentObject var cart: CartStore
+
+    init(orderId: String, plain: Bool = false) { self.orderId = orderId; self.plain = plain }
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    private static let flow: [String: [String]] = [
+    static let flow: [String: [String]] = [
         "pickup": ["slip_review", "preparing", "ready", "completed"],
         "delivery": ["slip_review", "preparing", "delivering", "delivered", "completed"],
         "dinein": ["slip_review", "preparing", "served", "completed"],
     ]
-    private static let stepLabel: [String: String] = [
+    static let stepLabel: [String: String] = [
         "slip_review": "จ่ายเงิน · ร้านตรวจสลิป",
         "preparing": "ร้านกำลังทำ",
         "ready": "อาหารพร้อม มารับได้เลย",
@@ -30,12 +43,46 @@ struct OrderView: View {
     ]
 
     var body: some View {
+        if screen.wide && !inPane && !plain { WideOrderPage(orderId: orderId) } else { page }
+    }
+
+    private var page: some View {
+        Group { if screen.wide { cards } else { phone } }
+        .task {
+            // อัปเดตทุก 6 วินาทีจนออเดอร์จบ
+            while !Task.isCancelled {
+                await load()
+                if data?.isSettled == true { break }
+                try? await Task.sleep(nanoseconds: 6_000_000_000)
+            }
+        }
+        .task(id: "\(data?.order.status ?? "")-\(data?.refund?.status ?? "")") { if data != nil { await loadDispute() } }
+        .task(id: "\(data?.order.status ?? "")-\(reviewing)") { if data?.order.status == "completed" { await loadReview() } }
+        .onReceive(tick) { _ in now = Int(Date().timeIntervalSince1970) }
+        .sheet(isPresented: $showCancel) {
+            CancelOrderView(orderId: orderId) { Task { await load() } }
+        }
+    }
+
+    func loadDispute() async {
+        if let r = try? await APIClient.shared.get("/orders/\(orderId)/dispute", as: DisputeResponse.self) { dispute = r.dispute }
+    }
+
+    func loadReview() async {
+        if let r = try? await APIClient.shared.get("/orders/\(orderId)/review", as: ReviewState.self) { review = r }
+    }
+
+    private var cards: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            // จอกว้าง: การ์ดเรียงสองคอลัมน์
+            let layout = screen.wide ? AnyLayout(CardColumns(minWidth: 330, most: 2)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+            layout {
                 ErrorBanner(message: error)
                 if let d = data { content(d) } else if error == nil { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
             }
             .padding()
+            .frame(maxWidth: screen.wide ? 1040 : .infinity)
+            .frame(maxWidth: .infinity)
         }
         .background(Theme.bgSoft)
         .navigationTitle(data.map { "ออเดอร์ #\($0.order.code)" } ?? "ออเดอร์")
@@ -50,20 +97,8 @@ struct OrderView: View {
                 }
             }
         }
-        .task {
-            // อัปเดตทุก 6 วินาทีจนออเดอร์จบ
-            while !Task.isCancelled {
-                await load()
-                if data?.isSettled == true { break }
-                try? await Task.sleep(nanoseconds: 6_000_000_000)
-            }
-        }
-        .onReceive(tick) { _ in now = Int(Date().timeIntervalSince1970) }
         .sheet(isPresented: $showChat) {
             if let d = data { ChatView(orderId: orderId, shopId: d.shop.id, shopName: d.shop.name, fromOrder: true) }
-        }
-        .sheet(isPresented: $showCancel) {
-            CancelOrderView(orderId: orderId) { Task { await load() } }
         }
         .refreshable { await load() }
     }
@@ -206,7 +241,7 @@ struct OrderView: View {
         .card()
 
         TableRoundsCard(detail: d)
-        DisputeCard(orderId: orderId, refreshKey: d.refund?.status ?? "")
+        if let dispute { DisputeCard(orderId: orderId, dispute: dispute) { await loadDispute() } }
         if d.isTerminal { ReorderBlock(detail: d) }
         ContactRow(detail: d) { showChat = true }
         if o.status != "pending_payment" {
@@ -237,9 +272,12 @@ struct OrderView: View {
         }
     }
 
-    private func load() async {
+    func load() async {
         do {
-            data = try await APIClient.shared.get("/orders/\(orderId)")
+            let next: OrderDetail = try await APIClient.shared.get("/orders/\(orderId)")
+            Sounds.shared.status(from: data?.order.status, to: next.order.status)
+            if let before = data?.order.status, before != next.order.status { orders.poke() }
+            data = next
             error = nil
         } catch {
             if data == nil { self.error = error.localizedDescription }
@@ -258,6 +296,7 @@ struct PromptPayBlock: View {
     @State private var qrView = WebHolder()
     @State private var pick: PhotosPickerItem?
     @State private var busy: String?
+    @StateObject private var press = Press()
     @State private var error: String?
 
     private var qrLive: Bool { detail.order.status == "pending_payment" && left > 0 }
@@ -286,11 +325,12 @@ struct PromptPayBlock: View {
                 NoteBox(text: "QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป", tone: .warn)
             }
             PhotosPicker(selection: $pick, matching: .images) {
-                Label(busy ?? "แนบสลิป", systemImage: "paperclip")
+                PressLabel(title: "แนบสลิป", busyText: busy ?? "กำลังส่งสลิป…", phase: press.phase, icon: "paperclip")
                     .frame(maxWidth: .infinity, minHeight: 52)
             }
             .buttonStyle(.borderedProminent)
-            .disabled(busy != nil)
+            .allowsHitTesting(busy == nil)
+            if let busy { Text(busy).font(.kFootnote).foregroundStyle(Theme.muted) }
             ErrorBanner(message: error)
         }
         .frame(maxWidth: .infinity)
@@ -310,24 +350,35 @@ struct PromptPayBlock: View {
         busy = "กำลังอ่านสลิป…"
         defer { busy = nil; pick = nil }
         do {
-            guard let raw = try await item.loadTransferable(type: Data.self), let image = UIImage(data: raw) else {
-                throw APIError(status: 0, message: "เปิดรูปไม่ได้", code: nil, needs: false)
-            }
-            // ต้องอ่าน QR บนสลิปได้ (เซิร์ฟเวอร์ใช้ข้อมูล QR อ้างอิง)
-            guard let qr = SlipReader.readQR(image) else {
-                throw APIError(status: 0, message: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)", code: nil, needs: false)
-            }
-            busy = "กำลังส่งสลิป…"
-            try await APIClient.shared.uploadSlip(orderId: detail.order.id, image: ImageEncoder.slip(image), qr: qr)
+            _ = try await press.run { try await send(item) }
             onDone()
         } catch {
             self.error = error.localizedDescription
+            Sounds.shared.play(.error)
         }
+    }
+
+    private func send(_ item: PhotosPickerItem) async throws {
+        guard let raw = try await item.loadTransferable(type: Data.self) else { throw SlipReader.unreadable }
+        try await SlipReader.send(raw, orderId: detail.order.id) { busy = "กำลังส่งสลิป…" }
     }
 }
 
-/// อ่าน QR บนสลิปด้วย Vision (ย่อรูปก่อนส่ง: ImageEncoder.slip)
+/// อ่าน QR บนสลิปด้วย Vision แล้วส่งให้ร้าน (ย่อรูปก่อนส่ง: ImageEncoder.slip)
 enum SlipReader {
+    static var unreadable: APIError { APIError(status: 0, message: "เปิดรูปไม่ได้", code: nil, needs: false) }
+
+    @MainActor
+    static func send(_ raw: Data, orderId: String, sending: () -> Void = {}) async throws {
+        guard let image = UIImage(data: raw) else { throw unreadable }
+        // ต้องอ่าน QR บนสลิปได้ (เซิร์ฟเวอร์ใช้ข้อมูล QR อ้างอิง)
+        guard let qr = readQR(image) else {
+            throw APIError(status: 0, message: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)", code: nil, needs: false)
+        }
+        sending()
+        try await APIClient.shared.uploadSlip(orderId: orderId, image: ImageEncoder.slip(image), qr: qr)
+    }
+
     static func readQR(_ image: UIImage) -> String? {
         guard let cg = image.cgImage else { return nil }
         let request = VNDetectBarcodesRequest()
@@ -358,7 +409,12 @@ struct SVGView: UIViewRepresentable {
         v.scrollView.isScrollEnabled = false
         return v
     }
+    /// โหลดเฉพาะตอน QR เปลี่ยน: หน้านี้วาดใหม่ทุกวินาทีตามเวลานับถอยหลัง ถ้าโหลดซ้ำทุกครั้ง QR จะหายวูบหรือไม่ขึ้นเลย
+    final class Loaded { var svg: String? }
+    func makeCoordinator() -> Loaded { Loaded() }
     func updateUIView(_ view: WKWebView, context: Context) {
+        guard context.coordinator.svg != svg else { return }
+        context.coordinator.svg = svg
         let html = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>html,body{margin:0;background:#fff}svg{width:100%;height:100%}</style></head><body>\(svg)</body></html>"
         view.loadHTMLString(html, baseURL: nil)
     }
@@ -372,7 +428,7 @@ struct PayShopBlock: View {
     let claimed: Bool
     let onDone: () -> Void
     @State private var image: UIImage?
-    @State private var busy = false
+    @StateObject private var press = Press()
     @State private var error: String?
 
     var body: some View {
@@ -386,18 +442,18 @@ struct PayShopBlock: View {
             }
             Text("สแกน QR ถุงเงินของร้านในแอปเป๋าตัง (ใช้สิทธิรัฐได้) แล้วกดปุ่มด้านล่าง ร้านจะเช็กยอดก่อนเริ่มทำ")
                 .font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            Button(busy ? "กำลังแจ้งร้าน…" : "จ่ายในเป๋าตังแล้ว") {
+            Button {
                 Task {
-                    busy = true
-                    defer { busy = false }
                     do {
-                        let _: EmptyResponse = try await APIClient.shared.post("/orders/\(orderId)/paid-at-shop")
+                        guard try await press.run({ try await APIClient.shared.post("/orders/\(orderId)/paid-at-shop", as: EmptyResponse.self) }) != nil else { return }
                         onDone()
                     } catch { self.error = error.localizedDescription }
                 }
+            } label: {
+                PressLabel(title: "จ่ายในเป๋าตังแล้ว", busyText: "กำลังแจ้งร้าน…", phase: press.phase)
             }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(busy || claimed)
+            .disabled(claimed)
             ErrorBanner(message: error)
         }
         .card()
@@ -461,6 +517,7 @@ struct CancelOrderView: View {
 struct ReviewBlock: View {
     let orderId: String
     @State private var rating = 0
+    @State private var tags: Set<ReviewTag> = []
     @State private var text = ""
     @State private var sent = false
     @State private var error: String?
@@ -468,20 +525,15 @@ struct ReviewBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(sent ? "ขอบคุณสำหรับรีวิว" : "ให้คะแนนร้านนี้").font(.kHeadline)
-            HStack {
-                ForEach(1...5, id: \.self) { i in
-                    Button { if !sent { rating = i } } label: {
-                        Image(systemName: i <= rating ? "star.fill" : "star").font(.kTitle2).foregroundStyle(Color(hex: 0xF59E0B))
-                    }
-                    .accessibilityLabel("\(i) ดาว")
-                }
-            }
+            StarPicker(rating: $rating, enabled: !sent)
+            if sent { ReviewTagLine(tags: tags.codes) }
             if !sent {
+                ReviewTagPicker(tags: $tags)
                 TextField("เล่าให้ร้านฟังหน่อย (ไม่บังคับ)", text: $text, axis: .vertical).lineLimit(2...4)
                 Button("ส่งรีวิว") {
                     Task {
                         do {
-                            let _: EmptyResponse = try await APIClient.shared.post("/orders/\(orderId)/review", json: ["rating": rating, "body": text])
+                            let _: EmptyResponse = try await APIClient.shared.post("/orders/\(orderId)/review", json: ["rating": rating, "body": text, "tags": tags.codes])
                             sent = true
                         } catch { self.error = error.localizedDescription }
                     }
@@ -493,10 +545,11 @@ struct ReviewBlock: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
         .task {
-            struct Existing: Decodable { struct R: Decodable { let rating: Int; let body: String? }; let review: R? }
+            struct Existing: Decodable { struct R: Decodable { let rating: Int; let body: String?; let tags: [String]? }; let review: R? }
             if let r = try? await APIClient.shared.get("/orders/\(orderId)/review", as: Existing.self).review {
                 rating = r.rating
                 text = r.body ?? ""
+                tags = Set((r.tags ?? []).compactMap(ReviewTag.init))
                 sent = true
             }
         }

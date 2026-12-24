@@ -102,6 +102,7 @@ const DEMO_ALLOW: [method: string, path: RegExp, onlyKeys?: string[]][] = [
   ["POST", /^\/auth\/(logout|demo)$/],
   ["POST", /^\/auth\/app\/(refresh|logout)$/],
   ["POST", /^\/quote$/],
+  ["POST", /^\/places$/],
   ["POST", /^\/orders$/],
   ["POST", /^\/orders\/[^/]+\/(slip|paid-at-shop|cancel|received|refund-info|refund-received|refund-not-received|messages)$/],
   ["PUT", /^\/favorites\/[^/]+$/],
@@ -112,7 +113,7 @@ const DEMO_ALLOW: [method: string, path: RegExp, onlyKeys?: string[]][] = [
   ["POST", /^\/shop\/walkins$/],
   ["POST", /^\/shop\/walkins\/[^/]+\/(advance|cancel)$/],
   ["POST", /^\/shop\/refunds\/[^/]+\/slip$/],
-  ["PATCH", /^\/shop$/, ["is_open", "closed_until"]],
+  ["PATCH", /^\/shop$/, ["is_open", "open_state"]],
   ["PATCH", /^\/shop\/menu\/items\/[^/]+$/, ["available"]],
   ["PATCH", /^\/shop\/ingredients\/[^/]+$/, ["available", "out"]],
 ];

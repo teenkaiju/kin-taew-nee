@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, timeTH } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { Link } from "@/app/router.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { locale, t, translated } from "@/lib/i18n.ts";
@@ -23,10 +24,10 @@ const STATUS: Record<P["status"], [string, string]> = translated({
 
 /** ปัญหาออเดอร์ที่ลูกค้าแจ้ง: ตอบในแชทออเดอร์ภายใน 24 ชม. ไม่อย่างนั้นทีมงานเข้ามาช่วย */
 export default function ProblemsPage() {
-  const [list, setList] = useState<P[] | null>(null);
+  const [list, setList] = useState<P[] | null>(() => last<{ problems: P[] }>("/shop/problems")?.problems ?? null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api<{ problems: P[] }>("/shop/problems")
+    fetchRecent<{ problems: P[] }>("/shop/problems")
       .then((r) => setList(r.problems))
       .catch((e) => setError(e.message));
   }, []);

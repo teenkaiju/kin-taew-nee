@@ -141,6 +141,7 @@ final class Session: ObservableObject {
     func logout() async {
         try? await api.run("POST", "/auth/app/logout")
         await api.tokens.clear()
+        intent = nil
         me = .signedOut
     }
 

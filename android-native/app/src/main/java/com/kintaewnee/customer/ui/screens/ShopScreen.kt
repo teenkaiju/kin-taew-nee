@@ -1,5 +1,12 @@
 package com.kintaewnee.customer.ui.screens
 
+import com.kintaewnee.customer.ui.components.PhoneSheet
+import com.kintaewnee.customer.ui.components.MapPoint
+import com.kintaewnee.customer.ui.components.PlaceMap
+import com.kintaewnee.customer.ui.components.HeartIcon
+import com.kintaewnee.customer.ui.components.SoftPrice
+import com.kintaewnee.customer.ui.components.Motion
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -33,7 +40,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -41,7 +47,6 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.DeliveryDining
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PanTool
@@ -81,6 +86,7 @@ import com.kintaewnee.customer.api.Deal
 import com.kintaewnee.customer.api.MenuItem
 import com.kintaewnee.customer.api.OptGroup
 import com.kintaewnee.customer.api.ShopDetail
+import com.kintaewnee.customer.api.ShopsResponse
 import com.kintaewnee.customer.store.Funnel
 import com.kintaewnee.customer.store.Safety
 import com.kintaewnee.customer.ui.LocalNav
@@ -94,6 +100,8 @@ import com.kintaewnee.customer.ui.components.ErrorBanner
 import com.kintaewnee.customer.ui.components.Field
 import com.kintaewnee.customer.ui.components.InfoChip
 import com.kintaewnee.customer.ui.components.Loading
+import com.kintaewnee.customer.ui.components.LocalInPane
+import com.kintaewnee.customer.ui.components.LocalScreen
 import com.kintaewnee.customer.ui.components.NoteBox
 import com.kintaewnee.customer.ui.components.PrimaryButton
 import com.kintaewnee.customer.ui.components.RemoteImage
@@ -120,7 +128,8 @@ fun ShopScreen(shopId: String) {
     val favIds by AppState.favorites.ids.collectAsState()
     val favMenus by AppState.favorites.menuIds.collectAsState()
     val carts by cart.carts.collectAsState()
-    var data by remember { mutableStateOf<ShopDetail?>(null) }
+    // เคยเปิดร้านนี้แล้ว = เห็นเมนูทันที แล้วโหลดของใหม่มาแทน
+    var data by remember { mutableStateOf(Api.last<ShopDetail>("/shops/$shopId")) }
     var error by remember { mutableStateOf<String?>(null) }
     var category by remember { mutableStateOf("all") }
     var picking by remember { mutableStateOf<MenuItem?>(null) }
@@ -132,17 +141,35 @@ fun ShopScreen(shopId: String) {
 
     LaunchedEffect(shopId) {
         Funnel.track("view_shop")
-        try { data = Api.get<ShopDetail>("/shops/$shopId") } catch (e: Exception) { error = e.message }
+        try { data = Api.fetch<ShopDetail>("/shops/$shopId") } catch (e: Exception) { error = e.message }
     }
     LaunchedEffect(me?.user?.id) { if (me?.user != null) AppState.favorites.loadMenus() }
 
-    Column(Modifier.fillMaxSize().background(c.bgSoft)) {
+    fun favItem(item: MenuItem) {
+        if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggleMenu(item.id) } else nav.navigate(Routes.LOGIN)
+    }
+    val phone = !LocalScreen.current.wide
+    // จอกว้าง: หมวด | เมนู | ตะกร้าและการสั่ง (WideShop.kt)
+    val wide = LocalScreen.current.wide && !LocalInPane.current
+    val shown = data
+    if (phone && shown != null) PhoneShop(
+        shown, shopId, category, { category = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
+        carts[shopId].orEmpty().let { lines -> { id: String -> lines.filter { it.itemId == id }.sumOf { it.qty } } }, count, total, fav, me?.user != null,
+        onFav = { if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggle(shopId) } else nav.navigate(Routes.LOGIN) },
+        onOpen = { picking = it }, onAdd = { cart.add(shopId, it); haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, onBlock = { confirmBlock = true },
+    ) else if (wide && shown != null) WideShop(
+        shown, error, category, { category = it }, fav, favMenus,
+        onFav = { if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggle(shopId) } else nav.navigate(Routes.LOGIN) },
+        onAdd = { item -> if (item.hasOptions) picking = item else { cart.add(shopId, item); haptic.performHapticFeedback(HapticFeedbackType.LongPress) } },
+        onOpen = { picking = it },
+        onBlock = if (me?.user != null) ({ confirmBlock = true }) else null,
+    ) else Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar(data?.shop?.name ?: "ร้าน", onBack = { nav.popBackStack() }) {
             if (data != null) {
                 IconButton(onClick = {
                     if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggle(shopId) } else nav.navigate(Routes.LOGIN)
                 }) {
-                    Icon(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, if (fav) "เอาออกจากร้านโปรด" else "เก็บเป็นร้านโปรด", tint = c.brand)
+                    HeartIcon(fav, if (fav) "เอาออกจากร้านโปรด" else "เก็บเป็นร้านโปรด", off = c.brand)
                 }
                 if (me?.user != null) Box {
                     IconButton(onClick = { menuOpen = true }) { Icon(Icons.Outlined.MoreVert, "ตัวเลือกร้าน", tint = c.ink) }
@@ -167,7 +194,7 @@ fun ShopScreen(shopId: String) {
                         if (me?.user != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); AppState.favorites.toggleMenu(item.id) } else nav.navigate(Routes.LOGIN)
                     })
                 error != null -> ErrorBanner(error, Modifier.padding(16.dp))
-                else -> Loading()
+                else -> Opening(shopId)
             }
             BottomSlide(count > 0, Modifier.align(Alignment.BottomCenter)) {
                 Row(
@@ -181,16 +208,24 @@ fun ShopScreen(shopId: String) {
                         Text("$count", style = KType.subheadline.bold(), color = Color.White, modifier = Modifier.padding(horizontal = 6.dp))
                     }
                     Text("ดูตะกร้า", style = KType.headline, color = Color.White, modifier = Modifier.weight(1f))
-                    Text(baht(total), style = KType.headline, color = Color.White)
+                    SoftPrice(total, KType.headline, Color.White)
                 }
             }
         }
     }
 
-    picking?.let { item ->
+    if (phone) picking?.let { item ->
+        PhoneSheet({ picking = null }) { close ->
+            PhoneItemSheet(item, data?.shop?.cuisine, data?.shop?.isOpen == true, item.id in favMenus, { favItem(item) }, close) { choices, note, qty ->
+                cart.add(shopId, item, choices, note, qty)
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                close()
+            }
+        }
+    } else picking?.let { item ->
         val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet({ picking = null }, sheetState = sheet, containerColor = c.bgSoft) {
-            ItemSheet(item) { choices, note, qty ->
+            ItemSheet(item, if (wide) item.id in favMenus else null, { if (me?.user != null) AppState.favorites.toggleMenu(item.id) else nav.navigate(Routes.LOGIN) }) { choices, note, qty ->
                 cart.add(shopId, item, choices, note, qty)
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 scope.launch { sheet.hide(); picking = null }
@@ -206,6 +241,23 @@ fun ShopScreen(shopId: String) {
     )
 }
 
+/** ระหว่างรอเมนู: รูปและชื่อร้านที่รู้แล้วจากหน้าแรก (ไม่ต้องเห็นหน้าว่าง) */
+@Composable
+private fun Opening(shopId: String) {
+    val c = K.colors
+    val s = remember(shopId) { Api.last<ShopsResponse>("/shops")?.shops?.firstOrNull { it.id == shopId } }
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (s != null) {
+            RemoteImage(s.imageUrl, Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(24.dp)), full = true)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(s.name, style = KType.title2, color = c.ink)
+                if (s.description.isNotEmpty()) Text(s.description, style = KType.subheadline, color = c.muted)
+            }
+        }
+        Loading()
+    }
+}
+
 @Composable
 private fun ShopContent(
     d: ShopDetail,
@@ -219,13 +271,13 @@ private fun ShopContent(
 ) {
     val c = K.colors
     val shop = d.shop
-    val items = d.items.filter { category == "all" || it.categoryId == category }
+    val items = remember(d, category) { d.items.filter { category == "all" || it.categoryId == category } }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item { RemoteImage(shop.imageUrl, Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(24.dp))) }
+        item { RemoteImage(shop.imageUrl, Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(24.dp)), full = true) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(shop.name, style = KType.title2, color = c.ink)
@@ -277,10 +329,16 @@ private fun ShopContent(
                 items(d.categories, key = { it.id }) { cat -> Chip(cat.name, category == cat.id) { setCategory(cat.id) } }
             }
         }
-        items(items, key = { it.id }) { item ->
+        items(items, key = { it.id }, contentType = { "menu" }) { item ->
             MenuRow(item, d.deals?.get(item.id), qtyOf(item.id), shop.isOpen && item.isAvailable, { onAdd(item) }, { onRemove(item) }, isFav(item.id), { onFav(item) })
         }
         shop.hours?.let { h -> if (h.auto) item(key = "hours") { HoursTable(h) } }
+        if (shop.lat != null && shop.lng != null) item(key = "map") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("ที่ตั้งร้าน", style = KType.headline, color = K.colors.ink)
+                PlaceMap(MapPoint.of(shop.lat, shop.lng))
+            }
+        }
         if ((shop.ratingCount ?: 0) > 0) item(key = "reviews") { ReviewsSection(shop.id, shop.ratingCount ?: 0) }
     }
 }
@@ -295,10 +353,8 @@ private fun MenuRow(item: MenuItem, deal: Deal?, qty: Int, enabled: Boolean, onA
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(item.name, style = KType.headline, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Icon(
-                        if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        if (fav) "เอา ${item.name} ออกจากเมนูโปรด" else "เก็บ ${item.name} เป็นเมนูโปรด",
-                        tint = if (fav) c.brand else c.muted,
+                    HeartIcon(
+                        fav, if (fav) "เอา ${item.name} ออกจากเมนูโปรด" else "เก็บ ${item.name} เป็นเมนูโปรด",
                         modifier = Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onFav).padding(6.dp),
                     )
                 }
@@ -336,9 +392,9 @@ fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: Stri
     ) { Icon(icon, label, tint = fg, modifier = Modifier.size(20.dp)) }
 }
 
-/** เลือกตัวเลือกเมนู (บังคับ/สูงสุด) + หมายเหตุ + จำนวน */
+/** เลือกตัวเลือกเมนู (บังคับ/สูงสุด) + หมายเหตุ + จำนวน · favorite = เก็บเมนูโปรดจากแผ่นนี้ (จอกว้าง · มือถือมีหัวใจที่แถวเมนู) */
 @Composable
-private fun ItemSheet(item: MenuItem, onAdd: (List<String>, String, Int) -> Unit) {
+private fun ItemSheet(item: MenuItem, favorite: Boolean?, onFavorite: () -> Unit, onAdd: (List<String>, String, Int) -> Unit) {
     val c = K.colors
     val haptic = LocalHapticFeedback.current
     var picked by remember { mutableStateOf(setOf<String>()) }
@@ -363,10 +419,11 @@ private fun ItemSheet(item: MenuItem, onAdd: (List<String>, String, Int) -> Unit
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 RemoteImage(item.imageUrl, Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)))
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text(item.name, style = KType.headline, color = c.ink)
                     Text(baht(item.price), style = KType.body, color = c.ink)
                 }
+                if (favorite != null) IconButton(onClick = onFavorite) { HeartIcon(favorite, if (favorite) "เอา ${item.name} ออกจากเมนูโปรด" else "เก็บ ${item.name} เป็นเมนูโปรด") }
             }
             groups.forEach { g ->
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).padding(vertical = 6.dp)) {
@@ -407,11 +464,12 @@ private fun ItemSheet(item: MenuItem, onAdd: (List<String>, String, Int) -> Unit
             Spacer(Modifier.height(4.dp))
         }
         PrimaryButton(
-            missing?.let { "เลือก${it.name}ก่อน" } ?: "ใส่ตะกร้า · ${baht((item.price + extra) * qty)}",
+            missing?.let { "เลือก${it.name}ก่อน" } ?: "ใส่ตะกร้า",
             { onAdd(picked.toList(), note, qty) },
             Modifier.padding(16.dp).navigationBarsPadding(),
             orange = true,
             enabled = missing == null && item.isAvailable,
+            price = ((item.price + extra) * qty).takeIf { missing == null },
         )
     }
 }
@@ -422,7 +480,7 @@ private fun BottomSlide(visible: Boolean, modifier: Modifier, content: @Composab
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = slideInVertically { it } + fadeIn(),
-        exit = slideOutVertically { it } + fadeOut(),
+        enter = slideInVertically(tween(350, easing = Motion.Out)) { it } + fadeIn(tween(Motion.OPEN)),
+        exit = slideOutVertically(tween(Motion.OPEN, easing = Motion.Out)) { it } + fadeOut(tween(Motion.OPEN)),
     ) { content() }
 }

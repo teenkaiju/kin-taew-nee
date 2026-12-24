@@ -8,9 +8,13 @@ enum Route: Hashable {
     case staff, settings, holidays, tables
     case support, chatSettings
     case chat(String)
+    /// จอกว้าง: คืนเงินทีละรายการ · บัญชี เสียง และหน้าจอ
+    case refund(String), account
+    /// หน้าที่มีเฉพาะบนมือถือ (PhoneKit.swift)
+    case phone(PhoneRoute)
 }
 
-enum AppTab: Hashable { case home, chat, menu, more }
+enum AppTab: Hashable { case home, chat, menu, alerts, more }
 
 @MainActor
 final class Router: ObservableObject {
@@ -18,7 +22,10 @@ final class Router: ObservableObject {
     @Published var home: [Route] = []
     @Published var chat: [Route] = []
     @Published var menu: [Route] = []
+    @Published var alerts: [Route] = []
     @Published var more: [Route] = []
+    /// จอกว้าง: ออเดอร์ที่กำลังตรวจสลิปเต็มจอ
+    @Published var slip: String?
 
     #if DEBUG
     /// ถ่ายภาพหน้าจออัตโนมัติ: -ktn.open settings · เปิดหลังล็อกอินและโหลดร้านเสร็จ
@@ -26,16 +33,39 @@ final class Router: ObservableObject {
     func openLaunchPage() {
         guard let s = launchPage else { return }
         launchPage = nil
+        if s.hasPrefix("slip=") {
+            slip = String(s.dropFirst(5))
+            return
+        }
         open(url: "/shop/" + (s == "orders" ? "" : s))
     }
     #endif
+
+    /// แตะแท็บเดิมซ้ำ = กลับหน้าแรกของแท็บ
+    func pop(_ t: AppTab) {
+        switch t {
+        case .home: home = []
+        case .chat: chat = []
+        case .menu: menu = []
+        case .alerts: alerts = []
+        case .more: more = []
+        }
+    }
 
     func reset() {
         tab = .home
         home = []
         chat = []
         menu = []
+        alerts = []
         more = []
+        slip = nil
+    }
+
+    func openChat(_ orderId: String) {
+        slip = nil
+        tab = .chat
+        chat = [.chat(orderId)]
     }
 
     /// เปิดหน้าตามลิงก์ของเว็บร้าน (แจ้งเตือนส่งมาเป็น "/shop/..." )
@@ -64,7 +94,7 @@ final class Router: ObservableObject {
         case "settings": go(.settings)
         case "holidays": go(.holidays)
         case "tables": go(.tables)
-        case "notifications": go(.notifications)
+        case "notifications": tab = .alerts; alerts = []
         default: tab = .home; home = []
         }
     }
@@ -75,27 +105,70 @@ final class Router: ObservableObject {
     }
 }
 
-extension View {
-    func shopDestinations() -> some View {
-        navigationDestination(for: Route.self) { route in
-            switch route {
-            case .notifications: NotificationsPage()
-            case .refunds: RefundsPage()
-            case .problems: ProblemsPage()
-            case .reviews: ReviewsPage()
-            case .promos: PromosPage()
-            case .codes: CodesPage()
-            case .report: ReportPage()
-            case .payback: PaybackPage()
-            case .tokens: TokensPage()
-            case .staff: StaffPage()
-            case .settings: SettingsPage()
-            case .holidays: ClosuresPage()
-            case .tables: TableQrPage()
-            case .support: SupportPage()
-            case .chatSettings: ChatSettingsPage()
-            case .chat(let id): ChatRoom(orderId: id)
+struct RoutePage: View {
+    let route: Route
+    @Environment(\.screen) private var screen
+    @EnvironmentObject private var store: ShopStore
+
+    var body: some View { if screen.wide { wide } else { phone } }
+
+    /// มือถือ: หน้าที่ออกแบบใหม่ · ที่เหลือใช้หน้าเดียวกับจอกว้าง
+    @ViewBuilder
+    private var phone: some View {
+        switch route {
+        case .report: PhoneReport()
+        case .reviews: PhoneReviews()
+        case .refund(let id): PhoneRefund(id: id)
+        case .account: PhoneMe()
+        case .settings: if store.shop?.approved == true { PhoneSetup() } else { SettingsPage() }
+        case .phone(.shopForm): SettingsPage().phoneBack("ข้อมูลร้าน")
+        case .phone, .chat: wide
+        default: wide.phoneBack()
+        }
+    }
+
+    @ViewBuilder
+    private var wide: some View {
+        switch route {
+        case .notifications: NotificationsPage()
+        case .refunds: RefundsPage()
+        case .problems: ProblemsPage()
+        case .reviews: ReviewsPage()
+        case .promos: PromosPage()
+        case .codes: CodesPage()
+        case .report: ReportPage()
+        case .payback: PaybackPage()
+        case .tokens: TokensPage()
+        case .staff: StaffPage()
+        case .settings: SettingsPage()
+        case .holidays: ClosuresPage()
+        case .tables: TableQrPage()
+        case .support: SupportPage()
+        case .chatSettings: ChatSettingsPage()
+        case .chat(let id): ChatRoom(orderId: id)
+        case .refund(let id): RefundRoute(id: id)
+        case .account: AccountPage()
+        case .phone(let r):
+            switch r {
+            case .slip(let id): PhoneSlip(id: id)
+            case .walkin: PhoneWalkin()
+            case .item(let id): PhoneItem(id: id)
+            case .shopForm: SettingsPage()
+            case .job(let id): PhoneJob(id: id)
             }
         }
+    }
+}
+
+private extension View {
+    /// หน้าเดิมบนมือถือ: ปุ่มย้อนกลับมีแต่ลูกศรเหมือนหน้าใหม่ · title = ชื่อที่ต่างจากจอกว้าง
+    func phoneBack(_ title: String? = nil) -> some View {
+        toolbarRole(.editor).toolbar { if let title { ToolbarItem(placement: .principal) { Text(title).font(.b(17, .bold)) } } }
+    }
+}
+
+extension View {
+    func shopDestinations() -> some View {
+        navigationDestination(for: Route.self) { RoutePage(route: $0) }
     }
 }

@@ -7,9 +7,12 @@ import RefundBlock, { type CustomerRefund } from "@/features/customer/components
 import { DisputeConsent } from "@/components/DisputeConsent.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { StarPicker, Stars } from "@/components/Stars.tsx";
+import { ReviewTagPicker, ReviewTags } from "@/components/ReviewTags.tsx";
+import type { ReviewTag } from "@shared/review-tags.ts";
 import { usePolling } from "@/lib/polling.ts";
 import { lineKey, readCart, writeCart } from "@/lib/cart.ts";
 import { navigate } from "@/app/router.tsx";
+import { PressLabel, usePress } from "@/lib/transitions.tsx";
 import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@/lib/queue-text.ts";
 import { getTable, leaveTable } from "@/lib/table.ts";
@@ -21,15 +24,19 @@ import { hasReceipt } from "@/features/customer/pages/ReceiptPage.tsx";
 import { orderOnce, setPaying } from "@/lib/resume.ts";
 import { isIos, saveImageFile, useSavableImage } from "@/lib/save-image.ts";
 import { useSession } from "@/app/session.tsx";
+import { useWide } from "@/lib/use-wide.ts";
+import PhoneOrder from "@/features/customer/phone/PhoneOrder.tsx";
 import { PROBLEM_WINDOW_DAYS } from "@shared/problems.ts";
+import { statusSound } from "@shared/order-sounds.ts";
+import { customerSound } from "@/lib/sound.ts";
 import type { Problem } from "@/features/customer/pages/ProblemPage.tsx";
 
 /** สลิปค้างตรวจนานเท่านี้ (นาที) แสดงทางเลือกให้ลูกค้า */
-const SLIP_SLOW_MIN = 15;
+export const SLIP_SLOW_MIN = 15;
 
 type Round = { id: string; code: string; status: string; total: number; created_at: number };
 
-type OrderData = {
+export type OrderData = {
   order: {
     id: string;
     code: string;
@@ -50,6 +57,10 @@ type OrderData = {
     pay_method: "promptpay" | "payshop";
     paid_claimed_at: number | null;
     delivery_note: string | null;
+    delivery_lat?: number | null;
+    delivery_lng?: number | null;
+    distance_m?: number | null;
+    phone?: string | null;
     table_label: string | null;
     pickup_code: string | null;
     qr_expires_at: number;
@@ -60,6 +71,8 @@ type OrderData = {
     table_session?: string | null;
     created_at: number;
     paid_at: number | null;
+    slip_uploaded_at?: number | null;
+    ready_at?: number | null;
     pickup_at?: number | null;
     slip_check?: { auto_passed?: boolean; amount_read?: number | null; amount_match?: boolean | null } | null;
   };
@@ -75,6 +88,7 @@ type OrderData = {
     choices?: string[];
   }[];
   chat_unread: number;
+  extras_total?: number;
   shop: { id: string; name: string; phone: string; promptpay_name: string; lat?: number | null; lng?: number | null };
   promptpay_hint: string;
   refund: CustomerRefund | null;
@@ -99,7 +113,7 @@ const STEP_LABEL: Record<string, string> = translated({
 });
 
 /** สถานะเรื่องที่แจ้ง (บรรทัดเดียวกับหน้าแจ้งปัญหา) */
-function problemLine(p: Problem): string {
+export function problemLine(p: Problem): string {
   if (p.status === "escalated") return t("ร้านยังไม่ตอบเกิน 24 ชม. ทีมงานกินแถวนี้กำลังช่วยดู");
   if (p.status === "following") return t("ทีมงานกินแถวนี้กำลังช่วยตามเรื่องกับร้าน");
   return p.shop_replied_at ? t("ร้านตอบแล้ว คุยต่อในแชทของออเดอร์") : t("ส่งเรื่องให้ร้านแล้ว รอร้านตอบในแชท");
@@ -107,6 +121,7 @@ function problemLine(p: Problem): string {
 
 export default function OrderPage({ orderId }: { orderId: string }) {
   const { me } = useSession();
+  const wide = useWide();
   const [data, setData] = useState<OrderData | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -128,8 +143,16 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   useEffect(() => {
     load();
   }, [load]);
-  // เรื่องที่แจ้งไว้ (ถ้ามี) · โหลดใหม่เมื่อสถานะออเดอร์เปลี่ยน
+  // เสียงเมื่อส่งสลิปแล้ว และเมื่ออาหารพร้อม/ส่งถึง (กฎใน shared/order-sounds.ts)
   const statusNow = data?.order.status;
+  const heard = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!statusNow) return;
+    const s = statusSound(heard.current, statusNow);
+    heard.current = statusNow;
+    if (s) customerSound(s);
+  }, [statusNow]);
+  // เรื่องที่แจ้งไว้ (ถ้ามี) · โหลดใหม่เมื่อสถานะออเดอร์เปลี่ยน
   useEffect(() => {
     if (!statusNow || statusNow === "pending_payment") return;
     let alive = true;
@@ -152,7 +175,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   const openChat = () => navigate(`/chat/${orderId}`);
   useEffect(() => {
     if (!new URLSearchParams(location.search).has("chat")) return;
-    history.replaceState(null, "", `/o/${orderId}`);
+    history.replaceState(history.state, "", `/o/${orderId}`);
     openChat();
   }, [orderId]);
   useEffect(() => {
@@ -187,6 +210,8 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   const left = Math.max(0, order.qr_expires_at - nowSec);
   const qrLive = order.status === "pending_payment" && left > 0;
 
+  if (!wide)
+    return <PhoneOrder data={data} left={left} qrLive={qrLive} reload={load} error={error} problem={problem} canReport={canReport} onChat={openChat} />;
   const terminal = TERMINAL.includes(order.status);
   const pickupReady = order.method === "pickup" && order.status === "ready" && !data.refund;
   const title = paying
@@ -345,6 +370,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
 function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; left: number; qrLive: boolean; onDone: () => void; children?: ReactNode }) {
   const { order, shop, promptpay_hint } = data;
   const fileRef = useRef<HTMLInputElement>(null);
+  const press = usePress();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -352,10 +378,11 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
     setError(null);
     setBusy(t("กำลังอ่านสลิป…"));
     try {
-      await uploadSlip(`/orders/${order.id}/slip`, file);
+      await press.run(() => uploadSlip(`/orders/${order.id}/slip`, file));
       onDone();
     } catch (e: any) {
       setError(e.message);
+      customerSound("error");
     } finally {
       setBusy(null);
       if (fileRef.current) fileRef.current.value = "";
@@ -409,8 +436,10 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
       </button>
       {children}
       <div className="bottom-bar">
-        <button className="btn primary block xl" disabled={!!busy} onClick={() => fileRef.current?.click()}>
-          {t("เลือกรูปสลิป")}
+        <button className="btn primary block xl" aria-busy={!!busy} onClick={() => !busy && fileRef.current?.click()}>
+          <PressLabel state={press.state} busyText={t("กำลังส่งสลิป…")}>
+            {t("เลือกรูปสลิป")}
+          </PressLabel>
         </button>
         <Link href={`/o/${order.id}/cancel`} className="btn text-muted">
           {t("ยกเลิกออเดอร์")}
@@ -424,7 +453,7 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
  * ปุ่มบันทึก QR เป็นรูป PNG ที่ลงอัลบั้มได้ (แอปธนาคาร/เป๋าตังสแกนจากอัลบั้ม)
  * iPhone เปิดแผ่นแชร์ให้เลือก "บันทึกรูปภาพ" · Android/คอม ดาวน์โหลดไฟล์รูป — src/lib/save-image.ts
  */
-function SaveQrButton({ url, name }: { url: string; name: string }) {
+export function SaveQrButton({ url, name }: { url: string; name: string }) {
   const { file, prepare } = useSavableImage(url, name);
   const [busy, setBusy] = useState(false);
   const ios = isIos();
@@ -450,22 +479,21 @@ function SaveQrButton({ url, name }: { url: string; name: string }) {
 }
 
 /** จ่ายตรงกับร้าน: สแกน QR ถุงเงินของร้านในแอปเป๋าตัง (ใช้สิทธิ 60/40 ได้) แล้วกดบอกร้าน ร้านเช็กยอดในแอปถุงเงินแล้วยืนยัน */
-function PayShopBlock({ data, onDone, onAskShop, children }: { data: OrderData; onDone: () => void; onAskShop: () => void; children?: ReactNode }) {
+export function PayShopBlock({ data, onDone, onAskShop, children }: { data: OrderData; onDone: () => void; onAskShop: () => void; children?: ReactNode }) {
   const { order, shop } = data;
-  const [busy, setBusy] = useState(false);
+  const press = usePress();
+  const busy = press.state !== "idle";
   const [error, setError] = useState<string | null>(null);
   const qrUrl = `/api/orders/${order.id}/payshop-qr`;
 
   async function paid() {
-    setBusy(true);
+    if (busy) return;
     setError(null);
     try {
-      await api(`/orders/${order.id}/paid-at-shop`, { method: "POST" });
+      await press.run(() => api(`/orders/${order.id}/paid-at-shop`, { method: "POST" }));
       onDone();
     } catch (e: any) {
       setError(e.message);
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -489,8 +517,10 @@ function PayShopBlock({ data, onDone, onAskShop, children }: { data: OrderData; 
       <ErrorBox message={error} />
       {children}
       <div className="bottom-bar">
-        <button className="btn primary block xl" disabled={busy} onClick={paid}>
-          {busy ? t("กำลังแจ้งร้าน…") : t("จ่ายในเป๋าตังแล้ว")}
+        <button className="btn primary block xl" aria-busy={busy} onClick={paid}>
+          <PressLabel state={press.state} busyText={t("กำลังแจ้งร้าน…")}>
+            {t("จ่ายในเป๋าตังแล้ว")}
+          </PressLabel>
         </button>
         <button className="btn text-brand" disabled={busy} onClick={onAskShop}>
           {t("จ่ายไม่ได้ ถามร้าน")}
@@ -765,7 +795,11 @@ export function reorder(data: Pick<OrderData, "shop" | "items">) {
 }
 
 function ReviewBlock({ orderId }: { orderId: string }) {
-  const [state, setState] = useState<{ review: { rating: number; body: string; reply: string | null } | null; can_review: boolean } | null>(null);
+  const [state, setState] = useState<{
+    review: { rating: number; body: string; tags?: ReviewTag[]; reply: string | null } | null;
+    can_review: boolean;
+  } | null>(null);
+  const [tags, setTags] = useState<ReviewTag[]>([]);
   const [rating, setRating] = useState(0);
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -790,6 +824,7 @@ function ReviewBlock({ orderId }: { orderId: string }) {
       <div id="review" className="line-card stack" style={{ gap: 4 }}>
         <span className="small muted">{t("รีวิวของคุณ")}</span>
         <Stars value={state.review.rating} size={18} />
+        <ReviewTags tags={state.review.tags} />
         {state.review.body && <span>{state.review.body}</span>}
         {state.review.reply && (
           <span className="small" style={{ background: "var(--bg-soft)", padding: "6px 10px", borderRadius: 8 }}>
@@ -802,7 +837,7 @@ function ReviewBlock({ orderId }: { orderId: string }) {
     setBusy(true);
     setError(null);
     try {
-      await api(`/orders/${orderId}/review`, { method: "POST", json: { rating, body } });
+      await api(`/orders/${orderId}/review`, { method: "POST", json: { rating, body, tags } });
       await load();
     } catch (e: any) {
       setError(e.message);
@@ -814,6 +849,7 @@ function ReviewBlock({ orderId }: { orderId: string }) {
     <div id="review" className="line-card stack review-card">
       <strong style={{ fontSize: 15 }}>{t("อาหารเป็นยังไงบ้าง?")}</strong>
       <StarPicker value={rating} onChange={setRating} />
+      <ReviewTagPicker value={tags} onChange={setTags} />
       <textarea className="input" rows={2} maxLength={300} placeholder={t("เล่าให้ร้านฟังสั้น ๆ (ไม่บังคับ)")} value={body} onChange={(e) => setBody(e.target.value)} />
       <span className="small muted">{t("รีวิวได้ภายใน 7 วัน · ทุกคนเห็นชื่อแบบย่อ · ร้านตอบกลับได้")}</span>
       <ErrorBox message={error} />
@@ -825,7 +861,7 @@ function ReviewBlock({ orderId }: { orderId: string }) {
 }
 
 /** กินที่ร้านเป็นรอบ: ทุกรอบของโต๊ะนี้ แต่ละรอบจ่ายแยก + ยอดรวมทั้งโต๊ะ · สั่งเพิ่ม / ออกจากโต๊ะ */
-function TableRounds({ data }: { data: OrderData }) {
+export function TableRounds({ data }: { data: OrderData }) {
   const { order, shop } = data;
   const rounds = data.rounds ?? [];
   const seated = getTable(shop.id)?.sid === order.table_session;

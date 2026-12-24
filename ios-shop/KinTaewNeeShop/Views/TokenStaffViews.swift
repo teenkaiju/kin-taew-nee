@@ -207,7 +207,7 @@ private struct BannerAdCard: View {
             Button("ส่งให้ตรวจ") { send(r.image) }
             Button("ยกเลิก", role: .cancel) {}
         } message: { _ in Text("ผ่านแล้วจะหัก \(price) ไม่เกินวันละ \(num(Int(budget) ?? 0)) Token") }
-        .confirmationDialog(b.mine?.review == "pending" ? "ยกเลิกแบนเนอร์ที่รอตรวจ?" : "หยุดแสดงแบนเนอร์ตอนนี้? ถ้าจะลงอีกต้องส่งรูปให้ตรวจใหม่", isPresented: $stopping, titleVisibility: .visible) {
+        .confirm(b.mine?.review == "pending" ? "ยกเลิกแบนเนอร์ที่รอตรวจ?" : "หยุดแสดงแบนเนอร์ตอนนี้? ถ้าจะลงอีกต้องส่งรูปให้ตรวจใหม่", isPresented: $stopping) {
             Button("หยุดแบนเนอร์", role: .destructive) { Task { await tokens.run { try await APIClient.shared.run("POST", "/shop/ads/banner/stop") } } }
             Button("ไม่", role: .cancel) {}
         }
@@ -224,128 +224,13 @@ private struct BannerAdCard: View {
 // MARK: - พนักงาน
 
 struct StaffPage: View {
-    @StateObject private var staff = Loader<StaffResponse>("/shop/staff")
-    @State private var role = "front"
-    @State private var removing: StaffResponse.Person?
-    @State private var changing: StaffResponse.Person?
+    @Environment(\.screen) private var screen
+    var body: some View { if screen.wide { WideStaff() } else { PhoneStaff() } }
+}
 
-    private static let can = ["front": "ออเดอร์ · เมนูหมด · แชท", "delivery": "เฉพาะออเดอร์ที่มอบให้"]
-    private static let rights: [(String, String, String)] = [
-        ("ดูและอัปเดตออเดอร์", "✓", "เฉพาะที่มอบให้"),
-        ("กดเมนูหมด / ตอบแชท", "✓", "—"),
-        ("แผนที่และปุ่มส่งถึงแล้ว", "—", "✓"),
-        ("เงิน พร้อมเพย์ Token รายงาน", "—", "—"),
-        ("แก้เมนู ราคา ตั้งค่าร้าน", "—", "—"),
-    ]
-    private func label(_ r: String) -> String { r == "front" ? "หน้าร้าน/ครัว" : "พนักงานส่ง" }
-
-    var body: some View {
-        Page(title: "พนักงาน", refresh: { await staff.load() }) {
-            if let d = staff.data {
-                ErrorBanner(message: staff.error)
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Text("\(d.owner.name) (คุณ)").font(.kBody.weight(.semibold))
-                        Spacer()
-                        Pill(text: "เจ้าของร้าน", tone: .dark)
-                    }
-                    ForEach(d.staff) { p in
-                        Divider()
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p.name ?? "ผู้ใช้").font(.kBody.weight(.semibold))
-                                if let e = p.email { Text(e).hint() }
-                                Text((Self.can[p.role] ?? "") + (p.role == "delivery" && (p.activeJobs ?? 0) > 0 ? " · งานค้าง \(p.activeJobs!)" : "")).hint()
-                            }
-                            Spacer()
-                            Menu {
-                                Button("เปลี่ยนเป็น\(label(p.role == "front" ? "delivery" : "front"))") { if p.role == "delivery", (p.activeJobs ?? 0) > 0 { changing = p } else { change(p) } }
-                                Button("เอาออกจากร้าน", role: .destructive) { removing = p }
-                            } label: {
-                                HStack(spacing: 4) {
-                                    Pill(text: label(p.role), tone: .brand)
-                                    Image(systemName: "chevron.down").font(.caption)
-                                }
-                                .frame(minHeight: 40)
-                            }
-                            .accessibilityLabel("จัดการ \(p.name ?? "ผู้ใช้")")
-                        }
-                    }
-                    if d.staff.isEmpty { Text("ยังไม่มีพนักงาน สร้างรหัสเชิญด้านล่างแล้วส่งให้พนักงาน").hint() }
-                }
-                .card()
-                invite(d)
-                Section2(title: "สิทธิ์ของแต่ละบทบาท", note: "เจ้าของร้านทำได้ทุกอย่าง") {
-                    Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
-                        GridRow {
-                            Text("สิทธิ์")
-                            Text("หน้าร้าน/ครัว")
-                            Text("พนักงานส่ง")
-                        }
-                        .font(.kCaption.weight(.semibold)).foregroundStyle(Theme.muted)
-                        ForEach(Self.rights, id: \.0) { r in
-                            GridRow {
-                                Text(r.0)
-                                Text(r.1)
-                                Text(r.2)
-                            }
-                            .font(.kFootnote)
-                        }
-                    }
-                }
-            } else {
-                LoadingOrError(error: staff.error) { await staff.load() }
-            }
-        }
-        .task { await staff.load() }
-        .confirmationDialog("เอา \(removing?.name ?? "") ออกจากร้าน?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { p in
-            Button("เอาออก", role: .destructive) { run("POST", "/shop/staff/\(p.id)/remove") }
-            Button("ยกเลิก", role: .cancel) {}
-        }
-        .confirmationDialog("\(changing?.name ?? "") มีงานส่งค้างอยู่ \(changing?.activeJobs ?? 0) งาน เปลี่ยนสิทธิ์แล้วงานจะกลับมาที่ร้าน", isPresented: .init(get: { changing != nil }, set: { if !$0 { changing = nil } }), titleVisibility: .visible, presenting: changing) { p in
-            Button("เปลี่ยนสิทธิ์") { change(p) }
-            Button("ยกเลิก", role: .cancel) {}
-        }
-    }
-
-    private func invite(_ d: StaffResponse) -> some View {
-        Section2(title: "ชวนพนักงานเข้าร้าน") {
-            Segments(options: [("front", "หน้าร้าน/ครัว"), ("delivery", "พนักงานส่ง")], value: $role)
-            if let i = d.invites.first(where: { $0.role == role }) {
-                VStack(spacing: 2) {
-                    Text("รหัสเชิญ").hint()
-                    Text(i.code).font(.system(size: 30, weight: .bold, design: .monospaced)).textSelection(.enabled)
-                    Text("ใช้ได้ครั้งเดียว · \(expires(i.expiresAt))").hint()
-                }
-                .frame(maxWidth: .infinity)
-                .padding(12)
-                .background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 12))
-                Button("คัดลอกรหัส") {
-                    UIPasteboard.general.string = i.code
-                    Toast.show("คัดลอกแล้ว")
-                }
-                .buttonStyle(PrimaryButtonStyle(height: 46))
-                HStack(spacing: 8) {
-                    Button("สร้างรหัสใหม่") { run("POST", "/shop/staff/invites", ["role": role]) }.buttonStyle(SecondaryButtonStyle())
-                    Button("ยกเลิกรหัส") { run("POST", "/shop/staff/invites/\(i.code)/revoke") }.buttonStyle(SecondaryButtonStyle(danger: true))
-                }
-                .disabled(staff.busy)
-            } else {
-                Button("สร้างรหัสเชิญ") { run("POST", "/shop/staff/invites", ["role": role]) }.buttonStyle(PrimaryButtonStyle(height: 46)).disabled(staff.busy)
-                Text("รหัสใช้ได้ครั้งเดียว อายุ \(d.inviteHours ?? 48) ชม.").hint()
-            }
-            Text("พนักงานเปิดแอปร้านค้า เลือก \"เข้าร่วมร้าน (พนักงาน)\" แล้วใส่รหัสนี้").hint()
-        }
-    }
-
-    private func expires(_ at: Int) -> String {
-        let left = max(0, at - nowSec)
+extension StaffResponse.Invite {
+    var expiresText: String {
+        let left = max(0, expiresAt - nowSec)
         return left >= 3600 ? "หมดอายุใน \(left / 3600) ชม." : "หมดอายุใน \((left + 59) / 60) นาที"
-    }
-
-    private func change(_ p: StaffResponse.Person) { run("PATCH", "/shop/staff/\(p.id)", ["role": p.role == "front" ? "delivery" : "front"]) }
-
-    private func run(_ method: String, _ path: String, _ json: [String: Any?] = [:]) {
-        Task { await staff.run { try await APIClient.shared.run(method, path, json) } }
     }
 }

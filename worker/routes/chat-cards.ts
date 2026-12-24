@@ -5,6 +5,7 @@
  * ขอเพิ่มเมนู: ลูกค้าขอ → ร้านรับ/ไม่รับ → ลูกค้าสแกน QR พร้อมเพย์ของร้าน (ยอดส่วนเพิ่มเท่านั้น) + แนบสลิป → ร้านยืนยันรับเงิน
  * เงินเข้าบัญชีพร้อมเพย์ของร้านโดยตรง แอปแค่สร้าง QR · ไม่แก้ orders.total (ยอดใหม่ = total + ส่วนเพิ่มที่ร้านรับ)
  */
+import { openMeta, sealChat } from "../lib/chat-crypt.ts";
 import { Hono } from "hono";
 import { renderSVG } from "uqr";
 import type { AppEnv, Env, Order, Shop } from "../types.ts";
@@ -19,6 +20,7 @@ import { unseal } from "../lib/vault.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
 import { slipDate, slipDateMatches } from "../../shared/slip.ts";
 import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
+import { outIngredients, stockItem } from "../services/stock.ts";
 import { getSlip, isImageBytes, maxSlipBytes, putSlip } from "../services/storage.ts";
 
 const chatCards = new Hono<AppEnv>();
@@ -50,15 +52,15 @@ export function extraView(e: ExtraRow) {
 const bahtText = (satang: number) => (satang / 100).toLocaleString("th-TH");
 
 /** ใส่ข้อความระบบ/การ์ดลงแชท (ทุกแบบมี body อ่านได้ ใช้กับหน้าเว็บเก่าและตัวอย่างในรายการแชท) */
-export function chatInsert(env: Env, orderId: string, sender: "customer" | "shop", kind: string, body: string, meta: unknown, t: number, id = newId()) {
+export async function chatInsert(env: Env, orderId: string, sender: "customer" | "shop", kind: string, body: string, meta: unknown, t: number, id = newId()) {
   return env.DB.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at, kind, meta) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(
     id,
     orderId,
     sender,
-    body.slice(0, 500),
+    await sealChat(env, body.slice(0, 500)),
     t,
     kind,
-    meta == null ? null : JSON.stringify(meta)
+    meta == null ? null : await sealChat(env, JSON.stringify(meta))
   );
 }
 
@@ -145,7 +147,7 @@ chatCards.post("/orders/:id/extras", requireUser, rateLimit("extra", 10, 600), a
     c.env.DB.prepare(
       "INSERT INTO order_extras (id, order_id, items, note, amount, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)"
     ).bind(id, order.id, JSON.stringify(items), note, amount, t, t),
-    chatInsert(c.env, order.id, "customer", "extra", `ขอเพิ่มเมนู: ${summary} (${bahtText(amount)}฿)`, { extra_id: id }, t),
+    await chatInsert(c.env, order.id, "customer", "extra", `ขอเพิ่มเมนู: ${summary} (${bahtText(amount)}฿)`, { extra_id: id }, t),
     c.env.DB.prepare("UPDATE orders SET chat_seen_customer = ? WHERE id = ?").bind(t, order.id),
   ]);
   c.executionCtx.waitUntil(
@@ -170,7 +172,9 @@ chatCards.post("/orders/:id/extras/:eid/cancel", requireUser, async (c) => {
     .bind(t, c.req.param("eid"), found.order.id)
     .run();
   if (!r.meta.changes) return c.json({ error: "ยกเลิกคำขอนี้ไม่ได้แล้ว" }, 409);
-  await chatInsert(c.env, found.order.id, "customer", "extra_update", "ยกเลิกคำขอเพิ่มเมนู", { extra_id: c.req.param("eid"), status: "cancelled" }, t).run();
+  await (
+    await chatInsert(c.env, found.order.id, "customer", "extra_update", "ยกเลิกคำขอเพิ่มเมนู", { extra_id: c.req.param("eid"), status: "cancelled" }, t)
+  ).run();
   return c.json({ ok: true });
 });
 
@@ -191,7 +195,7 @@ chatCards.post("/orders/:id/extras/:eid/answer", requireUser, async (c) => {
   if (!r.meta.changes) return c.json({ error: "คำขอนี้ตอบไปแล้ว" }, 409);
   const text = accept ? `ร้านรับคำขอเพิ่มเมนูแล้ว จ่ายเพิ่ม ${bahtText(ex.amount)}฿` : "ร้านไม่รับคำขอเพิ่มเมนูนี้";
   await c.env.DB.batch([
-    chatInsert(c.env, order.id, "shop", "extra_update", text, { extra_id: ex.id, status }, t),
+    await chatInsert(c.env, order.id, "shop", "extra_update", text, { extra_id: ex.id, status }, t),
     c.env.DB.prepare("UPDATE orders SET chat_seen_shop = ? WHERE id = ?").bind(t, order.id),
   ]);
   c.executionCtx.waitUntil(
@@ -264,7 +268,7 @@ chatCards.post("/orders/:id/extras/:eid/slip", requireUser, rateLimit("slip", 10
     c.env.DB.prepare(
       "UPDATE order_extras SET status = 'paid_review', slip_key = ?, slip_uploaded_at = ?, updated_at = ? WHERE id = ? AND status = 'accepted'"
     ).bind(key, t, t, ex.id),
-    chatInsert(c.env, order.id, "customer", "extra_update", `แนบสลิปส่วนเพิ่ม ${bahtText(ex.amount)}฿ แล้ว`, { extra_id: ex.id, status: "paid_review" }, t),
+    await chatInsert(c.env, order.id, "customer", "extra_update", `แนบสลิปส่วนเพิ่ม ${bahtText(ex.amount)}฿ แล้ว`, { extra_id: ex.id, status: "paid_review" }, t),
     c.env.DB.prepare("UPDATE orders SET chat_seen_customer = ? WHERE id = ?").bind(t, order.id),
   ]);
   c.executionCtx.waitUntil(
@@ -302,7 +306,7 @@ chatCards.post("/orders/:id/extras/:eid/confirm", requireUser, async (c) => {
   const text = ok ? `ร้านได้รับเงินส่วนเพิ่ม ${bahtText(ex.amount)}฿ แล้ว` : "ร้านยังไม่พบเงินส่วนเพิ่ม เช็กสลิปแล้วแนบใหม่";
   await c.env.DB.batch([
     c.env.DB.prepare("UPDATE order_extras SET status = ?, updated_at = ? WHERE id = ? AND status = 'paid_review'").bind(status, t, ex.id),
-    chatInsert(c.env, order.id, "shop", "extra_update", text, { extra_id: ex.id, status }, t),
+    await chatInsert(c.env, order.id, "shop", "extra_update", text, { extra_id: ex.id, status }, t),
     c.env.DB.prepare("UPDATE orders SET chat_seen_shop = ? WHERE id = ?").bind(t, order.id),
   ]);
   c.executionCtx.waitUntil(
@@ -314,6 +318,142 @@ chatCards.post("/orders/:id/extras/:eid/confirm", requireUser, async (c) => {
     })
   );
   return c.json({ ok: true, status });
+});
+
+// ---------- ร้านเสนอเมนูแทน (ราคาเท่ากันเท่านั้น ไม่มีเงินเพิ่มหรือคืน) ----------
+/** เสนอได้หลังลูกค้าจ่าย จนกว่าอาหารพร้อม */
+const SWAP_OK = ["slip_review", "preparing"];
+const MAX_OPEN_SWAPS = 3;
+type Line = { id: string; menu_item_id: string; name: string; price: number; qty: number };
+type SwapMeta = {
+  line_id: string;
+  from_id: string;
+  from: string;
+  to_id: string;
+  to: string;
+  price: number;
+  qty: number;
+  status: "pending" | "accepted" | "rejected";
+};
+
+/** เมนูที่ขายได้ตอนนี้ และไม่บังคับเลือกตัวเลือก (บังคับเลือก = ร้านเลือกแทนลูกค้าไม่ได้) */
+async function swapMenu(env: Env, shopId: string) {
+  const [{ results }, out] = await Promise.all([
+    env.DB.prepare("SELECT * FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name").bind(shopId).all<any>(),
+    outIngredients(env, [shopId]),
+  ]);
+  return results
+    .map((i) => stockItem(i, out))
+    .filter((i: any) => i.available && !i.options.some((g: { min: number }) => g.min > 0))
+    .map((i: any) => ({ id: i.id as string, name: i.name as string, price: i.price as number }));
+}
+
+/** ร้าน: รายการในออเดอร์ พร้อมเมนูราคาเท่ากันที่เสนอแทนได้ */
+chatCards.get("/orders/:id/swaps", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true });
+  if (!found || found.role !== "shop") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const [{ results }, menu] = await Promise.all([
+    c.env.DB.prepare("SELECT id, menu_item_id, name, price, qty FROM order_items WHERE order_id = ? ORDER BY rowid").bind(found.order.id).all<Line>(),
+    swapMenu(c.env, found.shop.id),
+  ]);
+  return c.json({
+    lines: results.map((l) => ({
+      id: l.id,
+      name: l.name,
+      price: l.price,
+      qty: l.qty,
+      choices: menu.filter((m) => m.price === l.price && m.id !== l.menu_item_id).map(({ id, name }) => ({ id, name })),
+    })),
+  });
+});
+
+chatCards.post("/orders/:id/swaps", requireUser, rateLimit("swap", 10, 600), async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true });
+  if (!found || found.role !== "shop") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { order, shop } = found;
+  if (!SWAP_OK.includes(order.status)) return c.json({ error: "เสนอเมนูแทนได้หลังลูกค้าจ่าย และก่อนอาหารพร้อม" }, 409);
+  if (await isShopBlocked(c.env, order.customer_id, shop.id)) return c.json({ error: "ลูกค้าบล็อกร้านนี้ ส่งข้อความหาลูกค้าไม่ได้", code: "blocked" }, 403);
+  const b = await c.req.json<{ line_id?: unknown; menu_item_id?: unknown }>().catch(() => ({}) as { line_id?: unknown; menu_item_id?: unknown });
+  const line = await c.env.DB.prepare("SELECT id, menu_item_id, name, price, qty FROM order_items WHERE id = ? AND order_id = ?")
+    .bind(String(b.line_id ?? ""), order.id)
+    .first<Line>();
+  if (!line) return c.json({ error: "ไม่พบรายการนี้ในออเดอร์" }, 404);
+  const to = (await swapMenu(c.env, shop.id)).find((m) => m.id === b.menu_item_id);
+  if (!to || to.id === line.menu_item_id) return c.json({ error: "เมนูนี้หมดหรือเสนอแทนไม่ได้" }, 409);
+  if (to.price !== line.price) return c.json({ error: "เสนอได้เฉพาะเมนูราคาเท่ากัน" }, 409);
+  const { results: before } = await c.env.DB.prepare("SELECT meta FROM order_messages WHERE order_id = ? AND kind = 'swap'")
+    .bind(order.id)
+    .all<{ meta: string }>();
+  const open = (await Promise.all(before.map((m) => openMeta(c.env, m.meta) as Promise<SwapMeta | null>))).filter((m) => m?.status === "pending");
+  if (open.some((m) => m!.line_id === line.id)) return c.json({ error: "เสนอเมนูแทนรายการนี้ไปแล้ว รอลูกค้าตอบ" }, 409);
+  if (open.length >= MAX_OPEN_SWAPS) return c.json({ error: "มีคำขอที่ยังไม่จบหลายรายการแล้ว รอลูกค้าตอบก่อน" }, 409);
+  const t = now();
+  const id = newId();
+  const meta: SwapMeta = {
+    line_id: line.id,
+    from_id: line.menu_item_id,
+    from: line.name,
+    to_id: to.id,
+    to: to.name,
+    price: line.price,
+    qty: line.qty,
+    status: "pending",
+  };
+  const text = `${line.name} หมด เสนอ ${to.name} แทน ราคาเท่าเดิม`;
+  await c.env.DB.batch([
+    await chatInsert(c.env, order.id, "shop", "swap", text, meta, t, id),
+    c.env.DB.prepare("UPDATE orders SET chat_seen_shop = ? WHERE id = ?").bind(t, order.id),
+  ]);
+  c.executionCtx.waitUntil(
+    notify(c.env, order.customer_id, {
+      kind: "chat",
+      title: [shop.name, shop.name],
+      body: [`${text} กดตอบในแชท`, `${line.name} is sold out · ${to.name} instead, same price? Reply in chat`],
+      url: `/o/${order.id}?chat=1`,
+    })
+  );
+  return c.json({ id });
+});
+
+/** ลูกค้า: ตกลงเปลี่ยน หรือไม่เปลี่ยน · ตกลง = รายการในออเดอร์เปลี่ยน ยอดเงินเท่าเดิม */
+chatCards.post("/orders/:id/swaps/:mid/answer", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { order, shop } = found;
+  if (!SWAP_OK.includes(order.status)) return c.json({ error: "ออเดอร์นี้เปลี่ยนเมนูไม่ได้แล้ว" }, 409);
+  const accept = (await c.req.json<{ accept?: unknown }>().catch(() => ({}) as { accept?: unknown })).accept === true;
+  const m = await c.env.DB.prepare("SELECT id, meta FROM order_messages WHERE id = ? AND order_id = ? AND kind = 'swap'")
+    .bind(c.req.param("mid"), order.id)
+    .first<{ id: string; meta: string }>();
+  const meta = m && ((await openMeta(c.env, m.meta)) as SwapMeta | null);
+  if (!m || !meta) return c.json({ error: "ไม่พบข้อเสนอนี้" }, 404);
+  if (meta.status !== "pending") return c.json({ error: "ตอบข้อเสนอนี้ไปแล้ว" }, 409);
+  const t = now();
+  const next = await sealChat(c.env, JSON.stringify({ ...meta, status: accept ? "accepted" : "rejected" }));
+  // เทียบ meta เดิม: กดซ้ำหรือกดสองเครื่องพร้อมกัน มีครั้งเดียวที่ผ่าน
+  const r = await c.env.DB.prepare("UPDATE order_messages SET meta = ? WHERE id = ? AND meta = ?").bind(next, m.id, m.meta).run();
+  if (!r.meta.changes) return c.json({ error: "ตอบข้อเสนอนี้ไปแล้ว" }, 409);
+  const text = accept ? `ตกลง เปลี่ยนเป็น ${meta.to}` : `ไม่เปลี่ยน ${meta.from}`;
+  await c.env.DB.batch([
+    ...(accept
+      ? [
+          c.env.DB.prepare(
+            "UPDATE order_items SET menu_item_id = ?, name = ?, options_text = NULL, choices = NULL WHERE id = ? AND order_id = ? AND menu_item_id = ? AND price = ?"
+          ).bind(meta.to_id, meta.to, meta.line_id, order.id, meta.from_id, meta.price),
+        ]
+      : []),
+    await chatInsert(c.env, order.id, "customer", "text", text, null, t),
+    c.env.DB.prepare("UPDATE orders SET chat_seen_customer = ? WHERE id = ?").bind(t, order.id),
+  ]);
+  c.executionCtx.waitUntil(
+    notifyShopTeam(c.env, shop, {
+      kind: "chat",
+      title: [`#${order.code} ตอบเรื่องเมนูแทน`, `#${order.code} replied about the swap`],
+      body: [text, accept ? `OK, change to ${meta.to}` : `Keep ${meta.from}`],
+      url: `/shop?chat=${order.id}`,
+    })
+  );
+  return c.json({ ok: true });
 });
 
 export default chatCards;

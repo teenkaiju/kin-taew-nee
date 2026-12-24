@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { t } from "@/lib/i18n.ts";
 import { ROLE_LABEL } from "./JoinPage.tsx";
@@ -26,14 +27,14 @@ function expiresIn(sec: number) {
 
 /** เจ้าของร้าน: รายชื่อพนักงาน สิทธิ์ของแต่ละบทบาท และรหัสเชิญ */
 export default function StaffPage() {
-  const [data, setData] = useState<Data | null>(null);
+  const [data, setData] = useState<Data | null>(() => last("/shop/staff"));
   const [error, setError] = useState<string | null>(null);
   const [role, setRole] = useState<"front" | "delivery">("front");
   const [copied, setCopied] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      setData(await api<Data>("/shop/staff"));
+      setData(await fetchRecent<Data>("/shop/staff"));
       setError(null);
     } catch (e: any) {
       setError(e.message);

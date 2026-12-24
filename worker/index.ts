@@ -8,6 +8,7 @@ import { CUSTOMER_TERMS_VERSION, SHOP_TERMS_VERSION, termsNeed } from "../shared
 import authRoutes from "./routes/auth.ts";
 import appAuthRoutes from "./routes/app-auth.ts";
 import customerRoutes from "./routes/customer.ts";
+import placesRoutes from "./routes/places.ts";
 import shopRoutes from "./routes/shop.ts";
 import adminRoutes from "./routes/admin.ts";
 import adminDemoRoutes, { isDemoAdmin } from "./routes/admin-demo.ts";
@@ -30,7 +31,8 @@ import { runBroadcasts } from "./services/broadcast.ts";
 import { runReferrals } from "./services/referral.ts";
 import { countStep } from "./services/funnel.ts";
 import { currentMaintenance, maintenanceGuard } from "./services/maintenance.ts";
-import { adminSupport, shopSupport } from "./routes/support.ts";
+import { adminSupport, closeIdleCases, shopSupport } from "./routes/support.ts";
+import { adminTeamChat, teamChat } from "./routes/team-chat.ts";
 import { shopStaff, staffJoin } from "./routes/staff.ts";
 import { shopPromotions } from "./routes/promos.ts";
 import { adminChatReports, safety } from "./routes/safety.ts";
@@ -189,6 +191,7 @@ app.route("/auth", authRoutes);
 app.route("/account", accountRoutes);
 app.route("/", accountExtras);
 app.route("/", customerRoutes);
+app.route("/", placesRoutes);
 app.route("/", adsRoutes);
 app.route("/", engageRoutes);
 app.route("/", chatCardRoutes);
@@ -199,6 +202,7 @@ app.route("/shop", shopSupport);
 app.route("/shop", shopStaff);
 app.route("/shop", shopPromotions);
 app.route("/", staffJoin);
+app.route("/", teamChat);
 app.use("/admin/*", adminAudit);
 // แอดมินทดลองต้องมาก่อน route แอดมินจริง (คนอื่นผ่านไปตามปกติ)
 app.route("/admin", adminDemoRoutes);
@@ -207,6 +211,7 @@ app.route("/admin", adminBillingRoutes);
 app.route("/admin", adminCodesRoutes);
 app.route("/admin", adminGrowthRoutes);
 app.route("/admin", adminSupport);
+app.route("/admin", adminTeamChat);
 app.route("/admin", adminAuditRoutes);
 app.route("/admin", adminUsersRoutes);
 app.route("/admin", adminOpsRoutes);
@@ -254,5 +259,6 @@ export default {
     }
     ctx.waitUntil(runDailyBilling(env).then((r) => console.log("billing", JSON.stringify(r))));
     ctx.waitUntil(runDailyCleanup(env).then((r) => console.log("cleanup", JSON.stringify(r))));
+    ctx.waitUntil(closeIdleCases(env).then((n) => n && console.log("cases closed", n)));
   },
 } satisfies ExportedHandler<Env>;

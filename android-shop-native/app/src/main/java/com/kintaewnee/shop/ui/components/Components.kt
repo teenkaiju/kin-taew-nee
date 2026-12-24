@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -58,12 +60,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -88,12 +92,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.ui.Motion
+import com.kintaewnee.shop.ui.Tab
+import com.kintaewnee.shop.ui.screens.hot
+import com.kintaewnee.shop.ui.screens.line
 import com.kintaewnee.shop.ui.short
 import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
 import com.kintaewnee.shop.ui.theme.medium
 import com.kintaewnee.shop.ui.theme.semibold
+import kotlin.math.max
 import kotlinx.coroutines.launch
 
 // ---------- ข้อความ ----------
@@ -121,6 +129,8 @@ fun Spin(size: Dp = 26.dp, color: Color = K.colors.brand) = CircularProgressIndi
 // ---------- โครงหน้า ----------
 
 val PAGE_WIDTH = 720.dp
+/** หน้าที่เรียงการ์ดหลายคอลัมน์บนจอกว้าง */
+val WIDE_PAGE = 1400.dp
 
 @Composable
 fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
@@ -135,19 +145,21 @@ fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.(
 }
 
 /** ปุ่มย้อนกลับของหน้าที่ซ้อนในแท็บ (หน้าแรกของแท็บ = ไม่มี) */
-val routerBack: (() -> Unit)? get() = if (App.router.stack().isEmpty()) null else App.router::back
+val routerBack: (() -> Unit)?
+    @Composable get() = if (LocalListPane.current != null || App.router.stack().size <= LocalPaneRoot.current) null else App.router::back
 
-/** หน้าย่อยทั่วไป: เลื่อนได้ การ์ดเรียงลงมา ดึงลงเพื่อรีเฟรช */
+/** หน้าย่อยทั่วไป: เลื่อนได้ การ์ดเรียงลงมา ดึงลงเพื่อรีเฟรช · จอกว้าง: การ์ดเรียงหลายคอลัมน์ตามที่ว่าง (form = แบบกรอก คงคอลัมน์เดียว) */
 @Composable
 fun Page(
     title: String, refresh: (suspend () -> Unit)? = null, onBack: (() -> Unit)? = routerBack,
-    actions: @Composable RowScope.() -> Unit = {}, footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+    actions: @Composable RowScope.() -> Unit = {}, footer: (@Composable () -> Unit)? = null, form: Boolean = false, content: @Composable () -> Unit,
 ) {
+    val columns = LocalScreen.current.wide && !form
     Column(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
         TopBar(title, onBack, actions)
         Refreshable(refresh, Modifier.weight(1f)) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                Column(Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth().padding(16.dp), Arrangement.spacedBy(14.dp), content = content)
+                CardColumns(Modifier.widthIn(max = if (columns) WIDE_PAGE else PAGE_WIDTH).fillMaxWidth().padding(16.dp), single = !columns, content = content)
             }
         }
         footer?.invoke()
@@ -160,11 +172,12 @@ fun LazyPage(
     title: String, refresh: (suspend () -> Unit)? = null, onBack: (() -> Unit)? = routerBack, state: LazyListState = rememberLazyListState(),
     gap: Dp = 12.dp, header: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}, content: LazyListScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
+    Column(Modifier.fillMaxSize().background(if (LocalListPane.current != null) K.colors.surface else K.colors.bgSoft)) {
         if (header != null) header() else TopBar(title, onBack, actions)
         Refreshable(refresh, Modifier.weight(1f)) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val side = maxOf(16.dp, (maxWidth - PAGE_WIDTH) / 2 + 16.dp)
+                val edge = if (LocalListPane.current != null) 12.dp else 16.dp
+                val side = maxOf(edge, (maxWidth - if (LocalScreen.current.wide) WIDE_PAGE else PAGE_WIDTH) / 2 + 16.dp)
                 LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(side, 16.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
             }
         }
@@ -202,7 +215,7 @@ private val cardShape = RoundedCornerShape(16.dp)
 
 @Composable
 fun Modifier.card(pad: Dp = 14.dp, border: Color = K.colors.line, width: Dp = 1.dp): Modifier =
-    this.fillMaxWidth().clip(cardShape).background(K.colors.surface).border(width, border, cardShape).padding(pad)
+    this.columnItem().fillMaxWidth().clip(cardShape).background(K.colors.surface).border(width, border, cardShape).padding(pad)
 
 @Composable
 fun Card(modifier: Modifier = Modifier, gap: Dp = 10.dp, content: @Composable ColumnScope.() -> Unit) =
@@ -243,13 +256,16 @@ fun orderTone(status: String): Tone = when (status) {
 }
 
 private val btnShape = RoundedCornerShape(12.dp)
+/** ปุ่มเต็มแถวไม่ยืดเกินนี้บนจอกว้าง (cap = Dp.Infinity: ปุ่มที่มีปุ่มอื่นต่อท้ายในแถว ให้เต็มที่ว่าง) */
+private val BTN_WIDTH = 720.dp
+private fun Modifier.fullButton(cap: Dp = BTN_WIDTH) = fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = cap).fillMaxWidth()
 
 /** ปุ่มหลักส้มอิฐ */
 @Composable
-fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = 50.dp, danger: Boolean = false, full: Boolean = true, onClick: () -> Unit) {
+fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, height: Dp = 50.dp, danger: Boolean = false, full: Boolean = true, cap: Dp = BTN_WIDTH, onClick: () -> Unit) {
     val bg by animateColorAsState(if (!enabled) K.colors.muted.copy(alpha = 0.5f) else if (danger) Color(0xFFB91C1C) else K.colors.brand, Motion.quick(), label = "btn")
     Box(
-        (if (full) modifier.fillMaxWidth() else modifier).heightIn(min = height).tap(enabled, onClick = onClick).clip(btnShape).background(bg).padding(horizontal = 16.dp, vertical = 8.dp),
+        (if (full) modifier.fullButton(cap) else modifier).heightIn(min = height).tap(enabled, onClick = onClick).clip(btnShape).background(bg).padding(horizontal = 16.dp, vertical = 8.dp),
         Alignment.Center,
     ) { T(text, KType.headline, Color.White, align = TextAlign.Center) }
 }
@@ -262,7 +278,7 @@ fun SecondaryButton(
 ) {
     val fg = (if (danger) K.colors.bad else K.colors.ink).copy(alpha = if (enabled) 1f else 0.45f)
     Row(
-        (if (full) modifier.fillMaxWidth() else modifier).heightIn(min = height).tap(enabled, onClick = onClick).clip(btnShape).background(K.colors.surface)
+        (if (full) modifier.fullButton() else modifier).heightIn(min = height).tap(enabled, onClick = onClick).clip(btnShape).background(K.colors.surface)
             .border(1.dp, if (danger) K.colors.bad.copy(alpha = 0.35f) else K.colors.line, btnShape).padding(horizontal = 14.dp, vertical = 6.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {

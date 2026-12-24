@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -170,6 +171,7 @@ fun ReviewsSection(shopId: String, count: Int) {
                         Stars(r.rating.toDouble())
                         Text("${r.name} · ${SimpleDateFormat("d MMM", TH).format(Date(r.createdAt * 1000))}", style = KType.footnote, color = c.muted)
                     }
+                    ReviewTagLine(r.tags)
                     if (!r.body.isNullOrBlank()) Text(r.body, style = KType.body, color = c.ink)
                     if (!r.reply.isNullOrBlank()) Text(
                         "ร้านตอบ: ${r.reply}", style = KType.footnote, color = c.ink,
@@ -182,52 +184,51 @@ fun ReviewsSection(shopId: String, count: Int) {
     }
 }
 
-/** สั่งอีกครั้ง (หน้าแรก): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 · กดแล้วใส่เมนูเดิมลงตะกร้าแล้วไปหน้ายืนยัน */
+/** สั่งอีกครั้ง (หน้าแรก): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 · กดแล้วใส่เมนูเดิมลงตะกร้าแล้วไปหน้ายืนยัน · column = เรียงลงมาในช่องขวาของจอกว้าง */
 @Composable
-fun OrderAgainRow(userId: String) {
+fun OrderAgainRow(userId: String, column: Boolean = false) {
     val c = K.colors
+    val wide = com.kintaewnee.customer.ui.components.LocalScreen.current.wide
     val nav = com.kintaewnee.customer.ui.LocalNav.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var list by remember { mutableStateOf<List<com.kintaewnee.customer.api.AgainOrder>>(emptyList()) }
+    var list by remember { mutableStateOf(Api.last<com.kintaewnee.customer.api.AgainResponse>("/orders/again")?.orders.orEmpty()) }
     var busy by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(userId) {
-        list = runCatching { Api.get<com.kintaewnee.customer.api.AgainResponse>("/orders/again").orders }.getOrDefault(emptyList())
+        list = runCatching { Api.fetch<com.kintaewnee.customer.api.AgainResponse>("/orders/again").orders }.getOrDefault(list)
     }
     if (list.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("สั่งอีกครั้ง", style = KType.title3, color = c.ink, modifier = Modifier.padding(horizontal = 16.dp))
-        androidx.compose.foundation.lazy.LazyRow(
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+    val card: @Composable (com.kintaewnee.customer.api.AgainOrder) -> Unit = { o ->
+        Column(
+            (if (column) Modifier.fillMaxWidth().height(150.dp) else Modifier.size(width = 220.dp, height = 150.dp)).clip(RoundedCornerShape(16.dp)).background(c.surface).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            items(list.size, key = { list[it].id }) { i ->
-                val o = list[i]
-                Column(
-                    Modifier.size(width = 220.dp, height = 150.dp).clip(RoundedCornerShape(16.dp)).background(c.surface).padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(o.shop.name, style = KType.subheadline.semibold(), color = c.ink, maxLines = 1)
-                    Text(o.items.joinToString(" · ") { "${it.name} ×${it.qty}" } + " · " + com.kintaewnee.customer.ui.baht(o.total),
-                        style = KType.footnote, color = c.muted, maxLines = 2)
-                    Text(
-                        if (!o.shop.isOpen) "ปิดอยู่" else if (o.shop.queueCount > 0) "${o.shop.queueCount} คิว · ~${com.kintaewnee.customer.api.Queue.wait(o.shop.queueCount, o.shop.prepMinutes, o.shop.queueMinutes)} นาที" else "ไม่มีคิว",
-                        style = KType.caption, color = if (o.shop.isOpen) c.ok else c.muted,
-                    )
-                    androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-                    androidx.compose.material3.TextButton(
-                        enabled = o.shop.isOpen && busy == null,
-                        onClick = {
-                            busy = o.id
-                            scope.launch {
-                                // ราคาและตัวเลือกเดิมมาจากรายละเอียดออเดอร์ · เมนูที่หมดหน้ายืนยันจะแจ้งตอนคิดราคา
-                                runCatching { Api.get<com.kintaewnee.customer.api.OrderDetail>("/orders/${o.id}") }
-                                    .onSuccess { d -> reorder(d) { nav.navigate(it) } }
-                                busy = null
-                            }
-                        },
-                    ) { Text(if (busy == o.id) "กำลังใส่ตะกร้า…" else "สั่งเหมือนเดิม", style = KType.subheadline.semibold(), color = if (o.shop.isOpen) c.brand else c.muted) }
-                }
-            }
+            Text(o.shop.name, style = KType.subheadline.semibold(), color = c.ink, maxLines = 1)
+            Text(o.items.joinToString(" · ") { "${it.name} ×${it.qty}" } + " · " + com.kintaewnee.customer.ui.baht(o.total),
+                style = KType.footnote, color = c.muted, maxLines = 2)
+            Text(
+                if (!o.shop.isOpen) "ปิดอยู่" else if (o.shop.queueCount > 0) "${o.shop.queueCount} คิว · ~${com.kintaewnee.customer.api.Queue.wait(o.shop.queueCount, o.shop.prepMinutes, o.shop.queueMinutes)} นาที" else "ไม่มีคิว",
+                style = KType.caption, color = if (o.shop.isOpen) c.ok else c.muted,
+            )
+            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+            androidx.compose.material3.TextButton(
+                enabled = o.shop.isOpen && busy == null,
+                onClick = {
+                    busy = o.id
+                    scope.launch {
+                        // ราคาและตัวเลือกเดิมมาจากรายละเอียดออเดอร์ · เมนูที่หมดหน้ายืนยันจะแจ้งตอนคิดราคา
+                        runCatching { Api.get<com.kintaewnee.customer.api.OrderDetail>("/orders/${o.id}") }
+                            .onSuccess { d -> reorder(d) { nav.navigate(it) } }
+                        busy = null
+                    }
+                },
+            ) { Text(if (busy == o.id) "กำลังใส่ตะกร้า…" else "สั่งเหมือนเดิม", style = KType.subheadline.semibold(), color = if (o.shop.isOpen) c.brand else c.muted) }
         }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("สั่งอีกครั้ง", style = KType.title3, color = c.ink, modifier = Modifier.padding(horizontal = if (wide) 0.dp else 16.dp))
+        if (column) list.take(4).forEach { card(it) } else androidx.compose.foundation.lazy.LazyRow(
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = if (wide) 0.dp else 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) { items(list.size, key = { list[it].id }) { i -> card(list[i]) } }
     }
 }

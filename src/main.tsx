@@ -1,11 +1,13 @@
-import { StrictMode, Suspense, lazy, useEffect, useRef } from "react";
+import { StrictMode, Suspense, lazy, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/index.css";
 import { SessionProvider } from "@/app/session.tsx";
-import { match, navKind, otherSiteUrl, usePath } from "@/app/router.tsx";
+import { match, navKind, otherSiteUrl, restoreScroll, usePath } from "@/app/router.tsx";
 import { DemoHandoff } from "@/features/auth/LoginOptions.tsx";
 import { Toaster } from "@/lib/motion.tsx";
 import { ChatNotifier } from "@/features/customer/components/ChatNotifier.tsx";
+import { WideFrame, splitTab } from "@/features/customer/wide/WideFrame.tsx";
+import { useWide } from "@/lib/use-wide.ts";
 import { SystemBanner } from "@/components/SystemBanner.tsx";
 import { Loading } from "@/components/ui.tsx";
 import HomePage from "@/features/customer/pages/HomePage.tsx";
@@ -14,6 +16,7 @@ import ReceiptPage from "@/features/customer/pages/ReceiptPage.tsx";
 import PaymentsPage from "@/features/customer/pages/PaymentsPage.tsx";
 import DeleteAccountPage from "@/features/customer/pages/DeleteAccountPage.tsx";
 import { installTapHaptics } from "@/lib/haptics.ts";
+import { installSoundUnlock } from "@/lib/sound.ts";
 import { applyZoomLock, installZoomLock } from "@/lib/zoom-lock.ts";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBoundary } from "@/components/ErrorBoundary.tsx";
@@ -38,9 +41,11 @@ const pages = {
   MyOrdersPage: () => import("@/features/customer/pages/MyOrdersPage.tsx"),
   AccountPage: () => import("@/features/customer/pages/AccountPage.tsx"),
   LegalPage: () => import("@/features/customer/pages/LegalPage.tsx"),
+  SearchPage: () => import("@/features/customer/pages/SearchPage.tsx"),
   SpinPage: () => import("@/features/customer/pages/SpinPage.tsx"),
   ChatsPage: () => import("@/features/customer/pages/ChatsPage.tsx"),
   ChatRoomPage: () => import("@/features/customer/pages/ChatRoomPage.tsx"),
+  TeamChatPage: () => import("@/features/customer/pages/TeamChatPage.tsx"),
   ContinuePage: () => import("@/features/auth/ContinuePage.tsx"),
   TermsPage: () => import("@/features/auth/TermsPage.tsx"),
   ProfilePage: () => import("@/features/auth/ProfilePage.tsx"),
@@ -58,6 +63,8 @@ const pages = {
   AccountBlockedPage: () => import("@/features/customer/pages/AccountBlockedPage.tsx"),
   ProblemPage: () => import("@/features/customer/pages/ProblemPage.tsx"),
 };
+/** ออเดอร์บนจอกว้าง (รายการ | สถานะ | แชท) โหลดเมื่อใช้ */
+const WideOrders = lazy(() => import("@/features/customer/wide/WideOrders.tsx"));
 const LoginPage = lazy(pages.LoginPage);
 const CheckoutPage = lazy(pages.CheckoutPage);
 const PromosPage = lazy(pages.PromosPage);
@@ -67,9 +74,11 @@ const NotificationsPage = lazy(pages.NotificationsPage);
 const MyOrdersPage = lazy(pages.MyOrdersPage);
 const AccountPage = lazy(pages.AccountPage);
 const LegalPage = lazy(pages.LegalPage);
+const SearchPage = lazy(pages.SearchPage);
 const SpinPage = lazy(pages.SpinPage);
 const ChatsPage = lazy(pages.ChatsPage);
 const ChatRoomPage = lazy(pages.ChatRoomPage);
+const TeamChatPage = lazy(pages.TeamChatPage);
 const ContinuePage = lazy(pages.ContinuePage);
 const TermsPage = lazy(pages.TermsPage);
 const ProfilePage = lazy(pages.ProfilePage);
@@ -87,14 +96,23 @@ const AccountLinkedPage = lazy(pages.AccountLinkedPage);
 const AccountBlockedPage = lazy(pages.AccountBlockedPage);
 const ProblemPage = lazy(pages.ProblemPage);
 
+/** ทีละหน้าต่อช่วงว่าง 1 ครั้ง: โหลดพร้อมกันทั้งหมดทำให้เลื่อนกระตุกช่วงแรกหลังเปิดเว็บ */
 function preloadPages() {
-  const run = () => Object.values(pages).forEach((load) => void load().catch(() => {}));
+  const queue = Object.values(pages);
   const idle = (window as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
-  if (idle) idle(run, { timeout: 4000 });
-  else setTimeout(run, 2500);
+  const next = () => {
+    const load = queue.shift();
+    if (!load) return;
+    void load()
+      .catch(() => {})
+      .then(soon);
+  };
+  const soon = () => (idle ? idle(next, { timeout: 4000 }) : setTimeout(next, 200));
+  setTimeout(soon, 1500);
 }
 
-const ShopApp = lazy(() => import("@/features/shop/ShopApp.tsx"));
+const loadShopApp = () => import("@/features/shop/ShopApp.tsx");
+const ShopApp = lazy(loadShopApp);
 const AdminApp = lazy(() => import("@/features/admin/AdminApp.tsx"));
 
 /** แท็บล่างของแอปลูกค้า: สลับกันเองใช้จางอย่างเดียว */
@@ -104,15 +122,18 @@ function App() {
   const path = usePath();
   useLang(); // เปลี่ยนภาษา = วาดใหม่ทั้งแอป (state ในหน้ายังอยู่)
   const prev = useRef(path);
+  useLayoutEffect(() => restoreScroll(), [path]);
   useEffect(() => {
     prev.current = path;
     applyZoomLock(path);
   }, [path]);
   // อนิเมชันเปลี่ยนหน้าเฉพาะแอปลูกค้า (ร้าน/แอดมินเป็นหน้าคอม ไม่เลื่อนทั้งหน้า · หน้าล็อกอินไม่ใส่)
-  const customer = !path.startsWith("/shop") && !path.startsWith("/admin") && !path.startsWith("/login") && !prev.current.startsWith("/login");
+  const customer = !path.startsWith("/shop") && !path.startsWith("/admin") && !path.startsWith("/login");
   const from = prev.current;
+  const wide = useWide();
+  const gated = Gate({ path }) != null || path.startsWith("/login");
   const anim =
-    !customer || from === path
+    !customer || from === path || from.startsWith("/login")
       ? ""
       : TABS.includes(path) && TABS.includes(from)
         ? "page-tab"
@@ -121,20 +142,55 @@ function App() {
           : navKind() === "push"
             ? "page-push"
             : "page-tab";
+  const page = (
+    <div key={path} className={`page cust ${anim}`}>
+      <Routes path={path} />
+    </div>
+  );
   return (
     <ErrorBoundary>
       {!path.startsWith("/admin") && <SystemBanner />}
-      {customer ? (
-        <div key={path} className={`page cust ${anim}`}>
-          <Routes path={path} />
-        </div>
-      ) : (
-        <Routes path={path} />
-      )}
+      {customer && wide && !gated ? <WidePage path={path} page={page} /> : customer ? page : <Routes path={path} />}
       <Toaster />
       {customer && <ChatNotifier path={path} />}
       <DemoHandoff />
     </ErrorBoundary>
+  );
+}
+
+/** จอกว้าง: แถบบน + หน้าหลายช่อง · หน้าร้านรวมตะกร้าไว้ด้วย · ออเดอร์เป็นสามช่อง · แชทกับบัญชีเป็นสองช่อง (รายการซ้ายไม่โหลดใหม่) */
+function WidePage({ path, page }: { path: string; page: ReactNode }) {
+  const { me } = useSession();
+  const shop = match("/s/:id", path) ?? match("/s/:id/checkout", path);
+  if (shop)
+    return (
+      <WideFrame path={path} bar={false} fixed>
+        <ShopPage key={shop.id} shopId={shop.id} />
+      </WideFrame>
+    );
+  const order = match("/o/:id", path);
+  if (order || path === "/orders") {
+    if (!me) return <WideFrame path={path}>{<Loading />}</WideFrame>;
+    if (me.user)
+      return (
+        <Suspense fallback={<Loading />}>
+          <WideOrders path={path} orderId={order?.id} />
+        </Suspense>
+      );
+  }
+  const tab = me?.user ? splitTab(path) : null;
+  if (!tab) return <WideFrame path={path}>{page}</WideFrame>;
+  const list = tab === "chats" ? <ChatsPage /> : <AccountPage />;
+  if (path === "/account")
+    return (
+      <WideFrame path="/account/history" list={list}>
+        <AccountHistoryPage />
+      </WideFrame>
+    );
+  return (
+    <WideFrame path={path} list={list} empty={path === "/chats"}>
+      {page}
+    </WideFrame>
   );
 }
 
@@ -180,7 +236,9 @@ function Routes({ path }: { path: string }) {
   if (path === "/account/blocked") return <AccountBlockedPage />;
   if (path === "/notifications") return <NotificationsPage />;
   if (path === "/chats") return <ChatsPage />;
+  if (path === "/chat/team") return <TeamChatPage />;
   if ((m = match("/chat/:id", path))) return <ChatRoomPage orderId={m.id} />;
+  if (path === "/search") return <SearchPage />;
   if (path === "/spin") return <SpinPage />;
   if ((m = match("/s/:id/checkout", path))) return <CheckoutPage shopId={m.id} />;
   if ((m = match("/s/:id/promos", path))) return <PromosPage shopId={m.id} />;
@@ -199,11 +257,17 @@ const away = otherSiteUrl(location.pathname + location.search + location.hash);
 if (away) location.replace(away);
 
 installTapHaptics();
+installSoundUnlock();
 installZoomLock();
 // เปิดแอปกลับมาหลังสลับไปแอปธนาคาร: พากลับหน้าเดิม (หน้าจ่ายเงินเช็กกับเซิร์ฟเวอร์ก่อน) — src/lib/resume.ts
 const restored = away ? Promise.resolve() : restoreSpot().catch(() => {});
 // หน้าแรกของลูกค้าที่เคยล็อกอิน: โหลดร้านโปร/สั่งอีกครั้งพร้อม /me (ไม่ต้องรอกันทีละอัน)
 if (location.pathname === "/" && !away) prefetchSignedIn(["/favorites", "/orders/again"]);
+// เว็บร้าน: โหลดโค้ด ข้อมูลร้าน และบอร์ดออเดอร์พร้อม /me (เดิมรอต่อกันทีละอัน /me → /shop → /shop/orders)
+if (/^\/shop(\/|$)/.test(location.pathname) && !away) {
+  loadShopApp().catch(() => {});
+  prefetchSignedIn(location.pathname === "/shop" ? ["/shop", "/shop/orders"] : ["/shop"]);
+}
 // ภาษาอังกฤษ: รอไฟล์คำแปล (โหลดแยก) ก่อนวาด ไม่ให้เห็นภาษาไทยแวบหนึ่ง · รอเลือกหน้าที่จะพากลับก่อนวาด
 Promise.all([i18nReady(), restored]).then(() => {
   startRemembering();

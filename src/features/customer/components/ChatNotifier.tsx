@@ -9,9 +9,10 @@ import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { usePolling } from "@/lib/polling.ts";
 import { toast } from "@/lib/motion.tsx";
+import { customerSound } from "@/lib/sound.ts";
 import { t } from "@/lib/i18n.ts";
 
-type Unread = { chats: number; latest: { order_id: string; code: string; shop_name: string; body: string; at: number } | null };
+type Unread = { chats: number; team?: number; latest: { order_id: string; code: string; shop_name: string; body: string; at: number } | null };
 
 let count = 0;
 const subs = new Set<() => void>();
@@ -37,7 +38,7 @@ export function ChatNotifier({ path }: { path: string }) {
   const check = useCallback(async () => {
     const r = await api<Unread>("/chats/unread").catch(() => null);
     if (!r) return;
-    setCount(r.chats);
+    setCount(r.chats + (r.team ? 1 : 0)); // ห้องทีมงานนับเป็นหนึ่งแชท
     const l = r.latest;
     if (!l) return;
     const first = !sessionStorage.getItem(SEEN_KEY);
@@ -45,6 +46,7 @@ export function ChatNotifier({ path }: { path: string }) {
     sessionStorage.setItem(SEEN_KEY, String(l.at));
     // เปิดแอปครั้งแรกในแท็บนี้: ไม่เด้งของเก่า (ดูได้จากตัวเลขบนแท็บแชท)
     if (first || location.pathname.startsWith("/chat/")) return;
+    customerSound("chat");
     toast(l.body, {
       top: true,
       title: `${l.shop_name} · #${l.code}`,

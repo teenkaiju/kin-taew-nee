@@ -44,7 +44,10 @@ const PRIVACY_TH = [
     "แชทลบอัตโนมัติ 24 ชม. หลังออเดอร์จบ · เลขบัญชีคืนเงินลบเมื่อปิดเรื่องคืนเงิน (บัญชีที่กดบันทึกไว้ใช้ครั้งหน้าเก็บแบบเข้ารหัสจนกว่าคุณจะลบที่หน้าบัญชี) · แจ้งเตือนลบหลัง 7 วัน · ข้อมูลออเดอร์เก็บไว้เป็นประวัติให้คุณและร้าน",
   ],
   ["สิทธิ์ของคุณ (PDPA)", "ขอดู แก้ไข หรือลบข้อมูลของคุณได้ โดยติดต่อผู้ดูแลระบบผ่านอีเมลที่ระบุในหน้านี้ ข้อมูลที่กฎหมายกำหนดให้เก็บ (เช่นหลักฐานการชำระเงินระหว่างมีข้อพิพาท) อาจลบได้หลังเรื่องจบ"],
-  ["คุกกี้", "ใช้คุกกี้เดียวเพื่อจำการเข้าสู่ระบบ ไม่มีคุกกี้โฆษณาหรือติดตาม แผนที่โหลดจาก OpenFreeMap (ข้อมูล © OpenStreetMap)"],
+  [
+    "คุกกี้",
+    "ใช้คุกกี้เดียวเพื่อจำการเข้าสู่ระบบ ไม่มีคุกกี้โฆษณาหรือติดตาม แผนที่โหลดจาก OpenFreeMap (ข้อมูล © OpenStreetMap) · ค้นหาสถานที่ส่งเฉพาะคำที่พิมพ์ไปที่ Photon (komoot) ผ่านเซิร์ฟเวอร์ของเรา ไม่ส่งชื่อ บัญชี หรือตำแหน่งของคุณ",
+  ],
 ];
 const PRIVACY_EN = [
   [
@@ -67,7 +70,10 @@ const PRIVACY_EN = [
     "Your rights (Thai PDPA)",
     "You can ask to see, correct or delete your data by contacting the admin email on this page. Records needed for an open dispute may be kept until it is resolved.",
   ],
-  ["Cookies", "One cookie keeps you signed in. No advertising or tracking cookies. Maps load from OpenFreeMap (data © OpenStreetMap contributors)."],
+  [
+    "Cookies",
+    "One cookie keeps you signed in. No advertising or tracking cookies. Maps load from OpenFreeMap (data © OpenStreetMap contributors). Place search sends only the words you type to Photon (komoot) through our server — never your name, account or location.",
+  ],
 ];
 const TERMS_TH = [
   ["บริการนี้คืออะไร", "กินแถวนี้เป็นแพลตฟอร์มกลางให้ลูกค้าสั่งอาหารจากร้านใกล้ มจพ. ร้านเป็นผู้ขาย ผู้ทำอาหาร และผู้รับเงินโดยตรง แพลตฟอร์มไม่ถือเงินค่าอาหารของลูกค้า"],

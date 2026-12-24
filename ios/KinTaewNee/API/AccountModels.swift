@@ -153,6 +153,7 @@ struct MyReviews: Decodable {
         let orderId: String
         let rating: Int
         var body: String? = nil
+        var tags: [String]? = nil
         var reply: String? = nil
         let createdAt: Int
         var editedAt: Int? = nil

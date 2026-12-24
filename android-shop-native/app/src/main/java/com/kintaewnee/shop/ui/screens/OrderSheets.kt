@@ -1,19 +1,20 @@
 package com.kintaewnee.shop.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,37 +31,27 @@ import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.MenuItem
 import com.kintaewnee.shop.api.MenuResponse
 import com.kintaewnee.shop.api.ShopOrder
-import com.kintaewnee.shop.api.Walkin
 import com.kintaewnee.shop.api.WalkinCreated
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Feedback
-import com.kintaewnee.shop.store.Toast
-import com.kintaewnee.shop.ui.Motion
 import com.kintaewnee.shop.ui.baht
-import com.kintaewnee.shop.ui.components.Ask
-import com.kintaewnee.shop.ui.components.AskDialog
 import com.kintaewnee.shop.ui.components.AskSheet
-import com.kintaewnee.shop.ui.components.Card
 import com.kintaewnee.shop.ui.components.Check
 import com.kintaewnee.shop.ui.components.Chip
 import com.kintaewnee.shop.ui.components.ErrorBanner
-import com.kintaewnee.shop.ui.components.Expand
 import com.kintaewnee.shop.ui.components.Field
 import com.kintaewnee.shop.ui.components.Flow
 import com.kintaewnee.shop.ui.components.Hint
 import com.kintaewnee.shop.ui.components.KV
-import com.kintaewnee.shop.ui.components.Line
 import com.kintaewnee.shop.ui.components.LoadingOrError
 import com.kintaewnee.shop.ui.components.NoteBox
-import com.kintaewnee.shop.ui.components.Page
-import com.kintaewnee.shop.ui.components.Pill
 import com.kintaewnee.shop.ui.components.PrimaryButton
-import com.kintaewnee.shop.ui.components.SecondaryButton
 import com.kintaewnee.shop.ui.components.Segments
 import com.kintaewnee.shop.ui.components.Sheet
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.Tone
 import com.kintaewnee.shop.ui.components.ZoomImage
+import com.kintaewnee.shop.ui.components.colors
 import com.kintaewnee.shop.ui.components.rememberLoader
 import com.kintaewnee.shop.ui.queueLabel
 import com.kintaewnee.shop.ui.tap
@@ -82,6 +73,8 @@ fun OrderSheets(s: OrderSheet, onClose: () -> Unit) = when (s) {
     is OrderSheet.Refund -> RefundSheet(s.o, onClose)
     is OrderSheet.ReportUnpaid -> ReportUnpaidSheet(s.o, onClose)
     OrderSheet.NewWalkin -> WalkinSheet(onClose)
+    is OrderSheet.Detail -> OrderDetailSheet(s.id, onClose)
+    OrderSheet.Done -> DoneSheet(onClose)
 }
 
 /** ไม่พบเงินเข้า: ไม่ต้องคืนเงิน ระบบแจ้งแอดมิน */
@@ -130,41 +123,6 @@ private fun ReportUnpaidSheet(o: ShopOrder, onClose: () -> Unit) {
 }
 
 // ---------- คิวหน้าร้าน ----------
-
-@Composable
-fun WalkinCard(onNew: () -> Unit) {
-    var ask by remember { mutableStateOf<Ask?>(null) }
-    val active = App.store.walkins.filter { it.status == "waiting" || it.status == "ready" }
-    fun act(w: Walkin, action: String) = launchApp {
-        try {
-            Api.run("POST", "/shop/walkins/${w.id}/$action")
-            Feedback.success()
-        } finally {
-            App.store.loadOrders()
-        }
-    }
-    Card {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            T("คิวลูกค้าหน้าร้าน", KType.headline)
-            SecondaryButton("+ ออกคิว", full = false, height = 38.dp, onClick = onNew)
-        }
-        if (active.isEmpty()) Hint("ไม่มีคิวหน้าร้านที่รออยู่")
-        active.forEach { w ->
-            Line()
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                T("คิว ${queueLabel(w.queueNo)}", KType.headline)
-                Hint(if (w.dineIn) "กินที่ร้าน" else "กลับบ้าน")
-                if (w.status == "ready") Pill("เรียกแล้ว", Tone.Ok)
-            }
-            T(w.items.joinToString(" · ") { "${it.name} ×${it.qty}" } + if (w.note.isNullOrEmpty()) "" else " · ${w.note}", KType.subheadline)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrimaryButton(if (w.status == "waiting") "เสร็จ · เรียกคิว" else "ลูกค้ารับแล้ว", Modifier.weight(1f), height = 44.dp) { act(w, "advance") }
-                SecondaryButton("ยกเลิก", full = false) { ask = Ask("ยกเลิกคิว ${queueLabel(w.queueNo)}?", null, "ยกเลิกคิว", cancel = "ไม่ยกเลิก") { act(w, "cancel") } }
-            }
-        }
-    }
-    AskDialog(ask) { ask = null }
-}
 
 /** ออกเลขคิวให้ลูกค้าหน้าร้าน (คิวเดียวกับออนไลน์) */
 @Composable
@@ -229,50 +187,3 @@ private fun WalkinCell(m: MenuItem, q: Int, modifier: Modifier, onChange: (Int) 
 
 // ---------- ของหมดกดเร็ว ----------
 
-@Composable
-fun SoldOutCard() {
-    var open by remember { mutableStateOf(false) }
-    Card {
-        Expand(text = "ของหมด · กดเร็ว", open = open) { open = !open }
-        AnimatedVisibility(open, enter = Motion.open, exit = Motion.close) { SoldOutList() }
-    }
-}
-
-/** กดเมนูหรือวัตถุดิบที่หมด ลูกค้าสั่งไม่ได้ทันที */
-@Composable
-private fun SoldOutList() {
-    val menu = rememberLoader<MenuResponse>("/shop/menu")
-    var working by remember { mutableStateOf(emptySet<String>()) }
-    val chip: @Composable (String, String, Boolean, String) -> Unit = { id, name, available, path ->
-        Chip(
-            if (available) name else "$name · หมด", off = !available, enabled = id !in working,
-            label = if (available) "$name มีขาย แตะเมื่อหมด" else "$name หมด แตะเพื่อเปิดขาย",
-        ) {
-            working = working + id
-            launchApp(onError = { Toast.show(it); working = working - id }) {
-                Api.run("PATCH", path, mapOf("available" to !available))
-                Feedback.success()
-                menu.load()
-                working = working - id
-            }
-        }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val r = menu.data ?: return@Column LoadingOrError(menu.error) { menu.load() }
-        val ings = r.ingredients.orEmpty()
-        if (ings.isNotEmpty()) {
-            Hint("วัตถุดิบ (หมดแล้วเมนู/ตัวเลือกที่ผูกไว้หมดตาม)")
-            Flow { ings.forEach { chip(it.id, it.name, it.available, "/shop/ingredients/${it.id}") } }
-            Hint("เมนู")
-        }
-        Flow { r.items.forEach { chip(it.id, it.name, it.available, "/shop/menu/items/${it.id}") } }
-        Hint("แตะเมื่อหมด แตะอีกครั้งเพื่อเปิดขาย")
-    }
-}
-
-/** แท็บ "ของหมด" ของพนักงานหน้าร้าน/ครัว */
-@Composable
-fun SoldOutPage() = Page("ของหมด") {
-    Hint("กดเมนูหรือวัตถุดิบที่หมด ลูกค้าจะสั่งไม่ได้จนกว่าจะกดเปิดขายอีกครั้ง · แก้เมนูและราคาได้เฉพาะเจ้าของร้าน")
-    Card { SoldOutList() }
-}

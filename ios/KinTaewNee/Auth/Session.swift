@@ -20,10 +20,23 @@ final class Session: ObservableObject {
     private let api = APIClient.shared
 
     func start() async {
+        #if DEBUG
+        await debugLogin()
+        #endif
         async let cfg: AuthConfig? = try? api.get("/auth/config")
         await reload()
         config = await cfg
     }
+
+    #if DEBUG
+    /// ใช้ในการทดสอบอัตโนมัติเท่านั้น: -ktn.demoEmail / -ktn.demoPassword กับเซิร์ฟเวอร์ในเครื่องที่เปิด DEMO_LOGIN
+    private func debugLogin() async {
+        let d = UserDefaults.standard
+        guard let email = d.string(forKey: "ktn.demoEmail"), let pass = d.string(forKey: "ktn.demoPassword") else { return }
+        await api.tokens.clear()
+        await signInDemo(email: email, password: pass)
+    }
+    #endif
 
     /// เน็ตสะดุดไม่ถือว่าออกจากระบบ: ลองใหม่ก่อน
     func reload() async {
@@ -53,6 +66,7 @@ final class Session: ObservableObject {
                 "platform": Config.platform,
             ])
             await api.tokens.store(pair)
+            api.forgetRecent()
             await reload()
         } catch GoogleAuth.Failure.cancelled {
             // ผู้ใช้กดยกเลิกเอง ไม่ต้องแจ้ง
@@ -75,6 +89,7 @@ final class Session: ObservableObject {
                 "platform": Config.platform,
             ])
             await api.tokens.store(pair)
+            api.forgetRecent()
             await reload()
         } catch {
             loginError = error.localizedDescription
@@ -97,6 +112,7 @@ final class Session: ObservableObject {
             guard status == 200 else { throw APIClient.error(status, data) }
             let pair = try APIClient.decoder.decode(TokenPair.self, from: data)
             await api.tokens.store(pair)
+            api.forgetRecent()
             await reload()
         } catch {
             loginError = error.localizedDescription
@@ -151,6 +167,7 @@ final class Session: ObservableObject {
         await PushManager.shared.forget()
         let _: EmptyResponse? = try? await api.post("/auth/app/logout")
         await api.tokens.clear()
+        api.forgetRecent()
         me = Me(user: nil, needs: nil, unread: 0)
     }
 
@@ -158,6 +175,7 @@ final class Session: ObservableObject {
     func deleteAccount() async throws {
         try await api.delete("/account")
         await api.tokens.clear()
+        api.forgetRecent()
         me = Me(user: nil, needs: nil, unread: 0)
     }
 

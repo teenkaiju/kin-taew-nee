@@ -41,7 +41,7 @@ struct PromosPage: View {
             await promos.load()
         }
         .sheet(item: $editing) { d in PromoForm(draft: d, items: menu.data?.items ?? [], promos: promos).solidSheet() }
-        .confirmationDialog("ลบโปร \(deleting?.name ?? "")? ออเดอร์ที่ใช้ไปแล้วไม่เปลี่ยน", isPresented: .init(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { p in
+        .confirm("ลบโปร \(deleting?.name ?? "")? ออเดอร์ที่ใช้ไปแล้วไม่เปลี่ยน", isPresented: .init(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { p in
             Button("ลบโปรโมชัน", role: .destructive) {
                 Task { await promos.run { try await APIClient.shared.run("POST", "/shop/promotions/\(p.id)/delete") } }
             }
@@ -197,7 +197,7 @@ private struct PromoForm: View {
 
     var body: some View {
         NavigationStack {
-            Page(title: draft.promoId == nil ? "สร้างโปรโมชัน" : "แก้โปรโมชัน") {
+            Page(title: draft.promoId == nil ? "สร้างโปรโมชัน" : "แก้โปรโมชัน", form: true) {
                 if draft.promoId == nil {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
                         ForEach(promoKinds, id: \.0) { k in
@@ -449,7 +449,7 @@ private struct CodeForm: View {
 
     var body: some View {
         NavigationStack {
-            Page(title: draft.codeId == nil ? "สร้างโค้ดใหม่" : "แก้โค้ด \(draft.code)") {
+            Page(title: draft.codeId == nil ? "สร้างโค้ดใหม่" : "แก้โค้ด \(draft.code)", form: true) {
                 VStack(alignment: .leading, spacing: 12) {
                     if draft.codeId == nil {
                         Field(label: "ชื่อโค้ด", text: Binding(get: { draft.code }, set: { draft.code = String($0.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(16)) }), placeholder: "เช่น KMUTNB10", keyboard: .asciiCapable, hint: "ตัวอักษรภาษาอังกฤษและตัวเลข 3–16 ตัว", caps: .characters)

@@ -1,3 +1,4 @@
+import { CHAT_NOTES, sealChat } from "../lib/chat-crypt.ts";
 import type { Env } from "../types.ts";
 import { newId, now } from "./auth.ts";
 import { sendTickle } from "../lib/vapid.ts";
@@ -38,8 +39,10 @@ export type Note = { kind: string; title: [th: string, en: string]; body: [th: s
 export async function notify(env: Env, userId: string, note: Note, opts: { push?: boolean } = {}): Promise<void> {
   try {
     const t = now();
+    // ตัวอย่างข้อความแชทเข้ารหัสเหมือนข้อความในห้อง
+    const [body, bodyEn] = CHAT_NOTES.includes(note.kind) ? await Promise.all(note.body.map((b) => sealChat(env, b))) : note.body;
     await env.DB.prepare("INSERT INTO notifications (id, user_id, kind, title, body, title_en, body_en, url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(newId(), userId, note.kind, note.title[0], note.body[0], note.title[1], note.body[1], note.url, t)
+      .bind(newId(), userId, note.kind, note.title[0], body, note.title[1], bodyEn, note.url, t)
       .run();
     if (opts.push === false) return;
     // ลูกค้าปิดหมวดนี้ไว้ (หน้า "การแจ้งเตือน") → เก็บในกล่องอย่างเดียว ไม่ส่ง Push
@@ -86,6 +89,30 @@ export function statusNote(status: string, code: string, orderId: string, reason
   };
   const v = m[status];
   return v ? { kind: `order_${status}`, title: [v[0], v[1]], body: [v[2], v[3]], url } : null;
+}
+
+const bahtOf = (satang: number) => [`${(satang / 100).toLocaleString("th-TH")}฿`, `${(satang / 100).toLocaleString("en-US")}฿`] as const;
+
+/** สลิปผ่านการตรวจอัตโนมัติ · ร้านยังต้องกดรับออเดอร์เอง จึงไม่บอกว่าเริ่มทำแล้ว */
+export function slipPassedNote(shopName: string, code: string, orderId: string, total: number): Note {
+  const b = bahtOf(total);
+  return {
+    kind: "slip_passed",
+    title: [`สลิปผ่านแล้ว ${b[0]}`, `Slip checked ${b[1]}`],
+    body: [`${shopName} · #${code} รอร้านกดรับออเดอร์`, `${shopName} · #${code} waiting for the shop to accept`],
+    url: `/o/${orderId}`,
+  };
+}
+
+/** ร้านแนบสลิปโอนคืนแล้ว · ลูกค้าต้องเช็กบัญชีและกดยืนยันเอง (ไม่กดใน 3 วันระบบปิดเรื่องให้) */
+export function refundSentNote(shopName: string, code: string, orderId: string, amount: number): Note {
+  const b = bahtOf(amount);
+  return {
+    kind: "refund_sent",
+    title: [`ร้านโอนคืนแล้ว ${b[0]}`, `Refund sent ${b[1]}`],
+    body: [`${shopName} · #${code} เช็กบัญชีแล้วกดยืนยัน`, `${shopName} · #${code} check your account, then confirm`],
+    url: `/o/${orderId}`,
+  };
 }
 
 /** รหัสอ้างอิงข้อผิดพลาด เช่น E-7K2Q (ให้ลูกค้าบอกทีมงาน แล้วค้นใน log) */

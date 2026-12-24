@@ -3,10 +3,10 @@ package com.kintaewnee.shop.ui.screens
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.sp
 import com.kintaewnee.shop.Config
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.ReferralResponse
-import com.kintaewnee.shop.api.StaffResponse
 import com.kintaewnee.shop.api.TokensResponse
 import com.kintaewnee.shop.store.ImageEncoder
 import com.kintaewnee.shop.store.Toast
@@ -35,27 +34,25 @@ import com.kintaewnee.shop.ui.components.AskDialog
 import com.kintaewnee.shop.ui.components.Card
 import com.kintaewnee.shop.ui.components.ErrorBanner
 import com.kintaewnee.shop.ui.components.Hint
-import com.kintaewnee.shop.ui.components.Item
-import com.kintaewnee.shop.ui.components.Line
 import com.kintaewnee.shop.ui.components.Loader
 import com.kintaewnee.shop.ui.components.LoadingOrError
+import com.kintaewnee.shop.ui.components.LocalScreen
 import com.kintaewnee.shop.ui.components.NoteBox
 import com.kintaewnee.shop.ui.components.Page
-import com.kintaewnee.shop.ui.components.PickButton
 import com.kintaewnee.shop.ui.components.Pill
 import com.kintaewnee.shop.ui.components.PrimaryButton
 import com.kintaewnee.shop.ui.components.SecondaryButton
 import com.kintaewnee.shop.ui.components.Section
-import com.kintaewnee.shop.ui.components.Segments
 import com.kintaewnee.shop.ui.components.SmallNumber
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.Tone
+import com.kintaewnee.shop.ui.components.colors
 import com.kintaewnee.shop.ui.components.rememberCropPicker
 import com.kintaewnee.shop.ui.components.rememberLoader
-import com.kintaewnee.shop.ui.nowSec
 import com.kintaewnee.shop.ui.num
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
+import com.kintaewnee.shop.ui.theme.b
 import com.kintaewnee.shop.ui.theme.bold
 import com.kintaewnee.shop.ui.theme.semibold
 import kotlin.math.abs
@@ -233,88 +230,6 @@ private fun BannerAdCard(d: TokensResponse, tokens: Loader<TokensResponse>) {
 
 // ---------- พนักงาน ----------
 
-private val staffCan = mapOf("front" to "ออเดอร์ · เมนูหมด · แชท", "delivery" to "เฉพาะออเดอร์ที่มอบให้")
-private val rights = listOf(
-    Triple("สิทธิ์", "หน้าร้าน/ครัว", "พนักงานส่ง"),
-    Triple("ดูและอัปเดตออเดอร์", "✓", "เฉพาะที่มอบให้"),
-    Triple("กดเมนูหมด / ตอบแชท", "✓", "—"),
-    Triple("แผนที่และปุ่มส่งถึงแล้ว", "—", "✓"),
-    Triple("เงิน พร้อมเพย์ Token รายงาน", "—", "—"),
-    Triple("แก้เมนู ราคา ตั้งค่าร้าน", "—", "—"),
-)
-
-private fun roleLabel(r: String) = if (r == "front") "หน้าร้าน/ครัว" else "พนักงานส่ง"
-
 @Composable
-fun StaffPage() {
-    val staff = rememberLoader<StaffResponse>("/shop/staff")
-    var ask by remember { mutableStateOf<Ask?>(null) }
-    Page("พนักงาน", refresh = { staff.load() }) {
-        val d = staff.data ?: return@Page LoadingOrError(staff.error) { staff.load() }
-        ErrorBanner(staff.error)
-        Card(gap = 12.dp) {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                T("${d.owner.name} (คุณ)", KType.body.semibold())
-                Pill("เจ้าของร้าน", Tone.Dark)
-            }
-            d.staff.forEach { p ->
-                val name = p.name ?: "ผู้ใช้"
-                val jobs = p.activeJobs ?: 0
-                val other = if (p.role == "front") "delivery" else "front"
-                val change = { staff.go { Api.run("PATCH", "/shop/staff/${p.id}", mapOf("role" to other)) } }
-                Line()
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        T(name, KType.body.semibold())
-                        p.email?.let { Hint(it) }
-                        Hint(staffCan[p.role].orEmpty() + if (p.role == "delivery" && jobs > 0) " · งานค้าง $jobs" else "")
-                    }
-                    PickButton(roleLabel(p.role), listOf(
-                        Item("เปลี่ยนเป็น${roleLabel(other)}") {
-                            if (p.role == "delivery" && jobs > 0) ask = Ask("เปลี่ยนสิทธิ์ $name?", "มีงานส่งค้างอยู่ $jobs งาน เปลี่ยนสิทธิ์แล้วงานจะกลับมาที่ร้าน", "เปลี่ยนสิทธิ์", danger = false) { change() } else change()
-                        },
-                        Item("เอาออกจากร้าน", danger = true) { ask = Ask("เอา $name ออกจากร้าน?", null, "เอาออก") { staff.go { Api.run("POST", "/shop/staff/${p.id}/remove") } } },
-                    ), label = "จัดการ $name")
-                }
-            }
-            if (d.staff.isEmpty()) Hint("ยังไม่มีพนักงาน สร้างรหัสเชิญด้านล่างแล้วส่งให้พนักงาน")
-        }
-        InviteStaff(d, staff)
-        Section("สิทธิ์ของแต่ละบทบาท", "เจ้าของร้านทำได้ทุกอย่าง") {
-            rights.forEachIndexed { i, (a, b, c) ->
-                val style = if (i == 0) KType.caption.semibold() else KType.footnote
-                val color = if (i == 0) K.colors.muted else K.colors.ink
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    T(a, style, color, Modifier.weight(1.5f))
-                    T(b, style, color, Modifier.weight(1f))
-                    T(c, style, color, Modifier.weight(1f))
-                }
-            }
-        }
-    }
-    AskDialog(ask) { ask = null }
-}
+fun StaffPage() = if (LocalScreen.current.wide) WideStaff() else PhoneStaff()
 
-@Composable
-private fun InviteStaff(d: StaffResponse, staff: Loader<StaffResponse>) {
-    val context = LocalContext.current
-    var role by remember { mutableStateOf("front") }
-    val create = { staff.go { Api.run("POST", "/shop/staff/invites", mapOf("role" to role)) } }
-    Section("ชวนพนักงานเข้าร้าน") {
-        Segments(listOf("front" to "หน้าร้าน/ครัว", "delivery" to "พนักงานส่ง"), role) { role = it }
-        val i = d.invites.firstOrNull { it.role == role }
-        if (i != null) {
-            val left = maxOf(0, i.expiresAt - nowSec())
-            CodeBox("รหัสเชิญ", i.code, "ใช้ได้ครั้งเดียว · " + if (left >= 3600) "หมดอายุใน ${left / 3600} ชม." else "หมดอายุใน ${(left + 59) / 60} นาที")
-            PrimaryButton("คัดลอกรหัส", height = 46.dp) { context.copyText(i.code) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton("สร้างรหัสใหม่", Modifier.weight(1f), enabled = !staff.busy) { create() }
-                SecondaryButton("ยกเลิกรหัส", Modifier.weight(1f), danger = true, enabled = !staff.busy) { staff.go { Api.run("POST", "/shop/staff/invites/${i.code}/revoke") } }
-            }
-        } else {
-            PrimaryButton("สร้างรหัสเชิญ", enabled = !staff.busy, height = 46.dp) { create() }
-            Hint("รหัสใช้ได้ครั้งเดียว อายุ ${d.inviteHours ?: 48} ชม.")
-        }
-        Hint("พนักงานเปิดแอปร้านค้า เลือก \"เข้าร่วมร้าน (พนักงาน)\" แล้วใส่รหัสนี้")
-    }
-}
