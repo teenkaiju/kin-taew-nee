@@ -80,7 +80,7 @@ struct AccountView: View {
                         }
                     }
                 }
-                .sheet(isPresented: $editing) { ProfileEditView(required: false) }
+                .sheet(isPresented: $editing) { ProfileEditView() }
                 .opensCheckout($goShop)
             } else {
                 LoginRequiredView(title: "ยังไม่ได้เข้าสู่ระบบ", message: "เข้าสู่ระบบด้วย Google เพื่อสั่งอาหาร ดูออเดอร์ และเก็บร้านโปรด")

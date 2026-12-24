@@ -270,6 +270,16 @@ final class PhoneTests: XCTestCase {
         shot("53-signedout-account")
     }
 
+    /// หน้าก่อนใช้แอปครั้งแรก (แบบ docs/design/login): ข้อตกลง ชื่อเล่น พร้อมแล้ว
+    func testFirstRunPages() {
+        for (g, words) in [("terms", "ตกลงกันก่อนสั่ง"), ("profile", "ให้ร้านเรียกว่าอะไรดี"), ("done", "วันนี้กินอะไรดี")] {
+            launch(["-ktn.gate", g])
+            sees(words, g)
+            sleep(2)
+            shot("54-\(g)")
+        }
+    }
+
     /// ตัวหนังสือใหญ่สุดที่คนใช้ทั่วไปตั้ง: ปุ่มหลักต้องไม่ตกจอ
     func testLargeText() {
         launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"])

@@ -32,6 +32,7 @@
 | `AuthButton` | ปุ่มหลัก ปุ่มเส้น ปุ่มตัวหนังสือ และสถานะกำลังทำ |
 | `AuthFoot` | กลุ่มปุ่มท้ายฟอร์ม มือถืออยู่ล่างจอ |
 | `AuthNote` `AuthAlert` | กล่องบอกข้อมูล และกล่องไม่สำเร็จ |
+| เฉพาะเว็บ (`AuthParts.tsx`) และ iOS | `AuthDone` หน้าสำเร็จเต็มจอ · `AuthTick` ช่องติ๊ก · `AuthCard` การ์ดเลือกทาง · iOS มี `AuthTerms` `AuthPoint` `AuthHello` `AuthPair` ด้วย |
 
 ตัวอย่างหน้าใส่รหัส (Android)
 ```kotlin

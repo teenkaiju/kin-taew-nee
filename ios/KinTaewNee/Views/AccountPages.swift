@@ -392,7 +392,7 @@ struct AcctAddressesView: View {
         .task { await load() }
         .sheet(item: $editing) { a in AddressForm(address: a) { await load() } }
         .sheet(isPresented: $adding) { AddressForm(address: nil) { await load() } }
-        .sheet(isPresented: $editProfile) { ProfileEditView(required: false) }
+        .sheet(isPresented: $editProfile) { ProfileEditView() }
     }
 
     private func addressRow(label: String, note: String?, main: Bool, point: MapPoint? = nil) -> some View {

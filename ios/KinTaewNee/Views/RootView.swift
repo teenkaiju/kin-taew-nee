@@ -10,10 +10,26 @@ struct RootView: View {
     @State private var chatUnread = 0
     /// เวลาข้อความล่าสุดที่รู้แล้ว · nil = เพิ่งเปิดแอป (ไม่ดังย้อนหลัง)
     @State private var chatSeenAt: Int?
+    /// ชื่อเล่นที่เพิ่งกรอกครั้งแรก · มีค่า = ขึ้นหน้า "พร้อมแล้ว" ก่อนเข้าแอป
+    @State private var hello: String?
+    /// หน้าที่บังไว้ล่าสุด (ใช้วาดต่อระหว่างเลื่อนปิด)
+    @State private var lastGate: Gate = .welcome
     @StateObject private var orders = OrdersStore()
     @StateObject private var chrome = TabChrome()
     @StateObject private var finder = Finder()
     @StateObject private var loc = LocationProvider()
+
+    /// หน้าที่ต้องผ่านก่อนใช้แอป อยู่ในฉากเดียวกันทั้งหมด จึงสลับต่อกันได้ไม่กระพริบ
+    private var gate: Gate? {
+        #if DEBUG
+        if let g = Gate.forced { return g }
+        #endif
+        guard session.loaded else { return nil }
+        if !session.isLoggedIn { return welcomeSeen ? nil : .welcome }
+        if session.needsTerms { return .terms }
+        if session.needsProfile { return .profile }
+        return hello == nil ? nil : .done
+    }
 
     var body: some View {
         ScreenReader { MainTabs(tab: $tab, chatUnread: chatUnread) }
@@ -22,15 +38,10 @@ struct RootView: View {
         .environmentObject(finder)
         .environmentObject(loc)
         .sensoryFeedback(.selection, trigger: tab)
-        .fullScreenCover(isPresented: Binding(get: { session.loaded && !session.isLoggedIn && !welcomeSeen }, set: { _ in })) {
-            WelcomeView { welcomeSeen = true }
+        .fullScreenCover(isPresented: Binding(get: { gate != nil }, set: { _ in })) {
+            GateView(gate: gate ?? lastGate, nick: hello ?? "") { welcomeSeen = true } onSave: { hello = $0 } onDone: { hello = nil }
         }
-        .sheet(isPresented: Binding(get: { session.needsTerms || session.needsProfile }, set: { _ in })) {
-            Group {
-                if session.needsTerms { TermsView() } else { ProfileEditView(required: true) }
-            }
-            .interactiveDismissDisabled()
-        }
+        .onChange(of: gate, initial: true) { _, g in if let g { lastGate = g } }
         .task(id: session.user?.id) {
             if session.isLoggedIn { await favorites.load() } else { favorites.reset() }
         }
@@ -152,49 +163,31 @@ private struct MainTabs: View {
     }
 }
 
-/// หน้าต้อนรับครั้งแรก (เหมือน WelcomePage ของเว็บ)
-struct WelcomeView: View {
+private enum Gate: String {
+    case welcome, terms, profile, done
+    #if DEBUG
+    /// เปิดหน้านั้นค้างไว้ถ่ายภาพ: -ktn.gate terms
+    static let forced = UserDefaults.standard.string(forKey: "ktn.gate").flatMap { Gate(rawValue: $0) }
+    #endif
+}
+
+private struct GateView: View {
+    let gate: Gate
+    let nick: String
+    let onBrowse: () -> Void
+    let onSave: (String) -> Void
     let onDone: () -> Void
-    @State private var showLogin = false
 
     var body: some View {
-        if UIDevice.current.userInterfaceIdiom == .pad { tablet } else { LoginView(onBrowse: onDone) }
-    }
-
-    private var tablet: some View {
-        VStack(spacing: 20) {
-            Spacer()
-            Image("Logo")
-                .resizable()
-                .frame(width: 112, height: 112)
-                .clipShape(RoundedRectangle(cornerRadius: 28))
-            Text("กินแถวนี้").font(.kLargeTitle.bold()).foregroundStyle(Theme.heroText)
-            Text("สั่งอาหารร้านหลัง มจพ.\nรับที่ร้าน ให้ร้านส่ง หรือกินที่ร้าน")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Theme.heroText.opacity(0.8))
-            VStack(alignment: .leading, spacing: 12) {
-                feature("bag", "สั่งล่วงหน้า ไม่ต้องรอคิวหน้าร้าน")
-                feature("qrcode", "จ่ายพร้อมเพย์ตรงกับร้าน แนบสลิปในแอป")
-                feature("bell", "แจ้งเตือนเมื่ออาหารพร้อม")
+        Group {
+            switch gate {
+            case .welcome: LoginView(onBrowse: onBrowse)
+            case .terms: TermsView()
+            case .profile: HelloView(onSave: onSave)
+            case .done: AuthDone(title: nick.isEmpty ? "พร้อมแล้ว" : "พร้อมแล้ว \(nick)", sub: "วันนี้กินอะไรดี", button: "ไปหน้าแรก", action: onDone)
             }
-            .padding(.top, 8)
-            Spacer()
-            Button("เริ่มเลย") { showLogin = true }
-                .buttonStyle(PrimaryButtonStyle(orange: true))
-            Button("ดูร้านก่อน ไม่ต้องเข้าสู่ระบบ") { onDone() }
-                .foregroundStyle(Theme.heroText)
-                .padding(.bottom, 8)
         }
-        .padding(24)
-        .frame(maxWidth: 520)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.heroBg)
-        .sheet(isPresented: $showLogin, onDismiss: onDone) { LoginView() }
-    }
-
-    private func feature(_ icon: String, _ text: String) -> some View {
-        Label(text, systemImage: icon)
-            .foregroundStyle(Theme.heroText)
-            .font(.kCallout)
+        .transition(.opacity)
+        .animation(.easeOut(duration: 0.2), value: gate)
     }
 }

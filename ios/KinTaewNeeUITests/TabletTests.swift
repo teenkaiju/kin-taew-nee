@@ -222,4 +222,15 @@ final class TabletTests: XCTestCase {
         tapText("เข้าสู่ระบบ")
         both("42-login")
     }
+
+    /// หน้าก่อนใช้แอป (แบบ docs/design/login) เปิดค้างไว้ถ่ายทั้งสองแนว
+    func testFirstRunPages() {
+        for g in ["welcome", "terms", "profile", "done"] {
+            app.terminate()
+            app.launchArguments = ["-ktn.origin", "http://localhost:8787", "-ktn.gate", g]
+            app.launch()
+            sleep(8)
+            both("54-\(g)")
+        }
+    }
 }

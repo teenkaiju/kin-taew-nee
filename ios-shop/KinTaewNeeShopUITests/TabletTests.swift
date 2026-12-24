@@ -66,6 +66,21 @@ final class TabletTests: XCTestCase {
         }
     }
 
+    /// หน้าก่อนเข้าร้าน (แบบ docs/design/login) เปิดค้างไว้ถ่ายทั้งสองแนว
+    func testEntryPages() {
+        for g in ["login", "email", "terms", "profile", "choose", "register", "join", "done"] {
+            turn(.portrait)
+            app.terminate()
+            app.launchArguments = ["-ktn.apiBase", "http://localhost:8787/api", "-ktn.gate", g]
+            app.launch()
+            sleep(6)
+            shot("70-entry-\(g)-p")
+            turn(.landscapeLeft)
+            XCTAssertEqual(app.state, .runningForeground, "แอปปิดเองที่หน้า \(g)")
+            shot("70-entry-\(g)-l")
+        }
+    }
+
     func testStaffPages() {
         both("50-front-orders", "orders", as: "shop4")
         both("51-front-menu", "menu", as: "shop4")

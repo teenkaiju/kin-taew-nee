@@ -23,7 +23,7 @@ extension AccountView {
         }
         .task(id: session.user?.id) { if session.isLoggedIn { await load() } }
         .onAppear { if summary != nil { Task { await load() } } }
-        .sheet(isPresented: $editing) { ProfileEditView(required: false) }
+        .sheet(isPresented: $editing) { ProfileEditView() }
     }
 
     private func profileCard(_ u: Me.User) -> some View {

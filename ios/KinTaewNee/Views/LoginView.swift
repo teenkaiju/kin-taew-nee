@@ -3,129 +3,114 @@ import CryptoKit
 import Security
 import SwiftUI
 
-/// เข้าสู่ระบบ: Google (ต้องตั้ง Client ID ของ iOS ก่อน) · อีเมล + รหัสผ่าน (EmailAuthView) · Apple (เมื่อเซิร์ฟเวอร์เปิด + มีความสามารถ Sign in with Apple ในโปรเจกต์) · LINE ยังไม่เปิด · บัญชีทดลอง
+/// เข้าสู่ระบบ (แบบ docs/design/login): Google · Apple (เมื่อเซิร์ฟเวอร์เปิด + มีความสามารถ Sign in with Apple ในโปรเจกต์) · อีเมล + รหัสผ่าน (EmailAuthView) · บัญชีทดลอง
+/// โชว์เฉพาะวิธีที่เปิดใช้จริง · หน้าเดียวใช้ทั้ง iPhone และ iPad
 struct LoginView: View {
-    @EnvironmentObject var session: Session
-    @Environment(\.dismiss) var dismiss
-    @State var demoEmail = ""
-    @State var demoPassword = ""
-    @State var appleNonce = ""
-    @Environment(\.colorScheme) var scheme
+    @EnvironmentObject private var session: Session
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
+    @State private var demoEmail = ""
+    @State private var demoPassword = ""
+    @State private var appleNonce = ""
+    @State private var email = false
+    /// แอนิเมชันเปิดแอปเล่นครั้งเดียว ไม่เล่นซ้ำตอนถอยจากหน้าอีเมล
+    @State private var intro = true
 
-    /// หน้าต้อนรับครั้งแรก: กด "ดูร้านก่อน" แล้วเข้าแอปเลย · nil = ปิดหน้านี้
+    /// หน้าต้อนรับครั้งแรก: เล่นแอนิเมชันเปิดแอป และกด "ดูร้านก่อน" แล้วเข้าแอปเลย · nil = เปิดเป็นแผ่น ปิดแผ่นนี้
     var onBrowse: (() -> Void)?
     init(onBrowse: (() -> Void)? = nil) { self.onBrowse = onBrowse }
 
-    var appleOn: Bool { session.config?.app?.apple == true }
+    private var appleOn: Bool { session.config?.app?.apple == true }
+    private var emailOn: Bool { session.config?.app?.email == true }
+    private var mood: PintoMood { session.busy ? .busy : session.loginError != nil ? .error : onBrowse != nil && intro ? .open : .idle }
 
     var body: some View {
-        Group { if UIDevice.current.userInterfaceIdiom == .pad { tablet } else { phone } }
+        Group {
+            if email { EmailAuthView { email = false } } else { login }
+        }
+        .tint(Theme.brandText)
+        .interactiveDismissDisabled(session.busy)
         .onChange(of: session.isLoggedIn) { _, loggedIn in
-            if loggedIn { dismiss() }
+            // หน้าต้อนรับปิดเองจาก RootView
+            if loggedIn && onBrowse == nil { dismiss() }
         }
         .onAppear { session.loginError = nil }
     }
 
-    private var tablet: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 16) {
-                    Image("Logo").resizable().scaledToFit().frame(width: 88)
-                        .padding(.top, 24)
-                    Text("เข้าสู่ระบบกินแถวนี้").font(.kTitle2.bold())
-                    Text("ใช้บัญชีเดียวกับบนเว็บ ออเดอร์และร้านโปรดจะตามมาด้วย")
-                        .font(.kSubheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-
-                    Button {
-                        Task { await session.signInWithGoogle() }
-                    } label: {
-                        HStack {
-                            Image(systemName: "g.circle.fill")
-                            Text(session.busy ? "กำลังเข้าสู่ระบบ…" : "ดำเนินการต่อด้วย Google")
-                        }
+    private var login: some View {
+        AuthStage(hero: true, mood: mood, title: "กินแถวนี้", sub: "ข้าวหลังมอ สั่งก่อน ไปถึงได้เลย") {
+            AuthWide { wide in
+                if wide { Text("เข้าสู่ระบบ").font(.noto(34, .title, .bold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader) }
+                if let e = session.loginError { AuthAlert(text: e) }
+                Button { Task { await session.signInWithGoogle() } } label: {
+                    HStack(spacing: 10) {
+                        if !session.busy { GoogleMark() }
+                        Text(session.busy ? "กำลังเข้าสู่ระบบ" : session.loginError != nil ? "ลองเข้าด้วย Google อีกครั้ง" : "เข้าด้วย Google")
                     }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .disabled(session.busy)
-
-                    if appleOn {
-                        SignInWithAppleButton(.continue) { req in
-                            appleNonce = AppleNonce.random()
-                            req.requestedScopes = [.fullName, .email]
-                            req.nonce = AppleNonce.sha256(appleNonce)
-                        } onCompletion: { result in
-                            handleApple(result)
-                        }
-                        .signInWithAppleButtonStyle(scheme == .dark ? .white : .black)
-                        .frame(height: 52)
-                        .clipShape(Capsule())
-                        .disabled(session.busy)
-                    } else {
-                        Button {} label: {
-                            HStack { Image(systemName: "apple.logo"); Text("ดำเนินการต่อด้วย Apple") }
-                                .frame(maxWidth: .infinity, minHeight: 52)
-                        }
-                        .buttonStyle(.bordered)
-                        .disabled(true)
-                    }
-
-                    Button {} label: {
-                        HStack { Image(systemName: "message.fill"); Text("ดำเนินการต่อด้วย LINE") }
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(true)
-
-                    Text(appleOn ? "LINE ยังไม่เปิดใช้" : "Apple และ LINE ยังไม่เปิดใช้").font(.kFootnote).foregroundStyle(Theme.muted)
-
-                    if session.config?.app?.email == true {
-                        NavigationLink {
-                            EmailAuthView()
-                        } label: {
-                            HStack { Image(systemName: "envelope.fill"); Text("ใช้อีเมลและรหัสผ่าน") }
-                                .frame(maxWidth: .infinity, minHeight: 52)
-                        }
-                        .buttonStyle(.bordered)
-                        .tint(Theme.brand)
-                        .disabled(session.busy)
-                    }
-
-                    ErrorBanner(message: session.loginError)
-
-                    if session.config?.demo == true {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("บัญชีทดลอง").font(.kHeadline)
-                            TextField("อีเมล", text: $demoEmail)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .textFieldStyle(.roundedBorder)
-                            SecureField("รหัสผ่าน", text: $demoPassword)
-                                .textFieldStyle(.roundedBorder)
-                            Button("เข้าสู่ระบบแบบทดลอง") {
-                                Task { await session.signInDemo(email: demoEmail, password: demoPassword) }
-                            }
-                            .disabled(session.busy || demoEmail.isEmpty || demoPassword.isEmpty)
-                        }
-                        .card()
-                    }
-
-                    Text(termsText)
-                        .font(.kCaption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                        .tint(Theme.brand)
                 }
-                .padding(24)
+                .buttonStyle(AuthButton(busy: session.busy)).disabled(session.busy)
+                Group {
+                    if appleOn { apple }
+                    if wide {
+                        if emailOn { Button(action: openEmail) { Label("ใช้อีเมล", systemImage: "envelope") }.buttonStyle(AuthButton(kind: .line)) }
+                        Button("ดูร้านก่อน", action: browse).buttonStyle(AuthButton(kind: .text))
+                    } else {
+                        HStack(spacing: 14) {
+                            if emailOn {
+                                small("ใช้อีเมล", openEmail)
+                                Circle().fill(Theme.line).frame(width: 4, height: 4)
+                            }
+                            small("ดูร้านก่อน", browse)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .disabled(session.busy).opacity(session.busy ? 0.4 : 1)
+                AuthFine(site: Config.siteOrigin)
+                if session.config?.demo == true { demo }
             }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } } }
         }
     }
 
-    private var termsText: AttributedString {
-        let terms = Config.siteOrigin.appendingPathComponent("terms").absoluteString
-        let privacy = Config.siteOrigin.appendingPathComponent("privacy").absoluteString
-        let md = "การเข้าสู่ระบบถือว่ายอมรับ[ข้อกำหนดการใช้งาน](\(terms))และ[นโยบายความเป็นส่วนตัว](\(privacy)) ซึ่งจะให้กดยืนยันอีกครั้งก่อนสั่งครั้งแรก"
-        return (try? AttributedString(markdown: md)) ?? AttributedString(md)
+    private func openEmail() {
+        intro = false
+        email = true
     }
 
-    func handleApple(_ result: Result<ASAuthorization, Error>) {
+    private func browse() { if let onBrowse { onBrowse() } else { dismiss() } }
+
+    private func small(_ t: String, _ go: @escaping () -> Void) -> some View {
+        Button(t, action: go).font(.noto(15, .callout, .semibold)).foregroundStyle(Theme.ink).frame(minHeight: 44).contentShape(Rectangle())
+    }
+
+    private var apple: some View {
+        SignInWithAppleButton(.continue) { req in
+            appleNonce = AppleNonce.random()
+            req.requestedScopes = [.fullName, .email]
+            req.nonce = AppleNonce.sha256(appleNonce)
+        } onCompletion: { handleApple($0) }
+            .signInWithAppleButtonStyle(scheme == .dark ? .black : .white)
+            .frame(height: 54)
+            .clipShape(Capsule())
+            .overlay { Capsule().strokeBorder(Theme.line).allowsHitTesting(false) }
+    }
+
+    /// บัญชีทดลอง (เฉพาะเซิร์ฟเวอร์ที่เปิดไว้)
+    private var demo: some View {
+        DisclosureGroup("บัญชีทดลอง") {
+            VStack(spacing: 10) {
+                AuthField(label: "อีเมล", text: $demoEmail).textInputAutocapitalization(.never).autocorrectionDisabled()
+                AuthField(label: "รหัสผ่าน", text: $demoPassword, secret: true)
+                Button("เข้าสู่ระบบแบบทดลอง") { Task { await session.signInDemo(email: demoEmail, password: demoPassword) } }
+                    .buttonStyle(AuthButton(kind: .line))
+                    .disabled(session.busy || demoEmail.isEmpty || demoPassword.isEmpty)
+            }
+            .padding(.top, 6)
+        }
+        .font(.kCallout).foregroundStyle(Theme.muted)
+    }
+
+    private func handleApple(_ result: Result<ASAuthorization, Error>) {
         switch result {
         case .success(let auth):
             guard let cred = auth.credential as? ASAuthorizationAppleIDCredential,

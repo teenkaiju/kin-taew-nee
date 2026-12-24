@@ -319,11 +319,15 @@ struct AuthStage<Content: View>: View {
     var sub: String? = nil
     var steps: AuthSteps? = nil
     var roomy = false
+    /// ฟองคำพูดของปิ่นโต (จอกว้าง · มือถือใช้ AuthHello)
+    var speech: String? = nil
     @ViewBuilder let content: () -> Content
 
     @State private var opened = false
     @State private var home = false
     @State private var discOn = false
+    /// ความสูงของแผ่นขาวบนมือถือ (เลื่อนได้เมื่อแป้นพิมพ์ขึ้นหรือตัวหนังสือใหญ่)
+    @State private var sheetHeight: CGFloat = .infinity
     @Environment(\.accessibilityReduceMotion) private var still
 
     private var playing: Bool { mood == .open && !opened && !still }
@@ -352,6 +356,7 @@ struct AuthStage<Content: View>: View {
             }
             .environment(\.authWide, wide)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background((hero ? Ink.ground : Theme.surface).ignoresSafeArea())
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded { if playing { opened = true } })
@@ -384,6 +389,9 @@ struct AuthStage<Content: View>: View {
                     .scaleEffect(playing && !discOn ? 0.2 : 1).opacity(playing && !discOn ? 0 : 1)
                 if let steps, wide { PintoSteps(steps: steps, height: h) } else { PintoMark(mood: mood == .open && !playing ? .idle : mood, height: h) }
             }
+            .overlay(alignment: .topTrailing) {
+                if let speech, wide { AuthBubble(name: speech).offset(x: 10, y: land ? -64 : -14) }
+            }
             .frame(height: h)
             .offset(shift)
             if let title {
@@ -401,17 +409,17 @@ struct AuthStage<Content: View>: View {
     private func sheet(_ wide: Bool, _ land: Bool) -> some View {
         let r: CGFloat = wide ? 40 : 30
         return Group {
+            // เลื่อนได้เสมอ ไม่สลับโครงตอนแป้นพิมพ์ขึ้น (สลับแล้วช่องที่พิมพ์อยู่จะหลุดโฟกัส)
             if wide {
-                // แป้นพิมพ์ขึ้นหรือตัวหนังสือใหญ่: เลื่อนได้
-                ViewThatFits(in: .vertical) {
-                    column(wide)
-                    ScrollView { column(wide) }
+                GeometryReader { s in
+                    ScrollView { column(wide).frame(minHeight: s.size.height, alignment: land ? .center : .top) }
                 }
-                .frame(maxHeight: .infinity, alignment: land ? .center : .top)
             } else {
-                column(wide).fixedSize(horizontal: false, vertical: true)
+                ScrollView { column(wide).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sheetHeight = $0 } }
+                    .frame(maxHeight: sheetHeight)
             }
         }
+        .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity)
         .background {
             UnevenRoundedRectangle(topLeadingRadius: r, bottomLeadingRadius: land ? r : 0, topTrailingRadius: land ? 0 : r, style: .continuous)
@@ -466,9 +474,9 @@ struct AuthFoot<Content: View>: View {
 
 // MARK: - ปุ่มและช่องกรอก
 
-/// main = ปุ่มหลัก (ลูกค้าดำแคปซูล ร้านค้าส้ม) · line = ขาวมีขอบ · text = ตัวหนังสือล้วน
+/// main = ปุ่มหลัก (ลูกค้าดำแคปซูล ร้านค้าส้ม) · line = ขาวมีขอบ · text = ตัวหนังสือล้วน · white = ขาวบนพื้นสี
 struct AuthButton: ButtonStyle {
-    enum Kind { case main, line, text }
+    enum Kind { case main, line, text, white }
     var kind: Kind = .main
     var busy = false
     @Environment(\.isEnabled) private var enabled
@@ -485,7 +493,7 @@ struct AuthButton: ButtonStyle {
         .foregroundStyle(text(off))
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, minHeight: kind == .text ? 48 : 54)
-        .background { if kind != .text { shape.fill(kind == .line ? Theme.surface : off ? Theme.fill : authShop ? Theme.brand : Theme.ink) } }
+        .background { if kind != .text { shape.fill(kind == .white ? .white : kind == .line ? Theme.surface : off ? Theme.fill : authShop ? Theme.brand : Theme.ink) } }
         .overlay { if kind == .line { shape.strokeBorder(Theme.line) } }
         .contentShape(shape)
         .scaleEffect(configuration.isPressed && !still ? 0.97 : 1)
@@ -493,6 +501,7 @@ struct AuthButton: ButtonStyle {
     }
 
     private func text(_ off: Bool) -> Color {
+        if kind == .white { return Color(hex: 0x111111) }
         if off { return Theme.muted }
         return kind != .main ? Theme.ink : authShop ? .white : Theme.onInk
     }
@@ -677,6 +686,248 @@ struct AuthAlert: View {
             .padding(.horizontal, 16).padding(.vertical, 13).frame(maxWidth: .infinity)
             .background(Theme.badBg, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .onAppear { AccessibilityNotification.Announcement(text).post() }
+    }
+}
+
+// MARK: - ชิ้นส่วนเฉพาะหน้า
+
+/// อ่านว่าอยู่จอกว้างไหม ใช้ข้างใน AuthStage
+struct AuthWide<Content: View>: View {
+    @ViewBuilder let content: (Bool) -> Content
+    @Environment(\.authWide) private var wide
+    var body: some View { content(wide) }
+}
+
+/// ตัว G ในวงกลมหน้าคำว่า "เข้าด้วย Google"
+struct GoogleMark: View {
+    var body: some View {
+        Text("G").font(.system(size: 14, weight: .bold)).foregroundStyle(authShop ? Theme.brand : Theme.ink)
+            .frame(width: 24, height: 24).background(authShop ? .white : Theme.onInk, in: Circle())
+            .accessibilityHidden(true)
+    }
+}
+
+/// ข้อความเล็กท้ายหน้าเข้าสู่ระบบ มีลิงก์ข้อตกลงและความเป็นส่วนตัว
+struct AuthFine: View {
+    let site: URL
+    var lead = ""
+    var body: some View {
+        let md = "\(lead)ครั้งแรกจะให้อ่าน [ข้อตกลง](\(site.appendingPathComponent("terms").absoluteString)) และ [ความเป็นส่วนตัว](\(site.appendingPathComponent("privacy").absoluteString)) ก่อน"
+        var s = (try? AttributedString(markdown: md, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(md)
+        for r in s.runs where r.link != nil { s[r.range].underlineStyle = .single }
+        return Text(s).font(noto(13, .regular, .footnote)).foregroundStyle(Theme.muted).tint(Theme.muted)
+            .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+    }
+}
+
+/// ฟองคำพูด "ได้แล้วจ้า + ชื่อเล่น"
+struct AuthBubble: View {
+    let name: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("ได้แล้วจ้า").font(noto(14, .regular, .subheadline)).foregroundStyle(Color(hex: 0x9A3412))
+            Text(name.isEmpty ? "ชื่อเล่น" : name).font(noto(24, .bold, .title2)).foregroundStyle(Color(hex: 0x7C2D12)).lineLimit(1).minimumScaleFactor(0.5)
+        }
+        .padding(.horizontal, 18).padding(.vertical, 10)
+        .background(.white, in: UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 4, bottomTrailingRadius: 20, topTrailingRadius: 20, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+/// ป้ายปิ่นโตกับชื่อเล่น (มือถือ · จอกว้างใช้ speech ของ AuthStage)
+struct AuthHello: View {
+    let name: String
+    @Environment(\.authWide) private var wide
+    var body: some View {
+        if !wide {
+            HStack {
+                PintoMark(height: 112).padding(.top, 34)
+                Spacer(minLength: 12)
+                AuthBubble(name: name)
+            }
+            .padding(.leading, 40).padding(.trailing, 20)
+            .frame(maxWidth: .infinity, minHeight: 172)
+            .background(alignment: .leading) { Circle().fill(Ink.disc).frame(width: 260, height: 260).offset(x: -46) }
+            .background(Ink.ground)
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// หน้าสำเร็จเต็มจอ: ชั้นปิ่นโตหล่นครบ แล้วกดไปต่อ
+struct AuthDone: View {
+    let title: String
+    var sub = ""
+    let button: String
+    var busy = false
+    let action: () -> Void
+    @State private var shown = false
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            ViewThatFits(in: .vertical) { mark(240); mark(150) }
+            VStack(spacing: 4) {
+                Text(title).font(noto(32, .bold, .largeTitle)).foregroundStyle(.white).accessibilityAddTraits(.isHeader)
+                if !sub.isEmpty { Text(sub).font(noto(17)).foregroundStyle(Ink.sub) }
+            }
+            .multilineTextAlignment(.center).padding(.top, 44)
+            Spacer(minLength: 24)
+            Button(button, action: action).buttonStyle(AuthButton(kind: .white, busy: busy)).disabled(busy).frame(maxWidth: 440)
+        }
+        .padding(.horizontal, 20).padding(.bottom, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Ink.ground.ignoresSafeArea())
+        .onAppear { shown = true }
+        .sensoryFeedback(.success, trigger: shown)
+    }
+
+    private func mark(_ h: CGFloat) -> some View {
+        ZStack {
+            Circle().fill(Ink.disc).frame(width: h * 1.42, height: h * 1.42)
+            PintoMark(mood: .done, height: h)
+        }
+    }
+}
+
+/// หน้าข้อตกลง: อ่านด้านบน ติ๊กด้านล่าง · iPad แนวนอนอ่านซ้าย ติ๊กขวา
+struct AuthTerms<Points: View, Ticks: View>: View {
+    @ViewBuilder let points: () -> Points
+    @ViewBuilder let ticks: () -> Ticks
+
+    var body: some View {
+        GeometryReader { g in
+            if g.size.width >= 700 && g.size.width > g.size.height {
+                HStack(spacing: 0) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) { points() }
+                            .frame(maxWidth: 620, alignment: .leading).padding(40)
+                            .frame(maxWidth: .infinity, minHeight: g.size.height)
+                    }
+                    VStack(spacing: 32) {
+                        ViewThatFits(in: .vertical) { mark(230); mark(130); Color.clear.frame(height: 1) }.frame(maxHeight: .infinity)
+                        VStack(spacing: 4) { ticks() }.padding(20)
+                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    }
+                    .padding(24).frame(width: g.size.width * 0.42).frame(maxHeight: .infinity)
+                    .background {
+                        UnevenRoundedRectangle(topLeadingRadius: 40, bottomLeadingRadius: 40, style: .continuous).fill(Ink.ground).ignoresSafeArea(edges: [.vertical, .trailing])
+                    }
+                }
+                .background(Theme.surface.ignoresSafeArea())
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        VStack(alignment: .leading, spacing: 18) { points() }
+                            .frame(maxWidth: 580, alignment: .leading).padding(20)
+                            .frame(maxWidth: .infinity)
+                        Spacer(minLength: 0)
+                        VStack(spacing: 4) { ticks() }.frame(maxWidth: 580)
+                            .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 12)
+                            .frame(maxWidth: .infinity)
+                            .background(Theme.bgSoft, in: UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24, style: .continuous))
+                    }
+                    .frame(minHeight: g.size.height)
+                    .background(Theme.surface)
+                }
+                .background { VStack(spacing: 0) { Theme.surface; Theme.bgSoft }.ignoresSafeArea() }
+            }
+        }
+    }
+
+    private func mark(_ h: CGFloat) -> some View {
+        ZStack {
+            Circle().fill(Ink.disc).frame(width: h * 1.36, height: h * 1.36)
+            PintoMark(height: h)
+        }
+    }
+}
+
+/// ข้อย่อยพร้อมไอคอนในหน้าข้อตกลง
+struct AuthPoint: View {
+    let icon: String
+    let title: String
+    let text: String
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: icon).font(.system(size: 18)).foregroundStyle(Theme.brandDark)
+                .frame(width: 42, height: 42).background(Theme.brandTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(noto(16, .semibold, .headline)).foregroundStyle(Theme.ink)
+                Text(text).font(noto(14, .regular, .subheadline)).foregroundStyle(Theme.muted)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// ช่องติ๊ก กดได้ทั้งแถว
+struct AuthTick: View {
+    let text: String
+    @Binding var on: Bool
+    var note: String? = nil
+    var body: some View {
+        Button { on.toggle() } label: {
+            HStack(spacing: 12) {
+                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(on ? Theme.brand : Theme.surface)
+                    .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(on ? Theme.brand : Theme.muted.opacity(0.7), lineWidth: 2) }
+                    .overlay { if on { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.white) } }
+                    .frame(width: 26, height: 26)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(text).font(noto(15, .regular, .callout)).foregroundStyle(Theme.ink)
+                    if let note { Text(note).font(noto(13, .regular, .footnote)).foregroundStyle(Theme.muted) }
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: on)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// การ์ดเลือกทาง (ใส่ใน Button)
+struct AuthCard: View {
+    let icon: String
+    let title: String
+    let text: String
+    @Environment(\.authWide) private var wide
+    var body: some View {
+        let mark = Image(systemName: icon).font(.system(size: 22)).foregroundStyle(Theme.brandDark)
+            .frame(width: 48, height: 48).background(Theme.brandTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        let words = VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(noto(18, .semibold, .headline)).foregroundStyle(Theme.ink)
+            Text(text).font(noto(14, .regular, .subheadline)).foregroundStyle(Theme.muted)
+        }
+        .multilineTextAlignment(.leading)
+        let go = Image(systemName: "chevron.right").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.muted)
+        Group {
+            if wide {
+                VStack(alignment: .leading) {
+                    HStack { mark; Spacer(); go }
+                    Spacer(minLength: 24)
+                    words
+                }
+                .padding(24).frame(maxWidth: .infinity, minHeight: 236, alignment: .topLeading)
+            } else {
+                HStack(spacing: 14) { mark; words; Spacer(minLength: 0); go }.padding(18).frame(maxWidth: .infinity, minHeight: 104)
+            }
+        }
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: wide ? 28 : 22, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: wide ? 28 : 22, style: .continuous).strokeBorder(Theme.line) }
+        .contentShape(Rectangle())
+    }
+}
+
+/// สองช่องข้างกันบนจอกว้าง เรียงลงบนมือถือ
+struct AuthPair<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @Environment(\.authWide) private var wide
+    var body: some View {
+        (wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 16)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 20))) { content() }
     }
 }
 
