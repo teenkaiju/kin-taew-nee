@@ -26,7 +26,7 @@ class MainActivity : ComponentActivity() {
         // adb shell am start -n com.kintaewnee.customer/.MainActivity --es ktn.origin http://10.0.2.2:8787 --es ktn.demo_email 1234 --es ktn.demo_password 1234
         if (BuildConfig.TEST_HOOKS) intent?.getStringExtra("ktn.origin")?.let { Config.useOrigin(it) }
         setContent {
-            KinTheme { AppRoot(this) }
+            KinTheme { KitDemo(intent.getStringExtra("v") ?: "login", false) }
         }
     }
 

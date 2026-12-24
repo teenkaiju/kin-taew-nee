@@ -27,6 +27,6 @@ class MainActivity : ComponentActivity() {
             App.store.testOffline = intent.hasExtra("ktn.offline")
         }
         App.session.start(email, password)
-        setContent { KinTheme { RootView(this) } }
+        setContent { KinTheme { KitDemo(intent.getStringExtra("v") ?: "login", true) } }
     }
 }

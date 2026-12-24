@@ -13,7 +13,7 @@ struct KinTaewNeeApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            KitDemo(shop: false)
                 .environmentObject(session)
                 .environmentObject(cart)
                 .environmentObject(favorites)

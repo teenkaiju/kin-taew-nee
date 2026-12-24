@@ -11,7 +11,7 @@ struct KinTaewNeeShopApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            KitDemo(shop: true)
                 .environmentObject(session)
                 .environmentObject(store)
                 .environmentObject(router)
