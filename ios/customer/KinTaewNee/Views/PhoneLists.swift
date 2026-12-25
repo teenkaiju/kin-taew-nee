@@ -233,6 +233,7 @@ private struct ActiveCard: View {
 
 struct PhoneChats: View {
     let chats: [ChatRow]?
+    let team: TeamChatRow?
     let error: String?
     let reload: () async -> Void
     @EnvironmentObject private var session: Session
@@ -243,12 +244,20 @@ struct PhoneChats: View {
                 PhoneGate(title: "ยังไม่ได้เข้าสู่ระบบ", text: "เข้าระบบแล้วคุยกับร้านเรื่องออเดอร์ได้ที่นี่")
             } else if let chats, chats.isEmpty {
                 EmptyPinto(title: "ยังไม่มีแชท", text: "สั่งอาหารแล้วคุยกับร้านได้ที่นี่\nเช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว")
+                RowGroup { teamLink }
             } else if let chats {
                 RowGroup {
                     ForEach(Array(chats.enumerated()), id: \.element.id) { i, c in
                         if i > 0 { RowLine() }
-                        NavigationLink(value: Route.chat(order: c.orderId, shop: c.shopId, name: c.shopName)) { row(c) }.buttonStyle(RowPress())
+                        if i == teamAt(chats) { teamLink; RowLine() }
+                        NavigationLink(value: Route.chat(order: c.orderId, shop: c.shopId, name: c.shopName)) {
+                            row(ShopImages.path(c.shopId), c.shopName, at: c.lastAt ?? c.createdAt,
+                                say: c.lastBody.map { c.lastMine ? "คุณ: \($0)" : $0 } ?? "แตะเพื่อทักร้าน", unread: c.unread)
+                                .accessibilityHint("เปิดแชทกับร้าน")
+                        }
+                        .buttonStyle(RowPress())
                     }
+                    if teamAt(chats) == nil { RowLine(); teamLink }
                 }
                 Text("แชทลบเอง 24 ชั่วโมงหลังออเดอร์จบ").font(.kFootnote).foregroundStyle(Theme.muted)
                 ErrorBanner(message: error)
@@ -260,28 +269,41 @@ struct PhoneChats: View {
         }
     }
 
-    private func row(_ c: ChatRow) -> some View {
+    /// ห้องทีมงานเรียงตามเวลาข้อความล่าสุดปนกับแชทร้าน · ยังไม่เคยคุยหรือเก่าสุด = ท้ายรายการ (nil)
+    private func teamAt(_ chats: [ChatRow]) -> Int? {
+        guard let at = team?.last?.at else { return nil }
+        return chats.firstIndex { ($0.lastAt ?? $0.createdAt) < at }
+    }
+
+    private var teamLink: some View {
+        NavigationLink(value: Route.teamChat) {
+            row(nil, TeamChatView.name, at: team?.last?.at, say: team?.words ?? "มีปัญหาหรือสงสัยอะไร ทักทีมงานได้", unread: team?.unread ?? 0)
+                .accessibilityHint("เปิดแชทกับทีมงาน")
+        }
+        .buttonStyle(RowPress())
+    }
+
+    private func row(_ photo: String?, _ name: String, at: Int?, say: String, unread: Int) -> some View {
         HStack(spacing: 12) {
-            Thumb(path: ShopImages.path(c.shopId), size: 50, radius: 25)
+            Thumb(path: photo, size: 50, radius: 25)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
-                    Text(c.shopName).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(name).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(1)
                     Spacer(minLength: 0)
-                    Text(whenText(c.lastAt ?? c.createdAt)).font(.kFootnote).foregroundStyle(Theme.muted)
+                    if let at { Text(whenText(at)).font(.kFootnote).foregroundStyle(Theme.muted) }
                 }
-                Text(c.lastBody.map { c.lastMine ? "คุณ: \($0)" : $0 } ?? "แตะเพื่อทักร้าน")
-                    .font(.noto(14, .subheadline, c.unread > 0 ? .semibold : .regular))
-                    .foregroundStyle(c.unread > 0 ? Theme.ink : Theme.muted).lineLimit(1)
+                Text(say)
+                    .font(.noto(14, .subheadline, unread > 0 ? .semibold : .regular))
+                    .foregroundStyle(unread > 0 ? Theme.ink : Theme.muted).lineLimit(1)
             }
-            if c.unread > 0 {
-                Text("\(c.unread)").font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(.white)
+            if unread > 0 {
+                Text("\(unread)").font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(.white)
                     .padding(.horizontal, 5).frame(minWidth: 20, minHeight: 20).background(Theme.brand, in: Capsule())
-                    .accessibilityLabel("ยังไม่อ่าน \(c.unread)")
+                    .accessibilityLabel("ยังไม่อ่าน \(unread)")
             }
         }
         .padding(.vertical, 12)
         .accessibilityElement(children: .combine)
-        .accessibilityHint("เปิดแชทกับร้าน")
     }
 }
 
@@ -321,6 +343,9 @@ struct PhoneNotifications: View {
                 } else if let id = NotificationsView.shopId(n.url) {
                     NavigationLink(value: Route.shop(id)) { row(n) }.buttonStyle(RowPress())
                         .simultaneousGesture(TapGesture().onEnded { read([n.id]) })
+                } else if n.url == "/chat/team" {
+                    NavigationLink(value: Route.teamChat) { row(n) }.buttonStyle(RowPress())
+                        .simultaneousGesture(TapGesture().onEnded { read([n.id]) })
                 } else {
                     Button { read([n.id]) } label: { row(n) }.buttonStyle(RowPress())
                 }
@@ -358,9 +383,9 @@ struct PhoneNotifications: View {
     /// ไอคอนตามเรื่อง · ไม่มีไอคอน = ปิ่นโต (เรื่องอาหารของออเดอร์)
     private static func look(_ kind: String) -> (icon: String?, ink: Color, back: Color) {
         switch kind {
-        case "chat": ("bubble.left", Theme.ink, Theme.fill)
-        case "order_completed": ("checkmark", Theme.ok, Theme.okBg)
-        case "order_cancelled", "order_rejected": ("arrow.uturn.backward", Theme.ink, Theme.fill)
+        case "chat", "team_chat": ("bubble.left", Theme.ink, Theme.fill)
+        case "order_completed", "slip_passed": ("checkmark", Theme.ok, Theme.okBg)
+        case "order_cancelled", "order_rejected", "refund_sent": ("arrow.uturn.backward", Theme.ink, Theme.fill)
         case "review_ask": ("star", Theme.warn, Theme.warnBg)
         case "fav_open": ("heart", Theme.brandText, Theme.brandTint)
         case "broadcast", "promo": ("tag", Theme.brandText, Theme.brandTint)

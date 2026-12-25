@@ -44,7 +44,7 @@ struct RootView: View {
             while !Task.isCancelled {
                 if session.isLoggedIn,
                    let r: ChatUnreadResponse = try? await APIClient.shared.get("/chats/unread") {
-                    chatUnread = r.chats
+                    chatUnread = r.chats + ((r.team ?? 0) > 0 ? 1 : 0) // ห้องทีมงานนับเป็นหนึ่งแชท
                     let at = r.latest?.at ?? 0
                     if let seen = chatSeenAt, at > seen { Sounds.shared.play(.chat) }
                     chatSeenAt = max(chatSeenAt ?? 0, at)

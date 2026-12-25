@@ -3,6 +3,7 @@ import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { AppEnv, Env, LoginVia, User } from "../types.ts";
 import { cookieScope } from "../../shared/sites.ts";
 import { shouldBeAdmin } from "./admin-roles.ts";
+import { isShopApi, preShopStmt, readPreShop } from "./shop-context.ts";
 
 /** ชื่อและโดเมนของคุกกี้เข้าสู่ระบบตามที่อยู่เว็บ (โดเมนของตัวเอง: ลูกค้า+ร้านใช้ร่วมกัน แอดมินแยก — ดู shared/sites.ts) */
 const scopeOf = (c: Context<AppEnv>) => cookieScope(new URL(c.req.url).origin);
@@ -76,11 +77,20 @@ export const loadUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   const viaBearer = Boolean(c.req.header("Authorization"));
   c.set("user", null);
   if (sid) {
-    const row = await c.env.DB.prepare(
+    const hash = await sessionHash(sid);
+    const t = now();
+    const q = c.env.DB.prepare(
       "SELECT u.*, s.id AS session_row, s.expires_at AS session_expires_at, s.via AS session_via, s.grant_id AS session_grant FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id IN (?, ?) AND s.expires_at > ? AND u.deleted_at IS NULL"
-    )
-      .bind(await sessionHash(sid), sid, now())
-      .first<User & { session_row: string; session_expires_at: number; session_via: LoginVia; session_grant: string | null }>();
+    ).bind(hash, sid, t);
+    type Row = User & { session_row: string; session_expires_at: number; session_via: LoginVia; session_grant: string | null };
+    let row: Row | null;
+    let preShop: ReturnType<typeof readPreShop> = null;
+    if (isShopApi(c.req.path)) {
+      // หน้าร้านเรียกบ่อยมาก: โหลดร้านและบทบาทมาพร้อม session ในรอบเดียว
+      const [u, s] = await c.env.DB.batch([q, preShopStmt(c.env, hash, sid, t)]);
+      row = (u.results[0] ?? null) as Row | null;
+      preShop = readPreShop(s.results[0]);
+    } else row = await q.first<Row>();
     if (row && !row.suspended_at && row.session_via !== "suspended") {
       const { session_expires_at, session_row, session_via, session_grant, ...user } = row;
       // เข้าทางทดลอง (เช่น ร้านตัวอย่าง shop1/1234) = บัญชีทดลองเสมอ ถึงบัญชีนั้นไม่ได้ตั้ง is_demo ไว้
@@ -91,6 +101,7 @@ export const loadUser: MiddlewareHandler<AppEnv> = async (c, next) => {
         c.set("adminReauth", true);
       }
       c.set("user", user as User);
+      if (preShop?.userId === user.id) c.set("preShop", preShop);
       c.set("via", session_via);
       if (session_grant) c.set("grantId", session_grant);
       // sliding session: ใช้งานอยู่เรื่อยๆ = ไม่ต้องล็อกอินใหม่

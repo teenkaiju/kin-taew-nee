@@ -45,6 +45,7 @@ const pages = {
   SpinPage: () => import("@/features/customer/pages/SpinPage.tsx"),
   ChatsPage: () => import("@/features/customer/pages/ChatsPage.tsx"),
   ChatRoomPage: () => import("@/features/customer/pages/ChatRoomPage.tsx"),
+  TeamChatPage: () => import("@/features/customer/pages/TeamChatPage.tsx"),
   ContinuePage: () => import("@/features/auth/ContinuePage.tsx"),
   TermsPage: () => import("@/features/auth/TermsPage.tsx"),
   ProfilePage: () => import("@/features/auth/ProfilePage.tsx"),
@@ -77,6 +78,7 @@ const SearchPage = lazy(pages.SearchPage);
 const SpinPage = lazy(pages.SpinPage);
 const ChatsPage = lazy(pages.ChatsPage);
 const ChatRoomPage = lazy(pages.ChatRoomPage);
+const TeamChatPage = lazy(pages.TeamChatPage);
 const ContinuePage = lazy(pages.ContinuePage);
 const TermsPage = lazy(pages.TermsPage);
 const ProfilePage = lazy(pages.ProfilePage);
@@ -109,7 +111,8 @@ function preloadPages() {
   setTimeout(soon, 1500);
 }
 
-const ShopApp = lazy(() => import("@/features/shop/ShopApp.tsx"));
+const loadShopApp = () => import("@/features/shop/ShopApp.tsx");
+const ShopApp = lazy(loadShopApp);
 const AdminApp = lazy(() => import("@/features/admin/AdminApp.tsx"));
 
 /** แท็บล่างของแอปลูกค้า: สลับกันเองใช้จางอย่างเดียว */
@@ -233,6 +236,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/account/blocked") return <AccountBlockedPage />;
   if (path === "/notifications") return <NotificationsPage />;
   if (path === "/chats") return <ChatsPage />;
+  if (path === "/chat/team") return <TeamChatPage />;
   if ((m = match("/chat/:id", path))) return <ChatRoomPage orderId={m.id} />;
   if (path === "/search") return <SearchPage />;
   if (path === "/spin") return <SpinPage />;
@@ -259,6 +263,11 @@ installZoomLock();
 const restored = away ? Promise.resolve() : restoreSpot().catch(() => {});
 // หน้าแรกของลูกค้าที่เคยล็อกอิน: โหลดร้านโปร/สั่งอีกครั้งพร้อม /me (ไม่ต้องรอกันทีละอัน)
 if (location.pathname === "/" && !away) prefetchSignedIn(["/favorites", "/orders/again"]);
+// เว็บร้าน: โหลดโค้ด ข้อมูลร้าน และบอร์ดออเดอร์พร้อม /me (เดิมรอต่อกันทีละอัน /me → /shop → /shop/orders)
+if (/^\/shop(\/|$)/.test(location.pathname) && !away) {
+  loadShopApp().catch(() => {});
+  prefetchSignedIn(location.pathname === "/shop" ? ["/shop", "/shop/orders"] : ["/shop"]);
+}
 // ภาษาอังกฤษ: รอไฟล์คำแปล (โหลดแยก) ก่อนวาด ไม่ให้เห็นภาษาไทยแวบหนึ่ง · รอเลือกหน้าที่จะพากลับก่อนวาด
 Promise.all([i18nReady(), restored]).then(() => {
   startRemembering();

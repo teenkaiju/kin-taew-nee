@@ -5,6 +5,9 @@ import { expiredGrantStatements } from "./app-tokens.ts";
 import { isSealed, isSealedBytes, seal, sealBytes } from "../lib/vault.ts";
 import { deletePrefix, deleteSlip } from "./storage.ts";
 import { problemKeepsChatSql } from "./problems.ts";
+import { teamCleanupStatements } from "./team-chat.ts";
+import { caseCleanupStatements } from "./cases.ts";
+import { openMeta } from "../lib/chat-crypt.ts";
 
 /** เก็บรูปสลิปไว้กี่วัน (เจ้าของตัดสิน 11 ธ.ค.: เก็บเบื้องหลัง 1 เดือนแล้วลบ) · ข้อมูลกันสลิปซ้ำใน slip_refs ไม่ลบ */
 export const SLIP_KEEP_DAYS = 30;
@@ -27,6 +30,7 @@ export const clearOrderContactStatement = (env: Pick<Env, "DB">, t: number) =>
 export async function runDailyCleanup(env: Env) {
   const t = now();
   const chatFiles = await deleteChatFiles(env, t);
+  const supportFiles = await deleteSupportPhotos(env, t);
   const [chat, notes, limits, contacts] = await env.DB.batch([
     env.DB.prepare(
       `DELETE FROM order_messages WHERE order_id IN (
@@ -37,6 +41,9 @@ export async function runDailyCleanup(env: Env) {
     clearOrderContactStatement(env, t),
     // ข้อความซัพพอร์ตเก็บ 90 วัน (บันทึกการแก้โดยแอดมินเก็บไว้ ไม่ลบ)
     env.DB.prepare("DELETE FROM support_messages WHERE created_at < ?").bind(t - 90 * 86400),
+    // แชทลูกค้ากับทีมงานเก็บ 90 วันเท่ากัน
+    ...teamCleanupStatements(env, t),
+    ...caseCleanupStatements(env, t),
     // ตัวกันนับยอดแสดงแบนเนอร์ซ้ำ ใช้แค่ช่วง 30 นาที — เก็บไว้ 1 วันพอ
     env.DB.prepare("DELETE FROM ad_banner_viewers WHERE slot < ?").bind(Math.floor(t / 1800) - 48),
     // รหัสยืนยันอีเมล (สมัคร/ลืมรหัสผ่าน) ที่หมดอายุ
@@ -48,6 +55,7 @@ export async function runDailyCleanup(env: Env) {
   const files = await deleteOldFiles(env, t);
   return {
     chat_files: chatFiles,
+    support_files: supportFiles,
     files,
     chat: chat.meta.changes,
     order_contacts: contacts.meta.changes,
@@ -58,7 +66,7 @@ export async function runDailyCleanup(env: Env) {
 }
 
 /**
- * ทยอยเข้ารหัสข้อมูลเงินที่บันทึกไว้ก่อนเปิดการเข้ารหัส (ทำซ้ำได้ ไม่เข้ารหัสซ้ำ)
+ * ทยอยเข้ารหัสข้อมูลเงินและแชทที่บันทึกไว้ก่อนเปิดการเข้ารหัส (ทำซ้ำได้ ไม่เข้ารหัสซ้ำ)
  * จำกัดจำนวนต่อรอบ กันงาน cron ยาวเกิน
  */
 export async function encryptLegacy(env: Env, limit = 200) {
@@ -75,6 +83,15 @@ export async function encryptLegacy(env: Env, limit = 200) {
     ["saved_refund_accounts", "user_id", "account_no"],
     ["saved_refund_accounts", "user_id", "account_name"],
     ["saved_refund_accounts", "user_id", "bank"],
+    // แชททุกห้อง (เจ้าของสั่ง 23 ธ.ค. 2569)
+    ["order_messages", "id", "body"],
+    ["order_messages", "id", "meta"],
+    ["support_messages", "id", "body"],
+    ["support_messages", "id", "meta"],
+    ["team_messages", "id", "body"],
+    ["chat_reports", "id", "excerpt"],
+    // แฮชรหัสผ่านที่ตั้งก่อนเพิ่มชั้นกุญแจ
+    ["users", "id", "password_hash"],
   ];
   for (const [table, idCol, col] of cols) {
     const { results } = await env.DB.prepare(
@@ -120,6 +137,18 @@ async function deleteChatFiles(env: Env, t: number) {
   let n = 0;
   for (const { id } of results) n += await deletePrefix(env, `chat/${id}/`);
   return n;
+}
+
+/** รูปในห้องแอดมินของร้าน: ลบไฟล์ก่อน แล้วค่อยลบแถวข้อความที่ครบ 90 วัน */
+async function deleteSupportPhotos(env: Env, t: number) {
+  const { results } = await env.DB.prepare("SELECT shop_id, meta FROM support_messages WHERE kind = 'image' AND created_at < ?")
+    .bind(t - 90 * 86400)
+    .all<{ shop_id: string; meta: string | null }>();
+  for (const m of results) {
+    const file = ((await openMeta(env, m.meta)) as { photo?: string } | null)?.photo;
+    if (file) await deleteSlip(env, `support/${m.shop_id}/${file}`);
+  }
+  return results.length;
 }
 
 /**

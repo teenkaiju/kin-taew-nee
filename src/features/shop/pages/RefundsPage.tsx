@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { compressSlip } from "@/lib/image.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { DisputeConsent } from "@/components/DisputeConsent.tsx";
@@ -35,7 +36,7 @@ function left(deadline: number | null) {
 }
 
 export default function RefundsPage() {
-  const [list, setList] = useState<ShopRefund[] | null>(null);
+  const [list, setList] = useState<ShopRefund[] | null>(() => last<{ refunds: ShopRefund[] }>("/shop/refunds")?.refunds ?? null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -43,7 +44,7 @@ export default function RefundsPage() {
 
   const load = useCallback(async () => {
     try {
-      setList((await api<{ refunds: ShopRefund[] }>("/shop/refunds")).refunds);
+      setList((await fetchRecent<{ refunds: ShopRefund[] }>("/shop/refunds")).refunds);
     } catch (e: any) {
       setError(e.message);
     }

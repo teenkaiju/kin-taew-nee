@@ -300,12 +300,22 @@ fun PhoneBar(items: List<RailItem>, tab: Tab, onPick: (Tab) -> Unit) = Column(Mo
 /** หน้าแรกของแท็บ: หัวใหญ่ + เนื้อหา */
 @Composable
 fun PhoneRoot(title: String? = null, trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().background(K.colors.bgSoft).statusBarsPadding()) {
-    if (title != null) Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = phoneSide()), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    if (title != null) TitleRow(title, trailing = trailing)
+    content()
+}
+
+/** หัวใหญ่ของหน้าแรกแต่ละแท็บ · leading = ปุ่มก่อนชื่อหน้า */
+@Composable
+fun TitleRow(title: String, leading: @Composable RowScope.() -> Unit = {}, trailing: @Composable RowScope.() -> Unit = {}) =
+    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = phoneSide()), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        leading()
         T(title, b(28, W7), modifier = Modifier.weight(1f).semantics { heading() }, maxLines = 1)
         trailing()
     }
-    content()
-}
+
+/** หัวใหญ่ที่เว้นแถบสถานะเอง (หน้าที่ไม่ได้อยู่ใน PhoneRoot) */
+@Composable
+fun PhoneTitle(title: String) = Box(Modifier.statusBarsPadding()) { TitleRow(title) }
 
 /** หน้าย่อย: ชื่อกลางบน บรรทัดรองใต้ชื่อ · foot = ปุ่มติดล่างจอ */
 @Composable

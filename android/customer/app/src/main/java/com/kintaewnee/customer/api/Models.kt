@@ -1,6 +1,7 @@
 package com.kintaewnee.customer.api
 
 import com.kintaewnee.customer.ui.baht
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -326,7 +327,7 @@ data class ChatMessage(
     val body: String = "",
     val createdAt: Long,
     val mine: Boolean = false,
-    /** text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ) */
+    /** text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ) · swap (ร้านเสนอเมนูแทน) */
     val kind: String? = null,
     val meta: Meta? = null,
 ) {
@@ -344,6 +345,11 @@ data class ChatMessage(
         val lat: Double? = null,
         val lng: Double? = null,
         val extraId: String? = null,
+        /** เสนอเมนูแทน (kind swap): เมนูที่หมด → เมนูราคาเท่ากัน */
+        val from: String? = null,
+        val to: String? = null,
+        val price: Int? = null,
+        val qty: Int? = null,
         /** รูปในแชท (kind image): ชื่อไฟล์ในเซิร์ฟเวอร์ · ดูรูปผ่าน /orders/:id/messages/:mid/photo */
         val photo: String? = null,
     ) {
@@ -444,10 +450,25 @@ data class ChatRow(
 @Serializable data class ChatEvent(val at: Long, val text: String)
 
 /** GET /chats/unread: จำนวนแชทที่ยังไม่อ่าน (ตัวเลขบนแท็บแชท) */
-@Serializable data class ChatUnreadResponse(val chats: Int = 0, /** ข้อความล่าสุดที่ยังไม่อ่าน (ใช้รู้ว่ามีข้อความใหม่) */ val latest: Latest? = null) {
+@Serializable data class ChatUnreadResponse(val chats: Int = 0, /** ทีมงานตอบแล้วยังไม่อ่าน */ val team: Int = 0, /** ข้อความล่าสุดที่ยังไม่อ่าน (ใช้รู้ว่ามีข้อความใหม่) */ val latest: Latest? = null) {
     @Serializable data class Latest(val at: Long = 0)
 }
-@Serializable data class ChatsResponse(val chats: List<ChatRow> = emptyList())
+/** ห้องทีมงานในแท็บแชท · last = null คือยังไม่เคยคุย */
+@Serializable data class TeamChatRow(val unread: Int = 0, val last: Last? = null) {
+    @Serializable data class Last(val body: String, val mine: Boolean = false, val at: Long)
+    val words: String get() = last?.let { if (it.mine) "คุณ: ${it.body}" else it.body } ?: "มีปัญหาหรือสงสัยอะไร ทักทีมงานได้"
+}
+@Serializable data class ChatsResponse(val chats: List<ChatRow> = emptyList(), val team: TeamChatRow? = null)
+
+/** แชทกับทีมงาน (GET /team-chat) */
+@Serializable data class TeamMessage(val id: String, val authorName: String? = null, val body: String, val createdAt: Long, val mine: Boolean = false, val kind: String? = null)
+@Serializable data class TeamChatResponse(val messages: List<TeamMessage> = emptyList(), @SerialName("case") val kase: TeamCase? = null, val help: List<HelpTopic>? = null)
+/** เคสล่าสุดกับทีมงาน · ให้ดาวได้ภายใน 7 วันหลังปิด */
+@Serializable data class TeamCase(val no: Int, val title: String = "", val open: Boolean = false, val canRate: Boolean = false, val stars: Int? = null)
+/** เมนูช่วยเหลือ (ข้อความมาจากเซิร์ฟเวอร์ shared/help-topics.ts) */
+@Serializable data class HelpTopic(val id: String, val icon: String = "", val title: String, val answers: List<Answer> = emptyList()) {
+    @Serializable data class Answer(val q: String, val steps: List<String> = emptyList(), val url: String? = null, val go: String? = null)
+}
 
 @Serializable data class BlocksResponse(
     val shopIds: List<String> = emptyList(),
@@ -515,7 +536,7 @@ data class AuthConfig(val demo: Boolean? = null, val app: App? = null) {
 /** วันหยุดร้าน (วันนี้ หรือที่จะถึงภายใน 7 วัน) วันที่ "YYYY-MM-DD" */
 @Serializable data class ClosureNotice(val from: String, val to: String, val note: String? = null, val now: Boolean = false, val reopen: String = "")
 
-@Serializable data class Review(val rating: Int, val body: String? = null, val reply: String? = null, val createdAt: Long = 0, val name: String = "")
+@Serializable data class Review(val rating: Int, val body: String? = null, val tags: List<String>? = null, val reply: String? = null, val createdAt: Long = 0, val name: String = "")
 @Serializable data class ReviewsResponse(val reviews: List<Review> = emptyList())
 
 /** สั่งอีกครั้ง (/orders/again): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 */

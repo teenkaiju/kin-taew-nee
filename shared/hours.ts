@@ -1,6 +1,13 @@
 /** เวลาเปิด-ปิดร้าน (ใช้ทั้งเซิร์ฟเวอร์และหน้าเว็บ) — นาทีนับจากเที่ยงคืน เวลาไทย, days[0] = วันอาทิตย์ */
 import { bkkYmd, closureOn, parseClosures } from "./closures.ts";
 
+/** ค่าใน shops.closed_until ที่แปลว่า "ปิดรับออเดอร์ชั่วคราว": ปิดจนกว่าร้านจะกดเปิดเอง (ปี 2100) */
+export const PAUSED_UNTIL = 4102444800;
+
+/** open = รับอยู่ · paused = ปิดชั่วคราว ต้องกดเปิดเอง · closed = ปิดร้าน (นอกเวลา วันหยุด หรือกดปิดร้าน) */
+export type OpenState = "open" | "paused" | "closed";
+type OpenRow = { is_open: number | boolean; hours?: string | null; closed_until?: number | null; closures?: string | null };
+
 export type Slot = [open: number, close: number];
 export type Hours = { auto: boolean; days: Slot[][] };
 
@@ -52,16 +59,52 @@ export function slotCloseAt(slot: Slot, epochSec: number): number {
   return epochSec - (epochSec % 60) + (slot[1] - minute) * 60;
 }
 
-/** ร้านเปิดรับออเดอร์ตอนนี้ไหม: วันหยุดที่ตั้งไว้ = ปิดเสมอ · โหมดอัตโนมัติดูตารางเวลา (เว้นกดปิดชั่วคราว) ไม่งั้นดูสวิตช์ */
-export function isShopOpen(
-  s: { is_open: number | boolean; hours?: string | null; closed_until?: number | null; closures?: string | null },
-  epochSec: number
-): boolean {
+const isPaused = (s: { closed_until?: number | null }) => (s.closed_until ?? 0) >= PAUSED_UNTIL;
+
+/** ร้านเปิดรับออเดอร์ตอนนี้ไหม: ปิดชั่วคราวและวันหยุด = ปิดเสมอ · โหมดอัตโนมัติดูตารางเวลา (เว้นกดปิดร้านวันนี้) ไม่งั้นดูสวิตช์ */
+export function isShopOpen(s: OpenRow, epochSec: number): boolean {
+  if (isPaused(s)) return false;
   if (s.closures && closureOn(parseClosures(s.closures), bkkYmd(epochSec))) return false;
   const h = parseHours(s.hours ?? null);
   if (!h.auto) return Boolean(s.is_open);
   if ((s.closed_until ?? 0) > epochSec) return false;
   return currentSlot(h, epochSec) !== null;
+}
+
+export function openState(s: OpenRow, epochSec: number): OpenState {
+  return isPaused(s) ? "paused" : isShopOpen(s, epochSec) ? "open" : "closed";
+}
+
+/** เที่ยงคืนถัดไป (เวลาไทย) */
+const nextMidnight = (epochSec: number) => (Math.floor((epochSec + 7 * 3600) / 86400) + 1) * 86400 - 7 * 3600;
+
+/**
+ * กด "ปิดร้าน" ในโหมดอัตโนมัติ: ปิดถึงหมดวันขายนี้
+ * ร้านที่ขายข้ามเที่ยงคืน (…–24:00 ต่อด้วย 00:00–…) นับช่วงหลังเที่ยงคืนเป็นวันขายเดียวกับเมื่อคืน
+ */
+export function dayCloseAt(h: Hours, epochSec: number): number {
+  const { day, minute } = bkkClock(epochSec);
+  const tail = (d: number) => (h.days[(d + 6) % 7].some((s) => s[1] === 1440) ? h.days[d].find((s) => s[0] === 0 && s[1] < 1440) : undefined);
+  const early = tail(day);
+  if (early && minute < early[1]) return slotCloseAt(early, epochSec);
+  const midnight = nextMidnight(epochSec);
+  const late = tail((day + 1) % 7);
+  return late ? midnight + late[1] * 60 : midnight;
+}
+
+/** ร้านจะเปิดเองอีกทีเมื่อไร (null = เปิดอยู่ ปิดชั่วคราว หรือต้องกดเปิดเอง) */
+export function nextOpenAt(s: OpenRow, epochSec: number): number | null {
+  const h = parseHours(s.hours ?? null);
+  if (!h.auto || openState(s, epochSec) !== "closed") return null;
+  const off = parseClosures(s.closures ?? null);
+  const from = Math.max(epochSec, s.closed_until ?? 0);
+  const today = nextMidnight(epochSec) - 86400;
+  for (let i = 0; i < 60; i++) {
+    const start = today + i * 86400;
+    if (closureOn(off, bkkYmd(start))) continue;
+    for (const [a, b] of h.days[bkkClock(start).day]) if (start + b * 60 > from) return Math.max(start + a * 60, from);
+  }
+  return null;
 }
 
 export const fmtMinute = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;

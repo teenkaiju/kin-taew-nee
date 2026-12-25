@@ -14,15 +14,18 @@ val googleWebClientId = (project.findProperty("ktn.googleWebClientId") as String
 
 android {
     namespace = "com.kintaewnee.customer"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.kintaewnee.customer"
         minSdk = 26
-        targetSdk = 35
+        // Google Play รับแอปใหม่ที่ตั้งเป้า API 36 ขึ้นไปเท่านั้น (ตั้งแต่ 31 ส.ค. 2026)
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+        // ตัวเลือก ktn.* ของชุดทดสอบ: เปิดเฉพาะ debug และ smoke · ตัวที่ลงสโตร์เป็น false เสมอ
+        buildConfigField("boolean", "TEST_HOOKS", "false")
         buildConfigField("boolean", "FIREBASE", hasFirebase.toString())
     }
 
@@ -33,7 +36,16 @@ android {
             // ยังไม่มีกุญแจเซ็นของจริง: ใช้กุญแจ debug ไปก่อน (ลงเครื่องตัวเอง/แจกเพื่อนได้ · ขึ้น Play Store ต้องตั้งกุญแจจริง)
             signingConfig = signingConfigs.getByName("debug")
         }
+        debug { buildConfigField("boolean", "TEST_HOOKS", "true") }
+        // เหมือน release ทุกอย่าง (R8 ย่อโค้ด) แต่ต่อหลังบ้านจำลองได้ · ใช้ใน android-release-check.yml เท่านั้น ห้ามแจกหรือลงสโตร์
+        create("smoke") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "TEST_HOOKS", "true")
+        }
     }
+    sourceSets.getByName("smoke").manifest.srcFile("src/debug/AndroidManifest.xml")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -84,6 +96,7 @@ dependencies {
     // ตัวจริงใช้ OpenGL (รองรับเครื่องเก่ากว่า) · ตัว debug ใช้ Vulkan เพราะ OpenGL ในเครื่องจำลองไม่วาดชื่อสถานที่ (maplibre-native #3648)
     debugImplementation("org.maplibre.gl:android-sdk-vulkan:12.3.1")
     releaseImplementation("org.maplibre.gl:android-sdk-opengl:12.3.1")
+    "smokeImplementation"("org.maplibre.gl:android-sdk-opengl:12.3.1")
 
     // แจ้งเตือน (ใช้จริงเมื่อมี google-services.json)
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))

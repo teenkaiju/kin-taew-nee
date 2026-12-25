@@ -3,7 +3,7 @@ import { Hono, type Context } from "hono";
 import { renderSVG } from "uqr";
 import type { AppEnv } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
-import { shopOfOwner } from "../services/shops.ts";
+import { ownShopOf } from "../services/shops.ts";
 import { getSlip, isImageBytes, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
 import { getSettings } from "../services/tokens.ts";
 import { activeBanners, adMinDailyBudget, bannerSlotsUsed, bannerStats, bookBanner, BANNER_DAYS, setBannerBudget, stopBanner } from "../services/ads.ts";
@@ -26,7 +26,7 @@ const TOPUP_MAX = 20000;
 const TOPUP_QR_TTL = 30 * 60;
 
 async function approvedShop(c: Context<AppEnv>) {
-  const s = await shopOfOwner(c.env, c.var.user!.id);
+  const s = await ownShopOf(c);
   return s && s.status === "approved" ? s : null;
 }
 

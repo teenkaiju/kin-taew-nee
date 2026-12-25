@@ -60,6 +60,7 @@ import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.AppNotification
 import com.kintaewnee.customer.api.ChatRow
 import com.kintaewnee.customer.api.ChatsResponse
+import com.kintaewnee.customer.api.TeamChatRow
 import com.kintaewnee.customer.api.NotificationsResponse
 import com.kintaewnee.customer.api.OrderRow
 import com.kintaewnee.customer.api.OrdersResponse
@@ -291,12 +292,13 @@ fun ChatsListScreen() {
     val me by AppState.session.me.collectAsState()
     val userId = me?.user?.id
     var chats by remember { mutableStateOf(Api.last<ChatsResponse>("/chats")?.chats) }
+    var team by remember { mutableStateOf(Api.last<ChatsResponse>("/chats")?.team) }
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
 
     suspend fun load() {
-        if (userId == null) { chats = null; return }
-        try { chats = Api.fetch<ChatsResponse>("/chats").chats; error = null } catch (e: Exception) { error = e.message }
+        if (userId == null) { chats = null; team = null; return }
+        try { Api.fetch<ChatsResponse>("/chats").let { chats = it.chats; team = it.team }; error = null } catch (e: Exception) { error = e.message }
     }
     // โหลดใหม่ทุกครั้งที่กลับมาหน้านี้ (unread เปลี่ยน)
     LaunchedEffect(userId, me?.unread) { load() }
@@ -306,18 +308,18 @@ fun ChatsListScreen() {
         delay(1500)
         while (true) { load(); delay(15_000) }
     }
-    if (!LocalScreen.current.wide) return PhoneChats(userId != null, chats, error) { load() }
+    if (!LocalScreen.current.wide) return PhoneChats(userId != null, chats, team, error) { load() }
 
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar("แชท", large = true)
         val list = chats
         when {
             userId == null -> LoginRequired("ยังไม่ได้เข้าสู่ระบบ", "เข้าสู่ระบบเพื่อคุยกับร้านเรื่องออเดอร์")
-            list != null && list.isEmpty() -> EmptyState("ยังไม่มีแชท", "สั่งอาหารแล้วคุยกับร้านได้ที่นี่\nเช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว", Icons.AutoMirrored.Outlined.Chat)
             list != null -> PullToRefreshBox(isRefreshing = refreshing, onRefresh = { scope.launch { refreshing = true; load(); refreshing = false } }, modifier = Modifier.weight(1f)) {
                 val live = list.filter { it.open }
                 val done = list.filter { !it.open }
                 LazyColumn(Modifier.fillMaxSize()) {
+                    if (list.isEmpty()) item(key = "empty") { EmptyState("ยังไม่มีแชท", "สั่งอาหารแล้วคุยกับร้านได้ที่นี่\nเช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว", Icons.AutoMirrored.Outlined.Chat) }
                     if (live.isNotEmpty()) {
                         item(key = "h-live") { SectionHeader("กำลังคุย · ${live.size} ออเดอร์") }
                         items(live, key = { it.orderId }) { row -> ChatRowView(row, nav.selected == Routes.chat(row.orderId)) { nav.navigate(Routes.chat(row.orderId)) } }
@@ -326,7 +328,9 @@ fun ChatsListScreen() {
                         item(key = "h-done") { SectionHeader("ออเดอร์จบแล้ว · ลบเองใน 24 ชม.") }
                         items(done, key = { it.orderId }) { row -> ChatRowView(row, nav.selected == Routes.chat(row.orderId)) { nav.navigate(Routes.chat(row.orderId)) } }
                     }
-                    item {
+                    item(key = "h-team") { SectionHeader("ช่วยเหลือ") }
+                    item(key = "team") { TeamRowView(team ?: TeamChatRow(), nav.selected == Routes.team()) { nav.navigate(Routes.team()) } }
+                    if (list.isNotEmpty()) item {
                         Text(
                             "แชทผูกกับออเดอร์ และจะถูกลบอัตโนมัติ 24 ชั่วโมงหลังออเดอร์จบ",
                             style = KType.footnote, color = c.muted, textAlign = TextAlign.Center,
@@ -384,6 +388,35 @@ private fun ChatRowView(r: ChatRow, selected: Boolean, onClick: () -> Unit) {
         }
     }
     Box(Modifier.fillMaxWidth().padding(start = 76.dp).height(1.dp).background(c.line))
+}
+
+/** แถวทีมงาน: อยู่ท้ายรายการเสมอบนจอกว้าง */
+@Composable
+private fun TeamRowView(t: TeamChatRow, selected: Boolean, onClick: () -> Unit) {
+    val c = K.colors
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).background(if (selected) c.brandTint else c.surface).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        com.kintaewnee.customer.ui.components.Thumb(null, 48.dp, radius = 24.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(TEAM_NAME, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                t.last?.let { Text(whenText(it.at), style = KType.caption, color = c.muted, modifier = Modifier.padding(start = 8.dp)) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    t.words, style = if (t.unread > 0) KType.subheadline.semibold() else KType.subheadline,
+                    color = if (t.unread > 0) c.ink else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                if (t.unread > 0) Text(
+                    "${t.unread}", style = KType.caption2.bold(), color = Color.White,
+                    modifier = Modifier.padding(start = 8.dp).clip(CircleShape).background(c.brand).padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+            }
+        }
+    }
 }
 
 /** แจ้งเตือน */

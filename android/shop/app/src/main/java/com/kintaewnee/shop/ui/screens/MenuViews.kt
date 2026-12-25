@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -24,9 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.Ingredient
-import com.kintaewnee.shop.api.MenuItem
 import com.kintaewnee.shop.api.MenuResponse
-import com.kintaewnee.shop.store.Toast
+import com.kintaewnee.shop.api.OptChoice
+import com.kintaewnee.shop.api.OptGroup
 import com.kintaewnee.shop.ui.bahtInput
 import com.kintaewnee.shop.ui.components.Card
 import com.kintaewnee.shop.ui.components.Chip
@@ -53,8 +52,6 @@ import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
 import kotlin.math.max
 
-fun names(ids: List<String>, all: List<Ingredient>) = ids.mapNotNull { id -> all.firstOrNull { it.id == id }?.name }.joinToString(", ")
-
 /** ส่งคำสั่งแล้วโหลดเมนูใหม่ · สำเร็จ = เรียก done */
 private fun save(menu: Loader<MenuResponse>, method: String, path: String, body: Map<String, Any?>, done: () -> Unit) = menu.go(done) { Api.run(method, path, body) }
 
@@ -65,23 +62,6 @@ fun NameSheet(title: String, placeholder: String, path: String, menu: Loader<Men
         Field("ชื่อ", name, { name = it.take(40) }, placeholder = placeholder)
         ErrorBanner(menu.error)
         PrimaryButton(if (menu.busy) "กำลังบันทึก…" else "เพิ่ม", enabled = !menu.busy && name.isNotBlank()) { save(menu, "POST", path, mapOf("name" to name.trim()), close) }
-    }
-}
-
-/** ผูกวัตถุดิบหลักกับเมนู (หมดตัวไหน = เมนูหมด) */
-@Composable
-fun LinkSheet(i: MenuItem, ingredients: List<Ingredient>, menu: Loader<MenuResponse>, onClose: () -> Unit) {
-    var picked by remember { mutableStateOf(i.ingredients.orEmpty()) }
-    Sheet(onClose, "วัตถุดิบของ ${i.name}", locked = menu.busy) { close ->
-        Hint("วัตถุดิบหลักของเมนู (หมด = เมนูหมด) · ถ้าใช้แค่บางตัวเลือก ให้ผูกที่ปุ่ม \"ตัวเลือก\" แทน")
-        if (ingredients.isEmpty()) EmptyNote("ยังไม่มีวัตถุดิบ เพิ่มได้ที่แท็บวัตถุดิบ")
-        Flow {
-            ingredients.forEach { x ->
-                Chip(if (x.available) x.name else "${x.name} (หมด)", x.id in picked) { picked = if (x.id in picked) picked - x.id else if (picked.size < 8) picked + x.id else picked }
-            }
-        }
-        ErrorBanner(menu.error)
-        PrimaryButton(if (menu.busy) "กำลังบันทึก…" else "บันทึก", enabled = !menu.busy) { save(menu, "PATCH", "/shop/menu/items/${i.id}", mapOf("ingredients" to picked), close) }
     }
 }
 
@@ -100,34 +80,26 @@ private class GroupDraft(name: String = "", required: Boolean = false, max: Stri
     val choices: SnapshotStateList<ChoiceDraft> = choices.toMutableStateList()
 }
 
-/** แก้ตัวเลือกของเมนู (ขนาด ท็อปปิ้ง) ผูกวัตถุดิบต่อตัวเลือกได้ */
+/** แก้ตัวเลือกของเมนู (ขนาด ท็อปปิ้ง) ผูกวัตถุดิบต่อตัวเลือกได้ · ส่งกลับให้ฟอร์มเมนู บันทึกพร้อมเมนู */
 @Composable
-fun OptionsSheet(i: MenuItem, ingredients: List<Ingredient>, menu: Loader<MenuResponse>, onClose: () -> Unit) {
+fun OptionsSheet(title: String, start: List<OptGroup>, ingredients: List<Ingredient>, onPick: (List<OptGroup>) -> Unit, onClose: () -> Unit) {
     val groups = remember {
         mutableStateListOf<GroupDraft>().apply {
-            addAll(i.groups.map { g -> GroupDraft(g.name, g.min >= 1, g.max.toString(), g.choices.map { ChoiceDraft(it.name, bahtInput(it.price), it.ingredients?.firstOrNull().orEmpty(), it.id) }, g.id) })
+            addAll(start.map { g -> GroupDraft(g.name, g.min >= 1, g.max.toString(), g.choices.map { ChoiceDraft(it.name, bahtInput(it.price), it.ingredients?.firstOrNull().orEmpty(), it.id) }, g.id) })
         }
     }
     var error by remember { mutableStateOf<String?>(null) }
-    Sheet(onClose, "ตัวเลือก · ${i.name}", locked = menu.busy, footer = { close ->
-        ErrorBanner(error ?: menu.error)
-        PrimaryButton(if (menu.busy) "กำลังบันทึก…" else "บันทึกตัวเลือก", enabled = !menu.busy) {
+    Sheet(onClose, "ตัวเลือก · $title", footer = { close ->
+        ErrorBanner(error)
+        PrimaryButton("ใช้ตัวเลือกนี้") {
             val out = groups.map { g ->
-                val choices = g.choices.filter { it.name.isNotBlank() }.map {
-                    mapOf("id" to it.id, "name" to it.name.trim(), "price" to (satang(it.price) ?: 0), "ingredients" to if (it.ingredient.isEmpty()) emptyList() else listOf(it.ingredient))
-                }
-                mapOf(
-                    "id" to g.id, "name" to g.name.trim(), "min" to if (g.required) 1 else 0,
-                    "max" to if (g.required) 1 else (g.max.toIntOrNull() ?: 1).coerceIn(1, maxOf(1, choices.size)), "choices" to choices,
-                )
+                val choices = g.choices.filter { it.name.isNotBlank() }.map { OptChoice(it.id, it.name.trim(), satang(it.price) ?: 0, listOf(it.ingredient).filter { x -> x.isNotEmpty() }) }
+                OptGroup(g.id, g.name.trim(), if (g.required) 1 else 0, if (g.required) 1 else (g.max.toIntOrNull() ?: 1).coerceIn(1, maxOf(1, choices.size)), choices)
             }
-            if (out.any { (it["name"] as String).isEmpty() || (it["choices"] as List<*>).isEmpty() }) error = "ทุกกลุ่มต้องมีชื่อ และมีตัวเลือกอย่างน้อย 1 อย่าง"
+            if (out.any { it.name.isEmpty() || it.choices.isEmpty() }) error = "ทุกกลุ่มต้องมีชื่อ และมีตัวเลือกอย่างน้อย 1 อย่าง"
             else {
-                error = null
-                save(menu, "PATCH", "/shop/menu/items/${i.id}", mapOf("options" to out)) {
-                    Toast.show("บันทึกตัวเลือกแล้ว")
-                    close()
-                }
+                onPick(out)
+                close()
             }
         }
     }) {

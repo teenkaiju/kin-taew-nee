@@ -54,13 +54,11 @@ struct PhoneMore: View {
             row(.tables, "qrcode", "พิมพ์ QR โต๊ะ")
         }
         PhoneGroup {
-            row(.notifications, "bell", "แจ้งเตือน", session.unread > 0 ? "\(session.unread) ใหม่" : nil, hot: session.unread > 0)
-            PhoneLine()
             row(.refunds, "arrow.uturn.backward", "คืนเงินลูกค้าทั้งหมด")
             PhoneLine()
             row(.problems, "exclamationmark.triangle", "ลูกค้าแจ้งปัญหา")
             PhoneLine()
-            row(.support, "questionmark.circle", "ติดต่อทีมงาน", store.supportUnread > 0 ? "\(store.supportUnread) ใหม่" : nil, hot: store.supportUnread > 0)
+            row(.support, "questionmark.circle", "แชทกับแอดมิน", store.supportUnread > 0 ? "\(store.supportUnread) ใหม่" : nil, hot: store.supportUnread > 0)
             PhoneLine()
             row(.account, "person", "บัญชี เสียง และหน้าจอ")
         }
@@ -143,10 +141,6 @@ struct PhoneMe: View {
             }
             PhoneHead("แอป")
             PhoneGroup {
-                if !store.isOwner {
-                    NavigationLink(value: Route.notifications) { PhoneRow(icon: "bell", title: "แจ้งเตือน", value: session.unread > 0 ? "\(session.unread) ใหม่" : nil, hot: session.unread > 0) }
-                    PhoneLine()
-                }
                 PhoneSwitch(icon: "speaker.wave.2", title: "เสียงเตือน", sub: store.role == .delivery ? "งานใหม่ แชทใหม่ และเสียงสั้นตอนกดปุ่ม ต้องเปิดแอปอยู่" : "ออเดอร์ใหม่ ออเดอร์รอนาน แชทใหม่ และเสียงสั้นตอนกดปุ่ม ต้องเปิดแอปอยู่", on: $sound)
                 PhoneLine()
                 Button { Chime.shared.play(.newOrder, force: true) } label: { PhoneRow(icon: "play.circle", title: "ลองฟังเสียง", chevron: false) }
@@ -329,18 +323,28 @@ struct PhoneReport: View {
                 Spacer(minLength: 8)
                 if period == "today", all.count > 1 { compare(all[all.count - 1].revenue, all[all.count - 2].revenue) }
             }
-            bars(week, r.today).padding(.top, 14)
-            Text("ยอดรายวัน 7 วันล่าสุด นับเฉพาะออเดอร์สำเร็จ").font(.b(13)).foregroundStyle(Theme.muted).padding(.top, 8)
+            if period == "today", r.hoursToday != nil {
+                if r.hours.isEmpty {
+                    Text("วันนี้ยังไม่มีออเดอร์สำเร็จ").font(.b(15)).foregroundStyle(Theme.muted).padding(.top, 14)
+                } else {
+                    HourBars(hours: r.hours).padding(.top, 14)
+                    Text("ยอดรายชั่วโมง นับเฉพาะออเดอร์สำเร็จ").font(.b(13)).foregroundStyle(Theme.muted).padding(.top, 8)
+                }
+            } else {
+                bars(week, r.today).padding(.top, 14)
+                Text("ยอดรายวัน 7 วันล่าสุด นับเฉพาะออเดอร์สำเร็จ").font(.b(13)).foregroundStyle(Theme.muted).padding(.top, 8)
+            }
         }
         HStack(spacing: 10) {
             tile("ออเดอร์", num(orders))
             tile("เฉลี่ยต่อใบ", orders > 0 ? baht(Int((Double(revenue) / Double(orders) / 100).rounded()) * 100) : "–")
-            tile("ยกเลิกเดือนนี้", num(r.rejectedThisMonth))
+            if period == "today", let n = r.rejectedToday { tile("ยกเลิก", num(n)) } else { tile("ยกเลิกเดือนนี้", num(r.rejectedThisMonth)) }
         }
+        let today = period == "today" ? r.topToday : nil
         PhoneCard {
-            Text("ขายดีเดือนนี้").font(.b(16, .bold))
-            if r.topItems.isEmpty { Text("ยังไม่มีข้อมูล").font(.b(15)).foregroundStyle(Theme.muted) }
-            ForEach(Array(r.topItems.enumerated()), id: \.offset) { i, t in
+            Text(today != nil ? "ขายดีวันนี้" : "ขายดีเดือนนี้").font(.b(16, .bold))
+            if (today ?? r.topItems).isEmpty { Text(today != nil ? "วันนี้ยังไม่มีออเดอร์สำเร็จ" : "ยังไม่มีข้อมูล").font(.b(15)).foregroundStyle(Theme.muted) }
+            ForEach(Array((today ?? r.topItems).enumerated()), id: \.offset) { i, t in
                 HStack(spacing: 12) {
                     Text("\(i + 1)").font(.b(15)).foregroundStyle(Theme.muted).frame(minWidth: 14)
                     Text(t.name).font(.b(15, .medium))
@@ -415,6 +419,30 @@ struct PhoneReport: View {
     private func label(_ d: String) -> String {
         guard let date = BKK.date(d.count == 7 ? d + "-01" : d) else { return d }
         return BKK.text(Int(date.timeIntervalSince1970), d.count == 7 ? "MMM yyyy" : "d MMM")
+    }
+}
+
+/// ยอดวันนี้รายชั่วโมง: เน้นชั่วโมงที่ขายได้มากสุดพร้อมตัวเลข
+struct HourBars: View {
+    let hours: [ReportResponse.Hour]
+    var body: some View {
+        let top = hours.map(\.revenue).max() ?? 0
+        HStack(alignment: .bottom, spacing: hours.count > 9 ? 4 : 7) {
+            ForEach(hours) { h in
+                let best = h.revenue == top && top > 0
+                VStack(spacing: 4) {
+                    Text(best ? num(h.revenue / 100) : " ").font(.b(12, .bold)).lineLimit(1).fixedSize()
+                    UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 3, bottomTrailingRadius: 3, topTrailingRadius: 6)
+                        .fill(best ? Theme.brand : Color(hex: 0xF2C9B5))
+                        .frame(height: max(4, 106 * CGFloat(h.revenue) / CGFloat(max(1, top))))
+                    Text("\(h.h)").font(.b(12)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(Theme.muted)
+                }
+                .frame(minWidth: 0, maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(h.h) นาฬิกา \(baht(h.revenue)) \(h.orders) ออเดอร์")
+            }
+        }
+        .frame(height: 150, alignment: .bottom)
     }
 }
 
@@ -568,6 +596,17 @@ struct PhoneRefund: View {
 
 // MARK: - รีวิว
 
+/// ป้ายที่ลูกค้าแตะตอนรีวิว
+struct ReviewTags: View {
+    let tags: [String]
+    var body: some View {
+        if !tags.isEmpty {
+            FlowLayout(spacing: 6) { ForEach(tags, id: \.self) { Pill(text: $0).fixedSize() } }
+                .accessibilityElement(children: .combine)
+        }
+    }
+}
+
 struct PhoneReviews: View {
     @StateObject private var list = Loader<ReviewsResponse>("/shop/reviews")
     @State private var writing: String?
@@ -610,6 +649,7 @@ struct PhoneReviews: View {
                 Spacer()
                 Text(BKK.isToday(r.createdAt) ? "วันนี้" : BKK.relative(r.createdAt)).font(.b(14)).foregroundStyle(Theme.muted)
             }
+            ReviewTags(tags: r.tagLabels)
             if let b = r.body, !b.isEmpty { Text(b).font(.b(15)) }
             if let a = r.reply, !a.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {

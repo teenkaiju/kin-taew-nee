@@ -102,7 +102,7 @@ fun AppRoot(activity: MainActivity) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var welcomeSeen by remember {
-        val skip = BuildConfig.DEBUG && activity.intent?.getBooleanExtra("ktn.skip_welcome", false) == true
+        val skip = BuildConfig.TEST_HOOKS && activity.intent?.getBooleanExtra("ktn.skip_welcome", false) == true
         mutableStateOf(skip || prefs.getBoolean("welcome", false))
     }
     val pendingUrl by activity.pendingUrl.collectAsState()
@@ -110,7 +110,7 @@ fun AppRoot(activity: MainActivity) {
     LaunchedEffect(Unit) {
         // ทดสอบอัตโนมัติ (แอป debug เท่านั้น): เข้าบัญชีทดลองก่อนเปิดหน้า
         val email = activity.intent?.getStringExtra("ktn.demo_email")
-        if (BuildConfig.DEBUG && email != null) session.signInDemo(email, activity.intent?.getStringExtra("ktn.demo_password").orEmpty())
+        if (BuildConfig.TEST_HOOKS && email != null) session.signInDemo(email, activity.intent?.getStringExtra("ktn.demo_password").orEmpty())
         session.start()
     }
     // ล็อกอินแล้ว: โหลดร้านโปรด + ส่ง token แจ้งเตือน
@@ -144,7 +144,7 @@ fun AppRoot(activity: MainActivity) {
         routeForUrl(url)?.let { nav.navigate(it) }
     }
 
-    var tab by rememberSaveable { mutableIntStateOf(if (BuildConfig.DEBUG) activity.intent?.getIntExtra("ktn.tab", 0) ?: 0 else 0) }
+    var tab by rememberSaveable { mutableIntStateOf(if (BuildConfig.TEST_HOOKS) activity.intent?.getIntExtra("ktn.tab", 0) ?: 0 else 0) }
     var chatUnread by remember { mutableIntStateOf(0) }
     // เวลาข้อความล่าสุดที่รู้แล้ว · null = เพิ่งเปิดแอป (ไม่ดังย้อนหลัง)
     var chatSeenAt by remember { mutableStateOf<Long?>(null) }
@@ -153,7 +153,7 @@ fun AppRoot(activity: MainActivity) {
         while (true) {
             if (me?.user == null) { chatUnread = 0; chatSeenAt = null; break }
             runCatching { Api.get<ChatUnreadResponse>("/chats/unread") }.getOrNull()?.let {
-                chatUnread = it.chats
+                chatUnread = it.chats + minOf(it.team, 1)
                 val at = it.latest?.at ?: 0L
                 val seen = chatSeenAt
                 if (seen != null && at > seen) Sounds.play(Sounds.Name.Chat)
@@ -212,6 +212,7 @@ private fun NavGraphBuilder.pages() {
         if (LocalScreen.current.wide && !LocalInPane.current) WideOrderPage(id) else Readable { OrderScreen(id) }
     }
     composable("chat/{id}", listOf(navArgument("id") { type = NavType.StringType })) { Readable(820.dp) { ChatScreen(it.arguments?.getString("id").orEmpty()) } }
+    composable("team?about={about}", listOf(navArgument("about") { type = NavType.StringType; nullable = true; defaultValue = null })) { Readable(820.dp) { TeamChatScreen(it.arguments?.getString("about")) } }
     composable("receipt/{id}", listOf(navArgument("id") { type = NavType.StringType })) { Readable(640.dp) { ReceiptScreen(it.arguments?.getString("id").orEmpty()) } }
     composable(Routes.NOTIFICATIONS) { Readable { NotificationsScreen() } }
     composable(Routes.LOGIN) { Readable(640.dp) { LoginScreen() } }

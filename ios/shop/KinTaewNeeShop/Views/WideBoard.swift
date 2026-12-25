@@ -105,7 +105,7 @@ struct WideOrders: View {
     }
 
     var body: some View {
-        let done = (store.orders ?? []).filter(\.isClosed).count
+        let done = store.closedOrders.count
         VStack(spacing: 10) {
             WideNotices(now: now)
             if store.orders == nil {
@@ -127,6 +127,7 @@ struct WideOrders: View {
             }
         }
         .padding(.horizontal, Screen.edge)
+        .task(id: store.doneKey) { await store.loadDone() }
     }
 
     private func refresh() async {
@@ -216,7 +217,8 @@ struct WideNotices: View {
                 bar("exclamationmark.octagon", (h.kind == "suspended" ? "ร้านถูกระงับชั่วคราว" : "ร้านถูกซ่อนจากลูกค้า") + (h.until.map { " ถึง \(BKK.dayTime($0))" } ?? "") + (h.reason.map { " \($0)" } ?? ""), Theme.bad, Theme.badBg)
             }
             if !shop.isOpen {
-                bar("lock", "ร้านปิดรับออเดอร์อยู่ ออเดอร์ที่รับไว้แล้วทำต่อได้", Theme.ink, Theme.surface, store.isOwner ? ("เปิดรับออเดอร์", { await store.toggleOpen() }) : nil)
+                bar(shop.isPaused ? "pause.circle" : "lock", shop.openWords + " ออเดอร์ที่รับไว้แล้วทำต่อได้", shop.isPaused ? Theme.bad : Theme.ink, shop.isPaused ? Theme.badBg : Theme.surface,
+                    store.isOwner && shop.canOpen(now) ? ("เปิดรับออเดอร์", { await store.setOpen("open") }) : nil)
             }
             if shop.busy(now) {
                 let extra = shop.extraMinutes(now)
@@ -232,7 +234,7 @@ struct WideNotices: View {
     private func bar(_ icon: String, _ text: String, _ ink: Color, _ fill: Color, _ action: (String, () async -> Void)? = nil) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon).font(.system(size: 16, weight: .semibold))
-            Text(text).font(.b(15, .semibold)).lineLimit(2)
+            Text(text).font(.b(15, .semibold)).lineLimit(3)
             Spacer(minLength: 0)
             if let action {
                 Button(action.0) { Task { await action.1() } }
@@ -565,10 +567,14 @@ struct DoneSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                DoneList(orders: (store.orders ?? []).filter(\.isClosed).sorted { ($0.updatedAt ?? 0) > ($1.updatedAt ?? 0) }) { sheet = $0 }.padding(16)
+                VStack(alignment: .leading, spacing: 10) {
+                    DoneList(orders: store.closedOrders) { sheet = $0 }
+                    Text(store.doneNote).hint()
+                }
+                .padding(16)
             }
             .background(Theme.bgSoft)
-            .navigationTitle("เสร็จแล้ว 6 ชม. ล่าสุด")
+            .navigationTitle("เสร็จแล้ววันนี้")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("ปิด") { dismiss() } } }
         }

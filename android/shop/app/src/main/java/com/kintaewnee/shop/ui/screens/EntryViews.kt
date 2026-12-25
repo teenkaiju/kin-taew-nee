@@ -48,6 +48,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -136,9 +138,14 @@ fun LoginView(activity: Activity) {
             SecondaryButton("เข้าแบบทดลอง", enabled = !session.busy && email.isNotEmpty() && password.isNotEmpty()) { session.demo(email, password) }
         }
         Card(gap = 12.dp) {
-            T("เข้าแล้วเลือกได้", KType.footnote.semibold(), K.colors.muted)
-            Choice(Icons.Filled.Storefront, "ยังไม่มีร้าน", "สมัครเปิดร้าน ทีมงานตรวจก่อนเปิดรับออเดอร์")
-            Choice(Icons.Filled.Key, "เป็นพนักงานร้าน", "ใส่รหัสเชิญ 6 ตัวที่เจ้าของร้านส่งให้")
+            // กดเลือกก่อนเข้าสู่ระบบได้ · เข้าแล้ว ChooseView เปิดหน้าที่เลือกให้ทันที
+            val picked = session.intent.isNotEmpty()
+            T(
+                if (picked) "เลือกแล้ว เข้าสู่ระบบด้านบน แล้วไปต่อให้ทันที" else "เลือกก่อนก็ได้ เข้าสู่ระบบแล้วไปต่อทันที",
+                KType.footnote.semibold(), if (picked) K.colors.brand else K.colors.muted,
+            )
+            Choice(Icons.Filled.Storefront, "ยังไม่มีร้าน", "สมัครเปิดร้าน ทีมงานตรวจก่อนเปิดรับออเดอร์", "register")
+            Choice(Icons.Filled.Key, "เป็นพนักงานร้าน", "ใส่รหัสเชิญ 6 ตัวที่เจ้าของร้านส่งให้", "join")
         }
         TermsLinks()
     }
@@ -154,11 +161,19 @@ fun LoginView(activity: Activity) {
 }
 
 @Composable
-private fun Choice(icon: ImageVector, title: String, sub: String) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-    RoundIcon(icon)
-    Column {
-        T(title, KType.subheadline.semibold())
-        Hint(sub)
+private fun Choice(icon: ImageVector, title: String, sub: String, key: String) {
+    val session = App.session
+    val on = session.intent == key
+    Row(
+        Modifier.fillMaxWidth().semantics { selected = on }.tap { session.intent = if (on) "" else key },
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        RoundIcon(icon)
+        Column(Modifier.weight(1f)) {
+            T(title, KType.subheadline.semibold())
+            Hint(sub)
+        }
+        Ic(if (on) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, 22.dp, if (on) K.colors.brand else K.colors.muted)
     }
 }
 
@@ -248,7 +263,9 @@ fun ProfileView() {
 /** บัญชีที่ยังไม่อยู่ในร้านไหน: เปิดร้านใหม่ หรือเข้าร่วมด้วยรหัสเชิญ (และบอกถ้าถูกเอาออกจากร้าน) */
 @Composable
 fun ChooseView() {
-    var page by rememberSaveable { mutableStateOf("") }
+    // เริ่มที่ตัวเลือกที่กดไว้ในหน้าเข้าสู่ระบบ (ถ้ามี) แล้วล้างทิ้ง
+    var page by rememberSaveable { mutableStateOf(App.session.intent) }
+    LaunchedEffect(Unit) { App.session.intent = "" }
     BackHandler(page.isNotEmpty()) { page = "" }
     when (page) {
         "register" -> RegisterView { page = "" }

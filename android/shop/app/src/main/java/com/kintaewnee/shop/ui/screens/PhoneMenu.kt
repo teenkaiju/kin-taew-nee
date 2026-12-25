@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -22,7 +21,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,7 +28,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,62 +45,45 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.Ingredient
-import com.kintaewnee.shop.api.ItemCreated
 import com.kintaewnee.shop.api.MenuItem
 import com.kintaewnee.shop.api.MenuResponse
 import com.kintaewnee.shop.api.WalkinCreated
-import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Chime
 import com.kintaewnee.shop.store.Feedback
-import com.kintaewnee.shop.store.ImageEncoder
 import com.kintaewnee.shop.store.Toast
 import com.kintaewnee.shop.ui.Lane
 import com.kintaewnee.shop.ui.Route
 import com.kintaewnee.shop.ui.baht
-import com.kintaewnee.shop.ui.bahtInput
 import com.kintaewnee.shop.ui.components.ActButton
 import com.kintaewnee.shop.ui.components.Ask
 import com.kintaewnee.shop.ui.components.AskDialog
 import com.kintaewnee.shop.ui.components.CircleButton
 import com.kintaewnee.shop.ui.components.Dim
-import com.kintaewnee.shop.ui.components.ErrorBanner
-import com.kintaewnee.shop.ui.components.FieldFrame
 import com.kintaewnee.shop.ui.components.Ic
 import com.kintaewnee.shop.ui.components.Item
-import com.kintaewnee.shop.ui.components.Loader
 import com.kintaewnee.shop.ui.components.LoadingOrError
 import com.kintaewnee.shop.ui.components.Num
-import com.kintaewnee.shop.ui.components.PhoneCard
-import com.kintaewnee.shop.ui.components.PhoneField
-import com.kintaewnee.shop.ui.components.PhoneGroup
 import com.kintaewnee.shop.ui.components.PhoneHead
-import com.kintaewnee.shop.ui.components.PhoneLine
 import com.kintaewnee.shop.ui.components.PhonePage
 import com.kintaewnee.shop.ui.components.PhoneRoot
-import com.kintaewnee.shop.ui.components.PhoneRow
 import com.kintaewnee.shop.ui.components.PhoneRows
 import com.kintaewnee.shop.ui.components.PhoneScroll
 import com.kintaewnee.shop.ui.components.PhoneSegs
-import com.kintaewnee.shop.ui.components.PhoneSwitch
 import com.kintaewnee.shop.ui.components.PintoEmpty
 import com.kintaewnee.shop.ui.components.PlainInput
 import com.kintaewnee.shop.ui.components.PopMenu
 import com.kintaewnee.shop.ui.components.RemoteImage
 import com.kintaewnee.shop.ui.components.T
-import com.kintaewnee.shop.ui.components.TextBtn
 import com.kintaewnee.shop.ui.components.box
 import com.kintaewnee.shop.ui.components.colors
 import com.kintaewnee.shop.ui.components.phoneSwitchColors
-import com.kintaewnee.shop.ui.components.rememberCropPicker
 import com.kintaewnee.shop.ui.components.rememberLoader
 import com.kintaewnee.shop.ui.imageUrl
 import com.kintaewnee.shop.ui.queueLabel
-import com.kintaewnee.shop.ui.satang
 import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.W6
@@ -111,7 +91,6 @@ import com.kintaewnee.shop.ui.theme.W7
 import com.kintaewnee.shop.ui.theme.b
 import com.kintaewnee.shop.ui.thumb
 import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.json.JsonNull
 
 // เมนูบนมือถือ · เจ้าของ: MS-Menu กับ MS-Edit · หน้าร้าน/ครัว: ของหมดอย่างเดียว (SR-FrontSold) · คู่กับ ios/shop/.../PhoneMenu.swift
 
@@ -161,7 +140,7 @@ fun PhoneMenu(edit: Boolean) {
     }
     AskDialog(ask) { ask = null }
     if (adding == "category") NameSheet("เพิ่มหมวด", "เช่น เครื่องดื่ม", "/shop/menu/categories", menu) { adding = "" }
-    if (adding == "ingredient") NameSheet("เพิ่มวัตถุดิบ", "เช่น หมูแดง ไข่ต้ม", "/shop/ingredients", menu) { adding = "" }
+    if (adding == "ingredient") IngredientSheet(null, menu) { adding = "" }
 }
 
 @Composable
@@ -230,89 +209,7 @@ fun PhoneDish(id: String?) {
     if (d == null || (id != null && item == null)) return PhonePage(if (id == null) "เพิ่มเมนู" else "แก้เมนู", refresh = { menu.load() }) {
         if (d == null) LoadingOrError(menu.error) { menu.load() } else PintoEmpty("เมนูนี้ถูกลบแล้ว")
     }
-    DishForm(item, menu)
-}
-
-@Composable
-private fun DishForm(item: MenuItem?, menu: Loader<MenuResponse>) {
-    var name by rememberSaveable { mutableStateOf(item?.name.orEmpty()) }
-    var price by rememberSaveable { mutableStateOf(item?.let { bahtInput(it.price) }.orEmpty()) }
-    var category by rememberSaveable { mutableStateOf(item?.categoryId.orEmpty()) }
-    var about by rememberSaveable { mutableStateOf(item?.description.orEmpty()) }
-    var sheet by remember { mutableStateOf("") }
-    var pickCategory by remember { mutableStateOf(false) }
-    var flipping by remember { mutableStateOf(false) }
-    var created by remember { mutableStateOf<String?>(null) }
-    var ask by remember { mutableStateOf<Ask?>(null) }
-    val ings = menu.data?.ingredients.orEmpty()
-    val cats = menu.data?.categories.orEmpty()
-    val changed = item == null || name != item.name || satang(price) != item.price || about != item.description.orEmpty() || category != item.categoryId.orEmpty()
-    val valid = name.isNotBlank() && (satang(price) ?: 0) > 0
-    val pick = rememberCropPicker(1f, "รูปเมนู") { bmp ->
-        val (full, small) = ImageEncoder.menuPhoto(bmp)
-        if (menu.run { Api.upload("/shop/menu/items/${item?.id}/image", full, small) }) Toast.show("เปลี่ยนรูปแล้ว", good = true) else Toast.show(menu.error ?: "บันทึกไม่สำเร็จ")
-    }
-    PhonePage(
-        if (item == null) "เพิ่มเมนู" else "แก้เมนู", refresh = { menu.load() },
-        actions = {
-            if (item != null) TextBtn("ลบ", Modifier.semantics { contentDescription = "ลบเมนูนี้" }, K.colors.bad) {
-                ask = Ask("ลบ ${item.name}?", "ลูกค้าจะไม่เห็นเมนูนี้อีก", "ลบเมนู") { menu.go({ App.router.back() }) { Api.run("PATCH", "/shop/menu/items/${item.id}", mapOf("deleted" to true)) } }
-            }
-        },
-        foot = {
-            ActButton(if (item == null) "เพิ่มเมนู" else "บันทึก", height = 54.dp, size = 17, radius = 27.dp, enabled = valid && changed, then = {
-                // เพิ่มใหม่แล้วเปิดหน้าแก้ต่อ (ใส่รูป ตัวเลือก) · แก้แล้วกลับรายการ
-                created?.let { App.router.replace(Route.Dish(it)) } ?: App.router.back()
-            }) {
-                val body = mapOf("name" to name.trim(), "price" to (satang(price) ?: 0), "category_id" to category.ifEmpty { JsonNull }, "description" to about.trim())
-                val ok = menu.run { if (item != null) Api.run("PATCH", "/shop/menu/items/${item.id}", body) else created = Api.post<ItemCreated>("/shop/menu/items", body).id }
-                if (ok) Feedback.success()
-                ok
-            }
-        },
-    ) {
-        if (item != null) Box(Modifier.fillMaxWidth().height(196.dp).clip(RoundedCornerShape(20.dp))) {
-            RemoteImage(item.imageUrl, Modifier.fillMaxSize(), Icons.Filled.PhotoCamera)
-            Row(Modifier.align(Alignment.BottomEnd).padding(10.dp).height(42.dp).tap(onClick = pick).background(Color.White, CircleShape).padding(horizontal = 16.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
-                Ic(Icons.Filled.PhotoCamera, 19.dp, K.colors.ink)
-                T(if (item.imageUrl == null) "ใส่รูป" else "เปลี่ยนรูป", b(15, W6))
-            }
-        }
-        PhoneCard {
-            PhoneField("ชื่อเมนู", name, { name = it }, placeholder = "เช่น ข้าวมันไก่ต้ม")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PhoneField("ราคา", price, { price = it }, Modifier.width(140.dp), "45", KeyboardType.Decimal, "บาท")
-                Box(Modifier.weight(1f)) {
-                    FieldFrame("หมวด", Modifier.tap(scale = 0.99f, label = "เลือกหมวด") { pickCategory = true }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            T(cats.firstOrNull { it.id == category }?.name ?: "ไม่ระบุ", b(16, W6), modifier = Modifier.weight(1f), maxLines = 1)
-                            Ic(Icons.Filled.UnfoldMore, 18.dp)
-                        }
-                    }
-                    PopMenu(pickCategory, { pickCategory = false }, listOf(Item("ไม่ระบุ", category.isEmpty()) { category = "" }) + cats.map { c -> Item(c.name, c.id == category) { category = c.id } })
-                }
-            }
-            PhoneField("คำอธิบาย ไม่บังคับ", about, { about = it.take(200) }, placeholder = "เช่น ไก่บ้านต้ม น้ำจิ้มเต้าเจี้ยว", lines = 4)
-        }
-        if (item == null) T("เพิ่มแล้วใส่รูป ตัวเลือก และวัตถุดิบต่อได้", b(14), K.colors.muted, Modifier.padding(horizontal = 4.dp))
-        else PhoneGroup {
-            PhoneSwitch("เปิดขาย", item.available, sub = if (item.available && !item.sellable) item.why(ings) else "ปิดแล้วลูกค้าเห็นทันที", busy = flipping) { on ->
-                flipping = true
-                launchApp(onError = { flipping = false }) {
-                    if (menu.run { Api.run("PATCH", "/shop/menu/items/${item.id}", mapOf("available" to on)) }) Feedback.success()
-                    flipping = false
-                }
-            }
-            PhoneLine()
-            PhoneRow("ตัวเลือก", sub = if (item.groups.isEmpty()) "ยังไม่มี" else item.groups.joinToString(", ") { "${it.name} ${it.choices.size} แบบ" }) { sheet = "options" }
-            PhoneLine()
-            PhoneRow("วัตถุดิบที่ใช้", sub = names(item.ingredients.orEmpty(), ings).ifEmpty { "ยังไม่ผูก" }) { sheet = "link" }
-        }
-        ErrorBanner(menu.error)
-    }
-    AskDialog(ask) { ask = null }
-    if (item != null && sheet == "options") OptionsSheet(item, ings, menu) { sheet = "" }
-    if (item != null && sheet == "link") LinkSheet(item, ings, menu) { sheet = "" }
+    ItemForm(item, menu, wide = false) { r -> if (r != ItemDone.More) App.router.back() }
 }
 
 // ---------- ขายหน้าร้าน ----------

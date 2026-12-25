@@ -25,8 +25,6 @@ type Counts = { favorites?: number; addresses?: number; addressName?: string; co
 
 const DONE = ["cancelled", "rejected"];
 const SPICE_TEXT = { none: "ไม่เผ็ด", mild: "เผ็ดน้อย", normal: "เผ็ดปกติ", hot: "เผ็ดมาก" } as const;
-/** ติดต่อทีมงาน (อีเมลเดียวกับในแชทและหน้าเข้าสู่ระบบ) */
-const TEAM_CONTACT = "teenkaiju21@gmail.com";
 
 const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString(locale(), { month: "long", timeZone: "UTC" });
 
@@ -165,7 +163,6 @@ export default function AccountPage() {
         invite={invite}
         counts={counts}
         problemHref={problemOrder ? `/o/${problemOrder.id}/problem` : "/orders"}
-        contact={TEAM_CONTACT}
         reload={loadAll}
       />
     );
@@ -349,12 +346,7 @@ export default function AccountPage() {
           <AcctSection id="acct-help">{t("ช่วยเหลือและความปลอดภัย")}</AcctSection>
           <div className="acct-card">
             <AcctRow icon="warn" label={t("แจ้งปัญหาออเดอร์")} href={problemOrder ? `/o/${problemOrder.id}/problem` : "/orders"} />
-            <AcctRow
-              icon="help"
-              label={t("ติดต่อและช่วยเหลือ")}
-              sub={TEAM_CONTACT}
-              href={`mailto:${TEAM_CONTACT}?subject=${encodeURIComponent(t("ติดต่อทีมงาน กินแถวนี้"))}`}
-            />
+            <AcctRow icon="help" label={t("ติดต่อและช่วยเหลือ")} sub={t("แชทกับทีมงาน")} href="/chat/team" />
           </div>
         </section>
 

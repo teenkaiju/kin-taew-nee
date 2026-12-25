@@ -54,6 +54,7 @@ import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Labels
 import com.kintaewnee.shop.ui.Route
 import com.kintaewnee.shop.ui.baht
+import com.kintaewnee.shop.ui.components.PhoneTitle
 import com.kintaewnee.shop.ui.components.Ask
 import com.kintaewnee.shop.ui.components.AskDialog
 import com.kintaewnee.shop.ui.components.Card
@@ -127,18 +128,22 @@ fun LeaveCard() {
     AskDialog(ask) { ask = null }
 }
 
+/** root = แท็บแจ้งเตือนบนมือถือ (หัวใหญ่แบบแท็บอื่น) */
 @Composable
-fun NotificationsPage() {
+fun NotificationsPage(root: Boolean = false) {
     val list = rememberLoader<NotificationsResponse>("/notifications?lang=th")
     val d = list.data
     LaunchedEffect(d) {
         if (d?.notifications?.any { !it.read } == true) {
             quiet { Api.run("POST", "/notifications/read") }
+            App.store.alertsSeen()
             App.session.refreshUnread()
         }
     }
+    // มีเรื่องใหม่เข้ามาระหว่างเปิดหน้านี้ค้างไว้
+    LaunchedEffect(App.store.alertsUnread) { if ((App.store.alertsUnread ?: 0) > 0 && d != null) list.load() }
     val columns = rememberColumns()
-    LazyPage("แจ้งเตือนของร้าน", refresh = { list.load() }, gap = 8.dp) {
+    LazyPage("แจ้งเตือนของร้าน", refresh = { list.load() }, gap = 8.dp, header = if (root) ({ PhoneTitle("แจ้งเตือน") }) else null) {
         if (d == null) return@LazyPage item { LoadingOrError(list.error) { list.load() } }
         if (d.notifications.isEmpty()) item { EmptyNote("ยังไม่มีแจ้งเตือน") }
         grid(d.notifications, columns, { it.id }, "noti", 8.dp) { n, m ->
@@ -288,7 +293,8 @@ fun ReviewsPage() {
                     Stars(r.rating.toDouble())
                     T("${r.name ?: "ลูกค้า"} · #${r.code.orEmpty()} · ${BKK.day(r.createdAt)}", KType.caption, K.colors.muted, Modifier.weight(1f), TextAlign.End, 1)
                 }
-                if (r.body.isNullOrEmpty()) Hint("ไม่มีข้อความ") else T(r.body, KType.body)
+                ReviewTags(r.tagLabels)
+                if (!r.body.isNullOrEmpty()) T(r.body, KType.body) else if (r.tagLabels.isEmpty()) Hint("ไม่มีข้อความ")
                 if (!r.reply.isNullOrEmpty()) NoteBox("ร้านตอบ: ${r.reply}")
                 else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
                     val text = draft[r.orderId].orEmpty()
@@ -357,10 +363,13 @@ fun ReportPage() {
             { StatBox("ยอดขาย", baht(revenue), hot = true, modifier = it) },
             { StatBox("ออเดอร์", num(orders), modifier = it) },
             { StatBox("เฉลี่ยต่อออเดอร์", if (orders > 0) baht(revenue / orders) else "–", modifier = it) },
-            { StatBox("ยกเลิก/ปฏิเสธ (เดือนนี้)", num(r.rejectedThisMonth), modifier = it) },
+            { m -> if (period == "today" && r.rejectedToday != null) StatBox("ยกเลิก/ปฏิเสธ (วันนี้)", num(r.rejectedToday), modifier = m) else StatBox("ยกเลิก/ปฏิเสธ (เดือนนี้)", num(r.rejectedThisMonth), modifier = m) },
         )
         stats.chunked(if (LocalScreen.current.pane >= 660.dp) 4 else 2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { it(Modifier.weight(1f)) } }
+        }
+        if (period == "today" && r.hoursToday != null) Section("ยอดวันนี้รายชั่วโมง") {
+            if (r.hours.isEmpty()) Hint("วันนี้ยังไม่มีออเดอร์สำเร็จ") else HourBars(r.hours)
         }
         Section("ยอดรายวัน 7 วันล่าสุด") {
             val top = maxOf(1, week.maxOf { it.revenue })
@@ -375,9 +384,11 @@ fun ReportPage() {
             }
             Hint("นับเฉพาะออเดอร์สำเร็จ · เวลาไทย")
         }
-        Section("เมนูขายดีเดือนนี้") {
-            if (r.topItems.isEmpty()) Hint("ยังไม่มีข้อมูล")
-            r.topItems.forEachIndexed { i, t -> KV("${i + 1}. ${t.name}", "${num(t.qty)} จาน · ${baht(t.revenue)}") }
+        val today = if (period == "today") r.topToday else null
+        val topItems = today ?: r.topItems
+        Section(if (today != null) "เมนูขายดีวันนี้" else "เมนูขายดีเดือนนี้") {
+            if (topItems.isEmpty()) Hint(if (today != null) "วันนี้ยังไม่มีออเดอร์สำเร็จ" else "ยังไม่มีข้อมูล")
+            topItems.forEachIndexed { i, t -> KV("${i + 1}. ${t.name}", "${num(t.qty)} จาน · ${baht(t.revenue)}") }
         }
         Section("วิธีรับอาหาร (เดือนนี้)") {
             if (r.methods.isEmpty()) Hint("ยังไม่มีข้อมูล")

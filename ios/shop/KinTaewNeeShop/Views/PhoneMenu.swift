@@ -17,10 +17,7 @@ struct PhoneMenu: View {
             PhoneTitle(text: edit ? "เมนู" : "ของหมด") {
                 if edit {
                     Menu {
-                        Button("เพิ่มวัตถุดิบ", systemImage: "plus") {
-                            newName = ""
-                            askIngredient = true
-                        }
+                        Button("เพิ่มวัตถุดิบ", systemImage: "plus") { askIngredient = true }
                         Button("เพิ่มหมวด", systemImage: "folder.badge.plus") {
                             newName = ""
                             askCategory = true
@@ -56,11 +53,7 @@ struct PhoneMenu: View {
             Button("เพิ่ม") { create("/shop/menu/categories") }
             Button("ยกเลิก", role: .cancel) {}
         }
-        .alert("เพิ่มวัตถุดิบ", isPresented: $askIngredient) {
-            TextField("เช่น หมูแดง ไข่ต้ม", text: $newName)
-            Button("เพิ่ม") { create("/shop/ingredients") }
-            Button("ยกเลิก", role: .cancel) {}
-        }
+        .sheet(isPresented: $askIngredient) { IngredientSheet(menu: menu) }
         .confirm("ลบวัตถุดิบ \(removing?.name ?? "")?", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { i in
             Button("ลบวัตถุดิบ", role: .destructive) { desk.patch(menu, "/shop/ingredients/\(i.id)", i.id, ["deleted": true]) }
             Button("ยกเลิก", role: .cancel) {}
@@ -171,170 +164,25 @@ struct PhoneField<Content: View>: View {
 struct PhoneItem: View {
     let id: String?
     @StateObject private var menu = Loader<MenuResponse>("/shop/menu")
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Group {
             if let d = menu.data {
                 if let id {
-                    if let i = d.items.first(where: { $0.id == id }) { PhoneItemForm(item: i, menu: menu) } else { PintoEmpty(title: "เมนูนี้ถูกลบแล้ว") }
-                } else { PhoneItemForm(item: nil, menu: menu) }
+                    if let i = d.items.first(where: { $0.id == id }) { form(i) } else { PintoEmpty(title: "เมนูนี้ถูกลบแล้ว") }
+                } else { form(nil) }
             } else { LoadingOrError(error: menu.error) { await menu.load() } }
         }
         .phonePage(id == nil ? "เพิ่มเมนู" : "แก้เมนู")
         .task { await menu.load() }
     }
-}
 
-private struct PhoneItemForm: View {
-    let item: MenuItem?
-    @ObservedObject var menu: Loader<MenuResponse>
-    @EnvironmentObject private var router: Router
-    @Environment(\.dismiss) private var dismiss
-    @State private var name: String
-    @State private var price: String
-    @State private var category: String
-    @State private var about: String
-    @State private var sheet: MenuView.Sheet?
-    @State private var crop: CropJob?
-    @State private var deleting = false
-    @State private var flipping = false
-
-    init(item: MenuItem?, menu: Loader<MenuResponse>) {
-        self.item = item
-        self.menu = menu
-        _name = State(initialValue: item?.name ?? "")
-        _price = State(initialValue: item.map { bahtInput($0.price) } ?? "")
-        _category = State(initialValue: item?.categoryId ?? "")
-        _about = State(initialValue: item?.description ?? "")
-    }
-
-    private var ingredients: [Ingredient] { menu.data?.ingredients ?? [] }
-    private var changed: Bool {
-        item == nil || name != item?.name || satang(price) != item?.price || about != (item?.description ?? "") || category != (item?.categoryId ?? "")
-    }
-    private var valid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && (satang(price) ?? 0) > 0 }
-
-    var body: some View {
-        PhoneScroll(refresh: { await menu.load() }) {
-            if let item { photo(item) }
-            PhoneCard {
-                PhoneField(label: "ชื่อเมนู") { TextField("เช่น ข้าวมันไก่ต้ม", text: $name) }
-                HStack(spacing: 10) {
-                    PhoneField(label: "ราคา") {
-                        HStack {
-                            TextField("45", text: $price).keyboardType(.decimalPad)
-                            Text("บาท").font(.b(15)).foregroundStyle(Theme.muted)
-                        }
-                    }
-                    .frame(maxWidth: 150)
-                    PhoneField(label: "หมวด") {
-                        Menu {
-                            Picker("หมวด", selection: $category) {
-                                Text("ไม่ระบุ").tag("")
-                                ForEach(menu.data?.categories ?? []) { Text($0.name).tag($0.id) }
-                            }
-                        } label: {
-                            HStack {
-                                Text(menu.data?.categories?.first { $0.id == category }?.name ?? "ไม่ระบุ").lineLimit(1)
-                                Spacer(minLength: 0)
-                                Image(systemName: "chevron.up.chevron.down").font(.system(size: 12)).foregroundStyle(Theme.muted)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                    }
-                }
-                PhoneField(label: "คำอธิบาย ไม่บังคับ") {
-                    TextField("เช่น ไก่บ้านต้ม น้ำจิ้มเต้าเจี้ยว", text: $about, axis: .vertical).lineLimit(1...4)
-                        .onChange(of: about) { _, v in if v.count > 200 { about = String(v.prefix(200)) } }
-                }
-            }
-            if let item {
-                PhoneGroup {
-                    PhoneSwitch(title: "เปิดขาย", sub: item.available && !item.sellable ? item.why(ingredients) : "ปิดแล้วลูกค้าเห็นทันที", on: Binding(get: { item.available }, set: { flip(item, $0) }), busy: flipping)
-                    PhoneLine()
-                    Button { sheet = .options(item) } label: { PhoneRow(title: "ตัวเลือก", sub: item.optionGroups.isEmpty ? "ยังไม่มี" : item.optionGroups.map { "\($0.name) \($0.choices.count) แบบ" }.joined(separator: ", ")) }
-                    PhoneLine()
-                    let ids = item.ingredients ?? []
-                    Button { sheet = .link(item) } label: { PhoneRow(title: "วัตถุดิบที่ใช้", sub: ids.isEmpty ? "ยังไม่ผูก" : ids.compactMap { id in ingredients.first { $0.id == id }?.name }.joined(separator: ", ")) }
-                }
-            } else {
-                Text("เพิ่มแล้วใส่รูป ตัวเลือก และวัตถุดิบต่อได้").font(.b(14)).foregroundStyle(Theme.muted).padding(.horizontal, 4)
-            }
-            ErrorBanner(message: menu.error)
+    private func form(_ i: MenuItem?) -> some View {
+        ItemForm(item: i, menu: menu) { r in
+            if case .more = r { return }
+            dismiss()
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            PhoneFoot {
-                ActButton(title: item == nil ? "เพิ่มเมนู" : "บันทึก", height: 54, size: 17, radius: 27) { await save() } then: { after() }.disabled(!valid || !changed)
-            }
-        }
-        .toolbar {
-            if item != nil { ToolbarItem(placement: .topBarTrailing) { Button("ลบ") { deleting = true }.font(.b(16, .semibold)).foregroundStyle(Theme.bad).accessibilityLabel("ลบเมนูนี้") } }
-        }
-        .sheet(item: $sheet) { s in
-            switch s {
-            case .options(let i): OptionsSheet(item: i, ingredients: ingredients, menu: menu).solidSheet()
-            case .link(let i): LinkSheet(item: i, ingredients: ingredients, menu: menu).presentationDetents([.medium, .large]).solidSheet()
-            case .add: EmptyView()
-            }
-        }
-        .sheet(item: $crop) { job in
-            CropView(image: job.image, ratio: 1, title: "รูปเมนู") { img in
-                let (full, small) = await Task.detached(priority: .userInitiated) { ImageEncoder.menuPhoto(img) }.value
-                if await menu.run({ try await APIClient.shared.upload("/shop/menu/items/\(job.target)/image", file: full, thumb: small, as: ImageSaved.self) }) { Toast.show("เปลี่ยนรูปแล้ว", good: true) }
-            }
-        }
-        .confirm("ลบ \(item?.name ?? "")?", isPresented: $deleting) {
-            Button("ลบเมนู", role: .destructive) {
-                guard let item else { return }
-                Task { if await menu.run({ try await APIClient.shared.run("PATCH", "/shop/menu/items/\(item.id)", ["deleted": true]) }) { dismiss() } }
-            }
-            Button("ยกเลิก", role: .cancel) {}
-        } message: { Text("ลูกค้าจะไม่เห็นเมนูนี้อีก") }
-    }
-
-    private func photo(_ i: MenuItem) -> some View {
-        RemoteImage(path: i.imageUrl, icon: "camera")
-            .frame(maxWidth: .infinity).frame(height: 196)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(alignment: .bottomTrailing) {
-                PickImageButton { img in crop = CropJob(image: img, target: i.id) } label: {
-                    Label(i.imageUrl == nil ? "ใส่รูป" : "เปลี่ยนรูป", systemImage: "camera").font(.b(15, .semibold)).foregroundStyle(Theme.ink)
-                        .padding(.horizontal, 16).frame(height: 42).background(.white, in: Capsule())
-                }
-                .padding(10)
-            }
-    }
-
-    private func flip(_ i: MenuItem, _ on: Bool) {
-        flipping = true
-        Task {
-            if await menu.run({ try await APIClient.shared.run("PATCH", "/shop/menu/items/\(i.id)", ["available": on]) }) { Haptic.success() }
-            flipping = false
-        }
-    }
-
-    @State private var created: String?
-
-    private func save() async -> Bool {
-        let clean = name.trimmingCharacters(in: .whitespaces), text = about.trimmingCharacters(in: .whitespacesAndNewlines)
-        let json: [String: Any?] = ["name": clean, "price": satang(price) ?? 0, "category_id": orNull(category.isEmpty ? nil : category), "description": text]
-        let ok: Bool
-        if let item {
-            ok = await menu.run { try await APIClient.shared.run("PATCH", "/shop/menu/items/\(item.id)", json) }
-        } else {
-            ok = await menu.run { created = try await APIClient.shared.post("/shop/menu/items", json: json, as: ItemCreated.self).id }
-        }
-        if ok {
-            Haptic.success()
-            name = clean
-            about = text
-        }
-        return ok
-    }
-
-    /// เพิ่มใหม่แล้วเปิดหน้าแก้ต่อ (ใส่รูป ตัวเลือก) · แก้แล้วกลับรายการ
-    private func after() {
-        if let created { router.menu = [.phone(.item(created))] } else { dismiss() }
     }
 }
 

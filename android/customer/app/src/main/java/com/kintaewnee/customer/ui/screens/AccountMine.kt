@@ -629,6 +629,7 @@ fun AcctReviewsScreen() {
                                     Text(dayText(w.createdAt), style = KType.footnote, color = c.muted)
                                 }
                                 Stars(w.rating)
+                                ReviewTagLine(w.tags)
                                 if (!w.body.isNullOrBlank()) Text(w.body, style = KType.subheadline, color = c.ink)
                                 if (!w.reply.isNullOrBlank()) {
                                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.fill).padding(10.dp)) {
@@ -649,9 +650,9 @@ fun AcctReviewsScreen() {
         }
     }
     editing?.let { w ->
-        ReviewEditDialog(w, onDismiss = { editing = null }) { rating, body ->
+        ReviewEditDialog(w, onDismiss = { editing = null }) { rating, body, tags ->
             scope.launch {
-                try { Api.patchJson("/orders/${w.orderId}/review", mapOf("rating" to rating, "body" to body)); editing = null; load() } catch (e: Exception) { error = e.message; editing = null }
+                try { Api.patchJson("/orders/${w.orderId}/review", mapOf("rating" to rating, "body" to body, "tags" to tags)); editing = null; load() } catch (e: Exception) { error = e.message; editing = null }
             }
         }
     }
@@ -677,10 +678,11 @@ internal fun Stars(rating: Int, size: Int = 16) {
 }
 
 @Composable
-private fun ReviewEditDialog(w: MyReviews.Written, onDismiss: () -> Unit, onSave: (Int, String) -> Unit) {
+private fun ReviewEditDialog(w: MyReviews.Written, onDismiss: () -> Unit, onSave: (Int, String, List<String>) -> Unit) {
     val c = K.colors
     var rating by remember { mutableIntStateOf(w.rating) }
     var body by remember { mutableStateOf(w.body.orEmpty()) }
+    var tags by remember { mutableStateOf(w.tags.orEmpty().toSet()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = c.surface,
@@ -688,10 +690,11 @@ private fun ReviewEditDialog(w: MyReviews.Written, onDismiss: () -> Unit, onSave
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 StarPicker(rating, 34.dp, { rating = it })
+                ReviewTagPicker(tags, { tags = it })
                 Field(body, { body = it.take(300) }, "เล่าเพิ่มเติม (ไม่ใส่ก็ได้)", singleLine = false, minLines = 3)
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(rating, body.trim()) }, enabled = rating in 1..5) { Text("บันทึก", color = c.brand) } },
+        confirmButton = { TextButton(onClick = { onSave(rating, body.trim(), reviewTagCodes(tags)) }, enabled = rating in 1..5) { Text("บันทึก", color = c.brand) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("ยกเลิก", color = c.ink) } },
     )
 }

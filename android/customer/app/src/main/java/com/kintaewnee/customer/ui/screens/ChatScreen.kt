@@ -1,5 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Phone
 import com.kintaewnee.customer.store.OrderWords
 import com.kintaewnee.customer.ui.components.P
@@ -445,6 +446,11 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
                     onPayExtra = { sheet = ChatSheet.PayExtra(it) },
                     onCancelExtra = { ex -> scope.launch { try { Api.postUnit("/orders/$id/extras/${ex.id}/cancel"); load() } catch (e: Exception) { error = e.message } } },
                             onOpenOrder = { oid -> nav.navigate(Routes.order(oid)) },
+                            onSwap = { yes ->
+                                scope.launch {
+                                    try { Api.postUnit("/orders/$id/swaps/${m.id}/answer", mapOf("accept" to yes)); load() } catch (e: Exception) { error = e.message; load() }
+                                }
+                            },
                         )
                     }
                 }
@@ -499,8 +505,7 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (o.status == "completed") PrimaryButton("รีวิวร้าน", { nav.navigate(Routes.order(id)) }, Modifier.weight(1f), orange = true)
                     com.kintaewnee.customer.ui.components.SecondaryButton("มีปัญหา? ติดต่อทีมงาน", {
-                        val subject = Uri.encode("ปัญหาออเดอร์ #${o.code}")
-                        runCatching { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Safety.CONTACT_EMAIL}?subject=$subject"))) }
+                        nav.navigate(Routes.team(o.code))
                     }, Modifier.weight(1f))
                 }
             }
@@ -593,6 +598,7 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
 private fun MessageRow(
     m: ChatMessage, orderId: String, extras: List<OrderExtra>, info: ChatResponse.OrderInfo?, loader: ImageLoader, peerSeen: Long,
     onReport: () -> Unit, onView: () -> Unit, onPayExtra: (OrderExtra) -> Unit, onCancelExtra: (OrderExtra) -> Unit, onOpenOrder: (String) -> Unit,
+    onSwap: (Boolean) -> Unit,
 ) {
     val c = K.colors
     val ctx = LocalContext.current
@@ -637,6 +643,7 @@ private fun MessageRow(
                             runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng(จุดรับของ)"))) }
                         }) { Text("เปิดแผนที่", style = KType.subheadline.semibold(), color = c.ink) }
                     }
+                    "swap" -> SwapCard(m.meta, info?.status.orEmpty(), onSwap)
                     "extra" -> {
                         val ex = extras.firstOrNull { it.id == m.meta?.extraId }
                         if (ex != null) ExtraCard(ex, info?.code.orEmpty(), info?.newTotal, m.mine, onPayExtra, onCancelExtra) else TextBubble(m)
@@ -689,6 +696,37 @@ private fun CardShell(title: String, icon: androidx.compose.ui.graphics.vector.I
             Text(title, style = KType.subheadline.semibold(), color = c.ink)
         }
         content()
+    }
+}
+
+/** ร้านเสนอเมนูราคาเท่ากันแทนของที่หมด ลูกค้าตอบเอง */
+@Composable
+private fun SwapCard(meta: ChatMessage.Meta?, orderStatus: String, answer: (Boolean) -> Unit) {
+    val c = K.colors
+    val state = meta?.status.orEmpty()
+    val open = state == "pending" && orderStatus in setOf("slip_review", "preparing")
+    var busy by remember(state) { mutableStateOf(false) }
+    CardShell("เสนอเมนูแทน", Icons.Outlined.SwapHoriz) {
+        Text("${meta?.from.orEmpty()} หมด เปลี่ยนเป็น ${meta?.to.orEmpty()} ×${meta?.qty ?: 1}", style = KType.subheadline, color = c.ink)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("ราคาเท่าเดิม ${baht((meta?.price ?: 0) * (meta?.qty ?: 1))}", style = KType.subheadline.semibold(), color = c.ink, modifier = Modifier.weight(1f))
+            when {
+                state == "accepted" -> Text("ตกลงแล้ว", style = KType.caption.bold(), color = c.ok)
+                state == "rejected" -> Text("ไม่เปลี่ยน", style = KType.caption.bold(), color = c.muted)
+                open -> Text("รอคุณตอบ", style = KType.caption.bold(), color = c.brand)
+            }
+        }
+        if (open) {
+            PrimaryButton("ตกลงเปลี่ยน", { busy = true; answer(true) }, orange = true, enabled = !busy)
+            TextButton(onClick = { busy = true; answer(false) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("ไม่เปลี่ยน", style = KType.subheadline.semibold(), color = c.ink) }
+        }
+        // ส่งไม่ผ่าน (เน็ตหลุด): ปุ่มกลับมากดได้เอง
+        LaunchedEffect(busy) {
+            if (busy) {
+                delay(6000)
+                busy = false
+            }
+        }
     }
 }
 
@@ -866,7 +904,7 @@ private fun PickupPointSheet(onSend: (String, Double?, Double?) -> Unit) {
 private fun MediaSheet(orderId: String, messages: List<ChatMessage>, loader: ImageLoader, onView: (String) -> Unit) {
     val c = K.colors
     val photos = messages.filter { it.kind == "image" }.reversed()
-    val cards = messages.filter { it.kind in setOf("order", "arrived", "pickup", "extra") }.reversed()
+    val cards = messages.filter { it.kind in setOf("order", "arrived", "pickup", "extra", "swap") }.reversed()
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SheetTitle("รูปและออเดอร์ในแชทนี้")
         Text("รูป", style = KType.subheadline.semibold(), color = c.ink)
@@ -1021,14 +1059,14 @@ private fun PhotoViewer(url: String, loader: ImageLoader, onClose: () -> Unit) {
     }
 }
 
-private fun sameDay(a: Long, b: Long): Boolean {
+internal fun sameDay(a: Long, b: Long): Boolean {
     val f = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
     return f.format(java.util.Date(a * 1000)) == f.format(java.util.Date(b * 1000))
 }
 
 /** ป้ายวันคั่นข้อความ: วันนี้ · เมื่อวาน · วันที่ */
 @Composable
-private fun DayDivider(sec: Long) {
+internal fun DayDivider(sec: Long) {
     val c = K.colors
     val now = System.currentTimeMillis() / 1000
     val label = when {

@@ -9,7 +9,7 @@ package `com.kintaewnee.customer` · Android 8.0 ขึ้นไป (minSdk 26)
 1. ติดตั้ง Android Studio (ฟรี) จาก developer.android.com/studio
 2. ใน Terminal: `cd ~/Desktop/kin-taew-nee && git pull`
 3. Android Studio → **Open** → เลือกโฟลเดอร์ `~/Desktop/kin-taew-nee/android/customer` (ไม่ใช่โฟลเดอร์ `android`)
-4. รอ Gradle sync จบ (ครั้งแรกโหลดนานหน่อย) · ถ้าถามให้ติดตั้ง SDK 35 ให้กดติดตั้ง
+4. รอ Gradle sync จบ (ครั้งแรกโหลดนานหน่อย) · ถ้าถามให้ติดตั้ง SDK 36 ให้กดติดตั้ง
 5. เลือกเครื่อง: ต่อมือถือ Android ที่เปิด USB debugging หรือสร้างเครื่องจำลองใน Device Manager
 6. กด **Run ▶**
 
@@ -36,6 +36,10 @@ Google ยอมให้ ID token กับแอปที่ลงทะเบ
 - `store/` ตะกร้า ร้านโปรด ตำแหน่ง บล็อก/แจ้ง แจ้งเตือน บีบรูป (WebP)
 - `ui/` ธีม (ขาว-ดำ ส้ม #C2410C เป็นจุดเน้น ฟอนต์ Noto Sans Thai) คอมโพเนนต์ และหน้าจอ
 - CI: `.github/workflows/android-native.yml` คอมไพล์ + ถ่ายภาพหน้าจอในเครื่องจำลอง (โหลด APK debug ได้จากหน้า Actions)
+
+## ตัวที่ลงสโตร์
+ตั้งเป้า Android 16 (API 36) ตามเกณฑ์แอปใหม่ของ Google Play ตั้งแต่ 31 ส.ค. 2026 · ใช้ Android Studio Meerkat ขึ้นไป (AGP 8.9)
+ทุก PR ที่แก้แอป `.github/workflows/android-release-check.yml` สร้าง AAB จริงของทั้งสองแอป ตรวจ API เป้าหมายและไลบรารี 16 KB แล้วเปิดกดบน Android 16 ด้วยบิลด์ `smoke` (เหมือนตัวจริงแต่ต่อหลังบ้านจำลองได้ ห้ามแจก)
 
 ## ยังไม่ทำ
 - ลง Play Store (บัญชี Google Play $25 ครั้งเดียว · ต้องมีกุญแจ release + หน้านโยบายความเป็นส่วนตัว)

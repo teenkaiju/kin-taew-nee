@@ -37,7 +37,7 @@ sealed interface Route {
     data class Job(val id: String) : Route
 }
 
-enum class Tab { Home, Chat, Menu, More }
+enum class Tab { Home, Chat, Menu, Alerts, More }
 
 /** ช่องของออเดอร์บนมือถือ */
 enum class Lane { New, Cooking, Ready, Done }
@@ -98,6 +98,9 @@ class Router {
         show(Tab.Home, Route.Slip(id))
     }
 
+    /** ร้านที่ยังไม่อนุมัติไม่มีแท็บแจ้งเตือน: เปิดเป็นหน้าในเพิ่มเติมแทน */
+    fun alertsInMore() = show(Tab.More, Route.Notifications)
+
     /** ปิดหน้าที่เปิดอยู่ในแท็บ กลับไปรายการแรก */
     fun root(t: Tab) = stacks.getValue(t).clear()
 
@@ -127,7 +130,7 @@ class Router {
             "settings" -> show(Tab.More, Route.Settings)
             "holidays" -> show(Tab.More, Route.Holidays)
             "tables" -> show(Tab.More, Route.Tables)
-            "notifications" -> show(Tab.More, Route.Notifications)
+            "notifications" -> show(Tab.Alerts)
             else -> show(Tab.Home)
         }
     }

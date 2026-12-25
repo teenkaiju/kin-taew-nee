@@ -3,6 +3,7 @@
  * - ลูกค้าแจ้งแชทไม่เหมาะสม: POST /orders/:id/report → แอดมินดูที่ /admin/chat-reports (หน้าเรื่องร้องเรียนและธง แท็บแชท)
  * - ลูกค้าบล็อกร้าน: POST/DELETE /shops/:id/block · GET /blocks (ผลของการบล็อกดู services/blocks.ts)
  */
+import { openChatRows, sealChat } from "../lib/chat-crypt.ts";
 import { Hono } from "hono";
 import type { AppEnv } from "../types.ts";
 import { newId, now, requireAdmin, requireUser } from "../services/auth.ts";
@@ -63,20 +64,20 @@ safety.post("/orders/:id/report", requireUser, rateLimit("report", 10, 3600), as
       .bind(order.id, messageId)
       .first<{ id: string }>();
     if (dup) return c.json({ ok: true, id: dup.id });
-    excerpt = [m];
+    excerpt = await openChatRows(c.env, [m], "body");
   } else {
     const { results } = await c.env.DB.prepare(
       "SELECT id, sender, body, created_at FROM order_messages WHERE order_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
     )
       .bind(order.id, EXCERPT_MAX)
       .all<Excerpt>();
-    excerpt = results.reverse();
+    excerpt = (await openChatRows(c.env, results, "body")).reverse();
   }
   const id = newId();
   await c.env.DB.prepare(
     "INSERT INTO chat_reports (id, order_id, shop_id, reporter_id, message_id, reason, excerpt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
   )
-    .bind(id, order.id, order.shop_id, c.var.user!.id, messageId, reason, JSON.stringify(excerpt), now())
+    .bind(id, order.id, order.shop_id, c.var.user!.id, messageId, reason, await sealChat(c.env, JSON.stringify(excerpt)), now())
     .run();
   c.executionCtx.waitUntil(
     notifyAdmins(
@@ -100,13 +101,14 @@ adminChatReports.use("/chat-reports/*", requireUser, requireAdmin);
 
 adminChatReports.get("/chat-reports", async (c) => {
   const open = c.req.query("status") !== "closed";
-  const { results } = await c.env.DB.prepare(
+  const { results: sealed } = await c.env.DB.prepare(
     `SELECT r.id, r.order_id, o.code, r.shop_id, s.name AS shop_name, r.message_id, r.reason, r.excerpt, r.status, r.admin_note,
        r.created_at, r.resolved_at, u.name AS reporter_name,
        (SELECT COUNT(*) FROM chat_reports x WHERE x.shop_id = r.shop_id) AS shop_reports
      FROM chat_reports r JOIN orders o ON o.id = r.order_id JOIN shops s ON s.id = r.shop_id JOIN users u ON u.id = r.reporter_id
      WHERE ${open ? "r.status = 'open'" : "r.status != 'open'"} ORDER BY r.created_at DESC LIMIT 50`
   ).all<Record<string, unknown> & { excerpt: string }>();
+  const results = await openChatRows(c.env, sealed, "excerpt");
   return c.json({
     reports: results.map((r) => {
       let excerpt: Excerpt[] = [];

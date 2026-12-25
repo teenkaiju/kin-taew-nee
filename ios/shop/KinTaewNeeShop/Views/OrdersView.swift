@@ -34,7 +34,7 @@ struct OrdersView: View {
     private func keepAwake() { UIApplication.shared.isIdleTimerDisabled = visible && awake }
 }
 
-/// ออเดอร์ที่ปิดแล้ว 6 ชม. ล่าสุด
+/// ออเดอร์ที่ปิดแล้วทั้งวัน
 struct DoneList: View {
     let orders: [ShopOrder]
     let onSheet: (OrderSheet) -> Void
@@ -42,14 +42,14 @@ struct DoneList: View {
 
     var body: some View {
         if orders.isEmpty {
-            EmptyNote(text: "ยังไม่มีออเดอร์ที่ปิดใน 6 ชม. ล่าสุด")
+            EmptyNote(text: "วันนี้ยังไม่มีออเดอร์ที่ปิด")
         } else {
             VStack(spacing: 0) {
                 ForEach(orders) { o in
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("#\(o.code) · \(o.customer)").font(.kSubheadline.weight(.semibold))
-                            Text("\(Labels.method(o.method)) · \(Labels.status(o.status)) \(BKK.time(o.updatedAt ?? o.createdAt))").hint()
+                            Text("\(Labels.method(o.method)) · \(Labels.status(o.status)) \(closedTime(o))").hint()
                             if store.isOwner, o.paidAt != nil, o.status == "completed" {
                                 Button("แจ้งว่าไม่ได้รับเงิน") { onSheet(.reportUnpaid(o)) }.font(.kFootnote.weight(.semibold)).foregroundStyle(Theme.bad).frame(minHeight: 32)
                             }

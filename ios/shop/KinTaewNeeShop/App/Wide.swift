@@ -212,8 +212,11 @@ struct TopBar: View {
             }
         } else if store.role == .front {
             HStack(spacing: 7) {
-                Circle().fill(store.shop?.isOpen == true ? Theme.online : Theme.muted).frame(width: 9, height: 9)
-                Text(store.shop?.isOpen == true ? "ร้านเปิดอยู่" : "ร้านปิดอยู่").font(.noto(14, .footnote, .semibold))
+                if let s = store.shop {
+                    let now = Int(Date().timeIntervalSince1970)
+                    StatusDot(shop: s, now: now)
+                    Text(StatusDot.word(s, now)).font(.noto(14, .footnote, .semibold))
+                }
             }
             .fixedSize()
         }
@@ -244,7 +247,6 @@ struct TopBar: View {
                     }
                     .fixedSize()
                 }
-                if store.role == .front { PopBadge(count: session.unread) }
             }
             .foregroundStyle(Theme.ink)
             .padding(.leading, 7).padding(.trailing, fit == .full ? 16 : 7)
@@ -286,54 +288,26 @@ struct ShopMenu: View {
     let front: Bool
     let compact: Bool
     @EnvironmentObject private var store: ShopStore
-    @State private var closing = false
+    @State private var open = false
 
     var body: some View {
         if let shop = store.shop {
             TimelineView(.periodic(from: .now, by: 30)) { ctx in
                 let now = Int(ctx.date.timeIntervalSince1970)
                 let busy = shop.busy(now)
-                Menu {
-                    if !front {
-                        if shop.isOpen {
-                            Button("ปิดรับออเดอร์", systemImage: "lock") { closing = true }
-                        } else {
-                            Button("เปิดรับออเดอร์", systemImage: "lock.open") { Task { await store.toggleOpen() } }
-                        }
-                    }
-                    if busy {
-                        Button("เลิกโหมดยุ่ง กลับเป็นปกติ", systemImage: "arrow.uturn.backward") { send(["action": "clear"]) }
-                    } else if shop.isOpen {
-                        Section("ร้านยุ่ง บวกเวลาให้ลูกค้าเห็น 1 ชม.") {
-                            Button("+10 นาที") { send(["action": "extra", "minutes": 10]) }
-                            Button("+20 นาที") { send(["action": "extra", "minutes": 20]) }
-                        }
-                        if shop.acceptDelivery {
-                            Section("พักร้านส่งชั่วคราว") {
-                                Button("พักส่ง 15 นาที") { send(["action": "pause_delivery", "minutes": 15]) }
-                                Button("พักส่ง 30 นาที") { send(["action": "pause_delivery", "minutes": 30]) }
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 7) {
-                        if front { Image(systemName: "clock").font(.system(size: 16, weight: .semibold)) } else {
-                            Circle().fill(!shop.isOpen ? Theme.muted : busy ? Theme.amber : Theme.online).frame(width: 9, height: 9)
-                        }
-                        if !compact { Text(front ? (busy ? "ยุ่งอยู่" : "ร้านยุ่ง") : !shop.isOpen ? "ปิดอยู่" : busy ? "ร้านยุ่ง" : "เปิดรับ") }
+                Button { open = true } label: {
+                    HStack(spacing: 8) {
+                        if front { Image(systemName: "clock").font(.system(size: 16, weight: .semibold)) } else { StatusDot(shop: shop, now: now) }
+                        if !compact { Text(front ? (busy ? "ยุ่งอยู่" : "ร้านยุ่ง") : StatusDot.word(shop, now)) }
                     }
                     .capsule(width: compact ? 48 : nil)
                 }
-                .accessibilityLabel(front ? "โหมดร้านยุ่ง" : shop.isOpen ? "ร้านเปิดรับออเดอร์อยู่ แตะเพื่อปิดหรือตั้งโหมดยุ่ง" : "ร้านปิดอยู่ แตะเพื่อเปิดรับออเดอร์")
+                .accessibilityLabel(front ? "โหมดร้านยุ่ง" : "สถานะร้าน \(StatusDot.word(shop, now)) แตะเพื่อเปลี่ยน")
+                .accessibilityIdentifier("shop-status")
+                .sheet(isPresented: $open) { StatusSheet(now: now) }
             }
-            .confirm("ปิดรับออเดอร์ชั่วคราว?", isPresented: $closing) {
-                Button("ปิดรับออเดอร์", role: .destructive) { Task { await store.toggleOpen() } }
-                Button("ยกเลิก", role: .cancel) {}
-            } message: { Text("ลูกค้าเห็นร้านแต่สั่งไม่ได้ ออเดอร์ที่รับไว้แล้วยังทำต่อได้") }
         }
     }
-
-    private func send(_ json: [String: Any?]) { Task { await store.busy(json) } }
 }
 
 /// เน็ตหลุด: บอกตั้งแต่กี่โมงและทำอะไรได้

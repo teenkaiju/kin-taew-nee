@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, upload } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { compressImage, uploadSlip } from "@/lib/image.ts";
 import { ImageTips, useImageCrop } from "@/components/ImageCrop.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
@@ -71,10 +72,10 @@ const TOPUP_STATUS: Record<string, [string, string]> = translated({
 });
 
 export default function TokensPage() {
-  const [data, setData] = useState<Data | null>(null);
+  const [data, setData] = useState<Data | null>(() => last("/shop/tokens"));
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => {
-    api<Data>("/shop/tokens")
+    fetchRecent<Data>("/shop/tokens")
       .then(setData)
       .catch((e) => setError(e.message));
   }, []);

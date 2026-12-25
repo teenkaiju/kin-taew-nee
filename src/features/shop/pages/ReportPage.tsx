@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, baht, METHOD_TH } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { getLang, t, locale } from "@/lib/i18n.ts";
-import { useNarrow } from "@/lib/use-narrow.ts";
+import { useWide } from "@/lib/use-wide.ts";
 
 type Report = {
   today: string;
@@ -12,17 +13,29 @@ type Report = {
   top_items: { name: string; qty: number; revenue: number }[];
   methods: { method: string; orders: number }[];
   rejected_this_month: number;
+  /** วันนี้ (เวลาไทย): เฉพาะชั่วโมงที่มีออเดอร์สำเร็จ */
+  hours_today?: Hour[];
+  top_today?: { name: string; qty: number; revenue: number }[];
+  rejected_today?: number;
 };
+type Hour = { h: number; orders: number; revenue: number };
+
+/** เติมชั่วโมงที่ไม่มีออเดอร์ระหว่างชั่วโมงแรกกับชั่วโมงล่าสุดเป็น 0 (ไม่ใช่เลขสมมติ: ไม่มีออเดอร์จริง) */
+function fillHours(hours: Hour[] = []): Hour[] {
+  if (!hours.length) return [];
+  const from = hours[0].h;
+  return Array.from({ length: hours[hours.length - 1].h - from + 1 }, (_, i) => hours.find((x) => x.h === from + i) ?? { h: from + i, orders: 0, revenue: 0 });
+}
 
 /** รายงานยอดขาย: นับเฉพาะออเดอร์สำเร็จ เวลาไทย */
 export default function ReportPage() {
-  const [r, setR] = useState<Report | null>(null);
+  const [r, setR] = useState<Report | null>(() => last("/shop/report"));
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<"day" | "month">("day");
   const [period, setPeriod] = useState<"today" | "week" | "month">("today");
-  const narrow = useNarrow();
+  const narrow = !useWide();
   useEffect(() => {
-    api<Report>("/shop/report")
+    fetchRecent<Report>("/shop/report")
       .then(setR)
       .catch((e) => setError(e.message));
   }, []);
@@ -48,22 +61,43 @@ export default function ReportPage() {
       ? new Date(`${l}T00:00:00Z`).toLocaleDateString(loc, { day: "numeric", month: "short", timeZone: "UTC" })
       : new Date(`${l}-01T00:00:00Z`).toLocaleDateString(loc, { month: "short", year: "2-digit", timeZone: "UTC" });
 
+  const topList = (title: string, items: Report["top_items"]) => (
+    <section className="card stack">
+      <h2>{title}</h2>
+      {items.length === 0 && <span className="small muted">{t("ยังไม่มีข้อมูล")}</span>}
+      {items.map((i, n) => (
+        <div key={i.name} className="row between shop-line">
+          <span>
+            {n + 1}. {i.name}
+          </span>
+          <span className="muted">
+            {t("{n} จาน", { n: i.qty })} · {baht(i.revenue)}
+          </span>
+        </div>
+      ))}
+    </section>
+  );
+  const onlyToday = narrow && period === "today";
+  const hours = fillHours(r.hours_today);
+  const hmax = Math.max(1, ...hours.map((x) => x.revenue));
+  const hourly = hours.length ? (
+    <div className="shop-week" role="img" aria-label={t("กราฟยอดขายวันนี้รายชั่วโมง")}>
+      {hours.map((x) => (
+        <div key={x.h} title={`${x.h}:00 · ${baht(x.revenue)} · ${t("{n} ออเดอร์", { n: x.orders })}`}>
+          {x.revenue === hmax && <span className="top">{baht(x.revenue)}</span>}
+          <span className={`bar${x.revenue === hmax ? " now" : ""}`} style={{ height: `${Math.max(2, (x.revenue / hmax) * 80)}%` }} />
+          <span className="d">{x.h}</span>
+        </div>
+      ))}
+    </div>
+  ) : (
+    <span className="small muted">{t("วันนี้ยังไม่มีออเดอร์สำเร็จ")}</span>
+  );
+
   const lists = (
     <div className="grid shop-report-lists">
-      <section className="card stack">
-        <h2>{t("เมนูขายดีเดือนนี้")}</h2>
-        {r.top_items.length === 0 && <span className="small muted">{t("ยังไม่มีข้อมูล")}</span>}
-        {r.top_items.map((i, n) => (
-          <div key={i.name} className="row between shop-line">
-            <span>
-              {n + 1}. {i.name}
-            </span>
-            <span className="muted">
-              {t("{n} จาน", { n: i.qty })} · {baht(i.revenue)}
-            </span>
-          </div>
-        ))}
-      </section>
+      {(onlyToday || !narrow) && topList(t("เมนูขายดีวันนี้"), r.top_today ?? [])}
+      {!onlyToday && topList(t("เมนูขายดีเดือนนี้"), r.top_items)}
       <section className="card stack">
         <h2>{t("วิธีรับอาหาร (เดือนนี้)")}</h2>
         {r.methods.length === 0 && <span className="small muted">{t("ยังไม่มีข้อมูล")}</span>}
@@ -112,10 +146,16 @@ export default function ReportPage() {
             <div className="v">{sum.orders ? baht(Math.round(sum.revenue / sum.orders)) : "–"}</div>
           </div>
           <div>
-            <div className="lbl">{t("ยกเลิก/ปฏิเสธ (เดือนนี้)")}</div>
-            <div className="v">{r.rejected_this_month}</div>
+            <div className="lbl">{onlyToday ? t("ยกเลิก/ปฏิเสธ (วันนี้)") : t("ยกเลิก/ปฏิเสธ (เดือนนี้)")}</div>
+            <div className="v">{onlyToday ? (r.rejected_today ?? 0) : r.rejected_this_month}</div>
           </div>
         </div>
+        {onlyToday && (
+          <>
+            <h2 className="shop-h2">{t("ยอดวันนี้รายชั่วโมง")}</h2>
+            {hourly}
+          </>
+        )}
         <h2 className="shop-h2">{t("ยอดรายวัน 7 วันล่าสุด")}</h2>
         <div className="shop-week" role="img" aria-label={t("กราฟยอดขายรายวัน 7 วันล่าสุด")}>
           {week.map((x, i) => (
@@ -157,6 +197,11 @@ export default function ReportPage() {
           <div className="v">{r.rejected_this_month}</div>
         </div>
       </div>
+
+      <section className="card stack">
+        <h2>{t("ยอดวันนี้รายชั่วโมง")}</h2>
+        {hourly}
+      </section>
 
       <section className="card stack">
         <div className="row between wrap">

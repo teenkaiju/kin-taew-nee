@@ -12,12 +12,18 @@ final class ShopStore: ObservableObject {
     @Published private(set) var shop: MyShop?
     @Published private(set) var role: ShopRole = .owner
     @Published private(set) var orders: [ShopOrder]?
+    /// มีแชทแต่ไม่อยู่หน้าออเดอร์ (ยังไม่จ่าย ยกเลิก หรือจบเกิน 6 ชม.) · ขึ้นเฉพาะเมนูแชท
+    @Published private(set) var chats: [ShopOrder] = []
     @Published private(set) var stats: OrderStats?
+    /// ออเดอร์ที่ปิดแล้วทั้งวัน · ดึงเฉพาะตอนเปิดดู (nil = ยังไม่ได้ดึง ใช้ 6 ชม. ล่าสุดจาก orders ไปก่อน)
+    @Published private(set) var doneDay: DoneResponse?
     @Published private(set) var walkins: [Walkin] = []
     @Published private(set) var couriers: [Courier] = []
     @Published private(set) var newOrders = 0
     @Published private(set) var chatUnread = 0
     @Published private(set) var supportUnread = 0
+    /// แจ้งเตือนของร้านที่ยังไม่อ่าน (nil = ยังไม่รู้ ใช้ค่าจาก /me)
+    @Published var alertsUnread: Int?
     @Published private(set) var refundsPending = 0
     /// พนักงานส่ง: งานที่ยังส่งไม่เสร็จ (หน้างานส่งเป็นคนบอก)
     @Published var activeJobs = 0
@@ -56,6 +62,8 @@ final class ShopStore: ObservableObject {
     private var remindedAt: [String: Int] = [:]
     private(set) var loadingOrders = false
 
+    /// ทุกแชทในเมนูแชท (nil = ยังโหลดไม่เสร็จ)
+    var chatOrders: [ShopOrder]? { orders.map { $0 + chats } }
     var isOwner: Bool { role == .owner || role == .help }
 
     // MARK: - ร้าน
@@ -74,8 +82,11 @@ final class ShopStore: ObservableObject {
     func set(_ s: MyShop) { shop = s }
 
     func reset() {
+        alertsUnread = nil
         shop = nil
         orders = nil
+        chats = []
+        doneDay = nil
         stats = nil
         walkins = []
         couriers = []
@@ -98,12 +109,12 @@ final class ShopStore: ObservableObject {
         shop = r.shop
     }
 
-    func toggleOpen() async {
-        guard let s = shop else { return }
+    /// open · paused (ปิดรับชั่วคราว ต้องกดเปิดเอง) · closed (ปิดร้าน ตั้งเวลาไว้ = เปิดเองวันถัดไป)
+    func setOpen(_ state: String) async {
         do {
-            try await patch(["is_open": !s.isOpen])
+            try await patch(["open_state": state])
             Haptic.success()
-            Toast.show(shop?.isOpen == true ? "เปิดรับออเดอร์แล้ว" : "ปิดรับออเดอร์แล้ว ลูกค้าเห็นร้านแต่สั่งไม่ได้")
+            if let s = shop { Toast.show(s.isOpen ? "เปิดรับออเดอร์แล้ว" : s.openWords) }
         } catch { Toast.show(error) }
     }
 
@@ -145,7 +156,8 @@ final class ShopStore: ObservableObject {
             let r: OrdersResponse = try await api.get("/shop/orders")
             connected()
             let waiting = Set(r.orders.filter { $0.status == "slip_review" }.map(\.id))
-            let unread = r.orders.reduce(0) { $0 + $1.unread }
+            let chatOnly = r.chats ?? []
+            let unread = (r.orders + chatOnly).reduce(0) { $0 + $1.unread }
             let late = dueReminders(r.orders)
             remindedAt = remindedAt.filter { waiting.contains($0.key) }
             for id in late { remindedAt[id] = Int(Date().timeIntervalSince1970) }
@@ -175,6 +187,7 @@ final class ShopStore: ObservableObject {
             seenUnread = unread
             if !incoming.isSubset(of: waiting) { incoming.formIntersection(waiting) }
             if orders != r.orders { withAnimation(Motion.move) { orders = r.orders } }
+            if chats != chatOnly { chats = chatOnly }
             if stats != r.stats { stats = r.stats }
             if walkins != (r.walkins ?? []) { walkins = r.walkins ?? [] }
             if newOrders != waiting.count { newOrders = waiting.count }
@@ -184,6 +197,30 @@ final class ShopStore: ObservableObject {
             missed(error)
             if let m = userMessage(error) { self.error = m }
         }
+    }
+
+    /// ออเดอร์ที่ปิดแล้ว ใหม่สุดก่อน: ทั้งวันจาก loadDone + ที่เพิ่งปิดจากหน้าออเดอร์
+    var closedOrders: [ShopOrder] {
+        let recent = (orders ?? []).filter(\.isClosed)
+        let ids = Set(recent.map(\.id))
+        return (recent + (doneDay?.orders ?? []).filter { !ids.contains($0.id) }).sorted { ($0.updatedAt ?? 0) > ($1.updatedAt ?? 0) }
+    }
+
+    /// เปลี่ยนเมื่อมีออเดอร์ปิดเพิ่มหรือขึ้นวันใหม่ = ต้องดึงทั้งวันใหม่ (ไม่ดึงซ้ำทุก 5 วินาที)
+    var doneKey: String {
+        "\(BKK.today) \((orders ?? []).filter(\.isClosed).compactMap(\.updatedAt).max() ?? 0)"
+    }
+
+    /// "ตั้งแต่เที่ยงคืน" · ร้านที่ขายข้ามคืนเห็นย้อนหลังอย่างน้อย 6 ชม.
+    var doneNote: String {
+        guard let since = doneDay?.since else { return "ย้อนหลัง 6 ชม." }
+        return BKK.clock(since).minute == 0 && BKK.isToday(since) ? "ทั้งวันนี้ ตั้งแต่เที่ยงคืน" : "ตั้งแต่เมื่อวาน \(BKK.time(since))"
+    }
+
+    func loadDone() async {
+        guard shop?.approved == true, role == .owner || role == .front else { return }
+        guard let r: DoneResponse = try? await api.get("/shop/orders/done") else { return }
+        doneDay = r
     }
 
     /// กด "หยุดเสียง ดูทีหลัง" หรือไปตรวจสลิป
@@ -235,6 +272,7 @@ final class ShopStore: ObservableObject {
         }
         supportUnread = b.supportUnread ?? 0
         refundsPending = b.refundsPending ?? 0
+        alertsUnread = b.alertsUnread
     }
 
     func loadCouriers() async {
@@ -263,9 +301,12 @@ final class ShopStore: ObservableObject {
     }
 
     func markRead(_ id: String) {
-        guard let i = orders?.firstIndex(where: { $0.id == id }), orders?[i].unread ?? 0 > 0 else { return }
-        orders?[i].chatUnread = 0
-        let unread = orders?.reduce(0) { $0 + $1.unread } ?? 0
+        if let i = orders?.firstIndex(where: { $0.id == id && $0.unread > 0 }) {
+            orders?[i].chatUnread = 0
+        } else if let i = chats.firstIndex(where: { $0.id == id && $0.unread > 0 }) {
+            chats[i].chatUnread = 0
+        } else { return }
+        let unread = (chatOrders ?? []).reduce(0) { $0 + $1.unread }
         chatUnread = unread
         seenUnread = unread
     }

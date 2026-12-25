@@ -13,7 +13,7 @@ npx wrangler d1 migrations apply kin-taew-nee --local -c "$CONFIG" > d1.log 2>&1
 for f in seed-demo seed-demo-photos seed-ci-shop; do
   npx wrangler d1 execute kin-taew-nee --local -c "$CONFIG" --file "scripts/db/$f.sql" >> d1.log 2>&1 || { tail -30 d1.log; exit 1; }
 done
-nohup npx wrangler dev -c "$CONFIG" --var DEMO_LOGIN:true --port 8787 --ip 0.0.0.0 > backend.log 2>&1 &
+nohup npx wrangler dev -c "$CONFIG" --var DEMO_LOGIN:true --port 8787 --ip "${BACKEND_IP:-0.0.0.0}" > backend.log 2>&1 &
 for _ in $(seq 1 60); do
   if curl -fsS http://localhost:8787/api/auth/config > /dev/null 2>&1; then echo "backend ready"; break; fi
   sleep 2

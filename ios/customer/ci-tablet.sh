@@ -6,7 +6,9 @@ set -uo pipefail
 KIND=${1:-iPad}
 OUT="$PWD/shots/$KIND"
 mkdir -p "$OUT"
-DEVICE=$(xcrun simctl list devices available -j | python3 -c "
+# SIM_ID = เครื่องจำลองที่ scripts/mac-test.sh สร้างไว้
+DEVICE=${SIM_ID:-}
+[ -n "$DEVICE" ] || DEVICE=$(xcrun simctl list devices available -j | python3 -c "
 import json,sys
 kind=sys.argv[1]
 d=json.load(sys.stdin)['devices']
