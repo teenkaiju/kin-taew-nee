@@ -7,7 +7,7 @@ import { PushCard } from "@/components/PushCard.tsx";
 import { ChatPanel } from "@/components/ChatPanel.tsx";
 import { t } from "@/lib/i18n.ts";
 import { Glyph } from "@/features/shop/icons.tsx";
-import { DutySwitch, type Duty } from "@/features/shop/components/DutySwitch.tsx";
+import { DutySwitch, dutyStamp, type Duty } from "@/features/shop/components/DutySwitch.tsx";
 import { ChatIcon } from "@/features/shop/icons.tsx";
 
 const PinIcon = () => (
@@ -89,9 +89,10 @@ export default function DeliveriesPage({ duty }: { duty: Duty }) {
   const setDuty = duty.set;
   const load = useCallback(async () => {
     try {
+      const asked = dutyStamp.n;
       const r = await api<{ jobs: Job[]; on_duty: boolean }>("/shop/deliveries");
       setJobs(r.jobs);
-      setDuty(r.on_duty);
+      if (asked === dutyStamp.n) setDuty(r.on_duty);
       setError(null);
     } catch (e: any) {
       setError(e.message);

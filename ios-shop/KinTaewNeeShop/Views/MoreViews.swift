@@ -489,9 +489,10 @@ struct DeliveriesView: View {
         Group { if screen.wide { WideJobs(list: list, busy: busy, step: step) } else { PhoneJobs(list: list) } }
             .task {
                 while !Task.isCancelled {
+                    let asked = store.dutyStamp
                     await list.load()
                     if list.error == nil { store.connected() }
-                    if let on = list.data?.onDuty { store.set(duty: on) }
+                    if list.error == nil, let on = list.data?.onDuty { store.set(duty: on, asked: asked) }
                     try? await Task.sleep(nanoseconds: 10_000_000_000)
                 }
             }

@@ -7,6 +7,9 @@ import { Switch } from "./Sheet.tsx";
 
 export type Duty = { on: boolean; set: (on: boolean) => void };
 
+/** เปลี่ยนทุกครั้งที่กดสวิตช์และตอนบันทึกเสร็จ · คำตอบรีเฟรชที่ถามไว้ก่อนหน้านั้นเป็นของเก่า ห้ามเอามาทับ */
+export const dutyStamp = { n: 0 };
+
 export function DutySwitch({ role, duty }: { role: "front" | "delivery"; duty: Duty }) {
   const [busy, setBusy] = useState(false);
   const rider = role === "delivery";
@@ -20,12 +23,14 @@ export function DutySwitch({ role, duty }: { role: "front" | "delivery"; duty: D
       : t("ออเดอร์ใหม่จะไม่เด้งเตือน");
   async function flip() {
     setBusy(true);
+    dutyStamp.n++;
     try {
       const r = await api<{ on_duty: boolean }>("/shop/duty", { method: "POST", json: { on: !duty.on } });
       duty.set(r.on_duty);
     } catch (e: any) {
       toast(e.message);
     } finally {
+      dutyStamp.n++;
       setBusy(false);
     }
   }

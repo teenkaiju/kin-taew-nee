@@ -74,9 +74,10 @@ final class ShopStore: ObservableObject {
 
     func load() async {
         do {
+            let stamp = dutyStamp
             let r: ShopResponse = try await api.get("/shop")
             role = r.role ?? .owner
-            onDuty = r.onDuty ?? true
+            set(duty: r.onDuty ?? true, asked: stamp)
             if shop != r.shop { shop = r.shop }
             phase = r.shop == nil ? .none : .ready
         } catch {
@@ -86,10 +87,16 @@ final class ShopStore: ObservableObject {
 
     func set(_ s: MyShop) { shop = s }
 
-    func set(duty: Bool) { if onDuty != duty { onDuty = duty } }
+    /// เปลี่ยนทุกครั้งที่กดสวิตช์และตอนบันทึกเสร็จ · คำตอบที่ถามไว้ก่อนหน้านั้นเป็นของเก่า ห้ามเอามาทับ
+    private(set) var dutyStamp = 0
+
+    /// ค่าจากการรีเฟรช · asked = dutyStamp ตอนเริ่มถาม
+    func set(duty: Bool, asked: Int) { if asked == dutyStamp, onDuty != duty { onDuty = duty } }
 
     /// พนักงานเปิด/ปิดรับงานเอง · ค้างตามที่กดแม้ปิดแอป
     func setDuty(_ on: Bool) async {
+        dutyStamp += 1
+        defer { dutyStamp += 1 }
         do {
             let r: DutySaved = try await api.post("/shop/duty", json: ["on": on])
             onDuty = r.onDuty
