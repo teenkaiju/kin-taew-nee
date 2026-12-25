@@ -89,20 +89,40 @@ final class Toast: ObservableObject {
     @Published private(set) var message: String?
     /// ทำสำเร็จ: มีเครื่องหมายถูกข้างหน้า (มือถือ)
     private(set) var good = false
+    /// ปุ่ม "เลิกทำ" ท้ายข้อความ (มี = ค้าง 5 วินาที)
+    private(set) var undo: (() -> Void)?
     private var hide: Task<Void, Never>?
 
-    static func show(_ text: String, good: Bool = false) {
+    static func show(_ text: String, good: Bool = false, undo: (() -> Void)? = nil) {
         shared.good = good
+        shared.undo = undo
         shared.message = text
         shared.hide?.cancel()
         shared.hide = Task {
-            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            try? await Task.sleep(nanoseconds: undo == nil ? 2_600_000_000 : 5_000_000_000)
             if !Task.isCancelled { shared.message = nil }
         }
     }
 
+    /// กดเลิกทำแล้วปิดข้อความทันที
+    func runUndo() {
+        let work = undo
+        hide?.cancel()
+        message = nil
+        undo = nil
+        work?()
+    }
+
     static func show(_ error: Error) {
         if let m = userMessage(error) { show(m) }
+    }
+}
+
+struct UndoButton: View {
+    var body: some View {
+        Button("เลิกทำ") { Toast.shared.runUndo() }
+            .font(.b(15, .bold)).foregroundStyle(Color(hex: 0xFDBA74))
+            .frame(minWidth: 52, minHeight: 32).contentShape(Rectangle())
     }
 }
 
@@ -111,7 +131,10 @@ struct ToastOverlay: View {
     var body: some View {
         VStack {
             if let m = toast.message {
-                Text(m)
+                HStack(spacing: 14) {
+                    Text(m)
+                    if toast.undo != nil { UndoButton() }
+                }
                     .font(.kSubheadline.weight(.medium))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 18).padding(.vertical, 12)
@@ -123,6 +146,6 @@ struct ToastOverlay: View {
             Spacer()
         }
         .animation(toast.message == nil ? Motion.move : Motion.toastIn, value: toast.message)
-        .allowsHitTesting(false)
+        .allowsHitTesting(toast.undo != nil)
     }
 }

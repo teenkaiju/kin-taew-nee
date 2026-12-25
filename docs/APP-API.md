@@ -218,6 +218,9 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - `POST /places` `{ q }` ค้นหาสถานที่ด้วยชื่อ → `{ places: [{ name, detail, lat, lng }] }` ไม่เกิน 6 ที่ (สั้นกว่า 2 ตัวอักษร = ว่าง) · ไม่ต้องล็อกอิน · ค้นไม่ได้ = 503 `search_down`
   - รายชื่อสถานที่รอบ มจพ. ที่แอดมินใส่ (`/admin/places`) ขึ้นก่อนผลจากแผนที่กลาง รูปแบบเดียวกัน
 - `GET /shops` · `GET /demo/shops` → `shops[].groups`: หมวดในหน้าแรก (8 หมวดใน `shared/dishes.ts` FOOD_GROUPS · 1 ร้านมีได้หลายหมวด · ว่างได้)
+- `PATCH /shop/menu/bulk` (เจ้าของ) `{ ids, available?, price_add?: สตางค์บวกหรือลบ, category_id?: id หรือ null, deleted?: true หรือ false (เลิกลบ) }` → `{ changed }` · ครั้งละไม่เกิน 300 เมนู
+- `PUT /shop/menu/order` `{ items: [id] }` หรือ `{ categories: [id] }` · `PATCH /shop/menu/categories/:id` `{ name }` หรือ `{ deleted: true }` (เมนูไม่หาย) · `POST /shop/menu/reopen` เปิดเมนูและวัตถุดิบที่หมดทั้งหมด
+- `GET /shop/menu` → `category_ideas`: หมวดสำเร็จรูปที่ร้านยังไม่มี · `GET /shops/:id` ไม่ส่งหมวดที่ไม่มีเมนู
 - `GET /shop/setup` (เจ้าของ) → `{ menus, photos, auto: [หมวดที่ระบบจัดให้], steps: { cover, menu, photos, hours, groups } }`
 - `PATCH /shop` `{ food_groups: ["อีสาน"] | null }` ไม่เกิน 3 หมวด · `null` = ระบบจัดจากชื่อเมนู
 - `GET /shop/deliveries` → `jobs[].phone`: มีค่าเฉพาะ `status = "delivering"` นอกนั้น `null`

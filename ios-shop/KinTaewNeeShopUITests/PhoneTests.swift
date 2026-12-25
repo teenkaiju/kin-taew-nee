@@ -167,6 +167,36 @@ final class PhoneTests: XCTestCase {
         shot("18f-added")
     }
 
+    /// จัดหมวด แก้หลายเมนู และเลิกทำ
+    func test2MenuTools() {
+        open("menu")
+        tap(button("จัดการวัตถุดิบและหมวด"), "จัดการวัตถุดิบและหมวด")
+        tap(button("จัดหมวด"), "จัดหมวด")
+        see("แตะเพื่อเพิ่ม")
+        shot("18g-categories")
+        tap(button("+ ของหวาน"), "หมวดของหวาน")
+        see("0 เมนู", 15)
+        tap(app.buttons["ของหวาน, 0 เมนู"].exists ? app.buttons["ของหวาน, 0 เมนู"] : button("ของหวาน"), "ชื่อหมวด")
+        see("เปลี่ยนชื่อหมวด")
+        shot("18h-rename")
+        tap(app.buttons["ยกเลิก"].firstMatch, "ยกเลิก")
+        tap(app.buttons["เสร็จ"].firstMatch, "เสร็จ")
+        tap(button("จัดการวัตถุดิบและหมวด"), "จัดการวัตถุดิบและหมวด")
+        tap(button("แก้หลายเมนู"), "แก้หลายเมนู")
+        see("แตะเมนูที่จะแก้")
+        tap(button("ข้าวมันไก่ต้ม"), "ข้าวมันไก่ต้ม")
+        see("เลือกแล้ว 1 เมนู")
+        shot("18i-bulk")
+        tap(button("แก้ราคา"), "แก้ราคา")
+        see("เมนูละกี่บาท")
+        shot("18j-bulk-price")
+        tap(button("ใช้ราคาใหม่"), "ใช้ราคาใหม่")
+        see("แก้ราคา 1 เมนูแล้ว", 15)
+        shot("18k-undo")
+        tap(app.buttons["เลิกทำ"].firstMatch, "เลิกทำ")
+        see("40฿", 15)
+    }
+
     /// แผงเมนู ＋ ในแชทลูกค้า: 6 ปุ่ม แจ้งเวลา และเสนอเมนูแทนราคาเท่ากัน
     func test2ChatPanel() {
         open("?chat=ci-o2")

@@ -409,7 +409,10 @@ struct IngredientNames: Decodable {
     let suggest: [String]
 }
 struct ItemCreated: Decodable { let id: String }
-struct MenuResponse: Decodable { let items: [MenuItem]; let categories: [MenuCategory]?; let ingredients: [Ingredient]? }
+struct MenuResponse: Decodable { let items: [MenuItem]; let categories: [MenuCategory]?; let ingredients: [Ingredient]?
+    /// หมวดสำเร็จรูปที่ร้านยังไม่มี เรียงตามเมนูของร้าน
+    let categoryIdeas: [String]?
+}
 
 // MARK: - แชท
 
