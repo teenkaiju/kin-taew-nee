@@ -250,14 +250,14 @@ export default function SearchPage() {
 
 /** คำแนะนำ (คำว่าง = หมวดที่มีร้านขาย) · โหลดไม่ได้ก็แค่ไม่ขึ้น ยังกดค้นหาได้ */
 function useSuggest(word: string, on: boolean) {
-  const [list, setList] = useState<Suggest[]>([]);
+  const [got, setGot] = useState<{ empty: boolean; list: Suggest[] }>({ empty: true, list: [] });
   useEffect(() => {
     if (!on) return;
     let alive = true;
     const timer = setTimeout(
       () => {
         api<{ suggest: Suggest[] }>(`/search?q=${encodeURIComponent(word)}`).then(
-          (r) => alive && setList(r.suggest),
+          (r) => alive && setGot({ empty: !word, list: r.suggest }),
           () => {}
         );
       },
@@ -268,7 +268,8 @@ function useSuggest(word: string, on: boolean) {
       clearTimeout(timer);
     };
   }, [word, on]);
-  return list;
+  // เพิ่งล้างช่องหรือเพิ่งเริ่มพิมพ์: ไม่เอาของอีกแบบมาโชว์ค้าง
+  return got.empty === !word ? got.list : [];
 }
 
 function SuggestRow({ s, word, onPick }: { s: Suggest; word: string; onPick: () => void }) {

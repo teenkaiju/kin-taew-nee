@@ -12,6 +12,8 @@ struct SearchPage: View {
     @State private var q = ""
     @State private var sent = ""
     @State private var suggest: [FoodSuggestion] = []
+    /// หมวดที่มีร้านขาย โชว์ตอนช่องยังว่าง · จำของรอบก่อนไว้ เปิดมาเห็นทันที
+    @State private var groups: [FoodSuggestion] = APIClient.shared.last(SearchPage.groupsPath, as: SearchResponse.self)?.suggest ?? []
     @State private var found: FoodFound?
     @State private var error: String?
     /// กดลองใหม่ = เพิ่มเลขให้ .task ทำซ้ำ
@@ -24,6 +26,7 @@ struct SearchPage: View {
     @FocusState private var typing: Bool
 
     private static let key = "ktn.search.recent"
+    private static let groupsPath = "/search?q="
 
     private var word: String { q.trimmingCharacters(in: .whitespaces) }
     /// พิมพ์ค้างไว้แล้วปิดแป้นพิมพ์ ก็ยังเห็นคำแนะนำ
@@ -44,7 +47,11 @@ struct SearchPage: View {
         .background(Theme.bgSoft)
         .toolbar(.hidden, for: .navigationBar)
         .swipeBack()
-        .onAppear { if q.isEmpty { typing = true } }
+        .onAppear {
+            if q.isEmpty { typing = true }
+            // ไม่ผูกกับ .task: ระหว่างหน้ากำลังเลื่อนเข้า งานใน .task ถูกยกเลิกได้แล้วหมวดจะไม่ขึ้น
+            Task { await loadGroups() }
+        }
         .task(id: word) { await loadSuggest() }
         .task(id: "\(tries) \(sent)") { await search() }
         .sheet(isPresented: $showLogin) { LoginView() }
@@ -87,9 +94,9 @@ struct SearchPage: View {
             .padding(.bottom, -8)
             pills(recent)
         }
-        if !suggest.isEmpty {
+        if !groups.isEmpty {
             Text("วันนี้กินอะไรดี?").font(.kHeadline).foregroundStyle(Theme.ink).padding(.top, 8)
-            pills(suggest.map(\.text))
+            pills(groups.map(\.text))
         }
     }
 
@@ -204,10 +211,18 @@ struct SearchPage: View {
         UserDefaults.standard.set(list, forKey: Self.key)
     }
 
+    private func loadGroups() async {
+        for wait in [0, 2, 5] {
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000) }
+            if let r = try? await APIClient.shared.fetch(Self.groupsPath, as: SearchResponse.self, keep: true) { groups = r.suggest; return }
+        }
+    }
+
     /// หน่วงระหว่างพิมพ์ · โหลดไม่ได้ก็แค่ไม่ขึ้น ยังกดค้นหาได้
     private func loadSuggest() async {
         let w = word
-        if !w.isEmpty { try? await Task.sleep(nanoseconds: 150_000_000) }
+        guard !w.isEmpty else { suggest = []; return }
+        try? await Task.sleep(nanoseconds: 150_000_000)
         if Task.isCancelled { return }
         if let r = try? await FoodFound.reply(w), !Task.isCancelled { suggest = r.suggest }
     }

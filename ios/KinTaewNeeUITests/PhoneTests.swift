@@ -102,6 +102,7 @@ final class PhoneTests: XCTestCase {
         app.swipeDown(velocity: 2000)
         sleep(1)
         button("ค้นหา")
+        sees("อีสาน", "หมวดในหน้าค้นหา")
         shot("04-search")
         app.typeText("ข้าว")
         sleep(2)
