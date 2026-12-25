@@ -8,28 +8,40 @@ struct KinTaewNeeApp: App {
     @StateObject private var cart = CartStore()
     @StateObject private var favorites = FavoritesStore()
     @AppStorage(AppTheme.storageKey) private var theme = AppTheme.system.rawValue
+    @StateObject private var updater = AppUpdateChecker()
 
     init() { AppFonts.register() }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environmentObject(session)
-                .environmentObject(cart)
-                .environmentObject(favorites)
-                .tint(Theme.ink)
-                .font(.kBody)
-                .preferredColorScheme(AppTheme(rawValue: theme)?.scheme)
-                .task {
-                    await session.start()
-                    await PushManager.shared.refresh()
+            Group {
+                // เวอร์ชันเก่ากว่าขั้นต่ำที่หลังบ้านตั้ง = หน้าให้อัปเดตแทนทั้งแอป
+                if let rule = updater.required {
+                    UpdateRequiredView(rule: rule) { await updater.check() }
+                } else {
+                    RootView()
                 }
-                .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { Task { await PushManager.shared.refresh() } }
+            }
+            .environmentObject(session)
+            .environmentObject(cart)
+            .environmentObject(favorites)
+            .tint(Theme.ink)
+            .font(.kBody)
+            .preferredColorScheme(AppTheme(rawValue: theme)?.scheme)
+            .task {
+                await session.start()
+                await PushManager.shared.refresh()
+            }
+            .task { await updater.check() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    Task { await PushManager.shared.refresh() }
+                    Task { await updater.check() }
                 }
-                .onChange(of: session.user?.id) { _, id in
-                    if id != nil { Task { await PushManager.shared.upload() } }
-                }
+            }
+            .onChange(of: session.user?.id) { _, id in
+                if id != nil { Task { await PushManager.shared.upload() } }
+            }
         }
     }
 }

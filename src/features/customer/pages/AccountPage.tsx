@@ -7,6 +7,7 @@ import { fetchRecent, last } from "@/lib/recent.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { useSession } from "@/app/session.tsx";
+import { webVersion } from "@/lib/version.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { locale, t } from "@/lib/i18n.ts";
@@ -356,7 +357,7 @@ export default function AccountPage() {
         </div>
 
         <p className="acct-foot">
-          {t("กินแถวนี้ · เวอร์ชันเว็บ")}
+          {t("กินแถวนี้ · เวอร์ชันเว็บ {0}", { 0: webVersion("customer") })}
           {!user.is_demo && (
             <>
               <br />

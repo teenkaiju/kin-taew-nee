@@ -14,6 +14,7 @@ import { Glyph } from "@/features/shop/icons.tsx";
 import { SheetRow } from "@/features/shop/components/Sheet.tsx";
 import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
 import { toast } from "@/lib/motion.tsx";
+import { webVersion } from "@/lib/version.ts";
 
 /** กลุ่มและลำดับเดียวกับแอป (ios/shop PhoneMore / WideMore) */
 const GROUPS: { label: string; links: [href: string, icon: string, label: string][] }[] = [
@@ -156,6 +157,7 @@ export default function MorePage({
         <SheetRow icon="logout" label={t("ออกจากระบบ")} onClick={() => logoutTo(reload, "/shop")} />
       </div>
       <span className="small muted">{t('ติดตั้งลงหน้าจอโฮม: Android กด "ติดตั้งแอป" · iPhone กดแชร์ → เพิ่มไปยังหน้าจอโฮม')}</span>
+      <span className="small muted">{t("เวอร์ชันเว็บ {0}", { 0: webVersion("shop") })}</span>
     </div>
   );
 }

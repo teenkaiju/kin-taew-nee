@@ -1,0 +1,38 @@
+{
+  "customer": {
+    "version": "0.1.0",
+    "ios": {
+      "project": "ios/customer/KinTaewNee.xcodeproj",
+      "scheme": "KinTaewNee",
+      "bundleId": "com.kintaewnee.customer"
+    },
+    "android": {
+      "dir": "android/customer",
+      "applicationId": "com.kintaewnee.customer"
+    },
+    "web": {
+      "worker": "kin-taew-nee"
+    }
+  },
+  "shop": {
+    "version": "0.1.0",
+    "ios": {
+      "project": "ios/shop/KinTaewNeeShop.xcodeproj",
+      "scheme": "KinTaewNeeShop",
+      "bundleId": "com.kintaewnee.shop"
+    },
+    "android": {
+      "dir": "android/shop",
+      "applicationId": "com.kintaewnee.shop"
+    },
+    "web": {
+      "worker": "kin-taew-nee-shop"
+    }
+  },
+  "admin": {
+    "version": "0.1.0",
+    "web": {
+      "worker": "kin-taew-nee-admin"
+    }
+  }
+}

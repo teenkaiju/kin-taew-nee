@@ -32,6 +32,7 @@ const KIND: Record<string, string> = {
   order_lookup: "ค้นหาออเดอร์",
   admin_roles: "สิทธิ์แอดมิน",
   maintenance: "ปิดปรับปรุง",
+  app_version: "เวอร์ชันแอป",
   broadcast: "ประกาศถึงผู้ใช้",
   invite: "ตั้งค่าชวนเพื่อน",
   payback: "บันทึกโอนคืนร้าน",

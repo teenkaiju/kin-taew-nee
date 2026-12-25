@@ -12,6 +12,19 @@ if (hasFirebase) apply(plugin = "com.google.gms.google-services")
 // Client ID แบบ Web ของ Google (ไม่ใช่ความลับ) · ว่าง = แอปถามจาก GET /auth/config ของเซิร์ฟเวอร์
 val googleWebClientId = (project.findProperty("ktn.googleWebClientId") as String?) ?: ""
 
+// เลขเวอร์ชันที่คนเห็นอยู่ที่ versions.json รากโปรเจกต์ (แอปละ 1 เลข ใช้ร่วม iOS, Android และเว็บ · docs/RELEASE-APPS.md)
+// หาไฟล์ขึ้นไปทีละชั้น จึงไม่ผูกกับที่ตั้งโฟลเดอร์แอป
+val versionsJson = generateSequence(rootDir) { it.parentFile }.map { it.resolve("versions.json") }.firstOrNull { it.isFile }
+val versionFromFile = versionsJson?.let { (groovy.json.JsonSlurper().parse(it) as Map<*, *>)["customer"] as Map<*, *>? }?.get("version") as String?
+
+// GitHub Actions (.github/workflows/release-apps.yml) ส่งมาด้วย -Pktn.versionName= -Pktn.versionCode= (เลขบิลด์) · สร้างเองในเครื่อง = เลขจาก versions.json · บิลด์ 1
+val ktnVersionName = (project.findProperty("ktn.versionName") as String?)?.takeIf { it.isNotBlank() } ?: versionFromFile ?: "0.0.0"
+val ktnVersionCode = (project.findProperty("ktn.versionCode") as String?)?.toIntOrNull() ?: 1
+
+// กุญแจเซ็นแอปสำหรับ Play Store (upload key): อ่านจากตัวแปรแวดล้อมที่ GitHub Actions ตั้งจาก secrets
+// ไม่มี = เซ็นด้วยกุญแจ debug เหมือนเดิม (ลงเครื่องตัวเอง/แจกเพื่อนได้ แต่ส่ง Play Store ไม่ได้) · ห้ามใส่กุญแจใน repo
+val releaseKeystore = System.getenv("KTN_KEYSTORE_FILE")?.takeIf { it.isNotBlank() && file(it).exists() }
+
 android {
     namespace = "com.kintaewnee.customer"
     compileSdk = 36
@@ -21,20 +34,31 @@ android {
         minSdk = 26
         // Google Play รับแอปใหม่ที่ตั้งเป้า API 36 ขึ้นไปเท่านั้น (ตั้งแต่ 31 ส.ค. 2026)
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = ktnVersionCode
+        versionName = ktnVersionName
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
         // ตัวเลือก ktn.* ของชุดทดสอบ: เปิดเฉพาะ debug และ smoke · ตัวที่ลงสโตร์เป็น false เสมอ
         buildConfigField("boolean", "TEST_HOOKS", "false")
         buildConfigField("boolean", "FIREBASE", hasFirebase.toString())
     }
 
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("upload") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("KTN_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KTN_KEY_ALIAS")
+                keyPassword = System.getenv("KTN_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // ยังไม่มีกุญแจเซ็นของจริง: ใช้กุญแจ debug ไปก่อน (ลงเครื่องตัวเอง/แจกเพื่อนได้ · ขึ้น Play Store ต้องตั้งกุญแจจริง)
-            signingConfig = signingConfigs.getByName("debug")
+            // มีกุญแจจริงจาก secrets = เซ็นด้วยกุญแจนั้น · ไม่มี = กุญแจ debug (ขึ้น Play Store ไม่ได้)
+            signingConfig = if (releaseKeystore != null) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
         }
         debug { buildConfigField("boolean", "TEST_HOOKS", "true") }
         // เหมือน release ทุกอย่าง (R8 ย่อโค้ด) แต่ต่อหลังบ้านจำลองได้ · ใช้ใน android-release-check.yml เท่านั้น ห้ามแจกหรือลงสโตร์
