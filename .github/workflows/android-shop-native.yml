@@ -1,18 +1,18 @@
 name: Android shop app
 
-# คอมไพล์แอปร้านค้า Android (android-shop-native/) แล้วเปิดในเครื่องจำลอง ต่อกับหลังบ้านในเครื่องที่มีข้อมูลจำลอง
+# คอมไพล์แอปร้านค้า Android (android/shop/) แล้วเปิดในเครื่องจำลอง ต่อกับหลังบ้านในเครื่องที่มีข้อมูลจำลอง
 # ถ่ายภาพทุกหน้า · ได้ APK แบบ debug ให้ดาวน์โหลดลองลงมือถือ ไม่อัปโหลดไปไหน ไม่แตะข้อมูลจริง
 on:
   pull_request:
     paths:
-      - "android-shop-native/**"
+      - "android/shop/**"
       - "scripts/ci-shop-*.sh"
       - "scripts/db/seed-ci-*.sql"
       - ".github/workflows/android-shop-native.yml"
   push:
     branches: [main]
     paths:
-      - "android-shop-native/**"
+      - "android/shop/**"
       - ".github/workflows/android-shop-native.yml"
 
 permissions:
@@ -30,21 +30,21 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK
-        working-directory: android-shop-native
+        working-directory: android/shop
         run: |
           ./gradlew --no-daemon assembleDebug lintDebug > ../build.log 2>&1 || { grep -E "^e: |error:|FAILURE|What went wrong" -A 2 ../build.log | head -200; tail -30 ../build.log; exit 1; }
           grep -E "^w: " ../build.log | head -40 || true
-          grep -E "(Warning|Error): " app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt | sed 's#.*/android-shop-native/##' | cut -c1-220 | head -60 || true
+          grep -E "(Warning|Error): " app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt | sed 's#.*/android/shop/##' | cut -c1-220 | head -60 || true
           tail -3 ../build.log
       - uses: actions/upload-artifact@v4
         with:
           name: kin-taew-nee-shop-debug-apk
-          path: android-shop-native/app/build/outputs/apk/debug/*.apk
+          path: android/shop/app/build/outputs/apk/debug/*.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: android-shop-lint
-          path: android-shop-native/app/build/reports/lint-results-debug.html
+          path: android/shop/app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
       - uses: actions/setup-node@v4
         with:
@@ -66,7 +66,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: bash -c 'F=0; bash android-shop-native/ci-screenshots.sh || F=1; bash android-shop-native/ci-phone.sh || F=1; bash android-shop-native/ci-tablet.sh || F=1; exit $F'
+          script: bash -c 'F=0; bash android/shop/ci-screenshots.sh || F=1; bash android/shop/ci-phone.sh || F=1; bash android/shop/ci-tablet.sh || F=1; exit $F'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

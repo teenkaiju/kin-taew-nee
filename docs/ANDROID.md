@@ -4,14 +4,14 @@
 
 | ใคร | ทำอะไร | โฟลเดอร์ |
 |---|---|---|
-| ทีมเว็บ + iOS | เว็บทุกหน้า หลังบ้าน ฐานข้อมูล แอป iOS | `src/` `worker/` `shared/` `migrations/` `ios/` `ios-shop/` |
-| คนทำ Android | แอป Android ทั้งสองตัว | `android-native/` (ลูกค้า) `android-shop-native/` (ร้านค้า) |
+| ทีมเว็บ + iOS | เว็บทุกหน้า หลังบ้าน ฐานข้อมูล แอป iOS | `src/` `worker/` `shared/` `migrations/` `ios/customer/` `ios/shop/` |
+| คนทำ Android | แอป Android ทั้งสองตัว | `android/customer/` (ลูกค้า) `android/shop/` (ร้านค้า) |
 
 ฟีเจอร์ใหม่ออกบนเว็บกับ iOS ก่อน แล้ว Android ทำตาม
 
 ## เริ่มงานครั้งแรก
-1. อ่าน [HANDOFF.md](HANDOFF.md) → [PRODUCT-RULES.md](PRODUCT-RULES.md) → [APP-API.md](APP-API.md) → README ของแอปที่จะทำ ([ลูกค้า](../android-native/README.md) · [ร้านค้า](../android-shop-native/README.md))
-2. เปิดโฟลเดอร์ `android-native/` หรือ `android-shop-native/` ใน Android Studio (JDK 17) แล้วกด Run
+1. อ่าน [HANDOFF.md](HANDOFF.md) → [PRODUCT-RULES.md](PRODUCT-RULES.md) → [APP-API.md](APP-API.md) → README ของแอปที่จะทำ ([ลูกค้า](../android/customer/README.md) · [ร้านค้า](../android/shop/README.md))
+2. เปิดโฟลเดอร์ `android/customer/` หรือ `android/shop/` ใน Android Studio (JDK 17) แล้วกด Run
 3. ขอสิทธิ์เข้า repo และค่าที่เป็นความลับจากเจ้าของโปรเจกต์ตัวต่อตัว ห้ามส่งผ่าน GitHub หรือแชทของ AI
 
 ## หางานจากไหน
@@ -22,7 +22,7 @@
 
 ## ทำแต่ละงาน
 1. แตก branch จาก `main` ล่าสุด ชื่อ `android/ชื่องานสั้นๆ` · 1 PR = 1 เรื่อง
-2. ใช้ iOS เป็นต้นแบบ ไฟล์ชื่อคู่กัน เช่น `ios-shop/.../Views/PhoneMenu.swift` กับ `android-shop-native/.../ui/screens/PhoneMenu.kt` · กฎและข้อความไทยต้องตรงกัน ส่วนท่าทางของระบบ (ปุ่มกลับ แผ่นล่าง) ทำแบบ Android
+2. ใช้ iOS เป็นต้นแบบ ไฟล์ชื่อคู่กัน เช่น `ios/shop/.../Views/PhoneMenu.swift` กับ `android/shop/.../ui/screens/PhoneMenu.kt` · กฎและข้อความไทยต้องตรงกัน ส่วนท่าทางของระบบ (ปุ่มกลับ แผ่นล่าง) ทำแบบ Android
 3. ใช้ชิ้นส่วนที่มีใน `ui/components/` ก่อนสร้างใหม่ · ทำทั้งมือถือ (`Phone*.kt`) และจอกว้าง (`Wide*.kt`)
 4. เพิ่มการกดจริงใน `ci-phone.sh` / `ci-phone-flow.py` / `ci-tablet*` ของแอปนั้น
 5. ก่อน push รัน `npm run check` · หลัง push รอ GitHub Actions ให้เขียว แล้วเปิดดูภาพหน้าจอใน artifact ด้วยตา

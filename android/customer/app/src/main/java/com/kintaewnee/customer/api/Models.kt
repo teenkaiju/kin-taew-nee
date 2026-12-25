@@ -1,0 +1,571 @@
+package com.kintaewnee.customer.api
+
+import com.kintaewnee.customer.ui.baht
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+// รูปแบบข้อมูลตาม API ของเว็บ (เหมือน ios/customer/KinTaewNee/API/Models.swift)
+// ชื่อ snake_case แปลงเป็น camelCase อัตโนมัติ (Json namingStrategy) · เงินเป็นสตางค์ · เวลาเป็น Unix วินาที
+
+@Serializable
+data class Methods(val pickup: Boolean = false, val delivery: Boolean = false, val dinein: Boolean = false) {
+    fun has(m: String) = when (m) {
+        "pickup" -> pickup
+        "delivery" -> delivery
+        "dinein" -> dinein
+        else -> true
+    }
+}
+
+@Serializable
+data class DeliveryConfig(val minOrder: Int? = null, val feeTiers: List<Tier>? = null, val rules: List<Rule>? = null) {
+    @Serializable data class Tier(val upToKm: Double, val fee: Int)
+    @Serializable data class Rule(val type: String, val minSubtotal: Int? = null, val discount: Int? = null)
+
+    /** "ส่ง 10฿ ใน 1 กม. · 20฿ ถึง 3 กม. · ส่งฟรีเมื่อซื้อครบ 200฿" */
+    val text: String
+        get() {
+            val tiers = feeTiers ?: return ""
+            if (tiers.isEmpty()) return ""
+            val parts = tiers.sortedBy { it.upToKm }.mapIndexed { i, x ->
+                if (i == 0) "ส่ง ${baht(x.fee)} ใน ${km(x.upToKm)} กม." else "${baht(x.fee)} ถึง ${km(x.upToKm)} กม."
+            }.toMutableList()
+            for (r in rules.orEmpty()) {
+                if (r.type == "free_over" && r.minSubtotal != null) parts += "ส่งฟรีเมื่อซื้อครบ ${baht(r.minSubtotal)}"
+                if (r.type == "discount_over" && r.minSubtotal != null && r.discount != null) parts += "ลดค่าส่ง ${baht(r.discount)} เมื่อซื้อครบ ${baht(r.minSubtotal)}"
+            }
+            return parts.joinToString(" · ")
+        }
+
+    private fun km(v: Double) = if (v == Math.rint(v)) v.toInt().toString() else v.toString()
+}
+
+object Queue {
+    /** เหมือน shared/queue.ts waitMinutes */
+    fun wait(ahead: Int, prep: Int, perOrder: Double): Int =
+        max(1, (prep + max(0, ahead) * max(0.0, perOrder)).roundToInt())
+}
+
+@Serializable
+data class ShopSummary(
+    val id: String,
+    val imageUrl: String? = null,
+    val name: String,
+    val cuisine: String? = null,
+    val lat: Double? = null,
+    val lng: Double? = null,
+    val description: String = "",
+    val isOpen: Boolean = false,
+    val sponsored: Boolean? = null,
+    val methods: Methods = Methods(),
+    val delivery: DeliveryConfig? = null,
+    val prepMinutes: Int = 10,
+    val rating: Double? = null,
+    val ratingCount: Int? = null,
+    val queueCount: Int = 0,
+    val queueMinutes: Double = 0.0,
+) {
+    val waitMinutes: Int get() = Queue.wait(queueCount, prepMinutes, queueMinutes)
+    val queueText: String get() = if (queueCount > 0) "$queueCount คิว · ~$waitMinutes นาที" else "ไม่มีคิว"
+}
+
+@Serializable data class ShopsResponse(val shops: List<ShopSummary> = emptyList())
+
+/** weight = น้ำหนักสุ่มลำดับ (Token ต่อวัน หรืองบต่อวันที่ปรับตามจังหวะ) · newShop = ร้านใหม่ได้น้ำหนักเพิ่ม */
+@Serializable data class Banner(val id: String, val shopId: String, val shopName: String, val imageUrl: String, val weight: Double = 1.0, val newShop: Boolean? = null)
+@Serializable data class BannersResponse(val banners: List<Banner> = emptyList())
+
+@Serializable
+data class MenuHit(
+    val id: String,
+    val name: String,
+    val price: Int,
+    val imageUrl: String? = null,
+    val available: Boolean = true,
+    val shopId: String,
+    val shopName: String,
+    val shopOpen: Boolean = true,
+)
+@Serializable data class SearchResponse(val items: List<MenuHit> = emptyList())
+
+@Serializable data class OptChoice(val id: String, val name: String, val price: Int = 0, val soldOut: Boolean? = null)
+
+@Serializable data class OptGroup(val id: String, val name: String, val min: Int = 0, val max: Int = 1, val choices: List<OptChoice> = emptyList())
+
+@Serializable
+data class MenuItem(
+    val id: String,
+    val categoryId: String? = null,
+    val name: String,
+    val description: String? = null,
+    val price: Int,
+    val available: Int = 1,
+    val imageUrl: String? = null,
+    val options: List<OptGroup>? = null,
+) {
+    val isAvailable: Boolean get() = available != 0
+    val hasOptions: Boolean get() = !options.isNullOrEmpty()
+}
+
+@Serializable data class PublicPromo(val id: String, val name: String, val text: String? = null, val available: Boolean? = null)
+
+@Serializable data class Deal(val kind: String, val saving: Int, val name: String? = null)
+
+@Serializable
+data class ShopDetail(
+    val shop: Shop,
+    val categories: List<Category> = emptyList(),
+    val items: List<MenuItem> = emptyList(),
+    val promos: List<PublicPromo>? = null,
+    val deals: Map<String, Deal>? = null,
+) {
+    @Serializable
+    data class Shop(
+        val id: String,
+        val imageUrl: String? = null,
+        val name: String,
+        val description: String = "",
+        val lat: Double? = null,
+        val lng: Double? = null,
+        val cuisine: String? = null,
+        val isOpen: Boolean = false,
+        val methods: Methods = Methods(),
+        val delivery: DeliveryConfig? = null,
+        val prepMinutes: Int = 10,
+        val rating: Double? = null,
+        val ratingCount: Int? = null,
+        val queueCount: Int = 0,
+        val queueMinutes: Double = 0.0,
+        val pickupSlots: Boolean? = null,
+        val payshop: PayShop? = null,
+        val hours: Hours? = null,
+        val busy: Busy? = null,
+        val closure: ClosureNotice? = null,
+    ) {
+        @Serializable data class PayShop(val pickup: Boolean = false, val dinein: Boolean = false)
+        /** โหมดยุ่ง: นาทีที่บวก (รวมใน prepMinutes แล้ว) · พักการส่งถึงเมื่อไร */
+        @Serializable data class Busy(val extraMin: Int = 0, val deliveryPausedUntil: Long? = null, val deliveryOffered: Boolean = false)
+
+        val waitMinutes: Int get() = Queue.wait(queueCount, prepMinutes, queueMinutes)
+        fun payshopAllowed(method: String): Boolean {
+            val p = payshop ?: return false
+            return when (method) {
+                "pickup" -> p.pickup
+                "dinein" -> p.dinein
+                else -> false
+            }
+        }
+    }
+
+    @Serializable data class Category(val id: String, val name: String)
+}
+
+@Serializable
+data class Quote(
+    val subtotal: Int = 0,
+    val deliveryFee: Int = 0,
+    val discount: Int = 0,
+    val discountCode: String? = null,
+    val discountError: String? = null,
+    val total: Int = 0,
+    val distanceM: Double? = null,
+    val promoDiscount: Int? = null,
+    val promos: List<Applied>? = null,
+    val freeDelivery: Boolean? = null,
+) {
+    @Serializable data class Applied(val id: String, val name: String, val amount: Int)
+}
+
+@Serializable
+data class PublicCode(
+    val code: String,
+    val description: String = "",
+    val audience: String = "",
+    val endsAt: Long? = null,
+    val left: Int? = null,
+) {
+    val id: String get() = code
+}
+@Serializable data class CodesResponse(val codes: List<PublicCode> = emptyList())
+
+@Serializable data class CreatedOrder(val id: String)
+
+@Serializable
+data class OrderDetail(
+    val order: Order,
+    val queue: QueueInfo? = null,
+    val items: List<Item> = emptyList(),
+    val chatUnread: Int? = null,
+    /** ส่วนเพิ่มจากคำขอเพิ่มเมนูที่ร้านรับแล้ว */
+    val extrasTotal: Int? = null,
+    val shop: ShopInfo,
+    val promptpayHint: String? = null,
+    /** เรื่องคืนเงิน (ร้านปฏิเสธ/ยกเลิกหลังจ่าย) */
+    val refund: Refund? = null,
+    /** กินที่ร้าน: ทุกรอบของโต๊ะนี้ */
+    val rounds: List<Round>? = null,
+) {
+    @Serializable
+    data class Order(
+        val id: String,
+        val code: String,
+        val method: String,
+        val status: String,
+        val subtotal: Int? = null,
+        val deliveryFee: Int? = null,
+        val total: Int,
+        val discount: Int? = null,
+        val discountCode: String? = null,
+        val promoDiscount: Int? = null,
+        val promoText: String? = null,
+        val payMethod: String = "promptpay",
+        val paidClaimedAt: Long? = null,
+        val deliveryNote: String? = null,
+        val deliveryLat: Double? = null,
+        val deliveryLng: Double? = null,
+        val distanceM: Double? = null,
+        val tableLabel: String? = null,
+        val pickupCode: String? = null,
+        val qrExpiresAt: Long? = null,
+        val qrActive: Boolean? = null,
+        val hasSlip: Boolean? = null,
+        val rejectReason: String? = null,
+        val cancelReason: String? = null,
+        val createdAt: Long,
+        val paidAt: Long? = null,
+        val pickupAt: Long? = null,
+        val tableSession: String? = null,
+        val slipCheck: SlipCheck? = null,
+        val queueNo: Int? = null,
+        /** เวลาที่แนบสลิป และเวลาที่อาหารพร้อม/ออกไปส่ง */
+        val slipUploadedAt: Long? = null,
+        val readyAt: Long? = null,
+    ) {
+        /** ใบเสร็จออกได้เมื่อจ่ายแล้ว (ร้านยืนยันเงินเข้า) */
+        val hasReceipt: Boolean get() = paidAt != null && status !in setOf("pending_payment", "awaiting_slip")
+    }
+
+    @Serializable data class SlipCheck(val autoPassed: Boolean? = null, val amountRead: Int? = null, val amountMatch: Boolean? = null)
+
+    @Serializable data class QueueInfo(
+        val no: Int? = null, val ahead: Int? = null, val waitMin: Int? = null, val calling: Int? = null, val slipWaitMin: Int? = null,
+    )
+
+    @Serializable
+    data class Refund(
+        val id: String,
+        val amount: Int,
+        val reason: String = "",
+        /** awaiting_info · awaiting_transfer · sent · done · disputed */
+        val status: String,
+        val channel: String? = null,
+        val accountHint: String? = null,
+        val hasSlip: Boolean? = null,
+        val deadlineAt: Long? = null,
+    )
+
+    @Serializable data class Round(val id: String, val code: String, val status: String, val total: Int, val createdAt: Long = 0)
+
+    @Serializable
+    data class Item(
+        val id: String,
+        val menuItemId: String = "",
+        val name: String,
+        val price: Int,
+        val qty: Int,
+        val optionsText: String? = null,
+        val note: String? = null,
+        val choices: List<String>? = null,
+    )
+
+    @Serializable
+    data class ShopInfo(
+        val id: String,
+        val name: String,
+        val phone: String? = null,
+        val promptpayName: String? = null,
+        val lat: Double? = null,
+        val lng: Double? = null,
+    )
+
+    val isTerminal: Boolean get() = order.status in setOf("completed", "cancelled", "rejected")
+    /** หน้าออเดอร์หยุดโหลดใหม่เมื่อจบแล้วและไม่มีเรื่องคืนเงินค้าง */
+    val isSettled: Boolean get() = isTerminal && (refund == null || refund.status == "done")
+}
+
+/** บัญชีรับเงินคืนที่บันทึกไว้ (API ส่งแค่เลขแบบปิดบางส่วน) */
+@Serializable data class SavedRefundAccount(val channel: String, val bank: String? = null, val accountName: String = "", val accountHint: String? = null, val updatedAt: Long = 0)
+@Serializable data class SavedRefundResponse(val saved: SavedRefundAccount? = null)
+@Serializable data class DisputeResponse(val dispute: Dispute? = null) {
+    @Serializable data class Dispute(val kind: String = "", val slipShared: Boolean = false, val canShare: Boolean = false)
+}
+
+@Serializable
+data class OrderRow(
+    val id: String,
+    val code: String,
+    val status: String,
+    val method: String,
+    val total: Int,
+    val shopName: String,
+    val createdAt: Long,
+    val pickupCode: String? = null,
+    val itemCount: Int? = null,
+    val itemSummary: String? = null,
+    val shopId: String? = null,
+    val queueNo: Int? = null,
+    /** awaiting_info · awaiting_transfer · sent · done · disputed */
+    val refundStatus: String? = null,
+)
+@Serializable data class OrdersResponse(val orders: List<OrderRow> = emptyList())
+
+@Serializable
+data class ChatMessage(
+    val id: String,
+    val body: String = "",
+    val createdAt: Long,
+    val mine: Boolean = false,
+    /** text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ) · swap (ร้านเสนอเมนูแทน) */
+    val kind: String? = null,
+    val meta: Meta? = null,
+) {
+    /** ข้อมูลการ์ดในแชท (ใช้เฉพาะช่องที่การ์ดแต่ละแบบมี) */
+    @Serializable
+    data class Meta(
+        val orderId: String? = null,
+        val code: String? = null,
+        val status: String? = null,
+        val method: String? = null,
+        val total: Int? = null,
+        val pickupCode: String? = null,
+        val items: List<Line>? = null,
+        val note: String? = null,
+        val lat: Double? = null,
+        val lng: Double? = null,
+        val extraId: String? = null,
+        /** เสนอเมนูแทน (kind swap): เมนูที่หมด → เมนูราคาเท่ากัน */
+        val from: String? = null,
+        val to: String? = null,
+        val price: Int? = null,
+        val qty: Int? = null,
+        /** รูปในแชท (kind image): ชื่อไฟล์ในเซิร์ฟเวอร์ · ดูรูปผ่าน /orders/:id/messages/:mid/photo */
+        val photo: String? = null,
+    ) {
+        @Serializable data class Line(val name: String, val qty: Int)
+    }
+}
+
+/** คำขอเพิ่มเมนูในออเดอร์เดิม */
+@Serializable
+data class OrderExtra(
+    val id: String,
+    val items: List<Line> = emptyList(),
+    val note: String = "",
+    val amount: Int = 0,
+    /** pending · accepted · rejected · paid_review · paid · cancelled */
+    val status: String,
+    val hasSlip: Boolean = false,
+    val createdAt: Long = 0,
+) {
+    @Serializable data class Line(val itemId: String, val name: String, val qty: Int, val price: Int)
+
+    val statusText: String
+        get() = when (status) {
+            "pending" -> "รอร้านตอบ"
+            "accepted" -> "ร้านรับแล้ว"
+            "rejected" -> "ร้านไม่รับ"
+            "paid_review" -> "แนบสลิปแล้ว รอร้านเช็ก"
+            "paid" -> "จ่ายแล้ว"
+            else -> "ยกเลิกแล้ว"
+        }
+}
+
+@Serializable
+data class ChatResponse(
+    val messages: List<ChatMessage> = emptyList(),
+    val open: Boolean = false,
+    val closesNote: String? = null,
+    /** ลูกค้าบล็อกร้านนี้ไว้ (ร้านส่งข้อความหาไม่ได้) */
+    val blocked: Boolean? = null,
+    val extras: List<OrderExtra>? = null,
+    val order: OrderInfo? = null,
+    /** ร้านเปิดดูแชทล่าสุด (ข้อความเราก่อนเวลานี้ = อ่านแล้ว) */
+    val peerSeenAt: Long? = null,
+    /** ร้านกำลังพิมพ์ */
+    val peerTyping: Boolean? = null,
+    /** ปิดเสียงแจ้งเตือนแชทนี้อยู่ */
+    val muted: Boolean? = null,
+    /** บรรทัดสถานะออเดอร์ในแชท */
+    val events: List<ChatEvent>? = null,
+    /** ออเดอร์จบแล้ว: แชทลบเองเวลานี้ */
+    val deletesAt: Long? = null,
+) {
+    @Serializable
+    data class OrderInfo(
+        val code: String,
+        val status: String,
+        val method: String,
+        val total: Int,
+        val newTotal: Int = 0,
+        val pickupCode: String? = null,
+    )
+}
+
+/** ออเดอร์ของฉันที่ร้านนี้ (เลือกส่งเข้าแชท) */
+@Serializable
+data class ShareableOrder(
+    val id: String,
+    val code: String,
+    val status: String,
+    val method: String,
+    val total: Int,
+    val createdAt: Long,
+    val itemSummary: String? = null,
+)
+@Serializable data class ShareableResponse(val orders: List<ShareableOrder> = emptyList())
+
+/** แถวในแท็บแชท (GET /chats) */
+@Serializable
+data class ChatRow(
+    val orderId: String,
+    val code: String,
+    val status: String,
+    val shopId: String,
+    val shopName: String,
+    val createdAt: Long,
+    val lastBody: String? = null,
+    val lastMine: Boolean = false,
+    val lastAt: Long? = null,
+    val unread: Int = 0,
+    val open: Boolean = false,
+    /** ออเดอร์จบแล้ว: เวลาที่แชทจะลบเอง (unix วินาที) · ยังเปิด = null */
+    val deletesAt: Long? = null,
+) {
+    val id: String get() = orderId
+}
+
+/** บรรทัดสถานะออเดอร์ในแชท เช่น "ร้านรับออเดอร์แล้ว เริ่มทำอาหาร" */
+@Serializable data class ChatEvent(val at: Long, val text: String)
+
+/** GET /chats/unread: จำนวนแชทที่ยังไม่อ่าน (ตัวเลขบนแท็บแชท) */
+@Serializable data class ChatUnreadResponse(val chats: Int = 0, /** ทีมงานตอบแล้วยังไม่อ่าน */ val team: Int = 0, /** ข้อความล่าสุดที่ยังไม่อ่าน (ใช้รู้ว่ามีข้อความใหม่) */ val latest: Latest? = null) {
+    @Serializable data class Latest(val at: Long = 0)
+}
+/** ห้องทีมงานในแท็บแชท · last = null คือยังไม่เคยคุย */
+@Serializable data class TeamChatRow(val unread: Int = 0, val last: Last? = null) {
+    @Serializable data class Last(val body: String, val mine: Boolean = false, val at: Long)
+    val words: String get() = last?.let { if (it.mine) "คุณ: ${it.body}" else it.body } ?: "มีปัญหาหรือสงสัยอะไร ทักทีมงานได้"
+}
+@Serializable data class ChatsResponse(val chats: List<ChatRow> = emptyList(), val team: TeamChatRow? = null)
+
+/** แชทกับทีมงาน (GET /team-chat) */
+@Serializable data class TeamMessage(val id: String, val authorName: String? = null, val body: String, val createdAt: Long, val mine: Boolean = false, val kind: String? = null)
+@Serializable data class TeamChatResponse(val messages: List<TeamMessage> = emptyList(), @SerialName("case") val kase: TeamCase? = null, val help: List<HelpTopic>? = null)
+/** เคสล่าสุดกับทีมงาน · ให้ดาวได้ภายใน 7 วันหลังปิด */
+@Serializable data class TeamCase(val no: Int, val title: String = "", val open: Boolean = false, val canRate: Boolean = false, val stars: Int? = null)
+/** เมนูช่วยเหลือ (ข้อความมาจากเซิร์ฟเวอร์ shared/help-topics.ts) */
+@Serializable data class HelpTopic(val id: String, val icon: String = "", val title: String, val answers: List<Answer> = emptyList()) {
+    @Serializable data class Answer(val q: String, val steps: List<String> = emptyList(), val url: String? = null, val go: String? = null)
+}
+
+@Serializable data class BlocksResponse(
+    val shopIds: List<String> = emptyList(),
+    /** ร้านที่บล็อก ใหม่สุดก่อน (หลังบ้าน #75) · ไม่มี = API เก่า */
+    val shops: List<BlockedShop> = emptyList(),
+)
+@Serializable data class BlockedShop(val id: String, val name: String = "", val imageUrl: String? = null)
+
+@Serializable
+data class AppNotification(
+    val id: String,
+    val kind: String = "",
+    val title: String,
+    val body: String = "",
+    val url: String = "",
+    val createdAt: Long,
+    val read: Boolean = false,
+)
+@Serializable data class NotificationsResponse(val notifications: List<AppNotification> = emptyList(), val days: Int? = null)
+
+@Serializable
+data class SpinMenu(
+    val id: String,
+    val name: String,
+    val price: Int,
+    val imageUrl: String? = null,
+    val shopId: String,
+    val shopName: String,
+)
+@Serializable data class SpinMenuResponse(val items: List<SpinMenu> = emptyList())
+
+@Serializable
+data class Me(val user: User? = null, val needs: Needs? = null, val unread: Int? = null) {
+    @Serializable
+    data class User(
+        val id: String,
+        val email: String = "",
+        val name: String = "",
+        val nickname: String? = null,
+        val homeNote: String? = null,
+        val promoOptIn: Boolean? = null,
+        val avatarUrl: String? = null,
+        val role: String = "customer",
+        val isDemo: Boolean? = null,
+        val via: String? = null,
+    )
+
+    @Serializable data class Needs(val terms: String? = null, val shopTerms: Boolean? = null, val profile: Boolean? = null)
+}
+
+@Serializable
+data class AuthConfig(val demo: Boolean? = null, val app: App? = null) {
+    /** googleWebClientId: Client ID แบบ Web สำหรับ Credential Manager บน Android (เซิร์ฟเวอร์ส่งให้ ไม่ใช่ความลับ) */
+    @Serializable data class App(val google: Boolean = false, val line: Boolean = false, val apple: Boolean? = null, val email: Boolean? = null, val googleWebClientId: String? = null)
+}
+
+@Serializable data class FavoritesResponse(val shopIds: List<String> = emptyList())
+
+/** คำตอบล็อกอิน/ต่ออายุ (docs/APP-API.md) */
+@Serializable data class TokenPair(val accessToken: String, val expiresIn: Int, val refreshToken: String, val refreshExpiresIn: Int? = null)
+
+/** เวลาเปิดร้าน: นาทีนับจากเที่ยงคืนเวลาไทย · days[0] = อาทิตย์ (ตรงกับ shared/hours.ts) */
+@Serializable data class Hours(val auto: Boolean = false, val days: List<List<List<Int>>> = emptyList())
+
+/** วันหยุดร้าน (วันนี้ หรือที่จะถึงภายใน 7 วัน) วันที่ "YYYY-MM-DD" */
+@Serializable data class ClosureNotice(val from: String, val to: String, val note: String? = null, val now: Boolean = false, val reopen: String = "")
+
+@Serializable data class Review(val rating: Int, val body: String? = null, val tags: List<String>? = null, val reply: String? = null, val createdAt: Long = 0, val name: String = "")
+@Serializable data class ReviewsResponse(val reviews: List<Review> = emptyList())
+
+/** สั่งอีกครั้ง (/orders/again): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 */
+@Serializable data class AgainOrder(val id: String, val total: Int = 0, val shop: AgainShop, val items: List<AgainItem> = emptyList()) {
+    @Serializable data class AgainShop(val id: String, val name: String, val isOpen: Boolean = false, val prepMinutes: Int = 10, val queueMinutes: Double = 0.0, val queueCount: Int = 0)
+    @Serializable data class AgainItem(val menuItemId: String = "", val name: String, val qty: Int = 1)
+}
+@Serializable data class AgainResponse(val orders: List<AgainOrder> = emptyList())
+
+/** ประวัติการจ่ายรายเดือน (/orders/history?month=YYYY-MM) */
+@Serializable data class PaymentsHistory(
+    val month: String,
+    val months: List<String> = emptyList(),
+    val orders: List<Row> = emptyList(),
+    val paid: Int = 0,
+    val refunded: Int = 0,
+    val spent: Int = 0,
+) {
+    @Serializable data class Row(
+        val id: String, val code: String, val status: String, val total: Int, val createdAt: Long,
+        val paidAt: Long? = null, val shopName: String = "", val refundStatus: String? = null, val refundAmount: Int? = null,
+    )
+}
+
+/** /account/delete-check: ok = ลบได้ · block.error = เหตุผลที่ยังลบไม่ได้ */
+@Serializable data class DeleteCheck(val ok: Boolean = true, val block: Block? = null) {
+    @Serializable data class Block(val code: String = "", val error: String = "")
+}
+
+/** ช่วงนัดรับ (/shops/:id/slots): at = เวลา (วินาที) · left = เหลือกี่ที่ */
+@Serializable data class PickupSlot(val at: Long, val left: Int = 0)
+@Serializable data class SlotsResponse(val slots: List<PickupSlot> = emptyList())

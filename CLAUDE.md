@@ -15,11 +15,11 @@
 ทีมเว็บ + iOS ทำเว็บ หลังบ้าน และ iOS · Android มีคนอื่นทำต่อ · กติกาเต็มและคิวงานอยู่ที่ `docs/ANDROID.md`
 
 **ค่าเริ่มต้น: ทำเว็บและ iOS**
-- ฟีเจอร์ลูกค้า (เว็บ `src/`, iOS `ios/`) และร้านค้า (เว็บ `src/features/shop/`, iOS `ios-shop/`) ต้องทำให้ครบทั้งเว็บและ iOS ในงานเดียวกัน
-- ห้ามแก้ `android-native/` และ `android-shop-native/` เว้นแต่ผู้ใช้สั่งให้ทำ Android หรือแก้ข้อมูลทดสอบร่วมแล้วชุดทดสอบ Android พัง
+- ฟีเจอร์ลูกค้า (เว็บ `src/`, iOS `ios/customer/`) และร้านค้า (เว็บ `src/features/shop/`, iOS `ios/shop/`) ต้องทำให้ครบทั้งเว็บและ iOS ในงานเดียวกัน
+- ห้ามแก้ `android/customer/` และ `android/shop/` เว้นแต่ผู้ใช้สั่งให้ทำ Android หรือแก้ข้อมูลทดสอบร่วมแล้วชุดทดสอบ Android พัง
 - แก้ `FEATURES.md` / `FEATURES-SHOP.md` ในงานเดียวกัน: ช่อง Android ใส่ ❌ หรือ ⚠️ พร้อมหมายเหตุ และเพิ่มแถวใน "คิวงาน" ของ `docs/ANDROID.md`
 - API ต้องไม่ทำให้แอป Android ที่ใช้อยู่พัง: เพิ่มช่องได้ ห้ามลบ เปลี่ยนชื่อ เปลี่ยนชนิด หรือบังคับช่องใหม่ · จำเป็นจริงให้ถามเจ้าของก่อน
 
 **ถ้าผู้ใช้บอกว่าทำ Android**
-- แก้เฉพาะ `android-native/` `android-shop-native/` กับแถวของ Android ในตารางฟีเจอร์และ `docs/ANDROID.md` · ใช้ iOS เป็นต้นแบบ
+- แก้เฉพาะ `android/customer/` `android/shop/` กับแถวของ Android ในตารางฟีเจอร์และ `docs/ANDROID.md` · ใช้ iOS เป็นต้นแบบ
 - ต้องการ API เพิ่ม ให้เปิด Issue ไม่แก้หลังบ้านเอง

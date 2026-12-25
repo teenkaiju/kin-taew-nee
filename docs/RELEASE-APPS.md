@@ -6,8 +6,8 @@
 
 | แอป | ใช้ที่ | ที่ตั้งโปรเจกต์ (อยู่ใน versions.json ด้วย) |
 |---|---|---|
-| `customer` แอปลูกค้า | iOS · Android · เว็บลูกค้า | `ios/` · `android-native/` · worker `kin-taew-nee` |
-| `shop` แอปร้านค้า | iOS · Android · เว็บร้านค้า | `ios-shop/` · `android-shop-native/` · worker `kin-taew-nee-shop` |
+| `customer` แอปลูกค้า | iOS · Android · เว็บลูกค้า | `ios/customer/` · `android/customer/` · worker `kin-taew-nee` |
+| `shop` แอปร้านค้า | iOS · Android · เว็บร้านค้า | `ios/shop/` · `android/shop/` · worker `kin-taew-nee-shop` |
 | `admin` เว็บแอดมิน | เว็บอย่างเดียว | worker `kin-taew-nee-admin` |
 
 - **เลขที่คนเห็น** `MAJOR.MINOR.PATCH` เช่น `1.4.2` · PATCH = แก้บั๊ก · MINOR = เพิ่มฟีเจอร์ · MAJOR = เปลี่ยนใหญ่ หรือแอปเก่าคุยกับ API ไม่ได้แล้ว
@@ -39,7 +39,7 @@
 ## อะไรต้องผ่านสโตร์ อะไรไม่ต้อง
 
 - **ไม่ต้องผ่านสโตร์:** ร้าน เมนู ราคา โค้ดส่วนลด แบนเนอร์ กติกา ทุกอย่างที่แอปดึงจาก API · merge เข้า `main` แล้วขึ้นเลย
-- **ต้องผ่านสโตร์:** หน้าจอใหม่ ปุ่มใหม่ โค้ดในตัวแอป (`ios/`, `android-native/`, `ios-shop/`, `android-shop-native/`) · ต้องสร้างเวอร์ชันใหม่ ส่งเข้าช่องทดสอบ แล้วส่งตรวจ
+- **ต้องผ่านสโตร์:** หน้าจอใหม่ ปุ่มใหม่ โค้ดในตัวแอป (`ios/customer/`, `android/customer/`, `ios/shop/`, `android/shop/`) · ต้องสร้างเวอร์ชันใหม่ ส่งเข้าช่องทดสอบ แล้วส่งตรวจ
 
 ## บังคับอัปเดต (เวอร์ชันขั้นต่ำ)
 
@@ -51,7 +51,7 @@
 - ขั้นต่ำว่าง = ไม่บังคับ · ลิงก์สโตร์ว่าง = หน้าอัปเดตไม่มีปุ่มไปสโตร์ (ยังไม่ได้ลงสโตร์ แอปไม่แครช) · เน็ตหลุด = ไม่บล็อก
 - ลิงก์ต้องเป็น `https://apps.apple.com/...` (iOS) และ `https://play.google.com/...` (Android)
 - ใช้เมื่อ API เปลี่ยนจนแอปเก่าพัง หรือแอปเก่ามีบั๊กร้ายแรง · ปล่อยเวอร์ชันใหม่ในสโตร์ให้ผ่านตรวจก่อน แล้วค่อยขึ้นขั้นต่ำ
-- โค้ด: `shared/app-version.ts`, `worker/services/app-version.ts`, iOS `ios/KinTaewNee/App/AppUpdate.swift`, Android `store/AppUpdate.kt` + `ui/screens/UpdateScreen.kt`
+- โค้ด: `shared/app-version.ts`, `worker/services/app-version.ts`, iOS `ios/customer/KinTaewNee/App/AppUpdate.swift`, Android `store/AppUpdate.kt` + `ui/screens/UpdateScreen.kt`
 
 ## สร้างไฟล์แอปอัตโนมัติ (`.github/workflows/release-apps.yml`)
 

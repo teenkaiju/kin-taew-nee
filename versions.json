@@ -2,12 +2,12 @@
   "customer": {
     "version": "0.1.0",
     "ios": {
-      "project": "ios/KinTaewNee.xcodeproj",
+      "project": "ios/customer/KinTaewNee.xcodeproj",
       "scheme": "KinTaewNee",
       "bundleId": "com.kintaewnee.customer"
     },
     "android": {
-      "dir": "android-native",
+      "dir": "android/customer",
       "applicationId": "com.kintaewnee.customer"
     },
     "web": {
@@ -17,12 +17,12 @@
   "shop": {
     "version": "0.1.0",
     "ios": {
-      "project": "ios-shop/KinTaewNeeShop.xcodeproj",
+      "project": "ios/shop/KinTaewNeeShop.xcodeproj",
       "scheme": "KinTaewNeeShop",
       "bundleId": "com.kintaewnee.shop"
     },
     "android": {
-      "dir": "android-shop-native",
+      "dir": "android/shop",
       "applicationId": "com.kintaewnee.shop"
     },
     "web": {

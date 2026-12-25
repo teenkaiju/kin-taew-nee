@@ -11,7 +11,7 @@
 
 **สัญลักษณ์:** ✅ มีแล้ว · ⚠️ มีบางส่วน · ❌ ยังไม่มี · — ไม่ใช้กับแพลตฟอร์มนี้
 
-ไฟล์อ้างอิง: เว็บ `src/features/customer/` · iOS `ios/KinTaewNee/` · Android `android-native/app/src/main/java/com/kintaewnee/customer/` · API `docs/APP-API.md` · กฎธุรกิจ `docs/PRODUCT-RULES.md`
+ไฟล์อ้างอิง: เว็บ `src/features/customer/` · iOS `ios/customer/KinTaewNee/` · Android `android/customer/app/src/main/java/com/kintaewnee/customer/` · API `docs/APP-API.md` · กฎธุรกิจ `docs/PRODUCT-RULES.md`
 
 ## เข้าสู่ระบบและบัญชี
 

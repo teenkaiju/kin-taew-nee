@@ -1,19 +1,19 @@
 name: iOS build
 
-# คอมไพล์แอปลูกค้า iOS (SwiftUI) บนเครื่อง macOS ของ GitHub ทุกครั้งที่แก้โฟลเดอร์ ios/
+# คอมไพล์แอปลูกค้า iOS (SwiftUI) บนเครื่อง macOS ของ GitHub ทุกครั้งที่แก้โฟลเดอร์ ios/customer/
 # แล้วเปิดหน้าหลักทุกหน้าในเครื่องจำลอง iPad (สองแนว) และ iPhone ต่อกับหลังบ้านในเครื่องที่มีข้อมูลจำลอง
 # ไม่เซ็นแอป ไม่อัปโหลดไปไหน ไม่แตะข้อมูลจริง
 on:
   pull_request:
     paths:
-      - "ios/**"
+      - "ios/customer/**"
       - "scripts/db/seed-ci-customer.sql"
       - "scripts/db/seed-ci-customer-phone.sql"
       - ".github/workflows/ios.yml"
   push:
     branches: [main]
     paths:
-      - "ios/**"
+      - "ios/customer/**"
       - ".github/workflows/ios.yml"
 
 jobs:
@@ -27,18 +27,18 @@ jobs:
       - name: Build for iOS Simulator
         run: |
           xcodebuild \
-            -project ios/KinTaewNee.xcodeproj \
+            -project ios/customer/KinTaewNee.xcodeproj \
             -scheme KinTaewNee \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath ios/build \
+            -derivedDataPath ios/customer/build \
             CODE_SIGNING_ALLOWED=NO \
             build-for-testing > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -150; tail -40 build.log; exit 1; }
           grep -E "warning:" build.log | sort -u | head -50 || true
           tail -3 build.log
       - name: Launch in Simulator and take screenshots
         run: |
-          APP=ios/build/Build/Products/Debug-iphonesimulator/KinTaewNee.app
+          APP=ios/customer/build/Build/Products/Debug-iphonesimulator/KinTaewNee.app
           DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
           echo "device $DEVICE"
           xcrun simctl boot "$DEVICE"
@@ -68,13 +68,13 @@ jobs:
           scripts/ci-shop-backend.sh
           npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-customer.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
       - name: Open every page on an iPad, portrait and landscape
-        run: bash ios/ci-tablet.sh iPad
+        run: bash ios/customer/ci-tablet.sh iPad
       # ข้อมูลชุดมือถือแทนที่ออเดอร์ของหน้าแท็บเล็ต จึงรันหลัง iPad
       - name: Open every page on an iPhone
         if: ${{ !cancelled() }}
         run: |
           npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-customer-phone.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
-          bash ios/ci-tablet.sh iPhone
+          bash ios/customer/ci-tablet.sh iPhone
       - uses: actions/upload-artifact@v4
         if: always()
         with:

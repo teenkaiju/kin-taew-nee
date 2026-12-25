@@ -1,5 +1,5 @@
 /* แอปร้านบนเว็บ หน้าตาเดียวกับแอป iOS/Android
-   ค่าสีและขนาดจาก ios-shop/KinTaewNeeShop/App/Theme.swift, App/Wide.swift, Views/PhoneKit.swift, Views/WideBoard.swift
+   ค่าสีและขนาดจาก ios/shop/KinTaewNeeShop/App/Theme.swift, App/Wide.swift, Views/PhoneKit.swift, Views/WideBoard.swift
    จุดตัดเท่ากับแอป: แคบกว่า 700 = มือถือ · 700 ขึ้นไป = แถบบน + บอร์ด · 1000 ขึ้นไป = ช่องกำลังทำกว้างสองเท่า
    ปุ่มทุกปุ่มแตะได้อย่างน้อย 44 · โหมดสว่างอย่างเดียว */
 :root {

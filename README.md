@@ -11,6 +11,7 @@
   - เจ้าของเว็บ: `/admin`, `/admin/disputes`, `/admin/billing`
 - `worker/` API (Hono บน Cloudflare Workers) — `/api/*` · `worker/edge.ts` worker หน้าเว็บร้านค้า/แอดมิน (ส่ง API ต่อไป worker หลัก)
 - `shared/` โค้ดที่ใช้ร่วมกันทั้งสองฝั่ง
+- แอปมือถือ: `ios/customer/` แอปลูกค้า iOS · `ios/shop/` แอปร้านค้า iOS · `android/customer/` แอปลูกค้า Android · `android/shop/` แอปร้านค้า Android (เปิดโปรเจกต์ใน Xcode / Android Studio จากโฟลเดอร์ของแต่ละแอป)
 - `migrations/` schema ของ D1 · `scripts/db/` ข้อมูลตัวอย่าง · `tests/unit/` unit test
 
 ## เริ่มพัฒนา

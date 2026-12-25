@@ -16,7 +16,7 @@ import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { webVersion } from "@/lib/version.ts";
 
-/** กลุ่มและลำดับเดียวกับแอป (ios-shop PhoneMore / WideMore) */
+/** กลุ่มและลำดับเดียวกับแอป (ios/shop PhoneMore / WideMore) */
 const GROUPS: { label: string; links: [href: string, icon: string, label: string][] }[] = [
   {
     label: "การขาย",

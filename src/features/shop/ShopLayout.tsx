@@ -54,7 +54,7 @@ function Thumb({ shop }: { shop: MyShop }) {
 }
 
 /**
- * โครงแอปร้าน หน้าตาเดียวกับแอป iOS/Android (ios-shop App/Wide.swift, Views/PhoneKit.swift)
+ * โครงแอปร้าน หน้าตาเดียวกับแอป iOS/Android (ios/shop App/Wide.swift, Views/PhoneKit.swift)
  * ดูจากความกว้างหน้าต่าง ไม่ดูรุ่นเครื่อง: แคบกว่า 700 = มือถือ แถบล่าง · 700 ขึ้นไป = แถบบน "เพิ่มเติม" เป็นสองช่อง
  */
 export function ShopLayout({

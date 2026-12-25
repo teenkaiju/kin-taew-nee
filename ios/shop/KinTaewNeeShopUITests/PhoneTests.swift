@@ -1,0 +1,312 @@
+import XCTest
+
+/// หน้ามือถือตามแบบ MS-* / SR-*: เปิดทุกหน้าและทุกแผ่น ถ่ายภาพ แล้วลองรับหลายออเดอร์พร้อมกัน (รันจาก ios/shop/ci-phone.sh · ข้ามเองบน iPad)
+final class PhoneTests: XCTestCase {
+    private let app = XCUIApplication()
+    private let shots = ProcessInfo.processInfo.environment["SHOTS"]
+
+    override func setUpWithError() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "ทดสอบเฉพาะ iPhone")
+        continueAfterFailure = true
+    }
+
+    private func open(_ page: String, as user: String = "shop1", _ extra: [String] = []) {
+        app.terminate()
+        app.launchArguments = ["-ktn.apiBase", "http://localhost:8787/api", "-ktn.open", page, "-ktn.demoEmail", user, "-ktn.demoPassword", "1234"] + extra
+        app.launch()
+    }
+
+    private func shot(_ name: String) {
+        sleep(1) // ให้ภาพเคลื่อนไหวจบก่อน
+        let s = XCUIScreen.main.screenshot()
+        if let shots { try? s.pngRepresentation.write(to: URL(fileURLWithPath: shots).appendingPathComponent(name + ".png")) }
+        let a = XCTAttachment(screenshot: s)
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    private func button(_ part: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }
+
+    private func screen() -> String {
+        func texts(_ s: XCUIElementSnapshot) -> [String] { (s.elementType == .staticText || s.elementType == .button ? [s.label] : []) + s.children.flatMap(texts) }
+        return ((try? app.snapshot()).map(texts) ?? []).prefix(60).joined(separator: " | ")
+    }
+
+    @discardableResult
+    private func see(_ text: String, _ wait: TimeInterval = 40, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        let e = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        if e.waitForExistence(timeout: wait) { return true }
+        XCTFail("ไม่เห็น \(text) · บนจอ: " + screen(), file: file, line: line)
+        return false
+    }
+
+    private func tap(_ e: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard e.waitForExistence(timeout: 40) else { return XCTFail("ไม่เห็นปุ่ม \(what) · บนจอ: " + screen(), file: file, line: line) }
+        for _ in 0 ..< 6 where !e.isHittable { app.swipeUp(velocity: .slow) }
+        e.tap()
+        usleep(700_000)
+    }
+
+    // MARK: - ออเดอร์
+
+    func test1Orders() {
+        open("orders")
+        see("#A113")
+        shot("01-new")
+        tap(button("ตัวเลือกอื่นของ #A113"), "จุดสามจุด")
+        see("มีปัญหาอะไร")
+        shot("02-problem")
+        tap(app.buttons["กลับไปทำต่อ"], "กลับไปทำต่อ")
+        tap(button("กำลังทำ "), "ช่องกำลังทำ")
+        see("#A114")
+        shot("03-cooking")
+        tap(button("เปลี่ยน"), "เปลี่ยนคนส่ง")
+        see("ใครไปส่ง")
+        shot("04-assign")
+        app.swipeDown(velocity: .fast)
+        open("orders")
+        tap(button("พร้อม "), "ช่องพร้อม")
+        see("รหัสรับอาหาร")
+        shot("05-ready")
+        tap(button("เสร็จ"), "ช่องเสร็จ")
+        see("ตั้งแต่")
+        see("#A099")
+        shot("06-done")
+        open("slip=ci-t3")
+        see("ขอให้โอนเพิ่ม")
+        see("80฿")
+        shot("07-slip")
+        open("orders")
+        tap(button("ขายหน้าร้าน"), "บวก")
+        tap(button("เพิ่ม ข้าวมันไก่ต้ม"), "เพิ่มเมนู")
+        shot("08-walkin")
+    }
+
+    // MARK: - หน้าอื่นของเจ้าของ
+
+    func test2OwnerPages() {
+        for (name, page, text) in [
+            ("10-chats", "chat", "แอดมินกินแถวนี้"), ("11-room", "?chat=ci-o2", "#A102"), ("12-menu", "menu", "เพิ่มเมนู"), ("13-more", "more", "รายงานยอดขาย"),
+            ("14-report", "report", "ขายดีวันนี้"), ("15-reviews", "reviews", "รอร้านตอบ"), ("16-staff", "staff", "เชิญคนใหม่"), ("17-setup", "settings", "วิธีรับ"),
+        ] {
+            open(page)
+            see(text)
+            shot(name)
+        }
+        open("menu")
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "ข้าวมันไก่ต้ม")).firstMatch, "แถวเมนู")
+        see("เปลี่ยนรูป", 8)
+        shot("18-item")
+        // วัตถุดิบสำเร็จรูป: แนะนำจากชื่อเมนู และเพิ่มจากหน้าเมนู
+        tap(button("เลือกจากรายชื่อ"), "เลือกจากรายชื่อ")
+        see("แนะนำสำหรับเมนูนี้")
+        shot("18b-item-ingredients")
+        open("menu")
+        tap(button("จัดการวัตถุดิบและหมวด"), "จัดการวัตถุดิบและหมวด")
+        tap(button("เพิ่มวัตถุดิบ"), "เพิ่มวัตถุดิบ")
+        see("เนื้อสัตว์")
+        tap(app.buttons["หมูกรอบ"], "หมูกรอบ")
+        see("เลือกแล้ว 1 อย่าง")
+        shot("18c-add-ingredients")
+        open("more")
+        tap(button("โอนคืน"), "เรื่องคืนเงิน")
+        see("แนบสลิปโอนคืน")
+        shot("19-refund")
+        open("settings")
+        tap(button("ข้อมูลร้าน"), "ข้อมูลร้าน")
+        see("บันทึก")
+        shot("20-shop-form")
+    }
+
+    /// เพิ่มเมนูจบในหน้าเดียว: ชื่อ ราคา วัตถุดิบแนะนำ แล้วบันทึก เมนูต้องขึ้นในรายการพร้อมวัตถุดิบ
+    func test2AddMenu() {
+        open("menu")
+        tap(button("เพิ่มเมนู"), "เพิ่มเมนู")
+        tap(app.textFields["ชื่อเมนู"].firstMatch, "ช่องชื่อเมนู")
+        app.typeText("ผัดซีอิ๊วหมู")
+        tap(app.textFields["ราคา"].firstMatch, "ช่องราคา")
+        app.typeText("55")
+        see("ลูกค้าเห็นแบบนี้")
+        let pork = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "+ หมู")).firstMatch
+        XCTAssertTrue(pork.waitForExistence(timeout: 20), "ไม่แนะนำวัตถุดิบจากชื่อเมนู")
+        shot("18d-add-form")
+        // ชิปอยู่หลังแป้นพิมพ์กับแถบปุ่มล่าง: เลื่อนขึ้นมาก่อน ไม่งั้นนิ้วไปโดนปุ่ม "เพิ่มเมนู"
+        let bar = app.buttons["เพิ่มต่ออีกเมนู"].firstMatch
+        for _ in 0 ..< 5 where pork.frame.maxY > bar.frame.minY - 8 {
+            // ลากในตัวฟอร์มเท่านั้น กลางจอเป็นแป้นพิมพ์
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+            sleep(1)
+        }
+        tap(pork, "วัตถุดิบแนะนำ")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "หมู")).firstMatch.waitForExistence(timeout: 10), "แตะวัตถุดิบแล้วไม่ถูกเลือก · บนจอ: " + screen())
+        shot("18e-add-picked")
+        tap(app.buttons["เพิ่มเมนู"].firstMatch, "ปุ่มเพิ่มเมนู")
+        XCTAssertTrue(button("จัดการวัตถุดิบและหมวด").waitForExistence(timeout: 20), "บันทึกแล้วไม่กลับหน้าเมนู · บนจอ: " + screen())
+        let row = button("ผัดซีอิ๊วหมู")
+        for _ in 0 ..< 8 where !row.exists { app.swipeUp() }
+        XCTAssertTrue(row.exists, "เมนูใหม่ไม่ขึ้นในรายการ · บนจอ: " + screen())
+        shot("18f-added")
+    }
+
+    /// แผงเมนู ＋ ในแชทลูกค้า: 6 ปุ่ม แจ้งเวลา และเสนอเมนูแทนราคาเท่ากัน
+    func test2ChatPanel() {
+        open("?chat=ci-o2")
+        tap(app.buttons["เปิดเมนู"], "เปิดแผงเมนู")
+        see("จุดรับของ")
+        shot("37-chat-panel")
+        tap(button("แจ้งเวลา"), "แจ้งเวลา")
+        shot("37b-chat-eta")
+        tap(app.buttons["10 นาที"], "10 นาที")
+        see("อาหารเสร็จในอีกประมาณ 10 นาที")
+        tap(app.buttons["เปิดเมนู"], "เปิดแผงเมนู")
+        tap(button("เสนอเมนูแทน"), "เสนอเมนูแทน")
+        tap(app.buttons["ข้าวมันไก่ผสม ×1"], "รายการที่หมด") // ชื่อเต็ม: การ์ดออเดอร์ในแชทมีชื่อเมนูนี้ด้วย
+        see("ลูกค้าต้องกดตกลงก่อน")
+        shot("37c-chat-swap")
+        tap(app.buttons["ข้าวมันไก่สับ"], "เมนูที่เสนอแทน")
+        see("รอลูกค้าตอบ")
+        shot("37d-chat-swap-sent")
+    }
+
+    /// สถานะร้าน: ปิดรับชั่วคราวแล้วขึ้นแถบเตือน เปิดกลับได้ · แท็บแจ้งเตือน · ปุ่มแชทกับแอดมิน
+    func test2ShopStatus() {
+        open("orders")
+        tap(app.buttons["shop-status"], "สถานะร้าน")
+        see("ปิดรับออเดอร์ชั่วคราว")
+        see("ปิดร้าน")
+        shot("30-status-sheet")
+        tap(button("ปิดรับออเดอร์ชั่วคราว"), "ปิดรับออเดอร์ชั่วคราว")
+        see("จนกว่าจะกดเปิดเอง")
+        shot("31-status-paused")
+        tap(app.buttons["เปิดรับออเดอร์"], "เปิดรับออเดอร์บนแถบเตือน")
+        XCTAssertTrue(app.buttons["shop-status"].label.contains("เปิดรับ") || app.buttons["shop-status"].label.contains("ปิดร้าน"), "กดเปิดแล้วยังขึ้นปิดชั่วคราว")
+        tap(app.buttons["tab-แจ้งเตือน"], "แท็บแจ้งเตือน")
+        see("เก็บย้อนหลัง")
+        shot("32-alerts")
+        open("chat")
+        tap(button("แชทกับแอดมิน"), "แชทกับแอดมิน")
+        // ไม่มีเคสเปิด: ให้ดาวเคสก่อน แล้วเลือกเรื่องก่อนถึงพิมพ์ได้ · แผงเมนู 6 ปุ่ม
+        see("แอดมินช่วยได้ดีแค่ไหน")
+        see("อยากให้ช่วยเรื่องอะไร")
+        shot("33-admin-chat")
+        tap(button("เงินและสลิป"), "หัวข้อเงินและสลิป")
+        tap(button("ลูกค้าโอนมาไม่ครบ"), "คำถามโอนไม่ครบ")
+        see("เช็กยอดที่เข้าจริง")
+        shot("34-admin-help")
+        tap(app.buttons["คุยกับแอดมิน"], "คุยกับแอดมิน")
+        tap(app.buttons["เปิดเมนู"], "เปิดแผงเมนู")
+        see("ให้ทีมช่วยตั้งค่า")
+        shot("35-admin-panel")
+        tap(button("ขอให้โทรกลับ"), "ขอให้โทรกลับ")
+        see("ช่วงเช้า")
+        shot("36-admin-callback")
+    }
+
+    /// ลูกค้าเขียนมาก่อนจ่าย: อยู่ในรายการแชทพร้อมป้าย เปิดแล้วตอบได้ แต่ไม่อยู่หน้าออเดอร์ · ยังไม่จ่ายและไม่ได้เขียน = ไม่เห็น
+    func test2UnpaidChat() {
+        open("chat")
+        see("#U301")
+        see("#U303")
+        XCTAssertTrue(button("#U301").label.contains("ยังไม่จ่าย"), "ไม่มีป้ายยังไม่จ่าย")
+        XCTAssertTrue(button("#U303").label.contains("ยกเลิกแล้ว"), "ไม่มีป้ายยกเลิกแล้ว")
+        XCTAssertFalse(button("#U302").exists, "ออเดอร์ที่ยังไม่จ่ายและไม่ได้เขียนมาต้องไม่ขึ้นในแชท")
+        shot("10-chats-unpaid")
+        open("?chat=ci-u1")
+        see("ยังมีน่องไก่เหลือไหมครับ")
+        see("ยังไม่จ่าย")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue CONTAINS %@", "พิมพ์ข้อความ")).firstMatch.waitForExistence(timeout: 10), "ตอบลูกค้าไม่ได้")
+        shot("11-room-unpaid")
+        open("orders")
+        see("#A113")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "#U30")).firstMatch.exists, "ออเดอร์ที่ยังไม่จ่ายต้องไม่ขึ้นหน้าออเดอร์")
+    }
+
+    // MARK: - ตามสิทธิ์
+
+    func test3Staff() {
+        open("orders", as: "shop4")
+        see("หน้าร้าน/ครัว")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "วันนี้ ")).firstMatch.exists, "หน้าร้านต้องไม่เห็นยอดขาย")
+        shot("30-front-orders")
+        open("menu", as: "shop4")
+        see("แตะวัตถุดิบที่หมด")
+        XCTAssertFalse(button("เพิ่มเมนู").exists, "หน้าร้านต้องแก้เมนูไม่ได้")
+        shot("31-front-sold")
+        open("more", as: "shop4")
+        see("ออกจากร้านนี้")
+        shot("32-front-me")
+        open("orders", as: "shop5")
+        see("งานส่งของฉัน")
+        see("นำทาง")
+        XCTAssertFalse(app.buttons["tab-เมนู"].exists || app.buttons["tab-แชท"].exists, "คนส่งต้องเห็นแค่งานส่งกับบัญชี")
+        shot("33-jobs")
+        tap(button("กำลังส่ง"), "งานที่กำลังส่ง")
+        see("เปิดแอปแผนที่")
+        sleep(3)
+        shot("34-job")
+        tap(button("แชท"), "แชทของงาน")
+        see("แตะเพื่อส่งเลย")
+        shot("35-job-chat")
+        open("more", as: "shop5")
+        see("ออกจากร้านนี้")
+        shot("36-courier-me")
+    }
+
+    // MARK: - ออเดอร์ใหม่หลายใบ
+
+    /// A111 A112 จ่ายครบ · A113 สลิปขาด (A101 เข้าครัวแล้วใน ci-phone.sh)
+    func test4AcceptMany() {
+        open("orders", ["-ktn.newOrder", "YES"])
+        see("ออเดอร์ใหม่")
+        see("รับพร้อมกัน 2 ใบ")
+        shot("40-many")
+        sleep(7) // ต้องดังซ้ำเองระหว่างนี้
+        app.swipeUp(velocity: .slow)
+        shot("41-many-bottom")
+        tap(button("รับพร้อมกัน 2 ใบ"), "รับพร้อมกัน")
+        see("รับแล้ว 2 ใบ เหลือตรวจสลิป 1")
+        shot("42-accepted")
+        XCTAssertFalse(button("รับพร้อมกัน").exists, "รับแล้วหน้าออเดอร์ใหม่ต้องปิด")
+    }
+
+    /// ใบเดียวที่สลิปขาด (หน้าร้าน) แล้วกดดูทีหลัง
+    func test5Later() {
+        open("orders", as: "shop4", ["-ktn.newOrder", "YES"])
+        see("ดูทีหลัง")
+        shot("43-left")
+        tap(app.buttons["ดูทีหลัง"], "ดูทีหลัง")
+        XCTAssertTrue(app.buttons["tab-ออเดอร์"].waitForExistence(timeout: 5), "ปิดหน้าออเดอร์ใหม่แล้วต้องกลับมาหน้าเดิม")
+        tap(app.buttons["tab-แชท"], "แท็บแชท")
+        XCTAssertTrue(app.buttons["tab-แชท"].isSelected, "สลับแท็บไม่ได้")
+    }
+
+    /// ใบเดียวที่จ่ายครบ (ร้าน shop2): กดรับจากหน้าเต็มจอ
+    func test6Single() {
+        open("orders", as: "shop2", ["-ktn.newOrder", "YES"])
+        see("รับออเดอร์ เริ่มทำ")
+        shot("44-single")
+        tap(button("รับออเดอร์ เริ่มทำ"), "รับออเดอร์")
+        see("รับ #B201 แล้ว")
+        shot("45-single-accepted")
+    }
+
+    /// ตรวจสลิปแล้วกดรับ → ไปช่องกำลังทำ
+    func test7Slip() {
+        open("slip=ci-t3")
+        tap(button("เงินเข้าครบแล้ว"), "เงินเข้าครบแล้ว")
+        see("รับ #A113 แล้ว")
+        XCTAssertTrue(app.buttons["tab-ออเดอร์"].waitForExistence(timeout: 5), "รับจากหน้าสลิปแล้วต้องกลับหน้าออเดอร์")
+    }
+
+    /// ลูกค้าแจ้งว่ายังไม่ได้เงินคืน: กล่องต้องขึ้น และกดยินยอมให้แอดมินดูสลิปได้
+    func test8Dispute() {
+        open("refunds")
+        see("แอดมินกำลังตรวจเรื่องนี้")
+        shot("46-dispute")
+        tap(button("ยินยอมให้แอดมินดูสลิป"), "ยินยอมให้แอดมินดูสลิป")
+        tap(app.buttons["ยินยอม"], "ยินยอม")
+        see("ยินยอมให้แอดมินดูสลิปแล้ว")
+        shot("47-dispute-shared")
+    }
+}

@@ -116,17 +116,17 @@ run() { # ชื่อ เครื่อง คำสั่ง...
   xcrun simctl shutdown "$sim" 2> /dev/null
 }
 
-if [ "$WHAT" != customer ] && build ios-shop/KinTaewNeeShop.xcodeproj KinTaewNeeShop ios-shop && backend; then
-  run "แอปร้าน iPhone" "$IPHONE" bash ios-shop/ci-phone.sh
-  run "แอปร้าน iPad" "$IPAD" bash ios-shop/ci-tablet.sh
+if [ "$WHAT" != customer ] && build ios/shop/KinTaewNeeShop.xcodeproj KinTaewNeeShop ios/shop && backend; then
+  run "แอปร้าน iPhone" "$IPHONE" bash ios/shop/ci-phone.sh
+  run "แอปร้าน iPad" "$IPAD" bash ios/shop/ci-tablet.sh
   mkdir -p "$OUT/shots/shop" && cp -R shots/. "$OUT/shots/shop/" 2> /dev/null
   rm -rf "$REPO/shots"
 fi
-if [ "$WHAT" != shop ] && build ios/KinTaewNee.xcodeproj KinTaewNee ios && backend && seed seed-ci-customer; then
+if [ "$WHAT" != shop ] && build ios/customer/KinTaewNee.xcodeproj KinTaewNee ios/customer && backend && seed seed-ci-customer; then
   xcrun simctl erase "$IPHONE" "$IPAD"
-  run "แอปลูกค้า iPad" "$IPAD" bash ios/ci-tablet.sh iPad
+  run "แอปลูกค้า iPad" "$IPAD" bash ios/customer/ci-tablet.sh iPad
   seed seed-ci-customer-phone
-  run "แอปลูกค้า iPhone" "$IPHONE" bash ios/ci-tablet.sh iPhone
+  run "แอปลูกค้า iPhone" "$IPHONE" bash ios/customer/ci-tablet.sh iPhone
   mkdir -p "$OUT/shots/customer" && cp -R shots/. "$OUT/shots/customer/" 2> /dev/null
 fi
 cp ./*.log "$OUT/logs/" 2> /dev/null
