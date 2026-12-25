@@ -235,7 +235,9 @@ test("เจ้าของร้านลบบัญชีเอง: ต้อ
   assert.equal((await check()).json.block.code, "shop_orders");
   assert.equal((await del()).status, 409);
   raw.prepare("UPDATE orders SET status = 'completed', paid_at = 5, platform_discount = 2000 WHERE id = ?").run(o);
-  raw.prepare("INSERT INTO refunds (id, order_id, amount, reason, status, created_at, updated_at) VALUES ('r1', ?, 5000, 'x', 'awaiting_transfer', 1, 1)").run(o);
+  raw
+    .prepare("INSERT INTO refunds (id, order_id, amount, reason, status, created_at, updated_at) VALUES ('r1', ?, 5000, 'x', 'awaiting_transfer', 1, 1)")
+    .run(o);
   assert.equal((await del()).json.code, "shop_refunds");
   raw.prepare("UPDATE refunds SET status = 'done' WHERE id = 'r1'").run();
   assert.equal((await check()).json.ok, true);
@@ -543,7 +545,10 @@ test("ร้านแจ้งและบล็อกลูกค้า: หน
   assert.equal((await call("POST", `/api/shop/orders/${o}/block-customer`, { bearer: front.access })).status, 403);
   assert.equal((await call("POST", `/api/shop/orders/${o}/block-customer`, { bearer: owner.access })).status, 200);
   const list = (await call("GET", "/api/shop/blocked", { bearer: owner.access })).json.customers;
-  assert.deepEqual(list.map((x: { name: string }) => x.name), ["ต้น"]);
+  assert.deepEqual(
+    list.map((x: { name: string }) => x.name),
+    ["ต้น"]
+  );
   await call("POST", "/api/account/accept-terms", { bearer: cust.access, body: {} });
   raw.prepare("UPDATE users SET terms_version = (SELECT ?) WHERE id = ?").run(CUSTOMER_TERMS_VERSION, cust.id);
   const buy = () => call("POST", "/api/orders", { bearer: cust.access, body: { shopId: shop, method: "pickup", items: [] } });
@@ -560,7 +565,10 @@ test("แจ้งรีวิว → แอดมินซ่อน: หาย�
   assert.equal((await call("POST", `/api/orders/${o}/review`, { bearer: cust.access, body: { rating: 1, body: "เหี้ยมาก ข้าวแข็ง" } })).status, 200);
   let n = 0; // คำตอบแคชร่วมกันช่วงสั้น ๆ ที่ edge: เปลี่ยนที่อยู่ให้ได้ค่าใหม่
   const rows = async () => (await call("GET", `/api/shops/${shop}/reviews?n=${n++}`)).json.reviews as { id: string; body: string }[];
-  assert.deepEqual((await rows()).map((x) => [x.id, x.body]), [[o, "***มาก ข้าวแข็ง"]]);
+  assert.deepEqual(
+    (await rows()).map((x) => [x.id, x.body]),
+    [[o, "***มาก ข้าวแข็ง"]]
+  );
   const live = addOrder(shop, cust.id, "preparing");
   assert.equal((await call("POST", `/api/orders/${live}/messages`, { bearer: cust.access, body: { body: "เร็วหน่อยไอ้สัตว์" } })).status, 200);
   assert.equal((raw.prepare("SELECT body FROM order_messages WHERE order_id = ?").get(live) as { body: string }).body, "เร็วหน่อย***");

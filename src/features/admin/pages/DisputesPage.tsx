@@ -13,6 +13,10 @@ const KIND_OF: Record<"payment" | "refund", Dispute["kind"]> = { payment: "payme
 /** ลูกค้าแจ้งแชทไม่เหมาะสม (/api/admin/chat-reports) · excerpt = สำเนาข้อความตอนแจ้ง */
 type ChatReport = {
   id: string;
+  /** chat = ลูกค้าแจ้งร้าน · customer = ร้านแจ้งลูกค้า · review = แจ้งรีวิว */
+  kind: "chat" | "customer" | "review";
+  order_id: string;
+  review_hidden: number | null;
   code: string;
   shop_name: string;
   reason: string;
@@ -77,7 +81,7 @@ export default function DisputesPage() {
     ["payment", t("ร้านแจ้งไม่ได้รับเงิน · {0}", { 0: count("payment_not_received") })],
     ["refund", t("ลูกค้ายังไม่ได้เงินคืน · {0}", { 0: count("refund_not_received") })],
     ["overdue", t("ร้านคืนเงินเกิน 24 ชม. · {0}", { 0: overdue?.length ?? 0 })],
-    ["chat", t("แจ้งแชทไม่เหมาะสม · {0}", { 0: chats?.length ?? 0 })],
+    ["chat", t("แจ้งเนื้อหา · {0}", { 0: chats?.length ?? 0 })],
   ];
   const shown = tab === "overdue" || tab === "chat" ? [] : (list?.filter((d) => d.kind === KIND_OF[tab]) ?? []);
 
@@ -115,18 +119,25 @@ export default function DisputesPage() {
                 <span className="title">
                   #{r.code} · {r.shop_name}
                 </span>
-                {r.status !== "open" && <span className="adm-tag lg ok">{t("ปิดแล้ว")}</span>}
+                <span className="row" style={{ gap: 6 }}>
+                  <span className="adm-tag lg">{r.kind === "customer" ? t("ร้านแจ้งลูกค้า") : r.kind === "review" ? t("แจ้งรีวิว") : t("ลูกค้าแจ้งร้าน")}</span>
+                  {r.status !== "open" && <span className="adm-tag lg ok">{t("ปิดแล้ว")}</span>}
+                </span>
               </div>
               <div className="adm-lines">
                 <span>{t("เหตุผล: {0}", { 0: r.reason })}</span>
-                <span>{t("ผู้แจ้ง: {0} · ร้านนี้ถูกแจ้งแชททั้งหมด {1} ครั้ง", { 0: r.reporter_name, 1: r.shop_reports })}</span>
+                <span>
+                  {r.kind === "chat"
+                    ? t("ผู้แจ้ง: {0} · ร้านนี้ถูกแจ้งแชททั้งหมด {1} ครั้ง", { 0: r.reporter_name, 1: r.shop_reports })
+                    : t("ผู้แจ้ง: {0}", { 0: r.reporter_name })}
+                </span>
                 <span className="adm-muted">
                   {t("แจ้งเมื่อ {0}", { 0: whenTH(r.created_at) })}
                   {r.resolved_at ? ` · ${t("ปิดเมื่อ {0}", { 0: whenTH(r.resolved_at) })}` : ""}
                 </span>
                 {r.admin_note && <span>{t("แอดมิน: {0}", { 0: r.admin_note })}</span>}
               </div>
-              <span className="adm-sub-title">{t("ข้อความในแชท")}</span>
+              <span className="adm-sub-title">{r.kind === "review" ? t("รีวิวและคำตอบ") : t("ข้อความในแชท")}</span>
               {r.excerpt.length === 0 ? (
                 <span className="adm-muted">{t("ไม่มีข้อความในแชท")}</span>
               ) : (
@@ -145,6 +156,21 @@ export default function DisputesPage() {
                     <input className="input" value={note[r.id] ?? ""} maxLength={300} onChange={(e) => setNote({ ...note, [r.id]: e.target.value })} />
                   </label>
                   <div className="adm-actions top-line">
+                    {r.kind === "review" && r.review_hidden != null && (
+                      <button
+                        className="btn"
+                        disabled={busy === r.id}
+                        onClick={() =>
+                          run(
+                            r.id,
+                            () => api(`/admin/reviews/${r.order_id}/hide`, { method: "POST", json: { hide: !r.review_hidden } }),
+                            r.review_hidden ? t("แสดงรีวิวแล้ว") : t("ซ่อนรีวิวแล้ว ไม่นับดาวของร้าน")
+                          )
+                        }
+                      >
+                        {r.review_hidden ? t("แสดงรีวิวคืน") : t("ซ่อนรีวิว")}
+                      </button>
+                    )}
                     <button
                       className="btn go"
                       disabled={busy === r.id}

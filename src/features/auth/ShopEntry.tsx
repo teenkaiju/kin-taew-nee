@@ -125,6 +125,11 @@ export function ShopChoose() {
         <AuthButton kind="text" onClick={out}>
           {t("ออกจากระบบ")}
         </AuthButton>
+        {!u.is_demo && (
+          <AuthButton kind="text" onClick={() => navigate("/shop/delete")}>
+            {t("ลบบัญชี")}
+          </AuthButton>
+        )}
         <AuthButton kind="text" onClick={() => navigate("/")}>
           {t("ไปหน้าสั่งอาหาร")}
         </AuthButton>

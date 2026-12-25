@@ -73,7 +73,12 @@ async function appleUser(c: Context<AppEnv>, claims: AppleIdClaims, name: string
 
 appAuth.post("/apple", async (c) => {
   if (!appleAppAudiences(c.env).length) return c.json({ error: "ยังไม่ได้ตั้งค่า Sign in with Apple", code: "not_configured" }, 503);
-  const body = (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as DeviceInfo & { identity_token?: unknown; nonce?: unknown; name?: unknown; authorization_code?: unknown };
+  const body = (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as DeviceInfo & {
+    identity_token?: unknown;
+    nonce?: unknown;
+    name?: unknown;
+    authorization_code?: unknown;
+  };
   if (typeof body.identity_token !== "string" || typeof body.nonce !== "string" || !body.nonce)
     return c.json({ error: "ต้องส่ง identity_token และ nonce", code: "bad_request" }, 400);
   const r = await verifyAppleIdToken(c.env, body.identity_token, body.nonce);

@@ -85,6 +85,9 @@ export default function PendingPage({ shop }: { shop: MyShop }) {
         <ChatIcon />
         {t("ถามทีมงาน")}
       </Link>
+      <Link href="/shop/delete" className="sa-flag">
+        {t("ลบบัญชี")}
+      </Link>
     </div>
   );
 }

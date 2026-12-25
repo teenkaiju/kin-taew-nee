@@ -37,9 +37,7 @@ async function fileReport(
   title: [string, string]
 ): Promise<string> {
   const me = c.var.user!.id;
-  const dup = await c.env.DB.prepare(
-    "SELECT id FROM chat_reports WHERE kind = ? AND order_id = ? AND reporter_id = ? AND message_id IS ? AND status = 'open'"
-  )
+  const dup = await c.env.DB.prepare("SELECT id FROM chat_reports WHERE kind = ? AND order_id = ? AND reporter_id = ? AND message_id IS ? AND status = 'open'")
     .bind(kind, o.order_id, me, target)
     .first<{ id: string }>();
   if (dup) return dup.id;
@@ -249,7 +247,9 @@ adminChatReports.use("/reviews/*", requireUser, requireAdmin);
 adminChatReports.post("/reviews/:id/hide", async (c) => {
   const hide = ((await c.req.json<{ hide?: unknown }>().catch(() => ({}))) as { hide?: unknown }).hide !== false;
   const id = c.req.param("id");
-  const r = await c.env.DB.prepare(`UPDATE reviews SET hidden_at = ? WHERE order_id = ? AND hidden_at IS ${hide ? "NULL" : "NOT NULL"} RETURNING shop_id, rating`)
+  const r = await c.env.DB.prepare(
+    `UPDATE reviews SET hidden_at = ? WHERE order_id = ? AND hidden_at IS ${hide ? "NULL" : "NOT NULL"} RETURNING shop_id, rating`
+  )
     .bind(hide ? now() : null, id)
     .first<{ shop_id: string; rating: number }>();
   if (!r) return c.json({ error: "ไม่พบรีวิวนี้" }, 404);

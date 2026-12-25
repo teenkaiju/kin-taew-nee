@@ -13,6 +13,7 @@ import { t } from "@/lib/i18n.ts";
 import { AdminRoom, GrantBox, useSupport } from "./SupportPage.tsx";
 import { BackIcon, Glyph } from "@/features/shop/icons.tsx";
 import { initialOf } from "@/lib/initial.ts";
+import { CustomerActions } from "@/features/shop/components/CustomerActions.tsx";
 
 type Peek = { unread: number; last: { body: string; created_at: number } | null };
 const SUPPORT = "support";
@@ -263,6 +264,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
               {kcIcon(room.muted ? "bellOff" : "bell", 20)}
             </button>
           )}
+          <CustomerActions orderId={cur.id} name={cur.customer_name} owner={owner} />
         </div>
         <ChatPanel key={cur.id} orderId={cur.id} peerName={cur.customer_name} onSeen={() => markSeen(cur.id)} onData={onRoom} />
       </>

@@ -43,6 +43,7 @@ const GROUPS: { label: string; links: [href: string, icon: string, label: string
     links: [
       ["/shop/refunds", "back", "คืนเงินลูกค้า"],
       ["/shop/problems", "warn", "ลูกค้าแจ้งปัญหา"],
+      ["/shop/blocked", "lock", "ลูกค้าที่บล็อก"],
       ["/shop/support", "help", "ติดต่อทีมงาน"],
     ],
   },
@@ -156,6 +157,7 @@ export default function MorePage({
         </div>
         {staff && <SheetRow icon="people" label={t("ออกจากร้าน")} danger onClick={leave} />}
         <SheetRow icon="logout" label={t("ออกจากระบบ")} onClick={() => logoutTo(reload, "/shop")} />
+        {role !== "help" && <SheetRow icon="trash" label={t("ลบบัญชี")} danger onClick={() => navigate("/shop/delete")} />}
       </div>
       <span className="small muted">{t('ติดตั้งลงหน้าจอโฮม: Android กด "ติดตั้งแอป" · iPhone กดแชร์ → เพิ่มไปยังหน้าจอโฮม')}</span>
       <span className="small muted">{t("เวอร์ชันเว็บ {0}", { 0: webVersion("shop") })}</span>

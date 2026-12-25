@@ -6,7 +6,8 @@ import { lineKey, parseLineKey, useCart } from "@/lib/cart.ts";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
 import { type OptGroup } from "@shared/menu.ts";
 import { ItemSheet } from "@/features/customer/components/ItemSheet.tsx";
-import { Link } from "@/app/router.tsx";
+import { Link, navigate } from "@/app/router.tsx";
+import { useSession } from "@/app/session.tsx";
 import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import { Stars } from "@/components/Stars.tsx";
 import { ReviewTags } from "@/components/ReviewTags.tsx";
@@ -19,7 +20,7 @@ import { type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { useFavoriteMenus, useFavorites } from "@/lib/favorites.ts";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
 import { Icon } from "@/features/customer/components/kit.tsx";
-import { flyDot, replay, SkeletonList, usePrevious } from "@/lib/motion.tsx";
+import { flyDot, replay, SkeletonList, toast, usePrevious } from "@/lib/motion.tsx";
 import { PromoCards, cartLines, type Deal, type PublicPromo } from "@/features/customer/promo-view.tsx";
 import { getTable, scanTable } from "@/lib/table.ts";
 import { tableFromSearch } from "@shared/table.ts";
@@ -350,7 +351,7 @@ export function HoursTable({ hours }: { hours: Hours }) {
   );
 }
 
-type Review = { rating: number; body: string; tags?: ReviewTag[]; reply: string | null; created_at: number; name: string };
+type Review = { id?: string; rating: number; body: string; tags?: ReviewTag[]; reply: string | null; created_at: number; name: string };
 
 export function Reviews({ shopId, count }: { shopId: string; count: number }) {
   const [list, setList] = useState<Review[] | null>(null);
@@ -380,9 +381,61 @@ export function Reviews({ shopId, count }: { shopId: string; count: number }) {
               <b>{t("ร้านตอบ:")}</b> {r.reply}
             </span>
           )}
+          {r.id && <ReportReview id={r.id} hasReply={!!r.reply} />}
         </div>
       ))}
     </section>
+  );
+}
+
+const REVIEW_REASONS = ["ข้อความหยาบคายหรือคุกคาม", "สแปมหรือโฆษณา", "มีข้อมูลส่วนตัว", "อื่น ๆ"];
+
+/** แจ้งรีวิวไม่เหมาะสม: กดแล้วเลือกเหตุผลในที่เดิม (ต้องเข้าสู่ระบบ) */
+function ReportReview({ id, hasReply }: { id: string; hasReply: boolean }) {
+  const { me } = useSession();
+  const [step, setStep] = useState<"off" | "pick" | "busy" | "sent">("off");
+  const [part, setPart] = useState<"review" | "reply">("review");
+  if (step === "sent") return <span className="small muted">{t("ส่งแล้ว ทีมงานจะตรวจ")}</span>;
+  if (step === "off")
+    return (
+      <button
+        type="button"
+        className="review-flag"
+        onClick={() => (me?.user ? setStep("pick") : navigate(`/login?next=${encodeURIComponent(location.pathname)}`))}
+      >
+        {t("แจ้งรีวิวนี้")}
+      </button>
+    );
+  const send = async (reason: string) => {
+    setStep("busy");
+    try {
+      await api(`/reviews/${id}/report`, { method: "POST", json: { reason: t(reason), part } });
+      setStep("sent");
+    } catch (e: any) {
+      toast(e.message);
+      setStep("pick");
+    }
+  };
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      {hasReply && (
+        <div className="row wrap" style={{ gap: 6 }} role="group" aria-label={t("แจ้งข้อความไหน")}>
+          {(["review", "reply"] as const).map((p) => (
+            <button key={p} type="button" className={`chip${part === p ? " on" : ""}`} aria-pressed={part === p} onClick={() => setPart(p)}>
+              {p === "review" ? t("รีวิวของลูกค้า") : t("คำตอบของร้าน")}
+            </button>
+          ))}
+        </div>
+      )}
+      <span className="small muted">{t("แจ้งเพราะอะไร")}</span>
+      <div className="row wrap" style={{ gap: 6 }} role="group" aria-label={t("เหตุผล")}>
+        {REVIEW_REASONS.map((r) => (
+          <button key={r} type="button" className="chip" disabled={step === "busy"} onClick={() => send(r)}>
+            {t(r)}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
