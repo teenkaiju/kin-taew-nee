@@ -14,7 +14,7 @@ struct DutyCard: View {
                 Text(rider ? (on ? "ร้านมอบงานใหม่ให้คุณได้" : "ร้านมอบงานใหม่ไม่ได้ งานที่รับไว้ยังต้องส่งให้จบ") : (on ? "ออเดอร์ใหม่จะเด้งเตือน" : "ออเดอร์ใหม่จะไม่เด้งเตือน"))
                     .font(.b(14)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 6)
             Toggle(rider ? "รับงานส่ง" : "เข้างาน", isOn: Binding(get: { on }, set: { v in
                 busy = true
