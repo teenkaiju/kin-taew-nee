@@ -17,6 +17,7 @@ import type { SavedRefundAccount } from "@/features/customer/components/RefundBl
 import { useWide } from "@/lib/use-wide.ts";
 import { PhoneAccount } from "@/features/customer/phone/PhoneAccount.tsx";
 import { AcctIcon, AcctRow, AcctSection } from "./AccountSettingsPage.tsx";
+import { initialOf } from "@/lib/initial.ts";
 
 type OrderRow = { id: string; code: string; status: string; total: number; shop_name: string; created_at: number; item_summary?: string | null };
 type Summary = { month: string; orders: number; spent: number; top_shops: { id: string; name: string }[] };
@@ -186,7 +187,7 @@ export default function AccountPage() {
           <section className="acct-card" aria-label={t("โปรไฟล์")}>
             <div className="acct-profile">
               <span className="acct-avatar" aria-hidden="true">
-                {name.slice(0, 1)}
+                {initialOf(name)}
               </span>
               <span className="acct-profile-text">
                 <strong>{name}</strong>
@@ -231,7 +232,7 @@ export default function AccountPage() {
                   <li key={o.id}>
                     <Link href={`/o/${o.id}`} className="acct-recent-main">
                       <span className="ord-avatar acct-thumb" aria-hidden="true">
-                        {o.shop_name.slice(0, 1)}
+                        {initialOf(o.shop_name)}
                       </span>
                       <span className="acct-recent-text">
                         <strong className="acct-ellipsis">{o.shop_name}</strong>

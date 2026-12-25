@@ -32,6 +32,8 @@ import { ShopChoose, ShopLogin } from "@/features/auth/ShopEntry.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { Hours, OpenState } from "@shared/hours.ts";
 import type { Closure } from "@shared/closures.ts";
+import DeletePage from "./pages/DeletePage.tsx";
+import BlockedPage from "./pages/BlockedPage.tsx";
 
 export type MyShop = {
   cuisine: string | null;
@@ -156,6 +158,12 @@ export default function ShopApp({ path }: { path: string }) {
     );
   if (shop === undefined) return <Loading />;
   if (path === "/shop/join") return <JoinPage onJoined={load} />;
+  if (shop === null && path === "/shop/delete")
+    return (
+      <div className="desk-main sa-alone">
+        <DeletePage />
+      </div>
+    );
   if (shop === null && path !== "/shop/register") return <ShopChoose />;
   if (shop === null)
     return (
@@ -176,6 +184,8 @@ export default function ShopApp({ path }: { path: string }) {
       <ShopLayout shop={shop} role={role} path={path === "/shop" ? "/shop/deliveries" : path} tabs={DELIVERY_TABS} badges={allBadges} support={null}>
         {path === "/shop/more" ? (
           <MorePage role={role} shopName={shop.name} onLeft={leave} badges={allBadges} today={today} />
+        ) : path === "/shop/delete" ? (
+          <DeletePage />
         ) : path === "/shop/notifications" ? (
           <ShopNotificationsPage />
         ) : (
@@ -190,6 +200,8 @@ export default function ShopApp({ path }: { path: string }) {
           <ChatPage owner={false} />
         ) : path === "/shop/menu" ? (
           <SoldOutQuick />
+        ) : path === "/shop/delete" ? (
+          <DeletePage />
         ) : path === "/shop/more" ? (
           <MorePage role={role} shopName={shop.name} onLeft={leave} badges={allBadges} today={today} />
         ) : path === "/shop/notifications" ? (
@@ -206,6 +218,8 @@ export default function ShopApp({ path }: { path: string }) {
           <SettingsPage shop={shop} onSaved={setShop} />
         ) : path === "/shop/support" ? (
           <SupportPage />
+        ) : path === "/shop/delete" ? (
+          <DeletePage />
         ) : path === "/shop/notifications" ? (
           <ShopNotificationsPage />
         ) : path === "/shop/menu" ? (
@@ -251,6 +265,10 @@ export default function ShopApp({ path }: { path: string }) {
         <SupportPage />
       ) : path === "/shop/staff" ? (
         <StaffPage />
+      ) : path === "/shop/blocked" ? (
+        <BlockedPage />
+      ) : path === "/shop/delete" ? (
+        <DeletePage />
       ) : path === "/shop/tables" ? (
         <TableQrPage shop={shop} />
       ) : (

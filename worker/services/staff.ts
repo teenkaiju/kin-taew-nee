@@ -60,7 +60,7 @@ const RULES: Record<"front" | "delivery", Rule[]> = {
     ["GET", /^\/badges$/],
     ["GET", /^\/orders$/],
     ["GET", /^\/orders\/done$/],
-    ["POST", /^\/orders\/[^/]+\/(confirm-payment|advance|reject|assign)$/],
+    ["POST", /^\/orders\/[^/]+\/(confirm-payment|advance|reject|assign|report-customer)$/],
     ["POST", /^\/walkins$/],
     ["POST", /^\/walkins\/[^/]+\/(advance|cancel)$/],
     ["GET", /^\/menu$/],

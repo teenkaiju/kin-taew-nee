@@ -356,6 +356,7 @@
     color: var(--bad);
   }
   .w-link {
+    min-height: 32px;
     padding: 4px 0;
     border: 0;
     background: none;
@@ -1215,7 +1216,7 @@
     min-height: 0;
     padding: 0 var(--w-edge);
     display: grid;
-    grid-template: minmax(0, 1fr) minmax(0, 1fr) / 230px minmax(0, 1fr);
+    grid-template: minmax(0, 1.2fr) minmax(0, 1fr) / 230px minmax(0, 1fr);
     gap: var(--w-gap);
   }
   .w-order-list {
@@ -1514,6 +1515,19 @@
     border-radius: 20px;
     overflow: hidden;
     box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.4);
+  }
+  /* แผ่นล่างของมือถือ (ที่อยู่ รีวิว ยืนยัน): กลางจอ สูงเท่าเนื้อหา พื้นหลังมืดมาจาก .sheet-backdrop แล้ว */
+  .wide-frame .sheet.bottom-sheet {
+    inset: 0;
+    height: fit-content;
+    max-height: 90dvh;
+    margin: auto;
+    overflow-y: auto;
+    border-radius: 20px;
+    box-shadow: none;
+  }
+  .wide-frame .bottom-sheet > .sheet-handle {
+    display: none;
   }
 
   /* แถบบนไม่พอ: เหลือชื่อเฉพาะแท็บที่เปิดอยู่ */

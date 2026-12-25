@@ -8,6 +8,7 @@ import { requireUser, upsertUser } from "../services/auth.ts";
 import { issueAppTokens, grantOfRefresh, listGrants, refreshAppTokens, revokeGrant, type AppVia, type DeviceInfo } from "../services/app-tokens.ts";
 import { googleAppAudiences, verifyGoogleIdToken } from "../services/google-id.ts";
 import { appleAppAudiences, verifyAppleIdToken } from "../services/apple-id.ts";
+import { saveAppleGrant } from "../services/apple-revoke.ts";
 import type { AppleIdClaims } from "../lib/jwt.ts";
 
 const appAuth = new Hono<AppEnv>();
@@ -72,7 +73,12 @@ async function appleUser(c: Context<AppEnv>, claims: AppleIdClaims, name: string
 
 appAuth.post("/apple", async (c) => {
   if (!appleAppAudiences(c.env).length) return c.json({ error: "ยังไม่ได้ตั้งค่า Sign in with Apple", code: "not_configured" }, 503);
-  const body = (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as DeviceInfo & { identity_token?: unknown; nonce?: unknown; name?: unknown };
+  const body = (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as DeviceInfo & {
+    identity_token?: unknown;
+    nonce?: unknown;
+    name?: unknown;
+    authorization_code?: unknown;
+  };
   if (typeof body.identity_token !== "string" || typeof body.nonce !== "string" || !body.nonce)
     return c.json({ error: "ต้องส่ง identity_token และ nonce", code: "bad_request" }, 400);
   const r = await verifyAppleIdToken(c.env, body.identity_token, body.nonce);
@@ -85,7 +91,10 @@ appAuth.post("/apple", async (c) => {
           .trim()
           .slice(0, 80)
       : "";
-  return finish(c, await appleUser(c, r.claims, name), "apple", body);
+  const user = await appleUser(c, r.claims, name);
+  // ไว้ยกเลิกสิทธิ์ตอนลบบัญชี (code ใช้ได้ 5 นาที แอปรุ่นเก่าไม่ส่งมา = ข้าม)
+  if (!user.suspended_at) c.executionCtx.waitUntil(saveAppleGrant(c.env, user.id, r.claims.aud, body.authorization_code));
+  return finish(c, user, "apple", body);
 });
 
 // ---------- ต่ออายุ: refresh token → คู่ใหม่ (refresh token เดิมใช้ไม่ได้อีก) ----------

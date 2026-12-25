@@ -20,6 +20,7 @@ import { bkkYmd } from "@shared/closures.ts";
 import { customerSound } from "@/lib/sound.ts";
 import { useWide } from "@/lib/use-wide.ts";
 import { PhIcon, PhSheet, PhThumb, Pinto } from "@/features/customer/phone/kit.tsx";
+import { initialOf } from "@/lib/initial.ts";
 
 type Shop = {
   id: string;
@@ -569,7 +570,7 @@ function ShopResult({ shop, menus, distance }: { shop: Shop; menus: Menu[]; dist
   return (
     <article className="spn-card">
       <div className="spn-card-img" aria-hidden="true">
-        {shop.image_url ? <img src={thumbUrl(shop.image_url)!} alt="" /> : <span>{shop.name.slice(0, 1)}</span>}
+        {shop.image_url ? <img src={thumbUrl(shop.image_url)!} alt="" /> : <span>{initialOf(shop.name)}</span>}
       </div>
       <div className="spn-card-body">
         <div className="spn-card-title">

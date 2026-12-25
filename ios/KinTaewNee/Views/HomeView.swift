@@ -741,7 +741,7 @@ struct PromoCarousel: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("สั่งล่วงหน้า\nไม่ต้องยืนรอคิว").font(.kTitle2).foregroundStyle(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("ไม่รู้จะกินอะไร ลองเขย่าสุ่ม").font(.kFootnote).foregroundStyle(Theme.muted)
+                    Text("ไม่รู้จะกินอะไร ลองเขย่าปิ่นโต").font(.kFootnote).foregroundStyle(Theme.muted)
                     Text("ลองเลย")
                         .font(.kSubheadline.weight(.semibold))
                         .padding(.horizontal, 14).padding(.vertical, 6)

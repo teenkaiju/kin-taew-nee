@@ -123,3 +123,13 @@ enum Labels {
         }
     }
 }
+
+extension String {
+    /// ตัวอักษรแรกสำหรับวงกลมแทนรูป: ข้ามสระหน้า (เ แ โ ใ ไ) และเครื่องหมาย เช่น "เจ" → "จ" (src/lib/initial.ts)
+    var initial: String {
+        for c in unicodeScalars where (0x0E01...0x0E2E).contains(c.value) || (c.isASCII && c.properties.isAlphabetic) || ("0"..."9").contains(Character(c)) {
+            return String(c).uppercased()
+        }
+        return "?"
+    }
+}

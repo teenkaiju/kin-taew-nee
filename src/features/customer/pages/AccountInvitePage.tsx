@@ -13,6 +13,7 @@ import { PageHead } from "@/features/customer/components/kit.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { locale, t } from "@/lib/i18n.ts";
+import { useNeedLogin } from "@/lib/need-login.ts";
 
 type Invite =
   | { enabled: false }
@@ -42,9 +43,7 @@ export default function AccountInvitePage() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
 
-  useEffect(() => {
-    if (me && !me.user) navigate("/login?next=/account/invite", true);
-  }, [me?.user?.id]);
+  useNeedLogin("/account/invite");
   useEffect(() => {
     if (!me?.user) return;
     api<Invite>("/account/invite")

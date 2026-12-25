@@ -48,8 +48,10 @@ export async function notify(env: Env, userId: string, note: Note, opts: { push?
     // ลูกค้าปิดหมวดนี้ไว้ (หน้า "การแจ้งเตือน") → เก็บในกล่องอย่างเดียว ไม่ส่ง Push
     const cat = notifyCategory(note.kind);
     if (cat) {
-      const u = await env.DB.prepare("SELECT notify_prefs FROM users WHERE id = ?").bind(userId).first<{ notify_prefs: string | null }>();
-      if (!parseNotifyPrefs(u?.notify_prefs)[cat]) return;
+      const u = await env.DB.prepare("SELECT notify_prefs, promo_opt_in FROM users WHERE id = ?")
+        .bind(userId)
+        .first<{ notify_prefs: string | null; promo_opt_in: number }>();
+      if (!parseNotifyPrefs(u?.notify_prefs, u?.promo_opt_in)[cat]) return;
     }
     await sendFcmToUser(env, userId, { title: note.title[0], body: note.body[0], url: note.url });
     if (!pushConfigured(env)) return;

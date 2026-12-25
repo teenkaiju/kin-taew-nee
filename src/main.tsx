@@ -1,4 +1,4 @@
-import { StrictMode, Suspense, lazy, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { StrictMode, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "./styles/index.css";
 import { SessionProvider } from "@/app/session.tsx";
@@ -10,6 +10,7 @@ import { WideFrame, splitTab } from "@/features/customer/wide/WideFrame.tsx";
 import { useWide } from "@/lib/use-wide.ts";
 import { SystemBanner } from "@/components/SystemBanner.tsx";
 import { Loading } from "@/components/ui.tsx";
+import WelcomePage, { welcomeSeen } from "@/features/customer/pages/WelcomePage.tsx";
 import HomePage from "@/features/customer/pages/HomePage.tsx";
 import ShopPage from "@/features/customer/pages/ShopPage.tsx";
 import ReceiptPage from "@/features/customer/pages/ReceiptPage.tsx";
@@ -131,6 +132,9 @@ function App() {
   const customer = !path.startsWith("/shop") && !path.startsWith("/admin") && !path.startsWith("/login");
   const from = prev.current;
   const wide = useWide();
+  const { me } = useSession();
+  const [welcome, setWelcome] = useState(() => !welcomeSeen());
+  const greet = path === "/" && welcome && !!me && !me.user;
   const gated = Gate({ path }) != null || path.startsWith("/login");
   const anim =
     !customer || from === path || from.startsWith("/login")
@@ -150,7 +154,15 @@ function App() {
   return (
     <ErrorBoundary>
       {!path.startsWith("/admin") && <SystemBanner />}
-      {customer && wide && !gated ? <WidePage path={path} page={page} /> : customer ? page : <Routes path={path} />}
+      {greet ? (
+        <WelcomePage onDone={() => setWelcome(false)} />
+      ) : customer && wide && !gated ? (
+        <WidePage path={path} page={page} />
+      ) : customer ? (
+        page
+      ) : (
+        <Routes path={path} />
+      )}
       <Toaster />
       {customer && <ChatNotifier path={path} />}
       <DemoHandoff />

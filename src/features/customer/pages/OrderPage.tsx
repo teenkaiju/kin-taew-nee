@@ -30,6 +30,7 @@ import { PROBLEM_WINDOW_DAYS } from "@shared/problems.ts";
 import { statusSound } from "@shared/order-sounds.ts";
 import { customerSound } from "@/lib/sound.ts";
 import type { Problem } from "@/features/customer/pages/ProblemPage.tsx";
+import { useNeedLogin } from "@/lib/need-login.ts";
 
 /** สลิปค้างตรวจนานเท่านี้ (นาที) แสดงทางเลือกให้ลูกค้า */
 export const SLIP_SLOW_MIN = 15;
@@ -127,6 +128,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
 
+  useNeedLogin(`/o/${orderId}`);
   const first = useRef(true);
   const load = useCallback(async () => {
     try {
@@ -190,6 +192,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
     toast(t("ร้านตอบแชทแล้ว"), { top: true, title: data.shop.name, action: { label: t("เปิดแชท"), run: openChat } });
   }, [unread]);
 
+  if (me && !me.user) return <Loading />;
   if (error && !data)
     return (
       <div className="phone">

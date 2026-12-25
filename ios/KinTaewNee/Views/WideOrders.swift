@@ -384,16 +384,18 @@ struct OrderStage: View {
 
     /// รอร้านตรวจสลิป หรือกำลังทำ
     private var cooking: some View {
-        GeometryReader { g in
+        // จอตั้ง: สถานะกับแผนที่แบ่งบนล่าง ย่อรูปและเลขคิวให้ปุ่มแจ้งเตือนกับปุ่มยกเลิกอยู่ในช่อง
+        let tight = width < 720
+        return GeometryReader { g in
             ScrollView {
-                VStack(spacing: 14) {
+                VStack(spacing: tight ? 8 : 14) {
                     Spacer(minLength: 0)
-                    WidePinto(level: o.status == "slip_review" ? 1 : 2, color: Theme.ink, mark: Theme.brand).frame(width: 112, height: 138)
-                    Text(o.status == "slip_review" ? "รอร้านตรวจสลิป" : "ร้านกำลังทำ").font(.b(32, .bold)).foregroundStyle(Theme.ink)
+                    WidePinto(level: o.status == "slip_review" ? 1 : 2, color: Theme.ink, mark: Theme.brand).frame(width: tight ? 78 : 112, height: tight ? 96 : 138)
+                    Text(o.status == "slip_review" ? "รอร้านตรวจสลิป" : "ร้านกำลังทำ").font(.b(tight ? 26 : 32, .bold)).foregroundStyle(Theme.ink)
                     if let no = detail.queue?.no ?? o.queueNo {
                         VStack(spacing: 0) {
                             Text("เลขคิวของคุณ").font(.b(15)).foregroundStyle(Theme.muted)
-                            Text(queueLabel(no)).font(.b(72, .bold)).foregroundStyle(Theme.brandDark).lineLimit(1)
+                            Text(queueLabel(no)).font(.b(tight ? 52 : 72, .bold)).foregroundStyle(Theme.brandDark).lineLimit(1)
                         }
                         .accessibilityElement(children: .combine)
                     }
@@ -409,7 +411,7 @@ struct OrderStage: View {
                         Text("ถ้าอยากเปลี่ยนหรือยกเลิก คุยกับร้านในแชทได้").font(.b(13)).foregroundStyle(Theme.muted)
                     }
                 }
-                .padding(24)
+                .padding(tight ? 16 : 24)
                 .frame(maxWidth: .infinity, minHeight: g.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)

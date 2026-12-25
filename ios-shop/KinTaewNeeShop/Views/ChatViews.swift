@@ -47,7 +47,7 @@ struct ChatsView: View {
                         ForEach(shown) { o in
                             RouteLink(route: .chat(o.id)) {
                                 row(
-                                    icon: nil, letter: String(o.customer.prefix(1)), title: "#\(o.code) · \(o.customer)", time: BKK.relative(o.lastChatAt),
+                                    icon: nil, letter: o.customer.initial, title: "#\(o.code) · \(o.customer)", time: BKK.relative(o.lastChatAt),
                                     body: o.chatLast.map { ($0.mine ? "คุณ: " : "") + $0.body } ?? "ยังไม่มีข้อความ", unread: o.unread, status: o.status, wait: waiting(o, now)
                                 )
                             }
@@ -262,6 +262,9 @@ struct ChatRoom: View {
         .modifier(PhoneRoomBar(on: phone, title: order?.customer ?? data?.order.map { "#\($0.code)" } ?? "แชท", sub: phoneSub, tel: store.role == .delivery ? nil : telURL(order?.phone)))
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
+            if store.role != .delivery, let o = order {
+                ToolbarItem(placement: .topBarTrailing) { CustomerFlag(orderId: orderId, name: o.customer, owner: store.isOwner) }
+            }
             if let d = data, d.open {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { mute(!d.muted) } label: { Image(systemName: d.muted ? "bell.slash" : "bell") }

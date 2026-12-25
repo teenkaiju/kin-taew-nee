@@ -12,12 +12,16 @@ export const NOTIFY_LABEL: Record<NotifyCategory, [string, string]> = {
   promo: ["โค้ดส่วนลดและโปรโมชัน", "โค้ดใหม่ ประกาศจากแอป"],
 };
 
-export function parseNotifyPrefs(json: string | null | undefined): NotifyPrefs {
-  const p = Object.fromEntries(NOTIFY_CATEGORIES.map((k) => [k, true])) as NotifyPrefs;
+/**
+ * โปรโมชัน = เฉพาะคนที่กดยอมรับเอง (users.promo_opt_in · ช่องติ๊กในหน้าข้อตกลงและโปรไฟล์ กับสวิตช์ในหน้าการแจ้งเตือนคือค่าเดียวกัน)
+ * หมวดอื่นเปิดไว้ก่อน ปิดเองได้
+ */
+export function parseNotifyPrefs(json: string | null | undefined, promoOptIn: number | boolean | null | undefined): NotifyPrefs {
+  const p = { ...Object.fromEntries(NOTIFY_CATEGORIES.map((k) => [k, true])), promo: !!promoOptIn } as NotifyPrefs;
   if (!json) return p;
   try {
     const v = JSON.parse(json);
-    if (v && typeof v === "object") for (const k of NOTIFY_CATEGORIES) if (typeof v[k] === "boolean") p[k] = v[k];
+    if (v && typeof v === "object") for (const k of NOTIFY_CATEGORIES) if (k !== "promo" && typeof v[k] === "boolean") p[k] = v[k];
   } catch {
     // ค่าเสีย → เปิดทุกหมวด
   }

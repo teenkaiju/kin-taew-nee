@@ -58,6 +58,8 @@ struct PhoneMore: View {
             PhoneLine()
             row(.problems, "exclamationmark.triangle", "ลูกค้าแจ้งปัญหา")
             PhoneLine()
+            row(.blocked, "hand.raised", "ลูกค้าที่บล็อก")
+            PhoneLine()
             row(.support, "questionmark.circle", "แชทกับแอดมิน", store.supportUnread > 0 ? "\(store.supportUnread) ใหม่" : nil, hot: store.supportUnread > 0)
             PhoneLine()
             row(.account, "person", "บัญชี เสียง และหน้าจอ")
@@ -153,6 +155,8 @@ struct PhoneMe: View {
                     PhoneLine()
                 }
                 Button { leavingApp = true } label: { PhoneRow(icon: "rectangle.portrait.and.arrow.right", title: "ออกจากระบบ") }
+                PhoneLine()
+                NavigationLink(value: Route.deleteAccount) { PhoneRow(icon: "trash", title: "ลบบัญชี", ink: Theme.bad) }
             }
             VStack(alignment: .leading, spacing: 8) {
                 TermsLinks()
@@ -674,6 +678,7 @@ struct PhoneReviews: View {
                 }
                 .buttonStyle(PhoneButtonStyle(look: .soft, height: 44, size: 15, radius: 22))
             }
+            ReviewFlag(orderId: r.orderId, name: r.name ?? "ลูกค้า")
         }
     }
 

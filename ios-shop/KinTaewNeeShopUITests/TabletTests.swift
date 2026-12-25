@@ -61,8 +61,23 @@ final class TabletTests: XCTestCase {
         both("03-chatroom", "?chat=ci-o2")
         both("04-menu", "menu")
         both("05-more", "more")
-        for (i, p) in ["notifications", "refunds", "problems", "reviews", "promos", "discounts", "report", "payback", "tokens", "staff", "settings", "holidays", "tables", "support"].enumerated() {
+        for (i, p) in ["notifications", "refunds", "problems", "reviews", "promos", "discounts", "report", "payback", "tokens", "staff", "settings", "holidays", "tables", "support", "blocked", "delete"].enumerated() {
             both(String(format: "%02d-%@", i + 6, p), p)
+        }
+    }
+
+    /// หน้าก่อนเข้าร้าน (แบบ docs/design/login) เปิดค้างไว้ถ่ายทั้งสองแนว
+    func testEntryPages() {
+        for g in ["login", "email", "terms", "profile", "choose", "register", "join", "done"] {
+            turn(.portrait)
+            app.terminate()
+            app.launchArguments = ["-ktn.apiBase", "http://localhost:8787/api", "-ktn.gate", g]
+            app.launch()
+            sleep(6)
+            shot("70-entry-\(g)-p")
+            turn(.landscapeLeft)
+            XCTAssertEqual(app.state, .runningForeground, "แอปปิดเองที่หน้า \(g)")
+            shot("70-entry-\(g)-l")
         }
     }
 

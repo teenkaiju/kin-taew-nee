@@ -16,6 +16,7 @@ import { Sheet, SheetRow } from "./components/Sheet.tsx";
 import { WalkinForm } from "./components/WalkinPanel.tsx";
 import { MoreList } from "./pages/MorePage.tsx";
 import { thumbUrl } from "@/lib/thumb.ts";
+import { initialOf } from "@/lib/initial.ts";
 
 /** [ที่อยู่, ชื่อ, ไอคอน] ของแต่ละแท็บ */
 export type NavItem = readonly [href: string, label: string, icon?: string];
@@ -48,7 +49,7 @@ function Thumb({ shop }: { shop: MyShop }) {
     <img className="sa-thumb" src={thumbUrl(shop.image_url)!} alt="" />
   ) : (
     <span className="sa-thumb ph" aria-hidden="true">
-      {shop.name.slice(0, 1)}
+      {initialOf(shop.name)}
     </span>
   );
 }
@@ -150,7 +151,7 @@ export function ShopLayout({
   const status = working && onShopChange ? <ShopStatus shop={shop} role={role as ShopRole} onShopChange={onShopChange} /> : null;
   const meBtn = (
     <button className="sa-me" onClick={() => setSheet("me")} aria-label={t("บัญชีของ {0}", { 0: name })}>
-      {(name || "?").slice(0, 1).toUpperCase()}
+      {initialOf(name, "?")}
     </button>
   );
   const sheets = (

@@ -5,6 +5,7 @@ import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { EmptyState, toast } from "@/lib/motion.tsx";
 import { t } from "@/lib/i18n.ts";
 import { AcctIcon, AcctSubpage, useSignedIn } from "./AccountSettingsPage.tsx";
+import { initialOf } from "@/lib/initial.ts";
 
 type Shop = { id: string; name: string; image_url: string | null };
 
@@ -53,7 +54,7 @@ export default function AccountBlockedPage() {
                   <img className="acct-thumb" src={s.image_url} alt="" width={44} height={44} loading="lazy" />
                 ) : (
                   <span className="ord-avatar acct-thumb" aria-hidden="true">
-                    {s.name.slice(0, 1)}
+                    {initialOf(s.name)}
                   </span>
                 )}
                 <span className="acct-row-text">

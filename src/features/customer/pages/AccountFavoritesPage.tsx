@@ -11,6 +11,7 @@ import { thumbUrl } from "@/lib/thumb.ts";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { bkkClock, fmtMinute, type Hours } from "@shared/hours.ts";
 import { t } from "@/lib/i18n.ts";
+import { initialOf } from "@/lib/initial.ts";
 
 type FavShop = { id: string; name: string; image_url: string | null; rating: number | null };
 type FavMenu = { id: string; name: string; price: number; available: boolean; image_url: string | null; shop_id: string; shop_name: string };
@@ -53,7 +54,7 @@ function Thumb({ url, name, kind }: { url: string | null; name: string; kind: "s
   if (src) return <img className={`acb-avatar ${kind}`} src={src} alt="" loading="lazy" decoding="async" />;
   return (
     <span className={`acb-avatar ${kind}`} aria-hidden="true">
-      {name.slice(0, 1)}
+      {initialOf(name)}
     </span>
   );
 }

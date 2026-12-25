@@ -76,15 +76,16 @@ final class Session: ObservableObject {
     }
 
     /// Sign in with Apple: ส่ง identity token + nonce ดิบให้เซิร์ฟเวอร์ (POST /auth/app/apple)
-    func signInWithApple(identityToken: String, nonce: String, name: String?) async {
+    func signInWithApple(_ c: AppleSignIn.Credential) async {
         loginError = nil
         busy = true
         defer { busy = false }
         do {
             let pair: TokenPair = try await api.post("/auth/app/apple", json: [
-                "identity_token": identityToken,
-                "nonce": nonce,
-                "name": name,
+                "identity_token": c.token,
+                "nonce": c.nonce,
+                "name": c.name,
+                "authorization_code": c.code,
                 "device_name": UIDevice.current.deviceLabel,
                 "platform": Config.platform,
             ])

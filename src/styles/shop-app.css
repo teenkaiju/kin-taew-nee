@@ -1906,3 +1906,46 @@ button.sa-note {
 .mi-foot > [role="alert"] {
   flex: 1 0 100%;
 }
+
+/* แจ้งรีวิว · ลบบัญชี · ลูกค้าที่บล็อก */
+.sa-flag,
+.review-flag {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.sa-delete .sa-card {
+  gap: 12px;
+}
+.sa-delete ul {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+  line-height: 1.55;
+}
+.sa-delete .btn:not(.block) {
+  align-self: flex-start;
+  min-height: 44px;
+}
+.sa-letter {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  background: #f0f0f0;
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+}
+.sa-alone {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 16px;
+}

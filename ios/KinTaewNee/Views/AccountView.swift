@@ -80,7 +80,7 @@ struct AccountView: View {
                         }
                     }
                 }
-                .sheet(isPresented: $editing) { ProfileEditView(required: false) }
+                .sheet(isPresented: $editing) { ProfileEditView() }
                 .opensCheckout($goShop)
             } else {
                 LoginRequiredView(title: "ยังไม่ได้เข้าสู่ระบบ", message: "เข้าสู่ระบบด้วย Google เพื่อสั่งอาหาร ดูออเดอร์ และเก็บร้านโปรด")
@@ -113,7 +113,7 @@ struct AccountView: View {
     private func profile(_ u: Me.User) -> some View {
         Section {
             HStack(spacing: 14) {
-                RemoteImage(path: u.avatarUrl, placeholder: String(u.name.prefix(1)))
+                RemoteImage(path: u.avatarUrl, placeholder: u.name.initial)
                     .frame(width: 56, height: 56)
                     .clipShape(Circle())
                 VStack(alignment: .leading, spacing: 2) {

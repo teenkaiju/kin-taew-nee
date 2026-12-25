@@ -28,8 +28,32 @@ struct RootView: View {
             }
     }
 
+    #if DEBUG
+    /// เปิดหน้าก่อนเข้าร้านค้างไว้ถ่ายภาพ: -ktn.gate register
+    private static let gate = UserDefaults.standard.string(forKey: "ktn.gate")
+    #endif
+
     @ViewBuilder
     private var content: some View {
+        #if DEBUG
+        switch Self.gate {
+        case "login": LoginView()
+        case "terms": TermsView(kind: .both)
+        case "profile": ProfileView()
+        case "choose": ChooseView()
+        case "register": RegisterView {}
+        case "join": JoinView {}
+        case "email": EmailAuthView {}
+        case "done": AuthDone(title: "เข้าร่วมร้านแล้ว", sub: "ข้าวมันไก่ป้าแดง", button: "ไปหน้างานส่ง") {}
+        default: pages
+        }
+        #else
+        pages
+        #endif
+    }
+
+    @ViewBuilder
+    private var pages: some View {
         if !session.loaded {
             Splash()
         } else if session.offline {
@@ -37,7 +61,7 @@ struct RootView: View {
         } else if !session.isLoggedIn {
             LoginView()
         } else if session.me?.needs?.terms != nil {
-            TermsView(kind: .customer)
+            TermsView(kind: session.me?.needs?.shopTerms == true ? .both : .customer)
         } else if session.me?.needs?.profile == true {
             ProfileView()
         } else if session.me?.needs?.shopTerms == true {

@@ -12,6 +12,8 @@ import { t } from "@/lib/i18n.ts";
 import { useWide } from "@/lib/use-wide.ts";
 import { PhIcon } from "@/features/customer/phone/kit.tsx";
 import { useReplySound } from "@/lib/reply-sound.ts";
+import { useNeedLogin } from "@/lib/need-login.ts";
+import { initialOf } from "@/lib/initial.ts";
 
 /** เหตุผลรายงาน (เหมือนแอป iOS) */
 const REASONS = ["ข้อความหยาบคายหรือคุกคาม", "สแปมหรือโฆษณา", "หลอกลวงหรือขอเงินนอกระบบ", "อื่น ๆ"];
@@ -36,9 +38,7 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
       .catch(() => {});
   }, [wide, me?.user?.id, orderId]);
 
-  useEffect(() => {
-    if (me && !me.user) navigate(`/login?next=${encodeURIComponent(`/chat/${orderId}`)}`, true);
-  }, [me?.user?.id]);
+  useNeedLogin(`/chat/${orderId}`);
   const heard = useReplySound(orderId);
   const onData = useCallback((r: ChatResp) => (heard(r), setInfo(r)), [heard]);
 
@@ -89,7 +89,7 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
           {kcIcon("back", 24)}
         </button>
         <span className="kc-av" aria-hidden="true">
-          {(shop?.name ?? "·").slice(0, 1)}
+          {initialOf(shop?.name, "·")}
         </span>
         <div className="kc-head-txt">
           <h1>{shop?.name ?? t("แชท")}</h1>

@@ -7,6 +7,7 @@ import { ErrorBox } from "@/components/ui.tsx";
 import { EmptyState, SkeletonList, stagger } from "@/lib/motion.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { locale, t } from "@/lib/i18n.ts";
+import { initialOf } from "@/lib/initial.ts";
 
 type Row = {
   id: string;
@@ -230,7 +231,7 @@ export default function AccountHistoryPage() {
                     <li key={o.id} className="an-up" style={gi === 0 ? stagger(i) : undefined}>
                       <Link href={`/o/${o.id}`} className="acb-order">
                         <span className="acb-avatar" aria-hidden="true">
-                          {o.shop_name.slice(0, 1)}
+                          {initialOf(o.shop_name)}
                         </span>
                         <span className="acb-order-text">
                           <span className="acb-order-top">

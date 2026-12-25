@@ -1,3 +1,4 @@
+import { maskBadWords } from "../../shared/clean-words.ts";
 import { INGREDIENT_NAMES, sameKey, suggestIngredients } from "../../shared/ingredient-names.ts";
 import { Hono, type Context } from "hono";
 import type { AppEnv, Env, Order, Shop } from "../types.ts";
@@ -910,7 +911,7 @@ shop.get("/reviews", async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT r.order_id, r.rating, r.body, r.tags, r.reply, r.created_at, u.name, o.code FROM reviews r
      JOIN users u ON u.id = r.customer_id JOIN orders o ON o.id = r.order_id
-     WHERE r.shop_id = ? ORDER BY r.created_at DESC LIMIT 100`
+     WHERE r.shop_id = ? AND r.hidden_at IS NULL ORDER BY r.created_at DESC LIMIT 100`
   )
     .bind(s.id)
     .all<{ order_id: string; rating: number; body: string; tags: string | null; reply: string | null; created_at: number; name: string; code: string }>();
@@ -924,7 +925,7 @@ shop.get("/reviews", async (c) => {
 shop.post("/reviews/:orderId/reply", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
-  const reply = str(((await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>).reply, 300);
+  const reply = maskBadWords(str(((await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>).reply, 300));
   if (!reply) return c.json({ error: "พิมพ์คำตอบก่อน" }, 400);
   const r = await c.env.DB.prepare("UPDATE reviews SET reply = ?, replied_at = ? WHERE order_id = ? AND shop_id = ?")
     .bind(reply, now(), c.req.param("orderId"), s.id)

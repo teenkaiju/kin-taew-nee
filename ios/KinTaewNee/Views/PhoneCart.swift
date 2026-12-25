@@ -97,7 +97,7 @@ extension CheckoutView {
             case "delivery":
                 Button { addressOpen = true } label: {
                     InfoRow(icon: "mappin.and.ellipse", title: pin == nil ? "ปักหมุดที่ส่ง" : (note.isEmpty ? savedAddress?.label ?? "จุดที่ปักหมุดไว้" : note), sub: addressSub) {
-                        Text(pin == nil || phoneShort ? "เลือก" : "เปลี่ยน").font(.noto(15, .callout, .semibold)).foregroundStyle(Theme.brandDark)
+                        Text(pin == nil ? "เลือก" : phoneShort ? "ใส่เบอร์" : "เปลี่ยน").font(.noto(15, .callout, .semibold)).foregroundStyle(Theme.brandDark)
                     }
                 }
                 .buttonStyle(RowPress())
@@ -247,7 +247,7 @@ extension CheckoutView {
                 Button {
                     if session.isLoggedIn && !addressReady { addressOpen = true } else { Task { await placeOrder() } }
                 } label: {
-                    PressLabel(title: !session.isLoggedIn ? "เข้าสู่ระบบ" : !addressReady ? "ใส่ที่อยู่" : needsTable ? "ใส่เลขโต๊ะ" : "ไปจ่ายเงิน", busyText: "กำลังสร้างออเดอร์…", phase: press.phase)
+                    PressLabel(title: !session.isLoggedIn ? "เข้าสู่ระบบ" : !addressReady ? (pin == nil ? "ใส่ที่อยู่" : "ใส่เบอร์โทร") : needsTable ? "ใส่เลขโต๊ะ" : "ไปจ่ายเงิน", busyText: "กำลังสร้างออเดอร์…", phase: press.phase)
                 }
                 .buttonStyle(PillButton(full: false, pad: 34))
                 .disabled(!press.busy && session.isLoggedIn && addressReady && !canOrder)

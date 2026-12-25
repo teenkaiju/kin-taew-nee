@@ -89,6 +89,7 @@ final class PhoneTests: XCTestCase {
         for (name, page, text) in [
             ("10-chats", "chat", "แอดมินกินแถวนี้"), ("11-room", "?chat=ci-o2", "#A102"), ("12-menu", "menu", "เพิ่มเมนู"), ("13-more", "more", "รายงานยอดขาย"),
             ("14-report", "report", "ขายดีวันนี้"), ("15-reviews", "reviews", "รอร้านตอบ"), ("16-staff", "staff", "เชิญคนใหม่"), ("17-setup", "settings", "วิธีรับ"),
+            ("21-delete", "delete", "จะปิดถาวร"), ("22-blocked", "blocked", "ออเดอร์ที่ค้างอยู่ยังทำต่อ"),
         ] {
             open(page)
             see(text)
@@ -117,6 +118,23 @@ final class PhoneTests: XCTestCase {
         tap(button("ข้อมูลร้าน"), "ข้อมูลร้าน")
         see("บันทึก")
         shot("20-shop-form")
+    }
+
+    /// กฎสโตร์: แจ้งลูกค้าให้ทีมงานจากห้องแชท
+    func test2ReportCustomer() {
+        open("?chat=ci-o2")
+        // แตะที่ตำแหน่งปุ่มจริงบนแถบบน (ปุ่มเมนูบนแถบนำทาง ระบบทดสอบชอบพยายามเลื่อนหาก่อน)
+        let flag = button("แจ้งหรือบล็อกลูกค้า")
+        XCTAssertTrue(flag.waitForExistence(timeout: 40), "ไม่เห็นปุ่มธง · บนจอ: " + screen())
+        sleep(2)
+        flag.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        see("บล็อกลูกค้า")
+        shot("23-flag")
+        tap(app.buttons["แจ้งทีมงาน"].firstMatch, "แจ้งทีมงาน")
+        see("แชท 20 ข้อความล่าสุด")
+        shot("24-report")
+        tap(app.buttons["สั่งแล้วไม่จ่ายหรือไม่มารับ"].firstMatch, "เหตุผล")
+        see("ส่งแล้ว ทีมงานจะตรวจ", 15)
     }
 
     /// เพิ่มเมนูจบในหน้าเดียว: ชื่อ ราคา วัตถุดิบแนะนำ แล้วบันทึก เมนูต้องขึ้นในรายการพร้อมวัตถุดิบ
@@ -236,6 +254,10 @@ final class PhoneTests: XCTestCase {
         open("more", as: "shop4")
         see("ออกจากร้านนี้")
         shot("32-front-me")
+        open("delete", as: "shop4")
+        see("ให้เอง งานส่ง")
+        see("เพื่อยืนยัน")
+        shot("32b-front-delete")
         open("orders", as: "shop5")
         see("งานส่งของฉัน")
         see("นำทาง")

@@ -5,6 +5,7 @@ import type { MenuItem } from "@/features/customer/pages/ShopPage.tsx";
 import { t } from "@/lib/i18n.ts";
 import { SoftPrice } from "@/lib/transitions.tsx";
 import { reducedMotion } from "@/lib/motion.tsx";
+import { initialOf } from "@/lib/initial.ts";
 
 /** หน้าปรับแต่งเมนู (ขนาด / เพิ่มเติม / หมายเหตุ / จำนวน) */
 export function ItemSheet({
@@ -96,7 +97,7 @@ export function ItemSheet({
           <div className="cover-wrap">
             {(item.image_url || !quick) && (
               <div className="cover" style={{ height: 180 }}>
-                {item.image_url ? <img src={item.image_url} alt={item.name} /> : item.name.slice(0, 1)}
+                {item.image_url ? <img src={item.image_url} alt={item.name} /> : initialOf(item.name)}
               </div>
             )}
             <button ref={closeRef} className="back" aria-label={t("ปิด กลับไปหน้าเมนูร้าน")} onClick={close} style={{ border: 0 }}>

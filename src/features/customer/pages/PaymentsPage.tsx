@@ -5,6 +5,7 @@ import { Link } from "@/app/router.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { PageHead } from "@/features/customer/components/kit.tsx";
 import { locale, t } from "@/lib/i18n.ts";
+import { useNeedLogin } from "@/lib/need-login.ts";
 
 type Row = {
   id: string;
@@ -27,11 +28,12 @@ function tag(o: Row): [string, string] {
   if (o.refund_status) return [t("กำลังคืนเงิน"), "warn"];
   if (o.status === "rejected" || o.status === "cancelled") return [t("ยกเลิก"), "gray"];
   if (o.status === "completed") return [t("สำเร็จ"), "ok"];
-  if (!o.paid_at) return [t("รอร้านยืนยัน"), "warn"];
+  if (!o.paid_at) return [t("รอร้านรับ"), "warn"];
   return [t("กำลังทำ"), "warn"];
 }
 
 export default function PaymentsPage() {
+  useNeedLogin("/account/payments");
   const [month, setMonth] = useState<string | null>(null);
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);

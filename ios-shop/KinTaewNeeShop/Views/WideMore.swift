@@ -107,6 +107,7 @@ struct WideMore: View {
         row(.holidays, "วันหยุดร้าน")
         row(.staff, "พนักงาน", desk.staff.map { "\($0) คน" })
         row(.tables, "พิมพ์ QR โต๊ะ")
+        row(.blocked, "ลูกค้าที่บล็อก")
         row(.support, "แชทกับแอดมิน", store.supportUnread > 0 ? "\(store.supportUnread) ใหม่" : nil, hot: store.supportUnread > 0)
         row(.account, "บัญชี เสียง และหน้าจอ")
     }

@@ -84,7 +84,8 @@ export function checkGoogleClaims(
   };
 }
 
-export type AppleIdClaims = { sub: string; email: string | null; is_private_email: boolean };
+/** aud = Bundle ID ของแอปที่ล็อกอินเข้ามา (ลูกค้าหรือร้านค้า) */
+export type AppleIdClaims = { sub: string; email: string | null; is_private_email: boolean; aud: string };
 
 const APPLE_ISSUER = "https://appleid.apple.com";
 const truthy = (v: unknown) => v === true || v === "true";
@@ -103,11 +104,12 @@ export function checkAppleClaims(
 ): { ok: true; claims: AppleIdClaims } | { ok: false; error: string } {
   if (p.iss !== APPLE_ISSUER) return { ok: false, error: "iss" };
   const aud = Array.isArray(p.aud) ? p.aud.map(String) : [String(p.aud)];
-  if (!aud.some((a) => audiences.includes(a))) return { ok: false, error: "aud" };
+  const app = aud.find((a) => audiences.includes(a));
+  if (!app) return { ok: false, error: "aud" };
   if (typeof p.exp !== "number" || p.exp + SKEW_SEC < nowSec) return { ok: false, error: "expired" };
   if (typeof p.iat === "number" && p.iat - SKEW_SEC > nowSec) return { ok: false, error: "iat" };
   if (typeof p.nonce !== "string" || !nonceHash || p.nonce.toLowerCase() !== nonceHash.toLowerCase()) return { ok: false, error: "nonce" };
   if (typeof p.sub !== "string" || !p.sub || p.sub.length > 255) return { ok: false, error: "sub" };
   const email = typeof p.email === "string" && p.email && truthy(p.email_verified) ? p.email : null;
-  return { ok: true, claims: { sub: p.sub, email, is_private_email: truthy(p.is_private_email) } };
+  return { ok: true, claims: { sub: p.sub, email, is_private_email: truthy(p.is_private_email), aud: app } };
 }

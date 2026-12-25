@@ -7,6 +7,7 @@ import { ErrorBox } from "@/components/ui.tsx";
 import { EmptyState, SkeletonList } from "@/lib/motion.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { locale, t } from "@/lib/i18n.ts";
+import { initialOf } from "@/lib/initial.ts";
 
 type Summary = {
   month: string;
@@ -188,7 +189,7 @@ export default function AccountSummaryPage() {
                               {i + 1}
                             </span>
                             <span className="acb-avatar" aria-hidden="true">
-                              {s.name.slice(0, 1)}
+                              {initialOf(s.name)}
                             </span>
                             <span className="name">{s.name}</span>
                             <span className="count">{t("{0} ครั้ง", { 0: s.orders })}</span>

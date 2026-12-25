@@ -20,6 +20,7 @@ import { FavButton } from "@/features/customer/components/FavButton.tsx";
 import { ItemSheet } from "@/features/customer/components/ItemSheet.tsx";
 import { ClosureBox, HoursTable, Reviews, ShopCodes, openLine, type MenuItem, type ShopDetail } from "@/features/customer/pages/ShopPage.tsx";
 import { Mark, WideDialog, WideHead, WideIcon, shopLabel } from "./kit.tsx";
+import { initialOf } from "@/lib/initial.ts";
 
 const CheckoutPage = lazy(() => import("@/features/customer/pages/CheckoutPage.tsx"));
 
@@ -270,5 +271,5 @@ export default function WideShop({ shopId, data, cart, setCart, distance, mapUrl
 }
 
 const Cover = ({ shop }: { shop: ShopDetail["shop"] }) => (
-  <span className="w-cover">{shop.image_url ? <Photo src={shop.image_url} alt={t("รูปร้าน {0}", { 0: shop.name })} lazy={false} /> : shop.name.slice(0, 1)}</span>
+  <span className="w-cover">{shop.image_url ? <Photo src={shop.image_url} alt={t("รูปร้าน {0}", { 0: shop.name })} lazy={false} /> : initialOf(shop.name)}</span>
 );

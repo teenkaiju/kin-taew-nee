@@ -17,12 +17,19 @@ final class PhoneTests: XCTestCase {
         // ค่าที่ส่งตอนเปิดทับค่าที่แอปบันทึกเอง: หน้าต้อนรับต้องไม่ส่ง ไม่งั้นกดปิดแล้วไม่หาย
         app.launchArguments = ["-ktn.origin", "http://localhost:8787"] + (welcome ? [] : ["-ktn.welcome", "YES"]) + (login ? ["-ktn.demoEmail", "1234", "-ktn.demoPassword", "1234"] : []) + extra
         app.launch()
-        // กล่องขอตำแหน่งขึ้นครั้งแรกครั้งเดียว ปิดเองก่อน ไม่ให้มาคั่นกลางข้อ
-        let no = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Don")).firstMatch
-        if no.waitForExistence(timeout: 4) { no.tap() }
+        noLocation(4)
     }
 
-    private func home() { XCTAssertTrue(app.staticTexts["ร้านทั้งหมด"].waitForExistence(timeout: 40), "หน้าแรกไม่ขึ้น"); sleep(3) }
+    /// กล่องขอตำแหน่งขึ้นครั้งแรกครั้งเดียว (หลังผ่านหน้าต้อนรับ) ปิดเองก่อน ไม่ให้มาคั่นกลางข้อ
+    private func noLocation(_ seconds: TimeInterval) {
+        let no = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Don")).firstMatch
+        if no.waitForExistence(timeout: seconds) { no.tap() }
+    }
+
+    private func home() {
+        XCTAssertTrue(app.staticTexts["ร้านทั้งหมด"].waitForExistence(timeout: 40), "หน้าแรกไม่ขึ้น")
+        noLocation(3)
+    }
 
     private func shot(_ name: String) {
         XCTAssertEqual(app.state, .runningForeground, "แอปปิดเองที่ \(name)")
@@ -268,6 +275,16 @@ final class PhoneTests: XCTestCase {
         shot("52-signedout-orders")
         tab("บัญชี")
         shot("53-signedout-account")
+    }
+
+    /// หน้าก่อนใช้แอปครั้งแรก (แบบ docs/design/login): ข้อตกลง ชื่อเล่น พร้อมแล้ว
+    func testFirstRunPages() {
+        for (g, words) in [("terms", "ตกลงกันก่อนสั่ง"), ("profile", "ให้ร้านเรียกว่าอะไรดี"), ("done", "วันนี้กินอะไรดี")] {
+            launch(["-ktn.gate", g])
+            sees(words, g)
+            sleep(2)
+            shot("54-\(g)")
+        }
     }
 
     /// ตัวหนังสือใหญ่สุดที่คนใช้ทั่วไปตั้ง: ปุ่มหลักต้องไม่ตกจอ

@@ -1,6 +1,7 @@
 /**
  * แชทชั่วคราวต่อออเดอร์ · แจ้งเตือน Push · รีวิว · ค้นหาเมนูข้ามร้าน — mount ที่ /
  */
+import { maskBadWords } from "../../shared/clean-words.ts";
 import { openChatRows, openMeta, sealChat } from "../lib/chat-crypt.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { Hono } from "hono";
@@ -123,7 +124,7 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
   const sender = role === "shop" ? "shop" : "customer";
   // การ์ด: order = ส่งออเดอร์ · arrived = ถึงร้านแล้ว (ลูกค้าเท่านั้น) · pickup = จุดรับของ (ส่งได้ทั้งสองฝั่ง)
   const kind = b.kind === "pickup" || (sender === "customer" && (b.kind === "order" || b.kind === "arrived")) ? b.kind : "text";
-  let body = typeof b.body === "string" ? b.body.trim().slice(0, 500) : "";
+  let body = typeof b.body === "string" ? maskBadWords(b.body.trim().slice(0, 500)) : "";
   let meta: unknown = null;
   if (kind === "order") {
     const oid = typeof b.order_id === "string" ? b.order_id : order.id;
@@ -137,7 +138,7 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
     meta = { code: order.code, pickup_code: order.pickup_code ?? null };
     body = order.pickup_code ? `ถึงร้านแล้ว · รหัสรับ ${order.pickup_code}` : `ถึงร้านแล้ว · ออเดอร์ #${order.code}`;
   } else if (kind === "pickup") {
-    const note = typeof b.note === "string" ? b.note.trim().slice(0, 140) : "";
+    const note = typeof b.note === "string" ? maskBadWords(b.note.trim().slice(0, 140)) : "";
     const lat = Number(b.lat);
     const lng = Number(b.lng);
     const hasPos = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && b.lat != null && b.lng != null;
@@ -488,7 +489,7 @@ engage.post("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), as
   const b = await c.req.json<{ rating?: unknown; body?: unknown; tags?: unknown }>().catch(() => ({}) as { rating?: unknown; body?: unknown; tags?: unknown });
   const rating = Math.round(Number(b.rating));
   if (!(rating >= 1 && rating <= 5)) return c.json({ error: "เลือกดาว 1–5" }, 400);
-  const body = typeof b.body === "string" ? b.body.trim().slice(0, 300) : "";
+  const body = typeof b.body === "string" ? maskBadWords(b.body.trim().slice(0, 300)) : "";
   const tags = cleanReviewTags(b.tags) ?? [];
   const t = now();
   const r = await c.env.DB.prepare(
@@ -522,11 +523,11 @@ engage.get("/orders/:id/review", requireUser, async (c) => {
 
 engage.get("/shops/:id/reviews", async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT r.rating, r.body, r.tags, r.reply, r.created_at, u.name FROM reviews r JOIN users u ON u.id = r.customer_id
-     WHERE r.shop_id = ? ORDER BY r.created_at DESC LIMIT 30`
+    `SELECT r.order_id AS id, r.rating, r.body, r.tags, r.reply, r.created_at, u.name FROM reviews r JOIN users u ON u.id = r.customer_id
+     WHERE r.shop_id = ? AND r.hidden_at IS NULL ORDER BY r.created_at DESC LIMIT 30`
   )
     .bind(c.req.param("id"))
-    .all<{ rating: number; body: string; tags: string | null; reply: string | null; created_at: number; name: string }>();
+    .all<{ id: string; rating: number; body: string; tags: string | null; reply: string | null; created_at: number; name: string }>();
   // แสดงชื่อลูกค้าแบบย่อ ไม่เปิดเผยชื่อเต็ม
   return c.json({ reviews: results.map(({ name, tags, ...r }) => ({ ...r, tags: parseReviewTags(tags), name: shortName(name) })) });
 });

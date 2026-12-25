@@ -18,6 +18,11 @@ export async function isShopBlocked(env: Env, userId: string, shopId: string): P
   return Boolean(await env.DB.prepare("SELECT 1 AS x FROM shop_blocks WHERE user_id = ? AND shop_id = ?").bind(userId, shopId).first());
 }
 
+/** ร้านบล็อกลูกค้าคนนี้ไหม: สั่งใหม่ไม่ได้ · ออเดอร์ที่จ่ายแล้วและแชทของออเดอร์นั้นทำต่อจนจบ */
+export async function isCustomerBlocked(env: Env, shopId: string, userId: string): Promise<boolean> {
+  return Boolean(await env.DB.prepare("SELECT 1 AS x FROM customer_blocks WHERE shop_id = ? AND user_id = ?").bind(shopId, userId).first());
+}
+
 /** API ที่เป็นรายการร้าน/เมนูของหลายร้าน (แคชร่วมกันทุกคนที่ edge): รายการไหน และช่องไหนคือ id ร้าน */
 const LISTS: Record<string, [list: string, shopKey: string]> = {
   "/api/shops": ["shops", "id"],

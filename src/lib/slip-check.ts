@@ -39,6 +39,15 @@ export function slipAmountLine(c: StoredSlipCheck): [string, "ok" | "warn" | "ba
   return [t("อ่านยอดในสลิปไม่ได้ เช็กยอดในแอปธนาคาร"), "warn"];
 }
 
+/** สลิปที่ยังไม่ผ่านครบ แต่ QR ถูกต้องและไม่ซ้ำ: บอกเฉพาะเรื่องที่ร้านต้องดูเอง (ไม่ขึ้นว่า "ถูกต้อง" ในบรรทัดเตือน) */
+export function slipReasonLine(c: StoredSlipCheck): string | null {
+  if (!c || c.duplicate || c.verdict !== "warn" || !c.reasons?.length) return null;
+  return c.reasons.map(reasonText).join(" · ");
+}
+
+const reasonText = (r: SlipReason) =>
+  r === "bank_unknown" ? t("ธนาคารที่ระบบไม่รู้จัก") : r === "date_unknown" ? t("QR ธนาคารนี้ไม่มีวันที่ ดูวันที่โอนในแอปธนาคาร") : t("แนบหลัง QR หมดอายุ ดูเวลาโอนในแอปธนาคาร");
+
 /** บรรทัดสรุปผลตรวจ QR บนสลิปสำหรับร้าน/แอดมิน: [ข้อความ, โทน ok|warn|bad] */
 export function slipCheckLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad" | ""] {
   if (!c) return [t("ยังไม่ได้ตรวจ"), ""];
@@ -54,9 +63,7 @@ export function slipCheckLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad
   const date = c.slip_date ? t("โอนวันที่ {0} ตรงกับรายการ", { 0: slipDateText(c.slip_date) }) : "";
   const base = [t("QR สลิปถูกต้อง ไม่ซ้ำ"), t("โอนจาก {0}", { 0: bank }), date, ref].filter(Boolean).join(" · ");
   if (c.verdict === "pass") return [`✓ ${base}`, "ok"];
-  const why = (c.reasons ?? []).map((r) =>
-    r === "bank_unknown" ? t("ธนาคารที่ระบบไม่รู้จัก") : r === "date_unknown" ? t("QR ธนาคารนี้ไม่มีวันที่ ดูวันที่โอนในแอปธนาคาร") : t("แนบหลัง QR หมดอายุ ดูเวลาโอนในแอปธนาคาร")
-  );
+  const why = (c.reasons ?? []).map(reasonText);
   return [`! ${base} · ${why.join(" · ")}`, "warn"];
 }
 

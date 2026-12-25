@@ -5,6 +5,8 @@ import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { Stars } from "@/components/Stars.tsx";
 import { getLang, t, locale } from "@/lib/i18n.ts";
 import { REVIEW_TAG_LABEL, type ReviewTag } from "@shared/review-tags.ts";
+import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
+import { toast } from "@/lib/motion.tsx";
 
 type Review = { order_id: string; code: string; rating: number; body: string; tags?: ReviewTag[]; reply: string | null; created_at: number; name: string };
 
@@ -28,6 +30,22 @@ export default function ReviewsPage() {
       await api(`/shop/reviews/${id}/reply`, { method: "POST", json: { reply: draft[id] ?? "" } });
       setDraft({ ...draft, [id]: "" });
       load();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }
+
+  async function report(r: Review) {
+    const a = await shopAsk({
+      title: t("แจ้งรีวิวของ {0}", { 0: r.name }),
+      body: t("แจ้งได้เฉพาะรีวิวที่หยาบคาย ไม่เกี่ยวกับร้าน หรือมีข้อมูลส่วนตัว ทีมงานตรวจก่อนซ่อน"),
+      ok: t("ส่งให้ทีมงาน"),
+      reason: { label: t("เหตุผล"), required: true, presets: [t("ข้อความหยาบคายหรือคุกคาม"), t("ไม่เกี่ยวกับร้านนี้"), t("มีข้อมูลส่วนตัว")] },
+    });
+    if (!a) return;
+    try {
+      await api(`/reviews/${r.order_id}/report`, { method: "POST", json: { reason: a.reason } });
+      toast(t("ส่งแล้ว ทีมงานจะตรวจ"));
     } catch (e: any) {
       setError(e.message);
     }
@@ -91,6 +109,9 @@ export default function ReviewsPage() {
               </button>
             </form>
           )}
+          <button type="button" className="sa-flag" onClick={() => report(r)}>
+            {t("แจ้งรีวิวนี้")}
+          </button>
         </div>
       ))}
       <span className="small muted">{t("ลูกค้ารีวิวได้หลังได้รับอาหาร ภายใน 7 วัน · 1 ออเดอร์ 1 รีวิว · ร้านตอบได้ 1 ครั้ง")}</span>

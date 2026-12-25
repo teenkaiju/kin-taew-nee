@@ -759,7 +759,7 @@
 }
 .list-card .list-row {
   min-height: 52px;
-  padding: 0;
+  padding: 8px 0;
   justify-content: space-between;
   font-size: 15px;
 }
@@ -781,9 +781,15 @@
   bottom: 0;
   max-height: 90dvh;
   overflow-y: auto;
+  /* ไล่สีขาวแทนสีพื้น: Chrome วาดมุมดำหลังมุมโค้งเมื่อแผ่นที่เลื่อนได้มีแผนที่ (WebGL) อยู่ข้างใน */
+  background: linear-gradient(#fff, #fff);
   border-radius: 22px 22px 0 0;
   padding: 10px 20px calc(24px + env(safe-area-inset-bottom));
   gap: 12px;
+}
+/* แผ่นสูงเกินจอ = เลื่อนในแผ่น ไม่บีบปุ่มและช่องให้เตี้ยลง */
+.sheet.bottom-sheet > * {
+  flex-shrink: 0;
 }
 .bottom-sheet h2 {
   margin: 4px 0 0;
@@ -873,64 +879,6 @@
 }
 
 /* ---------- หน้าต้อนรับ ---------- */
-.welcome-lang {
-  display: flex;
-  justify-content: flex-end;
-  padding: 14px 16px 0;
-}
-.lang-seg {
-  display: flex;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  overflow: hidden;
-}
-.lang-seg button {
-  height: 36px;
-  min-width: 44px;
-  padding: 0 12px;
-  border: 0;
-  background: #fff;
-  color: var(--ink);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-.lang-seg button[aria-pressed="true"] {
-  background: var(--ink);
-  color: #fff;
-}
-.welcome-brand {
-  margin: 0;
-  font-size: 34px;
-  font-weight: 600;
-  color: var(--brand);
-}
-.welcome-sub {
-  margin: 0;
-  font-size: 17px;
-  color: var(--ink-2);
-  line-height: 1.5;
-}
-.welcome-photo {
-  height: 220px;
-  border-radius: 20px;
-  overflow: hidden;
-  background: var(--brand-tint);
-  flex: none;
-}
-.welcome-photo img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.welcome-page .welcome-point .note-icon {
-  width: 40px;
-  height: 40px;
-}
-.welcome-page .welcome-point strong {
-  font-size: 15px;
-}
 
 /* ---------- เข้าสู่ระบบ (ลูกค้า) ---------- */
 .kit-note.grey-strong {
@@ -940,16 +888,6 @@
 }
 .kit-note-text strong {
   font-size: 14px;
-}
-.login-center {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 24px;
-  text-align: center;
 }
 .login-logo {
   width: 104px;
@@ -964,31 +902,6 @@
   height: 80px;
   border-radius: 19px;
 }
-.login-title {
-  margin: 6px 0 0;
-  font-size: 32px;
-  font-weight: 600;
-  color: var(--brand);
-}
-.login-title.sm {
-  font-size: 28px;
-}
-.login-title.plain {
-  font-size: 24px;
-  color: var(--ink);
-}
-.login-lead {
-  margin: 0;
-  font-size: 16px;
-  color: var(--ink-2);
-  line-height: 1.6;
-}
-.login-actions {
-  padding: 0 24px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
 .cust-login .login-btn {
   height: 52px;
   border-radius: 14px;
@@ -997,37 +910,6 @@
 }
 .cust-login .login-btn:not(.line) {
   border-color: #d1d5db;
-}
-.login-fine {
-  margin: 0;
-  font-size: 12px;
-  color: var(--muted);
-  text-align: center;
-  line-height: 1.6;
-}
-.login-foot {
-  padding: 10px 24px calc(22px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line-soft);
-}
-.login-foot a {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  font-weight: 600;
-}
-.login-avatar {
-  width: 40px;
-  height: 40px;
-  border-radius: 20px;
-  background: var(--brand-tint);
-  color: var(--brand-dark);
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
 }
 .state-icon.big {
   width: 64px;
@@ -1055,12 +937,6 @@
 }
 
 /* ---------- ยอมรับข้อกำหนด / ข้อมูลส่วนตัว (ลูกค้า) ---------- */
-.terms-body {
-  font-size: 13px;
-}
-.cust-terms .terms-page {
-  padding: 18px 20px 22px;
-}
 .cust-terms h1 {
   margin: 8px 0 0;
   font-size: 24px;
@@ -1073,23 +949,6 @@
   padding: 3px 10px;
   font-size: 12px;
   font-weight: 600;
-}
-.cust-terms .terms-points {
-  background: #f9fafb;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 14px;
-  gap: 14px;
-  max-height: 46dvh;
-  overflow: auto;
-}
-.cust-terms .terms-points strong {
-  font-size: 15px;
-}
-.cust-terms .terms-body {
-  font-size: 14px;
-  color: var(--ink-2);
-  line-height: 1.6;
 }
 .cust-terms .check {
   align-items: flex-start;
@@ -1889,36 +1748,20 @@
 .cust .spin-entry-go {
   color: var(--muted);
 }
-.spin-mini {
+.spin-entry .pinto {
   flex: none;
-  display: flex;
-  align-items: center;
 }
-.spin-mini span {
-  width: 26px;
-  height: 36px;
-  border-radius: 6px;
-  background: var(--brand);
-  border: 2px solid #fff;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
-  color: #fff;
-  font-weight: 800;
-  font-size: 15px;
-  display: grid;
-  place-items: center;
+.spin-entry .p-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 22;
 }
-.spin-mini span:nth-child(1) {
-  transform: rotate(-10deg) translateX(6px);
+.spin-entry .p-fill {
+  fill: var(--brand);
 }
-.spin-mini span:nth-child(2) {
-  position: relative;
-  z-index: 1;
-  transform: translateY(-3px);
+.spin-entry .p-done {
+  fill: var(--ink);
 }
-.spin-mini span:nth-child(3) {
-  transform: rotate(10deg) translateX(-6px);
-}
-
 /* ยอดนิยมใกล้คุณ: แถวเลื่อนแนวนอน การ์ดกว้าง 170 รูปสูง 110 */
 .popular-row {
   display: flex;

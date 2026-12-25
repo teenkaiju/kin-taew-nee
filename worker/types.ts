@@ -25,6 +25,10 @@ export type Env = {
   EMAIL_FROM?: string;
   /** Sign in with Apple จากแอป iOS: Bundle ID ที่รับเป็น aud ของ identity token (คั่นด้วยจุลภาค ไม่ใช่ความลับ) */
   APPLE_APP_CLIENT_IDS?: string;
+  /** ยกเลิกสิทธิ์ Apple ตอนลบบัญชี (services/apple-revoke.ts): Team ID, Key ID และไฟล์ .p8 ของกุญแจ Sign in with Apple (secret ทั้งสามค่า) · ไม่ตั้ง = ข้าม */
+  APPLE_TEAM_ID?: string;
+  APPLE_KEY_ID?: string;
+  APPLE_KEY_P8?: string;
   /** "true" = เปิดปุ่ม "เข้าใช้แบบทดลอง" (บัญชีลูกค้าทดลอง/ร้านทดลอง) · ปิดด้วย "false" ใน wrangler.jsonc */
   DEMO_LOGIN?: string;
   /** Web Push: กุญแจสาธารณะ (base64url) อยู่ใน vars, กุญแจลับ (JWK) เป็น secret */

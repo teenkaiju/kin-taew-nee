@@ -59,7 +59,7 @@ extension ShopOrder {
         if payshop { return "จ่ายผ่านเป๋าตัง เช็กในแอปถุงเงิน" }
         if slipCheck?.duplicate == true { return "สลิปซ้ำ" }
         if let gap = slipGap, let got = slipCheck?.amountRead { return "สลิป \(baht(got)) \(gap > 0 ? "ขาด" : "เกิน") \(baht(abs(gap)))" }
-        return slipCheck?.amountMatch == nil ? "อ่านยอดในสลิปไม่ได้" : "สลิปต้องเช็กเพิ่ม"
+        return slipCheck?.amountMatch == nil ? "อ่านยอดในสลิปไม่ได้" : "ยอดตรง เช็กในแอปธนาคารก่อนรับ"
     }
 
     /// หัวการ์ดส้ม: รอนานเกินที่ตั้งไว้ หรือสลิปมีปัญหา

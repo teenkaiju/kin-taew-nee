@@ -70,7 +70,7 @@
 - `name` (ไม่บังคับ ≤ 80 ตัวอักษร): Apple ให้ชื่อกับแอปแค่ครั้งแรก ส่งมาเป็นข้อความเดียว (`givenName + " " + familyName`) · ใช้ตอนสร้างบัญชีเท่านั้น · หลังล็อกอิน `needs.profile` ยังบอกให้กรอกชื่อ-ชื่อเล่นตามปกติ
 - ตอบคู่ token แบบเดียวกับล็อกอินอื่น · `/me` → `user.via = "apple"`
 - ผิดพลาด: `400 bad_request` (ไม่ส่ง `identity_token`/`nonce`) · `401 invalid_id_token` (ลายเซ็น/aud/iss/หมดอายุ/nonce ไม่ตรง) · `403 suspended` · `503 not_configured` (ไม่ได้ตั้ง `APPLE_APP_CLIENT_IDS`)
-- เปิด capability "Sign in with Apple" ใน Xcode/Apple Developer ของ Bundle ID นี้ · ไม่ต้องมีกุญแจลับฝั่งเซิร์ฟเวอร์ (ไม่ได้แลก authorization code)
+- เปิด capability "Sign in with Apple" ใน Xcode/Apple Developer ของ Bundle ID นี้ · `authorization_code` (ไม่บังคับ): `credential.authorizationCode` เป็น UTF-8 · เซิร์ฟเวอร์แลกเป็นสิทธิ์ไว้ยกเลิกตอนลบบัญชี เมื่อตั้ง secret `APPLE_TEAM_ID` `APPLE_KEY_ID` `APPLE_KEY_P8` ครบ (RUNBOOK) · ไม่ส่งหรือไม่ตั้ง = เข้าได้ตามปกติ
 
 ### อีเมล + รหัสผ่าน — `POST /auth/email/*` (ส่ง `X-Client: app`)
 เปิดเมื่อ `/auth/config` → `app.email: true` · route เดียวกับเว็บ แต่ใส่ header `X-Client: app` จะได้คู่ token แทนคุกกี้ · ใส่ `device_name`, `platform` ได้เหมือน Google
@@ -142,6 +142,11 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 
 - บัญชีทดลอง = `403` (`demo: true`)
 
+### เจ้าของร้านและพนักงาน — เติม `?with_shop=1`
+- `GET /account/delete-check?with_shop=1` → `{ ok, block, shop: { role, name, tokens, staff, payback } | null }` · `payback` เป็นสตางค์ · บอกผู้ใช้ก่อนว่าร้านปิดถาวรและ Token หาย
+- `DELETE /account?with_shop=1` = ปิดร้านถาวร (เจ้าของ) หรือออกจากร้าน (พนักงาน) แล้วลบบัญชี · `409` เพิ่ม `shop_orders` `shop_refunds` `shop_disputes` `is_demo`
+- ไม่ส่ง `with_shop` = ตอบ `has_shop` / `is_staff` เหมือนเดิม
+
 ## แชทปลอดภัย: แจ้งและบล็อก (ข้อกำหนด App Store 1.2)
 แชทต่อออเดอร์ใช้ `GET/POST /orders/:id/messages` เหมือนเว็บ · `GET` ตอบ `{ me, open, closes_note, blocked, messages: [{ id, sender, body, created_at, mine }] }` (`blocked` = ลูกค้าบล็อกร้านนี้อยู่)
 
@@ -154,6 +159,14 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - ไม่ส่ง `message_id` = แจ้งทั้งแชท (เก็บสำเนา 20 ข้อความล่าสุด) · เก็บสำเนาไว้ในเรื่องเพราะแชทจริงถูกลบ 24 ชม. หลังออเดอร์จบ
 - ผิดพลาด: `400` ไม่มีเหตุผล · `404` ไม่พบออเดอร์/ข้อความ · `429` เกิน 10 ครั้ง/ชม.
 - แอดมินได้แจ้งเตือนทันที แล้วดูที่หน้า "เรื่องร้องเรียนและธง" แท็บ "แจ้งแชทไม่เหมาะสม" (`GET /admin/chat-reports?status=open|closed`, ปิดเรื่อง `POST /admin/chat-reports/:id/close { note }`)
+
+### แจ้งรีวิว — `POST /reviews/:id/report`
+`{ reason, part: "review" | "reply" }` ต้องเข้าสู่ระบบ · `id` มาจาก `GET /shops/:id/reviews` (`reviews[].id`) หรือ `order_id` ในรีวิวฝั่งร้าน
+
+### ร้านแจ้ง/บล็อกลูกค้า
+- `POST /shop/orders/:id/report-customer` `{ reason }` (เจ้าของ + หน้าร้าน)
+- `POST /shop/orders/:id/block-customer` · `GET /shop/blocked` → `{ customers: [{ id, name, created_at }] }` · `DELETE /shop/blocked/:id` (เจ้าของ)
+- ลูกค้าที่ถูกบล็อกสั่งแล้วได้ `403 blocked_by_shop`
 
 ### บล็อกร้าน
 | คำขอ | ตอบ |

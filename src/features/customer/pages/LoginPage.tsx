@@ -1,44 +1,22 @@
-/** หน้าเข้าสู่ระบบของลูกค้า: Google / LINE · ดูร้านก่อน · เข้าใช้แบบทดลอง · ยินดีต้อนรับกลับ · บัญชีถูกระงับ */
+/** หน้าเข้าสู่ระบบของลูกค้า: Google / LINE / อีเมล · ดูร้านก่อน · บัญชีทดลอง · ยินดีต้อนรับกลับ · บัญชีถูกระงับ */
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { navigate, Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { Loading } from "@/components/ui.tsx";
-import { DemoCard, DevLoginForm, ProviderButton, ProviderButtons, logoutTo, useAuthConfig } from "@/features/auth/LoginOptions.tsx";
+import { LangSwitch } from "@/components/LangSwitch.tsx";
+import { AuthProviders, TryOut, logoutTo, useAuthConfig, useGoing, useLoginProblem, useOpening } from "@/features/auth/LoginOptions.tsx";
+import { EmailFlow } from "@/features/auth/EmailFlow.tsx";
+import { ShopLogin } from "@/features/auth/ShopEntry.tsx";
+import { AuthAlert, AuthButton, AuthNote, AuthStage, Ic } from "@/features/auth/kit/AuthKit.tsx";
+import { IC } from "@/features/auth/kit/AuthParts.tsx";
 import { clearLastLogin, getLastLogin } from "@/lib/last-login.ts";
-import { getLang, setLang, t } from "@/lib/i18n.ts";
+import { t } from "@/lib/i18n.ts";
 import { useWide } from "@/lib/use-wide.ts";
-import { Pinto } from "@/features/customer/phone/kit.tsx";
-import { Icon, PageHead } from "@/features/customer/components/kit.tsx";
+import { PageHead } from "@/features/customer/components/kit.tsx";
+import { siteOfOrigin } from "@shared/sites.ts";
 
 const ADMIN_CONTACT = "teenkaiju21@gmail.com";
-
-/** สลับภาษา ไทย/EN มุมขวาบน (ตามดีไซน์หน้าเข้าสู่ระบบ) */
-export function LangSeg() {
-  const lang = getLang();
-  return (
-    <div className="welcome-lang">
-      <div className="lang-seg" role="group" aria-label={t("ภาษา")}>
-        <button aria-pressed={lang === "th"} onClick={() => setLang("th")}>
-          ไทย
-        </button>
-        <button aria-pressed={lang === "en"} onClick={() => setLang("en")}>
-          EN
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/** ข้อความตาม ?error= (cancelled = แจ้งเฉย ๆ สีเทา · ที่เหลือเป็นข้อผิดพลาด) */
-const ERRORS: Record<string, [title: string, body: string]> = {
-  cancelled: ["ยกเลิกการเข้าสู่ระบบ", "คุณกดยกเลิกที่หน้าเข้าสู่ระบบ ยังไม่ได้เข้าสู่ระบบ ลองใหม่ได้เลย"],
-  state: ["หน้านี้หมดเวลา", "เริ่มเข้าสู่ระบบใหม่อีกครั้ง"],
-  token: ["เข้าสู่ระบบไม่สำเร็จ", "เชื่อมต่อ Google ไม่สำเร็จ ลองใหม่อีกครั้ง หรือใช้ LINE แทน"],
-  userinfo: ["เข้าสู่ระบบไม่สำเร็จ", "เชื่อมต่อ Google ไม่สำเร็จ ลองใหม่อีกครั้ง หรือใช้ LINE แทน"],
-  email: ["เข้าสู่ระบบไม่สำเร็จ", "บัญชี Google นี้ยังไม่ยืนยันอีเมล ยืนยันใน Google ก่อน หรือใช้บัญชีอื่น"],
-  line_token: ["เข้าสู่ระบบไม่สำเร็จ", "เชื่อมต่อ LINE ไม่สำเร็จ ลองใหม่อีกครั้ง หรือใช้ Google แทน"],
-};
 
 /** onBrowse = เปิดเป็นหน้าต้อนรับครั้งแรก (WelcomePage) · กด "ดูร้านก่อน" แล้วไปหน้าแรกเลย */
 export default function LoginPage({ onBrowse }: { onBrowse?: () => void }) {
@@ -46,141 +24,84 @@ export default function LoginPage({ onBrowse }: { onBrowse?: () => void }) {
   const wide = useWide();
   const cfg = useAuthConfig();
   const params = new URLSearchParams(location.search);
-  const next = params.get("next") || "/";
+  const want = params.get("next") || "/";
+  // กลับจาก Google/LINE แล้วไม่สำเร็จบนเว็บร้านค้า → หน้าเข้าสู่ระบบของร้านค้า
+  const shop = siteOfOrigin(location.origin) === "shop" || want.startsWith("/shop");
+  const next = shop && !want.startsWith("/shop") ? "/shop" : want;
   const errorKey = params.get("error") ?? "";
   const [last, setLast] = useState(getLastLogin);
-  const [online, setOnline] = useState(() => navigator.onLine);
+  const [email, setEmail] = useState(params.has("email"));
+  const [going, setGoing] = useGoing();
+  const problem = useLoginProblem(errorKey);
+  const opening = useOpening(!!onBrowse);
 
   useEffect(() => {
     if (me?.user) navigate(next, true);
   }, [me, next]);
-  useEffect(() => {
-    const on = () => setOnline(navigator.onLine);
-    addEventListener("online", on);
-    addEventListener("offline", on);
-    return () => {
-      removeEventListener("online", on);
-      removeEventListener("offline", on);
-    };
-  }, []);
 
   if (errorKey === "suspended") return <SuspendedView />;
   if (!cfg) return <Loading />;
+  if (shop) return <ShopLogin next={next} errorKey={errorKey} />;
+  if (email && cfg.email) return <EmailFlow brand="customer" next={next} onBack={() => setEmail(false)} />;
 
-  const err = ERRORS[errorKey];
-  const anyProvider = cfg.google || cfg.line;
   // session หมดอายุ: เข้าต่อได้ในแตะเดียวด้วยช่องทางเดิม
-  const welcomeBack = last && !err && cfg[last.via] ? last : null;
+  const back = last && !problem && cfg[last.via] ? last : null;
+  const anyProvider = cfg.google || cfg.line;
+  const browse = onBrowse ?? (() => navigate("/"));
 
-  const initial = (welcomeBack?.nick ?? "").trim().slice(0, 1).toUpperCase();
   return (
-    <div className="phone login-page cust-login">
-      {!welcomeBack && <LangSeg />}
-      <div className="login-center">
-        {wide ? (
-          <img
-            src="/icons/logo-256.png"
-            alt={t("ไอคอนกินแถวนี้")}
-            className={`login-logo${welcomeBack || err ? " sm" : ""}`}
-            width={welcomeBack || err ? 80 : 104}
-            height={welcomeBack || err ? 80 : 104}
-          />
-        ) : (
-          <Pinto height={welcomeBack || err ? 120 : 220} />
-        )}
-        {welcomeBack ? (
-          <>
-            <h1 className="login-title plain">{t("ยินดีต้อนรับกลับ")}</h1>
-            <span className="login-lead">{t("ไม่ได้ใช้งานนานจึงออกจากระบบให้ เข้าต่อได้ในแตะเดียว")}</span>
-          </>
-        ) : (
-          <>
-            <h1 className={`login-title${err ? " sm" : ""}`}>{t("กินแถวนี้")}</h1>
-            {!err && (
-              <p className="login-lead">
-                {wide ? (
-                  <>
-                    {t("สั่งอาหารร้านหลัง มจพ")}
-                    <br />
-                    {t("รับเอง ให้ร้านส่ง หรือกินที่ร้าน")}
-                  </>
-                ) : (
-                  t("ข้าวหลังมอ สั่งก่อน ไปถึงได้เลย")
-                )}
-              </p>
-            )}
-          </>
-        )}
-      </div>
-
-      <div className="login-actions">
-        {!online && (
-          <div className="kit-note bad" role="alert">
-            <Icon name="alert" />
-            <span>{t("ไม่มีอินเทอร์เน็ต ต่อเน็ตแล้วกดลองใหม่")}</span>
-          </div>
-        )}
-        {err && (
-          <div className={`kit-note ${errorKey === "cancelled" ? "grey-strong" : "bad"}`} role={errorKey === "cancelled" ? "status" : "alert"}>
-            <Icon name={errorKey === "cancelled" ? "info" : "alert"} />
-            <span className="kit-note-text">
-              <strong>{t(err[0])}</strong>
-              <span>{t(err[1])}</span>
-            </span>
-          </div>
-        )}
-        {welcomeBack ? (
-          <>
-            <div className="line-card row" style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: "12px 14px" }}>
-              <span className="login-avatar" aria-hidden="true">
-                {initial}
-              </span>
-              <span className="stack" style={{ gap: 0, textAlign: "left" }}>
-                <strong style={{ fontSize: 15 }}>{welcomeBack.nick}</strong>
-                <span className="muted" style={{ fontSize: 13 }}>
-                  {t("ครั้งก่อนเข้าด้วย {0}", { 0: welcomeBack.via === "google" ? "Google" : "LINE" })}
-                </span>
-              </span>
+    <AuthStage
+      brand="customer"
+      hero
+      mood={going ? "busy" : problem ? (problem.calm ? "still" : "error") : opening ? "open" : "idle"}
+      title={back ? t("สวัสดี {0}", { 0: back.nick || t("ผู้ใช้") }) : t("กินแถวนี้")}
+      sub={back ? t("ยินดีต้อนรับกลับ เข้าต่อได้ในแตะเดียว") : t("ข้าวหลังมอ สั่งก่อน ไปถึงได้เลย")}
+      corner={<LangSwitch short />}
+    >
+      {wide && <h2 className="ak-h2">{t("เข้าสู่ระบบ")}</h2>}
+      {problem && (problem.calm ? <AuthNote>{problem.text}</AuthNote> : <AuthAlert>{problem.text}</AuthAlert>)}
+      {back ? (
+        <>
+          <AuthProviders cfg={{ google: back.via === "google", line: back.via === "line", dev: false }} next={next} going={going} onGo={setGoing} />
+          <AuthButton
+            kind="text"
+            onClick={() => {
+              clearLastLogin();
+              setLast(null);
+            }}
+          >
+            {t("ใช้บัญชีอื่น")}
+          </AuthButton>
+        </>
+      ) : (
+        <>
+          <AuthProviders cfg={cfg} next={next} going={going} onGo={setGoing} again={!!problem} />
+          {cfg.email && (wide || !anyProvider) && (
+            <div className={going ? "ak-dim" : undefined}>
+              <AuthButton kind={anyProvider ? "line" : "main"} icon={<Ic d={IC.mail} />} onClick={() => setEmail(true)}>
+                {t("ใช้อีเมล")}
+              </AuthButton>
             </div>
-            <ProviderButton via={welcomeBack.via} next={next} />
-            <button
-              className="btn block xl text-brand"
-              onClick={() => {
-                clearLastLogin();
-                setLast(null);
-              }}
-            >
-              {t("ใช้บัญชีอื่น")}
-            </button>
-          </>
-        ) : (
-          <>
-            <ProviderButtons cfg={cfg} next={next} />
-            {!err && (
-              <button className="btn block xl text-brand" onClick={onBrowse ?? (() => navigate("/"))}>
-                {t("ดูร้านก่อน ยังไม่ต้องเข้าสู่ระบบ")}
-              </button>
+          )}
+          <div className={`ak-duo${going ? " ak-dim" : ""}`}>
+            {cfg.email && !wide && anyProvider && (
+              <AuthButton kind="text" onClick={() => setEmail(true)}>
+                {t("ใช้อีเมล")}
+              </AuthButton>
             )}
-          </>
-        )}
-
-        {cfg.demo && !welcomeBack && <DemoCard primary={!anyProvider} />}
-        {!anyProvider && !cfg.demo && !cfg.dev && <p className="muted small">{t("ยังไม่ได้ตั้งค่าการเข้าสู่ระบบ")}</p>}
-
-        {!welcomeBack && (
-          <p className="login-fine">
-            {t("ครั้งแรกที่เข้าใช้ จะให้อ่านและกดยอมรับ")} <Link href="/terms">{t("ข้อกำหนดการใช้งาน")}</Link> {t("และ")}{" "}
-            <Link href="/privacy">{t("นโยบายความเป็นส่วนตัว")}</Link>
-          </p>
-        )}
-        <DevLoginForm cfg={cfg} />
-      </div>
-      {!welcomeBack && (
-        <div className="login-foot">
-          <Link href="/shop">{t("เป็นเจ้าของร้านหรือพนักงานร้าน? เข้าที่นี่")}</Link>
-        </div>
+            <AuthButton kind="text" onClick={browse}>
+              {t("ดูร้านก่อน")}
+            </AuthButton>
+          </div>
+        </>
       )}
-    </div>
+      <p className="ak-fine">
+        {t("ครั้งแรกจะให้อ่าน")} <Link href="/terms">{t("ข้อตกลง")}</Link> {t("และ")} <Link href="/privacy">{t("ความเป็นส่วนตัว")}</Link> {t("ก่อน")}
+        <br />
+        <Link href="/shop">{t("เป็นเจ้าของร้านหรือพนักงานร้าน? เข้าที่นี่")}</Link>
+      </p>
+      {!back && <TryOut cfg={cfg} focus="customer" />}
+    </AuthStage>
   );
 }
 

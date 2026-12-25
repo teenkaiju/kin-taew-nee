@@ -5,6 +5,8 @@ import { makeD1 } from "./helpers/d1.ts";
 import worker from "../../worker/index.ts";
 import { b64urlEncode, checkAppleClaims, type Jwk } from "../../worker/lib/jwt.ts";
 import { resetAppleKeyCache, sha256HexOf } from "../../worker/services/apple-id.ts";
+import { CUSTOMER_TERMS_VERSION } from "../../shared/terms.ts";
+import { clearClosedShops } from "../../worker/services/shop-close.ts";
 import { DELETED_NAME } from "../../worker/services/account-delete.ts";
 
 const ORIGIN = "https://kin-taew-nee.kintaewnee.workers.dev";
@@ -132,6 +134,57 @@ test("ลบบัญชี: ล้างข้อมูลส่วนตัว
   assert.notEqual(again.id, u.id);
 });
 
+test("ลบบัญชี: ไม่เหลือที่อยู่ เมนูโปรด โค้ด รีวิว ข้อมูลการกิน · ไล่เช็กทุกตารางที่ผูกกับผู้ใช้ (ตารางใหม่ต้องเพิ่มใน account-delete.ts)", async () => {
+  const shop = addShop((await login("owner@example.com")).id);
+  const u = await login("nong@example.com");
+  const other = await login("other@example.com");
+  const done = addOrder(shop, u.id, "completed");
+  const keep = addOrder(shop, other.id, "completed");
+  raw.prepare("INSERT INTO menu_items (id, shop_id, name, price) VALUES ('mi1', ?, 'ข้าว', 4000)").run(shop);
+  raw.prepare("INSERT INTO favorite_menus (user_id, menu_item_id, created_at) VALUES (?, 'mi1', 1)").run(u.id);
+  raw
+    .prepare("INSERT INTO reviews (order_id, shop_id, customer_id, rating, body, created_at) VALUES (?, ?, ?, 2, 'ข้าวแข็ง', 1), (?, ?, ?, 5, 'อร่อย', 1)")
+    .run(done, shop, u.id, keep, shop, other.id);
+  raw.prepare("UPDATE shops SET rating_sum = 7, rating_count = 2 WHERE id = ?").run(shop);
+  raw.prepare("UPDATE orders SET diet_note = 'แพ้ถั่ว' WHERE id = ?").run(done);
+  assert.equal(
+    (await call("POST", "/api/account/addresses", { bearer: u.access, body: { label: "หอ", note: "ห้อง 305", lat: 13.82, lng: 100.51 } })).status,
+    200
+  );
+  assert.equal((await call("PUT", "/api/account/diet", { bearer: u.access, body: { allergies: ["ถั่ว"] } })).status, 200);
+  assert.equal((await call("DELETE", "/api/account", { bearer: u.access })).status, 200);
+
+  // ตารางที่เก็บไว้ได้: ออเดอร์/ข้อพิพาท/เรื่องแจ้งเป็นหลักฐานของร้านและทีมงาน (ชื่อถูกล้างแล้ว) · พนักงานที่ออกแล้ว
+  const kept = new Set(["orders", "disputes", "order_problems", "chat_reports", "shop_staff"]);
+  const cols = raw
+    .prepare(
+      "SELECT m.name AS t, p.name AS c FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table' AND p.name IN ('user_id', 'customer_id', 'reporter_id', 'owner_user_id')"
+    )
+    .all() as { t: string; c: string }[];
+  assert.ok(cols.length > 15);
+  for (const { t, c } of cols) if (!kept.has(t)) assert.equal(count(`SELECT COUNT(*) n FROM ${t} WHERE ${c} = ?`, u.id), 0, `${t}.${c}`);
+  const row = raw.prepare("SELECT * FROM users WHERE id = ?").get(u.id) as Record<string, unknown>;
+  for (const k of ["diet_json", "notify_prefs", "invite_code", "home_note", "last_seen_at"]) assert.equal(row[k], null, k);
+  assert.equal((raw.prepare("SELECT diet_note FROM orders WHERE id = ?").get(done) as { diet_note: null }).diet_note, null);
+  // รีวิวของคนอื่นอยู่ครบ คะแนนร้านเหลือเฉพาะของคนอื่น
+  assert.deepEqual({ ...(raw.prepare("SELECT rating_sum, rating_count FROM shops WHERE id = ?").get(shop) as object) }, { rating_sum: 5, rating_count: 1 });
+  assert.equal(count("SELECT COUNT(*) n FROM reviews"), 1);
+});
+
+test("ข่าวโปรโมชัน: ไม่ได้ติ๊กรับ = ปิด · ช่องติ๊กในโปรไฟล์กับสวิตช์ในการแจ้งเตือนเป็นค่าเดียวกัน", async () => {
+  const u = await login("nong@example.com");
+  const prefs = async () => (await call("GET", "/api/account/notify-prefs", { bearer: u.access })).json.prefs;
+  assert.equal((await prefs()).promo, false);
+  assert.equal((await prefs()).order, true);
+  await call("POST", "/api/account/profile", { bearer: u.access, body: { name: "น้อง ใจดี", nickname: "น้อง", promo: true } });
+  assert.equal((await prefs()).promo, true);
+  // ปิดหมวดอื่นไม่กระทบโปรโมชัน
+  assert.deepEqual((await call("PUT", "/api/account/notify-prefs", { bearer: u.access, body: { chat: false } })).json.prefs.promo, true);
+  await call("PUT", "/api/account/notify-prefs", { bearer: u.access, body: { promo: false } });
+  assert.equal((await call("GET", "/api/me", { bearer: u.access })).json.user.promo_opt_in, false);
+  assert.equal((await prefs()).promo, false);
+});
+
 test("ลบบัญชีไม่ได้: เป็นเจ้าของร้าน / พนักงาน / มีออเดอร์ที่ยังไม่จบ / คืนเงินค้าง = 409 · บัญชีทดลอง = 403 · ไม่ล็อกอิน = 401", async () => {
   const owner = await login("owner@example.com");
   const shop = addShop(owner.id);
@@ -161,6 +214,70 @@ test("ลบบัญชีไม่ได้: เป็นเจ้าของ
   const demo = await call("POST", "/api/auth/demo", { body: { as: "customer" } });
   assert.equal((await call("DELETE", "/api/account", { bearer: demo.json.access_token })).status, 403);
   assert.equal((await call("DELETE", "/api/account")).status, 401);
+});
+
+test("เจ้าของร้านลบบัญชีเอง: ต้องไม่มีออเดอร์/เงินคืน/เรื่องร้องเรียนค้าง · ร้านปิดถาวร Token หาย พนักงานหลุด · พร้อมเพย์อยู่จนโอนคืนครบ", async () => {
+  const owner = await login("owner@example.com");
+  const shop = addShop(owner.id, "ร้านจะปิด");
+  const staff = await login("staff@example.com");
+  const cust = await login("cust@example.com");
+  raw.prepare("INSERT INTO shop_staff (id, shop_id, user_id, role, created_at) VALUES ('st1', ?, ?, 'front', 1)").run(shop, staff.id);
+  raw.prepare("INSERT INTO menu_items (id, shop_id, name, price) VALUES ('mi1', ?, 'ข้าว', 4000)").run(shop);
+  raw.prepare("UPDATE shops SET token_balance = 120, phone = '0812345678', is_open = 1 WHERE id = ?").run(shop);
+  const o = addOrder(shop, cust.id, "preparing");
+  const check = () => call("GET", "/api/account/delete-check?with_shop=1", { bearer: owner.access });
+  const del = () => call("DELETE", "/api/account?with_shop=1", { bearer: owner.access });
+
+  // แอปรุ่นเก่า (ไม่ส่ง with_shop) ยังลบไม่ได้เหมือนเดิม แต่รู้ชื่อร้าน
+  const old = await call("GET", "/api/account/delete-check", { bearer: owner.access });
+  assert.equal(old.json.block.code, "has_shop");
+  assert.deepEqual(old.json.shop, { role: "owner", name: "ร้านจะปิด", tokens: 120, staff: 1, payback: 0 });
+  assert.equal((await check()).json.block.code, "shop_orders");
+  assert.equal((await del()).status, 409);
+  raw.prepare("UPDATE orders SET status = 'completed', paid_at = 5, platform_discount = 2000 WHERE id = ?").run(o);
+  raw
+    .prepare("INSERT INTO refunds (id, order_id, amount, reason, status, created_at, updated_at) VALUES ('r1', ?, 5000, 'x', 'awaiting_transfer', 1, 1)")
+    .run(o);
+  assert.equal((await del()).json.code, "shop_refunds");
+  raw.prepare("UPDATE refunds SET status = 'done' WHERE id = 'r1'").run();
+  assert.equal((await check()).json.ok, true);
+  assert.equal((await check()).json.shop.payback, 2000);
+  assert.equal((await del()).status, 200);
+
+  const row = () => raw.prepare("SELECT * FROM shops WHERE id = ?").get(shop) as Record<string, unknown>;
+  assert.deepEqual([row().status, row().is_open, row().token_balance, row().phone, row().promptpay_id], ["rejected", 0, 0, "", "0800000000"]);
+  assert.ok(row().closed_at);
+  assert.equal(count("SELECT COALESCE(SUM(delta), 0) n FROM token_ledger WHERE shop_id = ? AND kind = 'closed'", shop), -120);
+  assert.equal(count("SELECT COUNT(*) n FROM shop_staff WHERE shop_id = ? AND removed_at IS NULL", shop), 0);
+  assert.equal(count("SELECT COUNT(*) n FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL", shop), 0);
+  assert.equal((await call("GET", "/api/me", { bearer: staff.access })).json.staff, null);
+  assert.equal((await call("GET", `/api/shops/${shop}`)).status, 404);
+  // แอดมินเปิดร้านที่ปิดถาวรคืนไม่ได้
+  const admin = await login("boss@example.com");
+  assert.equal((await call("POST", `/api/admin/shops/${shop}/decision`, { bearer: admin.access, body: { decision: "approve" } })).status, 404);
+
+  // โอนคืนส่วนลดครบแล้ว งานประจำวันจึงลบพร้อมเพย์
+  await clearClosedShops(env as never).run();
+  assert.equal(row().promptpay_id, "0800000000");
+  raw.prepare("UPDATE orders SET payback_id = 'p1' WHERE id = ?").run(o);
+  await clearClosedShops(env as never).run();
+  assert.equal(row().promptpay_id, "");
+  // อีเมลเดิมกลับมาเปิดร้านใหม่ได้
+  assert.equal((await call("GET", "/api/me", { bearer: (await login("owner@example.com")).access })).json.shop, null);
+});
+
+test("พนักงานลบบัญชี: ออกจากร้านให้เอง งานส่งกลับมาที่ร้าน", async () => {
+  const shop = addShop((await login("owner@example.com")).id);
+  const rider = await login("rider@example.com");
+  const cust = await login("cust@example.com");
+  raw.prepare("INSERT INTO shop_staff (id, shop_id, user_id, role, created_at) VALUES ('st1', ?, ?, 'delivery', 1)").run(shop, rider.id);
+  const o = addOrder(shop, cust.id, "delivering");
+  raw.prepare("UPDATE orders SET courier_id = ? WHERE id = ?").run(rider.id, o);
+  assert.equal((await call("GET", "/api/account/delete-check?with_shop=1", { bearer: rider.access })).json.shop.role, "delivery");
+  assert.equal((await call("DELETE", "/api/account?with_shop=1", { bearer: rider.access })).status, 200);
+  assert.equal(count("SELECT COUNT(*) n FROM shop_staff WHERE user_id = ? AND removed_at IS NULL", rider.id), 0);
+  assert.equal((raw.prepare("SELECT courier_id FROM orders WHERE id = ?").get(o) as { courier_id: null }).courier_id, null);
+  assert.equal((raw.prepare("SELECT status FROM shops WHERE id = ?").get(shop) as { status: string }).status, "approved");
 });
 
 // ---------- บล็อกร้าน + แจ้งแชท ----------
@@ -283,10 +400,15 @@ const appleClaims = async (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+const appleCalls: { url: string; form: Record<string, string> }[] = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   if (url === "https://appleid.apple.com/auth/keys") return new Response(JSON.stringify({ keys: [pubJwk] }));
+  if (url.startsWith("https://appleid.apple.com/auth/")) {
+    appleCalls.push({ url, form: Object.fromEntries(init!.body as URLSearchParams) });
+    return new Response(url.endsWith("/token") ? JSON.stringify({ refresh_token: "apple-refresh-1" }) : "", { status: 200 });
+  }
   return realFetch(input, init);
 }) as typeof fetch;
 after(() => {
@@ -353,4 +475,118 @@ test("checkAppleClaims: อีเมลที่ยังไม่ยืนย�
   const r = checkAppleClaims(p, [BUNDLE], nowSec(), String(p.nonce).toUpperCase());
   assert.equal(r.ok, true);
   assert.equal(r.ok && r.claims.email, null);
+});
+
+test("Apple: แอปร้านค้าใช้ Bundle ID ของตัวเอง · มีกุญแจครบ = เก็บสิทธิ์แบบปิดผนึกแล้วยกเลิกตอนลบบัญชี · ไม่มีกุญแจ = ไม่เรียก Apple", async () => {
+  resetAppleKeyCache();
+  env.APPLE_APP_CLIENT_IDS = `${BUNDLE},com.kintaewnee.shop`;
+  const jobs: Promise<unknown>[] = [];
+  const keep = ctx.waitUntil;
+  ctx.waitUntil = (p: Promise<unknown>) => void jobs.push(p);
+  try {
+    const token = await appleToken(await appleClaims({ aud: "com.kintaewnee.shop" }));
+    assert.equal((await appleLogin(token, { authorization_code: "code-0" })).status, 200);
+    await Promise.all(jobs);
+    assert.equal(appleCalls.length, 0);
+
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const p8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
+    Object.assign(env, {
+      APPLE_TEAM_ID: "TEAM123456",
+      APPLE_KEY_ID: "KEY1234567",
+      APPLE_KEY_P8: `-----BEGIN PRIVATE KEY-----\n${p8}\n-----END PRIVATE KEY-----`,
+      DATA_KEY: Buffer.alloc(32, 7).toString("base64"),
+    });
+    const r = await appleLogin(token, { authorization_code: "code-1" });
+    await Promise.all(jobs);
+    assert.equal(appleCalls.length, 1);
+    assert.equal(appleCalls[0].form.client_id, "com.kintaewnee.shop");
+    assert.equal(appleCalls[0].form.code, "code-1");
+    const [h, p, sig] = appleCalls[0].form.client_secret.split(".");
+    assert.ok(
+      await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pair.publicKey, Buffer.from(sig, "base64url"), new TextEncoder().encode(`${h}.${p}`))
+    );
+    assert.equal(JSON.parse(Buffer.from(p, "base64url").toString()).sub, "com.kintaewnee.shop");
+    const stored = raw.prepare("SELECT apple_refresh, apple_client FROM users WHERE apple_sub IS NOT NULL").get() as Record<string, string>;
+    assert.match(stored.apple_refresh, /^enc1:/);
+    assert.equal((await call("DELETE", "/api/account", { bearer: r.json.access_token })).status, 200);
+    await Promise.all(jobs);
+    assert.equal(appleCalls[1].url, "https://appleid.apple.com/auth/revoke");
+    assert.equal(appleCalls[1].form.token, "apple-refresh-1");
+    assert.equal(count("SELECT COUNT(*) n FROM users WHERE apple_refresh IS NOT NULL"), 0);
+  } finally {
+    ctx.waitUntil = keep;
+  }
+});
+
+test("ร้านแจ้งและบล็อกลูกค้า: หน้าร้านแจ้งได้แต่บล็อกไม่ได้ · ถูกบล็อกแล้วสั่งไม่ได้ · ปลดบล็อกได้ · ร้านอื่นยุ่งไม่ได้", async () => {
+  const owner = await login("owner@example.com");
+  const shop = addShop(owner.id);
+  const front = await login("front@example.com");
+  const stranger = await login("owner2@example.com");
+  addShop(stranger.id);
+  raw.prepare("INSERT INTO shop_staff (id, shop_id, user_id, role, created_at) VALUES ('st1', ?, ?, 'front', 1)").run(shop, front.id);
+  const cust = await login("cust@example.com");
+  raw.prepare("UPDATE users SET nickname = 'ต้น', name = 'ต้น ใจดี' WHERE id = ?").run(cust.id);
+  const o = addOrder(shop, cust.id, "preparing");
+  raw.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at) VALUES ('m1', ?, 'customer', 'ด่าร้าน', 1)").run(o);
+
+  const rep = `/api/shop/orders/${o}/report-customer`;
+  assert.equal((await call("POST", rep, { bearer: front.access, body: { reason: "" } })).status, 400);
+  const r = await call("POST", rep, { bearer: front.access, body: { reason: "ด่าพนักงาน" } });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal((await call("POST", rep, { bearer: front.access, body: { reason: "ซ้ำ" } })).json.id, r.json.id);
+  assert.equal((await call("POST", rep, { bearer: stranger.access, body: { reason: "x" } })).status, 404);
+  assert.equal((await call("POST", rep, { bearer: cust.access, body: { reason: "x" } })).status, 404);
+  const admin = await login("boss@example.com");
+  const seen = (await call("GET", "/api/admin/chat-reports", { bearer: admin.access })).json.reports[0];
+  assert.deepEqual([seen.kind, seen.excerpt[0].body], ["customer", "ด่าร้าน"]);
+
+  assert.equal((await call("POST", `/api/shop/orders/${o}/block-customer`, { bearer: front.access })).status, 403);
+  assert.equal((await call("POST", `/api/shop/orders/${o}/block-customer`, { bearer: owner.access })).status, 200);
+  const list = (await call("GET", "/api/shop/blocked", { bearer: owner.access })).json.customers;
+  assert.deepEqual(
+    list.map((x: { name: string }) => x.name),
+    ["ต้น"]
+  );
+  await call("POST", "/api/account/accept-terms", { bearer: cust.access, body: {} });
+  raw.prepare("UPDATE users SET terms_version = (SELECT ?) WHERE id = ?").run(CUSTOMER_TERMS_VERSION, cust.id);
+  const buy = () => call("POST", "/api/orders", { bearer: cust.access, body: { shopId: shop, method: "pickup", items: [] } });
+  assert.equal((await buy()).json.code, "blocked_by_shop");
+  assert.equal((await call("DELETE", `/api/shop/blocked/${cust.id}`, { bearer: owner.access })).status, 200);
+  assert.notEqual((await buy()).json.code, "blocked_by_shop");
+});
+
+test("แจ้งรีวิว → แอดมินซ่อน: หายจากหน้าร้านและไม่นับดาว · แสดงคืนได้ · คำหยาบในแชทและรีวิวถูกแทนก่อนเก็บ", async () => {
+  const owner = await login("owner@example.com");
+  const shop = addShop(owner.id);
+  const cust = await login("cust@example.com");
+  const o = addOrder(shop, cust.id, "completed");
+  assert.equal((await call("POST", `/api/orders/${o}/review`, { bearer: cust.access, body: { rating: 1, body: "เหี้ยมาก ข้าวแข็ง" } })).status, 200);
+  let n = 0; // คำตอบแคชร่วมกันช่วงสั้น ๆ ที่ edge: เปลี่ยนที่อยู่ให้ได้ค่าใหม่
+  const rows = async () => (await call("GET", `/api/shops/${shop}/reviews?n=${n++}`)).json.reviews as { id: string; body: string }[];
+  assert.deepEqual(
+    (await rows()).map((x) => [x.id, x.body]),
+    [[o, "***มาก ข้าวแข็ง"]]
+  );
+  const live = addOrder(shop, cust.id, "preparing");
+  assert.equal((await call("POST", `/api/orders/${live}/messages`, { bearer: cust.access, body: { body: "เร็วหน่อยไอ้สัตว์" } })).status, 200);
+  assert.equal((raw.prepare("SELECT body FROM order_messages WHERE order_id = ?").get(live) as { body: string }).body, "เร็วหน่อย***");
+
+  assert.equal((await call("POST", `/api/reviews/${o}/report`, { body: { reason: "x" } })).status, 401);
+  assert.equal((await call("POST", `/api/reviews/${o}/report`, { bearer: owner.access, body: { reason: "ไม่จริง" } })).status, 200);
+  const admin = await login("boss@example.com");
+  const stars = () => ({ ...(raw.prepare("SELECT rating_sum, rating_count FROM shops WHERE id = ?").get(shop) as object) });
+  assert.equal((await call("POST", `/api/admin/reviews/${o}/hide`, { bearer: owner.access })).status, 403);
+  assert.equal((await call("POST", `/api/admin/reviews/${o}/hide`, { bearer: admin.access })).status, 200);
+  assert.equal((await call("POST", `/api/admin/reviews/${o}/hide`, { bearer: admin.access })).status, 404);
+  assert.deepEqual(await rows(), []);
+  assert.deepEqual(stars(), { rating_sum: 0, rating_count: 0 });
+  const rep = (await call("GET", "/api/admin/chat-reports", { bearer: admin.access })).json.reports[0];
+  assert.deepEqual([rep.kind, rep.review_hidden, rep.excerpt[0].reported], ["review", 1, true]);
+  // แก้รีวิวที่ซ่อน = ยังซ่อนและดาวร้านไม่ขยับ
+  assert.equal((await call("PATCH", `/api/orders/${o}/review`, { bearer: cust.access, body: { rating: 5, body: "ดี" } })).status, 200);
+  assert.deepEqual(stars(), { rating_sum: 0, rating_count: 0 });
+  assert.equal((await call("POST", `/api/admin/reviews/${o}/hide`, { bearer: admin.access, body: { hide: false } })).status, 200);
+  assert.deepEqual(stars(), { rating_sum: 5, rating_count: 1 });
 });

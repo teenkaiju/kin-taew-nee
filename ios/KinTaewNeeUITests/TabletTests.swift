@@ -96,6 +96,8 @@ final class TabletTests: XCTestCase {
             XCTAssertTrue(problem.waitForExistence(timeout: 10) && problem.frame.width > problem.frame.height, "ปุ่มมีปัญหาแคบจนไม่เห็นตัวหนังสือ")
             turn(.portrait)
             tapText("A122", "กำลังส่ง")
+            // เพิ่งหมุนจอ การแตะครั้งแรกอาจหลุด: แตะซ้ำได้ครั้งเดียว
+            if !app.staticTexts["แชทกับร้าน"].waitForExistence(timeout: 6) { tapText("A122", "กำลังส่ง") }
             XCTAssertTrue(app.staticTexts["แชทกับร้าน"].waitForExistence(timeout: 10), "ใบที่กำลังส่งไม่มีแชทข้างแผนที่")
             both("03-orders-delivering")
             tapText("A102", "กำลังทำ")
@@ -221,5 +223,17 @@ final class TabletTests: XCTestCase {
         both("41-signedout-account")
         tapText("เข้าสู่ระบบ")
         both("42-login")
+    }
+
+    /// หน้าก่อนใช้แอป (แบบ docs/design/login) เปิดค้างไว้ถ่ายทั้งสองแนว
+    func testFirstRunPages() {
+        for g in ["welcome", "terms", "profile", "done"] {
+            app.terminate()
+            app.launchArguments = ["-ktn.origin", "http://localhost:8787", "-ktn.gate", g]
+            app.launch()
+            sleep(8)
+            XCTAssertFalse(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.exists, "กล่องขอตำแหน่งทับหน้า \(g)")
+            both("54-\(g)")
+        }
     }
 }

@@ -51,10 +51,10 @@ admin.post("/shops/:id/decision", async (c) => {
   const map: Record<string, Shop["status"]> = { approve: "approved", changes: "changes_requested", reject: "rejected" };
   const status = map[b.decision ?? ""];
   if (!status) return c.json({ error: "decision ไม่ถูกต้อง" }, 400);
-  const r = await c.env.DB.prepare("UPDATE shops SET status = ?, admin_note = ?, approved_at = ? WHERE id = ?")
+  const r = await c.env.DB.prepare("UPDATE shops SET status = ?, admin_note = ?, approved_at = ? WHERE id = ? AND closed_at IS NULL")
     .bind(status, (b.note ?? "").slice(0, 300) || null, status === "approved" ? now() : null, c.req.param("id"))
     .run();
-  if (!r.meta.changes) return c.json({ error: "ไม่พบร้าน" }, 404);
+  if (!r.meta.changes) return c.json({ error: "ไม่พบร้าน หรือเจ้าของปิดร้านถาวรแล้ว" }, 404);
   const label = { approve: "อนุมัติ", changes: "ขอให้แก้ไข", reject: "ไม่อนุมัติ" }[b.decision as "approve"];
   c.set("audit", { detail: b.note ? `${label}: ${b.note.slice(0, 120)}` : label });
   return c.json({ ok: true });

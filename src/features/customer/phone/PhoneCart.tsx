@@ -76,7 +76,9 @@ export default function PhoneCart({ f }: { f: Checkout }) {
   const label = !signedIn
     ? t("เข้าสู่ระบบเพื่อสั่ง")
     : !addressReady
-      ? t("ใส่ที่อยู่")
+      ? f.pin
+        ? t("ใส่เบอร์โทร")
+        : t("ใส่ที่อยู่")
       : noTable
         ? t("ใส่เลขโต๊ะ")
         : f.payMethod === "payshop"
@@ -139,7 +141,7 @@ export default function PhoneCart({ f }: { f: Checkout }) {
               }
               onClick={() => setAddress(true)}
             >
-              <b className="go">{f.pin && !phoneShort ? t("เปลี่ยน") : t("เลือก")}</b>
+              <b className="go">{!f.pin ? t("เลือก") : phoneShort ? t("ใส่เบอร์") : t("เปลี่ยน")}</b>
             </PhRow>
           ) : method === "dinein" ? (
             <>

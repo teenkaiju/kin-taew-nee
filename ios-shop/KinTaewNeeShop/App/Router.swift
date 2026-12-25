@@ -10,6 +10,8 @@ enum Route: Hashable {
     case chat(String)
     /// จอกว้าง: คืนเงินทีละรายการ · บัญชี เสียง และหน้าจอ
     case refund(String), account
+    /// กฎสโตร์ (SafetyViews.swift)
+    case blocked, deleteAccount
     /// หน้าที่มีเฉพาะบนมือถือ (PhoneKit.swift)
     case phone(PhoneRoute)
 }
@@ -94,6 +96,8 @@ final class Router: ObservableObject {
         case "settings": go(.settings)
         case "holidays": go(.holidays)
         case "tables": go(.tables)
+        case "blocked": go(.blocked)
+        case "delete": go(.deleteAccount)
         case "notifications": tab = .alerts; alerts = []
         default: tab = .home; home = []
         }
@@ -148,6 +152,8 @@ struct RoutePage: View {
         case .chat(let id): ChatRoom(orderId: id)
         case .refund(let id): RefundRoute(id: id)
         case .account: AccountPage()
+        case .blocked: BlockedPage()
+        case .deleteAccount: DeleteAccountPage()
         case .phone(let r):
             switch r {
             case .slip(let id): PhoneSlip(id: id)
