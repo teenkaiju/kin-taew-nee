@@ -781,6 +781,8 @@
   bottom: 0;
   max-height: 90dvh;
   overflow-y: auto;
+  /* ไล่สีขาวแทนสีพื้น: Chrome วาดมุมดำหลังมุมโค้งเมื่อแผ่นที่เลื่อนได้มีแผนที่ (WebGL) อยู่ข้างใน */
+  background: linear-gradient(#fff, #fff);
   border-radius: 22px 22px 0 0;
   padding: 10px 20px calc(24px + env(safe-area-inset-bottom));
   gap: 12px;
@@ -1745,6 +1747,20 @@
 }
 .cust .spin-entry-go {
   color: var(--muted);
+}
+.spin-entry .pinto {
+  flex: none;
+}
+.spin-entry .p-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 22;
+}
+.spin-entry .p-fill {
+  fill: var(--brand);
+}
+.spin-entry .p-done {
+  fill: var(--ink);
 }
 /* ยอดนิยมใกล้คุณ: แถวเลื่อนแนวนอน การ์ดกว้าง 170 รูปสูง 110 */
 .popular-row {
