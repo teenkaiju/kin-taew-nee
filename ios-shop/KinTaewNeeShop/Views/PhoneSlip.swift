@@ -30,6 +30,10 @@ struct PhoneSlip: View {
                                     if let t = i.optionsText, !t.isEmpty { Text(t).font(.b(13)).foregroundStyle(Theme.muted) }
                                     if let n = i.note, !n.isEmpty { NoteTag(text: n) }
                                 }
+                                if let p = i.price {
+                                    Spacer(minLength: 8)
+                                    Text(baht(p * i.qty)).font(.b(16, .medium)).fixedSize()
+                                }
                             }
                             .accessibilityElement(children: .combine)
                         }

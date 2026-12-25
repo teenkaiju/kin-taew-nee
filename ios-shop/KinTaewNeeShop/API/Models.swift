@@ -126,6 +126,10 @@ struct MyShop: Decodable, Hashable {
     let queueMinutesAuto: Double?
     let hours: Hours?
     let closedUntil: Int?
+    /// open · paused (ปิดชั่วคราว ต้องกดเปิดเอง) · closed
+    let openState: String?
+    /// ร้านจะเปิดเองเมื่อไร (ตั้งเวลาอัตโนมัติไว้)
+    let opensAt: Int?
     let closures: [Closure]?
     let hold: Hold?
     let createdAt: Int?
@@ -136,8 +140,15 @@ struct MyShop: Decodable, Hashable {
     @Flag var payshopHasQr: Bool
 
     var approved: Bool { status == "approved" }
-    /// ปิดชั่วคราวในโหมดเปิด-ปิดอัตโนมัติ
-    func paused(_ now: Int) -> Bool { hours?.auto == true && (closedUntil ?? 0) > now }
+    var isPaused: Bool { openState == "paused" }
+    /// สถานะเต็มประโยค
+    var openWords: String {
+        if isOpen { return "เปิดรับออเดอร์อยู่" }
+        if isPaused { return "ปิดรับออเดอร์ชั่วคราว จนกว่าจะกดเปิดเอง" }
+        return opensAt.map { "ร้านปิดอยู่ เปิดเอง \(BKK.isToday($0) ? "วันนี้ \(BKK.time($0))" : BKK.dayTime($0))" } ?? "ปิดร้านอยู่ ลูกค้าสั่งไม่ได้"
+    }
+    /// กดเปิดได้ตอนนี้ (นอกเวลาที่ตั้งไว้เฉย ๆ = รอเปิดเองตามเวลา)
+    func canOpen(_ now: Int) -> Bool { !isOpen && (isPaused || hours?.auto != true || (closedUntil ?? 0) > now) }
     func extraMinutes(_ now: Int) -> Int { (busyUntil ?? 0) > now ? (busyExtraMin ?? 0) : 0 }
     func deliveryPaused(_ now: Int) -> Bool { (deliveryPauseUntil ?? 0) > now }
     func busy(_ now: Int) -> Bool { extraMinutes(now) > 0 || deliveryPaused(now) }
@@ -145,7 +156,7 @@ struct MyShop: Decodable, Hashable {
 
 struct ShopResponse: Decodable { let shop: MyShop?; let role: ShopRole? }
 struct ShopSaved: Decodable { let shop: MyShop }
-struct Badges: Decodable { let newOrders: Int?; let chatUnread: Int?; let supportUnread: Int?; let refundsPending: Int? }
+struct Badges: Decodable { let newOrders: Int?; let chatUnread: Int?; let supportUnread: Int?; let refundsPending: Int?; let alertsUnread: Int? }
 
 // MARK: - ออเดอร์
 
@@ -204,7 +215,10 @@ struct SlipCheck: Decodable, Hashable {
 }
 
 struct ShopOrder: Decodable, Identifiable, Hashable {
-    struct Item: Decodable, Hashable { let menuItemId: String?; let name: String; let qty: Int; let optionsText: String?; let note: String? }
+    struct Item: Decodable, Hashable { let menuItemId: String?; let name: String; let qty: Int; let optionsText: String?; let note: String?
+        /// ราคาต่อหน่วยรวมตัวเลือก · หลังบ้านส่งให้เจ้าของเท่านั้น (พนักงานไม่มีช่องนี้)
+        let price: Int?
+    }
     struct LastChat: Decodable, Hashable { let body: String; @Flag var mine: Bool; let at: Int }
     let id: String
     let code: String
@@ -255,7 +269,13 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
     var autoPassed: Bool { slipCheck?.autoPassed == true }
     var isLater: Bool { ["ready", "delivering", "delivered", "served"].contains(status) }
     var isClosed: Bool { ["completed", "rejected"].contains(status) }
-    var needsReply: Bool { unread > 0 || (chatLast.map { !$0.mine } ?? false) }
+    /// ลูกค้าเขียนมาก่อนจ่าย: คุยได้ แต่ยังไม่มีอะไรให้ร้านทำ
+    var unpaid: Bool { ["pending_payment", "awaiting_slip"].contains(status) }
+    /// อยู่หน้าออเดอร์และยังทำขั้นต่อไปได้ (ยังไม่จ่าย ยกเลิก หรือจบแล้ว = คุยได้อย่างเดียว)
+    var active: Bool { !isClosed && !unpaid && status != "cancelled" }
+    var needsReply: Bool { unread > 0 || awaitingReply != nil }
+    /// ลูกค้าทักล่าสุดเมื่อไร ถ้ายังไม่ได้ตอบและยังตอบได้ (จบหรือยกเลิกแล้ว = ไม่ต้องรอตอบ)
+    var awaitingReply: Int? { isClosed || status == "cancelled" ? nil : chatLast.flatMap { $0.mine ? nil : $0.at } }
     var lastChatAt: Int { chatLast?.at ?? createdAt }
     var next: String? { Labels.next(method: method, status: status) }
 
@@ -315,7 +335,10 @@ struct Walkin: Decodable, Identifiable, Hashable {
     let updatedAt: Int?
 }
 
-struct OrdersResponse: Decodable { let orders: [ShopOrder]; let stats: OrderStats; let walkins: [Walkin]? }
+/// chats = มีแชทแต่ไม่อยู่หน้าออเดอร์ (ยังไม่จ่าย ยกเลิก หรือจบเกิน 6 ชม.)
+struct OrdersResponse: Decodable { let orders: [ShopOrder]; let chats: [ShopOrder]?; let stats: OrderStats; let walkins: [Walkin]? }
+/// ออเดอร์ที่ปิดแล้วทั้งวัน (GET /shop/orders/done)
+struct DoneResponse: Decodable { let since: Int; let orders: [ShopOrder] }
 struct WalkinCreated: Decodable { let walkin: Walkin? }
 struct Courier: Decodable, Identifiable, Hashable { let id: String; let name: String; let activeJobs: Int? }
 struct CouriersResponse: Decodable { let couriers: [Courier] }
@@ -345,8 +368,8 @@ struct DeliveriesResponse: Decodable {
 
 // MARK: - เมนู
 
-struct OptChoice: Decodable, Hashable { let id: String; let name: String; let price: Int; let ingredients: [String]? }
-struct OptGroup: Decodable, Hashable { let id: String; let name: String; let min: Int; let max: Int; let choices: [OptChoice] }
+struct OptChoice: Codable, Hashable { let id: String; let name: String; let price: Int; let ingredients: [String]? }
+struct OptGroup: Codable, Hashable { let id: String; let name: String; let min: Int; let max: Int; let choices: [OptChoice] }
 
 struct MenuItem: Decodable, Identifiable, Hashable {
     let id: String
@@ -364,6 +387,13 @@ struct MenuItem: Decodable, Identifiable, Hashable {
 }
 struct MenuCategory: Decodable, Identifiable, Hashable { let id: String; let name: String }
 struct Ingredient: Decodable, Identifiable, Hashable { let id: String; let name: String; @Flag var available: Bool }
+/// รายชื่อวัตถุดิบสำเร็จรูป (shared/ingredient-names.ts)
+struct IngredientNames: Decodable {
+    struct Name: Decodable, Hashable { let name: String; let also: [String] }
+    struct Group: Decodable, Hashable { let title: String; let names: [Name] }
+    let groups: [Group]
+    let suggest: [String]
+}
 struct ItemCreated: Decodable { let id: String }
 struct MenuResponse: Decodable { let items: [MenuItem]; let categories: [MenuCategory]?; let ingredients: [Ingredient]? }
 
@@ -381,12 +411,17 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
         let lat: Double?
         let lng: Double?
         let extraId: String?
+        /// เสนอเมนูแทน (kind = swap)
+        let from: String?
+        let to: String?
+        let price: Int?
+        let qty: Int?
     }
     let id: String
     let body: String
     let createdAt: Int
     @Flag var mine: Bool
-    /// text · image · order · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update
+    /// text · image · order · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update · swap (เสนอเมนูแทน)
     let kind: String?
     let meta: Meta?
 }
@@ -414,6 +449,7 @@ struct OrderExtra: Decodable, Identifiable, Hashable {
 struct ChatEvent: Decodable, Hashable { let at: Int; let text: String }
 
 struct ChatResponse: Decodable {
+    struct Place: Decodable, Hashable { let lat: Double?; let lng: Double? }
     struct OrderInfo: Decodable, Hashable { let code: String; let status: String; let method: String; let total: Int; let newTotal: Int?; let pickupCode: String? }
     let messages: [ChatMessage]
     @Flag var open: Bool
@@ -426,11 +462,33 @@ struct ChatResponse: Decodable {
     let events: [ChatEvent]?
     let quick: [String]?
     let deletesAt: Int?
+    let shop: Place?
+}
+
+/// รายการในออเดอร์กับเมนูราคาเท่ากันที่เสนอแทนได้ (GET /orders/:id/swaps)
+struct SwapOptions: Decodable {
+    struct Choice: Decodable, Identifiable, Hashable { let id: String; let name: String }
+    struct Line: Decodable, Identifiable, Hashable { let id: String; let name: String; let price: Int; let qty: Int; let choices: [Choice] }
+    let lines: [Line]
 }
 
 struct ChatSettings: Decodable { let quick: [String]; let autoReply: String?; let defaults: [String]?; let max: Int? }
 
 struct SupportMessage: Decodable, Identifiable, Hashable {
+    /// รายละเอียดในการ์ด (order | problem | setup | callback)
+    struct Meta: Decodable, Hashable {
+        struct Line: Decodable, Hashable { let name: String; let qty: Int }
+        let code: String?
+        let method: String?
+        let status: String?
+        let items: [Line]?
+        let title: String?
+        let note: String?
+        let phone: String?
+        let when: String?
+    }
+    let kind: String?
+    let meta: Meta?
     let id: String
     let sender: String
     let authorName: String?
@@ -440,7 +498,17 @@ struct SupportMessage: Decodable, Identifiable, Hashable {
 }
 struct HelpGrant: Decodable, Hashable { let id: String; let status: String; let expiresAt: Int? }
 struct HelpEdit: Decodable, Identifiable, Hashable { let id: String; let area: String; let summary: String; let createdAt: Int; let adminName: String? }
-struct SupportResponse: Decodable { let messages: [SupportMessage]; let grant: HelpGrant?; let edits: [HelpEdit]?; let now: Int? }
+/// เคสล่าสุดของห้องแอดมิน · ให้ดาวได้ภายใน 7 วันหลังปิด
+struct SupportCase: Decodable, Hashable { let no: Int; let title: String; let open: Bool; let canRate: Bool; let stars: Int? }
+/// เมนูช่วยเหลือ (ข้อความมาจากเซิร์ฟเวอร์ shared/help-topics.ts)
+struct HelpTopic: Decodable, Identifiable, Hashable {
+    struct Answer: Decodable, Identifiable, Hashable { let q: String; let steps: [String]; let url: String?; let go: String?; var id: String { q } }
+    let id: String
+    let icon: String
+    let title: String
+    let answers: [Answer]
+}
+struct SupportResponse: Decodable { let `case`: SupportCase?; let help: [HelpTopic]?; let messages: [SupportMessage]; let grant: HelpGrant?; let edits: [HelpEdit]?; let now: Int? }
 struct SupportPeek: Decodable { struct Last: Decodable { let body: String; let createdAt: Int }; let unread: Int?; let last: Last? }
 
 // MARK: - หน้าอื่น
@@ -489,7 +557,12 @@ struct PaybackResponse: Decodable {
 }
 
 struct ReviewsResponse: Decodable {
-    struct Review: Decodable, Hashable { let orderId: String; let code: String?; let rating: Int; let body: String?; let reply: String?; let createdAt: Int; let name: String? }
+    struct Review: Decodable, Hashable {
+        let orderId: String; let code: String?; let rating: Int; let body: String?; let reply: String?; let createdAt: Int; let name: String?
+        let tags: [String]?
+        /// ป้ายที่ลูกค้าแตะตอนรีวิว (ตรงกับ shared/review-tags.ts) · ป้ายที่แอปรุ่นนี้ไม่รู้จักไม่แสดง
+        var tagLabels: [String] { (tags ?? []).compactMap { ["tasty": "อร่อย", "generous": "ได้เยอะ", "fast": "เร็ว", "kind": "ใจดี"][$0] } }
+    }
     let rating: Double?
     let ratingCount: Int?
     let reviews: [Review]
@@ -507,6 +580,17 @@ struct ReportResponse: Decodable {
     let topItems: [Top]
     let methods: [Method]
     let rejectedThisMonth: Int
+    /// ของวันนี้ (หลังบ้านรุ่นก่อนยังไม่ส่ง)
+    struct Hour: Decodable, Hashable, Identifiable { let h: Int; let orders: Int; let revenue: Int; var id: Int { h } }
+    let hoursToday: [Hour]?
+    let topToday: [Top]?
+    let rejectedToday: Int?
+
+    /// ชั่วโมงแรกที่ขายได้ถึงชั่วโมงล่าสุด · ชั่วโมงที่ไม่มีออเดอร์สำเร็จคั่นกลาง = 0
+    var hours: [Hour] {
+        guard let list = hoursToday, let a = list.map(\.h).min(), let b = list.map(\.h).max() else { return [] }
+        return (a...b).map { h in list.first { $0.h == h } ?? Hour(h: h, orders: 0, revenue: 0) }
+    }
 }
 
 struct NotificationsResponse: Decodable {

@@ -11,7 +11,8 @@ import type { AppEnv, User } from "../types.ts";
 import { now, upsertUser } from "./auth.ts";
 import { hit } from "./ratelimit.ts";
 import { codeMail, emailConfigured, sendEmail } from "./email.ts";
-import { DUMMY_HASH, hashPassword, randomCode, verifyPassword } from "../lib/password.ts";
+import { checkDbPassword, DUMMY_HASH, passwordForDb, randomCode } from "../lib/password.ts";
+import { blindIndex } from "../lib/vault.ts";
 import { sha256Hex } from "../lib/slip-qr.ts";
 import {
   CODE_MAX_ATTEMPTS,
@@ -37,8 +38,9 @@ const fail = (status: EmailAuthError["status"], code: string, error: string, ext
   ...extra,
 });
 
-const codeHash = (email: string, purpose: Purpose, code: string) =>
-  sha256Hex(new TextEncoder().encode(`${purpose}|${email}|${code.trim()}`).buffer as ArrayBuffer);
+/** รหัสมีแค่ล้านแบบ แฮชธรรมดาไล่เดาได้ในพริบตา จึงแฮชด้วยกุญแจ DATA_KEY อีกชั้น */
+const codeHash = async (env: AppEnv["Bindings"], email: string, purpose: Purpose, code: string) =>
+  blindIndex(env, await sha256Hex(new TextEncoder().encode(`${purpose}|${email}|${code.trim()}`).buffer as ArrayBuffer));
 
 type UserRow = Pick<User, "id" | "suspended_at"> & { password_hash: string | null; deleted_at: number | null };
 const findUser = (c: Context<AppEnv>, email: string) =>
@@ -65,7 +67,7 @@ async function sendCode(
      ON CONFLICT(email, purpose) DO UPDATE SET code_hash = excluded.code_hash, password_hash = excluded.password_hash, name = excluded.name,
        attempts = 0, sent_at = excluded.sent_at, expires_at = excluded.expires_at`
   )
-    .bind(email, purpose, await codeHash(email, purpose, code), pending.password_hash ?? null, pending.name ?? null, t, t + CODE_TTL_SEC)
+    .bind(email, purpose, await codeHash(c.env, email, purpose, code), pending.password_hash ?? null, pending.name ?? null, t, t + CODE_TTL_SEC)
     .run();
   if (!(await sendEmail(c.env, codeMail(email, code, purpose, Math.round(CODE_TTL_SEC / 60))))) {
     await c.env.DB.prepare("DELETE FROM email_codes WHERE email = ? AND purpose = ?").bind(email, purpose).run();
@@ -87,7 +89,7 @@ async function takeCode(
     .first<{ code_hash: string; password_hash: string | null; name: string | null; attempts: number; expires_at: number }>();
   if (!row || row.expires_at < now()) return fail(400, "code_expired", "รหัสหมดอายุแล้ว กดขอรหัสใหม่");
   if (row.attempts >= CODE_MAX_ATTEMPTS) return fail(429, "code_locked", "กรอกรหัสผิดหลายครั้งเกินไป กดขอรหัสใหม่");
-  if ((await codeHash(email, purpose, code)) !== row.code_hash) {
+  if ((await codeHash(c.env, email, purpose, code)) !== row.code_hash) {
     await c.env.DB.prepare("UPDATE email_codes SET attempts = attempts + 1 WHERE email = ? AND purpose = ?").bind(email, purpose).run();
     const left = CODE_MAX_ATTEMPTS - row.attempts - 1;
     return fail(400, "wrong_code", left > 0 ? `รหัสไม่ถูกต้อง เหลืออีก ${left} ครั้ง` : "กรอกรหัสผิดหลายครั้งเกินไป กดขอรหัสใหม่");
@@ -110,7 +112,7 @@ export async function startSignup(c: Context<AppEnv>, body: { email?: unknown; p
     .slice(0, 80);
   const existing = await findUser(c, email);
   if (existing?.password_hash) return fail(409, "exists", "อีเมลนี้สมัครไว้แล้ว เข้าสู่ระบบ หรือกดลืมรหัสผ่าน");
-  return sendCode(c, email, "signup", { password_hash: await hashPassword(String(body.password)), name });
+  return sendCode(c, email, "signup", { password_hash: await passwordForDb(c.env, String(body.password)), name });
 }
 
 /** ขั้น 2 ของการสมัคร: รหัสถูก → สร้างบัญชี (หรือตั้งรหัสผ่านให้บัญชี Google เดิม) */
@@ -136,7 +138,7 @@ export async function loginWithPassword(c: Context<AppEnv>, body: { email?: unkn
     .first<{ count: number }>();
   if ((fails?.count ?? 0) >= LOGIN_FAILS_MAX) return fail(429, "locked", "ใส่รหัสผ่านผิดหลายครั้ง รอ 15 นาที หรือกดลืมรหัสผ่าน");
   const row = await findUser(c, email);
-  const ok = await verifyPassword(password, row?.password_hash ?? DUMMY_HASH);
+  const ok = await checkDbPassword(c.env, password, row?.password_hash ?? DUMMY_HASH);
   if (!row || !row.password_hash || !ok) {
     await hit(c.env, failKey, LOGIN_FAILS_MAX, LOGIN_FAILS_WINDOW_SEC);
     return fail(401, "wrong_password", "อีเมลหรือรหัสผ่านไม่ถูกต้อง");
@@ -167,7 +169,11 @@ export async function finishReset(c: Context<AppEnv>, body: { email?: unknown; c
   const row = await findUser(c, email);
   if (!row) return fail(400, "code_expired", "รหัสหมดอายุแล้ว กดขอรหัสใหม่");
   await c.env.DB.batch([
-    c.env.DB.prepare("UPDATE users SET password_hash = ?, password_set_at = ? WHERE id = ?").bind(await hashPassword(String(body.password)), now(), row.id),
+    c.env.DB.prepare("UPDATE users SET password_hash = ?, password_set_at = ? WHERE id = ?").bind(
+      await passwordForDb(c.env, String(body.password)),
+      now(),
+      row.id
+    ),
     c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(row.id),
     c.env.DB.prepare("DELETE FROM app_grants WHERE user_id = ?").bind(row.id),
   ]);

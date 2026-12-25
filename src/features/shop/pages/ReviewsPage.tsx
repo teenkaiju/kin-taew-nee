@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { Stars } from "@/components/Stars.tsx";
 import { getLang, t, locale } from "@/lib/i18n.ts";
+import { REVIEW_TAG_LABEL, type ReviewTag } from "@shared/review-tags.ts";
 
-type Review = { order_id: string; code: string; rating: number; body: string; reply: string | null; created_at: number; name: string };
+type Review = { order_id: string; code: string; rating: number; body: string; tags?: ReviewTag[]; reply: string | null; created_at: number; name: string };
 
 export default function ReviewsPage() {
-  const [data, setData] = useState<{ rating: number | null; rating_count: number; reviews: Review[] } | null>(null);
+  const [data, setData] = useState<{ rating: number | null; rating_count: number; reviews: Review[] } | null>(() => last("/shop/reviews"));
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const load = useCallback(
     () =>
-      api("/shop/reviews")
+      fetchRecent<any>("/shop/reviews")
         .then(setData)
         .catch((e) => setError(e.message)),
     []
@@ -54,7 +56,16 @@ export default function ReviewsPage() {
               {r.name} · #{r.code} · {new Date(r.created_at * 1000).toLocaleDateString(locale())}
             </span>
           </div>
-          {r.body ? <span>{r.body}</span> : <span className="small muted">{t("ไม่มีข้อความ")}</span>}
+          {!!r.tags?.length && (
+            <span className="row wrap" style={{ gap: 6 }}>
+              {r.tags.map((k) => (
+                <span key={k} className="sv2-pill gray">
+                  {t(REVIEW_TAG_LABEL[k])}
+                </span>
+              ))}
+            </span>
+          )}
+          {r.body ? <span>{r.body}</span> : r.tags?.length ? null : <span className="small muted">{t("ไม่มีข้อความ")}</span>}
           {r.reply ? (
             <span className="small" style={{ background: "var(--bg-soft)", padding: "6px 10px", borderRadius: 8 }}>
               <b>{t("ร้านตอบ:")}</b> {r.reply}

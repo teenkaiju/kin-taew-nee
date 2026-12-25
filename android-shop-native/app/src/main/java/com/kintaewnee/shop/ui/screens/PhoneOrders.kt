@@ -43,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -71,7 +70,6 @@ import com.kintaewnee.shop.ui.components.Chip
 import com.kintaewnee.shop.ui.components.CircleButton
 import com.kintaewnee.shop.ui.components.Flow
 import com.kintaewnee.shop.ui.components.Ic
-import com.kintaewnee.shop.ui.components.Item
 import com.kintaewnee.shop.ui.components.Line
 import com.kintaewnee.shop.ui.components.LoadingOrError
 import com.kintaewnee.shop.ui.components.Look
@@ -87,7 +85,6 @@ import com.kintaewnee.shop.ui.components.PhoneSegs
 import com.kintaewnee.shop.ui.components.PhoneSheet
 import com.kintaewnee.shop.ui.components.PintoEmpty
 import com.kintaewnee.shop.ui.components.PlainInput
-import com.kintaewnee.shop.ui.components.PopMenu
 import com.kintaewnee.shop.ui.components.RadioRow
 import com.kintaewnee.shop.ui.components.RemoteImage
 import com.kintaewnee.shop.ui.components.T
@@ -161,13 +158,13 @@ fun PhoneOrders(now: Long) {
             listOf(Lane.New to "ใหม่ ${new.size}", Lane.Cooking to "กำลังทำ ${cook.size}", Lane.Ready to "พร้อม ${ready.size}", Lane.Done to "เสร็จ"), router.lane,
             Modifier.padding(start = phoneSide(), end = phoneSide(), top = 6.dp, bottom = 10.dp),
         ) { router.lane = it }
-        PhonePull({ store.load(); store.loadOrders(); store.loadCouriers() }, Modifier.weight(1f)) {
+        PhonePull({ store.load(); store.loadOrders(); if (router.lane == Lane.Done) store.loadDone(); store.loadCouriers() }, Modifier.weight(1f)) {
             val list = when (router.lane) { Lane.New -> new; Lane.Cooking -> cook; Lane.Ready -> ready; Lane.Done -> emptyList() }
             LazyColumn(Modifier.fillMaxSize(), key(router.lane) { rememberLazyListState() }, PaddingValues(start = phoneSide(), end = phoneSide(), top = 2.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 store.offlineSince?.let { since -> item("offline") { PhoneOffline(since) } }
                 item("notices") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { WideNotices(now) } }
                 if (store.orders == null) item("load") { LoadingOrError(store.error) { store.loadOrders() } }
-                else if (router.lane == Lane.Done) item("done") { Done(all) { ask = it } }
+                else if (router.lane == Lane.Done) item("done") { Done { ask = it } }
                 else {
                     if (list.isEmpty()) item("empty") {
                         PintoEmpty("ไม่มีออเดอร์ในช่องนี้", when (router.lane) { Lane.New -> "ออเดอร์ใหม่เข้าจะดังและเด้งขึ้นมา"; Lane.Cooking -> "กดรับออเดอร์แล้วจะย้ายมาที่นี่"; else -> "ทำเสร็จแล้วจะย้ายมาที่นี่" })
@@ -189,25 +186,33 @@ fun PhoneOrders(now: Long) {
 
 // ---------- หัว ----------
 
+/** ชื่อร้านกับปุ่มขายหน้าร้านแถวบน · สถานะกับยอดวันนี้แถวล่าง */
 @Composable
-private fun Head(now: Long) = Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = phoneSide()), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+private fun Head(now: Long) = Column(Modifier.fillMaxWidth().padding(start = phoneSide(), end = phoneSide(), top = 6.dp), Arrangement.spacedBy(8.dp)) {
     val store = App.store
-    // จอเล็กมาก: เว้นรูปร้านไว้ ให้ยอดวันนี้พอดีบรรทัด
-    if (LocalConfiguration.current.screenWidthDp >= 360) RemoteImage(thumb(store.shop?.imageUrl), Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)), Icons.Filled.Storefront)
-    val s = store.stats
-    val sub = if (!store.isOwner) "${personName()} หน้าร้าน/ครัว" else if (s == null) " " else "วันนี้ ${num(s.today)} ออเดอร์ ${baht(s.salesToday ?: 0)}"
-    Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-        T(store.shop?.name.orEmpty(), b(17, W7), maxLines = 1)
-        Num(sub, b(13), K.colors.muted)
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        RemoteImage(thumb(store.shop?.imageUrl), Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)), Icons.Filled.Storefront)
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+            T(store.shop?.name.orEmpty(), b(18, W7), maxLines = 1)
+            if (!store.isOwner) T("${personName()} หน้าร้าน/ครัว", b(13), K.colors.muted, maxLines = 1)
+        }
+        CircleButton(Icons.Filled.Add, "ขายหน้าร้าน ออกคิว") { App.router.push(Route.Walkin) }
     }
-    PhoneStatus(now)
-    CircleButton(Icons.Filled.Add, "ขายหน้าร้าน ออกคิว") { App.router.push(Route.Walkin) }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        PhoneStatus(now)
+        Box(Modifier.weight(1f), Alignment.CenterEnd) {
+            val s = store.stats
+            if (store.isOwner && s != null) Num("วันนี้ ${num(s.today)} ออเดอร์ ${baht(s.salesToday ?: 0)}", b(14, W6), K.colors.muted)
+        }
+    }
 }
 
 @Composable
-private fun Done(all: List<ShopOrder>, ask: (PhoneAsk) -> Unit) {
-    val list = all.filter { it.isClosed }.sortedByDescending { it.updatedAt ?: 0 }
-    if (list.isEmpty()) return PintoEmpty("ไม่มีออเดอร์ในช่องนี้", "ออเดอร์ที่ปิดแล้วจะอยู่ที่นี่ 6 ชม.")
+private fun Done(ask: (PhoneAsk) -> Unit) {
+    val store = App.store
+    LaunchedEffect(store.doneKey) { store.loadDone() }
+    val list = store.closedOrders
+    if (list.isEmpty()) return PintoEmpty("ไม่มีออเดอร์ในช่องนี้", "ออเดอร์ที่ปิดแล้ววันนี้จะอยู่ที่นี่")
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PhoneRows(list, { it.id }) { o ->
             val off = o.status == "rejected"
@@ -215,14 +220,17 @@ private fun Done(all: List<ShopOrder>, ask: (PhoneAsk) -> Unit) {
                 T("#${o.code}", b(16, W7), modifier = Modifier.widthIn(min = 62.dp), maxLines = 1)
                 Column(Modifier.weight(1f)) {
                     T(if (o.method == "delivery") "${o.customer} ร้านส่ง" else o.boardSub, b(15, W5), maxLines = 1)
-                    T(BKK.time(o.updatedAt ?: o.createdAt) + if (off) " ร้านยกเลิก" else "", b(13), if (off) K.colors.bad else K.colors.muted)
+                    T(closedTime(o) + if (off) " ร้านยกเลิก" else "", b(13), if (off) K.colors.bad else K.colors.muted)
                 }
                 if (App.store.isOwner) T(baht(o.total), b(16, W7).copy(textDecoration = if (off) TextDecoration.LineThrough else null), maxLines = 1)
             }
         }
-        T("ย้อนหลัง 6 ชม.", b(13), K.colors.muted, Modifier.padding(horizontal = 4.dp))
+        T(store.doneNote, b(13), K.colors.muted, Modifier.padding(horizontal = 4.dp))
     }
 }
+
+/** เวลาที่ออเดอร์ปิด: วันนี้ = "11:52" · ข้ามคืน = "22 ธ.ค. 22:10" */
+fun closedTime(o: ShopOrder): String = (o.updatedAt ?: o.createdAt).let { if (BKK.isToday(it)) BKK.time(it) else BKK.dayTime(it) }
 
 /** ต่อเน็ตไม่ได้ */
 @Composable
@@ -238,38 +246,20 @@ fun PhoneOffline(since: Long) = Column(Modifier.fillMaxWidth().box(K.colors.bad,
     }
 }
 
-/** เปิดรับอยู่ / ปิดอยู่ / โหมดยุ่ง ในปุ่มเดียว · หน้าร้านกดได้เฉพาะโหมดยุ่ง */
+/** เปิดรับ / ยุ่งอยู่ / ปิดชั่วคราว / ปิดร้าน ในปุ่มเดียว · แตะแล้วเปิดแผ่นจากล่าง */
 @Composable
 private fun PhoneStatus(now: Long) {
-    val store = App.store
-    val shop = store.shop ?: return
+    val shop = App.store.shop ?: return
     var open by remember { mutableStateOf(false) }
-    var ask by remember { mutableStateOf<Ask?>(null) }
-    val send: (Map<String, Any?>) -> Unit = { body -> launchApp { store.busy(body) } }
-    val busy = shop.busy(now)
-    val items = buildList {
-        if (store.isOwner) add(
-            if (shop.isOpen) Item("ปิดรับออเดอร์") { ask = Ask("ปิดรับออเดอร์ชั่วคราว?", "ลูกค้าเห็นร้านแต่สั่งไม่ได้ ออเดอร์ที่รับไว้แล้วยังทำต่อได้", "ปิดรับออเดอร์") { launchApp { store.toggleOpen() } } }
-            else Item("เปิดรับออเดอร์") { launchApp { store.toggleOpen() } },
-        )
-        if (busy) add(Item("กลับเป็นปกติ") { send(mapOf("action" to "clear")) })
-        else if (shop.isOpen) {
-            listOf(10, 20).forEach { m -> add(Item("ร้านยุ่ง บวกเวลา $m นาที") { send(mapOf("action" to "extra", "minutes" to m)) }) }
-            if (shop.acceptDelivery) listOf(15, 30).forEach { m -> add(Item("พักส่ง $m นาที") { send(mapOf("action" to "pause_delivery", "minutes" to m)) }) }
-        }
+    Row(
+        Modifier.height(42.dp).tap { open = true }.semantics(mergeDescendants = true) { contentDescription = "สถานะร้าน ${statusWord(shop, now)} แตะเพื่อเปลี่ยน" }
+            .background(K.colors.surface, CircleShape).padding(horizontal = 14.dp),
+        Arrangement.spacedBy(9.dp), Alignment.CenterVertically,
+    ) {
+        StatusDot(shop, now)
+        T(statusWord(shop, now), b(15, W6), maxLines = 1)
     }
-    Box {
-        Row(
-            Modifier.height(42.dp).tap(items.isNotEmpty()) { open = true }.semantics(mergeDescendants = true) { contentDescription = if (shop.isOpen) "ร้านเปิดรับออเดอร์อยู่ แตะเพื่อปิดหรือบอกว่าร้านยุ่ง" else "ร้านปิดรับออเดอร์อยู่" }
-                .background(K.colors.surface, CircleShape).padding(horizontal = 14.dp),
-            Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
-        ) {
-            if (store.isOwner || busy || !shop.isOpen) Box(Modifier.size(9.dp).background(if (!shop.isOpen) K.colors.muted else if (busy) Color(0xFFF59E0B) else K.colors.online, CircleShape))
-            T(if (!shop.isOpen) "ปิดอยู่" else if (busy) "ยุ่งอยู่" else if (store.isOwner) "เปิดรับ" else "ร้านยุ่ง", b(14, W6), maxLines = 1)
-        }
-        PopMenu(open, { open = false }, items)
-    }
-    AskDialog(ask) { ask = null }
+    if (open) StatusSheet(now) { open = false }
 }
 
 // ---------- การ์ด 3 โซน ----------

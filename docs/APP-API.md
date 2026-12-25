@@ -226,8 +226,9 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - `GET /account/codes` → `{ codes: [{id,code,source:"invite"|"platform"|"shop",shop_id,shop_name,description,discount:{kind:"baht"|"percent",value,min_order,max_discount},expires_at,state:"available"|"used"|"expired"}] }` · `discount.value` = สตางค์ (baht) หรือ 1–100 (percent) · `max_discount` สตางค์หรือ null · ยอดตัวใหญ่ใช้ช่องนี้ ไม่ต้องอ่านจากคำอธิบาย · `POST /account/codes {code, shop_id?}` เก็บโค้ดร้าน · `DELETE /account/codes/:id`
 - `GET /account/invite` → `{ enabled:false }` (แอดมินปิด/งบหมด = ซ่อนการ์ด) หรือ `{ enabled:true, code, friend_amount, reward_amount, min_order, reward_days, invited_count, invited: [{name,state:"ordered"|"completed",at}] }`
 - `GET /blocks` → ตอบเพิ่ม `shops: [{id,name,image_url}]` (ร้านที่บล็อกไว้ ล่าสุดก่อน · `shop_ids` เหมือนเดิม) ใช้ในหน้าร้านที่บล็อกไว้ · เลิกบล็อกด้วย `DELETE /shops/:id/block` เดิม
-- `GET /account/reviews` → `{ pending: [{order_id,code,completed_at,shop_id,shop_name,items}], written: [{order_id,rating,body,reply,replied_at,created_at,edited_at,shop_id,shop_name,items,editable}], shown_as }`
-- `PATCH /orders/:id/review {rating, body}` · `DELETE /orders/:id/review` (ภายใน 7 วันหลังรีวิว)
+- `GET /account/reviews` → `{ pending: [{order_id,code,completed_at,shop_id,shop_name,items}], written: [{order_id,rating,body,tags,reply,replied_at,created_at,edited_at,shop_id,shop_name,items,editable}], shown_as }`
+- `POST /orders/:id/review {rating, body, tags?}` · `PATCH /orders/:id/review {rating, body, tags?}` · `DELETE /orders/:id/review` (ภายใน 7 วันหลังรีวิว)
+- ป้ายรีวิว `tags`: รายการรหัส `tasty` อร่อย · `generous` ได้เยอะ · `fast` เร็ว · `kind` ใจดี (`shared/review-tags.ts`) · รหัสที่ไม่รู้จักให้ข้าม · ไม่ส่ง `tags` ตอนแก้ = ป้ายเดิมอยู่ต่อ ส่ง `[]` = ลบป้าย · มากับรีวิวทุกที่ (`/orders/:id/review` `/shops/:id/reviews` `/shop/reviews` `/account/reviews`)
 
 **แจ้งปัญหาออเดอร์** (ส่งถึงร้านในแชท · ร้านไม่ตอบ 24 ชม. → ทีมงาน)
 - `POST /orders/:id/problem {category, body}` → `{id}` · category: `missing` `wrong` `food` `not_confirmed` `no_refund` `other` (other ต้องมี body) · แนบรูปต่อด้วย `POST /orders/:id/messages/photo` เดิม (ไม่เกิน 4 รูป)
@@ -237,4 +238,19 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - `GET /account/problems` → `{ problems: [...] }`
 
 **ร้าน**: `GET /shop/payback` (ยอดโอนคืนส่วนลดโค้ดของแอป) · `GET /shop/problems`
+
+**แชทลูกค้ากับทีมงาน** (migration 0041 · ข้อความเก็บ 90 วัน · ไม่ใช่เรียลไทม์ ให้ดึงซ้ำทุก ~8 วินาทีเฉพาะตอนเปิดหน้าอยู่):
+- `GET /chats` มี `team: { unread, last: { body, mine, at } | null }` ข้าง `chats` = แถว "ทีมงานกินแถวนี้" ในรายการแชท (ไม่นับว่าอ่าน)
+- `GET /team-chat` → `{ messages: [{ id, sender: "customer"|"team", author_name, body, created_at, mine }], now }` (นับว่าอ่านแล้ว · 200 ข้อความล่าสุด)
+- `POST /team-chat/messages { body }` (ไม่เกิน 1,000 ตัวอักษร · 20 ข้อความ/5 นาที) → `{ ok, id, created_at }`
+- `GET /chats/unread` มี `team` = ข้อความจากทีมงานที่ยังไม่อ่าน (ตัวเลขบนแท็บแชท = `chats` + 1 ถ้า `team` > 0)
+- แจ้งเตือน `kind: "team_chat"` `url: "/chat/team"`
+
+**แจ้งเตือนใหม่ในกล่อง**: `slip_passed` (สลิปผ่านอัตโนมัติ ร้านยังต้องกดรับเอง · ไม่เด้ง Push) · `refund_sent` (ร้านโอนคืนแล้ว ลูกค้าเช็กบัญชีแล้วกดยืนยัน) · ทั้งคู่ `url: "/o/{id}"`
+
+**ร้าน · ออเดอร์และรายงาน**
+- `GET /shop/orders` → `items[].price` ราคาต่อหน่วยรวมตัวเลือกแล้ว (สตางค์) เฉพาะเจ้าของร้าน · พนักงานไม่มีช่องนี้ = ไม่แสดงราคา
+- `GET /shop/orders` → `chats[]` หน้าตาเดียวกับ `orders[]`: ออเดอร์ที่มีแชทแต่ไม่อยู่หน้าออเดอร์ (ยังไม่จ่าย ยกเลิก หรือจบเกิน 6 ชม.) ใช้ในเมนูแชทและนับข้อความยังไม่อ่านเท่านั้น ห้ามเอาไปขึ้นบอร์ด · ยังไม่จ่าย/ยกเลิก = `phone` `delivery_*` เป็น null · `GET /shop/badges` → `chat_unread` นับจาก `orders` + `chats` (migration 0042)
+- `GET /shop/orders/done` → `{ since, orders, walkins }` ที่จบแล้วตั้งแต่เที่ยงคืน (อย่างน้อย 6 ชม. ย้อนหลัง ไม่เกิน 200 ใบ) ใหม่สุดก่อน · เรียกเฉพาะตอนเปิดหน้า "เสร็จ" อย่าดึงซ้ำถี่
+- `GET /shop/report` เพิ่ม `hours_today: [{ h, orders, revenue }]` (เฉพาะชั่วโมงที่มีออเดอร์ รวมแล้วเท่ายอดวันนี้) · `top_today` · `rejected_today`
 **แอดมิน**: `GET|PUT /admin/invite` · `GET|POST /admin/paybacks` · `GET /admin/problems?tab=waiting|following|closed` · `GET /admin/problems/:id` · `POST /admin/problems/:id/action {action: follow|message_customer|flag_shop|close, text}`

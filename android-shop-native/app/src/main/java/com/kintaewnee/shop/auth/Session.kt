@@ -30,6 +30,10 @@ class Session {
         private set
     var config by mutableStateOf<AuthConfig?>(null)
         private set
+
+    /** ตัวเลือกที่กดไว้ในหน้าเข้าสู่ระบบ ("register" เปิดร้าน / "join" ใส่รหัสเชิญ) · เข้าแล้ว ChooseView เปิดหน้านั้นให้เลย */
+    var intent by mutableStateOf("")
+
     var loginError by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
         private set
@@ -178,6 +182,7 @@ class Session {
         Api.tokens.clear()
         LoaderCache.clear()
         App.router.reset()
+        intent = ""
         me = Me()
     }
 

@@ -1,8 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, timeTH } from "@/lib/api.ts";
 import { locale, t } from "@/lib/i18n.ts";
+import type { HelpTopic } from "../../shared/help-topics.ts";
+import { CaseCard, HelpMenu, RateCase, type CaseInfo } from "./CaseHelp.tsx";
 
-export type SupportMsg = { id: string; sender: "shop" | "team" | "system"; author_name: string | null; body: string; created_at: number; mine: boolean };
+export type SupportMsg = {
+  id: string;
+  sender: "shop" | "customer" | "team" | "system";
+  author_name: string | null;
+  body: string;
+  kind?: string;
+  meta?: any;
+  created_at: number;
+  mine: boolean;
+};
 export type HelpGrant = { id: string; status: "requested" | "granted"; requested_at: number; expires_at: number | null } | null;
 export type HelpEdit = { id: string; area: string; summary: string; created_at: number; admin_name: string };
 
@@ -30,6 +41,11 @@ export function SupportThread({
   sendPath,
   onSent,
   placeholder,
+  help,
+  caseInfo,
+  ratePath,
+  photoPath,
+  panel,
 }: {
   title: string;
   sub?: string;
@@ -37,14 +53,37 @@ export function SupportThread({
   sendPath: string;
   onSent: () => void;
   placeholder: string;
+  /** เมนูช่วยเหลือ: มีเมื่อไม่มีเคสเปิดอยู่ ต้องเลือกเรื่องก่อนถึงพิมพ์ได้ */
+  help?: HelpTopic[] | null;
+  caseInfo?: CaseInfo;
+  ratePath?: string;
+  /** ที่อยู่ของรูป (ต่อด้วยรหัสข้อความ) */
+  photoPath?: string;
+  /** แผง ＋ (ห้องแอดมินของร้าน) */
+  panel?: (topic: string | undefined, done: () => void, fail: (m: string | null) => void) => ReactNode;
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** เรื่องที่เลือกในเมนูช่วยเหลือ (ส่งไปกับข้อความแรก = หัวข้อเคส) */
+  const [topic, setTopic] = useState<string>();
+  const [plus, setPlus] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const helpRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const asking = !!help && !topic;
+  const caseNo = caseInfo?.no;
+  // ปิดเคสแล้วต้องเลือกเรื่องใหม่
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [messages?.length]);
+    if (caseInfo?.open) setTopic(undefined);
+  }, [caseInfo?.open, caseNo]);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    // มีเมนูช่วยเหลือ: ให้เห็นหัวเมนู ไม่ใช่ท้ายเมนู
+    const top = asking && helpRef.current ? helpRef.current.offsetTop - el.offsetTop - 8 : el.scrollHeight;
+    el.scrollTo({ top });
+  }, [messages?.length, asking]);
 
   async function send() {
     const body = text.trim();
@@ -52,7 +91,7 @@ export function SupportThread({
     setBusy(true);
     setError(null);
     try {
-      await api(sendPath, { method: "POST", json: { body } });
+      await api(sendPath, { method: "POST", json: { body, topic } });
       setText("");
       onSent();
     } catch (e: any) {
@@ -70,7 +109,7 @@ export function SupportThread({
       </div>
       <div className="chat-list" ref={listRef} role="log" aria-live="polite">
         {messages === null && <div className="small muted">{t("กำลังโหลด…")}</div>}
-        {messages?.length === 0 && <div className="small muted chat-empty">{t("ยังไม่มีข้อความ")}</div>}
+        {messages?.length === 0 && !asking && <div className="small muted chat-empty">{t("ยังไม่มีข้อความ")}</div>}
         {messages?.map((m) =>
           m.sender === "system" ? (
             <div key={m.id} className="small muted" style={{ alignSelf: "center", textAlign: "center" }}>
@@ -83,10 +122,30 @@ export function SupportThread({
                   {m.author_name}
                 </span>
               )}
-              <span>{m.body}</span>
+              {m.kind === "image" && photoPath ? (
+                <a className="chat-photo" href={`${photoPath}/${m.id}`} target="_blank" rel="noreferrer">
+                  <img src={`${photoPath}/${m.id}`} alt={t("รูปในแชท")} loading="lazy" />
+                </a>
+              ) : (
+                (m.meta && <CaseCard kind={m.kind} meta={m.meta} />) || <span>{m.body}</span>
+              )}
               <time className="small">{timeTH(m.created_at)}</time>
             </div>
           )
+        )}
+        {(asking || (caseInfo && !caseInfo.open && ratePath)) && (
+          <div className="ch-wrap" ref={helpRef}>
+            {caseInfo && !caseInfo.open && ratePath && <RateCase key={caseInfo.no} k={caseInfo} path={ratePath} onDone={onSent} />}
+            {asking && (
+              <HelpMenu
+                topics={help!}
+                onAdmin={(id) => {
+                  setTopic(id);
+                  setTimeout(() => inputRef.current?.focus(), 50);
+                }}
+              />
+            )}
+          </div>
         )}
       </div>
       {error && (
@@ -94,18 +153,52 @@ export function SupportThread({
           {error}
         </div>
       )}
-      <form
-        className="chat-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send();
-        }}
-      >
-        <input className="input" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder={placeholder} aria-label={placeholder} />
-        <button className="btn primary" disabled={busy || !text.trim()}>
-          {t("ส่ง")}
-        </button>
-      </form>
+      {!asking && (
+        <>
+          {plus &&
+            panel?.(
+              topic,
+              () => {
+                setPlus(false);
+                onSent();
+              },
+              setError
+            )}
+          <form
+            className="chat-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              send();
+            }}
+          >
+            {panel && (
+              <button
+                type="button"
+                className={`kc-round${plus ? " on" : ""}`}
+                aria-expanded={plus}
+                aria-label={plus ? t("ปิดเมนู") : t("เปิดเมนู ส่งรูป ออเดอร์ หรือขอให้โทรกลับ")}
+                onClick={() => setPlus(!plus)}
+              >
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </button>
+            )}
+            <input
+              ref={inputRef}
+              className="input"
+              value={text}
+              maxLength={1000}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={placeholder}
+              aria-label={placeholder}
+            />
+            <button className="btn primary" disabled={busy || !text.trim()}>
+              {t("ส่ง")}
+            </button>
+          </form>
+        </>
+      )}
     </section>
   );
 }

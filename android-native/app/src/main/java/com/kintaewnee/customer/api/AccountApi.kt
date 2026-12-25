@@ -87,7 +87,7 @@ data class MyReviews(val pending: List<Pending> = emptyList(), val written: List
     )
     @Serializable data class Written(
         val orderId: String, val shopId: String = "", val shopName: String = "", val items: String? = null,
-        val rating: Int = 0, val body: String? = null, val reply: String? = null, val repliedAt: Long? = null,
+        val rating: Int = 0, val body: String? = null, val tags: List<String>? = null, val reply: String? = null, val repliedAt: Long? = null,
         val createdAt: Long = 0, val editedAt: Long? = null,
         /** แก้/ลบได้ภายใน 7 วันหลังรีวิว */
         val editable: Boolean = false,

@@ -2,7 +2,8 @@ import { test, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { makeD1 } from "./helpers/d1.ts";
 import worker from "../../worker/index.ts";
-import { hashPassword, verifyPassword } from "../../worker/lib/password.ts";
+import { checkDbPassword, hashPassword, verifyPassword } from "../../worker/lib/password.ts";
+import { encryptLegacy } from "../../worker/services/cleanup.ts";
 import { parseFrom } from "../../worker/services/email.ts";
 import { emailOk, passwordProblem } from "../../shared/email-auth.ts";
 
@@ -46,6 +47,7 @@ beforeEach(() => {
     EMAIL_PROVIDER: "brevo",
     EMAIL_API_KEY: "test-key",
     EMAIL_FROM: "กินแถวนี้ <noreply@example.com>",
+    DATA_KEY: Buffer.alloc(32, 7).toString("base64"),
     ASSETS: { fetch: async () => new Response("asset") },
   };
 });
@@ -210,4 +212,42 @@ test("แอดมิน: เว็บแอดมินใช้อีเมล
   const me = await call("GET", "/api/me", { cookie: cookieOf(v) });
   assert.equal((me.json.user as { role: string }).role, "customer");
   assert.equal(me.json.admin_reauth, true);
+});
+
+test("ชั้นกุญแจ: ฐานข้อมูลเก็บแฮชที่เข้ารหัสแล้ว · ไม่มีกุญแจหรือกุญแจผิดใช้ตรวจไม่ได้", async () => {
+  await call("POST", "/api/auth/email/signup", { body: { email: "k@example.com", password: "kintaew99" } });
+  const code = lastCode();
+  const wait = raw.prepare("SELECT code_hash, password_hash FROM email_codes").get() as { code_hash: string; password_hash: string };
+  assert.match(wait.password_hash, /^enc1:/);
+  // แฮชธรรมดาของรหัส 6 หลักไม่ตรงกับที่เก็บ (ไล่เดาจากฐานข้อมูลอย่างเดียวไม่ได้)
+  const { createHash } = await import("node:crypto");
+  assert.match(wait.code_hash, /^h:/);
+  assert.ok(!wait.code_hash.includes(createHash("sha256").update(`signup|k@example.com|${code}`).digest("hex").slice(0, 40)));
+  await call("POST", "/api/auth/email/verify", { body: { email: "k@example.com", code } });
+  const stored = (raw.prepare("SELECT password_hash v FROM users").get() as { v: string }).v;
+  assert.match(stored, /^enc1:/);
+  assert.ok(!stored.includes("pbkdf2"));
+  assert.ok(await checkDbPassword(env, "kintaew99", stored));
+  assert.ok(!(await checkDbPassword(env, "kintaew98", stored)));
+  await assert.rejects(checkDbPassword({}, "kintaew99", stored));
+  await assert.rejects(checkDbPassword({ DATA_KEY: Buffer.alloc(32, 9).toString("base64") }, "kintaew99", stored));
+  // ตั้งรหัสใหม่ผ่านลืมรหัสผ่านก็เข้ารหัสเหมือนกัน
+  await call("POST", "/api/auth/email/reset", { body: { email: "k@example.com" } });
+  await call("POST", "/api/auth/email/reset/confirm", { body: { email: "k@example.com", code: lastCode(), password: "newpass77" } });
+  const next = (raw.prepare("SELECT password_hash v FROM users").get() as { v: string }).v;
+  assert.match(next, /^enc1:/);
+  assert.notEqual(next, stored);
+});
+
+test("แฮชเดิมที่ยังไม่เข้ารหัส: เข้าได้ตามปกติ และงานกลางคืนเข้ารหัสให้", async () => {
+  raw
+    .prepare("INSERT INTO users (id, email, name, role, created_at, password_hash) VALUES ('o1', 'old@example.com', 'เก่า', 'customer', 1, ?)")
+    .run(await hashPassword("kintaew99"));
+  const login = () => call("POST", "/api/auth/email/login", { body: { email: "old@example.com", password: "kintaew99" } });
+  assert.equal((await login()).status, 200);
+  const out = await encryptLegacy(env as never);
+  assert.equal((out as Record<string, number>)["users.password_hash"], 1);
+  assert.match((raw.prepare("SELECT password_hash v FROM users WHERE id = 'o1'").get() as { v: string }).v, /^enc1:/);
+  assert.equal((await login()).status, 200);
+  assert.equal(((await encryptLegacy(env as never)) as Record<string, number>)["users.password_hash"], 0);
 });

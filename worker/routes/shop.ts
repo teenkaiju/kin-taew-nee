@@ -1,11 +1,13 @@
+import { INGREDIENT_NAMES, sameKey, suggestIngredients } from "../../shared/ingredient-names.ts";
 import { Hono, type Context } from "hono";
 import type { AppEnv, Env, Order, Shop } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
 import { normalizePromptPayId } from "../lib/promptpay.ts";
 import { SHOP_TERMS_VERSION } from "../../shared/terms.ts";
-import { deliverySummary, imageUrl, shopOfOwner } from "../services/shops.ts";
-import { NEXT_STATUS, countCleanOrder, orderView, refreshExpiry } from "../services/orders.ts";
+import { deliverySummary, imageUrl, ownShopOf } from "../services/shops.ts";
+import { NEXT_STATUS, countCleanOrder, refreshExpiry } from "../services/orders.ts";
+import { DONE_MAX, RECENT_SEC, chatOnlyViews, doneSince, loadShopOrders, shopChatIds, shopOrderViews, todayReport } from "../services/shop-day.ts";
 import { chargeAdOrder } from "../services/ads.ts";
 import { refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
 import { platformTier } from "../lib/platform-fee.ts";
@@ -13,13 +15,13 @@ import { deleteImage, deleteSlip, isImageBytes, maxSlipBytes, putSlip, readImage
 import { sha256Hex } from "../lib/slip-qr.ts";
 import { seal } from "../lib/vault.ts";
 import { findReferrer } from "../services/referral.ts";
-import { CUISINES, cleanIds, cleanOptions, isCuisine } from "../lib/menu-options.ts";
+import { CUISINES, cleanIds, cleanOptions, isCuisine, parseIds } from "../lib/menu-options.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
-import { currentSlot, isShopOpen, parseHours, slotCloseAt } from "../../shared/hours.ts";
+import { PAUSED_UNTIL, currentSlot, dayCloseAt, isShopOpen, nextOpenAt, openState, parseHours } from "../../shared/hours.ts";
 import { onPlatformOrderCompleted } from "../services/invite.ts";
 import { shopPaybackView } from "../services/payback.ts";
 import { PROBLEM_CATEGORIES } from "../../shared/problems.ts";
-import { notify, statusNote } from "../services/notify.ts";
+import { INBOX_DAYS, inboxScope, notify, refundSentNote, statusNote } from "../services/notify.ts";
 import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
 import { shortName } from "./engage.ts";
 import { QUICK_MAX, SHOP_QUICK_DEFAULT, shopQuickReplies } from "../lib/chat-extras.ts";
@@ -29,12 +31,14 @@ import { COUNTED_USE, type DiscountCode } from "../services/discounts.ts";
 import { describeDiscount, normalizeCode } from "../../shared/discount.ts";
 import { getSlip } from "../services/storage.ts";
 import { payshopMethods } from "../services/shops.ts";
+import { takeShopRow } from "../services/shop-context.ts";
 import { helpGuard, helpShop } from "../services/help.ts";
 import { supportUnreadForShop } from "./support.ts";
-import { isStaffOnly, staffGuard, staffShop } from "../services/staff.ts";
+import { hideShopMoney, isStaffOnly, staffGuard, staffShop } from "../services/staff.ts";
 import { busyUpdate } from "../../shared/busy.ts";
 import { cleanClosures, parseClosures } from "../../shared/closures.ts";
 import { holdState } from "../../shared/shop-hold.ts";
+import { parseReviewTags } from "../../shared/review-tags.ts";
 
 const shop = new Hono<AppEnv>();
 shop.use("*", requireUser);
@@ -43,13 +47,21 @@ shop.use("*", helpGuard);
 // เจ้าของ / พนักงานหน้าร้าน-ครัว / พนักงานส่ง — ตรวจสิทธิ์ตามบทบาทใน services/staff.ts
 shop.use("*", staffGuard);
 
-const myShop = (c: Context<AppEnv>) =>
-  c.var.help ? helpShop(c.env, c.var.help) : isStaffOnly(c) ? staffShop(c.env, c.var.staff!.shopId) : shopOfOwner(c.env, c.var.user!.id);
+async function myShop(c: Context<AppEnv>): Promise<Shop | null> {
+  if (c.var.help) return helpShop(c.env, c.var.help);
+  if (!isStaffOnly(c)) return ownShopOf(c);
+  const row = takeShopRow(c, "staff");
+  return row ? hideShopMoney(row) : staffShop(c.env, c.var.staff!.shopId);
+}
 
 function shopView(s: Shop) {
   return {
     ...s,
     is_open: isShopOpen(s, now()) ? 1 : 0,
+    /** open / paused (ปิดชั่วคราว ต้องกดเปิดเอง) / closed */
+    open_state: openState(s, now()),
+    /** ร้านจะเปิดเองเมื่อไร (โหมดอัตโนมัติ) */
+    opens_at: nextOpenAt(s, now()),
     manual_open: s.is_open,
     hours: parseHours(s.hours ?? null),
     rating: s.rating_count ? Math.round(((s.rating_sum ?? 0) / s.rating_count) * 10) / 10 : null,
@@ -71,6 +83,9 @@ function viewFor(c: Context<AppEnv>, s: Shop) {
   if (c.var.help || isStaffOnly(c)) for (const k of HELP_HIDDEN) delete v[k];
   return v;
 }
+
+/** ราคาและยอดขายที่เพิ่มใหม่: เจ้าของร้านเท่านั้น (พนักงานและโหมดช่วยแก้ไม่ได้) */
+const seesMoney = (c: Context<AppEnv>) => !c.var.help && !isStaffOnly(c);
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const coord = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -164,6 +179,12 @@ shop.patch("/", async (c) => {
     sets.push(`${col} = ?`);
     vals.push(v);
   };
+  /** คอลัมน์ที่อาจตั้งไปแล้วในคำขอเดียวกัน (SQLite ใช้ค่าขวาสุด แต่เขียนให้ชัด) */
+  const setLast = (col: string, v: unknown) => {
+    const i = sets.indexOf(`${col} = ?`);
+    if (i < 0) set(col, v);
+    else vals[i] = v;
+  };
   if ("name" in b && str(b.name, 80)) set("name", str(b.name, 80));
   if ("description" in b) set("description", str(b.description, 300));
   if ("phone" in b) set("phone", str(b.phone, 20));
@@ -180,18 +201,24 @@ shop.patch("/", async (c) => {
     const h = parseHours(b.hours);
     if (h.auto && !h.days.some((d) => d.length)) return c.json({ error: "ตั้งเวลาเปิดอย่างน้อย 1 วันก่อนเปิดโหมดอัตโนมัติ" }, 400);
     set("hours", JSON.stringify(h));
-    set("closed_until", 0);
+    // กดปิดชั่วคราวไว้ = ยังปิดอยู่จนกว่าจะกดเปิดเอง แม้แก้เวลา
+    if ((s.closed_until ?? 0) < PAUSED_UNTIL) set("closed_until", 0);
   }
-  if ("is_open" in b) {
-    if (b.is_open && s.status !== "approved") return c.json({ error: "ร้านยังไม่ได้รับการอนุมัติ" }, 409);
+  // แอปรุ่นเก่าส่ง is_open: ปุ่มปิดของรุ่นนั้นคือ "ปิดรับออเดอร์ชั่วคราว"
+  const want = "open_state" in b ? b.open_state : "is_open" in b ? (b.is_open ? "open" : "paused") : undefined;
+  if (want !== undefined) {
+    if (want !== "open" && want !== "paused" && want !== "closed") return c.json({ error: "สถานะร้านไม่ถูกต้อง" }, 400);
+    if (want === "open" && s.status !== "approved") return c.json({ error: "ร้านยังไม่ได้รับการอนุมัติ" }, 409);
     const h = parseHours("hours" in b ? b.hours : (s.hours ?? null));
+    const t = now();
     if (h.auto) {
-      // โหมดอัตโนมัติ: ปุ่มปิด = ปิดชั่วคราวถึงหมดช่วงเวลานี้, ปุ่มเปิด = ยกเลิกการปิดชั่วคราว
-      const t = now();
-      const slot = currentSlot(h, t);
-      if (b.is_open && !slot) return c.json({ error: "ตอนนี้อยู่นอกเวลาเปิดที่ตั้งไว้ ปิดโหมดอัตโนมัติก่อนถ้าจะเปิดเอง" }, 409);
-      set("closed_until", b.is_open ? 0 : slot ? slotCloseAt(slot, t) : 0);
-    } else set("is_open", b.is_open ? 1 : 0);
+      // เปิด = ยกเลิกการปิดที่กดไว้ (นอกเวลาก็ยกเลิกได้ ร้านจะเปิดเองตามเวลา) · ปิดร้าน = ถึงหมดวัน
+      if (want === "open" && !currentSlot(h, t) && (s.closed_until ?? 0) <= t) return c.json({ error: "ตอนนี้อยู่นอกเวลาเปิดที่ตั้งไว้ ปิดโหมดอัตโนมัติก่อนถ้าจะเปิดเอง" }, 409);
+      setLast("closed_until", want === "open" ? 0 : want === "paused" ? PAUSED_UNTIL : dayCloseAt(h, t));
+    } else {
+      setLast("is_open", want === "open" ? 1 : 0);
+      setLast("closed_until", want === "paused" ? PAUSED_UNTIL : 0);
+    }
   }
   for (const k of ["accept_pickup", "accept_delivery", "accept_dinein", "payshop_pickup", "payshop_dinein"]) if (k in b) set(k, b[k] ? 1 : 0);
   if ("payshop_enabled" in b) {
@@ -308,9 +335,24 @@ shop.post("/menu/items", async (c) => {
   if (!Number.isInteger(price) || price <= 0) return c.json({ error: "ราคาไม่ถูกต้อง" }, 400);
   const options = cleanOptions(b.options);
   if (!options) return c.json({ error: "ตัวเลือกเมนูไม่ถูกต้อง" }, 400);
+  const ings = await namedIngredients(c.env, s.id, b.ingredient_names);
+  if ("error" in ings) return c.json(ings, 400);
   const id = newId();
-  await c.env.DB.prepare("INSERT INTO menu_items (id, shop_id, category_id, name, description, price, sort, options) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, s.id, str(b.category_id, 40) || null, name, str(b.description, 200), price, now(), JSON.stringify(options))
+  await c.env.DB.prepare(
+    "INSERT INTO menu_items (id, shop_id, category_id, name, description, price, sort, options, ingredients, available) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  )
+    .bind(
+      id,
+      s.id,
+      str(b.category_id, 40) || null,
+      name,
+      str(b.description, 200),
+      price,
+      now(),
+      JSON.stringify(options),
+      JSON.stringify(ings.ids ?? []),
+      b.available === false ? 0 : 1
+    )
     .run();
   return c.json({ id });
 });
@@ -340,6 +382,11 @@ shop.patch("/menu/items/:id", async (c) => {
     if (!ids) return c.json({ error: "วัตถุดิบไม่ถูกต้อง" }, 400);
     (sets.push("ingredients = ?"), vals.push(JSON.stringify(ids)));
   }
+  if ("ingredient_names" in b) {
+    const ings = await namedIngredients(c.env, s.id, b.ingredient_names);
+    if ("error" in ings) return c.json(ings, 400);
+    (sets.push("ingredients = ?"), vals.push(JSON.stringify(ings.ids ?? [])));
+  }
   if ("deleted" in b && b.deleted) (sets.push("deleted_at = ?"), vals.push(now()));
   if (!sets.length) return c.json({ ok: true });
   const r = await c.env.DB.prepare(`UPDATE menu_items SET ${sets.join(", ")} WHERE id = ? AND shop_id = ?`)
@@ -352,16 +399,85 @@ shop.patch("/menu/items/:id", async (c) => {
 // ---------- วัตถุดิบ (หมด = เมนู/ตัวเลือกที่ผูกไว้หมดตาม) ----------
 const ingredientId = () => newId().replace(/-/g, "").slice(0, 20);
 
+/** รายชื่อสำเร็จรูปให้แตะเลือก · for = ชื่อเมนู (ขอคำแนะนำ) · have = ชื่อที่ร้านมีแล้ว */
+shop.get("/ingredient-names", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const { results } = await c.env.DB.prepare("SELECT name FROM ingredients WHERE shop_id = ?").bind(s.id).all<{ name: string }>();
+  const own = new Set(results.map((x) => sameKey(x.name)));
+  const suggest = suggestIngredients((c.req.query("for") ?? "").slice(0, 80));
+  return c.json({
+    groups: INGREDIENT_NAMES.map((g) => ({ ...g, names: g.names.filter((n) => !own.has(sameKey(n.name))) })).filter((g) => g.names.length),
+    // ร้านมีของเดียวกันในชื่ออื่นอยู่แล้ว = แนะนำด้วยชื่อที่ร้านใช้
+    suggest: suggest.map((n) => results.find((x) => sameKey(x.name) === sameKey(n))?.name ?? n),
+  });
+});
+
+const MAX_INGREDIENTS = 60;
+/** หาวัตถุดิบตามชื่อ ที่ยังไม่มีสร้างให้ (ของเดียวกันคนละชื่อไม่สร้างซ้ำ) · คืน id ตามลำดับชื่อ */
+async function ingredientsByName(env: AppEnv["Bindings"], shopId: string, names: string[]): Promise<{ ids: string[]; added: number } | null> {
+  const { results } = await env.DB.prepare("SELECT id, name FROM ingredients WHERE shop_id = ? ORDER BY sort").bind(shopId).all<{ id: string; name: string }>();
+  // ชื่อตรงตัวมาก่อน (ร้านอาจมี "หมูบด" กับ "หมูสับ" แยกกันไว้ตั้งแต่เดิม)
+  const exact = new Map(results.map((x) => [x.name, x.id]));
+  const same = new Map<string, string>();
+  for (const x of results) if (!same.has(sameKey(x.name))) same.set(sameKey(x.name), x.id);
+  const ids: string[] = [];
+  const add: D1PreparedStatement[] = [];
+  for (const name of names) {
+    let id = exact.get(name) ?? same.get(sameKey(name));
+    if (!id) {
+      id = ingredientId();
+      same.set(sameKey(name), id);
+      add.push(
+        env.DB.prepare("INSERT INTO ingredients (id, shop_id, name, sort, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, shopId, name, now() + add.length, now())
+      );
+    }
+    if (!ids.includes(id)) ids.push(id);
+  }
+  if (results.length + add.length > MAX_INGREDIENTS) return null;
+  if (add.length) await env.DB.batch(add);
+  return { ids, added: add.length };
+}
+
+/** ชื่อวัตถุดิบที่มากับฟอร์มเมนู (ไม่เกิน 8) · ที่ร้านยังไม่มีสร้างให้ */
+async function namedIngredients(env: AppEnv["Bindings"], shopId: string, raw: unknown): Promise<{ ids?: string[] } | { error: string }> {
+  if (raw == null) return {};
+  if (!Array.isArray(raw)) return { error: "วัตถุดิบไม่ถูกต้อง" };
+  const names = [...new Set(raw.map((x) => str(x, 40)).filter(Boolean))];
+  if (names.length > 8) return { error: "เมนูหนึ่งเลือกวัตถุดิบได้ไม่เกิน 8 อย่าง" };
+  const r = names.length ? await ingredientsByName(env, shopId, names) : { ids: [] };
+  return r ? { ids: r.ids } : { error: `วัตถุดิบได้ไม่เกิน ${MAX_INGREDIENTS} รายการ` };
+}
+
+/**
+ * เพิ่มวัตถุดิบ: name = ทีละอย่าง · names = หลายอย่าง
+ * names + set_item = เมนูนี้ใช้ตามรายการนี้พอดี · names + item_ids = เพิ่มเข้าเมนูที่เลือก (เมนูหนึ่งได้ไม่เกิน 8)
+ */
 shop.post("/ingredients", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
-  const name = str((await c.req.json<Record<string, unknown>>()).name, 40);
-  if (!name) return c.json({ error: "กรุณาใส่ชื่อวัตถุดิบ" }, 400);
-  const n = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM ingredients WHERE shop_id = ?").bind(s.id).first<{ n: number }>();
-  if ((n?.n ?? 0) >= 60) return c.json({ error: "วัตถุดิบได้ไม่เกิน 60 รายการ" }, 400);
-  const id = ingredientId();
-  await c.env.DB.prepare("INSERT INTO ingredients (id, shop_id, name, sort, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, s.id, name, now(), now()).run();
-  return c.json({ id });
+  const b = await c.req.json<Record<string, unknown>>();
+  const many = Array.isArray(b.names);
+  const names = [...new Set((many ? (b.names as unknown[]) : [b.name]).map((x) => str(x, 40)).filter(Boolean))].slice(0, MAX_INGREDIENTS + 1);
+  const setItem = str(b.set_item, 40);
+  if (!names.length && !setItem) return c.json({ error: "กรุณาใส่ชื่อวัตถุดิบ" }, 400);
+  if (setItem && names.length > 8) return c.json({ error: "เมนูหนึ่งเลือกวัตถุดิบได้ไม่เกิน 8 อย่าง" }, 400);
+  const itemIds = setItem ? [setItem] : Array.isArray(b.item_ids) ? [...new Set(b.item_ids.map((x) => str(x, 40)).filter(Boolean))].slice(0, 300) : [];
+  const { results: items } = itemIds.length
+    ? await c.env.DB.prepare("SELECT id, ingredients FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL")
+        .bind(s.id)
+        .all<{ id: string; ingredients: string | null }>()
+    : { results: [] };
+  const chosen = items.filter((i) => itemIds.includes(i.id));
+  if (setItem && !chosen.length) return c.json({ error: "ไม่พบเมนู" }, 404);
+  const r = await ingredientsByName(c.env, s.id, names);
+  if (!r) return c.json({ error: `วัตถุดิบได้ไม่เกิน ${MAX_INGREDIENTS} รายการ` }, 400);
+  const links = chosen.map((i) => {
+    const ids = setItem ? r.ids : [...new Set([...parseIds(i.ingredients), ...r.ids])].slice(0, 8);
+    return c.env.DB.prepare("UPDATE menu_items SET ingredients = ? WHERE id = ? AND shop_id = ?").bind(JSON.stringify(ids), i.id, s.id);
+  });
+  if (links.length) await c.env.DB.batch(links);
+  return c.json({ id: r.ids[0], ids: r.ids, added: r.added });
 });
 
 shop.patch("/ingredients/:id", async (c) => {
@@ -386,20 +502,6 @@ shop.patch("/ingredients/:id", async (c) => {
 });
 
 // ---------- ออเดอร์ของร้าน ----------
-/**
- * ออเดอร์ที่หน้าร้านต้องเห็น: ยังไม่จบ (ทุกอายุ) + จบ/ปฏิเสธหลังเวลา ?2 · ใช้ ?1 = shop id
- * UNION 2 ส่วนที่ใช้ index ของตัวเอง (idx_orders_active, idx_orders_shop_updated)
- */
-const shopOrderIds = `SELECT id FROM orders WHERE status IN ('slip_review','preparing','ready','delivering','delivered','served') AND shop_id = ?1
-  UNION SELECT id FROM orders WHERE shop_id = ?1 AND updated_at > ?2 AND status IN ('completed','rejected')`;
-
-/** ข้อความล่าสุดของแชทออเดอร์ (JSON จาก SQL) → { body ตัดที่ 80 ตัวอักษร, mine = ร้านส่งเอง, at } */
-function chatLast(raw: string | null): { body: string; mine: boolean; at: number } | null {
-  if (!raw) return null;
-  const m = JSON.parse(raw) as { body: string; sender: string; at: number };
-  return { body: m.body.length > 80 ? m.body.slice(0, 79) + "…" : m.body, mine: m.sender === "shop", at: m.at };
-}
-
 /** ตัวเลขที่เปลี่ยนช้า (ออเดอร์สำเร็จเดือนนี้ → ขั้นค่าแพลตฟอร์ม, คืนเงินค้าง): แคชในหน่วยความจำ 2 นาทีต่อร้าน */
 const SLOW_TTL_MS = 120_000;
 const slowCache = new Map<string, { until: number; v: { month_completed: number; refunds_pending: number } }>();
@@ -425,34 +527,11 @@ shop.get("/orders", async (c) => {
   const today = new Date(Date.now() + 7 * 3600 * 1000);
   today.setUTCHours(0, 0, 0, 0);
   const dayStart = today.getTime() / 1000 - 7 * 3600;
-  // 4 ส่วนไม่ขึ้นต่อกัน → ถามพร้อมกัน (หน้าออเดอร์ร้านเรียกซ้ำตลอด)
-  const [{ results, items }, todayRow, slow, { results: walkins }] = await Promise.all([
-    (async () => {
-      const { results } = await c.env.DB.prepare(
-        // แยก 2 ส่วนให้ใช้ index ได้ (OR ในก้อนเดียวทำให้ D1 ไล่ออเดอร์ทั้งประวัติร้านทุกครั้งที่เช็ก)
-        `WITH ids AS (${shopOrderIds})
-         SELECT o.*, u.name AS customer_name, u.verify_mode AS customer_flagged, cu.name AS courier_name,
-           (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = o.id AND m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread,
-           -- ข้อความล่าสุดของแชท (แสดงในรายการแชทของร้าน) · ใช้ index (order_id, created_at)
-           (SELECT json_object('body', m.body, 'sender', m.sender, 'at', m.created_at) FROM order_messages m
-             WHERE m.order_id = o.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS chat_last
-         FROM ids JOIN orders o ON o.id = ids.id JOIN users u ON u.id = o.customer_id LEFT JOIN users cu ON cu.id = o.courier_id
-         ORDER BY o.created_at`
-      )
-        .bind(s.id, now() - 6 * 3600)
-        .all<Order & { customer_name: string; customer_flagged: number; chat_unread: number; chat_last: string | null; courier_name: string | null }>();
-      const ids = results.map((o) => o.id);
-      const items = ids.length
-        ? (
-            await c.env.DB.prepare(
-              `SELECT order_id, menu_item_id, name, qty, options_text, note FROM order_items WHERE order_id IN (${ids.map(() => "?").join(",")})`
-            )
-              .bind(...ids)
-              .all<{ order_id: string; menu_item_id: string; name: string; qty: number; options_text: string | null; note: string | null }>()
-          ).results
-        : [];
-      return { results, items };
-    })(),
+  const t = now();
+  // 5 ส่วนไม่ขึ้นต่อกัน → ถามพร้อมกัน (หน้าออเดอร์ร้านเรียกซ้ำตลอด)
+  const [board, chats, todayRow, slow, { results: walkins }] = await Promise.all([
+    loadShopOrders(c.env, s.id, "board", t - RECENT_SEC),
+    loadShopOrders(c.env, s.id, "chats", t),
     // ยอดวันนี้: อ่านเฉพาะออเดอร์ 2 วันล่าสุด (จ่ายวันนี้ = สร้างไม่เกินเมื่อวาน เพราะ QR หมดอายุในไม่กี่นาที)
     c.env.DB.prepare(
       `SELECT
@@ -470,20 +549,13 @@ shop.get("/orders", async (c) => {
       .bind(s.id, now() - 6 * 3600)
       .all<WalkinRow>(),
   ]);
+  const view = { prices: seesMoney(c), courierName: shortName };
   const stats = { today: todayRow?.today ?? 0, sales_today: todayRow?.sales_today ?? 0, month_completed: slow?.month_completed ?? 0 };
   return c.json({
     walkins: walkins.map(walkinView),
-    orders: results.map((o) => ({
-      ...orderView(o),
-      customer_name: o.customer_name,
-      customer_flagged: Boolean(o.customer_flagged),
-      chat_unread: o.chat_unread,
-      chat_last: chatLast(o.chat_last),
-      courier_name: o.courier_name ? shortName(o.courier_name) : null,
-      items: items
-        .filter((i) => i.order_id === o.id)
-        .map(({ menu_item_id, name, qty, options_text, note }) => ({ menu_item_id, name, qty, options_text, note })),
-    })),
+    orders: shopOrderViews(board, view),
+    // มีแชทแต่ไม่อยู่หน้าออเดอร์ (ยังไม่จ่าย ยกเลิก จบเกิน 6 ชม.) · แยกช่องไว้: แอปร้านรุ่นเก่าไม่รู้จัก จึงไม่เอาไปขึ้นบอร์ด
+    chats: chatOnlyViews(chats, view),
     stats: isStaffOnly(c)
       ? // พนักงานไม่เห็นยอดเงิน ค่าแพลตฟอร์ม และเรื่องคืนเงิน
         { today: stats?.today ?? 0, sales_today: null, month_completed: null, platform: null, refunds_pending: 0 }
@@ -497,32 +569,60 @@ shop.get("/orders", async (c) => {
   });
 });
 
+// ออเดอร์ที่จบแล้วของวันนี้ทั้งวัน (หน้า "เสร็จ") · แยกจาก /orders ที่โหลดซ้ำทุก 5 วินาที แอปเรียกเฉพาะตอนเปิดหน้านี้
+shop.get("/orders/done", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const since = doneSince(now());
+  const [done, { results: walkins }] = await Promise.all([
+    loadShopOrders(c.env, s.id, "done", since),
+    c.env.DB.prepare(
+      `SELECT id, queue_no, dine_in, items, total, note, status, created_at, updated_at FROM walkin_tickets
+       WHERE shop_id = ? AND status = 'done' AND updated_at > ? ORDER BY updated_at DESC LIMIT ${DONE_MAX}`
+    )
+      .bind(s.id, since)
+      .all<WalkinRow>(),
+  ]);
+  return c.json({
+    since,
+    // จบล่าสุดก่อน
+    orders: shopOrderViews(done, { prices: seesMoney(c), courierName: shortName }).sort((a, b) => b.updated_at - a.updated_at),
+    walkins: walkins.map(walkinView),
+  });
+});
+
 // ตัวเลขบนแถบเมนู (ออเดอร์ใหม่รอตรวจสลิป, ข้อความยังไม่อ่าน) — เบากว่าโหลดออเดอร์ทั้งหมด
 shop.get("/badges", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
   const staff = isStaffOnly(c);
+  const t = now();
   // 3 อย่างไม่ขึ้นต่อกัน → ถามพร้อมกัน (ร้านเรียกทุก 15 วินาที)
-  const [r, support_unread, refunds_pending] = await Promise.all([
+  const [r, support_unread, refunds_pending, alerts] = await Promise.all([
     c.env.DB.prepare(
-      // แชทถูกลบ 24 ชม. หลังออเดอร์จบ → ดูเฉพาะออเดอร์ที่ยังไม่จบ + จบใน 26 ชม. (ไม่ไล่ทั้งประวัติร้าน)
-      `WITH ids AS (${shopOrderIds})
+      // ข้อความยังไม่อ่าน: ชุดเดียวกับรายการในเมนูแชท (orders + chats ของ GET /orders) ตัวเลขกับรายการจึงตรงกันเสมอ
+      `WITH ids AS (${shopChatIds})
        SELECT
          (SELECT COUNT(*) FROM orders WHERE shop_id = ?1 AND status = 'slip_review') AS new_orders,
          (SELECT COUNT(*) FROM ids JOIN orders o ON o.id = ids.id JOIN order_messages m ON m.order_id = o.id
             WHERE m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread`
     )
-      .bind(s.id, now() - 26 * 3600)
+      .bind(s.id, t - RECENT_SEC, t)
       .first<{ new_orders: number; chat_unread: number }>(),
     staff ? 0 : supportUnreadForShop(c.env, s.id),
     // ตัวเลขบนเมนู "คืนเงินลูกค้า" (ใช้ค่าที่แคชไว้กับหน้าออเดอร์ ไม่เพิ่มคิวรีทุก 15 วินาที)
     staff ? 0 : shopSlowStats(c.env, s.id).then((x) => x.refunds_pending),
+    // แท็บ "แจ้งเตือน": นับแบบเดียวกับ unread ของ /me
+    c.env.DB.prepare(`SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND read_at IS NULL AND created_at > ?${inboxScope(c.req.url)}`)
+      .bind(c.var.user!.id, t - INBOX_DAYS * 86400)
+      .first<{ n: number }>(),
   ]);
   return c.json({
     new_orders: r?.new_orders ?? 0,
     chat_unread: r?.chat_unread ?? 0,
     support_unread,
     refunds_pending,
+    alerts_unread: alerts?.n ?? 0,
   });
 });
 
@@ -761,9 +861,9 @@ shop.get("/refunds", async (c) => {
 shop.post("/refunds/:id/slip", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
-  const r = await c.env.DB.prepare("SELECT r.* FROM refunds r JOIN orders o ON o.id = r.order_id WHERE r.id = ? AND o.shop_id = ?")
+  const r = await c.env.DB.prepare("SELECT r.*, o.code, o.customer_id FROM refunds r JOIN orders o ON o.id = r.order_id WHERE r.id = ? AND o.shop_id = ?")
     .bind(c.req.param("id"), s.id)
-    .first<Refund>();
+    .first<Refund & { code: string; customer_id: string }>();
   if (!r) return c.json({ error: "ไม่พบเรื่องคืนเงิน" }, 404);
   if (r.status !== "awaiting_transfer") return c.json({ error: "ยังไม่ถึงขั้นโอนคืน" }, 409);
   const form = await c.req.formData();
@@ -775,7 +875,10 @@ shop.post("/refunds/:id/slip", async (c) => {
   if (!isImageBytes(buf, file.type)) return c.json({ error: "ไฟล์นี้ไม่ใช่รูป JPG, PNG, WEBP" }, 400);
   const key = `refunds/${r.id}/${await sha256Hex(buf)}.${file.type.split("/")[1]}`;
   await putSlip(c.env, key, buf, file.type);
-  await c.env.DB.prepare("UPDATE refunds SET status = 'sent', slip_key = ?, updated_at = ? WHERE id = ?").bind(key, now(), r.id).run();
+  const sent = await c.env.DB.prepare("UPDATE refunds SET status = 'sent', slip_key = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_transfer'")
+    .bind(key, now(), r.id)
+    .run();
+  if (sent.meta.changes) c.executionCtx.waitUntil(notify(c.env, r.customer_id, refundSentNote(s.name, r.code, r.order_id, r.amount)));
   return c.json({ ok: true });
 });
 
@@ -805,16 +908,16 @@ shop.get("/reviews", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
   const { results } = await c.env.DB.prepare(
-    `SELECT r.order_id, r.rating, r.body, r.reply, r.created_at, u.name, o.code FROM reviews r
+    `SELECT r.order_id, r.rating, r.body, r.tags, r.reply, r.created_at, u.name, o.code FROM reviews r
      JOIN users u ON u.id = r.customer_id JOIN orders o ON o.id = r.order_id
      WHERE r.shop_id = ? ORDER BY r.created_at DESC LIMIT 100`
   )
     .bind(s.id)
-    .all<{ order_id: string; rating: number; body: string; reply: string | null; created_at: number; name: string; code: string }>();
+    .all<{ order_id: string; rating: number; body: string; tags: string | null; reply: string | null; created_at: number; name: string; code: string }>();
   return c.json({
     rating: s.rating_count ? Math.round(((s.rating_sum ?? 0) / s.rating_count) * 10) / 10 : null,
     rating_count: s.rating_count ?? 0,
-    reviews: results.map(({ name, ...r }) => ({ ...r, name: shortName(name) })),
+    reviews: results.map(({ name, tags, ...r }) => ({ ...r, tags: parseReviewTags(tags), name: shortName(name) })),
   });
 });
 
@@ -840,7 +943,8 @@ shop.get("/report", async (c) => {
   const since31 = t - 31 * 86400;
   const since12m = t - 366 * 86400;
   const thisMonth = bkkDay(t).slice(0, 7);
-  const [days, months, top, methods, lost] = await Promise.all([
+  const [today, days, months, top, methods, lost] = await Promise.all([
+    todayReport(c.env, s.id, t),
     c.env.DB.prepare(
       `SELECT ${dayExpr} AS d, COUNT(*) AS orders, SUM(total) AS revenue FROM orders
        WHERE shop_id = ? AND status = 'completed' AND created_at >= ? GROUP BY d ORDER BY d`
@@ -875,6 +979,7 @@ shop.get("/report", async (c) => {
     top_items: top.results,
     methods: methods.results,
     rejected_this_month: lost?.n ?? 0,
+    ...today,
   });
 });
 

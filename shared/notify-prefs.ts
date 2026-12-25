@@ -26,8 +26,8 @@ export function parseNotifyPrefs(json: string | null | undefined): NotifyPrefs {
 
 /** ประเภทแจ้งเตือน (Note.kind) → หมวดที่ลูกค้าปิดได้ · null = ปิดไม่ได้ (เช่น เรื่องเงินคืน เรื่องร้องเรียน) */
 export function notifyCategory(kind: string): NotifyCategory | null {
-  if (/^order_(preparing|ready|delivering|delivered|served|rejected)$/.test(kind) || kind === "queue_near") return "order";
-  if (kind === "chat") return "chat";
+  if (/^order_(preparing|ready|delivering|delivered|served|rejected)$/.test(kind) || kind === "queue_near" || kind === "slip_passed") return "order";
+  if (kind === "chat" || kind === "team_chat") return "chat";
   if (kind === "daily_spin") return "daily_spin";
   if (kind === "review_ask") return "review";
   if (kind === "fav_open") return "fav_open";

@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -317,10 +318,15 @@ fun BlockedShopsScreen() {
 fun SupportScreen() {
     val c = K.colors
     val ctx = LocalContext.current
+    val nav = LocalNav.current
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar("ติดต่อและช่วยเหลือ", onBack = backAction())
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             ListSection(footer = "ตอบภายใน 1-2 วันทำการ เรื่องออเดอร์ให้แนบเลขออเดอร์มาด้วย") {
+                ListRow(onClick = { nav.navigate(Routes.team()) }) {
+                    Icon(Icons.AutoMirrored.Outlined.Chat, null, tint = c.brand)
+                    Text("แชทกับทีมงาน", style = KType.body, color = c.brand)
+                }
                 ListRow(onClick = {
                     runCatching {
                         ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${Safety.CONTACT_EMAIL}?subject=" + Uri.encode("ติดต่อกินแถวนี้"))))

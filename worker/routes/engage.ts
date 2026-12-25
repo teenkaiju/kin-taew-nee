@@ -1,6 +1,7 @@
 /**
  * แชทชั่วคราวต่อออเดอร์ · แจ้งเตือน Push · รีวิว · ค้นหาเมนูข้ามร้าน — mount ที่ /
  */
+import { openChatRows, openMeta, sealChat } from "../lib/chat-crypt.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { Hono } from "hono";
 import { newId, now, requireUser } from "../services/auth.ts";
@@ -20,6 +21,7 @@ import { shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
 import { chatSignal } from "../lib/chat-signal.ts";
 import { isOwnOrigin } from "../services/security.ts";
 import { problemChatState } from "../services/problems.ts";
+import { REVIEW_TAG_LABEL, cleanReviewTags, parseReviewTags, reviewTagsValue } from "../../shared/review-tags.ts";
 
 const engage = new Hono<AppEnv>();
 
@@ -42,6 +44,8 @@ const REVIEW_WINDOW_SEC = 7 * 86400;
 const TYPING_SEC = 6;
 /** ตอบอัตโนมัติเมื่อร้านปิด: ไม่เกินชั่วโมงละครั้งต่อออเดอร์ */
 const AUTO_REPLY_GAP_SEC = 3600;
+/** คุยกันก่อนจ่าย: เลื่อนเวลาล่าสุดของออเดอร์ แชทจึงอยู่ในเมนูแชทของร้านต่อ (นับจากข้อความล่าสุด) */
+const KEEP_UNPAID_CHAT = ", updated_at = CASE WHEN status IN ('pending_payment','awaiting_slip') THEN ? ELSE updated_at END";
 // ---------- แชท ----------
 engage.get("/orders/:id/messages", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
@@ -72,6 +76,9 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
   if (role !== "admin" && results.some((m) => m.sender === peerRole && m.created_at >= seenBefore))
     c.executionCtx.waitUntil(chatSignal(c.env, order.id, { t: "seen", role: me }, me));
   const visible = blocked && role === "customer" ? results.filter((m) => m.sender !== "shop") : results;
+  const messages = expired
+    ? []
+    : await Promise.all((await openChatRows(c.env, visible, "body")).map(async (m) => ({ ...m, meta: await openMeta(c.env, m.meta), mine: m.sender === me })));
   const peerSeen = role === "shop" ? order.chat_seen_customer : order.chat_seen_shop;
   const peerTyping = role === "shop" ? order.typing_customer_at : order.typing_shop_at;
   return c.json({
@@ -88,10 +95,10 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
     closes_note: gate.closed ? "ออเดอร์ปิดแล้ว แชทนี้จะถูกลบภายใน 24 ชม." : null,
     // blocked: ลูกค้าบล็อกร้านนี้ (ฝั่งลูกค้าเห็นปุ่มยกเลิกบล็อก · ฝั่งร้านส่งข้อความไม่ได้)
     blocked,
-    messages: expired ? [] : visible.map((m) => ({ ...m, meta: m.meta ? JSON.parse(m.meta) : null, mine: m.sender === me })),
+    messages,
     extras: expired ? [] : extras,
     // หัวห้องแชทของลูกค้าใช้ชื่อร้าน
-    shop: { id: shop.id, name: shop.name },
+    shop: { id: shop.id, name: shop.name, lat: shop.lat ?? null, lng: shop.lng ?? null },
     order: {
       code: order.code,
       status: order.status,
@@ -114,8 +121,8 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
     .json<{ body?: unknown; kind?: unknown; order_id?: unknown; note?: unknown; lat?: unknown; lng?: unknown }>()
     .catch(() => ({}) as Record<string, unknown>);
   const sender = role === "shop" ? "shop" : "customer";
-  // การ์ด (ลูกค้าเท่านั้น): order = ส่งออเดอร์ · arrived = ถึงร้านแล้ว · pickup = จุดรับของ
-  const kind = sender === "customer" && (b.kind === "order" || b.kind === "arrived" || b.kind === "pickup") ? b.kind : "text";
+  // การ์ด: order = ส่งออเดอร์ · arrived = ถึงร้านแล้ว (ลูกค้าเท่านั้น) · pickup = จุดรับของ (ส่งได้ทั้งสองฝั่ง)
+  const kind = b.kind === "pickup" || (sender === "customer" && (b.kind === "order" || b.kind === "arrived")) ? b.kind : "text";
   let body = typeof b.body === "string" ? b.body.trim().slice(0, 500) : "";
   let meta: unknown = null;
   if (kind === "order") {
@@ -145,11 +152,17 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
   const id = newId();
   await c.env.DB.batch([
     kind === "text"
-      ? c.env.DB.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, order.id, sender, body, t)
-      : chatInsert(c.env, order.id, sender, kind, body, meta, t, id),
+      ? c.env.DB.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at) VALUES (?, ?, ?, ?, ?)").bind(
+          id,
+          order.id,
+          sender,
+          await sealChat(c.env, body),
+          t
+        )
+      : await chatInsert(c.env, order.id, sender, kind, body, meta, t, id),
     c.env.DB.prepare(
-      `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?, ${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0 WHERE id = ?`
-    ).bind(t, order.id),
+      `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?, ${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0${KEEP_UNPAID_CHAT} WHERE id = ?`
+    ).bind(t, t, order.id),
   ]);
   // ร้านตอบในแชท → เรื่องแจ้งปัญหาที่เปิดอยู่ไม่ต้องส่งต่อทีมงาน
   if (sender === "shop") await markShopReplied(c.env, order.id, t).run();
@@ -159,7 +172,7 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
   const auto = shop.chat_auto_reply?.trim();
   if (sender === "customer" && auto && !isShopOpen(shop, t) && t - (order.chat_auto_at ?? 0) >= AUTO_REPLY_GAP_SEC) {
     await c.env.DB.batch([
-      chatInsert(c.env, order.id, "shop", "text", auto, { auto: true }, t + 1),
+      await chatInsert(c.env, order.id, "shop", "text", auto, { auto: true }, t + 1),
       c.env.DB.prepare("UPDATE orders SET chat_auto_at = ? WHERE id = ?").bind(t, order.id),
     ]);
   }
@@ -269,10 +282,10 @@ engage.post("/orders/:id/messages/photo", requireUser, rateLimit("chat_photo", 1
   const t = now();
   await putSlip(c.env, `chat/${order.id}/${id}.${EXT[up.type]}`, up.buf, up.type);
   await c.env.DB.batch([
-    chatInsert(c.env, order.id, sender, "image", "ส่งรูป", { photo: `${id}.${EXT[up.type]}` }, t, id),
+    await chatInsert(c.env, order.id, sender, "image", "ส่งรูป", { photo: `${id}.${EXT[up.type]}` }, t, id),
     c.env.DB.prepare(
-      `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?, ${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0 WHERE id = ?`
-    ).bind(t, order.id),
+      `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?, ${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0${KEEP_UNPAID_CHAT} WHERE id = ?`
+    ).bind(t, t, order.id),
   ]);
   if (sender === "shop") await markShopReplied(c.env, order.id, t).run();
   c.executionCtx.waitUntil(notifyChat(c.env, order, shop, sender, ["ส่งรูป", "Sent a photo"]));
@@ -296,7 +309,7 @@ engage.get("/orders/:id/messages/:mid/photo", requireUser, async (c) => {
   } else if (role === "customer" && m.sender === "shop" && (await isShopBlocked(c.env, order.customer_id, shop.id))) {
     return c.text("not found", 404);
   }
-  const file = (m.meta ? (JSON.parse(m.meta) as { photo?: unknown }).photo : null) as string | null;
+  const file = ((await openMeta(c.env, m.meta)) as { photo?: unknown } | null)?.photo;
   if (typeof file !== "string" || !/^[\w-]+\.(jpg|png|webp)$/.test(file)) return c.text("not found", 404);
   const obj = await getSlip(c.env, `chat/${order.id}/${file}`);
   if (!obj) return c.text("not found", 404);
@@ -395,12 +408,13 @@ engage.get("/push/inbox", async (c) => {
   if (!user) return c.json({ notifications: [] });
   const en = c.req.query("lang") === "en";
   const t = now();
-  const { results } = await c.env.DB.prepare(
+  const { results: sealed } = await c.env.DB.prepare(
     `SELECT id, title, body, title_en, body_en, url, kind FROM notifications
      WHERE user_id = ? AND delivered_at IS NULL AND created_at > ? ORDER BY created_at LIMIT 5`
   )
     .bind(user.id, t - 3600)
     .all<{ id: string; title: string; body: string; title_en: string; body_en: string; url: string; kind: string }>();
+  const results = await openChatRows(c.env, sealed, "body", "body_en");
   if (results.length)
     await c.env.DB.prepare(`UPDATE notifications SET delivered_at = ? WHERE id IN (${results.map(() => "?").join(",")})`)
       .bind(t, ...results.map((r) => r.id))
@@ -419,7 +433,7 @@ engage.get("/push/inbox", async (c) => {
 // ---------- กล่องแจ้งเตือนในแอป ----------
 engage.get("/notifications", requireUser, async (c) => {
   const en = c.req.query("lang") === "en";
-  const { results } = await c.env.DB.prepare(
+  const { results: sealed } = await c.env.DB.prepare(
     `SELECT id, kind, title, body, title_en, body_en, url, created_at, read_at FROM notifications
      WHERE user_id = ? AND created_at > ?${inboxScope(c.req.url)} ORDER BY created_at DESC LIMIT 50`
   )
@@ -435,6 +449,7 @@ engage.get("/notifications", requireUser, async (c) => {
       created_at: number;
       read_at: number | null;
     }>();
+  const results = await openChatRows(c.env, sealed, "body", "body_en");
   return c.json({
     notifications: results.map((r) => ({
       id: r.id,
@@ -470,13 +485,16 @@ engage.post("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), as
   const { order, shop } = found;
   if (order.status !== "completed") return c.json({ error: "รีวิวได้หลังได้รับอาหารแล้ว" }, 409);
   if (now() - order.updated_at > REVIEW_WINDOW_SEC) return c.json({ error: "รีวิวได้ภายใน 7 วันหลังออเดอร์สำเร็จ" }, 409);
-  const b = await c.req.json<{ rating?: unknown; body?: unknown }>().catch(() => ({}) as { rating?: unknown; body?: unknown });
+  const b = await c.req.json<{ rating?: unknown; body?: unknown; tags?: unknown }>().catch(() => ({}) as { rating?: unknown; body?: unknown; tags?: unknown });
   const rating = Math.round(Number(b.rating));
   if (!(rating >= 1 && rating <= 5)) return c.json({ error: "เลือกดาว 1–5" }, 400);
   const body = typeof b.body === "string" ? b.body.trim().slice(0, 300) : "";
+  const tags = cleanReviewTags(b.tags) ?? [];
   const t = now();
-  const r = await c.env.DB.prepare("INSERT OR IGNORE INTO reviews (order_id, shop_id, customer_id, rating, body, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(order.id, shop.id, order.customer_id, rating, body, t)
+  const r = await c.env.DB.prepare(
+    "INSERT OR IGNORE INTO reviews (order_id, shop_id, customer_id, rating, body, tags, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  )
+    .bind(order.id, shop.id, order.customer_id, rating, body, reviewTagsValue(tags), t)
     .run();
   if (!r.meta.changes) return c.json({ error: "รีวิวออเดอร์นี้ไปแล้ว" }, 409);
   await c.env.DB.prepare("UPDATE shops SET rating_sum = rating_sum + ?, rating_count = rating_count + 1 WHERE id = ?").bind(rating, shop.id).run();
@@ -484,7 +502,7 @@ engage.post("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), as
     notify(c.env, shop.owner_id, {
       kind: "review",
       title: [`รีวิวใหม่ ${"★".repeat(rating)}`, `New review ${"★".repeat(rating)}`],
-      body: [body || `ออเดอร์ #${order.code}`, body || `Order #${order.code}`],
+      body: [body || tags.map((k) => REVIEW_TAG_LABEL[k]).join(" · ") || `ออเดอร์ #${order.code}`, body || `Order #${order.code}`],
       url: "/shop/reviews",
     })
   );
@@ -494,20 +512,23 @@ engage.post("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), as
 engage.get("/orders/:id/review", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  const review = await c.env.DB.prepare("SELECT rating, body, reply, created_at FROM reviews WHERE order_id = ?").bind(found.order.id).first();
+  const row = await c.env.DB.prepare("SELECT rating, body, tags, reply, created_at FROM reviews WHERE order_id = ?")
+    .bind(found.order.id)
+    .first<{ tags: string | null }>();
+  const review = row ? { ...row, tags: parseReviewTags(row.tags) } : null;
   const canReview = found.role === "customer" && !review && found.order.status === "completed" && now() - found.order.updated_at <= REVIEW_WINDOW_SEC;
   return c.json({ review, can_review: canReview });
 });
 
 engage.get("/shops/:id/reviews", async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT r.rating, r.body, r.reply, r.created_at, u.name FROM reviews r JOIN users u ON u.id = r.customer_id
+    `SELECT r.rating, r.body, r.tags, r.reply, r.created_at, u.name FROM reviews r JOIN users u ON u.id = r.customer_id
      WHERE r.shop_id = ? ORDER BY r.created_at DESC LIMIT 30`
   )
     .bind(c.req.param("id"))
-    .all<{ rating: number; body: string; reply: string | null; created_at: number; name: string }>();
+    .all<{ rating: number; body: string; tags: string | null; reply: string | null; created_at: number; name: string }>();
   // แสดงชื่อลูกค้าแบบย่อ ไม่เปิดเผยชื่อเต็ม
-  return c.json({ reviews: results.map(({ name, ...r }) => ({ ...r, name: shortName(name) })) });
+  return c.json({ reviews: results.map(({ name, tags, ...r }) => ({ ...r, tags: parseReviewTags(tags), name: shortName(name) })) });
 });
 
 export function shortName(name: string): string {

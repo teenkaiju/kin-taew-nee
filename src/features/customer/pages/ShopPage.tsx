@@ -9,6 +9,8 @@ import { ItemSheet } from "@/features/customer/components/ItemSheet.tsx";
 import { Link } from "@/app/router.tsx";
 import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import { Stars } from "@/components/Stars.tsx";
+import { ReviewTags } from "@/components/ReviewTags.tsx";
+import type { ReviewTag } from "@shared/review-tags.ts";
 import { MapView } from "@/components/MapPicker.tsx";
 import { DAY_EN, DAY_TH, currentSlot, fmtMinute, slotsText, type Hours } from "@shared/hours.ts";
 import { getLang, t, locale } from "@/lib/i18n.ts";
@@ -347,7 +349,7 @@ export function HoursTable({ hours }: { hours: Hours }) {
   );
 }
 
-type Review = { rating: number; body: string; reply: string | null; created_at: number; name: string };
+type Review = { rating: number; body: string; tags?: ReviewTag[]; reply: string | null; created_at: number; name: string };
 
 export function Reviews({ shopId, count }: { shopId: string; count: number }) {
   const [list, setList] = useState<Review[] | null>(null);
@@ -370,6 +372,7 @@ export function Reviews({ shopId, count }: { shopId: string; count: number }) {
               {r.name} · {new Date(r.created_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" })}
             </span>
           </div>
+          <ReviewTags tags={r.tags} />
           {r.body && <span>{r.body}</span>}
           {r.reply && (
             <span className="small" style={{ background: "var(--bg-soft)", padding: "6px 10px", borderRadius: 8 }}>

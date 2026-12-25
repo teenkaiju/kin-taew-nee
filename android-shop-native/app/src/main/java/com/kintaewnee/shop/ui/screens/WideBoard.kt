@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -63,6 +64,7 @@ import com.kintaewnee.shop.api.km
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.Toast
+import com.kintaewnee.shop.ui.openWords
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.baht
 import com.kintaewnee.shop.ui.components.Ask
@@ -73,6 +75,7 @@ import com.kintaewnee.shop.ui.components.CardColumns
 import com.kintaewnee.shop.ui.components.EDGE
 import com.kintaewnee.shop.ui.components.EmptyNote
 import com.kintaewnee.shop.ui.components.GAP
+import com.kintaewnee.shop.ui.components.Hint
 import com.kintaewnee.shop.ui.components.Ic
 import com.kintaewnee.shop.ui.components.Item
 import com.kintaewnee.shop.ui.components.LoadingOrError
@@ -177,7 +180,8 @@ fun WideOrders(now: Long, onSheet: (OrderSheet) -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = EDGE), Arrangement.spacedBy(10.dp)) {
         WideNotices(now)
         if (all == null) return@Column LoadingOrError(store.error) { store.loadOrders() }
-        val done = all.count { it.isClosed }
+        LaunchedEffect(store.doneKey) { store.loadDone() }
+        val done = store.closedOrders.size
         fun lane(walkin: String?, keep: (ShopOrder) -> Boolean): List<Ticket> =
             (all.filter(keep).map { Ticket.Order(it) } + store.walkins.filter { it.status == walkin }.map { Ticket.Queue(it) }).sortedBy { it.at }
         // แนวนอน ใหม่ 1 : กำลังทำ 1.97 : พร้อม 1 · แนวตั้งเท่ากันสามช่อง
@@ -242,7 +246,10 @@ fun WideNotices(now: Long) {
     shop.hold?.let { h ->
         Notice(Icons.Filled.Block, (if (h.kind == "suspended") "ร้านถูกระงับชั่วคราว" else "ร้านถูกซ่อนจากลูกค้า") + (h.until?.let { " ถึง ${BKK.dayTime(it)}" } ?: "") + (h.reason?.let { " $it" } ?: ""), K.colors.bad, K.colors.badBg)
     }
-    if (!shop.isOpen) Notice(Icons.Filled.Lock, "ร้านปิดรับออเดอร์อยู่ ออเดอร์ที่รับไว้แล้วทำต่อได้", K.colors.ink, K.colors.surface, if (store.isOwner) "เปิดรับออเดอร์" else null) { store.toggleOpen() }
+    if (!shop.isOpen) Notice(
+        Icons.Filled.Lock, openWords(shop) + " ออเดอร์ที่รับไว้แล้วทำต่อได้", if (shop.isPaused) K.colors.bad else K.colors.ink, if (shop.isPaused) K.colors.badBg else K.colors.surface,
+        if (store.isOwner && shop.canOpen(now)) "เปิดรับออเดอร์" else null,
+    ) { store.setOpen("open") }
     if (shop.busy(now)) {
         val extra = shop.extraMinutes(now)
         val text = listOfNotNull(
@@ -258,7 +265,7 @@ private fun Notice(icon: ImageVector, text: String, ink: Color, fill: Color, but
     Modifier.fillMaxWidth().heightIn(min = 48.dp).box(fill, 14.dp, K.colors.hair).padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
 ) {
     Ic(icon, 19.dp, ink)
-    T(text, b(15, W6), ink, Modifier.weight(1f), maxLines = 2)
+    T(text, b(15, W6), ink, Modifier.weight(1f), maxLines = 3)
     if (button != null) Capsule(button, height = 36.dp) { launchApp { action() } }
 }
 
@@ -420,6 +427,9 @@ fun OrderDetailSheet(id: String, onClose: () -> Unit) {
 @Composable
 fun DoneSheet(onClose: () -> Unit) {
     var sheet by remember { mutableStateOf<OrderSheet?>(null) }
-    Sheet(onClose, "เสร็จแล้ว 6 ชม. ล่าสุด") { DoneList(App.store.orders.orEmpty().filter { it.isClosed }.sortedByDescending { it.updatedAt ?: 0 }) { sheet = it } }
+    Sheet(onClose, "เสร็จแล้ววันนี้") {
+        DoneList(App.store.closedOrders) { sheet = it }
+        Hint(App.store.doneNote)
+    }
     sheet?.let { s -> OrderSheets(s) { sheet = null } }
 }

@@ -32,12 +32,20 @@ git push -u origin feat/ชื่องานสั้นๆ
 ```
 แล้วเปิด PR บน GitHub → ขอรีวิว → แก้ตามคอมเมนต์ → กด **Squash and merge** → ลบ branch
 
+## ทดสอบแอป iOS บน Mac ของเรา
+ไม่ต้องรอคิวเครื่อง Mac ของ GitHub (ต้องมี Xcode และเครื่องจำลอง iOS)
+```bash
+bash scripts/mac-test.sh ชื่อbranch all   # หรือ shop / customer
+```
+ทำงานในโฟลเดอร์แยก `~/kin-taew-nee-test` ใช้หลังบ้านจำลองในเครื่อง ผลและภาพหน้าจออยู่ใน `results`
+
 ## ชื่อ branch
 | ขึ้นต้น | ใช้เมื่อ |
 |---|---|
 | `feat/` | เพิ่มความสามารถใหม่ |
 | `fix/` | แก้บั๊ก |
 | `ui/` | ปรับหน้าตาอย่างเดียว |
+| `android/` | งานในแอป Android |
 | `docs/` | เอกสาร |
 | `chore/` | ตั้งค่า เครื่องมือ อัปเดต package |
 
@@ -50,6 +58,7 @@ git push -u origin feat/ชื่องานสั้นๆ
 `.dev.vars`, รหัส/โทเคน/คีย์ใด ๆ, ข้อมูลลูกค้าจริง, รูปที่ไม่มีสิทธิ์ใช้
 
 ## แบ่งงานกัน
+- **แยกตามแพลตฟอร์ม:** ทีมเว็บ + iOS ทำเว็บ หลังบ้าน และ iOS · คนทำ Android ทำ `android-native/` และ `android-shop-native/` · กติกาและคิวงาน: [docs/ANDROID.md](docs/ANDROID.md)
 - งานทุกชิ้นเปิดเป็น **Issue** (มีแบบฟอร์มให้) แล้ว assign คนรับผิดชอบ
 - ดูภาพรวมที่แท็บ **Projects** ของ repo
 - โครงสร้างโค้ดและกติกาการเขียน: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)

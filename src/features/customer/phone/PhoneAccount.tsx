@@ -26,11 +26,10 @@ export type AccountView = {
   invite: { enabled: false } | { enabled: true; code: string } | null;
   counts: { favorites?: number; addresses?: number; addressName?: string; codes?: number; reviews?: number; written?: number; diet?: string };
   problemHref: string;
-  contact: string;
   reload: () => Promise<unknown>;
 };
 
-export function PhoneAccount({ user, me, summary, invite, counts, problemHref, contact, reload }: AccountView) {
+export function PhoneAccount({ user, me, summary, invite, counts, problemHref, reload }: AccountView) {
   const name = user.nickname || user.name || t("ผู้ใช้");
   return (
     <div className="phone ph">
@@ -109,12 +108,7 @@ export function PhoneAccount({ user, me, summary, invite, counts, problemHref, c
           </div>
           <div className="ph-group">
             <PhRow icon={<AcctIcon name="warn" />} label={t("แจ้งปัญหา")} href={problemHref} />
-            <PhRow
-              icon={<AcctIcon name="help" />}
-              label={t("ติดต่อและช่วยเหลือ")}
-              sub={contact}
-              href={`mailto:${contact}?subject=${encodeURIComponent(t("ติดต่อทีมงาน กินแถวนี้"))}`}
-            />
+            <PhRow icon={<AcctIcon name="help" />} label={t("ติดต่อและช่วยเหลือ")} sub={t("แชทกับทีมงาน")} href="/chat/team" />
           </div>
         </div>
       </PullPinto>

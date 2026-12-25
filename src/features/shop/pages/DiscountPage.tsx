@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { InfoIcon } from "@/features/shop/icons.tsx";
@@ -88,7 +89,7 @@ function statusOf(c: Code): [string, "ok" | "warn" | "bad" | ""] {
 
 /** โค้ดส่วนลดของร้าน: ร้านสร้างเอง ส่วนลดออกจากเงินของร้าน ใช้ได้ 1 โค้ดต่อออเดอร์ */
 export default function DiscountPage() {
-  const [data, setData] = useState<Data | null>(null);
+  const [data, setData] = useState<Data | null>(() => last("/shop/discount-codes"));
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [form, setForm] = useState<Form>(EMPTY);
@@ -96,7 +97,7 @@ export default function DiscountPage() {
 
   const load = useCallback(
     () =>
-      api<Data>("/shop/discount-codes")
+      fetchRecent<Data>("/shop/discount-codes")
         .then(setData)
         .catch((e) => setError(e.message)),
     []

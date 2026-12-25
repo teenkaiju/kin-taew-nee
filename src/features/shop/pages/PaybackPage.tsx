@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, baht, timeTH } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 
@@ -15,10 +16,10 @@ const day = (sec: number) => new Date(sec * 1000).toLocaleDateString(locale(), {
 
 /** ส่วนลดจากโค้ดของแอป (ชวนเพื่อน/โค้ดแอดมิน) ที่กินแถวนี้โอนคืนให้ร้าน ทุกวัน 11:00 ยอดของเมื่อวาน */
 export default function PaybackPage() {
-  const [d, setD] = useState<Data | null>(null);
+  const [d, setD] = useState<Data | null>(() => last("/shop/payback"));
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api<Data>("/shop/payback")
+    fetchRecent<Data>("/shop/payback")
       .then(setD)
       .catch((e) => setError(e.message));
   }, []);

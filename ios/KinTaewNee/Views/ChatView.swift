@@ -37,6 +37,7 @@ struct ChatView: View {
     @State private var showAttach = false
     @State private var sheet: ChatSheet?
     @State private var sending = false
+    @State private var swapping = false
     @State private var sentCount = 0
     /// ร้านยืนยันรับเงินส่วนเพิ่ม (สั่นแบบสำเร็จ เฉพาะตอนเปลี่ยนขณะเปิดแชท)
     @State private var paidCount: Int?
@@ -393,6 +394,7 @@ struct ChatView: View {
         case "order": OrderCardBubble(meta: m.meta)
         case "arrived": ArrivedCardBubble(meta: m.meta)
         case "pickup": PickupCardBubble(meta: m.meta)
+        case "swap": SwapCardBubble(meta: m.meta, orderStatus: info?.status ?? "", busy: swapping) { yes in Task { await answerSwap(m.id, yes) } }
         case "extra":
             if let ex = extras.first(where: { $0.id == m.meta?.extraId }) {
                 ExtraCardBubble(extra: ex, code: info?.code ?? "", newTotal: info?.newTotal, mine: m.mine) { action in
@@ -416,11 +418,11 @@ struct ChatView: View {
         return Text(m.body)
             .font(.kBody)
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .frame(maxWidth: 520, alignment: m.mine ? .trailing : .leading)
-            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(m.mine ? mineInk : Theme.ink)
             .background(m.mine ? mineBack : Theme.surface, in: shape)
             .overlay(shape.stroke(m.mine || pushed ? Color.clear : Theme.line))
+            .frame(maxWidth: 520, alignment: m.mine ? .trailing : .leading)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// มือถือ: ข้อความเราสีส้ม · จอกว้าง: สีเข้มตามแบบแท็บเล็ต
@@ -484,14 +486,12 @@ struct ChatView: View {
                     .foregroundStyle(.white)
                     .background(Theme.brand, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                if let mail = URL(string: "mailto:teenkaiju21@gmail.com?subject=" + ("ปัญหาออเดอร์ #\(info?.code ?? "")".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")) {
-                    Link(destination: mail) {
-                        Text("มีปัญหา? ติดต่อทีมงาน").font(.kSubheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .foregroundStyle(Theme.ink)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line))
+                NavigationLink { TeamChatView(about: info?.code) } label: {
+                    Text("มีปัญหา? ติดต่อทีมงาน").font(.kSubheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
                 }
+                .foregroundStyle(Theme.ink)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line))
             }
         }
         .padding()
@@ -631,7 +631,7 @@ struct ChatView: View {
             ChatMediaSheet(
                 orderId: orderId,
                 photos: messages.filter { $0.kind == "image" },
-                messages: messages.filter { ["order", "arrived", "pickup", "extra"].contains($0.kind ?? "") }
+                messages: messages.filter { ["order", "arrived", "pickup", "extra", "swap"].contains($0.kind ?? "") }
             )
         case .payExtra(let ex):
             PayExtraSheet(orderId: orderId, extra: ex) { Task { await load() } }
@@ -799,6 +799,20 @@ struct ChatView: View {
         }
     }
 
+    private func answerSwap(_ id: String, _ accept: Bool) async {
+        guard !swapping else { return }
+        swapping = true
+        do {
+            let _: EmptyResponse = try await APIClient.shared.post("/orders/\(orderId)/swaps/\(id)/answer", json: ["accept": accept])
+            error = nil
+            await load()
+        } catch {
+            self.error = error.localizedDescription
+            await load()
+        }
+        swapping = false
+    }
+
     private func setBlocked(_ on: Bool) async {
         do {
             if on { try await Safety.block(shopId: shopId) } else { try await Safety.unblock(shopId: shopId) }
@@ -899,6 +913,33 @@ struct PickupCardBubble: View {
             if let n = meta?.note, !n.isEmpty { Text(n).font(.kSubheadline) }
             if let lat = meta?.lat, let lng = meta?.lng, let url = URL(string: "https://maps.apple.com/?ll=\(lat),\(lng)&q=%E0%B8%88%E0%B8%B8%E0%B8%94%E0%B8%A3%E0%B8%B1%E0%B8%9A%E0%B8%82%E0%B8%AD%E0%B8%87") {
                 Link("เปิดแผนที่", destination: url).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            }
+        }
+    }
+}
+
+/// ร้านเสนอเมนูราคาเท่ากันแทนของที่หมด ลูกค้าตอบเอง
+struct SwapCardBubble: View {
+    let meta: ChatMessage.Meta?
+    let orderStatus: String
+    let busy: Bool
+    let answer: (Bool) -> Void
+
+    var body: some View {
+        let state = meta?.status ?? ""
+        let open = state == "pending" && ["slip_review", "preparing"].contains(orderStatus)
+        CardShell(title: "เสนอเมนูแทน", icon: "arrow.left.arrow.right") {
+            Text("\(meta?.from ?? "") หมด เปลี่ยนเป็น \(meta?.to ?? "") ×\(meta?.qty ?? 1)").font(.kSubheadline).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Text("ราคาเท่าเดิม \(baht((meta?.price ?? 0) * (meta?.qty ?? 1)))").font(.kSubheadline.weight(.semibold))
+                Spacer(minLength: 4)
+                if state == "accepted" { Text("ตกลงแล้ว").font(.kCaption.weight(.semibold)).foregroundStyle(Theme.ok) }
+                else if state == "rejected" { Text("ไม่เปลี่ยน").font(.kCaption.weight(.semibold)).foregroundStyle(Theme.muted) }
+                else if open { Text("รอคุณตอบ").font(.kCaption.weight(.semibold)).foregroundStyle(Theme.brand) }
+            }
+            if open {
+                Button("ตกลงเปลี่ยน") { answer(true) }.buttonStyle(PrimaryButtonStyle(orange: true)).disabled(busy)
+                Button("ไม่เปลี่ยน") { answer(false) }.font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, minHeight: 44).disabled(busy)
             }
         }
     }

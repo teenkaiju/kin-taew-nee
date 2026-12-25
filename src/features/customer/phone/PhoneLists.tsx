@@ -13,6 +13,7 @@ import { SkeletonList } from "@/lib/motion.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { reorder } from "@/features/customer/pages/OrderPage.tsx";
 import type { Chat } from "@/features/customer/pages/ChatsPage.tsx";
+import { teamIndex, teamWords, type TeamRow } from "@/features/customer/team-row.ts";
 import { getLang, t } from "@/lib/i18n.ts";
 import { itemsLine, useActiveOrders, UNPAID, type OrderRow } from "./orders.ts";
 import {
@@ -197,7 +198,47 @@ function PastRow({ o, canRate, filling, onRate, onAgain }: { o: OrderRow; canRat
 
 /* ---------- แชท ---------- */
 
-export function PhoneChats({ chats, error, reload }: { chats: Chat[] | null; error: string | null; reload: () => Promise<unknown> }) {
+export function PhoneChats({
+  chats,
+  team,
+  error,
+  reload,
+}: {
+  chats: Chat[] | null;
+  team: TeamRow | null;
+  error: string | null;
+  reload: () => Promise<unknown>;
+}) {
+  const row = (key: string, href: string, photo: string | null, name: string, at: number | null, say: string, unread: number) => (
+    <Link key={key} href={href} className={`ph-chat${unread ? " new" : ""}`}>
+      <PhThumb src={photo} size={50} round />
+      <span className="txt">
+        <span className="line">
+          <strong>{name}</strong>
+          {at != null && <time>{whenText(at)}</time>}
+        </span>
+        <span className="say">{say}</span>
+      </span>
+      {unread > 0 && (
+        <span className="ph-count">
+          <span aria-hidden="true">{unread > 99 ? "99+" : unread}</span>
+          <span className="sr-only">{t("ยังไม่อ่าน {0}", { 0: unread })}</span>
+        </span>
+      )}
+    </Link>
+  );
+  const rows = (chats ?? []).map((c) =>
+    row(
+      c.order_id,
+      `/chat/${c.order_id}`,
+      shopPhoto(c.shop_id),
+      c.shop_name,
+      c.last_at ?? c.created_at,
+      c.last_body ? `${c.last_mine ? t("คุณ: ") : ""}${c.last_body}` : t("แตะเพื่อทักร้าน"),
+      c.unread
+    )
+  );
+  rows.splice(teamIndex(chats ?? [], team), 0, row("team", "/chat/team", null, t("ทีมงานกินแถวนี้"), team?.last?.at ?? null, teamWords(team), team?.unread ?? 0));
   return (
     <div className="phone ph">
       <PullPinto onRefresh={reload}>
@@ -212,31 +253,8 @@ export function PhoneChats({ chats, error, reload }: { chats: Chat[] | null; err
               </Link>
             </PhEmpty>
           )}
-          {!!chats?.length && (
-            <>
-              <div className="ph-group">
-                {chats.map((c) => (
-                  <Link key={c.order_id} href={`/chat/${c.order_id}`} className={`ph-chat${c.unread ? " new" : ""}`}>
-                    <PhThumb src={shopPhoto(c.shop_id)} size={50} round />
-                    <span className="txt">
-                      <span className="line">
-                        <strong>{c.shop_name}</strong>
-                        <time>{whenText(c.last_at ?? c.created_at)}</time>
-                      </span>
-                      <span className="say">{c.last_body ? `${c.last_mine ? t("คุณ: ") : ""}${c.last_body}` : t("แตะเพื่อทักร้าน")}</span>
-                    </span>
-                    {c.unread > 0 && (
-                      <span className="ph-count">
-                        <span aria-hidden="true">{c.unread > 99 ? "99+" : c.unread}</span>
-                        <span className="sr-only">{t("ยังไม่อ่าน {0}", { 0: c.unread })}</span>
-                      </span>
-                    )}
-                  </Link>
-                ))}
-              </div>
-              <p className="ph-small center">{t("แชทลบเอง 24 ชั่วโมงหลังออเดอร์จบ")}</p>
-            </>
-          )}
+          {chats && <div className="ph-group">{rows}</div>}
+          {!!chats?.length && <p className="ph-small center">{t("แชทลบเอง 24 ชั่วโมงหลังออเดอร์จบ")}</p>}
         </div>
       </PullPinto>
       <TabBar active="chats" />
@@ -252,6 +270,9 @@ type NotiList = { notifications: Noti[]; days: number };
 /** ไอคอนตามเรื่อง · ไม่มีในนี้ = ปิ่นโต (เรื่องอาหารของออเดอร์) */
 const NOTI_ICON: Record<string, [PhIconName, string]> = {
   chat: ["chat", ""],
+  team_chat: ["chat", ""],
+  slip_passed: ["check", "ok"],
+  refund_sent: ["undo", ""],
   order_completed: ["check", "ok"],
   order_cancelled: ["undo", ""],
   order_rejected: ["undo", ""],

@@ -119,6 +119,10 @@ struct SlipScreen: View {
                                 if let n = i.note, !n.isEmpty { NoteTag(text: n) }
                             }
                             .padding(.top, 5)
+                            if let p = i.price {
+                                Spacer(minLength: 0)
+                                Text(baht(p * i.qty)).font(.b(17, .semibold)).fixedSize().padding(.top, 5)
+                            }
                         }
                     }
                     if let f = o.deliveryFee, f > 0 {

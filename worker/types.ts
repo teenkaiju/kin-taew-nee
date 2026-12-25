@@ -92,6 +92,8 @@ export type AppEnv = {
     help?: HelpCtx;
     audit?: AuditNote;
     staff?: StaffCtx;
+    /** /api/shop/*: ร้านที่โหลดมาพร้อม session (services/shop-context.ts) */
+    preShop?: import("./services/shop-context.ts").PreShop;
   };
 };
 

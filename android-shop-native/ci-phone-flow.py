@@ -4,7 +4,7 @@ import subprocess
 import sys
 import time
 
-from ci_ui import adb, nodes, open_page, tap
+from ci_ui import PKG, adb, nodes, open_page, screen, tap
 
 ok = True
 
@@ -25,6 +25,17 @@ def see(part, there=True, why=""):
 def press(part, **kw):
     global ok
     ok &= tap(part, scroll=kw.pop("scroll", False), **kw)
+
+
+def down(part):
+    """เลื่อนลงหาจนเห็น"""
+    for _ in range(6):
+        if any(part in n[0] for n in nodes()):
+            break
+        W, H = screen()
+        adb("shell", "input", "swipe", str(W // 2), str(int(H * 0.7)), str(W // 2), str(int(H * 0.3)), "400")
+        time.sleep(1)
+    see(part)
 
 
 def shot(name):
@@ -51,10 +62,15 @@ def orders():
     see("รหัสรับอาหาร")
     shot("05-ready")
     press("เสร็จ", exact=True)
-    see("ย้อนหลัง 6 ชม.")
+    see("#A085")
     shot("06-done")
+    # ออเดอร์แรกของวันยังอยู่ (หน้านี้เคยย้อนหลังแค่ 6 ชม.)
+    down("#A099")
+    down("ตั้งแต่")
+    shot("06-done-end")
     open_page("slip=ci-t3")
     see("ขอให้โอนเพิ่ม")
+    see("80฿")
     shot("07-slip")
     open_page("orders")
     press("ขายหน้าร้าน")
@@ -65,22 +81,110 @@ def orders():
 def owner():
     for name, page, text in [
         ("10-chats", "chat", "ตั้งค่าข้อความด่วน"), ("11-room", "?chat=ci-o2", "#A102"), ("12-menu", "menu", "เพิ่มเมนู"), ("13-more", "more", "รายงานยอดขาย"),
-        ("14-report", "report", "ขายดีเดือนนี้"), ("15-reviews", "reviews", "รอร้านตอบ"), ("16-staff", "staff", "เชิญคนใหม่"), ("17-setup", "settings", "วิธีรับ"),
+        ("14-report", "report", "ขายดีวันนี้"), ("15-reviews", "reviews", "รอร้านตอบ"), ("16-staff", "staff", "เชิญคนใหม่"), ("17-setup", "settings", "วิธีรับ"),
     ]:
         open_page(page)
         see(text)
         shot(name)
-    # ห้องทีมงานอยู่ล่างสุดของรายการแชท
+    # ลูกค้าเขียนมาก่อนจ่าย: อยู่ในรายการแชทพร้อมป้าย เปิดแล้วตอบได้ แต่ไม่อยู่หน้าออเดอร์ · ยังไม่จ่ายและไม่ได้เขียน = ไม่เห็น
     open_page("chat")
-    press("ทีมงานกินแถวนี้", scroll=True)
+    down("#U301")
+    down("#U303")
+    see("ยังไม่จ่าย")
+    see("ยกเลิกแล้ว")
+    see("#U302", there=False, why="ออเดอร์ที่ยังไม่จ่ายและไม่ได้เขียนมาต้องไม่ขึ้นในแชท")
+    shot("10-chats-unpaid")
+    open_page("?chat=ci-u1")
+    see("ยังมีน่องไก่เหลือไหมครับ")
+    see("ยังไม่จ่าย")
+    see("พิมพ์ข้อความ")
+    shot("11-room-unpaid")
+    open_page("orders")
+    see("#A113")
+    see("#U30", there=False, why="ออเดอร์ที่ยังไม่จ่ายต้องไม่ขึ้นหน้าออเดอร์")
+    # ห้องแอดมินปักบนสุดของรายการแชท
+    open_page("chat")
+    press("แอดมินกินแถวนี้")
+    # ไม่มีเคสเปิด: ให้ดาวเคสก่อน แล้วเลือกเรื่องก่อนถึงพิมพ์ได้ · แผงเมนู 6 ปุ่ม
+    see("อยากให้ช่วยเรื่องอะไร")
+    shot("33-admin-chat")
+    press("เงินและสลิป")
+    press("ลูกค้าโอนมาไม่ครบ")
+    see("เช็กยอดที่เข้าจริง")
+    shot("34-admin-help")
+    press("คุยกับแอดมิน", exact=True)  # ปุ่มอยู่ชิดล่างจอ ไม่ต้องเลื่อนหา
+    press("เปิดเมนู")
+    see("ให้ทีมช่วยตั้งค่า")
+    shot("35-admin-panel")
+    press("ขอให้โทรกลับ")
+    see("ช่วงเช้า")
+    shot("36-admin-callback")
+    # สถานะร้าน: ปิดรับชั่วคราวแล้วขึ้นแถบเตือน เปิดกลับได้ · แท็บแจ้งเตือน
+    open_page("orders")
+    press("สถานะร้าน")
+    see("ปิดร้าน")
+    shot("30-status-sheet")
+    press("ปิดรับออเดอร์ชั่วคราว")
+    see("จนกว่าจะกดเปิดเอง")
+    shot("31-status-paused")
+    press("เปิดรับออเดอร์", exact=True)
+    see("ปิดชั่วคราว", there=False, why="กดเปิดแล้วยังขึ้นปิดชั่วคราว")
+    press("แจ้งเตือน", exact=True)
+    see("เก็บย้อนหลัง")
+    shot("32-alerts")
     open_page("menu")
     press("ข้าวมันไก่ต้ม", scroll=True, exact=True)
     see("เปลี่ยนรูป" if any("เปลี่ยนรูป" in n[0] for n in nodes()) else "ใส่รูป")
     shot("18-item")
+    # วัตถุดิบสำเร็จรูป: แนะนำจากชื่อเมนู และเพิ่มจากหน้าเมนู
+    press("เลือกจากรายชื่อ", scroll=True)
+    see("แนะนำสำหรับเมนูนี้")
+    shot("18b-item-ingredients")
+    open_page("menu")
+    press("จัดการวัตถุดิบและหมวด")
+    press("เพิ่มวัตถุดิบ")
+    see("เนื้อสัตว์")
+    press("หมูกรอบ", exact=True)
+    see("เลือกแล้ว 1 อย่าง")
+    shot("18c-add-ingredients")
+    # เพิ่มเมนูจบในหน้าเดียว (adb พิมพ์ไทยไม่ได้ ใช้ชื่ออังกฤษ)
+    open_page("menu")
+    press("เพิ่มเมนู", exact=True)
+    press("ชื่อเมนู", exact=True)
+    adb("shell", "input", "text", "Mooping")
+    press("ราคา", exact=True)
+    adb("shell", "input", "text", "55")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    see("วัตถุดิบหลัก")
+    shot("18d-add-form")
+    press("เพิ่มเมนู", exact=True, wait=4, last=True)
+    see("จัดการวัตถุดิบและหมวด")
+    down("Mooping")
+    shot("18f-added")
+    # แผงเมนู ＋ ในแชทลูกค้า: แจ้งเวลา และเสนอเมนูแทนราคาเท่ากัน
+    open_page("?chat=ci-o2")
+    press("เปิดเมนู")
+    see("จุดรับของ")
+    shot("37-chat-panel")
+    press("แจ้งเวลา", exact=True)
+    shot("37b-chat-eta")
+    press("10 นาที", exact=True, wait=4)
+    see("อาหารเสร็จในอีกประมาณ 10 นาที")
+    press("เปิดเมนู")
+    press("เสนอเมนูแทน", exact=True)
+    press("ข้าวมันไก่ผสม ×1", exact=True)
+    see("ลูกค้าต้องกดตกลงก่อน")
+    shot("37c-chat-swap")
+    press("ข้าวมันไก่สับ", exact=True, wait=4)
+    see("รอลูกค้าตอบ")
+    shot("37d-chat-swap-sent")
     open_page("more")
     press("โอนคืน ")
     see("แนบสลิปโอนคืน")
     shot("19-refund")
+    open_page("refunds")
+    see("แอดมินกำลังตรวจเรื่องนี้")
+    shot("22-dispute")
     open_page("settings")
     press("ข้อมูลร้าน", scroll=True)
     see("ชื่อร้าน")
@@ -152,6 +256,47 @@ def many():
     see("เปิดรับ", why="รับจากหน้าสลิปแล้วต้องกลับหน้าออเดอร์")
 
 
-for part in (orders, owner, staff, many):
+def sql(command):
+    subprocess.run(["npx", "wrangler", "d1", "execute", "kin-taew-nee", "--local", "-c", "wrangler.ci.jsonc", "--command", command], check=True, capture_output=True, timeout=120)
+
+
+def fill(label, text):
+    """พิมพ์ลงช่อง (ป้ายกับช่องชื่อเดียวกัน ช่องอยู่ตัวหลัง)"""
+    hit = [n for n in nodes() if n[0] == label]
+    if not hit:
+        return see(label)
+    adb("shell", "input", "tap", str(hit[-1][1]), str(hit[-1][2]))
+    time.sleep(1)
+    adb("shell", "input", "text", text)
+    time.sleep(1)
+    adb("shell", "input", "keyevent", "BACK")  # ปิดแป้นพิมพ์ ไม่ให้บังช่องถัดไป
+    time.sleep(1.5)
+
+
+def entry():
+    """บัญชีที่ยังไม่มีร้าน: กดเลือกในหน้าเข้าสู่ระบบ แล้วเข้าไปเจอหน้านั้นเลย ไม่ต้องเลือกซ้ำ"""
+    sql("UPDATE shop_staff SET removed_at = unixepoch() WHERE id = 'ci-st2'")
+    for choice, page in (("เป็นพนักงานร้าน", "เข้าร่วมร้าน"), ("ยังไม่มีร้าน", "ชื่อร้าน")):
+        adb("shell", "pm", "clear", PKG)
+        adb("shell", f"am start -W -n {PKG}/.MainActivity --es ktn.api_base http://10.0.2.2:8787/api")
+        time.sleep(6)
+        down(choice)
+        press(choice, exact=True)
+        see("เลือกแล้ว เข้าสู่ระบบด้านบน")
+        shot(f"50-entry-{'join' if page == 'เข้าร่วมร้าน' else 'register'}")
+        W, H = screen()
+        adb("shell", "input", "swipe", str(W // 2), str(int(H * 0.3)), str(W // 2), str(int(H * 0.8)), "300")
+        time.sleep(1)
+        down("เข้าแบบทดลอง")
+        fill("อีเมล", "shop5")
+        fill("รหัสผ่าน", "1234")
+        press("เข้าแบบทดลอง", wait=5)
+        see(page)
+        see("เริ่มใช้แบบไหน", there=False, why="เลือกไว้แล้วต้องไม่ถามซ้ำ")
+        shot(f"51-entry-{'join' if page == 'เข้าร่วมร้าน' else 'register'}-done")
+    sql("UPDATE shop_staff SET removed_at = NULL WHERE id = 'ci-st2'")
+
+
+for part in (orders, owner, staff, many, entry):
     part()
 sys.exit(0 if ok else 1)

@@ -23,15 +23,18 @@ val releaseKeystore = System.getenv("KTN_KEYSTORE_FILE")?.takeIf { it.isNotBlank
 
 android {
     namespace = "com.kintaewnee.shop"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.kintaewnee.shop"
         minSdk = 26
-        targetSdk = 35
+        // Google Play รับแอปใหม่ที่ตั้งเป้า API 36 ขึ้นไปเท่านั้น (ตั้งแต่ 31 ส.ค. 2026)
+        targetSdk = 36
         versionCode = ktnVersionCode
         versionName = ktnVersionName
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+        // ตัวเลือก ktn.* ของชุดทดสอบ: เปิดเฉพาะ debug และ smoke · ตัวที่ลงสโตร์เป็น false เสมอ
+        buildConfigField("boolean", "TEST_HOOKS", "false")
     }
 
     signingConfigs {
@@ -52,7 +55,16 @@ android {
             // มีกุญแจจริงจาก secrets = เซ็นด้วยกุญแจนั้น · ไม่มี = กุญแจ debug (ขึ้น Play Store ไม่ได้)
             signingConfig = if (releaseKeystore != null) signingConfigs.getByName("upload") else signingConfigs.getByName("debug")
         }
+        debug { buildConfigField("boolean", "TEST_HOOKS", "true") }
+        // เหมือน release ทุกอย่าง (R8 ย่อโค้ด) แต่ต่อหลังบ้านจำลองได้ · ใช้ใน android-release-check.yml เท่านั้น ห้ามแจกหรือลงสโตร์
+        create("smoke") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "TEST_HOOKS", "true")
+        }
     }
+    sourceSets.getByName("smoke").manifest.srcFile("src/debug/AndroidManifest.xml")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

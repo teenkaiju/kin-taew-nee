@@ -115,11 +115,24 @@ const GLYPHS: Record<string, string> = {
   bike: "M3 7h11v9H3zM14 10h4l3 3v3h-7M7 18a1.6 1.6 0 1 0 0 .1M17 18a1.6 1.6 0 1 0 0 .1",
   coin: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2s1.3 1.6 3 2 3 .9 3 2-1.3 2-3 2c-1.3 0-2.4-.5-3-1.5M12 6v2M12 16v2",
   tag: "M3 12V4h8l10 10-8 8zM7.5 7.5h.01",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  pin: "M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v5",
   lock: "M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4",
   dots: "M6 12h.01M12 12h.01M18 12h.01",
   bell: "M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0",
   logout: "M10 4H5v16h5M15 8l4 4-4 4M19 12H9",
   x: "M6 6l12 12M18 6L6 18",
+  plus: "M12 5v14M5 12h14",
+  star: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.700l5.9-.8z",
+  bank: "M3 9l9-5 9 5zM5 9v9M10 9v9M14 9v9M19 9v9M3 20h18",
+  back: "M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10",
+  cal: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2",
+  camera: "M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z",
+  bag: "M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2",
+  phone: "M5 4h4l2 5-2.5 1.500a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A15 15 0 0 1 4 5a1 1 0 0 1 1-1z",
+  trash: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
+  pen: "M4 20h4L19 9l-4-4L4 16z",
   "chev-l": "M15 6l-6 6 6 6",
   "chev-r": "M9 6l6 6-6 6",
   "chev-d": "M6 9l6 6 6-6",
@@ -134,7 +147,7 @@ export function Glyph({ name, size = 20, className }: { name: string; size?: num
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth={name === "dots" ? 3.5 : 2}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

@@ -159,6 +159,11 @@ struct SupportView: View {
     var body: some View {
         List {
             Section {
+                NavigationLink { TeamChatView() } label: { Label("แชทกับทีมงาน", systemImage: "bubble.left") }
+            } footer: {
+                Text("ทีมงานตอบแล้วจะมีแจ้งเตือน เรื่องออเดอร์ให้บอกเลขออเดอร์มาด้วย")
+            }
+            Section {
                 Link(destination: URL(string: "mailto:\(Safety.contactEmail)?subject=%E0%B8%95%E0%B8%B4%E0%B8%94%E0%B8%95%E0%B9%88%E0%B8%AD%E0%B8%81%E0%B8%B4%E0%B8%99%E0%B9%81%E0%B8%96%E0%B8%A7%E0%B8%99%E0%B8%B5%E0%B9%89")!) {
                     Label("อีเมลถึงทีมกินแถวนี้", systemImage: "envelope")
                 }
