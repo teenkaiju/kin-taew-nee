@@ -6,6 +6,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "../types.ts";
 import { destroySession, now, requireUser } from "../services/auth.ts";
 import { accountDeleteBlock, deleteAccount } from "../services/account-delete.ts";
+import { accountShop } from "../services/shop-close.ts";
 import { CUSTOMER_TERMS_VERSION, SHOP_TERMS_VERSION } from "../../shared/terms.ts";
 import { deleteSavedRefundAccount, loadSavedRefundAccount, savedRefundAccountView } from "../services/refunds.ts";
 
@@ -58,16 +59,24 @@ account.delete("/refund-account", async (c) => {
 
 // เช็กก่อนลบบัญชี: ลบได้ไหม (หน้า "ลบบัญชี" ใช้แสดงเงื่อนไขก่อนให้กดยืนยัน)
 account.get("/delete-check", async (c) => {
-  const block = await accountDeleteBlock(c.env, c.var.user!.id);
-  return c.json({ ok: !block, block });
+  const id = c.var.user!.id;
+  const withShop = c.req.query("with_shop") === "1";
+  const [block, shop] = await Promise.all([accountDeleteBlock(c.env, id, withShop), accountShop(c.env, id)]);
+  const stop = block ?? (withShop ? (shop?.block ?? null) : null);
+  // shop = ร้านที่จะปิดหรือออก (หน้าลบบัญชีในแอปร้านค้าใช้บอกว่าอะไรจะหาย)
+  return c.json({ ok: !stop, block: stop, shop: shop && { role: shop.role, name: shop.name, tokens: shop.tokens, staff: shop.staff, payback: shop.payback } });
 });
 
-// ลบบัญชี (App Store 5.1.1(v)): ล้างข้อมูลส่วนตัว + ออกจากระบบทุกเครื่อง · เป็นเจ้าของร้าน/พนักงาน/มีออเดอร์ค้าง = 409
+// ลบบัญชี (App Store 5.1.1(v)): ล้างข้อมูลส่วนตัว + ออกจากระบบทุกเครื่อง · มีออเดอร์/เงินคืนค้าง = 409
+// เจ้าของร้านและพนักงานต้องส่ง with_shop=1 (ร้านปิดถาวร / ออกจากร้านให้) ไม่ส่ง = 409 has_shop / is_staff
 account.delete("/", async (c) => {
   const user = c.var.user!;
-  const block = await accountDeleteBlock(c.env, user.id);
+  const withShop = c.req.query("with_shop") === "1";
+  const shop = withShop ? await accountShop(c.env, user.id) : null;
+  const block = (await accountDeleteBlock(c.env, user.id, withShop)) ?? shop?.block;
   if (block) return c.json(block, 409);
-  await deleteAccount(c.env, user.id, now());
+  const after = await deleteAccount(c.env, user.id, now(), shop);
+  c.executionCtx.waitUntil(after());
   // เว็บ: ล้างคุกกี้ด้วย (session ถูกลบไปแล้ว)
   await destroySession(c);
   return c.json({ ok: true });

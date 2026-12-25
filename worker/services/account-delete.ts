@@ -1,5 +1,5 @@
 /**
- * ลบบัญชีลูกค้า (DELETE /api/account · ข้อกำหนด App Store 5.1.1(v))
+ * ลบบัญชี (DELETE /api/account · ข้อกำหนด App Store 5.1.1(v)) · เจ้าของร้านและพนักงานดู shop-close.ts
  *
  * แถวใน users ยังอยู่ เพราะออเดอร์/รีวิว/เรื่องร้องเรียนของร้านอ้างถึง แต่ล้างข้อมูลส่วนตัวทั้งหมด:
  * ชื่อ → "ผู้ใช้ที่ลบบัญชีแล้ว" · อีเมลเปลี่ยนเป็นค่าที่ไม่ซ้ำ (บัญชี Google/LINE/Apple เดิมสมัครใหม่ได้) · ปลดการผูก Apple
@@ -10,6 +10,8 @@
 import type { Env } from "../types.ts";
 import { deletePrefix } from "./storage.ts";
 import { deleteTeamChatStatements } from "./team-chat.ts";
+import { appleGrantOf, revokeAppleGrant } from "./apple-revoke.ts";
+import { leaveShopStatements, shopAftermath, type AccountShop } from "./shop-close.ts";
 
 export const DELETED_NAME = "ผู้ใช้ที่ลบบัญชีแล้ว";
 const FINISHED = "('completed', 'cancelled', 'rejected')";
@@ -18,12 +20,12 @@ const UNPAID = "status IN ('pending_payment', 'awaiting_slip') AND paid_claimed_
 
 export type DeleteBlock = { code: "has_shop" | "is_staff" | "is_admin" | "open_orders" | "open_refund"; error: string };
 
-/** เหตุที่ยังลบบัญชีไม่ได้ (null = ลบได้) */
-export async function accountDeleteBlock(env: Env, userId: string): Promise<DeleteBlock | null> {
+/** เหตุที่ยังลบบัญชีไม่ได้ (null = ลบได้) · withShop = ปิดร้าน/ออกจากร้านไปพร้อมกัน จึงไม่นับว่าเป็นเจ้าของร้านหรือพนักงาน */
+export async function accountDeleteBlock(env: Env, userId: string, withShop = false): Promise<DeleteBlock | null> {
   const row = await env.DB.prepare(
     `SELECT
        (SELECT role FROM users WHERE id = ?1) AS role,
-       (SELECT COUNT(*) FROM shops WHERE owner_id = ?1) AS shops,
+       (SELECT COUNT(*) FROM shops WHERE owner_id = ?1 AND closed_at IS NULL) AS shops,
        (SELECT COUNT(*) FROM shop_staff WHERE user_id = ?1 AND removed_at IS NULL) AS staff,
        (SELECT COUNT(*) FROM orders WHERE customer_id = ?1 AND status NOT IN ${FINISHED} AND NOT (${UNPAID})) AS open_orders,
        (SELECT COUNT(*) FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.customer_id = ?1 AND r.status != 'done') AS open_refunds`
@@ -32,16 +34,19 @@ export async function accountDeleteBlock(env: Env, userId: string): Promise<Dele
     .first<{ role: string | null; shops: number; staff: number; open_orders: number; open_refunds: number }>();
   if (!row) return null;
   if (row.role === "admin") return { code: "is_admin", error: "บัญชีแอดมินลบจากแอปไม่ได้ ถอดสิทธิ์แอดมินก่อน" };
-  if (row.shops > 0) return { code: "has_shop", error: "บัญชีนี้เป็นเจ้าของร้าน ติดต่อทีมงานเพื่อปิดร้านก่อนลบบัญชี" };
-  if (row.staff > 0) return { code: "is_staff", error: "บัญชีนี้เป็นพนักงานร้านอยู่ กดออกจากร้านก่อนลบบัญชี" };
+  if (!withShop && row.shops > 0) return { code: "has_shop", error: "บัญชีนี้เป็นเจ้าของร้าน ลบได้ในแอปร้านค้าหรือเว็บร้านค้า (ร้านจะปิดถาวร)" };
+  if (!withShop && row.staff > 0) return { code: "is_staff", error: "บัญชีนี้เป็นพนักงานร้านอยู่ กดออกจากร้านก่อนลบบัญชี" };
   if (row.open_orders > 0) return { code: "open_orders", error: "ยังมีออเดอร์ที่ยังไม่จบ รอให้ออเดอร์จบหรือยกเลิกก่อนลบบัญชี" };
   if (row.open_refunds > 0) return { code: "open_refund", error: "ยังมีเรื่องคืนเงินที่ยังไม่ปิด รอรับเงินคืนและกดยืนยันก่อนลบบัญชี" };
   return null;
 }
 
 /** ล้างข้อมูลส่วนตัวและตัดการเข้าสู่ระบบทั้งหมด (D1 batch เดียว) — เรียกหลัง accountDeleteBlock ตอบ null */
-export async function deleteAccount(env: Env, userId: string, t: number): Promise<void> {
+/** คืนงานที่ทำหลังตอบผู้ใช้ได้ (ยกเลิกสิทธิ์ Apple ลบรูปร้าน บอกพนักงาน) */
+export async function deleteAccount(env: Env, userId: string, t: number, shop: AccountShop | null = null): Promise<() => Promise<void>> {
   const db = env.DB;
+  const apple = await appleGrantOf(env, userId);
+  const after = shop ? await shopAftermath(env, shop) : null;
   const mine = "SELECT id FROM orders WHERE customer_id = ?";
   // รูปที่ส่งในแชท: ลบไฟล์ก่อนลบข้อความ (ข้อความหายแล้วงานล้างประจำวันจะหาไฟล์ไม่เจอ)
   if (env.SLIPS) {
@@ -52,6 +57,7 @@ export async function deleteAccount(env: Env, userId: string, t: number): Promis
     for (const { id } of results) await deletePrefix(env, `chat/${id}/`);
   }
   await db.batch([
+    ...(shop ? leaveShopStatements(env, userId, shop, t) : []),
     db.prepare(`UPDATE orders SET status = 'cancelled', cancel_reason = 'ลูกค้าลบบัญชี', updated_at = ? WHERE customer_id = ? AND ${UNPAID}`).bind(t, userId),
     // ออเดอร์เก็บไว้ให้ร้าน แต่ไม่มีเบอร์/จุดส่ง/หมายเหตุของคนนี้แล้ว (ชื่อมาจาก users ซึ่งถูกล้างด้านล่าง)
     db
@@ -68,8 +74,8 @@ export async function deleteAccount(env: Env, userId: string, t: number): Promis
     db
       .prepare(
         `UPDATE shops SET
-           rating_sum = MAX(0, rating_sum - (SELECT COALESCE(SUM(r.rating), 0) FROM reviews r WHERE r.shop_id = shops.id AND r.customer_id = ?1)),
-           rating_count = MAX(0, rating_count - (SELECT COUNT(*) FROM reviews r WHERE r.shop_id = shops.id AND r.customer_id = ?1))
+           rating_sum = MAX(0, rating_sum - (SELECT COALESCE(SUM(r.rating), 0) FROM reviews r WHERE r.shop_id = shops.id AND r.customer_id = ?1 AND r.hidden_at IS NULL)),
+           rating_count = MAX(0, rating_count - (SELECT COUNT(*) FROM reviews r WHERE r.shop_id = shops.id AND r.customer_id = ?1 AND r.hidden_at IS NULL))
          WHERE id IN (SELECT shop_id FROM reviews WHERE customer_id = ?1)`
       )
       .bind(userId),
@@ -81,17 +87,22 @@ export async function deleteAccount(env: Env, userId: string, t: number): Promis
     db.prepare("DELETE FROM fcm_tokens WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM notifications WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM shop_blocks WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM customer_blocks WHERE user_id = ?").bind(userId),
     ...deleteTeamChatStatements(db, userId),
     db.prepare("DELETE FROM admin_alert_prefs WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM app_grants WHERE user_id = ?").bind(userId),
     db
       .prepare(
-        `UPDATE users SET name = ?, nickname = NULL, home_note = NULL, avatar_url = NULL, email = ?, apple_sub = NULL,
+        `UPDATE users SET name = ?, nickname = NULL, home_note = NULL, avatar_url = NULL, email = ?, apple_sub = NULL, apple_refresh = NULL, apple_client = NULL,
          phone = NULL, phone_verified_at = NULL, password_hash = NULL, password_set_at = NULL, promo_opt_in = 0,
          diet_json = NULL, notify_prefs = NULL, invite_code = NULL, last_seen_at = NULL, role = 'customer', deleted_at = ?
        WHERE id = ?`
       )
       .bind(DELETED_NAME, `deleted+${userId}@deleted.invalid`, t, userId),
   ]);
+  return async () => {
+    await revokeAppleGrant(env, apple);
+    await after?.();
+  };
 }

@@ -1,3 +1,4 @@
+import { clearClosedShops } from "./shop-close.ts";
 import type { Env } from "../types.ts";
 import { now } from "./auth.ts";
 import { INBOX_DAYS } from "./notify.ts";
@@ -50,6 +51,8 @@ export async function runDailyCleanup(env: Env) {
     env.DB.prepare("DELETE FROM email_codes WHERE expires_at < ?").bind(t),
     // แอปมือถือ: เครื่องที่ไม่ได้ใช้จน refresh token หมดอายุ
     ...expiredGrantStatements(env, t),
+    // ร้านที่ปิดถาวร: โอนคืนส่วนลดครบแล้วจึงลบพร้อมเพย์
+    clearClosedShops(env),
   ]);
   const encrypted = await encryptLegacy(env);
   const files = await deleteOldFiles(env, t);

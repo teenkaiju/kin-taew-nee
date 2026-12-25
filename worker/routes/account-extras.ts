@@ -3,6 +3,7 @@
  * · ร้านและเมนูโปรด · โค้ดของฉัน · ชวนเพื่อน · รีวิวของฉัน (แก้/ลบได้ 7 วัน) · แจ้งปัญหาออเดอร์
  * API เดียวกันทั้งเว็บ iOS Android (ดู docs/APP-API.md)
  */
+import { maskBadWords } from "../../shared/clean-words.ts";
 import { Hono } from "hono";
 import type { AppEnv } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
@@ -368,15 +369,15 @@ x.get("/account/reviews", async (c) => {
 x.patch("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  const r = await c.env.DB.prepare("SELECT rating, created_at FROM reviews WHERE order_id = ?")
+  const r = await c.env.DB.prepare("SELECT rating, created_at, hidden_at FROM reviews WHERE order_id = ?")
     .bind(found.order.id)
-    .first<{ rating: number; created_at: number }>();
+    .first<{ rating: number; created_at: number; hidden_at: number | null }>();
   if (!r) return c.json({ error: "ยังไม่ได้รีวิวออเดอร์นี้" }, 404);
   if (now() - r.created_at > REVIEW_EDIT_SEC) return c.json({ error: "แก้รีวิวได้ภายใน 7 วันหลังรีวิว" }, 409);
   const b = await c.req.json<{ rating?: unknown; body?: unknown; tags?: unknown }>().catch(() => ({}) as { rating?: unknown; body?: unknown; tags?: unknown });
   const rating = Math.round(Number(b.rating));
   if (!(rating >= 1 && rating <= 5)) return c.json({ error: "เลือกดาว 1–5" }, 400);
-  const body = typeof b.body === "string" ? b.body.trim().slice(0, 300) : "";
+  const body = typeof b.body === "string" ? maskBadWords(b.body.trim().slice(0, 300)) : "";
   const tags = cleanReviewTags(b.tags);
   await c.env.DB.batch([
     // แอปรุ่นเก่าไม่ส่ง tags มา = ป้ายเดิมอยู่ต่อ
@@ -389,7 +390,7 @@ x.patch("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), async 
           found.order.id
         )
       : c.env.DB.prepare("UPDATE reviews SET rating = ?, body = ?, edited_at = ? WHERE order_id = ?").bind(rating, body, now(), found.order.id),
-    c.env.DB.prepare("UPDATE shops SET rating_sum = rating_sum + ? WHERE id = ?").bind(rating - r.rating, found.shop.id),
+    c.env.DB.prepare("UPDATE shops SET rating_sum = rating_sum + ? WHERE id = ?").bind(r.hidden_at ? 0 : rating - r.rating, found.shop.id),
   ]);
   return c.json({ ok: true });
 });
@@ -397,15 +398,17 @@ x.patch("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), async 
 x.delete("/orders/:id/review", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  const r = await c.env.DB.prepare("SELECT rating, created_at FROM reviews WHERE order_id = ?")
+  const r = await c.env.DB.prepare("SELECT rating, created_at, hidden_at FROM reviews WHERE order_id = ?")
     .bind(found.order.id)
-    .first<{ rating: number; created_at: number }>();
+    .first<{ rating: number; created_at: number; hidden_at: number | null }>();
   if (!r) return c.json({ ok: true });
   if (now() - r.created_at > REVIEW_EDIT_SEC) return c.json({ error: "ลบรีวิวได้ภายใน 7 วันหลังรีวิว" }, 409);
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM reviews WHERE order_id = ?").bind(found.order.id),
-    c.env.DB.prepare("UPDATE shops SET rating_sum = MAX(0, rating_sum - ?), rating_count = MAX(0, rating_count - 1) WHERE id = ?").bind(
-      r.rating,
+    // รีวิวที่ซ่อนอยู่ถูกหักดาวไปแล้วตอนซ่อน
+    c.env.DB.prepare("UPDATE shops SET rating_sum = MAX(0, rating_sum - ?), rating_count = MAX(0, rating_count - ?) WHERE id = ?").bind(
+      r.hidden_at ? 0 : r.rating,
+      r.hidden_at ? 0 : 1,
       found.shop.id
     ),
   ]);

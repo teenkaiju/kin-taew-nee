@@ -1,3 +1,4 @@
+import { isCustomerBlocked } from "../services/blocks.ts";
 import { openChatRows } from "../lib/chat-crypt.ts";
 import { Hono } from "hono";
 import { renderSVG } from "uqr";
@@ -353,6 +354,8 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
     .first<{ id: string; demo_only: number }>();
   const demoErr = target ? demoOrderError(c, target) : null;
   if (demoErr) return c.json({ error: demoErr }, 403);
+  if (target && (await isCustomerBlocked(c.env, target.id, user.id)))
+    return c.json({ error: "ร้านนี้ไม่รับออเดอร์จากบัญชีของคุณ", code: "blocked_by_shop" }, 403);
   const r = await priceCart(c, input, user.id);
   if ("error" in r) return c.json(r, 400);
   if (r.discountError) return c.json({ error: r.discountError }, 400);
