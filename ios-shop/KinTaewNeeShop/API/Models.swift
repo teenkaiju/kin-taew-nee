@@ -56,16 +56,40 @@ struct Hours: Decodable, Hashable {
     }
 }
 
+/// วันหยุดร้าน (shared/closures.ts) · at = เฉพาะช่วงเวลา [นาทีเริ่ม, นาทีจบ] · only = งดเฉพาะบริการ · ไม่มีทั้งสอง = ทั้งวัน
 struct Closure: Decodable, Hashable {
     let from: String
     let to: String
     var note: String?
+    var at: [Int]?
+    var only: [String]?
+    /// ให้ลูกค้าเห็นล่วงหน้ากี่วัน · nil = 7
+    var ahead: Int?
 
+    /// ส่ง at/only เสมอ ให้เซิร์ฟเวอร์รู้ว่าแอปรุ่นนี้รู้จักสองช่องนี้
     var json: [String: Any] {
-        var j: [String: Any] = ["from": from, "to": to]
+        var j: [String: Any] = ["from": from, "to": to, "at": orNull(at), "only": orNull(only)]
         if let note, !note.isEmpty { j["note"] = note }
+        if let ahead { j["ahead"] = ahead }
         return j
     }
+
+    var fullDay: Bool { at == nil && only == nil }
+    func covers(_ day: String) -> Bool { from <= day && day <= to }
+
+    static let methods = [("pickup", "รับที่ร้าน"), ("delivery", "ร้านส่ง"), ("dinein", "กินที่ร้าน")]
+
+    /// "ทั้งวัน" · "13:00–15:00" · "งดร้านส่ง 13:00–15:00"
+    var what: String {
+        let time = at.flatMap { $0.count == 2 ? "\(Self.clock($0[0]))–\(Self.clock($0[1]))" : nil }
+        guard let only else { return time ?? "ทั้งวัน" }
+        let names = Self.methods.filter { only.contains($0.0) }.map(\.1).joined(separator: ", ")
+        return ["งด\(names)", time].compactMap { $0 }.joined(separator: " ")
+    }
+
+    private static func clock(_ m: Int) -> String { String(format: "%02d:%02d", m / 60, m % 60) }
+
+    func moved(from: String, to: String) -> Closure { Closure(from: from, to: to, note: note, at: at, only: only, ahead: ahead) }
 
     /// "24–26 ธ.ค." / "1 ม.ค."
     var text: String {
@@ -409,7 +433,10 @@ struct IngredientNames: Decodable {
     let suggest: [String]
 }
 struct ItemCreated: Decodable { let id: String }
-struct MenuResponse: Decodable { let items: [MenuItem]; let categories: [MenuCategory]?; let ingredients: [Ingredient]? }
+struct MenuResponse: Decodable { let items: [MenuItem]; let categories: [MenuCategory]?; let ingredients: [Ingredient]?
+    /// หมวดสำเร็จรูปที่ร้านยังไม่มี เรียงตามเมนูของร้าน
+    let categoryIdeas: [String]?
+}
 
 // MARK: - แชท
 
@@ -675,6 +702,16 @@ struct CodesResponse: Decodable {
     struct Month: Decodable { let uses: Int; let discountTotal: Int }
     let codes: [DiscountCode]
     let month: Month
+}
+
+/// ผลของโค้ดหนึ่งตัว (GET /shop/discount-codes/:id/stats)
+struct CodeStats: Decodable {
+    struct Day: Decodable, Identifiable { let d: String; let uses: Int; var id: String { d } }
+    struct Total: Decodable { let uses: Int; let discount: Int; let sales: Int }
+    struct Use: Decodable, Hashable { let code: String; let total: Int; let discount: Int; let paidAt: Int }
+    let days: [Day]
+    let total: Total
+    let orders: [Use]
 }
 
 struct TokensResponse: Decodable {

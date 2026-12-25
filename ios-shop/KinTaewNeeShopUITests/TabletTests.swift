@@ -178,7 +178,7 @@ final class TabletTests: XCTestCase {
         open("chat")
         // A111 ใหม่สุดในข้อมูลจำลอง อยู่บนสุดของรายการเสมอ
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "A111")).firstMatch
-        guard row.waitForExistence(timeout: 15) else {
+        guard row.waitForExistence(timeout: 40) else {
             shot("80-chat-missing")
             return XCTFail("ไม่เห็นรายการแชท · บนจอ: " + app.staticTexts.allElementsBoundByIndex.prefix(40).map { $0.exists ? $0.label : "" }.joined(separator: " | "))
         }

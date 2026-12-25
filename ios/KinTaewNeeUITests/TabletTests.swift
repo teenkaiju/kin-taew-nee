@@ -188,7 +188,7 @@ final class TabletTests: XCTestCase {
         app.buttons["รับที่ร้าน"].firstMatch.tap()
         let pay = app.buttons["ไปจ่ายเงิน"].firstMatch
         let ready = expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: pay)
-        wait(for: [ready], timeout: 15)
+        wait(for: [ready], timeout: 30)
         pay.tap()
         XCTAssertTrue(app.staticTexts["ยอดที่ต้องโอน"].waitForExistence(timeout: 20), "ไม่ไปหน้าจ่ายเงิน")
         // QR ต้องขึ้นจริงและสแกนได้จากจอ

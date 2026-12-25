@@ -16,6 +16,7 @@ import { MapView } from "@/components/MapPicker.tsx";
 import { DAY_EN, DAY_TH, currentSlot, fmtMinute, slotsText, type Hours } from "@shared/hours.ts";
 import { getLang, t, locale } from "@/lib/i18n.ts";
 import { closureText, type Closure } from "@shared/closures.ts";
+import { closureWhat } from "@/lib/closure-text.ts";
 import { type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { useFavoriteMenus, useFavorites } from "@/lib/favorites.ts";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
@@ -74,6 +75,8 @@ export type ShopDetail = {
     busy?: { extra_min: number; delivery_paused_until: number | null; delivery_offered: boolean };
     /** หยุดวันนี้ หรือวันหยุดที่จะถึงภายใน 7 วัน */
     closure?: ClosureNotice | null;
+    /** หยุดบางช่วงหรืองดบางบริการ */
+    closure_part?: (Closure & { now: boolean }) | null;
   };
   categories: { id: string; name: string }[];
   items: MenuItem[];
@@ -248,6 +251,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
       <div className="ph-shopsheet">
         <PhoneShopHead shop={shop} distance={dist?.text ?? null}>
           {shop.closure && <ClosureBox c={shop.closure} />}
+          {!shop.closure?.now && shop.closure_part && <PartClosureBox c={shop.closure_part} />}
           {seatedLabel ? (
             <div className="table-seated" role="status">
               <span className="ic">
@@ -471,6 +475,19 @@ export function ShopCodes({ shopId }: { shopId: string }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** "26 ธ.ค. งดร้านส่ง 13:00–15:00 · เหตุผล" */
+export function PartClosureBox({ c }: { c: Closure & { now: boolean } }) {
+  const lang = getLang() === "en" ? "en" : "th";
+  return (
+    <div className="closure-box" role="status">
+      <strong>
+        {c.now ? t("ตอนนี้") : closureText(c, lang)} {c.only ? closureWhat(c) : t("ร้านหยุด {0}", { 0: closureWhat(c) })}
+      </strong>
+      {c.note && <span className="small">{c.note}</span>}
     </div>
   );
 }

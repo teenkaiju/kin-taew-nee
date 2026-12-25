@@ -11,12 +11,13 @@ type Ing = { id: string; name: string; available: number };
 type Menu = { items: Item[]; ingredients?: Ing[] };
 
 /** วัตถุดิบเป็นปุ่ม: แตะเมื่อหมด เมนูที่ใช้ปิดตามเอง (ของหมดขึ้นก่อน) */
-export function StockGrid({ list, onToggle }: { list: Ing[]; onToggle: (x: Ing) => void }) {
+export function StockGrid({ list, onToggle, limit }: { list: Ing[]; onToggle: (x: Ing) => void; /** พับไว้: ของหมดเห็นครบเสมอ */ limit?: number }) {
   if (!list.length) return null;
   return (
     <div className="sa-stock">
       {[...list]
         .sort((a, b) => a.available - b.available)
+        .filter((x, n) => limit == null || n < limit || !x.available)
         .map((x) => (
           <button key={x.id} className={x.available ? "" : "out"} aria-pressed={!x.available} onClick={() => onToggle(x)}>
             <b>{x.name}</b>

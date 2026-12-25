@@ -167,6 +167,78 @@ final class PhoneTests: XCTestCase {
         shot("18f-added")
     }
 
+    /// จัดหมวด แก้หลายเมนู และเลิกทำ
+    func test2MenuTools() {
+        open("menu")
+        tap(button("จัดการวัตถุดิบและหมวด"), "จัดการวัตถุดิบและหมวด")
+        tap(button("จัดหมวด"), "จัดหมวด")
+        see("แตะเพื่อเพิ่ม")
+        shot("18g-categories")
+        tap(button("+ ของหวาน"), "หมวดของหวาน")
+        see("0 เมนู", 15)
+        tap(app.buttons["ของหวาน, 0 เมนู"].exists ? app.buttons["ของหวาน, 0 เมนู"] : button("ของหวาน"), "ชื่อหมวด")
+        see("เปลี่ยนชื่อหมวด")
+        shot("18h-rename")
+        tap(app.buttons["ยกเลิก"].firstMatch, "ยกเลิก")
+        tap(app.buttons["เสร็จ"].firstMatch, "เสร็จ")
+        tap(button("จัดการวัตถุดิบและหมวด"), "จัดการวัตถุดิบและหมวด")
+        tap(button("แก้หลายเมนู"), "แก้หลายเมนู")
+        see("แตะเมนูที่จะแก้")
+        tap(button("ข้าวมันไก่ต้ม"), "ข้าวมันไก่ต้ม")
+        see("เลือกแล้ว 1 เมนู")
+        shot("18i-bulk")
+        tap(button("แก้ราคา"), "แก้ราคา")
+        see("เมนูละกี่บาท")
+        shot("18j-bulk-price")
+        tap(button("ใช้ราคาใหม่"), "ใช้ราคาใหม่")
+        see("แก้ราคา 1 เมนูแล้ว", 15)
+        // ปุ่มอยู่แค่ 5 วินาที: กดก่อน ไม่แวะถ่ายภาพ
+        app.buttons["เลิกทำ"].firstMatch.tap()
+        see("40฿", 15)
+    }
+
+    /// โปรและโค้ด: สร้างโปร 3 ขั้น เตือนลดเกินครึ่ง และดูผลโค้ด
+    func test2Deals() {
+        open("promos")
+        see("สร้างโปรโมชัน")
+        shot("19b-promos")
+        tap(button("สร้างโปรโมชัน"), "สร้างโปรโมชัน")
+        tap(button("ซื้อครบลด"), "แบบซื้อครบลด")
+        tap(app.textFields["ชื่อโปร"].firstMatch, "ช่องชื่อโปร")
+        app.typeText("ครบลด")
+        tap(app.textFields["ซื้อครบ (บาท)"].firstMatch, "ช่องซื้อครบ")
+        app.typeText("100")
+        tap(app.textFields["ลด (บาท)"].firstMatch, "ช่องลด")
+        app.typeText("60")
+        shot("19c-promo-form")
+        tap(app.buttons["ต่อไป"].firstMatch, "ต่อไป")
+        see("ลดเกินครึ่งราคา", 10)
+        see("ซื้อครบ 100฿ ลด 60฿")
+        shot("19d-promo-check")
+        tap(app.buttons["ยกเลิก"].firstMatch, "ยกเลิก")
+        tap(app.buttons["โค้ดส่วนลด"].firstMatch, "แท็บโค้ดส่วนลด")
+        see("สร้างโค้ดใหม่")
+        shot("19e-codes")
+        tap(button("ดูผลโค้ด"), "ดูผลโค้ด")
+        see("ใช้แล้ว")
+        shot("19f-code-stats")
+    }
+
+    /// วันหยุด: เลือกพรุ่งนี้ หยุดบางช่วง ซ้ำ 4 สัปดาห์ แล้วลบ
+    func test2Holidays() {
+        open("holidays")
+        see("หยุดแบบไหน")
+        shot("19g-holidays")
+        tap(app.buttons["พรุ่งนี้"].firstMatch, "พรุ่งนี้")
+        tap(app.buttons["บางช่วงเวลา"].firstMatch, "บางช่วงเวลา")
+        tap(app.buttons["4 สัปดาห์"].firstMatch, "4 สัปดาห์")
+        see("ซ้ำ 4 สัปดาห์")
+        shot("19h-holiday-form")
+        tap(app.buttons["บันทึกวันหยุด"].firstMatch, "บันทึกวันหยุด")
+        see("13:00–15:00")
+        shot("19i-holiday-saved")
+    }
+
     /// แผงเมนู ＋ ในแชทลูกค้า: 6 ปุ่ม แจ้งเวลา และเสนอเมนูแทนราคาเท่ากัน
     func test2ChatPanel() {
         open("?chat=ci-o2")

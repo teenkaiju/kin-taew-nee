@@ -387,7 +387,7 @@ extension ShopView {
                         }
                     }
                 }
-                if let c = d.shop.closure { ClosureBox(closure: c) }
+                ShopClosures(shop: d.shop)
                 if !d.shop.isOpen && d.shop.closure?.now != true { NoteBox(text: ShopTime.openLine(d.shop) + " ดูเมนูได้ แต่ยังสั่งไม่ได้", tone: .warn) }
                 if let error { ErrorBanner(message: error) }
                 if let promos = d.promos, !promos.isEmpty {

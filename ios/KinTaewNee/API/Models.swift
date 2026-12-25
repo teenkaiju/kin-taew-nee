@@ -177,6 +177,8 @@ struct ShopDetail: Decodable, Equatable {
         let hours: Hours?
         let busy: Busy?
         let closure: ClosureNotice?
+        /// หยุดบางช่วงหรืองดบางบริการ
+        let closurePart: PartClosure?
         /// โหมดยุ่ง: นาทีที่บวก (รวมใน prepMinutes แล้ว) · พักการส่งถึงเมื่อไร
         struct Busy: Decodable, Equatable { let extraMin: Int?; let deliveryPausedUntil: Int?; let deliveryOffered: Bool? }
 
@@ -571,6 +573,8 @@ struct FavoritesResponse: Decodable { let shopIds: [String] }
 struct Hours: Decodable, Equatable { let auto: Bool; let days: [[[Int]]] }
 
 /// วันหยุดร้าน (วันนี้ หรือที่จะถึงภายใน 7 วัน) วันที่ "YYYY-MM-DD"
+/// at = [นาทีเริ่ม, นาทีจบ] · only = บริการที่งด (shared/closures.ts partNotice)
+struct PartClosure: Decodable, Equatable { let from: String; let to: String; let note: String?; let at: [Int]?; let only: [String]?; let now: Bool }
 struct ClosureNotice: Decodable, Equatable { let from: String; let to: String; let note: String?; let now: Bool; let reopen: String }
 
 struct Review: Decodable, Hashable { let id: String?; let rating: Int; let body: String?; let tags: [String]?; let reply: String?; let createdAt: Int; let name: String }

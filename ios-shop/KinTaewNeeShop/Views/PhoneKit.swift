@@ -620,11 +620,12 @@ struct PhoneToast: View {
                 HStack(spacing: 8) {
                     if toast.good { Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Color(hex: 0x86EFAC)) }
                     Text(m).font(.b(15, .semibold)).multilineTextAlignment(.leading)
+                    if toast.undo != nil { UndoButton() }
                 }
                 .foregroundStyle(.white)
                 .padding(.horizontal, 18).padding(.vertical, 12)
                 .background(Theme.heroBg, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .padding(.horizontal, 20).padding(.bottom, 70)
+                .padding(.horizontal, 20).padding(.bottom, 70 + toast.lift)
                 // ขยับสั้น ๆ เหนือแถบล่าง ไม่เลื่อนผ่านปุ่มแท็บ
                 .transition(.offset(y: 12).combined(with: .opacity))
                 .accessibilityAddTraits(.isStaticText)
@@ -632,13 +633,14 @@ struct PhoneToast: View {
         }
         .frame(maxWidth: .infinity)
         .animation(toast.message == nil ? Motion.move : Motion.toastIn, value: toast.message)
-        .allowsHitTesting(false)
+        .allowsHitTesting(toast.undo != nil)
     }
 }
 
 /// จอกว้างแจ้งด้านบน มือถือแจ้งเหนือแถบล่าง
 struct ToastPlace: View {
+    @ObservedObject private var toast = Toast.shared
     var body: some View {
-        GeometryReader { g in if g.size.width >= 700 { ToastOverlay() } else { PhoneToast() } }.allowsHitTesting(false)
+        GeometryReader { g in if g.size.width >= 700 { ToastOverlay() } else { PhoneToast() } }.allowsHitTesting(toast.undo != nil)
     }
 }

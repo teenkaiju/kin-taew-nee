@@ -14,7 +14,7 @@ import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
 import { bkkDate, slipCheck, slipDate, slipDateMatches } from "../../shared/slip.ts";
 import { amountMatches } from "../../shared/slip-amount.ts";
 import { listedSql, notSuspendedSql } from "../../shared/shop-hold.ts";
-import { bkkYmd, closureOn, parseClosures } from "../../shared/closures.ts";
+import { bkkYmd, closureOn, methodsOff, parseClosures, partClosureAt } from "../../shared/closures.ts";
 import { readSlipAmount } from "../services/slip-ocr.ts";
 import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
 import { seal, unseal } from "../lib/vault.ts";
@@ -102,7 +102,8 @@ customer.get("/shops/:id", async (c) => {
   });
   return c.json({
     shop: { ...publicShop(shop), delivery_summary: deliverySummary(shop.delivery_config), queue_count: queueCount },
-    categories: cats.results,
+    // หมวดว่างไม่ส่งไป
+    categories: (cats.results as { id: string }[]).filter((x) => menuItems.some((i: any) => i.category_id === x.id)),
     // ลูกค้าไม่ต้องรู้ว่าวัตถุดิบตัวไหน เห็นแค่ "หมด" ที่เมนู/ตัวเลือก
     items: menuItems,
     ...publicPromos(live, menuItems),
@@ -123,7 +124,8 @@ async function openSlots(env: AppEnv["Bindings"], raw: Shop, t: number) {
   const shop = withBusy(raw, t);
   if (!shop.accept_pickup || !(shop.slot_capacity ?? 0)) return [];
   // วันหยุดที่ตั้งไว้: ไม่มีช่วงนัดรับ (นัดได้แค่วันนี้)
-  if (closureOn(parseClosures(shop.closures ?? null), bkkYmd(t))) return [];
+  const off = parseClosures(shop.closures ?? null);
+  if (closureOn(off, bkkYmd(t))) return [];
   const { results } = await env.DB.prepare(
     `SELECT pickup_at, COUNT(*) AS n FROM orders
      WHERE shop_id = ? AND pickup_at >= ? AND status NOT IN ('cancelled','rejected')
@@ -134,7 +136,8 @@ async function openSlots(env: AppEnv["Bindings"], raw: Shop, t: number) {
     .all<{ pickup_at: number; n: number }>();
   const taken: Record<number, number> = {};
   for (const r of results) taken[r.pickup_at] = r.n;
-  return pickupSlots(shop, t, shop.slot_capacity ?? 0, taken);
+  // ช่วงที่หยุดหรืองดรับที่ร้านไว้ นัดไม่ได้
+  return pickupSlots(shop, t, shop.slot_capacity ?? 0, taken).filter((x) => !partClosureAt(off, x.at) && !methodsOff(off, x.at).includes("pickup"));
 }
 
 // รูปร้าน/เมนู (สาธารณะ แคชได้นาน เพราะชื่อไฟล์เป็น hash)

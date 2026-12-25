@@ -47,6 +47,7 @@ import { adminAudit, bodyLimit, cors, csrfGuard, securityHeaders } from "./servi
 import { runDailyBilling } from "./services/billing.ts";
 import { errorRef, INBOX_DAYS, inboxScope } from "./services/notify.ts";
 import { bkkYmd } from "../shared/closures.ts";
+import { remindClosures } from "./services/closure-remind.ts";
 import { VERIFY_CLEAR } from "./services/orders.ts";
 import { oldPathRedirect } from "../shared/sites.ts";
 import type { Env } from "./types.ts";
@@ -259,6 +260,8 @@ export default {
       ctx.waitUntil(runBackup(env, t).then((r) => console.log("backup", JSON.stringify(r))));
       // แจ้งปัญหาออเดอร์: เตือนร้าน 1 ชม./12 ชม. · ร้านเงียบ 24 ชม. → ทีมงาน
       ctx.waitUntil(runProblemEscalation(env, t).then((r) => console.log("problems", JSON.stringify(r))));
+      // 18:00 เวลาไทย: เตือนร้านว่าพรุ่งนี้หยุด
+      ctx.waitUntil(remindClosures(env, t).then((r) => r && console.log("closures", JSON.stringify(r))));
       // 11:00 เวลาไทย: บอกแอดมินยอดโอนคืนร้านรอบวันนี้ (ใช้ cron 5 นาทีเดิม ไม่เพิ่ม trigger)
       ctx.waitUntil(notifyPaybackRound(env, t).then((r) => r && console.log("payback-round", JSON.stringify(r))));
       return;

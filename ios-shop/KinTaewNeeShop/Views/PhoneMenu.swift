@@ -7,8 +7,10 @@ struct PhoneMenu: View {
     let edit: Bool
     @StateObject private var menu = Loader<MenuResponse>("/shop/menu")
     @StateObject private var desk = MenuDesk()
-    @State private var newName = ""
+    @State private var view = MenuView()
+    @State private var allStock = false
     @State private var askCategory = false
+    @State private var askReopen = false
     @State private var askIngredient = false
     @State private var removing: Ingredient?
 
@@ -18,10 +20,8 @@ struct PhoneMenu: View {
                 if edit {
                     Menu {
                         Button("เพิ่มวัตถุดิบ", systemImage: "plus") { askIngredient = true }
-                        Button("เพิ่มหมวด", systemImage: "folder.badge.plus") {
-                            newName = ""
-                            askCategory = true
-                        }
+                        Button("จัดหมวด", systemImage: "folder") { askCategory = true }
+                        Button("แก้หลายเมนู", systemImage: "checklist") { withAnimation(Motion.move) { view.picks = [] } }.disabled(menu.data?.items.isEmpty != false)
                         if let ings = menu.data?.ingredients, !ings.isEmpty {
                             Menu("ลบวัตถุดิบ", systemImage: "trash") { ForEach(ings) { x in Button(x.name, role: .destructive) { removing = x } } }
                         }
@@ -33,24 +33,35 @@ struct PhoneMenu: View {
                     .buttonStyle(RowButtonStyle())
                 }
             }
+            if let d = menu.data, tabs(d).count > 1 { chips(tabs(d)) }
             PhoneScroll(refresh: { await menu.load() }) {
                 if let d = menu.data {
-                    stock(d.ingredients ?? [])
-                    ForEach(groups(d), id: \.id) { g in
-                        if !g.name.isEmpty { PhoneHead(g.name) }
+                    if view.picks == nil { stock(d.ingredients ?? []) }
+                    if d.items.count > MenuLimits.search { MenuSearch(text: $view.query) }
+                    if view.category == "out", view.picks == nil, edit {
+                        Button("เปิดขายทุกอย่างที่หมด") { askReopen = true }.buttonStyle(PhoneButtonStyle(look: .line, height: 48))
+                    }
+                    let list = groups(d)
+                    ForEach(list, id: \.id) { g in
+                        if !g.name.isEmpty { head(g) }
                         PhoneRows(data: g.items) { i in row(i, d.ingredients ?? []) }
                     }
+                    if list.isEmpty, !d.items.isEmpty { PintoEmpty(title: view.searching ? "ไม่พบเมนูนี้" : "ไม่มีเมนูในหมวดนี้") }
                     if d.items.isEmpty { PintoEmpty(title: "ยังไม่มีเมนู", sub: edit ? "แตะเพิ่มเมนูเพื่อเริ่มขาย" : "เจ้าของร้านเป็นคนเพิ่มเมนู") }
                 } else {
                     LoadingOrError(error: menu.error) { await menu.load() }
                 }
             }
+            if view.picks != nil { BulkBar(menu: menu, desk: desk, view: $view).transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
         .phoneRoot()
         .task { await menu.load() }
-        .alert("เพิ่มหมวด", isPresented: $askCategory) {
-            TextField("เช่น เครื่องดื่ม", text: $newName)
-            Button("เพิ่ม") { create("/shop/menu/categories") }
+        .sheet(isPresented: $askCategory) { CategorySheet(menu: menu) }
+        .confirm("เปิดขายทุกอย่างที่หมด?", isPresented: $askReopen) {
+            Button("เปิดทั้งหมด") {
+                desk.reopen(menu)
+                view.category = "all"
+            }
             Button("ยกเลิก", role: .cancel) {}
         }
         .sheet(isPresented: $askIngredient) { IngredientSheet(menu: menu) }
@@ -60,14 +71,43 @@ struct PhoneMenu: View {
         }
     }
 
+    /// แถบหมวดใต้หัว อยู่กับที่ตอนเลื่อน
+    private func tabs(_ d: MenuResponse) -> [(id: String, title: String)] {
+        let out = d.items.filter { !$0.sellable }.count
+        return [("all", "ทั้งหมด \(d.items.count)")] + (out > 0 ? [("out", "หมดอยู่ \(out)")] : [])
+            + (d.categories ?? []).map { c in (c.id, "\(c.name) \(d.items.filter { $0.categoryId == c.id }.count)") }
+    }
+
+    private func chips(_ list: [(id: String, title: String)]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) { ForEach(list, id: \.id) { c in Chip(title: c.title, on: view.category == c.id) { view.category = c.id } } }.padding(.horizontal, 16)
+        }
+        .padding(.top, 4).padding(.bottom, 10)
+    }
+
+    /// ชื่อหมวด กับปุ่มปิดเปิดทั้งหมวด
+    private func head(_ g: Group) -> some View {
+        let open = g.items.contains(where: \.available)
+        return HStack {
+            PhoneHead(g.name)
+            Spacer(minLength: 0)
+            if edit, view.picks == nil, !view.searching, view.category != "out", !g.id.isEmpty {
+                Button(open ? "ปิดทั้งหมวด" : "เปิดทั้งหมวด") { Task { _ = await desk.apply(menu, g.items, ["available": !open]) } }
+                    .font(.b(14, .semibold)).foregroundStyle(Theme.brandDark).frame(minHeight: 44).padding(.bottom, -10)
+                    .accessibilityLabel("\(open ? "ปิด" : "เปิด")ทั้งหมวด \(g.name)")
+            }
+        }
+    }
+
     private struct Group { let id: String; let name: String; let items: [MenuItem] }
 
     /// มีหมวด = แยกกล่องตามหมวด · ไม่มี = กล่องเดียว
     private func groups(_ d: MenuResponse) -> [Group] {
         let cats = d.categories ?? []
         let known = Set(cats.map(\.id))
-        let rest = d.items.filter { !($0.categoryId.map(known.contains) ?? false) }
-        let out = cats.map { c in Group(id: c.id, name: c.name, items: d.items.filter { $0.categoryId == c.id }) } + [Group(id: "", name: cats.isEmpty || rest.count == d.items.count ? "" : "ไม่มีหมวด", items: rest)]
+        let items = d.items.filter(view.shows)
+        let rest = items.filter { !($0.categoryId.map(known.contains) ?? false) }
+        let out = cats.map { c in Group(id: c.id, name: c.name, items: items.filter { $0.categoryId == c.id }) } + [Group(id: "", name: cats.isEmpty || rest.count == items.count ? "" : "ไม่มีหมวด", items: rest)]
         return out.filter { !$0.items.isEmpty }
     }
 
@@ -80,7 +120,7 @@ struct PhoneMenu: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("แตะวัตถุดิบที่หมด เมนูที่ใช้จะปิดให้เอง").font(.b(14)).foregroundStyle(Theme.muted)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
-                    ForEach(ings) { x in
+                    ForEach(allStock ? ings : ings.enumerated().filter { $0.offset < MenuLimits.stock || !$0.element.available }.map(\.element)) { x in
                         Button { desk.patch(menu, "/shop/ingredients/\(x.id)", x.id, ["available": !x.available]) } label: {
                             HStack(spacing: 6) {
                                 Text(x.name).font(.b(16, .bold)).lineLimit(1).minimumScaleFactor(0.75)
@@ -100,6 +140,10 @@ struct PhoneMenu: View {
                         .accessibilityLabel(x.available ? "\(x.name) มีของ แตะเมื่อหมด" : "\(x.name) หมด แตะเมื่อมีของ")
                     }
                 }
+                if ings.count > MenuLimits.stock {
+                    Button(allStock ? "ย่อวัตถุดิบ" : "ดูวัตถุดิบทั้งหมด \(ings.count)") { withAnimation(Motion.move) { allStock.toggle() } }
+                        .font(.b(15, .semibold)).foregroundStyle(Theme.brandDark).frame(minHeight: 44)
+                }
             }
         }
     }
@@ -107,15 +151,31 @@ struct PhoneMenu: View {
     private func row(_ i: MenuItem, _ ings: [Ingredient]) -> some View {
         let why = i.why(ings)
         return HStack(spacing: 12) {
-            if edit { NavigationLink(value: Route.phone(.item(i.id))) { info(i, why) }.buttonStyle(RowButtonStyle()).accessibilityHint("แตะเพื่อแก้เมนู") } else { info(i, why) }
-            Toggle("ขาย \(i.name)", isOn: Binding(get: { i.sellable }, set: { on in
-                if on, i.available, let why { Toast.show("\(why) เปิดวัตถุดิบก่อนถึงจะขายได้") } else { desk.patch(menu, "/shop/menu/items/\(i.id)", i.id, ["available": on]) }
-            }))
-            .labelsHidden().tint(Theme.brand)
-            .disabled(desk.working.contains(i.id))
+            if let picks = view.picks {
+                Button {
+                    Haptic.tap()
+                    view.tap(i.id)
+                } label: { HStack(spacing: 12) { PickBox(on: picks.contains(i.id)); info(i, why) } }
+                    .buttonStyle(RowButtonStyle())
+                    .accessibilityAddTraits(picks.contains(i.id) ? .isSelected : [])
+            } else {
+                if edit { NavigationLink(value: Route.phone(.item(i.id))) { info(i, why) }.buttonStyle(RowButtonStyle()).accessibilityHint("แตะเพื่อแก้เมนู") } else { info(i, why) }
+                Toggle("ขาย \(i.name)", isOn: Binding(get: { i.sellable }, set: { on in
+                    if on, i.available, let why { Toast.show("\(why) เปิดวัตถุดิบก่อนถึงจะขายได้") } else if edit { desk.flip(menu, i, on) } else { desk.patch(menu, "/shop/menu/items/\(i.id)", i.id, ["available": on]) }
+                }))
+                .labelsHidden().tint(Theme.brand)
+                .disabled(desk.working.contains(i.id))
+            }
         }
         .frame(minHeight: 73)
         .opacity(desk.working.contains(i.id) ? 0.6 : 1)
+        .contextMenu {
+            if edit, view.picks == nil {
+                Button(i.available ? "ปิดขาย" : "เปิดขาย", systemImage: i.available ? "eye.slash" : "eye") { desk.flip(menu, i, !i.available) }
+                Button("เลือกหลายเมนู", systemImage: "checklist") { withAnimation(Motion.move) { view.picks = [i.id] } }
+                Button("ลบ", systemImage: "trash", role: .destructive) { Task { _ = await desk.apply(menu, [i], ["deleted": true]) } }
+            }
+        }
     }
 
     private func info(_ i: MenuItem, _ why: String?) -> some View {
@@ -136,12 +196,6 @@ struct PhoneMenu: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-    }
-
-    private func create(_ path: String) {
-        let name = String(newName.trimmingCharacters(in: .whitespaces).prefix(40))
-        guard !name.isEmpty else { return }
-        Task { if !(await menu.run { try await APIClient.shared.run("POST", path, ["name": name]) }) { Toast.show(menu.error ?? "บันทึกไม่สำเร็จ") } }
     }
 }
 

@@ -1277,6 +1277,423 @@ button.sa-note {
   padding: 0 4px 6px;
   font-size: 17px;
 }
+.sa-group-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sa-group-h button,
+.sa-bulk .link {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--brand-dark, #9a3412);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sa-menu-list .sa-group-h h2 {
+  padding-bottom: 0;
+}
+.sa-item.pick .box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--sa-dim);
+  border-radius: 8px;
+  color: #fff;
+}
+.sa-item.pick.on .box {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+/* แถบแก้หลายเมนู: ลอยเหนือแถบล่าง */
+.sa-bulk {
+  position: sticky;
+  z-index: 20;
+  bottom: calc(72px + env(safe-area-inset-bottom));
+  margin-top: 14px;
+  padding: 6px 12px 12px;
+  border: 1px solid var(--sa-line);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.16);
+}
+.sa-bulk .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sa-bulk .acts button {
+  flex: 1 0 auto;
+  min-width: 88px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--sa-line);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--sa-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sa-bulk .acts button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sa-bulk .acts .bad {
+  color: #991b1b;
+}
+/* โปรและโค้ดส่วนลด */
+.sa-segs a {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border-radius: 11px;
+  color: #5c5c61;
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.sa-segs a[aria-current="page"] {
+  background: #fff;
+  color: var(--sa-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.1);
+}
+.sa-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.sa-stats > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 84px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: #fff;
+}
+.sa-sheet .sa-stats > div {
+  background: var(--sa-bg);
+}
+.sa-stats .lbl {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  color: var(--sa-muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+.sa-stats strong {
+  font-size: 20px;
+  line-height: 1.3;
+}
+.sa-info {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -12px -14px -12px 0;
+  border: 0;
+  background: none;
+  color: var(--sa-muted);
+  cursor: pointer;
+}
+.sa-steps {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.sa-steps i {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--sa-hair);
+}
+.sa-steps .on {
+  background: var(--brand);
+}
+.sa-deals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sa-deals li {
+  padding: 8px 16px 12px;
+  border-radius: 18px;
+  background: #fff;
+}
+.sa-deals .top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sa-deals .top .txt {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.sa-deals button.txt {
+  cursor: pointer;
+}
+.sa-deals strong {
+  font-size: 17px;
+}
+.sa-deals p {
+  margin: 0;
+  font-size: 15px;
+}
+.sa-deals .acts {
+  display: flex;
+  gap: 4px;
+  margin: 4px -8px -8px;
+}
+.sa-deals .acts button {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--sa-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sa-deals .acts .bad {
+  margin-left: auto;
+  color: #991b1b;
+}
+.sa-deals .acts button:disabled {
+  opacity: 0.4;
+}
+.sa-sum {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--sa-tint);
+  font-size: 15px;
+}
+.sa-deal-acts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+.sa-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 96px;
+}
+.sa-bars i {
+  flex: 1;
+  border-radius: 3px 3px 0 0;
+  background: var(--sa-hair);
+}
+.sa-bars .on {
+  background: var(--brand);
+}
+.sa-uses {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sa-uses li {
+  display: grid;
+  grid-template-columns: 1fr auto 72px 72px;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  border-bottom: 1px solid var(--sa-hair);
+}
+.sa-uses li > :nth-child(n + 3) {
+  text-align: right;
+}
+/* วันหยุดร้าน */
+.sa-card {
+  padding: 16px;
+  border-radius: 20px;
+  background: #fff;
+}
+.sa-holiday {
+  display: grid;
+  gap: 14px;
+  align-items: start;
+}
+@media (min-width: 1000px) {
+  .sa-holiday {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.sa-holiday-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+}
+.sa-holiday-row + .sa-holiday-row {
+  border-top: 1px solid var(--sa-hair);
+}
+.sa-holiday-row .txt {
+  flex: 1;
+  display: grid;
+}
+.month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.month-head button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sa-bg);
+  color: var(--sa-ink);
+  font: inherit;
+  font-size: 22px;
+  cursor: pointer;
+}
+.month-head button:disabled {
+  opacity: 0.35;
+}
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 2px;
+  margin-top: 6px;
+}
+.month-grid .wd {
+  padding: 6px 0;
+  color: var(--sa-muted);
+  font-size: 13px;
+  text-align: center;
+}
+.month-grid button {
+  position: relative;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sa-ink);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.month-grid button:disabled {
+  color: var(--sa-dim);
+  cursor: default;
+}
+.month-grid .on {
+  background: var(--sa-tint);
+}
+.month-grid .edge {
+  border-radius: 12px;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 700;
+}
+.month-grid [class*="m-"]::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  left: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #991b1b;
+}
+.month-grid .m-part::after {
+  background: none;
+  border: 1.5px solid #991b1b;
+}
+.month-grid .edge::after {
+  border-color: #fff;
+  background: #fff;
+}
+.sa-links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+}
+@media (max-width: 699.98px) {
+  /* หมวดติดบนตอนเลื่อน */
+  .sa-menu-side {
+    display: contents;
+  }
+  .sa-cats {
+    position: sticky;
+    z-index: 6;
+    top: 0;
+    padding-block: 8px;
+    background: var(--sa-bg, #f6f6f6);
+  }
+}
+/* ข้อความ "เลิกทำ" ไม่ทับปุ่มของแถบแก้หลายเมนู */
+body:has(.sa-bulk) .toast:not(.top) {
+  bottom: 236px;
+}
+@media (min-width: 700px) {
+  body:has(.sa-bulk) .toast:not(.top) {
+    bottom: 128px;
+  }
+}
+.sa-catlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sa-catlist li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 60px;
+  border-bottom: 1px solid var(--sa-hair);
+}
+.sa-catlist .name {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  display: grid;
+  align-content: center;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sa-catlist .name span {
+  color: var(--sa-muted);
+  font-size: 14px;
+}
+.sa-catlist .sa-round:disabled {
+  opacity: 0.35;
+}
 .sa-items {
   margin: 0;
   padding: 0 16px;
@@ -1489,6 +1906,9 @@ button.sa-note {
   }
   .sa-side-h {
     padding-top: 12px;
+  }
+  .sa-bulk {
+    bottom: 16px;
   }
   .sa-menu-list .sa-items,
   .sa-page > .sa-items {
@@ -1956,6 +2376,9 @@ button.sa-note {
   flex-wrap: wrap;
   gap: 8px;
   margin: 4px 0;
+}
+.sa-chips + .input {
+  margin-top: 4px;
 }
 .sa-chips .chip {
   min-height: 44px;

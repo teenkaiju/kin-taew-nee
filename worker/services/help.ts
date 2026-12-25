@@ -49,6 +49,10 @@ const ALLOWED: [method: string, path: RegExp][] = [
   ["POST", /^\/menu\/categories$/],
   ["POST", /^\/menu\/items$/],
   ["PATCH", /^\/menu\/items\/[^/]+$/],
+  ["PATCH", /^\/menu\/categories\/[^/]+$/],
+  ["PATCH", /^\/menu\/bulk$/],
+  ["PUT", /^\/menu\/order$/],
+  ["POST", /^\/menu\/reopen$/],
   ["POST", /^\/menu\/items\/[^/]+\/image$/],
   ["GET", /^\/ingredient-names$/],
   ["POST", /^\/ingredients$/],
@@ -209,6 +213,21 @@ export function describeEdit(method: string, path: string, before: Snap, after: 
     return { area, summary: parts.join(" · ") || "บันทึกการตั้งค่า (ไม่มีอะไรเปลี่ยน)" };
   }
   if (path === "/menu/categories") return { area: "menu", summary: `เพิ่มหมวด "${String(body?.name ?? "").slice(0, 40)}"` };
+  if (path.startsWith("/menu/categories/"))
+    return { area: "menu", summary: body?.deleted ? "ลบหมวด" : `เปลี่ยนชื่อหมวดเป็น "${String(body?.name ?? "").slice(0, 40)}"` };
+  if (path === "/menu/order") return { area: "menu", summary: "เรียงลำดับเมนูหรือหมวดใหม่" };
+  if (path === "/menu/reopen") return { area: "menu", summary: "เปิดขายทุกอย่างที่หมด" };
+  if (path === "/menu/bulk") {
+    const n = Array.isArray(body?.ids) ? body.ids.length : 0;
+    const add = Number(body?.price_add ?? 0);
+    const what = [
+      "available" in (body ?? {}) ? (body?.available ? "เปิดขาย" : "ปิดขาย") : "",
+      add ? `ราคา ${add > 0 ? "+" : "-"}${fmtBaht(Math.abs(add))}` : "",
+      "category_id" in (body ?? {}) ? "ย้ายหมวด" : "",
+      "deleted" in (body ?? {}) ? (body?.deleted ? "ลบ" : "เลิกลบ") : "",
+    ].filter(Boolean);
+    return { area: "menu", summary: `${what.join(" · ")} ${n} เมนู` };
+  }
   if (path === "/ingredients")
     return {
       area: "ingredients",

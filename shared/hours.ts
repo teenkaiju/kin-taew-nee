@@ -1,5 +1,5 @@
 /** เวลาเปิด-ปิดร้าน (ใช้ทั้งเซิร์ฟเวอร์และหน้าเว็บ) — นาทีนับจากเที่ยงคืน เวลาไทย, days[0] = วันอาทิตย์ */
-import { bkkYmd, closureOn, parseClosures } from "./closures.ts";
+import { bkkYmd, closureOn, parseClosures, partClosureAt } from "./closures.ts";
 
 /** ค่าใน shops.closed_until ที่แปลว่า "ปิดรับออเดอร์ชั่วคราว": ปิดจนกว่าร้านจะกดเปิดเอง (ปี 2100) */
 export const PAUSED_UNTIL = 4102444800;
@@ -64,7 +64,10 @@ const isPaused = (s: { closed_until?: number | null }) => (s.closed_until ?? 0) 
 /** ร้านเปิดรับออเดอร์ตอนนี้ไหม: ปิดชั่วคราวและวันหยุด = ปิดเสมอ · โหมดอัตโนมัติดูตารางเวลา (เว้นกดปิดร้านวันนี้) ไม่งั้นดูสวิตช์ */
 export function isShopOpen(s: OpenRow, epochSec: number): boolean {
   if (isPaused(s)) return false;
-  if (s.closures && closureOn(parseClosures(s.closures), bkkYmd(epochSec))) return false;
+  if (s.closures) {
+    const off = parseClosures(s.closures);
+    if (closureOn(off, bkkYmd(epochSec)) || partClosureAt(off, epochSec)) return false;
+  }
   const h = parseHours(s.hours ?? null);
   if (!h.auto) return Boolean(s.is_open);
   if ((s.closed_until ?? 0) > epochSec) return false;
@@ -95,14 +98,27 @@ export function dayCloseAt(h: Hours, epochSec: number): number {
 /** ร้านจะเปิดเองอีกทีเมื่อไร (null = เปิดอยู่ ปิดชั่วคราว หรือต้องกดเปิดเอง) */
 export function nextOpenAt(s: OpenRow, epochSec: number): number | null {
   const h = parseHours(s.hours ?? null);
-  if (!h.auto || openState(s, epochSec) !== "closed") return null;
+  if (openState(s, epochSec) !== "closed") return null;
   const off = parseClosures(s.closures ?? null);
+  // หยุดเฉพาะช่วง: จบช่วงแล้วเปิดเอง ถ้าเวลานั้นร้านควรเปิดอยู่
+  const part = partClosureAt(off, epochSec);
+  if (part) {
+    const end = Math.floor((epochSec + 7 * 3600) / 86400) * 86400 - 7 * 3600 + part.at![1] * 60;
+    if (isShopOpen(s, end)) return end;
+  }
+  if (!h.auto) return null;
   const from = Math.max(epochSec, s.closed_until ?? 0);
   const today = nextMidnight(epochSec) - 86400;
   for (let i = 0; i < 60; i++) {
     const start = today + i * 86400;
     if (closureOn(off, bkkYmd(start))) continue;
-    for (const [a, b] of h.days[bkkClock(start).day]) if (start + b * 60 > from) return Math.max(start + a * 60, from);
+    for (const [a, b] of h.days[bkkClock(start).day]) {
+      if (start + b * 60 <= from) continue;
+      let at = Math.max(start + a * 60, from);
+      const p = partClosureAt(off, at);
+      if (p) at = start + p.at![1] * 60;
+      if (at < start + b * 60) return at;
+    }
   }
   return null;
 }

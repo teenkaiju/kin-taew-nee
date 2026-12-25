@@ -1,3 +1,4 @@
+import { categoryIdeas } from "../../shared/category-names.ts";
 import { groupsOf, pickedGroups } from "../../shared/dishes.ts";
 import { maskBadWords } from "../../shared/clean-words.ts";
 import { INGREDIENT_NAMES, sameKey, suggestIngredients } from "../../shared/ingredient-names.ts";
@@ -38,7 +39,7 @@ import { helpGuard, helpShop } from "../services/help.ts";
 import { supportUnreadForShop } from "./support.ts";
 import { hideShopMoney, isStaffOnly, staffGuard, staffShop } from "../services/staff.ts";
 import { busyUpdate } from "../../shared/busy.ts";
-import { cleanClosures, parseClosures } from "../../shared/closures.ts";
+import { cleanClosures, keepExtras, parseClosures } from "../../shared/closures.ts";
 import { holdState } from "../../shared/shop-hold.ts";
 import { parseReviewTags } from "../../shared/review-tags.ts";
 
@@ -240,7 +241,7 @@ shop.patch("/", async (c) => {
   if ("queue_auto" in b) set("queue_auto", b.queue_auto ? 1 : 0);
   if ("delivery_config" in b) set("delivery_config", JSON.stringify(parseDeliveryConfig(JSON.stringify(b.delivery_config))));
   // วันหยุดร้าน: ทิ้งช่วงที่จบแล้ว/ไกลเกิน 1 ปี · ว่าง = ไม่มีวันหยุด
-  if ("closures" in b) set("closures", JSON.stringify(cleanClosures(b.closures, now())));
+  if ("closures" in b) set("closures", JSON.stringify(cleanClosures(keepExtras(b.closures, parseClosures(s.closures ?? null)), now())));
   if (!sets.length) return c.json({ shop: viewFor(c, s) });
   await c.env.DB.prepare(`UPDATE shops SET ${sets.join(", ")} WHERE id = ?`)
     .bind(...vals, s.id)
@@ -343,6 +344,11 @@ shop.get("/menu", async (c) => {
       return { ...st, available: i.available, sellable: st.available, image_url: imageUrl(i.image_key) };
     }),
     ingredients: ings.results,
+    // หมวดที่ร้านยังไม่มี เรียงตามเมนูของร้าน
+    category_ideas: categoryIdeas(
+      (cats.results as { name: string }[]).map((x) => x.name),
+      items.results.map((i: any) => i.name)
+    ),
     cuisines: CUISINES,
   });
 });
@@ -355,6 +361,93 @@ shop.post("/menu/categories", async (c) => {
   const id = newId();
   await c.env.DB.prepare("INSERT INTO menu_categories (id, shop_id, name, sort) VALUES (?, ?, ?, ?)").bind(id, s.id, name, now()).run();
   return c.json({ id });
+});
+
+shop.patch("/menu/categories/:id", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const b = await c.req.json<Record<string, unknown>>();
+  const id = c.req.param("id");
+  if (b.deleted) {
+    // เมนูไม่หาย แค่ไม่มีหมวด
+    const [, r] = await c.env.DB.batch([
+      c.env.DB.prepare("UPDATE menu_items SET category_id = NULL WHERE category_id = ? AND shop_id = ?").bind(id, s.id),
+      c.env.DB.prepare("DELETE FROM menu_categories WHERE id = ? AND shop_id = ?").bind(id, s.id),
+    ]);
+    return r.meta.changes ? c.json({ ok: true }) : c.json({ error: "ไม่พบหมวด" }, 404);
+  }
+  const name = str(b.name, 40);
+  if (!name) return c.json({ error: "กรุณาใส่ชื่อหมวด" }, 400);
+  const r = await c.env.DB.prepare("UPDATE menu_categories SET name = ? WHERE id = ? AND shop_id = ?").bind(name, id, s.id).run();
+  return r.meta.changes ? c.json({ ok: true }) : c.json({ error: "ไม่พบหมวด" }, 404);
+});
+
+const MAX_BULK = 300;
+const idList = (v: unknown) => (Array.isArray(v) ? [...new Set(v.map((x) => str(x, 40)).filter(Boolean))].slice(0, MAX_BULK + 1) : []);
+
+/** เรียงลำดับใหม่: ส่ง id ครบตามลำดับที่ต้องการ · items หรือ categories */
+shop.put("/menu/order", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const b = await c.req.json<Record<string, unknown>>();
+  const table = "categories" in b ? "menu_categories" : "menu_items";
+  const ids = idList("categories" in b ? b.categories : b.items);
+  if (!ids.length || ids.length > MAX_BULK) return c.json({ error: "ลำดับไม่ถูกต้อง" }, 400);
+  await c.env.DB.prepare(
+    `UPDATE ${table} SET sort = (SELECT key FROM json_each(?1) WHERE value = ${table}.id) WHERE shop_id = ?2 AND id IN (SELECT value FROM json_each(?1))`
+  )
+    .bind(JSON.stringify(ids), s.id)
+    .run();
+  return c.json({ ok: true });
+});
+
+/** แก้หลายเมนูพร้อมกัน: available · category_id · price_add (สตางค์ บวกหรือลบ) · deleted (false = เลิกลบ) */
+shop.patch("/menu/bulk", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const b = await c.req.json<Record<string, unknown>>();
+  const ids = idList(b.ids);
+  if (!ids.length) return c.json({ error: "เลือกเมนูก่อน" }, 400);
+  if (ids.length > MAX_BULK) return c.json({ error: `แก้ได้ครั้งละไม่เกิน ${MAX_BULK} เมนู` }, 400);
+  const sets: string[] = [];
+  const vals: unknown[] = [];
+  const where = b.deleted === false ? "" : " AND deleted_at IS NULL";
+  if ("available" in b) (sets.push("available = ?"), vals.push(b.available ? 1 : 0));
+  if ("deleted" in b) (sets.push("deleted_at = ?"), vals.push(b.deleted ? now() : null));
+  if ("category_id" in b) {
+    const cat = str(b.category_id, 40) || null;
+    if (cat && !(await c.env.DB.prepare("SELECT 1 FROM menu_categories WHERE id = ? AND shop_id = ?").bind(cat, s.id).first()))
+      return c.json({ error: "ไม่พบหมวด" }, 404);
+    (sets.push("category_id = ?"), vals.push(cat));
+  }
+  const json = JSON.stringify(ids);
+  if ("price_add" in b) {
+    const add = Number(b.price_add);
+    if (!Number.isInteger(add) || !add) return c.json({ error: "ราคาไม่ถูกต้อง" }, 400);
+    const low = await c.env.DB.prepare(
+      "SELECT name FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL AND price + ? <= 0 AND id IN (SELECT value FROM json_each(?)) LIMIT 1"
+    )
+      .bind(s.id, add, json)
+      .first<{ name: string }>();
+    if (low) return c.json({ error: `${low.name} ราคาจะเหลือ 0 หรือติดลบ` }, 400);
+    (sets.push("price = price + ?"), vals.push(add));
+  }
+  if (!sets.length) return c.json({ ok: true, changed: 0 });
+  const r = await c.env.DB.prepare(`UPDATE menu_items SET ${sets.join(", ")} WHERE shop_id = ?${where} AND id IN (SELECT value FROM json_each(?))`)
+    .bind(...vals, s.id, json)
+    .run();
+  return c.json({ ok: true, changed: r.meta.changes });
+});
+
+/** เปิดขายทุกอย่างที่หมด: เมนูที่ปิดไว้และวัตถุดิบที่หมด */
+shop.post("/menu/reopen", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE menu_items SET available = 1 WHERE shop_id = ? AND available = 0 AND deleted_at IS NULL").bind(s.id),
+    c.env.DB.prepare("UPDATE ingredients SET available = 1 WHERE shop_id = ? AND available = 0").bind(s.id),
+  ]);
+  return c.json({ ok: true });
 });
 
 shop.post("/menu/items", async (c) => {
@@ -1097,6 +1190,33 @@ shop.get("/discount-codes", async (c) => {
   return c.json({
     codes: results.map((r) => ({ ...r, description: describeDiscount(r), expired: r.ends_at != null && r.ends_at < t })),
     month: { uses: month_stats?.uses ?? 0, discount_total: month_stats?.discount_total ?? 0 },
+  });
+});
+
+/** ผลของโค้ดหนึ่งตัว: 30 วันล่าสุดรายวัน และออเดอร์ล่าสุดที่ใช้ (ไม่มีชื่อลูกค้า) · นับเฉพาะที่ร้านรับเงินแล้ว */
+shop.get("/discount-codes/:id/stats", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const code = await c.env.DB.prepare("SELECT id FROM discount_codes WHERE id = ? AND shop_id = ?").bind(c.req.param("id"), s.id).first<{ id: string }>();
+  if (!code) return c.json({ error: "ไม่พบโค้ด" }, 404);
+  const paid = "discount_code_id = ? AND paid_at IS NOT NULL AND status NOT IN ('rejected','cancelled')";
+  const t = now();
+  const [days, total, orders] = await Promise.all([
+    c.env.DB.prepare(`SELECT date(paid_at + 25200, 'unixepoch') AS d, COUNT(*) AS uses FROM orders WHERE ${paid} AND paid_at >= ? GROUP BY d`)
+      .bind(code.id, t - 30 * 86400)
+      .all<{ d: string; uses: number }>(),
+    c.env.DB.prepare(`SELECT COUNT(*) AS uses, COALESCE(SUM(discount), 0) AS discount, COALESCE(SUM(total), 0) AS sales FROM orders WHERE ${paid}`)
+      .bind(code.id)
+      .first<{ uses: number; discount: number; sales: number }>(),
+    c.env.DB.prepare(`SELECT code, total, discount, paid_at FROM orders WHERE ${paid} ORDER BY paid_at DESC LIMIT 20`)
+      .bind(code.id)
+      .all<{ code: string; total: number; discount: number; paid_at: number }>(),
+  ]);
+  const by = new Map(days.results.map((x) => [x.d, x.uses]));
+  return c.json({
+    days: Array.from({ length: 30 }, (_, i) => bkkDay(t - (29 - i) * 86400)).map((d) => ({ d, uses: by.get(d) ?? 0 })),
+    total: total ?? { uses: 0, discount: 0, sales: 0 },
+    orders: orders.results,
   });
 });
 

@@ -18,7 +18,7 @@ import { useRoomy } from "@/lib/use-wide.ts";
 import { bkkClock, currentSlot, fmtMinute } from "@shared/hours.ts";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
 import { ItemSheet } from "@/features/customer/components/ItemSheet.tsx";
-import { ClosureBox, HoursTable, Reviews, ShopCodes, openLine, type MenuItem, type ShopDetail } from "@/features/customer/pages/ShopPage.tsx";
+import { ClosureBox, PartClosureBox, HoursTable, Reviews, ShopCodes, openLine, type MenuItem, type ShopDetail } from "@/features/customer/pages/ShopPage.tsx";
 import { Mark, WideDialog, WideHead, WideIcon, shopLabel } from "./kit.tsx";
 import { initialOf } from "@/lib/initial.ts";
 
@@ -150,6 +150,7 @@ export default function WideShop({ shopId, data, cart, setCart, distance, mapUrl
             </>
           )}
           {shop.closure && <ClosureBox c={shop.closure} />}
+          {!shop.closure?.now && shop.closure_part && <PartClosureBox c={shop.closure_part} />}
           {seated && <div className="w-note ok">{t("สแกนโต๊ะ {0} แล้ว", { 0: seated })}</div>}
           {noDineIn && <div className="w-note">{t("ร้านนี้ยังไม่เปิดสั่งแบบกินที่ร้าน · สั่งแบบอื่นได้ตามปกติ")}</div>}
           {!shop.is_open && !shop.closure?.now && <div className="w-note">{t("ปิดอยู่ · สั่งไม่ได้ตอนนี้")}</div>}
