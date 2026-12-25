@@ -134,6 +134,20 @@
 - Cloudflare → `kin-taew-nee` → Logs (เปิด observability ไว้แล้ว) · cron ค่าแพลตฟอร์ม log ขึ้นต้นด้วย `billing`, ลบข้อมูลเก่า/เข้ารหัสย้อนหลัง ขึ้นต้นด้วย `cleanup`
 - ใครทำอะไรในแอปแอดมิน: ตาราง `admin_audit`
 
+## ช่องทางเข้าสู่ระบบ: ช่องที่เตรียมไว้ (เจ้าของจะมาต่อทีหลัง 25 ธ.ค.)
+โค้ดครบทุกช่องแล้ว ใส่ค่าแล้วปุ่มขึ้นเอง ยังไม่ใส่ = ปุ่มไม่ขึ้น ไม่มีปุ่มที่กดแล้วพัง
+
+| ช่องทาง | สถานะ | สิ่งที่ต้องใส่ | ใส่ที่ไหน |
+|---|---|---|---|
+| Google เว็บ 3 เว็บ + แอปลูกค้า iOS | ใช้ได้แล้ว | - | - |
+| Google แอปร้านค้า iOS | ใช้ client ของแอปลูกค้าไปก่อน | iOS OAuth client ของ `com.kintaewnee.shop` | `ios-shop/KinTaewNeeShop/App/Config.swift` (`googleIOSClientID`) + ต่อท้าย `GOOGLE_APP_CLIENT_IDS` ใน `wrangler.jsonc` |
+| Apple แอป iOS ทั้งสอง | รอบัญชี Apple Developer | เปิดความสามารถใน App ID | หัวข้อ "Sign in with Apple" ด้านล่าง (`APPLE_APP_CLIENT_IDS` ใส่ให้แล้ว) |
+| อีเมล + รหัสผ่าน (เว็บ + iOS + Android) | รอบัญชีส่งอีเมล | `EMAIL_PROVIDER` `EMAIL_API_KEY` `EMAIL_FROM` | `npx wrangler secret put …` (หัวข้ออีเมลด้านบน) |
+| LINE เว็บ | รอ channel | `LINE_CHANNEL_ID` `LINE_CHANNEL_SECRET` | `npx wrangler secret put …` (หัวข้อ LINE ด้านบน) |
+| LINE ในแอป iOS | หลังบ้านพร้อม (`/auth/app/line`) ปุ่มในแอปยังไม่ทำ | channel เดียวกับเว็บ + LINE SDK | ทำเมื่อเจ้าของต้องการ |
+
+เช็กว่าช่องไหนเปิดแล้ว: เปิด `/api/auth/config` ของเว็บลูกค้า
+
 ## Sign in with Apple
 1. ต้องมี Apple Developer Program · Certificates, Identifiers & Profiles → Identifiers → `com.kintaewnee.customer` และ `com.kintaewnee.shop` → ติ๊ก **Sign in with Apple** (ตัวร้านค้าเลือก "Group with an existing primary App ID" = ตัวลูกค้า จะได้เป็นบัญชีเดียวกัน)
 2. ไฟล์ `Release.entitlements` ของทั้งสองแอปใส่ไว้แล้วและใช้เฉพาะแบบ Release · ลงเครื่องตัวเองจาก Xcode (Debug ทีมฟรี) ปุ่มจะซ่อนเอง
