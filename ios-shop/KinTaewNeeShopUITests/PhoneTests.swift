@@ -123,7 +123,11 @@ final class PhoneTests: XCTestCase {
     /// กฎสโตร์: แจ้งลูกค้าให้ทีมงานจากห้องแชท
     func test2ReportCustomer() {
         open("?chat=ci-o2")
-        tap(button("แจ้งหรือบล็อกลูกค้า"), "ปุ่มธง")
+        // แตะที่ตำแหน่งปุ่มจริงบนแถบบน (ปุ่มเมนูบนแถบนำทาง ระบบทดสอบชอบพยายามเลื่อนหาก่อน)
+        let flag = button("แจ้งหรือบล็อกลูกค้า")
+        XCTAssertTrue(flag.waitForExistence(timeout: 40), "ไม่เห็นปุ่มธง · บนจอ: " + screen())
+        sleep(2)
+        flag.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         see("บล็อกลูกค้า")
         shot("23-flag")
         tap(app.buttons["แจ้งทีมงาน"].firstMatch, "แจ้งทีมงาน")
