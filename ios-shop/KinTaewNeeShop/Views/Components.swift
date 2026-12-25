@@ -425,6 +425,9 @@ struct StatBox: View {
     let value: String
     var sub: String?
     var hot = false
+    /// มีคำอธิบาย: ขึ้นปุ่ม ⓘ แทนบรรทัดเล็ก ช่องจึงสูงเท่ากัน
+    var info: String?
+    @State private var explain = false
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label).font(.kCaption).foregroundStyle(hot ? Theme.brandDark : Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
@@ -435,6 +438,13 @@ struct StatBox: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(hot ? Theme.brandTint : Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(alignment: .bottomTrailing) {
+            if info != nil {
+                Button { explain = true } label: { Image(systemName: "info.circle").font(.system(size: 16)).foregroundStyle(Theme.muted).frame(width: 44, height: 44) }
+                    .accessibilityLabel("\(label) คืออะไร")
+            }
+        }
+        .alert(label, isPresented: $explain) { Button("เข้าใจแล้ว") {} } message: { Text(info ?? "") }
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(hot ? Theme.brand.opacity(0.4) : Theme.line))
         .accessibilityElement(children: .combine)
     }

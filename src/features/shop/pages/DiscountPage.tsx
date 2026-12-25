@@ -3,7 +3,12 @@ import { api, baht } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { locale, t } from "@/lib/i18n.ts";
-import { InfoIcon } from "@/features/shop/icons.tsx";
+import { Glyph } from "@/features/shop/icons.tsx";
+import { DealStats, DealTabs } from "@/features/shop/components/Deals.tsx";
+import { PintoEmpty, Sheet, Switch } from "@/features/shop/components/Sheet.tsx";
+import { codeRisk, runningOut } from "@shared/deal-checks.ts";
+import { describeDiscount } from "@shared/discount.ts";
+import { toast } from "@/lib/motion.tsx";
 
 type Code = {
   id: string;
@@ -88,12 +93,13 @@ function statusOf(c: Code): [string, "ok" | "warn" | "bad" | ""] {
 }
 
 /** โค้ดส่วนลดของร้าน: ร้านสร้างเอง ส่วนลดออกจากเงินของร้าน ใช้ได้ 1 โค้ดต่อออเดอร์ */
-export default function DiscountPage() {
+export default function DiscountPage({ shopId }: { shopId: string }) {
   const [data, setData] = useState<Data | null>(() => last("/shop/discount-codes"));
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [form, setForm] = useState<Form>(EMPTY);
   const [busy, setBusy] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
 
   const load = useCallback(
     () =>
@@ -106,10 +112,12 @@ export default function DiscountPage() {
     load();
   }, [load]);
 
-  function open(c: Code | null) {
+  /** copy = เอาเงื่อนไขเดิมไปตั้งเป็นโค้ดใหม่ (ชื่อต้องไม่ซ้ำ) */
+  function open(c: Code | null, copy = false) {
     setError(null);
-    setForm(c ? formOf(c) : { ...EMPTY, starts: today() });
-    setEditing(c ? c.id : "new");
+    setViewing(null);
+    setForm(c ? (copy ? { ...formOf(c), code: "", starts: today(), ends: "" } : formOf(c)) : { ...EMPTY, starts: today() });
+    setEditing(c && !copy ? c.id : "new");
   }
 
   async function save() {
@@ -132,6 +140,7 @@ export default function DiscountPage() {
       if (editing === "new") await api("/shop/discount-codes", { method: "POST", json: body });
       else await api(`/shop/discount-codes/${editing}`, { method: "PATCH", json: body });
       setEditing(null);
+      toast(t("บันทึกโค้ดแล้ว"));
       load();
     } catch (e: any) {
       setError(e.message);
@@ -153,109 +162,89 @@ export default function DiscountPage() {
   const live = data.codes.filter((c) => statusOf(c)[1] === "ok").length;
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm({ ...form, [k]: v });
 
-  return (
-    <div className="stack shop-discount" style={{ gap: 16 }}>
-      <div className="row between wrap">
-        <h1 style={{ fontSize: 26 }}>{t("โค้ดส่วนลด")}</h1>
-        {editing === null && (
-          <button className="btn primary" onClick={() => open(null)}>
-            {t("+ สร้างโค้ดใหม่")}
-          </button>
-        )}
-      </div>
-      <div className="stat-row">
-        <div className="stat">
-          <div className="small muted">{t("โค้ดที่เปิดอยู่")}</div>
-          <div className="v">{live}</div>
-        </div>
-        <div className="stat">
-          <div className="small muted">{t("ใช้เดือนนี้")}</div>
-          <div className="v">{t("{n} ครั้ง", { n: data.month.uses })}</div>
-        </div>
-        <div className="stat">
-          <div className="small muted">{t("ส่วนลดที่ให้ไปเดือนนี้")}</div>
-          <div className="v price">{baht(data.month.discount_total)}</div>
-          <div className="small muted">{t("ออกจากเงินของร้านเอง")}</div>
-        </div>
-      </div>
-      <ErrorBox message={error} />
+  const seen = data.codes.find((c) => c.id === viewing) ?? null;
+  const terms = (c: Code) =>
+    [
+      c.audience === "new" ? t("ลูกค้าใหม่ของร้าน") : t("ทุกคน"),
+      c.ends_at ? t("ถึง {0}", { 0: day(c.ends_at) }) : t("ไม่มีวันหมด"),
+      !c.show_public ? t("ไม่แสดงในหน้าร้าน") : "",
+    ].filter(Boolean);
+  // ค่าที่จะบันทึก ใช้เขียนประโยคสรุปและเตือน
+  const rule = {
+    kind: form.kind,
+    value: form.kind === "baht" ? (satang(form.value) ?? 0) : Number(form.value) || 0,
+    min_order: satang(form.min_order) ?? 0,
+    max_discount: form.kind === "percent" ? satang(form.max_discount) : null,
+  };
+  const risk = codeRisk(rule);
 
-      <div className="shop-promo-grid">
-        <div className="stack" style={{ gap: 12 }}>
-          {data.codes.length === 0 ? (
-            <div className="empty">{t('ยังไม่มีโค้ดส่วนลด กด "สร้างโค้ดใหม่" เพื่อเริ่ม')}</div>
-          ) : (
-            <div className="shop-codes">
-              <div className="shop-codes-head">
-                <h2>{t("โค้ดทั้งหมด")}</h2>
-                <span className="small muted">{t("กดสวิตช์เพื่อปิดหรือเปิดโค้ด")}</span>
-              </div>
-              {data.codes.map((c) => {
-                const [label, tone] = statusOf(c);
-                const until = c.ends_at ? new Date(c.ends_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" }) : null;
-                return (
-                  <div key={c.id} className="shop-code-row">
-                    <span className="stack" style={{ gap: 2, minWidth: 0 }}>
-                      <span className="row" style={{ gap: 6 }}>
-                        <strong className="code">{c.code}</strong>
-                        <span className={`badge ${tone}`}>{label}</span>
-                      </span>
-                      <span className="desc">{c.description}</span>
-                      <span className="small muted">
-                        {[
-                          c.audience === "new" ? t("ลูกค้าใหม่ของร้าน") : t("ทุกคน"),
-                          until ? t("ถึง {0}", { 0: until }) : t("ไม่มีวันหมด"),
-                          !c.show_public ? t("ไม่แสดงในหน้าร้าน") : "",
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    </span>
-                    <span className="stack use" style={{ gap: 4 }}>
-                      <span className="desc">{t("ใช้ไป {0}", { 0: c.total_limit != null ? `${c.used} / ${c.total_limit}` : String(c.used) })}</span>
-                      {c.total_limit ? (
-                        <span className="shop-bar" aria-hidden="true">
-                          <span style={{ width: `${Math.min(100, (c.used / c.total_limit) * 100)}%` }} />
-                        </span>
-                      ) : null}
-                    </span>
-                    {c.admin_suspended_at ? (
-                      <div className="notice suspended">{t("ทีมกินแถวนี้ระงับโค้ดนี้: {0}", { 0: c.admin_suspend_reason ?? "" })}</div>
-                    ) : (
-                      <>
-                        <button
-                          role="switch"
-                          aria-checked={!!c.active}
-                          className={`shop-toggle${c.active ? " on" : ""}`}
-                          aria-label={t("เปิดใช้โค้ด {0}", { 0: c.code })}
-                          onClick={() => toggle(c)}
-                        >
-                          <span />
-                        </button>
-                        <button className="btn edit" onClick={() => open(c)}>
-                          {t("แก้")}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          <div className="shop-info-box">
-            <InfoIcon />
-            <span>{t("ใช้ได้ 1 โค้ดต่อออเดอร์ ลดจากค่าอาหาร (ไม่รวมค่าส่ง) ปิดโค้ดแล้ว ออเดอร์ที่ใช้ไปแล้วไม่เปลี่ยน")}</span>
-          </div>
-        </div>
-        {editing !== null && (
+  return (
+    <div className="sa-page wide">
+      <div className="sa-title">
+        <h1>{t("โปรและโค้ดส่วนลด")}</h1>
+        <button className="sa-cap ink" onClick={() => open(null)} aria-haspopup="dialog">
+          {t("+ สร้างโค้ดใหม่")}
+        </button>
+      </div>
+      <DealTabs at="codes" />
+      <DealStats
+        rows={[
+          { label: t("โค้ดที่เปิดอยู่"), value: String(live) },
+          { label: t("ใช้เดือนนี้"), value: t("{n} ครั้ง", { n: data.month.uses }) },
+          {
+            label: t("ส่วนลดเดือนนี้"),
+            value: baht(data.month.discount_total),
+            info: (
+              <>
+                <p>{t("ส่วนลดออกจากเงินของร้านเอง ลูกค้าโอนยอดหลังหักส่วนลดแล้ว")}</p>
+                <p>{t("ใช้ได้ 1 โค้ดต่อออเดอร์ ลดจากค่าอาหาร (ไม่รวมค่าส่ง) ปิดโค้ดแล้ว ออเดอร์ที่ใช้ไปแล้วไม่เปลี่ยน")}</p>
+              </>
+            ),
+          },
+        ]}
+      />
+      {editing === null && <ErrorBox message={error} />}
+      {data.codes.length === 0 ? (
+        <div className="empty">{t('ยังไม่มีโค้ดส่วนลด กด "สร้างโค้ดใหม่" เพื่อเริ่ม')}</div>
+      ) : (
+        <ul className="sa-deals">
+          {data.codes.map((c) => {
+            const [label, tone] = statusOf(c);
+            const soon = tone === "ok" ? runningOut(c, Date.now() / 1000) : null;
+            return (
+              <li key={c.id}>
+                <div className="top">
+                  <button type="button" className="txt" onClick={() => setViewing(c.id)} aria-haspopup="dialog" aria-label={t("ดูโค้ด {0}", { 0: c.code })}>
+                    <strong className="code">{c.code}</strong>
+                    <span className={`badge ${tone}`}>{label}</span>
+                    {soon && <span className="badge warn">{"left" in soon ? t("เหลือ {0} สิทธิ์", { 0: soon.left }) : t("หมดใน {0} วัน", { 0: soon.days })}</span>}
+                    <Glyph name="chev-r" size={16} />
+                  </button>
+                  {!c.admin_suspended_at && <Switch on={!!c.active} label={t("เปิดใช้โค้ด {0}", { 0: c.code })} onChange={() => toggle(c)} />}
+                </div>
+                <p>{c.description}</p>
+                <p className="small muted">
+                  {[t("ใช้ไป {0}", { 0: c.total_limit != null ? `${c.used} / ${c.total_limit}` : String(c.used) }), ...terms(c)].join(" · ")}
+                </p>
+                {c.admin_suspended_at && <div className="notice suspended">{t("ทีมกินแถวนี้ระงับโค้ดนี้: {0}", { 0: c.admin_suspend_reason ?? "" })}</div>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {seen && (
+        <CodeDetail c={seen} shopId={shopId} terms={terms(seen)} onEdit={() => open(seen)} onCopy={() => open(seen, true)} onClose={() => setViewing(null)} />
+      )}
+      {editing !== null && (
+        <Sheet title={editing === "new" ? t("สร้างโค้ดใหม่") : t("แก้โค้ด {0}", { 0: form.code })} wide onClose={() => !busy && setEditing(null)}>
           <form
-            className="card stack"
+            className="stack"
+            style={{ gap: 16 }}
             onSubmit={(e) => {
               e.preventDefault();
               save();
             }}
           >
-            <h2>{editing === "new" ? t("สร้างโค้ดใหม่") : t("แก้โค้ด {0}", { 0: form.code })}</h2>
             <label className="field">
               {t("ชื่อโค้ด")}
               <input
@@ -385,17 +374,162 @@ export default function DiscountPage() {
               <input type="checkbox" checked={form.show_public} onChange={(e) => set("show_public", e.target.checked)} />
               <span>{t("แสดงโค้ดในหน้าร้าน ให้ลูกค้าเห็นและกดใช้ได้")}</span>
             </label>
-            <div className="row wrap">
-              <button className="btn primary spacer" type="submit" disabled={busy || !form.code || !form.value}>
-                {busy ? t("กำลังบันทึก…") : t("บันทึกโค้ด")}
-              </button>
-              <button className="btn" type="button" onClick={() => setEditing(null)} disabled={busy}>
-                {t("ยกเลิก")}
-              </button>
-            </div>
+            {rule.value > 0 && (
+              <div className="sa-sum">
+                <strong>{form.code || t("โค้ดนี้")}</strong>
+                <span>{describeDiscount(rule)}</span>
+                <span>
+                  {[
+                    form.audience === "new" ? t("ลูกค้าใหม่ของร้าน") : t("ทุกคน"),
+                    form.per_user ? t("คนละ {0} ครั้ง", { 0: form.per_user }) : t("ใช้ซ้ำได้ไม่จำกัด"),
+                    form.total_limit ? t("รวม {0} สิทธิ์", { 0: form.total_limit }) : "",
+                    form.ends ? t("ถึง {0}", { 0: day(dayEnd(form.ends)) }) : t("ไม่มีวันหมด"),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </div>
+            )}
+            {risk && (
+              <div className="notice warn">
+                {risk === "free" ? t("ออเดอร์เล็กอาจเหลือ 0 บาท ตั้งซื้อขั้นต่ำให้มากกว่าส่วนลด") : t("ลดเกินครึ่งราคา ส่วนลดออกจากเงินของร้าน ตรวจตัวเลขอีกครั้งก่อนบันทึก")}
+              </div>
+            )}
+            <ErrorBox message={error} />
+            <button className="sv2-btn primary sa-block" type="submit" disabled={busy || !form.code || !form.value}>
+              {busy ? t("กำลังบันทึก…") : t("บันทึกโค้ด")}
+            </button>
           </form>
-        )}
-      </div>
+        </Sheet>
+      )}
     </div>
   );
 }
+
+type Stats = {
+  days: { d: string; uses: number }[];
+  total: { uses: number; discount: number; sales: number };
+  orders: { code: string; total: number; discount: number; paid_at: number }[];
+};
+
+/** รายละเอียดโค้ด: ผลลัพธ์ กราฟ 30 วัน เงื่อนไข ออเดอร์ที่ใช้ · คัดลอก แชร์ ทำสำเนา */
+function CodeDetail({
+  c,
+  shopId,
+  terms,
+  onEdit,
+  onCopy,
+  onClose,
+}: {
+  c: Code;
+  shopId: string;
+  terms: string[];
+  onEdit: () => void;
+  onCopy: () => void;
+  onClose: () => void;
+}) {
+  const [data, setData] = useState<Stats | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<Stats>(`/shop/discount-codes/${c.id}/stats`).then(setData, (e) => setError(e.message));
+  }, [c.id]);
+  const copy = async (text: string, said: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(said);
+    } catch {
+      toast(text);
+    }
+  };
+  const message = t("ใช้โค้ด {0} {1} ที่กินแถวนี้", { 0: c.code, 1: c.description });
+  async function share() {
+    // เว็บร้านอยู่คนละที่อยู่กับเว็บลูกค้า
+    const url = `${location.origin.replace("-shop.", ".")}/s/${shopId}`;
+    if (!navigator.share) return copy(`${message} ${url}`, t("คัดลอกข้อความแล้ว"));
+    try {
+      await navigator.share({ text: message, url });
+    } catch {}
+  }
+  const most = Math.max(1, ...(data?.days.map((x) => x.uses) ?? []));
+  const label = (d: string) => new Date(`${d}T00:00:00+07:00`).toLocaleDateString(locale(), { day: "numeric", month: "short" });
+  return (
+    <Sheet title={c.code} sub={c.description} wide onClose={onClose}>
+      <div className="stack" style={{ gap: 16 }}>
+        <div className="sa-deal-acts">
+          <button type="button" className="sv2-btn" onClick={() => copy(c.code, t("คัดลอกโค้ดแล้ว"))}>
+            {t("คัดลอก")}
+          </button>
+          <button type="button" className="sv2-btn" onClick={share}>
+            {t("แชร์")}
+          </button>
+          <button type="button" className="sv2-btn" onClick={onCopy}>
+            {t("ทำสำเนา")}
+          </button>
+          {!c.admin_suspended_at && (
+            <button type="button" className="sv2-btn" onClick={onEdit}>
+              {t("แก้ไข")}
+            </button>
+          )}
+        </div>
+        <p className="muted" style={{ margin: 0 }}>
+          {[
+            ...terms,
+            c.per_user_limit ? t("คนละ {0} ครั้ง", { 0: c.per_user_limit }) : t("ใช้ซ้ำได้ไม่จำกัด"),
+            c.total_limit != null ? t("รวม {0} สิทธิ์", { 0: c.total_limit }) : t("ไม่จำกัดสิทธิ์"),
+          ].join(" · ")}
+        </p>
+        <ErrorBox message={error} />
+        {!data ? (
+          !error && <Loading />
+        ) : (
+          <>
+            <DealStats
+              rows={[
+                { label: t("ใช้แล้ว"), value: t("{n} ครั้ง", { n: data.total.uses }) },
+                { label: t("ยอดขาย"), value: baht(data.total.sales) },
+                { label: t("ส่วนลด"), value: baht(data.total.discount) },
+              ]}
+            />
+            {data.total.uses === 0 ? (
+              <PintoEmpty title={t("ยังไม่มีคนใช้โค้ดนี้")} sub={t("แชร์โค้ดให้ลูกค้าได้จากปุ่มด้านบน")} />
+            ) : (
+              <div className="stack" style={{ gap: 6 }}>
+                <strong>{t("การใช้ 30 วันล่าสุด")}</strong>
+                <div className="sa-bars" role="img" aria-label={t("ใช้ {0} ครั้งใน 30 วัน", { 0: data.days.reduce((s, x) => s + x.uses, 0) })}>
+                  {data.days.map((x) => (
+                    <i
+                      key={x.d}
+                      className={x.uses ? "on" : ""}
+                      style={{ height: `${Math.max(4, (x.uses / most) * 100)}%` }}
+                      title={`${label(x.d)} · ${x.uses}`}
+                    />
+                  ))}
+                </div>
+                <div className="row between small muted">
+                  <span>{label(data.days[0].d)}</span>
+                  <span>{t("วันนี้")}</span>
+                </div>
+              </div>
+            )}
+            {data.orders.length > 0 && (
+              <div className="stack" style={{ gap: 4 }}>
+                <strong>{t("ออเดอร์ที่ใช้โค้ดนี้")}</strong>
+                <ul className="sa-uses">
+                  {data.orders.map((o) => (
+                    <li key={o.code + o.paid_at}>
+                      <span>#{o.code}</span>
+                      <span className="muted">{day(o.paid_at)}</span>
+                      <span className="muted">-{baht(o.discount)}</span>
+                      <b>{baht(o.total)}</b>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+const day = (sec: number) => new Date(sec * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" });

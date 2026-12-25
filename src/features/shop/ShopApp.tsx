@@ -254,7 +254,7 @@ export default function ShopApp({ path }: { path: string }) {
       ) : path === "/shop/promos" ? (
         <PromosPage />
       ) : path === "/shop/discounts" ? (
-        <DiscountPage />
+        <DiscountPage shopId={shop.id} />
       ) : path === "/shop/reviews" ? (
         <ReviewsPage />
       ) : path === "/shop/tokens" ? (

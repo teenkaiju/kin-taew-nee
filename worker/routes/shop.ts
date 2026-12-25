@@ -1193,6 +1193,33 @@ shop.get("/discount-codes", async (c) => {
   });
 });
 
+/** ผลของโค้ดหนึ่งตัว: 30 วันล่าสุดรายวัน และออเดอร์ล่าสุดที่ใช้ (ไม่มีชื่อลูกค้า) · นับเฉพาะที่ร้านรับเงินแล้ว */
+shop.get("/discount-codes/:id/stats", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const code = await c.env.DB.prepare("SELECT id FROM discount_codes WHERE id = ? AND shop_id = ?").bind(c.req.param("id"), s.id).first<{ id: string }>();
+  if (!code) return c.json({ error: "ไม่พบโค้ด" }, 404);
+  const paid = "discount_code_id = ? AND paid_at IS NOT NULL AND status NOT IN ('rejected','cancelled')";
+  const t = now();
+  const [days, total, orders] = await Promise.all([
+    c.env.DB.prepare(`SELECT date(paid_at + 25200, 'unixepoch') AS d, COUNT(*) AS uses FROM orders WHERE ${paid} AND paid_at >= ? GROUP BY d`)
+      .bind(code.id, t - 30 * 86400)
+      .all<{ d: string; uses: number }>(),
+    c.env.DB.prepare(`SELECT COUNT(*) AS uses, COALESCE(SUM(discount), 0) AS discount, COALESCE(SUM(total), 0) AS sales FROM orders WHERE ${paid}`)
+      .bind(code.id)
+      .first<{ uses: number; discount: number; sales: number }>(),
+    c.env.DB.prepare(`SELECT code, total, discount, paid_at FROM orders WHERE ${paid} ORDER BY paid_at DESC LIMIT 20`)
+      .bind(code.id)
+      .all<{ code: string; total: number; discount: number; paid_at: number }>(),
+  ]);
+  const by = new Map(days.results.map((x) => [x.d, x.uses]));
+  return c.json({
+    days: Array.from({ length: 30 }, (_, i) => bkkDay(t - (29 - i) * 86400)).map((d) => ({ d, uses: by.get(d) ?? 0 })),
+    total: total ?? { uses: 0, discount: 0, sales: 0 },
+    orders: orders.results,
+  });
+});
+
 shop.post("/discount-codes", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);

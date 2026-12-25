@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { DealStats, DealTabs, Steps } from "@/features/shop/components/Deals.tsx";
+import { Sheet, Switch } from "@/features/shop/components/Sheet.tsx";
+import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
+import { promoIsDeep, runningOut } from "@shared/deal-checks.ts";
+import { toast } from "@/lib/motion.tsx";
 import { getLang, locale, t } from "@/lib/i18n.ts";
 import { DAY_EN, DAY_TH } from "@shared/hours.ts";
 import {
@@ -44,7 +49,6 @@ const KIND_LABEL: Record<PromoKind, [string, string]> = {
   spend: ["ซื้อครบลด", "ครบ X บาท ลด Y หรือส่งฟรี"],
   bogo: ["ซื้อ 1 แถม 1", "เมนูที่เลือก"],
 };
-const BADGE: Record<PromoKind, string> = { combo: "ชุดคอมโบ", item: "ลดราคา", spend: "ซื้อครบ", bogo: "1 แถม 1" };
 
 const EMPTY: Form = {
   kind: "combo",
@@ -124,6 +128,8 @@ export default function PromosPage() {
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [form, setForm] = useState<Form>(EMPTY);
   const [busy, setBusy] = useState(false);
+  /** 1 แบบ · 2 รายละเอียด · 3 ช่วงเวลาและตรวจ */
+  const [step, setStep] = useState(1);
 
   const load = useCallback(
     () =>
@@ -142,10 +148,13 @@ export default function PromosPage() {
   const byId = useMemo(() => new Map(menu.map((m) => [m.id, m])), [menu]);
   const nameOf = (id: string) => byId.get(id)?.name;
 
-  function open(p: Promo | null) {
+  /** แก้โปรเดิม · copy = เอาค่าเดิมไปสร้างใหม่ (ใช้อีกครั้ง) · kind = เริ่มจากการ์ดแบบที่แตะ */
+  function open(p: Promo | null, opts: { copy?: boolean; kind?: PromoKind } = {}) {
     setError(null);
-    setForm(p ? formOf(p) : EMPTY);
-    setEditing(p ? p.id : "new");
+    const f = p ? formOf(p) : { ...EMPTY, kind: opts.kind ?? "combo" };
+    setForm(opts.copy ? { ...f, ends: "" } : f);
+    setEditing(p && !opts.copy ? p.id : "new");
+    setStep(p || opts.kind ? 2 : 1);
   }
 
   async function save() {
@@ -162,6 +171,7 @@ export default function PromosPage() {
       if (editing === "new") await api("/shop/promotions", { method: "POST", json: body });
       else await api(`/shop/promotions/${editing}`, { method: "PATCH", json: body });
       setEditing(null);
+      toast(t("บันทึกโปรโมชันแล้ว"));
       load();
     } catch (e: any) {
       setError(e.message);
@@ -180,7 +190,7 @@ export default function PromosPage() {
   }
 
   async function remove(p: Promo) {
-    if (!confirm(t("ลบโปร {0}? ออเดอร์ที่ใช้ไปแล้วไม่เปลี่ยน", { 0: p.name }))) return;
+    if (!(await shopAsk({ title: t("ลบโปร {0}?", { 0: p.name }), body: t("ออเดอร์ที่ใช้ไปแล้วไม่เปลี่ยน"), ok: t("ลบ"), danger: true }))) return;
     try {
       await api(`/shop/promotions/${p.id}/delete`, { method: "POST" });
       if (editing === p.id) setEditing(null);
@@ -213,231 +223,280 @@ export default function PromosPage() {
     return [t("นอกช่วงเวลา"), "warn"];
   };
 
+  const draft = { kind: form.kind, config: configOf(form) } as Pick<Promo, "kind" | "config">;
+  const until = (sec: number) => new Date(sec * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" });
+  const when = form.timed ? scheduleText({ days: [...form.days].sort((x, y) => x - y), from: toMin(form.from), to: toMin(form.to) }) : t("ทุกวัน");
+  const kindCards = (pick: (k: PromoKind) => void, on?: PromoKind) => (
+    <div className="promo-kinds">
+      {(Object.keys(KIND_LABEL) as PromoKind[]).map((k) => (
+        <button key={k} type="button" className={on === k ? "on" : ""} onClick={() => pick(k)}>
+          <b>{t(KIND_LABEL[k][0])}</b>
+          <span className="small muted">{t(KIND_LABEL[k][1])}</span>
+        </button>
+      ))}
+    </div>
+  );
+  const full = data.promotions.length >= data.max;
+
   return (
-    <div className="stack shop-promo" style={{ gap: 16 }}>
-      <div className="row between wrap">
-        <h1 style={{ fontSize: 26 }}>{t("ส่งเสริมการขาย")}</h1>
-        {editing === null && (
-          <button className="btn primary" onClick={() => open(null)} disabled={data.promotions.length >= data.max}>
+    <div className="sa-page wide">
+      <div className="sa-title">
+        <h1>{t("โปรและโค้ดส่วนลด")}</h1>
+        {data.promotions.length > 0 && (
+          <button className="sa-cap ink" onClick={() => open(null)} disabled={full} aria-haspopup="dialog">
             {t("+ สร้างโปรโมชัน")}
           </button>
         )}
       </div>
-      <div className="stat-row">
-        <div className="stat">
-          <div className="small muted">{t("ใช้อยู่ตอนนี้")}</div>
-          <div className="v">{liveCount}</div>
-        </div>
-        <div className="stat">
-          <div className="small muted">{t("ออเดอร์ที่ได้โปร 30 วัน")}</div>
-          <div className="v">{t("{n} ออเดอร์", { n: data.month.orders })}</div>
-        </div>
-        <div className="stat">
-          <div className="small muted">{t("ส่วนลดจากโปร 30 วัน")}</div>
-          <div className="v price">{baht(data.month.saving)}</div>
-          <div className="small muted">{t("ออกจากเงินของร้านเอง")}</div>
-        </div>
-      </div>
-      <div className="notice">{t("โปรคิดอัตโนมัติในตะกร้า 1 เมนูได้ 1 โปร (เอาที่ลดมากกว่า) ซื้อครบลดใช้ได้ 1 โปรต่อออเดอร์ แล้วจึงหักโค้ดส่วนลด")}</div>
-      <ErrorBox message={error} />
-
-      <div className="shop-promo-grid">
-        {data.promotions.length === 0 && editing === null && <div className="empty">{t('ยังไม่มีโปรโมชัน กด "สร้างโปรโมชัน" เพื่อเริ่ม')}</div>}
-        {data.promotions.length > 0 && (
-          <section className="stack" style={{ gap: 10 }}>
-            <h2 style={{ fontSize: 16 }}>{t("โปรของร้าน")}</h2>
-            {data.promotions.map((p) => {
-              const [label, tone] = statusOf(p);
-              return (
-                <div key={p.id} className="card row wrap shop-promo-card" style={{ gap: 12, alignItems: "center" }}>
-                  <span className="shop-kind">{t(BADGE[p.kind])}</span>
-                  <div className="stack spacer" style={{ gap: 2, minWidth: 200 }}>
+      <DealTabs at="promos" />
+      <DealStats
+        rows={[
+          { label: t("ใช้อยู่ตอนนี้"), value: String(liveCount) },
+          { label: t("ออเดอร์ 30 วัน"), value: String(data.month.orders) },
+          {
+            label: t("ส่วนลด 30 วัน"),
+            value: baht(data.month.saving),
+            info: (
+              <>
+                <p>{t("ส่วนลดออกจากเงินของร้านเอง ลูกค้าโอนยอดหลังหักส่วนลดแล้ว")}</p>
+                <p>{t("โปรคิดอัตโนมัติในตะกร้า 1 เมนูได้ 1 โปร (เอาที่ลดมากกว่า) ซื้อครบลดใช้ได้ 1 โปรต่อออเดอร์ แล้วจึงหักโค้ดส่วนลด")}</p>
+              </>
+            ),
+          },
+        ]}
+      />
+      {editing === null && <ErrorBox message={error} />}
+      {data.promotions.length === 0 && (
+        <section className="stack" style={{ gap: 10 }}>
+          <h2 style={{ fontSize: 17, margin: 0 }}>{t("ยังไม่มีโปร เลือกแบบที่อยากทำ")}</h2>
+          {kindCards((kind) => open(null, { kind }))}
+        </section>
+      )}
+      {data.promotions.length > 0 && (
+        <ul className="sa-deals">
+          {data.promotions.map((p) => {
+            const [label, tone] = statusOf(p);
+            const over = p.ends_at != null && p.ends_at < nowSec;
+            const soon = p.active && !over ? runningOut({ ends_at: p.ends_at }, nowSec) : null;
+            return (
+              <li key={p.id}>
+                <div className="top">
+                  <span className="txt">
                     <strong>{p.name}</strong>
-                    <span className="small muted">
-                      {describe(p)} · {p.schedule ? scheduleText(p.schedule) : t("ทุกวัน")}
-                      {p.ends_at ? ` · ${t("ถึง {0}", { 0: new Date(p.ends_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" }) })}` : ""}
-                    </span>
-                  </div>
-                  <span className={`badge ${tone}`}>{label}</span>
-                  <label className="check">
-                    <input type="checkbox" checked={!!p.active} onChange={() => toggle(p)} />
-                    <span>{t("เปิดใช้")}</span>
-                  </label>
-                  <button className="btn sm" onClick={() => open(p)}>
-                    {t("แก้ไข")}
+                    <span className={`badge ${tone}`}>{label}</span>
+                    {soon && "days" in soon && <span className="badge warn">{t("หมดใน {0} วัน", { 0: soon.days })}</span>}
+                  </span>
+                  {!over && <Switch on={!!p.active} label={t("เปิดใช้ {0}", { 0: p.name })} onChange={() => toggle(p)} />}
+                </div>
+                <p>{describe(p)}</p>
+                <p className="small muted">
+                  {p.schedule ? scheduleText(p.schedule) : t("ทุกวัน")}
+                  {p.ends_at ? ` · ${t("ถึง {0}", { 0: until(p.ends_at) })}` : ""}
+                </p>
+                <div className="acts">
+                  <button onClick={() => open(p)}>{t("แก้ไข")}</button>
+                  <button disabled={full} onClick={() => open(p, { copy: true })}>
+                    {over || !p.active ? t("ใช้อีกครั้ง") : t("ทำสำเนา")}
                   </button>
-                  <button className="btn sm danger" onClick={() => remove(p)} aria-label={t("ลบโปร {0}", { 0: p.name })}>
+                  <button className="bad" onClick={() => remove(p)} aria-label={t("ลบโปร {0}", { 0: p.name })}>
                     {t("ลบ")}
                   </button>
                 </div>
-              );
-            })}
-            <span className="small muted">{t("ชุดที่มีเมนู/วัตถุดิบหมด จะหมดตามอัตโนมัติ")}</span>
-          </section>
-        )}
-        {editing !== null && (
-          <form
-            className="card stack"
-            onSubmit={(e) => {
-              e.preventDefault();
-              save();
-            }}
-          >
-            <h2>{editing === "new" ? t("สร้างโปรโมชัน") : t("แก้โปร {0}", { 0: form.name })}</h2>
-            <div className="promo-kinds" role="radiogroup" aria-label={t("ประเภทโปร")}>
-              {(Object.keys(KIND_LABEL) as PromoKind[]).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  role="radio"
-                  aria-checked={form.kind === k}
-                  className={form.kind === k ? "on" : ""}
-                  disabled={editing !== "new" && form.kind !== k}
-                  onClick={() => setForm({ ...form, kind: k, mode: k === "spend" || k === "item" ? form.mode : "baht" })}
-                >
-                  <b>{t(KIND_LABEL[k][0])}</b>
-                  <span className="small muted">{t(KIND_LABEL[k][1])}</span>
-                </button>
-              ))}
-            </div>
-            <label className="field">
-              {t("ชื่อโปร")}
-              <input className="input" value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={60} placeholder={t("เช่น ชุดอิ่มคุ้ม")} required />
-            </label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {data.promotions.length > 0 && <span className="small muted">{t("ชุดที่มีเมนู/วัตถุดิบหมด จะหมดตามอัตโนมัติ")}</span>}
+      {editing !== null && (
+        <Sheet
+          title={editing !== "new" ? t("แก้โปร {0}", { 0: form.name }) : step === 1 ? t("เลือกแบบโปร") : t(KIND_LABEL[form.kind][0])}
+          wide
+          onClose={() => !busy && setEditing(null)}
+        >
+          <Steps at={step} of={3} />
+          {step === 1 ? (
+            kindCards((kind) => {
+              setForm({ ...form, kind, mode: kind === "spend" || kind === "item" ? form.mode : "baht" });
+              setStep(2);
+            }, form.kind)
+          ) : (
+            <form
+              className="stack"
+              style={{ gap: 16 }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (step === 2) return setStep(3);
+                save();
+              }}
+            >
+              {step === 2 && (
+                <>
+                  <label className="field">
+                    {t("ชื่อโปร")}
+                    <input
+                      className="input"
+                      value={form.name}
+                      onChange={(e) => set("name", e.target.value)}
+                      maxLength={60}
+                      placeholder={t("เช่น ชุดอิ่มคุ้ม")}
+                      required
+                    />
+                  </label>
 
-            {form.kind === "combo" && <ComboFields form={form} setForm={setForm} items={comboable} byId={byId} hidden={menu.length - comboable.length} />}
+                  {form.kind === "combo" && <ComboFields form={form} setForm={setForm} items={comboable} byId={byId} hidden={menu.length - comboable.length} />}
 
-            {form.kind === "item" && (
-              <>
-                <fieldset className="stack" style={{ gap: 6, border: 0, padding: 0, margin: 0 }}>
-                  <legend className="small muted" style={{ marginBottom: 4 }}>
-                    {t("เมนูที่ลดราคา")}
-                  </legend>
-                  <div className="promo-pick">
-                    {menu.map((m) => (
-                      <label key={m.id} className="check">
-                        <input
-                          type="checkbox"
-                          checked={form.itemIds.includes(m.id)}
-                          onChange={(e) => set("itemIds", e.target.checked ? [...form.itemIds, m.id] : form.itemIds.filter((x) => x !== m.id))}
-                        />
-                        <span>
-                          {m.name} <span className="muted">{baht(m.price)}</span>
+                  {form.kind === "item" && (
+                    <>
+                      <fieldset className="stack" style={{ gap: 6, border: 0, padding: 0, margin: 0 }}>
+                        <legend className="small muted" style={{ marginBottom: 4 }}>
+                          {t("เมนูที่ลดราคา")}
+                        </legend>
+                        <div className="promo-pick">
+                          {menu.map((m) => (
+                            <label key={m.id} className="check">
+                              <input
+                                type="checkbox"
+                                checked={form.itemIds.includes(m.id)}
+                                onChange={(e) => set("itemIds", e.target.checked ? [...form.itemIds, m.id] : form.itemIds.filter((x) => x !== m.id))}
+                              />
+                              <span>
+                                {m.name} <span className="muted">{baht(m.price)}</span>
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      </fieldset>
+                      <AmountFields form={form} set={set} modes={["baht", "percent"]} />
+                      {form.value && form.itemIds.length > 0 && (
+                        <span className="small" style={{ color: "var(--ok)" }}>
+                          {form.itemIds
+                            .slice(0, 3)
+                            .map((id) => {
+                              const m = byId.get(id);
+                              if (!m) return "";
+                              const cfg = configOf(form) as ItemConfig;
+                              return `${m.name} ${baht(m.price - itemUnitSaving(cfg, m.price))}`;
+                            })
+                            .join(" · ")}
+                          {form.itemIds.length > 3 ? " …" : ""}
                         </span>
+                      )}
+                    </>
+                  )}
+
+                  {form.kind === "spend" && (
+                    <>
+                      <label className="field">
+                        {t("ซื้อครบ (บาท)")}
+                        <input
+                          className="input"
+                          inputMode="decimal"
+                          value={form.min}
+                          onChange={(e) => set("min", e.target.value)}
+                          required
+                          style={{ maxWidth: 200 }}
+                        />
                       </label>
-                    ))}
-                  </div>
-                </fieldset>
-                <AmountFields form={form} set={set} modes={["baht", "percent"]} />
-                {form.value && form.itemIds.length > 0 && (
-                  <span className="small" style={{ color: "var(--ok)" }}>
-                    {form.itemIds
-                      .slice(0, 3)
-                      .map((id) => {
-                        const m = byId.get(id);
-                        if (!m) return "";
-                        const cfg = configOf(form) as ItemConfig;
-                        return `${m.name} ${baht(m.price - itemUnitSaving(cfg, m.price))}`;
-                      })
-                      .join(" · ")}
-                    {form.itemIds.length > 3 ? " …" : ""}
-                  </span>
-                )}
-              </>
-            )}
+                      <AmountFields form={form} set={set} modes={["baht", "percent", "free_delivery"]} />
+                      {form.mode === "free_delivery" && <span className="small muted">{t("ใช้กับออเดอร์ร้านส่งเท่านั้น ค่าส่งเป็น 0")}</span>}
+                    </>
+                  )}
 
-            {form.kind === "spend" && (
-              <>
-                <label className="field">
-                  {t("ซื้อครบ (บาท)")}
-                  <input
-                    className="input"
-                    inputMode="decimal"
-                    value={form.min}
-                    onChange={(e) => set("min", e.target.value)}
-                    required
-                    style={{ maxWidth: 200 }}
-                  />
-                </label>
-                <AmountFields form={form} set={set} modes={["baht", "percent", "free_delivery"]} />
-                {form.mode === "free_delivery" && <span className="small muted">{t("ใช้กับออเดอร์ร้านส่งเท่านั้น ค่าส่งเป็น 0")}</span>}
-              </>
-            )}
+                  {form.kind === "bogo" && (
+                    <label className="field">
+                      {t("เมนูที่ซื้อ 1 แถม 1")}
+                      <select className="input" value={form.bogoItem} onChange={(e) => set("bogoItem", e.target.value)} required>
+                        <option value="">{t("เลือกเมนู")}</option>
+                        {menu.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} {baht(m.price)}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="small muted">{t("สั่ง 2 ชิ้น จ่าย 1 ชิ้น (แถมราคาตั้งต้น ตัวเลือกเสริมคิดเงินปกติ)")}</span>
+                    </label>
+                  )}
 
-            {form.kind === "bogo" && (
-              <label className="field">
-                {t("เมนูที่ซื้อ 1 แถม 1")}
-                <select className="input" value={form.bogoItem} onChange={(e) => set("bogoItem", e.target.value)} required>
-                  <option value="">{t("เลือกเมนู")}</option>
-                  {menu.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name} {baht(m.price)}
-                    </option>
-                  ))}
-                </select>
-                <span className="small muted">{t("สั่ง 2 ชิ้น จ่าย 1 ชิ้น (แถมราคาตั้งต้น ตัวเลือกเสริมคิดเงินปกติ)")}</span>
-              </label>
-            )}
-
-            <div className="stack" style={{ gap: 4 }}>
-              <span className="small muted">{t("ช่วงเวลา")}</span>
-              <div className="seg-tabs" role="radiogroup" aria-label={t("ช่วงเวลา")}>
-                <button type="button" role="radio" aria-checked={!form.timed} className={!form.timed ? "on" : ""} onClick={() => set("timed", false)}>
-                  {t("ทุกวัน ตลอดเวลาเปิดร้าน")}
-                </button>
-                <button type="button" role="radio" aria-checked={form.timed} className={form.timed ? "on" : ""} onClick={() => set("timed", true)}>
-                  {t("เลือกวันและเวลา")}
-                </button>
-              </div>
-            </div>
-            {form.timed && (
-              <div className="stack" style={{ gap: 8 }}>
-                <div className="row wrap" style={{ gap: 6 }} role="group" aria-label={t("วัน")}>
-                  {[1, 2, 3, 4, 5, 6, 0].map((d) => {
-                    const on = form.days.includes(d);
-                    return (
-                      <button
-                        key={d}
-                        type="button"
-                        className={`chip${on ? " on" : ""}`}
-                        aria-pressed={on}
-                        onClick={() => set("days", on ? form.days.filter((x) => x !== d) : [...form.days, d])}
-                      >
-                        {(getLang() === "en" ? DAY_EN : DAY_TH)[d]}
+                  {form.kind === "combo" && <ComboPreview form={form} byId={byId} />}
+                </>
+              )}
+              {step === 3 && (
+                <>
+                  <div className="stack" style={{ gap: 4 }}>
+                    <span className="small muted">{t("ช่วงเวลา")}</span>
+                    <div className="seg-tabs" role="radiogroup" aria-label={t("ช่วงเวลา")}>
+                      <button type="button" role="radio" aria-checked={!form.timed} className={!form.timed ? "on" : ""} onClick={() => set("timed", false)}>
+                        {t("ทุกวัน ตลอดเวลาเปิดร้าน")}
                       </button>
-                    );
-                  })}
-                </div>
-                <div className="row wrap" style={{ gap: 12 }}>
-                  <label className="field">
-                    {t("ตั้งแต่")}
-                    <input className="input" type="time" value={form.from} onChange={(e) => set("from", e.target.value)} />
+                      <button type="button" role="radio" aria-checked={form.timed} className={form.timed ? "on" : ""} onClick={() => set("timed", true)}>
+                        {t("เลือกวันและเวลา")}
+                      </button>
+                    </div>
+                  </div>
+                  {form.timed && (
+                    <div className="stack" style={{ gap: 8 }}>
+                      <div className="row wrap" style={{ gap: 6 }} role="group" aria-label={t("วัน")}>
+                        {[1, 2, 3, 4, 5, 6, 0].map((d) => {
+                          const on = form.days.includes(d);
+                          return (
+                            <button
+                              key={d}
+                              type="button"
+                              className={`chip${on ? " on" : ""}`}
+                              aria-pressed={on}
+                              onClick={() => set("days", on ? form.days.filter((x) => x !== d) : [...form.days, d])}
+                            >
+                              {(getLang() === "en" ? DAY_EN : DAY_TH)[d]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="row wrap" style={{ gap: 12 }}>
+                        <label className="field">
+                          {t("ตั้งแต่")}
+                          <input className="input" type="time" value={form.from} onChange={(e) => set("from", e.target.value)} />
+                        </label>
+                        <label className="field">
+                          {t("ถึง")}
+                          <input className="input" type="time" value={form.to} onChange={(e) => set("to", e.target.value)} />
+                        </label>
+                      </div>
+                    </div>
+                  )}
+                  <label className="field" style={{ maxWidth: 260 }}>
+                    {t("ถึงวันที่ (ว่าง = ไม่มีวันหมด)")}
+                    <input className="input" type="date" value={form.ends} min={today()} onChange={(e) => set("ends", e.target.value)} />
                   </label>
-                  <label className="field">
-                    {t("ถึง")}
-                    <input className="input" type="time" value={form.to} onChange={(e) => set("to", e.target.value)} />
-                  </label>
-                </div>
+
+                  <div className="sa-sum">
+                    <strong>{form.name}</strong>
+                    <span>{describe({ ...draft, name: form.name } as Promo)}</span>
+                    <span>
+                      {when}
+                      {form.ends ? ` · ${t("ถึง {0}", { 0: until(dayEnd(form.ends)) })}` : ` · ${t("ไม่มีวันหมด")}`}
+                    </span>
+                  </div>
+                  {promoIsDeep(draft, (id) => byId.get(id)?.price ?? 0) && (
+                    <div className="notice warn">{t("ลดเกินครึ่งราคา ส่วนลดออกจากเงินของร้าน ตรวจตัวเลขอีกครั้งก่อนบันทึก")}</div>
+                  )}
+                </>
+              )}
+              <ErrorBox message={error} />
+              <div className="row" style={{ gap: 8 }}>
+                {(step === 3 || editing === "new") && (
+                  <button className="sv2-btn" type="button" onClick={() => setStep(step - 1)} disabled={busy}>
+                    {t("ย้อนกลับ")}
+                  </button>
+                )}
+                <button className="sv2-btn primary" style={{ flex: 1 }} type="submit" disabled={busy}>
+                  {step === 2 ? t("ต่อไป") : busy ? t("กำลังบันทึก…") : t("บันทึกโปรโมชัน")}
+                </button>
               </div>
-            )}
-            <label className="field" style={{ maxWidth: 260 }}>
-              {t("ถึงวันที่ (ว่าง = ไม่มีวันหมด)")}
-              <input className="input" type="date" value={form.ends} min={today()} onChange={(e) => set("ends", e.target.value)} />
-            </label>
-
-            {form.kind === "combo" && <ComboPreview form={form} byId={byId} />}
-
-            <div className="row wrap">
-              <button className="btn primary spacer" type="submit" disabled={busy || !form.name.trim()}>
-                {busy ? t("กำลังบันทึก…") : t("บันทึกโปรโมชัน")}
-              </button>
-              <button className="btn" type="button" onClick={() => setEditing(null)} disabled={busy}>
-                {t("ยกเลิก")}
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
+            </form>
+          )}
+        </Sheet>
+      )}
     </div>
   );
 }

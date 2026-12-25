@@ -197,6 +197,33 @@ final class PhoneTests: XCTestCase {
         see("40฿", 15)
     }
 
+    /// โปรและโค้ด: สร้างโปร 3 ขั้น เตือนลดเกินครึ่ง และดูผลโค้ด
+    func test2Deals() {
+        open("promos")
+        see("สร้างโปรโมชัน")
+        shot("19b-promos")
+        tap(button("สร้างโปรโมชัน"), "สร้างโปรโมชัน")
+        tap(button("ซื้อครบลด"), "แบบซื้อครบลด")
+        tap(app.textFields["ชื่อโปร"].firstMatch, "ช่องชื่อโปร")
+        app.typeText("ครบลด")
+        tap(app.textFields["ซื้อครบ (บาท)"].firstMatch, "ช่องซื้อครบ")
+        app.typeText("100")
+        tap(app.textFields["ลด (บาท)"].firstMatch, "ช่องลด")
+        app.typeText("60")
+        shot("19c-promo-form")
+        tap(app.buttons["ต่อไป"].firstMatch, "ต่อไป")
+        see("ลดเกินครึ่งราคา", 10)
+        see("ซื้อครบ 100฿ ลด 60฿")
+        shot("19d-promo-check")
+        tap(app.buttons["ยกเลิก"].firstMatch, "ยกเลิก")
+        tap(app.buttons["โค้ดส่วนลด"].firstMatch, "แท็บโค้ดส่วนลด")
+        see("สร้างโค้ดใหม่")
+        shot("19e-codes")
+        tap(button("ดูผลโค้ด"), "ดูผลโค้ด")
+        see("ใช้แล้ว")
+        shot("19f-code-stats")
+    }
+
     /// แผงเมนู ＋ ในแชทลูกค้า: 6 ปุ่ม แจ้งเวลา และเสนอเมนูแทนราคาเท่ากัน
     func test2ChatPanel() {
         open("?chat=ci-o2")

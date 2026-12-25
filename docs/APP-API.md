@@ -221,6 +221,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - `PATCH /shop/menu/bulk` (เจ้าของ) `{ ids, available?, price_add?: สตางค์บวกหรือลบ, category_id?: id หรือ null, deleted?: true หรือ false (เลิกลบ) }` → `{ changed }` · ครั้งละไม่เกิน 300 เมนู
 - `PUT /shop/menu/order` `{ items: [id] }` หรือ `{ categories: [id] }` · `PATCH /shop/menu/categories/:id` `{ name }` หรือ `{ deleted: true }` (เมนูไม่หาย) · `POST /shop/menu/reopen` เปิดเมนูและวัตถุดิบที่หมดทั้งหมด
 - `GET /shop/menu` → `category_ideas`: หมวดสำเร็จรูปที่ร้านยังไม่มี · `GET /shops/:id` ไม่ส่งหมวดที่ไม่มีเมนู
+- `GET /shop/discount-codes/:id/stats` (เจ้าของ) → `{ days: [{d, uses}] 30 วัน, total: {uses, discount, sales}, orders: [{code, total, discount, paid_at}] ล่าสุด 20 }` นับเฉพาะที่จ่ายแล้ว ไม่มีชื่อลูกค้า
 - `GET /shop/setup` (เจ้าของ) → `{ menus, photos, auto: [หมวดที่ระบบจัดให้], steps: { cover, menu, photos, hours, groups } }`
 - `PATCH /shop` `{ food_groups: ["อีสาน"] | null }` ไม่เกิน 3 หมวด · `null` = ระบบจัดจากชื่อเมนู
 - `GET /shop/deliveries` → `jobs[].phone`: มีค่าเฉพาะ `status = "delivering"` นอกนั้น `null`

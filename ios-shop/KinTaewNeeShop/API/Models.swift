@@ -680,6 +680,16 @@ struct CodesResponse: Decodable {
     let month: Month
 }
 
+/// ผลของโค้ดหนึ่งตัว (GET /shop/discount-codes/:id/stats)
+struct CodeStats: Decodable {
+    struct Day: Decodable, Identifiable { let d: String; let uses: Int; var id: String { d } }
+    struct Total: Decodable { let uses: Int; let discount: Int; let sales: Int }
+    struct Use: Decodable, Hashable { let code: String; let total: Int; let discount: Int; let paidAt: Int }
+    let days: [Day]
+    let total: Total
+    let orders: [Use]
+}
+
 struct TokensResponse: Decodable {
     struct Ledger: Decodable, Hashable { let delta: Int; let note: String?; let createdAt: Int }
     struct Fee: Decodable, Identifiable, Hashable { let id: String; let month: String; let fee: Int; let status: String }

@@ -9,29 +9,59 @@ private let promoKinds: [(String, String, String)] = [
     ("bogo", "ซื้อ 1 แถม 1", "เมนูที่เลือก"),
 ]
 
+private let fromShop = "ส่วนลดออกจากเงินของร้านเอง ลูกค้าโอนยอดหลังหักส่วนลดแล้ว\n\n"
+
+/// โปรโมชันกับโค้ดส่วนลดในหน้าเดียว สองแท็บ
+struct DealsPage: View {
+    enum Tab: Hashable { case promos, codes }
+    @State var tab: Tab
+    var body: some View { if tab == .promos { PromosPage(tab: $tab) } else { CodesPage(tab: $tab) } }
+}
+
+private struct DealTabs: View {
+    @Binding var tab: DealsPage.Tab
+    var body: some View { Segments(options: [(.promos, "โปรโมชัน"), (.codes, "โค้ดส่วนลด")], value: $tab) }
+}
+
+/// เตือนก่อนบันทึก (shared/deal-checks.ts)
+enum DealChecks {
+    static let deep = "ลดเกินครึ่งราคา ส่วนลดออกจากเงินของร้าน ตรวจตัวเลขอีกครั้งก่อนบันทึก"
+    /// ใกล้หมด: เหลือสิทธิ์น้อย หรือหมดเขตใน 3 วัน
+    static func soon(limit: Int? = nil, used: Int = 0, ends: Int?, _ now: Int) -> String? {
+        if let limit, limit - used > 0, Double(limit - used) <= Swift.max(3, Double(limit) * 0.1) { return "เหลือ \(limit - used) สิทธิ์" }
+        if let ends, ends > now, ends - now < 3 * 86400 { return "หมดใน \((ends - now + 86399) / 86400) วัน" }
+        return nil
+    }
+}
+
 struct PromosPage: View {
+    @Binding var tab: DealsPage.Tab
     @StateObject private var promos = Loader<PromosResponse>("/shop/promotions")
     @StateObject private var menu = Loader<MenuResponse>("/shop/menu")
     @State private var editing: PromoDraft?
     @State private var deleting: Promo?
 
+    private var full: Bool { promos.data.map { $0.promotions.count >= $0.max } ?? true }
     private var byId: [String: MenuItem] { Dictionary((menu.data?.items ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
 
     var body: some View {
-        Page(title: "ส่งเสริมการขาย", refresh: { await promos.load(); await menu.load() }) {
+        Page(title: "โปรและโค้ดส่วนลด", refresh: { await promos.load(); await menu.load() }) {
+            DealTabs(tab: $tab)
             if let d = promos.data {
                 let now = nowSec
                 HStack(spacing: 10) {
                     StatBox(label: "ใช้อยู่ตอนนี้", value: "\(d.promotions.filter { $0.live(now) }.count)")
                     StatBox(label: "ออเดอร์ 30 วัน", value: num(d.month.orders))
-                    StatBox(label: "ส่วนลด 30 วัน", value: baht(d.month.saving), sub: "ออกจากเงินร้าน")
+                    StatBox(label: "ส่วนลด 30 วัน", value: baht(d.month.saving), info: fromShop + "โปรคิดอัตโนมัติในตะกร้า 1 เมนูได้ 1 โปร (เอาที่ลดมากกว่า) ซื้อครบลดใช้ได้ 1 โปรต่อออเดอร์ แล้วจึงหักโค้ดส่วนลด")
                 }
-                Button("+ สร้างโปรโมชัน") { editing = PromoDraft() }.buttonStyle(PrimaryButtonStyle()).disabled(d.promotions.count >= d.max || menu.data == nil)
+                if !d.promotions.isEmpty { Button("+ สร้างโปรโมชัน") { editing = PromoDraft() }.buttonStyle(PrimaryButtonStyle()).disabled(full || menu.data == nil) }
                 ErrorBanner(message: promos.error)
-                if d.promotions.isEmpty { EmptyNote(text: "ยังไม่มีโปรโมชัน กด \"สร้างโปรโมชัน\" เพื่อเริ่ม") }
+                if d.promotions.isEmpty {
+                    Text("ยังไม่มีโปร เลือกแบบที่อยากทำ").font(.kHeadline)
+                    PromoKinds { k in editing = PromoDraft(kind: k) }.disabled(menu.data == nil)
+                }
                 ForEach(d.promotions) { p in card(p, now) }
                 if !d.promotions.isEmpty { Text("ชุดที่มีเมนู/วัตถุดิบหมด จะหมดตามอัตโนมัติ").hint() }
-                NoteBox(text: "โปรคิดอัตโนมัติในตะกร้า 1 เมนูได้ 1 โปร (เอาที่ลดมากกว่า) ซื้อครบลดใช้ได้ 1 โปรต่อออเดอร์ แล้วจึงหักโค้ดส่วนลด")
             } else {
                 LoadingOrError(error: promos.error) { await promos.load() }
             }
@@ -50,18 +80,27 @@ struct PromosPage: View {
     }
 
     private func card(_ p: Promo, _ now: Int) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let over = p.endsAt.map { $0 < now } ?? false
+        return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Pill(text: promoKinds.first { $0.0 == p.kind }?.1 ?? p.kind, tone: .brand)
                 status(p, now)
+                if p.active, let soon = DealChecks.soon(ends: p.endsAt, now) { Pill(text: soon, tone: .warn) }
                 Spacer()
-                Toggle("เปิดใช้ \(p.name)", isOn: Binding(get: { p.active }, set: { on in Task { await promos.run { try await APIClient.shared.run("PATCH", "/shop/promotions/\(p.id)", ["active": on]) } } }))
-                    .labelsHidden().tint(Theme.brand)
+                if !over { Toggle("เปิดใช้ \(p.name)", isOn: Binding(get: { p.active }, set: { on in Task { await promos.run { try await APIClient.shared.run("PATCH", "/shop/promotions/\(p.id)", ["active": on]) } } }))
+                    .labelsHidden().tint(Theme.brand) }
             }
             Text(p.name).font(.kHeadline)
             Text(describe(p) + " · " + (p.schedule.map(scheduleText) ?? "ทุกวัน") + (p.endsAt.map { " · ถึง \(BKK.day($0))" } ?? "")).hint()
             HStack(spacing: 8) {
                 Button("แก้ไข") { editing = PromoDraft(p) }.buttonStyle(SecondaryButtonStyle(height: 38))
+                Button(over || !p.active ? "ใช้อีกครั้ง" : "ทำสำเนา") {
+                    var copy = PromoDraft(p)
+                    copy.promoId = nil
+                    copy.hasEnd = false
+                    editing = copy
+                }
+                .buttonStyle(SecondaryButtonStyle(height: 38)).disabled(full)
                 Button("ลบ") { deleting = p }.buttonStyle(SecondaryButtonStyle(danger: true, height: 38))
             }
         }
@@ -105,6 +144,31 @@ struct PromosPage: View {
     }
 }
 
+/// การ์ดเลือกแบบโปร 4 แบบ
+private struct PromoKinds: View {
+    var on: String?
+    let pick: (String) -> Void
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
+            ForEach(promoKinds, id: \.0) { k in
+                Button { pick(k.0) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(k.1).font(.kSubheadline.weight(.semibold))
+                        Text(k.2).font(.kCaption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
+                    .background(on == k.0 ? Theme.brandTint : Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(on == k.0 ? Theme.brand : Theme.line))
+                }
+                .buttonStyle(RowButtonStyle())
+                .accessibilityAddTraits(on == k.0 ? .isSelected : [])
+            }
+        }
+    }
+}
+
 struct PromoDraft: Identifiable {
     let id = UUID()
     var promoId: String?
@@ -124,11 +188,18 @@ struct PromoDraft: Identifiable {
     var to = 16 * 60
     var hasEnd = false
     var end = Date().addingTimeInterval(7 * 86400)
+    /// ขั้นที่เปิดฟอร์ม: 1 เลือกแบบ · 2 รายละเอียด · 3 ช่วงเวลาและตรวจ
+    var step = 1
 
     init() {}
+    init(kind: String) {
+        self.kind = kind
+        step = 2
+    }
 
     init(_ p: Promo) {
         promoId = p.id
+        step = 2
         kind = p.kind
         name = p.name
         let c = p.config
@@ -175,6 +246,33 @@ struct PromoDraft: Identifiable {
         ]
     }
 
+    /// ลดเกินครึ่งราคา
+    func isDeep(_ price: (String) -> Int) -> Bool {
+        let v = amountMode == "percent" ? 0 : satang(value) ?? 0
+        func off(_ base: Int) -> Int { amountMode == "percent" ? Swift.min(base * (Int(value) ?? 0) / 100, satang(max) ?? .max) : v }
+        switch kind {
+        case "combo":
+            let normal = combo.reduce(0) { $0 + price($1.key) * $1.value }, p = satang(comboPrice) ?? 0
+            return normal > 0 && p > 0 && p * 2 < normal
+        case "item": return itemIds.contains { price($0) > 0 && off(price($0)) * 2 > price($0) }
+        case "spend":
+            let m = satang(min) ?? 0
+            return mode != "free_delivery" && m > 0 && off(m) * 2 > m
+        default: return false
+        }
+    }
+
+    /// ประโยคสรุปก่อนบันทึก
+    func sentence(_ name: (String) -> String) -> String {
+        let cut = amountMode == "percent" ? "\(value)%" + (satang(max).map { " สูงสุด \(baht($0))" } ?? "") : baht(satang(value) ?? 0)
+        switch kind {
+        case "combo": return combo.map { name($0.key) + ($0.value > 1 ? " ×\($0.value)" : "") }.sorted().joined(separator: " + ") + " \(baht(satang(comboPrice) ?? 0))"
+        case "item": return (itemIds.count > 2 ? "\(itemIds.prefix(2).map(name).joined(separator: ", ")) และอีก \(itemIds.count - 2) เมนู" : itemIds.map(name).joined(separator: ", ")) + " ลด \(cut)"
+        case "spend": return "ซื้อครบ \(baht(satang(min) ?? 0)) " + (mode == "free_delivery" ? "ส่งฟรี" : "ลด \(cut)")
+        default: return "ซื้อ 1 แถม 1 \(name(bogoItem))"
+        }
+    }
+
     /// ราคาหลังลดต่อชิ้น (ตัวอย่างในฟอร์ม)
     func reduced(_ price: Int) -> Int {
         var d = amountMode == "percent" ? price * (Int(value) ?? 0) / 100 : satang(value) ?? 0
@@ -192,31 +290,31 @@ private struct PromoForm: View {
     @State private var busy = false
 
     private var comboable: [MenuItem] { items.filter { !$0.optionGroups.contains { $0.min > 0 } } }
+    /// กรอกครบพอไปขั้นต่อไป
+    private var ready: Bool {
+        guard !draft.name.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+        switch draft.kind {
+        case "combo": return draft.combo.values.reduce(0, +) >= 2 && (satang(draft.comboPrice) ?? 0) > 0
+        case "item": return !draft.itemIds.isEmpty && !draft.value.isEmpty
+        case "spend": return (satang(draft.min) ?? 0) > 0 && (draft.mode == "free_delivery" || !draft.value.isEmpty)
+        default: return !draft.bogoItem.isEmpty
+        }
+    }
     private func price(_ id: String) -> Int { items.first { $0.id == id }?.price ?? 0 }
     private var normal: Int { draft.combo.reduce(0) { $0 + price($1.key) * $1.value } }
 
     var body: some View {
         NavigationStack {
-            Page(title: draft.promoId == nil ? "สร้างโปรโมชัน" : "แก้โปรโมชัน", form: true) {
-                if draft.promoId == nil {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
-                        ForEach(promoKinds, id: \.0) { k in
-                            Button { draft.kind = k.0 } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(k.1).font(.kSubheadline.weight(.semibold))
-                                    Text(k.2).font(.kCaption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
-                                }
-                                .foregroundStyle(Theme.ink)
-                                .padding(12)
-                                .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading)
-                                .background(draft.kind == k.0 ? Theme.brandTint : Theme.surface, in: RoundedRectangle(cornerRadius: 12))
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(draft.kind == k.0 ? Theme.brand : Theme.line))
-                            }
-                            .buttonStyle(RowButtonStyle())
-                            .accessibilityAddTraits(draft.kind == k.0 ? .isSelected : [])
-                        }
+            Page(title: draft.promoId != nil ? "แก้โปรโมชัน" : draft.step == 1 ? "เลือกแบบโปร" : promoKinds.first { $0.0 == draft.kind }?.1 ?? "สร้างโปรโมชัน", form: true) {
+                HStack(spacing: 6) { ForEach(1..<4) { i in Capsule().fill(i <= draft.step ? Theme.brand : Theme.line).frame(height: 5) } }
+                    .accessibilityElement(children: .ignore).accessibilityLabel("ขั้น \(draft.step) จาก 3")
+                if draft.step == 1 {
+                    PromoKinds(on: draft.kind) { k in
+                        draft.kind = k
+                        withAnimation(Motion.swap) { draft.step = 2 }
                     }
                 }
+                if draft.step == 2 {
                 Field(label: "ชื่อโปร", text: $draft.name, placeholder: "เช่น ชุดอิ่มคุ้ม")
                 VStack(alignment: .leading, spacing: 12) {
                     switch draft.kind {
@@ -229,6 +327,8 @@ private struct PromoForm: View {
                     }
                 }
                 .card()
+                }
+                if draft.step == 3 {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("ใช้ได้เมื่อไหร่").font(.kHeadline)
                     Segments(options: [(false, "ทุกวัน ตลอดเวลาเปิดร้าน"), (true, "เลือกวันและเวลา")], value: $draft.timed)
@@ -249,9 +349,23 @@ private struct PromoForm: View {
                     if draft.hasEnd { DayPicker(label: "ใช้ได้ถึงวันที่", date: $draft.end, from: BKK.date(BKK.today)) }
                 }
                 .card()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(draft.name).font(.kHeadline)
+                    Text(draft.sentence { id in items.first { $0.id == id }?.name ?? "?" }).font(.kSubheadline)
+                    Text((draft.timed ? "เฉพาะวันและเวลาที่เลือก" : "ทุกวัน") + (draft.hasEnd ? " · ถึง \(BKK.day(BKK.dayEnd(draft.end)))" : " · ไม่มีวันหมด")).font(.kSubheadline).foregroundStyle(Theme.muted)
+                }
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.brandTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                if draft.isDeep(price) { NoteBox(text: DealChecks.deep, tone: .warn) }
+                }
                 ErrorBanner(message: error)
-                Button(busy ? "กำลังบันทึก…" : "บันทึกโปรโมชัน") { save() }.buttonStyle(PrimaryButtonStyle())
-                    .disabled(busy || draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                if draft.step > 1 {
+                    HStack(spacing: 8) {
+                        if draft.step == 3 || draft.promoId == nil { Button("ย้อนกลับ") { withAnimation(Motion.swap) { draft.step -= 1 } }.buttonStyle(SecondaryButtonStyle()).frame(maxWidth: 130).disabled(busy) }
+                        Button(draft.step == 2 ? "ต่อไป" : busy ? "กำลังบันทึก…" : "บันทึกโปรโมชัน") { if draft.step == 2 { withAnimation(Motion.swap) { draft.step = 3 } } else { save() } }
+                            .buttonStyle(PrimaryButtonStyle()).disabled(busy || !ready)
+                    }
+                }
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ยกเลิก") { dismiss() } } }
         }
@@ -332,28 +446,41 @@ private struct PromoForm: View {
 // MARK: - โค้ดส่วนลด
 
 struct CodesPage: View {
+    @Binding var tab: DealsPage.Tab
     @StateObject private var codes = Loader<CodesResponse>("/shop/discount-codes")
     @State private var editing: CodeDraft?
+    @State private var viewing: DiscountCode?
 
     var body: some View {
-        Page(title: "โค้ดส่วนลด", refresh: { await codes.load() }) {
+        Page(title: "โปรและโค้ดส่วนลด", refresh: { await codes.load() }) {
+            DealTabs(tab: $tab)
             if let d = codes.data {
                 HStack(spacing: 10) {
                     StatBox(label: "โค้ดที่เปิดอยู่", value: "\(d.codes.filter { status($0).tone == .ok }.count)")
                     StatBox(label: "ใช้เดือนนี้", value: "\(num(d.month.uses)) ครั้ง")
-                    StatBox(label: "ส่วนลดเดือนนี้", value: baht(d.month.discountTotal), sub: "ออกจากเงินร้าน")
+                    StatBox(label: "ส่วนลดเดือนนี้", value: baht(d.month.discountTotal), info: fromShop + "ใช้ได้ 1 โค้ดต่อออเดอร์ ลดจากค่าอาหาร (ไม่รวมค่าส่ง) ปิดโค้ดแล้ว ออเดอร์ที่ใช้ไปแล้วไม่เปลี่ยน")
                 }
                 Button("+ สร้างโค้ดใหม่") { editing = CodeDraft() }.buttonStyle(PrimaryButtonStyle())
                 ErrorBanner(message: codes.error)
                 if d.codes.isEmpty { EmptyNote(text: "ยังไม่มีโค้ดส่วนลด กด \"สร้างโค้ดใหม่\" เพื่อเริ่ม") }
                 ForEach(d.codes) { c in card(c) }
-                NoteBox(text: "ใช้ได้ 1 โค้ดต่อออเดอร์ ลดจากค่าอาหาร (ไม่รวมค่าส่ง) ปิดโค้ดแล้ว ออเดอร์ที่ใช้ไปแล้วไม่เปลี่ยน")
             } else {
                 LoadingOrError(error: codes.error) { await codes.load() }
             }
         }
         .task { await codes.load() }
         .sheet(item: $editing) { d in CodeForm(draft: d, codes: codes).solidSheet() }
+        .sheet(item: $viewing) { c in
+            CodeDetail(code: c, terms: terms(c)) { draft in
+                viewing = nil
+                Task {
+                    // แผ่นเดิมต้องปิดเสร็จก่อนถึงเปิดแผ่นใหม่ได้
+                    try? await Task.sleep(nanoseconds: 450_000_000)
+                    editing = draft
+                }
+            }
+            .solidSheet()
+        }
     }
 
     private func status(_ c: DiscountCode) -> Pill {
@@ -365,11 +492,16 @@ struct CodesPage: View {
         return Pill(text: "เปิดอยู่", tone: .ok)
     }
 
+    private func terms(_ c: DiscountCode) -> String {
+        [c.audience == "new" ? "ลูกค้าใหม่ของร้าน" : "ทุกคน", c.endsAt.map { "ถึง \(BKK.day($0))" } ?? "ไม่มีวันหมด", c.showPublic ? nil : "ไม่แสดงในหน้าร้าน"].compactMap { $0 }.joined(separator: " · ")
+    }
+
     private func card(_ c: DiscountCode) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(c.code).font(.system(.headline, design: .monospaced)).textSelection(.enabled)
                 status(c)
+                if status(c).tone == .ok, let soon = DealChecks.soon(limit: c.totalLimit, used: c.used, ends: c.endsAt, nowSec) { Pill(text: soon, tone: .warn) }
                 Spacer()
                 if c.adminSuspendedAt == nil {
                     Toggle("เปิดใช้โค้ด \(c.code)", isOn: Binding(get: { c.active }, set: { on in Task { await codes.run { try await APIClient.shared.run("PATCH", "/shop/discount-codes/\(c.id)", ["active": on]) } } }))
@@ -377,7 +509,7 @@ struct CodesPage: View {
                 }
             }
             if let d = c.description { Text(d).font(.kSubheadline) }
-            Text([c.audience == "new" ? "ลูกค้าใหม่ของร้าน" : "ทุกคน", c.endsAt.map { "ถึง \(BKK.day($0))" } ?? "ไม่มีวันหมด", c.showPublic ? nil : "ไม่แสดงในหน้าร้าน"].compactMap { $0 }.joined(separator: " · ")).hint()
+            Text(terms(c)).hint()
             if let t = c.totalLimit, t > 0 {
                 Text("ใช้ไป \(c.used) / \(t)").font(.kSubheadline)
                 ProgressView(value: Double(min(c.used, t)), total: Double(t)).tint(Theme.brand)
@@ -387,7 +519,107 @@ struct CodesPage: View {
             if c.adminSuspendedAt != nil {
                 NoteBox(text: "ทีมกินแถวนี้ระงับโค้ดนี้: \(c.adminSuspendReason ?? "")", tone: .bad)
             } else {
-                Button("แก้ไข") { editing = CodeDraft(c) }.buttonStyle(SecondaryButtonStyle(height: 38))
+                HStack(spacing: 8) {
+                    Button("ดูผล") { viewing = c }.buttonStyle(SecondaryButtonStyle(height: 38)).accessibilityLabel("ดูผลโค้ด \(c.code)")
+                    Button("แก้ไข") { editing = CodeDraft(c) }.buttonStyle(SecondaryButtonStyle(height: 38))
+                }
+            }
+        }
+        .card()
+    }
+}
+
+/// ผลของโค้ด: ยอดรวม กราฟ 30 วัน ออเดอร์ที่ใช้ · คัดลอก แชร์ ทำสำเนา
+private struct CodeDetail: View {
+    let code: DiscountCode
+    let terms: String
+    let open: (CodeDraft) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var data: CodeStats?
+    @State private var error: String?
+    @State private var copied = false
+
+    private var message: String { "ใช้โค้ด \(code.code) \(code.description ?? "") ที่กินแถวนี้" }
+
+    var body: some View {
+        NavigationStack {
+            Page(title: code.code, form: true) {
+                if let d = code.description { Text(d).font(.kHeadline) }
+                Text([terms, code.perUserLimit.map { "คนละ \($0) ครั้ง" } ?? "ใช้ซ้ำได้ไม่จำกัด", code.totalLimit.map { "รวม \($0) สิทธิ์" } ?? "ไม่จำกัดสิทธิ์"].joined(separator: " · ")).hint()
+                HStack(spacing: 8) {
+                    Button(copied ? "คัดลอกแล้ว" : "คัดลอก") {
+                        UIPasteboard.general.string = code.code
+                        Haptic.success()
+                        copied = true
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                    ShareLink(item: message) { Text("แชร์") }.buttonStyle(SecondaryButtonStyle())
+                    Button("ทำสำเนา") {
+                        var d = CodeDraft(code)
+                        d.codeId = nil
+                        d.code = ""
+                        d.starts = Date()
+                        d.hasEnd = false
+                        open(d)
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                }
+                if let data {
+                    HStack(spacing: 10) {
+                        StatBox(label: "ใช้แล้ว", value: "\(num(data.total.uses)) ครั้ง")
+                        StatBox(label: "ยอดขาย", value: baht(data.total.sales))
+                        StatBox(label: "ส่วนลด", value: baht(data.total.discount))
+                    }
+                    if data.total.uses == 0 { PintoEmpty(title: "ยังไม่มีคนใช้โค้ดนี้", sub: "แชร์โค้ดให้ลูกค้าได้จากปุ่มด้านบน") } else {
+                        chart(data)
+                        uses(data)
+                    }
+                } else { LoadingOrError(error: error) { await load() } }
+            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } } }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        do { data = try await APIClient.shared.get("/shop/discount-codes/\(code.id)/stats", as: CodeStats.self); error = nil } catch { self.error = userMessage(error) }
+    }
+
+    private func chart(_ d: CodeStats) -> some View {
+        let most = Swift.max(1, d.days.map(\.uses).max() ?? 1)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("การใช้ 30 วันล่าสุด").font(.kHeadline)
+            HStack(alignment: .bottom, spacing: 3) {
+                ForEach(d.days) { x in
+                    RoundedRectangle(cornerRadius: 3).fill(x.uses > 0 ? Theme.brand : Theme.line).frame(maxWidth: .infinity).frame(height: Swift.max(4, 90 * CGFloat(x.uses) / CGFloat(most)))
+                }
+            }
+            .frame(height: 90, alignment: .bottom)
+            HStack {
+                Text(d.days.first.flatMap { BKK.date($0.d) }.map { BKK.day(Int($0.timeIntervalSince1970)) } ?? "")
+                Spacer()
+                Text("วันนี้")
+            }
+            .font(.kCaption).foregroundStyle(Theme.muted)
+        }
+        .card()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("ใช้ \(d.days.reduce(0) { $0 + $1.uses }) ครั้งใน 30 วัน")
+    }
+
+    private func uses(_ d: CodeStats) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("ออเดอร์ที่ใช้โค้ดนี้").font(.kHeadline)
+            ForEach(d.orders, id: \.self) { o in
+                HStack {
+                    Text("#\(o.code)").font(.kSubheadline.weight(.semibold))
+                    Text(BKK.day(o.paidAt)).foregroundStyle(Theme.muted)
+                    Spacer()
+                    Text("-\(baht(o.discount))").foregroundStyle(Theme.muted)
+                    Text(baht(o.total)).font(.kSubheadline.weight(.semibold))
+                }
+                .font(.kSubheadline)
+                .accessibilityElement(children: .combine)
             }
         }
         .card()
@@ -428,6 +660,21 @@ struct CodeDraft: Identifiable {
             ends = Date(timeIntervalSince1970: TimeInterval(e))
         }
         show = c.showPublic
+    }
+
+    /// ประโยคสรุป และคำเตือน (shared/deal-checks.ts codeRisk)
+    var sentence: String {
+        let v = kind == "baht" ? baht(satang(value) ?? 0) : "\(value)%" + (satang(maxDiscount).map { " สูงสุด \(baht($0))" } ?? "")
+        return "ลด \(v)" + ((satang(minOrder) ?? 0) > 0 ? " เมื่อซื้อครบ \(baht(satang(minOrder)!))" : "")
+    }
+    var warning: String? {
+        let low = satang(minOrder) ?? 0
+        if kind == "baht" {
+            let v = satang(value) ?? 0
+            guard v > 0 else { return nil }
+            return low <= v ? "ออเดอร์เล็กอาจเหลือ 0 บาท ตั้งซื้อขั้นต่ำให้มากกว่าส่วนลด" : v * 2 > low ? DealChecks.deep : nil
+        }
+        return (Int(value) ?? 0) > 50 && (satang(maxDiscount).map { $0 * 2 > low } ?? true) ? DealChecks.deep : nil
     }
 
     var json: [String: Any?] {
@@ -472,6 +719,16 @@ private struct CodeForm: View {
                     SwitchRow(title: "แสดงโค้ดในหน้าร้าน", sub: "ให้ลูกค้าเห็นและกดใช้ได้", on: $draft.show)
                 }
                 .card()
+                if !draft.value.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(draft.code.isEmpty ? "โค้ดนี้" : draft.code).font(.kHeadline)
+                        Text(draft.sentence).font(.kSubheadline)
+                        Text([draft.audience == "new" ? "ลูกค้าใหม่ของร้าน" : "ทุกคน", draft.perUser == 0 ? "ใช้ซ้ำได้ไม่จำกัด" : "คนละ \(draft.perUser) ครั้ง", draft.hasEnd ? "ถึง \(BKK.day(BKK.dayEnd(draft.ends)))" : "ไม่มีวันหมด"].joined(separator: " · ")).font(.kSubheadline).foregroundStyle(Theme.muted)
+                    }
+                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.brandTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                if let w = draft.warning { NoteBox(text: w, tone: .warn) }
                 ErrorBanner(message: error)
                 Button(busy ? "กำลังบันทึก…" : "บันทึกโค้ด") { save() }.buttonStyle(PrimaryButtonStyle()).disabled(busy || draft.code.isEmpty || draft.value.isEmpty)
             }
