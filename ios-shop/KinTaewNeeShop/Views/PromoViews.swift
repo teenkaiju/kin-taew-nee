@@ -311,7 +311,7 @@ private struct PromoForm: View {
                 if draft.step == 1 {
                     PromoKinds(on: draft.kind) { k in
                         draft.kind = k
-                        withAnimation(Motion.swap) { draft.step = 2 }
+                        withAnimation(Motion.move) { draft.step = 2 }
                     }
                 }
                 if draft.step == 2 {
@@ -361,8 +361,8 @@ private struct PromoForm: View {
                 ErrorBanner(message: error)
                 if draft.step > 1 {
                     HStack(spacing: 8) {
-                        if draft.step == 3 || draft.promoId == nil { Button("ย้อนกลับ") { withAnimation(Motion.swap) { draft.step -= 1 } }.buttonStyle(SecondaryButtonStyle()).frame(maxWidth: 130).disabled(busy) }
-                        Button(draft.step == 2 ? "ต่อไป" : busy ? "กำลังบันทึก…" : "บันทึกโปรโมชัน") { if draft.step == 2 { withAnimation(Motion.swap) { draft.step = 3 } } else { save() } }
+                        if draft.step == 3 || draft.promoId == nil { Button("ย้อนกลับ") { withAnimation(Motion.move) { draft.step -= 1 } }.buttonStyle(SecondaryButtonStyle()).frame(maxWidth: 130).disabled(busy) }
+                        Button(draft.step == 2 ? "ต่อไป" : busy ? "กำลังบันทึก…" : "บันทึกโปรโมชัน") { if draft.step == 2 { withAnimation(Motion.move) { draft.step = 3 } } else { save() } }
                             .buttonStyle(PrimaryButtonStyle()).disabled(busy || !ready)
                     }
                 }
