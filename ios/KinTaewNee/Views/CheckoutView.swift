@@ -353,12 +353,21 @@ struct CheckoutView: View {
         if method == "delivery" && pin == nil { quote = nil; quoteError = nil; return }
         try? await Task.sleep(nanoseconds: 250_000_000)
         if Task.isCancelled { return }
-        do {
-            quote = try await APIClient.shared.post("/quote", json: requestBody())
-            quoteError = nil
-        } catch {
-            quote = nil
-            quoteError = error.localizedDescription
+        // เน็ตสะดุด: ลองใหม่เองจนกว่าจะได้ (ปุ่มไปจ่ายเงินจะไม่ค้างเทา) · ตะกร้าเปลี่ยนแล้วรอบนี้ถูกยกเลิกเอง
+        var wait = 2.0
+        while !Task.isCancelled {
+            do {
+                quote = try await APIClient.shared.post("/quote", json: requestBody())
+                quoteError = nil
+                return
+            } catch {
+                if Task.isCancelled { return }
+                quote = nil
+                quoteError = error.localizedDescription
+                guard (error as? APIError)?.status == 0 else { return }
+            }
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            wait = min(wait * 2, 15)
         }
     }
 

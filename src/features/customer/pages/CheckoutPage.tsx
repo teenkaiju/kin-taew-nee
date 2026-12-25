@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, baht } from "@/lib/api.ts";
+import { api, baht, isOffline } from "@/lib/api.ts";
 import { useWide } from "@/lib/use-wide.ts";
 import { useCart } from "@/lib/cart.ts";
 import { MapPicker, MapView } from "@/components/MapPicker.tsx";
@@ -152,11 +152,21 @@ function useCheckout(shopId: string) {
       return;
     }
     let alive = true;
-    api<Quote>("/quote", { method: "POST", json: { shopId, items, method, payMethod, discountCode: code ?? undefined, ...(pin ?? {}) } })
-      .then((q) => alive && (setQuote(q), setQuoteError(null)))
-      .catch((e) => alive && (setQuote(null), setQuoteError(e.message)));
+    let timer = 0;
+    // เน็ตสะดุด: ลองใหม่เองจนกว่าจะได้ ปุ่มไปจ่ายเงินจะไม่ค้างเทา
+    const ask = (wait: number) =>
+      api<Quote>("/quote", { method: "POST", json: { shopId, items, method, payMethod, discountCode: code ?? undefined, ...(pin ?? {}) } })
+        .then((q) => alive && (setQuote(q), setQuoteError(null)))
+        .catch((e) => {
+          if (!alive) return;
+          setQuote(null);
+          setQuoteError(e.message);
+          if (isOffline(e)) timer = window.setTimeout(() => ask(Math.min(wait * 2, 15000)), wait);
+        });
+    ask(2000);
     return () => {
       alive = false;
+      clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [method, pin, itemsKey, shopId, payMethod, code]);
