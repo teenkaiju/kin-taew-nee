@@ -192,8 +192,8 @@ final class PhoneTests: XCTestCase {
         shot("18j-bulk-price")
         tap(button("ใช้ราคาใหม่"), "ใช้ราคาใหม่")
         see("แก้ราคา 1 เมนูแล้ว", 15)
-        shot("18k-undo")
-        tap(app.buttons["เลิกทำ"].firstMatch, "เลิกทำ")
+        // ปุ่มอยู่แค่ 5 วินาที: กดก่อน ไม่แวะถ่ายภาพ
+        app.buttons["เลิกทำ"].firstMatch.tap()
         see("40฿", 15)
     }
 

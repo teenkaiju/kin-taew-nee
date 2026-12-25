@@ -91,6 +91,8 @@ final class Toast: ObservableObject {
     private(set) var good = false
     /// ปุ่ม "เลิกทำ" ท้ายข้อความ (มี = ค้าง 5 วินาที)
     private(set) var undo: (() -> Void)?
+    /// ยกข้อความให้พ้นแถบที่ลอยอยู่ด้านล่าง
+    @Published var lift: CGFloat = 0
     private var hide: Task<Void, Never>?
 
     static func show(_ text: String, good: Bool = false, undo: (() -> Void)? = nil) {

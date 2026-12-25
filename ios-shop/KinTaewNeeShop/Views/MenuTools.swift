@@ -174,6 +174,8 @@ struct BulkBar: View {
         .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 10)
         .background(Theme.surface)
         .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 0.5) }
+        .onAppear { Toast.shared.lift = 104 }
+        .onDisappear { Toast.shared.lift = 0 }
         .confirmationDialog("ย้าย \(n) เมนูไปหมวด", isPresented: $askMove, titleVisibility: .visible) {
             ForEach(menu.data?.categories ?? []) { c in Button(c.name) { go(["category_id": c.id]) } }
             Button("ไม่มีหมวด") { go(["category_id": orNull(nil)]) }
