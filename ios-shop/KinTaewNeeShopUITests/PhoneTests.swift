@@ -287,8 +287,12 @@ final class PhoneTests: XCTestCase {
         tap(app.buttons["เปิดรับออเดอร์"], "เปิดรับออเดอร์บนแถบเตือน")
         XCTAssertTrue(app.buttons["shop-status"].label.contains("เปิดรับ") || app.buttons["shop-status"].label.contains("ปิดร้าน"), "กดเปิดแล้วยังขึ้นปิดชั่วคราว")
         tap(app.buttons["tab-แจ้งเตือน"], "แท็บแจ้งเตือน")
-        see("เก็บย้อนหลัง")
+        see("เก็บไว้ 30 วัน")
         shot("32-alerts")
+        tap(app.buttons["ตั้งค่าการเด้งเตือน"].firstMatch, "ตั้งค่าการเด้งเตือน")
+        see("กันพลาดออเดอร์", 10)
+        shot("32a-alert-setup")
+        tap(app.buttons["ปิด"].firstMatch, "ปิด")
         open("chat")
         tap(button("แชทกับแอดมิน"), "แชทกับแอดมิน")
         // ไม่มีเคสเปิด: ให้ดาวเคสก่อน แล้วเลือกเรื่องก่อนถึงพิมพ์ได้ · แผงเมนู 6 ปุ่ม

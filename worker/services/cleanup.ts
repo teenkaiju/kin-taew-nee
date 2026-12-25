@@ -2,6 +2,9 @@ import { clearClosedShops } from "./shop-close.ts";
 import type { Env } from "../types.ts";
 import { now } from "./auth.ts";
 import { INBOX_DAYS } from "./notify.ts";
+import { CHAT_NOTES } from "../lib/chat-crypt.ts";
+import { inboxSql } from "../../shared/inbox.ts";
+import { SHOP_INBOX_DAYS } from "../../shared/shop-notes.ts";
 import { expiredGrantStatements } from "./app-tokens.ts";
 import { isSealed, isSealedBytes, seal, sealBytes } from "../lib/vault.ts";
 import { deletePrefix, deleteSlip } from "./storage.ts";
@@ -27,7 +30,7 @@ export const clearOrderContactStatement = (env: Pick<Env, "DB">, t: number) =>
      WHERE updated_at < ? AND (phone IS NOT NULL OR delivery_lat IS NOT NULL OR delivery_lng IS NOT NULL OR delivery_note IS NOT NULL)`
   ).bind(t - CONTACT_KEEP_DAYS * 86400);
 
-/** ลบข้อมูลชั่วคราวที่หมดอายุ: แชทของออเดอร์ที่ปิดเกิน 24 ชม., เบอร์/พิกัดส่งของออเดอร์เกิน 7 วัน, แจ้งเตือนเกิน 7 วัน, ตัวนับ rate limit เก่า */
+/** ลบข้อมูลชั่วคราวที่หมดอายุ: แชทของออเดอร์ที่ปิดเกิน 24 ชม., เบอร์/พิกัดส่งของออเดอร์เกิน 7 วัน, แจ้งเตือนเกิน 7 วัน (เรื่องของร้าน 30 วัน), ตัวนับ rate limit เก่า */
 export async function runDailyCleanup(env: Env) {
   const t = now();
   const chatFiles = await deleteChatFiles(env, t);
@@ -37,7 +40,10 @@ export async function runDailyCleanup(env: Env) {
       `DELETE FROM order_messages WHERE order_id IN (
          SELECT id FROM orders WHERE status IN ('completed','cancelled','rejected') AND updated_at < ? AND NOT ${problemKeepsChatSql("orders.id")})`
     ).bind(t - 24 * 3600, t - 24 * 3600),
-    env.DB.prepare("DELETE FROM notifications WHERE created_at < ?").bind(t - INBOX_DAYS * 86400),
+    // เรื่องของร้านเก็บ 30 วัน · แชทและฝั่งลูกค้าเก็บ 7 วัน
+    env.DB.prepare(
+      `DELETE FROM notifications WHERE created_at < ?1 OR (created_at < ?2 AND NOT (1${inboxSql("shop")} AND kind NOT IN (${CHAT_NOTES.map((k) => `'${k}'`).join(",")})))`
+    ).bind(t - SHOP_INBOX_DAYS * 86400, t - INBOX_DAYS * 86400),
     env.DB.prepare("DELETE FROM rate_limits WHERE window_start < ?").bind(t - 86400),
     clearOrderContactStatement(env, t),
     // ข้อความซัพพอร์ตเก็บ 90 วัน (บันทึกการแก้โดยแอดมินเก็บไว้ ไม่ลบ)

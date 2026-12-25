@@ -51,6 +51,8 @@ final class ShopStore: ObservableObject {
         watching.removeAll { $0 == page }
         watching.append(page)
         Task { await loadOrders() }
+        // เห็นออเดอร์แล้ว แจ้งเตือนหมวดออเดอร์ถือว่าอ่าน
+        if page == .orders { Task { try? await api.run("POST", "/notifications/read", ["category": "order"]) } }
     }
 
     func closed(_ page: Watch) {
@@ -186,7 +188,7 @@ final class ShopStore: ObservableObject {
                     if !takeover { Toast.show(added.count == 1 ? "ออเดอร์ใหม่ #\(added[0].code) · รอตรวจสลิป" : "ออเดอร์ใหม่ \(added.count) รายการ · รอตรวจสลิป") }
                     fresh = Set(added.map(\.id))
                     if takeover { incoming = waiting }
-                } else if late.isEmpty, let seenUnread, unread > seenUnread {
+                } else if late.isEmpty, let seenUnread, unread > seenUnread, !NotePrefs.muted("chat") {
                     Chime.shared.play(.chat)
                 }
             }

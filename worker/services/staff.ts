@@ -69,11 +69,15 @@ const RULES: Record<"front" | "delivery", Rule[]> = {
     ["GET", /^\/staff\/couriers$/],
     ["POST", /^\/busy$/],
     ["POST", /^\/duty$/],
+    ["GET", /^\/inbox$/],
+    ["PUT", /^\/inbox\/prefs$/],
   ],
   delivery: [
     ["GET", /^\/?$/],
     ["GET", /^\/deliveries$/],
     ["POST", /^\/duty$/],
+    ["GET", /^\/inbox$/],
+    ["PUT", /^\/inbox\/prefs$/],
     ["POST", /^\/deliveries\/[^/]+\/(out|done)$/],
   ],
 };

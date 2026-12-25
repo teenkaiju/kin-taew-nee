@@ -1533,6 +1533,37 @@ button.sa-note {
 .sa-uses li > :nth-child(n + 3) {
   text-align: right;
 }
+/* แจ้งเตือน */
+.sa-todo {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--sa-tint);
+}
+.sa-todo h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.sa-todo > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sa-notes .note-row {
+  padding-inline: 0;
+}
+.sa-notes .note-dot {
+  display: none;
+}
+.sa-notes .note-title {
+  font-size: 15px;
+}
+.sa-count {
+  color: var(--brand);
+  font-size: 13px;
+}
 /* Token และโปรโมทร้าน */
 .sa-token-cards {
   display: grid;

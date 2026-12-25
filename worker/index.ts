@@ -34,6 +34,7 @@ import { currentMaintenance, maintenanceGuard } from "./services/maintenance.ts"
 import { readAppVersions } from "./services/app-version.ts";
 import { adminSupport, closeIdleCases, shopSupport } from "./routes/support.ts";
 import { adminTeamChat, teamChat } from "./routes/team-chat.ts";
+import { shopInbox } from "./routes/shop-inbox.ts";
 import { shopStaff, staffJoin } from "./routes/staff.ts";
 import { shopPromotions } from "./routes/promos.ts";
 import { adminChatReports, safety, shopSafety } from "./routes/safety.ts";
@@ -207,6 +208,7 @@ app.route("/shop", shopRoutes);
 app.route("/shop", shopBillingRoutes);
 app.route("/shop", shopSupport);
 app.route("/shop", shopStaff);
+app.route("/shop", shopInbox);
 app.route("/shop", shopSafety);
 app.route("/shop", shopPromotions);
 app.route("/", staffJoin);

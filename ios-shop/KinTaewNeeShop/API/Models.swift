@@ -643,11 +643,17 @@ struct ReportResponse: Decodable {
     }
 }
 
-struct NotificationsResponse: Decodable {
-    struct Note: Decodable, Identifiable, Hashable { let id: String; let kind: String; let title: String; let body: String?; let url: String?; let createdAt: Int; @Flag var read: Bool }
-    let notifications: [Note]
-    let days: Int?
+/// กล่องแจ้งเตือนของร้าน (GET /shop/inbox · shared/shop-notes.ts)
+struct ShopInbox: Decodable {
+    struct Todo: Decodable, Identifiable, Hashable { let kind: String; let title: String; let action: String; let url: String; var id: String { kind } }
+    struct Note: Decodable, Identifiable, Hashable { let id: String; let kind: String; let category: String; let thread: String; let title: String; let body: String?; let url: String; let createdAt: Int; @Flag var read: Bool }
+    let todo: [Todo]
+    let notes: [Note]
+    let categories: [String]
+    let prefs: [String: Bool]
+    let days: Int
 }
+struct InboxPrefs: Decodable { let prefs: [String: Bool] }
 
 struct PromoSchedule: Decodable, Hashable { let days: [Int]; let from: Int; let to: Int }
 struct PromoConfig: Decodable, Hashable {

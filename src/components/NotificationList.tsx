@@ -9,7 +9,7 @@ import { getLang, locale, t } from "@/lib/i18n.ts";
 type Note = { id: string; kind: string; title: string; body: string; url: string; created_at: number; read: boolean };
 
 /** "12:52" วันนี้ · "เมื่อวาน" · "8 ธ.ค." */
-function when(ts: number): string {
+export function noteWhen(ts: number): string {
   const d = new Date(ts * 1000);
   const today = new Date();
   const days = Math.round((new Date(today.toDateString()).getTime() - new Date(d.toDateString()).getTime()) / 86400000);
@@ -18,7 +18,7 @@ function when(ts: number): string {
   return d.toLocaleDateString(locale(), { day: "numeric", month: "short" });
 }
 
-function NoteIcon({ kind }: { kind: string }) {
+export function NoteIcon({ kind }: { kind: string }) {
   const path =
     kind === "chat" || kind === "team_chat"
       ? "M4 5h16v11H8l-4 4z"
@@ -94,7 +94,7 @@ export function NotificationList({ manual = false }: { manual?: boolean }) {
                   {n.body}
                 </span>
               </span>
-              <span className="note-when">{when(n.created_at)}</span>
+              <span className="note-when">{noteWhen(n.created_at)}</span>
               {n.read ? <span className="note-dot" /> : <span className="note-dot on" aria-label={t("ยังไม่อ่าน")} />}
             </Link>
           ))}

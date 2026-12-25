@@ -1,3 +1,4 @@
+import { isMuted } from "@/features/shop/muted.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { apiOnce } from "@/lib/prefetch.ts";
@@ -110,7 +111,7 @@ export default function OrdersPage({
             top: true,
           });
         } else if (late.length) playSound("shop-waiting");
-        else if (unreadSeen.current !== null && unread > unreadSeen.current) playSound("shop-chat");
+        else if (unreadSeen.current !== null && unread > unreadSeen.current && !isMuted("chat")) playSound("shop-chat");
         const before = lastStatus.current;
         setFresh(keepEmpty(new Set(newOnes.map((o) => o.id))));
         setMoved(keepEmpty(new Set(before ? r.orders.filter((o) => before.has(o.id) && before.get(o.id) !== o.status).map((o) => o.id) : [])));
@@ -137,6 +138,10 @@ export default function OrdersPage({
     load();
   }, [load]);
   // พนักงานส่งของร้าน (ไว้มอบออเดอร์ส่ง) — ไม่มีพนักงานส่งก็ไม่แสดงตัวเลือก
+  // เห็นออเดอร์แล้ว แจ้งเตือนหมวดออเดอร์ถือว่าอ่าน
+  useEffect(() => {
+    if (role !== "help") api("/notifications/read", { method: "POST", json: { category: "order" } }).catch(() => {});
+  }, [role]);
   const loadCouriers = useCallback(async () => {
     if (role === "help") return;
     await api<{ couriers: Courier[] }>("/shop/staff/couriers").then(

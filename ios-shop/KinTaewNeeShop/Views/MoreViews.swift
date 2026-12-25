@@ -117,54 +117,6 @@ struct PhoneAlerts: View {
     }
 }
 
-struct NotificationsPage: View {
-    @EnvironmentObject private var session: Session
-    @EnvironmentObject private var store: ShopStore
-    @EnvironmentObject private var router: Router
-    @StateObject private var list = Loader<NotificationsResponse>("/notifications?lang=th")
-
-    var body: some View {
-        Page(title: "แจ้งเตือนของร้าน", refresh: { await list.load() }) {
-            if let d = list.data {
-                if d.notifications.isEmpty { EmptyNote(text: "ยังไม่มีแจ้งเตือน") }
-                CardGrid(spacing: 8) {
-                    ForEach(d.notifications) { n in
-                        Button { if let u = n.url { router.open(url: u) } } label: {
-                            HStack(alignment: .top, spacing: 10) {
-                                Circle().fill(n.read ? Color.clear : Theme.brand).frame(width: 8, height: 8).padding(.top, 7)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(n.title).font(.kBody.weight(n.read ? .regular : .semibold)).foregroundStyle(Theme.ink)
-                                    if let b = n.body, !b.isEmpty { Text(b).font(.kSubheadline).foregroundStyle(Theme.muted) }
-                                    Text(BKK.isToday(n.createdAt) ? BKK.time(n.createdAt) : BKK.dayTime(n.createdAt)).font(.kCaption).foregroundStyle(Theme.muted)
-                                }
-                                .multilineTextAlignment(.leading)
-                                Spacer(minLength: 0)
-                            }
-                            .card()
-                        }
-                        .buttonStyle(RowButtonStyle())
-                    }
-                }
-                Text("เก็บย้อนหลัง \(d.days ?? 7) วัน").hint()
-            } else {
-                LoadingOrError(error: list.error) { await list.load() }
-            }
-        }
-        .task { await open() }
-        // มีเรื่องใหม่เข้ามาระหว่างเปิดหน้านี้ค้างไว้
-        .onChange(of: store.alertsUnread) { old, new in if (new ?? 0) > (old ?? 0) { Task { await open() } } }
-    }
-
-    /// เปิดดูแล้ว = อ่านแล้วทั้งหมด (จุดยังแสดงในรอบนี้ ให้รู้ว่าอันไหนใหม่)
-    private func open() async {
-        await list.load()
-        guard list.data?.notifications.contains(where: { !$0.read }) == true else { return }
-        try? await APIClient.shared.run("POST", "/notifications/read")
-        store.alertsUnread = 0
-        await session.refreshUnread()
-    }
-}
-
 // MARK: - คืนเงิน
 
 struct RefundsPage: View {
