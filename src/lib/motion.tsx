@@ -131,7 +131,8 @@ export function toast(text: string, opts: { title?: string; top?: boolean; actio
   timers.forEach(clearTimeout);
   const id = ++seq;
   setToast({ id, text, ...opts });
-  const hold = opts.top ? 3000 : 2400;
+  // มีปุ่ม (เช่น เลิกทำ) = ให้เวลากดนานขึ้น
+  const hold = opts.action ? 5000 : opts.top ? 3000 : 2400;
   const out = reducedMotion() ? 120 : 250;
   timers = [
     setTimeout(() => current?.id === id && setToast({ ...current, leaving: true }), hold),

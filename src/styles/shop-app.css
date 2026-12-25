@@ -1277,6 +1277,138 @@ button.sa-note {
   padding: 0 4px 6px;
   font-size: 17px;
 }
+.sa-group-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sa-group-h button,
+.sa-bulk .link {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--brand-dark, #9a3412);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sa-menu-list .sa-group-h h2 {
+  padding-bottom: 0;
+}
+.sa-item.pick .box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--sa-dim);
+  border-radius: 8px;
+  color: #fff;
+}
+.sa-item.pick.on .box {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+/* แถบแก้หลายเมนู: ลอยเหนือแถบล่าง */
+.sa-bulk {
+  position: sticky;
+  z-index: 20;
+  bottom: calc(72px + env(safe-area-inset-bottom));
+  margin-top: 14px;
+  padding: 6px 12px 12px;
+  border: 1px solid var(--sa-line);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.16);
+}
+.sa-bulk .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sa-bulk .acts button {
+  flex: 1 0 auto;
+  min-width: 88px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--sa-line);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--sa-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sa-bulk .acts button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sa-bulk .acts .bad {
+  color: #991b1b;
+}
+.sa-links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
+}
+@media (max-width: 699.98px) {
+  /* หมวดติดบนตอนเลื่อน */
+  .sa-menu-side {
+    display: contents;
+  }
+  .sa-cats {
+    position: sticky;
+    z-index: 6;
+    top: 0;
+    padding-block: 8px;
+    background: var(--sa-bg, #f6f6f6);
+  }
+}
+/* ข้อความ "เลิกทำ" ไม่ทับปุ่มของแถบแก้หลายเมนู */
+body:has(.sa-bulk) .toast:not(.top) {
+  bottom: 236px;
+}
+@media (min-width: 700px) {
+  body:has(.sa-bulk) .toast:not(.top) {
+    bottom: 128px;
+  }
+}
+.sa-catlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sa-catlist li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 60px;
+  border-bottom: 1px solid var(--sa-hair);
+}
+.sa-catlist .name {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  display: grid;
+  align-content: center;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sa-catlist .name span {
+  color: var(--sa-muted);
+  font-size: 14px;
+}
+.sa-catlist .sa-round:disabled {
+  opacity: 0.35;
+}
 .sa-items {
   margin: 0;
   padding: 0 16px;
@@ -1489,6 +1621,9 @@ button.sa-note {
   }
   .sa-side-h {
     padding-top: 12px;
+  }
+  .sa-bulk {
+    bottom: 16px;
   }
   .sa-menu-list .sa-items,
   .sa-page > .sa-items {

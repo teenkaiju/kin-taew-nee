@@ -102,7 +102,8 @@ customer.get("/shops/:id", async (c) => {
   });
   return c.json({
     shop: { ...publicShop(shop), delivery_summary: deliverySummary(shop.delivery_config), queue_count: queueCount },
-    categories: cats.results,
+    // หมวดว่างไม่ส่งไป
+    categories: (cats.results as { id: string }[]).filter((x) => menuItems.some((i: any) => i.category_id === x.id)),
     // ลูกค้าไม่ต้องรู้ว่าวัตถุดิบตัวไหน เห็นแค่ "หมด" ที่เมนู/ตัวเลือก
     items: menuItems,
     ...publicPromos(live, menuItems),
