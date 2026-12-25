@@ -1955,6 +1955,7 @@ button.sa-note {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin: 4px 0;
 }
 .sa-chips .chip {
   min-height: 44px;

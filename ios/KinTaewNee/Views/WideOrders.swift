@@ -62,9 +62,9 @@ private func statusBadge(_ s: String) -> Badge {
     case "ready": Badge("พร้อมรับ", .ok)
     case "delivered": Badge("ส่งถึงแล้ว", .ok)
     case "served": Badge("เสิร์ฟแล้ว", .ok)
-    case "cancelled": Badge("ยกเลิก", .bad)
-    case "rejected": Badge("ร้านไม่รับ", .bad)
-    default: Badge("เสร็จแล้ว")
+    case "cancelled": Badge("ยกเลิกแล้ว", .bad)
+    case "rejected": Badge("ร้านปฏิเสธออเดอร์", .bad)
+    default: Badge("เสร็จสิ้น")
     }
 }
 

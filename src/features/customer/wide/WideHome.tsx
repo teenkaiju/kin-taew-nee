@@ -157,8 +157,8 @@ function LiveOrder() {
   const paying = o.status === "pending_payment" || o.status === "awaiting_slip";
   const what: Record<string, string> = {
     pending_payment: t("รอจ่ายเงิน"),
-    awaiting_slip: t("รอจ่ายเงิน"),
-    slip_review: t("กำลังตรวจสลิป"),
+    awaiting_slip: t("รอแนบสลิป"),
+    slip_review: t("รอร้านรับ"),
     preparing: t("กำลังทำ"),
     delivering: t("กำลังไปส่ง"),
     delivered: t("ส่งถึงแล้ว"),
