@@ -181,6 +181,8 @@ final class PhoneTests: XCTestCase {
         shot("18h-rename")
         tap(app.buttons["ยกเลิก"].firstMatch, "ยกเลิก")
         tap(app.buttons["เสร็จ"].firstMatch, "เสร็จ")
+        // เพิ่งปิดแผ่นจัดหมวด เมนูกำลังโหลดใหม่และอาจปิดรายการที่กางอยู่: รอให้นิ่งก่อน
+        sleep(3)
         tap(button("จัดการวัตถุดิบและหมวด"), "จัดการวัตถุดิบและหมวด")
         tap(button("แก้หลายเมนู"), "แก้หลายเมนู")
         see("แตะเมนูที่จะแก้")
