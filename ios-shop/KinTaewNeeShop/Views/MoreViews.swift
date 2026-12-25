@@ -92,6 +92,10 @@ struct AccountCard: View {
             if let e = session.user?.email { Text(e).hint().privacySensitive() }
             TermsLinks()
             Button("ออกจากระบบ") { asking = true }.buttonStyle(SecondaryButtonStyle())
+            RouteLink(route: .deleteAccount) {
+                Text("ลบบัญชี").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.bad).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             Text("เวอร์ชัน \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")").font(.kCaption).foregroundStyle(Theme.muted)
         }
         .card()
@@ -374,6 +378,7 @@ struct ReviewsPage: View {
                                     .disabled(list.busy || (draft[r.orderId] ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
                             }
                         }
+                        ReviewFlag(orderId: r.orderId, name: r.name ?? "ลูกค้า")
                     }
                     .card()
                 }

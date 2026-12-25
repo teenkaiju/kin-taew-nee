@@ -262,6 +262,9 @@ struct ChatRoom: View {
         .modifier(PhoneRoomBar(on: phone, title: order?.customer ?? data?.order.map { "#\($0.code)" } ?? "แชท", sub: phoneSub, tel: store.role == .delivery ? nil : telURL(order?.phone)))
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
+            if store.role != .delivery, let o = order {
+                ToolbarItem(placement: .topBarTrailing) { CustomerFlag(orderId: orderId, name: o.customer, owner: store.isOwner) }
+            }
             if let d = data, d.open {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { mute(!d.muted) } label: { Image(systemName: d.muted ? "bell.slash" : "bell") }

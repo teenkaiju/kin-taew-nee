@@ -119,6 +119,59 @@ struct StarsView: View {
     }
 }
 
+/// แจ้งรีวิวหรือคำตอบของร้านที่ไม่เหมาะสม (POST /reviews/:id/report · ต้องเข้าสู่ระบบ)
+private struct ReviewReport: View {
+    let id: String
+    let hasReply: Bool
+    @EnvironmentObject private var session: Session
+    @State private var part: String?
+    @State private var choosing = false
+    @State private var asking = false
+    @State private var login = false
+    @State private var note: String?
+    static let reasons = ["ข้อความหยาบคายหรือคุกคาม", "สแปมหรือโฆษณา", "มีข้อมูลส่วนตัว", "อื่น ๆ"]
+
+    var body: some View {
+        Group {
+            if let note { Text(note).font(.kFootnote).foregroundStyle(Theme.muted).frame(minHeight: 44) } else {
+                Button("แจ้งรีวิวนี้") {
+                    if !session.isLoggedIn { login = true } else if hasReply { choosing = true } else { ask("review") }
+                }
+                .buttonStyle(.plain).font(.kFootnote).foregroundStyle(Theme.muted)
+                .frame(minHeight: 44).contentShape(Rectangle())
+            }
+        }
+        .confirm("แจ้งข้อความไหน", isPresented: $choosing) {
+            Button("รีวิวของลูกค้า") { ask("review") }
+            Button("คำตอบของร้าน") { ask("reply") }
+            Button("ยกเลิก", role: .cancel) {}
+        }
+        .confirm("แจ้งเพราะอะไร", isPresented: $asking) {
+            ForEach(Self.reasons, id: \.self) { r in Button(r) { send(r) } }
+            Button("ยกเลิก", role: .cancel) {}
+        } message: { Text("ทีมงานตรวจก่อนซ่อน คนที่เขียนไม่รู้ว่าใครแจ้ง") }
+        .sheet(isPresented: $login) { LoginView() }
+    }
+
+    private func ask(_ p: String) {
+        part = p
+        // รอแผ่นแรกปิดก่อน ไม่งั้นแผ่นที่สองไม่ขึ้น
+        Task {
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            asking = true
+        }
+    }
+
+    private func send(_ reason: String) {
+        Task {
+            do {
+                let _: EmptyResponse = try await APIClient.shared.post("/reviews/\(id)/report", json: ["reason": reason, "part": part ?? "review"])
+                note = "ส่งแล้ว ทีมงานจะตรวจ"
+            } catch { note = error.localizedDescription }
+        }
+    }
+}
+
 /// รีวิวของร้าน + คำตอบจากร้าน
 struct ReviewsSection: View {
     let shopId: String
@@ -143,6 +196,7 @@ struct ReviewsSection: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 8))
                         }
+                        if let id = r.id { ReviewReport(id: id, hasReply: !(r.reply ?? "").isEmpty) }
                     }
                     if i < list.count - 1 { Divider() }
                 }

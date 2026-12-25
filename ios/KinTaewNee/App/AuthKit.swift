@@ -4,7 +4,7 @@ import SwiftUI
 // ไฟล์นี้เหมือนกันทั้งแอปลูกค้าและร้านค้า ต่างแค่บรรทัด authShop · แก้ที่หนึ่งต้องแก้อีกที่
 // แต่ละหน้าเขียนแค่: AuthStage ครอบ → AuthHead → ช่องกรอก → ปุ่ม AuthButton แล้วต่อ API
 
-private let authShop = false
+let authShop = false
 
 private enum Ink {
     static let ground = Color(hex: authShop ? 0x7C2D12 : 0xC2410C)

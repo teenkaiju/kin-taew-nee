@@ -34,7 +34,7 @@ struct Me: Decodable {
 struct AuthConfig: Decodable {
     let demo: Bool?
     let app: App?
-    struct App: Decodable { let email: Bool? }
+    struct App: Decodable { let email: Bool?; let apple: Bool? }
 }
 
 // MARK: - ร้าน

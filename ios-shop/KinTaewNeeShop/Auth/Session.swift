@@ -72,6 +72,27 @@ final class Session: ObservableObject {
         }
     }
 
+    /// Sign in with Apple: ส่ง identity token + nonce ดิบให้เซิร์ฟเวอร์ (POST /auth/app/apple)
+    func signInWithApple(_ c: AppleSignIn.Credential) async {
+        loginError = nil
+        busy = true
+        defer { busy = false }
+        do {
+            let pair: TokenPair = try await api.post("/auth/app/apple", json: [
+                "identity_token": c.token,
+                "nonce": c.nonce,
+                "name": c.name,
+                "authorization_code": c.code,
+                "device_name": UIDevice.current.deviceLabel,
+                "platform": Config.platform,
+            ])
+            await api.tokens.store(pair)
+            await reload()
+        } catch {
+            loginError = userMessage(error)
+        }
+    }
+
     /// บัญชีทดลอง (เมื่อเซิร์ฟเวอร์เปิด DEMO_LOGIN เท่านั้น) · ส่ง X-Client: app ให้ได้ token แทนคุกกี้
     func signInDemo(email: String, password: String) async {
         loginError = nil
@@ -136,6 +157,14 @@ final class Session: ObservableObject {
 
     func emailReset(email: String, code: String, password: String) async throws {
         try await storeTokens(try await appPost("/auth/email/reset/confirm", device.merging(["email": email, "code": code, "password": password]) { a, _ in a }))
+    }
+
+    /// ลบบัญชีถาวร (ร้านปิด / ออกจากร้านพร้อมกัน) · เซิร์ฟเวอร์ตัดทุกเครื่องแล้ว จึงล้างแค่กุญแจในเครื่อง
+    func deleteAccount() async throws {
+        try await api.run("DELETE", "/account?with_shop=1")
+        await api.tokens.clear()
+        intent = nil
+        me = .signedOut
     }
 
     func logout() async {

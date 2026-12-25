@@ -133,3 +133,9 @@
 ## ดู log / หาบั๊กบนจริง
 - Cloudflare → `kin-taew-nee` → Logs (เปิด observability ไว้แล้ว) · cron ค่าแพลตฟอร์ม log ขึ้นต้นด้วย `billing`, ลบข้อมูลเก่า/เข้ารหัสย้อนหลัง ขึ้นต้นด้วย `cleanup`
 - ใครทำอะไรในแอปแอดมิน: ตาราง `admin_audit`
+
+## Sign in with Apple
+1. ต้องมี Apple Developer Program · Certificates, Identifiers & Profiles → Identifiers → `com.kintaewnee.customer` และ `com.kintaewnee.shop` → ติ๊ก **Sign in with Apple** (ตัวร้านค้าเลือก "Group with an existing primary App ID" = ตัวลูกค้า จะได้เป็นบัญชีเดียวกัน)
+2. ไฟล์ `Release.entitlements` ของทั้งสองแอปใส่ไว้แล้วและใช้เฉพาะแบบ Release · ลงเครื่องตัวเองจาก Xcode (Debug ทีมฟรี) ปุ่มจะซ่อนเอง
+3. ยกเลิกสิทธิ์ตอนลบบัญชี: Keys → สร้างคีย์ใหม่ ติ๊ก Sign in with Apple เลือกแอปลูกค้าเป็น primary → ดาวน์โหลด `.p8` (ได้ครั้งเดียว) แล้วตั้ง secret ของ worker `kin-taew-nee`: `APPLE_TEAM_ID` `APPLE_KEY_ID` `APPLE_KEY_P8` (วางทั้งไฟล์)
+   ยังไม่ตั้ง = เข้าและลบบัญชีได้ แต่ชื่อแอปยังค้างใน Apple ID ของผู้ใช้

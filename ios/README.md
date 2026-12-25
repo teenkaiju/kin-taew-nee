@@ -28,7 +28,7 @@
 ## ยังไม่ได้ตั้ง
 
 - **เข้าสู่ระบบด้วย Google**: สร้าง Client แบบ iOS `กินแถวนี้ iOS` (Bundle ID `com.kintaewnee.customer`) ในโปรเจกต์ Google Cloud `kin-taew-nee` แล้ว ใส่ Client ID ใน `Config.swift` แล้ว ฝั่งเซิร์ฟเวอร์ต้องมี Client ID เดียวกันใน `GOOGLE_APP_CLIENT_IDS` ของ `wrangler.jsonc` (PR #46) จึงจะใช้ได้ · Google อาจใช้เวลา 5 นาทีถึงไม่กี่ชั่วโมงกว่า Client ใหม่จะใช้ได้
-- **Sign in with Apple**: ปุ่มเปิดเองเมื่อเซิร์ฟเวอร์ตั้ง `APPLE_APP_CLIENT_IDS` แล้ว แต่ต้องมีบัญชี Apple Developer แบบเสียเงิน แล้วเพิ่ม Signing & Capabilities → **+ Capability → Sign in with Apple** (ทีมฟรีเพิ่มไม่ได้ จึงยังไม่ใส่ไฟล์ entitlements ไว้ในโปรเจกต์)
+- **Sign in with Apple**: โค้ดครบแล้ว (`Auth/AppleAuth.swift` ไฟล์เดียวกันในแอปร้านค้า · `Release.entitlements` ใช้เฉพาะแบบ Release) · ทีมฟรีเซ็นความสามารถนี้ไม่ได้ ปุ่มจึงซ่อนเองเมื่อลงจาก Xcode · เปิดใช้จริงตาม `docs/RUNBOOK.md` หัวข้อ Sign in with Apple
 - **LINE**: ปุ่มมีไว้แต่ปิดอยู่
 - **แจ้งเตือนแบบ push**: ยังไม่มี ดูได้ในแท็บแจ้งเตือน
 

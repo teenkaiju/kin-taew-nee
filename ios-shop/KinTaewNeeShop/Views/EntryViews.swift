@@ -46,6 +46,10 @@ struct LoginView: View {
                     }
                 }
                 .buttonStyle(AuthButton(busy: session.busy)).disabled(session.busy)
+                if session.config?.app?.apple == true, AppleSignIn.available {
+                    AppleButton { c in Task { await session.signInWithApple(c) } } onError: { session.loginError = $0 }
+                        .disabled(session.busy).opacity(session.busy ? 0.4 : 1)
+                }
                 // สมัคร/เข้าด้วยอีเมล + รหัสผ่าน (เมื่อเซิร์ฟเวอร์ตั้งผู้ส่งอีเมลแล้ว)
                 if session.config?.app?.email == true {
                     Button {
@@ -223,6 +227,7 @@ struct ChooseView: View {
     @EnvironmentObject private var session: Session
     /// หน้าที่เปิดอยู่ ("register" / "join") · เริ่มจากตัวเลือกที่กดไว้ในหน้าเข้าสู่ระบบ
     @State private var page: String?
+    @State private var deleting = false
 
     var body: some View {
         Group {
@@ -252,7 +257,14 @@ struct ChooseView: View {
             AuthNote(icon: "person.2", text: "เข้าผิดบัญชีหรือเปล่า ตอนนี้ใช้ \(session.user?.email ?? session.user?.name ?? "")").privacySensitive()
             AuthFoot {
                 Button("ออกจากระบบ") { Task { await session.logout() } }.buttonStyle(AuthButton(kind: .text))
+                Button("ลบบัญชี") { deleting = true }.buttonStyle(AuthButton(kind: .text))
             }
+        }
+        .sheet(isPresented: $deleting) {
+            NavigationStack {
+                DeleteAccountPage().toolbar { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { deleting = false } } }
+            }
+            .solidSheet()
         }
     }
 }

@@ -38,6 +38,7 @@ push เข้า `main` → Cloudflare Workers Builds build + apply migration +
 ## สถานะตอนนี้
 | ส่วน | สถานะ |
 |---|---|
+| **กฎสโตร์ (25 ธ.ค. · เว็บ + iOS)** Sign in with Apple ทั้งสองแอป (`AppleAuth.swift` รอบัญชี Apple Developer) · ลบบัญชีเจ้าของร้าน/พนักงาน (`worker/services/shop-close.ts`) · แจ้งและบล็อกลูกค้า แจ้งรีวิว แอดมินซ่อนรีวิว (`worker/routes/safety.ts`) · กรองคำหยาบ (`shared/clean-words.ts`) · migration 0044 | ✅ โค้ดเสร็จ · Android อยู่ในคิว |
 | หน้ามือถือชุดใหม่ของแอปลูกค้า (แบบ 22 ธ.ค.): ร้าน เมนู ตะกร้า จ่ายเงิน ติดตาม พร้อมรับ ให้คะแนน ออเดอร์ แชท บัญชี ตั้งค่า แจ้งเตือน ค้นหา จับฉลาก เข้าสู่ระบบ · iOS `Views/Phone*.swift` · Android `ui/screens/Phone*.kt` · เว็บ `features/customer/phone/` | 🚧 PR ร่าง 3 แพลตฟอร์ม รอเจ้าของยืนยันก่อนรวม · ยังไม่ลองบนเครื่องจริง |
 | สั่งอาหาร 3 วิธี, ตะกร้า, ตัวเลือกเมนู (ขนาด/ท็อปปิ้ง/หมายเหตุ) | ✅ ใช้ได้ |
 | QR พร้อมเพย์ + แนบสลิป + ตรวจสลิปจาก QR (อ่านได้ทุกธนาคาร + ทรูมันนี่, CRC/TH/รหัสธนาคาร, กันเลขอ้างอิงซ้ำ, วันที่โอนตรงกับวันที่สั่งสำหรับ SCB/กสิกร/ทรูมันนี่) → **ผ่านครบ = ติดป้ายสลิปผ่านอัตโนมัติ ร้านกดรับออเดอร์เอง** (ร้านยกเลิกได้ถ้าเงินไม่เข้า) · ได้แค่เตือน = ร้านยืนยันเอง | ✅ ใช้ได้ · `shared/slip.ts`, `worker/lib/slip-qr.ts` · **ยังไม่ตรวจยอดเงิน** (QR ไม่มียอด/ผู้รับ) |
@@ -137,7 +138,7 @@ push เข้า `main` → Cloudflare Workers Builds build + apply migration +
 3. เปิด R2 แล้วย้ายที่เก็บสลิป/รูปออกจาก D1
 4. ผูกโดเมนของตัวเอง (แคชเต็มประสิทธิภาพ ดู SCALING.md)
 5. ลบร้านตัวอย่างเมื่อมีร้านจริง (`scripts/db/remove-demo.sql`)
-6. ล็อกอิน LINE: สร้าง LINE Login channel แล้วตั้งคีย์ (ดู RUNBOOK) · Sign in with Apple ในแอป iOS: API พร้อม (`APPLE_APP_CLIENT_IDS` = `com.kintaewnee.customer`) เปิด capability ใน Apple Developer ตอนทำแอป
+6. ล็อกอิน LINE: สร้าง LINE Login channel แล้วตั้งคีย์ (ดู RUNBOOK) · Sign in with Apple: โค้ดครบ เปิดใช้ตาม RUNBOOK เมื่อมีบัญชี Apple Developer
 7. เปิด branch protection ให้ `main` รับเฉพาะ PR (เคยมีการ push ตรงจนเว็บจริงพัง 10 ธ.ค.)
 ดูทั้งหมดใน [BACKLOG.md](BACKLOG.md)
 

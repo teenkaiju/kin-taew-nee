@@ -61,7 +61,7 @@ final class TabletTests: XCTestCase {
         both("03-chatroom", "?chat=ci-o2")
         both("04-menu", "menu")
         both("05-more", "more")
-        for (i, p) in ["notifications", "refunds", "problems", "reviews", "promos", "discounts", "report", "payback", "tokens", "staff", "settings", "holidays", "tables", "support"].enumerated() {
+        for (i, p) in ["notifications", "refunds", "problems", "reviews", "promos", "discounts", "report", "payback", "tokens", "staff", "settings", "holidays", "tables", "support", "blocked", "delete"].enumerated() {
             both(String(format: "%02d-%@", i + 6, p), p)
         }
     }
