@@ -4,7 +4,7 @@ import SwiftUI
 enum Route: Hashable {
     case notifications, refunds, problems, reviews
     case promos, codes
-    case report, payback, tokens
+    case report, payback, tokens, ads
     case staff, settings, holidays, tables
     case support, chatSettings
     case chat(String)
@@ -92,6 +92,7 @@ final class Router: ObservableObject {
         case "report": go(.report)
         case "payback": go(.payback)
         case "tokens": go(.tokens)
+        case "ads": go(.ads)
         case "staff": go(.staff)
         case "settings": go(.settings)
         case "holidays": go(.holidays)
@@ -143,6 +144,7 @@ struct RoutePage: View {
         case .report: ReportPage()
         case .payback: PaybackPage()
         case .tokens: TokensPage()
+        case .ads: AdsPage()
         case .staff: StaffPage()
         case .settings: SettingsPage()
         case .holidays: ClosuresPage()

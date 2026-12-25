@@ -17,6 +17,7 @@ import ReviewsPage from "./pages/ReviewsPage.tsx";
 import ChatPage from "./pages/ChatPage.tsx";
 import MorePage from "./pages/MorePage.tsx";
 import ShopNotificationsPage from "./pages/NotificationsPage.tsx";
+import AdsPage from "./pages/AdsPage.tsx";
 import ClosuresPage from "./pages/ClosuresPage.tsx";
 import DiscountPage from "./pages/DiscountPage.tsx";
 import PromosPage from "./pages/PromosPage.tsx";
@@ -262,6 +263,8 @@ export default function ShopApp({ path }: { path: string }) {
         <ReviewsPage />
       ) : path === "/shop/tokens" ? (
         <TokensPage />
+      ) : path === "/shop/ads" ? (
+        <AdsPage shop={shop} />
       ) : path === "/shop/settings" ? (
         <SettingsPage shop={shop} onSaved={setShop} />
       ) : path === "/shop/holidays" ? (

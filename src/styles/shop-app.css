@@ -1533,6 +1533,134 @@ button.sa-note {
 .sa-uses li > :nth-child(n + 3) {
   text-align: right;
 }
+/* Token และโปรโมทร้าน */
+.sa-token-cards {
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 900px) {
+  .sa-token-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.sa-token-cards > section > h2 {
+  margin: 0;
+  color: var(--sa-muted);
+  font-size: 15px;
+  font-weight: 500;
+}
+.sa-token-cards .big {
+  font-size: 26px;
+  line-height: 1.3;
+}
+.sa-token-cards .muted,
+.sa-token-cards .bad {
+  font-size: 14px;
+}
+.sa-token-cards .sv2-btn {
+  margin-top: auto;
+}
+.sa-meter {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--brand);
+}
+.sa-ledger li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+}
+.sa-ledger li + li {
+  border-top: 1px solid var(--sa-hair);
+}
+.sa-ledger .txt {
+  display: grid;
+  flex: 1;
+}
+.sa-ledger .up {
+  color: #166534;
+}
+.sa-ad-pre {
+  display: grid;
+  gap: 8px;
+  height: 150px;
+  padding: 14px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--sa-bg);
+}
+.sa-ad-pre img,
+.sa-ad-pre .none {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  background: var(--sa-tint);
+  object-fit: cover;
+}
+.sa-ad-pre .one,
+.sa-ad-pre .ghost {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 84px;
+  padding: 10px;
+  border-radius: 14px;
+  background: #fff;
+}
+.sa-ad-pre .ghost {
+  opacity: 0.5;
+}
+.sa-ad-pre .one span:last-child {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.sa-ad-pre i {
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: #fff;
+  color: #6e6e73;
+  font-size: 12px;
+  font-style: normal;
+}
+.sa-ad-pre .one i {
+  background: var(--sa-bg);
+}
+.sa-ad-pre .banner {
+  position: relative;
+  height: 122px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--sa-shop);
+  color: #fff;
+}
+.sa-ad-pre .banner img,
+.sa-ad-pre .banner .none {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+.sa-ad-pre .banner i {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+}
+.sa-ad-pre .banner b {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 18px 12px 8px;
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.65));
+}
+.sa-how {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
 /* สถานะพนักงาน */
 .sa-live {
   flex: none;

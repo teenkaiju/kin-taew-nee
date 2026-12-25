@@ -224,6 +224,21 @@ final class PhoneTests: XCTestCase {
         shot("19f-code-stats")
     }
 
+    /// Token 3 การ์ด แล้วเปิดหน้าโปรโมทร้าน
+    func test2Tokens() {
+        open("tokens")
+        see("ค่าใช้แอปเดือนนี้")
+        shot("19j-tokens")
+        tap(app.buttons["คิดเงินยังไง"].firstMatch, "คิดเงินยังไง")
+        see("ออเดอร์ที่ยกเลิกไม่นับ", 10)
+        shot("19k-fee")
+        tap(app.buttons["ปิด"].firstMatch, "ปิด")
+        tap(button("ดูผลและปรับงบ"), "ดูผลและปรับงบ")
+        see("ออเดอร์ต่อวัน")
+        shot("19l-ads")
+        XCTAssertFalse(button("เติม Token").exists, "แอปห้ามมีปุ่มเติม Token")
+    }
+
     /// วันหยุด: เลือกพรุ่งนี้ หยุดบางช่วง ซ้ำ 4 สัปดาห์ แล้วลบ
     func test2Holidays() {
         open("holidays")
