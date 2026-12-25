@@ -36,6 +36,7 @@ Google ยอมให้ ID token กับแอปที่ลงทะเบ
 - `store/` ตะกร้า ร้านโปรด ตำแหน่ง บล็อก/แจ้ง แจ้งเตือน บีบรูป (WebP)
 - `ui/` ธีม (ขาว-ดำ ส้ม #C2410C เป็นจุดเน้น ฟอนต์ Noto Sans Thai) คอมโพเนนต์ และหน้าจอ
 - CI: `.github/workflows/android-native.yml` คอมไพล์ + ถ่ายภาพหน้าจอในเครื่องจำลอง (โหลด APK debug ได้จากหน้า Actions)
+- ไฟล์ .aab สำหรับ Play Store + ส่ง Internal testing อัตโนมัติ: `.github/workflows/release-apps.yml` ดู [docs/RELEASE-APPS.md](../docs/RELEASE-APPS.md) · กุญแจเซ็นอ่านจาก secrets (ไม่มี = กุญแจ debug)
 
 ## ตัวที่ลงสโตร์
 ตั้งเป้า Android 16 (API 36) ตามเกณฑ์แอปใหม่ของ Google Play ตั้งแต่ 31 ส.ค. 2026 · ใช้ Android Studio Meerkat ขึ้นไป (AGP 8.9)

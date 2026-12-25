@@ -62,3 +62,5 @@ GitHub Actions (`.github/workflows/ios.yml`) คอมไพล์แอปบ�
 ## iPad
 
 ดูจาก**ความกว้างหน้าต่าง** ไม่ดูรุ่นเครื่อง (`App/Wide.swift`): ตั้งแต่ 700 ขึ้นไปเมนูหลักอยู่แถวบน หน้าร้านรวมหมวด เมนู และตะกร้าที่สั่งได้เลยไว้ในหน้าเดียว ออเดอร์เห็นรายการ สถานะ และแผนที่หรือแชทพร้อมกัน จ่ายเงินมีช่องลากสลิปมาวาง แชทกับบัญชีแบ่งสองช่อง (`Views/WideOrders.swift`, `Views/WidePay.swift` และส่วน "จอกว้าง" ท้าย `HomeView` `ShopView` `CheckoutView`) · ตั้งแต่ 1000 (`roomy`) เป็นสามช่อง · แคบกว่านั้น (iPhone หรือแบ่งครึ่งจอ) ใช้หน้าแบบมือถือเดิมทุกอย่าง
+
+ไฟล์สำหรับ App Store และการส่ง TestFlight อัตโนมัติ: `.github/workflows/release-apps.yml` ดู [docs/RELEASE-APPS.md](../docs/RELEASE-APPS.md) · เลขเวอร์ชันมาจาก `versions.json` (แอป `customer`) ส่งสโตร์ด้วย tag `customer-v1.2.3` (ไม่ต้องแก้ MARKETING_VERSION เอง)

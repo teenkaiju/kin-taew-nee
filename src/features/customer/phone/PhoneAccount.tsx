@@ -13,6 +13,7 @@ import { enablePush, pushState, type PushState } from "@/lib/push.ts";
 import { customerSound, setSoundEnabled, soundEnabled, unlockSound } from "@/lib/sound.ts";
 import { CopyIcon, useCopied } from "@/lib/transitions.tsx";
 import { locale, t } from "@/lib/i18n.ts";
+import { webVersion } from "@/lib/version.ts";
 import { PhBar, PhIcon, PhRow, PhSheet, PhTitle, PullPinto } from "./kit.tsx";
 import { Toggle } from "./PhoneCart.tsx";
 
@@ -267,7 +268,7 @@ export function PhoneSettings({ user }: { user: NonNullable<Me["user"]> }) {
           </Link>
         )}
         <p className="ph-small center">
-          {t("กินแถวนี้ · เวอร์ชันเว็บ")}{" "}
+          {t("กินแถวนี้ · เวอร์ชันเว็บ {0}", { 0: webVersion("customer") })}{" "}
           <a href="https://github.com/teenkaiju/kin-taew-nee/blob/main/public/demo-photos/CREDITS.md" target="_blank" rel="noopener noreferrer">
             {t("เครดิตรูปภาพร้านตัวอย่าง")}
           </a>

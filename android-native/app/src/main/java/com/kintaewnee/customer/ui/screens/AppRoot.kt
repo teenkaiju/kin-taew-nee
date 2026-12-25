@@ -82,6 +82,7 @@ import com.kintaewnee.customer.BuildConfig
 import com.kintaewnee.customer.MainActivity
 import com.kintaewnee.customer.auth.needsProfile
 import com.kintaewnee.customer.auth.needsTerms
+import com.kintaewnee.customer.store.AppUpdate
 import com.kintaewnee.customer.store.Push
 import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.LocalNav
@@ -106,6 +107,7 @@ fun AppRoot(activity: MainActivity) {
         mutableStateOf(skip || prefs.getBoolean("welcome", false))
     }
     val pendingUrl by activity.pendingUrl.collectAsState()
+    val updateRule by AppUpdate.required.collectAsState()
 
     LaunchedEffect(Unit) {
         // ทดสอบอัตโนมัติ (แอป debug เท่านั้น): เข้าบัญชีทดลองก่อนเปิดหน้า
@@ -113,6 +115,8 @@ fun AppRoot(activity: MainActivity) {
         if (BuildConfig.TEST_HOOKS && email != null) session.signInDemo(email, activity.intent?.getStringExtra("ktn.demo_password").orEmpty())
         session.start()
     }
+    // เวอร์ชันขั้นต่ำจากหลังบ้าน (เช็กอีกครั้งทุกครั้งที่กลับเข้าแอป)
+    LaunchedEffect(Unit) { AppUpdate.check() }
     // ล็อกอินแล้ว: โหลดร้านโปรด + ส่ง token แจ้งเตือน
     LaunchedEffect(me?.user?.id) {
         if (me?.user != null) {
@@ -128,7 +132,10 @@ fun AppRoot(activity: MainActivity) {
         var first = true
         val obs = LifecycleEventObserver { _, e ->
             if (e == Lifecycle.Event.ON_START) {
-                if (!first) AppState.scope.launch { session.reload() }
+                if (!first) {
+                    AppState.scope.launch { session.reload() }
+                    AppState.scope.launch { AppUpdate.check() }
+                }
                 first = false
                 Push.refreshPermission()
             }
@@ -169,6 +176,13 @@ fun AppRoot(activity: MainActivity) {
     LaunchedEffect(me?.user?.id, tab, pokes, screen.wide) {
         if (me?.user == null || screen.wide) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { OrdersStore.watch() }
+    }
+
+    // เวอร์ชันเก่ากว่าขั้นต่ำที่หลังบ้านตั้ง = หน้าให้อัปเดตแทนทั้งแอป
+    val rule = updateRule
+    if (rule != null) {
+        UpdateRequiredScreen(rule)
+        return
     }
 
     CompositionLocalProvider(LocalNav provides remember(nav) { Nav(nav) }, LocalScreen provides screen, LocalTab provides { tab = it }) {

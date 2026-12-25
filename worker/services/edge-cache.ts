@@ -14,6 +14,7 @@ const RULES: [RegExp, number][] = [
   [/^\/api\/banners$/, 30],
   [/^\/api\/search$/, 30],
   [/^\/api\/spin\/menu$/, 30],
+  [/^\/api\/app\/version(\/shop)?$/, 60], // แอปเช็กทุกครั้งที่เปิด · แอดมินเปลี่ยนแล้วมีผลภายใน 1 นาที
 ];
 
 /**
