@@ -5,6 +5,7 @@ import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { PageHead } from "@/features/customer/components/kit.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { locale, t } from "@/lib/i18n.ts";
+import { useNeedLogin } from "@/lib/need-login.ts";
 
 type Data = {
   order: {
@@ -34,6 +35,7 @@ const when = (s: number) =>
 export const hasReceipt = (o: { paid_at: number | null; status: string }) => o.paid_at != null && !["pending_payment", "awaiting_slip"].includes(o.status);
 
 export default function ReceiptPage({ orderId }: { orderId: string }) {
+  useNeedLogin(`/o/${orderId}/receipt`);
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);

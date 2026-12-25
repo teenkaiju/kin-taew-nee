@@ -10,6 +10,8 @@ import { waitMinutes } from "@/lib/queue-text.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { t } from "@/lib/i18n.ts";
 import { PhIcon, PhThumb } from "@/features/customer/phone/kit.tsx";
+import { setFinder } from "@/lib/finder.ts";
+import { useWide } from "@/lib/use-wide.ts";
 
 type Shop = {
   id: string;
@@ -48,6 +50,14 @@ export default function SearchPage() {
   const [recent, setRecent] = useState(readRecent);
   const input = useRef<HTMLInputElement>(null);
   const term = q.trim();
+
+  // จอกว้างค้นหาจากช่องบนแถบบน ผลอยู่ในหน้าแรก: เปิดลิงก์ /search หรือหมุนจอมาจากมือถือ = ไปที่นั่นพร้อมคำเดิม
+  const wide = useWide();
+  useEffect(() => {
+    if (!wide) return;
+    setFinder(term);
+    navigate("/", true);
+  }, [wide]);
 
   useEffect(() => {
     if (!term) input.current?.focus();

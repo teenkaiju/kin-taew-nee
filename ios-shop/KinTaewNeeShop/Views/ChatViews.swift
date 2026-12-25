@@ -47,7 +47,7 @@ struct ChatsView: View {
                         ForEach(shown) { o in
                             RouteLink(route: .chat(o.id)) {
                                 row(
-                                    icon: nil, letter: String(o.customer.prefix(1)), title: "#\(o.code) · \(o.customer)", time: BKK.relative(o.lastChatAt),
+                                    icon: nil, letter: o.customer.initial, title: "#\(o.code) · \(o.customer)", time: BKK.relative(o.lastChatAt),
                                     body: o.chatLast.map { ($0.mine ? "คุณ: " : "") + $0.body } ?? "ยังไม่มีข้อความ", unread: o.unread, status: o.status, wait: waiting(o, now)
                                 )
                             }

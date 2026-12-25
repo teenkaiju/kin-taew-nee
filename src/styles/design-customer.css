@@ -759,7 +759,7 @@
 }
 .list-card .list-row {
   min-height: 52px;
-  padding: 0;
+  padding: 8px 0;
   justify-content: space-between;
   font-size: 15px;
 }
@@ -784,6 +784,10 @@
   border-radius: 22px 22px 0 0;
   padding: 10px 20px calc(24px + env(safe-area-inset-bottom));
   gap: 12px;
+}
+/* แผ่นสูงเกินจอ = เลื่อนในแผ่น ไม่บีบปุ่มและช่องให้เตี้ยลง */
+.sheet.bottom-sheet > * {
+  flex-shrink: 0;
 }
 .bottom-sheet h2 {
   margin: 4px 0 0;
@@ -1742,36 +1746,6 @@
 .cust .spin-entry-go {
   color: var(--muted);
 }
-.spin-mini {
-  flex: none;
-  display: flex;
-  align-items: center;
-}
-.spin-mini span {
-  width: 26px;
-  height: 36px;
-  border-radius: 6px;
-  background: var(--brand);
-  border: 2px solid #fff;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.15);
-  color: #fff;
-  font-weight: 800;
-  font-size: 15px;
-  display: grid;
-  place-items: center;
-}
-.spin-mini span:nth-child(1) {
-  transform: rotate(-10deg) translateX(6px);
-}
-.spin-mini span:nth-child(2) {
-  position: relative;
-  z-index: 1;
-  transform: translateY(-3px);
-}
-.spin-mini span:nth-child(3) {
-  transform: rotate(10deg) translateX(-6px);
-}
-
 /* ยอดนิยมใกล้คุณ: แถวเลื่อนแนวนอน การ์ดกว้าง 170 รูปสูง 110 */
 .popular-row {
   display: flex;

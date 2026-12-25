@@ -10,6 +10,7 @@ import type { ReviewTag } from "@shared/review-tags.ts";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { locale, t } from "@/lib/i18n.ts";
+import { initialOf } from "@/lib/initial.ts";
 
 const PATH = "/account/reviews";
 const EDIT_DAYS = 7;
@@ -82,8 +83,6 @@ function shortName(name: string) {
   return parts.length > 1 ? `${parts[0]} ${[...parts[1]][0]}.` : parts[0];
 }
 
-const initial = (name: string) => [...name.trim()][0] ?? "?";
-
 export default function AccountReviewsPage() {
   const { me } = useSession();
   const [data, setData] = useState<Data | null>(null);
@@ -136,7 +135,7 @@ export default function AccountReviewsPage() {
                   <div key={p.order_id} className="ac3-card">
                     <div className="ac3-rv-head">
                       <span className="ac3-rv-thumb" aria-hidden="true">
-                        {initial(p.shop_name)}
+                        {initialOf(p.shop_name)}
                       </span>
                       <span className="ac3-rv-text">
                         <strong>{p.shop_name}</strong>
@@ -181,7 +180,7 @@ export default function AccountReviewsPage() {
                   <article key={r.order_id} className="ac3-card" aria-label={t("รีวิวร้าน {0}", { 0: r.shop_name })}>
                     <div className="ac3-rv-head written">
                       <span className="ac3-rv-thumb" aria-hidden="true">
-                        {initial(r.shop_name)}
+                        {initialOf(r.shop_name)}
                       </span>
                       <span className="ac3-rv-text">
                         <strong>{r.shop_name}</strong>

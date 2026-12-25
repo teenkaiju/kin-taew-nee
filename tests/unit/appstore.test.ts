@@ -132,6 +132,57 @@ test("ลบบัญชี: ล้างข้อมูลส่วนตัว
   assert.notEqual(again.id, u.id);
 });
 
+test("ลบบัญชี: ไม่เหลือที่อยู่ เมนูโปรด โค้ด รีวิว ข้อมูลการกิน · ไล่เช็กทุกตารางที่ผูกกับผู้ใช้ (ตารางใหม่ต้องเพิ่มใน account-delete.ts)", async () => {
+  const shop = addShop((await login("owner@example.com")).id);
+  const u = await login("nong@example.com");
+  const other = await login("other@example.com");
+  const done = addOrder(shop, u.id, "completed");
+  const keep = addOrder(shop, other.id, "completed");
+  raw.prepare("INSERT INTO menu_items (id, shop_id, name, price) VALUES ('mi1', ?, 'ข้าว', 4000)").run(shop);
+  raw.prepare("INSERT INTO favorite_menus (user_id, menu_item_id, created_at) VALUES (?, 'mi1', 1)").run(u.id);
+  raw
+    .prepare("INSERT INTO reviews (order_id, shop_id, customer_id, rating, body, created_at) VALUES (?, ?, ?, 2, 'ข้าวแข็ง', 1), (?, ?, ?, 5, 'อร่อย', 1)")
+    .run(done, shop, u.id, keep, shop, other.id);
+  raw.prepare("UPDATE shops SET rating_sum = 7, rating_count = 2 WHERE id = ?").run(shop);
+  raw.prepare("UPDATE orders SET diet_note = 'แพ้ถั่ว' WHERE id = ?").run(done);
+  assert.equal(
+    (await call("POST", "/api/account/addresses", { bearer: u.access, body: { label: "หอ", note: "ห้อง 305", lat: 13.82, lng: 100.51 } })).status,
+    200
+  );
+  assert.equal((await call("PUT", "/api/account/diet", { bearer: u.access, body: { allergies: ["ถั่ว"] } })).status, 200);
+  assert.equal((await call("DELETE", "/api/account", { bearer: u.access })).status, 200);
+
+  // ตารางที่เก็บไว้ได้: ออเดอร์/ข้อพิพาท/เรื่องแจ้งเป็นหลักฐานของร้านและทีมงาน (ชื่อถูกล้างแล้ว) · พนักงานที่ออกแล้ว
+  const kept = new Set(["orders", "disputes", "order_problems", "chat_reports", "shop_staff"]);
+  const cols = raw
+    .prepare(
+      "SELECT m.name AS t, p.name AS c FROM sqlite_master m JOIN pragma_table_info(m.name) p WHERE m.type = 'table' AND p.name IN ('user_id', 'customer_id', 'reporter_id', 'owner_user_id')"
+    )
+    .all() as { t: string; c: string }[];
+  assert.ok(cols.length > 15);
+  for (const { t, c } of cols) if (!kept.has(t)) assert.equal(count(`SELECT COUNT(*) n FROM ${t} WHERE ${c} = ?`, u.id), 0, `${t}.${c}`);
+  const row = raw.prepare("SELECT * FROM users WHERE id = ?").get(u.id) as Record<string, unknown>;
+  for (const k of ["diet_json", "notify_prefs", "invite_code", "home_note", "last_seen_at"]) assert.equal(row[k], null, k);
+  assert.equal((raw.prepare("SELECT diet_note FROM orders WHERE id = ?").get(done) as { diet_note: null }).diet_note, null);
+  // รีวิวของคนอื่นอยู่ครบ คะแนนร้านเหลือเฉพาะของคนอื่น
+  assert.deepEqual({ ...(raw.prepare("SELECT rating_sum, rating_count FROM shops WHERE id = ?").get(shop) as object) }, { rating_sum: 5, rating_count: 1 });
+  assert.equal(count("SELECT COUNT(*) n FROM reviews"), 1);
+});
+
+test("ข่าวโปรโมชัน: ไม่ได้ติ๊กรับ = ปิด · ช่องติ๊กในโปรไฟล์กับสวิตช์ในการแจ้งเตือนเป็นค่าเดียวกัน", async () => {
+  const u = await login("nong@example.com");
+  const prefs = async () => (await call("GET", "/api/account/notify-prefs", { bearer: u.access })).json.prefs;
+  assert.equal((await prefs()).promo, false);
+  assert.equal((await prefs()).order, true);
+  await call("POST", "/api/account/profile", { bearer: u.access, body: { name: "น้อง ใจดี", nickname: "น้อง", promo: true } });
+  assert.equal((await prefs()).promo, true);
+  // ปิดหมวดอื่นไม่กระทบโปรโมชัน
+  assert.deepEqual((await call("PUT", "/api/account/notify-prefs", { bearer: u.access, body: { chat: false } })).json.prefs.promo, true);
+  await call("PUT", "/api/account/notify-prefs", { bearer: u.access, body: { promo: false } });
+  assert.equal((await call("GET", "/api/me", { bearer: u.access })).json.user.promo_opt_in, false);
+  assert.equal((await prefs()).promo, false);
+});
+
 test("ลบบัญชีไม่ได้: เป็นเจ้าของร้าน / พนักงาน / มีออเดอร์ที่ยังไม่จบ / คืนเงินค้าง = 409 · บัญชีทดลอง = 403 · ไม่ล็อกอิน = 401", async () => {
   const owner = await login("owner@example.com");
   const shop = addShop(owner.id);

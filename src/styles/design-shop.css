@@ -977,6 +977,52 @@
 .shop-table td:last-child {
   padding-right: 16px;
 }
+/* มือถือ: ตารางพนักงานเป็นการ์ดทีละคน (ปุ่มเอาออกอยู่ในจอเสมอ) · ตารางโอนคืนเลขอ้างอิงลงบรรทัดใหม่ */
+@media (max-width: 699.98px) {
+  .staff-tbl thead {
+    display: none;
+  }
+  .staff-tbl,
+  .staff-tbl tbody {
+    display: block;
+  }
+  .staff-tbl tbody tr {
+    padding: 12px 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 12px;
+    border-top: 1px solid var(--line-soft);
+  }
+  .staff-tbl tbody tr:first-child {
+    border-top: 0;
+  }
+  .shop-table .staff-tbl td,
+  .shop-table .staff-tbl td:first-child,
+  .shop-table .staff-tbl td:last-child {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .staff-tbl td:nth-child(3) {
+    grid-column: 1;
+  }
+  .staff-tbl td:nth-child(4) {
+    grid-column: 2;
+    justify-self: end;
+  }
+  .staff-tbl .btn {
+    min-height: 44px;
+  }
+  .payback-tbl td {
+    overflow-wrap: anywhere;
+  }
+  .shop-table .payback-tbl :is(th, td) {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}
 .shop-stock {
   height: 36px;
   padding: 0 12px;

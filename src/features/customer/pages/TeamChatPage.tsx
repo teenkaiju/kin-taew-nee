@@ -13,6 +13,7 @@ import { useWide } from "@/lib/use-wide.ts";
 import { t } from "@/lib/i18n.ts";
 import { HelpMenu, RateCase, type CaseInfo } from "@/components/CaseHelp.tsx";
 import type { HelpTopic } from "../../../../shared/help-topics.ts";
+import { useNeedLogin } from "@/lib/need-login.ts";
 
 const MAX = 1000;
 /** มาจากห้องแชทของออเดอร์ (?about=A101): ใส่รหัสไว้ให้ ทีมงานหาเจอเลย */
@@ -55,8 +56,8 @@ export default function TeamChatPage() {
       ),
     []
   );
+  useNeedLogin("/chat/team");
   useEffect(() => {
-    if (me && !me.user) navigate(`/login?next=${encodeURIComponent("/chat/team")}`, true);
     if (me?.user) load();
   }, [me?.user?.id, load]);
   usePolling(load, 8_000, signedIn);

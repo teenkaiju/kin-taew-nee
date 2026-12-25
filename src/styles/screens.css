@@ -428,6 +428,8 @@
 /* ---------- คิวรวม / นัดรับ / ร้านโปรด ---------- */
 .shop-card-wrap {
   position: relative;
+  /* การ์ดเต็มความสูงของแถว หัวใจมุมล่างจึงอยู่ในการ์ดเสมอ */
+  display: grid;
 }
 .shop-card-wrap .shop-card {
   padding-right: 48px;

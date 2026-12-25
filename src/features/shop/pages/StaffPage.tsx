@@ -76,7 +76,7 @@ export default function StaffPage() {
           {data && (
             <section className="stack" style={{ gap: 8 }}>
               <div className="shop-table">
-                <table className="tbl">
+                <table className="tbl staff-tbl">
                   <thead>
                     <tr>
                       <th>{t("ชื่อ")}</th>

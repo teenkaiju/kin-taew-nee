@@ -14,6 +14,7 @@ import { uploadChatPhoto } from "@/lib/image.ts";
 import { toast } from "@/lib/motion.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { PROBLEM_CATEGORIES, PROBLEM_WINDOW_DAYS, type ProblemCategory, type ProblemStatus } from "@shared/problems.ts";
+import { useNeedLogin } from "@/lib/need-login.ts";
 
 const MAX_PHOTOS = 4;
 const MAX_BODY = 500;
@@ -52,9 +53,7 @@ export default function ProblemPage({ orderId }: { orderId: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [again, setAgain] = useState(false);
 
-  useEffect(() => {
-    if (me && !me.user) navigate(`/login?next=${encodeURIComponent(`/o/${orderId}/problem`)}`, true);
-  }, [me?.user?.id]);
+  useNeedLogin(`/o/${orderId}/problem`);
   useEffect(() => {
     if (!me?.user) return;
     Promise.all([api<OrderInfo>(`/orders/${orderId}`), api<{ problem: Problem | null }>(`/orders/${orderId}/problem`)])

@@ -41,6 +41,10 @@ export function audienceSql(audience: Audience, shopIdsJson: string | null): { s
   };
 }
 
+/** ใครได้ Push: ลูกค้าเฉพาะคนที่กดรับข่าวโปรโมชัน (App Store 4.5.4) คนอื่นเห็นในกล่องแจ้งเตือนอย่างเดียว · ร้านได้ทุกคน (เรื่องระบบและกติกา) */
+export const pushSql = (audience: Audience) =>
+  audience === "customers" ? "AND EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND u.promo_opt_in = 1)" : "";
+
 export async function countAudience(env: Env, audience: Audience, shopIdsJson: string | null): Promise<number> {
   const a = audienceSql(audience, shopIdsJson);
   const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM (${a.sql})`)
@@ -73,7 +77,7 @@ async function pushBatch(env: Env, b: BroadcastRow, t: number) {
   const [cu, ce] = (b.push_cursor ?? "|").split("|");
   const { results } = await env.DB.prepare(
     `SELECT p.user_id, p.endpoint FROM push_subscriptions p
-     WHERE p.user_id IN (${a.sql}) AND (p.user_id > ? OR (p.user_id = ? AND p.endpoint > ?))
+     WHERE p.user_id IN (${a.sql}) ${pushSql(b.audience)} AND (p.user_id > ? OR (p.user_id = ? AND p.endpoint > ?))
      ORDER BY p.user_id, p.endpoint LIMIT ${PUSH_BATCH}`
   )
     .bind(...a.binds, cu, cu, ce)

@@ -625,7 +625,8 @@ struct PhoneToast: View {
                 .padding(.horizontal, 18).padding(.vertical, 12)
                 .background(Theme.heroBg, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .padding(.horizontal, 20).padding(.bottom, 70)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                // ขยับสั้น ๆ เหนือแถบล่าง ไม่เลื่อนผ่านปุ่มแท็บ
+                .transition(.offset(y: 12).combined(with: .opacity))
                 .accessibilityAddTraits(.isStaticText)
             }
         }

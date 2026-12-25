@@ -267,7 +267,7 @@ struct AcctFavoritesView: View {
                     ForEach(data.menus) { m in
                         NavigationLink(value: Route.shop(m.shopId)) {
                             HStack(spacing: 12) {
-                                RemoteImage(path: m.imageUrl, placeholder: String(m.name.prefix(1)))
+                                RemoteImage(path: m.imageUrl, placeholder: m.name.initial)
                                     .frame(width: 52, height: 52)
                                     .clipShape(RoundedRectangle(cornerRadius: 12))
                                 VStack(alignment: .leading, spacing: 2) {
@@ -302,7 +302,7 @@ struct AcctFavoritesView: View {
     private func shopRow(id: String, name: String, image: String?, sub: String) -> some View {
         NavigationLink(value: Route.shop(id)) {
             HStack(spacing: 12) {
-                RemoteImage(path: image, placeholder: String(name.prefix(1)))
+                RemoteImage(path: image, placeholder: name.initial)
                     .frame(width: 52, height: 52)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 2) {
@@ -383,7 +383,7 @@ struct AcctAddressesView: View {
             }
             if let error { Section { ErrorBanner(message: error) } }
             Section {} footer: {
-                Text("ใช้กับร้านที่ส่งเองเท่านั้น ร้านเห็นที่อยู่และข้อความฝากถึงร้าน แต่ไม่เห็นเบอร์โทร ติดต่อกันผ่านแชทของออเดอร์")
+                Text("ใช้กับร้านที่ส่งเองเท่านั้น ร้านเห็นที่อยู่ ข้อความฝาก และเบอร์โทรที่ใส่ตอนสั่ง เฉพาะออเดอร์ที่ให้ส่ง")
             }
         }
         .overlay { if data == nil && available { ProgressView() } }

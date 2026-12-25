@@ -31,9 +31,9 @@ extension AccountView {
             HStack(spacing: 14) {
                 Group {
                     if let a = u.avatarUrl, !a.isEmpty {
-                        RemoteImage(path: a, placeholder: String(u.name.prefix(1)))
+                        RemoteImage(path: a, placeholder: u.name.initial)
                     } else {
-                        Text(String((u.nickname.flatMap { $0.isEmpty ? nil : $0 } ?? u.name).prefix(1))).font(.kTitle2).foregroundStyle(.white)
+                        Text((u.nickname.flatMap { $0.isEmpty ? nil : $0 } ?? u.name).initial).font(.kTitle2).foregroundStyle(.white)
                             .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.brand)
                     }
                 }

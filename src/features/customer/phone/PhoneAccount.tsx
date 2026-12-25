@@ -16,6 +16,7 @@ import { locale, t } from "@/lib/i18n.ts";
 import { webVersion } from "@/lib/version.ts";
 import { PhBar, PhIcon, PhRow, PhSheet, PhTitle, PullPinto } from "./kit.tsx";
 import { Toggle } from "./PhoneCart.tsx";
+import { initialOf } from "@/lib/initial.ts";
 
 const VIA: Record<string, string> = { google: "Google", line: "LINE", apple: "Apple" };
 
@@ -46,7 +47,7 @@ export function PhoneAccount({ user, me, summary, invite, counts, problemHref, r
           <section className="ph-me" aria-label={t("โปรไฟล์")}>
             <div className="who">
               <span className="av" aria-hidden="true">
-                {name.slice(0, 1)}
+                {initialOf(name)}
               </span>
               <span className="txt">
                 <strong>{name}</strong>

@@ -102,12 +102,14 @@ x.put("/account/diet", async (c) => {
 });
 
 // ---------- ตั้งค่าแจ้งเตือน ----------
-x.get("/account/notify-prefs", (c) => c.json({ prefs: parseNotifyPrefs(c.var.user!.notify_prefs) }));
+x.get("/account/notify-prefs", (c) => c.json({ prefs: parseNotifyPrefs(c.var.user!.notify_prefs, c.var.user!.promo_opt_in) }));
 x.put("/account/notify-prefs", async (c) => {
   const b = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
-  const prefs = parseNotifyPrefs(c.var.user!.notify_prefs);
+  const prefs = parseNotifyPrefs(c.var.user!.notify_prefs, c.var.user!.promo_opt_in);
   for (const k of NOTIFY_CATEGORIES) if (typeof b[k] === "boolean") prefs[k] = b[k] as boolean;
-  await c.env.DB.prepare("UPDATE users SET notify_prefs = ? WHERE id = ?").bind(JSON.stringify(prefs), c.var.user!.id).run();
+  await c.env.DB.prepare("UPDATE users SET notify_prefs = ?, promo_opt_in = ? WHERE id = ?")
+    .bind(JSON.stringify(prefs), prefs.promo ? 1 : 0, c.var.user!.id)
+    .run();
   return c.json({ prefs });
 });
 

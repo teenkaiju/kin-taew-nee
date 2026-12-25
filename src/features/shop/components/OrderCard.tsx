@@ -6,7 +6,7 @@ import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@shared/queue.ts";
 import { ChatIcon, Glyph } from "@/features/shop/icons.tsx";
 import { shopAsk } from "./ShopAsk.tsx";
-import { slipAmountLine, slipCheckLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
+import { slipAmountLine, slipCheckLine, slipReasonLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
 
 export type ShopOrder = {
   id: string;
@@ -92,12 +92,14 @@ export function slipOK(o: ShopOrder) {
 }
 
 /** บรรทัดเตือนเหนือปุ่มของออเดอร์ใหม่ */
-function slipIssue(o: ShopOrder): string | null {
+function slipIssue(o: ShopOrder): { text: string; soft: boolean } | null {
   if (o.status !== "slip_review" || o.pay_method === "payshop" || slipOK(o)) return null;
   const amount = slipAmountLine(o.slip_check);
   const [line, tone] = slipCheckLine(o.slip_check);
-  if (tone === "bad" || !amount || amount[1] === "ok") return line.replace(/^[✓!] /, "");
-  return amount[0];
+  if (tone === "bad") return { text: line.replace(/^[✓!] /, ""), soft: false };
+  if (amount && amount[1] !== "ok") return { text: amount[0], soft: amount[1] === "warn" };
+  if (tone === "ok") return { text: t("เช็กยอดในแอปธนาคารก่อนรับ"), soft: true };
+  return { text: slipReasonLine(o.slip_check) ?? line.replace(/^[✓!] /, ""), soft: true };
 }
 
 const METHOD_ICON = { pickup: "bag", delivery: "bike", dinein: "bowl" } as const;
@@ -239,9 +241,9 @@ export function OrderCard({
           </span>
         )}
         {issue && !slipOpen && (
-          <span className="sa-alert">
+          <span className={`sa-alert${issue.soft ? " soft" : ""}`}>
             <Glyph name="warn" size={16} />
-            {issue}
+            {issue.text}
           </span>
         )}
         {review && payshop && <span className="sa-alert soft">{t("ลูกค้าแจ้งว่าจ่ายผ่านเป๋าตัง {0} แล้ว เช็กยอดในแอปถุงเงินก่อนกดยืนยัน", { 0: baht(o.total) })}</span>}

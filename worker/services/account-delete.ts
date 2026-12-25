@@ -3,10 +3,12 @@
  *
  * แถวใน users ยังอยู่ เพราะออเดอร์/รีวิว/เรื่องร้องเรียนของร้านอ้างถึง แต่ล้างข้อมูลส่วนตัวทั้งหมด:
  * ชื่อ → "ผู้ใช้ที่ลบบัญชีแล้ว" · อีเมลเปลี่ยนเป็นค่าที่ไม่ซ้ำ (บัญชี Google/LINE/Apple เดิมสมัครใหม่ได้) · ปลดการผูก Apple
- * ลบร้านโปรด บัญชีรับเงินคืน Push แจ้งเตือน บล็อก เครื่องที่เข้าสู่ระบบ และ session ทั้งหมด (หลุดทุกเครื่องทันที)
+ * ลบที่อยู่ที่บันทึกไว้ ร้านและเมนูโปรด โค้ดที่เก็บ รีวิว (หักดาวออกจากร้าน) บัญชีรับเงินคืน Push แจ้งเตือน บล็อก วันที่เข้าใช้
+ * เครื่องที่เข้าสู่ระบบ และ session ทั้งหมด (หลุดทุกเครื่องทันที) · ตารางใหม่ที่ผูกกับผู้ใช้ต้องเพิ่มที่นี่ (tests/unit/appstore.test.ts ไล่เช็กทุกตาราง)
  * ออเดอร์เก็บไว้ให้ร้าน แต่ล้างเบอร์โทร จุดส่ง และแชท · ออเดอร์ที่ยังไม่จ่ายยกเลิกให้อัตโนมัติ
  */
 import type { Env } from "../types.ts";
+import { deletePrefix } from "./storage.ts";
 import { deleteTeamChatStatements } from "./team-chat.ts";
 
 export const DELETED_NAME = "ผู้ใช้ที่ลบบัญชีแล้ว";
@@ -41,13 +43,38 @@ export async function accountDeleteBlock(env: Env, userId: string): Promise<Dele
 export async function deleteAccount(env: Env, userId: string, t: number): Promise<void> {
   const db = env.DB;
   const mine = "SELECT id FROM orders WHERE customer_id = ?";
+  // รูปที่ส่งในแชท: ลบไฟล์ก่อนลบข้อความ (ข้อความหายแล้วงานล้างประจำวันจะหาไฟล์ไม่เจอ)
+  if (env.SLIPS) {
+    const { results } = await db
+      .prepare(`SELECT DISTINCT order_id AS id FROM order_messages WHERE kind = 'image' AND order_id IN (${mine}) LIMIT 100`)
+      .bind(userId)
+      .all<{ id: string }>();
+    for (const { id } of results) await deletePrefix(env, `chat/${id}/`);
+  }
   await db.batch([
     db.prepare(`UPDATE orders SET status = 'cancelled', cancel_reason = 'ลูกค้าลบบัญชี', updated_at = ? WHERE customer_id = ? AND ${UNPAID}`).bind(t, userId),
     // ออเดอร์เก็บไว้ให้ร้าน แต่ไม่มีเบอร์/จุดส่ง/หมายเหตุของคนนี้แล้ว (ชื่อมาจาก users ซึ่งถูกล้างด้านล่าง)
-    db.prepare("UPDATE orders SET phone = NULL, delivery_lat = NULL, delivery_lng = NULL, delivery_note = NULL WHERE customer_id = ?").bind(userId),
+    db
+      .prepare("UPDATE orders SET phone = NULL, delivery_lat = NULL, delivery_lng = NULL, delivery_note = NULL, diet_note = NULL WHERE customer_id = ?")
+      .bind(userId),
     db.prepare(`UPDATE refunds SET account_no = NULL, account_name = NULL, bank = NULL WHERE order_id IN (${mine})`).bind(userId),
     db.prepare(`DELETE FROM order_messages WHERE order_id IN (${mine})`).bind(userId),
     db.prepare("DELETE FROM favorites WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM favorite_menus WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM saved_addresses WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM saved_codes WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM usage_days WHERE user_id = ?").bind(userId),
+    // รีวิวเป็นข้อความที่คนนี้เขียน: ลบทั้งรีวิวและหักดาวออกจากคะแนนร้าน
+    db
+      .prepare(
+        `UPDATE shops SET
+           rating_sum = MAX(0, rating_sum - (SELECT COALESCE(SUM(r.rating), 0) FROM reviews r WHERE r.shop_id = shops.id AND r.customer_id = ?1)),
+           rating_count = MAX(0, rating_count - (SELECT COUNT(*) FROM reviews r WHERE r.shop_id = shops.id AND r.customer_id = ?1))
+         WHERE id IN (SELECT shop_id FROM reviews WHERE customer_id = ?1)`
+      )
+      .bind(userId),
+    db.prepare("DELETE FROM reviews WHERE customer_id = ?").bind(userId),
+    db.prepare("UPDATE order_problems SET body = '', status = 'closed', closed_at = COALESCE(closed_at, ?) WHERE customer_id = ?").bind(t, userId),
     db.prepare("DELETE FROM saved_refund_accounts WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM push_subscriptions WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM apns_tokens WHERE user_id = ?").bind(userId),
@@ -61,7 +88,8 @@ export async function deleteAccount(env: Env, userId: string, t: number): Promis
     db
       .prepare(
         `UPDATE users SET name = ?, nickname = NULL, home_note = NULL, avatar_url = NULL, email = ?, apple_sub = NULL,
-         phone = NULL, phone_verified_at = NULL, password_hash = NULL, password_set_at = NULL, promo_opt_in = 0, role = 'customer', deleted_at = ?
+         phone = NULL, phone_verified_at = NULL, password_hash = NULL, password_set_at = NULL, promo_opt_in = 0,
+         diet_json = NULL, notify_prefs = NULL, invite_code = NULL, last_seen_at = NULL, role = 'customer', deleted_at = ?
        WHERE id = ?`
       )
       .bind(DELETED_NAME, `deleted+${userId}@deleted.invalid`, t, userId),

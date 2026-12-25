@@ -1631,6 +1631,7 @@
     padding-top: 10px;
   }
   .item-sheet .cover-wrap .cover {
+    width: auto;
     height: 176px !important;
     margin: 0 10px;
     border-radius: 18px;

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { pushSql } from "../../worker/services/broadcast.ts";
 import { BROADCAST_MAX_AHEAD, BROADCAST_TITLE_MAX, broadcastUrl, cleanBroadcast } from "../../shared/broadcast.ts";
 
 const T = 1_800_000_000;
@@ -34,4 +35,10 @@ test("ตั้งเวลาได้ไม่เกิน 7 วัน แล�
   assert.ok(!("error" in ok) && ok.send_at === T + 3600);
   assert.ok("error" in cleanBroadcast({ audience: "customers", title: "a", body: "b", send_at: T + BROADCAST_MAX_AHEAD + 1 }, T));
   assert.ok("error" in cleanBroadcast({ audience: "customers", title: "a", body: "b", send_at: T - 3600 }, T));
+});
+
+test("Push ประกาศถึงลูกค้า: เฉพาะคนที่กดรับข่าวโปรโมชัน · ร้านได้ทุกคน", () => {
+  assert.match(pushSql("customers"), /promo_opt_in = 1/);
+  assert.equal(pushSql("shops"), "");
+  assert.equal(pushSql("selected"), "");
 });

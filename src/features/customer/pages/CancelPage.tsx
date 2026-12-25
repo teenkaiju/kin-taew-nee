@@ -5,6 +5,7 @@ import { navigate } from "@/app/router.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { Note, PageHead } from "@/features/customer/components/kit.tsx";
 import { t } from "@/lib/i18n.ts";
+import { useNeedLogin } from "@/lib/need-login.ts";
 
 type Data = { order: { id: string; code: string; status: string; total: number; pay_method: string; paid_claimed_at: number | null } };
 
@@ -18,6 +19,7 @@ export function cancelKind(o: Data["order"]): "free" | "refund" | null {
 }
 
 export default function CancelPage({ orderId }: { orderId: string }) {
+  useNeedLogin(`/o/${orderId}/cancel`);
   const [data, setData] = useState<Data | null>(null);
   const [reason, setReason] = useState<string | null>(null);
   const [other, setOther] = useState("");

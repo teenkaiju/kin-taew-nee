@@ -15,6 +15,8 @@ import { useWide } from "@/lib/use-wide.ts";
 import { teamWords, type TeamRow } from "@/features/customer/team-row.ts";
 import { PhoneChats } from "@/features/customer/phone/PhoneLists.tsx";
 import { Pinto } from "@/features/customer/phone/kit.tsx";
+import { useNeedLogin } from "@/lib/need-login.ts";
+import { initialOf } from "@/lib/initial.ts";
 
 export type Chat = {
   order_id: string;
@@ -62,8 +64,8 @@ export default function ChatsPage() {
       .then((r) => (setChats(r.chats), setTeam(r.team ?? null), setError(null)))
       .catch((e) => setError(e.message));
 
+  useNeedLogin("/chats");
   useEffect(() => {
-    if (me && !me.user) navigate("/login?next=/chats", true);
     if (me?.user) load();
   }, [me?.user?.id]);
   usePolling(load, 10000, !!me?.user);
@@ -79,7 +81,7 @@ export default function ChatsPage() {
       style={warm ? undefined : stagger(i)}
     >
       <span className="kc-av" aria-hidden="true">
-        {c.shop_name.slice(0, 1)}
+        {initialOf(c.shop_name)}
       </span>
       <span className="kc-row-txt">
         <span className="kc-row-line">

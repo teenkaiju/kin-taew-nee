@@ -12,6 +12,7 @@ import { PageHead } from "@/features/customer/components/kit.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { t } from "@/lib/i18n.ts";
 import { ALLERGIES, DIETS, EMPTY_DIET, SPICE, SPICE_TEXT, type Diet, type Spice } from "@shared/diet.ts";
+import { useNeedLogin } from "@/lib/need-login.ts";
 
 /** ขีดจำกัดเดียวกับเซิร์ฟเวอร์ (shared/diet.ts cleanDiet) */
 const MAX_ALLERGIES = 12;
@@ -50,9 +51,7 @@ export default function AccountDietPage() {
   const pending = useRef<Diet | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    if (me && !me.user) navigate("/login?next=/account/diet", true);
-  }, [me?.user?.id]);
+  useNeedLogin("/account/diet");
 
   useEffect(() => {
     if (!me?.user) return;

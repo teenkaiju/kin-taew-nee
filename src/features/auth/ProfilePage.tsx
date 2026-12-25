@@ -2,7 +2,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "@/lib/api.ts";
 import { navigate } from "@/app/router.tsx";
-import { useSession } from "@/app/session.tsx";
+import { useSession, type Me } from "@/app/session.tsx";
 import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
 import { enablePush, disablePush, pushState, type PushState } from "@/lib/push.ts";
 import { useWide } from "@/lib/use-wide.ts";
@@ -10,14 +10,21 @@ import { AuthAlert, AuthButton, AuthField, AuthFoot, AuthHead, AuthStage, PintoM
 import { AuthDone } from "./kit/AuthParts.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { t } from "@/lib/i18n.ts";
+import { useNeedLogin } from "@/lib/need-login.ts";
 
 export default function ProfilePage({ edit = false }: { edit?: boolean }) {
-  const { me, reload } = useSession();
-  const u = me?.user;
-  const [name, setName] = useState(u?.nickname ? u.name : (u?.name ?? ""));
-  const [nickname, setNickname] = useState(u?.nickname ?? "");
-  const [home, setHome] = useState(u?.home_note ?? "");
-  const [promo, setPromo] = useState(!!u?.promo_opt_in);
+  const { me } = useSession();
+  useNeedLogin("/account/profile");
+  // รอรู้ก่อนว่าเป็นใครแล้วค่อยเปิดฟอร์ม ไม่งั้นช่องเริ่มจากค่าว่างและกดบันทึกทับของเดิม
+  return me?.user ? <ProfileForm key={me.user.id} user={me.user} edit={edit} /> : <Loading />;
+}
+
+function ProfileForm({ user: u, edit }: { user: NonNullable<Me["user"]>; edit: boolean }) {
+  const { reload } = useSession();
+  const [name, setName] = useState(u.name ?? "");
+  const [nickname, setNickname] = useState(u.nickname ?? "");
+  const [home, setHome] = useState(u.home_note ?? "");
+  const [promo, setPromo] = useState(!!u.promo_opt_in);
   const [push, setPush] = useState<PushState | null>(null);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -28,11 +35,6 @@ export default function ProfilePage({ edit = false }: { edit?: boolean }) {
   useEffect(() => {
     pushState().then(setPush);
   }, []);
-  if (!me) return <Loading />;
-  if (!u) {
-    navigate("/login?next=/account/profile", true);
-    return null;
-  }
 
   async function togglePush() {
     try {

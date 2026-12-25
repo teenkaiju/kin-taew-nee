@@ -61,7 +61,7 @@ export default function PaybackPage() {
             <div className="card soft">{t("ยังไม่มีการโอนคืน")}</div>
           ) : (
             <div className="shop-table">
-              <table className="tbl" style={{ minWidth: 420 }}>
+              <table className="tbl payback-tbl">
                 <thead>
                   <tr>
                     <th>{t("วันที่โอน")}</th>

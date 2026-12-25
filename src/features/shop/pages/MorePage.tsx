@@ -52,7 +52,8 @@ const GROUPS: { label: string; links: [href: string, icon: string, label: string
 export function MoreList({ path, badges = {}, today, compact }: { path?: string; badges?: Record<string, number>; today?: Today | null; compact?: boolean }) {
   const due = badges["/shop/refunds"] ?? 0;
   const row = (href: string, icon: string, label: string) => {
-    const n = badges[href] ?? 0;
+    // /shop/more ในช่องซ้าย = หน้าบัญชี ไม่มีอะไรค้างของตัวเอง (เลขบนแท็บเพิ่มเติมคือผลรวมของแถวอื่น)
+    const n = href === "/shop/more" ? 0 : (badges[href] ?? 0);
     const value = n ? t("{0} ใหม่", { 0: n }) : href === "/shop/report" && today?.sales != null ? baht(today.sales) : null;
     return (
       <Link key={href} href={href} className={`sa-row${path === href ? " on" : ""}`} aria-current={path === href ? "page" : undefined}>

@@ -137,8 +137,8 @@ test("ข้อมูลการกิน: เก็บเฉพาะค่า
 });
 
 test("ตั้งค่าแจ้งเตือน: ค่าเริ่มต้นเปิดหมด · เรื่องเงินคืนปิดไม่ได้", () => {
-  assert.equal(parseNotifyPrefs(null).chat, true);
-  assert.equal(parseNotifyPrefs('{"chat":false}').chat, false);
+  assert.equal(parseNotifyPrefs(null, 0).chat, true);
+  assert.equal(parseNotifyPrefs('{"chat":false}', 0).chat, false);
   assert.equal(notifyCategory("order_ready"), "order");
   assert.equal(notifyCategory("chat"), "chat");
   assert.equal(notifyCategory("refund"), null);

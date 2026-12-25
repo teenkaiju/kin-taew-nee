@@ -113,7 +113,7 @@ struct AccountView: View {
     private func profile(_ u: Me.User) -> some View {
         Section {
             HStack(spacing: 14) {
-                RemoteImage(path: u.avatarUrl, placeholder: String(u.name.prefix(1)))
+                RemoteImage(path: u.avatarUrl, placeholder: u.name.initial)
                     .frame(width: 56, height: 56)
                     .clipShape(Circle())
                 VStack(alignment: .leading, spacing: 2) {

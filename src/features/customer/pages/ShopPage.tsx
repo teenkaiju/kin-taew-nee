@@ -28,6 +28,7 @@ import { useWide } from "@/lib/use-wide.ts";
 import { PhIcon } from "@/features/customer/phone/kit.tsx";
 import { PhoneCartBar, PhoneMenuRow, PhoneMenuTabs, PhoneShopBar, PhoneShopHead, quickNotes } from "@/features/customer/phone/PhoneShop.tsx";
 import { CopyIcon, Photo, useCopied } from "@/lib/transitions.tsx";
+import { initialOf } from "@/lib/initial.ts";
 
 /** หน้าร้านบนจอกว้าง (หมวด | เมนู | ตะกร้า) โหลดเมื่อใช้ */
 const WideShop = lazy(() => import("@/features/customer/wide/WideShop.tsx"));
@@ -297,7 +298,7 @@ function Cover({ shop }: { shop: { name: string; image_url: string | null } }) {
   const small = thumbUrl(shop.image_url);
   return (
     <div className="cover" style={small && small !== shop.image_url ? { backgroundImage: `url("${small}")` } : undefined}>
-      {shop.image_url ? <Photo src={shop.image_url} alt={t("รูปร้าน {0}", { 0: shop.name })} lazy={false} /> : shop.name.slice(0, 1)}
+      {shop.image_url ? <Photo src={shop.image_url} alt={t("รูปร้าน {0}", { 0: shop.name })} lazy={false} /> : initialOf(shop.name)}
     </div>
   );
 }

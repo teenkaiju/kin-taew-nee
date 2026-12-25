@@ -2408,9 +2408,7 @@ export const EN: Record<string, string> = {
   "ลูกค้าแนบสลิปแล้ว รอร้านเช็กเงินเข้า": "Slip sent, waiting for the shop to check",
   จ่ายส่วนเพิ่มแล้ว: "Extra paid",
   // ใกล้แอป iOS (หน้าแรก แท็บแชท แชทลูกค้า)
-  "การ์ดคว่ำ 3 ใบ เขย่าเครื่องหรือแตะเพื่อเปิด": "3 face-down cards. Shake your phone or tap to flip",
   ข้อความด่วน: "Quick replies",
-  "คิดไม่ออก? เขย่าสุ่มเลย": "Can't decide? Shake for a pick",
   "คุณ: ": "You: ",
   จับฉลาก: "Draw",
   ดูออเดอร์: "View orders",
@@ -2517,7 +2515,6 @@ export const EN: Record<string, string> = {
   "สลิป {0} · ต้องจ่าย {1} ร้านจะเช็กแอปธนาคารแล้วตอบภายในไม่กี่นาที ถ้าโอนไม่ครบ โอนส่วนที่ขาดแล้วส่งรูปสลิปในแชทด้านล่าง":
     "Slip {0} · due {1}. The shop will check its bank app and reply within minutes. If you paid less, transfer the rest and send the slip photo in the chat below",
   กำลังคืนเงิน: "Refund in progress",
-  รอร้านยืนยัน: "Waiting for the shop",
   "{0} ออเดอร์": "{0} orders",
   "คืนเงินแล้ว {0}": "Refunded {0}",
   เลือกเดือน: "Choose month",
@@ -2970,7 +2967,7 @@ export const EN: Record<string, string> = {
   ข้อความแชท: "Chat messages",
   ร้านตอบในแชทของออเดอร์: "The shop replies in your order chat",
   จับฉลากรายวัน: "Daily draw",
-  เตือนเมื่อมีการ์ดให้เปิดวันนี้: "Reminds you when there's a card to open today",
+  ชวนเขย่าปิ่นโตตอนเที่ยง: "A nudge to shake the pinto at noon",
   ให้คะแนนหลังกิน: "Rate after eating",
   เตือนครั้งเดียวหลังออเดอร์เสร็จ: "One reminder after your order is done",
   ร้านโปรดเปิดร้าน: "Favorite shops open",
@@ -3031,8 +3028,8 @@ export const EN: Record<string, string> = {
   "แก้ไข {0}": "Edit {0}",
   เพิ่มที่อยู่ใหม่: "Add new address",
   "บันทึกได้สูงสุด {0} ที่ ลบที่อยู่ที่ไม่ใช้แล้วก่อนเพิ่มใหม่": "You can save up to {0} addresses. Delete one you no longer use to add a new one",
-  "ใช้กับร้านที่ส่งเองเท่านั้น ร้านเห็นที่อยู่และข้อความฝากถึงร้าน แต่ไม่เห็นเบอร์โทร ติดต่อกันผ่านแชทของออเดอร์":
-    "For shops that deliver themselves. The shop sees the address and your note but not your phone number; you talk through the order chat",
+  "ใช้กับร้านที่ส่งเองเท่านั้น ร้านเห็นที่อยู่ ข้อความฝาก และเบอร์โทรที่ใส่ตอนสั่ง เฉพาะออเดอร์ที่ให้ส่ง":
+    "For shops that deliver themselves. The shop sees the address, your note and the phone number you enter, only for orders you have delivered",
   ลบที่อยู่แล้ว: "Address deleted",
   บันทึกการแก้ไขแล้ว: "Changes saved",
   เพิ่มที่อยู่แล้ว: "Address added",
@@ -3420,6 +3417,9 @@ export const EN: Record<string, string> = {
   ดูตะกร้า: "View cart",
   รอจ่ายเงิน: "Waiting for payment",
   รอร้านรับ: "Waiting for the shop",
+  ใส่เบอร์โทร: "Add phone number",
+  ใส่เบอร์: "Add phone",
+  เช็กยอดในแอปธนาคารก่อนรับ: "Check your bank app before accepting",
   กำลังโหลดใหม่: "Refreshing",
   // แอปลูกค้าบนจอกว้าง (แท็บเล็ต คอม)
   แผนที่ร้านและจุดส่ง: "Map of the shop and drop-off",

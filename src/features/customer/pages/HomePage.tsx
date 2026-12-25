@@ -25,6 +25,7 @@ import { PhIcon, Pinto, PullPinto } from "@/features/customer/phone/kit.tsx";
 import { OrderStatusBar } from "@/features/customer/phone/PhoneHome.tsx";
 import { useFinder } from "@/lib/finder.ts";
 import { canServe, noteFirstSeen, orderBanners, viewsToCount, VIEW_GAP_S, type FirstSeenLog } from "@shared/banner-rotation.ts";
+import { initialOf } from "@/lib/initial.ts";
 
 /** หน้าแรกบนจอกว้าง โหลดเมื่อใช้ */
 const WideHome = lazy(() => import("@/features/customer/wide/WideHome.tsx"));
@@ -209,7 +210,7 @@ export default function HomePage() {
     <div key={ad ? `ad-${s.id}` : s.id} className={`shop-card-wrap${warm ? "" : " an-up"}`} style={warm ? undefined : stagger(i)}>
       <Link href={`/s/${s.id}`} className={`shop-card${s.is_open ? "" : " closed"}`} onClick={ad ? () => (trackAdClick(s.id), markFromAd(s.id)) : undefined}>
         <div className="thumb" aria-hidden="true">
-          {s.image_url ? <Photo src={thumbUrl(s.image_url)!} /> : s.name.slice(0, 1)}
+          {s.image_url ? <Photo src={thumbUrl(s.image_url)!} /> : initialOf(s.name)}
           {!s.is_open && (
             <span className="thumb-closed">
               {s.closure?.now ? t("หยุดถึง {0}", { 0: closureText({ from: s.closure.to, to: s.closure.to }, getLang() === "en" ? "en" : "th") }) : t("ปิดอยู่")}
@@ -405,7 +406,7 @@ export default function HomePage() {
             {popular.map((s) => (
               <Link key={s.id} href={`/s/${s.id}`} className="popular-card">
                 <span className="popular-img" aria-hidden="true">
-                  {s.image_url ? <Photo src={thumbUrl(s.image_url)!} /> : s.name.slice(0, 1)}
+                  {s.image_url ? <Photo src={thumbUrl(s.image_url)!} /> : initialOf(s.name)}
                 </span>
                 <strong>{s.name}</strong>
                 <span className="small muted">
@@ -484,7 +485,7 @@ function MenuResults({ q }: { q: string }) {
       <div className="scroll-x" style={{ display: "flex", gap: 10, paddingBottom: 4 }}>
         {sorted.slice(0, 20).map((h) => (
           <Link key={h.id} href={`/s/${h.shop_id}#item-${h.id}`} className="menu-hit" style={{ opacity: h.shop_open && h.available ? 1 : 0.55 }}>
-            <div className="menu-hit-img">{h.image_url ? <img src={thumbUrl(h.image_url)!} alt="" loading="lazy" /> : h.name.slice(0, 1)}</div>
+            <div className="menu-hit-img">{h.image_url ? <img src={thumbUrl(h.image_url)!} alt="" loading="lazy" /> : initialOf(h.name)}</div>
             <strong className="small" style={{ color: "var(--ink)" }}>
               {h.name}
             </strong>
@@ -504,7 +505,7 @@ function MenuResults({ q }: { q: string }) {
   );
 }
 
-/** ทางเข้าจับฉลาก (หน้าแรก) · การ์ดคว่ำ 3 ใบสีส้มเหมือนแอป iOS */
+/** ทางเข้าจับฉลาก (หน้าแรก) · ปิ่นโตเหมือนหน้าจับฉลาก */
 export function SpinEntry() {
   const wide = useWide();
   if (!wide)
@@ -520,14 +521,10 @@ export function SpinEntry() {
     );
   return (
     <Link href="/spin" className="spin-entry">
-      <span className="spin-mini" aria-hidden="true">
-        <span />
-        <span>?</span>
-        <span />
-      </span>
+      <Pinto height={48} />
       <span className="spin-entry-text">
-        <strong>{t("คิดไม่ออก? เขย่าสุ่มเลย")}</strong>
-        <span>{t("การ์ดคว่ำ 3 ใบ เขย่าเครื่องหรือแตะเพื่อเปิด")}</span>
+        <strong>{t("คิดไม่ออก? เขย่าปิ่นโตเลย")}</strong>
+        <span>{t("เขย่าเครื่องหรือแตะปิ่นโต ได้ร้านเดียวไปเลย")}</span>
       </span>
       <svg className="spin-entry-go" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <path d="M9 6l6 6-6 6" />

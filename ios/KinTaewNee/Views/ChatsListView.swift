@@ -135,7 +135,7 @@ struct ChatsListView: View {
 
     private func row(_ c: ChatRow) -> some View {
         HStack(spacing: 12) {
-            Text(String(c.shopName.prefix(1)))
+            Text(c.shopName.initial)
                 .font(.kHeadline)
                 .foregroundStyle(Theme.ink)
                 .frame(width: 48, height: 48)

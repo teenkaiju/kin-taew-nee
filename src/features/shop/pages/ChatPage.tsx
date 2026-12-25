@@ -12,6 +12,7 @@ import { haptic } from "@/lib/haptics.ts";
 import { t } from "@/lib/i18n.ts";
 import { AdminRoom, GrantBox, useSupport } from "./SupportPage.tsx";
 import { BackIcon, Glyph } from "@/features/shop/icons.tsx";
+import { initialOf } from "@/lib/initial.ts";
 
 type Peek = { unread: number; last: { body: string; created_at: number } | null };
 const SUPPORT = "support";
@@ -235,7 +236,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
       <>
         <div className="shop-chat-head">
           <span className="av" aria-hidden="true">
-            {(cur.customer_name || "#").slice(0, 1)}
+            {initialOf(cur.customer_name, "#")}
           </span>
           <span className="stack grow" style={{ gap: 0 }}>
             <strong>
@@ -342,7 +343,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
               {shownOrders.map((o) =>
                 row(
                   o.id,
-                  (o.customer_name || "#").slice(0, 1),
+                  initialOf(o.customer_name, "#"),
                   <>
                     {o.customer_name} <span className="sa-code-pill">#{o.code}</span>
                   </>,

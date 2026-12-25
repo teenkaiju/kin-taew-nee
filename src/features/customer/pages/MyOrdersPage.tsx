@@ -14,6 +14,7 @@ import { reorder } from "@/features/customer/pages/OrderPage.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { useWide } from "@/lib/use-wide.ts";
 import { PhoneOrders } from "@/features/customer/phone/PhoneLists.tsx";
+import { initialOf } from "@/lib/initial.ts";
 
 type Row = {
   id: string;
@@ -146,7 +147,7 @@ function dayText(sec: number) {
 /** รูปร้าน: API รายการออเดอร์ยังไม่ส่งรูปร้าน จึงใช้ตัวอักษรแรกของชื่อร้าน */
 const Avatar = ({ name, size }: { name: string; size: number }) => (
   <span className="ord-avatar" style={{ width: size, height: size }} aria-hidden="true">
-    {name.slice(0, 1)}
+    {initialOf(name)}
   </span>
 );
 
