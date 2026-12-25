@@ -22,7 +22,10 @@ CREATE TRIGGER ci_grant AFTER INSERT ON app_grants WHEN NEW.via = 'demo' BEGIN
 END;
 
 UPDATE shops SET token_balance = 420, rating_sum = 14, rating_count = 3, ref_code = 'CHKN24', slot_capacity = 4, queue_minutes_auto = 4, payshop_enabled = 1,
-  hours = '{"auto":true,"days":[[],[[0,1440]],[[0,1440]],[[0,1440]],[[0,1440]],[[0,1440]],[[420,840],[1020,1200]]]}',
+  -- วันนี้และพรุ่งนี้เปิดทั้งวันเสมอ ไม่งั้นผลทดสอบขึ้นกับวันที่รัน · อีก 3 วันหยุด อีก 4 วันเปิดสองช่วง
+  hours = json_set('{"auto":true,"days":[[[0,1440]],[[0,1440]],[[0,1440]],[[0,1440]],[[0,1440]],[[0,1440]],[[0,1440]]]}',
+    '$.days[' || ((strftime('%w', 'now', '+7 hours') + 3) % 7) || ']', json('[]'),
+    '$.days[' || ((strftime('%w', 'now', '+7 hours') + 4) % 7) || ']', json('[[420,840],[1020,1200]]')),
   closures = json_array(json_object('from', date('now', '+7 hours', '+9 days'), 'to', date('now', '+7 hours', '+11 days'), 'note', 'กลับบ้านช่วงปีใหม่'))
  WHERE id = 'demo-shop-1';
 
