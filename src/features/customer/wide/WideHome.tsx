@@ -109,16 +109,18 @@ export default function WideHome(p: Props) {
             {!roomy && user && <OrderAgain userId={user.id} />}
           </>
         )}
-        <div className="section-head">
-          <h2>{t("ร้านทั้งหมด")}</h2>
-          {p.located ? (
-            <span className="small muted">{t("เรียงตามระยะ")}</span>
-          ) : (
-            <button type="button" className="w-link" onClick={p.onLocate}>
-              {t("แสดงระยะทาง")}
-            </button>
-          )}
-        </div>
+        {!p.searching && (
+          <div className="section-head">
+            <h2>{t("ร้านทั้งหมด")}</h2>
+            {p.located ? (
+              <span className="small muted">{t("เรียงตามระยะ")}</span>
+            ) : (
+              <button type="button" className="w-link" onClick={p.onLocate}>
+                {t("แสดงระยะทาง")}
+              </button>
+            )}
+          </div>
+        )}
         {p.state}
         <div className="w-shops">{p.cards}</div>
       </main>

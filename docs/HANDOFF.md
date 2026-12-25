@@ -38,6 +38,7 @@ push เข้า `main` → Cloudflare Workers Builds build + apply migration +
 ## สถานะตอนนี้
 | ส่วน | สถานะ |
 |---|---|
+| **ค้นหาแบบใหม่ (25 ธ.ค. · เว็บ + iOS)** ผลเป็นรายการร้านพร้อมเมนูที่ตรง · เมนูกลางและคำพ้อง `shared/dishes.ts` · จัดอันดับ `shared/food-search.ts` · ข้อมูลร้าน/เมนูเก็บในหน่วยความจำ 30 วินาที `worker/services/food-index.ts` | 🟡 รอรวม |
 | **กฎสโตร์ (25 ธ.ค. · เว็บ + iOS)** Sign in with Apple ทั้งสองแอป (`AppleAuth.swift` รอบัญชี Apple Developer) · ลบบัญชีเจ้าของร้าน/พนักงาน (`worker/services/shop-close.ts`) · แจ้งและบล็อกลูกค้า แจ้งรีวิว แอดมินซ่อนรีวิว (`worker/routes/safety.ts`) · กรองคำหยาบ (`shared/clean-words.ts`) · migration 0044 | ✅ โค้ดเสร็จ · Android อยู่ในคิว |
 | หน้ามือถือชุดใหม่ของแอปลูกค้า (แบบ 22 ธ.ค.): ร้าน เมนู ตะกร้า จ่ายเงิน ติดตาม พร้อมรับ ให้คะแนน ออเดอร์ แชท บัญชี ตั้งค่า แจ้งเตือน ค้นหา จับฉลาก เข้าสู่ระบบ · iOS `Views/Phone*.swift` · Android `ui/screens/Phone*.kt` · เว็บ `features/customer/phone/` | 🚧 PR ร่าง 3 แพลตฟอร์ม รอเจ้าของยืนยันก่อนรวม · ยังไม่ลองบนเครื่องจริง |
 | สั่งอาหาร 3 วิธี, ตะกร้า, ตัวเลือกเมนู (ขนาด/ท็อปปิ้ง/หมายเหตุ) | ✅ ใช้ได้ |

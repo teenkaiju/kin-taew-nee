@@ -60,11 +60,16 @@ export const hideBlockedShops: MiddlewareHandler<AppEnv> = async (c, next) => {
     .catch(() => null)) as Record<string, unknown> | null;
   const list = data?.[spec[0]];
   if (!Array.isArray(list)) return;
-  const kept = list.filter((x) => !blocked.has(String((x as Record<string, unknown>)?.[spec[1]])));
+  const keep = (l: unknown[], key: string) => l.filter((x) => !blocked.has(String((x as Record<string, unknown>)?.[key])));
+  const kept = keep(list, spec[1]);
+  // ค้นหา: รายการร้านที่ตรง ร้านใกล้เคียง และคำแนะนำชื่อร้าน มี shop_id เหมือนกัน
+  const more = Object.fromEntries(
+    ["results", "similar", "suggest"].filter((k) => Array.isArray(data?.[k])).map((k) => [k, keep(data![k] as unknown[], "shop_id")])
+  );
   const headers = new Headers(c.res.headers);
   headers.set("Cache-Control", "private, no-store");
   headers.delete("Content-Length");
   // ล้างก่อน: ตัวตั้ง c.res ของ Hono คัดลอก header เดิม (Cache-Control แบบ public) ทับของใหม่
   c.res = undefined as unknown as Response;
-  c.res = new Response(JSON.stringify({ ...data, [spec[0]]: kept }), { status: 200, headers });
+  c.res = new Response(JSON.stringify({ ...data, ...more, [spec[0]]: kept }), { status: 200, headers });
 };

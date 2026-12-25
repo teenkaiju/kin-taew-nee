@@ -26,41 +26,12 @@ import { OrderStatusBar } from "@/features/customer/phone/PhoneHome.tsx";
 import { useFinder } from "@/lib/finder.ts";
 import { canServe, noteFirstSeen, orderBanners, viewsToCount, VIEW_GAP_S, type FirstSeenLog } from "@shared/banner-rotation.ts";
 import { initialOf } from "@/lib/initial.ts";
+import { ShopCard, type ShopSummary } from "@/features/customer/components/ShopCard.tsx";
+import { SearchNote } from "@/features/customer/components/SearchNote.tsx";
+import { useFoodSearch } from "@/lib/food-search.ts";
 
 /** หน้าแรกบนจอกว้าง โหลดเมื่อใช้ */
 const WideHome = lazy(() => import("@/features/customer/wide/WideHome.tsx"));
-
-type ShopSummary = {
-  id: string;
-  image_url: string | null;
-  name: string;
-  cuisine: string | null;
-  lat: number | null;
-  lng: number | null;
-  description: string;
-  is_open: boolean;
-  sponsored?: boolean;
-  methods: { pickup: boolean; delivery: boolean; dinein: boolean };
-  delivery_summary: string;
-  delivery: DeliveryConfig;
-  prep_minutes: number;
-  rating: number | null;
-  rating_count: number;
-  queue_count: number;
-  queue_minutes: number;
-  closure?: { from: string; to: string; now: boolean; reopen: string } | null;
-};
-
-type MenuHit = {
-  id: string;
-  name: string;
-  price: number;
-  image_url: string | null;
-  available: boolean;
-  shop_id: string;
-  shop_name: string;
-  shop_open: boolean;
-};
 
 export const FILTERS = [
   ["all", "ทั้งหมด"],
@@ -97,7 +68,10 @@ export default function HomePage() {
   // จอกว้าง: ช่องค้นหาอยู่บนแถบบน (MainBar) · มือถือค้นหาที่หน้า /search
   const wide = useWide();
   const finder = useFinder();
-  const q = wide ? finder : "";
+  const q = wide ? finder.trim() : "";
+  // กำลังค้นหา: รายการร้านด้านล่างกลายเป็นร้านที่ตรงคำค้น เรียงตามความตรง และโชว์เมนูที่ตรงในการ์ด
+  const { found, error: searchError } = useFoodSearch(q, demo ? shops : null);
+  const none = !!found && !found.by.size;
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
   const [cuisine, setCuisine] = useState<string | null>(null);
   const [loc, askLoc] = useMyLocation();
@@ -171,8 +145,7 @@ export default function HomePage() {
           (filter === "all" || s.methods[filter]) &&
           (!openOnly || s.is_open) &&
           (!favOnly || favs.ids.has(s.id)) &&
-          (!cuisine || s.cuisine === cuisine) &&
-          (!q || s.name.toLowerCase().includes(q.toLowerCase()) || s.description.toLowerCase().includes(q.toLowerCase()))
+          (q ? !!found && (found.by.has(s.id) || (none && found.similar.includes(s.id))) : !cuisine || s.cuisine === cuisine)
       )
       .map((s) => ({ ...s, dist: distanceTo(loc, s) }));
     const wait = (s: ShopSummary) => waitMinutes(s.queue_count, s.prep_minutes, s.queue_minutes);
@@ -182,11 +155,12 @@ export default function HomePage() {
         Number(b.is_open) - Number(a.is_open) ||
         (sortBy === "wait" ? wait(a) - wait(b) : 0) ||
         (sortBy === "near" ? (a.dist?.m ?? 1e9) - (b.dist?.m ?? 1e9) : 0) ||
+        (found ? (found.by.get(a.id)?.rank ?? 0) - (found.by.get(b.id)?.rank ?? 0) : 0) ||
         (a.dist?.m ?? 1e9) - (b.dist?.m ?? 1e9)
     );
-  }, [shops, q, filter, cuisine, loc, openOnly, favOnly, sortBy, favs.ids]);
+  }, [shops, q, found, filter, cuisine, loc, openOnly, favOnly, sortBy, favs.ids]);
   // การ์ดโฆษณาด้านบนรายการ (ร้านที่เปิดอยู่และตรงกับตัวกรอง ไม่เกิน AD_CARDS ร้าน) — คิดเงินเมื่อสั่งจากการ์ดนี้แล้วสำเร็จ
-  const adShops = useMemo(() => shown.filter((s) => s.sponsored && s.is_open).slice(0, AD_CARDS), [shown]);
+  const adShops = useMemo(() => (none ? [] : shown.filter((s) => s.sponsored && s.is_open).slice(0, AD_CARDS)), [shown, none]);
   const openCount = (shops ?? []).filter((s) => s.is_open).length;
   const sorting = openOnly || favOnly || sortBy !== "auto";
   // ยอดนิยมใกล้คุณ (เหมือนแอป iOS): ร้านที่เปิดอยู่ คะแนนรีวิวเยอะสุด 6 ร้าน
@@ -207,42 +181,18 @@ export default function HomePage() {
 
   /** การ์ดร้าน · ad = การ์ดโฆษณาด้านบน (ร้านเดียวกันยังอยู่ตำแหน่งจริงด้านล่างแบบไม่มีป้าย) */
   const card = (s: (typeof shown)[number], i: number, ad = false) => (
-    <div key={ad ? `ad-${s.id}` : s.id} className={`shop-card-wrap${warm ? "" : " an-up"}`} style={warm ? undefined : stagger(i)}>
-      <Link href={`/s/${s.id}`} className={`shop-card${s.is_open ? "" : " closed"}`} onClick={ad ? () => (trackAdClick(s.id), markFromAd(s.id)) : undefined}>
-        <div className="thumb" aria-hidden="true">
-          {s.image_url ? <Photo src={thumbUrl(s.image_url)!} /> : initialOf(s.name)}
-          {!s.is_open && (
-            <span className="thumb-closed">
-              {s.closure?.now ? t("หยุดถึง {0}", { 0: closureText({ from: s.closure.to, to: s.closure.to }, getLang() === "en" ? "en" : "th") }) : t("ปิดอยู่")}
-            </span>
-          )}
-        </div>
-        <div className="stack" style={{ gap: 4, minWidth: 0 }}>
-          <div className="row" style={{ gap: 6 }}>
-            <span style={{ fontSize: 15, fontWeight: 600 }}>{s.name}</span>
-            {ad && <span className="ad-tag">{t("โฆษณา")}</span>}
-            {!s.is_open && <span className="sr-only">{t("ปิดอยู่")}</span>}
-            {s.rating != null && (
-              <span className="small" style={{ marginLeft: "auto", whiteSpace: "nowrap" }} aria-label={t("คะแนน {n} จาก 5", { n: s.rating })}>
-                <span style={{ color: "#f59e0b" }}>★</span> {s.rating.toFixed(1)}
-              </span>
-            )}
-          </div>
-          <span className="small muted">
-            {[s.cuisine ? t(s.cuisine) : s.description, s.dist?.text, t("ทำ {0} นาที", { 0: s.prep_minutes })].filter(Boolean).join(" · ")}
-          </span>
-          {s.methods.delivery && deliveryText(s.delivery) ? (
-            <span className="small price">{deliveryText(s.delivery)}</span>
-          ) : (
-            <span className="small muted">
-              {[s.methods.pickup && t("รับที่ร้าน"), s.methods.delivery && t("ร้านส่ง"), s.methods.dinein && t("กินที่ร้าน")].filter(Boolean).join(" · ")}
-            </span>
-          )}
-          {s.is_open && <span className={`queue-tag${s.queue_count ? "" : " free"}`}>{queueText(s)}</span>}
-        </div>
-      </Link>
-      <FavButton on={favs.ids.has(s.id)} name={s.name} onToggle={() => favs.toggle(s.id)} onShowList={() => setFavOnly(true)} />
-    </div>
+    <ShopCard
+      key={ad ? `ad-${s.id}` : s.id}
+      shop={s}
+      distance={s.dist?.text ?? null}
+      ad={ad}
+      order={warm ? undefined : i}
+      onOpen={ad ? () => (trackAdClick(s.id), markFromAd(s.id)) : undefined}
+      fav={favs.ids.has(s.id)}
+      onFav={() => favs.toggle(s.id)}
+      onShowFavs={() => setFavOnly(true)}
+      hit={ad ? undefined : found?.by.get(s.id)}
+    />
   );
 
   if (wide)
@@ -262,19 +212,19 @@ export default function HomePage() {
           ]}
           cuisine={cuisine}
           onCuisine={setCuisine}
-          searching={!!q.trim()}
+          searching={!!q}
           note={locError}
           located={!!loc}
           onLocate={() => askLoc().catch((e) => setLocError(e.message))}
           banner={openBanners.length > 0 && <BannerStrip banners={openBanners} fresh={bannersFresh} />}
-          hits={q.trim() && <MenuResults q={q.trim()} />}
+          hits={found && <SearchNote found={found} count={shown.length} />}
           state={
-            error ? (
-              <ErrorBox message={error} />
-            ) : !shops ? (
+            error || (q && searchError) ? (
+              <ErrorBox message={error ?? searchError} />
+            ) : !shops || (q && !found) ? (
               <SkeletonList label={t("กำลังโหลดร้าน")} />
             ) : (
-              !shown.length && <EmptyState icon={STORE_ICON} title={favOnly && !favs.ids.size ? t("ยังไม่มีร้านโปรด") : t("ยังไม่มีร้านที่ตรงกับที่ค้นหา")} />
+              !shown.length && !none && <EmptyState icon={STORE_ICON} title={favOnly && !favs.ids.size ? t("ยังไม่มีร้านโปรด") : t("ยังไม่มีร้านที่ตรงกับที่ค้นหา")} />
             )
           }
           cards={[...adShops.map((s, i) => card(s, i, true)), ...shown.map((s, i) => card(s, i + adShops.length))]}
@@ -452,56 +402,6 @@ export default function HomePage() {
       <OrderStatusBar />
       <TabBar active="home" />
     </div>
-  );
-}
-
-/** ผลค้นหาเมนูจากทุกร้าน (หน่วง 300ms ระหว่างพิมพ์) */
-function MenuResults({ q }: { q: string }) {
-  const [hits, setHits] = useState<MenuHit[] | null>(null);
-  useEffect(() => {
-    let alive = true;
-    const timer = setTimeout(() => {
-      api<{ items: MenuHit[] }>(`/search?q=${encodeURIComponent(q)}`)
-        .then((r) => alive && setHits(r.items))
-        .catch(() => alive && setHits([]));
-    }, 300);
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [q]);
-  if (!hits || hits.length === 0) return null;
-  // ร้านปิด/เมนูหมด แสดงจาง ๆ ท้ายสุด
-  const sorted = [...hits].sort((a, b) => Number(b.shop_open && b.available) - Number(a.shop_open && a.available));
-  return (
-    <section className="stack" style={{ gap: 6 }}>
-      <div className="section-head">
-        <h2>
-          {t('เมนูที่ตรงกับ "')}
-          {q}"
-        </h2>
-        <span className="small muted">{t("{n} รายการ · ทุกร้าน", { n: hits.length })}</span>
-      </div>
-      <div className="scroll-x" style={{ display: "flex", gap: 10, paddingBottom: 4 }}>
-        {sorted.slice(0, 20).map((h) => (
-          <Link key={h.id} href={`/s/${h.shop_id}#item-${h.id}`} className="menu-hit" style={{ opacity: h.shop_open && h.available ? 1 : 0.55 }}>
-            <div className="menu-hit-img">{h.image_url ? <img src={thumbUrl(h.image_url)!} alt="" loading="lazy" /> : initialOf(h.name)}</div>
-            <strong className="small" style={{ color: "var(--ink)" }}>
-              {h.name}
-            </strong>
-            <span className="muted" style={{ fontSize: 12 }}>
-              {h.shop_name}
-            </span>
-            <span className="small" style={{ color: "var(--brand)" }}>
-              {!h.available ? t("หมดแล้ว") : !h.shop_open ? t("ร้านปิดอยู่") : baht(h.price)}
-            </span>
-          </Link>
-        ))}
-      </div>
-      <span style={{ fontSize: 12 }} className="muted">
-        {t("แตะเมนูเพื่อเปิดหน้าร้านที่เมนูนั้น · ร้านปิดหรือเมนูหมดแสดงจาง ๆ ท้ายสุด")}
-      </span>
-    </section>
   );
 }
 

@@ -308,6 +308,10 @@ test("บล็อกร้าน: ร้านหายจากรายกา
     (search.json.items as { shop_id: string }[]).map((i) => i.shop_id),
     [other]
   );
+  assert.deepEqual(
+    (search.json.results as { shop_id: string }[]).map((r) => r.shop_id),
+    [other]
+  );
   // คนอื่นยังเห็นครบ (แคชร่วมกันไม่ถูกกรอง)
   assert.equal((await call("GET", "/api/search?q=" + encodeURIComponent("ข้าวผัด"))).json.items.length, 2);
 

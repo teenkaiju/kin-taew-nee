@@ -216,6 +216,18 @@ final class TabletTests: XCTestCase {
         shot("31-narrow-orders")
     }
 
+    /// iPad: พิมพ์ที่ช่องบนแถบบนแล้วรายการร้านกลายเป็นร้านที่ตรงคำค้น มีเมนูที่ตรงอยู่ในการ์ด
+    func testSearch() throws {
+        try XCTSkipUnless(pad)
+        launch()
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "ไม่มีช่องค้นหา")
+        field.tap()
+        field.typeText("ข้าว")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "ข้าวมันไก่ต้ม")).firstMatch.waitForExistence(timeout: 20), "ในการ์ดร้านไม่มีเมนูที่ตรงคำค้น")
+        both("09-search")
+    }
+
     func testSignedOut() {
         launch(login: false)
         both("40-signedout-home")

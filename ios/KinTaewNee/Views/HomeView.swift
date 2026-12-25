@@ -14,7 +14,9 @@ struct HomeView: View {
     // เริ่มจากของที่เห็นล่าสุด (เปิดแอป/กลับมาหน้านี้ไม่ต้องรอหมุน) แล้วโหลดของใหม่มาแทนใน load()
     @State private var shops: [ShopSummary]? = APIClient.shared.last("/shops", as: ShopsResponse.self)?.shops
     @State private var banners: [Banner] = APIClient.shared.last("/banners", as: BannersResponse.self)?.banners ?? []
-    @State private var hits: [MenuHit] = []
+    /// ผลค้นหาบนจอกว้าง
+    @State private var found: FoodFound?
+    @State private var searchError: String?
     /// สั่งอีกครั้ง + ออเดอร์ที่ค้างอยู่ · โหลดที่หน้านี้ เพราะ SwiftUI ไม่เรียก .task ของแถวที่ยังว่าง
     @State private var mine = HomeOrders()
     @State private var error: String?
@@ -174,7 +176,7 @@ struct HomeView: View {
     /// มือถือ: แตะแล้วเปิดหน้าค้นหา · ปุ่มขวากางแผงกรอง
     private var phoneSearch: some View {
         HStack(spacing: 10) {
-            NavigationLink { SearchPage(distance: loc.distanceText) } label: {
+            NavigationLink { SearchPage(shops: shops ?? []) } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                     Text("ค้นหาร้านหรือเมนู").font(.kBody)
@@ -310,53 +312,28 @@ struct HomeView: View {
         }
     }
 
-    private var menuResults: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("เมนูที่ตรงกับ \"\(q)\"")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 12) {
-                    ForEach(hits.sorted { ($0.shopOpen && $0.available ? 1 : 0) > ($1.shopOpen && $1.available ? 1 : 0) }.prefix(20)) { h in
-                        NavigationLink(value: Route.shop(h.shopId)) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                RemoteImage(path: h.imageUrl)
-                                    .frame(width: 140, height: 96)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                Text(h.name).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                                Text(h.shopName).font(.kCaption).foregroundStyle(Theme.muted).lineLimit(1)
-                                Text(!h.available ? "หมดแล้ว" : !h.shopOpen ? "ร้านปิดอยู่" : baht(h.price))
-                                    .font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                            }
-                            .frame(width: 140)
-                            .padding(10)
-                            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radius, style: .continuous))
-                            .opacity(h.shopOpen && h.available ? 1 : 0.55)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal)
-            }
-        }
-    }
-
     private func shopList(_ shown: [ShopSummary]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(cuisine ?? "ร้านทั้งหมด").font(.kTitle3).foregroundStyle(Theme.ink)
-                Spacer()
-                if loc.location == nil {
-                    Button { loc.request() } label: { Label("แสดงระยะทาง", systemImage: "location") }
-                        .font(.kSubheadline.weight(.medium)).foregroundStyle(Theme.brand)
+            if searching {
+                if let found { SearchNote(found: found, count: shown.count) }
+            } else {
+                HStack {
+                    Text(cuisine ?? "ร้านทั้งหมด").font(.kTitle3).foregroundStyle(Theme.ink)
+                    Spacer()
+                    if loc.location == nil {
+                        Button { loc.request() } label: { Label("แสดงระยะทาง", systemImage: "location") }
+                            .font(.kSubheadline.weight(.medium)).foregroundStyle(Theme.brand)
+                    }
                 }
             }
             if let e = loc.error {
                 Text(e).font(.kFootnote).foregroundStyle(Theme.muted)
                 if loc.isDenied { SettingsLinkButton() }
             }
-            ErrorBanner(message: error)
-            if shops == nil && error == nil {
-                ProgressView("กำลังโหลดร้าน").frame(maxWidth: .infinity).padding(.vertical, 40)
-            } else if shown.isEmpty {
+            ErrorBanner(message: error ?? searchError)
+            if (shops == nil && error == nil) || (searching && found == nil && searchError == nil) {
+                ProgressView(searching ? "กำลังค้นหา" : "กำลังโหลดร้าน").frame(maxWidth: .infinity).padding(.vertical, 40)
+            } else if shown.isEmpty, !(searching && found?.isEmpty != false) {
                 ContentUnavailableView(
                     favOnly && favorites.ids.isEmpty ? "ยังไม่มีร้านโปรด" : "ยังไม่มีร้านที่ตรงกับที่ค้นหา",
                     systemImage: "storefront",
@@ -367,7 +344,7 @@ struct HomeView: View {
             // (รูปบนการ์ดย่อแล้วจึงไม่กินหน่วยความจำ · ถ้าร้านเกินหลักร้อยค่อยแบ่งหน้า)
             let layout = screen.wide ? AnyLayout(CardColumns(minWidth: 340, spacing: 12, most: 3)) : AnyLayout(VStackLayout(spacing: 12))
             layout {
-                ForEach(adShops(shown).map { s in AdSlot(shop: s) }) { slot in
+                ForEach((searching && found?.isEmpty != false ? [] : adShops(shown)).map { s in AdSlot(shop: s) }) { slot in
                     NavigationLink(value: Route.shop(slot.shop.id)) {
                         ShopCard(shop: slot.shop, distance: loc.distanceText(lat: slot.shop.lat, lng: slot.shop.lng), fav: favorites.ids.contains(slot.shop.id), ad: true) {
                             if session.isLoggedIn { favorites.toggle(slot.shop.id) } else { showLogin = true }
@@ -378,12 +355,9 @@ struct HomeView: View {
                     .columnItem()
                 }
                 ForEach(shown) { s in
-                    NavigationLink(value: Route.shop(s.id)) {
-                        ShopCard(shop: s, distance: loc.distanceText(lat: s.lat, lng: s.lng), fav: favorites.ids.contains(s.id)) {
-                            if session.isLoggedIn { favorites.toggle(s.id) } else { showLogin = true }
-                        }
+                    FoundShopCard(shop: s, distance: loc.distanceText(lat: s.lat, lng: s.lng), hit: searching ? found?.hit(s.id) : nil, fav: favorites.ids.contains(s.id)) {
+                        if session.isLoggedIn { favorites.toggle(s.id) } else { showLogin = true }
                     }
-                    .buttonStyle(.plain)
                     .columnItem()
                 }
             }
@@ -394,13 +368,10 @@ struct HomeView: View {
     // MARK: - ข้อมูล
 
     private var shown: [ShopSummary] {
-        let needle = q.lowercased()
         let list = (shops ?? []).filter { s in
-            (method == "all" || s.methods.has(method)) &&
-                (!openOnly || s.isOpen) &&
-                (!favOnly || favorites.ids.contains(s.id)) &&
-                (cuisine == nil || s.cuisine == cuisine) &&
-                (needle.isEmpty || s.name.lowercased().contains(needle) || s.description.lowercased().contains(needle))
+            if searching { guard let found, found.has(s.id) else { return false } }
+            else if let cuisine, s.cuisine != cuisine { return false }
+            return (method == "all" || s.methods.has(method)) && (!openOnly || s.isOpen) && (!favOnly || favorites.ids.contains(s.id))
         }
         // ร้านเปิดก่อนเสมอ → (เลือกเรียง) รอน้อยสุด / ใกล้สุด → ระยะใกล้ (โฆษณาไม่ดันลำดับ ขึ้นเป็นการ์ดแยกด้านบนแทน)
         // (คิดระยะครั้งเดียวต่อร้าน ไม่คิดใหม่ทุกคู่ที่เทียบ)
@@ -408,6 +379,7 @@ struct HomeView: View {
             let a = x.0, b = y.0
             if a.isOpen != b.isOpen { return a.isOpen }
             if sortBy == "wait", a.waitMinutes != b.waitMinutes { return a.waitMinutes < b.waitMinutes }
+            if searching, sortBy != "near", let found { return found.order(a.id) < found.order(b.id) }
             return x.1 < y.1
         }.map(\.0)
     }
@@ -436,14 +408,19 @@ struct HomeView: View {
         Dictionary(list.map { ($0.id, Double.random(in: 0..<1)) }) { a, _ in a }
     }
 
-    /// ค้นหาเมนูทุกร้าน (หน่วง 300ms ระหว่างพิมพ์)
+    /// ค้นหาบนจอกว้าง: รายการร้านกลายเป็นร้านที่ตรงคำค้น (หน่วงระหว่างพิมพ์ ผลเดิมค้างไว้จนผลใหม่มา)
     private func search() async {
         let term = q.trimmingCharacters(in: .whitespaces)
-        guard !term.isEmpty else { hits = []; return }
-        try? await Task.sleep(nanoseconds: 300_000_000)
+        searchError = nil
+        guard !term.isEmpty else { found = nil; return }
+        try? await Task.sleep(nanoseconds: 250_000_000)
         if Task.isCancelled { return }
-        let encoded = term.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? term
-        hits = (try? await APIClient.shared.get("/search?q=\(encoded)", as: SearchResponse.self).items) ?? []
+        do {
+            let r = try await FoodFound.reply(term)
+            if !Task.isCancelled { found = FoodFound(term: term, reply: r, shops: shops ?? [], demo: session.user?.isDemo == true) }
+        } catch {
+            if !Task.isCancelled { searchError = error.localizedDescription }
+        }
     }
 
 }
@@ -460,9 +437,7 @@ extension HomeView {
                 VStack(alignment: .leading, spacing: 14) {
                     if session.user?.isDemo == true { NoteBox(text: "คุณใช้บัญชีทดลอง สั่งได้เฉพาะร้านทดลอง ออเดอร์ไม่ใช่ของจริง", tone: .warn) }
                     wideHead
-                    if searching {
-                        if !hits.isEmpty { menuResults.padding(.horizontal, -16) }
-                    } else {
+                    if !searching {
                         if !screen.roomy { wideExtras }
                         HStack(alignment: .top, spacing: 20) {
                             wideCuisines
@@ -539,9 +514,15 @@ struct ShopCard: View {
     let distance: String?
     let fav: Bool
     var ad = false
+    /// อยู่ในการ์ดอื่นแล้ว ไม่ต้องมีพื้นและเงาของตัวเอง
+    var bare = false
     let onFav: () -> Void
 
     var body: some View {
+        if bare { row } else { row.cardSurface(radius: Theme.radius, shadow: 0.05, blur: 8, y: 3) }
+    }
+
+    private var row: some View {
         HStack(alignment: .top, spacing: 12) {
             RemoteImage(path: shop.imageUrl, placeholder: shop.name)
                 .frame(width: 84, height: 84)
@@ -579,7 +560,6 @@ struct ShopCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface(radius: Theme.radius, shadow: 0.05, blur: 8, y: 3)
         .opacity(shop.isOpen ? 1 : 0.7)
     }
 }
