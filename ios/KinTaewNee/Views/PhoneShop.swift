@@ -26,6 +26,8 @@ private struct PhoneShop: View {
     @EnvironmentObject private var cart: CartStore
     @EnvironmentObject private var favorites: FavoritesStore
     @EnvironmentObject private var session: Session
+    @State private var codes: [PublicCode] = []
+    @State private var copied: String?
     /// เลื่อนพ้นรูปร้านแล้ว: ขึ้นแถบชื่อร้านใต้ปุ่มกลับ
     @State private var scrolled = false
 
@@ -49,6 +51,7 @@ private struct PhoneShop: View {
         .overlay(alignment: .bottom) { cartBar }
         .animation(.snappy, value: cart.count(shopId) > 0)
         .animation(Motion.swap, value: scrolled)
+        .task(id: shopId) { codes = (try? await APIClient.shared.get("/shops/\(shopId)/codes", as: CodesResponse.self))?.codes ?? [] }
     }
 
     // MARK: - แถบบน
@@ -88,11 +91,11 @@ private struct PhoneShop: View {
                 if !shop.description.isEmpty { Text(shop.description).font(.kSubheadline).foregroundStyle(Theme.muted) }
             }
             notices
+            deals
             tiles
             if let t = shop.methods.delivery ? shop.delivery?.text : nil, !t.isEmpty {
                 Text(t).font(.kFootnote).foregroundStyle(Theme.muted)
             }
-            promos
             CategoryTabs(items: [("all", "ทั้งหมด")] + data.categories.map { ($0.id, $0.name) }, selection: $category)
             menu
             more
@@ -157,26 +160,40 @@ private struct PhoneShop: View {
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder private var promos: some View {
-        if let list = data.promos, !list.isEmpty {
+    /// โปรและโค้ดแถวเดียวเลื่อนข้าง ให้เห็นเมนูตั้งแต่จอแรก · แตะโค้ด = คัดลอก
+    @ViewBuilder private var deals: some View {
+        let live = (data.promos ?? []).filter { $0.available != false }
+        if !live.isEmpty || !codes.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(list) { p in
-                        HStack(spacing: 8) {
-                            Image(systemName: "tag.fill").font(.system(size: 14)).foregroundStyle(Theme.brandDark)
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text(p.name).font(.noto(14, .subheadline, .semibold)).foregroundStyle(Theme.brandDark)
-                                if let t = p.text { Text(t).font(.kCaption).foregroundStyle(Theme.ink).lineLimit(2) }
-                            }
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .frame(maxWidth: 260, alignment: .leading)
-                        .background(Theme.brandTint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .opacity(p.available == false ? 0.5 : 1)
+                    ForEach(live) { p in dealChip(p.name, p.text ?? "") }
+                    ForEach(codes, id: \.code) { c in
+                        Button {
+                            UIPasteboard.general.string = c.code
+                            withAnimation(.snappy) { copied = c.code }
+                        } label: { dealChip(c.code, copied == c.code ? "คัดลอกแล้ว" : c.description) }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("คัดลอกโค้ด")
                     }
                 }
+                .padding(.horizontal, 16)
             }
+            .padding(.horizontal, -16)
+            .sensoryFeedback(.success, trigger: copied)
         }
+    }
+
+    private func dealChip(_ title: String, _ sub: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.noto(14, .subheadline, .semibold)).foregroundStyle(Theme.brandDark)
+            if !sub.isEmpty { Text(sub).font(.kCaption).foregroundStyle(Theme.ink) }
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 12).padding(.vertical, 7)
+        .frame(maxWidth: 210, minHeight: 50, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Theme.brandTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 
     private var menu: some View {

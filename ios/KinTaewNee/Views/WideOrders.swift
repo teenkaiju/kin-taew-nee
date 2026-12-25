@@ -54,10 +54,11 @@ extension OrderDetail {
 /// ป้ายสถานะในรายการ
 private func statusBadge(_ s: String) -> Badge {
     switch s {
-    case "pending_payment", "awaiting_slip": Badge("รอจ่าย", .warn)
-    case "slip_review": Badge("รอตรวจสลิป", .warn)
+    case "pending_payment": Badge("รอจ่ายเงิน", .warn)
+    case "awaiting_slip": Badge("รอแนบสลิป", .warn)
+    case "slip_review": Badge("รอร้านรับ", .warn)
     case "preparing": Badge("กำลังทำ", .brand)
-    case "delivering": Badge("กำลังส่ง", .brand)
+    case "delivering": Badge("กำลังไปส่ง", .brand)
     case "ready": Badge("พร้อมรับ", .ok)
     case "delivered": Badge("ส่งถึงแล้ว", .ok)
     case "served": Badge("เสิร์ฟแล้ว", .ok)

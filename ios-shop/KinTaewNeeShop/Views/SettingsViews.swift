@@ -19,7 +19,7 @@ private struct SettingsForm: View {
     @State private var name: String
     @State private var about: String
     @State private var phone: String
-    @State private var cuisine: String
+    @State private var groups: [String]?
     @State private var prep: String
     @State private var ppId: String
     @State private var ppName: String
@@ -43,7 +43,7 @@ private struct SettingsForm: View {
         _name = State(initialValue: shop.name)
         _about = State(initialValue: shop.description ?? "")
         _phone = State(initialValue: shop.phone ?? "")
-        _cuisine = State(initialValue: shop.cuisine ?? "")
+        _groups = State(initialValue: shop.foodGroups)
         _prep = State(initialValue: String(shop.prepMinutes))
         _ppId = State(initialValue: shop.promptpayId ?? "")
         _ppName = State(initialValue: shop.promptpayName ?? "")
@@ -126,7 +126,7 @@ private struct SettingsForm: View {
     private var info: some View {
         Section2(title: "ข้อมูลร้าน") {
             Field(label: "ชื่อร้าน", text: $name)
-            CuisinePicker(value: $cuisine)
+            GroupPicker(value: $groups)
             Field(label: "ขายอะไร", text: $about)
             Field(label: "เบอร์โทรร้าน", text: $phone, keyboard: .phonePad, hint: "ลูกค้าเห็นเมื่อเลือกร้านส่ง")
             Field(label: "เวลาทำโดยประมาณ (นาที)", text: $prep, keyboard: .numberPad, hint: "ตัวจับเวลาในออเดอร์เป็นสีแดงเมื่อเกินนี้")
@@ -244,7 +244,7 @@ private struct SettingsForm: View {
         busy = true
         error = nil
         var json: [String: Any?] = [
-            "name": name, "description": about, "phone": phone, "cuisine": cuisine,
+            "name": name, "description": about, "phone": phone, "food_groups": orNull(groups),
             "prep_minutes": Int(prep) ?? 0, "queue_minutes": Double(queueMinutes) ?? 0, "slot_capacity": Int(slots) ?? 0, "queue_auto": queueAuto,
             "accept_pickup": pickup, "accept_delivery": delivery, "accept_dinein": dinein,
             "delivery_config": ["min_order": satang(minOrder) ?? 0, "fee_tiers": steps.map { ["up_to_km": $0.km, "fee": $0.fee] as [String: Any] }, "rules": deals] as [String: Any],

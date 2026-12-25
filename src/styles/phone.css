@@ -48,22 +48,6 @@
     flex: none;
     overflow: visible;
   }
-  .pinto .p-line {
-    fill: none;
-    stroke: var(--p-ink, var(--ink));
-    stroke-width: 22;
-  }
-  .pinto .p-fill {
-    fill: var(--p-fill, var(--brand));
-  }
-  .pinto .p-done {
-    fill: var(--p-done, var(--ink));
-  }
-  .pinto .p-empty {
-    fill: none;
-    stroke: var(--p-empty, var(--ph-empty));
-    stroke-width: 6;
-  }
 
   /* หัวหน้า */
   .ph-bar {
@@ -2107,51 +2091,6 @@
     border-radius: 22px;
     background: var(--kc-soft);
   }
-}
-
-@keyframes ph-shake {
-  0%,
-  100% {
-    transform: rotate(0);
-  }
-  20% {
-    transform: rotate(-10deg);
-  }
-  40% {
-    transform: rotate(9deg);
-  }
-  60% {
-    transform: rotate(-7deg);
-  }
-  80% {
-    transform: rotate(5deg);
-  }
-}
-@keyframes ph-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.92);
-  }
-}
-@keyframes ph-badge {
-  from {
-    transform: scale(0.3);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ph-pull-mark.busy .pinto,
-  .ph-spin-art.shaking .pinto,
-  .tab-badge.pop {
-    animation: none;
-  }
-  .ph-pull,
-  .ph :is(.ph-btn, .ph-round, .ph-active, .ph-status > a, .ph-cartbar > a, .ph-spin-card, .plus):active {
-    transform: none !important;
-  }
-  .ph-spin-card,
-  .ph-addr {
-    animation: an-fade 150ms linear backwards;
-  }
 
   /* หัวหน้าย่อย: ชื่ออยู่กลางทุกหน้า */
   .page-head:has(.page-head-back) {
@@ -2210,5 +2149,50 @@
   .ph-deal span {
     font-size: 13px;
     color: var(--ink-2);
+  }
+}
+
+@keyframes ph-shake {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  20% {
+    transform: rotate(-10deg);
+  }
+  40% {
+    transform: rotate(9deg);
+  }
+  60% {
+    transform: rotate(-7deg);
+  }
+  80% {
+    transform: rotate(5deg);
+  }
+}
+@keyframes ph-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+@keyframes ph-badge {
+  from {
+    transform: scale(0.3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ph-pull-mark.busy .pinto,
+  .ph-spin-art.shaking .pinto,
+  .tab-badge.pop {
+    animation: none;
+  }
+  .ph-pull,
+  .ph :is(.ph-btn, .ph-round, .ph-active, .ph-status > a, .ph-cartbar > a, .ph-spin-card, .plus):active {
+    transform: none !important;
+  }
+  .ph-spin-card,
+  .ph-addr {
+    animation: an-fade 150ms linear backwards;
   }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 // งานส่งบนมือถือ (พนักงานส่ง) · แบบ: SR-Jobs SR-Job
-// เห็นเฉพาะงานที่ร้านมอบให้ ไม่มีเบอร์ลูกค้า ไม่มีเมนูหรือยอดขาย
+// เห็นเฉพาะงานที่ร้านมอบให้ เบอร์ลูกค้ามาเฉพาะตอนกำลังไปส่ง · ไม่มีเมนูหรือยอดขาย
 
 extension DeliveryJob {
     var place: String { (deliveryNote ?? "").isEmpty ? "ส่งตามหมุดบนแผนที่" : deliveryNote! }
@@ -9,6 +9,7 @@ extension DeliveryJob {
     var who: String { "#\(code) \(customerName ?? "ลูกค้า")" }
     var spot: Coord? { deliveryLat.flatMap { la in deliveryLng.map { Coord(lat: la, lng: $0) } } }
     var list: String { items.map { [$0.name, $0.optionsText ?? "", "\($0.qty)"].filter { !$0.isEmpty }.joined(separator: " ") }.joined(separator: ", ") }
+    var callURL: URL? { phone.flatMap { p in URL(string: "tel:" + p.filter { $0.isNumber || $0 == "+" }) } }
     var navURL: URL? { spot.flatMap { URL(string: "https://www.google.com/maps/dir/?api=1&destination=\($0.lat),\($0.lng)") } }
     /// กำลังส่งก่อน แล้วเรียงตามคิว
     var rank: (Int, Int) { (status == "delivering" ? 0 : 1, queueNo ?? 0) }
@@ -98,6 +99,7 @@ struct PhoneJobs: View {
             HStack(spacing: 8) {
                 if let url = j.navURL { Button { openURL(url) } label: { Label("นำทาง", systemImage: "location.north") }.buttonStyle(PhoneButtonStyle(look: .dark, height: 50)) }
                 NavigationLink(value: Route.chat(j.id)) { Label("แชท", systemImage: "bubble.left") }.buttonStyle(PhoneButtonStyle(look: .line, height: 50))
+                if let call = j.callURL { PhoneIconButton(icon: "phone", label: "โทรหาลูกค้า") { openURL(call) } }
             }
         }
         .padding(16)
@@ -241,7 +243,8 @@ struct PhoneJob: View {
             JobPaid(job: j)
             HStack(spacing: 8) {
                 if let url = j.navURL { Button { openURL(url) } label: { Label("เปิดแอปแผนที่", systemImage: "location.north") }.buttonStyle(PhoneButtonStyle(look: .dark)) }
-                NavigationLink(value: Route.chat(j.id)) { Label("แชท", systemImage: "bubble.left") }.buttonStyle(PhoneButtonStyle(look: .line)).frame(maxWidth: j.navURL == nil ? .infinity : 145)
+                NavigationLink(value: Route.chat(j.id)) { Label("แชท", systemImage: "bubble.left") }.buttonStyle(PhoneButtonStyle(look: .line)).frame(maxWidth: j.navURL == nil ? .infinity : 120)
+                if let call = j.callURL { PhoneIconButton(icon: "phone", label: "โทรหาลูกค้า") { openURL(call) } }
             }
             if j.active { JobStep(job: j, list: list, height: 62) { if job?.active != true { dismiss() } } } else { Pill(text: "ส่งแล้ว", tone: .ok) }
         }

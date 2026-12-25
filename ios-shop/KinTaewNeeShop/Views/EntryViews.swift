@@ -484,22 +484,7 @@ struct RegisterView: View {
     }
 }
 
-struct CuisinePicker: View {
-    @Binding var value: String
-    var body: some View {
-        HStack {
-            Text("ประเภทอาหารหลัก").font(.kSubheadline.weight(.medium))
-            Spacer()
-            Picker("ประเภทอาหารหลัก", selection: $value) {
-                Text("ไม่ระบุ").tag("")
-                ForEach(cuisines, id: \.self) { Text($0).tag($0) }
-            }
-            .tint(Theme.brandDark)
-        }
-    }
-}
-
-/// ตัวเลือกเดียวกันหน้าตาแบบช่องกรอกของหน้าสมัคร
+/// ประเภทอาหารหลักตอนสมัครร้าน
 private struct CuisineField: View {
     @Binding var value: String
     var body: some View {

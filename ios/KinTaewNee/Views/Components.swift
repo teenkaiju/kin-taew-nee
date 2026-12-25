@@ -69,6 +69,36 @@ struct Chip: View {
     }
 }
 
+/// หน้าโหลดไม่ขึ้น: บอกเหตุผลและปุ่มลองใหม่ (เหมือน LoadError ในเว็บ)
+struct LoadError: View {
+    let message: String
+    let retry: () async -> Void
+    @State private var busy = false
+
+    var body: some View {
+        let off = message == APIError.offline
+        VStack(spacing: 8) {
+            Image(systemName: off ? "wifi.slash" : "exclamationmark.circle").font(.system(size: 34)).foregroundStyle(Theme.muted).accessibilityHidden(true)
+            Text(off ? "ต่ออินเทอร์เน็ตไม่ได้" : message).font(.kHeadline).foregroundStyle(Theme.ink)
+            if off { Text("ตรวจสอบเน็ตแล้วลองใหม่").font(.kSubheadline).foregroundStyle(Theme.muted) }
+            Button {
+                busy = true
+                Task {
+                    await retry()
+                    busy = false
+                }
+            } label: {
+                Text(busy ? "กำลังลองใหม่…" : "ลองใหม่").font(.noto(16, .body, .semibold)).foregroundStyle(.white)
+                    .frame(maxWidth: 240, minHeight: 48).background(Theme.brand, in: Capsule())
+            }
+            .buttonStyle(.plain).disabled(busy).padding(.top, 8)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40).padding(.horizontal, 24)
+    }
+}
+
 /// กล่องแจ้งข้อผิดพลาด
 struct ErrorBanner: View {
     let message: String?

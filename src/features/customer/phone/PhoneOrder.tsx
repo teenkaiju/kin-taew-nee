@@ -1,5 +1,6 @@
 /** หน้าออเดอร์บนมือถือ: จ่ายเงิน (M-Pay) · ติดตาม (M-Track) · พร้อมรับ (M-Ready) · ให้คะแนน (M-Review)
  * การโหลดและการอัปเดตทุก 6 วินาทีอยู่ใน OrderPage · เหมือน iOS Views/PhoneOrder.swift */
+import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
@@ -387,8 +388,8 @@ function heroLines({ order, queue: q }: OrderData): string[] {
   if (order.status === "slip_review") {
     const m = q?.slip_wait_min ?? 0;
     if (order.pay_method === "payshop") out.push(t("ร้านเช็กยอดในแอปถุงเงิน แล้วกดยืนยัน"));
-    else if (order.slip_check?.auto_passed) out.push(m ? t("สลิปผ่านแล้ว {0} นาทีก่อน", { 0: m }) : t("สลิปผ่านแล้ว"));
-    else out.push(m ? t("ส่งสลิปแล้ว {0} นาทีก่อน", { 0: m }) : t("ส่งสลิปแล้ว ร้านกำลังตรวจ"));
+    else if (order.slip_check?.auto_passed) out.push(m ? t("สลิปผ่านแล้ว {0}ก่อน", { 0: waitText(m) }) : t("สลิปผ่านแล้ว"));
+    else out.push(m ? t("ส่งสลิปแล้ว {0}ก่อน", { 0: waitText(m) }) : t("ส่งสลิปแล้ว ร้านกำลังตรวจ"));
   }
   if (order.pickup_at) out.push(t("นัดรับ {0}", { 0: slotText(order.pickup_at) }));
   else if ((order.status === "preparing" || order.status === "delivering") && q?.wait_min) {

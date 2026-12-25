@@ -8,7 +8,7 @@ import { type OptGroup } from "@shared/menu.ts";
 import { ItemSheet } from "@/features/customer/components/ItemSheet.tsx";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
+import { BackBar, ErrorBox, LoadError, Loading } from "@/components/ui.tsx";
 import { Stars } from "@/components/Stars.tsx";
 import { ReviewTags } from "@/components/ReviewTags.tsx";
 import type { ReviewTag } from "@shared/review-tags.ts";
@@ -98,9 +98,10 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   const favMenus = useFavoriteMenus();
   const wide = useWide();
 
+  const [round, setRound] = useState(0);
   useEffect(() => {
     let alive = true;
-    (early.id === shopId ? early.p : fetchRecent<ShopDetail>(`/shops/${shopId}`))
+    (early.id === shopId && !round ? early.p : fetchRecent<ShopDetail>(`/shops/${shopId}`))
       .then((d) => {
         if (!alive) return;
         setData(d);
@@ -111,7 +112,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
     return () => {
       alive = false;
     };
-  }, [shopId]);
+  }, [shopId, round]);
 
   // สแกน QR ติดโต๊ะ (?table=…) → นั่งโต๊ะนั้น (ตะกร้าเลือกกินที่ร้าน + ชื่อโต๊ะให้) · ร้านปิดกินที่ร้าน = บอกแล้วสั่งแบบอื่นได้ตามปกติ
   const [scan, setScan] = useState<{ label: string; dinein: boolean } | null>(null);
@@ -160,7 +161,14 @@ export default function ShopPage({ shopId }: { shopId: string }) {
       <div className="phone">
         <BackBar href="/" title={t("ร้าน")} />
         <div className="phone-body">
-          <ErrorBox message={error} />
+          <LoadError
+            message={error}
+            onRetry={() => {
+              setError(null);
+              setRound((n) => n + 1);
+            }}
+            home={{ href: "/", label: t("ดูร้านทั้งหมด") }}
+          />
         </div>
       </div>
     );

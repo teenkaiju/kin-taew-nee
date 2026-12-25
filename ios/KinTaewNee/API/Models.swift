@@ -58,7 +58,10 @@ struct ShopSummary: Decodable, Identifiable, Hashable {
     let ratingCount: Int?
     let queueCount: Int
     let queueMinutes: Double
+    /// หมวดในหน้าแรก (ร้านเลือกเอง หรือระบบจัดจากเมนู)
+    let groups: [String]?
 
+    var kinds: [String] { groups ?? [cuisine].compactMap { $0 } }
     var waitMinutes: Int { Queue.wait(ahead: queueCount, prep: prepMinutes, perOrder: queueMinutes) }
     var queueText: String { queueCount > 0 ? "\(queueCount) คิว · ~\(waitMinutes) นาที" : "ไม่มีคิว" }
 }

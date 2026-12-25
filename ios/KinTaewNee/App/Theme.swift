@@ -138,12 +138,12 @@ func thumbURL(_ path: String?) -> URL? {
 
 enum Labels {
     static let status: [String: String] = [
-        "pending_payment": "รอชำระเงิน",
-        "awaiting_slip": "QR หมดอายุ · รอแนบสลิป",
-        "slip_review": "รอร้านตรวจสลิป",
-        "preparing": "ร้านกำลังทำอาหาร",
-        "ready": "อาหารพร้อมแล้ว",
-        "delivering": "ร้านกำลังไปส่ง",
+        "pending_payment": "รอจ่ายเงิน",
+        "awaiting_slip": "รอแนบสลิป",
+        "slip_review": "รอร้านรับ",
+        "preparing": "กำลังทำ",
+        "ready": "พร้อมรับ",
+        "delivering": "กำลังไปส่ง",
         "delivered": "ส่งถึงแล้ว",
         "served": "เสิร์ฟแล้ว",
         "completed": "เสร็จสิ้น",

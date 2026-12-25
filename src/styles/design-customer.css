@@ -2,6 +2,24 @@
  * ไฟล์นี้โหลดท้ายสุด · กฎส่วนใหญ่ผูกกับคลาสที่ใช้เฉพาะหน้าลูกค้า (.cust-*, .page-head, .kit-*)
  */
 
+/* ปิ่นโต: สีเดียวกันทุกขนาดจอ */
+:where(.pinto) .p-line {
+  fill: none;
+  stroke: var(--p-ink, var(--ink));
+  stroke-width: 22;
+}
+:where(.pinto) .p-fill {
+  fill: var(--p-fill, var(--brand));
+}
+:where(.pinto) .p-done {
+  fill: var(--p-done, var(--ink));
+}
+:where(.pinto) .p-empty {
+  fill: none;
+  stroke: var(--p-empty, var(--ph-empty));
+  stroke-width: 6;
+}
+
 /* หัวหน้าแบบชื่อใหญ่ (ยกเลิก, เงินคืน, รับที่ร้าน, กินที่ร้าน, แจ้งเตือน, ออเดอร์ของฉัน ฯลฯ) */
 .page-head {
   display: flex;

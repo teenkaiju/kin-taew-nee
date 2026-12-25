@@ -106,6 +106,7 @@ struct PhoneOrders: View {
             PhoneScroll(spacing: 12, refresh: refresh) {
                 if let since = store.offlineSince { PhoneOffline(since: since) }
                 WideNotices(now: now)
+                SetupCard()
                 if store.orders == nil {
                     LoadingOrError(error: store.error) { await store.loadOrders() }
                 } else {

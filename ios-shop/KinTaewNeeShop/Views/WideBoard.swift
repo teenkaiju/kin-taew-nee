@@ -34,9 +34,9 @@ extension ShopOrder {
     func boardClock(_ now: Int) -> String {
         let m = minutes(now)
         switch status {
-        case "ready": return m < 1 ? "เพิ่งพร้อม" : "รอ \(m) นาที"
-        case "delivering": return m < 1 ? "เพิ่งออก" : "ออกไป \(m) นาที"
-        default: return m < 1 ? "เมื่อกี้" : "\(m) นาที"
+        case "ready": return m < 1 ? "เพิ่งพร้อม" : "รอ \(waitText(m))"
+        case "delivering": return m < 1 ? "เพิ่งออก" : "ออกไป \(waitText(m))"
+        default: return m < 1 ? "เมื่อกี้" : waitText(m)
         }
     }
 
@@ -108,6 +108,7 @@ struct WideOrders: View {
         let done = store.closedOrders.count
         VStack(spacing: 10) {
             WideNotices(now: now)
+            SetupCard()
             if store.orders == nil {
                 LoadingOrError(error: store.error) { await store.loadOrders() }
                 Spacer()

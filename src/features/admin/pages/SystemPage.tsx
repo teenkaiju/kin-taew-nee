@@ -191,7 +191,7 @@ function AppVersionCard({ app }: { app: MinVersionApp }) {
       ) : (
         <>
           {APP_PLATFORMS.map((p) => (
-            <div key={p} className="adm-facts" style={{ gridTemplateColumns: "minmax(140px, 1fr) minmax(220px, 2fr)" }}>
+            <div key={p} className="adm-facts" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))" }}>
               <label className="field">
                 {t("{0} ขั้นต่ำ", { 0: PLATFORM_NAME[p] })}
                 <input

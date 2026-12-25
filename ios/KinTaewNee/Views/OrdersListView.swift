@@ -160,7 +160,7 @@ struct ActiveOrderCard: View {
     private var o: OrderDetail.Order { detail.order }
     private var lastLabel: String {
         switch o.method {
-        case "delivery": return "กำลังส่ง"
+        case "delivery": return "กำลังไปส่ง"
         case "dinein": return "เสิร์ฟแล้ว"
         default: return "พร้อมรับ"
         }

@@ -3702,4 +3702,8 @@ export const EN: Record<string, string> = {
   "ยังไม่มีสถานที่ ลูกค้าค้นจากแผนที่กลางอย่างเดียว": "No places yet. Customers only search the public map",
   "แก้ {0}": "Edit {0}",
   "ลบ {0}": "Delete {0}",
+  "สลิปผ่านแล้ว {0}ก่อน": "Slip passed {0} ago",
+  "ส่งสลิปแล้ว {0}ก่อน": "Slip sent {0} ago",
+  "แตะปิ่นโต ได้ร้านเดียวไปเลย": "Tap the pinto to get one shop",
+  ดูร้านทั้งหมด: "See all shops",
 };
