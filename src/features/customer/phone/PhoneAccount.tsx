@@ -149,7 +149,8 @@ type Prefs = Record<"order" | "chat" | "promo", boolean>;
 
 export function PhoneSettings({ user }: { user: NonNullable<Me["user"]> }) {
   const { reload } = useSession();
-  const [prefs, setPrefs] = useState<Prefs | null>(null);
+  /** เปิดแจ้งเตือนไว้กี่เรื่อง */
+  const [on, setOn] = useState<number | null>(null);
   const [push, setPush] = useState<PushState | null>(null);
   const [blocked, setBlocked] = useState<number | null>(null);
   const [refund, setRefund] = useState<SavedRefundAccount | null>(null);
@@ -161,20 +162,10 @@ export function PhoneSettings({ user }: { user: NonNullable<Me["user"]> }) {
   useEffect(() => {
     const skip = () => {};
     pushState().then(setPush, skip);
-    api<{ prefs: Prefs }>("/account/notify-prefs").then((r) => setPrefs(r.prefs), skip);
+    api<{ prefs: Record<string, boolean> }>("/account/notify-prefs").then((r) => setOn(Object.values(r.prefs).filter(Boolean).length), skip);
     api<{ shop_ids: string[] }>("/blocks").then((r) => setBlocked(r.shop_ids.length), skip);
     if (!user.is_demo) api<{ saved: SavedRefundAccount | null }>("/account/refund-account").then((r) => setRefund(r.saved), skip);
   }, [user.id]);
-  async function save(key: keyof Prefs, on: boolean) {
-    setPrefs((p) => p && { ...p, [key]: on });
-    setError(null);
-    try {
-      await api("/account/notify-prefs", { method: "PUT", json: { [key]: on } });
-    } catch {
-      setPrefs((p) => p && { ...p, [key]: !on });
-      setError("บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง");
-    }
-  }
   async function askLogout() {
     if (user.is_demo) return logoutTo(reload, "/login");
     const r = await api<{ orders: { code: string; status: string }[] }>("/orders").catch(() => ({ orders: [] }));
@@ -191,12 +182,6 @@ export function PhoneSettings({ user }: { user: NonNullable<Me["user"]> }) {
       setError(e.message);
     }
   }
-  const pref = (key: keyof Prefs, icon: "bell" | "chat" | "tag", label: string) =>
-    prefs && (
-      <PhRow icon={icon === "bell" ? <AcctIcon name="bell" /> : icon} label={label}>
-        <Toggle on={prefs[key]} label={label} onChange={(on) => save(key, on)} />
-      </PhRow>
-    );
   return (
     <div className="phone ph">
       <PhBar title={t("ตั้งค่า")} back="/account" />
@@ -205,19 +190,12 @@ export function PhoneSettings({ user }: { user: NonNullable<Me["user"]> }) {
         <section>
           <h2 className="ph-sec">{t("แจ้งเตือน")}</h2>
           <div className="ph-group">
-            {push === "off" && (
-              <PhRow
-                icon={<AcctIcon name="bell" />}
-                label={t("เปิดแจ้งเตือนในเครื่องนี้")}
-                sub={t("ถ้าปิดในเครื่องนี้ จะไม่มีแจ้งเตือนเด้งเลย")}
-                onClick={() => enablePush().then(setPush, async () => setPush(await pushState()))}
-              >
-                <b className="go">{t("เปิด")}</b>
-              </PhRow>
-            )}
-            {pref("order", "bell", t("สถานะออเดอร์"))}
-            {pref("chat", "chat", t("แชทจากร้าน"))}
-            {pref("promo", "tag", t("โปรโมชัน"))}
+            <PhRow
+              icon={<AcctIcon name="bell" />}
+              label={t("การแจ้งเตือน")}
+              value={push === "off" ? t("ปิดในเครื่องนี้") : on == null ? undefined : t("เปิด {0} จาก 6", { 0: on })}
+              href="/account/notify"
+            />
             <PhRow icon={<AcctIcon name="sound" />} label={t("เสียงในแอป")}>
               <Toggle
                 on={sound}
@@ -231,7 +209,6 @@ export function PhoneSettings({ user }: { user: NonNullable<Me["user"]> }) {
                 }}
               />
             </PhRow>
-            <PhRow label={t("แจ้งเตือนเรื่องอื่น")} href="/account/notify" />
           </div>
         </section>
         <section>

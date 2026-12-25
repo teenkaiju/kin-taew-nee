@@ -1,3 +1,4 @@
+import { groupsOf, pickedGroups } from "../../shared/dishes.ts";
 import { maskBadWords } from "../../shared/clean-words.ts";
 import { INGREDIENT_NAMES, sameKey, suggestIngredients } from "../../shared/ingredient-names.ts";
 import { Hono, type Context } from "hono";
@@ -73,6 +74,7 @@ function shopView(s: Shop) {
     payshop_has_qr: Boolean(s.payshop_qr_key),
     payshop_live: Boolean(payshopMethods(s)),
     closures: parseClosures(s.closures ?? null),
+    food_groups: pickedGroups(s.food_groups),
     hold: holdState(s, now()) ? { kind: holdState(s, now()), until: s.admin_hold_until ?? null, reason: s.admin_hold_reason ?? "" } : null,
   };
 }
@@ -226,6 +228,11 @@ shop.patch("/", async (c) => {
     if (b.payshop_enabled && !s.payshop_qr_key) return c.json({ error: "ใส่รูป QR ถุงเงินของร้านก่อนเปิดจ่ายผ่านเป๋าตัง" }, 400);
     set("payshop_enabled", b.payshop_enabled ? 1 : 0);
   }
+  // หมวดหน้าแรก: ว่าง = กลับไปจัดให้จากเมนู
+  if ("food_groups" in b) {
+    const groups = pickedGroups(b.food_groups);
+    set("food_groups", groups ? JSON.stringify(groups) : null);
+  }
   if ("cuisine" in b) set("cuisine", isCuisine(b.cuisine) ? b.cuisine : null);
   if ("prep_minutes" in b) set("prep_minutes", Math.min(120, Math.max(1, Math.round(Number(b.prep_minutes) || 15))));
   if ("queue_minutes" in b) set("queue_minutes", Math.min(30, Math.max(1, Math.round(Number(b.queue_minutes) || 3))));
@@ -253,6 +260,30 @@ shop.post("/busy", async (c) => {
     .bind(...cols.map((k) => u[k as keyof typeof u]), s.id)
     .run();
   return c.json({ shop: viewFor(c, (await myShop(c))!) });
+});
+
+/** ตั้งร้านให้ครบ: อะไรทำแล้วบ้าง (หน้าออเดอร์โชว์จนกว่าจะครบ) · auto = หมวดที่ระบบจัดให้จากชื่อเมนู */
+shop.get("/setup", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const { results } = await c.env.DB.prepare("SELECT name, image_key FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL").bind(s.id).all<{
+    name: string;
+    image_key: string | null;
+  }>();
+  const names = results.map((m) => m.name);
+  const photos = results.filter((m) => m.image_key).length;
+  return c.json({
+    menus: results.length,
+    photos,
+    auto: groupsOf({ cuisine: s.cuisine }, names),
+    steps: {
+      cover: Boolean(s.image_key),
+      menu: results.length > 0,
+      photos: results.length > 0 && photos * 2 >= results.length,
+      hours: parseHours(s.hours ?? null).auto,
+      groups: groupsOf(s, names).length > 0,
+    },
+  });
 });
 
 // ---------- รูปหน้าร้าน / รูปเมนู ----------

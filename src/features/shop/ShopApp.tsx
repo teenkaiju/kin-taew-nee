@@ -3,7 +3,7 @@ import { usePolling } from "@/lib/polling.ts";
 import { api } from "@/lib/api.ts";
 import { apiOnce } from "@/lib/prefetch.ts";
 import { useSession } from "@/app/session.tsx";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { LoadError, Loading } from "@/components/ui.tsx";
 import RegisterPage from "./pages/RegisterPage.tsx";
 import OrdersPage from "./pages/OrdersPage.tsx";
 import MenuPage from "./pages/MenuPage.tsx";
@@ -37,6 +37,8 @@ import BlockedPage from "./pages/BlockedPage.tsx";
 
 export type MyShop = {
   cuisine: string | null;
+  /** หมวดหน้าแรกที่ร้านเลือกเอง · null = จัดจากเมนู */
+  food_groups?: string[] | null;
   id: string;
   image_url: string | null;
   name: string;
@@ -153,7 +155,7 @@ export default function ShopApp({ path }: { path: string }) {
   if (error)
     return (
       <div className="desk-main">
-        <ErrorBox message={error} />
+        <LoadError message={error} onRetry={() => (setError(null), load())} />
       </div>
     );
   if (shop === undefined) return <Loading />;

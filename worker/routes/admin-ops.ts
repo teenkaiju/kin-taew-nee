@@ -1,6 +1,7 @@
+import { campusPlaces, cleanPlace, PLACES_MAX } from "../services/campus-places.ts";
 import { Hono } from "hono";
 import type { AppEnv, Env, Shop } from "../types.ts";
-import { now, requireAdmin, requireUser } from "../services/auth.ts";
+import { newId, now, requireAdmin, requireUser } from "../services/auth.ts";
 import { getSettings } from "../services/tokens.ts";
 import { notify, pushConfigured } from "../services/notify.ts";
 import { supportUnreadForTeam } from "./support.ts";
@@ -298,6 +299,42 @@ ops.put("/alerts", async (c) => {
     .bind(c.var.user!.id, JSON.stringify(kinds), quiet, now())
     .run();
   return c.json({ prefs: { kinds, quiet: quiet === 1 } });
+});
+
+// ---------- สถานที่รอบ มจพ. (ใช้ตอนลูกค้าค้นหาจุดส่ง) ----------
+ops.get("/places", async (c) => c.json({ places: await campusPlaces(c.env) }));
+
+ops.post("/places", async (c) => {
+  const p = cleanPlace(await c.req.json<Record<string, unknown>>().catch(() => null));
+  if (typeof p === "string") return c.json({ error: p }, 400);
+  const n = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM places").first<{ n: number }>();
+  if ((n?.n ?? 0) >= PLACES_MAX) return c.json({ error: `ใส่ได้ไม่เกิน ${PLACES_MAX} ที่` }, 409);
+  const id = newId();
+  await c.env.DB.prepare("INSERT INTO places (id, name, aliases, detail, lat, lng, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, p.name, p.aliases.join("\n"), p.detail, p.lat, p.lng, now())
+    .run();
+  c.set("audit", { target_type: "place", target_id: id, detail: `เพิ่มสถานที่: ${p.name}` });
+  return c.json({ id });
+});
+
+ops.put("/places/:id", async (c) => {
+  const p = cleanPlace(await c.req.json<Record<string, unknown>>().catch(() => null));
+  if (typeof p === "string") return c.json({ error: p }, 400);
+  const id = c.req.param("id");
+  const r = await c.env.DB.prepare("UPDATE places SET name = ?, aliases = ?, detail = ?, lat = ?, lng = ? WHERE id = ?")
+    .bind(p.name, p.aliases.join("\n"), p.detail, p.lat, p.lng, id)
+    .run();
+  if (!r.meta.changes) return c.json({ error: "ไม่พบสถานที่" }, 404);
+  c.set("audit", { target_type: "place", target_id: id, detail: `แก้สถานที่: ${p.name}` });
+  return c.json({ ok: true });
+});
+
+ops.delete("/places/:id", async (c) => {
+  const id = c.req.param("id");
+  const old = await c.env.DB.prepare("DELETE FROM places WHERE id = ? RETURNING name").bind(id).first<{ name: string }>();
+  if (!old) return c.json({ error: "ไม่พบสถานที่" }, 404);
+  c.set("audit", { target_type: "place", target_id: id, detail: `ลบสถานที่: ${old.name}` });
+  return c.json({ ok: true });
 });
 
 export default ops;

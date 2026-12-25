@@ -1,6 +1,6 @@
 /** ประวัติการจ่ายรายเดือน: ออเดอร์ที่จ่ายแล้ว · ยอดรวม · คืนเงินแล้ว · แตะดูใบเสร็จ */
 import { useEffect, useState } from "react";
-import { api, baht } from "@/lib/api.ts";
+import { api, baht, STATUS_TH } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { PageHead } from "@/features/customer/components/kit.tsx";
@@ -27,9 +27,8 @@ function tag(o: Row): [string, string] {
   if (o.refund_status === "done") return [t("คืนเงินแล้ว"), "gray"];
   if (o.refund_status) return [t("กำลังคืนเงิน"), "warn"];
   if (o.status === "rejected" || o.status === "cancelled") return [t("ยกเลิก"), "gray"];
-  if (o.status === "completed") return [t("สำเร็จ"), "ok"];
-  if (!o.paid_at) return [t("รอร้านรับ"), "warn"];
-  return [t("กำลังทำ"), "warn"];
+  const ok = ["completed", "ready", "delivered", "served"].includes(o.status);
+  return [STATUS_TH[o.status] ?? o.status, ok ? "ok" : "warn"];
 }
 
 export default function PaymentsPage() {

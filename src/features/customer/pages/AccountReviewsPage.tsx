@@ -7,6 +7,7 @@ import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { StarPicker, Stars } from "@/components/Stars.tsx";
 import { ReviewTagPicker, ReviewTags } from "@/components/ReviewTags.tsx";
 import type { ReviewTag } from "@shared/review-tags.ts";
+import { PageHead } from "@/features/customer/components/kit.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { locale, t } from "@/lib/i18n.ts";
@@ -35,31 +36,6 @@ type Data = { pending: Pending[]; written: Written[]; shown_as: string | null };
 type Sheet = { kind: "new"; order: Pending; rating: number } | { kind: "edit"; review: Written } | { kind: "delete"; review: Written };
 
 const STAR = "m12 3.8 2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z";
-
-function SubHead({ title }: { title: string }) {
-  return (
-    <header className="ac3-head">
-      <Link href="/account" className="ac3-back">
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m15 5-7 7 7 7" />
-        </svg>
-        <span>{t("บัญชี")}</span>
-      </Link>
-      <h1>{title}</h1>
-      <span aria-hidden="true" />
-    </header>
-  );
-}
 
 function shortDate(sec: number) {
   const d = new Date(sec * 1000);
@@ -119,7 +95,7 @@ export default function AccountReviewsPage() {
 
   return (
     <div className="phone ac3 ac3-reviews">
-      <SubHead title={t("รีวิวของฉัน")} />
+      <PageHead href="/account" title={t("รีวิวของฉัน")} />
       <div className="phone-body" style={{ gap: 10 }}>
         <ErrorBox message={error} />
         {!data ? (

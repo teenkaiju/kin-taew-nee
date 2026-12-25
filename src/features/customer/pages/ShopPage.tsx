@@ -27,7 +27,7 @@ import { tableFromSearch } from "@shared/table.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { useWide } from "@/lib/use-wide.ts";
 import { PhIcon } from "@/features/customer/phone/kit.tsx";
-import { PhoneCartBar, PhoneMenuRow, PhoneMenuTabs, PhoneShopBar, PhoneShopHead, quickNotes } from "@/features/customer/phone/PhoneShop.tsx";
+import { PhoneCartBar, PhoneMenuRow, PhoneMenuTabs, PhoneShopBar, PhoneDeals, PhoneShopHead, quickNotes } from "@/features/customer/phone/PhoneShop.tsx";
 import { CopyIcon, Photo, useCopied } from "@/lib/transitions.tsx";
 import { initialOf } from "@/lib/initial.ts";
 
@@ -214,19 +214,6 @@ export default function ShopPage({ shopId }: { shopId: string }) {
       <Reviews shopId={shop.id} count={shop.rating_count} />
     </>
   );
-  const promoPart = cat === "all" && promos.length > 0 && (
-    <section className="stack" style={{ gap: 8, padding: "12px 0 4px" }} aria-labelledby="promo-h">
-      <div className="row between">
-        <h2 id="promo-h" style={{ fontSize: 17 }}>
-          {t("โปรโมชัน")}
-        </h2>
-        <Link href={`/s/${shopId}/promos`} className="small">
-          {t("โปรและโค้ดทั้งหมด")}
-        </Link>
-      </div>
-      <PromoCards promos={promos} inCart={(k) => cart[k] ?? 0} onAdd={(k) => add(k, 1)} canAdd={shop.is_open} />
-    </section>
-  );
   const sheet = open && (
     <ItemSheet
       item={open}
@@ -266,10 +253,9 @@ export default function ShopPage({ shopId }: { shopId: string }) {
           ) : (
             scan && !scan.dinein && <div className="ph-note warn">{t("ร้านนี้ยังไม่เปิดสั่งแบบกินที่ร้าน · สั่งแบบอื่นได้ตามปกติ")}</div>
           )}
-          <ShopCodes shopId={shop.id} />
+          <PhoneDeals shopId={shop.id} promos={promos} />
         </PhoneShopHead>
         {categories.length > 0 && <PhoneMenuTabs list={categories} on={cat} onPick={setCat} />}
-        {promoPart}
         {shown.length === 0 && <div className="empty">{t("ร้านยังไม่มีเมนู")}</div>}
         {shown.map((it) => (
           <PhoneMenuRow

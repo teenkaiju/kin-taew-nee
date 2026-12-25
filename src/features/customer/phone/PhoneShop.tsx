@@ -1,7 +1,7 @@
 /** หน้าร้านบนมือถือ (M-Shop): รูปเต็ม แผ่นขาวซ้อน ข้อมูลร้านสั้น ๆ แท็บหมวด แถวเมนู แถบตะกร้าลอย · เหมือน iOS Views/PhoneShop.swift
  * การโหลด ตะกร้า และแผ่นเลือกเมนูอยู่ใน ShopPage */
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
-import { baht } from "@/lib/api.ts";
+import { api, baht } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
 import type { MenuItem, ShopDetail } from "@/features/customer/pages/ShopPage.tsx";
@@ -12,6 +12,7 @@ import { Photo, SlideMark, SoftPrice } from "@/lib/transitions.tsx";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { t } from "@/lib/i18n.ts";
 import { bkkClock, currentSlot, fmtMinute } from "@shared/hours.ts";
+import type { PublicPromo } from "@/features/customer/promo-view.tsx";
 import { PhIcon } from "./kit.tsx";
 
 type Shop = ShopDetail["shop"];
@@ -125,6 +126,31 @@ export function PhoneShopHead({ shop, distance, children }: { shop: Shop; distan
             .join(" · ")}
         </p>
       )}
+    </div>
+  );
+}
+
+/** โปรและโค้ดของร้านเป็นแถวเดียวเลื่อนข้าง ให้เห็นเมนูตั้งแต่จอแรก · แตะ = หน้าโปรทั้งหมด (คัดลอกโค้ดและใส่ชุดลงตะกร้าได้ที่นั่น) */
+export function PhoneDeals({ shopId, promos }: { shopId: string; promos: PublicPromo[] }) {
+  const [codes, setCodes] = useState<{ code: string; description: string }[]>([]);
+  useEffect(() => {
+    api<{ codes: { code: string; description: string }[] }>(`/shops/${shopId}/codes`).then(
+      (r) => setCodes(r.codes),
+      () => {}
+    );
+  }, [shopId]);
+  const live = promos.filter((p) => p.available);
+  if (!live.length && !codes.length) return null;
+  const chip = (key: string, title: string, sub: string) => (
+    <Link key={key} href={`/s/${shopId}/promos`} className="ph-deal">
+      <strong>{title}</strong>
+      <span>{sub}</span>
+    </Link>
+  );
+  return (
+    <div className="ph-deals" role="group" aria-label={t("โปรและโค้ดส่วนลด")}>
+      {live.map((p) => chip(p.id, p.name, p.kind === "combo" && p.price ? baht(p.price) : p.text))}
+      {codes.map((c) => chip(c.code, c.code, c.description))}
     </div>
   );
 }

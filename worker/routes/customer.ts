@@ -1,3 +1,4 @@
+import { groupsByShop } from "../services/food-index.ts";
 import { isCustomerBlocked } from "../services/blocks.ts";
 import { openChatRows } from "../lib/chat-crypt.ts";
 import { Hono } from "hono";
@@ -47,9 +48,10 @@ const customer = new Hono<AppEnv>();
 // ---------- ร้านและเมนู (ไม่ต้อง login) ----------
 /** รายการร้าน (หน้าแรก) จากแถวใน shops */
 async function shopSummaries(env: AppEnv["Bindings"], rows: Shop[]) {
-  const [sponsored, queues] = await Promise.all([sponsoredShopIds(env), queueCounts(env, now())]);
+  const [sponsored, queues, groups] = await Promise.all([sponsoredShopIds(env), queueCounts(env, now()), groupsByShop(env)]);
   return rows.map((s) => ({
     ...publicShop(s),
+    groups: groups(s),
     delivery_summary: deliverySummary(s.delivery_config),
     sponsored: sponsored.has(s.id),
     queue_count: queues.get(s.id) ?? 0,

@@ -21,6 +21,26 @@ const RAW = {
 export type FoodGroup = keyof typeof RAW;
 export type Dish = { name: string; group: FoodGroup; words: string[] };
 export const FOOD_GROUPS = Object.keys(RAW) as FoodGroup[];
+/** หน้าแรกให้ร้านเลือกเองได้ไม่เกินนี้ */
+export const GROUPS_MAX = 3;
+/** ค่าที่ร้านเลือกเอง (JSON ในฐานข้อมูล หรือที่แอปส่งมา) · ไม่ได้เลือก = null */
+export function pickedGroups(v: unknown): FoodGroup[] | null {
+  let list = v;
+  if (typeof v === "string") {
+    try {
+      list = JSON.parse(v);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(list)) return null;
+  const ok = [...new Set(list)].filter(isFoodGroup).slice(0, GROUPS_MAX);
+  return ok.length ? ok : null;
+}
+/** หมวดของร้านที่ลูกค้าเห็น: ที่ร้านเลือกเอง ไม่ได้เลือกก็จัดจากเมนูจริง */
+export const groupsOf = (s: { food_groups?: string | null; cuisine?: string | null }, menus: string[]): FoodGroup[] =>
+  pickedGroups(s.food_groups) ?? shopGroups(menus, isFoodGroup(s.cuisine) ? s.cuisine : null);
+
 export const isFoodGroup = (v: unknown): v is FoodGroup => (FOOD_GROUPS as unknown[]).includes(v);
 
 /** คำที่หมายถึงทั้งหมวด */

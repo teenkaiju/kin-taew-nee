@@ -7,6 +7,7 @@ import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { Icon } from "@/features/customer/components/kit.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { CopyIcon, SlideMark, useCopied } from "@/lib/transitions.tsx";
+import { PageHead } from "@/features/customer/components/kit.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { getLang, locale, t } from "@/lib/i18n.ts";
 
@@ -32,31 +33,6 @@ const TABS: [CodeState, string][] = [
   ["expired", "หมดอายุ"],
 ];
 const SOURCE: Record<Code["source"], string> = { invite: "ชวนเพื่อน", platform: "แอป", shop: "ร้าน" };
-
-function SubHead({ title }: { title: string }) {
-  return (
-    <header className="ac3-head">
-      <Link href="/account" className="ac3-back">
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m15 5-7 7 7 7" />
-        </svg>
-        <span>{t("บัญชี")}</span>
-      </Link>
-      <h1>{title}</h1>
-      <span aria-hidden="true" />
-    </header>
-  );
-}
 
 /** วันที่สั้น เช่น 31 ธ.ค. (คนละปีใส่ปีด้วย) */
 function shortDate(sec: number) {
@@ -170,7 +146,7 @@ export default function AccountCodesPage() {
 
   return (
     <div className="phone ac3 ac3-codes">
-      <SubHead title={t("โค้ดส่วนลดของฉัน")} />
+      <PageHead href="/account" title={t("โค้ดส่วนลดของฉัน")} />
       <div className="phone-body" style={{ gap: 10 }}>
         <form className="ac3-code-form" onSubmit={add} noValidate>
           <label htmlFor="ac3-code-in" className="sr-only">

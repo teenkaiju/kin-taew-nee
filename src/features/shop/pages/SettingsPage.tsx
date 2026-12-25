@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from "react";
-import { CUISINES } from "@shared/menu.ts";
+import { GroupPicker } from "@/features/shop/components/GroupPicker.tsx";
 import { api, baht, upload } from "@/lib/api.ts";
 import { compressImage, makeThumb } from "@/lib/image.ts";
 import { DeliveryRadiusMap, MapPicker } from "@/components/MapPicker.tsx";
@@ -33,6 +33,7 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
     slot_capacity: String(shop.slot_capacity ?? 0),
     cuisine: shop.cuisine ?? "",
   });
+  const [groups, setGroups] = useState<string[] | null>(shop.food_groups ?? null);
   const [methods, setMethods] = useState({
     accept_pickup: !!shop.accept_pickup,
     accept_delivery: !!shop.accept_delivery,
@@ -114,6 +115,7 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
           ? { description: info.description, ...(pin ?? {}), delivery_config: config, hours }
           : {
               ...info,
+              food_groups: groups,
               prep_minutes: Number(info.prep_minutes),
               queue_minutes: Number(info.queue_minutes),
               slot_capacity: Number(info.slot_capacity),
@@ -180,17 +182,7 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
             <section className="card stack">
               <h2>{t("ข้อมูลร้าน")}</h2>
               {field("name", t("ชื่อร้าน"))}
-              <label className="field">
-                {t("หมวดอาหาร (ใช้กรองในหน้าแรก)")}
-                <select className="input" value={info.cuisine} onChange={(e) => setInfo({ ...info, cuisine: e.target.value })}>
-                  <option value="">{t("ไม่ระบุ")}</option>
-                  {CUISINES.map((c) => (
-                    <option key={c} value={c}>
-                      {t(c)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <GroupPicker value={groups} onChange={setGroups} />
               {field("description", t("ขายอะไร"))}
               <label className="field">
                 {t("เบอร์โทรร้าน")}

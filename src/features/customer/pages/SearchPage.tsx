@@ -7,7 +7,7 @@ import { api } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { ErrorBox } from "@/components/ui.tsx";
+import { LoadError } from "@/components/ui.tsx";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
 import { useFavorites } from "@/lib/favorites.ts";
 import { SkeletonList } from "@/lib/motion.tsx";
@@ -216,12 +216,7 @@ export default function SearchPage() {
           </div>
           {locError && near && <span className="small muted">{locError}</span>}
           {error ? (
-            <div className="stack">
-              <ErrorBox message={error} />
-              <button type="button" className="btn block" onClick={retry}>
-                {t("ลองใหม่")}
-              </button>
-            </div>
+            <LoadError message={error} onRetry={retry} />
           ) : !found || !shops ? (
             <SkeletonList label={t("กำลังค้นหา")} />
           ) : (

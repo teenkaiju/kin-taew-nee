@@ -388,7 +388,7 @@
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
 }
 .acct-page .acct-switch[aria-checked="true"] .track {
-  background: #0a0a0a;
+  background: var(--brand);
 }
 .acct-page .acct-switch[aria-checked="true"] .thumb {
   transform: translateX(20px);

@@ -1,7 +1,8 @@
+import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
+import { api, baht, METHOD_TH, STATUS_TH, timeTH, OFFLINE } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
-import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
+import { BackBar, ErrorBox, LoadError, Loading } from "@/components/ui.tsx";
 import { uploadSlip } from "@/lib/image.ts";
 import RefundBlock, { type CustomerRefund } from "@/features/customer/components/RefundBlock.tsx";
 import { DisputeConsent } from "@/components/DisputeConsent.tsx";
@@ -137,6 +138,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
       const once = first.current;
       first.current = false;
       setData(await (once ? orderOnce<OrderData>(path) : api<OrderData>(path)));
+      setError(null);
     } catch (e: any) {
       setError(e.message);
     }
@@ -198,7 +200,7 @@ export default function OrderPage({ orderId }: { orderId: string }) {
       <div className="phone">
         <BackBar href="/orders" title={t("ออเดอร์")} />
         <div className="phone-body">
-          <ErrorBox message={error} />
+          <LoadError message={error} onRetry={error === OFFLINE ? load : undefined} home={{ href: "/orders", label: t("ดูออเดอร์ทั้งหมด") }} />
         </div>
       </div>
     );
@@ -656,8 +658,8 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
           ) : slipWaiting ? (
             <span style={{ fontWeight: 500 }}>
               {order.slip_check?.auto_passed
-                ? t("สลิปผ่านแล้ว · รอร้านรับออเดอร์ {0} นาที", { 0: q.slip_wait_min ?? 0 })
-                : t("รอร้านตรวจสลิป · ส่งมาแล้ว {0} นาที", { 0: q.slip_wait_min ?? 0 })}
+                ? t("สลิปผ่านแล้ว · รอร้านรับออเดอร์ {0}", { 0: waitText(q.slip_wait_min ?? 0) })
+                : t("รอร้านตรวจสลิป · ส่งมาแล้ว {0}", { 0: waitText(q.slip_wait_min ?? 0) })}
             </span>
           ) : (
             <span style={{ fontWeight: 500 }}>

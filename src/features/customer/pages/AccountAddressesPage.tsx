@@ -6,6 +6,7 @@ import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { MapPicker, MapView } from "@/components/MapPicker.tsx";
+import { PageHead } from "@/features/customer/components/kit.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { FoldRow, useRows } from "@/lib/transitions.tsx";
@@ -19,31 +20,6 @@ type Data = { addresses: Address[]; max: number };
 type Sheet = { kind: "edit"; addr: Address | null } | { kind: "delete"; addr: Address };
 
 const PIN = "M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z";
-
-function SubHead({ title }: { title: string }) {
-  return (
-    <header className="ac3-head">
-      <Link href="/account" className="ac3-back">
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m15 5-7 7 7 7" />
-        </svg>
-        <span>{t("บัญชี")}</span>
-      </Link>
-      <h1>{title}</h1>
-      <span aria-hidden="true" />
-    </header>
-  );
-}
 
 const PinIcon = () => (
   <svg
@@ -109,7 +85,7 @@ export default function AccountAddressesPage() {
 
   return (
     <div className="phone ac3 ac3-addresses">
-      <SubHead title={t("ที่อยู่ที่บันทึกไว้")} />
+      <PageHead href="/account" title={t("ที่อยู่ที่บันทึกไว้")} />
       <div className="phone-body">
         <ErrorBox message={error} />
         {!data ? (

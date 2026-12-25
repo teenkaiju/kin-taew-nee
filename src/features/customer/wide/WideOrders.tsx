@@ -1,4 +1,5 @@
 /** ออเดอร์บนจอกว้าง (แบบ C2-Ready · C2-Delivering): รายการ | สถานะ | แผนที่หรือแชท · ยังไม่จ่าย = หน้าจ่ายเงินเต็มจอ (WidePay) */
+import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, navigate } from "@/app/router.tsx";
 import { api, baht, METHOD_TH, timeTH } from "@/lib/api.ts";
@@ -308,7 +309,10 @@ function Cooking({ data }: { data: OrderData }) {
   const slow = slip && (q?.slip_wait_min ?? 0) >= SLIP_SLOW_MIN;
   const short = slip && o.slip_check?.amount_match === false && o.slip_check.amount_read != null;
   const line = slip
-    ? [o.slip_check?.auto_passed ? t("สลิปผ่านแล้ว รอร้านรับออเดอร์") : t("ร้านกำลังเช็กยอดเงิน"), !!q?.slip_wait_min && t("ส่งมาแล้ว {0} นาที", { 0: q.slip_wait_min })]
+    ? [
+        o.slip_check?.auto_passed ? t("สลิปผ่านแล้ว รอร้านรับออเดอร์") : t("ร้านกำลังเช็กยอดเงิน"),
+        !!q?.slip_wait_min && t("ส่งมาแล้ว {0}", { 0: waitText(q.slip_wait_min ?? 0) }),
+      ]
     : o.pickup_at
       ? [t("นัดรับ {0}", { 0: slotText(o.pickup_at) })]
       : [

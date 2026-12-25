@@ -1,4 +1,6 @@
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useEffect, type ReactNode } from "react";
+import { navigate } from "@/app/router.tsx";
+import { last } from "@/lib/recent.ts";
 import { Loading } from "@/components/ui.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { CustomerTab } from "@/features/customer/components/TabBar.tsx";
@@ -31,6 +33,7 @@ export function WideFrame({
   fixed = false,
   list,
   empty,
+  latest,
   children,
 }: {
   path: string;
@@ -38,8 +41,22 @@ export function WideFrame({
   fixed?: boolean;
   list?: ReactNode;
   empty?: boolean;
+  /** เปิดห้องแชทล่าสุดให้เลยเมื่อรายการโหลดเสร็จ */
+  latest?: boolean;
   children: ReactNode;
 }) {
+  useEffect(() => {
+    if (!latest) return;
+    const open = () => {
+      const room = last<{ chats: { order_id: string }[] }>("/chats")?.chats[0];
+      if (room) navigate(`/chat/${room.order_id}`, true);
+      return !!room;
+    };
+    if (open()) return;
+    const timer = setInterval(() => open() && clearInterval(timer), 300);
+    const stop = setTimeout(() => clearInterval(timer), 10_000);
+    return () => (clearInterval(timer), clearTimeout(stop));
+  }, [latest]);
   return (
     <div className={`wide-frame cust${fixed || list ? " fixed" : ""}`}>
       {bar && <MainBar path={path} active={tabOf(path)} />}

@@ -5,6 +5,7 @@ import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
 import { EmptyState, SkeletonList } from "@/lib/motion.tsx";
+import { PageHead } from "@/features/customer/components/kit.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { initialOf } from "@/lib/initial.ts";
@@ -110,13 +111,7 @@ export default function AccountSummaryPage() {
 
   return (
     <div className="phone acb-page">
-      <header className="acb-head">
-        <Link href="/account" className="acb-back">
-          <Chevron d="m15 5-7 7 7 7" />
-          <span>{t("บัญชี")}</span>
-        </Link>
-        <h1>{t("สรุปการกินของฉัน")}</h1>
-      </header>
+      <PageHead href="/account" title={t("สรุปการกินของฉัน")} />
 
       <main className="phone-body acb-body">
         <div className="acb-month">

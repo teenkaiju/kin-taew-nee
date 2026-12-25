@@ -14,6 +14,7 @@ import { useWide } from "@/lib/use-wide.ts";
 import { OrderCard, orderClockStart, STALE_SLIP_SEC, useNow, type ShopOrder } from "@/features/shop/components/OrderCard.tsx";
 import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
 import { Glyph } from "@/features/shop/icons.tsx";
+import { SetupCard } from "@/features/shop/components/SetupCard.tsx";
 import { ShopNotices } from "@/features/shop/components/BusyBar.tsx";
 import { PintoEmpty, Sheet } from "@/features/shop/components/Sheet.tsx";
 import type { Today } from "@/features/shop/ShopLayout.tsx";
@@ -253,6 +254,7 @@ export default function OrdersPage({
           <Glyph name="chev-r" size={18} />
         </Link>
       )}
+      {role === "owner" && <SetupCard shopId={shop.id} />}
       <PushCard purpose={t("แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่")} compact />
     </>
   );
