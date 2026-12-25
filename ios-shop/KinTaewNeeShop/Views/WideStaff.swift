@@ -17,6 +17,7 @@ struct WideStaff: View {
         ("ออเดอร์และตรวจสลิป", true, true, false),
         ("งานที่มอบให้ไปส่ง", true, true, true),
         ("แชทกับลูกค้า", true, true, true),
+        ("โทรหาลูกค้า (คนส่ง: ตอนกำลังส่ง)", true, true, true),
         ("กดของหมด", true, true, false),
         ("แก้เมนูและราคา", true, false, false),
         ("ยอดขาย บัญชี คืนเงิน", true, false, false),

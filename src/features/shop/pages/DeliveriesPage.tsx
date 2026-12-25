@@ -6,6 +6,7 @@ import { MapView } from "@/components/MapPicker.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { ChatPanel } from "@/components/ChatPanel.tsx";
 import { t } from "@/lib/i18n.ts";
+import { Glyph } from "@/features/shop/icons.tsx";
 import { ChatIcon } from "@/features/shop/icons.tsx";
 
 const PinIcon = () => (
@@ -63,6 +64,8 @@ type Job = {
   total: number;
   paid: boolean;
   customer_name: string;
+  /** มีเฉพาะตอนกำลังไปส่ง */
+  phone?: string | null;
   delivery_lat: number | null;
   delivery_lng: number | null;
   delivery_note: string | null;
@@ -77,7 +80,7 @@ const directions = (lat: number, lng: number) => `https://www.google.com/maps/di
 export default function DeliveriesPage() {
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // คุยกับลูกค้าผ่านแชตออเดอร์ (ไม่โทร: เบอร์ลูกค้าไม่แสดงให้พนักงานส่ง)
+  // คุยกับลูกค้าผ่านแชทออเดอร์ · โทรได้เฉพาะระหว่างไปส่ง
   const [chatFor, setChatFor] = useState<string | null>(null);
   const [mapFor, setMapFor] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -140,6 +143,12 @@ export default function DeliveriesPage() {
               {j.customer_name} · {j.paid ? t("จ่ายแล้ว {0}", { 0: baht(j.total) }) : t("ยังไม่จ่าย {0}", { 0: baht(j.total) })}
             </span>
             {chatFor === j.id && <ChatPanel orderId={j.id} peerName={j.customer_name} />}
+            {j.phone && (
+              <a className="btn shop-call" href={`tel:${j.phone}`}>
+                <Glyph name="phone" />
+                {t("โทรหาลูกค้า")}
+              </a>
+            )}
             {point && mapFor === j.id && <MapView point={point} height={200} label={t("แผนที่จุดส่ง")} />}
             <div className="row" style={{ gap: 8 }}>
               {j.status === "preparing" ? (

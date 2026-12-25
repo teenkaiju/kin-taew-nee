@@ -32,8 +32,9 @@ struct HomeView: View {
 
     private static let methods = [("all", "ทั้งหมด"), ("pickup", "รับที่ร้าน"), ("delivery", "ร้านส่ง"), ("dinein", "กินที่ร้าน")]
     private static let cuisines: [(String, String)] = [
-        ("ข้าวมันไก่", "fork.knife"), ("ก๋วยเตี๋ยว", "takeoutbag.and.cup.and.straw"), ("ตามสั่ง", "frying.pan"),
-        ("ชานม กาแฟ", "cup.and.saucer"), ("ของหวาน", "birthday.cake"), ("ของทานเล่น", "carrot"),
+        // ชื่อตรงกับ FOOD_GROUPS ใน shared/dishes.ts
+        ("ข้าวมันไก่", "fork.knife"), ("ข้าวราด", "fork.knife.circle"), ("ก๋วยเตี๋ยว", "takeoutbag.and.cup.and.straw"), ("ตามสั่ง", "frying.pan"),
+        ("อีสาน", "flame"), ("ชานม กาแฟ", "cup.and.saucer"), ("ของหวาน", "birthday.cake"), ("ของทานเล่น", "carrot"),
     ]
 
     /// คำค้นอยู่ที่ Finder เพราะจอกว้างพิมพ์จากแถบบน · มือถือค้นหาที่หน้าค้นหา
@@ -330,10 +331,14 @@ struct HomeView: View {
                 Text(e).font(.kFootnote).foregroundStyle(Theme.muted)
                 if loc.isDenied { SettingsLinkButton() }
             }
-            ErrorBanner(message: error ?? searchError)
+            if let error, shops == nil, !searching {
+                LoadError(message: error) { await load() }
+            } else {
+                ErrorBanner(message: error ?? searchError)
+            }
             if (shops == nil && error == nil) || (searching && found == nil && searchError == nil) {
                 ProgressView(searching ? "กำลังค้นหา" : "กำลังโหลดร้าน").frame(maxWidth: .infinity).padding(.vertical, 40)
-            } else if shown.isEmpty, !(searching && found?.isEmpty != false) {
+            } else if shown.isEmpty, shops != nil, !(searching && found?.isEmpty != false) {
                 ContentUnavailableView(
                     favOnly && favorites.ids.isEmpty ? "ยังไม่มีร้านโปรด" : "ยังไม่มีร้านที่ตรงกับที่ค้นหา",
                     systemImage: "storefront",
@@ -370,7 +375,7 @@ struct HomeView: View {
     private var shown: [ShopSummary] {
         let list = (shops ?? []).filter { s in
             if searching { guard let found, found.has(s.id) else { return false } }
-            else if let cuisine, s.cuisine != cuisine { return false }
+            else if let cuisine, !s.kinds.contains(cuisine) { return false }
             return (method == "all" || s.methods.has(method)) && (!openOnly || s.isOpen) && (!favOnly || favorites.ids.contains(s.id))
         }
         // ร้านเปิดก่อนเสมอ → (เลือกเรียง) รอน้อยสุด / ใกล้สุด → ระยะใกล้ (โฆษณาไม่ดันลำดับ ขึ้นเป็นการ์ดแยกด้านบนแทน)
@@ -491,11 +496,8 @@ extension HomeView {
                 Spacer()
                 if cuisine != nil { Button("ดูทั้งหมด") { cuisine = nil }.font(.kSubheadline.weight(.medium)).foregroundStyle(Theme.brand) }
             }
-            HStack(spacing: 0) {
-                ForEach(Self.cuisines, id: \.0) { c in
-                    cuisineButton(c.0, c.1)
-                    if c.0 != Self.cuisines.last?.0 { Spacer(minLength: 0) }
-                }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) { ForEach(Self.cuisines, id: \.0) { c in cuisineButton(c.0, c.1) } }
             }
         }
         .frame(width: screen.window < 800 ? 432 : 468)
@@ -537,7 +539,7 @@ struct ShopCard: View {
                     Spacer(minLength: 0)
                     RatingLabel(rating: shop.rating, count: shop.ratingCount)
                 }
-                Text([shop.cuisine ?? shop.description, distance].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([shop.kinds.isEmpty ? shop.description : shop.kinds.joined(separator: ", "), distance].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.kFootnote).foregroundStyle(Theme.muted).lineLimit(1)
                 HStack(spacing: 6) {
                     InfoChip(icon: "clock", text: shop.isOpen ? (shop.queueCount > 0 ? "\(shop.queueCount) คิว · ~\(shop.waitMinutes) นาที" : "\(shop.prepMinutes) นาที") : "ปิดอยู่",

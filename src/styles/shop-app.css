@@ -1949,3 +1949,85 @@ button.sa-note {
   margin: 0 auto;
   padding: 16px;
 }
+
+/* หมวดของร้าน และการ์ดตั้งร้านให้ครบ */
+.sa-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0;
+}
+.sa-chips .chip {
+  min-height: 44px;
+}
+.sa-setup {
+  padding: 14px 16px 4px;
+  border: 1px solid var(--sa-hair);
+  border-radius: 16px;
+  background: #fff;
+}
+.sa-setup .head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sa-setup h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+}
+.sa-setup .head span {
+  font-size: 14px;
+  color: var(--muted);
+}
+.sa-setup .head button {
+  min-width: 44px;
+  min-height: 44px;
+  margin: -10px -8px -10px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.sa-setup .track {
+  height: 6px;
+  margin: 12px 0 4px;
+  border-radius: 3px;
+  background: #f0e9e4;
+  overflow: hidden;
+}
+.sa-setup .track i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--brand);
+}
+.sa-setup .step {
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--sa-hair);
+  color: var(--ink);
+}
+.sa-setup .track + .step {
+  border-top: 0;
+}
+.sa-setup .step .txt {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.sa-setup .step strong {
+  font-size: 15px;
+}
+.sa-setup .step .txt span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.shop-call {
+  min-height: 44px;
+  gap: 8px;
+}

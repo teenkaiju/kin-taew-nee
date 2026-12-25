@@ -197,6 +197,8 @@ shopStaff.get("/deliveries", async (c) => {
         total: v.total,
         paid: Boolean(o.paid_at),
         customer_name: shortName(o.customer_name),
+        // เบอร์ลูกค้าเห็นเฉพาะระหว่างไปส่ง ส่งถึงแล้วหายไป (เจ้าของตัดสิน 25 ธ.ค. 2569)
+        phone: o.status === "delivering" ? (v.phone ?? null) : null,
         delivery_lat: o.delivery_lat,
         delivery_lng: o.delivery_lng,
         delivery_note: o.delivery_note,

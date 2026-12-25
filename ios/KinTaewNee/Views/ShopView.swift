@@ -37,7 +37,15 @@ struct ShopView: View {
             if let data {
                 if !screen.wide { phone(data) } else if wide { wideBody(data) } else { content(data) }
             } else if let error {
-                ScrollView { ErrorBanner(message: error).padding() }
+                ScrollView {
+                    if !screen.wide {
+                        HStack { Button { dismiss() } label: { RoundIcon(name: "chevron.left", glyph: 20) }.accessibilityLabel("กลับ"); Spacer() }.padding(.horizontal, 16)
+                    }
+                    LoadError(message: error) {
+                        self.error = nil
+                        await load()
+                    }
+                }
             } else {
                 opening
             }

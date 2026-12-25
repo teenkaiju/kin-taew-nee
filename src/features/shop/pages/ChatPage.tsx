@@ -1,3 +1,4 @@
+import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useState } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { BOARD_MS, fetchRecent, last } from "@/lib/recent.ts";
@@ -215,7 +216,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
           {status && (
             <span className="st">
               <span className={`kc-pill ${statusTone(status)}`}>{statusText(status)}</span>
-              {waitMin > 0 && <span className="wait">{t("รอตอบ {0} นาที", { 0: waitMin })}</span>}
+              {waitMin > 0 && <span className="wait">{t("รอตอบ {0}", { 0: waitText(waitMin) })}</span>}
             </span>
           )}
         </span>

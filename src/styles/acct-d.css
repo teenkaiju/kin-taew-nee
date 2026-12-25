@@ -202,7 +202,7 @@
   transition: transform 150ms;
 }
 .acd-switch[aria-checked="true"] {
-  background: #0a0a0a;
+  background: var(--brand);
 }
 .acd-switch[aria-checked="true"]::after {
   transform: translateX(20px);

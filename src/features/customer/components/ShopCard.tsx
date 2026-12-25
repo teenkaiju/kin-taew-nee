@@ -17,6 +17,8 @@ export type ShopSummary = {
   image_url: string | null;
   name: string;
   cuisine: string | null;
+  /** หมวดเมนูกลางที่ร้านนี้อยู่ (จากเมนูจริง หรือที่ร้านเลือก) */
+  groups?: string[];
   lat: number | null;
   lng: number | null;
   description: string;
@@ -73,7 +75,20 @@ export function ShopCard(p: {
           )}
         </div>
         <span className="small muted">
-          {[s.cuisine ? t(s.cuisine) : s.description, p.distance, t("ทำ {0} นาที", { 0: s.prep_minutes })].filter(Boolean).join(" · ")}
+          {[
+            s.groups?.length
+              ? s.groups
+                  .slice(0, 2)
+                  .map((g) => t(g))
+                  .join(", ")
+              : s.cuisine
+                ? t(s.cuisine)
+                : s.description,
+            p.distance,
+            t("ทำ {0} นาที", { 0: s.prep_minutes }),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
         {s.methods.delivery && deliveryText(s.delivery) ? (
           <span className="small price">{deliveryText(s.delivery)}</span>

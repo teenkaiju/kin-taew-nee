@@ -19,9 +19,7 @@ struct PaymentsView: View {
         if o.refundStatus == "done" { return "คืนเงินแล้ว" }
         if o.refundStatus != nil { return "กำลังคืนเงิน" }
         if o.status == "rejected" || o.status == "cancelled" { return "ยกเลิก" }
-        if o.status == "completed" { return "สำเร็จ" }
-        if o.paidAt == nil { return "รอร้านรับ" }
-        return "กำลังทำ"
+        return Labels.status(o.status)
     }
 
     var body: some View {

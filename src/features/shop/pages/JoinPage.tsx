@@ -10,7 +10,7 @@ import { thumbUrl } from "@/lib/thumb.ts";
 export const ROLE_LABEL = { owner: "เจ้าของ", front: "หน้าร้าน/ครัว", delivery: "พนักงานส่ง" } as const;
 export const ROLE_CAN: Record<"front" | "delivery", string[]> = {
   front: ["ดูและอัปเดตออเดอร์", "กดเมนูหมด", "ตอบแชทลูกค้า"],
-  delivery: ["เห็นเฉพาะออเดอร์ที่ร้านมอบให้", "แผนที่ เบอร์ลูกค้า", "กดออกไปส่ง / ส่งถึงแล้ว"],
+  delivery: ["เห็นเฉพาะออเดอร์ที่ร้านมอบให้", "แผนที่ และโทรหาลูกค้าตอนกำลังส่ง", "กดออกไปส่ง / ส่งถึงแล้ว"],
 };
 
 type Preview = { shop: { name: string; image_url: string | null }; role: "front" | "delivery"; expires_at: number };

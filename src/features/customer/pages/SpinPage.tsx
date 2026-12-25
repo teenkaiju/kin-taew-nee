@@ -365,7 +365,7 @@ export default function SpinPage() {
             </header>
             <section className="spn-result an-up" aria-labelledby="spn-got">
               <div className="spn-banner">
-                <PintoArt open />
+                <Pinto height={64} />
                 <div className="spn-banner-text">
                   <h2 id="spn-got" ref={gotRef} tabIndex={-1}>
                     {t("ได้ร้านนี้!")}
@@ -407,9 +407,9 @@ export default function SpinPage() {
           <>
             <header className="spn-head">
               <h1 ref={titleRef} tabIndex={-1}>
-                {t("จับฉลาก")}
+                {t("คิดไม่ออก เขย่าเลย")}
               </h1>
-              <p>{t("เขย่าปิ่นโต แล้วได้ร้านเดียวไปเลย")}</p>
+              <p>{loading ? t("กำลังโหลดร้าน…") : t("ได้ร้านเดียวไปเลย จากร้านที่ตรงเงื่อนไข {0} ร้าน", { 0: candidates.length })}</p>
             </header>
 
             <section className="spn-filters" aria-label={t("เงื่อนไขการสุ่ม")}>
@@ -494,37 +494,17 @@ export default function SpinPage() {
                     onClick={() => roll()}
                     disabled={loading || shaking}
                     aria-label={t("แตะปิ่นโตเพื่อสุ่มร้าน")}
-                    aria-describedby="spn-count"
                   >
                     <span className="spn-line l1" aria-hidden="true" />
                     <span className="spn-line l2" aria-hidden="true" />
                     <span className="spn-line r1" aria-hidden="true" />
                     <span className="spn-line r2" aria-hidden="true" />
                     <span className="spn-pinto-art" aria-hidden="true">
-                      <PintoArt />
-                    </span>
-                    <span className="spn-count" id="spn-count">
-                      {loading ? t("กำลังโหลดร้าน…") : t("ในปิ่นโตมี {0} ร้านที่ตรงเงื่อนไข", { 0: candidates.length })}
+                      <Pinto height={230} />
                     </span>
                   </button>
-                  <p className="spn-hint">
-                    <svg
-                      width="20"
-                      height="20"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <rect x="8" y="3" width="8" height="18" rx="2" />
-                      <path d="M4.5 8.5c-1 2-1 5 0 7M19.5 8.5c1 2 1 5 0 7" />
-                    </svg>
-                    {motion === "on" ? t("เขย่าเครื่อง หรือแตะที่ปิ่นโต") : t("แตะที่ปิ่นโต หรือกดปุ่มด้านล่าง")}
-                  </p>
-                  {motion === "ask" && (
+                  <p className="spn-hint">{motion === "on" ? t("เขย่าเครื่อง หรือแตะที่ปิ่นโต") : t("แตะที่ปิ่นโต หรือกดปุ่มด้านล่าง")}</p>
+                  {motion === "ask" && matchMedia("(pointer: coarse)").matches && (
                     <button type="button" className="btn ghost spn-allow" onClick={allowShake}>
                       {t("เปิดใช้การเขย่ามือถือ")}
                     </button>
@@ -543,7 +523,7 @@ export default function SpinPage() {
                     >
                       <path d="M12 3.5 13.8 10 20.5 12l-6.7 2L12 20.5 10.2 14 3.5 12l6.7-2z" />
                     </svg>
-                    {shaking ? t("กำลังเขย่า…") : t("เปิดปิ่นโตให้เลย")}
+                    {shaking ? t("กำลังเขย่า…") : t("เขย่าเลย")}
                   </button>
                 </>
               )
@@ -612,45 +592,6 @@ function ShopResult({ shop, menus, distance }: { shop: Shop; menus: Menu[]; dist
         )}
       </div>
     </article>
-  );
-}
-
-/** ปิ่นโต 3 ชั้น (ตามดีไซน์) · open = ฝาเปิดเอียง มีประกาย */
-function PintoArt({ open = false }: { open?: boolean }) {
-  const tier = (y: number) => (
-    <g key={y}>
-      <rect x="24" y={y} width="112" height="40" rx="9" fill="#C2410C" />
-      <rect x="24" y={y} width="112" height="7" rx="3.5" fill="#9A3412" opacity="0.55" />
-      <rect x="34" y={y + 11} width="7" height="22" rx="3.5" fill="#FFFFFF" opacity="0.28" />
-      <circle cx="80" cy={y + 22} r="3" fill="#FED7AA" />
-    </g>
-  );
-  return (
-    <svg className={`spn-art${open ? " open" : ""}`} viewBox={open ? "-10 -20 180 220" : "0 0 160 200"} fill="none" aria-hidden="true" focusable="false">
-      <path
-        d="M19.5 50 C19.5 4 140.5 4 140.5 50"
-        stroke="#7C2D12"
-        strokeWidth="7"
-        fill="none"
-        strokeLinecap="round"
-        transform={open ? "rotate(14 80 50)" : undefined}
-        opacity={open ? 0.9 : undefined}
-      />
-      <rect x="16" y="46" width="7" height="146" rx="3.5" fill="#7C2D12" />
-      <rect x="137" y="46" width="7" height="146" rx="3.5" fill="#7C2D12" />
-      {[66, 108, 150].map(tier)}
-      <g transform={open ? "translate(-18 -38) rotate(-24 80 54)" : undefined}>
-        <rect x="22" y="44" width="116" height="20" rx="10" fill="#9A3412" />
-        <rect x="70" y="36" width="20" height="10" rx="5" fill="#7C2D12" />
-      </g>
-      {open && (
-        <g stroke="#EA580C" strokeWidth="4" strokeLinecap="round">
-          <path d="M80 30v-14" />
-          <path d="M110 38l9-10" />
-          <path d="M50 38l-9-10" />
-        </g>
-      )}
-    </svg>
   );
 }
 

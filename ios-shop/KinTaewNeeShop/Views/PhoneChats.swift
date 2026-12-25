@@ -84,7 +84,7 @@ struct PhoneChats: View {
                 HStack(spacing: 8) {
                     Text(text).font(.b(14, unread > 0 ? .semibold : .regular)).foregroundStyle(unread > 0 ? Theme.ink : Theme.muted).lineLimit(1)
                     Spacer(minLength: 0)
-                    if wait > 0 { Text("รอตอบ \(wait) นาที").font(.b(12, .bold)).foregroundStyle(Theme.bad).fixedSize() }
+                    if wait > 0 { Text("รอตอบ \(waitText(wait))").font(.b(12, .bold)).foregroundStyle(Theme.bad).fixedSize() }
                     PopBadge(count: unread)
                 }
             }
@@ -93,7 +93,7 @@ struct PhoneChats: View {
         .frame(minHeight: 76)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([name, code, status.map(Labels.status), text, unread > 0 ? "ยังไม่อ่าน \(unread)" : nil, wait > 0 ? "รอตอบ \(wait) นาที" : nil].compactMap { $0 }.joined(separator: " "))
+        .accessibilityLabel([name, code, status.map(Labels.status), text, unread > 0 ? "ยังไม่อ่าน \(unread)" : nil, wait > 0 ? "รอตอบ \(waitText(wait))" : nil].compactMap { $0 }.joined(separator: " "))
     }
 }
 

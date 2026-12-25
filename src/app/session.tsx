@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { api } from "@/lib/api.ts";
+import { api, isOffline } from "@/lib/api.ts";
 import { rememberSignedIn } from "@/lib/prefetch.ts";
 import { forgetRecent } from "@/lib/recent.ts";
 
@@ -36,10 +36,12 @@ export type Me = {
   unread?: number;
 };
 
-const Ctx = createContext<{ me: Me | null; reload: () => Promise<void> }>({ me: null, reload: async () => {} });
+const Ctx = createContext<{ me: Me | null; offline: boolean; reload: () => Promise<void> }>({ me: null, offline: false, reload: async () => {} });
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
+  // เปิดเว็บมาแล้วเน็ตหลุด: ยังไม่รู้ว่าเข้าสู่ระบบอยู่ไหม (ห้ามถือว่าออกจากระบบ)
+  const [offline, setOffline] = useState(false);
   const userId = useRef<string | null | undefined>(undefined);
   const reload = useCallback(async () => {
     // เน็ตสะดุดไม่ถือว่าออกจากระบบ: ลองใหม่ก่อน แล้วค่อยถือว่ายังไม่ล็อกอิน
@@ -52,8 +54,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (userId.current !== undefined && userId.current !== id) forgetRecent();
         userId.current = id;
         setMe(next);
+        setOffline(false);
         return;
-      } catch {
+      } catch (e) {
+        if (isOffline(e) && i > 0) return setOffline(true);
         await new Promise((r) => setTimeout(r, 800 * (i + 1)));
       }
     }
@@ -65,7 +69,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [reload]);
-  return <Ctx.Provider value={{ me, reload }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ me, offline, reload }}>{children}</Ctx.Provider>;
 }
 
 export const useSession = () => useContext(Ctx);

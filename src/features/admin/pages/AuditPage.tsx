@@ -21,6 +21,7 @@ type Row = {
 const KIND: Record<string, string> = {
   shop_approve: "อนุมัติร้าน",
   shop_hold: "ซ่อน/ระงับร้าน",
+  place: "สถานที่รอบ มจพ.",
   help_edit: "ช่วยแก้ร้าน",
   help_request: "ขอสิทธิ์ช่วยตั้งค่า",
   support: "ตอบซัพพอร์ต",

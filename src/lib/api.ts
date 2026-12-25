@@ -1,4 +1,18 @@
 import { t, translated, locale } from "@/lib/i18n.ts";
+/** ต่อเซิร์ฟเวอร์ไม่ได้ (เน็ตหลุด) · status 0 */
+export const OFFLINE = "ต่ออินเทอร์เน็ตไม่ได้ ตรวจสอบเน็ตแล้วลองใหม่";
+export const isOffline = (e: unknown) => e instanceof ApiError && e.status === 0;
+
+/** fetch ที่แปลงเน็ตหลุดเป็นข้อความไทย (ของเดิมเป็นภาษาอังกฤษของเบราว์เซอร์) · ยกเลิกเอง (AbortError) ส่งต่อตามเดิม */
+async function reach(url: string, init: RequestInit) {
+  try {
+    return await fetch(url, init);
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
+    throw new ApiError(0, OFFLINE, {});
+  }
+}
+
 export class ApiError extends Error {
   status: number;
   data: any;
@@ -24,7 +38,7 @@ const helpHeader = (path: string): Record<string, string> =>
 
 export async function api<T = any>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, ...rest } = init;
-  const res = await fetch(`/api${path}`, {
+  const res = await reach(`/api${path}`, {
     credentials: "same-origin",
     ...rest,
     headers: { ...(json !== undefined ? { "Content-Type": "application/json" } : {}), ...helpHeader(path), ...(rest.headers ?? {}) },
@@ -46,7 +60,7 @@ export async function upload<T = any>(path: string, file: File, thumb?: File | n
   const form = new FormData();
   form.append("file", file);
   if (thumb) form.append("thumb", thumb);
-  const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin", headers: helpHeader(path) });
+  const res = await reach(`/api${path}`, { method: "POST", body: form, credentials: "same-origin", headers: helpHeader(path) });
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data.ref ? withRef(data) : (data.error ?? t("อัปโหลดไม่สำเร็จ")), data);
   return data as T;
@@ -58,12 +72,12 @@ export const baht = (satang: number) =>
 
 /** ชื่อสถานะ/วิธีรับ (แปลตอนอ่านตามภาษาที่เลือก) */
 export const STATUS_TH: Record<string, string> = translated({
-  pending_payment: "รอชำระเงิน",
-  awaiting_slip: "QR หมดอายุ · รอแนบสลิป",
-  slip_review: "รอร้านตรวจสลิป",
-  preparing: "ร้านกำลังทำอาหาร",
-  ready: "อาหารพร้อมแล้ว",
-  delivering: "ร้านกำลังไปส่ง",
+  pending_payment: "รอจ่ายเงิน",
+  awaiting_slip: "รอแนบสลิป",
+  slip_review: "รอร้านรับ",
+  preparing: "กำลังทำ",
+  ready: "พร้อมรับ",
+  delivering: "กำลังไปส่ง",
   delivered: "ส่งถึงแล้ว",
   served: "เสิร์ฟแล้ว",
   completed: "เสร็จสิ้น",

@@ -95,12 +95,13 @@ final class TabletTests: XCTestCase {
             let problem = app.buttons["มีปัญหา"].firstMatch
             XCTAssertTrue(problem.waitForExistence(timeout: 10) && problem.frame.width > problem.frame.height, "ปุ่มมีปัญหาแคบจนไม่เห็นตัวหนังสือ")
             turn(.portrait)
-            tapText("A122", "กำลังส่ง")
+            tapText("A122", "กำลังไปส่ง")
             // เพิ่งหมุนจอ การแตะครั้งแรกอาจหลุด: แตะซ้ำได้ครั้งเดียว
-            if !app.staticTexts["แชทกับร้าน"].waitForExistence(timeout: 6) { tapText("A122", "กำลังส่ง") }
+            if !app.staticTexts["แชทกับร้าน"].waitForExistence(timeout: 6) { tapText("A122", "กำลังไปส่ง") }
             XCTAssertTrue(app.staticTexts["แชทกับร้าน"].waitForExistence(timeout: 10), "ใบที่กำลังส่งไม่มีแชทข้างแผนที่")
             both("03-orders-delivering")
             tapText("A102", "กำลังทำ")
+            if !app.staticTexts["ร้านกำลังทำ"].waitForExistence(timeout: 6) { tapText("A102", "กำลังทำ") }
             XCTAssertTrue(app.staticTexts["ร้านกำลังทำ"].waitForExistence(timeout: 10), "ใบที่กำลังทำไม่ขึ้นสถานะ")
             both("03-orders-cooking")
         }

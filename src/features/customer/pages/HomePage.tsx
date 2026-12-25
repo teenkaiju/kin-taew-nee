@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-import { CUISINES } from "@shared/menu.ts";
+import { FOOD_GROUPS } from "@shared/dishes.ts";
 import { api, baht } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { getLang, t } from "@/lib/i18n.ts";
@@ -7,7 +7,7 @@ import { closureText } from "@shared/closures.ts";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox, LoadError, Loading } from "@/components/ui.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { useFavorites } from "@/lib/favorites.ts";
@@ -42,11 +42,13 @@ export const FILTERS = [
 export type Filter = (typeof FILTERS)[number][0];
 export type SortBy = "auto" | "wait" | "near";
 
-// หมวดในหน้าแรก (ไม่แสดง "อื่นๆ")
-export const HOME_CUISINES = CUISINES.filter((c) => c !== "อื่นๆ");
+// หมวดในหน้าแรก = เมนูกลาง · ร้านอยู่ได้หลายหมวด
+export const HOME_CUISINES = FOOD_GROUPS;
 /** ไอคอนหมวดอาหาร (ตามแคนวาสหน้าแรก) */
 export const CUISINE_ICONS: Record<string, string> = {
   ข้าวมันไก่: "M3 12h18a9 9 0 0 1-18 0zM7 12c0-3 2-5 5-5s5 2 5 5",
+  ข้าวราด: "M3 13h18M5 13a7 7 0 0 1 14 0M4 17h16M12 6V4",
+  อีสาน: "M4 11h16l-2 8H6zM9 11l5-8M12 14v2",
   ก๋วยเตี๋ยว: "M3 12h18a9 9 0 0 1-18 0zM14 3l-3 9M19 4l-5 8",
   ตามสั่ง: "M3 13h13a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4zM16 14h5M7 9c0-1.5 1-2 1-3.5M11 9c0-1.5 1-2 1-3.5",
   "ชานม กาแฟ": "M6 8h12l-1.5 13h-9zM5 8h14M13 8l2-5",
@@ -145,7 +147,7 @@ export default function HomePage() {
           (filter === "all" || s.methods[filter]) &&
           (!openOnly || s.is_open) &&
           (!favOnly || favs.ids.has(s.id)) &&
-          (q ? !!found && (found.by.has(s.id) || (none && found.similar.includes(s.id))) : !cuisine || s.cuisine === cuisine)
+          (q ? !!found && (found.by.has(s.id) || (none && found.similar.includes(s.id))) : !cuisine || (s.groups ?? [s.cuisine]).includes(cuisine))
       )
       .map((s) => ({ ...s, dist: distanceTo(loc, s) }));
     const wait = (s: ShopSummary) => waitMinutes(s.queue_count, s.prep_minutes, s.queue_minutes);
@@ -381,7 +383,7 @@ export default function HomePage() {
           </button>
         )}
       </div>
-      <ErrorBox message={error} />
+      {!shops && error ? <LoadError message={error} onRetry={() => loadShops()} /> : <ErrorBox message={error} />}
       {!shops && !error && <SkeletonList label={t("กำลังโหลดร้าน")} />}
       {shops && shown.length === 0 && (
         <EmptyState
@@ -424,7 +426,7 @@ export function SpinEntry() {
       <Pinto height={48} />
       <span className="spin-entry-text">
         <strong>{t("คิดไม่ออก? เขย่าปิ่นโตเลย")}</strong>
-        <span>{t("เขย่าเครื่องหรือแตะปิ่นโต ได้ร้านเดียวไปเลย")}</span>
+        <span>{t("แตะปิ่นโต ได้ร้านเดียวไปเลย")}</span>
       </span>
       <svg className="spin-entry-go" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <path d="M9 6l6 6-6 6" />

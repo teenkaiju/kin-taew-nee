@@ -80,7 +80,7 @@
   border-radius: 14px;
 }
 .spn-switch[aria-checked="true"] .track {
-  background: #15803d;
+  background: var(--brand);
 }
 .spn-switch[aria-checked="true"] .thumb {
   transform: translateX(20px);

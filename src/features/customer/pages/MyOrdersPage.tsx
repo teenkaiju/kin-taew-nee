@@ -1,4 +1,5 @@
 /** แท็บออเดอร์ (ดีไซน์ iOS "ออเดอร์ของฉัน" แบบ A): ออเดอร์ที่ร้านกำลังทำแสดงเป็นการ์ดเต็มใบแรก ที่เหลือเป็นการ์ดย่อ + ก่อนหน้า 5 รายการล่าสุด */
+import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useState } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
@@ -119,8 +120,8 @@ function QueueLine({ d }: { d: Detail }) {
   if (arrived) rest = t("ถึงคิวคุณแล้ว");
   else if (d.order.status === "slip_review" && q.slip_wait_min != null)
     rest = d.order.slip_check?.auto_passed
-      ? t("สลิปผ่านแล้ว · รอร้านรับออเดอร์ {0} นาที", { 0: q.slip_wait_min })
-      : t("รอร้านตรวจสลิป · ส่งมาแล้ว {0} นาที", { 0: q.slip_wait_min });
+      ? t("สลิปผ่านแล้ว · รอร้านรับออเดอร์ {0}", { 0: waitText(q.slip_wait_min ?? 0) })
+      : t("รอร้านตรวจสลิป · ส่งมาแล้ว {0}", { 0: waitText(q.slip_wait_min ?? 0) });
   else if (q.ahead) rest = t("รออีก {0} คิว · ~{1} นาที", { 0: q.ahead, 1: q.wait_min });
   else rest = t("คิวถัดไปคือคุณ · ~{0} นาที", { 0: q.wait_min });
   return (

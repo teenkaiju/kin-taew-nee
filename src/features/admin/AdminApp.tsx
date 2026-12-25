@@ -19,6 +19,7 @@ import AllShopsPage from "./pages/AllShopsPage.tsx";
 import AlertsPage from "./pages/AlertsPage.tsx";
 import AdminsPage from "./pages/AdminsPage.tsx";
 import SystemPage from "./pages/SystemPage.tsx";
+import PlacesPage from "./pages/PlacesPage.tsx";
 import BroadcastPage from "./pages/BroadcastPage.tsx";
 import InvitePage from "./pages/InvitePage.tsx";
 import PaybackPage from "./pages/PaybackPage.tsx";
@@ -132,6 +133,7 @@ export default function AdminApp({ path }: { path: string }) {
       icon: "gear",
       items: [
         ["/admin/system", t("สถานะระบบ")],
+        ["/admin/places", t("สถานที่รอบ มจพ.")],
         ["/admin/audit", t("บันทึกการกระทำ")],
         ["/admin/admins", t("สิทธิ์แอดมิน")],
         ["/admin/settings", t("บัญชีรับเงินและการตั้งค่า")],
@@ -184,6 +186,8 @@ export default function AdminApp({ path }: { path: string }) {
         <AdminsPage />
       ) : path === "/admin/system" ? (
         <SystemPage />
+      ) : path === "/admin/places" ? (
+        <PlacesPage />
       ) : path === "/admin/broadcast" ? (
         <BroadcastPage />
       ) : (

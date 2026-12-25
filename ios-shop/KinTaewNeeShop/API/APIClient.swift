@@ -221,7 +221,7 @@ func userMessage(_ error: Error) -> String? {
     if error is CancellationError { return nil }
     if let u = error as? URLError {
         if u.code == .cancelled { return nil }
-        return "เชื่อมต่ออินเทอร์เน็ตไม่ได้ ลองใหม่อีกครั้ง"
+        return "ต่ออินเทอร์เน็ตไม่ได้ ตรวจสอบเน็ตแล้วลองใหม่"
     }
     return error.localizedDescription
 }

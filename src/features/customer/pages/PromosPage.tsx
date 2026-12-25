@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { useCart } from "@/lib/cart.ts";
 import { Link } from "@/app/router.tsx";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { LoadError, Loading } from "@/components/ui.tsx";
 import { PageHead } from "@/features/customer/components/kit.tsx";
 import { t } from "@/lib/i18n.ts";
 import { PromoCards } from "@/features/customer/promo-view.tsx";
@@ -20,7 +20,7 @@ export default function PromosPage({ shopId }: { shopId: string }) {
       .catch((e) => setError(e.message));
   }, [shopId]);
 
-  if (error) return <ErrorBox message={error} />;
+  if (error) return <LoadError message={error} home={{ href: `/s/${shopId}`, label: t("กลับไปหน้าร้าน") }} />;
   if (!data) return <Loading />;
   const promos = data.promos ?? [];
   const count = Object.values(cart).reduce((s, q) => s + q, 0);

@@ -216,6 +216,11 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 
 - `GET /search?q=` ค้นหาร้านและเมนู → `{ results: [{ shop_id, count, items }], similar: [{ shop_id }], suggest: [{ text, kind: dish|group|shop, shop_id?, shops }], query: { text, fixed }, items }` · `results` เรียงแล้ว เมนูไม่เกิน 6 ต่อร้าน · `similar` มีเมื่อไม่เจอเลย · `items` รูปแบบเดิม
 - `POST /places` `{ q }` ค้นหาสถานที่ด้วยชื่อ → `{ places: [{ name, detail, lat, lng }] }` ไม่เกิน 6 ที่ (สั้นกว่า 2 ตัวอักษร = ว่าง) · ไม่ต้องล็อกอิน · ค้นไม่ได้ = 503 `search_down`
+  - รายชื่อสถานที่รอบ มจพ. ที่แอดมินใส่ (`/admin/places`) ขึ้นก่อนผลจากแผนที่กลาง รูปแบบเดียวกัน
+- `GET /shops` · `GET /demo/shops` → `shops[].groups`: หมวดในหน้าแรก (8 หมวดใน `shared/dishes.ts` FOOD_GROUPS · 1 ร้านมีได้หลายหมวด · ว่างได้)
+- `GET /shop/setup` (เจ้าของ) → `{ menus, photos, auto: [หมวดที่ระบบจัดให้], steps: { cover, menu, photos, hours, groups } }`
+- `PATCH /shop` `{ food_groups: ["อีสาน"] | null }` ไม่เกิน 3 หมวด · `null` = ระบบจัดจากชื่อเมนู
+- `GET /shop/deliveries` → `jobs[].phone`: มีค่าเฉพาะ `status = "delivering"` นอกนั้น `null`
 - `image_url` ของร้านและเมนูเป็น `/api/img/...` · ต่อท้าย `?s=sm` เพื่อขอรูปเล็ก (ร้าน 480×270, เมนู 320) ใช้ในการ์ดและรายการ · หน้ารายละเอียด/ปกร้านใช้รูปเต็ม
 - รูปเก่าที่ยังไม่มีรูปเล็ก เซิร์ฟเวอร์ส่งรูปเต็มแทน (แคช 1 วัน) จึงขอ `?s=sm` ได้เสมอ
 - อัปโหลดรูป (`POST /shop/image`, `POST /shop/menu/items/:id/image`) ส่ง field `thumb` เพิ่มได้ (WebP/JPEG ไม่เกิน 200 KB) · ไม่ส่งก็ได้

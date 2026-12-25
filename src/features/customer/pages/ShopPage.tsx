@@ -8,7 +8,7 @@ import { type OptGroup } from "@shared/menu.ts";
 import { ItemSheet } from "@/features/customer/components/ItemSheet.tsx";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { BackBar, ErrorBox, Loading } from "@/components/ui.tsx";
+import { BackBar, ErrorBox, LoadError, Loading } from "@/components/ui.tsx";
 import { Stars } from "@/components/Stars.tsx";
 import { ReviewTags } from "@/components/ReviewTags.tsx";
 import type { ReviewTag } from "@shared/review-tags.ts";
@@ -27,7 +27,7 @@ import { tableFromSearch } from "@shared/table.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { useWide } from "@/lib/use-wide.ts";
 import { PhIcon } from "@/features/customer/phone/kit.tsx";
-import { PhoneCartBar, PhoneMenuRow, PhoneMenuTabs, PhoneShopBar, PhoneShopHead, quickNotes } from "@/features/customer/phone/PhoneShop.tsx";
+import { PhoneCartBar, PhoneMenuRow, PhoneMenuTabs, PhoneShopBar, PhoneDeals, PhoneShopHead, quickNotes } from "@/features/customer/phone/PhoneShop.tsx";
 import { CopyIcon, Photo, useCopied } from "@/lib/transitions.tsx";
 import { initialOf } from "@/lib/initial.ts";
 
@@ -98,9 +98,10 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   const favMenus = useFavoriteMenus();
   const wide = useWide();
 
+  const [round, setRound] = useState(0);
   useEffect(() => {
     let alive = true;
-    (early.id === shopId ? early.p : fetchRecent<ShopDetail>(`/shops/${shopId}`))
+    (early.id === shopId && !round ? early.p : fetchRecent<ShopDetail>(`/shops/${shopId}`))
       .then((d) => {
         if (!alive) return;
         setData(d);
@@ -111,7 +112,7 @@ export default function ShopPage({ shopId }: { shopId: string }) {
     return () => {
       alive = false;
     };
-  }, [shopId]);
+  }, [shopId, round]);
 
   // สแกน QR ติดโต๊ะ (?table=…) → นั่งโต๊ะนั้น (ตะกร้าเลือกกินที่ร้าน + ชื่อโต๊ะให้) · ร้านปิดกินที่ร้าน = บอกแล้วสั่งแบบอื่นได้ตามปกติ
   const [scan, setScan] = useState<{ label: string; dinein: boolean } | null>(null);
@@ -160,7 +161,14 @@ export default function ShopPage({ shopId }: { shopId: string }) {
       <div className="phone">
         <BackBar href="/" title={t("ร้าน")} />
         <div className="phone-body">
-          <ErrorBox message={error} />
+          <LoadError
+            message={error}
+            onRetry={() => {
+              setError(null);
+              setRound((n) => n + 1);
+            }}
+            home={{ href: "/", label: t("ดูร้านทั้งหมด") }}
+          />
         </div>
       </div>
     );
@@ -214,19 +222,6 @@ export default function ShopPage({ shopId }: { shopId: string }) {
       <Reviews shopId={shop.id} count={shop.rating_count} />
     </>
   );
-  const promoPart = cat === "all" && promos.length > 0 && (
-    <section className="stack" style={{ gap: 8, padding: "12px 0 4px" }} aria-labelledby="promo-h">
-      <div className="row between">
-        <h2 id="promo-h" style={{ fontSize: 17 }}>
-          {t("โปรโมชัน")}
-        </h2>
-        <Link href={`/s/${shopId}/promos`} className="small">
-          {t("โปรและโค้ดทั้งหมด")}
-        </Link>
-      </div>
-      <PromoCards promos={promos} inCart={(k) => cart[k] ?? 0} onAdd={(k) => add(k, 1)} canAdd={shop.is_open} />
-    </section>
-  );
   const sheet = open && (
     <ItemSheet
       item={open}
@@ -266,10 +261,9 @@ export default function ShopPage({ shopId }: { shopId: string }) {
           ) : (
             scan && !scan.dinein && <div className="ph-note warn">{t("ร้านนี้ยังไม่เปิดสั่งแบบกินที่ร้าน · สั่งแบบอื่นได้ตามปกติ")}</div>
           )}
-          <ShopCodes shopId={shop.id} />
+          <PhoneDeals shopId={shop.id} promos={promos} />
         </PhoneShopHead>
         {categories.length > 0 && <PhoneMenuTabs list={categories} on={cat} onPick={setCat} />}
-        {promoPart}
         {shown.length === 0 && <div className="empty">{t("ร้านยังไม่มีเมนู")}</div>}
         {shown.map((it) => (
           <PhoneMenuRow

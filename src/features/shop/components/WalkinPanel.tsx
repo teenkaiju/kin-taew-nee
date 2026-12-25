@@ -1,3 +1,4 @@
+import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
@@ -157,7 +158,7 @@ export function WalkinCard({ w, nowS }: { w: Walkin; nowS: number }) {
             {w.dine_in ? t("หน้าร้าน กินที่ร้าน") : t("หน้าร้าน กลับบ้าน")}
           </span>
         </span>
-        <span className="clock">{mins < 1 ? t("เมื่อกี้") : t("{n} นาที", { n: mins })}</span>
+        <span className="clock">{mins < 1 ? t("เมื่อกี้") : waitText(mins)}</span>
       </div>
       <ul className="sa-lines">
         {w.items.map((i, n) => (

@@ -1575,4 +1575,15 @@
       --w-edge: calc((100vw - 1468px) / 2);
     }
   }
+
+  /* หน้าย่อยในช่องขวา: รายการอยู่ซ้ายแล้ว ไม่ต้องมีปุ่มกลับไปรายการ */
+  .w-detail .page-head {
+    background: transparent;
+  }
+  .w-detail .page-head-back[href="/account"] {
+    display: none;
+  }
+  .acb-card.acb-list {
+    padding: 0 14px;
+  }
 }

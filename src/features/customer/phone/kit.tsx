@@ -39,12 +39,7 @@ export function Pinto({ height, tiers = FULL, className = "" }: { height: number
 
 /* ---------- คำของออเดอร์ ---------- */
 export function orderTitle(status: string, method: string): string {
-  if (status === "pending_payment") return t("รอจ่ายเงิน");
-  if (status === "awaiting_slip") return t("รอแนบสลิป");
-  if (status === "slip_review") return t("รอร้านรับ");
-  if (status === "preparing") return t("กำลังทำ");
-  if (status === "ready") return method === "pickup" ? t("พร้อมรับ") : t("อาหารพร้อมแล้ว");
-  if (status === "delivering") return t("กำลังไปส่ง");
+  if (status === "ready" && method !== "pickup") return t("อาหารพร้อมแล้ว");
   return STATUS_TH[status] ?? status;
 }
 const startOfToday = () => new Date().setHours(0, 0, 0, 0);

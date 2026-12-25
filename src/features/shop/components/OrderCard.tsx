@@ -1,3 +1,4 @@
+import { waitText } from "@/lib/duration.ts";
 import { useEffect, useState } from "react";
 import { baht, METHOD_TH, timeTH } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
@@ -137,7 +138,7 @@ export function OrderCard({
   const ok = slipOK(o);
   const issue = slipIssue(o);
   const hot = late || (review && (o.slip_check?.amount_match === false || !!o.slip_check?.duplicate));
-  const clock = mins < 1 ? t("เมื่อกี้") : o.status === "ready" ? t("รอ {n} นาที", { n: mins }) : t("{n} นาที", { n: mins });
+  const clock = mins < 1 ? t("เมื่อกี้") : o.status === "ready" ? t("รอ {0}", { 0: waitText(mins) }) : waitText(mins);
   const where =
     o.method === "delivery"
       ? [o.customer_name, o.distance_m != null ? t("{0} กม.", { 0: (o.distance_m / 1000).toFixed(1) }) : ""].filter(Boolean).join(" · ")

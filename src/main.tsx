@@ -9,7 +9,8 @@ import { ChatNotifier } from "@/features/customer/components/ChatNotifier.tsx";
 import { WideFrame, splitTab } from "@/features/customer/wide/WideFrame.tsx";
 import { useWide } from "@/lib/use-wide.ts";
 import { SystemBanner } from "@/components/SystemBanner.tsx";
-import { Loading } from "@/components/ui.tsx";
+import { LoadError, Loading } from "@/components/ui.tsx";
+import { OFFLINE } from "@/lib/api.ts";
 import WelcomePage, { welcomeSeen } from "@/features/customer/pages/WelcomePage.tsx";
 import HomePage from "@/features/customer/pages/HomePage.tsx";
 import ShopPage from "@/features/customer/pages/ShopPage.tsx";
@@ -172,7 +173,7 @@ function App() {
 
 /** จอกว้าง: แถบบน + หน้าหลายช่อง · หน้าร้านรวมตะกร้าไว้ด้วย · ออเดอร์เป็นสามช่อง · แชทกับบัญชีเป็นสองช่อง (รายการซ้ายไม่โหลดใหม่) */
 function WidePage({ path, page }: { path: string; page: ReactNode }) {
-  const { me } = useSession();
+  const { me, offline } = useSession();
   const shop = match("/s/:id", path) ?? match("/s/:id/checkout", path);
   if (shop)
     return (
@@ -182,7 +183,7 @@ function WidePage({ path, page }: { path: string; page: ReactNode }) {
     );
   const order = match("/o/:id", path);
   if (order || path === "/orders") {
-    if (!me) return <WideFrame path={path}>{<Loading />}</WideFrame>;
+    if (!me) return <WideFrame path={path}>{offline ? page : <Loading />}</WideFrame>;
     if (me.user)
       return (
         <Suspense fallback={<Loading />}>
@@ -200,7 +201,7 @@ function WidePage({ path, page }: { path: string; page: ReactNode }) {
       </WideFrame>
     );
   return (
-    <WideFrame path={path} list={list} empty={path === "/chats"}>
+    <WideFrame path={path} list={list} empty={path === "/chats"} latest={path === "/chats"}>
       {page}
     </WideFrame>
   );
@@ -221,9 +222,14 @@ function Gate({ path }: { path: string }) {
   return null;
 }
 
+/** หน้าที่ดูได้โดยไม่ต้องรู้ว่าใครเข้าสู่ระบบ (มีข้อมูลที่จำไว้ หรือบอกเรื่องเน็ตเอง) */
+const OPEN_PAGES = /^\/($|s\/|search|spin|privacy|terms)/;
+
 function Routes({ path }: { path: string }) {
+  const { me, offline, reload } = useSession();
   const gate = Gate({ path });
   if (gate) return gate;
+  if (!me && offline && !OPEN_PAGES.test(path)) return <LoadError message={OFFLINE} onRetry={reload} />;
   let m;
   if (path === "/privacy") return <LegalPage kind="privacy" />;
   if (path === "/terms") return <LegalPage kind="terms" />;

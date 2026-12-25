@@ -163,6 +163,7 @@ struct WideJobs: View {
                     Text(who(j)).font(.b(18, .bold)).lineLimit(1)
                     Spacer(minLength: 0)
                     if let q = j.queueNo { Pill(text: "คิว \(queueLabel(q))", tone: .dark).fixedSize() }
+                    if let call = j.callURL { PhoneIconButton(icon: "phone", label: "โทรหาลูกค้า") { openURL(call) } }
                 }
                 ForEach(Array(j.items.enumerated()), id: \.offset) { _, i in
                     HStack(alignment: .top, spacing: 8) {

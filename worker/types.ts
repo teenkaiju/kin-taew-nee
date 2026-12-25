@@ -124,6 +124,8 @@ export type Shop = {
   rating_count?: number;
   image_key?: string | null;
   cuisine?: string | null;
+  /** หมวดหน้าแรกที่ร้านเลือกเอง (JSON) · null = จัดจากชื่อเมนู */
+  food_groups?: string | null;
   /** นาทีต่อออเดอร์ ใช้ประมาณเวลารอคิว */
   queue_minutes?: number;
   /** ใช้นาทีต่อออเดอร์อัตโนมัติ (คำนวณจากเวลาพร้อมจริง) */

@@ -1,7 +1,8 @@
 /** ออเดอร์บนจอกว้าง (แบบ C2-Ready · C2-Delivering): รายการ | สถานะ | แผนที่หรือแชท · ยังไม่จ่าย = หน้าจ่ายเงินเต็มจอ (WidePay) */
+import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, navigate } from "@/app/router.tsx";
-import { api, baht, METHOD_TH, timeTH } from "@/lib/api.ts";
+import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { locale, t } from "@/lib/i18n.ts";
 import { toast, usePrevious } from "@/lib/motion.tsx";
 import { usePolling } from "@/lib/polling.ts";
@@ -144,29 +145,19 @@ export default function WideOrders({ path, orderId }: { path: string; orderId?: 
 function badge(o: Row) {
   if (o.refund_status === "done") return <Mark>{t("คืนเงินแล้ว")}</Mark>;
   if (o.refund_status) return <Mark tone="warn">{t("รอเงินคืน")}</Mark>;
-  switch (o.status) {
-    case "pending_payment":
-    case "awaiting_slip":
-      return <Mark tone="warn">{t("รอจ่าย")}</Mark>;
-    case "slip_review":
-      return <Mark tone="warn">{t("ตรวจสลิป")}</Mark>;
-    case "preparing":
-      return <Mark tone="brand">{t("กำลังทำ")}</Mark>;
-    case "delivering":
-      return <Mark tone="brand">{t("กำลังส่ง")}</Mark>;
-    case "ready":
-      return <Mark tone="ok">{t("พร้อมรับ")}</Mark>;
-    case "delivered":
-      return <Mark tone="ok">{t("ส่งถึงแล้ว")}</Mark>;
-    case "served":
-      return <Mark tone="ok">{t("เสิร์ฟแล้ว")}</Mark>;
-    case "cancelled":
-      return <Mark tone="bad">{t("ยกเลิก")}</Mark>;
-    case "rejected":
-      return <Mark tone="bad">{t("ร้านไม่รับ")}</Mark>;
-    default:
-      return <Mark>{t("เสร็จแล้ว")}</Mark>;
-  }
+  const tone = {
+    pending_payment: "warn",
+    awaiting_slip: "warn",
+    slip_review: "warn",
+    preparing: "brand",
+    delivering: "brand",
+    ready: "ok",
+    delivered: "ok",
+    served: "ok",
+    cancelled: "bad",
+    rejected: "bad",
+  } as const;
+  return <Mark tone={tone[o.status as keyof typeof tone]}>{STATUS_TH[o.status] ?? o.status}</Mark>;
 }
 
 function OrderList({ rows, picked }: { rows: Row[]; picked?: string }) {
@@ -308,7 +299,10 @@ function Cooking({ data }: { data: OrderData }) {
   const slow = slip && (q?.slip_wait_min ?? 0) >= SLIP_SLOW_MIN;
   const short = slip && o.slip_check?.amount_match === false && o.slip_check.amount_read != null;
   const line = slip
-    ? [o.slip_check?.auto_passed ? t("สลิปผ่านแล้ว รอร้านรับออเดอร์") : t("ร้านกำลังเช็กยอดเงิน"), !!q?.slip_wait_min && t("ส่งมาแล้ว {0} นาที", { 0: q.slip_wait_min })]
+    ? [
+        o.slip_check?.auto_passed ? t("สลิปผ่านแล้ว รอร้านรับออเดอร์") : t("ร้านกำลังเช็กยอดเงิน"),
+        !!q?.slip_wait_min && t("ส่งมาแล้ว {0}", { 0: waitText(q.slip_wait_min ?? 0) }),
+      ]
     : o.pickup_at
       ? [t("นัดรับ {0}", { 0: slotText(o.pickup_at) })]
       : [
@@ -318,7 +312,7 @@ function Cooking({ data }: { data: OrderData }) {
   return (
     <div className="w-cook">
       <Pinto level={slip ? 1 : 2} className="art" />
-      <h1>{slip ? t("รอร้านตรวจสลิป") : o.status === "delivering" ? t("ร้านกำลังไปส่ง") : t("ร้านกำลังทำ")}</h1>
+      <h1>{slip ? t("รอร้านรับ") : o.status === "delivering" ? t("ร้านกำลังไปส่ง") : t("ร้านกำลังทำ")}</h1>
       {q && (
         <span className="q">
           <span>{t("เลขคิวของคุณ")}</span>

@@ -5,6 +5,7 @@ import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
 import { EmptyState, SkeletonList, stagger } from "@/lib/motion.tsx";
+import { PageHead } from "@/features/customer/components/kit.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { initialOf } from "@/lib/initial.ts";
@@ -141,25 +142,7 @@ export default function AccountHistoryPage() {
 
   return (
     <div className="phone acb-page">
-      <header className="acb-head">
-        <Link href="/account" className="acb-back">
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m15 5-7 7 7 7" />
-          </svg>
-          <span>{t("บัญชี")}</span>
-        </Link>
-        <h1>{t("ประวัติการสั่ง")}</h1>
-      </header>
+      <PageHead href="/account" title={t("ประวัติการสั่ง")} />
 
       <main className="phone-body acb-body" style={{ gap: 12 }}>
         <label className="acb-search">

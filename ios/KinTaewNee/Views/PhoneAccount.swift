@@ -169,7 +169,6 @@ struct PhoneSettings: View {
     @AppStorage(AppTheme.storageKey) private var theme = AppTheme.system.rawValue
     @AppStorage(Sounds.key) private var sound = true
     @AppStorage(AccountView.deletedKey) private var deleted = false
-    @State private var notify: NotifySettings?
     @State private var blocked: Int?
     @State private var refund: SavedRefundAccount?
     @State private var askRefund = false
@@ -185,26 +184,12 @@ struct PhoneSettings: View {
                 GroupLabel(text: session.isLoggedIn ? "แจ้งเตือน" : "เสียง")
                 RowGroup {
                     if session.isLoggedIn {
-                        if !push.isOn {
-                            PushSettingRow(phone: true)
-                            RowLine()
-                        }
-                        if notify != nil {
-                            toggle("bell", "สถานะออเดอร์", \.order)
-                            RowLine()
-                            toggle("bubble.left", "แชทจากร้าน", \.chat)
-                            RowLine()
-                            toggle("tag", "โปรโมชัน", \.promo)
-                            RowLine()
-                        }
+                        link("bell", "การแจ้งเตือน", value: push.isOn ? "เปิด" : "ปิดในเครื่องนี้") { AcctNotifyView() }
+                        RowLine()
                     }
                     Toggle(isOn: $sound) { InfoRow(icon: "speaker.wave.2", title: "เสียงในแอป") { EmptyView() } }
                         .toggleStyle(SpringSwitch())
                         .onChange(of: sound) { _, on in if on { Sounds.shared.play(.chat) } }
-                    if session.isLoggedIn {
-                        RowLine()
-                        link("ellipsis.circle", "แจ้งเตือนเรื่องอื่น") { AcctNotifyView() }
-                    }
                 }
                 GroupLabel(text: "หน้าจอ")
                 Segments(items: AppTheme.allCases.map { ($0.rawValue, $0.label) }, selection: $theme)
@@ -276,22 +261,6 @@ struct PhoneSettings: View {
         ["google": "Google", "apple": "Apple", "line": "LINE", "email": "อีเมล"][session.user?.via ?? ""]
     }
 
-    private func toggle(_ icon: String, _ title: String, _ key: WritableKeyPath<NotifySettings, Bool>) -> some View {
-        Toggle(isOn: Binding(get: { notify?[keyPath: key] ?? true }, set: { v in
-            guard var n = notify else { return }
-            let before = n
-            n[keyPath: key] = v
-            notify = n
-            Task {
-                do { try await APIClient.shared.send("/account/notify-prefs", method: "PUT", json: n.json); error = nil } catch {
-                    notify = before
-                    self.error = error.localizedDescription
-                }
-            }
-        })) { InfoRow(icon: icon, title: title) { EmptyView() } }
-            .toggleStyle(SpringSwitch())
-    }
-
     private func link<D: View>(_ icon: String, _ title: String, value: String? = nil, @ViewBuilder to: @escaping () -> D) -> some View {
         NavigationLink { to() } label: { InfoRow(icon: icon, title: title) { RowNext(value: value) } }.buttonStyle(RowPress())
     }
@@ -299,10 +268,8 @@ struct PhoneSettings: View {
     private func load() async {
         await push.refresh()
         guard session.isLoggedIn else { return }
-        async let n = try? APIClient.shared.getIfAvailable("/account/notify-prefs", as: NotifyResponse.self)
         async let b = try? APIClient.shared.get("/blocks", as: BlocksResponse.self)
         async let r = try? APIClient.shared.get("/account/refund-account", as: SavedRefundResponse.self)
-        notify = (await n)?.prefs
         blocked = (await b)?.shopIds.count
         refund = (await r)?.saved
     }

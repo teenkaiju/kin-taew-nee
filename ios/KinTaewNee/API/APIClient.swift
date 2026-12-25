@@ -8,6 +8,9 @@ struct APIError: LocalizedError {
     let code: String?
     let needs: Bool
 
+    /// ข้อความเดียวกับเว็บ (src/lib/api.ts OFFLINE)
+    static let offline = "ต่ออินเทอร์เน็ตไม่ได้ ตรวจสอบเน็ตแล้วลองใหม่"
+
     var errorDescription: String? { message }
 }
 
@@ -239,12 +242,19 @@ final class APIClient {
         }
     }
 
+    /// เน็ตหลุดหรือช้าเกิน: ข้อความไทยเดียวกันทุกหน้า (ยกเลิกเองไม่นับ)
+    private func reach(_ req: URLRequest) async throws -> (Data, URLResponse) {
+        do { return try await URLSession.shared.data(for: req) } catch let e as URLError where e.code != .cancelled {
+            throw APIError(status: 0, message: APIError.offline, code: "offline", needs: false)
+        }
+    }
+
     private func perform(_ build: (String?) -> URLRequest) async throws -> (Data, HTTPURLResponse) {
         let token = await tokens.validAccessToken()
-        let (data, res) = try await URLSession.shared.data(for: build(token))
+        let (data, res) = try await reach(build(token))
         guard let http = res as? HTTPURLResponse else { throw APIError(status: 0, message: "เชื่อมต่อไม่ได้", code: nil, needs: false) }
         if http.statusCode == 401, token != nil, Self.code(data) == "invalid_token", let fresh = await tokens.refresh() {
-            let (data2, res2) = try await URLSession.shared.data(for: build(fresh))
+            let (data2, res2) = try await reach(build(fresh))
             if let http2 = res2 as? HTTPURLResponse { return (data2, http2) }
         }
         return (data, http)

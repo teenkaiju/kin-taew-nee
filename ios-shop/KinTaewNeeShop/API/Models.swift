@@ -105,6 +105,8 @@ struct MyShop: Decodable, Hashable {
     let description: String?
     let phone: String?
     let cuisine: String?
+    /// หมวดที่ร้านเลือกเอง · nil = ระบบจัดจากเมนู
+    let foodGroups: [String]?
     var imageUrl: String?
     let lat: Double?
     let lng: Double?
@@ -152,6 +154,16 @@ struct MyShop: Decodable, Hashable {
     func extraMinutes(_ now: Int) -> Int { (busyUntil ?? 0) > now ? (busyExtraMin ?? 0) : 0 }
     func deliveryPaused(_ now: Int) -> Bool { (deliveryPauseUntil ?? 0) > now }
     func busy(_ now: Int) -> Bool { extraMinutes(now) > 0 || deliveryPaused(now) }
+}
+
+/// ความคืบหน้าการตั้งร้าน (GET /shop/setup)
+struct ShopSetup: Decodable {
+    struct Steps: Decodable { let cover: Bool; let menu: Bool; let photos: Bool; let hours: Bool; let groups: Bool }
+    let menus: Int
+    let photos: Int
+    /// หมวดที่ระบบจัดให้จากชื่อเมนู
+    let auto: [String]
+    let steps: Steps
 }
 
 struct ShopResponse: Decodable { let shop: MyShop?; let role: ShopRole? }
@@ -358,6 +370,8 @@ struct DeliveryJob: Decodable, Identifiable, Hashable {
     let queueNo: Int?
     let updatedAt: Int?
     let items: [Item]
+    /// มีเฉพาะตอนกำลังไปส่ง
+    let phone: String?
     var active: Bool { status == "preparing" || status == "delivering" }
 }
 struct DeliveriesResponse: Decodable {

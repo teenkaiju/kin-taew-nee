@@ -4,7 +4,7 @@
  */
 import type { Env, Shop } from "../types.ts";
 import type { MenuDoc, ShopDoc } from "../../shared/food-search.ts";
-import { isFoodGroup, shopGroups } from "../../shared/dishes.ts";
+import { groupsOf } from "../../shared/dishes.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 import { listedSql } from "../../shared/shop-hold.ts";
 import { now } from "./auth.ts";
@@ -84,7 +84,7 @@ export async function foodIndex(env: Env): Promise<Index> {
   const shops = raw.map((s): ShopDoc => ({
     id: s.id,
     name: s.name,
-    groups: shopGroups(names.get(s.id) ?? [], isFoodGroup(s.cuisine) ? s.cuisine : null),
+    groups: groupsOf(s, names.get(s.id) ?? []),
     ready: shopOf.get(s.id)!.open,
     rating: s.rating_count ? (s.rating_sum ?? 0) / s.rating_count : null,
     orders: sold.get(s.id) ?? 0,
@@ -92,4 +92,11 @@ export async function foodIndex(env: Env): Promise<Index> {
   const next = { at: t, soldAt: keepSold ? old.soldAt : t, sold, shops, menus, rows };
   CACHE.set(env.DB, next);
   return next;
+}
+
+/** หมวดของร้านในรายการร้าน · ร้านทดลองไม่อยู่ในดัชนี ใช้หมวดที่ร้านเลือกไว้ */
+export async function groupsByShop(env: Env) {
+  const { shops } = await foodIndex(env);
+  const by = new Map(shops.map((s) => [s.id, s.groups]));
+  return (s: Shop) => by.get(s.id) ?? groupsOf(s, []);
 }

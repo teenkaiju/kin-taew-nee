@@ -9,38 +9,6 @@
 }
 
 /* ---------- หัวหน้า: ปุ่มกลับซ้าย ชื่อกลาง ---------- */
-.acb-head {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  display: grid;
-  grid-template-columns: 96px 1fr 96px;
-  align-items: center;
-  min-height: 48px;
-  padding: max(4px, env(safe-area-inset-top)) 12px 4px;
-  background: #f2f2f3;
-}
-.acb-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 44px;
-  padding-right: 6px;
-  color: #0a0a0a;
-  font-size: 16px;
-  text-decoration: none;
-  justify-self: start;
-}
-.acb-head h1 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.3;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
 .acb-body.phone-body {
   padding: 4px 16px 24px;
@@ -541,8 +509,5 @@
 @media (max-width: 360px) {
   .acb-stat dd {
     font-size: 20px;
-  }
-  .acb-head {
-    grid-template-columns: 76px 1fr 76px;
   }
 }

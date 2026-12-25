@@ -81,12 +81,12 @@ export default function ReportPage() {
   const hours = fillHours(r.hours_today);
   const hmax = Math.max(1, ...hours.map((x) => x.revenue));
   const hourly = hours.length ? (
-    <div className="shop-week" role="img" aria-label={t("กราฟยอดขายวันนี้รายชั่วโมง")}>
+    <div className="shop-week hours" role="img" aria-label={t("กราฟยอดขายวันนี้รายชั่วโมง")}>
       {hours.map((x) => (
         <div key={x.h} title={`${x.h}:00 · ${baht(x.revenue)} · ${t("{n} ออเดอร์", { n: x.orders })}`}>
           {x.revenue === hmax && <span className="top">{baht(x.revenue)}</span>}
           <span className={`bar${x.revenue === hmax ? " now" : ""}`} style={{ height: `${Math.max(2, (x.revenue / hmax) * 80)}%` }} />
-          <span className="d">{x.h}</span>
+          <span className="d">{x.h}:00</span>
         </div>
       ))}
     </div>

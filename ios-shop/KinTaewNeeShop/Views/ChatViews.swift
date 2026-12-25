@@ -104,7 +104,7 @@ struct ChatsView: View {
                 if let status {
                     HStack(spacing: 6) {
                         Pill.order(status)
-                        if wait > 0 { Pill(text: "รอตอบ \(wait) นาที", tone: .bad) }
+                        if wait > 0 { Pill(text: "รอตอบ \(waitText(wait))", tone: .bad) }
                     }
                 }
             }

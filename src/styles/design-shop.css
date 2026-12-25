@@ -1511,6 +1511,13 @@
   justify-content: flex-end;
   gap: 4px;
 }
+/* ขายได้ไม่กี่ชั่วโมง แท่งต้องไม่กว้างจนดูเป็นแถบสี */
+.shop-week.hours {
+  overflow-x: auto;
+}
+.shop-week.hours > div {
+  flex: 0 0 36px;
+}
 .shop-week .bar {
   width: 100%;
   border-radius: 6px 6px 0 0;
