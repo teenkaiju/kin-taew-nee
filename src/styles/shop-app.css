@@ -1533,6 +1533,108 @@ button.sa-note {
 .sa-uses li > :nth-child(n + 3) {
   text-align: right;
 }
+/* วันหยุดร้าน */
+.sa-card {
+  padding: 16px;
+  border-radius: 20px;
+  background: #fff;
+}
+.sa-holiday {
+  display: grid;
+  gap: 14px;
+  align-items: start;
+}
+@media (min-width: 1000px) {
+  .sa-holiday {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.sa-holiday-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+}
+.sa-holiday-row + .sa-holiday-row {
+  border-top: 1px solid var(--sa-hair);
+}
+.sa-holiday-row .txt {
+  flex: 1;
+  display: grid;
+}
+.month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.month-head button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sa-bg);
+  color: var(--sa-ink);
+  font: inherit;
+  font-size: 22px;
+  cursor: pointer;
+}
+.month-head button:disabled {
+  opacity: 0.35;
+}
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 2px;
+  margin-top: 6px;
+}
+.month-grid .wd {
+  padding: 6px 0;
+  color: var(--sa-muted);
+  font-size: 13px;
+  text-align: center;
+}
+.month-grid button {
+  position: relative;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sa-ink);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.month-grid button:disabled {
+  color: var(--sa-dim);
+  cursor: default;
+}
+.month-grid .on {
+  background: var(--sa-tint);
+}
+.month-grid .edge {
+  border-radius: 12px;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 700;
+}
+.month-grid [class*="m-"]::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  left: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #991b1b;
+}
+.month-grid .m-part::after {
+  background: none;
+  border: 1.5px solid #991b1b;
+}
+.month-grid .edge::after {
+  border-color: #fff;
+  background: #fff;
+}
 .sa-links {
   display: flex;
   flex-wrap: wrap;
@@ -2274,6 +2376,9 @@ body:has(.sa-bulk) .toast:not(.top) {
   flex-wrap: wrap;
   gap: 8px;
   margin: 4px 0;
+}
+.sa-chips + .input {
+  margin-top: 4px;
 }
 .sa-chips .chip {
   min-height: 44px;

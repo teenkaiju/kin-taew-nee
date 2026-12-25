@@ -7,7 +7,7 @@ import { isShopOpen, parseHours } from "../../shared/hours.ts";
 import { now } from "./auth.ts";
 import { unseal } from "../lib/vault.ts";
 import { busyState, withBusy } from "../../shared/busy.ts";
-import { closureNotice, parseClosures } from "../../shared/closures.ts";
+import { closureNotice, parseClosures, partNotice } from "../../shared/closures.ts";
 
 /** key ในฐานข้อมูล → URL รูป: เก็บใน D1/R2 ("images/…") หรือไฟล์ static ของเว็บ ("/demo-photos/…") */
 export const imageUrl = (key: string | null | undefined) => (!key ? null : key.startsWith("/") ? key : `/api/img/${key}`);
@@ -43,6 +43,8 @@ export function publicShop(raw: Shop) {
     busy: { extra_min: busy.extra_min, delivery_paused_until: busy.delivery_paused_until, delivery_offered: Boolean(raw.accept_delivery) },
     /** หยุดวันนี้ หรือวันหยุดที่จะถึงภายใน 7 วัน: {from,to,note,now,reopen} */
     closure: closureNotice(parseClosures(s.closures ?? null), t),
+    /** หยุดบางช่วงหรืองดบางบริการ (แอปรุ่นเก่าไม่รู้จัก ข้ามไป) */
+    closure_part: partNotice(parseClosures(s.closures ?? null), t),
   };
 }
 

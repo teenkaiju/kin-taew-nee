@@ -39,7 +39,7 @@ import { helpGuard, helpShop } from "../services/help.ts";
 import { supportUnreadForShop } from "./support.ts";
 import { hideShopMoney, isStaffOnly, staffGuard, staffShop } from "../services/staff.ts";
 import { busyUpdate } from "../../shared/busy.ts";
-import { cleanClosures, parseClosures } from "../../shared/closures.ts";
+import { cleanClosures, keepExtras, parseClosures } from "../../shared/closures.ts";
 import { holdState } from "../../shared/shop-hold.ts";
 import { parseReviewTags } from "../../shared/review-tags.ts";
 
@@ -241,7 +241,7 @@ shop.patch("/", async (c) => {
   if ("queue_auto" in b) set("queue_auto", b.queue_auto ? 1 : 0);
   if ("delivery_config" in b) set("delivery_config", JSON.stringify(parseDeliveryConfig(JSON.stringify(b.delivery_config))));
   // วันหยุดร้าน: ทิ้งช่วงที่จบแล้ว/ไกลเกิน 1 ปี · ว่าง = ไม่มีวันหยุด
-  if ("closures" in b) set("closures", JSON.stringify(cleanClosures(b.closures, now())));
+  if ("closures" in b) set("closures", JSON.stringify(cleanClosures(keepExtras(b.closures, parseClosures(s.closures ?? null)), now())));
   if (!sets.length) return c.json({ shop: viewFor(c, s) });
   await c.env.DB.prepare(`UPDATE shops SET ${sets.join(", ")} WHERE id = ?`)
     .bind(...vals, s.id)

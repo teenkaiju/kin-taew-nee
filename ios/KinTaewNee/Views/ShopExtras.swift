@@ -55,7 +55,7 @@ struct ShopStatusExtras: View {
     let shop: ShopDetail.Shop
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let c = shop.closure { ClosureBox(closure: c) }
+            ShopClosures(shop: shop)
             Text(ShopTime.openLine(shop)).font(.kSubheadline).foregroundStyle(shop.isOpen ? Theme.ok : Theme.bad)
             if shop.isOpen, shop.busy?.deliveryOffered == true, let until = shop.busy?.deliveryPausedUntil {
                 NoteBox(text: "ร้านพักการส่งชั่วคราวถึง \(ShopTime.fmt(ShopTime.clock(until).minute)) · รับที่ร้านหรือกินที่ร้านได้ตามปกติ", tone: .warn)
@@ -64,6 +64,35 @@ struct ShopStatusExtras: View {
                 Text("ร้านยุ่งอยู่ เวลารอรวมเวลาที่ร้านบวกไว้แล้ว").font(.kFootnote).foregroundStyle(Theme.muted)
             }
         }
+    }
+}
+
+/// ป้ายวันหยุดทั้งหมดของร้าน: ทั้งวัน แล้วตามด้วยบางช่วงหรือบางบริการ
+struct ShopClosures: View {
+    let shop: ShopDetail.Shop
+    var body: some View {
+        if let c = shop.closure { ClosureBox(closure: c) }
+        if shop.closure?.now != true, let p = shop.closurePart { PartClosureBox(closure: p) }
+    }
+}
+
+/// "26 ธ.ค. งดร้านส่ง 13:00–15:00"
+struct PartClosureBox: View {
+    let closure: PartClosure
+    private var what: String {
+        let time = closure.at.flatMap { $0.count == 2 ? "\(ShopTime.fmt($0[0]))–\(ShopTime.fmt($0[1]))" : nil }
+        guard let only = closure.only else { return "ร้านหยุด \(time ?? "")" }
+        let names = [("pickup", "รับที่ร้าน"), ("delivery", "ร้านส่ง"), ("dinein", "กินที่ร้าน")].filter { only.contains($0.0) }.map(\.1).joined(separator: ", ")
+        return ["งด\(names)", time ?? "ทั้งวัน"].joined(separator: " ")
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(closure.now ? "ตอนนี้" : ShopTime.closureText(closure.from, closure.to)) \(what)").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.warn)
+            if let n = closure.note, !n.isEmpty { Text(n).font(.kFootnote).foregroundStyle(Theme.ink) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 

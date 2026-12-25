@@ -224,6 +224,21 @@ final class PhoneTests: XCTestCase {
         shot("19f-code-stats")
     }
 
+    /// วันหยุด: เลือกพรุ่งนี้ หยุดบางช่วง ซ้ำ 4 สัปดาห์ แล้วลบ
+    func test2Holidays() {
+        open("holidays")
+        see("หยุดแบบไหน")
+        shot("19g-holidays")
+        tap(app.buttons["พรุ่งนี้"].firstMatch, "พรุ่งนี้")
+        tap(app.buttons["บางช่วงเวลา"].firstMatch, "บางช่วงเวลา")
+        tap(app.buttons["4 สัปดาห์"].firstMatch, "4 สัปดาห์")
+        see("ซ้ำ 4 สัปดาห์")
+        shot("19h-holiday-form")
+        tap(app.buttons["บันทึกวันหยุด"].firstMatch, "บันทึกวันหยุด")
+        see("13:00–15:00")
+        shot("19i-holiday-saved")
+    }
+
     /// แผงเมนู ＋ ในแชทลูกค้า: 6 ปุ่ม แจ้งเวลา และเสนอเมนูแทนราคาเท่ากัน
     func test2ChatPanel() {
         open("?chat=ci-o2")

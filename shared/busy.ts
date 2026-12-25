@@ -4,6 +4,8 @@
  * - พักร้านส่ง 15 / 30 นาที → ลูกค้าเลือก "ร้านส่ง" ไม่ได้ชั่วคราว (รับที่ร้าน/กินที่ร้านยังได้)
  * หมดเวลาแล้วกลับปกติเอง ไม่ต้องมี cron
  */
+import { withClosures } from "./closures.ts";
+
 export const BUSY_EXTRA_OPTIONS = [10, 20] as const;
 export const BUSY_EXTRA_SEC = 60 * 60;
 export const DELIVERY_PAUSE_OPTIONS = [15, 30] as const;
@@ -20,8 +22,9 @@ export function busyState(s: BusyFields, t: number): BusyState {
 
 export const isBusy = (b: BusyState) => b.extra_min > 0 || b.delivery_paused_until != null;
 
-/** ร้านตามที่ลูกค้าเห็นตอนนี้: เวลาทำรวมเวลาที่บวก · ปิดร้านส่งถ้าพักอยู่ */
-export function withBusy<S extends BusyFields & { prep_minutes: number; accept_delivery: number }>(s: S, t: number): S {
+/** ร้านตามที่ลูกค้าเห็นตอนนี้: เวลาทำรวมเวลาที่บวก · ปิดร้านส่งถ้าพักอยู่ · งดบริการตามวันหยุดที่ตั้งไว้ */
+export function withBusy<S extends BusyFields & { prep_minutes: number; accept_delivery: number; closures?: string | null }>(raw: S, t: number): S {
+  const s = withClosures(raw, t);
   const b = busyState(s, t);
   if (!isBusy(b)) return s;
   return { ...s, prep_minutes: s.prep_minutes + b.extra_min, accept_delivery: b.delivery_paused_until ? 0 : s.accept_delivery };

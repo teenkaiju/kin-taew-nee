@@ -129,7 +129,7 @@ private struct PhoneShop: View {
     }
 
     @ViewBuilder private var notices: some View {
-        if let c = shop.closure { ClosureBox(closure: c) }
+        ShopClosures(shop: shop)
         if !shop.isOpen && shop.closure?.now != true { NoteBox(text: "ร้านปิดอยู่ ดูเมนูได้ แต่ยังสั่งไม่ได้", tone: .warn) }
         if shop.isOpen, shop.busy?.deliveryOffered == true, let until = shop.busy?.deliveryPausedUntil {
             NoteBox(text: "ร้านพักการส่งชั่วคราวถึง \(ShopTime.fmt(ShopTime.clock(until).minute)) รับที่ร้านหรือกินที่ร้านได้ตามปกติ", tone: .warn)
