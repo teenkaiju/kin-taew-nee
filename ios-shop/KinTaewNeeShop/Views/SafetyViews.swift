@@ -154,8 +154,8 @@ struct CustomerFlag: View {
         Menu {
             Button("แจ้งทีมงาน", systemImage: "exclamationmark.bubble") { reporting = true }
             if owner { Button("บล็อกลูกค้า", systemImage: "hand.raised", role: .destructive) { blocking = true } }
-        } label: { Image(systemName: "flag") }
-            .accessibilityLabel("แจ้งหรือบล็อกลูกค้า")
+        // ชื่อปุ่มอยู่ในตัวปุ่มเอง: ใส่ครอบข้างนอกแล้วระบบเห็นเป็นปุ่มซ้อนปุ่ม VoiceOver กดไม่ติด
+        } label: { Label("แจ้งหรือบล็อกลูกค้า", systemImage: "flag").labelStyle(.iconOnly) }
             .confirm("แจ้งทีมงานเรื่อง \(name)", isPresented: $reporting) {
                 ForEach(Self.reasons, id: \.self) { r in Button(r) { send("report-customer", ["reason": r], "ส่งแล้ว ทีมงานจะตรวจ") } }
                 Button("ยกเลิก", role: .cancel) {}
