@@ -21,6 +21,7 @@ const RAW = {
 export type FoodGroup = keyof typeof RAW;
 export type Dish = { name: string; group: FoodGroup; words: string[] };
 export const FOOD_GROUPS = Object.keys(RAW) as FoodGroup[];
+export const isFoodGroup = (v: unknown): v is FoodGroup => (FOOD_GROUPS as unknown[]).includes(v);
 
 /** คำที่หมายถึงทั้งหมวด */
 export const GROUP_WORDS: Partial<Record<FoodGroup, string[]>> = {

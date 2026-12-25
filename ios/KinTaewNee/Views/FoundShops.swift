@@ -1,0 +1,113 @@
+import SwiftUI
+
+/// ผลค้นหา: ร้านที่ตรงคำค้นเรียงแล้ว พร้อมเมนูที่ตรงในแต่ละร้าน (เหมือนเว็บ lib/food-search.ts)
+struct FoodFound {
+    let term: String
+    let fixed: String?
+    private let rank: [String: Int]
+    private let hits: [String: FoundShop]
+    private let similar: [String]
+
+    var isEmpty: Bool { rank.isEmpty }
+
+    static func reply(_ term: String) async throws -> SearchResponse {
+        let q = term.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? term
+        return try await APIClient.shared.get("/search?q=\(q)", as: SearchResponse.self)
+    }
+
+    /// shops = รายการร้านบนจอ · ร้านทดลองไม่อยู่ในคำตอบของเซิร์ฟเวอร์ จึงเทียบชื่อเอง (เห็นเฉพาะบัญชีทดลอง)
+    init(term: String, reply r: SearchResponse, shops: [ShopSummary], demo: Bool) {
+        self.term = term
+        fixed = r.query.fixed ? r.query.text : nil
+        similar = r.similar.map(\.shopId)
+        var rank = Dictionary(r.results.enumerated().map { ($1.shopId, $0) }) { a, _ in a }
+        if demo {
+            for s in shops where rank[s.id] == nil && s.name.localizedCaseInsensitiveContains(term) { rank[s.id] = rank.count }
+        }
+        self.rank = rank
+        hits = Dictionary(r.results.map { ($0.shopId, $0) }) { a, _ in a }
+    }
+
+    /// ไม่เจอเลย = ร้านที่สั่งได้ตอนนี้แทน
+    func has(_ id: String) -> Bool { isEmpty ? similar.contains(id) : rank[id] != nil }
+    func order(_ id: String) -> Int { rank[id] ?? similar.firstIndex(of: id) ?? 999 }
+    func hit(_ id: String) -> FoundShop? { hits[id].flatMap { $0.items.isEmpty ? nil : $0 } }
+}
+
+/// บรรทัดบนผลค้นหา: เจอกี่ร้าน แก้คำให้หรือไม่ · ไม่เจอ = บอกตรง ๆ แล้วเสนอร้านที่สั่งได้
+struct SearchNote: View {
+    let found: FoodFound
+    let count: Int
+    var body: some View {
+        if found.isEmpty {
+            VStack(spacing: 4) {
+                Text("ยังไม่มีร้านขาย “\(found.term)”").font(.kTitle3).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+                Text(count > 0 ? "ร้านที่สั่งได้ตอนนี้" : "ลองคำสั้นลง หรือค้นชื่ออื่น").font(.kCallout).foregroundStyle(Theme.muted)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 20).padding(.bottom, 6)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("เจอ \(count) ร้าน").font(.kHeadline).foregroundStyle(Theme.ink)
+                if let w = found.fixed { Text("แสดงผลของ “\(w)”").font(.kSubheadline).foregroundStyle(Theme.muted).lineLimit(1) }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+}
+
+/// การ์ดร้านในผลค้นหา: การ์ดร้านเดิม + เมนูที่ตรงคำค้นไม่เกิน 3 อย่างในการ์ดเดียวกัน
+struct FoundShopCard: View {
+    let shop: ShopSummary
+    let distance: String?
+    let hit: FoundShop?
+    let fav: Bool
+    let onFav: () -> Void
+
+    private static let most = 3
+    private var menus: ArraySlice<FoundMenu> { (hit?.items ?? []).prefix(Self.most) }
+    private var more: Int { (hit?.count ?? 0) - menus.count }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavigationLink(value: Route.shop(shop.id)) {
+                ShopCard(shop: shop, distance: distance, fav: fav, bare: true, onFav: onFav)
+            }
+            .buttonStyle(.plain)
+            if !menus.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(menus) { m in
+                        RowLine()
+                        menuRow(m)
+                    }
+                    if more > 0 {
+                        RowLine()
+                        link { Text("ดูอีก \(more) เมนูในร้านนี้").font(.kSubheadline).foregroundStyle(Theme.muted) }
+                    }
+                }
+                .padding(.horizontal, 12).padding(.bottom, 4)
+            }
+        }
+        .cardSurface(radius: Theme.radius, shadow: 0.05, blur: 8, y: 3)
+    }
+
+    private func menuRow(_ m: FoundMenu) -> some View {
+        let off = !m.available || !shop.isOpen
+        return link {
+            HStack(spacing: 10) {
+                if let path = m.imageUrl { Thumb(path: path, size: 40, radius: 10) }
+                Text(m.name).font(.kCallout).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                Text(m.available ? baht(m.price) : "หมด").font(.kCallout.weight(.semibold))
+            }
+            .foregroundStyle(off ? Theme.muted : Theme.ink)
+        }
+    }
+
+    private func link<L: View>(@ViewBuilder _ label: () -> L) -> some View {
+        NavigationLink(value: Route.shop(shop.id)) {
+            label().frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(RowPress())
+        .accessibilityElement(children: .combine)
+    }
+}

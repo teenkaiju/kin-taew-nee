@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dishOf, shopGroups } from "../../shared/dishes.ts";
-import { fromEnglishKeys, readQuery, searchFood, type MenuDoc, type ShopDoc } from "../../shared/food-search.ts";
+import { fromEnglishKeys, readQuery, searchFood, suggestFood, type MenuDoc, type ShopDoc } from "../../shared/food-search.ts";
 
 const DATA: Record<string, string[]> = {
   "ข้าวขาหมู SPK": ["ข้าวขาหมู", "บะหมี่ขาหมูจัมโบ้", "คากิ"],
@@ -17,6 +17,7 @@ const make = (closed: string[] = []) => {
   return { shops, menus };
 };
 const { shops, menus } = make();
+const ids = (q: string) => searchFood(q, shops, menus).shops.map((s) => s.id);
 const items = (q: string) => searchFood(q, shops, menus).items;
 
 test("เมนูเข้าหมวดจากชื่อ: คำยาวชนะ · ร้านมีได้หลายหมวด · น้ำของร้านข้าวไม่นับ", () => {
@@ -40,8 +41,8 @@ test("ค้นหา: เว้นวรรค สะกดผิด วรร�
 
 test("ค้นหา: คำของหมวดได้ทั้งหมวด · ชื่อร้าน · ไม่มีเมนูนี้ = เสนอร้านใกล้เคียง · คำแปลก ๆ ไม่ได้ผลมั่ว", () => {
   assert.ok(items("เส้น").includes("บะหมี่ขาหมูจัมโบ้") && items("เส้น").includes("เกาเหลาเรือ"));
-  assert.deepEqual(searchFood("อีสาน", shops, menus).shops, ["ป้าน้อย"]);
-  assert.deepEqual(searchFood("ลุงชัย", shops, menus).shops, ["ก๋วยเตี๋ยวเรือลุงชัย"]);
+  assert.deepEqual(ids("อีสาน"), ["ป้าน้อย"]);
+  assert.deepEqual(ids("ลุงชัย"), ["ก๋วยเตี๋ยวเรือลุงชัย"]);
   const ramen = searchFood("ราเมน", shops, menus);
   assert.deepEqual([ramen.items, ramen.similar.includes("ก๋วยเตี๋ยวเรือลุงชัย")], [[], true]);
   assert.deepEqual(items("พิซซ่า"), []);
@@ -53,4 +54,27 @@ test("เรียงผล: ร้านที่สั่งได้ตอน
   const d = make(["ครัวแม่ศรี"]);
   d.menus.push({ id: "กะเพราหม้อไฟ", shop_id: "ป้าน้อย", name: "หมูกะเพรากรอบ", ready: true });
   assert.equal(searchFood("กะเพรา", d.shops, d.menus).items[0], "กะเพราหม้อไฟ");
+});
+
+test("ผลเป็นร้าน: เมนูที่ตรงอยู่ใต้ร้านนั้น · ร้านที่ขายตรงกว่ามาก่อน · ร้านปิดหรือเมนูหมดอยู่ท้าย", () => {
+  const r = searchFood("เส้น", shops, menus).shops;
+  assert.equal(r[0].id, "ก๋วยเตี๋ยวเรือลุงชัย");
+  assert.deepEqual(r.find((s) => s.id === "ข้าวขาหมู SPK")!.items, ["บะหมี่ขาหมูจัมโบ้"]);
+  const d = make();
+  d.menus.push({ id: "ขาหมูแม่ศรี", shop_id: "ครัวแม่ศรี", name: "ข้าวขาหมู", ready: true });
+  for (const m of d.menus) if (m.shop_id === "ข้าวขาหมู SPK") m.ready = false; // หมดทั้งร้าน
+  assert.deepEqual(
+    searchFood("ข้าวขาหมู", d.shops, d.menus).shops.map((s) => s.id),
+    ["ครัวแม่ศรี", "ข้าวขาหมู SPK"]
+  );
+});
+
+test("คำแนะนำระหว่างพิมพ์: เฉพาะที่มีขายจริง · พิมพ์ผิดแนะนำคำที่ถูก · มีชื่อร้าน", () => {
+  const s = (q: string) => suggestFood(q, shops, menus).map((x) => x.text);
+  assert.equal(s("กระเพรา")[0], "กะเพรา");
+  assert.ok(s("กระเ").includes("กะเพรา"), "พิมพ์ยังไม่จบก็ต้องเจอ");
+  assert.ok(suggestFood("", shops, menus).every((x) => x.kind === "group" && x.shops > 0));
+  assert.ok(s("ก๋ว").includes("ก๋วยเตี๋ยว") && s("ก๋ว").includes("ก๋วยเตี๋ยวเรือลุงชัย"));
+  assert.ok(!s("ข้าว").includes("ข้าวหน้าเป็ด"), "ไม่มีร้านขายต้องไม่แนะนำ");
+  assert.deepEqual(s("พิซซ่า"), []);
 });

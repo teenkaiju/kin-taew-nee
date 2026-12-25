@@ -3646,4 +3646,12 @@ export const EN: Record<string, string> = {
   ร้านนี้ไม่รับออเดอร์จากบัญชีของคุณ: "This shop isn't taking orders from your account",
   "บัญชีนี้เป็นเจ้าของร้าน ลบได้ในแอปร้านค้าหรือเว็บร้านค้า (ร้านจะปิดถาวร)": "This account owns a shop. Delete it in the shop app or shop website (the shop closes for good)",
   "ร้านยังมีเรื่องร้องเรียนที่ทีมงานตรวจอยู่ รอให้ปิดเรื่องก่อน": "Our team is still checking a complaint about your shop. Wait until it is closed",
+  "ยังไม่มีร้านขาย “{q}”": "No shop sells “{q}” yet",
+  ร้านที่สั่งได้ตอนนี้: "Shops you can order from now",
+  "ลองคำสั้นลง หรือค้นชื่ออื่น": "Try a shorter word or another name",
+  "เจอ {n} ร้าน": "{n} shops found",
+  "แสดงผลของ “{q}”": "Showing results for “{q}”",
+  "ดูอีก {n} เมนูในร้านนี้": "{n} more matching items in this shop",
+  "ค้นหา “{q}”": "Search “{q}”",
+  กำลังค้นหา: "Searching",
 };

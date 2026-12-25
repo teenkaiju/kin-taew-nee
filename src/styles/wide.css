@@ -546,6 +546,9 @@
     grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
     gap: 12px;
   }
+  .w-shops:has(.shop-found) {
+    align-items: start;
+  }
   .w-home-side .again-row {
     grid-template-columns: 1fr;
   }

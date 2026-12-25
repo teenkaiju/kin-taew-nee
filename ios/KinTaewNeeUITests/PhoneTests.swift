@@ -105,7 +105,13 @@ final class PhoneTests: XCTestCase {
         shot("04-search")
         app.typeText("ข้าว")
         sleep(2)
-        shot("05-search-found")
+        sees("ค้นหา “ข้าว”", "คำแนะนำระหว่างพิมพ์")
+        shot("05-search-typing")
+        app.typeText("\n")
+        sleep(3)
+        sees("ร้าน", "ผลค้นหาเป็นร้าน")
+        XCTAssertTrue(any("ข้าวมันไก่ต้ม") != nil, "ในการ์ดร้านไม่มีเมนูที่ตรงคำค้น")
+        shot("06-search-shops")
     }
 
     func testTabs() {

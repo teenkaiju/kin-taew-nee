@@ -113,37 +113,119 @@ export function textScore(q: Query, name: string, description = ""): number {
 const pull = (x: { rating?: number | null; orders?: number; km?: number | null }) =>
   Math.min(6, Math.log2(1 + (x.orders ?? 0))) + (x.rating ?? 0) * 0.8 - Math.min(5, x.km ?? 0);
 
-export type Found = { query: Query; shops: string[]; items: string[]; similar: string[] };
+/** ร้านหนึ่งในผลค้นหา · items = เมนูที่ตรงคำค้น เรียงแล้ว (ว่าง = ตรงที่ชื่อร้านอย่างเดียว) */
+export type ShopHit = { id: string; score: number; named: boolean; items: string[] };
+export type Suggestion = { text: string; kind: "dish" | "group" | "shop"; shop_id?: string; shops: number };
+export type Found = { query: Query; shops: ShopHit[]; items: string[]; similar: string[] };
+
+/**
+ * ผลเป็น "ร้าน" เหมือนแอปสั่งอาหารทั่วไป: ร้านที่สั่งได้ก่อน → ความตรงของเมนูหรือชื่อร้าน → จำนวนเมนูที่ตรง → ยอดสั่ง ดาว ระยะ
+ * เมนูในร้านเรียงแบบเดียวกัน หน้าจอโชว์ 3 อย่างแรก
+ */
 export function searchFood(raw: string, shops: ShopDoc[], menus: MenuDoc[]): Found {
   const query = readQuery(raw);
-  const shopOf = new Map(shops.map((s) => [s.id, s]));
-  const rank = <T extends { ready: boolean }>(list: T[], score: (x: T) => number, extra: (x: T) => number) =>
-    list
-      .map((x) => ({ x, s: score(x) }))
-      .filter((r) => r.s > 0)
-      .sort((a, b) => Number(b.x.ready) - Number(a.x.ready) || b.s - a.s || extra(b.x) - extra(a.x))
-      .map((r) => r.x);
-  const items = rank(
-    menus,
-    (m) => textScore(query, m.name, m.description),
-    (m) => pull(shopOf.get(m.shop_id) ?? {}) + Math.min(6, Math.log2(1 + (m.orders ?? 0)))
-  );
-  const group = query.group ?? (query.dish && items.length === 0 ? query.dish.group : null);
-  const sells = new Set(items.map((m) => m.shop_id));
-  const named = rank(
-    shops,
-    (s) => Math.max(textScore({ ...query, dish: null, group: null }, s.name), query.group && s.groups.includes(query.group) ? 45 : 0),
-    pull
-  );
-  // ไม่มีเมนูนี้เลย: บอกตรง ๆ แล้วเสนอร้านหมวดเดียวกันที่เปิดอยู่
-  const similar = named.length || items.length ? [] : rank(shops, (s) => (group ? (s.groups.includes(group) ? 1 : 0) : 1), pull).filter((s) => s.ready);
+  if (!squash(query.text)) return { query, shops: [], items: [], similar: [] };
+  const plain = { ...query, dish: null, group: null };
+  const hits = menus
+    .map((m) => ({ m, s: textScore(query, m.name, m.description) }))
+    .filter((h) => h.s > 0)
+    .sort((a, b) => Number(b.m.ready) - Number(a.m.ready) || b.s - a.s || (b.m.orders ?? 0) - (a.m.orders ?? 0));
+  const by = new Map<string, typeof hits>();
+  for (const h of hits) {
+    const l = by.get(h.m.shop_id);
+    if (l) l.push(h);
+    else by.set(h.m.shop_id, [h]);
+  }
+  const found = shops
+    .map((shop) => {
+      const mine = by.get(shop.id) ?? [];
+      const name = textScore(plain, shop.name);
+      const group = query.group && shop.groups[0] === query.group ? 45 : 0;
+      return { shop, mine, named: name >= 55, score: Math.max(name, group, ...mine.map((h) => h.s)) };
+    })
+    .filter((r) => r.score > 0)
+    .sort(
+      (a, b) =>
+        // ร้านเปิดแต่เมนูที่ค้นหมด มาหลังร้านที่สั่งได้
+        Number(can(b)) - Number(can(a)) ||
+        Number(b.shop.ready) - Number(a.shop.ready) ||
+        b.score - a.score ||
+        b.mine.length - a.mine.length ||
+        pull(b.shop) - pull(a.shop)
+    );
+  const order = new Map(found.map((r, i) => [r.shop.id, i]));
+  const group = query.group ?? query.dish?.group ?? null;
+  const similar = found.length
+    ? []
+    : shops
+        .filter((s) => s.ready)
+        .sort((a, b) => Number(!!group && b.groups.includes(group)) - Number(!!group && a.groups.includes(group)) || pull(b) - pull(a))
+        .slice(0, 5)
+        .map((s) => s.id);
   return {
     query,
-    shops: named.map((s) => s.id),
-    items: items.map((m) => m.id),
-    similar: similar
-      .filter((s) => !sells.has(s.id))
-      .slice(0, 5)
-      .map((s) => s.id),
+    shops: found.map((r) => ({ id: r.shop.id, score: r.score, named: r.named, items: r.mine.map((h) => h.m.id) })),
+    items: hits
+      .sort((a, b) => Number(b.m.ready) - Number(a.m.ready) || b.s - a.s || (order.get(a.m.shop_id) ?? 0) - (order.get(b.m.shop_id) ?? 0))
+      .map((h) => h.m.id),
+    similar,
   };
+}
+const can = (r: { shop: ShopDoc; mine: { m: MenuDoc }[] }) => r.shop.ready && (!r.mine.length || r.mine[0].m.ready);
+
+const plainOf = (s: string) => s.normalize("NFC").toLowerCase().replace(/\s+/g, "");
+
+/** คำแนะนำระหว่างพิมพ์: เฉพาะเมนูกลางและหมวดที่มีร้านขายจริง กับชื่อร้าน · พิมพ์ผิดก็แนะนำคำที่ถูก */
+export function suggestFood(raw: string, shops: ShopDoc[], menus: MenuDoc[], max = 8): Suggestion[] {
+  const query = readQuery(raw);
+  const t = squash(query.text);
+  const typed = plainOf(raw);
+  const k = sound(query.text);
+  const sells = new Map<string, Set<string>>();
+  const groups = new Map<string, Set<string>>();
+  const add = (m: Map<string, Set<string>>, key: string, id: string) => (m.get(key) ?? m.set(key, new Set()).get(key)!).add(id);
+  for (const m of menus) {
+    const d = keyOf(m.name).dish;
+    if (d) {
+      add(sells, d.name, m.shop_id);
+      add(groups, d.group, m.shop_id);
+    }
+  }
+  // ยังไม่พิมพ์อะไร = หมวดที่มีร้านขาย ร้านเยอะมาก่อน
+  if (!t)
+    return [...groups]
+      .map(([text, s]) => ({ text, kind: "group" as const, shops: s.size }))
+      .sort((a, b) => b.shops - a.shops)
+      .slice(0, max);
+  /** 3 = คำที่หมายถึง · 2 = ขึ้นต้น · 1 = มีอยู่ข้างใน */
+  const near = (words: string[]) => {
+    let best = 0;
+    for (const w of words) {
+      const f = squash(w);
+      if (f === t) return 3;
+      // เทียบคำที่ยังไม่แก้ตัวสะกดด้วย: พิมพ์ถึง "กระเ" ต้องเจอกะเพราแล้ว
+      if (f.startsWith(t) || (typed.length >= 2 && plainOf(w).startsWith(typed)) || (k.length >= 2 && sound(w).startsWith(k))) best = 2;
+      else if (!best && t.length >= 2 && f.includes(t)) best = 1;
+    }
+    return best;
+  };
+  const out: (Suggestion & { rank: number })[] = [];
+  for (const d of DISH_LIST) {
+    const n = sells.get(d.name)?.size ?? 0;
+    const r = query.dish?.name === d.name ? 3 : near(d.words);
+    if (n && r) out.push({ text: d.name, kind: "dish", shops: n, rank: r + 0.3 });
+  }
+  for (const g of FOOD_GROUPS) {
+    const n = groups.get(g)?.size ?? 0;
+    const r = query.group === g ? 3 : near([g, ...(GROUP_WORDS[g] ?? [])]) || (query.dish?.group === g ? 0.5 : 0);
+    if (n && r && !out.some((x) => x.text === g)) out.push({ text: g, kind: "group", shops: n, rank: r + 0.2 });
+  }
+  for (const s of shops) {
+    const r = near([s.name]);
+    if (r) out.push({ text: s.name.replace(/\s*\[[^\]]*\]/g, ""), kind: "shop", shop_id: s.id, shops: 1, rank: r });
+  }
+  return out
+    .sort((a, b) => b.rank - a.rank || b.shops - a.shops)
+    .slice(0, max)
+    .map(({ rank: _r, ...x }) => x);
 }

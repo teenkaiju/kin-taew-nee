@@ -399,30 +399,75 @@
 }
 
 /* ผลค้นหาเมนูข้ามร้าน */
-.menu-hit {
-  flex: 0 0 140px;
+/* ผลค้นหา: การ์ดร้านที่มีเมนูที่ตรงคำค้นอยู่ข้างใต้ */
+.found-note {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  text-decoration: none;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 15px;
 }
-.menu-hit-img {
-  width: 140px;
-  height: 96px;
+.found-none {
+  padding: 20px 8px 8px;
+  display: grid;
+  gap: 4px;
+  text-align: center;
+  font-size: 15px;
+}
+.found-none strong {
+  font-size: 18px;
+}
+.cust .shop-found {
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.06);
+}
+.cust .shop-found .shop-card {
+  background: none;
+  box-shadow: none;
+}
+.found-menus {
+  margin: 0 12px;
+  padding-bottom: 4px;
+}
+.found-menu {
+  min-height: 48px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink);
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.found-pic {
+  flex: none;
+  width: 40px;
+  height: 40px;
   border-radius: 10px;
   overflow: hidden;
-  background: var(--brand-tint);
-  display: grid;
-  place-items: center;
-  color: var(--brand-dark);
-  font-weight: 600;
-  font-size: 22px;
-  margin-bottom: 4px;
 }
-.menu-hit-img img {
+.found-pic img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.found-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.found-menu b {
+  flex: none;
+  font-weight: 600;
+}
+.found-menu.off {
+  color: var(--muted);
+}
+.found-more {
+  font-size: 14px;
+  color: var(--muted);
 }
 
 /* ---------- คิวรวม / นัดรับ / ร้านโปรด ---------- */

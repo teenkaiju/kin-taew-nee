@@ -1,6 +1,8 @@
 /**
  * แชทชั่วคราวต่อออเดอร์ · แจ้งเตือน Push · รีวิว · ค้นหาเมนูข้ามร้าน — mount ที่ /
  */
+import { searchFood, suggestFood } from "../../shared/food-search.ts";
+import { foodIndex } from "../services/food-index.ts";
 import { maskBadWords } from "../../shared/clean-words.ts";
 import { openChatRows, openMeta, sealChat } from "../lib/chat-crypt.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
@@ -538,55 +540,22 @@ export function shortName(name: string): string {
 }
 
 // ---------- ค้นหาเมนูข้ามร้าน ----------
+/**
+ * ตอบ items (เมนูที่ตรง รูปแบบเดิมที่แอป Android ใช้อยู่) + results (ร้านที่ตรง พร้อมเมนูในร้านนั้น) + suggest (คำแนะนำระหว่างพิมพ์)
+ * วิธีให้คะแนนอยู่ใน shared/food-search.ts · รายละเอียดร้านหน้าจอเอาจาก /shops
+ */
 engage.get("/search", async (c) => {
-  const q = (c.req.query("q") ?? "").trim().slice(0, 40);
-  if (q.length < 1) return c.json({ items: [] });
-  const like = `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
-  const { results } = await c.env.DB.prepare(
-    `SELECT m.id, m.name, m.price, m.image_key, m.available, m.options, m.ingredients, s.id AS shop_id, s.name AS shop_name, s.lat, s.lng,
-            s.is_open, s.hours, s.closed_until, s.closures
-     FROM menu_items m JOIN shops s ON s.id = m.shop_id
-     WHERE s.status = 'approved' AND s.fee_overdue = 0 AND s.demo_only = 0 AND ${listedSql("s")} AND m.deleted_at IS NULL
-       AND (m.name LIKE ? ESCAPE '\\' OR m.description LIKE ? ESCAPE '\\')
-     LIMIT 40`
-  )
-    .bind(like, like)
-    .all<{
-      id: string;
-      name: string;
-      price: number;
-      image_key: string | null;
-      available: number;
-      options: string;
-      ingredients: string;
-      shop_id: string;
-      shop_name: string;
-      lat: number | null;
-      lng: number | null;
-      is_open: number;
-      hours: string | null;
-      closed_until: number;
-    }>();
-  const t = now();
-  const out = await outIngredients(
-    c.env,
-    results.map((r) => r.shop_id)
-  );
+  const q = (c.req.query("q") ?? "").trim().slice(0, 60);
+  const { shops, menus, rows } = await foodIndex(c.env);
+  if (!q) return c.json({ items: [], query: { text: "", fixed: false }, results: [], similar: [], suggest: suggestFood("", shops, menus) });
+  const r = searchFood(q, shops, menus);
+  const brief = (id: string) => rows.get(id)!;
   return c.json({
-    items: results
-      .map((r) => ({
-        id: r.id,
-        name: r.name,
-        price: r.price,
-        image_url: imageUrl(r.image_key),
-        available: Boolean(stockItem(r, out).available),
-        shop_id: r.shop_id,
-        shop_name: r.shop_name,
-        lat: r.lat,
-        lng: r.lng,
-        shop_open: isShopOpen(r, t),
-      }))
-      .sort((a, b) => Number(b.shop_open && b.available) - Number(a.shop_open && a.available)),
+    items: r.items.slice(0, 40).map(brief),
+    query: { text: r.query.text, fixed: r.query.fixed },
+    results: r.shops.slice(0, 40).map((s) => ({ shop_id: s.id, score: s.score, named: s.named, count: s.items.length, items: s.items.slice(0, 6).map(brief) })),
+    similar: r.similar.map((shop_id) => ({ shop_id })),
+    suggest: suggestFood(q, shops, menus),
   });
 });
 

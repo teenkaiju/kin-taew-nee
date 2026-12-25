@@ -83,17 +83,31 @@ struct Banner: Decodable, Identifiable, Hashable {
 }
 struct BannersResponse: Decodable { let banners: [Banner] }
 
-struct MenuHit: Decodable, Identifiable, Hashable {
+/// ผลค้นหาเป็นร้าน แต่ละร้านมีเมนูที่ตรงคำค้น (เซิร์ฟเวอร์จัดอันดับให้)
+struct SearchResponse: Decodable {
+    struct Query: Decodable, Hashable { let text: String; let fixed: Bool }
+    struct Similar: Decodable, Hashable { let shopId: String }
+    let query: Query
+    let results: [FoundShop]
+    let similar: [Similar]
+    let suggest: [FoodSuggestion]
+}
+struct FoundShop: Decodable, Hashable { let shopId: String; let count: Int; let items: [FoundMenu] }
+struct FoundMenu: Decodable, Identifiable, Hashable {
     let id: String
     let name: String
     let price: Int
     let imageUrl: String?
     let available: Bool
-    let shopId: String
-    let shopName: String
-    let shopOpen: Bool
 }
-struct SearchResponse: Decodable { let items: [MenuHit] }
+/// คำแนะนำระหว่างพิมพ์: เมนูกลาง หมวด หรือชื่อร้าน
+struct FoodSuggestion: Decodable, Identifiable, Hashable {
+    let text: String
+    let kind: String
+    let shopId: String?
+    let shops: Int
+    var id: String { kind + text + (shopId ?? "") }
+}
 
 struct OptChoice: Decodable, Identifiable, Hashable {
     let id: String

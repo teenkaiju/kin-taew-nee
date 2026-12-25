@@ -998,13 +998,11 @@
     align-items: center;
     gap: 12px;
   }
-  .ph-past .txt,
-  .ph-hit .txt {
+  .ph-past .txt {
     font-size: 13px;
     color: var(--muted);
   }
-  .ph-past strong,
-  .ph-hit strong {
+  .ph-past strong {
     font-size: 16px;
     line-height: 1.35;
     color: var(--ink);
@@ -1757,34 +1755,53 @@
     font-weight: 600;
     cursor: pointer;
   }
-  .ph-hit {
-    min-height: 76px;
+  .ph-words-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+  }
+  .ph-words-head h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+  .ph-words-head button {
+    min-height: 44px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .ph-suggest {
+    width: 100%;
+    min-height: 52px;
+    padding: 0;
+    border: 0;
+    background: none;
     color: var(--ink);
+    font: inherit;
+    font-size: 16px;
+    text-align: left;
     display: flex;
     align-items: center;
     gap: 12px;
+    cursor: pointer;
   }
-  .ph-hit > b {
+  .ph-suggest > svg {
     flex: none;
-    font-size: 15px;
-    font-weight: 600;
-  }
-  .ph-hit.dim :is(strong, b) {
     color: var(--muted);
   }
-  .ph-hit.dim .ph-thumb {
-    opacity: 0.6;
-  }
-  .ph-none {
-    padding: 48px 24px;
-    text-align: center;
-    font-size: 15px;
-    color: var(--muted);
-  }
-  .ph-none strong {
+  .ph .ph-suggest .txt {
     display: block;
-    font-size: 18px;
+    font-size: 16px;
     color: var(--ink);
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* หน้าแรก: แถบสถานะลอยเหนือแท็บ + ทางเข้าเขย่าปิ่นโต */
