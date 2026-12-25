@@ -85,8 +85,9 @@ struct WideStaff: View {
                     }
                     row(id: "", name: d.owner.name, sub: "คุณ", role: "owner")
                     ForEach(d.staff) { p in
-                        row(id: p.id, name: p.name ?? "ผู้ใช้", sub: p.role == "front" ? "เห็นออเดอร์ แชท ของหมด" : (p.activeJobs ?? 0) > 0 ? "งานค้าง \(p.activeJobs!)" : "ไม่มีงานค้าง", role: p.role)
+                        row(id: p.id, name: p.name ?? "ผู้ใช้", sub: p.status, role: p.role, online: p.online)
                     }
+                    if d.noRider(store.shop) { NoteBox(text: StaffResponse.noRiderText, tone: .warn) }
                     ErrorBanner(message: staff.error)
                     Spacer(minLength: 16)
                     invite(d)
@@ -99,11 +100,11 @@ struct WideStaff: View {
         }
     }
 
-    private func row(id: String, name: String, sub: String, role: String) -> some View {
+    private func row(id: String, name: String, sub: String, role: String, online: Bool? = nil) -> some View {
         let on = picked == id
         return Button { picked = id } label: {
             HStack(spacing: 12) {
-                Initial(name: name, size: 44, color: role == "owner" ? Theme.ink : Theme.shop)
+                Initial(name: name, size: 44, color: role == "owner" ? Theme.ink : Theme.shop).overlay(alignment: .bottomTrailing) { if let online { OnlineDot(on: online) } }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(name).font(.b(16, .bold)).lineLimit(1)
                     Text(sub).font(.b(13)).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)

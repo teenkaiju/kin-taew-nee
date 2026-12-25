@@ -141,6 +141,7 @@ struct PhoneMe: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+            if store.role == .front || store.role == .delivery { DutyCard() }
             PhoneHead("แอป")
             PhoneGroup {
                 PhoneSwitch(icon: "speaker.wave.2", title: "เสียงเตือน", sub: store.role == .delivery ? "งานใหม่ แชทใหม่ และเสียงสั้นตอนกดปุ่ม ต้องเปิดแอปอยู่" : "ออเดอร์ใหม่ ออเดอร์รอนาน แชทใหม่ และเสียงสั้นตอนกดปุ่ม ต้องเปิดแอปอยู่", on: $sound)

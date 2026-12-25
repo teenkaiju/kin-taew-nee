@@ -57,6 +57,7 @@ struct WideJobs: View {
 
     private func side(_ active: [DeliveryJob], _ done: [DeliveryJob], _ job: DeliveryJob?) -> some View {
         VStack(spacing: 10) {
+            DutyCard()
             if !active.isEmpty {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 10) { ForEach(active) { j in card(j, on: j.id == job?.id) } }

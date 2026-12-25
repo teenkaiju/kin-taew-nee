@@ -11,6 +11,8 @@ final class ShopStore: ObservableObject {
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var shop: MyShop?
     @Published private(set) var role: ShopRole = .owner
+    /// พนักงาน: เปิดรับงานอยู่ไหม
+    @Published private(set) var onDuty = true
     @Published private(set) var orders: [ShopOrder]?
     /// มีแชทแต่ไม่อยู่หน้าออเดอร์ (ยังไม่จ่าย ยกเลิก หรือจบเกิน 6 ชม.) · ขึ้นเฉพาะเมนูแชท
     @Published private(set) var chats: [ShopOrder] = []
@@ -72,6 +74,7 @@ final class ShopStore: ObservableObject {
         do {
             let r: ShopResponse = try await api.get("/shop")
             role = r.role ?? .owner
+            onDuty = r.onDuty ?? true
             if shop != r.shop { shop = r.shop }
             phase = r.shop == nil ? .none : .ready
         } catch {
@@ -80,6 +83,17 @@ final class ShopStore: ObservableObject {
     }
 
     func set(_ s: MyShop) { shop = s }
+
+    func set(duty: Bool) { if onDuty != duty { onDuty = duty } }
+
+    /// พนักงานเปิด/ปิดรับงานเอง · ค้างตามที่กดแม้ปิดแอป
+    func setDuty(_ on: Bool) async {
+        do {
+            let r: DutySaved = try await api.post("/shop/duty", json: ["on": on])
+            onDuty = r.onDuty
+            Haptic.success()
+        } catch { Toast.show(error) }
+    }
 
     func reset() {
         alertsUnread = nil

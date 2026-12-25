@@ -60,7 +60,7 @@ export const NEXT_LABEL: Record<string, Record<string, string>> = translated({
 export const STALE_SLIP_SEC = 5 * 60;
 
 /** พนักงานส่งของร้าน (มอบออเดอร์ส่งให้ได้) */
-export type Courier = { id: string; name: string; active_jobs: number };
+export type Courier = { id: string; name: string; active_jobs: number; on_duty?: number };
 
 /** เวลาที่ใช้คำนวณตัวจับเวลาในการ์ด: รอตรวจสลิป = ตั้งแต่ส่งสลิป · กำลังทำ = ตั้งแต่รับออเดอร์ · ขั้นหลัง = ตั้งแต่เปลี่ยนสถานะล่าสุด */
 export function orderClockStart(o: ShopOrder) {
@@ -261,8 +261,9 @@ export function OrderCard({
               <option value="">{t("ร้านส่งเอง")}</option>
               {o.courier_id && !couriers.some((c) => c.id === o.courier_id) && <option value={o.courier_id}>{o.courier_name ?? t("พนักงานส่ง")}</option>}
               {couriers.map((c) => (
-                <option key={c.id} value={c.id}>
+                <option key={c.id} value={c.id} disabled={c.on_duty === 0 && c.id !== o.courier_id}>
                   {c.name}
+                  {c.on_duty === 0 ? ` · ${t("ปิดรับงาน")}` : ""}
                   {c.active_jobs ? ` · ${t("งานค้าง {0}", { 0: c.active_jobs })}` : ""}
                 </option>
               ))}

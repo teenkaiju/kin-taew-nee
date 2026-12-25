@@ -1533,12 +1533,44 @@ button.sa-note {
 .sa-uses li > :nth-child(n + 3) {
   text-align: right;
 }
-/* วันหยุดร้าน */
-.sa-card {
-  padding: 16px;
-  border-radius: 20px;
-  background: #fff;
+/* สถานะพนักงาน */
+.sa-live {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #8e8e93;
 }
+.on > .sa-live {
+  background: #15803d;
+}
+.sa-onduty {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  min-height: 76px;
+}
+.sa-onduty .txt {
+  display: grid;
+  flex: 1;
+  color: var(--sa-muted);
+  font-size: 14px;
+}
+.sa-onduty strong {
+  color: var(--sa-ink);
+  font-size: 18px;
+}
+.sa-online {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sa-muted);
+  font-size: 13px;
+}
+.sa-online.on {
+  color: #15803d;
+}
+/* วันหยุดร้าน */
 .sa-holiday {
   display: grid;
   gap: 14px;

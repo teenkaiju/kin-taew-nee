@@ -539,6 +539,7 @@ struct DeliveriesView: View {
                 while !Task.isCancelled {
                     await list.load()
                     if list.error == nil { store.connected() }
+                    if let on = list.data?.onDuty { store.set(duty: on) }
                     try? await Task.sleep(nanoseconds: 10_000_000_000)
                 }
             }

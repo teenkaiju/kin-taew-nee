@@ -37,6 +37,7 @@ import { payshopMethods } from "../services/shops.ts";
 import { takeShopRow } from "../services/shop-context.ts";
 import { helpGuard, helpShop } from "../services/help.ts";
 import { supportUnreadForShop } from "./support.ts";
+import { dutyOf } from "../services/duty.ts";
 import { hideShopMoney, isStaffOnly, staffGuard, staffShop } from "../services/staff.ts";
 import { busyUpdate } from "../../shared/busy.ts";
 import { cleanClosures, keepExtras, parseClosures } from "../../shared/closures.ts";
@@ -96,7 +97,9 @@ const coord = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v :
 
 shop.get("/", async (c) => {
   const s = await myShop(c);
-  return c.json({ shop: s ? viewFor(c, s) : null, role: s ? (c.var.help ? "help" : (c.var.staff?.role ?? "owner")) : null });
+  // พนักงาน: กำลังเปิดรับงานอยู่ไหม (เจ้าของ = null)
+  const on_duty = s && isStaffOnly(c) ? await dutyOf(c.env, s.id, c.var.user!.id) : null;
+  return c.json({ shop: s ? viewFor(c, s) : null, role: s ? (c.var.help ? "help" : (c.var.staff?.role ?? "owner")) : null, on_duty });
 });
 
 // สมัครร้าน → รอแอดมินอนุมัติ

@@ -56,11 +56,12 @@ struct PhoneJobs: View {
                 .accessibilityLabel("บัญชี \(name)")
             }
             PhoneScroll(refresh: { await list.load() }) {
+                DutyCard()
                 if let jobs = list.data?.jobs {
                     ErrorBanner(message: list.error)
                     let active = jobs.filter(\.active).sorted { $0.rank < $1.rank }
                     let going = active.filter { $0.status == "delivering" }, waiting = active.filter { $0.status != "delivering" }
-                    if active.isEmpty { PintoEmpty(title: "ยังไม่มีงานส่ง", sub: "ร้านมอบงานให้เมื่อไหร่จะขึ้นที่นี่พร้อมเสียงเตือน") }
+                    if active.isEmpty { PintoEmpty(title: "ยังไม่มีงานส่ง", sub: store.onDuty ? "ร้านมอบงานให้เมื่อไหร่จะขึ้นที่นี่พร้อมเสียงเตือน" : "เปิดรับงานก่อน ร้านจึงจะมอบงานให้ได้") }
                     ForEach(going) { big($0) }
                     if !waiting.isEmpty {
                         Text("รอออกไปส่ง \(waiting.count)").font(.b(17, .bold)).padding(.horizontal, 4).accessibilityAddTraits(.isHeader)

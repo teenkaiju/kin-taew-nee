@@ -137,12 +137,17 @@ export default function OrdersPage({
     load();
   }, [load]);
   // พนักงานส่งของร้าน (ไว้มอบออเดอร์ส่ง) — ไม่มีพนักงานส่งก็ไม่แสดงตัวเลือก
-  useEffect(() => {
+  const loadCouriers = useCallback(async () => {
     if (role === "help") return;
-    api<{ couriers: Courier[] }>("/shop/staff/couriers")
-      .then((r) => setCouriers(r.couriers))
-      .catch(() => setCouriers([]));
-  }, [role, orders?.length]);
+    await api<{ couriers: Courier[] }>("/shop/staff/couriers").then(
+      (r) => setCouriers(r.couriers),
+      () => {}
+    );
+  }, [role]);
+  useEffect(() => {
+    loadCouriers();
+  }, [loadCouriers, orders?.length]);
+  usePolling(loadCouriers, 30000, couriers.length > 0);
   // ร้านต้องเห็นออเดอร์ใหม่เร็ว: เช็กทุก 5 วินาที (หยุดเมื่อซ่อนแท็บ — Push แจ้งแทน)
   usePolling(() => load(), 5000);
 

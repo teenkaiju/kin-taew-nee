@@ -7,6 +7,7 @@ import { notify, statusNote } from "../services/notify.ts";
 import { imageUrl } from "../services/shops.ts";
 import { orderView } from "../services/orders.ts";
 import { shortName } from "./engage.ts";
+import { dutyOf, setDuty, warnIfNobody } from "../services/duty.ts";
 import { INVITE_SEC, courierOf, inviteCode, isStaffRole, normalizeInvite, releaseDeliveries, staffContext } from "../services/staff.ts";
 
 const ROLE_TH = { front: "พนักงานหน้าร้าน/ครัว", delivery: "พนักงานส่ง" } as const;
@@ -26,13 +27,13 @@ shopStaff.get("/staff", async (c) => {
   const shopId = ownerShop(c);
   if (!shopId) return c.json({ error: "ส่วนนี้เจ้าของร้านเท่านั้น" }, 403);
   const { results: staff } = await c.env.DB.prepare(
-    `SELECT st.id, st.user_id, st.role, st.created_at, u.name, u.email,
+    `SELECT st.id, st.user_id, st.role, st.created_at, st.on_duty > 0 AS on_duty, u.name, u.email,
        (SELECT COUNT(*) FROM orders o WHERE o.courier_id = st.user_id AND o.shop_id = st.shop_id AND o.status IN ('preparing','delivering')) AS active_jobs
      FROM shop_staff st JOIN users u ON u.id = st.user_id
      WHERE st.shop_id = ? AND st.removed_at IS NULL ORDER BY st.created_at`
   )
     .bind(shopId)
-    .all<{ id: string; user_id: string; role: string; created_at: number; name: string; email: string | null; active_jobs: number }>();
+    .all<{ id: string; user_id: string; role: string; created_at: number; name: string; email: string | null; active_jobs: number; on_duty: number }>();
   const { results: invites } = await c.env.DB.prepare(
     "SELECT code, role, created_at, expires_at FROM staff_invites WHERE shop_id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC"
   )
@@ -129,13 +130,13 @@ shopStaff.get("/staff/couriers", async (c) => {
   const ctx = c.var.staff;
   if (!ctx || ctx.role === "delivery" || c.var.help) return c.json({ error: "ไม่มีสิทธิ์" }, 403);
   const { results } = await c.env.DB.prepare(
-    `SELECT st.user_id AS id, u.name,
+    `SELECT st.user_id AS id, u.name, st.on_duty > 0 AS on_duty,
        (SELECT COUNT(*) FROM orders o WHERE o.courier_id = st.user_id AND o.shop_id = st.shop_id AND o.status IN ('preparing','delivering')) AS active_jobs
      FROM shop_staff st JOIN users u ON u.id = st.user_id
-     WHERE st.shop_id = ? AND st.role = 'delivery' AND st.removed_at IS NULL ORDER BY u.name`
+     WHERE st.shop_id = ? AND st.role = 'delivery' AND st.removed_at IS NULL ORDER BY st.on_duty > 0 DESC, u.name`
   )
     .bind(ctx.shopId)
-    .all<{ id: string; name: string; active_jobs: number }>();
+    .all<{ id: string; name: string; active_jobs: number; on_duty: number }>();
   return c.json({ couriers: results.map((r) => ({ ...r, name: shortName(r.name) })) });
 });
 
@@ -148,7 +149,11 @@ shopStaff.post("/orders/:id/assign", async (c) => {
   if (o.method !== "delivery" || !["preparing", "delivering"].includes(o.status)) return c.json({ error: "มอบได้เฉพาะออเดอร์ส่งที่ยังไม่ถึงลูกค้า" }, 409);
   const raw = (await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>)).courier_id;
   const courierId = typeof raw === "string" && raw ? raw : null;
-  if (courierId && !(await courierOf(c.env, ctx.shopId, courierId))) return c.json({ error: "ไม่พบพนักงานส่งคนนี้ในร้าน" }, 404);
+  if (courierId && courierId !== o.courier_id) {
+    const who = await courierOf(c.env, ctx.shopId, courierId);
+    if (!who) return c.json({ error: "ไม่พบพนักงานส่งคนนี้ในร้าน" }, 404);
+    if (!who.on_duty) return c.json({ error: "พนักงานส่งคนนี้ปิดรับงานอยู่ เลือกคนอื่นหรือส่งเอง" }, 409);
+  }
   await c.env.DB.prepare("UPDATE orders SET courier_id = ? WHERE id = ?").bind(courierId, o.id).run();
   if (courierId && courierId !== o.courier_id)
     c.executionCtx.waitUntil(
@@ -160,6 +165,17 @@ shopStaff.post("/orders/:id/assign", async (c) => {
       })
     );
   return c.json({ ok: true });
+});
+
+// พนักงานเปิด/ปิดรับงานเอง · งานที่รับไว้แล้วต้องส่งให้จบ
+shopStaff.post("/duty", rateLimit("staff-duty", 60, 3600), async (c) => {
+  const ctx = c.var.staff;
+  if (!ctx || ctx.role === "owner" || c.var.help) return c.json({ error: "สำหรับพนักงาน" }, 403);
+  const on = (await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>)).on;
+  if (typeof on !== "boolean") return c.json({ error: "ข้อมูลไม่ถูกต้อง" }, 400);
+  const changed = await setDuty(c.env, ctx.shopId, c.var.user!.id, on);
+  if (changed && !on) c.executionCtx.waitUntil(warnIfNobody(c.env, ctx.shopId, ctx.role, now()));
+  return c.json({ ok: true, on_duty: on });
 });
 
 // งานส่งของฉัน (พนักงานส่ง)
@@ -188,6 +204,7 @@ shopStaff.get("/deliveries", async (c) => {
     .first<{ name: string; lat: number | null; lng: number | null }>();
   return c.json({
     shop,
+    on_duty: await dutyOf(c.env, ctx.shopId, me),
     jobs: results.map((o) => {
       const v = orderView(o);
       return {

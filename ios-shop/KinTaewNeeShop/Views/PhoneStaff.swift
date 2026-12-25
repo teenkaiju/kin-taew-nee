@@ -2,6 +2,7 @@ import SwiftUI
 
 /// พนักงานบนมือถือ: รายชื่อ รหัสเชิญ และสิทธิ์ของตำแหน่งที่เลือก · แบบ: MS-Staff
 struct PhoneStaff: View {
+    @EnvironmentObject private var store: ShopStore
     @StateObject private var staff = Loader<StaffResponse>("/shop/staff")
     @State private var role = "front"
     @State private var removing: StaffResponse.Person?
@@ -18,6 +19,7 @@ struct PhoneStaff: View {
         PhoneScroll(refresh: { await staff.load() }) {
             if let d = staff.data {
                 ErrorBanner(message: staff.error)
+                if d.noRider(store.shop) { PhoneAlert(text: StaffResponse.noRiderText) }
                 people(d)
                 invite(d)
                 rights
@@ -47,16 +49,16 @@ struct PhoneStaff: View {
                     Button("เปลี่ยนเป็น\(label(p.role == "front" ? "delivery" : "front"))", systemImage: "arrow.left.arrow.right") { if p.role == "delivery", (p.activeJobs ?? 0) > 0 { changing = p } else { change(p) } }
                     Button("เอาออกจากร้าน", systemImage: "person.badge.minus", role: .destructive) { removing = p }
                 } label: {
-                    row(p.name ?? "ผู้ใช้", p.role == "front" ? "ออเดอร์ แชท ของหมด" : (p.activeJobs ?? 0) > 0 ? "งานค้าง \(p.activeJobs!)" : "ไม่มีงานค้าง", label(p.role), p.role == "front" ? .brand : .ok, Theme.shop)
+                    row(p.name ?? "ผู้ใช้", p.status, label(p.role), p.role == "front" ? .brand : .ok, Theme.shop, p.online)
                 }
-                .accessibilityLabel("จัดการ \(p.name ?? "ผู้ใช้") \(label(p.role))")
+                .accessibilityLabel("จัดการ \(p.name ?? "ผู้ใช้") \(label(p.role)) \(p.status)")
             }
         }
     }
 
-    private func row(_ name: String, _ sub: String, _ tag: String, _ tone: Pill.Tone, _ color: Color) -> some View {
+    private func row(_ name: String, _ sub: String, _ tag: String, _ tone: Pill.Tone, _ color: Color, _ online: Bool? = nil) -> some View {
         HStack(spacing: 12) {
-            Initial(name: name, size: 46, color: color)
+            Initial(name: name, size: 46, color: color).overlay(alignment: .bottomTrailing) { if let online { OnlineDot(on: online) } }
             VStack(alignment: .leading, spacing: 0) {
                 Text(name).font(.b(16, .bold)).lineLimit(1)
                 Text(sub).font(.b(14)).foregroundStyle(Theme.muted).lineLimit(1)

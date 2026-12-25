@@ -207,7 +207,7 @@ struct OrderCard: View {
                 Menu {
                     Button("ร้านส่งเอง") { assign(nil) }
                     ForEach(couriers) { c in
-                        Button(c.name + ((c.activeJobs ?? 0) > 0 ? " · งานค้าง \(c.activeJobs ?? 0)" : "")) { assign(c.id) }
+                        Button(c.name + (c.off ? " ปิดรับงาน" : (c.activeJobs ?? 0) > 0 ? " · งานค้าง \(c.activeJobs ?? 0)" : "")) { assign(c.id) }.disabled(c.off && c.id != order.courierId)
                     }
                 } label: {
                     HStack(spacing: 6) {

@@ -190,7 +190,8 @@ struct ShopSetup: Decodable {
     let steps: Steps
 }
 
-struct ShopResponse: Decodable { let shop: MyShop?; let role: ShopRole? }
+struct ShopResponse: Decodable { let shop: MyShop?; let role: ShopRole?; let onDuty: Bool? }
+struct DutySaved: Decodable { let onDuty: Bool }
 struct ShopSaved: Decodable { let shop: MyShop }
 struct Badges: Decodable { let newOrders: Int?; let chatUnread: Int?; let supportUnread: Int?; let refundsPending: Int?; let alertsUnread: Int? }
 
@@ -376,7 +377,14 @@ struct OrdersResponse: Decodable { let orders: [ShopOrder]; let chats: [ShopOrde
 /// ออเดอร์ที่ปิดแล้วทั้งวัน (GET /shop/orders/done)
 struct DoneResponse: Decodable { let since: Int; let orders: [ShopOrder] }
 struct WalkinCreated: Decodable { let walkin: Walkin? }
-struct Courier: Decodable, Identifiable, Hashable { let id: String; let name: String; let activeJobs: Int? }
+struct Courier: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let activeJobs: Int?
+    /// 0 = ปิดรับงานอยู่ มอบงานใหม่ไม่ได้
+    let onDuty: Int?
+    var off: Bool { onDuty == 0 }
+}
 struct CouriersResponse: Decodable { let couriers: [Courier] }
 
 struct DeliveryJob: Decodable, Identifiable, Hashable {
@@ -402,6 +410,7 @@ struct DeliveriesResponse: Decodable {
     struct Shop: Decodable, Hashable { let name: String; let lat: Double?; let lng: Double? }
     let shop: Shop?
     let jobs: [DeliveryJob]
+    let onDuty: Bool?
 }
 
 // MARK: - เมนู
@@ -749,7 +758,7 @@ struct ReferralResponse: Decodable {
 
 struct StaffResponse: Decodable {
     struct Owner: Decodable { let name: String }
-    struct Person: Decodable, Identifiable, Hashable { let id: String; let userId: String?; let role: String; let name: String?; let email: String?; let activeJobs: Int?; let createdAt: Int? }
+    struct Person: Decodable, Identifiable, Hashable { let id: String; let userId: String?; let role: String; let name: String?; let email: String?; let activeJobs: Int?; let createdAt: Int?; let onDuty: Int?; var online: Bool { onDuty != 0 } }
     struct Invite: Decodable, Hashable { let code: String; let role: String; let expiresAt: Int }
     let owner: Owner
     let staff: [Person]
