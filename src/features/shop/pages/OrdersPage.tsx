@@ -254,7 +254,8 @@ export default function OrdersPage({
           <Glyph name="chev-r" size={18} />
         </Link>
       )}
-      {role === "owner" && <SetupCard shopId={shop.id} />}
+      {/* ชวนตั้งร้านเฉพาะตอนว่าง: มีออเดอร์ใหม่หรือดูช่องอื่นอยู่ไม่ขึ้นมาดันการ์ด */}
+      {role === "owner" && !!orders && (!narrow || tab === "new") && !all.some((o) => o.status === "slip_review") && <SetupCard shopId={shop.id} />}
       <PushCard purpose={t("แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่")} compact />
     </>
   );

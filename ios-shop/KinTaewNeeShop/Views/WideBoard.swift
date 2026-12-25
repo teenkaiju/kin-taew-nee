@@ -108,7 +108,7 @@ struct WideOrders: View {
         let done = store.closedOrders.count
         VStack(spacing: 10) {
             WideNotices(now: now)
-            SetupCard()
+            if let orders = store.orders, !orders.contains(where: { $0.status == "slip_review" }) { SetupCard() }
             if store.orders == nil {
                 LoadingOrError(error: store.error) { await store.loadOrders() }
                 Spacer()
