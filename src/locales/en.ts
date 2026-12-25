@@ -3888,4 +3888,10 @@ export const EN: Record<string, string> = {
   "ลูกค้าแจ้งปัญหา ข้อพิพาท": "Customer problems and disputes",
   "แบนเนอร์ โค้ด ชวนร้านเพื่อน": "Banners, codes, shop invites",
   "รีวิว พนักงาน วันหยุด": "Reviews, staff, holidays",
+  ส่วนของการตั้งค่า: "Settings sections",
+  เวลาและคิว: "Hours and queue",
+  วิธีรับและค่าส่ง: "Pickup, delivery and fees",
+  "ส่งไกลสุด {0} กม. · ตั้งค่าส่งด้านล่าง": "Up to {0} km \u00b7 set fees below",
+  ตั้งค่าส่งด้านล่าง: "Set delivery fees below",
+  เปิดร้านส่งต้องตั้งตำแหน่งร้านในข้อมูลร้านก่อน: "Set your shop location in Shop details before turning on delivery",
 };

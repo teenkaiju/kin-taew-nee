@@ -67,5 +67,6 @@
 | สวิตช์เปิด/ปิดรับงานของพนักงาน | ร้านค้า | `DutyViews.swift` · `DutySwitch.tsx` | `POST /shop/duty {on}` · `GET /shop` และ `GET /shop/deliveries` มี `on_duty` (true/false · เจ้าของ = null) · `GET /shop/staff` และ `/shop/staff/couriers` มี `on_duty` 0/1 · มอบงานให้คนที่ปิดอยู่ได้ 409 |
 | หน้า Token 3 การ์ด และหน้าโปรโมทร้าน | ร้านค้า | `TokenStaffViews.swift` TokensPage AdsPage | API เดิม · กติกาอยู่หลังปุ่ม "คิดเงินยังไง" และ ⓘ · ห้ามมีปุ่มหรือข้อความเติม Token |
 | แจ้งเตือนแยกหมวด | ร้านค้า | `InboxViews.swift` | `GET /shop/inbox?lang=` → `todo[] notes[]{category,thread,…} categories[] prefs days` (ยุบแถวที่ `thread` เดียวกัน) · `PUT /shop/inbox/prefs {หมวด: true/false}` · `POST /notifications/read {category:"order"}` ตอนเปิดหน้าออเดอร์ · `GET /notifications` เดิมยังใช้ได้ |
+| ตั้งค่าร้านแยก 4 ส่วน | ร้านค้า | `SettingsViews.swift` (ShopSection) `PhoneMore.swift` (PhoneSetup) | API เดิม |
 
 งานที่ทีมเดิมทำ Android ไว้ให้แล้วและกำลังทดสอบ **ไม่ต้องทำซ้ำ**: เพิ่มเมนูหน้าเดียว แผงเมนูแชทลูกค้า และตอบเมนูแทน (#128)

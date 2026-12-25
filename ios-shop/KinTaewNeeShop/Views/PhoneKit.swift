@@ -25,7 +25,7 @@ enum PhoneRoute: Hashable {
     case slip(String), walkin
     /// แก้เมนู (nil = เพิ่มใหม่)
     case item(String?)
-    case shopForm
+    case shopForm(ShopSection)
     case job(String)
 }
 

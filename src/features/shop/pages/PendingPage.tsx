@@ -35,7 +35,7 @@ export default function PendingPage({ shop }: { shop: MyShop }) {
   ];
   const prep: [string, React.ReactNode, string, string][] = [
     ["/shop/menu", <DocIcon />, t("ลงเมนูและราคา"), items == null ? "" : items ? t("ลงแล้ว {n} รายการ", { n: items }) : t("ยังไม่ได้ลง")],
-    ["/shop/settings", <ClockIcon />, t("ตั้งเวลาเปิด-ปิด"), hoursSet ? t("ตั้งแล้ว") : t("ยังไม่ได้ตั้ง")],
+    ["/shop/settings?s=hours", <ClockIcon />, t("ตั้งเวลาเปิด-ปิด"), hoursSet ? t("ตั้งแล้ว") : t("ยังไม่ได้ตั้ง")],
     ["/shop/settings", <PhotoIcon />, t("ใส่รูปหน้าร้าน"), shop.image_url ? t("ใส่แล้ว") : t("ภาพแนวนอน 16:9")],
   ];
   return (

@@ -126,7 +126,7 @@ struct RoutePage: View {
         case .refund(let id): PhoneRefund(id: id)
         case .account: PhoneMe()
         case .settings: if store.shop?.approved == true { PhoneSetup() } else { SettingsPage() }
-        case .phone(.shopForm): SettingsPage().phoneBack("ข้อมูลร้าน")
+        case .phone(.shopForm(let s)): SettingsPage(only: s).phoneBack(s.title)
         case .phone, .chat: wide
         default: wide.phoneBack()
         }
@@ -161,7 +161,7 @@ struct RoutePage: View {
             case .slip(let id): PhoneSlip(id: id)
             case .walkin: PhoneWalkin()
             case .item(let id): PhoneItem(id: id)
-            case .shopForm: SettingsPage()
+            case .shopForm(let s): SettingsPage(only: s)
             case .job(let id): PhoneJob(id: id)
             }
         }

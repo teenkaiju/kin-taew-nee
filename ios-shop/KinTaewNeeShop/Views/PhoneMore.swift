@@ -229,18 +229,20 @@ struct PhoneSetup: View {
         }
         PhoneHead("ร้าน")
         PhoneGroup {
-            form("storefront", "ข้อมูลร้าน", "ชื่อ รูป เบอร์ ตำแหน่ง ค่าส่ง คิว")
+            form(.info, "storefront", "ชื่อ รูป เบอร์ ตำแหน่ง")
             PhoneLine()
-            form("calendar", "เวลาเปิด", hours(s))
+            form(.hours, "calendar", hours(s))
             PhoneLine()
-            form("building.columns", "พร้อมเพย์", [s.promptpayId.map { "ลงท้าย \($0.suffix(4))" }, s.promptpayName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " "))
+            form(.methods, "bicycle", fee(s) ?? "ยังไม่ได้ตั้งค่าส่ง")
+            PhoneLine()
+            form(.pay, "building.columns", [s.promptpayId.map { "ลงท้าย \($0.suffix(4))" }, s.promptpayName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " "))
             PhoneLine()
             PhoneSwitch(icon: "speaker.wave.2", title: "เสียงออเดอร์ใหม่", sub: "ตอนเปิดแอปอยู่ ดังซ้ำจนกดรับหรือดูทีหลัง", on: $sound)
         }
     }
 
-    private func form(_ icon: String, _ title: String, _ sub: String) -> some View {
-        NavigationLink(value: Route.phone(.shopForm)) { PhoneRow(icon: icon, title: title, sub: sub.isEmpty ? "ยังไม่ได้ตั้ง" : sub) }
+    private func form(_ section: ShopSection, _ icon: String, _ sub: String) -> some View {
+        NavigationLink(value: Route.phone(.shopForm(section))) { PhoneRow(icon: icon, title: section.title, sub: sub.isEmpty ? "ยังไม่ได้ตั้ง" : sub) }
     }
 
     private func method(_ s: MyShop, _ key: String, _ icon: String, _ title: String, _ sub: String?, _ now: Bool) -> some View {
