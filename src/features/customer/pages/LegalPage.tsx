@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { navigate } from "@/app/router.tsx";
+import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { getLang } from "@/lib/i18n.ts";
 import { PageHead } from "@/features/customer/components/kit.tsx";
@@ -8,19 +8,22 @@ import { PageHead } from "@/features/customer/components/kit.tsx";
  * นโยบายความเป็นส่วนตัว / ข้อตกลงการใช้งาน (ร่างสำหรับช่วงทดลอง — ควรให้ผู้รู้กฎหมายตรวจก่อนเปิดจริง)
  * เนื้อหายาว จึงเขียนแยก 2 ภาษาในไฟล์นี้ ไม่ผ่านพจนานุกรม
  */
-const UPDATED = "11 ธ.ค. 2569 / 11 Dec 2026";
+const UPDATED = "25 ธ.ค. 2569 / 25 Dec 2026";
 
 const CONTACT = "teenkaiju21@gmail.com";
 
 /** สรุปสั้นของนโยบายความเป็นส่วนตัว (ตามดีไซน์) · ฉบับเต็มอยู่ใต้ "อ่านฉบับเต็ม" */
 const PRIVACY_SUMMARY_TH = [
-  ["เราเก็บอะไรบ้าง", "ชื่อ อีเมล จุดส่งอาหารที่คุณปักหมุด และประวัติออเดอร์"],
+  ["เราเก็บอะไรบ้าง", "ชื่อ อีเมล จุดส่งอาหารที่คุณปักหมุด ประวัติออเดอร์ และข้อมูลแพ้อาหารถ้าคุณกรอกไว้ ตำแหน่งปัจจุบันใช้ในเครื่องเท่านั้น ไม่ส่งมาเก็บ"],
   ["ข้อมูลเงิน", "สลิปและเลขบัญชีรับเงินคืนถูกเข้ารหัส ทีมงานเห็นได้เฉพาะตอนมีข้อพิพาทและคุณยอมให้ดู เลขบัญชีคืนเงินถูกลบเมื่อปิดเรื่อง ถ้ากดบันทึกไว้ใช้ครั้งหน้า จะเก็บแบบเข้ารหัสจนกว่าคุณจะลบเอง"],
   ["แชทกับร้าน", "ลบอัตโนมัติ 24 ชั่วโมงหลังออเดอร์จบ"],
   ["ร้านเห็นอะไร", "ชื่อที่แสดง เบอร์โทรเมื่อเลือกร้านส่ง และจุดส่งของออเดอร์นั้น"],
 ];
 const PRIVACY_SUMMARY_EN = [
-  ["What we keep", "Your name, email, the drop-off points you pin, and your order history"],
+  [
+    "What we keep",
+    "Your name, email, the drop-off points you pin, your order history, and allergy info if you add it. Your current location is used on your device only and never stored",
+  ],
   [
     "Payment data",
     "Slips and refund account numbers are encrypted. Our team can see them only during a dispute and with your consent. Refund account numbers are deleted when the case closes. If you tap Save for next time, that account is kept encrypted until you remove it",
@@ -32,18 +35,41 @@ const PRIVACY_SUMMARY_EN = [
 const PRIVACY_TH = [
   [
     "เราเก็บข้อมูลอะไร",
-    "อีเมลและชื่อจากบัญชีที่ใช้ล็อกอิน · เบอร์โทรและพิกัดจุดส่ง (เฉพาะออเดอร์แบบร้านส่ง) · รายการอาหารที่สั่ง · รูปสลิปการโอน · เลขบัญชีสำหรับรับเงินคืน (เฉพาะเมื่อมีการคืนเงิน) · ข้อความแชทกับร้าน · รีวิว",
+    "อีเมลและชื่อจากบัญชีที่ใช้ล็อกอิน · เบอร์โทรและพิกัดจุดส่ง (เฉพาะออเดอร์แบบร้านส่ง) · รายการอาหารที่สั่ง · รูปสลิปการโอน · เลขบัญชีสำหรับรับเงินคืน (เฉพาะเมื่อมีการคืนเงิน) · ข้อความแชทกับร้าน · รีวิว · ข้อมูลการกิน เช่น แพ้อาหารและระดับเผ็ด (เฉพาะเมื่อคุณกรอกเอง) · ชื่อรุ่นเครื่องที่เข้าสู่ระบบ และรหัสสำหรับส่งแจ้งเตือนมาที่เครื่อง",
   ],
   ["ใช้ข้อมูลทำอะไร", "ส่งออเดอร์ให้ร้าน ตรวจการชำระเงิน คืนเงิน แจ้งเตือนสถานะออเดอร์ และป้องกันการโกง เราไม่ขายข้อมูลของคุณ และไม่ใช้ทำโฆษณาตามตัวบุคคล"],
+  [
+    "ตำแหน่งของเครื่อง",
+    "ถ้าคุณอนุญาต แอปและเว็บใช้ตำแหน่งปัจจุบันในเครื่องเพื่อเรียงร้านตามระยะทางและช่วยปักหมุดจุดส่ง เราไม่ส่งตำแหน่งปัจจุบันมาเก็บที่เซิร์ฟเวอร์ ยกเว้นจุดส่งที่คุณยืนยันในออเดอร์แบบร้านส่ง · แอป Android แปลงพิกัดเป็นชื่อย่านด้วยบริการของระบบ Android · ปิดสิทธิ์ตำแหน่งได้ทุกเมื่อ ยังสั่งอาหารได้ตามปกติ",
+  ],
+  [
+    "ข้อมูลการกิน (แพ้อาหาร)",
+    "เก็บในบัญชีของคุณเมื่อคุณกรอกเอง ส่งให้ร้านเฉพาะออเดอร์ที่คุณเลือกส่งข้อมูลการกิน และเก็บไว้กับออเดอร์นั้น แก้หรือลบได้ที่หน้าบัญชี และถูกลบเมื่อลบบัญชี",
+  ],
+  [
+    "การอ่านสลิปด้วย AI",
+    "เมื่อแนบสลิป ระบบส่งรูปให้ AI ของ Cloudflare (Workers AI) อ่านยอดเงินเพื่อเทียบกับยอดออเดอร์เท่านั้น ร้านยังตรวจและกดรับออเดอร์เองทุกครั้ง อ่านไม่ได้หรือยอดไม่ตรง ร้านจะตรวจเองตามปกติ",
+  ],
+  [
+    "สถิติการใช้งาน",
+    "นับจำนวนครั้งที่มีคนเปิดหน้าร้านและใส่ตะกร้าเป็นยอดรวมรายวัน ไม่ผูกกับบัญชี · นับการเห็นและการกดโฆษณาร้านโดยผูกกับบัญชี หรือ IP ที่แปลงเป็นรหัสแล้ว เพื่อไม่นับซ้ำและคิดค่าโฆษณาของร้าน ไม่ใช้เลือกโฆษณาตามตัวบุคคล",
+  ],
+  [
+    "ผู้ให้บริการที่ประมวลข้อมูลแทนเรา",
+    "Cloudflare (เซิร์ฟเวอร์ ฐานข้อมูล และ AI อ่านสลิป) · Google (เข้าสู่ระบบด้วย Google และแจ้งเตือนบน Android) · Brevo หรือ Resend (ส่งอีเมลจากระบบ) · OpenFreeMap และ Photon (แผนที่และค้นหาสถานที่)",
+  ],
   [
     "ใครเห็นข้อมูลเงิน",
     "สลิป เลขพร้อมเพย์ของร้าน และเลขบัญชีคืนเงิน ถูกเข้ารหัสก่อนเก็บ ร้านที่เกี่ยวข้องเห็นเฉพาะออเดอร์ของตัวเอง ผู้ดูแลระบบเห็นเพียงจำนวนและสถานะออเดอร์ จะเห็นสลิปได้เฉพาะเมื่อมีข้อพิพาทและเจ้าของสลิปกดยินยอมเท่านั้น",
   ],
   [
     "เก็บนานแค่ไหน",
-    "แชทลบอัตโนมัติ 24 ชม. หลังออเดอร์จบ · เลขบัญชีคืนเงินลบเมื่อปิดเรื่องคืนเงิน (บัญชีที่กดบันทึกไว้ใช้ครั้งหน้าเก็บแบบเข้ารหัสจนกว่าคุณจะลบที่หน้าบัญชี) · แจ้งเตือนลบหลัง 7 วัน · ข้อมูลออเดอร์เก็บไว้เป็นประวัติให้คุณและร้าน",
+    "แชทลบอัตโนมัติ 24 ชม. หลังออเดอร์จบ · เบอร์โทรและจุดส่งลบหลังออเดอร์จบ 7 วัน · รูปสลิปลบหลังออเดอร์จบ 30 วัน (ยกเว้นยังมีข้อพิพาทหรือเรื่องคืนเงินค้าง) · เลขบัญชีคืนเงินลบเมื่อปิดเรื่องคืนเงิน (บัญชีที่กดบันทึกไว้ใช้ครั้งหน้าเก็บแบบเข้ารหัสจนกว่าคุณจะลบที่หน้าบัญชี) · แจ้งเตือนลบหลัง 7 วัน · ข้อมูลออเดอร์เก็บไว้เป็นประวัติให้คุณและร้าน",
   ],
-  ["สิทธิ์ของคุณ (PDPA)", "ขอดู แก้ไข หรือลบข้อมูลของคุณได้ โดยติดต่อผู้ดูแลระบบผ่านอีเมลที่ระบุในหน้านี้ ข้อมูลที่กฎหมายกำหนดให้เก็บ (เช่นหลักฐานการชำระเงินระหว่างมีข้อพิพาท) อาจลบได้หลังเรื่องจบ"],
+  [
+    "สิทธิ์ของคุณ (PDPA)",
+    "ขอดู แก้ไข หรือลบข้อมูลของคุณได้ โดยติดต่อผู้ดูแลระบบผ่านอีเมลที่ระบุในหน้านี้ ลบบัญชีเองได้ที่หน้าบัญชี › ลบบัญชี ทั้งในแอปและบนเว็บ ข้อมูลที่กฎหมายกำหนดให้เก็บ (เช่นหลักฐานการชำระเงินระหว่างมีข้อพิพาท) อาจลบได้หลังเรื่องจบ",
+  ],
   [
     "คุกกี้",
     "ใช้คุกกี้เดียวเพื่อจำการเข้าสู่ระบบ ไม่มีคุกกี้โฆษณาหรือติดตาม แผนที่โหลดจาก OpenFreeMap (ข้อมูล © OpenStreetMap) · ค้นหาสถานที่ส่งเฉพาะคำที่พิมพ์ไปที่ Photon (komoot) ผ่านเซิร์ฟเวอร์ของเรา ไม่ส่งชื่อ บัญชี หรือตำแหน่งของคุณ",
@@ -52,11 +78,31 @@ const PRIVACY_TH = [
 const PRIVACY_EN = [
   [
     "What we collect",
-    "Email and name from your login account · phone number and drop-off location (delivery orders only) · what you order · transfer slip images · refund account details (only when a refund happens) · chat messages with the shop · reviews",
+    "Email and name from your login account · phone number and drop-off location (delivery orders only) · what you order · transfer slip images · refund account details (only when a refund happens) · chat messages with the shop · reviews · food info such as allergies and spice level (only if you add it) · the device model you sign in on, and a token for sending notifications to it",
   ],
   [
     "How we use it",
     "To send your order to the shop, verify payment, process refunds, notify you about your order and prevent fraud. We never sell your data or use it for personalised ads.",
+  ],
+  [
+    "Your device location",
+    "If you allow it, the app and website use your current location on your device to sort shops by distance and help you pin a drop-off point. We never send your current location to our server, except the drop-off point you confirm on a delivery order · The Android app turns coordinates into an area name using Android's built-in service · You can turn location off at any time and still order",
+  ],
+  [
+    "Food info (allergies)",
+    "Kept in your account only if you add it. Sent to a shop only on orders where you choose to share it, and kept with that order. You can edit or remove it on the Account page, and it is deleted when you delete your account.",
+  ],
+  [
+    "AI slip reading",
+    "When you attach a slip, the image is sent to Cloudflare's AI (Workers AI) only to read the amount and compare it with the order total. The shop still checks and accepts every order itself. If the amount can't be read or doesn't match, the shop checks it by hand as usual.",
+  ],
+  [
+    "Usage statistics",
+    "We count shop page views and add-to-cart taps as daily totals, not linked to your account · Views and taps on sponsored shops are counted per account, or per hashed IP address, so they aren't double-counted and shops can be billed for ads. They are never used to target ads at you.",
+  ],
+  [
+    "Service providers that process data for us",
+    "Cloudflare (servers, database and slip-reading AI) · Google (Sign in with Google and Android notifications) · Brevo or Resend (system emails) · OpenFreeMap and Photon (maps and place search)",
   ],
   [
     "Who sees payment data",
@@ -64,11 +110,11 @@ const PRIVACY_EN = [
   ],
   [
     "How long we keep it",
-    "Chats are deleted automatically 24 hours after an order ends · refund account details are deleted when the refund is closed (an account you saved for next time stays encrypted until you remove it on the Account page) · notifications after 7 days · order history is kept for you and the shop",
+    "Chats are deleted automatically 24 hours after an order ends · phone numbers and drop-off points 7 days after an order ends · slip images 30 days after an order ends (unless a dispute or refund is still open) · refund account details are deleted when the refund is closed (an account you saved for next time stays encrypted until you remove it on the Account page) · notifications after 7 days · order history is kept for you and the shop",
   ],
   [
     "Your rights (Thai PDPA)",
-    "You can ask to see, correct or delete your data by contacting the admin email on this page. Records needed for an open dispute may be kept until it is resolved.",
+    "You can ask to see, correct or delete your data by contacting the admin email on this page. You can delete your account yourself under Account › Delete account, in the app or on the website. Records needed for an open dispute may be kept until it is resolved.",
   ],
   [
     "Cookies",
@@ -114,9 +160,6 @@ export default function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
     ["privacy", en ? "Privacy policy" : "นโยบายความเป็นส่วนตัว"],
     ["terms", en ? "Terms" : "ข้อตกลง"],
   ] as const;
-  const deleteMail = `mailto:${CONTACT}?subject=${encodeURIComponent(en ? "Delete my account" : "ขอลบบัญชี กินแถวนี้")}&body=${encodeURIComponent(
-    `${en ? "Account email" : "อีเมลบัญชี"}: ${me?.user?.email ?? ""}`
-  )}`;
   return (
     <div className="phone">
       <PageHead href="/account" title={title} />
@@ -166,17 +209,17 @@ export default function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
           </>
         )}
         <span className="small muted">{en ? `Contact: ${CONTACT}` : `ติดต่อผู้ดูแล: ${CONTACT}`}</span>
-        {kind === "privacy" && me?.user && !me.user.is_demo && (
+        {kind === "privacy" && !me?.user?.is_demo && (
           <div className="stack legal-delete" style={{ gap: 6 }}>
             <strong style={{ fontSize: 15 }}>{en ? "Delete account" : "ลบบัญชี"}</strong>
             <span className="small muted" style={{ lineHeight: 1.55 }}>
               {en
-                ? "Deletes your order history and all your data. Possible once you have no open orders. Sends a request to the admin by email."
-                : "ลบประวัติออเดอร์และข้อมูลทั้งหมด ทำได้เมื่อไม่มีออเดอร์ค้าง ส่งคำขอถึงผู้ดูแลทางอีเมล"}
+                ? "Deletes your personal data and signs you out everywhere. Past orders stay without your name or contact details. Possible once you have no open orders."
+                : "ลบข้อมูลส่วนตัวและออกจากระบบทุกเครื่อง ออเดอร์เก่าเก็บไว้แบบไม่มีชื่อหรือข้อมูลติดต่อ ทำได้เมื่อไม่มีออเดอร์ค้าง"}
             </span>
-            <a className="btn danger" href={deleteMail} style={{ height: 44, borderRadius: 12, fontSize: 14 }}>
-              {en ? "Request account deletion" : "ขอลบบัญชี"}
-            </a>
+            <Link className="btn danger" href="/account/delete" style={{ height: 44, borderRadius: 12, fontSize: 14 }}>
+              {en ? "How to delete your account" : "ดูวิธีลบบัญชี"}
+            </Link>
           </div>
         )}
       </div>
