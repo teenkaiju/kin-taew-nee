@@ -278,6 +278,8 @@ struct PhoneChats: View {
 /// หนึ่งแถวในหน้ารวมแชท: ชื่อ ป้าย เวลา · ใครพิมพ์ล่าสุด · จำนวนที่ยังไม่อ่าน
 struct ChatLine: View {
     let entry: ChatEntry
+    /// จอกว้าง: ช่องแคบ ป้ายไปอยู่บรรทัดล่างแทน ชื่อร้านจะได้ไม่โดนตัด
+    var tags = true
 
     var body: some View {
         switch entry {
@@ -300,7 +302,7 @@ struct ChatLine: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 8) {
                     Text(name).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(1)
-                    if let tag {
+                    if tags, let tag {
                         Text(tag).font(.kCaption).foregroundStyle(Theme.muted).padding(.horizontal, 7).padding(.vertical, 1)
                             .background(Theme.fill, in: Capsule()).fixedSize()
                     }

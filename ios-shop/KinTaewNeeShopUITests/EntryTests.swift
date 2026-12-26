@@ -39,9 +39,12 @@ final class EntryTests: XCTestCase {
 
         XCTAssertTrue(text(title).waitForExistence(timeout: 40), "เข้าแล้วไม่ไปหน้า \(title) · บนจอ: " + screen())
         // iOS ชวนบันทึกรหัสผ่านเมื่อแอปถูกเซ็น บังหน้าจออยู่จนกว่าจะปิด
-        for host in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
-            let no = host.buttons["Not Now"].firstMatch
-            if no.waitForExistence(timeout: 4) { no.tap(); sleep(1); break }
+        let hosts = [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")]
+        let back = app.buttons["กลับ"].firstMatch
+        var clear = 0
+        for _ in 0 ..< 20 where clear < 3 {
+            if let no = hosts.map({ $0.buttons["Not Now"].firstMatch }).first(where: \.exists) { no.tap(); clear = 0 } else { clear = back.exists && back.isHittable ? clear + 1 : 0 }
+            sleep(1)
         }
         shot("51-entry-\(name)-done")
         // กดกลับได้ และไม่เด้งเข้าไปซ้ำ

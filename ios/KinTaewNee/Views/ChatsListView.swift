@@ -92,14 +92,18 @@ struct ChatsListView: View {
     /// จอกว้าง: เพิ่มบรรทัดสถานะออเดอร์และเวลาที่จะลบ
     private func row(_ e: ChatEntry) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            ChatLine(entry: e)
+            ChatLine(entry: e, tags: false)
             if case .order(let c) = e {
                 HStack {
-                    ChatStatusPill(status: c.status)
+                    ChatStatusPill(status: c.status, prefix: "#\(c.code)")
                     Spacer(minLength: 8)
                     if c.unread == 0, let at = c.deletesAt { Text("ลบใน \(hoursLeft(at)) ชม.").font(.kCaption).foregroundStyle(Theme.muted) }
                 }
                 .padding(.leading, 62)
+            } else if case .ask = e {
+                Text("ยังไม่สั่ง").font(.kCaption.weight(.medium)).foregroundStyle(Theme.muted)
+                    .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.fill, in: Capsule())
+                    .padding(.leading, 62)
             }
         }
         .padding(.vertical, 6)
