@@ -71,6 +71,15 @@ test("ร้านทักหลังออเดอร์จบ ลูกค�
   assert.equal((await call("cus", "GET", "/chats/unread")).chats, 1);
 });
 
+test("ออเดอร์ที่จบโดยไม่เคยคุยกันไม่ขึ้นในรายการแชทของร้าน คุยเมื่อไรจึงขึ้น", async () => {
+  assert.equal((await shopRow()).chat_hidden, true);
+  await say("own", "ลืมน้ำจิ้มไว้ที่ร้าน");
+  assert.equal((await shopRow()).chat_hidden, false);
+  // ยังทำอยู่: ขึ้นเสมอ ร้านทักลูกค้าก่อนได้
+  raw.exec("DELETE FROM order_messages; UPDATE orders SET status = 'preparing' WHERE id = 'o'");
+  assert.equal((await shopRow()).chat_hidden, false);
+});
+
 test("จบเกิน 24 ชม. ปิดและไม่เห็นข้อความ", async () => {
   await say("cus", "สวัสดี");
   raw.prepare("UPDATE orders SET updated_at = ? WHERE id = 'o'").run(sec() - 86400 - 5);
