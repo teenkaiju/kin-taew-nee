@@ -274,7 +274,7 @@ private fun Payment(o: ShopOrder) = White {
         Ic(if (o.slipOK) Icons.Filled.Check else Icons.Filled.WarningAmber, 21.dp, fg)
         T(if (o.slipOK) "จ่ายครบแล้ว ${baht(o.total)}" else o.slipIssue ?: "ต้องตรวจสลิป", b(17, W7), fg)
     }
-    T(if (o.slipOK) "ยอดตรง ไม่ซ้ำ" + (o.slipUploadedAt?.let { " แนบสลิป ${BKK.time(it)} น." } ?: "") else "เช็กในแอปธนาคารก่อนรับออเดอร์", b(14), K.colors.muted)
+    T(if (o.slipOK) "ยอดตรง ไม่ซ้ำ" + (o.paidTime?.let { " $it" } ?: o.slipUploadedAt?.let { " แนบสลิป ${BKK.time(it)} น." } ?: "") else "เช็กในแอปธนาคารก่อนรับออเดอร์", b(14), K.colors.muted)
     if (!o.payshop) OutlineButton("ดูสลิป", height = 46.dp) { openSlip(o) }
 }
 

@@ -201,7 +201,7 @@ private fun SlipZone(o: ShopOrder, modifier: Modifier, onZoom: () -> Unit) = Zon
 }
 
 /** ผลตรวจสลิปทีละข้อ */
-fun slipChecks(o: ShopOrder): List<Pair<Tone, String>> = buildList {
+fun slipChecks(o: ShopOrder): List<Pair<Tone, String>> = buildList<Pair<Tone, String>> {
     val c = o.slipCheck
     val gap = o.slipGap
     add(if (gap != null) Tone.Bad to (if (gap > 0) "ยอดไม่ครบ" else "ยอดเกิน ${baht(-gap)}") else if (c?.amountMatch == true) Tone.Ok to "ยอดครบ" else Tone.Warn to "อ่านยอดในสลิปไม่ได้")
@@ -209,8 +209,11 @@ fun slipChecks(o: ShopOrder): List<Pair<Tone, String>> = buildList {
     add(if (c?.duplicate == true) Tone.Bad to "สลิปซ้ำ" else Tone.Ok to "ไม่ใช่สลิปซ้ำ")
     val day = c?.slipDate?.let { BKK.sec(it) }
     add(if (day == null) Tone.Warn to "สลิปไม่บอกวันที่โอน" else if (BKK.isToday(day)) Tone.Ok to "โอนวันนี้" else Tone.Warn to "โอนวันที่ ${BKK.day(day)}")
-    if (c?.uploadedAfterQrExpiry == true || c?.withinQrTime == false) add(Tone.Warn to "แนบหลัง QR หมดอายุ")
-}
+    // เวลาที่ห่างเกินไปอยู่ใน crossLines แล้ว
+    c?.timeLine?.let { (text, tone) -> if (tone != Tone.Bad) add(tone to text) }
+    c?.crossLines?.forEach { add(Tone.Bad to it) }
+    if (c?.transfer?.state != "ok" && (c?.uploadedAfterQrExpiry == true || c?.withinQrTime == false)) add(Tone.Warn to "แนบหลัง QR หมดอายุ")
+}.sortedBy { it.first != Tone.Bad } // ข้อที่ผิดขึ้นก่อน จะได้ไม่ตกไปอยู่ใต้จอ
 
 @Composable
 private fun ResultZone(o: ShopOrder, modifier: Modifier, onSheet: (OrderSheet) -> Unit) {

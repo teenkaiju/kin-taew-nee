@@ -9,7 +9,7 @@ INSERT INTO users (id, email, name, nickname, created_at) VALUES
 INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, delivery_fee, total, phone, delivery_lat, delivery_lng, delivery_note, distance_m, table_label, pickup_code, qr_payload, qr_expires_at,
   slip_key, slip_uploaded_at, slip_check, paid_at, created_at, updated_at, queue_no, pickup_at, courier_id, diet_note) VALUES
  ('ci-t1', 'A111', 'demo-shop-1', 'ci-c3', 'delivery', 'slip_review', 10500, 1000, 11500, '0000000000', 13.8212, 100.5142, 'หอพักซอย 5 ห้อง 118', 620, NULL, NULL, 'x', unixepoch() + 600, 'ci/none', unixepoch() - 20,
-  '{"qr_read":true,"verdict":"pass","reasons":[],"amount_read":11500,"amount_expected":11500,"amount_match":true}', NULL, unixepoch() - 90, unixepoch() - 20, 21, NULL, NULL, 'แพ้ถั่ว'),
+  '{"qr_read":true,"verdict":"pass","reasons":[],"amount_read":11500,"amount_expected":11500,"amount_match":true,"transfer":{"state":"ok","at":' || (unixepoch() - 60) || ',"ordered":' || (unixepoch() - 90) || '}}', NULL, unixepoch() - 90, unixepoch() - 20, 21, NULL, NULL, 'แพ้ถั่ว'),
  ('ci-t2', 'A112', 'demo-shop-1', 'ci-c4', 'dinein', 'slip_review', 5000, 0, 5000, NULL, NULL, NULL, NULL, NULL, '3', NULL, 'x', unixepoch() + 600, 'ci/none', unixepoch() - 60,
   '{"qr_read":true,"verdict":"pass","reasons":[],"amount_read":5000,"amount_expected":5000,"amount_match":true}', NULL, unixepoch() - 120, unixepoch() - 60, 22, NULL, NULL, NULL),
  ('ci-t3', 'A113', 'demo-shop-1', 'ci-c5', 'pickup', 'slip_review', 9000, 0, 9000, NULL, NULL, NULL, NULL, NULL, NULL, '3306', 'x', unixepoch() + 600, 'ci/none', unixepoch() - 400,
