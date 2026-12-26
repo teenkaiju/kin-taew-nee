@@ -3967,6 +3967,6 @@ export const EN: Record<string, string> = {
   "อ่านเวลาโอนในรูปไม่ได้ ดูวันเวลาบนสลิป": "Couldn't read the transfer time. Check it on the slip",
   วันที่โอนในรูปไม่ตรงกับตอนสั่ง: "Transfer date doesn't match the order",
   "โอน {0} ทันเวลา": "Paid at {0}, in time",
-  "โอนช้าเกิน 10 นาที: โอน {0} ต้องก่อน {1}": "Paid after the 10-minute limit: {0}, due {1}",
+  "โอนช้าเกิน 10 นาที (โอน {0} กำหนด {1})": "Paid after the 10-minute limit: {0}, due {1}",
   "เวลาโอนในรูป {0} ไม่ตรงกับตอนสั่ง": "Transfer time {0} doesn't fit the order",
 };

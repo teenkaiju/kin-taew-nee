@@ -227,7 +227,7 @@ struct SlipCheck: Decodable, Hashable {
         let at = BKK.day(sec) == BKK.day(x.by) ? BKK.time(sec) : BKK.dayTime(sec)
         switch x.state {
         case "ok": return ("โอน \(at) ทันเวลา", .ok)
-        case "late": return ("โอนช้าเกิน 10 นาที: โอน \(at) ต้องก่อน \(BKK.time(x.by))", .bad)
+        case "late": return ("โอนช้าเกิน 10 นาที (โอน \(at) กำหนด \(BKK.time(x.by)))", .bad)
         default: return ("เวลาโอนในรูป \(at) ไม่ตรงกับตอนสั่ง", .bad)
         }
     }

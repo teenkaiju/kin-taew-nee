@@ -53,18 +53,18 @@ export function slipTimeLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad"
   // คนละวันกับกำหนด (โอนข้ามเที่ยงคืน หรือสลิปเก่า) ให้เห็นวันที่ด้วย
   const at = bkkDate(x.at) === bkkDate(x.by) ? bkkTime(x.at) : `${slipDateText(bkkDate(x.at))} ${bkkTime(x.at)}`;
   if (x.state === "ok") return [t("โอน {0} ทันเวลา", { 0: at }), "ok"];
-  if (x.state === "late") return [t("โอนช้าเกิน 10 นาที: โอน {0} ต้องก่อน {1}", { 0: at, 1: bkkTime(x.by) }), "bad"];
+  if (x.state === "late") return [t("โอนช้าเกิน 10 นาที (โอน {0} กำหนด {1})", { 0: at, 1: bkkTime(x.by) }), "bad"];
   return [t("เวลาโอนในรูป {0} ไม่ตรงกับตอนสั่ง", { 0: at }), "bad"];
 }
 
 /** ข้อมูลบนรูปที่ไม่ตรง ร้านต้องตรวจเพิ่ม · ว่าง = ไม่มีข้อที่ขัดกัน */
-export function slipCrossLines(c: StoredSlipCheck): string[] {
+export function slipCrossLines(c: StoredSlipCheck, withTime = true): string[] {
   const x = c?.cross;
   if (!x) return [];
   return [
     x.payee === "mismatch" && t("ชื่อผู้รับในรูปไม่ตรงกับบัญชีร้าน"),
     x.ref === "mismatch" && t("เลขอ้างอิงในรูปไม่ตรงกับ QR"),
-    x.time === "mismatch" && (slipTimeLine(c)?.[0] ?? t("เวลาโอนในรูปไม่ตรงกับตอนสั่ง")),
+    withTime && x.time === "mismatch" && (slipTimeLine(c)?.[0] ?? t("เวลาโอนในรูปไม่ตรงกับตอนสั่ง")),
   ].filter((s): s is string => !!s);
 }
 
@@ -79,8 +79,8 @@ const unreadTime = (c: StoredSlipCheck) => (c?.transfer?.state === "unread" ? [s
 const reasonText = (r: SlipReason) =>
   r === "bank_unknown" ? t("ธนาคารที่ระบบไม่รู้จัก") : r === "date_unknown" ? t("QR ธนาคารนี้ไม่มีวันที่ ดูวันที่โอนในแอปธนาคาร") : t("แนบหลัง QR หมดอายุ ดูเวลาโอนในแอปธนาคาร");
 
-/** บรรทัดสรุปผลตรวจ QR บนสลิปสำหรับร้าน/แอดมิน: [ข้อความ, โทน ok|warn|bad] */
-export function slipCheckLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad" | ""] {
+/** บรรทัดสรุปผลตรวจ QR บนสลิปสำหรับร้าน/แอดมิน: [ข้อความ, โทน ok|warn|bad] · withTime = false เมื่อแสดงเวลาโอนแยกบรรทัดแล้ว */
+export function slipCheckLine(c: StoredSlipCheck, withTime = true): [string, "ok" | "warn" | "bad" | ""] {
   if (!c) return [t("ยังไม่ได้ตรวจ"), ""];
   if (c.duplicate) return [t("สลิปซ้ำ"), "bad"];
   if (!c.verdict) {
@@ -92,10 +92,10 @@ export function slipCheckLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad
   const bank = c.bank_name ?? t("รหัสธนาคาร {0}", { 0: c.bank_code ?? "-" });
   const ref = c.ref_tail ? t("เลขอ้างอิงลงท้าย {0}", { 0: c.ref_tail }) : "";
   const date = c.slip_date ? t("โอนวันที่ {0} ตรงกับรายการ", { 0: slipDateText(c.slip_date) }) : "";
-  const time = c.transfer?.state === "ok" ? slipTimeLine(c)![0] : "";
+  const time = withTime && c.transfer?.state === "ok" ? slipTimeLine(c)![0] : "";
   const base = [t("QR สลิปถูกต้อง ไม่ซ้ำ"), t("โอนจาก {0}", { 0: bank }), date, time, ref].filter(Boolean).join(" · ");
   if (c.verdict === "pass") return [`✓ ${base}`, "ok"];
-  const why = [...slipCrossLines(c), ...unreadTime(c), ...(c.reasons ?? []).map(reasonText)];
+  const why = [...slipCrossLines(c, withTime), ...(withTime ? unreadTime(c) : []), ...(c.reasons ?? []).map(reasonText)];
   return [`! ${[base, ...why].join(" · ")}`, "warn"];
 }
 
