@@ -107,6 +107,7 @@ final class TabletTests: XCTestCase {
     func testNewOrderAndSlip() {
         both("20-new", "orders", ["-ktn.newOrder", "YES"])
         see(text("ออเดอร์ใหม่ "), "หน้าออเดอร์ใหม่เต็มจอ")
+        see(text("แล้วหรือยัง"), "เตือนเช็กเงินเข้าก่อนรับ")
         button("หยุดเสียง").tap()
         see(text("กำลังทำ"), "บอร์ดหลังกดดูทีหลัง")
         XCTAssertFalse(button("หยุดเสียง").exists, "หน้าออเดอร์ใหม่ยังค้างอยู่")
