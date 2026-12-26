@@ -56,7 +56,7 @@ kin-taew-nee/
   (ตรวจ QR บนสลิป + กันสลิปซ้ำ ร่วมกับสลิปออเดอร์) → แอดมินกด "เพิ่ม Token"
 - **โฆษณาค้นหา**: คิดตามคลิก 1 ผู้ชม/ร้าน/วัน (`ad_clicks`) มีงบต่อวัน · **แบนเนอร์**: เหมา 7 วัน จำกัดช่อง (`ad_banners`)
 - **ค่าบริการ (บิลเงินบาท)**: cron รายวัน 00:05 เวลาไทย (`wrangler.jsonc` → `scheduled()` ใน `worker/index.ts`)
-  ออกบิลเดือนก่อน (`platform_fees`) · เดือน ≤ `shops.free_until` = ฟรี 0 บาท · จ่ายผ่าน `/shop/bill/:token` → `routes/bills.ts` (ไม่ต้องล็อกอิน) · เลยกำหนด = `shops.fee_overdue` ซ่อนจากหน้าแรก
+  ออกบิลเดือนก่อน (`platform_fees`) · เดือน ≤ `shops.free_until` = ฟรี 0 บาท · จ่ายผ่าน `/shop/bill/:token` → `routes/bills.ts` (ไม่ต้องล็อกอิน) · เลยกำหนด = `shops.fee_overdue` ร้านปิดรับออเดอร์ (`isShopOpen`) และไม่ขึ้นหน้าแรก
   โค้ดใช้ฟรีของร้านใหม่: `shop_codes` + `shops.signup_code` มีผลตอนอนุมัติ (`services/shop-codes.ts`)
 
 ## แชท, แจ้งเตือน, รีวิว, เวลาเปิด-ปิด (ระบบเสริม)

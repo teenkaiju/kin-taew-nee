@@ -2,7 +2,7 @@
  * ค่าบริการรายเดือน: บิลเงินบาท (ไม่หักจาก Token)
  * - วันที่ 1 ออกบิลของเดือนก่อน · อยู่ในช่วงฟรี = บันทึกเป็น 0 บาท ไม่ต้องจ่าย
  * - ร้านจ่ายผ่านลิงก์บิล (routes/bills.ts): พร้อมเพย์ของแพลตฟอร์ม + สลิป
- * - ไม่จ่ายภายใน fee_grace_days วัน → overdue และร้านถูกซ่อนจากหน้าแรก/ค้นหา จนกว่าจะจ่าย
+ * - ไม่จ่ายภายใน fee_grace_days วัน → overdue และร้านปิดรับออเดอร์ชั่วคราวกับไม่แสดงในหน้าแรก จนกว่าจะจ่าย
  * ทุกฟังก์ชันเรียกซ้ำได้ปลอดภัย (idempotent) — cron รันทุกวัน
  */
 import type { Env } from "../types.ts";
@@ -169,7 +169,7 @@ export async function tellBills(env: Env) {
             : [`ค่าบริการ ${m} ${f.fee} บาท`, `${monthEN(f.month)} service fee: ${f.fee} baht`],
       body:
         step === 3
-          ? ["ร้านไม่แสดงในหน้าแรกและการค้นหาชั่วคราว", "Your shop is temporarily hidden from the home page and search"]
+          ? ["ร้านปิดรับออเดอร์ชั่วคราว ออเดอร์ที่รับไว้แล้วทำต่อได้", "Your shop is temporarily closed to new orders. Orders you've accepted continue as normal"]
           : [`ขายสำเร็จ ${f.completed_orders} ออเดอร์ · ครบกำหนด ${due}`, `${f.completed_orders} completed orders · due ${dayEN(f.due_at)}`],
       url: "/shop/tokens",
     });

@@ -284,7 +284,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
                           {f.status === "unpaid" && f.slip_status !== "pending" && (
                             <span className="adm-tag pill">{t("รอจ่าย · เหลือ {0} วัน", { 0: daysLeft })}</span>
                           )}
-                          {f.status === "overdue" && f.slip_status !== "pending" && <span className="adm-tag pill bad">{t("เลยกำหนด · ซ่อนจากค้นหา")}</span>}
+                          {f.status === "overdue" && f.slip_status !== "pending" && <span className="adm-tag pill bad">{t("เลยกำหนด · ร้านปิดชั่วคราว")}</span>}
                           {f.has_slip && (
                             <a className="adm-link-btn" style={{ fontSize: 13 }} href={`/api/admin/fees/${f.id}/slip`} target="_blank" rel="noreferrer">
                               {t("ดูสลิป")}

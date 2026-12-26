@@ -8,6 +8,7 @@ import { bkkMonth, monthStart, nextMonth, prevMonth } from "../../worker/lib/bkk
 import { addMonths, freeUntil, isFreeMonth } from "../../worker/lib/platform-fee.ts";
 import { addFreeMonths, ensureFeesForMonth, refreshOverdue, rejectBillSlip, tellBills } from "../../worker/services/billing.ts";
 import { bkkDate } from "../../shared/slip.ts";
+import { isShopOpen, nextOpenAt } from "../../shared/hours.ts";
 import { SHOP_TERMS_VERSION } from "../../shared/terms.ts";
 import type { Env } from "../../worker/types.ts";
 
@@ -119,6 +120,11 @@ test("แนบสลิปที่ผ่าน: จ่ายแล้วทั
   raw.prepare("UPDATE platform_fees SET due_at = ?").run(NOW - 10);
   await refreshOverdue(env);
   assert.equal(shop().fee_overdue, 1);
+  // ค้างบิล = ปิดรับออเดอร์ ไม่ว่าสวิตช์หรือตารางเวลาจะเปิดอยู่
+  const open = { is_open: 1, hours: JSON.stringify({ auto: true, days: Array(7).fill([[0, 1440]]) }) };
+  assert.equal(isShopOpen({ ...open, fee_overdue: 0 }, NOW), true);
+  assert.equal(isShopOpen({ ...open, fee_overdue: 1 }, NOW), false);
+  assert.equal(nextOpenAt({ ...open, fee_overdue: 1 }, NOW), null);
   const r = await call("POST", `/api/bills/${fee().pay_token}/slip`, form(ref("A1")));
   assert.deepEqual(r.json, { ok: true, paid: true });
   assert.equal(fee().status, "paid");

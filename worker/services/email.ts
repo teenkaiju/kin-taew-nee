@@ -70,7 +70,7 @@ export function codeMail(to: string, code: string, purpose: "signup" | "reset", 
 
 /** อีเมลบิลค่าบริการ พร้อมลิงก์จ่าย (step 1 = ออกบิล · 2 = ใกล้ครบกำหนด · 3 = เลยกำหนด) */
 export function billMail(to: string, b: { shop: string; month: string; orders: number; fee: number; due: string; url: string; step: number }): Mail {
-  const lead = b.step === 3 ? "บิลนี้เลยกำหนดแล้ว ร้านไม่แสดงในหน้าแรกและการค้นหาชั่วคราว จ่ายแล้วร้านกลับมาแสดงทันที" : `ครบกำหนด ${b.due}`;
+  const lead = b.step === 3 ? "บิลนี้เลยกำหนดแล้ว ร้านปิดรับออเดอร์ชั่วคราว จ่ายแล้วร้านกลับมาเปิดรับได้ทันที" : `ครบกำหนด ${b.due}`;
   const subject = `${b.step === 3 ? "เลยกำหนด: " : b.step === 2 ? "ใกล้ครบกำหนด: " : ""}ค่าบริการกินแถวนี้ ${b.month} ${b.fee} บาท`;
   const text = [
     `${b.shop}`,

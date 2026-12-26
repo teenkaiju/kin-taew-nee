@@ -74,7 +74,7 @@ const thMonth = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString(l
 const FEE_STATUS: Record<Fee["status"], [string, string]> = translated({
   paid: ["จ่ายแล้ว", "ok"],
   unpaid: ["รอจ่าย", "warn"],
-  overdue: ["เลยกำหนด · ร้านถูกซ่อนจากหน้าแรก", "bad"],
+  overdue: ["เลยกำหนด · ร้านปิดชั่วคราว", "bad"],
   waived: ["ยกเว้น", ""],
 });
 const TOPUP_STATUS: Record<string, [string, string]> = translated({
@@ -115,11 +115,6 @@ export default function TokensPage() {
     <div className="sa-page wide">
       <h1>{t("Token และโฆษณา")}</h1>
       <ErrorBox message={error} />
-      {data.fee_overdue && (
-        <div className="sa-alert" role="alert">
-          {t("ค่าบริการเลยกำหนด ร้านไม่แสดงในหน้าแรกและการค้นหาชั่วคราว จ่ายแล้วกลับมาแสดงทันที")}
-        </div>
-      )}
       <div className="sa-token-cards">
         <section className="sa-card" aria-labelledby="tk-a">
           <h2 id="tk-a">{t("คงเหลือ")}</h2>
@@ -254,7 +249,7 @@ function HowFee({ data }: { data: TokenData }) {
           <div className="stack">
             <span>{t("คิดเป็นขั้นตามจำนวนออเดอร์ที่ขายสำเร็จในเดือนนั้น ออเดอร์ที่ยกเลิกไม่นับ")}</span>
             <span>{t("ออกบิลวันที่ 1 ของเดือนถัดไป มีเวลาจ่าย 7 วัน ไม่หักจาก Token")}</span>
-            <span>{t("เกินกำหนด ร้านไม่แสดงในหน้าแรกจนกว่าจะจ่าย")}</span>
+            <span>{t("เกินกำหนด ร้านปิดรับออเดอร์จนกว่าจะจ่าย")}</span>
             {p.history.length > 0 && <strong>{t("เดือนก่อน ๆ")}</strong>}
             {p.history.map((f) => (
               <div key={f.id} className="row between small">

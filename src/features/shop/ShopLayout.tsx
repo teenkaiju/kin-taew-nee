@@ -120,6 +120,17 @@ export function ShopLayout({
       </span>
     </div>
   ) : null;
+  // ค้างค่าบริการเกินกำหนด: ขึ้นทุกหน้าจนกว่าจะจ่าย
+  const bill = shop.bill_closed ? (
+    <div className="sa-note bad" role="alert">
+      <Glyph name="warn" />
+      <span>
+        <b>{t("ค้างค่าบริการ ร้านปิดชั่วคราว")}</b>
+        {" · "}
+        {t("ลูกค้าสั่งใหม่ไม่ได้ ออเดอร์ที่รับไว้แล้วทำต่อได้")} {role === "owner" ? <Link href="/shop/tokens">{t("ดูบิลและจ่าย")}</Link> : t("แจ้งเจ้าของร้านให้ดูบิล")}
+      </span>
+    </div>
+  ) : null;
   const askSound =
     !sound && role !== "pending" && path === home ? (
       <button className="sa-note sa-sound" onClick={unlockShopSound}>
@@ -130,6 +141,7 @@ export function ShopLayout({
   const notes = (
     <>
       {demo}
+      {bill}
       {hold}
       {askSound}
     </>

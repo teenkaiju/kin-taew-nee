@@ -13,7 +13,7 @@ struct TokensPage: View {
         Page(title: "Token และโฆษณา", refresh: { await tokens.load(); await referral.load() }) {
             if let d = tokens.data {
                 ErrorBanner(message: tokens.error)
-                if d.feeOverdue { NoteBox(text: "ค่าบริการเลยกำหนด ร้านไม่แสดงในหน้าแรกและการค้นหาชั่วคราว", tone: .bad) }
+                if d.feeOverdue { NoteBox(text: "ค้างค่าบริการ ร้านปิดชั่วคราว ออเดอร์ที่รับไว้แล้วทำต่อได้", tone: .bad) }
                 box("คงเหลือ", "\(num(d.balance)) Token", "1 Token = 1 บาท ไม่มีวันหมดอายุ คืนเป็นเงินไม่ได้")
                 box("ค่าบริการเดือนนี้", d.platform.free == true ? "ฟรี" : "\(num(d.platform.estimate.fee)) บาท", feeLine(d.platform)) {
                     ForEach(d.platform.history.filter { $0.status == "unpaid" || $0.status == "overdue" }) { f in
@@ -112,7 +112,7 @@ private struct FeeSheet: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("คิดเป็นขั้นตามจำนวนออเดอร์ที่ขายสำเร็จในเดือนนั้น ออเดอร์ที่ยกเลิกไม่นับ")
                     Text("ออกบิลวันที่ 1 ของเดือนถัดไป มีเวลาจ่าย 7 วัน ไม่หักจาก Token")
-                    Text("เกินกำหนด ร้านไม่แสดงในหน้าแรกจนกว่าจะจ่าย")
+                    Text("เกินกำหนด ร้านปิดรับออเดอร์จนกว่าจะจ่าย")
                 }
                 .font(.kBody)
                 .fixedSize(horizontal: false, vertical: true)

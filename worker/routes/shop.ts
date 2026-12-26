@@ -83,6 +83,8 @@ function shopView(s: Shop) {
     payshop_live: Boolean(payshopMethods(s)),
     closures: parseClosures(s.closures ?? null),
     food_groups: pickedGroups(s.food_groups),
+    /** ปิดรับออเดอร์เพราะค้างค่าบริการ (พนักงานก็ต้องรู้ว่าร้านปิดเพราะอะไร) */
+    bill_closed: Boolean(s.fee_overdue),
     hold: holdState(s, now()) ? { kind: holdState(s, now()), until: s.admin_hold_until ?? null, reason: s.admin_hold_reason ?? "" } : null,
   };
 }
@@ -246,6 +248,7 @@ shop.patch("/", async (c) => {
   if (want !== undefined) {
     if (want !== "open" && want !== "paused" && want !== "closed") return c.json({ error: "สถานะร้านไม่ถูกต้อง" }, 400);
     if (want === "open" && s.status !== "approved") return c.json({ error: "ร้านยังไม่ได้รับการอนุมัติ" }, 409);
+    if (want === "open" && s.fee_overdue) return c.json({ error: "ร้านปิดชั่วคราวเพราะค้างค่าบริการ เปิดรับได้เมื่อชำระแล้ว" }, 409);
     const h = parseHours("hours" in b ? b.hours : (s.hours ?? null));
     const t = now();
     if (h.auto) {

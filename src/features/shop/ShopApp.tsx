@@ -75,6 +75,8 @@ export type MyShop = {
   closures?: Closure[];
   /** แอดมินซ่อน/ระงับร้านอยู่ */
   hold?: { kind: "hidden" | "suspended"; until: number | null; reason: string } | null;
+  /** ปิดรับออเดอร์เพราะค้างค่าบริการ */
+  bill_closed?: boolean;
   created_at?: number;
   rating: number | null;
   rating_count: number;

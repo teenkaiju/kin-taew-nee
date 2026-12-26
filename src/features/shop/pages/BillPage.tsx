@@ -79,7 +79,7 @@ export default function BillPage({ token }: { token: string }) {
           </div>
         ) : (
           <>
-            {b.status === "overdue" && <p className="bill-warn">{t("เลยกำหนดแล้ว จ่ายแล้วร้านกลับมาแสดงในหน้าแรกทันที")}</p>}
+            {b.status === "overdue" && <p className="bill-warn">{t("เลยกำหนดแล้ว จ่ายแล้วร้านกลับมาเปิดรับออเดอร์ทันที")}</p>}
             {b.note && <p className="bill-warn">{t("สลิปก่อนหน้าไม่ผ่าน: {0}", { 0: b.note })}</p>}
             {data.payable ? (
               <>

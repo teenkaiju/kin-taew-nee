@@ -684,7 +684,6 @@ export const EN: Record<string, string> = {
   "เลขพร้อมเพย์ไม่ถูกต้อง (เบอร์มือถือ / เลขบัตรประชาชน / เลขผู้เสียภาษี)": "Invalid PromptPay number (mobile / national ID / tax ID)",
   "เลขโต๊ะ (ถ้ายังไม่ถึงร้าน ใส่เวลาที่จะไปถึง)": "Table number (or your arrival time if you're not there yet)",
   "เลยกำหนด · ซ่อนจากค้นหา": "Overdue · hidden from search",
-  "เลยกำหนด · ร้านถูกซ่อนจากหน้าแรก": "Overdue · shop hidden from home",
   เลยกำหนดแล้ว: "Overdue",
   "เลือก 1": "Pick 1",
   "เลือก {0}–{1}": "Pick {0}–{1}",

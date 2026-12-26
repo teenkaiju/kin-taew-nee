@@ -125,7 +125,7 @@ app.get("/me", async (c) => {
   // ถามฐานข้อมูลรอบเดียว (batch) แทน 3–4 รอบติดกัน · ทุกหน้าเรียก /me ตอนเปิด
   const t = now();
   const [shopRes, staffRes, unreadRes, removedRes] = await c.env.DB.batch([
-    c.env.DB.prepare("SELECT id, name, status, is_open, hours, closed_until, closures FROM shops WHERE owner_id = ? LIMIT 1").bind(user.id),
+    c.env.DB.prepare("SELECT id, name, status, is_open, hours, closed_until, closures, fee_overdue FROM shops WHERE owner_id = ? LIMIT 1").bind(user.id),
     // เป็นพนักงานร้านไหนอยู่ (ใช้เมื่อไม่มีร้านของตัวเอง)
     c.env.DB.prepare(
       "SELECT s.id, s.name, st.role FROM shop_staff st JOIN shops s ON s.id = st.shop_id WHERE st.user_id = ? AND st.removed_at IS NULL LIMIT 1"
@@ -148,6 +148,7 @@ app.get("/me", async (c) => {
     hours: string | null;
     closed_until: number;
     closures: string | null;
+    fee_overdue: number;
   } | null;
   const shop = row ? { id: row.id, name: row.name, status: row.status, is_open: isShopOpen(row, t) ? 1 : 0 } : null;
   const staff = row ? null : ((staffRes.results[0] ?? null) as { id: string; name: string; role: "front" | "delivery" } | null);
