@@ -144,6 +144,12 @@ data class MyShop(
 
 // ---------- ออเดอร์ ----------
 
+/** ตัวหนังสือบนรูปสลิปเทียบกับ QR ชื่อบัญชีร้าน และเวลาที่สั่ง: "match" "mismatch" · null = เทียบไม่ได้ */
+@Serializable data class SlipCross(val ref: String? = null, val payee: String? = null, val time: String? = null)
+
+/** วันเวลาโอนบนรูป: ok ใกล้กับตอนสั่ง · far ห่างเกินไป (สลิปเก่า) · unread อ่านไม่ได้ */
+@Serializable data class SlipTransfer(val state: String = "unread", val at: Long? = null, val ordered: Long = 0)
+
 @Serializable
 data class SlipCheck(
     val qrRead: Boolean? = null,
@@ -160,7 +166,27 @@ data class SlipCheck(
     val amountRead: Int? = null,
     val amountExpected: Int? = null,
     val amountMatch: Boolean? = null,
+    val cross: SlipCross? = null,
+    val transfer: SlipTransfer? = null,
 ) {
+    /** วันเวลาโอนบนรูปเทียบกับเวลาที่สั่ง (src/lib/slip-check.ts slipTimeLine) · null = สลิปก่อนมีการอ่านเวลา */
+    val timeLine: Pair<String, Tone>?
+        get() {
+            val x = transfer ?: return null
+            if (x.state == "unread") return "อ่านเวลาโอนในรูปไม่ได้ ดูวันเวลาบนสลิป" to Tone.Warn
+            val sec = x.at ?: return "วันที่โอนในรูปไม่ตรงกับตอนสั่ง" to Tone.Bad
+            val at = if (BKK.ymd(sec) == BKK.ymd(x.ordered)) BKK.time(sec) else BKK.dayTime(sec)
+            return if (x.state == "ok") "โอน $at" to Tone.Ok else "โอน $at · สั่ง ${BKK.time(x.ordered)}" to Tone.Bad
+        }
+
+    /** ข้อที่ขัดกัน ร้านต้องตรวจเพิ่ม (src/lib/slip-check.ts slipCrossLines) */
+    val crossLines: List<String>
+        get() = listOfNotNull(
+            "ชื่อผู้รับในรูปไม่ตรงกับบัญชีร้าน".takeIf { cross?.payee == "mismatch" },
+            "เลขอ้างอิงในรูปไม่ตรงกับ QR".takeIf { cross?.ref == "mismatch" },
+            (timeLine?.first ?: "เวลาโอนในรูปไม่ตรงกับตอนสั่ง").takeIf { cross?.time == "mismatch" },
+        )
+
     /** ยอดเงินบนสลิป (src/lib/slip-check.ts slipAmountLine) */
     val amountLine: Pair<String, Tone>?
         get() {
@@ -186,8 +212,11 @@ data class SlipCheck(
             }
             val parts = mutableListOf("QR สลิปถูกต้อง ไม่ซ้ำ", "โอนจาก ${bankName ?: "รหัสธนาคาร ${bankCode ?: "-"}"}")
             slipDate?.let { d -> BKK.sec(d)?.let { parts += "โอนวันที่ ${BKK.day(it)} ตรงกับรายการ" } }
+            if (transfer?.state == "ok") timeLine?.let { parts += it.first }
             if (!refTail.isNullOrEmpty()) parts += "เลขอ้างอิงลงท้าย $refTail"
             if (verdict == "pass") return parts.joinToString(" · ") to Tone.Ok
+            parts += crossLines
+            if (transfer?.state == "unread") timeLine?.let { parts += it.first }
             for (r in reasons.orEmpty()) parts += when (r) {
                 "bank_unknown" -> "ธนาคารที่ระบบไม่รู้จัก"
                 "date_unknown" -> "QR ธนาคารนี้ไม่มีวันที่ ดูวันที่โอนในแอปธนาคาร"
