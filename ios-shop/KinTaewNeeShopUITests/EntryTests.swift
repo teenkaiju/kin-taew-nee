@@ -38,6 +38,11 @@ final class EntryTests: XCTestCase {
         tap(app.buttons["เข้าแบบทดลอง"], "เข้าแบบทดลอง")
 
         XCTAssertTrue(text(title).waitForExistence(timeout: 40), "เข้าแล้วไม่ไปหน้า \(title) · บนจอ: " + screen())
+        // iOS ชวนบันทึกรหัสผ่านเมื่อแอปถูกเซ็น บังหน้าจออยู่จนกว่าจะปิด
+        for host in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
+            let no = host.buttons["Not Now"].firstMatch
+            if no.waitForExistence(timeout: 4) { no.tap(); sleep(1); break }
+        }
         shot("51-entry-\(name)-done")
         // กดกลับได้ และไม่เด้งเข้าไปซ้ำ
         tap(app.buttons["กลับ"].firstMatch, "ปุ่มกลับ")

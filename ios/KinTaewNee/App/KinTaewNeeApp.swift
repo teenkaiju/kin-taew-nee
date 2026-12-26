@@ -20,7 +20,7 @@ struct KinTaewNeeApp: App {
                     UpdateRequiredView(rule: rule) { await updater.check() }
                 } else {
                     #if DEBUG
-                    if LiveGallery.kind != nil { LiveGallery() } else { RootView() }
+                    if WidgetGallery.on { WidgetGallery() } else if LiveGallery.kind != nil { LiveGallery() } else { RootView() }
                     #else
                     RootView()
                     #endif
@@ -41,10 +41,16 @@ struct KinTaewNeeApp: App {
                 if phase == .active {
                     Task { await PushManager.shared.refresh() }
                     Task { await updater.check() }
+                    if session.isLoggedIn { Task { await WidgetSync.shared.ensure() } }
+                } else if phase == .background {
+                    WidgetSync.shared.reload()
                 }
             }
             .onChange(of: session.user?.id) { _, id in
-                if id != nil { Task { await PushManager.shared.upload() } }
+                if id != nil {
+                    Task { await PushManager.shared.upload() }
+                    Task { await WidgetSync.shared.ensure() }
+                }
             }
         }
     }

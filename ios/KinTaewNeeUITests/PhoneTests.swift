@@ -117,6 +117,11 @@ final class PhoneTests: XCTestCase {
 
     /// แจ้งเตือนสด: ภาพรวมทุกขั้น แล้วขึ้นจริงบนเกาะและหน้าจอล็อก · ชื่อขึ้นต้น A ให้รันก่อนข้อที่ทำให้ออเดอร์จบ
     func testALive() {
+        launch(login: false, ["-ktn.widgets", "YES"])
+        shot("79-widgets")
+        app.swipeUp(velocity: 2500)
+        sleep(1)
+        shot("79a-widgets-end")
         launch(login: false, ["-ktn.live", "lock"])
         shot("70-live-lock-all")
         app.swipeUp(velocity: 2500)
@@ -160,6 +165,42 @@ final class PhoneTests: XCTestCase {
             sleep(6)
             screen("78-live-opened")
         }
+    }
+
+    /// วางวิดเจ็ตจริงบนหน้าจอโฮม ต้องได้ข้อมูลออเดอร์จากหลังบ้าน · เมนูของ iOS เปลี่ยนคำได้ จึงถ่ายภาพทุกขั้นไว้ดู
+    func testZZWidget() {
+        launch()
+        home()
+        sleep(4)
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func press(_ names: [String], _ shotName: String) -> Bool {
+            for n in names {
+                let b = board.descendants(matching: .any).matching(NSPredicate(format: "label == %@", n)).firstMatch
+                if b.waitForExistence(timeout: 5), b.isHittable { b.tap(); sleep(2); screen(shotName); return true }
+            }
+            screen(shotName + "-missing")
+            return false
+        }
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 2.5)
+        sleep(1)
+        screen("79b-jiggle")
+        guard press(["Edit"], "79c-edit"), press(["Add Widget"], "79d-gallery") else { return }
+        let find = board.searchFields.firstMatch
+        guard find.waitForExistence(timeout: 5) else { return screen("79e-no-search") }
+        find.tap()
+        find.typeText("Kin")
+        sleep(3)
+        screen("79e-search")
+        guard press(["กินแถวนี้"], "79f-app") else { return }
+        board.swipeLeft()
+        sleep(1)
+        screen("79g-medium")
+        guard press([" Add Widget", "Add Widget"], "79h-added") else { return }
+        XCUIDevice.shared.press(.home)
+        sleep(6)
+        screen("79i-home")
     }
 
     /// ภาพทั้งจอ ใช้ตอนที่แอปไม่ได้อยู่หน้า

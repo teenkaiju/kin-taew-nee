@@ -15,7 +15,7 @@ print(next((x for x in pads if '11-inch' in x['name']), pads[0])['udid'])")
 [ -n "${SIM_ID:-}" ] || xcrun simctl shutdown all 2> /dev/null
 xcrun simctl boot "$DEVICE" && xcrun simctl bootstatus "$DEVICE" -b > /dev/null
 TEST_RUNNER_SHOTS="$OUT" xcodebuild -project ios-shop/KinTaewNeeShop.xcodeproj -scheme KinTaewNeeShop -destination "id=$DEVICE" \
-  -derivedDataPath ios-shop/build CODE_SIGNING_ALLOWED=NO -only-testing:KinTaewNeeShopUITests/TabletTests test-without-building > tablet.log 2>&1
+  -derivedDataPath ios-shop/build CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- -only-testing:KinTaewNeeShopUITests/TabletTests test-without-building > tablet.log 2>&1
 CODE=$?
 grep -E "error:|^Test Case.*(passed|failed)" tablet.log | sort -u | head -60
 [ $CODE = 0 ] || tail -20 tablet.log

@@ -50,6 +50,14 @@ final class PhoneTests: XCTestCase {
 
     // MARK: - ออเดอร์
 
+    /// วิดเจ็ตทุกแบบในหน้าเดียว
+    func test0Widgets() {
+        open("orders", ["-ktn.widgets", "YES"])
+        shot("00-widgets")
+        app.swipeUp(velocity: .fast)
+        shot("00a-widgets-end")
+    }
+
     func test1Orders() {
         open("orders")
         see("#A113")

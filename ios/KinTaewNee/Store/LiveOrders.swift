@@ -33,6 +33,7 @@ final class LiveOrders {
 
     /// ออเดอร์หนึ่งใบเปลี่ยน (เรียกซ้ำได้)
     func apply(_ d: OrderDetail) async {
+        WidgetSync.shared.changed(d.order.id, d.live)
         let key = Self.key(d.order.id, unpaid: d.live?.unpaid == true)
         if let card = cards.first(where: { $0.attributes.orderId == d.order.id }) {
             // ไม่ต้องมีการ์ดแล้ว เช่น ทิ้งไว้ไม่จ่าย
@@ -67,6 +68,7 @@ final class LiveOrders {
 
     /// ออกจากระบบ: การ์ดของบัญชีเดิมต้องหายทันที
     func forget() async {
+        WidgetSync.shared.forget()
         for t in tokens.values { try? await APIClient.shared.delete("/live/\(t)") }
         for card in Card.activities { await card.end(nil, dismissalPolicy: .immediate) }
         for l in listeners.values { l.cancel() }
@@ -75,9 +77,10 @@ final class LiveOrders {
     }
 
     private func content(_ s: OrderLive) -> ActivityContent<OrderLive> {
+        // มีหลายออเดอร์: เกาะโชว์ใบที่กำลังจ่ายก่อน เพราะลูกค้าเพิ่งออกไปแอปธนาคารและต้องกดกลับมา
         // ตอนจ่าย: ถึงเวลา QR หมดอายุ เครื่องเปลี่ยนเป็นขั้นแนบสลิปเอง
         let stale = s.until.map { Date(timeIntervalSince1970: TimeInterval($0)) } ?? (pushed || s.ended ? nil : Date().addingTimeInterval(180))
-        return ActivityContent(state: s, staleDate: stale, relevanceScore: s.phase == "ready" || s.unpaid ? 100 : 50)
+        return ActivityContent(state: s, staleDate: stale, relevanceScore: s.unpaid ? 100 : s.phase == "ready" ? 80 : 50)
     }
 
     private func end(_ card: Card, _ s: OrderLive, now: Bool = false) async {

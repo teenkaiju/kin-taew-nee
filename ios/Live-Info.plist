@@ -3,6 +3,12 @@
 <!-- ส่วนเสริมแจ้งเตือนสด (KinTaewNeeLive) · ช่องอื่น Xcode เติมให้ตอนสร้าง -->
 <plist version="1.0">
 <dict>
+	<!-- ทดสอบกับเซิร์ฟเวอร์ในเครื่อง (http://localhost) -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>
