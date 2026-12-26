@@ -147,7 +147,7 @@ struct PhoneSlip: View {
                     Button { ask = .problem(o) } label: { Text("ยกเลิก").foregroundStyle(Theme.bad) }
                         .buttonStyle(PhoneButtonStyle(look: .line, height: 50, size: 15, radius: 25)).frame(width: 130)
                 }
-                Text("ดูยอดจริงในแอปธนาคารก่อนกด").font(.b(13)).foregroundStyle(Theme.muted)
+                if let ask = o.moneyAsk { MoneyAsk(text: ask) }
                 ActButton(title: "เงินเข้าครบแล้ว เริ่มทำ", look: .dark, height: 54, size: 17, radius: 27) { await store.post(o, "confirm-payment") } then: {
                     desk.lane = .cooking
                     dismiss()
@@ -200,6 +200,7 @@ extension ShopOrder {
             let s = Int(date.timeIntervalSince1970)
             out.append(BKK.isToday(s) ? .init(tone: .ok, text: "โอนวันนี้") : .init(tone: .warn, text: "โอนวันที่ \(BKK.day(s))"))
         } else { out.append(.init(tone: .warn, text: "สลิปไม่บอกวันที่โอน")) }
+        for t in c?.crossLines ?? [] { out.append(.init(tone: .bad, text: t)) }
         if c?.uploadedAfterQrExpiry == true || c?.withinQrTime == false { out.append(.init(tone: .warn, text: "แนบหลัง QR หมดอายุ")) }
         return out
     }

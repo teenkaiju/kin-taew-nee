@@ -96,6 +96,7 @@ struct PhoneIncoming: View {
                     Text(baht(o.total)).font(.b(26, .bold))
                 }
                 .padding(.vertical, 12)
+                if !o.mustCheckSlip, let ask = o.moneyAsk { MoneyAsk(text: ask).padding(.bottom, 12) }
                 if o.mustCheckSlip {
                     Button("ตรวจสลิป") { slip(o) }.buttonStyle(PhoneButtonStyle(look: .dark, height: 62, size: 20, radius: 18))
                 } else {
@@ -157,6 +158,7 @@ struct PhoneIncoming: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 Rectangle().fill(.white.opacity(0.14)).frame(height: 1)
+                if all == .idle, let ask = ok.moneyAsk { MoneyAsk(text: ask).foregroundStyle(Theme.ink).padding(.horizontal, 16).padding(.top, 12).frame(maxWidth: 640) }
                 Group {
                     if ok.isEmpty, all == .idle {
                         Text("เหลือใบที่ต้องตรวจก่อนรับ").font(.b(16, .semibold)).opacity(0.85).frame(maxWidth: .infinity, minHeight: 56)
@@ -207,7 +209,7 @@ struct PhoneIncoming: View {
             HStack(spacing: 8) {
                 if o.slipOK {
                     Text(baht(o.total)).font(.b(17, .bold))
-                    Label(o.free ? "ฟรี" : "จ่ายครบ", systemImage: "checkmark").font(.b(14, .bold)).foregroundStyle(Theme.ok).labelStyle(.titleAndIcon)
+                    Label(o.free ? "ฟรี" : "สลิปตรง", systemImage: "checkmark").font(.b(14, .bold)).foregroundStyle(Theme.ok).labelStyle(.titleAndIcon)
                 } else {
                     PhoneAlert(text: o.payshop ? "\(baht(o.total)) เช็กแอปถุงเงิน" : o.slipGap.map { "สลิป\($0 > 0 ? "ขาด" : "เกิน") \(baht(abs($0)))" } ?? o.slipIssue ?? "ต้องตรวจ", soft: o.payshop)
                 }

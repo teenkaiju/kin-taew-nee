@@ -40,14 +40,16 @@ function fakeR2() {
 
 /** Workers AI ปลอม: ตอบยอดเงินบนสลิปตามที่ตั้ง (null = อ่านไม่ได้) */
 let slipBaht: number | null = 50;
+let slipExtra: Record<string, string> = {};
 const fakeAI = {
   async run() {
-    return { response: JSON.stringify({ amount: slipBaht }) };
+    return { response: JSON.stringify({ amount: slipBaht, ...slipExtra }) };
   },
 };
 
 beforeEach(() => {
   slipBaht = 50;
+  slipExtra = {};
   const db = makeD1();
   raw = db.raw;
   ip = `10.1.0.${++ipN}`;
@@ -220,4 +222,33 @@ test("ออเดอร์ที่ร้านยืนยันเอง (ไ
   await req("POST", `/api/shop/orders/${s.id}/reject`, s.shop.token, JSON.stringify({ not_paid: true }), true);
   assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM disputes WHERE order_id = ?").get(s.id)!.n, 0);
   assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM refunds WHERE order_id = ?").get(s.id)!.n, 1);
+});
+
+test("รูปบอกชื่อผู้รับอื่น → ไม่ผ่านอัตโนมัติ ร้านเห็นเหตุผล ลูกค้าไม่เห็น", async () => {
+  slipExtra = { to: "นาย วิชัย มั่งมี" };
+  const s = await setup();
+  raw.prepare("UPDATE shops SET promptpay_name = 'สมชาย ใจดี'").run();
+  const r = await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("014", scbRef(bkkDate(s.t), "X1"))));
+  assert.equal(r.status, 200, "ต้องไม่ปฏิเสธสลิป");
+  assert.equal((r.json.check as Record<string, unknown>).cross, undefined);
+  const check = JSON.parse(orderRow(s.id).slip_check);
+  assert.deepEqual(check.cross, { ref: null, payee: "mismatch", time: null });
+  assert.equal(check.auto_passed, undefined);
+  assert.equal(check.verdict, "warn");
+  assert.ok(!orderRow(s.id).slip_check.includes("วิชัย"), "ห้ามเก็บชื่อที่อ่านได้");
+  const mine = await req("GET", `/api/orders/${s.id}`, s.cust.token);
+  assert.equal((mine.json.order as { slip_check: Record<string, unknown> }).slip_check.cross, undefined);
+  const shop = await req("GET", "/api/shop/orders", s.shop.token);
+  assert.equal((shop.json.orders as { slip_check: { cross: { payee: string } } }[])[0].slip_check.cross.payee, "mismatch");
+});
+
+test("ข้อมูลในรูปตรงทุกข้อ → ผ่านอัตโนมัติ", async () => {
+  const s = await setup();
+  const ref = scbRef(bkkDate(s.t), "OK");
+  const hm = new Date((s.t + 7 * 3600) * 1000).toISOString();
+  slipExtra = { to: "นาย ทดสอบ ใ***", ref, date: hm.slice(0, 10), time: hm.slice(11, 16) };
+  await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("014", ref)));
+  const check = JSON.parse(orderRow(s.id).slip_check);
+  assert.deepEqual(check.cross, { ref: "match", payee: "match", time: "match" });
+  assert.equal(check.auto_passed, true);
 });

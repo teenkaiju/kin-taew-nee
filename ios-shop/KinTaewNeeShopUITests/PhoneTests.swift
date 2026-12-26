@@ -82,6 +82,9 @@ final class PhoneTests: XCTestCase {
         see("#A099")
         shot("06-done")
         open("slip=ci-t3")
+        see("ชื่อผู้รับในรูปไม่ตรงกับบัญชีร้าน")
+        see("แล้วหรือยัง")
+        shot("45a-slip-cross")
         see("ขอให้โอนเพิ่ม")
         see("80฿")
         shot("07-slip")
@@ -458,6 +461,9 @@ final class PhoneTests: XCTestCase {
     /// ตรวจสลิปแล้วกดรับ → ไปช่องกำลังทำ
     func test7Slip() {
         open("slip=ci-t3")
+        see("ชื่อผู้รับในรูปไม่ตรงกับบัญชีร้าน")
+        see("แล้วหรือยัง")
+        shot("45a-slip-cross")
         tap(button("เงินเข้าครบแล้ว"), "เงินเข้าครบแล้ว")
         see("รับ #A113 แล้ว")
         XCTAssertTrue(app.buttons["tab-ออเดอร์"].waitForExistence(timeout: 5), "รับจากหน้าสลิปแล้วต้องกลับหน้าออเดอร์")

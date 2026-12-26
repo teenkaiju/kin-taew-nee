@@ -1,5 +1,10 @@
 import type { Env } from "../types.ts";
 import { parseSlipAmount, SLIP_AMOUNT_PROMPT } from "../../shared/slip-amount.ts";
+import { parseSlipText, type SlipText } from "../../shared/slip-cross.ts";
+
+/** ที่อ่านได้จากรูปสลิป: ยอด (สตางค์) เลขอ้างอิง ชื่อผู้รับ วันเวลา · ใช้เทียบแล้วทิ้ง ไม่เก็บชื่อหรือเลขเต็ม */
+export type SlipRead = { amount: number | null; text: SlipText };
+const UNREAD: SlipRead = { amount: null, text: { ref: null, to: null, date: null, time: null } };
 
 /** โมเดลอ่านรูปของ Workers AI (ฟรีตามโควตารายวันของ Cloudflare) */
 export const SLIP_OCR_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
@@ -13,11 +18,11 @@ function toBase64(buf: ArrayBuffer): string {
 }
 
 /**
- * อ่านยอดเงินบนรูปสลิป → สตางค์ · อ่านไม่ได้/ไม่มี AI/ช้าเกิน = null (ไม่ throw)
- * null แปลว่า "ไม่รู้ยอด" → ไม่ผ่านอัตโนมัติ ให้ร้านตรวจเองเหมือนเดิม
+ * อ่านรูปสลิปครั้งเดียวได้ทุกช่อง · อ่านไม่ได้/ไม่มี AI/ช้าเกิน = null ทุกช่อง (ไม่ throw)
+ * ยอด null แปลว่า "ไม่รู้ยอด" → ไม่ผ่านอัตโนมัติ ให้ร้านตรวจเองเหมือนเดิม
  */
-export async function readSlipAmount(env: Env, buf: ArrayBuffer, type: string): Promise<number | null> {
-  if (!env.AI) return null;
+export async function readSlip(env: Env, buf: ArrayBuffer, type: string): Promise<SlipRead> {
+  if (!env.AI) return UNREAD;
   try {
     const run = env.AI.run(
       SLIP_OCR_MODEL as never,
@@ -31,17 +36,17 @@ export async function readSlipAmount(env: Env, buf: ArrayBuffer, type: string): 
             ],
           },
         ],
-        max_tokens: 40,
+        max_tokens: 200,
         temperature: 0,
       } as never
     ) as Promise<{ response?: unknown }>;
     const timeout = new Promise<null>((r) => setTimeout(() => r(null), TIMEOUT_MS));
     const res = await Promise.race([run, timeout]);
-    if (!res) return null;
+    if (!res) return UNREAD;
     const out = typeof res.response === "string" ? res.response : JSON.stringify(res.response ?? "");
-    return parseSlipAmount(out);
+    return { amount: parseSlipAmount(out), text: parseSlipText(out) };
   } catch (e) {
     console.error("slip ocr failed", e);
-    return null;
+    return UNREAD;
   }
 }

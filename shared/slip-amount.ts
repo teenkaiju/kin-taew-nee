@@ -2,7 +2,7 @@
 
 /** คำสั่งถึงโมเดล: ตอบ JSON เท่านั้น */
 export const SLIP_AMOUNT_PROMPT =
-  'This image should be a Thai bank transfer slip. Read the transferred amount in Thai baht (จำนวนเงิน / Amount). Reply with JSON only: {"amount": 179.00}. If this is not a transfer slip or the amount is unreadable, reply {"amount": null}.';
+  'This image should be a Thai bank transfer slip. Copy these fields exactly as printed. Reply with JSON only: {"amount": 179.00, "ref": "...", "to": "...", "date": "...", "time": "..."}. amount = transferred amount in Thai baht (จำนวนเงิน / Amount). ref = transaction reference number (เลขที่รายการ / รหัสอ้างอิง). to = name of the RECIPIENT only (ไปยัง / ผู้รับ, the second person, not the sender). date and time = transfer date and time. Use null for anything missing or unreadable. If this is not a transfer slip, reply {"amount": null}.';
 
 /** ข้อความที่โมเดลตอบ → สตางค์ (null = อ่านไม่ได้/ไม่น่าเชื่อ) */
 export function parseSlipAmount(text: unknown): number | null {

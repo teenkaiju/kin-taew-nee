@@ -9,13 +9,23 @@ import { computeDeliveryFee, parseDeliveryConfig, roadDistanceKm } from "../lib/
 import { promptPayPayload } from "../lib/promptpay.ts";
 import { deliverySummary, imageUrl, openShop, publicShop } from "../services/shops.ts";
 import { notifyShopTeam } from "../services/staff.ts";
-import { CUSTOMER_CAN_COMPLETE, countCleanOrder, loadOrderFor, loadOrderItems, orderCode, orderView, pickupCode } from "../services/orders.ts";
+import {
+  CUSTOMER_CAN_COMPLETE,
+  countCleanOrder,
+  loadOrderFor,
+  loadOrderItems,
+  orderCode,
+  customerOrderView,
+  orderView,
+  pickupCode,
+} from "../services/orders.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
 import { bkkDate, slipCheck, slipDate, slipDateMatches } from "../../shared/slip.ts";
 import { amountMatches } from "../../shared/slip-amount.ts";
+import { crossBad, crossCheck } from "../../shared/slip-cross.ts";
 import { listedSql, notSuspendedSql } from "../../shared/shop-hold.ts";
 import { bkkYmd, closureOn, methodsOff, parseClosures, partClosureAt } from "../../shared/closures.ts";
-import { readSlipAmount } from "../services/slip-ocr.ts";
+import { readSlip } from "../services/slip-ocr.ts";
 import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
 import { seal, unseal } from "../lib/vault.ts";
 import { getSlip, isImageBytes, maxSlipBytes, putSlip, thumbKeys } from "../services/storage.ts";
@@ -497,7 +507,7 @@ customer.get("/orders", requireUser, async (c) => {
     orders: results.map((o) => {
       const { item_count, item_summary, refund_status, shop_name, ...rest } = o;
       return {
-        ...orderView(rest as Order),
+        ...customerOrderView(rest as Order),
         shop_name,
         item_count,
         item_summary: item_summary && item_summary.length > 80 ? item_summary.slice(0, 79) + "…" : item_summary,
@@ -674,7 +684,7 @@ customer.get("/orders/:id", requireUser, async (c) => {
   const t = now();
   const queue = await orderQueue(c.env, order, shop, t);
   return c.json({
-    order: orderView(order),
+    order: found.role === "customer" ? customerOrderView(order) : orderView(order),
     queue,
     // แจ้งเตือนสด (Dynamic Island หน้าจอล็อก Android) · null = ไม่ต้องมี
     live: await liveOf(c.env, order, shop, t, queue),
@@ -800,13 +810,19 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
   const late = t > order.qr_expires_at;
   const base = slipCheck(slipQr, { late, date });
   // ยอดเงินบนรูปสลิป (QR ไม่มียอด จึงอ่านจากรูปด้วย Workers AI) · อ่านไม่ได้ = null
-  const amountRead = await readSlipAmount(c.env, buf, file.type);
+  const { amount: amountRead, text } = await readSlip(c.env, buf, file.type);
   const amountOk = amountMatches(amountRead, order.total);
-  // ผ่านครบ (อ่าน QR ได้ ธนาคารที่รู้จัก วันที่โอนตรง ไม่ซ้ำ ไม่ช้า ยอดตรง) และลูกค้าไม่ได้ถูกตั้งธง → ติดป้าย "สลิปผ่านอัตโนมัติ"
+  // เทียบตัวหนังสือบนรูปกับ QR ชื่อบัญชีร้าน และเวลาที่สั่ง: ไม่ตรง = ให้ร้านตรวจเพิ่ม ไม่ปฏิเสธเอง
+  const cross = crossCheck(text, { qr: slipQr, payee: found.shop.promptpay_name, shopName: found.shop.name, orderedAt: order.created_at, sentAt: t });
+  const odd = crossBad(cross);
+  // ผ่านครบ (อ่าน QR ได้ ธนาคารที่รู้จัก วันที่โอนตรง ไม่ซ้ำ ไม่ช้า ยอดตรง ข้อมูลในรูปไม่ขัดกับ QR) และลูกค้าไม่ได้ถูกตั้งธง → ติดป้าย "สลิปผ่านอัตโนมัติ"
   // ร้านยังต้องกด "รับออเดอร์" เองถึงจะเริ่มทำ (เจ้าของตัดสิน 11 ธ.ค.) · ยอดไม่ตรง/อ่านไม่ได้ = ร้านตรวจเอง (12 ธ.ค.)
-  const auto = base.verdict === "pass" && amountOk && !c.var.user!.verify_mode;
+  const auto = base.verdict === "pass" && amountOk && !odd && !c.var.user!.verify_mode;
   const check = {
     ...base,
+    // แอปรุ่นเก่าไม่รู้จัก cross: ตั้งเป็น warn ให้ต้องเปิดดูสลิปก่อนรับ
+    ...(odd ? { verdict: "warn" as const } : {}),
+    cross,
     amount_read: amountRead,
     amount_expected: order.total,
     amount_match: amountRead == null ? null : amountOk,
@@ -837,14 +853,18 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
               `⚠️ ยอดในสลิป ${(amountRead / 100).toLocaleString("th-TH")}฿ ไม่ตรงกับ ${baht[0]}฿ เช็กแอปธนาคารก่อน`,
               `⚠️ Slip shows ${(amountRead / 100).toLocaleString("en-US")}฿, order is ${baht[1]}฿ · check your bank app`,
             ]
-          : [`รอตรวจสลิป ${baht[0]}฿`, `Slip to check · ${baht[1]}฿`],
+          : odd
+            ? [`⚠️ ข้อมูลในรูปสลิปไม่ตรงกัน ${baht[0]}฿ ตรวจเพิ่มก่อนรับ`, `⚠️ Details on the slip don't match · ${baht[1]}฿ · check before accepting`]
+            : [`รอตรวจสลิป ${baht[0]}฿`, `Slip to check · ${baht[1]}฿`],
       url: "/shop",
     })
   );
   // เก็บในกล่องแจ้งเตือนอย่างเดียว ไม่เด้ง Push: ลูกค้าเพิ่งแนบสลิปและเห็นผลบนจออยู่แล้ว · แนบซ้ำหลังผ่านแล้วไม่แจ้งอีก
   if (auto && !order.slip_check?.includes('"auto_passed":true'))
     c.executionCtx.waitUntil(notify(c.env, order.customer_id, slipPassedNote(found.shop.name, order.code, order.id, order.total), { push: false }));
-  return c.json({ ok: true, check, status: "slip_review" });
+  // ไม่บอกลูกค้าว่าข้อไหนไม่ตรง (คนแต่งสลิปจะรู้ว่าต้องแก้อะไร)
+  const { cross: _cross, ...shown } = check;
+  return c.json({ ok: true, check: shown, status: "slip_review" });
 });
 
 customer.get("/orders/:id/slip", requireUser, async (c) => {

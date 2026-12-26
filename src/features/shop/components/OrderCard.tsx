@@ -7,7 +7,7 @@ import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@shared/queue.ts";
 import { ChatIcon, Glyph } from "@/features/shop/icons.tsx";
 import { shopAsk } from "./ShopAsk.tsx";
-import { slipAmountLine, slipCheckLine, slipReasonLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
+import { slipAmountLine, slipCheckLine, slipCrossLines, slipReasonLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
 
 export type ShopOrder = {
   id: string;
@@ -99,6 +99,8 @@ function slipIssue(o: ShopOrder): { text: string; soft: boolean } | null {
   const [line, tone] = slipCheckLine(o.slip_check);
   if (tone === "bad") return { text: line.replace(/^[✓!] /, ""), soft: false };
   if (amount && amount[1] !== "ok") return { text: amount[0], soft: amount[1] === "warn" };
+  const odd = slipCrossLines(o.slip_check);
+  if (odd.length) return { text: t("ตรวจเพิ่ม: {0}", { 0: odd.join(" · ") }), soft: false };
   if (tone === "ok") return { text: t("เช็กยอดในแอปธนาคารก่อนรับ"), soft: true };
   return { text: slipReasonLine(o.slip_check) ?? line.replace(/^[✓!] /, ""), soft: true };
 }
@@ -137,7 +139,7 @@ export function OrderCard({
   const auto = !!o.slip_check?.auto_passed;
   const ok = slipOK(o);
   const issue = slipIssue(o);
-  const hot = late || (review && (o.slip_check?.amount_match === false || !!o.slip_check?.duplicate));
+  const hot = late || (review && (o.slip_check?.amount_match === false || !!o.slip_check?.duplicate || slipCrossLines(o.slip_check).length > 0));
   const clock = mins < 1 ? t("เมื่อกี้") : o.status === "ready" ? t("รอ {0}", { 0: waitText(mins) }) : waitText(mins);
   const where =
     o.method === "delivery"
@@ -253,10 +255,9 @@ export function OrderCard({
         )}
         {review && payshop && <span className="sa-alert soft">{t("ลูกค้าแจ้งว่าจ่ายผ่านเป๋าตัง {0} แล้ว เช็กยอดในแอปถุงเงินก่อนกดยืนยัน", { 0: baht(o.total) })}</span>}
         {slipOpen && !payshop && o.has_slip && <SlipSummary o={o} slipOpen onSlip={() => onSlip(false)} />}
-        {review && slipOpen && !ok && (
-          <span className="sa-hint">
-            {t("เช็กในแอปธนาคารว่าเงิน")} {baht(o.total)} {t("เข้าจริงก่อนกดยืนยัน")}
-          </span>
+        {/* สลิปบอกแค่ว่ารูปถูก ไม่ได้บอกว่าเงินเข้า: เตือนทุกใบที่มีเงินก่อนกดรับ */}
+        {review && !payshop && !free && !mustLook && (
+          <span className="sa-hint money">{t("เงินเข้า {0} แล้วหรือยัง? เช็กแอปธนาคารก่อนกดรับ", { 0: baht(o.total) })}</span>
         )}
         {o.method === "delivery" && ["preparing", "delivering"].includes(o.status) && (couriers.length > 0 || o.courier_id) && (
           <label className="sa-courier">
