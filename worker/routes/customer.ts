@@ -809,7 +809,6 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
   await putSlip(c.env, key, buf, file.type);
 
   const late = t > order.qr_expires_at;
-  const base = slipCheck(slipQr, { late, date });
   // ยอดเงินบนรูปสลิป (QR ไม่มียอด จึงอ่านจากรูป) · อ่านไม่ได้ = null
   // เครื่องลูกค้าอ่านตัวหนังสือมาให้แล้ว (OCR) ก็ไม่ต้องใช้ AI · แอปที่ยังไม่ส่ง text มา = อ่านด้วย Workers AI เหมือนเดิม
   const seen = form.get("text");
@@ -819,8 +818,9 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
       : await readSlip(c.env, buf, file.type);
   const amountOk = amountMatches(amountRead, order.total);
   // เทียบตัวหนังสือบนรูปกับ QR ชื่อบัญชีร้าน และเวลาที่สั่ง: ไม่ตรง = ให้ร้านตรวจเพิ่ม ไม่ปฏิเสธเอง
-  // วันและเวลาโอนต้องอยู่ในอายุ QR 10 นาที (เจ้าของสั่ง 26 ธ.ค. 2569)
-  const transfer = transferTime(text, { orderedAt: order.created_at, payBy: order.qr_expires_at, sentAt: t });
+  // เวลาโอนต้องใกล้กับเวลาที่สั่ง (จับสลิปเก่า) · โอนหรือแนบช้ากว่าอายุ QR แต่เวลายังใกล้ = ไม่เตือน (เจ้าของสั่ง 26 ธ.ค. 2569)
+  const transfer = transferTime(text, { orderedAt: order.created_at, sentAt: t });
+  const base = slipCheck(slipQr, { late: late && transfer.state !== "ok", date });
   const cross = crossCheck(text, { qr: slipQr, payee: found.shop.promptpay_name, shopName: found.shop.name, transfer });
   const odd = crossBad(cross);
   // ผ่านครบ (อ่าน QR ได้ ธนาคารที่รู้จัก วันที่โอนตรง ไม่ซ้ำ ไม่ช้า ยอดตรง ข้อมูลในรูปไม่ขัดกับ QR) และลูกค้าไม่ได้ถูกตั้งธง → ติดป้าย "สลิปผ่านอัตโนมัติ"
@@ -862,10 +862,10 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
               `⚠️ ยอดในสลิป ${(amountRead / 100).toLocaleString("th-TH")}฿ ไม่ตรงกับ ${baht[0]}฿ เช็กแอปธนาคารก่อน`,
               `⚠️ Slip shows ${(amountRead / 100).toLocaleString("en-US")}฿, order is ${baht[1]}฿ · check your bank app`,
             ]
-          : transfer.state === "late" && transfer.at
+          : transfer.state === "far" && transfer.at
             ? [
-                `⚠️ โอนช้าเกิน 10 นาที (โอน ${bkkTime(transfer.at)} ต้องก่อน ${bkkTime(transfer.by)}) ${baht[0]}฿ ตรวจก่อนรับ`,
-                `⚠️ Paid after the 10-minute limit (${bkkTime(transfer.at)}, due ${bkkTime(transfer.by)}) · ${baht[1]}฿ · check before accepting`,
+                `⚠️ เวลาโอน ${bkkTime(transfer.at)} ไม่ใกล้กับตอนสั่ง ${bkkTime(transfer.ordered)} · ${baht[0]}฿ ตรวจก่อนรับ`,
+                `⚠️ Paid at ${bkkTime(transfer.at)}, ordered at ${bkkTime(transfer.ordered)} · ${baht[1]}฿ · check before accepting`,
               ]
             : odd
               ? [`⚠️ ข้อมูลในรูปสลิปไม่ตรงกัน ${baht[0]}฿ ตรวจเพิ่มก่อนรับ`, `⚠️ Details on the slip don't match · ${baht[1]}฿ · check before accepting`]

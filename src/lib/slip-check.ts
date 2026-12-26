@@ -22,7 +22,7 @@ export type StoredSlipCheck = {
   amount_match?: boolean | null;
   /** ตัวหนังสือบนรูปเทียบกับ QR ชื่อบัญชีร้าน และเวลาที่สั่ง (ร้านเห็นอย่างเดียว) */
   cross?: SlipCross;
-  /** วันเวลาโอนบนรูปเทียบกับอายุ QR 10 นาที (ร้านเห็นอย่างเดียว) */
+  /** วันเวลาโอนบนรูปเทียบกับเวลาที่สั่ง (ร้านเห็นอย่างเดียว) */
   transfer?: SlipTransfer;
 } | null;
 
@@ -50,11 +50,10 @@ export function slipTimeLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad"
   if (!x) return null;
   if (x.state === "unread") return [t("อ่านเวลาโอนในรูปไม่ได้ ดูวันเวลาบนสลิป"), "warn"];
   if (x.at == null) return [t("วันที่โอนในรูปไม่ตรงกับตอนสั่ง"), "bad"];
-  // คนละวันกับกำหนด (โอนข้ามเที่ยงคืน หรือสลิปเก่า) ให้เห็นวันที่ด้วย
-  const at = bkkDate(x.at) === bkkDate(x.by) ? bkkTime(x.at) : `${slipDateText(bkkDate(x.at))} ${bkkTime(x.at)}`;
-  if (x.state === "ok") return [t("โอน {0} ทันเวลา", { 0: at }), "ok"];
-  if (x.state === "late") return [t("โอนช้าเกิน 10 นาที (โอน {0} กำหนด {1})", { 0: at, 1: bkkTime(x.by) }), "bad"];
-  return [t("เวลาโอนในรูป {0} ไม่ตรงกับตอนสั่ง", { 0: at }), "bad"];
+  // คนละวันกับที่สั่ง (โอนข้ามเที่ยงคืน หรือสลิปเก่า) ให้เห็นวันที่ด้วย
+  const at = bkkDate(x.at) === bkkDate(x.ordered) ? bkkTime(x.at) : `${slipDateText(bkkDate(x.at))} ${bkkTime(x.at)}`;
+  if (x.state === "ok") return [t("โอน {0} ใกล้กับตอนสั่ง", { 0: at }), "ok"];
+  return [t("เวลาโอน {0} ไม่ใกล้กับตอนสั่ง ({1})", { 0: at, 1: bkkTime(x.ordered) }), "bad"];
 }
 
 /** ข้อมูลบนรูปที่ไม่ตรง ร้านต้องตรวจเพิ่ม · ว่าง = ไม่มีข้อที่ขัดกัน */

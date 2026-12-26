@@ -215,8 +215,8 @@ struct SlipCheck: Decodable, Hashable {
     /// ตัวหนังสือบนรูปเทียบกับ QR ชื่อบัญชีร้าน และเวลาที่สั่ง: "match" "mismatch" หรือไม่มี = เทียบไม่ได้
     struct Cross: Decodable, Hashable { let ref: String?; let payee: String?; let time: String? }
     let cross: Cross?
-    /// วันเวลาโอนบนรูปเทียบกับอายุ QR 10 นาที: ok ทัน · late ช้า · wrong ก่อนสั่งหรือหลังแนบ · unread อ่านไม่ได้
-    struct Transfer: Decodable, Hashable { let state: String; let at: Int?; let by: Int }
+    /// วันเวลาโอนบนรูปเทียบกับเวลาที่สั่ง: ok ใกล้กัน · far ห่างเกินไป (สลิปเก่า) · unread อ่านไม่ได้
+    struct Transfer: Decodable, Hashable { let state: String; let at: Int?; let ordered: Int }
     let transfer: Transfer?
 
     /// บรรทัดเวลาโอน (src/lib/slip-check.ts slipTimeLine)
@@ -224,12 +224,10 @@ struct SlipCheck: Decodable, Hashable {
         guard let x = transfer else { return nil }
         if x.state == "unread" { return ("อ่านเวลาโอนในรูปไม่ได้ ดูวันเวลาบนสลิป", .warn) }
         guard let sec = x.at else { return ("วันที่โอนในรูปไม่ตรงกับตอนสั่ง", .bad) }
-        let at = BKK.day(sec) == BKK.day(x.by) ? BKK.time(sec) : BKK.dayTime(sec)
-        switch x.state {
-        case "ok": return ("โอน \(at) ทันเวลา", .ok)
-        case "late": return ("โอนช้าเกิน 10 นาที (โอน \(at) กำหนด \(BKK.time(x.by)))", .bad)
-        default: return ("เวลาโอนในรูป \(at) ไม่ตรงกับตอนสั่ง", .bad)
-        }
+        let at = BKK.day(sec) == BKK.day(x.ordered) ? BKK.time(sec) : BKK.dayTime(sec)
+        if x.state == "ok" { return ("โอน \(at) ใกล้กับตอนสั่ง", .ok) }
+        return ("เวลาโอน \(at) ไม่ใกล้กับตอนสั่ง (\(BKK.time(x.ordered)))", .bad)
+    }
     }
 
     /// ข้อที่ขัดกัน ร้านต้องตรวจเพิ่ม (src/lib/slip-check.ts slipCrossLines)

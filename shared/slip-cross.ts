@@ -1,4 +1,4 @@
-/** เทียบตัวหนังสือบนรูปสลิปกับ QR บัญชีร้าน และอายุ QR 10 นาที (ฟังก์ชันล้วน)
+/** เทียบตัวหนังสือบนรูปสลิปกับ QR บัญชีร้าน และเวลาที่สั่ง (ฟังก์ชันล้วน)
  *
  * ไม่ตรง = เตือนร้านให้ดูเพิ่ม ไม่ปฏิเสธสลิปเอง เพราะธนาคารย่อชื่อ ปิดบางตัวอักษร และระบบอ่านผิดได้
  * ไม่แน่ใจ = null เสมอ (ไม่ขึ้นเตือน) · กันไม่ได้: โอนจริงแล้วแต่งยอดในรูป ร้านต้องเช็กเงินเข้าเอง
@@ -8,10 +8,10 @@ import { slipDateMatches } from "./slip.ts";
 export type SlipText = { ref: string | null; to: string | null; date: string | null; time: string | null };
 export type CrossMark = "match" | "mismatch" | null;
 export type SlipCross = { ref: CrossMark; payee: CrossMark; time: CrossMark };
-/** เวลาโอนบนรูปเทียบกับอายุ QR (10 นาที)
- * ok = ทัน · late = โอนหลัง QR หมดอายุ · wrong = ก่อนสั่ง หรือหลังแนบสลิป (เป็นไปไม่ได้) · unread = อ่านวันเวลาไม่ครบ
- * at = เวลาโอนที่อ่านได้ · by = ต้องโอนก่อนเวลานี้ (unix) */
-export type SlipTransfer = { state: "ok" | "late" | "wrong" | "unread"; at: number | null; by: number };
+/** เวลาโอนบนรูปเทียบกับเวลาที่สั่ง
+ * ok = ใกล้กัน · far = ห่างเกินไป (สลิปเก่า) หรือหลังแนบสลิป (เป็นไปไม่ได้) · unread = อ่านวันเวลาไม่ครบ
+ * at = เวลาโอนที่อ่านได้ · ordered = เวลาที่สั่ง (unix) */
+export type SlipTransfer = { state: "ok" | "far" | "unread"; at: number | null; ordered: number };
 
 /** คำตอบของโมเดล (JSON) → ข้อความแต่ละช่อง · อ่านไม่ได้ = null ทุกช่อง */
 export function parseSlipText(raw: unknown): SlipText {
@@ -117,24 +117,26 @@ export function printedDate(s: string | null): string | null {
   return at.toISOString().slice(0, 10);
 }
 
-/** สลิปพิมพ์แค่ชั่วโมง:นาที (ปัดลงได้ถึง 59 วินาที) และนาฬิกาธนาคารเดินต่างกันเล็กน้อย */
-const SLACK_BEFORE = 120;
-const SLACK_AFTER = 60;
+/** โอนช้าได้ถึง 1 ชั่วโมงหลังสั่ง: คนโอนช้าต้องไม่มีปัญหา (เจ้าของสั่ง 26 ธ.ค. 2569) */
+export const TRANSFER_NEAR = 60 * 60;
+/** สลิปไม่บอกวินาที และนาฬิกาธนาคารเดินต่างกันได้ */
+const SLACK = 5 * 60;
 
-/** เวลาโอนต้องอยู่หลังสั่ง และก่อน QR หมดอายุ (payBy = qr_expires_at ล่าสุด · ขอ QR ใหม่แล้วนับอายุใหม่) */
-export function transferTime(read: Pick<SlipText, "date" | "time">, o: { orderedAt: number; payBy: number; sentAt: number }): SlipTransfer {
+/** เวลาโอนต้องใกล้กับเวลาที่สั่ง และไม่อยู่หลังตอนแนบสลิป */
+export function transferTime(read: Pick<SlipText, "date" | "time">, o: { orderedAt: number; sentAt: number }): SlipTransfer {
+  const ordered = o.orderedAt;
   const day = printedDate(read.date);
-  if (!day) return { state: "unread", at: null, by: o.payBy };
+  if (!day) return { state: "unread", at: null, ordered };
   const c = /(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s*(am|pm)?/i.exec(read.time ?? "");
   // มีแต่วันที่: ผิดวันบอกได้เลย ถูกวันแต่ไม่รู้เวลา = ให้ร้านดูเอง
-  if (!c || +c[1] > 23 || +c[2] > 59) return { state: slipDateMatches(day, o.orderedAt, o.payBy) ? "unread" : "wrong", at: null, by: o.payBy };
+  if (!c || +c[1] > 23 || +c[2] > 59) return { state: slipDateMatches(day, ordered, ordered + TRANSFER_NEAR) ? "unread" : "far", at: null, ordered };
   const hour = c[3] ? (+c[1] % 12) + (c[3].toLowerCase() === "pm" ? 12 : 0) : +c[1];
   const at = Date.parse(`${day}T00:00:00Z`) / 1000 - 7 * 3600 + hour * 3600 + +c[2] * 60;
-  const state = at < o.orderedAt - SLACK_BEFORE || at > o.sentAt + SLACK_BEFORE ? "wrong" : at > o.payBy + SLACK_AFTER ? "late" : "ok";
-  return { state, at, by: o.payBy };
+  const near = at >= ordered - SLACK && at <= ordered + TRANSFER_NEAR && at <= o.sentAt + SLACK;
+  return { state: near ? "ok" : "far", at, ordered };
 }
 
-const TIME_MARK = { ok: "match", late: "mismatch", wrong: "mismatch", unread: null } as const;
+const TIME_MARK = { ok: "match", far: "mismatch", unread: null } as const;
 
 export function crossCheck(
   read: SlipText,

@@ -292,7 +292,7 @@ const orderedAgo = (id: string, min: number) => {
   return t;
 };
 
-test("โอนเกิน 10 นาทีหลังสั่ง → ไม่ปฏิเสธ แต่ไม่ผ่านอัตโนมัติ ร้านเห็นเวลาโอน ลูกค้าไม่เห็น", async () => {
+test("โอนและแนบช้ากว่าอายุ QR แต่เวลายังใกล้กับตอนสั่ง → ผ่าน ไม่เตือนร้าน", async () => {
   const s = await setup();
   const t = orderedAgo(s.id, 25);
   slipAgo = 5 * 60; // โอนนาทีที่ 20
@@ -300,11 +300,11 @@ test("โอนเกิน 10 นาทีหลังสั่ง → ไม�
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal((r.json.check as Record<string, unknown>).transfer, undefined);
   const check = JSON.parse(orderRow(s.id).slip_check);
-  assert.equal(check.transfer.state, "late");
-  assert.equal(check.transfer.by, t + 600);
-  assert.equal(check.cross.time, "mismatch");
-  assert.equal(check.verdict, "warn");
-  assert.equal(check.auto_passed, undefined);
+  assert.equal(check.transfer.state, "ok");
+  assert.equal(check.transfer.ordered, t);
+  assert.deepEqual(check.reasons, []);
+  assert.equal(check.verdict, "pass");
+  assert.equal(check.auto_passed, true);
   const mine = await req("GET", `/api/orders/${s.id}`, s.cust.token);
   assert.equal((mine.json.order as { slip_check: Record<string, unknown> }).slip_check.transfer, undefined);
 });
@@ -314,7 +314,7 @@ test("โอนก่อนสั่ง (สลิปเก่าวันเด
   slipAgo = 20 * 60;
   await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("014", scbRef(bkkDate(s.t), "L2"))));
   const check = JSON.parse(orderRow(s.id).slip_check);
-  assert.equal(check.transfer.state, "wrong");
+  assert.equal(check.transfer.state, "far");
   assert.equal(check.auto_passed, undefined);
 });
 
