@@ -8,12 +8,24 @@ struct KinTaewNeeShopApp: App {
     @StateObject private var router = Router()
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
 
     init() { AppFonts.register() }
 
+    private var widgetKey: String { "\(store.shop?.isOpen ?? false)-\(store.newOrders)-\(store.activeJobs)-\(store.orders?.filter { $0.status == "preparing" }.count ?? 0)" }
+
+    @ViewBuilder
+    private var root: some View {
+        #if DEBUG
+        if WidgetGallery.on { WidgetGallery() } else { RootView() }
+        #else
+        RootView()
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup {
-            RootView()
+            root
                 .environmentObject(session)
                 .environmentObject(store)
                 .environmentObject(router)
@@ -22,8 +34,16 @@ struct KinTaewNeeShopApp: App {
                 .foregroundStyle(Theme.ink)
                 .overlay { ToastPlace() }
                 .task { await session.start() }
+                // วิดเจ็ต: ขอกุญแจเมื่อมีร้านแล้ว และโหลดใหม่เมื่อจำนวนเปลี่ยน
+                .onChange(of: store.shop?.approved) { _, ok in if ok == true { Task { await WidgetSync.shared.ensure() } } }
+                .onChange(of: widgetKey) { _, k in WidgetSync.shared.changed(k) }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .background { WidgetSync.shared.reload() }
+                    if phase == .active, store.shop?.approved == true { Task { await WidgetSync.shared.ensure() } }
+                }
                 // ปุ่มบน Dynamic Island และหน้าจอล็อกของคนส่ง
                 .onOpenURL { url in
+                    if ShopWidgetView.isBoard(url) { return router.reset() }
                     guard let link = JobLink(url) else { return }
                     if let map = link.map { openURL(map) } else { router.show(job: link.id) }
                 }

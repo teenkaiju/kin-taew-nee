@@ -4,7 +4,11 @@ import WidgetKit
 
 @main
 struct KinTaewNeeLiveBundle: WidgetBundle {
-    var body: some Widget { OrderLiveWidget() }
+    var body: some Widget {
+        OrderLiveWidget()
+        OrderWidget()
+        SpinWidget()
+    }
 }
 
 /// แจ้งเตือนสดของออเดอร์: การ์ดหน้าจอล็อก และเกาะแบบย่อ แบบจุด แบบขยาย · แบบอยู่ที่ docs/LIVE-NOTIFICATIONS.md

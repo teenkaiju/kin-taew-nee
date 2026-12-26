@@ -21,6 +21,7 @@ struct RootView: View {
     /// หน้าที่เปิดจากปุ่มบนแจ้งเตือนสด
     @State private var linked: Route?
     @Environment(\.openURL) private var openURL
+    @EnvironmentObject private var cart: CartStore
 
     /// หน้าที่ต้องผ่านก่อนใช้แอป อยู่ในฉากเดียวกันทั้งหมด จึงสลับต่อกันได้ไม่กระพริบ
     private var gate: Gate? {
@@ -32,6 +33,18 @@ struct RootView: View {
         if session.needsTerms { return .terms }
         if session.needsProfile { return .profile }
         return hello == nil ? nil : .done
+    }
+
+    /// แตะวิดเจ็ต
+    private func open(_ link: WidgetLink) {
+        switch link {
+        case .home: linked = nil; tab = 0
+        case .spin: linked = nil; tab = 1
+        case .shop(let id): linked = .shop(id)
+        case .again(let order):
+            guard session.isLoggedIn else { return }
+            Task { if let shop = await Reorder.fill(cart, orderId: order) { linked = .checkout(shop) } }
+        }
     }
 
     var body: some View {
@@ -47,6 +60,7 @@ struct RootView: View {
         .onChange(of: gate, initial: true) { _, g in if let g { lastGate = g } }
         // ปุ่มบน Dynamic Island และหน้าจอล็อก
         .onOpenURL { url in
+            if let link = WidgetLink(url) { return open(link) }
             switch LiveLink(url) {
             case .page(let route)?: linked = route
             case .outside(let maps)?: openURL(maps)

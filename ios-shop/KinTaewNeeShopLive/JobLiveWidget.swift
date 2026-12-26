@@ -4,7 +4,10 @@ import WidgetKit
 
 @main
 struct KinTaewNeeShopLiveBundle: WidgetBundle {
-    var body: some Widget { JobLiveWidget() }
+    var body: some Widget {
+        JobLiveWidget()
+        ShopHomeWidget()
+    }
 }
 
 struct JobLiveWidget: Widget {

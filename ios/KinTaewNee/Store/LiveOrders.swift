@@ -33,6 +33,7 @@ final class LiveOrders {
 
     /// ออเดอร์หนึ่งใบเปลี่ยน (เรียกซ้ำได้)
     func apply(_ d: OrderDetail) async {
+        WidgetSync.shared.changed(d.order.id, d.live)
         let key = Self.key(d.order.id, unpaid: d.live?.unpaid == true)
         if let card = cards.first(where: { $0.attributes.orderId == d.order.id }) {
             // ไม่ต้องมีการ์ดแล้ว เช่น ทิ้งไว้ไม่จ่าย
@@ -67,6 +68,7 @@ final class LiveOrders {
 
     /// ออกจากระบบ: การ์ดของบัญชีเดิมต้องหายทันที
     func forget() async {
+        WidgetSync.shared.forget()
         for t in tokens.values { try? await APIClient.shared.delete("/live/\(t)") }
         for card in Card.activities { await card.end(nil, dismissalPolicy: .immediate) }
         for l in listeners.values { l.cancel() }

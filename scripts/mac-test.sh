@@ -92,7 +92,7 @@ IPHONE=$(new_sim iPhone) && IPAD=$(new_sim iPad) || die "Xcode ยังไม�
 build() { # โครงการ scheme โฟลเดอร์
   say "สร้างแอป $2 (ครั้งแรกราว 5–10 นาที)"
   if xcodebuild -project "$1" -scheme "$2" -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$3/build" \
-    ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO build-for-testing > "$OUT/logs/build-$2.log" 2>&1; then
+    ARCHS="$(uname -m)" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- build-for-testing > "$OUT/logs/build-$2.log" 2>&1; then
     note "ผ่าน     สร้างแอป $2"
   else
     note "ไม่ผ่าน   สร้างแอป $2"

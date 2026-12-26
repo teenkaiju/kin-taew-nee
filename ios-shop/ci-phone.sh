@@ -19,7 +19,7 @@ xcrun simctl boot "$DEVICE" 2> /dev/null
 xcrun simctl bootstatus "$DEVICE" -b > /dev/null
 START=$(date '+%Y-%m-%d %H:%M:%S')
 TEST_RUNNER_SHOTS="$OUT" xcodebuild -project ios-shop/KinTaewNeeShop.xcodeproj -scheme KinTaewNeeShop -destination "id=$DEVICE" \
-  -derivedDataPath ios-shop/build CODE_SIGNING_ALLOWED=NO -only-testing:KinTaewNeeShopUITests/PhoneTests test-without-building > phone.log 2>&1
+  -derivedDataPath ios-shop/build CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- -only-testing:KinTaewNeeShopUITests/PhoneTests test-without-building > phone.log 2>&1
 CODE=$?
 grep -E "error:|^Test Case.*(passed|failed)" phone.log | sort -u | head -60
 [ $CODE = 0 ] || tail -20 phone.log
@@ -31,7 +31,7 @@ for s in sound_new_order sound_done; do grep -q "$s playing" chime.log || { echo
 # เลือกสมัครร้าน/เป็นพนักงานก่อนเข้าสู่ระบบ: ใช้บัญชีที่ไม่อยู่ในร้านไหน (เอา shop5 ออกจากร้านชั่วคราว)
 sql --command "UPDATE shop_staff SET removed_at = unixepoch() WHERE id = 'ci-st2'"
 TEST_RUNNER_SHOTS="$OUT" xcodebuild -project ios-shop/KinTaewNeeShop.xcodeproj -scheme KinTaewNeeShop -destination "id=$DEVICE" \
-  -derivedDataPath ios-shop/build CODE_SIGNING_ALLOWED=NO -only-testing:KinTaewNeeShopUITests/EntryTests test-without-building > entry.log 2>&1 || { CODE=1; tail -20 entry.log; }
+  -derivedDataPath ios-shop/build CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- -only-testing:KinTaewNeeShopUITests/EntryTests test-without-building > entry.log 2>&1 || { CODE=1; tail -20 entry.log; }
 grep -E "error:|^Test Case.*(passed|failed)" entry.log | sort -u | head -20
 sql --command "UPDATE shop_staff SET removed_at = NULL WHERE id = 'ci-st2'"
 exit $CODE

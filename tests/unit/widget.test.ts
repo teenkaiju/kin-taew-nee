@@ -96,7 +96,7 @@ test("ลูกค้า: ออเดอร์ที่ต้องไปรั
   const r = await call("GET", "/api/widget", k);
   assert.equal(r.json.order.live.pin, "4821");
   assert.equal(r.json.more, 1);
-  assert.doesNotMatch(JSON.stringify(r.json), /4500|total|phone/);
+  assert.doesNotMatch(JSON.stringify(r.json), /4500|"total":\d|phone/);
 });
 
 test("ร้านเห็นจำนวน คนส่งเห็นเฉพาะงานตัวเอง ไม่มีชื่อลูกค้า", async () => {

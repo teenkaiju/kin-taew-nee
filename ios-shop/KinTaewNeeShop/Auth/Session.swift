@@ -162,6 +162,7 @@ final class Session: ObservableObject {
     /// ลบบัญชีถาวร (ร้านปิด / ออกจากร้านพร้อมกัน) · เซิร์ฟเวอร์ตัดทุกเครื่องแล้ว จึงล้างแค่กุญแจในเครื่อง
     func deleteAccount() async throws {
         try await api.run("DELETE", "/account?with_shop=1")
+        WidgetSync.shared.forget()
         await api.tokens.clear()
         intent = nil
         me = .signedOut
@@ -169,6 +170,7 @@ final class Session: ObservableObject {
 
     func logout() async {
         await JobsLive.shared.forget()
+        WidgetSync.shared.forget()
         try? await api.run("POST", "/auth/app/logout")
         await api.tokens.clear()
         intent = nil

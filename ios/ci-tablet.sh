@@ -22,7 +22,7 @@ SUITE=TabletTests
 [ "$KIND" = iPhone ] && SUITE=PhoneTests
 [ -n "${LOOK:-}" ] && xcrun simctl ui "$DEVICE" appearance "$LOOK"
 TEST_RUNNER_SHOTS="$OUT" TEST_RUNNER_SHOT_SUFFIX="${SHOT_SUFFIX:-}" xcodebuild -project ios/KinTaewNee.xcodeproj -scheme KinTaewNee -destination "id=$DEVICE" \
-  -derivedDataPath ios/build CODE_SIGNING_ALLOWED=NO -only-testing:KinTaewNeeUITests/$SUITE test-without-building > "$KIND.log" 2>&1
+  -derivedDataPath ios/build CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- -only-testing:KinTaewNeeUITests/$SUITE test-without-building > "$KIND.log" 2>&1
 CODE=$?
 grep -E "error:|^Test Case.*(passed|failed|skipped)" "$KIND.log" | sort -u | head -60
 [ $CODE = 0 ] || tail -20 "$KIND.log"
