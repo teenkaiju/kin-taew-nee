@@ -24,9 +24,9 @@ struct ChatsListView: View {
                                                description: Text("สั่งอาหารแล้วคุยกับร้านได้ที่นี่\nเช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว"))
                             .listRowSeparator(.hidden)
                     }
-                    ForEach(ChatEntry.all(chats, asks, team)) { e in link(e) }
+                    ForEach(ChatEntry.all(chats, asks, team)) { e in link(e).modifier(DeletableChat(entry: e) { Task { await load() } }) }
                     if !chats.isEmpty || !asks.isEmpty {
-                        Text("แชทลบเอง 24 ชั่วโมงหลังออเดอร์จบ\nถามก่อนสั่งลบเมื่อเงียบ 3 วัน").multilineTextAlignment(.center)
+                        Text("แตะค้างที่แชทเพื่อลบ\nออเดอร์จบแล้วคุยต่อได้ 24 ชั่วโมง แล้วแชทลบเอง\nถามก่อนสั่งลบเมื่อเงียบ 3 วัน").multilineTextAlignment(.center)
                             .font(.kFootnote).foregroundStyle(Theme.muted)
                             .frame(maxWidth: .infinity)
                             .listRowSeparator(.hidden)

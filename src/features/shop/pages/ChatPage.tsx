@@ -31,8 +31,9 @@ const WAIT_ALERT_SEC = 3 * 60;
 /** ลูกค้าเขียนมาก่อนจ่าย: คุยได้ แต่ยังไม่มีอะไรให้ร้านทำ */
 const unpaid = (status: string) => status === "pending_payment" || status === "awaiting_slip";
 const statusText = (status: string) => (unpaid(status) ? t("ยังไม่จ่าย") : (STATUS_TH[status] ?? status));
-/** ข้อความล่าสุดเป็นของลูกค้า และยังตอบได้ (ออเดอร์จบหรือยกเลิกแล้ว = ไม่ต้องรอตอบ) */
-const waiting = (o: ShopOrder) => !!o.chat_last && !o.chat_last.mine && !["completed", "cancelled", "rejected"].includes(o.status);
+const ENDED = ["completed", "cancelled", "rejected"];
+/** ข้อความล่าสุดเป็นของลูกค้าและยังไม่ได้ตอบ · ออเดอร์จบแล้วนับเฉพาะที่ทักมาหลังจบ (คุยต่อได้ 24 ชม.) */
+const waiting = (o: ShopOrder) => !!o.chat_last && !o.chat_last.mine && (!ENDED.includes(o.status) || o.chat_last.at > o.updated_at);
 /** ลูกค้าส่งข้อความล่าสุด (หรือยังไม่อ่าน) = ต้องตอบ */
 const needsReply = (o: ShopOrder) => o.chat_unread > 0 || waiting(o);
 
@@ -159,7 +160,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
 
   // ข้อความล่าสุดอยู่บน เหมือนแอปแชททั่วไป (ไม่มีข้อความ = เวลาสั่ง) · ที่ต้องตอบมีแท็บของตัวเอง
   const lastAt = (o: ShopOrder) => o.chat_last?.at ?? o.created_at;
-  const list = [...(orders ?? []), ...chats].sort((a, b) => lastAt(b) - lastAt(a));
+  const list = [...(orders ?? []), ...chats].filter((o) => !o.chat_hidden || o.id === open).sort((a, b) => lastAt(b) - lastAt(a));
   const cur = list.find((o) => o.id === open);
   const askId = open?.startsWith(ASK) ? open.slice(ASK.length) : null;
   const markSeen = useCallback((id: string) => {
@@ -182,6 +183,11 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
   const onRoom = useCallback((r: ChatResp) => setRoom(r), []);
   useEffect(() => (setRoom(null), setAskData(null)), [open]);
   const next = cur ? NEXT_LABEL[cur.method]?.[cur.status] : undefined;
+
+  const closed = () => {
+    setOpen(null);
+    load();
+  };
 
   /** ปุ่มสถานะในห้องแชท: ไปขั้นต่อไป (เหมือนปุ่มบนการ์ดออเดอร์) */
   async function advance(o: ShopOrder) {
@@ -261,7 +267,15 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
             <span className="small muted">{t("ถามก่อนสั่ง · ยังไม่มีออเดอร์")}</span>
           </span>
           {askData && !askData.blocked && (
-            <CustomerActions path={`/shop/asks/${askId}`} report="report" block="block" name={askData.customer_name ?? t("ลูกค้า")} owner={owner} />
+            <CustomerActions
+              path={`/shop/asks/${askId}`}
+              report="report"
+              block="block"
+              name={askData.customer_name ?? t("ลูกค้า")}
+              owner={owner}
+              chat={`/shop/asks/${askId}`}
+              onDeleted={closed}
+            />
           )}
         </div>
         <AskRoom
@@ -307,7 +321,15 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
               {kcIcon(room.muted ? "bellOff" : "bell", 20)}
             </button>
           )}
-          <CustomerActions path={`/shop/orders/${cur.id}`} report="report-customer" block="block-customer" name={cur.customer_name} owner={owner} />
+          <CustomerActions
+            path={`/shop/orders/${cur.id}`}
+            report="report-customer"
+            block="block-customer"
+            name={cur.customer_name}
+            owner={owner}
+            chat={`/orders/${cur.id}/chat`}
+            onDeleted={closed}
+          />
         </div>
         <ChatPanel key={cur.id} orderId={cur.id} peerName={cur.customer_name} onSeen={() => markSeen(cur.id)} onData={onRoom} />
       </>

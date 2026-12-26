@@ -54,7 +54,17 @@ export async function loadOrderItems(env: Env, orderId: string) {
 /** มุมมองออเดอร์ที่ส่งออก API (ไม่ส่ง slip_key ภายใน) */
 export function orderView(o: Order) {
   // ผู้ชวน/โค้ดแพลตฟอร์ม/รอบโอนคืน เป็นข้อมูลภายใน ไม่ส่งออกไป (ส่ง platform_discount ให้เห็นว่าร้านได้เต็มราคา)
-  const { slip_key, qr_payload, slip_check, invited_by: _i, platform_code_id: _p, payback_id: _b, ...rest } = o;
+  const {
+    slip_key,
+    qr_payload,
+    slip_check,
+    invited_by: _i,
+    platform_code_id: _p,
+    payback_id: _b,
+    chat_cleared_customer: _cc,
+    chat_cleared_shop: _cs,
+    ...rest
+  } = o;
   return {
     ...rest,
     has_slip: Boolean(slip_key),

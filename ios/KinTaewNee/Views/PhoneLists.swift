@@ -252,10 +252,11 @@ struct PhoneChats: View {
                         if i > 0 { RowLine() }
                         NavigationLink(value: route(e)) { ChatLine(entry: e).padding(.vertical, 12) }
                             .buttonStyle(RowPress())
+                            .modifier(DeletableChat(entry: e) { Task { await reload() } })
                     }
                 }
                 if !chats.isEmpty || !asks.isEmpty {
-                    Text("แชทลบเอง 24 ชั่วโมงหลังออเดอร์จบ\nถามก่อนสั่งลบเมื่อเงียบ 3 วัน").font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                    Text("แตะค้างที่แชทเพื่อลบ\nออเดอร์จบแล้วคุยต่อได้ 24 ชั่วโมง แล้วแชทลบเอง\nถามก่อนสั่งลบเมื่อเงียบ 3 วัน").font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 }
                 ErrorBanner(message: error)
             } else if let error {

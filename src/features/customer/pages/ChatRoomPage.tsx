@@ -17,7 +17,7 @@ import { initialOf } from "@/lib/initial.ts";
 
 /** เหตุผลรายงาน (เหมือนแอป iOS) */
 export const REASONS = ["ข้อความหยาบคายหรือคุกคาม", "สแปมหรือโฆษณา", "หลอกลวงหรือขอเงินนอกระบบ", "อื่น ๆ"];
-type Menu = null | "menu" | "report" | "block";
+type Menu = null | "menu" | "report" | "block" | "delete";
 
 export default function ChatRoomPage({ orderId }: { orderId: string }) {
   const { me } = useSession();
@@ -80,6 +80,19 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
     }
   }
 
+  async function remove() {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api(`/orders/${orderId}/chat`, { method: "DELETE" });
+      toast(t("ลบแชทแล้ว"));
+      navigate("/chats", true);
+    } catch (e: any) {
+      setErr(t(e.message));
+      setBusy(false);
+    }
+  }
+
   if (!me?.user) return <div className="kc-page" />;
 
   return (
@@ -138,6 +151,13 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
                   <span>
                     {t("รายงานข้อความ")}
                     <small>{t("ส่งให้ทีมงานตรวจ ร้านไม่เห็นว่าใครรายงาน")}</small>
+                  </span>
+                </button>
+                <button type="button" className="kc-menu-row bad" onClick={() => setMenu("delete")}>
+                  {kcIcon("trash")}
+                  <span>
+                    {t("ลบแชท")}
+                    <small>{t("หายจากฝั่งคุณเท่านั้น ร้านยังเห็นข้อความเดิม")}</small>
                   </span>
                 </button>
                 {shop &&
@@ -205,6 +225,19 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
                   onClick={() => run(() => api(`/shops/${shop.id}/block`, { method: "POST" }), "บล็อกร้านนี้แล้ว")}
                 >
                   {t("บล็อกร้านนี้")}
+                </button>
+              </>
+            )}
+            {menu === "delete" && (
+              <>
+                <div className="kc-menu-row" role="heading" aria-level={2}>
+                  <span>
+                    {t("ลบแชทนี้?")}
+                    <small>{t("ข้อความจะหายจากฝั่งคุณและเอากลับมาไม่ได้ ร้านยังเห็นข้อความเดิม ถ้าร้านทักมาใหม่ แชทจะกลับมา")}</small>
+                  </span>
+                </div>
+                <button type="button" className="kc-btn danger" disabled={busy} onClick={remove}>
+                  {t("ลบแชท")}
                 </button>
               </>
             )}

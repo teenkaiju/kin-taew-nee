@@ -30,10 +30,10 @@ struct PhoneChats: View {
                                 divider
                             }
                             ForEach(list) { e in
-                                NavigationLink(value: e.route) { row(e, now) }.buttonStyle(RowButtonStyle())
+                                NavigationLink(value: e.route) { row(e, now) }.buttonStyle(RowButtonStyle()).modifier(DeletableChat(entry: e))
                                 divider
                             }
-                            Text((list.isEmpty ? "ยังไม่มีแชทจากลูกค้า\n" : "") + (store.isOwner ? "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ ถามก่อนสั่งลบเมื่อเงียบ 3 วัน แชทแอดมินเก็บไว้" : "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ ถามก่อนสั่งลบเมื่อเงียบ 3 วัน"))
+                            Text((list.isEmpty ? "ยังไม่มีแชทจากลูกค้า\n" : "") + (store.isOwner ? "แตะค้างที่แชทเพื่อลบ ออเดอร์จบแล้วคุยต่อได้ 24 ชม. แล้วแชทลบเอง ถามก่อนสั่งลบเมื่อเงียบ 3 วัน แชทแอดมินเก็บไว้" : "แตะค้างที่แชทเพื่อลบ ออเดอร์จบแล้วคุยต่อได้ 24 ชม. แล้วแชทลบเอง ถามก่อนสั่งลบเมื่อเงียบ 3 วัน"))
                                 .font(.b(13)).foregroundStyle(Theme.muted).padding(16).frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .background(Theme.surface)

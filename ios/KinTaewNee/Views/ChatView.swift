@@ -27,6 +27,7 @@ struct ChatView: View {
     @State private var reporting: ChatMessage?
     @State private var reportAll = false
     @State private var confirmBlock = false
+    @State private var confirmDelete = false
     @State private var messages: [ChatMessage] = []
     @State private var extras: [OrderExtra] = []
     @State private var info: ChatResponse.OrderInfo?
@@ -134,6 +135,7 @@ struct ChatView: View {
                 }
             }
             Button("แจ้งข้อความไม่เหมาะสม", systemImage: "exclamationmark.bubble") { reportAll = true }
+            Button("ลบแชท", systemImage: "trash", role: .destructive) { confirmDelete = true }
             if blocked {
                 Button("เลิกบล็อกร้านนี้", systemImage: "hand.raised.slash") { Task { await setBlocked(false) } }
             } else {
@@ -240,6 +242,11 @@ struct ChatView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .modifier(DeleteChat(asking: $confirmDelete, path: "/orders/\(orderId)/chat", name: shopName) {
+            messages = []
+            events = []
+            if !beside, order == nil { dismiss() }
+        })
         .confirm("บล็อก\(shopName)?", isPresented: $confirmBlock) {
             Button("บล็อกร้านนี้", role: .destructive) { Task { await setBlocked(true) } }
         } message: {
@@ -488,7 +495,7 @@ struct ChatView: View {
         }
     }
 
-    /// แชทปิดแล้ว: บอกว่าลบเองเมื่อไร · รีวิวร้าน · ติดต่อทีมงาน
+    /// แชทปิดแล้ว (ออเดอร์จบเกิน 24 ชม.): รีวิวร้าน · ติดต่อทีมงาน
     private var closedBar: some View {
         VStack(spacing: 10) {
             Text(closedText).font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
@@ -513,17 +520,20 @@ struct ChatView: View {
     }
 
     private var closedText: String {
-        if let d = deletesAt, d > Int(Date().timeIntervalSince1970) {
-            let h = max(1, Int((Double(d) - Date().timeIntervalSince1970) / 3600.0).advanced(by: 1))
-            return "ออเดอร์จบแล้ว ส่งข้อความเพิ่มไม่ได้ · แชทนี้ลบเองใน \(h) ชม."
-        }
-        return note ?? "ส่งข้อความในแชทนี้ไม่ได้"
+        note ?? "ส่งข้อความในแชทนี้ไม่ได้"
+    }
+
+    /// ออเดอร์จบแล้ว: คุยต่อได้อีกกี่ชั่วโมง
+    private var leftText: String? {
+        guard open, let d = deletesAt else { return nil }
+        return "ออเดอร์จบแล้ว คุยต่อได้อีก \(max(1, Int(ceil((Double(d) - Date().timeIntervalSince1970) / 3600)))) ชม. แล้วแชทนี้ลบเอง"
     }
 
     private var openComposer: some View {
         VStack(spacing: 8) {
             ErrorBanner(message: error)
-            if open && !blocked {
+            if let leftText { Text(leftText).font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }
+            if open && !blocked && deletesAt == nil {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Self.quickReplies, id: \.self) { q in
@@ -602,9 +612,9 @@ struct ChatView: View {
                 AttachTile(title: "ส่งออเดอร์", icon: "bag") { sheet = .pickOrder }
                 AttachTile(title: "ขอเพิ่มเมนู", icon: "plus.circle") { sheet = .addMenu }
                 AttachTile(title: "ถึงร้านแล้ว", icon: "figure.walk.arrival") { Task { await send(["kind": "arrived"]) } }
-                    .disabled(info?.method != "pickup")
+                    .disabled(info?.method != "pickup" || deletesAt != nil)
                 AttachTile(title: "ส่งจุดรับของ", icon: "mappin.and.ellipse") { sheet = .pickupPoint }
-                    .disabled(!isDelivery)
+                    .disabled(!isDelivery || deletesAt != nil)
             }
             Text("ส่งจุดรับของใช้ได้เฉพาะออเดอร์ที่ร้านส่ง · ขอเพิ่มเมนูได้หลังจ่ายเงิน")
                 .font(.kCaption).foregroundStyle(Theme.muted)

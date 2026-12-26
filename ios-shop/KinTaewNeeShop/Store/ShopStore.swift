@@ -71,7 +71,7 @@ final class ShopStore: ObservableObject {
     /// ทุกแชทในเมนูแชท (nil = ยังโหลดไม่เสร็จ)
     var chatOrders: [ShopOrder]? { orders.map { $0 + chats } }
     /// รายการในหน้าแชท: ข้อความล่าสุดอยู่บน
-    var chatEntries: [ChatEntry] { ((chatOrders ?? []).map(ChatEntry.order) + asks.map(ChatEntry.ask)).sorted { $0.at > $1.at } }
+    var chatEntries: [ChatEntry] { ((chatOrders ?? []).filter { $0.chatHidden != true }.map(ChatEntry.order) + asks.map(ChatEntry.ask)).sorted { $0.at > $1.at } }
     private func countUnread() -> Int { (chatOrders ?? []).reduce(0) { $0 + $1.unread } + asks.reduce(0) { $0 + $1.unread } }
     var isOwner: Bool { role == .owner || role == .help }
 

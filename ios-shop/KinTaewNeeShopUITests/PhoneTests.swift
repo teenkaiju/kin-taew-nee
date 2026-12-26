@@ -58,6 +58,15 @@ final class PhoneTests: XCTestCase {
         shot("00a-widgets-end")
     }
 
+    /// แอปเก่ากว่าขั้นต่ำ: หน้าอัปเดตแทนทั้งแอป
+    func test0Update() {
+        open("orders", ["-ktn.minVersion", "99"])
+        see("มีแอปร้านค้าเวอร์ชันใหม่")
+        XCTAssertTrue(app.buttons["อัปเดตใน App Store"].exists)
+        XCTAssertFalse(app.buttons["tab-ออเดอร์"].exists, "ยังใช้แอปเก่าต่อได้")
+        shot("00b-update")
+    }
+
     func test1Orders() {
         open("orders")
         see("#A113")
@@ -83,7 +92,7 @@ final class PhoneTests: XCTestCase {
         shot("06-done")
         open("slip=ci-t3")
         see("ชื่อผู้รับในรูปไม่ตรงกับบัญชีร้าน")
-        see("· สั่ง ")
+        see("ไม่ใกล้กับตอนสั่ง")
         see("แล้วหรือยัง")
         shot("45a-slip-cross")
         see("ขอให้โอนเพิ่ม")
@@ -136,7 +145,7 @@ final class PhoneTests: XCTestCase {
     func test2ReportCustomer() {
         open("?chat=ci-o2")
         // แตะที่ตำแหน่งปุ่มจริงบนแถบบน (ปุ่มเมนูบนแถบนำทาง ระบบทดสอบชอบพยายามเลื่อนหาก่อน)
-        let flag = button("แจ้งหรือบล็อกลูกค้า")
+        let flag = button("ตัวเลือกแชท")
         XCTAssertTrue(flag.waitForExistence(timeout: 40), "ไม่เห็นปุ่มธง · บนจอ: " + screen())
         sleep(2)
         flag.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -360,6 +369,18 @@ final class PhoneTests: XCTestCase {
         tap(button("ส่งข้อความ"), "ส่งข้อความ")
         see("ส่งแล้ว")
         shot("11a-ask-room")
+        // ลบแชทฝั่งร้าน: ถามก่อน แล้วหายจากรายการ
+        let more = button("ตัวเลือกแชท")
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "ไม่เห็นปุ่มตัวเลือกแชท")
+        more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tap(app.buttons["ลบแชท"].firstMatch, "ลบแชท")
+        see("ลูกค้ายังเห็นข้อความเดิม")
+        shot("11b-delete")
+        tap(app.buttons["ลบแชท"].firstMatch, "ยืนยันลบแชท")
+        see("ลบแชทแล้ว", 15)
+        open("chat")
+        see("#U301")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "ยังไม่สั่ง")).firstMatch.exists, "ลบแล้วยังเห็นแชทในรายการ")
     }
 
     // MARK: - ตามสิทธิ์
@@ -463,7 +484,7 @@ final class PhoneTests: XCTestCase {
     func test7Slip() {
         open("slip=ci-t3")
         see("ชื่อผู้รับในรูปไม่ตรงกับบัญชีร้าน")
-        see("· สั่ง ")
+        see("ไม่ใกล้กับตอนสั่ง")
         see("แล้วหรือยัง")
         shot("45a-slip-cross")
         tap(button("เงินเข้าครบแล้ว"), "เงินเข้าครบแล้ว")

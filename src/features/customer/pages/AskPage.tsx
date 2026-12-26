@@ -19,7 +19,7 @@ export default function AskPage({ shopId }: { shopId: string }) {
   const { me } = useSession();
   const wide = useWide();
   const [data, setData] = useState<AskData | null>(null);
-  const [menu, setMenu] = useState<"menu" | "report" | "block" | null>(null);
+  const [menu, setMenu] = useState<"menu" | "report" | "block" | "delete" | null>(null);
   const [reason, setReason] = useState(REASONS[0]);
   const [version, setVersion] = useState(0);
   useNeedLogin(`/s/${shopId}/ask`);
@@ -37,6 +37,16 @@ export default function AskPage({ shopId }: { shopId: string }) {
     }
   };
   const close = () => setMenu(null);
+  const remove = async () => {
+    setMenu(null);
+    try {
+      await api(`/shops/${shopId}/ask`, { method: "DELETE" });
+      toast(t("ลบแชทแล้ว"));
+      navigate("/chats", true);
+    } catch (e: any) {
+      toast(t(e.message));
+    }
+  };
 
   return (
     <div className={`kc-page${wide ? "" : " ph-room"}`}>
@@ -88,6 +98,15 @@ export default function AskPage({ shopId }: { shopId: string }) {
                     <span>
                       {t("รายงานข้อความ")}
                       <small>{t("ส่งให้ทีมงานตรวจ ร้านไม่เห็นว่าใครรายงาน")}</small>
+                    </span>
+                  </button>
+                )}
+                {!!data?.messages.length && (
+                  <button type="button" className="kc-menu-row bad" onClick={() => setMenu("delete")}>
+                    {kcIcon("trash")}
+                    <span>
+                      {t("ลบแชท")}
+                      <small>{t("หายจากฝั่งคุณเท่านั้น ร้านยังเห็นข้อความเดิม")}</small>
                     </span>
                   </button>
                 )}
@@ -145,6 +164,19 @@ export default function AskPage({ shopId }: { shopId: string }) {
                 </div>
                 <button type="button" className="kc-btn ink" onClick={() => act(() => api(`/shops/${shopId}/block`, { method: "POST" }), t("บล็อกร้านนี้แล้ว"))}>
                   {t("บล็อกร้านนี้")}
+                </button>
+              </>
+            )}
+            {menu === "delete" && (
+              <>
+                <div className="kc-menu-row" role="heading" aria-level={2}>
+                  <span>
+                    {t("ลบแชทนี้?")}
+                    <small>{t("ข้อความจะหายจากฝั่งคุณและเอากลับมาไม่ได้ ร้านยังเห็นข้อความเดิม ถ้าร้านทักมาใหม่ แชทจะกลับมา")}</small>
+                  </span>
+                </div>
+                <button type="button" className="kc-btn danger" onClick={remove}>
+                  {t("ลบแชท")}
                 </button>
               </>
             )}

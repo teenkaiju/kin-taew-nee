@@ -6,6 +6,7 @@ struct KinTaewNeeShopApp: App {
     @StateObject private var session = Session()
     @StateObject private var store = ShopStore()
     @StateObject private var router = Router()
+    @StateObject private var updater = AppUpdateChecker()
 
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
@@ -16,11 +17,16 @@ struct KinTaewNeeShopApp: App {
 
     @ViewBuilder
     private var root: some View {
-        #if DEBUG
-        if WidgetGallery.on { WidgetGallery() } else { RootView() }
-        #else
-        RootView()
-        #endif
+        // เวอร์ชันเก่ากว่าขั้นต่ำที่หลังบ้านตั้ง = หน้าให้อัปเดตแทนทั้งแอป
+        if let rule = updater.required {
+            UpdateRequiredView(rule: rule) { await updater.check() }
+        } else {
+            #if DEBUG
+            if WidgetGallery.on { WidgetGallery() } else { RootView() }
+            #else
+            RootView()
+            #endif
+        }
     }
 
     var body: some Scene {
@@ -34,11 +40,13 @@ struct KinTaewNeeShopApp: App {
                 .foregroundStyle(Theme.ink)
                 .overlay { ToastPlace() }
                 .task { await session.start() }
+                .task { await updater.check() }
                 // วิดเจ็ต: ขอกุญแจเมื่อมีร้านแล้ว และโหลดใหม่เมื่อจำนวนเปลี่ยน
                 .onChange(of: store.shop?.approved) { _, ok in if ok == true { Task { await WidgetSync.shared.ensure() } } }
                 .onChange(of: widgetKey) { _, k in WidgetSync.shared.changed(k) }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .background { WidgetSync.shared.reload() }
+                    if phase == .active { Task { await updater.check() } }
                     if phase == .active, store.shop?.approved == true { Task { await WidgetSync.shared.ensure() } }
                 }
                 // ปุ่มบน Dynamic Island และหน้าจอล็อกของคนส่ง

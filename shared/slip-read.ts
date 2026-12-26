@@ -86,7 +86,7 @@ function payeeOf(ls: string[], h: Hint): string | null {
 function whenOf(ls: string[]): { date: string | null; time: string | null } {
   const clock = /(?<!\d)([01]?\d|2[0-3])[:.][0-5]\d(?:[:.][0-5]\d)?(?!\d)(?: ?(?:am|pm)\b)?/i;
   for (let i = 0; i < ls.length; i++) {
-    const m = /\d{4}-\d{2}-\d{2}|\d{1,2} ?[/-] ?\d{1,2} ?[/-] ?\d{2,4}|\d{1,2} ?[a-z\u0E00-\u0E7F.]{3,12} ?\d{2,4}/i.exec(ls[i]);
+    const m = /(?<!\d)\d{4}-\d{1,2}-\d{1,2}(?!\d)|(?<!\d)\d{1,2} ?[/-] ?\d{1,2} ?[/-] ?\d{2,4}|\d{1,2} ?[a-z\u0E00-\u0E7F.]{3,12} ?\d{2,4}/i.exec(ls[i]);
     const day = m && printedDate(m[0].replace(/ ?([/-]) ?/g, "$1"));
     if (!m || !day) continue;
     const after = ls[i].slice(m.index + m[0].length);
