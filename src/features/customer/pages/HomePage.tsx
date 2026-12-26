@@ -12,7 +12,6 @@ import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { deliveryText, type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { useFavorites } from "@/lib/favorites.ts";
 import { navigate } from "@/app/router.tsx";
-import { waitMinutes } from "@shared/queue.ts";
 import { queueText } from "@/lib/queue-text.ts";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
 import { OrderAgain } from "@/features/customer/components/OrderAgain.tsx";
@@ -150,12 +149,11 @@ export default function HomePage() {
           (q ? !!found && (found.by.has(s.id) || (none && found.similar.includes(s.id))) : !cuisine || (s.groups ?? [s.cuisine]).includes(cuisine))
       )
       .map((s) => ({ ...s, dist: distanceTo(loc, s) }));
-    const wait = (s: ShopSummary) => waitMinutes(s.queue_count, s.prep_minutes, s.queue_minutes);
-    // ร้านเปิดก่อนเสมอ → (เลือกเรียง) รอน้อยสุด / ใกล้สุด → ระยะใกล้ · ร้านที่ลงโฆษณาไม่ถูกดันในรายการนี้ (มีการ์ดโฆษณาแยกด้านบน)
+    // ร้านเปิดก่อนเสมอ → (เลือกเรียง) คิวน้อยสุด / ใกล้สุด → ระยะใกล้ · ร้านที่ลงโฆษณาไม่ถูกดันในรายการนี้ (มีการ์ดโฆษณาแยกด้านบน)
     return list.sort(
       (a, b) =>
         Number(b.is_open) - Number(a.is_open) ||
-        (sortBy === "wait" ? wait(a) - wait(b) : 0) ||
+        (sortBy === "wait" ? a.queue_count - b.queue_count : 0) ||
         (sortBy === "near" ? (a.dist?.m ?? 1e9) - (b.dist?.m ?? 1e9) : 0) ||
         (found ? (found.by.get(a.id)?.rank ?? 0) - (found.by.get(b.id)?.rank ?? 0) : 0) ||
         (a.dist?.m ?? 1e9) - (b.dist?.m ?? 1e9)
@@ -208,7 +206,7 @@ export default function HomePage() {
           sorting={sorting}
           sorts={[
             [t("เปิดอยู่ตอนนี้"), openOnly, () => setOpenOnly(!openOnly)],
-            [t("รอน้อยสุด"), sortBy === "wait", () => setSortBy(sortBy === "wait" ? "auto" : "wait")],
+            [t("คิวน้อยสุด"), sortBy === "wait", () => setSortBy(sortBy === "wait" ? "auto" : "wait")],
             [t("ใกล้สุด"), sortBy === "near", sortNear],
             [t("ร้านโปรด"), favOnly, () => (me?.user ? setFavOnly(!favOnly) : navigate(`/login?next=${encodeURIComponent("/")}`))],
           ]}
@@ -319,7 +317,7 @@ export default function HomePage() {
               aria-pressed={sortBy === "wait"}
               onClick={() => setSortBy(sortBy === "wait" ? "auto" : "wait")}
             >
-              {t("รอน้อยสุด")}
+              {t("คิวน้อยสุด")}
             </button>
             <button className={`chip${sortBy === "near" ? " on" : ""}`} aria-pressed={sortBy === "near"} onClick={sortNear}>
               {t("ใกล้สุด")}

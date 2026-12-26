@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, baht, STATUS_TH } from "@/lib/api.ts";
+import { api, baht, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { usePolling } from "@/lib/polling.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { MapView } from "@/components/MapPicker.tsx";
@@ -71,6 +71,8 @@ type Job = {
   delivery_lng: number | null;
   delivery_note: string | null;
   distance_m: number | null;
+  /** เรียกลูกค้ามารับแล้วเมื่อไหร่ */
+  arrived_at?: number | null;
   items: { name: string; qty: number; options_text: string | null }[];
 };
 
@@ -103,7 +105,7 @@ export default function DeliveriesPage({ duty }: { duty: Duty }) {
   }, [load]);
   usePolling(load, 10000);
 
-  async function step(j: Job, s: "out" | "done") {
+  async function step(j: Job, s: "out" | "here" | "done") {
     setBusy(j.id);
     try {
       await api(`/shop/deliveries/${j.id}/${s}`, { method: "POST", json: {} });
@@ -155,6 +157,16 @@ export default function DeliveriesPage({ duty }: { duty: Duty }) {
               </a>
             )}
             {point && mapFor === j.id && <MapView point={point} height={200} label={t("แผนที่จุดส่ง")} />}
+            {j.status === "delivering" &&
+              (j.arrived_at ? (
+                <span className="small" role="status">
+                  {t("เรียกลูกค้าแล้ว {0} น.", { 0: timeTH(j.arrived_at) })}
+                </span>
+              ) : (
+                <button className="btn" disabled={busy === j.id} onClick={() => step(j, "here")}>
+                  {t("ถึงแล้ว เรียกลูกค้ามารับ")}
+                </button>
+              ))}
             <div className="row" style={{ gap: 8 }}>
               {j.status === "preparing" ? (
                 <button className="btn primary spacer" disabled={busy === j.id} onClick={() => step(j, "out")}>

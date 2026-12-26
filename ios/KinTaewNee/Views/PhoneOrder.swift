@@ -140,7 +140,7 @@ extension OrderView {
             let bad = ["cancelled", "rejected"].contains(o.status)
             VStack(spacing: 6) {
                 Pinto(tiers: Pinto.tiers(o.status), ink: bad ? Theme.muted : Theme.ink, height: bad ? 120 : 210).padding(.bottom, 12)
-                Text(OrderWords.title(o.status, method: o.method)).font(.noto(26, .title, .bold)).foregroundStyle(bad ? Theme.bad : Theme.ink)
+                Text(o.status == "delivering" && o.arrivedAt != nil ? "คนส่งมาถึงแล้ว" : OrderWords.title(o.status, method: o.method)).font(.noto(26, .title, .bold)).foregroundStyle(bad ? Theme.bad : Theme.ink)
                 ForEach(lines(d), id: \.self) { Text($0).font(.kBody).foregroundStyle(Theme.muted) }
                 if let code = o.pickupCode, ["preparing", "slip_review"].contains(o.status) {
                     Text("รหัสรับ \(code)").font(.noto(16, .headline, .semibold)).foregroundStyle(Theme.ink).padding(.top, 2)
@@ -168,17 +168,16 @@ extension OrderView {
         case "preparing", "delivering":
             if let at = o.pickupAt {
                 out.append("นัดรับ \(timeText(at)) น.")
-            } else if let w = q?.waitMin, w > 0 {
-                let at = timeText(now + w * 60)
-                out.append(o.status == "delivering" || o.method == "delivery" ? "อีกราว \(w) นาที ถึงราว \(at) น." : "อีกราว \(w) นาที พร้อมราว \(at) น.")
-            }
+            } else if o.status == "delivering" {
+                if o.arrivedAt != nil { out.append("ออกมารับได้เลย") } else if let left = o.readyAt { out.append("ออกจากร้าน \(timeText(left)) น.") }
+            } else if let q { out.append(q.aheadText) }
         case "completed":
             out.append("ขอบคุณที่สั่งกับเรา")
         default: break
         }
         if !d.isTerminal, let no = OrderWords.queue(q?.no) {
             var s = no
-            if let a = q?.ahead, a > 0 { s += " ก่อนหน้าคุณอีก \(a) คิว" }
+            if o.status != "preparing", let a = q?.ahead, a > 0 { s += " ก่อนหน้าคุณอีก \(a) คิว" }
             if let c = q?.calling { s += " ร้านเรียกถึง \(c)" }
             out.append(s)
         }
@@ -348,9 +347,11 @@ struct PhonePay: View {
                 .allowsHitTesting(!press.busy)
             }
         }
+        .slipAsk(detail.order.id, $pick)
         .toast($toast)
         .task(id: live) {
-            guard live, svg == nil else { return }
+            guard live else { svg = nil; return }
+            guard svg == nil else { return }
             if let (data, _) = try? await APIClient.shared.raw("/orders/\(detail.order.id)/qr.svg") { svg = String(data: data, encoding: .utf8) }
         }
         .onChange(of: pick) { _, item in
@@ -383,6 +384,7 @@ struct PhonePay: View {
                 Pinto(tiers: [.empty, .empty, .empty], ink: Theme.muted, height: 120).padding(.vertical, 8)
                 Text("QR หมดอายุแล้ว").font(.noto(18, .headline, .semibold)).foregroundStyle(Theme.ink)
                 Text("ถ้าโอนไปแล้วแนบสลิปได้เลย\nระบบดูจากเวลาโอนบนสลิป").font(.kCallout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                NewQRButton(detail: detail, onDone: onDone).padding(.top, 8)
             }
         }
         .padding(16)

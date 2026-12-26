@@ -5,7 +5,7 @@ import { useSession } from "@/app/session.tsx";
 import { api, baht } from "@/lib/api.ts";
 import { t } from "@/lib/i18n.ts";
 import { usePolling } from "@/lib/polling.ts";
-import { queueLabel } from "@/lib/queue-text.ts";
+import { aheadText, queueLabel } from "@/lib/queue-text.ts";
 import { Fold } from "@/lib/transitions.tsx";
 import { useRoomy } from "@/lib/use-wide.ts";
 import { OrderAgain } from "@/features/customer/components/OrderAgain.tsx";
@@ -165,7 +165,7 @@ function LiveOrder() {
     served: t("เสิร์ฟแล้ว"),
     ready: t("อาหารพร้อมแล้ว"),
   };
-  const wait = ["preparing", "delivering"].includes(o.status) && d.queue ? ` ${t("อีกราว {0} นาที", { 0: d.queue.wait_min })}` : "";
+  const wait = o.status === "preparing" && d.queue ? ` ${aheadText(d.queue)}` : "";
   const sub = paying
     ? `#${o.code} ${baht(o.total)}`
     : o.status === "ready" && o.pickup_code

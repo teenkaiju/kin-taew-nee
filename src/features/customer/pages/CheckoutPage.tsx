@@ -12,7 +12,7 @@ import { Loading } from "@/components/ui.tsx";
 import type { PublicCode, ShopDetail } from "./ShopPage.tsx";
 import { t } from "@/lib/i18n.ts";
 import { deliveryText } from "@/lib/delivery-text.ts";
-import { slotText, waitMinutes } from "@/lib/queue-text.ts";
+import { queueText, slotText } from "@/lib/queue-text.ts";
 import { replay } from "@/lib/motion.tsx";
 import { SlideMark, usePress, useRows } from "@/lib/transitions.tsx";
 import { cameFromAd, clearFromAd } from "@/lib/ad-source.ts";
@@ -275,10 +275,7 @@ function useCheckout(shopId: string) {
         {
           id: "pickup",
           label: t("รับที่ร้าน"),
-          // รวมคิวที่รออยู่ ให้ตรงกับที่หน้าร้านบอก
-          sub: shop.queue_count
-            ? t("พร้อมใน ~{0} นาที · รวมคิวก่อนหน้า {1} คิว", { 0: waitMinutes(shop.queue_count, shop.prep_minutes, shop.queue_minutes), 1: shop.queue_count })
-            : t("พร้อมใน ~{0} นาที", { 0: shop.prep_minutes }),
+          sub: queueText(shop),
           on: shop.methods.pickup,
         },
         { id: "delivery", label: t("ร้านส่ง"), sub: deliveryText(shop.delivery) || t("ร้านส่งถึงจุดที่ปักหมุด"), on: shop.methods.delivery },

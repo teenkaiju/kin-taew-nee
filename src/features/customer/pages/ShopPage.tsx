@@ -327,10 +327,10 @@ function Opening({ shopId }: { shopId: string }) {
   );
 }
 
-/** "เปิดอยู่ · ปิด 20:00" (ตั้งเวลาอัตโนมัติ) หรือ "เปิดอยู่ · ทำ 10 นาที" */
+/** "เปิดอยู่ · ปิด 20:00" (ตั้งเวลาอัตโนมัติ) หรือ "เปิดอยู่" */
 export function openLine(shop: ShopDetail["shop"]): string {
   const slot = shop.hours.auto ? currentSlot(shop.hours, Math.floor(Date.now() / 1000)) : null;
-  return slot ? t("เปิดอยู่ · ปิด {0}", { 0: fmtMinute(slot[1] % 1440) }) : t("เปิดอยู่ · ทำ {0} นาที", { 0: shop.prep_minutes });
+  return slot ? t("เปิดอยู่ · ปิด {0}", { 0: fmtMinute(slot[1] % 1440) }) : t("เปิดอยู่");
 }
 
 export function HoursTable({ hours }: { hours: Hours }) {

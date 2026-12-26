@@ -72,6 +72,16 @@ struct LiveBar: View {
     }
 }
 
+/// นับถอยหลัง ระบบเดินเลขเองแม้แอปปิด · ต้องกำหนดความกว้าง ไม่งั้นกินที่เต็มแถว
+struct LiveTimer: View {
+    let until: Date
+    var width: CGFloat
+    var body: some View {
+        Text(timerInterval: min(Date(), until) ... until, countsDown: true)
+            .monospacedDigit().multilineTextAlignment(.trailing).lineLimit(1).frame(width: width, alignment: .trailing)
+    }
+}
+
 /// ปุ่มแคปซูล · เป็นลิงก์เปิดแอป ไม่ใช่คำสั่งที่ทำงานเบื้องหลัง
 struct LiveButton: View {
     let label: String
@@ -100,7 +110,7 @@ struct LiveLockCard: View {
     let state: OrderLive
     var stale = false
 
-    static func background(_ s: OrderLive) -> Color { s.phase == "ready" || s.phase == "answer" ? LiveColor.brand : .white }
+    static func background(_ s: OrderLive) -> Color { (s.unpaid || ["ready", "answer", "here"].contains(s.phase)) ? LiveColor.brand : .white }
 
     var body: some View {
         let w = LiveWords(info, state, stale: stale)
@@ -114,7 +124,13 @@ struct LiveLockCard: View {
                     Text(w.sub).font(.system(size: 14)).foregroundStyle(soft).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if !w.big.isEmpty {
+                if let until = w.until {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(w.cap).font(.system(size: 12)).foregroundStyle(soft)
+                        LiveTimer(until: until, width: 72).font(.system(size: 26, weight: .bold)).foregroundStyle(ink)
+                    }
+                    .fixedSize()
+                } else if !w.big.isEmpty {
                     VStack(alignment: .trailing, spacing: 0) {
                         Text(w.cap).font(.system(size: 12)).foregroundStyle(soft)
                         Text(w.big).font(.system(size: w.hot ? 32 : 26, weight: .bold)).monospacedDigit().foregroundStyle(ink)
@@ -140,7 +156,7 @@ struct LiveLockCard: View {
                 HStack(spacing: 8) {
                     ForEach(Array(w.actions.enumerated()), id: \.offset) { i, a in
                         LiveButton(
-                            label: label(a), url: a.url(info),
+                            label: a.label(state.phase), url: a.url(info),
                             fill: w.hot ? (i == 0 ? .white : LiveColor.brand) : i == 0 ? (state.phase == "cancelled" ? LiveColor.bad : LiveColor.ink) : LiveColor.offLight,
                             ink: w.hot ? (i == 0 ? LiveColor.brandDeep : .white) : i == 0 ? .white : LiveColor.ink,
                             outlined: w.hot && i > 0
@@ -150,16 +166,6 @@ struct LiveLockCard: View {
             }
         }
         .padding(16)
-    }
-
-    private func label(_ a: LiveAction) -> String {
-        switch (state.phase, a) {
-        case ("waiting", .chat): "แชทถามร้าน"
-        case ("answer", .chat): "ดูและตอบ"
-        case ("done", .order): "ให้คะแนนร้าน"
-        case ("cancelled", .order): "ดูรายละเอียด"
-        default: a.label
-        }
     }
 
     private func pinto(_ w: LiveWords) -> LivePinto {
@@ -182,7 +188,9 @@ struct LiveIslandPinto: View {
 struct LiveIslandChip: View {
     let words: LiveWords
     var body: some View {
-        Text(words.chip)
+        Group {
+            if let until = words.until { LiveTimer(until: until, width: 42) } else { Text(words.chip) }
+        }
             .font(.system(size: 14, weight: .semibold)).monospacedDigit()
             .foregroundStyle(words.hot || words.near ? LiveColor.amber : .white)
             .lineLimit(1)
@@ -193,7 +201,14 @@ struct LiveIslandChip: View {
 struct LiveIslandValue: View {
     let words: LiveWords
     var body: some View {
-        if !words.big.isEmpty {
+        if let until = words.until {
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(words.cap).font(.system(size: 12)).foregroundStyle(LiveColor.mutedDark)
+                LiveTimer(until: until, width: 68).font(.system(size: 24, weight: .bold)).foregroundStyle(LiveColor.amber)
+            }
+            .fixedSize()
+            .accessibilityElement(children: .combine)
+        } else if !words.big.isEmpty {
             VStack(alignment: .trailing, spacing: 0) {
                 Text(words.cap).font(.system(size: 12)).foregroundStyle(LiveColor.mutedDark)
                 Text(words.big).font(.system(size: 24, weight: .bold)).monospacedDigit().foregroundStyle(LiveColor.amber)
@@ -208,6 +223,7 @@ struct LiveIslandValue: View {
 struct LiveIslandBottom: View {
     let info: OrderLiveAttributes
     let words: LiveWords
+    let phase: String
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -221,7 +237,7 @@ struct LiveIslandBottom: View {
             } else {
                 HStack(spacing: 8) {
                     ForEach(Array(words.actions.enumerated()), id: \.offset) { i, a in
-                        LiveButton(label: a.label, url: a.url(info), fill: i == 0 ? LiveColor.brand : LiveColor.button, ink: .white)
+                        LiveButton(label: a.label(phase), url: a.url(info), fill: i == 0 ? LiveColor.brand : LiveColor.button, ink: .white)
                     }
                 }
             }

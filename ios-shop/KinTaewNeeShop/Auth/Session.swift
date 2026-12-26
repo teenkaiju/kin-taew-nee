@@ -168,6 +168,7 @@ final class Session: ObservableObject {
     }
 
     func logout() async {
+        await JobsLive.shared.forget()
         try? await api.run("POST", "/auth/app/logout")
         await api.tokens.clear()
         intent = nil

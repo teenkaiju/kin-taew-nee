@@ -7,7 +7,6 @@ import { FavButton } from "@/features/customer/components/FavButton.tsx";
 import type { MenuItem, ShopDetail } from "@/features/customer/pages/ShopPage.tsx";
 import { deliveryText } from "@/lib/delivery-text.ts";
 import { toast } from "@/lib/motion.tsx";
-import { waitMinutes } from "@/lib/queue-text.ts";
 import { Photo, SlideMark, SoftPrice } from "@/lib/transitions.tsx";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { t } from "@/lib/i18n.ts";
@@ -68,7 +67,6 @@ function openWords(shop: Shop): string {
 
 /** ชื่อ คะแนน ระยะ เวลา แล้วสามช่องที่ใช้ตัดสินใจ · children = ป้ายอื่นของร้าน (วันหยุด โต๊ะ โค้ด) */
 export function PhoneShopHead({ shop, distance, children }: { shop: Shop; distance: string | null; children?: ReactNode }) {
-  const wait = waitMinutes(shop.queue_count, shop.prep_minutes, shop.queue_minutes);
   const tiers = shop.delivery?.fee_tiers ?? [];
   const fee = tiers.length ? Math.min(...tiers.map((x) => x.fee)) : null;
   const tile = (a: string, b: string, tone = "") => (
@@ -105,8 +103,8 @@ export function PhoneShopHead({ shop, distance, children }: { shop: Shop; distan
       )}
       <div className="tiles">
         {tile(
-          shop.queue_count ? t("รอ {0} คิว", { 0: shop.queue_count }) : t("รอราว"),
-          shop.is_open ? t("{0} นาที", { 0: wait }) : t("ปิดอยู่"),
+          t("คิวตอนนี้"),
+          !shop.is_open ? t("ปิดอยู่") : shop.queue_count ? t("{0} คิว", { 0: shop.queue_count }) : t("ไม่มีคิว"),
           !shop.is_open ? "off" : shop.queue_count ? "warn" : "ok"
         )}
         {shop.methods.delivery && fee != null
@@ -116,12 +114,7 @@ export function PhoneShopHead({ shop, distance, children }: { shop: Shop; distan
       </div>
       {(words || shop.payshop || shop.pickup_slots || !!shop.busy?.extra_min) && (
         <p className="ph-small">
-          {[
-            words,
-            shop.payshop && t("จ่ายผ่านเป๋าตังได้"),
-            shop.pickup_slots && t("นัดเวลารับได้"),
-            shop.is_open && !!shop.busy?.extra_min && t("ร้านยุ่งอยู่ เวลารอรวมเวลาที่ร้านบวกไว้แล้ว"),
-          ]
+          {[words, shop.payshop && t("จ่ายผ่านเป๋าตังได้"), shop.pickup_slots && t("นัดเวลารับได้"), shop.is_open && !!shop.busy?.extra_min && t("ร้านยุ่งอยู่ อาจช้ากว่าปกติ")]
             .filter(Boolean)
             .join(" · ")}
         </p>

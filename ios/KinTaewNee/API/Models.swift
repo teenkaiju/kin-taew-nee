@@ -62,15 +62,13 @@ struct ShopSummary: Decodable, Identifiable, Hashable {
     let groups: [String]?
 
     var kinds: [String] { groups ?? [cuisine].compactMap { $0 } }
-    var waitMinutes: Int { Queue.wait(ahead: queueCount, prep: prepMinutes, perOrder: queueMinutes) }
-    var queueText: String { queueCount > 0 ? "\(queueCount) คิว · ~\(waitMinutes) นาที" : "ไม่มีคิว" }
+    /// ไม่บอกเวลาคาดการณ์ บอกแค่จำนวนคิวจริง (เจ้าของตัดสิน 26 ธ.ค. 2569)
+    var queueText: String { Queue.text(queueCount) }
 }
 
 enum Queue {
-    /// เหมือน shared/queue.ts waitMinutes
-    static func wait(ahead: Int, prep: Int, perOrder: Double) -> Int {
-        max(1, Int((Double(prep) + Double(max(0, ahead)) * max(0, perOrder)).rounded()))
-    }
+    /// คิวของร้านก่อนสั่ง · เหมือน src/lib/queue-text.ts
+    static func text(_ n: Int) -> String { n > 0 ? "รอ \(n) คิว" : "ไม่มีคิว" }
 }
 
 struct ShopsResponse: Decodable { let shops: [ShopSummary] }
@@ -182,7 +180,7 @@ struct ShopDetail: Decodable, Equatable {
         /// โหมดยุ่ง: นาทีที่บวก (รวมใน prepMinutes แล้ว) · พักการส่งถึงเมื่อไร
         struct Busy: Decodable, Equatable { let extraMin: Int?; let deliveryPausedUntil: Int?; let deliveryOffered: Bool? }
 
-        var waitMinutes: Int { Queue.wait(ahead: queueCount, prep: prepMinutes, perOrder: queueMinutes) }
+        var queueText: String { Queue.text(queueCount) }
         func payshopAllowed(_ method: String) -> Bool {
             guard let payshop else { return false }
             return method == "pickup" ? payshop.pickup : method == "dinein" ? payshop.dinein : false
@@ -257,6 +255,8 @@ struct OrderDetail: Decodable {
         /// เวลาที่แนบสลิป และเวลาที่อาหารพร้อม/ออกไปส่ง
         var slipUploadedAt: Int? = nil
         var readyAt: Int? = nil
+        /// คนส่งถึงจุดส่งแล้ว เรียกให้ออกมารับ
+        var arrivedAt: Int? = nil
 
         /// ใบเสร็จออกได้เมื่อจ่ายแล้ว (ร้านยืนยันเงินเข้า)
         var hasReceipt: Bool { paidAt != nil && !["pending_payment", "awaiting_slip"].contains(status) }
@@ -272,6 +272,8 @@ struct OrderDetail: Decodable {
         let waitMin: Int?
         let calling: Int?
         let slipWaitMin: Int?
+        /// "ก่อนหน้าคุณอีก 2 คิว" หรือ "คิวถัดไปคือคุณ"
+        var aheadText: String { (ahead ?? 0) > 0 ? "ก่อนหน้าคุณอีก \(ahead ?? 0) คิว" : "คิวถัดไปคือคุณ" }
     }
     /// เรื่องคืนเงิน: awaiting_info · awaiting_transfer · sent · done · disputed
     struct Refund: Decodable {

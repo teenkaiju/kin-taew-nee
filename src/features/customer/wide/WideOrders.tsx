@@ -6,7 +6,7 @@ import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { locale, t } from "@/lib/i18n.ts";
 import { toast, usePrevious } from "@/lib/motion.tsx";
 import { usePolling } from "@/lib/polling.ts";
-import { queueLabel, slotText } from "@/lib/queue-text.ts";
+import { aheadText, queueLabel, slotText } from "@/lib/queue-text.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { orderOnce, setPaying } from "@/lib/resume.ts";
 import { useReplySound } from "@/lib/reply-sound.ts";
@@ -212,26 +212,22 @@ function Stage({ data, reload }: { data: OrderData; reload: () => Promise<void> 
   );
 }
 
-/** เวลาที่น่าจะเสร็จหรือถึง */
-const etaOf = ({ order: o, queue }: OrderData) =>
-  queue && !o.pickup_at && ["preparing", "delivering"].includes(o.status) ? timeTH(Math.floor(Date.now() / 1000) + queue.wait_min * 60) : null;
-
 function Delivering({ data }: { data: OrderData }) {
   const p = pointsOf(data);
-  const eta = etaOf(data);
+  const left = data.order.ready_at;
   return (
     <>
       <TwoPinMap shop={p.shop} home={p.home} bottom={130} />
       <div className="w-float" role="status">
         <Pinto level={3} />
         <span className="txt">
-          <strong>{t("ร้านกำลังไปส่ง")}</strong>
-          {data.order.delivery_note && <span>{data.order.delivery_note}</span>}
+          <strong>{data.order.arrived_at ? t("คนส่งมาถึงแล้ว") : t("ร้านกำลังไปส่ง")}</strong>
+          {data.order.arrived_at ? <span>{t("ออกมารับได้เลย")}</span> : data.order.delivery_note && <span>{data.order.delivery_note}</span>}
         </span>
-        {eta && (
+        {left && (
           <span className="eta">
-            <span>{t("ถึงราว")}</span>
-            <strong>{eta}</strong>
+            <span>{t("ออกจากร้าน")}</span>
+            <strong>{timeTH(left)}</strong>
           </span>
         )}
       </div>
@@ -295,7 +291,6 @@ function Ready({ data, reload }: { data: OrderData; reload: () => Promise<void> 
 function Cooking({ data }: { data: OrderData }) {
   const { order: o, queue: q } = data;
   const slip = o.status === "slip_review";
-  const eta = etaOf(data);
   const slow = slip && (q?.slip_wait_min ?? 0) >= SLIP_SLOW_MIN;
   const short = slip && o.slip_check?.amount_match === false && o.slip_check.amount_read != null;
   const line = slip
@@ -305,14 +300,11 @@ function Cooking({ data }: { data: OrderData }) {
       ]
     : o.pickup_at
       ? [t("นัดรับ {0}", { 0: slotText(o.pickup_at) })]
-      : [
-          q && (q.ahead ? t("ก่อนหน้าคุณอีก {0} คิว", { 0: q.ahead }) : t("คิวถัดไปคือคุณ")),
-          eta && (o.method === "delivery" ? t("น่าจะถึงราว {0}", { 0: eta }) : t("น่าจะเสร็จราว {0}", { 0: eta })),
-        ];
+      : [o.status === "delivering" ? o.ready_at && t("ออกจากร้าน {0} น.", { 0: timeTH(o.ready_at) }) : q && aheadText(q)];
   return (
     <div className="w-cook">
       <Pinto level={slip ? 1 : 2} className="art" />
-      <h1>{slip ? t("รอร้านรับ") : o.status === "delivering" ? t("ร้านกำลังไปส่ง") : t("ร้านกำลังทำ")}</h1>
+      <h1>{slip ? t("รอร้านรับ") : o.status === "delivering" ? (o.arrived_at ? t("คนส่งมาถึงแล้ว") : t("ร้านกำลังไปส่ง")) : t("ร้านกำลังทำ")}</h1>
       {q && (
         <span className="q">
           <span>{t("เลขคิวของคุณ")}</span>

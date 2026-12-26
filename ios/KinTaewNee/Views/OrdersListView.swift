@@ -191,7 +191,7 @@ struct ActiveOrderCard: View {
             if step == 0 {
                 Text(Labels.status(o.status)).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.warn)
             } else if step == 1, let no = detail.queue?.no ?? o.queueNo {
-                Text(queueText(no: no, ahead: detail.queue?.ahead, wait: detail.queue?.waitMin))
+                Text(["คิวที่ \(no)", detail.queue?.aheadText].compactMap { $0 }.joined(separator: " · "))
                     .font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.brandDark)
             }
             Divider()
@@ -264,13 +264,6 @@ struct ActiveOrderCard: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Labels.status(o.status))
-    }
-
-    private func queueText(no: Int, ahead: Int?, wait: Int?) -> String {
-        var s = "คิวที่ \(no)"
-        if let ahead, ahead > 0 { s += " · รออีก \(ahead) คิว" }
-        if let wait, wait > 0 { s += " · ~\(wait) นาที" }
-        return s
     }
 
     static func clock(_ sec: Int) -> String {

@@ -41,7 +41,7 @@ enum ShopTime {
         let now = Int(Date().timeIntervalSince1970)
         if shop.isOpen {
             if let h = shop.hours, h.auto, let slot = currentSlot(h, now) { return "เปิดอยู่ · ปิด \(fmt(slot[1] % 1440))" }
-            return "เปิดอยู่ · ทำ \(shop.prepMinutes) นาที"
+            return "เปิดอยู่"
         }
         guard let h = shop.hours, h.auto else { return "ปิดอยู่ · สั่งไม่ได้ตอนนี้" }
         let day = clock(now).day
@@ -61,7 +61,7 @@ struct ShopStatusExtras: View {
                 NoteBox(text: "ร้านพักการส่งชั่วคราวถึง \(ShopTime.fmt(ShopTime.clock(until).minute)) · รับที่ร้านหรือกินที่ร้านได้ตามปกติ", tone: .warn)
             }
             if shop.isOpen, (shop.busy?.extraMin ?? 0) > 0 {
-                Text("ร้านยุ่งอยู่ เวลารอรวมเวลาที่ร้านบวกไว้แล้ว").font(.kFootnote).foregroundStyle(Theme.muted)
+                Text("ร้านยุ่งอยู่ อาจช้ากว่าปกติ").font(.kFootnote).foregroundStyle(Theme.muted)
             }
         }
     }
@@ -280,8 +280,7 @@ struct OrderAgainRow: View {
             Text(o.shop.name).font(.kSubheadline.weight(.semibold)).lineLimit(1)
             Text(o.items.map { "\($0.name) ×\($0.qty)" }.joined(separator: " · ") + " · " + baht(o.total))
                 .font(.kFootnote).foregroundStyle(Theme.muted).lineLimit(2)
-            Text(!o.shop.isOpen ? "ปิดอยู่" : o.shop.queueCount > 0
-                 ? "\(o.shop.queueCount) คิว · ~\(Queue.wait(ahead: o.shop.queueCount, prep: o.shop.prepMinutes, perOrder: o.shop.queueMinutes)) นาที" : "ไม่มีคิว")
+            Text(o.shop.isOpen ? Queue.text(o.shop.queueCount) : "ปิดอยู่")
                 .font(.kCaption).foregroundStyle(o.shop.isOpen ? Theme.ok : Theme.muted)
             Spacer(minLength: 0)
             Button(busy == o.id ? "กำลังใส่ตะกร้า…" : "สั่งเหมือนเดิม") {

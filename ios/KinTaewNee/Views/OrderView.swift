@@ -48,6 +48,8 @@ struct OrderView: View {
 
     private var page: some View {
         Group { if screen.wide { cards } else { phone } }
+        .onAppear { SlipAsk.shared.visible.append(orderId) }
+        .onDisappear { if let i = SlipAsk.shared.visible.firstIndex(of: orderId) { SlipAsk.shared.visible.remove(at: i) } }
         .task {
             // อัปเดตทุก 6 วินาทีจนออเดอร์จบ
             while !Task.isCancelled {
@@ -288,6 +290,46 @@ struct OrderView: View {
 
 // MARK: - จ่ายพร้อมเพย์
 
+/// QR หมดอายุและยังไม่ได้โอน: ขอใหม่ในออเดอร์เดิม ราคาเดิม (POST /orders/:id/new-qr) · โอนไปแล้วให้แนบสลิป ไม่ต้องขอใหม่
+struct NewQRButton: View {
+    let detail: OrderDetail
+    let onDone: () -> Void
+    @ObservedObject private var ask = SlipAsk.shared
+    @State private var busy = false
+    @State private var error: String?
+
+    private struct Reply: Decodable { let ok: Bool? }
+
+    var body: some View {
+        if detail.live?.renew == true {
+            VStack(spacing: 8) {
+                Button { Task { await run() } } label: {
+                    Text(busy ? "กำลังขอ QR…" : "ยังไม่ได้โอน ขอ QR ใหม่")
+                }
+                .buttonStyle(PillButton(kind: .soft, height: 44, size: 15, full: false))
+                .disabled(busy)
+                ErrorBanner(message: error)
+            }
+            .onChange(of: ask.renew, initial: true) { _, id in
+                guard id == detail.order.id else { return }
+                ask.renew = nil
+                Task { await run() }
+            }
+        }
+    }
+
+    private func run() async {
+        guard !busy else { return }
+        busy = true
+        error = nil
+        do {
+            let _: Reply = try await APIClient.shared.post("/orders/\(detail.order.id)/new-qr", json: [:])
+            onDone()
+        } catch { self.error = error.localizedDescription }
+        busy = false
+    }
+}
+
 /// QR พร้อมเพย์ของออเดอร์ (SVG จาก /orders/:id/qr.svg ต้องแนบ token) + นับถอยหลัง + แนบสลิป
 struct PromptPayBlock: View {
     let detail: OrderDetail
@@ -324,6 +366,7 @@ struct PromptPayBlock: View {
                 Text("แคปหน้าจอ QR แล้วสแกนจ่ายในแอปธนาคาร จากนั้นแนบสลิปที่นี่").font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             } else {
                 NoteBox(text: "QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป", tone: .warn)
+                NewQRButton(detail: detail, onDone: onDone)
             }
             PhotosPicker(selection: $pick, matching: .images) {
                 PressLabel(title: "แนบสลิป", busyText: busy ?? "กำลังส่งสลิป…", phase: press.phase, icon: "paperclip")
@@ -337,9 +380,12 @@ struct PromptPayBlock: View {
         .frame(maxWidth: .infinity)
         .card()
         .task(id: qrLive) {
-            guard qrLive, svg == nil else { return }
+            // หมดอายุแล้วทิ้งรูปเดิม ขอ QR ใหม่จะได้โหลดรูปใหม่
+            guard qrLive else { svg = nil; return }
+            guard svg == nil else { return }
             if let (data, _) = try? await APIClient.shared.raw("/orders/\(detail.order.id)/qr.svg") { svg = String(data: data, encoding: .utf8) }
         }
+        .slipAsk(detail.order.id, $pick)
         .onChange(of: pick) { _, item in
             guard let item else { return }
             Task { await upload(item) }

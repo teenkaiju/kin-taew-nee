@@ -101,6 +101,8 @@ export const EN_SHOP: Record<string, string> = {
     "Your shop isn't taking orders. Customers can see it but can't order. Orders you already accepted carry on as usual",
   นับทุกวิธีรับ: "All order types",
   "ขั้น {0} · สำเร็จ {1} ออเดอร์": "Tier {0} · {1} orders completed",
+  "เรียกลูกค้าแล้ว {0} น.": "Customer called at {0}",
+  "ถึงแล้ว เรียกลูกค้ามารับ": "I'm here, call the customer",
   "เรียงจากรอนานสุดก่อน · อัปเดตเองทุก 5 วินาที": "Longest wait first · updates every 5 seconds",
   ออเดอร์ที่ยกเลิกหลังลูกค้าจ่ายแล้ว: "Orders cancelled after the customer paid",
   "โอนคืนภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน แล้วแนบสลิปโอนคืน":

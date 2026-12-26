@@ -6,7 +6,7 @@ import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { MapPicker } from "@/components/MapPicker.tsx";
 import { LoginSheet } from "@/features/auth/LoginSheet.tsx";
 import type { Checkout } from "@/features/customer/pages/CheckoutPage.tsx";
-import { slotText, waitMinutes } from "@/lib/queue-text.ts";
+import { queueText, slotText } from "@/lib/queue-text.ts";
 import { FoldRow, PressLabel, SlideMark, SoftPrice } from "@/lib/transitions.tsx";
 import { t } from "@/lib/i18n.ts";
 import { TABLE_LABEL_MAX } from "@shared/table.ts";
@@ -62,9 +62,7 @@ export default function PhoneCart({ f }: { f: Checkout }) {
   const addressReady = method !== "delivery" || (!!f.pin && !phoneShort);
   const noTable = method === "dinein" && !f.table.trim();
   const open = f.options.filter((o) => o.on);
-  const readyAt = shop
-    ? t("ราว {0} น.", { 0: timeTH(Math.floor(Date.now() / 1000) + waitMinutes(shop.queue_count, shop.prep_minutes, shop.queue_minutes) * 60) })
-    : undefined;
+  const line = shop ? queueText(shop) : undefined;
   const fee = quote ? (quote.free_delivery || !quote.delivery_fee ? t("ค่าส่งฟรี") : t("ค่าส่ง {0}", { 0: baht(quote.delivery_fee) })) : null;
   const foodSum = lines.reduce((s, l) => s + l.price * l.qty, 0);
   const slotOn = f.slotsOn && f.when === "slot" && f.slotAt != null;
@@ -161,7 +159,7 @@ export default function PhoneCart({ f }: { f: Checkout }) {
               <PhRow
                 icon="clock"
                 label={slotOn ? t("นัดรับ {0}", { 0: slotText(f.slotAt!) }) : t("เร็วที่สุด")}
-                sub={slotOn ? undefined : readyAt}
+                sub={slotOn ? undefined : line}
                 onClick={f.slotsOn ? () => setSlots(true) : undefined}
               >
                 {f.slotsOn ? <b className="go">{t("เปลี่ยน")}</b> : <></>}
@@ -257,7 +255,7 @@ export default function PhoneCart({ f }: { f: Checkout }) {
       {address && <AddressPage f={f} onClose={() => setAddress(false)} />}
       {slots && (
         <PhSheet label={t("รับเมื่อไหร่")} onClose={() => setSlots(false)}>
-          {(close) => <Slots f={f} readyAt={readyAt} close={close} />}
+          {(close) => <Slots f={f} line={line} close={close} />}
         </PhSheet>
       )}
     </div>
@@ -340,7 +338,7 @@ function Codes({ f }: { f: Checkout }) {
 }
 
 /* ---------- เวลารับ ---------- */
-function Slots({ f, readyAt, close }: { f: Checkout; readyAt?: string; close: () => void }) {
+function Slots({ f, line, close }: { f: Checkout; line?: string; close: () => void }) {
   // เปิดแผ่น = โหลดช่วงที่ว่างใหม่ (when = "slot") · ปิดโดยไม่เลือก = กลับเป็นเร็วที่สุด
   useEffect(() => {
     f.setWhen("slot");
@@ -361,7 +359,7 @@ function Slots({ f, readyAt, close }: { f: Checkout; readyAt?: string; close: ()
         <PhIcon name="clock" />
         <span className="txt">
           <span>{t("เร็วที่สุด")}</span>
-          <small>{readyAt}</small>
+          <small>{line}</small>
         </span>
         {f.slotAt == null && <PhIcon name="check" width={2.4} />}
       </button>

@@ -241,7 +241,7 @@ struct CheckoutView: View {
                         }
                     } else { ProgressView() }
                 } else {
-                    Text("รับเร็วที่สุด · ร้านทำประมาณ \(data?.shop.waitMinutes ?? 0) นาที").font(.kSubheadline).foregroundStyle(Theme.muted)
+                    Text("รับเร็วที่สุด · \(data?.shop.queueText ?? "")").font(.kSubheadline).foregroundStyle(Theme.muted)
                 }
                 TextField("หมายเหตุถึงร้าน (ไม่บังคับ)", text: $note)
             default:
@@ -551,7 +551,7 @@ extension CheckoutView {
             }
             .foregroundStyle(Theme.ink)
         default:
-            infoRow("clock", slotsOn && whenSlot ? (slotAt.map { "นัดรับ \(timeText($0))" } ?? "ยังไม่ได้เลือกเวลานัดรับ") : "รับเร็วที่สุด ประมาณ \(data?.shop.waitMinutes ?? 0) นาที",
+            infoRow("clock", slotsOn && whenSlot ? (slotAt.map { "นัดรับ \(timeText($0))" } ?? "ยังไม่ได้เลือกเวลานัดรับ") : "รับเร็วที่สุด \(data?.shop.queueText ?? "")",
                     note.isEmpty ? "เพิ่มหมายเหตุถึงร้านได้" : note, bad: slotsOn && whenSlot && slotAt == nil, action: "เปลี่ยน")
         }
     }

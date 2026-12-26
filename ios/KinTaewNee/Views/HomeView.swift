@@ -107,7 +107,7 @@ struct HomeView: View {
 
     /// ร้านเปิดอยู่ คะแนนดี/คิวน้อย ไว้แถวเลื่อนข้าง
     private var popular: [ShopSummary] {
-        Array((shops ?? []).filter(\.isOpen).sorted { ($0.rating ?? 0, -$0.waitMinutes) > ($1.rating ?? 0, -$1.waitMinutes) }.prefix(8))
+        Array((shops ?? []).filter(\.isOpen).sorted { ($0.rating ?? 0, -$0.queueCount) > ($1.rating ?? 0, -$1.queueCount) }.prefix(8))
     }
 
     // MARK: - ส่วนหัว
@@ -209,7 +209,7 @@ struct HomeView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 Chip(title: "เปิดอยู่ตอนนี้", on: openOnly) { openOnly.toggle() }
-                Chip(title: "รอน้อยสุด", on: sortBy == "wait") { sortBy = sortBy == "wait" ? "auto" : "wait" }
+                Chip(title: "คิวน้อยสุด", on: sortBy == "wait") { sortBy = sortBy == "wait" ? "auto" : "wait" }
                 Chip(title: "ใกล้สุด", on: sortBy == "near") {
                     sortBy = sortBy == "near" ? "auto" : "near"
                     if sortBy == "near" && loc.location == nil { loc.request() }
@@ -232,7 +232,7 @@ struct HomeView: View {
             Toggle("เปิดอยู่ตอนนี้", isOn: $openOnly)
             Picker("เรียงตาม", selection: $sortBy) {
                 Text("แนะนำ").tag("auto")
-                Text("รอน้อยสุด").tag("wait")
+                Text("คิวน้อยสุด").tag("wait")
                 Text("ใกล้สุด").tag("near")
             }
             Toggle("เฉพาะร้านโปรด", isOn: Binding(get: { favOnly }, set: { v in
@@ -378,12 +378,12 @@ struct HomeView: View {
             else if let cuisine, !s.kinds.contains(cuisine) { return false }
             return (method == "all" || s.methods.has(method)) && (!openOnly || s.isOpen) && (!favOnly || favorites.ids.contains(s.id))
         }
-        // ร้านเปิดก่อนเสมอ → (เลือกเรียง) รอน้อยสุด / ใกล้สุด → ระยะใกล้ (โฆษณาไม่ดันลำดับ ขึ้นเป็นการ์ดแยกด้านบนแทน)
+        // ร้านเปิดก่อนเสมอ → (เลือกเรียง) คิวน้อยสุด / ใกล้สุด → ระยะใกล้ (โฆษณาไม่ดันลำดับ ขึ้นเป็นการ์ดแยกด้านบนแทน)
         // (คิดระยะครั้งเดียวต่อร้าน ไม่คิดใหม่ทุกคู่ที่เทียบ)
         return list.map { ($0, loc.distance(lat: $0.lat, lng: $0.lng) ?? 1e9) }.sorted { x, y in
             let a = x.0, b = y.0
             if a.isOpen != b.isOpen { return a.isOpen }
-            if sortBy == "wait", a.waitMinutes != b.waitMinutes { return a.waitMinutes < b.waitMinutes }
+            if sortBy == "wait", a.queueCount != b.queueCount { return a.queueCount < b.queueCount }
             if searching, sortBy != "near", let found { return found.order(a.id) < found.order(b.id) }
             return x.1 < y.1
         }.map(\.0)
@@ -542,7 +542,7 @@ struct ShopCard: View {
                 Text([shop.kinds.isEmpty ? shop.description : shop.kinds.joined(separator: ", "), distance].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.kFootnote).foregroundStyle(Theme.muted).lineLimit(1)
                 HStack(spacing: 6) {
-                    InfoChip(icon: "clock", text: shop.isOpen ? (shop.queueCount > 0 ? "\(shop.queueCount) คิว · ~\(shop.waitMinutes) นาที" : "\(shop.prepMinutes) นาที") : "ปิดอยู่",
+                    InfoChip(icon: "clock", text: shop.isOpen ? shop.queueText : "ปิดอยู่",
                              tone: shop.queueCount > 0 ? .warn : .ok)
                     if shop.methods.delivery { InfoChip(icon: "bicycle", text: "ร้านส่ง", tone: .brand) }
                     else if shop.methods.pickup { InfoChip(icon: "bag", text: "รับที่ร้าน", tone: .neutral) }
@@ -580,7 +580,7 @@ struct PopularCard: View {
                     Label(String(format: "%.1f", r), systemImage: "star.fill").labelStyle(.titleAndIcon)
                         .font(.kCaption.weight(.semibold)).foregroundStyle(Theme.ink)
                 }
-                Text("· \(shop.waitMinutes) นาที").font(.kCaption).foregroundStyle(Theme.muted)
+                Text(shop.queueText).font(.kCaption).foregroundStyle(Theme.muted)
             }
             if shop.methods.delivery {
                 Text("มีส่ง").font(.kCaption.weight(.semibold)).foregroundStyle(Theme.ok)

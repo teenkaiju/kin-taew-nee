@@ -257,7 +257,7 @@ struct DisputeCard: View {
 
 // MARK: - คิว · สลิป · ติดต่อร้าน · สั่งซ้ำ · โต๊ะ
 
-/// เลขคิวตัวใหญ่ + ก่อนหน้าอีกกี่คิว/รอสลิปมากี่นาที + คิวที่ร้านเรียกล่าสุด + เวลาโดยประมาณ
+/// เลขคิวตัวใหญ่ + ก่อนหน้าอีกกี่คิว/รอสลิปมากี่นาที + คิวที่ร้านเรียกล่าสุด
 struct QueueHero: View {
     let detail: OrderDetail
     var body: some View {
@@ -269,10 +269,6 @@ struct QueueHero: View {
                 Text(queueLabel(no)).font(.kLargeTitle)
                 Text(line(o, q, slipWaiting)).font(.kCallout.weight(.semibold)).multilineTextAlignment(.center)
                 if let c = q.calling { Text("ร้านเรียกคิวล่าสุด \(queueLabel(c))").font(.kFootnote).foregroundStyle(Theme.muted) }
-                if o.pickupAt == nil, ["preparing", "delivering"].contains(o.status), let w = q.waitMin {
-                    let eta = timeText(Int(Date().timeIntervalSince1970) + w * 60)
-                    Text(o.method == "delivery" ? "น่าจะถึงประมาณ \(eta)" : "น่าจะเสร็จประมาณ \(eta)").font(.kFootnote).foregroundStyle(Theme.muted)
-                }
             }
             .padding(16)
             .frame(maxWidth: .infinity)
@@ -287,8 +283,7 @@ struct QueueHero: View {
             let m = q.slipWaitMin ?? 0
             return o.slipCheck?.autoPassed == true ? "สลิปผ่านแล้ว · รอร้านรับออเดอร์ \(m) นาที" : "รอร้านตรวจสลิป · ส่งมาแล้ว \(m) นาที"
         }
-        if let a = q.ahead, a > 0 { return "ก่อนหน้าคุณอีก \(a) คิว · ประมาณ \(q.waitMin ?? 0) นาที" }
-        return "คิวถัดไปคือคุณ · ประมาณ \(q.waitMin ?? 0) นาที"
+        return q.aheadText
     }
 }
 

@@ -45,11 +45,6 @@ extension OrderDetail {
         guard order.method == "delivery", let lat = order.deliveryLat, let lng = order.deliveryLng else { return nil }
         return MapPoint(lat: lat, lng: lng)
     }
-    /// เวลาที่น่าจะเสร็จหรือถึง
-    var eta: String? {
-        guard order.pickupAt == nil, ["preparing", "delivering"].contains(order.status), let w = queue?.waitMin else { return nil }
-        return timeText(Int(Date().timeIntervalSince1970) + w * 60)
-    }
 }
 
 /// ป้ายสถานะในรายการ
@@ -328,14 +323,14 @@ struct OrderStage: View {
         HStack(spacing: 16) {
             WidePinto(level: 3, color: Theme.ink, mark: Theme.brand).frame(width: 62, height: 76)
             VStack(alignment: .leading, spacing: 0) {
-                Text("ร้านกำลังไปส่ง").font(.b(24, .bold)).foregroundStyle(Theme.ink)
+                Text(o.arrivedAt == nil ? "ร้านกำลังไปส่ง" : "คนส่งมาถึงแล้ว").font(.b(24, .bold)).foregroundStyle(Theme.ink)
                 if let n = o.deliveryNote, !n.isEmpty { Text(n).font(.b(15)).foregroundStyle(Theme.muted).lineLimit(2) }
             }
             Spacer(minLength: 0)
-            if let eta = detail.eta {
+            if let left = o.readyAt {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("ถึงราว").font(.b(14)).foregroundStyle(Theme.muted)
-                    Text(eta).font(.b(34, .bold)).foregroundStyle(Theme.brandDark)
+                    Text("ออกจากร้าน").font(.b(14)).foregroundStyle(Theme.muted)
+                    Text(timeText(left)).font(.b(34, .bold)).foregroundStyle(Theme.brandDark)
                 }
                 .fixedSize()
             }
@@ -427,8 +422,8 @@ struct OrderStage: View {
             return (o.slipCheck?.autoPassed == true ? "สลิปผ่านแล้ว รอร้านรับออเดอร์" : "ร้านกำลังเช็กยอดเงิน") + (m > 0 ? " \(m) นาทีแล้ว" : "")
         }
         if let at = o.pickupAt { return "นัดรับ \(timeText(at))" }
-        let ahead = detail.queue?.ahead ?? 0
-        return [ahead > 0 ? "ก่อนหน้าคุณอีก \(ahead) คิว" : "คิวถัดไปคือคุณ", detail.eta.map { "น่าจะ\(o.method == "delivery" ? "ถึง" : "เสร็จ")ราว \($0)" }].compactMap { $0 }.joined(separator: "\n")
+        if o.status == "delivering" { return o.arrivedAt != nil ? "คนส่งมาถึงแล้ว ออกมารับได้เลย" : o.readyAt.map { "ออกจากร้าน \(timeText($0)) น." } ?? "" }
+        return detail.queue?.aheadText ?? ""
     }
 
     // MARK: ขวา
@@ -577,7 +572,7 @@ struct LiveOrderBar: View {
         if d.paying { return "ออเดอร์ #\(d.order.code) \(baht(d.order.total))" }
         if d.order.status == "ready", let c = d.order.pickupCode { return "รหัสรับ \(c)" }
         var parts = (d.queue?.no ?? d.order.queueNo).map { ["คิว \(queueLabel($0))"] } ?? ["#\(d.order.code)"]
-        if ["preparing", "delivering"].contains(d.order.status), let w = d.queue?.waitMin { parts.append("อีกราว \(w) นาที") }
+        if d.order.status == "preparing", let q = d.queue { parts.append(q.aheadText) }
         return parts.joined(separator: " ")
     }
 }

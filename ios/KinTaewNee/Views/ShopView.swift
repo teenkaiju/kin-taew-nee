@@ -151,7 +151,7 @@ struct ShopView: View {
                             if let r = shop.rating {
                                 InfoChip(icon: "star.fill", text: String(format: "%.1f", r) + ((shop.ratingCount ?? 0) > 0 ? " (\(shop.ratingCount ?? 0))" : ""), tone: .warn)
                             }
-                            InfoChip(icon: "clock", text: shop.isOpen ? (shop.queueCount > 0 ? "\(shop.queueCount) คิว · ~\(shop.waitMinutes) นาที" : "\(shop.prepMinutes) นาที") : "ปิดอยู่",
+                            InfoChip(icon: "clock", text: shop.isOpen ? shop.queueText : "ปิดอยู่",
                                      tone: shop.isOpen ? .ok : .neutral)
                             if shop.methods.pickup { InfoChip(icon: "bag", text: "รับที่ร้าน") }
                             if shop.methods.delivery { InfoChip(icon: "bicycle", text: "ร้านส่ง", tone: .brand) }
@@ -270,7 +270,7 @@ extension ShopView {
                 if let r = shop.rating {
                     Button { info = true } label: { Badge(String(format: "%.1f", r) + ((shop.ratingCount ?? 0) > 0 ? " จาก \(shop.ratingCount ?? 0) รีวิว" : ""), .warn, size: 14) }
                 }
-                Badge(shop.isOpen ? (shop.queueCount > 0 ? "\(shop.queueCount) คิว ~\(shop.waitMinutes) นาที" : "\(shop.prepMinutes) นาที") : "ปิดอยู่", shop.isOpen ? .ok : .bad, size: 14, icon: "clock")
+                Badge(shop.isOpen ? shop.queueText : "ปิดอยู่", shop.isOpen ? .ok : .bad, size: 14, icon: "clock")
                 if screen.roomy, shop.isOpen, let t = closesAt(shop) { Badge("เปิดถึง \(t)", size: 14) }
             } actions: {
                 if finding {

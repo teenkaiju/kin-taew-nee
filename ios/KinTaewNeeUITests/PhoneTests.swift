@@ -155,7 +155,8 @@ final class PhoneTests: XCTestCase {
         let card = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "พร้อมรับแล้ว")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 15), "การ์ดแจ้งเตือนสดไม่ขึ้นบนหน้าจอล็อก")
         if card.exists {
-            card.tap()
+            // แตะตามพิกัด: หน้าจอล็อกเลื่อนไม่ได้ card.tap() จะล้มเหลว
+            card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             sleep(6)
             screen("78-live-opened")
         }
@@ -233,6 +234,24 @@ final class PhoneTests: XCTestCase {
         // QR วาดในเว็บวิว เครื่องจำลองช้าต้องรอ
         sleep(10)
         shot("30-pay")
+        // ออกไปแอปธนาคาร แล้วกดที่เกาะกลับมาแนบสลิป
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        screen("30a-pay-island")
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.4)
+        sleep(1)
+        screen("30b-pay-expanded")
+        let attach = board.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "แนบสลิป")).firstMatch
+        if attach.waitForExistence(timeout: 5) { attach.tap() } else { app.activate() }
+        sleep(5)
+        screen("30c-pay-back")
+        app.terminate()
+        launch()
+        home()
+        tab("ออเดอร์")
+        tap("รอจ่ายเงิน")
+        sees("QR ใช้ได้อีก", "หน้าจ่ายเงินหลังกลับมา")
         back()
         tap("พร้อมรับ")
         sees("บอกรหัสนี้ที่หน้าร้าน", "หน้าพร้อมรับ")

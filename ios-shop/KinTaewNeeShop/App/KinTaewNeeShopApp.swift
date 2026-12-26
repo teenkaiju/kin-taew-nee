@@ -7,6 +7,8 @@ struct KinTaewNeeShopApp: App {
     @StateObject private var store = ShopStore()
     @StateObject private var router = Router()
 
+    @Environment(\.openURL) private var openURL
+
     init() { AppFonts.register() }
 
     var body: some Scene {
@@ -20,6 +22,11 @@ struct KinTaewNeeShopApp: App {
                 .foregroundStyle(Theme.ink)
                 .overlay { ToastPlace() }
                 .task { await session.start() }
+                // ปุ่มบน Dynamic Island และหน้าจอล็อกของคนส่ง
+                .onOpenURL { url in
+                    guard let link = JobLink(url) else { return }
+                    if let map = link.map { openURL(map) } else { router.show(job: link.id) }
+                }
         }
     }
 }

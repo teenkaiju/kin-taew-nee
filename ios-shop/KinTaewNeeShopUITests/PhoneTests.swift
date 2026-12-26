@@ -335,6 +335,12 @@ final class PhoneTests: XCTestCase {
 
     // MARK: - ตามสิทธิ์
 
+    /// ภาพทั้งจอ ใช้ตอนที่แอปไม่ได้อยู่หน้า
+    private func screen(_ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["SHOTS"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name + ".png"))
+    }
+
     func test3Staff() {
         open("orders", as: "shop4")
         see("หน้าร้าน/ครัว")
@@ -365,6 +371,19 @@ final class PhoneTests: XCTestCase {
         see("เปิดแอปแผนที่")
         sleep(3)
         shot("34-job")
+        // แจ้งเตือนสดของคนส่ง: เกาะแบบย่อและแบบขยาย
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        screen("34a-live-compact")
+        XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.4)
+        sleep(1)
+        screen("34b-live-expanded")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        sleep(2)
+        tap(button("ถึงแล้ว เรียกลูกค้ามารับ"), "เรียกลูกค้า")
+        see("เรียกลูกค้าแล้ว", 10)
+        shot("34c-called")
         tap(button("แชท"), "แชทของงาน")
         see("แตะเพื่อส่งเลย")
         shot("35-job-chat")

@@ -1,3 +1,5 @@
+import type { LiveState } from "@shared/live.ts";
+import { NewQr } from "@/features/customer/components/NewQr.tsx";
 import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH, OFFLINE } from "@/lib/api.ts";
@@ -15,7 +17,7 @@ import { lineKey, readCart, writeCart } from "@/lib/cart.ts";
 import { navigate } from "@/app/router.tsx";
 import { PressLabel, usePress } from "@/lib/transitions.tsx";
 import { t, translated } from "@/lib/i18n.ts";
-import { queueLabel, slotText } from "@/lib/queue-text.ts";
+import { aheadText, queueLabel, slotText } from "@/lib/queue-text.ts";
 import { getTable, leaveTable } from "@/lib/table.ts";
 import { toast, usePrevious } from "@/lib/motion.tsx";
 import type { ReactNode } from "react";
@@ -75,9 +77,12 @@ export type OrderData = {
     paid_at: number | null;
     slip_uploaded_at?: number | null;
     ready_at?: number | null;
+    arrived_at?: number | null;
     pickup_at?: number | null;
     slip_check?: { auto_passed?: boolean; amount_read?: number | null; amount_match?: boolean | null } | null;
   };
+  /** ขั้นของแจ้งเตือนสด (shared/live.ts) · renew = ขอ QR ใหม่ได้เมื่อหมดอายุ */
+  live?: LiveState | null;
   queue: { no: number; ahead: number; wait_min: number; calling: number | null; slip_wait_min?: number | null } | null;
   items: {
     id: string;
@@ -413,6 +418,7 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
           {t("QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป")}
         </div>
       )}
+      {!qrLive && data.live?.renew && <NewQr orderId={order.id} onDone={onDone} />}
       <div className="pay-card">
         <span className="small muted">
           {t("โอนเข้าพร้อมเพย์ของ")} {shop.name}
@@ -420,13 +426,13 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
         <span style={{ fontSize: 32, fontWeight: 600 }}>{baht(order.total)}</span>
         {qrLive && (
           <div className="qr-box">
-            <img src={`/api/orders/${order.id}/qr.svg`} alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(order.total) })} />
+            <img src={`/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}`} alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(order.total) })} />
           </div>
         )}
         <span className="small muted">
           {t("พร้อมเพย์")} {promptpay_hint} · {shop.promptpay_name}
         </span>
-        {qrLive && <SaveQrButton url={`/api/orders/${order.id}/qr.svg`} name={`qr-${order.code}`} />}
+        {qrLive && <SaveQrButton url={`/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}`} name={`qr-${order.code}`} />}
       </div>
       <ErrorBox message={error} />
       <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
@@ -645,8 +651,6 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
   const slipWaiting = order.status === "slip_review" && q?.slip_wait_min != null;
   const canReceive = ["ready", "delivered", "served"].includes(order.status);
   const showReceive = canReceive || order.status === "preparing" || order.status === "delivering";
-  const eta =
-    q && !order.pickup_at && (order.status === "preparing" || order.status === "delivering") ? timeTH(Math.floor(Date.now() / 1000) + q.wait_min * 60) : null;
   return (
     <>
       {q && (
@@ -662,9 +666,7 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
                 : t("รอร้านตรวจสลิป · ส่งมาแล้ว {0}", { 0: waitText(q.slip_wait_min ?? 0) })}
             </span>
           ) : (
-            <span style={{ fontWeight: 500 }}>
-              {q.ahead ? t("ก่อนหน้าคุณอีก {0} คิว · ประมาณ {1} นาที", { 0: q.ahead, 1: q.wait_min }) : t("คิวถัดไปคือคุณ · ประมาณ {0} นาที", { 0: q.wait_min })}
-            </span>
+            <span style={{ fontWeight: 500 }}>{aheadText(q)}</span>
           )}
           {q.calling != null && <span className="calling">{t("ร้านเรียกคิวล่าสุด {0}", { 0: queueLabel(q.calling) })}</span>}
         </div>
@@ -730,9 +732,9 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
             </>
           )}
         </span>
-        {eta && (
+        {order.status === "delivering" && order.ready_at && (
           <span className="price" style={{ fontSize: 14 }}>
-            {order.method === "delivery" ? t("น่าจะถึงประมาณ {0}", { 0: eta }) : t("น่าจะเสร็จประมาณ {0}", { 0: eta })}
+            {order.arrived_at ? t("คนส่งมาถึงแล้ว ออกมารับได้เลย") : t("ออกจากร้าน {0} น.", { 0: timeTH(order.ready_at) })}
           </span>
         )}
         {order.pickup_at ? <span className="small">{t("นัดรับ {0}", { 0: slotText(order.pickup_at) })}</span> : null}

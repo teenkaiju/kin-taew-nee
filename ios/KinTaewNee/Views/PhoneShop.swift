@@ -138,7 +138,7 @@ private struct PhoneShop: View {
 
     private var tiles: some View {
         HStack(spacing: 8) {
-            tile(shop.queueCount > 0 ? "รอ \(shop.queueCount) คิว" : "รอราว", shop.isOpen ? "\(shop.waitMinutes) นาที" : "ปิดอยู่", shop.isOpen ? (shop.queueCount > 0 ? Theme.warn : Theme.ok) : Theme.muted)
+            tile("คิวตอนนี้", !shop.isOpen ? "ปิดอยู่" : shop.queueCount > 0 ? "\(shop.queueCount) คิว" : "ไม่มีคิว", shop.isOpen ? (shop.queueCount > 0 ? Theme.warn : Theme.ok) : Theme.muted)
             if shop.methods.delivery, let fee = shop.delivery?.feeTiers?.min(by: { $0.upToKm < $1.upToKm })?.fee {
                 tile("ค่าส่ง", fee == 0 ? "ส่งฟรี" : (shop.delivery?.feeTiers?.count ?? 0) > 1 ? "เริ่ม \(baht(fee))" : baht(fee), Theme.ink)
             } else {

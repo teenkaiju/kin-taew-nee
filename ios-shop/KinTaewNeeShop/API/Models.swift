@@ -404,6 +404,8 @@ struct DeliveryJob: Decodable, Identifiable, Hashable {
     let items: [Item]
     /// มีเฉพาะตอนกำลังไปส่ง
     let phone: String?
+    /// เรียกลูกค้ามารับแล้วเมื่อไหร่
+    var arrivedAt: Int? = nil
     var active: Bool { status == "preparing" || status == "delivering" }
 }
 struct DeliveriesResponse: Decodable {

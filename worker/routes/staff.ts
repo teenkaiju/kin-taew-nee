@@ -222,11 +222,39 @@ shopStaff.get("/deliveries", async (c) => {
         delivery_note: o.delivery_note,
         distance_m: o.distance_m,
         queue_no: o.queue_no ?? null,
+        arrived_at: o.arrived_at ?? null,
         updated_at: o.updated_at,
         items: items.filter((i) => i.order_id === o.id).map(({ name, qty, options_text }) => ({ name, qty, options_text })),
       };
     }),
   });
+});
+
+/** ถึงจุดส่งแล้ว: เรียกลูกค้าออกมารับ · กดซ้ำได้ ลูกค้าได้แจ้งเตือนครั้งเดียว */
+shopStaff.post("/deliveries/:id/here", async (c) => {
+  const ctx = c.var.staff;
+  if (ctx?.role !== "delivery") return c.json({ error: "สำหรับพนักงานส่ง" }, 403);
+  const t = now();
+  const o = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ? AND shop_id = ? AND courier_id = ?")
+    .bind(c.req.param("id"), ctx.shopId, c.var.user!.id)
+    .first<Order>();
+  if (!o) return c.json({ error: "ไม่พบงานนี้ หรือร้านมอบให้คนอื่นแล้ว" }, 404);
+  if (o.status !== "delivering") return c.json({ error: "งานนี้ไม่ได้อยู่ระหว่างไปส่ง" }, 409);
+  const r = await c.env.DB.prepare("UPDATE orders SET arrived_at = ?, updated_at = ? WHERE id = ? AND status = 'delivering' AND arrived_at IS NULL")
+    .bind(t, t, o.id)
+    .run();
+  if (r.meta.changes) {
+    c.executionCtx.waitUntil(
+      notify(c.env, o.customer_id, {
+        kind: "order_arrived",
+        title: ["คนส่งมาถึงแล้ว", "Your delivery is here"],
+        body: [`#${o.code} ออกมารับได้เลย`, `#${o.code} please come out to collect it`],
+        url: `/o/${o.id}`,
+      })
+    );
+    c.executionCtx.waitUntil(syncLive(c.env, ctx.shopId, t));
+  }
+  return c.json({ ok: true });
 });
 
 const COURIER_STEP = { out: ["preparing", "delivering"], done: ["delivering", "delivered"] } as const;

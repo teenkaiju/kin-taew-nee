@@ -1,5 +1,6 @@
 /** หน้าออเดอร์บนมือถือ: จ่ายเงิน (M-Pay) · ติดตาม (M-Track) · พร้อมรับ (M-Ready) · ให้คะแนน (M-Review)
  * การโหลดและการอัปเดตทุก 6 วินาทีอยู่ใน OrderPage · เหมือน iOS Views/PhoneOrder.swift */
+import { NewQr } from "@/features/customer/components/NewQr.tsx";
 import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
@@ -16,7 +17,7 @@ import { problemLine, reorder, SLIP_SLOW_MIN, TableRounds, type OrderData } from
 import type { Problem } from "@/features/customer/pages/ProblemPage.tsx";
 import { uploadSlip } from "@/lib/image.ts";
 import { toast, usePrevious } from "@/lib/motion.tsx";
-import { queueLabel, slotText } from "@/lib/queue-text.ts";
+import { aheadText, queueLabel, slotText } from "@/lib/queue-text.ts";
 import { isIos, saveImageFile, useSavableImage } from "@/lib/save-image.ts";
 import { customerSound } from "@/lib/sound.ts";
 import { CopyIcon, PressLabel, useCopied, usePress } from "@/lib/transitions.tsx";
@@ -144,7 +145,8 @@ function Pay({ data, qrLive, reload, error }: Props) {
       if (fileRef.current) fileRef.current.value = "";
     }
   }
-  const qr = `/api/orders/${order.id}/qr.svg`;
+  // ขอ QR ใหม่แล้วรูปต้องโหลดใหม่ (ร้านอาจเปลี่ยนพร้อมเพย์)
+  const qr = `/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}`;
   return (
     <>
       <div className="phone-body">
@@ -161,6 +163,7 @@ function Pay({ data, qrLive, reload, error }: Props) {
               {t("ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป")}
             </p>
           )}
+          {!qrLive && data.live?.renew && <NewQr orderId={order.id} onDone={reload} className="ph-btn soft s42" />}
           {shop.promptpay_name && <strong className="who">{shop.promptpay_name}</strong>}
           <span className="ph-sub">
             {t("พร้อมเพย์")} {promptpay_hint}
@@ -367,7 +370,11 @@ function Hero({ data }: { data: OrderData }) {
     <section className={`ph-hero${off ? " off" : ""}`} role="status">
       <Pinto height={off ? 130 : 217} tiers={pintoTiers(order.status)} />
       <h2 key={order.status} className={fresh ? "an-up" : ""}>
-        {order.status === "completed" ? STATUS_TH.completed : orderTitle(order.status, order.method)}
+        {order.status === "completed"
+          ? STATUS_TH.completed
+          : order.status === "delivering" && order.arrived_at
+            ? t("คนส่งมาถึงแล้ว")
+            : orderTitle(order.status, order.method)}
       </h2>
       {heroLines(data).map((l) => (
         <span key={l}>{l}</span>
@@ -392,16 +399,13 @@ function heroLines({ order, queue: q }: OrderData): string[] {
     else out.push(m ? t("ส่งสลิปแล้ว {0}ก่อน", { 0: waitText(m) }) : t("ส่งสลิปแล้ว ร้านกำลังตรวจ"));
   }
   if (order.pickup_at) out.push(t("นัดรับ {0}", { 0: slotText(order.pickup_at) }));
-  else if ((order.status === "preparing" || order.status === "delivering") && q?.wait_min) {
-    const at = timeTH(Math.floor(Date.now() / 1000) + q.wait_min * 60);
-    out.push(
-      order.method === "delivery" ? t("อีกราว {0} นาที ถึงราว {1} น.", { 0: q.wait_min, 1: at }) : t("อีกราว {0} นาที พร้อมราว {1} น.", { 0: q.wait_min, 1: at })
-    );
-  }
+  else if (order.status === "preparing" && q) out.push(aheadText(q));
+  else if (order.status === "delivering" && order.arrived_at) out.push(t("ออกมารับได้เลย"));
+  else if (order.status === "delivering" && order.ready_at) out.push(t("ออกจากร้าน {0} น.", { 0: timeTH(order.ready_at) }));
   if (order.status === "completed") out.push(t("ขอบคุณที่สั่งกับเรา"));
   if (q && !TERMINAL.includes(order.status)) {
     const parts = [t("คิว {0}", { 0: queueLabel(q.no) })];
-    if (q.ahead) parts.push(t("ก่อนหน้าคุณอีก {0} คิว", { 0: q.ahead }));
+    if (q.ahead && order.status !== "preparing") parts.push(aheadText(q));
     if (q.calling != null) parts.push(t("ร้านเรียกถึง {0}", { 0: queueLabel(q.calling) }));
     out.push(parts.join(" · "));
   }
