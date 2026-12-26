@@ -3983,7 +3983,6 @@ export const EN: Record<string, string> = {
   วันที่โอนในรูปไม่ตรงกับตอนสั่ง: "Transfer date doesn't match the order",
   "โอน {0}": "Paid {0}",
   "โอน {0} · สั่ง {1}": "Paid {0} · ordered {1}",
-<<<<<<< HEAD
   // เว็บกลาง (แอดมิน)
   สื่อสาร: "Communication",
   โพสต์เว็บกลาง: "Website posts",
@@ -4042,7 +4041,6 @@ export const EN: Record<string, string> = {
   อัปเดตแอป: "App updates",
   เบื้องหลัง: "Behind the scenes",
   ข่าวประชาสัมพันธ์: "Press",
-=======
   "ระบบคิดเงินค่าบริการปิดอยู่ ยังไม่มีร้านไหนถูกเก็บเงิน": "Service fee billing is off. No shop is being charged",
   เปิดในหน้าการตั้งค่า: "Turn on in settings",
   "ปิดระบบคิดเงิน?": "Turn billing off?",
@@ -4059,5 +4057,4 @@ export const EN: Record<string, string> = {
   "เปิดอยู่ คิดตั้งแต่เดือน {0}": "On, charging from {0}",
   "ปิดอยู่ ไม่เก็บเงินร้านไหน": "Off, no shop is charged",
   "เฉพาะค่าบริการรายเดือน ไม่เกี่ยวกับโฆษณาและ Token": "Monthly service fee only. Ads and Tokens are not affected",
->>>>>>> feat/baht-bill
 };
