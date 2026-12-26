@@ -38,6 +38,7 @@ push เข้า `main` → Cloudflare Workers Builds build + apply migration +
 ## สถานะตอนนี้
 | ส่วน | สถานะ |
 |---|---|
+| **แจ้งเตือนสดของออเดอร์ (26 ธ.ค. · หลังบ้าน + iOS ลูกค้า)** Dynamic Island และหน้าจอล็อก · กติกาและวิธีเปิด [LIVE-NOTIFICATIONS.md](LIVE-NOTIFICATIONS.md) | โค้ดเสร็จ · อัปเดตตอนปิดแอปรอบัญชี Apple Developer · Android อยู่ในคิว |
 | **ปรับ UI ชุดแรก (25 ธ.ค. · เว็บ + iOS)** หมวดหน้าแรก 8 หมวดจากเมนูจริง (`groupsOf` ใน `shared/dishes.ts`) · หน้าเน็ตหลุด/ไม่พบ (`LoadError`) · โปรแถวเดียวในหน้าร้าน · การ์ดตั้งร้านให้ครบ (`SetupCard`) · คนส่งโทรหาลูกค้าได้ตอนกำลังส่ง · สถานที่รอบ มจพ. (`/admin/places`, migration 0045) | รอเจ้าของอนุมัติรวม · Android อยู่ในคิว · รายชื่อสถานที่ยังว่าง แอดมินต้องใส่เอง |
 | **ค้นหาแบบใหม่ (25 ธ.ค. · เว็บ + iOS)** ผลเป็นรายการร้านพร้อมเมนูที่ตรง · เมนูกลางและคำพ้อง `shared/dishes.ts` · จัดอันดับ `shared/food-search.ts` · ข้อมูลร้าน/เมนูเก็บในหน่วยความจำ 30 วินาที `worker/services/food-index.ts` | 🟡 รอรวม |
 | **กฎสโตร์ (25 ธ.ค. · เว็บ + iOS)** Sign in with Apple ทั้งสองแอป (`AppleAuth.swift` รอบัญชี Apple Developer) · ลบบัญชีเจ้าของร้าน/พนักงาน (`worker/services/shop-close.ts`) · แจ้งและบล็อกลูกค้า แจ้งรีวิว แอดมินซ่อนรีวิว (`worker/routes/safety.ts`) · กรองคำหยาบ (`shared/clean-words.ts`) · migration 0044 | ✅ โค้ดเสร็จ · Android อยู่ในคิว |

@@ -115,6 +115,58 @@ final class PhoneTests: XCTestCase {
         shot("06-search-shops")
     }
 
+    /// แจ้งเตือนสด: ภาพรวมทุกขั้น แล้วขึ้นจริงบนเกาะและหน้าจอล็อก · ชื่อขึ้นต้น A ให้รันก่อนข้อที่ทำให้ออเดอร์จบ
+    func testALive() {
+        launch(login: false, ["-ktn.live", "lock"])
+        shot("70-live-lock-all")
+        app.swipeUp(velocity: 2500)
+        sleep(1)
+        shot("71-live-lock-all-end")
+        launch(login: false, ["-ktn.live", "island"])
+        shot("72-live-island-all")
+        app.swipeUp(velocity: 900)
+        sleep(1)
+        shot("73-live-island-mid")
+        app.swipeUp(velocity: 2500)
+        sleep(1)
+        shot("74-live-island-end")
+
+        launch()
+        home()
+        sees("อาหารพร้อมแล้ว", "แถบออเดอร์หน้าแรก")
+        sleep(3)
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        screen("75-live-compact")
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        // กดค้างที่เกาะ = แบบขยาย
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.4)
+        sleep(1)
+        screen("76-live-expanded")
+        XCUIDevice.shared.press(.home)
+        // ล็อกจอแล้วปลุก (มีเฉพาะเครื่องจำลอง)
+        let lock = NSSelectorFromString("pressLockButton")
+        guard XCUIDevice.shared.responds(to: lock) else { return }
+        XCUIDevice.shared.perform(lock)
+        sleep(2)
+        XCUIDevice.shared.perform(lock)
+        sleep(3)
+        screen("77-live-lockscreen")
+        let card = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "พร้อมรับแล้ว")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 15), "การ์ดแจ้งเตือนสดไม่ขึ้นบนหน้าจอล็อก")
+        if card.exists {
+            card.tap()
+            sleep(6)
+            screen("78-live-opened")
+        }
+    }
+
+    /// ภาพทั้งจอ ใช้ตอนที่แอปไม่ได้อยู่หน้า
+    private func screen(_ name: String) {
+        let s = XCUIScreen.main.screenshot()
+        if let shots { try? s.pngRepresentation.write(to: URL(fileURLWithPath: shots).appendingPathComponent(name + suffix + ".png")) }
+    }
+
     func testTabs() {
         launch()
         home()

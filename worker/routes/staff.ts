@@ -4,6 +4,7 @@ import type { AppEnv, Order } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { notify, statusNote } from "../services/notify.ts";
+import { syncLive } from "../services/live.ts";
 import { imageUrl } from "../services/shops.ts";
 import { orderView } from "../services/orders.ts";
 import { shortName } from "./engage.ts";
@@ -238,10 +239,17 @@ shopStaff.post("/deliveries/:id/:step{out|done}", async (c) => {
     .bind(c.req.param("id"), ctx.shopId, c.var.user!.id)
     .first<Order>();
   if (!o) return c.json({ error: "ไม่พบงานนี้ หรือร้านมอบให้คนอื่นแล้ว" }, 404);
-  const r = await c.env.DB.prepare("UPDATE orders SET status = ?, updated_at = ? WHERE id = ? AND status = ?").bind(to, now(), o.id, from).run();
+  const t = now();
+  // ออกจากร้าน: เก็บเวลาจริงเหมือนตอนร้านกดเอง (ลูกค้าเห็นว่าออกจากร้านกี่โมง)
+  const r = await c.env.DB.prepare(
+    `UPDATE orders SET status = ?, updated_at = ?${to === "delivering" ? ", ready_at = COALESCE(ready_at, ?)" : ""} WHERE id = ? AND status = ?`
+  )
+    .bind(...(to === "delivering" ? [to, t, t, o.id, from] : [to, t, o.id, from]))
+    .run();
   if (!r.meta.changes) return c.json({ error: "สถานะออเดอร์เปลี่ยนไปแล้ว รีเฟรชดูอีกครั้ง" }, 409);
   const note = statusNote(to, o.code, o.id);
   if (note) c.executionCtx.waitUntil(notify(c.env, o.customer_id, note));
+  c.executionCtx.waitUntil(syncLive(c.env, ctx.shopId, t));
   return c.json({ ok: true, status: to });
 });
 

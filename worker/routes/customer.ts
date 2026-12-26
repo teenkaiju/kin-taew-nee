@@ -30,6 +30,7 @@ import { rateLimit } from "../services/ratelimit.ts";
 import { refreshRefund, refundForCustomer, closeRefund, loadSavedRefundAccount, saveRefundAccount, type Refund } from "../services/refunds.ts";
 import { parseRefundAccount, type RefundAccount } from "../lib/refund-account.ts";
 import { QUEUE_LAST, bumpQueue, orderQueue, queueCounts, shopQueueCount } from "../services/queue.ts";
+import { liveOf, syncLive } from "../services/live.ts";
 import { pickupSlots } from "../../shared/queue.ts";
 import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
 import { applyCode, publicCodes } from "../services/discounts.ts";
@@ -632,9 +633,13 @@ customer.get("/orders/:id", requireUser, async (c) => {
   const { order, shop } = found;
   const rawRefund = await c.env.DB.prepare("SELECT * FROM refunds WHERE order_id = ?").bind(order.id).first<Refund>();
   const refund = rawRefund ? refundForCustomer(await refreshRefund(c.env, rawRefund)) : null;
+  const t = now();
+  const queue = await orderQueue(c.env, order, shop, t);
   return c.json({
     order: orderView(order),
-    queue: await orderQueue(c.env, order, shop, now()),
+    queue,
+    // แจ้งเตือนสด (Dynamic Island หน้าจอล็อก Android) · null = ไม่ต้องมี
+    live: await liveOf(c.env, order, shop, t, queue),
     refund,
     items: await loadOrderItems(c.env, order.id),
     // กินที่ร้านเป็นรอบ: ทุกรอบของโต๊ะนี้ (แต่ละรอบจ่ายแยก)
@@ -863,6 +868,7 @@ customer.post("/orders/:id/cancel", requireUser, async (c) => {
         url: "/shop/refunds",
       })
     );
+    c.executionCtx.waitUntil(syncLive(c.env, shop.id, t));
     return c.json({ ok: true, refund: true });
   }
   return c.json({ error: "ร้านรับออเดอร์ไปแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านในแชท" }, 409);
@@ -877,6 +883,7 @@ customer.post("/orders/:id/received", requireUser, async (c) => {
     countCleanOrder(c.env, found.order.customer_id),
   ]);
   if (found.order.invited_by || found.order.platform_code_id) c.executionCtx.waitUntil(onPlatformOrderCompleted(c.env, found.order));
+  c.executionCtx.waitUntil(syncLive(c.env, found.shop.id, now()));
   return c.json({ ok: true });
 });
 

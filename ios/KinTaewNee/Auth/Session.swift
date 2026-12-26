@@ -166,6 +166,7 @@ final class Session: ObservableObject {
 
     func logout() async {
         await PushManager.shared.forget()
+        await LiveOrders.shared.forget()
         let _: EmptyResponse? = try? await api.post("/auth/app/logout")
         await api.tokens.clear()
         api.forgetRecent()
@@ -175,6 +176,7 @@ final class Session: ObservableObject {
     /// ลบบัญชีถาวร (DELETE /account) แล้วล้าง token ในเครื่อง
     func deleteAccount() async throws {
         try await api.delete("/account")
+        await LiveOrders.shared.forget()
         await api.tokens.clear()
         api.forgetRecent()
         me = Me(user: nil, needs: nil, unread: 0)

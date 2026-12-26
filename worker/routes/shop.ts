@@ -30,6 +30,7 @@ import { shortName } from "./engage.ts";
 import { QUICK_MAX, SHOP_QUICK_DEFAULT, shopQuickReplies } from "../lib/chat-extras.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
 import { QUEUE_LAST, bumpQueue, notifyNearQueue } from "../services/queue.ts";
+import { syncLive } from "../services/live.ts";
 import { COUNTED_USE, type DiscountCode } from "../services/discounts.ts";
 import { describeDiscount, normalizeCode } from "../../shared/discount.ts";
 import { getSlip } from "../services/storage.ts";
@@ -820,7 +821,10 @@ shop.post("/walkins/:id/advance", async (c) => {
   await c.env.DB.prepare(`UPDATE walkin_tickets SET status = ?, updated_at = ?${next === "ready" ? ", ready_at = ?" : ""} WHERE id = ? AND status = ?`)
     .bind(...(next === "ready" ? [next, t, t, c.req.param("id"), w.status] : [next, t, c.req.param("id"), w.status]))
     .run();
-  if (next === "ready") c.executionCtx.waitUntil(notifyNearQueue(c.env, s.id, t));
+  if (next === "ready") {
+    c.executionCtx.waitUntil(notifyNearQueue(c.env, s.id, t));
+    c.executionCtx.waitUntil(syncLive(c.env, s.id, t));
+  }
   return c.json({ ok: true, status: next });
 });
 
@@ -832,6 +836,7 @@ shop.post("/walkins/:id/cancel", async (c) => {
   )
     .bind(now(), c.req.param("id"), s.id)
     .run();
+  if (r.meta.changes) c.executionCtx.waitUntil(syncLive(c.env, s.id, now()));
   return r.meta.changes ? c.json({ ok: true }) : c.json({ error: "ยกเลิกคิวนี้ไม่ได้" }, 409);
 });
 
@@ -860,6 +865,7 @@ shop.post("/orders/:id/confirm-payment", async (c) => {
   const t = now();
   await c.env.DB.prepare("UPDATE orders SET status = 'preparing', paid_at = ?, updated_at = ? WHERE id = ?").bind(t, t, f.o.id).run();
   tellCustomer(c, f.o, "preparing");
+  c.executionCtx.waitUntil(syncLive(c.env, f.s.id, t));
   return c.json({ ok: true });
 });
 
@@ -887,6 +893,7 @@ shop.post("/orders/:id/advance", async (c) => {
     tellCustomer(c, f.o, next);
     // คิวขยับ → แจ้งลูกค้าที่ใกล้ถึงคิว
     c.executionCtx.waitUntil(notifyNearQueue(c.env, f.s.id, t));
+    c.executionCtx.waitUntil(syncLive(c.env, f.s.id, t));
   }
   return c.json({ ok: true, status: next });
 });
@@ -942,6 +949,7 @@ shop.post("/orders/:id/reject", async (c) => {
     );
   const res = await c.env.DB.batch(stmts);
   tellCustomer(c, f.o, "rejected", reason);
+  c.executionCtx.waitUntil(syncLive(c.env, f.s.id, t));
   // แจ้งแอดมินเฉพาะตอนเปิดเรื่องใหม่จริง (INSERT OR IGNORE ไม่เพิ่มแถว = มีเรื่องอยู่แล้ว)
   if (notPaid && (res[disputeIdx]?.meta?.changes ?? 0) > 0)
     c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("payment_not_received", f.o.code), { shopId: f.s.id }));

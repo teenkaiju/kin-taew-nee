@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		4B1A00000000000000000020 /* libwebp in Frameworks */ = {isa = PBXBuildFile; productRef = 4B1A00000000000000000022 /* libwebp */; };
 		4B1A00000000000000000030 /* MapLibre in Frameworks */ = {isa = PBXBuildFile; productRef = 4B1A00000000000000000032 /* MapLibre */; };
+		4B1A00000000000000000070 /* KinTaewNeeLive.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4B1A00000000000000000061 /* KinTaewNeeLive.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -19,11 +20,33 @@
 			remoteGlobalIDString = 4B1A00000000000000000006;
 			remoteInfo = KinTaewNee;
 		};
+		4B1A00000000000000000071 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4B1A00000000000000000009 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4B1A00000000000000000064;
+			remoteInfo = KinTaewNeeLive;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		4B1A00000000000000000072 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				4B1A00000000000000000070 /* KinTaewNeeLive.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		4B1A00000000000000000003 /* KinTaewNee.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KinTaewNee.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4B1A00000000000000000051 /* KinTaewNeeUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = KinTaewNeeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		4B1A00000000000000000061 /* KinTaewNeeLive.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KinTaewNeeLive.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -35,6 +58,16 @@
 		4B1A00000000000000000052 /* KinTaewNeeUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = KinTaewNeeUITests;
+			sourceTree = "<group>";
+		};
+		4B1A00000000000000000062 /* KinTaewNeeLive */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = KinTaewNeeLive;
+			sourceTree = "<group>";
+		};
+		4B1A00000000000000000063 /* LiveShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = LiveShared;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -56,6 +89,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4B1A00000000000000000065 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -64,6 +104,8 @@
 			children = (
 				4B1A00000000000000000004 /* KinTaewNee */,
 				4B1A00000000000000000052 /* KinTaewNeeUITests */,
+				4B1A00000000000000000062 /* KinTaewNeeLive */,
+				4B1A00000000000000000063 /* LiveShared */,
 				4B1A00000000000000000002 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -73,6 +115,7 @@
 			children = (
 				4B1A00000000000000000003 /* KinTaewNee.app */,
 				4B1A00000000000000000051 /* KinTaewNeeUITests.xctest */,
+				4B1A00000000000000000061 /* KinTaewNeeLive.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -87,13 +130,16 @@
 				4B1A00000000000000000007 /* Sources */,
 				4B1A00000000000000000005 /* Frameworks */,
 				4B1A00000000000000000008 /* Resources */,
+				4B1A00000000000000000072 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				4B1A00000000000000000073 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				4B1A00000000000000000004 /* KinTaewNee */,
+				4B1A00000000000000000063 /* LiveShared */,
 			);
 			name = KinTaewNee;
 			packageProductDependencies = (
@@ -125,6 +171,27 @@
 			productReference = 4B1A00000000000000000051 /* KinTaewNeeUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		4B1A00000000000000000064 /* KinTaewNeeLive */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4B1A00000000000000000068 /* Build configuration list for PBXNativeTarget "KinTaewNeeLive" */;
+			buildPhases = (
+				4B1A00000000000000000067 /* Sources */,
+				4B1A00000000000000000065 /* Frameworks */,
+				4B1A00000000000000000066 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4B1A00000000000000000062 /* KinTaewNeeLive */,
+				4B1A00000000000000000063 /* LiveShared */,
+			);
+			name = KinTaewNeeLive;
+			productName = KinTaewNeeLive;
+			productReference = 4B1A00000000000000000061 /* KinTaewNeeLive.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -141,6 +208,9 @@
 					4B1A00000000000000000054 = {
 						CreatedOnToolsVersion = 16.0;
 						TestTargetID = 4B1A00000000000000000006;
+					};
+					4B1A00000000000000000064 = {
+						CreatedOnToolsVersion = 16.0;
 					};
 				};
 			};
@@ -165,6 +235,7 @@
 			targets = (
 				4B1A00000000000000000006 /* KinTaewNee */,
 				4B1A00000000000000000054 /* KinTaewNeeUITests */,
+				4B1A00000000000000000064 /* KinTaewNeeLive */,
 			);
 		};
 /* End PBXProject section */
@@ -178,6 +249,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		4B1A00000000000000000056 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B1A00000000000000000066 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -201,6 +279,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4B1A00000000000000000067 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -208,6 +293,11 @@
 			isa = PBXTargetDependency;
 			target = 4B1A00000000000000000006 /* KinTaewNee */;
 			targetProxy = 4B1A00000000000000000050 /* PBXContainerItemProxy */;
+		};
+		4B1A00000000000000000073 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4B1A00000000000000000064 /* KinTaewNeeLive */;
+			targetProxy = 4B1A00000000000000000071 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -291,6 +381,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.food-and-drink";
 				INFOPLIST_KEY_NSCameraUsageDescription = "ใช้กล้องถ่ายรูปส่งให้ร้านในแชทของออเดอร์ เฉพาะตอนที่คุณกดถ่ายรูป";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "ใช้ตำแหน่งเพื่อแสดงย่านที่คุณอยู่ ระยะทางไปร้าน ปักหมุดที่ส่ง และแนบจุดรับของในแชทเมื่อคุณเลือกเอง";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "ใช้บันทึกรูป QR พร้อมเพย์ลงคลังรูป เพื่อสแกนจ่ายในแอปธนาคาร แอปไม่อ่านรูปอื่นในเครื่อง";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -326,6 +417,7 @@
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.food-and-drink";
 				INFOPLIST_KEY_NSCameraUsageDescription = "ใช้กล้องถ่ายรูปส่งให้ร้านในแชทของออเดอร์ เฉพาะตอนที่คุณกดถ่ายรูป";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "ใช้ตำแหน่งเพื่อแสดงย่านที่คุณอยู่ ระยะทางไปร้าน ปักหมุดที่ส่ง และแนบจุดรับของในแชทเมื่อคุณเลือกเอง";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "ใช้บันทึกรูป QR พร้อมเพย์ลงคลังรูป เพื่อสแกนจ่ายในแอปธนาคาร แอปไม่อ่านรูปอื่นในเครื่อง";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -377,6 +469,54 @@
 			};
 			name = Release;
 		};
+		4B1A00000000000000000074 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Live-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "กินแถวนี้";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kintaewnee.customer.live;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		4B1A00000000000000000075 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Live-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "กินแถวนี้";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kintaewnee.customer.live;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -403,6 +543,15 @@
 			buildConfigurations = (
 				4B1A00000000000000000058 /* Debug */,
 				4B1A00000000000000000059 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4B1A00000000000000000068 /* Build configuration list for PBXNativeTarget "KinTaewNeeLive" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4B1A00000000000000000074 /* Debug */,
+				4B1A00000000000000000075 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -323,6 +323,8 @@ struct OrderDetail: Decodable {
     let refund: Refund?
     /// กินที่ร้าน: ทุกรอบของโต๊ะนี้
     let rounds: [Round]?
+    /// แจ้งเตือนสด (Dynamic Island และหน้าจอล็อก) · nil = ไม่ต้องมี
+    var live: OrderLive? = nil
 
     var isTerminal: Bool { ["completed", "cancelled", "rejected"].contains(order.status) }
     /// หยุดโหลดใหม่เมื่อจบแล้วและไม่มีเรื่องคืนเงินค้าง

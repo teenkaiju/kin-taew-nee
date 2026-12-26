@@ -198,6 +198,10 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 
 `{token, environment: "sandbox"|"production"}` เก็บ device token ไว้ (`DELETE /push/apns/:token` ตอนออกจากระบบ) · ยังไม่ส่งจริง ต้องมีบัญชี Apple Developer แบบเสียเงิน + คีย์ APNs ก่อน
 
+## แจ้งเตือนสด — ช่อง `live` ใน `GET /orders/:id`
+
+`{phase, ahead, pin, left, waited}` หรือ `null` · `POST /orders/:id/live` และ `DELETE /live/:token` สำหรับ iPhone · รายละเอียดทั้งหมดใน [LIVE-NOTIFICATIONS.md](LIVE-NOTIFICATIONS.md)
+
 ## แจ้งเตือนแอป Android — `POST /push/fcm`
 
 `{token}` เก็บ FCM token ของเครื่อง (`DELETE /push/fcm/:token` ตอนออกจากระบบ · ลบบัญชี = ลบทั้งหมด) · ส่งจริงเมื่อตั้ง secret `FCM_SERVICE_ACCOUNT` (JSON service account ของ Firebase) บน `kin-taew-nee` · ไม่ตั้ง = เก็บไว้เฉย ๆ · ทุกแจ้งเตือนที่เข้ากล่องแจ้งเตือนจะส่งไปด้วย (data `{title, body, url}` · แอปแตะแล้วเปิดหน้าตาม url) · token ที่ FCM บอกว่าใช้ไม่ได้แล้ว = ลบเอง

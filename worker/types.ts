@@ -38,6 +38,10 @@ export type Env = {
   CHAT?: DurableObjectNamespace<import("./do/chat-room.ts").ChatRoom>;
   /** แจ้งเตือนแอป Android (FCM HTTP v1): JSON ของ service account จาก Firebase (secret) · ไม่ตั้ง = ไม่ส่ง */
   FCM_SERVICE_ACCOUNT?: string;
+  /** แจ้งเตือนสดบน iPhone (worker/lib/apns.ts): กุญแจ .p8 จาก Apple Developer (secret) · ไม่ตั้งครบ 3 ตัว = ไม่ส่ง */
+  APNS_KEY?: string;
+  APNS_KEY_ID?: string;
+  APNS_TEAM_ID?: string;
   /** กุญแจเข้ารหัสข้อมูลเงิน (secret, base64 32 ไบต์) — ดู worker/lib/vault.ts */
   DATA_KEY?: string;
 };

@@ -62,6 +62,7 @@
 | ลง Play Store | ทั้งสอง | ตัวจริงผ่านเกณฑ์ API 36 และ 16 KB แล้ว (#130) · เลขเวอร์ชัน กุญแจเซ็น และส่งสโตร์ใน #80 | เจ้าของต้องมีบัญชี Play Console และสร้างกุญแจอัปโหลดเอง · #74 (กุญแจเซ็น) ซ้ำกับ #80 เลือกอันเดียว |
 | สแกน QR โต๊ะ | ลูกค้า | #72 (ทำแล้วแบบซ่อน รอแอดมินเปิด) | #72 แตะหลังบ้านและ iOS ด้วย และชนกับ `main` แล้ว · รอเจ้าของเลือกว่าจะเปิดใช้ไหม |
 | แจ้งเตือนตอนปิดแอป | ทั้งสอง | แอปลูกค้าต่อสายไว้แล้วแต่ปิดอยู่ (README) · แอปร้านค้ายังไม่มี | เจ้าของต้องสร้างโปรเจกต์ Firebase ก่อน |
+| แจ้งเตือนสดของออเดอร์ (Live Update) | ลูกค้า | [LIVE-NOTIFICATIONS.md](LIVE-NOTIFICATIONS.md) กติกา คำ และภาพ · `ios/LiveShared/OrderLive.swift` (LiveWords) | `GET /orders/:id` → `live{phase,ahead,pin,left,waited}` หรือ null · ห้ามโชว์ที่อยู่ เบอร์ ยอดเงิน · ไม่บอกเวลาคาดการณ์ |
 | เข้าด้วย Google ในแอปร้านค้า | ร้านค้า | โค้ดมีแล้ว | เจ้าของต้องสร้าง OAuth client ของ `com.kintaewnee.shop` + SHA-1 |
 | วันหยุดร้านแบบปฏิทิน | ทั้งสอง | ร้าน: `HolidayViews.swift` · ลูกค้า: `ShopExtras.swift` PartClosureBox | ร้าน: `closures[]` เพิ่ม `at [นาทีเริ่ม,จบ]` `only [บริการ]` `ahead 3/7/14` · แอปใหม่ต้องส่ง `at` และ `only` เสมอ (ไม่มี = null) ถ้าไม่ส่งเซิร์ฟเวอร์เก็บค่าเดิมให้ · ลูกค้า: `shop.closure_part {from,to,note,at,only,now}` ใน `GET /shops/:id` |
 | สวิตช์เปิด/ปิดรับงานของพนักงาน | ร้านค้า | `DutyViews.swift` · `DutySwitch.tsx` | `POST /shop/duty {on}` · `GET /shop` และ `GET /shop/deliveries` มี `on_duty` (true/false · เจ้าของ = null) · `GET /shop/staff` และ `/shop/staff/couriers` มี `on_duty` 0/1 · มอบงานให้คนที่ปิดอยู่ได้ 409 |
