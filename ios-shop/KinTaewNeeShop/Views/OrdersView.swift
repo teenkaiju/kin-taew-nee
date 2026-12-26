@@ -184,6 +184,7 @@ struct OrderCard: View {
     }
 
     private var pay: (String, Pill.Tone)? {
+        if order.free { return ("ฟรี ไม่ต้องเก็บเงิน", .ok) }
         if order.payshop { return ("จ่ายที่ร้าน · เป๋าตัง", .gray) }
         if order.autoPassed { return ("สลิปผ่านอัตโนมัติ", .ok) }
         if order.status == "slip_review" { return order.slipCheck?.amountMatch == false ? ("ยอดไม่ตรง", .bad) : ("รอเช็กยอด", .warn) }
@@ -251,28 +252,28 @@ struct OrderCard: View {
         if o.status == "slip_review" {
             if o.payshop {
                 Text("ลูกค้าแจ้งว่าจ่ายผ่านเป๋าตัง \(baht(o.total)) แล้ว เช็กยอดในแอปถุงเงินก่อนกดยืนยัน").hint()
-            } else {
+            } else if !o.free {
                 slip
                 if !o.autoPassed { Text("เช็กในแอปธนาคารว่าเงิน \(baht(o.total)) เข้าจริงก่อนกดยืนยัน").hint() }
             }
             Button(o.autoPassed ? "รับออเดอร์ · เริ่มทำ" : "เงินเข้าแล้ว · เริ่มทำ") { go("confirm-payment") }.buttonStyle(PrimaryButtonStyle())
             HStack(spacing: 8) {
-                Button(o.payshop ? "ไม่พบเงินเข้า · ยกเลิก" : "เงินไม่เข้า · ยกเลิก") { onSheet(.notPaid(o)) }.buttonStyle(SecondaryButtonStyle(danger: true))
+                if !o.free { Button(o.payshop ? "ไม่พบเงินเข้า · ยกเลิก" : "เงินไม่เข้า · ยกเลิก") { onSheet(.notPaid(o)) }.buttonStyle(SecondaryButtonStyle(danger: true)) }
                 chat
             }
             if !o.payshop {
-                Button("ทำให้ไม่ได้ · คืนเงิน") { onSheet(.refund(o)) }
+                Button(o.free ? "ยกเลิกออเดอร์" : "ทำให้ไม่ได้ · คืนเงิน") { onSheet(.refund(o)) }
                     .font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity, minHeight: 40)
             }
         } else {
-            if o.status == "preparing", o.autoPassed { slip }
+            if o.status == "preparing", o.autoPassed, !o.free { slip }
             if let next = o.next { Button(next) { go("advance") }.buttonStyle(PrimaryButtonStyle()) }
             HStack(spacing: 8) {
-                if o.status == "preparing", o.autoPassed {
+                if o.status == "preparing", o.autoPassed, !o.free {
                     Button("เงินไม่เข้า") { onSheet(.notPaid(o)) }.buttonStyle(SecondaryButtonStyle(danger: true))
                 }
                 if o.status == "preparing" || o.status == "ready" {
-                    Button("ทำให้ไม่ได้ · คืนเงิน") { onSheet(.refund(o)) }.buttonStyle(SecondaryButtonStyle(danger: true))
+                    Button(o.free ? "ยกเลิกออเดอร์" : "ทำให้ไม่ได้ · คืนเงิน") { onSheet(.refund(o)) }.buttonStyle(SecondaryButtonStyle(danger: true))
                 } else {
                     Spacer()
                 }

@@ -179,7 +179,9 @@ export default function WideCart({ f }: { f: Checkout }) {
         <div className="w-total-row">
           <span className="txt">
             <span>{prices}</span>
-            {f.payshopOk ? (
+            {quote?.total === 0 ? (
+              <span>{t("ไม่ต้องจ่าย")}</span>
+            ) : f.payshopOk ? (
               <select aria-label={t("วิธีจ่ายเงิน")} value={f.payMethod} onChange={(e) => f.setPayMethod(e.target.value as typeof f.payMethod)}>
                 <option value="promptpay">{t("จ่ายพร้อมเพย์เข้าร้าน")}</option>
                 <option value="payshop">{t("จ่ายตรงกับร้าน (เป๋าตัง)")}</option>
@@ -194,7 +196,7 @@ export default function WideCart({ f }: { f: Checkout }) {
         </div>
         <button className="w-btn brand xl" disabled={!f.busy && !!f.me?.user && !f.canOrder} aria-busy={f.busy} onClick={f.placeOrder}>
           <PressLabel state={f.press.state} busyText={t("กำลังสร้างออเดอร์…")}>
-            {!f.me?.user ? t("เข้าสู่ระบบเพื่อสั่ง") : f.payMethod === "payshop" ? t("ไปจ่ายในเป๋าตัง") : t("ไปจ่ายเงิน")}
+            {!f.me?.user ? t("เข้าสู่ระบบเพื่อสั่ง") : quote?.total === 0 ? t("สั่งเลย") : f.payMethod === "payshop" ? t("ไปจ่ายในเป๋าตัง") : t("ไปจ่ายเงิน")}
           </PressLabel>
         </button>
       </div>

@@ -299,7 +299,7 @@ function Track({ data, reload, error, problem, canReport, onChat }: Props) {
       </div>
       {order.status === "slip_review" && order.pay_method !== "payshop" && !refunding && (
         <Link href={`/o/${order.id}/cancel`} className="ph-link bad">
-          {t("ยกเลิกและขอเงินคืน")}
+          {order.total === 0 ? t("ยกเลิกออเดอร์") : t("ยกเลิกและขอเงินคืน")}
         </Link>
       )}
       <ErrorBox message={bad ?? error} />
@@ -394,7 +394,8 @@ function heroLines({ order, queue: q }: OrderData): string[] {
   const out: string[] = [];
   if (order.status === "slip_review") {
     const m = q?.slip_wait_min ?? 0;
-    if (order.pay_method === "payshop") out.push(t("ร้านเช็กยอดในแอปถุงเงิน แล้วกดยืนยัน"));
+    if (order.total === 0) out.push(t("ออเดอร์ฟรี ไม่ต้องจ่าย"));
+    else if (order.pay_method === "payshop") out.push(t("ร้านเช็กยอดในแอปถุงเงิน แล้วกดยืนยัน"));
     else if (order.slip_check?.auto_passed) out.push(m ? t("สลิปผ่านแล้ว {0}ก่อน", { 0: waitText(m) }) : t("สลิปผ่านแล้ว"));
     else out.push(m ? t("ส่งสลิปแล้ว {0}ก่อน", { 0: waitText(m) }) : t("ส่งสลิปแล้ว ร้านกำลังตรวจ"));
   }
@@ -437,7 +438,7 @@ function SlipNotices({ data: { order, queue } }: { data: OrderData }) {
 /** ขั้นของออเดอร์พร้อมเวลาเท่าที่ระบบเก็บไว้ (ขั้นกำลังทำไม่มีเวลาแยก) */
 function OrderSteps({ order: o }: { order: OrderData["order"] }) {
   const steps: [string, number | null | undefined][] = [
-    [o.pay_method === "payshop" ? t("แจ้งจ่ายแล้ว") : t("จ่ายแล้ว"), o.slip_uploaded_at ?? o.paid_claimed_at],
+    [o.total === 0 ? t("สั่งแล้ว") : o.pay_method === "payshop" ? t("แจ้งจ่ายแล้ว") : t("จ่ายแล้ว"), o.slip_uploaded_at ?? o.paid_claimed_at],
     [t("ร้านรับออเดอร์"), o.paid_at],
     [t("กำลังทำ"), null],
   ];

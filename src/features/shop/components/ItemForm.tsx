@@ -113,7 +113,8 @@ export function ItemForm({
   }, [name]);
   const chips = [...d.ingredients, ...suggest.filter((x) => !d.ingredients.includes(x))];
   const src = preview ?? (item?.image_url ? thumbUrl(item.image_url) : null);
-  const satang = Math.round(Number(d.price) * 100);
+  // 0 บาทตั้งได้ (เมนูฟรี หรือราคาขึ้นกับตัวเลือก) แต่ต้องใส่เลขมา
+  const satang = String(d.price).trim() === "" ? NaN : Math.round(Number(d.price) * 100);
 
   async function addCat() {
     const n = newCat?.trim();
@@ -132,7 +133,7 @@ export function ItemForm({
 
   async function save(more: boolean) {
     if (!name) return setError(t("ใส่ชื่อเมนูก่อน"));
-    if (!(satang > 0)) return setError(t("ใส่ราคาก่อน"));
+    if (!(satang >= 0)) return setError(t("ใส่ราคาก่อน"));
     setBusy(true);
     setError(null);
     const json = {
@@ -261,7 +262,7 @@ export function ItemForm({
           </label>
           <label className="field">
             {t("ราคา (บาท)")}
-            <input className="input" type="number" min="1" step="0.5" inputMode="decimal" value={d.price} onChange={(e) => set({ price: e.target.value })} />
+            <input className="input" type="number" min="0" step="0.5" inputMode="decimal" value={d.price} onChange={(e) => set({ price: e.target.value })} />
           </label>
         </div>
       </div>
@@ -358,7 +359,7 @@ export function ItemForm({
         <Switch on={d.available} label={t("เปิดขายทันที")} onChange={() => set({ available: !d.available })} />
       </div>
 
-      {name && satang > 0 && (
+      {name && satang >= 0 && (
         <section>
           <h3>{t("ลูกค้าเห็นแบบนี้")}</h3>
           <div className={`mi-preview${d.available ? "" : " off"}`}>

@@ -295,7 +295,7 @@ function Cooking({ data }: { data: OrderData }) {
   const short = slip && o.slip_check?.amount_match === false && o.slip_check.amount_read != null;
   const line = slip
     ? [
-        o.slip_check?.auto_passed ? t("สลิปผ่านแล้ว รอร้านรับออเดอร์") : t("ร้านกำลังเช็กยอดเงิน"),
+        o.total === 0 ? t("ออเดอร์ฟรี รอร้านรับออเดอร์") : o.slip_check?.auto_passed ? t("สลิปผ่านแล้ว รอร้านรับออเดอร์") : t("ร้านกำลังเช็กยอดเงิน"),
         !!q?.slip_wait_min && t("ส่งมาแล้ว {0}", { 0: waitText(q.slip_wait_min ?? 0) }),
       ]
     : o.pickup_at
@@ -324,7 +324,7 @@ function Cooking({ data }: { data: OrderData }) {
       {o.method === "dinein" && (data.rounds?.length ?? 0) > 0 && <TableRounds data={data} />}
       {slip && o.pay_method !== "payshop" ? (
         <Link href={`/o/${o.id}/cancel`} className="w-link bad">
-          {t("ยกเลิกและขอเงินคืน")}
+          {o.total === 0 ? t("ยกเลิกออเดอร์") : t("ยกเลิกและขอเงินคืน")}
         </Link>
       ) : (
         <span className="small muted">{t("ถ้าอยากเปลี่ยนหรือยกเลิก คุยกับร้านในแชทได้")}</span>

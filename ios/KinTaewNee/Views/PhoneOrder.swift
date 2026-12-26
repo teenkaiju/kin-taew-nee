@@ -72,7 +72,7 @@ extension OrderView {
                 }
                 more(d, showWay: o.status != "ready")
                 if o.status == "slip_review" && o.payMethod != "payshop" && !refunding {
-                    Button("ยกเลิกและขอเงินคืน") { showCancel = true }
+                    Button(o.free ? "ยกเลิกออเดอร์" : "ยกเลิกและขอเงินคืน") { showCancel = true }
                         .font(.noto(15, .callout, .semibold)).foregroundStyle(Theme.bad).frame(minHeight: 44)
                 }
                 ErrorBanner(message: error)
@@ -163,6 +163,7 @@ extension OrderView {
         switch o.status {
         case "slip_review":
             let m = q?.slipWaitMin ?? 0
+            if o.free { out.append("ออเดอร์ฟรี ไม่ต้องจ่าย"); break }
             if o.payMethod == "payshop" { break }
             out.append((o.slipCheck?.autoPassed == true ? "สลิปผ่านแล้ว" : "ส่งสลิปแล้ว") + (m > 0 ? " \(m) นาทีก่อน" : ""))
         case "preparing", "delivering":
@@ -263,7 +264,7 @@ struct OrderSteps: View {
     let order: OrderDetail.Order
 
     private var steps: [(title: String, at: Int?)] {
-        let paid = (order.payMethod == "payshop" ? "แจ้งจ่ายแล้ว" : "จ่ายแล้ว", order.slipUploadedAt ?? order.paidClaimedAt)
+        let paid = (order.free ? "สั่งแล้ว" : order.payMethod == "payshop" ? "แจ้งจ่ายแล้ว" : "จ่ายแล้ว", order.slipUploadedAt ?? order.paidClaimedAt)
         let took = ("ร้านรับออเดอร์", order.paidAt)
         switch order.method {
         case "delivery": return [paid, took, ("กำลังทำ", nil), ("กำลังไปส่ง", order.readyAt), ("ส่งถึงแล้ว", nil)]

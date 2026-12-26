@@ -88,7 +88,7 @@ struct PhoneIncoming: View {
                 Rectangle().fill(Theme.line).frame(height: 1)
                 HStack(spacing: 8) {
                     if o.slipOK {
-                        Label("จ่ายครบแล้ว", systemImage: "checkmark").font(.b(16, .bold)).foregroundStyle(Theme.ok)
+                        Label(o.paidText, systemImage: "checkmark").font(.b(16, .bold)).foregroundStyle(Theme.ok)
                     } else {
                         PhoneAlert(text: o.slipIssue ?? "ต้องตรวจสลิป", soft: o.payshop)
                     }
@@ -104,7 +104,7 @@ struct PhoneIncoming: View {
                     } then: { await close("รับ #\(o.code) แล้ว") }
                 }
                 HStack(spacing: 8) {
-                    if !o.payshop { Button("ดูสลิป") { slip(o) } }
+                    if !o.payshop, !o.free { Button("ดูสลิป") { slip(o) } }
                     Button { chat(o) } label: { Label("แชท", systemImage: "bubble.left") }
                     Button("มีปัญหา") {
                         Chime.shared.stop()
@@ -207,7 +207,7 @@ struct PhoneIncoming: View {
             HStack(spacing: 8) {
                 if o.slipOK {
                     Text(baht(o.total)).font(.b(17, .bold))
-                    Label("จ่ายครบ", systemImage: "checkmark").font(.b(14, .bold)).foregroundStyle(Theme.ok).labelStyle(.titleAndIcon)
+                    Label(o.free ? "ฟรี" : "จ่ายครบ", systemImage: "checkmark").font(.b(14, .bold)).foregroundStyle(Theme.ok).labelStyle(.titleAndIcon)
                 } else {
                     PhoneAlert(text: o.payshop ? "\(baht(o.total)) เช็กแอปถุงเงิน" : o.slipGap.map { "สลิป\($0 > 0 ? "ขาด" : "เกิน") \(baht(abs($0)))" } ?? o.slipIssue ?? "ต้องตรวจ", soft: o.payshop)
                 }

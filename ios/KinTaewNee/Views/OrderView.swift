@@ -177,7 +177,7 @@ struct OrderView: View {
         }
 
         if o.status == "slip_review" && o.payMethod != "payshop" && !refunding {
-            Button("ยกเลิกและขอเงินคืน") { showCancel = true }
+            Button(o.free ? "ยกเลิกออเดอร์" : "ยกเลิกและขอเงินคืน") { showCancel = true }
                 .frame(maxWidth: .infinity)
                 .foregroundStyle(Theme.bad)
         }

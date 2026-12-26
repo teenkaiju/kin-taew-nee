@@ -559,7 +559,7 @@ struct PhoneProblem: View {
     }
 
     /// บอกว่าเงินไม่เข้าได้เฉพาะตอนยังไม่มีคนยืนยันเงิน (ตรงกับเซิร์ฟเวอร์)
-    private var canUnpaid: Bool { order.status == "slip_review" || (order.status == "preparing" && order.autoPassed) }
+    private var canUnpaid: Bool { !order.free && (order.status == "slip_review" || (order.status == "preparing" && order.autoPassed)) }
     private var items: [(id: String, name: String)] {
         var seen = Set<String>()
         return order.items.compactMap { i in i.menuItemId.flatMap { seen.insert($0).inserted ? (id: $0, name: i.name) : nil } }
@@ -588,7 +588,7 @@ struct PhoneProblem: View {
                 if let why { Text(note(why)).font(.b(14)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 12) }
                 ActButton(title: "ยกเลิกออเดอร์", look: .red, height: 54, size: 17, radius: 27) { await send() } then: {
                     dismiss()
-                    Toast.show("ยกเลิก #\(order.code) แล้ว" + (why == .unpaid ? "" : " เรื่องคืนเงินอยู่ในเพิ่มเติม"), good: true)
+                    Toast.show("ยกเลิก #\(order.code) แล้ว" + (why == .unpaid || order.free ? "" : " เรื่องคืนเงินอยู่ในเพิ่มเติม"), good: true)
                     await store.resync()
                 }
                 .disabled(!ready)
@@ -600,6 +600,7 @@ struct PhoneProblem: View {
     }
 
     private func note(_ w: Why) -> String {
+        if order.free { return "ออเดอร์ฟรี ไม่ต้องคืนเงิน" }
         guard w == .unpaid else { return "ลูกค้าจ่ายแล้ว ร้านต้องโอนคืน \(baht(order.total)) ภายใน 24 ชม. หลังลูกค้าส่งบัญชีมา" }
         if let gap = order.slipGap, gap > 0 { return "ถ้ามีเงินเข้ามาบางส่วน ตกลงคืนกับลูกค้าในแชท ระบบไม่เปิดเรื่องคืนเงินให้" }
         return "ใช้เมื่อไม่พบเงินเข้า \(baht(order.total)) ร้านไม่ต้องโอนคืน"

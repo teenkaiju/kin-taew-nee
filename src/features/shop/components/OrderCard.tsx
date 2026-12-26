@@ -146,7 +146,9 @@ export function OrderCard({
         ? o.table_label
         : `${o.customer_name} · ${METHOD_TH[o.method]}`;
   const next = CARD_NEXT[o.method][o.status];
-  const canUnpaid = review || (o.status === "preparing" && auto);
+  // ยอด 0 บาท: ไม่มีสลิป ไม่มีเงินให้คืน
+  const free = o.total === 0;
+  const canUnpaid = !free && (review || (o.status === "preparing" && auto));
   const canRefund = (review && !payshop) || o.status === "preparing" || o.status === "ready";
 
   /** ไม่พบเงินเข้า: ไม่ต้องคืนเงิน ระบบแจ้งแอดมิน */
@@ -170,8 +172,10 @@ export function OrderCard({
   /** ลูกค้าจ่ายแล้วแต่ร้านทำให้ไม่ได้ → เปิดเรื่องคืนเงิน */
   const askRefund = async () => {
     const r = await shopAsk({
-      title: t("ทำ #{0} ให้ไม่ได้ ต้องคืนเงินลูกค้า?", { 0: o.code }),
-      body: t('ลูกค้าจ่ายแล้ว ออเดอร์จะย้ายไป "ต้องโอนเงินคืน" ร้านต้องโอนคืน {0} ให้ลูกค้า ภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน', { 0: baht(o.total) }),
+      title: free ? t("ยกเลิก #{0}?", { 0: o.code }) : t("ทำ #{0} ให้ไม่ได้ ต้องคืนเงินลูกค้า?", { 0: o.code }),
+      body: free
+        ? t("ออเดอร์ฟรี ไม่ต้องคืนเงิน ลูกค้าจะเห็นเหตุผลที่เลือก")
+        : t('ลูกค้าจ่ายแล้ว ออเดอร์จะย้ายไป "ต้องโอนเงินคืน" ร้านต้องโอนคืน {0} ให้ลูกค้า ภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน', { 0: baht(o.total) }),
       reason: {
         label: t("เหตุผล (ลูกค้าเห็น)"),
         value: t("ของหมด"),
@@ -184,7 +188,7 @@ export function OrderCard({
         showWhen: t("ของหมด"),
         items: [...new Map(o.items.filter((i) => i.menu_item_id).map((i) => [i.menu_item_id!, { id: i.menu_item_id!, label: i.name }])).values()],
       },
-      ok: t("ยกเลิกและคืนเงิน"),
+      ok: free ? t("ยกเลิกออเดอร์") : t("ยกเลิกและคืนเงิน"),
       cancel: t("ทำต่อ"),
       danger: true,
     });
@@ -233,7 +237,7 @@ export function OrderCard({
       <div className="sa-oc-foot">
         <div className="sa-sum">
           <span>{o.discount || o.promo_discount ? t("รวม (หักส่วนลดแล้ว)") : t("รวม")}</span>
-          <strong>{baht(o.total)}</strong>
+          <strong>{free ? t("ฟรี ไม่ต้องเก็บเงิน") : baht(o.total)}</strong>
         </div>
         {o.customer_flagged && review && (
           <span className="sa-alert">
@@ -338,7 +342,14 @@ export function OrderCard({
             />
           )}
           {canRefund && (
-            <SheetRow icon="back" danger disabled={busy} label={t("ทำให้ไม่ได้ · คืนเงิน")} sub={t("ของหมด ทำไม่ทัน หรือลูกค้าขอยกเลิก")} onClick={pick(askRefund)} />
+            <SheetRow
+              icon="back"
+              danger
+              disabled={busy}
+              label={free ? t("ยกเลิกออเดอร์") : t("ทำให้ไม่ได้ · คืนเงิน")}
+              sub={t("ของหมด ทำไม่ทัน หรือลูกค้าขอยกเลิก")}
+              onClick={pick(askRefund)}
+            />
           )}
           {!canUnpaid && !canRefund && !(o.method === "delivery" && o.phone) && <p className="sa-note-text">{t("ออเดอร์ขั้นนี้ยกเลิกไม่ได้แล้ว คุยกับลูกค้าในแชท")}</p>}
         </Sheet>
