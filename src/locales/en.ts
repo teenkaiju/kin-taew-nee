@@ -2498,8 +2498,14 @@ export const EN: Record<string, string> = {
   ลบบัญชี: "Delete account",
   ลบบัญชีแล้ว: "Account deleted",
   จะเกิดอะไรขึ้น: "What happens",
-  "ลบชื่อ อีเมล เบอร์ ที่อยู่ส่ง บัญชีรับเงินคืน ร้านโปรด แชท และแจ้งเตือน · ออเดอร์ที่ยังไม่จ่ายถูกยกเลิก · ออเดอร์เก่าเก็บไว้แบบไม่มีข้อมูลส่วนตัว (ร้านใช้ทำบัญชี) · ออกจากระบบทุกเครื่อง · กู้คืนไม่ได้":
-    "Deletes your name, email, phone, delivery address, refund account, favorites, chats and notifications · unpaid orders are cancelled · past orders stay without personal data (shops need them for their books) · signs you out everywhere · can't be undone",
+  "ลบชื่อ อีเมล เบอร์ ที่อยู่ส่ง ข้อมูลการกิน (แพ้อาหาร) บัญชีรับเงินคืน ร้านโปรด แชท และแจ้งเตือน · ออเดอร์ที่ยังไม่จ่ายถูกยกเลิก · ออเดอร์เก่าและสลิปเก็บไว้แบบไม่มีชื่อหรือข้อมูลติดต่อ (ร้านใช้ทำบัญชี) · ออกจากระบบทุกเครื่อง · กู้คืนไม่ได้":
+    "Deletes your name, email, phone, delivery address, food info (allergies), refund account, favorites, chats and notifications · unpaid orders are cancelled · past orders and slips stay without your name or contact details (shops need them for their books) · signs you out everywhere · can't be undone",
+  ขั้นตอนลบบัญชี: "How to delete your account",
+  "เข้าสู่ระบบด้วยบัญชีที่จะลบ (ปุ่มด้านล่าง)": "Sign in with the account you want to delete (button below)",
+  'กลับมาที่หน้านี้ พิมพ์ "ลบบัญชี" แล้วกด "ลบบัญชีถาวร"': 'Back on this page, type "Delete account" and tap "Delete account permanently"',
+  "ในแอปกินแถวนี้ ลบได้ที่ บัญชี › ลบบัญชี": "In the Kin Taew Nee app: Account › Delete account",
+  เข้าสู่ระบบเพื่อลบบัญชี: "Sign in to delete your account",
+  "เข้าสู่ระบบไม่ได้? ส่งอีเมลขอลบบัญชีจากอีเมลที่ใช้สมัครมาที่": "Can't sign in? Email a deletion request from the address you signed up with to",
   ลบได้เมื่อ: "You can delete when",
   ไม่มีออเดอร์ที่จ่ายแล้วแต่ยังไม่จบ: "No paid order still in progress",
   ไม่มีเรื่องคืนเงินที่ยังไม่ปิด: "No open refund",
