@@ -200,6 +200,8 @@ extension ShopOrder {
             let s = Int(date.timeIntervalSince1970)
             out.append(BKK.isToday(s) ? .init(tone: .ok, text: "โอนวันนี้") : .init(tone: .warn, text: "โอนวันที่ \(BKK.day(s))"))
         } else { out.append(.init(tone: .warn, text: "สลิปไม่บอกวันที่โอน")) }
+        // ช้าหรือผิดเวลาอยู่ใน crossLines แล้ว
+        if let line = c?.timeLine, line.1 != .bad { out.append(.init(tone: line.1 == .ok ? .ok : .warn, text: line.0)) }
         for t in c?.crossLines ?? [] { out.append(.init(tone: .bad, text: t)) }
         if c?.uploadedAfterQrExpiry == true || c?.withinQrTime == false { out.append(.init(tone: .warn, text: "แนบหลัง QR หมดอายุ")) }
         // ข้อที่ผิดขึ้นก่อน จะได้ไม่ตกไปอยู่ใต้จอ

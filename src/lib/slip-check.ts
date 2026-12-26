@@ -1,6 +1,6 @@
 import { t } from "@/lib/i18n.ts";
-import type { SlipReason } from "@shared/slip.ts";
-import type { SlipCross } from "@shared/slip-cross.ts";
+import { bkkDate, bkkTime, type SlipReason } from "@shared/slip.ts";
+import type { SlipCross, SlipTransfer } from "@shared/slip-cross.ts";
 
 /** ผลตรวจสลิปที่เก็บไว้กับออเดอร์ / รายการเติม Token (ของเก่าก่อนมี verdict มีแค่ qr_read) */
 export type StoredSlipCheck = {
@@ -22,6 +22,8 @@ export type StoredSlipCheck = {
   amount_match?: boolean | null;
   /** ตัวหนังสือบนรูปเทียบกับ QR ชื่อบัญชีร้าน และเวลาที่สั่ง (ร้านเห็นอย่างเดียว) */
   cross?: SlipCross;
+  /** วันเวลาโอนบนรูปเทียบกับอายุ QR 10 นาที (ร้านเห็นอย่างเดียว) */
+  transfer?: SlipTransfer;
 } | null;
 
 const thb = (satang: number) => `${(satang / 100).toLocaleString("th-TH", { maximumFractionDigits: 2 })}฿`;
@@ -42,6 +44,19 @@ export function slipAmountLine(c: StoredSlipCheck): [string, "ok" | "warn" | "ba
   return [t("อ่านยอดในสลิปไม่ได้ เช็กยอดในแอปธนาคาร"), "warn"];
 }
 
+/** บรรทัดเวลาโอนสำหรับร้าน: [ข้อความ, โทน] · null = สลิปก่อนมีการอ่านเวลา */
+export function slipTimeLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad"] | null {
+  const x = c?.transfer;
+  if (!x) return null;
+  if (x.state === "unread") return [t("อ่านเวลาโอนในรูปไม่ได้ ดูวันเวลาบนสลิป"), "warn"];
+  if (x.at == null) return [t("วันที่โอนในรูปไม่ตรงกับตอนสั่ง"), "bad"];
+  // คนละวันกับกำหนด (โอนข้ามเที่ยงคืน หรือสลิปเก่า) ให้เห็นวันที่ด้วย
+  const at = bkkDate(x.at) === bkkDate(x.by) ? bkkTime(x.at) : `${slipDateText(bkkDate(x.at))} ${bkkTime(x.at)}`;
+  if (x.state === "ok") return [t("โอน {0} ทันเวลา", { 0: at }), "ok"];
+  if (x.state === "late") return [t("โอนช้าเกิน 10 นาที: โอน {0} ต้องก่อน {1}", { 0: at, 1: bkkTime(x.by) }), "bad"];
+  return [t("เวลาโอนในรูป {0} ไม่ตรงกับตอนสั่ง", { 0: at }), "bad"];
+}
+
 /** ข้อมูลบนรูปที่ไม่ตรง ร้านต้องตรวจเพิ่ม · ว่าง = ไม่มีข้อที่ขัดกัน */
 export function slipCrossLines(c: StoredSlipCheck): string[] {
   const x = c?.cross;
@@ -49,15 +64,17 @@ export function slipCrossLines(c: StoredSlipCheck): string[] {
   return [
     x.payee === "mismatch" && t("ชื่อผู้รับในรูปไม่ตรงกับบัญชีร้าน"),
     x.ref === "mismatch" && t("เลขอ้างอิงในรูปไม่ตรงกับ QR"),
-    x.time === "mismatch" && t("เวลาโอนในรูปไม่ตรงกับตอนสั่ง"),
+    x.time === "mismatch" && (slipTimeLine(c)?.[0] ?? t("เวลาโอนในรูปไม่ตรงกับตอนสั่ง")),
   ].filter((s): s is string => !!s);
 }
 
 /** สลิปที่ยังไม่ผ่านครบ แต่ QR ถูกต้องและไม่ซ้ำ: บอกเฉพาะเรื่องที่ร้านต้องดูเอง (ไม่ขึ้นว่า "ถูกต้อง" ในบรรทัดเตือน) */
 export function slipReasonLine(c: StoredSlipCheck): string | null {
   if (!c || c.duplicate || c.verdict !== "warn") return null;
-  return [...slipCrossLines(c), ...(c.reasons ?? []).map(reasonText)].join(" · ") || null;
+  return [...slipCrossLines(c), ...unreadTime(c), ...(c.reasons ?? []).map(reasonText)].join(" · ") || null;
 }
+
+const unreadTime = (c: StoredSlipCheck) => (c?.transfer?.state === "unread" ? [slipTimeLine(c)![0]] : []);
 
 const reasonText = (r: SlipReason) =>
   r === "bank_unknown" ? t("ธนาคารที่ระบบไม่รู้จัก") : r === "date_unknown" ? t("QR ธนาคารนี้ไม่มีวันที่ ดูวันที่โอนในแอปธนาคาร") : t("แนบหลัง QR หมดอายุ ดูเวลาโอนในแอปธนาคาร");
@@ -75,9 +92,10 @@ export function slipCheckLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad
   const bank = c.bank_name ?? t("รหัสธนาคาร {0}", { 0: c.bank_code ?? "-" });
   const ref = c.ref_tail ? t("เลขอ้างอิงลงท้าย {0}", { 0: c.ref_tail }) : "";
   const date = c.slip_date ? t("โอนวันที่ {0} ตรงกับรายการ", { 0: slipDateText(c.slip_date) }) : "";
-  const base = [t("QR สลิปถูกต้อง ไม่ซ้ำ"), t("โอนจาก {0}", { 0: bank }), date, ref].filter(Boolean).join(" · ");
+  const time = c.transfer?.state === "ok" ? slipTimeLine(c)![0] : "";
+  const base = [t("QR สลิปถูกต้อง ไม่ซ้ำ"), t("โอนจาก {0}", { 0: bank }), date, time, ref].filter(Boolean).join(" · ");
   if (c.verdict === "pass") return [`✓ ${base}`, "ok"];
-  const why = [...slipCrossLines(c), ...(c.reasons ?? []).map(reasonText)];
+  const why = [...slipCrossLines(c), ...unreadTime(c), ...(c.reasons ?? []).map(reasonText)];
   return [`! ${[base, ...why].join(" · ")}`, "warn"];
 }
 

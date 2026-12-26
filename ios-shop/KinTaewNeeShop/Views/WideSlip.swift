@@ -184,6 +184,8 @@ struct SlipScreen: View {
             let s = Int(date.timeIntervalSince1970)
             out.append(BKK.isToday(s) ? (.ok, "โอนวันนี้") : (.warn, "โอนวันที่ \(BKK.day(s))"))
         } else { out.append((.warn, "สลิปไม่บอกวันที่โอน")) }
+        // ช้าหรือผิดเวลาอยู่ใน crossLines แล้ว
+        if let line = c?.timeLine, line.1 != .bad { out.append((line.1 == .ok ? .ok : .warn, line.0)) }
         for t in c?.crossLines ?? [] { out.append((.bad, t)) }
         if c?.uploadedAfterQrExpiry == true || c?.withinQrTime == false { out.append((.warn, "แนบหลัง QR หมดอายุ")) }
         return out.filter { $0.0 == .bad } + out.filter { $0.0 != .bad }

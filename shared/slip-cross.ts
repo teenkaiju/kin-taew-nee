@@ -1,4 +1,4 @@
-/** เทียบตัวหนังสือบนรูปสลิปกับ QR บัญชีร้าน และเวลาที่สั่ง (ฟังก์ชันล้วน)
+/** เทียบตัวหนังสือบนรูปสลิปกับ QR บัญชีร้าน และอายุ QR 10 นาที (ฟังก์ชันล้วน)
  *
  * ไม่ตรง = เตือนร้านให้ดูเพิ่ม ไม่ปฏิเสธสลิปเอง เพราะธนาคารย่อชื่อ ปิดบางตัวอักษร และระบบอ่านผิดได้
  * ไม่แน่ใจ = null เสมอ (ไม่ขึ้นเตือน) · กันไม่ได้: โอนจริงแล้วแต่งยอดในรูป ร้านต้องเช็กเงินเข้าเอง
@@ -8,6 +8,10 @@ import { slipDateMatches } from "./slip.ts";
 export type SlipText = { ref: string | null; to: string | null; date: string | null; time: string | null };
 export type CrossMark = "match" | "mismatch" | null;
 export type SlipCross = { ref: CrossMark; payee: CrossMark; time: CrossMark };
+/** เวลาโอนบนรูปเทียบกับอายุ QR (10 นาที)
+ * ok = ทัน · late = โอนหลัง QR หมดอายุ · wrong = ก่อนสั่ง หรือหลังแนบสลิป (เป็นไปไม่ได้) · unread = อ่านวันเวลาไม่ครบ
+ * at = เวลาโอนที่อ่านได้ · by = ต้องโอนก่อนเวลานี้ (unix) */
+export type SlipTransfer = { state: "ok" | "late" | "wrong" | "unread"; at: number | null; by: number };
 
 /** คำตอบของโมเดล (JSON) → ข้อความแต่ละช่อง · อ่านไม่ได้ = null ทุกช่อง */
 export function parseSlipText(raw: unknown): SlipText {
@@ -113,25 +117,30 @@ export function printedDate(s: string | null): string | null {
   return at.toISOString().slice(0, 10);
 }
 
-/** นาฬิกาธนาคารกับระบบต่างกันได้ */
-const SLACK = 10 * 60;
+/** สลิปพิมพ์แค่ชั่วโมง:นาที (ปัดลงได้ถึง 59 วินาที) และนาฬิกาธนาคารเดินต่างกันเล็กน้อย */
+const SLACK_BEFORE = 120;
+const SLACK_AFTER = 60;
 
-/** เวลาโอนบนรูปต้องอยู่หลังสั่ง และไม่เกินตอนแนบสลิป */
-export function timeMark(read: Pick<SlipText, "date" | "time">, orderedAt: number, sentAt: number): CrossMark {
+/** เวลาโอนต้องอยู่หลังสั่ง และก่อน QR หมดอายุ (payBy = qr_expires_at ล่าสุด · ขอ QR ใหม่แล้วนับอายุใหม่) */
+export function transferTime(read: Pick<SlipText, "date" | "time">, o: { orderedAt: number; payBy: number; sentAt: number }): SlipTransfer {
   const day = printedDate(read.date);
-  if (!day) return null;
+  if (!day) return { state: "unread", at: null, by: o.payBy };
   const c = /(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s*(am|pm)?/i.exec(read.time ?? "");
-  if (!c || +c[1] > 23 || +c[2] > 59) return slipDateMatches(day, orderedAt, sentAt) ? "match" : "mismatch";
+  // มีแต่วันที่: ผิดวันบอกได้เลย ถูกวันแต่ไม่รู้เวลา = ให้ร้านดูเอง
+  if (!c || +c[1] > 23 || +c[2] > 59) return { state: slipDateMatches(day, o.orderedAt, o.payBy) ? "unread" : "wrong", at: null, by: o.payBy };
   const hour = c[3] ? (+c[1] % 12) + (c[3].toLowerCase() === "pm" ? 12 : 0) : +c[1];
   const at = Date.parse(`${day}T00:00:00Z`) / 1000 - 7 * 3600 + hour * 3600 + +c[2] * 60;
-  return at >= orderedAt - SLACK && at <= sentAt + SLACK ? "match" : "mismatch";
+  const state = at < o.orderedAt - SLACK_BEFORE || at > o.sentAt + SLACK_BEFORE ? "wrong" : at > o.payBy + SLACK_AFTER ? "late" : "ok";
+  return { state, at, by: o.payBy };
 }
+
+const TIME_MARK = { ok: "match", late: "mismatch", wrong: "mismatch", unread: null } as const;
 
 export function crossCheck(
   read: SlipText,
-  o: { qr: { bankCode: string; transRef: string }; payee: string; shopName: string; orderedAt: number; sentAt: number }
+  o: { qr: { bankCode: string; transRef: string }; payee: string; shopName: string; transfer: SlipTransfer }
 ): SlipCross {
-  return { ref: refMark(read.ref, o.qr), payee: payeeMark(read.to, o.payee, o.shopName), time: timeMark(read, o.orderedAt, o.sentAt) };
+  return { ref: refMark(read.ref, o.qr), payee: payeeMark(read.to, o.payee, o.shopName), time: TIME_MARK[o.transfer.state] };
 }
 
 export const crossBad = (c: SlipCross | null | undefined) => !!c && (c.ref === "mismatch" || c.payee === "mismatch" || c.time === "mismatch");

@@ -6,6 +6,9 @@ import worker from "../../worker/index.ts";
 import { crc16, tlv } from "../../worker/lib/emv.ts";
 import { bkkDate } from "../../shared/slip.ts";
 
+/** เวลาไทยตอนนี้ (สลิปจำลองต้องมีเวลาโอนใน 10 นาที) */
+const bkkNow = () => new Date(Date.now() + 7 * 3600_000).toISOString();
+
 const ORIGIN = "https://kin-taew-nee.kintaewnee.workers.dev";
 let env: Record<string, unknown>;
 let raw: ReturnType<typeof makeD1>["raw"];
@@ -28,7 +31,7 @@ beforeEach(() => {
     ROAD_FACTOR: "1.3",
     ASSETS: { fetch: async () => new Response("asset") },
     SLIPS: { put: async (k: string, v: ArrayBuffer) => void files.set(k, v), get: async () => null },
-    AI: { run: async () => ({ response: JSON.stringify({ amount: 50 }) }) },
+    AI: { run: async () => ({ response: JSON.stringify({ amount: 50, date: bkkNow().slice(0, 10), time: bkkNow().slice(11, 16) }) }) },
   };
 });
 

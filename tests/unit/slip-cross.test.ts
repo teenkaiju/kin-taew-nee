@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { crossBad, parseSlipText, payeeMark, printedDate, refMark, timeMark } from "../../shared/slip-cross.ts";
+import { crossBad, crossCheck, parseSlipText, payeeMark, printedDate, refMark, transferTime } from "../../shared/slip-cross.ts";
 
 test("parseSlipText: ช่องที่ไม่มีหรือไม่ใช่ข้อความ = null", () => {
   const r = parseSlipText('```json\n{"amount": 50, "ref": "0163601", "to": null, "date": "26 ธ.ค. 69", "time": "null"}\n```');
@@ -37,15 +37,39 @@ test("printedDate: พ.ศ. ค.ศ. ชื่อเดือนไทย อั
   assert.equal(printedDate("เมื่อวาน"), null);
 });
 
-test("timeMark: ก่อนสั่งหรือหลังแนบ = ไม่ตรง", () => {
-  const ordered = Date.parse("2026-12-26T12:00:00+07:00") / 1000;
-  const sent = ordered + 300;
-  assert.equal(timeMark({ date: "26 ธ.ค. 69", time: "12:03 น." }, ordered, sent), "match");
-  assert.equal(timeMark({ date: "26 Dec 2026", time: "12:03 PM" }, ordered, sent), "match");
-  assert.equal(timeMark({ date: "26 ธ.ค. 69", time: "09:15" }, ordered, sent), "mismatch");
-  assert.equal(timeMark({ date: "25 ธ.ค. 69", time: "12:03" }, ordered, sent), "mismatch");
-  assert.equal(timeMark({ date: "26 ธ.ค. 69", time: null }, ordered, sent), "match");
-  assert.equal(timeMark({ date: null, time: "12:03" }, ordered, sent), null);
+const at = (s: string) => Date.parse(`2026-12-26T${s}+07:00`) / 1000;
+
+test("transferTime: ต้องโอนใน 10 นาทีหลังสั่ง", () => {
+  const o = { orderedAt: at("12:00:50"), payBy: at("12:10:50"), sentAt: at("12:40:00") };
+  const state = (time: string | null, date: string | null = "26 ธ.ค. 69") => transferTime({ date, time }, o).state;
+  assert.equal(state("12:03 น."), "ok");
+  assert.equal(state("12:03 PM", "26 Dec 2026"), "ok");
+  assert.equal(state("12:00"), "ok", "สลิปปัดวินาทีทิ้ง ต้องไม่ถือว่าโอนก่อนสั่ง");
+  assert.equal(state("12:11"), "ok", "กดโอนวินาทีท้าย นาฬิกาธนาคารเลยไปไม่ถึงนาที");
+  assert.equal(state("12:12"), "late");
+  assert.equal(state("12:25"), "late");
+  assert.equal(state("09:15"), "wrong", "โอนก่อนสั่ง");
+  assert.equal(state("13:30"), "wrong", "หลังแนบสลิป เป็นไปไม่ได้");
+  assert.equal(state("12:03", "25 ธ.ค. 69"), "wrong");
+  assert.equal(state(null), "unread");
+  assert.equal(state(null, "25 ธ.ค. 69"), "wrong");
+  assert.equal(state("12:03", null), "unread");
+  assert.equal(transferTime({ date: "26 ธ.ค. 69", time: "12:25" }, o).at, at("12:25:00"));
+});
+
+test("transferTime: ขอ QR ใหม่ นับอายุ QR ล่าสุด · สั่งก่อนเที่ยงคืนโอนหลังเที่ยงคืนได้", () => {
+  assert.equal(transferTime({ date: "26 ธ.ค. 69", time: "12:25" }, { orderedAt: at("12:00:00"), payBy: at("12:30:00"), sentAt: at("12:26:00") }).state, "ok");
+  const late = at("23:55:00");
+  assert.equal(transferTime({ date: "27 ธ.ค. 69", time: "00:02" }, { orderedAt: late, payBy: late + 600, sentAt: late + 900 }).state, "ok");
+});
+
+test("crossCheck: ช้าหรือผิดเวลา = ไม่ตรง · อ่านไม่ได้ = ไม่เตือนว่าขัดกัน", () => {
+  const time = (state: "ok" | "late" | "wrong" | "unread") =>
+    crossCheck(
+      { ref: null, to: null, date: null, time: null },
+      { qr: { bankCode: "014", transRef: "x" }, payee: "ก", shopName: "ข", transfer: { state, at: null, by: 0 } }
+    ).time;
+  assert.deepEqual([time("ok"), time("late"), time("wrong"), time("unread")], ["match", "mismatch", "mismatch", null]);
   assert.equal(crossBad({ ref: null, payee: null, time: "mismatch" }), true);
   assert.equal(crossBad({ ref: "match", payee: null, time: null }), false);
 });
