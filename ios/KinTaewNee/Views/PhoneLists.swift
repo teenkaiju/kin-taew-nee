@@ -296,7 +296,7 @@ struct ChatLine: View {
 
     private func line(_ name: String, shop: String?, tag: String?, at: Int?, unread: Int, last: LastLine?, empty: String) -> some View {
         HStack(spacing: 12) {
-            Thumb(path: shop.map(ShopImages.path), size: 50, radius: 25)
+            Thumb(path: shop.flatMap { ShopImages.path($0) }, size: 50, radius: 25)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 8) {
                     Text(name).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(1)
