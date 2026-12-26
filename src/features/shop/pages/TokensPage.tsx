@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, upload } from "@/lib/api.ts";
+import { api } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
-import { compressImage, uploadSlip } from "@/lib/image.ts";
-import { ImageTips, useImageCrop } from "@/components/ImageCrop.tsx";
+import { uploadSlip } from "@/lib/image.ts";
+import { Link } from "@/app/router.tsx";
+import { Sheet, SheetRow } from "@/features/shop/components/Sheet.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { t, translated, locale } from "@/lib/i18n.ts";
 
 type Ledger = { delta: number; kind: string; note: string; created_at: number };
 type Fee = { id: string; month: string; fee: number; tier: number; status: "unpaid" | "paid" | "overdue" | "waived"; due_at: number; paid_at: number | null };
 type Topup = { id: string; amount: number; status: string; admin_note: string | null; created_at: number };
-type Data = {
+export type TokenData = {
   balance: number;
   fee_overdue: boolean;
   ledger: Ledger[];
@@ -49,7 +50,7 @@ type Data = {
   };
 };
 
-const n = (v: number) => v.toLocaleString(locale());
+export const n = (v: number) => v.toLocaleString(locale());
 const when = (sec: number) => {
   const d = new Date(sec * 1000);
   const today = new Date();
@@ -71,103 +72,143 @@ const TOPUP_STATUS: Record<string, [string, string]> = translated({
   cancelled: ["ยกเลิก", ""],
 });
 
-export default function TokensPage() {
-  const [data, setData] = useState<Data | null>(() => last("/shop/tokens"));
+/** ยอด Token กับโฆษณา ใช้ทั้งหน้า Token และหน้าโปรโมทร้าน */
+export function useTokens() {
+  const [data, setData] = useState<TokenData | null>(() => last("/shop/tokens"));
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => {
-    fetchRecent<Data>("/shop/tokens")
-      .then(setData)
+    fetchRecent<TokenData>("/shop/tokens")
+      .then((d) => {
+        setData(d);
+        setError(null);
+      })
       .catch((e) => setError(e.message));
   }, []);
   useEffect(load, [load]);
+  return { data, error, setError, load };
+}
 
+/** 3 การ์ด: ยอดคงเหลือ · ค่าใช้แอปเดือนนี้ · โปรโมทร้าน */
+export default function TokensPage() {
+  const { data, error, load } = useTokens();
+  const [topup, setTopup] = useState(false);
   if (!data) return error ? <ErrorBox message={error} /> : <Loading />;
   const p = data.platform;
+  const { search, banner } = data.ads;
+  const running = Number(search.active) + Number(banner.mine?.review === "approved");
+  const waiting = data.topup.recent.find((x) => x.status === "awaiting_slip" || x.status === "pending");
+  const refused = data.topup.recent[0]?.status === "rejected" ? data.topup.recent[0] : null;
   return (
-    <div className="stack shop-tokens" style={{ gap: 20 }}>
-      <h1 style={{ fontSize: 26 }}>{t("Token และโฆษณา")}</h1>
+    <div className="sa-page wide">
+      <h1>{t("Token และโฆษณา")}</h1>
       <ErrorBox message={error} />
       {data.fee_overdue && (
-        <div className="card" style={{ borderColor: "var(--bad)", color: "var(--bad)" }} role="alert">
+        <div className="sa-alert" role="alert">
           {t("ค้างค่าแพลตฟอร์มเกินกำหนด ร้านถูกซ่อนจากหน้าแรกชั่วคราว — เติม Token แล้วระบบจะหักและแสดงร้านให้อัตโนมัติ")}
         </div>
       )}
-      <div className="board shop-token-top">
-        <section className="card stack shop-balance">
-          <div className="shop-bal-head">
-            <span className="small muted">{t("Token คงเหลือ (1 token = 1 บาท)")}</span>
-            <div style={{ fontSize: 32, fontWeight: 600 }}>{n(data.balance)}</div>
-          </div>
-          <Topup data={data} onDone={load} />
-          <span className="small muted">{t("คืนเป็นเงินไม่ได้ · ไม่มีวันหมดอายุ")}</span>
+      <div className="sa-token-cards">
+        <section className="sa-card" aria-labelledby="tk-a">
+          <h2 id="tk-a">{t("คงเหลือ")}</h2>
+          <strong className="big">{t("{0} Token", { 0: n(data.balance) })}</strong>
+          <span className="muted">{t("1 Token = 1 บาท ไม่มีวันหมดอายุ")}</span>
+          {waiting?.status === "pending" && <span className="sa-badge warn">{t("เติม {0} รอแอดมินตรวจสลิป", { 0: n(waiting.amount) })}</span>}
+          {refused && <span className="bad">{t("สลิปล่าสุดไม่ผ่าน: {0}", { 0: refused.admin_note ?? "" })}</span>}
+          <button className="sv2-btn primary" onClick={() => setTopup(true)}>
+            {t("เติม Token")}
+          </button>
         </section>
-
-        <section className="card stack">
-          <span className="small muted">{t("ค่าแพลตฟอร์มเดือนนี้")}</span>
-          <div style={{ fontSize: 22, fontWeight: 600 }}>
-            {p.first_month ? t("เดือนแรก · {0}฿", { 0: n(p.estimate.fee) }) : t("ขั้น {0} · {1}฿", { 0: p.tier, 1: n(p.estimate.fee) })}
-          </div>
-          <span className="small">
-            {t("ออเดอร์สำเร็จ")} {n(p.completed)}
-            {p.next_at ? t(" / {0} ก่อนขึ้นขั้น {1} ({2}฿)", { 0: n(p.next_at - 1), 1: p.tier + 1, 2: n(p.next_fee!) }) : t(" (ขั้นสูงสุด)")}
+        <section className="sa-card" aria-labelledby="tk-b">
+          <h2 id="tk-b">{t("ค่าใช้แอปเดือนนี้")}</h2>
+          <strong className="big">{t("{0} Token", { 0: n(p.estimate.fee) })}</strong>
+          <span className="muted">
+            {p.first_month
+              ? t("เดือนแรก · ขายสำเร็จ {0} ออเดอร์", { 0: n(p.completed) })
+              : p.next_at
+                ? t("ขายสำเร็จ {0} ออเดอร์ · ครบ {1} เป็น {2} Token", { 0: n(p.completed), 1: n(p.next_at), 2: n(p.next_fee!) })
+                : t("ขายสำเร็จ {0} ออเดอร์ · ขั้นสูงสุดแล้ว", { 0: n(p.completed) })}
           </span>
           {!p.first_month && p.next_at && (
-            <div style={{ height: 8, borderRadius: 4, background: "#f3f4f6" }} aria-hidden="true">
-              <div style={{ height: 8, borderRadius: 4, background: "var(--brand)", width: `${Math.min(100, (p.completed / (p.next_at - 1)) * 100)}%` }} />
-            </div>
+            <progress className="sa-meter" max={p.next_at} value={Math.min(p.completed, p.next_at)} aria-label={t("ออเดอร์สำเร็จ")} />
           )}
-          <span className="small muted">{t("หักจาก Token วันที่ 1 ของเดือนถัดไป ถ้า Token ไม่พอมีเวลา 7 วัน")}</span>
-          {p.history.length > 0 && (
-            <div className="stack" style={{ gap: 4 }}>
-              {p.history.map((f) => (
-                <div key={f.id} className="row between small">
-                  <span>
-                    {thMonth(f.month)} · {n(f.fee)}฿
-                  </span>
-                  <span className={`badge ${FEE_STATUS[f.status][1]}`}>{FEE_STATUS[f.status][0]}</span>
-                </div>
-              ))}
-            </div>
-          )}
+          <HowFee data={data} />
+        </section>
+        <section className="sa-card" aria-labelledby="tk-c">
+          <h2 id="tk-c">{t("โปรโมทร้าน")}</h2>
+          <strong className="big">{running ? t("กำลังแสดง {0} แบบ", { 0: running }) : t("ยังไม่ได้โปรโมท")}</strong>
+          <span className="muted">
+            {running ? t("วันนี้ใช้ไป {0} Token", { 0: n(search.today_spent + (banner.mine?.stats?.today_cost ?? 0)) }) : t("ให้ร้านขึ้นก่อนในหน้าแรกและการค้นหา")}
+          </span>
+          <Link href="/shop/ads" className="sv2-btn">
+            {running ? t("ดูผลและปรับงบ") : t("เลือกวิธีโปรโมท")}
+          </Link>
         </section>
       </div>
-
       <Referral />
-
-      <section className="card stack shop-ads">
-        <h2>{t("โฆษณา")}</h2>
-        <div className="shop-ads-grid">
-          <SearchAd data={data} onDone={load} onError={setError} />
-          <BannerAd data={data} onDone={load} onError={setError} />
-        </div>
-      </section>
-
       <section className="stack" style={{ gap: 8 }}>
         <h2 className="shop-h2">{t("ความเคลื่อนไหว Token")}</h2>
         {data.ledger.length === 0 ? (
           <span className="small muted">{t("ยังไม่มีรายการ")}</span>
         ) : (
-          <div className="shop-table shop-ledger">
-            <table className="tbl">
-              <tbody>
-                {data.ledger.map((l, i) => (
-                  <tr key={i}>
-                    <td className="muted" style={{ width: 120 }}>
-                      {when(l.created_at)}
-                    </td>
-                    <td>{l.note}</td>
-                    <td style={{ textAlign: "right", fontWeight: 600, color: l.delta > 0 ? "#166534" : "#991b1b" }}>
-                      {l.delta > 0 ? "+" : "−"}
-                      {n(Math.abs(l.delta))}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="sa-group sa-ledger">
+            {data.ledger.map((l, i) => (
+              <li key={i}>
+                <span className="txt">
+                  <span>{l.note}</span>
+                  <span className="small muted">{when(l.created_at)}</span>
+                </span>
+                <strong className={l.delta > 0 ? "up" : ""}>
+                  {l.delta > 0 ? "+" : "−"}
+                  {n(Math.abs(l.delta))}
+                </strong>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
+      {topup && (
+        <Sheet title={t("เติม Token")} sub={t("คืนเป็นเงินไม่ได้ · ไม่มีวันหมดอายุ")} onClose={() => setTopup(false)}>
+          <Topup
+            data={data}
+            onDone={() => {
+              setTopup(false);
+              load();
+            }}
+          />
+        </Sheet>
+      )}
     </div>
+  );
+}
+
+/** กติกาค่าใช้แอปและบิลเก่า อยู่หลังปุ่ม */
+function HowFee({ data }: { data: TokenData }) {
+  const [open, setOpen] = useState(false);
+  const p = data.platform;
+  return (
+    <>
+      <button className="sv2-btn" onClick={() => setOpen(true)}>
+        {t("คิดเงินยังไง")}
+      </button>
+      {open && (
+        <Sheet title={t("ค่าใช้แอปคิดเงินยังไง")} onClose={() => setOpen(false)}>
+          <div className="stack">
+            <span>{t("คิดเป็นขั้นตามจำนวนออเดอร์ที่ขายสำเร็จในเดือนนั้น ออเดอร์ที่ยกเลิกไม่นับ")}</span>
+            <span>{t("หักจาก Token วันที่ 1 ของเดือนถัดไป ถ้า Token ไม่พอมีเวลา 7 วัน")}</span>
+            <span>{t("เกิน 7 วัน ร้านถูกซ่อนจากหน้าแรกจนกว่าจะหักได้")}</span>
+            {p.history.length > 0 && <strong>{t("เดือนก่อน ๆ")}</strong>}
+            {p.history.map((f) => (
+              <div key={f.id} className="row between small">
+                <span>
+                  {thMonth(f.month)} · {t("{0} Token", { 0: n(f.fee) })}
+                </span>
+                <span className={`badge ${FEE_STATUS[f.status][1]}`}>{FEE_STATUS[f.status][0]}</span>
+              </div>
+            ))}
+          </div>
+        </Sheet>
+      )}
+    </>
   );
 }
 
@@ -177,6 +218,7 @@ type RefData = { code: string | null; reward: number; orders: number; invited: {
 function Referral() {
   const [r, setR] = useState<RefData | null>(null);
   const [copied, setCopied] = useState(false);
+  const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     api<RefData>("/shop/referral")
@@ -202,47 +244,52 @@ function Referral() {
   }
 
   return (
-    <section className="card stack" aria-labelledby="ref-h">
-      <h2 id="ref-h">{t("ชวนร้านเพื่อนมาเปิด")}</h2>
-      <span className="small">{t("ได้ {0} Token เมื่อร้านที่ชวนได้รับอนุมัติและขายสำเร็จครบ {1} ออเดอร์", { 0: n(r.reward), 1: n(r.orders) })}</span>
-      <ErrorBox message={error} />
-      <div className="shop-invite-box">
-        <span className="small muted">{t("รหัสชวนของร้าน")}</span>
-        <span className="invite-code">{r.code}</span>
-        <span className="small muted">{t("ร้านใหม่ใส่รหัสนี้ตอนสมัครเปิดร้าน")}</span>
-      </div>
-      <div className="row wrap">
-        <button className="btn primary" onClick={share}>
-          {copied ? t("คัดลอกแล้ว") : t("ส่งลิงก์ชวน")}
-        </button>
-      </div>
-      {r.invited.length > 0 && (
-        <div className="stack" style={{ gap: 4 }}>
-          {r.invited.map((i, k) => (
-            <div key={k} className="row between small">
-              <span>{i.name}</span>
-              <span className={`badge ${i.paid ? "ok" : i.status === "approved" ? "brand" : "warn"}`}>
-                {i.paid
-                  ? t("ได้ Token แล้ว")
-                  : i.status === "approved"
-                    ? t("ขายแล้ว {0}/{1}", { 0: n(Math.min(i.completed, r.orders)), 1: n(r.orders) })
-                    : t("รออนุมัติ")}
-              </span>
+    <div className="sa-group">
+      <SheetRow icon="people" label={t("ชวนร้านเพื่อนมาเปิด")} sub={t("ได้ {0} Token ต่อร้าน", { 0: n(r.reward) })} onClick={() => setOpen(true)} />
+      {open && (
+        <Sheet title={t("ชวนร้านเพื่อนมาเปิด")} onClose={() => setOpen(false)}>
+          <div className="stack">
+            <span className="small">{t("ได้ {0} Token เมื่อร้านที่ชวนได้รับอนุมัติและขายสำเร็จครบ {1} ออเดอร์", { 0: n(r.reward), 1: n(r.orders) })}</span>
+            <ErrorBox message={error} />
+            <div className="shop-invite-box">
+              <span className="small muted">{t("รหัสชวนของร้าน")}</span>
+              <span className="invite-code">{r.code}</span>
+              <span className="small muted">{t("ร้านใหม่ใส่รหัสนี้ตอนสมัครเปิดร้าน")}</span>
             </div>
-          ))}
-        </div>
+            <div className="row wrap">
+              <button className="btn primary" onClick={share}>
+                {copied ? t("คัดลอกแล้ว") : t("ส่งลิงก์ชวน")}
+              </button>
+            </div>
+            {r.invited.length > 0 && (
+              <div className="stack" style={{ gap: 4 }}>
+                {r.invited.map((i, k) => (
+                  <div key={k} className="row between small">
+                    <span>{i.name}</span>
+                    <span className={`badge ${i.paid ? "ok" : i.status === "approved" ? "brand" : "warn"}`}>
+                      {i.paid
+                        ? t("ได้ Token แล้ว")
+                        : i.status === "approved"
+                          ? t("ขายแล้ว {0}/{1}", { 0: n(Math.min(i.completed, r.orders)), 1: n(r.orders) })
+                          : t("รออนุมัติ")}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </Sheet>
       )}
-    </section>
+    </div>
   );
 }
 
-function Topup({ data, onDone }: { data: Data; onDone: () => void }) {
+function Topup({ data, onDone }: { data: TokenData; onDone: () => void }) {
   const [amount, setAmount] = useState("300");
   const [open, setOpen] = useState<{ id: string; amount: number; expires_at: number } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const waiting = data.topup.recent.find((x) => x.status === "awaiting_slip" || x.status === "pending");
 
   if (!data.topup.available) return <span className="small muted">{t("ยังเติม Token ไม่ได้ — รอแอดมินเปิดบัญชีรับเงิน")}</span>;
 
@@ -297,11 +344,6 @@ function Topup({ data, onDone }: { data: Data; onDone: () => void }) {
 
   return (
     <div className="stack" style={{ gap: 8 }}>
-      {waiting?.status === "pending" && (
-        <span className="badge warn">
-          {t("เติม")} {n(waiting.amount)} {t("รอแอดมินตรวจสลิป")}
-        </span>
-      )}
       <div className="shop-presets">
         {[100, 300, 500, 1000].map((v) => (
           <button key={v} className={amount === String(v) ? "on" : ""} aria-pressed={amount === String(v)} onClick={() => setAmount(String(v))}>
@@ -325,225 +367,7 @@ function Topup({ data, onDone }: { data: Data; onDone: () => void }) {
           {t("เติม Token")}
         </button>
       </div>
-      {data.topup.recent.some((x) => x.status === "rejected") && (
-        <span className="small" style={{ color: "var(--bad)" }}>
-          {t("สลิปล่าสุดไม่ผ่าน:")} {data.topup.recent.find((x) => x.status === "rejected")?.admin_note}
-        </span>
-      )}
       <ErrorBox message={error} />
     </div>
-  );
-}
-
-function SearchAd({ data, onDone, onError }: { data: Data; onDone: () => void; onError: (m: string) => void }) {
-  const s = data.ads.search;
-  const [budget, setBudget] = useState(String(s.daily_budget));
-  const min = s.min_daily_budget ?? 1;
-  const tooLow = Number(budget) < min;
-  async function save(active: boolean) {
-    if (active && tooLow) return onError(t("งบต่อวันขั้นต่ำ {0} token", { 0: n(min) }));
-    try {
-      await api("/shop/ads/search", { method: "PUT", json: { active, daily_budget: Number(budget) } });
-      onDone();
-    } catch (e: any) {
-      onError(e.message);
-    }
-  }
-  return (
-    <section className="shop-ad">
-      <h3>{t("ขึ้นอันดับต้นในหน้าแรกและการค้นหา")}</h3>
-      <span className="small muted">
-        {t("มีการ์ดโฆษณาแยกด้านบนรายการร้าน (ร้านยังอยู่ตำแหน่งปกติด้วย) · หัก {0} token ต่อออเดอร์ที่ลูกค้าสั่งจากการ์ดโฆษณาแล้วสำเร็จ · ออเดอร์ยกเลิกไม่คิด", {
-          0: n(data.ads.order_price),
-        })}
-      </span>
-      <label className="row" style={{ gap: 8 }}>
-        {t("งบต่อวันสูงสุด")}
-        <input
-          className="input sm"
-          type="number"
-          min={min}
-          inputMode="numeric"
-          value={budget}
-          onChange={(e) => setBudget(e.target.value)}
-          aria-invalid={tooLow || undefined}
-        />
-        token
-      </label>
-      <span className={`small ${tooLow ? "" : "muted"}`}>{t("งบต่อวันขั้นต่ำ {0} token", { 0: n(min) })}</span>
-      <span className="small">
-        {t("วันนี้: กดการ์ด {0} ครั้ง · ออเดอร์จากโฆษณา {1} · ใช้ไป {2} token", { 0: n(s.today_clicks), 1: n(s.today_orders), 2: n(s.today_spent) })}
-      </span>
-      <button className={`btn ${s.active ? "shop-ad-on" : "primary"}`} onClick={() => save(!s.active)}>
-        {s.active ? t("กำลังแสดง · กดเพื่อหยุด") : t("เริ่มโฆษณา")}
-      </button>
-      {s.active && budget !== String(s.daily_budget) && (
-        <button className="btn sm" onClick={() => save(true)}>
-          {t("บันทึกงบใหม่")}
-        </button>
-      )}
-    </section>
-  );
-}
-
-function BannerAd({ data, onDone, onError }: { data: Data; onDone: () => void; onError: (m: string) => void }) {
-  const b = data.ads.banner;
-  const mine = b.mine;
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [budget, setBudget] = useState(String(mine?.daily_budget || b.min_daily_budget));
-  const min = b.min_daily_budget;
-  const tooLow = !(Number(budget) >= min);
-  const lowBalance = data.balance < min;
-  const crop = useImageCrop("banner", (f) => book(f));
-  const price = t("{0} Token ต่อการแสดง {1} ครั้ง", { 0: n(b.view_tokens), 1: n(b.view_count) });
-  async function book(file: File) {
-    if (tooLow) return onError(t("งบต่อวันขั้นต่ำ {0} token", { 0: n(min) }));
-    if (!confirm(t("ส่งแบนเนอร์ให้แอดมินตรวจ? ผ่านแล้วจะหัก {0} ไม่เกินวันละ {1} Token", { 0: price, 1: n(Number(budget)) }))) return;
-    setBusy(true);
-    try {
-      await upload(`/shop/ads/banner?daily_budget=${Number(budget)}`, await compressImage(file, 1200));
-      onDone();
-    } catch (e: any) {
-      onError(e.message);
-    } finally {
-      setBusy(false);
-      if (fileRef.current) fileRef.current.value = "";
-    }
-  }
-  async function saveBudget() {
-    if (tooLow) return onError(t("งบต่อวันขั้นต่ำ {0} token", { 0: n(min) }));
-    try {
-      await api("/shop/ads/banner/budget", { method: "PUT", json: { daily_budget: Number(budget) } });
-      onDone();
-    } catch (e: any) {
-      onError(e.message);
-    }
-  }
-  async function stop() {
-    if (!confirm(mine?.review === "pending" ? t("ยกเลิกแบนเนอร์ที่รอตรวจ?") : t("หยุดแสดงแบนเนอร์ตอนนี้? ถ้าจะลงอีกต้องส่งรูปให้ตรวจใหม่"))) return;
-    try {
-      await api("/shop/ads/banner/stop", { method: "POST" });
-      onDone();
-    } catch (e: any) {
-      onError(e.message);
-    }
-  }
-  const budgetField = (
-    <>
-      <label className="row" style={{ gap: 8 }}>
-        {t("งบต่อวันสูงสุด")}
-        <input
-          className="input sm"
-          type="number"
-          min={min}
-          inputMode="numeric"
-          value={budget}
-          onChange={(e) => setBudget(e.target.value)}
-          aria-invalid={tooLow || undefined}
-        />
-        token
-      </label>
-      <span className={`small ${tooLow ? "" : "muted"}`}>{t("งบต่อวันขั้นต่ำ {0} token", { 0: n(min) })}</span>
-    </>
-  );
-  return (
-    <section className="shop-ad">
-      <h3>{t("แบนเนอร์หน้าแรก")}</h3>
-      {mine?.billing === "flat" ? (
-        <span className="small muted">
-          {t("เหมาจ่าย")} {b.days} {t("วัน ·")} {n(b.price)} token
-        </span>
-      ) : (
-        <span className="small muted">{t("หักตามการแสดงจริง · {0} (1 คนนับครั้งเดียวในครึ่งชั่วโมง)", { 0: price })}</span>
-      )}
-      {mine?.review === "pending" ? (
-        <div className="stack" style={{ gap: 4 }}>
-          <span className="badge warn">{t("รอแอดมินตรวจแบนเนอร์")}</span>
-          <span className="small muted">
-            {mine.billing === "flat"
-              ? t("ผ่านแล้วจะขึ้นหน้าแรกและเริ่มนับ {0} วัน ถ้าไม่ผ่าน ร้านได้ Token คืนเต็มจำนวน", { 0: b.days })
-              : t("ผ่านแล้วขึ้นหน้าแรกทันที ยังไม่หัก Token จนกว่าแบนเนอร์จะแสดงจริง")}
-          </span>
-          {mine.billing === "per_view" && (
-            <>
-              {budgetField}
-              {budget !== String(mine.daily_budget) && (
-                <button className="btn sm" onClick={saveBudget}>
-                  {t("บันทึกงบใหม่")}
-                </button>
-              )}
-              <button className="btn sm" onClick={stop}>
-                {t("ยกเลิกแบนเนอร์")}
-              </button>
-            </>
-          )}
-        </div>
-      ) : mine ? (
-        <div className="stack" style={{ gap: 4 }}>
-          <span className="badge ok">
-            {mine.billing === "flat"
-              ? `${t("แบนเนอร์ของร้านแสดงถึง")} ${new Date(mine.ends_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" })}`
-              : t("แบนเนอร์ของร้านกำลังแสดง")}
-          </span>
-          {mine.stats && (
-            <span className="small">
-              {t("วันนี้: แสดง {0} ครั้ง · กด {1} ครั้ง", { 0: n(mine.stats.today_views), 1: n(mine.stats.today_taps) })}
-              {mine.billing === "per_view" && <> · {t("ใช้ไป {0}/{1} Token", { 0: n(mine.stats.today_cost), 1: n(mine.daily_budget) })}</>}
-              <br />
-              {t("ทั้งแคมเปญ: แสดง {0} ครั้ง · กด {1} ครั้ง", { 0: n(mine.stats.views), 1: n(mine.stats.taps) })}
-              {mine.billing === "per_view" && <> · {t("ใช้ไป {0} Token", { 0: n(mine.stats.cost) })}</>}
-            </span>
-          )}
-          {mine.billing === "per_view" && (mine.stats?.today_cost ?? 0) >= mine.daily_budget && (
-            <span className="small muted">{t("งบวันนี้ครบแล้ว แบนเนอร์จะกลับมาแสดงพรุ่งนี้")}</span>
-          )}
-          {mine.billing === "per_view" && data.balance <= 0 && <span className="small">{t("Token หมด แบนเนอร์หยุดแสดงจนกว่าจะเติม Token")}</span>}
-          <span className="small muted">{t("แบนเนอร์หลายร้านสลับกันขึ้นเป็นรูปแรกแบบสุ่ม ร้านที่ตั้งงบเท่ากันได้โอกาสเท่ากัน")}</span>
-          {mine.billing === "per_view" && (
-            <>
-              {budgetField}
-              {budget !== String(mine.daily_budget) && (
-                <button className="btn sm" onClick={saveBudget}>
-                  {t("บันทึกงบใหม่")}
-                </button>
-              )}
-              <button className="btn sm" onClick={stop}>
-                {t("หยุดแบนเนอร์")}
-              </button>
-            </>
-          )}
-        </div>
-      ) : (
-        <>
-          {b.rejected && (
-            <div className="notice" role="status">
-              {b.rejected.price > 0
-                ? t("แบนเนอร์ล่าสุดไม่ผ่านการตรวจ: {0} · คืน {1} Token แล้ว", { 0: b.rejected.review_note, 1: n(b.rejected.price) })
-                : t("แบนเนอร์ล่าสุดไม่ผ่านการตรวจ: {0}", { 0: b.rejected.review_note })}
-            </div>
-          )}
-          {budgetField}
-          <span className="row small muted" style={{ gap: 6 }}>
-            {t("รูปแบนเนอร์ 1200×400 (3:1) ปรับกรอบได้หลังเลือกรูป")} <ImageTips kind="banner" />
-          </span>
-          {crop.dialog}
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (f) crop.pick(f);
-            }}
-          />
-          <button className="btn shop-ad-book" disabled={busy || lowBalance || tooLow} onClick={() => fileRef.current?.click()}>
-            {busy ? t("กำลังส่ง…") : lowBalance ? t("Token ไม่พอ (ต้องมีอย่างน้อย {0})", { 0: n(min) }) : t("เลือกรูปแล้วส่งแบนเนอร์ให้ตรวจ")}
-          </button>
-        </>
-      )}
-    </section>
   );
 }

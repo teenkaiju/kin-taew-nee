@@ -181,6 +181,8 @@ final class PhoneTests: XCTestCase {
         shot("18h-rename")
         tap(app.buttons["ยกเลิก"].firstMatch, "ยกเลิก")
         tap(app.buttons["เสร็จ"].firstMatch, "เสร็จ")
+        // เพิ่งปิดแผ่นจัดหมวด เมนูกำลังโหลดใหม่และอาจปิดรายการที่กางอยู่: รอให้นิ่งก่อน
+        sleep(3)
         tap(button("จัดการวัตถุดิบและหมวด"), "จัดการวัตถุดิบและหมวด")
         tap(button("แก้หลายเมนู"), "แก้หลายเมนู")
         see("แตะเมนูที่จะแก้")
@@ -222,6 +224,21 @@ final class PhoneTests: XCTestCase {
         tap(button("ดูผลโค้ด"), "ดูผลโค้ด")
         see("ใช้แล้ว")
         shot("19f-code-stats")
+    }
+
+    /// Token 3 การ์ด แล้วเปิดหน้าโปรโมทร้าน
+    func test2Tokens() {
+        open("tokens")
+        see("ค่าใช้แอปเดือนนี้")
+        shot("19j-tokens")
+        tap(app.buttons["คิดเงินยังไง"].firstMatch, "คิดเงินยังไง")
+        see("ออเดอร์ที่ยกเลิกไม่นับ", 10)
+        shot("19k-fee")
+        tap(app.buttons["ปิด"].firstMatch, "ปิด")
+        tap(button("ดูผลและปรับงบ"), "ดูผลและปรับงบ")
+        see("ออเดอร์ต่อวัน")
+        shot("19l-ads")
+        XCTAssertFalse(button("เติม Token").exists, "แอปห้ามมีปุ่มเติม Token")
     }
 
     /// วันหยุด: เลือกพรุ่งนี้ หยุดบางช่วง ซ้ำ 4 สัปดาห์ แล้วลบ
@@ -272,8 +289,12 @@ final class PhoneTests: XCTestCase {
         tap(app.buttons["เปิดรับออเดอร์"], "เปิดรับออเดอร์บนแถบเตือน")
         XCTAssertTrue(app.buttons["shop-status"].label.contains("เปิดรับ") || app.buttons["shop-status"].label.contains("ปิดร้าน"), "กดเปิดแล้วยังขึ้นปิดชั่วคราว")
         tap(app.buttons["tab-แจ้งเตือน"], "แท็บแจ้งเตือน")
-        see("เก็บย้อนหลัง")
+        see("เก็บไว้ 30 วัน")
         shot("32-alerts")
+        tap(app.buttons["ตั้งค่าการเด้งเตือน"].firstMatch, "ตั้งค่าการเด้งเตือน")
+        see("กันพลาดออเดอร์", 10)
+        shot("32a-alert-setup")
+        tap(app.buttons["ปิด"].firstMatch, "ปิด")
         open("chat")
         tap(button("แชทกับแอดมิน"), "แชทกับแอดมิน")
         // ไม่มีเคสเปิด: ให้ดาวเคสก่อน แล้วเลือกเรื่องก่อนถึงพิมพ์ได้ · แผงเมนู 6 ปุ่ม
@@ -335,6 +356,11 @@ final class PhoneTests: XCTestCase {
         see("นำทาง")
         XCTAssertFalse(app.buttons["tab-เมนู"].exists || app.buttons["tab-แชท"].exists, "คนส่งต้องเห็นแค่งานส่งกับบัญชี")
         shot("33-jobs")
+        tap(app.switches["รับงานส่ง"].firstMatch, "สวิตช์รับงานส่ง")
+        see("ปิดรับงานอยู่", 10)
+        shot("33b-off-duty")
+        tap(app.switches["รับงานส่ง"].firstMatch, "สวิตช์รับงานส่ง")
+        see("เปิดรับงานอยู่", 10)
         tap(button("กำลังส่ง"), "งานที่กำลังส่ง")
         see("เปิดแอปแผนที่")
         sleep(3)

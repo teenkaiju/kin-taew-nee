@@ -1,3 +1,4 @@
+import { DutySwitch, type Duty } from "../components/DutySwitch.tsx";
 import { Link } from "@/app/router.tsx";
 import { LangSwitch } from "@/components/LangSwitch.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
@@ -96,7 +97,10 @@ export default function MorePage({
   onLeft,
   badges = {},
   today,
+  duty,
 }: {
+  /** พนักงาน: สวิตช์เปิด/ปิดรับงาน */
+  duty?: Duty;
   today?: Today | null;
   role?: ShopRole;
   shopName?: string;
@@ -136,6 +140,7 @@ export default function MorePage({
           </span>
         </section>
       )}
+      {staff && duty && <DutySwitch role={role} duty={duty} />}
       {!staff && !wide && <MoreList badges={badges} today={today} />}
       <PushCard purpose={role === "delivery" ? t("แจ้งเมื่อร้านมอบงานส่งใหม่ให้คุณ") : t("แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่")} />
       <div className="sa-group">

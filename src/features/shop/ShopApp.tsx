@@ -17,6 +17,7 @@ import ReviewsPage from "./pages/ReviewsPage.tsx";
 import ChatPage from "./pages/ChatPage.tsx";
 import MorePage from "./pages/MorePage.tsx";
 import ShopNotificationsPage from "./pages/NotificationsPage.tsx";
+import AdsPage from "./pages/AdsPage.tsx";
 import ClosuresPage from "./pages/ClosuresPage.tsx";
 import DiscountPage from "./pages/DiscountPage.tsx";
 import PromosPage from "./pages/PromosPage.tsx";
@@ -113,6 +114,7 @@ export default function ShopApp({ path }: { path: string }) {
   const { me, reload } = useSession();
   const [shop, setShop] = useState<MyShop | null | undefined>(undefined);
   const [role, setRole] = useState<ShopRole>("owner");
+  const [onDuty, setOnDuty] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [badges, setBadges] = useState<Badges>({});
   const [today, setToday] = useState<Today | null>(null);
@@ -134,9 +136,10 @@ export default function ShopApp({ path }: { path: string }) {
 
   const load = useCallback(async () => {
     try {
-      const r = await apiOnce<{ shop: MyShop | null; role: ShopRole | null }>("/shop");
+      const r = await apiOnce<{ shop: MyShop | null; role: ShopRole | null; on_duty?: boolean | null }>("/shop");
       setShop(r.shop);
       setRole(r.role ?? "owner");
+      setOnDuty(r.on_duty !== false);
     } catch (e: any) {
       setError(e.message);
     }
@@ -181,17 +184,18 @@ export default function ShopApp({ path }: { path: string }) {
     await load();
     await reload();
   };
+  const duty = { on: onDuty, set: setOnDuty };
   if (role === "delivery")
     return (
       <ShopLayout shop={shop} role={role} path={path === "/shop" ? "/shop/deliveries" : path} tabs={DELIVERY_TABS} badges={allBadges} support={null}>
         {path === "/shop/more" ? (
-          <MorePage role={role} shopName={shop.name} onLeft={leave} badges={allBadges} today={today} />
+          <MorePage role={role} duty={duty} shopName={shop.name} onLeft={leave} badges={allBadges} today={today} />
         ) : path === "/shop/delete" ? (
           <DeletePage />
         ) : path === "/shop/notifications" ? (
           <ShopNotificationsPage />
         ) : (
-          <DeliveriesPage />
+          <DeliveriesPage duty={duty} />
         )}
       </ShopLayout>
     );
@@ -205,7 +209,7 @@ export default function ShopApp({ path }: { path: string }) {
         ) : path === "/shop/delete" ? (
           <DeletePage />
         ) : path === "/shop/more" ? (
-          <MorePage role={role} shopName={shop.name} onLeft={leave} badges={allBadges} today={today} />
+          <MorePage role={role} duty={duty} shopName={shop.name} onLeft={leave} badges={allBadges} today={today} />
         ) : path === "/shop/notifications" ? (
           <ShopNotificationsPage />
         ) : (
@@ -259,6 +263,8 @@ export default function ShopApp({ path }: { path: string }) {
         <ReviewsPage />
       ) : path === "/shop/tokens" ? (
         <TokensPage />
+      ) : path === "/shop/ads" ? (
+        <AdsPage shop={shop} />
       ) : path === "/shop/settings" ? (
         <SettingsPage shop={shop} onSaved={setShop} />
       ) : path === "/shop/holidays" ? (
@@ -266,7 +272,7 @@ export default function ShopApp({ path }: { path: string }) {
       ) : path === "/shop/support" ? (
         <SupportPage />
       ) : path === "/shop/staff" ? (
-        <StaffPage />
+        <StaffPage delivers={!!shop.accept_delivery} />
       ) : path === "/shop/blocked" ? (
         <BlockedPage />
       ) : path === "/shop/delete" ? (

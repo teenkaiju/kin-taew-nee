@@ -2,12 +2,26 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UIKit
 
-/// ตั้งค่าร้าน: ข้อมูล รับเงิน วิธีรับ รูป เวลาเปิด-ปิด ตำแหน่ง คิว ค่าส่ง
+/// ส่วนของหน้าตั้งค่าร้าน
+enum ShopSection: String, CaseIterable, Hashable {
+    case info, hours, methods, pay
+    var title: String {
+        switch self {
+        case .info: return "ข้อมูลร้าน"
+        case .hours: return "เวลาและคิว"
+        case .methods: return "วิธีรับและค่าส่ง"
+        case .pay: return "รับเงิน"
+        }
+    }
+}
+
+/// ตั้งค่าร้านแยกส่วน · ส่ง only = เปิดส่วนเดียว (มือถือ) · ไม่ส่ง = มีแถบเลือกส่วน
 struct SettingsPage: View {
+    var only: ShopSection?
     @EnvironmentObject private var store: ShopStore
 
     var body: some View {
-        if let shop = store.shop { SettingsForm(shop: shop) } else { LoadingOrError(error: nil) { await store.load() } }
+        if let shop = store.shop { SettingsForm(shop: shop, only: only) } else { LoadingOrError(error: nil) { await store.load() } }
     }
 }
 
@@ -15,6 +29,8 @@ private struct SettingsForm: View {
     struct Tier: Identifiable { let id = UUID(); var km = ""; var fee = "" }
     struct Rule: Identifiable { let id = UUID(); var free = true; var min = "100"; var discount = "" }
 
+    private let only: ShopSection?
+    @State private var section: ShopSection
     @EnvironmentObject private var store: ShopStore
     @State private var name: String
     @State private var about: String
@@ -39,7 +55,9 @@ private struct SettingsForm: View {
     @State private var busy = false
     @State private var error: String?
 
-    init(shop: MyShop) {
+    init(shop: MyShop, only: ShopSection?) {
+        self.only = only
+        _section = State(initialValue: only ?? .info)
         _name = State(initialValue: shop.name)
         _about = State(initialValue: shop.description ?? "")
         _phone = State(initialValue: shop.phone ?? "")
@@ -85,19 +103,25 @@ private struct SettingsForm: View {
     }
 
     var body: some View {
-        Page(title: "ตั้งค่าร้าน") {
-            info
-            pay
-            PayShopCard()
-            methods
-            photo
-            HoursEditor(value: $hours)
-            Section2(title: "ตำแหน่งร้าน", note: "ใช้คิดระยะส่งและปุ่มนำทางของลูกค้า" + (delivery ? " · วงบนแผนที่ = ระยะที่ส่งถึง" : "")) {
-                PinMap(value: $pin, radiiKm: delivery ? steps.map(\.km) : [])
+        Page(title: only?.title ?? "ตั้งค่าร้าน", form: true) {
+            if only == nil {
+                FlowLayout { ForEach(ShopSection.allCases, id: \.self) { s in Chip(title: s.title, on: section == s) { section = s } } }
             }
-            queue
-            fees
-            Text("กดบันทึกเพื่อใช้ค่าใหม่ทั้งหมดในหน้านี้").hint()
+            switch section {
+            case .info:
+                info
+                photo
+                map
+            case .hours:
+                HoursEditor(value: $hours)
+                queue
+            case .methods:
+                methods
+                fees
+            case .pay:
+                pay
+                PayShopCard()
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) {
@@ -129,7 +153,12 @@ private struct SettingsForm: View {
             GroupPicker(value: $groups)
             Field(label: "ขายอะไร", text: $about)
             Field(label: "เบอร์โทรร้าน", text: $phone, keyboard: .phonePad, hint: "ลูกค้าเห็นเมื่อเลือกร้านส่ง")
-            Field(label: "เวลาทำโดยประมาณ (นาที)", text: $prep, keyboard: .numberPad, hint: "ตัวจับเวลาในออเดอร์เป็นสีแดงเมื่อเกินนี้")
+        }
+    }
+
+    private var map: some View {
+        Section2(title: "ตำแหน่งร้าน", note: "ใช้คิดระยะส่งและปุ่มนำทางของลูกค้า" + (delivery ? " · วงบนแผนที่ = ระยะที่ส่งถึง" : "")) {
+            PinMap(value: $pin, radiiKm: delivery ? steps.map(\.km) : [])
         }
     }
 
@@ -172,6 +201,7 @@ private struct SettingsForm: View {
 
     private var queue: some View {
         Section2(title: "คิวและนัดเวลารับ") {
+            Field(label: "เวลาทำโดยประมาณ (นาที)", text: $prep, keyboard: .numberPad, hint: "ตัวจับเวลาในออเดอร์เป็นสีแดงเมื่อเกินนี้")
             SwitchRow(
                 title: "คำนวณนาทีต่อออเดอร์อัตโนมัติ",
                 sub: store.shop?.queueMinutesAuto.map { "จากเวลาที่ร้านทำจริง 7 วันล่าสุด: \(short($0)) นาทีต่อออเดอร์" } ?? "ยังมีข้อมูลไม่พอ (ต้องมีออเดอร์ที่พร้อมต่อเนื่องอย่างน้อย 20 ครั้งใน 7 วัน) ระหว่างนี้ใช้ค่าที่ตั้งเอง",
@@ -239,7 +269,7 @@ private struct SettingsForm: View {
     }
 
     private func save() {
-        if delivery, pin == nil { error = "เปิดร้านส่งต้องตั้งตำแหน่งร้านก่อน"; return }
+        if delivery, pin == nil { error = "เปิดร้านส่งต้องตั้งตำแหน่งร้านในข้อมูลร้านก่อน"; return }
         if delivery, steps.isEmpty { error = "เปิดร้านส่งต้องมีค่าส่งอย่างน้อย 1 ขั้น"; return }
         busy = true
         error = nil

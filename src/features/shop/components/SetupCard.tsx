@@ -28,7 +28,7 @@ export function SetupCard({ shopId }: { shopId: string }) {
     { done: s.menu, label: t("เพิ่มเมนูแรก"), why: t("ลูกค้าสั่งได้เมื่อมีเมนู"), href: "/shop/menu" },
     { done: s.cover, label: t("ใส่รูปหน้าร้าน"), why: t("ขึ้นในหน้าแรกของลูกค้า"), href: "/shop/settings" },
     { done: s.photos, label: t("ใส่รูปเมนูอย่างน้อยครึ่งหนึ่ง"), why: t("มีรูปแล้ว {0} จาก {1} เมนู", { 0: data.photos, 1: data.menus }), href: "/shop/menu" },
-    { done: s.hours, label: t("ตั้งเวลาเปิด-ปิด"), why: t("ร้านเปิดและปิดเองตามเวลา"), href: "/shop/settings" },
+    { done: s.hours, label: t("ตั้งเวลาเปิด-ปิด"), why: t("ร้านเปิดและปิดเองตามเวลา"), href: "/shop/settings?s=hours" },
     { done: s.groups, label: t("เลือกหมวดอาหาร"), why: t("ลูกค้าแตะหมวดแล้วเจอร้านนี้"), href: "/shop/settings" },
   ];
   const done = rows.filter((r) => r.done).length;

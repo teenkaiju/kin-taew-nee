@@ -36,7 +36,7 @@ export default function TableQrPage({ shop }: { shop: MyShop }) {
       <div className="tq-controls stack" style={{ gap: 16 }}>
         <div className="row between wrap" style={{ gap: 10 }}>
           <h1 style={{ fontSize: 26 }}>{t("พิมพ์ QR โต๊ะ")}</h1>
-          <Link href="/shop/settings" className="btn">
+          <Link href="/shop/settings?s=methods" className="btn">
             {t("กลับไปตั้งค่าร้าน")}
           </Link>
         </div>

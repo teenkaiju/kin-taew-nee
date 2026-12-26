@@ -632,7 +632,7 @@ struct PhoneAssign: View {
     var body: some View {
         PhoneSheet(title: "ใครไปส่ง #\(order.code)", sub: order.deliveryNote) {
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(store.couriers) { c in RadioRow(title: c.name, sub: (c.activeJobs ?? 0) > 0 ? "มีงานอยู่ \(c.activeJobs ?? 0)" : "ว่าง", on: pick == c.id) { pick = c.id } }
+                ForEach(store.couriers) { c in RadioRow(title: c.name, sub: c.off ? "ปิดรับงานอยู่" : (c.activeJobs ?? 0) > 0 ? "มีงานอยู่ \(c.activeJobs ?? 0)" : "ว่าง", on: pick == c.id) { pick = c.id }.disabled(c.off && c.id != order.courierId).opacity(c.off ? 0.5 : 1) }
                 RadioRow(title: "ร้านส่งเอง", on: pick == nil) { pick = nil }
                 ActButton(title: pick == nil ? "ร้านส่งเอง" : "มอบงาน", height: 54, size: 17, radius: 27) { await store.post(order, "assign", ["courier_id": orNull(pick)]) } then: {
                     dismiss()

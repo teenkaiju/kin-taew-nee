@@ -1,3 +1,4 @@
+import { notify } from "../services/notify.ts";
 /** แอดมิน: สลิปเติม Token, ค่าแพลตฟอร์ม, ช่องแบนเนอร์, ราคาโฆษณา, บัญชีรับเงิน — mount ที่ /admin */
 import { Hono } from "hono";
 import type { AppEnv, Env } from "../types.ts";
@@ -7,7 +8,6 @@ import { credit, debit, getSettings, isNumericSetting, saveSettings } from "../s
 import { approveTopup, collectFees, ensureFeesForMonth, reverseAutoTopup, runDailyBilling, TOPUP_REVERSE_DAYS } from "../services/billing.ts";
 import { approveBanner, BANNER_DAYS, bannerSlotsUsed, rejectBanner } from "../services/ads.ts";
 import { scheduleOf } from "../lib/banner-slots.ts";
-import { notifyShopTeam } from "../services/staff.ts";
 import { imageUrl } from "../services/shops.ts";
 import { bkkDay, bkkMonth, prevMonth } from "../lib/bkk-time.ts";
 import { normalizePromptPayId } from "../lib/promptpay.ts";
@@ -208,7 +208,7 @@ admin.post("/banners/:id/approve", async (c) => {
   c.set("audit", { target_type: "shop", target_id: shop?.id, detail: "ผ่านการตรวจแบนเนอร์" });
   const perView = (await c.env.DB.prepare("SELECT billing FROM ad_banners WHERE id = ?").bind(id).first<{ billing: string }>())?.billing === "per_view";
   if (shop)
-    await notifyShopTeam(c.env, shop, {
+    await notify(c.env, shop.owner_id, {
       kind: "banner_review",
       title: ["แบนเนอร์ผ่านการตรวจแล้ว", "Your banner was approved"],
       body: perView
@@ -232,7 +232,7 @@ admin.post("/banners/:id/reject", async (c) => {
   const shop = await shopOf(c.env, id);
   c.set("audit", { target_type: "shop", target_id: shop?.id, detail: `ไม่ผ่านการตรวจแบนเนอร์: ${note}` });
   if (shop)
-    await notifyShopTeam(c.env, shop, {
+    await notify(c.env, shop.owner_id, {
       kind: "banner_review",
       title: ["แบนเนอร์ไม่ผ่านการตรวจ", "Your banner was not approved"],
       body: r.refund

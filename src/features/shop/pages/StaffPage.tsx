@@ -2,10 +2,20 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { usePolling } from "@/lib/polling.ts";
 import { t } from "@/lib/i18n.ts";
 import { ROLE_LABEL } from "./JoinPage.tsx";
 
-type StaffRow = { id: string; user_id: string; role: "front" | "delivery"; created_at: number; name: string; email: string | null; active_jobs: number };
+type StaffRow = {
+  id: string;
+  user_id: string;
+  role: "front" | "delivery";
+  created_at: number;
+  name: string;
+  email: string | null;
+  active_jobs: number;
+  on_duty: number;
+};
 type Invite = { code: string; role: "front" | "delivery"; created_at: number; expires_at: number };
 type Data = { owner: { name: string }; staff: StaffRow[]; invites: Invite[]; invite_hours: number };
 
@@ -26,8 +36,18 @@ function expiresIn(sec: number) {
   return h >= 1 ? t("หมดอายุใน {0} ชม.", { 0: h }) : t("หมดอายุใน {0} นาที", { 0: Math.ceil(left / 60) });
 }
 
+/** ออนไลน์ = เปิดรับงานเองจากแอป */
+function Online({ on, rider }: { on: boolean; rider?: boolean }) {
+  return (
+    <span className={`sa-online${on ? " on" : ""}`}>
+      <span className="sa-live" aria-hidden="true" />
+      {on ? t("ออนไลน์") : rider ? t("ปิดรับงาน") : t("เลิกงานแล้ว")}
+    </span>
+  );
+}
+
 /** เจ้าของร้าน: รายชื่อพนักงาน สิทธิ์ของแต่ละบทบาท และรหัสเชิญ */
-export default function StaffPage() {
+export default function StaffPage({ delivers = false }: { delivers?: boolean }) {
   const [data, setData] = useState<Data | null>(() => last("/shop/staff"));
   const [error, setError] = useState<string | null>(null);
   const [role, setRole] = useState<"front" | "delivery">("front");
@@ -44,6 +64,7 @@ export default function StaffPage() {
   useEffect(() => {
     load();
   }, [load]);
+  usePolling(load, 30000);
 
   async function run(fn: () => Promise<unknown>) {
     try {
@@ -54,6 +75,7 @@ export default function StaffPage() {
     }
   }
 
+  const riders = (data?.staff ?? []).filter((s) => s.role === "delivery");
   const invite = data?.invites.find((i) => i.role === role) ?? null;
 
   async function copy(code: string) {
@@ -76,6 +98,11 @@ export default function StaffPage() {
         <div className="stack" style={{ gap: 16, minWidth: 0 }}>
           {data && (
             <section className="stack" style={{ gap: 8 }}>
+              {delivers && riders.length > 0 && !riders.some((s) => s.on_duty) && (
+                <div className="sa-alert soft" role="status">
+                  {t("ตอนนี้ไม่มีคนส่งออนไลน์ มอบงานให้ใครไม่ได้ ส่งเองหรือพักร้านส่งจากหน้าออเดอร์")}
+                </div>
+              )}
               <div className="shop-table">
                 <table className="tbl staff-tbl">
                   <thead>
@@ -102,6 +129,7 @@ export default function StaffPage() {
                         <td>
                           <span className="stack" style={{ gap: 0 }}>
                             <span>{s.name || t("ผู้ใช้")}</span>
+                            <Online on={!!s.on_duty} rider={s.role === "delivery"} />
                             {s.email && <span className="small muted">{s.email}</span>}
                           </span>
                         </td>

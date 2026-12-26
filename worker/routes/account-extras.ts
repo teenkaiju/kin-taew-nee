@@ -108,7 +108,10 @@ x.put("/account/notify-prefs", async (c) => {
   const b = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
   const prefs = parseNotifyPrefs(c.var.user!.notify_prefs, c.var.user!.promo_opt_in);
   for (const k of NOTIFY_CATEGORIES) if (typeof b[k] === "boolean") prefs[k] = b[k] as boolean;
-  await c.env.DB.prepare("UPDATE users SET notify_prefs = ?, promo_opt_in = ? WHERE id = ?")
+  // คงช่อง shop (สวิตช์ฝั่งร้านของคนเดียวกัน) ไว้
+  await c.env.DB.prepare(
+    "UPDATE users SET notify_prefs = json_patch(CASE WHEN json_valid(notify_prefs) THEN notify_prefs ELSE '{}' END, ?), promo_opt_in = ? WHERE id = ?"
+  )
     .bind(JSON.stringify(prefs), prefs.promo ? 1 : 0, c.var.user!.id)
     .run();
   return c.json({ prefs });

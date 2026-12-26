@@ -7,6 +7,7 @@ import { PushCard } from "@/components/PushCard.tsx";
 import { ChatPanel } from "@/components/ChatPanel.tsx";
 import { t } from "@/lib/i18n.ts";
 import { Glyph } from "@/features/shop/icons.tsx";
+import { DutySwitch, dutyStamp, type Duty } from "@/features/shop/components/DutySwitch.tsx";
 import { ChatIcon } from "@/features/shop/icons.tsx";
 
 const PinIcon = () => (
@@ -77,7 +78,7 @@ type Job = {
 const directions = (lat: number, lng: number) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 
 /** พนักงานส่ง: เห็นเฉพาะออเดอร์ที่ร้านมอบให้ */
-export default function DeliveriesPage() {
+export default function DeliveriesPage({ duty }: { duty: Duty }) {
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // คุยกับลูกค้าผ่านแชทออเดอร์ · โทรได้เฉพาะระหว่างไปส่ง
@@ -85,15 +86,18 @@ export default function DeliveriesPage() {
   const [mapFor, setMapFor] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
+  const setDuty = duty.set;
   const load = useCallback(async () => {
     try {
-      const r = await api<{ jobs: Job[] }>("/shop/deliveries");
+      const asked = dutyStamp.n;
+      const r = await api<{ jobs: Job[]; on_duty: boolean }>("/shop/deliveries");
       setJobs(r.jobs);
+      if (asked === dutyStamp.n) setDuty(r.on_duty);
       setError(null);
     } catch (e: any) {
       setError(e.message);
     }
-  }, []);
+  }, [setDuty]);
   useEffect(() => {
     load();
   }, [load]);
@@ -117,10 +121,11 @@ export default function DeliveriesPage() {
   return (
     <div className="stack shop-jobs" style={{ gap: 10, maxWidth: 640 }}>
       <h1 style={{ fontSize: 26 }}>{t("งานส่งของฉัน")}</h1>
+      <DutySwitch role="delivery" duty={duty} />
       <ErrorBox message={error} />
       <PushCard purpose={t("แจ้งเมื่อร้านมอบงานส่งใหม่ให้คุณ")} compact />
       {!jobs && <Loading />}
-      {jobs && active.length === 0 && <div className="empty">{t("ยังไม่มีงานส่ง ร้านมอบงานให้เมื่อไหร่จะขึ้นที่นี่")}</div>}
+      {jobs && active.length === 0 && <div className="empty">{duty.on ? t("ยังไม่มีงานส่ง ร้านมอบงานให้เมื่อไหร่จะขึ้นที่นี่") : t("เปิดรับงานก่อน ร้านจึงจะมอบงานให้ได้")}</div>}
       {active.map((j) => {
         const point = j.delivery_lat != null && j.delivery_lng != null ? { lat: j.delivery_lat, lng: j.delivery_lng } : null;
         return (

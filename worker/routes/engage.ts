@@ -16,6 +16,8 @@ import { allowedPushEndpoint, INBOX_DAYS, inboxScope, notify, pushConfigured } f
 import { rateLimit } from "../services/ratelimit.ts";
 import { imageUrl } from "../services/shops.ts";
 import { isShopOpen } from "../../shared/hours.ts";
+import { inboxSql } from "../../shared/inbox.ts";
+import { kindsOf } from "../../shared/shop-notes.ts";
 import { listedSql } from "../../shared/shop-hold.ts";
 import { chatInsert, extraView, orderCardMeta, type ExtraRow } from "./chat-cards.ts";
 import { getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
@@ -76,8 +78,15 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
   const blocked = !!blockedRaw;
   // เพิ่งเปิดอ่านข้อความใหม่ของอีกฝั่ง → บอกห้องแชท ให้อีกฝั่งขึ้น "อ่านแล้ว" ทันที (อ่านซ้ำไม่บอก กันวนกัน)
   const peerRole = role === "shop" ? "customer" : "shop";
-  if (role !== "admin" && results.some((m) => m.sender === peerRole && m.created_at >= seenBefore))
+  if (role !== "admin" && results.some((m) => m.sender === peerRole && m.created_at >= seenBefore)) {
     c.executionCtx.waitUntil(chatSignal(c.env, order.id, { t: "seen", role: me }, me));
+    // เปิดแชทแล้ว แจ้งเตือนของห้องนี้ถือว่าอ่าน
+    c.executionCtx.waitUntil(
+      c.env.DB.prepare("UPDATE notifications SET read_at = ? WHERE user_id = ? AND kind = 'chat' AND url = ? AND read_at IS NULL")
+        .bind(now(), c.var.user!.id, role === "shop" ? `/shop?chat=${order.id}` : `/o/${order.id}?chat=1`)
+        .run()
+    );
+  }
   const visible = blocked && role === "customer" ? results.filter((m) => m.sender !== "shop") : results;
   const messages = expired
     ? []
@@ -467,12 +476,22 @@ engage.get("/notifications", requireUser, async (c) => {
   });
 });
 
-/** อ่านแล้ว: ส่ง ids = อ่านเฉพาะอันนั้น · ไม่ส่ง = อ่านทั้งหมด */
+/** อ่านแล้ว: ส่ง ids = อ่านเฉพาะอันนั้น · category = ทั้งหมวดของร้าน (เช่น เปิดหน้าออเดอร์) · ไม่ส่ง = อ่านทั้งหมด */
 engage.post("/notifications/read", requireUser, async (c) => {
-  const b = await c.req.json<{ ids?: unknown }>().catch(() => ({}) as { ids?: unknown });
+  const b = await c.req.json<{ ids?: unknown; category?: unknown }>().catch(() => ({}) as { ids?: unknown; category?: unknown });
   const t = now();
   const ids = Array.isArray(b.ids) ? b.ids.filter((x): x is string => typeof x === "string" && x.length <= 64).slice(0, 50) : null;
   if (ids && !ids.length) return c.json({ ok: true });
+  if (typeof b.category === "string") {
+    const kinds = kindsOf(b.category);
+    if (!kinds.length) return c.json({ error: "หมวดไม่ถูกต้อง" }, 400);
+    await c.env.DB.prepare(
+      `UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL${inboxSql("shop")} AND kind IN (${kinds.map(() => "?").join(",")})`
+    )
+      .bind(t, c.var.user!.id, ...kinds)
+      .run();
+    return c.json({ ok: true });
+  }
   await c.env.DB.prepare(
     `UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL${ids ? ` AND id IN (${ids.map(() => "?").join(",")})` : inboxScope(c.req.url)}`
   )

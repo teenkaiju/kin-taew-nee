@@ -68,10 +68,16 @@ const RULES: Record<"front" | "delivery", Rule[]> = {
     ["PATCH", /^\/ingredients\/[^/]+$/, ONLY_AVAILABLE],
     ["GET", /^\/staff\/couriers$/],
     ["POST", /^\/busy$/],
+    ["POST", /^\/duty$/],
+    ["GET", /^\/inbox$/],
+    ["PUT", /^\/inbox\/prefs$/],
   ],
   delivery: [
     ["GET", /^\/?$/],
     ["GET", /^\/deliveries$/],
+    ["POST", /^\/duty$/],
+    ["GET", /^\/inbox$/],
+    ["PUT", /^\/inbox\/prefs$/],
     ["POST", /^\/deliveries\/[^/]+\/(out|done)$/],
   ],
 };
@@ -113,11 +119,11 @@ export const staffGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
 
 export const isStaffOnly = (c: Context<AppEnv>) => Boolean(c.var.staff && c.var.staff.role !== "owner");
 
-/** พนักงานส่งที่ยังอยู่ในร้าน */
+/** พนักงานส่งที่ยังอยู่ในร้าน (on_duty 0 = ปิดรับงานอยู่) */
 export async function courierOf(env: Env, shopId: string, userId: string) {
-  return env.DB.prepare("SELECT user_id FROM shop_staff WHERE shop_id = ? AND user_id = ? AND role = 'delivery' AND removed_at IS NULL")
+  return env.DB.prepare("SELECT user_id, on_duty FROM shop_staff WHERE shop_id = ? AND user_id = ? AND role = 'delivery' AND removed_at IS NULL")
     .bind(shopId, userId)
-    .first<{ user_id: string }>();
+    .first<{ user_id: string; on_duty: number }>();
 }
 
 /** เลิกมอบงานที่ยังไม่ส่งของพนักงานคนนี้ (ตอนเปลี่ยนบทบาทหรือออกจากร้าน) */
@@ -128,10 +134,10 @@ export function releaseDeliveries(env: Env, shopId: string, userId: string) {
   );
 }
 
-/** แจ้งเตือนทีมร้าน: เจ้าของ + พนักงานหน้าร้าน/ครัว (ออเดอร์ใหม่ แชทลูกค้า) */
+/** แจ้งเตือนทีมร้าน: เจ้าของ + พนักงานหน้าร้าน/ครัว (ออเดอร์ใหม่ แชทลูกค้า) · คนที่เลิกงานแล้วเก็บในกล่อง ไม่เด้ง */
 export async function notifyShopTeam(env: Env, shop: { id: string; owner_id: string }, note: Note, opts: { push?: boolean } = {}) {
-  const { results } = await env.DB.prepare("SELECT user_id FROM shop_staff WHERE shop_id = ? AND role = 'front' AND removed_at IS NULL")
+  const { results } = await env.DB.prepare("SELECT user_id, on_duty FROM shop_staff WHERE shop_id = ? AND role = 'front' AND removed_at IS NULL")
     .bind(shop.id)
-    .all<{ user_id: string }>();
-  await Promise.all([shop.owner_id, ...results.map((r) => r.user_id)].map((id) => notify(env, id, note, opts)));
+    .all<{ user_id: string; on_duty: number }>();
+  await Promise.all([notify(env, shop.owner_id, note, opts), ...results.map((r) => notify(env, r.user_id, note, r.on_duty ? opts : { ...opts, push: false }))]);
 }

@@ -456,7 +456,7 @@ struct CourierLine: View {
                 Menu {
                     Button("ร้านส่งเอง") { assign(nil) }
                     ForEach(store.couriers) { c in
-                        Button(c.name + ((c.activeJobs ?? 0) > 0 ? " งานค้าง \(c.activeJobs ?? 0)" : "")) { assign(c.id) }
+                        Button(c.name + (c.off ? " ปิดรับงาน" : (c.activeJobs ?? 0) > 0 ? " งานค้าง \(c.activeJobs ?? 0)" : "")) { assign(c.id) }.disabled(c.off && c.id != order.courierId)
                     }
                 } label: { Text(name == nil ? "เลือกคนส่ง" : "เปลี่ยน").font(.b(14, .semibold)).foregroundStyle(Theme.brandDark).frame(minHeight: 32).contentShape(Rectangle()) }
             }

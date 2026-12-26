@@ -4,7 +4,7 @@ import SwiftUI
 enum Route: Hashable {
     case notifications, refunds, problems, reviews
     case promos, codes
-    case report, payback, tokens
+    case report, payback, tokens, ads
     case staff, settings, holidays, tables
     case support, chatSettings
     case chat(String)
@@ -92,6 +92,7 @@ final class Router: ObservableObject {
         case "report": go(.report)
         case "payback": go(.payback)
         case "tokens": go(.tokens)
+        case "ads": go(.ads)
         case "staff": go(.staff)
         case "settings": go(.settings)
         case "holidays": go(.holidays)
@@ -125,7 +126,7 @@ struct RoutePage: View {
         case .refund(let id): PhoneRefund(id: id)
         case .account: PhoneMe()
         case .settings: if store.shop?.approved == true { PhoneSetup() } else { SettingsPage() }
-        case .phone(.shopForm): SettingsPage().phoneBack("ข้อมูลร้าน")
+        case .phone(.shopForm(let s)): SettingsPage(only: s).phoneBack(s.title)
         case .phone, .chat: wide
         default: wide.phoneBack()
         }
@@ -143,6 +144,7 @@ struct RoutePage: View {
         case .report: ReportPage()
         case .payback: PaybackPage()
         case .tokens: TokensPage()
+        case .ads: AdsPage()
         case .staff: StaffPage()
         case .settings: SettingsPage()
         case .holidays: ClosuresPage()
@@ -159,7 +161,7 @@ struct RoutePage: View {
             case .slip(let id): PhoneSlip(id: id)
             case .walkin: PhoneWalkin()
             case .item(let id): PhoneItem(id: id)
-            case .shopForm: SettingsPage()
+            case .shopForm(let s): SettingsPage(only: s)
             case .job(let id): PhoneJob(id: id)
             }
         }

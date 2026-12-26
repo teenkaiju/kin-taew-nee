@@ -144,6 +144,7 @@ struct AccountPage: View {
     @EnvironmentObject private var store: ShopStore
     var body: some View {
         Page(title: "บัญชีและเสียง") {
+            if store.role == .front || store.role == .delivery { DutyCard() }
             if !store.isOwner { LeaveCard() }
             SoundCard()
             AccountCard()

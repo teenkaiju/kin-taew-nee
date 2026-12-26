@@ -11,6 +11,8 @@ final class ShopStore: ObservableObject {
     @Published private(set) var phase: Phase = .loading
     @Published private(set) var shop: MyShop?
     @Published private(set) var role: ShopRole = .owner
+    /// พนักงาน: เปิดรับงานอยู่ไหม
+    @Published private(set) var onDuty = true
     @Published private(set) var orders: [ShopOrder]?
     /// มีแชทแต่ไม่อยู่หน้าออเดอร์ (ยังไม่จ่าย ยกเลิก หรือจบเกิน 6 ชม.) · ขึ้นเฉพาะเมนูแชท
     @Published private(set) var chats: [ShopOrder] = []
@@ -49,6 +51,8 @@ final class ShopStore: ObservableObject {
         watching.removeAll { $0 == page }
         watching.append(page)
         Task { await loadOrders() }
+        // เห็นออเดอร์แล้ว แจ้งเตือนหมวดออเดอร์ถือว่าอ่าน
+        if page == .orders { Task { try? await api.run("POST", "/notifications/read", ["category": "order"]) } }
     }
 
     func closed(_ page: Watch) {
@@ -70,8 +74,10 @@ final class ShopStore: ObservableObject {
 
     func load() async {
         do {
+            let stamp = dutyStamp
             let r: ShopResponse = try await api.get("/shop")
             role = r.role ?? .owner
+            set(duty: r.onDuty ?? true, asked: stamp)
             if shop != r.shop { shop = r.shop }
             phase = r.shop == nil ? .none : .ready
         } catch {
@@ -80,6 +86,23 @@ final class ShopStore: ObservableObject {
     }
 
     func set(_ s: MyShop) { shop = s }
+
+    /// เปลี่ยนทุกครั้งที่กดสวิตช์และตอนบันทึกเสร็จ · คำตอบที่ถามไว้ก่อนหน้านั้นเป็นของเก่า ห้ามเอามาทับ
+    private(set) var dutyStamp = 0
+
+    /// ค่าจากการรีเฟรช · asked = dutyStamp ตอนเริ่มถาม
+    func set(duty: Bool, asked: Int) { if asked == dutyStamp, onDuty != duty { onDuty = duty } }
+
+    /// พนักงานเปิด/ปิดรับงานเอง · ค้างตามที่กดแม้ปิดแอป
+    func setDuty(_ on: Bool) async {
+        dutyStamp += 1
+        defer { dutyStamp += 1 }
+        do {
+            let r: DutySaved = try await api.post("/shop/duty", json: ["on": on])
+            onDuty = r.onDuty
+            Haptic.success()
+        } catch { Toast.show(error) }
+    }
 
     func reset() {
         alertsUnread = nil
@@ -172,7 +195,7 @@ final class ShopStore: ObservableObject {
                     if !takeover { Toast.show(added.count == 1 ? "ออเดอร์ใหม่ #\(added[0].code) · รอตรวจสลิป" : "ออเดอร์ใหม่ \(added.count) รายการ · รอตรวจสลิป") }
                     fresh = Set(added.map(\.id))
                     if takeover { incoming = waiting }
-                } else if late.isEmpty, let seenUnread, unread > seenUnread {
+                } else if late.isEmpty, let seenUnread, unread > seenUnread, !NotePrefs.muted("chat") {
                     Chime.shared.play(.chat)
                 }
             }

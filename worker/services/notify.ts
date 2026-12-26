@@ -4,7 +4,8 @@ import { newId, now } from "./auth.ts";
 import { sendTickle } from "../lib/vapid.ts";
 import { sendFcmToUser } from "./fcm.ts";
 import { siteOfOrigin } from "../../shared/sites.ts";
-import { inboxSql } from "../../shared/inbox.ts";
+import { inboxSql, noteSite } from "../../shared/inbox.ts";
+import { parseShopPrefs, shopNoteCategory } from "../../shared/shop-notes.ts";
 import { notifyCategory, parseNotifyPrefs } from "../../shared/notify-prefs.ts";
 
 /** เงื่อนไขกล่องแจ้งเตือนของเว็บที่เรียกมา (ดูจากที่อยู่ของคำขอ) · ไม่รู้จักเว็บ = ไม่กรอง */
@@ -46,12 +47,16 @@ export async function notify(env: Env, userId: string, note: Note, opts: { push?
       .run();
     if (opts.push === false) return;
     // ลูกค้าปิดหมวดนี้ไว้ (หน้า "การแจ้งเตือน") → เก็บในกล่องอย่างเดียว ไม่ส่ง Push
-    const cat = notifyCategory(note.kind);
-    if (cat) {
+    // เรื่องของร้าน (/shop…) ใช้สวิตช์ฝั่งร้าน แยกจากสวิตช์ฝั่งลูกค้า · ออเดอร์ปิดไม่ได้
+    const site = noteSite(note.url);
+    const shopCat = site === "shop" ? shopNoteCategory(note.kind) : null;
+    const cat = shopCat ? null : notifyCategory(note.kind);
+    if (cat || (shopCat && shopCat !== "order")) {
       const u = await env.DB.prepare("SELECT notify_prefs, promo_opt_in FROM users WHERE id = ?")
         .bind(userId)
         .first<{ notify_prefs: string | null; promo_opt_in: number }>();
-      if (!parseNotifyPrefs(u?.notify_prefs, u?.promo_opt_in)[cat]) return;
+      if (shopCat && !parseShopPrefs(u?.notify_prefs)[shopCat]) return;
+      if (cat && !parseNotifyPrefs(u?.notify_prefs, u?.promo_opt_in)[cat]) return;
     }
     await sendFcmToUser(env, userId, { title: note.title[0], body: note.body[0], url: note.url });
     if (!pushConfigured(env)) return;
