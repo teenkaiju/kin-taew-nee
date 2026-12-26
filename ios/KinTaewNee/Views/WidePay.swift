@@ -125,7 +125,7 @@ private struct SlipPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             step(1, "สแกนจอนี้ด้วยมือถือ", "เปิดแอปธนาคารแล้วส่อง QR ได้เลย")
-            step(2, "เช็กชื่อและยอด แล้วโอน", [detail.shop.promptpayName, baht(detail.order.total)].compactMap { $0 }.joined(separator: " "))
+            step(2, "เช็กชื่อและยอด แล้วโอน", [detail.shop.promptpayName, baht(detail.order.total), "ชื่อไม่ตรงอย่าโอน"].compactMap { $0 }.joined(separator: " "))
             step(3, "แนบสลิป", "ที่จอนี้ หรือจากกินแถวนี้ในมือถือ บัญชีเดียวกัน")
             PhotosPicker(selection: $pick, matching: .images) {
                 VStack(spacing: 6) {

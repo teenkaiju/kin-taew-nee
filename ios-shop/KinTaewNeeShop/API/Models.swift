@@ -582,6 +582,30 @@ struct ShopRefund: Decodable, Identifiable, Hashable {
     let bank: String?
     let deadlineAt: Int?
 }
+/// ประวัติการเปลี่ยนบัญชีรับเงิน (GET /shop/payout-history) · เลขมาแค่ 4 ตัวท้าย
+struct PayoutHistoryResponse: Decodable {
+    struct Change: Decodable, Identifiable {
+        let id: String
+        let kind: String
+        let oldName: String?
+        let newName: String?
+        let oldTail: String?
+        let newTail: String?
+        let device: String?
+        let createdAt: Int
+
+        var line: String {
+            if kind == "payshop_qr" { return "เปลี่ยนรูป QR ถุงเงิน" }
+            func side(_ name: String?, _ tail: String?) -> String {
+                let s = [name, tail.map { "ลงท้าย \($0)" }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+                return s.isEmpty ? "—" : s
+            }
+            return "\(side(oldName, oldTail)) → \(side(newName, newTail))"
+        }
+    }
+    let changes: [Change]
+}
+
 struct RefundsResponse: Decodable { let refunds: [ShopRefund] }
 struct DisputeResponse: Decodable {
     struct Dispute: Decodable { let kind: String; @Flag var slipShared: Bool; @Flag var canShare: Bool }

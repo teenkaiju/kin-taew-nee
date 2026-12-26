@@ -49,8 +49,10 @@ export async function notify(env: Env, userId: string, note: Note, opts: { push?
     // ลูกค้าปิดหมวดนี้ไว้ (หน้า "การแจ้งเตือน") → เก็บในกล่องอย่างเดียว ไม่ส่ง Push
     // เรื่องของร้าน (/shop…) ใช้สวิตช์ฝั่งร้าน แยกจากสวิตช์ฝั่งลูกค้า · ออเดอร์ปิดไม่ได้
     const site = noteSite(note.url);
-    const shopCat = site === "shop" ? shopNoteCategory(note.kind) : null;
-    const cat = shopCat ? null : notifyCategory(note.kind);
+    // เปลี่ยนบัญชีรับเงินของร้าน = เรื่องความปลอดภัย ปิดไม่ได้
+    const must = note.kind === "payout_changed";
+    const shopCat = !must && site === "shop" ? shopNoteCategory(note.kind) : null;
+    const cat = must || shopCat ? null : notifyCategory(note.kind);
     if (cat || (shopCat && shopCat !== "order")) {
       const u = await env.DB.prepare("SELECT notify_prefs, promo_opt_in FROM users WHERE id = ?")
         .bind(userId)
