@@ -177,8 +177,9 @@ final class PhoneTests: XCTestCase {
         let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         func press(_ names: [String], _ shotName: String) -> Bool {
             for n in names {
-                let b = board.descendants(matching: .any).matching(NSPredicate(format: "label == %@", n)).firstMatch
-                if b.waitForExistence(timeout: 5), b.isHittable { b.tap(); sleep(2); screen(shotName); return true }
+                // ชื่อเดียวกับไอคอนแอปที่อยู่ข้างหลัง: เลือกตัวที่แตะได้
+                let all = board.descendants(matching: .any).matching(NSPredicate(format: "label == %@", n))
+                if all.firstMatch.waitForExistence(timeout: 5), let b = all.allElementsBoundByIndex.last(where: \.isHittable) { b.tap(); sleep(2); screen(shotName); return true }
             }
             screen(shotName + "-missing")
             return false
