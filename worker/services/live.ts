@@ -36,7 +36,19 @@ export async function syncLive(env: Env, shopId: string, t: number): Promise<voi
     await Promise.all(
       results.map(async (r) => {
         const next = states.get(r.order_id);
-        if (!next) return;
+        // ไม่ต้องมีการ์ดแล้ว (ทิ้งไว้ไม่จ่าย หรือกลายเป็นนัดรับที่ยังอีกนาน) → เอาออกเงียบๆ
+        if (!next) {
+          if (r.state) {
+            await sendLive(env, r.token, r.environment === "sandbox", {
+              timestamp: t,
+              event: "end",
+              "content-state": JSON.parse(r.state),
+              "dismissal-date": t,
+            });
+          }
+          await env.DB.prepare("DELETE FROM live_activities WHERE token = ?").bind(r.token).run();
+          return;
+        }
         const json = JSON.stringify(next);
         if (json === r.state) return;
         const end = liveEnded(next.phase);

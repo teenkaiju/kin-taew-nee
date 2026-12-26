@@ -3,7 +3,7 @@
 import { SCHEDULED_QUEUE_LEAD } from "./queue.ts";
 
 /** ชื่อขั้นที่ส่งให้แอป · เพิ่มได้ ห้ามเปลี่ยนชื่อ (แอปที่ลงไปแล้วอ่านอยู่) */
-export const LIVE_PHASES = ["waiting", "answer", "cooking", "next", "ready", "out", "here", "done", "cancelled"] as const;
+export const LIVE_PHASES = ["pay", "payshop", "slip", "waiting", "answer", "cooking", "next", "ready", "out", "here", "done", "cancelled"] as const;
 export type LivePhase = (typeof LIVE_PHASES)[number];
 
 export type LiveState = {
@@ -16,16 +16,23 @@ export type LiveState = {
   left: number | null;
   /** รอร้านรับมากี่นาทีแล้ว ปัดลงทีละ 5 เริ่มบอกเมื่อครบ LIVE_SLOW_MIN */
   waited: number | null;
+  /** QR จ่ายเงินใช้ได้ถึงเมื่อไหร่ วินาที (เฉพาะ pay · เป็นเวลาหมดอายุจริง เครื่องนับถอยหลังเองได้โดยไม่ต้องมี Push) */
+  until: number | null;
 };
 
 /** รอร้านรับนานเท่านี้ถึงเริ่มบอกว่ารอมากี่นาที */
 export const LIVE_SLOW_MIN = 10;
+/** QR หมดอายุแล้วยังชวนแนบสลิปต่ออีกกี่วินาที · เกินนี้ถือว่าไม่ได้จ่าย เอาการ์ดออก (แนบในแอปได้ตามเดิม) */
+export const LIVE_SLIP_WAIT = 30 * 60;
 /** จบแล้วการ์ดบนหน้าจอล็อกอยู่ต่อกี่วินาที */
 export const LIVE_LINGER = 15 * 60;
 
 export type LiveInput = {
   method: string;
   status: string;
+  pay_method?: string | null;
+  qr_expires_at?: number | null;
+  created_at?: number;
   pickup_code?: string | null;
   pickup_at?: number | null;
   ready_at?: number | null;
@@ -37,10 +44,17 @@ export type LiveInput = {
   asking: boolean;
 };
 
-/** null = ออเดอร์นี้ไม่ต้องมีแจ้งเตือนสด (ยังไม่จ่าย หรือนัดรับที่ยังไม่ใกล้เวลา) */
+/** null = ออเดอร์นี้ไม่ต้องมีแจ้งเตือนสด (ทิ้งไว้ไม่จ่าย หรือนัดรับที่ยังไม่ใกล้เวลา) */
 export function liveState(o: LiveInput, t: number): LiveState | null {
-  const s = (phase: LivePhase, more: Partial<LiveState> = {}): LiveState => ({ phase, ahead: null, pin: null, left: null, waited: null, ...more });
+  const s = (phase: LivePhase, more: Partial<LiveState> = {}): LiveState => ({ phase, ahead: null, pin: null, left: null, waited: null, until: null, ...more });
   switch (o.status) {
+    // ออกไปจ่ายในแอปธนาคารแล้วกดกลับมาแนบสลิปได้ (เจ้าของเสนอ 26 ธ.ค. 2569)
+    case "pending_payment":
+    case "awaiting_slip": {
+      if (o.pay_method === "payshop") return t < (o.created_at ?? 0) + LIVE_SLIP_WAIT ? s("payshop") : null;
+      const end = o.qr_expires_at ?? 0;
+      return t < end ? s("pay", { until: end }) : t < end + LIVE_SLIP_WAIT ? s("slip") : null;
+    }
     case "slip_review":
     case "preparing": {
       if (o.pickup_at && o.pickup_at > t + SCHEDULED_QUEUE_LEAD) return null;

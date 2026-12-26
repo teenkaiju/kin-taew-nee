@@ -5,13 +5,17 @@ import Foundation
 /// มาจาก 2 ทาง: ช่อง live ของ GET /orders/:id และ content-state ที่ Apple Push ส่งเข้าเครื่อง
 /// ชื่อช่องเป็นคำเดียวทั้งหมด เพราะ Apple ใช้ตัวอ่าน JSON แบบไม่แปลงขีดล่าง
 struct OrderLive: Codable, Hashable {
-    /// waiting · answer · cooking · next · ready · out · here · done · cancelled (คำที่ไม่รู้จัก = โชว์แบบกลางๆ)
+    /// pay · payshop · slip · waiting · answer · cooking · next · ready · out · here · done · cancelled (คำที่ไม่รู้จัก = โชว์แบบกลางๆ)
     var phase: String
     var ahead: Int?
     var pin: String?
     var left: Int?
     var waited: Int?
+    /// QR ใช้ได้ถึงเมื่อไหร่ (เฉพาะ pay)
+    var until: Int?
 
+    /// ยังไม่จ่ายหรือยังไม่แนบสลิป
+    var unpaid: Bool { ["pay", "payshop", "slip"].contains(phase) }
     var ended: Bool { phase == "done" || phase == "cancelled" }
 }
 
@@ -31,12 +35,15 @@ struct OrderLiveAttributes: ActivityAttributes {
 /// ปุ่มบนแจ้งเตือนสด เปิดแอปแล้วพาไปหน้านั้น (รับที่ LiveLink)
 enum LiveAction: String {
     case order, chat, way
+    /// เปิดหน้าจ่ายเงินพร้อมเลือกรูปสลิป
+    case slip
 
     var label: String {
         switch self {
         case .order: "ดูออเดอร์"
         case .chat: "แชท"
         case .way: "นำทางไปร้าน"
+        case .slip: "แนบสลิป"
         }
     }
 
@@ -60,9 +67,11 @@ struct LiveWords {
     /// ค่าเดียวที่สำคัญที่สุดตอนนี้ และคำกำกับ
     var cap = ""
     var big = ""
+    /// นับถอยหลังถึงเวลานี้แทน big และคำสั้น (อายุ QR เป็นเวลาจริง ไม่ใช่เวลาคาดการณ์)
+    var until: Date?
     /// คำสั้นบนเกาะแบบย่อ
     let chip: String
-    /// ปิ่นโตเต็มกี่ชั้น (1–3)
+    /// ปิ่นโตเต็มกี่ชั้น (0–3)
     let tiers: Int
     /// ถึงตาลูกค้าทำอะไรแล้ว = การ์ดส้มทั้งใบ
     var hot = false
@@ -72,7 +81,32 @@ struct LiveWords {
 
     init(_ a: OrderLiveAttributes, _ s: OrderLive, stale: Bool = false) {
         let tagged = "\(a.shopName) · #\(a.code)"
-        switch s.phase {
+        // QR หมดเวลาแล้ว (เครื่องรู้เองจาก staleDate) = ขั้นแนบสลิป
+        let ends = s.until.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+        switch s.phase == "pay" && (stale || (ends ?? .distantPast) <= Date()) ? "slip" : s.phase {
+        case "pay":
+            title = "จ่ายแล้วกลับมาแนบสลิป"
+            sub = tagged
+            cap = "QR ใช้ได้อีก"
+            until = ends
+            chip = "แนบสลิป"
+            tiers = 0
+            hot = true
+            actions = [.slip]
+        case "slip":
+            title = "จ่ายแล้วแนบสลิปได้เลย"
+            sub = "ร้านเริ่มทำหลังได้สลิป"
+            chip = "แนบสลิป"
+            tiers = 0
+            hot = true
+            actions = [.slip]
+        case "payshop":
+            title = "จ่ายในเป๋าตังแล้วกลับมากด"
+            sub = tagged
+            chip = "รอจ่าย"
+            tiers = 0
+            hot = true
+            actions = [.order]
         case "waiting":
             let slow = s.waited.map { !stale && $0 > 0 } ?? false
             title = slow ? "ร้านยังไม่รับออเดอร์" : "รอร้านรับออเดอร์"

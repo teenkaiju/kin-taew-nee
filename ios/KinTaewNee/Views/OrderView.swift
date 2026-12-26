@@ -48,6 +48,8 @@ struct OrderView: View {
 
     private var page: some View {
         Group { if screen.wide { cards } else { phone } }
+        .onAppear { SlipAsk.shared.visible.append(orderId) }
+        .onDisappear { if let i = SlipAsk.shared.visible.firstIndex(of: orderId) { SlipAsk.shared.visible.remove(at: i) } }
         .task {
             // อัปเดตทุก 6 วินาทีจนออเดอร์จบ
             while !Task.isCancelled {
@@ -340,6 +342,7 @@ struct PromptPayBlock: View {
             guard qrLive, svg == nil else { return }
             if let (data, _) = try? await APIClient.shared.raw("/orders/\(detail.order.id)/qr.svg") { svg = String(data: data, encoding: .utf8) }
         }
+        .slipAsk(detail.order.id, $pick)
         .onChange(of: pick) { _, item in
             guard let item else { return }
             Task { await upload(item) }

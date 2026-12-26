@@ -347,6 +347,7 @@ struct PhonePay: View {
                 .allowsHitTesting(!press.busy)
             }
         }
+        .slipAsk(detail.order.id, $pick)
         .toast($toast)
         .task(id: live) {
             guard live, svg == nil else { return }

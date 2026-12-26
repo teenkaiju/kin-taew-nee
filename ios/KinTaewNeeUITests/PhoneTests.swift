@@ -233,6 +233,24 @@ final class PhoneTests: XCTestCase {
         // QR วาดในเว็บวิว เครื่องจำลองช้าต้องรอ
         sleep(10)
         shot("30-pay")
+        // ออกไปแอปธนาคาร แล้วกดที่เกาะกลับมาแนบสลิป
+        XCUIDevice.shared.press(.home)
+        sleep(3)
+        screen("30a-pay-island")
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.4)
+        sleep(1)
+        screen("30b-pay-expanded")
+        let attach = board.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "แนบสลิป")).firstMatch
+        if attach.waitForExistence(timeout: 5) { attach.tap() } else { app.activate() }
+        sleep(5)
+        screen("30c-pay-back")
+        app.terminate()
+        launch()
+        home()
+        tab("ออเดอร์")
+        tap("รอจ่ายเงิน")
+        sees("QR ใช้ได้อีก", "หน้าจ่ายเงินหลังกลับมา")
         back()
         tap("พร้อมรับ")
         sees("บอกรหัสนี้ที่หน้าร้าน", "หน้าพร้อมรับ")

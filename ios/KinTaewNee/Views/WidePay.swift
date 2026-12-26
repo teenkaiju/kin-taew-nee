@@ -147,6 +147,7 @@ private struct SlipPanel: View {
         .padding(22)
         .panel()
         .sensoryFeedback(.success, trigger: sent)
+        .slipAsk(detail.order.id, $pick)
         .onChange(of: pick) { _, item in
             guard let item else { return }
             Task {

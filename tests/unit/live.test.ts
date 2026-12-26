@@ -11,7 +11,7 @@ const base: LiveInput = { method: "pickup", status: "preparing", ahead: 2, askin
 
 test("ขั้นของแจ้งเตือนสด: คิว คิวถัดไป รหัสรับ เวลาออกจากร้านจริง", () => {
   const T = 1_000_000;
-  assert.deepEqual(liveState(base, T), { phase: "cooking", ahead: 2, pin: null, left: null, waited: null });
+  assert.deepEqual(liveState(base, T), { phase: "cooking", ahead: 2, pin: null, left: null, waited: null, until: null });
   assert.equal(liveState({ ...base, ahead: 0 }, T)!.phase, "next");
   assert.deepEqual(liveState({ ...base, ahead: null }, T)!.phase, "cooking");
   assert.equal(liveState({ ...base, asking: true }, T)!.phase, "answer");
@@ -20,7 +20,13 @@ test("ขั้นของแจ้งเตือนสด: คิว คิ�
   assert.equal(liveState({ ...base, status: "delivering", ready_at: 77, arrived_at: 99 }, T)!.phase, "here");
   assert.equal(liveState({ ...base, status: "served" }, T)!.phase, "done");
   assert.equal(liveState({ ...base, status: "rejected" }, T)!.phase, "cancelled");
-  assert.equal(liveState({ ...base, status: "pending_payment" }, T), null);
+  // จ่ายเงิน: นับถอยหลังอายุ QR → ชวนแนบสลิปต่อ 30 นาที → เลิก
+  const pay = { ...base, status: "pending_payment", qr_expires_at: T + 600, created_at: T };
+  assert.deepEqual([liveState(pay, T)!.phase, liveState(pay, T)!.until], ["pay", T + 600]);
+  assert.equal(liveState(pay, T + 700)!.phase, "slip");
+  assert.equal(liveState({ ...pay, status: "awaiting_slip" }, T + 700)!.phase, "slip");
+  assert.equal(liveState(pay, T + 600 + 1800), null);
+  assert.equal(liveState({ ...pay, pay_method: "payshop" }, T)!.phase, "payshop");
   // รหัสรับไม่หลุดออกไปก่อนอาหารพร้อม
   assert.equal(liveState({ ...base, pickup_code: "4821" }, T)!.pin, null);
   // นัดรับอีกนาน ยังไม่ต้องขึ้น
@@ -109,7 +115,7 @@ async function setup() {
 test("ออเดอร์อื่นเสร็จ คิวขยับ การ์ดของลูกค้าเปลี่ยนเอง แล้วจบเมื่อรับของ", async () => {
   const { owner, cust } = await setup();
   const d = await call("GET", "/api/orders/o2", cust.key);
-  assert.deepEqual(d.json.live, { phase: "cooking", ahead: 1, pin: null, left: null, waited: null });
+  assert.deepEqual(d.json.live, { phase: "cooking", ahead: 1, pin: null, left: null, waited: null, until: null });
   assert.equal((await call("POST", "/api/orders/o2/live", cust.key, { token: TOKEN, environment: "sandbox" })).status, 200);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].url, `https://api.sandbox.push.apple.com/3/device/${TOKEN}`);
