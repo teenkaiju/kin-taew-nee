@@ -20,6 +20,8 @@ import {
   runDailyBilling,
   tellBills,
   TOPUP_REVERSE_DAYS,
+  setBilling,
+  tellBillingStart,
 } from "../services/billing.ts";
 import { approveBanner, BANNER_DAYS, bannerSlotsUsed, rejectBanner } from "../services/ads.ts";
 import { scheduleOf } from "../lib/banner-slots.ts";
@@ -216,6 +218,17 @@ admin.post("/shop-codes/:code/active", async (c) => {
 
 // ---------- ค่าบริการ ----------
 admin.post("/billing/run", async (c) => c.json(await runDailyBilling(c.env)));
+
+/** เปิดปิดระบบคิดเงินค่าบริการ: { on } */
+admin.post("/billing/switch", async (c) => {
+  const { on } = await c.req.json<{ on?: unknown }>().catch(() => ({}) as { on?: unknown });
+  if (typeof on !== "boolean") return c.json({ error: "ระบุว่าจะเปิดหรือปิด" }, 400);
+  if (await setBilling(c.env, on)) {
+    c.set("audit", { detail: on ? "เปิดระบบคิดเงินค่าบริการ" : "ปิดระบบคิดเงินค่าบริการ" });
+    if (on) c.executionCtx.waitUntil(tellBillingStart(c.env));
+  }
+  return c.json({ settings: await getSettings(c.env) });
+});
 
 admin.post("/billing/generate", async (c) => {
   const month = String((await c.req.json<{ month?: string }>().catch(() => ({}) as { month?: string })).month ?? "");

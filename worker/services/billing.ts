@@ -3,6 +3,7 @@
  * - วันที่ 1 ออกบิลของเดือนก่อน · อยู่ในช่วงฟรี = บันทึกเป็น 0 บาท ไม่ต้องจ่าย
  * - ร้านจ่ายผ่านลิงก์บิล (routes/bills.ts): พร้อมเพย์ของแพลตฟอร์ม + สลิป
  * - ไม่จ่ายภายใน fee_grace_days วัน → overdue และร้านปิดรับออเดอร์ชั่วคราวกับไม่แสดงในหน้าแรก จนกว่าจะจ่าย
+ * - แอดมินเปิดปิดได้ (setBilling): ปิดอยู่ = ไม่ออกบิล ไม่ทวง ไม่ปิดร้าน · เดือนที่ปิดไม่ถูกคิดย้อนหลัง
  * ทุกฟังก์ชันเรียกซ้ำได้ปลอดภัย (idempotent) — cron รันทุกวัน
  */
 import type { Env } from "../types.ts";
@@ -12,7 +13,7 @@ import { SITE_ORIGINS } from "../../shared/sites.ts";
 import { newId, now } from "./auth.ts";
 import { billMail, emailConfigured, sendEmail } from "./email.ts";
 import { notify } from "./notify.ts";
-import { getSettings } from "./tokens.ts";
+import { getSettings, saveSettings } from "./tokens.ts";
 
 export type PlatformFee = {
   id: string;
@@ -44,11 +45,57 @@ const payToken = () => [...crypto.getRandomValues(new Uint8Array(24))].map((b) =
 /** ลิงก์จ่ายบิล (เว็บร้านค้า) · ส่งทางอีเมล/แชทนอกแอปเท่านั้น */
 export const billUrl = (token: string) => `${SITE_ORIGINS.shop}/shop/bill/${token}`;
 
+/** เดือนนี้คิดค่าบริการไหม: ปิดอยู่ หรือก่อนเดือนที่เริ่มคิด = ไม่คิดทุกร้าน */
+export const isChargedMonth = (month: string, billingFrom: string) => !!billingFrom && month >= billingFrom;
+
+/**
+ * เปิดปิดระบบคิดเงินค่าบริการทั้งระบบ
+ * - เปิด: เริ่มคิดเดือนถัดไป (เดือนนี้ฟรี) บิลที่ค้างอยู่ก่อนปิดได้เวลาจ่ายใหม่เต็มวันผ่อนผัน
+ * - ปิด: ร้านที่ถูกปิดเพราะค้างจ่ายกลับมาทันที บิลที่ออกแล้วยังจ่ายได้แต่ไม่ทวง
+ * คืน false ถ้าอยู่ในสถานะนั้นแล้ว
+ */
+export async function setBilling(env: Env, on: boolean): Promise<boolean> {
+  const { billing_from, fee_grace_days } = await getSettings(env);
+  if (!!billing_from === on) return false;
+  const t = now();
+  // เดือนก่อนที่ยังไม่ได้ออกบิล (cron พลาด) ต้องปิดยอดตามกติกาเดิมก่อนเปลี่ยน
+  await ensureFeesForMonth(env, prevMonth(bkkMonth(t)));
+  if (on)
+    await env.DB.prepare("UPDATE platform_fees SET status = 'unpaid', due_at = MAX(due_at, ?), told = MIN(told, 1) WHERE status IN ('unpaid', 'overdue')")
+      .bind(t + fee_grace_days * 86400)
+      .run();
+  await saveSettings(env, { billing_from: on ? nextMonth(bkkMonth(t)) : "" });
+  await refreshOverdue(env);
+  return true;
+}
+
+/** เปิดระบบคิดเงินแล้ว: บอกเจ้าของร้านที่ไม่มีช่วงฟรีเหลือในเดือนที่เริ่มคิด (ร้านที่ยังฟรีได้แจ้งตอนใกล้หมด) */
+export async function tellBillingStart(env: Env) {
+  const { billing_from: from } = await getSettings(env);
+  if (!from) return 0;
+  const { results } = await env.DB.prepare(
+    "SELECT DISTINCT owner_id FROM shops WHERE status = 'approved' AND demo_only = 0 AND closed_at IS NULL AND COALESCE(free_until, '') < ?"
+  )
+    .bind(from)
+    .all<{ owner_id: string }>();
+  for (const s of results)
+    await notify(env, s.owner_id, {
+      kind: "bill",
+      title: [`เริ่มคิดค่าบริการเดือน ${thaiMonthShort(from)}`, `Service fee starts in ${monthEN(from)}`],
+      body: [
+        "คิดตามจำนวนออเดอร์ที่ขายสำเร็จ เริ่มที่ 100 บาทต่อเดือน เดือนนี้ยังไม่คิด",
+        "It depends on completed orders, starting at 100 baht a month. This month is still free",
+      ],
+      url: "/shop/tokens",
+    });
+  return results.length;
+}
+
 /** สร้างบิลของเดือน (ถ้ายังไม่มี) ให้ทุกร้านที่อนุมัติก่อนสิ้นเดือนนั้น */
 export async function ensureFeesForMonth(env: Env, month: string) {
   const start = monthStart(month);
   const end = monthStart(nextMonth(month));
-  const { fee_grace_days } = await getSettings(env);
+  const { fee_grace_days, billing_from } = await getSettings(env);
   const { results } = await env.DB.prepare(
     `SELECT s.id, s.approved_at, s.free_until,
        (SELECT COUNT(*) FROM orders o WHERE o.shop_id = s.id AND o.status = 'completed' AND o.created_at >= ? AND o.created_at < ?) AS completed
@@ -62,7 +109,7 @@ export async function ensureFeesForMonth(env: Env, month: string) {
   const t = now();
   await env.DB.batch(
     results.map((s) => {
-      const free = isFreeMonth(month, s.free_until);
+      const free = !isChargedMonth(month, billing_from) || isFreeMonth(month, s.free_until);
       const { tier, fee } = feeForMonth(s.completed, s.approved_at >= start);
       return env.DB.prepare(
         `INSERT OR IGNORE INTO platform_fees (id, shop_id, month, completed_orders, tier, fee, status, due_at, created_at, free, pay_token)
@@ -89,15 +136,16 @@ export async function ensureFeesForMonth(env: Env, month: string) {
 /** อัปเดตบิลที่เลยกำหนด และธงซ่อนร้าน (ทุกร้าน หรือร้านเดียว) · แนบสลิปรอตรวจอยู่ = ยังไม่ถือว่าเลยกำหนด */
 export async function refreshOverdue(env: Env, shopId?: string) {
   // แอดมินยังไม่ตั้งบัญชีรับเงิน = ร้านจ่ายไม่ได้ จึงไม่นับว่าเลยกำหนด
-  const payable = (await getSettings(env)).topup_promptpay_id ? 1 : 0;
+  const { topup_promptpay_id, billing_from } = await getSettings(env);
+  const payable = topup_promptpay_id && billing_from ? 1 : 0;
   await env.DB.batch([
     env.DB.prepare(
       "UPDATE platform_fees SET status = 'overdue' WHERE status = 'unpaid' AND due_at < ? AND COALESCE(slip_status, '') != 'pending' AND ? = 1"
     ).bind(now(), payable),
     env.DB.prepare(
-      `UPDATE shops SET fee_overdue = EXISTS (SELECT 1 FROM platform_fees f WHERE f.shop_id = shops.id AND f.status = 'overdue')
+      `UPDATE shops SET fee_overdue = (? = 1 AND EXISTS (SELECT 1 FROM platform_fees f WHERE f.shop_id = shops.id AND f.status = 'overdue'))
        ${shopId ? "WHERE id = ?" : ""}`
-    ).bind(...(shopId ? [shopId] : [])),
+    ).bind(billing_from ? 1 : 0, ...(shopId ? [shopId] : [])),
   ]);
 }
 
@@ -145,7 +193,8 @@ const monthEN = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString(
  */
 export async function tellBills(env: Env) {
   const t = now();
-  if (!(await getSettings(env)).topup_promptpay_id) return 0;
+  const { topup_promptpay_id, billing_from } = await getSettings(env);
+  if (!topup_promptpay_id || !billing_from) return 0;
   const { results } = await env.DB.prepare(
     `SELECT f.*, s.name AS shop_name, s.owner_id, u.email FROM platform_fees f JOIN shops s ON s.id = f.shop_id JOIN users u ON u.id = s.owner_id
      WHERE f.status IN ('unpaid', 'overdue') AND f.fee > 0 AND COALESCE(f.slip_status, '') != 'pending' AND s.closed_at IS NULL AND f.told < 3 LIMIT 200`
@@ -185,6 +234,7 @@ export async function tellFreeEnding(env: Env) {
   const t = now();
   const month = bkkMonth(t);
   if (monthStart(nextMonth(month)) - t > 7 * 86400) return 0;
+  if (!isChargedMonth(nextMonth(month), (await getSettings(env)).billing_from)) return 0;
   const { results } = await env.DB.prepare(
     "SELECT id, owner_id FROM shops WHERE status = 'approved' AND demo_only = 0 AND free_until = ? AND COALESCE(free_notice, '') != ? LIMIT 200"
   )

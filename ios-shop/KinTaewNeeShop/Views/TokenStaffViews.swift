@@ -85,6 +85,7 @@ struct TokensPage: View {
     }
 
     private func feeLine(_ p: TokensResponse.Platform) -> String {
+        if p.free == true, p.freeUntil == nil { return "ตอนนี้ยังไม่คิดค่าบริการ · ขายสำเร็จ \(num(p.completed)) ออเดอร์" }
         if p.free == true, let until = p.freeUntil { return "ใช้ฟรีถึงสิ้นเดือน \(monthName(until)) · ขายสำเร็จ \(num(p.completed)) ออเดอร์" }
         if p.firstMonth { return "เดือนแรก · ขายสำเร็จ \(num(p.completed)) ออเดอร์" }
         guard let next = p.nextAt else { return "ขายสำเร็จ \(num(p.completed)) ออเดอร์ · ขั้นสูงสุดแล้ว" }

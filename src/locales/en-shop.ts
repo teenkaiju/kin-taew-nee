@@ -298,4 +298,5 @@ export const EN_SHOP: Record<string, string> = {
   โค้ดนี้หมดเขตแล้ว: "This code has expired",
   โค้ดนี้มีร้านใช้ครบแล้ว: "This code has been fully used",
   "ไม่พบโค้ดนี้ ลองตรวจอีกครั้ง หรือเว้นว่างไว้": "Code not found. Check it, or leave it blank",
+  "ตอนนี้ยังไม่คิดค่าบริการ · ขายสำเร็จ {0} ออเดอร์": "No service fee for now \u00b7 {0} completed orders",
 };

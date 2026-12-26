@@ -3983,4 +3983,20 @@ export const EN: Record<string, string> = {
   วันที่โอนในรูปไม่ตรงกับตอนสั่ง: "Transfer date doesn't match the order",
   "โอน {0}": "Paid {0}",
   "โอน {0} · สั่ง {1}": "Paid {0} · ordered {1}",
+  "ระบบคิดเงินค่าบริการปิดอยู่ ยังไม่มีร้านไหนถูกเก็บเงิน": "Service fee billing is off. No shop is being charged",
+  เปิดในหน้าการตั้งค่า: "Turn on in settings",
+  "ปิดระบบคิดเงิน?": "Turn billing off?",
+  "หยุดออกบิลและหยุดทวงทุกร้าน ร้านที่ถูกปิดเพราะค้างจ่ายกลับมาเปิดได้ เดือนนี้ไม่คิดเงิน และจะไม่คิดย้อนหลัง":
+    "No more bills or reminders. Shops closed for unpaid bills can open again. This month is free and won't be charged later",
+  ปิดระบบคิดเงิน: "Turn billing off",
+  "เปิดระบบคิดเงิน?": "Turn billing on?",
+  "เริ่มคิดเดือน {0} บิลแรกออกวันที่ 1 {1} ร้านที่ยังอยู่ในช่วงใช้ฟรีได้ฟรีจนครบ ร้านที่ไม่มีช่วงฟรีแล้วจะได้รับแจ้งเตือนทันที":
+    "Charging starts in {0}. First bills go out on 1 {1}. Shops in a free period keep it. Shops without one are notified right away",
+  เปิดระบบคิดเงิน: "Turn billing on",
+  ปิดระบบคิดเงินแล้ว: "Billing is off",
+  เปิดระบบคิดเงินแล้ว: "Billing is on",
+  ระบบคิดเงินค่าบริการ: "Service fee billing",
+  "เปิดอยู่ คิดตั้งแต่เดือน {0}": "On, charging from {0}",
+  "ปิดอยู่ ไม่เก็บเงินร้านไหน": "Off, no shop is charged",
+  "เฉพาะค่าบริการรายเดือน ไม่เกี่ยวกับโฆษณาและ Token": "Monthly service fee only. Ads and Tokens are not affected",
 };
