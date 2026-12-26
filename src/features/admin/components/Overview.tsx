@@ -11,6 +11,7 @@ export type Todo = {
   disputes_refund?: number;
   refunds_overdue: number;
   topups_pending: number;
+  bills_pending?: number;
   banners_pending: number;
   support_unread: number;
   stale_slips: { id: string; name: string; n: number; oldest: number }[];
@@ -88,6 +89,7 @@ export function TodoCard({ todo, now }: { todo: Todo; now: number }) {
     { label: t('ลูกค้ากด "ยังไม่ได้รับเงินคืน"'), n: todo.disputes_refund ?? 0, sub: "", href: "/admin/disputes?tab=refund", go: t("ดู"), always: true },
     { label: t("ร้านคืนเงินเกิน 24 ชม."), n: todo.refunds_overdue, sub: "", href: "/admin/disputes?tab=overdue", go: t("ดู"), hot: true, always: true },
     { label: t("สลิปเติม Token รอตรวจ"), n: todo.topups_pending, sub: "", href: "/admin/topups", go: t("ตรวจ") },
+    { label: t("สลิปค่าบริการรอตรวจ"), n: todo.bills_pending ?? 0, sub: "", href: "/admin/billing", go: t("ตรวจ") },
     { label: t("แบนเนอร์รอตรวจ"), n: todo.banners_pending, sub: "", href: "/admin/banners", go: t("ตรวจ") },
     { label: t("ซัพพอร์ตที่ยังไม่ตอบ"), n: todo.support_unread, sub: "", href: "/admin/support", go: t("ตอบ") },
   ].filter((r) => r.always || r.n > 0);

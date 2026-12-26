@@ -7,6 +7,9 @@ import { encryptLegacy } from "../services/cleanup.ts";
 import { supportUnreadForTeam } from "./support.ts";
 import { monthOverview } from "./admin-ops.ts";
 import { imageUrl } from "../services/shops.ts";
+import { getSettings } from "../services/tokens.ts";
+import { bkkMonth } from "../lib/bkk-time.ts";
+import { freeUntil } from "../lib/platform-fee.ts";
 
 const admin = new Hono<AppEnv>();
 admin.use("*", requireUser, requireAdmin);
@@ -22,6 +25,7 @@ admin.get("/stats", async (c) => {
        (SELECT COUNT(*) FROM disputes WHERE status = 'open') AS disputes_open,
        (SELECT COUNT(*) FROM users WHERE role = 'customer') AS users,
        (SELECT COUNT(*) FROM token_topups WHERE status = 'pending') AS topups_pending,
+       (SELECT COUNT(*) FROM platform_fees WHERE slip_status = 'pending' AND status IN ('unpaid','overdue')) AS bills_pending,
        (SELECT COUNT(*) FROM ad_banners WHERE status = 'active' AND review = 'pending') AS banners_pending,
        (SELECT COUNT(*) FROM order_problems WHERE status = 'escalated') AS problems_waiting,
        (SELECT COUNT(DISTINCT o.shop_id) FROM orders o WHERE o.platform_discount > 0 AND o.payback_id IS NULL AND o.paid_at IS NOT NULL
@@ -36,7 +40,8 @@ admin.get("/shops", async (c) => {
   const status = c.req.query("status") ?? "pending";
   const { results } = await c.env.DB.prepare(
     `SELECT s.id, s.name, s.description, s.phone, s.lat, s.lng, s.status, s.admin_note, s.cuisine, s.created_at, s.approved_at,
-       s.accept_pickup, s.accept_delivery, s.accept_dinein, s.image_key,
+       s.accept_pickup, s.accept_delivery, s.accept_dinein, s.image_key, s.signup_code,
+       (SELECT k.months FROM shop_codes k WHERE k.code = s.signup_code) AS code_months,
        u.email AS owner_email, u.name AS owner_name,
        (SELECT COUNT(*) FROM menu_items m WHERE m.shop_id = s.id AND m.deleted_at IS NULL) AS menu_count
      FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.status = ? ORDER BY s.created_at`
@@ -51,8 +56,24 @@ admin.post("/shops/:id/decision", async (c) => {
   const map: Record<string, Shop["status"]> = { approve: "approved", changes: "changes_requested", reject: "rejected" };
   const status = map[b.decision ?? ""];
   if (!status) return c.json({ error: "decision ไม่ถูกต้อง" }, 400);
-  const r = await c.env.DB.prepare("UPDATE shops SET status = ?, admin_note = ?, approved_at = ? WHERE id = ? AND closed_at IS NULL")
-    .bind(status, (b.note ?? "").slice(0, 300) || null, status === "approved" ? now() : null, c.req.param("id"))
+  // ช่วงใช้ฟรีเริ่มตอนอนุมัติครั้งแรก · อนุมัติซ้ำไม่ได้ฟรีใหม่
+  const t = now();
+  const { free_months } = await getSettings(c.env);
+  // โค้ดที่ร้านใส่ตอนสมัคร: ใช้จำนวนที่มากกว่า · ใส่ก่อนโค้ดหมดเขตแล้วยังได้ตามที่บอกไว้
+  const code = await c.env.DB.prepare("SELECT k.months FROM shops s JOIN shop_codes k ON k.code = s.signup_code WHERE s.id = ?")
+    .bind(c.req.param("id"))
+    .first<{ months: number }>();
+  const months = Math.max(free_months, code?.months ?? 0);
+  const r = await c.env.DB.prepare(
+    "UPDATE shops SET status = ?1, admin_note = ?2, approved_at = ?3, free_until = CASE WHEN ?1 = 'approved' THEN COALESCE(free_until, ?4) ELSE free_until END WHERE id = ?5 AND closed_at IS NULL"
+  )
+    .bind(
+      status,
+      (b.note ?? "").slice(0, 300) || null,
+      status === "approved" ? t : null,
+      status === "approved" ? freeUntil(bkkMonth(t), months) : null,
+      c.req.param("id")
+    )
     .run();
   if (!r.meta.changes) return c.json({ error: "ไม่พบร้าน หรือเจ้าของปิดร้านถาวรแล้ว" }, 404);
   const label = { approve: "อนุมัติ", changes: "ขอให้แก้ไข", reject: "ไม่อนุมัติ" }[b.decision as "approve"];

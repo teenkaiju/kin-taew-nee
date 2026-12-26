@@ -67,3 +67,24 @@ export function codeMail(to: string, code: string, purpose: "signup" | "reset", 
 <p style="font-size:12px;color:#8C7B70">Your Kin Taew Nee code to ${esc(whatEn)}. Valid ${minutes} minutes.</p></div>`;
   return { to, subject, text, html };
 }
+
+/** อีเมลบิลค่าบริการ พร้อมลิงก์จ่าย (step 1 = ออกบิล · 2 = ใกล้ครบกำหนด · 3 = เลยกำหนด) */
+export function billMail(to: string, b: { shop: string; month: string; orders: number; fee: number; due: string; url: string; step: number }): Mail {
+  const lead = b.step === 3 ? "บิลนี้เลยกำหนดแล้ว ร้านปิดรับออเดอร์ชั่วคราว จ่ายแล้วร้านกลับมาเปิดรับได้ทันที" : `ครบกำหนด ${b.due}`;
+  const subject = `${b.step === 3 ? "เลยกำหนด: " : b.step === 2 ? "ใกล้ครบกำหนด: " : ""}ค่าบริการกินแถวนี้ ${b.month} ${b.fee} บาท`;
+  const text = [
+    `${b.shop}`,
+    `ค่าบริการ ${b.month}: ${b.fee} บาท (ขายสำเร็จ ${b.orders} ออเดอร์)`,
+    lead,
+    ``,
+    `ดูบิลและจ่าย: ${b.url}`,
+    `ลิงก์นี้ใช้ดูและจ่ายบิลนี้ได้อย่างเดียว ไม่ต้องใส่รหัสผ่าน ชื่อผู้รับเงินต้องตรงกับที่แสดงในหน้าบิล`,
+  ].join("\n");
+  const html = `<div style="font-family:Tahoma,sans-serif;max-width:440px;margin:auto;color:#1F1A17">
+<p style="font-size:15px;margin:0 0 4px">${esc(b.shop)}</p>
+<p style="font-size:26px;font-weight:700;margin:0">ค่าบริการ ${esc(b.month)} ${b.fee} บาท</p>
+<p style="font-size:15px;line-height:1.6">ขายสำเร็จ ${b.orders} ออเดอร์<br>${esc(lead)}</p>
+<p><a href="${esc(b.url)}" style="display:inline-block;background:#7C2D12;color:#fff;text-decoration:none;font-size:16px;font-weight:700;padding:13px 26px;border-radius:12px">ดูบิลและจ่าย</a></p>
+<p style="font-size:13px;color:#5B4E46;line-height:1.6">ลิงก์นี้ใช้ดูและจ่ายบิลนี้ได้อย่างเดียว ไม่ต้องใส่รหัสผ่าน<br>ชื่อผู้รับเงินต้องตรงกับที่แสดงในหน้าบิล</p></div>`;
+  return { to, subject, text, html };
+}

@@ -454,7 +454,7 @@ struct RegisterView: View {
 
     @ViewBuilder private var place: some View {
         PinMap(value: $pin)
-        AuthField(label: "รหัสชวนจากร้านเพื่อน", text: $ref, hint: "เช่น K7M2QX", note: "ร้านที่ชวนคุณจะได้ Token เมื่อร้านคุณขายได้ตามเงื่อนไข", optional: true)
+        AuthField(label: "โค้ดจากทีมงานหรือร้านเพื่อน", text: $ref, hint: "เช่น K7M2QX", note: "มีผลเมื่อทีมงานอนุมัติร้าน ไม่มีโค้ดเว้นว่างได้", optional: true)
             .textInputAutocapitalization(.characters).autocorrectionDisabled()
     }
 

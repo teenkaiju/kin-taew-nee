@@ -219,7 +219,8 @@ struct WideNotices: View {
                 bar("exclamationmark.octagon", (h.kind == "suspended" ? "ร้านถูกระงับชั่วคราว" : "ร้านถูกซ่อนจากลูกค้า") + (h.until.map { " ถึง \(BKK.dayTime($0))" } ?? "") + (h.reason.map { " \($0)" } ?? ""), Theme.bad, Theme.badBg)
             }
             if !shop.isOpen {
-                bar(shop.isPaused ? "pause.circle" : "lock", shop.openWords + " ออเดอร์ที่รับไว้แล้วทำต่อได้", shop.isPaused ? Theme.bad : Theme.ink, shop.isPaused ? Theme.badBg : Theme.surface,
+                let alert = shop.isPaused || shop.billClosed == true
+                bar(shop.billClosed == true ? "exclamationmark.octagon" : shop.isPaused ? "pause.circle" : "lock", shop.openWords + " ออเดอร์ที่รับไว้แล้วทำต่อได้", alert ? Theme.bad : Theme.ink, alert ? Theme.badBg : Theme.surface,
                     store.isOwner && shop.canOpen(now) ? ("เปิดรับออเดอร์", { await store.setOpen("open") }) : nil)
             }
             if shop.busy(now) {

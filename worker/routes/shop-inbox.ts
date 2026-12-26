@@ -62,7 +62,7 @@ shopInbox.get("/inbox", async (c) => {
           url: "/shop/problems",
         }
       : null,
-    owner && todo?.fee ? { kind: "fee", title: say("ค้างค่าใช้แอป", "App fee overdue"), action: say("ดูยอด", "View"), url: "/shop/tokens" } : null,
+    owner && todo?.fee ? { kind: "fee", title: say("ค่าบริการเลยกำหนด", "Service fee overdue"), action: say("ดูยอด", "View"), url: "/shop/tokens" } : null,
   ].filter((x) => x !== null);
   return c.json({
     todo: duties,

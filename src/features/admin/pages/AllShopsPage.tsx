@@ -4,7 +4,8 @@ import { api } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { toast } from "@/lib/motion.tsx";
-import { t } from "@/lib/i18n.ts";
+import { locale, t } from "@/lib/i18n.ts";
+import { ask } from "../components/Ask.tsx";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
 import { dayMonth } from "../lib/format.ts";
 
@@ -18,11 +19,13 @@ type Row = {
   is_open: boolean;
   approved_at: number | null;
   fee_overdue: boolean;
+  free_until: string | null;
   hold: Hold | null;
   orders_30d: number;
   cancels_30d: number;
   disputes_30d: number;
 };
+const monthYear = (m: string) => new Date(`${m}-15T00:00:00`).toLocaleDateString(locale(), { month: "short", year: "2-digit" });
 type Filter = "all" | "open" | "hidden" | "suspended";
 
 export default function AllShopsPage() {
@@ -43,6 +46,22 @@ export default function AllShopsPage() {
   useEffect(() => {
     load();
   }, []);
+
+  async function giveFree(s: Row) {
+    const ok = await ask({
+      title: t("ให้ {0} ใช้ฟรีเพิ่ม 1 เดือน?", { 0: s.name }),
+      body: t("ต่อจากช่วงฟรีเดิม หรือเริ่มเดือนนี้ถ้าหมดไปแล้ว บิลที่ออกไปแล้วไม่เปลี่ยน"),
+      ok: t("ให้ฟรีเพิ่ม"),
+    });
+    if (!ok) return;
+    try {
+      const r = await api<{ free_until: string }>(`/admin/shops/${s.id}/free-months`, { method: "POST", json: { months: 1 } });
+      toast(t("{0} ใช้ฟรีถึงสิ้นเดือน {1}", { 0: s.name, 1: monthYear(r.free_until) }));
+      load();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }
 
   const counts = useMemo(() => {
     const s = shops ?? [];
@@ -107,8 +126,11 @@ export default function AllShopsPage() {
               </div>
               <div className="small">
                 {t("30 วัน: ออเดอร์ {0} · ร้านยกเลิก {1} · ร้องเรียน {2}", { 0: s.orders_30d, 1: s.cancels_30d, 2: s.disputes_30d })}
-                {s.fee_overdue && <span className="adm-tag warn"> {t("ค้างค่าแพลตฟอร์ม")}</span>}
+                {s.fee_overdue && <span className="adm-tag warn"> {t("ค้างค่าบริการ")}</span>}
               </div>
+              {s.free_until && s.free_until >= new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7) && (
+                <div className="small muted">{t("ใช้ฟรีถึงสิ้นเดือน {0}", { 0: monthYear(s.free_until) })}</div>
+              )}
               {s.hold && (
                 <div className="small" style={{ color: s.hold.kind === "suspended" ? "var(--bad)" : "var(--warn)" }}>
                   {s.hold.reason}
@@ -123,6 +145,11 @@ export default function AllShopsPage() {
                 <Link className="btn sm" href={`/admin/support?shop=${s.id}`}>
                   {t("ทักร้าน")}
                 </Link>
+                {!demo && (
+                  <button type="button" className="btn sm" onClick={() => giveFree(s)}>
+                    {t("ให้ฟรีเพิ่ม 1 เดือน")}
+                  </button>
+                )}
               </div>
               {open === s.id && (
                 <HoldForm
