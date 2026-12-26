@@ -36,7 +36,7 @@ const ACTIVE_LATER = ["ready", "delivering", "delivered", "served"];
 type ColKey = "new" | "cooking" | "ready" | "done";
 
 const NO_WALKINS: Walkin[] = [];
-type Board = { orders: ShopOrder[]; chats?: ShopOrder[]; stats: Stats; walkins?: Walkin[] };
+type Board = { orders: ShopOrder[]; chats?: ShopOrder[]; asks?: { unread: number }[]; stats: Stats; walkins?: Walkin[] };
 /** ไม่มีอะไรเปลี่ยน = คืนก้อนเดิม ไม่ต้องวาดบอร์ดใหม่ทุกรอบเช็ก */
 const keepEmpty = (next: Set<string>) => (prev: Set<string>) => (next.size || prev.size ? next : prev);
 
@@ -93,7 +93,7 @@ export default function OrdersPage({
         shown.current = n;
         const ids = new Set(r.orders.filter((o) => o.status === "slip_review").map((o) => o.id));
         // ข้อความใหม่ในเมนูแชทดังด้วย ทั้งของออเดอร์บนหน้านี้และแชทที่ยังไม่จ่าย
-        const unread = [...r.orders, ...(r.chats ?? [])].reduce((s, o) => s + o.chat_unread, 0);
+        const unread = [...r.orders, ...(r.chats ?? [])].reduce((s, o) => s + o.chat_unread, 0) + (r.asks ?? []).reduce((s, a) => s + a.unread, 0);
         // ออเดอร์รอตรวจสลิปนาน: เตือนที่ 5 นาที แล้วทุก 10 นาที
         const now = Math.floor(Date.now() / 1000);
         const late = dueReminders(

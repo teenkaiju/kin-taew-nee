@@ -341,6 +341,23 @@ final class PhoneTests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "#U30")).firstMatch.exists, "ออเดอร์ที่ยังไม่จ่ายต้องไม่ขึ้นหน้าออเดอร์")
     }
 
+    /// ลูกค้าถามก่อนสั่ง: ป้าย "ยังไม่สั่ง" ในรายการ บอกว่าลูกค้าพิมพ์ล่าสุด เปิดแล้วตอบได้
+    func test2AskChat() {
+        open("chat")
+        see("ยังไม่สั่ง")
+        see("ลูกค้า: วันนี้เปิดถึงกี่โมง")
+        shot("10a-chats-ask")
+        open("?ask=ci-a1")
+        see("ถามก่อนสั่ง")
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == %@", "พิมพ์ข้อความถึงลูกค้า")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "หาช่องพิมพ์ไม่เจอ")
+        field.tap()
+        field.typeText("ok")
+        tap(button("ส่งข้อความ"), "ส่งข้อความ")
+        see("ส่งแล้ว")
+        shot("11a-ask-room")
+    }
+
     // MARK: - ตามสิทธิ์
 
     /// ภาพทั้งจอ ใช้ตอนที่แอปไม่ได้อยู่หน้า

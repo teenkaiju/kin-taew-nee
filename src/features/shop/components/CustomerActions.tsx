@@ -8,11 +8,23 @@ import { toast } from "@/lib/motion.tsx";
 
 const REASONS = ["ข้อความหยาบคายหรือคุกคาม", "สั่งแล้วไม่จ่ายหรือไม่มารับ", "สลิปปลอมหรือหลอกลวง", "สแปมหรือโฆษณา"];
 
-export function CustomerActions({ orderId, name, owner }: { orderId: string; name: string; owner: boolean }) {
+export function CustomerActions({
+  path,
+  report: reportTo,
+  block: blockTo,
+  name,
+  owner,
+}: {
+  path: string;
+  report: string;
+  block: string;
+  name: string;
+  owner: boolean;
+}) {
   const [open, setOpen] = useState(false);
-  const send = async (path: string, json: object, done: string) => {
+  const send = async (to: string, json: object, done: string) => {
     try {
-      await api(`/shop/orders/${orderId}/${path}`, { method: "POST", json });
+      await api(`${path}/${to}`, { method: "POST", json });
       toast(done);
     } catch (e: any) {
       toast(e.message);
@@ -22,11 +34,11 @@ export function CustomerActions({ orderId, name, owner }: { orderId: string; nam
     setOpen(false);
     const r = await shopAsk({
       title: t("แจ้งทีมงานเรื่อง {0}", { 0: name }),
-      body: t("ทีมงานจะเห็นเหตุผลและแชท 20 ข้อความล่าสุดของออเดอร์นี้ ลูกค้าไม่รู้ว่าร้านแจ้ง"),
+      body: t("ทีมงานจะเห็นเหตุผลและแชท 20 ข้อความล่าสุดของห้องนี้ ลูกค้าไม่รู้ว่าร้านแจ้ง"),
       ok: t("ส่งให้ทีมงาน"),
       reason: { label: t("เหตุผล"), required: true, presets: REASONS.map((x) => t(x)) },
     });
-    if (r) await send("report-customer", { reason: r.reason }, t("ส่งแล้ว ทีมงานจะตรวจ"));
+    if (r) await send(reportTo, { reason: r.reason }, t("ส่งแล้ว ทีมงานจะตรวจ"));
   }
   async function block() {
     setOpen(false);
@@ -36,7 +48,7 @@ export function CustomerActions({ orderId, name, owner }: { orderId: string; nam
       ok: t("บล็อกลูกค้า"),
       danger: true,
     });
-    if (r) await send("block-customer", {}, t("บล็อก {0} แล้ว", { 0: name }));
+    if (r) await send(blockTo, {}, t("บล็อก {0} แล้ว", { 0: name }));
   }
   return (
     <>

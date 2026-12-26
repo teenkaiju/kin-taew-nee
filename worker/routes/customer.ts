@@ -32,6 +32,7 @@ import { parseRefundAccount, type RefundAccount } from "../lib/refund-account.ts
 import { QUEUE_LAST, bumpQueue, orderQueue, queueCounts, shopQueueCount } from "../services/queue.ts";
 import { liveOf, syncLive } from "../services/live.ts";
 import { refundDue } from "../services/refund-due.ts";
+import { customerAskUnread, customerAsks } from "../services/ask.ts";
 import { canRenewQr } from "../../shared/live.ts";
 import { pickupSlots } from "../../shared/queue.ts";
 import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
@@ -515,7 +516,7 @@ customer.get("/chats", requireUser, async (c) => {
   const shown = `(m.sender <> 'shop' OR NOT ${blocked})`;
   const list = c.env.DB.prepare(
     `SELECT o.id, o.code, o.status, o.shop_id, s.name AS shop_name, o.created_at, o.updated_at,
-       ${blocked} AS blocked,
+       ${blocked} AS blocked, o.chat_seen_shop,
        (SELECT m.body FROM order_messages m WHERE m.order_id = o.id AND ${shown} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body,
        (SELECT m.sender FROM order_messages m WHERE m.order_id = o.id AND ${shown} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_sender,
        (SELECT MAX(m.created_at) FROM order_messages m WHERE m.order_id = o.id AND ${shown}) AS last_at,
@@ -538,12 +539,15 @@ customer.get("/chats", requireUser, async (c) => {
       last_at: number | null;
       unread: number;
       blocked: number;
+      chat_seen_shop: number | null;
     }>();
   // แถว "ทีมงานกินแถวนี้": ข้อความล่าสุดกับจำนวนที่ยังไม่อ่าน (มาพร้อมกัน แอปไม่ต้องเรียกเพิ่ม)
-  const [{ results: sealed }, team] = await Promise.all([list, teamPeek(c.env, c.var.user!.id)]);
+  const [{ results: sealed }, team, asks] = await Promise.all([list, teamPeek(c.env, c.var.user!.id), customerAsks(c.env, c.var.user!.id, now())]);
   const results = await openChatRows(c.env, sealed, "last_body");
   return c.json({
     team,
+    // ทักร้านก่อนสั่ง (ห้องของร้าน ไม่ผูกออเดอร์) · แอปรุ่นเก่าไม่รู้จัก จึงแยกช่อง
+    asks,
     chats: results.map((r) => ({
       order_id: r.id,
       code: r.code,
@@ -553,6 +557,8 @@ customer.get("/chats", requireUser, async (c) => {
       created_at: r.created_at,
       last_body: r.last_body && r.last_body.length > 80 ? r.last_body.slice(0, 79) + "…" : r.last_body,
       last_mine: r.last_sender === "customer",
+      // ข้อความล่าสุดเป็นของเรา และร้านเปิดอ่านแล้ว
+      last_read: r.last_sender === "customer" && (r.chat_seen_shop ?? 0) > (r.last_at ?? 0),
       last_at: r.last_at,
       unread: r.unread,
       open: !["completed", "cancelled", "rejected"].includes(r.status),
@@ -570,7 +576,7 @@ customer.get("/chats", requireUser, async (c) => {
 customer.get("/chats/unread", requireUser, async (c) => {
   const blocked = "EXISTS (SELECT 1 FROM shop_blocks b WHERE b.user_id = o.customer_id AND b.shop_id = o.shop_id)";
   const uid = c.var.user!.id;
-  const [{ results }, team] = await Promise.all([
+  const [{ results }, team, asks] = await Promise.all([
     c.env.DB.prepare(
       `SELECT o.id, o.code, s.name AS shop_name, m.body, m.created_at AS at
        FROM orders o JOIN shops s ON s.id = o.shop_id
@@ -581,12 +587,16 @@ customer.get("/chats/unread", requireUser, async (c) => {
       .bind(uid)
       .all<{ id: string; code: string; shop_name: string; body: string; at: number }>(),
     teamUnreadForCustomer(c.env, uid),
+    customerAskUnread(c.env, uid, now()),
   ]);
   const top = results[0];
   return c.json({
     chats: new Set(results.map((r) => r.id)).size,
     // ข้อความจากทีมงานที่ยังไม่อ่าน (GET /team-chat)
     team,
+    // ร้านตอบคำถามก่อนสั่ง: จำนวนห้องและข้อความล่าสุด
+    asks: asks.count,
+    latest_ask: asks.latest,
     latest: top
       ? { order_id: top.id, code: top.code, shop_name: top.shop_name, body: top.body.length > 80 ? top.body.slice(0, 79) + "…" : top.body, at: top.at }
       : null,

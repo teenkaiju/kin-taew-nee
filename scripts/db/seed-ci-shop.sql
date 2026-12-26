@@ -94,3 +94,12 @@ INSERT INTO support_threads (shop_id, last_at, seen_shop, seen_team) VALUES ('de
 -- เคสก่อนหน้าปิดแล้ว ยังไม่ให้ดาว: เปิดห้องมาเห็นช่องให้ดาวกับเมนูช่วยเหลือ
 INSERT INTO support_cases (side, ref_id, topic, opened_at, last_user_at, last_team_at, closed_at, closed_by) VALUES ('shop', 'demo-shop-1', 'other', unixepoch() - 4000, unixepoch() - 4000, unixepoch() - 3000, unixepoch() - 2500, 'demo-owner-2');
 INSERT INTO help_grants (id, shop_id, requested_by, status, requested_at) VALUES ('ci-h1', 'demo-shop-1', 'demo-owner-2', 'requested', unixepoch() - 2000);
+
+-- ถามก่อนสั่ง: ลูกค้าคนหนึ่งรอร้านตอบ · บัญชีทดสอบลูกค้าได้คำตอบจากร้านชานมแล้วยังไม่อ่าน
+INSERT INTO ask_chats (id, shop_id, customer_id, created_at, last_at, seen_customer, seen_shop) VALUES
+ ('ci-a1', 'demo-shop-1', 'ci-c3', unixepoch() - 500, unixepoch() - 450, unixepoch() - 450, 0),
+ ('ci-a2', 'demo-shop-3', 'ci-c2', unixepoch() - 500, unixepoch() - 350, unixepoch() - 400, unixepoch() - 350);
+INSERT INTO ask_messages (id, chat_id, sender, body, created_at) VALUES
+ ('ci-am1', 'ci-a1', 'customer', 'วันนี้เปิดถึงกี่โมง', unixepoch() - 450),
+ ('ci-am2', 'ci-a2', 'customer', 'หวานน้อยได้ไหม', unixepoch() - 400),
+ ('ci-am3', 'ci-a2', 'shop', 'ได้เลย เลือกความหวานตอนสั่งได้', unixepoch() - 350);

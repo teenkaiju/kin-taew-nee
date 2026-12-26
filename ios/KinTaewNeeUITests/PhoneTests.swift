@@ -15,7 +15,7 @@ final class PhoneTests: XCTestCase {
     private func launch(login: Bool = true, welcome: Bool = false, _ extra: [String] = []) {
         app.terminate()
         // ค่าที่ส่งตอนเปิดทับค่าที่แอปบันทึกเอง: หน้าต้อนรับต้องไม่ส่ง ไม่งั้นกดปิดแล้วไม่หาย
-        app.launchArguments = ["-ktn.origin", "http://localhost:8787"] + (welcome ? [] : ["-ktn.welcome", "YES"]) + (login ? ["-ktn.demoEmail", "1234", "-ktn.demoPassword", "1234"] : []) + extra
+        app.launchArguments = ["-ktn.origin", "http://localhost:8787"] + (welcome ? [] : ["-ktn.welcome", "YES"]) + (login ? ["-ktn.demoEmail", "1234", "-ktn.demoPassword", "1234"] : ["-ktn.signedOut", "YES"]) + extra
         app.launch()
         noLocation(4)
     }
@@ -177,8 +177,9 @@ final class PhoneTests: XCTestCase {
         let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         func press(_ names: [String], _ shotName: String) -> Bool {
             for n in names {
-                let b = board.descendants(matching: .any).matching(NSPredicate(format: "label == %@", n)).firstMatch
-                if b.waitForExistence(timeout: 5), b.isHittable { b.tap(); sleep(2); screen(shotName); return true }
+                // ชื่อเดียวกับไอคอนแอปที่อยู่ข้างหลัง: เลือกตัวที่แตะได้
+                let all = board.descendants(matching: .any).matching(NSPredicate(format: "label == %@", n))
+                if all.firstMatch.waitForExistence(timeout: 5), let b = all.allElementsBoundByIndex.last(where: \.isHittable) { b.tap(); sleep(2); screen(shotName); return true }
             }
             screen(shotName + "-missing")
             return false
@@ -189,9 +190,12 @@ final class PhoneTests: XCTestCase {
         guard press(["Edit"], "79c-edit"), press(["Add Widget"], "79d-gallery") else { return }
         let find = board.searchFields.firstMatch
         guard find.waitForExistence(timeout: 5) else { return screen("79e-no-search") }
+        // แกลเลอรีในเครื่องจำลองโหลดช้า: ค้นก่อนโหลดเสร็จจะได้ผลว่าง · ชื่อแอปเป็นไทย ค้นด้วยคำไทย
+        sleep(20)
+        screen("79d-gallery-loaded")
         find.tap()
-        find.typeText("Kin")
-        sleep(3)
+        find.typeText("กิน")
+        sleep(8)
         screen("79e-search")
         guard press(["กินแถวนี้"], "79f-app") else { return }
         board.swipeLeft()
@@ -255,6 +259,18 @@ final class PhoneTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "ok")).firstMatch.exists, "ส่งข้อความถึงทีมงานแล้วไม่ขึ้นในห้อง")
         shot("17c-team-sent")
         back()
+        // ถามก่อนสั่ง: ข้อความสั้นและยาวต้องได้กรอบไม่เท่ากัน
+        sees("ร้าน: ได้เลย เลือกความหวาน", "หน้ารวมแชทต้องบอกว่าร้านเป็นคนพิมพ์")
+        tap("ยังไม่สั่ง", "แถวถามก่อนสั่ง")
+        sees("หวานน้อยได้ไหม", "ห้องถามก่อนสั่ง")
+        app.textFields["พิมพ์ข้อความ"].firstMatch.tap()
+        app.typeText("ok")
+        button("ส่งข้อความ")
+        sleep(3)
+        sees("ส่งแล้ว", "สถานะใต้ข้อความล่าสุด")
+        shot("17d-ask")
+        back()
+        shot("17e-chats-after")
         tab("บัญชี")
         sees("จ่ายไป", "บัญชี")
         shot("18-account")

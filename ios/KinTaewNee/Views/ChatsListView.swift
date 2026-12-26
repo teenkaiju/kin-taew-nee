@@ -6,6 +6,7 @@ struct ChatsListView: View {
     @Environment(\.pane) private var pane
     @Environment(\.screen) private var screen
     @State private var chats: [ChatRow]?
+    @State private var asks: [AskRow] = []
     @State private var team: TeamChatRow?
     @State private var error: String?
     @State private var opened: ChatRow?
@@ -13,38 +14,26 @@ struct ChatsListView: View {
     var body: some View {
         Group {
             if !screen.wide {
-                PhoneChats(chats: chats, team: team, error: error) { await load() }
+                PhoneChats(chats: chats, asks: asks, team: team, error: error) { await load() }
             } else if !session.isLoggedIn {
                 LoginRequiredView(title: "ยังไม่ได้เข้าสู่ระบบ", message: "เข้าสู่ระบบเพื่อคุยกับร้านเรื่องออเดอร์")
             } else if let chats {
-                let live = chats.filter(\.open)
-                let done = chats.filter { !$0.open }
                 List {
-                    if chats.isEmpty {
+                    if chats.isEmpty, asks.isEmpty {
                         ContentUnavailableView("ยังไม่มีแชท", systemImage: "bubble.left.and.bubble.right",
                                                description: Text("สั่งอาหารแล้วคุยกับร้านได้ที่นี่\nเช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว"))
                             .listRowSeparator(.hidden)
                     }
-                    if !live.isEmpty {
-                        Section("กำลังคุย · \(live.count) ออเดอร์") {
-                            ForEach(live) { c in link(c) }
-                        }
-                    }
-                    if !done.isEmpty {
-                        Section("ออเดอร์จบแล้ว · ลบเองใน 24 ชม.") {
-                            ForEach(done) { c in link(c) }
-                        }
-                    }
-                    Section("ช่วยเหลือ") { teamLink }
-                    if !chats.isEmpty {
-                        Text("แชทผูกกับออเดอร์ และจะถูกลบอัตโนมัติ 24 ชั่วโมงหลังออเดอร์จบ")
+                    ForEach(ChatEntry.all(chats, asks, team)) { e in link(e) }
+                    if !chats.isEmpty || !asks.isEmpty {
+                        Text("แชทลบเอง 24 ชั่วโมงหลังออเดอร์จบ\nถามก่อนสั่งลบเมื่อเงียบ 3 วัน").multilineTextAlignment(.center)
                             .font(.kFootnote).foregroundStyle(Theme.muted)
                             .frame(maxWidth: .infinity)
                             .listRowSeparator(.hidden)
                     }
                 }
                 .listStyle(.plain)
-                .animation(.default, value: chats)
+                .animation(.default, value: ChatEntry.all(chats, asks, team))
             } else if let error {
                 ErrorBanner(message: error).padding()
             } else {
@@ -70,111 +59,55 @@ struct ChatsListView: View {
     }
 
     @ViewBuilder
-    private func link(_ c: ChatRow) -> some View {
+    private func link(_ e: ChatEntry) -> some View {
         if let pane {
-            let id = "chat-" + c.orderId
             Button {
-                pane.open(id, ownStack: true) { ChatView(orderId: c.orderId, shopId: c.shopId, shopName: c.shopName, beside: true) }
+                show(e, in: pane)
                 // เปิดอ่านแล้ว: ตัวเลขยังไม่อ่านในรายการหายตาม
                 Task {
                     try? await Task.sleep(nanoseconds: 1_500_000_000)
                     await load()
                 }
-            } label: { row(c) }
+            } label: { row(e) }
                 .buttonStyle(.plain)
-                .listRowBackground(pane.id == id ? Theme.brandTint : Color(uiColor: .systemBackground))
-                .accessibilityAddTraits(pane.id == id ? .isSelected : [])
+                .listRowBackground(pane.id == e.id ? Theme.brandTint : Color(uiColor: .systemBackground))
+                .accessibilityAddTraits(pane.id == e.id ? .isSelected : [])
         } else {
-            Button { opened = c } label: { row(c) }
-                .buttonStyle(.plain)
-        }
-    }
-
-    /// แถวทีมงาน: อยู่ท้ายรายการเสมอบนจอกว้าง
-    @ViewBuilder
-    private var teamLink: some View {
-        let unread = team?.unread ?? 0
-        let label = HStack(spacing: 12) {
-            Thumb(path: nil, size: 48, radius: 24)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack {
-                    Text(TeamChatView.name).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(1)
-                    Spacer(minLength: 8)
-                    if let at = team?.last?.at { Text(whenText(at)).font(.kCaption).foregroundStyle(Theme.muted) }
-                }
-                HStack {
-                    Text(team?.words ?? "มีปัญหาหรือสงสัยอะไร ทักทีมงานได้")
-                        .font(.kSubheadline.weight(unread > 0 ? .semibold : .regular))
-                        .foregroundStyle(unread > 0 ? Theme.ink : Theme.muted).lineLimit(1)
-                    Spacer(minLength: 8)
-                    if unread > 0 {
-                        Text("\(unread)").font(.kCaption2.bold()).foregroundStyle(.white)
-                            .padding(.horizontal, 7).padding(.vertical, 2).background(Theme.brand, in: Capsule())
-                    }
-                }
+            switch e {
+            case .order(let c): Button { opened = c } label: { row(e) }.buttonStyle(.plain)
+            case .ask(let a): NavigationLink(value: Route.ask(shop: a.shopId, name: a.shopName)) { row(e) }
+            case .team: NavigationLink(value: Route.teamChat) { row(e) }
             }
         }
-        .padding(.vertical, 6)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        if let pane {
-            Button {
-                pane.open("chat-team", ownStack: true) { NavigationStack { TeamChatView() } }
-                Task {
-                    try? await Task.sleep(nanoseconds: 1_500_000_000)
-                    await load()
-                }
-            } label: { label }
-                .buttonStyle(.plain)
-                .listRowBackground(pane.id == "chat-team" ? Theme.brandTint : Color(uiColor: .systemBackground))
-                .accessibilityAddTraits(pane.id == "chat-team" ? .isSelected : [])
-        } else {
-            NavigationLink(value: Route.teamChat) { label }
+    }
+
+    private func show(_ e: ChatEntry, in pane: Pane) {
+        switch e {
+        case .order(let c): pane.open(e.id, ownStack: true) { ChatView(orderId: c.orderId, shopId: c.shopId, shopName: c.shopName, beside: true) }
+        case .ask(let a): pane.open(e.id, ownStack: true) { NavigationStack { AskView(shopId: a.shopId, shopName: a.shopName) } }
+        case .team: pane.open(e.id, ownStack: true) { NavigationStack { TeamChatView() } }
         }
     }
 
-    private func row(_ c: ChatRow) -> some View {
-        HStack(spacing: 12) {
-            Text(c.shopName.initial)
-                .font(.kHeadline)
-                .foregroundStyle(Theme.ink)
-                .frame(width: 48, height: 48)
-                .background(Theme.fill, in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack {
-                    Text(c.shopName).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(1)
-                    Spacer(minLength: 8)
-                    Text(timeText(c.lastAt ?? c.createdAt)).font(.kCaption).foregroundStyle(Theme.muted)
-                }
-                HStack {
-                    Text(preview(c))
-                        .font(.kSubheadline.weight(c.unread > 0 ? .semibold : .regular))
-                        .foregroundStyle(c.unread > 0 ? Theme.ink : Theme.muted)
-                        .lineLimit(1)
-                    Spacer(minLength: 8)
-                    if c.unread > 0 {
-                        Text("\(c.unread)")
-                            .font(.kCaption2.bold())
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 7).padding(.vertical, 2)
-                            .background(Theme.brand, in: Capsule())
-                    }
-                }
+    /// จอกว้าง: เพิ่มบรรทัดสถานะออเดอร์และเวลาที่จะลบ
+    private func row(_ e: ChatEntry) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ChatLine(entry: e, tags: false)
+            if case .order(let c) = e {
                 HStack {
                     ChatStatusPill(status: c.status, prefix: "#\(c.code)")
                     Spacer(minLength: 8)
-                    if c.unread == 0, let at = c.deletesAt {
-                        Text("ลบใน \(hoursLeft(at)) ชม.")
-                            .font(.kCaption).foregroundStyle(Theme.muted)
-                    }
+                    if c.unread == 0, let at = c.deletesAt { Text("ลบใน \(hoursLeft(at)) ชม.").font(.kCaption).foregroundStyle(Theme.muted) }
                 }
+                .padding(.leading, 62)
+            } else if case .ask = e {
+                Text("ยังไม่สั่ง").font(.kCaption.weight(.medium)).foregroundStyle(Theme.muted)
+                    .padding(.horizontal, 8).padding(.vertical, 3).background(Theme.fill, in: Capsule())
+                    .padding(.leading, 62)
             }
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("เปิดแชทกับร้าน")
     }
 
     /// ชั่วโมงที่เหลือก่อนแชทลบเอง (อย่างน้อย 1)
@@ -182,16 +115,12 @@ struct ChatsListView: View {
         max(1, Int(ceil((Double(at) - Date().timeIntervalSince1970) / 3600)))
     }
 
-    private func preview(_ c: ChatRow) -> String {
-        guard let body = c.lastBody else { return "ยังไม่มีข้อความ แตะเพื่อทักร้าน" }
-        return c.lastMine ? "คุณ: \(body)" : body
-    }
-
     private func load() async {
         guard session.isLoggedIn else { chats = nil; return }
         do {
             let r = try await APIClient.shared.get("/chats", as: ChatsResponse.self)
             chats = r.chats
+            asks = r.asks ?? []
             team = r.team
             error = nil
         } catch {

@@ -166,7 +166,7 @@ test("แชททีมงาน: ส่ง อ่าน และตัวเ�
   assert.equal((await postTeamMessage(env, "cust", "team", "admin", "ดูให้แล้วค่ะ", 200)).first, true);
   assert.equal((await postTeamMessage(env, "cust", "team", "admin", "เรียบร้อย", 201)).first, false);
   assert.equal(await teamUnreadForCustomer(env, "cust"), 2);
-  assert.deepEqual(await teamPeek(env, "cust"), { unread: 2, last: { body: "เรียบร้อย", mine: false, at: 201 } });
+  assert.deepEqual(await teamPeek(env, "cust"), { unread: 2, last: { body: "เรียบร้อย", mine: false, read: false, at: 201 } });
   assert.equal(await teamUnreadForCustomer(env, "cust2"), 0, "คนอื่นไม่เห็น");
   assert.deepEqual(await teamMessages(env, "cust2"), []);
 

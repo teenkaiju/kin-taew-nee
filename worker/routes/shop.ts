@@ -12,6 +12,7 @@ import { deliverySummary, imageUrl, ownShopOf } from "../services/shops.ts";
 import { NEXT_STATUS, countCleanOrder, refreshExpiry } from "../services/orders.ts";
 import { DONE_MAX, RECENT_SEC, chatOnlyViews, doneSince, loadShopOrders, shopChatIds, shopOrderViews, todayReport } from "../services/shop-day.ts";
 import { logPayoutChange, payoutHistory, samePayout } from "../services/payout.ts";
+import { shopAskUnread, shopAsks } from "../services/ask.ts";
 import { refundDue } from "../services/refund-due.ts";
 import { chargeAdOrder } from "../services/ads.ts";
 import { refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
@@ -676,7 +677,8 @@ shop.get("/orders", async (c) => {
   const dayStart = today.getTime() / 1000 - 7 * 3600;
   const t = now();
   // 5 ส่วนไม่ขึ้นต่อกัน → ถามพร้อมกัน (หน้าออเดอร์ร้านเรียกซ้ำตลอด)
-  const [board, chats, todayRow, slow, { results: walkins }] = await Promise.all([
+  const [asks, board, chats, todayRow, slow, { results: walkins }] = await Promise.all([
+    c.var.help ? [] : shopAsks(c.env, s.id, t, shortName),
     loadShopOrders(c.env, s.id, "board", t - RECENT_SEC),
     loadShopOrders(c.env, s.id, "chats", t),
     // ยอดวันนี้: อ่านเฉพาะออเดอร์ 2 วันล่าสุด (จ่ายวันนี้ = สร้างไม่เกินเมื่อวาน เพราะ QR หมดอายุในไม่กี่นาที)
@@ -703,6 +705,8 @@ shop.get("/orders", async (c) => {
     orders: shopOrderViews(board, view),
     // มีแชทแต่ไม่อยู่หน้าออเดอร์ (ยังไม่จ่าย ยกเลิก จบเกิน 6 ชม.) · แยกช่องไว้: แอปร้านรุ่นเก่าไม่รู้จัก จึงไม่เอาไปขึ้นบอร์ด
     chats: chatOnlyViews(chats, view),
+    // ลูกค้าทักก่อนสั่ง (GET /shop/asks/:id)
+    asks,
     stats: isStaffOnly(c)
       ? // พนักงานไม่เห็นยอดเงิน ค่าแพลตฟอร์ม และเรื่องคืนเงิน
         { today: stats?.today ?? 0, sales_today: null, month_completed: null, platform: null, refunds_pending: 0 }
@@ -745,7 +749,8 @@ shop.get("/badges", async (c) => {
   const staff = isStaffOnly(c);
   const t = now();
   // 3 อย่างไม่ขึ้นต่อกัน → ถามพร้อมกัน (ร้านเรียกทุก 15 วินาที)
-  const [r, support_unread, refunds_pending, alerts] = await Promise.all([
+  const [ask_unread, r, support_unread, refunds_pending, alerts] = await Promise.all([
+    shopAskUnread(c.env, s.id, t),
     c.env.DB.prepare(
       // ข้อความยังไม่อ่าน: ชุดเดียวกับรายการในเมนูแชท (orders + chats ของ GET /orders) ตัวเลขกับรายการจึงตรงกันเสมอ
       `WITH ids AS (${shopChatIds})
@@ -767,6 +772,7 @@ shop.get("/badges", async (c) => {
   return c.json({
     new_orders: r?.new_orders ?? 0,
     chat_unread: r?.chat_unread ?? 0,
+    ask_unread,
     support_unread,
     refunds_pending,
     alerts_unread: alerts?.n ?? 0,

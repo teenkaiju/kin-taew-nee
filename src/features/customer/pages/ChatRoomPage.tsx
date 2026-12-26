@@ -16,7 +16,7 @@ import { useNeedLogin } from "@/lib/need-login.ts";
 import { initialOf } from "@/lib/initial.ts";
 
 /** เหตุผลรายงาน (เหมือนแอป iOS) */
-const REASONS = ["ข้อความหยาบคายหรือคุกคาม", "สแปมหรือโฆษณา", "หลอกลวงหรือขอเงินนอกระบบ", "อื่น ๆ"];
+export const REASONS = ["ข้อความหยาบคายหรือคุกคาม", "สแปมหรือโฆษณา", "หลอกลวงหรือขอเงินนอกระบบ", "อื่น ๆ"];
 type Menu = null | "menu" | "report" | "block";
 
 export default function ChatRoomPage({ orderId }: { orderId: string }) {

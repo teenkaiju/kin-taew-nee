@@ -1,3 +1,4 @@
+import { deleteAsk } from "./ask.ts";
 /**
  * ลบบัญชี (DELETE /api/account · ข้อกำหนด App Store 5.1.1(v)) · เจ้าของร้านและพนักงานดู shop-close.ts
  *
@@ -89,6 +90,7 @@ export async function deleteAccount(env: Env, userId: string, t: number, shop: A
     db.prepare("DELETE FROM notifications WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM shop_blocks WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM customer_blocks WHERE user_id = ?").bind(userId),
+    ...deleteAsk(db, "customer_id = ?", userId),
     ...deleteTeamChatStatements(db, userId),
     db.prepare("DELETE FROM admin_alert_prefs WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),

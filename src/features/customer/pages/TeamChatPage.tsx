@@ -11,6 +11,7 @@ import { customerSound } from "@/lib/sound.ts";
 import { haptic } from "@/lib/haptics.ts";
 import { useWide } from "@/lib/use-wide.ts";
 import { t } from "@/lib/i18n.ts";
+import { Receipt, receiptMarks, sameGroup } from "@/components/ChatBits.tsx";
 import { HelpMenu, RateCase, type CaseInfo } from "@/components/CaseHelp.tsx";
 import type { HelpTopic } from "../../../../shared/help-topics.ts";
 import { useNeedLogin } from "@/lib/need-login.ts";
@@ -26,6 +27,7 @@ export default function TeamChatPage() {
   const { me } = useSession();
   const wide = useWide();
   const [msgs, setMsgs] = useState<SupportMsg[] | null>(null);
+  const [peerSeen, setPeerSeen] = useState(0);
   const [help, setHelp] = useState<HelpTopic[] | null>(null);
   const [kase, setKase] = useState<CaseInfo>(null);
   /** เรื่องที่เลือกในเมนูช่วยเหลือ (ส่งไปกับข้อความแรก) */
@@ -41,12 +43,13 @@ export default function TeamChatPage() {
 
   const load = useCallback(
     () =>
-      api<{ messages: SupportMsg[]; case: CaseInfo; help: HelpTopic[] | null }>("/team-chat").then(
+      api<{ messages: SupportMsg[]; case: CaseInfo; help: HelpTopic[] | null; peer_seen_at?: number }>("/team-chat").then(
         (r) => {
           const newest = r.messages.filter((m) => !m.mine).at(-1)?.id ?? "";
           if (heard.current !== null && newest && newest !== heard.current) customerSound("chat");
           heard.current = newest;
           setMsgs(r.messages);
+          setPeerSeen(r.peer_seen_at ?? 0);
           setKase(r.case);
           setHelp(r.help);
           if (r.case?.open) setTopic(undefined);
@@ -83,6 +86,8 @@ export default function TeamChatPage() {
     }
   }
 
+  const said = (msgs ?? []).filter((m) => m.kind !== "system");
+  const marks = receiptMarks(said, (m) => peerSeen >= m.created_at);
   const rows: ReactNode[] = [];
   let lastDay = "";
   for (const m of msgs ?? []) {
@@ -103,10 +108,17 @@ export default function TeamChatPage() {
       );
       continue;
     }
+    const mark = m.mine ? marks.get(said.indexOf(m)) : undefined;
+    const joined = mark === undefined && sameGroup(m, msgs![msgs!.indexOf(m) + 1]);
     rows.push(
-      <div key={m.id} className={`kc-msg${m.mine ? " mine" : ""}`}>
+      <div key={m.id} className={`kc-msg${m.mine ? " mine" : ""}${joined ? " joined" : ""}`}>
         <span className="kc-bub">{m.body}</span>
-        <span className="kc-meta">{m.mine || !m.author_name ? timeTH(m.created_at) : `${m.author_name} · ${timeTH(m.created_at)}`}</span>
+        {!joined && (
+          <span className="kc-meta">
+            {m.mine || !m.author_name ? timeTH(m.created_at) : `${m.author_name} · ${timeTH(m.created_at)}`}
+            {mark !== undefined && <Receipt read={mark} />}
+          </span>
+        )}
       </div>
     );
   }

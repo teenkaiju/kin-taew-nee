@@ -16,6 +16,8 @@ final class ShopStore: ObservableObject {
     @Published private(set) var orders: [ShopOrder]?
     /// มีแชทแต่ไม่อยู่หน้าออเดอร์ (ยังไม่จ่าย ยกเลิก หรือจบเกิน 6 ชม.) · ขึ้นเฉพาะเมนูแชท
     @Published private(set) var chats: [ShopOrder] = []
+    /// ลูกค้าถามก่อนสั่ง
+    @Published private(set) var asks: [ShopAskRow] = []
     @Published private(set) var stats: OrderStats?
     /// ออเดอร์ที่ปิดแล้วทั้งวัน · ดึงเฉพาะตอนเปิดดู (nil = ยังไม่ได้ดึง ใช้ 6 ชม. ล่าสุดจาก orders ไปก่อน)
     @Published private(set) var doneDay: DoneResponse?
@@ -68,6 +70,9 @@ final class ShopStore: ObservableObject {
 
     /// ทุกแชทในเมนูแชท (nil = ยังโหลดไม่เสร็จ)
     var chatOrders: [ShopOrder]? { orders.map { $0 + chats } }
+    /// รายการในหน้าแชท: ข้อความล่าสุดอยู่บน
+    var chatEntries: [ChatEntry] { ((chatOrders ?? []).map(ChatEntry.order) + asks.map(ChatEntry.ask)).sorted { $0.at > $1.at } }
+    private func countUnread() -> Int { (chatOrders ?? []).reduce(0) { $0 + $1.unread } + asks.reduce(0) { $0 + $1.unread } }
     var isOwner: Bool { role == .owner || role == .help }
 
     // MARK: - ร้าน
@@ -109,6 +114,7 @@ final class ShopStore: ObservableObject {
         shop = nil
         orders = nil
         chats = []
+        asks = []
         doneDay = nil
         stats = nil
         walkins = []
@@ -180,7 +186,8 @@ final class ShopStore: ObservableObject {
             connected()
             let waiting = Set(r.orders.filter { $0.status == "slip_review" }.map(\.id))
             let chatOnly = r.chats ?? []
-            let unread = (r.orders + chatOnly).reduce(0) { $0 + $1.unread }
+            let asked = r.asks ?? []
+            let unread = (r.orders + chatOnly).reduce(0) { $0 + $1.unread } + asked.reduce(0) { $0 + $1.unread }
             let late = dueReminders(r.orders)
             remindedAt = remindedAt.filter { waiting.contains($0.key) }
             for id in late { remindedAt[id] = Int(Date().timeIntervalSince1970) }
@@ -211,6 +218,7 @@ final class ShopStore: ObservableObject {
             if !incoming.isSubset(of: waiting) { incoming.formIntersection(waiting) }
             if orders != r.orders { withAnimation(Motion.move) { orders = r.orders } }
             if chats != chatOnly { chats = chatOnly }
+            if asks != asked { asks = asked }
             if stats != r.stats { stats = r.stats }
             if walkins != (r.walkins ?? []) { walkins = r.walkins ?? [] }
             if newOrders != waiting.count { newOrders = waiting.count }
@@ -286,12 +294,13 @@ final class ShopStore: ObservableObject {
         }
         connected()
         let n = b.newOrders ?? 0
+        let talk = (b.chatUnread ?? 0) + (b.askUnread ?? 0)
         // อยู่หน้าอื่น: มีออเดอร์ใหม่เข้า → ไปดึงรายการมา (เสียงและข้อความดังจากที่เดียวกัน)
         // หรือมีออเดอร์ที่ถึงเวลาเตือนซ้ำ
-        if watch == .badges, n > newOrders || (b.chatUnread ?? 0) > chatUnread || (n > 0 && !dueReminders(orders ?? []).isEmpty) { await loadOrders() }
+        if watch == .badges, n > newOrders || talk > chatUnread || (n > 0 && !dueReminders(orders ?? []).isEmpty) { await loadOrders() }
         if watch == .badges {
             newOrders = n
-            chatUnread = b.chatUnread ?? 0
+            chatUnread = talk
         }
         supportUnread = b.supportUnread ?? 0
         refundsPending = b.refundsPending ?? 0
@@ -329,7 +338,18 @@ final class ShopStore: ObservableObject {
         } else if let i = chats.firstIndex(where: { $0.id == id && $0.unread > 0 }) {
             chats[i].chatUnread = 0
         } else { return }
-        let unread = (chatOrders ?? []).reduce(0) { $0 + $1.unread }
+        recount()
+    }
+
+    /// เปิดห้องถามก่อนสั่งแล้ว: ตัวเลขยังไม่อ่านหายทันที
+    func askRead(_ id: String) {
+        guard let i = asks.firstIndex(where: { $0.id == id && $0.unread > 0 }) else { return }
+        asks[i].unread = 0
+        recount()
+    }
+
+    private func recount() {
+        let unread = countUnread()
         chatUnread = unread
         seenUnread = unread
     }

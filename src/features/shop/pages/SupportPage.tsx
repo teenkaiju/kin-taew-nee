@@ -10,7 +10,7 @@ import type { HelpTopic } from "../../../../shared/help-topics.ts";
 import { AdminPanel } from "@/features/shop/components/AdminPanel.tsx";
 import { t } from "@/lib/i18n.ts";
 
-type Data = { messages: SupportMsg[]; grant: HelpGrant; edits: HelpEdit[]; case: CaseInfo; help: HelpTopic[] | null; now: number };
+type Data = { messages: SupportMsg[]; peer_seen_at?: number; grant: HelpGrant; edits: HelpEdit[]; case: CaseInfo; help: HelpTopic[] | null; now: number };
 
 const CAN = ["เมนู ตัวเลือก วัตถุดิบ", "รูป", "เวลาเปิด-ปิด", "ค่าส่ง แผนที่"];
 const CANNOT = ["พร้อมเพย์ สลิป ยอดเงิน", "Token", "ออเดอร์ของลูกค้า"];
@@ -41,6 +41,7 @@ export function AdminRoom({ data, reload }: { data: Data; reload: () => void }) 
       title={t("แอดมินกินแถวนี้")}
       sub={data.case?.open ? t("เคส #{0} · {1}", { 0: data.case.no, 1: t(data.case.title) }) : t("ตอบในเวลาทำการ 9:00–21:00")}
       messages={data.messages}
+      peerSeen={data.peer_seen_at}
       sendPath="/shop/support/messages"
       onSent={reload}
       placeholder={t("ข้อความถึงทีมงาน")}

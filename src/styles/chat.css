@@ -97,6 +97,37 @@
   font-size: 12px;
   color: var(--kc-muted);
 }
+/* ข้อความติดกันของคนเดียวกัน: ชิดกัน โชว์เวลาครั้งเดียวที่ตัวท้าย */
+.kc-msg.joined {
+  margin-bottom: -8px;
+}
+.kc-receipt {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: -1px;
+}
+.kc-meta .kc-receipt {
+  margin-left: 6px;
+}
+.kc-receipt.read {
+  color: #0369a1;
+  font-weight: 600;
+}
+.bubble .kc-receipt {
+  margin-left: 6px;
+}
+.bubble.mine .kc-receipt.read {
+  color: inherit;
+}
+.kc-row-last .kc-receipt,
+.ph-chat .kc-receipt,
+.shop-chat-row .kc-receipt {
+  margin-right: 4px;
+}
+.kc-who {
+  font-weight: 600;
+}
 .kc-meta b {
   color: var(--kc-ink);
   font-weight: 600;

@@ -1,18 +1,15 @@
 import Network
 import SwiftUI
 
-/// แท็บแชท: ลูกค้าทุกออเดอร์ + ทีมงาน · ยังไม่อ่านขึ้นก่อน · รอเกิน 3 นาทีขึ้นป้ายแดง
+/// แท็บแชท: ลูกค้าทุกออเดอร์ คนที่ถามก่อนสั่ง และทีมงาน · ข้อความล่าสุดอยู่บน · รอเกิน 3 นาทีขึ้นป้ายแดง
 struct ChatsView: View {
     @EnvironmentObject private var store: ShopStore
     @State private var tab = "all"
     @State private var peek: SupportPeek?
     @Environment(\.paneList) private var pane
 
-    private var list: [ShopOrder] {
-        (store.chatOrders ?? []).sorted { $0.unread != $1.unread ? $0.unread > $1.unread : $0.lastChatAt > $1.lastChatAt }
-    }
-
     var body: some View {
+        let list = store.chatEntries
         let reply = list.filter(\.needsReply)
         let shown = tab == "reply" ? reply : list
         ScrollView {
@@ -32,7 +29,7 @@ struct ChatsView: View {
                 )
                 if store.isOwner, tab != "reply" {
                     RouteLink(route: .support) {
-                        row(icon: "questionmark.circle.fill", letter: "", title: "แอดมินกินแถวนี้", time: peek?.last.map { BKK.relative($0.createdAt) } ?? "", body: peek?.last?.body ?? "ถามทีมงานได้ตลอด", unread: store.supportUnread)
+                        row(icon: "questionmark.circle.fill", letter: "", title: "แอดมินกินแถวนี้", time: peek?.last.map { BKK.relative($0.createdAt) } ?? "", last: peek?.last?.line, empty: peek?.last?.body ?? "ถามทีมงานได้ตลอด", unread: store.supportUnread)
                     }
                     .buttonStyle(RowButtonStyle())
                 }
@@ -44,18 +41,20 @@ struct ChatsView: View {
                 TimelineView(.periodic(from: .now, by: 30)) { ctx in
                     let now = Int(ctx.date.timeIntervalSince1970)
                     LazyVStack(spacing: 0) {
-                        ForEach(shown) { o in
-                            RouteLink(route: .chat(o.id)) {
-                                row(
-                                    icon: nil, letter: o.customer.initial, title: "#\(o.code) · \(o.customer)", time: BKK.relative(o.lastChatAt),
-                                    body: o.chatLast.map { ($0.mine ? "คุณ: " : "") + $0.body } ?? "ยังไม่มีข้อความ", unread: o.unread, status: o.status, wait: waiting(o, now)
-                                )
+                        ForEach(shown) { e in
+                            RouteLink(route: e.route) {
+                                switch e {
+                                case .order(let o):
+                                    row(icon: nil, letter: o.customer.initial, title: "\(o.customer) · #\(o.code)", time: BKK.relative(o.lastChatAt), last: o.chatLast?.line, empty: "ยังไม่มีข้อความ", unread: o.unread, status: o.status, wait: waiting(o.awaitingReply, now))
+                                case .ask(let a):
+                                    row(icon: nil, letter: a.customerName.initial, title: a.customerName, time: BKK.relative(e.at), last: a.last?.line, empty: "", unread: a.unread, ask: true, wait: waiting(a.awaiting, now))
+                                }
                             }
                             .buttonStyle(RowButtonStyle())
                         }
                     }
                 }
-                Text(store.isOwner ? "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ · แชทแอดมินเก็บไว้" : "แชทลูกค้าลบเองหลังออเดอร์จบ 24 ชม.").hint()
+                Text(store.isOwner ? "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน · แชทแอดมินเก็บไว้" : "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน").hint()
             }
             .padding(pane == nil ? 16 : 12)
             .frame(maxWidth: 720)
@@ -81,12 +80,12 @@ struct ChatsView: View {
     }
 
     /// ลูกค้าทักแล้วยังไม่ตอบกี่นาที (ไม่ถึง 3 นาที = 0)
-    private func waiting(_ o: ShopOrder, _ now: Int) -> Int {
-        guard let at = o.awaitingReply, now - at >= 180 else { return 0 }
+    private func waiting(_ since: Int?, _ now: Int) -> Int {
+        guard let at = since, now - at >= 180 else { return 0 }
         return (now - at) / 60
     }
 
-    private func row(icon: String?, letter: String, title: String, time: String, body: String, unread: Int, status: String? = nil, wait: Int = 0) -> some View {
+    private func row(icon: String?, letter: String, title: String, time: String, last: LastLine?, empty: String, unread: Int, status: String? = nil, ask: Bool = false, wait: Int = 0) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Group {
                 if let icon { Image(systemName: icon).font(.title3) } else { Text(letter).font(.kHeadline) }
@@ -100,10 +99,11 @@ struct ChatsView: View {
                     Spacer()
                     Text(time).font(.kCaption).foregroundStyle(Theme.muted)
                 }
-                Text(body).font(.kSubheadline.weight(unread > 0 ? .semibold : .regular)).foregroundStyle(unread > 0 ? Theme.ink : Theme.muted).lineLimit(1)
-                if let status {
+                Group { if let last { last } else { Text(empty).lineLimit(1) } }
+                    .font(.kSubheadline.weight(unread > 0 ? .semibold : .regular)).foregroundStyle(unread > 0 ? Theme.ink : Theme.muted)
+                if status != nil || ask {
                     HStack(spacing: 6) {
-                        Pill.order(status)
+                        if let status { Pill.order(status) } else { Pill(text: "ยังไม่สั่ง") }
                         if wait > 0 { Pill(text: "รอตอบ \(waitText(wait))", tone: .bad) }
                     }
                 }
@@ -123,7 +123,7 @@ struct ChatsView: View {
 }
 
 /// หัวห้องแชทบนมือถือ: ชื่อลูกค้ากลางบน โทรได้จากมุมขวา
-private struct PhoneRoomBar: ViewModifier {
+struct PhoneRoomBar: ViewModifier {
     let on: Bool
     let title: String
     let sub: String?
@@ -263,7 +263,7 @@ struct ChatRoom: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             if store.role != .delivery, let o = order {
-                ToolbarItem(placement: .topBarTrailing) { CustomerFlag(orderId: orderId, name: o.customer, owner: store.isOwner) }
+                ToolbarItem(placement: .topBarTrailing) { CustomerFlag(path: "/shop/orders/\(orderId)", name: o.customer, owner: store.isOwner) }
             }
             if let d = data, d.open {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -310,7 +310,12 @@ struct ChatRoom: View {
                     } else if messages.isEmpty, pending.isEmpty, (data?.events ?? []).isEmpty {
                         Text("ยังไม่มีข้อความ\nแชทนี้ลบเองหลังออเดอร์จบ 24 ชม.").hint().multilineTextAlignment(.center).padding(.top, 40)
                     }
-                    ForEach(rows) { r in rowView(r) }
+                    let list = rows
+                    let marks = receiptMarks(messages, mine: \.mine) { (data?.peerSeenAt ?? 0) > $0.createdAt }
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, r in
+                        let joined = isJoined(list, i, marks)
+                        rowView(r, marks, joined).padding(.bottom, joined ? -8 : 0)
+                    }
                     ForEach(pending) { p in pendingRow(p) }
                     if peerTyping, data?.open == true {
                         HStack {
@@ -405,8 +410,14 @@ struct ChatRoom: View {
         .background(Theme.surface)
     }
 
+    /// ข้อความถัดไปเป็นของคนเดียวกันในนาทีเดียวกัน = ไม่ต้องโชว์เวลาซ้ำ
+    private func isJoined(_ list: [Row], _ i: Int, _ marks: [String: Bool]) -> Bool {
+        guard case .message(let a) = list[i], a.kind != "extra_update", marks[a.id] == nil, i + 1 < list.count, case .message(let b) = list[i + 1], b.kind != "extra_update" else { return false }
+        return sameGroup(a.mine, a.createdAt, b.mine, b.createdAt)
+    }
+
     @ViewBuilder
-    private func rowView(_ r: Row) -> some View {
+    private func rowView(_ r: Row, _ marks: [String: Bool], _ joined: Bool) -> some View {
         switch r {
         case .day(let s):
             Text(BKK.isToday(s) ? "วันนี้" : BKK.day(s)).font(.kCaption).foregroundStyle(Theme.muted)
@@ -421,7 +432,13 @@ struct ChatRoom: View {
                     if m.mine { Spacer(minLength: 48) }
                     VStack(alignment: m.mine ? .trailing : .leading, spacing: 4) {
                         bubble(m)
-                        Text(BKK.time(m.createdAt) + (m.mine && (data?.peerSeenAt ?? 0) > m.createdAt ? " · อ่านแล้ว" : "")).font(.kCaption2).foregroundStyle(Theme.muted)
+                        if !joined {
+                            HStack(spacing: 6) {
+                                Text(BKK.time(m.createdAt)).foregroundStyle(Theme.muted)
+                                if let read = marks[m.id] { Receipt(read: read) }
+                            }
+                            .font(.kCaption2)
+                        }
                     }
                     if !m.mine { Spacer(minLength: 48) }
                 }
@@ -929,7 +946,8 @@ struct SupportPage: View {
                         }
                         if d.messages.isEmpty, !asking { Text("ยังไม่มีข้อความ ทักทีมงานได้เลย").hint().frame(maxWidth: .infinity) }
                         if let k = d.case, k.open { Text("เคส #\(k.no) · \(k.title)").hint().frame(maxWidth: .infinity) }
-                        ForEach(d.messages) { m in message(m) }
+                        let marks = receiptMarks(d.messages.filter { $0.sender != "system" }, mine: \.mine) { (d.peerSeenAt ?? 0) >= $0.createdAt }
+                        ForEach(d.messages) { m in message(m, marks[m.id]) }
                         if let k = d.case, !k.open { RateCaseCard(info: k, send: { rate(k.no, $0, $1) }, busy: busy).id(k.no) }
                         if asking, let help = d.help { HelpMenuView(topics: help) { topic = $0 } }
                     } else {
@@ -1032,7 +1050,7 @@ struct SupportPage: View {
     }
 
     @ViewBuilder
-    private func message(_ m: SupportMessage) -> some View {
+    private func message(_ m: SupportMessage, _ read: Bool?) -> some View {
         if m.sender == "system" {
             Text("\(m.body) · \(BKK.time(m.createdAt))").hint().multilineTextAlignment(.center).frame(maxWidth: .infinity)
         } else {
@@ -1050,7 +1068,11 @@ struct SupportPage: View {
                         .background(m.mine ? Theme.shop : Theme.surface, in: RoundedRectangle(cornerRadius: 18))
                         .textSelection(.enabled)
                     }
-                    Text(BKK.relative(m.createdAt)).font(.kCaption2).foregroundStyle(Theme.muted)
+                    HStack(spacing: 6) {
+                        Text(BKK.relative(m.createdAt)).foregroundStyle(Theme.muted)
+                        if let read { Receipt(read: read) }
+                    }
+                    .font(.kCaption2)
                 }
                 if !m.mine { Spacer(minLength: 48) }
             }

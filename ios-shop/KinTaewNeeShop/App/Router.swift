@@ -8,6 +8,8 @@ enum Route: Hashable {
     case staff, settings, holidays, tables
     case support, chatSettings
     case chat(String)
+    /// ลูกค้าถามก่อนสั่ง
+    case ask(String)
     /// จอกว้าง: คืนเงินทีละรายการ · บัญชี เสียง และหน้าจอ
     case refund(String), account
     /// กฎสโตร์ (SafetyViews.swift)
@@ -78,6 +80,11 @@ final class Router: ObservableObject {
 
     /// เปิดหน้าตามลิงก์ของเว็บร้าน (แจ้งเตือนส่งมาเป็น "/shop/..." )
     func open(url: String) {
+        if let q = url.range(of: "?ask=") {
+            tab = .chat
+            chat = [.ask(String(url[q.upperBound...].prefix { $0 != "&" }))]
+            return
+        }
         if let q = url.range(of: "chat="), url.contains("?") {
             let id = String(url[q.upperBound...].prefix { $0 != "&" })
             tab = .chat
@@ -133,7 +140,7 @@ struct RoutePage: View {
         case .account: PhoneMe()
         case .settings: if store.shop?.approved == true { PhoneSetup() } else { SettingsPage() }
         case .phone(.shopForm(let s)): SettingsPage(only: s).phoneBack(s.title)
-        case .phone, .chat: wide
+        case .phone, .chat, .ask: wide
         default: wide.phoneBack()
         }
     }
@@ -158,6 +165,7 @@ struct RoutePage: View {
         case .support: SupportPage()
         case .chatSettings: ChatSettingsPage()
         case .chat(let id): ChatRoom(orderId: id)
+        case .ask(let id): AskRoom(id: id)
         case .refund(let id): RefundRoute(id: id)
         case .account: AccountPage()
         case .blocked: BlockedPage()

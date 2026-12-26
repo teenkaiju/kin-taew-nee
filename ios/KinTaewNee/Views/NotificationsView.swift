@@ -23,6 +23,9 @@ struct NotificationsView: View {
                         if let id = Self.orderId(n.url) {
                             NavigationLink(value: Route.order(id)) { row(n) }
                                 .simultaneousGesture(TapGesture().onEnded { Task { await markRead([n.id]) } })
+                        } else if let id = Self.askId(n.url) {
+                            NavigationLink(value: Route.ask(shop: id, name: "")) { row(n) }
+                                .simultaneousGesture(TapGesture().onEnded { Task { await markRead([n.id]) } })
                         } else if n.url == "/chat/team" {
                             NavigationLink(value: Route.teamChat) { row(n) }
                                 .simultaneousGesture(TapGesture().onEnded { Task { await markRead([n.id]) } })
@@ -96,7 +99,14 @@ struct NotificationsView: View {
     /// "/s/<id>" → id ร้าน (ร้านโปรดเปิดแล้ว)
     static func shopId(_ url: String) -> String? {
         let parts = url.split(separator: "/")
-        guard parts.count >= 2, parts[0] == "s" else { return nil }
+        guard parts.count == 2, parts[0] == "s" else { return nil }
+        return String(parts[1])
+    }
+
+    /// "/s/<id>/ask" → id ร้าน (ร้านตอบคำถามก่อนสั่ง)
+    static func askId(_ url: String) -> String? {
+        let parts = url.split(separator: "/")
+        guard parts.count == 3, parts[0] == "s", parts[2] == "ask" else { return nil }
         return String(parts[1])
     }
 

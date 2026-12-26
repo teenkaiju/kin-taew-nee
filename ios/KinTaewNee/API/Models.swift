@@ -465,6 +465,9 @@ struct ChatUnreadResponse: Decodable {
     let team: Int?
     /// ข้อความล่าสุดที่ยังไม่อ่าน (ใช้รู้ว่ามีข้อความใหม่)
     let latest: Latest?
+    /// ห้องถามก่อนสั่งที่ร้านตอบแล้วยังไม่อ่าน
+    let asks: Int?
+    let latestAsk: Latest?
 }
 
 /// ออเดอร์ของฉันที่ร้านนี้ (เลือกส่งเข้าแชท)
@@ -489,6 +492,8 @@ struct ChatRow: Decodable, Identifiable, Hashable {
     let createdAt: Int
     let lastBody: String?
     let lastMine: Bool
+    /// ข้อความล่าสุดเป็นของเราและร้านอ่านแล้ว
+    var lastRead: Bool? = nil
     let lastAt: Int?
     let unread: Int
     let open: Bool
@@ -498,16 +503,55 @@ struct ChatRow: Decodable, Identifiable, Hashable {
 }
 /// แถว "ทีมงานกินแถวนี้" ในรายการแชท · last ว่าง = ยังไม่เคยคุย
 struct TeamChatRow: Decodable, Hashable {
-    struct Last: Decodable, Hashable { let body: String; let mine: Bool; let at: Int }
+    struct Last: Decodable, Hashable { let body: String; let mine: Bool; var read: Bool? = nil; let at: Int }
     let unread: Int
     let last: Last?
-    var words: String { last.map { $0.mine ? "คุณ: \($0.body)" : $0.body } ?? "มีปัญหาหรือสงสัยอะไร ทักทีมงานได้" }
 }
-struct ChatsResponse: Decodable { let chats: [ChatRow]; let team: TeamChatRow? }
+/// ถามร้านก่อนสั่ง (ไม่มีออเดอร์) · เงียบ 3 วันลบเอง
+struct AskRow: Decodable, Identifiable, Hashable {
+    let shopId: String
+    let shopName: String
+    let lastAt: Int
+    let last: TeamChatRow.Last?
+    let unread: Int
+    let deletesAt: Int
+    var id: String { shopId }
+}
+/// ห้องถามก่อนสั่ง (GET /shops/:id/ask)
+struct AskResponse: Decodable, Hashable {
+    struct Shop: Decodable, Hashable { let id: String; let name: String; let open: Bool }
+    let shop: Shop
+    let blocked: Bool
+    let messages: [AskMessage]
+    let peerSeenAt: Int
+}
+
+/// แถวในหน้ารวมแชท: ทุกชนิดปนกัน ล่าสุดอยู่บน เหมือนแอปแชททั่วไป
+enum ChatEntry: Identifiable, Hashable {
+    case order(ChatRow), ask(AskRow), team(TeamChatRow?)
+    var id: String {
+        switch self {
+        case .order(let c): "chat-" + c.orderId
+        case .ask(let a): "ask-" + a.shopId
+        case .team: "chat-team"
+        }
+    }
+    var at: Int {
+        switch self {
+        case .order(let c): c.lastAt ?? c.createdAt
+        case .ask(let a): a.lastAt
+        case .team(let t): t?.last?.at ?? 0
+        }
+    }
+    static func all(_ chats: [ChatRow], _ asks: [AskRow], _ team: TeamChatRow?) -> [ChatEntry] {
+        (chats.map(ChatEntry.order) + asks.map(ChatEntry.ask) + [.team(team)]).sorted { $0.at > $1.at }
+    }
+}
+struct ChatsResponse: Decodable { let chats: [ChatRow]; let team: TeamChatRow?; let asks: [AskRow]? }
 
 /// แชทกับทีมงาน (GET /team-chat)
 struct TeamMessage: Decodable, Identifiable, Hashable { let id: String; let authorName: String?; let body: String; let createdAt: Int; let mine: Bool; let kind: String? }
-struct TeamChatResponse: Decodable { let messages: [TeamMessage]; let `case`: TeamCase?; let help: [HelpTopic]? }
+struct TeamChatResponse: Decodable { let messages: [TeamMessage]; let `case`: TeamCase?; let help: [HelpTopic]?; let peerSeenAt: Int? }
 /// เคสล่าสุดกับทีมงาน · ให้ดาวได้ภายใน 7 วันหลังปิด
 struct TeamCase: Decodable, Hashable { let no: Int; let title: String; let open: Bool; let canRate: Bool; let stars: Int? }
 /// เมนูช่วยเหลือ (ข้อความมาจากเซิร์ฟเวอร์ shared/help-topics.ts)

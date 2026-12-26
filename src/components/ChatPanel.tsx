@@ -1,3 +1,4 @@
+import { Receipt, receiptMarks, sameGroup } from "@/components/ChatBits.tsx";
 import { ShopChatMenu, SWAP_OK } from "@/components/ShopChatMenu.tsx";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
@@ -577,7 +578,10 @@ export function ChatPanel({
       </div>
     );
   };
-  for (const it of msgs === null ? [] : items) {
+  // คำว่า อ่านแล้ว/ส่งแล้ว ขึ้นเฉพาะตัวล่าสุด · ข้อความติดกันในนาทีเดียวกันโชว์เวลาครั้งเดียว
+  const said = items.flatMap((x) => (x.m ? [x.m] : []));
+  const marks = receiptMarks(said, (m) => peerSeen > m.created_at);
+  for (const [n, it] of (msgs === null ? [] : items).entries()) {
     divider(it.at);
     if (it.ev) {
       const done = /จบ|ส่งถึง|พร้อม|เสิร์ฟ/.test(it.ev.text);
@@ -591,11 +595,20 @@ export function ChatPanel({
     const m = it.m!;
     const [content, wide] = body(m);
     const who = m.mine ? "" : me === "shop" ? peerName : t("ร้าน");
-    const read = m.mine && peerSeen > m.created_at ? ` · ${t("อ่านแล้ว")}` : "";
+    const mark = m.mine ? marks.get(said.indexOf(m)) : undefined;
+    const joined = mark === undefined && !pending.length && sameGroup(m, items[n + 1]?.m);
     rows.push(
-      <div key={m.id} className={`kc-msg${m.mine ? " mine" : ""}${wide ? " wide" : ""}${firstIds.current?.has(String(m.id)) ? "" : " an-in"}`}>
+      <div
+        key={m.id}
+        className={`kc-msg${m.mine ? " mine" : ""}${wide ? " wide" : ""}${joined ? " joined" : ""}${firstIds.current?.has(String(m.id)) ? "" : " an-in"}`}
+      >
         {content}
-        <span className="kc-meta">{who ? `${who} · ${timeTH(m.created_at)}` : `${timeTH(m.created_at)}${read}`}</span>
+        {!joined && (
+          <span className="kc-meta">
+            {who ? `${who} · ${timeTH(m.created_at)}` : timeTH(m.created_at)}
+            {mark !== undefined && <Receipt read={mark} />}
+          </span>
+        )}
       </div>
     );
   }

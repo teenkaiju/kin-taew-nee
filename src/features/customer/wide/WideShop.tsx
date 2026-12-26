@@ -103,6 +103,9 @@ export default function WideShop({ shopId, data, cart, setCart, distance, mapUrl
             </button>
           </label>
         )}
+        <button type="button" className="w-btn line" style={{ width: "auto", flex: "none" }} onClick={() => navigate(`/s/${shopId}/ask`)}>
+          {t("ถามร้าน")}
+        </button>
         <button type="button" className="w-round" aria-label={t("แชร์ร้าน")} onClick={share}>
           <WideIcon name="share" />
         </button>

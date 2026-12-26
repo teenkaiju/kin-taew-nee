@@ -286,6 +286,7 @@ extension ShopView {
                 } else {
                     Button { finding = true; findFocus = true } label: { Image(systemName: "magnifyingglass").round() }.accessibilityLabel("ค้นหาในร้าน")
                 }
+                NavigationLink(value: Route.ask(shop: shopId, name: d.shop.name)) { Image(systemName: "bubble.left").round() }.accessibilityLabel("ถามร้าน")
                 ShareLink(item: Config.siteOrigin.appendingPathComponent("s/\(shopId)")) { Image(systemName: "square.and.arrow.up").round() }.accessibilityLabel("แชร์ร้าน")
                 Button {
                     if session.isLoggedIn { favorites.toggle(shopId) } else { showLogin = true }
