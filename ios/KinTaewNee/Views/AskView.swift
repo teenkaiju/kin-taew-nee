@@ -14,6 +14,8 @@ struct AskView: View {
     @State private var sentCount = 0
     @State private var heard: String?
     @State private var confirmBlock = false
+    @State private var confirmDelete = false
+    @Environment(\.dismiss) private var dismiss
     @State private var reporting = false
     @State private var reported = false
     @FocusState private var typing: Bool
@@ -39,6 +41,7 @@ struct AskView: View {
             }
             if data != nil { ToolbarItem(placement: .topBarTrailing) { options } }
         }
+        .modifier(DeleteChat(asking: $confirmDelete, path: "/shops/\(shopId)/ask", name: name) { dismiss() })
         .confirm("บล็อก\(name)?", isPresented: $confirmBlock) {
             Button("บล็อกร้านนี้", role: .destructive) { Task { await setBlocked(true) } }
         } message: { Text("ร้านนี้ส่งข้อความหาคุณไม่ได้ และจะไม่ขึ้นในหน้าแรก เลิกบล็อกได้ที่ บัญชี") }
@@ -58,7 +61,10 @@ struct AskView: View {
 
     private var options: some View {
         Menu {
-            if data?.messages.isEmpty == false { Button("แจ้งข้อความไม่เหมาะสม", systemImage: "exclamationmark.bubble") { reporting = true } }
+            if data?.messages.isEmpty == false {
+                Button("แจ้งข้อความไม่เหมาะสม", systemImage: "exclamationmark.bubble") { reporting = true }
+                Button("ลบแชท", systemImage: "trash", role: .destructive) { confirmDelete = true }
+            }
             if data?.blocked == true {
                 Button("เลิกบล็อกร้านนี้", systemImage: "hand.raised.slash") { Task { await setBlocked(false) } }
             } else {

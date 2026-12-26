@@ -6,6 +6,7 @@
  * เงินเข้าบัญชีพร้อมเพย์ของร้านโดยตรง แอปแค่สร้าง QR · ไม่แก้ orders.total (ยอดใหม่ = total + ส่วนเพิ่มที่ร้านรับ)
  */
 import { openMeta, sealChat } from "../lib/chat-crypt.ts";
+import { problemChatState } from "../services/problems.ts";
 import { Hono } from "hono";
 import { renderSVG } from "uqr";
 import type { AppEnv, Env, Order, Shop } from "../types.ts";
@@ -63,6 +64,20 @@ export async function chatInsert(env: Env, orderId: string, sender: "customer" |
     kind,
     meta == null ? null : await sealChat(env, JSON.stringify(meta))
   );
+}
+
+/** มีเรื่องที่ต้องตอบค้างอยู่ในห้องไหม (คืนข้อความบอกผู้ใช้) · ใช้ก่อนลบแชท */
+export async function chatPending(env: Env, order: Order): Promise<string | null> {
+  if ((await problemChatState(env, order.id)).open) return "มีเรื่องแจ้งปัญหาที่ยังไม่จบ ลบแชทนี้ยังไม่ได้";
+  if (["completed", "cancelled", "rejected"].includes(order.status)) return null;
+  const extra = await env.DB.prepare("SELECT 1 AS x FROM order_extras WHERE order_id = ? AND status IN ('pending','accepted','paid_review') LIMIT 1")
+    .bind(order.id)
+    .first();
+  if (extra) return "มีคำขอเพิ่มเมนูที่ยังไม่จบ ลบแชทนี้ยังไม่ได้";
+  if (!SWAP_OK.includes(order.status)) return null;
+  const { results } = await env.DB.prepare("SELECT meta FROM order_messages WHERE order_id = ? AND kind = 'swap'").bind(order.id).all<{ meta: string }>();
+  const metas = await Promise.all(results.map((m) => openMeta(env, m.meta) as Promise<SwapMeta | null>));
+  return metas.some((m) => m?.status === "pending") ? "มีข้อเสนอเปลี่ยนเมนูที่ยังไม่ตอบ ลบแชทนี้ยังไม่ได้" : null;
 }
 
 /** สรุปออเดอร์สำหรับการ์ด "ส่งออเดอร์": ร้านเห็นรายการ ยอดเงิน สถานะ และรหัสรับ ไม่เห็นเบอร์โทรหรือข้อมูลอื่นของลูกค้า */

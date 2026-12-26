@@ -139,9 +139,64 @@ struct BlockedPage: View {
     }
 }
 
+// MARK: - ลบแชทฝั่งร้าน
+
+extension ChatEntry {
+    var deletePath: String {
+        switch self {
+        case .order(let o): "/orders/\(o.id)/chat"
+        case .ask(let a): "/shop/asks/\(a.id)"
+        }
+    }
+
+    var customer: String {
+        switch self {
+        case .order(let o): o.customer
+        case .ask(let a): a.customerName
+        }
+    }
+}
+
+/// ถามก่อนลบ แล้วลบ · หายจากร้านทุกเครื่อง ลูกค้ายังเห็น · ลูกค้าทักใหม่ = แชทกลับมา
+struct DeleteChat: ViewModifier {
+    @Binding var asking: Bool
+    let path: String
+    let name: String
+    let done: () -> Void
+
+    func body(content: Content) -> some View {
+        content.confirm("ลบแชทกับ \(name)?", isPresented: $asking) {
+            Button("ลบแชท", role: .destructive) {
+                Task {
+                    do {
+                        try await APIClient.shared.run("DELETE", path)
+                        Toast.show("ลบแชทแล้ว", good: true)
+                        done()
+                    } catch { Toast.show(error) }
+                }
+            }
+            Button("ยกเลิก", role: .cancel) {}
+        } message: { Text("ข้อความจะหายจากร้านทุกเครื่องและเอากลับมาไม่ได้ ลูกค้ายังเห็นข้อความเดิม ถ้าลูกค้าทักมาใหม่ แชทจะกลับมา") }
+    }
+}
+
+/// แตะค้างที่แถวในหน้ารวมแชทแล้วลบได้
+struct DeletableChat: ViewModifier {
+    let entry: ChatEntry
+    @EnvironmentObject private var store: ShopStore
+    @State private var asking = false
+
+    func body(content: Content) -> some View {
+        content
+            .contextMenu { Button("ลบแชท", systemImage: "trash", role: .destructive) { asking = true } }
+            .accessibilityAction(named: "ลบแชท") { asking = true }
+            .modifier(DeleteChat(asking: $asking, path: entry.deletePath, name: entry.customer) { Task { await store.loadOrders() } })
+    }
+}
+
 // MARK: - แจ้ง / บล็อกลูกค้าในห้องแชท
 
-/// ปุ่มธงบนหัวห้องแชท: แจ้งทีมงาน (เจ้าของและหน้าร้าน) · บล็อก (เจ้าของร้าน)
+/// ปุ่ม ⋯ บนหัวห้องแชท: แจ้งทีมงานและลบแชท (เจ้าของและหน้าร้าน) · บล็อก (เจ้าของร้าน)
 struct CustomerFlag: View {
     /// ห้องของออเดอร์ "/shop/orders/:id" หรือถามก่อนสั่ง "/shop/asks/:id"
     let path: String
@@ -149,17 +204,23 @@ struct CustomerFlag: View {
     var block = "block-customer"
     let name: String
     let owner: Bool
+    /// ที่อยู่ API สำหรับลบแชทห้องนี้ (DELETE)
+    let chat: String
+    let deleted: () -> Void
     var done: () -> Void = {}
     @State private var reporting = false
+    @State private var deleting = false
     @State private var blocking = false
     static let reasons = ["ข้อความหยาบคายหรือคุกคาม", "สั่งแล้วไม่จ่ายหรือไม่มารับ", "สลิปปลอมหรือหลอกลวง", "สแปมหรือโฆษณา"]
 
     var body: some View {
         Menu {
             Button("แจ้งทีมงาน", systemImage: "exclamationmark.bubble") { reporting = true }
+            Button("ลบแชท", systemImage: "trash", role: .destructive) { deleting = true }
             if owner { Button("บล็อกลูกค้า", systemImage: "hand.raised", role: .destructive) { blocking = true } }
         // ชื่อปุ่มอยู่ในตัวปุ่มเอง: ใส่ครอบข้างนอกแล้วระบบเห็นเป็นปุ่มซ้อนปุ่ม VoiceOver กดไม่ติด
-        } label: { Label("แจ้งหรือบล็อกลูกค้า", systemImage: "flag").labelStyle(.iconOnly) }
+        } label: { Label("ตัวเลือกแชท", systemImage: "ellipsis").labelStyle(.iconOnly) }
+            .modifier(DeleteChat(asking: $deleting, path: chat, name: name, done: deleted))
             .confirm("แจ้งทีมงานเรื่อง \(name)", isPresented: $reporting) {
                 ForEach(Self.reasons, id: \.self) { r in Button(r) { send(report, ["reason": r], "ส่งแล้ว ทีมงานจะตรวจ") } }
                 Button("ยกเลิก", role: .cancel) {}

@@ -13,7 +13,7 @@ import { notify } from "../services/notify.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
 import { notifyShopTeam, staffContext } from "../services/staff.ts";
 import { postTeamMessage } from "../services/team-chat.ts";
-import { ASK_KEEP_SEC, askMessages, askOf, markAskSeen, postAsk, shopAsk } from "../services/ask.ts";
+import { ASK_KEEP_SEC, askMessages, askOf, clearAsk, markAskSeen, postAsk, shopAsk } from "../services/ask.ts";
 import { postSupport } from "./support.ts";
 import { shortName } from "./engage.ts";
 import { maskBadWords } from "../../shared/clean-words.ts";
@@ -45,7 +45,7 @@ ask.get("/shops/:id/ask", requireUser, async (c) => {
   const uid = c.var.user!.id;
   const t = now();
   const [chat, blocked] = await Promise.all([askOf(c.env, s.id, uid, t), isShopBlocked(c.env, uid, s.id)]);
-  const messages = chat ? await askMessages(c.env, chat.id, "customer") : [];
+  const messages = chat ? await askMessages(c.env, chat, "customer") : [];
   if (chat && chat.seen_customer < chat.last_at) {
     await markAskSeen(c.env, chat, "customer");
     c.executionCtx.waitUntil(readNotes(c, `/s/${s.id}/ask`));
@@ -92,6 +92,15 @@ ask.post("/shops/:id/ask", requireUser, rateLimit("ask", 20, 60), async (c) => {
   return c.json({ id: r.id, created_at: r.created_at });
 });
 
+/** ลบแชทฝั่งลูกค้า (ร้านยังเห็นจนครบ 3 วัน) */
+ask.delete("/shops/:id/ask", requireUser, async (c) => {
+  const chat = await askOf(c.env, c.req.param("id"), c.var.user!.id, now());
+  if (!chat) return c.json({ error: "ไม่พบแชท" }, 404);
+  await clearAsk(c.env, chat, "customer");
+  c.executionCtx.waitUntil(readNotes(c, `/s/${chat.shop_id}/ask`));
+  return c.json({ ok: true });
+});
+
 /** แจ้งแชทไม่เหมาะสม: ส่งเข้าห้องทีมงานของลูกค้าเอง พร้อมข้อความ 20 รายการล่าสุด */
 ask.post("/shops/:id/ask/report", requireUser, rateLimit("report", 10, 3600), async (c) => {
   const user = c.var.user!;
@@ -100,7 +109,7 @@ ask.post("/shops/:id/ask/report", requireUser, rateLimit("report", 10, 3600), as
   if (!s || !chat) return c.json({ error: "ไม่พบแชท" }, 404);
   const reason = await textOf(c, "reason");
   if (!reason) return c.json({ error: "บอกเหตุผลที่แจ้งก่อน" }, 400);
-  const log = excerpt(await askMessages(c.env, chat.id, "customer"));
+  const log = excerpt(await askMessages(c.env, chat, "customer"));
   await postTeamMessage(c.env, user.id, "customer", user.id, `แจ้งแชทกับร้าน ${s.name}\nเหตุผล: ${reason}\n\n${log}`.slice(0, 4000), now());
   c.executionCtx.waitUntil(
     notifyAdmins(
@@ -128,7 +137,7 @@ shopAskRoutes.get("/asks/:id", async (c) => {
   if (!r) return c.json({ error: "ไม่พบแชท" }, 404);
   const { chat } = r;
   const [messages, u, blocked, mine] = await Promise.all([
-    askMessages(c.env, chat.id, "shop"),
+    askMessages(c.env, chat, "shop"),
     c.env.DB.prepare("SELECT name, nickname FROM users WHERE id = ?").bind(chat.customer_id).first<{ name: string; nickname: string | null }>(),
     isShopBlocked(c.env, chat.customer_id, chat.shop_id),
     isCustomerBlocked(c.env, chat.shop_id, chat.customer_id),
@@ -173,6 +182,15 @@ shopAskRoutes.post("/asks/:id/messages", rateLimit("chat", 20, 60), async (c) =>
   return c.json({ id: sent.id, created_at: sent.created_at });
 });
 
+/** ลบแชทฝั่งร้าน (ทั้งทีม · ลูกค้ายังเห็นจนครบ 3 วัน) */
+shopAskRoutes.delete("/asks/:id", async (c) => {
+  const r = await room(c);
+  if (!r) return c.json({ error: "ไม่พบแชท" }, 404);
+  await clearAsk(c.env, r.chat, "shop");
+  c.executionCtx.waitUntil(readNotes(c, `/shop/chat?ask=${r.chat.id}`));
+  return c.json({ ok: true });
+});
+
 shopAskRoutes.post("/asks/:id/block", rateLimit("block", 30, 600), async (c) => {
   const r = await room(c);
   if (!r) return c.json({ error: "ไม่พบแชท" }, 404);
@@ -189,7 +207,7 @@ shopAskRoutes.post("/asks/:id/report", rateLimit("report", 10, 3600), async (c) 
   const reason = await textOf(c, "reason");
   if (!reason) return c.json({ error: "บอกเหตุผลที่แจ้งก่อน" }, 400);
   const u = await c.env.DB.prepare("SELECT name FROM users WHERE id = ?").bind(r.chat.customer_id).first<{ name: string }>();
-  const log = excerpt(await askMessages(c.env, r.chat.id, "shop"));
+  const log = excerpt(await askMessages(c.env, r.chat, "shop"));
   await postSupport(
     c.env,
     r.chat.shop_id,

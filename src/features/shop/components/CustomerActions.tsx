@@ -1,6 +1,7 @@
-/** ปุ่มธงในห้องแชทลูกค้า: แจ้งทีมงาน (เจ้าของและหน้าร้าน) · บล็อก (เจ้าของร้าน) */
+/** ปุ่ม ⋯ ในห้องแชทลูกค้า: แจ้งทีมงานและลบแชท (เจ้าของและหน้าร้าน) · บล็อก (เจ้าของร้าน) */
 import { useState } from "react";
 import { api } from "@/lib/api.ts";
+import { kcIcon } from "@/components/ChatPanel.tsx";
 import { Sheet, SheetRow } from "@/features/shop/components/Sheet.tsx";
 import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
 import { t } from "@/lib/i18n.ts";
@@ -14,12 +15,17 @@ export function CustomerActions({
   block: blockTo,
   name,
   owner,
+  chat,
+  onDeleted,
 }: {
   path: string;
   report: string;
   block: string;
   name: string;
   owner: boolean;
+  /** ที่อยู่ API สำหรับลบแชทห้องนี้ (DELETE) */
+  chat: string;
+  onDeleted: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const send = async (to: string, json: object, done: string) => {
@@ -50,27 +56,33 @@ export function CustomerActions({
     });
     if (r) await send(blockTo, {}, t("บล็อก {0} แล้ว", { 0: name }));
   }
+  async function remove() {
+    setOpen(false);
+    const r = await shopAsk({
+      title: t("ลบแชทกับ {name}?", { name }),
+      body: t("ข้อความจะหายจากร้านทุกเครื่องและเอากลับมาไม่ได้ ลูกค้ายังเห็นข้อความเดิม ถ้าลูกค้าทักมาใหม่ แชทจะกลับมา"),
+      ok: t("ลบแชท"),
+      danger: true,
+    });
+    if (!r) return;
+    try {
+      await api(chat, { method: "DELETE" });
+      toast(t("ลบแชทแล้ว"));
+      onDeleted();
+    } catch (e: any) {
+      toast(t(e.message));
+    }
+  }
   return (
     <>
-      <button type="button" className="kc-icon-btn" aria-label={t("แจ้งหรือบล็อกลูกค้า")} title={t("แจ้งหรือบล็อกลูกค้า")} onClick={() => setOpen(true)}>
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M5 21V4M5 4h13l-2.5 4.5L18 13H5" />
-        </svg>
+      <button type="button" className="kc-icon-btn" aria-label={t("ตัวเลือกแชท")} title={t("ตัวเลือกแชท")} onClick={() => setOpen(true)}>
+        {kcIcon("more", 22)}
       </button>
       {open && (
         <Sheet title={name} onClose={() => setOpen(false)}>
           <div className="sa-group">
             <SheetRow icon="warn" label={t("แจ้งทีมงาน")} sub={t("ข้อความหยาบคาย สั่งแล้วไม่มารับ หรือหลอกลวง")} onClick={report} />
+            <SheetRow icon="trash" label={t("ลบแชท")} sub={t("หายจากฝั่งร้านเท่านั้น")} danger onClick={remove} />
             {owner && <SheetRow icon="lock" label={t("บล็อกลูกค้า")} sub={t("สั่งร้านนี้ใหม่ไม่ได้")} danger onClick={block} />}
           </div>
         </Sheet>

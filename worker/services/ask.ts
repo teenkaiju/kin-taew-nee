@@ -17,6 +17,8 @@ export type AskChat = {
   seen_customer: number;
   seen_shop: number;
   auto_at: number;
+  cleared_customer: number;
+  cleared_shop: number;
 };
 type Msg = { id: string; sender: AskSender; body: string; auto: number; created_at: number };
 
@@ -33,9 +35,12 @@ export const shopAsk = (env: Env, shopId: string, id: string, t: number) =>
     .bind(id, shopId, t - ASK_KEEP_SEC)
     .first<AskChat>();
 
-export async function askMessages(env: Env, chatId: string, me: AskSender) {
-  const { results } = await env.DB.prepare("SELECT id, sender, body, auto, created_at FROM ask_messages WHERE chat_id = ? ORDER BY created_at, rowid LIMIT ?")
-    .bind(chatId, ASK_MAX + 5)
+/** ข้อความที่ฝั่งนี้ยังเห็น (ลบแชทแล้ว = เฉพาะหลังจากนั้น) */
+export async function askMessages(env: Env, chat: AskChat, me: AskSender) {
+  const { results } = await env.DB.prepare(
+    "SELECT id, sender, body, auto, created_at FROM ask_messages WHERE chat_id = ? AND created_at > ? ORDER BY created_at, rowid LIMIT ?"
+  )
+    .bind(chat.id, chat[`cleared_${me}`], ASK_MAX + 5)
     .all<Msg>();
   return (await openChatRows(env, results, "body")).map((m) => ({ ...m, auto: Boolean(m.auto), mine: m.sender === me }));
 }
@@ -43,6 +48,10 @@ export async function askMessages(env: Env, chatId: string, me: AskSender) {
 /** เปิดห้อง = อ่านแล้วถึงข้อความล่าสุด */
 export const markAskSeen = (env: Env, chat: AskChat, who: AskSender) =>
   env.DB.prepare(`UPDATE ask_chats SET seen_${who} = MAX(seen_${who}, last_at) WHERE id = ?`).bind(chat.id).run();
+
+/** ลบแชทฝั่งตัวเอง: อีกฝั่งยังเห็น · ทักใหม่ = ห้องกลับมาเฉพาะข้อความใหม่ */
+export const clearAsk = (env: Env, chat: AskChat, who: AskSender) =>
+  env.DB.prepare(`UPDATE ask_chats SET cleared_${who} = last_at, seen_${who} = last_at WHERE id = ?`).bind(chat.id).run();
 
 /** ส่งข้อความ (สร้างห้องให้เมื่อลูกค้าทักครั้งแรก) · first = อีกฝั่งไม่มีข้อความค้างอ่าน แจ้งเตือนครั้งเดียวต่อรอบ */
 export async function postAsk(env: Env, shopId: string, customerId: string, sender: AskSender, body: string, at: number, auto?: string | null) {
@@ -103,7 +112,7 @@ export async function shopAsks(env: Env, shopId: string, t: number, nameOf: (nam
     `SELECT a.id, a.created_at, a.seen_customer, u.name, u.nickname, ${lastSql} AS last,
        (SELECT COUNT(*) FROM ask_messages m WHERE m.chat_id = a.id AND m.sender = 'customer' AND m.created_at > a.seen_shop) AS unread
      FROM ask_chats a JOIN users u ON u.id = a.customer_id
-     WHERE a.shop_id = ? AND a.last_at > ? AND NOT EXISTS (SELECT 1 FROM customer_blocks b WHERE b.shop_id = a.shop_id AND b.user_id = a.customer_id)
+     WHERE a.shop_id = ? AND a.last_at > ? AND a.last_at > a.cleared_shop AND NOT EXISTS (SELECT 1 FROM customer_blocks b WHERE b.shop_id = a.shop_id AND b.user_id = a.customer_id)
      ORDER BY a.last_at DESC LIMIT 50`
   )
     .bind(shopId, t - ASK_KEEP_SEC)
@@ -134,7 +143,7 @@ export async function customerAsks(env: Env, userId: string, t: number) {
   const { results } = await env.DB.prepare(
     `SELECT a.shop_id, s.name AS shop_name, a.last_at, a.seen_shop, ${lastSql} AS last,
        (SELECT COUNT(*) FROM ask_messages m WHERE m.chat_id = a.id AND m.sender = 'shop' AND m.created_at > a.seen_customer) AS unread
-     FROM ask_chats a JOIN shops s ON s.id = a.shop_id WHERE a.customer_id = ? AND a.last_at > ? AND ${notBlocked} ORDER BY a.last_at DESC LIMIT 30`
+     FROM ask_chats a JOIN shops s ON s.id = a.shop_id WHERE a.customer_id = ? AND a.last_at > ? AND a.last_at > a.cleared_customer AND ${notBlocked} ORDER BY a.last_at DESC LIMIT 30`
   )
     .bind(userId, t - ASK_KEEP_SEC)
     .all<{ shop_id: string; shop_name: string; last_at: number; seen_shop: number; last: string | null; unread: number }>();

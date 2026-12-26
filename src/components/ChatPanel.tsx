@@ -38,7 +38,7 @@ export type ChatResp = {
   events?: { at: number; text: string }[];
   /** ร้าน: ข้อความด่วนที่ตั้งเอง */
   quick?: string[] | null;
-  /** ออเดอร์จบแล้ว: แชทลบเองเวลานี้ */
+  /** ออเดอร์จบแล้ว: คุยต่อได้ถึงเวลานี้ แล้วแชทลบเอง */
   deletes_at?: number | null;
 };
 /** ข้อความที่ยังส่งไม่ถึงเซิร์ฟเวอร์: กำลังส่ง · รอเน็ต · ส่งไม่สำเร็จ (แตะส่งใหม่) */
@@ -101,6 +101,7 @@ export const KC_ICON = {
   addMenu: "M4 6h10M4 12h10M4 18h7M18 14v6M15 17h6",
   check: "M5 12l5 5 9-10",
   flag: "M5 21V4h11l-1.5 4L16 12H5",
+  trash: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
   block: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8",
   close: "M6 6l12 12M18 6L6 18",
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
@@ -763,11 +764,11 @@ export function ChatPanel({
               <span>{kcIcon("addMenu", 24)}</span>
               {t("ขอเพิ่มเมนู")}
             </button>
-            <button type="button" className="kc-tile" disabled={busy || order?.method !== "pickup"} onClick={() => post({ kind: "arrived" })}>
+            <button type="button" className="kc-tile" disabled={busy || !!deletesAt || order?.method !== "pickup"} onClick={() => post({ kind: "arrived" })}>
               <span>{kcIcon("store", 24)}</span>
               {t("ถึงร้านแล้ว")}
             </button>
-            <button type="button" className="kc-tile" disabled={order?.method !== "delivery"} onClick={() => setSheet("pickup")}>
+            <button type="button" className="kc-tile" disabled={!!deletesAt || order?.method !== "delivery"} onClick={() => setSheet("pickup")}>
               <span>{kcIcon("pin", 24)}</span>
               {t("ส่งจุดรับของ")}
             </button>
@@ -797,6 +798,9 @@ export function ChatPanel({
           onError={setError}
         />
       )}
+      {open && !!deletesAt && (
+        <p className="kc-left">{t("ออเดอร์จบแล้ว คุยต่อได้อีก {0} ชม. แล้วแชทนี้ลบเอง", { 0: Math.max(1, Math.ceil((deletesAt - Date.now() / 1000) / 3600)) })}</p>
+      )}
       {open && isCustomer && !sheet && !attach && (
         <div className="kc-quick" role="group" aria-label={t("ข้อความด่วน")}>
           {QUICK.map((q) => (
@@ -808,13 +812,7 @@ export function ChatPanel({
       )}
       {!open && me && (
         <div className="kc-closed">
-          <span>
-            {deletesAt && deletesAt > Date.now() / 1000
-              ? t("ออเดอร์จบแล้ว ส่งข้อความเพิ่มไม่ได้ · แชทนี้ลบเองใน {0} ชม.", { 0: Math.max(1, Math.ceil((deletesAt - Date.now() / 1000) / 3600)) })
-              : note
-                ? t(note)
-                : t("ส่งข้อความในแชทนี้ไม่ได้")}
-          </span>
+          <span>{note ? t(note) : t("ส่งข้อความในแชทนี้ไม่ได้")}</span>
           {isCustomer && order && (
             <div className="kc-closed-acts">
               {order.status === "completed" && (

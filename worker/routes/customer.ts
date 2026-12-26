@@ -524,7 +524,8 @@ customer.get("/chats", requireUser, async (c) => {
   const since = now() - 24 * 3600;
   // ร้านที่ลูกค้าบล็อก: ไม่โชว์ข้อความของร้านและไม่นับยังไม่อ่าน (เหมือน GET /orders/:id/messages)
   const blocked = "EXISTS (SELECT 1 FROM shop_blocks b WHERE b.user_id = o.customer_id AND b.shop_id = o.shop_id)";
-  const shown = `(m.sender <> 'shop' OR NOT ${blocked})`;
+  // ลบแชทฝั่งลูกค้าไว้: เห็นเฉพาะข้อความหลังจากนั้น และห้องหายจากรายการจนกว่าจะมีข้อความใหม่
+  const shown = `(m.sender <> 'shop' OR NOT ${blocked}) AND m.created_at > o.chat_cleared_customer`;
   const list = c.env.DB.prepare(
     `SELECT o.id, o.code, o.status, o.shop_id, s.name AS shop_name, o.created_at, o.updated_at,
        ${blocked} AS blocked, o.chat_seen_shop,
@@ -534,6 +535,7 @@ customer.get("/chats", requireUser, async (c) => {
        (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = o.id AND m.sender = 'shop' AND m.created_at > COALESCE(o.chat_seen_customer, 0) AND NOT ${blocked}) AS unread
      FROM orders o JOIN shops s ON s.id = o.shop_id
      WHERE o.customer_id = ? AND (o.status NOT IN ('completed', 'cancelled', 'rejected') OR o.updated_at > ?)
+       AND (o.chat_cleared_customer = 0 OR EXISTS (SELECT 1 FROM order_messages m WHERE m.order_id = o.id AND ${shown}))
      ORDER BY COALESCE(last_at, o.created_at) DESC LIMIT 30`
   )
     .bind(c.var.user!.id, since)
@@ -572,7 +574,8 @@ customer.get("/chats", requireUser, async (c) => {
       last_read: r.last_sender === "customer" && (r.chat_seen_shop ?? 0) > (r.last_at ?? 0),
       last_at: r.last_at,
       unread: r.unread,
-      open: !["completed", "cancelled", "rejected"].includes(r.status),
+      // ออเดอร์จบแล้วยังคุยต่อได้ถึง deletes_at (รายการนี้มีเฉพาะห้องที่ยังไม่ครบ 24 ชม.)
+      open: true,
       // ออเดอร์จบแล้ว: แชทลบเองเวลานี้ (24 ชม. หลังจบ) · ยังเปิดอยู่ = null
       deletes_at: ["completed", "cancelled", "rejected"].includes(r.status) ? r.updated_at + 24 * 3600 : null,
       blocked: Boolean(r.blocked),
@@ -582,7 +585,7 @@ customer.get("/chats", requireUser, async (c) => {
 
 /**
  * แจ้งข้อความใหม่ขณะอยู่หน้าอื่น (แถบบนสุด + ตัวเลขบนแท็บแชท): จำนวนแชทที่ยังไม่อ่าน + ข้อความล่าสุดจากร้าน
- * เบากว่า /chats (ดูเฉพาะออเดอร์ที่ยังเปิด) · ไม่นับร้านที่บล็อก
+ * เบากว่า /chats · นับชุดเดียวกัน (ออเดอร์ที่ยังเปิด หรือจบไม่เกิน 24 ชม.) · ไม่นับร้านที่บล็อก
  */
 customer.get("/chats/unread", requireUser, async (c) => {
   const blocked = "EXISTS (SELECT 1 FROM shop_blocks b WHERE b.user_id = o.customer_id AND b.shop_id = o.shop_id)";
@@ -592,10 +595,10 @@ customer.get("/chats/unread", requireUser, async (c) => {
       `SELECT o.id, o.code, s.name AS shop_name, m.body, m.created_at AS at
        FROM orders o JOIN shops s ON s.id = o.shop_id
        JOIN order_messages m ON m.order_id = o.id AND m.sender = 'shop' AND m.created_at > COALESCE(o.chat_seen_customer, 0)
-       WHERE o.customer_id = ? AND o.status NOT IN ('completed', 'cancelled', 'rejected') AND NOT ${blocked}
+       WHERE o.customer_id = ? AND (o.status NOT IN ('completed', 'cancelled', 'rejected') OR o.updated_at > ?) AND NOT ${blocked}
        ORDER BY m.created_at DESC, m.id DESC LIMIT 50`
     )
-      .bind(uid)
+      .bind(uid, now() - 24 * 3600)
       .all<{ id: string; code: string; shop_name: string; body: string; at: number }>(),
     teamUnreadForCustomer(c.env, uid),
     customerAskUnread(c.env, uid, now()),

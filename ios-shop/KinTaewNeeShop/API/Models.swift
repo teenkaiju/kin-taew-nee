@@ -326,6 +326,8 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
     let paidAt: Int?
     var chatUnread: Int?
     let chatLast: LastChat?
+    /// ร้านลบแชทนี้แล้วและยังไม่มีข้อความใหม่
+    let chatHidden: Bool?
     let queueNo: Int?
     let pickupAt: Int?
     let courierId: String?
@@ -354,8 +356,11 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
     /// อยู่หน้าออเดอร์และยังทำขั้นต่อไปได้ (ยังไม่จ่าย ยกเลิก หรือจบแล้ว = คุยได้อย่างเดียว)
     var active: Bool { !isClosed && !unpaid && status != "cancelled" }
     var needsReply: Bool { unread > 0 || awaitingReply != nil }
-    /// ลูกค้าทักล่าสุดเมื่อไร ถ้ายังไม่ได้ตอบและยังตอบได้ (จบหรือยกเลิกแล้ว = ไม่ต้องรอตอบ)
-    var awaitingReply: Int? { isClosed || status == "cancelled" ? nil : chatLast.flatMap { $0.mine ? nil : $0.at } }
+    /// ลูกค้าทักล่าสุดเมื่อไร ถ้ายังไม่ได้ตอบ · ออเดอร์จบแล้วนับเฉพาะที่ทักมาหลังจบ (คุยต่อได้ 24 ชม.)
+    var awaitingReply: Int? {
+        guard let last = chatLast, !last.mine else { return nil }
+        return isClosed || status == "cancelled" ? (last.at > (updatedAt ?? last.at) ? last.at : nil) : last.at
+    }
     var lastChatAt: Int { chatLast?.at ?? createdAt }
     var next: String? { Labels.next(method: method, status: status) }
 

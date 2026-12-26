@@ -25,7 +25,8 @@ export const UNPAID_CHAT_SEC = 3 * 86400;
 export const CLOSED_CHAT_SEC = 86400;
 /** ยังไม่จ่าย: ร้านยังไม่ต้องทำอะไร จึงไม่ขึ้นหน้าออเดอร์ */
 export const UNPAID: readonly string[] = ["pending_payment", "awaiting_slip"];
-const hasChat = "EXISTS (SELECT 1 FROM order_messages m WHERE m.order_id = o.id)";
+/** มีข้อความที่ร้านยังเห็น (ร้านลบแชทแล้ว = นับเฉพาะข้อความหลังจากนั้น) */
+const hasChat = "EXISTS (SELECT 1 FROM order_messages m WHERE m.order_id = o.id AND m.created_at > o.chat_cleared_shop)";
 /**
  * ออเดอร์ที่มีแชทแต่ไม่อยู่หน้าออเดอร์ (ไม่ซ้ำกับ shopOrderIds ที่ ?2 = ตอนนี้ − RECENT_SEC) · ใช้ ?1 = shop id, t = ตัวแปรเวลาตอนนี้
  * 1) ยังไม่จ่าย / ยกเลิกก่อนร้านรับ (index เฉพาะกลุ่มนี้ idx_orders_shop_unpaid: เงื่อนไข status ต้องเขียนเหมือนใน migration)
@@ -73,7 +74,7 @@ export async function loadShopOrders(env: Env, shopId: string, which: "board" | 
        (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = o.id AND m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread,
        -- ข้อความล่าสุดของแชท (แสดงในรายการแชทของร้าน) · ใช้ index (order_id, created_at)
        (SELECT json_object('body', m.body, 'sender', m.sender, 'at', m.created_at) FROM order_messages m
-         WHERE m.order_id = o.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS chat_last
+         WHERE m.order_id = o.id AND m.created_at > o.chat_cleared_shop ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS chat_last
      FROM ids JOIN orders o ON o.id = ids.id JOIN users u ON u.id = o.customer_id LEFT JOIN users cu ON cu.id = o.courier_id
      ORDER BY o.created_at`
   ).bind(shopId, since);
@@ -122,6 +123,8 @@ export function shopOrderViews(d: { orders: ShopOrderRow[]; items: ShopOrderItem
     customer_flagged: Boolean(o.customer_flagged),
     chat_unread: o.chat_unread,
     chat_last: chatLast(o.chat_last, o.chat_seen_customer ?? null),
+    // ร้านลบแชทนี้แล้วและยังไม่มีข้อความใหม่: ไม่ขึ้นในรายการแชท (ออเดอร์ยังอยู่ตามปกติ)
+    chat_hidden: !!o.chat_cleared_shop && !o.chat_last,
     courier_name: o.courier_name ? opts.courierName(o.courier_name) : null,
     items: (byOrder.get(o.id) ?? []).map(({ menu_item_id, name, qty, price, options_text, note }) => ({
       menu_item_id,

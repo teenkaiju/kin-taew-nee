@@ -282,7 +282,7 @@ export function PhoneChats({
             </PhEmpty>
           )}
           {chats && <div className="ph-group">{rows}</div>}
-          {!!(chats?.length || asks.length) && <p className="ph-small center">{t("แชทลบเอง 24 ชั่วโมงหลังออเดอร์จบ · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน")}</p>}
+          {!!(chats?.length || asks.length) && <p className="ph-small center">{t("ออเดอร์จบแล้วคุยต่อได้ 24 ชั่วโมง แล้วแชทลบเอง · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน")}</p>}
         </div>
       </PullPinto>
       <TabBar active="chats" />

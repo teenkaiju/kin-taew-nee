@@ -73,3 +73,67 @@ struct AskMessage: Decodable, Identifiable, Hashable {
     var auto: Bool? = nil
     let createdAt: Int
 }
+
+// MARK: - ลบแชทฝั่งตัวเอง
+
+extension ChatEntry {
+    /// ที่อยู่ API สำหรับลบ (DELETE) · แชททีมงานลบไม่ได้
+    var deletePath: String? {
+        switch self {
+        case .order(let c): "/orders/\(c.orderId)/chat"
+        case .ask(let a): "/shops/\(a.shopId)/ask"
+        case .team: nil
+        }
+    }
+
+    var shopName: String {
+        switch self {
+        case .order(let c): c.shopName
+        case .ask(let a): a.shopName
+        case .team: ""
+        }
+    }
+}
+
+/// ถามก่อนลบ แล้วลบ · หายจากฝั่งเราเท่านั้น ร้านยังเห็น · ร้านทักใหม่ = แชทกลับมา
+struct DeleteChat: ViewModifier {
+    @Binding var asking: Bool
+    let path: String
+    let name: String
+    let done: () -> Void
+    @State private var failed: String?
+
+    func body(content: Content) -> some View {
+        content
+            .confirm("ลบแชทกับ\(name)?", isPresented: $asking) {
+                Button("ลบแชท", role: .destructive) {
+                    Task {
+                        do {
+                            try await APIClient.shared.delete(path)
+                            APIClient.shared.forgetRecent()
+                            done()
+                        } catch { failed = error.localizedDescription }
+                    }
+                }
+            } message: { Text("ข้อความจะหายจากฝั่งคุณและเอากลับมาไม่ได้ ร้านยังเห็นข้อความเดิม ถ้าร้านทักมาใหม่ แชทจะกลับมา") }
+            .alert("ลบแชทไม่ได้", isPresented: Binding(get: { failed != nil }, set: { if !$0 { failed = nil } })) { Button("ตกลง") {} } message: { Text(failed ?? "") }
+    }
+}
+
+/// แตะค้างที่แถวในหน้ารวมแชทแล้วลบได้
+struct DeletableChat: ViewModifier {
+    let entry: ChatEntry
+    let done: () -> Void
+    @State private var asking = false
+
+    func body(content: Content) -> some View {
+        if let path = entry.deletePath {
+            content
+                .contextMenu { Button("ลบแชท", systemImage: "trash", role: .destructive) { asking = true } }
+                .accessibilityAction(named: "ลบแชท") { asking = true }
+                .modifier(DeleteChat(asking: $asking, path: path, name: entry.shopName, done: done))
+        } else {
+            content
+        }
+    }
+}

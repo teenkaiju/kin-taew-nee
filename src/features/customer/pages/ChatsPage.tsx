@@ -183,7 +183,7 @@ export default function ChatsPage() {
           </div>
         )}
         {chats && chatEntries(chats, asks, team).map((e, i) => (e.chat ? row(e.chat, i) : e.ask ? askRow(e.ask) : teamRow))}
-        {!!(chats?.length || asks.length) && <p className="kc-foot">{t("แชทลบเอง 24 ชั่วโมงหลังออเดอร์จบ · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน")}</p>}
+        {!!(chats?.length || asks.length) && <p className="kc-foot">{t("ออเดอร์จบแล้วคุยต่อได้ 24 ชั่วโมง แล้วแชทลบเอง · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน")}</p>}
       </div>
       <TabBar active="chats" />
     </div>
