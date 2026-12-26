@@ -212,6 +212,18 @@ struct SlipCheck: Decodable, Hashable {
     let amountRead: Int?
     let amountExpected: Int?
     let amountMatch: Bool?
+    /// ตัวหนังสือบนรูปเทียบกับ QR ชื่อบัญชีร้าน และเวลาที่สั่ง: "match" "mismatch" หรือไม่มี = เทียบไม่ได้
+    struct Cross: Decodable, Hashable { let ref: String?; let payee: String?; let time: String? }
+    let cross: Cross?
+
+    /// ข้อที่ขัดกัน ร้านต้องตรวจเพิ่ม (src/lib/slip-check.ts slipCrossLines)
+    var crossLines: [String] {
+        [
+            cross?.payee == "mismatch" ? "ชื่อผู้รับในรูปไม่ตรงกับบัญชีร้าน" : nil,
+            cross?.ref == "mismatch" ? "เลขอ้างอิงในรูปไม่ตรงกับ QR" : nil,
+            cross?.time == "mismatch" ? "เวลาโอนในรูปไม่ตรงกับตอนสั่ง" : nil,
+        ].compactMap { $0 }
+    }
 
     enum Tone { case ok, warn, bad, plain }
 
@@ -240,6 +252,7 @@ struct SlipCheck: Decodable, Hashable {
         if let slipDate, let d = BKK.date(slipDate) { parts.append("โอนวันที่ \(BKK.day(Int(d.timeIntervalSince1970))) ตรงกับรายการ") }
         if let refTail, !refTail.isEmpty { parts.append("เลขอ้างอิงลงท้าย \(refTail)") }
         if verdict == "pass" { return (parts.joined(separator: " · "), .ok) }
+        parts += crossLines
         for r in reasons ?? [] {
             switch r {
             case "bank_unknown": parts.append("ธนาคารที่ระบบไม่รู้จัก")
@@ -248,6 +261,15 @@ struct SlipCheck: Decodable, Hashable {
             }
         }
         return (parts.joined(separator: " · "), .warn)
+    }
+}
+
+extension [ShopOrder] {
+    /// เตือนก่อนรับหลายใบพร้อมกัน: ยอดรวมที่ต้องเห็นในแอปธนาคาร
+    var moneyAsk: String? {
+        let paid = filter { $0.moneyAsk != nil }
+        guard paid.count > 1 else { return paid.first?.moneyAsk }
+        return "เงินเข้าครบ \(paid.count) ใบ รวม \(baht(paid.reduce(0) { $0 + $1.total })) แล้วหรือยัง? เช็กแอปธนาคารก่อนกดรับ"
     }
 }
 
@@ -297,7 +319,9 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
 
     /// ยอด 0 บาท: ไม่มีสลิป ไม่มีเงินให้คืน
     var free: Bool { total == 0 }
-    var paidText: String { free ? "ฟรี ไม่ต้องเก็บเงิน" : "จ่ายครบแล้ว" }
+    /// สลิปบอกแค่ว่ารูปถูก ไม่ได้บอกว่าเงินเข้า: เตือนทุกใบที่มีเงินก่อนกดรับ
+    var moneyAsk: String? { status == "slip_review" && !free && !payshop ? "เงินเข้า \(baht(total)) แล้วหรือยัง? เช็กแอปธนาคารก่อนกดรับ" : nil }
+    var paidText: String { free ? "ฟรี ไม่ต้องเก็บเงิน" : "สลิปตรง" }
 
     /// สลิปค้างตรวจนานเท่านี้ (วินาที) นับว่าลูกค้ารอนาน
     static let staleSlip = 5 * 60

@@ -3959,4 +3959,9 @@ export const EN: Record<string, string> = {
   วันนี้เปิดถึงกี่โมง: "What time do you close today?",
   มีที่นั่งไหม: "Are there seats?",
   รอนานไหม: "Is it a long wait?",
+  ชื่อผู้รับในรูปไม่ตรงกับบัญชีร้าน: "Recipient on the slip isn't the shop's account name",
+  "เลขอ้างอิงในรูปไม่ตรงกับ QR": "Reference number doesn't match the slip's QR",
+  เวลาโอนในรูปไม่ตรงกับตอนสั่ง: "Transfer time doesn't fit the order time",
+  "ตรวจเพิ่ม: {0}": "Check: {0}",
+  "เงินเข้า {0} แล้วหรือยัง? เช็กแอปธนาคารก่อนกดรับ": "Has {0} arrived? Check your bank app before accepting",
 };

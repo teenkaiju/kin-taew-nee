@@ -63,6 +63,13 @@ export function orderView(o: Order) {
   };
 }
 
+/** ฝั่งลูกค้า: ไม่บอกว่ารูปสลิปขัดกับ QR ข้อไหน */
+export function customerOrderView(o: Order) {
+  const v = orderView(o);
+  if (v.slip_check) delete v.slip_check.cross;
+  return v;
+}
+
 /** โหลดออเดอร์พร้อมบอกว่าผู้ใช้เป็นใครกับออเดอร์นี้ (ลูกค้า / เจ้าของร้าน / แอดมิน) */
 export async function loadOrderFor(
   c: { env: Env; var: { user: User | null } },

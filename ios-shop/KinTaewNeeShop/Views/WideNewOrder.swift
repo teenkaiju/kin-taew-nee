@@ -207,7 +207,8 @@ struct NewOrderScreen: View {
     private func payment(_ o: ShopOrder) -> some View {
         Box {
             if o.slipOK {
-                Label(o.free ? o.paidText : "จ่ายครบแล้ว \(baht(o.total))", systemImage: "checkmark").font(.b(17, .bold)).foregroundStyle(Theme.ok)
+                Label(o.free ? o.paidText : "สลิปตรง \(baht(o.total))", systemImage: "checkmark").font(.b(17, .bold)).foregroundStyle(Theme.ok)
+                if let ask = o.moneyAsk { MoneyAsk(text: ask) }
                 if !o.free { Text("ยอดตรง ไม่ซ้ำ" + (o.slipUploadedAt.map { " แนบสลิป \(BKK.time($0)) น." } ?? "")).font(.b(14)).foregroundStyle(Theme.muted) }
             } else {
                 Label(o.slipIssue ?? "ต้องตรวจสลิป", systemImage: "exclamationmark.triangle").font(.b(17, .bold)).foregroundStyle(o.payshop ? Theme.brandDark : Theme.bad)
@@ -262,8 +263,9 @@ struct NewOrderScreen: View {
             soldOut
             let ready = list.filter(\.slipOK)
             if ready.count > 1 {
+                if working.isEmpty, let ask = ready.moneyAsk { MoneyAsk(text: ask) }
                 Button { acceptAll(ready) } label: {
-                    Text(working.isEmpty ? "รับ \(ready.count) ใบที่จ่ายครบ" : "กำลังรับ…").font(.b(18, .semibold)).foregroundStyle(Theme.ink)
+                    Text(working.isEmpty ? "รับ \(ready.count) ใบที่สลิปตรง" : "กำลังรับ…").font(.b(18, .semibold)).foregroundStyle(Theme.ink)
                         .frame(maxWidth: .infinity, minHeight: 60).background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
                 .buttonStyle(RowButtonStyle())
@@ -302,12 +304,13 @@ struct NewOrderScreen: View {
                 if let d = o.dietNote, !d.isEmpty { NoteTag(text: d, size: 17, bad: true) }
             }
             Spacer(minLength: 0)
+            if o.slipOK, let ask = o.moneyAsk { MoneyAsk(text: ask) }
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(baht(o.slipGap == nil ? o.total : o.slipCheck?.amountRead ?? o.total)).font(.b(20, .bold)).foregroundStyle(o.slipOK || o.payshop ? Theme.ink : Theme.bad)
                     HStack(spacing: 4) {
                         Image(systemName: o.slipOK ? "checkmark" : "exclamationmark.triangle").font(.system(size: 11, weight: .bold))
-                        Text(o.free ? "ฟรี" : o.slipOK ? "จ่ายครบ" : o.payshop ? "เป๋าตัง" : o.slipGap.map { ($0 > 0 ? "ขาด " : "เกิน ") + baht(abs($0)) } ?? "ต้องตรวจ").font(.b(14, .semibold)).lineLimit(1)
+                        Text(o.free ? "ฟรี" : o.slipOK ? "สลิปตรง" : o.payshop ? "เป๋าตัง" : o.slipGap.map { ($0 > 0 ? "ขาด " : "เกิน ") + baht(abs($0)) } ?? "ต้องตรวจ").font(.b(14, .semibold)).lineLimit(1)
                     }
                     .foregroundStyle(o.slipOK ? Theme.ok : o.payshop ? Theme.brandDark : Theme.bad)
                 }

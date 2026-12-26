@@ -173,6 +173,13 @@ button.sa-note {
   color: var(--sa-muted);
   font-size: 14px;
 }
+.sa-hint.money {
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: #fef3c7;
+  color: var(--ink);
+  font-weight: 600;
+}
 .sa-empty {
   display: flex;
   flex-direction: column;

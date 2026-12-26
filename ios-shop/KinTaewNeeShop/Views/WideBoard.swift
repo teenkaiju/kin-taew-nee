@@ -59,12 +59,13 @@ extension ShopOrder {
         if payshop { return "จ่ายผ่านเป๋าตัง เช็กในแอปถุงเงิน" }
         if slipCheck?.duplicate == true { return "สลิปซ้ำ" }
         if let gap = slipGap, let got = slipCheck?.amountRead { return "สลิป \(baht(got)) \(gap > 0 ? "ขาด" : "เกิน") \(baht(abs(gap)))" }
+        if let odd = slipCheck?.crossLines, !odd.isEmpty { return "ตรวจเพิ่ม: " + odd.joined(separator: " · ") }
         return slipCheck?.amountMatch == nil ? "อ่านยอดในสลิปไม่ได้" : "ยอดตรง เช็กในแอปธนาคารก่อนรับ"
     }
 
     /// หัวการ์ดส้ม: รอนานเกินที่ตั้งไว้ หรือสลิปมีปัญหา
     func hot(_ now: Int, prep: Int) -> Bool {
-        isLate(now, prep: prep) || (status == "slip_review" && (slipGap != nil || slipCheck?.duplicate == true))
+        isLate(now, prep: prep) || (status == "slip_review" && (slipGap != nil || slipCheck?.duplicate == true || slipCheck?.crossLines.isEmpty == false))
     }
 
     /// ปุ่มหลักบนการ์ด (คำสั้น) · ขั้นถัดไปตัวเดียวกับ Labels.next
@@ -370,7 +371,7 @@ struct BoardCard: View {
             if let at = o.pickupAt, ["slip_review", "preparing"].contains(o.status) { NoteTag(text: "นัดรับ \(slotText(at))") }
         } foot: {
             if o.customerFlagged, o.status == "slip_review" { warning("ลูกค้าเคยมีปัญหาเรื่องเงิน") }
-            if let issue = o.slipIssue { warning(issue, soft: o.payshop) }
+            if let issue = o.slipIssue { warning(issue, soft: o.payshop) } else if let ask = o.moneyAsk { MoneyAsk(text: ask) }
             if o.method == "delivery", ["preparing", "delivering"].contains(o.status) { CourierLine(order: o) }
             if o.status == "ready", let c = o.pickupCode, !c.isEmpty {
                 HStack {

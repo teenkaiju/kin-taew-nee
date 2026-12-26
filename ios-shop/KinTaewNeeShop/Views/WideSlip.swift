@@ -184,8 +184,9 @@ struct SlipScreen: View {
             let s = Int(date.timeIntervalSince1970)
             out.append(BKK.isToday(s) ? (.ok, "โอนวันนี้") : (.warn, "โอนวันที่ \(BKK.day(s))"))
         } else { out.append((.warn, "สลิปไม่บอกวันที่โอน")) }
+        for t in c?.crossLines ?? [] { out.append((.bad, t)) }
         if c?.uploadedAfterQrExpiry == true || c?.withinQrTime == false { out.append((.warn, "แนบหลัง QR หมดอายุ")) }
-        return out
+        return out.filter { $0.0 == .bad } + out.filter { $0.0 != .bad }
     }
 
     private func resultZone(_ o: ShopOrder) -> some View {
@@ -222,7 +223,7 @@ struct SlipScreen: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 if o.status == "slip_review" {
-                    Text("ดูยอดจริงในแอปธนาคารก่อนกด").font(.b(13)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity)
+                    if let ask = o.moneyAsk { MoneyAsk(text: ask) }
                     Button(busy ? "กำลังรับ…" : "เงินเข้าครบแล้ว เริ่มทำ") { confirm(o) }.buttonStyle(BoardButtonStyle(dark: true, height: 56)).disabled(busy || store.offlineSince != nil)
                     Menu {
                         Button("เงินไม่เข้า ยกเลิกออเดอร์") { sheet = .notPaid(o) }
