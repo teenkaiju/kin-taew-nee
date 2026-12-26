@@ -31,6 +31,11 @@ test("ค่าธรรมเนียมไม่ใช่ยอด · ไม�
   assert.equal(read("ไม่มีตัวเลขเลย").amount, null);
 });
 
+test("เวลาอยู่คนละบรรทัดกับวันที่ มีป้ายกำกับ", () => {
+  const r = read("โอนเงินสำเร็จ\nวันที่ทำรายการ 26 ธ.ค. 2569\nจำนวนเงิน 85.00 บาท\nเวลา 12:03 น.");
+  assert.deepEqual([r.text.date, r.text.time], ["2026-12-26", "12:03"]);
+});
+
 test("อังกฤษ และผู้รับคนอื่น", () => {
   const r = read(
     "Transfer Completed\n26 Dec 2026 12:03 PM\nFrom\nMS. MALI T\nTo\nMR. WICHAI M\nAmount\n179.00 THB\nFee 0.00 THB\nTransaction ID 016360120355APP08417"

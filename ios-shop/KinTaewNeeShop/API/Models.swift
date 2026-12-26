@@ -215,13 +215,27 @@ struct SlipCheck: Decodable, Hashable {
     /// ตัวหนังสือบนรูปเทียบกับ QR ชื่อบัญชีร้าน และเวลาที่สั่ง: "match" "mismatch" หรือไม่มี = เทียบไม่ได้
     struct Cross: Decodable, Hashable { let ref: String?; let payee: String?; let time: String? }
     let cross: Cross?
+    /// วันเวลาโอนบนรูปเทียบกับเวลาที่สั่ง: ok ใกล้กัน · far ห่างเกินไป (สลิปเก่า) · unread อ่านไม่ได้
+    struct Transfer: Decodable, Hashable { let state: String; let at: Int?; let ordered: Int }
+    let transfer: Transfer?
+
+    /// บรรทัดเวลาโอน (src/lib/slip-check.ts slipTimeLine)
+    var timeLine: (String, Tone)? {
+        guard let x = transfer else { return nil }
+        if x.state == "unread" { return ("อ่านเวลาโอนในรูปไม่ได้ ดูวันเวลาบนสลิป", .warn) }
+        guard let sec = x.at else { return ("วันที่โอนในรูปไม่ตรงกับตอนสั่ง", .bad) }
+        let at = BKK.day(sec) == BKK.day(x.ordered) ? BKK.time(sec) : BKK.dayTime(sec)
+        if x.state == "ok" { return ("โอน \(at) ใกล้กับตอนสั่ง", .ok) }
+        return ("เวลาโอน \(at) ไม่ใกล้กับตอนสั่ง (\(BKK.time(x.ordered)))", .bad)
+    }
+    }
 
     /// ข้อที่ขัดกัน ร้านต้องตรวจเพิ่ม (src/lib/slip-check.ts slipCrossLines)
     var crossLines: [String] {
         [
             cross?.payee == "mismatch" ? "ชื่อผู้รับในรูปไม่ตรงกับบัญชีร้าน" : nil,
             cross?.ref == "mismatch" ? "เลขอ้างอิงในรูปไม่ตรงกับ QR" : nil,
-            cross?.time == "mismatch" ? "เวลาโอนในรูปไม่ตรงกับตอนสั่ง" : nil,
+            cross?.time == "mismatch" ? (timeLine?.0 ?? "เวลาโอนในรูปไม่ตรงกับตอนสั่ง") : nil,
         ].compactMap { $0 }
     }
 
@@ -250,9 +264,11 @@ struct SlipCheck: Decodable, Hashable {
         }
         var parts = ["QR สลิปถูกต้อง ไม่ซ้ำ", "โอนจาก \(bankName ?? "รหัสธนาคาร \(bankCode ?? "-")")"]
         if let slipDate, let d = BKK.date(slipDate) { parts.append("โอนวันที่ \(BKK.day(Int(d.timeIntervalSince1970))) ตรงกับรายการ") }
+        if transfer?.state == "ok", let timeLine { parts.append(timeLine.0) }
         if let refTail, !refTail.isEmpty { parts.append("เลขอ้างอิงลงท้าย \(refTail)") }
         if verdict == "pass" { return (parts.joined(separator: " · "), .ok) }
         parts += crossLines
+        if transfer?.state == "unread", let timeLine { parts.append(timeLine.0) }
         for r in reasons ?? [] {
             switch r {
             case "bank_unknown": parts.append("ธนาคารที่ระบบไม่รู้จัก")

@@ -7,7 +7,7 @@ import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@shared/queue.ts";
 import { ChatIcon, Glyph } from "@/features/shop/icons.tsx";
 import { shopAsk } from "./ShopAsk.tsx";
-import { slipAmountLine, slipCheckLine, slipCrossLines, slipReasonLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
+import { slipAmountLine, slipCheckLine, slipCrossLines, slipReasonLine, slipTimeLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
 
 export type ShopOrder = {
   id: string;
@@ -254,6 +254,11 @@ export function OrderCard({
           </span>
         )}
         {review && payshop && <span className="sa-alert soft">{t("ลูกค้าแจ้งว่าจ่ายผ่านเป๋าตัง {0} แล้ว เช็กยอดในแอปถุงเงินก่อนกดยืนยัน", { 0: baht(o.total) })}</span>}
+        {review && !slipOpen && !mustLook && o.slip_check?.transfer?.state === "ok" && (
+          <span className="small" style={{ color: toneColor("ok") }}>
+            {slipTimeLine(o.slip_check)![0]}
+          </span>
+        )}
         {slipOpen && !payshop && o.has_slip && <SlipSummary o={o} slipOpen onSlip={() => onSlip(false)} />}
         {/* สลิปบอกแค่ว่ารูปถูก ไม่ได้บอกว่าเงินเข้า: เตือนทุกใบที่มีเงินก่อนกดรับ */}
         {review && !payshop && !free && !mustLook && (
@@ -362,8 +367,9 @@ export function OrderCard({
 /** ผลตรวจสลิปในการ์ดออเดอร์: รูปย่อ (แตะดูเต็ม) + ผ่านอัตโนมัติ/รอร้านตรวจ + ธนาคาร วันที่โอน เลขอ้างอิง */
 function SlipSummary({ o, slipOpen, onSlip }: { o: ShopOrder; slipOpen: boolean; onSlip: () => void }) {
   const auto = !!o.slip_check?.auto_passed;
-  const [line, tone] = slipCheckLine(o.slip_check);
-  const amount = slipAmountLine(o.slip_check);
+  // ยอดและเวลาโอนแยกบรรทัดของตัวเอง ไม่จมในย่อหน้า
+  const [line, tone] = slipCheckLine(o.slip_check, false);
+  const facts = [slipAmountLine(o.slip_check), slipTimeLine(o.slip_check)].filter((x) => x != null);
   const src = `/api/orders/${o.id}/slip`;
   return (
     <>
@@ -374,11 +380,11 @@ function SlipSummary({ o, slipOpen, onSlip }: { o: ShopOrder; slipOpen: boolean;
           </button>
         )}
         <div className="stack" style={{ gap: 4, minWidth: 0 }}>
-          {amount && (
-            <span className="small" style={{ color: toneColor(amount[1]), fontWeight: amount[1] === "bad" ? 700 : undefined }}>
-              {amount[0]}
+          {facts.map(([text, mark]) => (
+            <span key={text} className="small" style={{ color: toneColor(mark), fontWeight: mark === "bad" ? 700 : undefined }}>
+              {text}
             </span>
-          )}
+          ))}
           <span className="small" style={{ color: toneColor(tone) }}>
             {line.replace(/^[✓!] /, "")}
           </span>

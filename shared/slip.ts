@@ -54,6 +54,9 @@ export const bankName = (code: string | null | undefined) => (code ? (THAI_BANKS
 /** "YYYY-MM-DD" ตามเวลาไทย (UTC+7) */
 export const bkkDate = (unix: number) => new Date((unix + 7 * 3600) * 1000).toISOString().slice(0, 10);
 
+/** "HH:MM" ตามเวลาไทย */
+export const bkkTime = (unix: number) => new Date((unix + 7 * 3600) * 1000).toISOString().slice(11, 16);
+
 function ymd(y: number, m: number, d: number): string | null {
   const dt = new Date(Date.UTC(y, m - 1, d));
   if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;

@@ -83,6 +83,7 @@ final class PhoneTests: XCTestCase {
         shot("06-done")
         open("slip=ci-t3")
         see("ชื่อผู้รับในรูปไม่ตรงกับบัญชีร้าน")
+        see("ไม่ใกล้กับตอนสั่ง")
         see("แล้วหรือยัง")
         shot("45a-slip-cross")
         see("ขอให้โอนเพิ่ม")
@@ -462,6 +463,7 @@ final class PhoneTests: XCTestCase {
     func test7Slip() {
         open("slip=ci-t3")
         see("ชื่อผู้รับในรูปไม่ตรงกับบัญชีร้าน")
+        see("ไม่ใกล้กับตอนสั่ง")
         see("แล้วหรือยัง")
         shot("45a-slip-cross")
         tap(button("เงินเข้าครบแล้ว"), "เงินเข้าครบแล้ว")

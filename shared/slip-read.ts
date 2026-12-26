@@ -90,7 +90,9 @@ function whenOf(ls: string[]): { date: string | null; time: string | null } {
     const day = m && printedDate(m[0].replace(/ ?([/-]) ?/g, "$1"));
     if (!m || !day) continue;
     const after = ls[i].slice(m.index + m[0].length);
-    return { date: day, time: clock.exec(after)?.[0] ?? clock.exec(ls[i + 1] ?? "")?.[0] ?? null };
+    // เวลาต่อท้ายวันที่ บรรทัดถัดไป หรือมีป้าย "เวลา" แยกอยู่บรรทัดอื่น
+    const labeled = ls.find((l) => /เวลา|\btime\b/i.test(l) && clock.test(l));
+    return { date: day, time: clock.exec(after)?.[0] ?? clock.exec(ls[i + 1] ?? "")?.[0] ?? clock.exec(labeled ?? "")?.[0] ?? null };
   }
   return { date: null, time: null };
 }
