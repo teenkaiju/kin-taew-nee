@@ -52,8 +52,8 @@ export function slipTimeLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad"
   if (x.at == null) return [t("วันที่โอนในรูปไม่ตรงกับตอนสั่ง"), "bad"];
   // คนละวันกับที่สั่ง (โอนข้ามเที่ยงคืน หรือสลิปเก่า) ให้เห็นวันที่ด้วย
   const at = bkkDate(x.at) === bkkDate(x.ordered) ? bkkTime(x.at) : `${slipDateText(bkkDate(x.at))} ${bkkTime(x.at)}`;
-  if (x.state === "ok") return [t("โอน {0} ใกล้กับตอนสั่ง", { 0: at }), "ok"];
-  return [t("เวลาโอน {0} ไม่ใกล้กับตอนสั่ง ({1})", { 0: at, 1: bkkTime(x.ordered) }), "bad"];
+  if (x.state === "ok") return [t("โอน {0}", { 0: at }), "ok"];
+  return [t("โอน {0} · สั่ง {1}", { 0: at, 1: bkkTime(x.ordered) }), "bad"];
 }
 
 /** ข้อมูลบนรูปที่ไม่ตรง ร้านต้องตรวจเพิ่ม · ว่าง = ไม่มีข้อที่ขัดกัน */
