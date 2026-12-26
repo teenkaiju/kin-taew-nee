@@ -123,8 +123,8 @@ export function shopOrderViews(d: { orders: ShopOrderRow[]; items: ShopOrderItem
     customer_flagged: Boolean(o.customer_flagged),
     chat_unread: o.chat_unread,
     chat_last: chatLast(o.chat_last, o.chat_seen_customer ?? null),
-    // ร้านลบแชทนี้แล้วและยังไม่มีข้อความใหม่: ไม่ขึ้นในรายการแชท (ออเดอร์ยังอยู่ตามปกติ)
-    chat_hidden: !!o.chat_cleared_shop && !o.chat_last,
+    // ไม่ขึ้นในรายการแชท (ออเดอร์ยังอยู่ตามปกติ): ร้านลบแชทแล้วยังไม่มีข้อความใหม่ หรือออเดอร์จบไปโดยไม่เคยคุยกัน
+    chat_hidden: !o.chat_last && (!!o.chat_cleared_shop || o.status === "completed" || o.status === "rejected"),
     courier_name: o.courier_name ? opts.courierName(o.courier_name) : null,
     items: (byOrder.get(o.id) ?? []).map(({ menu_item_id, name, qty, price, options_text, note }) => ({
       menu_item_id,

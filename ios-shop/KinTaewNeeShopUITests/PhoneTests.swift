@@ -41,6 +41,13 @@ final class PhoneTests: XCTestCase {
         return false
     }
 
+    /// แถวในรายการแชทที่อาจอยู่ล่างจอ (LazyVStack ยังไม่วาด = หาไม่เจอ)
+    private func reach(_ text: String) {
+        let e = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        if e.waitForExistence(timeout: 15) { return }
+        for _ in 0 ..< 6 where !e.exists { app.swipeUp(velocity: .slow) }
+    }
+
     private func tap(_ e: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         guard e.waitForExistence(timeout: 40) else { return XCTFail("ไม่เห็นปุ่ม \(what) · บนจอ: " + screen(), file: file, line: line) }
         for _ in 0 ..< 6 where !e.isHittable { app.swipeUp(velocity: .slow) }
@@ -338,6 +345,7 @@ final class PhoneTests: XCTestCase {
     /// ลูกค้าเขียนมาก่อนจ่าย: อยู่ในรายการแชทพร้อมป้าย เปิดแล้วตอบได้ แต่ไม่อยู่หน้าออเดอร์ · ยังไม่จ่ายและไม่ได้เขียน = ไม่เห็น
     func test2UnpaidChat() {
         open("chat")
+        reach("#U301")
         see("#U301")
         see("#U303")
         XCTAssertTrue(button("#U301").label.contains("ยังไม่จ่าย"), "ไม่มีป้ายยังไม่จ่าย")
@@ -357,6 +365,7 @@ final class PhoneTests: XCTestCase {
     /// ลูกค้าถามก่อนสั่ง: ป้าย "ยังไม่สั่ง" ในรายการ บอกว่าลูกค้าพิมพ์ล่าสุด เปิดแล้วตอบได้
     func test2AskChat() {
         open("chat")
+        reach("ยังไม่สั่ง")
         see("ยังไม่สั่ง")
         see("ลูกค้า: วันนี้เปิดถึงกี่โมง")
         shot("10a-chats-ask")
@@ -379,6 +388,7 @@ final class PhoneTests: XCTestCase {
         tap(app.buttons["ลบแชท"].firstMatch, "ยืนยันลบแชท")
         see("ลบแชทแล้ว", 15)
         open("chat")
+        reach("#U301")
         see("#U301")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "ยังไม่สั่ง")).firstMatch.exists, "ลบแล้วยังเห็นแชทในรายการ")
     }
