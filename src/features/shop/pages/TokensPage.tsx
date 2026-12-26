@@ -8,7 +8,18 @@ import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { t, translated, locale } from "@/lib/i18n.ts";
 
 type Ledger = { delta: number; kind: string; note: string; created_at: number };
-type Fee = { id: string; month: string; fee: number; tier: number; status: "unpaid" | "paid" | "overdue" | "waived"; due_at: number; paid_at: number | null };
+type Fee = {
+  id: string;
+  month: string;
+  fee: number;
+  tier: number;
+  status: "unpaid" | "paid" | "overdue" | "waived";
+  due_at: number;
+  paid_at: number | null;
+  free?: number;
+  slip_status?: "pending" | "approved" | "rejected" | null;
+  admin_note?: string | null;
+};
 type Topup = { id: string; amount: number; status: string; admin_note: string | null; created_at: number };
 export type TokenData = {
   balance: number;
@@ -18,6 +29,8 @@ export type TokenData = {
     month: string;
     completed: number;
     first_month: boolean;
+    free?: boolean;
+    free_until?: string | null;
     estimate: { tier: number; fee: number };
     tier: number;
     next_at: number | null;
@@ -59,9 +72,9 @@ const when = (sec: number) => {
 };
 const thMonth = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString(locale(), { month: "short" });
 const FEE_STATUS: Record<Fee["status"], [string, string]> = translated({
-  paid: ["หักแล้ว", "ok"],
-  unpaid: ["รอหัก (Token ไม่พอ)", "warn"],
-  overdue: ["เลยกำหนด · ร้านถูกซ่อนจากหน้าแรก", "bad"],
+  paid: ["จ่ายแล้ว", "ok"],
+  unpaid: ["รอจ่าย", "warn"],
+  overdue: ["เลยกำหนด · ร้านปิดชั่วคราว", "bad"],
   waived: ["ยกเว้น", ""],
 });
 const TOPUP_STATUS: Record<string, [string, string]> = translated({
@@ -102,11 +115,6 @@ export default function TokensPage() {
     <div className="sa-page wide">
       <h1>{t("Token และโฆษณา")}</h1>
       <ErrorBox message={error} />
-      {data.fee_overdue && (
-        <div className="sa-alert" role="alert">
-          {t("ค้างค่าแพลตฟอร์มเกินกำหนด ร้านถูกซ่อนจากหน้าแรกชั่วคราว — เติม Token แล้วระบบจะหักและแสดงร้านให้อัตโนมัติ")}
-        </div>
-      )}
       <div className="sa-token-cards">
         <section className="sa-card" aria-labelledby="tk-a">
           <h2 id="tk-a">{t("คงเหลือ")}</h2>
@@ -119,18 +127,21 @@ export default function TokensPage() {
           </button>
         </section>
         <section className="sa-card" aria-labelledby="tk-b">
-          <h2 id="tk-b">{t("ค่าใช้แอปเดือนนี้")}</h2>
-          <strong className="big">{t("{0} Token", { 0: n(p.estimate.fee) })}</strong>
+          <h2 id="tk-b">{t("ค่าบริการเดือนนี้")}</h2>
+          <strong className="big">{p.free ? t("ฟรี") : t("{0} บาท", { 0: n(p.estimate.fee) })}</strong>
           <span className="muted">
-            {p.first_month
-              ? t("เดือนแรก · ขายสำเร็จ {0} ออเดอร์", { 0: n(p.completed) })
-              : p.next_at
-                ? t("ขายสำเร็จ {0} ออเดอร์ · ครบ {1} เป็น {2} Token", { 0: n(p.completed), 1: n(p.next_at), 2: n(p.next_fee!) })
-                : t("ขายสำเร็จ {0} ออเดอร์ · ขั้นสูงสุดแล้ว", { 0: n(p.completed) })}
+            {p.free && p.free_until
+              ? t("ใช้ฟรีถึงสิ้นเดือน {0} · ขายสำเร็จ {1} ออเดอร์", { 0: monthYear(p.free_until), 1: n(p.completed) })
+              : p.first_month
+                ? t("เดือนแรก · ขายสำเร็จ {0} ออเดอร์", { 0: n(p.completed) })
+                : p.next_at
+                  ? t("ขายสำเร็จ {0} ออเดอร์ · ครบ {1} เป็น {2} บาท", { 0: n(p.completed), 1: n(p.next_at), 2: n(p.next_fee!) })
+                  : t("ขายสำเร็จ {0} ออเดอร์ · ขั้นสูงสุดแล้ว", { 0: n(p.completed) })}
           </span>
-          {!p.first_month && p.next_at && (
+          {!p.free && !p.first_month && p.next_at && (
             <progress className="sa-meter" max={p.next_at} value={Math.min(p.completed, p.next_at)} aria-label={t("ออเดอร์สำเร็จ")} />
           )}
+          <Bills data={data} />
           <HowFee data={data} />
         </section>
         <section className="sa-card" aria-labelledby="tk-c">
@@ -181,7 +192,50 @@ export default function TokensPage() {
   );
 }
 
-/** กติกาค่าใช้แอปและบิลเก่า อยู่หลังปุ่ม */
+const monthYear = (m: string) => new Date(`${m}-15T00:00:00`).toLocaleDateString(locale(), { month: "short", year: "2-digit" });
+
+/** บิลที่ค้าง พร้อมปุ่มไปหน้าจ่าย (เว็บเท่านั้น) */
+function Bills({ data }: { data: TokenData }) {
+  const [links, setLinks] = useState<{ id: string; path: string }[]>([]);
+  const due = data.platform.history.filter((f) => f.status === "unpaid" || f.status === "overdue");
+  const some = due.length > 0;
+  useEffect(() => {
+    if (some)
+      api<{ bills: { id: string; path: string }[] }>("/shop/bills")
+        .then((r) => setLinks(r.bills))
+        .catch(() => {});
+  }, [some]);
+  return (
+    <>
+      {due.map((f) => {
+        const link = links.find((x) => x.id === f.id);
+        const checking = f.slip_status === "pending";
+        return (
+          <div key={f.id} className="stack" style={{ gap: 6 }}>
+            <span className={checking ? "" : "bad"}>
+              {checking
+                ? t("บิล {0} {1} บาท รอทีมงานตรวจสลิป", { 0: thMonth(f.month), 1: n(f.fee) })
+                : f.status === "overdue"
+                  ? t("บิล {0} {1} บาท เลยกำหนดแล้ว", { 0: thMonth(f.month), 1: n(f.fee) })
+                  : t("บิล {0} {1} บาท จ่ายภายใน {2}", {
+                      0: thMonth(f.month),
+                      1: n(f.fee),
+                      2: new Date(f.due_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" }),
+                    })}
+            </span>
+            {link && !checking && (
+              <Link href={link.path} className="sv2-btn primary">
+                {t("จ่ายบิล {0}", { 0: thMonth(f.month) })}
+              </Link>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** กติกาค่าบริการและบิลเก่า อยู่หลังปุ่ม */
 function HowFee({ data }: { data: TokenData }) {
   const [open, setOpen] = useState(false);
   const p = data.platform;
@@ -191,18 +245,18 @@ function HowFee({ data }: { data: TokenData }) {
         {t("คิดเงินยังไง")}
       </button>
       {open && (
-        <Sheet title={t("ค่าใช้แอปคิดเงินยังไง")} onClose={() => setOpen(false)}>
+        <Sheet title={t("ค่าบริการคิดเงินยังไง")} onClose={() => setOpen(false)}>
           <div className="stack">
             <span>{t("คิดเป็นขั้นตามจำนวนออเดอร์ที่ขายสำเร็จในเดือนนั้น ออเดอร์ที่ยกเลิกไม่นับ")}</span>
-            <span>{t("หักจาก Token วันที่ 1 ของเดือนถัดไป ถ้า Token ไม่พอมีเวลา 7 วัน")}</span>
-            <span>{t("เกิน 7 วัน ร้านถูกซ่อนจากหน้าแรกจนกว่าจะหักได้")}</span>
+            <span>{t("ออกบิลวันที่ 1 ของเดือนถัดไป มีเวลาจ่าย 7 วัน ไม่หักจาก Token")}</span>
+            <span>{t("เกินกำหนด ร้านปิดรับออเดอร์จนกว่าจะจ่าย")}</span>
             {p.history.length > 0 && <strong>{t("เดือนก่อน ๆ")}</strong>}
             {p.history.map((f) => (
               <div key={f.id} className="row between small">
                 <span>
-                  {thMonth(f.month)} · {t("{0} Token", { 0: n(f.fee) })}
+                  {thMonth(f.month)} · {f.free ? t("ฟรี") : t("{0} บาท", { 0: n(f.fee) })}
                 </span>
-                <span className={`badge ${FEE_STATUS[f.status][1]}`}>{FEE_STATUS[f.status][0]}</span>
+                {!f.free && <span className={`badge ${FEE_STATUS[f.status][1]}`}>{FEE_STATUS[f.status][0]}</span>}
               </div>
             ))}
           </div>

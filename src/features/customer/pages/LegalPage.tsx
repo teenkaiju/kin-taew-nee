@@ -122,7 +122,10 @@ const TERMS_TH = [
   ["บริการนี้คืออะไร", "กินแถวนี้เป็นแพลตฟอร์มกลางให้ลูกค้าสั่งอาหารจากร้านใกล้ มจพ. ร้านเป็นผู้ขาย ผู้ทำอาหาร และผู้รับเงินโดยตรง แพลตฟอร์มไม่ถือเงินค่าอาหารของลูกค้า"],
   ["การชำระเงิน", "จ่ายก่อนด้วย QR พร้อมเพย์ของร้านทุกออเดอร์ และต้องแนบสลิป ห้ามใช้สลิปปลอมหรือสลิปซ้ำ บัญชีที่ตรวจพบว่าโกงจะถูกระงับ"],
   ["การยกเลิกและคืนเงิน", "ยกเลิกเองได้ก่อนร้านยืนยันเงินเข้า ถ้าร้านทำให้ไม่ได้หลังรับเงิน ร้านต้องโอนคืนภายใน 24 ชม. หลังได้บัญชีของคุณ"],
-  ["สำหรับร้านค้า", "ร้านรับผิดชอบความถูกต้องของเมนู ราคา คุณภาพอาหาร และการคืนเงิน ค่าแพลตฟอร์มรายเดือนและค่าโฆษณาหักจาก Token ตามอัตราที่แสดงในแอป Token คืนเป็นเงินไม่ได้"],
+  [
+    "สำหรับร้านค้า",
+    "ร้านรับผิดชอบความถูกต้องของเมนู ราคา คุณภาพอาหาร และการคืนเงิน ค่าบริการรายเดือนเรียกเก็บเป็นบิลเงินบาทตามจำนวนออเดอร์ที่ขายสำเร็จ ค่าโฆษณาหักจาก Token ตามอัตราที่แสดงในแอป Token คืนเป็นเงินไม่ได้",
+  ],
   ["รีวิวและแชท", "ห้ามข้อความหยาบคาย คุกคาม หรือข้อมูลส่วนตัวของผู้อื่น แพลตฟอร์มลบเนื้อหาที่ผิดกติกาได้"],
   ["ช่วงทดลอง", "ระบบอยู่ระหว่างทดลองใช้ อาจมีการเปลี่ยนแปลงหรือหยุดให้บริการชั่วคราว"],
 ];
@@ -141,7 +144,7 @@ const TERMS_EN = [
   ],
   [
     "For shops",
-    "Shops are responsible for menus, prices, food quality and refunds. Monthly platform fees and ad costs are deducted from Tokens at the rates shown in the app. Tokens are non-refundable.",
+    "Shops are responsible for menus, prices, food quality and refunds. The monthly service fee is billed in baht based on completed orders. Ad costs are deducted from Tokens at the rates shown in the app. Tokens are non-refundable.",
   ],
   ["Reviews and chat", "No abusive, harassing content or other people's personal data. The platform may remove content that breaks these rules."],
   ["Trial period", "The service is in a trial phase and may change or pause without notice."],

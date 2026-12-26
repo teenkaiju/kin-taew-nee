@@ -35,6 +35,7 @@ import type { Hours, OpenState } from "@shared/hours.ts";
 import type { Closure } from "@shared/closures.ts";
 import DeletePage from "./pages/DeletePage.tsx";
 import BlockedPage from "./pages/BlockedPage.tsx";
+import BillPage from "./pages/BillPage.tsx";
 
 export type MyShop = {
   cuisine: string | null;
@@ -74,6 +75,8 @@ export type MyShop = {
   closures?: Closure[];
   /** แอดมินซ่อน/ระงับร้านอยู่ */
   hold?: { kind: "hidden" | "suspended"; until: number | null; reason: string } | null;
+  /** ปิดรับออเดอร์เพราะค้างค่าบริการ */
+  bill_closed?: boolean;
   created_at?: number;
   rating: number | null;
   rating_count: number;
@@ -111,6 +114,12 @@ const PENDING_TABS: readonly NavItem[] = [
 type Badges = Record<string, number>;
 
 export default function ShopApp({ path }: { path: string }) {
+  // บิลจากลิงก์ในอีเมล: ไม่ต้องล็อกอิน
+  const bill = /^\/shop\/bill\/([0-9a-f]+)$/.exec(path);
+  return bill ? <BillPage key={bill[1]} token={bill[1]} /> : <ShopMain path={path} />;
+}
+
+function ShopMain({ path }: { path: string }) {
   const { me, reload } = useSession();
   const [shop, setShop] = useState<MyShop | null | undefined>(undefined);
   const [role, setRole] = useState<ShopRole>("owner");

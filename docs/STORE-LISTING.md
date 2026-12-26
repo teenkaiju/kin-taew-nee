@@ -70,7 +70,7 @@
 
 **Shop app**
 
-> For restaurant owners and their staff to receive and manage food orders. A shop must be approved by our admin before it appears to customers. No digital goods are sold in this app, and it does not link to any outside purchase. Account deletion is available in the app.
+> For restaurant owners and their staff to receive and manage food orders. A shop must be approved by our admin before it appears to customers. No digital goods are sold in this app, and it does not link to any outside purchase. The optional code on the sign-up form is an invite or promotion code for our monthly service bill; it does not unlock any app feature. Account deletion is available in the app.
 
 ใส่บัญชีทดลองในช่อง Sign-in required ของ App Store Connect เท่านั้น **ห้ามเขียนลงไฟล์นี้** (repo สาธารณะ)
 

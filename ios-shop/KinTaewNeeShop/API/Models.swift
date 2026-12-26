@@ -158,6 +158,8 @@ struct MyShop: Decodable, Hashable {
     let opensAt: Int?
     let closures: [Closure]?
     let hold: Hold?
+    /// ปิดรับออเดอร์เพราะค้างค่าบริการเกินกำหนด
+    let billClosed: Bool?
     let createdAt: Int?
     let deliveryConfig: DeliveryConfig?
     @Flag var payshopEnabled: Bool
@@ -170,11 +172,12 @@ struct MyShop: Decodable, Hashable {
     /// สถานะเต็มประโยค
     var openWords: String {
         if isOpen { return "เปิดรับออเดอร์อยู่" }
+        if billClosed == true { return "ค้างค่าบริการ ร้านปิดชั่วคราว" }
         if isPaused { return "ปิดรับออเดอร์ชั่วคราว จนกว่าจะกดเปิดเอง" }
         return opensAt.map { "ร้านปิดอยู่ เปิดเอง \(BKK.isToday($0) ? "วันนี้ \(BKK.time($0))" : BKK.dayTime($0))" } ?? "ปิดร้านอยู่ ลูกค้าสั่งไม่ได้"
     }
     /// กดเปิดได้ตอนนี้ (นอกเวลาที่ตั้งไว้เฉย ๆ = รอเปิดเองตามเวลา)
-    func canOpen(_ now: Int) -> Bool { !isOpen && (isPaused || hours?.auto != true || (closedUntil ?? 0) > now) }
+    func canOpen(_ now: Int) -> Bool { !isOpen && billClosed != true && (isPaused || hours?.auto != true || (closedUntil ?? 0) > now) }
     func extraMinutes(_ now: Int) -> Int { (busyUntil ?? 0) > now ? (busyExtraMin ?? 0) : 0 }
     func deliveryPaused(_ now: Int) -> Bool { (deliveryPauseUntil ?? 0) > now }
     func busy(_ now: Int) -> Bool { extraMinutes(now) > 0 || deliveryPaused(now) }
@@ -821,11 +824,14 @@ struct CodeStats: Decodable {
 
 struct TokensResponse: Decodable {
     struct Ledger: Decodable, Hashable { let delta: Int; let note: String?; let createdAt: Int }
-    struct Fee: Decodable, Identifiable, Hashable { let id: String; let month: String; let fee: Int; let status: String }
+    struct Fee: Decodable, Identifiable, Hashable { let id: String; let month: String; let fee: Int; let status: String; let dueAt: Int?; let free: Int?; let slipStatus: String? }
     struct Estimate: Decodable { let tier: Int?; let fee: Int }
     struct Platform: Decodable {
         let completed: Int
         @Flag var firstMonth: Bool
+        /// ช่วงใช้ฟรี · freeUntil = เดือนสุดท้าย "YYYY-MM"
+        let free: Bool?
+        let freeUntil: String?
         let estimate: Estimate
         let tier: Int
         let nextAt: Int?

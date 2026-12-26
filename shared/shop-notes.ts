@@ -13,7 +13,7 @@ export const SHOP_NOTE_LABEL: Record<ShopNoteCategory, [label: string, sub: stri
 
 const KINDS: Record<Exclude<ShopNoteCategory, "shop">, string[]> = {
   order: ["order_new", "order", "order_cancelled", "slip_stale", "staff_job"],
-  money: ["payback", "tokens", "refund_sent", "dispute_slip", "payout_changed"],
+  money: ["payback", "tokens", "bill", "refund_sent", "dispute_slip", "payout_changed"],
   chat: ["chat", "support"],
   problem: ["problem", "problem_remind", "problem_flag", "dispute", "payment_not_received", "evidence_request"],
   promote: ["banner_review", "code_suspended", "referral", "invite_reward"],

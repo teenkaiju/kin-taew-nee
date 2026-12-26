@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Token และโฆษณา: 3 การ์ด (คงเหลือ · ค่าใช้แอป · โปรโมทร้าน) ชวนร้านเพื่อน และสมุดบัญชี
+/// Token และโฆษณา: 3 การ์ด (คงเหลือ · ค่าบริการ · โปรโมทร้าน) ชวนร้านเพื่อน และสมุดบัญชี
+/// ค่าบริการเป็นบิลเงินบาท ไม่หักจาก Token · ในแอปบอกแค่สถานะบิล (ลิงก์จ่ายส่งทางอีเมล)
 /// แอปไม่มีช่องเติม Token และไม่มีข้อความชวนไปเติมที่อื่น (เจ้าของเลือก 21 ธ.ค. 2026 · กฎร้านแอป) ห้ามเพิ่มลิงก์หรือคำว่าเติมที่เว็บในหน้านี้
 struct TokensPage: View {
     @StateObject private var tokens = Loader<TokensResponse>("/shop/tokens")
@@ -12,10 +13,13 @@ struct TokensPage: View {
         Page(title: "Token และโฆษณา", refresh: { await tokens.load(); await referral.load() }) {
             if let d = tokens.data {
                 ErrorBanner(message: tokens.error)
-                if d.feeOverdue { NoteBox(text: "ค้างค่าแพลตฟอร์มเกินกำหนด ร้านถูกซ่อนจากหน้าแรกชั่วคราว เมื่อมี Token พอ ระบบจะหักและแสดงร้านให้อัตโนมัติ", tone: .bad) }
+                if d.feeOverdue { NoteBox(text: "ค้างค่าบริการ ร้านปิดชั่วคราว ออเดอร์ที่รับไว้แล้วทำต่อได้", tone: .bad) }
                 box("คงเหลือ", "\(num(d.balance)) Token", "1 Token = 1 บาท ไม่มีวันหมดอายุ คืนเป็นเงินไม่ได้")
-                box("ค่าใช้แอปเดือนนี้", "\(num(d.platform.estimate.fee)) Token", feeLine(d.platform)) {
-                    if !d.platform.firstMonth, let next = d.platform.nextAt, next > 0 { ProgressView(value: Double(min(d.platform.completed, next)), total: Double(next)).tint(Theme.brand) }
+                box("ค่าบริการเดือนนี้", d.platform.free == true ? "ฟรี" : "\(num(d.platform.estimate.fee)) บาท", feeLine(d.platform)) {
+                    ForEach(d.platform.history.filter { $0.status == "unpaid" || $0.status == "overdue" }) { f in
+                        Text(billLine(f)).font(.kSubheadline).foregroundStyle(f.slipStatus != "pending" && f.status == "overdue" ? Theme.bad : Theme.ink)
+                    }
+                    if d.platform.free != true, !d.platform.firstMonth, let next = d.platform.nextAt, next > 0 { ProgressView(value: Double(min(d.platform.completed, next)), total: Double(next)).tint(Theme.brand) }
                     Button("คิดเงินยังไง") { how = true }.buttonStyle(SecondaryButtonStyle())
                 }
                 promote(d)
@@ -73,10 +77,18 @@ struct TokensPage: View {
         .card()
     }
 
+    private func billLine(_ f: TokensResponse.Fee) -> String {
+        let bill = "บิล \(monthName(f.month)) \(num(f.fee)) บาท"
+        if f.slipStatus == "pending" { return "\(bill) รอทีมงานตรวจสลิป" }
+        if f.status == "overdue" { return "\(bill) เลยกำหนดแล้ว" }
+        return f.dueAt.map { "\(bill) ครบกำหนด \(BKK.day($0))" } ?? "\(bill) ยังไม่ได้ชำระ"
+    }
+
     private func feeLine(_ p: TokensResponse.Platform) -> String {
+        if p.free == true, let until = p.freeUntil { return "ใช้ฟรีถึงสิ้นเดือน \(monthName(until)) · ขายสำเร็จ \(num(p.completed)) ออเดอร์" }
         if p.firstMonth { return "เดือนแรก · ขายสำเร็จ \(num(p.completed)) ออเดอร์" }
         guard let next = p.nextAt else { return "ขายสำเร็จ \(num(p.completed)) ออเดอร์ · ขั้นสูงสุดแล้ว" }
-        return "ขายสำเร็จ \(num(p.completed)) ออเดอร์ · ครบ \(num(next)) เป็น \(num(p.nextFee ?? 0)) Token"
+        return "ขายสำเร็จ \(num(p.completed)) ออเดอร์ · ครบ \(num(next)) เป็น \(num(p.nextFee ?? 0)) บาท"
     }
 
     private func promote(_ d: TokensResponse) -> some View {
@@ -88,17 +100,19 @@ struct TokensPage: View {
     }
 }
 
-/// กติกาค่าใช้แอปและบิลเก่า
+private func monthName(_ m: String) -> String { BKK.date(m + "-01").map { BKK.text(Int($0.timeIntervalSince1970), "MMM") } ?? m }
+
+/// กติกาค่าบริการและบิลเก่า
 private struct FeeSheet: View {
     let platform: TokensResponse.Platform
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            Page(title: "ค่าใช้แอปคิดเงินยังไง", form: true) {
+            Page(title: "ค่าบริการคิดเงินยังไง", form: true) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("คิดเป็นขั้นตามจำนวนออเดอร์ที่ขายสำเร็จในเดือนนั้น ออเดอร์ที่ยกเลิกไม่นับ")
-                    Text("หักจาก Token วันที่ 1 ของเดือนถัดไป ถ้า Token ไม่พอมีเวลา 7 วัน")
-                    Text("เกิน 7 วัน ร้านถูกซ่อนจากหน้าแรกจนกว่าจะหักได้")
+                    Text("ออกบิลวันที่ 1 ของเดือนถัดไป มีเวลาจ่าย 7 วัน ไม่หักจาก Token")
+                    Text("เกินกำหนด ร้านปิดรับออเดอร์จนกว่าจะจ่าย")
                 }
                 .font(.kBody)
                 .fixedSize(horizontal: false, vertical: true)
@@ -107,13 +121,13 @@ private struct FeeSheet: View {
                     Section2(title: "เดือนก่อน ๆ") {
                         ForEach(platform.history) { f in
                             HStack {
-                                Text("\(month(f.month)) · \(num(f.fee)) Token").font(.kSubheadline)
+                                Text("\(monthName(f.month)) · " + (f.free == 1 ? "ฟรี" : "\(num(f.fee)) บาท")).font(.kSubheadline)
                                 Spacer()
                                 switch f.status {
-                                case "paid": Pill(text: "หักแล้ว", tone: .ok)
-                                case "unpaid": Pill(text: "รอหัก (Token ไม่พอ)", tone: .warn)
+                                case "paid": Pill(text: "จ่ายแล้ว", tone: .ok)
+                                case "unpaid": Pill(text: "ยังไม่ได้ชำระ", tone: .warn)
                                 case "overdue": Pill(text: "เลยกำหนด", tone: .bad)
-                                default: Pill(text: "ยกเว้น")
+                                default: if f.free != 1 { Pill(text: "ยกเว้น") }
                                 }
                             }
                         }
@@ -124,7 +138,6 @@ private struct FeeSheet: View {
         }
     }
 
-    private func month(_ m: String) -> String { BKK.date(m + "-01").map { BKK.text(Int($0.timeIntervalSince1970), "MMM") } ?? m }
 }
 
 /// ชวนร้านเพื่อนมาเปิด (ซ่อนเมื่อแอดมินปิดรางวัล)

@@ -250,7 +250,7 @@ final class PhoneTests: XCTestCase {
     /// Token 3 การ์ด แล้วเปิดหน้าโปรโมทร้าน
     func test2Tokens() {
         open("tokens")
-        see("ค่าใช้แอปเดือนนี้")
+        see("ค่าบริการเดือนนี้")
         shot("19j-tokens")
         tap(app.buttons["คิดเงินยังไง"].firstMatch, "คิดเงินยังไง")
         see("ออเดอร์ที่ยกเลิกไม่นับ", 10)

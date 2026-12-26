@@ -45,7 +45,17 @@ export function hideShopMoney(s: Shop): Shop {
 }
 
 /** ช่องข้อมูลร้านที่พนักงานไม่เห็น (เงิน พร้อมเพย์ Token บัญชีเจ้าของ) */
-export const STAFF_HIDDEN = ["promptpay_id", "promptpay_name", "token_balance", "fee_overdue", "owner_id", "payshop_qr_key", "false_reports"] as const;
+export const STAFF_HIDDEN = [
+  "promptpay_id",
+  "promptpay_name",
+  "token_balance",
+  "fee_overdue",
+  "free_until",
+  "free_notice",
+  "owner_id",
+  "payshop_qr_key",
+  "false_reports",
+] as const;
 
 type Rule = [method: string, path: RegExp, keys?: Set<string>];
 const ONLY_AVAILABLE = new Set(["available"]);
