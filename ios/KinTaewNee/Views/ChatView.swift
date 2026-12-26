@@ -533,7 +533,7 @@ struct ChatView: View {
         VStack(spacing: 8) {
             ErrorBanner(message: error)
             if let leftText { Text(leftText).font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }
-            if open && !blocked {
+            if open && !blocked && deletesAt == nil {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Self.quickReplies, id: \.self) { q in

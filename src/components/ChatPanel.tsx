@@ -801,7 +801,7 @@ export function ChatPanel({
       {open && !!deletesAt && (
         <p className="kc-left">{t("ออเดอร์จบแล้ว คุยต่อได้อีก {0} ชม. แล้วแชทนี้ลบเอง", { 0: Math.max(1, Math.ceil((deletesAt - Date.now() / 1000) / 3600)) })}</p>
       )}
-      {open && isCustomer && !sheet && !attach && (
+      {open && isCustomer && !deletesAt && !sheet && !attach && (
         <div className="kc-quick" role="group" aria-label={t("ข้อความด่วน")}>
           {QUICK.map((q) => (
             <button key={q} type="button" onClick={() => enqueue(q)}>
