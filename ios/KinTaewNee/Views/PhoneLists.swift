@@ -233,6 +233,7 @@ private struct ActiveCard: View {
 
 struct PhoneChats: View {
     let chats: [ChatRow]?
+    let asks: [AskRow]
     let team: TeamChatRow?
     let error: String?
     let reload: () async -> Void
@@ -242,24 +243,20 @@ struct PhoneChats: View {
         TabPage(title: "แชท", reload: session.isLoggedIn ? reload : nil) {
             if !session.isLoggedIn {
                 PhoneGate(title: "ยังไม่ได้เข้าสู่ระบบ", text: "เข้าระบบแล้วคุยกับร้านเรื่องออเดอร์ได้ที่นี่")
-            } else if let chats, chats.isEmpty {
-                EmptyPinto(title: "ยังไม่มีแชท", text: "สั่งอาหารแล้วคุยกับร้านได้ที่นี่\nเช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว")
-                RowGroup { teamLink }
             } else if let chats {
-                RowGroup {
-                    ForEach(Array(chats.enumerated()), id: \.element.id) { i, c in
-                        if i > 0 { RowLine() }
-                        if i == teamAt(chats) { teamLink; RowLine() }
-                        NavigationLink(value: Route.chat(order: c.orderId, shop: c.shopId, name: c.shopName)) {
-                            row(ShopImages.path(c.shopId), c.shopName, at: c.lastAt ?? c.createdAt,
-                                say: c.lastBody.map { c.lastMine ? "คุณ: \($0)" : $0 } ?? "แตะเพื่อทักร้าน", unread: c.unread)
-                                .accessibilityHint("เปิดแชทกับร้าน")
-                        }
-                        .buttonStyle(RowPress())
-                    }
-                    if teamAt(chats) == nil { RowLine(); teamLink }
+                if chats.isEmpty, asks.isEmpty {
+                    EmptyPinto(title: "ยังไม่มีแชท", text: "สั่งอาหารแล้วคุยกับร้านได้ที่นี่\nเช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว")
                 }
-                Text("แชทลบเอง 24 ชั่วโมงหลังออเดอร์จบ").font(.kFootnote).foregroundStyle(Theme.muted)
+                RowGroup {
+                    ForEach(Array(ChatEntry.all(chats, asks, team).enumerated()), id: \.element.id) { i, e in
+                        if i > 0 { RowLine() }
+                        NavigationLink(value: route(e)) { ChatLine(entry: e).padding(.vertical, 12) }
+                            .buttonStyle(RowPress())
+                    }
+                }
+                if !chats.isEmpty || !asks.isEmpty {
+                    Text("แชทลบเอง 24 ชั่วโมงหลังออเดอร์จบ\nถามก่อนสั่งลบเมื่อเงียบ 3 วัน").font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                }
                 ErrorBanner(message: error)
             } else if let error {
                 ErrorBanner(message: error)
@@ -269,32 +266,50 @@ struct PhoneChats: View {
         }
     }
 
-    /// ห้องทีมงานเรียงตามเวลาข้อความล่าสุดปนกับแชทร้าน · ยังไม่เคยคุยหรือเก่าสุด = ท้ายรายการ (nil)
-    private func teamAt(_ chats: [ChatRow]) -> Int? {
-        guard let at = team?.last?.at else { return nil }
-        return chats.firstIndex { ($0.lastAt ?? $0.createdAt) < at }
+    private func route(_ e: ChatEntry) -> Route {
+        switch e {
+        case .order(let c): .chat(order: c.orderId, shop: c.shopId, name: c.shopName)
+        case .ask(let a): .ask(shop: a.shopId, name: a.shopName)
+        case .team: .teamChat
+        }
     }
+}
 
-    private var teamLink: some View {
-        NavigationLink(value: Route.teamChat) {
-            row(nil, TeamChatView.name, at: team?.last?.at, say: team?.words ?? "มีปัญหาหรือสงสัยอะไร ทักทีมงานได้", unread: team?.unread ?? 0)
+/// หนึ่งแถวในหน้ารวมแชท: ชื่อ ป้าย เวลา · ใครพิมพ์ล่าสุด · จำนวนที่ยังไม่อ่าน
+struct ChatLine: View {
+    let entry: ChatEntry
+
+    var body: some View {
+        switch entry {
+        case .order(let c):
+            line(c.shopName, shop: c.shopId, tag: "#\(c.code)", at: c.lastAt ?? c.createdAt, unread: c.unread,
+                 last: c.lastBody.map { LastLine(text: $0, mine: c.lastMine, read: c.lastRead, peer: "ร้าน") }, empty: "แตะเพื่อทักร้าน")
+                .accessibilityHint("เปิดแชทกับร้าน")
+        case .ask(let a):
+            line(a.shopName, shop: a.shopId, tag: "ยังไม่สั่ง", at: a.lastAt, unread: a.unread, last: a.last.map { LastLine(text: $0.body, mine: $0.mine, read: $0.read, peer: "ร้าน") }, empty: "")
+                .accessibilityHint("เปิดแชทกับร้าน")
+        case .team(let t):
+            line(TeamChatView.name, shop: nil, tag: nil, at: t?.last?.at, unread: t?.unread ?? 0, last: t?.last.map { LastLine(text: $0.body, mine: $0.mine, read: $0.read, peer: "ทีมงาน") }, empty: "มีปัญหาหรือสงสัยอะไร ทักทีมงานได้")
                 .accessibilityHint("เปิดแชทกับทีมงาน")
         }
-        .buttonStyle(RowPress())
     }
 
-    private func row(_ photo: String?, _ name: String, at: Int?, say: String, unread: Int) -> some View {
+    private func line(_ name: String, shop: String?, tag: String?, at: Int?, unread: Int, last: LastLine?, empty: String) -> some View {
         HStack(spacing: 12) {
-            Thumb(path: photo, size: 50, radius: 25)
-            VStack(alignment: .leading, spacing: 0) {
+            Thumb(path: shop.map(ShopImages.path), size: 50, radius: 25)
+            VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 8) {
                     Text(name).font(.kHeadline).foregroundStyle(Theme.ink).lineLimit(1)
+                    if let tag {
+                        Text(tag).font(.kCaption).foregroundStyle(Theme.muted).padding(.horizontal, 7).padding(.vertical, 1)
+                            .background(Theme.fill, in: Capsule()).fixedSize()
+                    }
                     Spacer(minLength: 0)
-                    if let at { Text(whenText(at)).font(.kFootnote).foregroundStyle(Theme.muted) }
+                    if let at { Text(whenText(at)).font(.kFootnote).foregroundStyle(Theme.muted).fixedSize() }
                 }
-                Text(say)
+                Group { if let last { last } else { Text(empty).lineLimit(1) } }
                     .font(.noto(14, .subheadline, unread > 0 ? .semibold : .regular))
-                    .foregroundStyle(unread > 0 ? Theme.ink : Theme.muted).lineLimit(1)
+                    .foregroundStyle(unread > 0 ? Theme.ink : Theme.muted)
             }
             if unread > 0 {
                 Text("\(unread)").font(.system(size: 12, weight: .bold)).monospacedDigit().foregroundStyle(.white)
@@ -302,7 +317,7 @@ struct PhoneChats: View {
                     .accessibilityLabel("ยังไม่อ่าน \(unread)")
             }
         }
-        .padding(.vertical, 12)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }
@@ -342,6 +357,9 @@ struct PhoneNotifications: View {
                         .simultaneousGesture(TapGesture().onEnded { read([n.id]) })
                 } else if let id = NotificationsView.shopId(n.url) {
                     NavigationLink(value: Route.shop(id)) { row(n) }.buttonStyle(RowPress())
+                        .simultaneousGesture(TapGesture().onEnded { read([n.id]) })
+                } else if let id = NotificationsView.askId(n.url) {
+                    NavigationLink(value: Route.ask(shop: id, name: "")) { row(n) }.buttonStyle(RowPress())
                         .simultaneousGesture(TapGesture().onEnded { read([n.id]) })
                 } else if n.url == "/chat/team" {
                     NavigationLink(value: Route.teamChat) { row(n) }.buttonStyle(RowPress())

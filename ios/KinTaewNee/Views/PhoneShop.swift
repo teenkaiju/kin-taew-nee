@@ -63,6 +63,8 @@ private struct PhoneShop: View {
                 .frame(maxWidth: .infinity)
                 .opacity(scrolled ? 1 : 0)
                 .accessibilityHidden(true)
+            NavigationLink(value: Route.ask(shop: shopId, name: shop.name)) { RoundIcon(name: "bubble.left", glyph: 18) }
+                .accessibilityLabel("ถามร้าน")
             Button {
                 if session.isLoggedIn { favorites.toggle(shopId) } else { onLogin() }
             } label: {

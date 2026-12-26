@@ -9,6 +9,7 @@ struct TeamChatView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var messages: [TeamMessage]?
     @State private var info: TeamCase?
+    @State private var peerSeen = 0
     @State private var help: [HelpTopic]?
     /// เรื่องที่เลือกในเมนูช่วยเหลือ (ส่งไปกับข้อความแรก = หัวข้อเคส)
     @State private var topic: String?
@@ -57,6 +58,7 @@ struct TeamChatView: View {
                             }
                             .padding(.top, 48)
                         }
+                        let marks = receiptMarks(list.filter { $0.kind != "system" }, mine: \.mine) { peerSeen >= $0.createdAt }
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, m in
                             if i == 0 || dayText(list[i - 1].createdAt) != dayText(m.createdAt) {
                                 Text(dayText(m.createdAt)).font(.kCaption).foregroundStyle(Theme.muted)
@@ -65,7 +67,13 @@ struct TeamChatView: View {
                             }
                             if m.kind == "system" {
                                 Text("\(m.body) · \(timeText(m.createdAt))").font(.kCaption).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity).id(m.id)
-                            } else { row(m).id(m.id) }
+                            } else {
+                                let next = i + 1 < list.count && list[i + 1].kind != "system" ? list[i + 1] : nil
+                                let joined = marks[m.id] == nil && next.map { sameGroup(m.mine, m.createdAt, $0.mine, $0.createdAt) } == true
+                                SayBubble(text: m.body, mine: m.mine, meta: joined ? nil : (m.mine ? "" : m.authorName.map { "\($0) · " } ?? "") + timeText(m.createdAt), read: marks[m.id])
+                                    .padding(.bottom, joined ? -8 : 0)
+                                    .id(m.id)
+                            }
                         }
                         if let info, !info.open { RateCaseCard(info: info, send: { s, n in Task { await rate(info.no, s, n) } }, busy: busy).id("rate\(info.no)") }
                         if asking, let help { HelpMenuView(topics: help) { topic = $0 }.id("help") }
@@ -85,32 +93,6 @@ struct TeamChatView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { if messages != nil, !asking { composer } else { ErrorBanner(message: error).padding(error == nil ? 0 : 16) } }
-    }
-
-    private func row(_ m: TeamMessage) -> some View {
-        let shape = UnevenRoundedRectangle(
-            topLeadingRadius: 18, bottomLeadingRadius: m.mine ? 18 : 4, bottomTrailingRadius: m.mine ? 4 : 18, topTrailingRadius: 18, style: .continuous
-        )
-        let who = m.mine ? "" : m.authorName.map { "\($0) · " } ?? ""
-        // เหมือนห้องแชทร้าน: มือถือข้อความเราสีส้ม จอกว้างสีเข้ม
-        let ink: Color = m.mine ? (screen.wide ? Theme.onInk : .white) : Theme.ink
-        let back: Color = m.mine ? (screen.wide ? Theme.ink : Theme.brand) : Theme.surface
-        return HStack(alignment: .bottom) {
-            if m.mine { Spacer(minLength: 48) }
-            VStack(alignment: m.mine ? .trailing : .leading, spacing: 4) {
-                Text(m.body)
-                    .font(.kBody)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .foregroundStyle(ink)
-                    .background(back, in: shape)
-                    .frame(maxWidth: 520, alignment: m.mine ? .trailing : .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(who + timeText(m.createdAt)).font(.kCaption).foregroundStyle(Theme.muted)
-            }
-            if !m.mine { Spacer(minLength: 48) }
-        }
-        .accessibilityElement(children: .combine)
-        .contextMenu { Button("คัดลอก", systemImage: "doc.on.doc") { UIPasteboard.general.string = m.body } }
     }
 
     private var composer: some View {
@@ -145,6 +127,7 @@ struct TeamChatView: View {
             let r = try await APIClient.shared.get("/team-chat", as: TeamChatResponse.self)
             let list = r.messages
             info = r.case
+            peerSeen = r.peerSeenAt ?? 0
             help = r.help
             if r.case?.open == true { topic = nil }
             let newest = list.last { !$0.mine }?.id ?? ""

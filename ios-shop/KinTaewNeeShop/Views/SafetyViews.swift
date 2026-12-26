@@ -143,9 +143,13 @@ struct BlockedPage: View {
 
 /// ปุ่มธงบนหัวห้องแชท: แจ้งทีมงาน (เจ้าของและหน้าร้าน) · บล็อก (เจ้าของร้าน)
 struct CustomerFlag: View {
-    let orderId: String
+    /// ห้องของออเดอร์ "/shop/orders/:id" หรือถามก่อนสั่ง "/shop/asks/:id"
+    let path: String
+    var report = "report-customer"
+    var block = "block-customer"
     let name: String
     let owner: Bool
+    var done: () -> Void = {}
     @State private var reporting = false
     @State private var blocking = false
     static let reasons = ["ข้อความหยาบคายหรือคุกคาม", "สั่งแล้วไม่จ่ายหรือไม่มารับ", "สลิปปลอมหรือหลอกลวง", "สแปมหรือโฆษณา"]
@@ -157,20 +161,21 @@ struct CustomerFlag: View {
         // ชื่อปุ่มอยู่ในตัวปุ่มเอง: ใส่ครอบข้างนอกแล้วระบบเห็นเป็นปุ่มซ้อนปุ่ม VoiceOver กดไม่ติด
         } label: { Label("แจ้งหรือบล็อกลูกค้า", systemImage: "flag").labelStyle(.iconOnly) }
             .confirm("แจ้งทีมงานเรื่อง \(name)", isPresented: $reporting) {
-                ForEach(Self.reasons, id: \.self) { r in Button(r) { send("report-customer", ["reason": r], "ส่งแล้ว ทีมงานจะตรวจ") } }
+                ForEach(Self.reasons, id: \.self) { r in Button(r) { send(report, ["reason": r], "ส่งแล้ว ทีมงานจะตรวจ") } }
                 Button("ยกเลิก", role: .cancel) {}
-            } message: { Text("ทีมงานจะเห็นเหตุผลและแชท 20 ข้อความล่าสุดของออเดอร์นี้ ลูกค้าไม่รู้ว่าร้านแจ้ง") }
+            } message: { Text("ทีมงานจะเห็นเหตุผลและแชท 20 ข้อความล่าสุดของห้องนี้ ลูกค้าไม่รู้ว่าร้านแจ้ง") }
             .confirm("บล็อก \(name)?", isPresented: $blocking) {
-                Button("บล็อกลูกค้า", role: .destructive) { send("block-customer", [:], "บล็อก \(name) แล้ว") }
+                Button("บล็อกลูกค้า", role: .destructive) { send(block, [:], "บล็อก \(name) แล้ว") }
                 Button("ยกเลิก", role: .cancel) {}
             } message: { Text("สั่งร้านนี้ใหม่ไม่ได้ ออเดอร์ที่ค้างอยู่ยังทำต่อตามปกติ เลิกบล็อกได้ในเพิ่มเติม") }
     }
 
-    private func send(_ path: String, _ json: [String: Any?], _ done: String) {
+    private func send(_ to: String, _ json: [String: Any?], _ said: String) {
         Task {
             do {
-                try await APIClient.shared.run("POST", "/shop/orders/\(orderId)/\(path)", json)
-                Toast.show(done, good: true)
+                try await APIClient.shared.run("POST", "\(path)/\(to)", json)
+                Toast.show(said, good: true)
+                done()
             } catch { Toast.show(error) }
         }
     }

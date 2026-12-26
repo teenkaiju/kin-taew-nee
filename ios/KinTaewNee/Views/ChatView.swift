@@ -161,6 +161,7 @@ struct ChatView: View {
                             .font(.kFootnote).foregroundStyle(Theme.muted).padding(.top, 24)
                     }
                     let list = items
+                    let marks = receiptMarks(messages, mine: \.mine) { peerSeen > $0.createdAt }
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, it in
                         if i == 0 || !sameDay(list[i - 1].at, it.at) { dayDivider(it.at) }
                         switch it {
@@ -170,7 +171,9 @@ struct ChatView: View {
                                 .multilineTextAlignment(.center)
                                 .frame(maxWidth: .infinity)
                         case .msg(let m):
-                            row(m)
+                            let joined = isJoined(list, i, marks)
+                            row(m, mark: marks[m.id], joined: joined)
+                                .padding(.bottom, joined ? -8 : 0)
                                 .id(m.id)
                                 .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: m.mine ? .bottomTrailing : .bottomLeading).combined(with: .opacity))
                         }
@@ -354,7 +357,7 @@ struct ChatView: View {
     // MARK: - ข้อความ
 
     @ViewBuilder
-    private func row(_ m: ChatMessage) -> some View {
+    private func row(_ m: ChatMessage, mark: Bool?, joined: Bool) -> some View {
         switch m.kind ?? "text" {
         case "extra_update":
             Text(m.body)
@@ -367,8 +370,13 @@ struct ChatView: View {
                 if m.mine { Spacer(minLength: 48) }
                 VStack(alignment: m.mine ? .trailing : .leading, spacing: 4) {
                     bubble(m)
-                    Text(m.mine ? clock(m.createdAt) + (peerSeen > m.createdAt ? " · อ่านแล้ว" : "") : (pushed ? "" : "ร้าน · ") + clock(m.createdAt))
-                        .font(.kCaption).foregroundStyle(Theme.muted)
+                    if !joined {
+                        HStack(spacing: 6) {
+                            Text((m.mine || pushed ? "" : "ร้าน · ") + clock(m.createdAt)).foregroundStyle(Theme.muted)
+                            if let mark { Receipt(read: mark) }
+                        }
+                        .font(.kCaption)
+                    }
                 }
                 if !m.mine { Spacer(minLength: 48) }
             }
@@ -381,6 +389,12 @@ struct ChatView: View {
                 }
             }
         }
+    }
+
+    /// ข้อความถัดไปเป็นของคนเดียวกันในนาทีเดียวกัน = ไม่ต้องโชว์เวลาซ้ำ
+    private func isJoined(_ list: [Item], _ i: Int, _ marks: [String: Bool]) -> Bool {
+        guard case .msg(let a) = list[i], a.kind != "extra_update", marks[a.id] == nil, i + 1 < list.count, case .msg(let b) = list[i + 1], b.kind != "extra_update" else { return false }
+        return sameGroup(a.mine, a.createdAt, b.mine, b.createdAt)
     }
 
     @ViewBuilder

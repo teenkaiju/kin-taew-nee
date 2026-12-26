@@ -193,7 +193,7 @@ struct ShopSetup: Decodable {
 struct ShopResponse: Decodable { let shop: MyShop?; let role: ShopRole?; let onDuty: Bool? }
 struct DutySaved: Decodable { let onDuty: Bool }
 struct ShopSaved: Decodable { let shop: MyShop }
-struct Badges: Decodable { let newOrders: Int?; let chatUnread: Int?; let supportUnread: Int?; let refundsPending: Int?; let alertsUnread: Int? }
+struct Badges: Decodable { let newOrders: Int?; let chatUnread: Int?; let askUnread: Int?; let supportUnread: Int?; let refundsPending: Int?; let alertsUnread: Int? }
 
 // MARK: - ออเดอร์
 
@@ -256,7 +256,7 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
         /// ราคาต่อหน่วยรวมตัวเลือก · หลังบ้านส่งให้เจ้าของเท่านั้น (พนักงานไม่มีช่องนี้)
         let price: Int?
     }
-    struct LastChat: Decodable, Hashable { let body: String; @Flag var mine: Bool; let at: Int }
+    struct LastChat: Decodable, Hashable { let body: String; @Flag var mine: Bool; var read: Bool? = nil; let at: Int }
     let id: String
     let code: String
     let method: String
@@ -377,7 +377,23 @@ struct Walkin: Decodable, Identifiable, Hashable {
 }
 
 /// chats = มีแชทแต่ไม่อยู่หน้าออเดอร์ (ยังไม่จ่าย ยกเลิก หรือจบเกิน 6 ชม.)
-struct OrdersResponse: Decodable { let orders: [ShopOrder]; let chats: [ShopOrder]?; let stats: OrderStats; let walkins: [Walkin]? }
+/// ลูกค้าถามก่อนสั่ง: ไม่มีออเดอร์ เห็นแค่ชื่อเล่น · เงียบ 3 วันลบเอง
+struct ShopAskRow: Decodable, Identifiable, Hashable {
+    let id: String
+    let createdAt: Int
+    let customerName: String
+    let last: ShopOrder.LastChat?
+    var unread: Int
+    var awaiting: Int? { last.flatMap { $0.mine ? nil : $0.at } }
+}
+/// ห้องถามก่อนสั่ง (GET /shop/asks/:id)
+struct AskResponse: Decodable, Hashable {
+    let customerName: String
+    let blocked: Bool
+    let messages: [AskMessage]
+    let peerSeenAt: Int
+}
+struct OrdersResponse: Decodable { let orders: [ShopOrder]; let chats: [ShopOrder]?; let asks: [ShopAskRow]?; let stats: OrderStats; let walkins: [Walkin]? }
 /// ออเดอร์ที่ปิดแล้วทั้งวัน (GET /shop/orders/done)
 struct DoneResponse: Decodable { let since: Int; let orders: [ShopOrder] }
 struct WalkinCreated: Decodable { let walkin: Walkin? }
@@ -564,8 +580,8 @@ struct HelpTopic: Decodable, Identifiable, Hashable {
     let title: String
     let answers: [Answer]
 }
-struct SupportResponse: Decodable { let `case`: SupportCase?; let help: [HelpTopic]?; let messages: [SupportMessage]; let grant: HelpGrant?; let edits: [HelpEdit]?; let now: Int? }
-struct SupportPeek: Decodable { struct Last: Decodable { let body: String; let createdAt: Int }; let unread: Int?; let last: Last? }
+struct SupportResponse: Decodable { let `case`: SupportCase?; let help: [HelpTopic]?; let messages: [SupportMessage]; let grant: HelpGrant?; let edits: [HelpEdit]?; let now: Int?; let peerSeenAt: Int? }
+struct SupportPeek: Decodable { struct Last: Decodable { let body: String; let createdAt: Int; let mine: Bool?; let read: Bool?; let system: Bool? }; let unread: Int?; let last: Last? }
 
 // MARK: - หน้าอื่น
 

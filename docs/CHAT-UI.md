@@ -2,6 +2,7 @@
 
 เจ้าของสั่ง 26 ธ.ค. 2569 หลังลองใช้แอปลูกค้า: กรอบข้อความกว้างเท่ากันหมด ไม่รู้ว่าอ่านแล้วหรือยัง และหน้ารวมแชทไม่บอกว่าใครพิมพ์ล่าสุด · ใช้กับแอปลูกค้าและแอปร้านค้า ทั้งมือถือและจอกว้าง
 ต้นแบบเว็บ: `src/components/ChatBits.tsx` (สถานะอ่าน ใครพิมพ์ จัดกลุ่ม) · `src/components/AskRoom.tsx` (ห้องถามก่อนสั่ง)
+ต้นแบบ iOS (ให้ Android ทำตาม): ลูกค้า `ChatBits.swift` `AskView.swift` (SayBubble) `PhoneLists.swift` (ChatLine) · ร้าน `ChatBits.swift` `AskRoom.swift` `PhoneChats.swift`
 
 ## 1. กรอบข้อความ
 
