@@ -313,6 +313,7 @@ fun PhoneOrderCard(o: ShopOrder, now: Long, prep: Int, fresh: Boolean, ask: (Pho
     }) {
         if (o.customerFlagged && o.status == "slip_review") PhoneAlert("ลูกค้าเคยมีปัญหาเรื่องเงิน")
         o.slipIssue?.let { PhoneAlert(it, soft = o.payshop) }
+        if (o.status == "slip_review") o.paidTime?.let { T(it, b(14, W6), K.colors.ok) }
         if (o.method == "delivery" && (o.status == "preparing" || o.status == "delivering")) CourierRow(o, online, ask)
         if (o.status == "ready" && !o.pickupCode.isNullOrEmpty()) Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.SpaceBetween, Alignment.CenterVertically) {
             T("รหัสรับอาหาร", b(14), K.colors.muted)

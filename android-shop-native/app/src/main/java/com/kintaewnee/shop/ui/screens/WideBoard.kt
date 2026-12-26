@@ -64,6 +64,7 @@ import com.kintaewnee.shop.api.km
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.Toast
+import com.kintaewnee.shop.ui.components.Tone
 import com.kintaewnee.shop.ui.openWords
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.baht
@@ -134,6 +135,9 @@ fun ShopOrder.boardClock(now: Long): String {
 /** สลิปผ่านครบ: กดรับได้เลยจากการ์ด · ไม่ผ่านหรืออ่านไม่ได้ต้องเปิดดูสลิปก่อน */
 val ShopOrder.slipOK: Boolean get() = autoPassed || slipCheck?.let { it.amountMatch == true && it.duplicate != true && it.verdict == "pass" } == true
 
+/** "โอน 22:55" ของสลิปที่ผ่าน (เวลาใกล้กับตอนสั่ง) */
+val ShopOrder.paidTime: String? get() = if (slipOK) slipCheck?.timeLine?.takeIf { it.second == Tone.Ok }?.first else null
+
 /** ยอดขาด (บวก) หรือเกิน (ลบ) จากที่อ่านได้ในสลิป */
 val ShopOrder.slipGap: Int? get() {
     val c = slipCheck ?: return null
@@ -147,11 +151,15 @@ val ShopOrder.slipIssue: String? get() {
     if (payshop) return "จ่ายผ่านเป๋าตัง เช็กในแอปถุงเงิน"
     if (slipCheck?.duplicate == true) return "สลิปซ้ำ"
     slipGap?.let { return "สลิป ${baht(slipCheck?.amountRead ?: 0)} ${if (it > 0) "ขาด" else "เกิน"} ${baht(abs(it))}" }
-    return if (slipCheck?.amountMatch == null) "อ่านยอดในสลิปไม่ได้" else "สลิปต้องเช็กเพิ่ม"
+    val c = slipCheck
+    if (c?.amountMatch == null) return "อ่านยอดในสลิปไม่ได้"
+    val odd = c.crossLines
+    if (odd.isNotEmpty()) return "ตรวจเพิ่ม: " + odd.joinToString(" · ")
+    return c.timeLine?.takeIf { it.second == Tone.Warn }?.first ?: "สลิปต้องเช็กเพิ่ม"
 }
 
 /** หัวการ์ดส้ม: รอนานเกินที่ตั้งไว้ หรือสลิปมีปัญหา */
-fun ShopOrder.hot(now: Long, prep: Int): Boolean = isLate(now, prep) || (status == "slip_review" && (slipGap != null || slipCheck?.duplicate == true))
+fun ShopOrder.hot(now: Long, prep: Int): Boolean = isLate(now, prep) || (status == "slip_review" && (slipGap != null || slipCheck?.duplicate == true || slipCheck?.crossLines?.isNotEmpty() == true))
 
 /** ปุ่มหลักบนการ์ด (คำสั้น) · ขั้นถัดไปตัวเดียวกับ Labels.next */
 val ShopOrder.boardNext: String? get() = when ("$method/$status") {
