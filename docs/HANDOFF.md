@@ -38,6 +38,8 @@ push เข้า `main` → Cloudflare Workers Builds build + apply migration +
 ## สถานะตอนนี้
 | ส่วน | สถานะ |
 |---|---|
+| **เตรียมแอปรุ่น 1.0.0 (26 ธ.ค. · iOS)** [STORE-LISTING.md](STORE-LISTING.md) · แอปร้านมีหน้าบังคับอัปเดต | รอเจ้าของสมัคร Apple Developer แล้วใส่กุญแจ |
+| **ตรวจสลิปแบบใหม่ (26 ธ.ค. · เว็บ + iOS)** เครื่องลูกค้าอ่านสลิป เทียบกับ QR และเตือนร้านให้เช็กเงินเข้า · `shared/slip-read.ts` `shared/slip-cross.ts` | เว็บขึ้นพร้อม merge · แอปต้องลงใหม่ · ยังไม่ได้ลองกับสลิปจริง |
 | **แชทแบบใหม่ + ถามร้านก่อนสั่ง (26 ธ.ค. · เว็บ + iOS)** [CHAT-UI.md](CHAT-UI.md) · `services/ask.ts` · migration 0051 | ✅ ขึ้นเว็บจริง · แอปต้องลงใหม่ · Android อยู่ในคิว |
 | **วิดเจ็ต iPhone (26 ธ.ค. · ลูกค้าและร้าน)** [WIDGETS.md](WIDGETS.md) · migration 0049 | หลังบ้านขึ้นเว็บจริง · แอปต้องลงใหม่ และต้องเปิด App Groups ในบัญชี Apple Developer |
 | **กันแฮ็กเปลี่ยนพร้อมเพย์ร้าน (26 ธ.ค. · เว็บ + iOS)** ยืนยันซ้ำ เก็บประวัติ แจ้งเตือนเสมอ · `services/payout.ts` · migration 0050 | ✅ ขึ้นเว็บจริง |

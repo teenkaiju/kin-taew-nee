@@ -1,6 +1,6 @@
 {
   "customer": {
-    "version": "0.1.0",
+    "version": "1.0.0",
     "ios": {
       "project": "ios/KinTaewNee.xcodeproj",
       "scheme": "KinTaewNee",
@@ -15,7 +15,7 @@
     }
   },
   "shop": {
-    "version": "0.1.0",
+    "version": "1.0.0",
     "ios": {
       "project": "ios-shop/KinTaewNeeShop.xcodeproj",
       "scheme": "KinTaewNeeShop",
@@ -30,7 +30,7 @@
     }
   },
   "admin": {
-    "version": "0.1.0",
+    "version": "1.0.0",
     "web": {
       "worker": "kin-taew-nee-admin"
     }

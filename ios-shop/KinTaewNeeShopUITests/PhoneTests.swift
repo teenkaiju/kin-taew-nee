@@ -58,6 +58,15 @@ final class PhoneTests: XCTestCase {
         shot("00a-widgets-end")
     }
 
+    /// แอปเก่ากว่าขั้นต่ำ: หน้าอัปเดตแทนทั้งแอป
+    func test0Update() {
+        open("orders", ["-ktn.minVersion", "99"])
+        see("มีแอปร้านค้าเวอร์ชันใหม่")
+        XCTAssertTrue(app.buttons["อัปเดตใน App Store"].exists)
+        XCTAssertFalse(app.buttons["tab-ออเดอร์"].exists, "ยังใช้แอปเก่าต่อได้")
+        shot("00b-update")
+    }
+
     func test1Orders() {
         open("orders")
         see("#A113")
