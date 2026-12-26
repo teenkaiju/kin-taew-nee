@@ -21,7 +21,7 @@ import { isShopOpen } from "../../shared/hours.ts";
 import { inboxSql } from "../../shared/inbox.ts";
 import { kindsOf } from "../../shared/shop-notes.ts";
 import { listedSql } from "../../shared/shop-hold.ts";
-import { chatInsert, extraView, orderCardMeta, type ExtraRow } from "./chat-cards.ts";
+import { chatInsert, chatPending, extraView, orderCardMeta, type ExtraRow } from "./chat-cards.ts";
 import { getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
 import type { AppEnv, Env, Order } from "../types.ts";
 import { shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
@@ -35,16 +35,18 @@ const engage = new Hono<AppEnv>();
 const TERMINAL = ["completed", "cancelled", "rejected"];
 
 /**
- * แชทปิดหรือยัง: ออเดอร์จบแล้ว และไม่มีเรื่องแจ้งปัญหาที่ยังเปิด (ผู้ใช้ตัดสินใจ 16 ธ.ค.: แจ้งปัญหาคุยกันในแชทออเดอร์)
- * closesFrom = เวลาที่เริ่มนับ 24 ชม. ก่อนลบแชท (ปิดเรื่องปัญหาทีหลัง → นับจากเวลาปิดเรื่อง)
+ * แชทปิดหรือยัง: ออเดอร์จบแล้วคุยต่อได้อีก 24 ชม. ครบแล้วปิดและลบ (เจ้าของสั่ง 26 ธ.ค. 2569)
+ * มีเรื่องแจ้งปัญหาที่ยังเปิด = ยังไม่เริ่มนับ (ผู้ใช้ตัดสินใจ 16 ธ.ค.: แจ้งปัญหาคุยกันในแชทออเดอร์)
+ * endsAt = เวลาที่แชทปิดและลบ (ปิดเรื่องปัญหาทีหลัง → นับจากเวลาปิดเรื่อง) · null = ออเดอร์ยังไม่จบ
  */
 async function chatGate(env: AppEnv["Bindings"], order: { id: string; status: string; updated_at: number }) {
-  if (!TERMINAL.includes(order.status)) return { closed: false, closesFrom: null as number | null };
+  if (!TERMINAL.includes(order.status)) return { closed: false, endsAt: null as number | null };
   const p = await problemChatState(env, order.id);
-  if (p.open) return { closed: false, closesFrom: null as number | null };
-  return { closed: true, closesFrom: Math.max(order.updated_at, p.closed_at ?? 0) };
+  if (p.open) return { closed: false, endsAt: null as number | null };
+  const endsAt = Math.max(order.updated_at, p.closed_at ?? 0) + CHAT_KEEP_SEC;
+  return { closed: now() > endsAt, endsAt };
 }
-/** แชทเก็บไว้ 24 ชม. หลังออเดอร์ปิด แล้ว cron ลบทิ้ง */
+/** แชทคุยได้และเก็บไว้ 24 ชม. หลังออเดอร์ปิด แล้ว cron ลบทิ้ง */
 export const CHAT_KEEP_SEC = 24 * 3600;
 const REVIEW_WINDOW_SEC = 7 * 86400;
 /** เห็น "กำลังพิมพ์…" ถ้าอีกฝั่งพิมพ์ล่าสุดไม่เกินกี่วินาที */
@@ -53,21 +55,29 @@ const TYPING_SEC = 6;
 const AUTO_REPLY_GAP_SEC = 3600;
 /** คุยกันก่อนจ่าย: เลื่อนเวลาล่าสุดของออเดอร์ แชทจึงอยู่ในเมนูแชทของร้านต่อ (นับจากข้อความล่าสุด) */
 const KEEP_UNPAID_CHAT = ", updated_at = CASE WHEN status IN ('pending_payment','awaiting_slip') THEN ? ELSE updated_at END";
+/** เวลาที่ฝั่งนี้ลบแชทล่าสุด (แอดมินเห็นครบ) */
+const clearedAt = (o: Order, role: string) => (role === "customer" ? o.chat_cleared_customer : role === "shop" ? o.chat_cleared_shop : 0) ?? 0;
+/** เวลาเก็บเป็นวินาที: ข้อความใหม่ต้องมาหลังเวลาที่ลบเสมอ ไม่งั้นจะไม่ขึ้นให้ฝั่งที่เพิ่งลบ */
+const nextAt = (o: Order) => Math.max(now(), Math.max(o.chat_cleared_customer ?? 0, o.chat_cleared_shop ?? 0) + 1);
 // ---------- แชท ----------
 engage.get("/orders/:id/messages", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
   if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const { order, shop, role } = found;
-  // แชทชั่วคราว: ออเดอร์ปิดเกิน 24 ชม. ถือว่าหมดอายุ (cron ลบจริงทุกคืน)
+  // แชทชั่วคราว: ออเดอร์จบเกิน 24 ชม. ถือว่าหมดอายุ (cron ลบจริงทุกคืน)
   const gate = await chatGate(c.env, order);
-  const expired = gate.closed && now() - gate.closesFrom! > CHAT_KEEP_SEC;
+  const expired = gate.closed;
+  // ลบแชทฝั่งตัวเองไว้: เห็นเฉพาะข้อความหลังจากนั้น
+  const cleared = clearedAt(order, role);
   const me = role === "shop" ? "shop" : "customer";
   // ถาม D1 พร้อมกันรอบเดียว (เดิมรอทีละคำสั่ง): ข้อความ · คำขอเพิ่มเมนู · บล็อก · บันทึกว่าเปิดอ่านแล้ว
   const seenCol = role === "shop" ? "chat_seen_shop" : "chat_seen_customer";
   const seenBefore = (role === "shop" ? order.chat_seen_shop : order.chat_seen_customer) ?? 0;
   const [{ results }, { results: extraRows }, blockedRaw] = await Promise.all([
-    c.env.DB.prepare("SELECT id, sender, body, created_at, kind, meta FROM order_messages WHERE order_id = ? ORDER BY created_at, id LIMIT 200")
-      .bind(order.id)
+    c.env.DB.prepare(
+      "SELECT id, sender, body, created_at, kind, meta FROM order_messages WHERE order_id = ? AND created_at > ? ORDER BY created_at, id LIMIT 200"
+    )
+      .bind(order.id, cleared)
       .all<{ id: string; sender: string; body: string; created_at: number; kind: string; meta: string | null }>(),
     // คำขอเพิ่มเมนู: การ์ดในแชทอ่านสถานะล่าสุดจากตารางนี้
     c.env.DB.prepare("SELECT * FROM order_extras WHERE order_id = ? ORDER BY created_at").bind(order.id).all<ExtraRow>(),
@@ -102,11 +112,12 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
     peer_seen_at: peerSeen ?? 0,
     peer_typing: !!peerTyping && now() - peerTyping <= TYPING_SEC,
     muted: !!(role === "shop" ? order.chat_mute_shop : order.chat_mute_customer),
-    events: expired ? [] : statusEvents(order),
+    events: expired ? [] : statusEvents(order).filter((e) => e.at > cleared),
     // ร้าน: ข้อความด่วนที่ตั้งเอง
     quick: role === "shop" ? shopQuickReplies(shop.chat_quick_replies) : null,
-    deletes_at: gate.closed ? gate.closesFrom! + CHAT_KEEP_SEC : null,
-    closes_note: gate.closed ? "ออเดอร์ปิดแล้ว แชทนี้จะถูกลบภายใน 24 ชม." : null,
+    // ออเดอร์จบแล้ว: คุยต่อได้ถึงเวลานี้ แล้วแชทลบเอง
+    deletes_at: gate.endsAt,
+    closes_note: gate.closed ? "ออเดอร์จบเกิน 24 ชม. แล้ว แชทนี้ปิดแล้ว" : null,
     // blocked: ลูกค้าบล็อกร้านนี้ (ฝั่งลูกค้าเห็นปุ่มยกเลิกบล็อก · ฝั่งร้านส่งข้อความไม่ได้)
     blocked,
     messages,
@@ -128,7 +139,7 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
   const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
   if (!found || found.role === "admin") return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const { order, shop, role } = found;
-  if ((await chatGate(c.env, order)).closed) return c.json({ error: "ออเดอร์ปิดแล้ว ส่งข้อความไม่ได้" }, 409);
+  if ((await chatGate(c.env, order)).closed) return c.json({ error: "ออเดอร์จบเกิน 24 ชม. แล้ว ส่งข้อความไม่ได้" }, 409);
   if (role === "shop" && (await isShopBlocked(c.env, order.customer_id, shop.id)))
     return c.json({ error: "ลูกค้าบล็อกร้านนี้ ส่งข้อความหาลูกค้าไม่ได้", code: "blocked" }, 403);
   const b = await c.req
@@ -162,7 +173,7 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อน" }, 400);
   const count = await c.env.DB.prepare("SELECT COUNT(*) n FROM order_messages WHERE order_id = ?").bind(order.id).first<{ n: number }>();
   if ((count?.n ?? 0) >= 200) return c.json({ error: "ข้อความในออเดอร์นี้เต็มแล้ว โทรหากันแทน" }, 409);
-  const t = now();
+  const t = nextAt(order);
   const id = newId();
   await c.env.DB.batch([
     kind === "text"
@@ -230,6 +241,27 @@ engage.get("/orders/:id/ws", requireUser, async (c) => {
   return new Response(null, { status: 101, webSocket: res.webSocket });
 });
 
+/**
+ * ลบแชทฝั่งตัวเอง: หายจากรายการและห้องของเรา อีกฝั่งยังเห็น · อีกฝั่งทักใหม่ = ห้องกลับมาเฉพาะข้อความใหม่ · ร้าน = ทั้งทีม (คนส่งลบไม่ได้)
+ * ยังมีเรื่องที่ต้องตอบในห้อง (แจ้งปัญหา ขอเพิ่มเมนู เสนอเมนูแทน) ลบไม่ได้ กันพลาดเรื่องเงินและออเดอร์
+ */
+engage.delete("/orders/:id/chat", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true });
+  if (!found || found.role === "admin") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { order, role } = found;
+  const busy = await chatPending(c.env, order);
+  if (busy) return c.json({ error: busy, code: "chat_pending" }, 409);
+  const last = await c.env.DB.prepare("SELECT MAX(created_at) AS at FROM order_messages WHERE order_id = ?").bind(order.id).first<{ at: number | null }>();
+  const t = Math.max(last?.at ?? 0, now());
+  await c.env.DB.prepare(`UPDATE orders SET chat_cleared_${role} = ?, chat_seen_${role} = ? WHERE id = ?`).bind(t, t, order.id).run();
+  c.executionCtx.waitUntil(
+    c.env.DB.prepare("UPDATE notifications SET read_at = ? WHERE user_id = ? AND kind = 'chat' AND url = ? AND read_at IS NULL")
+      .bind(t, c.var.user!.id, role === "shop" ? `/shop?chat=${order.id}` : `/o/${order.id}?chat=1`)
+      .run()
+  );
+  return c.json({ ok: true });
+});
+
 /** ปิด/เปิดเสียงแจ้งเตือนแชทนี้ (ยังเห็นในกล่องแจ้งเตือน แต่ไม่ส่ง Push) · ร้าน = ทั้งทีม */
 engage.post("/orders/:id/chat/mute", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
@@ -281,7 +313,7 @@ engage.post("/orders/:id/messages/photo", requireUser, rateLimit("chat_photo", 1
   const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
   if (!found || found.role === "admin") return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const { order, shop, role } = found;
-  if ((await chatGate(c.env, order)).closed) return c.json({ error: "ออเดอร์ปิดแล้ว ส่งรูปไม่ได้" }, 409);
+  if ((await chatGate(c.env, order)).closed) return c.json({ error: "ออเดอร์จบเกิน 24 ชม. แล้ว ส่งรูปไม่ได้" }, 409);
   if (role === "shop" && (await isShopBlocked(c.env, order.customer_id, shop.id)))
     return c.json({ error: "ลูกค้าบล็อกร้านนี้ ส่งข้อความหาลูกค้าไม่ได้", code: "blocked" }, 403);
   const count = await c.env.DB.prepare("SELECT COUNT(*) n, SUM(CASE WHEN kind = 'image' THEN 1 ELSE 0 END) photos FROM order_messages WHERE order_id = ?")
@@ -293,7 +325,7 @@ engage.post("/orders/:id/messages/photo", requireUser, rateLimit("chat_photo", 1
   if ("error" in up) return c.json({ error: up.error }, 400);
   const sender = role === "shop" ? "shop" : "customer";
   const id = newId();
-  const t = now();
+  const t = nextAt(order);
   await putSlip(c.env, `chat/${order.id}/${id}.${EXT[up.type]}`, up.buf, up.type);
   await c.env.DB.batch([
     await chatInsert(c.env, order.id, sender, "image", "ส่งรูป", { photo: `${id}.${EXT[up.type]}` }, t, id),
@@ -312,7 +344,7 @@ engage.get("/orders/:id/messages/:mid/photo", requireUser, async (c) => {
   if (!found) return c.text("not found", 404);
   const { order, shop, role } = found;
   const gate = await chatGate(c.env, order);
-  if (gate.closed && now() - gate.closesFrom! > CHAT_KEEP_SEC) return c.text("not found", 404);
+  if (gate.closed) return c.text("not found", 404);
   const m = await c.env.DB.prepare("SELECT id, sender, meta FROM order_messages WHERE id = ? AND order_id = ? AND kind = 'image'")
     .bind(c.req.param("mid"), order.id)
     .first<{ id: string; sender: string; meta: string | null }>();

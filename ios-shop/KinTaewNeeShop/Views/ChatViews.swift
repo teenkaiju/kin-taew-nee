@@ -51,10 +51,11 @@ struct ChatsView: View {
                                 }
                             }
                             .buttonStyle(RowButtonStyle())
+                            .modifier(DeletableChat(entry: e))
                         }
                     }
                 }
-                Text(store.isOwner ? "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน · แชทแอดมินเก็บไว้" : "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน").hint()
+                Text(store.isOwner ? "แตะค้างที่แชทเพื่อลบ · ออเดอร์จบแล้วคุยต่อได้ 24 ชม. แล้วแชทลบเอง · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน · แชทแอดมินเก็บไว้" : "แตะค้างที่แชทเพื่อลบ · ออเดอร์จบแล้วคุยต่อได้ 24 ชม. แล้วแชทลบเอง · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน").hint()
             }
             .padding(pane == nil ? 16 : 12)
             .frame(maxWidth: 720)
@@ -166,6 +167,7 @@ struct ChatRoom: View {
     var quick: [String]?
 
     @EnvironmentObject private var store: ShopStore
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @StateObject private var live = ChatSocket()
     @StateObject private var net = NetWatch()
@@ -263,7 +265,7 @@ struct ChatRoom: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             if store.role != .delivery, let o = order {
-                ToolbarItem(placement: .topBarTrailing) { CustomerFlag(path: "/shop/orders/\(orderId)", name: o.customer, owner: store.isOwner) }
+                ToolbarItem(placement: .topBarTrailing) { CustomerFlag(path: "/shop/orders/\(orderId)", name: o.customer, owner: store.isOwner, chat: "/orders/\(orderId)/chat", deleted: deleted) }
             }
             if let d = data, d.open {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -272,6 +274,12 @@ struct ChatRoom: View {
                 }
             }
         }
+    }
+
+    private func deleted() {
+        messages = []
+        Task { await store.loadOrders() }
+        dismiss()
     }
 
     /// มือถือ: หัวเหลือชื่อกับเลขออเดอร์ รายการอยู่ในป้ายที่แตะดูได้ บอลลูนส้ม
@@ -575,6 +583,7 @@ struct ChatRoom: View {
             VStack(spacing: 8) {
                 if let error { Text(error).font(.kFootnote).foregroundStyle(Theme.bad).padding(.horizontal, 16) }
                 if d.open {
+                    if let at = d.deletesAt { Text("ออเดอร์จบแล้ว คุยต่อได้อีก \(max(1, (at - nowSec + 3599) / 3600)) ชม. แล้วแชทนี้ลบเอง").hint().multilineTextAlignment(.center).padding(.horizontal, 16) }
                     if plus {
                         ShopChatPanel(
                             orderId: orderId, status: d.order?.status ?? "", quick: d.quick ?? Self.defaults, place: d.shop, busy: busy,
@@ -619,18 +628,13 @@ struct ChatRoom: View {
                     }
                     .padding(.horizontal, 12)
                 } else {
-                    Text(closedText(d)).hint().multilineTextAlignment(.center).padding(.horizontal, 16)
+                    Text(d.closesNote ?? "ส่งข้อความในแชทนี้ไม่ได้").hint().multilineTextAlignment(.center).padding(.horizontal, 16)
                 }
             }
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
             .background(.bar)
         }
-    }
-
-    private func closedText(_ d: ChatResponse) -> String {
-        if let at = d.deletesAt, at > nowSec { return "ออเดอร์จบแล้ว ส่งข้อความเพิ่มไม่ได้ · แชทนี้ลบเองใน \(max(1, (at - nowSec + 3599) / 3600)) ชม." }
-        return d.closesNote ?? "ส่งข้อความในแชทนี้ไม่ได้"
     }
 
     // MARK: - ข้อมูล

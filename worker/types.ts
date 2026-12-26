@@ -205,6 +205,9 @@ export type Order = {
   chat_mute_customer?: number;
   chat_mute_shop?: number;
   chat_auto_at?: number;
+  /** ลบแชทฝั่งตัวเอง: เห็นเฉพาะข้อความหลังเวลานี้ (migration 0052) */
+  chat_cleared_customer?: number;
+  chat_cleared_shop?: number;
   /** เลขคิวรายวัน (ได้ตอนแนบสลิป) */
   queue_no?: number | null;
   /** นัดรับ: เวลาเริ่มช่วง 15 นาที (unix) · null = รับเร็วที่สุด */

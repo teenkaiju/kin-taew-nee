@@ -34,6 +34,7 @@ struct AskRoom: View {
     let id: String
     @EnvironmentObject private var store: ShopStore
     @Environment(\.screen) private var screen
+    @Environment(\.dismiss) private var dismiss
     @State private var data: AskResponse?
     @State private var text = ""
     @State private var busy = false
@@ -84,7 +85,7 @@ struct AskRoom: View {
         .toolbar {
             if data?.blocked == false {
                 ToolbarItem(placement: .topBarTrailing) {
-                    CustomerFlag(path: "/shop/asks/\(id)", report: "report", block: "block", name: name, owner: store.isOwner) { Task { await load() } }
+                    CustomerFlag(path: "/shop/asks/\(id)", report: "report", block: "block", name: name, owner: store.isOwner, chat: "/shop/asks/\(id)", deleted: { Task { await store.loadOrders() }; dismiss() }) { Task { await load() } }
                 }
             }
         }
