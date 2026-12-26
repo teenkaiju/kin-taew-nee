@@ -244,7 +244,7 @@ private fun ColumnScope.Single(o: ShopOrder, now: Long, rush: Rush, ask: (PhoneA
         }
         Line()
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { if (o.slipOK) Paid("จ่ายครบแล้ว", 16) else PhoneAlert(o.slipIssue ?: "ต้องตรวจสลิป", soft = o.payshop) }
+            Box(Modifier.weight(1f)) { if (o.slipOK) Paid(listOfNotNull("จ่ายครบแล้ว", o.paidTime).joinToString(" · "), 16) else PhoneAlert(o.slipIssue ?: "ต้องตรวจสลิป", soft = o.payshop) }
             T(baht(o.total), b(26, W7), maxLines = 1)
         }
         if (o.mustCheckSlip) PhoneButton("ตรวจสลิป", look = Look.Dark, height = 62.dp, size = 20, radius = 18.dp) { toSlip(o) }
