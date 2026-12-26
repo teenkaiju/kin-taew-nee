@@ -20,10 +20,10 @@ import {
   pickupCode,
 } from "../services/orders.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
-import { bkkDate, slipCheck, slipDate, slipDateMatches } from "../../shared/slip.ts";
+import { bkkDate, bkkTime, slipCheck, slipDate, slipDateMatches } from "../../shared/slip.ts";
 import { amountMatches } from "../../shared/slip-amount.ts";
 import { readSlipText, SLIP_TEXT_MIN } from "../../shared/slip-read.ts";
-import { crossBad, crossCheck } from "../../shared/slip-cross.ts";
+import { crossBad, crossCheck, transferTime } from "../../shared/slip-cross.ts";
 import { listedSql, notSuspendedSql } from "../../shared/shop-hold.ts";
 import { bkkYmd, closureOn, methodsOff, parseClosures, partClosureAt } from "../../shared/closures.ts";
 import { readSlip } from "../services/slip-ocr.ts";
@@ -809,7 +809,6 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
   await putSlip(c.env, key, buf, file.type);
 
   const late = t > order.qr_expires_at;
-  const base = slipCheck(slipQr, { late, date });
   // ยอดเงินบนรูปสลิป (QR ไม่มียอด จึงอ่านจากรูป) · อ่านไม่ได้ = null
   // เครื่องลูกค้าอ่านตัวหนังสือมาให้แล้ว (OCR) ก็ไม่ต้องใช้ AI · แอปที่ยังไม่ส่ง text มา = อ่านด้วย Workers AI เหมือนเดิม
   const seen = form.get("text");
@@ -819,16 +818,20 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
       : await readSlip(c.env, buf, file.type);
   const amountOk = amountMatches(amountRead, order.total);
   // เทียบตัวหนังสือบนรูปกับ QR ชื่อบัญชีร้าน และเวลาที่สั่ง: ไม่ตรง = ให้ร้านตรวจเพิ่ม ไม่ปฏิเสธเอง
-  const cross = crossCheck(text, { qr: slipQr, payee: found.shop.promptpay_name, shopName: found.shop.name, orderedAt: order.created_at, sentAt: t });
+  // เวลาโอนต้องใกล้กับเวลาที่สั่ง (จับสลิปเก่า) · โอนหรือแนบช้ากว่าอายุ QR แต่เวลายังใกล้ = ไม่เตือน (เจ้าของสั่ง 26 ธ.ค. 2569)
+  const transfer = transferTime(text, { orderedAt: order.created_at, sentAt: t });
+  const base = slipCheck(slipQr, { late: late && transfer.state !== "ok", date });
+  const cross = crossCheck(text, { qr: slipQr, payee: found.shop.promptpay_name, shopName: found.shop.name, transfer });
   const odd = crossBad(cross);
   // ผ่านครบ (อ่าน QR ได้ ธนาคารที่รู้จัก วันที่โอนตรง ไม่ซ้ำ ไม่ช้า ยอดตรง ข้อมูลในรูปไม่ขัดกับ QR) และลูกค้าไม่ได้ถูกตั้งธง → ติดป้าย "สลิปผ่านอัตโนมัติ"
   // ร้านยังต้องกด "รับออเดอร์" เองถึงจะเริ่มทำ (เจ้าของตัดสิน 11 ธ.ค.) · ยอดไม่ตรง/อ่านไม่ได้ = ร้านตรวจเอง (12 ธ.ค.)
-  const auto = base.verdict === "pass" && amountOk && !odd && !c.var.user!.verify_mode;
+  const auto = base.verdict === "pass" && amountOk && !odd && transfer.state === "ok" && !c.var.user!.verify_mode;
   const check = {
     ...base,
-    // แอปรุ่นเก่าไม่รู้จัก cross: ตั้งเป็น warn ให้ต้องเปิดดูสลิปก่อนรับ
-    ...(odd ? { verdict: "warn" as const } : {}),
+    // แอปรุ่นเก่าไม่รู้จัก cross และ transfer: ตั้งเป็น warn ให้ต้องเปิดดูสลิปก่อนรับ
+    ...(odd || transfer.state !== "ok" ? { verdict: "warn" as const } : {}),
     cross,
+    transfer,
     amount_read: amountRead,
     amount_expected: order.total,
     amount_match: amountRead == null ? null : amountOk,
@@ -859,9 +862,14 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
               `⚠️ ยอดในสลิป ${(amountRead / 100).toLocaleString("th-TH")}฿ ไม่ตรงกับ ${baht[0]}฿ เช็กแอปธนาคารก่อน`,
               `⚠️ Slip shows ${(amountRead / 100).toLocaleString("en-US")}฿, order is ${baht[1]}฿ · check your bank app`,
             ]
-          : odd
-            ? [`⚠️ ข้อมูลในรูปสลิปไม่ตรงกัน ${baht[0]}฿ ตรวจเพิ่มก่อนรับ`, `⚠️ Details on the slip don't match · ${baht[1]}฿ · check before accepting`]
-            : [`รอตรวจสลิป ${baht[0]}฿`, `Slip to check · ${baht[1]}฿`],
+          : transfer.state === "far" && transfer.at
+            ? [
+                `⚠️ เวลาโอน ${bkkTime(transfer.at)} ไม่ใกล้กับตอนสั่ง ${bkkTime(transfer.ordered)} · ${baht[0]}฿ ตรวจก่อนรับ`,
+                `⚠️ Paid at ${bkkTime(transfer.at)}, ordered at ${bkkTime(transfer.ordered)} · ${baht[1]}฿ · check before accepting`,
+              ]
+            : odd
+              ? [`⚠️ ข้อมูลในรูปสลิปไม่ตรงกัน ${baht[0]}฿ ตรวจเพิ่มก่อนรับ`, `⚠️ Details on the slip don't match · ${baht[1]}฿ · check before accepting`]
+              : [`รอตรวจสลิป ${baht[0]}฿`, `Slip to check · ${baht[1]}฿`],
       url: "/shop",
     })
   );
@@ -869,7 +877,7 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
   if (auto && !order.slip_check?.includes('"auto_passed":true'))
     c.executionCtx.waitUntil(notify(c.env, order.customer_id, slipPassedNote(found.shop.name, order.code, order.id, order.total), { push: false }));
   // ไม่บอกลูกค้าว่าข้อไหนไม่ตรง (คนแต่งสลิปจะรู้ว่าต้องแก้อะไร)
-  const { cross: _cross, ...shown } = check;
+  const { cross: _cross, transfer: _transfer, ...shown } = check;
   return c.json({ ok: true, check: shown, status: "slip_review" });
 });
 

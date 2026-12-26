@@ -8,6 +8,10 @@ import { slipDateMatches } from "./slip.ts";
 export type SlipText = { ref: string | null; to: string | null; date: string | null; time: string | null };
 export type CrossMark = "match" | "mismatch" | null;
 export type SlipCross = { ref: CrossMark; payee: CrossMark; time: CrossMark };
+/** เวลาโอนบนรูปเทียบกับเวลาที่สั่ง
+ * ok = ใกล้กัน · far = ห่างเกินไป (สลิปเก่า) หรือหลังแนบสลิป (เป็นไปไม่ได้) · unread = อ่านวันเวลาไม่ครบ
+ * at = เวลาโอนที่อ่านได้ · ordered = เวลาที่สั่ง (unix) */
+export type SlipTransfer = { state: "ok" | "far" | "unread"; at: number | null; ordered: number };
 
 /** คำตอบของโมเดล (JSON) → ข้อความแต่ละช่อง · อ่านไม่ได้ = null ทุกช่อง */
 export function parseSlipText(raw: unknown): SlipText {
@@ -113,25 +117,32 @@ export function printedDate(s: string | null): string | null {
   return at.toISOString().slice(0, 10);
 }
 
-/** นาฬิกาธนาคารกับระบบต่างกันได้ */
-const SLACK = 10 * 60;
+/** โอนช้าได้ถึง 1 ชั่วโมงหลังสั่ง: คนโอนช้าต้องไม่มีปัญหา (เจ้าของสั่ง 26 ธ.ค. 2569) */
+export const TRANSFER_NEAR = 60 * 60;
+/** สลิปไม่บอกวินาที และนาฬิกาธนาคารเดินต่างกันได้ */
+const SLACK = 5 * 60;
 
-/** เวลาโอนบนรูปต้องอยู่หลังสั่ง และไม่เกินตอนแนบสลิป */
-export function timeMark(read: Pick<SlipText, "date" | "time">, orderedAt: number, sentAt: number): CrossMark {
+/** เวลาโอนต้องใกล้กับเวลาที่สั่ง และไม่อยู่หลังตอนแนบสลิป */
+export function transferTime(read: Pick<SlipText, "date" | "time">, o: { orderedAt: number; sentAt: number }): SlipTransfer {
+  const ordered = o.orderedAt;
   const day = printedDate(read.date);
-  if (!day) return null;
+  if (!day) return { state: "unread", at: null, ordered };
   const c = /(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s*(am|pm)?/i.exec(read.time ?? "");
-  if (!c || +c[1] > 23 || +c[2] > 59) return slipDateMatches(day, orderedAt, sentAt) ? "match" : "mismatch";
+  // มีแต่วันที่: ผิดวันบอกได้เลย ถูกวันแต่ไม่รู้เวลา = ให้ร้านดูเอง
+  if (!c || +c[1] > 23 || +c[2] > 59) return { state: slipDateMatches(day, ordered, ordered + TRANSFER_NEAR) ? "unread" : "far", at: null, ordered };
   const hour = c[3] ? (+c[1] % 12) + (c[3].toLowerCase() === "pm" ? 12 : 0) : +c[1];
   const at = Date.parse(`${day}T00:00:00Z`) / 1000 - 7 * 3600 + hour * 3600 + +c[2] * 60;
-  return at >= orderedAt - SLACK && at <= sentAt + SLACK ? "match" : "mismatch";
+  const near = at >= ordered - SLACK && at <= ordered + TRANSFER_NEAR && at <= o.sentAt + SLACK;
+  return { state: near ? "ok" : "far", at, ordered };
 }
+
+const TIME_MARK = { ok: "match", far: "mismatch", unread: null } as const;
 
 export function crossCheck(
   read: SlipText,
-  o: { qr: { bankCode: string; transRef: string }; payee: string; shopName: string; orderedAt: number; sentAt: number }
+  o: { qr: { bankCode: string; transRef: string }; payee: string; shopName: string; transfer: SlipTransfer }
 ): SlipCross {
-  return { ref: refMark(read.ref, o.qr), payee: payeeMark(read.to, o.payee, o.shopName), time: timeMark(read, o.orderedAt, o.sentAt) };
+  return { ref: refMark(read.ref, o.qr), payee: payeeMark(read.to, o.payee, o.shopName), time: TIME_MARK[o.transfer.state] };
 }
 
 export const crossBad = (c: SlipCross | null | undefined) => !!c && (c.ref === "mismatch" || c.payee === "mismatch" || c.time === "mismatch");

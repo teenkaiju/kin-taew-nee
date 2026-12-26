@@ -63,10 +63,13 @@ export function orderView(o: Order) {
   };
 }
 
-/** ฝั่งลูกค้า: ไม่บอกว่ารูปสลิปขัดกับ QR ข้อไหน */
+/** ฝั่งลูกค้า: ไม่บอกว่ารูปสลิปขัดกับ QR หรือเวลาข้อไหน */
 export function customerOrderView(o: Order) {
   const v = orderView(o);
-  if (v.slip_check) delete v.slip_check.cross;
+  if (v.slip_check) {
+    delete v.slip_check.cross;
+    delete v.slip_check.transfer;
+  }
   return v;
 }
 
