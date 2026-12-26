@@ -202,6 +202,7 @@ extension ShopOrder {
         } else { out.append(.init(tone: .warn, text: "สลิปไม่บอกวันที่โอน")) }
         for t in c?.crossLines ?? [] { out.append(.init(tone: .bad, text: t)) }
         if c?.uploadedAfterQrExpiry == true || c?.withinQrTime == false { out.append(.init(tone: .warn, text: "แนบหลัง QR หมดอายุ")) }
-        return out
+        // ข้อที่ผิดขึ้นก่อน จะได้ไม่ตกไปอยู่ใต้จอ
+        return out.filter { $0.tone == .bad } + out.filter { $0.tone != .bad }
     }
 }

@@ -304,6 +304,7 @@ struct NewOrderScreen: View {
                 if let d = o.dietNote, !d.isEmpty { NoteTag(text: d, size: 17, bad: true) }
             }
             Spacer(minLength: 0)
+            if o.slipOK, let ask = o.moneyAsk { MoneyAsk(text: ask) }
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(baht(o.slipGap == nil ? o.total : o.slipCheck?.amountRead ?? o.total)).font(.b(20, .bold)).foregroundStyle(o.slipOK || o.payshop ? Theme.ink : Theme.bad)

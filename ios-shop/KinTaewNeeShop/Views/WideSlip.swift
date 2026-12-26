@@ -186,7 +186,7 @@ struct SlipScreen: View {
         } else { out.append((.warn, "สลิปไม่บอกวันที่โอน")) }
         for t in c?.crossLines ?? [] { out.append((.bad, t)) }
         if c?.uploadedAfterQrExpiry == true || c?.withinQrTime == false { out.append((.warn, "แนบหลัง QR หมดอายุ")) }
-        return out
+        return out.filter { $0.0 == .bad } + out.filter { $0.0 != .bad }
     }
 
     private func resultZone(_ o: ShopOrder) -> some View {
