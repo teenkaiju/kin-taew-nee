@@ -77,9 +77,10 @@ final class LiveOrders {
     }
 
     private func content(_ s: OrderLive) -> ActivityContent<OrderLive> {
+        // มีหลายออเดอร์: เกาะโชว์ใบที่กำลังจ่ายก่อน เพราะลูกค้าเพิ่งออกไปแอปธนาคารและต้องกดกลับมา
         // ตอนจ่าย: ถึงเวลา QR หมดอายุ เครื่องเปลี่ยนเป็นขั้นแนบสลิปเอง
         let stale = s.until.map { Date(timeIntervalSince1970: TimeInterval($0)) } ?? (pushed || s.ended ? nil : Date().addingTimeInterval(180))
-        return ActivityContent(state: s, staleDate: stale, relevanceScore: s.phase == "ready" || s.unpaid ? 100 : 50)
+        return ActivityContent(state: s, staleDate: stale, relevanceScore: s.unpaid ? 100 : s.phase == "ready" ? 80 : 50)
     }
 
     private func end(_ card: Card, _ s: OrderLive, now: Bool = false) async {

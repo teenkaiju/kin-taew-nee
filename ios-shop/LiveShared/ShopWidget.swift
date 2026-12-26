@@ -109,7 +109,7 @@ struct ShopWidgetView: View {
     private func status(_ s: ShopSnap, dark: Bool = false) -> some View {
         HStack(spacing: 6) {
             Circle().fill(!s.isOpen ? Self.red : dark ? Color(red: 0x86 / 255, green: 0xEF / 255, blue: 0xAC / 255) : Self.green).frame(width: 10, height: 10)
-            Text(s.stateText).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+            Text(s.stateText).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
         }
     }
 
@@ -136,7 +136,8 @@ struct ShopWidgetView: View {
                 HStack {
                     status(s, dark: dark)
                     Spacer(minLength: 4)
-                    if !dark { updated(s) }
+                    // ปิดรับอยู่: คำยาว ให้ที่กับสถานะ
+                    if !dark, s.isOpen { updated(s) }
                 }
                 Spacer(minLength: 4)
                 if s.isOpen || (s.wait ?? 0) > 0 {
