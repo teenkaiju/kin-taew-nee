@@ -32,6 +32,8 @@ final class Session: ObservableObject {
     /// ใช้ในการทดสอบอัตโนมัติเท่านั้น: -ktn.demoEmail / -ktn.demoPassword กับเซิร์ฟเวอร์ในเครื่องที่เปิด DEMO_LOGIN
     private func debugLogin() async {
         let d = UserDefaults.standard
+        // เริ่มแบบยังไม่เข้าสู่ระบบ: กุญแจในเครื่องอยู่ข้ามการเปิดแอป
+        if d.bool(forKey: "ktn.signedOut") { await api.tokens.clear() }
         guard let email = d.string(forKey: "ktn.demoEmail"), let pass = d.string(forKey: "ktn.demoPassword") else { return }
         await api.tokens.clear()
         await signInDemo(email: email, password: pass)

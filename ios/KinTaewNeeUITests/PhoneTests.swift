@@ -15,7 +15,7 @@ final class PhoneTests: XCTestCase {
     private func launch(login: Bool = true, welcome: Bool = false, _ extra: [String] = []) {
         app.terminate()
         // ค่าที่ส่งตอนเปิดทับค่าที่แอปบันทึกเอง: หน้าต้อนรับต้องไม่ส่ง ไม่งั้นกดปิดแล้วไม่หาย
-        app.launchArguments = ["-ktn.origin", "http://localhost:8787"] + (welcome ? [] : ["-ktn.welcome", "YES"]) + (login ? ["-ktn.demoEmail", "1234", "-ktn.demoPassword", "1234"] : []) + extra
+        app.launchArguments = ["-ktn.origin", "http://localhost:8787"] + (welcome ? [] : ["-ktn.welcome", "YES"]) + (login ? ["-ktn.demoEmail", "1234", "-ktn.demoPassword", "1234"] : ["-ktn.signedOut", "YES"]) + extra
         app.launch()
         noLocation(4)
     }
@@ -189,9 +189,12 @@ final class PhoneTests: XCTestCase {
         guard press(["Edit"], "79c-edit"), press(["Add Widget"], "79d-gallery") else { return }
         let find = board.searchFields.firstMatch
         guard find.waitForExistence(timeout: 5) else { return screen("79e-no-search") }
+        // แกลเลอรีในเครื่องจำลองโหลดช้า: ค้นก่อนโหลดเสร็จจะได้ผลว่าง · ชื่อแอปเป็นไทย ค้นด้วยคำไทย
+        sleep(20)
+        screen("79d-gallery-loaded")
         find.tap()
-        find.typeText("Kin")
-        sleep(3)
+        find.typeText("กิน")
+        sleep(8)
         screen("79e-search")
         guard press(["กินแถวนี้"], "79f-app") else { return }
         board.swipeLeft()

@@ -14,7 +14,7 @@ final class TabletTests: XCTestCase {
 
     private func launch(login: Bool = true, _ extra: [String] = []) {
         app.terminate()
-        app.launchArguments = ["-ktn.origin", "http://localhost:8787", "-ktn.welcome", "YES"] + (login ? ["-ktn.demoEmail", "1234", "-ktn.demoPassword", "1234"] : []) + extra
+        app.launchArguments = ["-ktn.origin", "http://localhost:8787", "-ktn.welcome", "YES"] + (login ? ["-ktn.demoEmail", "1234", "-ktn.demoPassword", "1234"] : ["-ktn.signedOut", "YES"]) + extra
         app.launch()
         XCTAssertTrue(app.staticTexts["ร้านทั้งหมด"].waitForExistence(timeout: 30), "หน้าแรกไม่ขึ้น")
         sleep(3)
