@@ -45,3 +45,9 @@ test("อังกฤษ และผู้รับคนอื่น", () => {
   assert.equal(r.text.time, "12:03 PM");
   assert.equal(r.text.ref, "016360120355APP08417");
 });
+
+test("วันที่แบบ 2026-12-27 ต้องไม่ถูกหยิบแค่ 26-12-27", () => {
+  const r = read("โอนเงินสำเร็จ\n2026-12-27 00:08\nจำนวนเงิน 50.00");
+  assert.equal(r.text.date, "2026-12-27");
+  assert.equal(r.text.time, "00:08");
+});
