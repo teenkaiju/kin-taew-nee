@@ -228,7 +228,6 @@ struct SlipCheck: Decodable, Hashable {
         if x.state == "ok" { return ("โอน \(at) ใกล้กับตอนสั่ง", .ok) }
         return ("เวลาโอน \(at) ไม่ใกล้กับตอนสั่ง (\(BKK.time(x.ordered)))", .bad)
     }
-    }
 
     /// ข้อที่ขัดกัน ร้านต้องตรวจเพิ่ม (src/lib/slip-check.ts slipCrossLines)
     var crossLines: [String] {
