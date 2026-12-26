@@ -325,7 +325,7 @@ struct NewQRButton: View {
         do {
             let _: Reply = try await APIClient.shared.post("/orders/\(detail.order.id)/new-qr", json: [:])
             onDone()
-        } catch { self.error = userMessage(error) }
+        } catch { self.error = error.localizedDescription }
         busy = false
     }
 }
