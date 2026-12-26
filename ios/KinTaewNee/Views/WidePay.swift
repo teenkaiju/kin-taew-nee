@@ -34,7 +34,7 @@ struct WidePay: View {
                     .frame(maxWidth: 520).padding(22).frame(maxWidth: .infinity)
             }
             .panel()
-        } else { QRPanel(detail: detail) }
+        } else { QRPanel(detail: detail, reload: reload) }
     }
 }
 
@@ -52,6 +52,7 @@ struct QRClock: View {
 
 private struct QRPanel: View {
     let detail: OrderDetail
+    let reload: () async -> Void
     @State private var svg: String?
     @State private var holder = WebHolder()
     @State private var now = Int(Date().timeIntervalSince1970)
@@ -78,6 +79,7 @@ private struct QRPanel: View {
                             .accessibilityLabel("QR พร้อมเพย์ ยอด \(baht(detail.order.total))")
                     } else {
                         NoteBox(text: "QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป", tone: .warn)
+                        NewQRButton(detail: detail) { Task { await reload() } }
                     }
                     VStack(spacing: 0) {
                         Text(detail.shop.promptpayName ?? detail.shop.name).font(.b(17, .bold)).foregroundStyle(Theme.ink)
@@ -98,7 +100,8 @@ private struct QRPanel: View {
         }
         .panel()
         .task(id: live) {
-            guard live, svg == nil else { return }
+            guard live else { svg = nil; return }
+            guard svg == nil else { return }
             if let (data, _) = try? await APIClient.shared.raw("/orders/\(detail.order.id)/qr.svg") { svg = String(data: data, encoding: .utf8) }
         }
         .task {

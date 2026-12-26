@@ -156,7 +156,7 @@ struct LiveLockCard: View {
                 HStack(spacing: 8) {
                     ForEach(Array(w.actions.enumerated()), id: \.offset) { i, a in
                         LiveButton(
-                            label: label(a), url: a.url(info),
+                            label: a.label(state.phase), url: a.url(info),
                             fill: w.hot ? (i == 0 ? .white : LiveColor.brand) : i == 0 ? (state.phase == "cancelled" ? LiveColor.bad : LiveColor.ink) : LiveColor.offLight,
                             ink: w.hot ? (i == 0 ? LiveColor.brandDeep : .white) : i == 0 ? .white : LiveColor.ink,
                             outlined: w.hot && i > 0
@@ -166,17 +166,6 @@ struct LiveLockCard: View {
             }
         }
         .padding(16)
-    }
-
-    private func label(_ a: LiveAction) -> String {
-        switch (state.phase, a) {
-        case ("payshop", .order): "เปิดหน้าจ่ายเงิน"
-        case ("waiting", .chat): "แชทถามร้าน"
-        case ("answer", .chat): "ดูและตอบ"
-        case ("done", .order): "ให้คะแนนร้าน"
-        case ("cancelled", .order): "ดูรายละเอียด"
-        default: a.label
-        }
     }
 
     private func pinto(_ w: LiveWords) -> LivePinto {
@@ -234,6 +223,7 @@ struct LiveIslandValue: View {
 struct LiveIslandBottom: View {
     let info: OrderLiveAttributes
     let words: LiveWords
+    let phase: String
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -247,7 +237,7 @@ struct LiveIslandBottom: View {
             } else {
                 HStack(spacing: 8) {
                     ForEach(Array(words.actions.enumerated()), id: \.offset) { i, a in
-                        LiveButton(label: a.label, url: a.url(info), fill: i == 0 ? LiveColor.brand : LiveColor.button, ink: .white)
+                        LiveButton(label: a.label(phase), url: a.url(info), fill: i == 0 ? LiveColor.brand : LiveColor.button, ink: .white)
                     }
                 }
             }

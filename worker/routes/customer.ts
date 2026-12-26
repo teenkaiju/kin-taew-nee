@@ -31,6 +31,7 @@ import { refreshRefund, refundForCustomer, closeRefund, loadSavedRefundAccount, 
 import { parseRefundAccount, type RefundAccount } from "../lib/refund-account.ts";
 import { QUEUE_LAST, bumpQueue, orderQueue, queueCounts, shopQueueCount } from "../services/queue.ts";
 import { liveOf, syncLive } from "../services/live.ts";
+import { canRenewQr } from "../../shared/live.ts";
 import { pickupSlots } from "../../shared/queue.ts";
 import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
 import { applyCode, publicCodes } from "../services/discounts.ts";
@@ -679,6 +680,43 @@ customer.get("/orders/:id/qr.svg", requireUser, async (c) => {
   if (found.order.status !== "pending_payment" || found.order.pay_method === "payshop") return c.text("QR หมดอายุ", 410);
   const svg = renderSVG((await unseal(c.env, found.order.qr_payload))!, { ecc: "M", border: 2 });
   return c.body(svg, 200, { "Content-Type": "image/svg+xml", "Cache-Control": "private, no-store" });
+});
+
+/** QR หมดอายุและยังไม่ได้โอน: ขอ QR ใหม่ในออเดอร์เดิม อายุเท่าเดิม ราคาเดิม (เจ้าของอนุมัติ 26 ธ.ค. 2569)
+ *  ได้ภายใน 30 นาทีหลังสั่ง ร้านต้องยังเปิดและของยังไม่หมด */
+customer.post("/orders/:id/new-qr", requireUser, rateLimit("new-qr", 10, 600), async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const { order, shop } = found;
+  const t = now();
+  if (!["pending_payment", "awaiting_slip"].includes(order.status) || order.paid_claimed_at || order.pay_method === "payshop")
+    return c.json({ error: "ออเดอร์นี้ขอ QR ใหม่ไม่ได้" }, 409);
+  // QR เดิมยังใช้ได้ (กดซ้ำ หรือเวลาในเครื่องเดินเร็ว) = ใช้อันเดิม
+  if (order.status === "pending_payment" && order.qr_expires_at > t) return c.json({ ok: true, qr_expires_at: order.qr_expires_at });
+  if (!canRenewQr(order, t)) return c.json({ error: "สั่งไว้นานเกิน 30 นาทีแล้ว สั่งใหม่อีกครั้ง", code: "order_too_old" }, 409);
+  if (shop.status !== "approved" || shop.fee_overdue || !isShopOpen(shop, t)) return c.json({ error: "ร้านปิดรับออเดอร์แล้ว", code: "shop_closed" }, 409);
+  const open = withBusy(shop, t);
+  if (!{ pickup: open.accept_pickup, delivery: open.accept_delivery, dinein: open.accept_dinein }[order.method])
+    return c.json({ error: "ร้านหยุดรับวิธีนี้ชั่วคราว" }, 409);
+  if (order.pickup_at && order.pickup_at <= t) return c.json({ error: "เลยเวลานัดรับแล้ว สั่งใหม่แล้วเลือกเวลาอีกครั้ง" }, 409);
+  // เมนูในออเดอร์ต้องยังขายอยู่ (ชุดโปรเช็กทุกเมนูในชุดไม่ได้จากออเดอร์ จึงเช็กเฉพาะเมนูเดี่ยว)
+  const { results: menu } = await c.env.DB.prepare(
+    `SELECT DISTINCT i.name AS line, m.id, m.name, m.available, m.options, m.ingredients, m.deleted_at FROM order_items i LEFT JOIN menu_items m ON m.id = i.menu_item_id AND m.shop_id = ?
+     WHERE i.order_id = ? AND i.menu_item_id NOT LIKE 'combo:%'`
+  )
+    .bind(shop.id, order.id)
+    .all<{ line: string; id: string | null; name: string; available: number; options: string; ingredients: string; deleted_at: number | null }>();
+  const out = await outIngredients(c.env, [shop.id]);
+  const gone = menu.find((m) => !m.id || m.deleted_at || !stockItem(m, out).available);
+  if (gone) return c.json({ error: `${gone.line} หมดแล้ว สั่งใหม่โดยเลือกเมนูอื่น`, code: "item_gone" }, 409);
+  const until = t + (Number(c.env.QR_TTL_MIN) || 10) * 60;
+  const r = await c.env.DB.prepare(
+    "UPDATE orders SET status = 'pending_payment', qr_payload = ?, qr_expires_at = ?, updated_at = ? WHERE id = ? AND status IN ('pending_payment','awaiting_slip') AND paid_claimed_at IS NULL"
+  )
+    .bind(await seal(c.env, promptPayPayload((await unseal(c.env, shop.promptpay_id)) ?? "", order.total)), until, t, order.id)
+    .run();
+  if (!r.meta.changes) return c.json({ error: "สถานะออเดอร์เปลี่ยนไปแล้ว รีเฟรชดูอีกครั้ง" }, 409);
+  return c.json({ ok: true, qr_expires_at: until });
 });
 
 /** เผื่อเวลาจ่ายหลัง QR หมดอายุ (ใช้ตอนเทียบวันที่โอนบนสลิป) */

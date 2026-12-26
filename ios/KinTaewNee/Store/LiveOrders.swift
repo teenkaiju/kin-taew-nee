@@ -113,6 +113,8 @@ final class LiveOrders {
 final class SlipAsk: ObservableObject {
     static let shared = SlipAsk()
     @Published var order: String?
+    /// กด "ขอ QR ใหม่" จากแจ้งเตือนสด: ปุ่มในหน้าจ่ายเงินทำงานให้เลย
+    @Published var renew: String?
     /// หน้าออเดอร์ที่เปิดค้างอยู่ (ออกไปแอปธนาคารจากหน้านี้) ไม่ต้องเปิดซ้อน
     var visible: [String] = []
 }
@@ -148,6 +150,8 @@ enum LiveLink {
     case page(Route)
     /// แนบสลิปของออเดอร์นี้
     case slip(String)
+    /// ดู QR หรือขอ QR ใหม่ของออเดอร์นี้
+    case qr(String, renew: Bool)
     case outside(URL)
 
     init?(_ url: URL) {
@@ -157,6 +161,8 @@ enum LiveLink {
         switch LiveAction(rawValue: url.lastPathComponent) {
         case .chat: self = .page(.chat(order: order, shop: v("shop") ?? "", name: v("name") ?? "ร้าน"))
         case .slip: self = .slip(order)
+        case .qr: self = .qr(order, renew: false)
+        case .renew: self = .qr(order, renew: true)
         case .way:
             let at = (v("at") ?? "").split(separator: ",").compactMap { Double($0) }
             guard at.count == 2, let maps = URL(string: "http://maps.apple.com/?daddr=\(at[0]),\(at[1])") else { self = .page(.order(order)); return }
@@ -193,7 +199,8 @@ struct LiveGallery: View {
 
     private var all: [(OrderLiveAttributes, OrderLive)] {
         [
-            (pickup, OrderLive(phase: "pay", until: Int(Date().timeIntervalSince1970) + 560)), (pickup, OrderLive(phase: "slip")),
+            (pickup, OrderLive(phase: "pay", until: Int(Date().timeIntervalSince1970) + 560, total: 10000)), (pickup, OrderLive(phase: "slip", total: 10000, renew: true)),
+            (pickup, OrderLive(phase: "payshop", total: 10000)),
             (pickup, OrderLive(phase: "waiting")), (pickup, OrderLive(phase: "waiting", waited: 10)), (pickup, OrderLive(phase: "answer")),
             (pickup, OrderLive(phase: "cooking", ahead: 12)), (pickup, OrderLive(phase: "next")), (pickup, OrderLive(phase: "ready", pin: "4821")),
             (delivery, OrderLive(phase: "out", left: 1_798_284_480)), (delivery, OrderLive(phase: "here")), (delivery, OrderLive(phase: "done")), (delivery, OrderLive(phase: "cancelled")),
@@ -222,7 +229,7 @@ struct LiveGallery: View {
                 .padding(.horizontal, 12).frame(width: 250, height: 37).background(.black, in: Capsule())
             VStack(spacing: 6) {
                 HStack { LiveIslandPinto(words: w, size: 40); Spacer(); LiveIslandValue(words: w) }
-                LiveIslandBottom(info: a, words: w)
+                LiveIslandBottom(info: a, words: w, phase: s.phase)
             }
             .padding(.horizontal, 22).padding(.vertical, 14).background(.black, in: RoundedRectangle(cornerRadius: 42, style: .continuous))
         }

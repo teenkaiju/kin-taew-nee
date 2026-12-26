@@ -1,3 +1,5 @@
+import type { LiveState } from "@shared/live.ts";
+import { NewQr } from "@/features/customer/components/NewQr.tsx";
 import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH, OFFLINE } from "@/lib/api.ts";
@@ -79,6 +81,8 @@ export type OrderData = {
     pickup_at?: number | null;
     slip_check?: { auto_passed?: boolean; amount_read?: number | null; amount_match?: boolean | null } | null;
   };
+  /** ขั้นของแจ้งเตือนสด (shared/live.ts) · renew = ขอ QR ใหม่ได้เมื่อหมดอายุ */
+  live?: LiveState | null;
   queue: { no: number; ahead: number; wait_min: number; calling: number | null; slip_wait_min?: number | null } | null;
   items: {
     id: string;
@@ -414,6 +418,7 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
           {t("QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป")}
         </div>
       )}
+      {!qrLive && data.live?.renew && <NewQr orderId={order.id} onDone={onDone} />}
       <div className="pay-card">
         <span className="small muted">
           {t("โอนเข้าพร้อมเพย์ของ")} {shop.name}
@@ -421,13 +426,13 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
         <span style={{ fontSize: 32, fontWeight: 600 }}>{baht(order.total)}</span>
         {qrLive && (
           <div className="qr-box">
-            <img src={`/api/orders/${order.id}/qr.svg`} alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(order.total) })} />
+            <img src={`/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}`} alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(order.total) })} />
           </div>
         )}
         <span className="small muted">
           {t("พร้อมเพย์")} {promptpay_hint} · {shop.promptpay_name}
         </span>
-        {qrLive && <SaveQrButton url={`/api/orders/${order.id}/qr.svg`} name={`qr-${order.code}`} />}
+        {qrLive && <SaveQrButton url={`/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}`} name={`qr-${order.code}`} />}
       </div>
       <ErrorBox message={error} />
       <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />

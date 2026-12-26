@@ -155,7 +155,8 @@ final class PhoneTests: XCTestCase {
         let card = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "พร้อมรับแล้ว")).firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 15), "การ์ดแจ้งเตือนสดไม่ขึ้นบนหน้าจอล็อก")
         if card.exists {
-            card.tap()
+            // แตะตามพิกัด: หน้าจอล็อกเลื่อนไม่ได้ card.tap() จะล้มเหลว
+            card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             sleep(6)
             screen("78-live-opened")
         }

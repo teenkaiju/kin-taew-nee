@@ -350,7 +350,8 @@ struct PhonePay: View {
         .slipAsk(detail.order.id, $pick)
         .toast($toast)
         .task(id: live) {
-            guard live, svg == nil else { return }
+            guard live else { svg = nil; return }
+            guard svg == nil else { return }
             if let (data, _) = try? await APIClient.shared.raw("/orders/\(detail.order.id)/qr.svg") { svg = String(data: data, encoding: .utf8) }
         }
         .onChange(of: pick) { _, item in
@@ -383,6 +384,7 @@ struct PhonePay: View {
                 Pinto(tiers: [.empty, .empty, .empty], ink: Theme.muted, height: 120).padding(.vertical, 8)
                 Text("QR หมดอายุแล้ว").font(.noto(18, .headline, .semibold)).foregroundStyle(Theme.ink)
                 Text("ถ้าโอนไปแล้วแนบสลิปได้เลย\nระบบดูจากเวลาโอนบนสลิป").font(.kCallout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                NewQRButton(detail: detail, onDone: onDone).padding(.top, 8)
             }
         }
         .padding(16)

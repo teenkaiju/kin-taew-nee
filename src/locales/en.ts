@@ -3864,6 +3864,8 @@ export const EN: Record<string, string> = {
   แบนเนอร์คิดเงินยังไง: "How banners are charged",
   "แอดมินตรวจรูปก่อนขึ้น ยังไม่หัก Token จนกว่าแบนเนอร์จะแสดงจริง": "An admin checks the image first. No Tokens are used until it is shown",
   คงเหลือ: "Balance",
+  "กำลังขอ QR…": "Getting a new QR…",
+  "ยังไม่ได้โอน ขอ QR ใหม่": "Not paid yet? Get a new QR",
   "1 Token = 1 บาท ไม่มีวันหมดอายุ": "1 Token = 1 baht, never expires",
   "เติม {0} รอแอดมินตรวจสลิป": "Top-up of {0} awaiting slip check",
   "สลิปล่าสุดไม่ผ่าน: {0}": "Last slip rejected: {0}",

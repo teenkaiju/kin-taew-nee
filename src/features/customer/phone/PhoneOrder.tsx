@@ -1,5 +1,6 @@
 /** หน้าออเดอร์บนมือถือ: จ่ายเงิน (M-Pay) · ติดตาม (M-Track) · พร้อมรับ (M-Ready) · ให้คะแนน (M-Review)
  * การโหลดและการอัปเดตทุก 6 วินาทีอยู่ใน OrderPage · เหมือน iOS Views/PhoneOrder.swift */
+import { NewQr } from "@/features/customer/components/NewQr.tsx";
 import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
@@ -144,7 +145,8 @@ function Pay({ data, qrLive, reload, error }: Props) {
       if (fileRef.current) fileRef.current.value = "";
     }
   }
-  const qr = `/api/orders/${order.id}/qr.svg`;
+  // ขอ QR ใหม่แล้วรูปต้องโหลดใหม่ (ร้านอาจเปลี่ยนพร้อมเพย์)
+  const qr = `/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}`;
   return (
     <>
       <div className="phone-body">
@@ -161,6 +163,7 @@ function Pay({ data, qrLive, reload, error }: Props) {
               {t("ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป")}
             </p>
           )}
+          {!qrLive && data.live?.renew && <NewQr orderId={order.id} onDone={reload} className="ph-btn soft s42" />}
           {shop.promptpay_name && <strong className="who">{shop.promptpay_name}</strong>}
           <span className="ph-sub">
             {t("พร้อมเพย์")} {promptpay_hint}
