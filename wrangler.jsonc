@@ -14,7 +14,8 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     // /shop และ /admin: worker ส่งต่อไปเว็บร้านค้า/แอดมิน (ดู worker/index.ts oldPathRedirect)
-    "run_worker_first": ["/api/*", "/shop", "/shop/*", "/admin", "/admin/*"],
+    // /web: เว็บกลาง HTML จากเซิร์ฟเวอร์ (worker/site)
+    "run_worker_first": ["/api/*", "/shop", "/shop/*", "/admin", "/admin/*", "/web", "/web/*"],
   },
   "d1_databases": [
     {
