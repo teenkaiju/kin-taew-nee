@@ -22,7 +22,16 @@ export const BACKUP_SKIP = [
 ];
 
 /** ตารางที่ล้างตอนกู้คืน (อ้างถึงผู้ใช้/ร้านแต่ไม่ได้สำรอง) — ทุกคนต้องเข้าระบบใหม่ · slip_blobs ไม่ล้าง (รูปที่ยังไม่ย้ายไป R2) */
-export const RESTORE_CLEAR = ["sessions", "app_grants", "staff_invites", "push_subscriptions", "apns_tokens", "live_activities", "rate_limits"];
+export const RESTORE_CLEAR = [
+  "sessions",
+  "app_grants",
+  "staff_invites",
+  "push_subscriptions",
+  "apns_tokens",
+  "live_activities",
+  "widget_tokens",
+  "rate_limits",
+];
 
 export const backupTable = (name: string) => !BACKUP_SKIP.includes(name) && !name.startsWith("sqlite_") && !name.startsWith("_cf_");
 
