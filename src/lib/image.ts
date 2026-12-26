@@ -1,5 +1,6 @@
 import { slipDateText } from "@/lib/slip-check.ts";
 import { t } from "@/lib/i18n.ts";
+import { readSlipWords } from "@/lib/slip-ocr.ts";
 /**
  * อ่าน QR บนรูปสลิปในเครื่องลูกค้า (ต้องอ่านได้จึงส่งสลิปได้ เซิร์ฟเวอร์ตรวจ CRC ธนาคาร และกันซ้ำอีกชั้น)
  * ใช้ BarcodeDetector ของเบราว์เซอร์ก่อน (Android/Chrome) ถ้าไม่มีค่อยโหลด jsQR (แยกไฟล์ โหลดเมื่อจำเป็น, ไม่พึ่ง CDN ภายนอก)
@@ -136,12 +137,16 @@ export async function readSlipQr(file: File): Promise<string | null> {
 
 /** อ่าน QR บนสลิป ย่อรูป แล้วส่งไปที่ path (ใช้ทั้งสลิปออเดอร์และสลิปเติม Token) */
 export async function uploadSlip<T = unknown>(path: string, file: File): Promise<T> {
+  // สลิปออเดอร์: อ่านตัวหนังสือบนรูปในเครื่องไปพร้อมกัน (อ่านไม่ทันหรือไม่ได้ = ส่งแค่รูป)
+  const reading = /^\/orders\/[^/]+\/slip$/.test(path) ? readSlipWords(file) : null;
   const qr = await readSlipQr(file);
   // ต้องอ่าน QR บนสลิปได้ (ระบบใช้ข้อมูล QR อ้างอิง) — ไม่ต้องอัปโหลดรูปถ้าอ่านไม่ได้
   if (!qr) throw new Error(SLIP_QR_HELP());
   const form = new FormData();
   form.append("file", await compressSlip(file));
   form.append("qr", qr);
+  const words = await reading;
+  if (words) form.append("text", words);
   const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin" });
   const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string; slip_date?: string; expected_date?: string };
   if (!res.ok) {

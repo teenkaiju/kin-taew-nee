@@ -422,8 +422,30 @@ enum SlipReader {
         guard let qr = readQR(image) else {
             throw APIError(status: 0, message: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)", code: nil, needs: false)
         }
+        // อ่านตัวหนังสือบนสลิปในเครื่อง ให้เซิร์ฟเวอร์เทียบยอด ชื่อผู้รับ และเวลา (อ่านไม่ได้ = ส่งแค่รูป)
+        let text = await readText(image)
         sending()
-        try await APIClient.shared.uploadSlip(orderId: orderId, image: ImageEncoder.slip(image), qr: qr)
+        try await APIClient.shared.uploadSlip(orderId: orderId, image: ImageEncoder.slip(image), qr: qr, text: text)
+    }
+
+    /// ตัวหนังสือบนสลิปทีละบรรทัดจากบนลงล่าง · ข้อความแถวเดียวกัน (ป้ายซ้าย ค่าขวา) รวมเป็นบรรทัดเดียว
+    static func readText(_ image: UIImage) async -> String? {
+        guard let cg = image.cgImage else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            let known = (try? request.supportedRecognitionLanguages()) ?? []
+            request.recognitionLanguages = ["th-TH", "en-US"].filter(known.contains)
+            try? VNImageRequestHandler(cgImage: cg, options: [:]).perform([request])
+            let words = (request.results ?? []).compactMap { r in r.topCandidates(1).first.map { (r.boundingBox, $0.string) } }.sorted { $0.0.midY > $1.0.midY }
+            var rows: [[(CGRect, String)]] = []
+            for w in words {
+                if let first = rows.last?.first, abs(first.0.midY - w.0.midY) < min(first.0.height, w.0.height) / 2 { rows[rows.count - 1].append(w) } else { rows.append([w]) }
+            }
+            let text = rows.map { $0.sorted { $0.0.minX < $1.0.minX }.map(\.1).joined(separator: " ") }.joined(separator: "\n")
+            return text.isEmpty ? nil : String(text.prefix(4000))
+        }.value
     }
 
     static func readQR(_ image: UIImage) -> String? {
@@ -434,6 +456,44 @@ enum SlipReader {
         return request.results?.compactMap(\.payloadStringValue).first
     }
 }
+
+#if DEBUG
+/// วาดสลิปตัวอย่างแล้วอ่านด้วย SlipReader.readText ไว้ตรวจว่าอ่านไทยได้จริงบนเครื่อง: -ktn.slipRead YES
+struct SlipReadCheck: View {
+    static let on = UserDefaults.standard.string(forKey: "ktn.slipRead") != nil
+    @State private var text = "กำลังอ่าน"
+
+    private static let sample: UIImage = {
+        let rows: [(String, String, CGFloat)] = [
+            ("ตัวอย่าง (ไม่ใช่สลิปจริง)", "", 34), ("โอนเงินสำเร็จ", "", 60), ("26 ธ.ค. 69  12:03 น.", "", 42), ("น.ส. มะลิ ท", "", 46), ("xxx-x-x4821-x", "", 38),
+            ("นาย สมชาย ใ***", "", 46), ("เลขที่รายการ:", "016360120355APP08417", 38), ("จำนวน:", "179.00 บาท", 46), ("ค่าธรรมเนียม:", "0.00 บาท", 38),
+        ]
+        let size = CGSize(width: 1080, height: 1000)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { c in
+            UIColor(red: 0.89, green: 0.94, blue: 0.9, alpha: 1).setFill()
+            c.fill(CGRect(origin: .zero, size: size))
+            var y: CGFloat = 40
+            for (l, r, n) in rows {
+                let a: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: n), .foregroundColor: UIColor(white: 0.2, alpha: 1)]
+                (l as NSString).draw(at: CGPoint(x: 60, y: y), withAttributes: a)
+                (r as NSString).draw(at: CGPoint(x: 1020 - (r as NSString).size(withAttributes: a).width, y: y), withAttributes: a)
+                y += n * 2
+            }
+        }
+    }()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Image(uiImage: Self.sample).resizable().scaledToFit()
+            Text(text).font(.system(size: 15, design: .monospaced))
+        }
+        .padding()
+        .task { text = await SlipReader.readText(Self.sample) ?? "อ่านไม่ได้" }
+    }
+}
+#endif
 
 /// แสดง SVG (QR) ด้วย WKWebView
 /// เก็บ WKWebView ที่แสดง QR อยู่ ไว้ถ่ายเป็นรูปตอนกดบันทึก

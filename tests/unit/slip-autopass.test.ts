@@ -41,8 +41,10 @@ function fakeR2() {
 /** Workers AI ปลอม: ตอบยอดเงินบนสลิปตามที่ตั้ง (null = อ่านไม่ได้) */
 let slipBaht: number | null = 50;
 let slipExtra: Record<string, string> = {};
+let aiRuns = 0;
 const fakeAI = {
   async run() {
+    aiRuns++;
     return { response: JSON.stringify({ amount: slipBaht, ...slipExtra }) };
   },
 };
@@ -50,6 +52,7 @@ const fakeAI = {
 beforeEach(() => {
   slipBaht = 50;
   slipExtra = {};
+  aiRuns = 0;
   const db = makeD1();
   raw = db.raw;
   ip = `10.1.0.${++ipN}`;
@@ -251,4 +254,25 @@ test("ข้อมูลในรูปตรงทุกข้อ → ผ่า
   const check = JSON.parse(orderRow(s.id).slip_check);
   assert.deepEqual(check.cross, { ref: "match", payee: "match", time: "match" });
   assert.equal(check.auto_passed, true);
+});
+
+test("เครื่องลูกค้าอ่านสลิปมาให้แล้ว → ไม่เรียก AI และใช้ยอดจากข้อความนั้น", async () => {
+  const s = await setup();
+  const ref = scbRef(bkkDate(s.t), "DV");
+  const form = slipForm(slipPayload("014", ref));
+  form.append("text", `โอนเงินสำเร็จ\nรหัสอ้างอิง: ${ref}\nไปยัง\nนาย ทดสอบ ใ***\nจำนวนเงิน 50.00\nค่าธรรมเนียม 0.00`);
+  await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, form);
+  const check = JSON.parse(orderRow(s.id).slip_check);
+  assert.equal(aiRuns, 0);
+  assert.equal(check.amount_read, 5000);
+  assert.deepEqual(check.cross, { ref: "match", payee: "match", time: null });
+  assert.equal(check.auto_passed, true);
+});
+
+test("ข้อความสั้นเกิน (อ่านไม่ออก) → อ่านด้วยวิธีเดิม", async () => {
+  const s = await setup();
+  const form = slipForm(slipPayload("014", scbRef(bkkDate(s.t), "SH")));
+  form.append("text", "??");
+  await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, form);
+  assert.equal(aiRuns, 1);
 });
