@@ -20,7 +20,7 @@ struct KinTaewNeeApp: App {
                     UpdateRequiredView(rule: rule) { await updater.check() }
                 } else {
                     #if DEBUG
-                    if WidgetGallery.on { WidgetGallery() } else if LiveGallery.kind != nil { LiveGallery() } else { RootView() }
+                    if SlipReadCheck.on { SlipReadCheck() } else if WidgetGallery.on { WidgetGallery() } else if LiveGallery.kind != nil { LiveGallery() } else { RootView() }
                     #else
                     RootView()
                     #endif

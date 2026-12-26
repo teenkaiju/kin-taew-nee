@@ -115,6 +115,15 @@ final class PhoneTests: XCTestCase {
         shot("06-search-shops")
     }
 
+    /// อ่านตัวหนังสือบนสลิปในเครื่อง: ยอดและเลขอ้างอิงต้องครบ (รูปวาดเอง ไม่ใช่สลิปจริง)
+    func testASlipRead() {
+        launch(login: false, ["-ktn.slipRead", "YES"])
+        sees("016360120355APP08417", "เลขอ้างอิง")
+        sees("179.00", "ยอดเงิน")
+        shot("12-slip-read")
+        sees("สมชาย", "ชื่อผู้รับ")
+    }
+
     /// แจ้งเตือนสด: ภาพรวมทุกขั้น แล้วขึ้นจริงบนเกาะและหน้าจอล็อก · ชื่อขึ้นต้น A ให้รันก่อนข้อที่ทำให้ออเดอร์จบ
     func testALive() {
         launch(login: false, ["-ktn.widgets", "YES"])

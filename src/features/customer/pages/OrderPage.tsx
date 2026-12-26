@@ -6,6 +6,7 @@ import { api, baht, METHOD_TH, STATUS_TH, timeTH, OFFLINE } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
 import { BackBar, ErrorBox, LoadError, Loading } from "@/components/ui.tsx";
 import { uploadSlip } from "@/lib/image.ts";
+import { closeSlipReader, warmSlipReader } from "@/lib/slip-ocr.ts";
 import RefundBlock, { type CustomerRefund } from "@/features/customer/components/RefundBlock.tsx";
 import { DisputeConsent } from "@/components/DisputeConsent.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
@@ -177,6 +178,13 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   useEffect(() => {
     if (data) setPaying(orderId, payingNow);
   }, [orderId, payingNow, !!data]);
+  // หน้าจ่ายเงิน: โหลดตัวอ่านสลิปไว้ก่อน จะได้ไม่ต้องรอตอนแนบ
+  const paySlip = !!data && ["pending_payment", "awaiting_slip"].includes(data.order.status) && data.order.pay_method !== "payshop";
+  useEffect(() => {
+    if (!paySlip) return;
+    warmSlipReader();
+    return closeSlipReader;
+  }, [paySlip]);
   useEffect(() => () => setPaying(orderId, false), [orderId]);
   const live = !(data && TERMINAL.includes(data.order.status) && (!data.refund || data.refund.status === "done"));
   usePolling(load, 6000, live);

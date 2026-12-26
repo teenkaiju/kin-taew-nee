@@ -22,6 +22,7 @@ import {
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
 import { bkkDate, slipCheck, slipDate, slipDateMatches } from "../../shared/slip.ts";
 import { amountMatches } from "../../shared/slip-amount.ts";
+import { readSlipText, SLIP_TEXT_MIN } from "../../shared/slip-read.ts";
 import { crossBad, crossCheck } from "../../shared/slip-cross.ts";
 import { listedSql, notSuspendedSql } from "../../shared/shop-hold.ts";
 import { bkkYmd, closureOn, methodsOff, parseClosures, partClosureAt } from "../../shared/closures.ts";
@@ -809,8 +810,13 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
 
   const late = t > order.qr_expires_at;
   const base = slipCheck(slipQr, { late, date });
-  // ยอดเงินบนรูปสลิป (QR ไม่มียอด จึงอ่านจากรูปด้วย Workers AI) · อ่านไม่ได้ = null
-  const { amount: amountRead, text } = await readSlip(c.env, buf, file.type);
+  // ยอดเงินบนรูปสลิป (QR ไม่มียอด จึงอ่านจากรูป) · อ่านไม่ได้ = null
+  // เครื่องลูกค้าอ่านตัวหนังสือมาให้แล้ว (OCR) ก็ไม่ต้องใช้ AI · แอปที่ยังไม่ส่ง text มา = อ่านด้วย Workers AI เหมือนเดิม
+  const seen = form.get("text");
+  const { amount: amountRead, text } =
+    typeof seen === "string" && seen.trim().length >= SLIP_TEXT_MIN
+      ? readSlipText(seen, { qr: slipQr, payee: found.shop.promptpay_name, shopName: found.shop.name })
+      : await readSlip(c.env, buf, file.type);
   const amountOk = amountMatches(amountRead, order.total);
   // เทียบตัวหนังสือบนรูปกับ QR ชื่อบัญชีร้าน และเวลาที่สั่ง: ไม่ตรง = ให้ร้านตรวจเพิ่ม ไม่ปฏิเสธเอง
   const cross = crossCheck(text, { qr: slipQr, payee: found.shop.promptpay_name, shopName: found.shop.name, orderedAt: order.created_at, sentAt: t });

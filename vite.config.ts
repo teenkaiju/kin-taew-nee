@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 
 const dir = (p: string) => fileURLToPath(new URL(p, import.meta.url));
@@ -21,10 +21,26 @@ function buildCommit(): string {
   }
 }
 
+// ตัวอ่านตัวหนังสือบนสลิป (src/lib/slip-ocr.ts): คัดลอกจาก node_modules มาไว้บนเว็บเราเอง ไม่พึ่ง CDN
+// เปลี่ยนรุ่นแพ็กเกจแล้วต้องเปลี่ยนเลขโฟลเดอร์ทั้งที่นี่และใน slip-ocr.ts (ไฟล์เก็บในเครื่องลูกค้าถาวร)
+const OCR = "ocr/7";
+const slipOcrFiles = {
+  name: "slip-ocr-files",
+  writeBundle() {
+    const out = dir(`./dist/client/${OCR}/`);
+    mkdirSync(out, { recursive: true });
+    const from = (p: string) => dir(`./node_modules/${p}`);
+    copyFileSync(from("tesseract.js/dist/worker.min.js"), `${out}worker.min.js`);
+    for (const core of ["lstm", "simd-lstm", "relaxedsimd-lstm"])
+      copyFileSync(from(`tesseract.js-core/tesseract-core-${core}.wasm.js`), `${out}tesseract-core-${core}.wasm.js`);
+    for (const lang of ["tha", "eng"]) copyFileSync(from(`@tesseract.js-data/${lang}/4.0.0_best_int/${lang}.traineddata.gz`), `${out}${lang}.traineddata.gz`);
+  },
+};
+
 // เขียนโค้ดแบบ React แต่ตอน build ใช้ preact/compat แทน react-dom เพื่อให้ไฟล์เล็กลง (~200KB → ~20KB)
 // อยากกลับไปใช้ react-dom จริง ลบ resolve.alias ออกได้เลย
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), slipOcrFiles],
   define: {
     __KTN_WEB_VERSIONS__: JSON.stringify({ customer: versions.customer.version, shop: versions.shop.version, admin: versions.admin.version }),
     __KTN_WEB_COMMIT__: JSON.stringify(buildCommit()),
