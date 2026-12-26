@@ -22,16 +22,18 @@ export function plate(): Money {
 export const satang = (v: number) => Math.round(v * 100);
 const year = (month: string) => Number(month.slice(0, 4)) + 543;
 
-export type NoteCtx = { free: number; grace: number; now: number };
+/** billing = แอดมินเปิดระบบคิดเงินอยู่ */
+export type NoteCtx = { free: number; grace: number; now: number; billing: boolean };
 
 const TEXT: Record<string, (c: NoteCtx) => string[]> = {
-  free: ({ free, grace, now }) => {
+  free: ({ free, grace, now, billing }) => {
     const m = bkkMonth(now);
     const last = freeUntil(m, free)!;
     const paid = addMonths(last, 1);
     const bill = addMonths(paid, 1);
     const f = (x: string) => `${thaiMonthShort(x)} ${year(x)}`;
     return [
+      ...(billing ? [] : ["<strong>ตอนนี้ยังไม่เริ่มเก็บค่าบริการจากทุกร้าน</strong> ก่อนเริ่มเก็บจะแจ้งในแอป เงื่อนไขด้านล่างใช้เมื่อเริ่มเก็บแล้ว"]),
       `<strong>ใช้ฟรี ${free} เดือน</strong> สำหรับร้านใหม่ทุกร้านที่ทีมงานอนุมัติ ไม่ต้องใส่โค้ด`,
       `นับเป็นเดือนเต็ม เริ่มเดือนถัดจากเดือนที่อนุมัติ และเดือนที่อนุมัติก็ไม่คิดค่าบริการ เช่น อนุมัติภายใน ${f(m)} ใช้ฟรีถึงสิ้นเดือน ${f(last)} เดือนแรกที่คิดค่าบริการคือ ${f(paid)} และบิลใบแรกออกวันที่ 1 ${f(bill)}`,
       "ได้หนึ่งครั้งต่อร้าน ถ้ามีโค้ดใช้ฟรีจากทีมงาน จะได้จำนวนเดือนที่มากกว่า ไม่นำมาบวกกัน",

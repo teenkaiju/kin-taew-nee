@@ -31,6 +31,7 @@ export type TokenData = {
     first_month: boolean;
     free?: boolean;
     free_until?: string | null;
+    billing_on?: boolean;
     estimate: { tier: number; fee: number };
     tier: number;
     next_at: number | null;
@@ -130,13 +131,15 @@ export default function TokensPage() {
           <h2 id="tk-b">{t("ค่าบริการเดือนนี้")}</h2>
           <strong className="big">{p.free ? t("ฟรี") : t("{0} บาท", { 0: n(p.estimate.fee) })}</strong>
           <span className="muted">
-            {p.free && p.free_until
-              ? t("ใช้ฟรีถึงสิ้นเดือน {0} · ขายสำเร็จ {1} ออเดอร์", { 0: monthYear(p.free_until), 1: n(p.completed) })
-              : p.first_month
-                ? t("เดือนแรก · ขายสำเร็จ {0} ออเดอร์", { 0: n(p.completed) })
-                : p.next_at
-                  ? t("ขายสำเร็จ {0} ออเดอร์ · ครบ {1} เป็น {2} บาท", { 0: n(p.completed), 1: n(p.next_at), 2: n(p.next_fee!) })
-                  : t("ขายสำเร็จ {0} ออเดอร์ · ขั้นสูงสุดแล้ว", { 0: n(p.completed) })}
+            {p.free && !p.free_until
+              ? t("ตอนนี้ยังไม่คิดค่าบริการ · ขายสำเร็จ {0} ออเดอร์", { 0: n(p.completed) })
+              : p.free && p.free_until
+                ? t("ใช้ฟรีถึงสิ้นเดือน {0} · ขายสำเร็จ {1} ออเดอร์", { 0: monthYear(p.free_until), 1: n(p.completed) })
+                : p.first_month
+                  ? t("เดือนแรก · ขายสำเร็จ {0} ออเดอร์", { 0: n(p.completed) })
+                  : p.next_at
+                    ? t("ขายสำเร็จ {0} ออเดอร์ · ครบ {1} เป็น {2} บาท", { 0: n(p.completed), 1: n(p.next_at), 2: n(p.next_fee!) })
+                    : t("ขายสำเร็จ {0} ออเดอร์ · ขั้นสูงสุดแล้ว", { 0: n(p.completed) })}
           </span>
           {!p.free && !p.first_month && p.next_at && (
             <progress className="sa-meter" max={p.next_at} value={Math.min(p.completed, p.next_at)} aria-label={t("ออเดอร์สำเร็จ")} />

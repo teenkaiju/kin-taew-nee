@@ -14,6 +14,8 @@ type Settings = {
   ad_order_price: number;
   banner_price: number;
   banner_slots: number;
+  /** เดือนแรกที่คิด "YYYY-MM" · ว่าง = ปิดอยู่ */
+  billing_from: string;
   fee_grace_days: number;
   free_months: number;
   referral_tokens: number;
@@ -218,6 +220,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
         <ErrorBox message={error} />
         <div className="adm-split wide">
           <PayoutForm settings={data.settings} onSaved={() => (toast(t("บันทึกบัญชีรับเงินแล้ว")), load())} onError={setError} />
+          <BillingSwitch settings={data.settings} onSaved={load} onError={setError} />
           <GraceForm settings={data.settings} onSaved={() => (toast(t("บันทึกการตั้งค่าแล้ว")), load())} onError={setError} />
           <ShopCodes onError={setError} />
           <ReferralForm settings={data.settings} onSaved={() => (toast(t("บันทึกการตั้งค่าแล้ว")), load())} onError={setError} />
@@ -232,6 +235,11 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
         </Link>
       </PageHead>
       <ErrorBox message={error} />
+      {!data.settings.billing_from && (
+        <Note tone="warn" icon="warn">
+          {t("ระบบคิดเงินค่าบริการปิดอยู่ ยังไม่มีร้านไหนถูกเก็บเงิน")} <Link href="/admin/settings">{t("เปิดในหน้าการตั้งค่า")}</Link>
+        </Note>
+      )}
       {data.pending_banners.length > 0 && (
         <Note tone="warn" icon="warn">
           {t("มีแบนเนอร์รอตรวจ {0} อัน", { 0: data.pending_banners.length })} <Link href="/admin/banners">{t("ไปหน้าแบนเนอร์โฆษณา")}</Link>
@@ -245,7 +253,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
             <span className="small muted">
               {data.settings.free_months > 0 ? t("ร้านใหม่ฟรี {0} เดือน", { 0: data.settings.free_months }) : t("ร้านใหม่: เดือนแรกคิด 100฿")}
             </span>
-            <button className="btn sm" onClick={() => act("/admin/billing/run", {}, t("ออกบิลและแจ้งร้านแล้ว"))}>
+            <button className="btn sm" disabled={!data.settings.billing_from} onClick={() => act("/admin/billing/run", {}, t("ออกบิลและแจ้งร้านแล้ว"))}>
               {t("ออกบิลตอนนี้")}
             </button>
           </span>
@@ -422,6 +430,55 @@ function PayoutForm({ settings, onSaved, onError }: { settings: Settings; onSave
         </button>
         <span className="adm-help">{t("การเปลี่ยนเลขบัญชีถูกบันทึกในบันทึกการกระทำ")}</span>
       </div>
+    </section>
+  );
+}
+
+/** เปิดปิดระบบคิดเงินค่าบริการทั้งระบบ (เจ้าของสั่ง 27 ธ.ค. 2569) */
+function BillingSwitch({ settings, onSaved, onError }: { settings: Settings; onSaved: () => void; onError: (m: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const from = settings.billing_from;
+  const next = nextMonth(new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7));
+  async function flip() {
+    const ok = await ask(
+      from
+        ? {
+            title: t("ปิดระบบคิดเงิน?"),
+            body: t("หยุดออกบิลและหยุดทวงทุกร้าน ร้านที่ถูกปิดเพราะค้างจ่ายกลับมาเปิดได้ เดือนนี้ไม่คิดเงิน และจะไม่คิดย้อนหลัง"),
+            ok: t("ปิดระบบคิดเงิน"),
+            danger: true,
+          }
+        : {
+            title: t("เปิดระบบคิดเงิน?"),
+            body: t("เริ่มคิดเดือน {0} บิลแรกออกวันที่ 1 {1} ร้านที่ยังอยู่ในช่วงใช้ฟรีได้ฟรีจนครบ ร้านที่ไม่มีช่วงฟรีแล้วจะได้รับแจ้งเตือนทันที", {
+              0: thMonth(next),
+              1: thMonth(nextMonth(next)),
+            }),
+            ok: t("เปิดระบบคิดเงิน"),
+          }
+    );
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await api("/admin/billing/switch", { method: "POST", json: { on: !from } });
+      toast(from ? t("ปิดระบบคิดเงินแล้ว") : t("เปิดระบบคิดเงินแล้ว"));
+      onSaved();
+    } catch (e: any) {
+      onError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="adm-card" aria-labelledby="bsw-h">
+      <h2 id="bsw-h">{t("ระบบคิดเงินค่าบริการ")}</h2>
+      <strong role="status">{from ? t("เปิดอยู่ คิดตั้งแต่เดือน {0}", { 0: thMonth(from) }) : t("ปิดอยู่ ไม่เก็บเงินร้านไหน")}</strong>
+      <div className="adm-actions">
+        <button className={`btn ${from ? "danger" : "primary"}`} disabled={busy} onClick={flip}>
+          {from ? t("ปิดระบบคิดเงิน") : t("เปิดระบบคิดเงิน")}
+        </button>
+      </div>
+      <span className="adm-help">{t("เฉพาะค่าบริการรายเดือน ไม่เกี่ยวกับโฆษณาและ Token")}</span>
     </section>
   );
 }

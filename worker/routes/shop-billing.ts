@@ -7,7 +7,7 @@ import { ownShopOf } from "../services/shops.ts";
 import { getSlip, isImageBytes, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
 import { getSettings } from "../services/tokens.ts";
 import { activeBanners, adMinDailyBudget, bannerSlotsUsed, bannerStats, bookBanner, BANNER_DAYS, setBannerBudget, stopBanner } from "../services/ads.ts";
-import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
+import { bkkDay, bkkMonth, monthStart, nextMonth, prevMonth } from "../lib/bkk-time.ts";
 import { feeForMonth, isFreeMonth, platformTier } from "../lib/platform-fee.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
@@ -87,7 +87,10 @@ billing.get("/tokens", async (c) => {
   const completed = monthRow?.n ?? 0;
   const firstMonth = (s.approved_at ?? 0) >= monthStart(month);
   const tier = platformTier(completed);
-  const free = isFreeMonth(month, s.free_until);
+  // เปิดคิดเงินแล้วแต่ยังไม่ถึงเดือนที่เริ่ม = ฟรีถึงเดือนก่อนเริ่ม · ปิดอยู่ = ฟรีไม่มีกำหนด (free_until ว่าง)
+  const from = settings.billing_from;
+  const until = !from ? null : [s.free_until ?? "", prevMonth(from)].sort()[1];
+  const free = !from || isFreeMonth(month, until);
   return c.json({
     balance: s.token_balance,
     fee_overdue: !!s.fee_overdue,
@@ -99,7 +102,8 @@ billing.get("/tokens", async (c) => {
       // ค่าบริการเป็นบาท ไม่หักจาก Token
       unit: "baht",
       free,
-      free_until: s.free_until ?? null,
+      free_until: until,
+      billing_on: !!from,
       estimate: free ? { tier: 0, fee: 0 } : feeForMonth(completed, firstMonth),
       ...tier,
       history: fees.results,

@@ -6,7 +6,7 @@ import worker from "../../worker/index.ts";
 import { crc16, tlv } from "../../worker/lib/emv.ts";
 import { bkkMonth, monthStart, nextMonth, prevMonth } from "../../worker/lib/bkk-time.ts";
 import { addMonths, freeUntil, isFreeMonth } from "../../worker/lib/platform-fee.ts";
-import { addFreeMonths, ensureFeesForMonth, refreshOverdue, rejectBillSlip, tellBills } from "../../worker/services/billing.ts";
+import { addFreeMonths, ensureFeesForMonth, refreshOverdue, rejectBillSlip, runDailyBilling, setBilling, tellBills } from "../../worker/services/billing.ts";
 import { bkkDate } from "../../shared/slip.ts";
 import { isShopOpen, nextOpenAt } from "../../shared/hours.ts";
 import { SHOP_TERMS_VERSION } from "../../shared/terms.ts";
@@ -38,7 +38,11 @@ beforeEach(() => {
       "INSERT INTO shops (id, owner_id, name, promptpay_id, promptpay_name, status, created_at, approved_at) VALUES ('s1', 'u1', 'ร้านทดสอบ', '0800000000', 'ทดสอบ', 'approved', ?, ?)"
     )
     .run(NOW, monthStart(addMonths("2026-01", 0)));
-  raw.prepare("INSERT OR REPLACE INTO platform_settings (key, value) VALUES ('topup_promptpay_id', '0811111111'), ('topup_promptpay_name', 'บัญชีทดสอบ')").run();
+  raw
+    .prepare(
+      "INSERT OR REPLACE INTO platform_settings (key, value) VALUES ('topup_promptpay_id', '0811111111'), ('topup_promptpay_name', 'บัญชีทดสอบ'), ('billing_from', '2026-01')"
+    )
+    .run();
   raw.prepare("UPDATE shops SET token_balance = 500").run();
 });
 
@@ -250,4 +254,45 @@ test("โค้ดใช้ฟรี: ใส่ตอนสมัคร มี�
   raw.prepare("UPDATE shops SET free_until = '2020-01' WHERE id = ?").run(made.json.id);
   await boss("POST", `/api/admin/shops/${made.json.id}/decision`, { decision: "approve" });
   assert.equal(row().free_until, "2020-01");
+});
+
+const setFrom = (v: string) => raw.prepare("INSERT OR REPLACE INTO platform_settings (key, value) VALUES ('billing_from', ?)").run(v);
+
+test("ปิดระบบคิดเงิน (ค่าเริ่มต้น): ไม่ออกบิล ไม่แจ้ง และเปิดทีหลังไม่คิดย้อน", async () => {
+  raw.prepare("DELETE FROM platform_settings WHERE key = 'billing_from'").run();
+  await runDailyBilling(env);
+  assert.deepEqual([fee().status, fee().fee, fee().free, fee().pay_token], ["waived", 0, 1, null]);
+  assert.equal(await setBilling(env, true), true);
+  assert.equal(await setBilling(env, true), false);
+  // เริ่มเดือนถัดไป: เดือนนี้ยังไม่คิด
+  await ensureFeesForMonth(env, THIS);
+  const rows = raw
+    .prepare("SELECT month, fee, free FROM platform_fees ORDER BY month")
+    .all()
+    .map((x) => ({ ...(x as object) }));
+  assert.deepEqual(rows, [
+    { month: LAST, fee: 0, free: 1 },
+    { month: THIS, fee: 0, free: 1 },
+  ]);
+  await ensureFeesForMonth(env, nextMonth(THIS));
+  const next = raw.prepare("SELECT fee, free FROM platform_fees WHERE month = ?").get(nextMonth(THIS)) as { fee: number; free: number };
+  assert.deepEqual([next.fee, next.free], [100, 0]);
+});
+
+test("ปิดระหว่างที่ร้านค้างจ่าย: ร้านกลับมาเปิดได้ · เปิดใหม่ได้เวลาจ่ายเต็มก่อนถูกปิดอีก", async () => {
+  await ensureFeesForMonth(env, LAST);
+  raw.prepare("UPDATE platform_fees SET due_at = ?").run(NOW - 86400);
+  await refreshOverdue(env);
+  assert.equal(shop().fee_overdue, 1);
+  await setBilling(env, false);
+  assert.equal(shop().fee_overdue, 0);
+  await runDailyBilling(env);
+  assert.equal(shop().fee_overdue, 0);
+  assert.equal(await tellBills(env), 0);
+  await setBilling(env, true);
+  await refreshOverdue(env);
+  assert.equal(fee().status, "unpaid");
+  assert.ok(fee().due_at >= NOW + 6 * 86400);
+  assert.equal(shop().fee_overdue, 0);
+  setFrom("2026-01");
 });

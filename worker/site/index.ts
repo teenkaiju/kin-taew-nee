@@ -26,7 +26,7 @@ export async function siteFetch(request: Request, env: Env): Promise<Response> {
   if (url.pathname.endsWith("/")) return new Response(null, { status: 301, headers: { Location: url.pathname.replace(/\/+$/, "") + url.search } });
   const t = Math.floor(Date.now() / 1000);
   const [settings, info] = await Promise.all([getSettings(env), siteInfo(env)]);
-  const c = { free: settings.free_months, grace: settings.fee_grace_days, now: t };
+  const c = { free: settings.free_months, grace: settings.fee_grace_days, now: t, billing: !!settings.billing_from };
   let html: string | null = null;
   const slug = /^\/web\/news\/([a-z0-9-]{1,60})$/.exec(url.pathname)?.[1];
   if (url.pathname === "/web") html = homePage(info, c, await livePosts(env, t, 3));

@@ -79,13 +79,15 @@ test("ทุกหน้าเปิดได้ มีหมายเหตุ 
 
 test("หมายเหตุใช้ฟรีมาจากค่าที่ตั้งในระบบ · ตั้งเป็น 0 แล้วไม่มีคำว่าฟรี", async () => {
   const at = Date.UTC(2026, 11, 27) / 1000;
-  const n = notebook({ free: 3, grace: 7, now: at });
+  const n = notebook({ free: 3, grace: 7, now: at, billing: true });
   n.ref("free");
   const html = n.render();
   assert.match(html, /ใช้ฟรีถึงสิ้นเดือน มี\.ค\. 2570/);
   assert.match(html, /เดือนแรกที่คิดค่าบริการคือ เม\.ย\. 2570/);
   assert.match(html, /วันที่ 1 พ\.ค\. 2570/);
   assert.match(html, /เวลาจ่าย 7 วัน/);
+  assert.doesNotMatch(html, /ยังไม่เริ่มเก็บ/);
+  assert.match((await get("/web/shops")).html, /ตอนนี้ยังไม่เริ่มเก็บค่าบริการ/);
   const shops = async () => (await get("/web/shops")).html;
   assert.match(await shops(), /ใช้ฟรี 3 เดือน/);
   raw.prepare("INSERT INTO platform_settings (key, value) VALUES ('free_months', '0') ON CONFLICT(key) DO UPDATE SET value = '0'").run();
