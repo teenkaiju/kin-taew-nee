@@ -258,6 +258,9 @@ struct OrderDetail: Decodable {
         /// คนส่งถึงจุดส่งแล้ว เรียกให้ออกมารับ
         var arrivedAt: Int? = nil
 
+        /// ยอด 0 บาท: ไม่ต้องจ่าย ไม่มีสลิป ไม่มีเงินให้คืน
+        var free: Bool { total == 0 }
+
         /// ใบเสร็จออกได้เมื่อจ่ายแล้ว (ร้านยืนยันเงินเข้า)
         var hasReceipt: Bool { paidAt != nil && !["pending_payment", "awaiting_slip"].contains(status) }
     }

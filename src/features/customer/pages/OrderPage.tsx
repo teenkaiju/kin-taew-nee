@@ -1,3 +1,5 @@
+import type { LiveState } from "@shared/live.ts";
+import { NewQr } from "@/features/customer/components/NewQr.tsx";
 import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH, OFFLINE } from "@/lib/api.ts";
@@ -79,6 +81,8 @@ export type OrderData = {
     pickup_at?: number | null;
     slip_check?: { auto_passed?: boolean; amount_read?: number | null; amount_match?: boolean | null } | null;
   };
+  /** ขั้นของแจ้งเตือนสด (shared/live.ts) · renew = ขอ QR ใหม่ได้เมื่อหมดอายุ */
+  live?: LiveState | null;
   queue: { no: number; ahead: number; wait_min: number; calling: number | null; slip_wait_min?: number | null } | null;
   items: {
     id: string;
@@ -414,6 +418,7 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
           {t("QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป")}
         </div>
       )}
+      {!qrLive && data.live?.renew && <NewQr orderId={order.id} onDone={onDone} />}
       <div className="pay-card">
         <span className="small muted">
           {t("โอนเข้าพร้อมเพย์ของ")} {shop.name}
@@ -421,13 +426,13 @@ function PayBlock({ data, left, qrLive, onDone, children }: { data: OrderData; l
         <span style={{ fontSize: 32, fontWeight: 600 }}>{baht(order.total)}</span>
         {qrLive && (
           <div className="qr-box">
-            <img src={`/api/orders/${order.id}/qr.svg`} alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(order.total) })} />
+            <img src={`/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}`} alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(order.total) })} />
           </div>
         )}
         <span className="small muted">
           {t("พร้อมเพย์")} {promptpay_hint} · {shop.promptpay_name}
         </span>
-        {qrLive && <SaveQrButton url={`/api/orders/${order.id}/qr.svg`} name={`qr-${order.code}`} />}
+        {qrLive && <SaveQrButton url={`/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}`} name={`qr-${order.code}`} />}
       </div>
       <ErrorBox message={error} />
       <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
@@ -715,7 +720,11 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
           {order.delivery_note ? ` · ${order.delivery_note}` : ""}
         </span>
         <span key={order.status} className={`s${prev ? " an-up" : ""}`}>
-          {order.status === "slip_review" && order.slip_check?.auto_passed ? t("สลิปผ่านแล้ว · รอร้านรับออเดอร์") : STATUS_TH[order.status]}
+          {order.status === "slip_review" && order.total === 0
+            ? t("ออเดอร์ฟรี รอร้านรับออเดอร์")
+            : order.status === "slip_review" && order.slip_check?.auto_passed
+              ? t("สลิปผ่านแล้ว · รอร้านรับออเดอร์")
+              : STATUS_TH[order.status]}
           {order.status === "slip_review" && (
             <>
               {" "}
@@ -756,8 +765,12 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
               {i < flow.length - 1 && <span className={`line${fresh(i) ? " an-grow" : ""}`} />}
             </div>
             <div className="label">
-              {s === "slip_review" && order.pay_method === "payshop" ? t("จ่ายผ่านเป๋าตัง · ร้านยืนยันรับเงิน") : STEP_LABEL[s]}
-              {s === "slip_review" && order.paid_at ? (
+              {s === "slip_review" && order.total === 0
+                ? t("ร้านรับออเดอร์")
+                : s === "slip_review" && order.pay_method === "payshop"
+                  ? t("จ่ายผ่านเป๋าตัง · ร้านยืนยันรับเงิน")
+                  : STEP_LABEL[s]}
+              {s === "slip_review" && order.total > 0 && order.paid_at ? (
                 <div className="small muted">
                   {t("ร้านยืนยันเงินเข้า")} {timeTH(order.paid_at)}
                 </div>
@@ -770,7 +783,7 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
       <ErrorBox message={error} />
       {order.status === "slip_review" && order.pay_method !== "payshop" && (
         <Link href={`/o/${order.id}/cancel`} className="btn text-muted">
-          {t("ยกเลิกและขอเงินคืน")}
+          {order.total === 0 ? t("ยกเลิกออเดอร์") : t("ยกเลิกและขอเงินคืน")}
         </Link>
       )}
       {order.status === "preparing" && <span className="small muted">{t("ร้านเริ่มทำแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านถ้าต้องการเปลี่ยน")}</span>}

@@ -295,6 +295,10 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
     let courierName: String?
     let items: [Item]
 
+    /// ยอด 0 บาท: ไม่มีสลิป ไม่มีเงินให้คืน
+    var free: Bool { total == 0 }
+    var paidText: String { free ? "ฟรี ไม่ต้องเก็บเงิน" : "จ่ายครบแล้ว" }
+
     /// สลิปค้างตรวจนานเท่านี้ (วินาที) นับว่าลูกค้ารอนาน
     static let staleSlip = 5 * 60
     /// แล้วเตือนซ้ำทุกเท่านี้ (ตรงกับ shared/order-sounds.ts และ Push ของเซิร์ฟเวอร์)
@@ -578,6 +582,30 @@ struct ShopRefund: Decodable, Identifiable, Hashable {
     let bank: String?
     let deadlineAt: Int?
 }
+/// ประวัติการเปลี่ยนบัญชีรับเงิน (GET /shop/payout-history) · เลขมาแค่ 4 ตัวท้าย
+struct PayoutHistoryResponse: Decodable {
+    struct Change: Decodable, Identifiable {
+        let id: String
+        let kind: String
+        let oldName: String?
+        let newName: String?
+        let oldTail: String?
+        let newTail: String?
+        let device: String?
+        let createdAt: Int
+
+        var line: String {
+            if kind == "payshop_qr" { return "เปลี่ยนรูป QR ถุงเงิน" }
+            func side(_ name: String?, _ tail: String?) -> String {
+                let s = [name, tail.map { "ลงท้าย \($0)" }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+                return s.isEmpty ? "—" : s
+            }
+            return "\(side(oldName, oldTail)) → \(side(newName, newTail))"
+        }
+    }
+    let changes: [Change]
+}
+
 struct RefundsResponse: Decodable { let refunds: [ShopRefund] }
 struct DisputeResponse: Decodable {
     struct Dispute: Decodable { let kind: String; @Flag var slipShared: Bool; @Flag var canShare: Bool }

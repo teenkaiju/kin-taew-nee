@@ -236,7 +236,7 @@ extension CheckoutView {
         Footer {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(payMethod == "payshop" ? "รวม จ่ายในเป๋าตัง" : "รวม จ่ายพร้อมเพย์เข้าร้าน").font(.kFootnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(quote?.total == 0 ? "รวม ไม่ต้องจ่าย" : payMethod == "payshop" ? "รวม จ่ายในเป๋าตัง" : "รวม จ่ายพร้อมเพย์เข้าร้าน").font(.kFootnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
                     SoftPrice(value: quote?.total ?? cart.total(shopId)).font(.noto(24, .title2, .bold)).foregroundStyle(Theme.ink)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -244,7 +244,7 @@ extension CheckoutView {
                 Button {
                     if session.isLoggedIn && !addressReady { addressOpen = true } else { Task { await placeOrder() } }
                 } label: {
-                    PressLabel(title: !session.isLoggedIn ? "เข้าสู่ระบบ" : !addressReady ? (pin == nil ? "ใส่ที่อยู่" : "ใส่เบอร์โทร") : needsTable ? "ใส่เลขโต๊ะ" : "ไปจ่ายเงิน", busyText: "กำลังสร้างออเดอร์…", phase: press.phase)
+                    PressLabel(title: !session.isLoggedIn ? "เข้าสู่ระบบ" : !addressReady ? (pin == nil ? "ใส่ที่อยู่" : "ใส่เบอร์โทร") : needsTable ? "ใส่เลขโต๊ะ" : quote?.total == 0 ? "สั่งเลย" : "ไปจ่ายเงิน", busyText: "กำลังสร้างออเดอร์…", phase: press.phase)
                 }
                 .buttonStyle(PillButton(full: false, pad: 34))
                 .disabled(!press.busy && session.isLoggedIn && addressReady && !canOrder)

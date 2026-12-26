@@ -90,7 +90,8 @@ struct ItemForm: View {
     private var items: [MenuItem] { menu.data?.items ?? [] }
     private var base: ItemDraft { item.map { ItemDraft($0, own) } ?? ItemDraft() }
     private var changed: Bool { photo != nil || !d.same(base) }
-    private var price: Int { satang(d.price) ?? 0 }
+    /// 0 บาทตั้งได้ (เมนูฟรี หรือราคาขึ้นกับตัวเลือก) แต่ต้องใส่เลขมา
+    private var price: Int { satang(d.price) ?? -1 }
 
     var body: some View {
         shell
@@ -240,7 +241,7 @@ struct ItemForm: View {
             }
             PhoneSwitch(title: item == nil ? "เปิดขายทันที" : "เปิดขาย", sub: item.flatMap { $0.available && !$0.sellable ? $0.why(own) : nil }, on: $d.available)
         }
-        if !d.cleanName.isEmpty, price > 0 { preview }
+        if !d.cleanName.isEmpty, price >= 0 { preview }
     }
 
     private var tile: some View {
@@ -356,7 +357,7 @@ struct ItemForm: View {
         guard !menu.busy else { return false }
         let name = d.cleanName, before = base, picture = photo
         guard !name.isEmpty else { return fail("ใส่ชื่อเมนูก่อน") }
-        guard price > 0 else { return fail("ใส่ราคาก่อน") }
+        guard price >= 0 else { return fail("ใส่ราคาก่อน") }
         var json: [String: Any?] = [
             "name": name, "price": price, "description": d.cleanAbout,
             "category_id": orNull(cats.contains { $0.id == d.category } ? d.category : nil),

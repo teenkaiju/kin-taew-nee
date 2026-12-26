@@ -10,6 +10,8 @@ import { Link } from "@/app/router.tsx";
 import { HoursEditor } from "@/features/shop/components/HoursEditor.tsx";
 import { PayShopSettings } from "@/features/shop/components/PayShopSettings.tsx";
 import { EMPTY_HOURS, type Hours } from "@shared/hours.ts";
+import { PayoutHistory } from "@/features/shop/components/PayoutHistory.tsx";
+import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
 import type { MyShop } from "@/features/shop/ShopApp.tsx";
 import { t } from "@/lib/i18n.ts";
 
@@ -111,6 +113,23 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
   ].join(" · ");
 
   async function save() {
+    // บัญชีรับเงินเปลี่ยน: ให้ดูเลขเดิมกับเลขใหม่แล้วกดยืนยันอีกครั้ง (เจ้าของสั่ง 26 ธ.ค. 2569)
+    const digits = (v: string) => v.replace(/\D/g, "");
+    if (!help && (digits(info.promptpay_id) !== digits(shop.promptpay_id) || info.promptpay_name.trim() !== shop.promptpay_name.trim())) {
+      const r = await shopAsk({
+        title: t("เปลี่ยนบัญชีรับเงินของร้าน?"),
+        body: (
+          <span className="stack" style={{ gap: 4 }}>
+            <span>{t("เดิม {0}", { 0: `${shop.promptpay_name || "—"} ${shop.promptpay_id}` })}</span>
+            <strong>{t("ใหม่ {0}", { 0: `${info.promptpay_name || "—"} ${info.promptpay_id}` })}</strong>
+            <span>{t("ลูกค้าจะโอนเข้าบัญชีใหม่ทันที ระบบเก็บประวัติและแจ้งเตือนทุกเครื่องของคุณ")}</span>
+          </span>
+        ),
+        ok: t("ยืนยันเปลี่ยนบัญชี"),
+        cancel: t("กลับไปตรวจ"),
+      });
+      if (!r) return;
+    }
     setBusy(true);
     setError(null);
     setSaved(false);
@@ -135,6 +154,7 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
             },
       });
       onSaved(r.shop);
+      setEditPP(false);
       setSaved(true);
     } catch (e: any) {
       setError(e.message);
@@ -489,6 +509,7 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
                   <InfoIcon />
                   <span>{t("เข้ารหัสไว้ แอดมินและพนักงานไม่เห็น")}</span>
                 </div>
+                {!editPP && <PayoutHistory key={`${shop.promptpay_id}${shop.promptpay_name}`} />}
                 {!editPP && (
                   <div>
                     <button type="button" className="btn" onClick={() => setEditPP(true)}>

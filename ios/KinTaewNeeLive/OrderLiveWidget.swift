@@ -20,7 +20,7 @@ struct OrderLiveWidget: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { LiveIslandPinto(words: words, size: 40).padding(.leading, 4) }
                 DynamicIslandExpandedRegion(.trailing) { LiveIslandValue(words: words).padding(.trailing, 4) }
-                DynamicIslandExpandedRegion(.bottom) { LiveIslandBottom(info: ctx.attributes, words: words).padding(.horizontal, 4) }
+                DynamicIslandExpandedRegion(.bottom) { LiveIslandBottom(info: ctx.attributes, words: words, phase: ctx.state.phase).padding(.horizontal, 4) }
             } compactLeading: {
                 LiveIslandPinto(words: words, size: 24)
             } compactTrailing: {

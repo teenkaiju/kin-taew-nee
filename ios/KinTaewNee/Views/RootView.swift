@@ -50,6 +50,12 @@ struct RootView: View {
             switch LiveLink(url) {
             case .page(let route)?: linked = route
             case .outside(let maps)?: openURL(maps)
+            case .slip(let id)?:
+                SlipAsk.shared.order = id
+                if !SlipAsk.shared.visible.contains(id) { linked = .order(id) }
+            case .qr(let id, let renew)?:
+                if renew { SlipAsk.shared.renew = id }
+                if !SlipAsk.shared.visible.contains(id) { linked = .order(id) }
             case nil: break
             }
         }

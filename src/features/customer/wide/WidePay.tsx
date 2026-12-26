@@ -1,4 +1,5 @@
 /** จ่ายเงินบนจอกว้าง (แบบ C2-Pay): QR | ขั้นตอนและช่องแนบสลิป | ออเดอร์นี้ · แนบจากมือถือบัญชีเดียวกันก็ได้ หน้านี้อัปเดตเอง */
+import { NewQr } from "@/features/customer/components/NewQr.tsx";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { baht, METHOD_TH } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
@@ -48,7 +49,7 @@ export function WidePay({ data, reload }: { data: OrderData; reload: () => void 
           </section>
         ) : (
           <>
-            <QrPanel data={data} live={live} />
+            <QrPanel data={data} live={live} reload={reload} />
             <SlipPanel data={data} reload={reload} />
           </>
         )}
@@ -58,7 +59,7 @@ export function WidePay({ data, reload }: { data: OrderData; reload: () => void 
   );
 }
 
-function QrPanel({ data, live }: { data: OrderData; live: boolean }) {
+function QrPanel({ data, live, reload }: { data: OrderData; live: boolean; reload: () => void }) {
   const { order, shop, promptpay_hint } = data;
   const { copied, mark } = useCopied();
   const amount = (order.total / 100).toFixed(order.total % 100 ? 2 : 0);
@@ -67,17 +68,18 @@ function QrPanel({ data, live }: { data: OrderData; live: boolean }) {
       <span className="muted">{t("ยอดที่ต้องโอน")}</span>
       <strong className="sum">{baht(order.total)}</strong>
       {live ? (
-        <img className="w-qr-img" src={`/api/orders/${order.id}/qr.svg`} alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(order.total) })} />
+        <img className="w-qr-img" src={`/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}`} alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(order.total) })} />
       ) : (
         <div className="w-note">{t("QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป")}</div>
       )}
+      {!live && data.live?.renew && <NewQr orderId={order.id} onDone={reload} />}
       <strong className="who">{shop.promptpay_name}</strong>
       <span className="muted">
         {shop.name} {t("พร้อมเพย์")} {promptpay_hint}
       </span>
       {live && (
         <div className="w-qr-acts">
-          <SaveQrButton url={`/api/orders/${order.id}/qr.svg`} name={`qr-${order.code}`} />
+          <SaveQrButton url={`/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}`} name={`qr-${order.code}`} />
           <button
             type="button"
             className="btn"
@@ -126,7 +128,7 @@ function SlipPanel({ data, reload }: { data: OrderData; reload: () => void }) {
   };
   const steps = [
     [t("สแกนจอนี้ด้วยมือถือ"), t("เปิดแอปธนาคารแล้วส่อง QR ได้เลย")],
-    [t("เช็กชื่อและยอด แล้วโอน"), `${shop.promptpay_name} ${baht(order.total)}`],
+    [t("เช็กชื่อและยอด แล้วโอน"), t("{0} {1} ชื่อไม่ตรงอย่าโอน", { 0: shop.promptpay_name, 1: baht(order.total) })],
     [t("แนบสลิป"), t("ที่จอนี้ หรือจากกินแถวนี้ในมือถือ บัญชีเดียวกัน")],
   ];
   return (

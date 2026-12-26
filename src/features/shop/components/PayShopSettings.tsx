@@ -1,3 +1,4 @@
+import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
 import { useEffect, useState } from "react";
 import { api, upload } from "@/lib/api.ts";
 import { compressImage } from "@/lib/image.ts";
@@ -44,6 +45,15 @@ export function PayShopSettings({ shop, onSaved }: { shop: MyShop; onSaved: (s: 
   }
 
   async function pickQr(file: File) {
+    if (shop.payshop_has_qr) {
+      const r = await shopAsk({
+        title: t("เปลี่ยนบัญชีรับเงินของร้าน?"),
+        body: t("ลูกค้าที่จ่ายผ่านเป๋าตังจะเห็นรูป QR ใหม่ทันที ระบบเก็บประวัติและแจ้งเตือนทุกเครื่องของคุณ"),
+        ok: t("ยืนยันเปลี่ยนรูป QR"),
+        cancel: t("กลับไปตรวจ"),
+      });
+      if (!r) return;
+    }
     setBusy(true);
     setError(null);
     try {

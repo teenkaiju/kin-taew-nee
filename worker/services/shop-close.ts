@@ -124,6 +124,10 @@ export async function shopAftermath(env: Env, shop: AccountShop): Promise<() => 
   };
 }
 
+/** cron: ประวัติบัญชีรับเงินของร้านที่ปิดถาวรและลบพร้อมเพย์แล้ว */
+export const clearPayoutHistory = (env: Pick<Env, "DB">) =>
+  env.DB.prepare("DELETE FROM payout_changes WHERE shop_id IN (SELECT id FROM shops WHERE closed_at IS NOT NULL AND promptpay_id = '')");
+
 /** cron: ร้านที่ปิดถาวรและไม่มียอดค้างโอนคืนแล้ว → ลบพร้อมเพย์ */
 export const clearClosedShops = (env: Pick<Env, "DB">) =>
   env.DB.prepare(

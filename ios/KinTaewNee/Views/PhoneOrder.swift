@@ -72,7 +72,7 @@ extension OrderView {
                 }
                 more(d, showWay: o.status != "ready")
                 if o.status == "slip_review" && o.payMethod != "payshop" && !refunding {
-                    Button("ยกเลิกและขอเงินคืน") { showCancel = true }
+                    Button(o.free ? "ยกเลิกออเดอร์" : "ยกเลิกและขอเงินคืน") { showCancel = true }
                         .font(.noto(15, .callout, .semibold)).foregroundStyle(Theme.bad).frame(minHeight: 44)
                 }
                 ErrorBanner(message: error)
@@ -163,6 +163,7 @@ extension OrderView {
         switch o.status {
         case "slip_review":
             let m = q?.slipWaitMin ?? 0
+            if o.free { out.append("ออเดอร์ฟรี ไม่ต้องจ่าย"); break }
             if o.payMethod == "payshop" { break }
             out.append((o.slipCheck?.autoPassed == true ? "สลิปผ่านแล้ว" : "ส่งสลิปแล้ว") + (m > 0 ? " \(m) นาทีก่อน" : ""))
         case "preparing", "delivering":
@@ -263,7 +264,7 @@ struct OrderSteps: View {
     let order: OrderDetail.Order
 
     private var steps: [(title: String, at: Int?)] {
-        let paid = (order.payMethod == "payshop" ? "แจ้งจ่ายแล้ว" : "จ่ายแล้ว", order.slipUploadedAt ?? order.paidClaimedAt)
+        let paid = (order.free ? "สั่งแล้ว" : order.payMethod == "payshop" ? "แจ้งจ่ายแล้ว" : "จ่ายแล้ว", order.slipUploadedAt ?? order.paidClaimedAt)
         let took = ("ร้านรับออเดอร์", order.paidAt)
         switch order.method {
         case "delivery": return [paid, took, ("กำลังทำ", nil), ("กำลังไปส่ง", order.readyAt), ("ส่งถึงแล้ว", nil)]
@@ -327,7 +328,7 @@ struct PhonePay: View {
                 RowGroup {
                     PayStep(no: 1, text: live ? "บันทึก QR แล้วเปิดแอปธนาคาร" : "โอนไปแล้ว ไม่ต้องโอนซ้ำ")
                     RowLine()
-                    PayStep(no: 2, text: live ? (name.map { "เช็กชื่อ \($0) แล้วโอน" } ?? "เช็กชื่อร้านแล้วโอน") : "เปิดสลิปเต็มจากแอปธนาคาร")
+                    PayStep(no: 2, text: live ? (name.map { "ชื่อในแอปธนาคารต้องเป็น \($0) ไม่ตรงอย่าโอน" } ?? "เช็กชื่อร้านแล้วโอน") : "เปิดสลิปเต็มจากแอปธนาคาร")
                     RowLine()
                     PayStep(no: 3, text: "กลับมาแนบสลิปตรงนี้")
                 }
@@ -347,9 +348,11 @@ struct PhonePay: View {
                 .allowsHitTesting(!press.busy)
             }
         }
+        .slipAsk(detail.order.id, $pick)
         .toast($toast)
         .task(id: live) {
-            guard live, svg == nil else { return }
+            guard live else { svg = nil; return }
+            guard svg == nil else { return }
             if let (data, _) = try? await APIClient.shared.raw("/orders/\(detail.order.id)/qr.svg") { svg = String(data: data, encoding: .utf8) }
         }
         .onChange(of: pick) { _, item in
@@ -382,6 +385,7 @@ struct PhonePay: View {
                 Pinto(tiers: [.empty, .empty, .empty], ink: Theme.muted, height: 120).padding(.vertical, 8)
                 Text("QR หมดอายุแล้ว").font(.noto(18, .headline, .semibold)).foregroundStyle(Theme.ink)
                 Text("ถ้าโอนไปแล้วแนบสลิปได้เลย\nระบบดูจากเวลาโอนบนสลิป").font(.kCallout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                NewQRButton(detail: detail, onDone: onDone).padding(.top, 8)
             }
         }
         .padding(16)

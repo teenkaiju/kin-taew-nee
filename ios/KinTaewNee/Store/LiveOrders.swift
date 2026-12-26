@@ -1,4 +1,5 @@
 import ActivityKit
+import PhotosUI
 import SwiftUI
 
 /// เริ่ม อัปเดต และจบแจ้งเตือนสดของออเดอร์ (Dynamic Island และหน้าจอล็อก)
@@ -25,18 +26,25 @@ final class LiveOrders {
         set { UserDefaults.standard.set(Array(newValue.suffix(30)), forKey: Self.startedKey) }
     }
 
+    /// ปัดทิ้งตอนจ่ายเงิน ยังขึ้นใหม่ได้เมื่อร้านเริ่มทำ
+    private static func key(_ id: String, unpaid: Bool) -> String { unpaid ? id + ":pay" : id }
+
     private var cards: [Card] { Card.activities.filter { $0.activityState == .active || $0.activityState == .stale } }
 
     /// ออเดอร์หนึ่งใบเปลี่ยน (เรียกซ้ำได้)
     func apply(_ d: OrderDetail) async {
-        guard let state = d.live else { return }
+        let key = Self.key(d.order.id, unpaid: d.live?.unpaid == true)
         if let card = cards.first(where: { $0.attributes.orderId == d.order.id }) {
+            // ไม่ต้องมีการ์ดแล้ว เช่น ทิ้งไว้ไม่จ่าย
+            guard let state = d.live else { return await end(card, card.content.state, now: true) }
             listen(card)
-            if state.ended { return await end(card, state) }
+            if !started.contains(key) { started.append(key) }
+            // ยกเลิกเองก่อนจ่าย: หายเลย ไม่ต้องบอกซ้ำ
+            if state.ended { return await end(card, state, now: card.content.state.unpaid) }
             await card.update(content(state))
             return
         }
-        guard !state.ended, ActivityAuthorizationInfo().areActivitiesEnabled, !started.contains(d.order.id),
+        guard let state = d.live, !state.ended, ActivityAuthorizationInfo().areActivitiesEnabled, !started.contains(key),
               UIApplication.shared.applicationState == .active else { return }
         let info = OrderLiveAttributes(
             orderId: d.order.id, code: d.order.code, shopId: d.shop.id, shopName: d.shop.name, method: d.order.method, lat: d.shop.lat, lng: d.shop.lng
@@ -44,7 +52,7 @@ final class LiveOrders {
         // แอปที่ไม่มีสิทธิ์ Push (ยังไม่มีบัญชี Apple Developer) ขอแบบมี token ไม่ได้ ให้เริ่มแบบอัปเดตในเครื่องแทน
         guard let card = (try? Card.request(attributes: info, content: content(state), pushType: .token))
             ?? (try? Card.request(attributes: info, content: content(state), pushType: nil)) else { return }
-        started.append(d.order.id)
+        started.append(key)
         listen(card)
     }
 
@@ -53,7 +61,7 @@ final class LiveOrders {
         for card in cards {
             // ไม่เจอในรายการ = รายการอาจโหลดก่อนสั่ง ปล่อยไว้รอบหน้า
             guard let row = rows.first(where: { $0.id == card.attributes.orderId }), OrdersStore.done.contains(row.status) else { continue }
-            await end(card, OrderLive(phase: row.status == "completed" ? "done" : "cancelled"))
+            await end(card, OrderLive(phase: row.status == "completed" ? "done" : "cancelled"), now: card.content.state.unpaid)
         }
     }
 
@@ -67,11 +75,13 @@ final class LiveOrders {
     }
 
     private func content(_ s: OrderLive) -> ActivityContent<OrderLive> {
-        ActivityContent(state: s, staleDate: pushed || s.ended ? nil : Date().addingTimeInterval(180), relevanceScore: s.phase == "ready" ? 100 : 50)
+        // ตอนจ่าย: ถึงเวลา QR หมดอายุ เครื่องเปลี่ยนเป็นขั้นแนบสลิปเอง
+        let stale = s.until.map { Date(timeIntervalSince1970: TimeInterval($0)) } ?? (pushed || s.ended ? nil : Date().addingTimeInterval(180))
+        return ActivityContent(state: s, staleDate: stale, relevanceScore: s.phase == "ready" || s.unpaid ? 100 : 50)
     }
 
-    private func end(_ card: Card, _ s: OrderLive) async {
-        await card.end(content(s), dismissalPolicy: .after(Date().addingTimeInterval(Self.linger)))
+    private func end(_ card: Card, _ s: OrderLive, now: Bool = false) async {
+        await card.end(content(s), dismissalPolicy: now ? .immediate : .after(Date().addingTimeInterval(Self.linger)))
         listeners.removeValue(forKey: card.id)?.cancel()
         if let t = tokens.removeValue(forKey: card.id) { try? await APIClient.shared.delete("/live/\(t)") }
     }
@@ -98,9 +108,50 @@ final class LiveOrders {
     }
 }
 
+/// กด "แนบสลิป" จากแจ้งเตือนสด: หน้าจ่ายเงินที่เปิดอยู่ขึ้นตัวเลือกรูปให้เลย
+@MainActor
+final class SlipAsk: ObservableObject {
+    static let shared = SlipAsk()
+    @Published var order: String?
+    /// กด "ขอ QR ใหม่" จากแจ้งเตือนสด: ปุ่มในหน้าจ่ายเงินทำงานให้เลย
+    @Published var renew: String?
+    /// หน้าออเดอร์ที่เปิดค้างอยู่ (ออกไปแอปธนาคารจากหน้านี้) ไม่ต้องเปิดซ้อน
+    var visible: [String] = []
+}
+
+private struct SlipAskPicker: ViewModifier {
+    let id: String
+    @Binding var pick: PhotosPickerItem?
+    @ObservedObject private var ask = SlipAsk.shared
+    @State private var open = false
+
+    init(id: String, pick: Binding<PhotosPickerItem?>) {
+        self.id = id
+        _pick = pick
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .photosPicker(isPresented: $open, selection: $pick, matching: .images)
+            .onChange(of: ask.order, initial: true) { _, o in
+                guard o == id else { return }
+                ask.order = nil
+                open = true
+            }
+    }
+}
+
+extension View {
+    func slipAsk(_ id: String, _ pick: Binding<PhotosPickerItem?>) -> some View { modifier(SlipAskPicker(id: id, pick: pick)) }
+}
+
 /// ลิงก์จากปุ่มบนแจ้งเตือนสด → หน้าในแอป
 enum LiveLink {
     case page(Route)
+    /// แนบสลิปของออเดอร์นี้
+    case slip(String)
+    /// ดู QR หรือขอ QR ใหม่ของออเดอร์นี้
+    case qr(String, renew: Bool)
     case outside(URL)
 
     init?(_ url: URL) {
@@ -109,6 +160,9 @@ enum LiveLink {
         guard let order = v("order"), !order.isEmpty else { return nil }
         switch LiveAction(rawValue: url.lastPathComponent) {
         case .chat: self = .page(.chat(order: order, shop: v("shop") ?? "", name: v("name") ?? "ร้าน"))
+        case .slip: self = .slip(order)
+        case .qr: self = .qr(order, renew: false)
+        case .renew: self = .qr(order, renew: true)
         case .way:
             let at = (v("at") ?? "").split(separator: ",").compactMap { Double($0) }
             guard at.count == 2, let maps = URL(string: "http://maps.apple.com/?daddr=\(at[0]),\(at[1])") else { self = .page(.order(order)); return }
@@ -145,6 +199,8 @@ struct LiveGallery: View {
 
     private var all: [(OrderLiveAttributes, OrderLive)] {
         [
+            (pickup, OrderLive(phase: "pay", until: Int(Date().timeIntervalSince1970) + 560, total: 10000)), (pickup, OrderLive(phase: "slip", total: 10000, renew: true)),
+            (pickup, OrderLive(phase: "payshop", total: 10000)),
             (pickup, OrderLive(phase: "waiting")), (pickup, OrderLive(phase: "waiting", waited: 10)), (pickup, OrderLive(phase: "answer")),
             (pickup, OrderLive(phase: "cooking", ahead: 12)), (pickup, OrderLive(phase: "next")), (pickup, OrderLive(phase: "ready", pin: "4821")),
             (delivery, OrderLive(phase: "out", left: 1_798_284_480)), (delivery, OrderLive(phase: "here")), (delivery, OrderLive(phase: "done")), (delivery, OrderLive(phase: "cancelled")),
@@ -173,7 +229,7 @@ struct LiveGallery: View {
                 .padding(.horizontal, 12).frame(width: 250, height: 37).background(.black, in: Capsule())
             VStack(spacing: 6) {
                 HStack { LiveIslandPinto(words: w, size: 40); Spacer(); LiveIslandValue(words: w) }
-                LiveIslandBottom(info: a, words: w)
+                LiveIslandBottom(info: a, words: w, phase: s.phase)
             }
             .padding(.horizontal, 22).padding(.vertical, 14).background(.black, in: RoundedRectangle(cornerRadius: 42, style: .continuous))
         }

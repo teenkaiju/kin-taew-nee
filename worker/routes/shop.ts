@@ -11,6 +11,8 @@ import { SHOP_TERMS_VERSION } from "../../shared/terms.ts";
 import { deliverySummary, imageUrl, ownShopOf } from "../services/shops.ts";
 import { NEXT_STATUS, countCleanOrder, refreshExpiry } from "../services/orders.ts";
 import { DONE_MAX, RECENT_SEC, chatOnlyViews, doneSince, loadShopOrders, shopChatIds, shopOrderViews, todayReport } from "../services/shop-day.ts";
+import { logPayoutChange, payoutHistory, samePayout } from "../services/payout.ts";
+import { refundDue } from "../services/refund-due.ts";
 import { chargeAdOrder } from "../services/ads.ts";
 import { refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
 import { platformTier } from "../lib/platform-fee.ts";
@@ -250,7 +252,20 @@ shop.patch("/", async (c) => {
   await c.env.DB.prepare(`UPDATE shops SET ${sets.join(", ")} WHERE id = ?`)
     .bind(...vals, s.id)
     .run();
-  return c.json({ shop: viewFor(c, (await myShop(c))!) });
+  const after = (await myShop(c))!;
+  // บัญชีรับเงินเปลี่ยน: เก็บประวัติและแจ้งเจ้าของทุกเครื่อง (ครั้งแรกที่ตั้งก็เก็บ)
+  const [was, is] = [s, after].map((x) => ({ id: x.promptpay_id ?? "", name: x.promptpay_name ?? "" }));
+  if (("promptpay_id" in b || "promptpay_name" in b) && !samePayout(was, is))
+    await logPayoutChange(c, s, { kind: "promptpay", old_id: was.id, new_id: is.id, old_name: was.name, new_name: is.name });
+  return c.json({ shop: viewFor(c, after) });
+});
+
+/** ประวัติบัญชีรับเงิน 10 ครั้งล่าสุด (เจ้าของเท่านั้น) */
+shop.get("/payout-history", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  if (!seesMoney(c)) return c.json({ error: "ไม่มีสิทธิ์" }, 403);
+  return c.json({ changes: await payoutHistory(c.env, s.id) });
 });
 
 // โหมดยุ่ง: บวกเวลาทำ 1 ชม. / พักร้านส่ง / กลับปกติ (เจ้าของ + พนักงานหน้าร้าน)
@@ -429,11 +444,11 @@ shop.patch("/menu/bulk", async (c) => {
     const add = Number(b.price_add);
     if (!Number.isInteger(add) || !add) return c.json({ error: "ราคาไม่ถูกต้อง" }, 400);
     const low = await c.env.DB.prepare(
-      "SELECT name FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL AND price + ? <= 0 AND id IN (SELECT value FROM json_each(?)) LIMIT 1"
+      "SELECT name FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL AND price + ? < 0 AND id IN (SELECT value FROM json_each(?)) LIMIT 1"
     )
       .bind(s.id, add, json)
       .first<{ name: string }>();
-    if (low) return c.json({ error: `${low.name} ราคาจะเหลือ 0 หรือติดลบ` }, 400);
+    if (low) return c.json({ error: `${low.name} ราคาจะติดลบ` }, 400);
     (sets.push("price = price + ?"), vals.push(add));
   }
   if (!sets.length) return c.json({ ok: true, changed: 0 });
@@ -454,14 +469,17 @@ shop.post("/menu/reopen", async (c) => {
   return c.json({ ok: true });
 });
 
+/** ราคาเมนูเป็นสตางค์ · 0 = ฟรี (เจ้าของตัดสิน 26 ธ.ค. 2569) · ไม่ได้ใส่มา = ผิด ไม่ใช่ฟรี */
+const menuPrice = (v: unknown) => (v == null || v === "" ? NaN : Math.round(Number(v)));
+
 shop.post("/menu/items", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
   const b = await c.req.json<Record<string, unknown>>();
   const name = str(b.name, 80);
-  const price = Math.round(Number(b.price));
+  const price = menuPrice(b.price);
   if (!name) return c.json({ error: "กรุณาใส่ชื่อเมนู" }, 400);
-  if (!Number.isInteger(price) || price <= 0) return c.json({ error: "ราคาไม่ถูกต้อง" }, 400);
+  if (!Number.isInteger(price) || price < 0) return c.json({ error: "ราคาไม่ถูกต้อง" }, 400);
   const options = cleanOptions(b.options);
   if (!options) return c.json({ error: "ตัวเลือกเมนูไม่ถูกต้อง" }, 400);
   const ings = await namedIngredients(c.env, s.id, b.ingredient_names);
@@ -494,8 +512,8 @@ shop.patch("/menu/items/:id", async (c) => {
   const vals: unknown[] = [];
   if ("name" in b && str(b.name, 80)) (sets.push("name = ?"), vals.push(str(b.name, 80)));
   if ("price" in b) {
-    const p = Math.round(Number(b.price));
-    if (!Number.isInteger(p) || p <= 0) return c.json({ error: "ราคาไม่ถูกต้อง" }, 400);
+    const p = menuPrice(b.price);
+    if (!Number.isInteger(p) || p < 0) return c.json({ error: "ราคาไม่ถูกต้อง" }, 400);
     (sets.push("price = ?"), vals.push(p));
   }
   if ("available" in b) (sets.push("available = ?"), vals.push(b.available ? 1 : 0));
@@ -914,9 +932,10 @@ shop.post("/orders/:id/reject", async (c) => {
   if (!["slip_review", "preparing", "ready"].includes(f.o.status)) return c.json({ error: "ปฏิเสธออเดอร์นี้ไม่ได้แล้ว" }, 409);
   const body = (await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>;
   // "ไม่พบเงินเข้า": ตอนรอตรวจสลิป หรือหลังสลิปผ่านอัตโนมัติ (ร้านยังไม่ได้เช็กยอดเอง)
-  const notPaid = body.not_paid === true && (f.o.status === "slip_review" || (f.o.status === "preparing" && autoPassed(f.o)));
+  const notPaid = body.not_paid === true && f.o.total > 0 && (f.o.status === "slip_review" || (f.o.status === "preparing" && autoPassed(f.o)));
   const reason = str(body.reason, 120) || (notPaid ? "ร้านตรวจแล้วไม่พบเงินเข้า" : "ร้านปฏิเสธออเดอร์");
   const t = now();
+  const due = await refundDue(c.env, f.o);
   const stmts = [c.env.DB.prepare("UPDATE orders SET status = 'rejected', reject_reason = ?, updated_at = ? WHERE id = ?").bind(reason, t, f.o.id)];
   // ของหมด: ปิดขายเมนูที่เลือกให้เลย (เฉพาะเมนูของร้านนี้)
   const soldOut = Array.isArray(body.sold_out) ? [...new Set(body.sold_out.filter((x): x is string => typeof x === "string"))].slice(0, 30) : [];
@@ -929,13 +948,13 @@ shop.post("/orders/:id/reject", async (c) => {
     );
     if (((f.s as any).false_reports ?? 0) < 3)
       stmts.push(c.env.DB.prepare("UPDATE users SET verify_mode = 1, clean_orders_since_flag = 0 WHERE id = ?").bind(f.o.customer_id));
-  } else {
+  } else if (due > 0) {
     // ลูกค้าโอนมาแล้ว แต่ร้านทำไม่ได้ → เปิดเรื่องคืนเงิน (ร้านโอนคืนเอง เริ่มนับ 24 ชม. เมื่อลูกค้าส่งบัญชี)
     stmts.push(
       c.env.DB.prepare("INSERT OR IGNORE INTO refunds (id, order_id, amount, reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(
         newId(),
         f.o.id,
-        f.o.total,
+        due,
         reason,
         t,
         t
@@ -1130,6 +1149,7 @@ shop.post("/payshop-qr", async (c) => {
   await putSlip(c.env, key, img.buf, img.type);
   await c.env.DB.prepare("UPDATE shops SET payshop_qr_key = ? WHERE id = ?").bind(key, s.id).run();
   if (s.payshop_qr_key && s.payshop_qr_key !== key) await deleteSlip(c.env, s.payshop_qr_key);
+  if (s.payshop_qr_key !== key) await logPayoutChange(c, s, { kind: "payshop_qr" });
   return c.json({ ok: true });
 });
 

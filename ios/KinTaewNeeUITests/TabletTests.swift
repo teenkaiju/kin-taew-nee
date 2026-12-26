@@ -204,8 +204,9 @@ final class TabletTests: XCTestCase {
         both("23-pay")
         XCTAssertTrue(app.buttons["แนบสลิป"].exists, "ไม่มีช่องแนบสลิป")
         app.buttons["กลับ"].firstMatch.tap()
-        sleep(2)
-        XCTAssertTrue(app.buttons["ค้นหาในร้าน"].exists, "กลับแล้วไม่เจอหน้าร้าน")
+        let backed = app.buttons["ค้นหาในร้าน"].waitForExistence(timeout: 15)
+        if !backed { shot("23z-back-failed") }
+        XCTAssertTrue(backed, "กลับแล้วไม่เจอหน้าร้าน")
     }
 
     /// หน้าต่างแคบ (แบ่งครึ่งจอ) ต้องได้หน้าแบบมือถือ

@@ -1,5 +1,6 @@
 /** หน้าออเดอร์บนมือถือ: จ่ายเงิน (M-Pay) · ติดตาม (M-Track) · พร้อมรับ (M-Ready) · ให้คะแนน (M-Review)
  * การโหลดและการอัปเดตทุก 6 วินาทีอยู่ใน OrderPage · เหมือน iOS Views/PhoneOrder.swift */
+import { NewQr } from "@/features/customer/components/NewQr.tsx";
 import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
@@ -144,7 +145,8 @@ function Pay({ data, qrLive, reload, error }: Props) {
       if (fileRef.current) fileRef.current.value = "";
     }
   }
-  const qr = `/api/orders/${order.id}/qr.svg`;
+  // ขอ QR ใหม่แล้วรูปต้องโหลดใหม่ (ร้านอาจเปลี่ยนพร้อมเพย์)
+  const qr = `/api/orders/${order.id}/qr.svg?v=${order.qr_expires_at}`;
   return (
     <>
       <div className="phone-body">
@@ -161,6 +163,7 @@ function Pay({ data, qrLive, reload, error }: Props) {
               {t("ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป")}
             </p>
           )}
+          {!qrLive && data.live?.renew && <NewQr orderId={order.id} onDone={reload} className="ph-btn soft s42" />}
           {shop.promptpay_name && <strong className="who">{shop.promptpay_name}</strong>}
           <span className="ph-sub">
             {t("พร้อมเพย์")} {promptpay_hint}
@@ -172,7 +175,7 @@ function Pay({ data, qrLive, reload, error }: Props) {
             qrLive
               ? [
                   t("บันทึก QR แล้วเปิดแอปธนาคาร"),
-                  shop.promptpay_name ? t("เช็กชื่อ {0} แล้วโอน", { 0: shop.promptpay_name }) : t("เช็กชื่อร้านแล้วโอน"),
+                  shop.promptpay_name ? t("ชื่อในแอปธนาคารต้องเป็น {0} ไม่ตรงอย่าโอน", { 0: shop.promptpay_name }) : t("เช็กชื่อร้านแล้วโอน"),
                   t("กลับมาแนบสลิปตรงนี้"),
                 ]
               : [t("โอนไปแล้ว ไม่ต้องโอนซ้ำ"), t("เปิดสลิปเต็มจากแอปธนาคาร"), t("กลับมาแนบสลิปตรงนี้")]
@@ -296,7 +299,7 @@ function Track({ data, reload, error, problem, canReport, onChat }: Props) {
       </div>
       {order.status === "slip_review" && order.pay_method !== "payshop" && !refunding && (
         <Link href={`/o/${order.id}/cancel`} className="ph-link bad">
-          {t("ยกเลิกและขอเงินคืน")}
+          {order.total === 0 ? t("ยกเลิกออเดอร์") : t("ยกเลิกและขอเงินคืน")}
         </Link>
       )}
       <ErrorBox message={bad ?? error} />
@@ -391,7 +394,8 @@ function heroLines({ order, queue: q }: OrderData): string[] {
   const out: string[] = [];
   if (order.status === "slip_review") {
     const m = q?.slip_wait_min ?? 0;
-    if (order.pay_method === "payshop") out.push(t("ร้านเช็กยอดในแอปถุงเงิน แล้วกดยืนยัน"));
+    if (order.total === 0) out.push(t("ออเดอร์ฟรี ไม่ต้องจ่าย"));
+    else if (order.pay_method === "payshop") out.push(t("ร้านเช็กยอดในแอปถุงเงิน แล้วกดยืนยัน"));
     else if (order.slip_check?.auto_passed) out.push(m ? t("สลิปผ่านแล้ว {0}ก่อน", { 0: waitText(m) }) : t("สลิปผ่านแล้ว"));
     else out.push(m ? t("ส่งสลิปแล้ว {0}ก่อน", { 0: waitText(m) }) : t("ส่งสลิปแล้ว ร้านกำลังตรวจ"));
   }
@@ -434,7 +438,7 @@ function SlipNotices({ data: { order, queue } }: { data: OrderData }) {
 /** ขั้นของออเดอร์พร้อมเวลาเท่าที่ระบบเก็บไว้ (ขั้นกำลังทำไม่มีเวลาแยก) */
 function OrderSteps({ order: o }: { order: OrderData["order"] }) {
   const steps: [string, number | null | undefined][] = [
-    [o.pay_method === "payshop" ? t("แจ้งจ่ายแล้ว") : t("จ่ายแล้ว"), o.slip_uploaded_at ?? o.paid_claimed_at],
+    [o.total === 0 ? t("สั่งแล้ว") : o.pay_method === "payshop" ? t("แจ้งจ่ายแล้ว") : t("จ่ายแล้ว"), o.slip_uploaded_at ?? o.paid_claimed_at],
     [t("ร้านรับออเดอร์"), o.paid_at],
     [t("กำลังทำ"), null],
   ];

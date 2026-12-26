@@ -11,7 +11,7 @@ const base: LiveInput = { method: "pickup", status: "preparing", ahead: 2, askin
 
 test("ขั้นของแจ้งเตือนสด: คิว คิวถัดไป รหัสรับ เวลาออกจากร้านจริง", () => {
   const T = 1_000_000;
-  assert.deepEqual(liveState(base, T), { phase: "cooking", ahead: 2, pin: null, left: null, waited: null });
+  assert.deepEqual(liveState(base, T), { phase: "cooking", ahead: 2, pin: null, left: null, waited: null, until: null, total: null, renew: false });
   assert.equal(liveState({ ...base, ahead: 0 }, T)!.phase, "next");
   assert.deepEqual(liveState({ ...base, ahead: null }, T)!.phase, "cooking");
   assert.equal(liveState({ ...base, asking: true }, T)!.phase, "answer");
@@ -20,7 +20,16 @@ test("ขั้นของแจ้งเตือนสด: คิว คิ�
   assert.equal(liveState({ ...base, status: "delivering", ready_at: 77, arrived_at: 99 }, T)!.phase, "here");
   assert.equal(liveState({ ...base, status: "served" }, T)!.phase, "done");
   assert.equal(liveState({ ...base, status: "rejected" }, T)!.phase, "cancelled");
-  assert.equal(liveState({ ...base, status: "pending_payment" }, T), null);
+  // จ่ายเงิน: นับถอยหลังอายุ QR → ชวนแนบสลิปต่อ 30 นาที → เลิก
+  const pay = { ...base, status: "pending_payment", qr_expires_at: T + 600, created_at: T, total: 10000 };
+  assert.deepEqual([liveState(pay, T)!.total, liveState(pay, T + 700)!.renew, liveState(pay, T + 1900)!.renew], [10000, true, false]);
+  // จ่ายแล้วห้ามมียอด
+  assert.equal(liveState({ ...pay, status: "slip_review" }, T)!.total, null);
+  assert.deepEqual([liveState(pay, T)!.phase, liveState(pay, T)!.until], ["pay", T + 600]);
+  assert.equal(liveState(pay, T + 700)!.phase, "slip");
+  assert.equal(liveState({ ...pay, status: "awaiting_slip" }, T + 700)!.phase, "slip");
+  assert.equal(liveState(pay, T + 600 + 1800), null);
+  assert.equal(liveState({ ...pay, pay_method: "payshop" }, T)!.phase, "payshop");
   // รหัสรับไม่หลุดออกไปก่อนอาหารพร้อม
   assert.equal(liveState({ ...base, pickup_code: "4821" }, T)!.pin, null);
   // นัดรับอีกนาน ยังไม่ต้องขึ้น
@@ -109,7 +118,7 @@ async function setup() {
 test("ออเดอร์อื่นเสร็จ คิวขยับ การ์ดของลูกค้าเปลี่ยนเอง แล้วจบเมื่อรับของ", async () => {
   const { owner, cust } = await setup();
   const d = await call("GET", "/api/orders/o2", cust.key);
-  assert.deepEqual(d.json.live, { phase: "cooking", ahead: 1, pin: null, left: null, waited: null });
+  assert.deepEqual(d.json.live, { phase: "cooking", ahead: 1, pin: null, left: null, waited: null, until: null, total: null, renew: false });
   assert.equal((await call("POST", "/api/orders/o2/live", cust.key, { token: TOKEN, environment: "sandbox" })).status, 200);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].url, `https://api.sandbox.push.apple.com/3/device/${TOKEN}`);
@@ -128,8 +137,8 @@ test("ออเดอร์อื่นเสร็จ คิวขยับ ก
   assert.equal(sent[2].aps["content-state"].pin, "4821");
   assert.ok(sent[2].aps.alert);
   assert.equal(sent[2].headers["apns-priority"], "10");
-  // ข้อความที่เด้งบนหน้าจอล็อกไม่มียอดเงิน
-  assert.doesNotMatch(JSON.stringify(sent), /฿|total|delivery_/);
+  // จ่ายแล้ว: ไม่มียอดเงินบนหน้าจอล็อก
+  assert.doesNotMatch(JSON.stringify(sent), /฿|"total":\d|delivery_/);
 
   await call("POST", "/api/orders/o2/received", cust.key);
   assert.equal(sent[3].aps.event, "end");
@@ -154,4 +163,38 @@ test("การ์ดถูกปิดในเครื่องแล้ว =
   // ค้างเกิน 12 ชั่วโมง = ลบ
   await sweepLive(env as never, Math.floor(Date.now() / 1000) + 13 * 3600);
   assert.equal(raw.prepare("SELECT COUNT(*) n FROM live_activities").get()!.n, 0);
+});
+
+test("ขอ QR ใหม่: ออเดอร์เดิม ราคาเดิม เฉพาะเจ้าของออเดอร์ ภายใน 30 นาที และร้านยังขายอยู่", async () => {
+  const { owner, cust } = await setup();
+  const t = Math.floor(Date.now() / 1000);
+  raw.prepare("INSERT INTO menu_items (id, shop_id, name, price, available) VALUES ('m1', 's1', 'ข้าวมันไก่', 5000, 1)").run();
+  raw
+    .prepare(
+      "INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, total, qr_payload, qr_expires_at, created_at, updated_at) VALUES ('q1', 'Q1', 's1', ?, 'pickup', 'awaiting_slip', 5000, 5000, 'old', ?, ?, ?)"
+    )
+    .run(cust.id, t - 60, t - 660, t - 660);
+  raw.prepare("INSERT INTO order_items (id, order_id, menu_item_id, name, price, qty) VALUES ('i1', 'q1', 'm1', 'ข้าวมันไก่', 5000, 1)").run();
+  const ask = (key: string) => call("POST", "/api/orders/q1/new-qr", key, {});
+  assert.equal((await call("GET", "/api/orders/q1", cust.key)).json.live.renew, true);
+  assert.equal((await ask(owner.key)).status, 404);
+  raw.prepare("UPDATE menu_items SET available = 0").run();
+  assert.equal((await ask(cust.key)).json.code, "item_gone");
+  raw.prepare("UPDATE menu_items SET available = 1, price = 9900").run();
+  raw.prepare("UPDATE shops SET is_open = 0").run();
+  assert.equal((await ask(cust.key)).json.code, "shop_closed");
+  raw.prepare("UPDATE shops SET is_open = 1, promptpay_id = '0899999999'").run();
+  const ok = await ask(cust.key);
+  assert.equal(ok.status, 200);
+  const o = raw.prepare("SELECT status, total, qr_payload, qr_expires_at FROM orders WHERE id = 'q1'").get() as Record<string, any>;
+  assert.equal(o.status, "pending_payment");
+  assert.equal(o.total, 5000);
+  assert.ok(o.qr_expires_at >= t + 890);
+  assert.match(o.qr_payload, /0066899999999.*540550\.00/);
+  // กดซ้ำตอน QR ยังใช้ได้ = อันเดิม
+  assert.equal((await ask(cust.key)).json.qr_expires_at, o.qr_expires_at);
+  raw.prepare("UPDATE orders SET created_at = ?, qr_expires_at = ? WHERE id = 'q1'").run(t - 1900, t - 60);
+  assert.equal((await ask(cust.key)).json.code, "order_too_old");
+  raw.prepare("UPDATE orders SET status = 'slip_review', created_at = ? WHERE id = 'q1'").run(t);
+  assert.equal((await ask(cust.key)).status, 409);
 });

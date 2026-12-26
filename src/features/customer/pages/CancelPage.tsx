@@ -14,6 +14,8 @@ const REASONS = ["สั่งผิดเมนูหรือผิดร้�
 /** ยกเลิกเองได้ไหม และต้องคืนเงินหรือไม่ */
 export function cancelKind(o: Data["order"]): "free" | "refund" | null {
   if ((o.status === "pending_payment" || o.status === "awaiting_slip") && !o.paid_claimed_at) return "free";
+  // ออเดอร์ฟรี: ไม่มีเงินให้คืน
+  if (o.status === "slip_review" && o.total === 0) return "free";
   if (o.status === "slip_review" && o.pay_method !== "payshop") return "refund";
   return null;
 }
@@ -58,7 +60,11 @@ export default function CancelPage({ orderId }: { orderId: string }) {
         ) : (
           <>
             <Note tone={kind === "refund" ? "ok" : "grey"}>
-              {kind === "refund" ? t("ร้านยังไม่รับออเดอร์นี้ ยกเลิกได้และได้เงินคืนเต็ม {0}", { 0: baht(o.total) }) : t("ยังไม่ได้จ่ายเงิน ยกเลิกได้เลย")}
+              {kind === "refund"
+                ? t("ร้านยังไม่รับออเดอร์นี้ ยกเลิกได้และได้เงินคืนเต็ม {0}", { 0: baht(o.total) })
+                : o.total === 0
+                  ? t("ร้านยังไม่รับออเดอร์นี้ ยกเลิกได้เลย")
+                  : t("ยังไม่ได้จ่ายเงิน ยกเลิกได้เลย")}
             </Note>
             <fieldset className="stack" style={{ gap: 8, border: 0, padding: 0, margin: 0 }}>
               <legend className="cancel-legend">{t("เหตุผลที่ยกเลิก")}</legend>
