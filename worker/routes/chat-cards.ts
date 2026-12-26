@@ -13,6 +13,7 @@ import { newId, now, requireUser } from "../services/auth.ts";
 import { loadOrderFor } from "../services/orders.ts";
 import { notifyShopTeam } from "../services/staff.ts";
 import { notify } from "../services/notify.ts";
+import { syncLive } from "../services/live.ts";
 import { isShopBlocked } from "../services/blocks.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
@@ -412,6 +413,7 @@ chatCards.post("/orders/:id/swaps", requireUser, rateLimit("swap", 10, 600), asy
       url: `/o/${order.id}?chat=1`,
     })
   );
+  c.executionCtx.waitUntil(syncLive(c.env, shop.id, t));
   return c.json({ id });
 });
 
@@ -453,6 +455,7 @@ chatCards.post("/orders/:id/swaps/:mid/answer", requireUser, async (c) => {
       url: `/shop?chat=${order.id}`,
     })
   );
+  c.executionCtx.waitUntil(syncLive(c.env, shop.id, t));
   return c.json({ ok: true });
 });
 

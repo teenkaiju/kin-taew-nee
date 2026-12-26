@@ -13,6 +13,8 @@ import { markShopReplied } from "../services/problems.ts";
 import { notifyShopTeam } from "../services/staff.ts";
 import { isShopBlocked } from "../services/blocks.ts";
 import { allowedPushEndpoint, INBOX_DAYS, inboxScope, notify, pushConfigured } from "../services/notify.ts";
+import { syncLive } from "../services/live.ts";
+import { apnsConfigured } from "../lib/apns.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { imageUrl } from "../services/shops.ts";
 import { isShopOpen } from "../../shared/hours.ts";
@@ -374,6 +376,30 @@ engage.post("/push/apns", requireUser, rateLimit("push", 10, 3600), async (c) =>
 
 engage.delete("/push/apns/:token", requireUser, async (c) => {
   await c.env.DB.prepare("DELETE FROM apns_tokens WHERE token = ? AND user_id = ?").bind(c.req.param("token").toLowerCase(), c.var.user!.id).run();
+  return c.json({ ok: true });
+});
+/** แอป iOS: token ของการ์ดแจ้งเตือนสดหนึ่งใบ (Live Activity) */
+engage.post("/orders/:id/live", requireUser, rateLimit("live", 60, 3600), async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"));
+  if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  const b = await c.req.json<{ token?: unknown; environment?: unknown }>().catch(() => ({}) as { token?: unknown; environment?: unknown });
+  const token = typeof b.token === "string" && /^[0-9a-f]{32,400}$/i.test(b.token) ? b.token.toLowerCase() : "";
+  if (!token) return c.json({ error: "token ไม่ถูกต้อง" }, 400);
+  const t = now();
+  await c.env.DB.prepare(
+    `INSERT INTO live_activities (token, order_id, shop_id, user_id, environment, state, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?)
+     ON CONFLICT (token) DO UPDATE SET order_id = excluded.order_id, shop_id = excluded.shop_id, user_id = excluded.user_id, environment = excluded.environment, state = NULL`
+  )
+    .bind(token, found.order.id, found.shop.id, c.var.user!.id, b.environment === "sandbox" ? "sandbox" : "production", t)
+    .run();
+  // สถานะอาจเปลี่ยนไประหว่างที่แอปขอ token
+  c.executionCtx.waitUntil(syncLive(c.env, found.shop.id, t));
+  // push = หลังบ้านส่งอัปเดตตอนแอปปิดได้ไหม (มีกุญแจ APNs แล้ว)
+  return c.json({ ok: true, push: apnsConfigured(c.env) });
+});
+
+engage.delete("/live/:token", requireUser, async (c) => {
+  await c.env.DB.prepare("DELETE FROM live_activities WHERE token = ? AND user_id = ?").bind(c.req.param("token").toLowerCase(), c.var.user!.id).run();
   return c.json({ ok: true });
 });
 /** แอป Android: ลงทะเบียน FCM token (ส่งแจ้งเตือนจริงเมื่อมี secret FCM_SERVICE_ACCOUNT · ไม่มี = เก็บไว้ก่อน) */

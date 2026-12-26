@@ -48,6 +48,7 @@ import { adminAudit, bodyLimit, cors, csrfGuard, securityHeaders } from "./servi
 import { runDailyBilling } from "./services/billing.ts";
 import { errorRef, INBOX_DAYS, inboxScope } from "./services/notify.ts";
 import { bkkYmd } from "../shared/closures.ts";
+import { sweepLive } from "./services/live.ts";
 import { closeDuty } from "./services/duty.ts";
 import { remindClosures } from "./services/closure-remind.ts";
 import { VERIFY_CLEAR } from "./services/orders.ts";
@@ -263,6 +264,8 @@ export default {
       ctx.waitUntil(runBackup(env, t).then((r) => console.log("backup", JSON.stringify(r))));
       // แจ้งปัญหาออเดอร์: เตือนร้าน 1 ชม./12 ชม. · ร้านเงียบ 24 ชม. → ทีมงาน
       ctx.waitUntil(runProblemEscalation(env, t).then((r) => console.log("problems", JSON.stringify(r))));
+      // แจ้งเตือนสดบน iPhone: การ์ดที่รอร้านนาน และส่งซ้ำที่พลาด
+      ctx.waitUntil(sweepLive(env, t).then((r) => r && console.log("live", r)));
       // ร้านปิดและส่งหมดแล้ว: ปิดสวิตช์รับงานของพนักงานให้
       ctx.waitUntil(closeDuty(env, t).then((r) => r.off && console.log("duty", JSON.stringify(r))));
       // 18:00 เวลาไทย: เตือนร้านว่าพรุ่งนี้หยุด

@@ -19,7 +19,11 @@ struct KinTaewNeeApp: App {
                 if let rule = updater.required {
                     UpdateRequiredView(rule: rule) { await updater.check() }
                 } else {
+                    #if DEBUG
+                    if LiveGallery.kind != nil { LiveGallery() } else { RootView() }
+                    #else
                     RootView()
+                    #endif
                 }
             }
             .environmentObject(session)

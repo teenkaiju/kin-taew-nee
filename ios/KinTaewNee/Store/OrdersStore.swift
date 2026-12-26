@@ -41,7 +41,10 @@ final class OrdersStore: ObservableObject {
             for o in active.filter({ !Self.unpaid.contains($0.status) }).prefix(3) {
                 found[o.id] = (try? await APIClient.shared.get("/orders/\(o.id)", as: OrderDetail.self)) ?? details[o.id]
             }
-            if !Task.isCancelled { details = found }
+            if Task.isCancelled { return }
+            details = found
+            await LiveOrders.shared.settle(next)
+            for d in found.values { await LiveOrders.shared.apply(d) }
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
         }

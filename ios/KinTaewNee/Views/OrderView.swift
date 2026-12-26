@@ -278,6 +278,7 @@ struct OrderView: View {
             Sounds.shared.status(from: data?.order.status, to: next.order.status)
             if let before = data?.order.status, before != next.order.status { orders.poke() }
             data = next
+            await LiveOrders.shared.apply(next)
             error = nil
         } catch {
             if data == nil { self.error = error.localizedDescription }

@@ -25,6 +25,7 @@ final class OrderWatch: ObservableObject {
                 // เสียงเดียวกับหน้าออเดอร์บนมือถือ · สลับไปดูใบอื่นไม่นับว่าสถานะเปลี่ยน
                 if let old = detail?.order, old.id == d.order.id { Sounds.shared.status(from: old.status, to: d.order.status) }
                 detail = d
+                await LiveOrders.shared.apply(d)
                 error = nil
             }
         } catch {

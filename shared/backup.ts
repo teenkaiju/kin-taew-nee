@@ -9,10 +9,20 @@ export const BACKUP_PAGE = 500;
 export const BACKUP_ROWS_PER_RUN = 2000;
 
 /** ตารางที่ไม่สำรอง: รหัสเข้าระบบ/อุปกรณ์ (ผู้ใช้เข้าระบบใหม่ได้) ตัวนับกันสแปม รูปเก่าใน D1 (ย้ายไป R2 แล้ว) และตารางของระบบ */
-export const BACKUP_SKIP = ["sessions", "app_grants", "staff_invites", "push_subscriptions", "apns_tokens", "rate_limits", "slip_blobs", "d1_migrations"];
+export const BACKUP_SKIP = [
+  "sessions",
+  "app_grants",
+  "staff_invites",
+  "push_subscriptions",
+  "apns_tokens",
+  "live_activities",
+  "rate_limits",
+  "slip_blobs",
+  "d1_migrations",
+];
 
 /** ตารางที่ล้างตอนกู้คืน (อ้างถึงผู้ใช้/ร้านแต่ไม่ได้สำรอง) — ทุกคนต้องเข้าระบบใหม่ · slip_blobs ไม่ล้าง (รูปที่ยังไม่ย้ายไป R2) */
-export const RESTORE_CLEAR = ["sessions", "app_grants", "staff_invites", "push_subscriptions", "apns_tokens", "rate_limits"];
+export const RESTORE_CLEAR = ["sessions", "app_grants", "staff_invites", "push_subscriptions", "apns_tokens", "live_activities", "rate_limits"];
 
 export const backupTable = (name: string) => !BACKUP_SKIP.includes(name) && !name.startsWith("sqlite_") && !name.startsWith("_cf_");
 

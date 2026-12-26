@@ -18,6 +18,9 @@ struct RootView: View {
     @StateObject private var chrome = TabChrome()
     @StateObject private var finder = Finder()
     @StateObject private var loc = LocationProvider(held: true)
+    /// หน้าที่เปิดจากปุ่มบนแจ้งเตือนสด
+    @State private var linked: Route?
+    @Environment(\.openURL) private var openURL
 
     /// หน้าที่ต้องผ่านก่อนใช้แอป อยู่ในฉากเดียวกันทั้งหมด จึงสลับต่อกันได้ไม่กระพริบ
     private var gate: Gate? {
@@ -42,6 +45,15 @@ struct RootView: View {
             GateView(gate: gate ?? lastGate, nick: hello ?? "") { welcomeSeen = true } onSave: { hello = $0 } onDone: { hello = nil }
         }
         .onChange(of: gate, initial: true) { _, g in if let g { lastGate = g } }
+        // ปุ่มบน Dynamic Island และหน้าจอล็อก
+        .onOpenURL { url in
+            switch LiveLink(url) {
+            case .page(let route)?: linked = route
+            case .outside(let maps)?: openURL(maps)
+            case nil: break
+            }
+        }
+        .fullScreenCover(item: $linked) { LiveLinkPage(route: $0).environmentObject(orders).environmentObject(chrome).environmentObject(finder).environmentObject(loc) }
         // กล่องขอตำแหน่งของ iOS ต้องไม่เด้งทับหน้าต้อนรับหรือข้อตกลง
         .onChange(of: session.loaded && gate == nil, initial: true) { _, open in loc.held = !open }
         .task(id: session.user?.id) {
