@@ -85,7 +85,6 @@ export function ShopCard(p: {
                 ? t(s.cuisine)
                 : s.description,
             p.distance,
-            t("ทำ {0} นาที", { 0: s.prep_minutes }),
           ]
             .filter(Boolean)
             .join(" · ")}

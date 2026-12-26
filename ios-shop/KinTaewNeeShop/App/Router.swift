@@ -43,6 +43,12 @@ final class Router: ObservableObject {
     }
     #endif
 
+    /// งานส่งจากแจ้งเตือนสด: มือถือเปิดงานนั้นเต็มจอ · จอกว้างอยู่หน้างานส่ง
+    func show(job id: String) {
+        tab = .home
+        home = UIDevice.current.userInterfaceIdiom == .pad ? [] : [.phone(.job(id))]
+    }
+
     /// แตะแท็บเดิมซ้ำ = กลับหน้าแรกของแท็บ
     func pop(_ t: AppTab) {
         switch t {

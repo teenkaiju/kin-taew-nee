@@ -141,6 +141,7 @@ struct WideJobs: View {
                     Button(j.status == "preparing" ? "ออกไปส่ง" : "ส่งถึงแล้ว") { step(j, j.status == "preparing" ? "out" : "done") }
                         .buttonStyle(BoardButtonStyle(height: 60, size: 20)).disabled(busy == j.id)
                 }
+                JobCall(job: j, list: list)
             }
             .padding(.horizontal, 20).padding(.vertical, 18)
             .background(.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))

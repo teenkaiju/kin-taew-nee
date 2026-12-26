@@ -215,8 +215,8 @@ private struct ActiveCard: View {
             StatePill(text: detail?.order.payMethod == "payshop" ? "แจ้งจ่ายแล้ว" : "จ่ายแล้ว")
         } else if row.status == "ready", row.method == "pickup", let c = row.pickupCode {
             pair("รหัสรับ", c)
-        } else if ["preparing", "delivering"].contains(row.status), let w = detail?.queue?.waitMin, w > 0 {
-            pair("อีกราว", "\(w) นาที")
+        } else if row.status == "preparing", let q = detail?.queue {
+            if let n = q.ahead, n > 0 { pair("ก่อนหน้าคุณ", "\(n) คิว") } else { StatePill(text: "คิวถัดไป") }
         }
     }
 

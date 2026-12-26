@@ -125,7 +125,6 @@ export function PhoneOrders() {
 
 /** การ์ดออเดอร์ที่ยังไม่จบ */
 function ActiveCard({ o, d }: { o: OrderRow; d: ReturnType<typeof useActiveOrders>["details"][string] | undefined }) {
-  const wait = d?.queue?.wait_min ?? 0;
   const no = d?.queue?.no ?? o.queue_no;
   const pair = (a: string, b: string) => (
     <span className="pair">
@@ -147,8 +146,12 @@ function ActiveCard({ o, d }: { o: OrderRow; d: ReturnType<typeof useActiveOrder
           <span className="ph-pill ok">{d?.order.pay_method === "payshop" ? t("แจ้งจ่ายแล้ว") : t("จ่ายแล้ว")}</span>
         ) : o.status === "ready" && o.method === "pickup" && o.pickup_code ? (
           pair(t("รหัสรับ"), o.pickup_code)
-        ) : (o.status === "preparing" || o.status === "delivering") && wait > 0 ? (
-          pair(t("อีกราว"), t("{0} นาที", { 0: wait }))
+        ) : o.status === "preparing" && d?.queue ? (
+          d.queue.ahead ? (
+            pair(t("ก่อนหน้าคุณ"), t("{0} คิว", { 0: d.queue.ahead }))
+          ) : (
+            <span className="ph-pill ok">{t("คิวถัดไป")}</span>
+          )
         ) : null}
       </span>
       <span className="end">

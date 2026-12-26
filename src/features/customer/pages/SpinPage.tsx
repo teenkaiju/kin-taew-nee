@@ -13,7 +13,7 @@ import { ErrorBox } from "@/components/ui.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { EmptyState, reducedMotion } from "@/lib/motion.tsx";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
-import { waitMinutes } from "@/lib/queue-text.ts";
+import { queueText } from "@/lib/queue-text.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { isShake, spinShops, type SpinMethod } from "@shared/spin.ts";
 import { bkkYmd } from "@shared/closures.ts";
@@ -266,7 +266,7 @@ export default function SpinPage() {
                   <small>
                     {[
                       distanceTo(loc, shop)?.text,
-                      shop.is_open ? t("ราว {0} นาที", { 0: waitMinutes(shop.queue_count, shop.prep_minutes, shop.queue_minutes) }) : t("ปิดอยู่"),
+                      shop.is_open ? queueText(shop) : t("ปิดอยู่"),
                       from?.length ? t("เริ่ม {0}", { 0: baht(Math.min(...from)) }) : null,
                     ]
                       .filter(Boolean)
@@ -544,7 +544,6 @@ function ShopResult({ shop, menus, distance }: { shop: Shop; menus: Menu[]; dist
   const own = menus.filter((m) => m.shop_id === shop.id);
   const cheapest = own.length ? Math.min(...own.map((m) => m.price)) : null;
   const top = own.slice(0, 3);
-  const wait = shop.is_open ? waitMinutes(shop.queue_count, shop.prep_minutes, shop.queue_minutes) : null;
   const ways = (Object.keys(METHOD_NAMES) as (keyof typeof METHOD_NAMES)[]).filter((k) => shop.methods[k]).map((k) => t(METHOD_NAMES[k]));
   const meta = [shop.cuisine ? t(shop.cuisine) : null, distance, cheapest != null ? t("เริ่ม {0}", { 0: baht(cheapest) }) : null].filter(Boolean).join(" · ");
   return (
@@ -574,7 +573,7 @@ function ShopResult({ shop, menus, distance }: { shop: Shop; menus: Menu[]; dist
           ) : (
             <span className="spn-tag closed">{t("ปิดอยู่")}</span>
           )}
-          {wait != null && <span className="spn-tag">{t("รอ ~{0} นาที", { 0: wait })}</span>}
+          {shop.is_open && <span className="spn-tag">{queueText(shop)}</span>}
           {ways.length > 0 && <span className="spn-tag">{ways.join(" · ")}</span>}
         </div>
         {top.length > 0 && (

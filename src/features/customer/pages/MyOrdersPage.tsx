@@ -8,7 +8,7 @@ import { useSession } from "@/app/session.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
 import { EmptyState, SkeletonList, stagger } from "@/lib/motion.tsx";
 import { usePolling } from "@/lib/polling.ts";
-import { queueLabel } from "@/lib/queue-text.ts";
+import { aheadText, queueLabel } from "@/lib/queue-text.ts";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { PageHead } from "@/features/customer/components/kit.tsx";
 import { reorder } from "@/features/customer/pages/OrderPage.tsx";
@@ -111,7 +111,7 @@ function stepLabel(step: string, done: boolean, d: Detail | null) {
   return t("เสิร์ฟแล้ว");
 }
 
-/** บรรทัดคิว: "คิวที่ 05 · รออีก 2 คิว · ~8 นาที" */
+/** บรรทัดคิว: "คิวที่ 05 · ก่อนหน้าคุณอีก 2 คิว" */
 function QueueLine({ d }: { d: Detail }) {
   const q = d.queue;
   if (!q) return null;
@@ -122,8 +122,7 @@ function QueueLine({ d }: { d: Detail }) {
     rest = d.order.slip_check?.auto_passed
       ? t("สลิปผ่านแล้ว · รอร้านรับออเดอร์ {0}", { 0: waitText(q.slip_wait_min ?? 0) })
       : t("รอร้านตรวจสลิป · ส่งมาแล้ว {0}", { 0: waitText(q.slip_wait_min ?? 0) });
-  else if (q.ahead) rest = t("รออีก {0} คิว · ~{1} นาที", { 0: q.ahead, 1: q.wait_min });
-  else rest = t("คิวถัดไปคือคุณ · ~{0} นาที", { 0: q.wait_min });
+  else rest = aheadText(q);
   return (
     <div className="ord-queue" role="status">
       <span className="dot" aria-hidden="true" />

@@ -78,7 +78,7 @@ const RULES: Record<"front" | "delivery", Rule[]> = {
     ["POST", /^\/duty$/],
     ["GET", /^\/inbox$/],
     ["PUT", /^\/inbox\/prefs$/],
-    ["POST", /^\/deliveries\/[^/]+\/(out|done)$/],
+    ["POST", /^\/deliveries\/[^/]+\/(out|here|done)$/],
   ],
 };
 

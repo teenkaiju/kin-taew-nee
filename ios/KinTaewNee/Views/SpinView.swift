@@ -158,7 +158,7 @@ struct SpinView: View {
                 Text(info.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.kFootnote).foregroundStyle(Theme.muted)
                 HStack(spacing: 6) {
-                    InfoChip(icon: "clock", text: s.isOpen ? "เปิดอยู่ · รอ ~\(s.waitMinutes) นาที" : "ปิดอยู่", tone: s.isOpen ? .ok : .neutral)
+                    InfoChip(icon: "clock", text: s.isOpen ? "เปิดอยู่ · \(s.queueText)" : "ปิดอยู่", tone: s.isOpen ? .ok : .neutral)
                     Text(["pickup", "delivery", "dinein"].filter { s.methods.has($0) }.map { Labels.method($0) }.joined(separator: " · "))
                         .font(.kCaption).foregroundStyle(Theme.muted)
                 }

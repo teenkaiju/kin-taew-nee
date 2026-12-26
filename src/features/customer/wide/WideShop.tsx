@@ -11,7 +11,7 @@ import { deliveryText } from "@/lib/delivery-text.ts";
 import type { useFavoriteMenus, useFavorites } from "@/lib/favorites.ts";
 import { t } from "@/lib/i18n.ts";
 import { toast } from "@/lib/motion.tsx";
-import { waitMinutes } from "@/lib/queue-text.ts";
+import { queueText } from "@/lib/queue-text.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { Photo } from "@/lib/transitions.tsx";
 import { useRoomy } from "@/lib/use-wide.ts";
@@ -54,7 +54,6 @@ export default function WideShop({ shopId, data, cart, setCart, distance, mapUrl
     word ? i.name.toLowerCase().includes(word) || i.description.toLowerCase().includes(word) : cat === "all" || i.category_id === cat
   );
   const slot = shop.hours.auto && shop.is_open ? currentSlot(shop.hours, Math.floor(Date.now() / 1000)) : null;
-  const wait = waitMinutes(shop.queue_count, shop.prep_minutes, shop.queue_minutes);
   const add = (k: string, n: number) => setCart({ ...cart, [k]: (cart[k] ?? 0) + n });
   const qtyOf = (id: string) => Object.entries(cart).reduce((s, [k, q]) => (parseLineKey(k).id === id ? s + q : s), 0);
   const cats = [{ id: "all", name: t("ทั้งหมด") }, ...categories];
@@ -85,7 +84,7 @@ export default function WideShop({ shopId, data, cart, setCart, distance, mapUrl
               </button>
             )}
             <Mark big icon="clock" tone={shop.is_open ? "ok" : "bad"}>
-              {!shop.is_open ? t("ปิดอยู่") : shop.queue_count ? t("{0} คิว ~{1} นาที", { 0: shop.queue_count, 1: wait }) : t("{0} นาที", { 0: shop.prep_minutes })}
+              {shop.is_open ? queueText(shop) : t("ปิดอยู่")}
             </Mark>
             {roomy && slot && <Mark big>{t("เปิดถึง {0}", { 0: fmtMinute(slot[1] % 1440) })}</Mark>}
           </>

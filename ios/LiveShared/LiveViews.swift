@@ -100,7 +100,7 @@ struct LiveLockCard: View {
     let state: OrderLive
     var stale = false
 
-    static func background(_ s: OrderLive) -> Color { s.phase == "ready" || s.phase == "answer" ? LiveColor.brand : .white }
+    static func background(_ s: OrderLive) -> Color { ["ready", "answer", "here"].contains(s.phase) ? LiveColor.brand : .white }
 
     var body: some View {
         let w = LiveWords(info, state, stale: stale)

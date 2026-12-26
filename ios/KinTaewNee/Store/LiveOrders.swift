@@ -147,7 +147,7 @@ struct LiveGallery: View {
         [
             (pickup, OrderLive(phase: "waiting")), (pickup, OrderLive(phase: "waiting", waited: 10)), (pickup, OrderLive(phase: "answer")),
             (pickup, OrderLive(phase: "cooking", ahead: 12)), (pickup, OrderLive(phase: "next")), (pickup, OrderLive(phase: "ready", pin: "4821")),
-            (delivery, OrderLive(phase: "out", left: 1_798_284_480)), (delivery, OrderLive(phase: "done")), (delivery, OrderLive(phase: "cancelled")),
+            (delivery, OrderLive(phase: "out", left: 1_798_284_480)), (delivery, OrderLive(phase: "here")), (delivery, OrderLive(phase: "done")), (delivery, OrderLive(phase: "cancelled")),
         ]
     }
 

@@ -96,6 +96,7 @@ struct PhoneJobs: View {
             .buttonStyle(RowButtonStyle())
             .accessibilityHint("แตะเพื่อดูแผนที่เต็มจอ")
             JobPaid(job: j)
+            JobCall(job: j, list: list)
             JobStep(job: j, list: list, height: 60)
             HStack(spacing: 8) {
                 if let url = j.navURL { Button { openURL(url) } label: { Label("นำทาง", systemImage: "location.north") }.buttonStyle(PhoneButtonStyle(look: .dark, height: 50)) }
@@ -194,6 +195,25 @@ struct JobStep: View {
     }
 }
 
+/// ถึงจุดส่งแล้ว: เรียกลูกค้าออกมารับ (ลูกค้าได้แจ้งเตือนครั้งเดียว) · ไม่กดก็ส่งต่อได้
+struct JobCall: View {
+    let job: DeliveryJob
+    @ObservedObject var list: Loader<DeliveriesResponse>
+    var body: some View {
+        if job.status == "delivering" {
+            if let at = job.arrivedAt {
+                Label("เรียกลูกค้าแล้ว \(BKK.time(at)) น.", systemImage: "bell.badge").font(.b(15, .bold)).foregroundStyle(Theme.ok).frame(minHeight: 44)
+            } else {
+                Button { Task { if await list.run({ try await APIClient.shared.run("POST", "/shop/deliveries/\(job.id)/here") }) { Haptic.success() } } } label: {
+                    Label("ถึงแล้ว เรียกลูกค้ามารับ", systemImage: "bell")
+                }
+                .buttonStyle(PhoneButtonStyle(look: .line, height: 50))
+                .disabled(list.busy)
+            }
+        }
+    }
+}
+
 /// งานเดียวเต็มจอ: แผนที่เป็นพื้น การ์ดอยู่ล่าง · แบบ: SR-Job
 struct PhoneJob: View {
     let id: String
@@ -228,6 +248,7 @@ struct PhoneJob: View {
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
             }
         }
+        .onChange(of: list.data?.jobs) { _, jobs in if let jobs { JobsLive.shared.apply(jobs) } }
     }
 
     private func panel(_ j: DeliveryJob) -> some View {
@@ -247,6 +268,7 @@ struct PhoneJob: View {
                 NavigationLink(value: Route.chat(j.id)) { Label("แชท", systemImage: "bubble.left") }.buttonStyle(PhoneButtonStyle(look: .line)).frame(maxWidth: j.navURL == nil ? .infinity : 120)
                 if let call = j.callURL { PhoneIconButton(icon: "phone", label: "โทรหาลูกค้า") { openURL(call) } }
             }
+            JobCall(job: j, list: list)
             if j.active { JobStep(job: j, list: list, height: 62) { if job?.active != true { dismiss() } } } else { Pill(text: "ส่งแล้ว", tone: .ok) }
         }
         .padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 10)

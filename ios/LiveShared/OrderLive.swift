@@ -5,7 +5,7 @@ import Foundation
 /// มาจาก 2 ทาง: ช่อง live ของ GET /orders/:id และ content-state ที่ Apple Push ส่งเข้าเครื่อง
 /// ชื่อช่องเป็นคำเดียวทั้งหมด เพราะ Apple ใช้ตัวอ่าน JSON แบบไม่แปลงขีดล่าง
 struct OrderLive: Codable, Hashable {
-    /// waiting · answer · cooking · next · ready · out · done · cancelled (คำที่ไม่รู้จัก = โชว์แบบกลางๆ)
+    /// waiting · answer · cooking · next · ready · out · here · done · cancelled (คำที่ไม่รู้จัก = โชว์แบบกลางๆ)
     var phase: String
     var ahead: Int?
     var pin: String?
@@ -111,6 +111,13 @@ struct LiveWords {
             }
             chip = "ไปส่งแล้ว"
             tiers = 3
+            actions = [.chat, .order]
+        case "here":
+            title = "คนส่งมาถึงแล้ว"
+            sub = "ออกมารับได้เลย"
+            chip = "ถึงแล้ว"
+            tiers = 3
+            hot = true
             actions = [.chat, .order]
         case "done":
             title = a.method == "delivery" ? "ส่งถึงแล้ว" : a.method == "dinein" ? "เสิร์ฟแล้ว" : "รับของแล้ว"

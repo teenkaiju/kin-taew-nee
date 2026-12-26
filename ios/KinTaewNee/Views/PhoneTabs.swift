@@ -194,7 +194,7 @@ struct OrderStatusBar: View {
         if o.unpaid { return baht(o.total) }
         if o.status == "ready", let code = o.pickupCode { return "รหัส \(code) ที่\(o.shopName)" }
         var parts = [OrderWords.queue(d?.queue?.no ?? o.queueNo)]
-        if ["preparing", "slip_review"].contains(o.status), let w = d?.queue?.waitMin, w > 0 { parts.append("อีกราว \(w) นาที") }
+        if o.status == "preparing", let q = d?.queue { parts.append(q.aheadText) }
         let s = parts.compactMap { $0 }.joined(separator: " ")
         return s.isEmpty ? nil : s
     }

@@ -17,6 +17,7 @@ test("ขั้นของแจ้งเตือนสด: คิว คิ�
   assert.equal(liveState({ ...base, asking: true }, T)!.phase, "answer");
   assert.equal(liveState({ ...base, status: "ready", pickup_code: "4821" }, T)!.pin, "4821");
   assert.equal(liveState({ ...base, status: "delivering", ready_at: 77 }, T)!.left, 77);
+  assert.equal(liveState({ ...base, status: "delivering", ready_at: 77, arrived_at: 99 }, T)!.phase, "here");
   assert.equal(liveState({ ...base, status: "served" }, T)!.phase, "done");
   assert.equal(liveState({ ...base, status: "rejected" }, T)!.phase, "cancelled");
   assert.equal(liveState({ ...base, status: "pending_payment" }, T), null);

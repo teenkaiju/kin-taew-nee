@@ -213,6 +213,8 @@ export type Order = {
   from_ad?: number;
   /** เวลาที่ออเดอร์พร้อม (พร้อมรับ/ออกไปส่ง/เสิร์ฟ) */
   ready_at?: number | null;
+  /** คนส่งถึงจุดส่งแล้ว เรียกลูกค้ามารับ */
+  arrived_at?: number | null;
   queue_alerted?: number;
   slip_reminded_at?: number | null;
   /** ส่วนลดจากโค้ด (สตางค์) */

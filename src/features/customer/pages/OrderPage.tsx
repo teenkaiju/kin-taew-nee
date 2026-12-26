@@ -15,7 +15,7 @@ import { lineKey, readCart, writeCart } from "@/lib/cart.ts";
 import { navigate } from "@/app/router.tsx";
 import { PressLabel, usePress } from "@/lib/transitions.tsx";
 import { t, translated } from "@/lib/i18n.ts";
-import { queueLabel, slotText } from "@/lib/queue-text.ts";
+import { aheadText, queueLabel, slotText } from "@/lib/queue-text.ts";
 import { getTable, leaveTable } from "@/lib/table.ts";
 import { toast, usePrevious } from "@/lib/motion.tsx";
 import type { ReactNode } from "react";
@@ -75,6 +75,7 @@ export type OrderData = {
     paid_at: number | null;
     slip_uploaded_at?: number | null;
     ready_at?: number | null;
+    arrived_at?: number | null;
     pickup_at?: number | null;
     slip_check?: { auto_passed?: boolean; amount_read?: number | null; amount_match?: boolean | null } | null;
   };
@@ -645,8 +646,6 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
   const slipWaiting = order.status === "slip_review" && q?.slip_wait_min != null;
   const canReceive = ["ready", "delivered", "served"].includes(order.status);
   const showReceive = canReceive || order.status === "preparing" || order.status === "delivering";
-  const eta =
-    q && !order.pickup_at && (order.status === "preparing" || order.status === "delivering") ? timeTH(Math.floor(Date.now() / 1000) + q.wait_min * 60) : null;
   return (
     <>
       {q && (
@@ -662,9 +661,7 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
                 : t("รอร้านตรวจสลิป · ส่งมาแล้ว {0}", { 0: waitText(q.slip_wait_min ?? 0) })}
             </span>
           ) : (
-            <span style={{ fontWeight: 500 }}>
-              {q.ahead ? t("ก่อนหน้าคุณอีก {0} คิว · ประมาณ {1} นาที", { 0: q.ahead, 1: q.wait_min }) : t("คิวถัดไปคือคุณ · ประมาณ {0} นาที", { 0: q.wait_min })}
-            </span>
+            <span style={{ fontWeight: 500 }}>{aheadText(q)}</span>
           )}
           {q.calling != null && <span className="calling">{t("ร้านเรียกคิวล่าสุด {0}", { 0: queueLabel(q.calling) })}</span>}
         </div>
@@ -730,9 +727,9 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
             </>
           )}
         </span>
-        {eta && (
+        {order.status === "delivering" && order.ready_at && (
           <span className="price" style={{ fontSize: 14 }}>
-            {order.method === "delivery" ? t("น่าจะถึงประมาณ {0}", { 0: eta }) : t("น่าจะเสร็จประมาณ {0}", { 0: eta })}
+            {order.arrived_at ? t("คนส่งมาถึงแล้ว ออกมารับได้เลย") : t("ออกจากร้าน {0} น.", { 0: timeTH(order.ready_at) })}
           </span>
         )}
         {order.pickup_at ? <span className="small">{t("นัดรับ {0}", { 0: slotText(order.pickup_at) })}</span> : null}

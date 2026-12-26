@@ -107,3 +107,24 @@ test("ร้านปิดแล้วปิดสวิตช์ให้ ห�
   assert.equal((await closeDuty(e, t)).off, 1);
   assert.equal(duty(), 0);
 });
+
+test("ถึงจุดส่ง: เรียกลูกค้าได้ครั้งเดียว เฉพาะงานของตัวเองที่กำลังส่ง", async () => {
+  const { owner, rider } = await setup();
+  const cust = await login("cust@example.com");
+  raw.prepare("UPDATE orders SET customer_id = ? WHERE id = 'o1'").run(cust.id);
+  assert.equal((await call("POST", "/api/shop/deliveries/o1/here", rider.key)).status, 404);
+  await call("POST", "/api/shop/orders/o1/assign", owner.key, { courier_id: rider.id });
+  assert.equal((await call("POST", "/api/shop/deliveries/o1/here", rider.key)).status, 409);
+  assert.equal((await call("POST", "/api/shop/deliveries/o1/here", owner.key)).status, 403);
+
+  await call("POST", "/api/shop/deliveries/o1/out", rider.key);
+  // เวลาออกจากร้านเก็บเหมือนตอนร้านกดเอง
+  assert.ok(raw.prepare("SELECT ready_at FROM orders WHERE id = 'o1'").get()!.ready_at);
+  assert.equal((await call("POST", "/api/shop/deliveries/o1/here", rider.key)).status, 200);
+  assert.equal((await call("POST", "/api/shop/deliveries/o1/here", rider.key)).status, 200);
+  assert.equal(raw.prepare("SELECT COUNT(*) n FROM notifications WHERE kind = 'order_arrived' AND user_id = ?").get(cust.id)!.n, 1);
+  assert.equal((await call("GET", "/api/orders/o1", cust.key)).json.live.phase, "here");
+  assert.ok((await call("GET", "/api/shop/deliveries", rider.key)).json.jobs[0].arrived_at);
+  // ยังส่งต่อได้ตามปกติ
+  assert.equal((await call("POST", "/api/shop/deliveries/o1/done", rider.key)).json.status, "delivered");
+});

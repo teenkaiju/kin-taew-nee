@@ -134,10 +134,7 @@ extension CheckoutView {
         .frame(minHeight: 54)
     }
 
-    private var readyText: String? {
-        guard let w = data?.shop.waitMinutes else { return nil }
-        return "ราว \(timeText(Int(Date().timeIntervalSince1970) + w * 60)) น."
-    }
+    private var readyText: String? { data?.shop.queueText }
 
     private var phoneShort: Bool { phone.filter(\.isNumber).count < 9 }
     private var addressReady: Bool { method != "delivery" || (pin != nil && !phoneShort) }

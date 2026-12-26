@@ -90,7 +90,7 @@ extension SpinView {
 
     private func card(_ s: ShopSummary) -> some View {
         let from = menus.filter { $0.shopId == s.id }.map(\.price).min()
-        let sub = [loc.distanceText(lat: s.lat, lng: s.lng), s.isOpen ? "ราว \(s.waitMinutes) นาที" : "ปิดอยู่", from.map { "เริ่ม \(baht($0))" }].compactMap { $0 }.joined(separator: " ")
+        let sub = [loc.distanceText(lat: s.lat, lng: s.lng), s.isOpen ? s.queueText : "ปิดอยู่", from.map { "เริ่ม \(baht($0))" }].compactMap { $0 }.joined(separator: " ")
         return HStack(spacing: 12) {
             Thumb(path: s.imageUrl, size: 76, radius: 16)
             VStack(alignment: .leading, spacing: 0) {

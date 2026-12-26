@@ -34,7 +34,7 @@
 - [ ] แจ้งเตือนทาง LINE (ตอนนี้มีเสียง + Web Push)
 - [ ] ออเดอร์ (บอร์ดร้าน หน้าติดตามออเดอร์) แบบ real-time ด้วย Durable Objects (แชททำแล้วทั้งเว็บ iOS Android: docs/CHAT-REALTIME.md)
 - [ ] แอปมือถือ — iOS แบบ SwiftUI ใน `ios/` (ต่อ: push) · Android แบบ Kotlin ใน `android-native/` (ต่อ: OAuth client Android + SHA-1, Firebase + `FCM_SERVICE_ACCOUNT`, ลง Play Store $25 · เกณฑ์ API 36 ผ่านแล้ว) · สิ่งที่แอปยังขาดเทียบกับเว็บดูใน `FEATURES.md` (สแกน QR โต๊ะ, ภาษาอังกฤษ, LINE, push) — API + ล็อกอินด้วย token พร้อมแล้ว (`docs/APP-API.md`) · ตอนทำแอป Android: สร้าง OAuth client แล้วเพิ่มใน `GOOGLE_APP_CLIENT_IDS` · ล็อกอิน Apple ในแอป (`/auth/app/apple`) API พร้อมแล้ว รอเปิด capability ใน Apple Developer · หน้า "เครื่องที่เข้าสู่ระบบ" ในเว็บ (API มีแล้ว)
-- [ ] แจ้งเตือนสดของออเดอร์ ([LIVE-NOTIFICATIONS.md](LIVE-NOTIFICATIONS.md)): ปุ่ม "มาถึงแล้ว" ของคนส่ง · แจ้งเตือนสดของคนส่ง · ทดสอบส่งผ่าน APNs จริงเมื่อมีบัญชี · Android · จากนั้นวิดเจ็ต
+- [ ] แจ้งเตือนสดของออเดอร์ ([LIVE-NOTIFICATIONS.md](LIVE-NOTIFICATIONS.md)): ปุ่มเรียกลูกค้าสำหรับเจ้าของที่ไปส่งเอง · งานใหม่ของคนส่งตอนปิดแอป · ทดสอบส่งผ่าน APNs จริงเมื่อมีบัญชี · Android · จากนั้นวิดเจ็ต
 - [ ] แอปร้านค้า (`ios-shop/`, `android-shop-native/`): แจ้งเตือนเด้งตอนปิดแอป (APNs/FCM ของ `com.kintaewnee.shop`) · Google OAuth client ของแอปร้านทั้งสองระบบ · ภาษาอังกฤษ · ลองปุ่มที่แก้ข้อมูลจริงกับร้านทดสอบ (CI ลองแค่เปิดหน้าอ่านข้อมูล) · ตัดสินใจเรื่องสาขา `android-shop` (TWA เดิม)
 - [ ] แอปร้านค้าบนแท็บเล็ต: ของที่แบบมีแต่หลังบ้านยังไม่ส่งมา จึงยังไม่แสดง (เจ้าของเลือก 22 ธ.ค. "ทำหน้าจอก่อน") · ระยะของคนส่งแต่ละคน
 - [ ] ล็อกอิน Apple บนเว็บ (ตอนนี้มีเฉพาะแอป iOS `/auth/app/apple` · เว็บต้องใช้ Services ID + กุญแจลับ) · LINE โค้ดพร้อมแล้ว รอตั้ง secret

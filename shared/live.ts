@@ -3,7 +3,7 @@
 import { SCHEDULED_QUEUE_LEAD } from "./queue.ts";
 
 /** ชื่อขั้นที่ส่งให้แอป · เพิ่มได้ ห้ามเปลี่ยนชื่อ (แอปที่ลงไปแล้วอ่านอยู่) */
-export const LIVE_PHASES = ["waiting", "answer", "cooking", "next", "ready", "out", "done", "cancelled"] as const;
+export const LIVE_PHASES = ["waiting", "answer", "cooking", "next", "ready", "out", "here", "done", "cancelled"] as const;
 export type LivePhase = (typeof LIVE_PHASES)[number];
 
 export type LiveState = {
@@ -30,6 +30,7 @@ export type LiveInput = {
   pickup_at?: number | null;
   ready_at?: number | null;
   slip_uploaded_at?: number | null;
+  arrived_at?: number | null;
   /** คิวก่อนหน้า · null = ไม่มีเลขคิว */
   ahead: number | null;
   /** ร้านเสนอเมนูแทนแล้วรอลูกค้าตอบ */
@@ -53,7 +54,7 @@ export function liveState(o: LiveInput, t: number): LiveState | null {
     case "ready":
       return s("ready", { pin: o.pickup_code ?? null });
     case "delivering":
-      return s("out", { left: o.ready_at ?? null });
+      return o.arrived_at ? s("here") : s("out", { left: o.ready_at ?? null });
     case "delivered":
     case "served":
     case "completed":
@@ -75,6 +76,8 @@ export function liveAlert(phase: LivePhase): { title: string; body: string } | n
       return { title: "ร้านรอคำตอบจากคุณ", body: "ร้านเสนอเปลี่ยนเมนู กดดูและตอบ" };
     case "out":
       return { title: "กำลังไปส่ง", body: "อาหารออกจากร้านแล้ว" };
+    case "here":
+      return { title: "คนส่งมาถึงแล้ว", body: "ออกมารับได้เลย" };
     case "cancelled":
       return { title: "ออเดอร์ถูกยกเลิก", body: "กดดูรายละเอียด" };
     default:

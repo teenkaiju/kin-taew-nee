@@ -496,6 +496,7 @@ struct DeliveriesView: View {
                     try? await Task.sleep(nanoseconds: 10_000_000_000)
                 }
             }
+            .onChange(of: list.data?.jobs) { _, jobs in if let jobs { JobsLive.shared.apply(jobs) } }
             .onChange(of: list.data?.jobs.filter(\.active).map(\.id)) { old, new in
                 store.activeJobs = new?.count ?? 0
                 guard let old, let new, !Set(new).subtracting(old).isEmpty else { return }
