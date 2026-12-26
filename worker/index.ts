@@ -28,6 +28,8 @@ import adminOpsRoutes from "./routes/admin-ops.ts";
 import adminRolesRoutes from "./routes/admin-roles.ts";
 import adminSystemRoutes from "./routes/admin-system.ts";
 import adminBroadcastRoutes from "./routes/admin-broadcast.ts";
+import adminPostsRoutes from "./routes/admin-posts.ts";
+import { isSitePath, siteFetch } from "./site/index.ts";
 import { runBroadcasts } from "./services/broadcast.ts";
 import { runReferrals } from "./services/referral.ts";
 import { countStep } from "./services/funnel.ts";
@@ -237,6 +239,7 @@ app.route("/admin", adminOpsRoutes);
 app.route("/admin", adminRolesRoutes);
 app.route("/admin", adminSystemRoutes);
 app.route("/admin", adminBroadcastRoutes);
+app.route("/admin", adminPostsRoutes);
 app.route("/admin", adminChatReports);
 
 app.notFound((c) => c.json({ error: "ไม่พบ API" }, 404));
@@ -248,12 +251,13 @@ app.onError((err, c) => {
 });
 
 export default {
-  fetch(request, env, ctx) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/") || url.pathname === "/api") return app.fetch(request, env, ctx);
     // แยกเว็บ: /shop และ /admin บนเว็บลูกค้า → เว็บร้านค้า/แอดมิน (ลิงก์เก่าและที่บันทึกไว้ยังใช้ได้)
     const to = oldPathRedirect(url);
     if (to) return new Response(null, { status: 302, headers: { Location: to, "Cache-Control": "no-store" } });
+    if (isSitePath(url.pathname)) return siteFetch(request, env);
     return env.ASSETS.fetch(request);
   },
   /**

@@ -27,6 +27,13 @@ kin-taew-nee/
 └─ docs/                     เอกสาร
 ```
 
+## เว็บกลาง (`/web`)
+- `worker/site/`: `index.ts` (เส้นทาง + header ความปลอดภัย) · `layout.ts` (โครงหน้า `esc()`) · `pages.ts` · `news.ts` · `notes.ts` (หมายเหตุ เลขเรียงเองตามที่ใช้ในหน้า)
+- ไม่ใช้ JS ของแอป: `public/site/site.css` และ `site.js` เท่านั้น · CSP อนุญาตเฉพาะไฟล์ของเว็บเอง · ปิดสคริปต์แล้วยังอ่านได้ครบ
+- ราคา ช่วงใช้ฟรี และวันผ่อนผันดึงจาก `PLATFORM_TIERS` และ `platform_settings` ห้ามพิมพ์ตัวเลขลงในหน้า
+- โพสต์: ตาราง `site_posts` · ทุกข้อความผ่าน `esc()` ลิงก์ผ่าน `isPostUrl()` (`shared/site-posts.ts`)
+- เปลี่ยนรูปใน `public/site/img/` ให้เปลี่ยนชื่อไฟล์ (แคช 7 วัน)
+
 ## กติกา
 
 - **ทิศทาง import**: `features/*` → `components/`, `lib/`, `app/`, `@shared/` ได้ แต่ feature หนึ่งไม่ควร import ของอีก feature
