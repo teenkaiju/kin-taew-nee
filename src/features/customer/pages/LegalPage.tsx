@@ -44,8 +44,8 @@ const PRIVACY_TH = [
   ],
   ["ข้อมูลการกิน (แพ้อาหาร)", "เก็บในบัญชีของคุณเมื่อคุณกรอกเอง ส่งให้ร้านเฉพาะออเดอร์ที่คุณเลือกส่งข้อมูลการกิน และเก็บไว้กับออเดอร์นั้น แก้หรือลบได้ที่หน้าบัญชี และถูกลบเมื่อลบบัญชี"],
   [
-    "การอ่านสลิปด้วย AI",
-    "เมื่อแนบสลิป ระบบส่งรูปให้ AI ของ Cloudflare (Workers AI) อ่านยอดเงินเพื่อเทียบกับยอดออเดอร์เท่านั้น ร้านยังตรวจและกดรับออเดอร์เองทุกครั้ง อ่านไม่ได้หรือยอดไม่ตรง ร้านจะตรวจเองตามปกติ",
+    "การอ่านสลิป",
+    "เมื่อแนบสลิป เครื่องของคุณอ่านยอดเงิน ชื่อผู้รับ เลขอ้างอิง และเวลาจากรูป แล้วส่งข้อความนั้นมาพร้อมรูปเพื่อเทียบกับออเดอร์ ข้อความใช้ครั้งเดียวแล้วทิ้ง เก็บเฉพาะยอดและผลว่าตรงหรือไม่ · ถ้าเครื่องอ่านไม่ออก หรือใช้แอป Android หรือแอปรุ่นเก่า ระบบส่งรูปให้ AI ของ Cloudflare (Workers AI) อ่านแทน · ร้านตรวจและกดรับออเดอร์เองทุกครั้ง",
   ],
   [
     "สถิติการใช้งาน",
@@ -53,7 +53,7 @@ const PRIVACY_TH = [
   ],
   [
     "ผู้ให้บริการที่ประมวลข้อมูลแทนเรา",
-    "Cloudflare (เซิร์ฟเวอร์ ฐานข้อมูล และ AI อ่านสลิป) · Google (เข้าสู่ระบบด้วย Google และแจ้งเตือนบน Android) · Brevo หรือ Resend (ส่งอีเมลจากระบบ) · OpenFreeMap และ Photon (แผนที่และค้นหาสถานที่)",
+    "Cloudflare (เซิร์ฟเวอร์ ฐานข้อมูล และ AI สำรองสำหรับอ่านสลิป) · Google (เข้าสู่ระบบด้วย Google และแจ้งเตือนบน Android) · Brevo หรือ Resend (ส่งอีเมลจากระบบ) · OpenFreeMap และ Photon (แผนที่และค้นหาสถานที่)",
   ],
   [
     "ใครเห็นข้อมูลเงิน",
@@ -90,8 +90,8 @@ const PRIVACY_EN = [
     "Kept in your account only if you add it. Sent to a shop only on orders where you choose to share it, and kept with that order. You can edit or remove it on the Account page, and it is deleted when you delete your account.",
   ],
   [
-    "AI slip reading",
-    "When you attach a slip, the image is sent to Cloudflare's AI (Workers AI) only to read the amount and compare it with the order total. The shop still checks and accepts every order itself. If the amount can't be read or doesn't match, the shop checks it by hand as usual.",
+    "Slip reading",
+    "When you attach a slip, your own device reads the amount, payee name, reference number and time from the image, and sends that text with the image so we can compare it with the order. The text is used once and discarded; we keep only the amount and whether it matched. If your device can't read it, or you use the Android app or an older app version, Cloudflare's AI (Workers AI) reads the image instead. The shop checks and accepts every order itself.",
   ],
   [
     "Usage statistics",
@@ -99,7 +99,7 @@ const PRIVACY_EN = [
   ],
   [
     "Service providers that process data for us",
-    "Cloudflare (servers, database and slip-reading AI) · Google (Sign in with Google and Android notifications) · Brevo or Resend (system emails) · OpenFreeMap and Photon (maps and place search)",
+    "Cloudflare (servers, database and backup slip-reading AI) · Google (Sign in with Google and Android notifications) · Brevo or Resend (system emails) · OpenFreeMap and Photon (maps and place search)",
   ],
   [
     "Who sees payment data",
