@@ -36,6 +36,10 @@ test("เวลาอยู่คนละบรรทัดกับวัน�
   assert.deepEqual([r.text.date, r.text.time], ["2026-12-26", "12:03"]);
 });
 
+test("วันที่แบบ ปี-เดือน-วัน ไม่สลับเป็น วัน-เดือน-ปี", () => {
+  assert.deepEqual(read("โอนเงินสำเร็จ\n2026-12-27 00:05\nจำนวนเงิน 85.00").text.date, "2026-12-27");
+});
+
 test("อังกฤษ และผู้รับคนอื่น", () => {
   const r = read(
     "Transfer Completed\n26 Dec 2026 12:03 PM\nFrom\nMS. MALI T\nTo\nMR. WICHAI M\nAmount\n179.00 THB\nFee 0.00 THB\nTransaction ID 016360120355APP08417"

@@ -225,9 +225,8 @@ struct SlipCheck: Decodable, Hashable {
         if x.state == "unread" { return ("อ่านเวลาโอนในรูปไม่ได้ ดูวันเวลาบนสลิป", .warn) }
         guard let sec = x.at else { return ("วันที่โอนในรูปไม่ตรงกับตอนสั่ง", .bad) }
         let at = BKK.day(sec) == BKK.day(x.ordered) ? BKK.time(sec) : BKK.dayTime(sec)
-        if x.state == "ok" { return ("โอน \(at) ใกล้กับตอนสั่ง", .ok) }
-        return ("เวลาโอน \(at) ไม่ใกล้กับตอนสั่ง (\(BKK.time(x.ordered)))", .bad)
-    }
+        if x.state == "ok" { return ("โอน \(at)", .ok) }
+        return ("โอน \(at) · สั่ง \(BKK.time(x.ordered))", .bad)
     }
 
     /// ข้อที่ขัดกัน ร้านต้องตรวจเพิ่ม (src/lib/slip-check.ts slipCrossLines)

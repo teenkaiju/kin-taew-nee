@@ -3966,6 +3966,6 @@ export const EN: Record<string, string> = {
   "เงินเข้า {0} แล้วหรือยัง? เช็กแอปธนาคารก่อนกดรับ": "Has {0} arrived? Check your bank app before accepting",
   "อ่านเวลาโอนในรูปไม่ได้ ดูวันเวลาบนสลิป": "Couldn't read the transfer time. Check it on the slip",
   วันที่โอนในรูปไม่ตรงกับตอนสั่ง: "Transfer date doesn't match the order",
-  "โอน {0} ใกล้กับตอนสั่ง": "Paid at {0}, close to the order time",
-  "เวลาโอน {0} ไม่ใกล้กับตอนสั่ง ({1})": "Paid at {0}, not close to the order time ({1})",
+  "โอน {0}": "Paid {0}",
+  "โอน {0} · สั่ง {1}": "Paid {0} · ordered {1}",
 };

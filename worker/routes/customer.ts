@@ -864,7 +864,7 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
             ]
           : transfer.state === "far" && transfer.at
             ? [
-                `⚠️ เวลาโอน ${bkkTime(transfer.at)} ไม่ใกล้กับตอนสั่ง ${bkkTime(transfer.ordered)} · ${baht[0]}฿ ตรวจก่อนรับ`,
+                `⚠️ โอน ${bkkTime(transfer.at)} · สั่ง ${bkkTime(transfer.ordered)} · ${baht[0]}฿ ตรวจก่อนรับ`,
                 `⚠️ Paid at ${bkkTime(transfer.at)}, ordered at ${bkkTime(transfer.ordered)} · ${baht[1]}฿ · check before accepting`,
               ]
             : odd
