@@ -4,8 +4,23 @@ import { Hono } from "hono";
 import type { AppEnv, Env } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { getSlip } from "../services/storage.ts";
+import { cleanShopCode, listShopCodes } from "../services/shop-codes.ts";
 import { credit, debit, getSettings, isNumericSetting, saveSettings } from "../services/tokens.ts";
-import { approveTopup, collectFees, ensureFeesForMonth, reverseAutoTopup, runDailyBilling, TOPUP_REVERSE_DAYS } from "../services/billing.ts";
+import {
+  addFreeMonths,
+  approveTopup,
+  BILL_REVERSE_DAYS,
+  billUrl,
+  ensureFeesForMonth,
+  payBill,
+  type PlatformFee,
+  refreshOverdue,
+  rejectBillSlip,
+  reverseAutoTopup,
+  runDailyBilling,
+  tellBills,
+  TOPUP_REVERSE_DAYS,
+} from "../services/billing.ts";
 import { approveBanner, BANNER_DAYS, bannerSlotsUsed, rejectBanner } from "../services/ads.ts";
 import { scheduleOf } from "../lib/banner-slots.ts";
 import { imageUrl } from "../services/shops.ts";
@@ -29,11 +44,11 @@ admin.get("/billing", async (c) => {
       .bind(t - TOPUP_REVERSE_DAYS * 86400)
       .all(),
     c.env.DB.prepare(
-      `SELECT f.*, s.name AS shop_name, s.token_balance FROM platform_fees f JOIN shops s ON s.id = f.shop_id
-       WHERE f.month = ? OR f.status IN ('unpaid','overdue') ORDER BY f.status = 'paid', f.month DESC, s.name`
+      `SELECT f.*, s.name AS shop_name FROM platform_fees f JOIN shops s ON s.id = f.shop_id
+       WHERE f.month = ? OR f.status IN ('unpaid','overdue') ORDER BY COALESCE(f.slip_status, '') != 'pending', f.status IN ('paid', 'waived'), f.month DESC, s.name`
     )
       .bind(month)
-      .all(),
+      .all<PlatformFee & { shop_name: string }>(),
     c.env.DB.prepare(
       `SELECT b.id, b.image_key, b.price, b.starts_at, b.ends_at, b.billing, b.daily_budget, s.name AS shop_name,
          COALESCE((SELECT cost FROM ad_banner_stats st WHERE st.banner_id = b.id AND st.day = ?), 0) AS cost_today
@@ -53,7 +68,13 @@ admin.get("/billing", async (c) => {
     month,
     settings,
     topups: topups.results.map((r: any) => ({ ...r, check: r.check_result ? JSON.parse(r.check_result) : null, check_result: undefined })),
-    fees: fees.results,
+    fees: fees.results.map(({ slip_key, pay_token, check_result, ...f }) => ({
+      ...f,
+      has_slip: Boolean(slip_key),
+      check: check_result ? JSON.parse(check_result) : null,
+      pay_url: pay_token && (f.status === "unpaid" || f.status === "overdue") ? billUrl(pay_token) : null,
+      reversible: f.status === "paid" && (f.paid_at ?? 0) > t - BILL_REVERSE_DAYS * 86400 && !!check_result?.includes('"auto_passed":true'),
+    })),
     banners: banners.results.map((b) => ({ ...b, image_url: imageUrl(b.image_key) })),
     pending_banners: pendingBanners.results.map((b) => ({ ...b, image_url: imageUrl(b.image_key) })),
     banner_slots: { used, total: settings.banner_slots },
@@ -93,6 +114,7 @@ admin.put("/settings", async (c) => {
       banner_view_count: [1, 100000],
       banner_min_daily_budget: [1, 10000],
       fee_grace_days: [0, 60],
+      free_months: [0, 24],
       search_min_daily_budget: [1, 10000],
       referral_tokens: [0, 10000],
       referral_orders: [1, 1000],
@@ -114,7 +136,7 @@ admin.get("/topups/:id/slip", async (c) => {
 admin.post("/topups/:id/approve", async (c) => {
   const r = await approveTopup(c.env, c.req.param("id"), "เติม Token (สลิปผ่าน)");
   if (!r) return c.json({ error: "รายการนี้ไม่ได้รอตรวจแล้ว" }, 409);
-  return c.json({ ok: true, fees_paid: r.fees_paid });
+  return c.json({ ok: true, fees_paid: 0 });
 });
 
 // สลิปผ่านอัตโนมัติแต่แอดมินเช็กแล้วเงินไม่เข้า → ย้อน (หัก token คืน) ภายใน 7 วัน
@@ -153,25 +175,109 @@ admin.post("/shops/:id/tokens", async (c) => {
   const shopId = c.req.param("id");
   if (amount > 0) await credit(c.env, shopId, amount, "admin_adjust", `แอดมิน: ${note}`, null);
   else if (!(await debit(c.env, shopId, -amount, "admin_adjust", `แอดมิน: ${note}`, null))) return c.json({ error: "Token ของร้านไม่พอ" }, 409);
-  if (amount > 0) await collectFees(c.env, shopId);
   return c.json({ ok: true });
 });
 
-// ---------- ค่าแพลตฟอร์ม ----------
+// ---------- โค้ดใช้ฟรีของร้านใหม่ ----------
+admin.get("/shop-codes", async (c) => c.json({ codes: await listShopCodes(c.env) }));
+
+/** { code, months 1–24, max_shops, days: 1–365 หรือไม่ใส่ = ไม่มีวันหมดเขต } */
+admin.post("/shop-codes", async (c) => {
+  const b = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const code = cleanShopCode(b.code);
+  const months = Math.trunc(Number(b.months));
+  const max = Math.trunc(Number(b.max_shops));
+  const days = b.days == null || b.days === "" ? null : Math.trunc(Number(b.days));
+  if (!code) return c.json({ error: "โค้ดใช้ A–Z และตัวเลข 4–12 ตัว" }, 400);
+  if (!(months >= 1 && months <= 24)) return c.json({ error: "ฟรีได้ 1–24 เดือน" }, 400);
+  if (!(max >= 1 && max <= 10000)) return c.json({ error: "ใส่จำนวนร้านที่ใช้ได้" }, 400);
+  if (days !== null && !(days >= 1 && days <= 365)) return c.json({ error: "หมดเขตได้ภายใน 1–365 วัน" }, 400);
+  // รหัสชวนของร้านใช้ช่องเดียวกัน ห้ามซ้ำ
+  if (await c.env.DB.prepare("SELECT 1 FROM shops WHERE ref_code = ?").bind(code).first()) return c.json({ error: "โค้ดนี้ซ้ำกับรหัสชวนของร้าน ใช้ชื่ออื่น" }, 409);
+  const t = now();
+  const r = await c.env.DB.prepare("INSERT OR IGNORE INTO shop_codes (code, months, max_shops, expires_at, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(code, months, max, days === null ? null : t + days * 86400, c.var.user!.id, t)
+    .run();
+  if (!r.meta.changes) return c.json({ error: "มีโค้ดนี้แล้ว" }, 409);
+  c.set("audit", { detail: `ออกโค้ดร้านใหม่ ${code}: ฟรี ${months} เดือน ${max} ร้าน` });
+  return c.json({ codes: await listShopCodes(c.env) });
+});
+
+/** เปิด/ปิดโค้ด: { active } · ร้านที่ใส่ไปแล้วยังได้สิทธิ์ */
+admin.post("/shop-codes/:code/active", async (c) => {
+  const { active } = await c.req.json<{ active?: boolean }>().catch(() => ({}) as { active?: boolean });
+  const r = await c.env.DB.prepare("UPDATE shop_codes SET active = ? WHERE code = ?")
+    .bind(active ? 1 : 0, c.req.param("code"))
+    .run();
+  if (!r.meta.changes) return c.json({ error: "ไม่พบโค้ดนี้" }, 404);
+  c.set("audit", { detail: `${active ? "เปิด" : "ปิด"}โค้ดร้านใหม่ ${c.req.param("code")}` });
+  return c.json({ codes: await listShopCodes(c.env) });
+});
+
+// ---------- ค่าบริการ ----------
 admin.post("/billing/run", async (c) => c.json(await runDailyBilling(c.env)));
 
 admin.post("/billing/generate", async (c) => {
   const month = String((await c.req.json<{ month?: string }>().catch(() => ({}) as { month?: string })).month ?? "");
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month >= bkkMonth(now())) return c.json({ error: "ระบุเดือนที่จบไปแล้ว รูปแบบ YYYY-MM" }, 400);
   const created = await ensureFeesForMonth(c.env, month);
-  return c.json({ created, ...(await collectFees(c.env)) });
+  await refreshOverdue(c.env);
+  return c.json({ created, told: await tellBills(c.env) });
 });
 
 admin.post("/fees/:id/waive", async (c) => {
-  const r = await c.env.DB.prepare("UPDATE platform_fees SET status = 'waived' WHERE id = ? AND status IN ('unpaid','overdue')").bind(c.req.param("id")).run();
+  const r = await c.env.DB.prepare("UPDATE platform_fees SET status = 'waived', slip_status = NULL WHERE id = ? AND status IN ('unpaid','overdue')")
+    .bind(c.req.param("id"))
+    .run();
   if (!r.meta.changes) return c.json({ error: "บิลนี้ไม่ได้ค้างอยู่" }, 409);
-  await collectFees(c.env); // อัปเดตธงค้างจ่ายของร้าน
+  await refreshOverdue(c.env); // อัปเดตธงค้างจ่ายของร้าน
   return c.json({ ok: true });
+});
+
+admin.get("/fees/:id/slip", async (c) => {
+  const f = await c.env.DB.prepare("SELECT slip_key FROM platform_fees WHERE id = ?").bind(c.req.param("id")).first<{ slip_key: string | null }>();
+  const obj = f?.slip_key ? await getSlip(c.env, f.slip_key) : null;
+  return obj ? c.body(obj.body, 200, { "Content-Type": obj.contentType, "Cache-Control": "private, max-age=300" }) : c.text("not found", 404);
+});
+
+/** เงินเข้าแล้ว: ใช้ได้ทั้งบิลที่แนบสลิปรอตรวจ และร้านที่โอนมาแต่ไม่ได้แนบ */
+admin.post("/fees/:id/paid", async (c) => {
+  const shopId = await payBill(c.env, c.req.param("id"));
+  if (!shopId) return c.json({ error: "บิลนี้ไม่ได้ค้างอยู่" }, 409);
+  c.set("audit", { target_type: "shop", target_id: shopId, detail: "บิลค่าบริการ: เงินเข้าแล้ว" });
+  return c.json({ ok: true });
+});
+
+/** สลิปบิลไม่ผ่าน หรือผ่านอัตโนมัติแล้วเงินไม่เข้า → กลับไปรอจ่าย */
+admin.post("/fees/:id/reject", async (c) => {
+  const b = await c.req.json<{ note?: string }>().catch(() => ({}) as { note?: string });
+  const note =
+    String(b.note ?? "")
+      .trim()
+      .slice(0, 200) || "ตรวจแล้วไม่พบเงินเข้า";
+  const shopId = await rejectBillSlip(c.env, c.req.param("id"), note);
+  if (!shopId) return c.json({ error: "บิลนี้ไม่มีสลิปที่ปฏิเสธได้" }, 409);
+  c.set("audit", { target_type: "shop", target_id: shopId, detail: `สลิปค่าบริการไม่ผ่าน: ${note}` });
+  const s = await c.env.DB.prepare("SELECT owner_id FROM shops WHERE id = ?").bind(shopId).first<{ owner_id: string }>();
+  if (s)
+    await notify(c.env, s.owner_id, {
+      kind: "bill",
+      title: ["สลิปค่าบริการไม่ผ่าน", "Service fee slip not accepted"],
+      body: [`เหตุผล: ${note}`, `Reason: ${note}`],
+      url: "/shop/tokens",
+    });
+  return c.json({ ok: true });
+});
+
+/** ให้ร้านใช้ฟรีเพิ่ม: { months: 1–12 } */
+admin.post("/shops/:id/free-months", async (c) => {
+  const n = Math.trunc(Number((await c.req.json<{ months?: number }>().catch(() => ({}) as { months?: number })).months));
+  if (!(n >= 1 && n <= 12)) return c.json({ error: "ให้ฟรีได้ครั้งละ 1–12 เดือน" }, 400);
+  const id = c.req.param("id");
+  const until = await addFreeMonths(c.env, id, n);
+  if (!until) return c.json({ error: "ไม่พบร้านที่อนุมัติแล้ว" }, 404);
+  c.set("audit", { target_type: "shop", target_id: id, detail: `ให้ใช้ฟรีเพิ่ม ${n} เดือน (ถึง ${until})` });
+  return c.json({ ok: true, free_until: until });
 });
 
 // ---------- แบนเนอร์ ----------

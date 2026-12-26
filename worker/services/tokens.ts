@@ -72,6 +72,8 @@ export type PlatformSettings = {
   /** งบต่อวันขั้นต่ำของแบนเนอร์ (token) */
   banner_min_daily_budget: number;
   fee_grace_days: number;
+  /** ร้านใหม่ใช้ฟรีกี่เดือนเต็ม นอกจากเดือนที่เปิดร้าน (0 = ไม่มีช่วงฟรี) */
+  free_months: number;
   /** งบต่อวันขั้นต่ำของโฆษณาค้นหา (token) */
   search_min_daily_budget: number;
   /** Token ที่ร้านผู้ชวนได้ (0 = ปิด) */
@@ -88,6 +90,7 @@ const NUMERIC = [
   "banner_view_count",
   "banner_min_daily_budget",
   "fee_grace_days",
+  "free_months",
   "search_min_daily_budget",
   "referral_tokens",
   "referral_orders",
@@ -107,6 +110,7 @@ export async function getSettings(env: Env): Promise<PlatformSettings> {
     banner_view_count: Number(m.banner_view_count ?? 150),
     banner_min_daily_budget: Number(m.banner_min_daily_budget ?? 40),
     fee_grace_days: Number(m.fee_grace_days ?? 7),
+    free_months: Number(m.free_months ?? 3),
     search_min_daily_budget: Number(m.search_min_daily_budget ?? 1),
     referral_tokens: Number(m.referral_tokens ?? 100),
     referral_orders: Number(m.referral_orders ?? 20),

@@ -8,7 +8,7 @@ import { getSlip, isImageBytes, maxSlipBytes, putSlip, readImageUpload } from ".
 import { getSettings } from "../services/tokens.ts";
 import { activeBanners, adMinDailyBudget, bannerSlotsUsed, bannerStats, bookBanner, BANNER_DAYS, setBannerBudget, stopBanner } from "../services/ads.ts";
 import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
-import { feeForMonth, platformTier } from "../lib/platform-fee.ts";
+import { feeForMonth, isFreeMonth, platformTier } from "../lib/platform-fee.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
 import { bkkDate, slipCheck, slipDate, slipDateMatches } from "../../shared/slip.ts";
@@ -55,7 +55,11 @@ billing.get("/tokens", async (c) => {
     c.env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE shop_id = ? AND status = 'completed' AND created_at >= ? AND created_at < ?")
       .bind(s.id, monthStart(month), monthStart(nextMonth(month)))
       .first<{ n: number }>(),
-    c.env.DB.prepare("SELECT id, month, fee, tier, status, due_at, paid_at FROM platform_fees WHERE shop_id = ? ORDER BY month DESC LIMIT 6").bind(s.id).all(),
+    c.env.DB.prepare(
+      "SELECT id, month, fee, tier, status, due_at, paid_at, completed_orders, free, slip_status, admin_note FROM platform_fees WHERE shop_id = ? ORDER BY month DESC LIMIT 6"
+    )
+      .bind(s.id)
+      .all(),
     c.env.DB.prepare("SELECT active, daily_budget FROM ad_search WHERE shop_id = ?").bind(s.id).first<{ active: number; daily_budget: number }>(),
     c.env.DB.prepare(
       `SELECT (SELECT COUNT(*) FROM ad_clicks WHERE shop_id = ?1 AND day = ?2) AS clicks,
@@ -83,6 +87,7 @@ billing.get("/tokens", async (c) => {
   const completed = monthRow?.n ?? 0;
   const firstMonth = (s.approved_at ?? 0) >= monthStart(month);
   const tier = platformTier(completed);
+  const free = isFreeMonth(month, s.free_until);
   return c.json({
     balance: s.token_balance,
     fee_overdue: !!s.fee_overdue,
@@ -91,7 +96,11 @@ billing.get("/tokens", async (c) => {
       month,
       completed,
       first_month: firstMonth,
-      estimate: feeForMonth(completed, firstMonth),
+      // ค่าบริการเป็นบาท ไม่หักจาก Token
+      unit: "baht",
+      free,
+      free_until: s.free_until ?? null,
+      estimate: free ? { tier: 0, fee: 0 } : feeForMonth(completed, firstMonth),
       ...tier,
       history: fees.results,
     },
@@ -125,6 +134,19 @@ billing.get("/tokens", async (c) => {
       },
     },
   });
+});
+
+// ---------- บิลค่าบริการ (เว็บร้านค้าเท่านั้น) ----------
+/** ลิงก์จ่ายบิลที่ค้าง · แยกจาก /tokens เพราะแอปมือถือต้องไม่ได้ลิงก์จ่ายเงิน */
+billing.get("/bills", async (c) => {
+  const s = await approvedShop(c);
+  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+  const { results } = await c.env.DB.prepare(
+    "SELECT id, month, pay_token FROM platform_fees WHERE shop_id = ? AND status IN ('unpaid', 'overdue') AND pay_token IS NOT NULL ORDER BY month"
+  )
+    .bind(s.id)
+    .all<{ id: string; month: string; pay_token: string }>();
+  return c.json({ bills: results.map((b) => ({ id: b.id, month: b.month, path: `/shop/bill/${b.pay_token}` })) });
 });
 
 // ---------- เติม Token ----------
@@ -207,7 +229,7 @@ billing.post("/tokens/topups/:id/slip", async (c) => {
   ]);
   if (auto) {
     const r = await approveTopup(c.env, t.id, "เติม Token (สลิปผ่านอัตโนมัติ)");
-    if (r) return c.json({ ok: true, check, approved: true, fees_paid: r.fees_paid });
+    if (r) return c.json({ ok: true, check, approved: true, fees_paid: 0 });
   }
   // แจ้งครั้งแรกที่แนบเท่านั้น (แนบใหม่ซ้ำไม่แจ้งอีก)
   if (t.status === "awaiting_slip")
@@ -264,7 +286,7 @@ const BANNER_MAX_DAILY_BUDGET = 10000;
 billing.post("/ads/banner", async (c) => {
   const s = await approvedShop(c);
   if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
-  if (s.fee_overdue) return c.json({ error: "ค้างค่าแพลตฟอร์มอยู่ เติม Token ก่อน" }, 409);
+  if (s.fee_overdue) return c.json({ error: "ค้างค่าบริการอยู่ จ่ายบิลก่อนถึงลงแบนเนอร์ได้" }, 409);
   const { banner_min_daily_budget: minBudget } = await getSettings(c.env);
   const budget = Math.floor(Number(c.req.query("daily_budget") ?? minBudget));
   if (!Number.isInteger(budget) || budget < minBudget || budget > BANNER_MAX_DAILY_BUDGET)

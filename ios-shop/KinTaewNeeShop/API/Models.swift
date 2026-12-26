@@ -821,11 +821,14 @@ struct CodeStats: Decodable {
 
 struct TokensResponse: Decodable {
     struct Ledger: Decodable, Hashable { let delta: Int; let note: String?; let createdAt: Int }
-    struct Fee: Decodable, Identifiable, Hashable { let id: String; let month: String; let fee: Int; let status: String }
+    struct Fee: Decodable, Identifiable, Hashable { let id: String; let month: String; let fee: Int; let status: String; let dueAt: Int?; let free: Int?; let slipStatus: String? }
     struct Estimate: Decodable { let tier: Int?; let fee: Int }
     struct Platform: Decodable {
         let completed: Int
         @Flag var firstMonth: Bool
+        /// ช่วงใช้ฟรี · freeUntil = เดือนสุดท้าย "YYYY-MM"
+        let free: Bool?
+        let freeUntil: String?
         let estimate: Estimate
         let tier: Int
         let nextAt: Int?

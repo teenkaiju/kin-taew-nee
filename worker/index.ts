@@ -49,6 +49,7 @@ import { adminAudit, bodyLimit, cors, csrfGuard, securityHeaders } from "./servi
 import { runDailyBilling } from "./services/billing.ts";
 import { errorRef, INBOX_DAYS, inboxScope } from "./services/notify.ts";
 import { bkkYmd } from "../shared/closures.ts";
+import { bills } from "./routes/bills.ts";
 import { widget } from "./routes/widget.ts";
 import { sweepLive } from "./services/live.ts";
 import { closeDuty } from "./services/duty.ts";
@@ -209,6 +210,7 @@ app.route("/", widget);
 app.route("/", chatCardRoutes);
 app.route("/", safety);
 app.route("/", ask);
+app.route("/bills", bills);
 app.route("/shop", shopRoutes);
 app.route("/shop", shopBillingRoutes);
 app.route("/shop", shopSupport);

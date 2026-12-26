@@ -21,6 +21,8 @@ import { deleteImage, deleteSlip, isImageBytes, maxSlipBytes, putSlip, readImage
 import { sha256Hex } from "../lib/slip-qr.ts";
 import { seal } from "../lib/vault.ts";
 import { findReferrer } from "../services/referral.ts";
+import { findShopCode } from "../services/shop-codes.ts";
+import { rateLimit } from "../services/ratelimit.ts";
 import { CUISINES, cleanIds, cleanOptions, isCuisine, parseIds } from "../lib/menu-options.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { PAUSED_UNTIL, currentSlot, dayCloseAt, isShopOpen, nextOpenAt, openState, parseHours } from "../../shared/hours.ts";
@@ -86,7 +88,17 @@ function shopView(s: Shop) {
 }
 
 /** โหมดช่วยแก้: ตัดข้อมูลเงิน/Token/บัญชีเจ้าของออกจากข้อมูลร้านที่ส่งให้แอดมิน */
-const HELP_HIDDEN = ["promptpay_id", "promptpay_name", "token_balance", "fee_overdue", "owner_id", "payshop_qr_key", "false_reports"] as const;
+const HELP_HIDDEN = [
+  "promptpay_id",
+  "promptpay_name",
+  "token_balance",
+  "fee_overdue",
+  "free_until",
+  "free_notice",
+  "owner_id",
+  "payshop_qr_key",
+  "false_reports",
+] as const;
 function viewFor(c: Context<AppEnv>, s: Shop) {
   const v: Record<string, unknown> = shopView(s);
   if (c.var.help || isStaffOnly(c)) for (const k of HELP_HIDDEN) delete v[k];
@@ -106,6 +118,16 @@ shop.get("/", async (c) => {
   return c.json({ shop: s ? viewFor(c, s) : null, role: s ? (c.var.help ? "help" : (c.var.staff?.role ?? "owner")) : null, on_duty });
 });
 
+/** ตรวจโค้ดตอนสมัครก่อนส่ง: { ref_code } → { kind: "free", months } หรือ { kind: "invite" } */
+shop.post("/code-check", rateLimit("shop-code", 20, 600), async (c) => {
+  const { ref_code } = await c.req.json<{ ref_code?: unknown }>().catch(() => ({}) as { ref_code?: unknown });
+  const free = await findShopCode(c.env, ref_code);
+  if (free) return "error" in free ? c.json({ error: free.error }, 400) : c.json({ kind: "free", months: free.months });
+  const ref = await findReferrer(c.env, ref_code, c.var.user!.id);
+  if (!ref || "error" in ref) return c.json({ error: "ไม่พบโค้ดนี้ ลองตรวจอีกครั้ง หรือเว้นว่างไว้" }, 400);
+  return c.json({ kind: "invite" });
+});
+
 // สมัครร้าน → รอแอดมินอนุมัติ
 shop.post("/", async (c) => {
   if (await myShop(c)) return c.json({ error: "บัญชีนี้มีร้านแล้ว" }, 409);
@@ -118,12 +140,15 @@ shop.post("/", async (c) => {
   if (!normalizePromptPayId(promptpayId)) return c.json({ error: "เบอร์หรือเลขพร้อมเพย์ไม่ถูกต้อง" }, 400);
   if (!promptpayName) return c.json({ error: "กรุณาใส่ชื่อบัญชีพร้อมเพย์" }, 400);
   // รหัสชวนจากร้านเพื่อน (ไม่บังคับ) — บัญชีทดลองใช้ไม่ได้
-  const ref = c.var.user!.is_demo ? null : await findReferrer(c.env, b.ref_code, c.var.user!.id);
+  // ช่องเดียวกันรับโค้ดใช้ฟรีได้ด้วย: เก็บไว้กับร้าน มีผลตอนแอดมินอนุมัติ
+  const free = c.var.user!.is_demo ? null : await findShopCode(c.env, b.ref_code);
+  if (free && "error" in free) return c.json({ error: free.error }, 400);
+  const ref = c.var.user!.is_demo || free ? null : await findReferrer(c.env, b.ref_code, c.var.user!.id);
   if (ref && "error" in ref) return c.json({ error: ref.error }, 400);
   const id = newId();
   await c.env.DB.prepare(
-    `INSERT INTO shops (id, owner_id, name, description, phone, lat, lng, promptpay_id, promptpay_name, referred_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO shops (id, owner_id, name, description, phone, lat, lng, promptpay_id, promptpay_name, referred_by, signup_code, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
     .bind(
       id,
@@ -136,6 +161,7 @@ shop.post("/", async (c) => {
       await seal(c.env, promptpayId),
       promptpayName,
       ref?.id ?? null,
+      free?.code ?? null,
       now()
     )
     .run();

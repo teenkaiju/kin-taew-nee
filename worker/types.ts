@@ -115,6 +115,9 @@ export type Shop = {
   referred_by?: string | null;
   referral_paid_at?: number | null;
   fee_overdue: number;
+  /** เดือนสุดท้ายที่ใช้ฟรี (YYYY-MM) */
+  free_until?: string | null;
+  signup_code?: string | null;
   hours?: string | null;
   closed_until?: number;
   /** วันหยุดที่ตั้งไว้ JSON [{from,to,note}] (shared/closures.ts) */
