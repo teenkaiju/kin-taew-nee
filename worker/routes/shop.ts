@@ -11,6 +11,7 @@ import { SHOP_TERMS_VERSION } from "../../shared/terms.ts";
 import { deliverySummary, imageUrl, ownShopOf } from "../services/shops.ts";
 import { NEXT_STATUS, countCleanOrder, refreshExpiry } from "../services/orders.ts";
 import { DONE_MAX, RECENT_SEC, chatOnlyViews, doneSince, loadShopOrders, shopChatIds, shopOrderViews, todayReport } from "../services/shop-day.ts";
+import { logPayoutChange, payoutHistory, samePayout } from "../services/payout.ts";
 import { refundDue } from "../services/refund-due.ts";
 import { chargeAdOrder } from "../services/ads.ts";
 import { refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
@@ -251,7 +252,20 @@ shop.patch("/", async (c) => {
   await c.env.DB.prepare(`UPDATE shops SET ${sets.join(", ")} WHERE id = ?`)
     .bind(...vals, s.id)
     .run();
-  return c.json({ shop: viewFor(c, (await myShop(c))!) });
+  const after = (await myShop(c))!;
+  // บัญชีรับเงินเปลี่ยน: เก็บประวัติและแจ้งเจ้าของทุกเครื่อง (ครั้งแรกที่ตั้งก็เก็บ)
+  const [was, is] = [s, after].map((x) => ({ id: x.promptpay_id ?? "", name: x.promptpay_name ?? "" }));
+  if (("promptpay_id" in b || "promptpay_name" in b) && !samePayout(was, is))
+    await logPayoutChange(c, s, { kind: "promptpay", old_id: was.id, new_id: is.id, old_name: was.name, new_name: is.name });
+  return c.json({ shop: viewFor(c, after) });
+});
+
+/** ประวัติบัญชีรับเงิน 10 ครั้งล่าสุด (เจ้าของเท่านั้น) */
+shop.get("/payout-history", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  if (!seesMoney(c)) return c.json({ error: "ไม่มีสิทธิ์" }, 403);
+  return c.json({ changes: await payoutHistory(c.env, s.id) });
 });
 
 // โหมดยุ่ง: บวกเวลาทำ 1 ชม. / พักร้านส่ง / กลับปกติ (เจ้าของ + พนักงานหน้าร้าน)
@@ -1135,6 +1149,7 @@ shop.post("/payshop-qr", async (c) => {
   await putSlip(c.env, key, img.buf, img.type);
   await c.env.DB.prepare("UPDATE shops SET payshop_qr_key = ? WHERE id = ?").bind(key, s.id).run();
   if (s.payshop_qr_key && s.payshop_qr_key !== key) await deleteSlip(c.env, s.payshop_qr_key);
+  if (s.payshop_qr_key !== key) await logPayoutChange(c, s, { kind: "payshop_qr" });
   return c.json({ ok: true });
 });
 

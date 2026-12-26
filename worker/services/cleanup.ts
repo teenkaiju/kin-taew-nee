@@ -1,4 +1,4 @@
-import { clearClosedShops } from "./shop-close.ts";
+import { clearClosedShops, clearPayoutHistory } from "./shop-close.ts";
 import type { Env } from "../types.ts";
 import { now } from "./auth.ts";
 import { INBOX_DAYS } from "./notify.ts";
@@ -59,6 +59,7 @@ export async function runDailyCleanup(env: Env) {
     ...expiredGrantStatements(env, t),
     // ร้านที่ปิดถาวร: โอนคืนส่วนลดครบแล้วจึงลบพร้อมเพย์
     clearClosedShops(env),
+    clearPayoutHistory(env),
   ]);
   const encrypted = await encryptLegacy(env);
   const files = await deleteOldFiles(env, t);
@@ -83,6 +84,8 @@ export async function encryptLegacy(env: Env, limit = 200) {
   const out: Record<string, number> = {};
   const cols: [table: string, idCol: string, col: string][] = [
     ["shops", "id", "promptpay_id"],
+    ["payout_changes", "id", "old_id"],
+    ["payout_changes", "id", "new_id"],
     ["orders", "id", "qr_payload"],
     ["orders", "id", "slip_trans_ref"],
     ["token_topups", "id", "slip_trans_ref"],

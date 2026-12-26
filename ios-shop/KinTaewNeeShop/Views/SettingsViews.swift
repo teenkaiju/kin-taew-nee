@@ -40,6 +40,8 @@ private struct SettingsForm: View {
     @State private var ppId: String
     @State private var ppName: String
     @State private var editPay = false
+    @State private var askPay = false
+    @StateObject private var payouts = Loader<PayoutHistoryResponse>("/shop/payout-history")
     @State private var pickup: Bool
     @State private var delivery: Bool
     @State private var dinein: Bool
@@ -119,19 +121,26 @@ private struct SettingsForm: View {
                 methods
                 fees
             case .pay:
-                pay
+                pay.task { await payouts.load() }
                 PayShopCard()
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) {
                 ErrorBanner(message: error)
-                Button(busy ? "กำลังบันทึก…" : "บันทึก") { save() }.buttonStyle(PrimaryButtonStyle()).disabled(busy)
+                Button(busy ? "กำลังบันทึก…" : "บันทึก") { if payChanged { askPay = true } else { save() } }.buttonStyle(PrimaryButtonStyle()).disabled(busy)
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
             .background(.bar)
         }
         .toolbar(.hidden, for: .tabBar)
+        // บัญชีรับเงินเปลี่ยน: ให้ดูเลขเดิมกับเลขใหม่แล้วกดยืนยันอีกครั้ง (เจ้าของสั่ง 26 ธ.ค. 2569)
+        .confirm("เปลี่ยนบัญชีรับเงินของร้าน?", isPresented: $askPay) {
+            Button("ยืนยันเปลี่ยนบัญชี") { save() }
+            Button("กลับไปตรวจ", role: .cancel) {}
+        } message: {
+            Text("เดิม \(store.shop?.promptpayName ?? "") \(store.shop?.promptpayId ?? "—")\nใหม่ \(ppName) \(ppId)\nลูกค้าจะโอนเข้าบัญชีใหม่ทันที ระบบเก็บประวัติและแจ้งเตือนทุกเครื่องของคุณ")
+        }
         .sheet(item: $crop) { job in
             CropView(image: job.image, ratio: 16 / 9, title: "รูปหน้าร้าน") { img in
                 let (full, thumb) = await Task.detached(priority: .userInitiated) { ImageEncoder.shopPhoto(img) }.value
@@ -172,6 +181,22 @@ private struct SettingsForm: View {
                 KV(key: "พร้อมเพย์", value: digits.isEmpty ? "ยังไม่ได้ตั้ง" : "xxx-xxx-\(digits.suffix(4))")
                 KV(key: "ชื่อบัญชี", value: (store.shop?.promptpayName ?? "").isEmpty ? "—" : store.shop!.promptpayName!)
                 Button("เปลี่ยนพร้อมเพย์") { editPay = true }.buttonStyle(SecondaryButtonStyle())
+                if let rows = payouts.data?.changes, !rows.isEmpty {
+                    DisclosureGroup("ประวัติการเปลี่ยน (\(rows.count))") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(rows) { r in
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(r.line).font(.kSubheadline).foregroundStyle(Theme.ink)
+                                    Text(BKK.dayTime(r.createdAt) + (r.device.map { " · \($0)" } ?? "")).hint()
+                                }
+                                .accessibilityElement(children: .combine)
+                            }
+                            Text("ถ้ามีรายการที่คุณไม่ได้ทำ เปลี่ยนกลับแล้วทักทีมงานทันที").hint()
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                    }
+                    .font(.kSubheadline.weight(.medium)).tint(Theme.ink)
+                }
             }
             Label("เข้ารหัสไว้ แอดมินและพนักงานไม่เห็น", systemImage: "lock").hint()
         }
@@ -268,6 +293,13 @@ private struct SettingsForm: View {
         }
     }
 
+    private var payChanged: Bool {
+        guard editPay else { return false }
+        let old = store.shop
+        return ppId.filter(\.isNumber) != (old?.promptpayId ?? "").filter(\.isNumber)
+            || ppName.trimmingCharacters(in: .whitespaces) != (old?.promptpayName ?? "").trimmingCharacters(in: .whitespaces)
+    }
+
     private func save() {
         if delivery, pin == nil { error = "เปิดร้านส่งต้องตั้งตำแหน่งร้านในข้อมูลร้านก่อน"; return }
         if delivery, steps.isEmpty { error = "เปิดร้านส่งต้องมีค่าส่งอย่างน้อย 1 ขั้น"; return }
@@ -291,6 +323,7 @@ private struct SettingsForm: View {
         Task {
             do {
                 try await store.patch(json)
+                if editPay { await payouts.load() }
                 editPay = false
                 Haptic.success()
                 Toast.show("บันทึกแล้ว")
@@ -308,6 +341,8 @@ private struct PayShopCard: View {
     @EnvironmentObject private var store: ShopStore
     @State private var busy = false
     @State private var version = 0
+    /// รูปใหม่ที่รอกดยืนยัน (มีรูปเดิมอยู่แล้ว)
+    @State private var next: UIImage?
 
     var body: some View {
         if let shop = store.shop {
@@ -317,7 +352,7 @@ private struct PayShopCard: View {
                 if shop.payshopHasQr {
                     AuthImage(path: "/shop/payshop-qr?v=\(version)", fit: true).frame(width: 180, height: 180).background(.white).clipShape(RoundedRectangle(cornerRadius: 10))
                 }
-                PickImageButton { img in await send(img) } label: {
+                PickImageButton { img in if shop.payshopHasQr { next = img } else { await send(img) } } label: {
                     Text(busy ? "กำลังบันทึก…" : shop.payshopHasQr ? "เปลี่ยนรูป QR" : "ใส่รูป QR").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                         .frame(maxWidth: .infinity, minHeight: 44).overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line))
                 }
@@ -328,6 +363,10 @@ private struct PayShopCard: View {
                 NoteBox(text: "เงินเข้าแอปถุงเงินของร้านตรง ไม่ผ่านกินแถวนี้ ออเดอร์จะเริ่มทำหลังร้านกด \"เงินเข้าแล้ว\" ในหน้าออเดอร์")
             }
             .disabled(busy)
+            .confirm("เปลี่ยนบัญชีรับเงินของร้าน?", isPresented: .init(get: { next != nil }, set: { if !$0 { next = nil } })) {
+                Button("ยืนยันเปลี่ยนรูป QR") { if let img = next { Task { await send(img) } } }
+                Button("กลับไปตรวจ", role: .cancel) {}
+            } message: { Text("ลูกค้าที่จ่ายผ่านเป๋าตังจะเห็นรูป QR ใหม่ทันที ระบบเก็บประวัติและแจ้งเตือนทุกเครื่องของคุณ") }
         }
     }
 

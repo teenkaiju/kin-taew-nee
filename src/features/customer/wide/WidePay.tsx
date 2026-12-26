@@ -128,7 +128,7 @@ function SlipPanel({ data, reload }: { data: OrderData; reload: () => void }) {
   };
   const steps = [
     [t("สแกนจอนี้ด้วยมือถือ"), t("เปิดแอปธนาคารแล้วส่อง QR ได้เลย")],
-    [t("เช็กชื่อและยอด แล้วโอน"), `${shop.promptpay_name} ${baht(order.total)}`],
+    [t("เช็กชื่อและยอด แล้วโอน"), t("{0} {1} ชื่อไม่ตรงอย่าโอน", { 0: shop.promptpay_name, 1: baht(order.total) })],
     [t("แนบสลิป"), t("ที่จอนี้ หรือจากกินแถวนี้ในมือถือ บัญชีเดียวกัน")],
   ];
   return (
