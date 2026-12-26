@@ -31,6 +31,7 @@ import { refreshRefund, refundForCustomer, closeRefund, loadSavedRefundAccount, 
 import { parseRefundAccount, type RefundAccount } from "../lib/refund-account.ts";
 import { QUEUE_LAST, bumpQueue, orderQueue, queueCounts, shopQueueCount } from "../services/queue.ts";
 import { liveOf, syncLive } from "../services/live.ts";
+import { refundDue } from "../services/refund-due.ts";
 import { canRenewQr } from "../../shared/live.ts";
 import { pickupSlots } from "../../shared/queue.ts";
 import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
@@ -380,6 +381,8 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
   const t = now();
   const ttl = (Number(c.env.QR_TTL_MIN) || 10) * 60;
   const code = orderCode();
+  // ยอด 0 บาท (เมนูฟรีล้วน หรือส่วนลดหักหมด): ไม่มีอะไรให้จ่าย ไปรอร้านรับเลย (เจ้าของตัดสิน 26 ธ.ค. 2569)
+  const free = r.total === 0;
   const stmts = [
     c.env.DB.prepare(
       `INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, delivery_fee, total, phone,
@@ -405,7 +408,7 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
       input.method === "dinein" && /^[A-Za-z0-9-]{8,40}$/.test(input.tableSession ?? "") ? input.tableSession : null,
       input.method === "pickup" ? pickupCode() : null,
       // จ่ายตรงกับร้าน: ไม่มี QR พร้อมเพย์ (ลูกค้าสแกน QR ถุงเงินของร้านเอง)
-      await seal(c.env, r.payMethod === "payshop" ? "" : promptPayPayload(r.shop.promptpay_id, r.total)),
+      await seal(c.env, free || r.payMethod === "payshop" ? "" : promptPayPayload(r.shop.promptpay_id, r.total)),
       r.payMethod === "payshop" ? t : t + ttl,
       t,
       t,
@@ -413,7 +416,7 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
       r.discount,
       r.discountCode?.id ?? null,
       r.discountCode?.code ?? r.platform?.code ?? null,
-      r.payMethod,
+      free ? "promptpay" : r.payMethod,
       r.promoDiscount,
       r.promoText,
       r.platform?.amount ?? 0,
@@ -428,8 +431,32 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
       ).bind(newId(), id, l.id, l.name, l.price, l.qty, l.options_text, l.note, l.choices.length ? JSON.stringify(l.choices) : null)
     ),
   ];
+  // auto_passed: แอปร้านรุ่นเก่าที่ไม่รู้จัก free จะขึ้นปุ่มรับออเดอร์ได้เลย ไม่ถามหาสลิป
+  if (free)
+    stmts.push(
+      bumpQueue(c.env, r.shop.id, t),
+      c.env.DB.prepare(`UPDATE orders SET status = 'slip_review', paid_claimed_at = ?, slip_check = ?, queue_no = ${QUEUE_LAST} WHERE id = ?`).bind(
+        t,
+        JSON.stringify({ free: true, auto_passed: true, verdict: "pass" }),
+        r.shop.id,
+        bkkDay(t),
+        id
+      )
+    );
   await c.env.DB.batch(stmts);
-  if (input.fromAd === true) await markAdOrder(c.env, id, r.shop.id, user.id);
+  // ออเดอร์ฟรีไม่นับเป็นออเดอร์จากโฆษณา = ไม่หัก Token
+  if (input.fromAd === true && !free) await markAdOrder(c.env, id, r.shop.id, user.id);
+  if (free) {
+    c.executionCtx.waitUntil(
+      notifyShopTeam(c.env, r.shop, {
+        kind: "order_new",
+        title: [`ออเดอร์ใหม่ #${code} 🔔`, `New order #${code} 🔔`],
+        body: ["ออเดอร์ฟรี ไม่ต้องเก็บเงิน กดรับออเดอร์ได้เลย", "Free order, nothing to collect · accept the order"],
+        url: "/shop",
+      })
+    );
+    c.executionCtx.waitUntil(syncLive(c.env, r.shop.id, t));
+  }
   return c.json({ id, code });
 });
 
@@ -892,22 +919,24 @@ customer.post("/orders/:id/cancel", requireUser, async (c) => {
       .bind(reason, t, order.id)
       .run();
     if (!r.meta.changes) return c.json({ error: "ร้านรับออเดอร์ไปแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านในแชท" }, 409);
-    await c.env.DB.prepare("INSERT OR IGNORE INTO refunds (id, order_id, amount, reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .bind(newId(), order.id, order.total, `ลูกค้ายกเลิกก่อนร้านรับ${reason ? `: ${reason}` : ""}`, t, t)
-      .run();
+    const due = await refundDue(c.env, order);
+    if (due > 0)
+      await c.env.DB.prepare("INSERT OR IGNORE INTO refunds (id, order_id, amount, reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(newId(), order.id, due, `ลูกค้ายกเลิกก่อนร้านรับ${reason ? `: ${reason}` : ""}`, t, t)
+        .run();
     c.executionCtx.waitUntil(
       notifyShopTeam(c.env, shop, {
         kind: "order_cancelled",
         title: ["ลูกค้ายกเลิกออเดอร์", "Customer cancelled an order"],
         body: [
-          `#${order.code} ยกเลิกก่อนร้านรับ · โอนคืน ${order.total / 100}฿ เมื่อลูกค้าส่งบัญชี`,
-          `#${order.code} cancelled before you accepted · refund ${order.total / 100}฿`,
+          due > 0 ? `#${order.code} ยกเลิกก่อนร้านรับ · โอนคืน ${due / 100}฿ เมื่อลูกค้าส่งบัญชี` : `#${order.code} ออเดอร์ฟรี ยกเลิกก่อนร้านรับ`,
+          due > 0 ? `#${order.code} cancelled before you accepted · refund ${due / 100}฿` : `#${order.code} free order, cancelled before you accepted`,
         ],
-        url: "/shop/refunds",
+        url: due > 0 ? "/shop/refunds" : "/shop",
       })
     );
     c.executionCtx.waitUntil(syncLive(c.env, shop.id, t));
-    return c.json({ ok: true, refund: true });
+    return c.json({ ok: true, refund: due > 0 });
   }
   return c.json({ error: "ร้านรับออเดอร์ไปแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านในแชท" }, 409);
 });

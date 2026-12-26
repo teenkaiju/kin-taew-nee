@@ -100,6 +100,7 @@ function itemsText(summary: string | null | undefined) {
 /** ชื่อขั้นในแถบความคืบหน้า · d = รายละเอียด (ยังโหลดไม่เสร็จ = ใช้ชื่อกลาง ๆ) */
 function stepLabel(step: string, done: boolean, d: Detail | null) {
   if (step === "slip_review") {
+    if (d?.order.total === 0) return done ? t("ร้านรับออเดอร์") : t("รอร้านรับ");
     if (done) return t("จ่ายแล้ว");
     if (d?.order.pay_method === "payshop") return t("รอร้านยืนยันเงิน");
     return d?.order.slip_check?.auto_passed ? t("สลิปผ่านแล้ว") : t("ตรวจสลิป");

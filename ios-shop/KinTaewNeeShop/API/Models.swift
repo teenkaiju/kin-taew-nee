@@ -295,6 +295,10 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
     let courierName: String?
     let items: [Item]
 
+    /// ยอด 0 บาท: ไม่มีสลิป ไม่มีเงินให้คืน
+    var free: Bool { total == 0 }
+    var paidText: String { free ? "ฟรี ไม่ต้องเก็บเงิน" : "จ่ายครบแล้ว" }
+
     /// สลิปค้างตรวจนานเท่านี้ (วินาที) นับว่าลูกค้ารอนาน
     static let staleSlip = 5 * 60
     /// แล้วเตือนซ้ำทุกเท่านี้ (ตรงกับ shared/order-sounds.ts และ Push ของเซิร์ฟเวอร์)

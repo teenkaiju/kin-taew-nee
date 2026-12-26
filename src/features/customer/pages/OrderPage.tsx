@@ -720,7 +720,11 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
           {order.delivery_note ? ` · ${order.delivery_note}` : ""}
         </span>
         <span key={order.status} className={`s${prev ? " an-up" : ""}`}>
-          {order.status === "slip_review" && order.slip_check?.auto_passed ? t("สลิปผ่านแล้ว · รอร้านรับออเดอร์") : STATUS_TH[order.status]}
+          {order.status === "slip_review" && order.total === 0
+            ? t("ออเดอร์ฟรี รอร้านรับออเดอร์")
+            : order.status === "slip_review" && order.slip_check?.auto_passed
+              ? t("สลิปผ่านแล้ว · รอร้านรับออเดอร์")
+              : STATUS_TH[order.status]}
           {order.status === "slip_review" && (
             <>
               {" "}
@@ -761,8 +765,12 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
               {i < flow.length - 1 && <span className={`line${fresh(i) ? " an-grow" : ""}`} />}
             </div>
             <div className="label">
-              {s === "slip_review" && order.pay_method === "payshop" ? t("จ่ายผ่านเป๋าตัง · ร้านยืนยันรับเงิน") : STEP_LABEL[s]}
-              {s === "slip_review" && order.paid_at ? (
+              {s === "slip_review" && order.total === 0
+                ? t("ร้านรับออเดอร์")
+                : s === "slip_review" && order.pay_method === "payshop"
+                  ? t("จ่ายผ่านเป๋าตัง · ร้านยืนยันรับเงิน")
+                  : STEP_LABEL[s]}
+              {s === "slip_review" && order.total > 0 && order.paid_at ? (
                 <div className="small muted">
                   {t("ร้านยืนยันเงินเข้า")} {timeTH(order.paid_at)}
                 </div>
@@ -775,7 +783,7 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
       <ErrorBox message={error} />
       {order.status === "slip_review" && order.pay_method !== "payshop" && (
         <Link href={`/o/${order.id}/cancel`} className="btn text-muted">
-          {t("ยกเลิกและขอเงินคืน")}
+          {order.total === 0 ? t("ยกเลิกออเดอร์") : t("ยกเลิกและขอเงินคืน")}
         </Link>
       )}
       {order.status === "preparing" && <span className="small muted">{t("ร้านเริ่มทำแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านถ้าต้องการเปลี่ยน")}</span>}

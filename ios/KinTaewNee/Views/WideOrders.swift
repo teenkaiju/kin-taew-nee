@@ -388,7 +388,7 @@ struct OrderStage: View {
                 VStack(spacing: tight ? 8 : 14) {
                     Spacer(minLength: 0)
                     WidePinto(level: o.status == "slip_review" ? 1 : 2, color: Theme.ink, mark: Theme.brand).frame(width: tight ? 78 : 112, height: tight ? 96 : 138)
-                    Text(o.status == "slip_review" ? "รอร้านตรวจสลิป" : "ร้านกำลังทำ").font(.b(tight ? 26 : 32, .bold)).foregroundStyle(Theme.ink)
+                    Text(o.status == "slip_review" ? (o.free ? "รอร้านรับออเดอร์" : "รอร้านตรวจสลิป") : "ร้านกำลังทำ").font(.b(tight ? 26 : 32, .bold)).foregroundStyle(Theme.ink)
                     if let no = detail.queue?.no ?? o.queueNo {
                         VStack(spacing: 0) {
                             Text("เลขคิวของคุณ").font(.b(15)).foregroundStyle(Theme.muted)
@@ -403,7 +403,7 @@ struct OrderStage: View {
                     TableRoundsCard(detail: detail)
                     Spacer(minLength: 0)
                     if o.status == "slip_review", o.payMethod != "payshop" {
-                        Button("ยกเลิกและขอเงินคืน") { cancelling = true }.font(.b(15, .semibold)).foregroundStyle(Theme.bad).frame(minHeight: 44)
+                        Button(o.free ? "ยกเลิกออเดอร์" : "ยกเลิกและขอเงินคืน") { cancelling = true }.font(.b(15, .semibold)).foregroundStyle(Theme.bad).frame(minHeight: 44)
                     } else {
                         Text("ถ้าอยากเปลี่ยนหรือยกเลิก คุยกับร้านในแชทได้").font(.b(13)).foregroundStyle(Theme.muted)
                     }
@@ -418,6 +418,7 @@ struct OrderStage: View {
 
     private var waitText: String {
         if o.status == "slip_review" {
+            if o.free { return "ออเดอร์ฟรี ไม่ต้องจ่าย" }
             let m = detail.queue?.slipWaitMin ?? 0
             return (o.slipCheck?.autoPassed == true ? "สลิปผ่านแล้ว รอร้านรับออเดอร์" : "ร้านกำลังเช็กยอดเงิน") + (m > 0 ? " \(m) นาทีแล้ว" : "")
         }

@@ -79,9 +79,11 @@ export default function PhoneCart({ f }: { f: Checkout }) {
         : t("ใส่ที่อยู่")
       : noTable
         ? t("ใส่เลขโต๊ะ")
-        : f.payMethod === "payshop"
-          ? t("ไปจ่ายในเป๋าตัง")
-          : t("ไปจ่ายเงิน");
+        : quote?.total === 0
+          ? t("สั่งเลย")
+          : f.payMethod === "payshop"
+            ? t("ไปจ่ายในเป๋าตัง")
+            : t("ไปจ่ายเงิน");
   return (
     <div className="phone ph">
       {bar}
@@ -169,7 +171,7 @@ export default function PhoneCart({ f }: { f: Checkout }) {
           )}
         </div>
 
-        {f.payshopOk && (
+        {f.payshopOk && quote?.total !== 0 && (
           <div className="ph-group" role="radiogroup" aria-label={t("วิธีจ่ายเงิน")}>
             {(
               [
@@ -234,7 +236,7 @@ export default function PhoneCart({ f }: { f: Checkout }) {
       </div>
       <div className="ph-foot pay">
         <span className="sum">
-          <small>{f.payMethod === "payshop" ? t("รวม จ่ายในเป๋าตัง") : t("รวม จ่ายพร้อมเพย์เข้าร้าน")}</small>
+          <small>{quote?.total === 0 ? t("รวม ไม่ต้องจ่าย") : f.payMethod === "payshop" ? t("รวม จ่ายในเป๋าตัง") : t("รวม จ่ายพร้อมเพย์เข้าร้าน")}</small>
           <strong>
             <SoftPrice value={quote?.total ?? foodSum} />
           </strong>

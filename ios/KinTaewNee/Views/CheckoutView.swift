@@ -93,7 +93,7 @@ struct CheckoutView: View {
                 Button {
                     Task { await placeOrder() }
                 } label: {
-                    PressLabel(title: !session.isLoggedIn ? "เข้าสู่ระบบเพื่อสั่ง" : payMethod == "payshop" ? "ไปจ่ายในเป๋าตัง" : "ไปจ่ายเงิน", busyText: "กำลังสร้างออเดอร์…", phase: press.phase)
+                    PressLabel(title: !session.isLoggedIn ? "เข้าสู่ระบบเพื่อสั่ง" : quote?.total == 0 ? "สั่งเลย" : payMethod == "payshop" ? "ไปจ่ายในเป๋าตัง" : "ไปจ่ายเงิน", busyText: "กำลังสร้างออเดอร์…", phase: press.phase)
                 }
                 .buttonStyle(PrimaryButtonStyle(orange: true))
                 .disabled(!press.busy && session.isLoggedIn && !canOrder)
@@ -614,7 +614,7 @@ extension CheckoutView {
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(priceLine)
-                if payshopOK {
+                if quote?.total == 0 { Text("ไม่ต้องจ่าย") } else if payshopOK {
                     Menu {
                         Picker("วิธีจ่าย", selection: $payMethod) {
                             Text("พร้อมเพย์ + แนบสลิป").tag("promptpay")
@@ -636,7 +636,7 @@ extension CheckoutView {
         Button {
             Task { await placeOrder() }
         } label: {
-            PressLabel(title: !session.isLoggedIn ? "เข้าสู่ระบบเพื่อสั่ง" : payMethod == "payshop" ? "ไปจ่ายในเป๋าตัง" : "ไปจ่ายเงิน", busyText: "กำลังสร้างออเดอร์…", phase: press.phase)
+            PressLabel(title: !session.isLoggedIn ? "เข้าสู่ระบบเพื่อสั่ง" : quote?.total == 0 ? "สั่งเลย" : payMethod == "payshop" ? "ไปจ่ายในเป๋าตัง" : "ไปจ่ายเงิน", busyText: "กำลังสร้างออเดอร์…", phase: press.phase)
         }
         .buttonStyle(WideButton(kind: .brand, height: 56, size: 18))
         .disabled(!press.busy && session.isLoggedIn && !canOrder)

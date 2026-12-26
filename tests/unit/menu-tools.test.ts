@@ -97,7 +97,7 @@ test("แก้หลายเมนู: ขาย ราคา หมวด ล
   );
   assert.equal(rows(other)[0].price, 5000);
   // ราคาติดลบ = ไม่เปลี่ยนสักเมนู
-  assert.equal((await bulk({ price_add: -5500 })).status, 400);
+  assert.equal((await bulk({ price_add: -5600 })).status, 400);
   assert.equal((await bulk({ price_add: 0.5 })).status, 400);
   assert.deepEqual(
     rows(shop).map((r) => r.price),
