@@ -122,10 +122,16 @@ export default function ShopApp({ path }: { path: string }) {
   const approved = shop?.status === "approved";
   const loadBadges = useCallback(async () => {
     try {
-      const r = await api<{ new_orders: number; chat_unread: number; support_unread?: number; refunds_pending?: number }>("/shop/badges");
+      const r = await api<{ new_orders: number; chat_unread: number; support_unread?: number; ask_unread?: number; refunds_pending?: number }>("/shop/badges");
       const sup = r.support_unread ?? 0;
       const ref = r.refunds_pending ?? 0;
-      setBadges({ "/shop": r.new_orders, "/shop/chat": r.chat_unread + sup, "/shop/support": sup, "/shop/refunds": ref, "/shop/more": sup + ref });
+      setBadges({
+        "/shop": r.new_orders,
+        "/shop/chat": r.chat_unread + (r.ask_unread ?? 0) + sup,
+        "/shop/support": sup,
+        "/shop/refunds": ref,
+        "/shop/more": sup + ref,
+      });
     } catch {}
   }, []);
   const wantBadges = approved && role !== "delivery";

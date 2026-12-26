@@ -1,3 +1,4 @@
+import { deleteAsk } from "./ask.ts";
 /**
  * ลบบัญชีของคนในร้าน (เจ้าของสั่ง 23 ธ.ค. · PRODUCT-RULES หมวดบัญชี)
  * - เจ้าของร้าน: ร้านปิดถาวรพร้อมกัน ต้องเคลียร์ออเดอร์ เงินคืน และเรื่องร้องเรียนก่อน · Token ที่เหลือหาย · พนักงานหลุดจากร้าน
@@ -99,6 +100,7 @@ export function leaveShopStatements(env: Env, userId: string, shop: AccountShop,
     db.prepare("UPDATE support_cases SET closed_at = COALESCE(closed_at, ?), note = NULL WHERE side = 'shop' AND ref_id = ?").bind(t, shop.id),
     db.prepare("UPDATE help_grants SET status = 'revoked', ended_at = ? WHERE shop_id = ? AND status IN ('requested', 'granted')").bind(t, shop.id),
     db.prepare("DELETE FROM customer_blocks WHERE shop_id = ?").bind(shop.id),
+    ...deleteAsk(db, "shop_id = ?", shop.id),
   ];
 }
 

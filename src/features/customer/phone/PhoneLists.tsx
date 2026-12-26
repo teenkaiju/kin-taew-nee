@@ -1,5 +1,5 @@
 /** หน้ารายการบนมือถือ: ออเดอร์ (M-Orders, M-Past) · แชท (M-Chats) · แจ้งเตือน (M-Noti) · เหมือน iOS Views/PhoneLists.swift */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, baht, STATUS_TH } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { usePolling } from "@/lib/polling.ts";
@@ -13,7 +13,8 @@ import { SkeletonList } from "@/lib/motion.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { reorder } from "@/features/customer/pages/OrderPage.tsx";
 import type { Chat } from "@/features/customer/pages/ChatsPage.tsx";
-import { teamIndex, teamWords, type TeamRow } from "@/features/customer/team-row.ts";
+import { chatEntries, type AskRow, type TeamRow } from "@/features/customer/team-row.ts";
+import { LastLine } from "@/components/ChatBits.tsx";
 import { getLang, t } from "@/lib/i18n.ts";
 import { itemsLine, useActiveOrders, UNPAID, type OrderRow } from "./orders.ts";
 import {
@@ -203,21 +204,24 @@ function PastRow({ o, canRate, filling, onRate, onAgain }: { o: OrderRow; canRat
 
 export function PhoneChats({
   chats,
+  asks,
   team,
   error,
   reload,
 }: {
   chats: Chat[] | null;
+  asks: AskRow[];
   team: TeamRow | null;
   error: string | null;
   reload: () => Promise<unknown>;
 }) {
-  const row = (key: string, href: string, photo: string | null, name: string, at: number | null, say: string, unread: number) => (
+  const row = (key: string, href: string, photo: string | null, name: string, at: number | null, say: ReactNode, unread: number, tag?: string) => (
     <Link key={key} href={href} className={`ph-chat${unread ? " new" : ""}`}>
       <PhThumb src={photo} size={50} round />
       <span className="txt">
         <span className="line">
           <strong>{name}</strong>
+          {tag && <span className="ph-tag">{tag}</span>}
           {at != null && <time>{whenText(at)}</time>}
         </span>
         <span className="say">{say}</span>
@@ -230,18 +234,39 @@ export function PhoneChats({
       )}
     </Link>
   );
-  const rows = (chats ?? []).map((c) =>
-    row(
-      c.order_id,
-      `/chat/${c.order_id}`,
-      shopPhoto(c.shop_id),
-      c.shop_name,
-      c.last_at ?? c.created_at,
-      c.last_body ? `${c.last_mine ? t("คุณ: ") : ""}${c.last_body}` : t("แตะเพื่อทักร้าน"),
-      c.unread
-    )
+  const rows = chatEntries(chats ?? [], asks, team).map(({ chat: c, ask: a }) =>
+    c
+      ? row(
+          c.order_id,
+          `/chat/${c.order_id}`,
+          shopPhoto(c.shop_id),
+          c.shop_name,
+          c.last_at ?? c.created_at,
+          c.last_body ? <LastLine last={{ body: c.last_body, mine: c.last_mine, read: c.last_read }} peer={t("ร้าน")} /> : t("แตะเพื่อทักร้าน"),
+          c.unread,
+          `#${c.code}`
+        )
+      : a
+        ? row(
+            `ask-${a.shop_id}`,
+            `/s/${a.shop_id}/ask`,
+            shopPhoto(a.shop_id),
+            a.shop_name,
+            a.last_at,
+            a.last && <LastLine last={a.last} peer={t("ร้าน")} />,
+            a.unread,
+            t("ยังไม่สั่ง")
+          )
+        : row(
+            "team",
+            "/chat/team",
+            null,
+            t("ทีมงานกินแถวนี้"),
+            team?.last?.at ?? null,
+            team?.last ? <LastLine last={team.last} peer={t("ทีมงาน")} /> : t("มีปัญหาหรือสงสัยอะไร ทักทีมงานได้"),
+            team?.unread ?? 0
+          )
   );
-  rows.splice(teamIndex(chats ?? [], team), 0, row("team", "/chat/team", null, t("ทีมงานกินแถวนี้"), team?.last?.at ?? null, teamWords(team), team?.unread ?? 0));
   return (
     <div className="phone ph">
       <PullPinto onRefresh={reload}>
@@ -249,7 +274,7 @@ export function PhoneChats({
         <div className="phone-body">
           {!chats && error ? <LoadError message={error} onRetry={reload} /> : <ErrorBox message={error} />}
           {!chats && !error && <SkeletonList label={t("กำลังโหลดแชท")} />}
-          {chats?.length === 0 && (
+          {chats?.length === 0 && !asks.length && (
             <PhEmpty title={t("ยังไม่มีแชท")} sub={t("สั่งอาหารแล้วคุยกับร้านได้ที่นี่ เช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว")}>
               <Link href="/" className="ph-btn ink s50">
                 {t("เลือกร้าน")}
@@ -257,7 +282,7 @@ export function PhoneChats({
             </PhEmpty>
           )}
           {chats && <div className="ph-group">{rows}</div>}
-          {!!chats?.length && <p className="ph-small center">{t("แชทลบเอง 24 ชั่วโมงหลังออเดอร์จบ")}</p>}
+          {!!(chats?.length || asks.length) && <p className="ph-small center">{t("แชทลบเอง 24 ชั่วโมงหลังออเดอร์จบ · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน")}</p>}
         </div>
       </PullPinto>
       <TabBar active="chats" />

@@ -111,13 +111,24 @@ export async function teamUnreadForCustomer(env: Env, userId: string): Promise<n
 
 /** แถว "ทีมงานกินแถวนี้" ในรายการแชทของลูกค้า · ไม่เคยคุย = last null */
 export async function teamPeek(env: Env, userId: string) {
-  const [unread, last] = await Promise.all([
+  const [unread, th, last] = await Promise.all([
     teamUnreadForCustomer(env, userId),
+    env.DB.prepare("SELECT seen_team FROM team_threads WHERE user_id = ?").bind(userId).first<{ seen_team: number }>(),
     env.DB.prepare("SELECT body, sender, created_at FROM team_messages WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1")
       .bind(userId)
       .first<{ body: string; sender: TeamSender; created_at: number }>(),
   ]);
-  return { unread, last: last ? { body: teamPreview(await openChat(env, last.body)), mine: last.sender === "customer", at: last.created_at } : null };
+  return {
+    unread,
+    last: last
+      ? {
+          body: teamPreview(await openChat(env, last.body)),
+          mine: last.sender === "customer",
+          read: last.sender === "customer" && (th?.seen_team ?? 0) >= last.created_at,
+          at: last.created_at,
+        }
+      : null,
+  };
 }
 
 /** กล่องของแอดมิน: ยังไม่อ่านขึ้นก่อน */

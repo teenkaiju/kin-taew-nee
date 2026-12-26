@@ -48,6 +48,7 @@ const pages = {
   ChatsPage: () => import("@/features/customer/pages/ChatsPage.tsx"),
   ChatRoomPage: () => import("@/features/customer/pages/ChatRoomPage.tsx"),
   TeamChatPage: () => import("@/features/customer/pages/TeamChatPage.tsx"),
+  AskPage: () => import("@/features/customer/pages/AskPage.tsx"),
   ContinuePage: () => import("@/features/auth/ContinuePage.tsx"),
   TermsPage: () => import("@/features/auth/TermsPage.tsx"),
   ProfilePage: () => import("@/features/auth/ProfilePage.tsx"),
@@ -81,6 +82,7 @@ const SpinPage = lazy(pages.SpinPage);
 const ChatsPage = lazy(pages.ChatsPage);
 const ChatRoomPage = lazy(pages.ChatRoomPage);
 const TeamChatPage = lazy(pages.TeamChatPage);
+const AskPage = lazy(pages.AskPage);
 const ContinuePage = lazy(pages.ContinuePage);
 const TermsPage = lazy(pages.TermsPage);
 const ProfilePage = lazy(pages.ProfilePage);
@@ -259,6 +261,7 @@ function Routes({ path }: { path: string }) {
   if (path === "/search") return <SearchPage />;
   if (path === "/spin") return <SpinPage />;
   if ((m = match("/s/:id/checkout", path))) return <CheckoutPage shopId={m.id} />;
+  if ((m = match("/s/:id/ask", path))) return <AskPage shopId={m.id} />;
   if ((m = match("/s/:id/promos", path))) return <PromosPage shopId={m.id} />;
   if ((m = match("/s/:id", path))) return <ShopPage shopId={m.id} />;
   if ((m = match("/o/:id/cancel", path))) return <CancelPage orderId={m.id} />;

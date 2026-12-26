@@ -12,11 +12,12 @@ import { PageHead } from "@/features/customer/components/kit.tsx";
 import { usePolling } from "@/lib/polling.ts";
 import { locale, t } from "@/lib/i18n.ts";
 import { useWide } from "@/lib/use-wide.ts";
-import { teamWords, type TeamRow } from "@/features/customer/team-row.ts";
+import { chatEntries, type AskRow, type TeamRow } from "@/features/customer/team-row.ts";
 import { PhoneChats } from "@/features/customer/phone/PhoneLists.tsx";
 import { Pinto } from "@/features/customer/phone/kit.tsx";
 import { useNeedLogin } from "@/lib/need-login.ts";
 import { initialOf } from "@/lib/initial.ts";
+import { LastLine } from "@/components/ChatBits.tsx";
 
 export type Chat = {
   order_id: string;
@@ -27,6 +28,8 @@ export type Chat = {
   created_at: number;
   last_body: string | null;
   last_mine: boolean;
+  /** ข้อความล่าสุดเป็นของเราและร้านอ่านแล้ว */
+  last_read?: boolean;
   last_at: number | null;
   unread: number;
   open: boolean;
@@ -34,7 +37,7 @@ export type Chat = {
   blocked: boolean;
 };
 
-type ChatList = { chats: Chat[]; team?: TeamRow };
+type ChatList = { chats: Chat[]; team?: TeamRow; asks?: AskRow[] };
 
 const CHAT_ICON = (
   <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
@@ -56,12 +59,13 @@ export default function ChatsPage() {
   const wide = useWide();
   const [chats, setChats] = useState<Chat[] | null>(() => last<ChatList>("/chats")?.chats ?? null);
   const [team, setTeam] = useState<TeamRow | null>(() => last<ChatList>("/chats")?.team ?? null);
+  const [asks, setAsks] = useState<AskRow[]>(() => last<ChatList>("/chats")?.asks ?? []);
   const [warm] = useState(() => chats !== null);
   const [error, setError] = useState<string | null>(null);
 
   const load = () =>
     fetchRecent<ChatList>("/chats")
-      .then((r) => (setChats(r.chats), setTeam(r.team ?? null), setError(null)))
+      .then((r) => (setChats(r.chats), setTeam(r.team ?? null), setAsks(r.asks ?? []), setError(null)))
       .catch((e) => setError(e.message));
 
   useNeedLogin("/chats");
@@ -70,9 +74,7 @@ export default function ChatsPage() {
   }, [me?.user?.id]);
   usePolling(load, 10000, !!me?.user);
 
-  if (!wide) return <PhoneChats chats={chats} team={team} error={error} reload={load} />;
-  const live = chats?.filter((c) => c.open) ?? [];
-  const done = chats?.filter((c) => !c.open) ?? [];
+  if (!wide) return <PhoneChats chats={chats} asks={asks} team={team} error={error} reload={load} />;
   const row = (c: Chat, i: number) => (
     <Link
       key={c.order_id}
@@ -89,7 +91,11 @@ export default function ChatsPage() {
           <time>{when(c.last_at ?? c.created_at)}</time>
         </span>
         <span className={`kc-row-last${c.unread ? " new" : ""}`}>
-          {c.last_body ? `${c.last_mine ? t("คุณ: ") : ""}${c.last_body}` : t("ออเดอร์ #{code} · ยังไม่มีข้อความ", { code: c.code })}
+          {c.last_body ? (
+            <LastLine last={{ body: c.last_body, mine: c.last_mine, read: c.last_read }} peer={t("ร้าน")} />
+          ) : (
+            t("ออเดอร์ #{code} · ยังไม่มีข้อความ", { code: c.code })
+          )}
         </span>
         <span className="kc-row-line">
           <span className={`kc-pill ${statusTone(c.status)}`}>
@@ -108,8 +114,34 @@ export default function ChatsPage() {
     </Link>
   );
 
+  const askRow = (a: AskRow) => (
+    <Link key={`ask-${a.shop_id}`} href={`/s/${a.shop_id}/ask`} className="kc-row">
+      <span className="kc-av" aria-hidden="true">
+        {initialOf(a.shop_name)}
+      </span>
+      <span className="kc-row-txt">
+        <span className="kc-row-line">
+          <strong>{a.shop_name}</strong>
+          <time>{when(a.last_at)}</time>
+        </span>
+        <span className={`kc-row-last${a.unread ? " new" : ""}`}>{a.last && <LastLine last={a.last} peer={t("ร้าน")} />}</span>
+        <span className="kc-row-line">
+          <span className="kc-pill gray">{t("ยังไม่สั่ง")}</span>
+          {a.unread > 0 ? (
+            <span className="kc-unread">
+              <span aria-hidden="true">{a.unread > 9 ? "9+" : a.unread}</span>
+              <span className="sr-only">{t("ยังไม่อ่าน {0}", { 0: a.unread })}</span>
+            </span>
+          ) : (
+            <span className="small muted">{t("ลบใน {0} ชม.", { 0: hoursLeft(a.deletes_at) })}</span>
+          )}
+        </span>
+      </span>
+    </Link>
+  );
+
   const teamRow = (
-    <Link href="/chat/team" className="kc-row">
+    <Link key="team" href="/chat/team" className="kc-row">
       <span className="kc-av team" aria-hidden="true">
         <Pinto height={22} />
       </span>
@@ -119,7 +151,9 @@ export default function ChatsPage() {
           {team?.last && <time>{when(team.last.at)}</time>}
         </span>
         <span className="kc-row-line">
-          <span className={`kc-row-last${team?.unread ? " new" : ""}`}>{teamWords(team)}</span>
+          <span className={`kc-row-last${team?.unread ? " new" : ""}`}>
+            {team?.last ? <LastLine last={team.last} peer={t("ทีมงาน")} /> : t("มีปัญหาหรือสงสัยอะไร ทักทีมงานได้")}
+          </span>
           {!!team?.unread && (
             <span className="kc-unread">
               <span aria-hidden="true">{team.unread > 9 ? "9+" : team.unread}</span>
@@ -137,7 +171,7 @@ export default function ChatsPage() {
       <div className="phone-body" style={{ paddingTop: 4, gap: 10 }}>
         <ErrorBox message={error} />
         {!chats && !error && <SkeletonList label={t("กำลังโหลดแชท")} />}
-        {chats?.length === 0 && (
+        {chats?.length === 0 && !asks.length && (
           <div className="kc-blank">
             <span className="kc-blank-ic">{CHAT_ICON}</span>
             <h2>{t("ยังไม่มีแชท")}</h2>
@@ -148,17 +182,8 @@ export default function ChatsPage() {
             </Link>
           </div>
         )}
-        {live.length > 0 && <h2 className="kc-sec">{t("กำลังคุย · {0} ออเดอร์", { 0: live.length })}</h2>}
-        {live.map(row)}
-        {done.length > 0 && <h2 className="kc-sec">{t("ออเดอร์จบแล้ว · ลบเองใน 24 ชม.")}</h2>}
-        {done.map((c, i) => row(c, live.length + i))}
-        {chats && (
-          <>
-            <h2 className="kc-sec">{t("ช่วยเหลือ")}</h2>
-            {teamRow}
-          </>
-        )}
-        {!!chats?.length && <p className="kc-foot">{t("แชทผูกกับออเดอร์ และจะถูกลบอัตโนมัติ 24 ชั่วโมงหลังออเดอร์จบ")}</p>}
+        {chats && chatEntries(chats, asks, team).map((e, i) => (e.chat ? row(e.chat, i) : e.ask ? askRow(e.ask) : teamRow))}
+        {!!(chats?.length || asks.length) && <p className="kc-foot">{t("แชทลบเอง 24 ชั่วโมงหลังออเดอร์จบ · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน")}</p>}
       </div>
       <TabBar active="chats" />
     </div>

@@ -1,3 +1,4 @@
+import { ASK_KEEP_SEC, deleteAsk } from "./ask.ts";
 import { clearClosedShops, clearPayoutHistory } from "./shop-close.ts";
 import type { Env } from "../types.ts";
 import { now } from "./auth.ts";
@@ -60,6 +61,8 @@ export async function runDailyCleanup(env: Env) {
     // ร้านที่ปิดถาวร: โอนคืนส่วนลดครบแล้วจึงลบพร้อมเพย์
     clearClosedShops(env),
     clearPayoutHistory(env),
+    // ทักร้านก่อนสั่ง: เงียบครบ 3 วัน
+    ...deleteAsk(env.DB, "last_at < ?", t - ASK_KEEP_SEC),
   ]);
   const encrypted = await encryptLegacy(env);
   const files = await deleteOldFiles(env, t);
@@ -98,6 +101,7 @@ export async function encryptLegacy(env: Env, limit = 200) {
     // แชททุกห้อง (เจ้าของสั่ง 23 ธ.ค. 2569)
     ["order_messages", "id", "body"],
     ["order_messages", "id", "meta"],
+    ["ask_messages", "id", "body"],
     ["support_messages", "id", "body"],
     ["support_messages", "id", "meta"],
     ["team_messages", "id", "body"],

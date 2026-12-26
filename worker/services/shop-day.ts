@@ -97,11 +97,16 @@ const openLast = (env: Env, rows: ShopOrderRow[]) =>
     })
   );
 
-/** ข้อความล่าสุดของแชทออเดอร์ (JSON จาก SQL) → { body ตัดที่ 80 ตัวอักษร, mine = ร้านส่งเอง, at } */
-function chatLast(raw: string | null): { body: string; mine: boolean; at: number } | null {
+/** ข้อความล่าสุดของแชทออเดอร์ (JSON จาก SQL) → { body ตัดที่ 80 ตัวอักษร, mine = ร้านส่งเอง, read = ลูกค้าอ่านแล้ว, at } */
+function chatLast(raw: string | null, seen: number | null): { body: string; mine: boolean; read: boolean; at: number } | null {
   if (!raw) return null;
   const m = JSON.parse(raw) as { body: string; sender: string; at: number };
-  return { body: m.body.length > 80 ? m.body.slice(0, 79) + "…" : m.body, mine: m.sender === "shop", at: m.at };
+  return {
+    body: m.body.length > 80 ? m.body.slice(0, 79) + "…" : m.body,
+    mine: m.sender === "shop",
+    read: m.sender === "shop" && (seen ?? 0) > m.at,
+    at: m.at,
+  };
 }
 
 /**
@@ -116,7 +121,7 @@ export function shopOrderViews(d: { orders: ShopOrderRow[]; items: ShopOrderItem
     customer_name: o.customer_name,
     customer_flagged: Boolean(o.customer_flagged),
     chat_unread: o.chat_unread,
-    chat_last: chatLast(o.chat_last),
+    chat_last: chatLast(o.chat_last, o.chat_seen_customer ?? null),
     courier_name: o.courier_name ? opts.courierName(o.courier_name) : null,
     items: (byOrder.get(o.id) ?? []).map(({ menu_item_id, name, qty, price, options_text, note }) => ({
       menu_item_id,

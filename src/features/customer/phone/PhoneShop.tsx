@@ -51,6 +51,9 @@ export function PhoneShopBar({ shop, fav, onFav }: { shop: Shop; fav: boolean; o
         <PhIcon name="back" size={25} />
       </button>
       <span aria-hidden="true">{shop.name}</span>
+      <Link href={`/s/${shop.id}/ask`} className="ph-round solid" aria-label={t("ถามร้าน")}>
+        <PhIcon name="chat" size={21} />
+      </Link>
       <FavButton className="ph-round solid ph-heart" on={fav} name={shop.name} onToggle={onFav} />
       <button type="button" className="ph-round solid" aria-label={t("แชร์ร้าน")} onClick={share}>
         <PhIcon name="share" size={21} />

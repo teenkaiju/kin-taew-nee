@@ -16,11 +16,16 @@ export const teamChat = new Hono<AppEnv>();
 // เปิดห้อง = นับว่าอ่านแล้ว · แถวในรายการแชทมากับ GET /chats (ช่อง team)
 teamChat.get("/team-chat", requireUser, async (c) => {
   const uid = c.var.user!.id;
-  const [msgs, state] = await Promise.all([teamMessages(c.env, uid), caseState(c.env, "customer", uid)]);
+  const [msgs, state, th] = await Promise.all([
+    teamMessages(c.env, uid),
+    caseState(c.env, "customer", uid),
+    c.env.DB.prepare("SELECT seen_team FROM team_threads WHERE user_id = ?").bind(uid).first<{ seen_team: number }>(),
+  ]);
   if (msgs.length) await markTeamSeen(c.env, uid, "customer", lastAt(msgs));
   return c.json({
     messages: msgs.map((m) => ({ ...m, author_name: m.sender === "team" ? "แอดมิน" : null, mine: m.sender === "customer" })),
     ...state,
+    peer_seen_at: th?.seen_team ?? 0,
     now: now(),
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, timeTH } from "@/lib/api.ts";
 import { locale, t } from "@/lib/i18n.ts";
+import { Receipt, receiptMarks } from "@/components/ChatBits.tsx";
 import type { HelpTopic } from "../../shared/help-topics.ts";
 import { CaseCard, HelpMenu, RateCase, type CaseInfo } from "./CaseHelp.tsx";
 
@@ -46,6 +47,7 @@ export function SupportThread({
   ratePath,
   photoPath,
   panel,
+  peerSeen,
 }: {
   title: string;
   sub?: string;
@@ -61,6 +63,8 @@ export function SupportThread({
   photoPath?: string;
   /** แผง ＋ (ห้องแอดมินของร้าน) */
   panel?: (topic: string | undefined, done: () => void, fail: (m: string | null) => void) => ReactNode;
+  /** เวลาที่อีกฝั่งเปิดอ่านล่าสุด · ไม่ส่งมา = ไม่บอกสถานะอ่าน */
+  peerSeen?: number;
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -101,6 +105,10 @@ export function SupportThread({
     }
   }
 
+  const said = (messages ?? []).filter((m) => m.sender !== "system");
+  const marks = receiptMarks(peerSeen === undefined ? [] : said, (m) => peerSeen! >= m.created_at);
+  const mark = (m: SupportMsg) => (m.mine ? marks.get(said.indexOf(m)) : undefined);
+
   return (
     <section className="chat" aria-label={title}>
       <div className="stack" style={{ gap: 0 }}>
@@ -129,7 +137,10 @@ export function SupportThread({
               ) : (
                 (m.meta && <CaseCard kind={m.kind} meta={m.meta} />) || <span>{m.body}</span>
               )}
-              <time className="small">{timeTH(m.created_at)}</time>
+              <time className="small">
+                {timeTH(m.created_at)}
+                {mark(m) !== undefined && <Receipt read={mark(m)!} />}
+              </time>
             </div>
           )
         )}

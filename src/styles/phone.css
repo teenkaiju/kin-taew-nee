@@ -1006,6 +1006,21 @@
     align-items: baseline;
     gap: 8px;
   }
+  .ph-chat .ph-tag {
+    flex: none;
+    font-size: 12px;
+    line-height: 18px;
+    padding: 0 7px;
+    border-radius: 9px;
+    background: var(--line-soft);
+    color: var(--muted);
+  }
+  .ph .ph-chat .line strong {
+    flex: 0 1 auto;
+  }
+  .ph .ph-chat .line time {
+    margin-left: auto;
+  }
   .ph .line strong {
     flex: 1;
     min-width: 0;

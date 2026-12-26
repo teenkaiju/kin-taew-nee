@@ -59,7 +59,7 @@ async function edits(env: Env, shopId: string) {
 type PostOpt = { topic?: unknown; kind?: string; meta?: unknown; id?: string; keepClosed?: boolean };
 
 /** บันทึกข้อความ · ไม่มีเคสเปิดอยู่ = เปิดเคสใหม่ให้ (keepClosed = ข้อความบอกว่าปิดเคสแล้ว ไม่เปิดใหม่) */
-async function post(env: Env, shopId: string, sender: Msg["sender"], authorId: string | null, body: string, opt: PostOpt = {}) {
+export async function postSupport(env: Env, shopId: string, sender: Msg["sender"], authorId: string | null, body: string, opt: PostOpt = {}) {
   const t = now();
   const [sealed, meta] = await Promise.all([sealChat(env, body), opt.meta ? sealChat(env, JSON.stringify(opt.meta)) : null]);
   await env.DB.batch([
@@ -100,16 +100,36 @@ shopSupport.get("/support", async (c) => {
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
   if (c.req.query("peek")) {
     // หน้ารวมแชท: ดูแค่ข้อความล่าสุดและจำนวนที่ยังไม่อ่าน ไม่นับว่าอ่านแล้ว
-    const last = await c.env.DB.prepare("SELECT body, created_at FROM support_messages WHERE shop_id = ? ORDER BY created_at DESC LIMIT 1")
+    const last = await c.env.DB.prepare(
+      `SELECT body, sender, created_at, COALESCE((SELECT seen_team FROM support_threads th WHERE th.shop_id = m.shop_id), 0) AS seen
+       FROM support_messages m WHERE shop_id = ? ORDER BY created_at DESC LIMIT 1`
+    )
       .bind(s.id)
-      .first<{ body: string; created_at: number }>();
-    return c.json({ unread: await supportUnreadForShop(c.env, s.id), last: last && { ...last, body: await openChat(c.env, last.body) } });
+      .first<{ body: string; sender: string; created_at: number; seen: number }>();
+    const mine = last?.sender === "shop";
+    return c.json({
+      unread: await supportUnreadForShop(c.env, s.id),
+      last: last && {
+        body: await openChat(c.env, last.body),
+        created_at: last.created_at,
+        mine,
+        read: mine && last.seen >= last.created_at,
+        system: last.sender === "system",
+      },
+    });
   }
-  const [msgs, grant, log, state] = await Promise.all([messages(c.env, s.id), currentGrant(c.env, s.id), edits(c.env, s.id), caseState(c.env, "shop", s.id)]);
+  const [msgs, grant, log, state, th] = await Promise.all([
+    messages(c.env, s.id),
+    currentGrant(c.env, s.id),
+    edits(c.env, s.id),
+    caseState(c.env, "shop", s.id),
+    c.env.DB.prepare("SELECT seen_team FROM support_threads WHERE shop_id = ?").bind(s.id).first<{ seen_team: number }>(),
+  ]);
   await c.env.DB.prepare("UPDATE support_threads SET seen_shop = ? WHERE shop_id = ?").bind(now(), s.id).run();
   return c.json({
     // ร้านเห็นแค่ "แอดมิน" (หลายคนช่วยกันตอบ) ชื่อจริงอยู่เฉพาะฝั่งแอดมิน
     messages: msgs.map((m) => ({ ...m, author_id: null, author_name: m.sender === "team" ? "แอดมิน" : null, mine: m.sender === "shop" })),
+    peer_seen_at: th?.seen_team ?? 0,
     grant: grantView(grant),
     edits: log.map((e) => ({ ...e, admin_name: "แอดมิน" })),
     ...state,
@@ -194,7 +214,7 @@ shopSupport.post("/support/messages", async (c) => {
   if ("error" in card) return c.json({ error: card.error }, 400);
   if (await tooFast(c)) return c.json({ error: "ส่งถี่เกินไป รอสักครู่" }, 429);
   const waiting = await teamWaiting(c.env, s.id);
-  await post(c.env, s.id, "shop", c.var.user!.id, card.body, {
+  await postSupport(c.env, s.id, "shop", c.var.user!.id, card.body, {
     kind: card.kind,
     meta: card.meta,
     topic: input.kind === "problem" ? card.topic : (input.topic ?? card.topic),
@@ -220,7 +240,7 @@ shopSupport.post("/support/photo", async (c) => {
   const file = `${id}.${PHOTO_EXT[up.type]}`;
   const waiting = await teamWaiting(c.env, s.id);
   await putSlip(c.env, `support/${s.id}/${file}`, up.buf, up.type);
-  await post(c.env, s.id, "shop", c.var.user!.id, "ส่งรูป", { id, kind: "image", meta: { photo: file }, topic: c.req.query("topic") });
+  await postSupport(c.env, s.id, "shop", c.var.user!.id, "ส่งรูป", { id, kind: "image", meta: { photo: file }, topic: c.req.query("topic") });
   if (!waiting) tellAdmins(c, s.id, "ส่งรูป");
   return c.json({ ok: true, id });
 });
@@ -260,7 +280,7 @@ async function decide(c: Context<AppEnv>, accept: boolean) {
   await c.env.DB.prepare("UPDATE help_grants SET status = ?, decided_at = ?, expires_at = ? WHERE id = ?")
     .bind(accept ? "granted" : "declined", t, accept ? expires : null, g.id)
     .run();
-  await post(c.env, s.id, "system", null, accept ? `ร้านอนุญาตให้ทีมงานช่วยตั้งค่าได้ 1 ชั่วโมง` : "ร้านไม่อนุญาตให้ทีมงานเข้าช่วยตั้งค่า");
+  await postSupport(c.env, s.id, "system", null, accept ? `ร้านอนุญาตให้ทีมงานช่วยตั้งค่าได้ 1 ชั่วโมง` : "ร้านไม่อนุญาตให้ทีมงานเข้าช่วยตั้งค่า");
   await notify(c.env, g.requested_by, {
     kind: "support",
     title: [accept ? `${s.name} อนุญาตแล้ว` : `${s.name} ไม่อนุญาต`, accept ? `${s.name} allowed access` : `${s.name} declined access`],
@@ -283,7 +303,7 @@ shopSupport.post("/support/grants/revoke", async (c) => {
     .bind(t, s.id)
     .run();
   if (!r.meta.changes) return c.json({ error: "ไม่มีสิทธิ์ที่เปิดอยู่" }, 404);
-  await post(c.env, s.id, "system", null, "ร้านยกเลิกสิทธิ์ช่วยตั้งค่าแล้ว");
+  await postSupport(c.env, s.id, "system", null, "ร้านยกเลิกสิทธิ์ช่วยตั้งค่าแล้ว");
   return c.json({ ok: true });
 });
 
@@ -358,7 +378,7 @@ adminSupport.post("/support/:shopId/messages", async (c) => {
   const body = cleanBody((await c.req.json<Record<string, unknown>>()).body);
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
   if (await tooFast(c)) return c.json({ error: "ส่งถี่เกินไป รอสักครู่" }, 429);
-  await post(c.env, shopId, "team", c.var.user!.id, body);
+  await postSupport(c.env, shopId, "team", c.var.user!.id, body);
   c.set("audit", { kind: "support", target_type: "shop", target_id: shopId, detail: "ตอบร้าน" });
   c.executionCtx.waitUntil(
     notify(c.env, shop.owner_id, {
@@ -378,7 +398,7 @@ async function closeShopCase(env: Env, shopId: string, by: string): Promise<numb
   const no = await closeCase(env, "shop", shopId, by);
   if (no == null) return null;
   await endGrant(env, shopId);
-  await post(env, shopId, "system", null, CLOSED_TEXT[by === "auto" ? "auto" : "team"], { keepClosed: true });
+  await postSupport(env, shopId, "system", null, CLOSED_TEXT[by === "auto" ? "auto" : "team"], { keepClosed: true });
   const shop = await env.DB.prepare("SELECT owner_id FROM shops WHERE id = ?").bind(shopId).first<{ owner_id: string }>();
   if (shop)
     await notify(
@@ -424,7 +444,7 @@ adminSupport.post("/support/:shopId/grant-request", async (c) => {
   await c.env.DB.prepare("INSERT INTO help_grants (id, shop_id, requested_by, status, requested_at) VALUES (?, ?, ?, 'requested', ?)")
     .bind(newId(), shopId, c.var.user!.id, t)
     .run();
-  await post(c.env, shopId, "system", null, "ทีมงานขอสิทธิ์ช่วยตั้งค่าร้าน 1 ชั่วโมง");
+  await postSupport(c.env, shopId, "system", null, "ทีมงานขอสิทธิ์ช่วยตั้งค่าร้าน 1 ชั่วโมง");
   c.set("audit", { kind: "help_request", target_type: "shop", target_id: shopId, detail: "ขอสิทธิ์ช่วยตั้งค่า 1 ชม." });
   c.executionCtx.waitUntil(
     notify(c.env, shop.owner_id, {
@@ -452,7 +472,7 @@ async function endGrant(env: Env, shopId: string): Promise<boolean> {
 adminSupport.post("/support/:shopId/grant-end", async (c) => {
   const shopId = c.req.param("shopId");
   if (!(await endGrant(c.env, shopId))) return c.json({ error: "ไม่มีคำขอหรือสิทธิ์ที่เปิดอยู่" }, 404);
-  await post(c.env, shopId, "system", null, "ทีมงานปิดสิทธิ์ช่วยตั้งค่าแล้ว");
+  await postSupport(c.env, shopId, "system", null, "ทีมงานปิดสิทธิ์ช่วยตั้งค่าแล้ว");
   c.set("audit", { kind: "help_request", target_type: "shop", target_id: shopId, detail: "ปิดสิทธิ์ช่วยตั้งค่า" });
   return c.json({ ok: true });
 });
