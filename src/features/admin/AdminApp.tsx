@@ -21,6 +21,8 @@ import AdminsPage from "./pages/AdminsPage.tsx";
 import SystemPage from "./pages/SystemPage.tsx";
 import PlacesPage from "./pages/PlacesPage.tsx";
 import BroadcastPage from "./pages/BroadcastPage.tsx";
+import PostsPage from "./pages/PostsPage.tsx";
+import PostEditorPage from "./pages/PostEditorPage.tsx";
 import InvitePage from "./pages/InvitePage.tsx";
 import PaybackPage from "./pages/PaybackPage.tsx";
 import ProblemsPage from "./pages/ProblemsPage.tsx";
@@ -83,6 +85,7 @@ export default function AdminApp({ path }: { path: string }) {
   const help = match("/admin/help/:id", path);
   const dispute = match("/admin/disputes/:id", path);
   const problem = match("/admin/problems/:id", path);
+  const post = match("/admin/posts/:id", path);
   const n = (k: string) => stats?.[k] ?? 0;
   const HOME: AdminNavItem = ["/admin", t("ภาพรวม")];
   const GROUPS: AdminNavGroup[] = [
@@ -114,6 +117,14 @@ export default function AdminApp({ path }: { path: string }) {
         ["/admin/orders", t("ค้นหาออเดอร์")],
         ["/admin/all-shops", t("ร้านทั้งหมด")],
         ["/admin/users", t("ผู้ใช้และธง")],
+      ],
+    },
+    {
+      id: "news",
+      label: t("สื่อสาร"),
+      icon: "bell",
+      items: [
+        ["/admin/posts", t("โพสต์เว็บกลาง")],
         ["/admin/broadcast", t("ประกาศถึงผู้ใช้")],
       ],
     },
@@ -141,7 +152,7 @@ export default function AdminApp({ path }: { path: string }) {
       ],
     },
   ];
-  const active = help ? "/admin/support" : dispute ? "/admin/disputes" : problem ? "/admin/problems" : path;
+  const active = help ? "/admin/support" : dispute ? "/admin/disputes" : problem ? "/admin/problems" : post ? "/admin/posts" : path;
 
   return (
     <AdminLayout home={HOME} groups={GROUPS} active={active} alerts="/admin/alerts">
@@ -189,6 +200,10 @@ export default function AdminApp({ path }: { path: string }) {
         <SystemPage />
       ) : path === "/admin/places" ? (
         <PlacesPage />
+      ) : post ? (
+        <PostEditorPage key={post.id} id={post.id} />
+      ) : path === "/admin/posts" ? (
+        <PostsPage />
       ) : path === "/admin/broadcast" ? (
         <BroadcastPage />
       ) : (
