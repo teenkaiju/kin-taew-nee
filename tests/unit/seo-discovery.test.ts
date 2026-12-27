@@ -16,9 +16,12 @@ test("web, sitemap and menu pages agree on public shops and escape names", async
   assert.doesNotMatch(await html(), /ItemList/);
   for (const id of ["ok", "hidden", "suspended", "demo", "due", "empty", "pending"]) {
     raw.prepare("INSERT INTO users(id,email,name,created_at) VALUES(?,?,?,1)").run(id, id + "@example.invalid", id);
-    const insertShop = raw.prepare("INSERT INTO shops(id,owner_id,name,promptpay_id,promptpay_name,status,created_at) VALUES(?,?,?,'0800000000','test','approved',1)");
+    const insertShop = raw.prepare(`INSERT INTO shops(id,owner_id,name,promptpay_id,promptpay_name,status,created_at)
+      VALUES(?,?,?,'0800000000','test','approved',1)`);
     insertShop.run(id, id, id + "</script><i>");
-    if (id !== "empty") raw.prepare("INSERT INTO menu_items(id,shop_id,name,price) VALUES(?,?,?,5050)").run(id, id, "rice & <egg>");
+    if (id !== "empty") {
+      raw.prepare("INSERT INTO menu_items(id,shop_id,name,price) VALUES(?,?,?,5050)").run(id, id, "rice & <egg>");
+    }
   }
   raw.exec(`UPDATE shops SET admin_hold=id WHERE id IN ('hidden','suspended');
     UPDATE shops SET demo_only=1 WHERE id='demo';
