@@ -40,6 +40,7 @@ struct KinTaewNeeShopApp: App {
                 .foregroundStyle(Theme.ink)
                 .overlay { ToastPlace() }
                 .task { await session.start() }
+                .sheet(item: $updater.offer) { r in UpdateOfferView(rule: r) { updater.offer = nil } }
                 .task { await updater.check() }
                 // วิดเจ็ต: ขอกุญแจเมื่อมีร้านแล้ว และโหลดใหม่เมื่อจำนวนเปลี่ยน
                 .onChange(of: store.shop?.approved) { _, ok in if ok == true { Task { await WidgetSync.shared.ensure() } } }

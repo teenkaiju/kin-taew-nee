@@ -628,7 +628,7 @@ struct Hours: Decodable, Equatable { let auto: Bool; let days: [[[Int]]] }
 struct PartClosure: Decodable, Equatable { let from: String; let to: String; let note: String?; let at: [Int]?; let only: [String]?; let now: Bool }
 struct ClosureNotice: Decodable, Equatable { let from: String; let to: String; let note: String?; let now: Bool; let reopen: String }
 
-struct Review: Decodable, Hashable { let id: String?; let rating: Int; let body: String?; let tags: [String]?; let reply: String?; let createdAt: Int; let name: String }
+struct Review: Decodable, Hashable { let id: String?; let rating: Int; let body: String?; let tags: [String]?; let reply: String?; var teamReply: String? = nil; let createdAt: Int; let name: String }
 struct ReviewsResponse: Decodable { let reviews: [Review] }
 
 /// สั่งอีกครั้ง (/orders/again): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1

@@ -21,6 +21,7 @@ struct TeamChatView: View {
     @State private var sentCount = 0
     /// ข้อความล่าสุดของทีมงานที่เห็นแล้ว (nil = เพิ่งเปิดห้อง ยังไม่ดัง)
     @State private var heard: String?
+    @State private var viewing: TeamMessage?
     @FocusState private var typing: Bool
 
     static let name = "ทีมงานกินแถวนี้"
@@ -31,6 +32,7 @@ struct TeamChatView: View {
             if session.isLoggedIn { room } else { LoginRequiredView(title: "ยังไม่ได้เข้าสู่ระบบ", message: "เข้าสู่ระบบเพื่อแชทกับทีมงาน") }
         }
         .background(Theme.bgSoft)
+        .fullScreenCover(item: $viewing) { m in PhotoViewer(orderId: teamRoom, messageId: m.id) }
         .navigationTitle(Self.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
@@ -67,6 +69,16 @@ struct TeamChatView: View {
                             }
                             if m.kind == "system" {
                                 Text("\(m.body) · \(timeText(m.createdAt))").font(.kCaption).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity).id(m.id)
+                            } else if m.kind == "image" {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Button { viewing = m } label: { ChatPhotoBubble(orderId: teamRoom, messageId: m.id) }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel("รูปจากทีมงาน")
+                                        .accessibilityHint("แตะเพื่อดูรูปเต็ม")
+                                    Text(timeText(m.createdAt)).font(.kCaption).foregroundStyle(Theme.muted)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .id(m.id)
                             } else {
                                 let next = i + 1 < list.count && list[i + 1].kind != "system" ? list[i + 1] : nil
                                 let joined = marks[m.id] == nil && next.map { sameGroup(m.mine, m.createdAt, $0.mine, $0.createdAt) } == true

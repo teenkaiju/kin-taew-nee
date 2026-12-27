@@ -41,6 +41,14 @@ enum Ads {
         Task { let _: EmptyResponse? = try? await APIClient.shared.post("/ads/click", json: ["shopId": shopId]) }
     }
 
+    /// การ์ดโฆษณาที่ขึ้นจอ: นับคนเห็นวันละครั้งต่อร้าน (ไม่คิดเงิน)
+    @MainActor private static var sawCards: Set<String> = []
+    @MainActor static func seeAdCard(_ shopId: String) {
+        let key = "\(Int((now + 7 * 3600) / 86400))-\(shopId)"
+        guard sawCards.insert(key).inserted else { return }
+        Task { let _: EmptyResponse? = try? await APIClient.shared.post("/ads/card-views", json: ["shops": [shopId]]) }
+    }
+
     // MARK: แบนเนอร์
 
     /// ลูกค้าที่อยู่ห่าง km สั่งร้านนี้ได้ไหม (ร้านส่งถึง หรือรับเอง/กินที่ร้านในระยะเดิน) · ไม่รู้ระยะ = ได้

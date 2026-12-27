@@ -1,6 +1,7 @@
 /** โค้ดที่แอปแจกลูกค้า: ใช้ได้ทุกร้านหรือเฉพาะร้านที่เลือก คนละครั้ง แอปออกส่วนลด ร้านได้เงินเต็มราคา (โอนคืนที่แท็บโอนคืนร้าน) */
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
+import { Link } from "@/app/router.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { toast } from "@/lib/motion.tsx";
@@ -8,7 +9,7 @@ import { ask } from "./Ask.tsx";
 import { Icon } from "./AdminLayout.tsx";
 import { ShopPicker, type PickShop } from "./ShopPicker.tsx";
 
-type Code = {
+export type Code = {
   id: string;
   code: string;
   amount: number;
@@ -181,7 +182,9 @@ export function CustomerCodes() {
               {codes.map((k) => (
                 <tr key={k.id}>
                   <td>
-                    <strong>{k.code}</strong>
+                    <Link className="adm-name" href={`/admin/code/${k.id}`}>
+                      {k.code}
+                    </Link>
                   </td>
                   <td>{k.min_order ? t("{0} บาท เมื่อครบ {1}", { 0: n(k.amount / 100), 1: n(k.min_order / 100) }) : t("{0} บาท", { 0: n(k.amount / 100) })}</td>
                   <td>

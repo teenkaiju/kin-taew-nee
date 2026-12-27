@@ -513,7 +513,10 @@ function Items({ data }: { data: OrderData }) {
 
 /* ---------- ให้คะแนน ---------- */
 
-type ReviewState = { review: { rating: number; body: string; tags?: ReviewTag[]; reply: string | null } | null; can_review: boolean };
+type ReviewState = {
+  review: { rating: number; body: string; tags?: ReviewTag[]; reply: string | null; team_reply?: string | null } | null;
+  can_review: boolean;
+};
 
 function ReviewRow({ orderId, shopName, open, onOpen }: { orderId: string; shopName: string; open: boolean; onOpen: () => void }) {
   const [state, setState] = useState<ReviewState | null>(null);
@@ -544,6 +547,11 @@ function ReviewRow({ orderId, shopName, open, onOpen }: { orderId: string; shopN
         {state.review.reply && (
           <p>
             <b>{t("ร้านตอบ:")}</b> {state.review.reply}
+          </p>
+        )}
+        {state.review.team_reply && (
+          <p>
+            <b>{t("ทีมงานกินแถวนี้ตอบ:")}</b> {state.review.team_reply}
           </p>
         )}
       </section>

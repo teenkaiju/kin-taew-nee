@@ -11,7 +11,8 @@ export type MinVersionApp = "customer" | "shop";
 export const MIN_VERSION_APPS: readonly MinVersionApp[] = ["customer", "shop"];
 export const APP_PLATFORMS: readonly AppPlatform[] = ["ios", "android"];
 
-export type AppVersionRule = { min_version: string; store_url: string };
+/** latest_version = เวอร์ชันล่าสุดในสโตร์: แอปที่เก่ากว่าขึ้นหน้าต่างชวนอัปเดต ปิดไว้ทีหลังได้ · notes = สิ่งที่เปลี่ยน บรรทัดละเรื่อง */
+export type AppVersionRule = { min_version: string; store_url: string; latest_version: string; notes: string };
 export type AppVersions = Record<AppPlatform, AppVersionRule>;
 
 /** รูปแบบเวอร์ชัน 1 ถึง 3 ช่อง เช่น 1 · 1.2 · 1.2.3 */
@@ -20,12 +21,13 @@ export const VERSION_RE = /^\d{1,5}(\.\d{1,5}){0,2}$/;
 export const STORE_HOSTS: Record<AppPlatform, string> = { ios: "apps.apple.com", android: "play.google.com" };
 export const STORE_URL_MAX = 300;
 
-export const NO_RULE: AppVersionRule = { min_version: "", store_url: "" };
+export const NO_RULE: AppVersionRule = { min_version: "", store_url: "", latest_version: "", notes: "" };
+export const NOTES_MAX = 300;
 
 /** key ในตาราง platform_settings · แอปลูกค้า app_min_ios · แอปร้านค้า app_shop_min_ios */
 export const appVersionKeys = (p: AppPlatform, app: MinVersionApp = "customer") => {
   const pre = app === "customer" ? "app" : `app_${app}`;
-  return { min: `${pre}_min_${p}`, store: `${pre}_store_${p}` };
+  return { min: `${pre}_min_${p}`, store: `${pre}_store_${p}`, latest: `${pre}_latest_${p}`, notes: `${pre}_notes_${p}` };
 };
 
 /** เทียบเวอร์ชันทีละช่อง (ช่องที่ไม่มี = 0) · คืนค่า <0, 0, >0 */
@@ -62,7 +64,13 @@ export function parseAppVersions(m: Record<string, string | undefined>, app: Min
     const k = appVersionKeys(p, app);
     const min = (m[k.min] ?? "").trim();
     const store = (m[k.store] ?? "").trim();
-    return { min_version: VERSION_RE.test(min) ? min : "", store_url: store && validStoreUrl(p, store) ? store : "" };
+    const latest = (m[k.latest] ?? "").trim();
+    return {
+      min_version: VERSION_RE.test(min) ? min : "",
+      store_url: store && validStoreUrl(p, store) ? store : "",
+      latest_version: VERSION_RE.test(latest) ? latest : "",
+      notes: (m[k.notes] ?? "").trim(),
+    };
   };
   return { ios: one("ios"), android: one("android") };
 }
@@ -78,7 +86,11 @@ export function cleanAppVersions(b: unknown): AppVersions | { error: string } {
     const name = p === "ios" ? "iOS" : "Android";
     if (min && !VERSION_RE.test(min)) return { error: `เวอร์ชันขั้นต่ำของ ${name} ต้องเป็นตัวเลขแบบ 1.2.3` };
     if (store && !validStoreUrl(p, store)) return { error: `ลิงก์สโตร์ของ ${name} ต้องขึ้นต้นด้วย https://${STORE_HOSTS[p]}/` };
-    out[p] = { min_version: min, store_url: store };
+    const latest = typeof r.latest_version === "string" ? r.latest_version.trim() : "";
+    const notes = typeof r.notes === "string" ? r.notes.trim().slice(0, NOTES_MAX) : "";
+    if (latest && !VERSION_RE.test(latest)) return { error: `เวอร์ชันล่าสุดของ ${name} ต้องเป็นตัวเลขแบบ 1.2.3` };
+    if (latest && min && compareVersions(latest, min) < 0) return { error: `เวอร์ชันล่าสุดของ ${name} ต้องไม่ต่ำกว่าขั้นต่ำ` };
+    out[p] = { min_version: min, store_url: store, latest_version: latest, notes };
   }
   return out;
 }

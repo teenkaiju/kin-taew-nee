@@ -349,7 +349,16 @@ export function HoursTable({ hours }: { hours: Hours }) {
   );
 }
 
-type Review = { id?: string; rating: number; body: string; tags?: ReviewTag[]; reply: string | null; created_at: number; name: string };
+type Review = {
+  id?: string;
+  rating: number;
+  body: string;
+  tags?: ReviewTag[];
+  reply: string | null;
+  team_reply?: string | null;
+  created_at: number;
+  name: string;
+};
 
 export function Reviews({ shopId, count }: { shopId: string; count: number }) {
   const [list, setList] = useState<Review[] | null>(null);
@@ -377,6 +386,11 @@ export function Reviews({ shopId, count }: { shopId: string; count: number }) {
           {r.reply && (
             <span className="small" style={{ background: "var(--bg-soft)", padding: "6px 10px", borderRadius: 8 }}>
               <b>{t("ร้านตอบ:")}</b> {r.reply}
+            </span>
+          )}
+          {r.team_reply && (
+            <span className="small" style={{ background: "var(--bg-soft)", padding: "6px 10px", borderRadius: 8 }}>
+              <b>{t("ทีมงานกินแถวนี้ตอบ:")}</b> {r.team_reply}
             </span>
           )}
           {r.id && <ReportReview id={r.id} hasReply={!!r.reply} />}

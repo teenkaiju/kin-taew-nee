@@ -30,6 +30,7 @@ import adminSystemRoutes from "./routes/admin-system.ts";
 import adminBroadcastRoutes from "./routes/admin-broadcast.ts";
 import adminPostsRoutes from "./routes/admin-posts.ts";
 import adminInsightRoutes from "./routes/admin-insights.ts";
+import adminDetailRoutes from "./routes/admin-details.ts";
 import adminReviewRoutes from "./routes/admin-reviews.ts";
 import adminHomeRoutes from "./routes/admin-home.ts";
 import { isSitePath, siteFetch } from "./site/index.ts";
@@ -251,6 +252,7 @@ app.route("/admin", adminPostsRoutes);
 app.route("/admin", adminHomeRoutes);
 app.route("/admin", adminInsightRoutes);
 app.route("/admin", adminReviewRoutes);
+app.route("/admin", adminDetailRoutes);
 app.route("/admin", adminChatReports);
 
 app.notFound((c) => c.json({ error: "ไม่พบ API" }, 404));

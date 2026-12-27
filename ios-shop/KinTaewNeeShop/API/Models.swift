@@ -701,7 +701,7 @@ struct PaybackResponse: Decodable {
 
 struct ReviewsResponse: Decodable {
     struct Review: Decodable, Hashable {
-        let orderId: String; let code: String?; let rating: Int; let body: String?; let reply: String?; let createdAt: Int; let name: String?
+        let orderId: String; let code: String?; let rating: Int; let body: String?; let reply: String?; var teamReply: String? = nil; let createdAt: Int; let name: String?
         let tags: [String]?
         /// ป้ายที่ลูกค้าแตะตอนรีวิว (ตรงกับ shared/review-tags.ts) · ป้ายที่แอปรุ่นนี้ไม่รู้จักไม่แสดง
         var tagLabels: [String] { (tags ?? []).compactMap { ["tasty": "อร่อย", "generous": "ได้เยอะ", "fast": "เร็ว", "kind": "ใจดี"][$0] } }
@@ -709,6 +709,8 @@ struct ReviewsResponse: Decodable {
     let rating: Double?
     let ratingCount: Int?
     let reviews: [Review]
+    /// แอดมินปิดการตอบของร้านอยู่ไหม (ไม่ส่งมา = ตอบได้)
+    var canReply: Bool? = nil
 }
 
 struct ReportResponse: Decodable {

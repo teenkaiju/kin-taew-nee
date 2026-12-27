@@ -357,6 +357,7 @@ struct HomeView: View {
                     }
                     .buttonStyle(.plain)
                     .simultaneousGesture(TapGesture().onEnded { Ads.tapAdCard(slot.shop.id) })
+                    .onAppear { Ads.seeAdCard(slot.shop.id) }
                     .columnItem()
                 }
                 ForEach(shown) { s in

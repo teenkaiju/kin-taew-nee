@@ -7,6 +7,7 @@ import { t, locale } from "@/lib/i18n.ts";
 import { reducedMotion, toast } from "@/lib/motion.tsx";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
 import { ask } from "../components/Ask.tsx";
+import { remindBills } from "./MoneyPage.tsx";
 import { TokenPromos } from "../components/TokenPromos.tsx";
 import { AdjustTokens } from "../components/AdjustTokens.tsx";
 import { askFeePaid, askFeeReject, askTopupReject } from "../lib/money-ask.ts";
@@ -258,7 +259,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
     );
   return (
     <>
-      <PageHead title={t("ค่าบริการและ Token")}>
+      <PageHead title={t("ค่าบริการ")}>
         <Link className="btn sm" href="/admin/settings">
           {t("บัญชีรับเงินและการตั้งค่า")}
         </Link>
@@ -277,6 +278,11 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
             <span className="small muted">
               {data.settings.free_months > 0 ? t("ร้านใหม่ฟรี {0} เดือน", { 0: data.settings.free_months }) : t("ร้านใหม่: เดือนแรกคิด 100฿")}
             </span>
+            {data.fees.some((f) => (f.status === "unpaid" || f.status === "overdue") && !f.free && f.slip_status !== "pending") && (
+              <button className="btn sm primary" onClick={() => remindBills(load, setError)}>
+                {t("เตือนร้านที่ยังไม่จ่าย")}
+              </button>
+            )}
             <button className="btn sm" disabled={!data.settings.billing_from} onClick={() => act("/admin/billing/run", {}, t("ออกบิลและแจ้งร้านแล้ว"))}>
               {t("ออกบิลตอนนี้")}
             </button>
@@ -303,7 +309,11 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
                   const open = f.status === "unpaid" || f.status === "overdue";
                   return (
                     <tr key={f.id}>
-                      <td>{f.shop_name}</td>
+                      <td>
+                        <Link className="adm-name" href={`/admin/bill/${f.id}`}>
+                          {f.shop_name}
+                        </Link>
+                      </td>
                       {multiMonth && <td>{thMonth(f.month)}</td>}
                       <td>{n(f.completed_orders)}</td>
                       <td>{f.free ? "–" : f.tier === 0 ? t("เดือนแรก") : f.tier}</td>
@@ -399,8 +409,6 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
           <Link href="/admin/banners#prices">{t("ตั้งราคาต่อออเดอร์")}</Link>
         </div>
       </section>
-
-      <AdjustTokens />
     </>
   );
 }

@@ -128,3 +128,45 @@ export async function customerCodeOver(env: Env, codeId: string, orderId: string
     .first<{ max_uses: number | null; n: number; mine: number }>();
   return !!r && r.max_uses != null && (r.n > r.max_uses || r.mine > 1);
 }
+
+/** แก้หลังออกโค้ด: { max_uses?, days? (นับจากวันนี้ · "" = ไม่มีวันหมดเขต), shop_ids? (null = ทุกร้าน) } */
+export async function changeCustomerCode(env: Env, id: string, b: Record<string, unknown>, t = now()) {
+  const cur = (await listCustomerCodes(env, t)).find((k) => k.id === id);
+  if (!cur) return { error: "ไม่พบโค้ดนี้", status: 404 } as const;
+  const v = cleanCustomerCode({
+    code: cur.code,
+    baht: cur.amount / 100,
+    min_baht: cur.min_order / 100,
+    max_uses: "max_uses" in b ? b.max_uses : cur.max_uses,
+    days: "days" in b ? b.days : null,
+    shop_ids: "shop_ids" in b ? b.shop_ids : null,
+  });
+  if ("error" in v) return { error: v.error, status: 400 } as const;
+  if (v.max_uses < cur.used) return { error: `มีคนใช้ไปแล้ว ${cur.used} คน ตั้งต่ำกว่านี้ไม่ได้`, status: 409 } as const;
+  const what: string[] = [];
+  const stmts: D1PreparedStatement[] = [];
+  if ("max_uses" in b) {
+    stmts.push(env.DB.prepare("UPDATE platform_codes SET max_uses = ? WHERE id = ?").bind(v.max_uses, id));
+    what.push(`${v.max_uses} คน`);
+  }
+  if ("days" in b) {
+    stmts.push(env.DB.prepare("UPDATE platform_codes SET expires_at = ? WHERE id = ?").bind(v.days === null ? null : t + v.days * 86400, id));
+    what.push(v.days === null ? "ไม่หมดเขต" : `หมดเขตใน ${v.days} วัน`);
+  }
+  if ("shop_ids" in b) {
+    if (v.shop_ids) {
+      const ok = await env.DB.prepare(`SELECT COUNT(*) AS n FROM shops WHERE status = 'approved' AND id IN (${v.shop_ids.map(() => "?").join(",")})`)
+        .bind(...v.shop_ids)
+        .first<{ n: number }>();
+      if (ok?.n !== v.shop_ids.length) return { error: "มีร้านที่เลือกไม่ได้แล้ว โหลดหน้าใหม่แล้วเลือกอีกครั้ง", status: 409 } as const;
+    }
+    stmts.push(
+      env.DB.prepare("DELETE FROM platform_code_shops WHERE code_id = ?").bind(id),
+      ...(v.shop_ids ?? []).map((s) => env.DB.prepare("INSERT INTO platform_code_shops (code_id, shop_id) VALUES (?, ?)").bind(id, s))
+    );
+    what.push(v.shop_ids ? `เฉพาะ ${v.shop_ids.length} ร้าน` : "ทุกร้าน");
+  }
+  if (!stmts.length) return { error: "ไม่มีอะไรเปลี่ยน", status: 400 } as const;
+  await env.DB.batch(stmts);
+  return { code: cur.code, what: what.join(" · ") };
+}

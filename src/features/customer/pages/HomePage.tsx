@@ -161,6 +161,7 @@ export default function HomePage() {
   }, [shops, q, found, filter, cuisine, loc, openOnly, favOnly, sortBy, favs.ids]);
   // การ์ดโฆษณาด้านบนรายการ (ร้านที่เปิดอยู่และตรงกับตัวกรอง ไม่เกิน AD_CARDS ร้าน) — คิดเงินเมื่อสั่งจากการ์ดนี้แล้วสำเร็จ
   const adShops = useMemo(() => (none ? [] : shown.filter((s) => s.sponsored && s.is_open).slice(0, AD_CARDS)), [shown, none]);
+  useEffect(() => seeAdCards(adShops.map((s) => s.id)), [adShops]);
   const openCount = (shops ?? []).filter((s) => s.is_open).length;
   const sorting = openOnly || favOnly || sortBy !== "auto";
   // ยอดนิยมใกล้คุณ (เหมือนแอป iOS): ร้านที่เปิดอยู่ คะแนนรีวิวเยอะสุด 6 ร้าน
@@ -480,6 +481,24 @@ function flushBannerViews(pending: Set<string>) {
 }
 
 const AD_CARDS = 2;
+
+/** การ์ดโฆษณาที่ขึ้นหน้าแรก: นับคนเห็นวันละครั้งต่อร้าน (ไม่คิดเงิน) */
+const SEEN_CARDS = "ktn_ad_seen";
+function seeAdCards(ids: string[]) {
+  const day = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const seen = readJson<{ day: string; ids: string[] }>(SEEN_CARDS, { day, ids: [] });
+  const old = seen.day === day ? seen.ids : [];
+  const fresh = ids.filter((id) => !old.includes(id));
+  if (!fresh.length) return;
+  writeJson(SEEN_CARDS, { day, ids: [...old, ...fresh] });
+  fetch("/api/ads/card-views", {
+    method: "POST",
+    keepalive: true,
+    credentials: "same-origin",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ shops: fresh }),
+  }).catch(() => {});
+}
 
 /** กดการ์ดโฆษณา: บันทึกยอดกดให้ร้านเห็น (ไม่คิดเงิน ไม่รอผล ไม่ขวางการเปิดร้าน) */
 function trackAdClick(shopId: string) {

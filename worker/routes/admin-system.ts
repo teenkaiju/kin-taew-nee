@@ -50,7 +50,8 @@ admin.put("/app-version/:app", async (c) => {
   const v = cleanAppVersions(await c.req.json().catch(() => null));
   if ("error" in v) return c.json(v, 400);
   await saveAppVersions(c.env, v, app);
-  const show = (p: "ios" | "android", name: string) => `${name} ขั้นต่ำ ${v[p].min_version || "ไม่บังคับ"}${v[p].store_url ? "" : " (ยังไม่มีลิงก์สโตร์)"}`;
+  const show = (p: "ios" | "android", name: string) =>
+    `${name} ขั้นต่ำ ${v[p].min_version || "ไม่บังคับ"}${v[p].latest_version ? ` ล่าสุด ${v[p].latest_version}` : ""}${v[p].store_url ? "" : " (ยังไม่มีลิงก์สโตร์)"}`;
   c.set("audit", { kind: "app_version", detail: `ตั้งเวอร์ชัน${APP_NAME[app]} · ${show("ios", "iOS")} · ${show("android", "Android")}` });
   return c.json({ versions: v });
 });

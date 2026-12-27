@@ -26,6 +26,7 @@ admin.get("/stats", async (c) => {
        (SELECT COUNT(*) FROM disputes WHERE status = 'open') AS disputes_open,
        (SELECT COUNT(*) FROM users WHERE role = 'customer') AS users,
        (SELECT COUNT(*) FROM token_topups WHERE status = 'pending') AS topups_pending,
+       (SELECT COUNT(DISTINCT order_id) FROM chat_reports WHERE kind = 'review' AND status = 'open') AS reviews_reported,
        (SELECT COUNT(*) FROM platform_fees WHERE slip_status = 'pending' AND status IN ('unpaid','overdue')) AS bills_pending,
        (SELECT COUNT(*) FROM ad_banners WHERE status = 'active' AND review = 'pending') AS banners_pending,
        (SELECT COUNT(*) FROM order_problems WHERE status = 'escalated') AS problems_waiting,

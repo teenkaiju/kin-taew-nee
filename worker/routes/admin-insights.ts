@@ -226,7 +226,22 @@ ins.get("/ads/:kind/:id", async (c) => {
         ).bind(id),
   ]);
   const { image_key, ...info } = (more.results[0] ?? {}) as Record<string, any>;
-  return c.json({ ad: { ...row, ...info, image_url: imageUrl(image_key ?? null) }, days: days.results, hours: hours.results, via: via.results, now: t });
+  // คนที่สั่งจากโฆษณานี้ และไม่เคยสั่งร้านนี้มาก่อนช่วงนี้
+  const fresh = await c.env.DB.prepare(
+    `SELECT COUNT(DISTINCT o.customer_id) AS n FROM orders o WHERE o.shop_id = ?1 AND o.paid_at IS NOT NULL AND o.created_at >= ?2
+       AND (${kind === "card" ? "o.from_ad = 1 AND ?3 != ''" : "('u:' || o.customer_id) IN (SELECT viewer FROM ad_people WHERE ad = ?3 AND ordered = 1)"})
+       AND NOT EXISTS (SELECT 1 FROM orders b WHERE b.shop_id = o.shop_id AND b.customer_id = o.customer_id AND b.paid_at IS NOT NULL AND b.created_at < o.created_at)`
+  )
+    .bind(row.shop_id, startOf(from), ad)
+    .first<{ n: number }>();
+  return c.json({
+    ad: { ...row, ...info, image_url: imageUrl(image_key ?? null) },
+    days: days.results,
+    hours: hours.results,
+    via: via.results,
+    new_customers: fresh?.n ?? 0,
+    now: t,
+  });
 });
 
 export default ins;

@@ -8,10 +8,20 @@ import { REVIEW_TAG_LABEL, type ReviewTag } from "@shared/review-tags.ts";
 import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
 import { toast } from "@/lib/motion.tsx";
 
-type Review = { order_id: string; code: string; rating: number; body: string; tags?: ReviewTag[]; reply: string | null; created_at: number; name: string };
+type Review = {
+  order_id: string;
+  code: string;
+  rating: number;
+  body: string;
+  tags?: ReviewTag[];
+  reply: string | null;
+  team_reply?: string | null;
+  created_at: number;
+  name: string;
+};
 
 export default function ReviewsPage() {
-  const [data, setData] = useState<{ rating: number | null; rating_count: number; reviews: Review[] } | null>(() => last("/shop/reviews"));
+  const [data, setData] = useState<{ rating: number | null; rating_count: number; can_reply?: boolean; reviews: Review[] } | null>(() => last("/shop/reviews"));
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const load = useCallback(
@@ -88,7 +98,7 @@ export default function ReviewsPage() {
             <span className="small" style={{ background: "var(--bg-soft)", padding: "6px 10px", borderRadius: 8 }}>
               <b>{t("ร้านตอบ:")}</b> {r.reply}
             </span>
-          ) : (
+          ) : data.can_reply === false ? null : (
             <form
               className="chat-form"
               onSubmit={(e) => {
@@ -108,6 +118,11 @@ export default function ReviewsPage() {
                 {t("ตอบ")}
               </button>
             </form>
+          )}
+          {r.team_reply && (
+            <span className="small" style={{ background: "var(--bg-soft)", padding: "6px 10px", borderRadius: 8 }}>
+              <b>{t("ทีมงานกินแถวนี้ตอบ:")}</b> {r.team_reply}
+            </span>
           )}
           <button type="button" className="sa-flag" onClick={() => report(r)}>
             {t("แจ้งรีวิวนี้")}

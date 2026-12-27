@@ -36,6 +36,7 @@ struct KinTaewNeeApp: App {
                 await session.start()
                 await PushManager.shared.refresh()
             }
+            .sheet(item: $updater.offer) { r in UpdateOfferView(rule: r) { updater.offer = nil } }
             .task { await updater.check() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {

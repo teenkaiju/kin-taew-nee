@@ -124,6 +124,7 @@ export default function SupportPage() {
                 ))}
               </div>
             )}
+            {narrow && open && !shown.some((x) => x.shop_id === open) && <div className="adm-inline">{pane}</div>}
             <ul className="adm-picks" aria-label={t("รายการร้าน")}>
               {shown.length === 0 && <li className="empty">{box === "open" ? t("ไม่มีเคสที่เปิดอยู่") : t("ยังไม่มีเคสที่ปิดแล้ว")}</li>}
               {shown.map((th) => (
