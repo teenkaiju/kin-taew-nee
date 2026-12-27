@@ -21,6 +21,7 @@ import { deleteImage, deleteSlip, isImageBytes, maxSlipBytes, putSlip, readImage
 import { sha256Hex } from "../lib/slip-qr.ts";
 import { seal } from "../lib/vault.ts";
 import { findReferrer } from "../services/referral.ts";
+import { getSettings } from "../services/tokens.ts";
 import { cleanShopCode, findShopCode } from "../services/shop-codes.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { CUISINES, cleanIds, cleanOptions, isCuisine, parseIds } from "../lib/menu-options.ts";
@@ -120,11 +121,11 @@ shop.get("/", async (c) => {
   return c.json({ shop: s ? viewFor(c, s) : null, role: s ? (c.var.help ? "help" : (c.var.staff?.role ?? "owner")) : null, on_duty });
 });
 
-/** ตรวจโค้ดตอนสมัครก่อนส่ง: { ref_code } → { kind: "free", months } หรือ { kind: "invite" } */
+/** ตรวจโค้ดตอนสมัครก่อนส่ง: { ref_code } → { kind: "free", months, tokens, title } หรือ { kind: "invite" } */
 shop.post("/code-check", rateLimit("shop-code", 20, 600), async (c) => {
   const { ref_code } = await c.req.json<{ ref_code?: unknown }>().catch(() => ({}) as { ref_code?: unknown });
   const free = await findShopCode(c.env, ref_code);
-  if (free) return "error" in free ? c.json({ error: free.error }, 400) : c.json({ kind: "free", months: free.months });
+  if (free) return "error" in free ? c.json({ error: free.error }, 400) : c.json({ kind: "free", months: free.months, tokens: free.tokens, title: free.title });
   const ref = await findReferrer(c.env, ref_code, c.var.user!.id);
   if (!ref || "error" in ref) return c.json({ error: "ไม่พบโค้ดนี้ ลองตรวจอีกครั้ง หรือเว้นว่างไว้" }, 400);
   return c.json({ kind: "invite" });
@@ -133,11 +134,16 @@ shop.post("/code-check", rateLimit("shop-code", 20, 600), async (c) => {
 /** โค้ดของร้านที่ยังรออนุมัติ: ดูที่ใช้อยู่ และใส่หรือเปลี่ยนได้จนกว่าจะอนุมัติ (ลืมใส่ตอนสมัคร) */
 async function signupCode(c: Context<AppEnv>, s: { signup_code?: string | null; referred_by?: string | null }) {
   if (s.signup_code) {
-    const k = await c.env.DB.prepare("SELECT months FROM shop_codes WHERE code = ?").bind(s.signup_code).first<{ months: number }>();
-    return k ? { kind: "free", code: s.signup_code, months: k.months } : null;
+    const k = await c.env.DB.prepare("SELECT months, tokens, title FROM shop_codes WHERE code = ?")
+      .bind(s.signup_code)
+      .first<{ months: number; tokens: number; title: string }>();
+    return k ? { kind: "free", code: s.signup_code, ...k } : null;
   }
   return s.referred_by ? { kind: "invite" } : null;
 }
+
+/** สิ่งที่ร้านใหม่ทุกร้านได้ (การ์ดหน้าแรกของการสมัคร) */
+shop.get("/signup-offer", async (c) => c.json({ free_months: (await getSettings(c.env)).free_months }));
 
 shop.get("/signup-code", async (c) => {
   const s = await ownShopOf(c);

@@ -454,24 +454,6 @@
   flex-direction: column;
   gap: 10px;
 }
-.shop-code-on {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: 16px;
-  background: #dcfce7;
-  color: #14532d;
-}
-.shop-code-on > span {
-  display: flex;
-  flex-direction: column;
-}
-.shop-code-on .btn {
-  flex: none;
-  min-height: 44px;
-}
 .shop-code-form {
   display: flex;
   flex-direction: column;
