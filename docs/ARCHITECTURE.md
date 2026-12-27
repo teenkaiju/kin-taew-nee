@@ -81,6 +81,7 @@ kin-taew-nee/
 - **เวลาเปิด-ปิด** (`shops.hours` JSON, `shared/hours.ts`): โหมดอัตโนมัติคำนวณ "เปิดอยู่" ตอนอ่าน (ไม่ต้องมี cron) · `closed_until` = ปิดร้านถึงเมื่อไร (ค่า `PAUSED_UNTIL` = ปิดชั่วคราว ต้องกดเปิดเอง) · API ส่ง `open_state` (open/paused/closed) กับ `opens_at`
 - **แผนที่**: MapLibre + ข้อมูล OpenStreetMap จาก OpenFreeMap (ไม่ต้องมี key) โหลดเมื่อเปิดหน้าที่มีแผนที่ · ปุ่มนำทางเปิด Google Maps
 - **หน้าตาแผนที่**: `public/map-style.json` (สีของแอป · เจ้าของเลือก 22 ธ.ค.) สร้างจาก `node scripts/map-style.mjs` · iOS และ Android มีสำเนาไฟล์เดียวกันในแอป (`tests/unit/map-style.test.ts` เช็กว่าเหมือนกัน) · ต้องแสดงเครดิต © OpenMapTiles © OpenStreetMap เสมอ
+- **สถานที่ของเรา**: `campus-places.ts` (ค้น) `place-learn.ts` (รวมหมุดทุกคืน) · ข้อมูลตั้งต้น Overture Maps Foundation places รุ่น 2026-11-18.0 สัญญาอนุญาต CDLA-Permissive-2.0
 - **ค้นหาสถานที่**: `worker/services/places.ts` ถาม Photon ของ komoot (ข้อมูล OpenStreetMap ฟรี ใช้พอประมาณ ไม่รับประกัน) ส่งแค่คำค้น ไม่ส่งบัญชี IP หรือตำแหน่ง ไม่บันทึกคำค้น · ถ้าใช้เยอะขึ้นให้ตั้ง Photon เองหรือย้ายไปบริการอื่น เปลี่ยนไฟล์เดียว
 - **PWA**: `public/manifest.webmanifest`, `public/sw.js` (หน้าออฟไลน์ + push) · ติดตั้งลงหน้าจอโฮมได้
 - **คนออนไลน์** (`services/presence.ts`): `presence` เก็บเวลาล่าสุดของคนที่ล็อกอิน เขียนไม่เกินทุก 4 นาที ออนไลน์ = 5 นาทีล่าสุด · `presence_hours` ใช้ทำกราฟรายชั่วโมง

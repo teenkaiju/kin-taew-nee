@@ -5,6 +5,7 @@ export type Env = {
   DB_STATS?: D1Database;
   DB_CHAT?: D1Database;
   DB_ARCHIVE?: D1Database;
+  DB_PLACES?: D1Database;
   /** ฐานหลักตัวจริง ใส่ให้โดย withSplit (สำรองและย้ายข้อมูลใช้) */
   DB_MAIN?: D1Database;
   /** ฐานเสริมที่เปิดใช้ เช่น "notices,stats" · ว่าง = ใช้ฐานหลักฐานเดียว */

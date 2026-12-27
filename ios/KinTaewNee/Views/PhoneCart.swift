@@ -325,6 +325,8 @@ struct AddressPage: View {
     @State private var point: MapPoint?
     @State private var savedId: String?
     @State private var room: String
+    /// ชื่อสถานที่ที่ระบบเติมให้ล่าสุด
+    @State private var filled = ""
     @State private var hint = ""
     @State private var tel: String
     @State private var info: String?
@@ -353,7 +355,11 @@ struct AddressPage: View {
     var body: some View {
         GeometryReader { g in
             VStack(spacing: 0) {
-                PinPicker(point: point, height: nil, inset: EdgeInsets(top: g.safeAreaInsets.top - 3, leading: 50, bottom: 24, trailing: 0), onLocate: locate, onSearch: { focus = nil }) { p in
+                PinPicker(point: point, height: nil, inset: EdgeInsets(top: g.safeAreaInsets.top - 3, leading: 50, bottom: 24, trailing: 0), onLocate: locate, onSearch: { focus = nil }, onName: { name in
+                    // เติมชื่อที่ค้นเจอให้ ไม่ทับสิ่งที่ลูกค้าพิมพ์เอง
+                    if room.isEmpty || room == filled { room = name }
+                    filled = name
+                }) { p in
                     savedId = nil
                     point = p
                 }

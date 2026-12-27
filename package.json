@@ -19,7 +19,7 @@
     "deploy": "vite build && wrangler deploy && npm run deploy:shop && npm run deploy:admin",
     "deploy:shop": "wrangler deploy -c wrangler.shop.jsonc",
     "deploy:admin": "wrangler deploy -c wrangler.admin.jsonc",
-    "db:migrate:sides": "for d in notices stats chat archive; do wrangler d1 migrations apply kin-taew-nee-$d --remote || exit 1; done",
+    "db:migrate:sides": "for d in notices stats chat archive places; do wrangler d1 migrations apply kin-taew-nee-$d --remote || exit 1; done",
     "deploy:ci": "wrangler d1 migrations apply kin-taew-nee --remote && npm run db:migrate:sides && wrangler deploy",
     "i18n:check": "node --experimental-strip-types scripts/i18n-check.mjs",
     "features:check": "node scripts/features-check.mjs",

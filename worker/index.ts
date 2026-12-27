@@ -10,6 +10,7 @@ import authRoutes from "./routes/auth.ts";
 import appAuthRoutes from "./routes/app-auth.ts";
 import customerRoutes from "./routes/customer.ts";
 import placesRoutes from "./routes/places.ts";
+import { learnPlaces } from "./services/place-learn.ts";
 import shopRoutes from "./routes/shop.ts";
 import adminRoutes from "./routes/admin.ts";
 import adminDemoRoutes, { isDemoAdmin } from "./routes/admin-demo.ts";
@@ -321,6 +322,7 @@ export default {
     }
     ctx.waitUntil(runDailyBilling(env).then((r) => console.log("billing", JSON.stringify(r))));
     ctx.waitUntil(runDailyCleanup(env).then((r) => console.log("cleanup", JSON.stringify(r))));
+    ctx.waitUntil(learnPlaces(env).then((r) => console.log("places", JSON.stringify(r))));
     ctx.waitUntil(closeIdleCases(env).then((n) => n && console.log("cases closed", n)));
   },
 } satisfies ExportedHandler<Env>;

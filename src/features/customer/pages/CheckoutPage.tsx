@@ -223,6 +223,14 @@ function useCheckout(shopId: string) {
     []
   );
 
+  /** เลือกชื่อจากช่องค้นหา → เติมให้ในรายละเอียดจุดส่ง · ไม่ทับสิ่งที่ลูกค้าพิมพ์เอง */
+  const placeFilled = useRef("");
+  const setPlaceName = useCallback((name: string) => {
+    const before = placeFilled.current;
+    placeFilled.current = name;
+    setNote((n) => (!n.trim() || n === before ? name : n));
+  }, []);
+
   async function placeOrder() {
     if (!me?.user) return setAskLogin(true);
     if (busy) return;
@@ -305,6 +313,7 @@ function useCheckout(shopId: string) {
     pin,
     setPin,
     setPinStable,
+    setPlaceName,
     note,
     setNote,
     phone,
@@ -370,6 +379,7 @@ export function CheckoutForm({ f, only }: { f: Checkout; only: "how" | "code" })
     options,
     pin,
     setPinStable,
+    setPlaceName,
     note,
     setNote,
     phone,
@@ -455,7 +465,7 @@ export function CheckoutForm({ f, only }: { f: Checkout; only: "how" | "code" })
           {savedAddr ? (
             <MapView key={savedAddr.id} point={{ lat: savedAddr.lat, lng: savedAddr.lng }} height={200} label={t("แผนที่จุดส่ง {0}", { 0: savedAddr.label })} />
           ) : (
-            <MapPicker value={pin} onChange={setPinStable} />
+            <MapPicker value={pin} onChange={setPinStable} onName={setPlaceName} />
           )}
           <label className="field">
             {t("รายละเอียดจุดส่ง")}

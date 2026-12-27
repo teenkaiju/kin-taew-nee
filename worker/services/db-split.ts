@@ -5,8 +5,8 @@ import type { Env } from "../types.ts";
  * โค้ดทุกจุดยังเรียก env.DB ตัวเดิม ตัวนี้ดูชื่อตารางในคำสั่งแล้วส่งไปฐานที่ถูก · ฐานเสริมที่ยังไม่เปิดใช้ = อยู่ฐานหลักเหมือนเดิม
  * กติกา: คำสั่งเดียวใช้ตารางข้ามฐานไม่ได้ (โยน error ทันที) ต้องถามทีละฐานแล้วจับคู่ในโค้ด
  */
-export type SideDb = "notices" | "stats" | "chat" | "archive";
-export const SIDE_BINDINGS = { notices: "DB_NOTICES", stats: "DB_STATS", chat: "DB_CHAT", archive: "DB_ARCHIVE" } as const;
+export type SideDb = "notices" | "stats" | "chat" | "archive" | "places";
+export const SIDE_BINDINGS = { notices: "DB_NOTICES", stats: "DB_STATS", chat: "DB_CHAT", archive: "DB_ARCHIVE", places: "DB_PLACES" } as const;
 
 /** ลำดับในรายการ = ลำดับที่ย้าย (ตารางแม่ก่อนตารางลูก) */
 export const SIDE_TABLES: Record<SideDb, string[]> = {
@@ -14,6 +14,7 @@ export const SIDE_TABLES: Record<SideDb, string[]> = {
   stats: ["presence", "presence_hours", "usage_days", "stats_daily", "ad_people", "admin_audit", "funnel_daily"],
   chat: ["support_threads", "support_messages", "support_cases", "team_threads", "team_messages", "chat_notes", "ask_chats", "ask_messages", "order_messages"],
   archive: ["order_archive"],
+  places: ["places", "place_candidates", "place_pins"],
 };
 const HOME = new Map(Object.entries(SIDE_TABLES).flatMap(([db, tables]) => tables.map((t) => [t, db as SideDb] as const)));
 /** ไม่ใช่ตารางของเรา: ฟังก์ชันของ SQLite และคำหลังคำสั่ง (ON CONFLICT DO UPDATE SET) */
