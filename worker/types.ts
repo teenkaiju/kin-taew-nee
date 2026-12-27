@@ -53,6 +53,8 @@ export type Env = {
   APNS_TEAM_ID?: string;
   /** กุญแจเข้ารหัสข้อมูลเงิน (secret, base64 32 ไบต์) — ดู worker/lib/vault.ts */
   DATA_KEY?: string;
+  /** กุญแจใหม่ระหว่างเปลี่ยนกุญแจ (lib/vault.ts, services/rekey.ts) */
+  DATA_KEY_2?: string;
   /** อ่านโควตารายวันของ Cloudflare (secret ทั้งคู่ · token สิทธิ์ Account Analytics: Read อย่างเดียว) · ไม่ตั้ง = เห็นแค่พื้นที่ฐานข้อมูล */
   CF_ANALYTICS_TOKEN?: string;
   CF_ACCOUNT_ID?: string;

@@ -92,7 +92,7 @@ export async function runDailyCleanup(env: Env) {
  * จำกัดจำนวนต่อรอบ กันงาน cron ยาวเกิน
  */
 export async function encryptLegacy(env: Env, limit = 200) {
-  if (!env.DATA_KEY) return { skipped: "no DATA_KEY" };
+  if (!env.DATA_KEY && !env.DATA_KEY_2) return { skipped: "no DATA_KEY" };
   const out: Record<string, number> = {};
   const cols: [table: string, idCol: string, col: string][] = [
     ["shops", "id", "promptpay_id"],
@@ -120,7 +120,7 @@ export async function encryptLegacy(env: Env, limit = 200) {
   ];
   for (const [table, idCol, col] of cols) {
     const { results } = await env.DB.prepare(
-      `SELECT ${idCol} AS id, ${col} AS v FROM ${table} WHERE ${col} IS NOT NULL AND ${col} != '' AND ${col} NOT LIKE 'enc1:%' LIMIT ?`
+      `SELECT ${idCol} AS id, ${col} AS v FROM ${table} WHERE ${col} IS NOT NULL AND ${col} != '' AND ${col} NOT LIKE 'enc_:%' LIMIT ?`
     )
       .bind(limit)
       .all<{ id: string; v: string }>();
