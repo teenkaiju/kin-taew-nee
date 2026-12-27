@@ -21,7 +21,7 @@ import { deleteImage, deleteSlip, isImageBytes, maxSlipBytes, putSlip, readImage
 import { sha256Hex } from "../lib/slip-qr.ts";
 import { seal } from "../lib/vault.ts";
 import { findReferrer } from "../services/referral.ts";
-import { findShopCode } from "../services/shop-codes.ts";
+import { cleanShopCode, findShopCode } from "../services/shop-codes.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { CUISINES, cleanIds, cleanOptions, isCuisine, parseIds } from "../lib/menu-options.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
@@ -128,6 +128,41 @@ shop.post("/code-check", rateLimit("shop-code", 20, 600), async (c) => {
   const ref = await findReferrer(c.env, ref_code, c.var.user!.id);
   if (!ref || "error" in ref) return c.json({ error: "ไม่พบโค้ดนี้ ลองตรวจอีกครั้ง หรือเว้นว่างไว้" }, 400);
   return c.json({ kind: "invite" });
+});
+
+/** โค้ดของร้านที่ยังรออนุมัติ: ดูที่ใช้อยู่ และใส่หรือเปลี่ยนได้จนกว่าจะอนุมัติ (ลืมใส่ตอนสมัคร) */
+async function signupCode(c: Context<AppEnv>, s: { signup_code?: string | null; referred_by?: string | null }) {
+  if (s.signup_code) {
+    const k = await c.env.DB.prepare("SELECT months FROM shop_codes WHERE code = ?").bind(s.signup_code).first<{ months: number }>();
+    return k ? { kind: "free", code: s.signup_code, months: k.months } : null;
+  }
+  return s.referred_by ? { kind: "invite" } : null;
+}
+
+shop.get("/signup-code", async (c) => {
+  const s = await ownShopOf(c);
+  if (!s || s.status === "approved") return c.json({ error: "ไม่พบใบสมัครที่รออนุมัติ" }, 404);
+  return c.json({ code: await signupCode(c, s) });
+});
+
+shop.put("/signup-code", rateLimit("shop-code", 20, 600), async (c) => {
+  const s = await ownShopOf(c);
+  if (!s || !["pending", "changes_requested"].includes(s.status)) return c.json({ error: "ใส่โค้ดได้เฉพาะก่อนร้านได้รับอนุมัติ" }, 409);
+  if (c.var.user!.is_demo) return c.json({ error: "บัญชีทดลองใช้โค้ดไม่ได้" }, 403);
+  const { ref_code } = await c.req.json<{ ref_code?: unknown }>().catch(() => ({}) as { ref_code?: unknown });
+  // โค้ดเดิมของร้านนี้เอง: นับว่าใช้อยู่แล้ว ไม่ต้องตรวจจำนวนร้านซ้ำ
+  if (s.signup_code && cleanShopCode(ref_code) === s.signup_code) return c.json({ code: await signupCode(c, s) });
+  const free = await findShopCode(c.env, ref_code);
+  if (free && "error" in free) return c.json({ error: free.error }, 400);
+  const ref = free ? null : await findReferrer(c.env, ref_code, c.var.user!.id);
+  if (!free && (!ref || "error" in ref)) return c.json({ error: "ไม่พบโค้ดนี้ ลองตรวจอีกครั้ง" }, 400);
+  const next = { signup_code: free?.code ?? null, referred_by: ref && "id" in ref ? ref.id : null };
+  // เช็กสถานะซ้ำตอนเขียน: แอดมินอนุมัติพร้อมกันพอดี = ไม่เปลี่ยน
+  const r = await c.env.DB.prepare("UPDATE shops SET signup_code = ?, referred_by = ? WHERE id = ? AND status IN ('pending', 'changes_requested')")
+    .bind(next.signup_code, next.referred_by, s.id)
+    .run();
+  if (!r.meta.changes) return c.json({ error: "ใส่โค้ดได้เฉพาะก่อนร้านได้รับอนุมัติ" }, 409);
+  return c.json({ code: await signupCode(c, next) });
 });
 
 // สมัครร้าน → รอแอดมินอนุมัติ

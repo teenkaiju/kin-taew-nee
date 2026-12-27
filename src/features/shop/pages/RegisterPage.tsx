@@ -1,8 +1,9 @@
 import { navigate } from "@/app/router.tsx";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { api } from "@/lib/api.ts";
 import { MapPicker } from "@/components/MapPicker.tsx";
 import { t } from "@/lib/i18n.ts";
+import { CodeField } from "@/features/shop/components/SignupCode.tsx";
 import { CUISINES } from "@shared/menu.ts";
 import { AuthAlert, AuthButton, AuthField, AuthFoot, AuthHead, AuthNote, AuthStage, ChoiceTiles, Ic } from "@/features/auth/kit/AuthKit.tsx";
 import { AuthSelect, IC, IcBox } from "@/features/auth/kit/AuthParts.tsx";
@@ -109,16 +110,7 @@ export default function RegisterPage({ onDone }: { onDone: () => void }) {
             <p className="ak-under" role="status">
               {pin ? t("บันทึกตำแหน่งร้านแล้ว") : t("ยังไม่ได้ปักหมุด ข้ามไปก่อนได้ แล้วตั้งในตั้งค่าร้านทีหลัง")}
             </p>
-            <AuthField
-              label={t("โค้ดจากทีมงานหรือร้านเพื่อน")}
-              optional
-              autoCapitalize="characters"
-              maxLength={12}
-              placeholder={t("เช่น K7M2QX")}
-              note={t("มีผลเมื่อทีมงานอนุมัติร้าน ไม่มีโค้ดเว้นว่างได้")}
-              {...bind("ref_code")}
-            />
-            <CodeCheck code={f.ref_code} />
+            <CodeField {...bind("ref_code")} />
           </>
         )}
         {error && <AuthAlert>{error}</AuthAlert>}
@@ -134,30 +126,5 @@ export default function RegisterPage({ onDone }: { onDone: () => void }) {
         </AuthFoot>
       </form>
     </AuthStage>
-  );
-}
-
-/** บอกทันทีว่าโค้ดใช้ได้ไหม และได้อะไร (ตรวจหลังหยุดพิมพ์) */
-function CodeCheck({ code }: { code: string }) {
-  const [r, setR] = useState<{ ok: boolean; text: string } | null>(null);
-  const value = code.trim();
-  useEffect(() => {
-    setR(null);
-    if (value.length < 4) return;
-    let live = true;
-    const wait = setTimeout(() => {
-      api<{ kind: "free" | "invite"; months?: number }>("/shop/code-check", { method: "POST", json: { ref_code: value } })
-        .then((x) => live && setR({ ok: true, text: x.kind === "free" ? t("ใช้ได้ ฟรีค่าบริการ {0} เดือน", { 0: x.months ?? 0 }) : t("ใช้ได้ เป็นรหัสชวนจากร้านเพื่อน") }))
-        .catch((e) => live && setR({ ok: false, text: e.message }));
-    }, 500);
-    return () => {
-      live = false;
-      clearTimeout(wait);
-    };
-  }, [value]);
-  return (
-    <p className="ak-under" role="status" style={r ? { color: r.ok ? "var(--ok)" : "var(--bad)", fontWeight: 600 } : undefined}>
-      {r?.text ?? ""}
-    </p>
   );
 }

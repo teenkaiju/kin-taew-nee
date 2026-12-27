@@ -246,6 +246,17 @@ test("โค้ดใช้ฟรี: ใส่ตอนสมัคร มี�
   // ใช้ครบจำนวนร้านแล้ว
   assert.equal((await late("POST", "/api/shop", body)).status, 400);
 
+  // ลืมใส่ตอนสมัคร: ใส่ได้ระหว่างรอ · โค้ดเต็มแล้ว/มั่วไม่เปลี่ยนของเดิม
+  const made2 = await late("POST", "/api/shop", { ...body, ref_code: "" });
+  assert.equal(made2.status, 200, JSON.stringify(made2.json));
+  assert.deepEqual((await late("GET", "/api/shop/signup-code")).json, { code: null });
+  assert.equal((await late("PUT", "/api/shop/signup-code", { ref_code: "OPEN6" })).status, 400);
+  raw.prepare("UPDATE shop_codes SET max_shops = 2 WHERE code = 'OPEN6'").run();
+  assert.deepEqual((await late("PUT", "/api/shop/signup-code", { ref_code: "open6" })).json, { code: { kind: "free", code: "OPEN6", months: 6 } });
+  assert.equal((await late("PUT", "/api/shop/signup-code", { ref_code: "NOPE99" })).status, 400);
+  assert.equal((await late("PUT", "/api/shop/signup-code", { ref_code: "OPEN6" })).status, 200);
+  assert.equal((await late("GET", "/api/shop/signup-code")).json.code.months, 6);
+
   const boss = await as("boss@example.com");
   raw.prepare("UPDATE users SET role = 'admin' WHERE email = 'boss@example.com'").run();
   const ok = await boss("POST", `/api/admin/shops/${made.json.id}/decision`, { decision: "approve" });
@@ -254,6 +265,8 @@ test("โค้ดใช้ฟรี: ใส่ตอนสมัคร มี�
   raw.prepare("UPDATE shops SET free_until = '2020-01' WHERE id = ?").run(made.json.id);
   await boss("POST", `/api/admin/shops/${made.json.id}/decision`, { decision: "approve" });
   assert.equal(row().free_until, "2020-01");
+  // อนุมัติแล้วเปลี่ยนโค้ดไม่ได้
+  assert.equal((await owner("PUT", "/api/shop/signup-code", { ref_code: "OPEN6" })).status, 409);
 });
 
 const setFrom = (v: string) => raw.prepare("INSERT OR REPLACE INTO platform_settings (key, value) VALUES ('billing_from', ?)").run(v);

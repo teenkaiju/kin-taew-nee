@@ -454,8 +454,7 @@ struct RegisterView: View {
 
     @ViewBuilder private var place: some View {
         PinMap(value: $pin)
-        AuthField(label: "โค้ดจากทีมงานหรือร้านเพื่อน", text: $ref, hint: "เช่น K7M2QX", note: "มีผลเมื่อทีมงานอนุมัติร้าน ไม่มีโค้ดเว้นว่างได้", optional: true)
-            .textInputAutocapitalization(.characters).autocorrectionDisabled()
+        SignupCodeField(code: $ref)
     }
 
     private func go(_ n: Int) {
@@ -478,6 +477,102 @@ struct RegisterView: View {
                 ])
                 await session.reload()
                 await store.load()
+            } catch { self.error = userMessage(error) }
+            busy = false
+        }
+    }
+}
+
+/// โค้ดตอนเปิดร้าน: โค้ดใช้ฟรีจากทีมงาน หรือรหัสชวนจากร้านเพื่อน
+struct SignupCode: Decodable, Equatable {
+    let kind: String
+    var code: String?
+    var months: Int?
+}
+
+/// ช่องใส่โค้ด บอกผลทันทีหลังหยุดพิมพ์
+private struct SignupCodeField: View {
+    @Binding var code: String
+    @State private var good: String?
+    @State private var bad: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            AuthField(label: "โค้ดจากทีมงานหรือร้านเพื่อน", text: $code, hint: "เช่น K7M2QX", note: good == nil ? "มีผลเมื่อทีมงานอนุมัติร้าน ไม่มีโค้ดเว้นว่างได้" : nil, error: bad, optional: true)
+                .textInputAutocapitalization(.characters).autocorrectionDisabled()
+            if let good {
+                Label(good, systemImage: "checkmark.circle.fill").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ok)
+            }
+        }
+        .task(id: code) { await check() }
+    }
+
+    private func check() async {
+        good = nil
+        bad = nil
+        let value = code.trimmingCharacters(in: .whitespaces)
+        guard value.count >= 4, (try? await Task.sleep(nanoseconds: 500_000_000)) != nil else { return }
+        do {
+            let r: SignupCode = try await APIClient.shared.post("/shop/code-check", json: ["ref_code": value])
+            if !Task.isCancelled { good = r.kind == "free" ? "ใช้ได้ ฟรีค่าบริการ \(r.months ?? 0) เดือน" : "ใช้ได้ เป็นรหัสชวนจากร้านเพื่อน" }
+        } catch {
+            if !Task.isCancelled { bad = userMessage(error) }
+        }
+    }
+}
+
+/// หน้ารออนุมัติ: โค้ดที่ใช้อยู่ หรือใส่โค้ดที่ลืมใส่ตอนสมัคร
+private struct PendingCode: View {
+    private struct Reply: Decodable { let code: SignupCode? }
+    @State private var loaded = false
+    @State private var now: SignupCode?
+    @State private var editing = false
+    @State private var value = ""
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if loaded {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("โค้ดตอนเปิดร้าน").font(.kHeadline)
+                    if let now, !editing {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(now.kind == "free" ? "ฟรีค่าบริการ \(now.months ?? 0) เดือน" : "ร้านเพื่อนชวนมา").font(.kSubheadline.weight(.semibold))
+                                Text([now.code, "มีผลเมื่อทีมงานอนุมัติร้าน"].compactMap { $0 }.joined(separator: " · ")).hint()
+                            }
+                            Spacer(minLength: 0)
+                            Button("เปลี่ยนโค้ด") { editing = true }.font(.kSubheadline.weight(.semibold)).frame(minHeight: 44)
+                        }
+                    } else {
+                        SignupCodeField(code: $value)
+                        if let error { Text(error).font(.kSubheadline).foregroundStyle(Theme.bad) }
+                        Button("ใช้โค้ดนี้") { save() }.buttonStyle(SecondaryButtonStyle())
+                            .disabled(busy || value.trimmingCharacters(in: .whitespaces).count < 4)
+                        if editing { Button("ใช้โค้ดเดิม") { editing = false }.font(.kSubheadline).frame(minHeight: 44) }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).card()
+            }
+        }
+        .task {
+            if let r: Reply = try? await APIClient.shared.get("/shop/signup-code") {
+                now = r.code
+                loaded = true
+            }
+        }
+    }
+
+    private func save() {
+        busy = true
+        error = nil
+        Task {
+            do {
+                let r: Reply = try await APIClient.shared.call("PUT", "/shop/signup-code", ["ref_code": value])
+                now = r.code
+                editing = false
+                value = ""
             } catch { self.error = userMessage(error) }
             busy = false
         }
@@ -543,6 +638,7 @@ struct PendingView: View {
                     stepRow("เปิดร้าน", "ร้านขึ้นในหน้าแรกของลูกค้าแถว มจพ", done: false)
                 }
                 .card()
+                if shop.status != "rejected" { PendingCode() }
                 Text("ระหว่างรอ เตรียมร้านได้เลย").font(.kHeadline)
                 prep("ลงเมนูและราคา", items.map { $0 > 0 ? "ลงแล้ว \($0) รายการ" : "ยังไม่ได้ลง" } ?? "", "fork.knife") { router.tab = .menu }
                 prep("ตั้งเวลาเปิด-ปิด", shop.hours?.days.contains { !$0.isEmpty } == true ? "ตั้งแล้ว" : "ยังไม่ได้ตั้ง", "clock") { router.open(url: "/shop/settings") }
