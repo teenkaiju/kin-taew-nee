@@ -1,4 +1,5 @@
 /** ห้องแชทกับทีมงานกินแถวนี้ (/chat/team) · เมนูช่วยเหลือก่อนคุย ให้ดาวหลังปิดเคส ลบเอง 48 ชม. หลังปิดเคส · ข้อความใหม่ อ่านแล้ว กำลังพิมพ์ มาทางสายสด */
+import { ChatPhoto } from "@/components/PhotoViewer.tsx";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, timeTH } from "@/lib/api.ts";
 import { navigate } from "@/app/router.tsx";
@@ -118,9 +119,12 @@ export default function TeamChatPage() {
     rows.push(
       <div key={m.id} className={`kc-msg${m.mine ? " mine" : ""}${joined ? " joined" : ""}`}>
         {m.kind === "image" ? (
-          <a className="chat-photo" href={`/api/team-chat/photos/${m.id}`} target="_blank" rel="noreferrer">
-            <img src={`/api/team-chat/photos/${m.id}`} alt={t("รูปในแชท")} loading="lazy" />
-          </a>
+          <ChatPhoto
+            src={`/api/team-chat/photos/${m.id}`}
+            at={m.created_at}
+            title={m.mine ? t("คุณ") : t("ทีมงานกินแถวนี้")}
+            note={t("รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้")}
+          />
         ) : (
           <span className="kc-bub">{m.body}</span>
         )}

@@ -40,11 +40,17 @@
 .kc-list > :first-child {
   margin-top: auto;
 }
+/* ป้ายวันค้างบนสุดตอนเลื่อน จึงไม่โดนขอบห้องตัดครึ่ง */
 .kc-day {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex: none;
   align-self: center;
   font-size: 12px;
+  line-height: 1.7;
   color: var(--kc-muted);
-  padding: 2px 10px;
+  padding: 3px 12px;
   border-radius: 10px;
   background: var(--kc-soft);
 }
@@ -138,6 +144,7 @@
 }
 .kc-photo {
   display: block;
+  width: fit-content;
   border-radius: 16px;
   overflow: hidden;
   background: #fde7d7;
@@ -145,12 +152,21 @@
   border: 0;
   cursor: zoom-in;
 }
+/* เห็นเต็มรูปทั้งแนวตั้งและแนวนอน ไม่ตัดขอบ */
 .kc-photo img {
   display: block;
-  width: 220px;
-  max-width: 100%;
-  height: 160px;
-  object-fit: cover;
+  width: auto;
+  height: auto;
+  min-width: 96px;
+  min-height: 72px;
+  max-width: min(240px, 56vw);
+  max-height: 320px;
+  object-fit: contain;
+}
+.bubble > .kc-photo {
+  margin: -4px -8px 0;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.06);
 }
 /* การ์ดในแชท: ออเดอร์ จุดรับของ ถึงร้าน ขอเพิ่มเมนู */
 .kc-card {
@@ -727,21 +743,41 @@
   border-color: #1c1917;
   color: #fafaf9;
 }
-/* ดูรูปเต็มจอ */
+/* ดูรูปในหน้าเดิม: มือถือเต็มจอ จอกว้างเป็นหน้าต่างกลางจอ */
 .kc-viewer {
-  position: fixed;
-  inset: 0;
-  z-index: 70;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
   background: #0c0a09;
   color: #fafaf9;
+  overflow: hidden;
+}
+.kc-viewer::backdrop {
+  background: rgb(12 10 9 / 0.72);
+}
+.kc-viewer[open] {
+  animation: kc-pop 180ms ease-out;
+}
+@keyframes kc-pop {
+  from {
+    opacity: 0;
+  }
+}
+.kc-viewer .in {
+  height: 100%;
   display: flex;
   flex-direction: column;
 }
 .kc-viewer header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: max(8px, env(safe-area-inset-top)) 8px 8px;
+  padding: max(8px, env(safe-area-inset-top)) 8px 8px 16px;
 }
 .kc-viewer header .kc-icon-btn {
   color: #fafaf9;
@@ -760,6 +796,38 @@
   text-align: center;
   font-size: 13px;
   color: #d6d3d1;
+}
+.kc-viewer footer [role="status"]:empty {
+  display: none;
+}
+.kc-viewer footer .kc-btn {
+  align-self: center;
+  min-width: min(260px, 100%);
+  border: 0;
+  background: #fafaf9;
+  color: #1c1917;
+}
+@media (min-width: 761px) {
+  .kc-viewer {
+    width: fit-content;
+    min-width: 420px;
+    max-width: min(920px, calc(100vw - 64px));
+    height: fit-content;
+    max-height: calc(100dvh - 48px);
+    margin: auto;
+    border-radius: 20px;
+  }
+  .kc-viewer .in {
+    height: auto;
+    max-height: calc(100dvh - 48px);
+  }
+  .kc-viewer img {
+    flex: 0 1 auto;
+    width: auto;
+    max-width: 100%;
+    max-height: calc(100dvh - 220px);
+    margin: 0 auto;
+  }
 }
 
 /* ---------- รายการแชทลูกค้า ---------- */
@@ -1351,6 +1419,53 @@ button.kc-photo {
 .ch-card small {
   font-size: 13px;
   opacity: 0.85;
+}
+/* การ์ดขอสิทธิ์ช่วยตั้งค่า */
+.bubble.grant {
+  width: min(340px, 100%);
+  max-width: min(340px, 100%);
+  box-sizing: border-box;
+}
+.ch-grant {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ch-grant .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ch-grant .acts .btn {
+  flex: 1 1 auto;
+  min-height: 44px;
+}
+/* การ์ดที่กดดูรายละเอียดได้ */
+.ch-open {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: -8px -12px 0;
+  padding: 8px 12px 4px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ch-open .more {
+  font-weight: 600;
+  color: var(--brand);
+}
+.ch-open:hover .more {
+  text-decoration: underline;
+}
+.ch-open:focus-visible,
+.kc-photo:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 .ch-chips {
   display: flex;

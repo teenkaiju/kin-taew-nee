@@ -17,6 +17,7 @@ import { BoxPills, CaseBar, CaseTag, inBox, type Box, type CaseCols } from "../c
 import { TeamNotes } from "../components/TeamNotes.tsx";
 import { SuggestInput } from "../components/SuggestInput.tsx";
 import { DeleteChat, unsend } from "../components/RoomActions.tsx";
+import { GrantStatus, OrderPopup, SetupPopup } from "../components/ChatPopups.tsx";
 import { ChatTools } from "../components/ChatTools.tsx";
 import { CustomerPane, type CustomerThread } from "./CustomerInbox.tsx";
 
@@ -223,6 +224,8 @@ function ThreadPane({ shopId, onChange, onGone }: { shopId: string; onChange: ()
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** การ์ดที่กดดูรายละเอียด */
+  const [card, setCard] = useState<{ kind: "order"; id: string; code: string } | { kind: "setup"; note?: string } | null>(null);
   const load = useCallback(async () => {
     try {
       setD(await api<Detail>(`/admin/support/${shopId}`));
@@ -253,6 +256,9 @@ function ThreadPane({ shopId, onChange, onGone }: { shopId: string; onChange: ()
   }
 
   if (!d) return error ? <ErrorBox message={error} /> : <Loading />;
+  const cancel = () => act(`/admin/support/${shopId}/grant-end`);
+  /** คำขอมีการ์ดในแชทแล้ว: ยกเลิกที่การ์ด ไม่ต้องมีปุ่มซ้ำที่หัวห้อง */
+  const asked = g?.status === "requested" && d.messages.some((m) => m.kind === "grant" && m.meta?.grant === g.id);
   return (
     <section className="adm-card adm-thread" aria-labelledby="thread-h">
       <div className="adm-card-head">
@@ -276,8 +282,8 @@ function ThreadPane({ shopId, onChange, onGone }: { shopId: string; onChange: ()
               {t("เข้าโหมดช่วยแก้ร้าน")}
             </Link>
           )}
-          {g ? (
-            <button className="btn sm" disabled={busy} onClick={() => act(`/admin/support/${shopId}/grant-end`)}>
+          {asked ? null : g ? (
+            <button className="btn sm" disabled={busy} onClick={cancel}>
               {g.status === "requested" ? t("ยกเลิกคำขอ") : t("ปิดสิทธิ์ตอนนี้")}
             </button>
           ) : (
@@ -313,8 +319,27 @@ function ThreadPane({ shopId, onChange, onGone }: { shopId: string; onChange: ()
         }}
         placeholder={t("พิมพ์ตอบร้าน")}
         onUnsend={(m) => unsend(`/admin/support/${shopId}`, m, load)}
+        photoNote={t("รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้")}
+        grantCard={(x) => <GrantStatus g={x} busy={busy} onCancel={cancel} onOpen={() => setCard({ kind: "setup" })} />}
+        onOpenCard={(m) => setCard(m.kind === "order" ? { kind: "order", id: m.id, code: m.meta.code } : { kind: "setup", note: m.meta.note })}
         tools={(done, fail, write) => <ChatTools side="shop" id={shopId} done={done} fail={fail} write={write} />}
       />
+      {card?.kind === "order" && <OrderPopup shopId={shopId} messageId={card.id} code={card.code} onClose={() => setCard(null)} />}
+      {card?.kind === "setup" && (
+        <SetupPopup
+          shopId={shopId}
+          name={d.shop.name}
+          note={card.note}
+          grant={g ?? null}
+          edits={d.edits}
+          busy={busy}
+          onAsk={() => {
+            setCard(null);
+            act(`/admin/support/${shopId}/grant-request`);
+          }}
+          onClose={() => setCard(null)}
+        />
+      )}
     </section>
   );
 }

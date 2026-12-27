@@ -4,6 +4,7 @@ import { locale, t } from "@/lib/i18n.ts";
 import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/components/ChatBits.tsx";
 import type { LiveRoom } from "@/lib/chat-socket.ts";
 import type { HelpTopic } from "../../shared/help-topics.ts";
+import { ChatPhoto } from "./PhotoViewer.tsx";
 import { CaseCard, ClosedChat, HelpMenu, RateCase, type CaseInfo } from "./CaseHelp.tsx";
 
 export type SupportMsg = {
@@ -18,6 +19,25 @@ export type SupportMsg = {
 };
 export type HelpGrant = { id: string; status: "requested" | "granted"; requested_at: number; expires_at: number | null } | null;
 export type HelpEdit = { id: string; area: string; summary: string; created_at: number; admin_name: string };
+
+/** การ์ดขอสิทธิ์ช่วยตั้งค่าในแชท (kind = "grant") */
+export type GrantMeta = {
+  grant: string;
+  status: "requested" | "granted" | "declined" | "revoked" | "cancelled" | "ended";
+  expires_at: number | null;
+  at: number | null;
+};
+
+/** ผลของคำขอ · null = ยังรอร้านตอบ */
+export function grantResult(g: GrantMeta): string | null {
+  const at = g.at ? ` · ${timeTH(g.at)}` : "";
+  if (g.status === "requested") return null;
+  if (g.status === "granted") return g.expires_at! * 1000 > Date.now() ? t("อนุญาตแล้ว ใช้ได้ถึง {0}", { 0: timeTH(g.expires_at!) }) : t("หมดเวลาแล้ว");
+  if (g.status === "declined") return t("ร้านไม่อนุญาต") + at;
+  if (g.status === "cancelled") return t("ทีมงานยกเลิกคำขอแล้ว") + at;
+  if (g.status === "revoked") return t("ร้านยกเลิกสิทธิ์แล้ว") + at;
+  return t("ปิดสิทธิ์แล้ว") + at;
+}
 
 /** นาทีที่เหลือของสิทธิ์ (ใช้เวลาเซิร์ฟเวอร์เป็นหลัก กันนาฬิกาเครื่องเพี้ยน) */
 export function useMinutesLeft(expiresAt: number | null | undefined, serverNow: number | undefined) {
@@ -53,6 +73,9 @@ export function SupportThread({
   onUnsend,
   peerSeen,
   live,
+  grantCard,
+  onOpenCard,
+  photoNote,
 }: {
   title: string;
   sub?: string;
@@ -72,8 +95,13 @@ export function SupportThread({
   panel?: (topic: string | undefined, done: () => void, fail: (m: string | null) => void, write: (text: string) => void) => ReactNode;
   /** ยกเลิกข้อความของเรา (แอดมิน · ภายใน 24 ชม.) */
   onUnsend?: (m: SupportMsg) => void;
-  /** ทางลัดเหนือช่องพิมพ์ เห็นตลอด (แอดมิน) */
+  /** ปุ่มเครื่องมือในแถวเดียวกับช่องพิมพ์ (แอดมิน) */
   tools?: (done: () => void, fail: (m: string | null) => void, write: (text: string) => void) => ReactNode;
+  /** การ์ดขอสิทธิ์ช่วยตั้งค่า: ร้านกดตอบ แอดมินดูสถานะ */
+  grantCard?: (g: GrantMeta) => ReactNode;
+  /** กดการ์ดออเดอร์หรือคำขอช่วยตั้งค่าเพื่อดูรายละเอียด (แอดมิน) */
+  onOpenCard?: (m: SupportMsg) => void;
+  photoNote?: string;
   /** เวลาที่อีกฝั่งเปิดอ่านล่าสุด · ไม่ส่งมา = ไม่บอกสถานะอ่าน */
   peerSeen?: number;
   /** สายสดของห้อง: อีกฝั่งกำลังพิมพ์ และบอกว่าเรากำลังพิมพ์ */
@@ -147,7 +175,12 @@ export function SupportThread({
           const before = messages[i - 1];
           const follows = !first && !!before && before.sender !== "system" && joined(before, m);
           const line =
-            m.sender === "system" ? (
+            m.kind === "grant" && m.meta && grantCard ? (
+              <div key={m.id} className={`bubble grant${m.mine ? " mine" : ""}`}>
+                {grantCard(m.meta)}
+                <time className="small">{timeTH(m.created_at)}</time>
+              </div>
+            ) : m.sender === "system" ? (
               <div key={m.id} className="small muted" style={{ alignSelf: "center", textAlign: "center" }}>
                 {t(m.body)} · {timeTH(m.created_at)}
               </div>
@@ -164,9 +197,12 @@ export function SupportThread({
                   </span>
                 )}
                 {m.kind === "image" && photoPath ? (
-                  <a className="chat-photo" href={`${photoPath}/${m.id}`} target="_blank" rel="noreferrer">
-                    <img src={`${photoPath}/${m.id}`} alt={t("รูปในแชท")} loading="lazy" />
-                  </a>
+                  <ChatPhoto src={`${photoPath}/${m.id}`} at={m.created_at} title={m.mine ? t("คุณ") : m.author_name || title} note={photoNote} />
+                ) : onOpenCard && m.meta && (m.kind === "order" || m.kind === "setup") ? (
+                  <button type="button" className="ch-open" aria-haspopup="dialog" onClick={() => onOpenCard(m)}>
+                    <CaseCard kind={m.kind} meta={m.meta} />
+                    <span className="more">{m.kind === "order" ? t("ดูรายละเอียด") : t("ดูคำขอและการตั้งค่าร้าน")}</span>
+                  </button>
                 ) : (
                   (m.meta && <CaseCard kind={m.kind} meta={m.meta} />) || <span>{m.kind === "unsent" ? t(m.body) : m.body}</span>
                 )}
@@ -233,10 +269,6 @@ export function SupportThread({
                 setTimeout(() => inputRef.current?.focus(), 50);
               }
             )}
-          {tools?.(onSent, setError, (v) => {
-            setText(v);
-            setTimeout(() => inputRef.current?.focus(), 50);
-          })}
           <form
             className="chat-form"
             onSubmit={(e) => {
@@ -244,6 +276,10 @@ export function SupportThread({
               send();
             }}
           >
+            {tools?.(onSent, setError, (v) => {
+              setText(v);
+              setTimeout(() => inputRef.current?.focus(), 50);
+            })}
             {panel && (
               <button
                 type="button"

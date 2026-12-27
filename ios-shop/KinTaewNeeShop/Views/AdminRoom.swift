@@ -178,6 +178,21 @@ struct RateCaseCard: View {
     }
 }
 
+extension SupportMessage.Meta {
+    /// ผลของคำขอสิทธิ์ · nil = ยังรอร้านตอบ (คู่กับ grantResult ใน SupportThread.tsx)
+    var grantResult: String? {
+        let when = at.map { " · \(BKK.time($0))" } ?? ""
+        switch status {
+        case "requested": return nil
+        case "granted": return (expiresAt ?? 0) > nowSec ? "อนุญาตแล้ว ใช้ได้ถึง \(BKK.time(expiresAt ?? 0))" : "หมดเวลาแล้ว"
+        case "declined": return "ร้านไม่อนุญาต" + when
+        case "cancelled": return "ทีมงานยกเลิกคำขอแล้ว" + when
+        case "revoked": return "ร้านยกเลิกสิทธิ์แล้ว" + when
+        default: return "ปิดสิทธิ์แล้ว" + when
+        }
+    }
+}
+
 /// การ์ดที่ร้านส่งจากแผงเมนู
 struct SupportCard: View {
     let kind: String

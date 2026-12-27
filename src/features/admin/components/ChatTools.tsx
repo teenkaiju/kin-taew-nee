@@ -1,5 +1,5 @@
 /**
- * ทางลัดเหนือช่องพิมพ์ในแชทของแอดมิน (เจ้าของสั่ง 27 ธ.ค. 2569: กดได้เลย ไม่ต้องเปิดปุ่ม ＋) · ปิดเคส ขอสิทธิ์ช่วยตั้งค่า และโน้ต อยู่หัวห้องแล้ว ไม่ใส่ซ้ำ
+ * เครื่องมือในแถวเดียวกับช่องพิมพ์ของแอดมิน (เจ้าของสั่ง 28 ธ.ค. 2569): ส่งรูปและข้อความสำเร็จรูปกดได้เลย ที่เหลืออยู่ในปุ่ม ＋ · ปิดเคส ขอสิทธิ์ช่วยตั้งค่า และโน้ต อยู่หัวห้องแล้ว ไม่ใส่ซ้ำ
  * ข้อความที่เลือกใส่ลงช่องพิมพ์ให้ก่อน แอดมินอ่านแล้วกดส่งเอง · โน้ตทีมงานไม่ออกไปถึงร้านหรือลูกค้า
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -43,7 +43,10 @@ const HOWTO: [string, string][] = SHOP_HELP.flatMap((x) =>
 export function ChatTools({ side, id, done, fail, write }: Props) {
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState(false);
+  const [menu, setMenu] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const plus = useRef<HTMLButtonElement>(null);
   const base = side === "shop" ? `/admin/support/${id}` : `/admin/team-chats/${id}`;
 
   async function upload(input: HTMLInputElement) {
@@ -64,26 +67,51 @@ export function ChatTools({ side, id, done, fail, write }: Props) {
       setBusy(false);
     }
   }
-  const chip = (v: View, label: string, icon: string) => (
-    <button key={v} type="button" className={view === v ? "on" : ""} aria-expanded={view === v} onClick={() => setView(view === v ? null : v)}>
-      <Icon name={icon} size={18} />
-      {label}
-    </button>
-  );
-  const go = (label: string, icon: string, onClick: () => void) => (
-    <button key={label} type="button" onClick={onClick}>
-      <Icon name={icon} size={18} />
-      {label}
-    </button>
-  );
+  // ปิดเมนู ＋ เมื่อกดที่อื่นหรือกด Esc
+  useEffect(() => {
+    if (!menu) return;
+    const out = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setMenu(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setMenu(false);
+      plus.current?.focus();
+    };
+    addEventListener("pointerdown", out);
+    addEventListener("keydown", esc);
+    return () => (removeEventListener("pointerdown", out), removeEventListener("keydown", esc));
+  }, [menu]);
+
   const pick = (text: string) => {
     setView(null);
     write(text);
+  };
+  const show = (v: View) => {
+    setMenu(false);
+    setView(view === v ? null : v);
+  };
+  const row = (label: string, icon: string, onClick: () => void, className?: string) => (
+    <button key={label} type="button" className={className} onClick={onClick}>
+      <Icon name={icon} size={20} />
+      {label}
+    </button>
+  );
+  const TITLE: Record<View, string> = {
+    ready: t("ข้อความสำเร็จรูป"),
+    howto: t("วิธีใช้แอป"),
+    bill: t("บิลและใบเสร็จ"),
+    order: t("สถานะออเดอร์"),
+    code: t("โค้ดส่วนลด"),
   };
   return (
     <>
       {view && (
         <div className="adm-tray an-reveal" key={view}>
+          <div className="head">
+            <strong>{TITLE[view]}</strong>
+            <button type="button" className="adm-link-btn" onClick={() => setView(null)}>
+              {t("ปิด")}
+            </button>
+          </div>
           {view === "ready" ? (
             <Picks items={READY[side].map((s) => ({ key: s, text: s, main: s }))} pick={pick} />
           ) : view === "howto" ? (
@@ -97,28 +125,60 @@ export function ChatTools({ side, id, done, fail, write }: Props) {
           )}
         </div>
       )}
-      <div className="adm-quick" role="group" aria-label={t("ทางลัดในแชท")}>
-        <button type="button" disabled={busy} onClick={() => file.current?.click()}>
-          <Icon name="camera" size={18} />
-          {busy ? t("กำลังส่ง") : t("ส่งรูป")}
+      <div className="adm-plus" ref={box}>
+        <button
+          ref={plus}
+          type="button"
+          className={`kc-round${menu ? " on" : ""}`}
+          aria-expanded={menu}
+          aria-label={menu ? t("ปิดเมนู") : t("เครื่องมือเพิ่มเติม")}
+          title={t("เครื่องมือเพิ่มเติม")}
+          onClick={() => setMenu(!menu)}
+        >
+          <Icon name="plus" size={22} />
         </button>
-        <input ref={file} type="file" accept="image/*" hidden onChange={(e) => upload(e.currentTarget)} />
-        {chip("ready", t("ข้อความสำเร็จรูป"), "chat")}
-        {side === "shop"
-          ? [
-              chip("howto", t("วิธีใช้แอป"), "order"),
-              chip("bill", t("บิลและใบเสร็จ"), "slip"),
-              go(t("แถม Token"), "money", () => navigate(`/admin/topups?shop=${id}`)),
-            ]
-          : [
-              chip("order", t("สถานะออเดอร์"), "order"),
-              chip("code", t("โค้ดส่วนลด"), "money"),
-              go(t("ขอดูสลิป"), "slip", () =>
-                pick("ขออนุญาตดูสลิปของออเดอร์นี้เพื่อตรวจให้ ถ้าตกลง เปิดออเดอร์แล้วกด แจ้งปัญหา และเลือกให้ทีมงานดูสลิป ทีมงานเห็นสลิปได้เฉพาะตอนที่คุณอนุญาต")
-              ),
-              go(t("เรื่องร้องเรียน"), "warn", () => navigate("/admin/disputes")),
-            ]}
+        {menu && (
+          <div className="menu" role="group" aria-label={t("เครื่องมือเพิ่มเติม")}>
+            {row(TITLE.ready, "chat", () => show("ready"), "phone-only")}
+            {side === "shop"
+              ? [
+                  row(TITLE.howto, "order", () => show("howto")),
+                  row(TITLE.bill, "slip", () => show("bill")),
+                  row(t("แถม Token"), "money", () => navigate(`/admin/topups?shop=${id}`)),
+                ]
+              : [
+                  row(TITLE.order, "order", () => show("order")),
+                  row(TITLE.code, "money", () => show("code")),
+                  row(t("ขอดูสลิป"), "slip", () => {
+                    setMenu(false);
+                    pick("ขออนุญาตดูสลิปของออเดอร์นี้เพื่อตรวจให้ ถ้าตกลง เปิดออเดอร์แล้วกด แจ้งปัญหา และเลือกให้ทีมงานดูสลิป ทีมงานเห็นสลิปได้เฉพาะตอนที่คุณอนุญาต");
+                  }),
+                  row(t("เรื่องร้องเรียน"), "warn", () => navigate("/admin/disputes")),
+                ]}
+          </div>
+        )}
       </div>
+      <button
+        type="button"
+        className="kc-round"
+        disabled={busy}
+        aria-label={busy ? t("กำลังส่ง") : t("ส่งรูป")}
+        title={t("ส่งรูป")}
+        onClick={() => file.current?.click()}
+      >
+        <Icon name="camera" size={22} />
+      </button>
+      <input ref={file} type="file" accept="image/*" hidden onChange={(e) => upload(e.currentTarget)} />
+      <button
+        type="button"
+        className={`kc-round still wide-only${view === "ready" ? " on" : ""}`}
+        aria-expanded={view === "ready"}
+        aria-label={TITLE.ready}
+        title={TITLE.ready}
+        onClick={() => show("ready")}
+      >
+        <Icon name="chat" size={22} />
+      </button>
     </>
   );
 }

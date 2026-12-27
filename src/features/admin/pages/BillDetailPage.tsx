@@ -1,4 +1,5 @@
 /** บิลค่าบริการรายใบ (แคนวาส AD-Bill): ยอด สลิป เลื่อนกำหนด ยกเว้น และส่งให้ร้าน */
+import { PhotoButton } from "@/components/PhotoViewer.tsx";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
@@ -158,9 +159,15 @@ export default function BillDetailPage({ id }: { id: string }) {
             <section className="adm-section" aria-labelledby="slip-h">
               <h2 id="slip-h">{t("สลิปที่ร้านส่ง")}</h2>
               <div className="adm-slipside">
-                <a href={`/api/admin/fees/${id}/slip`} target="_blank" rel="noreferrer" aria-label={t("เปิดสลิปเต็มจอ")}>
+                <PhotoButton
+                  src={`/api/admin/fees/${id}/slip`}
+                  alt={t("สลิปของ {0}", { 0: b.shop_name })}
+                  title={t("สลิปของ {0}", { 0: b.shop_name })}
+                  at={b.slip_at}
+                  label={t("ดูสลิปรูปใหญ่")}
+                >
                   <img src={`/api/admin/fees/${id}/slip`} alt={t("สลิปของ {0}", { 0: b.shop_name })} />
-                </a>
+                </PhotoButton>
                 <span>
                   <strong>{t("{0} บาท", { 0: n(b.fee) })}</strong>
                   {b.slip_at && <span className="adm-muted">{t("ส่งเมื่อ {0}", { 0: whenTH(b.slip_at) })}</span>}

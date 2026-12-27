@@ -107,7 +107,7 @@ function SupportPane({ onSeen }: { onSeen: () => void }) {
     <>
       <ErrorBox message={error} />
       <GrantBox data={data} reload={load} onError={setError} />
-      <AdminRoom data={data} reload={load} live={live} />
+      <AdminRoom data={data} reload={load} live={live} onError={setError} />
     </>
   );
 }

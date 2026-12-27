@@ -594,7 +594,7 @@ struct SwapOptions: Decodable {
 struct ChatSettings: Decodable { let quick: [String]; let autoReply: String?; let defaults: [String]?; let max: Int? }
 
 struct SupportMessage: Decodable, Identifiable, Hashable {
-    /// รายละเอียดในการ์ด (order | problem | setup | callback)
+    /// รายละเอียดในการ์ด (order | problem | setup | callback | grant)
     struct Meta: Decodable, Hashable {
         struct Line: Decodable, Hashable { let name: String; let qty: Int }
         let code: String?
@@ -605,6 +605,10 @@ struct SupportMessage: Decodable, Identifiable, Hashable {
         let note: String?
         let phone: String?
         let when: String?
+        /// การ์ดขอสิทธิ์ช่วยตั้งค่า: รหัสคำขอ หมดเวลาเมื่อไร และตอบ/ปิดเมื่อไร
+        let grant: String?
+        let expiresAt: Int?
+        let at: Int?
     }
     let kind: String?
     let meta: Meta?
