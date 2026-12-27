@@ -36,12 +36,19 @@ const WAYS = [
   { id: "dinein", name: "กินที่ร้าน", head: keep("สแกน QR", "ที่โต๊ะ"), text: "สั่งจากมือถือ สั่งเพิ่มอีกรอบได้โดยไม่ต้องลุก", pic: "somtam", alt: "ส้มตำไทย" },
 ];
 
-/** ร้านในหน้าแรก ที่เหลืออยู่หน้ารวม */
-const HOME_SHOPS = 6;
+/** ร้านในหน้าแรก ที่เหลืออยู่หน้ารวม (เจ้าของสั่ง 28 ธ.ค. 2569: โชว์แค่ 3) */
+const HOME_SHOPS = 3;
+/** มีเกิน 3 ร้าน = เลื่อนไปชุดถัดไปทุกวันตอนเที่ยงคืนเวลาไทย ทุกร้านได้ขึ้นเท่ากัน */
+export function shopsOfDay<T>(stores: T[], epochSec: number): T[] {
+  if (stores.length <= HOME_SHOPS) return stores;
+  const from = Math.floor((epochSec + 7 * 3600) / 86400) * HOME_SHOPS;
+  return Array.from({ length: HOME_SHOPS }, (_, i) => stores[(from + i) % stores.length]);
+}
 
 export function homePage(info: SiteInfo, c: NoteCtx, posts: Post[], stores: Listing[] = []): string {
   const n = notebook(c);
   const p = plate();
+  const today = shopsOfDay(stores, c.now);
   const body = `
 <section class="hero">
 <div class="wrap">
@@ -65,7 +72,7 @@ ${
   stores.length
     ? `<section class="wrap nearby" id="restaurants">
 <div class="between" data-in><div><h2 class="mid">ร้านอาหารหลัง มจพ.</h2><p class="lead">ร้านรอบหลังมหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ เลือกร้านเพื่อดูเมนูและราคาก่อนสั่ง</p></div><a class="btn orange" href="${LIST_PATH}">ดูร้านอาหารทั้งหมด</a></div>
-${shopCards(stores.slice(0, HOME_SHOPS))}
+${shopCards(today)}
 </section>`
     : ""
 }
@@ -151,7 +158,7 @@ ${posts.length ? `<section class="wrap latest"><div class="between" data-in><h2 
       url: ORDER_URL + "/web",
       inLanguage: "th",
       isPartOf: { "@id": ORDER_URL + "/#website" },
-      mainEntity: stores.length ? listLd(stores.slice(0, HOME_SHOPS)) : undefined,
+      mainEntity: stores.length ? listLd(today) : undefined,
     }),
     tone: "orange",
     body,
