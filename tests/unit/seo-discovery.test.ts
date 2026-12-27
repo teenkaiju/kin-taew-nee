@@ -15,10 +15,10 @@ test("web, sitemap and menu pages agree on public shops and escape names", async
   const xml = async () => (await seoFetch(req("/sitemap.xml"), env))!.text();
   assert.doesNotMatch(await html(), /ItemList/);
   for (const id of ["ok", "hidden", "suspended", "demo", "due", "empty", "pending"]) {
-    raw.prepare("INSERT INTO users(id,email,name,created_at) VALUES(?,?,?,1)").run(id,id+"@example.invalid",id);
-    raw.prepare("INSERT INTO shops(id,owner_id,name,promptpay_id,promptpay_name,status,created_at) VALUES(?,?,?,'0800000000','test','approved',1)")
-      .run(id,id,id+"</script><i>");
-    if (id !== "empty") raw.prepare("INSERT INTO menu_items(id,shop_id,name,price) VALUES(?,?,?,5050)").run(id,id,"rice & <egg>");
+    raw.prepare("INSERT INTO users(id,email,name,created_at) VALUES(?,?,?,1)").run(id, id + "@example.invalid", id);
+    const insertShop = raw.prepare("INSERT INTO shops(id,owner_id,name,promptpay_id,promptpay_name,status,created_at) VALUES(?,?,?,'0800000000','test','approved',1)");
+    insertShop.run(id, id, id + "</script><i>");
+    if (id !== "empty") raw.prepare("INSERT INTO menu_items(id,shop_id,name,price) VALUES(?,?,?,5050)").run(id, id, "rice & <egg>");
   }
   raw.exec(`UPDATE shops SET admin_hold=id WHERE id IN ('hidden','suspended');
     UPDATE shops SET demo_only=1 WHERE id='demo';
@@ -35,7 +35,7 @@ test("web, sitemap and menu pages agree on public shops and escape names", async
   assert.ok(siteNameLd().includes(data.isPartOf["@id"]));
   const detail = (id: string) => siteFetch(req("/web/restaurants/" + id), env);
   for (const id of ["hidden", "suspended", "demo", "due", "pending", "empty", "unknown"]) {
-    assert.ok(!page.includes("/restaurants/"+id) && !map.includes("/restaurants/"+id));
+    assert.ok(!page.includes("/restaurants/" + id) && !map.includes("/restaurants/" + id));
     assert.equal((await detail(id)).status, 404);
   }
   const menu = await (await detail("ok")).text();

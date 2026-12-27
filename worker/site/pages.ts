@@ -39,6 +39,13 @@ const WAYS = [
 export function homePage(info: SiteInfo, c: NoteCtx, posts: Post[], stores: Listing[] = []): string {
   const n = notebook(c);
   const p = plate();
+  const links = stores.map((s) => `<li><a href="${restaurantPath(s.id)}">${esc(s.name)}</a></li>`);
+  const itemListElement = stores.map((s, i) => ({
+    "@type": "ListItem",
+    position: i + 1,
+    name: s.name,
+    url: ORDER_URL + restaurantPath(s.id),
+  }));
   const body = `
 <section class="hero">
 <div class="wrap">
@@ -61,7 +68,7 @@ ${phone("shop", "หน้าร้านข้าวมันไก่ในแ
 <section class="wrap ways" id="restaurants">
 <h2>ร้านอาหารหลัง มจพ.</h2>
 <p>กินแถวนี้ (Kin Taew Nee) รวมร้านอาหารบริเวณหลังมหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ เลือกร้านเพื่อดูเมนูและราคาก่อนสั่ง</p>
-${stores.length ? `<ul>${stores.map(s => `<li><a href="${restaurantPath(s.id)}">${esc(s.name)}</a></li>`).join("")}</ul>` : `<a href="${ORDER_URL}">ดูร้านที่รับออเดอร์ตอนนี้</a>`}
+${stores.length ? `<ul>${links.join("")}</ul>` : `<a href="${ORDER_URL}">ดูร้านที่รับออเดอร์ตอนนี้</a>`}
 </section>
 <section class="wrap ways">
 <div class="head" data-in><h2>${keep("ปิ่นโตเดียว", "กินได้ 3 แบบ")}</h2><p>แต่ละร้านเลือกเปิดเองว่ารับแบบไหน แตะแต่ละชั้นเพื่อดู</p></div>
@@ -145,12 +152,7 @@ ${posts.length ? `<section class="wrap latest"><div class="between" data-in><h2 
       url: ORDER_URL + "/web",
       inLanguage: "th",
       isPartOf: { "@id": ORDER_URL + "/#website" },
-      ...(stores.length ? { mainEntity: {
-        "@type": "ItemList",
-        itemListElement: stores.map((s, i) => ({
-          "@type": "ListItem", position: i + 1, name: s.name, url: ORDER_URL + restaurantPath(s.id),
-        })),
-      } } : {}),
+      mainEntity: stores.length ? { "@type": "ItemList", itemListElement } : undefined,
     }),
     tone: "orange",
     body,

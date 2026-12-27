@@ -34,9 +34,18 @@ function sitemap(posts: Post[], stores: Listing[]): string {
   const row = (path: string, day?: string) => `<url><loc>${HOME}${path}</loc>${day ? `<lastmod>${day}</lastmod>` : ""}</url>`;
   const day = (p: Post) => bkkDay(Math.max(p.publish_at!, p.updated_at));
   const newest = posts.map(day).sort().at(-1);
+  const rows = [
+    row("/"),
+    row("/web"),
+    row("/web/shops"),
+    row("/web/apps"),
+    row("/web/news", newest),
+    ...stores.map((s) => row(restaurantPath(s.id))),
+    ...posts.map((p) => row(`/web/news/${p.slug}`, day(p))),
+  ];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[row("/"), row("/web"), row("/web/shops"), row("/web/apps"), row("/web/news", newest), ...stores.map(s => row(restaurantPath(s.id))), ...posts.map((p) => row(`/web/news/${p.slug}`, day(p)))].join("\n")}
+${rows.join("\n")}
 </urlset>
 `;
 }

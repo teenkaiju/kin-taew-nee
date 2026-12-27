@@ -16,20 +16,22 @@ export async function listings(env: Env) {
 export async function restaurantPage(env: Env, info: SiteInfo, id: string) {
   const shop = await env.DB.prepare(`SELECT id, name FROM shops WHERE id = ? AND ${visible}`).bind(id).first<Listing>();
   if (!shop) return null;
-  const { results } = await env.DB.prepare(
-    "SELECT name, price FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name LIMIT 20"
-  ).bind(id).all<{name: string; price: number}>();
+  const menu = env.DB.prepare("SELECT name, price FROM menu_items WHERE shop_id = ? AND deleted_at IS NULL ORDER BY sort, name LIMIT 20");
+  const { results } = await menu.bind(id).all<{ name: string; price: number }>();
   if (!results.length) return null;
-  const examples = results.slice(0, 3).map(item => item.name).join(" • ");
+  const names = results.slice(0, 3).map((item) => item.name);
+  const examples = names.join(" • ");
   return page({
-    info, tone: "plain", path: restaurantPath(id),
+    info,
+    tone: "plain",
+    path: restaurantPath(id),
     title: `${shop.name} เมนูและราคา | กินแถวนี้`,
     desc: `ดูเมนูร้าน${shop.name} เช่น ${examples} ตรวจสอบคิวและวิธีรับอาหารก่อนสั่งผ่านกินแถวนี้`,
     body: `<section class="wrap news">
 <a href="/web#restaurants">ดูร้านอาหารทั้งหมด</a>
 <h1>${esc(shop.name)}</h1>
 <h2>ตัวอย่างเมนูและราคาเริ่มต้น</h2>
-<ul>${results.map(item => `<li>${esc(item.name)} · ${(item.price / 100).toLocaleString("th-TH")} บาท</li>`).join("")}</ul>
+<ul>${results.map((item) => `<li>${esc(item.name)} · ${(item.price / 100).toLocaleString("th-TH")} บาท</li>`).join("")}</ul>
 <p>ราคาอาจเปลี่ยนตามตัวเลือก เปิดหน้าร้านเพื่อเช็กเมนูที่สั่งได้ตอนนี้และวิธีรับอาหาร</p>
 <div class="row"><a class="btn orange" href="/s/${encodeURIComponent(id)}">ดูเมนูทั้งหมดและสั่งอาหาร</a></div>
 </section>`,
