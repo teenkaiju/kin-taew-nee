@@ -78,11 +78,11 @@ for (const side of ["shop", "customer"] as const) {
     assert.equal((await list()).last_mine, 0);
   });
 
-  test(`ส่งไม่จำกัดและไม่กรองคำ (${side}): 70 ข้อความติดกันผ่านหมด`, async () => {
-    for (let i = 0; i < 70; i++) await say(`เหี้ย ${i}`);
+  test(`ส่งไม่จำกัดและไม่กรองคำ (${side}): 320 ข้อความติดกันผ่านหมด`, async () => {
+    for (let i = 0; i < 320; i++) await say(`เหี้ย ${i}`);
     const d = await theirs();
-    assert.equal(d.messages.filter((m: { mine: boolean }) => m.mine).length, 70);
-    assert.equal(d.messages.at(-1).body, "เหี้ย 69");
+    assert.equal(d.messages.filter((m: { mine: boolean }) => m.mine).length, 320);
+    assert.equal(d.messages.at(-1).body, "เหี้ย 319");
   });
 
   test(`ยกเลิกข้อความ (${side}): อีกฝั่งเห็นว่ายกเลิก ไม่เห็นข้อความเดิม`, async () => {
