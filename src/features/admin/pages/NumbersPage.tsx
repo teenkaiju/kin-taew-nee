@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { replay, useCountUp, usePrevious } from "@/lib/motion.tsx";
 import { PageHead } from "../components/AdminLayout.tsx";

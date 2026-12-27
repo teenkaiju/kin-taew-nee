@@ -56,6 +56,7 @@ export async function deleteAccount(env: Env, userId: string, t: number, shop: A
       .bind(userId)
       .all<{ id: string }>();
     for (const { id } of results) await deletePrefix(env, `chat/${id}/`);
+    await deletePrefix(env, `team/${userId}/`);
   }
   await db.batch([
     ...(shop ? leaveShopStatements(env, userId, shop, t) : []),
@@ -71,6 +72,10 @@ export async function deleteAccount(env: Env, userId: string, t: number, shop: A
     db.prepare("DELETE FROM saved_addresses WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM saved_codes WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM usage_days WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM presence WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM presence_hours WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM ad_people WHERE viewer = ?").bind(`u:${userId}`),
+    db.prepare("DELETE FROM chat_notes WHERE side = 'customer' AND ref_id = ?").bind(userId),
     // รีวิวเป็นข้อความที่คนนี้เขียน: ลบทั้งรีวิวและหักดาวออกจากคะแนนร้าน
     db
       .prepare(

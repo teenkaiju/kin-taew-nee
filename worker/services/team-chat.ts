@@ -37,14 +37,15 @@ export async function postTeamMessage(
   authorId: string | null,
   body: string,
   at: number,
-  opt: { topic?: unknown; closing?: boolean } = {}
+  opt: { topic?: unknown; closing?: boolean; photo?: string } = {}
 ) {
   const before = await env.DB.prepare("SELECT last_at, last_customer_at, last_team_at, seen_customer, seen_team FROM team_threads WHERE user_id = ?")
     .bind(userId)
     .first<{ last_at: number; last_customer_at: number; last_team_at: number; seen_customer: number; seen_team: number }>();
   // เวลาเก็บเป็นวินาที: ตอบภายในวินาทีเดียวกันต้องไม่ถูกนับว่าอีกฝั่งอ่านแล้ว จึงให้เวลาในห้องเดินหน้าเสมอ
   const t = Math.max(at, (before?.last_at ?? 0) + 1);
-  const id = newId();
+  // photo = รหัสข้อความที่เป็นชื่อไฟล์รูปด้วย (team/{ลูกค้า}/{รหัส})
+  const id = opt.photo ?? newId();
   const mine = sender === "customer";
   const sealed = await sealChat(env, body);
   await env.DB.batch([
@@ -55,7 +56,7 @@ export async function postTeamMessage(
       authorId,
       sealed,
       t,
-      opt.closing ? "system" : "text"
+      opt.closing ? "system" : opt.photo ? "image" : "text"
     ),
     ...(opt.closing ? [] : touchCase(env, "customer", userId, mine ? "user" : "team", t, opt.topic)),
     // คนส่งถือว่าอ่านถึงตอนนี้แล้ว

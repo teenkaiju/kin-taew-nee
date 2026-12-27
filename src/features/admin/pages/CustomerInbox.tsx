@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { usePolling } from "@/lib/polling.ts";
 import { useNarrow } from "@/lib/use-narrow.ts";
 import { SupportThread, dayTime } from "@/components/SupportThread.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { CaseInfo } from "@/components/CaseHelp.tsx";
+import { ChatTools } from "../components/ChatTools.tsx";
 import { CaseBar, CaseTag, type CaseCols } from "../components/CaseBits.tsx";
 import { span } from "../components/Overview.tsx";
 
@@ -96,6 +98,11 @@ function CustomerPane({ userId, onChange }: { userId: string; onChange: () => vo
       <SupportThread
         title={d.user.name}
         messages={d.messages.map((m) => (m.kind === "system" ? { ...m, sender: "system" as const } : m))}
+        photoPath={`/api/admin/team-chats/${userId}/photos`}
+        panelLabel={t("เปิดเมนู ส่งรูป ข้อความสำเร็จรูป และเครื่องมือ")}
+        panel={(_, done, fail, write) => (
+          <ChatTools side="customer" id={userId} done={done} fail={fail} write={write} caseOpen={!!d.case?.open} act={() => close()} />
+        )}
         sendPath={`/admin/team-chats/${userId}/messages`}
         onSent={() => {
           load();

@@ -391,6 +391,29 @@ adminSupport.post("/support/:shopId/messages", async (c) => {
   return c.json({ ok: true });
 });
 
+adminSupport.post("/support/:shopId/photo", async (c) => {
+  const shopId = c.req.param("shopId");
+  const shop = await c.env.DB.prepare("SELECT id, owner_id FROM shops WHERE id = ?").bind(shopId).first<{ id: string; owner_id: string }>();
+  if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
+  if (await tooFast(c)) return c.json({ error: "ส่งถี่เกินไป รอสักครู่" }, 429);
+  const up = await readImageUpload(c, Math.min(3 * 1024 * 1024, maxSlipBytes(c.env)));
+  if ("error" in up) return c.json({ error: up.error }, 400);
+  const id = newId();
+  const file = `${id}.${PHOTO_EXT[up.type]}`;
+  await putSlip(c.env, `support/${shopId}/${file}`, up.buf, up.type);
+  await postSupport(c.env, shopId, "team", c.var.user!.id, "ส่งรูป", { id, kind: "image", meta: { photo: file } });
+  c.set("audit", { kind: "support", target_type: "shop", target_id: shopId, detail: "ส่งรูปให้ร้าน" });
+  c.executionCtx.waitUntil(
+    notify(c.env, shop.owner_id, {
+      kind: "support",
+      title: ["ทีมกินแถวนี้ส่งรูปให้คุณ", "The Kin Taew Nee team sent you a photo"],
+      body: ["แตะเพื่อเปิดแชท", "Tap to open the chat"],
+      url: "/shop/support",
+    })
+  );
+  return c.json({ ok: true, id });
+});
+
 adminSupport.get("/support/:shopId/photos/:mid", (c) => sendPhoto(c, c.req.param("shopId")));
 
 /** ปิดเคสของร้าน + ปิดสิทธิ์ช่วยตั้งค่าที่ค้างอยู่ · by = แอดมินที่กด หรือ 'auto' */

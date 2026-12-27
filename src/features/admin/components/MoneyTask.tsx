@@ -1,7 +1,8 @@
 /** สลิปเติม Token หรือสลิปค่าบริการ 1 ใบ ในหน้าวันนี้: เห็นรูปและผลตรวจ แล้วกดตัดสินได้เลย */
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "./Skeleton.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { slipCheckLine, toneColor } from "@/lib/slip-check.ts";
 import { toast } from "@/lib/motion.tsx";

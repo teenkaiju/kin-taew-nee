@@ -1,7 +1,8 @@
 /** สาธารณะ: แบนเนอร์หน้าแรก + บันทึกคลิกโฆษณา — mount ที่ / */
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "../types.ts";
-import { activeBanners, recordAdClick, recordBannerEvents } from "../services/ads.ts";
+import { viaOf } from "../services/presence.ts";
+import { activeBanners, recordAdClick, recordBannerEvents, recordCardViews } from "../services/ads.ts";
 import { imageUrl } from "../services/shops.ts";
 import { sha256Hex } from "../lib/slip-qr.ts";
 import { bkkHour, NEW_SHOP_DAYS, paceWeight } from "../../shared/banner-rotation.ts";
@@ -10,9 +11,12 @@ import { BANNER_DAYS } from "../services/ads.ts";
 const ads = new Hono<AppEnv>();
 
 /** ผู้ชม = บัญชีผู้ใช้ หรือ IP (แฮช) ถ้ายังไม่ล็อกอิน */
-async function viewerOf(c: Context<AppEnv>) {
+export async function viewerOf(c: Context<AppEnv>) {
   const user = c.var.user;
-  if (user) return `u:${user.id}`;
+  return user ? `u:${user.id}` : deviceOf(c);
+}
+/** เครื่องก่อนล็อกอิน (แฮช IP) */
+export async function deviceOf(c: Context<AppEnv>) {
   const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
   return `ip:${(await sha256Hex(new TextEncoder().encode(ip).buffer as ArrayBuffer)).slice(0, 32)}`;
 }
@@ -62,7 +66,18 @@ ads.post("/ads/banner-events", async (c) => {
     ids = ids.filter((id) => !own.has(id));
   }
   if (!ids.length && !tap) return c.body(null, 204);
-  await recordBannerEvents(c.env, ids, tap, await viewerOf(c));
+  await recordBannerEvents(c.env, ids, tap, await viewerOf(c), viaOf(c.req.header("User-Agent") ?? ""));
+  return c.body(null, 204);
+});
+
+/** การ์ดโฆษณาในรายการร้านที่ขึ้นจอ · body: { shops: string[] } ไม่เกิน 5 · ไม่คิดเงิน นับคนละครั้งต่อวัน */
+ads.post("/ads/card-views", async (c) => {
+  const b = await c.req.json<{ shops?: unknown }>().catch(() => ({}) as { shops?: unknown });
+  const shops = Array.isArray(b.shops)
+    ? [...new Set(b.shops.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 64))].slice(0, 5)
+    : [];
+  if (!shops.length) return c.json({ error: "ไม่มีข้อมูล" }, 400);
+  await recordCardViews(c.env, shops, await viewerOf(c), c.var.user?.id ?? null, viaOf(c.req.header("User-Agent") ?? ""));
   return c.body(null, 204);
 });
 
@@ -71,7 +86,7 @@ ads.post("/ads/click", async (c) => {
   if (!b.shopId) return c.json({ error: "shopId" }, 400);
   // 1 ผู้ชมคิดเงินได้ 1 ครั้งต่อร้านต่อวัน
   const user = c.var.user;
-  await recordAdClick(c.env, b.shopId, await viewerOf(c), user?.id ?? null);
+  await recordAdClick(c.env, b.shopId, await viewerOf(c), user?.id ?? null, viaOf(c.req.header("User-Agent") ?? ""));
   return c.json({ ok: true });
 });
 

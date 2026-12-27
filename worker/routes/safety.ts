@@ -1,3 +1,4 @@
+import { reviewRules } from "../services/review-rules.ts";
 /**
  * ความปลอดภัยของแชท (ข้อกำหนด App Store 1.2 · เนื้อหาที่ผู้ใช้สร้าง)
  * - ลูกค้าแจ้งแชทไม่เหมาะสม: POST /orders/:id/report → แอดมินดูที่ /admin/chat-reports (หน้าเรื่องร้องเรียนและธง แท็บแชท)
@@ -47,11 +48,21 @@ async function fileReport(
   )
     .bind(id, o.order_id, o.shop_id, me, target, reason, await sealChat(c.env, JSON.stringify(excerpt)), now(), kind)
     .run();
-  c.executionCtx.waitUntil(
-    notifyAdmins(c.env, "dispute", (shopName) => ({ title, body: [`${shopName} #${o.code}`, `${shopName} #${o.code}`], url: "/admin/disputes?tab=chat" }), {
-      shopId: o.shop_id,
-    })
-  );
+  if (kind !== "review" || (await reviewRules(c.env)).report_alert)
+    c.executionCtx.waitUntil(
+      notifyAdmins(
+        c.env,
+        "dispute",
+        (shopName) => ({
+          title,
+          body: [`${shopName} #${o.code}`, `${shopName} #${o.code}`],
+          url: kind === "review" ? "/admin/reviews?show=reported" : "/admin/disputes?tab=chat",
+        }),
+        {
+          shopId: o.shop_id,
+        }
+      )
+    );
   return id;
 }
 
@@ -245,18 +256,20 @@ adminChatReports.post("/chat-reports/:id/close", async (c) => {
 // ซ่อน/แสดงรีวิว: ซ่อนแล้วไม่มีใครเห็นและไม่นับดาว · เจ้าของรีวิวยังเห็นของตัวเอง
 adminChatReports.use("/reviews/*", requireUser, requireAdmin);
 adminChatReports.post("/reviews/:id/hide", async (c) => {
-  const hide = ((await c.req.json<{ hide?: unknown }>().catch(() => ({}))) as { hide?: unknown }).hide !== false;
+  const input = (await c.req.json<{ hide?: unknown; note?: unknown }>().catch(() => ({}))) as { hide?: unknown; note?: unknown };
+  const hide = input.hide !== false;
+  const note = typeof input.note === "string" ? input.note.trim().slice(0, 200) || null : null;
   const id = c.req.param("id");
   const r = await c.env.DB.prepare(
-    `UPDATE reviews SET hidden_at = ? WHERE order_id = ? AND hidden_at IS ${hide ? "NULL" : "NOT NULL"} RETURNING shop_id, rating`
+    `UPDATE reviews SET hidden_at = ?, hidden_note = ? WHERE order_id = ? AND deleted_at IS NULL AND hidden_at IS ${hide ? "NULL" : "NOT NULL"} RETURNING shop_id, rating`
   )
-    .bind(hide ? now() : null, id)
+    .bind(hide ? now() : null, hide ? note : null, id)
     .first<{ shop_id: string; rating: number }>();
   if (!r) return c.json({ error: "ไม่พบรีวิวนี้" }, 404);
   const sign = hide ? -1 : 1;
   await c.env.DB.prepare("UPDATE shops SET rating_sum = MAX(0, rating_sum + ?), rating_count = MAX(0, rating_count + ?) WHERE id = ?")
     .bind(sign * r.rating, sign, r.shop_id)
     .run();
-  c.set("audit", { kind: "dispute", target_type: "order", target_id: id, detail: hide ? "ซ่อนรีวิว" : "แสดงรีวิวที่ซ่อน" });
+  c.set("audit", { kind: "dispute", target_type: "order", target_id: id, detail: hide ? `ซ่อนรีวิว${note ? `: ${note}` : ""}` : "แสดงรีวิวที่ซ่อน" });
   return c.json({ ok: true });
 });

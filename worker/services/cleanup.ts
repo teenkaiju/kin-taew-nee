@@ -2,6 +2,9 @@ import { ASK_KEEP_SEC, deleteAsk } from "./ask.ts";
 import { clearClosedShops, clearPayoutHistory } from "./shop-close.ts";
 import type { Env } from "../types.ts";
 import { now } from "./auth.ts";
+import { bkkDay } from "../lib/bkk-time.ts";
+import { AD_PEOPLE_KEEP_DAYS } from "./ads.ts";
+import { PRESENCE_KEEP_DAYS } from "./presence.ts";
 import { INBOX_DAYS } from "./notify.ts";
 import { CHAT_NOTES } from "../lib/chat-crypt.ts";
 import { inboxSql } from "../../shared/inbox.ts";
@@ -53,6 +56,9 @@ export async function runDailyCleanup(env: Env) {
     ...teamCleanupStatements(env, t),
     ...caseCleanupStatements(env, t),
     // ตัวกันนับยอดแสดงแบนเนอร์ซ้ำ ใช้แค่ช่วง 30 นาที — เก็บไว้ 1 วันพอ
+    env.DB.prepare("DELETE FROM ad_people WHERE day < ?").bind(bkkDay(t - AD_PEOPLE_KEEP_DAYS * 86400)),
+    env.DB.prepare("DELETE FROM presence_hours WHERE day < ?").bind(bkkDay(t - PRESENCE_KEEP_DAYS * 86400)),
+    env.DB.prepare("DELETE FROM chat_notes WHERE created_at < ?").bind(t - 90 * 86400),
     env.DB.prepare("DELETE FROM ad_banner_viewers WHERE slot < ?").bind(Math.floor(t / 1800) - 48),
     // รหัสยืนยันอีเมล (สมัคร/ลืมรหัสผ่าน) ที่หมดอายุ
     env.DB.prepare("DELETE FROM email_codes WHERE expires_at < ?").bind(t),
@@ -164,7 +170,12 @@ async function deleteSupportPhotos(env: Env, t: number) {
     const file = ((await openMeta(env, m.meta)) as { photo?: string } | null)?.photo;
     if (file) await deleteSlip(env, `support/${m.shop_id}/${file}`);
   }
-  return results.length;
+  // รูปที่ทีมงานส่งให้ลูกค้า
+  const { results: team } = await env.DB.prepare("SELECT id, user_id FROM team_messages WHERE kind = 'image' AND created_at < ?")
+    .bind(t - 90 * 86400)
+    .all<{ id: string; user_id: string }>();
+  for (const m of team) await deleteSlip(env, `team/${m.user_id}/${m.id}`);
+  return results.length + team.length;
 }
 
 /**

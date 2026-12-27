@@ -1,3 +1,4 @@
+import { deviceOf } from "./ads.ts";
 import { groupsByShop } from "../services/food-index.ts";
 import { isCustomerBlocked } from "../services/blocks.ts";
 import { openChatRows } from "../lib/chat-crypt.ts";
@@ -32,7 +33,7 @@ import { seal, unseal } from "../lib/vault.ts";
 import { getSlip, isImageBytes, maxSlipBytes, putSlip, thumbKeys } from "../services/storage.ts";
 import { priceSelection } from "../lib/menu-options.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
-import { markAdOrder, sponsoredShopIds } from "../services/ads.ts";
+import { markAdOrder, markBannerOrder, sponsoredShopIds } from "../services/ads.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 import { notify, slipPassedNote } from "../services/notify.ts";
 import { teamPeek, teamUnreadForCustomer } from "../services/team-chat.ts";
@@ -464,6 +465,12 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
     ]);
     return c.json({ error: "โค้ดนี้มีคนใช้ครบแล้ว" }, 409);
   }
+  // กดแบนเนอร์ร้านนี้มาวันนี้ = คนที่สั่งจากแบนเนอร์ (สถิติอย่างเดียว ไม่คิดเงิน)
+  c.executionCtx.waitUntil(
+    deviceOf(c)
+      .then((d) => markBannerOrder(c.env, r.shop.id, [`u:${user.id}`, d]))
+      .catch(() => {})
+  );
   // ออเดอร์ฟรีไม่นับเป็นออเดอร์จากโฆษณา = ไม่หัก Token
   if (input.fromAd === true && !free) await markAdOrder(c.env, id, r.shop.id, user.id);
   if (free) {

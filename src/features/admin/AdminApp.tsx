@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { match } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { Loading } from "@/components/ui.tsx";
+import { Loading } from "./components/Skeleton.tsx";
 import { AdminDenied, AdminLogin } from "@/features/auth/AdminEntry.tsx";
 import DisputesPage from "./pages/DisputesPage.tsx";
 import DisputeDetailPage from "./pages/DisputeDetailPage.tsx";

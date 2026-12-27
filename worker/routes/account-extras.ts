@@ -354,9 +354,9 @@ x.get("/account/reviews", async (c) => {
        ORDER BY o.updated_at DESC LIMIT 20`
     ).bind(uid, t - REVIEW_EDIT_SEC),
     c.env.DB.prepare(
-      `SELECT r.order_id, r.rating, r.body, r.tags, r.reply, r.replied_at, r.created_at, r.edited_at, s.id AS shop_id, s.name AS shop_name,
+      `SELECT r.order_id, r.rating, r.body, r.tags, r.reply, r.replied_at, r.team_reply, r.created_at, r.edited_at, s.id AS shop_id, s.name AS shop_name,
          (SELECT GROUP_CONCAT(i.name, ' · ') FROM order_items i WHERE i.order_id = r.order_id) AS items
-       FROM reviews r JOIN shops s ON s.id = r.shop_id WHERE r.customer_id = ? ORDER BY r.created_at DESC LIMIT 50`
+       FROM reviews r JOIN shops s ON s.id = r.shop_id WHERE r.customer_id = ? AND r.deleted_at IS NULL ORDER BY r.created_at DESC LIMIT 50`
     ).bind(uid),
   ]);
   return c.json({
@@ -374,7 +374,7 @@ x.get("/account/reviews", async (c) => {
 x.patch("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  const r = await c.env.DB.prepare("SELECT rating, created_at, hidden_at FROM reviews WHERE order_id = ?")
+  const r = await c.env.DB.prepare("SELECT rating, created_at, hidden_at FROM reviews WHERE order_id = ? AND deleted_at IS NULL")
     .bind(found.order.id)
     .first<{ rating: number; created_at: number; hidden_at: number | null }>();
   if (!r) return c.json({ error: "ยังไม่ได้รีวิวออเดอร์นี้" }, 404);
@@ -403,7 +403,7 @@ x.patch("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), async 
 x.delete("/orders/:id/review", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  const r = await c.env.DB.prepare("SELECT rating, created_at, hidden_at FROM reviews WHERE order_id = ?")
+  const r = await c.env.DB.prepare("SELECT rating, created_at, hidden_at FROM reviews WHERE order_id = ? AND deleted_at IS NULL")
     .bind(found.order.id)
     .first<{ rating: number; created_at: number; hidden_at: number | null }>();
   if (!r) return c.json({ ok: true });

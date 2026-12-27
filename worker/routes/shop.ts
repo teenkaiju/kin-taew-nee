@@ -1,3 +1,4 @@
+import { reviewRules } from "../services/review-rules.ts";
 import { categoryIdeas } from "../../shared/category-names.ts";
 import { groupsOf, pickedGroups } from "../../shared/dishes.ts";
 import { maskBadWords } from "../../shared/clean-words.ts";
@@ -1139,13 +1140,24 @@ shop.get("/reviews", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
   const { results } = await c.env.DB.prepare(
-    `SELECT r.order_id, r.rating, r.body, r.tags, r.reply, r.created_at, u.name, o.code FROM reviews r
+    `SELECT r.order_id, r.rating, r.body, r.tags, r.reply, r.team_reply, r.created_at, u.name, o.code FROM reviews r
      JOIN users u ON u.id = r.customer_id JOIN orders o ON o.id = r.order_id
      WHERE r.shop_id = ? AND r.hidden_at IS NULL ORDER BY r.created_at DESC LIMIT 100`
   )
     .bind(s.id)
-    .all<{ order_id: string; rating: number; body: string; tags: string | null; reply: string | null; created_at: number; name: string; code: string }>();
+    .all<{
+      order_id: string;
+      rating: number;
+      body: string;
+      tags: string | null;
+      reply: string | null;
+      team_reply: string | null;
+      created_at: number;
+      name: string;
+      code: string;
+    }>();
   return c.json({
+    can_reply: (await reviewRules(c.env)).shop_reply,
     rating: s.rating_count ? Math.round(((s.rating_sum ?? 0) / s.rating_count) * 10) / 10 : null,
     rating_count: s.rating_count ?? 0,
     reviews: results.map(({ name, tags, ...r }) => ({ ...r, tags: parseReviewTags(tags), name: shortName(name) })),
@@ -1157,6 +1169,7 @@ shop.post("/reviews/:orderId/reply", async (c) => {
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
   const reply = maskBadWords(str(((await c.req.json<Record<string, unknown>>().catch(() => ({}))) as Record<string, unknown>).reply, 300));
   if (!reply) return c.json({ error: "พิมพ์คำตอบก่อน" }, 400);
+  if (!(await reviewRules(c.env)).shop_reply) return c.json({ error: "ตอนนี้ปิดการตอบรีวิวชั่วคราว ทักทีมงานได้ในแชทแอดมิน" }, 409);
   const r = await c.env.DB.prepare("UPDATE reviews SET reply = ?, replied_at = ? WHERE order_id = ? AND shop_id = ?")
     .bind(reply, now(), c.req.param("orderId"), s.id)
     .run();

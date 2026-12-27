@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, timeTH } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { usePolling } from "@/lib/polling.ts";
 import { useNarrow } from "@/lib/use-narrow.ts";
 import { HelpEditLog, SupportThread, dayTime, useMinutesLeft, type HelpEdit, type HelpGrant, type SupportMsg } from "@/components/SupportThread.tsx";
@@ -10,6 +11,7 @@ import { PageHead } from "../components/AdminLayout.tsx";
 import { span } from "../components/Overview.tsx";
 import type { CaseInfo } from "@/components/CaseHelp.tsx";
 import { BoxPills, CaseBar, CaseTag, inBox, type Box, type CaseCols } from "../components/CaseBits.tsx";
+import { ChatTools } from "../components/ChatTools.tsx";
 import { CustomerInbox, type CustomerThread } from "./CustomerInbox.tsx";
 
 type Thread = {
@@ -219,6 +221,10 @@ function ThreadPane({ shopId, onChange }: { shopId: string; onChange: () => void
             onChange();
           }}
           placeholder={t("พิมพ์ตอบร้าน")}
+          panelLabel={t("เปิดเมนู ส่งรูป ข้อความสำเร็จรูป และเครื่องมือ")}
+          panel={(_, done, fail, write) => (
+            <ChatTools side="shop" id={shopId} done={done} fail={fail} write={write} grant={g?.status ?? null} caseOpen={!!d.case?.open} act={act} />
+          )}
         />
         <div className="adm-actions top-line">
           {g?.status === "granted" && (

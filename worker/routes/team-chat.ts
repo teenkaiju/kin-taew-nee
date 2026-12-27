@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { openChatRows, sealChat } from "../lib/chat-crypt.ts";
 import type { AppEnv } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { notify } from "../services/notify.ts";
@@ -6,6 +7,8 @@ import { notifyAdmins } from "../services/admin-alerts.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { cleanTeamBody, closeTeamCase, markTeamSeen, postTeamMessage, teamMessages, teamPreview, teamThreads } from "../services/team-chat.ts";
 import { caseState, caseView, lastCase, rateCase } from "../services/cases.ts";
+import { getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
+import { newId } from "../services/auth.ts";
 import { shortName } from "./engage.ts";
 
 const lastAt = (msgs: { created_at: number }[]) => msgs[msgs.length - 1]?.created_at ?? 0;
@@ -49,6 +52,16 @@ teamChat.post("/team-chat/messages", requireUser, rateLimit("team-chat", 20, 300
   }
   return c.json({ ok: true, id: r.id, created_at: r.at });
 });
+
+async function photo(env: AppEnv["Bindings"], userId: string, id: string) {
+  const m = await env.DB.prepare("SELECT 1 AS ok FROM team_messages WHERE id = ? AND user_id = ? AND kind = 'image'").bind(id, userId).first();
+  const obj = m && (await getSlip(env, `team/${userId}/${id}`));
+  return obj
+    ? new Response(obj.body, { headers: { "Content-Type": obj.contentType, "Cache-Control": "private, max-age=3600" } })
+    : new Response("not found", { status: 404 });
+}
+
+teamChat.get("/team-chat/photos/:id", requireUser, (c) => photo(c.env, c.var.user!.id, c.req.param("id")));
 
 teamChat.post("/team-chat/cases/:no/rate", requireUser, async (c) => {
   const error = await rateCase(c.env, "customer", c.var.user!.id, Number(c.req.param("no")), await c.req.json<Record<string, unknown>>().catch(() => ({})));
@@ -97,6 +110,76 @@ adminTeamChat.post("/team-chats/:userId/messages", async (c) => {
       })
     );
   return c.json({ ok: true, id: r.id });
+});
+
+const TEAM_PHOTO_MAX = 60;
+adminTeamChat.post("/team-chats/:userId/photo", async (c) => {
+  const u = await customerOf(c.env, c.req.param("userId"));
+  if (!u || u.deleted_at != null) return c.json({ error: "ไม่พบผู้ใช้" }, 404);
+  const n = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM team_messages WHERE user_id = ? AND kind = 'image'").bind(u.id).first<{ n: number }>();
+  if ((n?.n ?? 0) >= TEAM_PHOTO_MAX) return c.json({ error: `ส่งรูปครบ ${TEAM_PHOTO_MAX} รูปแล้ว รูปเก่าลบเองเมื่อครบ 90 วัน` }, 409);
+  const up = await readImageUpload(c, Math.min(3 * 1024 * 1024, maxSlipBytes(c.env)));
+  if ("error" in up) return c.json({ error: up.error }, 400);
+  const id = newId();
+  await putSlip(c.env, `team/${u.id}/${id}`, up.buf, up.type);
+  // แอปรุ่นที่ยังไม่โชว์รูปเห็นข้อความนี้แทน
+  const r = await postTeamMessage(c.env, u.id, "team", c.var.user!.id, "ส่งรูปให้ เปิดดูได้ในแอปเวอร์ชันล่าสุดหรือบนเว็บ", now(), { photo: id });
+  c.set("audit", { kind: "support", target_type: "user", target_id: u.id, detail: "ส่งรูปให้ลูกค้า" });
+  if (r.first)
+    c.executionCtx.waitUntil(
+      notify(c.env, u.id, {
+        kind: "team_chat",
+        title: ["ทีมกินแถวนี้ส่งรูปให้คุณ", "The Kin Taew Nee team sent you a photo"],
+        body: ["แตะเพื่อเปิดแชท", "Tap to open the chat"],
+        url: "/chat/team",
+      })
+    );
+  return c.json({ ok: true, id });
+});
+
+adminTeamChat.get("/team-chats/:userId/photos/:id", (c) => photo(c.env, c.req.param("userId"), c.req.param("id")));
+
+/** ออเดอร์ล่าสุดของลูกค้า (ปุ่ม "สถานะออเดอร์" ในแชท): รหัส ร้าน สถานะ ไม่มียอดเงิน */
+adminTeamChat.get("/team-chats/:userId/orders", async (c) => {
+  const { results } = await c.env.DB.prepare(
+    "SELECT o.id, o.code, o.status, o.method, o.queue_no, o.created_at, s.name AS shop_name FROM orders o JOIN shops s ON s.id = o.shop_id WHERE o.customer_id = ? ORDER BY o.created_at DESC LIMIT 8"
+  )
+    .bind(c.req.param("userId"))
+    .all();
+  c.set("audit", { kind: "order_lookup", target_type: "user", target_id: c.req.param("userId"), detail: "ดูออเดอร์ล่าสุดจากแชท" });
+  return c.json({ orders: results });
+});
+
+// ---------- โน้ตทีมงาน: แอดมินเห็นกันเอง ร้านและลูกค้าไม่เห็น ----------
+adminTeamChat.use("/chat-notes/*", requireUser, requireAdmin);
+const sideOf = (s: string) => (s === "shop" || s === "customer" ? s : null);
+async function notes(env: AppEnv["Bindings"], side: string, ref: string) {
+  const { results } = await env.DB.prepare(
+    "SELECT n.id, n.body, n.created_at, u.name AS who FROM chat_notes n LEFT JOIN users u ON u.id = n.admin_id WHERE n.side = ? AND n.ref_id = ? ORDER BY n.created_at DESC LIMIT 50"
+  )
+    .bind(side, ref)
+    .all<{ id: string; body: string; created_at: number; who: string | null }>();
+  return (await openChatRows(env, results, "body")).map((n) => ({ ...n, who: shortName(n.who ?? "แอดมิน") }));
+}
+adminTeamChat.get("/chat-notes/:side/:id", async (c) => {
+  const side = sideOf(c.req.param("side"));
+  return side ? c.json({ notes: await notes(c.env, side, c.req.param("id")) }) : c.json({ error: "ไม่พบห้องนี้" }, 404);
+});
+adminTeamChat.post("/chat-notes/:side/:id", async (c) => {
+  const side = sideOf(c.req.param("side"));
+  const ref = c.req.param("id");
+  if (!side) return c.json({ error: "ไม่พบห้องนี้" }, 404);
+  const body = cleanTeamBody((await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>)).body);
+  if (!body) return c.json({ error: "พิมพ์โน้ตก่อน" }, 400);
+  const there = await c.env.DB.prepare(side === "shop" ? "SELECT 1 AS ok FROM shops WHERE id = ?" : "SELECT 1 AS ok FROM users WHERE id = ?")
+    .bind(ref)
+    .first();
+  if (!there) return c.json({ error: "ไม่พบห้องนี้" }, 404);
+  await c.env.DB.prepare("INSERT INTO chat_notes (id, side, ref_id, admin_id, body, created_at) VALUES (?, ?, ?, ?, ?, ?)")
+    .bind(newId(), side, ref, c.var.user!.id, await sealChat(c.env, body), now())
+    .run();
+  c.set("audit", { kind: "support", target_type: side === "shop" ? "shop" : "user", target_id: ref, detail: "เขียนโน้ตทีมงาน" });
+  return c.json({ notes: await notes(c.env, side, ref) });
 });
 
 adminTeamChat.post("/team-chats/:userId/close", async (c) => {

@@ -1,7 +1,8 @@
 import { giftText } from "@/features/shop/components/SignupCard.tsx";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { MapView } from "@/components/MapPicker.tsx";
 import { useNarrow } from "@/lib/use-narrow.ts";
 import { t } from "@/lib/i18n.ts";

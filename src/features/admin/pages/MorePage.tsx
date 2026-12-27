@@ -1,3 +1,4 @@
+import { VersionLink } from "../components/Update.tsx";
 /** เพิ่มเติม (มือถือ): หมวดที่ไม่อยู่บนแถบล่าง ค้นหา ภาษา และออกจากระบบ */
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
@@ -33,6 +34,7 @@ export default function MorePage({ counts }: { counts: Counts }) {
         </section>
       ))}
       <span className="adm-muted">{me?.user?.email}</span>
+      <VersionLink />
       <AdminFoot />
     </div>
   );

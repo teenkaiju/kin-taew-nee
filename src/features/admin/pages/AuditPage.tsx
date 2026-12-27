@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { dayTime } from "@/components/SupportThread.tsx";
 import { t } from "@/lib/i18n.ts";
 import { Icon, PageHead } from "../components/AdminLayout.tsx";
@@ -30,6 +31,7 @@ export const AUDIT_KIND: Record<string, string> = {
   dispute_slip: "ดูสลิปข้อพิพาท",
   tokens: "Token และราคา",
   codes: "โค้ดส่วนลด",
+  review: "รีวิว",
   order_lookup: "ค้นหาออเดอร์",
   admin_roles: "สิทธิ์แอดมิน",
   maintenance: "ปิดปรับปรุง",

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { getLang, locale, t } from "@/lib/i18n.ts";
 import { toast } from "@/lib/motion.tsx";
 import { DAY_EN, DAY_TH, slotsText, type Hours } from "@shared/hours.ts";

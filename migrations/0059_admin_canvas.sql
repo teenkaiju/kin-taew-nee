@@ -53,8 +53,8 @@ CREATE TABLE ad_people (
 );
 CREATE INDEX idx_ad_people_day ON ad_people(day);
 
--- รีวิว: ทีมงานตอบแทนได้ (reply_by = 'team') · ลบ = ล้างข้อความและไม่แสดงอีก เก็บแถวไว้กันรีวิวซ้ำ
-ALTER TABLE reviews ADD COLUMN reply_by TEXT;
+-- รีวิว: คำตอบของทีมงานแยกช่องจากคำตอบร้าน (แอปรุ่นเก่าเขียนว่า "ร้านตอบ" จึงห้ามปนกัน) · ลบ = ล้างข้อความและไม่แสดงอีก เก็บแถวไว้กันรีวิวซ้ำ
+ALTER TABLE reviews ADD COLUMN team_reply TEXT;
 ALTER TABLE reviews ADD COLUMN hidden_note TEXT;
 ALTER TABLE reviews ADD COLUMN deleted_at INTEGER;
 CREATE INDEX idx_reviews_time ON reviews(created_at);

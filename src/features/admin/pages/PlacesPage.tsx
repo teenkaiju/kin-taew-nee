@@ -1,7 +1,8 @@
 /** สถานที่รอบ มจพ.: หอพัก ตึก ซอย พร้อมชื่อที่คนเรียก · ลูกค้าค้นหาจุดส่งแล้วเจอจากรายการนี้ก่อนแผนที่กลาง */
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { MapPicker } from "@/components/MapPicker.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { t } from "@/lib/i18n.ts";
