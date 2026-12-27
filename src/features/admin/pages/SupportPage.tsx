@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { LastLine } from "@/components/ChatBits.tsx";
 import { api, timeTH } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
@@ -24,15 +25,25 @@ type Thread = {
   shop_name: string;
   last_at: number;
   last_body: string | null;
+  last_mine?: number;
+  last_read?: number;
   unread: number;
   grant_status: "requested" | "granted" | null;
   grant_expires: number | null;
 } & CaseCols;
-type Detail = { shop: { id: string; name: string; status: string }; messages: SupportMsg[]; grant: HelpGrant; edits: HelpEdit[]; case?: CaseInfo; now: number };
+type Detail = {
+  shop: { id: string; name: string; status: string };
+  messages: SupportMsg[];
+  peer_seen_at?: number;
+  grant: HelpGrant;
+  edits: HelpEdit[];
+  case?: CaseInfo;
+  now: number;
+};
 
 type Tab = "all" | "shop" | "customer";
 /** ห้องแชทหนึ่งแถว · key = "shop:<id>" หรือ "customer:<id>" */
-type Room = { key: string; side: "shop" | "customer"; name: string; last: string; at: number; unread: number } & CaseCols;
+type Room = { key: string; side: "shop" | "customer"; name: string; last: ReactNode; at: number; unread: number } & CaseCols;
 
 /** กล่องซัพพอร์ต (แคนวาส AD-Chat): ห้องของร้านและลูกค้าในรายการเดียว เรียงตามข้อความล่าสุด · ขอสิทธิ์ช่วยตั้งค่า 1 ชม. */
 export default function SupportPage() {
@@ -92,9 +103,7 @@ export default function SupportPage() {
       ? t("ร้านอนุญาตแล้ว · เหลือ {0} นาที", { 0: Math.max(0, Math.ceil((th.grant_expires - serverNow) / 60)) })
       : th.grant_status === "requested"
         ? t("รอร้านกดอนุญาต")
-        : th.last_body
-          ? t(th.last_body)
-          : "";
+        : lastSaid(th, t("ร้าน"));
   const rooms: Room[] = [
     ...threads.map((th) => ({ ...th, key: `shop:${th.shop_id}`, side: "shop" as const, name: th.shop_name, last: helpLine(th), at: th.last_at })),
     ...customers.map((th) => ({
@@ -102,7 +111,7 @@ export default function SupportPage() {
       key: `customer:${th.user_id}`,
       side: "customer" as const,
       name: th.user_name,
-      last: th.last_body ?? "",
+      last: lastSaid(th, t("ลูกค้า")),
       at: th.last_at,
     })),
   ].sort((a, b) => b.at - a.at);
@@ -203,6 +212,10 @@ export default function SupportPage() {
   );
 }
 
+/** ข้อความล่าสุด บอกว่าใครพิมพ์ และของเราถูกอ่านหรือยัง */
+const lastSaid = (th: { last_body: string | null; last_mine?: number; last_read?: number }, peer: string) =>
+  th.last_body ? <LastLine last={{ body: t(th.last_body), mine: !!th.last_mine, read: !!th.last_read }} peer={peer} /> : "";
+
 /** ตัวอักษรแรกที่อ่านออก: ข้ามสระหน้า (เ แ โ ใ ไ) และเครื่องหมาย */
 const faceOf = (name: string) => name.match(/[ก-ฮA-Za-z0-9]/)?.[0].toUpperCase() ?? "?";
 
@@ -221,7 +234,7 @@ function ThreadPane({ shopId, onChange, onGone }: { shopId: string; onChange: ()
   useEffect(() => {
     load();
   }, [load]);
-  useLiveRoom(`/admin/support/${encodeURIComponent(shopId)}/ws`, load);
+  const live = useLiveRoom(`/admin/support/${encodeURIComponent(shopId)}/ws`, load);
   const g = d?.grant;
   const left = useMinutesLeft(g?.status === "granted" ? g.expires_at : null, d?.now);
 
@@ -290,6 +303,8 @@ function ThreadPane({ shopId, onChange, onGone }: { shopId: string; onChange: ()
       <SupportThread
         title={d.shop.name}
         messages={d.messages}
+        peerSeen={d.peer_seen_at}
+        live={live}
         photoPath={`/api/admin/support/${shopId}/photos`}
         sendPath={`/admin/support/${shopId}/messages`}
         onSent={() => {

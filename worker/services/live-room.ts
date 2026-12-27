@@ -28,3 +28,7 @@ export async function openRoom(c: Context<AppEnv>, name: string, role: RoomRole)
 /** มีข้อความใหม่ในห้องของทีมงาน: บอกคนในห้อง และรายการแชทของแอดมิน */
 export const teamRoomChanged = (env: Env, name: string) =>
   Promise.all([chatSignal(env, name, { t: "changed" }), chatSignal(env, ADMIN_INBOX, { t: "changed" })]);
+
+/** เปิดอ่านแล้ว: บอกอีกฝั่งในห้อง · ร้านหรือลูกค้าอ่าน = รายการแชทของแอดมินขึ้น "อ่านแล้ว" ด้วย */
+export const roomSeen = (env: Env, name: string, who: string) =>
+  Promise.all([chatSignal(env, name, { t: "seen", role: who }, who), ...(who === "team" ? [] : [chatSignal(env, ADMIN_INBOX, { t: "seen", role: who })])]);

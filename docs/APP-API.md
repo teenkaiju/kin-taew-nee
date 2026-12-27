@@ -194,7 +194,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - เงินเข้าพร้อมเพย์ของร้านโดยตรง ไม่แก้ `orders.total` · `GET /orders/:id` มี `extras_total` (ยอดใหม่ = total + extras_total)
 - ออเดอร์จบแล้วส่งข้อความได้อีก 24 ชม.: `GET /orders/:id/messages` ส่ง `open: true` พร้อม `deletes_at` (เวลาที่แชทปิดและลบ)
 - ลบแชทฝั่งตัวเอง: `DELETE /orders/:id/chat` (ลูกค้า เจ้าของร้าน หน้าร้าน) · `DELETE /shops/:id/ask` (ลูกค้า) · `DELETE /shop/asks/:id` (ร้าน) · 409 `chat_pending` = มีเรื่องที่ต้องตอบค้างอยู่ · `GET /shop/orders` มี `chat_hidden` = ร้านลบแล้วและยังไม่มีข้อความใหม่ หรือออเดอร์จบโดยไม่เคยคุยกัน (ไม่ต้องแสดงแถวในรายการแชท)
-- ส่งรูปในแชท (ลูกค้าและร้าน): `POST /orders/:id/messages/photo` multipart `file` (JPG/PNG/WEBP ไม่เกิน 3 MB · แอปย่อเป็น WebP 1280px คุณภาพ 75 ก่อนส่ง) → ข้อความ `kind: "image"` `meta: { photo }` · ดูรูป `GET /orders/:id/messages/:mid/photo` (ต้องส่ง token · เฉพาะลูกค้าและร้านของออเดอร์ แอดมินดูได้เฉพาะรูปที่ถูกแจ้ง) · สูงสุด 30 รูปต่อออเดอร์ · เก็บเข้ารหัสใน R2 `chat/{orderId}/` ลบพร้อมแชท 24 ชม. หลังออเดอร์ปิด
+- ส่งรูปในแชท (ลูกค้าและร้าน): `POST /orders/:id/messages/photo` multipart `file` (JPG/PNG/WEBP ไม่เกิน 3 MB · แอปย่อเป็น WebP 1280px คุณภาพ 75 ก่อนส่ง) → ข้อความ `kind: "image"` `meta: { photo }` · ดูรูป `GET /orders/:id/messages/:mid/photo` (ต้องส่ง token · เฉพาะลูกค้าและร้านของออเดอร์ แอดมินดูได้เฉพาะรูปที่ถูกแจ้ง) · ส่งได้ไม่จำกัดจำนวน · เก็บเข้ารหัสใน R2 `chat/{orderId}/` ลบพร้อมแชท 24 ชม. หลังออเดอร์ปิด
 
 ## แจ้งเตือนแอป iOS — `POST /push/apns`
 
@@ -268,10 +268,10 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 
 **ร้าน**: `GET /shop/payback` (ยอดโอนคืนส่วนลดโค้ดของแอป) · `GET /shop/problems`
 
-**แชทลูกค้ากับทีมงาน** (migration 0041 · ข้อความเก็บ 90 วัน · ไม่ใช่เรียลไทม์ ให้ดึงซ้ำทุก ~8 วินาทีเฉพาะตอนเปิดหน้าอยู่):
+**แชทลูกค้ากับทีมงาน** (migration 0041 · ข้อความเก็บ 90 วัน · สายสดที่ `/team-chat/ws` ดู CHAT-REALTIME · ต่อไม่ได้ให้ดึงซ้ำทุก ~8 วินาที):
 - `GET /chats` มี `team: { unread, last: { body, mine, at } | null }` ข้าง `chats` = แถว "ทีมงานกินแถวนี้" ในรายการแชท (ไม่นับว่าอ่าน)
-- `GET /team-chat` → `{ messages: [{ id, sender: "customer"|"team", author_name, body, created_at, mine }], now }` (นับว่าอ่านแล้ว · 200 ข้อความล่าสุด)
-- `POST /team-chat/messages { body }` (ไม่เกิน 1,000 ตัวอักษร · 20 ข้อความ/5 นาที) → `{ ok, id, created_at }`
+- `GET /team-chat` → `{ messages: [{ id, sender: "customer"|"team", author_name, body, created_at, mine }], now }` (นับว่าอ่านแล้ว · 500 ข้อความล่าสุด · มี `peer_seen_at` = ทีมงานเปิดอ่านล่าสุดเมื่อไร)
+- `POST /team-chat/messages { body }` (ไม่เกิน 1,000 ตัวอักษร · ไม่จำกัดจำนวน) → `{ ok, id, created_at }`
 - `GET /chats/unread` มี `team` = ข้อความจากทีมงานที่ยังไม่อ่าน (ตัวเลขบนแท็บแชท = `chats` + 1 ถ้า `team` > 0)
 - แจ้งเตือน `kind: "team_chat"` `url: "/chat/team"`
 

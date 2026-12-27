@@ -6,7 +6,6 @@ import type { AppEnv } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { notify } from "../services/notify.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
-import { rateLimit } from "../services/ratelimit.ts";
 import {
   cleanTeamBody,
   closeTeamCase,
@@ -46,12 +45,15 @@ teamChat.get("/team-chat", requireUser, async (c) => {
   });
 });
 
-teamChat.post("/team-chat/messages", requireUser, rateLimit("team-chat", 20, 300), async (c) => {
+teamChat.post("/team-chat/messages", requireUser, async (c) => {
   const user = c.var.user!;
   const input = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
   const body = cleanTeamBody(input.body);
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
-  const r = await postTeamMessage(c.env, user.id, "customer", user.id, body, now(), { topic: input.topic });
+  const r = await postTeamMessage(c.env, user.id, "customer", user.id, body, now(), {
+    topic: input.topic,
+    later: (p) => c.executionCtx.waitUntil(p),
+  });
   // แจ้งแอดมินเฉพาะข้อความแรกที่ทีมยังไม่ได้อ่าน
   if (r.first && !user.is_demo) {
     const name = shortName(user.name);
@@ -100,12 +102,15 @@ adminTeamChat.get("/team-chats/:userId/ws", (c) => openRoom(c, teamRoom(c.req.pa
 adminTeamChat.get("/team-chats/:userId", async (c) => {
   const u = await customerOf(c.env, c.req.param("userId"));
   if (!u) return c.json({ error: "ไม่พบผู้ใช้" }, 404);
-  const th = await c.env.DB.prepare("SELECT cleared_team FROM team_threads WHERE user_id = ?").bind(u.id).first<{ cleared_team: number }>();
+  const th = await c.env.DB.prepare("SELECT cleared_team, seen_customer FROM team_threads WHERE user_id = ?")
+    .bind(u.id)
+    .first<{ cleared_team: number; seen_customer: number }>();
   const [msgs, last] = await Promise.all([teamMessages(c.env, u.id, th?.cleared_team), lastCase(c.env, "customer", u.id)]);
   if (msgs.length) await markTeamSeen(c.env, u.id, "team", lastAt(msgs));
   return c.json({
     user: { id: u.id, name: u.name, suspended: u.suspended_at != null },
     messages: msgs.map((m) => ({ ...m, author_name: m.sender === "team" ? shortName(m.author_name ?? "แอดมิน") : null, mine: m.sender === "team" })),
+    peer_seen_at: th?.seen_customer ?? 0,
     case: await caseView(c.env, last),
     now: now(),
   });
@@ -116,7 +121,7 @@ adminTeamChat.post("/team-chats/:userId/messages", async (c) => {
   if (!u || u.deleted_at != null) return c.json({ error: "ไม่พบผู้ใช้" }, 404);
   const body = cleanTeamBody((await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>)).body);
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
-  const r = await postTeamMessage(c.env, u.id, "team", c.var.user!.id, body, now());
+  const r = await postTeamMessage(c.env, u.id, "team", c.var.user!.id, body, now(), { later: (p) => c.executionCtx.waitUntil(p) });
   c.set("audit", { kind: "support", target_type: "user", target_id: u.id, detail: "ตอบลูกค้า" });
   if (r.first)
     c.executionCtx.waitUntil(
@@ -127,7 +132,7 @@ adminTeamChat.post("/team-chats/:userId/messages", async (c) => {
         url: "/chat/team",
       })
     );
-  return c.json({ ok: true, id: r.id });
+  return c.json({ ok: true, id: r.id, created_at: r.at });
 });
 
 /** ยกเลิกข้อความของทีมงานภายใน 24 ชม. */
@@ -161,12 +166,9 @@ adminTeamChat.delete("/team-chats/:userId/chat", async (c) => {
   return c.json({ ok: true });
 });
 
-const TEAM_PHOTO_MAX = 60;
 adminTeamChat.post("/team-chats/:userId/photo", async (c) => {
   const u = await customerOf(c.env, c.req.param("userId"));
   if (!u || u.deleted_at != null) return c.json({ error: "ไม่พบผู้ใช้" }, 404);
-  const n = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM team_messages WHERE user_id = ? AND kind = 'image'").bind(u.id).first<{ n: number }>();
-  if ((n?.n ?? 0) >= TEAM_PHOTO_MAX) return c.json({ error: `ส่งรูปครบ ${TEAM_PHOTO_MAX} รูปแล้ว รูปเก่าลบเองเมื่อครบ 90 วัน` }, 409);
   const up = await readImageUpload(c, Math.min(3 * 1024 * 1024, maxSlipBytes(c.env)));
   if ("error" in up) return c.json({ error: up.error }, 400);
   const id = newId();

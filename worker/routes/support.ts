@@ -6,13 +6,12 @@ import { ownShopOf } from "../services/shops.ts";
 import { HELP_SEC, currentGrant, grantView, type HelpGrant } from "../services/help.ts";
 import { notify } from "../services/notify.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
-import { hit } from "../services/ratelimit.ts";
 import { shortName } from "./engage.ts";
 import { closeTeamCase, dropNote, teamUnreadForAdmins, UNSEND_SEC, UNSENT_TEXT } from "../services/team-chat.ts";
 import { caseCols, caseScore, caseState, caseView, CLOSED_TEXT, closeCase, idleCases, inboxCase, lastCase, rateCase, touchCase } from "../services/cases.ts";
 import { deleteSlip, getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
-import { ADMIN_INBOX, openRoom, supportRoom, teamRoomChanged } from "../services/live-room.ts";
-import { chatSignal } from "../lib/chat-signal.ts";
+import { ADMIN_INBOX, openRoom, roomSeen, supportRoom, teamRoomChanged } from "../services/live-room.ts";
+import { CHAT_SHOW, chatSignal } from "../lib/chat-signal.ts";
 import { cleanTopic, topicTitle } from "../../shared/help-topics.ts";
 
 /** ข้อความซัพพอร์ตเก็บ 90 วัน (ลบใน cron รายวัน) */
@@ -34,7 +33,7 @@ async function messages(env: Env, shopId: string, after = 0) {
   const { results } = await env.DB.prepare(
     `SELECT m.id, m.sender, m.author_id, u.name AS author_name, m.body, m.kind, m.meta, m.created_at
      FROM support_messages m LEFT JOIN users u ON u.id = m.author_id
-     WHERE m.shop_id = ? AND m.created_at > ? ORDER BY m.created_at DESC LIMIT 200`
+     WHERE m.shop_id = ? AND m.created_at > ? ORDER BY m.created_at DESC LIMIT ${CHAT_SHOW}`
   )
     .bind(shopId, after)
     .all<Msg>();
@@ -59,15 +58,24 @@ async function edits(env: Env, shopId: string) {
   return results.map((e) => ({ ...e, admin_name: shortName(e.admin_name ?? "แอดมิน") }));
 }
 
-type PostOpt = { topic?: unknown; kind?: string; meta?: unknown; id?: string; keepClosed?: boolean };
+type PostOpt = {
+  topic?: unknown;
+  kind?: string;
+  meta?: unknown;
+  id?: string;
+  keepClosed?: boolean;
+  /** มี = ตอบคนส่งได้เลยหลังบันทึก ไม่ต้องรอส่งสัญญาณ (waitUntil) */
+  later?: (p: Promise<unknown>) => void;
+};
 
 /** บันทึกข้อความ · ไม่มีเคสเปิดอยู่ = เปิดเคสใหม่ให้ (keepClosed = ข้อความบอกว่าปิดเคสแล้ว ไม่เปิดใหม่) */
 export async function postSupport(env: Env, shopId: string, sender: Msg["sender"], authorId: string | null, body: string, opt: PostOpt = {}) {
   const t = now();
+  const id = opt.id ?? newId();
   const [sealed, meta] = await Promise.all([sealChat(env, body), opt.meta ? sealChat(env, JSON.stringify(opt.meta)) : null]);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO support_messages (id, shop_id, sender, author_id, body, created_at, kind, meta) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
-      opt.id ?? newId(),
+      id,
       shopId,
       sender,
       authorId,
@@ -84,21 +92,20 @@ export async function postSupport(env: Env, shopId: string, sender: Msg["sender"
          seen_team = CASE WHEN ?5 = 'team' THEN ?2 ELSE seen_team END`
     ).bind(shopId, t, sender === "shop" ? t : 0, sender === "team" ? t : 0, sender),
   ]);
-  await teamRoomChanged(env, supportRoom(shopId));
+  const told = teamRoomChanged(env, supportRoom(shopId));
+  if (opt.later) opt.later(told);
+  else await told;
+  return { id, created_at: t };
 }
 
 /** เปิดห้องอ่าน: เขียนเฉพาะตอนมีของใหม่ แล้วบอกอีกฝั่งว่าอ่านแล้ว */
 async function markSeen(c: Context<AppEnv>, shopId: string, who: "shop" | "team") {
   const col = `seen_${who}`;
   const r = await c.env.DB.prepare(`UPDATE support_threads SET ${col} = ?1 WHERE shop_id = ?2 AND ${col} < last_at`).bind(now(), shopId).run();
-  if (r.meta.changes) c.executionCtx.waitUntil(chatSignal(c.env, supportRoom(shopId), { t: "seen", role: who }, who));
+  if (r.meta.changes) c.executionCtx.waitUntil(roomSeen(c.env, supportRoom(shopId), who));
 }
 
 const cleanBody = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 1000) : "");
-
-async function tooFast(c: Context<AppEnv>) {
-  return !(await hit(c.env, `support:${c.var.user!.id}`, 30, 300));
-}
 
 // ================= ฝั่งร้าน: /api/shop/support =================
 export const shopSupport = new Hono<AppEnv>();
@@ -228,28 +235,24 @@ shopSupport.post("/support/messages", async (c) => {
   const input = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
   const card = await readCard(c, s.id, input);
   if ("error" in card) return c.json({ error: card.error }, 400);
-  if (await tooFast(c)) return c.json({ error: "ส่งถี่เกินไป รอสักครู่" }, 429);
   const waiting = await teamWaiting(c.env, s.id);
-  await postSupport(c.env, s.id, "shop", c.var.user!.id, card.body, {
+  const sent = await postSupport(c.env, s.id, "shop", c.var.user!.id, card.body, {
+    later: (p) => c.executionCtx.waitUntil(p),
     kind: card.kind,
     meta: card.meta,
     topic: input.kind === "problem" ? card.topic : (input.topic ?? card.topic),
   });
   // ขอให้โทรกลับต้องถึงแอดมินทุกครั้ง แม้มีข้อความค้างอ่านอยู่
   if (!waiting || card.kind === "callback") tellAdmins(c, s.id, card.body);
-  return c.json({ ok: true });
+  return c.json({ ok: true, ...sent });
 });
 
 /** รูปในห้องแอดมิน: เก็บแบบเข้ารหัสใน support/{shopId}/ ลบพร้อมข้อความเมื่อครบ 90 วัน */
-const SUPPORT_PHOTO_MAX = 60;
 const PHOTO_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 shopSupport.post("/support/photo", async (c) => {
   const s = await ownShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
-  if (await tooFast(c)) return c.json({ error: "ส่งถี่เกินไป รอสักครู่" }, 429);
-  const n = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM support_messages WHERE shop_id = ? AND kind = 'image'").bind(s.id).first<{ n: number }>();
-  if ((n?.n ?? 0) >= SUPPORT_PHOTO_MAX) return c.json({ error: `ส่งรูปครบ ${SUPPORT_PHOTO_MAX} รูปแล้ว รูปเก่าลบเองเมื่อครบ 90 วัน` }, 409);
   const up = await readImageUpload(c, Math.min(3 * 1024 * 1024, maxSlipBytes(c.env)));
   if ("error" in up) return c.json({ error: up.error }, 400);
   const id = newId();
@@ -344,6 +347,8 @@ adminSupport.get("/support", async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT s.id AS shop_id, s.name AS shop_name, th.last_at,
        (SELECT body FROM support_messages m WHERE m.shop_id = s.id ORDER BY created_at DESC LIMIT 1) AS last_body,
+       (SELECT sender FROM support_messages m WHERE m.shop_id = s.id ORDER BY created_at DESC LIMIT 1) = 'team' AS last_mine,
+       th.seen_shop >= th.last_at AS last_read,
        (SELECT COUNT(*) FROM support_messages m WHERE m.shop_id = s.id AND m.sender = 'shop' AND m.created_at > th.seen_team) AS unread,
        (SELECT status FROM help_grants g WHERE g.shop_id = s.id AND (g.status = 'requested' OR (g.status = 'granted' AND g.expires_at > ?1))
           ORDER BY requested_at DESC LIMIT 1) AS grant_status,
@@ -372,9 +377,11 @@ adminSupport.get("/support/shops", async (c) => {
 
 adminSupport.get("/support/:shopId", async (c) => {
   const shopId = c.req.param("shopId");
-  const shop = await c.env.DB.prepare("SELECT id, name, status FROM shops WHERE id = ?").bind(shopId).first<{ id: string; name: string; status: string }>();
+  const [shop, th] = await Promise.all([
+    c.env.DB.prepare("SELECT id, name, status FROM shops WHERE id = ?").bind(shopId).first<{ id: string; name: string; status: string }>(),
+    c.env.DB.prepare("SELECT cleared_team, seen_shop FROM support_threads WHERE shop_id = ?").bind(shopId).first<{ cleared_team: number; seen_shop: number }>(),
+  ]);
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
-  const th = await c.env.DB.prepare("SELECT cleared_team FROM support_threads WHERE shop_id = ?").bind(shopId).first<{ cleared_team: number }>();
   const [msgs, grant, log, last] = await Promise.all([
     messages(c.env, shopId, th?.cleared_team),
     currentGrant(c.env, shopId),
@@ -385,6 +392,7 @@ adminSupport.get("/support/:shopId", async (c) => {
   return c.json({
     shop,
     messages: msgs.map((m) => ({ ...m, author_name: m.sender === "team" ? shortName(m.author_name ?? "แอดมิน") : null, mine: m.sender === "team" })),
+    peer_seen_at: th?.seen_shop ?? 0,
     grant: grantView(grant),
     edits: log,
     case: await caseView(c.env, last),
@@ -394,12 +402,11 @@ adminSupport.get("/support/:shopId", async (c) => {
 
 adminSupport.post("/support/:shopId/messages", async (c) => {
   const shopId = c.req.param("shopId");
+  const body = cleanBody((await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>)).body);
+  if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
   const shop = await c.env.DB.prepare("SELECT id, name, owner_id FROM shops WHERE id = ?").bind(shopId).first<{ id: string; name: string; owner_id: string }>();
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
-  const body = cleanBody((await c.req.json<Record<string, unknown>>()).body);
-  if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
-  if (await tooFast(c)) return c.json({ error: "ส่งถี่เกินไป รอสักครู่" }, 429);
-  await postSupport(c.env, shopId, "team", c.var.user!.id, body);
+  const sent = await postSupport(c.env, shopId, "team", c.var.user!.id, body, { later: (p) => c.executionCtx.waitUntil(p) });
   c.set("audit", { kind: "support", target_type: "shop", target_id: shopId, detail: "ตอบร้าน" });
   c.executionCtx.waitUntil(
     notify(c.env, shop.owner_id, {
@@ -409,14 +416,13 @@ adminSupport.post("/support/:shopId/messages", async (c) => {
       url: "/shop/support",
     })
   );
-  return c.json({ ok: true });
+  return c.json({ ok: true, ...sent });
 });
 
 adminSupport.post("/support/:shopId/photo", async (c) => {
   const shopId = c.req.param("shopId");
   const shop = await c.env.DB.prepare("SELECT id, owner_id FROM shops WHERE id = ?").bind(shopId).first<{ id: string; owner_id: string }>();
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
-  if (await tooFast(c)) return c.json({ error: "ส่งถี่เกินไป รอสักครู่" }, 429);
   const up = await readImageUpload(c, Math.min(3 * 1024 * 1024, maxSlipBytes(c.env)));
   if ("error" in up) return c.json({ error: up.error }, 400);
   const id = newId();

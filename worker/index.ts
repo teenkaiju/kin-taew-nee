@@ -49,7 +49,7 @@ import { shopPromotions } from "./routes/promos.ts";
 import { adminChatReports, safety, shopSafety } from "./routes/safety.ts";
 import { hideBlockedShops } from "./services/blocks.ts";
 import { runDailyCleanup } from "./services/cleanup.ts";
-import { rateLimit } from "./services/ratelimit.ts";
+import { lateLimit, rateLimit } from "./services/ratelimit.ts";
 import { isShopOpen } from "../shared/hours.ts";
 import { now } from "./services/auth.ts";
 import { edgeCache } from "./services/edge-cache.ts";
@@ -97,7 +97,12 @@ app.use("*", demoGuard);
 // กัน CSRF, จำกัดขนาดคำขอ, จำกัดอัตรารวม (กันยิงถล่ม) — ดู docs/SECURITY.md
 app.use("*", csrfGuard);
 app.use("*", bodyLimit);
-app.use("*", rateLimit("global", 300, 300));
+// แชทไม่จำกัดจำนวนข้อความและรูป (PRODUCT-RULES) · เหลือแค่ตัวกันบอทยิงรัวของทั้งระบบ นับหลังบ้านโดยไม่ให้คนส่งรอ
+const CHAT_SEND =
+  /^\/api\/(?:shop\/support|team-chat|admin\/support\/[^/]+|admin\/team-chats\/[^/]+|orders\/[^/]+|shop\/asks\/[^/]+)\/(?:messages(?:\/photo)?|photo)$|^\/api\/shops\/[^/]+\/ask$/;
+const globalLimit = rateLimit("global", 300, 300);
+const chatLimit = lateLimit("global", 300, 300);
+app.use("*", (c, next) => (CHAT_SEND.test(c.req.path) ? chatLimit(c, next) : globalLimit(c, next)));
 // โหมดปิดปรับปรุง: ปิดการสร้างออเดอร์ใหม่ (ดู services/maintenance.ts)
 app.use("*", maintenanceGuard);
 // แชทเรียลไทม์: อะไรก็ตามที่เปลี่ยนออเดอร์ (ข้อความ รูป การ์ด สถานะ) สำเร็จ → บอกห้องแชทให้แอปที่เปิดอยู่โหลดใหม่ทันที

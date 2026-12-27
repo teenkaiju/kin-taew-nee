@@ -30,7 +30,7 @@
     }
   },
   "admin": {
-    "version": "1.2.0",
+    "version": "1.3.0",
     "web": {
       "worker": "kin-taew-nee-admin"
     }

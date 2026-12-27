@@ -113,6 +113,9 @@ export function useChatSocket(path: string, enabled: boolean, onSignal: (ev: Cha
 export function useLiveRoom(path: string, load: () => Promise<unknown>, enabled = true) {
   const running = useRef(false);
   const again = useRef(false);
+  const [peerTyping, setPeerTyping] = useState(false);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const typingSent = useRef(0);
   const fn = useRef(load);
   fn.current = load;
   const soon = useCallback(async () => {
@@ -131,8 +134,21 @@ export function useLiveRoom(path: string, load: () => Promise<unknown>, enabled 
     }
   }, []);
   const live = useChatSocket(path, enabled, (ev) => {
-    if (ev.t !== "typing") soon();
+    clearTimeout(typingTimer.current);
+    setPeerTyping(ev.t === "typing");
+    // ส่งไปแล้ว เริ่มพิมพ์ข้อความใหม่ = บอกอีกฝั่งได้ทันที
+    if (ev.t === "changed") typingSent.current = 0;
+    // หยุดพิมพ์แล้วไม่มีสัญญาณบอก: หายเองใน 6 วินาที
+    if (ev.t === "typing") typingTimer.current = setTimeout(() => setPeerTyping(false), 6000);
+    else soon();
   });
+  useEffect(() => () => clearTimeout(typingTimer.current), []);
+  /** บอกอีกฝั่งว่ากำลังพิมพ์ (ไม่เกินทุก 3 วินาที) */
+  const typing = (value: string) => {
+    if (!value.trim() || Date.now() - typingSent.current < 3000) return;
+    if (live.send({ t: "typing" })) typingSent.current = Date.now();
+  };
   usePolling(soon, live.connected ? 20_000 : 3_000, enabled, live.connected ? 30_000 : 8_000);
-  return live.connected;
+  return { connected: live.connected, peerTyping, typing };
 }
+export type LiveRoom = ReturnType<typeof useLiveRoom>;

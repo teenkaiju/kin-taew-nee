@@ -1,12 +1,11 @@
 import type { Env } from "../types.ts";
 import { openChat, openChatRows, sealChat } from "../lib/chat-crypt.ts";
-import { chatSignal } from "../lib/chat-signal.ts";
+import { CHAT_SHOW, chatSignal } from "../lib/chat-signal.ts";
 import { newId } from "./auth.ts";
 import { askRoom } from "./live-room.ts";
 
 /** ลูกค้าทักร้านก่อนสั่ง: ห้องละ 1 คู่ ลูกค้า–ร้าน ไม่ผูกกับออเดอร์ (docs/PRODUCT-RULES.md) */
 export const ASK_KEEP_SEC = 3 * 86400;
-export const ASK_MAX = 200;
 const AUTO_GAP_SEC = 3600;
 
 export type AskSender = "customer" | "shop";
@@ -40,11 +39,11 @@ export const shopAsk = (env: Env, shopId: string, id: string, t: number) =>
 /** ข้อความที่ฝั่งนี้ยังเห็น (ลบแชทแล้ว = เฉพาะหลังจากนั้น) */
 export async function askMessages(env: Env, chat: AskChat, me: AskSender) {
   const { results } = await env.DB.prepare(
-    "SELECT id, sender, body, auto, created_at FROM ask_messages WHERE chat_id = ? AND created_at > ? ORDER BY created_at, rowid LIMIT ?"
+    "SELECT id, sender, body, auto, created_at FROM ask_messages WHERE chat_id = ? AND created_at > ? ORDER BY created_at DESC, rowid DESC LIMIT ?"
   )
-    .bind(chat.id, chat[`cleared_${me}`], ASK_MAX + 5)
+    .bind(chat.id, chat[`cleared_${me}`], CHAT_SHOW)
     .all<Msg>();
-  return (await openChatRows(env, results, "body")).map((m) => ({ ...m, auto: Boolean(m.auto), mine: m.sender === me }));
+  return (await openChatRows(env, results.reverse(), "body")).map((m) => ({ ...m, auto: Boolean(m.auto), mine: m.sender === me }));
 }
 
 /** เปิดห้อง = อ่านแล้วถึงข้อความล่าสุด */
@@ -62,10 +61,6 @@ export async function postAsk(env: Env, shopId: string, customerId: string, send
   const old = await env.DB.prepare("SELECT * FROM ask_chats WHERE shop_id = ? AND customer_id = ?").bind(shopId, customerId).first<AskChat>();
   // หมดอายุแล้วแต่ cron ยังไม่ลบ: เริ่มห้องใหม่ ข้อความเก่าต้องไม่กลับมา
   const live = old && old.last_at > at - ASK_KEEP_SEC ? old : null;
-  if (live) {
-    const n = await env.DB.prepare("SELECT COUNT(*) n FROM ask_messages WHERE chat_id = ?").bind(live.id).first<{ n: number }>();
-    if ((n?.n ?? 0) >= ASK_MAX) return { error: "ข้อความในแชทนี้เต็มแล้ว สั่งอาหารแล้วคุยต่อในแชทของออเดอร์ได้" } as const;
-  }
   const id = live?.id ?? newId();
   // เวลาเก็บเป็นวินาที: ให้เวลาในห้องเดินหน้าเสมอ ข้อความในวินาทีเดียวกันจึงไม่ถูกนับว่าอ่านแล้ว
   const t = Math.max(at, (live?.last_at ?? 0) + 1);
@@ -93,13 +88,15 @@ export async function postAsk(env: Env, shopId: string, customerId: string, send
       ...(reply ? [t + 1, t, t, id] : [t, t, id])
     ),
   ]);
-  await chatSignal(env, askRoom(shopId, customerId), { t: "changed" });
   const peer = sender === "customer" ? "shop" : "customer";
-  const waiting = live
-    ? await env.DB.prepare("SELECT 1 AS x FROM ask_messages WHERE chat_id = ? AND sender = ? AND created_at > ? AND id <> ? LIMIT 1")
-        .bind(id, sender, live[`seen_${peer}`], mid)
-        .first()
-    : null;
+  const [, waiting] = await Promise.all([
+    chatSignal(env, askRoom(shopId, customerId), { t: "changed" }),
+    live
+      ? env.DB.prepare("SELECT 1 AS x FROM ask_messages WHERE chat_id = ? AND sender = ? AND created_at > ? AND id <> ? LIMIT 1")
+          .bind(id, sender, live[`seen_${peer}`], mid)
+          .first()
+      : null,
+  ]);
   return { id: mid, chat_id: id, created_at: t, first: !waiting } as const;
 }
 

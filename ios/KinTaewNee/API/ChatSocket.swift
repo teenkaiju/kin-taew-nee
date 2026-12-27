@@ -106,7 +106,13 @@ final class ChatSocket: ObservableObject {
 private struct LiveRoom: ViewModifier {
     let path: String
     let enabled: Bool
+    /// อีกฝั่งกำลังพิมพ์ (หายเองใน 6 วินาที)
+    let peerTyping: Binding<Bool>?
+    /// ข้อความในช่องพิมพ์: เปลี่ยน = บอกอีกฝั่งว่ากำลังพิมพ์ ไม่เกินทุก 3 วินาที
+    let draft: String
     let load: @MainActor () async -> Void
+    @State private var typingUntil = Date.distantPast
+    @State private var sentAt = Date.distantPast
     @StateObject private var live = ChatSocket()
     @State private var signals = 0
     @Environment(\.scenePhase) private var phase
@@ -117,7 +123,13 @@ private struct LiveRoom: ViewModifier {
         content
             .task(id: "\(path)|\(on)") {
                 guard on else { return }
-                live.onSignal = { if $0 != .typing { signals += 1 } }
+                live.onSignal = { ev in
+                    if ev == .typing { peerIsTyping() } else {
+                        peerTyping?.wrappedValue = false
+                        if ev == .changed { sentAt = .distantPast }
+                        signals += 1
+                    }
+                }
                 live.start(path: path)
                 defer { live.stop() }
                 while !Task.isCancelled {
@@ -129,11 +141,39 @@ private struct LiveRoom: ViewModifier {
                     }
                 }
             }
+            .onChange(of: draft) { _, v in
+                guard !v.trimmingCharacters(in: .whitespaces).isEmpty, Date().timeIntervalSince(sentAt) > 3 else { return }
+                if live.sendTyping() { sentAt = Date() }
+            }
+    }
+
+    private func peerIsTyping() {
+        guard let peerTyping else { return }
+        typingUntil = Date().addingTimeInterval(6)
+        peerTyping.wrappedValue = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 6_100_000_000)
+            if Date() >= typingUntil { peerTyping.wrappedValue = false }
+        }
+    }
+}
+
+/// ฟองข้อความ "กำลังพิมพ์…" ของอีกฝั่ง
+struct TypingBubble: View {
+    let name: String
+    var body: some View {
+        HStack {
+            Text("กำลังพิมพ์…").font(.kBody).foregroundStyle(Theme.muted)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .accessibilityLabel("\(name) กำลังพิมพ์")
+            Spacer(minLength: 48)
+        }
     }
 }
 
 extension View {
-    func liveRoom(_ path: String, enabled: Bool = true, load: @escaping @MainActor () async -> Void) -> some View {
-        modifier(LiveRoom(path: path, enabled: enabled, load: load))
+    func liveRoom(_ path: String, enabled: Bool = true, peerTyping: Binding<Bool>? = nil, draft: String = "", load: @escaping @MainActor () async -> Void) -> some View {
+        modifier(LiveRoom(path: path, enabled: enabled, peerTyping: peerTyping, draft: draft, load: load))
     }
 }

@@ -101,13 +101,13 @@ function OrderPane({ o, next, busy, onBoard, onAdvance }: { o: ShopOrder; next?:
 
 /** แชทกับทีมงาน (เปิดเมื่อเลือกแถวซัพพอร์ต) — หัวห้องอยู่ใน SupportThread */
 function SupportPane({ onSeen }: { onSeen: () => void }) {
-  const { data, error, setError, load } = useSupport(onSeen);
+  const { data, error, setError, load, live } = useSupport(onSeen);
   if (!data) return error ? <div className="error">{error}</div> : <Loading />;
   return (
     <>
       <ErrorBox message={error} />
       <GrantBox data={data} reload={load} onError={setError} />
-      <AdminRoom data={data} reload={load} />
+      <AdminRoom data={data} reload={load} live={live} />
     </>
   );
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
-import { useLiveRoom } from "@/lib/chat-socket.ts";
+import { useLiveRoom, type LiveRoom } from "@/lib/chat-socket.ts";
 import { HelpEditLog, SupportThread, useMinutesLeft, type HelpEdit, type HelpGrant, type SupportMsg } from "@/components/SupportThread.tsx";
 import { timeTH } from "@/lib/api.ts";
 import type { CaseInfo } from "@/components/CaseHelp.tsx";
@@ -30,18 +30,19 @@ export function useSupport(onChange?: () => void) {
   useEffect(() => {
     load();
   }, [load]);
-  useLiveRoom("/shop/support/ws", load);
-  return { data, error, setError, load };
+  const live = useLiveRoom("/shop/support/ws", load);
+  return { live, data, error, setError, load };
 }
 
 /** ห้องแอดมินของร้าน (ใช้ทั้งหน้าแชทและหน้าซัพพอร์ต): เมนูช่วยเหลือ → แชท + แผง ＋ → ให้ดาวหลังปิดเคส */
-export function AdminRoom({ data, reload }: { data: Data; reload: () => unknown }) {
+export function AdminRoom({ data, reload, live }: { data: Data; reload: () => unknown; live?: LiveRoom }) {
   return (
     <SupportThread
       title={t("แอดมินกินแถวนี้")}
       sub={data.case?.open ? t("เคส #{0} · {1}", { 0: data.case.no, 1: t(data.case.title) }) : t("ตอบในเวลาทำการ 9:00–21:00")}
       messages={data.messages}
       peerSeen={data.peer_seen_at}
+      live={live}
       sendPath="/shop/support/messages"
       onSent={reload}
       placeholder={t("ข้อความถึงทีมงาน")}
@@ -147,7 +148,7 @@ function Scope({ compact = false }: { compact?: boolean }) {
 
 /** หน้า "ซัพพอร์ต" ของร้าน (Shop-Access): คุยกับทีมงาน · อนุญาตให้ช่วยตั้งค่า 1 ชม. · ดูทุกการแก้ */
 export default function SupportPage() {
-  const { data, error, setError, load } = useSupport();
+  const { data, error, setError, load, live } = useSupport();
   return (
     <div className="stack shop-support" style={{ gap: 20 }}>
       {data?.grant?.status === "granted" && <GrantBox data={data} reload={load} onError={setError} />}
@@ -161,7 +162,7 @@ export default function SupportPage() {
             <section className="shop-panel">
               <h2>{t("คุยกับทีมงาน")}</h2>
               {data.grant?.status === "requested" && <GrantBox data={data} reload={load} onError={setError} />}
-              <AdminRoom data={data} reload={load} />
+              <AdminRoom data={data} reload={load} live={live} />
             </section>
             <section className="shop-panel">
               <h2>{t("อนุญาตให้แอดมินช่วยตั้งค่า")}</h2>

@@ -39,3 +39,23 @@ export function rateLimit(name: string, limit: number, windowSec: number): Middl
     await next();
   };
 }
+
+const blockedUntil = new Map<string, number>();
+
+/** เหมือน rateLimit แต่ไม่ให้คนส่งรอตัวนับ (แชทต้องไว): นับหลังตอบ เกินแล้วคำขอถัดไปถึงโดนพัก */
+export function lateLimit(name: string, limit: number, windowSec: number): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    if (c.req.method === "GET") return next();
+    const key = `${name}:${await requesterKey(c)}`;
+    const t = now();
+    if ((blockedUntil.get(key) ?? 0) > t) return c.json({ error: "ทำรายการถี่เกินไป รอสักครู่แล้วลองใหม่" }, 429);
+    blockedUntil.delete(key);
+    c.executionCtx.waitUntil(
+      hit(c.env, key, limit, windowSec).then(
+        (ok) => void (ok || blockedUntil.set(key, t - (t % windowSec) + windowSec)),
+        () => {}
+      )
+    );
+    await next();
+  };
+}

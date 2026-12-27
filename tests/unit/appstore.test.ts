@@ -561,7 +561,7 @@ test("ร้านแจ้งและบล็อกลูกค้า: หน
   assert.notEqual((await buy()).json.code, "blocked_by_shop");
 });
 
-test("แจ้งรีวิว → แอดมินซ่อน: หายจากหน้าร้านและไม่นับดาว · แสดงคืนได้ · คำหยาบในแชทและรีวิวถูกแทนก่อนเก็บ", async () => {
+test("แจ้งรีวิว → แอดมินซ่อน: หายจากหน้าร้านและไม่นับดาว · แสดงคืนได้ · คำหยาบในรีวิวถูกแทนก่อนเก็บ แชทไม่กรอง", async () => {
   const owner = await login("owner@example.com");
   const shop = addShop(owner.id);
   const cust = await login("cust@example.com");
@@ -579,7 +579,7 @@ test("แจ้งรีวิว → แอดมินซ่อน: หาย�
   );
   const live = addOrder(shop, cust.id, "preparing");
   assert.equal((await call("POST", `/api/orders/${live}/messages`, { bearer: cust.access, body: { body: "เร็วหน่อยไอ้สัตว์" } })).status, 200);
-  assert.equal((raw.prepare("SELECT body FROM order_messages WHERE order_id = ?").get(live) as { body: string }).body, "เร็วหน่อย***");
+  assert.equal((raw.prepare("SELECT body FROM order_messages WHERE order_id = ?").get(live) as { body: string }).body, "เร็วหน่อยไอ้สัตว์");
 
   assert.equal((await call("POST", `/api/reviews/${o}/report`, { body: { reason: "x" } })).status, 401);
   assert.equal((await call("POST", `/api/reviews/${o}/report`, { bearer: owner.access, body: { reason: "ไม่จริง" } })).status, 200);

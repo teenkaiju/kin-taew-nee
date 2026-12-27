@@ -64,7 +64,8 @@
 
 วัดจาก log Cloudflare: CPU ต่อคำขอแค่ 1–5 ms แต่รวม 150–420 ms เพราะรอ D1 ทีละรอบ (ตัวคิวรีใน D1 ~0.2 ms)
 
-- `placement: smart` ใน wrangler.jsonc: worker หลักรันใกล้ D1 · Cloudflare ใช้เวลาวิเคราะห์สักพักหลัง deploy ก่อนย้าย
+- `placement.region: "aws:ap-east-1"` ใน wrangler.jsonc (27 ธ.ค. 2569): worker หลักรันที่ฮ่องกงข้าง D1 · เดิมใช้ `mode: "smart"` แต่วัดจาก log แล้วส่งข้อความยังใช้ 0.8–2.0 วินาที ทั้งที่ CPU ไม่ถึง 15 ms เพราะรอ D1 ทีละรอบข้ามประเทศ · ย้าย D1 ไปภูมิภาคอื่นต้องแก้ค่านี้ตาม
+- แชทไม่รอตัวนับกันบอท (`lateLimit` ใน `services/ratelimit.ts` นับหลังตอบ) และไม่รอส่งสัญญาณ
 - `/api/me` ถาม D1 ด้วย `batch` รอบเดียว · `/api/shop/badges` และ `/api/shop/orders` ถามพร้อมกัน (`Promise.all`)
 - หน้าแรกของลูกค้าที่เคยล็อกอินยิง `/favorites` และ `/orders/again` พร้อม `/me` (`src/lib/prefetch.ts`)
 - คำแปลอังกฤษ (`src/locales/en.ts`) และหน้ารองของลูกค้าแยกไฟล์ โหลดเมื่อใช้ · ไฟล์ JS แรก 128 KB → 40 KB (gzip)

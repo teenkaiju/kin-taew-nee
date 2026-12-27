@@ -12,6 +12,7 @@ struct AskView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var sentCount = 0
+    @State private var peerTyping = false
     @State private var heard: String?
     @State private var confirmBlock = false
     @State private var confirmDelete = false
@@ -49,7 +50,7 @@ struct AskView: View {
             ForEach(Safety.reasons, id: \.self) { r in Button(r) { Task { await report(r) } } }
         } message: { Text("ทีมงานจะเห็นข้อความล่าสุดในห้องนี้ ร้านไม่รู้ว่าใครแจ้ง") }
         .alert("ส่งเรื่องแล้ว", isPresented: $reported) { Button("ตกลง") {} } message: { Text("ขอบคุณที่แจ้ง ผู้ดูแลจะตรวจข้อความนี้") }
-        .liveRoom("/shops/\(shopId)/ask/ws", enabled: session.isLoggedIn) { await load() }
+        .liveRoom("/shops/\(shopId)/ask/ws", enabled: session.isLoggedIn, peerTyping: $peerTyping, draft: text) { await load() }
         .sensoryFeedback(.impact(weight: .light), trigger: sentCount)
         .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
     }
@@ -95,6 +96,7 @@ struct AskView: View {
                                 .padding(.bottom, joined ? -8 : 0)
                                 .id(m.id)
                         }
+                        if peerTyping { TypingBubble(name: name).id("typing") }
                     } else if error == nil {
                         ProgressView().padding(.top, 80)
                     }
@@ -106,6 +108,7 @@ struct AskView: View {
             }
             .defaultScrollAnchor(data?.messages.isEmpty == false ? .bottom : .top)
             .scrollDismissesKeyboard(.interactively)
+            .onChange(of: peerTyping) { _, on in if on { withAnimation { proxy.scrollTo("typing", anchor: .bottom) } } }
             .onChange(of: data?.messages.count) { _, _ in
                 if let last = data?.messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
             }

@@ -101,6 +101,9 @@
 .kc-msg.joined {
   margin-bottom: -8px;
 }
+.bubble.joined {
+  margin-bottom: -4px;
+}
 .kc-receipt {
   display: inline-flex;
   align-items: center;
@@ -121,6 +124,7 @@
   color: inherit;
 }
 .kc-row-last .kc-receipt,
+.adm-pick .kc-receipt,
 .ph-chat .kc-receipt,
 .shop-chat-row .kc-receipt {
   margin-right: 4px;
