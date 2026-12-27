@@ -72,7 +72,7 @@ demo.get(
     const status = c.req.query("status") ?? "pending";
     const { results } = await c.env.DB.prepare(
       `SELECT s.id, s.name, s.description, s.phone, s.lat, s.lng, s.status, s.admin_note, s.cuisine, s.created_at, s.approved_at,
-         s.accept_pickup, s.accept_delivery, s.accept_dinein, s.image_key,
+         s.accept_pickup, s.accept_delivery, s.accept_dinein, s.image_key, s.token_balance,
          u.email AS owner_email, u.name AS owner_name,
          (SELECT COUNT(*) FROM menu_items m WHERE m.shop_id = s.id AND m.deleted_at IS NULL) AS menu_count
        FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.status = ? AND s.demo_only = 1 ORDER BY s.created_at`
@@ -330,6 +330,10 @@ demo.get(
 demo.get(
   "/tasks/done",
   only((c) => c.json({ done: [], demo: true }))
+);
+demo.get(
+  "/customer-codes",
+  only((c) => c.json({ codes: [], demo: true }))
 );
 demo.get(
   "/search",

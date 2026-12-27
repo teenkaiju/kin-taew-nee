@@ -8,7 +8,7 @@ import DisputesPage from "./pages/DisputesPage.tsx";
 import DisputeDetailPage from "./pages/DisputeDetailPage.tsx";
 import BillingPage from "./pages/BillingPage.tsx";
 import BannersPage from "./pages/BannersPage.tsx";
-import CodesPage from "./pages/CodesPage.tsx";
+import CodesHub from "./pages/CodesHub.tsx";
 import SupportPage from "./pages/SupportPage.tsx";
 import HelpPage from "./pages/HelpPage.tsx";
 import AuditPage from "./pages/AuditPage.tsx";
@@ -161,12 +161,7 @@ export default function AdminApp({ path }: { path: string }) {
       case "/admin/topups":
         return <BillingPage view="topups" />;
       case "/admin/codes":
-        return (
-          <>
-            <BillingPage view="shopcodes" />
-            <CodesPage />
-          </>
-        );
+        return <CodesHub />;
       case "/admin/invite":
         return (
           <>

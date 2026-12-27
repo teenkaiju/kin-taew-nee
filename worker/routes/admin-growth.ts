@@ -8,6 +8,7 @@ import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { notify } from "../services/notify.ts";
 import { unseal } from "../lib/vault.ts";
 import { getInviteSettings, platformSpendThisMonth, saveInviteSettings } from "../services/invite.ts";
+import { cleanCustomerCode, createCustomerCode, listCustomerCodes } from "../services/customer-codes.ts";
 import { DUE_SQL, dueOrders, recordPayback, todayCutoff } from "../services/payback.ts";
 import { bkkMonthStart, cleanInviteSettings, inviteLive } from "../../shared/invite.ts";
 import { PROBLEM_CATEGORIES } from "../../shared/problems.ts";
@@ -38,6 +39,30 @@ g.put("/invite", async (c) => {
   if ("error" in patch) return c.json(patch, 400);
   await saveInviteSettings(c.env, patch);
   return c.json({ settings: await getInviteSettings(c.env) });
+});
+
+// ---------- โค้ดแจกลูกค้า (แพลตฟอร์มออกส่วนลด) ----------
+g.get("/customer-codes", async (c) => c.json({ codes: await listCustomerCodes(c.env) }));
+
+g.post("/customer-codes", async (c) => {
+  const v = cleanCustomerCode(await c.req.json<Record<string, unknown>>().catch(() => ({})));
+  if ("error" in v) return c.json(v, 400);
+  const err = await createCustomerCode(c.env, v);
+  if (err) return c.json(err, 409);
+  c.set("audit", { detail: `ออกโค้ดแจกลูกค้า ${v.code}: ลด ${v.amount / 100} บาท ครบ ${v.min_order / 100} บาท ${v.max_uses} คน` });
+  return c.json({ codes: await listCustomerCodes(c.env) });
+});
+
+/** เปิด/ปิดโค้ด: { active } · ออเดอร์ที่ใช้ไปแล้วไม่เปลี่ยน */
+g.post("/customer-codes/:id/active", async (c) => {
+  const { active } = await c.req.json<{ active?: unknown }>().catch(() => ({}) as { active?: unknown });
+  if (typeof active !== "boolean") return c.json({ error: "ระบุว่าจะเปิดหรือปิด" }, 400);
+  const r = await c.env.DB.prepare("UPDATE platform_codes SET active = ? WHERE id = ? AND kind = 'admin' AND owner_user_id IS NULL RETURNING code")
+    .bind(active ? 1 : 0, c.req.param("id"))
+    .first<{ code: string }>();
+  if (!r) return c.json({ error: "ไม่พบโค้ดนี้" }, 404);
+  c.set("audit", { detail: `${active ? "เปิด" : "ปิด"}โค้ดแจกลูกค้า ${r.code}` });
+  return c.json({ codes: await listCustomerCodes(c.env) });
 });
 
 // ---------- โอนคืนร้าน ----------

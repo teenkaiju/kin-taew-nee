@@ -6,6 +6,7 @@ import { t, locale } from "@/lib/i18n.ts";
 import { reducedMotion, toast } from "@/lib/motion.tsx";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
 import { ask } from "../components/Ask.tsx";
+import { AdjustTokens } from "../components/AdjustTokens.tsx";
 import { askFeePaid, askFeeReject, askTopupReject } from "../lib/money-ask.ts";
 import { giftText, SignupCard } from "@/features/shop/components/SignupCard.tsx";
 import { slipCheckLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
@@ -210,6 +211,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
             </div>
           )}
         </section>
+        <AdjustTokens />
       </>
     );
   // ต่อท้ายหน้าโค้ดและหน้าชวนเพื่อน
@@ -384,7 +386,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
         </div>
       </section>
 
-      <AdjustForm onDone={(m) => (toast(m), load())} onError={setError} />
+      <AdjustTokens />
     </>
   );
 }
@@ -594,56 +596,6 @@ function ReferralForm({ settings, onSaved, onError }: { settings: BillingSetting
         </button>
       </div>
       <span className="adm-help">{t("จ่ายครั้งเดียวต่อร้านใหม่ เมื่อร้านใหม่ได้รับอนุมัติและขายสำเร็จครบ · ใส่ 0 = ปิดการชวน")}</span>
-    </section>
-  );
-}
-
-function AdjustForm({ onDone, onError }: { onDone: (m: string) => void; onError: (m: string) => void }) {
-  const [shops, setShops] = useState<{ id: string; name: string }[]>([]);
-  const [shopId, setShopId] = useState("");
-  const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
-  useEffect(() => {
-    api<{ shops: { id: string; name: string }[] }>("/admin/shops?status=approved").then((r) => setShops(r.shops));
-  }, []);
-  async function save() {
-    try {
-      await api(`/admin/shops/${shopId}/tokens`, { method: "POST", json: { amount: Number(amount), note } });
-      setAmount("");
-      setNote("");
-      onDone(t("ปรับ Token แล้ว"));
-    } catch (e: any) {
-      onError(e.message);
-    }
-  }
-  return (
-    <section className="adm-card" aria-labelledby="adjust-h">
-      <h2 id="adjust-h">{t("ปรับ Token ด้วยมือ")}</h2>
-      <span className="adm-help">{t("เช่น ให้เครดิตฟรีร้านใหม่ หรือแก้รายการผิด (ใส่ลบเพื่อหัก) — บันทึกลงสมุดบัญชีร้านเสมอ")}</span>
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
-        <label className="field">
-          {t("ร้าน")}
-          <select className="input" value={shopId} onChange={(e) => setShopId(e.target.value)}>
-            <option value="">{t("เลือกร้าน")}</option>
-            {shops.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          {t("จำนวน (+/−)")}
-          <input className="input" type="number" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        </label>
-        <label className="field">
-          {t("เหตุผล")}
-          <input className="input" value={note} maxLength={100} onChange={(e) => setNote(e.target.value)} />
-        </label>
-      </div>
-      <button className="btn" style={{ alignSelf: "flex-start" }} disabled={!shopId || !amount || !note} onClick={save}>
-        {t("บันทึก")}
-      </button>
     </section>
   );
 }

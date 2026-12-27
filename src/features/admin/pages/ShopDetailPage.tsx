@@ -319,7 +319,7 @@ function Money({ d }: { d: Data }) {
       <section className="adm-section" aria-labelledby="tok-h">
         <div className="adm-card-head">
           <h2 id="tok-h">{t("Token คงเหลือ {0}", { 0: num(s.tokens) })}</h2>
-          <Link className="btn sm" href="/admin/billing">
+          <Link className="btn sm" href={`/admin/topups?shop=${s.id}`}>
             {t("ปรับ Token ด้วยมือ")}
           </Link>
         </div>

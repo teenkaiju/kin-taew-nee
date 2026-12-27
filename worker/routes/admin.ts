@@ -41,7 +41,7 @@ admin.get("/shops", async (c) => {
   const status = c.req.query("status") ?? "pending";
   const { results } = await c.env.DB.prepare(
     `SELECT s.id, s.name, s.description, s.phone, s.lat, s.lng, s.status, s.admin_note, s.cuisine, s.created_at, s.approved_at,
-       s.accept_pickup, s.accept_delivery, s.accept_dinein, s.image_key, s.signup_code,
+       s.accept_pickup, s.accept_delivery, s.accept_dinein, s.image_key, s.signup_code, s.token_balance,
        (SELECT k.months FROM shop_codes k WHERE k.code = s.signup_code) AS code_months,
        (SELECT k.tokens FROM shop_codes k WHERE k.code = s.signup_code) AS code_tokens,
        u.email AS owner_email, u.name AS owner_name,

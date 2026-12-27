@@ -49,6 +49,7 @@ import { pickupSlots } from "../../shared/queue.ts";
 import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
 import { applyCode, publicCodes } from "../services/discounts.ts";
 import { applyPlatformCode, onPlatformOrderCompleted, type PlatformApplied } from "../services/invite.ts";
+import { customerCodeOver } from "../services/customer-codes.ts";
 import { dietNote, parseDiet } from "../../shared/diet.ts";
 import { comboable, livePromos, publicPromos } from "../services/promos.ts";
 import { applyPromos, comboIdOf, type ComboConfig, type PromoLine } from "../../shared/promo.ts";
@@ -456,6 +457,13 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
       )
     );
   await c.env.DB.batch(stmts);
+  if (r.platform?.codeId && (await customerCodeOver(c.env, r.platform.codeId, id, t))) {
+    await c.env.DB.batch([
+      c.env.DB.prepare("DELETE FROM order_items WHERE order_id = ?").bind(id),
+      c.env.DB.prepare("DELETE FROM orders WHERE id = ?").bind(id),
+    ]);
+    return c.json({ error: "โค้ดนี้มีคนใช้ครบแล้ว" }, 409);
+  }
   // ออเดอร์ฟรีไม่นับเป็นออเดอร์จากโฆษณา = ไม่หัก Token
   if (input.fromAd === true && !free) await markAdOrder(c.env, id, r.shop.id, user.id);
   if (free) {

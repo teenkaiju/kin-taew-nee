@@ -1,0 +1,5 @@
+-- โค้ดที่แอดมินแจกลูกค้าทุกคน (platform_codes kind 'admin' ไม่มีเจ้าของ): ใช้ได้กี่คน และเปิดปิดได้
+-- โค้ดรางวัลชวนเพื่อนเดิมไม่เปลี่ยน (max_uses NULL = ใช้ได้ครั้งเดียว)
+ALTER TABLE platform_codes ADD COLUMN max_uses INTEGER;
+ALTER TABLE platform_codes ADD COLUMN active INTEGER NOT NULL DEFAULT 1;
+CREATE INDEX IF NOT EXISTS idx_orders_platform_code ON orders (platform_code_id) WHERE platform_code_id IS NOT NULL;

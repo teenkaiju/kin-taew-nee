@@ -292,7 +292,9 @@ x.post("/account/codes", rateLimit("save_code", 30, 600), async (c) => {
     .bind(...(shopId ? [code, shopId] : [code]))
     .all<{ id: string }>();
   if (d.results.length !== 1) {
-    const p = await c.env.DB.prepare("SELECT 1 FROM platform_codes WHERE code = ? AND owner_user_id = ?").bind(code, c.var.user!.id).first();
+    const p = await c.env.DB.prepare("SELECT 1 FROM platform_codes WHERE code = ? AND (owner_user_id = ? OR (owner_user_id IS NULL AND active = 1))")
+      .bind(code, c.var.user!.id)
+      .first();
     const inv = await c.env.DB.prepare("SELECT 1 FROM users WHERE invite_code = ?").bind(code).first();
     if (p || inv) return c.json({ error: "โค้ดนี้ใส่ตอนสั่งอาหารได้เลย ไม่ต้องเก็บ" }, 409);
     return c.json({ error: d.results.length > 1 ? "มีหลายร้านใช้โค้ดนี้ เก็บจากหน้าร้านแทน" : "ไม่พบโค้ดนี้" }, 404);

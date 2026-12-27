@@ -102,7 +102,7 @@ export function auditKind(method: string, path: string): { kind: string; target_
   if (/^\/(settings|topups|billing|fees|banners)/.test(p)) return { kind: "tokens" };
   if ((m = p.match(/^\/support\/([^/]+)/))) return { kind: "support", target_type: "shop", target_id: m[1] };
   if ((m = p.match(/^\/team-chats\/([^/]+)/))) return { kind: "support", target_type: "user", target_id: m[1] };
-  if (/^\/codes/.test(p)) return { kind: "codes" };
+  if (/^\/(discount-|customer-|shop-)?codes/.test(p)) return { kind: "codes" };
   if ((m = p.match(/^\/places(?:\/([^/]+))?/))) return { kind: "place", target_type: "place", target_id: m[1] };
   if (/^\/invite/.test(p)) return { kind: "invite" };
   if (/^\/paybacks/.test(p)) return { kind: "payback" };
