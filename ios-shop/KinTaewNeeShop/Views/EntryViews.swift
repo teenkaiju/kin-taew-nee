@@ -374,12 +374,14 @@ struct JoinView: View {
     }
 }
 
-/// สมัครเปิดร้าน 3 ขั้น: ข้อมูลร้าน → รับเงิน → ตำแหน่ง แล้วส่งให้ทีมงานตรวจ · ถอยขั้นแล้วค่าที่กรอกยังอยู่
+/// สมัครเปิดร้าน: ใส่โค้ด (ข้ามได้) → 3 ขั้น ข้อมูลร้าน → รับเงิน → ตำแหน่ง แล้วส่งให้ทีมงานตรวจ · ถอยขั้นแล้วค่าที่กรอกยังอยู่
 struct RegisterView: View {
     let onBack: () -> Void
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var store: ShopStore
-    @State private var step = 1
+    /// 0 = หน้าใส่โค้ดก่อนขั้นที่ 1
+    @State private var step = 0
+    @State private var gift: SignupGift?
     @State private var name = ""
     @State private var phone = ""
     @State private var cuisine = ""
@@ -396,8 +398,24 @@ struct RegisterView: View {
     private var ready: Bool { step == 1 ? filled(name) : step == 2 ? filled(ppId) && filled(ppName) : true }
 
     var body: some View {
+        if step == 0 {
+            CodeStep(start: ref, onBack: onBack) { code, g in
+                ref = code
+                gift = g
+                go(1)
+            }
+        } else {
+            form
+        }
+    }
+
+    private var form: some View {
         AuthStage(mood: error == nil ? .idle : .error, steps: AuthSteps(names: ["ข้อมูลร้าน", "รับเงิน", "ตำแหน่งร้าน"], now: step), roomy: true) {
-            AuthHead(title: ["ร้านของคุณ", "เงินเข้าบัญชีไหน", "ร้านอยู่ตรงไหน"][step - 1], sub: "ขั้นที่ \(step) จาก 3", step: step) { step > 1 ? go(step - 1) : onBack() }
+            AuthHead(title: ["ร้านของคุณ", "เงินเข้าบัญชีไหน", "ร้านอยู่ตรงไหน"][step - 1], sub: "ขั้นที่ \(step) จาก 3", step: step) { go(step - 1) }
+            if let gift, step < 3 {
+                Text(gift.isInvite ? gift.text : "\(gift.text) · \(gift.code ?? "")").font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ok)
+                    .padding(.horizontal, 12).padding(.vertical, 5).background(Theme.okBg, in: Capsule())
+            }
             switch step {
             case 1: info
             case 2: money
@@ -454,8 +472,7 @@ struct RegisterView: View {
 
     @ViewBuilder private var place: some View {
         PinMap(value: $pin)
-        AuthField(label: "โค้ดจากทีมงานหรือร้านเพื่อน", text: $ref, hint: "เช่น K7M2QX", note: "มีผลเมื่อทีมงานอนุมัติร้าน ไม่มีโค้ดเว้นว่างได้", optional: true)
-            .textInputAutocapitalization(.characters).autocorrectionDisabled()
+        if let gift { GiftRow(gift: gift, note: "ส่งไปพร้อมใบสมัคร") { go(0) } }
     }
 
     private func go(_ n: Int) {
@@ -478,6 +495,226 @@ struct RegisterView: View {
                 ])
                 await session.reload()
                 await store.load()
+            } catch { self.error = userMessage(error) }
+            busy = false
+        }
+    }
+}
+
+/// ของที่ร้านใหม่ได้จากโค้ด: ฟรีกี่เดือน และ/หรือกี่ Token ตามที่แอดมินตั้ง · invite = รหัสชวนจากร้านเพื่อน
+struct SignupGift: Decodable, Equatable {
+    let kind: String
+    var code: String?
+    var months: Int?
+    var tokens: Int?
+    var title: String?
+
+    var isInvite: Bool { kind == "invite" }
+    /// "ฟรี 6 เดือน + 200 Token"
+    var text: String {
+        if isInvite { return "ร้านเพื่อนชวนมา" }
+        return [(months ?? 0) > 0 ? "ฟรี \(months ?? 0) เดือน" : nil, (tokens ?? 0) > 0 ? "\(num(tokens ?? 0)) Token" : nil]
+            .compactMap { $0 }.joined(separator: " + ")
+    }
+}
+
+/// การ์ดบอกของที่ได้ เปลี่ยนตามโค้ด · base = เดือนฟรีของร้านใหม่ทุกร้าน (nil = ยังไม่รู้)
+private struct SignupCard: View {
+    let base: Int?
+    let gift: SignupGift?
+
+    private var free: SignupGift? { gift?.isInvite == false ? gift : nil }
+    private var months: Int { free?.months ?? 0 }
+    private var tokens: Int { free?.tokens ?? 0 }
+    private var usual: Int { base ?? 0 }
+    private var showMonths: Bool { free == nil ? usual > 0 : months > 0 }
+    private var over: String {
+        if let free { return free.title.flatMap { $0.isEmpty ? nil : $0 } ?? "โค้ด \(free.code ?? "") ให้คุณ" }
+        return usual > 0 ? "ร้านใหม่ทุกร้านใช้ฟรี" : "ค่าสมัครเปิดร้าน"
+    }
+    private var under: String {
+        var a: [String] = []
+        if free != nil, usual > 0 {
+            if months > usual { a.append("แทนช่วงฟรีปกติ \(usual) เดือน") } else if months > 0 { a.append("ร้านใหม่ทุกร้านได้ฟรี \(usual) เดือนอยู่แล้ว") } else { a.append("และใช้ฟรี \(usual) เดือนเหมือนทุกร้าน") }
+        }
+        if tokens > 0 { a.append("Token ใช้ลงโฆษณาในแอป") }
+        a.append(gift?.isInvite == true ? "ร้านเพื่อนที่ชวนจะได้ Token เมื่อร้านคุณขายได้ตามเงื่อนไข" : "เริ่มเมื่อทีมงานอนุมัติร้าน")
+        return a.joined(separator: " · ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(over).font(.noto(16, .callout))
+                let both = months > 0 && tokens > 0
+                HStack(alignment: .firstTextBaseline, spacing: 24) {
+                    if showMonths { big("\(free == nil ? usual : months)", both ? "เดือนฟรี" : "เดือน", both) }
+                    if tokens > 0 { big(num(tokens), "Token", both) }
+                    if free == nil, usual == 0 { big("ฟรี", "", false) }
+                }
+            }
+            .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 12)
+            Line().stroke(.white.opacity(0.45), style: StrokeStyle(lineWidth: 2, dash: [6, 5])).frame(height: 2)
+            Text(under).font(.kSubheadline).padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 16)
+        }
+        .foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
+        .background(gift == nil ? Theme.shop : Theme.ok, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .animation(.easeOut(duration: 0.3), value: gift)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func big(_ n: String, _ unit: String, _ small: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(n).font(.noto(small ? 50 : 68, .largeTitle, .bold)).lineLimit(1).minimumScaleFactor(0.5).contentTransition(.numericText())
+            if !unit.isEmpty { Text(unit).font(.noto(20, .title3, .semibold)).lineLimit(1) }
+        }
+    }
+
+    private struct Line: Shape {
+        func path(in r: CGRect) -> Path {
+            Path { $0.move(to: CGPoint(x: 0, y: r.midY)); $0.addLine(to: CGPoint(x: r.width, y: r.midY)) }
+        }
+    }
+}
+
+/// ผลตรวจโค้ด
+private enum CodeState: Equatable {
+    case idle, checking, bad(String), good(SignupGift)
+    var gift: SignupGift? { if case let .good(g) = self { return g } else { return nil } }
+}
+
+/// ช่องใส่โค้ด ตรวจให้หลังหยุดพิมพ์
+private struct SignupCodeField: View {
+    @Binding var code: String
+    @Binding var state: CodeState
+    var note = "มีผลเมื่อทีมงานอนุมัติร้าน ไม่มีโค้ดเว้นว่างได้"
+
+    private var below: String {
+        switch state {
+        case .idle, .bad: return note
+        case .checking: return "กำลังเช็กโค้ด…"
+        case let .good(g): return g.isInvite ? "ใช้ได้ เป็นรหัสชวนจากร้านเพื่อน" : "ใช้โค้ดนี้ได้"
+        }
+    }
+    private var problem: String? { if case let .bad(m) = state { return m } else { return nil } }
+
+    var body: some View {
+        AuthField(label: "โค้ดจากทีมงานหรือร้านเพื่อน", text: $code, hint: "เช่น K7M2QX", note: below, error: problem)
+            .textInputAutocapitalization(.characters).autocorrectionDisabled()
+            .onChange(of: code) { _, v in
+                let clean = String(v.uppercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(12))
+                if clean != v { code = clean }
+            }
+            .task(id: code) { await check() }
+    }
+
+    private func check() async {
+        let value = code
+        if value.isEmpty { state = .idle; return }
+        state = .checking
+        guard (try? await Task.sleep(nanoseconds: 500_000_000)) != nil else { return }
+        do {
+            var g: SignupGift = try await APIClient.shared.post("/shop/code-check", json: ["ref_code": value])
+            g.code = value
+            if !Task.isCancelled { state = .good(g) }
+        } catch {
+            if !Task.isCancelled { state = userMessage(error).map { .bad($0) } ?? .idle }
+        }
+    }
+}
+
+/// หน้าก่อนขั้นที่ 1: การ์ดเปลี่ยนตามโค้ด · ไม่มีโค้ดข้ามได้
+private struct CodeStep: View {
+    private struct Offer: Decodable { let freeMonths: Int }
+    let start: String
+    let onBack: () -> Void
+    let onNext: (String, SignupGift?) -> Void
+    @State private var code = ""
+    @State private var state = CodeState.idle
+    @State private var base: Int?
+
+    var body: some View {
+        AuthStage(roomy: true) {
+            AuthHead(title: "มีโค้ดเปิดร้านไหม", sub: "ไม่มีก็เปิดร้านได้ ข้ามไปได้เลย", onBack: onBack)
+            SignupCard(base: base, gift: state.gift)
+            SignupCodeField(code: $code, state: $state, note: "ลืมใส่ตอนนี้ ใส่ทีหลังได้ก่อนร้านอนุมัติ")
+            AuthFoot {
+                Button(state.gift != nil ? "ใช้โค้ดแล้วไปต่อ" : code.isEmpty ? "ไม่มีโค้ด เริ่มกรอกเลย" : "ข้ามโค้ดนี้ แล้วไปต่อ") {
+                    onNext(state.gift == nil ? "" : code, state.gift)
+                }
+                .buttonStyle(AuthButton(busy: state == .checking)).disabled(state == .checking)
+            }
+        }
+        .onAppear { if code.isEmpty { code = start } }
+        .task {
+            if let r: Offer = try? await APIClient.shared.get("/shop/signup-offer") { base = r.freeMonths }
+        }
+    }
+}
+
+/// สรุปโค้ดก่อนส่งใบสมัคร และในหน้ารออนุมัติ
+private struct GiftRow: View {
+    let gift: SignupGift
+    let note: String
+    let onChange: () -> Void
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(gift.text).font(.noto(16, .callout, .semibold))
+                Text([gift.isInvite ? nil : gift.code, note].compactMap { $0 }.joined(separator: " · ")).font(.kSubheadline)
+            }
+            Spacer(minLength: 0)
+            Button("เปลี่ยนโค้ด", action: onChange).font(.kSubheadline.weight(.semibold)).underline().frame(minHeight: 44)
+        }
+        .foregroundStyle(Theme.ok).padding(.horizontal, 16).padding(.vertical, 12)
+        .background(Theme.okBg, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+}
+
+/// หน้ารออนุมัติ: โค้ดที่ใช้อยู่ หรือใส่โค้ดที่ลืมใส่ตอนสมัคร
+private struct PendingCode: View {
+    private struct Reply: Decodable { let code: SignupGift? }
+    @State private var loaded = false
+    @State private var now: SignupGift?
+    @State private var editing = false
+    @State private var value = ""
+    @State private var state = CodeState.idle
+    @State private var busy = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if loaded {
+                Text("โค้ดตอนเปิดร้าน").font(.kHeadline)
+                if let now, !editing {
+                    GiftRow(gift: now, note: "มีผลเมื่อทีมงานอนุมัติร้าน") { editing = true }
+                } else {
+                    if let g = state.gift { SignupCard(base: nil, gift: g) }
+                    SignupCodeField(code: $value, state: $state)
+                    if let error { Text(error).font(.kSubheadline).foregroundStyle(Theme.bad) }
+                    Button("ใช้โค้ดนี้") { save() }.buttonStyle(SecondaryButtonStyle()).disabled(busy || state.gift == nil)
+                    if editing { Button("ใช้โค้ดเดิม") { editing = false }.font(.kSubheadline).frame(minHeight: 44) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .task {
+            if let r: Reply = try? await APIClient.shared.get("/shop/signup-code") {
+                now = r.code
+                loaded = true
+            }
+        }
+    }
+
+    private func save() {
+        busy = true
+        error = nil
+        Task {
+            do {
+                let r: Reply = try await APIClient.shared.call("PUT", "/shop/signup-code", ["ref_code": value])
+                now = r.code
+                editing = false
+                value = ""
             } catch { self.error = userMessage(error) }
             busy = false
         }
@@ -543,6 +780,7 @@ struct PendingView: View {
                     stepRow("เปิดร้าน", "ร้านขึ้นในหน้าแรกของลูกค้าแถว มจพ", done: false)
                 }
                 .card()
+                if shop.status != "rejected" { PendingCode() }
                 Text("ระหว่างรอ เตรียมร้านได้เลย").font(.kHeadline)
                 prep("ลงเมนูและราคา", items.map { $0 > 0 ? "ลงแล้ว \($0) รายการ" : "ยังไม่ได้ลง" } ?? "", "fork.knife") { router.tab = .menu }
                 prep("ตั้งเวลาเปิด-ปิด", shop.hours?.days.contains { !$0.isEmpty } == true ? "ตั้งแล้ว" : "ยังไม่ได้ตั้ง", "clock") { router.open(url: "/shop/settings") }

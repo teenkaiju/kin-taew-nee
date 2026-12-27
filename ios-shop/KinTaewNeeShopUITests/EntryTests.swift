@@ -13,7 +13,7 @@ final class EntryTests: XCTestCase {
 
     func testPickStaffThenSignIn() { pick("เป็นพนักงาน", hint: "เตรียมรหัสเชิญ", opens: "ใส่รหัสเชิญ", "join") }
 
-    func testPickNewShopThenSignIn() { pick("เปิดร้านใหม่", hint: "กรอก 3 ขั้น", opens: "ร้านของคุณ", "register") }
+    func testPickNewShopThenSignIn() { pick("เปิดร้านใหม่", hint: "กรอก 3 ขั้น", opens: "มีโค้ดเปิดร้านไหม", "register") }
 
     private func pick(_ choice: String, hint: String, opens title: String, _ name: String) {
         // เข้าเป็น shop5 แล้วออกจากระบบ ให้เหลือหน้าเข้าสู่ระบบจริง (token ของเทสต์ก่อนหน้าค้างใน Keychain)
@@ -57,6 +57,9 @@ final class EntryTests: XCTestCase {
     /// สมัครร้าน 3 ขั้น: ค่าที่กรอกยังอยู่ตอนถอยขั้น · และหน้าอื่นที่ต้องดูด้วยตา
     func testRegisterSteps() {
         gate("register")
+        XCTAssertTrue(text("มีโค้ดเปิดร้านไหม").waitForExistence(timeout: 20), "ไม่เห็นหน้าใส่โค้ด · บนจอ: " + screen())
+        shot("52-register-0-code")
+        tap(app.buttons["ไม่มีโค้ด เริ่มกรอกเลย"], "ข้ามโค้ด")
         type("ชื่อร้าน", "Pa Daeng")
         shot("52-register-1")
         tap(app.buttons["ต่อไป: รับเงิน"], "ต่อไป")

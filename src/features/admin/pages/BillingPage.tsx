@@ -6,6 +6,7 @@ import { t, locale } from "@/lib/i18n.ts";
 import { reducedMotion, toast } from "@/lib/motion.tsx";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
 import { ask } from "../components/Ask.tsx";
+import { giftText, SignupCard } from "@/features/shop/components/SignupCard.tsx";
 import { slipCheckLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
 
 type Settings = {
@@ -226,7 +227,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
           <IssuerForm settings={data.settings} onSaved={() => (toast(t("บันทึกบัญชีรับเงินแล้ว")), load())} onError={setError} />
           <BillingSwitch settings={data.settings} onSaved={load} onError={setError} />
           <GraceForm settings={data.settings} onSaved={() => (toast(t("บันทึกการตั้งค่าแล้ว")), load())} onError={setError} />
-          <ShopCodes onError={setError} />
+          <ShopCodes base={data.settings.free_months} onError={setError} />
           <ReferralForm settings={data.settings} onSaved={() => (toast(t("บันทึกการตั้งค่าแล้ว")), load())} onError={setError} />
         </div>
       </>
@@ -654,12 +655,12 @@ function AdjustForm({ onDone, onError }: { onDone: (m: string) => void; onError:
   );
 }
 
-type ShopCode = { code: string; months: number; max_shops: number; expires_at: number | null; active: number; used: number };
+type ShopCode = { code: string; months: number; tokens: number; title: string; max_shops: number; expires_at: number | null; active: number; used: number };
 
-/** โค้ดใช้ฟรีที่ร้านใหม่ใส่ตอนสมัคร · มีผลตอนอนุมัติร้าน */
-function ShopCodes({ onError }: { onError: (m: string | null) => void }) {
+/** โค้ดที่ร้านใหม่ใส่ตอนสมัคร ตั้งของที่ได้เอง เห็นการ์ดตัวอย่างทันที · มีผลตอนอนุมัติร้าน */
+function ShopCodes({ base, onError }: { base: number; onError: (m: string | null) => void }) {
   const [codes, setCodes] = useState<ShopCode[] | null>(null);
-  const [f, setF] = useState({ code: "", months: "3", max_shops: "20", days: "30" });
+  const [f, setF] = useState({ code: "", title: "", months: "6", tokens: "0", max_shops: "20", days: "30" });
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     api<{ codes: ShopCode[] }>("/admin/shop-codes")
@@ -694,30 +695,47 @@ function ShopCodes({ onError }: { onError: (m: string | null) => void }) {
   );
   return (
     <section className="adm-card" aria-labelledby="codes-h">
-      <h2 id="codes-h">{t("โค้ดใช้ฟรีสำหรับร้านใหม่")}</h2>
-      <div className="adm-actions" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
-        {field("code", t("โค้ด"), false)}
-        {field("months", t("ฟรีกี่เดือน"))}
-        {field("max_shops", t("ใช้ได้กี่ร้าน"))}
-        {field("days", t("หมดเขตในกี่วัน"))}
-        <button
-          className="btn primary"
-          disabled={busy || f.code.length < 4}
-          onClick={async () => {
-            if (await send("/admin/shop-codes", f, t("ออกโค้ด {0} แล้ว", { 0: f.code }))) setF({ ...f, code: "" });
-          }}
-        >
-          {t("ออกโค้ด")}
-        </button>
+      <h2 id="codes-h">{t("โค้ดสำหรับร้านใหม่")}</h2>
+      <div className="adm-codes">
+        <div className="adm-actions" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
+          {field("code", t("โค้ด"), false)}
+          <label className="field" style={{ flex: "2 1 220px" }}>
+            {t("ข้อความบนการ์ด (ไม่บังคับ)")}
+            <input
+              className="input"
+              value={f.title}
+              maxLength={40}
+              placeholder={t("เช่น ต้อนรับร้านหลังมอ")}
+              onChange={(e) => setF({ ...f, title: e.target.value })}
+            />
+          </label>
+          {field("months", t("ฟรีกี่เดือน (0 = ไม่ให้)"))}
+          {field("tokens", t("ได้กี่ Token (0 = ไม่ให้)"))}
+          {field("max_shops", t("ใช้ได้กี่ร้าน"))}
+          {field("days", t("หมดเขตในกี่วัน"))}
+          <button
+            className="btn primary"
+            disabled={busy || f.code.length < 4 || !(Number(f.months) || Number(f.tokens))}
+            onClick={async () => {
+              if (await send("/admin/shop-codes", f, t("ออกโค้ด {0} แล้ว", { 0: f.code }))) setF({ ...f, code: "", title: "" });
+            }}
+          >
+            {t("ออกโค้ด")}
+          </button>
+        </div>
+        <div className="adm-codes-look">
+          <span className="adm-help">{t("การ์ดที่ร้านเห็น")}</span>
+          <SignupCard base={base} gift={{ kind: "free", code: f.code || "CODE", months: Number(f.months), tokens: Number(f.tokens), title: f.title.trim() }} />
+        </div>
       </div>
-      <span className="adm-help">{t("ร้านใส่ตอนสมัคร มีผลเมื่อคุณอนุมัติร้าน ถ้าช่วงฟรีของร้านใหม่ทุกร้านมากกว่า จะได้จำนวนที่มากกว่า")}</span>
+      <span className="adm-help">{t("ร้านใส่ตอนสมัคร มีผลเมื่อคุณอนุมัติร้าน เดือนฟรีไม่บวกกับช่วงฟรีปกติ ใช้จำนวนที่มากกว่า ส่วน Token เข้าร้านครั้งเดียว")}</span>
       {codes && codes.length > 0 && (
         <div className="adm-tbl-wrap">
           <table className="adm-tbl soft">
             <thead>
               <tr>
                 <th>{t("โค้ด")}</th>
-                <th>{t("ฟรี")}</th>
+                <th>{t("ได้อะไร")}</th>
                 <th>{t("ใช้แล้ว")}</th>
                 <th>{t("หมดเขต")}</th>
                 <th className="r">{t("สถานะ")}</th>
@@ -728,8 +746,9 @@ function ShopCodes({ onError }: { onError: (m: string | null) => void }) {
                 <tr key={k.code}>
                   <td>
                     <strong>{k.code}</strong>
+                    {k.title && <div className="adm-help">{k.title}</div>}
                   </td>
-                  <td>{t("{0} เดือน", { 0: k.months })}</td>
+                  <td>{giftText({ kind: "free", months: k.months, tokens: k.tokens })}</td>
                   <td>{t("{0} จาก {1} ร้าน", { 0: n(k.used), 1: n(k.max_shops) })}</td>
                   <td>
                     {k.expires_at ? new Date(k.expires_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "2-digit" }) : "–"}

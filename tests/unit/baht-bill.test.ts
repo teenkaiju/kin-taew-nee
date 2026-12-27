@@ -16,6 +16,7 @@ import {
   setBilling,
   tellBills,
 } from "../../worker/services/billing.ts";
+import { findShopCode, giveCodeTokens } from "../../worker/services/shop-codes.ts";
 import { bkkDate } from "../../shared/slip.ts";
 import { isShopOpen, nextOpenAt } from "../../shared/hours.ts";
 import { SHOP_TERMS_VERSION } from "../../shared/terms.ts";
@@ -257,7 +258,7 @@ test("โค้ดใช้ฟรี: ใส่ตอนสมัคร มี�
     .run(NOW, NOW);
   raw.prepare("UPDATE shop_codes SET expires_at = ? WHERE code = 'OLD1'").run(NOW - 5);
 
-  assert.deepEqual((await owner("POST", "/api/shop/code-check", { ref_code: "open6" })).json, { kind: "free", months: 6 });
+  assert.deepEqual((await owner("POST", "/api/shop/code-check", { ref_code: "open6" })).json, { kind: "free", months: 6, tokens: 0, title: "" });
   assert.equal((await owner("POST", "/api/shop/code-check", { ref_code: "OLD1" })).status, 400);
   assert.equal((await owner("POST", "/api/shop/code-check", { ref_code: "NOPE99" })).status, 400);
 
@@ -269,14 +270,34 @@ test("โค้ดใช้ฟรี: ใส่ตอนสมัคร มี�
   // ใช้ครบจำนวนร้านแล้ว
   assert.equal((await late("POST", "/api/shop", body)).status, 400);
 
+  // ลืมใส่ตอนสมัคร: ใส่ได้ระหว่างรอ · โค้ดเต็มแล้ว/มั่วไม่เปลี่ยนของเดิม
+  const made2 = await late("POST", "/api/shop", { ...body, ref_code: "" });
+  assert.equal(made2.status, 200, JSON.stringify(made2.json));
+  assert.deepEqual((await late("GET", "/api/shop/signup-code")).json, { code: null });
+  assert.equal((await late("PUT", "/api/shop/signup-code", { ref_code: "OPEN6" })).status, 400);
+  raw.prepare("UPDATE shop_codes SET max_shops = 2 WHERE code = 'OPEN6'").run();
+  assert.deepEqual((await late("PUT", "/api/shop/signup-code", { ref_code: "open6" })).json, {
+    code: { kind: "free", code: "OPEN6", months: 6, tokens: 0, title: "" },
+  });
+  assert.equal((await late("PUT", "/api/shop/signup-code", { ref_code: "NOPE99" })).status, 400);
+  assert.equal((await late("PUT", "/api/shop/signup-code", { ref_code: "OPEN6" })).status, 200);
+  assert.equal((await late("GET", "/api/shop/signup-code")).json.code.months, 6);
+
   const boss = await as("boss@example.com");
   raw.prepare("UPDATE users SET role = 'admin' WHERE email = 'boss@example.com'").run();
   const ok = await boss("POST", `/api/admin/shops/${made.json.id}/decision`, { decision: "approve" });
   assert.equal(ok.status, 200, JSON.stringify(ok.json));
   assert.equal(row().free_until, addMonths(THIS, 6));
+  // โค้ดที่มี Token: เข้าผ่านการอนุมัติจริง
+  raw.prepare("UPDATE shop_codes SET tokens = 50 WHERE code = 'OPEN6'").run();
+  await boss("POST", `/api/admin/shops/${made2.json.id}/decision`, { decision: "approve" });
+  await boss("POST", `/api/admin/shops/${made2.json.id}/decision`, { decision: "approve" });
+  assert.equal((raw.prepare("SELECT token_balance AS n FROM shops WHERE id = ?").get(made2.json.id) as { n: number }).n, 50);
   raw.prepare("UPDATE shops SET free_until = '2020-01' WHERE id = ?").run(made.json.id);
   await boss("POST", `/api/admin/shops/${made.json.id}/decision`, { decision: "approve" });
   assert.equal(row().free_until, "2020-01");
+  // อนุมัติแล้วเปลี่ยนโค้ดไม่ได้
+  assert.equal((await owner("PUT", "/api/shop/signup-code", { ref_code: "OPEN6" })).status, 409);
 });
 
 const setFrom = (v: string) => raw.prepare("INSERT OR REPLACE INTO platform_settings (key, value) VALUES ('billing_from', ?)").run(v);
@@ -318,6 +339,23 @@ test("ปิดระหว่างที่ร้านค้างจ่า�
   assert.ok(fee().due_at >= NOW + 6 * 86400);
   assert.equal(shop().fee_overdue, 0);
   setFrom("2026-01");
+});
+
+test("โค้ดให้ Token อย่างเดียว: เข้าร้านครั้งเดียวตอนอนุมัติ และยังได้ช่วงฟรีปกติ", async () => {
+  const add = (code: string, months: number, tokens: number) =>
+    raw
+      .prepare("INSERT INTO shop_codes (code, months, tokens, title, max_shops, created_by, created_at) VALUES (?, ?, ?, 'ต้อนรับ', 5, 'u1', ?)")
+      .run(code, months, tokens, NOW);
+  add("GIFT200", 0, 200);
+  assert.throws(() => add("NONE1", 0, 0));
+  assert.deepEqual((await findShopCode(env, "gift200")) as object, { code: "GIFT200", months: 0, tokens: 200, title: "ต้อนรับ" });
+  raw.prepare("UPDATE shops SET status = 'pending', signup_code = 'GIFT200', token_balance = 0 WHERE id = 's1'").run();
+  assert.equal(await giveCodeTokens(env, "s1", "GIFT200", 200), false);
+  raw.prepare("UPDATE shops SET status = 'approved' WHERE id = 's1'").run();
+  assert.equal(await giveCodeTokens(env, "s1", "GIFT200", 200), true);
+  assert.equal(await giveCodeTokens(env, "s1", "GIFT200", 200), false);
+  assert.equal(shop().token_balance, 200);
+  assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM token_ledger WHERE kind = 'signup_code'").get() as { n: number }).n, 1);
 });
 
 test("เลขที่บิลเรียงในเดือน เลขใบเสร็จเรียงตามเดือนที่รับเงิน ย้อนแล้วจ่ายใหม่ได้เลขเดิม", async () => {

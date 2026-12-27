@@ -3,6 +3,7 @@ import { Link } from "@/app/router.tsx";
 import { api } from "@/lib/api.ts";
 import { locale, t } from "@/lib/i18n.ts";
 import { PintoMark } from "@/features/auth/kit/AuthKit.tsx";
+import { PendingCode } from "@/features/shop/components/SignupCode.tsx";
 import type { MyShop } from "@/features/shop/ShopApp.tsx";
 import { ChatIcon, CheckIcon, ChevronIcon, ClockIcon, DocIcon, PhotoIcon } from "@/features/shop/icons.tsx";
 
@@ -68,6 +69,7 @@ export default function PendingPage({ shop }: { shop: MyShop }) {
           </li>
         ))}
       </ol>
+      {shop.status !== "rejected" && <PendingCode />}
       <h2 className="shop-h2">{t("ระหว่างรอ เตรียมร้านได้เลย")}</h2>
       <nav className="shop-links" aria-label={t("ระหว่างรอ เตรียมร้านได้เลย")}>
         {prep.map(([href, icon, label, sub], i) => (

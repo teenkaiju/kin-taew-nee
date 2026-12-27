@@ -7,6 +7,7 @@ import { encryptLegacy } from "../services/cleanup.ts";
 import { supportUnreadForTeam } from "./support.ts";
 import { monthOverview } from "./admin-ops.ts";
 import { imageUrl } from "../services/shops.ts";
+import { giveCodeTokens } from "../services/shop-codes.ts";
 import { getSettings } from "../services/tokens.ts";
 import { bkkMonth } from "../lib/bkk-time.ts";
 import { freeUntil } from "../lib/platform-fee.ts";
@@ -42,6 +43,7 @@ admin.get("/shops", async (c) => {
     `SELECT s.id, s.name, s.description, s.phone, s.lat, s.lng, s.status, s.admin_note, s.cuisine, s.created_at, s.approved_at,
        s.accept_pickup, s.accept_delivery, s.accept_dinein, s.image_key, s.signup_code,
        (SELECT k.months FROM shop_codes k WHERE k.code = s.signup_code) AS code_months,
+       (SELECT k.tokens FROM shop_codes k WHERE k.code = s.signup_code) AS code_tokens,
        u.email AS owner_email, u.name AS owner_name,
        (SELECT COUNT(*) FROM menu_items m WHERE m.shop_id = s.id AND m.deleted_at IS NULL) AS menu_count
      FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.status = ? ORDER BY s.created_at`
@@ -60,9 +62,9 @@ admin.post("/shops/:id/decision", async (c) => {
   const t = now();
   const { free_months } = await getSettings(c.env);
   // โค้ดที่ร้านใส่ตอนสมัคร: ใช้จำนวนที่มากกว่า · ใส่ก่อนโค้ดหมดเขตแล้วยังได้ตามที่บอกไว้
-  const code = await c.env.DB.prepare("SELECT k.months FROM shops s JOIN shop_codes k ON k.code = s.signup_code WHERE s.id = ?")
+  const code = await c.env.DB.prepare("SELECT k.code, k.months, k.tokens FROM shops s JOIN shop_codes k ON k.code = s.signup_code WHERE s.id = ?")
     .bind(c.req.param("id"))
-    .first<{ months: number }>();
+    .first<{ code: string; months: number; tokens: number }>();
   const months = Math.max(free_months, code?.months ?? 0);
   const r = await c.env.DB.prepare(
     "UPDATE shops SET status = ?1, admin_note = ?2, approved_at = ?3, free_until = CASE WHEN ?1 = 'approved' THEN COALESCE(free_until, ?4) ELSE free_until END WHERE id = ?5 AND closed_at IS NULL"
@@ -76,6 +78,7 @@ admin.post("/shops/:id/decision", async (c) => {
     )
     .run();
   if (!r.meta.changes) return c.json({ error: "ไม่พบร้าน หรือเจ้าของปิดร้านถาวรแล้ว" }, 404);
+  if (status === "approved" && code) await giveCodeTokens(c.env, c.req.param("id"), code.code, code.tokens);
   const label = { approve: "อนุมัติ", changes: "ขอให้แก้ไข", reject: "ไม่อนุมัติ" }[b.decision as "approve"];
   c.set("audit", { detail: b.note ? `${label}: ${b.note.slice(0, 120)}` : label });
   return c.json({ ok: true });

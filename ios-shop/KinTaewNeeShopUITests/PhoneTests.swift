@@ -381,8 +381,15 @@ final class PhoneTests: XCTestCase {
         // ลบแชทฝั่งร้าน: ถามก่อน แล้วหายจากรายการ
         let more = button("ตัวเลือกแชท")
         XCTAssertTrue(more.waitForExistence(timeout: 10), "ไม่เห็นปุ่มตัวเลือกแชท")
-        more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        tap(app.buttons["ลบแชท"].firstMatch, "ลบแชท")
+        // แป้นพิมพ์เปิดอยู่ เมนูบางครั้งปิดเองก่อนกดทัน: เปิดใหม่ได้ 3 รอบ
+        let asked = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "ลูกค้ายังเห็นข้อความเดิม")).firstMatch
+        for _ in 0 ..< 3 where !asked.exists {
+            more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            sleep(1)
+            let delete = app.buttons["ลบแชท"].firstMatch
+            if delete.waitForExistence(timeout: 5), delete.isHittable { delete.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+            _ = asked.waitForExistence(timeout: 5)
+        }
         see("ลูกค้ายังเห็นข้อความเดิม")
         shot("11b-delete")
         tap(app.buttons["ลบแชท"].firstMatch, "ยืนยันลบแชท")

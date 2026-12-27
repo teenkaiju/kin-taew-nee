@@ -1508,3 +1508,108 @@
   }
 }
 /* โหมดมืด: เว็บใช้โหมดสว่างอย่างเดียว ส่วนแอปลูกค้ามีในโค้ดของแต่ละแอป */
+
+/* การ์ดของที่ร้านใหม่ได้จากโค้ด (หน้าสมัคร · หน้ารออนุมัติ · ตัวอย่างในแอดมิน) */
+.gift {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  background: #7c2d12;
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.5;
+  transition: background 0.35s;
+}
+.gift.on {
+  background: #166534;
+}
+.gift-top {
+  padding: 22px 24px 16px;
+}
+.gift-top > span {
+  font-size: 16px;
+  color: #ffedd5;
+}
+.gift.on .gift-top > span {
+  color: #dcfce7;
+}
+.gift-big {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+.gift-big > span {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 600;
+}
+.gift-big strong {
+  font-size: 72px;
+  line-height: 1.2;
+  font-weight: 700;
+}
+.gift-big > span:nth-child(n + 2) strong,
+.gift-big:has(> :nth-child(2)) strong {
+  font-size: 54px;
+}
+.gift p {
+  position: relative;
+  margin: 0;
+  padding: 13px 24px 17px;
+  border-top: 2px dashed rgb(255 255 255 / 0.45);
+}
+.gift p::before,
+.gift p::after {
+  content: "";
+  position: absolute;
+  top: -12px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--gift-bg, #fff);
+}
+.gift p::before {
+  left: -11px;
+}
+.gift p::after {
+  right: -11px;
+}
+.gift-chip {
+  align-self: flex-start;
+  padding: 4px 12px;
+  border-radius: 16px;
+  background: #dcfce7;
+  color: #14532d;
+  font-size: 14px;
+  font-weight: 600;
+}
+.gift-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: #dcfce7;
+  color: #14532d;
+}
+.gift-row > span {
+  display: flex;
+  flex-direction: column;
+}
+.gift-row button {
+  flex: none;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

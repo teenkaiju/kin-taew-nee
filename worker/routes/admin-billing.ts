@@ -196,25 +196,33 @@ admin.post("/shops/:id/tokens", async (c) => {
 // ---------- โค้ดใช้ฟรีของร้านใหม่ ----------
 admin.get("/shop-codes", async (c) => c.json({ codes: await listShopCodes(c.env) }));
 
-/** { code, months 1–24, max_shops, days: 1–365 หรือไม่ใส่ = ไม่มีวันหมดเขต } */
+/** { code, months 0–24, tokens 0–10000 (ต้องมีอย่างน้อยหนึ่งอย่าง), title ข้อความบนการ์ด, max_shops, days: 1–365 หรือไม่ใส่ = ไม่มีวันหมดเขต } */
 admin.post("/shop-codes", async (c) => {
   const b = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
   const code = cleanShopCode(b.code);
-  const months = Math.trunc(Number(b.months));
+  const months = Math.trunc(Number(b.months || 0));
+  const tokens = Math.trunc(Number(b.tokens || 0));
+  const title = String(b.title ?? "")
+    .trim()
+    .slice(0, 40);
   const max = Math.trunc(Number(b.max_shops));
   const days = b.days == null || b.days === "" ? null : Math.trunc(Number(b.days));
   if (!code) return c.json({ error: "โค้ดใช้ A–Z และตัวเลข 4–12 ตัว" }, 400);
-  if (!(months >= 1 && months <= 24)) return c.json({ error: "ฟรีได้ 1–24 เดือน" }, 400);
+  if (!(months >= 0 && months <= 24)) return c.json({ error: "ฟรีได้ไม่เกิน 24 เดือน" }, 400);
+  if (!(tokens >= 0 && tokens <= 10000)) return c.json({ error: "ให้ได้ไม่เกิน 10,000 Token ต่อร้าน" }, 400);
+  if (!months && !tokens) return c.json({ error: "ตั้งเดือนฟรีหรือ Token อย่างน้อยหนึ่งอย่าง" }, 400);
   if (!(max >= 1 && max <= 10000)) return c.json({ error: "ใส่จำนวนร้านที่ใช้ได้" }, 400);
   if (days !== null && !(days >= 1 && days <= 365)) return c.json({ error: "หมดเขตได้ภายใน 1–365 วัน" }, 400);
   // รหัสชวนของร้านใช้ช่องเดียวกัน ห้ามซ้ำ
   if (await c.env.DB.prepare("SELECT 1 FROM shops WHERE ref_code = ?").bind(code).first()) return c.json({ error: "โค้ดนี้ซ้ำกับรหัสชวนของร้าน ใช้ชื่ออื่น" }, 409);
   const t = now();
-  const r = await c.env.DB.prepare("INSERT OR IGNORE INTO shop_codes (code, months, max_shops, expires_at, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(code, months, max, days === null ? null : t + days * 86400, c.var.user!.id, t)
+  const r = await c.env.DB.prepare(
+    "INSERT OR IGNORE INTO shop_codes (code, months, tokens, title, max_shops, expires_at, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+  )
+    .bind(code, months, tokens, title, max, days === null ? null : t + days * 86400, c.var.user!.id, t)
     .run();
   if (!r.meta.changes) return c.json({ error: "มีโค้ดนี้แล้ว" }, 409);
-  c.set("audit", { detail: `ออกโค้ดร้านใหม่ ${code}: ฟรี ${months} เดือน ${max} ร้าน` });
+  c.set("audit", { detail: `ออกโค้ดร้านใหม่ ${code}: ฟรี ${months} เดือน ${tokens} Token ${max} ร้าน` });
   return c.json({ codes: await listShopCodes(c.env) });
 });
 

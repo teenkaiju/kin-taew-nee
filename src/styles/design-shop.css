@@ -449,6 +449,19 @@
   color: #9ca3af;
   flex: none;
 }
+.shop-code {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.shop-code-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.shop-code-form p {
+  margin: 0;
+}
 .shop-pending-ask.btn {
   height: 48px;
   border-radius: 12px;

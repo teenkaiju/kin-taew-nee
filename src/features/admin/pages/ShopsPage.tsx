@@ -1,3 +1,4 @@
+import { giftText } from "@/features/shop/components/SignupCard.tsx";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
@@ -25,6 +26,7 @@ type PendingShop = {
   created_at: number;
   signup_code?: string | null;
   code_months?: number | null;
+  code_tokens?: number | null;
 };
 
 /**
@@ -115,7 +117,7 @@ export default function ShopsPage() {
               <div className="k">{t("โค้ดที่ใส่ตอนสมัคร")}</div>
               <div className="v">
                 {s.signup_code}
-                {s.code_months ? ` · ${t("ฟรี {0} เดือน", { 0: s.code_months })}` : ""}
+                {s.code_months || s.code_tokens ? ` · ${giftText({ kind: "free", months: s.code_months ?? 0, tokens: s.code_tokens ?? 0 })}` : ""}
               </div>
             </div>
           )}

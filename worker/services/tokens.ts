@@ -6,7 +6,7 @@
 import type { Env } from "../types.ts";
 import { newId, now } from "./auth.ts";
 
-export type LedgerKind = "topup" | "platform_fee" | "ad_click" | "ad_order" | "ad_banner" | "ad_refund" | "admin_adjust" | "referral";
+export type LedgerKind = "topup" | "platform_fee" | "ad_click" | "ad_order" | "ad_banner" | "ad_refund" | "admin_adjust" | "referral" | "signup_code";
 
 /** เพิ่ม token */
 export function creditStatements(env: Env, shopId: string, amount: number, kind: LedgerKind, note: string, ref: string | null) {

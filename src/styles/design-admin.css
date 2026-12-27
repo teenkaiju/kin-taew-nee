@@ -1803,3 +1803,17 @@ table.adm-tbl {
     padding: 24px 8px 32px;
   }
 }
+
+/* โค้ดร้านใหม่: ฟอร์มคู่กับการ์ดที่ร้านเห็น */
+.adm-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 20px 28px;
+  align-items: start;
+}
+.adm-codes-look {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 380px;
+}
