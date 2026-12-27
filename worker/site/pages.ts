@@ -2,7 +2,7 @@
 import { renderSVG } from "uqr";
 import { PLATFORM_TIERS } from "../lib/platform-fee.ts";
 import type { Post, SiteInfo } from "../services/site-posts.ts";
-import { esc, JOIN_URL, keep, ORDER_URL, page, pinto, SHOP_URL } from "./layout.ts";
+import { esc, JOIN_URL, keep, ORDER_URL, page, pinto, SHOP_URL, TOKEN_URL } from "./layout.ts";
 import { DISH, GP, notebook, PER_DAY, plate, satang, type NoteCtx } from "./notes.ts";
 import { postCards } from "./news.ts";
 
@@ -203,6 +203,7 @@ ${phone("ordersm", "แอปร้านค้าบนมือถือ แ�
 <h2 data-in>เปิดร้านใน 3 ขั้น</h2>
 <ol class="steps three"><li data-in><h3>1. กรอกข้อมูลร้าน</h3><p>ชื่อร้าน พร้อมเพย์ และตำแหน่งบนแผนที่ ถ้ามีโค้ดจากทีมงานหรือร้านเพื่อน ใส่ได้ในขั้นนี้</p></li><li data-in><h3>2. รอทีมงานตรวจ</h3><p>ปกติไม่เกิน 1 วันทำการ${n.ref("review")} ระหว่างรอ ลงเมนูและตั้งเวลาเปิดปิดไว้ก่อนได้</p></li><li data-in><h3>3. เปิดรับออเดอร์</h3><p>ร้านขึ้นให้ลูกค้าแถวนี้เห็น${c.free ? " ช่วงใช้ฟรีเริ่มนับตั้งแต่ทีมงานอนุมัติ" : ""}</p></li></ol>
 <a class="btn brown" href="${JOIN_URL}">สมัครเปิดร้าน</a>
+<p class="have">มีร้านอยู่แล้ว <a href="${SHOP_URL}">เข้าเว็บร้านค้า</a> <a href="${TOKEN_URL}">เติม Token</a></p>
 </section>`;
   return page({
     title: "เปิดร้านกับกินแถวนี้",
@@ -226,6 +227,7 @@ export function appsPage(info: SiteInfo, c: NoteCtx): string {
 <section class="wrap apps">
 <div class="head"><h1>เลือกแอปของคุณ</h1><p class="lead">ใช้บนเว็บได้เลยวันนี้ ส่วนแอปบนสโตร์กำลังเตรียมส่งตรวจ</p></div>
 <div class="pair">${app("cust", "/icons/icon-512.png", "กินแถวนี้", "สำหรับคนสั่งอาหาร", ORDER_URL)}${app("shop", "/icons/shop/icon-512.png", "กินแถวนี้ ร้านค้า", "สำหรับเจ้าของร้าน พนักงาน และคนส่ง", SHOP_URL)}</div>
+<article class="app token" data-in>${pinto("big")}<div><h2>เติม Token</h2><p>สำหรับเจ้าของร้าน เติมไว้ลงโฆษณา และดูบิลค่าบริการของร้าน ล็อกอินด้วยบัญชีร้านค้าเดิม</p><a class="btn brown" href="${TOKEN_URL}">เปิดหน้าเติม Token</a></div>${qr(TOKEN_URL, "QR เปิดหน้าเติม Token")}</article>
 </section>
 <section class="peach"><div class="wrap split">
 <h2 data-in>${keep("ระหว่างรอ", "ใส่ไว้บนหน้าจอโฮมได้")}</h2>

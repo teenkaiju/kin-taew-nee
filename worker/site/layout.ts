@@ -19,6 +19,8 @@ export const keep = (...parts: string[]) => parts.map((p) => `<span class="keep"
 export const ORDER_URL = SITE_ORIGINS.customer;
 export const SHOP_URL = SITE_ORIGINS.shop;
 export const JOIN_URL = `${SITE_ORIGINS.shop}/shop/register`;
+/** เติม Token และดูบิลค่าบริการ · ยังไม่ล็อกอินจะถามก่อนแล้วกลับมาหน้านี้ · เปลี่ยนที่เดียวเมื่อมีเว็บเติม Token แยก */
+export const TOKEN_URL = `${SITE_ORIGINS.shop}/shop/tokens`;
 
 const NAV: [string, string][] = [
   ["/web", "หน้าแรก"],
@@ -83,7 +85,7 @@ ${o.notes ?? ""}
 <footer class="foot">
 <div class="wrap">
 <div class="who"><strong>${MARK}</strong><span>สั่งอาหารจากร้านหลัง มจพ.</span>${o.info.email ? `<a href="mailto:${esc(o.info.email)}">${esc(o.info.email)}</a>` : ""}</div>
-<nav aria-label="ลิงก์ท้ายหน้า"><a href="${ORDER_URL}">สั่งอาหาร</a><a href="/web/shops">ร้านค้า</a><a href="/web/news">ข่าวและบล็อก</a><a href="/web/apps">ดาวน์โหลด</a><a href="/terms">ข้อกำหนด</a><a href="/privacy">ความเป็นส่วนตัว</a></nav>
+<nav aria-label="ลิงก์ท้ายหน้า"><a href="${ORDER_URL}">สั่งอาหาร</a><a href="/web/shops">เปิดร้านกับเรา</a><a href="${SHOP_URL}">เข้าเว็บร้านค้า</a><a href="${TOKEN_URL}">เติม Token</a><a href="/web/news">ข่าวและบล็อก</a><a href="/web/apps">ดาวน์โหลด</a><a href="/terms">ข้อกำหนด</a><a href="/privacy">ความเป็นส่วนตัว</a></nav>
 <p class="legal">© 2569 กินแถวนี้ · “กินแถวนี้” และโลโก้ปิ่นโตเป็นเครื่องหมายการค้าของ${owner}<br>iPhone, iPad, Dynamic Island, Safari และ App Store เป็นเครื่องหมายการค้าของ Apple Inc. · Android, Chrome และ Google Play เป็นเครื่องหมายการค้าของ Google LLC</p>
 </div>
 </footer>
