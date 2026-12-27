@@ -148,7 +148,8 @@ export function useLiveRoom(path: string, load: () => Promise<unknown>, enabled 
     if (!value.trim() || Date.now() - typingSent.current < 3000) return;
     if (live.send({ t: "typing" })) typingSent.current = Date.now();
   };
-  usePolling(soon, live.connected ? 20_000 : 3_000, enabled, live.connected ? 30_000 : 8_000);
+  // ต่อสายสดอยู่ ข้อความใหม่เด้งมาเอง: ถามซ้ำแค่กันพลาด
+  usePolling(soon, live.connected ? 60_000 : 3_000, enabled, live.connected ? 120_000 : 8_000);
   return { connected: live.connected, peerTyping, typing };
 }
 export type LiveRoom = ReturnType<typeof useLiveRoom>;

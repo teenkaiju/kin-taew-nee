@@ -136,7 +136,7 @@ private struct LiveRoom: ViewModifier {
                     await load()
                     let from = Date()
                     let seen = signals
-                    while !Task.isCancelled, signals == seen, Date().timeIntervalSince(from) < (live.connected ? 20 : 4) {
+                    while !Task.isCancelled, signals == seen, Date().timeIntervalSince(from) < (live.connected ? 60 : 4) {
                         try? await Task.sleep(nanoseconds: 150_000_000)
                     }
                 }

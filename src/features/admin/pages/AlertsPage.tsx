@@ -26,6 +26,7 @@ const LABEL: Record<AdminAlertKind, [string, string]> = {
   support: ["ร้านหรือลูกค้าทักทีมงาน", "แจ้งครั้งเดียวต่อรอบที่ยังไม่ได้อ่าน"],
   problem: ["ร้านไม่ตอบเกิน 24 ชม.", "ลูกค้าแจ้งปัญหาออเดอร์ แล้วร้านเงียบ"],
   payback: ["ยอดโอนคืนร้าน", "ทุกวัน 11:00 เมื่อมียอดส่วนลดจากโค้ดของแอปที่ต้องโอนคืน"],
+  quota: ["โควตาฟรีใกล้เต็ม", "พื้นที่ฐานข้อมูลหรือโควตารายวันถึง 60% และ 90%"],
 };
 
 type AlertNote = { id: string; kind: string; title: string; body: string; url: string; created_at: number; read: boolean };

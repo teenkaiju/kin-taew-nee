@@ -117,21 +117,25 @@ export async function notifyNearQueue(env: Env, shopId: string, t: number): Prom
   }
 }
 
-/** สลิปค้างตรวจเกินนี้ (วินาที) → เตือนร้าน และเตือนซ้ำทุก STALE_SLIP_REPEAT */
+/** สลิปค้างตรวจเกินนี้ (วินาที) → เตือนร้าน */
 export const STALE_SLIP_AFTER = 5 * 60;
-export const STALE_SLIP_REPEAT = 10 * 60;
+/** ชั่วโมงแรกเตือนซ้ำทุก 10 นาที จากนั้นชั่วโมงละครั้ง ครบ 24 ชม. หยุดเตือน (เจ้าของตัดสิน 28 ธ.ค. 2569) */
+export const STALE_SLIP_STOP = 86400;
+export const staleSlipRepeat = (age: number) => (age < 3600 ? 10 * 60 : 3600);
 
 /** cron ทุก 5 นาที: เตือนร้านที่มีสลิปค้างตรวจ (ร้านละ 1 แจ้งเตือน) */
 export async function remindStaleSlips(env: Env, t: number) {
-  const { results } = await env.DB.prepare(
-    `SELECT o.id, o.shop_id, s.owner_id, COUNT(*) OVER (PARTITION BY o.shop_id) AS n,
-            MIN(o.slip_uploaded_at) OVER (PARTITION BY o.shop_id) AS oldest
+  const { results: waiting } = await env.DB.prepare(
+    `SELECT o.id, o.shop_id, s.owner_id, o.slip_uploaded_at AS at, o.slip_reminded_at AS last,
+            COUNT(*) OVER (PARTITION BY o.shop_id) AS n, MIN(o.slip_uploaded_at) OVER (PARTITION BY o.shop_id) AS oldest
      FROM orders o JOIN shops s ON s.id = o.shop_id
-     WHERE o.status = 'slip_review' AND o.slip_uploaded_at < ? AND (o.slip_reminded_at IS NULL OR o.slip_reminded_at < ?)
+     WHERE o.status = 'slip_review' AND o.slip_uploaded_at < ? AND o.slip_uploaded_at > ?
      LIMIT 200`
   )
-    .bind(t - STALE_SLIP_AFTER, t - STALE_SLIP_REPEAT)
-    .all<{ id: string; shop_id: string; owner_id: string; n: number; oldest: number }>();
+    .bind(t - STALE_SLIP_AFTER, t - STALE_SLIP_STOP)
+    .all<{ id: string; shop_id: string; owner_id: string; at: number; last: number | null; n: number; oldest: number }>();
+  // cron มาไม่ตรงวินาที: เผื่อให้ 1 นาที ไม่งั้นเลื่อนไปอีกรอบ
+  const results = waiting.filter((o) => o.last == null || o.last <= t - staleSlipRepeat(t - o.at) + 60);
   if (!results.length) return { shops: 0, orders: 0 };
   await env.DB.prepare(`UPDATE orders SET slip_reminded_at = ? WHERE id IN (${results.map(() => "?").join(",")})`)
     .bind(t, ...results.map((r) => r.id))
@@ -140,13 +144,14 @@ export async function remindStaleSlips(env: Env, t: number) {
   await Promise.all(
     [...shops.values()].map((r) => {
       const min = Math.floor((t - r.oldest) / 60);
+      const [th, en] = min < 60 ? [`${min} นาที`, `${min} min`] : [`${Math.floor(min / 60)} ชม.`, `${Math.floor(min / 60)} h`];
       return notifyShopTeam(
         env,
         { id: r.shop_id, owner_id: r.owner_id },
         {
           kind: "slip_stale",
           title: [`สลิปค้างตรวจ ${r.n} ออเดอร์`, `${r.n} slip(s) waiting for review`],
-          body: [`นานสุด ${min} นาที · ลูกค้ากำลังรอ`, `Oldest ${min} min · customers are waiting`],
+          body: [`นานสุด ${th} · ลูกค้ากำลังรอ`, `Oldest ${en} · customers are waiting`],
           url: "/shop",
         }
       );
@@ -155,22 +160,24 @@ export async function remindStaleSlips(env: Env, t: number) {
   return { shops: shops.size, orders: results.length };
 }
 
-/** cron: คำนวณนาทีต่อออเดอร์อัตโนมัติของร้านที่เปิดใช้ (ชั่วโมงละครั้งต่อร้าน) จากเวลาพร้อมจริง 7 วันล่าสุด */
+/** cron: คำนวณนาทีต่อออเดอร์อัตโนมัติของร้านที่เปิดใช้ จากเวลาพร้อมจริง 7 วันล่าสุด
+ *  ทำรอบแรกของชั่วโมงเท่านั้น และเขียนเฉพาะร้านที่ค่าเปลี่ยน (โควตาเขียน D1 ต่อวันมีจำกัด) */
 export async function refreshAutoQueueMinutes(env: Env, t: number) {
-  const { results: shops } = await env.DB.prepare(
-    "SELECT id FROM shops WHERE status = 'approved' AND queue_auto = 1 AND (queue_auto_at IS NULL OR queue_auto_at < ?) LIMIT 50"
-  )
-    .bind(t - 3600)
-    .all<{ id: string }>();
-  for (const s of shops) {
-    const { results } = await env.DB.prepare(
-      `SELECT ready_at AS r FROM orders WHERE shop_id = ?1 AND ready_at > ?2
-       UNION ALL SELECT ready_at AS r FROM walkin_tickets WHERE shop_id = ?1 AND ready_at > ?2`
+  if (t % 3600 >= 300) return { shops: 0 };
+  const since = t - 7 * 86400;
+  const [{ results: shops }, { results: ready }] = await Promise.all([
+    env.DB.prepare("SELECT id, queue_minutes_auto AS was FROM shops WHERE status = 'approved' AND queue_auto = 1").all<{ id: string; was: number | null }>(),
+    env.DB.prepare(
+      `SELECT shop_id, ready_at AS r FROM orders WHERE ready_at > ?1
+       UNION ALL SELECT shop_id, ready_at AS r FROM walkin_tickets WHERE ready_at > ?1`
     )
-      .bind(s.id, t - 7 * 86400)
-      .all<{ r: number }>();
-    const auto = medianGapMinutes(results.map((x) => x.r));
-    await env.DB.prepare("UPDATE shops SET queue_minutes_auto = ?, queue_auto_at = ? WHERE id = ?").bind(auto, t, s.id).run();
-  }
-  return { shops: shops.length };
+      .bind(since)
+      .all<{ shop_id: string; r: number }>(),
+  ]);
+  const byShop = new Map<string, number[]>();
+  for (const x of ready) byShop.set(x.shop_id, [...(byShop.get(x.shop_id) ?? []), x.r]);
+  const changed = shops.map((s) => ({ id: s.id, was: s.was ?? null, auto: medianGapMinutes(byShop.get(s.id) ?? []) })).filter((s) => s.auto !== s.was);
+  if (changed.length)
+    await env.DB.batch(changed.map((s) => env.DB.prepare("UPDATE shops SET queue_minutes_auto = ?, queue_auto_at = ? WHERE id = ?").bind(s.auto, t, s.id)));
+  return { shops: changed.length };
 }

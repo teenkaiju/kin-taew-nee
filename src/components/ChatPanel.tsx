@@ -244,7 +244,7 @@ export function ChatPanel({
   useEffect(() => () => clearTimeout(typingTimer.current), []);
   const live = useChatSocket(`/orders/${encodeURIComponent(orderId)}/ws`, open, onSignal);
   // สายเรียลไทม์ต่ออยู่: ดึงสำรองแค่ทุก 20–30 วินาที · ไม่มีสาย: ดึงทุก 2.5 วินาที ไม่แตะจอนานค่อย ๆ ห่างถึง 6 วินาที (มี Push เข้า = ดึงทันที)
-  usePolling(load, live.connected ? 20_000 : 2500, open, live.connected ? 30_000 : 6000);
+  usePolling(load, live.connected ? 60_000 : 2500, open, live.connected ? 120_000 : 6000);
   /** อยู่ท้ายแชท (ห่างไม่เกิน 120px) = เลื่อนตามข้อความใหม่ · กำลังอ่านข้อความเก่าอยู่ = ไม่ดึงจอลง */
   const atBottom = useRef(true);
   const firstScroll = useRef(true);

@@ -62,6 +62,12 @@
 - ร้านทดลอง (`demo-try-shop`) ซ่อนจากหน้าแรก ค้นหา โฆษณา และไม่คิดค่าแพลตฟอร์ม · ข้อมูลทดลองไม่ต้องลบ ปล่อยไว้ได้
 - เปิดใหม่: ตั้งกลับเป็น `"true"` · บัญชีและร้านทดลองสร้างเองตอนมีคนกดครั้งแรก
 
+## ดูโควตารายวันในเว็บแอดมิน (ไม่บังคับ)
+หน้าสถานะระบบเห็นพื้นที่ฐานข้อมูลได้เลย ส่วนจำนวนคำขอและการอ่านเขียนต่อวันต้องใช้กุญแจอ่านสถิติของ Cloudflare
+1. Cloudflare → My Profile → API Tokens → Create Custom Token · สิทธิ์ **Account · Account Analytics · Read** อย่างเดียว เลือกเฉพาะบัญชีนี้
+2. Workers → `kin-taew-nee` → Settings → Variables and Secrets → เพิ่มแบบ Secret 2 ตัว: `CF_ANALYTICS_TOKEN` (token จากข้อ 1) และ `CF_ACCOUNT_ID` (Account ID ในหน้า Workers) · **ห้ามใส่ใน repo หรือแชท**
+3. เปิดหน้าสถานะระบบ ต้องเห็นครบ 4 แถบ · ถึง 60% และ 90% ระบบเตือนแอดมินเอง
+
 ## ล็อกอิน Google ในแอปมือถือ (เมื่อทำแอปลงสโตร)
 - แอป Android/iOS ได้ ID token จาก Google Sign-In ของเครื่อง แล้วส่งมาที่ `POST /api/auth/app/google` (รายละเอียด [APP-API.md](APP-API.md))
 - Google Cloud Console → Credentials → สร้าง OAuth client แบบ **Android** (ใส่ package name + SHA-1) และ/หรือ **iOS** (bundle id) ในโปรเจกต์เดียวกับเว็บ

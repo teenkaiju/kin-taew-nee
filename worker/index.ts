@@ -65,6 +65,7 @@ import { remindClosures } from "./services/closure-remind.ts";
 import { VERIFY_CLEAR } from "./services/orders.ts";
 import { oldPathRedirect } from "../shared/sites.ts";
 import type { Env } from "./types.ts";
+import { warnQuota } from "./services/quota.ts";
 import { refreshAutoQueueMinutes, remindStaleSlips } from "./services/queue.ts";
 import { moveBlobsToR2 } from "./services/storage.ts";
 import { runBackup } from "./services/backup.ts";
@@ -287,6 +288,8 @@ export default {
       const t = Math.floor(Date.now() / 1000);
       ctx.waitUntil(remindStaleSlips(env, t).then((r) => console.log("stale-slips", JSON.stringify(r))));
       ctx.waitUntil(refreshAutoQueueMinutes(env, t).then((r) => console.log("queue-auto", JSON.stringify(r))));
+      // ชั่วโมงละครั้ง (รอบแรกของชั่วโมง): โควตาฟรีใกล้เต็มไหม
+      if (t % 3600 < 300) ctx.waitUntil(warnQuota(env, t).then((r) => r.warned && console.log("quota", JSON.stringify(r))));
       ctx.waitUntil(runBroadcasts(env, t).then((r) => console.log("broadcasts", JSON.stringify(r))));
       ctx.waitUntil(runReferrals(env, t).then((r) => console.log("referrals", JSON.stringify(r))));
       ctx.waitUntil(moveBlobsToR2(env).then((r) => console.log("move-to-r2", JSON.stringify(r))));

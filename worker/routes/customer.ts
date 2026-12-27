@@ -699,45 +699,44 @@ customer.get("/orders/:id", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const { order, shop } = found;
-  const rawRefund = await c.env.DB.prepare("SELECT * FROM refunds WHERE order_id = ?").bind(order.id).first<Refund>();
-  const refund = rawRefund ? refundForCustomer(await refreshRefund(c.env, rawRefund)) : null;
   const t = now();
-  const queue = await orderQueue(c.env, order, shop, t);
+  const count = (sql: string, ...args: unknown[]) =>
+    c.env.DB.prepare(sql)
+      .bind(...args)
+      .first<{ n: number }>()
+      .then((r) => r?.n ?? 0);
+  // หน้านี้ถูกดึงซ้ำทุกไม่กี่วินาทีระหว่างรออาหาร: ถามทุกอย่างพร้อมกัน ไม่รอทีละคำสั่ง
+  const [refund, { queue, live }, items, rounds, chat_unread, extras_total, promptpay] = await Promise.all([
+    c.env.DB.prepare("SELECT * FROM refunds WHERE order_id = ?")
+      .bind(order.id)
+      .first<Refund>()
+      .then(async (r) => (r ? refundForCustomer(await refreshRefund(c.env, r)) : null)),
+    // แจ้งเตือนสด (Dynamic Island หน้าจอล็อก Android) · null = ไม่ต้องมี
+    orderQueue(c.env, order, shop, t).then(async (queue) => ({ queue, live: await liveOf(c.env, order, shop, t, queue) })),
+    loadOrderItems(c.env, order.id),
+    // กินที่ร้านเป็นรอบ: ทุกรอบของโต๊ะนี้ (แต่ละรอบจ่ายแยก)
+    found.role === "customer" && order.table_session
+      ? c.env.DB.prepare("SELECT id, code, status, total, created_at FROM orders WHERE customer_id = ? AND table_session = ? ORDER BY created_at LIMIT 20")
+          .bind(order.customer_id, order.table_session)
+          .all()
+          .then((r) => r.results)
+      : [],
+    count("SELECT COUNT(*) n FROM order_messages WHERE order_id = ? AND sender = 'shop' AND created_at > ?", order.id, order.chat_seen_customer ?? 0),
+    // ขอเพิ่มเมนูในแชท: ส่วนเพิ่มที่ร้านรับแล้ว (ยอดใหม่ = total + extras_total)
+    count("SELECT COALESCE(SUM(amount), 0) n FROM order_extras WHERE order_id = ? AND status IN ('accepted','paid_review','paid')", order.id),
+    unseal(c.env, shop.promptpay_id),
+  ]);
   return c.json({
     order: found.role === "customer" ? customerOrderView(order) : orderView(order),
     queue,
-    // แจ้งเตือนสด (Dynamic Island หน้าจอล็อก Android) · null = ไม่ต้องมี
-    live: await liveOf(c.env, order, shop, t, queue),
+    live,
     refund,
-    items: await loadOrderItems(c.env, order.id),
-    // กินที่ร้านเป็นรอบ: ทุกรอบของโต๊ะนี้ (แต่ละรอบจ่ายแยก)
-    rounds:
-      found.role === "customer" && order.table_session
-        ? (
-            await c.env.DB.prepare(
-              "SELECT id, code, status, total, created_at FROM orders WHERE customer_id = ? AND table_session = ? ORDER BY created_at LIMIT 20"
-            )
-              .bind(order.customer_id, order.table_session)
-              .all()
-          ).results
-        : [],
+    items,
+    rounds,
     shop: { id: shop.id, name: shop.name, phone: shop.phone, promptpay_name: shop.promptpay_name, lat: shop.lat ?? null, lng: shop.lng ?? null },
-    chat_unread:
-      (
-        await c.env.DB.prepare("SELECT COUNT(*) n FROM order_messages WHERE order_id = ? AND sender = 'shop' AND created_at > ?")
-          .bind(order.id, order.chat_seen_customer ?? 0)
-          .first<{ n: number }>()
-      )?.n ?? 0,
-    // ขอเพิ่มเมนูในแชท: ส่วนเพิ่มที่ร้านรับแล้ว (ยอดใหม่ = total + extras_total)
-    extras_total:
-      (
-        await c.env.DB.prepare("SELECT COALESCE(SUM(amount), 0) n FROM order_extras WHERE order_id = ? AND status IN ('accepted','paid_review','paid')")
-          .bind(order.id)
-          .first<{ n: number }>()
-      )?.n ?? 0,
-    promptpay_hint: ((await unseal(c.env, shop.promptpay_id)) ?? "")
-      .replace(/\D/g, "")
-      .replace(/^(\d*)(\d{4})$/, (_m: string, a: string, b: string) => "x".repeat(a.length) + b),
+    chat_unread,
+    extras_total,
+    promptpay_hint: (promptpay ?? "").replace(/\D/g, "").replace(/^(\d*)(\d{4})$/, (_m: string, a: string, b: string) => "x".repeat(a.length) + b),
   });
 });
 

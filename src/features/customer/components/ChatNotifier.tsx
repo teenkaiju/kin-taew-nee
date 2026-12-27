@@ -64,6 +64,7 @@ export function ChatNotifier({ path }: { path: string }) {
       action: { label: t("ตอบ"), run: () => navigate(l.href) },
     });
   }, []);
-  usePolling(check, 15_000, signedIn && !inRoom, 60_000);
+  // เลขแชทใหม่ต้องไม่ช้าเกิน 1 นาที แม้เปิดทิ้งไว้
+  usePolling(check, 15_000, signedIn && !inRoom, 60_000, 60_000);
   return null;
 }

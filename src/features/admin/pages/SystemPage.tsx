@@ -6,6 +6,7 @@ import { dayTime } from "@/components/SupportThread.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { MAINT_DURATIONS, MAINT_NOTE_MAX, type Maintenance } from "@shared/maintenance.ts";
+import { QUOTA_MAX, quotaLevel, quotaPct, type QuotaKey, type QuotaUse } from "@shared/quota.ts";
 import { FUNNEL_DAYS, pass } from "@shared/funnel.ts";
 import { BACKUP_KEEP_DAYS } from "@shared/backup.ts";
 import { APP_PLATFORMS, STORE_HOSTS, STORE_URL_MAX, type AppPlatform, type AppVersions, type MinVersionApp } from "@shared/app-version.ts";
@@ -134,6 +135,7 @@ export default function SystemPage() {
           </SetRow>
         </SetGroup>
       )}
+      <Quota />
       <SetGroup title={t("เวอร์ชันแอปมือถือ")} help={t("ต่ำกว่าขั้นต่ำ = ต้องอัปเดตก่อนใช้ต่อ · ต่ำกว่าล่าสุด = ขึ้นหน้าต่างชวนอัปเดต กดไว้ทีหลังได้ · เว้นว่าง = ไม่ขึ้น")}>
         <AppVersionRow app="customer" />
         <AppVersionRow app="shop" />
@@ -248,6 +250,58 @@ function AppVersionForm({ app, saved, onSaved }: { app: MinVersionApp; saved: Ap
         </button>
       </div>
     </>
+  );
+}
+
+/** พื้นที่ฐานข้อมูลและโควตาฟรีรายวันของ Cloudflare */
+function Quota() {
+  const [data, setData] = useState<{ linked: boolean; use: QuotaUse } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ linked: boolean; use: QuotaUse }>("/admin/quota")
+      .then(setData)
+      .catch((e) => setError(e.message));
+  }, []);
+  const ROWS: [QuotaKey, string][] = [
+    ["size", t("พื้นที่ฐานข้อมูล")],
+    ["requests", t("เรียกเซิร์ฟเวอร์วันนี้")],
+    ["reads", t("อ่านฐานข้อมูลวันนี้")],
+    ["writes", t("เขียนฐานข้อมูลวันนี้")],
+  ];
+  const show = (k: QuotaKey, v: number) => (k === "size" ? size(v) : v.toLocaleString(locale()));
+
+  return (
+    <section className="adm-card" aria-labelledby="quota-h">
+      <div className="adm-card-head">
+        <h2 id="quota-h">{t("พื้นที่และโควตาฟรี")}</h2>
+      </div>
+      <ErrorBox message={error} />
+      {!data ? (
+        !error && <Loading />
+      ) : (
+        <ul className="adm-meters">
+          {ROWS.filter(([k]) => data.use[k] !== undefined).map(([k, label]) => {
+            const v = data.use[k]!;
+            const pct = quotaPct(k, v);
+            const level = quotaLevel(k, v);
+            return (
+              <li key={k} className={level >= 90 ? "bad" : level ? "warn" : undefined}>
+                <span>{label}</span>
+                <strong>
+                  {show(k, v)} / {show(k, QUOTA_MAX[k])} · {pct > 0 && pct < 1 ? "<1" : Math.round(pct)}%
+                </strong>
+                <i aria-hidden="true">
+                  <b style={{ width: `${Math.min(100, pct)}%` }} />
+                </i>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {data && !data.linked && <Note>{t("ยังไม่ได้ผูกกุญแจอ่านสถิติของ Cloudflare จึงเห็นแค่พื้นที่ฐานข้อมูล · วิธีผูกอยู่ใน docs/RUNBOOK.md")}</Note>}
+      {data?.linked && data.use.requests === undefined && <Note tone="warn">{t("ถามโควตารายวันจาก Cloudflare ไม่ได้ ลองเปิดหน้านี้ใหม่อีกครั้ง")}</Note>}
+      <span className="adm-help">{t("เตือนแอดมินเมื่อถึง 60% และ 90% · โควตารายวันเริ่มนับใหม่ 07:00")}</span>
+    </section>
   );
 }
 
