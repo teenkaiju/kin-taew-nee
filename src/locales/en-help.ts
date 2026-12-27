@@ -29,7 +29,7 @@ export const EN_HELP: Record<string, string> = {
   สิทธิ์ช่วยตั้งค่าจะปิดตามไปด้วย: "Setup access ends with the case",
   เมนูในห้องแอดมิน: "Admin chat menu",
   ให้ทีมช่วยตั้งค่า: "Get setup help",
-  "รูปในห้องนี้ลบเองใน 90 วัน": "Photos here are deleted after 90 days",
+  "รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส": "Photos here are deleted 48 h after the case closes",
   ส่งออเดอร์ให้แอดมินดู: "Show an order to the admin",
   "แอดมินเห็นเลขออเดอร์ รายการ และสถานะ ไม่เห็นยอดเงินหรือข้อมูลลูกค้า": "The admin sees the order number, items and status, not the amount or customer details",
   ยังไม่มีออเดอร์วันนี้: "No orders today yet",

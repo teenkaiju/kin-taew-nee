@@ -4,7 +4,7 @@ import { locale, t } from "@/lib/i18n.ts";
 import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/components/ChatBits.tsx";
 import type { LiveRoom } from "@/lib/chat-socket.ts";
 import type { HelpTopic } from "../../shared/help-topics.ts";
-import { CaseCard, HelpMenu, RateCase, type CaseInfo } from "./CaseHelp.tsx";
+import { CaseCard, ClosedChat, HelpMenu, RateCase, type CaseInfo } from "./CaseHelp.tsx";
 
 export type SupportMsg = {
   id: string;
@@ -46,6 +46,7 @@ export function SupportThread({
   help,
   caseInfo,
   ratePath,
+  clearPath,
   photoPath,
   panel,
   tools,
@@ -63,6 +64,8 @@ export function SupportThread({
   help?: HelpTopic[] | null;
   caseInfo?: CaseInfo;
   ratePath?: string;
+  /** ลบแชทฝั่งตัวเองหลังปิดเคส */
+  clearPath?: string;
   /** ที่อยู่ของรูป (ต่อด้วยรหัสข้อความ) */
   photoPath?: string;
   /** แผง ＋ (ห้องแอดมินของร้าน) */
@@ -193,6 +196,9 @@ export function SupportThread({
         {live?.peerTyping && <TypingDots name={title} />}
         {(asking || (caseInfo && !caseInfo.open && ratePath)) && (
           <div className="ch-wrap" ref={helpRef}>
+            {caseInfo && !caseInfo.open && clearPath && !!messages?.length && (
+              <ClosedChat key={`c${caseInfo.no}`} k={caseInfo} path={clearPath} onDone={onSent} />
+            )}
             {caseInfo && !caseInfo.open && ratePath && <RateCase key={caseInfo.no} k={caseInfo} path={ratePath} onDone={onSent} />}
             {asking && (
               <HelpMenu

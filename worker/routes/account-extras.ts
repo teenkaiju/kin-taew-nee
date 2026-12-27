@@ -443,7 +443,11 @@ type Problem = {
   escalated_at: number | null;
   closed_at: number | null;
 };
-const problemView = (p: Problem) => ({ ...p, category_text: PROBLEM_CATEGORIES[p.category as keyof typeof PROBLEM_CATEGORIES] ?? p.category });
+const problemView = (p: Problem) => ({
+  ...p,
+  body: p.body || "รายละเอียดถูกลบแล้ว",
+  category_text: PROBLEM_CATEGORIES[p.category as keyof typeof PROBLEM_CATEGORIES] ?? p.category,
+});
 
 x.post("/orders/:id/problem", requireUser, rateLimit("problem", 5, 3600), async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));

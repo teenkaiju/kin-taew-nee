@@ -1149,7 +1149,7 @@ export const EN: Record<string, string> = {
   รายการลูกค้า: "Customers",
   ยังไม่มีลูกค้าทักมา: "No customer has written yet",
   พิมพ์ตอบลูกค้า: "Reply to the customer",
-  "ลูกค้าได้แจ้งเตือนเมื่อคุณตอบ · ข้อความลบเองใน 90 วัน": "The customer is notified when you reply · messages are deleted after 90 days",
+  "ลูกค้าได้แจ้งเตือนเมื่อคุณตอบ · แชทลบเอง 48 ชม. หลังปิดเคส": "The customer is notified when you reply · chats are deleted 48 h after the case closes",
   "ร้านอนุญาตแล้ว · เหลือ {0} นาที": "Shop allowed · {0} min left",
   รอร้านกดอนุญาต: "Waiting for the shop to allow",
   "ร้านอนุญาตแล้ว · เหลือ {0} นาที (ถึง {1})": "Shop allowed · {0} min left (until {1})",
@@ -3309,6 +3309,9 @@ export const EN: Record<string, string> = {
   "เตือนแอดมินเมื่อถึง 60% และ 90% · โควตารายวันเริ่มนับใหม่ 07:00": "Admins are alerted at 60% and 90% \u00b7 Daily quota resets at 07:00",
   โควตาฟรีใกล้เต็ม: "Free quota running out",
   "พื้นที่ฐานข้อมูลหรือโควตารายวันถึง 60% และ 90%": "Database storage or daily quota reaches 60% and 90%",
+  "เคสนี้ปิดแล้ว · แชทลบเองใน {0} ชม.": "This case is closed · the chat is deleted in {0} h",
+  "ลบแชทนี้? ข้อความหายจากเครื่องของคุณทันที": "Delete this chat? The messages disappear from your side right away",
+  ลบได้หลังทีมงานปิดเคสแล้ว: "You can delete it after our team closes the case",
   "เข้าด้วย {0}": "Sign in with {0}",
   "เข้าสู่ระบบด้วย {0}": "Signed in with {0}",
   ดูสรุปการกิน: "See your eating summary",
@@ -3534,7 +3537,7 @@ export const EN: Record<string, string> = {
   "เรื่องออเดอร์ #{code}": "About order #{code}",
   "ช่วยเรื่องแอป การจ่ายเงิน และบัญชี": "Help with the app, payments and your account",
   "มีปัญหาหรือสงสัยอะไร พิมพ์บอกได้เลย": "Got a problem or a question? Tell us here",
-  "ทีมงานตอบแล้วจะมีแจ้งเตือน · เก็บข้อความไว้ 90 วัน": "You get a notification when we reply · Messages are kept for 90 days",
+  "ทีมงานตอบแล้วจะมีแจ้งเตือน · แชทลบเอง 48 ชม. หลังปิดเคส": "You get a notification when we reply · Chats are deleted 48 h after the case closes",
   พิมพ์ข้อความถึงทีมงาน: "Message our team",
   "ขั้นที่ {0} จาก {1}": "Step {0} of {1}",
   ซ่อนรหัสผ่าน: "Hide password",
@@ -3970,8 +3973,8 @@ export const EN: Record<string, string> = {
   ข้อความอัตโนมัติ: "Automatic message",
   พิมพ์ข้อความ: "Type a message",
   "แชทลบเอง 24 ชั่วโมงหลังออเดอร์จบ · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน": "Chats are deleted 24 hours after the order ends · questions before ordering after 3 quiet days",
-  "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน · แชททีมงานเก็บไว้":
-    "Customer chats are deleted 24 hours after the order ends · questions before ordering after 3 quiet days · team chat is kept",
+  "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน · แชททีมงานลบ 48 ชม. หลังปิดเคส":
+    "Customer chats are deleted 24 h after the order ends · pre-order questions after 3 quiet days · team chat 48 h after the case closes",
   "แชทลูกค้าลบเอง 24 ชม. หลังออเดอร์จบ · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน":
     "Customer chats are deleted 24 hours after the order ends · questions before ordering after 3 quiet days",
   "ทีมงานจะเห็นเหตุผลและแชท 20 ข้อความล่าสุดของห้องนี้ ลูกค้าไม่รู้ว่าร้านแจ้ง": "The team sees your reason and the last 20 messages in this chat. The customer is not told.",

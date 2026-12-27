@@ -18,7 +18,7 @@ import {
   UNSEND_SEC,
   UNSENT_TEXT,
 } from "../services/team-chat.ts";
-import { caseState, caseView, lastCase, rateCase } from "../services/cases.ts";
+import { caseState, caseView, clearOwnChat, lastCase, rateCase } from "../services/cases.ts";
 import { deleteSlip, getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
 import { newId } from "../services/auth.ts";
 import { shortName } from "./engage.ts";
@@ -31,11 +31,10 @@ export const teamChat = new Hono<AppEnv>();
 // เปิดห้อง = นับว่าอ่านแล้ว · แถวในรายการแชทมากับ GET /chats (ช่อง team)
 teamChat.get("/team-chat", requireUser, async (c) => {
   const uid = c.var.user!.id;
-  const [msgs, state, th] = await Promise.all([
-    teamMessages(c.env, uid),
-    caseState(c.env, "customer", uid),
-    c.env.DB.prepare("SELECT seen_team FROM team_threads WHERE user_id = ?").bind(uid).first<{ seen_team: number }>(),
-  ]);
+  const th = await c.env.DB.prepare("SELECT seen_team, cleared_customer FROM team_threads WHERE user_id = ?")
+    .bind(uid)
+    .first<{ seen_team: number; cleared_customer: number }>();
+  const [msgs, state] = await Promise.all([teamMessages(c.env, uid, th?.cleared_customer), caseState(c.env, "customer", uid)]);
   if (msgs.length) await markTeamSeen(c.env, uid, "customer", lastAt(msgs));
   return c.json({
     messages: msgs.map((m) => ({ ...m, author_name: m.sender === "team" ? "แอดมิน" : null, mine: m.sender === "customer" })),
@@ -66,6 +65,12 @@ teamChat.post("/team-chat/messages", requireUser, async (c) => {
     );
   }
   return c.json({ ok: true, id: r.id, created_at: r.at });
+});
+
+/** ลูกค้าลบแชทฝั่งตัวเองหลังปิดเคส */
+teamChat.delete("/team-chat/chat", requireUser, async (c) => {
+  const error = await clearOwnChat(c.env, "customer", c.var.user!.id);
+  return error ? c.json({ error }, 409) : c.json({ ok: true });
 });
 
 async function photo(env: AppEnv["Bindings"], userId: string, id: string) {

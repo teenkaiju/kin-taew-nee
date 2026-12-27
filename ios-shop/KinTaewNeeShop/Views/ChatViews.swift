@@ -954,6 +954,7 @@ struct SupportPage: View {
                         let marks = receiptMarks(d.messages.filter { $0.sender != "system" }, mine: \.mine) { (d.peerSeenAt ?? 0) >= $0.createdAt }
                         ForEach(d.messages) { m in message(m, marks[m.id]) }
                         if peerTyping, !asking { TypingBubble(name: "แอดมิน") }
+                        if let k = d.case, !k.open, !d.messages.isEmpty { ClosedChatRow(deletesAt: k.deletesAt, busy: busy) { clearChat() } }
                         if let k = d.case, !k.open { RateCaseCard(info: k, send: { rate(k.no, $0, $1) }, busy: busy).id(k.no) }
                         if asking, let help = d.help { HelpMenuView(topics: help) { topic = $0 } }
                     } else {
@@ -976,7 +977,7 @@ struct SupportPage: View {
         .background(Theme.bgSoft)
         .safeAreaInset(edge: .bottom, spacing: 0) { if support.data != nil, !asking { composer } }
         .fullScreenCover(isPresented: $camera) { CameraPicker { img in Task { await photo(img) } }.ignoresSafeArea() }
-        .fullScreenCover(item: $viewing) { m in PhotoViewer(path: "/shop/support/photos/\(m.id)", title: m.mine ? "คุณ" : "แอดมิน", at: m.createdAt, note: "รูปในห้องนี้ลบเองใน 90 วัน · บันทึกเก็บไว้ได้") }
+        .fullScreenCover(item: $viewing) { m in PhotoViewer(path: "/shop/support/photos/\(m.id)", title: m.mine ? "คุณ" : "แอดมิน", at: m.createdAt, note: "รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้") }
         .sheet(item: $form) { f in AdminFormSheet(form: f) { json in post(json) } }
         .onChange(of: support.data?.case) { _, k in if k?.open == true { topic = nil } }
         .navigationTitle("แอดมินกินแถวนี้")
@@ -1115,6 +1116,14 @@ struct SupportPage: View {
         let file = await Task.detached(priority: .userInitiated) { ImageEncoder.chatPhoto(img) }.value
         if await support.run({ _ = try await APIClient.shared.upload("/shop/support/photo?topic=\(topic ?? "")", file: file, as: EmptyResponse.self) }) { plus = false } else { Toast.show(support.error ?? "ส่งรูปไม่สำเร็จ") }
         busy = false
+    }
+
+    private func clearChat() {
+        busy = true
+        Task {
+            if !(await support.run({ try await APIClient.shared.run("DELETE", "/shop/support/chat") })) { Toast.show(support.error ?? "ลบแชทไม่สำเร็จ") }
+            busy = false
+        }
     }
 
     private func rate(_ no: Int, _ stars: Int, _ note: String) {

@@ -618,7 +618,7 @@ struct SupportMessage: Decodable, Identifiable, Hashable {
 struct HelpGrant: Decodable, Hashable { let id: String; let status: String; let expiresAt: Int? }
 struct HelpEdit: Decodable, Identifiable, Hashable { let id: String; let area: String; let summary: String; let createdAt: Int; let adminName: String? }
 /// เคสล่าสุดของห้องแอดมิน · ให้ดาวได้ภายใน 7 วันหลังปิด
-struct SupportCase: Decodable, Hashable { let no: Int; let title: String; let open: Bool; let canRate: Bool; let stars: Int? }
+struct SupportCase: Decodable, Hashable { let no: Int; let title: String; let open: Bool; let canRate: Bool; let stars: Int?; var deletesAt: Int? = nil }
 /// เมนูช่วยเหลือ (ข้อความมาจากเซิร์ฟเวอร์ shared/help-topics.ts)
 struct HelpTopic: Decodable, Identifiable, Hashable {
     struct Answer: Decodable, Identifiable, Hashable { let q: String; let steps: [String]; let url: String?; let go: String?; var id: String { q } }

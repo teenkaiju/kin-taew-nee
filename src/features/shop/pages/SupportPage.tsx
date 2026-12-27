@@ -49,6 +49,7 @@ export function AdminRoom({ data, reload, live }: { data: Data; reload: () => un
       help={data.help}
       caseInfo={data.case}
       ratePath="/shop/support/cases"
+      clearPath="/shop/support/chat"
       photoPath="/api/shop/support/photos"
       panel={(topic, done, fail) => <AdminPanel topic={topic} onSent={done} onError={fail} />}
     />

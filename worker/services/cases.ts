@@ -2,6 +2,7 @@ import { openChat, sealChat } from "../lib/chat-crypt.ts";
 import type { Env } from "../types.ts";
 import { HELP, cleanTopic, topicTitle, type CaseSide } from "../../shared/help-topics.ts";
 import { now } from "./auth.ts";
+import { CASE_CHAT_KEEP_SEC } from "./retention.ts";
 
 /**
  * เคสของแชทแอดมิน (เจ้าของสั่ง 23 ธ.ค. 2569): ข้อความแรกเปิดเคส · แอดมินกดปิดได้ · พิมพ์ใหม่หลังปิด = เคสใหม่
@@ -53,10 +54,25 @@ export async function caseView(env: Env, k: CaseRow | null) {
     open: k.closed_at == null,
     opened_at: k.opened_at,
     closed_at: k.closed_at,
+    // แชทของเคสที่ปิดแล้วลบเองเมื่อไร
+    deletes_at: k.closed_at == null ? null : k.closed_at + CASE_CHAT_KEEP_SEC,
     can_rate: k.closed_at != null && k.rated_at == null && t - k.closed_at <= RATE_SEC,
     stars: k.stars,
     note: await openChat(env, k.note),
   };
+}
+
+/** ร้านหรือลูกค้าลบแชทฝั่งตัวเอง: ได้หลังปิดเคสแล้ว · ทีมงานยังเห็นจนครบ 48 ชม. */
+export async function clearOwnChat(env: Env, side: CaseSide, ref: string): Promise<string | null> {
+  if ((await lastCase(env, side, ref))?.closed_at == null) return "ลบได้หลังทีมงานปิดเคสแล้ว";
+  await (
+    side === "shop"
+      ? env.DB.prepare("UPDATE support_threads SET cleared_shop = last_at, seen_shop = MAX(seen_shop, last_at) WHERE shop_id = ?")
+      : env.DB.prepare("UPDATE team_threads SET cleared_customer = last_at, seen_customer = MAX(seen_customer, last_at) WHERE user_id = ?")
+  )
+    .bind(ref)
+    .run();
+  return null;
 }
 
 /** เคสล่าสุด + เมนูช่วยเหลือ (ส่งเฉพาะตอนไม่มีเคสเปิด: มีเคสอยู่แล้วเข้าแชทเดิมเลย) */

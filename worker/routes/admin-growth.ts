@@ -175,7 +175,12 @@ type PRow = {
 };
 const problemSelect = `SELECT p.*, o.code, s.name AS shop_name, u.nickname AS customer_name
   FROM order_problems p JOIN orders o ON o.id = p.order_id JOIN shops s ON s.id = p.shop_id JOIN users u ON u.id = p.customer_id`;
-const view = (p: PRow) => ({ ...p, category_text: PROBLEM_CATEGORIES[p.category] ?? p.category, shop_flagged: Boolean(p.shop_flagged) });
+const view = (p: PRow) => ({
+  ...p,
+  body: p.body || "รายละเอียดถูกลบแล้ว",
+  category_text: PROBLEM_CATEGORIES[p.category] ?? p.category,
+  shop_flagged: Boolean(p.shop_flagged),
+});
 
 g.get("/problems", async (c) => {
   const tab = c.req.query("tab");

@@ -13,6 +13,8 @@ export type CaseInfo = {
   open: boolean;
   opened_at: number;
   closed_at: number | null;
+  /** แชทของเคสนี้ลบเองเมื่อไร (ปิดเคสแล้วเท่านั้น) */
+  deletes_at?: number | null;
   can_rate: boolean;
   stars: number | null;
   note: string | null;
@@ -120,6 +122,35 @@ export function HelpMenu({ topics, onAdmin }: { topics: HelpTopic[]; onAdmin: (t
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** เคสปิดแล้ว: บอกว่าแชทลบเองเมื่อไร และลบฝั่งตัวเองได้เลย */
+export function ClosedChat({ k, path, onDone }: { k: NonNullable<CaseInfo>; path: string; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!k.deletes_at) return null;
+  const hours = Math.max(1, Math.ceil(k.deletes_at / 3600 - Date.now() / 3_600_000));
+  async function clear() {
+    if (!confirm(t("ลบแชทนี้? ข้อความหายจากเครื่องของคุณทันที"))) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(path, { method: "DELETE" });
+      onDone();
+    } catch (e: any) {
+      setError(t(e.message));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="ch-closed">
+      <span>{error ?? t("เคสนี้ปิดแล้ว · แชทลบเองใน {0} ชม.", { 0: hours })}</span>
+      <button type="button" className="ch-btn" disabled={busy} onClick={clear}>
+        {t("ลบแชท")}
+      </button>
     </div>
   );
 }
