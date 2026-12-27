@@ -2110,7 +2110,7 @@ table.adm-tbl.fit {
 .pe {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 20px;
 }
 .pe-top,
 .pe-name,
@@ -2124,62 +2124,53 @@ table.adm-tbl.fit {
 .pe-top {
   justify-content: space-between;
 }
-.pe-state {
-  padding: 2px 10px;
-  border-radius: 7px;
-  background: #f5f5f4;
-  color: #57534e;
-  font-size: 13px;
-  font-weight: 600;
-}
-.pe-state.ok {
-  background: var(--ok-bg);
-  color: var(--ok);
-}
 .pe-body {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+  gap: 24px;
 }
 .pe-desk {
-  flex: 999 1 460px;
   min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 16px;
-  padding: 20px 16px;
-  border-radius: 20px;
-  background: #e7e5e4;
+  padding: 16px 16px 24px;
+  border-radius: 28px;
+  background: var(--fill);
 }
 .pe-tools {
   position: sticky;
-  top: 8px;
+  top: 12px;
   z-index: 2;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  padding: 6px;
-  border-radius: 16px;
-  background: #1c1917;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px;
+  border-radius: 26px;
+  background: #fff;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.1);
 }
 .pe-tools :is(button, .pe-file) {
+  flex: none;
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 14px 0 10px;
   border: 0;
-  border-radius: 11px;
+  border-radius: 22px;
   background: transparent;
-  color: #fff;
+  color: var(--ink);
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
 }
 .pe-tools :is(button, .pe-file):hover {
-  background: #44403c;
+  background: var(--fill);
 }
 .pe-file {
   position: relative;
@@ -2213,8 +2204,8 @@ table.adm-tbl.fit {
 }
 .pe-meta {
   padding: 0 12px;
-  font-size: 14px;
-  color: #57534e;
+  font-size: 15px;
+  color: var(--muted);
 }
 .pe-paper textarea {
   display: block;
@@ -2233,7 +2224,7 @@ table.adm-tbl.fit {
   padding: 0 12px;
   font-size: 36px;
   line-height: 1.36;
-  font-weight: 600;
+  font-weight: 700;
 }
 .pe-paper.narrow .pe-title {
   font-size: 28px;
@@ -2297,39 +2288,42 @@ table.adm-tbl.fit {
   margin-top: 8px;
 }
 .pe-move button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   min-height: 40px;
   padding: 0 12px;
   border: 0;
-  border-radius: 9px;
-  background: #f5f5f4;
-  color: #1c1917;
+  border-radius: 12px;
+  background: var(--fill);
+  color: var(--ink);
   font: inherit;
-  font-size: 14px;
-  font-weight: 400;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
   cursor: pointer;
 }
 .pe-move button:disabled {
-  color: #a8a29e;
+  opacity: 0.45;
   cursor: default;
 }
 .pe-move .del {
-  color: var(--bad);
+  background: none;
+  color: #b42318;
 }
 .pe-side {
-  flex: 1 1 280px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: #fff;
+  gap: 20px;
+  padding: 24px;
+  border-radius: 28px;
+  background: var(--bg-soft);
 }
 .pe-cover {
   display: flex;
   align-items: flex-end;
   aspect-ratio: 16/10;
-  border-radius: 14px;
+  border-radius: 18px;
   overflow: hidden;
   background: #c2410c;
   color: #fff;
@@ -2357,16 +2351,48 @@ table.adm-tbl.fit {
   font-size: 14px;
   line-height: 1.5;
 }
-@media (max-width: 640px) {
-  .pe-desk {
-    padding: 12px 8px;
+.pe .adm-back {
+  margin: 0 4px 0 -6px;
+}
+.pe .adm-size {
+  padding: 2px;
+  border-radius: 18px;
+  background: var(--fill);
+}
+@media (max-width: 1100px) {
+  .pe-body {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .pe-tools :is(button, .pe-file) {
-    padding: 0 8px;
-    font-size: 13px;
+  .pe-side {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    align-items: start;
+  }
+}
+@media (max-width: 760px) {
+  .pe {
+    gap: 14px;
+  }
+  /* มือถือ: จอแคบอยู่แล้ว ไม่ต้องเลือกขนาดตัวอย่าง */
+  .pe .adm-size {
+    display: none;
+  }
+  .pe-top {
+    flex-wrap: nowrap;
+  }
+  .pe-name {
+    gap: 0 8px;
+  }
+  .pe-desk {
+    margin-inline: -16px;
+    padding: 10px 10px 16px;
+    border-radius: 0;
   }
   .pe-paper {
-    padding: 24px 8px 32px;
+    padding: 22px 6px 28px;
+  }
+  .pe-paper .pe-title {
+    font-size: 28px;
   }
 }
 
@@ -2439,4 +2465,29 @@ table.adm-tbl.fit {
 .adm-link-btn {
   display: inline-flex;
   align-items: center;
+}
+.adm .btn {
+  white-space: nowrap;
+}
+.adm textarea.input,
+.adm label.field textarea.input {
+  padding: 12px 14px;
+  line-height: 1.5;
+}
+.adm label.field .adm-help {
+  font-weight: 400;
+}
+.pe-paper textarea:focus-visible {
+  outline: none;
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  .pe-side > .stack {
+    grid-row: span 3;
+  }
+}
+@media (max-width: 760px) {
+  .pe-tools :is(button, .pe-file) {
+    gap: 2px;
+    padding: 0 9px 0 6px;
+  }
 }

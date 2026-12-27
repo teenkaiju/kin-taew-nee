@@ -7,6 +7,7 @@ import { t, translated } from "@/lib/i18n.ts";
 import { PageHead } from "../components/AdminLayout.tsx";
 import { TASK_LABEL, taskKey, type TaskKind } from "../lib/tasks.ts";
 import { whenTH } from "../lib/format.ts";
+import { monthYear } from "./AllShopsPage.tsx";
 
 type Done = { kind: TaskKind; id: string; shop: string; note: string | null; result: string; at: number };
 const RESULT: Record<string, [string, string]> = {
@@ -16,6 +17,7 @@ const RESULT: Record<string, [string, string]> = {
   approved: ["ผ่าน", "ok"],
   rejected: ["ไม่ผ่าน", "bad"],
   closed: ["ปิดเรื่อง", ""],
+  paid: ["จ่ายแล้ว", "ok"],
 };
 const NAME = translated(Object.fromEntries(Object.entries(RESULT).map(([k, v]) => [k, v[0]])));
 /** ดูรายละเอียดได้ที่ไหน (แบนเนอร์และสลิปไม่มีหน้าของตัวเอง) */
@@ -68,7 +70,7 @@ export default function DonePage() {
                       )}
                       <div className="adm-muted">
                         {d.shop}
-                        {d.note ? ` · ${d.kind === "topup" ? `${d.note} Token` : `#${d.note}`}` : ""}
+                        {d.note ? ` · ${d.kind === "topup" ? `${d.note} Token` : d.kind === "bill" ? monthYear(d.note) : `#${d.note}`}` : ""}
                       </div>
                     </td>
                     <td>

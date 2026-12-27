@@ -304,7 +304,8 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   chev: <path d="M6 9l6 6 6-6" />,
-  left: <path d="M15 6l-6 6 6 6" />,
+  up: <path d="M6 15l6-6 6 6" />,
+  plus: <path d="M12 5v14M5 12h14" />,
   right: <path d="M9 6l6 6-6 6" />,
   x: <path d="M6 6l12 12M18 6L6 18" />,
   out: <path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" />,

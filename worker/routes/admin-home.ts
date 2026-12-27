@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import type { AppEnv, Env, Shop } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { imageUrl } from "../services/shops.ts";
-import { normalizeOrderCode } from "../../shared/admin-alerts.ts";
+import { maskEmail, normalizeOrderCode } from "../../shared/admin-alerts.ts";
 import { holdState } from "../../shared/shop-hold.ts";
 import { isShopOpen, parseHours } from "../../shared/hours.ts";
 
@@ -46,6 +46,7 @@ const DONE = [
   `SELECT 'silent' AS kind, p.id AS id, s.name AS shop, o.code AS note, p.status AS result, p.closed_at AS at FROM order_problems p JOIN shops s ON s.id = p.shop_id JOIN orders o ON o.id = p.order_id WHERE p.status = 'closed' AND p.escalated_at IS NOT NULL AND ${REAL} AND p.closed_at > ? ORDER BY p.closed_at DESC LIMIT 60`,
   `SELECT 'shop' AS kind, s.id AS id, s.name AS shop, NULL AS note, s.status AS result, s.approved_at AS at FROM shops s WHERE s.status = 'approved' AND ${REAL} AND s.approved_at > ? ORDER BY s.approved_at DESC LIMIT 60`,
   `SELECT 'topup' AS kind, p.id AS id, s.name AS shop, CAST(p.amount AS TEXT) AS note, p.status AS result, p.decided_at AS at FROM token_topups p JOIN shops s ON s.id = p.shop_id WHERE p.status IN ('approved', 'rejected') AND ${REAL} AND p.decided_at > ? ORDER BY p.decided_at DESC LIMIT 60`,
+  `SELECT 'bill' AS kind, f.id AS id, s.name AS shop, f.month AS note, f.status AS result, f.paid_at AS at FROM platform_fees f JOIN shops s ON s.id = f.shop_id WHERE f.status = 'paid' AND f.free = 0 AND ${REAL} AND f.paid_at > ? ORDER BY f.paid_at DESC LIMIT 60`,
   `SELECT 'banner' AS kind, b.id AS id, s.name AS shop, NULL AS note, b.review AS result, b.reviewed_at AS at FROM ad_banners b JOIN shops s ON s.id = b.shop_id WHERE b.review IN ('approved', 'rejected') AND ${REAL} AND b.reviewed_at > ? ORDER BY b.reviewed_at DESC LIMIT 60`,
   `SELECT 'report' AS kind, r.id AS id, s.name AS shop, o.code AS note, r.status AS result, r.resolved_at AS at FROM chat_reports r JOIN shops s ON s.id = r.shop_id JOIN orders o ON o.id = r.order_id WHERE r.status = 'closed' AND ${REAL} AND r.resolved_at > ? ORDER BY r.resolved_at DESC LIMIT 60`,
 ];
@@ -165,7 +166,7 @@ export async function shopDetail(env: Env, id: string, demo: boolean) {
       created_at: s.created_at,
       last_order_at: s.last_order_at,
       owner_name: s.owner_name,
-      owner_email: s.owner_email,
+      owner_email: demo && s.owner_email ? maskEmail(s.owner_email) : s.owner_email,
       methods: { pickup: !!s.accept_pickup, delivery: !!s.accept_delivery, dinein: !!s.accept_dinein },
       hours: parseHours(s.hours ?? null),
       menus: s.menus,
@@ -180,7 +181,8 @@ export async function shopDetail(env: Env, id: string, demo: boolean) {
       free_until: s.free_until ?? null,
       hold: hold ? { kind: hold, until: s.admin_hold_until ?? null, reason: s.admin_hold_reason ?? "", at: s.admin_hold_at ?? null } : null,
     },
-    numbers,
+    // แอดมินทดลองไม่เห็นค่าเฉลี่ยของร้านจริง
+    numbers: demo ? { ...numbers, others: null } : numbers,
     cases: cases.results,
     fees: fees.results,
     ledger: ledger.results,

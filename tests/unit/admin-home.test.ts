@@ -23,7 +23,7 @@ function setup() {
     await next();
   });
   app.route("/", homeRoutes);
-  return { get: async (path: string, as = "a") => ((who = as), app.request(path, {}, { DB: db.d1 } as never)) };
+  return { run, get: async (path: string, as = "a") => ((who = as), app.request(path, {}, { DB: db.d1 } as never)) };
 }
 
 test("งานที่รอ: เรื่องด่วนก่อน แล้วตามที่รอมานาน · ไม่มีร้านทดลองและสิทธิ์หมดเวลา", async () => {
@@ -51,4 +51,15 @@ test("รายละเอียดร้านและค้นหา: ไม
   assert.equal((await find("มะลิ")).users.length, 1);
   assert.equal((await find("100%")).shops.length, 1);
   assert.equal((await find("%%")).shops.length, 0, "เครื่องหมาย % ไม่ใช่คำค้นกว้าง");
+});
+
+test("จบแล้ว: บิลที่จ่ายแล้วขึ้นด้วย · บิลช่วงใช้ฟรีไม่ขึ้น", async () => {
+  const { get, run } = setup();
+  run(`INSERT INTO platform_fees (id, shop_id, month, completed_orders, tier, fee, status, due_at, paid_at, created_at, free) VALUES
+    ('f1', 's1', '2026-11', 40, 1, 500, 'paid', 1, ${T - 60}, 1, 0), ('f2', 's1', '2026-10', 40, 1, 0, 'paid', 1, ${T - 60}, 1, 1)`);
+  const { done } = (await (await get("/tasks/done")).json()) as { done: { kind: string; id: string; result: string }[] };
+  assert.deepEqual(
+    done.map((x) => `${x.kind}:${x.id}:${x.result}`),
+    ["bill:f1:paid", "shop:s1:approved"]
+  );
 });

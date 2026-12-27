@@ -9,6 +9,7 @@ import { t } from "@/lib/i18n.ts";
 import { SITE_ORIGINS } from "@shared/sites.ts";
 import { POST_BLOCKS_MAX, POST_CATEGORIES, POST_EXCERPT_MAX, POST_TITLE_MAX, type PostBlock, type PostCategory, type PostInput } from "@shared/site-posts.ts";
 import { ask } from "../components/Ask.tsx";
+import { Icon } from "../components/AdminLayout.tsx";
 
 type Post = Omit<PostInput, "pinned"> & { id: string; status: "draft" | "published"; publish_at: number | null; pinned: number; updated_at: number };
 type Block = PostBlock & { id: number };
@@ -180,19 +181,22 @@ export default function PostEditorPage({ id }: { id: string }) {
     <div className="pe">
       <header className="pe-top">
         <div className="pe-name">
-          <Link href="/admin/posts" className="btn sm">
-            {t("โพสต์ทั้งหมด")}
+          <Link href="/admin/posts" className="adm-back">
+            <Icon name="back" size={20} />
+            {t("ข่าวบนเว็บกลาง")}
           </Link>
-          <span role="status" className={`pe-state ${live && state === "saved" ? "ok" : ""}`}>
+          <span role="status" className={`adm-tag ${state !== "saved" ? "warn" : live ? "ok" : ""}`}>
             {label}
           </span>
         </div>
         <div className="pe-acts">
-          <div className="adm-chips" role="group" aria-label={t("ขนาดตัวอย่าง")}>
-            <button aria-pressed={!narrow} onClick={() => setNarrow(false)}>
+          <div className="adm-size" role="group" aria-label={t("ขนาดตัวอย่าง")}>
+            <button className={narrow ? "" : "on"} aria-pressed={!narrow} onClick={() => setNarrow(false)}>
+              <Icon name="pc" size={18} />
               {t("คอม")}
             </button>
-            <button aria-pressed={narrow} onClick={() => setNarrow(true)}>
+            <button className={narrow ? "on" : ""} aria-pressed={narrow} onClick={() => setNarrow(true)}>
+              <Icon name="phone" size={18} />
               {t("มือถือ")}
             </button>
           </div>
@@ -221,7 +225,8 @@ export default function PostEditorPage({ id }: { id: string }) {
             {(Object.keys(NAME) as PostBlock["t"][]).map((k) =>
               k === "img" ? (
                 <label key={k} className="pe-file">
-                  + {t(NAME[k])}
+                  <Icon name="plus" size={18} />
+                  {t(NAME[k])}
                   <input
                     type="file"
                     accept="image/*"
@@ -234,7 +239,8 @@ export default function PostEditorPage({ id }: { id: string }) {
                 </label>
               ) : (
                 <button key={k} disabled={d.blocks.length >= POST_BLOCKS_MAX} onClick={() => add(k)}>
-                  + {t(NAME[k])}
+                  <Icon name="plus" size={18} />
+                  {t(NAME[k])}
                 </button>
               )
             )}
@@ -299,9 +305,11 @@ export default function PostEditorPage({ id }: { id: string }) {
                 {on === b.id && (
                   <div className="pe-move">
                     <button disabled={i === 0} onClick={() => move(i, -1)}>
+                      <Icon name="up" size={18} />
                       {t("เลื่อนขึ้น")}
                     </button>
                     <button disabled={i === d.blocks.length - 1} onClick={() => move(i, 1)}>
+                      <Icon name="chev" size={18} />
                       {t("เลื่อนลง")}
                     </button>
                     <button className="del" onClick={() => change({ blocks: d.blocks.filter((x) => x.id !== b.id) })}>
