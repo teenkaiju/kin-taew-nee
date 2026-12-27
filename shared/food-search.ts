@@ -110,6 +110,15 @@ export function textScore(q: Query, name: string, description = ""): number {
   return 0;
 }
 
+/** ชื่อคนหรือชื่อร้านตรงกับที่พิมพ์แค่ไหน (0 = ไม่ใช่): รวมเสียงใกล้กัน พิมพ์ผิดหนึ่งตัว และลืมเปลี่ยนแป้นเป็นไทย */
+export function nameScore(raw: string, name: string): number {
+  const of = (text: string) => textScore({ text: clean(text), dish: null, group: null, fixed: false }, name);
+  const s = of(raw);
+  if (s || !/^[\x20-\x7e]+$/.test(raw)) return s;
+  const th = fromEnglishKeys(raw);
+  return /[ก-ฮ]/.test(th) ? Math.max(0, of(th) - 5) : 0;
+}
+
 const pull = (x: { rating?: number | null; orders?: number; km?: number | null }) =>
   Math.min(6, Math.log2(1 + (x.orders ?? 0))) + (x.rating ?? 0) * 0.8 - Math.min(5, x.km ?? 0);
 

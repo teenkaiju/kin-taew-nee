@@ -47,14 +47,15 @@ export function SupportThread({
   ratePath,
   photoPath,
   panel,
-  panelLabel,
+  tools,
+  onUnsend,
   peerSeen,
 }: {
   title: string;
   sub?: string;
   messages: SupportMsg[] | null;
   sendPath: string;
-  onSent: () => void;
+  onSent: () => unknown;
   placeholder: string;
   /** เมนูช่วยเหลือ: มีเมื่อไม่มีเคสเปิดอยู่ ต้องเลือกเรื่องก่อนถึงพิมพ์ได้ */
   help?: HelpTopic[] | null;
@@ -64,13 +65,17 @@ export function SupportThread({
   photoPath?: string;
   /** แผง ＋ (ห้องแอดมินของร้าน) */
   panel?: (topic: string | undefined, done: () => void, fail: (m: string | null) => void, write: (text: string) => void) => ReactNode;
-  /** ชื่อปุ่ม ＋ (ไม่ใส่ = ของร้าน) */
-  panelLabel?: string;
+  /** ยกเลิกข้อความของเรา (แอดมิน · ภายใน 24 ชม.) */
+  onUnsend?: (m: SupportMsg) => void;
+  /** ทางลัดเหนือช่องพิมพ์ เห็นตลอด (แอดมิน) */
+  tools?: (done: () => void, fail: (m: string | null) => void, write: (text: string) => void) => ReactNode;
   /** เวลาที่อีกฝั่งเปิดอ่านล่าสุด · ไม่ส่งมา = ไม่บอกสถานะอ่าน */
   peerSeen?: number;
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  /** ข้อความที่กำลังส่ง: ขึ้นในห้องทันที */
+  const [ghost, setGhost] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** เรื่องที่เลือกในเมนูช่วยเหลือ (ส่งไปกับข้อความแรก = หัวข้อเคส) */
   const [topic, setTopic] = useState<string>();
@@ -90,20 +95,23 @@ export function SupportThread({
     // มีเมนูช่วยเหลือ: ให้เห็นหัวเมนู ไม่ใช่ท้ายเมนู
     const top = asking && helpRef.current ? helpRef.current.offsetTop - el.offsetTop - 8 : el.scrollHeight;
     el.scrollTo({ top });
-  }, [messages?.length, asking]);
+  }, [messages?.length, asking, ghost]);
 
   async function send() {
     const body = text.trim();
-    if (!body) return;
+    if (!body || busy) return;
     setBusy(true);
     setError(null);
+    setText("");
+    setGhost(body);
     try {
       await api(sendPath, { method: "POST", json: { body, topic } });
-      setText("");
-      onSent();
+      await onSent();
     } catch (e: any) {
+      setText((v) => v || body);
       setError(t(e.message));
     } finally {
+      setGhost(null);
       setBusy(false);
     }
   }
@@ -127,7 +135,12 @@ export function SupportThread({
               {t(m.body)} · {timeTH(m.created_at)}
             </div>
           ) : (
-            <div key={m.id} className={`bubble ${m.mine ? "mine" : ""}`}>
+            <div key={m.id} className={`bubble ${m.mine ? "mine" : ""}${m.kind === "unsent" ? " unsent" : ""}`}>
+              {onUnsend && m.mine && m.kind !== "unsent" && Date.now() / 1000 - m.created_at < 86400 && (
+                <button type="button" className="bubble-undo" onClick={() => onUnsend(m)}>
+                  {t("ยกเลิกข้อความ")}
+                </button>
+              )}
               {!m.mine && m.author_name && (
                 <span className="small" style={{ fontWeight: 600 }}>
                   {m.author_name}
@@ -138,7 +151,7 @@ export function SupportThread({
                   <img src={`${photoPath}/${m.id}`} alt={t("รูปในแชท")} loading="lazy" />
                 </a>
               ) : (
-                (m.meta && <CaseCard kind={m.kind} meta={m.meta} />) || <span>{m.body}</span>
+                (m.meta && <CaseCard kind={m.kind} meta={m.meta} />) || <span>{m.kind === "unsent" ? t(m.body) : m.body}</span>
               )}
               <time className="small">
                 {timeTH(m.created_at)}
@@ -146,6 +159,12 @@ export function SupportThread({
               </time>
             </div>
           )
+        )}
+        {ghost && (
+          <div className="bubble mine">
+            <span>{ghost}</span>
+            <time className="small">{t("กำลังส่ง")}</time>
+          </div>
         )}
         {(asking || (caseInfo && !caseInfo.open && ratePath)) && (
           <div className="ch-wrap" ref={helpRef}>
@@ -183,6 +202,10 @@ export function SupportThread({
                 setTimeout(() => inputRef.current?.focus(), 50);
               }
             )}
+          {tools?.(onSent, setError, (v) => {
+            setText(v);
+            setTimeout(() => inputRef.current?.focus(), 50);
+          })}
           <form
             className="chat-form"
             onSubmit={(e) => {
@@ -195,7 +218,7 @@ export function SupportThread({
                 type="button"
                 className={`kc-round${plus ? " on" : ""}`}
                 aria-expanded={plus}
-                aria-label={plus ? t("ปิดเมนู") : (panelLabel ?? t("เปิดเมนู ส่งรูป ออเดอร์ หรือขอให้โทรกลับ"))}
+                aria-label={plus ? t("ปิดเมนู") : t("เปิดเมนู ส่งรูป ออเดอร์ หรือขอให้โทรกลับ")}
                 onClick={() => setPlus(!plus)}
               >
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -236,7 +259,7 @@ const AREA: Record<string, string> = {
 export function HelpEditLog({ edits }: { edits: HelpEdit[] | null }) {
   if (!edits) return null;
   return (
-    <section className="card stack">
+    <section className="card stack" style={{ padding: 18 }}>
       <h2>{t("บันทึกการแก้ไขโดยแอดมิน")}</h2>
       {edits.length === 0 ? (
         <div className="small muted">{t("ยังไม่มีการแก้ไขโดยทีมงาน")}</div>

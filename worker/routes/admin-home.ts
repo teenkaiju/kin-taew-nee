@@ -3,6 +3,7 @@
 import { Hono } from "hono";
 import type { AppEnv, Env, Shop } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
+import { guessNames } from "../services/admin-suggest.ts";
 import { imageUrl } from "../services/shops.ts";
 import { maskEmail, normalizeOrderCode } from "../../shared/admin-alerts.ts";
 import { holdState } from "../../shared/shop-hold.ts";
@@ -62,30 +63,49 @@ home.get("/tasks/done", async (c) => {
   return c.json({ done: done.slice(0, 100) });
 });
 
+/** เดาคำในช่องค้นหา: ?q=&in=shop,user */
+home.get("/suggest", async (c) => {
+  const kinds = (c.req.query("in") ?? "shop,user").split(",").filter((k) => k === "shop" || k === "user");
+  return c.json({ guesses: await guessNames(c.env, c.req.query("q") ?? "", kinds) });
+});
+
 /** ค้นหารวม: ร้าน (ชื่อ เบอร์ เจ้าของ) · ลูกค้า (ชื่อ อีเมล) · ออเดอร์ต้องพิมพ์รหัสครบ (หน้าออเดอร์เป็นที่ลงบันทึกการดู) */
 home.get("/search", async (c) => {
   const q = (c.req.query("q") ?? "").trim().slice(0, 60);
   if (q.length < 2) return c.json({ shops: [], users: [], order: null });
-  const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+  // instr ไม่ใช่ LIKE: D1 จำกัดคำค้นของ LIKE ไว้ 50 ไบต์ (ไทยราว 16 ตัว)
+  const find = q.toLowerCase();
   const code = normalizeOrderCode(q);
   const [shops, users, order] = await Promise.all([
     c.env.DB.prepare(
       `SELECT s.id, s.name, s.cuisine, s.status FROM shops s LEFT JOIN users u ON u.id = s.owner_id
-       WHERE ${REAL} AND (s.name LIKE ?1 ESCAPE '\\' OR s.phone LIKE ?1 ESCAPE '\\' OR u.email LIKE ?1 ESCAPE '\\' OR u.name LIKE ?1 ESCAPE '\\') ORDER BY s.name LIMIT 8`
+       WHERE ${REAL} AND (instr(lower(s.name), ?1) > 0 OR instr(s.phone, ?1) > 0 OR instr(lower(u.email), ?1) > 0 OR instr(lower(u.name), ?1) > 0) ORDER BY s.name LIMIT 8`
     )
-      .bind(like)
+      .bind(find)
       .all(),
     c.env.DB.prepare(
       `SELECT id, name, email, suspended_at IS NOT NULL AS suspended FROM users
-       WHERE role = 'customer' AND is_demo = 0 AND deleted_at IS NULL AND (name LIKE ?1 ESCAPE '\\' OR nickname LIKE ?1 ESCAPE '\\' OR email LIKE ?1 ESCAPE '\\')
+       WHERE role = 'customer' AND is_demo = 0 AND deleted_at IS NULL AND (instr(lower(name), ?1) > 0 OR instr(lower(nickname), ?1) > 0 OR instr(lower(email), ?1) > 0)
        ORDER BY last_seen_at DESC LIMIT 8`
     )
-      .bind(like)
+      .bind(find)
       .all(),
     code.length >= 4
       ? c.env.DB.prepare(`SELECT o.code, s.name AS shop_name FROM orders o JOIN shops s ON s.id = o.shop_id WHERE o.code = ? AND ${REAL}`).bind(code).first()
       : null,
   ]);
+  // ไม่เจอตรงตัว: เดาจากเสียงใกล้กัน พิมพ์ผิด หรือลืมเปลี่ยนแป้น
+  if (!shops.results.length && !users.results.length && !order) {
+    const g = await guessNames(c.env, q, ["shop", "user"]);
+    const ids = (k: string) => JSON.stringify(g.filter((x) => x.kind === k).map((x) => x.id));
+    const [s, u] = await Promise.all([
+      c.env.DB.prepare("SELECT id, name, cuisine, status FROM shops WHERE id IN (SELECT value FROM json_each(?))").bind(ids("shop")).all(),
+      c.env.DB.prepare("SELECT id, name, email, suspended_at IS NOT NULL AS suspended FROM users WHERE id IN (SELECT value FROM json_each(?))")
+        .bind(ids("user"))
+        .all(),
+    ]);
+    return c.json({ shops: s.results, users: u.results, order: null, guessed: g.length > 0 });
+  }
   return c.json({ shops: shops.results, users: users.results, order: order ?? null });
 });
 

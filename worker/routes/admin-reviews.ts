@@ -26,18 +26,16 @@ const SHOW: Record<string, string> = {
 type Filter = { show?: string; q?: string; shop?: string; before?: number };
 
 export async function listReviews(env: Env, f: Filter) {
-  const like = `%${(f.q ?? "")
-    .trim()
-    .slice(0, 60)
-    .replace(/[\\%_]/g, "\\$&")}%`;
+  // ใช้ instr ไม่ใช้ LIKE: D1 จำกัดคำค้นของ LIKE ไว้ 50 ไบต์ (ไทยราว 16 ตัว)
+  const find = (f.q ?? "").trim().slice(0, 60).toLowerCase();
   const { results } = await env.DB.prepare(
     `SELECT r.order_id AS id, r.shop_id, s.name AS shop_name, u.name, u.nickname, r.rating, r.body, r.tags, r.reply, r.team_reply, r.created_at, r.hidden_at, r.hidden_note, ${REPORT} AS report
      FROM reviews r JOIN shops s ON s.id = r.shop_id JOIN users u ON u.id = r.customer_id
      WHERE s.demo_only = 0 AND ${SHOW[f.show ?? "all"] ?? SHOW.all} AND (?1 = '' OR r.shop_id = ?1) AND r.created_at < ?2
-       AND (?3 = '%%' OR s.name LIKE ?3 ESCAPE '\\' OR r.body LIKE ?3 ESCAPE '\\' OR u.name LIKE ?3 ESCAPE '\\' OR u.nickname LIKE ?3 ESCAPE '\\')
+       AND (?3 = '' OR instr(lower(s.name), ?3) > 0 OR instr(lower(r.body), ?3) > 0 OR instr(lower(u.name), ?3) > 0 OR instr(lower(u.nickname), ?3) > 0)
      ORDER BY r.created_at DESC LIMIT ${PAGE + 1}`
   )
-    .bind(f.shop ?? "", f.before || 9e9, like)
+    .bind(f.shop ?? "", f.before || 9e9, find)
     .all<Record<string, unknown> & { name: string; nickname: string | null; tags: string | null; created_at: number }>();
   return {
     reviews: results.slice(0, PAGE).map(({ name, nickname, tags, ...r }) => ({ ...r, tags: parseReviewTags(tags), name: nickname?.trim() || shortName(name) })),

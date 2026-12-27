@@ -2,17 +2,6 @@
    ค่าสีและขนาดจาก ios-shop/KinTaewNeeShop/App/Theme.swift, App/Wide.swift, Views/PhoneKit.swift, Views/WideBoard.swift
    จุดตัดเท่ากับแอป: แคบกว่า 700 = มือถือ · 700 ขึ้นไป = แถบบน + บอร์ด · 1000 ขึ้นไป = ช่องกำลังทำกว้างสองเท่า
    ปุ่มทุกปุ่มแตะได้อย่างน้อย 44 · โหมดสว่างอย่างเดียว */
-:root {
-  --sa-ink: #111;
-  --sa-muted: #6e6e73;
-  --sa-line: #e5e5ea;
-  --sa-hair: #ececee;
-  --sa-fill: #f0f0f0;
-  --sa-dim: #c9c9ce;
-  --sa-bg: #f6f6f6;
-  --sa-tint: #ffede3;
-  --sa-shop: #7c2d12;
-}
 .sa {
   --ink: var(--sa-ink);
   --ink-2: var(--sa-ink);
@@ -1760,79 +1749,6 @@ button.sa-note {
   flex: 1;
   display: grid;
 }
-.month-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.month-head button {
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--sa-bg);
-  color: var(--sa-ink);
-  font: inherit;
-  font-size: 22px;
-  cursor: pointer;
-}
-.month-head button:disabled {
-  opacity: 0.35;
-}
-.month-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  row-gap: 2px;
-  margin-top: 6px;
-}
-.month-grid .wd {
-  padding: 6px 0;
-  color: var(--sa-muted);
-  font-size: 13px;
-  text-align: center;
-}
-.month-grid button {
-  position: relative;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--sa-ink);
-  font: inherit;
-  font-size: 16px;
-  cursor: pointer;
-}
-.month-grid button:disabled {
-  color: var(--sa-dim);
-  cursor: default;
-}
-.month-grid .on {
-  background: var(--sa-tint);
-}
-.month-grid .edge {
-  border-radius: 12px;
-  background: var(--brand);
-  color: #fff;
-  font-weight: 700;
-}
-.month-grid [class*="m-"]::after {
-  content: "";
-  position: absolute;
-  bottom: 5px;
-  left: calc(50% - 3px);
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #991b1b;
-}
-.month-grid .m-part::after {
-  background: none;
-  border: 1.5px solid #991b1b;
-}
-.month-grid .edge::after {
-  border-color: #fff;
-  background: #fff;
-}
 .sa-links {
   display: flex;
   flex-wrap: wrap;
@@ -2526,8 +2442,7 @@ body:has(.sa-bulk) .toast:not(.top) {
 }
 
 /* แจ้งรีวิว · ลบบัญชี · ลูกค้าที่บล็อก */
-.sa-flag,
-.review-flag {
+.sa-flag {
   align-self: flex-start;
   min-height: 44px;
   padding: 0;

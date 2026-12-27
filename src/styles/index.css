@@ -1,3 +1,5 @@
+/* สไตล์ของร้านและแอดมินอยู่ใน shop.css / admin.css โหลดพร้อมโค้ดของเว็บนั้น ลูกค้าไม่ต้องรอ
+ * คลาสที่ใช้ทั้งสองฝั่งให้อยู่ในไฟล์ที่นี่ (เช่น shared-bits.css) */
 /* ลำดับสำคัญ: tokens → base → layout → components → screens → motion */
 @import "./tokens.css";
 @import "./base.css";
@@ -6,8 +8,6 @@
 @import "./screens.css";
 @import "./motion.css";
 @import "./design-customer.css";
-@import "./design-shop.css";
-@import "./design-admin.css";
 @import "./chat.css";
 @import "./account.css";
 @import "./spin.css";
@@ -19,6 +19,5 @@
 @import "./transitions.css";
 @import "./wide.css";
 @import "./phone.css";
-@import "./shop-app.css";
-@import "./pay.css";
+@import "./shared-bits.css";
 @import "./auth-kit.css";

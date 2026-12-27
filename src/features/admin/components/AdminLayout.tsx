@@ -355,6 +355,7 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M20 20l-4.5-4.5" />
     </>
   ),
+  chevR: <path d="M9 6l6 6-6 6" />,
   chev: <path d="M6 9l6 6 6-6" />,
   up: <path d="M6 15l6-6 6 6" />,
   plus: <path d="M12 5v14M5 12h14" />,

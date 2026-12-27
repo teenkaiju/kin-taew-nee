@@ -3,7 +3,7 @@ import type { Env } from "../types.ts";
 import { ROOM_MAX_SOCKETS, roomEvent, type ChatSignal } from "../lib/chat-signal.ts";
 
 /**
- * ห้องแชทเรียลไทม์ 1 ห้องต่อ 1 ออเดอร์ (Durable Object แบบ SQLite ใช้ได้ในแผนฟรี)
+ * ห้องแชทเรียลไทม์: 1 ห้องต่อ 1 ออเดอร์ และห้องอื่นตามชื่อใน worker/services/live-room.ts (Durable Object แบบ SQLite ใช้ได้ในแผนฟรี)
  * - ถือสาย WebSocket ของลูกค้าและร้าน แบบ Hibernation: ไม่มีข้อความวิ่ง = ไม่คิดเวลา
  * - ไม่เก็บข้อความเอง (ข้อความอยู่ D1 เหมือนเดิม) แค่บอกอีกฝั่งว่า "มีของใหม่" ให้ไปโหลด
  * - วิธีต่อ: docs/CHAT-REALTIME.md
@@ -15,10 +15,10 @@ export class ChatRoom extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
-  /** worker หลักตรวจสิทธิ์แล้วส่งต่อมา (X-Chat-Role: customer | shop) */
+  /** worker หลักตรวจสิทธิ์แล้วส่งต่อมา (X-Chat-Role: customer | shop | team) */
   async fetch(request: Request): Promise<Response> {
     const role = request.headers.get("X-Chat-Role");
-    if (role !== "customer" && role !== "shop") return new Response("bad role", { status: 400 });
+    if (role !== "customer" && role !== "shop" && role !== "team") return new Response("bad role", { status: 400 });
     // กันเปิดสายค้างเยอะเกินในห้องเดียว: ปิดสายเก่าสุด
     const open = this.ctx.getWebSockets();
     if (open.length >= ROOM_MAX_SOCKETS) open[0].close(4000, "too many");

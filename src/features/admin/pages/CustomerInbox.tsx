@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { ErrorBox } from "@/components/ui.tsx";
 import { Loading } from "../components/Skeleton.tsx";
-import { usePolling } from "@/lib/polling.ts";
+import { useLiveRoom } from "@/lib/chat-socket.ts";
 import { SupportThread } from "@/components/SupportThread.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { CaseInfo } from "@/components/CaseHelp.tsx";
+import { TeamNotes } from "../components/TeamNotes.tsx";
+import { DeleteChat, unsend } from "../components/RoomActions.tsx";
 import { ChatTools } from "../components/ChatTools.tsx";
 import { CaseBar, type CaseCols } from "../components/CaseBits.tsx";
 
@@ -22,7 +24,7 @@ type CustomerMsg = {
 type Detail = { user: { id: string; name: string; suspended: boolean }; messages: CustomerMsg[]; case?: CaseInfo; now: number };
 
 /** ห้องของลูกค้าในหน้าแชท: ลูกค้าทักทีมงานจากแอป · ข้อความเก็บ 90 วัน */
-export function CustomerPane({ userId, onChange }: { userId: string; onChange: () => void }) {
+export function CustomerPane({ userId, onChange, onGone }: { userId: string; onChange: () => void; onGone: () => void }) {
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -38,7 +40,7 @@ export function CustomerPane({ userId, onChange }: { userId: string; onChange: (
   useEffect(() => {
     load().then(onChange);
   }, [load, onChange]);
-  usePolling(load, 6000);
+  useLiveRoom(`/admin/team-chats/${encodeURIComponent(userId)}/ws`, load);
   async function close() {
     setBusy(true);
     try {
@@ -57,6 +59,9 @@ export function CustomerPane({ userId, onChange }: { userId: string; onChange: (
       <div className="adm-card-head">
         <h2 id="customer-thread-h">{d.user.name}</h2>
         {d.user.suspended && <span className="adm-tag warn">{t("บัญชีถูกระงับ")}</span>}
+        <div className="adm-actions grant">
+          {d.messages.length > 0 && <DeleteChat path={`/admin/team-chats/${userId}`} side="customer" caseOpen={!!d.case?.open} onDone={onGone} />}
+        </div>
       </div>
       <CaseBar k={d.case} busy={busy} onClose={close} />
       <ErrorBox message={error} />
@@ -64,14 +69,12 @@ export function CustomerPane({ userId, onChange }: { userId: string; onChange: (
         title={d.user.name}
         messages={d.messages.map((m) => (m.kind === "system" ? { ...m, sender: "system" as const } : m))}
         photoPath={`/api/admin/team-chats/${userId}/photos`}
-        panelLabel={t("เปิดเมนู ส่งรูป ข้อความสำเร็จรูป และเครื่องมือ")}
-        panel={(_, done, fail, write) => (
-          <ChatTools side="customer" id={userId} done={done} fail={fail} write={write} caseOpen={!!d.case?.open} act={() => close()} />
-        )}
+        onUnsend={(m) => unsend(`/admin/team-chats/${userId}`, m, load)}
+        tools={(done, fail, write) => <ChatTools side="customer" id={userId} done={done} fail={fail} write={write} />}
         sendPath={`/admin/team-chats/${userId}/messages`}
         onSent={() => {
-          load();
           onChange();
+          return load();
         }}
         placeholder={t("พิมพ์ตอบลูกค้า")}
       />

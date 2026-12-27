@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { usePolling } from "./polling.ts";
 
 /** สัญญาณจากห้องแชท (โปรโตคอล: docs/CHAT-REALTIME.md) */
 export type ChatSignal = { t: "hello" } | { t: "changed" } | { t: "seen"; role: string } | { t: "typing"; role: string };
@@ -7,12 +8,12 @@ export type ChatSignal = { t: "hello" } | { t: "changed" } | { t: "seen"; role: 
 const GIVE_UP_AFTER = 6;
 
 /**
- * ต่อสายแชทเรียลไทม์ของออเดอร์ (WebSocket ไปห้องแชทบน Cloudflare)
+ * ต่อสายแชทเรียลไทม์ (WebSocket ไปห้องแชทบน Cloudflare) · path = ที่อยู่ของสายใต้ /api เช่น /orders/{id}/ws
  * - ข้อความไม่วิ่งในสาย สายแค่บอก "มีของใหม่" แล้วหน้าแชทไปโหลดเอง (ข้อความอยู่ที่เดิม)
  * - ซ่อนแท็บ = ปิดสาย (ไม่กินโควตา) · กลับมา = ต่อใหม่ · หลุด = ต่อใหม่ช้าลงเรื่อย ๆ 1→30 วินาที
  * - ต่อไม่ได้หลายครั้งติด = เลิกต่อ หน้าแชทยังดึงแบบเดิมได้ปกติ
  */
-export function useChatSocket(orderId: string, enabled: boolean, onSignal: (ev: ChatSignal) => void) {
+export function useChatSocket(path: string, enabled: boolean, onSignal: (ev: ChatSignal) => void) {
   const [connected, setConnected] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const cb = useRef(onSignal);
@@ -25,7 +26,7 @@ export function useChatSocket(orderId: string, enabled: boolean, onSignal: (ev: 
     let ping: ReturnType<typeof setInterval> | undefined;
     let wait = 1000;
     let fails = 0;
-    const url = `${location.origin.replace(/^http/, "ws")}/api/orders/${encodeURIComponent(orderId)}/ws`;
+    const url = `${location.origin.replace(/^http/, "ws")}/api${path}`;
 
     const close = () => {
       clearInterval(ping);
@@ -93,7 +94,7 @@ export function useChatSocket(orderId: string, enabled: boolean, onSignal: (ev: 
       window.removeEventListener("online", onOnline);
       close();
     };
-  }, [orderId, enabled]);
+  }, [path, enabled]);
 
   /** ส่งให้อีกฝั่ง (ตอนนี้มีแค่ typing) · สายยังไม่ต่อ = คืน false ให้ใช้ทางเดิม */
   const send = (ev: { t: "typing" }) => {
@@ -103,4 +104,35 @@ export function useChatSocket(orderId: string, enabled: boolean, onSignal: (ev: 
     return true;
   };
   return { connected, send };
+}
+
+/**
+ * ห้องแชทที่โหลดใหม่ทันทีเมื่อมีของใหม่: สายสด + การดึงสำรอง (ต่อสายอยู่ 20–30 วินาที · ไม่มีสาย 3–8 วินาที)
+ * หลายสัญญาณติดกัน = โหลดรอบเดียวหลังรอบที่กำลังโหลด
+ */
+export function useLiveRoom(path: string, load: () => Promise<unknown>, enabled = true) {
+  const running = useRef(false);
+  const again = useRef(false);
+  const fn = useRef(load);
+  fn.current = load;
+  const soon = useCallback(async () => {
+    if (running.current) {
+      again.current = true;
+      return;
+    }
+    running.current = true;
+    try {
+      do {
+        again.current = false;
+        await fn.current();
+      } while (again.current);
+    } finally {
+      running.current = false;
+    }
+  }, []);
+  const live = useChatSocket(path, enabled, (ev) => {
+    if (ev.t !== "typing") soon();
+  });
+  usePolling(soon, live.connected ? 20_000 : 3_000, enabled, live.connected ? 30_000 : 8_000);
+  return live.connected;
 }

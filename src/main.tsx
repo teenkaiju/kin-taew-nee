@@ -124,7 +124,8 @@ function preloadPages() {
 
 const loadShopApp = () => import("@/features/shop/ShopApp.tsx");
 const ShopApp = lazy(loadShopApp);
-const AdminApp = lazy(() => import("@/features/admin/AdminApp.tsx"));
+const loadAdminApp = () => import("@/features/admin/AdminApp.tsx");
+const AdminApp = lazy(loadAdminApp);
 
 /** แท็บล่างของแอปลูกค้า: สลับกันเองใช้จางอย่างเดียว */
 const TABS = ["/", "/spin", "/orders", "/chats", "/account"];
@@ -299,6 +300,7 @@ if (/^\/shop(\/|$)/.test(location.pathname) && !away) {
   loadShopApp().catch(() => {});
   prefetchSignedIn(location.pathname === "/shop" ? ["/shop", "/shop/orders"] : ["/shop"]);
 }
+if (/^\/admin(\/|$)/.test(location.pathname) && !away) loadAdminApp().catch(() => {});
 // ภาษาอังกฤษ: รอไฟล์คำแปล (โหลดแยก) ก่อนวาด ไม่ให้เห็นภาษาไทยแวบหนึ่ง · รอเลือกหน้าที่จะพากลับก่อนวาด
 Promise.all([i18nReady(), restored]).then(() => {
   startRemembering();

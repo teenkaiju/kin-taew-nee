@@ -1,3 +1,4 @@
+import { guessNames } from "../services/admin-suggest.ts";
 import { Hono } from "hono";
 import type { AppEnv } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
@@ -23,7 +24,13 @@ admin.get("/users", async (c) => {
   if (filter === "flagged") where.push("u.verify_mode = 1 AND u.suspended_at IS NULL");
   else if (filter === "suspended") where.push("u.suspended_at IS NOT NULL");
   else if (filter === "reported") where.push("EXISTS (SELECT 1 FROM disputes d WHERE d.customer_id = u.id AND d.kind = 'payment_not_received')");
-  if (q) (where.push("(u.name LIKE ? OR u.email LIKE ?)"), vals.push(`%${q}%`, `%${q}%`));
+  if (q) {
+    // ชื่อที่เดาได้ (พิมพ์ผิด เสียงใกล้กัน ลืมเปลี่ยนแป้น) นับรวมด้วย
+    const guess = q.length >= 2 ? (await guessNames(c.env, q, ["user"], 20)).map((g) => g.id) : [];
+    where.push("(instr(lower(u.name), ?) > 0 OR instr(lower(u.nickname), ?) > 0 OR instr(lower(u.email), ?) > 0 OR u.id IN (SELECT value FROM json_each(?)))");
+    const find = q.toLowerCase();
+    vals.push(find, find, find, JSON.stringify(guess));
+  }
   const { results } = await c.env.DB.prepare(
     `SELECT u.id, u.name, u.email, u.verify_mode, u.clean_orders_since_flag AS clean, u.suspended_at, u.created_at, ${COUNTS}
      FROM users u WHERE ${where.join(" AND ")} ORDER BY u.suspended_at IS NULL, u.verify_mode DESC, u.created_at DESC LIMIT 100`

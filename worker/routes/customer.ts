@@ -501,8 +501,9 @@ customer.get("/orders", requireUser, async (c) => {
     args.push(filter);
   } else if (filter === "cancelled") where.push("o.status IN ('cancelled','rejected')");
   if (q) {
-    where.push("(s.name LIKE ? OR EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id AND i.name LIKE ?))");
-    args.push(`%${q}%`, `%${q}%`);
+    where.push("(instr(lower(s.name), ?) > 0 OR EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id AND instr(lower(i.name), ?) > 0))");
+    // instr ไม่ใช่ LIKE: D1 จำกัดคำค้นของ LIKE ไว้ 50 ไบต์ (ไทยราว 16 ตัว)
+    args.push(q.toLowerCase(), q.toLowerCase());
   }
   if (Number.isFinite(before) && before > 0) {
     where.push("o.created_at < ?");

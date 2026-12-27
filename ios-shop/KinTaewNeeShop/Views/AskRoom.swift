@@ -89,12 +89,7 @@ struct AskRoom: View {
                 }
             }
         }
-        .task(id: id) {
-            while !Task.isCancelled {
-                await load()
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
-            }
-        }
+        .liveRoom("/shop/asks/\(id)/ws") { await load() }
     }
 
     private func say(_ m: AskMessage, joined: Bool, read: Bool?) -> some View {

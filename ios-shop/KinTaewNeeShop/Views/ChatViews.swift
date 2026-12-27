@@ -979,12 +979,9 @@ struct SupportPage: View {
         .navigationTitle("แอดมินกินแถวนี้")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
-        .task {
-            while !Task.isCancelled {
-                await support.load()
-                if support.data != nil { store.supportSeen() }
-                try? await Task.sleep(nanoseconds: 8_000_000_000)
-            }
+        .liveRoom("/shop/support/ws") {
+            await support.load()
+            if support.data != nil { store.supportSeen() }
         }
     }
 

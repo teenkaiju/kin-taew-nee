@@ -7,6 +7,7 @@ import { t, locale } from "@/lib/i18n.ts";
 import { reducedMotion, toast } from "@/lib/motion.tsx";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
 import { ask } from "../components/Ask.tsx";
+import { SetGroup, SetRow } from "../components/SetRow.tsx";
 import { remindBills } from "./MoneyPage.tsx";
 import { TokenPromos } from "../components/TokenPromos.tsx";
 import { AdjustTokens } from "../components/AdjustTokens.tsx";
@@ -249,12 +250,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
       <>
         <PageHead title={t("บัญชีรับเงินและการตั้งค่า")} />
         <ErrorBox message={error} />
-        <div className="adm-split wide">
-          <PayoutForm settings={data.settings} onSaved={() => (toast(t("บันทึกบัญชีรับเงินแล้ว")), load())} onError={setError} />
-          <IssuerForm settings={data.settings} onSaved={() => (toast(t("บันทึกบัญชีรับเงินแล้ว")), load())} onError={setError} />
-          <BillingSwitch settings={data.settings} onSaved={load} onError={setError} />
-          <GraceForm settings={data.settings} onSaved={() => (toast(t("บันทึกการตั้งค่าแล้ว")), load())} onError={setError} />
-        </div>
+        <SettingsRows settings={data.settings} load={load} onError={setError} />
       </>
     );
   return (
@@ -413,96 +409,149 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
   );
 }
 
-/** บัญชีรับเงินเติม Token และค่าโฆษณา (แคนวาส Admin-Token) */
-function PayoutForm({ settings, onSaved, onError }: { settings: BillingSettings; onSaved: () => void; onError: (m: string) => void }) {
-  const [id, setId] = useState(settings.topup_promptpay_id);
-  const [name, setName] = useState(settings.topup_promptpay_name);
+type Key = keyof BillingSettings;
+
+/** ช่องกรอกของแถวตั้งค่า 1 แถว: บันทึกเฉพาะช่องของแถวนี้ */
+function RowForm({
+  settings,
+  fields,
+  help,
+  onDone,
+  onError,
+}: {
+  settings: BillingSettings;
+  fields: { k: Key; label: string; kind?: "number" | "digits" | "long"; max?: number; hint?: string }[];
+  help?: string;
+  onDone: () => void;
+  onError: (m: string | null) => void;
+}) {
+  const [v, setV] = useState(() => Object.fromEntries(fields.map((f) => [f.k, String(settings[f.k])])) as Record<string, string>);
   const [busy, setBusy] = useState(false);
-  const ready = Boolean(settings.topup_promptpay_id && settings.topup_promptpay_name);
-  async function save() {
+  const same = fields.every((f) => v[f.k] === String(settings[f.k]));
+  async function save(e: { preventDefault(): void }) {
+    e.preventDefault();
+    if (same || busy) return;
     setBusy(true);
+    onError(null);
     try {
-      await api("/admin/settings", { method: "PUT", json: { topup_promptpay_id: id, topup_promptpay_name: name } });
-      onSaved();
-    } catch (e: any) {
-      onError(e.message);
-    } finally {
+      await api("/admin/settings", { method: "PUT", json: v });
+      onDone();
+    } catch (err: any) {
+      onError(err.message);
       setBusy(false);
     }
   }
   return (
-    <section className="adm-card" aria-labelledby="payout-h">
-      <div className="adm-card-head">
-        <h2 id="payout-h">{t("บัญชีรับเงินค่าบริการและ Token")}</h2>
-        {ready ? <span className="adm-tag ok">{t("ตั้งแล้ว")}</span> : <span className="adm-tag warn">{t("ยังไม่ได้ตั้ง · ร้านจ่ายบิลและเติม Token ไม่ได้")}</span>}
-      </div>
-      <div className="adm-facts" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
-        <label className="field">
-          {t("เลขพร้อมเพย์")}
-          <input className="input" inputMode="numeric" value={id} placeholder={t("เบอร์มือถือหรือเลขบัตร")} onChange={(e) => setId(e.target.value)} />
-        </label>
-        <label className="field">
-          {t("ชื่อบัญชีที่ร้านเห็น")}
-          <input className="input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-        </label>
-      </div>
+    <form onSubmit={save}>
+      {fields.map((f, i) => {
+        const p = {
+          className: "input",
+          value: v[f.k],
+          maxLength: f.max,
+          placeholder: f.hint,
+          autoFocus: i === 0,
+          onChange: (e: { target: { value: string } }) => setV({ ...v, [f.k]: e.target.value }),
+        };
+        return (
+          <label key={f.k} className={`field ${f.kind === "number" ? "short" : ""}`}>
+            {f.label}
+            {f.kind === "long" ? (
+              <textarea {...p} rows={3} />
+            ) : (
+              <input
+                {...p}
+                type={f.kind === "number" ? "number" : "text"}
+                inputMode={f.kind ? "numeric" : undefined}
+                min={f.kind === "number" ? 0 : undefined}
+              />
+            )}
+          </label>
+        );
+      })}
+      {help && <span className="adm-help">{help}</span>}
       <div className="adm-actions">
-        <button className="btn primary" disabled={busy || (id === settings.topup_promptpay_id && name === settings.topup_promptpay_name)} onClick={save}>
+        <button className="btn primary" disabled={busy || same}>
           {t("บันทึก")}
         </button>
-        <span className="adm-help">{t("การเปลี่ยนเลขบัญชีถูกบันทึกในบันทึกการกระทำ")}</span>
       </div>
-    </section>
+    </form>
   );
 }
 
-/** ผู้ออกบิลและใบเสร็จค่าบริการ (ร้านเห็นบนเอกสาร) */
-function IssuerForm({ settings, onSaved, onError }: { settings: BillingSettings; onSaved: () => void; onError: (m: string) => void }) {
-  const [v, setV] = useState({ issuer_name: settings.issuer_name, issuer_address: settings.issuer_address, issuer_tax_id: settings.issuer_tax_id });
-  const [busy, setBusy] = useState(false);
-  const same = (Object.keys(v) as (keyof typeof v)[]).every((k) => v[k] === settings[k]);
-  async function save() {
-    setBusy(true);
-    try {
-      await api("/admin/settings", { method: "PUT", json: v });
-      onSaved();
-    } catch (e: any) {
-      onError(e.message);
-    } finally {
-      setBusy(false);
-    }
-  }
+function SettingsRows({ settings: s, load, onError }: { settings: BillingSettings; load: () => void; onError: (m: string | null) => void }) {
+  const done = (close: () => void) => () => {
+    close();
+    toast(t("บันทึกการตั้งค่าแล้ว"));
+    load();
+  };
   return (
-    <section className="adm-card" aria-labelledby="issuer-h">
-      <div className="adm-card-head">
-        <h2 id="issuer-h">{t("ผู้ออกบิลและใบเสร็จ")}</h2>
-        {settings.issuer_name ? (
-          <span className="adm-tag ok">{t("ตั้งแล้ว")}</span>
-        ) : (
-          <span className="adm-tag warn">{t("ยังไม่ได้ตั้ง · เอกสารใช้ชื่อว่าหลักฐานการชำระเงิน")}</span>
-        )}
-      </div>
-      <div className="adm-facts" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
-        <label className="field">
-          {t("ชื่อบุคคลหรือบริษัท")}
-          <input className="input" value={v.issuer_name} maxLength={120} onChange={(e) => setV({ ...v, issuer_name: e.target.value })} />
-        </label>
-        <label className="field">
-          {t("เลขประจำตัวผู้เสียภาษี 13 หลัก")}
-          <input className="input" inputMode="numeric" value={v.issuer_tax_id} maxLength={17} onChange={(e) => setV({ ...v, issuer_tax_id: e.target.value })} />
-        </label>
-        <label className="field">
-          {t("ที่อยู่")}
-          <textarea className="input" rows={3} value={v.issuer_address} maxLength={300} onChange={(e) => setV({ ...v, issuer_address: e.target.value })} />
-        </label>
-      </div>
-      <div className="adm-actions">
-        <button className="btn primary" disabled={busy || same} onClick={save}>
-          {t("บันทึก")}
-        </button>
-        <span className="adm-help">{t("ทุกคนที่มีลิงก์บิลเห็นข้อมูลนี้ ถ้าเป็นบุคคล เลขผู้เสียภาษีคือเลขบัตรประชาชน เว้นว่างได้")}</span>
-      </div>
-    </section>
+    <>
+      <SetGroup title={t("รับเงินจากร้าน")}>
+        <SetRow
+          title={t("บัญชีรับเงินค่าบริการและ Token")}
+          value={
+            s.topup_promptpay_id && s.topup_promptpay_name
+              ? `${s.topup_promptpay_name} · ${t("พร้อมเพย์ {0}", { 0: s.topup_promptpay_id })}`
+              : t("ยังไม่ได้ตั้ง ร้านจ่ายบิลและเติม Token ไม่ได้")
+          }
+          warn={!(s.topup_promptpay_id && s.topup_promptpay_name)}
+          button={s.topup_promptpay_id ? undefined : t("ตั้งบัญชี")}
+        >
+          {(close) => (
+            <RowForm
+              settings={s}
+              fields={[
+                { k: "topup_promptpay_id", label: t("เลขพร้อมเพย์"), kind: "digits", hint: t("เบอร์มือถือหรือเลขบัตร") },
+                { k: "topup_promptpay_name", label: t("ชื่อบัญชีที่ร้านเห็น"), max: 80 },
+              ]}
+              onDone={done(close)}
+              onError={onError}
+            />
+          )}
+        </SetRow>
+        <SetRow
+          title={t("ผู้ออกบิลและใบเสร็จ")}
+          value={
+            s.issuer_name
+              ? [s.issuer_name, s.issuer_tax_id && t("เลขผู้เสียภาษี {0}", { 0: s.issuer_tax_id })].filter(Boolean).join(" · ")
+              : t("ยังไม่ได้ตั้ง เอกสารจะใช้ชื่อว่าหลักฐานการชำระเงิน")
+          }
+          warn={!s.issuer_name}
+          button={s.issuer_name ? undefined : t("ตั้งชื่อ")}
+        >
+          {(close) => (
+            <RowForm
+              settings={s}
+              fields={[
+                { k: "issuer_name", label: t("ชื่อบุคคลหรือบริษัท"), max: 120 },
+                { k: "issuer_tax_id", label: t("เลขประจำตัวผู้เสียภาษี 13 หลัก"), kind: "digits", max: 17 },
+                { k: "issuer_address", label: t("ที่อยู่"), kind: "long", max: 300 },
+              ]}
+              help={t("ทุกคนที่มีลิงก์บิลเห็นข้อมูลนี้ ถ้าเป็นบุคคล เลขผู้เสียภาษีคือเลขบัตรประชาชน เว้นว่างได้")}
+              onDone={done(close)}
+              onError={onError}
+            />
+          )}
+        </SetRow>
+      </SetGroup>
+      <SetGroup title={t("ค่าบริการรายเดือน")}>
+        <BillingSwitch settings={s} onSaved={load} onError={onError} />
+        <SetRow title={t("ร้านใหม่ใช้ฟรี")} value={s.free_months > 0 ? t("{0} เดือน", { 0: s.free_months }) : t("ไม่ฟรี")}>
+          {(close) => (
+            <RowForm
+              settings={s}
+              fields={[{ k: "free_months", label: t("กี่เดือน"), kind: "number" }]}
+              help={t("ช่วงฟรีนับเดือนเต็ม ไม่รวมเดือนที่เปิดร้าน ใส่ 0 คือไม่ฟรี · เปลี่ยนแล้วมีผลกับร้านที่อนุมัติหลังจากนี้")}
+              onDone={done(close)}
+              onError={onError}
+            />
+          )}
+        </SetRow>
+        <SetRow title={t("เวลาจ่ายบิล")} value={t("{0} วันหลังออกบิล", { 0: s.fee_grace_days })}>
+          {(close) => <RowForm settings={s} fields={[{ k: "fee_grace_days", label: t("กี่วัน"), kind: "number" }]} onDone={done(close)} onError={onError} />}
+        </SetRow>
+      </SetGroup>
+    </>
   );
 }
 
@@ -542,49 +591,15 @@ function BillingSwitch({ settings, onSaved, onError }: { settings: BillingSettin
     }
   }
   return (
-    <section className="adm-card" aria-labelledby="bsw-h">
-      <h2 id="bsw-h">{t("ระบบคิดเงินค่าบริการ")}</h2>
-      <strong role="status">{from ? t("เปิดอยู่ คิดตั้งแต่เดือน {0}", { 0: thMonth(from) }) : t("ปิดอยู่ ไม่เก็บเงินร้านไหน")}</strong>
-      <div className="adm-actions">
+    <SetRow
+      title={t("ระบบคิดเงิน")}
+      value={from ? t("เปิดอยู่ คิดตั้งแต่เดือน {0}", { 0: thMonth(from) }) : t("ปิดอยู่ ไม่เก็บเงินร้านไหน")}
+      action={
         <button className={`btn ${from ? "danger" : "primary"}`} disabled={busy} onClick={flip}>
           {from ? t("ปิดระบบคิดเงิน") : t("เปิดระบบคิดเงิน")}
         </button>
-      </div>
-      <span className="adm-help">{t("เฉพาะค่าบริการรายเดือน ไม่เกี่ยวกับโฆษณาและ Token")}</span>
-    </section>
-  );
-}
-
-/** วันผ่อนผันค่าแพลตฟอร์ม (ไม่มีในแคนวาส เก็บไว้เพราะเป็นค่าที่แอดมินตั้งได้อยู่แล้ว) */
-function GraceForm({ settings, onSaved, onError }: { settings: BillingSettings; onSaved: () => void; onError: (m: string) => void }) {
-  const [days, setDays] = useState(String(settings.fee_grace_days));
-  const [free, setFree] = useState(String(settings.free_months));
-  async function save() {
-    try {
-      await api("/admin/settings", { method: "PUT", json: { fee_grace_days: days, free_months: free } });
-      onSaved();
-    } catch (e: any) {
-      onError(e.message);
-    }
-  }
-  return (
-    <section className="adm-card" aria-labelledby="grace-h">
-      <h2 id="grace-h">{t("ค่าบริการของร้าน")}</h2>
-      <div className="adm-actions" style={{ alignItems: "flex-end" }}>
-        <label className="field" style={{ width: 200 }}>
-          {t("ร้านใหม่ใช้ฟรีกี่เดือน")}
-          <input className="input" type="number" inputMode="numeric" min={0} max={24} value={free} onChange={(e) => setFree(e.target.value)} />
-        </label>
-        <label className="field" style={{ width: 200 }}>
-          {t("มีเวลาจ่ายบิลกี่วัน")}
-          <input className="input" type="number" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} />
-        </label>
-        <button className="btn" disabled={days === String(settings.fee_grace_days) && free === String(settings.free_months)} onClick={save}>
-          {t("บันทึก")}
-        </button>
-      </div>
-      <span className="adm-help">{t("ช่วงฟรีนับเดือนเต็ม ไม่รวมเดือนที่เปิดร้าน ใส่ 0 คือไม่ฟรี · เปลี่ยนแล้วมีผลกับร้านที่อนุมัติหลังจากนี้")}</span>
-    </section>
+      }
+    />
   );
 }
 

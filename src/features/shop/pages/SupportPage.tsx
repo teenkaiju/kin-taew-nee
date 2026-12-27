@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
-import { usePolling } from "@/lib/polling.ts";
+import { useLiveRoom } from "@/lib/chat-socket.ts";
 import { HelpEditLog, SupportThread, useMinutesLeft, type HelpEdit, type HelpGrant, type SupportMsg } from "@/components/SupportThread.tsx";
 import { timeTH } from "@/lib/api.ts";
 import type { CaseInfo } from "@/components/CaseHelp.tsx";
@@ -30,12 +30,12 @@ export function useSupport(onChange?: () => void) {
   useEffect(() => {
     load();
   }, [load]);
-  usePolling(load, 8000);
+  useLiveRoom("/shop/support/ws", load);
   return { data, error, setError, load };
 }
 
 /** ห้องแอดมินของร้าน (ใช้ทั้งหน้าแชทและหน้าซัพพอร์ต): เมนูช่วยเหลือ → แชท + แผง ＋ → ให้ดาวหลังปิดเคส */
-export function AdminRoom({ data, reload }: { data: Data; reload: () => void }) {
+export function AdminRoom({ data, reload }: { data: Data; reload: () => unknown }) {
   return (
     <SupportThread
       title={t("แอดมินกินแถวนี้")}

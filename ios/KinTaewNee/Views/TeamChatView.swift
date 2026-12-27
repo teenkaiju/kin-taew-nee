@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// แชทกับทีมงานกินแถวนี้ (/team-chat): เมนูช่วยเหลือก่อนคุย ให้ดาวหลังปิดเคส เก็บ 90 วัน · เปิดอยู่ดึงซ้ำทุก 8 วินาที · คู่กับ TeamChatPage.tsx และ TeamChat.kt
+/// แชทกับทีมงานกินแถวนี้ (/team-chat): เมนูช่วยเหลือก่อนคุย ให้ดาวหลังปิดเคส เก็บ 90 วัน · ข้อความใหม่ขึ้นทันทีผ่านสายสด · คู่กับ TeamChatPage.tsx และ TeamChat.kt
 struct TeamChatView: View {
     /// มาจากห้องแชทของออเดอร์ที่จบแล้ว: ใส่รหัสไว้ให้ ทีมงานหาเจอเลย
     var about: String?
@@ -37,12 +37,7 @@ struct TeamChatView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
         .onAppear { if let about, text.isEmpty, messages == nil { text = "เรื่องออเดอร์ #\(about) " } }
-        .task(id: session.user?.id) {
-            while !Task.isCancelled, session.isLoggedIn {
-                await load()
-                try? await Task.sleep(nanoseconds: 8_000_000_000)
-            }
-        }
+        .liveRoom("/team-chat/ws", enabled: session.isLoggedIn) { await load() }
         .sensoryFeedback(.impact(weight: .light), trigger: sentCount)
         .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
     }

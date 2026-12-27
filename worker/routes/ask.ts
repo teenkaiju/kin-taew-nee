@@ -3,6 +3,7 @@
  * ลูกค้า: GET/POST /shops/:id/ask · POST /shops/:id/ask/report   รายการมากับ GET /chats ช่อง asks
  * ร้าน:   GET /shop/asks/:id · POST …/messages · POST …/block (เจ้าของ) · POST …/report   รายการมากับ GET /shop/orders ช่อง asks
  */
+import { askRoom, openRoom } from "../services/live-room.ts";
 import { Hono, type Context } from "hono";
 import type { AppEnv, Shop } from "../types.ts";
 import { now, requireUser } from "../services/auth.ts";
@@ -38,6 +39,11 @@ const shopOf = (c: Context<AppEnv>) =>
   c.env.DB.prepare("SELECT * FROM shops WHERE id = ? AND status = 'approved'")
     .bind(c.req.param("id") ?? "")
     .first<Shop>();
+
+ask.get("/shops/:id/ask/ws", requireUser, async (c) => {
+  const s = await shopOf(c);
+  return s ? openRoom(c, askRoom(s.id, c.var.user!.id), "customer") : c.json({ error: "ไม่พบร้าน" }, 404);
+});
 
 ask.get("/shops/:id/ask", requireUser, async (c) => {
   const s = await shopOf(c);
@@ -131,6 +137,11 @@ async function room(c: Context<AppEnv>) {
   const chat = await shopAsk(c.env, ctx.shopId, c.req.param("id") ?? "", now());
   return chat && { ctx, chat };
 }
+
+shopAskRoutes.get("/asks/:id/ws", async (c) => {
+  const r = await room(c);
+  return r ? openRoom(c, askRoom(r.chat.shop_id, r.chat.customer_id), "shop") : c.json({ error: "ไม่พบแชท" }, 404);
+});
 
 shopAskRoutes.get("/asks/:id", async (c) => {
   const r = await room(c);

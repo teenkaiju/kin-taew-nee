@@ -58,7 +58,7 @@ export async function runDailyCleanup(env: Env) {
     // ตัวกันนับยอดแสดงแบนเนอร์ซ้ำ ใช้แค่ช่วง 30 นาที — เก็บไว้ 1 วันพอ
     env.DB.prepare("DELETE FROM ad_people WHERE day < ?").bind(bkkDay(t - AD_PEOPLE_KEEP_DAYS * 86400)),
     env.DB.prepare("DELETE FROM presence_hours WHERE day < ?").bind(bkkDay(t - PRESENCE_KEEP_DAYS * 86400)),
-    env.DB.prepare("DELETE FROM chat_notes WHERE created_at < ?").bind(t - 90 * 86400),
+    env.DB.prepare("DELETE FROM chat_notes WHERE pinned = 0 AND created_at < ?").bind(t - 90 * 86400),
     env.DB.prepare("DELETE FROM ad_banner_viewers WHERE slot < ?").bind(Math.floor(t / 1800) - 48),
     // รหัสยืนยันอีเมล (สมัคร/ลืมรหัสผ่าน) ที่หมดอายุ
     env.DB.prepare("DELETE FROM email_codes WHERE expires_at < ?").bind(t),

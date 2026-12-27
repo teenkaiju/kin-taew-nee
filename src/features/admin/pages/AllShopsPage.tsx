@@ -4,6 +4,7 @@ import { api } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
 import { Loading } from "../components/Skeleton.tsx";
+import { nameScore } from "@shared/food-search.ts";
 import { toast } from "@/lib/motion.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { Icon, PageHead } from "../components/AdminLayout.tsx";
@@ -57,7 +58,7 @@ export default function AllShopsPage() {
     if (filter === "hidden" && s.hold?.kind !== "hidden") return false;
     if (filter === "suspended" && s.hold?.kind !== "suspended") return false;
     const k = q.trim().toLowerCase();
-    return !k || [s.name, s.phone ?? "", s.owner_email ?? ""].some((v) => v.toLowerCase().includes(k));
+    return !k || nameScore(k, s.name) > 0 || [s.phone ?? "", s.owner_email ?? ""].some((v) => v.toLowerCase().includes(k));
   });
 
   const FILTERS: [Filter, string][] = [

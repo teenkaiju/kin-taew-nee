@@ -1,5 +1,5 @@
 /**
- * แผง ＋ ในแชทของแอดมิน (แคนวาส AD-Chat-shop / AD-Chat-cust)
+ * ทางลัดเหนือช่องพิมพ์ในแชทของแอดมิน (เจ้าของสั่ง 27 ธ.ค. 2569: กดได้เลย ไม่ต้องเปิดปุ่ม ＋) · ปิดเคส ขอสิทธิ์ช่วยตั้งค่า และโน้ต อยู่หัวห้องแล้ว ไม่ใส่ซ้ำ
  * ข้อความที่เลือกใส่ลงช่องพิมพ์ให้ก่อน แอดมินอ่านแล้วกดส่งเอง · โน้ตทีมงานไม่ออกไปถึงร้านหรือลูกค้า
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -18,13 +18,8 @@ type Props = {
   done: () => void;
   fail: (m: string | null) => void;
   write: (text: string) => void;
-  caseOpen: boolean;
-  /** สิทธิ์ช่วยตั้งค่าที่เปิดอยู่ (ร้าน) */
-  grant?: string | null;
-  act: (path: string) => void;
 };
-type View = "ready" | "howto" | "bill" | "order" | "code" | "note";
-type Note = { id: string; body: string; created_at: number; who: string };
+type View = "ready" | "howto" | "bill" | "order" | "code";
 
 const READY = {
   shop: [
@@ -45,7 +40,7 @@ const HOWTO: [string, string][] = SHOP_HELP.flatMap((x) =>
   x.answers.map((a): [string, string] => [a.q, `${a.q}: ${a.steps.map((s, i) => `${i + 1}. ${s}`).join("  ")}`])
 );
 
-export function ChatTools({ side, id, done, fail, write, caseOpen, grant, act }: Props) {
+export function ChatTools({ side, id, done, fail, write }: Props) {
   const [view, setView] = useState<View | null>(null);
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -69,60 +64,62 @@ export function ChatTools({ side, id, done, fail, write, caseOpen, grant, act }:
       setBusy(false);
     }
   }
-  const tile = (label: string, icon: string, tone: string, onClick: () => void, off = false) => (
-    <button key={label} type="button" className="adm-tile" disabled={busy || off} onClick={onClick}>
-      <span className={`adm-taskic ${tone}`}>
-        <Icon name={icon} size={22} />
-      </span>
+  const chip = (v: View, label: string, icon: string) => (
+    <button key={v} type="button" className={view === v ? "on" : ""} aria-expanded={view === v} onClick={() => setView(view === v ? null : v)}>
+      <Icon name={icon} size={18} />
       {label}
     </button>
   );
-  if (view)
-    return (
-      <div className="adm-tray an-reveal">
-        <button type="button" className="adm-back" onClick={() => setView(null)}>
-          <Icon name="back" size={18} /> {t("เมนู")}
-        </button>
-        {view === "ready" ? (
-          <Picks items={READY[side].map((s) => ({ key: s, text: s, main: s }))} pick={write} />
-        ) : view === "howto" ? (
-          <Picks items={HOWTO.map(([k, s]) => ({ key: k, text: s, main: t(k) }))} pick={write} />
-        ) : view === "bill" ? (
-          <Bills id={id} pick={write} />
-        ) : view === "order" ? (
-          <Orders id={id} pick={write} />
-        ) : view === "code" ? (
-          <Codes pick={write} />
-        ) : (
-          <Notes side={side} id={id} />
-        )}
-      </div>
-    );
+  const go = (label: string, icon: string, onClick: () => void) => (
+    <button key={label} type="button" onClick={onClick}>
+      <Icon name={icon} size={18} />
+      {label}
+    </button>
+  );
+  const pick = (text: string) => {
+    setView(null);
+    write(text);
+  };
   return (
-    <div className="adm-tray an-reveal">
-      <input ref={file} type="file" accept="image/*" hidden onChange={(e) => upload(e.currentTarget)} />
-      <div className="adm-tiles" role="group" aria-label={t("เมนูในแชท")}>
-        {tile(busy ? t("กำลังส่ง") : t("ส่งรูป"), "camera", "orange", () => file.current?.click())}
-        {tile(t("ข้อความสำเร็จรูป"), "chat", "blue", () => setView("ready"))}
+    <>
+      {view && (
+        <div className="adm-tray an-reveal" key={view}>
+          {view === "ready" ? (
+            <Picks items={READY[side].map((s) => ({ key: s, text: s, main: s }))} pick={pick} />
+          ) : view === "howto" ? (
+            <Picks items={HOWTO.map(([k, s]) => ({ key: k, text: s, main: t(k) }))} pick={pick} />
+          ) : view === "bill" ? (
+            <Bills id={id} pick={pick} />
+          ) : view === "order" ? (
+            <Orders id={id} pick={pick} />
+          ) : (
+            <Codes pick={pick} />
+          )}
+        </div>
+      )}
+      <div className="adm-quick" role="group" aria-label={t("ทางลัดในแชท")}>
+        <button type="button" disabled={busy} onClick={() => file.current?.click()}>
+          <Icon name="camera" size={18} />
+          {busy ? t("กำลังส่ง") : t("ส่งรูป")}
+        </button>
+        <input ref={file} type="file" accept="image/*" hidden onChange={(e) => upload(e.currentTarget)} />
+        {chip("ready", t("ข้อความสำเร็จรูป"), "chat")}
         {side === "shop"
           ? [
-              tile(t("วิธีใช้แอป"), "order", "blue", () => setView("howto")),
-              tile(t("ขอช่วยตั้งค่า"), "help", "orange", () => act(`${base}/grant-request`), !!grant),
-              tile(t("บิลและใบเสร็จ"), "slip", "yellow", () => setView("bill")),
-              tile(t("แถม Token"), "money", "green", () => navigate(`/admin/topups?shop=${id}`)),
+              chip("howto", t("วิธีใช้แอป"), "order"),
+              chip("bill", t("บิลและใบเสร็จ"), "slip"),
+              go(t("แถม Token"), "money", () => navigate(`/admin/topups?shop=${id}`)),
             ]
           : [
-              tile(t("สถานะออเดอร์"), "order", "yellow", () => setView("order")),
-              tile(t("โค้ดส่วนลด"), "money", "green", () => setView("code")),
-              tile(t("ขอดูสลิป"), "slip", "yellow", () =>
-                write("ขออนุญาตดูสลิปของออเดอร์นี้เพื่อตรวจให้ ถ้าตกลง เปิดออเดอร์แล้วกด แจ้งปัญหา และเลือกให้ทีมงานดูสลิป ทีมงานเห็นสลิปได้เฉพาะตอนที่คุณอนุญาต")
+              chip("order", t("สถานะออเดอร์"), "order"),
+              chip("code", t("โค้ดส่วนลด"), "money"),
+              go(t("ขอดูสลิป"), "slip", () =>
+                pick("ขออนุญาตดูสลิปของออเดอร์นี้เพื่อตรวจให้ ถ้าตกลง เปิดออเดอร์แล้วกด แจ้งปัญหา และเลือกให้ทีมงานดูสลิป ทีมงานเห็นสลิปได้เฉพาะตอนที่คุณอนุญาต")
               ),
-              tile(t("เรื่องร้องเรียน"), "warn", "red", () => navigate("/admin/disputes")),
+              go(t("เรื่องร้องเรียน"), "warn", () => navigate("/admin/disputes")),
             ]}
-        {tile(t("โน้ตทีมงาน"), "lock", "grey", () => setView("note"))}
-        {tile(t("ปิดเคส"), "tick", "grey", () => act(`${base}/close`), !caseOpen)}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -233,59 +230,5 @@ function Codes({ pick }: { pick: (t: string) => void }) {
       pick={pick}
       empty={t("ยังไม่มีโค้ดที่เปิดอยู่")}
     />
-  );
-}
-
-/** โน้ตทีมงาน: ใช้ในห้องแชทและในเรื่องร้องเรียน (side = "case") */
-export function Notes({ side, id }: { side: string; id: string }) {
-  const [list, setList] = useState<Note[] | null>(null);
-  const [text, setText] = useState("");
-  const path = `/admin/chat-notes/${side}/${id}`;
-  useEffect(() => {
-    api<{ notes: Note[] }>(path)
-      .then((r) => setList(r.notes))
-      .catch(() => setList([]));
-  }, [path]);
-  async function save() {
-    try {
-      setList((await api<{ notes: Note[] }>(path, { method: "POST", json: { body: text } })).notes);
-      setText("");
-    } catch (e: any) {
-      toast(t(e.message));
-    }
-  }
-  return (
-    <div className="stack" style={{ gap: 10 }}>
-      <span className="adm-help">
-        {side === "case"
-          ? t("แอดมินเห็นกันเอง ร้านและลูกค้าไม่เห็น เก็บ 90 วัน")
-          : side === "shop"
-            ? t("แอดมินเห็นกันเอง ร้านไม่เห็น เก็บ 90 วัน")
-            : t("แอดมินเห็นกันเอง ลูกค้าไม่เห็น เก็บ 90 วัน")}
-      </span>
-      <div className="adm-noteform">
-        <input
-          className="input"
-          value={text}
-          maxLength={500}
-          aria-label={t("โน้ตทีมงาน")}
-          placeholder={t("เช่น โทรแล้ว รอโอนเย็นนี้")}
-          onChange={(e) => setText(e.target.value)}
-        />
-        <button type="button" className="btn" disabled={!text.trim()} onClick={save}>
-          {t("จดไว้")}
-        </button>
-      </div>
-      <ul className="adm-notes">
-        {list?.map((n) => (
-          <li key={n.id}>
-            {n.body}
-            <small>
-              {n.who} · {whenTH(n.created_at)}
-            </small>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }

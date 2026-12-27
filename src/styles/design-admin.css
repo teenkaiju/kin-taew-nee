@@ -2162,7 +2162,6 @@ table.adm-tbl.fit {
 .adm-thread .chat-list {
   background: none;
   padding: 0;
-  max-height: 360px;
   gap: 8px;
 }
 .adm-thread .bubble {
@@ -2923,37 +2922,6 @@ table.adm-tbl.fit {
   border-radius: 18px;
   background: #fff;
 }
-.adm-tray > .adm-back {
-  margin: -6px 0 -4px -6px;
-}
-.adm-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-  gap: 8px;
-}
-.adm-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 4px;
-  border: 0;
-  border-radius: 14px;
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  font-size: 14px;
-  line-height: 1.4;
-  text-align: center;
-  cursor: pointer;
-}
-.adm-tile:hover:not(:disabled) {
-  background: var(--bg-soft);
-}
-.adm-tile:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
 .adm-saylist,
 .adm-notes {
   list-style: none;
@@ -3575,5 +3543,479 @@ table.adm-tbl.fit {
   .adm-chat,
   .adm-cases {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* โน้ตทีมงาน: เห็นก่อนตอบ */
+.adm-teamnote {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: #fff;
+}
+.adm-teamnote.has {
+  background: #fff4d6;
+}
+.adm-teamnote .top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.adm-teamnote .top strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.adm-teamnote ul {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.adm-teamnote li {
+  display: flex;
+  flex-direction: column;
+}
+.adm-teamnote .body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.adm-teamnote .foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 14px;
+}
+.adm-teamnote .foot small {
+  color: #5c4a1e;
+}
+.adm-teamnote .adm-link-btn {
+  min-height: 44px;
+}
+.adm-teamnote .foot .adm-link-btn {
+  min-height: 36px;
+}
+
+/* ทางลัดเหนือช่องพิมพ์: จอกว้างตัดบรรทัด จอมือถือเลื่อนซ้ายขวา */
+.adm-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.adm-quick button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  transition: background 150ms;
+}
+@media (min-width: 761px) and (max-width: 1440px) {
+  .adm-quick svg {
+    display: none;
+  }
+  .adm-quick {
+    gap: 6px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+.adm-quick button:hover {
+  background: #e9e9ec;
+}
+.adm-quick button.on {
+  background: #111;
+  color: #fff;
+}
+.adm-quick button:disabled {
+  opacity: 0.5;
+}
+.adm-card-head .grant {
+  margin-left: auto;
+}
+@media (max-width: 760px) {
+  .adm-quick {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 -14px;
+    padding: 0 14px;
+    scrollbar-width: none;
+  }
+}
+
+/* ช่องค้นหาที่เดาชื่อให้ */
+.adm-suggest {
+  position: relative;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.adm-options.drop {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 340px;
+  overflow-y: auto;
+  border: 1px solid #ececef;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 14%);
+}
+.adm-options.drop {
+  text-align: left;
+}
+
+/* หน้าแชทพอดีจอ: หน้าเว็บไม่ขยับ เลื่อนได้เฉพาะรายการห้อง โน้ต และข้อความ (เจ้าของสั่ง 27 ธ.ค. 2569) */
+.adm-main:has(> .adm-chat) {
+  height: 100dvh;
+  max-width: none;
+  overflow: hidden;
+  padding-block: 28px 24px;
+  box-sizing: border-box;
+}
+.adm-main > .adm-chat {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  grid-template-rows: minmax(0, 1fr);
+}
+.adm-main > .adm-chat > .adm-rooms {
+  min-height: 0;
+}
+.adm-rooms > * {
+  flex: none;
+}
+.adm-rooms > .adm-picks {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.adm-chat .adm-teamnote {
+  display: flex;
+  flex-direction: column;
+  max-height: 42%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.adm-chat .adm-teamnote > * {
+  flex: none;
+}
+.adm-thread {
+  min-height: 0;
+}
+.adm-thread > * {
+  flex: none;
+}
+.adm-thread > .chat {
+  flex: 1;
+  min-height: 0;
+}
+.adm-thread .chat-list {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overscroll-behavior: contain;
+}
+@media (max-width: 760px) {
+  .adm-main:has(> .adm-chat) {
+    padding-block: 16px calc(80px + env(safe-area-inset-bottom));
+    gap: 12px;
+  }
+  .adm-main > .adm-chat.one {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .adm-chat.one > .adm-back {
+    align-self: flex-start;
+    flex: none;
+  }
+  .adm-main:has(> .adm-chat.one) > .adm-sec,
+  .adm-chat.one .hide-narrow {
+    display: none;
+  }
+  .adm-chat.one > .adm-teamnote {
+    flex: none;
+    max-height: 45%;
+  }
+  .adm-chat.one > .adm-thread {
+    flex: 1;
+    padding: 14px;
+    gap: 10px;
+  }
+}
+.adm-noteline {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+}
+.adm-noteline.has {
+  background: #fff1cc;
+}
+.adm-noteline strong {
+  flex: none;
+  font-weight: 600;
+}
+.adm-noteline span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adm-noteline svg {
+  flex: none;
+}
+/* ยกเลิกข้อความ: จอสัมผัสเห็นตลอด · เมาส์ชี้หรือโฟกัสที่ข้อความ */
+@media (hover: none) {
+  .bubble:has(> .bubble-undo) {
+    display: flex;
+    flex-direction: column;
+  }
+  .bubble-undo {
+    order: 9;
+  }
+}
+.bubble-undo {
+  display: block;
+  margin-left: auto;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .bubble-undo {
+    position: absolute;
+    right: calc(100% + 8px);
+    top: 50%;
+    transform: translateY(-50%);
+    min-height: 44px;
+    white-space: nowrap;
+    color: var(--muted);
+    opacity: 0;
+    transition: opacity 150ms;
+  }
+  .bubble:has(> .bubble-undo) {
+    position: relative;
+  }
+  .bubble:hover > .bubble-undo,
+  .bubble-undo:focus-visible {
+    opacity: 1;
+  }
+}
+.adm-thread .bubble.unsent {
+  background: none;
+  border: 1px dashed #c9c9cf;
+  color: var(--muted);
+}
+/* เลือกร้าน: เลื่อนดูได้ทุกร้าน */
+.adm-options.all {
+  max-height: 380px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* รายการโฆษณา */
+.adm-ads {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.adm-ads li + li {
+  border-top: 1px solid #ececef;
+}
+.adm-ads a {
+  display: grid;
+  grid-template-columns: 108px minmax(140px, 1fr) minmax(210px, auto) minmax(170px, auto) 20px;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 14px 8px;
+  border-radius: 16px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.adm-ads a:hover {
+  background: var(--bg-soft);
+}
+.adm-ads .pic {
+  display: grid;
+  place-items: center;
+  height: 44px;
+}
+.adm-ads .pic img {
+  width: 108px;
+  height: 36px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.adm-ads .pic.sq img {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.adm-ads .who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.adm-ads strong {
+  font-weight: 600;
+}
+.adm-ads .who > span,
+.adm-ads .cost,
+.adm-ads .nums {
+  color: var(--muted);
+  font-size: 15px;
+}
+.adm-ads .nums {
+  display: flex;
+  gap: 16px;
+}
+.adm-ads .nums b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.adm-ads .cost {
+  text-align: right;
+}
+@media (max-width: 1100px) {
+  .adm-ads a {
+    grid-template-columns: 72px minmax(0, 1fr) 20px;
+  }
+  .adm-ads .pic {
+    grid-row: 1 / 4;
+    align-self: start;
+  }
+  .adm-ads .pic img {
+    width: 72px;
+    height: 28px;
+  }
+  .adm-ads a > svg {
+    grid-column: 3;
+    grid-row: 1 / 4;
+  }
+  .adm-ads .nums,
+  .adm-ads .cost {
+    grid-column: 2;
+    text-align: left;
+    flex-wrap: wrap;
+  }
+}
+.adm-prices {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 640px;
+}
+.adm-prices .say {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.adm-prices .say .input {
+  width: 104px;
+  text-align: center;
+}
+
+/* หน้าตั้งค่าแบบแถว: ค่าปัจจุบันก่อน กดแก้แล้วฟอร์มเปิดใต้แถว */
+.adm-set {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 760px;
+  min-width: 0;
+}
+.adm-set-rows {
+  border-radius: 24px;
+  background: var(--bg-soft);
+  padding: 4px 24px;
+}
+.adm-set-row + .adm-set-row {
+  border-top: 1px solid #e4e4e7;
+}
+.adm-set-row .top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0;
+}
+.adm-set-row .txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.adm-set-row strong {
+  font-weight: 600;
+}
+.adm-set-row .txt > span {
+  color: var(--ink-2);
+}
+.adm-set-row .txt > .warn {
+  color: #8a5300;
+}
+.adm-set-row .top > .btn {
+  flex: none;
+}
+.adm-set-row .top > .btn:not(.primary, .danger) {
+  background: #e4e4e7;
+}
+.adm-set-row .form,
+.adm-set-row form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.adm-set-row .form {
+  max-width: 520px;
+  padding: 0 0 20px;
+}
+.adm-set-row .short {
+  max-width: 160px;
+}
+@media (max-width: 760px) {
+  .adm-set-rows {
+    padding: 2px 16px;
+  }
+  .adm-set-row .top {
+    gap: 12px;
   }
 }

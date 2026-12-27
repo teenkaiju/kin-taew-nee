@@ -6,12 +6,12 @@ import { useSession } from "@/app/session.tsx";
 import { dayLabel, kcIcon } from "@/components/ChatPanel.tsx";
 import type { SupportMsg } from "@/components/SupportThread.tsx";
 import { Pinto } from "@/features/customer/phone/kit.tsx";
-import { usePolling } from "@/lib/polling.ts";
+import { useLiveRoom } from "@/lib/chat-socket.ts";
 import { customerSound } from "@/lib/sound.ts";
 import { haptic } from "@/lib/haptics.ts";
 import { useWide } from "@/lib/use-wide.ts";
 import { t } from "@/lib/i18n.ts";
-import { Receipt, receiptMarks, sameGroup } from "@/components/ChatBits.tsx";
+import { Receipt, receiptMarks, sameGroup, Sending } from "@/components/ChatBits.tsx";
 import { HelpMenu, RateCase, type CaseInfo } from "@/components/CaseHelp.tsx";
 import type { HelpTopic } from "../../../../shared/help-topics.ts";
 import { useNeedLogin } from "@/lib/need-login.ts";
@@ -34,6 +34,8 @@ export default function TeamChatPage() {
   const [topic, setTopic] = useState<string>();
   const [text, setText] = useState(firstText);
   const [busy, setBusy] = useState(false);
+  /** ข้อความที่กำลังส่ง: ขึ้นในห้องทันที */
+  const [ghost, setGhost] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const helpRef = useRef<HTMLDivElement>(null);
@@ -63,25 +65,28 @@ export default function TeamChatPage() {
   useEffect(() => {
     if (me?.user) load();
   }, [me?.user?.id, load]);
-  usePolling(load, 8_000, signedIn);
+  useLiveRoom("/team-chat/ws", load, signedIn);
   useEffect(() => {
     const el = listRef.current;
     el?.scrollTo({ top: asking && helpRef.current ? helpRef.current.offsetTop - el.offsetTop - 8 : el.scrollHeight });
-  }, [msgs?.length, asking]);
+  }, [msgs?.length, asking, ghost]);
 
   async function send() {
     const body = text.trim();
     if (!body || busy) return;
     setBusy(true);
     setError(null);
+    setText("");
+    setGhost(body);
     try {
       await api("/team-chat/messages", { method: "POST", json: { body, topic } });
-      setText("");
       await load();
     } catch (e: any) {
+      setText((v) => v || body);
       haptic("warning");
       setError(t(e.message));
     } finally {
+      setGhost(null);
       setBusy(false);
     }
   }
@@ -155,6 +160,7 @@ export default function TeamChatPage() {
             </div>
           )}
           {rows}
+          {ghost && <Sending body={ghost} />}
           {(asking || (kase && !kase.open)) && (
             <div className="ch-wrap" ref={helpRef}>
               {kase && !kase.open && <RateCase key={kase.no} k={kase} path="/team-chat/cases" onDone={load} />}

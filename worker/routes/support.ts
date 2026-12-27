@@ -8,9 +8,11 @@ import { notify } from "../services/notify.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
 import { hit } from "../services/ratelimit.ts";
 import { shortName } from "./engage.ts";
-import { closeTeamCase, teamUnreadForAdmins } from "../services/team-chat.ts";
+import { closeTeamCase, dropNote, teamUnreadForAdmins, UNSEND_SEC, UNSENT_TEXT } from "../services/team-chat.ts";
 import { caseCols, caseScore, caseState, caseView, CLOSED_TEXT, closeCase, idleCases, inboxCase, lastCase, rateCase, touchCase } from "../services/cases.ts";
-import { getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
+import { deleteSlip, getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
+import { ADMIN_INBOX, openRoom, supportRoom, teamRoomChanged } from "../services/live-room.ts";
+import { chatSignal } from "../lib/chat-signal.ts";
 import { cleanTopic, topicTitle } from "../../shared/help-topics.ts";
 
 /** ข้อความซัพพอร์ตเก็บ 90 วัน (ลบใน cron รายวัน) */
@@ -27,13 +29,14 @@ type Msg = {
   created_at: number;
 };
 
-async function messages(env: Env, shopId: string) {
+/** after = ทีมงานลบแชทไว้ถึงเมื่อไร (เฉพาะฝั่งแอดมิน) */
+async function messages(env: Env, shopId: string, after = 0) {
   const { results } = await env.DB.prepare(
     `SELECT m.id, m.sender, m.author_id, u.name AS author_name, m.body, m.kind, m.meta, m.created_at
      FROM support_messages m LEFT JOIN users u ON u.id = m.author_id
-     WHERE m.shop_id = ? ORDER BY m.created_at DESC LIMIT 200`
+     WHERE m.shop_id = ? AND m.created_at > ? ORDER BY m.created_at DESC LIMIT 200`
   )
-    .bind(shopId)
+    .bind(shopId, after)
     .all<Msg>();
   const rows = await openChatRows(env, results, "body");
   return Promise.all(
@@ -81,6 +84,14 @@ export async function postSupport(env: Env, shopId: string, sender: Msg["sender"
          seen_team = CASE WHEN ?5 = 'team' THEN ?2 ELSE seen_team END`
     ).bind(shopId, t, sender === "shop" ? t : 0, sender === "team" ? t : 0, sender),
   ]);
+  await teamRoomChanged(env, supportRoom(shopId));
+}
+
+/** เปิดห้องอ่าน: เขียนเฉพาะตอนมีของใหม่ แล้วบอกอีกฝั่งว่าอ่านแล้ว */
+async function markSeen(c: Context<AppEnv>, shopId: string, who: "shop" | "team") {
+  const col = `seen_${who}`;
+  const r = await c.env.DB.prepare(`UPDATE support_threads SET ${col} = ?1 WHERE shop_id = ?2 AND ${col} < last_at`).bind(now(), shopId).run();
+  if (r.meta.changes) c.executionCtx.waitUntil(chatSignal(c.env, supportRoom(shopId), { t: "seen", role: who }, who));
 }
 
 const cleanBody = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 1000) : "");
@@ -125,7 +136,7 @@ shopSupport.get("/support", async (c) => {
     caseState(c.env, "shop", s.id),
     c.env.DB.prepare("SELECT seen_team FROM support_threads WHERE shop_id = ?").bind(s.id).first<{ seen_team: number }>(),
   ]);
-  await c.env.DB.prepare("UPDATE support_threads SET seen_shop = ? WHERE shop_id = ?").bind(now(), s.id).run();
+  await markSeen(c, s.id, "shop");
   return c.json({
     // ร้านเห็นแค่ "แอดมิน" (หลายคนช่วยกันตอบ) ชื่อจริงอยู่เฉพาะฝั่งแอดมิน
     messages: msgs.map((m) => ({ ...m, author_id: null, author_name: m.sender === "team" ? "แอดมิน" : null, mine: m.sender === "shop" })),
@@ -135,6 +146,11 @@ shopSupport.get("/support", async (c) => {
     ...state,
     now: now(),
   });
+});
+
+shopSupport.get("/support/ws", async (c) => {
+  const s = await ownShop(c);
+  return s ? openRoom(c, supportRoom(s.id), "shop") : c.json({ error: "ยังไม่มีร้าน" }, 404);
 });
 
 /** แผงเมนูในห้องแอดมิน: การ์ดที่ร้านส่งได้ · คืนข้อความสั้น (แอปรุ่นเก่าและแจ้งเตือนเห็นแค่นี้) กับรายละเอียดในการ์ด */
@@ -334,7 +350,7 @@ adminSupport.get("/support", async (c) => {
        (SELECT expires_at FROM help_grants g WHERE g.shop_id = s.id AND g.status = 'granted' AND g.expires_at > ?1
           ORDER BY requested_at DESC LIMIT 1) AS grant_expires,
        ${caseCols("shop", "s.id")}
-     FROM support_threads th JOIN shops s ON s.id = th.shop_id
+     FROM support_threads th JOIN shops s ON s.id = th.shop_id WHERE th.last_at > th.cleared_team
      ORDER BY unread > 0 DESC, th.last_at DESC LIMIT 200`
   )
     .bind(t)
@@ -343,10 +359,14 @@ adminSupport.get("/support", async (c) => {
   return c.json({ threads, score: await caseScore(c.env), now: t });
 });
 
+/** สายสดของแอดมิน: มีใครทักมา (รายการแชทและตัวเลข) และห้องที่เปิดอยู่ */
+adminSupport.get("/support-live/ws", (c) => openRoom(c, ADMIN_INBOX, "team"));
+adminSupport.get("/support/:shopId/ws", (c) => openRoom(c, supportRoom(c.req.param("shopId")), "team"));
+
 /** ร้านทั้งหมด (สำหรับเริ่มคุยกับร้านที่ยังไม่เคยทัก) */
 adminSupport.get("/support/shops", async (c) => {
-  const q = `%${(c.req.query("q") ?? "").trim().slice(0, 40)}%`;
-  const { results } = await c.env.DB.prepare("SELECT id, name, status FROM shops WHERE name LIKE ? ORDER BY name LIMIT 20").bind(q).all();
+  const q = (c.req.query("q") ?? "").trim().slice(0, 40).toLowerCase();
+  const { results } = await c.env.DB.prepare("SELECT id, name, status FROM shops WHERE instr(lower(name), ?) > 0 ORDER BY name LIMIT 20").bind(q).all();
   return c.json({ shops: results });
 });
 
@@ -354,13 +374,14 @@ adminSupport.get("/support/:shopId", async (c) => {
   const shopId = c.req.param("shopId");
   const shop = await c.env.DB.prepare("SELECT id, name, status FROM shops WHERE id = ?").bind(shopId).first<{ id: string; name: string; status: string }>();
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
+  const th = await c.env.DB.prepare("SELECT cleared_team FROM support_threads WHERE shop_id = ?").bind(shopId).first<{ cleared_team: number }>();
   const [msgs, grant, log, last] = await Promise.all([
-    messages(c.env, shopId),
+    messages(c.env, shopId, th?.cleared_team),
     currentGrant(c.env, shopId),
     edits(c.env, shopId),
     lastCase(c.env, "shop", shopId),
   ]);
-  await c.env.DB.prepare("UPDATE support_threads SET seen_team = ? WHERE shop_id = ?").bind(now(), shopId).run();
+  await markSeen(c, shopId, "team");
   return c.json({
     shop,
     messages: msgs.map((m) => ({ ...m, author_name: m.sender === "team" ? shortName(m.author_name ?? "แอดมิน") : null, mine: m.sender === "team" })),
@@ -415,6 +436,39 @@ adminSupport.post("/support/:shopId/photo", async (c) => {
 });
 
 adminSupport.get("/support/:shopId/photos/:mid", (c) => sendPhoto(c, c.req.param("shopId")));
+
+/** ยกเลิกข้อความของทีมงานภายใน 24 ชม. · อีกฝั่งเห็น "ยกเลิกข้อความแล้ว" แทน รูปถูกลบจริง */
+adminSupport.delete("/support/:shopId/messages/:mid", async (c) => {
+  const { shopId, mid } = c.req.param();
+  const m = await c.env.DB.prepare("SELECT created_at, kind, meta FROM support_messages WHERE id = ? AND shop_id = ? AND sender = 'team' AND kind != 'unsent'")
+    .bind(mid, shopId)
+    .first<{ created_at: number; kind: string; meta: string | null }>();
+  if (!m) return c.json({ error: "ไม่พบข้อความนี้" }, 404);
+  if (now() - m.created_at > UNSEND_SEC) return c.json({ error: "ยกเลิกได้ภายใน 24 ชั่วโมงหลังส่ง" }, 409);
+  await c.env.DB.prepare("UPDATE support_messages SET body = ?, kind = 'unsent', meta = NULL WHERE id = ?")
+    .bind(await sealChat(c.env, UNSENT_TEXT), mid)
+    .run();
+  const file = m.kind === "image" ? ((await openMeta(c.env, m.meta)) as { photo?: string } | null)?.photo : null;
+  if (file) c.executionCtx.waitUntil(deleteSlip(c.env, `support/${shopId}/${file}`));
+  const shop = await c.env.DB.prepare("SELECT owner_id FROM shops WHERE id = ?").bind(shopId).first<{ owner_id: string }>();
+  if (shop) c.executionCtx.waitUntil(dropNote(c.env, shop.owner_id, "support", m.created_at));
+  c.set("audit", { kind: "support", target_type: "shop", target_id: shopId, detail: "ยกเลิกข้อความ" });
+  await teamRoomChanged(c.env, supportRoom(shopId));
+  return c.json({ ok: true });
+});
+
+/** ลบแชทฝั่งทีมงาน: หายจากแอดมินทุกคน ร้านยังเห็นตามเดิม · เคสที่เปิดอยู่ปิดให้ก่อน */
+adminSupport.delete("/support/:shopId/chat", async (c) => {
+  const shopId = c.req.param("shopId");
+  await closeShopCase(c.env, shopId, c.var.user!.id);
+  const r = await c.env.DB.prepare("UPDATE support_threads SET cleared_team = last_at, seen_team = MAX(seen_team, last_at) WHERE shop_id = ?")
+    .bind(shopId)
+    .run();
+  if (!r.meta.changes) return c.json({ error: "ไม่พบแชทนี้" }, 404);
+  c.set("audit", { kind: "support", target_type: "shop", target_id: shopId, detail: "ลบแชทฝั่งทีมงาน" });
+  c.executionCtx.waitUntil(chatSignal(c.env, ADMIN_INBOX, { t: "changed" }));
+  return c.json({ ok: true });
+});
 
 /** ปิดเคสของร้าน + ปิดสิทธิ์ช่วยตั้งค่าที่ค้างอยู่ · by = แอดมินที่กด หรือ 'auto' */
 async function closeShopCase(env: Env, shopId: string, by: string): Promise<number | null> {

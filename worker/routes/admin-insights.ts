@@ -161,33 +161,40 @@ type AdRow = {
   ordered: number;
   views: number;
   tokens: number;
+  today: number;
+  budget: number;
+  billing: string;
+  ends_at: number | null;
+  image_url: string | null;
 };
 
 /** โฆษณาที่มีการเคลื่อนไหวใน 30 วัน + ที่ขึ้นอยู่หรือรอตรวจ · people = คนไม่ซ้ำ */
 export async function adList(env: Env, t = now()): Promise<AdRow[]> {
   const from = addDays(bkkYmd(t), -(AD_DAYS - 1));
   const P = (ad: string, col: string) => `(SELECT COUNT(DISTINCT CASE WHEN ${col} THEN a.viewer END) FROM ad_people a WHERE a.ad = ${ad} AND a.day >= ?1)`;
-  const [banners, cards] = await env.DB.batch<AdRow>([
+  const [banners, cards] = await env.DB.batch<AdRow & { image_key: string | null }>([
     env.DB.prepare(
       `SELECT b.id, 'banner' AS kind, b.shop_id, s.name AS shop_name, (b.status = 'active' AND b.review = 'approved' AND b.ends_at > ?2) AS live, b.review,
          ${P("'b:' || b.id", "1")} AS people, ${P("'b:' || b.id", "a.tapped")} AS tapped, ${P("'b:' || b.id", "a.ordered")} AS ordered,
          COALESCE((SELECT SUM(x.views) FROM ad_banner_stats x WHERE x.banner_id = b.id AND x.day >= ?1), 0) AS views,
-         COALESCE((SELECT SUM(x.cost) FROM ad_banner_stats x WHERE x.banner_id = b.id AND x.day >= ?1), 0) AS tokens
+         COALESCE((SELECT SUM(x.cost) FROM ad_banner_stats x WHERE x.banner_id = b.id AND x.day >= ?1), 0) AS tokens,
+         COALESCE((SELECT x.cost FROM ad_banner_stats x WHERE x.banner_id = b.id AND x.day = ?3), 0) AS today, b.daily_budget AS budget, b.billing, b.ends_at, b.image_key
        FROM ad_banners b JOIN shops s ON s.id = b.shop_id
        WHERE s.demo_only = 0 AND ((b.status = 'active' AND (b.review = 'pending' OR (b.review = 'approved' AND b.ends_at > ?2)))
          OR EXISTS (SELECT 1 FROM ad_banner_stats x WHERE x.banner_id = b.id AND x.day >= ?1)) ORDER BY live DESC, b.created_at DESC LIMIT 60`
-    ).bind(from, t),
+    ).bind(from, t, bkkYmd(t)),
     env.DB.prepare(
       `SELECT s.id, 'card' AS kind, s.id AS shop_id, s.name AS shop_name, COALESCE(k.active, 0) AS live, 'approved' AS review,
          ${P("'s:' || s.id", "1")} AS people, ${P("'s:' || s.id", "a.tapped")} AS tapped,
          (SELECT COUNT(DISTINCT o.customer_id) FROM orders o WHERE o.shop_id = s.id AND o.from_ad = 1 AND o.paid_at IS NOT NULL AND o.created_at >= ?2) AS ordered,
          COALESCE((SELECT COUNT(*) FROM ad_people a WHERE a.ad = 's:' || s.id AND a.day >= ?1), 0) AS views,
-         COALESCE((SELECT SUM(x.cost) FROM ad_orders x WHERE x.shop_id = s.id AND x.day >= ?1), 0) AS tokens
+         COALESCE((SELECT SUM(x.cost) FROM ad_orders x WHERE x.shop_id = s.id AND x.day >= ?1), 0) AS tokens,
+         COALESCE((SELECT SUM(x.cost) FROM ad_orders x WHERE x.shop_id = s.id AND x.day = ?3), 0) AS today, k.daily_budget AS budget, 'per_order' AS billing, NULL AS ends_at, s.image_key
        FROM ad_search k JOIN shops s ON s.id = k.shop_id
        WHERE s.demo_only = 0 AND (k.active = 1 OR EXISTS (SELECT 1 FROM ad_people a WHERE a.ad = 's:' || s.id AND a.day >= ?1)) ORDER BY live DESC, s.name LIMIT 60`
-    ).bind(from, startOf(from)),
+    ).bind(from, startOf(from), bkkYmd(t)),
   ]);
-  return [...banners.results, ...cards.results];
+  return [...banners.results, ...cards.results].map(({ image_key, ...a }) => ({ ...a, image_url: imageUrl(image_key ?? null) }));
 }
 
 ins.get("/ads", async (c) => {
