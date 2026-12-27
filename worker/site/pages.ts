@@ -1,3 +1,5 @@
+import { restaurantPath, type Listing } from "./restaurants.ts";
+import { jsonLd } from "../../shared/site-name.ts";
 /** หน้าแรก ร้านค้า และดาวน์โหลด ของเว็บกลาง */
 import { renderSVG } from "uqr";
 import { PLATFORM_TIERS } from "../lib/platform-fee.ts";
@@ -34,7 +36,7 @@ const WAYS = [
   { id: "dinein", name: "กินที่ร้าน", head: keep("สแกน QR", "ที่โต๊ะ"), text: "สั่งจากมือถือ สั่งเพิ่มอีกรอบได้โดยไม่ต้องลุก", pic: "somtam", alt: "ส้มตำไทย" },
 ];
 
-export function homePage(info: SiteInfo, c: NoteCtx, posts: Post[]): string {
+export function homePage(info: SiteInfo, c: NoteCtx, posts: Post[], stores: Listing[] = []): string {
   const n = notebook(c);
   const p = plate();
   const body = `
@@ -42,7 +44,7 @@ export function homePage(info: SiteInfo, c: NoteCtx, posts: Post[]): string {
 <div class="wrap">
 <div class="say">
 <h1>${keep("วันนี้กินอะไรดี", "หลัง มจพ.")}</h1>
-<p class="lead">เลือกร้าน จ่ายพร้อมเพย์เข้าบัญชีร้านโดยตรง${n.ref("direct")} แล้วเดินไปรับ ให้ร้านส่ง หรือนั่งกินที่ร้านก็ได้${n.ref("ways")}</p>
+<p class="lead">สั่งอาหารจากร้านหลัง มจพ. จ่ายพร้อมเพย์เข้าบัญชีร้านโดยตรง${n.ref("direct")} แล้วเดินไปรับ ให้ร้านส่ง หรือนั่งกินที่ร้านก็ได้${n.ref("ways")}</p>
 <div class="row"><a class="btn white" href="${ORDER_URL}">สั่งอาหารเลย</a><a class="btn line" href="/web/shops">เปิดร้านกับเรา</a></div>
 <p>ใช้บนเว็บได้ทันที ดูเมนูได้โดยไม่ต้องสมัคร</p>
 </div>
@@ -56,6 +58,11 @@ ${phone("shop", "หน้าร้านข้าวมันไก่ในแ
 </div>
 </section>
 
+<section class="wrap ways" id="restaurants">
+<h2>ร้านอาหารหลัง มจพ.</h2>
+<p>กินแถวนี้ (Kin Taew Nee) รวมร้านอาหารบริเวณหลังมหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ เลือกร้านเพื่อดูเมนูและราคาก่อนสั่ง</p>
+${stores.length ? `<ul>${stores.map(s => `<li><a href="${restaurantPath(s.id)}">${esc(s.name)}</a></li>`).join("")}</ul>` : `<a href="${ORDER_URL}">ดูร้านที่รับออเดอร์ตอนนี้</a>`}
+</section>
 <section class="wrap ways">
 <div class="head" data-in><h2>${keep("ปิ่นโตเดียว", "กินได้ 3 แบบ")}</h2><p>แต่ละร้านเลือกเปิดเองว่ารับแบบไหน แตะแต่ละชั้นเพื่อดู</p></div>
 <div class="split" data-ways>
@@ -117,6 +124,8 @@ ${posts.length ? `<section class="wrap latest"><div class="between" data-in><h2 
 <section class="wrap split faq">
 <h2 data-in>คำถามที่เจอบ่อย</h2>
 <div class="qa" data-in>${[
+    ["สั่งอาหารไว้แล้วไปรับที่ร้านได้ไหม", "เลือกร้านที่เปิดให้รับเอง สั่งและชำระเงิน แล้วดูคิวในหน้าออเดอร์ เมื่อร้านแจ้งว่าอาหารพร้อม ให้แสดงรหัสรับที่ร้าน"],
+    ["อยากให้ร้านส่งอาหาร ต้องดูอะไรบ้าง", "เลือกร้านที่มีบริการส่ง ระบุจุดรับ แล้วตรวจสอบว่าร้านส่งถึงหรือไม่และค่าส่งเท่าไรก่อนจ่ายเงิน"],
     ["ต้องโหลดแอปก่อนไหม", "ไม่ต้อง เปิดเว็บแล้วสั่งได้เลย จะเพิ่มลงหน้าจอโฮมไว้กดเหมือนแอปก็ได้"],
     ["จ่ายเงินสดได้ไหม", "ตอนนี้จ่ายผ่านพร้อมเพย์ บางร้านเปิดให้จ่ายตรงด้วยเป๋าตัง เฉพาะตอนรับที่ร้านหรือกินที่ร้าน"],
     ["ยกเลิกแล้วได้เงินคืนไหม", "ถ้าร้านยังไม่กดรับ ยกเลิกได้และได้คืนเต็มจำนวน ถ้าร้านรับแล้วให้คุยกับร้านในแชท"],
@@ -126,9 +135,23 @@ ${posts.length ? `<section class="wrap latest"><div class="between" data-in><h2 
     .join("")}</div>
 </section>`;
   return page({
-    title: "กินแถวนี้ สั่งอาหารจากร้านหลัง มจพ.",
-    desc: "เลือกร้านหลัง มจพ. จ่ายพร้อมเพย์เข้าร้านโดยตรง แล้วเดินไปรับ ให้ร้านส่ง หรือนั่งกินที่ร้าน",
+    title: "กินแถวนี้ | สั่งอาหารหลัง มจพ. รับเองหรือให้ร้านส่ง",
+    desc: "ดูเมนูและราคาร้านอาหารหลัง มจพ. สั่งผ่านเว็บ จ่ายพร้อมเพย์เข้าร้านโดยตรง เช็กคิวแล้วไปรับเอง ให้ร้านส่ง หรือนั่งกินที่ร้าน",
     path: "/web",
+    ld: jsonLd({
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      name: "กินแถวนี้ | สั่งอาหารหลัง มจพ. รับเองหรือให้ร้านส่ง",
+      url: ORDER_URL + "/web",
+      inLanguage: "th",
+      isPartOf: { "@id": ORDER_URL + "/#website" },
+      ...(stores.length ? { mainEntity: {
+        "@type": "ItemList",
+        itemListElement: stores.map((s, i) => ({
+          "@type": "ListItem", position: i + 1, name: s.name, url: ORDER_URL + restaurantPath(s.id),
+        })),
+      } } : {}),
+    }),
     tone: "orange",
     body,
     notes: n.render("pics"),
@@ -206,7 +229,7 @@ ${phone("ordersm", "แอปร้านค้าบนมือถือ แ�
 <p class="have">มีร้านอยู่แล้ว <a href="${SHOP_URL}">เข้าเว็บร้านค้า</a> <a href="${TOKEN_URL}">เติม Token</a></p>
 </section>`;
   return page({
-    title: "เปิดร้านกับกินแถวนี้",
+    title: "เปิดร้านกับกินแถวนี้ | ระบบรับออเดอร์ออนไลน์สำหรับร้านอาหารหลัง มจพ.",
     desc: `รับออเดอร์จากลูกค้าหลัง มจพ. เงินเข้าบัญชีร้านโดยตรง ไม่หักเปอร์เซ็นต์จากยอดขาย${c.free ? ` ใช้ฟรี ${c.free} เดือนแรก` : ""}`,
     path: "/web/shops",
     tone: "brown",
@@ -238,7 +261,7 @@ export function appsPage(info: SiteInfo, c: NoteCtx): string {
 <div class="trio"><div data-in><div class="toy tall dark" aria-hidden="true"><div class="t-ready">อาหารพร้อมแล้ว<strong>4821</strong></div></div><h3>สถานะบนหน้าจอล็อก</h3><p>ดูคิวและรหัสรับได้จากหน้าจอล็อกและ Dynamic Island</p></div><div data-in><div class="toy tall tint" aria-hidden="true"><div class="t-widget">ออเดอร์ใหม่<strong>3</strong></div></div><h3>วิดเจ็ตบนหน้าจอโฮม</h3><p>ลูกค้าดูออเดอร์ล่าสุด ร้านดูออเดอร์ที่รออยู่ โดยไม่ต้องเปิดแอป</p></div><div data-in><div class="toy tall deep" aria-hidden="true"><svg class="bell" width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7zM10 20a2 2 0 0 0 4 0"/></svg></div><h3>แจ้งเตือนจากแอปโดยตรง</h3><p>อนุญาตครั้งเดียว ไม่ต้องเพิ่มเว็บลงหน้าจอโฮมก่อน${n.ref("push")}</p></div></div>
 </section>`;
   return page({
-    title: "ดาวน์โหลดกินแถวนี้",
+    title: "ดาวน์โหลดกินแถวนี้และเปิดใช้บนเว็บ สำหรับลูกค้าและร้านค้า",
     desc: "เปิดใช้กินแถวนี้สำหรับลูกค้าและร้านค้าบนเว็บได้ทันที แอป iPhone และ Android กำลังมา",
     path: "/web/apps",
     tone: "plain",

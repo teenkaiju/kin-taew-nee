@@ -1,3 +1,4 @@
+import { listings, restaurantPage } from "./restaurants.ts";
 /** เว็บกลาง /web: แนะนำบริการ ชวนร้าน ดาวน์โหลด และข่าว (ไม่ต้องล็อกอิน) */
 import type { Env } from "../types.ts";
 import { getSettings } from "../services/tokens.ts";
@@ -29,7 +30,11 @@ export async function siteFetch(request: Request, env: Env): Promise<Response> {
   const c = { free: settings.free_months, grace: settings.fee_grace_days, now: t, billing: !!settings.billing_from };
   let html: string | null = null;
   const slug = /^\/web\/news\/([a-z0-9-]{1,60})$/.exec(url.pathname)?.[1];
-  if (url.pathname === "/web") html = homePage(info, c, await livePosts(env, t, 3));
+  const restaurant = /^\/web\/restaurants\/([a-zA-Z0-9_-]+)$/.exec(url.pathname)?.[1];
+  if (url.pathname === "/web") {
+    const [posts, stores] = await Promise.all([livePosts(env, t, 3), listings(env)]);
+    html = homePage(info, c, posts, stores);
+  } else if (restaurant) html = await restaurantPage(env, info, restaurant);
   else if (url.pathname === "/web/shops") html = shopsPage(info, c);
   else if (url.pathname === "/web/apps") html = appsPage(info, c);
   else if (url.pathname === "/web/news") html = newsPage(info, await livePosts(env, t));
