@@ -3162,6 +3162,15 @@ table.adm-tbl.fit {
   background: var(--brand);
   transition: width var(--ktn-enter) var(--ktn-out);
 }
+.adm-meters .warn strong {
+  color: var(--warn);
+}
+.adm-meters .bad strong {
+  color: var(--bad);
+}
+.adm-meters .bad b {
+  background: var(--bad);
+}
 .adm-stripe {
   display: flex;
   gap: 2px;

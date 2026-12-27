@@ -1,28 +1,23 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { usePolling } from "@/lib/polling.ts";
 import { api } from "@/lib/api.ts";
 import { t } from "@/lib/i18n.ts";
 import { dayTime } from "@/components/SupportThread.tsx";
 import type { Maintenance } from "@shared/maintenance.ts";
 
-/** ถามสถานะระบบซ้ำทุก 1 นาที (เปิดแอปค้างไว้ก็เห็นแถบขึ้น/หาย) */
-const POLL_MS = 60_000;
+/** ถามซ้ำทุก 5 นาที และตอนกลับมาดูแท็บ · ช่วงระหว่างนั้นเซิร์ฟเวอร์ไม่รับออเดอร์ใหม่อยู่แล้ว */
+const POLL_MS = 300_000;
 
 /** แถบแจ้งโหมดปิดปรับปรุง บนเว็บลูกค้าและเว็บร้าน (แอดมินดูที่หน้าสถานะระบบ) */
 export function SystemBanner() {
   const [m, setM] = useState<Maintenance | null>(null);
-  useEffect(() => {
-    let alive = true;
-    const check = () =>
-      api<{ maintenance: Maintenance }>("/status")
-        .then((r) => alive && setM(r.maintenance))
-        .catch(() => {});
-    check();
-    const id = setInterval(check, POLL_MS);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
+  const check = useCallback(() => {
+    api<{ maintenance: Maintenance }>("/status")
+      .then((r) => setM(r.maintenance))
+      .catch(() => {});
   }, []);
+  useEffect(check, [check]);
+  usePolling(check, POLL_MS, true, POLL_MS);
   if (!m?.on) return null;
   return (
     <div className="sys-banner" role="status">

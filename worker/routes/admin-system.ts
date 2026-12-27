@@ -5,6 +5,7 @@ import { cleanMaintenance, liveMaintenance } from "../../shared/maintenance.ts";
 import { readMaintenance, saveMaintenance } from "../services/maintenance.ts";
 import { funnelDays } from "../services/funnel.ts";
 import { FUNNEL_DAYS } from "../../shared/funnel.ts";
+import { quotaUse } from "../services/quota.ts";
 import { backupRuns } from "../services/backup.ts";
 import { MIN_VERSION_APPS, cleanAppVersions, type MinVersionApp } from "../../shared/app-version.ts";
 import { readAppVersions, saveAppVersions } from "../services/app-version.ts";
@@ -61,5 +62,8 @@ admin.get("/funnel", async (c) => c.json({ days: await funnelDays(c.env, now(), 
 
 // สำรองข้อมูลทุกคืน: สถานะแต่ละวัน
 admin.get("/backups", async (c) => c.json({ enabled: !!c.env.BACKUPS, runs: await backupRuns(c.env) }));
+
+// พื้นที่และโควตาฟรีของ Cloudflare
+admin.get("/quota", async (c) => c.json(await quotaUse(c.env, now())));
 
 export default admin;

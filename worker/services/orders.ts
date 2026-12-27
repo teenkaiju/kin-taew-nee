@@ -91,10 +91,14 @@ export async function loadOrderFor(
 ): Promise<{ order: Order; shop: Shop; role: "customer" | "shop" | "admin" } | null> {
   const user = c.var.user;
   if (!user) return null;
-  const order = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(id).first<Order>();
-  if (!order) return null;
-  const shop = await c.env.DB.prepare("SELECT * FROM shops WHERE id = ?").bind(order.shop_id).first<Shop>();
-  if (!shop) return null;
+  // ถามพร้อมกันรอบเดียว: ทุกหน้าของออเดอร์และแชทผ่านตรงนี้
+  const [orders, shops] = await c.env.DB.batch<Order & Shop>([
+    c.env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(id),
+    c.env.DB.prepare("SELECT * FROM shops WHERE id = (SELECT shop_id FROM orders WHERE id = ?)").bind(id),
+  ]);
+  const order = orders.results[0] as Order | undefined;
+  const shop = shops.results[0] as Shop | undefined;
+  if (!order || !shop) return null;
   // แอดมินไม่ได้สิทธิ์ดูออเดอร์/สลิป/ยอดเงินของร้าน (ดูได้เฉพาะสลิปที่เจ้าของยินยอมในข้อพิพาท ผ่าน /admin)
   let role: "customer" | "shop" | null = order.customer_id === user.id ? "customer" : shop.owner_id === user.id ? "shop" : null;
   // พนักงานหน้าร้าน/ครัว ตอบแชทและดูสลิปแทนร้านได้ (เฉพาะ route ที่ส่ง staff: true)

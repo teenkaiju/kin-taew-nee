@@ -157,7 +157,8 @@ function ShopMain({ path }: { path: string }) {
   useEffect(() => {
     if (wantBadges) loadBadges();
   }, [wantBadges, path, loadBadges]);
-  usePolling(loadBadges, 15000, wantBadges);
+  // ร้านต้องรู้ว่ามีออเดอร์ใหม่ แม้เปิดเครื่องทิ้งไว้: ไม่ห่างเกิน 1 นาที
+  usePolling(loadBadges, 15000, wantBadges, 60_000, 60_000);
 
   const load = useCallback(async () => {
     try {

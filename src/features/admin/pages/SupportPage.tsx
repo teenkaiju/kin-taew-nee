@@ -87,7 +87,7 @@ export default function SupportPage() {
     addEventListener(INBOX_EVENT, load);
     return () => removeEventListener(INBOX_EVENT, load);
   }, [load]);
-  usePolling(load, 15_000);
+  usePolling(load, 60_000);
 
   if (!threads || !customers)
     return (

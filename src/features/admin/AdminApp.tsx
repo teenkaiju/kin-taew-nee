@@ -98,7 +98,7 @@ export default function AdminApp({ path }: { path: string }) {
 
   // มีร้านหรือลูกค้าทักมา: รายการแชทขึ้นทันที ตัวเลขในเมนูตามมาในไม่กี่วินาที
   const late = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useChatSocket("/admin/support-live/ws", allowed && !me?.demo_admin, (ev) => {
+  const inbox = useChatSocket("/admin/support-live/ws", allowed && !me?.demo_admin, (ev) => {
     if (ev.t !== "changed" && ev.t !== "seen") return;
     dispatchEvent(new Event(INBOX_EVENT));
     if (ev.t === "seen") return;
@@ -106,6 +106,8 @@ export default function AdminApp({ path }: { path: string }) {
     late.current = setTimeout(load, 1500);
   });
   useEffect(() => () => clearTimeout(late.current), []);
+  // สายสดหลุด: ให้หน้าแชทดึงเองทุก 15 วินาทีไปก่อน
+  usePolling(() => dispatchEvent(new Event(INBOX_EVENT)), 15_000, allowed && !inbox.connected, 30_000);
 
   if (!me) return <Loading />;
   if (!me.user) return <AdminLogin />;
