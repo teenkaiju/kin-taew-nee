@@ -1,3 +1,4 @@
+import { ChatPhoto, PhotoButton } from "@/components/PhotoViewer.tsx";
 import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/components/ChatBits.tsx";
 import { ShopChatMenu, SWAP_OK } from "@/components/ShopChatMenu.tsx";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -9,7 +10,6 @@ import { Link } from "@/app/router.tsx";
 import { uploadChatPhoto, uploadSlip } from "@/lib/image.ts";
 import { getLocation } from "@/lib/location.ts";
 import { haptic } from "@/lib/haptics.ts";
-import { saveImageFile } from "@/lib/save-image.ts";
 
 type Msg = { id: string; body: string; created_at: number; mine: boolean; kind?: string; meta?: any };
 type Extra = {
@@ -161,7 +161,6 @@ export function ChatPanel({
   const [deletesAt, setDeletesAt] = useState<number | null>(null);
   const [pending, setPending] = useState<Pending[]>([]);
   const [online, setOnline] = useState(() => navigator.onLine);
-  const [viewer, setViewer] = useState<{ src: string; at: number; mine: boolean } | null>(null);
   const pendingRef = useRef<Pending[]>([]);
   pendingRef.current = pending;
   const typingSent = useRef(0);
@@ -396,9 +395,7 @@ export function ChatPanel({
     if (m.kind === "image") {
       const src = `/api/orders/${orderId}/messages/${m.id}/photo`;
       return [
-        <button type="button" className="kc-photo" aria-label={t("เปิดรูปเต็มจอ")} onClick={() => setViewer({ src, at: m.created_at, mine: m.mine })}>
-          <img src={src} alt={t("รูปในแชท")} loading="lazy" />
-        </button>,
+        <ChatPhoto src={src} at={m.created_at} title={m.mine ? t("คุณ") : peerName} note={t("รูปในแชทลบพร้อมแชท 24 ชม. หลังออเดอร์จบ · บันทึกเก็บไว้ได้")} />,
         false,
       ];
     }
@@ -526,9 +523,9 @@ export function ChatPanel({
         {shop && ex.status === "paid_review" && (
           <div className="kc-card-acts">
             <span className="mut">{t("เช็กยอดเงินเข้าในแอปธนาคารก่อนกด")}</span>
-            <a className="kc-btn" href={`/api/orders/${orderId}/extras/${ex.id}/slip`} target="_blank" rel="noreferrer">
+            <PhotoButton className="kc-btn" src={`/api/orders/${orderId}/extras/${ex.id}/slip`} alt={t("สลิป")} title={t("สลิป")}>
               {t("ดูสลิป")}
-            </a>
+            </PhotoButton>
             <div className="row2">
               <button type="button" className="kc-btn primary" disabled={busy} onClick={() => act(`${ex.id}/confirm`, { ok: true })}>
                 {t("ได้รับเงินแล้ว")}
@@ -862,60 +859,7 @@ export function ChatPanel({
           </button>
         </form>
       )}
-      {viewer && <PhotoViewer {...viewer} who={viewer.mine ? t("คุณ") : peerName} onClose={() => setViewer(null)} />}
     </section>
-  );
-}
-
-/** ดูรูปในแชทเต็มจอ + บันทึกลงเครื่อง (iPhone = แผ่นแชร์ "บันทึกรูปภาพ" · อื่น ๆ = ดาวน์โหลด) */
-function PhotoViewer({ src, at, who, onClose }: { src: string; at: number; who: string; onClose: () => void }) {
-  const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    closeRef.current?.focus();
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    addEventListener("keydown", key);
-    return () => removeEventListener("keydown", key);
-  }, [onClose]);
-  async function save() {
-    setSaving(true);
-    setMsg(null);
-    try {
-      const res = await fetch(src, { credentials: "same-origin" });
-      if (!res.ok) throw new Error(String(res.status));
-      const blob = await res.blob();
-      const ext = blob.type.includes("png") ? "png" : blob.type.includes("jpeg") ? "jpg" : "webp";
-      const r = await saveImageFile(new File([blob], `kintaewnee-chat-${at}.${ext}`, { type: blob.type || "image/webp" }));
-      if (r === "downloaded") setMsg(t("บันทึกรูปแล้ว"));
-    } catch {
-      setMsg(t("บันทึกรูปไม่สำเร็จ ลองใหม่อีกครั้ง"));
-    } finally {
-      setSaving(false);
-    }
-  }
-  return (
-    <div className="kc-viewer" role="dialog" aria-modal="true" aria-label={t("รูปในแชท")}>
-      <header>
-        <button ref={closeRef} type="button" className="kc-icon-btn" aria-label={t("ปิด")} onClick={onClose}>
-          {kcIcon("close", 22)}
-        </button>
-        <span className="kc-head-txt">
-          <strong>{who}</strong>
-          <span>
-            {dayLabel(at)} {timeTH(at)}
-          </span>
-        </span>
-      </header>
-      <img src={src} alt={t("รูปในแชท")} />
-      <footer>
-        <span>{t("รูปในแชทลบพร้อมแชท 24 ชม. หลังออเดอร์จบ · บันทึกเก็บไว้ได้")}</span>
-        {msg && <span role="status">{msg}</span>}
-        <button type="button" className="kc-btn primary" disabled={saving} onClick={save}>
-          {saving ? t("กำลังบันทึก…") : t("บันทึกรูปลงเครื่อง")}
-        </button>
-      </footer>
-    </div>
   );
 }
 

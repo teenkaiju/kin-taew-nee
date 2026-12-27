@@ -7,6 +7,8 @@ export CI=1 WRANGLER_SEND_METRICS=false
 sql() { npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc "$@" > seed-phone.log 2>&1 || { tail -20 seed-phone.log; exit 1; }; }
 sql --file scripts/db/seed-ci-tablet.sql
 sql --file scripts/db/seed-ci-phone.sql
+# การ์ดขอสิทธิ์ช่วยตั้งค่าในแชทแอดมิน (iOS มีก่อน Android จึงใส่เฉพาะที่นี่) · คำขอ ci-h1 มาจาก seed-ci-shop.sql
+sql --command "INSERT OR REPLACE INTO support_messages (id, shop_id, sender, body, kind, meta, created_at) VALUES ('ci-u3', 'demo-shop-1', 'system', 'ทีมงานขอสิทธิ์ช่วยตั้งค่าร้าน 1 ชั่วโมง', 'grant', '{\"grant\":\"ci-h1\"}', unixepoch() - 2000)"
 # ออเดอร์จากชุดแรกที่ยังรอตรวจ เข้าครัวไปก่อน (ให้จำนวนใบในหน้ารับพร้อมกันแน่นอน)
 sql --command "UPDATE orders SET status = 'preparing', paid_at = unixepoch() WHERE code = 'A101' AND status = 'slip_review'"
 # SIM_ID = เครื่องจำลองที่ scripts/mac-test.sh สร้างไว้

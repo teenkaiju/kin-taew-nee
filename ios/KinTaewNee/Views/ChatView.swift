@@ -1438,10 +1438,20 @@ struct ChatPhotoBubble: View {
     @State private var image: UIImage?
     @State private var failed = false
 
+    /// ในแชทเห็นเต็มรูปทั้งแนวตั้งและแนวนอน ไม่ตัดขอบ (ไม่เกิน 220×300)
+    private var box: CGSize {
+        guard side == 220 else { return CGSize(width: side, height: side) }
+        guard let s = image?.size, s.width > 0, s.height > 0 else { return CGSize(width: 220, height: 220) }
+        let k = min(220 / s.width, 300 / s.height)
+        return CGSize(width: max(80, s.width * k), height: max(60, s.height * k))
+    }
+
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.fill)
-            if let image {
+            if let image, side == 220 {
+                Image(uiImage: image).resizable().scaledToFit()
+            } else if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else if failed {
                 Image(systemName: "photo").foregroundStyle(Theme.muted)
@@ -1449,7 +1459,7 @@ struct ChatPhotoBubble: View {
                 ProgressView()
             }
         }
-        .frame(width: side, height: side == 220 ? 260 : side)
+        .frame(width: box.width, height: box.height)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .task(id: messageId) {
             image = ChatPhotoCache.cached(orderId, messageId)

@@ -90,5 +90,7 @@
 | ตั้งค่าร้านแยก 4 ส่วน | ร้านค้า | `SettingsViews.swift` (ShopSection) `PhoneMore.swift` (PhoneSetup) | API เดิม |
 | กำลังพิมพ์ในห้องทีมงานและห้องถามร้านก่อนสั่ง | ทั้งสอง | `API/ChatSocket.swift` (`.liveRoom` peerTyping draft, `TypingBubble`) · `src/lib/chat-socket.ts` useLiveRoom | ต่อสายห้องพวกนี้ตาม [CHAT-REALTIME.md](CHAT-REALTIME.md) · ได้ `typing` = แสดง "กำลังพิมพ์…" 6 วินาที · พิมพ์อยู่ = ส่ง `{"t":"typing"}` ไม่เกินทุก 3 วินาที |
 | ลบแชททีมงานหลังปิดเคส | ทั้งสอง | `ClosedChatRow` ใน `ios/…/CaseHelp.swift` และ `ios-shop/…/AdminRoom.swift` | เคสปิดแล้วและยังมีข้อความ = แถว "เคสนี้ปิดแล้ว · แชทลบเองใน N ชม." (`case.deletes_at`) กับปุ่มลบแชท `DELETE /team-chat/chat` หรือ `/shop/support/chat` · แก้ข้อความ "90 วัน" ในห้องนี้เป็น "48 ชม. หลังปิดเคส" |
+| การ์ดขอสิทธิ์ช่วยตั้งค่าในแชท | ร้านค้า | `ChatViews.swift` (grantCard) `AdminRoom.swift` (grantResult) | `GET /shop/support` ข้อความ `kind: "grant"` มี `meta{grant,status,expires_at,at}` · รอตอบ = ปุ่ม "อนุญาต 1 ชั่วโมง" / "ไม่อนุญาต" ในการ์ด · ตอบแล้วการ์ดบอกผล · กล่องบนสุดเหลือไว้เฉพาะคำขอที่ไม่มีการ์ด |
+| รูปในแชทเห็นเต็มรูป | ทั้งสอง | `ChatPhotoBubble` ใน `ios/…/ChatView.swift` · `ChatThumb` ใน `ios-shop/…/Components.swift` | ไม่เกิน 220×300 ตามสัดส่วนจริง ไม่ตัดเป็นสี่เหลี่ยม |
 
 งานที่ทีมเดิมทำ Android ไว้ให้แล้วและกำลังทดสอบ **ไม่ต้องทำซ้ำ**: เพิ่มเมนูหน้าเดียว แผงเมนูแชทลูกค้า และตอบเมนูแทน (#128)

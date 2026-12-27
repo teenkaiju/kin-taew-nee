@@ -1,3 +1,4 @@
+import { PhotoButton } from "@/components/PhotoViewer.tsx";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, baht } from "@/lib/api.ts";
 import { ErrorBox } from "@/components/ui.tsx";
@@ -240,9 +241,9 @@ export default function RefundBlock({
           )}
         </div>
         {refund.has_slip && (
-          <a href={`/api/orders/${orderId}/refund-slip`} target="_blank" rel="noreferrer" className="refund-slip">
+          <PhotoButton className="refund-slip" src={`/api/orders/${orderId}/refund-slip`} alt={t("สลิปโอนคืนจากร้าน")} title={t("สลิปโอนคืนจากร้าน")}>
             <img src={`/api/orders/${orderId}/refund-slip`} alt={t("สลิปโอนคืนจากร้าน (แตะเพื่อขยาย)")} />
-          </a>
+          </PhotoButton>
         )}
         <Note icon="clock">{t("ถ้าไม่กดภายใน 3 วัน ระบบจะถือว่าได้รับแล้ว แล้วลบเลขบัญชีของคุณออกจากระบบ")}</Note>
         <div className="line-card stack" style={{ gap: 10 }}>

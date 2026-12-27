@@ -1,4 +1,5 @@
 /** สลิปเติม Token หรือสลิปค่าบริการ 1 ใบ ในหน้าวันนี้: เห็นรูปและผลตรวจ แล้วกดตัดสินได้เลย */
+import { PhotoButton } from "@/components/PhotoViewer.tsx";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { ErrorBox } from "@/components/ui.tsx";
@@ -56,9 +57,9 @@ export function MoneyTask({ kind, id, onDone }: { kind: "topup" | "bill"; id: st
       </span>
       <ErrorBox message={error} />
       <div className="adm-slipview">
-        <a href={slip} target="_blank" rel="noreferrer" aria-label={t("เปิดสลิปเต็มจอ")}>
+        <PhotoButton src={slip} alt={t("สลิปของ {0}", { 0: row.shop_name })} title={t("สลิปของ {0}", { 0: row.shop_name })} label={t("ดูสลิปรูปใหญ่")}>
           <img src={slip} alt={t("สลิปของ {0}", { 0: row.shop_name })} />
-        </a>
+        </PhotoButton>
         <div className="stack" style={{ gap: 12, minWidth: 0 }}>
           <div className="adm-kv">
             <span>{t("ยอดที่ต้องได้")}</span>

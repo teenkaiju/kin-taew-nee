@@ -61,11 +61,30 @@ async function messages(env: Env, shopId: string, after = 0) {
     results.map((m) => ({ ...m, author_name: who.get(m.author_id ?? "") ?? null }) as Msg),
     "body"
   );
-  return Promise.all(
-    rows.reverse().map(async (m) => {
-      const meta = (await openMeta(env, m.meta)) as Record<string, unknown> | null;
-      // ชื่อไฟล์รูปไม่ต้องออกไปนอกเซิร์ฟเวอร์ (ดูรูปผ่านทางของมันเอง)
-      return { ...m, meta: m.kind === "image" ? null : meta };
+  const list = await Promise.all(rows.reverse().map(async (m) => ({ ...m, meta: (await openMeta(env, m.meta)) as Record<string, any> | null })));
+  const asks = await grantCards(
+    env,
+    list.flatMap((m) => (m.kind === "grant" && m.meta?.grant ? [String(m.meta.grant)] : []))
+  );
+  return list.map((m) => {
+    // ชื่อไฟล์รูปไม่ต้องออกไปนอกเซิร์ฟเวอร์ (ดูรูปผ่านทางของมันเอง)
+    if (m.kind === "image") return { ...m, meta: null };
+    if (m.kind === "grant") return { ...m, meta: asks.get(String(m.meta?.grant)) ?? null };
+    return m;
+  });
+}
+
+/** การ์ดขอสิทธิ์ช่วยตั้งค่า: สถานะอ่านสดจาก help_grants ทุกครั้ง การ์ดจึงตรงกันสองฝั่งโดยไม่ต้องแก้ข้อความเดิม */
+async function grantCards(env: Env, ids: string[]) {
+  if (!ids.length) return new Map<string, Record<string, unknown>>();
+  const { results } = await env.DB.prepare("SELECT id, status, expires_at, ended_at, decided_at FROM help_grants WHERE id IN (SELECT value FROM json_each(?))")
+    .bind(JSON.stringify(ids))
+    .all<{ id: string; status: HelpGrant["status"]; expires_at: number | null; ended_at: number | null; decided_at: number | null }>();
+  const t = now();
+  return new Map<string, Record<string, unknown>>(
+    results.map((g) => {
+      const over = g.status === "granted" && (g.expires_at ?? 0) <= t;
+      return [g.id, { grant: g.id, status: over ? "ended" : g.status, expires_at: g.expires_at, at: g.ended_at ?? (over ? g.expires_at : g.decided_at) }];
     })
   );
 }
@@ -215,7 +234,7 @@ async function readCard(c: Context<AppEnv>, shopId: string, input: Record<string
       return {
         kind: "order",
         body: `ส่งออเดอร์ #${o.code}`,
-        meta: { code: o.code, method: o.method, status: o.status, items: results, created_at: o.created_at },
+        meta: { order: o.id, code: o.code, method: o.method, status: o.status, items: results, created_at: o.created_at },
         topic: "orders",
       };
     }
@@ -431,7 +450,11 @@ adminSupport.get("/support/:shopId", async (c) => {
   await markSeen(c, shopId, "team");
   return c.json({
     shop,
-    messages: msgs.map((m) => ({ ...m, author_name: m.sender === "team" ? shortName(m.author_name ?? "แอดมิน") : null, mine: m.sender === "team" })),
+    messages: msgs.map((m) => ({
+      ...m,
+      author_name: m.sender === "team" ? shortName(m.author_name ?? "แอดมิน") : null,
+      mine: m.sender === "team" || m.kind === "grant",
+    })),
     peer_seen_at: th?.seen_shop ?? 0,
     grant: grantView(grant),
     edits: log,
@@ -482,6 +505,32 @@ adminSupport.post("/support/:shopId/photo", async (c) => {
 });
 
 adminSupport.get("/support/:shopId/photos/:mid", (c) => sendPhoto(c, c.req.param("shopId")));
+
+/**
+ * รายละเอียดออเดอร์ที่ร้านส่งมาในแชท (เจ้าของสั่ง 28 ธ.ค. 2569) · เปิดได้เฉพาะออเดอร์ที่ร้านส่งการ์ดมาเอง
+ * ไม่ส่งยอดเงิน ราคา สลิป ชื่อ เบอร์ ที่อยู่ หรือหมายเหตุถึงคนส่ง
+ */
+adminSupport.get("/support/:shopId/orders/:mid", async (c) => {
+  const { shopId, mid } = c.req.param();
+  const m = await c.env.DB.prepare("SELECT meta FROM support_messages WHERE id = ? AND shop_id = ? AND kind = 'order'")
+    .bind(mid, shopId)
+    .first<{ meta: string | null }>();
+  const meta = (await openMeta(c.env, m?.meta ?? null)) as { order?: string; code?: string; created_at?: number } | null;
+  if (!meta?.code) return c.json({ error: "ไม่พบออเดอร์นี้" }, 404);
+  // การ์ดรุ่นก่อนไม่มีรหัสออเดอร์ข้างใน หาจากเลขกับเวลาสั่งแทน
+  const o = await c.env.DB.prepare(
+    `SELECT id, code, method, status, queue_no, created_at, COALESCE(slip_uploaded_at, paid_claimed_at) AS pay_at, paid_at, updated_at, pickup_at,
+       reject_reason, cancel_reason FROM orders WHERE shop_id = ?1 AND (id = ?2 OR (?2 = '' AND code = ?3 AND created_at = ?4))`
+  )
+    .bind(shopId, meta.order ?? "", meta.code, meta.created_at ?? 0)
+    .first<{ id: string; code: string }>();
+  if (!o) return c.json({ error: "ออเดอร์นี้ถูกลบไปแล้ว" }, 404);
+  const items = ((await loadOrderItems(c.env, o.id)) as unknown as { name: string; qty: number; options_text: string | null; note: string | null }[]).map(
+    ({ name, qty, options_text, note }) => ({ name, qty, options: options_text, note })
+  );
+  c.set("audit", { kind: "support", target_type: "order", target_id: o.id, detail: `ดูออเดอร์ #${o.code} ที่ร้านส่งมา` });
+  return c.json({ order: { ...o, items } });
+});
 
 /** ยกเลิกข้อความของทีมงานภายใน 24 ชม. · อีกฝั่งเห็น "ยกเลิกข้อความแล้ว" แทน รูปถูกลบจริง */
 adminSupport.delete("/support/:shopId/messages/:mid", async (c) => {
@@ -564,16 +613,18 @@ adminSupport.post("/support/:shopId/grant-request", async (c) => {
   if (cur?.status === "requested") return c.json({ error: "ส่งคำขอไปแล้ว รอร้านกดอนุญาต" }, 409);
   if (cur?.status === "granted") return c.json({ error: "ร้านอนุญาตอยู่แล้ว" }, 409);
   const t = now();
+  const grant = newId();
   await c.env.DB.prepare("INSERT INTO help_grants (id, shop_id, requested_by, status, requested_at) VALUES (?, ?, ?, 'requested', ?)")
-    .bind(newId(), shopId, c.var.user!.id, t)
+    .bind(grant, shopId, c.var.user!.id, t)
     .run();
-  await postSupport(c.env, shopId, "system", null, "ทีมงานขอสิทธิ์ช่วยตั้งค่าร้าน 1 ชั่วโมง");
+  // sender ยังเป็น system: แอปรุ่นที่ไม่รู้จักการ์ดนี้โชว์เป็นข้อความบรรทัดเดียวเหมือนเดิม
+  await postSupport(c.env, shopId, "system", null, "ทีมงานขอสิทธิ์ช่วยตั้งค่าร้าน 1 ชั่วโมง", { kind: "grant", meta: { grant } });
   c.set("audit", { kind: "help_request", target_type: "shop", target_id: shopId, detail: "ขอสิทธิ์ช่วยตั้งค่า 1 ชม." });
   c.executionCtx.waitUntil(
     notify(c.env, shop.owner_id, {
       kind: "support",
       title: ["ทีมงานขอเข้าช่วยตั้งค่าร้าน", "The team asks to help set up your shop"],
-      body: ["กดอนุญาตหรือไม่อนุญาตได้ในหน้าซัพพอร์ต", "Allow or decline on the support page"],
+      body: ["กดอนุญาตหรือไม่อนุญาตได้ในแชท", "Allow or decline in the chat"],
       url: "/shop/support",
     })
   );
