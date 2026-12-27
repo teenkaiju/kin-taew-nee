@@ -16,3 +16,5 @@ ios
 **/map-style.json
 ios-shop
 android-shop-native
+migrations-side
+.claude

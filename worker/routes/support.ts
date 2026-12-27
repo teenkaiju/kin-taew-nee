@@ -1,3 +1,5 @@
+import { loadOrderItems } from "../services/orders.ts";
+import { names, pick } from "../services/pick.ts";
 import { openChat, openChatRows, openMeta, sealChat } from "../lib/chat-crypt.ts";
 import { Hono, type Context } from "hono";
 import type { AppEnv, Env } from "../types.ts";
@@ -44,13 +46,21 @@ type Msg = {
 /** after = ทีมงานลบแชทไว้ถึงเมื่อไร (เฉพาะฝั่งแอดมิน) */
 async function messages(env: Env, shopId: string, after = 0) {
   const { results } = await env.DB.prepare(
-    `SELECT m.id, m.sender, m.author_id, u.name AS author_name, m.body, m.kind, m.meta, m.created_at
-     FROM support_messages m LEFT JOIN users u ON u.id = m.author_id
+    `SELECT m.id, m.sender, m.author_id, m.body, m.kind, m.meta, m.created_at FROM support_messages m
      WHERE m.shop_id = ? AND m.created_at > ? ORDER BY m.created_at DESC LIMIT ${CHAT_SHOW}`
   )
     .bind(shopId, after)
-    .all<Msg>();
-  const rows = await openChatRows(env, results, "body");
+    .all<Omit<Msg, "author_name">>();
+  const who = await names(
+    env,
+    "users",
+    results.map((m) => m.author_id)
+  );
+  const rows = await openChatRows(
+    env,
+    results.map((m) => ({ ...m, author_name: who.get(m.author_id ?? "") ?? null }) as Msg),
+    "body"
+  );
   return Promise.all(
     rows.reverse().map(async (m) => {
       const meta = (await openMeta(env, m.meta)) as Record<string, unknown> | null;
@@ -201,9 +211,7 @@ async function readCard(c: Context<AppEnv>, shopId: string, input: Record<string
         .bind(String(input.order_id ?? ""), shopId)
         .first<{ id: string; code: string; method: string; status: string; created_at: number }>();
       if (!o) return { error: "ไม่พบออเดอร์นี้" };
-      const { results } = await c.env.DB.prepare("SELECT name, qty FROM order_items WHERE order_id = ? LIMIT 30")
-        .bind(o.id)
-        .all<{ name: string; qty: number }>();
+      const results = ((await loadOrderItems(c.env, o.id)) as unknown as { name: string; qty: number }[]).slice(0, 30).map(({ name, qty }) => ({ name, qty }));
       return {
         kind: "order",
         body: `ส่งออเดอร์ #${o.code}`,
@@ -369,22 +377,30 @@ adminSupport.use("*", requireUser, requireAdmin);
 adminSupport.get("/support", async (c) => {
   const t = now();
   const { results } = await c.env.DB.prepare(
-    `SELECT s.id AS shop_id, s.name AS shop_name, th.last_at,
-       (SELECT body FROM support_messages m WHERE m.shop_id = s.id ORDER BY created_at DESC LIMIT 1) AS last_body,
-       (SELECT sender FROM support_messages m WHERE m.shop_id = s.id ORDER BY created_at DESC LIMIT 1) = 'team' AS last_mine,
+    `SELECT th.shop_id, th.last_at,
+       (SELECT body FROM support_messages m WHERE m.shop_id = th.shop_id ORDER BY created_at DESC LIMIT 1) AS last_body,
+       (SELECT sender FROM support_messages m WHERE m.shop_id = th.shop_id ORDER BY created_at DESC LIMIT 1) = 'team' AS last_mine,
        th.seen_shop >= th.last_at AS last_read,
-       (SELECT COUNT(*) FROM support_messages m WHERE m.shop_id = s.id AND m.sender = 'shop' AND m.created_at > th.seen_team) AS unread,
-       (SELECT status FROM help_grants g WHERE g.shop_id = s.id AND (g.status = 'requested' OR (g.status = 'granted' AND g.expires_at > ?1))
-          ORDER BY requested_at DESC LIMIT 1) AS grant_status,
-       (SELECT expires_at FROM help_grants g WHERE g.shop_id = s.id AND g.status = 'granted' AND g.expires_at > ?1
-          ORDER BY requested_at DESC LIMIT 1) AS grant_expires,
-       ${caseCols("shop", "s.id")}
-     FROM support_threads th JOIN shops s ON s.id = th.shop_id WHERE th.last_at > th.cleared_team
+       (SELECT COUNT(*) FROM support_messages m WHERE m.shop_id = th.shop_id AND m.sender = 'shop' AND m.created_at > th.seen_team) AS unread,
+       ${caseCols("shop", "th.shop_id")}
+     FROM support_threads th WHERE th.last_at > th.cleared_team
      ORDER BY unread > 0 DESC, th.last_at DESC LIMIT 200`
-  )
-    .bind(t)
-    .all<{ last_body: string | null; case_topic: string | null }>();
-  const threads = (await openChatRows(c.env, results, "last_body")).map((r) => inboxCase("shop", r));
+  ).all<{ shop_id: string; last_body: string | null; case_topic: string | null }>();
+  // ชื่อร้านและสิทธิ์ช่วยตั้งค่าอยู่ฐานหลัก
+  const shops = await pick<{ name: string; grant_status: string | null; grant_expires: number | null }>(
+    c.env,
+    `SELECT s.id, s.name,
+       (SELECT status FROM help_grants g WHERE g.shop_id = s.id AND (g.status = 'requested' OR (g.status = 'granted' AND g.expires_at > ${t}))
+          ORDER BY requested_at DESC LIMIT 1) AS grant_status,
+       (SELECT expires_at FROM help_grants g WHERE g.shop_id = s.id AND g.status = 'granted' AND g.expires_at > ${t}
+          ORDER BY requested_at DESC LIMIT 1) AS grant_expires
+     FROM shops s WHERE s.id IN (SELECT value FROM json_each(?))`,
+    results.map((r) => r.shop_id)
+  );
+  const threads = (await openChatRows(c.env, results, "last_body")).flatMap((r) => {
+    const s = shops.get(r.shop_id);
+    return s ? [inboxCase("shop", { ...r, shop_name: s.name, grant_status: s.grant_status, grant_expires: s.grant_expires })] : [];
+  });
   return c.json({ threads, score: await caseScore(c.env), now: t });
 });
 

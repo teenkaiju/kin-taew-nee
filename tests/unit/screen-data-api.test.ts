@@ -241,10 +241,8 @@ test("เมนูแชทของร้าน: ลูกค้าเขีย
   raw.exec("UPDATE orders SET phone = '0811111111', delivery_note = 'หอ 5'");
   for (const id of ["paid", "unpaid", "expired", "gone", "cancel", "oldcancel", "done", "olddone", "problem"])
     raw
-      .prepare(
-        "INSERT INTO order_messages (id, order_id, sender, body, created_at) VALUES (?, ?, 'customer', 'มีน่องไก่ไหม', (SELECT updated_at FROM orders WHERE id = ?))"
-      )
-      .run(`m-${id}`, id, id);
+      .prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at) VALUES (?, ?, 'customer', 'มีน่องไก่ไหม', ?)")
+      .run(`m-${id}`, id, (raw.prepare("SELECT updated_at AS at FROM orders WHERE id = ?").get(id) as { at: number }).at);
   raw
     .prepare(
       "INSERT INTO order_problems (id, order_id, shop_id, customer_id, category, body, status, created_at) VALUES ('pr1', 'problem', 's1', ?, 'other', 'x', 'open', ?)"

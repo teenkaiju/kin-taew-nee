@@ -1,4 +1,5 @@
 /** รายละเอียดของแอดมิน: เมนูและคนในร้าน · โค้ดแจกลูกค้ารายตัว · บิลรายใบ และการเตือนร้าน */
+import { pick } from "../services/pick.ts";
 import { Hono } from "hono";
 import type { AppEnv } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
@@ -26,12 +27,17 @@ d.get("/shop/:id/menu", async (c) => {
 d.get("/shop/:id/people", async (c) => {
   const id = c.req.param("id");
   const { results } = await c.env.DB.prepare(
-    `SELECT u.id, u.name, u.nickname, 'owner' AS role, NULL AS on_duty, p.seen_at, u.last_seen_at FROM shops s JOIN users u ON u.id = s.owner_id LEFT JOIN presence p ON p.user_id = u.id WHERE s.id = ?1
+    `SELECT u.id, u.name, u.nickname, 'owner' AS role, NULL AS on_duty, u.last_seen_at FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.id = ?1
      UNION ALL
-     SELECT u.id, u.name, u.nickname, f.role, f.on_duty, p.seen_at, u.last_seen_at FROM shop_staff f JOIN users u ON u.id = f.user_id LEFT JOIN presence p ON p.user_id = u.id WHERE f.shop_id = ?1 AND f.removed_at IS NULL`
+     SELECT u.id, u.name, u.nickname, f.role, f.on_duty, u.last_seen_at FROM shop_staff f JOIN users u ON u.id = f.user_id WHERE f.shop_id = ?1 AND f.removed_at IS NULL`
   )
     .bind(id)
-    .all<{ id: string; name: string; nickname: string | null; role: string; on_duty: number | null; seen_at: number | null; last_seen_at: number | null }>();
+    .all<{ id: string; name: string; nickname: string | null; role: string; on_duty: number | null; last_seen_at: number | null }>();
+  const seen = await pick<{ seen_at: number }>(
+    c.env,
+    "SELECT user_id AS id, seen_at FROM presence WHERE user_id IN (SELECT value FROM json_each(?))",
+    results.map((u) => u.id)
+  );
   const { results: jobs } = await c.env.DB.prepare(
     "SELECT DISTINCT courier_id AS id FROM orders WHERE shop_id = ? AND status = 'delivering' AND courier_id IS NOT NULL"
   )
@@ -44,7 +50,7 @@ d.get("/shop/:id/people", async (c) => {
       role: u.role,
       on_duty: u.on_duty == null ? null : !!u.on_duty,
       delivering: jobs.some((j) => j.id === u.id),
-      seen_at: u.seen_at ?? u.last_seen_at,
+      seen_at: seen.get(u.id)?.seen_at ?? u.last_seen_at,
     })),
     now: now(),
   });

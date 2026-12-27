@@ -1,5 +1,6 @@
 /** ตัวเลขของเว็บแอดมิน: คนออนไลน์ ผู้ใช้ ร้าน (หน้า "ผู้ใช้และร้าน") · เงินของแพลตฟอร์ม · สถิติโฆษณา
  *  ไม่มียอดขายหรือยอดเงินออเดอร์ของร้าน (PRODUCT-RULES) เงินในไฟล์นี้คือค่าบริการและ Token ที่ร้านจ่ายให้แพลตฟอร์มเท่านั้น */
+import { NOT_SKIPPED, ids, skipUsers } from "../services/pick.ts";
 import { Hono } from "hono";
 import type { AppEnv, Env, Shop } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
@@ -28,26 +29,29 @@ export async function activity(env: Env, days: number, t = now()) {
   const before = addDays(from, -days);
   const [a, b, c] = [startOf(from), startOf(before), t];
   const dayOf = (col: string) => `date(${col} + ${OFF}, 'unixepoch')`;
-  const [sum, act, fresh, orders, via, again] = await env.DB.batch<Record<string, any>>([
+  // ข้อมูลการเข้าใช้อยู่ฐานสถิติ ชื่อบัญชีอยู่ฐานหลัก → ส่งรายการบัญชีที่ไม่นับ (แอดมิน ทดลอง ลบแล้ว) ไปตัดออก
+  const [skip, skipAdmins] = await Promise.all([skipUsers(env, REAL_USER), skipUsers(env, "u.role != 'admin'")]);
+  const [used, sum, act, fresh, orders, via, again] = await env.DB.batch<Record<string, any>>([
+    env.DB.prepare(
+      `SELECT COUNT(DISTINCT CASE WHEN day >= ?1 THEN user_id END) AS active, COUNT(DISTINCT CASE WHEN day < ?1 THEN user_id END) AS active_before
+       FROM usage_days WHERE day >= ?2 AND ${NOT_SKIPPED("user_id", "?3")}`
+    ).bind(from, before, skip),
     env.DB.prepare(
       `SELECT
-        (SELECT COUNT(DISTINCT d.user_id) FROM usage_days d JOIN users u ON u.id = d.user_id WHERE ${REAL_USER} AND d.day >= ?1) AS active,
-        (SELECT COUNT(DISTINCT d.user_id) FROM usage_days d JOIN users u ON u.id = d.user_id WHERE ${REAL_USER} AND d.day >= ?2 AND d.day < ?1) AS active_before,
-        (SELECT COUNT(*) FROM users u WHERE ${REAL_USER} AND u.created_at >= ?3) AS fresh,
-        (SELECT COUNT(*) FROM users u WHERE ${REAL_USER} AND u.created_at >= ?4 AND u.created_at < ?3) AS fresh_before,
-        (SELECT COUNT(DISTINCT o.customer_id) ${REAL_ORDER} AND o.created_at >= ?3) AS buyers,
-        (SELECT COUNT(DISTINCT o.customer_id) ${REAL_ORDER} AND o.created_at >= ?4 AND o.created_at < ?3) AS buyers_before,
-        (SELECT COUNT(*) ${REAL_ORDER} AND o.created_at >= ?3) AS orders,
-        (SELECT COUNT(*) ${REAL_ORDER} AND o.created_at >= ?4 AND o.created_at < ?3) AS orders_before`
-    ).bind(from, before, a, b),
-    env.DB.prepare(
-      `SELECT d.day AS day, COUNT(*) AS n FROM usage_days d JOIN users u ON u.id = d.user_id WHERE ${REAL_USER} AND d.day >= ? GROUP BY d.day`
-    ).bind(from),
+        (SELECT COUNT(*) FROM users u WHERE ${REAL_USER} AND u.created_at >= ?1) AS fresh,
+        (SELECT COUNT(*) FROM users u WHERE ${REAL_USER} AND u.created_at >= ?2 AND u.created_at < ?1) AS fresh_before,
+        (SELECT COUNT(DISTINCT o.customer_id) ${REAL_ORDER} AND o.created_at >= ?1) AS buyers,
+        (SELECT COUNT(DISTINCT o.customer_id) ${REAL_ORDER} AND o.created_at >= ?2 AND o.created_at < ?1) AS buyers_before,
+        (SELECT COUNT(*) ${REAL_ORDER} AND o.created_at >= ?1) AS orders,
+        (SELECT COUNT(*) ${REAL_ORDER} AND o.created_at >= ?2 AND o.created_at < ?1) AS orders_before`
+    ).bind(a, b),
+    env.DB.prepare(`SELECT day, COUNT(*) AS n FROM usage_days WHERE day >= ?1 AND ${NOT_SKIPPED("user_id", "?2")} GROUP BY day`).bind(from, skip),
     env.DB.prepare(`SELECT ${dayOf("u.created_at")} AS day, COUNT(*) AS n FROM users u WHERE ${REAL_USER} AND u.created_at >= ? GROUP BY 1`).bind(a),
     env.DB.prepare(`SELECT ${dayOf("o.created_at")} AS day, COUNT(*) AS n ${REAL_ORDER} AND o.created_at >= ? GROUP BY 1`).bind(a),
-    env.DB.prepare(
-      "SELECT h.via, COUNT(DISTINCT h.user_id) AS n FROM presence_hours h JOIN users u ON u.id = h.user_id WHERE u.role != 'admin' AND h.day >= ? GROUP BY h.via"
-    ).bind(from),
+    env.DB.prepare(`SELECT via, COUNT(DISTINCT user_id) AS n FROM presence_hours WHERE day >= ?1 AND ${NOT_SKIPPED("user_id", "?2")} GROUP BY via`).bind(
+      from,
+      skipAdmins
+    ),
     // กลับมาสั่งซ้ำ: คนที่สั่งในช่วงนี้ เคยสั่งมาก่อนหรือสั่งเกิน 1 ครั้ง
     env.DB.prepare(
       `SELECT COUNT(*) AS buyers, SUM(n > 1) AS again FROM (SELECT o.customer_id, COUNT(*) AS n, MAX(o.created_at) AS last ${REAL_ORDER} GROUP BY o.customer_id HAVING last >= ?)`
@@ -57,7 +61,7 @@ export async function activity(env: Env, days: number, t = now()) {
   const r = again.results[0] as { buyers: number; again: number | null };
   return {
     days,
-    sum: sum.results[0],
+    sum: { ...used.results[0], ...sum.results[0] } as Record<string, any>,
     series: Array.from({ length: days }, (_, i) => addDays(from, i)).map((day) => ({
       day,
       active: at(act, day),
@@ -171,11 +175,17 @@ type AdRow = {
 /** โฆษณาที่มีการเคลื่อนไหวใน 30 วัน + ที่ขึ้นอยู่หรือรอตรวจ · people = คนไม่ซ้ำ */
 export async function adList(env: Env, t = now()): Promise<AdRow[]> {
   const from = addDays(bkkYmd(t), -(AD_DAYS - 1));
-  const P = (ad: string, col: string) => `(SELECT COUNT(DISTINCT CASE WHEN ${col} THEN a.viewer END) FROM ad_people a WHERE a.ad = ${ad} AND a.day >= ?1)`;
-  const [banners, cards] = await env.DB.batch<AdRow & { image_key: string | null }>([
+  const { results: seen } = await env.DB.prepare(
+    `SELECT ad, COUNT(DISTINCT viewer) AS people, COUNT(DISTINCT CASE WHEN tapped THEN viewer END) AS tapped,
+       COUNT(DISTINCT CASE WHEN ordered THEN viewer END) AS ordered, COUNT(*) AS views FROM ad_people WHERE day >= ? GROUP BY ad`
+  )
+    .bind(from)
+    .all<{ ad: string; people: number; tapped: number; ordered: number; views: number }>();
+  const of = new Map(seen.map((r) => [r.ad, r]));
+  const seenShops = ids(seen.filter((r) => r.ad.startsWith("s:")).map((r) => r.ad.slice(2)));
+  const [banners, cards] = await env.DB.batch<Omit<AdRow, "people" | "tapped"> & { image_key: string | null }>([
     env.DB.prepare(
       `SELECT b.id, 'banner' AS kind, b.shop_id, s.name AS shop_name, (b.status = 'active' AND b.review = 'approved' AND b.ends_at > ?2) AS live, b.review,
-         ${P("'b:' || b.id", "1")} AS people, ${P("'b:' || b.id", "a.tapped")} AS tapped, ${P("'b:' || b.id", "a.ordered")} AS ordered,
          COALESCE((SELECT SUM(x.views) FROM ad_banner_stats x WHERE x.banner_id = b.id AND x.day >= ?1), 0) AS views,
          COALESCE((SELECT SUM(x.cost) FROM ad_banner_stats x WHERE x.banner_id = b.id AND x.day >= ?1), 0) AS tokens,
          COALESCE((SELECT x.cost FROM ad_banner_stats x WHERE x.banner_id = b.id AND x.day = ?3), 0) AS today, b.daily_budget AS budget, b.billing, b.ends_at, b.image_key
@@ -185,16 +195,25 @@ export async function adList(env: Env, t = now()): Promise<AdRow[]> {
     ).bind(from, t, bkkYmd(t)),
     env.DB.prepare(
       `SELECT s.id, 'card' AS kind, s.id AS shop_id, s.name AS shop_name, COALESCE(k.active, 0) AS live, 'approved' AS review,
-         ${P("'s:' || s.id", "1")} AS people, ${P("'s:' || s.id", "a.tapped")} AS tapped,
          (SELECT COUNT(DISTINCT o.customer_id) FROM orders o WHERE o.shop_id = s.id AND o.from_ad = 1 AND o.paid_at IS NOT NULL AND o.created_at >= ?2) AS ordered,
-         COALESCE((SELECT COUNT(*) FROM ad_people a WHERE a.ad = 's:' || s.id AND a.day >= ?1), 0) AS views,
          COALESCE((SELECT SUM(x.cost) FROM ad_orders x WHERE x.shop_id = s.id AND x.day >= ?1), 0) AS tokens,
          COALESCE((SELECT SUM(x.cost) FROM ad_orders x WHERE x.shop_id = s.id AND x.day = ?3), 0) AS today, k.daily_budget AS budget, 'per_order' AS billing, NULL AS ends_at, s.image_key
        FROM ad_search k JOIN shops s ON s.id = k.shop_id
-       WHERE s.demo_only = 0 AND (k.active = 1 OR EXISTS (SELECT 1 FROM ad_people a WHERE a.ad = 's:' || s.id AND a.day >= ?1)) ORDER BY live DESC, s.name LIMIT 60`
-    ).bind(from, startOf(from), bkkYmd(t)),
+       WHERE s.demo_only = 0 AND (k.active = 1 OR s.id IN (SELECT value FROM json_each(?4))) ORDER BY live DESC, s.name LIMIT 60`
+    ).bind(from, startOf(from), bkkYmd(t), seenShops),
   ]);
-  return [...banners.results, ...cards.results].map(({ image_key, ...a }) => ({ ...a, image_url: imageUrl(image_key ?? null) }));
+  return [...banners.results, ...cards.results].map(({ image_key, ...a }) => {
+    const n = of.get(`${a.kind === "card" ? "s" : "b"}:${a.id}`);
+    return {
+      ...a,
+      people: n?.people ?? 0,
+      tapped: n?.tapped ?? 0,
+      // แบนเนอร์นับคนที่สั่งจากฐานสถิติ · การ์ดนับจากออเดอร์
+      ordered: a.kind === "card" ? a.ordered : (n?.ordered ?? 0),
+      views: a.kind === "card" ? (n?.views ?? 0) : a.views,
+      image_url: imageUrl(image_key ?? null),
+    };
+  });
 }
 
 ins.get("/ads", async (c) => {
@@ -234,12 +253,16 @@ ins.get("/ads/:kind/:id", async (c) => {
   ]);
   const { image_key, ...info } = (more.results[0] ?? {}) as Record<string, any>;
   // คนที่สั่งจากโฆษณานี้ และไม่เคยสั่งร้านนี้มาก่อนช่วงนี้
+  const { results: buyers } =
+    kind === "card"
+      ? { results: [] }
+      : await c.env.DB.prepare("SELECT DISTINCT viewer FROM ad_people WHERE ad = ? AND ordered = 1").bind(ad).all<{ viewer: string }>();
   const fresh = await c.env.DB.prepare(
     `SELECT COUNT(DISTINCT o.customer_id) AS n FROM orders o WHERE o.shop_id = ?1 AND o.paid_at IS NOT NULL AND o.created_at >= ?2
-       AND (${kind === "card" ? "o.from_ad = 1 AND ?3 != ''" : "('u:' || o.customer_id) IN (SELECT viewer FROM ad_people WHERE ad = ?3 AND ordered = 1)"})
+       AND (${kind === "card" ? "o.from_ad = 1 AND ?3 != ''" : "('u:' || o.customer_id) IN (SELECT value FROM json_each(?3))"})
        AND NOT EXISTS (SELECT 1 FROM orders b WHERE b.shop_id = o.shop_id AND b.customer_id = o.customer_id AND b.paid_at IS NOT NULL AND b.created_at < o.created_at)`
   )
-    .bind(row.shop_id, startOf(from), ad)
+    .bind(row.shop_id, startOf(from), ids(buyers.map((b) => b.viewer)))
     .first<{ n: number }>();
   return c.json({
     ad: { ...row, ...info, image_url: imageUrl(image_key ?? null) },

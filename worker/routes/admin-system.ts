@@ -1,3 +1,4 @@
+import { auditHistory } from "../services/pick.ts";
 import { Hono } from "hono";
 import type { AppEnv } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
@@ -16,10 +17,7 @@ admin.use("*", requireUser, requireAdmin);
 
 admin.get("/maintenance", async (c) => {
   const m = liveMaintenance(await readMaintenance(c.env, true), now());
-  const { results: history } = await c.env.DB.prepare(
-    `SELECT a.created_at, a.detail, u.name AS admin_name FROM admin_audit a LEFT JOIN users u ON u.id = a.admin_id
-     WHERE a.kind = 'maintenance' AND a.status < 400 ORDER BY a.created_at DESC LIMIT 10`
-  ).all();
+  const history = await auditHistory(c.env, "kind = 'maintenance' AND status < 400", [], 10);
   return c.json({ maintenance: m, now: now(), history });
 });
 

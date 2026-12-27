@@ -67,6 +67,17 @@ export async function accountShop(env: Env, userId: string): Promise<AccountShop
   };
 }
 
+/** แชทของร้านที่ปิดถาวร (อยู่ฐานแชท จึงเป็นคนละชุดกับคำสั่งปิดร้าน) */
+export const leaveShopChats = ({ DB: db }: Env, shop: AccountShop, t: number): D1PreparedStatement[] =>
+  shop.role !== "owner"
+    ? []
+    : [
+        db.prepare("DELETE FROM support_messages WHERE shop_id = ?").bind(shop.id),
+        db.prepare("DELETE FROM support_threads WHERE shop_id = ?").bind(shop.id),
+        db.prepare("UPDATE support_cases SET closed_at = COALESCE(closed_at, ?), note = NULL WHERE side = 'shop' AND ref_id = ?").bind(t, shop.id),
+        ...deleteAsk(db, "shop_id = ?", shop.id),
+      ];
+
 /** คำสั่งที่ต้องรันพร้อมกับการลบบัญชี (อยู่ใน batch เดียวกัน) */
 export function leaveShopStatements(env: Env, userId: string, shop: AccountShop, t: number): D1PreparedStatement[] {
   const db = env.DB;
@@ -101,12 +112,8 @@ export function leaveShopStatements(env: Env, userId: string, shop: AccountShop,
     db.prepare("UPDATE discount_codes SET active = 0 WHERE shop_id = ?").bind(shop.id),
     db.prepare("UPDATE ad_search SET active = 0 WHERE shop_id = ?").bind(shop.id),
     db.prepare("UPDATE ad_banners SET status = 'cancelled' WHERE shop_id = ? AND status = 'active'").bind(shop.id),
-    db.prepare("DELETE FROM support_messages WHERE shop_id = ?").bind(shop.id),
-    db.prepare("DELETE FROM support_threads WHERE shop_id = ?").bind(shop.id),
-    db.prepare("UPDATE support_cases SET closed_at = COALESCE(closed_at, ?), note = NULL WHERE side = 'shop' AND ref_id = ?").bind(t, shop.id),
     db.prepare("UPDATE help_grants SET status = 'revoked', ended_at = ? WHERE shop_id = ? AND status IN ('requested', 'granted')").bind(t, shop.id),
     db.prepare("DELETE FROM customer_blocks WHERE shop_id = ?").bind(shop.id),
-    ...deleteAsk(db, "shop_id = ?", shop.id),
   ];
 }
 

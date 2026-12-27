@@ -1,3 +1,4 @@
+import { archivedDetail } from "./archive.ts";
 import type { Env, Order, Shop, User } from "../types.ts";
 import { now } from "./auth.ts";
 
@@ -48,7 +49,9 @@ export async function loadOrderItems(env: Env, orderId: string) {
   const { results } = await env.DB.prepare("SELECT id, menu_item_id, name, price, qty, options_text, note, choices FROM order_items WHERE order_id = ?")
     .bind(orderId)
     .all<{ choices: string | null }>();
-  return results.map((r) => ({ ...r, choices: r.choices ? (JSON.parse(r.choices) as string[]) : [] }));
+  // ทุกออเดอร์มีรายการอาหาร: ไม่เจอ = ย้ายเข้าคลังแล้ว (ออเดอร์เกิน 90 วัน)
+  const rows = results.length ? results : ((await archivedDetail(env, orderId))?.items ?? []);
+  return rows.map((r) => ({ ...r, choices: r.choices ? (JSON.parse(r.choices) as string[]) : [] }));
 }
 
 /** มุมมองออเดอร์ที่ส่งออก API (ไม่ส่ง slip_key ภายใน) */
@@ -63,8 +66,11 @@ export function orderView(o: Order) {
     payback_id: _b,
     chat_cleared_customer: _cc,
     chat_cleared_shop: _cs,
+    archived_at: _a,
+    items_text: _it,
+    items_count: _ic,
     ...rest
-  } = o;
+  } = o as Order & { items_text?: string | null; items_count?: number | null };
   return {
     ...rest,
     has_slip: Boolean(slip_key),

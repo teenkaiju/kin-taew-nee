@@ -1,5 +1,6 @@
 /** หน้าใหม่ของแอดมิน: งานที่รอทุกชนิดในรายการเดียว · เรื่องที่จบแล้ว · ค้นหารวม · รายละเอียดร้าน
  *  ไม่มียอดเงินออเดอร์ ยอดขาย หรือพร้อมเพย์ของร้านในคำตอบ (PRODUCT-RULES: แอดมินเห็นแค่จำนวนและสถานะ) */
+import { names } from "../services/pick.ts";
 import { Hono } from "hono";
 import type { AppEnv, Env, Shop } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
@@ -143,6 +144,26 @@ async function shopNumbers(env: Env, shopId: string) {
   };
 }
 
+/** ประวัติของร้าน: ทีมงานทำอะไร และใครเปลี่ยนพร้อมเพย์เมื่อไร (ไม่มีเลขหรือชื่อบัญชี) */
+async function shopLog(env: Env, id: string) {
+  type Log = { id: string; kind: string; detail: string | null; created_at: number; by: string | null; side: "team" | "shop" };
+  const [team, payout] = await env.DB.batch<Log>([
+    env.DB.prepare(
+      "SELECT id, kind, detail, created_at, admin_id AS by, 'team' AS side FROM admin_audit WHERE target_type = 'shop' AND target_id = ? AND detail IS NOT NULL ORDER BY created_at DESC LIMIT 40"
+    ).bind(id),
+    env.DB.prepare(
+      "SELECT id, 'payout' AS kind, NULL AS detail, created_at, user_id AS by, 'shop' AS side FROM payout_changes WHERE shop_id = ? ORDER BY created_at DESC LIMIT 40"
+    ).bind(id),
+  ]);
+  const rows = [...team.results, ...payout.results].sort((a, b) => b.created_at - a.created_at).slice(0, 40);
+  const who = await names(
+    env,
+    "users",
+    rows.map((r) => r.by)
+  );
+  return rows.map(({ by, ...r }) => ({ ...r, who: who.get(by ?? "") ?? null }));
+}
+
 /** รายละเอียดร้าน · demo = แอดมินทดลอง เห็นเฉพาะร้านทดลอง */
 export async function shopDetail(env: Env, id: string, demo: boolean) {
   const s = await env.DB.prepare(
@@ -167,13 +188,7 @@ export async function shopDetail(env: Env, id: string, demo: boolean) {
     all(`SELECT id, month, fee, status, free, due_at FROM platform_fees WHERE shop_id = ? ORDER BY month DESC LIMIT 12`),
     all(`SELECT id, delta, kind, note, created_at FROM token_ledger WHERE shop_id = ? ORDER BY created_at DESC LIMIT 20`),
     // เห็นว่าเปลี่ยนพร้อมเพย์เมื่อไรและใครเปลี่ยน ไม่ส่งเลขหรือชื่อบัญชี
-    all(
-      `SELECT * FROM (
-         SELECT a.id, a.kind, a.detail, a.created_at, u.name AS who, 'team' AS side FROM admin_audit a LEFT JOIN users u ON u.id = a.admin_id
-           WHERE a.target_type = 'shop' AND a.target_id = ?1 AND a.detail IS NOT NULL
-         UNION ALL SELECT p.id, 'payout', NULL, p.created_at, u.name, 'shop' FROM payout_changes p LEFT JOIN users u ON u.id = p.user_id WHERE p.shop_id = ?1
-       ) ORDER BY created_at DESC LIMIT 40`
-    ),
+    shopLog(env, id),
   ]);
   const hold = holdState(s, t);
   return {
@@ -209,7 +224,7 @@ export async function shopDetail(env: Env, id: string, demo: boolean) {
     cases: cases.results,
     fees: fees.results,
     ledger: ledger.results,
-    log: log.results,
+    log: log,
     now: t,
   };
 }

@@ -1,3 +1,4 @@
+import { names, pick } from "../services/pick.ts";
 import { Hono } from "hono";
 import type { AppEnv } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
@@ -54,19 +55,29 @@ admin.get("/audit", async (c) => {
     else (where.push("a.kind = ?"), vals.push(kind));
   }
   const csv = c.req.query("format") === "csv";
-  const { results } = await c.env.DB.prepare(
-    `SELECT a.id, a.created_at, a.admin_id, u.name AS admin_name, a.kind, a.method, a.path, a.target_type, a.target_id, a.detail,
-       CASE a.target_type
-         WHEN 'shop' THEN (SELECT name FROM shops WHERE id = a.target_id)
-         WHEN 'order' THEN (SELECT '#' || code FROM orders WHERE id = a.target_id)
-         WHEN 'dispute' THEN (SELECT '#' || o.code FROM disputes d JOIN orders o ON o.id = d.order_id WHERE d.id = a.target_id)
-         WHEN 'user' THEN (SELECT name FROM users WHERE id = a.target_id)
-       END AS target_name
-     FROM admin_audit a LEFT JOIN users u ON u.id = a.admin_id
-     WHERE ${where.join(" AND ")} ORDER BY a.created_at DESC LIMIT ${csv ? 5000 : 300}`
+  const { results: rows } = await c.env.DB.prepare(
+    `SELECT a.id, a.created_at, a.admin_id, a.kind, a.method, a.path, a.target_type, a.target_id, a.detail
+     FROM admin_audit a WHERE ${where.join(" AND ")} ORDER BY a.created_at DESC LIMIT ${csv ? 5000 : 300}`
   )
     .bind(...vals)
-    .all<Row>();
+    .all<Omit<Row, "admin_name" | "target_name">>();
+  // ชื่ออยู่คนละฐาน → ถามทีเดียวทุกประเภทแล้วจับคู่
+  const of = (type: string) => rows.filter((r) => r.target_type === type).map((r) => r.target_id);
+  const IN = "IN (SELECT value FROM json_each(?))";
+  const [users, shops, orders, disputes] = await Promise.all([
+    names(c.env, "users", [...rows.map((r) => r.admin_id), ...of("user")]),
+    names(c.env, "shops", of("shop")),
+    pick<{ name: string }>(c.env, `SELECT id, '#' || code AS name FROM orders WHERE id ${IN}`, of("order")),
+    pick<{ name: string }>(c.env, `SELECT d.id, '#' || o.code AS name FROM disputes d JOIN orders o ON o.id = d.order_id WHERE d.id ${IN}`, of("dispute")),
+  ]);
+  const target = (r: { target_type: string | null; target_id: string | null }) => {
+    const id = r.target_id ?? "";
+    if (r.target_type === "shop") return shops.get(id) ?? null;
+    if (r.target_type === "user") return users.get(id) ?? null;
+    if (r.target_type === "order") return orders.get(id)?.name ?? null;
+    return r.target_type === "dispute" ? (disputes.get(id)?.name ?? null) : null;
+  };
+  const results: Row[] = rows.map((r) => ({ ...r, admin_name: users.get(r.admin_id) ?? null, target_name: target(r) }));
   if (csv) {
     const esc = (v: unknown) => {
       const s = String(v ?? "");

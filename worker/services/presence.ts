@@ -1,4 +1,5 @@
 /** คนออนไลน์: คนที่ล็อกอินและเรียก API ใน 5 นาทีล่าสุด · ไม่เก็บว่าทำอะไรอยู่ มีแค่เวลาและเว็บ/แอปที่ใช้ */
+import { NOT_SKIPPED, ids, skipUsers } from "./pick.ts";
 import type { Context, Next } from "hono";
 import type { AppEnv, Env } from "../types.ts";
 import { bkkDay, hourOf } from "../lib/bkk-time.ts";
@@ -47,14 +48,20 @@ const ROLE = `CASE WHEN EXISTS (SELECT 1 FROM shops s WHERE s.owner_id = u.id AN
 
 export async function onlineNow(env: Env, t = now()) {
   const day = bkkDay(t);
-  const [who, hours] = await env.DB.batch<{ role: string; n: number } & { hour: number }>([
-    env.DB.prepare(
-      `SELECT ${ROLE} AS role, COUNT(*) AS n FROM presence p JOIN users u ON u.id = p.user_id WHERE p.seen_at > ? AND u.role != 'admin' AND u.deleted_at IS NULL GROUP BY 1`
-    ).bind(t - ONLINE_SEC),
-    env.DB.prepare(
-      "SELECT h.hour, COUNT(*) AS n FROM presence_hours h JOIN users u ON u.id = h.user_id WHERE h.day = ? AND u.role != 'admin' GROUP BY h.hour ORDER BY h.hour"
-    ).bind(day),
+  // ไม่นับแอดมินและบัญชีที่ลบแล้ว (users อยู่ฐานหลัก)
+  const skip = await skipUsers(env, "u.role != 'admin'");
+  const [seen, hours] = await env.DB.batch<{ user_id: string } & { hour: number; n: number }>([
+    env.DB.prepare("SELECT user_id FROM presence WHERE seen_at > ?").bind(t - ONLINE_SEC),
+    env.DB.prepare(`SELECT hour, COUNT(*) AS n FROM presence_hours WHERE day = ?1 AND ${NOT_SKIPPED("user_id", "?2")} GROUP BY hour ORDER BY hour`).bind(
+      day,
+      skip
+    ),
   ]);
+  const who = await env.DB.prepare(
+    `SELECT ${ROLE} AS role, COUNT(*) AS n FROM users u WHERE u.id IN (SELECT value FROM json_each(?)) AND u.role != 'admin' AND u.deleted_at IS NULL GROUP BY 1`
+  )
+    .bind(ids(seen.results.map((r) => r.user_id)))
+    .all<{ role: string; n: number }>();
   const of = (r: string) => who.results.find((x) => x.role === r)?.n ?? 0;
   const parts = { customers: of("customer"), shops: of("shop"), riders: of("rider") };
   return { total: parts.customers + parts.shops + parts.riders, ...parts, hour: hourOf(t), hours: hours.results.map(({ hour, n }) => ({ hour, n })) };

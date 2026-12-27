@@ -1,7 +1,9 @@
+import { archivedDetail } from "../services/archive.ts";
+import { orderChats } from "../services/pick.ts";
 import { deviceOf } from "./ads.ts";
 import { groupsByShop } from "../services/food-index.ts";
 import { isCustomerBlocked } from "../services/blocks.ts";
-import { openChatRows } from "../lib/chat-crypt.ts";
+import { openChat, openChatRows } from "../lib/chat-crypt.ts";
 import { Hono } from "hono";
 import { renderSVG } from "uqr";
 import type { AppEnv, Order, Shop } from "../types.ts";
@@ -501,9 +503,11 @@ customer.get("/orders", requireUser, async (c) => {
     args.push(filter);
   } else if (filter === "cancelled") where.push("o.status IN ('cancelled','rejected')");
   if (q) {
-    where.push("(instr(lower(s.name), ?) > 0 OR EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id AND instr(lower(i.name), ?) > 0))");
+    where.push(
+      "(instr(lower(s.name), ?) > 0 OR EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id AND instr(lower(i.name), ?) > 0) OR instr(lower(COALESCE(o.items_text, '')), ?) > 0)"
+    );
     // instr ไม่ใช่ LIKE: D1 จำกัดคำค้นของ LIKE ไว้ 50 ไบต์ (ไทยราว 16 ตัว)
-    args.push(q.toLowerCase(), q.toLowerCase());
+    args.push(q.toLowerCase(), q.toLowerCase(), q.toLowerCase());
   }
   if (Number.isFinite(before) && before > 0) {
     where.push("o.created_at < ?");
@@ -511,8 +515,8 @@ customer.get("/orders", requireUser, async (c) => {
   }
   const { results } = await c.env.DB.prepare(
     `SELECT o.*, s.name AS shop_name,
-       (SELECT COALESCE(SUM(i.qty), 0) FROM order_items i WHERE i.order_id = o.id) AS item_count,
-       (SELECT GROUP_CONCAT(i.name || ' x' || i.qty, ' · ') FROM order_items i WHERE i.order_id = o.id) AS item_summary,
+       COALESCE(o.items_count, (SELECT COALESCE(SUM(i.qty), 0) FROM order_items i WHERE i.order_id = o.id)) AS item_count,
+       COALESCE(o.items_text, (SELECT GROUP_CONCAT(i.name || ' x' || i.qty, ' · ') FROM order_items i WHERE i.order_id = o.id)) AS item_summary,
        (SELECT r.status FROM refunds r WHERE r.order_id = o.id) AS refund_status
      FROM orders o JOIN shops s ON s.id = o.shop_id
      WHERE ${where.join(" AND ")} ORDER BY o.created_at DESC LIMIT ${limit}`
@@ -540,19 +544,12 @@ customer.get("/chats", requireUser, async (c) => {
   const since = now() - 24 * 3600;
   // ร้านที่ลูกค้าบล็อก: ไม่โชว์ข้อความของร้านและไม่นับยังไม่อ่าน (เหมือน GET /orders/:id/messages)
   const blocked = "EXISTS (SELECT 1 FROM shop_blocks b WHERE b.user_id = o.customer_id AND b.shop_id = o.shop_id)";
-  // ลบแชทฝั่งลูกค้าไว้: เห็นเฉพาะข้อความหลังจากนั้น และห้องหายจากรายการจนกว่าจะมีข้อความใหม่
-  const shown = `(m.sender <> 'shop' OR NOT ${blocked}) AND m.created_at > o.chat_cleared_customer`;
   const list = c.env.DB.prepare(
     `SELECT o.id, o.code, o.status, o.shop_id, s.name AS shop_name, o.created_at, o.updated_at,
-       ${blocked} AS blocked, o.chat_seen_shop,
-       (SELECT m.body FROM order_messages m WHERE m.order_id = o.id AND ${shown} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_body,
-       (SELECT m.sender FROM order_messages m WHERE m.order_id = o.id AND ${shown} ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_sender,
-       (SELECT MAX(m.created_at) FROM order_messages m WHERE m.order_id = o.id AND ${shown}) AS last_at,
-       (SELECT COUNT(*) FROM order_messages m WHERE m.order_id = o.id AND m.sender = 'shop' AND m.created_at > COALESCE(o.chat_seen_customer, 0) AND NOT ${blocked}) AS unread
+       ${blocked} AS blocked, o.chat_seen_shop, o.chat_seen_customer, o.chat_cleared_customer
      FROM orders o JOIN shops s ON s.id = o.shop_id
      WHERE o.customer_id = ? AND (o.status NOT IN ('completed', 'cancelled', 'rejected') OR o.updated_at > ?)
-       AND (o.chat_cleared_customer = 0 OR EXISTS (SELECT 1 FROM order_messages m WHERE m.order_id = o.id AND ${shown}))
-     ORDER BY COALESCE(last_at, o.created_at) DESC LIMIT 30`
+     ORDER BY o.created_at DESC LIMIT 200`
   )
     .bind(c.var.user!.id, since)
     .all<{
@@ -563,15 +560,35 @@ customer.get("/chats", requireUser, async (c) => {
       shop_name: string;
       created_at: number;
       updated_at: number;
-      last_body: string | null;
-      last_sender: string | null;
-      last_at: number | null;
-      unread: number;
       blocked: number;
       chat_seen_shop: number | null;
-    }>();
+      chat_seen_customer: number | null;
+      chat_cleared_customer: number | null;
+    }>()
+    .then(async ({ results }) => {
+      // ลบแชทฝั่งลูกค้าไว้: เห็นเฉพาะข้อความหลังจากนั้น และห้องหายจากรายการจนกว่าจะมีข้อความใหม่
+      const chats = await orderChats(
+        c.env,
+        results.map((o) => ({ id: o.id, seen: o.chat_seen_customer, cleared: o.chat_cleared_customer, hideShop: !!o.blocked })),
+        "shop"
+      );
+      return results
+        .map((o) => {
+          const chat = chats.get(o.id);
+          return {
+            ...o,
+            last_body: chat?.last?.body ?? null,
+            last_sender: chat?.last?.sender ?? null,
+            last_at: chat?.last?.at ?? null,
+            unread: chat?.unread ?? 0,
+          };
+        })
+        .filter((o) => !o.chat_cleared_customer || o.last_at != null)
+        .sort((a, b) => (b.last_at ?? b.created_at) - (a.last_at ?? a.created_at))
+        .slice(0, 30);
+    });
   // แถว "ทีมงานกินแถวนี้": ข้อความล่าสุดกับจำนวนที่ยังไม่อ่าน (มาพร้อมกัน แอปไม่ต้องเรียกเพิ่ม)
-  const [{ results: sealed }, team, asks] = await Promise.all([list, teamPeek(c.env, c.var.user!.id), customerAsks(c.env, c.var.user!.id, now())]);
+  const [sealed, team, asks] = await Promise.all([list, teamPeek(c.env, c.var.user!.id), customerAsks(c.env, c.var.user!.id, now())]);
   const results = await openChatRows(c.env, sealed, "last_body");
   return c.json({
     team,
@@ -606,20 +623,31 @@ customer.get("/chats", requireUser, async (c) => {
 customer.get("/chats/unread", requireUser, async (c) => {
   const blocked = "EXISTS (SELECT 1 FROM shop_blocks b WHERE b.user_id = o.customer_id AND b.shop_id = o.shop_id)";
   const uid = c.var.user!.id;
-  const [{ results }, team, asks] = await Promise.all([
+  const [open, team, asks] = await Promise.all([
     c.env.DB.prepare(
-      `SELECT o.id, o.code, s.name AS shop_name, m.body, m.created_at AS at
-       FROM orders o JOIN shops s ON s.id = o.shop_id
-       JOIN order_messages m ON m.order_id = o.id AND m.sender = 'shop' AND m.created_at > COALESCE(o.chat_seen_customer, 0)
+      `SELECT o.id, o.code, s.name AS shop_name, o.chat_seen_customer FROM orders o JOIN shops s ON s.id = o.shop_id
        WHERE o.customer_id = ? AND (o.status NOT IN ('completed', 'cancelled', 'rejected') OR o.updated_at > ?) AND NOT ${blocked}
-       ORDER BY m.created_at DESC, m.id DESC LIMIT 50`
+       ORDER BY o.created_at DESC LIMIT 200`
     )
       .bind(uid, now() - 24 * 3600)
-      .all<{ id: string; code: string; shop_name: string; body: string; at: number }>(),
+      .all<{ id: string; code: string; shop_name: string; chat_seen_customer: number | null }>(),
     teamUnreadForCustomer(c.env, uid),
     customerAskUnread(c.env, uid, now()),
   ]);
+  const unread = await orderChats(
+    c.env,
+    open.results.map((o) => ({ id: o.id, seen: o.chat_seen_customer, cleared: 0 })),
+    "shop"
+  );
+  const results = open.results
+    .flatMap((o) => {
+      const last = unread.get(o.id)?.unread_last;
+      return last ? [{ ...o, ...(JSON.parse(last) as { body: string; at: number }) }] : [];
+    })
+    .sort((a, b) => b.at - a.at);
   const top = results[0];
+  // ข้อความเก็บแบบเข้ารหัส ต้องถอดก่อนตัดให้สั้น
+  const text = top ? await openChat(c.env, top.body) : "";
   return c.json({
     chats: new Set(results.map((r) => r.id)).size,
     // ข้อความจากทีมงานที่ยังไม่อ่าน (GET /team-chat)
@@ -627,9 +655,7 @@ customer.get("/chats/unread", requireUser, async (c) => {
     // ร้านตอบคำถามก่อนสั่ง: จำนวนห้องและข้อความล่าสุด
     asks: asks.count,
     latest_ask: asks.latest,
-    latest: top
-      ? { order_id: top.id, code: top.code, shop_name: top.shop_name, body: top.body.length > 80 ? top.body.slice(0, 79) + "…" : top.body, at: top.at }
-      : null,
+    latest: top ? { order_id: top.id, code: top.code, shop_name: top.shop_name, body: text.length > 80 ? text.slice(0, 79) + "…" : text, at: top.at } : null,
   });
 });
 
@@ -721,9 +747,15 @@ customer.get("/orders/:id", requireUser, async (c) => {
           .all()
           .then((r) => r.results)
       : [],
-    count("SELECT COUNT(*) n FROM order_messages WHERE order_id = ? AND sender = 'shop' AND created_at > ?", order.id, order.chat_seen_customer ?? 0),
+    count("SELECT COUNT(*) n FROM order_messages WHERE order_id = ? AND sender = 'shop' AND created_at > ?", order.id, order.chat_seen_customer ?? 0).catch(
+      () => 0
+    ),
     // ขอเพิ่มเมนูในแชท: ส่วนเพิ่มที่ร้านรับแล้ว (ยอดใหม่ = total + extras_total)
-    count("SELECT COALESCE(SUM(amount), 0) n FROM order_extras WHERE order_id = ? AND status IN ('accepted','paid_review','paid')", order.id),
+    order.archived_at
+      ? archivedDetail(c.env, order.id).then((d) =>
+          (d?.extras ?? []).reduce((n, e) => n + (["accepted", "paid_review", "paid"].includes(e.status) ? e.amount : 0), 0)
+        )
+      : count("SELECT COALESCE(SUM(amount), 0) n FROM order_extras WHERE order_id = ? AND status IN ('accepted','paid_review','paid')", order.id),
     unseal(c.env, shop.promptpay_id),
   ]);
   return c.json({

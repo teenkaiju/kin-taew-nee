@@ -1,6 +1,6 @@
 # สำหรับ AI ที่ทำงานใน repo นี้
 
-อ่าน `docs/HANDOFF.md` ก่อนเสมอ แล้วตาม `docs/ARCHITECTURE.md` และ `docs/PRODUCT-RULES.md`
+อ่าน `docs/HANDOFF.md` ก่อนเสมอ แล้วตาม `docs/ARCHITECTURE.md` และ `docs/PRODUCT-RULES.md` · สกิลของโปรเจกต์อยู่ใน `.claude/skills/` (`docs/SKILLS.md`)
 
 - ตอบผู้ใช้เป็นภาษาไทย กระชับ · ข้อความใน UI เป็นภาษาไทย ชื่อตัวแปรภาษาอังกฤษ
 - ทำงานใน branch แล้วเปิด PR · ห้าม push เข้า `main` ตรง (main = เว็บจริง)
