@@ -36,12 +36,18 @@ export async function livePost(env: Env, slug: string, t: number): Promise<Post 
 }
 
 /** ชื่อเจ้าของเครื่องหมายการค้าและอีเมล (ว่าง = เว็บใช้ข้อความกลาง) */
-export type SiteInfo = { owner: string; email: string; press: string };
+export type SiteInfo = { owner: string; email: string; press: string; google: string };
 export async function siteInfo(env: Env): Promise<SiteInfo> {
-  const { results } = await env.DB.prepare("SELECT key, value FROM platform_settings WHERE key IN ('site_owner', 'site_email', 'site_press')").all<{
+  const { results } = await env.DB.prepare(
+    "SELECT key, value FROM platform_settings WHERE key IN ('site_owner', 'site_email', 'site_press', 'site_google')"
+  ).all<{
     key: string;
     value: string;
   }>();
   const m = Object.fromEntries(results.map((r) => [r.key, r.value]));
-  return { owner: m.site_owner ?? "", email: m.site_email ?? "", press: m.site_press ?? "" };
+  return { owner: m.site_owner ?? "", email: m.site_email ?? "", press: m.site_press ?? "", google: m.site_google ?? "" };
 }
+
+/** ชื่อไฟล์ยืนยันเจ้าของเว็บของ Google Search Console (ไม่ใช่ความลับ) */
+export const googleFile = async (env: Env): Promise<string> =>
+  (await env.DB.prepare("SELECT value FROM platform_settings WHERE key = 'site_google'").first<{ value: string }>())?.value ?? "";

@@ -41,6 +41,8 @@ export type PageOpt = {
   type?: string;
   info: SiteInfo;
   noindex?: boolean;
+  /** ข้อมูลให้ Google (แท็ก JSON-LD สำเร็จรูป) */
+  ld?: string;
 };
 
 export function page(o: PageOpt): string {
@@ -62,13 +64,14 @@ ${o.noindex ? '<meta name="robots" content="noindex">\n' : ""}<meta property="og
 <meta property="og:url" content="${esc(url)}">
 <meta property="og:image" content="${esc(image)}">
 <meta property="og:locale" content="th_TH">
+<meta property="og:site_name" content="กินแถวนี้">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="${{ orange: "#c2410c", brown: "#7c2d12", plain: "#ffffff" }[o.tone]}">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="preload" href="/site/noto-thai-400-800.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site/site.css">
-<script src="/site/site.js" defer></script>
+<script src="/site/site.js" defer></script>${o.ld ?? ""}
 </head>
 <body class="${o.tone}">
 <a class="skip" href="#main">ข้ามไปที่เนื้อหา</a>

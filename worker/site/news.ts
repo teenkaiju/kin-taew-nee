@@ -4,6 +4,7 @@ import type { Post, SiteInfo } from "../services/site-posts.ts";
 import { imageUrl } from "../services/shops.ts";
 import { bkkDay, thaiMonthShort } from "../lib/bkk-time.ts";
 import { esc, page } from "./layout.ts";
+import { articleLd } from "./seo.ts";
 
 export const postDate = (t: number) => {
   const d = bkkDay(t);
@@ -71,13 +72,15 @@ ${p.cover_key ? `<figure><img src="${esc(imageUrl(p.cover_key)!)}" alt="" decodi
 ${p.blocks.map(blockHtml).join("\n")}
 </article>
 ${others.length ? `<section class="peach"><div class="wrap"><h2 class="mid">อ่านต่อ</h2><div class="cards">${postCards(others)}</div></div></section>` : ""}`;
+  const image = p.cover_key ? imageUrl(p.cover_key)! : undefined;
   return page({
     title: `${p.title} · กินแถวนี้`,
     desc: postSummary(p),
     path: `/web/news/${p.slug}`,
     tone: "plain",
     type: "article",
-    image: p.cover_key ? imageUrl(p.cover_key)! : undefined,
+    image,
+    ld: articleLd(p, postSummary(p), image),
     body,
     info,
   });

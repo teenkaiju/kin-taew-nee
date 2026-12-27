@@ -139,3 +139,37 @@ test("ชื่อเจ้าของเครื่องหมายกา�
   assert.ok(html.includes("บริษัท ตัวอย่าง &lt;จำกัด&gt;") && html.includes("mailto:hi@example.com"));
   await admin("PUT", "/site-info", { owner: "", email: "ไม่ใช่อีเมล", press: "" }, 400);
 });
+
+test("แผนผังเว็บมีเฉพาะหน้าที่เปิดได้ และโพสต์ที่ขึ้นเว็บแล้ว", async () => {
+  const id = await create();
+  assert.ok(!(await get("/sitemap.xml")).html.includes("new-post"));
+  await admin("POST", `/posts/${id}/publish`);
+  const r = await get("/sitemap.xml");
+  assert.match(r.headers.get("Content-Type")!, /^application\/xml/);
+  const locs = [...r.html.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].replace(CUS, ""));
+  assert.deepEqual(locs, ["/", "/web", "/web/shops", "/web/apps", "/web/news", "/web/news/new-post"]);
+  for (const p of locs.slice(1)) assert.equal((await get(p)).status, 200, p);
+});
+
+test("ไฟล์ยืนยันของ Google ตอบเฉพาะชื่อที่แอดมินกรอก", async () => {
+  env.ASSETS = { fetch: async () => new Response("หน้าแอป") };
+  const info = { owner: "", email: "", press: "" };
+  assert.equal((await get("/google1234abcd.html")).html, "หน้าแอป");
+  await admin("PUT", "/site-info", { ...info, google: "<script>" }, 400);
+  await admin("PUT", "/site-info", { ...info, google: "google1234abcd" });
+  assert.equal((await get("/google1234abcd.html")).html, "google-site-verification: google1234abcd.html");
+  assert.equal((await get("/googleffffffff.html")).html, "หน้าแอป");
+  await admin("PUT", "/site-info", info);
+  assert.equal((await admin("GET", "/posts")).info.google, "google1234abcd.html");
+  assert.match((await get("/robots.txt")).html, /Sitemap: https:\/\/[^\s]+\/sitemap\.xml/);
+});
+
+test("ข้อมูลให้ Google ในหน้าข่าวเป็น JSON ถูกต้อง และชื่อเรื่องหลุดออกจากแท็กไม่ได้", async () => {
+  const id = await create({ title: "</script><b>ข่าว" });
+  await admin("POST", `/posts/${id}/publish`);
+  const { html } = await get("/web/news/new-post");
+  const data = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(html)![1]);
+  assert.equal(data["@type"], "BlogPosting");
+  assert.equal(data.headline, "</script><b>ข่าว");
+  assert.ok(!html.includes("</script><b>"));
+});

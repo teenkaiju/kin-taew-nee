@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
+import { siteNameLd } from "./shared/site-name.ts";
 
 const dir = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
@@ -20,6 +21,9 @@ function buildCommit(): string {
     return "";
   }
 }
+
+// ชื่อเว็บสำหรับ Google ใส่ใน <head> (ที่อยู่ตาม shared/site-config.ts)
+const siteName = { name: "site-name", transformIndexHtml: (html: string) => html.replace("</title>", `</title>\n    ${siteNameLd()}`) };
 
 // ตัวอ่านตัวหนังสือบนสลิป (src/lib/slip-ocr.ts): คัดลอกจาก node_modules มาไว้บนเว็บเราเอง ไม่พึ่ง CDN
 // เปลี่ยนรุ่นแพ็กเกจแล้วต้องเปลี่ยนเลขโฟลเดอร์ทั้งที่นี่และใน slip-ocr.ts (ไฟล์เก็บในเครื่องลูกค้าถาวร)
@@ -40,7 +44,7 @@ const slipOcrFiles = {
 // เขียนโค้ดแบบ React แต่ตอน build ใช้ preact/compat แทน react-dom เพื่อให้ไฟล์เล็กลง (~200KB → ~20KB)
 // อยากกลับไปใช้ react-dom จริง ลบ resolve.alias ออกได้เลย
 export default defineConfig({
-  plugins: [react(), slipOcrFiles],
+  plugins: [react(), slipOcrFiles, siteName],
   define: {
     __KTN_WEB_VERSIONS__: JSON.stringify({ customer: versions.customer.version, shop: versions.shop.version, admin: versions.admin.version }),
     __KTN_WEB_COMMIT__: JSON.stringify(buildCommit()),

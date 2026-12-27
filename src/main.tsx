@@ -25,9 +25,16 @@ import { ErrorBoundary } from "@/components/ErrorBoundary.tsx";
 import { i18nReady, useLang } from "@/lib/i18n.ts";
 import { registerServiceWorker } from "@/lib/push.ts";
 import { prefetchSignedIn } from "@/lib/prefetch.ts";
+import { siteOfOrigin, siteOfPath } from "@shared/sites.ts";
 import { restoreSpot, startRemembering } from "@/lib/resume.ts";
 
 registerServiceWorker();
+// ชื่อใน index.html เขียนไว้ให้คนค้นเจอเว็บลูกค้า · เว็บร้านค้าและแอดมินใช้ชื่อของตัวเอง
+{
+  const site = siteOfOrigin(location.origin) ?? siteOfPath(location.pathname);
+  if (site === "shop") document.title = "กินแถวนี้ ร้านค้า";
+  else if (site === "admin") document.title = "กินแถวนี้ แอดมิน";
+}
 
 /**
  * หน้ารองโหลดแยกไฟล์ (หน้าแรก/หน้าร้านโหลดทันที) → เปิดเว็บครั้งแรกดาวน์โหลดน้อยลง

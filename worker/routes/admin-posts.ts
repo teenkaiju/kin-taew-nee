@@ -22,14 +22,21 @@ admin.get("/posts", async (c) => {
 admin.put("/site-info", async (c) => {
   const b = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
   const text = (k: string, max: number) => (typeof b[k] === "string" ? (b[k] as string).trim().slice(0, max) : "");
-  const v = { site_owner: text("owner", 120), site_email: text("email", 120), site_press: text("press", 120) };
+  const v: Record<string, string> = { site_owner: text("owner", 120), site_email: text("email", 120), site_press: text("press", 120) };
   for (const e of [v.site_email, v.site_press]) if (e && !/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(e)) return c.json({ error: "อีเมลไม่ถูกต้อง" }, 400);
+  // ไม่ส่งช่องนี้มา = คงของเดิม
+  if (typeof b.google === "string") {
+    const g = text("google", 80).toLowerCase();
+    const file = /^google[0-9a-f]{8,40}$/.test(g) ? `${g}.html` : g;
+    if (file && !/^google[0-9a-f]{8,40}\.html$/.test(file)) return c.json({ error: "ชื่อไฟล์ต้องเป็นแบบ google1234abcd.html" }, 400);
+    v.site_google = file;
+  }
   await c.env.DB.batch(
     Object.entries(v).map(([k, val]) =>
       c.env.DB.prepare("INSERT INTO platform_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(k, val)
     )
   );
-  c.set("audit", { detail: "แก้ชื่อเจ้าของและอีเมลบนเว็บกลาง" });
+  c.set("audit", { detail: "แก้ข้อมูลเว็บกลาง" });
   return c.json({ info: await siteInfo(c.env) });
 });
 
