@@ -24,6 +24,7 @@ import BroadcastPage from "./pages/BroadcastPage.tsx";
 import PostsPage from "./pages/PostsPage.tsx";
 import PostEditorPage from "./pages/PostEditorPage.tsx";
 import InvitePage from "./pages/InvitePage.tsx";
+import TokenPromoPage from "./pages/TokenPromoPage.tsx";
 import PaybackPage from "./pages/PaybackPage.tsx";
 import ProblemsPage from "./pages/ProblemsPage.tsx";
 import TodayPage from "./pages/TodayPage.tsx";
@@ -98,7 +99,7 @@ export default function AdminApp({ path }: { path: string }) {
     "/admin/banners": n("banners_pending"),
     "/admin/payback": n("payback_shops"),
   };
-  const bare = !!(help || shop || dispute || problem || post) || path === "/admin/search" || path === "/admin/more";
+  const bare = !!(help || shop || dispute || problem || post) || path === "/admin/search" || path === "/admin/more" || path === "/admin/token-promo";
   const today = path === "/admin" || path === "/admin/done" || path === "/admin/numbers";
 
   return (
@@ -160,6 +161,8 @@ export default function AdminApp({ path }: { path: string }) {
         return <BillingPage view="billing" />;
       case "/admin/topups":
         return <BillingPage view="topups" />;
+      case "/admin/token-promo":
+        return <TokenPromoPage />;
       case "/admin/codes":
         return <CodesHub />;
       case "/admin/invite":

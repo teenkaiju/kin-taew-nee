@@ -312,7 +312,7 @@ async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput, userI
   if (typeof input.discountCode === "string" && input.discountCode.trim()) {
     const d = await applyCode(c.env, shop.id, input.discountCode, userId, subtotal - promoDiscount, now());
     if ("error" in d) {
-      const p = d.notFound ? await applyPlatformCode(c.env, input.discountCode, userId, subtotal - promoDiscount) : null;
+      const p = d.notFound ? await applyPlatformCode(c.env, input.discountCode, userId, subtotal - promoDiscount, now(), shop.id) : null;
       if (p && "error" in p) discountError = p.error;
       else if (p) {
         platform = p;

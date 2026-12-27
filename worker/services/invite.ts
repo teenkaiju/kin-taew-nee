@@ -8,7 +8,7 @@ import type { Env } from "../types.ts";
 import { newId, now } from "./auth.ts";
 import { notify } from "./notify.ts";
 import { COUNTED_USE } from "./discounts.ts";
-import { customerCodeUse } from "./customer-codes.ts";
+import { customerCodeShopError, customerCodeUse } from "./customer-codes.ts";
 import { makeRefCode } from "../../shared/referral.ts";
 import { normalizeCode } from "../../shared/discount.ts";
 import { bkkMonthStart, INVITE_KEYS, inviteLive, parseInviteSettings, type InviteSettings } from "../../shared/invite.ts";
@@ -78,7 +78,8 @@ export async function applyPlatformCode(
   raw: unknown,
   userId: string | null,
   food: number,
-  t = now()
+  t = now(),
+  shopId: string | null = null
 ): Promise<PlatformApplied | { error: string } | null> {
   const code = normalizeCode(raw);
   if (!code) return null;
@@ -91,6 +92,8 @@ export async function applyPlatformCode(
       // โค้ดแจกลูกค้าทุกคน: คนละครั้ง จนครบจำนวนที่ตั้ง
       if (!pc.active) return { error: "โค้ดนี้ปิดแล้ว" };
       if (await env.DB.prepare("SELECT 1 FROM users WHERE id = ? AND is_demo = 1").bind(userId).first()) return { error: "บัญชีทดลองใช้โค้ดนี้ไม่ได้" };
+      const wrongShop = await customerCodeShopError(env, pc.id, shopId);
+      if (wrongShop) return { error: wrongShop };
       const use = await customerCodeUse(env, pc.id, userId, t);
       if (use.mine) return { error: "ใช้โค้ดนี้ไปแล้ว" };
       if (use.used >= (pc.max_uses ?? 1)) return { error: "โค้ดนี้มีคนใช้ครบแล้ว" };

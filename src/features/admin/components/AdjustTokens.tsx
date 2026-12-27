@@ -1,15 +1,14 @@
 /** ปรับ Token ให้ร้านด้วยมือ: ค้นหาร้าน → เพิ่มหรือหัก → เหตุผลที่ร้านเห็น (หน้าเติม Token และหน้าค่าบริการ) */
-import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { ErrorBox } from "@/components/ui.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { toast } from "@/lib/motion.tsx";
 import { Icon } from "./AdminLayout.tsx";
+import { ShopPicker, type PickShop as Shop } from "./ShopPicker.tsx";
 
-type Shop = { id: string; name: string; phone: string; owner_name: string | null; owner_email: string | null; token_balance: number };
 const n = (v: number) => v.toLocaleString(locale());
 const QUICK = [100, 300, 500, 1000];
-const SHOWN = 6;
 
 export function AdjustTokens() {
   const [shops, setShops] = useState<Shop[] | null>(null);
@@ -73,7 +72,7 @@ export function AdjustTokens() {
               </div>
             </>
           ) : (
-            <ShopPicker shops={shops} onPick={(s) => setId(s.id)} />
+            <ShopPicker shops={shops} tokens onPick={(s) => setId(s.id)} />
           )}
         </div>
         <form
@@ -124,66 +123,5 @@ export function AdjustTokens() {
         </form>
       </div>
     </section>
-  );
-}
-
-/** ช่องค้นหาร้าน: พิมพ์ชื่อ เบอร์ หรือเจ้าของ · ลูกศรขึ้นลงกับ Enter ใช้ได้ */
-function ShopPicker({ shops, onPick }: { shops: Shop[] | null; onPick: (s: Shop) => void }) {
-  const [q, setQ] = useState("");
-  const [at, setAt] = useState(0);
-  const list = useId();
-  const hits = useMemo(() => {
-    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return (shops ?? []).filter((s) => {
-      const hay = [s.name, s.phone, s.owner_name, s.owner_email].join(" ").toLowerCase();
-      return words.every((w) => hay.includes(w));
-    });
-  }, [shops, q]);
-  const shown = hits.slice(0, SHOWN);
-  const key = (e: KeyboardEvent) => {
-    if (e.key === "ArrowDown") setAt(Math.min(at + 1, shown.length - 1));
-    else if (e.key === "ArrowUp") setAt(Math.max(at - 1, 0));
-    else if (e.key === "Enter" && shown[at]) onPick(shown[at]);
-    else return;
-    e.preventDefault();
-  };
-  return (
-    <>
-      <label className="lab" htmlFor={`${list}-q`}>
-        {t("ร้าน")}
-      </label>
-      <span className="adm-bigsearch sm">
-        <Icon name="search" size={20} />
-        <input
-          id={`${list}-q`}
-          type="search"
-          role="combobox"
-          aria-expanded={shown.length > 0}
-          aria-controls={list}
-          aria-activedescendant={shown[at] ? `${list}-${at}` : undefined}
-          autoComplete="off"
-          placeholder={t("พิมพ์ชื่อร้าน เบอร์ หรือเจ้าของ")}
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setAt(0);
-          }}
-          onKeyDown={key}
-        />
-      </span>
-      <ul className="adm-options" id={list} role="listbox" aria-label={t("ร้านที่ตรงกับคำค้น")}>
-        {shown.map((s, i) => (
-          <li key={s.id} id={`${list}-${i}`} role="option" aria-selected={i === at} className={i === at ? "on" : ""} onClick={() => onPick(s)}>
-            <span className="txt">
-              <strong>{s.name}</strong>
-              <span>{[s.phone, s.owner_name || s.owner_email].filter(Boolean).join(" · ")}</span>
-            </span>
-            <span className="adm-muted">{n(s.token_balance)} Token</span>
-          </li>
-        ))}
-        {shops && !shown.length && <li className="none">{t("ไม่พบร้านนี้ ลองพิมพ์แค่บางคำ")}</li>}
-        {hits.length > SHOWN && <li className="none">{t("อีก {0} ร้าน พิมพ์ชื่อเพื่อค้นหา", { 0: hits.length - SHOWN })}</li>}
-      </ul>
-    </>
   );
 }

@@ -6,6 +6,7 @@ import { t, locale } from "@/lib/i18n.ts";
 import { reducedMotion, toast } from "@/lib/motion.tsx";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
 import { ask } from "../components/Ask.tsx";
+import { TokenPromos } from "../components/TokenPromos.tsx";
 import { AdjustTokens } from "../components/AdjustTokens.tsx";
 import { askFeePaid, askFeeReject, askTopupReject } from "../lib/money-ask.ts";
 import { giftText, SignupCard } from "@/features/shop/components/SignupCard.tsx";
@@ -32,7 +33,11 @@ export type BillingData = {
   settings: BillingSettings;
   topups: {
     id: string;
+    /** Token ที่ร้านได้ (รวมที่แถม) */
     amount: number;
+    /** บาทที่ต้องเข้าบัญชี */
+    pay: number;
+    promo: string | null;
     status: "pending" | "approved";
     shop_name: string;
     shop_id: string;
@@ -112,6 +117,8 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
           <span className="adm-aside">{t("ผ่านอัตโนมัติแล้วย้อนได้ภายใน 7 วัน")}</span>
         </PageHead>
         <ErrorBox message={error} />
+        <AdjustTokens />
+        <TokenPromos />
         <section className="adm-section" aria-labelledby="topups-h">
           <div className="adm-card-head">
             <h2 id="topups-h">{t("สลิปเติม Token")}</h2>
@@ -152,7 +159,14 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
                     return (
                       <tr key={tp.id} className={leaving[tp.id] ? "an-out-right" : undefined}>
                         <td>{tp.shop_name}</td>
-                        <td>{n(tp.amount)}฿</td>
+                        <td>
+                          {n(tp.pay)}฿
+                          {tp.promo && (
+                            <div className="adm-help">
+                              {t("{0} Token", { 0: n(tp.amount) })} · {tp.promo}
+                            </div>
+                          )}
+                        </td>
                         <td>
                           <div style={{ color: toneColor(tone) }}>{auto ? t("ผ่านอัตโนมัติ เติม Token แล้ว") : label}</div>
                           <div className="adm-muted" style={{ fontSize: 12 }}>
@@ -211,7 +225,6 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
             </div>
           )}
         </section>
-        <AdjustTokens />
       </>
     );
   // ต่อท้ายหน้าโค้ดและหน้าชวนเพื่อน

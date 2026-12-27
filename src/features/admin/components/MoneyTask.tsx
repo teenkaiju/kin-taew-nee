@@ -41,6 +41,8 @@ export function MoneyTask({ kind, id, onDone }: { kind: "topup" | "bill"; id: st
   const row = topup ?? bill;
   if (!row) return <div className="empty">{t("เรื่องนี้จัดการไปแล้ว")}</div>;
   const amount = topup ? topup.amount : bill!.fee;
+  // บาทที่ต้องเข้าบัญชี (มีส่วนลดเติม Token = น้อยกว่าจำนวน Token)
+  const pay = topup ? topup.pay : amount;
   const [label, tone] = topup ? slipCheckLine(topup.check) : [null, "ok" as const];
   const slip = topup ? `/api/admin/topups/${id}/slip` : `/api/admin/fees/${id}/slip`;
 
@@ -59,8 +61,14 @@ export function MoneyTask({ kind, id, onDone }: { kind: "topup" | "bill"; id: st
         <div className="stack" style={{ gap: 12, minWidth: 0 }}>
           <div className="adm-kv">
             <span>{t("ยอดที่ต้องได้")}</span>
-            <strong>{n(amount)}฿</strong>
+            <strong>{n(pay)}฿</strong>
           </div>
+          {topup?.promo && (
+            <div className="adm-kv">
+              <span>{t("ส่วนลด")}</span>
+              <span>{topup.promo}</span>
+            </div>
+          )}
           {label && (
             <div className="adm-kv">
               <span>{t("ตรวจอัตโนมัติ")}</span>
@@ -68,7 +76,7 @@ export function MoneyTask({ kind, id, onDone }: { kind: "topup" | "bill"; id: st
             </div>
           )}
           <Note tone="warn" icon="warn">
-            {t("เปิดแอปธนาคารดูว่าเงิน {0}฿ เข้าแล้วจริง ก่อนกดยืนยัน", { 0: n(amount) })}
+            {t("เปิดแอปธนาคารดูว่าเงิน {0}฿ เข้าแล้วจริง ก่อนกดยืนยัน", { 0: n(pay) })}
           </Note>
         </div>
       </div>

@@ -7,6 +7,7 @@ import { Link } from "@/app/router.tsx";
 import { ErrorBox, LoadError, Loading } from "@/components/ui.tsx";
 import { t } from "@/lib/i18n.ts";
 import { useTokens, type TokenData } from "@/features/shop/pages/TokensPage.tsx";
+import { bestPromo, type PromoRule } from "@shared/token-promo.ts";
 import { dayText, monthText, n, PAY_BILLS, payBy, PayDone, PayFrame, QrPay, timeText } from "./kit.tsx";
 
 const QR_TTL = 30 * 60;
@@ -20,7 +21,7 @@ export default function PayApp({ path, shopName }: { path: string; shopName: str
 }
 
 type Props = { data: TokenData; shopName: string; reload: () => void };
-type Open = { id: string; amount: number; expires_at: number };
+type Open = { id: string; amount: number; pay: number; bonus: number; expires_at: number };
 type Step = { at: "pick" } | { at: "qr"; open: Open } | { at: "done" | "wait"; amount: number };
 
 function TokenTab({ data, shopName, reload }: Props) {
@@ -30,7 +31,17 @@ function TokenTab({ data, shopName, reload }: Props) {
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [promos, setPromos] = useState<PromoRule[]>([]);
+  // โหลดใหม่ทุกครั้งที่กลับมาเลือกยอด: สิทธิ์อาจใช้ครบหรือโปรจบไปแล้ว (พลาดก็เติมราคาเต็มได้ เซิร์ฟเวอร์คิดราคาเอง)
+  useEffect(() => {
+    if (step.at === "pick")
+      api<{ promos: PromoRule[] }>("/shop/token-promos")
+        .then((r) => setPromos(r.promos))
+        .catch(() => {});
+  }, [step.at]);
   const amount = typed ? Number(typed) : preset;
+  const deal = bestPromo(promos, amount);
+  const top = promos.length ? (deal?.promo ?? [...promos].sort((a, b) => a.min_amount - b.min_amount)[0]) : null;
   const ok = amount >= topup.min && amount <= topup.max;
   const waiting = topup.recent.find((x) => x.status === "pending");
   const refused = topup.recent[0]?.status === "rejected" ? topup.recent[0] : null;
@@ -62,7 +73,7 @@ function TokenTab({ data, shopName, reload }: Props) {
   const send = (o: Open) => (f: File) =>
     run(async () => {
       const r = (await uploadSlip(`/shop/tokens/topups/${o.id}/slip`, f)) as { approved?: boolean };
-      setStep({ at: r?.approved ? "done" : "wait", amount: o.amount });
+      setStep({ at: r?.approved ? "done" : "wait", amount: o.amount + o.bonus });
       reload();
       window.scrollTo(0, 0);
     });
@@ -104,7 +115,9 @@ function TokenTab({ data, shopName, reload }: Props) {
               <button
                 type="button"
                 className="pay-link"
-                onClick={() => setStep({ at: "qr", open: { id: half.id, amount: half.amount, expires_at: half.created_at + QR_TTL } })}
+                onClick={() =>
+                  setStep({ at: "qr", open: { id: half.id, amount: half.amount, pay: half.pay, bonus: half.bonus, expires_at: half.created_at + QR_TTL } })
+                }
               >
                 {t("กลับไปที่ QR เดิม")}
               </button>
@@ -112,6 +125,16 @@ function TokenTab({ data, shopName, reload }: Props) {
           )}
           {topup.available ? (
             <>
+              {top && (
+                <div className={`pay-promo${deal ? " on" : ""}`} role="status">
+                  <span>{top.name}</span>
+                  <strong>{top.kind === "pct" ? t("ลด {0}%", { 0: top.value }) : t("แถม {0} Token", { 0: n(top.value) })}</strong>
+                  <p>
+                    {top.min_amount ? t("เติมครบ {0} บาท", { 0: n(top.min_amount) }) : t("ไม่มีขั้นต่ำ")}
+                    {top.ends_at && ` · ${t("ถึง {0}", { 0: dayText(top.ends_at - 1) })}`}
+                  </p>
+                </div>
+              )}
               <div className="pay-packs">
                 {[100, 300, 500, 1000].map((v) => (
                   <button
@@ -124,6 +147,10 @@ function TokenTab({ data, shopName, reload }: Props) {
                     }}
                   >
                     <strong>{t("{0} Token", { 0: n(v) })}</strong>
+                    {(() => {
+                      const d = bestPromo(promos, v);
+                      return d && <span className="deal">{d.bonus ? t("แถมอีก {0}", { 0: n(d.bonus) }) : t("จ่าย {0} บาท", { 0: n(d.pay) })}</span>;
+                    })()}
                     <span>{t("โฆษณาราว {0} ออเดอร์", { 0: n(Math.floor(v / Math.max(1, ads.order_price))) })}</span>
                   </button>
                 ))}
@@ -145,8 +172,16 @@ function TokenTab({ data, shopName, reload }: Props) {
               )}
               <div className="pay-row">
                 <span>{t("จ่าย")}</span>
-                <strong>{ok ? t("{0} บาท", { 0: n(amount) }) : "–"}</strong>
+                <strong>
+                  {ok && deal && deal.pay < amount && <s>{n(amount)}</s>} {ok ? t("{0} บาท", { 0: n(deal?.pay ?? amount) }) : "–"}
+                </strong>
               </div>
+              {ok && deal && (
+                <div className="pay-row got">
+                  <span>{t("ได้รับ")}</span>
+                  <strong>{t("{0} Token", { 0: n(amount + deal.bonus) })}</strong>
+                </div>
+              )}
               <ErrorBox message={error} />
               <button type="button" className="pay-btn" disabled={!ok || busy} onClick={start}>
                 {busy ? t("กำลังสร้าง QR…") : t("ไปสแกนจ่าย")}
@@ -182,15 +217,18 @@ function TokenTab({ data, shopName, reload }: Props) {
       {step.at === "qr" && (
         <>
           <div className="pay-row">
-            <h1>{t("สแกนจ่าย {0} บาท", { 0: n(step.open.amount) })}</h1>
+            <h1>{t("สแกนจ่าย {0} บาท", { 0: n(step.open.pay) })}</h1>
             <button type="button" className="pay-link" disabled={busy} onClick={() => cancel(step.open)}>
               {t("แก้จำนวน")}
             </button>
           </div>
+          {(step.open.bonus > 0 || step.open.pay < step.open.amount) && (
+            <p className="pay-soft">{t("ได้ {0} Token เข้าร้าน", { 0: n(step.open.amount + step.open.bonus) })}</p>
+          )}
           <ErrorBox message={error} />
           <QrPay
             src={`/api/shop/tokens/topups/${step.open.id}/qr.svg`}
-            amount={step.open.amount}
+            amount={step.open.pay}
             receiver={topup.receiver_name}
             until={t("QR นี้ใช้ได้ถึง {0} น.", { 0: timeText(step.open.expires_at) })}
             file={`kintaewnee-token-${step.open.amount}`}

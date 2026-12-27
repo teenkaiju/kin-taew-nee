@@ -52,6 +52,7 @@ export const SECTIONS: readonly AdminSection[] = [
     id: "money",
     label: "เงิน",
     icon: "money",
+    under: ["/admin/token-promo", "/admin/bill/", "/admin/ad/", "/admin/code/"],
     tabs: [
       ["/admin/billing", "ค่าบริการ"],
       ["/admin/topups", "เติม Token"],
@@ -98,7 +99,7 @@ export const PAGE_WORDS: Record<string, string> = {
   "/admin/disputes": "ข้อพิพาท เงินคืน ไม่ได้รับเงิน รีวิว แจ้งแชท",
   "/admin/problems": "24 ชม. ร้านเงียบ",
   "/admin/billing": "บิล ค่าแพลตฟอร์ม ปรับ token",
-  "/admin/topups": "สลิป token",
+  "/admin/topups": "สลิป token ส่วนลด โปร ปรับ token",
   "/admin/codes": "ส่วนลด โค้ดเปิดร้าน ใช้ฟรี",
   "/admin/invite": "แนะนำเพื่อน ร้านชวนร้าน",
   "/admin/banners": "โฆษณา ราคา",

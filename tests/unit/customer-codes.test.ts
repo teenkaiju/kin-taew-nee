@@ -34,7 +34,7 @@ const make = async (env: Env, patch = {}) => {
 };
 
 test("โค้ดแจกลูกค้า: ตรวจค่าที่กรอก", () => {
-  assert.deepEqual(cleanCustomerCode(good), { code: "HELLO20", amount: 2000, min_order: 8000, max_uses: 2, days: 30 });
+  assert.deepEqual(cleanCustomerCode(good), { code: "HELLO20", amount: 2000, min_order: 8000, max_uses: 2, days: 30, shop_ids: null });
   for (const bad of [{ code: "A1" }, { baht: "0" }, { baht: "501" }, { max_uses: "" }, { days: "0" }, { min_baht: "-1" }])
     assert.ok("error" in cleanCustomerCode({ ...good, ...bad }), JSON.stringify(bad));
 });
@@ -92,4 +92,19 @@ test("โค้ดแจกลูกค้า: ชื่อห้ามซ้ำ
     )
     .run();
   assert.deepEqual(await make(env, { code: "SHOP10" }), { error: "มีร้านใช้ชื่อโค้ดนี้อยู่ ใช้ชื่ออื่น" });
+});
+
+test("โค้ดแจกลูกค้า: จำกัดร้านได้ ใช้ร้านอื่นไม่ได้และบอกชื่อร้านที่ใช้ได้", async () => {
+  const { env, raw } = setup();
+  raw
+    .prepare(
+      "INSERT INTO shops (id, owner_id, name, promptpay_id, promptpay_name, status, created_at) VALUES ('s2', 'owner', 'ร้านสอง', 'x', 'x', 'approved', 0)"
+    )
+    .run();
+  assert.ok("error" in cleanCustomerCode({ ...good, shop_ids: [] }), "เลือกเฉพาะร้านแต่ไม่เลือกร้าน ห้ามกลายเป็นทุกร้าน");
+  assert.ok((await make(env, { shop_ids: ["ไม่มี"] }))?.error);
+  assert.equal(await make(env, { shop_ids: ["s2"] }), null);
+  assert.deepEqual((await listCustomerCodes(env, T))[0].shops, [{ id: "s2", name: "ร้านสอง" }]);
+  assert.ok("amount" in (await applyPlatformCode(env, "hello20", "a", 9000, T, "s2"))!);
+  assert.deepEqual(await applyPlatformCode(env, "hello20", "a", 9000, T, "s1"), { error: "โค้ดนี้ใช้ได้เฉพาะร้าน ร้านสอง" });
 });

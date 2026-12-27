@@ -301,11 +301,16 @@ export const TOPUP_REVERSE_DAYS = 7;
  * เปลี่ยนสถานะก่อน แล้วเติม token เฉพาะเมื่อเปลี่ยนสำเร็จ (กันเติมซ้ำ)
  */
 export async function approveTopup(env: Env, id: string, note: string) {
-  const t = await env.DB.prepare("SELECT id, shop_id, amount FROM token_topups WHERE id = ? AND status = 'pending'").bind(id).first<{
-    id: string;
-    shop_id: string;
-    amount: number;
-  }>();
+  const t = await env.DB.prepare(
+    "SELECT t.id, t.shop_id, t.amount + t.bonus AS amount, p.name AS promo FROM token_topups t LEFT JOIN token_promos p ON p.id = t.promo_id WHERE t.id = ? AND t.status = 'pending'"
+  )
+    .bind(id)
+    .first<{
+      id: string;
+      shop_id: string;
+      amount: number;
+      promo: string | null;
+    }>();
   if (!t) return null;
   const at = now();
   const r = await env.DB.batch([
@@ -315,7 +320,7 @@ export async function approveTopup(env: Env, id: string, note: string) {
       newId(),
       t.shop_id,
       t.amount,
-      note,
+      t.promo ? `${note} · ${t.promo}` : note,
       id,
       at
     ),
@@ -329,7 +334,9 @@ export async function approveTopup(env: Env, id: string, note: string) {
  * ยอดอาจติดลบได้ถ้าร้านใช้ไปแล้ว — ติดลบ = ร้านค้างแพลตฟอร์ม เติมครั้งต่อไปจะหักคืน
  */
 export async function reverseAutoTopup(env: Env, id: string, note: string) {
-  const t = await env.DB.prepare("SELECT id, shop_id, amount, check_result, decided_at FROM token_topups WHERE id = ? AND status = 'approved'")
+  const t = await env.DB.prepare(
+    "SELECT id, shop_id, amount + bonus AS amount, check_result, decided_at FROM token_topups WHERE id = ? AND status = 'approved'"
+  )
     .bind(id)
     .first<{ id: string; shop_id: string; amount: number; check_result: string | null; decided_at: number | null }>();
   if (!t) return null;

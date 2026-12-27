@@ -9,6 +9,7 @@ import { notify } from "../services/notify.ts";
 import { unseal } from "../lib/vault.ts";
 import { getInviteSettings, platformSpendThisMonth, saveInviteSettings } from "../services/invite.ts";
 import { cleanCustomerCode, createCustomerCode, listCustomerCodes } from "../services/customer-codes.ts";
+import { cleanTokenPromo, createTokenPromo, listTokenPromos } from "../services/token-promos.ts";
 import { DUE_SQL, dueOrders, recordPayback, todayCutoff } from "../services/payback.ts";
 import { bkkMonthStart, cleanInviteSettings, inviteLive } from "../../shared/invite.ts";
 import { PROBLEM_CATEGORIES } from "../../shared/problems.ts";
@@ -49,7 +50,9 @@ g.post("/customer-codes", async (c) => {
   if ("error" in v) return c.json(v, 400);
   const err = await createCustomerCode(c.env, v);
   if (err) return c.json(err, 409);
-  c.set("audit", { detail: `ออกโค้ดแจกลูกค้า ${v.code}: ลด ${v.amount / 100} บาท ครบ ${v.min_order / 100} บาท ${v.max_uses} คน` });
+  c.set("audit", {
+    detail: `ออกโค้ดแจกลูกค้า ${v.code}: ลด ${v.amount / 100} บาท ครบ ${v.min_order / 100} บาท ${v.max_uses} คน ${v.shop_ids ? `เฉพาะ ${v.shop_ids.length} ร้าน` : "ทุกร้าน"}`,
+  });
   return c.json({ codes: await listCustomerCodes(c.env) });
 });
 
@@ -63,6 +66,31 @@ g.post("/customer-codes/:id/active", async (c) => {
   if (!r) return c.json({ error: "ไม่พบโค้ดนี้" }, 404);
   c.set("audit", { detail: `${active ? "เปิด" : "ปิด"}โค้ดแจกลูกค้า ${r.code}` });
   return c.json({ codes: await listCustomerCodes(c.env) });
+});
+
+// ---------- ส่วนลดเติม Token ----------
+g.get("/token-promos", async (c) => c.json({ promos: await listTokenPromos(c.env), now: now() }));
+
+g.post("/token-promos", async (c) => {
+  const v = cleanTokenPromo(await c.req.json<Record<string, unknown>>().catch(() => ({})));
+  if ("error" in v) return c.json(v, 400);
+  const r = await createTokenPromo(c.env, v);
+  if ("error" in r) return c.json(r, 409);
+  const who = v.audience === "all" ? "ทุกร้าน" : v.audience === "first" ? "ร้านที่เติมครั้งแรก" : `${v.shop_ids.length} ร้าน`;
+  c.set("audit", { detail: `สร้างส่วนลดเติม Token "${v.name}": ${v.kind === "pct" ? `ลด ${v.value}%` : `แถม ${v.value} Token`} ขั้นต่ำ ${v.min_amount} บาท ${who}` });
+  return c.json({ promos: await listTokenPromos(c.env), now: now() });
+});
+
+/** เปิด/ปิด: { active } · QR ที่ร้านสร้างไปแล้วยังได้ราคาเดิม */
+g.post("/token-promos/:id/active", async (c) => {
+  const { active } = await c.req.json<{ active?: unknown }>().catch(() => ({}) as { active?: unknown });
+  if (typeof active !== "boolean") return c.json({ error: "ระบุว่าจะเปิดหรือปิด" }, 400);
+  const r = await c.env.DB.prepare("UPDATE token_promos SET active = ? WHERE id = ? RETURNING name")
+    .bind(active ? 1 : 0, c.req.param("id"))
+    .first<{ name: string }>();
+  if (!r) return c.json({ error: "ไม่พบส่วนลดนี้" }, 404);
+  c.set("audit", { detail: `${active ? "เปิด" : "ปิด"}ส่วนลดเติม Token "${r.name}"` });
+  return c.json({ promos: await listTokenPromos(c.env), now: now() });
 });
 
 // ---------- โอนคืนร้าน ----------
