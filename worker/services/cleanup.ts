@@ -1,3 +1,4 @@
+import { ids } from "./pick.ts";
 import { ASK_KEEP_SEC, deleteAsk } from "./ask.ts";
 import { clearClosedShops, clearPayoutHistory } from "./shop-close.ts";
 import type { Env } from "../types.ts";
@@ -38,14 +39,12 @@ export const clearOrderContactStatement = (env: Pick<Env, "DB">, t: number) =>
 /** ลบข้อมูลชั่วคราวที่หมดอายุ: แชทของออเดอร์ที่ปิดเกิน 24 ชม., เบอร์/พิกัดส่งของออเดอร์เกิน 7 วัน, แจ้งเตือนเกิน 7 วัน (เรื่องของร้าน 30 วัน), ตัวนับ rate limit เก่า */
 export async function runDailyCleanup(env: Env) {
   const t = now();
-  const chatFiles = await deleteChatFiles(env, t);
+  const closed = await closedChatOrders(env, t);
+  const chatFiles = await deleteChatFiles(env, closed);
   const supportFiles = await deleteSupportPhotos(env, t);
   await purgeClosedChats(env, t);
   const [chat, notes, limits, contacts] = await env.DB.batch([
-    env.DB.prepare(
-      `DELETE FROM order_messages WHERE order_id IN (
-         SELECT id FROM orders WHERE status IN ('completed','cancelled','rejected') AND updated_at < ? AND NOT ${problemKeepsChatSql("orders.id")})`
-    ).bind(t - 24 * 3600, t - 24 * 3600),
+    env.DB.prepare("DELETE FROM order_messages WHERE order_id IN (SELECT value FROM json_each(?))").bind(closed),
     // เรื่องของร้านเก็บ 30 วัน · แชทและฝั่งลูกค้าเก็บ 7 วัน
     env.DB.prepare(
       `DELETE FROM notifications WHERE created_at < ?1 OR (created_at < ?2 AND NOT (1${inboxSql("shop")} AND kind NOT IN (${CHAT_NOTES.map((k) => `'${k}'`).join(",")})))`
@@ -72,6 +71,7 @@ export async function runDailyCleanup(env: Env) {
     clearPayoutHistory(env, t),
     // ทักร้านก่อนสั่ง: เงียบครบ 3 วัน
     ...deleteAsk(env.DB, "last_at < ?", t - ASK_KEEP_SEC),
+    env.DB.prepare("DELETE FROM ask_messages WHERE chat_id NOT IN (SELECT id FROM ask_chats)"),
   ]);
   const encrypted = await encryptLegacy(env);
   const files = await deleteOldFiles(env, t);
@@ -150,14 +150,23 @@ export async function encryptLegacy(env: Env, limit = 200) {
   return out;
 }
 
-/** รูปในแชท (key chat/{orderId}/...) ลบพร้อมข้อความแชท: ออเดอร์ที่ปิดเกิน 24 ชม. */
-async function deleteChatFiles(env: Env, t: number) {
-  if (!env.SLIPS) return 0;
+/** ออเดอร์ที่ปิดเกิน 24 ชม. และยังมีข้อความค้างอยู่ (JSON ของ id) · ข้อความกับออเดอร์อยู่คนละฐาน จึงถามทีละฝั่ง */
+async function closedChatOrders(env: Env, t: number) {
+  const { results: rooms } = await env.DB.prepare("SELECT DISTINCT order_id AS id FROM order_messages").all<{ id: string }>();
+  if (!rooms.length) return "[]";
   const { results } = await env.DB.prepare(
-    `SELECT DISTINCT m.order_id AS id FROM order_messages m JOIN orders o ON o.id = m.order_id
-     WHERE o.status IN ('completed','cancelled','rejected') AND o.updated_at < ? AND NOT ${problemKeepsChatSql("o.id")} LIMIT 500`
+    `SELECT id FROM orders WHERE id IN (SELECT value FROM json_each(?)) AND status IN ('completed','cancelled','rejected') AND updated_at < ? AND NOT ${problemKeepsChatSql("orders.id")}`
   )
-    .bind(t - 24 * 3600, t - 24 * 3600)
+    .bind(ids(rooms.map((r) => r.id)), t - 24 * 3600, t - 24 * 3600)
+    .all<{ id: string }>();
+  return ids(results.map((r) => r.id));
+}
+
+/** รูปในแชท (key chat/{orderId}/...) ลบพร้อมข้อความแชท: ออเดอร์ที่ปิดเกิน 24 ชม. */
+async function deleteChatFiles(env: Env, closed: string) {
+  if (!env.SLIPS) return 0;
+  const { results } = await env.DB.prepare("SELECT DISTINCT order_id AS id FROM order_messages WHERE order_id IN (SELECT value FROM json_each(?)) LIMIT 500")
+    .bind(closed)
     .all<{ id: string }>();
   let n = 0;
   for (const { id } of results) n += await deletePrefix(env, `chat/${id}/`);

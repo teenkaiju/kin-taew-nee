@@ -1,3 +1,4 @@
+import { NOT_SKIPPED, skipUsers } from "../services/pick.ts";
 import { campusPlaces, cleanPlace, PLACES_MAX } from "../services/campus-places.ts";
 import { Hono } from "hono";
 import type { AppEnv, Env, Shop } from "../types.ts";
@@ -215,18 +216,21 @@ export async function customerStats(env: Env, demo: boolean) {
   const today = bkkYmd(t);
   const from = addDays(today, -(CUSTOMER_DAYS - 1));
   const U = `u.role = 'customer' AND u.deleted_at IS NULL AND u.is_demo = ${demo ? 1 : 0}`;
-  const J = `FROM usage_days d JOIN users u ON u.id = d.user_id WHERE ${U}`;
+  const skip = await skipUsers(env, U);
+  const J = (arg: string) => `FROM usage_days d WHERE ${NOT_SKIPPED("d.user_id", arg)}`;
   const [row, daily] = await Promise.all([
     env.DB.prepare(
       `SELECT
-         (SELECT COUNT(*) ${J} AND d.day = ?1) AS active_today,
-         (SELECT COUNT(*) ${J} AND d.day = ?4) AS active_yesterday,
-         (SELECT COUNT(DISTINCT d.user_id) ${J} AND d.day >= ?2) AS active_7d,
-         (SELECT COUNT(DISTINCT d.user_id) ${J} AND d.day >= ?3) AS active_30d`
+         (SELECT COUNT(*) ${J("?5")} AND d.day = ?1) AS active_today,
+         (SELECT COUNT(*) ${J("?5")} AND d.day = ?4) AS active_yesterday,
+         (SELECT COUNT(DISTINCT d.user_id) ${J("?5")} AND d.day >= ?2) AS active_7d,
+         (SELECT COUNT(DISTINCT d.user_id) ${J("?5")} AND d.day >= ?3) AS active_30d`
     )
-      .bind(today, addDays(today, -6), addDays(today, -29), addDays(today, -1))
+      .bind(today, addDays(today, -6), addDays(today, -29), addDays(today, -1), skip)
       .first<{ active_today: number; active_yesterday: number; active_7d: number; active_30d: number }>(),
-    env.DB.prepare(`SELECT d.day, COUNT(*) AS n ${J} AND d.day >= ? GROUP BY d.day`).bind(from).all<{ day: string; n: number }>(),
+    env.DB.prepare(`SELECT d.day, COUNT(*) AS n ${J("?2")} AND d.day >= ?1 GROUP BY d.day`)
+      .bind(from, skip)
+      .all<{ day: string; n: number }>(),
   ]);
   const days = Array.from({ length: CUSTOMER_DAYS }, (_, i) => {
     const day = addDays(from, i);

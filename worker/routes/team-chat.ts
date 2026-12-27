@@ -1,3 +1,4 @@
+import { names } from "../services/pick.ts";
 import { chatSignal } from "../lib/chat-signal.ts";
 import { ADMIN_INBOX, openRoom, teamRoom, teamRoomChanged } from "../services/live-room.ts";
 import { Hono } from "hono";
@@ -218,11 +219,16 @@ const auditNote = (side: string) => (side === "shop" ? "shop" : side === "case" 
 const sideOf = (s: string) => (Object.hasOwn(NOTE_OF, s) ? (s as keyof typeof NOTE_OF) : null);
 async function notes(env: AppEnv["Bindings"], side: string, ref: string) {
   const { results } = await env.DB.prepare(
-    "SELECT n.id, n.body, n.created_at, n.pinned, u.name AS who FROM chat_notes n LEFT JOIN users u ON u.id = n.admin_id WHERE n.side = ? AND n.ref_id = ? ORDER BY n.pinned DESC, n.created_at DESC LIMIT 50"
+    "SELECT n.id, n.body, n.created_at, n.pinned, n.admin_id FROM chat_notes n WHERE n.side = ? AND n.ref_id = ? ORDER BY n.pinned DESC, n.created_at DESC LIMIT 50"
   )
     .bind(side, ref)
-    .all<{ id: string; body: string; created_at: number; pinned: number; who: string | null }>();
-  return (await openChatRows(env, results, "body")).map((n) => ({ ...n, pinned: !!n.pinned, who: shortName(n.who ?? "แอดมิน") }));
+    .all<{ id: string; body: string; created_at: number; pinned: number; admin_id: string }>();
+  const who = await names(
+    env,
+    "users",
+    results.map((n) => n.admin_id)
+  );
+  return (await openChatRows(env, results, "body")).map(({ admin_id, ...n }) => ({ ...n, pinned: !!n.pinned, who: shortName(who.get(admin_id) ?? "แอดมิน") }));
 }
 adminTeamChat.get("/chat-notes/:side/:id", async (c) => {
   const side = sideOf(c.req.param("side"));

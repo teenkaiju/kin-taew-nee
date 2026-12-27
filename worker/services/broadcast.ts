@@ -6,6 +6,8 @@ import { broadcastUrl, type Audience } from "../../shared/broadcast.ts";
 
 /** Push ต่อรอบ cron (แผนฟรีจำกัดคำขอออกต่อรอบ) */
 const PUSH_BATCH = 30;
+/** ลงกล่องแจ้งเตือนทีละกี่คน */
+const INBOX_BATCH = 2000;
 
 export type BroadcastRow = {
   id: string;
@@ -58,13 +60,20 @@ export async function deliverBroadcast(env: Env, b: BroadcastRow, t = now()) {
   const claim = await env.DB.prepare("UPDATE broadcasts SET sent_at = ? WHERE id = ? AND sent_at IS NULL AND cancelled_at IS NULL").bind(t, b.id).run();
   if (!claim.meta.changes) return 0;
   const a = audienceSql(b.audience, b.shop_ids);
-  const ins = await env.DB.prepare(
-    `INSERT INTO notifications (id, user_id, kind, title, body, title_en, body_en, url, created_at)
-     SELECT lower(hex(randomblob(16))), r.uid, 'broadcast', ?, ?, ?, ?, ?, ? FROM (${a.sql}) r`
-  )
-    .bind(b.title, b.body, b.title, b.body, broadcastUrl(b.audience), t, ...a.binds)
-    .run();
-  const recipients = ins.meta.changes ?? 0;
+  // ผู้รับอยู่ฐานหลัก กล่องแจ้งเตือนอยู่ฐานแจ้งเตือน → อ่านรายชื่อก่อนแล้วเขียนทีละชุด
+  const { results: to } = await env.DB.prepare(a.sql)
+    .bind(...a.binds)
+    .all<{ uid: string }>();
+  let recipients = 0;
+  for (let i = 0; i < to.length; i += INBOX_BATCH) {
+    const ins = await env.DB.prepare(
+      `INSERT INTO notifications (id, user_id, kind, title, body, title_en, body_en, url, created_at)
+       SELECT lower(hex(randomblob(16))), value, 'broadcast', ?, ?, ?, ?, ?, ? FROM json_each(?)`
+    )
+      .bind(b.title, b.body, b.title, b.body, broadcastUrl(b.audience), t, JSON.stringify(to.slice(i, i + INBOX_BATCH).map((r) => r.uid)))
+      .run();
+    recipients += ins.meta.changes ?? 0;
+  }
   const pushDone = !b.push || !pushConfigured(env) || recipients === 0 ? 1 : 0;
   await env.DB.prepare("UPDATE broadcasts SET recipients = ?, push_done = ? WHERE id = ?").bind(recipients, pushDone, b.id).run();
   if (!pushDone) await pushBatch(env, { ...b, sent_at: t, recipients, push_done: 0 }, t);

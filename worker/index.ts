@@ -70,6 +70,9 @@ import { warnQuota } from "./services/quota.ts";
 import { refreshAutoQueueMinutes, remindStaleSlips } from "./services/queue.ts";
 import { moveBlobsToR2 } from "./services/storage.ts";
 import { runBackup } from "./services/backup.ts";
+import { withSplit } from "./services/db-split.ts";
+import { moveSideData } from "./services/db-move.ts";
+import { runArchive } from "./services/archive.ts";
 import { changedOrderId, chatSignal } from "./lib/chat-signal.ts";
 
 async function chatChanged(c: Context<AppEnv>, next: Next) {
@@ -272,11 +275,11 @@ app.onError((err, c) => {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname.startsWith("/api/") || url.pathname === "/api") return app.fetch(request, env, ctx);
+    if (url.pathname.startsWith("/api/") || url.pathname === "/api") return app.fetch(request, withSplit(env), ctx);
     // แยกเว็บ: /shop และ /admin บนเว็บลูกค้า → เว็บร้านค้า/แอดมิน (ลิงก์เก่าและที่บันทึกไว้ยังใช้ได้)
     const to = oldPathRedirect(url);
     if (to) return new Response(null, { status: 302, headers: { Location: to, "Cache-Control": "no-store" } });
-    if (isSitePath(url.pathname)) return siteFetch(request, env);
+    if (isSitePath(url.pathname)) return siteFetch(request, withSplit(env));
     return (await seoFetch(request, env)) ?? env.ASSETS.fetch(request);
   },
   /**
@@ -284,7 +287,8 @@ export default {
    * - ทุก 5 นาที: เตือนร้านที่สลิปค้างตรวจ + คำนวณนาทีต่อออเดอร์อัตโนมัติ + ส่งประกาศที่ตั้งเวลา/Push ประกาศที่ค้าง + จ่าย Token ชวนร้าน + สำรองข้อมูล (หลังตี 3)
    * - รายวัน: ออกบิลค่าแพลตฟอร์ม + เก็บเงินบิลค้าง + ลบแชท/แจ้งเตือนเก่า
    */
-  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
+  async scheduled(event: ScheduledController, rawEnv: Env, ctx: ExecutionContext) {
+    const env = withSplit(rawEnv);
     if (event.cron === QUEUE_CRON) {
       const t = Math.floor(Date.now() / 1000);
       ctx.waitUntil(remindStaleSlips(env, t).then((r) => console.log("stale-slips", JSON.stringify(r))));
@@ -295,6 +299,10 @@ export default {
       ctx.waitUntil(runBroadcasts(env, t).then((r) => console.log("broadcasts", JSON.stringify(r))));
       ctx.waitUntil(runReferrals(env, t).then((r) => console.log("referrals", JSON.stringify(r))));
       ctx.waitUntil(moveBlobsToR2(env).then((r) => console.log("move-to-r2", JSON.stringify(r))));
+      // ข้อมูลที่ค้างอยู่ผิดฐาน (เพิ่งเปิดหรือปิดฐานเสริม) · ปกติไม่มีอะไรให้ย้าย
+      ctx.waitUntil(moveSideData(env).then((r) => Object.keys(r).length && console.log("db-move", JSON.stringify(r))));
+      // คืนวันอาทิตย์: รายละเอียดออเดอร์เกิน 90 วันเข้าคลัง
+      ctx.waitUntil(runArchive(env, t).then((r) => r && console.log("archive", JSON.stringify(r))));
       ctx.waitUntil(runBackup(env, t).then((r) => console.log("backup", JSON.stringify(r))));
       // แจ้งปัญหาออเดอร์: เตือนร้าน 1 ชม./12 ชม. · ร้านเงียบ 24 ชม. → ทีมงาน
       ctx.waitUntil(runProblemEscalation(env, t).then((r) => console.log("problems", JSON.stringify(r))));

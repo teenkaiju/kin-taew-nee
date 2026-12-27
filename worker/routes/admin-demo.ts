@@ -205,13 +205,17 @@ demo.get(
 demo.get(
   "/support",
   only(async (c) => {
+    const shops = await c.env.DB.prepare("SELECT id, name FROM shops WHERE demo_only = 1").all<{ id: string; name: string }>();
     const { results } = await c.env.DB.prepare(
-      `SELECT s.id AS shop_id, s.name AS shop_name, th.last_at,
-         (SELECT body FROM support_messages m WHERE m.shop_id = s.id ORDER BY created_at DESC LIMIT 1) AS last_body,
+      `SELECT th.shop_id, th.last_at,
+         (SELECT body FROM support_messages m WHERE m.shop_id = th.shop_id ORDER BY created_at DESC LIMIT 1) AS last_body,
          0 AS unread, NULL AS grant_status, NULL AS grant_expires
-       FROM support_threads th JOIN shops s ON s.id = th.shop_id WHERE s.demo_only = 1 ORDER BY th.last_at DESC LIMIT 20`
-    ).all<{ last_body: string | null }>();
-    return c.json({ threads: await openChatRows(c.env, results, "last_body"), now: now() });
+       FROM support_threads th WHERE th.shop_id IN (SELECT value FROM json_each(?)) ORDER BY th.last_at DESC LIMIT 20`
+    )
+      .bind(JSON.stringify(shops.results.map((s) => s.id)))
+      .all<{ shop_id: string; last_body: string | null }>();
+    const rows = await openChatRows(c.env, results, "last_body");
+    return c.json({ threads: rows.map((r) => ({ ...r, shop_name: shops.results.find((s) => s.id === r.shop_id)?.name })), now: now() });
   })
 );
 

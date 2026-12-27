@@ -1,3 +1,4 @@
+import { ids } from "./pick.ts";
 import { deleteAsk } from "./ask.ts";
 /**
  * ลบบัญชี (DELETE /api/account · ข้อกำหนด App Store 5.1.1(v)) · เจ้าของร้านและพนักงานดู shop-close.ts
@@ -12,7 +13,7 @@ import type { Env } from "../types.ts";
 import { deletePrefix, deleteSlip } from "./storage.ts";
 import { deleteTeamChatStatements } from "./team-chat.ts";
 import { appleGrantOf, revokeAppleGrant } from "./apple-revoke.ts";
-import { leaveShopStatements, shopAftermath, type AccountShop } from "./shop-close.ts";
+import { leaveShopChats, leaveShopStatements, shopAftermath, type AccountShop } from "./shop-close.ts";
 
 export const DELETED_NAME = "ผู้ใช้ที่ลบบัญชีแล้ว";
 const FINISHED = "('completed', 'cancelled', 'rejected')";
@@ -49,11 +50,12 @@ export async function deleteAccount(env: Env, userId: string, t: number, shop: A
   const apple = await appleGrantOf(env, userId);
   const after = shop ? await shopAftermath(env, shop) : null;
   const mine = "SELECT id FROM orders WHERE customer_id = ?";
+  const orders = ids((await db.prepare(mine).bind(userId).all<{ id: string }>()).results.map((o) => o.id));
   // รูปที่ส่งในแชท: ลบไฟล์ก่อนลบข้อความ (ข้อความหายแล้วงานล้างประจำวันจะหาไฟล์ไม่เจอ)
   if (env.SLIPS) {
     const { results } = await db
-      .prepare(`SELECT DISTINCT order_id AS id FROM order_messages WHERE kind = 'image' AND order_id IN (${mine}) LIMIT 100`)
-      .bind(userId)
+      .prepare("SELECT DISTINCT order_id AS id FROM order_messages WHERE kind = 'image' AND order_id IN (SELECT value FROM json_each(?)) LIMIT 100")
+      .bind(orders)
       .all<{ id: string }>();
     for (const { id } of results) await deletePrefix(env, `chat/${id}/`);
     await deletePrefix(env, `team/${userId}/`);
@@ -69,6 +71,19 @@ export async function deleteAccount(env: Env, userId: string, t: number, shop: A
     .bind(userId)
     .all<{ k: string }>();
   const free = `SELECT o.id FROM orders o WHERE o.customer_id = ? AND ${noDispute}`;
+  // ข้อมูลในฐานเสริม (แชท แจ้งเตือน สถิติ) ลบก่อน: พลาดตรงนี้ผู้ใช้เห็น error แล้วกดใหม่ได้ ไม่มีข้อมูลค้างหลังบัญชีหายไปแล้ว
+  await db.batch([
+    ...(shop ? leaveShopChats(env, shop, t) : []),
+    db.prepare("DELETE FROM order_messages WHERE order_id IN (SELECT value FROM json_each(?))").bind(orders),
+    db.prepare("DELETE FROM usage_days WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM presence WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM presence_hours WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM ad_people WHERE viewer = ?").bind(`u:${userId}`),
+    db.prepare("DELETE FROM chat_notes WHERE side = 'customer' AND ref_id = ?").bind(userId),
+    db.prepare("DELETE FROM notifications WHERE user_id = ?").bind(userId),
+    ...deleteAsk(db, "customer_id = ?", userId),
+    ...deleteTeamChatStatements(db, userId),
+  ]);
   await db.batch([
     ...(shop ? leaveShopStatements(env, userId, shop, t) : []),
     db.prepare(`UPDATE orders SET status = 'cancelled', cancel_reason = 'ลูกค้าลบบัญชี', updated_at = ? WHERE customer_id = ? AND ${UNPAID}`).bind(t, userId),
@@ -77,7 +92,6 @@ export async function deleteAccount(env: Env, userId: string, t: number, shop: A
       .prepare("UPDATE orders SET phone = NULL, delivery_lat = NULL, delivery_lng = NULL, delivery_note = NULL, diet_note = NULL WHERE customer_id = ?")
       .bind(userId),
     db.prepare(`UPDATE refunds SET account_no = NULL, account_name = NULL, bank = NULL WHERE order_id IN (${mine})`).bind(userId),
-    db.prepare(`DELETE FROM order_messages WHERE order_id IN (${mine})`).bind(userId),
     db.prepare(`UPDATE orders SET slip_key = NULL, slip_trans_ref = NULL WHERE id IN (${free})`).bind(userId),
     db.prepare(`UPDATE order_extras SET slip_key = NULL WHERE order_id IN (${free})`).bind(userId),
     db.prepare(`UPDATE refunds SET slip_key = NULL WHERE order_id IN (${free})`).bind(userId),
@@ -85,11 +99,6 @@ export async function deleteAccount(env: Env, userId: string, t: number, shop: A
     db.prepare("DELETE FROM favorite_menus WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM saved_addresses WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM saved_codes WHERE user_id = ?").bind(userId),
-    db.prepare("DELETE FROM usage_days WHERE user_id = ?").bind(userId),
-    db.prepare("DELETE FROM presence WHERE user_id = ?").bind(userId),
-    db.prepare("DELETE FROM presence_hours WHERE user_id = ?").bind(userId),
-    db.prepare("DELETE FROM ad_people WHERE viewer = ?").bind(`u:${userId}`),
-    db.prepare("DELETE FROM chat_notes WHERE side = 'customer' AND ref_id = ?").bind(userId),
     // รีวิวเป็นข้อความที่คนนี้เขียน: ลบทั้งรีวิวและหักดาวออกจากคะแนนร้าน
     db
       .prepare(
@@ -106,11 +115,8 @@ export async function deleteAccount(env: Env, userId: string, t: number, shop: A
     db.prepare("DELETE FROM apns_tokens WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM live_activities WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM fcm_tokens WHERE user_id = ?").bind(userId),
-    db.prepare("DELETE FROM notifications WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM shop_blocks WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM customer_blocks WHERE user_id = ?").bind(userId),
-    ...deleteAsk(db, "customer_id = ?", userId),
-    ...deleteTeamChatStatements(db, userId),
     db.prepare("DELETE FROM admin_alert_prefs WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM app_grants WHERE user_id = ?").bind(userId),

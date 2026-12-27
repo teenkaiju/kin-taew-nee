@@ -1,3 +1,4 @@
+import { orderChats } from "../services/pick.ts";
 import { reviewRules } from "../services/review-rules.ts";
 import { categoryIdeas } from "../../shared/category-names.ts";
 import { groupsOf, pickedGroups } from "../../shared/dishes.ts";
@@ -749,7 +750,7 @@ shop.get("/orders", async (c) => {
   const t = now();
   // 5 ส่วนไม่ขึ้นต่อกัน → ถามพร้อมกัน (หน้าออเดอร์ร้านเรียกซ้ำตลอด)
   const [asks, board, chats, todayRow, slow, { results: walkins }] = await Promise.all([
-    c.var.help ? [] : shopAsks(c.env, s.id, t, shortName),
+    c.var.help ? [] : shopAsks(c.env, s.id, t, shortName).catch(() => []), // ฐานแชทล่ม: หน้าออเดอร์ยังต้องเปิดได้
     loadShopOrders(c.env, s.id, "board", t - RECENT_SEC),
     loadShopOrders(c.env, s.id, "chats", t),
     // ยอดวันนี้: อ่านเฉพาะออเดอร์ 2 วันล่าสุด (จ่ายวันนี้ = สร้างไม่เกินเมื่อวาน เพราะ QR หมดอายุในไม่กี่นาที)
@@ -821,28 +822,31 @@ shop.get("/badges", async (c) => {
   const t = now();
   // 3 อย่างไม่ขึ้นต่อกัน → ถามพร้อมกัน (ร้านเรียกทุก 15 วินาที)
   const [ask_unread, r, support_unread, refunds_pending, alerts] = await Promise.all([
-    shopAskUnread(c.env, s.id, t),
-    c.env.DB.prepare(
-      // ข้อความยังไม่อ่าน: ชุดเดียวกับรายการในเมนูแชท (orders + chats ของ GET /orders) ตัวเลขกับรายการจึงตรงกันเสมอ
-      `WITH ids AS (${shopChatIds})
-       SELECT
-         (SELECT COUNT(*) FROM orders WHERE shop_id = ?1 AND status = 'slip_review') AS new_orders,
-         (SELECT COUNT(*) FROM ids JOIN orders o ON o.id = ids.id JOIN order_messages m ON m.order_id = o.id
-            WHERE m.sender = 'customer' AND m.created_at > o.chat_seen_shop) AS chat_unread`
-    )
+    shopAskUnread(c.env, s.id, t).catch(() => 0),
+    // ข้อความยังไม่อ่าน: ชุดเดียวกับรายการในเมนูแชท (orders + chats ของ GET /orders) ตัวเลขกับรายการจึงตรงกันเสมอ
+    c.env.DB.prepare(`WITH ids AS (${shopChatIds}) SELECT o.id, o.chat_seen_shop, o.status FROM ids JOIN orders o ON o.id = ids.id`)
       .bind(s.id, t - RECENT_SEC, t)
-      .first<{ new_orders: number; chat_unread: number }>(),
-    staff ? 0 : supportUnreadForShop(c.env, s.id),
+      .all<{ id: string; chat_seen_shop: number | null; status: string }>()
+      .then(async ({ results }) => {
+        const chats = await orderChats(
+          c.env,
+          results.map((o) => ({ id: o.id, seen: o.chat_seen_shop, cleared: 0 })),
+          "customer"
+        );
+        return { new_orders: results.filter((o) => o.status === "slip_review").length, chat_unread: [...chats.values()].reduce((n, x) => n + x.unread, 0) };
+      }),
+    staff ? 0 : supportUnreadForShop(c.env, s.id).catch(() => 0),
     // ตัวเลขบนเมนู "คืนเงินลูกค้า" (ใช้ค่าที่แคชไว้กับหน้าออเดอร์ ไม่เพิ่มคิวรีทุก 15 วินาที)
     staff ? 0 : shopSlowStats(c.env, s.id).then((x) => x.refunds_pending),
     // แท็บ "แจ้งเตือน": นับแบบเดียวกับ unread ของ /me
     c.env.DB.prepare(`SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND read_at IS NULL AND created_at > ?${inboxScope(c.req.url)}`)
       .bind(c.var.user!.id, t - INBOX_DAYS * 86400)
-      .first<{ n: number }>(),
+      .first<{ n: number }>()
+      .catch(() => null),
   ]);
   return c.json({
-    new_orders: r?.new_orders ?? 0,
-    chat_unread: r?.chat_unread ?? 0,
+    new_orders: r.new_orders,
+    chat_unread: r.chat_unread,
     ask_unread,
     support_unread,
     refunds_pending,

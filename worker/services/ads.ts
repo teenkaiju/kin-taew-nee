@@ -3,6 +3,7 @@
  * 1) การ์ดโฆษณาในรายการร้าน: หักต่อออเดอร์ที่สั่งจากการ์ดโฆษณาแล้วสำเร็จ (ตั้งแต่ 15 ธ.ค. 2026) มีงบต่อวัน
  * 2) แบนเนอร์หน้าแรก: คิดต่อครั้งที่แสดง มีงบต่อวัน ไม่จำกัดช่อง (ตั้งแต่ 15 ธ.ค. 2026 · แบบเหมา 7 วันที่จองไว้ก่อนยังแสดงจนครบ)
  */
+import { ids as idList } from "./pick.ts";
 import type { Env } from "../types.ts";
 import { listedSql } from "../../shared/shop-hold.ts";
 import { bkkDay, hourOf } from "../lib/bkk-time.ts";
@@ -37,11 +38,13 @@ export async function recordCardViews(env: Env, shopIds: string[], viewer: strin
 
 /** สั่งร้านนี้ภายในวันเดียวกับที่กดแบนเนอร์ = คนที่สั่งจากแบนเนอร์ (viewers = บัญชี และเครื่องก่อนล็อกอิน) */
 export async function markBannerOrder(env: Env, shopId: string, viewers: string[]) {
+  const { results } = await env.DB.prepare("SELECT 'b:' || id AS id FROM ad_banners WHERE shop_id = ?").bind(shopId).all<{ id: string }>();
+  if (!results.length) return;
   await env.DB.prepare(
     `UPDATE ad_people SET ordered = 1 WHERE day = ? AND tapped = 1 AND ordered = 0 AND viewer IN (${viewers.map(() => "?").join(",")})
-       AND ad IN (SELECT 'b:' || id FROM ad_banners WHERE shop_id = ?)`
+       AND ad IN (SELECT value FROM json_each(?))`
   )
-    .bind(bkkDay(now()), ...viewers, shopId)
+    .bind(bkkDay(now()), ...viewers, idList(results.map((r) => r.id)))
     .run();
 }
 
@@ -217,14 +220,12 @@ export async function recordBannerEvents(env: Env, views: string[], tap: string 
       ).bind(day, tap, t)
     );
   // นับเป็นคน: เฉพาะแบนเนอร์ที่ขึ้นอยู่จริง
-  const people = [...new Set([...views, ...(tap ? [tap] : [])])];
-  for (const id of people)
-    stmts.push(
-      env.DB.prepare(
-        `INSERT INTO ad_people (ad, day, viewer, hour, via, tapped) SELECT 'b:' || id, ?, ?, ?, ?, ? FROM (${live}) WHERE true
-         ON CONFLICT(ad, day, viewer) DO UPDATE SET tapped = 1 WHERE excluded.tapped = 1 AND tapped = 0`
-      ).bind(day, viewer, hourOf(t), via, id === tap ? 1 : 0, id, t)
-    );
+  const { results: shown } = await env.DB.prepare(
+    "SELECT id FROM ad_banners WHERE id IN (SELECT value FROM json_each(?)) AND status = 'active' AND review = 'approved' AND ends_at > ?"
+  )
+    .bind(idList([...views, tap]), t)
+    .all<{ id: string }>();
+  for (const { id } of shown) stmts.push(seenStatement(env, `b:${id}`, viewer, via, t, id === tap));
   if (stmts.length) await env.DB.batch(stmts);
 }
 

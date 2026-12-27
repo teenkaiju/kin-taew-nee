@@ -1,3 +1,4 @@
+import { auditHistory } from "../services/pick.ts";
 import { Hono } from "hono";
 import type { AppEnv } from "../types.ts";
 import { requireAdmin, requireUser } from "../services/auth.ts";
@@ -12,10 +13,7 @@ admin.use("*", requireUser, requireAdmin);
 
 admin.get("/admins", async (c) => {
   const admins = await listAdmins(c.env);
-  const { results: history } = await c.env.DB.prepare(
-    `SELECT a.created_at, a.detail, u.name AS admin_name FROM admin_audit a LEFT JOIN users u ON u.id = a.admin_id
-     WHERE a.kind = 'admin_roles' ORDER BY a.created_at DESC LIMIT 20`
-  ).all();
+  const history = await auditHistory(c.env, "kind = 'admin_roles'", [], 20);
   return c.json({ admins, me: c.var.user!.email.toLowerCase(), history });
 });
 

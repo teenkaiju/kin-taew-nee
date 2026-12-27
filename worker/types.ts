@@ -1,5 +1,14 @@
 export type Env = {
   DB: D1Database;
+  /** ฐานเสริม (services/db-split.ts) · ไม่ผูก = ตารางอยู่ฐานหลัก */
+  DB_NOTICES?: D1Database;
+  DB_STATS?: D1Database;
+  DB_CHAT?: D1Database;
+  DB_ARCHIVE?: D1Database;
+  /** ฐานหลักตัวจริง ใส่ให้โดย withSplit (สำรองและย้ายข้อมูลใช้) */
+  DB_MAIN?: D1Database;
+  /** ฐานเสริมที่เปิดใช้ เช่น "notices,stats" · ว่าง = ใช้ฐานหลักฐานเดียว */
+  DB_SPLIT?: string;
   BACKUPS?: R2Bucket; // R2 kin-taew-nee-backups สำรองข้อมูลทุกคืน (ไม่มี = ไม่สำรอง)
   SLIPS?: R2Bucket; // R2 kin-taew-nee-slips (ไม่มี = เก็บใน D1 ตาราง slip_blobs เช่นตอนทดสอบ)
   /** Workers AI: อ่านยอดเงินบนสลิป (ไม่มี = ไม่รู้ยอด สลิปไม่ผ่านอัตโนมัติ ร้านตรวจเอง) */
@@ -198,6 +207,8 @@ export type Order = {
   qr_expires_at: number;
   slip_key: string | null;
   slip_trans_ref: string | null;
+  /** ย้ายรายละเอียดเข้าคลังแล้ว (services/archive.ts) */
+  archived_at?: number | null;
   slip_bank: string | null;
   slip_uploaded_at: number | null;
   slip_check: string | null;

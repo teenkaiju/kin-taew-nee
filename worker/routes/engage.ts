@@ -87,15 +87,6 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
     c.env.DB.prepare("SELECT * FROM order_extras WHERE order_id = ? ORDER BY created_at").bind(order.id).all<ExtraRow>(),
     // ลูกค้าบล็อกร้านนี้: ไม่เห็นข้อความของร้าน (ร้านส่งใหม่ไม่ได้อยู่แล้ว)
     role !== "admin" ? isShopBlocked(c.env, order.customer_id, shop.id) : Promise.resolve(false),
-    // เขียนเฉพาะตอนมีข้อความใหม่ของอีกฝั่ง: หน้านี้ถูกดึงซ้ำตลอดที่เปิดห้องไว้
-    role !== "admin"
-      ? c.env.DB.prepare(
-          `UPDATE orders SET ${seenCol} = ?1 WHERE id = ?2
-           AND EXISTS (SELECT 1 FROM order_messages m WHERE m.order_id = ?2 AND m.sender != ?3 AND m.created_at >= COALESCE(orders.${seenCol}, 0))`
-        )
-          .bind(now(), order.id, me)
-          .run()
-      : Promise.resolve(null),
   ]);
   const extras = extraRows.map(extraView);
   const added = extras.filter((e) => ["accepted", "paid_review", "paid"].includes(e.status)).reduce((s, e) => s + e.amount, 0);
@@ -103,6 +94,8 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
   // เพิ่งเปิดอ่านข้อความใหม่ของอีกฝั่ง → บอกห้องแชท ให้อีกฝั่งขึ้น "อ่านแล้ว" ทันที (อ่านซ้ำไม่บอก กันวนกัน)
   const peerRole = role === "shop" ? "customer" : "shop";
   if (role !== "admin" && results.some((m) => m.sender === peerRole && m.created_at >= seenBefore)) {
+    // เขียนเฉพาะตอนมีข้อความใหม่ของอีกฝั่ง: หน้านี้ถูกดึงซ้ำตลอดที่เปิดห้องไว้
+    await c.env.DB.prepare(`UPDATE orders SET ${seenCol} = ? WHERE id = ?`).bind(now(), order.id).run();
     c.executionCtx.waitUntil(chatSignal(c.env, order.id, { t: "seen", role: me }, me));
     // เปิดแชทแล้ว แจ้งเตือนของห้องนี้ถือว่าอ่าน
     c.executionCtx.waitUntil(

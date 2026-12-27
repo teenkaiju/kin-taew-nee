@@ -1,3 +1,4 @@
+import { names } from "./pick.ts";
 import { openChat, openChatRows, sealChat } from "../lib/chat-crypt.ts";
 import type { Env } from "../types.ts";
 import { newId, now } from "./auth.ts";
@@ -31,13 +32,18 @@ export const dropNote = (env: Env, userId: string, kind: "support" | "team_chat"
 /** ข้อความล่าสุด เก่า → ใหม่ */
 export async function teamMessages(env: Env, userId: string, after = 0): Promise<TeamMsg[]> {
   const { results } = await env.DB.prepare(
-    `SELECT m.id, m.sender, u.name AS author_name, m.body, m.kind, m.created_at
-     FROM team_messages m LEFT JOIN users u ON u.id = m.author_id
+    `SELECT m.id, m.sender, m.author_id, m.body, m.kind, m.created_at FROM team_messages m
      WHERE m.user_id = ? AND m.created_at > ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ${CHAT_SHOW}`
   )
     .bind(userId, after)
-    .all<TeamMsg>();
-  return (await openChatRows(env, results, "body")).reverse();
+    .all<Omit<TeamMsg, "author_name"> & { author_id: string | null }>();
+  const who = await names(
+    env,
+    "users",
+    results.map((m) => m.author_id)
+  );
+  const rows = results.map(({ author_id, ...m }) => ({ ...m, author_name: who.get(author_id ?? "") ?? null }) as TeamMsg);
+  return (await openChatRows(env, rows, "body")).reverse();
 }
 
 /** ส่งข้อความ · คืน first = อีกฝั่งยังไม่มีข้อความค้างอ่านมาก่อน (แจ้งเตือนครั้งเดียวต่อรอบ ไม่แจ้งทุกข้อความที่พิมพ์ติดกัน) */
@@ -152,17 +158,16 @@ export async function teamPeek(env: Env, userId: string) {
 /** กล่องของแอดมิน: ยังไม่อ่านขึ้นก่อน */
 export async function teamThreads(env: Env) {
   const { results } = await env.DB.prepare(
-    `SELECT th.user_id, u.name AS user_name, th.last_at, (th.last_customer_at > th.seen_team) AS waiting,
+    `SELECT th.user_id, th.last_at, (th.last_customer_at > th.seen_team) AS waiting,
        (SELECT body FROM team_messages m WHERE m.user_id = th.user_id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_body,
        (SELECT sender FROM team_messages m WHERE m.user_id = th.user_id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) = 'team' AS last_mine,
        th.seen_customer >= th.last_at AS last_read,
        (SELECT COUNT(*) FROM team_messages m WHERE m.user_id = th.user_id AND m.created_at > th.seen_team AND m.sender = 'customer') AS unread,
        ${caseCols("customer", "th.user_id")}
-     FROM team_threads th JOIN users u ON u.id = th.user_id WHERE th.last_at > th.cleared_team
+     FROM team_threads th WHERE th.last_at > th.cleared_team
      ORDER BY waiting DESC, th.last_at DESC LIMIT 200`
   ).all<{
     user_id: string;
-    user_name: string;
     last_at: number;
     waiting: number;
     last_body: string | null;
@@ -171,8 +176,13 @@ export async function teamThreads(env: Env) {
     unread: number;
     case_topic: string | null;
   }>();
+  const who = await names(
+    env,
+    "users",
+    results.map((r) => r.user_id)
+  );
   return (await openChatRows(env, results, "last_body")).map(({ waiting: _w, last_body, ...r }) => ({
-    ...inboxCase("customer", r),
+    ...inboxCase("customer", { ...r, user_name: who.get(r.user_id) ?? "" }),
     last_body: last_body ? teamPreview(last_body) : null,
   }));
 }

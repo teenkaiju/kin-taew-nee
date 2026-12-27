@@ -12,7 +12,10 @@ export async function liveOf(env: Env, o: Order, shop: Shop, t: number, queue?: 
   const q = queue === undefined ? await orderQueue(env, o, shop, t) : queue;
   let asking = false;
   if (["slip_review", "preparing"].includes(o.status)) {
-    const { results } = await env.DB.prepare("SELECT meta FROM order_messages WHERE order_id = ? AND kind = 'swap'").bind(o.id).all<{ meta: string }>();
+    const { results } = await env.DB.prepare("SELECT meta FROM order_messages WHERE order_id = ? AND kind = 'swap'")
+      .bind(o.id)
+      .all<{ meta: string }>()
+      .catch(() => ({ results: [] as { meta: string }[] })); // ฐานแชทล่ม: หน้าออเดอร์ยังต้องเปิดได้
     for (const m of results) if (((await openMeta(env, m.meta)) as { status?: string } | null)?.status === "pending") asking = true;
   }
   return liveState({ ...o, ahead: q?.ahead ?? null, asking }, t);

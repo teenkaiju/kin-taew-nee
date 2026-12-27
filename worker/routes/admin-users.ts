@@ -1,3 +1,4 @@
+import { auditHistory } from "../services/pick.ts";
 import { guessNames } from "../services/admin-suggest.ts";
 import { Hono } from "hono";
 import type { AppEnv } from "../types.ts";
@@ -62,12 +63,7 @@ admin.get("/users/:id", async (c) => {
   )
     .bind(id)
     .all();
-  const { results: history } = await c.env.DB.prepare(
-    `SELECT a.created_at, a.detail, u.name AS admin_name FROM admin_audit a LEFT JOIN users u ON u.id = a.admin_id
-     WHERE a.target_type = 'user' AND a.target_id = ? ORDER BY a.created_at DESC LIMIT 20`
-  )
-    .bind(id)
-    .all();
+  const history = await auditHistory(c.env, "target_type = 'user' AND target_id = ?", [id], 20);
   return c.json({ user, disputes, history, need: VERIFY_CLEAR });
 });
 

@@ -5,6 +5,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { SIDE_TABLES, homeOf, splitD1, type SideDb } from "../../../worker/services/db-split.ts";
 
 type Value = string | number | null | bigint | Uint8Array;
 const norm = (v: unknown): Value => (typeof v === "boolean" ? (v ? 1 : 0) : v === undefined ? null : (v as Value));
@@ -55,14 +56,20 @@ class Stmt {
   }
 }
 
-export function makeD1() {
+type Raw = Pick<DatabaseSync, "prepare" | "exec">;
+
+const open = (dir: string) => {
   const db = new DatabaseSync(":memory:");
-  const dir = join(import.meta.dirname, "../../../migrations");
-  for (const f of readdirSync(dir)
+  const path = join(import.meta.dirname, "../../..", dir);
+  for (const f of readdirSync(path)
     .filter((x) => x.endsWith(".sql"))
     .sort())
-    db.exec(readFileSync(join(dir, f), "utf8"));
-  const d1 = {
+    db.exec(readFileSync(join(path, f), "utf8"));
+  return db;
+};
+
+export function d1Of(db: DatabaseSync) {
+  return {
     prepare: (sql: string) => new Stmt(db, sql),
     async batch(stmts: Stmt[]) {
       db.exec("BEGIN");
@@ -79,6 +86,30 @@ export function makeD1() {
       db.exec(sql);
       return { count: 0, duration: 0 };
     },
+  } as unknown as D1Database;
+}
+
+/** ฐานหลัก + ฐานเสริมครบ 4 ฐาน · raw เลือกฐานจากชื่อตารางเหมือน env.DB */
+export function makeSplitD1() {
+  const main = open("migrations");
+  const sides = Object.fromEntries((Object.keys(SIDE_TABLES) as SideDb[]).map((n) => [n, open(`migrations-side/${n}`)])) as Record<SideDb, DatabaseSync>;
+  const of = (sql: string) => {
+    const home = homeOf(sql);
+    return home === "main" ? main : sides[home];
   };
-  return { d1: d1 as unknown as D1Database, raw: db };
+  const raw: Raw = {
+    prepare: (sql: string) => of(sql).prepare(sql),
+    exec: (sql: string) => {
+      for (const one of sql.split(/;\s*(?=$|[A-Z\n])/).filter((x) => x.trim())) of(one).exec(one);
+    },
+  };
+  const side = Object.fromEntries(Object.entries(sides).map(([n, db]) => [n, d1Of(db)])) as Record<SideDb, D1Database>;
+  return { d1: splitD1(d1Of(main), side), raw, main, sides, mainD1: d1Of(main), sideD1: side };
+}
+
+/** SPLIT_DB=1 (npm run test:split) = เทสต์ทุกข้อรันบนฐานที่แยกแล้ว */
+export function makeD1(): { d1: D1Database; raw: Raw } {
+  if (process.env.SPLIT_DB) return makeSplitD1();
+  const db = open("migrations");
+  return { d1: d1Of(db), raw: db };
 }
