@@ -921,6 +921,7 @@ struct SupportPage: View {
     /// เรื่องที่เลือกในเมนูช่วยเหลือ (ส่งไปกับข้อความแรก = หัวข้อเคส)
     @State private var topic: String?
     @State private var plus = false
+    @State private var peerTyping = false
     @State private var camera = false
     @State private var form: AdminForm?
     @State private var viewing: SupportMessage?
@@ -952,6 +953,7 @@ struct SupportPage: View {
                         if let k = d.case, k.open { Text("เคส #\(k.no) · \(k.title)").hint().frame(maxWidth: .infinity) }
                         let marks = receiptMarks(d.messages.filter { $0.sender != "system" }, mine: \.mine) { (d.peerSeenAt ?? 0) >= $0.createdAt }
                         ForEach(d.messages) { m in message(m, marks[m.id]) }
+                        if peerTyping, !asking { TypingBubble(name: "แอดมิน") }
                         if let k = d.case, !k.open { RateCaseCard(info: k, send: { rate(k.no, $0, $1) }, busy: busy).id(k.no) }
                         if asking, let help = d.help { HelpMenuView(topics: help) { topic = $0 } }
                     } else {
@@ -965,6 +967,7 @@ struct SupportPage: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
+            .onChange(of: peerTyping) { _, on in if on { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } } }
             .onChange(of: support.data?.messages.count) { old, _ in
                 if old == nil { DispatchQueue.main.async { proxy.scrollTo("end", anchor: .bottom) } }
                 else { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } }
@@ -979,7 +982,7 @@ struct SupportPage: View {
         .navigationTitle("แอดมินกินแถวนี้")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
-        .liveRoom("/shop/support/ws") {
+        .liveRoom("/shop/support/ws", peerTyping: $peerTyping, draft: text) {
             await support.load()
             if support.data != nil { store.supportSeen() }
         }

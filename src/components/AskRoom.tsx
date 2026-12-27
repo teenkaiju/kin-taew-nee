@@ -1,8 +1,8 @@
 /** ห้องถามก่อนสั่ง (ไม่ผูกออเดอร์): ใช้ทั้งลูกค้า /s/:id/ask และร้าน · ข้อความใหม่ขึ้นทันทีผ่านสายสด */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, timeTH } from "@/lib/api.ts";
-import { dayLabel, kcIcon } from "@/components/ChatPanel.tsx";
-import { Receipt, receiptMarks, sameGroup, Sending } from "@/components/ChatBits.tsx";
+import { kcIcon } from "@/components/ChatPanel.tsx";
+import { dayLabel, Receipt, receiptMarks, sameGroup, Sending, TypingDots } from "@/components/ChatBits.tsx";
 import { useLiveRoom } from "@/lib/chat-socket.ts";
 import { haptic } from "@/lib/haptics.ts";
 import { t } from "@/lib/i18n.ts";
@@ -66,11 +66,11 @@ export function AskRoom({
   useEffect(() => {
     load();
   }, [load]);
-  useLiveRoom(`${path}/ws`, load);
+  const live = useLiveRoom(`${path}/ws`, load);
   const n = data?.messages.length;
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [n, ghost]);
+  }, [n, ghost, live.peerTyping]);
 
   async function send(body: string) {
     if (!body || busy) return;
@@ -126,6 +126,7 @@ export function AskRoom({
           return out;
         })}
         {ghost && <Sending body={ghost} />}
+        {live.peerTyping && <TypingDots name={peer} />}
       </div>
       {error && (
         <p className="kc-err" role="alert">
@@ -158,7 +159,10 @@ export function AskRoom({
                 value={text}
                 maxLength={MAX}
                 enterKeyHint="send"
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  live.typing(e.target.value);
+                }}
                 placeholder={t("พิมพ์ข้อความ")}
                 aria-label={t("ข้อความ")}
               />

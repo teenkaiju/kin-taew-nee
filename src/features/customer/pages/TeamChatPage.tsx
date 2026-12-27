@@ -1,9 +1,9 @@
-/** ห้องแชทกับทีมงานกินแถวนี้ (/chat/team) · เมนูช่วยเหลือก่อนคุย ให้ดาวหลังปิดเคส เก็บ 90 วัน · เปิดหน้าอยู่ดึงซ้ำทุก 8 วินาที (ไม่ใช่สายเรียลไทม์) */
+/** ห้องแชทกับทีมงานกินแถวนี้ (/chat/team) · เมนูช่วยเหลือก่อนคุย ให้ดาวหลังปิดเคส เก็บ 90 วัน · ข้อความใหม่ อ่านแล้ว กำลังพิมพ์ มาทางสายสด */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, timeTH } from "@/lib/api.ts";
 import { navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { dayLabel, kcIcon } from "@/components/ChatPanel.tsx";
+import { kcIcon } from "@/components/ChatPanel.tsx";
 import type { SupportMsg } from "@/components/SupportThread.tsx";
 import { Pinto } from "@/features/customer/phone/kit.tsx";
 import { useLiveRoom } from "@/lib/chat-socket.ts";
@@ -11,7 +11,7 @@ import { customerSound } from "@/lib/sound.ts";
 import { haptic } from "@/lib/haptics.ts";
 import { useWide } from "@/lib/use-wide.ts";
 import { t } from "@/lib/i18n.ts";
-import { Receipt, receiptMarks, sameGroup, Sending } from "@/components/ChatBits.tsx";
+import { dayLabel, Receipt, receiptMarks, sameGroup, Sending, TypingDots } from "@/components/ChatBits.tsx";
 import { HelpMenu, RateCase, type CaseInfo } from "@/components/CaseHelp.tsx";
 import type { HelpTopic } from "../../../../shared/help-topics.ts";
 import { useNeedLogin } from "@/lib/need-login.ts";
@@ -65,11 +65,11 @@ export default function TeamChatPage() {
   useEffect(() => {
     if (me?.user) load();
   }, [me?.user?.id, load]);
-  useLiveRoom("/team-chat/ws", load, signedIn);
+  const live = useLiveRoom("/team-chat/ws", load, signedIn);
   useEffect(() => {
     const el = listRef.current;
     el?.scrollTo({ top: asking && helpRef.current ? helpRef.current.offsetTop - el.offsetTop - 8 : el.scrollHeight });
-  }, [msgs?.length, asking, ghost]);
+  }, [msgs?.length, asking, ghost, live.peerTyping]);
 
   async function send() {
     const body = text.trim();
@@ -161,6 +161,7 @@ export default function TeamChatPage() {
           )}
           {rows}
           {ghost && <Sending body={ghost} />}
+          {live.peerTyping && <TypingDots name={t("ทีมงานกินแถวนี้")} />}
           {(asking || (kase && !kase.open)) && (
             <div className="ch-wrap" ref={helpRef}>
               {kase && !kase.open && <RateCase key={kase.no} k={kase} path="/team-chat/cases" onDone={load} />}
@@ -186,7 +187,10 @@ export default function TeamChatPage() {
               value={text}
               maxLength={MAX}
               enterKeyHint="send"
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                live.typing(e.target.value);
+              }}
               placeholder={t("พิมพ์ข้อความถึงทีมงาน")}
               aria-label={t("ข้อความ")}
             />

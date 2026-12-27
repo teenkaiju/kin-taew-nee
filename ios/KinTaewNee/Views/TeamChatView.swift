@@ -10,6 +10,7 @@ struct TeamChatView: View {
     @State private var messages: [TeamMessage]?
     @State private var info: TeamCase?
     @State private var peerSeen = 0
+    @State private var peerTyping = false
     @State private var help: [HelpTopic]?
     /// เรื่องที่เลือกในเมนูช่วยเหลือ (ส่งไปกับข้อความแรก = หัวข้อเคส)
     @State private var topic: String?
@@ -37,7 +38,7 @@ struct TeamChatView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarRole(.editor)
         .onAppear { if let about, text.isEmpty, messages == nil { text = "เรื่องออเดอร์ #\(about) " } }
-        .liveRoom("/team-chat/ws", enabled: session.isLoggedIn) { await load() }
+        .liveRoom("/team-chat/ws", enabled: session.isLoggedIn, peerTyping: $peerTyping, draft: text) { await load() }
         .sensoryFeedback(.impact(weight: .light), trigger: sentCount)
         .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
     }
@@ -82,6 +83,7 @@ struct TeamChatView: View {
                                     .id(m.id)
                             }
                         }
+                        if peerTyping, !asking { TypingBubble(name: Self.name).id("typing") }
                         if let info, !info.open { RateCaseCard(info: info, send: { s, n in Task { await rate(info.no, s, n) } }, busy: busy).id("rate\(info.no)") }
                         if asking, let help { HelpMenuView(topics: help) { topic = $0 }.id("help") }
                     } else if error == nil {
@@ -95,6 +97,7 @@ struct TeamChatView: View {
             }
             .defaultScrollAnchor(messages?.isEmpty == false ? .bottom : .top)
             .scrollDismissesKeyboard(.interactively)
+            .onChange(of: peerTyping) { _, on in if on { withAnimation { proxy.scrollTo("typing", anchor: .bottom) } } }
             .onChange(of: messages?.count) { _, _ in
                 if asking { withAnimation { proxy.scrollTo("help", anchor: .bottom) } } else if let last = messages?.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
             }

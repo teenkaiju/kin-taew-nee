@@ -51,7 +51,7 @@ export function PhoneAccount({ user, me, summary, invite, counts, problemHref, r
               </span>
               <span className="txt">
                 <strong>{name}</strong>
-                <span>{user.is_demo ? t("บัญชีทดลอง") : VIA[user.via ?? ""] ? t("เข้าด้วย {0}", { 0: VIA[user.via ?? ""] }) : user.email}</span>
+                <span>{user.is_demo ? t("บัญชีทดลอง") : VIA[user.via ?? ""] ? t("เข้าสู่ระบบด้วย {0}", { 0: VIA[user.via ?? ""] }) : user.email}</span>
               </span>
               {!user.is_demo && (
                 <Link href="/account/profile" className="ph-link" aria-label={t("แก้ไขโปรไฟล์")}>

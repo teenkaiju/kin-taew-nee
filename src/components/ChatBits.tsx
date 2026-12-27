@@ -1,5 +1,5 @@
 /** ชิ้นส่วนที่ใช้ร่วมกันของห้องแชทและหน้ารวมแชท: ใครพิมพ์ล่าสุด และสถานะส่งแล้ว/อ่านแล้ว */
-import { t } from "@/lib/i18n.ts";
+import { locale, t } from "@/lib/i18n.ts";
 
 /** ✓ = ส่งแล้ว · ✓✓ = อ่านแล้ว · มีคำกำกับเสมอ ไม่ใช้สีหรือรูปอย่างเดียว */
 export function Receipt({ read, word = true }: { read: boolean; word?: boolean }) {
@@ -63,6 +63,31 @@ export function Sending({ body }: { body: string }) {
     <div className="kc-msg mine">
       <span className="kc-bub">{body}</span>
       <span className="kc-meta">{t("กำลังส่ง")}</span>
+    </div>
+  );
+}
+
+/** ป้ายวันคั่นข้อความ: วันนี้ · เมื่อวาน · วันที่ */
+export function dayLabel(sec: number) {
+  const d = new Date(sec * 1000);
+  const today = new Date();
+  const y = new Date();
+  y.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return t("วันนี้");
+  if (d.toDateString() === y.toDateString()) return t("เมื่อวาน");
+  return d.toLocaleDateString(locale(), { day: "numeric", month: "short" });
+}
+
+/** อีกฝั่งกำลังพิมพ์ */
+export function TypingDots({ name }: { name: string }) {
+  return (
+    <div className="kc-msg an-in">
+      <span className="kc-bub kc-typing" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      <span className="sr-only">{t("{name} กำลังพิมพ์", { name })}</span>
     </div>
   );
 }

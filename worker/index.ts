@@ -97,7 +97,11 @@ app.use("*", demoGuard);
 // กัน CSRF, จำกัดขนาดคำขอ, จำกัดอัตรารวม (กันยิงถล่ม) — ดู docs/SECURITY.md
 app.use("*", csrfGuard);
 app.use("*", bodyLimit);
-app.use("*", rateLimit("global", 300, 300));
+// แชทไม่จำกัดจำนวนข้อความและรูป จำกัดแค่ขนาดรูป (PRODUCT-RULES) จึงไม่นับรวมกับคำขออื่น
+const CHAT_SEND =
+  /^\/api\/(?:shop\/support|team-chat|admin\/support\/[^/]+|admin\/team-chats\/[^/]+|orders\/[^/]+|shop\/asks\/[^/]+)\/(?:messages(?:\/photo)?|photo)$|^\/api\/shops\/[^/]+\/ask$/;
+const globalLimit = rateLimit("global", 300, 300);
+app.use("*", (c, next) => (CHAT_SEND.test(c.req.path) ? next() : globalLimit(c, next)));
 // โหมดปิดปรับปรุง: ปิดการสร้างออเดอร์ใหม่ (ดู services/maintenance.ts)
 app.use("*", maintenanceGuard);
 // แชทเรียลไทม์: อะไรก็ตามที่เปลี่ยนออเดอร์ (ข้อความ รูป การ์ด สถานะ) สำเร็จ → บอกห้องแชทให้แอปที่เปิดอยู่โหลดใหม่ทันที

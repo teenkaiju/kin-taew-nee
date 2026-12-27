@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, timeTH } from "@/lib/api.ts";
 import { locale, t } from "@/lib/i18n.ts";
-import { Receipt, receiptMarks } from "@/components/ChatBits.tsx";
+import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/components/ChatBits.tsx";
+import type { LiveRoom } from "@/lib/chat-socket.ts";
 import type { HelpTopic } from "../../shared/help-topics.ts";
 import { CaseCard, HelpMenu, RateCase, type CaseInfo } from "./CaseHelp.tsx";
 
@@ -50,6 +51,7 @@ export function SupportThread({
   tools,
   onUnsend,
   peerSeen,
+  live,
 }: {
   title: string;
   sub?: string;
@@ -71,6 +73,8 @@ export function SupportThread({
   tools?: (done: () => void, fail: (m: string | null) => void, write: (text: string) => void) => ReactNode;
   /** เวลาที่อีกฝั่งเปิดอ่านล่าสุด · ไม่ส่งมา = ไม่บอกสถานะอ่าน */
   peerSeen?: number;
+  /** สายสดของห้อง: อีกฝั่งกำลังพิมพ์ และบอกว่าเรากำลังพิมพ์ */
+  live?: LiveRoom;
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -95,7 +99,7 @@ export function SupportThread({
     // มีเมนูช่วยเหลือ: ให้เห็นหัวเมนู ไม่ใช่ท้ายเมนู
     const top = asking && helpRef.current ? helpRef.current.offsetTop - el.offsetTop - 8 : el.scrollHeight;
     el.scrollTo({ top });
-  }, [messages?.length, asking, ghost]);
+  }, [messages?.length, asking, ghost, live?.peerTyping]);
 
   async function send() {
     const body = text.trim();
@@ -119,6 +123,10 @@ export function SupportThread({
   const said = (messages ?? []).filter((m) => m.sender !== "system");
   const marks = receiptMarks(peerSeen === undefined ? [] : said, (m) => peerSeen! >= m.created_at);
   const mark = (m: SupportMsg) => (m.mine ? marks.get(said.indexOf(m)) : undefined);
+  /** ข้อความถัดไปของคนเดียวกันในนาทีเดียวกัน: เวลาขึ้นที่ตัวท้ายตัวเดียว */
+  const joined = (m: SupportMsg, next?: SupportMsg) =>
+    next?.sender !== "system" && sameGroup(m, next) && m.author_name === next?.author_name && mark(m) === undefined;
+  let day = "";
 
   return (
     <section className="chat" aria-label={title}>
@@ -129,43 +137,60 @@ export function SupportThread({
       <div className="chat-list" ref={listRef} role="log" aria-live="polite">
         {messages === null && <div className="small muted">{t("กำลังโหลด…")}</div>}
         {messages?.length === 0 && !asking && <div className="small muted chat-empty">{t("ยังไม่มีข้อความ")}</div>}
-        {messages?.map((m) =>
-          m.sender === "system" ? (
-            <div key={m.id} className="small muted" style={{ alignSelf: "center", textAlign: "center" }}>
-              {t(m.body)} · {timeTH(m.created_at)}
-            </div>
-          ) : (
-            <div key={m.id} className={`bubble ${m.mine ? "mine" : ""}${m.kind === "unsent" ? " unsent" : ""}`}>
-              {onUnsend && m.mine && m.kind !== "unsent" && Date.now() / 1000 - m.created_at < 86400 && (
-                <button type="button" className="bubble-undo" onClick={() => onUnsend(m)}>
-                  {t("ยกเลิกข้อความ")}
-                </button>
-              )}
-              {!m.mine && m.author_name && (
-                <span className="small" style={{ fontWeight: 600 }}>
-                  {m.author_name}
-                </span>
-              )}
-              {m.kind === "image" && photoPath ? (
-                <a className="chat-photo" href={`${photoPath}/${m.id}`} target="_blank" rel="noreferrer">
-                  <img src={`${photoPath}/${m.id}`} alt={t("รูปในแชท")} loading="lazy" />
-                </a>
-              ) : (
-                (m.meta && <CaseCard kind={m.kind} meta={m.meta} />) || <span>{m.kind === "unsent" ? t(m.body) : m.body}</span>
-              )}
-              <time className="small">
-                {timeTH(m.created_at)}
-                {mark(m) !== undefined && <Receipt read={mark(m)!} />}
-              </time>
-            </div>
-          )
-        )}
+        {messages?.flatMap((m, i) => {
+          const d = new Date(m.created_at * 1000).toDateString();
+          const first = d !== day;
+          day = d;
+          const before = messages[i - 1];
+          const follows = !first && !!before && before.sender !== "system" && joined(before, m);
+          const line =
+            m.sender === "system" ? (
+              <div key={m.id} className="small muted" style={{ alignSelf: "center", textAlign: "center" }}>
+                {t(m.body)} · {timeTH(m.created_at)}
+              </div>
+            ) : (
+              <div key={m.id} className={`bubble ${m.mine ? "mine" : ""}${m.kind === "unsent" ? " unsent" : ""}${joined(m, messages[i + 1]) ? " joined" : ""}`}>
+                {onUnsend && m.mine && m.kind !== "unsent" && Date.now() / 1000 - m.created_at < 86400 && (
+                  <button type="button" className="bubble-undo" onClick={() => onUnsend(m)}>
+                    {t("ยกเลิกข้อความ")}
+                  </button>
+                )}
+                {!m.mine && m.author_name && !follows && (
+                  <span className="small" style={{ fontWeight: 600 }}>
+                    {m.author_name}
+                  </span>
+                )}
+                {m.kind === "image" && photoPath ? (
+                  <a className="chat-photo" href={`${photoPath}/${m.id}`} target="_blank" rel="noreferrer">
+                    <img src={`${photoPath}/${m.id}`} alt={t("รูปในแชท")} loading="lazy" />
+                  </a>
+                ) : (
+                  (m.meta && <CaseCard kind={m.kind} meta={m.meta} />) || <span>{m.kind === "unsent" ? t(m.body) : m.body}</span>
+                )}
+                {!joined(m, messages[i + 1]) && (
+                  <time className="small">
+                    {timeTH(m.created_at)}
+                    {mark(m) !== undefined && <Receipt read={mark(m)!} />}
+                  </time>
+                )}
+              </div>
+            );
+          return first
+            ? [
+                <div key={`d-${d}`} className="kc-day">
+                  {dayLabel(m.created_at)}
+                </div>,
+                line,
+              ]
+            : [line];
+        })}
         {ghost && (
           <div className="bubble mine">
             <span>{ghost}</span>
             <time className="small">{t("กำลังส่ง")}</time>
           </div>
         )}
+        {live?.peerTyping && <TypingDots name={title} />}
         {(asking || (caseInfo && !caseInfo.open && ratePath)) && (
           <div className="ch-wrap" ref={helpRef}>
             {caseInfo && !caseInfo.open && ratePath && <RateCase key={caseInfo.no} k={caseInfo} path={ratePath} onDone={onSent} />}
@@ -231,7 +256,10 @@ export function SupportThread({
               className="input"
               value={text}
               maxLength={1000}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                live?.typing(e.target.value);
+              }}
               placeholder={placeholder}
               aria-label={placeholder}
             />

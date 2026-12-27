@@ -1,4 +1,4 @@
-import { Receipt, receiptMarks, sameGroup } from "@/components/ChatBits.tsx";
+import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/components/ChatBits.tsx";
 import { ShopChatMenu, SWAP_OK } from "@/components/ShopChatMenu.tsx";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
@@ -110,17 +110,6 @@ export const KC_ICON = {
   bellOff: "M6 9a6 6 0 0 1 .5-2.4M9.5 3.6A6 6 0 0 1 18 9c0 6 3 8 3 8H8M3 17h2M10 21a2 2 0 0 0 4 0M3 3l18 18",
 };
 export const kcIcon = (name: keyof typeof KC_ICON, size = 22) => svg(KC_ICON[name], size);
-
-/** ป้ายวันคั่นข้อความ: วันนี้ · เมื่อวาน · วันที่ */
-export function dayLabel(sec: number) {
-  const d = new Date(sec * 1000);
-  const today = new Date();
-  const y = new Date();
-  y.setDate(today.getDate() - 1);
-  if (d.toDateString() === today.toDateString()) return t("วันนี้");
-  if (d.toDateString() === y.toDateString()) return t("เมื่อวาน");
-  return d.toLocaleDateString(locale(), { day: "numeric", month: "short" });
-}
 
 /**
  * ห้องแชทของออเดอร์ (ใช้ทั้งลูกค้าและร้าน) ตามแคนวาส "ระบบแชท" — ข้อความเด้งทันทีผ่านสายเรียลไทม์ (สำรอง: ดึงเองเป็นระยะ)
@@ -634,17 +623,7 @@ export function ChatPanel({
       </div>
     );
   }
-  if (open && peerTyping)
-    rows.push(
-      <div key="typing" className="kc-msg an-in">
-        <span className="kc-bub kc-typing" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </span>
-        <span className="sr-only">{t("{name} กำลังพิมพ์", { name: me === "shop" ? peerName : t("ร้าน") })}</span>
-      </div>
-    );
+  if (open && peerTyping) rows.push(<TypingDots key="typing" name={me === "shop" ? peerName : t("ร้าน")} />);
 
   const canExtra = !!shopId && !!order && EXTRA_OK.includes(order.status);
   const isCustomer = me === "customer";

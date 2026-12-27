@@ -99,8 +99,9 @@ export default function AdminApp({ path }: { path: string }) {
   // มีร้านหรือลูกค้าทักมา: รายการแชทขึ้นทันที ตัวเลขในเมนูตามมาในไม่กี่วินาที
   const late = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useChatSocket("/admin/support-live/ws", allowed && !me?.demo_admin, (ev) => {
-    if (ev.t !== "changed") return;
+    if (ev.t !== "changed" && ev.t !== "seen") return;
     dispatchEvent(new Event(INBOX_EVENT));
+    if (ev.t === "seen") return;
     clearTimeout(late.current);
     late.current = setTimeout(load, 1500);
   });

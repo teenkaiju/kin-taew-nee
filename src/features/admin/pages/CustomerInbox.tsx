@@ -11,7 +11,15 @@ import { DeleteChat, unsend } from "../components/RoomActions.tsx";
 import { ChatTools } from "../components/ChatTools.tsx";
 import { CaseBar, type CaseCols } from "../components/CaseBits.tsx";
 
-export type CustomerThread = { user_id: string; user_name: string; last_at: number; last_body: string | null; unread: number } & CaseCols;
+export type CustomerThread = {
+  user_id: string;
+  user_name: string;
+  last_at: number;
+  last_body: string | null;
+  last_mine?: number;
+  last_read?: number;
+  unread: number;
+} & CaseCols;
 type CustomerMsg = {
   id: string;
   sender: "customer" | "team" | "system";
@@ -21,7 +29,7 @@ type CustomerMsg = {
   created_at: number;
   mine: boolean;
 };
-type Detail = { user: { id: string; name: string; suspended: boolean }; messages: CustomerMsg[]; case?: CaseInfo; now: number };
+type Detail = { user: { id: string; name: string; suspended: boolean }; messages: CustomerMsg[]; peer_seen_at?: number; case?: CaseInfo; now: number };
 
 /** ห้องของลูกค้าในหน้าแชท: ลูกค้าทักทีมงานจากแอป · ข้อความเก็บ 90 วัน */
 export function CustomerPane({ userId, onChange, onGone }: { userId: string; onChange: () => void; onGone: () => void }) {
@@ -40,7 +48,7 @@ export function CustomerPane({ userId, onChange, onGone }: { userId: string; onC
   useEffect(() => {
     load().then(onChange);
   }, [load, onChange]);
-  useLiveRoom(`/admin/team-chats/${encodeURIComponent(userId)}/ws`, load);
+  const live = useLiveRoom(`/admin/team-chats/${encodeURIComponent(userId)}/ws`, load);
   async function close() {
     setBusy(true);
     try {
@@ -68,6 +76,8 @@ export function CustomerPane({ userId, onChange, onGone }: { userId: string; onC
       <SupportThread
         title={d.user.name}
         messages={d.messages.map((m) => (m.kind === "system" ? { ...m, sender: "system" as const } : m))}
+        peerSeen={d.peer_seen_at}
+        live={live}
         photoPath={`/api/admin/team-chats/${userId}/photos`}
         onUnsend={(m) => unsend(`/admin/team-chats/${userId}`, m, load)}
         tools={(done, fail, write) => <ChatTools side="customer" id={userId} done={done} fail={fail} write={write} />}

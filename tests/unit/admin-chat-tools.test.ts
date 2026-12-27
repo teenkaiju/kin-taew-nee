@@ -16,12 +16,17 @@ const ctx = { waitUntil: (p: Promise<unknown>) => jobs.push(p), passThroughOnExc
 let raw: ReturnType<typeof makeD1>["raw"];
 let env: Record<string, unknown>;
 let rooms: string[];
+let signals: string[];
 
 beforeEach(async () => {
   const db = makeD1();
   raw = db.raw;
   rooms = [];
-  const CHAT = { idFromName: (n: string) => n, get: (n: string) => ({ signal: async () => void rooms.push(n) }) };
+  signals = [];
+  const CHAT = {
+    idFromName: (n: string) => n,
+    get: (n: string) => ({ signal: async (ev: { t: string }) => void (rooms.push(n), signals.push(`${n}:${ev.t}`)) }),
+  };
   env = { DB: db.d1, CHAT, APP_URL: CUS, ADMIN_EMAILS: "", DEV_LOGIN: "false", DATA_KEY: Buffer.alloc(32, 7).toString("base64") };
   const t = Math.floor(Date.now() / 1000);
   for (const u of ["own", "cus", "adm"]) {
@@ -55,6 +60,30 @@ for (const side of ["shop", "customer"] as const) {
   const say = (body: string) =>
     side === "shop" ? call(SHOP, "own", "POST", "/shop/support/messages", { body }) : call(CUS, "cus", "POST", "/team-chat/messages", { body });
   const live = side === "shop" ? "support:s1" : "team:cus";
+
+  test(`อ่านแล้ว (${side}): แอดมินเห็นว่าอีกฝั่งเปิดอ่านหรือยัง ทั้งในห้องและในรายการ`, async () => {
+    const list = async () => (await call(ADMIN, "adm", "GET", side === "shop" ? "/admin/support" : "/admin/team-chats")).threads[0];
+    await call(ADMIN, "adm", "POST", `${room}/messages`, { body: "สวัสดีครับ" });
+    let d = await call(ADMIN, "adm", "GET", room);
+    assert.ok(d.peer_seen_at < d.messages.at(-1).created_at, "ยังไม่อ่าน");
+    assert.deepEqual([(await list()).last_mine, (await list()).last_read], [1, 0]);
+    signals = [];
+    await theirs();
+    assert.ok(signals.includes(`${live}:seen`), "ห้องได้สัญญาณอ่านแล้ว");
+    assert.ok(signals.includes("admin-inbox:seen"), "รายการแชทได้ด้วย");
+    d = await call(ADMIN, "adm", "GET", room);
+    assert.ok(d.peer_seen_at >= d.messages.at(-1).created_at, "อ่านแล้ว");
+    assert.equal((await list()).last_read, 1);
+    await say("ขอบคุณค่ะ");
+    assert.equal((await list()).last_mine, 0);
+  });
+
+  test(`ส่งไม่จำกัดและไม่กรองคำ (${side}): 320 ข้อความติดกันผ่านหมด`, async () => {
+    for (let i = 0; i < 320; i++) await say(`เหี้ย ${i}`);
+    const d = await theirs();
+    assert.equal(d.messages.filter((m: { mine: boolean }) => m.mine).length, 320);
+    assert.equal(d.messages.at(-1).body, "เหี้ย 319");
+  });
 
   test(`ยกเลิกข้อความ (${side}): อีกฝั่งเห็นว่ายกเลิก ไม่เห็นข้อความเดิม`, async () => {
     await say("สวัสดี");

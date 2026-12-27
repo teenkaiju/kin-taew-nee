@@ -1,10 +1,10 @@
 import { openChat, openChatRows, sealChat } from "../lib/chat-crypt.ts";
-import { chatSignal } from "../lib/chat-signal.ts";
 import type { Env } from "../types.ts";
 import { newId, now } from "./auth.ts";
 import { caseCols, CLOSED_TEXT, closeCase, inboxCase, touchCase } from "./cases.ts";
 import { notify } from "./notify.ts";
-import { teamRoom, teamRoomChanged } from "./live-room.ts";
+import { CHAT_SHOW } from "../lib/chat-signal.ts";
+import { roomSeen, teamRoom, teamRoomChanged } from "./live-room.ts";
 
 /**
  * แชทลูกค้ากับทีมงาน (ลูกค้า: /api/team-chat · แอดมิน: /api/admin/team-chats)
@@ -28,12 +28,12 @@ export const dropNote = (env: Env, userId: string, kind: "support" | "team_chat"
     .bind(userId, kind, at - 3, at + 5)
     .run();
 
-/** 200 ข้อความล่าสุด เก่า → ใหม่ */
+/** ข้อความล่าสุด เก่า → ใหม่ */
 export async function teamMessages(env: Env, userId: string, after = 0): Promise<TeamMsg[]> {
   const { results } = await env.DB.prepare(
     `SELECT m.id, m.sender, u.name AS author_name, m.body, m.kind, m.created_at
      FROM team_messages m LEFT JOIN users u ON u.id = m.author_id
-     WHERE m.user_id = ? AND m.created_at > ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT 200`
+     WHERE m.user_id = ? AND m.created_at > ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ${CHAT_SHOW}`
   )
     .bind(userId, after)
     .all<TeamMsg>();
@@ -48,7 +48,7 @@ export async function postTeamMessage(
   authorId: string | null,
   body: string,
   at: number,
-  opt: { topic?: unknown; closing?: boolean; photo?: string } = {}
+  opt: { topic?: unknown; closing?: boolean; photo?: string; later?: (p: Promise<unknown>) => void } = {}
 ) {
   const before = await env.DB.prepare("SELECT last_at, last_customer_at, last_team_at, seen_customer, seen_team FROM team_threads WHERE user_id = ?")
     .bind(userId)
@@ -79,7 +79,9 @@ export async function postTeamMessage(
            ON CONFLICT(user_id) DO UPDATE SET last_at = ?2, last_team_at = ?2, seen_team = ?2`
     ).bind(userId, t),
   ]);
-  await teamRoomChanged(env, teamRoom(userId));
+  const told = teamRoomChanged(env, teamRoom(userId));
+  if (opt.later) opt.later(told);
+  else await told;
   const waiting = before ? (mine ? before.last_customer_at > before.seen_team : before.last_team_at > before.seen_customer) : false;
   return { id, at: t, first: !waiting };
 }
@@ -108,7 +110,7 @@ export async function closeTeamCase(env: Env, userId: string, by: string): Promi
 export async function markTeamSeen(env: Env, userId: string, who: TeamSender, upTo: number) {
   const [seen, last] = who === "customer" ? ["seen_customer", "last_team_at"] : ["seen_team", "last_customer_at"];
   const r = await env.DB.prepare(`UPDATE team_threads SET ${seen} = ?1 WHERE user_id = ?2 AND ${seen} < ?1 AND ${last} > ${seen}`).bind(upTo, userId).run();
-  if (r.meta.changes) await chatSignal(env, teamRoom(userId), { t: "seen", role: who }, who);
+  if (r.meta.changes) await roomSeen(env, teamRoom(userId), who);
 }
 
 /** จำนวนข้อความจากทีมงานที่ลูกค้ายังไม่อ่าน · ปกติ (ไม่มีของใหม่) อ่านแถวเดียว */
@@ -150,11 +152,23 @@ export async function teamThreads(env: Env) {
   const { results } = await env.DB.prepare(
     `SELECT th.user_id, u.name AS user_name, th.last_at, (th.last_customer_at > th.seen_team) AS waiting,
        (SELECT body FROM team_messages m WHERE m.user_id = th.user_id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_body,
+       (SELECT sender FROM team_messages m WHERE m.user_id = th.user_id ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) = 'team' AS last_mine,
+       th.seen_customer >= th.last_at AS last_read,
        (SELECT COUNT(*) FROM team_messages m WHERE m.user_id = th.user_id AND m.created_at > th.seen_team AND m.sender = 'customer') AS unread,
        ${caseCols("customer", "th.user_id")}
      FROM team_threads th JOIN users u ON u.id = th.user_id WHERE th.last_at > th.cleared_team
      ORDER BY waiting DESC, th.last_at DESC LIMIT 200`
-  ).all<{ user_id: string; user_name: string; last_at: number; waiting: number; last_body: string | null; unread: number; case_topic: string | null }>();
+  ).all<{
+    user_id: string;
+    user_name: string;
+    last_at: number;
+    waiting: number;
+    last_body: string | null;
+    last_mine: number;
+    last_read: number;
+    unread: number;
+    case_topic: string | null;
+  }>();
   return (await openChatRows(env, results, "last_body")).map(({ waiting: _w, last_body, ...r }) => ({
     ...inboxCase("customer", r),
     last_body: last_body ? teamPreview(last_body) : null,

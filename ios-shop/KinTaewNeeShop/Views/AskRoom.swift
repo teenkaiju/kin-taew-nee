@@ -38,6 +38,7 @@ struct AskRoom: View {
     @State private var data: AskResponse?
     @State private var text = ""
     @State private var busy = false
+    @State private var peerTyping = false
     @State private var error: String?
 
     private var name: String { data?.customerName ?? store.asks.first { $0.id == id }?.customerName ?? "ลูกค้า" }
@@ -60,6 +61,7 @@ struct AskRoom: View {
                             let joined = marks[m.id] == nil && next.map { sameGroup(m.mine, m.createdAt, $0.mine, $0.createdAt) } == true
                             say(m, joined: joined, read: marks[m.id]).padding(.bottom, joined ? -8 : 0)
                         }
+                        if peerTyping { TypingBubble(name: name) }
                     } else {
                         LoadingOrError(error: error) { await load() }
                     }
@@ -71,6 +73,7 @@ struct AskRoom: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
+            .onChange(of: peerTyping) { _, on in if on { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } } }
             .onChange(of: data?.messages.count) { old, _ in
                 if old == nil { DispatchQueue.main.async { proxy.scrollTo("end", anchor: .bottom) } }
                 else { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } }
@@ -89,7 +92,7 @@ struct AskRoom: View {
                 }
             }
         }
-        .liveRoom("/shop/asks/\(id)/ws") { await load() }
+        .liveRoom("/shop/asks/\(id)/ws", peerTyping: $peerTyping, draft: text) { await load() }
     }
 
     private func say(_ m: AskMessage, joined: Bool, read: Bool?) -> some View {

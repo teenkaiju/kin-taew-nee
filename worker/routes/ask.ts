@@ -17,7 +17,6 @@ import { postTeamMessage } from "../services/team-chat.ts";
 import { ASK_KEEP_SEC, askMessages, askOf, clearAsk, markAskSeen, postAsk, shopAsk } from "../services/ask.ts";
 import { postSupport } from "./support.ts";
 import { shortName } from "./engage.ts";
-import { maskBadWords } from "../../shared/clean-words.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 
 const textOf = async (c: Context<AppEnv>, key: "body" | "reason") => {
@@ -71,7 +70,7 @@ const readNotes = (c: Context<AppEnv>, url: string) =>
     .bind(now(), c.var.user!.id, url)
     .run();
 
-ask.post("/shops/:id/ask", requireUser, rateLimit("ask", 20, 60), async (c) => {
+ask.post("/shops/:id/ask", requireUser, async (c) => {
   const s = await shopOf(c);
   if (!s) return c.json({ error: "ไม่พบร้าน" }, 404);
   const user = c.var.user!;
@@ -80,11 +79,10 @@ ask.post("/shops/:id/ask", requireUser, rateLimit("ask", 20, 60), async (c) => {
   if (s.owner_id === user.id) return c.json({ error: "นี่คือร้านของคุณเอง" }, 409);
   if (await isCustomerBlocked(c.env, s.id, user.id)) return c.json({ error: "ร้านนี้ไม่รับข้อความจากบัญชีของคุณ", code: "blocked_by_shop" }, 403);
   if (await isShopBlocked(c.env, user.id, s.id)) return c.json({ error: "คุณบล็อกร้านนี้อยู่ ยกเลิกบล็อกก่อนส่งข้อความ", code: "blocked" }, 403);
-  const body = maskBadWords(await textOf(c, "body"));
+  const body = await textOf(c, "body");
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อน" }, 400);
   const t = now();
   const r = await postAsk(c.env, s.id, user.id, "customer", body, t, isShopOpen(s, t) ? null : s.chat_auto_reply?.trim());
-  if ("error" in r) return c.json(r, 409);
   const name = user.nickname?.trim() || shortName(user.name);
   if (r.first)
     c.executionCtx.waitUntil(
@@ -169,16 +167,15 @@ shopAskRoutes.get("/asks/:id", async (c) => {
   });
 });
 
-shopAskRoutes.post("/asks/:id/messages", rateLimit("chat", 20, 60), async (c) => {
+shopAskRoutes.post("/asks/:id/messages", async (c) => {
   const r = await room(c);
   if (!r) return c.json({ error: "ไม่พบแชท" }, 404);
   const { chat } = r;
   if (await isShopBlocked(c.env, chat.customer_id, chat.shop_id)) return c.json({ error: "ลูกค้าบล็อกร้านนี้ ส่งข้อความหาลูกค้าไม่ได้", code: "blocked" }, 403);
   if (await isCustomerBlocked(c.env, chat.shop_id, chat.customer_id)) return c.json({ error: "ร้านบล็อกลูกค้าคนนี้อยู่" }, 403);
-  const body = maskBadWords(await textOf(c, "body"));
+  const body = await textOf(c, "body");
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อน" }, 400);
   const sent = await postAsk(c.env, chat.shop_id, chat.customer_id, "shop", body, now());
-  if ("error" in sent) return c.json(sent, 409);
   if (sent.first) {
     const s = await c.env.DB.prepare("SELECT name FROM shops WHERE id = ?").bind(chat.shop_id).first<{ name: string }>();
     c.executionCtx.waitUntil(

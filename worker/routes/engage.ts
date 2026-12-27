@@ -26,7 +26,7 @@ import { chatInsert, chatPending, extraView, orderCardMeta, type ExtraRow } from
 import { getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
 import type { AppEnv, Env, Order } from "../types.ts";
 import { shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
-import { chatSignal } from "../lib/chat-signal.ts";
+import { CHAT_SHOW, chatSignal } from "../lib/chat-signal.ts";
 import { isOwnOrigin } from "../services/security.ts";
 import { problemChatState } from "../services/problems.ts";
 import { AUTO_HIDDEN, reviewRules, tellHeld } from "../services/review-rules.ts";
@@ -78,7 +78,8 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
   const seenBefore = (role === "shop" ? order.chat_seen_shop : order.chat_seen_customer) ?? 0;
   const [{ results }, { results: extraRows }, blockedRaw] = await Promise.all([
     c.env.DB.prepare(
-      "SELECT id, sender, body, created_at, kind, meta FROM order_messages WHERE order_id = ? AND created_at > ? ORDER BY created_at, id LIMIT 200"
+      `SELECT * FROM (SELECT id, sender, body, created_at, kind, meta FROM order_messages WHERE order_id = ? AND created_at > ?
+       ORDER BY created_at DESC, id DESC LIMIT ${CHAT_SHOW}) ORDER BY created_at, id`
     )
       .bind(order.id, cleared)
       .all<{ id: string; sender: string; body: string; created_at: number; kind: string; meta: string | null }>(),
@@ -138,7 +139,7 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
   });
 });
 
-engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), async (c) => {
+engage.post("/orders/:id/messages", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
   if (!found || found.role === "admin") return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const { order, shop, role } = found;
@@ -151,7 +152,7 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
   const sender = role === "shop" ? "shop" : "customer";
   // การ์ด: order = ส่งออเดอร์ · arrived = ถึงร้านแล้ว (ลูกค้าเท่านั้น) · pickup = จุดรับของ (ส่งได้ทั้งสองฝั่ง)
   const kind = b.kind === "pickup" || (sender === "customer" && (b.kind === "order" || b.kind === "arrived")) ? b.kind : "text";
-  let body = typeof b.body === "string" ? maskBadWords(b.body.trim().slice(0, 500)) : "";
+  let body = typeof b.body === "string" ? b.body.trim().slice(0, 500) : "";
   let meta: unknown = null;
   if (kind === "order") {
     const oid = typeof b.order_id === "string" ? b.order_id : order.id;
@@ -165,7 +166,7 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
     meta = { code: order.code, pickup_code: order.pickup_code ?? null };
     body = order.pickup_code ? `ถึงร้านแล้ว · รหัสรับ ${order.pickup_code}` : `ถึงร้านแล้ว · ออเดอร์ #${order.code}`;
   } else if (kind === "pickup") {
-    const note = typeof b.note === "string" ? maskBadWords(b.note.trim().slice(0, 140)) : "";
+    const note = typeof b.note === "string" ? b.note.trim().slice(0, 140) : "";
     const lat = Number(b.lat);
     const lng = Number(b.lng);
     const hasPos = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && b.lat != null && b.lng != null;
@@ -174,8 +175,6 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
     body = `จุดรับของ: ${note || "ตำแหน่งที่แชร์"}`;
   }
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อน" }, 400);
-  const count = await c.env.DB.prepare("SELECT COUNT(*) n FROM order_messages WHERE order_id = ?").bind(order.id).first<{ n: number }>();
-  if ((count?.n ?? 0) >= 200) return c.json({ error: "ข้อความในออเดอร์นี้เต็มแล้ว โทรหากันแทน" }, 409);
   const t = nextAt(order);
   const id = newId();
   await c.env.DB.batch([
@@ -191,9 +190,9 @@ engage.post("/orders/:id/messages", requireUser, rateLimit("chat", 20, 60), asyn
     c.env.DB.prepare(
       `UPDATE orders SET ${sender === "shop" ? "chat_seen_shop" : "chat_seen_customer"} = ?, ${sender === "shop" ? "typing_shop_at" : "typing_customer_at"} = 0${KEEP_UNPAID_CHAT} WHERE id = ?`
     ).bind(t, t, order.id),
+    // ร้านตอบในแชท → เรื่องแจ้งปัญหาที่เปิดอยู่ไม่ต้องส่งต่อทีมงาน
+    ...(sender === "shop" ? [markShopReplied(c.env, order.id, t)] : []),
   ]);
-  // ร้านตอบในแชท → เรื่องแจ้งปัญหาที่เปิดอยู่ไม่ต้องส่งต่อทีมงาน
-  if (sender === "shop") await markShopReplied(c.env, order.id, t).run();
   const preview = body.length > 80 ? `${body.slice(0, 80)}…` : body;
   c.executionCtx.waitUntil(notifyChat(c.env, order, shop, sender, [preview, preview]));
   // ร้านปิดอยู่และตั้งข้อความตอบอัตโนมัติไว้: ตอบลูกค้าให้ (ไม่เกินชั่วโมงละครั้งต่อออเดอร์)
@@ -296,25 +295,18 @@ function notifyChat(env: Env, order: Order, shop: { id: string; owner_id: string
 }
 
 // ---------- รูปในแชท ----------
-/** รูปแชทต่อออเดอร์ (กันเต็มที่เก็บ) */
-const CHAT_PHOTO_MAX = 30;
 /** ขนาดไฟล์สูงสุดต่อรูป: แอปย่อเป็น WebP 1280px ก่อนส่ง (ปกติไม่เกิน 300 KB) */
 const CHAT_PHOTO_BYTES = 3 * 1024 * 1024;
 const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
 /** ส่งรูปในแชท (ลูกค้าหรือร้าน): เก็บแบบเข้ารหัสใน chat/{orderId}/ ลบพร้อมแชท 24 ชม. หลังออเดอร์ปิด */
-engage.post("/orders/:id/messages/photo", requireUser, rateLimit("chat_photo", 10, 60), async (c) => {
+engage.post("/orders/:id/messages/photo", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
   if (!found || found.role === "admin") return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const { order, shop, role } = found;
   if ((await chatGate(c.env, order)).closed) return c.json({ error: "ออเดอร์จบเกิน 24 ชม. แล้ว ส่งรูปไม่ได้" }, 409);
   if (role === "shop" && (await isShopBlocked(c.env, order.customer_id, shop.id)))
     return c.json({ error: "ลูกค้าบล็อกร้านนี้ ส่งข้อความหาลูกค้าไม่ได้", code: "blocked" }, 403);
-  const count = await c.env.DB.prepare("SELECT COUNT(*) n, SUM(CASE WHEN kind = 'image' THEN 1 ELSE 0 END) photos FROM order_messages WHERE order_id = ?")
-    .bind(order.id)
-    .first<{ n: number; photos: number | null }>();
-  if ((count?.n ?? 0) >= 200) return c.json({ error: "ข้อความในออเดอร์นี้เต็มแล้ว โทรหากันแทน" }, 409);
-  if ((count?.photos ?? 0) >= CHAT_PHOTO_MAX) return c.json({ error: `ส่งรูปในออเดอร์นี้ครบ ${CHAT_PHOTO_MAX} รูปแล้ว` }, 409);
   const up = await readImageUpload(c, Math.min(CHAT_PHOTO_BYTES, maxSlipBytes(c.env)));
   if ("error" in up) return c.json({ error: up.error }, 400);
   const sender = role === "shop" ? "shop" : "customer";
