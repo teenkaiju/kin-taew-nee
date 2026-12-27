@@ -7,9 +7,9 @@ import { usePolling } from "@/lib/polling.ts";
 import { useLiveRoom } from "@/lib/chat-socket.ts";
 import { INBOX_EVENT } from "../lib/inbox.ts";
 import { useNarrow } from "@/lib/use-narrow.ts";
-import { HelpEditLog, SupportThread, dayTime, useMinutesLeft, type HelpEdit, type HelpGrant, type SupportMsg } from "@/components/SupportThread.tsx";
+import { SupportThread, dayTime, useMinutesLeft, type HelpEdit, type HelpGrant, type SupportMsg } from "@/components/SupportThread.tsx";
 import { t } from "@/lib/i18n.ts";
-import { PageHead } from "../components/AdminLayout.tsx";
+import { Icon, PageHead } from "../components/AdminLayout.tsx";
 import { span } from "../components/Overview.tsx";
 import type { CaseInfo } from "@/components/CaseHelp.tsx";
 import { BoxPills, CaseBar, CaseTag, inBox, type Box, type CaseCols } from "../components/CaseBits.tsx";
@@ -127,6 +127,18 @@ export default function SupportPage() {
     ["customer", t("ลูกค้า"), waiting("customer")],
   ];
 
+  const notes = id && <TeamNotes key={open} compact={narrow} side={side === "shop" ? "shop" : "customer"} id={id} />;
+  // มือถือ: เปิดห้องแล้วเห็นห้องเดียวเต็มจอ
+  if (narrow && open)
+    return (
+      <div className="adm-chat one">
+        <button className="adm-back" onClick={() => setOpen(null)}>
+          <Icon name="back" size={20} /> {t("แชททั้งหมด")}
+        </button>
+        {notes}
+        {pane}
+      </div>
+    );
   return (
     <>
       <PageHead title={waiting() > 0 ? t("กล่องซัพพอร์ต · ยังไม่ตอบ {0}", { 0: waiting() }) : t("กล่องซัพพอร์ต")} />
@@ -141,17 +153,24 @@ export default function SupportPage() {
               </button>
             ))}
           </div>
+          <div className="start">
+            <SuggestInput
+              value={q}
+              label={t("เริ่มคุยกับร้านหรือลูกค้า")}
+              placeholder={t("ค้นหาร้านหรือลูกค้าเพื่อเริ่มคุย")}
+              onChange={setQ}
+              onPick={(g) => {
+                setOpen(`${g.kind === "shop" ? "shop" : "customer"}:${g.id}`);
+                setQ("");
+              }}
+            />
+          </div>
           <BoxPills box={box} onChange={setBox} rows={inTab} />
-          {narrow && open && !shown.some((r) => r.key === open) && <div className="adm-inline">{pane}</div>}
           <ul className="adm-picks" aria-label={t("ห้องแชท")}>
             {shown.length === 0 && <li className="empty">{box === "open" ? t("ไม่มีเคสที่เปิดอยู่") : t("ยังไม่มีเคสที่ปิดแล้ว")}</li>}
             {shown.map((r) => (
               <li key={r.key}>
-                <button
-                  className={`adm-pick room${open === r.key ? " on" : ""}`}
-                  onClick={() => setOpen(open === r.key && narrow ? null : r.key)}
-                  aria-expanded={open === r.key}
-                >
+                <button className={`adm-pick room${open === r.key ? " on" : ""}`} onClick={() => setOpen(r.key)} aria-expanded={open === r.key}>
                   <span className={`face ${r.side}`} aria-hidden="true">
                     {faceOf(r.name)}
                   </span>
@@ -172,24 +191,11 @@ export default function SupportPage() {
                     {r.unread > 0 && <span className="adm-count">{r.unread}</span>}
                   </span>
                 </button>
-                {narrow && open === r.key && <div className="adm-inline">{pane}</div>}
               </li>
             ))}
           </ul>
-          <div className="stack" style={{ gap: 6 }}>
-            <span className="adm-sub-title">{t("เริ่มคุย")}</span>
-            <SuggestInput
-              value={q}
-              label={t("เริ่มคุยกับร้านหรือลูกค้า")}
-              placeholder={t("พิมพ์ชื่อร้านหรือลูกค้า")}
-              onChange={setQ}
-              onPick={(g) => {
-                setOpen(`${g.kind === "shop" ? "shop" : "customer"}:${g.id}`);
-                setQ("");
-              }}
-            />
-          </div>
           {!!score?.count && <span className="adm-help">{t("คะแนน 30 วัน {0} ★ จาก {1} เคส", { 0: score.avg ?? "-", 1: score.count })}</span>}
+          {!narrow && notes}
         </div>
         {!narrow && pane}
       </div>
@@ -235,60 +241,65 @@ function ThreadPane({ shopId, onChange, onGone }: { shopId: string; onChange: ()
 
   if (!d) return error ? <ErrorBox message={error} /> : <Loading />;
   return (
-    <div className="stack" style={{ gap: 16, minWidth: 0 }}>
-      <section className="adm-card adm-thread" aria-labelledby="thread-h">
-        <div className="adm-card-head">
-          <h2 id="thread-h">{d.shop.name}</h2>
-          {g?.status === "granted" ? (
-            <span className="adm-tag info" title={t("ถึง {0}", { 0: timeTH(g.expires_at!) })}>
-              {t("ร้านอนุญาตแล้ว · เหลือ {0} นาที", { 0: left })}
-            </span>
-          ) : g?.status === "requested" ? (
-            <span className="adm-tag warn">{t("ส่งคำขอแล้ว รอร้านกดอนุญาต")}</span>
-          ) : (
-            <span className="adm-muted">{t("ยังไม่มีสิทธิ์ช่วยตั้งค่า")}</span>
+    <section className="adm-card adm-thread" aria-labelledby="thread-h">
+      <div className="adm-card-head">
+        <h2 id="thread-h">
+          <Link href={`/admin/shop/${shopId}`} className="adm-name">
+            {d.shop.name}
+          </Link>
+        </h2>
+        {g?.status === "granted" ? (
+          <span className="adm-tag info" title={t("ถึง {0}", { 0: timeTH(g.expires_at!) })}>
+            {t("ร้านอนุญาตแล้ว · เหลือ {0} นาที", { 0: left })}
+          </span>
+        ) : g?.status === "requested" ? (
+          <span className="adm-tag warn">{t("ส่งคำขอแล้ว รอร้านกดอนุญาต")}</span>
+        ) : (
+          <span className="adm-muted hide-narrow">{t("ยังไม่มีสิทธิ์ช่วยตั้งค่า")}</span>
+        )}
+        <div className="adm-actions grant">
+          {g?.status === "granted" && (
+            <Link href={`/admin/help/${shopId}`} className="btn sm primary">
+              {t("เข้าโหมดช่วยแก้ร้าน")}
+            </Link>
           )}
-          <div className="adm-actions grant">
-            {g?.status === "granted" && (
-              <Link href={`/admin/help/${shopId}`} className="btn sm primary">
-                {t("เข้าโหมดช่วยแก้ร้าน")}
-              </Link>
-            )}
-            {g ? (
-              <button className="btn sm" disabled={busy} onClick={() => act(`/admin/support/${shopId}/grant-end`)}>
-                {g.status === "requested" ? t("ยกเลิกคำขอ") : t("ปิดสิทธิ์ตอนนี้")}
-              </button>
-            ) : (
-              <button
-                className="btn sm"
-                disabled={busy}
-                title={t("ขอสิทธิ์แล้วร้านต้องกดอนุญาตเอง สิทธิ์อยู่ 1 ชั่วโมง ร้านยกเลิกได้ทุกเมื่อ")}
-                onClick={() => act(`/admin/support/${shopId}/grant-request`)}
-              >
-                {t("ขอช่วยตั้งค่า")}
-              </button>
-            )}
-            {d.messages.length > 0 && <DeleteChat path={`/admin/support/${shopId}`} side="shop" caseOpen={!!d.case?.open} onDone={onGone} />}
-          </div>
+          {g ? (
+            <button className="btn sm" disabled={busy} onClick={() => act(`/admin/support/${shopId}/grant-end`)}>
+              {g.status === "requested" ? t("ยกเลิกคำขอ") : t("ปิดสิทธิ์ตอนนี้")}
+            </button>
+          ) : (
+            <button
+              className="btn sm"
+              disabled={busy}
+              title={t("ขอสิทธิ์แล้วร้านต้องกดอนุญาตเอง สิทธิ์อยู่ 1 ชั่วโมง ร้านยกเลิกได้ทุกเมื่อ")}
+              onClick={() => act(`/admin/support/${shopId}/grant-request`)}
+            >
+              {t("ขอช่วยตั้งค่า")}
+            </button>
+          )}
+          {d.edits.length > 0 && (
+            <Link href={`/admin/shop/${shopId}?tab=log`} className="btn sm">
+              {t("ประวัติการแก้ไข")}
+            </Link>
+          )}
+          {d.messages.length > 0 && <DeleteChat path={`/admin/support/${shopId}`} side="shop" caseOpen={!!d.case?.open} onDone={onGone} />}
         </div>
-        <TeamNotes side="shop" id={shopId} />
-        <CaseBar k={d.case} busy={busy} onClose={() => act(`/admin/support/${shopId}/close`)} note={g ? t("สิทธิ์ช่วยตั้งค่าจะปิดตามไปด้วย") : undefined} />
-        <ErrorBox message={error} />
-        <SupportThread
-          title={d.shop.name}
-          messages={d.messages}
-          photoPath={`/api/admin/support/${shopId}/photos`}
-          sendPath={`/admin/support/${shopId}/messages`}
-          onSent={() => {
-            onChange();
-            return load();
-          }}
-          placeholder={t("พิมพ์ตอบร้าน")}
-          onUnsend={(m) => unsend(`/admin/support/${shopId}`, m, load)}
-          tools={(done, fail, write) => <ChatTools side="shop" id={shopId} done={done} fail={fail} write={write} />}
-        />
-      </section>
-      <HelpEditLog edits={d.edits} />
-    </div>
+      </div>
+      <CaseBar k={d.case} busy={busy} onClose={() => act(`/admin/support/${shopId}/close`)} note={g ? t("สิทธิ์ช่วยตั้งค่าจะปิดตามไปด้วย") : undefined} />
+      <ErrorBox message={error} />
+      <SupportThread
+        title={d.shop.name}
+        messages={d.messages}
+        photoPath={`/api/admin/support/${shopId}/photos`}
+        sendPath={`/admin/support/${shopId}/messages`}
+        onSent={() => {
+          onChange();
+          return load();
+        }}
+        placeholder={t("พิมพ์ตอบร้าน")}
+        onUnsend={(m) => unsend(`/admin/support/${shopId}`, m, load)}
+        tools={(done, fail, write) => <ChatTools side="shop" id={shopId} done={done} fail={fail} write={write} />}
+      />
+    </section>
   );
 }

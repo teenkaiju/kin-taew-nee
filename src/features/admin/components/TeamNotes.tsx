@@ -14,7 +14,8 @@ const SHOWN = 1;
  * โน้ตทีมงาน: ข้อมูลที่คนมาตอบต่อต้องรู้ แอดมินเห็นกันเอง · อยู่บนสุดของห้องแชท ในหน้ารายละเอียดร้าน และในเรื่องร้องเรียน
  * ปักหมุด = อยู่จนกว่าจะเอาออก · ไม่ปัก = ลบเองใน 90 วัน
  */
-export function TeamNotes({ side, id }: { side: "shop" | "customer" | "case"; id: string }) {
+export function TeamNotes({ side, id, compact }: { side: "shop" | "customer" | "case"; id: string; /** มือถือ: ย่อเหลือบรรทัดเดียว กดแล้วกาง */ compact?: boolean }) {
+  const [wide, setWide] = useState(!compact);
   const [list, setList] = useState<Note[] | null>(null);
   const [writing, setWriting] = useState(false);
   const [all, setAll] = useState(false);
@@ -54,6 +55,15 @@ export function TeamNotes({ side, id }: { side: "shop" | "customer" | "case"; id
     if (await ask({ title: t("ลบโน้ตนี้?"), body: n.body, ok: t("ลบ"), danger: true })) run(`${path}/${n.id}`, { method: "DELETE" }, t("ลบโน้ตแล้ว"));
   }
   if (!list) return null;
+  if (!wide)
+    return (
+      <button type="button" className={`adm-noteline${list.length ? " has" : ""}`} aria-expanded={false} onClick={() => setWide(true)}>
+        <Icon name="lock" size={16} />
+        <strong>{list.length ? t("โน้ต {0}", { 0: list.length }) : t("โน้ตทีมงาน")}</strong>
+        <span>{list[0]?.body ?? t("จดโน้ต")}</span>
+        <Icon name="chev" size={18} />
+      </button>
+    );
   const shown = all ? list : list.slice(0, SHOWN);
   return (
     <section className={`adm-teamnote${list.length ? " has" : ""}`} aria-label={t("โน้ตทีมงาน")}>
@@ -62,11 +72,18 @@ export function TeamNotes({ side, id }: { side: "shop" | "customer" | "case"; id
           <Icon name="lock" size={16} />
           {t("โน้ตทีมงาน")}
         </strong>
-        {!writing && (
-          <button type="button" className="adm-link-btn" onClick={() => setWriting(true)}>
-            {t("จดโน้ต")}
-          </button>
-        )}
+        <span>
+          {!writing && (
+            <button type="button" className="adm-link-btn" onClick={() => setWriting(true)}>
+              {t("จดโน้ต")}
+            </button>
+          )}
+          {compact && (
+            <button type="button" className="adm-link-btn" onClick={() => setWide(false)}>
+              {t("ย่อ")}
+            </button>
+          )}
+        </span>
       </div>
       {!list.length && !writing && (
         <span className="adm-help">{side === "customer" ? t("จดเรื่องที่คนมาตอบต่อต้องรู้ ลูกค้าไม่เห็น") : t("จดเรื่องที่คนมาตอบต่อต้องรู้ ร้านไม่เห็น")}</span>

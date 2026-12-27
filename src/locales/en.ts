@@ -4605,4 +4605,9 @@ export const EN: Record<string, string> = {
   ปิดปรับปรุง: "Pause orders",
   เวอร์ชันแอปมือถือ: "Mobile app versions",
   "ยังไม่ได้ตั้ง ไม่ชวนใครอัปเดต": "Not set. No one is asked to update",
+  ค้นหาร้านหรือลูกค้าเพื่อเริ่มคุย: "Search a shop or customer to start",
+  ประวัติการแก้ไข: "Edit history",
+  แชททั้งหมด: "All chats",
+  "โน้ต {0}": "Notes {0}",
+  ย่อ: "Collapse",
 };

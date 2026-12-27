@@ -63,7 +63,6 @@ export function CustomerPane({ userId, onChange, onGone }: { userId: string; onC
           {d.messages.length > 0 && <DeleteChat path={`/admin/team-chats/${userId}`} side="customer" caseOpen={!!d.case?.open} onDone={onGone} />}
         </div>
       </div>
-      <TeamNotes side="customer" id={userId} />
       <CaseBar k={d.case} busy={busy} onClose={close} />
       <ErrorBox message={error} />
       <SupportThread
