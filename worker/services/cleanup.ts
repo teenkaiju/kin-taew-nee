@@ -15,10 +15,11 @@ import { deletePrefix, deleteSlip } from "./storage.ts";
 import { problemKeepsChatSql } from "./problems.ts";
 import { teamCleanupStatements } from "./team-chat.ts";
 import { caseCleanupStatements } from "./cases.ts";
+import { purgeClosedChats, retentionStatements } from "./retention.ts";
 import { openMeta } from "../lib/chat-crypt.ts";
 
-/** เก็บรูปสลิปไว้กี่วัน (เจ้าของตัดสิน 11 ธ.ค.: เก็บเบื้องหลัง 1 เดือนแล้วลบ) · ข้อมูลกันสลิปซ้ำใน slip_refs ไม่ลบ */
-export const SLIP_KEEP_DAYS = 30;
+/** เก็บรูปสลิปไว้กี่วัน (เจ้าของตัดสิน 28 ธ.ค. 2569: 60 วัน เดิม 30) · สลิปค่า Token และค่าบริการที่อนุมัติแล้วเก็บตลอด */
+export const SLIP_KEEP_DAYS = 60;
 /** แบนเนอร์: ลบรูปหลังแคมเปญจบ 30 วัน (ดูย้อนช่วง 10 วันเผื่อ cron ข้ามวัน) */
 export const BANNER_KEEP_DAYS = 30;
 /** เบอร์โทร พิกัดส่ง และโน้ตส่งของออเดอร์: ลบเมื่อออเดอร์ไม่มีความเคลื่อนไหว 7 วัน (เจ้าของตัดสิน 12 ธ.ค.) */
@@ -39,6 +40,7 @@ export async function runDailyCleanup(env: Env) {
   const t = now();
   const chatFiles = await deleteChatFiles(env, t);
   const supportFiles = await deleteSupportPhotos(env, t);
+  await purgeClosedChats(env, t);
   const [chat, notes, limits, contacts] = await env.DB.batch([
     env.DB.prepare(
       `DELETE FROM order_messages WHERE order_id IN (
@@ -55,6 +57,7 @@ export async function runDailyCleanup(env: Env) {
     // แชทลูกค้ากับทีมงานเก็บ 90 วันเท่ากัน
     ...teamCleanupStatements(env, t),
     ...caseCleanupStatements(env, t),
+    ...retentionStatements(env, t),
     // ตัวกันนับยอดแสดงแบนเนอร์ซ้ำ ใช้แค่ช่วง 30 นาที — เก็บไว้ 1 วันพอ
     env.DB.prepare("DELETE FROM ad_people WHERE day < ?").bind(bkkDay(t - AD_PEOPLE_KEEP_DAYS * 86400)),
     env.DB.prepare("DELETE FROM presence_hours WHERE day < ?").bind(bkkDay(t - PRESENCE_KEEP_DAYS * 86400)),
@@ -66,7 +69,7 @@ export async function runDailyCleanup(env: Env) {
     ...expiredGrantStatements(env, t),
     // ร้านที่ปิดถาวร: โอนคืนส่วนลดครบแล้วจึงลบพร้อมเพย์
     clearClosedShops(env),
-    clearPayoutHistory(env),
+    clearPayoutHistory(env, t),
     // ทักร้านก่อนสั่ง: เงียบครบ 3 วัน
     ...deleteAsk(env.DB, "last_at < ?", t - ASK_KEEP_SEC),
   ]);
@@ -179,7 +182,7 @@ async function deleteSupportPhotos(env: Env, t: number) {
 }
 
 /**
- * ลบรูปสลิปที่เก็บครบ 30 วัน (ออเดอร์ / ส่วนเพิ่ม / คืนเงิน / เติม Token) แล้วล้าง slip_key
+ * ลบรูปสลิปที่เก็บครบกำหนด (ออเดอร์ ส่วนเพิ่ม คืนเงิน และสลิป Token ที่ไม่ผ่าน) แล้วล้าง slip_key
  * ไม่ลบถ้ายังมีเรื่องค้าง: ข้อพิพาทที่เปิดอยู่ หรือคืนเงินที่ยังไม่จบ · เลขอ้างอิงกันสลิปซ้ำ (slip_refs) เก็บต่อ
  */
 export async function deleteOldFiles(env: Env, t: number, limit = 300) {
@@ -198,11 +201,8 @@ export async function deleteOldFiles(env: Env, t: number, limit = 300) {
       `SELECT id, slip_key FROM order_extras WHERE slip_key IS NOT NULL AND updated_at < ?1 AND status IN ('paid','rejected','cancelled') LIMIT ?2`,
     ],
     ["refunds", `SELECT id, slip_key FROM refunds WHERE slip_key IS NOT NULL AND updated_at < ?1 AND status = 'done' LIMIT ?2`],
-    [
-      "token_topups",
-      `SELECT id, slip_key FROM token_topups WHERE slip_key IS NOT NULL AND created_at < ?1 AND status IN ('approved','rejected','cancelled') LIMIT ?2`,
-    ],
-    ["platform_fees", `SELECT id, slip_key FROM platform_fees WHERE slip_key IS NOT NULL AND slip_at < ?1 AND status IN ('paid','waived') LIMIT ?2`],
+    ["token_topups", `SELECT id, slip_key FROM token_topups WHERE slip_key IS NOT NULL AND created_at < ?1 AND status IN ('rejected','cancelled') LIMIT ?2`],
+    // สลิปบิลที่จ่ายแล้วและ Token ที่เติมสำเร็จไม่ลบ: เจ้าของเป็นคนลบเอง
   ];
   const out: Record<string, number> = {};
   for (const [table, sql] of jobs) {

@@ -19,7 +19,7 @@
 | | access token | refresh token |
 |---|---|---|
 | หน้าตา | `ktn_at_…` | `ktn_rt_…` |
-| อายุ | 1 ชม. (`expires_in` วินาที) | 90 วันนับจากการต่ออายุครั้งล่าสุด (`refresh_expires_in`) · บัญชีทดลอง 12 ชม. ไม่ต่อ |
+| อายุ | 1 ชม. (`expires_in` วินาที) | 10 ปีนับจากการต่ออายุครั้งล่าสุด (`refresh_expires_in`) · บัญชีทดลอง 12 ชม. ไม่ต่อ |
 | ใช้ทำอะไร | ส่งทุกคำขอ `Authorization: Bearer <access_token>` | แลกคู่ใหม่ที่ `/auth/app/refresh` เท่านั้น |
 | เก็บที่ไหน | หน่วยความจำ | ที่เก็บปลอดภัยของเครื่อง (Android Keystore / iOS Keychain) |
 
@@ -37,7 +37,7 @@
   "access_token": "ktn_at_…",
   "expires_in": 3600,
   "refresh_token": "ktn_rt_…",
-  "refresh_expires_in": 7776000,
+  "refresh_expires_in": 315360000,
   "grant_id": "…",
   "token": "ktn_at_…"
 }
@@ -293,3 +293,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - `GET /team-chat` ข้อความรูปมี `kind: "image"` · โหลดรูปที่ `GET /team-chat/photos/:id` ใช้ `id` ของข้อความ (ต้องล็อกอิน)
 - `POST /ads/card-views { shops: [id] }` เรียกเมื่อการ์ดโฆษณาขึ้นจอ (ไม่เกิน 5 ร้าน) → 204
 - `GET /app/version` และ `/app/version/shop` มี `latest_version` และ `notes`: สูงกว่ารุ่นในเครื่อง = หน้าต่างชวนอัปเดตที่กดปิดได้
+
+## ลบแชททีมงานฝั่งตัวเอง (28 ธ.ค. 2569)
+- `case.deletes_at` ใน `GET /shop/support` และ `GET /team-chat`: เวลาที่แชทของเคสที่ปิดแล้วจะลบเอง (48 ชม. หลังปิด) · เคสเปิดอยู่ = `null`
+- `DELETE /shop/support/chat` และ `DELETE /team-chat/chat`: ลบฝั่งตัวเอง ได้หลังปิดเคสแล้ว ไม่งั้นได้ 409 · อีกฝั่งยังเห็นจนครบ 48 ชม.

@@ -81,7 +81,7 @@ test("แอป: เข้าสู่ระบบได้คู่ token ไ�
   assert.equal(t.token, t.access_token);
   assert.equal(t.token_type, "Bearer");
   assert.equal(t.expires_in, 3600);
-  assert.equal(t.refresh_expires_in, 90 * 86400);
+  assert.equal(t.refresh_expires_in, 3650 * 86400);
   const me = await call("GET", "/api/me", { bearer: String(t.access_token) });
   assert.equal((me.json.user as { email: string; via: string }).email, "nong@example.com");
   assert.equal((me.json.user as { via: string }).via, "dev");

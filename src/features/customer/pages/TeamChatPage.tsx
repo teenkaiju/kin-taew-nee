@@ -1,4 +1,4 @@
-/** ห้องแชทกับทีมงานกินแถวนี้ (/chat/team) · เมนูช่วยเหลือก่อนคุย ให้ดาวหลังปิดเคส เก็บ 90 วัน · ข้อความใหม่ อ่านแล้ว กำลังพิมพ์ มาทางสายสด */
+/** ห้องแชทกับทีมงานกินแถวนี้ (/chat/team) · เมนูช่วยเหลือก่อนคุย ให้ดาวหลังปิดเคส ลบเอง 48 ชม. หลังปิดเคส · ข้อความใหม่ อ่านแล้ว กำลังพิมพ์ มาทางสายสด */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, timeTH } from "@/lib/api.ts";
 import { navigate } from "@/app/router.tsx";
@@ -12,7 +12,7 @@ import { haptic } from "@/lib/haptics.ts";
 import { useWide } from "@/lib/use-wide.ts";
 import { t } from "@/lib/i18n.ts";
 import { dayLabel, Receipt, receiptMarks, sameGroup, Sending, TypingDots } from "@/components/ChatBits.tsx";
-import { HelpMenu, RateCase, type CaseInfo } from "@/components/CaseHelp.tsx";
+import { ClosedChat, HelpMenu, RateCase, type CaseInfo } from "@/components/CaseHelp.tsx";
 import type { HelpTopic } from "../../../../shared/help-topics.ts";
 import { useNeedLogin } from "@/lib/need-login.ts";
 
@@ -156,7 +156,7 @@ export default function TeamChatPage() {
             <div className="kc-empty">
               {t("มีปัญหาหรือสงสัยอะไร พิมพ์บอกได้เลย")}
               <br />
-              {t("ทีมงานตอบแล้วจะมีแจ้งเตือน · เก็บข้อความไว้ 90 วัน")}
+              {t("ทีมงานตอบแล้วจะมีแจ้งเตือน · แชทลบเอง 48 ชม. หลังปิดเคส")}
             </div>
           )}
           {rows}
@@ -164,6 +164,7 @@ export default function TeamChatPage() {
           {live.peerTyping && <TypingDots name={t("ทีมงานกินแถวนี้")} />}
           {(asking || (kase && !kase.open)) && (
             <div className="ch-wrap" ref={helpRef}>
+              {kase && !kase.open && !!msgs?.length && <ClosedChat key={`c${kase.no}`} k={kase} path="/team-chat/chat" onDone={load} />}
               {kase && !kase.open && <RateCase key={kase.no} k={kase} path="/team-chat/cases" onDone={load} />}
               {asking && <HelpMenu topics={help!} onAdmin={setTopic} />}
             </div>

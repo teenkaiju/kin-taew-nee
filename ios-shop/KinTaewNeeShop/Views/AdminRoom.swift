@@ -116,6 +116,28 @@ struct HelpMenuView: View {
     }
 }
 
+/// เคสปิดแล้ว: บอกว่าแชทลบเองเมื่อไร และลบฝั่งตัวเองได้เลย
+struct ClosedChatRow: View {
+    let deletesAt: Int?
+    var busy = false
+    let clear: () -> Void
+    @State private var asking = false
+
+    var body: some View {
+        if let deletesAt {
+            HStack(spacing: 12) {
+                Text("เคสนี้ปิดแล้ว · แชทลบเองใน \(max(1, Int(ceil((Double(deletesAt) - Date().timeIntervalSince1970) / 3600)))) ชม.").hint()
+                Spacer(minLength: 0)
+                Button("ลบแชท", role: .destructive) { asking = true }.font(.kSubheadline).frame(minHeight: 44).disabled(busy)
+            }
+            .confirmationDialog("ลบแชทนี้?", isPresented: $asking, titleVisibility: .visible) {
+                Button("ลบแชท", role: .destructive, action: clear)
+                Button("ยกเลิก", role: .cancel) {}
+            } message: { Text("ข้อความหายจากเครื่องของคุณทันที") }
+        }
+    }
+}
+
 /// ให้ดาว 1–5 หลังปิดเคส (ภายใน 7 วัน ครั้งเดียวต่อเคส)
 struct RateCaseCard: View {
     let info: SupportCase
@@ -213,7 +235,7 @@ struct AdminPanel: View {
             }
             .buttonStyle(RowButtonStyle())
             .disabled(busy)
-            Text(busy ? "กำลังส่ง…" : "รูปในห้องนี้ลบเองใน 90 วัน").hint()
+            Text(busy ? "กำลังส่ง…" : "รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส").hint()
         }
         .padding(.horizontal, 12).padding(.top, 4)
         .frame(maxWidth: 520)

@@ -1283,6 +1283,17 @@ button.kc-photo {
 .ch-btn:disabled {
   opacity: 0.6;
 }
+.ch-closed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--kc-muted);
+}
+.ch-closed .ch-btn {
+  flex: none;
+}
 .ch-rate {
   display: flex;
   flex-direction: column;

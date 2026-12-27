@@ -83,7 +83,7 @@ export function AdminPanel({ topic, onSent, onError }: { topic?: string; onSent:
           {t("ขอให้โทรกลับ")}
         </button>
       </div>
-      <p>{busy ? t("กำลังส่ง…") : t("รูปในห้องนี้ลบเองใน 90 วัน")}</p>
+      <p>{busy ? t("กำลังส่ง…") : t("รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส")}</p>
       {sheet === "order" && <OrderSheet busy={busy} onClose={() => setSheet(null)} onSend={send} />}
       {sheet && sheet !== "order" && <FormSheet key={sheet} kind={sheet} busy={busy} onClose={() => setSheet(null)} onSend={send} />}
     </div>

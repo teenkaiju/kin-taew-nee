@@ -51,7 +51,7 @@ struct TeamChatView: View {
                         if list.isEmpty, !asking {
                             VStack(spacing: 14) {
                                 Pinto(ink: Theme.brand, height: 64).accessibilityHidden(true)
-                                Text("มีปัญหาหรือสงสัยอะไร พิมพ์บอกได้เลย\nทีมงานตอบแล้วจะมีแจ้งเตือน · เก็บข้อความไว้ 90 วัน")
+                                Text("มีปัญหาหรือสงสัยอะไร พิมพ์บอกได้เลย\nทีมงานตอบแล้วจะมีแจ้งเตือน · แชทลบเอง 48 ชม. หลังปิดเคส")
                                     .font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                             }
                             .padding(.top, 48)
@@ -84,6 +84,7 @@ struct TeamChatView: View {
                             }
                         }
                         if peerTyping, !asking { TypingBubble(name: Self.name).id("typing") }
+                        if let info, !info.open, !list.isEmpty { ClosedChatRow(deletesAt: info.deletesAt, busy: busy) { Task { await clearChat() } } }
                         if let info, !info.open { RateCaseCard(info: info, send: { s, n in Task { await rate(info.no, s, n) } }, busy: busy).id("rate\(info.no)") }
                         if asking, let help { HelpMenuView(topics: help) { topic = $0 }.id("help") }
                     } else if error == nil {
@@ -170,6 +171,18 @@ struct TeamChatView: View {
 }
 
 extension TeamChatView {
+    private func clearChat() async {
+        busy = true
+        defer { busy = false }
+        do {
+            try await APIClient.shared.delete("/team-chat/chat")
+            error = nil
+            await load()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
     private func rate(_ no: Int, _ stars: Int, _ note: String) async {
         busy = true
         defer { busy = false }

@@ -10,7 +10,8 @@ import { newId } from "./auth.ts";
 import { notify } from "./notify.ts";
 import { DUE_SQL } from "./payback.ts";
 import { releaseDeliveries, staffContext } from "./staff.ts";
-import { deleteImage, deleteSlip } from "./storage.ts";
+import { deleteImage, deleteSlip, deletePrefix } from "./storage.ts";
+import { PAYOUT_KEEP_DAYS } from "./retention.ts";
 
 export const SHOP_CLOSED_NOTE = "เจ้าของลบบัญชีและปิดร้านถาวร";
 
@@ -90,8 +91,13 @@ export function leaveShopStatements(env: Env, userId: string, shop: AccountShop,
       .bind(t, SHOP_CLOSED_NOTE, shop.id),
     db.prepare("UPDATE shop_staff SET removed_at = ?, removed_by = 'owner' WHERE shop_id = ? AND removed_at IS NULL").bind(t, shop.id),
     db.prepare("UPDATE staff_invites SET revoked_at = ? WHERE shop_id = ? AND used_at IS NULL AND revoked_at IS NULL").bind(t, shop.id),
-    db.prepare("UPDATE menu_items SET deleted_at = ? WHERE shop_id = ? AND deleted_at IS NULL").bind(t, shop.id),
-    db.prepare("UPDATE promotions SET active = 0, deleted_at = ? WHERE shop_id = ? AND deleted_at IS NULL").bind(t, shop.id),
+    // แถวเมนูยังอยู่เปล่า ๆ เพราะตารางอื่นอ้างถึง แต่เนื้อหาหายหมด (ออเดอร์เก่าเก็บชื่อและราคาของตัวเองไว้แล้ว)
+    db
+      .prepare(
+        "UPDATE menu_items SET deleted_at = COALESCE(deleted_at, ?), name = '-', description = '', image_key = NULL, options = '[]', ingredients = '[]' WHERE shop_id = ?"
+      )
+      .bind(t, shop.id),
+    db.prepare("UPDATE promotions SET active = 0, deleted_at = COALESCE(deleted_at, ?), name = '-' WHERE shop_id = ?").bind(t, shop.id),
     db.prepare("UPDATE discount_codes SET active = 0 WHERE shop_id = ?").bind(shop.id),
     db.prepare("UPDATE ad_search SET active = 0 WHERE shop_id = ?").bind(shop.id),
     db.prepare("UPDATE ad_banners SET status = 'cancelled' WHERE shop_id = ? AND status = 'active'").bind(shop.id),
@@ -116,6 +122,8 @@ export async function shopAftermath(env: Env, shop: AccountShop): Promise<() => 
   return async () => {
     await deleteImage(env, files?.image_key);
     await deleteSlip(env, files?.payshop_qr_key);
+    for (const dir of ["shop", "menu", "banners"]) await deletePrefix(env, `images/${dir}/${shop.id}/`);
+    await deletePrefix(env, `support/${shop.id}/`);
     for (const { user_id } of team)
       await notify(env, user_id, {
         kind: "staff_removed",
@@ -126,9 +134,11 @@ export async function shopAftermath(env: Env, shop: AccountShop): Promise<() => 
   };
 }
 
-/** cron: ประวัติบัญชีรับเงินของร้านที่ปิดถาวรและลบพร้อมเพย์แล้ว */
-export const clearPayoutHistory = (env: Pick<Env, "DB">) =>
-  env.DB.prepare("DELETE FROM payout_changes WHERE shop_id IN (SELECT id FROM shops WHERE closed_at IS NOT NULL AND promptpay_id = '')");
+/** cron: ประวัติบัญชีรับเงินของร้านที่ปิดถาวรเกิน 1 ปีและลบพร้อมเพย์แล้ว */
+export const clearPayoutHistory = (env: Pick<Env, "DB">, t: number) =>
+  env.DB.prepare("DELETE FROM payout_changes WHERE shop_id IN (SELECT id FROM shops WHERE closed_at < ? AND promptpay_id = '')").bind(
+    t - PAYOUT_KEEP_DAYS * 86400
+  );
 
 /** cron: ร้านที่ปิดถาวรและไม่มียอดค้างโอนคืนแล้ว → ลบพร้อมเพย์ */
 export const clearClosedShops = (env: Pick<Env, "DB">) =>

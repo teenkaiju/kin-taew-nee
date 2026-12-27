@@ -130,7 +130,9 @@ export async function teamPeek(env: Env, userId: string) {
   const [unread, th, last] = await Promise.all([
     teamUnreadForCustomer(env, userId),
     env.DB.prepare("SELECT seen_team FROM team_threads WHERE user_id = ?").bind(userId).first<{ seen_team: number }>(),
-    env.DB.prepare("SELECT body, sender, created_at FROM team_messages WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1")
+    env.DB.prepare(
+      "SELECT body, sender, created_at FROM team_messages WHERE user_id = ?1 AND created_at > COALESCE((SELECT cleared_customer FROM team_threads WHERE user_id = ?1), 0) ORDER BY created_at DESC, rowid DESC LIMIT 1"
+    )
       .bind(userId)
       .first<{ body: string; sender: TeamSender; created_at: number }>(),
   ]);

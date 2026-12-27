@@ -553,7 +553,7 @@ struct ChatsResponse: Decodable { let chats: [ChatRow]; let team: TeamChatRow?; 
 struct TeamMessage: Decodable, Identifiable, Hashable { let id: String; let authorName: String?; let body: String; let createdAt: Int; let mine: Bool; let kind: String? }
 struct TeamChatResponse: Decodable { let messages: [TeamMessage]; let `case`: TeamCase?; let help: [HelpTopic]?; let peerSeenAt: Int? }
 /// เคสล่าสุดกับทีมงาน · ให้ดาวได้ภายใน 7 วันหลังปิด
-struct TeamCase: Decodable, Hashable { let no: Int; let title: String; let open: Bool; let canRate: Bool; let stars: Int? }
+struct TeamCase: Decodable, Hashable { let no: Int; let title: String; let open: Bool; let canRate: Bool; let stars: Int?; var deletesAt: Int? = nil }
 /// เมนูช่วยเหลือ (ข้อความมาจากเซิร์ฟเวอร์ shared/help-topics.ts)
 struct HelpTopic: Decodable, Identifiable, Hashable {
     struct Answer: Decodable, Identifiable, Hashable { let q: String; let steps: [String]; let url: String?; let go: String?; var id: String { q } }

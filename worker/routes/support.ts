@@ -8,7 +8,20 @@ import { notify } from "../services/notify.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
 import { shortName } from "./engage.ts";
 import { closeTeamCase, dropNote, teamUnreadForAdmins, UNSEND_SEC, UNSENT_TEXT } from "../services/team-chat.ts";
-import { caseCols, caseScore, caseState, caseView, CLOSED_TEXT, closeCase, idleCases, inboxCase, lastCase, rateCase, touchCase } from "../services/cases.ts";
+import {
+  caseCols,
+  caseScore,
+  caseState,
+  caseView,
+  CLOSED_TEXT,
+  closeCase,
+  idleCases,
+  inboxCase,
+  lastCase,
+  rateCase,
+  touchCase,
+  clearOwnChat,
+} from "../services/cases.ts";
 import { deleteSlip, getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
 import { ADMIN_INBOX, openRoom, roomSeen, supportRoom, teamRoomChanged } from "../services/live-room.ts";
 import { CHAT_SHOW, chatSignal } from "../lib/chat-signal.ts";
@@ -120,7 +133,8 @@ shopSupport.get("/support", async (c) => {
     // หน้ารวมแชท: ดูแค่ข้อความล่าสุดและจำนวนที่ยังไม่อ่าน ไม่นับว่าอ่านแล้ว
     const last = await c.env.DB.prepare(
       `SELECT body, sender, created_at, COALESCE((SELECT seen_team FROM support_threads th WHERE th.shop_id = m.shop_id), 0) AS seen
-       FROM support_messages m WHERE shop_id = ? ORDER BY created_at DESC LIMIT 1`
+       FROM support_messages m WHERE shop_id = ?1 AND created_at > COALESCE((SELECT cleared_shop FROM support_threads WHERE shop_id = ?1), 0)
+       ORDER BY created_at DESC LIMIT 1`
     )
       .bind(s.id)
       .first<{ body: string; sender: string; created_at: number; seen: number }>();
@@ -136,12 +150,14 @@ shopSupport.get("/support", async (c) => {
       },
     });
   }
-  const [msgs, grant, log, state, th] = await Promise.all([
-    messages(c.env, s.id),
+  const th = await c.env.DB.prepare("SELECT seen_team, cleared_shop FROM support_threads WHERE shop_id = ?")
+    .bind(s.id)
+    .first<{ seen_team: number; cleared_shop: number }>();
+  const [msgs, grant, log, state] = await Promise.all([
+    messages(c.env, s.id, th?.cleared_shop),
     currentGrant(c.env, s.id),
     edits(c.env, s.id),
     caseState(c.env, "shop", s.id),
-    c.env.DB.prepare("SELECT seen_team FROM support_threads WHERE shop_id = ?").bind(s.id).first<{ seen_team: number }>(),
   ]);
   await markSeen(c, s.id, "shop");
   return c.json({
@@ -153,6 +169,14 @@ shopSupport.get("/support", async (c) => {
     ...state,
     now: now(),
   });
+});
+
+/** ร้านลบแชทฝั่งตัวเองหลังปิดเคส */
+shopSupport.delete("/support/chat", async (c) => {
+  const s = await ownShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  const error = await clearOwnChat(c.env, "shop", s.id);
+  return error ? c.json({ error }, 409) : c.json({ ok: true });
 });
 
 shopSupport.get("/support/ws", async (c) => {

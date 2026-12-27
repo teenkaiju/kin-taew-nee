@@ -88,7 +88,7 @@ export function CustomerPane({ userId, onChange, onGone }: { userId: string; onC
         }}
         placeholder={t("พิมพ์ตอบลูกค้า")}
       />
-      <span className="adm-help">{t("ลูกค้าได้แจ้งเตือนเมื่อคุณตอบ · ข้อความลบเองใน 90 วัน")}</span>
+      <span className="adm-help">{t("ลูกค้าได้แจ้งเตือนเมื่อคุณตอบ · แชทลบเอง 48 ชม. หลังปิดเคส")}</span>
     </section>
   );
 }

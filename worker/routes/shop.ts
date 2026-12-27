@@ -1127,7 +1127,7 @@ shop.get("/problems", async (c) => {
   const s = await myShop(c);
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
   const { results } = await c.env.DB.prepare(
-    `SELECT p.id, p.order_id, o.code, p.category, p.body, p.status, p.created_at, p.shop_replied_at, p.escalated_at, p.closed_at
+    `SELECT p.id, p.order_id, o.code, p.category, CASE WHEN p.body = '' THEN 'รายละเอียดถูกลบแล้ว' ELSE p.body END AS body, p.status, p.created_at, p.shop_replied_at, p.escalated_at, p.closed_at
      FROM order_problems p JOIN orders o ON o.id = p.order_id WHERE p.shop_id = ? ORDER BY p.status = 'closed', p.created_at DESC LIMIT 50`
   )
     .bind(s.id)

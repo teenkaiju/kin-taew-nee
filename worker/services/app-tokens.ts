@@ -2,7 +2,7 @@
  * ล็อกอินของแอปมือถือ (แอปสโตร) — ใช้คู่กับคุกกี้ของเว็บ ไม่แทนกัน (ดู docs/APP-API.md)
  *
  * - access token: อายุ 1 ชม. ส่งเป็น `Authorization: Bearer` ทุกคำขอ · เก็บเป็นแถวใน sessions (มี grant_id) ไม่ต่ออายุเอง
- * - refresh token: อายุ 90 วันนับจากการต่ออายุครั้งล่าสุด · ใช้ขอคู่ใหม่ที่ /api/auth/app/refresh · หมุนทุกครั้ง
+ * - refresh token: ไม่หมดอายุในทางปฏิบัติ (10 ปีนับจากการต่ออายุครั้งล่าสุด · เจ้าของสั่ง 28 ธ.ค. 2569: แอปล็อกอินค้างไว้ตลอด) · ใช้ขอคู่ใหม่ที่ /api/auth/app/refresh · หมุนทุกครั้ง
  * - 1 grant = 1 เครื่อง (แถวใน app_grants) · ออกจากระบบ/ยกเลิกเครื่อง = ลบ grant + access token ของเครื่องนั้น
  * - ใช้ refresh token เก่าซ้ำ (ถูกขโมยหรือคัดลอกไป) → ยกเลิกเครื่องนั้นทันที ต้องเข้าสู่ระบบใหม่
  * - เก็บแค่แฮช SHA-256 ของทั้งสอง token: ฐานข้อมูลรั่วก็เอาไปใช้ไม่ได้
@@ -12,7 +12,7 @@ import { newId, now, sessionHash } from "./auth.ts";
 import { demoEnabled } from "./demo.ts";
 
 export const ACCESS_TTL_SEC = 3600;
-export const REFRESH_DAYS = 90;
+export const REFRESH_DAYS = 3650;
 /** session ทดลองอายุสั้นและไม่ต่ออายุ (เหมือนเว็บ) */
 export const DEMO_TTL_SEC = 12 * 3600;
 /** ต่ออายุซ้อนกันภายในเวลานี้ (เช่น แอปส่งซ้ำ 2 ครั้ง) = ไม่ยกเลิกเครื่อง ตอบ 409 ให้แอปใช้ token ล่าสุดที่เก็บไว้ */
@@ -152,7 +152,7 @@ export async function refreshAppTokens(env: Env, refreshToken: string): Promise<
     return INVALID;
   }
   const refresh = randomToken("ktn_rt_");
-  // ทดลอง: ไม่ต่ออายุ · อื่น ๆ: ต่ออีก 90 วันนับจากตอนนี้ (ใช้งานอยู่เรื่อย ๆ = ไม่หลุด)
+  // ทดลอง: ไม่ต่ออายุ · อื่น ๆ: ต่ออายุนับจากตอนนี้ (ใช้งานอยู่เรื่อย ๆ = ไม่หลุด)
   const grantExpires = grant.via === "demo" ? grant.expires_at : t + grantTtl(grant.via);
   const a = await accessStatements(env, grant.id, grant.user_id, grant.via, grantExpires);
   // UPDATE มีเงื่อนไข refresh_hash = h: สองคำขอแข่งกัน มีแค่อันเดียวที่หมุนได้ (อีกอันได้ 409)

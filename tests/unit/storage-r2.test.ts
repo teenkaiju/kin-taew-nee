@@ -64,12 +64,12 @@ test("ย้ายไฟล์จาก D1 ไป R2: สลิปยังเ�
   assert.deepEqual(new Uint8Array(got!.body as ArrayBuffer), new Uint8Array(jpeg));
 });
 
-test("ลบสลิปที่เก็บครบ 30 วัน เว้นเรื่องที่ยังเปิด และเก็บข้อมูลกันสลิปซ้ำไว้", async () => {
+test("ลบสลิปที่เก็บครบ 60 วัน เว้นเรื่องที่ยังเปิด และเก็บข้อมูลกันสลิปซ้ำไว้", async () => {
   const { d1, raw } = makeD1();
   const r2 = fakeR2();
   const env = { DB: d1, SLIPS: r2 } as unknown as Env;
   const t = 2_000_000_000;
-  const old = t - 31 * 86400;
+  const old = t - 61 * 86400;
   raw.prepare("INSERT INTO users (id, email, created_at) VALUES ('u1', 'a@example.com', 0)").run();
   raw
     .prepare("INSERT INTO shops (id, owner_id, name, promptpay_id, promptpay_name, status, created_at) VALUES ('s1', 'u1', 'ร้าน', 'x', 'x', 'approved', 0)")
