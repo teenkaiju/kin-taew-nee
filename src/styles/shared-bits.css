@@ -1,0 +1,96 @@
+/* ของที่ใช้ทั้งเว็บลูกค้าและร้าน: สีของหน้าร้าน ปฏิทิน ปุ่มแจ้งรีวิว */
+:root {
+  --sa-ink: #111;
+  --sa-muted: #6e6e73;
+  --sa-line: #e5e5ea;
+  --sa-hair: #ececee;
+  --sa-fill: #f0f0f0;
+  --sa-dim: #c9c9ce;
+  --sa-bg: #f6f6f6;
+  --sa-tint: #ffede3;
+  --sa-shop: #7c2d12;
+}
+.month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.month-head button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sa-bg);
+  color: var(--sa-ink);
+  font: inherit;
+  font-size: 22px;
+  cursor: pointer;
+}
+.month-head button:disabled {
+  opacity: 0.35;
+}
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 2px;
+  margin-top: 6px;
+}
+.month-grid .wd {
+  padding: 6px 0;
+  color: var(--sa-muted);
+  font-size: 13px;
+  text-align: center;
+}
+.month-grid button {
+  position: relative;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sa-ink);
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+.month-grid button:disabled {
+  color: var(--sa-dim);
+  cursor: default;
+}
+.month-grid .on {
+  background: var(--sa-tint);
+}
+.month-grid .edge {
+  border-radius: 12px;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 700;
+}
+.month-grid [class*="m-"]::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  left: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #991b1b;
+}
+.month-grid .m-part::after {
+  background: none;
+  border: 1.5px solid #991b1b;
+}
+.month-grid .edge::after {
+  border-color: #fff;
+  background: #fff;
+}
+.review-flag {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}

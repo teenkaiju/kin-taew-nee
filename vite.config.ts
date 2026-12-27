@@ -25,6 +25,32 @@ function buildCommit(): string {
 // ชื่อเว็บสำหรับ Google ใส่ใน <head> (ที่อยู่ตาม shared/site-config.ts)
 const siteName = { name: "site-name", transformIndexHtml: (html: string) => html.replace("</title>", `</title>\n    ${siteNameLd()}`) };
 
+// ไฟล์ของเว็บร้านและแอดมิน ใส่ชื่อไว้ใน <meta> ให้ public/recover.js สั่งโหลดพร้อมโค้ดหลัก (ไม่ต้องรอโค้ดหลักโหลดเสร็จก่อน)
+const siteChunks = {
+  name: "site-chunks",
+  transformIndexHtml: {
+    order: "post" as const,
+    handler(html: string, ctx: { bundle?: Record<string, any> }) {
+      if (!ctx.bundle) return html;
+      const files = (name: string) => {
+        const seen = new Set<string>();
+        const css = new Set<string>();
+        const walk = (file: string) => {
+          const c = ctx.bundle![file];
+          if (!c || c.type !== "chunk" || c.isEntry || seen.has(file)) return;
+          seen.add(file);
+          for (const f of c.viteMetadata?.importedCss ?? []) css.add(f);
+          c.imports.forEach(walk);
+        };
+        for (const [file, c] of Object.entries(ctx.bundle!)) if (c.type === "chunk" && c.name === name) walk(file);
+        return [...seen, ...css].map((f) => `/${f}`).join(" ");
+      };
+      const meta = `<meta name="ktn-shop" content="${files("ShopApp")}" />\n    <meta name="ktn-admin" content="${files("AdminApp")}" />\n    `;
+      return html.replace('<script src="/recover.js">', `${meta}<script src="/recover.js">`);
+    },
+  },
+};
+
 // ตัวอ่านตัวหนังสือบนสลิป (src/lib/slip-ocr.ts): คัดลอกจาก node_modules มาไว้บนเว็บเราเอง ไม่พึ่ง CDN
 // เปลี่ยนรุ่นแพ็กเกจแล้วต้องเปลี่ยนเลขโฟลเดอร์ทั้งที่นี่และใน slip-ocr.ts (ไฟล์เก็บในเครื่องลูกค้าถาวร)
 const OCR = "ocr/7";
@@ -53,7 +79,7 @@ const versionFile = {
 // เขียนโค้ดแบบ React แต่ตอน build ใช้ preact/compat แทน react-dom เพื่อให้ไฟล์เล็กลง (~200KB → ~20KB)
 // อยากกลับไปใช้ react-dom จริง ลบ resolve.alias ออกได้เลย
 export default defineConfig({
-  plugins: [react(), slipOcrFiles, siteName, versionFile],
+  plugins: [react(), slipOcrFiles, siteName, siteChunks, versionFile],
   define: {
     __KTN_WEB_VERSIONS__: JSON.stringify({ customer: versions.customer.version, shop: versions.shop.version, admin: versions.admin.version }),
     __KTN_WEB_COMMIT__: JSON.stringify(buildCommit()),

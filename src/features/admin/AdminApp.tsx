@@ -1,3 +1,5 @@
+import "@/styles/shop.css";
+import "@/styles/admin.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { match } from "@/app/router.tsx";

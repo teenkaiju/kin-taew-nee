@@ -1,3 +1,4 @@
+import "@/styles/shop.css";
 import { useCallback, useEffect, useState } from "react";
 import { usePolling } from "@/lib/polling.ts";
 import { api } from "@/lib/api.ts";

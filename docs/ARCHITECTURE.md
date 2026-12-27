@@ -102,3 +102,9 @@ kin-taew-nee/
 ทุกอย่างอยู่ใต้ `/api` ใช้ JSON · เว็บใช้คุกกี้ · แอปมือถือ/ระบบอื่นใช้ `Authorization: Bearer <access_token>` (1 ชม.) + refresh token (90 วัน หมุนทุกครั้ง) จาก `/api/auth/app/*` — คู่มือเต็ม [APP-API.md](APP-API.md)
 - โค้ด: `worker/routes/app-auth.ts`, `worker/services/app-tokens.ts` (ตาราง `app_grants` = เครื่องที่เข้าสู่ระบบ), `worker/services/google-id.ts` + `worker/lib/jwt.ts` (ตรวจ Google ID token)
 - ที่อยู่เว็บ/API/คุกกี้ทั้งหมดมาจาก `shared/site-config.ts` → `shared/sites.ts` (พร้อมย้ายไปโดเมนของตัวเอง เช่น `api.<โดเมน>`) · CORS อนุญาตเฉพาะเว็บของเรา (`worker/services/security.ts`)
+
+## ความเร็วตอนเปิดเว็บ (27 ธ.ค. 2569)
+- สไตล์แยกตามเว็บ: `styles/index.css` (ลูกค้าและของที่ใช้ร่วม) · `shop.css` โหลดกับ ShopApp · `admin.css` โหลดกับ AdminApp · คลาสที่ใช้ทั้งสองฝั่งอยู่ใน `shared-bits.css`
+- `public/recover.js` ยิงคำขอที่หน้านั้นต้องใช้แน่ ๆ (`/me` และข้อมูลหน้าแรกของเครื่องที่เคยล็อกอิน) ก่อนโค้ดหลักโหลดเสร็จ `src/lib/api.ts` หยิบไปใช้ครั้งเดียวภายใน 15 วินาที
+- ชื่อไฟล์ของเว็บร้านและแอดมินอยู่ใน `<meta name="ktn-shop|ktn-admin">` (ใส่ตอน build) ให้โหลดพร้อมโค้ดหลัก
+- ลองแล้วไม่ใช้: navigation preload ของ service worker (วัดแล้วช้าลงราว 0.1 วินาที)

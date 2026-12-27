@@ -39,8 +39,24 @@ export const helpShop = () => helpShopId;
 const helpHeader = (path: string): Record<string, string> =>
   helpShopId && path.startsWith("/shop") && !path.startsWith("/shop/support") ? { "X-Help-Shop": helpShopId } : {};
 
+/** คำขอที่ public/recover.js ยิงไว้ก่อนโค้ดหลักโหลดเสร็จ · ใช้ได้ครั้งเดียว · ยิงพลาดหรือเก่าเกิน = เรียกใหม่ตามปกติ */
+const EARLY_MS = 15_000;
+function early(path: string): Promise<Response> | null {
+  const box = (globalThis as { __ktnEarly?: Record<string, { at: number; p: Promise<Response> }> }).__ktnEarly;
+  const hit = box?.[path];
+  if (!box || !hit) return null;
+  delete box[path];
+  return Date.now() - hit.at < EARLY_MS ? hit.p : null;
+}
+
 export async function api<T = any>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, ...rest } = init;
+  const first = init.method || init.signal || helpShopId ? null : early(path);
+  if (first) {
+    const r = await first.catch(() => null);
+    const body = r?.ok ? await r.json().catch(() => null) : null;
+    if (body) return body as T;
+  }
   const res = await reach(`/api${path}`, {
     credentials: "same-origin",
     ...rest,
