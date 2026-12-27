@@ -32,6 +32,7 @@ type Found = {
   suspended_at: number | null;
   customer_nth: number;
   refund_status: string | null;
+  platform_code: string | null;
   disputes: { id: string; kind: string; status: string; created_at: number }[];
 };
 
@@ -118,6 +119,7 @@ export default function OrderLookupPage() {
             {t("ออเดอร์ที่ {0} ของลูกค้า", { 0: o.customer_nth })}
             {o.suspended_at ? <span className="adm-tag bad">{t("ถูกระงับ")}</span> : o.verify_mode ? <span className="adm-tag warn">{t("โดนธง")}</span> : null}
           </div>
+          {o.platform_code && <div className="small">{t("ใช้โค้ด {0}", { 0: o.platform_code })}</div>}
           <ol className="timeline">
             <li className="done">
               <span>{t("สั่งออเดอร์")}</span>
@@ -153,6 +155,9 @@ export default function OrderLookupPage() {
             </div>
           )}
           <div className="row wrap">
+            <Link className="btn primary" href={`/admin/support?user=${o.customer_id}`}>
+              {t("ทักลูกค้า")}
+            </Link>
             <Link className="btn" href={`/admin/support?shop=${o.shop_id}`}>
               {t("ทักร้าน")}
             </Link>

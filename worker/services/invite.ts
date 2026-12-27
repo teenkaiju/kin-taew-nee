@@ -8,6 +8,7 @@ import type { Env } from "../types.ts";
 import { newId, now } from "./auth.ts";
 import { notify } from "./notify.ts";
 import { COUNTED_USE } from "./discounts.ts";
+import { customerCodeShopError, customerCodeUse } from "./customer-codes.ts";
 import { makeRefCode } from "../../shared/referral.ts";
 import { normalizeCode } from "../../shared/discount.ts";
 import { bkkMonthStart, INVITE_KEYS, inviteLive, parseInviteSettings, type InviteSettings } from "../../shared/invite.ts";
@@ -77,7 +78,8 @@ export async function applyPlatformCode(
   raw: unknown,
   userId: string | null,
   food: number,
-  t = now()
+  t = now(),
+  shopId: string | null = null
 ): Promise<PlatformApplied | { error: string } | null> {
   const code = normalizeCode(raw);
   if (!code) return null;
@@ -86,7 +88,16 @@ export async function applyPlatformCode(
     if (!userId) return { error: "เข้าสู่ระบบก่อนใช้โค้ดนี้" };
     if (pc.owner_user_id && pc.owner_user_id !== userId) return { error: "โค้ดนี้เป็นของบัญชีอื่น" };
     if (pc.expires_at != null && pc.expires_at < t) return { error: "โค้ดนี้หมดอายุแล้ว" };
-    if (await platformCodeTaken(env, pc.id, t)) return { error: "ใช้โค้ดนี้ไปแล้ว" };
+    if (pc.owner_user_id == null && pc.kind === "admin") {
+      // โค้ดแจกลูกค้าทุกคน: คนละครั้ง จนครบจำนวนที่ตั้ง
+      if (!pc.active) return { error: "โค้ดนี้ปิดแล้ว" };
+      if (await env.DB.prepare("SELECT 1 FROM users WHERE id = ? AND is_demo = 1").bind(userId).first()) return { error: "บัญชีทดลองใช้โค้ดนี้ไม่ได้" };
+      const wrongShop = await customerCodeShopError(env, pc.id, shopId);
+      if (wrongShop) return { error: wrongShop };
+      const use = await customerCodeUse(env, pc.id, userId, t);
+      if (use.mine) return { error: "ใช้โค้ดนี้ไปแล้ว" };
+      if (use.used >= (pc.max_uses ?? 1)) return { error: "โค้ดนี้มีคนใช้ครบแล้ว" };
+    } else if (await platformCodeTaken(env, pc.id, t)) return { error: "ใช้โค้ดนี้ไปแล้ว" };
     if (food < pc.min_order) return { error: `ใช้ได้เมื่อค่าอาหารครบ ${(pc.min_order / 100).toLocaleString("th-TH")}฿` };
     return { amount: Math.min(pc.amount, food), code: pc.code, codeId: pc.id, invitedBy: null };
   }
@@ -124,6 +135,8 @@ export type PlatformCode = {
   source_order_id: string | null;
   used_order_id: string | null;
   used_at: number | null;
+  max_uses: number | null;
+  active: number;
   created_at: number;
 };
 
@@ -143,7 +156,7 @@ export async function onPlatformOrderCompleted(
 ) {
   try {
     if (order.platform_code_id)
-      await env.DB.prepare("UPDATE platform_codes SET used_order_id = ?, used_at = ? WHERE id = ? AND used_order_id IS NULL")
+      await env.DB.prepare("UPDATE platform_codes SET used_order_id = ?, used_at = ? WHERE id = ? AND used_order_id IS NULL AND owner_user_id IS NOT NULL")
         .bind(order.id, t, order.platform_code_id)
         .run();
     if (!order.invited_by) return null;

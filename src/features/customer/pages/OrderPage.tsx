@@ -819,7 +819,7 @@ export function reorder(data: Pick<OrderData, "shop" | "items">) {
 
 function ReviewBlock({ orderId }: { orderId: string }) {
   const [state, setState] = useState<{
-    review: { rating: number; body: string; tags?: ReviewTag[]; reply: string | null } | null;
+    review: { rating: number; body: string; tags?: ReviewTag[]; reply: string | null; team_reply?: string | null } | null;
     can_review: boolean;
   } | null>(null);
   const [tags, setTags] = useState<ReviewTag[]>([]);
@@ -852,6 +852,11 @@ function ReviewBlock({ orderId }: { orderId: string }) {
         {state.review.reply && (
           <span className="small" style={{ background: "var(--bg-soft)", padding: "6px 10px", borderRadius: 8 }}>
             <b>{t("ร้านตอบ:")}</b> {state.review.reply}
+          </span>
+        )}
+        {state.review.team_reply && (
+          <span className="small" style={{ background: "var(--bg-soft)", padding: "6px 10px", borderRadius: 8 }}>
+            <b>{t("ทีมงานกินแถวนี้ตอบ:")}</b> {state.review.team_reply}
           </span>
         )}
       </div>

@@ -29,11 +29,15 @@ import adminRolesRoutes from "./routes/admin-roles.ts";
 import adminSystemRoutes from "./routes/admin-system.ts";
 import adminBroadcastRoutes from "./routes/admin-broadcast.ts";
 import adminPostsRoutes from "./routes/admin-posts.ts";
+import adminInsightRoutes from "./routes/admin-insights.ts";
+import adminDetailRoutes from "./routes/admin-details.ts";
+import adminReviewRoutes from "./routes/admin-reviews.ts";
 import adminHomeRoutes from "./routes/admin-home.ts";
 import { isSitePath, siteFetch } from "./site/index.ts";
 import { seoFetch } from "./site/seo.ts";
 import { runBroadcasts } from "./services/broadcast.ts";
 import { runReferrals } from "./services/referral.ts";
+import { presence } from "./services/presence.ts";
 import { countStep } from "./services/funnel.ts";
 import { currentMaintenance, maintenanceGuard } from "./services/maintenance.ts";
 import { readAppVersions } from "./services/app-version.ts";
@@ -85,6 +89,8 @@ app.use("*", hideBlockedShops);
 // แคช API สาธารณะก่อนโหลดผู้ใช้ (คำตอบไม่ขึ้นกับว่าใครเรียก)
 app.use("*", edgeCache);
 app.use("*", loadUser);
+// คนออนไลน์ (หน้าแอดมิน "ผู้ใช้และร้าน")
+app.use("*", presence);
 // บัญชีทดลองทำได้เฉพาะงานที่ลองได้ (ดู services/demo.ts)
 app.use("*", demoGuard);
 
@@ -200,6 +206,7 @@ app.use("/auth/app/refresh", rateLimit("refresh", 300, 600));
 // ส่งอีเมลรหัสยืนยัน (สมัคร/ลืมรหัสผ่าน): ต่อเครื่อง 10 ครั้งต่อชั่วโมง (ต่ออีเมลจำกัดอีกชั้นใน services/email-auth.ts)
 app.use("/auth/email/signup", rateLimit("mailsend", 10, 3600));
 app.use("/auth/email/reset", rateLimit("mailsend", 10, 3600));
+app.use("/ads/card-views", rateLimit("adcard", 120, 3600));
 app.use("/ads/click", rateLimit("adclick", 60, 3600));
 app.use("/ads/banner-events", rateLimit("adbanner", 120, 3600));
 
@@ -243,6 +250,9 @@ app.route("/admin", adminSystemRoutes);
 app.route("/admin", adminBroadcastRoutes);
 app.route("/admin", adminPostsRoutes);
 app.route("/admin", adminHomeRoutes);
+app.route("/admin", adminInsightRoutes);
+app.route("/admin", adminReviewRoutes);
+app.route("/admin", adminDetailRoutes);
 app.route("/admin", adminChatReports);
 
 app.notFound((c) => c.json({ error: "ไม่พบ API" }, 404));

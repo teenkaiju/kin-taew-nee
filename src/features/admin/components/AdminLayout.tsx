@@ -1,13 +1,34 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { LangSwitch } from "@/components/LangSwitch.tsx";
 import { logoutTo } from "@/features/auth/LoginOptions.tsx";
 import { t } from "@/lib/i18n.ts";
 import { AskHost } from "./Ask.tsx";
-import { webVersion } from "@/lib/version.ts";
+import { VersionLink } from "./Update.tsx";
 
 import type { AdminSection } from "../lib/sections.ts";
+
+/** ย่อ/ขยายแถบเมนู: จำไว้ในเครื่อง · ยังไม่เคยเลือก = จอกลางย่อไว้ก่อน */
+const MINI = "adm_side_mini";
+function useMini() {
+  const [mini, setMini] = useState(() => {
+    try {
+      const v = localStorage.getItem(MINI);
+      if (v) return v === "1";
+    } catch {}
+    return window.innerWidth <= 1000;
+  });
+  return [
+    mini,
+    () => {
+      setMini(!mini);
+      try {
+        localStorage.setItem(MINI, mini ? "0" : "1");
+      } catch {}
+    },
+  ] as const;
+}
 
 /** หัวข้อของหน้า: page = หน้าเดี่ยว (h1) · tab = อยู่ใต้แท็บที่บอกชื่อแล้ว · pane = ช่องรายละเอียดในหน้าวันนี้ */
 const HeadCtx = createContext<"page" | "tab" | "pane">("page");
@@ -17,7 +38,7 @@ export type Counts = Record<string, number>;
 
 /**
  * โครงหน้าแอดมิน (แคนวาส "แบบใหม่ ทุกหน้า"): แถบซ้ายสีเทาอ่อน 7 หมวด · หน้าย่อยเป็นแท็บใต้ชื่อหมวด
- * จอกลาง (≤ 1000) แถบซ้ายเหลือไอคอนกับชื่อสั้น · มือถือ (≤ 700) เป็นแถบล่าง 5 ปุ่ม ที่เหลืออยู่ใน "เพิ่มเติม"
+ * ย่อแถบซ้ายเหลือไอคอนได้ (ไอคอนอยู่ที่เดิม ชี้แล้วเห็นชื่อ) จอกลาง (≤ 1000) ย่อไว้ก่อน · มือถือ (≤ 700) เป็นแถบล่าง 5 ปุ่ม ที่เหลืออยู่ใน "เพิ่มเติม"
  */
 export function AdminLayout({
   sections,
@@ -37,6 +58,7 @@ export function AdminLayout({
   children: ReactNode;
 }) {
   const { me } = useSession();
+  const [mini, flip] = useMini();
   const cur = sections.find((s) => s.tabs.some(([h]) => h === path) || s.under?.some((u) => path.startsWith(u)));
   const more = path === "/admin/more" || path === "/admin/search" || (cur && !cur.bar);
   const email = me?.user?.email;
@@ -52,6 +74,7 @@ export function AdminLayout({
       href={s.tabs[0][0]}
       className={`adm-item${cur === s ? " on" : ""}${s.bar ? "" : " wide-only"}`}
       aria-current={cur === s ? "page" : undefined}
+      data-tip={t(s.label)}
     >
       <Icon name={s.icon} size={22} />
       <span className="lbl">{t(s.label)}</span>
@@ -63,7 +86,7 @@ export function AdminLayout({
     </Link>
   );
   return (
-    <div className="adm">
+    <div className={`adm${mini ? " mini" : ""}`}>
       <nav className="adm-side" aria-label={t("เมนูแอดมิน")}>
         <Link href="/admin" className="adm-logo" aria-label={t("กินแถวนี้ · แอดมิน")}>
           <span className="mark" aria-hidden="true">
@@ -74,7 +97,12 @@ export function AdminLayout({
             <span>{t("แอดมิน")}</span>
           </span>
         </Link>
-        <Link href="/admin/search" className={`adm-find${path === "/admin/search" ? " on" : ""}`} aria-current={path === "/admin/search" ? "page" : undefined}>
+        <Link
+          href="/admin/search"
+          className={`adm-find${path === "/admin/search" ? " on" : ""}`}
+          aria-current={path === "/admin/search" ? "page" : undefined}
+          data-tip={t("ค้นหาทุกอย่าง")}
+        >
           <Icon name="search" size={20} />
           <span className="lbl">{t("ค้นหาทุกอย่าง")}</span>
         </Link>
@@ -92,6 +120,24 @@ export function AdminLayout({
           )}
           <AdminFoot short />
         </div>
+        <button type="button" className="adm-item adm-mini" aria-expanded={!mini} data-tip={t("ขยายเมนู")} onClick={flip}>
+          <svg
+            className="adm-ic"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3" y="4.500" width="18" height="15" rx="3" />
+            <path className="bar" d="M9 4.500v15" />
+          </svg>
+          <span className="lbl">{mini ? t("ขยายเมนู") : t("ย่อเมนู")}</span>
+        </button>
+        <VersionLink />
       </nav>
       <main className="adm-main">
         {me?.user?.is_demo && (
@@ -138,7 +184,6 @@ export function AdminFoot({ short = false }: { short?: boolean }) {
         <Icon name="out" size={18} />
         <span className="lbl">{t("ออกจากระบบ")}</span>
       </button>
-      <span className="adm-ver">{t("เวอร์ชันเว็บ {0}", { 0: webVersion("admin") })}</span>
     </div>
   );
 }
@@ -245,6 +290,13 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   news: <path d="M4 10v4h3l7 4V6l-7 4zM17.5 9a4 4 0 0 1 0 6" />,
+  camera: (
+    <>
+      <path d="M4 8h3l1.500-2.500h7L17 8h3v11H4z" />
+      <circle cx="12" cy="13" r="3.300" />
+    </>
+  ),
+  star: <path d="M12 4l2.500 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3.2" />,
   slip: <path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" />,
   help: <path d="M14.5 6.5a4 4 0 0 0-5 5L4 17v3h3l5.5-5.500a4 4 0 0 0 5-5L15 12l-3-3z" />,

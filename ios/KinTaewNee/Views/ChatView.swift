@@ -1420,12 +1420,15 @@ enum ChatPhotoCache {
 
     static func load(_ orderId: String, _ messageId: String) async -> UIImage? {
         if let hit = cached(orderId, messageId) { return hit }
-        guard let r = try? await APIClient.shared.raw("/orders/\(orderId)/messages/\(messageId)/photo"),
+        guard let r = try? await APIClient.shared.raw(orderId == teamRoom ? "/team-chat/photos/\(messageId)" : "/orders/\(orderId)/messages/\(messageId)/photo"),
               let image = UIImage(data: r.0) else { return nil }
         cache.setObject(image, forKey: "\(orderId)/\(messageId)" as NSString)
         return image
     }
 }
+
+/// รูปในห้องทีมงาน (/team-chat) ใช้ตัวโหลดและหน้าดูรูปเดียวกับแชทออเดอร์
+let teamRoom = "team"
 
 struct ChatPhotoBubble: View {
     let orderId: String

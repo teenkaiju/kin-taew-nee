@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "@/app/router.tsx";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { t } from "@/lib/i18n.ts";
 import { toast } from "@/lib/motion.tsx";
 import { timeTH } from "@/lib/api.ts";

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { dayTime } from "@/components/SupportThread.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { locale, t } from "@/lib/i18n.ts";
@@ -156,7 +157,8 @@ function AppVersionCard({ app }: { app: MinVersionApp }) {
       .catch((e) => setError(e.message));
   }, [app]);
 
-  const edit = (p: AppPlatform, k: "min_version" | "store_url", val: string) => setV((cur) => (cur ? { ...cur, [p]: { ...cur[p], [k]: val } } : cur));
+  const edit = (p: AppPlatform, k: "min_version" | "store_url" | "latest_version" | "notes", val: string) =>
+    setV((cur) => (cur ? { ...cur, [p]: { ...cur[p], [k]: val } } : cur));
 
   async function save() {
     if (!v) return;
@@ -182,9 +184,9 @@ function AppVersionCard({ app }: { app: MinVersionApp }) {
   return (
     <section className="adm-card" aria-labelledby={`appver-h-${app}`}>
       <div className="adm-card-head">
-        <h2 id={`appver-h-${app}`}>{t("เวอร์ชันขั้นต่ำ · {0}", { 0: t(APP_LABEL[app]) })}</h2>
+        <h2 id={`appver-h-${app}`}>{t("เวอร์ชันแอป · {0}", { 0: t(APP_LABEL[app]) })}</h2>
       </div>
-      <span className="adm-help">{t("แอปที่เก่ากว่าเวอร์ชันนี้จะขึ้นหน้าให้อัปเดตก่อนใช้ต่อ · เว้นว่าง = ไม่บังคับ · เปลี่ยนได้ทันทีไม่ต้องส่งแอปใหม่")}</span>
+      <span className="adm-help">{t("ต่ำกว่าขั้นต่ำ = ต้องอัปเดตก่อนใช้ต่อ · ต่ำกว่าล่าสุด = ขึ้นหน้าต่างชวนอัปเดต กดไว้ทีหลังได้ · เว้นว่าง = ไม่ขึ้น")}</span>
       <ErrorBox message={error} />
       {!v ? (
         !error && <Loading />
@@ -204,6 +206,17 @@ function AppVersionCard({ app }: { app: MinVersionApp }) {
                 />
               </label>
               <label className="field">
+                {t("{0} ล่าสุดในสโตร์", { 0: PLATFORM_NAME[p] })}
+                <input
+                  className="input"
+                  inputMode="decimal"
+                  value={v[p].latest_version}
+                  maxLength={17}
+                  placeholder={t("ว่าง = ไม่ชวนอัปเดต")}
+                  onChange={(e) => edit(p, "latest_version", e.target.value)}
+                />
+              </label>
+              <label className="field">
                 {t("ลิงก์หน้าแอปใน {0}", { 0: p === "ios" ? "App Store" : "Google Play" })}
                 <input
                   className="input"
@@ -214,7 +227,13 @@ function AppVersionCard({ app }: { app: MinVersionApp }) {
                   onChange={(e) => edit(p, "store_url", e.target.value)}
                 />
               </label>
-              {v[p].min_version && !v[p].store_url && (
+              {v[p].latest_version && (
+                <label className="field" style={{ gridColumn: "1 / -1" }}>
+                  {t("สิ่งที่เปลี่ยน บรรทัดละเรื่อง (คนใช้เห็นในหน้าต่างอัปเดต)")}
+                  <textarea className="input" rows={3} maxLength={300} value={v[p].notes} onChange={(e) => edit(p, "notes", e.target.value)} />
+                </label>
+              )}
+              {(v[p].min_version || v[p].latest_version) && !v[p].store_url && (
                 <Note tone="warn" icon="warn">
                   {t("ยังไม่มีลิงก์สโตร์ หน้าอัปเดตจะไม่มีปุ่มไปสโตร์")}
                 </Note>

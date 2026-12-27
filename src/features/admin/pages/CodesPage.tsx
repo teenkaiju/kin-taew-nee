@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { locale, t, translated } from "@/lib/i18n.ts";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
 import { ask } from "../components/Ask.tsx";

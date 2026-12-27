@@ -1,9 +1,13 @@
 import SwiftUI
 
 /// เวอร์ชันขั้นต่ำจากหลังบ้าน (`GET /app/version/shop` · แอดมินตั้งที่หน้า "สถานะระบบ" · ดู shared/app-version.ts)
-struct AppVersionRule: Decodable, Equatable {
+struct AppVersionRule: Decodable, Equatable, Identifiable {
+    var id: String { latestVersion ?? minVersion }
     let minVersion: String
     let storeUrl: String
+    /// เวอร์ชันล่าสุดในสโตร์ (ไม่บังคับ) และสิ่งที่เปลี่ยน บรรทัดละเรื่อง
+    var latestVersion: String? = nil
+    var notes: String? = nil
 }
 
 struct AppVersionsResponse: Decodable {
@@ -38,6 +42,12 @@ enum AppVersion {
 @MainActor
 final class AppUpdateChecker: ObservableObject {
     @Published private(set) var required: AppVersionRule?
+    /// มีเวอร์ชันใหม่ให้อัปเดต (ยังใช้ต่อได้) · กด "ไว้ทีหลัง" แล้วไม่ถามซ้ำจนกว่าจะมีเวอร์ชันใหม่กว่า
+    @Published var offer: AppVersionRule? {
+        // ปิดด้วยปุ่มหรือปัดลงก็จำเหมือนกัน
+        didSet { if offer == nil, let v = oldValue?.latestVersion { UserDefaults.standard.set(v, forKey: Self.laterKey) } }
+    }
+    private static let laterKey = "ktn.update.later"
 
     func check() async {
         #if DEBUG
@@ -49,6 +59,52 @@ final class AppUpdateChecker: ObservableObject {
         #endif
         guard let r: AppVersionsResponse = try? await APIClient.shared.get("/app/version/shop") else { return }
         required = AppVersion.needsUpdate(current: AppVersion.current, min: r.ios.minVersion) ? r.ios : nil
+        let latest = r.ios.latestVersion ?? ""
+        let store = URL(string: r.ios.storeUrl)
+        guard required == nil, store?.scheme == "https", store?.host == "apps.apple.com",
+              AppVersion.needsUpdate(current: AppVersion.current, min: latest),
+              UserDefaults.standard.string(forKey: Self.laterKey) != latest else { return }
+        offer = r.ios
+    }
+}
+
+/// หน้าต่าง "มีเวอร์ชันใหม่" (ไม่บังคับ): สิ่งที่เปลี่ยน ปุ่มไป App Store และปิดไว้ทีหลัง
+struct UpdateOfferView: View {
+    let rule: AppVersionRule
+    let later: () -> Void
+    @Environment(\.openURL) private var openURL
+
+    private var notes: [String] { (rule.notes ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 14) {
+                    Image("Logo").resizable().frame(width: 60, height: 60)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("มีเวอร์ชันใหม่ \(rule.latestVersion ?? "")").font(.kTitle2).accessibilityAddTraits(.isHeader)
+                        Text("ตอนนี้ใช้ \(AppVersion.current) อยู่").font(.kSubheadline).foregroundStyle(Theme.muted)
+                    }
+                }
+                ForEach(notes, id: \.self) { n in
+                    Label { Text(n).font(.kBody) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.brand) }
+                }
+                Button("ไปอัปเดตที่ App Store") {
+                    if let u = URL(string: rule.storeUrl) { openURL(u) }
+                    later()
+                }
+                .buttonStyle(PrimaryButtonStyle(cap: 420))
+                Button("ไว้ทีหลัง", action: later)
+                    .font(.kHeadline)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .foregroundStyle(Theme.ink)
+            }
+            .padding(24)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }
 

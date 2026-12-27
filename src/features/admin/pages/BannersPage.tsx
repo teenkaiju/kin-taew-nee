@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { reducedMotion, toast } from "@/lib/motion.tsx";
 import { PageHead } from "../components/AdminLayout.tsx";
+import { AdStats } from "./AdPage.tsx";
 import { ask } from "../components/Ask.tsx";
 import { dayMonth, whenTH } from "../lib/format.ts";
 
@@ -116,7 +118,8 @@ export default function BannersPage({ only, onDone }: { only?: string; onDone?: 
 
   return (
     <>
-      <PageHead title={t("แบนเนอร์โฆษณา")} />
+      <PageHead title={t("โฆษณา")} />
+      <AdStats />
       <ErrorBox message={error} />
       <div className="adm-split wide">
         <div className="stack" style={{ gap: 14, minWidth: 0 }}>

@@ -2,13 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { match } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
-import { Loading } from "@/components/ui.tsx";
+import { Loading } from "./components/Skeleton.tsx";
 import { AdminDenied, AdminLogin } from "@/features/auth/AdminEntry.tsx";
 import DisputesPage from "./pages/DisputesPage.tsx";
 import DisputeDetailPage from "./pages/DisputeDetailPage.tsx";
 import BillingPage from "./pages/BillingPage.tsx";
 import BannersPage from "./pages/BannersPage.tsx";
-import CodesPage from "./pages/CodesPage.tsx";
+import CodesHub from "./pages/CodesHub.tsx";
 import SupportPage from "./pages/SupportPage.tsx";
 import HelpPage from "./pages/HelpPage.tsx";
 import AuditPage from "./pages/AuditPage.tsx";
@@ -24,11 +24,17 @@ import BroadcastPage from "./pages/BroadcastPage.tsx";
 import PostsPage from "./pages/PostsPage.tsx";
 import PostEditorPage from "./pages/PostEditorPage.tsx";
 import InvitePage from "./pages/InvitePage.tsx";
+import TokenPromoPage from "./pages/TokenPromoPage.tsx";
+import MoneyPage from "./pages/MoneyPage.tsx";
+import ReviewsPage from "./pages/ReviewsPage.tsx";
+import AdPage from "./pages/AdPage.tsx";
+import CodePage from "./pages/CodePage.tsx";
+import BillDetailPage from "./pages/BillDetailPage.tsx";
 import PaybackPage from "./pages/PaybackPage.tsx";
 import ProblemsPage from "./pages/ProblemsPage.tsx";
 import TodayPage from "./pages/TodayPage.tsx";
 import DonePage from "./pages/DonePage.tsx";
-import NumbersPage, { type Month } from "./pages/NumbersPage.tsx";
+import NumbersPage, { type Month, type Pulse } from "./pages/NumbersPage.tsx";
 import SearchPage from "./pages/SearchPage.tsx";
 import MorePage from "./pages/MorePage.tsx";
 import ShopDetailPage from "./pages/ShopDetailPage.tsx";
@@ -47,6 +53,7 @@ export default function AdminApp({ path }: { path: string }) {
   const [month, setMonth] = useState<Month | null>(null);
   const [todo, setTodo] = useState<{ todo: Todo; launch: LaunchItem[]; now: number } | null>(null);
   const [tasks, setTasks] = useState<Task[] | null>(null);
+  const [pulse, setPulse] = useState<Pulse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const allowed = me?.user?.role === "admin" || !!me?.demo_admin;
 
@@ -67,6 +74,18 @@ export default function AdminApp({ path }: { path: string }) {
     }
   }, []);
 
+  // คนออนไลน์และร้านที่เปิดอยู่: เฉพาะหมวดวันนี้
+  const today = path === "/admin" || path === "/admin/done" || path === "/admin/numbers";
+  const loadPulse = useCallback(() => {
+    api<Pulse>("/admin/pulse")
+      .then(setPulse)
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (allowed && today) loadPulse();
+  }, [allowed, today, loadPulse]);
+  usePolling(loadPulse, 30_000, allowed && today);
+
   // ตัวเลขในเมนูอัปเดตเมื่อเปลี่ยนหน้า (หลังอนุมัติ/ตัดสินแล้วเลขลดลง) และทุก 1 นาที
   useEffect(() => {
     if (allowed) load();
@@ -83,6 +102,9 @@ export default function AdminApp({ path }: { path: string }) {
   const dispute = match("/admin/disputes/:id", path);
   const problem = match("/admin/problems/:id", path);
   const post = match("/admin/posts/:id", path);
+  const ad = match("/admin/ad/:kind/:id", path);
+  const code = match("/admin/code/:id", path);
+  const bill = match("/admin/bill/:id", path);
   const n = (k: string) => stats?.[k] ?? 0;
   const counts: Counts = {
     today: tasks?.length ?? 0,
@@ -91,15 +113,16 @@ export default function AdminApp({ path }: { path: string }) {
     money: n("payback_shops"),
     "/admin": tasks?.length ?? 0,
     "/admin/shops": n("shops_pending"),
-    "/admin/disputes": n("disputes_open"),
+    "/admin/reviews": n("reviews_reported"),
+    "/admin/disputes": n("cases_open"),
     "/admin/problems": n("problems_waiting"),
     "/admin/billing": n("bills_pending"),
     "/admin/topups": n("topups_pending"),
     "/admin/banners": n("banners_pending"),
     "/admin/payback": n("payback_shops"),
   };
-  const bare = !!(help || shop || dispute || problem || post) || path === "/admin/search" || path === "/admin/more";
-  const today = path === "/admin" || path === "/admin/done" || path === "/admin/numbers";
+  const bare =
+    !!(help || shop || dispute || problem || post || ad || code || bill) || path === "/admin/search" || path === "/admin/more" || path === "/admin/token-promo";
 
   return (
     <AdminLayout
@@ -109,9 +132,22 @@ export default function AdminApp({ path }: { path: string }) {
       bare={bare}
       aside={
         today && (
-          <span className="adm-muted">
-            {new Date().toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" })}
-            {stats && ` · ${t("{n} ร้านเปิดใช้งาน", { n: n("shops_active") })}`}
+          <span className="adm-pulse">
+            {pulse ? (
+              <>
+                <span>
+                  <strong>{pulse.online.total.toLocaleString(locale())}</strong> {t("คนออนไลน์")}
+                </span>
+                <span>
+                  <strong>{pulse.shops.open.toLocaleString(locale())}</strong> {t("ร้านเปิดอยู่")}
+                </span>
+                <span>
+                  <strong>{pulse.orders_today.toLocaleString(locale())}</strong> {t("ออเดอร์วันนี้")}
+                </span>
+              </>
+            ) : (
+              <span>{new Date().toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" })}</span>
+            )}
           </span>
         )
       }
@@ -124,6 +160,12 @@ export default function AdminApp({ path }: { path: string }) {
         <DisputeDetailPage id={dispute.id} />
       ) : problem ? (
         <ProblemsPage id={problem.id} />
+      ) : ad ? (
+        <AdPage key={path} kind={ad.kind} id={ad.id} />
+      ) : code ? (
+        <CodePage key={code.id} id={code.id} />
+      ) : bill ? (
+        <BillDetailPage key={bill.id} id={bill.id} />
       ) : post ? (
         <PostEditorPage key={post.id} id={post.id} />
       ) : (
@@ -137,7 +179,7 @@ export default function AdminApp({ path }: { path: string }) {
       case "/admin/done":
         return <DonePage />;
       case "/admin/numbers":
-        return <NumbersPage stats={stats} month={month} launch={todo?.launch ?? null} />;
+        return <NumbersPage pulse={pulse} month={month} launch={todo?.launch ?? null} />;
       case "/admin/search":
         return <SearchPage />;
       case "/admin/more":
@@ -156,17 +198,18 @@ export default function AdminApp({ path }: { path: string }) {
         return <DisputesPage />;
       case "/admin/problems":
         return <ProblemsPage />;
+      case "/admin/reviews":
+        return <ReviewsPage />;
+      case "/admin/money":
+        return <MoneyPage payback={n("payback_shops")} />;
       case "/admin/billing":
         return <BillingPage view="billing" />;
       case "/admin/topups":
         return <BillingPage view="topups" />;
+      case "/admin/token-promo":
+        return <TokenPromoPage />;
       case "/admin/codes":
-        return (
-          <>
-            <BillingPage view="shopcodes" />
-            <CodesPage />
-          </>
-        );
+        return <CodesHub />;
       case "/admin/invite":
         return (
           <>

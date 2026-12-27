@@ -112,7 +112,13 @@ export default function TeamChatPage() {
     const joined = mark === undefined && sameGroup(m, msgs![msgs!.indexOf(m) + 1]);
     rows.push(
       <div key={m.id} className={`kc-msg${m.mine ? " mine" : ""}${joined ? " joined" : ""}`}>
-        <span className="kc-bub">{m.body}</span>
+        {m.kind === "image" ? (
+          <a className="chat-photo" href={`/api/team-chat/photos/${m.id}`} target="_blank" rel="noreferrer">
+            <img src={`/api/team-chat/photos/${m.id}`} alt={t("รูปในแชท")} loading="lazy" />
+          </a>
+        ) : (
+          <span className="kc-bub">{m.body}</span>
+        )}
         {!joined && (
           <span className="kc-meta">
             {m.mine || !m.author_name ? timeTH(m.created_at) : `${m.author_name} · ${timeTH(m.created_at)}`}

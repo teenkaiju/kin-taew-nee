@@ -19,7 +19,7 @@ type Fee = {
   slip_status?: "pending" | "approved" | "rejected" | null;
   admin_note?: string | null;
 };
-type Topup = { id: string; amount: number; status: string; admin_note: string | null; created_at: number };
+type Topup = { id: string; amount: number; pay: number; bonus: number; status: string; admin_note: string | null; created_at: number };
 export type TokenData = {
   balance: number;
   fee_overdue: boolean;

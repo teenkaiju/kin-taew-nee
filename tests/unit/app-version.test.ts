@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appVersionKeys, cleanAppVersions, compareVersions, needsUpdate, parseAppVersions, validStoreUrl } from "../../shared/app-version.ts";
+import { NO_RULE, appVersionKeys, cleanAppVersions, compareVersions, needsUpdate, parseAppVersions, validStoreUrl } from "../../shared/app-version.ts";
 import { bumpVersion, parseReleaseTag, releaseFileName, releaseTag, webVersionLabel } from "../../shared/release.ts";
 
 test("เทียบเวอร์ชันทีละช่อง", () => {
@@ -29,7 +29,7 @@ test("ลิงก์สโตร์ต้องเป็น https บนโด�
 });
 
 test("ค่าเริ่มต้นว่าง และค่าที่ผิดรูปในตารางถือว่าว่าง", () => {
-  assert.deepEqual(parseAppVersions({}), { ios: { min_version: "", store_url: "" }, android: { min_version: "", store_url: "" } });
+  assert.deepEqual(parseAppVersions({}), { ios: NO_RULE, android: NO_RULE });
   const v = parseAppVersions({ app_min_ios: "1.2.0", app_store_ios: "https://evil.example/", app_min_android: "x" });
   assert.equal(v.ios.min_version, "1.2.0");
   assert.equal(v.ios.store_url, "");
@@ -38,17 +38,23 @@ test("ค่าเริ่มต้นว่าง และค่าที่�
 
 test("ตรวจค่าที่แอดมินส่งมา", () => {
   assert.deepEqual(cleanAppVersions({ ios: { min_version: " 1.0 ", store_url: "" }, android: {} }), {
-    ios: { min_version: "1.0", store_url: "" },
-    android: { min_version: "", store_url: "" },
+    ios: { ...NO_RULE, min_version: "1.0" },
+    android: NO_RULE,
   });
   assert.ok("error" in cleanAppVersions({ ios: { min_version: "1.0-beta" } }));
+  assert.ok("error" in cleanAppVersions({ ios: { min_version: "2.0", latest_version: "1.9" } }), "ล่าสุดต่ำกว่าขั้นต่ำไม่ได้");
   assert.ok("error" in cleanAppVersions({ android: { store_url: "https://apps.apple.com/app/id1" } }));
-  assert.deepEqual(cleanAppVersions(null), { ios: { min_version: "", store_url: "" }, android: { min_version: "", store_url: "" } });
+  assert.deepEqual(cleanAppVersions(null), { ios: NO_RULE, android: NO_RULE });
 });
 
 test("แอปลูกค้ากับแอปร้านค้าตั้งขั้นต่ำแยกกัน", () => {
-  assert.deepEqual(appVersionKeys("ios"), { min: "app_min_ios", store: "app_store_ios" });
-  assert.deepEqual(appVersionKeys("android", "shop"), { min: "app_shop_min_android", store: "app_shop_store_android" });
+  assert.deepEqual(appVersionKeys("ios"), { min: "app_min_ios", store: "app_store_ios", latest: "app_latest_ios", notes: "app_notes_ios" });
+  assert.deepEqual(appVersionKeys("android", "shop"), {
+    min: "app_shop_min_android",
+    store: "app_shop_store_android",
+    latest: "app_shop_latest_android",
+    notes: "app_shop_notes_android",
+  });
   const m = { app_min_ios: "1.0.0", app_shop_min_ios: "2.0.0" };
   assert.equal(parseAppVersions(m).ios.min_version, "1.0.0");
   assert.equal(parseAppVersions(m, "shop").ios.min_version, "2.0.0");

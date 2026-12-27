@@ -321,7 +321,7 @@ struct ReviewsPage: View {
                         if let b = r.body, !b.isEmpty { Text(b).font(.kBody) } else if r.tagLabels.isEmpty { Text("ไม่มีข้อความ").hint() }
                         if let a = r.reply, !a.isEmpty {
                             Text("**ร้านตอบ:** \(a)").font(.kSubheadline).padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 10))
-                        } else {
+                        } else if d.canReply != false {
                             HStack(alignment: .bottom, spacing: 8) {
                                 TextField("ตอบลูกค้า (ทุกคนเห็น)", text: text(r.orderId), axis: .vertical).font(.kBody).lineLimit(1...4)
                                     .padding(.horizontal, 12).padding(.vertical, 10).background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 10))
@@ -329,6 +329,9 @@ struct ReviewsPage: View {
                                     .buttonStyle(SecondaryButtonStyle(full: false))
                                     .disabled(list.busy || (draft[r.orderId] ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
                             }
+                        }
+                        if let a = r.teamReply, !a.isEmpty {
+                            Text("**ทีมงานกินแถวนี้ตอบ:** \(a)").font(.kSubheadline).padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 10))
                         }
                         ReviewFlag(orderId: r.orderId, name: r.name ?? "ลูกค้า")
                     }

@@ -1,9 +1,12 @@
+import { ShopMenu, ShopPeople } from "../components/ShopParts.tsx";
+import { ReviewList } from "../components/ReviewList.tsx";
 /** รายละเอียดร้าน 1 ร้าน: ข้อมูล ตัวเลข 30 วัน เรื่องร้องเรียน ค่าบริการและ Token ประวัติ และการจัดการร้าน
  *  ไม่มียอดขายหรือเลขพร้อมเพย์ของร้าน (PRODUCT-RULES: แอดมินเห็นแค่จำนวนและสถานะ) */
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { getLang, locale, t } from "@/lib/i18n.ts";
 import { toast } from "@/lib/motion.tsx";
 import { DAY_EN, DAY_TH, slotsText, type Hours } from "@shared/hours.ts";
@@ -58,8 +61,11 @@ type Data = {
 };
 const TABS = [
   ["info", "ภาพรวม"],
-  ["cases", "เรื่องร้องเรียน"],
-  ["money", "ค่าบริการและ Token"],
+  ["cases", "ร้องเรียน"],
+  ["menu", "เมนู"],
+  ["reviews", "รีวิว"],
+  ["people", "คนในร้าน"],
+  ["money", "บิลและ Token"],
   ["log", "ประวัติ"],
   ["manage", "จัดการร้าน"],
 ] as const;
@@ -90,10 +96,17 @@ const minutes = (sec: number) => (sec < 60 ? t("{n} วินาที", { n: se
 export default function ShopDetailPage({ id }: { id: string }) {
   const [d, setD] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const strip = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<Tab>(() => {
     const q = new URLSearchParams(location.search).get("tab");
     return TABS.some(([k]) => k === q) ? (q as Tab) : "info";
   });
+  const ready = !!d;
+  // แท็บที่เลือกต้องอยู่ในจอเสมอ (จอมือถือแถบแท็บเลื่อนซ้ายขวา)
+  useEffect(() => {
+    const on = strip.current?.querySelector<HTMLElement>(".on");
+    if (on && strip.current) strip.current.scrollLeft = on.offsetLeft - 16;
+  }, [tab, ready]);
   const load = useCallback(
     () =>
       api<Data>(`/admin/shop/${id}`)
@@ -154,10 +167,11 @@ export default function ShopDetailPage({ id }: { id: string }) {
           </Link>
         </div>
       </header>
-      <div className="adm-tabs" role="tablist" aria-label={t("ข้อมูลร้าน")}>
+      <div className="adm-tabs" role="tablist" aria-label={t("ข้อมูลร้าน")} ref={strip}>
         {TABS.map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => go(k)}>
             {t(label)}
+            {k === "menu" ? ` ${s.menus}` : k === "reviews" ? ` ${s.rating_count}` : k === "people" ? ` ${s.people}` : ""}
             {k === "cases" && openCases > 0 && <span className="n">{openCases}</span>}
           </button>
         ))}
@@ -167,6 +181,12 @@ export default function ShopDetailPage({ id }: { id: string }) {
         <Info d={d} />
       ) : tab === "cases" ? (
         <Cases d={d} />
+      ) : tab === "menu" ? (
+        <ShopMenu id={id} />
+      ) : tab === "reviews" ? (
+        <ReviewList shop={id} />
+      ) : tab === "people" ? (
+        <ShopPeople id={id} />
       ) : tab === "money" ? (
         <Money d={d} />
       ) : tab === "log" ? (
@@ -319,7 +339,7 @@ function Money({ d }: { d: Data }) {
       <section className="adm-section" aria-labelledby="tok-h">
         <div className="adm-card-head">
           <h2 id="tok-h">{t("Token คงเหลือ {0}", { 0: num(s.tokens) })}</h2>
-          <Link className="btn sm" href="/admin/billing">
+          <Link className="btn sm" href={`/admin/topups?shop=${s.id}`}>
             {t("ปรับ Token ด้วยมือ")}
           </Link>
         </div>

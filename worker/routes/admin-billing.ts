@@ -38,8 +38,8 @@ admin.get("/billing", async (c) => {
   const settings = await getSettings(c.env);
   const [topups, fees, banners, pendingBanners, searchAds, used] = await Promise.all([
     c.env.DB.prepare(
-      `SELECT t.id, t.amount, t.status, t.check_result, t.created_at, t.slip_uploaded_at, s.name AS shop_name, s.id AS shop_id
-       FROM token_topups t JOIN shops s ON s.id = t.shop_id
+      `SELECT t.id, t.amount + t.bonus AS amount, COALESCE(t.pay, t.amount) AS pay, p.name AS promo, t.status, t.check_result, t.created_at, t.slip_uploaded_at, s.name AS shop_name, s.id AS shop_id
+       FROM token_topups t JOIN shops s ON s.id = t.shop_id LEFT JOIN token_promos p ON p.id = t.promo_id
        WHERE t.status = 'pending' OR (t.status = 'approved' AND t.decided_at > ? AND t.check_result LIKE '%"auto_passed":true%')
        ORDER BY t.status = 'approved', CASE WHEN t.status = 'pending' THEN t.slip_uploaded_at ELSE -t.slip_uploaded_at END`
     )

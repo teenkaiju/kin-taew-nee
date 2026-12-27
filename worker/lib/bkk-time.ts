@@ -7,6 +7,9 @@ export function bkkDay(unix: number): string {
 }
 
 /** "YYYY-MM" ตามเวลาไทย */
+/** ชั่วโมงเวลาไทย 0–23 */
+export const hourOf = (unix: number) => Math.floor(((unix + 7 * 3600) % 86400) / 3600);
+
 export const bkkMonth = (unix: number) => bkkDay(unix).slice(0, 7);
 
 /** เวลาเริ่มเดือน (unix) ของ "YYYY-MM" ตามเวลาไทย */

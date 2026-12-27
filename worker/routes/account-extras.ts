@@ -11,6 +11,7 @@ import { rateLimit } from "../services/ratelimit.ts";
 import { loadOrderFor } from "../services/orders.ts";
 import { imageUrl } from "../services/shops.ts";
 import { notify } from "../services/notify.ts";
+import { AUTO_HIDDEN, reviewRules, tellHeld } from "../services/review-rules.ts";
 import { chatInsert } from "./chat-cards.ts";
 import { shortName } from "./engage.ts";
 import { describeDiscount, normalizeCode } from "../../shared/discount.ts";
@@ -292,7 +293,9 @@ x.post("/account/codes", rateLimit("save_code", 30, 600), async (c) => {
     .bind(...(shopId ? [code, shopId] : [code]))
     .all<{ id: string }>();
   if (d.results.length !== 1) {
-    const p = await c.env.DB.prepare("SELECT 1 FROM platform_codes WHERE code = ? AND owner_user_id = ?").bind(code, c.var.user!.id).first();
+    const p = await c.env.DB.prepare("SELECT 1 FROM platform_codes WHERE code = ? AND (owner_user_id = ? OR (owner_user_id IS NULL AND active = 1))")
+      .bind(code, c.var.user!.id)
+      .first();
     const inv = await c.env.DB.prepare("SELECT 1 FROM users WHERE invite_code = ?").bind(code).first();
     if (p || inv) return c.json({ error: "โค้ดนี้ใส่ตอนสั่งอาหารได้เลย ไม่ต้องเก็บ" }, 409);
     return c.json({ error: d.results.length > 1 ? "มีหลายร้านใช้โค้ดนี้ เก็บจากหน้าร้านแทน" : "ไม่พบโค้ดนี้" }, 404);
@@ -352,9 +355,9 @@ x.get("/account/reviews", async (c) => {
        ORDER BY o.updated_at DESC LIMIT 20`
     ).bind(uid, t - REVIEW_EDIT_SEC),
     c.env.DB.prepare(
-      `SELECT r.order_id, r.rating, r.body, r.tags, r.reply, r.replied_at, r.created_at, r.edited_at, s.id AS shop_id, s.name AS shop_name,
+      `SELECT r.order_id, r.rating, r.body, r.tags, r.reply, r.replied_at, r.team_reply, r.created_at, r.edited_at, s.id AS shop_id, s.name AS shop_name,
          (SELECT GROUP_CONCAT(i.name, ' · ') FROM order_items i WHERE i.order_id = r.order_id) AS items
-       FROM reviews r JOIN shops s ON s.id = r.shop_id WHERE r.customer_id = ? ORDER BY r.created_at DESC LIMIT 50`
+       FROM reviews r JOIN shops s ON s.id = r.shop_id WHERE r.customer_id = ? AND r.deleted_at IS NULL ORDER BY r.created_at DESC LIMIT 50`
     ).bind(uid),
   ]);
   return c.json({
@@ -372,7 +375,7 @@ x.get("/account/reviews", async (c) => {
 x.patch("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  const r = await c.env.DB.prepare("SELECT rating, created_at, hidden_at FROM reviews WHERE order_id = ?")
+  const r = await c.env.DB.prepare("SELECT rating, created_at, hidden_at FROM reviews WHERE order_id = ? AND deleted_at IS NULL")
     .bind(found.order.id)
     .first<{ rating: number; created_at: number; hidden_at: number | null }>();
   if (!r) return c.json({ error: "ยังไม่ได้รีวิวออเดอร์นี้" }, 404);
@@ -380,8 +383,11 @@ x.patch("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), async 
   const b = await c.req.json<{ rating?: unknown; body?: unknown; tags?: unknown }>().catch(() => ({}) as { rating?: unknown; body?: unknown; tags?: unknown });
   const rating = Math.round(Number(b.rating));
   if (!(rating >= 1 && rating <= 5)) return c.json({ error: "เลือกดาว 1–5" }, 400);
-  const body = typeof b.body === "string" ? maskBadWords(b.body.trim().slice(0, 300)) : "";
+  const raw = typeof b.body === "string" ? b.body.trim().slice(0, 300) : "";
+  const body = maskBadWords(raw);
   const tags = cleanReviewTags(b.tags);
+  // แก้แล้วมีคำหยาบ: ซ่อนไว้ก่อนเหมือนรีวิวใหม่
+  const hold = !r.hidden_at && body !== raw && (await reviewRules(c.env)).auto_hide;
   await c.env.DB.batch([
     // แอปรุ่นเก่าไม่ส่ง tags มา = ป้ายเดิมอยู่ต่อ
     tags
@@ -393,15 +399,22 @@ x.patch("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), async 
           found.order.id
         )
       : c.env.DB.prepare("UPDATE reviews SET rating = ?, body = ?, edited_at = ? WHERE order_id = ?").bind(rating, body, now(), found.order.id),
-    c.env.DB.prepare("UPDATE shops SET rating_sum = rating_sum + ? WHERE id = ?").bind(r.hidden_at ? 0 : rating - r.rating, found.shop.id),
+    hold
+      ? c.env.DB.prepare("UPDATE shops SET rating_sum = MAX(0, rating_sum - ?), rating_count = MAX(0, rating_count - 1) WHERE id = ?").bind(
+          r.rating,
+          found.shop.id
+        )
+      : c.env.DB.prepare("UPDATE shops SET rating_sum = rating_sum + ? WHERE id = ?").bind(r.hidden_at ? 0 : rating - r.rating, found.shop.id),
+    ...(hold ? [c.env.DB.prepare("UPDATE reviews SET hidden_at = ?, hidden_note = ? WHERE order_id = ?").bind(now(), AUTO_HIDDEN, found.order.id)] : []),
   ]);
+  if (hold) c.executionCtx.waitUntil(tellHeld(c.env, found.shop.id, found.order.code));
   return c.json({ ok: true });
 });
 
 x.delete("/orders/:id/review", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  const r = await c.env.DB.prepare("SELECT rating, created_at, hidden_at FROM reviews WHERE order_id = ?")
+  const r = await c.env.DB.prepare("SELECT rating, created_at, hidden_at FROM reviews WHERE order_id = ? AND deleted_at IS NULL")
     .bind(found.order.id)
     .first<{ rating: number; created_at: number; hidden_at: number | null }>();
   if (!r) return c.json({ ok: true });

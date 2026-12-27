@@ -2,10 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { t } from "@/lib/i18n.ts";
 import { useNarrow } from "@/lib/use-narrow.ts";
 import { HeadLevel, Icon, Note, PageHead, Pinto } from "../components/AdminLayout.tsx";
+import { ReviewDecide } from "../components/ReviewDecide.tsx";
 import { MoneyTask } from "../components/MoneyTask.tsx";
 import { StaleSlips, span, type Todo } from "../components/Overview.tsx";
 import { TASK_ICON, TASK_LABEL, taskKey, type Task } from "../lib/tasks.ts";
@@ -124,6 +126,8 @@ function TaskBody({ task, now, onDone }: { task: Task; now: number; onDone: () =
       return <BannersPage only={task.id} onDone={onDone} />;
     case "report":
       return <DisputesPage report={task.id} onDone={onDone} />;
+    case "review":
+      return <ReviewDecide id={task.id} onDone={onDone} />;
     case "topup":
     case "bill":
       return <MoneyTask kind={task.kind} id={task.id} onDone={onDone} />;

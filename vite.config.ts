@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
-import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { siteNameLd } from "./shared/site-name.ts";
 
@@ -41,10 +41,19 @@ const slipOcrFiles = {
   },
 };
 
+// เลขเวอร์ชันที่อยู่บนเว็บจริงตอนนี้ (เว็บแอดมินเทียบกับแท็บที่เปิดค้างไว้ แล้วชวนอัปเดต)
+const versionFile = {
+  name: "version-file",
+  writeBundle() {
+    const notes = JSON.parse(readFileSync(dir("./src/features/admin/whats-new.json"), "utf8"));
+    writeFileSync(dir("./dist/client/version.json"), JSON.stringify({ admin: versions.admin.version, commit: buildCommit(), admin_notes: notes }));
+  },
+};
+
 // เขียนโค้ดแบบ React แต่ตอน build ใช้ preact/compat แทน react-dom เพื่อให้ไฟล์เล็กลง (~200KB → ~20KB)
 // อยากกลับไปใช้ react-dom จริง ลบ resolve.alias ออกได้เลย
 export default defineConfig({
-  plugins: [react(), slipOcrFiles, siteName],
+  plugins: [react(), slipOcrFiles, siteName, versionFile],
   define: {
     __KTN_WEB_VERSIONS__: JSON.stringify({ customer: versions.customer.version, shop: versions.shop.version, admin: versions.admin.version }),
     __KTN_WEB_COMMIT__: JSON.stringify(buildCommit()),

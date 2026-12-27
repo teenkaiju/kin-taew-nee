@@ -172,6 +172,13 @@ struct AcctReviewsView: View {
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .background(Theme.fill, in: RoundedRectangle(cornerRadius: 10))
                             }
+                            if let r = w.teamReply, !r.isEmpty {
+                                Text("ทีมงานกินแถวนี้ตอบ: \(r)")
+                                    .font(.kFootnote)
+                                    .padding(8)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Theme.fill, in: RoundedRectangle(cornerRadius: 10))
+                            }
                             if w.editable == true {
                                 HStack(spacing: 16) {
                                     Button("แก้") { editing = w }

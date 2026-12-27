@@ -5,7 +5,8 @@
  */
 import type { Env } from "../types.ts";
 import { listedSql } from "../../shared/shop-hold.ts";
-import { bkkDay } from "../lib/bkk-time.ts";
+import { bkkDay, hourOf } from "../lib/bkk-time.ts";
+import type { Via } from "./presence.ts";
 import { newId, now } from "./auth.ts";
 import { getSettings } from "./tokens.ts";
 
@@ -13,6 +14,36 @@ export const BANNER_DAYS = 7;
 
 /** งบต่อวันขั้นต่ำของโฆษณาในรายการร้าน: ไม่ต่ำกว่าค่าที่แอดมินตั้ง และพอสำหรับอย่างน้อย 2 ออเดอร์ */
 export const adMinDailyBudget = (s: { search_min_daily_budget: number; ad_order_price: number }) => Math.max(s.search_min_daily_budget, 2 * s.ad_order_price);
+
+/** เก็บว่าใครเห็นโฆษณาไหนวันไหนกี่วัน (ใช้นับเป็นคน) */
+export const AD_PEOPLE_KEEP_DAYS = 90;
+
+/** 1 คนต่อโฆษณาต่อวัน = 1 แถว · tapped/ordered ติดครั้งเดียวต่อวัน */
+export function seenStatement(env: Env, ad: string, viewer: string, via: Via, t: number, tapped = false) {
+  return env.DB.prepare(
+    `INSERT INTO ad_people (ad, day, viewer, hour, via, tapped) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+     ON CONFLICT(ad, day, viewer) DO UPDATE SET tapped = 1 WHERE excluded.tapped = 1 AND tapped = 0`
+  ).bind(ad, bkkDay(t), viewer, hourOf(t), via, tapped ? 1 : 0);
+}
+
+/** การ์ดโฆษณาในรายการร้านที่ขึ้นจอ (ไม่คิดเงิน นับให้ร้านและแอดมินดู) */
+export async function recordCardViews(env: Env, shopIds: string[], viewer: string, viewerUserId: string | null, via: Via) {
+  const live = await sponsoredShopIds(env);
+  const ids: string[] = [];
+  for (const id of shopIds) if (live.has(id) && !(await isShopTeam(env, id, viewerUserId))) ids.push(id);
+  const t = now();
+  if (ids.length) await env.DB.batch(ids.map((id) => seenStatement(env, `s:${id}`, viewer, via, t)));
+}
+
+/** สั่งร้านนี้ภายในวันเดียวกับที่กดแบนเนอร์ = คนที่สั่งจากแบนเนอร์ (viewers = บัญชี และเครื่องก่อนล็อกอิน) */
+export async function markBannerOrder(env: Env, shopId: string, viewers: string[]) {
+  await env.DB.prepare(
+    `UPDATE ad_people SET ordered = 1 WHERE day = ? AND tapped = 1 AND ordered = 0 AND viewer IN (${viewers.map(() => "?").join(",")})
+       AND ad IN (SELECT 'b:' || id FROM ad_banners WHERE shop_id = ?)`
+  )
+    .bind(bkkDay(now()), ...viewers, shopId)
+    .run();
+}
 
 /** ร้านที่โฆษณาในรายการทำงานอยู่ตอนนี้ (Token พอ 1 ออเดอร์ งบวันนี้ยังไม่หมด ไม่ค้างค่าแพลตฟอร์ม) */
 export async function sponsoredShopIds(env: Env): Promise<Set<string>> {
@@ -43,12 +74,13 @@ async function isShopTeam(env: Env, shopId: string, userId: string | null) {
  * บันทึกการกดการ์ดโฆษณาในรายการร้าน — นับเป็นสถิติให้ร้านเห็น ไม่คิดเงิน
  * (ตั้งแต่ 15 ธ.ค. 2026 คิดเงินต่อออเดอร์ที่สั่งจากการ์ดโฆษณาแล้วสำเร็จ ดู chargeAdOrder)
  */
-export async function recordAdClick(env: Env, shopId: string, viewer: string, viewerUserId: string | null) {
+export async function recordAdClick(env: Env, shopId: string, viewer: string, viewerUserId: string | null, via: Via = "web") {
   if (await isShopTeam(env, shopId, viewerUserId)) return { counted: false };
   if (!(await sponsoredShopIds(env)).has(shopId)) return { counted: false };
   const r = await env.DB.prepare("INSERT OR IGNORE INTO ad_clicks (shop_id, viewer, day, cost, created_at) VALUES (?, ?, ?, 0, ?)")
     .bind(shopId, viewer, bkkDay(now()), now())
     .run();
+  await seenStatement(env, `s:${shopId}`, viewer, via, now(), true).run();
   return { counted: (r.meta.changes ?? 0) === 1 };
 }
 
@@ -142,7 +174,7 @@ export async function activeBanners(env: Env) {
  * 4–6. ถ้ายอดที่ต้องจ่ายสะสม (ปัดลง) มากกว่าที่หักไปแล้ว → หัก Token ส่วนต่าง ลงสมุดบัญชี (1 แถวต่อแบนเนอร์ต่อวัน) และจำยอดที่หักแล้ว
  * Token ไม่พอหัก = ยังไม่หัก (แบนเนอร์จะไม่ขึ้นเพราะ activeBanners ตัดร้านที่ Token หมด)
  */
-export async function recordBannerEvents(env: Env, views: string[], tap: string | null, viewer: string) {
+export async function recordBannerEvents(env: Env, views: string[], tap: string | null, viewer: string, via: Via = "web") {
   const t = now();
   const day = bkkDay(t);
   const slot = Math.floor(t / 1800);
@@ -183,6 +215,15 @@ export async function recordBannerEvents(env: Env, views: string[], tap: string 
         `INSERT INTO ad_banner_stats (banner_id, day, views, taps) SELECT id, ?, 0, 1 FROM (${live}) WHERE true
          ON CONFLICT(banner_id, day) DO UPDATE SET taps = taps + 1`
       ).bind(day, tap, t)
+    );
+  // นับเป็นคน: เฉพาะแบนเนอร์ที่ขึ้นอยู่จริง
+  const people = [...new Set([...views, ...(tap ? [tap] : [])])];
+  for (const id of people)
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO ad_people (ad, day, viewer, hour, via, tapped) SELECT 'b:' || id, ?, ?, ?, ?, ? FROM (${live}) WHERE true
+         ON CONFLICT(ad, day, viewer) DO UPDATE SET tapped = 1 WHERE excluded.tapped = 1 AND tapped = 0`
+      ).bind(day, viewer, hourOf(t), via, id === tap ? 1 : 0, id, t)
     );
   if (stmts.length) await env.DB.batch(stmts);
 }

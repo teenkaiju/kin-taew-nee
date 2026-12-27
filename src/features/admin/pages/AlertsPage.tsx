@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { dayTime } from "@/components/SupportThread.tsx";
 import { toast } from "@/lib/motion.tsx";

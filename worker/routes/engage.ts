@@ -28,6 +28,8 @@ import { shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
 import { chatSignal } from "../lib/chat-signal.ts";
 import { isOwnOrigin } from "../services/security.ts";
 import { problemChatState } from "../services/problems.ts";
+import { AUTO_HIDDEN, reviewRules, tellHeld } from "../services/review-rules.ts";
+import { postSupport } from "./support.ts";
 import { REVIEW_TAG_LABEL, cleanReviewTags, parseReviewTags, reviewTagsValue } from "../../shared/review-tags.ts";
 
 const engage = new Hono<AppEnv>();
@@ -568,15 +570,23 @@ engage.post("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), as
   const b = await c.req.json<{ rating?: unknown; body?: unknown; tags?: unknown }>().catch(() => ({}) as { rating?: unknown; body?: unknown; tags?: unknown });
   const rating = Math.round(Number(b.rating));
   if (!(rating >= 1 && rating <= 5)) return c.json({ error: "เลือกดาว 1–5" }, 400);
-  const body = typeof b.body === "string" ? maskBadWords(b.body.trim().slice(0, 300)) : "";
+  const raw = typeof b.body === "string" ? b.body.trim().slice(0, 300) : "";
+  const body = maskBadWords(raw);
   const tags = cleanReviewTags(b.tags) ?? [];
   const t = now();
+  const rules = await reviewRules(c.env);
+  // มีคำหยาบ: ซ่อนไว้ก่อน แอดมินดูแล้วค่อยแสดง (ไม่นับดาวระหว่างซ่อน)
+  const held = rules.auto_hide && body !== raw;
   const r = await c.env.DB.prepare(
-    "INSERT OR IGNORE INTO reviews (order_id, shop_id, customer_id, rating, body, tags, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    "INSERT OR IGNORE INTO reviews (order_id, shop_id, customer_id, rating, body, tags, created_at, hidden_at, hidden_note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
   )
-    .bind(order.id, shop.id, order.customer_id, rating, body, reviewTagsValue(tags), t)
+    .bind(order.id, shop.id, order.customer_id, rating, body, reviewTagsValue(tags), t, held ? t : null, held ? AUTO_HIDDEN : null)
     .run();
   if (!r.meta.changes) return c.json({ error: "รีวิวออเดอร์นี้ไปแล้ว" }, 409);
+  if (held) {
+    c.executionCtx.waitUntil(tellHeld(c.env, shop.id, order.code));
+    return c.json({ ok: true });
+  }
   await c.env.DB.prepare("UPDATE shops SET rating_sum = rating_sum + ?, rating_count = rating_count + 1 WHERE id = ?").bind(rating, shop.id).run();
   c.executionCtx.waitUntil(
     notify(c.env, shop.owner_id, {
@@ -586,13 +596,17 @@ engage.post("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), as
       url: "/shop/reviews",
     })
   );
+  if (rules.low_alert && rating <= 2)
+    c.executionCtx.waitUntil(
+      postSupport(c.env, shop.id, "system", null, `มีรีวิว ${rating} ดาว ออเดอร์ #${order.code} ตอบลูกค้าได้ที่หน้ารีวิว`, { keepClosed: true }).catch(() => {})
+    );
   return c.json({ ok: true });
 });
 
 engage.get("/orders/:id/review", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
-  const row = await c.env.DB.prepare("SELECT rating, body, tags, reply, created_at FROM reviews WHERE order_id = ?")
+  const row = await c.env.DB.prepare("SELECT rating, body, tags, reply, team_reply, created_at FROM reviews WHERE order_id = ?")
     .bind(found.order.id)
     .first<{ tags: string | null }>();
   const review = row ? { ...row, tags: parseReviewTags(row.tags) } : null;
@@ -602,11 +616,20 @@ engage.get("/orders/:id/review", requireUser, async (c) => {
 
 engage.get("/shops/:id/reviews", async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT r.order_id AS id, r.rating, r.body, r.tags, r.reply, r.created_at, u.name FROM reviews r JOIN users u ON u.id = r.customer_id
+    `SELECT r.order_id AS id, r.rating, r.body, r.tags, r.reply, r.team_reply, r.created_at, u.name FROM reviews r JOIN users u ON u.id = r.customer_id
      WHERE r.shop_id = ? AND r.hidden_at IS NULL ORDER BY r.created_at DESC LIMIT 30`
   )
     .bind(c.req.param("id"))
-    .all<{ id: string; rating: number; body: string; tags: string | null; reply: string | null; created_at: number; name: string }>();
+    .all<{
+      id: string;
+      rating: number;
+      body: string;
+      tags: string | null;
+      reply: string | null;
+      team_reply: string | null;
+      created_at: number;
+      name: string;
+    }>();
   // แสดงชื่อลูกค้าแบบย่อ ไม่เปิดเผยชื่อเต็ม
   return c.json({ reviews: results.map(({ name, tags, ...r }) => ({ ...r, tags: parseReviewTags(tags), name: shortName(name) })) });
 });

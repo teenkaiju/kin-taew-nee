@@ -146,6 +146,7 @@ export async function lookupOrder(env: Env, rawCode: string, demo: boolean) {
   const o = await env.DB.prepare(
     `SELECT o.id, o.code, o.status, o.method, o.pay_method, o.queue_no, o.created_at, o.slip_uploaded_at, o.paid_claimed_at, o.paid_at,
        o.updated_at, o.pickup_at, o.reject_reason, o.cancel_reason,
+       (SELECT p.code FROM platform_codes p WHERE p.id = o.platform_code_id) AS platform_code,
        s.id AS shop_id, s.name AS shop_name, s.phone AS shop_phone, s.demo_only,
        u.id AS customer_id, u.name AS customer_name, u.email AS customer_email, u.verify_mode, u.suspended_at,
        (SELECT COUNT(*) FROM orders x WHERE x.customer_id = o.customer_id AND x.created_at <= o.created_at) AS customer_nth,

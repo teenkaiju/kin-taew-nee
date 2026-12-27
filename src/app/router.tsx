@@ -10,7 +10,8 @@ export const navKind = () => lastNav;
 
 /** เปิดอยู่ในกรอบช่วยตั้งค่าร้านของแอดมิน = รหัสร้าน (ที่อยู่จริงเป็น /admin/window/… แต่โค้ดเว็บร้านเห็นเป็น /shop/…) */
 export const helpWindow = windowShop(location.pathname);
-const appPath = () => fromWindow(location.pathname);
+/** ตัด / ท้ายที่อยู่ออก: /admin/ กับ /admin เป็นหน้าเดียวกัน */
+const appPath = () => fromWindow(location.pathname).replace(/(.)\/+$/, "$1");
 
 /** หน้านี้อยู่อีกเว็บ (ลูกค้า/ร้านค้า/แอดมินแยกที่อยู่กัน) → ที่อยู่เต็มของเว็บนั้น · null = อยู่เว็บนี้ */
 export const otherSiteUrl = (to: string) => (helpWindow ? null : crossSiteUrl(location.origin, to));

@@ -23,6 +23,7 @@ type Written = {
   body: string | null;
   tags?: ReviewTag[];
   reply: string | null;
+  team_reply?: string | null;
   replied_at: number | null;
   created_at: number;
   edited_at: number | null;
@@ -198,6 +199,11 @@ export default function AccountReviewsPage() {
                     {r.reply && (
                       <div className="ac3-rv-reply">
                         <b>{t("ร้านตอบ:")}</b> {r.reply}
+                      </div>
+                    )}
+                    {r.team_reply && (
+                      <div className="ac3-rv-reply">
+                        <b>{t("ทีมงานกินแถวนี้ตอบ:")}</b> {r.team_reply}
                       </div>
                     )}
                   </article>

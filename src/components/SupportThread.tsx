@@ -47,6 +47,7 @@ export function SupportThread({
   ratePath,
   photoPath,
   panel,
+  panelLabel,
   peerSeen,
 }: {
   title: string;
@@ -62,7 +63,9 @@ export function SupportThread({
   /** ที่อยู่ของรูป (ต่อด้วยรหัสข้อความ) */
   photoPath?: string;
   /** แผง ＋ (ห้องแอดมินของร้าน) */
-  panel?: (topic: string | undefined, done: () => void, fail: (m: string | null) => void) => ReactNode;
+  panel?: (topic: string | undefined, done: () => void, fail: (m: string | null) => void, write: (text: string) => void) => ReactNode;
+  /** ชื่อปุ่ม ＋ (ไม่ใส่ = ของร้าน) */
+  panelLabel?: string;
   /** เวลาที่อีกฝั่งเปิดอ่านล่าสุด · ไม่ส่งมา = ไม่บอกสถานะอ่าน */
   peerSeen?: number;
 }) {
@@ -173,7 +176,12 @@ export function SupportThread({
                 setPlus(false);
                 onSent();
               },
-              setError
+              setError,
+              (v) => {
+                setText(v);
+                setPlus(false);
+                setTimeout(() => inputRef.current?.focus(), 50);
+              }
             )}
           <form
             className="chat-form"
@@ -187,7 +195,7 @@ export function SupportThread({
                 type="button"
                 className={`kc-round${plus ? " on" : ""}`}
                 aria-expanded={plus}
-                aria-label={plus ? t("ปิดเมนู") : t("เปิดเมนู ส่งรูป ออเดอร์ หรือขอให้โทรกลับ")}
+                aria-label={plus ? t("ปิดเมนู") : (panelLabel ?? t("เปิดเมนู ส่งรูป ออเดอร์ หรือขอให้โทรกลับ"))}
                 onClick={() => setPlus(!plus)}
               >
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">

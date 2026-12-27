@@ -16,6 +16,7 @@ import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.t
 import { seal } from "../lib/vault.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
 import { approveTopup, type PlatformFee } from "../services/billing.ts";
+import { priceTopup, promoOverused, promosFor } from "../services/token-promos.ts";
 import { invitedShops, refCodeOf } from "../services/referral.ts";
 
 const billing = new Hono<AppEnv>();
@@ -68,7 +69,9 @@ billing.get("/tokens", async (c) => {
     )
       .bind(s.id, bkkDay(t))
       .first<{ clicks: number; orders: number; spent: number }>(),
-    c.env.DB.prepare("SELECT id, amount, status, admin_note, created_at FROM token_topups WHERE shop_id = ? ORDER BY created_at DESC LIMIT 10")
+    c.env.DB.prepare(
+      "SELECT id, amount, COALESCE(pay, amount) AS pay, bonus, status, admin_note, created_at FROM token_topups WHERE shop_id = ? ORDER BY created_at DESC LIMIT 10"
+    )
       .bind(s.id)
       .all(),
     c.env.DB.prepare(
@@ -176,6 +179,13 @@ billing.get("/bills", async (c) => {
 });
 
 // ---------- เติม Token ----------
+/** ส่วนลดเติม Token ที่ร้านนี้ใช้ได้ (เว็บร้านค้าเท่านั้น) · แยกจาก /tokens เพราะแอปมือถือต้องไม่ได้ข้อความชวนเติม */
+billing.get("/token-promos", async (c) => {
+  const s = await approvedShop(c);
+  if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
+  return c.json({ promos: await promosFor(c.env, s.id) });
+});
+
 billing.post("/tokens/topups", async (c) => {
   const s = await approvedShop(c);
   if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
@@ -186,11 +196,12 @@ billing.post("/tokens/topups", async (c) => {
   if (!Number.isInteger(amount) || amount < TOPUP_MIN || amount > TOPUP_MAX)
     return c.json({ error: `เติมได้ ${TOPUP_MIN}–${TOPUP_MAX.toLocaleString()} token` }, 400);
   const id = newId();
-  const payload = promptPayPayload(topup_promptpay_id, amount * 100);
-  await c.env.DB.prepare("INSERT INTO token_topups (id, shop_id, amount, qr_payload, created_at) VALUES (?, ?, ?, ?, ?)")
-    .bind(id, s.id, amount, payload, now())
+  const q = await priceTopup(c.env, s.id, amount);
+  const payload = promptPayPayload(topup_promptpay_id, q.pay * 100);
+  await c.env.DB.prepare("INSERT INTO token_topups (id, shop_id, amount, qr_payload, created_at, pay, bonus, promo_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, s.id, amount, payload, now(), q.pay, q.bonus, q.promo_id)
     .run();
-  return c.json({ id, amount, expires_at: now() + TOPUP_QR_TTL });
+  return c.json({ id, amount, pay: q.pay, bonus: q.bonus, promo: q.promo_name, expires_at: now() + TOPUP_QR_TTL });
 });
 
 async function myTopup(c: Context<AppEnv>) {
@@ -241,8 +252,9 @@ billing.post("/tokens/topups/:id/slip", async (c) => {
   const within = at <= t.created_at + TOPUP_QR_TTL + 24 * 3600;
   const base = slipCheck(slipQr, { late: !within, date });
   // ผ่านครบ (อ่าน QR ได้ ธนาคารที่รู้จัก วันที่ตรง ไม่ซ้ำ ไม่ช้า) → เติม Token ทันที แอดมินย้อนได้ภายใน 7 วันถ้าเงินไม่เข้า
-  const auto = base.verdict === "pass";
-  const check = { ...base, duplicate: false, within_qr_time: within, ...(auto ? { auto_passed: true } : {}) };
+  const over = await promoOverused(c.env, t.id);
+  const auto = base.verdict === "pass" && !over;
+  const check = { ...base, ...(over ? { promo_over: true } : {}), duplicate: false, within_qr_time: within, ...(auto ? { auto_passed: true } : {}) };
   await c.env.DB.batch([
     saveSlipRef(c.env, refKeys, ref, at),
     c.env.DB.prepare("UPDATE token_topups SET status = 'pending', slip_key = ?, slip_trans_ref = ?, check_result = ?, slip_uploaded_at = ? WHERE id = ?").bind(

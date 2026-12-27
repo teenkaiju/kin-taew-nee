@@ -19,6 +19,7 @@ export const AUDIT_KINDS = [
   "maintenance",
   "app_version",
   "broadcast",
+  "review",
   "other",
 ] as const;
 

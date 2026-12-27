@@ -283,3 +283,11 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - `GET /shop/orders/done` → `{ since, orders, walkins }` ที่จบแล้วตั้งแต่เที่ยงคืน (อย่างน้อย 6 ชม. ย้อนหลัง ไม่เกิน 200 ใบ) ใหม่สุดก่อน · เรียกเฉพาะตอนเปิดหน้า "เสร็จ" อย่าดึงซ้ำถี่
 - `GET /shop/report` เพิ่ม `hours_today: [{ h, orders, revenue }]` (เฉพาะชั่วโมงที่มีออเดอร์ รวมแล้วเท่ายอดวันนี้) · `top_today` · `rejected_today`
 **แอดมิน**: `GET|PUT /admin/invite` · `GET|POST /admin/paybacks` · `GET /admin/problems?tab=waiting|following|closed` · `GET /admin/problems/:id` · `POST /admin/problems/:id/action {action: follow|message_customer|flag_shop|close, text}`
+
+## เพิ่มพร้อมเว็บแอดมินแบบใหม่ (27 ธ.ค. 2569 · migration 0059)
+ทุกช่องเป็นของเพิ่ม แอปรุ่นเก่าใช้ต่อได้
+- รีวิว (`GET /shops/:id/reviews`, `GET /orders/:id/review`, `GET /shop/reviews`) มี `team_reply`: คำตอบในชื่อ "ทีมงานกินแถวนี้" หรือ `null`
+- `GET /shop/reviews` มี `can_reply`: `false` = ซ่อนปุ่มตอบ
+- `GET /team-chat` ข้อความรูปมี `kind: "image"` · โหลดรูปที่ `GET /team-chat/photos/:id` ใช้ `id` ของข้อความ (ต้องล็อกอิน)
+- `POST /ads/card-views { shops: [id] }` เรียกเมื่อการ์ดโฆษณาขึ้นจอ (ไม่เกิน 5 ร้าน) → 204
+- `GET /app/version` และ `/app/version/shop` มี `latest_version` และ `notes`: สูงกว่ารุ่นในเครื่อง = หน้าต่างชวนอัปเดตที่กดปิดได้

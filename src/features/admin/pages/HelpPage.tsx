@@ -5,7 +5,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, HELP_SAVED, timeTH } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { usePolling } from "@/lib/polling.ts";
 import { useMinutesLeft, type HelpEdit, type HelpGrant } from "@/components/SupportThread.tsx";
 import { setupRows } from "@/features/shop/components/SetupCard.tsx";

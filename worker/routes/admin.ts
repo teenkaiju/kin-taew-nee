@@ -9,7 +9,7 @@ import { monthOverview } from "./admin-ops.ts";
 import { imageUrl } from "../services/shops.ts";
 import { giveCodeTokens } from "../services/shop-codes.ts";
 import { getSettings } from "../services/tokens.ts";
-import { bkkMonth } from "../lib/bkk-time.ts";
+import { bkkMonth, monthStart } from "../lib/bkk-time.ts";
 import { freeUntil } from "../lib/platform-fee.ts";
 
 const admin = new Hono<AppEnv>();
@@ -24,8 +24,11 @@ admin.get("/stats", async (c) => {
        (SELECT COUNT(*) FROM orders WHERE status NOT IN ('cancelled','pending_payment','awaiting_slip')) AS orders_paid,
        (SELECT COUNT(*) FROM refunds WHERE status != 'done') AS refunds_open,
        (SELECT COUNT(*) FROM disputes WHERE status = 'open') AS disputes_open,
+       (SELECT COUNT(*) FROM disputes WHERE status = 'open') + (SELECT COUNT(*) FROM chat_reports WHERE status = 'open')
+         + (SELECT COUNT(*) FROM refunds WHERE status = 'awaiting_transfer' AND deadline_at < unixepoch()) AS cases_open,
        (SELECT COUNT(*) FROM users WHERE role = 'customer') AS users,
        (SELECT COUNT(*) FROM token_topups WHERE status = 'pending') AS topups_pending,
+       (SELECT COUNT(DISTINCT order_id) FROM chat_reports WHERE kind = 'review' AND status = 'open') AS reviews_reported,
        (SELECT COUNT(*) FROM platform_fees WHERE slip_status = 'pending' AND status IN ('unpaid','overdue')) AS bills_pending,
        (SELECT COUNT(*) FROM ad_banners WHERE status = 'active' AND review = 'pending') AS banners_pending,
        (SELECT COUNT(*) FROM order_problems WHERE status = 'escalated') AS problems_waiting,
@@ -41,7 +44,7 @@ admin.get("/shops", async (c) => {
   const status = c.req.query("status") ?? "pending";
   const { results } = await c.env.DB.prepare(
     `SELECT s.id, s.name, s.description, s.phone, s.lat, s.lng, s.status, s.admin_note, s.cuisine, s.created_at, s.approved_at,
-       s.accept_pickup, s.accept_delivery, s.accept_dinein, s.image_key, s.signup_code,
+       s.accept_pickup, s.accept_delivery, s.accept_dinein, s.image_key, s.signup_code, s.token_balance,
        (SELECT k.months FROM shop_codes k WHERE k.code = s.signup_code) AS code_months,
        (SELECT k.tokens FROM shop_codes k WHERE k.code = s.signup_code) AS code_tokens,
        u.email AS owner_email, u.name AS owner_name,
@@ -50,7 +53,10 @@ admin.get("/shops", async (c) => {
   )
     .bind(status)
     .all<Record<string, unknown>>();
-  return c.json({ shops: results.map(({ image_key, ...s }) => ({ ...s, image_url: imageUrl(image_key as string | null) })) });
+  const month = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM shops WHERE approved_at >= ? AND demo_only = 0")
+    .bind(monthStart(bkkMonth(now())))
+    .first<{ n: number }>();
+  return c.json({ shops: results.map(({ image_key, ...s }) => ({ ...s, image_url: imageUrl(image_key as string | null) })), approved_month: month?.n ?? 0 });
 });
 
 admin.post("/shops/:id/decision", async (c) => {

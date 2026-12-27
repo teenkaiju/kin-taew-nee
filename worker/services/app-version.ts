@@ -18,7 +18,7 @@ export async function saveAppVersions(env: Env, v: AppVersions, app: MinVersionA
   await env.DB.batch(
     APP_PLATFORMS.flatMap((p) => {
       const k = appVersionKeys(p, app);
-      return [put(k.min, v[p].min_version), put(k.store, v[p].store_url)];
+      return [put(k.min, v[p].min_version), put(k.store, v[p].store_url), put(k.latest, v[p].latest_version), put(k.notes, v[p].notes)];
     })
   );
 }

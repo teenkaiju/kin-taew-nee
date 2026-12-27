@@ -1,3 +1,4 @@
+import { deviceOf } from "./ads.ts";
 import { groupsByShop } from "../services/food-index.ts";
 import { isCustomerBlocked } from "../services/blocks.ts";
 import { openChatRows } from "../lib/chat-crypt.ts";
@@ -32,7 +33,7 @@ import { seal, unseal } from "../lib/vault.ts";
 import { getSlip, isImageBytes, maxSlipBytes, putSlip, thumbKeys } from "../services/storage.ts";
 import { priceSelection } from "../lib/menu-options.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
-import { markAdOrder, sponsoredShopIds } from "../services/ads.ts";
+import { markAdOrder, markBannerOrder, sponsoredShopIds } from "../services/ads.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 import { notify, slipPassedNote } from "../services/notify.ts";
 import { teamPeek, teamUnreadForCustomer } from "../services/team-chat.ts";
@@ -49,6 +50,7 @@ import { pickupSlots } from "../../shared/queue.ts";
 import { bkkDay, bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
 import { applyCode, publicCodes } from "../services/discounts.ts";
 import { applyPlatformCode, onPlatformOrderCompleted, type PlatformApplied } from "../services/invite.ts";
+import { customerCodeOver } from "../services/customer-codes.ts";
 import { dietNote, parseDiet } from "../../shared/diet.ts";
 import { comboable, livePromos, publicPromos } from "../services/promos.ts";
 import { applyPromos, comboIdOf, type ComboConfig, type PromoLine } from "../../shared/promo.ts";
@@ -311,7 +313,7 @@ async function priceCart(c: { env: AppEnv["Bindings"] }, input: CartInput, userI
   if (typeof input.discountCode === "string" && input.discountCode.trim()) {
     const d = await applyCode(c.env, shop.id, input.discountCode, userId, subtotal - promoDiscount, now());
     if ("error" in d) {
-      const p = d.notFound ? await applyPlatformCode(c.env, input.discountCode, userId, subtotal - promoDiscount) : null;
+      const p = d.notFound ? await applyPlatformCode(c.env, input.discountCode, userId, subtotal - promoDiscount, now(), shop.id) : null;
       if (p && "error" in p) discountError = p.error;
       else if (p) {
         platform = p;
@@ -456,6 +458,19 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
       )
     );
   await c.env.DB.batch(stmts);
+  if (r.platform?.codeId && (await customerCodeOver(c.env, r.platform.codeId, id, t))) {
+    await c.env.DB.batch([
+      c.env.DB.prepare("DELETE FROM order_items WHERE order_id = ?").bind(id),
+      c.env.DB.prepare("DELETE FROM orders WHERE id = ?").bind(id),
+    ]);
+    return c.json({ error: "โค้ดนี้มีคนใช้ครบแล้ว" }, 409);
+  }
+  // กดแบนเนอร์ร้านนี้มาวันนี้ = คนที่สั่งจากแบนเนอร์ (สถิติอย่างเดียว ไม่คิดเงิน)
+  c.executionCtx.waitUntil(
+    deviceOf(c)
+      .then((d) => markBannerOrder(c.env, r.shop.id, [`u:${user.id}`, d]))
+      .catch(() => {})
+  );
   // ออเดอร์ฟรีไม่นับเป็นออเดอร์จากโฆษณา = ไม่หัก Token
   if (input.fromAd === true && !free) await markAdOrder(c.env, id, r.shop.id, user.id);
   if (free) {

@@ -225,6 +225,12 @@ struct ReviewsSection: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 8))
                         }
+                        if let reply = r.teamReply, !reply.isEmpty {
+                            Text("ทีมงานกินแถวนี้ตอบ: \(reply)").font(.kFootnote)
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 8))
+                        }
                         if let id = r.id { ReviewReport(id: id, hasReply: !(r.reply ?? "").isEmpty) }
                     }
                     if i < list.count - 1 { Divider() }

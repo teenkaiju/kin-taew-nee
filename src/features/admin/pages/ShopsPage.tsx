@@ -1,11 +1,13 @@
 import { giftText } from "@/features/shop/components/SignupCard.tsx";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { MapView } from "@/components/MapPicker.tsx";
 import { useNarrow } from "@/lib/use-narrow.ts";
 import { t } from "@/lib/i18n.ts";
 import { reducedMotion, toast } from "@/lib/motion.tsx";
+import { Blank } from "../components/Blank.tsx";
 import { PageHead } from "../components/AdminLayout.tsx";
 import { whenTH } from "../lib/format.ts";
 
@@ -29,6 +31,13 @@ type PendingShop = {
   code_tokens?: number | null;
 };
 
+/** สามข้อที่ต้องดูเองก่อนอนุมัติ (ระบบเช็กให้ไม่ได้) · พร้อมเพย์แอดมินไม่เห็น จึงถามร้านเรื่องชื่อบัญชี */
+const CHECKS = [
+  ["real", "ร้านมีอยู่จริงตามรูปและแผนที่"],
+  ["owner", "ถามร้านแล้ว ชื่อพร้อมเพย์ตรงกับเจ้าของ"],
+  ["menu", "เมนูและราคาไม่ผิดปกติ"],
+] as const;
+
 /**
  * อนุมัติร้าน (แคนวาส Admin-Shops): รายการร้านรอทางซ้าย · รายละเอียดร้านที่เลือกทางขวา
  * ไม่แสดงพร้อมเพย์ของร้าน — ข้อมูลเงินของร้านแอดมินไม่เห็น (SECURITY.md)
@@ -37,6 +46,8 @@ export default function ShopsPage({ only, onDone }: { only?: string; onDone?: ()
   const [shops, setShops] = useState<PendingShop[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [note, setNote] = useState<Record<string, string>>({});
+  const [ticks, setTicks] = useState<Record<string, string[]>>({});
+  const [month, setMonth] = useState<number>();
   const [error, setError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -44,8 +55,9 @@ export default function ShopsPage({ only, onDone }: { only?: string; onDone?: ()
 
   const load = useCallback(async () => {
     try {
-      const r = await api<{ shops: PendingShop[] }>("/admin/shops?status=pending");
+      const r = await api<{ shops: PendingShop[]; approved_month?: number }>("/admin/shops?status=pending");
       setShops(r.shops);
+      setMonth(r.approved_month);
       setOpen((cur) => only ?? (cur && r.shops.some((s) => s.id === cur) ? cur : (r.shops[0]?.id ?? null)));
     } catch (e: any) {
       setError(e.message);
@@ -82,6 +94,7 @@ export default function ShopsPage({ only, onDone }: { only?: string; onDone?: ()
 
   const cur = shops?.find((s) => s.id === open) ?? null;
   const detail = (s: PendingShop) => {
+    const done = ticks[s.id] ?? [];
     const methods = [s.accept_pickup ? t("รับที่ร้าน") : "", s.accept_delivery ? t("ร้านส่ง") : "", s.accept_dinein ? t("กินที่ร้าน") : ""].filter(Boolean);
     return (
       <section className={`adm-card${leaving ? " an-out-right" : ""}`} aria-labelledby="shop-h">
@@ -141,13 +154,25 @@ export default function ShopsPage({ only, onDone }: { only?: string; onDone?: ()
             )}
           </div>
         </div>
-        <div className="adm-check">{t("เช็กก่อนอนุมัติ: ชื่อบัญชีพร้อมเพย์ตรงกับเจ้าของร้าน · ตำแหน่งอยู่แถว มจพ · เมนูและราคาครบ")}</div>
+        <fieldset className="adm-ticks">
+          <legend>{t("เช็กก่อนอนุมัติ")}</legend>
+          {CHECKS.map(([k, label]) => (
+            <label key={k}>
+              <input
+                type="checkbox"
+                checked={done.includes(k)}
+                onChange={(e) => setTicks({ ...ticks, [s.id]: e.target.checked ? [...done, k] : done.filter((x) => x !== k) })}
+              />
+              {t(label)}
+            </label>
+          ))}
+        </fieldset>
         <label className="field">
           {t("หมายเหตุถึงร้าน (ถ้าขอแก้ไข)")}
           <input className="input" value={note[s.id] ?? ""} maxLength={300} onChange={(e) => setNote({ ...note, [s.id]: e.target.value })} />
         </label>
         <div className="adm-actions">
-          <button className="btn primary" disabled={busy} onClick={() => decide(s, "approve")}>
+          <button className="btn primary" disabled={busy || done.length < CHECKS.length} aria-describedby="ticks-n" onClick={() => decide(s, "approve")}>
             {t("อนุมัติร้าน")}
           </button>
           <button className="btn" disabled={busy} onClick={() => decide(s, "changes")}>
@@ -156,6 +181,9 @@ export default function ShopsPage({ only, onDone }: { only?: string; onDone?: ()
           <button className="btn danger" disabled={busy} onClick={() => decide(s, "reject")}>
             {t("ไม่อนุมัติ")}
           </button>
+          <span id="ticks-n" className="adm-help">
+            {t("เช็กแล้ว {0} จาก {1}", { 0: done.length, 1: CHECKS.length })}
+          </span>
         </div>
       </section>
     );
@@ -176,20 +204,23 @@ export default function ShopsPage({ only, onDone }: { only?: string; onDone?: ()
       {!shops ? (
         <Loading />
       ) : shops.length === 0 ? (
-        <div className="empty">{t("ไม่มีร้านรออนุมัติ")}</div>
+        <Blank icon="tick" title={t("ไม่มีร้านรออนุมัติ")} sub={t("ร้านใหม่สมัครเข้ามาจะขึ้นที่นี่")} />
       ) : (
         <div className="adm-split">
-          <ul className="adm-picks" aria-label={t("ร้านรออนุมัติ")}>
-            {shops.map((s) => (
-              <li key={s.id}>
-                <button className={`adm-pick${open === s.id ? " on" : ""}`} aria-current={open === s.id ? "true" : undefined} onClick={() => setOpen(s.id)}>
-                  <span className="name">{s.name}</span>
-                  <span className="meta">{t("สมัคร {0}", { 0: whenTH(s.created_at) })}</span>
-                </button>
-                {narrow && open === s.id && <div className="adm-inline">{detail(s)}</div>}
-              </li>
-            ))}
-          </ul>
+          <div className="stack" style={{ gap: 8, minWidth: 0 }}>
+            <ul className="adm-picks" aria-label={t("ร้านรออนุมัติ")}>
+              {shops.map((s) => (
+                <li key={s.id}>
+                  <button className={`adm-pick${open === s.id ? " on" : ""}`} aria-current={open === s.id ? "true" : undefined} onClick={() => setOpen(s.id)}>
+                    <span className="name">{s.name}</span>
+                    <span className="meta">{t("สมัคร {0}", { 0: whenTH(s.created_at) })}</span>
+                  </button>
+                  {narrow && open === s.id && <div className="adm-inline">{detail(s)}</div>}
+                </li>
+              ))}
+            </ul>
+            {!!month && <span className="adm-help">{t("เดือนนี้อนุมัติแล้ว {0} ร้าน", { 0: month })}</span>}
+          </div>
           {!narrow && cur && detail(cur)}
         </div>
       )}

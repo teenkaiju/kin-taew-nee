@@ -155,6 +155,8 @@ struct MyReviews: Decodable {
         var body: String? = nil
         var tags: [String]? = nil
         var reply: String? = nil
+        /// ทีมงานกินแถวนี้ตอบ (คนละช่องกับร้าน)
+        var teamReply: String? = nil
         let createdAt: Int
         var editedAt: Int? = nil
         var shopId: String? = nil

@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
-import { ErrorBox, Loading } from "@/components/ui.tsx";
+import { ErrorBox } from "@/components/ui.tsx";
+import { Loading } from "../components/Skeleton.tsx";
 import { t, locale } from "@/lib/i18n.ts";
 import { reducedMotion, toast } from "@/lib/motion.tsx";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
 import { ask } from "../components/Ask.tsx";
+import { remindBills } from "./MoneyPage.tsx";
+import { TokenPromos } from "../components/TokenPromos.tsx";
+import { AdjustTokens } from "../components/AdjustTokens.tsx";
 import { askFeePaid, askFeeReject, askTopupReject } from "../lib/money-ask.ts";
 import { giftText, SignupCard } from "@/features/shop/components/SignupCard.tsx";
 import { slipCheckLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
@@ -31,7 +35,11 @@ export type BillingData = {
   settings: BillingSettings;
   topups: {
     id: string;
+    /** Token ที่ร้านได้ (รวมที่แถม) */
     amount: number;
+    /** บาทที่ต้องเข้าบัญชี */
+    pay: number;
+    promo: string | null;
     status: "pending" | "approved";
     shop_name: string;
     shop_id: string;
@@ -111,6 +119,8 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
           <span className="adm-aside">{t("ผ่านอัตโนมัติแล้วย้อนได้ภายใน 7 วัน")}</span>
         </PageHead>
         <ErrorBox message={error} />
+        <AdjustTokens />
+        <TokenPromos />
         <section className="adm-section" aria-labelledby="topups-h">
           <div className="adm-card-head">
             <h2 id="topups-h">{t("สลิปเติม Token")}</h2>
@@ -151,7 +161,14 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
                     return (
                       <tr key={tp.id} className={leaving[tp.id] ? "an-out-right" : undefined}>
                         <td>{tp.shop_name}</td>
-                        <td>{n(tp.amount)}฿</td>
+                        <td>
+                          {n(tp.pay)}฿
+                          {tp.promo && (
+                            <div className="adm-help">
+                              {t("{0} Token", { 0: n(tp.amount) })} · {tp.promo}
+                            </div>
+                          )}
+                        </td>
                         <td>
                           <div style={{ color: toneColor(tone) }}>{auto ? t("ผ่านอัตโนมัติ เติม Token แล้ว") : label}</div>
                           <div className="adm-muted" style={{ fontSize: 12 }}>
@@ -242,7 +259,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
     );
   return (
     <>
-      <PageHead title={t("ค่าบริการและ Token")}>
+      <PageHead title={t("ค่าบริการ")}>
         <Link className="btn sm" href="/admin/settings">
           {t("บัญชีรับเงินและการตั้งค่า")}
         </Link>
@@ -261,6 +278,11 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
             <span className="small muted">
               {data.settings.free_months > 0 ? t("ร้านใหม่ฟรี {0} เดือน", { 0: data.settings.free_months }) : t("ร้านใหม่: เดือนแรกคิด 100฿")}
             </span>
+            {data.fees.some((f) => (f.status === "unpaid" || f.status === "overdue") && !f.free && f.slip_status !== "pending") && (
+              <button className="btn sm primary" onClick={() => remindBills(load, setError)}>
+                {t("เตือนร้านที่ยังไม่จ่าย")}
+              </button>
+            )}
             <button className="btn sm" disabled={!data.settings.billing_from} onClick={() => act("/admin/billing/run", {}, t("ออกบิลและแจ้งร้านแล้ว"))}>
               {t("ออกบิลตอนนี้")}
             </button>
@@ -287,7 +309,11 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
                   const open = f.status === "unpaid" || f.status === "overdue";
                   return (
                     <tr key={f.id}>
-                      <td>{f.shop_name}</td>
+                      <td>
+                        <Link className="adm-name" href={`/admin/bill/${f.id}`}>
+                          {f.shop_name}
+                        </Link>
+                      </td>
                       {multiMonth && <td>{thMonth(f.month)}</td>}
                       <td>{n(f.completed_orders)}</td>
                       <td>{f.free ? "–" : f.tier === 0 ? t("เดือนแรก") : f.tier}</td>
@@ -383,8 +409,6 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
           <Link href="/admin/banners#prices">{t("ตั้งราคาต่อออเดอร์")}</Link>
         </div>
       </section>
-
-      <AdjustForm onDone={(m) => (toast(m), load())} onError={setError} />
     </>
   );
 }
@@ -594,56 +618,6 @@ function ReferralForm({ settings, onSaved, onError }: { settings: BillingSetting
         </button>
       </div>
       <span className="adm-help">{t("จ่ายครั้งเดียวต่อร้านใหม่ เมื่อร้านใหม่ได้รับอนุมัติและขายสำเร็จครบ · ใส่ 0 = ปิดการชวน")}</span>
-    </section>
-  );
-}
-
-function AdjustForm({ onDone, onError }: { onDone: (m: string) => void; onError: (m: string) => void }) {
-  const [shops, setShops] = useState<{ id: string; name: string }[]>([]);
-  const [shopId, setShopId] = useState("");
-  const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
-  useEffect(() => {
-    api<{ shops: { id: string; name: string }[] }>("/admin/shops?status=approved").then((r) => setShops(r.shops));
-  }, []);
-  async function save() {
-    try {
-      await api(`/admin/shops/${shopId}/tokens`, { method: "POST", json: { amount: Number(amount), note } });
-      setAmount("");
-      setNote("");
-      onDone(t("ปรับ Token แล้ว"));
-    } catch (e: any) {
-      onError(e.message);
-    }
-  }
-  return (
-    <section className="adm-card" aria-labelledby="adjust-h">
-      <h2 id="adjust-h">{t("ปรับ Token ด้วยมือ")}</h2>
-      <span className="adm-help">{t("เช่น ให้เครดิตฟรีร้านใหม่ หรือแก้รายการผิด (ใส่ลบเพื่อหัก) — บันทึกลงสมุดบัญชีร้านเสมอ")}</span>
-      <div className="grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
-        <label className="field">
-          {t("ร้าน")}
-          <select className="input" value={shopId} onChange={(e) => setShopId(e.target.value)}>
-            <option value="">{t("เลือกร้าน")}</option>
-            {shops.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          {t("จำนวน (+/−)")}
-          <input className="input" type="number" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        </label>
-        <label className="field">
-          {t("เหตุผล")}
-          <input className="input" value={note} maxLength={100} onChange={(e) => setNote(e.target.value)} />
-        </label>
-      </div>
-      <button className="btn" style={{ alignSelf: "flex-start" }} disabled={!shopId || !amount || !note} onClick={save}>
-        {t("บันทึก")}
-      </button>
     </section>
   );
 }
