@@ -191,7 +191,7 @@ admin.post("/disputes/:id/resolve", async (c) => {
 
 admin.get("/refunds/overdue", async (c) => {
   const { results } = await c.env.DB.prepare(
-    `SELECT r.id, r.deadline_at, o.code, s.name AS shop_name, s.phone AS shop_phone FROM refunds r
+    `SELECT r.id, r.deadline_at, o.code, s.id AS shop_id, s.name AS shop_name, s.phone AS shop_phone FROM refunds r
      JOIN orders o ON o.id = r.order_id JOIN shops s ON s.id = o.shop_id
      WHERE r.status = 'awaiting_transfer' AND r.deadline_at < ? ORDER BY r.deadline_at`
   )

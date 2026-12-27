@@ -77,52 +77,21 @@ export function LaunchCard({ items }: { items: LaunchItem[] }) {
   );
 }
 
-type Row = { label: string; n: number; sub: string; href: string; go: string; hot?: boolean; always?: boolean };
-
-/** ต้องจัดการ (ตามแคนวาส Admin): 4 เรื่องหลักแสดงเสมอ · งานค้างอื่นขึ้นเมื่อมี · กดแล้วไปหน้านั้น */
-export function TodoCard({ todo, now }: { todo: Todo; now: number }) {
-  const oldest = (at: number | null) => (at ? t("เก่าสุด {0}", { 0: span(now - at) }) : "");
-  const payment = todo.disputes_payment ?? todo.disputes_open;
-  const rows: Row[] = [
-    { label: t("ร้านรออนุมัติ"), n: todo.shops_pending, sub: oldest(todo.shops_oldest), href: "/admin/shops", go: t("ตรวจ"), always: true },
-    { label: t('ร้านกด "ไม่ได้รับเงิน"'), n: payment, sub: "", href: "/admin/disputes?tab=payment", go: t("ตรวจ"), hot: true, always: true },
-    { label: t('ลูกค้ากด "ยังไม่ได้รับเงินคืน"'), n: todo.disputes_refund ?? 0, sub: "", href: "/admin/disputes?tab=refund", go: t("ดู"), always: true },
-    { label: t("ร้านคืนเงินเกิน 24 ชม."), n: todo.refunds_overdue, sub: "", href: "/admin/disputes?tab=overdue", go: t("ดู"), hot: true, always: true },
-    { label: t("สลิปเติม Token รอตรวจ"), n: todo.topups_pending, sub: "", href: "/admin/topups", go: t("ตรวจ") },
-    { label: t("สลิปค่าบริการรอตรวจ"), n: todo.bills_pending ?? 0, sub: "", href: "/admin/billing", go: t("ตรวจ") },
-    { label: t("แบนเนอร์รอตรวจ"), n: todo.banners_pending, sub: "", href: "/admin/banners", go: t("ตรวจ") },
-    { label: t("ซัพพอร์ตที่ยังไม่ตอบ"), n: todo.support_unread, sub: "", href: "/admin/support", go: t("ตอบ") },
-  ].filter((r) => r.always || r.n > 0);
-
+/** ร้านที่สลิปลูกค้าค้างตรวจเกิน 15 นาที: ยังไม่ต้องตัดสินอะไร แค่ทักร้าน */
+export function StaleSlips({ todo, now }: { todo: Todo; now: number }) {
+  if (!todo.stale_slips.length) return null;
   return (
-    <section className="adm-card tight" aria-labelledby="todo-h">
-      <h2 id="todo-h">{t("ต้องจัดการ")}</h2>
-      <div>
-        {rows.map((r) => (
-          <div key={r.href + r.label} className="adm-todo">
-            <span className="label">
-              <span>{r.label}</span>
-              {r.n > 0 && r.sub && <span className="s">{r.sub}</span>}
-            </span>
-            <span className={`n${r.hot && r.n > 0 ? " hot" : ""}`}>{r.n}</span>
-            <Link href={r.href}>{r.go}</Link>
-          </div>
-        ))}
-      </div>
-      {todo.stale_slips.length > 0 && (
-        <div className="stack" style={{ gap: 0 }}>
-          <span className="adm-help">{t("ร้านที่สลิปลูกค้าค้างตรวจเกิน 15 นาที · ทักร้านได้")}</span>
-          {todo.stale_slips.map((s) => (
-            <div key={s.id} className="adm-todo">
-              <span className="label">
-                <span>{s.name}</span>
-                <span className="s">{t("{0} ออเดอร์ · ค้างนานสุด {1}", { 0: s.n, 1: span(now - s.oldest) })}</span>
-              </span>
-              <Link href={`/admin/support?shop=${s.id}`}>{t("ทักร้าน")}</Link>
-            </div>
-          ))}
+    <section className="adm-stale" aria-labelledby="stale-h">
+      <h2 id="stale-h">{t("สลิปลูกค้าค้างที่ร้าน")}</h2>
+      {todo.stale_slips.map((s) => (
+        <div key={s.id} className="adm-todo">
+          <span className="label">
+            <span>{s.name}</span>
+            <span className="s">{t("{0} ออเดอร์ · ค้างนานสุด {1}", { 0: s.n, 1: span(now - s.oldest) })}</span>
+          </span>
+          <Link href={`/admin/support?shop=${s.id}`}>{t("ทักร้าน")}</Link>
         </div>
-      )}
+      ))}
     </section>
   );
 }

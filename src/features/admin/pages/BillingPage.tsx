@@ -6,10 +6,11 @@ import { t, locale } from "@/lib/i18n.ts";
 import { reducedMotion, toast } from "@/lib/motion.tsx";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
 import { ask } from "../components/Ask.tsx";
+import { askFeePaid, askFeeReject, askTopupReject } from "../lib/money-ask.ts";
 import { giftText, SignupCard } from "@/features/shop/components/SignupCard.tsx";
 import { slipCheckLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
 
-type Settings = {
+export type BillingSettings = {
   topup_promptpay_id: string;
   topup_promptpay_name: string;
   issuer_name: string;
@@ -25,9 +26,9 @@ type Settings = {
   referral_tokens: number;
   referral_orders: number;
 };
-type Data = {
+export type BillingData = {
   month: string;
-  settings: Settings;
+  settings: BillingSettings;
   topups: {
     id: string;
     amount: number;
@@ -69,13 +70,13 @@ const nextMonth = (m: string) => {
  * หน้าเงินของแอดมิน แยกเป็น 3 หน้าตามเมนูใหม่ (แคนวาส AdminV2) ใช้ข้อมูลชุดเดียวกัน
  * topups = สลิปเติม Token · billing = ค่าแพลตฟอร์มและปรับ Token · settings = บัญชีรับเงินและการผ่อนผัน
  */
-export default function BillingPage({ view }: { view: "topups" | "billing" | "settings" }) {
-  const [data, setData] = useState<Data | null>(null);
+export default function BillingPage({ view }: { view: "topups" | "billing" | "settings" | "shopcodes" | "referral" }) {
+  const [data, setData] = useState<BillingData | null>(null);
   const [filter, setFilter] = useState<"pending" | "approved" | "all">("pending");
   const [error, setError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<Record<string, true>>({});
   const load = useCallback(() => {
-    api<Data>("/admin/billing")
+    api<BillingData>("/admin/billing")
       .then(setData)
       .catch((e) => setError(e.message));
   }, []);
@@ -183,13 +184,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
                                 <button
                                   className="btn sm danger"
                                   onClick={async () => {
-                                    const r = await ask({
-                                      title: t("สลิปของ {0} ไม่ผ่าน?", { 0: tp.shop_name }),
-                                      body: t("ร้านจะได้รับแจ้งพร้อมเหตุผล และไม่ได้ Token จากสลิปนี้"),
-                                      reason: { label: t("เหตุผลที่ไม่ผ่าน (ร้านจะเห็น)"), value: t("ยอดหรือชื่อผู้รับไม่ตรง") },
-                                      ok: t("แจ้งว่าไม่ผ่าน"),
-                                      danger: true,
-                                    });
+                                    const r = await askTopupReject(tp.shop_name);
                                     if (r) act(`/admin/topups/${tp.id}/reject`, { note: r.reason }, t("แจ้งร้าน {0} ว่าสลิปไม่ผ่านแล้ว", { 0: tp.shop_name }), tp.id);
                                   }}
                                 >
@@ -217,6 +212,21 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
         </section>
       </>
     );
+  // ต่อท้ายหน้าโค้ดและหน้าชวนเพื่อน
+  if (view === "shopcodes")
+    return (
+      <>
+        <ErrorBox message={error} />
+        <ShopCodes base={data.settings.free_months} onError={setError} />
+      </>
+    );
+  if (view === "referral")
+    return (
+      <>
+        <ErrorBox message={error} />
+        <ReferralForm settings={data.settings} onSaved={() => (toast(t("บันทึกการตั้งค่าแล้ว")), load())} onError={setError} />
+      </>
+    );
   if (view === "settings")
     return (
       <>
@@ -227,8 +237,6 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
           <IssuerForm settings={data.settings} onSaved={() => (toast(t("บันทึกบัญชีรับเงินแล้ว")), load())} onError={setError} />
           <BillingSwitch settings={data.settings} onSaved={load} onError={setError} />
           <GraceForm settings={data.settings} onSaved={() => (toast(t("บันทึกการตั้งค่าแล้ว")), load())} onError={setError} />
-          <ShopCodes base={data.settings.free_months} onError={setError} />
-          <ReferralForm settings={data.settings} onSaved={() => (toast(t("บันทึกการตั้งค่าแล้ว")), load())} onError={setError} />
         </div>
       </>
     );
@@ -243,11 +251,6 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
       {!data.settings.billing_from && (
         <Note tone="warn" icon="warn">
           {t("ระบบคิดเงินค่าบริการปิดอยู่ ยังไม่มีร้านไหนถูกเก็บเงิน")} <Link href="/admin/settings">{t("เปิดในหน้าการตั้งค่า")}</Link>
-        </Note>
-      )}
-      {data.pending_banners.length > 0 && (
-        <Note tone="warn" icon="warn">
-          {t("มีแบนเนอร์รอตรวจ {0} อัน", { 0: data.pending_banners.length })} <Link href="/admin/banners">{t("ไปหน้าแบนเนอร์โฆษณา")}</Link>
         </Note>
       )}
 
@@ -308,11 +311,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
                               className={f.slip_status === "pending" ? "btn sm primary" : "adm-link-btn"}
                               style={{ fontSize: 13 }}
                               onClick={async () => {
-                                const r = await ask({
-                                  title: t("เงินค่าบริการของ {0} เข้าแล้ว?", { 0: f.shop_name }),
-                                  body: t("เช็กในแอปธนาคารว่าได้รับ {0}฿ แล้ว บิลนี้จะเป็นจ่ายแล้ว", { 0: n(f.fee) }),
-                                  ok: t("เงินเข้าแล้ว"),
-                                });
+                                const r = await askFeePaid(f.shop_name, f.fee);
                                 if (r) act(`/admin/fees/${f.id}/paid`, {}, t("บิลของ {0} จ่ายแล้ว", { 0: f.shop_name }));
                               }}
                             >
@@ -324,13 +323,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
                               className="adm-link-btn"
                               style={{ fontSize: 13, color: "var(--bad)" }}
                               onClick={async () => {
-                                const r = await ask({
-                                  title: t("เงินค่าบริการของ {0} ไม่เข้า?", { 0: f.shop_name }),
-                                  body: t("บิลจะกลับไปรอจ่าย ร้านได้รับแจ้งพร้อมเหตุผล และมีเวลาจ่ายใหม่อย่างน้อย 2 วัน"),
-                                  reason: { label: t("เหตุผล (ร้านจะเห็น)"), value: t("ตรวจแล้วไม่พบเงินเข้า") },
-                                  ok: t("เงินไม่เข้า"),
-                                  danger: true,
-                                });
+                                const r = await askFeeReject(f.shop_name);
                                 if (r) act(`/admin/fees/${f.id}/reject`, { note: r.reason }, t("แจ้งร้าน {0} แล้ว", { 0: f.shop_name }));
                               }}
                             >
@@ -397,7 +390,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
 }
 
 /** บัญชีรับเงินเติม Token และค่าโฆษณา (แคนวาส Admin-Token) */
-function PayoutForm({ settings, onSaved, onError }: { settings: Settings; onSaved: () => void; onError: (m: string) => void }) {
+function PayoutForm({ settings, onSaved, onError }: { settings: BillingSettings; onSaved: () => void; onError: (m: string) => void }) {
   const [id, setId] = useState(settings.topup_promptpay_id);
   const [name, setName] = useState(settings.topup_promptpay_name);
   const [busy, setBusy] = useState(false);
@@ -440,7 +433,7 @@ function PayoutForm({ settings, onSaved, onError }: { settings: Settings; onSave
 }
 
 /** ผู้ออกบิลและใบเสร็จค่าบริการ (ร้านเห็นบนเอกสาร) */
-function IssuerForm({ settings, onSaved, onError }: { settings: Settings; onSaved: () => void; onError: (m: string) => void }) {
+function IssuerForm({ settings, onSaved, onError }: { settings: BillingSettings; onSaved: () => void; onError: (m: string) => void }) {
   const [v, setV] = useState({ issuer_name: settings.issuer_name, issuer_address: settings.issuer_address, issuer_tax_id: settings.issuer_tax_id });
   const [busy, setBusy] = useState(false);
   const same = (Object.keys(v) as (keyof typeof v)[]).every((k) => v[k] === settings[k]);
@@ -490,7 +483,7 @@ function IssuerForm({ settings, onSaved, onError }: { settings: Settings; onSave
 }
 
 /** เปิดปิดระบบคิดเงินค่าบริการทั้งระบบ (เจ้าของสั่ง 27 ธ.ค. 2569) */
-function BillingSwitch({ settings, onSaved, onError }: { settings: Settings; onSaved: () => void; onError: (m: string) => void }) {
+function BillingSwitch({ settings, onSaved, onError }: { settings: BillingSettings; onSaved: () => void; onError: (m: string) => void }) {
   const [busy, setBusy] = useState(false);
   const from = settings.billing_from;
   const next = nextMonth(new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7));
@@ -539,7 +532,7 @@ function BillingSwitch({ settings, onSaved, onError }: { settings: Settings; onS
 }
 
 /** วันผ่อนผันค่าแพลตฟอร์ม (ไม่มีในแคนวาส เก็บไว้เพราะเป็นค่าที่แอดมินตั้งได้อยู่แล้ว) */
-function GraceForm({ settings, onSaved, onError }: { settings: Settings; onSaved: () => void; onError: (m: string) => void }) {
+function GraceForm({ settings, onSaved, onError }: { settings: BillingSettings; onSaved: () => void; onError: (m: string) => void }) {
   const [days, setDays] = useState(String(settings.fee_grace_days));
   const [free, setFree] = useState(String(settings.free_months));
   async function save() {
@@ -572,7 +565,7 @@ function GraceForm({ settings, onSaved, onError }: { settings: Settings; onSaved
 }
 
 /** ชวนร้านเพื่อนมาเปิด: Token ที่ร้านผู้ชวนได้ และจำนวนออเดอร์สำเร็จของร้านใหม่ก่อนจ่าย */
-function ReferralForm({ settings, onSaved, onError }: { settings: Settings; onSaved: () => void; onError: (m: string) => void }) {
+function ReferralForm({ settings, onSaved, onError }: { settings: BillingSettings; onSaved: () => void; onError: (m: string) => void }) {
   const [tokens, setTokens] = useState(String(settings.referral_tokens));
   const [orders, setOrders] = useState(String(settings.referral_orders));
   const same = tokens === String(settings.referral_tokens) && orders === String(settings.referral_orders);

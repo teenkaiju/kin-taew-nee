@@ -45,6 +45,7 @@ const ALLOWED: [method: string, path: RegExp][] = [
   ["GET", /^\/?$/],
   ["PATCH", /^\/?$/],
   ["POST", /^\/image$/],
+  ["GET", /^\/setup$/],
   ["GET", /^\/menu$/],
   ["POST", /^\/menu\/categories$/],
   ["POST", /^\/menu\/items$/],

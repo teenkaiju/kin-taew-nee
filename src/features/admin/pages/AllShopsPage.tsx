@@ -1,15 +1,14 @@
-/** ร้านทั้งหมดหลังอนุมัติ: ค้นหา · กรองตามสถานะ · ซ่อนจากหน้าแรก / ระงับร้าน / ปลด (แจ้งร้านพร้อมเหตุผล + ลงบันทึกการกระทำ) */
+/** ร้านทั้งหมดหลังอนุมัติ: ค้นหา · กรองตามสถานะ · แตะแล้วไปรายละเอียดร้าน (จัดการร้านอยู่ในนั้น) */
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { locale, t } from "@/lib/i18n.ts";
-import { ask } from "../components/Ask.tsx";
-import { Note, PageHead } from "../components/AdminLayout.tsx";
+import { Icon, PageHead } from "../components/AdminLayout.tsx";
 import { dayMonth } from "../lib/format.ts";
 
-type Hold = { kind: "hidden" | "suspended"; until: number | null; reason: string; at: number | null };
+export type Hold = { kind: "hidden" | "suspended"; until: number | null; reason: string; at: number | null };
 type Row = {
   id: string;
   name: string;
@@ -25,43 +24,22 @@ type Row = {
   cancels_30d: number;
   disputes_30d: number;
 };
-const monthYear = (m: string) => new Date(`${m}-15T00:00:00`).toLocaleDateString(locale(), { month: "short", year: "2-digit" });
+export const monthYear = (m: string) => new Date(`${m}-15T00:00:00`).toLocaleDateString(locale(), { month: "short", year: "2-digit" });
 type Filter = "all" | "open" | "hidden" | "suspended";
 
 export default function AllShopsPage() {
   const [shops, setShops] = useState<Row[] | null>(null);
-  const [demo, setDemo] = useState(false);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = () =>
     api<{ shops: Row[]; demo?: boolean }>("/admin/shops/all")
-      .then((r) => {
-        setShops(r.shops);
-        setDemo(Boolean(r.demo));
-      })
+      .then((r) => setShops(r.shops))
       .catch((e) => setError(e.message));
   useEffect(() => {
     load();
   }, []);
-
-  async function giveFree(s: Row) {
-    const ok = await ask({
-      title: t("ให้ {0} ใช้ฟรีเพิ่ม 1 เดือน?", { 0: s.name }),
-      body: t("ต่อจากช่วงฟรีเดิม หรือเริ่มเดือนนี้ถ้าหมดไปแล้ว บิลที่ออกไปแล้วไม่เปลี่ยน"),
-      ok: t("ให้ฟรีเพิ่ม"),
-    });
-    if (!ok) return;
-    try {
-      const r = await api<{ free_until: string }>(`/admin/shops/${s.id}/free-months`, { method: "POST", json: { months: 1 } });
-      toast(t("{0} ใช้ฟรีถึงสิ้นเดือน {1}", { 0: s.name, 1: monthYear(r.free_until) }));
-      load();
-    } catch (e: any) {
-      setError(e.message);
-    }
-  }
 
   const counts = useMemo(() => {
     const s = shops ?? [];
@@ -89,18 +67,15 @@ export default function AllShopsPage() {
   ];
 
   return (
-    <div className="stack" style={{ gap: 16, maxWidth: 820 }}>
+    <div className="stack" style={{ gap: 16 }}>
       <PageHead title={t("ร้านทั้งหมด")} />
-      <Note tone="grey" icon="lock">
-        {t("เห็นจำนวนออเดอร์ ยกเลิก และเรื่องร้องเรียนใน 30 วัน ไม่เห็นยอดขาย · ซ่อน/ระงับแจ้งร้านพร้อมเหตุผล และลงบันทึกการกระทำ")}
-      </Note>
       <label className="sr-only" htmlFor="shop-q">
         {t("ค้นหาร้าน")}
       </label>
       <input id="shop-q" className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("ค้นหาชื่อร้าน เบอร์ หรืออีเมลเจ้าของ")} />
-      <div className="row wrap" style={{ gap: 6 }} role="group" aria-label={t("กรองร้าน")}>
+      <div className="adm-pills sm" role="group" aria-label={t("กรองร้าน")}>
         {FILTERS.map(([k, label]) => (
-          <button key={k} type="button" className={`chip${filter === k ? " on" : ""}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>
+          <button key={k} type="button" className={filter === k ? "on" : ""} aria-pressed={filter === k} onClick={() => setFilter(k)}>
             {label}
           </button>
         ))}
@@ -111,71 +86,50 @@ export default function AllShopsPage() {
       ) : shown.length === 0 ? (
         <div className="empty">{t("ไม่พบร้าน")}</div>
       ) : (
-        <div className="stack" style={{ gap: 8 }}>
+        <ul className="adm-list">
           {shown.map((s) => (
-            <section key={s.id} className="adm-card">
-              <div className="adm-card-head">
-                <span className="stack" style={{ gap: 2, minWidth: 0 }}>
-                  <strong>{s.name}</strong>
-                  <span className="small muted">
-                    {[s.cuisine, s.phone, s.owner_email].filter(Boolean).join(" · ")}
-                    {s.approved_at ? ` · ${t("อนุมัติ {0}", { 0: dayMonth(s.approved_at) })}` : ""}
-                  </span>
+            <li key={s.id}>
+              <Link href={`/admin/shop/${s.id}`} className="adm-task">
+                <span className="adm-taskic grey">
+                  <Icon name="shop" size={24} />
                 </span>
-                <HoldTag s={s} />
-              </div>
-              <div className="small">
-                {t("30 วัน: ออเดอร์ {0} · ร้านยกเลิก {1} · ร้องเรียน {2}", { 0: s.orders_30d, 1: s.cancels_30d, 2: s.disputes_30d })}
-                {s.fee_overdue && <span className="adm-tag warn"> {t("ค้างค่าบริการ")}</span>}
-              </div>
-              {s.free_until && s.free_until >= new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7) && (
-                <div className="small muted">{t("ใช้ฟรีถึงสิ้นเดือน {0}", { 0: monthYear(s.free_until) })}</div>
-              )}
-              {s.hold && (
-                <div className="small" style={{ color: s.hold.kind === "suspended" ? "var(--bad)" : "var(--warn)" }}>
-                  {s.hold.reason}
-                  {" · "}
-                  {s.hold.until ? t("ถึง {0}", { 0: dayMonth(s.hold.until) }) : t("จนกว่าจะปลด")}
-                </div>
-              )}
-              <div className="row wrap" style={{ gap: 8 }}>
-                <button type="button" className="btn sm" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>
-                  {t("จัดการร้านนี้")}
-                </button>
-                <Link className="btn sm" href={`/admin/support?shop=${s.id}`}>
-                  {t("ทักร้าน")}
-                </Link>
-                {!demo && (
-                  <button type="button" className="btn sm" onClick={() => giveFree(s)}>
-                    {t("ให้ฟรีเพิ่ม 1 เดือน")}
-                  </button>
-                )}
-              </div>
-              {open === s.id && (
-                <HoldForm
-                  shop={s}
-                  demo={demo}
-                  onDone={() => {
-                    setOpen(null);
-                    load();
-                  }}
-                />
-              )}
-            </section>
+                <span className="txt">
+                  <strong>{s.name}</strong>
+                  <span>{[s.cuisine, s.phone, s.owner_email].filter(Boolean).join(" · ")}</span>
+                  {s.hold && (
+                    <span className={s.hold.kind === "suspended" ? "bad" : "warn"}>
+                      {s.hold.reason}
+                      {" · "}
+                      {s.hold.until ? t("ถึง {0}", { 0: dayMonth(s.hold.until) }) : t("จนกว่าจะปลด")}
+                    </span>
+                  )}
+                </span>
+                <span className="num">
+                  <strong>{s.orders_30d.toLocaleString(locale())}</strong>
+                  <span>{t("ออเดอร์ 30 วัน")}</span>
+                </span>
+                <span className="tags">
+                  <HoldTag hold={s.hold} open={s.is_open} />
+                  {s.fee_overdue && <span className="adm-tag bad">{t("ค้างค่าบริการ")}</span>}
+                  {s.disputes_30d > 0 && <span className="adm-tag warn">{t("ร้องเรียน {0}", { 0: s.disputes_30d })}</span>}
+                </span>
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
 }
 
-function HoldTag({ s }: { s: Row }) {
-  if (s.hold?.kind === "suspended") return <span className="adm-tag bad">{t("ระงับ")}</span>;
-  if (s.hold?.kind === "hidden") return <span className="adm-tag warn">{t("ซ่อนชั่วคราว")}</span>;
-  return s.is_open ? <span className="adm-tag ok">{t("เปิดอยู่")}</span> : <span className="adm-tag">{t("ปิดอยู่")}</span>;
+export function HoldTag({ hold, open }: { hold: Hold | null; open: boolean }) {
+  if (hold?.kind === "suspended") return <span className="adm-tag bad">{t("ระงับ")}</span>;
+  if (hold?.kind === "hidden") return <span className="adm-tag warn">{t("ซ่อนชั่วคราว")}</span>;
+  return open ? <span className="adm-tag ok">{t("เปิดอยู่")}</span> : <span className="adm-tag">{t("ปิดอยู่")}</span>;
 }
 
-function HoldForm({ shop, demo, onDone }: { shop: Row; demo: boolean; onDone: () => void }) {
+/** ซ่อนจากหน้าแรก / ระงับร้าน / ปลด (แจ้งร้านพร้อมเหตุผล + ลงบันทึกการกระทำ) */
+export function HoldForm({ shop, demo, onDone }: { shop: { id: string; hold: Hold | null }; demo: boolean; onDone: () => void }) {
   const [kind, setKind] = useState<"hidden" | "suspended">(shop.hold?.kind ?? "hidden");
   const [days, setDays] = useState<string>("7");
   const [reason, setReason] = useState(shop.hold?.reason ?? "");

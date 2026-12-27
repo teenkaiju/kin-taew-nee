@@ -88,7 +88,7 @@ export function ShopLayout({
   const home = tabs[0][0];
   const root = tabs.some(([h]) => h === path);
   const active = root ? path : tabs.some(([h]) => h === "/shop/more") ? "/shop/more" : "";
-  const working = shop.status === "approved" && role !== "delivery" && role !== "pending";
+  const working = shop.status === "approved" && role !== "delivery" && role !== "pending" && role !== "help";
   const owner = role === "owner";
   const name = me?.user?.nickname || me?.user?.name || me?.user?.email || "";
   const board = working && path === home;
@@ -132,7 +132,7 @@ export function ShopLayout({
     </div>
   ) : null;
   const askSound =
-    !sound && role !== "pending" && path === home ? (
+    !sound && role !== "pending" && role !== "help" && path === home ? (
       <button className="sa-note sa-sound" onClick={unlockShopSound}>
         <Glyph name="mute" />
         <span>{t("แตะเพื่อเปิดเสียงเตือน")}</span>
@@ -161,11 +161,13 @@ export function ShopLayout({
     </button>
   ) : null;
   const status = working && onShopChange ? <ShopStatus shop={shop} role={role as ShopRole} onShopChange={onShopChange} /> : null;
-  const meBtn = (
-    <button className="sa-me" onClick={() => setSheet("me")} aria-label={t("บัญชีของ {0}", { 0: name })}>
-      {initialOf(name, "?")}
-    </button>
-  );
+  // ช่วยตั้งค่า: บัญชีในหน้าต่างนี้คือแอดมิน ไม่มีเมนูออกจากระบบของร้าน
+  const meBtn =
+    role === "help" ? null : (
+      <button className="sa-me" onClick={() => setSheet("me")} aria-label={t("บัญชีของ {0}", { 0: name })}>
+        {initialOf(name, "?")}
+      </button>
+    );
   const sheets = (
     <>
       {sheet === "walkin" && (

@@ -12,7 +12,7 @@ import { dayMonth, whenTH } from "../lib/format.ts";
  * ข้อพิพาท 1 เรื่อง (แคนวาส Admin-DisputeSlip): เรื่องที่แจ้ง + ลำดับเหตุการณ์ · สลิป (เฉพาะเมื่อเจ้าของสลิปยินยอม) + ปุ่มตัดสิน
  * ไม่มียอดเงิน — แอดมินเห็นแค่สถานะ เวลา และผลตรวจที่ไม่ใช่ข้อมูลเงิน
  */
-export default function DisputeDetailPage({ id }: { id: string }) {
+export default function DisputeDetailPage({ id, onDone }: { id: string; onDone?: () => void }) {
   const [d, setD] = useState<Dispute | null | undefined>(undefined);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +49,8 @@ export default function DisputeDetailPage({ id }: { id: string }) {
     try {
       if (await resolveDispute(d!.id, outcome, note, ask)) {
         toast(t("ปิดเรื่อง #{0} แล้ว", { 0: d!.code }));
-        await load();
+        if (onDone) onDone();
+        else await load();
       }
     } catch (e: any) {
       setError(e.message);
@@ -71,9 +72,11 @@ export default function DisputeDetailPage({ id }: { id: string }) {
 
   return (
     <>
-      <Link href={`/admin/disputes?tab=${pay ? "payment" : "refund"}`} className="small">
-        {t("‹ กลับไปเรื่องร้องเรียน")}
-      </Link>
+      {!onDone && (
+        <Link href={`/admin/disputes?tab=${pay ? "payment" : "refund"}`} className="adm-back">
+          {t("‹ กลับไปเรื่องร้องเรียน")}
+        </Link>
+      )}
       <PageHead title={t("ข้อพิพาท #{0}", { 0: d.code })}>
         <span className={`adm-tag ${tone}`}>{outcome}</span>
       </PageHead>

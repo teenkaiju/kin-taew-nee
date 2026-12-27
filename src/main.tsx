@@ -2,7 +2,7 @@ import { StrictMode, Suspense, lazy, useEffect, useLayoutEffect, useRef, useStat
 import { createRoot } from "react-dom/client";
 import "./styles/index.css";
 import { SessionProvider } from "@/app/session.tsx";
-import { match, navKind, otherSiteUrl, restoreScroll, usePath } from "@/app/router.tsx";
+import { helpWindow, match, navKind, otherSiteUrl, restoreScroll, usePath } from "@/app/router.tsx";
 import { DemoHandoff } from "@/features/auth/LoginOptions.tsx";
 import { Toaster } from "@/lib/motion.tsx";
 import { ChatNotifier } from "@/features/customer/components/ChatNotifier.tsx";
@@ -163,7 +163,7 @@ function App() {
   );
   return (
     <ErrorBoundary>
-      {!path.startsWith("/admin") && <SystemBanner />}
+      {!path.startsWith("/admin") && !helpWindow && <SystemBanner />}
       {greet ? (
         <WelcomePage onDone={() => setWelcome(false)} />
       ) : customer && wide && !gated ? (
@@ -227,6 +227,7 @@ function Gate({ path }: { path: string }) {
   if (path === "/privacy" || path === "/terms" || path.startsWith("/login") || path.startsWith("/admin")) return null;
   // บิลจากลิงก์: ใครก็เปิดได้ ล็อกอินบัญชีไหนอยู่ก็ไม่เกี่ยว
   if (path.startsWith("/shop/bill/")) return null;
+  if (helpWindow) return null;
   if (path === "/shop" || path.startsWith("/shop/")) return needs.shop_terms ? <TermsPage kind="shop" /> : null;
   if (needs.terms) return <TermsPage kind="customer" mode={needs.terms} />;
   if (needs.profile) return <ProfilePage />;

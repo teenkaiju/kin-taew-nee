@@ -1,40 +1,35 @@
-import { useCallback, useEffect, useState } from "react";
-import { api, setHelpShop, timeTH } from "@/lib/api.ts";
+/**
+ * ช่วยตั้งค่าร้าน: ขอสิทธิ์ → รอร้านกดอนุญาต → หน้าเว็บร้านตัวจริงเปิดในหน้าต่างกลางจอ
+ * เซิร์ฟเวอร์ตรวจสิทธิ์ทุกคำขอ แก้ได้เฉพาะเมนู ตัวเลือก รูป เวลาเปิด-ปิด ค่าส่ง และบันทึกให้ร้านเห็น (worker/services/help.ts)
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, HELP_SAVED, timeTH } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { usePolling } from "@/lib/polling.ts";
-import { useMinutesLeft, type HelpGrant } from "@/components/SupportThread.tsx";
-import MenuPage from "@/features/shop/pages/MenuPage.tsx";
-import SettingsPage from "@/features/shop/pages/SettingsPage.tsx";
-import type { MyShop } from "@/features/shop/ShopApp.tsx";
+import { useMinutesLeft, type HelpEdit, type HelpGrant } from "@/components/SupportThread.tsx";
+import { setupRows } from "@/features/shop/components/SetupCard.tsx";
+import type { Setup } from "@/features/shop/components/GroupPicker.tsx";
+import { toWindow, windowBase } from "@shared/help-window.ts";
+import { useNarrow } from "@/lib/use-narrow.ts";
 import { t } from "@/lib/i18n.ts";
-import { Icon, Note, PageHead } from "../components/AdminLayout.tsx";
+import { ask } from "../components/Ask.tsx";
+import { Icon, Pinto } from "../components/AdminLayout.tsx";
 
-type Status = { shop: { id: string; name: string }; grant: HelpGrant; now: number };
+type Status = { shop: { id: string; name: string }; grant: HelpGrant; edits?: HelpEdit[]; now: number };
+/** ความกว้างจริงของหน้าร้านในหน้าต่าง: คอมย่อทั้งหน้าให้พอดีช่อง (ตั้งแต่ 700 = หน้าจอกว้างของเว็บร้าน) มือถือแสดงเท่าจริง */
+const PC = 860;
+const PHONE = 390;
 
-const TABS = [
-  ["menu", "เมนู ราคา ตัวเลือก รูป"],
-  ["settings", "เวลาเปิด-ปิด ค่าส่ง"],
-] as const;
-const LOCKED = ["พร้อมเพย์", "สลิป", "ยอดเงิน"];
-
-/**
- * โหมดช่วยแก้ร้าน: ใช้หน้าเมนู/ตั้งค่าเดียวกับร้าน แต่ทุกคำขอแนบรหัสร้าน
- * เซิร์ฟเวอร์ตรวจสิทธิ์ทุกครั้ง แก้ได้เฉพาะเมนู ตัวเลือก รูป เวลาเปิด-ปิด ค่าส่ง และบันทึกให้ร้านเห็น
- */
 export default function HelpPage({ shopId }: { shopId: string }) {
   const [st, setSt] = useState<Status | null>(null);
-  const [shop, setShop] = useState<MyShop | null>(null);
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>("menu");
   const [error, setError] = useState<string | null>(null);
-
+  const [busy, setBusy] = useState(false);
   const granted = st?.grant?.status === "granted";
-  const left = useMinutesLeft(granted ? st!.grant!.expires_at : null, st?.now);
 
   const check = useCallback(async () => {
     try {
-      const r = await api<Status>(`/admin/help/${shopId}`);
-      setSt(r);
+      setSt(await api<Status>(`/admin/help/${shopId}`));
       setError(null);
     } catch (e: any) {
       setError(e.message);
@@ -43,80 +38,213 @@ export default function HelpPage({ shopId }: { shopId: string }) {
   useEffect(() => {
     check();
   }, [check]);
-  usePolling(check, 30000);
+  // รอร้านกดอนุญาต = ถามถี่ · กำลังช่วย = นาน ๆ ที (ร้านยกเลิกเอง)
+  usePolling(check, granted ? 15000 : 4000, true, granted ? 30000 : 8000);
 
-  // เปิด/ปิดการแนบรหัสร้านตามสิทธิ์ (ปิดเสมอเมื่อออกจากหน้านี้)
-  useEffect(() => {
-    if (!granted) {
-      setHelpShop(null);
-      return;
-    }
-    setHelpShop(shopId);
-    api<{ shop: MyShop }>("/shop")
-      .then((r) => setShop(r.shop))
-      .catch((e) => setError(e.message));
-    return () => setHelpShop(null);
-  }, [granted, shopId]);
-  useEffect(() => {
-    if (granted && left === 0) check();
-  }, [granted, left, check]);
-
-  async function exit() {
+  async function act(path: string) {
+    setBusy(true);
     try {
-      await api(`/admin/support/${shopId}/grant-end`, { method: "POST" });
-    } catch {}
-    setHelpShop(null);
-    navigate(`/admin/support?shop=${shopId}`);
+      await api(`/admin/support/${shopId}/${path}`, { method: "POST" });
+      await check();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!st) return error ? <ErrorBox message={error} /> : <Loading />;
-  if (!granted)
-    return (
-      <div className="adm-card" style={{ maxWidth: 520 }}>
-        <h1 style={{ fontSize: 22 }}>{t("ยังเข้าโหมดช่วยแก้ไม่ได้")}</h1>
-        <p className="muted" style={{ margin: 0 }}>
-          {t("{0} ยังไม่ได้อนุญาต หรือสิทธิ์หมดเวลาแล้ว ขอสิทธิ์ใหม่ได้ในกล่องซัพพอร์ต", { 0: st.shop.name })}
-        </p>
-        <Link href={`/admin/support?shop=${shopId}`} className="btn primary" style={{ alignSelf: "flex-start" }}>
-          {t("กลับไปกล่องซัพพอร์ต")}
-        </Link>
-      </div>
-    );
+  if (granted) return <Work st={st} shopId={shopId} onCheck={check} />;
 
+  const waiting = st.grant?.status === "requested";
   return (
     <>
-      <div className="adm-helpbar" role="status">
-        <div className="who">
-          <Icon name="shield" size={22} />
-          <span>
-            <strong>{t("กำลังแก้ร้าน {0} ในนามทีมงาน", { 0: st.shop.name })}</strong>
-            <span title={t("ถึง {0}", { 0: timeTH(st.grant!.expires_at!) })}>{t("เหลือ {0} นาที · ทุกการแก้ถูกบันทึกและร้านเห็น", { 0: left })}</span>
-          </span>
+      <Link href={`/admin/shop/${shopId}`} className="adm-back">
+        <Icon name="back" size={20} />
+        {st.shop.name}
+      </Link>
+      <div className="adm-sheet adm-clear">
+        <span className="mark">
+          <Pinto h={72} />
+        </span>
+        <h1>{waiting ? t("รอร้านกดอนุญาต") : t("ช่วยตั้งค่าร้าน {0}", { 0: st.shop.name })}</h1>
+        <span className="adm-muted" role="status">
+          {waiting
+            ? t("ส่งคำขอไปที่แชทของร้านแล้ว หน้านี้เปิดเองทันทีที่ร้านกดอนุญาต")
+            : t("ร้านต้องกดอนุญาตก่อน แล้วคุณแก้เมนู รูป เวลาเปิด-ปิด และค่าส่งแทนได้ 1 ชั่วโมง ร้านเห็นทุกอย่างที่แก้และยกเลิกได้ทุกเมื่อ")}
+        </span>
+        <ErrorBox message={error} />
+        <div className="adm-actions">
+          {waiting ? (
+            <button className="btn" disabled={busy} onClick={() => act("grant-end")}>
+              {t("ยกเลิกคำขอ")}
+            </button>
+          ) : (
+            <button className="btn primary" disabled={busy} onClick={() => act("grant-request")}>
+              {t("ส่งคำขอถึงร้าน")}
+            </button>
+          )}
+          <Link className="btn" href={`/admin/support?shop=${shopId}`}>
+            {t("แชทกับร้าน")}
+          </Link>
         </div>
-        <button className="btn" onClick={exit}>
-          {t("ออกจากโหมดช่วยแก้")}
+      </div>
+    </>
+  );
+}
+
+/** ร้านอนุญาตแล้ว: หน้าต่างเว็บร้าน + สิ่งที่ยังขาด + รายการที่แก้ไปแล้ว */
+function Work({ st, shopId, onCheck }: { st: Status; shopId: string; onCheck: () => Promise<void> }) {
+  const narrow = useNarrow();
+  const [size, setSize] = useState<"pc" | "phone">("pc");
+  const [setup, setSetup] = useState<Setup | null>(null);
+  const [src, setSrc] = useState(() => `${windowBase(shopId)}/menu`);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  const hold = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const left = useMinutesLeft(st.grant!.expires_at, st.now);
+  const phone = narrow || size === "phone";
+
+  const loadSetup = useCallback(() => api<Setup>("/shop/setup", { headers: { "X-Help-Shop": shopId } }).then(setSetup, () => {}), [shopId]);
+  useEffect(() => {
+    loadSetup();
+  }, [loadSetup]);
+  // หน้าต่างบันทึกอะไรสำเร็จ → รายการด้านขวาอัปเดตทันที
+  useEffect(() => {
+    const on = (e: MessageEvent) => {
+      if (e.origin !== location.origin || e.source !== frame.current?.contentWindow || e.data !== HELP_SAVED) return;
+      loadSetup();
+      onCheck();
+    };
+    addEventListener("message", on);
+    return () => removeEventListener("message", on);
+  }, [loadSetup, onCheck]);
+  useEffect(() => {
+    if (left === 0) onCheck();
+  }, [left, onCheck]);
+  useEffect(() => {
+    const el = hold.current;
+    if (!el) return;
+    const fit = () => setBox({ w: el.clientWidth, h: el.clientHeight });
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  async function end() {
+    const ok = await ask({
+      title: t("จบการช่วยร้านนี้?"),
+      body: t("สิทธิ์จะปิดทันที ถ้ากำลังแก้อะไรค้างอยู่ในหน้าต่าง ให้กดบันทึกก่อน"),
+      ok: t("จบการช่วย"),
+    });
+    if (!ok) return;
+    try {
+      await api(`/admin/support/${shopId}/grant-end`, { method: "POST" });
+    } catch {}
+    navigate(`/admin/shop/${shopId}`);
+  }
+
+  const width = phone ? Math.min(PHONE, box.w || PHONE) : Math.max(PC, box.w);
+  const scale = phone || !box.w ? 1 : box.w / width;
+  const rows = setup ? setupRows(setup) : [];
+  const missing = rows.filter((r) => !r.done);
+  /** ไปหน้านั้นในหน้าต่าง (กดซ้ำเรื่องเดิม = เปิดใหม่) */
+  const show = (href: string) => {
+    const to = toWindow(shopId, href)!;
+    if (to === src) frame.current?.contentWindow?.location.replace(to);
+    else setSrc(to);
+  };
+
+  return (
+    <div className="adm-helpwork">
+      <div className="adm-helpbar" role="status">
+        <span className="who">
+          <Icon name="help" size={22} />
+          <span>
+            <strong>{t("กำลังช่วยตั้งค่า {0}", { 0: st.shop.name })}</strong>
+            <span title={t("ถึง {0}", { 0: timeTH(st.grant!.expires_at!) })}>{t("เหลือ {0} นาที · ร้านเห็นทุกอย่างที่แก้", { 0: left })}</span>
+          </span>
+        </span>
+        <button className="btn" onClick={end}>
+          {t("จบการช่วย")}
         </button>
       </div>
-      <PageHead title={tab === "menu" ? t("เมนูของ {0}", { 0: st.shop.name }) : t("เวลาเปิด-ปิดและค่าส่งของ {0}", { 0: st.shop.name })} />
-      <ErrorBox message={error} />
-      <div className="adm-pills" role="tablist" aria-label={t("ส่วนที่แก้ได้")}>
-        {TABS.map(([k, label]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
-            {t(label)}
-          </button>
-        ))}
-        {LOCKED.map((x) => (
-          <button key={x} className="locked" aria-disabled="true" disabled title={t("ล็อก ทีมงานไม่เห็นและแก้ไม่ได้")}>
-            <Icon name="lock" size={14} />
-            {t(x)}
-          </button>
-        ))}
+      <div className="adm-helpgrid">
+        <section className="adm-window" aria-label={t("หน้าเว็บของร้าน")}>
+          <header>
+            <strong>{st.shop.name}</strong>
+            {!narrow && (
+              <span className="adm-size" role="group" aria-label={t("ขนาดหน้าต่าง")}>
+                {(
+                  [
+                    ["pc", t("คอม")],
+                    ["phone", t("มือถือ")],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button key={k} className={size === k ? "on" : ""} aria-pressed={size === k} onClick={() => setSize(k)}>
+                    <Icon name={k} size={18} />
+                    {label}
+                  </button>
+                ))}
+              </span>
+            )}
+          </header>
+          <div className={`adm-frame${phone ? " small" : ""}`} ref={hold}>
+            <iframe
+              ref={frame}
+              src={src}
+              title={t("หน้าเว็บของร้าน {0}", { 0: st.shop.name })}
+              style={{ width, height: box.h ? box.h / scale : "100%", transform: scale === 1 ? undefined : `scale(${scale})` }}
+            />
+          </div>
+        </section>
+        <aside className="adm-helpside">
+          <section>
+            <h2>{!setup ? t("กำลังเช็กว่าร้านขาดอะไร") : missing.length ? t("ยังขาด {0} เรื่อง", { 0: missing.length }) : t("ตั้งร้านครบแล้ว")}</h2>
+            <ul className="adm-checklist">
+              {rows.map((r) => (
+                <li key={r.label} className={r.done ? "done" : ""}>
+                  {r.done || r.own ? (
+                    <span className="row-in">
+                      <i>{r.done && <Icon name="tick" size={14} />}</i>
+                      <span>
+                        {r.label}
+                        {!r.done && <small>{t("ร้านต้องเลือกเอง ทักบอกร้านในแชทได้")}</small>}
+                      </span>
+                    </span>
+                  ) : (
+                    <button className="row-in" onClick={() => show(r.href)}>
+                      <i />
+                      <span>
+                        {r.label}
+                        <small>{r.why}</small>
+                      </span>
+                      <Icon name="right" size={16} />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section>
+            <h2>{t("แก้ไปแล้ว")}</h2>
+            {st.edits?.length ? (
+              <ul className="adm-edits">
+                {st.edits.map((e) => (
+                  <li key={e.id}>
+                    <time>{timeTH(e.created_at)}</time>
+                    <span>{e.summary}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <span className="adm-muted">{t("ยังไม่ได้แก้อะไร กดบันทึกในหน้าต่างแล้วจะขึ้นที่นี่")}</span>
+            )}
+          </section>
+          <span className="adm-help">{t("ออเดอร์ แชท พร้อมเพย์ และยอดเงินของร้านถูกล็อก ทีมงานไม่เห็น")}</span>
+        </aside>
       </div>
-      {/* รอให้แนบรหัสร้านก่อน (โหลดร้านเสร็จ) แล้วค่อยแสดงหน้าที่เรียก API ของร้าน */}
-      {!shop ? <Loading /> : tab === "menu" ? <MenuPage /> : <SettingsPage shop={shop} onSaved={setShop} help />}
-      <Note tone="grey" icon="lock">
-        {t("พร้อมเพย์ สลิป และยอดเงินของร้านถูกล็อก ทีมงานไม่เห็นและแก้ไม่ได้ แม้อยู่ในโหมดช่วยแก้")}
-      </Note>
-    </>
+    </div>
   );
 }

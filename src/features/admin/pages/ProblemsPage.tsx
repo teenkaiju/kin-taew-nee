@@ -48,8 +48,8 @@ const STEP: Record<string, string> = translated({
 });
 
 /** ปัญหาออเดอร์ที่ร้านไม่ตอบเกิน 24 ชม. (ดีไซน์ AdminV2-Problems) */
-export default function ProblemsPage({ id }: { id?: string }) {
-  return id ? <ProblemDetail id={id} /> : <ProblemList />;
+export default function ProblemsPage({ id, onDone }: { id?: string; onDone?: () => void }) {
+  return id ? <ProblemDetail id={id} onDone={onDone} /> : <ProblemList />;
 }
 
 function ProblemList() {
@@ -132,7 +132,7 @@ type Detail = {
   timeline: { at: number; what: string }[];
 };
 
-function ProblemDetail({ id }: { id: string }) {
+function ProblemDetail({ id, onDone }: { id: string; onDone?: () => void }) {
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -174,7 +174,9 @@ function ProblemDetail({ id }: { id: string }) {
           close: t("ปิดเรื่องแล้ว"),
         }[action]
       );
-      load();
+      // เรื่องออกจากงานที่รอแล้ว (ทักร้านไปหรือปิดเรื่อง)
+      if (onDone && (action === "follow" || action === "close")) onDone();
+      else load();
     } catch (e: any) {
       setError(e.message);
     }
@@ -203,9 +205,11 @@ function ProblemDetail({ id }: { id: string }) {
           </span>
         }
       >
-        <button className="btn sm" onClick={() => navigate("/admin/problems")}>
-          {t("กลับรายการ")}
-        </button>
+        {!onDone && (
+          <button className="btn sm" onClick={() => navigate("/admin/problems")}>
+            {t("กลับรายการ")}
+          </button>
+        )}
       </PageHead>
       <ErrorBox message={error} />
       {done && (
