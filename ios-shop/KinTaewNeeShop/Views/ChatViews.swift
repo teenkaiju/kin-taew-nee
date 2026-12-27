@@ -459,7 +459,7 @@ struct ChatRoom: View {
         switch m.kind ?? "text" {
         case "image":
             Button { viewing = m } label: {
-                AuthImage(path: "/orders/\(orderId)/messages/\(m.id)/photo").frame(width: 200, height: 200).clipShape(RoundedRectangle(cornerRadius: 16))
+                ChatThumb(path: "/orders/\(orderId)/messages/\(m.id)/photo")
             }
             .buttonStyle(RowButtonStyle())
             .accessibilityLabel(m.mine ? "รูปที่ร้านส่ง แตะเพื่อดูเต็มจอ" : "รูปจากลูกค้า แตะเพื่อดูเต็มจอ")
@@ -1042,7 +1042,8 @@ struct SupportPage: View {
             .foregroundStyle(Theme.warn)
             .padding(14)
             .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: 16))
-        } else if let g = d.grant, g.status == "requested" {
+        } else if let g = d.grant, g.status == "requested", !d.messages.contains(where: { $0.meta?.grant == g.id }) {
+            // คำขอที่ส่งก่อนมีการ์ดในแชทยังต้องตอบได้
             Section2(title: "คำขอเข้าช่วยตั้งค่าร้าน", note: "ทีมกินแถวนี้ขอสิทธิ์แก้การตั้งค่าร้านของคุณ 1 ชั่วโมง") {
                 scope
                 HStack(spacing: 8) {
@@ -1054,9 +1055,40 @@ struct SupportPage: View {
         }
     }
 
+    /// แอดมินขอสิทธิ์ช่วยตั้งค่า: ร้านกดตอบในการ์ดได้เลย (คู่กับ GrantCard ใน SupportPage.tsx)
+    private func grantCard(_ g: SupportMessage.Meta) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("คำขอเข้าช่วยตั้งค่าร้าน").font(.kHeadline)
+            if let done = g.grantResult {
+                Text(done).font(.kSubheadline)
+            } else {
+                Text("ทีมกินแถวนี้ขอสิทธิ์แก้การตั้งค่าร้านของคุณ 1 ชั่วโมง").font(.kSubheadline)
+                scope
+                VStack(spacing: 8) {
+                    Button("อนุญาต 1 ชั่วโมง") { act("/shop/support/grants/\(g.grant ?? "")/accept") }.buttonStyle(PrimaryButtonStyle(height: 44))
+                    Button("ไม่อนุญาต") { act("/shop/support/grants/\(g.grant ?? "")/decline") }.buttonStyle(SecondaryButtonStyle(height: 44))
+                }
+                .disabled(busy)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line))
+    }
+
     @ViewBuilder
     private func message(_ m: SupportMessage, _ read: Bool?) -> some View {
-        if m.sender == "system" {
+        if m.kind == "grant", let g = m.meta {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    grantCard(g)
+                    Text(BKK.relative(m.createdAt)).foregroundStyle(Theme.muted).font(.kCaption2)
+                }
+                .frame(maxWidth: 340)
+                Spacer(minLength: 24)
+            }
+        } else if m.sender == "system" {
             Text("\(m.body) · \(BKK.time(m.createdAt))").hint().multilineTextAlignment(.center).frame(maxWidth: .infinity)
         } else {
             HStack {
@@ -1064,7 +1096,7 @@ struct SupportPage: View {
                 VStack(alignment: m.mine ? .trailing : .leading, spacing: 3) {
                     if !m.mine, let n = m.authorName { Text(n).font(.kCaption.weight(.semibold)) }
                     if m.kind == "image" {
-                        Button { viewing = m } label: { AuthImage(path: "/shop/support/photos/\(m.id)").frame(width: 200, height: 200).clipShape(RoundedRectangle(cornerRadius: 16)) }
+                        Button { viewing = m } label: { ChatThumb(path: "/shop/support/photos/\(m.id)") }
                             .buttonStyle(RowButtonStyle())
                             .accessibilityLabel("รูปที่ร้านส่ง แตะเพื่อดูเต็มจอ")
                     } else { Group { if let meta = m.meta { SupportCard(kind: m.kind ?? "", meta: meta) } else { Text(m.body).font(.kBody) } }

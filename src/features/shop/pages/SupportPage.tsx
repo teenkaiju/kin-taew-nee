@@ -3,7 +3,16 @@ import { api } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { useLiveRoom, type LiveRoom } from "@/lib/chat-socket.ts";
-import { HelpEditLog, SupportThread, useMinutesLeft, type HelpEdit, type HelpGrant, type SupportMsg } from "@/components/SupportThread.tsx";
+import {
+  HelpEditLog,
+  SupportThread,
+  grantResult,
+  useMinutesLeft,
+  type GrantMeta,
+  type HelpEdit,
+  type HelpGrant,
+  type SupportMsg,
+} from "@/components/SupportThread.tsx";
 import { timeTH } from "@/lib/api.ts";
 import type { CaseInfo } from "@/components/CaseHelp.tsx";
 import type { HelpTopic } from "../../../../shared/help-topics.ts";
@@ -35,7 +44,7 @@ export function useSupport(onChange?: () => void) {
 }
 
 /** ห้องแอดมินของร้าน (ใช้ทั้งหน้าแชทและหน้าซัพพอร์ต): เมนูช่วยเหลือ → แชท + แผง ＋ → ให้ดาวหลังปิดเคส */
-export function AdminRoom({ data, reload, live }: { data: Data; reload: () => unknown; live?: LiveRoom }) {
+export function AdminRoom({ data, reload, live, onError }: { data: Data; reload: () => unknown; live?: LiveRoom; onError: (m: string) => void }) {
   return (
     <SupportThread
       title={t("แอดมินกินแถวนี้")}
@@ -51,6 +60,8 @@ export function AdminRoom({ data, reload, live }: { data: Data; reload: () => un
       ratePath="/shop/support/cases"
       clearPath="/shop/support/chat"
       photoPath="/api/shop/support/photos"
+      photoNote={t("รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้")}
+      grantCard={(g) => <GrantCard g={g} reload={reload} onError={onError} />}
       panel={(topic, done, fail) => <AdminPanel topic={topic} onSent={done} onError={fail} />}
     />
   );
@@ -92,24 +103,55 @@ export function GrantBox({ data, reload, onError }: { data: Data; reload: () => 
         </button>
       </div>
     );
-  if (g?.status === "requested")
+  // คำขอที่ส่งก่อนมีการ์ดในแชท (28 ธ.ค. 2569) ยังต้องตอบได้
+  if (g?.status === "requested" && !data.messages.some((m) => m.kind === "grant" && m.meta?.grant === g.id))
     return (
-      <section className="shop-grant-ask" aria-label={t("คำขอเข้าช่วยตั้งค่าร้าน")}>
-        <strong>{t("คำขอเข้าช่วยตั้งค่าร้าน")}</strong>
-        <span className="small">{t("ทีมกินแถวนี้ขอสิทธิ์แก้การตั้งค่าร้านของคุณ 1 ชั่วโมง")}</span>
-        <Scope compact />
-        <span className="small muted">{t("ทุกการแก้ไขจะแสดงให้คุณเห็นที่นี่ · กดยกเลิกสิทธิ์ได้ทุกเมื่อ")}</span>
-        <div className="row wrap" style={{ gap: 8 }}>
-          <button className="btn primary spacer" disabled={busy} onClick={() => act(`/shop/support/grants/${g.id}/accept`)}>
-            {t("อนุญาต 1 ชั่วโมง")}
-          </button>
-          <button className="btn" disabled={busy} onClick={() => act(`/shop/support/grants/${g.id}/decline`)}>
-            {t("ไม่อนุญาต")}
-          </button>
-        </div>
+      <section className="shop-grant-ask">
+        <GrantCard g={{ grant: g.id, status: g.status, expires_at: null, at: null }} reload={reload} onError={onError} />
       </section>
     );
   return null;
+}
+
+/** การ์ดในแชท: แอดมินขอสิทธิ์ช่วยตั้งค่า ร้านกดอนุญาตหรือไม่อนุญาตได้เลย (เจ้าของสั่ง 28 ธ.ค. 2569) */
+function GrantCard({ g, reload, onError }: { g: GrantMeta; reload: () => unknown; onError: (m: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const result = grantResult(g);
+  async function answer(yes: boolean) {
+    setBusy(true);
+    try {
+      await api(`/shop/support/grants/${g.grant}/${yes ? "accept" : "decline"}`, { method: "POST" });
+    } catch (e: any) {
+      onError(e.message);
+    } finally {
+      await reload();
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="ch-grant" role="group" aria-label={t("คำขอเข้าช่วยตั้งค่าร้าน")}>
+      <strong>{t("คำขอเข้าช่วยตั้งค่าร้าน")}</strong>
+      {result ? (
+        <span className="result" role="status">
+          {result}
+        </span>
+      ) : (
+        <>
+          <span>{t("ทีมกินแถวนี้ขอสิทธิ์แก้การตั้งค่าร้านของคุณ 1 ชั่วโมง")}</span>
+          <Scope compact />
+          <span className="small muted">{t("ทุกการแก้ไขจะแสดงให้คุณเห็นที่นี่ · กดยกเลิกสิทธิ์ได้ทุกเมื่อ")}</span>
+          <div className="acts">
+            <button type="button" className="btn primary" disabled={busy} onClick={() => answer(true)}>
+              {t("อนุญาต 1 ชั่วโมง")}
+            </button>
+            <button type="button" className="btn" disabled={busy} onClick={() => answer(false)}>
+              {t("ไม่อนุญาต")}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 /** ขอบเขตสิทธิ์: compact = ✓/✗ 2 คอลัมน์ในการ์ดคำขอ · ปกติ = หัวข้อสีเขียว/แดง (Shop-Access) */
@@ -163,7 +205,7 @@ export default function SupportPage() {
             <section className="shop-panel">
               <h2>{t("คุยกับทีมงาน")}</h2>
               {data.grant?.status === "requested" && <GrantBox data={data} reload={load} onError={setError} />}
-              <AdminRoom data={data} reload={load} live={live} />
+              <AdminRoom data={data} reload={load} live={live} onError={setError} />
             </section>
             <section className="shop-panel">
               <h2>{t("อนุญาตให้แอดมินช่วยตั้งค่า")}</h2>

@@ -480,6 +480,14 @@
     transform: translateY(8px);
   }
 }
+.adm-slipview > button,
+.adm-slipside > button {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
 .adm-slipview {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
@@ -3613,60 +3621,206 @@ table.adm-tbl.fit {
   min-height: 36px;
 }
 
-/* ทางลัดเหนือช่องพิมพ์: จอกว้างตัดบรรทัด จอมือถือเลื่อนซ้ายขวา */
-.adm-quick {
-  display: flex;
+/* เครื่องมือในแถวเดียวกับช่องพิมพ์ */
+.adm-thread .chat-form {
   flex-wrap: wrap;
-  gap: 8px;
 }
-.adm-quick button {
-  display: inline-flex;
+.adm-thread .chat-form > .adm-tray {
+  flex: 1 0 100%;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+.adm-tray .head {
+  display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+}
+.adm-plus {
+  position: relative;
   flex: none;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 22px;
+}
+.adm-plus .menu {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  bottom: calc(100% + 8px);
+  width: max-content;
+  max-width: calc(100vw - 48px);
+  padding: 6px;
+  border: 1px solid #ececef;
+  border-radius: 16px;
   background: #fff;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 14%);
+}
+.adm-plus .menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px 0 12px;
+  border: 0;
+  border-radius: 11px;
+  background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 15px;
+  text-align: left;
   cursor: pointer;
-  transition: background 150ms;
 }
-@media (min-width: 761px) and (max-width: 1440px) {
-  .adm-quick svg {
-    display: none;
-  }
-  .adm-quick {
-    gap: 6px;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
+.adm-plus .menu button:hover {
+  background: var(--bg-soft);
 }
-.adm-quick button:hover {
+.adm-thread .kc-round:not(.on):hover {
   background: #e9e9ec;
 }
-.adm-quick button.on {
-  background: #111;
-  color: #fff;
+.adm-thread .kc-round.still svg {
+  transform: none;
 }
-.adm-quick button:disabled {
+.adm-thread .kc-round:disabled {
   opacity: 0.5;
+}
+.adm-plus .menu .phone-only {
+  display: none;
+}
+@media (max-width: 480px) {
+  .adm-thread .wide-only {
+    display: none;
+  }
+  .adm-plus .menu .phone-only {
+    display: flex;
+  }
 }
 .adm-card-head .grant {
   margin-left: auto;
 }
-@media (max-width: 760px) {
-  .adm-quick {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    margin: 0 -14px;
-    padding: 0 14px;
-    scrollbar-width: none;
-  }
+.adm-thread .bubble.grant.mine {
+  background: #fff;
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+
+/* หน้าต่างรายละเอียดจากการ์ดในแชท */
+.adm-pop {
+  width: min(520px, calc(100% - 32px));
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.3);
+}
+.adm-pop[open] {
+  animation: adm-pop var(--ktn-enter) var(--ktn-out);
+}
+.adm-pop::backdrop {
+  background: rgb(17 17 17 / 0.5);
+}
+.adm-pop .in {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 48px);
+}
+.adm-pop header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 12px 12px 22px;
+}
+.adm-pop h2 {
+  margin: 0;
+  font-size: 19px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.adm-pop header .x {
+  margin-left: auto;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.adm-pop header .x:hover {
+  background: var(--bg-soft);
+}
+.adm-pop .body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 22px 22px;
+  overflow-y: auto;
+}
+.adm-pop p {
+  margin: 0;
+}
+.adm-pop h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.adm-pop .ask {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-soft);
+  overflow-wrap: anywhere;
+}
+.adm-pop footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 22px;
+  border-top: 1px solid #ececef;
+}
+.adm-items,
+.adm-edits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.adm-items li {
+  display: flex;
+  gap: 10px;
+}
+.adm-items .q {
+  flex: none;
+  min-width: 28px;
+  font-weight: 600;
+}
+.adm-items small,
+.adm-edits small {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+}
+.adm-edits li {
+  overflow-wrap: anywhere;
+}
+.adm-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 18px;
+  margin: 0;
+}
+.adm-facts dt {
+  color: var(--muted);
+}
+.adm-facts dd {
+  margin: 0;
+}
+.adm-facts dd span {
+  display: block;
 }
 
 /* ช่องค้นหาที่เดาชื่อให้ */

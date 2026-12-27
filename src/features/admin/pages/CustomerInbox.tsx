@@ -80,6 +80,7 @@ export function CustomerPane({ userId, onChange, onGone }: { userId: string; onC
         live={live}
         photoPath={`/api/admin/team-chats/${userId}/photos`}
         onUnsend={(m) => unsend(`/admin/team-chats/${userId}`, m, load)}
+        photoNote={t("รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้")}
         tools={(done, fail, write) => <ChatTools side="customer" id={userId} done={done} fail={fail} write={write} />}
         sendPath={`/admin/team-chats/${userId}/messages`}
         onSent={() => {

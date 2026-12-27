@@ -7,14 +7,14 @@ import { api } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
 import { Loading } from "../components/Skeleton.tsx";
-import { getLang, locale, t } from "@/lib/i18n.ts";
+import { locale, t } from "@/lib/i18n.ts";
 import { toast } from "@/lib/motion.tsx";
-import { DAY_EN, DAY_TH, slotsText, type Hours } from "@shared/hours.ts";
+import type { Hours } from "@shared/hours.ts";
 import { ask } from "../components/Ask.tsx";
 import { KIND, OUTCOME, type Dispute } from "../components/DisputeParts.tsx";
 import { TeamNotes } from "../components/TeamNotes.tsx";
 import { Icon, Note } from "../components/AdminLayout.tsx";
-import { dayMonth, whenTH } from "../lib/format.ts";
+import { dayMonth, hoursLines, whenTH } from "../lib/format.ts";
 import { HoldForm, HoldTag, monthYear, type Hold } from "./AllShopsPage.tsx";
 import { AUDIT_KIND } from "./AuditPage.tsx";
 
@@ -77,19 +77,6 @@ const FEE: Record<string, [string, string]> = {
   unpaid: ["รอจ่าย", "warn"],
   overdue: ["เลยกำหนด", "bad"],
 };
-
-/** จันทร์ก่อน · วันติดกันที่เวลาเท่ากันรวมเป็นบรรทัดเดียว */
-function hoursLines(h: Hours): [days: string, time: string][] {
-  const names = getLang() === "en" ? DAY_EN : DAY_TH;
-  const out: { from: number; to: number; time: string }[] = [];
-  for (const d of [1, 2, 3, 4, 5, 6, 0]) {
-    const time = h.days[d].length ? slotsText(h.days[d]) : t("หยุด");
-    const last = out[out.length - 1];
-    if (last?.time === time) last.to = d;
-    else out.push({ from: d, to: d, time });
-  }
-  return out.map((x) => [x.from === x.to ? names[x.from] : `${names[x.from]}–${names[x.to]}`, x.time]);
-}
 
 const num = (v: number) => v.toLocaleString(locale());
 const minutes = (sec: number) => (sec < 60 ? t("{n} วินาที", { n: sec }) : t("{n} นาที", { n: Math.round(sec / 60) }));

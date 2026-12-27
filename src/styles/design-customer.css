@@ -705,6 +705,13 @@
 .order-page textarea.input {
   border-radius: 12px;
 }
+button.refund-slip {
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  border: 0;
+  cursor: zoom-in;
+}
 .refund-slip {
   display: block;
   height: 180px;
