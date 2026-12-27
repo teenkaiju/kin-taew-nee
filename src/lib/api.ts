@@ -1,4 +1,5 @@
 import { t, translated, locale } from "@/lib/i18n.ts";
+import { windowShop } from "@shared/help-window.ts";
 /** ต่อเซิร์ฟเวอร์ไม่ได้ (เน็ตหลุด) · status 0 */
 export const OFFLINE = "ต่ออินเทอร์เน็ตไม่ได้ ตรวจสอบเน็ตแล้วลองใหม่";
 export const isOffline = (e: unknown) => e instanceof ApiError && e.status === 0;
@@ -24,13 +25,15 @@ export class ApiError extends Error {
 }
 
 /**
- * โหมดช่วยแก้ร้าน (แอดมิน): ระหว่างเปิดหน้านี้ ทุกคำขอ /shop/* แนบรหัสร้านไปด้วย
+ * โหมดช่วยแก้ร้าน (แอดมิน): เว็บร้านในหน้าต่าง /admin/window/<ร้าน> ทุกคำขอ /shop/* แนบรหัสร้านไปด้วย
  * เซิร์ฟเวอร์ตรวจเองว่าร้านอนุญาตอยู่และแก้ได้เฉพาะเมนู รูป เวลา ค่าส่ง
  */
-let helpShopId: string | null = null;
-export function setHelpShop(id: string | null) {
-  helpShopId = id;
-}
+const helpShopId: string | null = typeof location === "undefined" ? null : windowShop(location.pathname);
+/** บอกหน้าแอดมินที่ครอบอยู่ว่าเพิ่งแก้อะไรไป (รายการแก้ด้านขวาโหลดใหม่) */
+export const HELP_SAVED = "ktn-help-saved";
+const saved = () => {
+  if (helpShopId && window.parent !== window) window.parent.postMessage(HELP_SAVED, location.origin);
+};
 /** ร้านที่แอดมินกำลังช่วยแก้ (recent.ts ใช้แยกข้อมูลที่จำไว้ ไม่ให้ปนข้ามร้าน) */
 export const helpShop = () => helpShopId;
 const helpHeader = (path: string): Record<string, string> =>
@@ -46,6 +49,7 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
   });
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, withRef(data), data);
+  if (rest.method && rest.method !== "GET") saved();
   return data as T;
 }
 
@@ -63,6 +67,7 @@ export async function upload<T = any>(path: string, file: File, thumb?: File | n
   const res = await reach(`/api${path}`, { method: "POST", body: form, credentials: "same-origin", headers: helpHeader(path) });
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data.ref ? withRef(data) : (data.error ?? t("อัปโหลดไม่สำเร็จ")), data);
+  saved();
   return data as T;
 }
 

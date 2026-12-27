@@ -34,6 +34,8 @@ kin-taew-nee/
 - โพสต์: ตาราง `site_posts` · ทุกข้อความผ่าน `esc()` ลิงก์ผ่าน `isPostUrl()` (`shared/site-posts.ts`)
 - เปลี่ยนรูปใน `public/site/img/` ให้เปลี่ยนชื่อไฟล์ (แคช 7 วัน)
 - ให้ Google อ่าน: `worker/site/seo.ts` (`/sitemap.xml` `/robots.txt` ไฟล์ยืนยันเจ้าของ) · ชื่อเว็บ `shared/site-name.ts` ใส่ใน `index.html` ตอน build เพราะ Google อ่านชื่อจาก `/` เท่านั้น · เว็บร้านค้าและแอดมินไม่ให้เก็บ (`public/_headers`)
+- เว็บแอดมิน: เพิ่มหน้า = ใส่แท็บใน `src/features/admin/lib/sections.ts` + `page()` ใน `AdminApp.tsx` · งานรอตรวจชนิดใหม่ = เพิ่มใน `WAITING` ของ `worker/routes/admin-home.ts` (D1 รวม SELECT ด้วย UNION ได้ไม่เกิน 5 ชุด จึงใช้ `batch`) + `lib/tasks.ts` + `TaskBody` ใน `TodayPage.tsx`
+- หน้าต่างช่วยตั้งค่าร้าน: `/admin/window/:id/…` เปิด `ShopApp` ตัวจริงใน iframe ของเว็บแอดมิน · `router.tsx` แปลงที่อยู่ให้โค้ดร้านเห็นเป็น `/shop/…` · `api.ts` แนบ `X-Help-Shop` · สิทธิ์จริงตรวจที่ `worker/services/help.ts` (เพิ่มสิ่งที่แก้ได้ต้องถามเจ้าของ) · `public/_headers` ให้เว็บเดียวกันครอบได้เฉพาะที่อยู่นี้
 
 ## กติกา
 

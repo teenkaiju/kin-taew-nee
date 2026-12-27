@@ -33,7 +33,7 @@ type PendingShop = {
  * อนุมัติร้าน (แคนวาส Admin-Shops): รายการร้านรอทางซ้าย · รายละเอียดร้านที่เลือกทางขวา
  * ไม่แสดงพร้อมเพย์ของร้าน — ข้อมูลเงินของร้านแอดมินไม่เห็น (SECURITY.md)
  */
-export default function ShopsPage() {
+export default function ShopsPage({ only, onDone }: { only?: string; onDone?: () => void }) {
   const [shops, setShops] = useState<PendingShop[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [note, setNote] = useState<Record<string, string>>({});
@@ -46,11 +46,11 @@ export default function ShopsPage() {
     try {
       const r = await api<{ shops: PendingShop[] }>("/admin/shops?status=pending");
       setShops(r.shops);
-      setOpen((cur) => (cur && r.shops.some((s) => s.id === cur) ? cur : (r.shops[0]?.id ?? null)));
+      setOpen((cur) => only ?? (cur && r.shops.some((s) => s.id === cur) ? cur : (r.shops[0]?.id ?? null)));
     } catch (e: any) {
       setError(e.message);
     }
-  }, []);
+  }, [only]);
   useEffect(() => {
     load();
   }, [load]);
@@ -64,7 +64,8 @@ export default function ShopsPage() {
       setLeaving(true);
       await new Promise((r) => setTimeout(r, reducedMotion() ? 120 : 200));
       setLeaving(false);
-      await load();
+      if (!onDone) await load();
+      onDone?.();
       toast(
         decision === "approve"
           ? t("อนุมัติร้าน {0} แล้ว", { 0: s.name })
@@ -160,6 +161,14 @@ export default function ShopsPage() {
     );
   };
 
+  // ในหน้าวันนี้: เฉพาะร้านที่เลือก
+  if (only)
+    return (
+      <>
+        <ErrorBox message={error} />
+        {!shops ? <Loading /> : cur ? detail(cur) : <div className="empty">{t("เรื่องนี้จัดการไปแล้ว")}</div>}
+      </>
+    );
   return (
     <>
       <PageHead title={shops?.length ? t("อนุมัติร้าน · รอ {0}", { 0: shops.length }) : t("อนุมัติร้าน")} />

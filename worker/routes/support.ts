@@ -482,7 +482,11 @@ adminSupport.get("/help/:shopId", async (c) => {
   const shopId = c.req.param("shopId");
   const shop = await c.env.DB.prepare("SELECT id, name FROM shops WHERE id = ?").bind(shopId).first<{ id: string; name: string }>();
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
-  return c.json({ shop, grant: grantView(await currentGrant(c.env, shopId)), now: now() });
+  const grant = await currentGrant(c.env, shopId);
+  // รายการแก้เฉพาะรอบนี้ (ตั้งแต่ร้านกดอนุญาต)
+  const since = grant?.status === "granted" ? (grant.decided_at ?? grant.requested_at) : null;
+  const log = since == null ? [] : (await edits(c.env, shopId)).filter((e) => e.created_at >= since);
+  return c.json({ shop, grant: grantView(grant), edits: log, now: now() });
 });
 
 /** จำนวนร้าน + ลูกค้า ที่ส่งข้อความมาแล้วทีมงานยังไม่อ่าน */

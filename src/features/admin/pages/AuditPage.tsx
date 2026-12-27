@@ -18,7 +18,7 @@ type Row = {
   detail: string | null;
 };
 
-const KIND: Record<string, string> = {
+export const AUDIT_KIND: Record<string, string> = {
   shop_approve: "อนุมัติร้าน",
   shop_hold: "ซ่อน/ระงับร้าน",
   place: "สถานที่รอบ มจพ.",
@@ -114,7 +114,7 @@ export default function AuditPage() {
           {t("ประเภท")}
           <select value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="">{t("ทั้งหมด")}</option>
-            {Object.entries(KIND).map(([k, label]) => (
+            {Object.entries(AUDIT_KIND).map(([k, label]) => (
               <option key={k} value={k}>
                 {t(label)}
               </option>
@@ -150,13 +150,13 @@ export default function AuditPage() {
             </thead>
             <tbody>
               {rows.map((r) => {
-                const k = r.kind && KIND[r.kind] ? r.kind : "other";
+                const k = r.kind && AUDIT_KIND[r.kind] ? r.kind : "other";
                 return (
                   <tr key={r.id}>
                     <td className="nw">{dayTime(r.created_at)}</td>
                     <td>{r.admin_name ?? "–"}</td>
                     <td>
-                      <span className={`adm-tag ${TONE[k] ?? ""}`}>{t(KIND[k])}</span>
+                      <span className={`adm-tag ${TONE[k] ?? ""}`}>{t(AUDIT_KIND[k])}</span>
                     </td>
                     <td>{r.target_name ?? (r.target_id ? r.target_id.slice(0, 8) : "–")}</td>
                     <td>{r.detail ?? <span className="adm-muted">{`${r.method} ${r.path.replace(/^\/api/, "")}`}</span>}</td>

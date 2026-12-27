@@ -30,6 +30,7 @@ import TableQrPage from "./pages/TableQrPage.tsx";
 import { SoldOutQuick } from "./components/SoldOutQuick.tsx";
 import { ShopLayout, type NavItem, type Today } from "./ShopLayout.tsx";
 import { ShopChoose, ShopLogin } from "@/features/auth/ShopEntry.tsx";
+import { Glyph } from "./icons.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { Hours, OpenState } from "@shared/hours.ts";
 import type { Closure } from "@shared/closures.ts";
@@ -106,6 +107,13 @@ const OWNER_TABS: readonly NavItem[] = [HOME, ["/shop/chat", "แชท", "chat"
 const FRONT_TABS: readonly NavItem[] = [HOME, ["/shop/chat", "แชท", "chat"], ["/shop/menu", "ของหมด", "bowl"], ALERTS, ["/shop/more", "บัญชี", "people"]];
 /** พนักงานส่ง: เฉพาะงานที่มอบให้ */
 const DELIVERY_TABS: readonly NavItem[] = [["/shop/deliveries", "งานส่ง", "bike"], ALERTS, ["/shop/more", "บัญชี", "people"]];
+/** แอดมินช่วยตั้งค่า: เห็นแท็บเหมือนร้าน แต่ใช้ได้เฉพาะเมนูและการตั้งค่า */
+const HELP_TABS: readonly NavItem[] = [
+  ["/shop/menu", "เมนู", "bowl"],
+  ["/shop/settings", "ตั้งค่าร้าน", "sliders"],
+  ["/shop/orders", "ออเดอร์", "orders"],
+  ["/shop/chat", "แชท", "chat"],
+];
 const PENDING_TABS: readonly NavItem[] = [
   ["/shop", "สถานะการสมัคร", "orders"],
   ["/shop/menu", "เมนู", "bowl"],
@@ -144,7 +152,7 @@ function ShopMain({ path }: { path: string }) {
       });
     } catch {}
   }, []);
-  const wantBadges = approved && role !== "delivery";
+  const wantBadges = approved && role !== "delivery" && role !== "help";
   useEffect(() => {
     if (wantBadges) loadBadges();
   }, [wantBadges, path, loadBadges]);
@@ -200,6 +208,14 @@ function ShopMain({ path }: { path: string }) {
     await load();
     await reload();
   };
+  if (role === "help") {
+    const at = path === "/shop" ? "/shop/menu" : path;
+    return (
+      <ShopLayout shop={shop} role={role} path={at} tabs={HELP_TABS} support={null}>
+        {at === "/shop/menu" ? <MenuPage /> : at === "/shop/settings" ? <SettingsPage shop={shop} onSaved={setShop} help /> : <HelpLocked />}
+      </ShopLayout>
+    );
+  }
   const duty = { on: onDuty, set: setOnDuty };
   if (role === "delivery")
     return (
@@ -302,5 +318,16 @@ function ShopMain({ path }: { path: string }) {
         <OrdersPage shop={shop} onShopChange={setShop} role={role} onToday={setToday} />
       )}
     </ShopLayout>
+  );
+}
+
+/** หน้าที่ทีมงานไม่เห็นแม้ร้านให้ช่วยตั้งค่า */
+function HelpLocked() {
+  return (
+    <div className="empty stack" style={{ alignItems: "center", gap: 6 }}>
+      <Glyph name="lock" />
+      <strong>{t("ส่วนนี้ร้านดูได้คนเดียว")}</strong>
+      <span>{t("ทีมงานช่วยได้เฉพาะเมนู รูป เวลาเปิด-ปิด และค่าส่ง ไม่เห็นออเดอร์ แชท และเงินของร้าน")}</span>
+    </div>
   );
 }

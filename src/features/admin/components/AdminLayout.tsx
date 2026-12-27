@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { LangSwitch } from "@/components/LangSwitch.tsx";
@@ -7,162 +7,90 @@ import { t } from "@/lib/i18n.ts";
 import { AskHost } from "./Ask.tsx";
 import { webVersion } from "@/lib/version.ts";
 
-/** รายการเมนู: ที่อยู่ ชื่อ จำนวนงาน และสีเลข (hot = ส้มอิฐ เงินค้าง · warn = เหลือง รอตรวจ) */
-export type AdminNavItem = readonly [href: string, label: string, count?: number, tone?: "hot" | "warn"];
-export type AdminNavGroup = { id: string; label: string; icon: string; items: readonly AdminNavItem[] };
+import type { AdminSection } from "../lib/sections.ts";
 
-const RAIL_KEY = "adm-rail";
-const OPEN_KEY = "adm-open";
-const readOpen = (): string[] => {
-  try {
-    return JSON.parse(localStorage.getItem(OPEN_KEY) || "[]");
-  } catch {
-    return [];
-  }
-};
+/** หัวข้อของหน้า: page = หน้าเดี่ยว (h1) · tab = อยู่ใต้แท็บที่บอกชื่อแล้ว · pane = ช่องรายละเอียดในหน้าวันนี้ */
+const HeadCtx = createContext<"page" | "tab" | "pane">("page");
+export const HeadLevel = HeadCtx.Provider;
+
+export type Counts = Record<string, number>;
 
 /**
- * โครงหน้าแอดมิน (แคนวาส AdminV2): แถบเมนูเข้มแบ่งกลุ่ม พับ/กางได้ ค้นหาเมนูได้ ย่อเป็นแถบไอคอนได้
- * จอแคบ (≤ 900px) แถบเมนูกลายเป็นลิ้นชักเลื่อนออกจากปุ่มเมนูด้านบน
- * ท้ายแถบ: การแจ้งเตือน · ภาษา · บัญชีแอดมิน · ออกจากระบบ
+ * โครงหน้าแอดมิน (แคนวาส "แบบใหม่ ทุกหน้า"): แถบซ้ายสีเทาอ่อน 7 หมวด · หน้าย่อยเป็นแท็บใต้ชื่อหมวด
+ * จอกลาง (≤ 1000) แถบซ้ายเหลือไอคอนกับชื่อสั้น · มือถือ (≤ 700) เป็นแถบล่าง 5 ปุ่ม ที่เหลืออยู่ใน "เพิ่มเติม"
  */
 export function AdminLayout({
-  home,
-  groups,
-  active,
-  alerts,
+  sections,
+  path,
+  counts,
+  bare = false,
+  aside,
   children,
 }: {
-  home: AdminNavItem;
-  groups: readonly AdminNavGroup[];
-  active: string;
-  alerts: string;
+  sections: readonly AdminSection[];
+  path: string;
+  /** จำนวนงานตามที่อยู่ของแท็บ · ตามรหัสหมวดสำหรับแถบซ้าย */
+  counts: Counts;
+  /** หน้ารายละเอียด: ไม่มีชื่อหมวดและแท็บ (หน้าใส่หัวเอง) */
+  bare?: boolean;
+  aside?: ReactNode;
   children: ReactNode;
 }) {
-  const { me, reload } = useSession();
-  const activeGroup = groups.find((g) => g.items.some(([h]) => h === active))?.id;
-  const [rail, setRail] = useState(() => localStorage.getItem(RAIL_KEY) === "1");
-  const [open, setOpen] = useState<string[]>(() => [...new Set([...readOpen(), ...(activeGroup ? [activeGroup] : [])])]);
-  const [drawer, setDrawer] = useState(false);
-  const [q, setQ] = useState("");
-
-  // เปลี่ยนหน้า → ปิดลิ้นชัก และกางกลุ่มของหน้าที่อยู่
+  const { me } = useSession();
+  const cur = sections.find((s) => s.tabs.some(([h]) => h === path) || s.under?.some((u) => path.startsWith(u)));
+  const more = path === "/admin/more" || path === "/admin/search" || (cur && !cur.bar);
+  const email = me?.user?.email;
+  const strip = useRef<HTMLElement>(null);
+  // แท็บที่เลือกอยู่นอกจอ (มือถือ) → เลื่อนมาให้เห็น
   useEffect(() => {
-    setDrawer(false);
-    if (activeGroup) setOpen((o) => (o.includes(activeGroup) ? o : [...o, activeGroup]));
-  }, [active, activeGroup]);
-  useEffect(() => localStorage.setItem(OPEN_KEY, JSON.stringify(open)), [open]);
-  useEffect(() => localStorage.setItem(RAIL_KEY, rail ? "1" : "0"), [rail]);
-  useEffect(() => {
-    if (!drawer) return;
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setDrawer(false);
-    addEventListener("keydown", esc);
-    return () => removeEventListener("keydown", esc);
-  }, [drawer]);
-
-  const query = q.trim().toLowerCase();
-  const shown = groups
-    .map((g) => ({ ...g, items: query ? g.items.filter(([, label]) => label.toLowerCase().includes(query)) : g.items }))
-    .filter((g) => !query || g.items.length || g.label.toLowerCase().includes(query));
-  const total = (g: AdminNavGroup) => g.items.reduce((a, [, , n]) => a + (n ?? 0), 0);
-  const groupTone = (g: AdminNavGroup) => (g.items.some(([, , n, tone]) => n && tone === "hot") ? "hot" : "warn");
-  const toggle = (id: string) => setOpen((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]));
-
-  const item = ([href, label, count, tone]: AdminNavItem, icon?: string) => (
+    const on = strip.current?.querySelector<HTMLElement>(".on");
+    if (on && strip.current) strip.current.scrollLeft = on.offsetLeft - 16;
+  }, [path, counts.today]);
+  const link = (s: AdminSection) => (
     <Link
-      key={href}
-      href={href}
-      className={`adm-item${active === href ? " on" : ""}`}
-      aria-current={active === href ? "page" : undefined}
-      title={rail ? label : undefined}
+      key={s.id}
+      href={s.tabs[0][0]}
+      className={`adm-item${cur === s ? " on" : ""}${s.bar ? "" : " wide-only"}`}
+      aria-current={cur === s ? "page" : undefined}
     >
-      {icon && <Icon name={icon} size={18} />}
-      <span className="lbl">{label}</span>
-      {count ? (
-        <span className={`adm-count ${tone ?? "warn"}`} aria-label={t("{0} รายการ", { 0: count })}>
-          {count}
+      <Icon name={s.icon} size={22} />
+      <span className="lbl">{t(s.label)}</span>
+      {counts[s.id] ? (
+        <span className="adm-count" aria-label={t("{0} รายการ", { 0: counts[s.id] })}>
+          {counts[s.id] > 99 ? "99+" : counts[s.id]}
         </span>
       ) : null}
     </Link>
   );
-
-  const email = me?.user?.email;
   return (
-    <div className={`adm${rail ? " rail" : ""}${drawer ? " drawer" : ""}`}>
-      <header className="adm-top">
-        <button className="adm-iconbtn" aria-label={t("เปิดเมนู")} aria-expanded={drawer} onClick={() => setDrawer(true)}>
-          <Icon name="menu" size={20} />
-        </button>
-        <Link href="/admin" className="adm-top-brand">
-          {t("กินแถวนี้")} <span>{t("แอดมิน")}</span>
-        </Link>
-        <Link href={alerts} className="adm-iconbtn" aria-label={t("การแจ้งเตือนของฉัน")}>
-          <Icon name="bell" size={20} />
-        </Link>
-      </header>
-      <div className="adm-veil" onClick={() => setDrawer(false)} aria-hidden="true" />
+    <div className="adm">
       <nav className="adm-side" aria-label={t("เมนูแอดมิน")}>
-        <div className="adm-side-head">
-          <Link href="/admin" className="adm-logo" aria-label={t("กินแถวนี้ · แอดมิน")}>
-            <span className="mark" aria-hidden="true">
-              ก
-            </span>
-            <span className="txt">
-              <strong>{t("กินแถวนี้")}</strong>
-              <span>{t("แอดมิน")}</span>
-            </span>
-          </Link>
-          <button className="adm-iconbtn adm-railbtn" aria-label={rail ? t("ขยายเมนู") : t("ย่อเมนู")} onClick={() => setRail(!rail)}>
-            <Icon name={rail ? "right" : "left"} size={18} />
-          </button>
-          <button className="adm-iconbtn adm-closebtn" aria-label={t("ปิดเมนู")} onClick={() => setDrawer(false)}>
-            <Icon name="x" size={18} />
-          </button>
-        </div>
-        <label className="adm-search">
-          <Icon name="search" size={16} />
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("ค้นหาเมนู")} aria-label={t("ค้นหาเมนู")} />
-        </label>
-        <div className="adm-groups">
-          {!query && item(home, "home")}
-          {shown.map((g) => {
-            const isOpen = !!query || open.includes(g.id);
-            const n = total(g);
-            return (
-              <div key={g.id} className={`adm-group${isOpen ? " open" : ""}${g.id === activeGroup ? " has-on" : ""}`}>
-                <button
-                  className="adm-group-btn"
-                  aria-expanded={isOpen}
-                  title={rail ? g.label : undefined}
-                  onClick={() => (rail ? (setRail(false), setOpen((o) => (o.includes(g.id) ? o : [...o, g.id]))) : toggle(g.id))}
-                >
-                  <Icon name={g.icon} size={18} />
-                  <span className="lbl">{g.label}</span>
-                  {n > 0 && !isOpen ? <span className={`adm-count ${groupTone(g)}`}>{n}</span> : null}
-                  <Icon name="chev" size={14} />
-                </button>
-                {isOpen && <div className="adm-group-items">{g.items.map((it) => item(it))}</div>}
-              </div>
-            );
-          })}
-          {query && shown.length === 0 && <span className="adm-nomatch">{t("ไม่พบเมนูที่ค้นหา")}</span>}
-        </div>
+        <Link href="/admin" className="adm-logo" aria-label={t("กินแถวนี้ · แอดมิน")}>
+          <span className="mark" aria-hidden="true">
+            <Pinto h={26} />
+          </span>
+          <span className="txt">
+            <strong>{t("กินแถวนี้")}</strong>
+            <span>{t("แอดมิน")}</span>
+          </span>
+        </Link>
+        <Link href="/admin/search" className={`adm-find${path === "/admin/search" ? " on" : ""}`} aria-current={path === "/admin/search" ? "page" : undefined}>
+          <Icon name="search" size={20} />
+          <span className="lbl">{t("ค้นหาทุกอย่าง")}</span>
+        </Link>
+        {sections.map(link)}
+        <Link href="/admin/more" className={`adm-item phone-only${more ? " on" : ""}`} aria-current={more ? "page" : undefined}>
+          <Icon name="more" size={22} />
+          <span className="lbl">{t("เพิ่มเติม")}</span>
+          {sections.some((s) => !s.bar && counts[s.id]) && <span className="adm-dot" aria-hidden="true" />}
+        </Link>
         <div className="adm-side-foot">
-          {item([alerts, t("การแจ้งเตือนของฉัน")], "bell")}
-          <div className="adm-lang">
-            <span>{t("ภาษา · Language")}</span>
-            <LangSwitch />
-          </div>
           {email && (
             <span className="adm-who" title={email}>
-              {email}
+              {me?.user?.name || email}
             </span>
           )}
-          <span className="adm-who">{t("เวอร์ชันเว็บ {0}", { 0: webVersion("admin") })}</span>
-          <button className="adm-logout" onClick={() => logoutTo(reload, "/admin")}>
-            <Icon name="out" size={18} />
-            <span className="lbl">{t("ออกจากระบบ")}</span>
-          </button>
+          <AdminFoot short />
         </div>
       </nav>
       <main className="adm-main">
@@ -173,18 +101,79 @@ export function AdminLayout({
             </span>
           </div>
         )}
-        {children}
+        {cur && !bare ? (
+          <>
+            <div className="adm-sec">
+              <h1>{t(cur.label)}</h1>
+              {aside}
+            </div>
+            {cur.tabs.length > 1 && (
+              <nav className="adm-tabs" aria-label={t(cur.label)} ref={strip}>
+                {cur.tabs.map(([href, label]) => (
+                  <Link key={href} href={href} className={path === href ? "on" : ""} aria-current={path === href ? "page" : undefined}>
+                    {t(label)}
+                    {counts[href] ? <span className="n">{counts[href]}</span> : null}
+                  </Link>
+                ))}
+              </nav>
+            )}
+            <HeadLevel value="tab">{children}</HeadLevel>
+          </>
+        ) : (
+          children
+        )}
       </main>
       <AskHost />
     </div>
   );
 }
 
-/** หัวหน้า: h1 26px + ของด้านขวา (ปุ่ม/ข้อความ) */
+/** ภาษาและออกจากระบบ (ท้ายแถบซ้าย และหน้าเพิ่มเติมบนมือถือ) */
+export function AdminFoot({ short = false }: { short?: boolean }) {
+  const { reload } = useSession();
+  return (
+    <div className="adm-foot">
+      <LangSwitch short={short} />
+      <button className="adm-logout" onClick={() => logoutTo(reload, "/admin")}>
+        <Icon name="out" size={18} />
+        <span className="lbl">{t("ออกจากระบบ")}</span>
+      </button>
+      <span className="adm-ver">{t("เวอร์ชันเว็บ {0}", { 0: webVersion("admin") })}</span>
+    </div>
+  );
+}
+
+/** เครื่องหมายปิ่นโต */
+export function Pinto({ h }: { h: number }) {
+  return (
+    <svg aria-hidden="true" width={Math.round(h * 0.78)} height={h} viewBox="138 119 236 302" fill="currentColor">
+      <path
+        d="M220 200V166a36 36 0 0 1 72 0V200M149 399V215q0-17 17-17H346q17 0 17 17V399"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="22"
+        strokeLinecap="round"
+      />
+      <rect x="172" y="226" width="168" height="54" rx="12" />
+      <rect x="172" y="291" width="168" height="54" rx="12" />
+      <rect x="172" y="356" width="168" height="54" rx="12" />
+    </svg>
+  );
+}
+
+/** หัวหน้า + ของด้านขวา (ปุ่ม/ข้อความ) · อยู่ใต้แท็บแล้วไม่เขียนชื่อซ้ำ ให้โปรแกรมอ่านจอได้ยินอย่างเดียว */
 export function PageHead({ title, children }: { title: ReactNode; children?: ReactNode }) {
+  const level = useContext(HeadCtx);
+  if (level === "tab")
+    return (
+      <>
+        <h2 className="sr-only">{title}</h2>
+        {children && <div className="adm-head end">{children}</div>}
+      </>
+    );
   return (
     <div className="adm-head">
-      <h1>{title}</h1>
+      {level === "pane" ? <h2 className="big">{title}</h2> : <h1>{title}</h1>}
       {children}
     </div>
   );
@@ -235,6 +224,56 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M6 6l12 12" />
     </>
   ),
+  today: (
+    <>
+      <path d="M4 6.5h16M4 12h10M4 17.5h7" />
+      <path d="M15.5 17l2 2 3.5-4" />
+    </>
+  ),
+  shop: <path d="M4 9.5 5.5 4h13L20 9.5a2.7 2.7 0 0 1-5.3 0 2.7 2.7 0 0 1-5.4 0 2.7 2.7 0 0 1-5.3 0zM5.5 12.500V20h13v-7.500M10 20v-4.500h4V20" />,
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 20c.8-4 3.7-6 7.5-6s6.7 2 7.5 6" />
+    </>
+  ),
+  money: (
+    <>
+      <rect x="3" y="6" width="18" height="12" rx="2.5" />
+      <circle cx="12" cy="12" r="2.7" />
+      <path d="M6.5 12h.01M17.5 12h.01" />
+    </>
+  ),
+  news: <path d="M4 10v4h3l7 4V6l-7 4zM17.5 9a4 4 0 0 1 0 6" />,
+  more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth="3.2" />,
+  slip: <path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" />,
+  help: <path d="M14.5 6.5a4 4 0 0 0-5 5L4 17v3h3l5.5-5.500a4 4 0 0 0 5-5L15 12l-3-3z" />,
+  ad: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2.5" />
+      <path d="M3 15l5-4 4 3 3-2 6 4" />
+    </>
+  ),
+  back: <path d="M15 5l-7 7 7 7" />,
+  tick: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  phone: (
+    <>
+      <rect x="7" y="3" width="10" height="18" rx="2.5" />
+      <path d="M11 18h2" />
+    </>
+  ),
+  pc: (
+    <>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M9 20h6M12 16v4" />
+    </>
+  ),
+  order: (
+    <>
+      <path d="M6 4h12v16H6z" />
+      <path d="M9 9h6M9 13h3" />
+    </>
+  ),
   home: <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />,
   check: (
     <>
@@ -274,7 +313,18 @@ const PATHS: Record<string, ReactNode> = {
 /** ไอคอนเส้นจากแคนวาส (stroke ตามสีตัวอักษร) */
 export function Icon({ name, size = 16 }: { name: keyof typeof PATHS | string; size?: number }) {
   return (
-    <svg className="adm-ic" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <svg
+      className="adm-ic"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       {PATHS[name]}
     </svg>
   );

@@ -29,10 +29,10 @@ type Detail = {
 type Counts = { all_count: number; flagged: number | null; suspended: number | null };
 
 const FILTERS = [
+  ["all", "ทั้งหมด"],
   ["flagged", "มีธง"],
   ["suspended", "ระงับอยู่"],
   ["reported", "ร้านเคยแจ้ง"],
-  ["all", "ทั้งหมด"],
 ] as const;
 
 const date = (s: number | null) => (s ? new Date(s * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short", year: "2-digit" }) : "–");
@@ -47,7 +47,7 @@ function StatusBadge({ u, need }: { u: Row; need: number }) {
 
 /** ผู้ใช้และธง: แอดมินเห็นจำนวนออเดอร์ เรื่องที่ร้านแจ้ง และสถานะเท่านั้น ไม่เห็นยอดเงินหรือสลิป */
 export default function UsersPage() {
-  const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>(() => (new URLSearchParams(location.search).get("id") ? "all" : "flagged"));
+  const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
   const [q, setQ] = useState("");
   const [data, setData] = useState<{ users: Row[]; counts: Counts; need: number } | null>(null);
   const [open, setOpen] = useState<Detail | null>(null);

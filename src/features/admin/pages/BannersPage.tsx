@@ -50,7 +50,7 @@ function weekLabel(startDay: string, endDay: string) {
  * แบนเนอร์โฆษณา (แคนวาส Admin-Banners): ช่องแบนเนอร์ · ตรวจแบนเนอร์ที่รอ · ราคาและจำนวนช่อง
  * ตารางช่องเป็นมุมมองสัปดาห์นี้/สัปดาห์หน้าของกฎเดิม (แบนเนอร์ 7 วันเริ่มนับตอนกดผ่าน) ไม่ได้จองเป็นรายสัปดาห์
  */
-export default function BannersPage() {
+export default function BannersPage({ only, onDone }: { only?: string; onDone?: () => void }) {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
@@ -71,17 +71,48 @@ export default function BannersPage() {
         setLeaving(null);
       }
       toast(done);
-      load();
+      if (onDone) onDone();
+      else load();
     } catch (e: any) {
       setError(e.message);
     }
   }
 
   if (!data) return error ? <ErrorBox message={error} /> : <Loading />;
-  const review = data.pending_banners[0];
+  const review = only ? data.pending_banners.find((b) => b.id === only) : data.pending_banners[0];
   const schedule = data.banner_schedule;
   // ตารางช่องใช้กับแบนเนอร์เหมา 7 วันแบบเดิมเท่านั้น — แสดงเมื่อยังมีแบนเนอร์แบบนั้นค้างอยู่
   const legacy = schedule.weeks.some((w) => w.cells.some((c) => c.state !== "free"));
+
+  const reviewCard = review && (
+    <ReviewCard
+      key={review.id}
+      banner={review}
+      leaving={leaving === review.id}
+      more={only ? 0 : data.pending_banners.length - 1}
+      canApprove={review.billing === "per_view" || schedule.can_approve_now}
+      nextFreeAt={schedule.next_free_at}
+      onApprove={() => act(`/admin/banners/${review.id}/approve`, {}, t("แบนเนอร์ของ {0} ขึ้นหน้าแรกแล้ว", { 0: review.shop_name }), review.id)}
+      onReject={(note) =>
+        act(
+          `/admin/banners/${review.id}/reject`,
+          { note },
+          review.price > 0
+            ? t("ไม่ให้ผ่านแล้ว คืน {0} Token ให้ {1}", { 0: review.price, 1: review.shop_name })
+            : t("ไม่ให้ผ่านแล้ว แจ้ง {0} แล้ว", { 0: review.shop_name }),
+          review.id
+        )
+      }
+    />
+  );
+  // ในหน้าวันนี้: เฉพาะแบนเนอร์ที่เลือก
+  if (only)
+    return (
+      <>
+        <ErrorBox message={error} />
+        {reviewCard ?? <div className="empty">{t("เรื่องนี้จัดการไปแล้ว")}</div>}
+      </>
+    );
 
   return (
     <>
@@ -104,27 +135,7 @@ export default function BannersPage() {
               )}
             </div>
           )}
-          {review ? (
-            <ReviewCard
-              key={review.id}
-              banner={review}
-              leaving={leaving === review.id}
-              more={data.pending_banners.length - 1}
-              canApprove={review.billing === "per_view" || schedule.can_approve_now}
-              nextFreeAt={schedule.next_free_at}
-              onApprove={() => act(`/admin/banners/${review.id}/approve`, {}, t("แบนเนอร์ของ {0} ขึ้นหน้าแรกแล้ว", { 0: review.shop_name }), review.id)}
-              onReject={(note) =>
-                act(
-                  `/admin/banners/${review.id}/reject`,
-                  { note },
-                  review.price > 0
-                    ? t("ไม่ให้ผ่านแล้ว คืน {0} Token ให้ {1}", { 0: review.price, 1: review.shop_name })
-                    : t("ไม่ให้ผ่านแล้ว แจ้ง {0} แล้ว", { 0: review.shop_name }),
-                  review.id
-                )
-              }
-            />
-          ) : (
+          {reviewCard ?? (
             <section className="adm-card">
               <h2>{t("ตรวจแบนเนอร์")}</h2>
               <span className="adm-text adm-muted">{t("ยังไม่มีแบนเนอร์รอตรวจ")}</span>

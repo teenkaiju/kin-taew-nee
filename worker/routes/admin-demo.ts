@@ -26,6 +26,7 @@ import { VERIFY_CLEAR } from "../services/orders.ts";
 import { AUDIT_KINDS } from "./admin-audit.ts";
 import { statusOf, type Row as CodeRow } from "./admin-codes.ts";
 import { customerStats, launchChecklist, listShops, lookupOrder, monthOverview, todoData } from "./admin-ops.ts";
+import { shopDetail } from "./admin-home.ts";
 import { defaultPrefs } from "../../shared/admin-alerts.ts";
 import { pushConfigured } from "../services/notify.ts";
 
@@ -319,6 +320,28 @@ demo.get(
 demo.get(
   "/alerts",
   only((c) => c.json({ prefs: defaultPrefs(), push_ready: pushConfigured(c.env), demo: true }))
+);
+
+/** หน้าวันนี้และค้นหารวม: ชุดทดลองไม่มีงานรอตรวจ */
+demo.get(
+  "/tasks",
+  only((c) => c.json({ tasks: [], now: now(), demo: true }))
+);
+demo.get(
+  "/tasks/done",
+  only((c) => c.json({ done: [], demo: true }))
+);
+demo.get(
+  "/search",
+  only((c) => c.json({ shops: [], users: [], order: null, demo: true }))
+);
+
+demo.get(
+  "/shop/:id",
+  only(async (c) => {
+    const r = await shopDetail(c.env, c.req.param("id") ?? "", true);
+    return r ? c.json({ ...r, demo: true }) : c.json({ error: "ไม่พบร้าน" }, 404);
+  })
 );
 
 /** ทางอื่นทั้งหมดของแอดมินทดลอง (ทำรายการ ดูสลิป ส่งออก) ตอบ 403 */

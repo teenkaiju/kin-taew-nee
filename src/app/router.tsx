@@ -1,5 +1,6 @@
 import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from "react";
 import { crossSiteUrl } from "@shared/sites.ts";
+import { fromWindow, toWindow, windowShop } from "@shared/help-window.ts";
 
 const listeners = new Set<() => void>();
 let lastNav: "push" | "back" | "replace" = "replace";
@@ -7,8 +8,12 @@ let lastNav: "push" | "back" | "replace" = "replace";
 /** การเปลี่ยนหน้าครั้งล่าสุดเป็นแบบไหน (ใช้เลือกอนิเมชันเปลี่ยนหน้า) */
 export const navKind = () => lastNav;
 
+/** เปิดอยู่ในกรอบช่วยตั้งค่าร้านของแอดมิน = รหัสร้าน (ที่อยู่จริงเป็น /admin/window/… แต่โค้ดเว็บร้านเห็นเป็น /shop/…) */
+export const helpWindow = windowShop(location.pathname);
+const appPath = () => fromWindow(location.pathname);
+
 /** หน้านี้อยู่อีกเว็บ (ลูกค้า/ร้านค้า/แอดมินแยกที่อยู่กัน) → ที่อยู่เต็มของเว็บนั้น · null = อยู่เว็บนี้ */
-export const otherSiteUrl = (to: string) => crossSiteUrl(location.origin, to);
+export const otherSiteUrl = (to: string) => (helpWindow ? null : crossSiteUrl(location.origin, to));
 
 /**
  * แต่ละหน้าในประวัติจำ 2 อย่างไว้ใน history.state: รหัสของหน้านั้น (ใช้จำตำแหน่งเลื่อน) และมาจากหน้าไหน
@@ -17,7 +22,7 @@ export const otherSiteUrl = (to: string) => crossSiteUrl(location.origin, to);
 type Entry = { ktn: string; from?: string };
 const entry = () => (history.state as Entry | null) ?? null;
 const spots = new Map<string, number>();
-const here = () => location.pathname + location.search + location.hash;
+const here = () => appPath() + location.search + location.hash;
 const newKey = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 /** รหัสของหน้าที่แสดงอยู่ (popstate เปลี่ยน history.state ไปแล้วก่อนเราได้จำตำแหน่งของหน้าเดิม) */
 let shownKey: string | null = null;
@@ -34,13 +39,15 @@ function mark(): string {
 export function navigate(to: string, replace = false) {
   const away = otherSiteUrl(to);
   if (away) return void (replace ? location.replace(away) : location.assign(away));
+  const real = helpWindow ? toWindow(helpWindow, to) : to;
+  if (!real) return void window.open(to, "_blank", "noopener");
   lastNav = replace ? "replace" : "push";
   const key = newKey();
-  if (replace) history.replaceState({ ktn: key, from: entry()?.from } satisfies Entry, "", to);
+  if (replace) history.replaceState({ ktn: key, from: entry()?.from } satisfies Entry, "", real);
   else {
     spots.set(mark(), window.scrollY);
     history.scrollRestoration = "manual";
-    history.pushState({ ktn: key, from: here() } satisfies Entry, "", to);
+    history.pushState({ ktn: key, from: here() } satisfies Entry, "", real);
   }
   shownKey = key;
   shownPath = location.pathname;
@@ -103,9 +110,9 @@ export function onPathChange(l: () => void): () => void {
 }
 
 export function usePath(): string {
-  const [path, setPath] = useState(location.pathname);
+  const [path, setPath] = useState(appPath);
   useEffect(() => {
-    const l = () => setPath(location.pathname);
+    const l = () => setPath(appPath());
     listeners.add(l);
     return () => void listeners.delete(l);
   }, []);
@@ -129,7 +136,7 @@ export function Link({ href, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchor
   const away = otherSiteUrl(href);
   return (
     <a
-      href={away ?? href}
+      href={away ?? (helpWindow ? (toWindow(helpWindow, href) ?? href) : href)}
       onClick={(e: MouseEvent<HTMLAnchorElement>) => {
         onClick?.(e);
         if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || away || href.startsWith("http") || href.startsWith("/api/")) return;

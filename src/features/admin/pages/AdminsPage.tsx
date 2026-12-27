@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { locale, t } from "@/lib/i18n.ts";
+import { PageHead } from "../components/AdminLayout.tsx";
 import { toast } from "@/lib/motion.tsx";
 
 type Admin = {
@@ -85,12 +86,12 @@ export default function AdminsPage() {
 
   return (
     <div className="stack" style={{ gap: 16, maxWidth: 820 }}>
-      <h1 style={{ fontSize: 26 }}>{t("สิทธิ์แอดมิน")}</h1>
+      <PageHead title={t("สิทธิ์แอดมิน")} />
       <p className="small muted" style={{ margin: 0 }}>
         {t("แอดมินเห็นข้อมูลร้านและลูกค้า ตัดสินข้อพิพาท และจัดการ Token ได้ ให้สิทธิ์เฉพาะคนที่ไว้ใจ · แอดมินเข้าสู่ระบบด้วย Google เท่านั้น")}
       </p>
 
-      <section className="card stack" style={{ gap: 10 }}>
+      <section className="adm-card" style={{ gap: 10 }}>
         <h2 style={{ margin: 0 }}>{t("เพิ่มแอดมิน")}</h2>
         <form className="row wrap" style={{ gap: 8 }} onSubmit={check}>
           <label className="sr-only" htmlFor="admin-email">
@@ -115,7 +116,7 @@ export default function AdminsPage() {
           </button>
         </form>
         {pending && (
-          <div className="card stack" style={{ gap: 8, borderColor: "var(--warn)" }} role="group" aria-labelledby="grant-title">
+          <div className="adm-card" style={{ gap: 8, borderColor: "var(--warn)" }} role="group" aria-labelledby="grant-title">
             <strong id="grant-title">{t("ยืนยันให้สิทธิ์แอดมิน")}</strong>
             <div>
               <div style={{ fontWeight: 600 }}>{pending.email}</div>
@@ -143,7 +144,7 @@ export default function AdminsPage() {
       <ErrorBox message={error} />
 
       {removing && (
-        <section className="card stack" style={{ gap: 8, borderColor: "var(--bad)" }} role="group" aria-labelledby="revoke-title">
+        <section className="adm-card" style={{ gap: 8, borderColor: "var(--bad)" }} role="group" aria-labelledby="revoke-title">
           <strong id="revoke-title">{t("ยืนยันถอดสิทธิ์แอดมิน")}</strong>
           <div>
             <div style={{ fontWeight: 600 }}>{removing.name || removing.email}</div>
@@ -169,8 +170,8 @@ export default function AdminsPage() {
           <Loading />
         )
       ) : (
-        <div style={{ overflowX: "auto" }}>
-          <table className="tbl" style={{ minWidth: 640 }}>
+        <div className="adm-tbl-wrap">
+          <table className="adm-tbl">
             <thead>
               <tr>
                 <th>{t("แอดมิน")}</th>
@@ -194,7 +195,7 @@ export default function AdminsPage() {
                       {a.name && <div className="small muted">{a.email}</div>}
                       {!a.signed_up && <div className="small muted">{t("ยังไม่เคยเข้าสู่ระบบ")}</div>}
                     </td>
-                    <td>{a.source === "owner" ? <span className="badge ok">{t("แอดมินหลัก")}</span> : <span className="badge">{t("ให้จากหน้าเว็บ")}</span>}</td>
+                    <td>{a.source === "owner" ? <span className="adm-tag ok">{t("แอดมินหลัก")}</span> : <span className="adm-tag">{t("ให้จากหน้าเว็บ")}</span>}</td>
                     <td className="small">
                       {a.source === "owner" ? t("ตั้งในระบบโดยเจ้าของเว็บ") : a.granted_at ? `${a.granted_by_name ?? "–"} · ${date(a.granted_at)}` : "–"}
                     </td>
