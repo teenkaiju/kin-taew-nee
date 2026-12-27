@@ -35,6 +35,7 @@ const KIND: Record<string, string> = {
   maintenance: "ปิดปรับปรุง",
   app_version: "เวอร์ชันแอป",
   broadcast: "ประกาศถึงผู้ใช้",
+  site: "เว็บกลาง",
   invite: "ตั้งค่าชวนเพื่อน",
   payback: "บันทึกโอนคืนร้าน",
   payback_view: "ดูพร้อมเพย์ร้าน (โอนคืน)",

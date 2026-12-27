@@ -110,6 +110,7 @@ export function auditKind(method: string, path: string): { kind: string; target_
   if (/^\/admins/.test(p)) return { kind: "admin_roles" };
   if (/^\/maintenance/.test(p)) return { kind: "maintenance" };
   if (/^\/broadcasts/.test(p)) return { kind: "broadcast" };
+  if (/^\/(posts|site-info)/.test(p)) return { kind: "site" };
   if ((m = p.match(/^\/users\/([^/]+)/))) return { kind: "user_flag", target_type: "user", target_id: m[1] };
   return { kind: "other" };
 }

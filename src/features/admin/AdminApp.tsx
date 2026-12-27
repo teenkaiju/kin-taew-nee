@@ -21,6 +21,8 @@ import AdminsPage from "./pages/AdminsPage.tsx";
 import SystemPage from "./pages/SystemPage.tsx";
 import PlacesPage from "./pages/PlacesPage.tsx";
 import BroadcastPage from "./pages/BroadcastPage.tsx";
+import PostsPage from "./pages/PostsPage.tsx";
+import PostEditorPage from "./pages/PostEditorPage.tsx";
 import InvitePage from "./pages/InvitePage.tsx";
 import PaybackPage from "./pages/PaybackPage.tsx";
 import ProblemsPage from "./pages/ProblemsPage.tsx";
@@ -38,6 +40,7 @@ type Month = {
   ad_tokens_month: number;
   tiers: { tier: number; min: number; max: number | null; fee: number; shops: number }[];
   first_month: number;
+  free_shops?: number;
 };
 
 export default function AdminApp({ path }: { path: string }) {
@@ -82,6 +85,7 @@ export default function AdminApp({ path }: { path: string }) {
   const help = match("/admin/help/:id", path);
   const dispute = match("/admin/disputes/:id", path);
   const problem = match("/admin/problems/:id", path);
+  const post = match("/admin/posts/:id", path);
   const n = (k: string) => stats?.[k] ?? 0;
   const HOME: AdminNavItem = ["/admin", t("ภาพรวม")];
   const GROUPS: AdminNavGroup[] = [
@@ -113,6 +117,14 @@ export default function AdminApp({ path }: { path: string }) {
         ["/admin/orders", t("ค้นหาออเดอร์")],
         ["/admin/all-shops", t("ร้านทั้งหมด")],
         ["/admin/users", t("ผู้ใช้และธง")],
+      ],
+    },
+    {
+      id: "news",
+      label: t("สื่อสาร"),
+      icon: "bell",
+      items: [
+        ["/admin/posts", t("โพสต์เว็บกลาง")],
         ["/admin/broadcast", t("ประกาศถึงผู้ใช้")],
       ],
     },
@@ -121,7 +133,7 @@ export default function AdminApp({ path }: { path: string }) {
       label: t("รายได้และโฆษณา"),
       icon: "coin",
       items: [
-        ["/admin/billing", t("Token และค่าแพลตฟอร์ม")],
+        ["/admin/billing", t("ค่าบริการและ Token"), n("bills_pending"), "warn"],
         ["/admin/codes", t("โค้ดส่วนลด")],
         ["/admin/invite", t("ชวนเพื่อน")],
         ["/admin/payback", t("โอนคืนส่วนลดให้ร้าน"), n("payback_shops"), "warn"],
@@ -140,7 +152,7 @@ export default function AdminApp({ path }: { path: string }) {
       ],
     },
   ];
-  const active = help ? "/admin/support" : dispute ? "/admin/disputes" : problem ? "/admin/problems" : path;
+  const active = help ? "/admin/support" : dispute ? "/admin/disputes" : problem ? "/admin/problems" : post ? "/admin/posts" : path;
 
   return (
     <AdminLayout home={HOME} groups={GROUPS} active={active} alerts="/admin/alerts">
@@ -188,6 +200,10 @@ export default function AdminApp({ path }: { path: string }) {
         <SystemPage />
       ) : path === "/admin/places" ? (
         <PlacesPage />
+      ) : post ? (
+        <PostEditorPage key={post.id} id={post.id} />
+      ) : path === "/admin/posts" ? (
+        <PostsPage />
       ) : path === "/admin/broadcast" ? (
         <BroadcastPage />
       ) : (
@@ -199,11 +215,13 @@ export default function AdminApp({ path }: { path: string }) {
   function overview() {
     const baht = (v: number) => v.toLocaleString(locale());
     const d = todo?.todo;
-    const waiting = d ? d.shops_pending + d.disputes_open + d.refunds_overdue + d.topups_pending + d.banners_pending + d.support_unread : null;
+    const waiting = d
+      ? d.shops_pending + d.disputes_open + d.refunds_overdue + d.topups_pending + (d.bills_pending ?? 0) + d.banners_pending + d.support_unread
+      : null;
     const STATS: [string, number | undefined, string?][] = [
       [t("ร้านที่เปิดใช้งาน"), stats?.shops_active],
       [t("ออเดอร์เดือนนี้"), month?.orders_month],
-      [t("รายได้ค่าแพลตฟอร์ม (ประมาณ)"), month?.fee_estimate, "฿"],
+      [t("รายได้ค่าบริการ (ประมาณ)"), month?.fee_estimate, "฿"],
       [t("Token ที่ใช้กับโฆษณา"), month?.ad_tokens_month],
     ];
     return (
@@ -260,17 +278,24 @@ export default function AdminApp({ path }: { path: string }) {
         <div className="adm-two">
           {todo ? <TodoCard todo={todo.todo} now={todo.now} /> : <Loading />}
           <section className="adm-card tight" aria-labelledby="tiers-h">
-            <h2 id="tiers-h">{t("ค่าแพลตฟอร์มตามขั้น (เดือนนี้)")}</h2>
+            <h2 id="tiers-h">{t("ค่าบริการตามขั้น (เดือนนี้)")}</h2>
             <div style={{ overflowX: "auto" }}>
               <table className="adm-tbl plain">
                 <thead>
                   <tr>
                     <th>{t("ออเดอร์ต่อเดือน")}</th>
-                    <th>{t("ค่าแพลตฟอร์ม")}</th>
+                    <th>{t("ค่าบริการ")}</th>
                     <th className="r">{t("จำนวนร้าน")}</th>
                   </tr>
                 </thead>
                 <tbody>
+                  {month?.free_shops ? (
+                    <tr>
+                      <td>{t("ช่วงใช้ฟรี")}</td>
+                      <td>{t("ฟรี")}</td>
+                      <td className="r">{baht(month.free_shops)}</td>
+                    </tr>
+                  ) : null}
                   {month?.first_month ? (
                     <tr>
                       <td>{t("ร้านใหม่ (เดือนแรก)")}</td>
@@ -290,7 +315,7 @@ export default function AdminApp({ path }: { path: string }) {
               {!month && <Loading />}
             </div>
             <span className="adm-help">
-              {t("นับจากออเดอร์สำเร็จของเดือนนี้ หักจริงวันที่ 1 ของเดือนถัดไป")} · <Link href="/admin/billing">{t("ดูบิลค่าแพลตฟอร์ม")}</Link>
+              {t("นับจากออเดอร์สำเร็จของเดือนนี้ ออกบิลวันที่ 1 ของเดือนถัดไป")} · <Link href="/admin/billing">{t("ดูบิลค่าบริการ")}</Link>
             </span>
           </section>
         </div>

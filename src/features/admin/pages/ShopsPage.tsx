@@ -23,6 +23,8 @@ type PendingShop = {
   accept_dinein?: number;
   image_url?: string | null;
   created_at: number;
+  signup_code?: string | null;
+  code_months?: number | null;
 };
 
 /**
@@ -108,6 +110,15 @@ export default function ShopsPage() {
             <div className="k">{t("สมัครเมื่อ")}</div>
             <div className="v">{whenTH(s.created_at)}</div>
           </div>
+          {s.signup_code && (
+            <div>
+              <div className="k">{t("โค้ดที่ใส่ตอนสมัคร")}</div>
+              <div className="v">
+                {s.signup_code}
+                {s.code_months ? ` · ${t("ฟรี {0} เดือน", { 0: s.code_months })}` : ""}
+              </div>
+            </div>
+          )}
         </div>
         {s.description && (
           <p className="adm-text" style={{ margin: 0 }}>

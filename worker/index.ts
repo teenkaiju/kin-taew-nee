@@ -28,6 +28,8 @@ import adminOpsRoutes from "./routes/admin-ops.ts";
 import adminRolesRoutes from "./routes/admin-roles.ts";
 import adminSystemRoutes from "./routes/admin-system.ts";
 import adminBroadcastRoutes from "./routes/admin-broadcast.ts";
+import adminPostsRoutes from "./routes/admin-posts.ts";
+import { isSitePath, siteFetch } from "./site/index.ts";
 import { runBroadcasts } from "./services/broadcast.ts";
 import { runReferrals } from "./services/referral.ts";
 import { countStep } from "./services/funnel.ts";
@@ -49,6 +51,7 @@ import { adminAudit, bodyLimit, cors, csrfGuard, securityHeaders } from "./servi
 import { runDailyBilling } from "./services/billing.ts";
 import { errorRef, INBOX_DAYS, inboxScope } from "./services/notify.ts";
 import { bkkYmd } from "../shared/closures.ts";
+import { bills } from "./routes/bills.ts";
 import { widget } from "./routes/widget.ts";
 import { sweepLive } from "./services/live.ts";
 import { closeDuty } from "./services/duty.ts";
@@ -124,7 +127,7 @@ app.get("/me", async (c) => {
   // ถามฐานข้อมูลรอบเดียว (batch) แทน 3–4 รอบติดกัน · ทุกหน้าเรียก /me ตอนเปิด
   const t = now();
   const [shopRes, staffRes, unreadRes, removedRes] = await c.env.DB.batch([
-    c.env.DB.prepare("SELECT id, name, status, is_open, hours, closed_until, closures FROM shops WHERE owner_id = ? LIMIT 1").bind(user.id),
+    c.env.DB.prepare("SELECT id, name, status, is_open, hours, closed_until, closures, fee_overdue FROM shops WHERE owner_id = ? LIMIT 1").bind(user.id),
     // เป็นพนักงานร้านไหนอยู่ (ใช้เมื่อไม่มีร้านของตัวเอง)
     c.env.DB.prepare(
       "SELECT s.id, s.name, st.role FROM shop_staff st JOIN shops s ON s.id = st.shop_id WHERE st.user_id = ? AND st.removed_at IS NULL LIMIT 1"
@@ -147,6 +150,7 @@ app.get("/me", async (c) => {
     hours: string | null;
     closed_until: number;
     closures: string | null;
+    fee_overdue: number;
   } | null;
   const shop = row ? { id: row.id, name: row.name, status: row.status, is_open: isShopOpen(row, t) ? 1 : 0 } : null;
   const staff = row ? null : ((staffRes.results[0] ?? null) as { id: string; name: string; role: "front" | "delivery" } | null);
@@ -209,6 +213,7 @@ app.route("/", widget);
 app.route("/", chatCardRoutes);
 app.route("/", safety);
 app.route("/", ask);
+app.route("/bills", bills);
 app.route("/shop", shopRoutes);
 app.route("/shop", shopBillingRoutes);
 app.route("/shop", shopSupport);
@@ -234,6 +239,7 @@ app.route("/admin", adminOpsRoutes);
 app.route("/admin", adminRolesRoutes);
 app.route("/admin", adminSystemRoutes);
 app.route("/admin", adminBroadcastRoutes);
+app.route("/admin", adminPostsRoutes);
 app.route("/admin", adminChatReports);
 
 app.notFound((c) => c.json({ error: "ไม่พบ API" }, 404));
@@ -245,12 +251,13 @@ app.onError((err, c) => {
 });
 
 export default {
-  fetch(request, env, ctx) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/") || url.pathname === "/api") return app.fetch(request, env, ctx);
     // แยกเว็บ: /shop และ /admin บนเว็บลูกค้า → เว็บร้านค้า/แอดมิน (ลิงก์เก่าและที่บันทึกไว้ยังใช้ได้)
     const to = oldPathRedirect(url);
     if (to) return new Response(null, { status: 302, headers: { Location: to, "Cache-Control": "no-store" } });
+    if (isSitePath(url.pathname)) return siteFetch(request, env);
     return env.ASSETS.fetch(request);
   },
   /**

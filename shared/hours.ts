@@ -6,7 +6,13 @@ export const PAUSED_UNTIL = 4102444800;
 
 /** open = รับอยู่ · paused = ปิดชั่วคราว ต้องกดเปิดเอง · closed = ปิดร้าน (นอกเวลา วันหยุด หรือกดปิดร้าน) */
 export type OpenState = "open" | "paused" | "closed";
-type OpenRow = { is_open: number | boolean; hours?: string | null; closed_until?: number | null; closures?: string | null };
+type OpenRow = {
+  is_open: number | boolean;
+  hours?: string | null;
+  closed_until?: number | null;
+  closures?: string | null;
+  /** ค้างค่าบริการเกินกำหนด = ปิดรับออเดอร์จนกว่าจะจ่าย */ fee_overdue?: number | null;
+};
 
 export type Slot = [open: number, close: number];
 export type Hours = { auto: boolean; days: Slot[][] };
@@ -63,7 +69,7 @@ const isPaused = (s: { closed_until?: number | null }) => (s.closed_until ?? 0) 
 
 /** ร้านเปิดรับออเดอร์ตอนนี้ไหม: ปิดชั่วคราวและวันหยุด = ปิดเสมอ · โหมดอัตโนมัติดูตารางเวลา (เว้นกดปิดร้านวันนี้) ไม่งั้นดูสวิตช์ */
 export function isShopOpen(s: OpenRow, epochSec: number): boolean {
-  if (isPaused(s)) return false;
+  if (s.fee_overdue || isPaused(s)) return false;
   if (s.closures) {
     const off = parseClosures(s.closures);
     if (closureOn(off, bkkYmd(epochSec)) || partClosureAt(off, epochSec)) return false;
@@ -98,7 +104,7 @@ export function dayCloseAt(h: Hours, epochSec: number): number {
 /** ร้านจะเปิดเองอีกทีเมื่อไร (null = เปิดอยู่ ปิดชั่วคราว หรือต้องกดเปิดเอง) */
 export function nextOpenAt(s: OpenRow, epochSec: number): number | null {
   const h = parseHours(s.hours ?? null);
-  if (openState(s, epochSec) !== "closed") return null;
+  if (s.fee_overdue || openState(s, epochSec) !== "closed") return null;
   const off = parseClosures(s.closures ?? null);
   // หยุดเฉพาะช่วง: จบช่วงแล้วเปิดเอง ถ้าเวลานั้นร้านควรเปิดอยู่
   const part = partClosureAt(off, epochSec);

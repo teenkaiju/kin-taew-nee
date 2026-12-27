@@ -191,6 +191,7 @@ export async function deleteOldFiles(env: Env, t: number, limit = 300) {
       "token_topups",
       `SELECT id, slip_key FROM token_topups WHERE slip_key IS NOT NULL AND created_at < ?1 AND status IN ('approved','rejected','cancelled') LIMIT ?2`,
     ],
+    ["platform_fees", `SELECT id, slip_key FROM platform_fees WHERE slip_key IS NOT NULL AND slip_at < ?1 AND status IN ('paid','waived') LIMIT ?2`],
   ];
   const out: Record<string, number> = {};
   for (const [table, sql] of jobs) {

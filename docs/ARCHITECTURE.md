@@ -27,6 +27,13 @@ kin-taew-nee/
 └─ docs/                     เอกสาร
 ```
 
+## เว็บกลาง (`/web`)
+- `worker/site/`: `index.ts` (เส้นทาง + header ความปลอดภัย) · `layout.ts` (โครงหน้า `esc()`) · `pages.ts` · `news.ts` · `notes.ts` (หมายเหตุ เลขเรียงเองตามที่ใช้ในหน้า)
+- ไม่ใช้ JS ของแอป: `public/site/site.css` และ `site.js` เท่านั้น · CSP อนุญาตเฉพาะไฟล์ของเว็บเอง · ปิดสคริปต์แล้วยังอ่านได้ครบ
+- ราคา ช่วงใช้ฟรี และวันผ่อนผันดึงจาก `PLATFORM_TIERS` และ `platform_settings` ห้ามพิมพ์ตัวเลขลงในหน้า
+- โพสต์: ตาราง `site_posts` · ทุกข้อความผ่าน `esc()` ลิงก์ผ่าน `isPostUrl()` (`shared/site-posts.ts`)
+- เปลี่ยนรูปใน `public/site/img/` ให้เปลี่ยนชื่อไฟล์ (แคช 7 วัน)
+
 ## กติกา
 
 - **ทิศทาง import**: `features/*` → `components/`, `lib/`, `app/`, `@shared/` ได้ แต่ feature หนึ่งไม่ควร import ของอีก feature
@@ -48,15 +55,16 @@ kin-taew-nee/
 `POST /api/quote` คิดราคา/ค่าส่ง → `POST /api/orders` สร้างออเดอร์ + QR พร้อมเพย์ → ลูกค้าแนบสลิป →
 เซิร์ฟเวอร์อ่าน QR บนสลิป ตรวจ CRC และกันสลิปซ้ำ → ร้านยืนยันรับเงิน → ทำอาหาร → ส่ง/รับ → จบ
 
-## Token, โฆษณา, ค่าแพลตฟอร์ม
+## Token, โฆษณา, ค่าบริการ
 
 - **Token** (1 token = 1 บาท): ยอดอยู่ที่ `shops.token_balance` และทุกการเปลี่ยนแปลงมีแถวใน `token_ledger`
   เขียนพร้อมกันใน D1 batch เดียว · การหักใช้ `UPDATE … WHERE token_balance >= ?` แล้ว `INSERT … WHERE changes() = 1` จึงไม่ติดลบและไม่หักซ้ำ
 - **เติม Token**: ร้านสร้าง QR พร้อมเพย์ไปบัญชีแพลตฟอร์ม (`platform_settings.topup_promptpay_id`) → แนบสลิป
-  (ตรวจ QR บนสลิป + กันสลิปซ้ำ ร่วมกับสลิปออเดอร์) → แอดมินกด "เพิ่ม Token" → ระบบหักบิลค่าแพลตฟอร์มที่ค้างทันที
+  (ตรวจ QR บนสลิป + กันสลิปซ้ำ ร่วมกับสลิปออเดอร์) → แอดมินกด "เพิ่ม Token"
 - **โฆษณาค้นหา**: คิดตามคลิก 1 ผู้ชม/ร้าน/วัน (`ad_clicks`) มีงบต่อวัน · **แบนเนอร์**: เหมา 7 วัน จำกัดช่อง (`ad_banners`)
-- **ค่าแพลตฟอร์ม**: cron รายวัน 00:05 เวลาไทย (`wrangler.jsonc` → `scheduled()` ใน `worker/index.ts`)
-  ออกบิลเดือนก่อน (`platform_fees`, ร้านใหม่เดือนแรก 100฿) แล้วหัก token · ไม่พอ = ผ่อนผัน 7 วัน · เลยกำหนด = `shops.fee_overdue` ซ่อนจากหน้าแรก
+- **ค่าบริการ (บิลเงินบาท)**: cron รายวัน 00:05 เวลาไทย (`wrangler.jsonc` → `scheduled()` ใน `worker/index.ts`)
+  ออกบิลเดือนก่อน (`platform_fees`) · เดือน ≤ `shops.free_until` = ฟรี 0 บาท · จ่ายผ่าน `/shop/bill/:token` → `routes/bills.ts` (ไม่ต้องล็อกอิน) · เลยกำหนด = `shops.fee_overdue` ร้านปิดรับออเดอร์ (`isShopOpen`) และไม่ขึ้นหน้าแรก
+  โค้ดใช้ฟรีของร้านใหม่: `shop_codes` + `shops.signup_code` มีผลตอนอนุมัติ (`services/shop-codes.ts`)
 
 ## แชท, แจ้งเตือน, รีวิว, เวลาเปิด-ปิด (ระบบเสริม)
 

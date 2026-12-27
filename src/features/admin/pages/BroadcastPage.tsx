@@ -25,13 +25,16 @@ type Data = { broadcasts: Row[]; shops: { id: string; name: string }[] };
 
 const AUD: Record<Audience, string> = { shops: "ร้านทั้งหมด", customers: "ลูกค้าทั้งหมด", selected: "เลือกร้าน" };
 
+/** ข้อความเริ่มต้นเมื่อกดมาจากโพสต์เว็บกลาง */
+const fromPost = (k: string, max: number) => (new URLSearchParams(location.search).get(k) ?? "").slice(0, max);
+
 /** ประกาศถึงผู้ใช้: ส่งเข้ากล่องแจ้งเตือน (+ Push) ถึงร้านทั้งหมด / ลูกค้าทั้งหมด / ร้านที่เลือก · ตั้งเวลาส่งได้ */
 export default function BroadcastPage() {
   const [data, setData] = useState<Data | null>(null);
   const [audience, setAudience] = useState<Audience>("shops");
   const [picked, setPicked] = useState<string[]>([]);
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
+  const [title, setTitle] = useState(() => fromPost("title", BROADCAST_TITLE_MAX));
+  const [body, setBody] = useState(() => fromPost("body", BROADCAST_BODY_MAX));
   const [push, setPush] = useState(true);
   const [when, setWhen] = useState("");
   const [count, setCount] = useState<number | null>(null);

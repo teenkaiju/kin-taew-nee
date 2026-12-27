@@ -138,7 +138,7 @@ export async function readSlipQr(file: File): Promise<string | null> {
 /** อ่าน QR บนสลิป ย่อรูป แล้วส่งไปที่ path (ใช้ทั้งสลิปออเดอร์และสลิปเติม Token) */
 export async function uploadSlip<T = unknown>(path: string, file: File): Promise<T> {
   // สลิปออเดอร์: อ่านตัวหนังสือบนรูปในเครื่องไปพร้อมกัน (อ่านไม่ทันหรือไม่ได้ = ส่งแค่รูป)
-  const reading = /^\/orders\/[^/]+\/slip$/.test(path) ? readSlipWords(file) : null;
+  const reading = /^\/(orders|bills)\/[^/]+\/slip$/.test(path) ? readSlipWords(file) : null;
   const qr = await readSlipQr(file);
   // ต้องอ่าน QR บนสลิปได้ (ระบบใช้ข้อมูล QR อ้างอิง) — ไม่ต้องอัปโหลดรูปถ้าอ่านไม่ได้
   if (!qr) throw new Error(SLIP_QR_HELP());

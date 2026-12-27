@@ -143,7 +143,7 @@ export function ShopNotices({ shop, role, onShopChange }: { shop: MyShop; role: 
   const busy = useBusy(shop, onShopChange);
   return (
     <>
-      {!shop.is_open && (
+      {!shop.is_open && !shop.bill_closed && (
         <div className={`sa-note${shop.open_state === "paused" ? " bad" : ""}`} role="status">
           <Glyph name={shop.open_state === "paused" ? "clock" : "lock"} />
           <span>

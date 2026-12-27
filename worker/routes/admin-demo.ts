@@ -56,6 +56,7 @@ demo.get(
          (SELECT COUNT(*) FROM disputes WHERE shop_id IN (${DEMO_SHOPS}) AND status = 'open') AS disputes_open,
          (SELECT COUNT(*) FROM users WHERE is_demo = 1 AND id != ?) AS users,
          0 AS topups_pending,
+         0 AS bills_pending,
          0 AS banners_pending`
     )
       .bind(DEMO_ADMIN_ID)

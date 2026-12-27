@@ -29,11 +29,11 @@ export async function refCodeOf(env: Env, shop: { id: string; status: string; de
 export async function findReferrer(env: Env, raw: unknown, userId: string): Promise<{ id: string } | { error: string } | null> {
   if (raw == null || raw === "") return null;
   const code = normalizeRefCode(raw);
-  if (!code) return { error: "รหัสชวนต้องเป็นตัวอักษรและตัวเลข 6 ตัว" };
+  if (!code) return { error: "ไม่พบโค้ดนี้ ลองตรวจอีกครั้ง หรือเว้นว่างไว้" };
   const s = await env.DB.prepare("SELECT id, owner_id FROM shops WHERE ref_code = ? AND status = 'approved' AND demo_only = 0")
     .bind(code)
     .first<{ id: string; owner_id: string }>();
-  if (!s || s.owner_id === userId) return { error: "ไม่พบรหัสชวนนี้ ลองตรวจอีกครั้ง หรือเว้นว่างไว้" };
+  if (!s || s.owner_id === userId) return { error: "ไม่พบโค้ดนี้ ลองตรวจอีกครั้ง หรือเว้นว่างไว้" };
   return { id: s.id };
 }
 

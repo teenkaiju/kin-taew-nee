@@ -10,7 +10,7 @@ import { HOLD_DAYS, holdState, type HoldKind } from "../../shared/shop-hold.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 import { addDays, bkkYmd } from "../../shared/closures.ts";
 import { bkkMonth, monthStart, nextMonth } from "../lib/bkk-time.ts";
-import { PLATFORM_TIERS, feeForMonth } from "../lib/platform-fee.ts";
+import { PLATFORM_TIERS, feeForMonth, isFreeMonth } from "../lib/platform-fee.ts";
 
 /**
  * แอดมิน: งานที่ต้องจัดการ + เช็กลิสต์ก่อนเปิดใช้จริง · ค้นหาออเดอร์ด้วยรหัส · ตั้งค่าแจ้งเตือนของตัวเอง
@@ -56,6 +56,7 @@ export async function todoData(env: Env, demo: boolean) {
        (SELECT COUNT(*) FROM refunds r JOIN orders o ON o.id = r.order_id
           WHERE r.status = 'awaiting_transfer' AND r.deadline_at < ?2 AND o.shop_id ${inShops}) AS refunds_overdue,
        (SELECT COUNT(*) FROM token_topups WHERE status = 'pending' AND shop_id ${inShops}) AS topups_pending,
+       (SELECT COUNT(*) FROM platform_fees WHERE slip_status = 'pending' AND status IN ('unpaid', 'overdue') AND shop_id ${inShops}) AS bills_pending,
        (SELECT COUNT(*) FROM ad_banners WHERE status = 'active' AND review = 'pending' AND shop_id ${inShops}) AS banners_pending`
   )
     .bind(demo ? 1 : 0, t)
@@ -100,17 +101,22 @@ export async function monthOverview(env: Env, demo: boolean) {
       .bind(start, end)
       .first<{ orders_month: number; ad_tokens_month: number }>(),
     env.DB.prepare(
-      `SELECT s.approved_at,
+      `SELECT s.approved_at, s.free_until,
          (SELECT COUNT(*) FROM orders o WHERE o.shop_id = s.id AND o.status = 'completed' AND o.created_at >= ?1 AND o.created_at < ?2) AS completed
        FROM shops s WHERE s.status = 'approved' AND s.demo_only = ?3`
     )
       .bind(start, end, demo ? 1 : 0)
-      .all<{ approved_at: number | null; completed: number }>(),
+      .all<{ approved_at: number | null; free_until: string | null; completed: number }>(),
   ]);
   const counts = PLATFORM_TIERS.map(() => 0);
   let firstMonth = 0;
   let fee = 0;
+  let freeShops = 0;
   for (const s of shops.results) {
+    if (isFreeMonth(month, s.free_until)) {
+      freeShops++;
+      continue;
+    }
     const f = feeForMonth(s.completed, (s.approved_at ?? 0) >= start);
     fee += f.fee;
     if (f.tier === 0) firstMonth++;
@@ -129,6 +135,7 @@ export async function monthOverview(env: Env, demo: boolean) {
     ad_tokens_month: Math.max(0, row?.ad_tokens_month ?? 0),
     tiers,
     first_month: firstMonth,
+    free_shops: freeShops,
   };
 }
 
@@ -171,7 +178,7 @@ export async function listShops(env: Env, demo: boolean) {
   const t = now();
   const monthStart = t - 30 * 86400;
   const { results } = await env.DB.prepare(
-    `SELECT s.id, s.name, s.phone, s.cuisine, s.is_open, s.hours, s.closed_until, s.closures, s.approved_at, s.fee_overdue,
+    `SELECT s.id, s.name, s.phone, s.cuisine, s.is_open, s.hours, s.closed_until, s.closures, s.approved_at, s.fee_overdue, s.free_until,
        s.admin_hold, s.admin_hold_until, s.admin_hold_reason, s.admin_hold_at, u.email AS owner_email,
        (SELECT COUNT(*) FROM orders o WHERE o.shop_id = s.id AND o.created_at > ?1 AND o.paid_at IS NOT NULL) AS orders_30d,
        (SELECT COUNT(*) FROM orders o WHERE o.shop_id = s.id AND o.created_at > ?1 AND o.status = 'rejected' AND o.paid_at IS NOT NULL) AS cancels_30d,
@@ -191,6 +198,7 @@ export async function listShops(env: Env, demo: boolean) {
     is_open: isShopOpen(s, t),
     approved_at: s.approved_at,
     fee_overdue: Boolean(s.fee_overdue),
+    free_until: s.free_until ?? null,
     hold: holdState(s, t) ? { kind: holdState(s, t), until: s.admin_hold_until ?? null, reason: s.admin_hold_reason ?? "", at: s.admin_hold_at ?? null } : null,
     orders_30d: s.orders_30d,
     cancels_30d: s.cancels_30d,
