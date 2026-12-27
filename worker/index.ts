@@ -30,6 +30,7 @@ import adminSystemRoutes from "./routes/admin-system.ts";
 import adminBroadcastRoutes from "./routes/admin-broadcast.ts";
 import adminPostsRoutes from "./routes/admin-posts.ts";
 import { isSitePath, siteFetch } from "./site/index.ts";
+import { seoFetch } from "./site/seo.ts";
 import { runBroadcasts } from "./services/broadcast.ts";
 import { runReferrals } from "./services/referral.ts";
 import { countStep } from "./services/funnel.ts";
@@ -258,7 +259,7 @@ export default {
     const to = oldPathRedirect(url);
     if (to) return new Response(null, { status: 302, headers: { Location: to, "Cache-Control": "no-store" } });
     if (isSitePath(url.pathname)) return siteFetch(request, env);
-    return env.ASSETS.fetch(request);
+    return (await seoFetch(request, env)) ?? env.ASSETS.fetch(request);
   },
   /**
    * cron (ดู wrangler.jsonc)

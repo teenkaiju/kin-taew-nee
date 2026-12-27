@@ -33,6 +33,7 @@ kin-taew-nee/
 - ราคา ช่วงใช้ฟรี และวันผ่อนผันดึงจาก `PLATFORM_TIERS` และ `platform_settings` ห้ามพิมพ์ตัวเลขลงในหน้า
 - โพสต์: ตาราง `site_posts` · ทุกข้อความผ่าน `esc()` ลิงก์ผ่าน `isPostUrl()` (`shared/site-posts.ts`)
 - เปลี่ยนรูปใน `public/site/img/` ให้เปลี่ยนชื่อไฟล์ (แคช 7 วัน)
+- ให้ Google อ่าน: `worker/site/seo.ts` (`/sitemap.xml` `/robots.txt` ไฟล์ยืนยันเจ้าของ) · ชื่อเว็บ `shared/site-name.ts` ใส่ใน `index.html` ตอน build เพราะ Google อ่านชื่อจาก `/` เท่านั้น · เว็บร้านค้าและแอดมินไม่ให้เก็บ (`public/_headers`)
 
 ## กติกา
 

@@ -19,13 +19,13 @@ type Row = {
   pinned: number;
   updated_at: number;
 };
-type Info = { owner: string; email: string; press: string };
+type Info = { owner: string; email: string; press: string; google: string };
 type Data = { posts: Row[]; info: Info; now: number };
 
 /** โพสต์เว็บกลาง: รายการข่าวและบล็อก + ชื่อเจ้าของและอีเมลที่แสดงบนเว็บ */
 export default function PostsPage() {
   const [data, setData] = useState<Data | null>(null);
-  const [info, setInfo] = useState<Info>({ owner: "", email: "", press: "" });
+  const [info, setInfo] = useState<Info>({ owner: "", email: "", press: "", google: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -121,6 +121,8 @@ export default function PostsPage() {
             {field("owner", t("เจ้าของเครื่องหมายการค้า (ชื่อคนหรือบริษัท)"))}
             {field("email", t("อีเมลติดต่อ"), "email")}
             {field("press", t("อีเมลสำหรับสื่อ"), "email")}
+            {field("google", t("ชื่อไฟล์ยืนยันเว็บของ Google"))}
+            <span className="adm-help">{t("จาก Search Console วิธี “ไฟล์ HTML” เช่น google1234abcd.html ไม่ต้องอัปโหลดไฟล์")}</span>
             <div className="adm-actions">
               <button className="btn primary" disabled={busy} onClick={saveInfo}>
                 {t("บันทึก")}

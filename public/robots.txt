@@ -1,0 +1,11 @@
+# หน้าส่วนตัวไม่ต้องเก็บ · เว็บร้านค้าและแอดมินกันด้วย X-Robots-Tag ใน _headers · แผนผังเว็บมาจาก worker/site/seo.ts
+User-agent: *
+Disallow: /orders
+Disallow: /o/
+Disallow: /account
+Disallow: /notifications
+Disallow: /chats
+Disallow: /checkout
+Disallow: /shop
+Disallow: /admin
+Allow: /
