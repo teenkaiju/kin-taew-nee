@@ -1,4 +1,4 @@
-import { restaurantPath, type Listing } from "./restaurants.ts";
+import { LIST_PATH, listLd, shopCards, type Listing } from "./restaurants.ts";
 import { jsonLd } from "../../shared/site-name.ts";
 /** หน้าแรก ร้านค้า และดาวน์โหลด ของเว็บกลาง */
 import { renderSVG } from "uqr";
@@ -36,16 +36,12 @@ const WAYS = [
   { id: "dinein", name: "กินที่ร้าน", head: keep("สแกน QR", "ที่โต๊ะ"), text: "สั่งจากมือถือ สั่งเพิ่มอีกรอบได้โดยไม่ต้องลุก", pic: "somtam", alt: "ส้มตำไทย" },
 ];
 
+/** ร้านในหน้าแรก ที่เหลืออยู่หน้ารวม */
+const HOME_SHOPS = 6;
+
 export function homePage(info: SiteInfo, c: NoteCtx, posts: Post[], stores: Listing[] = []): string {
   const n = notebook(c);
   const p = plate();
-  const links = stores.map((s) => `<li><a href="${restaurantPath(s.id)}">${esc(s.name)}</a></li>`);
-  const itemListElement = stores.map((s, i) => ({
-    "@type": "ListItem",
-    position: i + 1,
-    name: s.name,
-    url: ORDER_URL + restaurantPath(s.id),
-  }));
   const body = `
 <section class="hero">
 <div class="wrap">
@@ -65,11 +61,14 @@ ${phone("shop", "หน้าร้านข้าวมันไก่ในแ
 </div>
 </section>
 
-<section class="wrap ways" id="restaurants">
-<h2>ร้านอาหารหลัง มจพ.</h2>
-<p>กินแถวนี้ (Kin Taew Nee) รวมร้านอาหารบริเวณหลังมหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ เลือกร้านเพื่อดูเมนูและราคาก่อนสั่ง</p>
-${stores.length ? `<ul>${links.join("")}</ul>` : `<a href="${ORDER_URL}">ดูร้านที่รับออเดอร์ตอนนี้</a>`}
-</section>
+${
+  stores.length
+    ? `<section class="wrap nearby" id="restaurants">
+<div class="between" data-in><div><h2 class="mid">ร้านอาหารหลัง มจพ.</h2><p class="lead">ร้านรอบหลังมหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ เลือกร้านเพื่อดูเมนูและราคาก่อนสั่ง</p></div>${stores.length > HOME_SHOPS ? `<a class="btn orange" href="${LIST_PATH}">ดูครบ ${stores.length} ร้าน</a>` : ""}</div>
+${shopCards(stores.slice(0, HOME_SHOPS))}
+</section>`
+    : ""
+}
 <section class="wrap ways">
 <div class="head" data-in><h2>${keep("ปิ่นโตเดียว", "กินได้ 3 แบบ")}</h2><p>แต่ละร้านเลือกเปิดเองว่ารับแบบไหน แตะแต่ละชั้นเพื่อดู</p></div>
 <div class="split" data-ways>
@@ -152,7 +151,7 @@ ${posts.length ? `<section class="wrap latest"><div class="between" data-in><h2 
       url: ORDER_URL + "/web",
       inLanguage: "th",
       isPartOf: { "@id": ORDER_URL + "/#website" },
-      mainEntity: stores.length ? { "@type": "ItemList", itemListElement } : undefined,
+      mainEntity: stores.length ? listLd(stores.slice(0, HOME_SHOPS)) : undefined,
     }),
     tone: "orange",
     body,

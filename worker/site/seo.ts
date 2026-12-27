@@ -1,4 +1,4 @@
-import { listings, restaurantPath, type Listing } from "./restaurants.ts";
+import { LIST_PATH, listings, restaurantPath, type Listing } from "./restaurants.ts";
 /** ข้อมูลให้ Google: แผนผังเว็บ ไฟล์ยืนยันเจ้าของ และข้อมูลชื่อเว็บ (JSON-LD) */
 import { SITE_ORIGINS } from "../../shared/sites.ts";
 import { jsonLd } from "../../shared/site-name.ts";
@@ -40,6 +40,7 @@ function sitemap(posts: Post[], stores: Listing[]): string {
     row("/web/shops"),
     row("/web/apps"),
     row("/web/news", newest),
+    ...(stores.length ? [row(LIST_PATH)] : []),
     ...stores.map((s) => row(restaurantPath(s.id))),
     ...posts.map((p) => row(`/web/news/${p.slug}`, day(p))),
   ];

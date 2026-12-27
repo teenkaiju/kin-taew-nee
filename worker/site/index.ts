@@ -1,4 +1,4 @@
-import { listings, restaurantPage } from "./restaurants.ts";
+import { LIST_PATH, listings, restaurantPage, restaurantsPage } from "./restaurants.ts";
 /** เว็บกลาง /web: แนะนำบริการ ชวนร้าน ดาวน์โหลด และข่าว (ไม่ต้องล็อกอิน) */
 import type { Env } from "../types.ts";
 import { getSettings } from "../services/tokens.ts";
@@ -34,7 +34,8 @@ export async function siteFetch(request: Request, env: Env): Promise<Response> {
   if (url.pathname === "/web") {
     const [posts, stores] = await Promise.all([livePosts(env, t, 3), listings(env)]);
     html = homePage(info, c, posts, stores);
-  } else if (restaurant) html = await restaurantPage(env, info, restaurant);
+  } else if (url.pathname === LIST_PATH) html = restaurantsPage(info, await listings(env));
+  else if (restaurant) html = await restaurantPage(env, info, restaurant);
   else if (url.pathname === "/web/shops") html = shopsPage(info, c);
   else if (url.pathname === "/web/apps") html = appsPage(info, c);
   else if (url.pathname === "/web/news") html = newsPage(info, await livePosts(env, t));
