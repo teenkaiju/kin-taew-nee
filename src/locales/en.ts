@@ -4036,6 +4036,10 @@ export const EN: Record<string, string> = {
   "เจ้าของเครื่องหมายการค้า (ชื่อคนหรือบริษัท)": "Trademark owner (person or company)",
   อีเมลติดต่อ: "Contact email",
   อีเมลสำหรับสื่อ: "Press email",
+  "ชื่อไฟล์ยืนยันเว็บของ Google": "Google verification file name",
+  "จาก Search Console วิธี “ไฟล์ HTML” เช่น google1234abcd.html ไม่ต้องอัปโหลดไฟล์":
+    "From Search Console, “HTML file” method, e.g. google1234abcd.html. No upload needed.",
+  "ชื่อไฟล์ต้องเป็นแบบ google1234abcd.html": "The file name must look like google1234abcd.html",
   คำพูด: "Quote",
   ปุ่ม: "Button",
   อัปเดตแอป: "App updates",

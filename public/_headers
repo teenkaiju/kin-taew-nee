@@ -7,6 +7,12 @@
   Permissions-Policy: camera=(self), geolocation=(self), microphone=(), payment=(), usb=()
   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://tiles.openfreemap.org; connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; child-src blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com
 
+# Google เก็บเฉพาะเว็บลูกค้าและเว็บกลาง (มีโดเมนแล้ว เพิ่ม shop. และ admin. ของโดเมนนั้นด้วย)
+https://kin-taew-nee-shop.kintaewnee.workers.dev/*
+  X-Robots-Tag: noindex
+https://kin-taew-nee-admin.kintaewnee.workers.dev/*
+  X-Robots-Tag: noindex
+
 # ไฟล์ที่ build แล้วชื่อมี hash เปลี่ยนทุกครั้งที่เนื้อหาเปลี่ยน → เก็บในเครื่องได้เลย เปิดเว็บซ้ำไม่ต้องถามเซิร์ฟเวอร์ทีละไฟล์
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
