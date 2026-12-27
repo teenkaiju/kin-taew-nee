@@ -1,5 +1,6 @@
 /** กติการีวิวที่แอดมินเปิดปิดได้ (หน้า ร้านค้า › รีวิว) */
 import type { Env } from "../types.ts";
+import { notifyAdmins } from "./admin-alerts.ts";
 
 export type ReviewRules = {
   /** มีคำหยาบ = ซ่อนไว้ก่อน แอดมินดูแล้วค่อยแสดง */
@@ -25,3 +26,16 @@ export async function saveReviewRule(env: Env, key: (typeof REVIEW_RULES)[number
     .bind(`review_${key}`, on ? "1" : "0")
     .run();
 }
+
+/** ระบบซ่อนรีวิวไว้ = บอกแอดมินให้มาตัดสิน */
+export const tellHeld = (env: Env, shopId: string, code: string) =>
+  notifyAdmins(
+    env,
+    "dispute",
+    (shop) => ({
+      title: ["รีวิวมีคำหยาบ รอคุณตัดสิน", "A review with bad words needs your decision"],
+      body: [`${shop} #${code}`, `${shop} #${code}`],
+      url: "/admin",
+    }),
+    { shopId }
+  );

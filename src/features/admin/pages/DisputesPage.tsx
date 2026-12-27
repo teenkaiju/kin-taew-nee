@@ -7,6 +7,7 @@ import { t } from "@/lib/i18n.ts";
 import { toast } from "@/lib/motion.tsx";
 import { useNarrow } from "@/lib/use-narrow.ts";
 import { Blank } from "../components/Blank.tsx";
+import { ReviewDecide } from "../components/ReviewDecide.tsx";
 import { Notes } from "../components/ChatTools.tsx";
 import { span } from "../components/Overview.tsx";
 import { PageHead } from "../components/AdminLayout.tsx";
@@ -343,7 +344,15 @@ export default function DisputesPage({ report, onDone }: { report?: string; onDo
     const o = overdue?.find((y) => y.id === id);
     return (
       <div className="stack" style={{ gap: 12, minWidth: 0 }} key={x.key}>
-        {x.tab === "chat" ? reportCards(chats!.filter((y) => y.id === id)) : x.tab === "overdue" ? o && overdueCard(o) : d && disputeCard(d)}
+        {x.tab === "chat" && chats!.find((y) => y.id === id)?.kind === "review" && show === "open" ? (
+          <ReviewDecide id={chats!.find((y) => y.id === id)!.order_id} onDone={load} />
+        ) : x.tab === "chat" ? (
+          reportCards(chats!.filter((y) => y.id === id))
+        ) : x.tab === "overdue" ? (
+          o && overdueCard(o)
+        ) : (
+          d && disputeCard(d)
+        )}
         {x.tab !== "overdue" && (
           <section className="adm-card" aria-label={t("โน้ตทีมงาน")}>
             <span className="adm-sub-title">{t("โน้ตทีมงาน")}</span>

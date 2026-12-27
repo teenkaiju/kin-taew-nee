@@ -598,3 +598,40 @@ test("แจ้งรีวิว → แอดมินซ่อน: หาย�
   assert.equal((await call("POST", `/api/admin/reviews/${o}/hide`, { bearer: admin.access, body: { hide: false } })).status, 200);
   assert.deepEqual(stars(), { rating_sum: 5, rating_count: 1 });
 });
+
+test("พิจารณารีวิว: คำหยาบถูกซ่อนรอตัดสิน · แก้รีวิวเป็นคำหยาบก็ซ่อน · ปล่อยไว้ ซ่อนต่อ และเตือนคนเขียนได้ · ปิดเรื่องแล้วหายจากงานที่รอ", async () => {
+  const owner = await login("owner@example.com");
+  const shop = addShop(owner.id);
+  const cust = await login("cust@example.com");
+  const admin = await login("boss@example.com");
+  const stars = () => ({ ...(raw.prepare("SELECT rating_sum, rating_count FROM shops WHERE id = ?").get(shop) as object) });
+  const tasks = async () =>
+    ((await call("GET", "/api/admin/tasks", { bearer: admin.access })).json.tasks as { kind: string; id: string }[])
+      .filter((x) => x.kind === "review")
+      .map((x) => x.id);
+  const decide = (id: string, body: object) => call("POST", `/api/admin/reviews/${id}/decide`, { bearer: admin.access, body });
+
+  const a = addOrder(shop, cust.id, "completed");
+  await call("POST", `/api/orders/${a}/review`, { bearer: cust.access, body: { rating: 4, body: "ดีมาก" } });
+  assert.deepEqual(stars(), { rating_sum: 4, rating_count: 1 });
+  assert.equal((await call("PATCH", `/api/orders/${a}/review`, { bearer: cust.access, body: { rating: 1, body: "ค ว ย" } })).status, 200);
+  assert.deepEqual(stars(), { rating_sum: 0, rating_count: 0 });
+  assert.deepEqual(await tasks(), [a]);
+  const seen = (await call("GET", `/api/admin/reviews/${a}`, { bearer: admin.access })).json;
+  assert.deepEqual([seen.review.auto_hidden, seen.review.body, seen.reports.length], [true, "***", 0]);
+  assert.equal((await decide(a, { action: "nope" })).status, 400);
+  assert.equal((await decide(a, { action: "keep" })).status, 200);
+  assert.deepEqual([stars(), await tasks()], [{ rating_sum: 1, rating_count: 1 }, []]);
+
+  // ถูกรายงาน → ซ่อนและเตือน
+  assert.equal((await call("POST", `/api/reviews/${a}/report`, { bearer: owner.access, body: { reason: "ไม่จริง" } })).status, 200);
+  assert.deepEqual(await tasks(), [a]);
+  assert.equal((await call("POST", `/api/admin/reviews/${a}/decide`, { bearer: owner.access, body: { action: "hide" } })).status, 403);
+  assert.equal((await decide(a, { action: "hide", warn: true })).status, 200);
+  assert.deepEqual([stars(), await tasks()], [{ rating_sum: 0, rating_count: 0 }, []]);
+  assert.equal((await call("GET", "/api/admin/chat-reports", { bearer: admin.access })).json.reports.length, 0);
+  assert.ok(raw.prepare("SELECT 1 FROM notifications WHERE user_id = ? AND kind = 'review_removed'").get(cust.id));
+  // ซ่อนซ้ำไม่หักดาวซ้ำ
+  assert.equal((await decide(a, { action: "hide" })).status, 200);
+  assert.deepEqual(stars(), { rating_sum: 0, rating_count: 0 });
+});

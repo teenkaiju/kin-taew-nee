@@ -6,12 +6,13 @@ import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { imageUrl } from "../services/shops.ts";
 import { maskEmail, normalizeOrderCode } from "../../shared/admin-alerts.ts";
 import { holdState } from "../../shared/shop-hold.ts";
+import { AUTO_HIDDEN } from "../services/review-rules.ts";
 import { isShopOpen, parseHours } from "../../shared/hours.ts";
 
 const home = new Hono<AppEnv>();
 home.use("*", requireUser, requireAdmin);
 
-export type TaskKind = "refund" | "payment" | "overdue" | "silent" | "help" | "shop" | "topup" | "bill" | "banner" | "report";
+export type TaskKind = "refund" | "payment" | "overdue" | "silent" | "help" | "shop" | "topup" | "bill" | "banner" | "report" | "review";
 /** at = รอมาตั้งแต่ · until = หมดเวลาเมื่อ (สิทธิ์ช่วยตั้งค่า) */
 type Task = { kind: TaskKind; id: string; shop: string; note: string | null; at: number; until: number | null };
 const URGENT: TaskKind[] = ["help", "overdue", "refund", "payment", "silent"];
@@ -28,7 +29,9 @@ const WAITING = [
   `SELECT 'topup' AS kind, p.id AS id, s.name AS shop, CAST(p.amount AS TEXT) AS note, COALESCE(p.slip_uploaded_at, p.created_at) AS at, NULL AS until FROM token_topups p JOIN shops s ON s.id = p.shop_id WHERE p.status = 'pending' AND ${REAL}`,
   `SELECT 'bill' AS kind, f.id AS id, s.name AS shop, f.month AS note, COALESCE(f.slip_at, f.created_at) AS at, NULL AS until FROM platform_fees f JOIN shops s ON s.id = f.shop_id WHERE f.slip_status = 'pending' AND f.status IN ('unpaid', 'overdue') AND ${REAL}`,
   `SELECT 'banner' AS kind, b.id AS id, s.name AS shop, NULL AS note, b.created_at AS at, NULL AS until FROM ad_banners b JOIN shops s ON s.id = b.shop_id WHERE b.status = 'active' AND b.review = 'pending' AND ${REAL}`,
-  `SELECT 'report' AS kind, c.id AS id, s.name AS shop, o.code AS note, c.created_at AS at, NULL AS until FROM chat_reports c JOIN shops s ON s.id = c.shop_id JOIN orders o ON o.id = c.order_id WHERE c.status = 'open' AND ${REAL}`,
+  `SELECT 'report' AS kind, c.id AS id, s.name AS shop, o.code AS note, c.created_at AS at, NULL AS until FROM chat_reports c JOIN shops s ON s.id = c.shop_id JOIN orders o ON o.id = c.order_id WHERE c.status = 'open' AND c.kind != 'review' AND ${REAL}`,
+  // รีวิวที่ถูกรายงาน หรือระบบซ่อนไว้เพราะคำหยาบ: รีวิวละ 1 งาน (id = ออเดอร์)
+  `SELECT 'review' AS kind, r.order_id AS id, s.name AS shop, o.code AS note, COALESCE((SELECT MIN(c.created_at) FROM chat_reports c WHERE c.kind = 'review' AND c.order_id = r.order_id AND c.status = 'open'), r.hidden_at) AS at, NULL AS until FROM reviews r JOIN shops s ON s.id = r.shop_id JOIN orders o ON o.id = r.order_id WHERE r.deleted_at IS NULL AND ${REAL} AND (r.hidden_note = '${AUTO_HIDDEN}' OR EXISTS (SELECT 1 FROM chat_reports c WHERE c.kind = 'review' AND c.order_id = r.order_id AND c.status = 'open'))`,
 ];
 
 /** งานที่รอแอดมิน: เรื่องเงินลูกค้าและสิทธิ์ที่กำลังหมดเวลาขึ้นก่อน แล้วเรียงตามที่รอมานาน */

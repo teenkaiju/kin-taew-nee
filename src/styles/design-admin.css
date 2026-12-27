@@ -3484,6 +3484,51 @@ table.adm-tbl.fit {
 .adm-thread .kc-round:not(.on) {
   background: #fff;
 }
+.adm-ticks input[type="radio"] {
+  accent-color: #c2410c;
+}
+.adm-picks3 {
+  gap: 8px;
+}
+.adm-picks3 legend {
+  padding-bottom: 8px;
+}
+.adm-picks3 label {
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: #fff;
+}
+.adm-picks3 label.on {
+  background: #ffede3;
+}
+.adm-picks3 span {
+  display: flex;
+  flex-direction: column;
+}
+.adm-picks3 strong {
+  font-weight: 600;
+}
+.adm-picks3 small {
+  font-size: 15px;
+  color: var(--muted);
+}
+.adm-tick1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+.adm-tick1 input {
+  width: 22px;
+  height: 22px;
+  accent-color: #15803d;
+}
+.adm-quote {
+  margin: 4px 0 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #fff;
+}
 /* หน้าว่าง */
 .adm-blank {
   display: flex;

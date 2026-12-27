@@ -11,6 +11,7 @@ import { rateLimit } from "../services/ratelimit.ts";
 import { loadOrderFor } from "../services/orders.ts";
 import { imageUrl } from "../services/shops.ts";
 import { notify } from "../services/notify.ts";
+import { AUTO_HIDDEN, reviewRules, tellHeld } from "../services/review-rules.ts";
 import { chatInsert } from "./chat-cards.ts";
 import { shortName } from "./engage.ts";
 import { describeDiscount, normalizeCode } from "../../shared/discount.ts";
@@ -382,8 +383,11 @@ x.patch("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), async 
   const b = await c.req.json<{ rating?: unknown; body?: unknown; tags?: unknown }>().catch(() => ({}) as { rating?: unknown; body?: unknown; tags?: unknown });
   const rating = Math.round(Number(b.rating));
   if (!(rating >= 1 && rating <= 5)) return c.json({ error: "เลือกดาว 1–5" }, 400);
-  const body = typeof b.body === "string" ? maskBadWords(b.body.trim().slice(0, 300)) : "";
+  const raw = typeof b.body === "string" ? b.body.trim().slice(0, 300) : "";
+  const body = maskBadWords(raw);
   const tags = cleanReviewTags(b.tags);
+  // แก้แล้วมีคำหยาบ: ซ่อนไว้ก่อนเหมือนรีวิวใหม่
+  const hold = !r.hidden_at && body !== raw && (await reviewRules(c.env)).auto_hide;
   await c.env.DB.batch([
     // แอปรุ่นเก่าไม่ส่ง tags มา = ป้ายเดิมอยู่ต่อ
     tags
@@ -395,8 +399,15 @@ x.patch("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), async 
           found.order.id
         )
       : c.env.DB.prepare("UPDATE reviews SET rating = ?, body = ?, edited_at = ? WHERE order_id = ?").bind(rating, body, now(), found.order.id),
-    c.env.DB.prepare("UPDATE shops SET rating_sum = rating_sum + ? WHERE id = ?").bind(r.hidden_at ? 0 : rating - r.rating, found.shop.id),
+    hold
+      ? c.env.DB.prepare("UPDATE shops SET rating_sum = MAX(0, rating_sum - ?), rating_count = MAX(0, rating_count - 1) WHERE id = ?").bind(
+          r.rating,
+          found.shop.id
+        )
+      : c.env.DB.prepare("UPDATE shops SET rating_sum = rating_sum + ? WHERE id = ?").bind(r.hidden_at ? 0 : rating - r.rating, found.shop.id),
+    ...(hold ? [c.env.DB.prepare("UPDATE reviews SET hidden_at = ?, hidden_note = ? WHERE order_id = ?").bind(now(), AUTO_HIDDEN, found.order.id)] : []),
   ]);
+  if (hold) c.executionCtx.waitUntil(tellHeld(c.env, found.shop.id, found.order.code));
   return c.json({ ok: true });
 });
 

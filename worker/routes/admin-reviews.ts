@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { AppEnv, Env } from "../types.ts";
 import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { notify } from "../services/notify.ts";
-import { REVIEW_RULES, reviewRules, saveReviewRule } from "../services/review-rules.ts";
+import { AUTO_HIDDEN, REVIEW_RULES, reviewRules, saveReviewRule } from "../services/review-rules.ts";
 import { parseReviewTags } from "../../shared/review-tags.ts";
 import { maskBadWords } from "../../shared/clean-words.ts";
 import { shortName } from "./engage.ts";
@@ -88,6 +88,90 @@ rv.post("/reviews/:id/reply", async (c) => {
         kind: "review_reply",
         title: ["ทีมงานตอบรีวิวของคุณ", "Our team replied to your review"],
         body: [reply.slice(0, 80), reply.slice(0, 80)],
+        url: "/account/reviews",
+      })
+    );
+  return c.json({ ok: true });
+});
+
+/** หน้าพิจารณา: รีวิวนี้ ใครแจ้งว่าอะไร และคนเขียนเคยโดนซ่อนหรือลบกี่ครั้ง */
+rv.get("/reviews/:id", async (c) => {
+  const id = c.req.param("id");
+  const [r, reports, past] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT r.order_id AS id, r.shop_id, s.name AS shop_name, r.customer_id, u.name, u.nickname, u.suspended_at IS NOT NULL AS suspended, r.rating, r.body, r.tags, r.reply, r.team_reply,
+         r.created_at, r.edited_at, r.hidden_at, r.hidden_note, o.code
+       FROM reviews r JOIN shops s ON s.id = r.shop_id JOIN users u ON u.id = r.customer_id JOIN orders o ON o.id = r.order_id WHERE r.order_id = ? AND r.deleted_at IS NULL`
+    )
+      .bind(id)
+      .first<Record<string, unknown> & { name: string; nickname: string | null; tags: string | null; hidden_note: string | null }>(),
+    c.env.DB.prepare(
+      `SELECT c.reason, c.message_id AS part, c.created_at, c.reporter_id = s.owner_id AS by_shop FROM chat_reports c JOIN shops s ON s.id = c.shop_id
+       WHERE c.kind = 'review' AND c.order_id = ? AND c.status = 'open' ORDER BY c.created_at LIMIT 20`
+    )
+      .bind(id)
+      .all(),
+    c.env.DB.prepare(
+      `SELECT COUNT(*) AS reviews, COALESCE(SUM(hidden_at IS NOT NULL OR deleted_at IS NOT NULL), 0) AS removed FROM reviews
+       WHERE order_id != ?1 AND customer_id = (SELECT customer_id FROM reviews WHERE order_id = ?1)`
+    )
+      .bind(id)
+      .first<{ reviews: number; removed: number }>(),
+  ]);
+  if (!r) return c.json({ error: "ไม่พบรีวิวนี้" }, 404);
+  const { name, nickname, tags, ...rest } = r;
+  return c.json({
+    review: { ...rest, name: nickname?.trim() || shortName(name), tags: parseReviewTags(tags), auto_hidden: r.hidden_note === AUTO_HIDDEN },
+    reports: reports.results,
+    past,
+  });
+});
+
+/** ผลพิจารณา: keep = แสดงต่อ · hide = ซ่อน (จดเหตุผลได้) · warn = ส่งคำเตือนถึงคนเขียน · ปิดเรื่องที่แจ้งไว้ทุกอันของรีวิวนี้ (ลบใช้ /delete) */
+rv.post("/reviews/:id/decide", async (c) => {
+  const b = await c.req.json<{ action?: unknown; note?: unknown; warn?: unknown }>().catch(() => ({}) as { action?: unknown; note?: unknown; warn?: unknown });
+  if (b.action !== "keep" && b.action !== "hide") return c.json({ error: "เลือกผลพิจารณา" }, 400);
+  const hide = b.action === "hide";
+  const note = typeof b.note === "string" ? b.note.replace(/\s+/g, " ").trim().slice(0, 200) : "";
+  const r = await reviewOf(c.env, c.req.param("id"));
+  if (!r) return c.json({ error: "ไม่พบรีวิวนี้" }, 404);
+  const t = now();
+  const moved = await c.env.DB.prepare(
+    `UPDATE reviews SET hidden_at = ?, hidden_note = ? WHERE order_id = ? AND deleted_at IS NULL AND hidden_at IS ${hide ? "NULL" : "NOT NULL"} RETURNING rating`
+  )
+    .bind(hide ? t : null, hide ? note || "ทีมงานตรวจแล้ว" : null, r.order_id)
+    .first<{ rating: number }>();
+  const sign = hide ? -1 : 1;
+  await c.env.DB.batch([
+    // ดาวขยับเฉพาะตอนสถานะเปลี่ยนจริง
+    ...(moved
+      ? [
+          c.env.DB.prepare("UPDATE shops SET rating_sum = MAX(0, rating_sum + ?), rating_count = MAX(0, rating_count + ?) WHERE id = ?").bind(
+            sign * moved.rating,
+            sign,
+            r.shop_id
+          ),
+        ]
+      : hide
+        ? [c.env.DB.prepare("UPDATE reviews SET hidden_note = ? WHERE order_id = ?").bind(note || "ทีมงานตรวจแล้ว", r.order_id)]
+        : []),
+    c.env.DB.prepare(
+      "UPDATE chat_reports SET status = 'closed', admin_note = ?, resolved_at = ? WHERE kind = 'review' AND order_id = ? AND status = 'open'"
+    ).bind(`${hide ? "ซ่อนรีวิว" : "ไม่ผิดกติกา รีวิวอยู่ต่อ"}${note ? `: ${note}` : ""}`, t, r.order_id),
+  ]);
+  const warn = hide && b.warn === true;
+  c.set("audit", {
+    kind: "review",
+    target_type: "order",
+    target_id: r.order_id,
+    detail: `${hide ? "ซ่อนรีวิว" : "ให้รีวิวอยู่ต่อ"}ร้าน ${r.shop_name}${note ? `: ${note}` : ""}${warn ? " และเตือนคนเขียน" : ""}`,
+  });
+  if (warn)
+    c.executionCtx.waitUntil(
+      notify(c.env, r.customer_id, {
+        kind: "review_removed",
+        title: [`รีวิวร้าน ${r.shop_name} ถูกซ่อน`, `Your review of ${r.shop_name} was hidden`],
+        body: ["รีวิวมีข้อความที่ไม่เหมาะสม ครั้งต่อไปช่วยใช้คำสุภาพ", "It contains inappropriate content. Please keep reviews polite next time."],
         url: "/account/reviews",
       })
     );

@@ -28,7 +28,7 @@ import { shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
 import { chatSignal } from "../lib/chat-signal.ts";
 import { isOwnOrigin } from "../services/security.ts";
 import { problemChatState } from "../services/problems.ts";
-import { AUTO_HIDDEN, reviewRules } from "../services/review-rules.ts";
+import { AUTO_HIDDEN, reviewRules, tellHeld } from "../services/review-rules.ts";
 import { postSupport } from "./support.ts";
 import { REVIEW_TAG_LABEL, cleanReviewTags, parseReviewTags, reviewTagsValue } from "../../shared/review-tags.ts";
 
@@ -583,7 +583,10 @@ engage.post("/orders/:id/review", requireUser, rateLimit("review", 10, 3600), as
     .bind(order.id, shop.id, order.customer_id, rating, body, reviewTagsValue(tags), t, held ? t : null, held ? AUTO_HIDDEN : null)
     .run();
   if (!r.meta.changes) return c.json({ error: "รีวิวออเดอร์นี้ไปแล้ว" }, 409);
-  if (held) return c.json({ ok: true });
+  if (held) {
+    c.executionCtx.waitUntil(tellHeld(c.env, shop.id, order.code));
+    return c.json({ ok: true });
+  }
   await c.env.DB.prepare("UPDATE shops SET rating_sum = rating_sum + ?, rating_count = rating_count + 1 WHERE id = ?").bind(rating, shop.id).run();
   c.executionCtx.waitUntil(
     notify(c.env, shop.owner_id, {
