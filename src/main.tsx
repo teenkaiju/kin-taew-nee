@@ -218,6 +218,8 @@ function Gate({ path }: { path: string }) {
   const needs = me?.user ? me.needs : undefined;
   if (!needs) return null;
   if (path === "/privacy" || path === "/terms" || path.startsWith("/login") || path.startsWith("/admin")) return null;
+  // บิลจากลิงก์: ใครก็เปิดได้ ล็อกอินบัญชีไหนอยู่ก็ไม่เกี่ยว
+  if (path.startsWith("/shop/bill/")) return null;
   if (path === "/shop" || path.startsWith("/shop/")) return needs.shop_terms ? <TermsPage kind="shop" /> : null;
   if (needs.terms) return <TermsPage kind="customer" mode={needs.terms} />;
   if (needs.profile) return <ProfilePage />;

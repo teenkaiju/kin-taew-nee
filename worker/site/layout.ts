@@ -19,8 +19,8 @@ export const keep = (...parts: string[]) => parts.map((p) => `<span class="keep"
 export const ORDER_URL = SITE_ORIGINS.customer;
 export const SHOP_URL = SITE_ORIGINS.shop;
 export const JOIN_URL = `${SITE_ORIGINS.shop}/shop/register`;
-/** เติม Token และดูบิลค่าบริการ · ยังไม่ล็อกอินจะถามก่อนแล้วกลับมาหน้านี้ · เปลี่ยนที่เดียวเมื่อมีเว็บเติม Token แยก */
-export const TOKEN_URL = `${SITE_ORIGINS.shop}/shop/tokens`;
+/** เว็บเติม Token และจ่ายค่าบริการ · ยังไม่ล็อกอินจะถามก่อนแล้วกลับมาหน้านี้ */
+export const TOKEN_URL = `${SITE_ORIGINS.shop}/shop/pay`;
 
 const NAV: [string, string][] = [
   ["/web", "หน้าแรก"],

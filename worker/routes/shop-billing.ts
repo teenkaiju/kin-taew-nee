@@ -15,7 +15,7 @@ import { bkkDate, slipCheck, slipDate, slipDateMatches } from "../../shared/slip
 import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
 import { seal } from "../lib/vault.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
-import { approveTopup } from "../services/billing.ts";
+import { approveTopup, type PlatformFee } from "../services/billing.ts";
 import { invitedShops, refCodeOf } from "../services/referral.ts";
 
 const billing = new Hono<AppEnv>();
@@ -141,16 +141,38 @@ billing.get("/tokens", async (c) => {
 });
 
 // ---------- บิลค่าบริการ (เว็บร้านค้าเท่านั้น) ----------
-/** ลิงก์จ่ายบิลที่ค้าง · แยกจาก /tokens เพราะแอปมือถือต้องไม่ได้ลิงก์จ่ายเงิน */
+/** ลิงก์จ่ายบิลที่ค้างและประวัติบิล · แยกจาก /tokens เพราะแอปมือถือต้องไม่ได้ลิงก์จ่ายเงิน */
 billing.get("/bills", async (c) => {
   const s = await approvedShop(c);
   if (!s) return c.json({ error: "ร้านต้องได้รับอนุมัติก่อน" }, 403);
   const { results } = await c.env.DB.prepare(
-    "SELECT id, month, pay_token FROM platform_fees WHERE shop_id = ? AND status IN ('unpaid', 'overdue') AND pay_token IS NOT NULL ORDER BY month"
+    `SELECT id, month, completed_orders, fee, status, free, due_at, paid_at, slip_status, admin_note, bill_no, pay_token
+     FROM platform_fees WHERE shop_id = ? ORDER BY month DESC LIMIT 36`
   )
     .bind(s.id)
-    .all<{ id: string; month: string; pay_token: string }>();
-  return c.json({ bills: results.map((b) => ({ id: b.id, month: b.month, path: `/shop/bill/${b.pay_token}` })) });
+    .all<PlatformFee>();
+  const path = (b: PlatformFee) => (b.pay_token ? `/shop/bill/${b.pay_token}` : null);
+  return c.json({
+    // บิลที่ค้าง เก่าสุดก่อน
+    bills: results
+      .filter((b) => b.pay_token && (b.status === "unpaid" || b.status === "overdue"))
+      .map((b) => ({ id: b.id, month: b.month, path: path(b) }))
+      .reverse(),
+    history: results.map((b) => ({
+      id: b.id,
+      month: b.month,
+      no: b.bill_no,
+      orders: b.completed_orders,
+      fee: b.fee,
+      status: b.status,
+      free: !!b.free,
+      due_at: b.due_at,
+      paid_at: b.paid_at,
+      slip_status: b.slip_status,
+      note: b.slip_status === "rejected" ? b.admin_note : null,
+      path: path(b),
+    })),
+  });
 });
 
 // ---------- เติม Token ----------
