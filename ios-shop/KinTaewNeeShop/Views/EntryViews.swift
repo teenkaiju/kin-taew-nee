@@ -618,7 +618,7 @@ private struct SignupCodeField: View {
             g.code = value
             if !Task.isCancelled { state = .good(g) }
         } catch {
-            if !Task.isCancelled { state = .bad(userMessage(error)) }
+            if !Task.isCancelled { state = userMessage(error).map { .bad($0) } ?? .idle }
         }
     }
 }
