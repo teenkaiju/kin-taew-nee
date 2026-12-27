@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeD1 } from "./helpers/d1.ts";
 import { siteFetch } from "../../worker/site/index.ts";
+import { shopsOfDay } from "../../worker/site/pages.ts";
 import { seoFetch } from "../../worker/site/seo.ts";
 import { siteNameLd } from "../../shared/site-name.ts";
 import type { Env } from "../../worker/types.ts";
@@ -62,4 +63,22 @@ test("web, sitemap and menu pages agree on public shops and escape names", async
   assert.doesNotMatch(await xml(), /restaurants\/ok/);
   assert.match(await (await siteFetch(req("/web/restaurants"), env)).text(), /noindex/);
   assert.doesNotMatch(await xml(), /web\/restaurants/);
+});
+
+test("หน้าแรกโชว์ 3 ร้าน สลับทุกวัน ทุกร้านได้ขึ้นเท่ากัน", () => {
+  const day = 86400;
+  const midnight = 20_000 * day - 7 * 3600; // เที่ยงคืนเวลาไทย
+  assert.deepEqual(shopsOfDay(["a", "b", "c"], midnight), ["a", "b", "c"]);
+  for (const n of [4, 5, 6, 7]) {
+    const all = Array.from({ length: n }, (_, i) => i);
+    const seen = new Map<number, number>();
+    for (let d = 0; d < n; d++) {
+      const pick = shopsOfDay(all, midnight + d * day);
+      assert.equal(new Set(pick).size, 3);
+      assert.deepEqual(pick, shopsOfDay(all, midnight + d * day + day - 1), "ทั้งวันเป็นชุดเดิม");
+      for (const x of pick) seen.set(x, (seen.get(x) ?? 0) + 1);
+    }
+    assert.deepEqual(new Set(seen.values()), new Set([3]));
+    assert.equal(seen.size, n);
+  }
 });
