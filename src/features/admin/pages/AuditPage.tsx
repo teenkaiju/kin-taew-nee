@@ -156,7 +156,7 @@ export default function AuditPage() {
                 return (
                   <tr key={r.id}>
                     <td className="nw">{dayTime(r.created_at)}</td>
-                    <td>{r.admin_name ?? "–"}</td>
+                    <td className="nw">{r.admin_name ?? "–"}</td>
                     <td>
                       <span className={`adm-tag ${TONE[k] ?? ""}`}>{t(AUDIT_KIND[k])}</span>
                     </td>

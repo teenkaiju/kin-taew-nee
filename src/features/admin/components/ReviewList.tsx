@@ -8,8 +8,8 @@ import { t } from "@/lib/i18n.ts";
 import { toast } from "@/lib/motion.tsx";
 import { REVIEW_TAG_LABEL, type ReviewTag } from "@shared/review-tags.ts";
 import { whenTH } from "../lib/format.ts";
-import { Icon } from "./AdminLayout.tsx";
 import { ask } from "./Ask.tsx";
+import { SuggestInput } from "./SuggestInput.tsx";
 import { Loading } from "./Skeleton.tsx";
 
 export type Review = {
@@ -107,16 +107,14 @@ export function ReviewList({ shop, onSummary }: { shop?: string; onSummary?: (s:
   return (
     <section className="stack" style={{ gap: 12 }}>
       <div className="adm-filterbar">
-        <label className="adm-bigsearch sm">
-          <Icon name="search" size={20} />
-          <input
-            type="search"
-            value={q}
-            aria-label={t("ค้นหารีวิว")}
-            placeholder={shop ? t("ชื่อลูกค้า หรือคำในรีวิว") : t("ชื่อร้าน ชื่อลูกค้า หรือคำในรีวิว")}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </label>
+        <SuggestInput
+          value={q}
+          label={t("ค้นหารีวิว")}
+          placeholder={shop ? t("ชื่อลูกค้า หรือคำในรีวิว") : t("ชื่อร้าน ชื่อลูกค้า หรือคำในรีวิว")}
+          kinds={shop ? "user" : "shop,user"}
+          onChange={setQ}
+          onPick={(g) => setQ(g.text)}
+        />
         <div className="adm-chips" role="group" aria-label={t("กรองรีวิว")}>
           {FILTERS.map(([k, label, c]) => (
             <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)}>

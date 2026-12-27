@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { match } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
@@ -42,6 +42,8 @@ import { AdminLayout, type Counts } from "./components/AdminLayout.tsx";
 import type { LaunchItem, Todo } from "./components/Overview.tsx";
 import { SECTIONS } from "./lib/sections.ts";
 import type { Task } from "./lib/tasks.ts";
+import { useChatSocket } from "@/lib/chat-socket.ts";
+import { INBOX_EVENT } from "./lib/inbox.ts";
 import { usePolling } from "@/lib/polling.ts";
 import { locale, t } from "@/lib/i18n.ts";
 
@@ -91,6 +93,16 @@ export default function AdminApp({ path }: { path: string }) {
     if (allowed) load();
   }, [allowed, load, path]);
   usePolling(load, 60000, allowed);
+
+  // มีร้านหรือลูกค้าทักมา: รายการแชทขึ้นทันที ตัวเลขในเมนูตามมาในไม่กี่วินาที
+  const late = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useChatSocket("/admin/support-live/ws", allowed && !me?.demo_admin, (ev) => {
+    if (ev.t !== "changed") return;
+    dispatchEvent(new Event(INBOX_EVENT));
+    clearTimeout(late.current);
+    late.current = setTimeout(load, 1500);
+  });
+  useEffect(() => () => clearTimeout(late.current), []);
 
   if (!me) return <Loading />;
   if (!me.user) return <AdminLogin />;

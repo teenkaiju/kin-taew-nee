@@ -1,9 +1,9 @@
-/** ห้องถามก่อนสั่ง (ไม่ผูกออเดอร์): ใช้ทั้งลูกค้า /s/:id/ask และร้าน · ดึงซ้ำทุก 5 วินาทีตอนเปิดห้อง */
+/** ห้องถามก่อนสั่ง (ไม่ผูกออเดอร์): ใช้ทั้งลูกค้า /s/:id/ask และร้าน · ข้อความใหม่ขึ้นทันทีผ่านสายสด */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, timeTH } from "@/lib/api.ts";
 import { dayLabel, kcIcon } from "@/components/ChatPanel.tsx";
-import { Receipt, receiptMarks, sameGroup } from "@/components/ChatBits.tsx";
-import { usePolling } from "@/lib/polling.ts";
+import { Receipt, receiptMarks, sameGroup, Sending } from "@/components/ChatBits.tsx";
+import { useLiveRoom } from "@/lib/chat-socket.ts";
 import { haptic } from "@/lib/haptics.ts";
 import { t } from "@/lib/i18n.ts";
 
@@ -42,6 +42,8 @@ export function AskRoom({
   const [data, setData] = useState<AskData | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  /** ข้อความที่กำลังส่ง: ขึ้นในห้องทันที */
+  const [ghost, setGhost] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const heard = useRef<string | null>(null);
@@ -64,24 +66,27 @@ export function AskRoom({
   useEffect(() => {
     load();
   }, [load]);
-  usePolling(load, 5_000);
+  useLiveRoom(`${path}/ws`, load);
   const n = data?.messages.length;
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [n]);
+  }, [n, ghost]);
 
   async function send(body: string) {
     if (!body || busy) return;
     setBusy(true);
     setError(null);
+    setText("");
+    setGhost(body);
     try {
       await api(sendPath, { method: "POST", json: { body } });
-      setText("");
       await load();
     } catch (e: any) {
+      setText((v) => v || body);
       haptic("warning");
       setError(t(e.message));
     } finally {
+      setGhost(null);
       setBusy(false);
     }
   }
@@ -120,6 +125,7 @@ export function AskRoom({
           );
           return out;
         })}
+        {ghost && <Sending body={ghost} />}
       </div>
       {error && (
         <p className="kc-err" role="alert">

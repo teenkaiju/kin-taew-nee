@@ -14,14 +14,17 @@ final class ChatSocket: ObservableObject {
     @Published private(set) var connected = false
     var onSignal: (@MainActor (Signal) -> Void)?
 
-    private var orderId: String?
+    private var path: String?
     private var task: URLSessionWebSocketTask?
     private var loop: Task<Void, Never>?
     private var wait: UInt64 = 1
     private var fails = 0
 
-    func start(orderId: String) {
-        self.orderId = orderId
+    func start(orderId: String) { start(path: "/orders/\(orderId)/ws") }
+
+    /// ห้องอื่นที่ไม่ใช่ออเดอร์ (แชททีมงาน ถามก่อนสั่ง) · path = ที่อยู่ของสายใต้ apiBase
+    func start(path: String) {
+        self.path = path
         guard loop == nil else { return }
         wait = 1
         loop = Task { [weak self] in await self?.run() }
@@ -43,8 +46,8 @@ final class ChatSocket: ObservableObject {
     }
 
     private func run() async {
-        while !Task.isCancelled, let orderId, fails < 6 {
-            await connectOnce(orderId)
+        while !Task.isCancelled, let path, fails < 6 {
+            await connectOnce(path)
             if Task.isCancelled { break }
             try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
             wait = min(wait * 2, 30)
@@ -52,8 +55,8 @@ final class ChatSocket: ObservableObject {
         loop = nil
     }
 
-    private func connectOnce(_ orderId: String) async {
-        let http = Config.apiBase.absoluteString + "/orders/\(orderId)/ws"
+    private func connectOnce(_ path: String) async {
+        let http = Config.apiBase.absoluteString + path
         guard let url = URL(string: http.replacingOccurrences(of: "https://", with: "wss://").replacingOccurrences(of: "http://", with: "ws://")) else { return }
         var req = URLRequest(url: url)
         if let token = await APIClient.shared.tokens.validAccessToken() {
@@ -95,5 +98,41 @@ final class ChatSocket: ObservableObject {
             default: break
             }
         }
+    }
+}
+
+/// ห้องที่โหลดใหม่ทันทีเมื่อมีของใหม่: สายสด + ดึงสำรอง (ต่อสายอยู่ 20 วินาที · ไม่มีสาย 4 วินาที) · ออกจากหน้า/แอป = ปิดสาย
+private struct LiveRoom: ViewModifier {
+    let path: String
+    let enabled: Bool
+    let load: @MainActor () async -> Void
+    @StateObject private var live = ChatSocket()
+    @State private var signals = 0
+    @Environment(\.scenePhase) private var phase
+
+    private var on: Bool { enabled && phase != .background }
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: "\(path)|\(on)") {
+                guard on else { return }
+                live.onSignal = { if $0 != .typing { signals += 1 } }
+                live.start(path: path)
+                defer { live.stop() }
+                while !Task.isCancelled {
+                    await load()
+                    let from = Date()
+                    let seen = signals
+                    while !Task.isCancelled, signals == seen, Date().timeIntervalSince(from) < (live.connected ? 20 : 4) {
+                        try? await Task.sleep(nanoseconds: 150_000_000)
+                    }
+                }
+            }
+    }
+}
+
+extension View {
+    func liveRoom(_ path: String, enabled: Bool = true, load: @escaping @MainActor () async -> Void) -> some View {
+        modifier(LiveRoom(path: path, enabled: enabled, load: load))
     }
 }

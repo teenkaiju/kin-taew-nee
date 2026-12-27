@@ -1,6 +1,7 @@
 /**
  * แชทชั่วคราวต่อออเดอร์ · แจ้งเตือน Push · รีวิว · ค้นหาเมนูข้ามร้าน — mount ที่ /
  */
+import { openRoom } from "../services/live-room.ts";
 import { searchFood, suggestFood } from "../../shared/food-search.ts";
 import { foodIndex } from "../services/food-index.ts";
 import { maskBadWords } from "../../shared/clean-words.ts";
@@ -228,19 +229,10 @@ engage.post("/orders/:id/typing", requireUser, async (c) => {
  * - ออเดอร์ปิดแล้ว/ไม่มีห้อง = 409/503 แอปดึงแบบเดิมต่อ
  */
 engage.get("/orders/:id/ws", requireUser, async (c) => {
-  if (c.req.header("Upgrade")?.toLowerCase() !== "websocket") return c.json({ error: "ต้องเปิดแบบ WebSocket" }, 426);
-  const origin = c.req.header("Origin");
-  if (origin && origin !== new URL(c.req.url).origin && !isOwnOrigin(origin)) return c.json({ error: "ไม่อนุญาต" }, 403);
-  if (!c.env.CHAT) return c.json({ error: "ยังไม่เปิดแชทเรียลไทม์" }, 503);
   const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
   if (!found || found.role === "admin") return c.json({ error: "ไม่พบออเดอร์" }, 404);
   if ((await chatGate(c.env, found.order)).closed) return c.json({ error: "ออเดอร์ปิดแล้ว" }, 409);
-  const role = found.role === "shop" ? "shop" : "customer";
-  const stub = c.env.CHAT.get(c.env.CHAT.idFromName(found.order.id));
-  const res = await stub.fetch("https://chat/connect", { headers: { Upgrade: "websocket", "X-Chat-Role": role } });
-  if (!res.webSocket) return c.json({ error: "เปิดสายไม่สำเร็จ" }, 502);
-  // Response ใหม่ (หัวแก้ได้) ให้ middleware ใส่หัวความปลอดภัยได้
-  return new Response(null, { status: 101, webSocket: res.webSocket });
+  return openRoom(c, found.order.id, found.role === "shop" ? "shop" : "customer");
 });
 
 /**

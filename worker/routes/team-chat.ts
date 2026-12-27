@@ -1,3 +1,5 @@
+import { chatSignal } from "../lib/chat-signal.ts";
+import { ADMIN_INBOX, openRoom, teamRoom, teamRoomChanged } from "../services/live-room.ts";
 import { Hono } from "hono";
 import { openChatRows, sealChat } from "../lib/chat-crypt.ts";
 import type { AppEnv } from "../types.ts";
@@ -5,9 +7,20 @@ import { now, requireAdmin, requireUser } from "../services/auth.ts";
 import { notify } from "../services/notify.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
 import { rateLimit } from "../services/ratelimit.ts";
-import { cleanTeamBody, closeTeamCase, markTeamSeen, postTeamMessage, teamMessages, teamPreview, teamThreads } from "../services/team-chat.ts";
+import {
+  cleanTeamBody,
+  closeTeamCase,
+  markTeamSeen,
+  postTeamMessage,
+  teamMessages,
+  teamPreview,
+  teamThreads,
+  dropNote,
+  UNSEND_SEC,
+  UNSENT_TEXT,
+} from "../services/team-chat.ts";
 import { caseState, caseView, lastCase, rateCase } from "../services/cases.ts";
-import { getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
+import { deleteSlip, getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
 import { newId } from "../services/auth.ts";
 import { shortName } from "./engage.ts";
 
@@ -61,6 +74,8 @@ async function photo(env: AppEnv["Bindings"], userId: string, id: string) {
     : new Response("not found", { status: 404 });
 }
 
+teamChat.get("/team-chat/ws", requireUser, (c) => openRoom(c, teamRoom(c.var.user!.id), "customer"));
+
 teamChat.get("/team-chat/photos/:id", requireUser, (c) => photo(c.env, c.var.user!.id, c.req.param("id")));
 
 teamChat.post("/team-chat/cases/:no/rate", requireUser, async (c) => {
@@ -80,10 +95,13 @@ const customerOf = (env: AppEnv["Bindings"], id: string) =>
     .bind(id)
     .first<{ id: string; name: string; suspended_at: number | null; deleted_at: number | null }>();
 
+adminTeamChat.get("/team-chats/:userId/ws", (c) => openRoom(c, teamRoom(c.req.param("userId")), "team"));
+
 adminTeamChat.get("/team-chats/:userId", async (c) => {
   const u = await customerOf(c.env, c.req.param("userId"));
   if (!u) return c.json({ error: "ไม่พบผู้ใช้" }, 404);
-  const [msgs, last] = await Promise.all([teamMessages(c.env, u.id), lastCase(c.env, "customer", u.id)]);
+  const th = await c.env.DB.prepare("SELECT cleared_team FROM team_threads WHERE user_id = ?").bind(u.id).first<{ cleared_team: number }>();
+  const [msgs, last] = await Promise.all([teamMessages(c.env, u.id, th?.cleared_team), lastCase(c.env, "customer", u.id)]);
   if (msgs.length) await markTeamSeen(c.env, u.id, "team", lastAt(msgs));
   return c.json({
     user: { id: u.id, name: u.name, suspended: u.suspended_at != null },
@@ -110,6 +128,37 @@ adminTeamChat.post("/team-chats/:userId/messages", async (c) => {
       })
     );
   return c.json({ ok: true, id: r.id });
+});
+
+/** ยกเลิกข้อความของทีมงานภายใน 24 ชม. */
+adminTeamChat.delete("/team-chats/:userId/messages/:mid", async (c) => {
+  const { userId, mid } = c.req.param();
+  const m = await c.env.DB.prepare(
+    "SELECT created_at, kind FROM team_messages WHERE id = ? AND user_id = ? AND sender = 'team' AND kind NOT IN ('system', 'unsent')"
+  )
+    .bind(mid, userId)
+    .first<{ created_at: number; kind: string }>();
+  if (!m) return c.json({ error: "ไม่พบข้อความนี้" }, 404);
+  if (now() - m.created_at > UNSEND_SEC) return c.json({ error: "ยกเลิกได้ภายใน 24 ชั่วโมงหลังส่ง" }, 409);
+  await c.env.DB.prepare("UPDATE team_messages SET body = ?, kind = 'unsent' WHERE id = ?")
+    .bind(await sealChat(c.env, UNSENT_TEXT), mid)
+    .run();
+  if (m.kind === "image") c.executionCtx.waitUntil(deleteSlip(c.env, `team/${userId}/${mid}`));
+  c.executionCtx.waitUntil(dropNote(c.env, userId, "team_chat", m.created_at));
+  c.set("audit", { kind: "support", target_type: "user", target_id: userId, detail: "ยกเลิกข้อความ" });
+  await teamRoomChanged(c.env, teamRoom(userId));
+  return c.json({ ok: true });
+});
+
+/** ลบแชทฝั่งทีมงาน (ลูกค้ายังเห็น) · เคสที่เปิดอยู่ปิดให้ก่อน */
+adminTeamChat.delete("/team-chats/:userId/chat", async (c) => {
+  const userId = c.req.param("userId");
+  await closeTeamCase(c.env, userId, c.var.user!.id);
+  const r = await c.env.DB.prepare("UPDATE team_threads SET cleared_team = last_at, seen_team = MAX(seen_team, last_at) WHERE user_id = ?").bind(userId).run();
+  if (!r.meta.changes) return c.json({ error: "ไม่พบแชทนี้" }, 404);
+  c.set("audit", { kind: "support", target_type: "user", target_id: userId, detail: "ลบแชทฝั่งทีมงาน" });
+  c.executionCtx.waitUntil(chatSignal(c.env, ADMIN_INBOX, { t: "changed" }));
+  return c.json({ ok: true });
 });
 
 const TEAM_PHOTO_MAX = 60;
@@ -158,14 +207,15 @@ const NOTE_OF = {
   customer: "SELECT 1 AS ok FROM users WHERE id = ?1",
   case: "SELECT 1 AS ok FROM disputes WHERE id = ?1 UNION ALL SELECT 1 FROM chat_reports WHERE id = ?1",
 };
+const auditNote = (side: string) => (side === "shop" ? "shop" : side === "case" ? "dispute" : "user");
 const sideOf = (s: string) => (Object.hasOwn(NOTE_OF, s) ? (s as keyof typeof NOTE_OF) : null);
 async function notes(env: AppEnv["Bindings"], side: string, ref: string) {
   const { results } = await env.DB.prepare(
-    "SELECT n.id, n.body, n.created_at, u.name AS who FROM chat_notes n LEFT JOIN users u ON u.id = n.admin_id WHERE n.side = ? AND n.ref_id = ? ORDER BY n.created_at DESC LIMIT 50"
+    "SELECT n.id, n.body, n.created_at, n.pinned, u.name AS who FROM chat_notes n LEFT JOIN users u ON u.id = n.admin_id WHERE n.side = ? AND n.ref_id = ? ORDER BY n.pinned DESC, n.created_at DESC LIMIT 50"
   )
     .bind(side, ref)
-    .all<{ id: string; body: string; created_at: number; who: string | null }>();
-  return (await openChatRows(env, results, "body")).map((n) => ({ ...n, who: shortName(n.who ?? "แอดมิน") }));
+    .all<{ id: string; body: string; created_at: number; pinned: number; who: string | null }>();
+  return (await openChatRows(env, results, "body")).map((n) => ({ ...n, pinned: !!n.pinned, who: shortName(n.who ?? "แอดมิน") }));
 }
 adminTeamChat.get("/chat-notes/:side/:id", async (c) => {
   const side = sideOf(c.req.param("side"));
@@ -175,15 +225,35 @@ adminTeamChat.post("/chat-notes/:side/:id", async (c) => {
   const side = sideOf(c.req.param("side"));
   const ref = c.req.param("id");
   if (!side) return c.json({ error: "ไม่พบห้องนี้" }, 404);
-  const body = cleanTeamBody((await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>)).body);
+  const input = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
+  const body = cleanTeamBody(input.body);
   if (!body) return c.json({ error: "พิมพ์โน้ตก่อน" }, 400);
   const there = await c.env.DB.prepare(NOTE_OF[side]).bind(ref).first();
   if (!there) return c.json({ error: "ไม่พบห้องนี้" }, 404);
-  await c.env.DB.prepare("INSERT INTO chat_notes (id, side, ref_id, admin_id, body, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(newId(), side, ref, c.var.user!.id, await sealChat(c.env, body), now())
+  await c.env.DB.prepare("INSERT INTO chat_notes (id, side, ref_id, admin_id, body, created_at, pinned) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .bind(newId(), side, ref, c.var.user!.id, await sealChat(c.env, body), now(), input.pinned === true ? 1 : 0)
     .run();
-  c.set("audit", { kind: "support", target_type: side === "shop" ? "shop" : side === "case" ? "dispute" : "user", target_id: ref, detail: "เขียนโน้ตทีมงาน" });
+  c.set("audit", { kind: "support", target_type: auditNote(side), target_id: ref, detail: "เขียนโน้ตทีมงาน" });
   return c.json({ notes: await notes(c.env, side, ref) });
+});
+
+/** ปักหมุด/เอาหมุดออก { pinned } · ทีมงานทุกคนทำได้ */
+adminTeamChat.post("/chat-notes/:side/:id/:note/pin", async (c) => {
+  const { side, id, note } = c.req.param();
+  const pinned = (await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>)).pinned === true;
+  const r = await c.env.DB.prepare("UPDATE chat_notes SET pinned = ? WHERE id = ? AND side = ? AND ref_id = ?")
+    .bind(pinned ? 1 : 0, note, side, id)
+    .run();
+  if (!r.meta.changes) return c.json({ error: "ไม่พบโน้ตนี้" }, 404);
+  c.set("audit", { kind: "support", target_type: auditNote(side), target_id: id, detail: pinned ? "ปักหมุดโน้ตทีมงาน" : "เอาหมุดโน้ตทีมงานออก" });
+  return c.json({ notes: await notes(c.env, side, id) });
+});
+adminTeamChat.delete("/chat-notes/:side/:id/:note", async (c) => {
+  const { side, id, note } = c.req.param();
+  const r = await c.env.DB.prepare("DELETE FROM chat_notes WHERE id = ? AND side = ? AND ref_id = ?").bind(note, side, id).run();
+  if (!r.meta.changes) return c.json({ error: "ไม่พบโน้ตนี้" }, 404);
+  c.set("audit", { kind: "support", target_type: auditNote(side), target_id: id, detail: "ลบโน้ตทีมงาน" });
+  return c.json({ notes: await notes(c.env, side, id) });
 });
 
 adminTeamChat.post("/team-chats/:userId/close", async (c) => {

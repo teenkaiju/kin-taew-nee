@@ -1,6 +1,8 @@
 import type { Env } from "../types.ts";
 import { openChat, openChatRows, sealChat } from "../lib/chat-crypt.ts";
+import { chatSignal } from "../lib/chat-signal.ts";
 import { newId } from "./auth.ts";
+import { askRoom } from "./live-room.ts";
 
 /** ลูกค้าทักร้านก่อนสั่ง: ห้องละ 1 คู่ ลูกค้า–ร้าน ไม่ผูกกับออเดอร์ (docs/PRODUCT-RULES.md) */
 export const ASK_KEEP_SEC = 3 * 86400;
@@ -46,8 +48,10 @@ export async function askMessages(env: Env, chat: AskChat, me: AskSender) {
 }
 
 /** เปิดห้อง = อ่านแล้วถึงข้อความล่าสุด */
-export const markAskSeen = (env: Env, chat: AskChat, who: AskSender) =>
-  env.DB.prepare(`UPDATE ask_chats SET seen_${who} = MAX(seen_${who}, last_at) WHERE id = ?`).bind(chat.id).run();
+export async function markAskSeen(env: Env, chat: AskChat, who: AskSender) {
+  await env.DB.prepare(`UPDATE ask_chats SET seen_${who} = MAX(seen_${who}, last_at) WHERE id = ?`).bind(chat.id).run();
+  await chatSignal(env, askRoom(chat.shop_id, chat.customer_id), { t: "seen", role: who }, who);
+}
 
 /** ลบแชทฝั่งตัวเอง: อีกฝั่งยังเห็น · ทักใหม่ = ห้องกลับมาเฉพาะข้อความใหม่ */
 export const clearAsk = (env: Env, chat: AskChat, who: AskSender) =>
@@ -89,6 +93,7 @@ export async function postAsk(env: Env, shopId: string, customerId: string, send
       ...(reply ? [t + 1, t, t, id] : [t, t, id])
     ),
   ]);
+  await chatSignal(env, askRoom(shopId, customerId), { t: "changed" });
   const peer = sender === "customer" ? "shop" : "customer";
   const waiting = live
     ? await env.DB.prepare("SELECT 1 AS x FROM ask_messages WHERE chat_id = ? AND sender = ? AND created_at > ? AND id <> ? LIMIT 1")

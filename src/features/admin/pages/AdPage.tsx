@@ -1,4 +1,4 @@
-/** สถิติโฆษณา: ตารางรวมในแท็บโฆษณา (AdStats) และหน้าโฆษณารายตัว (แคนวาส AD-Ad) */
+/** สถิติโฆษณา: รายการในแท็บโฆษณา (AdList) และหน้าโฆษณารายตัว (แคนวาส AD-Ad) */
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
@@ -29,68 +29,74 @@ const per = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 const kindName = (k: Ad["kind"]) => (k === "banner" ? t("แบนเนอร์") : t("การ์ดในรายการ"));
 const state = (a: Ad): [string, string] => (a.review === "pending" ? ["warn", t("รอตรวจรูป")] : a.live ? ["ok", t("ขึ้นอยู่")] : ["", t("จบแล้ว")]);
 
-export function AdStats() {
-  const [d, setD] = useState<{ days: number; sum: Record<"people" | "tapped" | "ordered" | "views" | "tokens", number>; ads: Ad[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    api<any>("/admin/ads")
-      .then(setD)
-      .catch((e) => setError(e.message));
-  }, []);
-  if (!d) return error ? <ErrorBox message={error} /> : <Loading kind="table" />;
+/** วันที่เริ่มนับเป็นจำนวนคน (migration 0059) */
+const COUNT_FROM = Date.parse("2026-12-27T00:00:00+07:00") / 1000;
+
+type Row = Ad & { today: number; budget: number; billing: string; ends_at: number | null; image_url: string | null };
+export type AdSum = { days: number; sum: Record<"people" | "tapped" | "ordered" | "views" | "tokens", number>; ads: Row[] };
+
+/** รายการโฆษณา: กำลังขึ้น (รวมรอตรวจ) หรือจบแล้ว · กดทั้งแถวเพื่อดูรายละเอียดและหยุดโฆษณา */
+export function AdList({ d, ended }: { d: AdSum; ended: boolean }) {
   const s = d.sum;
+  const ads = d.ads.filter((a) => a.review !== "pending" && !!a.live !== ended);
   return (
     <>
-      <div className="adm-stats">
-        <Num v={s.people} label={t("คนเห็น")} sub={t("เห็นรวม {0} ครั้ง", { 0: n(s.views) })} />
-        <Num v={s.tapped} label={t("กดดูร้าน")} sub={t("{0} จาก 100 คนที่เห็น", { 0: per(s.tapped, s.people) })} />
-        <Num v={s.ordered} label={t("สั่งต่อ")} sub={t("{0} จาก 100 คนที่กด", { 0: per(s.ordered, s.tapped) })} />
-        <Num v={s.tokens} label={t("Token ที่ใช้")} sub={s.ordered ? t("{0} Token ต่อออเดอร์", { 0: n(Math.round(s.tokens / s.ordered)) }) : undefined} />
-      </div>
-      <section className="adm-section" aria-labelledby="ads-h">
-        <div className="adm-card-head">
-          <h2 id="ads-h">{t("โฆษณาทั้งหมด 30 วัน")}</h2>
-          <span className="adm-help">{t("กดชื่อร้านเพื่อดูรายละเอียด")}</span>
-        </div>
-        {!d.ads.length ? (
-          <div className="empty">{t("ยังไม่มีร้านลงโฆษณา")}</div>
-        ) : (
-          <div className="adm-tbl-wrap">
-            <table className="adm-tbl">
-              <thead>
-                <tr>
-                  <th scope="col">{t("ร้าน")}</th>
-                  <th scope="col">{t("ชนิด")}</th>
-                  <th scope="col">{t("คนเห็น")}</th>
-                  <th scope="col">{t("กด")}</th>
-                  <th scope="col">{t("สั่ง")}</th>
-                  <th scope="col">Token</th>
-                  <th scope="col">{t("สถานะ")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.ads.map((a) => (
-                  <tr key={`${a.kind}-${a.id}`}>
-                    <td>
-                      <Link href={`/admin/ad/${a.kind}/${a.id}`} className="adm-name">
-                        {a.shop_name}
-                      </Link>
-                    </td>
-                    <td className="nw">{kindName(a.kind)}</td>
-                    <td>{n(a.people)}</td>
-                    <td>{n(a.tapped)}</td>
-                    <td>{n(a.ordered)}</td>
-                    <td>{n(a.tokens)}</td>
-                    <td>
-                      <span className={`adm-tag ${state(a)[0]}`}>{state(a)[1]}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {!ended &&
+        (s.people ? (
+          <div className="adm-stats">
+            <Num v={s.people} label={t("คนเห็น")} sub={t("ใน {0} วัน", { 0: d.days })} />
+            <Num v={s.tapped} label={t("คนกดดูร้าน")} sub={t("{0} จาก 100 คนที่เห็น", { 0: per(s.tapped, s.people) })} />
+            <Num v={s.ordered} label={t("คนสั่ง")} sub={t("{0} จาก 100 คนที่กด", { 0: Math.min(100, per(s.ordered, s.tapped)) })} />
+            <Num v={s.tokens} label={t("Token ที่ร้านใช้")} sub={s.ordered ? t("{0} Token ต่อคนสั่ง", { 0: n(Math.round(s.tokens / s.ordered)) }) : undefined} />
           </div>
-        )}
-      </section>
+        ) : (
+          <div className="adm-note">
+            {t("ยังไม่มีตัวเลขเป็นจำนวนคน เพิ่งเริ่มนับ {0}", { 0: dayMonth(COUNT_FROM) })}
+            {s.views > 0 && ` · ${t("30 วันนี้โฆษณาขึ้นจอไปแล้ว {0} ครั้ง", { 0: n(s.views) })}`}
+          </div>
+        ))}
+      {!ads.length ? (
+        <div className="empty">{ended ? t("ไม่มีโฆษณาที่จบใน 30 วันนี้") : t("ตอนนี้ไม่มีโฆษณาขึ้นอยู่")}</div>
+      ) : (
+        <ul className="adm-ads">
+          {ads.map((a) => (
+            <li key={`${a.kind}-${a.id}`}>
+              <Link href={`/admin/ad/${a.kind}/${a.id}`}>
+                <span className={`pic ${a.kind === "card" ? "sq" : ""}`}>{a.image_url && <img src={a.image_url} alt="" loading="lazy" />}</span>
+                <span className="who">
+                  <strong>{a.shop_name}</strong>
+                  <span>{a.kind === "banner" ? t("แบนเนอร์หน้าแรก") : t("การ์ดบนสุดของรายการร้าน")}</span>
+                </span>
+                <span className="nums">
+                  {a.people || a.ordered ? (
+                    <>
+                      <span>
+                        <b>{n(a.people)}</b> {t("คนเห็น")}
+                      </span>
+                      <span>
+                        <b>{n(a.tapped)}</b> {t("กดดู")}
+                      </span>
+                      <span>
+                        <b>{n(a.ordered)}</b> {t("สั่ง")}
+                      </span>
+                    </>
+                  ) : (
+                    <span>{a.views ? t("ขึ้นจอ {0} ครั้ง", { 0: n(a.views) }) : t("ยังไม่มีคนเห็น")}</span>
+                  )}
+                </span>
+                <span className="cost">
+                  {ended
+                    ? t("ใช้ไป {0} Token", { 0: n(a.tokens) })
+                    : a.billing === "flat"
+                      ? a.ends_at && t("เหมาถึง {0}", { 0: dayMonth(a.ends_at) })
+                      : t("วันนี้ใช้ {0} จาก {1} Token", { 0: n(a.today), 1: n(a.budget) })}
+                </span>
+                <Icon name="chevR" size={20} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }

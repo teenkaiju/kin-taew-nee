@@ -8,7 +8,7 @@ import { toast } from "@/lib/motion.tsx";
 import { useNarrow } from "@/lib/use-narrow.ts";
 import { Blank } from "../components/Blank.tsx";
 import { ReviewDecide } from "../components/ReviewDecide.tsx";
-import { Notes } from "../components/ChatTools.tsx";
+import { TeamNotes } from "../components/TeamNotes.tsx";
 import { span } from "../components/Overview.tsx";
 import { PageHead } from "../components/AdminLayout.tsx";
 import { AutoChecks, OUTCOME, SlipBox, askEvidence, loadDisputes, resolveDispute, type Dispute, type Overdue } from "../components/DisputeParts.tsx";
@@ -353,12 +353,7 @@ export default function DisputesPage({ report, onDone }: { report?: string; onDo
         ) : (
           d && disputeCard(d)
         )}
-        {x.tab !== "overdue" && (
-          <section className="adm-card" aria-label={t("โน้ตทีมงาน")}>
-            <span className="adm-sub-title">{t("โน้ตทีมงาน")}</span>
-            <Notes side="case" id={id} />
-          </section>
-        )}
+        {x.tab !== "overdue" && <TeamNotes side="case" id={id} />}
       </div>
     );
   };

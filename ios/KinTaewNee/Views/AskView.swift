@@ -49,12 +49,7 @@ struct AskView: View {
             ForEach(Safety.reasons, id: \.self) { r in Button(r) { Task { await report(r) } } }
         } message: { Text("ทีมงานจะเห็นข้อความล่าสุดในห้องนี้ ร้านไม่รู้ว่าใครแจ้ง") }
         .alert("ส่งเรื่องแล้ว", isPresented: $reported) { Button("ตกลง") {} } message: { Text("ขอบคุณที่แจ้ง ผู้ดูแลจะตรวจข้อความนี้") }
-        .task(id: session.user?.id) {
-            while !Task.isCancelled, session.isLoggedIn {
-                await load()
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
-            }
-        }
+        .liveRoom("/shops/\(shopId)/ask/ws", enabled: session.isLoggedIn) { await load() }
         .sensoryFeedback(.impact(weight: .light), trigger: sentCount)
         .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
     }

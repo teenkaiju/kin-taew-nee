@@ -12,6 +12,7 @@ import { toast } from "@/lib/motion.tsx";
 import { DAY_EN, DAY_TH, slotsText, type Hours } from "@shared/hours.ts";
 import { ask } from "../components/Ask.tsx";
 import { KIND, OUTCOME, type Dispute } from "../components/DisputeParts.tsx";
+import { TeamNotes } from "../components/TeamNotes.tsx";
 import { Icon, Note } from "../components/AdminLayout.tsx";
 import { dayMonth, whenTH } from "../lib/format.ts";
 import { HoldForm, HoldTag, monthYear, type Hold } from "./AllShopsPage.tsx";
@@ -224,6 +225,7 @@ function Info({ d }: { d: Data }) {
   ];
   return (
     <>
+      <TeamNotes side="shop" id={s.id} />
       <div className="adm-stats">
         {BIG.map(([v, k, sub]) => (
           <div key={k} className="adm-stat">

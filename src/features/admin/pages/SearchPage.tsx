@@ -12,6 +12,8 @@ type Found = {
   shops: { id: string; name: string; cuisine: string | null; status: string }[];
   users: { id: string; name: string; email: string; suspended: number }[];
   order: { code: string; shop_name: string } | null;
+  /** ไม่เจอตรงตัว ผลนี้เดาจากคำที่ใกล้เคียง */
+  guessed?: boolean;
 };
 const NONE: Found = { shops: [], users: [], order: null };
 
@@ -96,6 +98,7 @@ export default function SearchPage() {
           </button>
         </Blank>
       )}
+      {found.guessed && <span className="adm-muted">{t("ไม่เจอตรงตัว อาจหมายถึง")}</span>}
       {found.order && (
         <section className="adm-results">
           <h2>{t("ออเดอร์")}</h2>

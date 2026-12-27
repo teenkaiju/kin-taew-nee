@@ -11,6 +11,7 @@ import { BACKUP_KEEP_DAYS } from "@shared/backup.ts";
 import { APP_PLATFORMS, STORE_HOSTS, STORE_URL_MAX, type AppPlatform, type AppVersions, type MinVersionApp } from "@shared/app-version.ts";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
 import { ask } from "../components/Ask.tsx";
+import { SetGroup, SetRow } from "../components/SetRow.tsx";
 
 type History = { created_at: number; detail: string; admin_name: string | null };
 
@@ -67,33 +68,33 @@ export default function SystemPage() {
   }
 
   return (
-    <div className="stack" style={{ gap: 16, maxWidth: 640 }}>
+    <div className="stack" style={{ gap: 28, maxWidth: 760 }}>
       <PageHead title={t("สถานะระบบ")} />
       <ErrorBox message={error} />
       {!m ? (
         <Loading />
       ) : (
-        <section className="adm-card" aria-labelledby="maint-h">
-          <div className="adm-card-head">
-            <h2 id="maint-h">{t("โหมดปิดปรับปรุง")}</h2>
-            {m.on ? <span className="adm-tag warn">{t("ปิดรับออเดอร์อยู่")}</span> : <span className="adm-tag ok">{t("ระบบเปิดปกติ")}</span>}
-          </div>
-          {m.on ? (
-            <>
-              <Note tone="warn" icon="warn">
-                {m.until ? t("ปิดรับออเดอร์ใหม่ถึง {0} แล้วเปิดเองอัตโนมัติ", { 0: dayTime(m.until) }) : t("ปิดรับออเดอร์ใหม่จนกว่าแอดมินจะเปิด")}
-                {m.note ? ` · ${m.note}` : ""}
-              </Note>
-              <div className="adm-actions">
+        <SetGroup title={t("รับออเดอร์")}>
+          <SetRow
+            title={t("โหมดปิดปรับปรุง")}
+            value={
+              !m.on
+                ? t("ปิดอยู่ ระบบรับออเดอร์ตามปกติ")
+                : `${m.until ? t("ปิดรับออเดอร์ใหม่ถึง {0} แล้วเปิดเองอัตโนมัติ", { 0: dayTime(m.until) }) : t("ปิดรับออเดอร์ใหม่จนกว่าแอดมินจะเปิด")}${m.note ? ` · ${m.note}` : ""}`
+            }
+            warn={m.on}
+            button={t("ปิดปรับปรุง")}
+            action={
+              m.on ? (
                 <button className="btn primary" disabled={busy} onClick={turnOff}>
                   {t("เปิดรับออเดอร์")}
                 </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <span className="adm-help">{t("ใช้ตอนต้องแก้ระบบด่วน · ลูกค้าสั่งใหม่ไม่ได้ ทุกเว็บขึ้นแถบแจ้ง ออเดอร์ที่สั่งไว้แล้วทำต่อได้")}</span>
-              <div className="adm-facts" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+              ) : undefined
+            }
+          >
+            {() => (
+              <>
+                <span className="adm-help">{t("ใช้ตอนต้องแก้ระบบด่วน · ลูกค้าสั่งใหม่ไม่ได้ ทุกเว็บขึ้นแถบแจ้ง ออเดอร์ที่สั่งไว้แล้วทำต่อได้")}</span>
                 <label className="field">
                   {t("ข้อความถึงผู้ใช้ (ไม่ใส่ก็ได้)")}
                   <input
@@ -114,28 +115,29 @@ export default function SystemPage() {
                     ))}
                   </select>
                 </label>
-              </div>
-              <div className="adm-actions">
-                <button className="btn danger" disabled={busy} onClick={turnOn}>
-                  {t("เปิดปิดปรับปรุง")}
-                </button>
-                <span className="adm-help">{t("การเปิด-ปิดถูกบันทึกในบันทึกการกระทำ")}</span>
-              </div>
-            </>
-          )}
-          {history.length > 0 && (
-            <div className="stack" style={{ gap: 4 }}>
-              {history.map((h, i) => (
-                <span key={i} className="small muted">
-                  {dayTime(h.created_at)} · {h.admin_name ?? t("แอดมิน")} · {h.detail}
-                </span>
-              ))}
-            </div>
-          )}
-        </section>
+                <div className="adm-actions">
+                  <button className="btn danger" disabled={busy} onClick={turnOn}>
+                    {t("เปิดปิดปรับปรุง")}
+                  </button>
+                </div>
+                {history.length > 0 && (
+                  <div className="stack" style={{ gap: 4 }}>
+                    {history.map((h, i) => (
+                      <span key={i} className="small muted">
+                        {dayTime(h.created_at)} · {h.admin_name ?? t("แอดมิน")} · {h.detail}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </SetRow>
+        </SetGroup>
       )}
-      <AppVersionCard app="customer" />
-      <AppVersionCard app="shop" />
+      <SetGroup title={t("เวอร์ชันแอปมือถือ")} help={t("ต่ำกว่าขั้นต่ำ = ต้องอัปเดตก่อนใช้ต่อ · ต่ำกว่าล่าสุด = ขึ้นหน้าต่างชวนอัปเดต กดไว้ทีหลังได้ · เว้นว่าง = ไม่ขึ้น")}>
+        <AppVersionRow app="customer" />
+        <AppVersionRow app="shop" />
+      </SetGroup>
       <Funnel />
       <Backups />
     </div>
@@ -146,22 +148,31 @@ const PLATFORM_NAME: Record<AppPlatform, string> = { ios: "iOS", android: "Andro
 
 const APP_LABEL: Record<MinVersionApp, string> = { customer: "แอปลูกค้า", shop: "แอปร้านค้า" };
 
-/** เวอร์ชันขั้นต่ำของแอปมือถือ: เครื่องที่เก่ากว่านี้ขึ้นหน้าให้อัปเดต ใช้ต่อไม่ได้ (ดู shared/app-version.ts) · การ์ดละแอป */
-function AppVersionCard({ app }: { app: MinVersionApp }) {
+/** เวอร์ชันขั้นต่ำของแอปมือถือ: เครื่องที่เก่ากว่านี้ขึ้นหน้าให้อัปเดต ใช้ต่อไม่ได้ (ดู shared/app-version.ts) · แถวละแอป */
+function AppVersionRow({ app }: { app: MinVersionApp }) {
   const [v, setV] = useState<AppVersions | null>(null);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     api<{ versions: AppVersions }>(`/admin/app-version/${app}`)
       .then((r) => setV(r.versions))
       .catch((e) => setError(e.message));
   }, [app]);
+  const now = (p: AppPlatform) => (v && (v[p].min_version || v[p].latest_version) ? `${PLATFORM_NAME[p]} ${v[p].latest_version || v[p].min_version}` : null);
+  return (
+    <SetRow title={t(APP_LABEL[app])} value={!v ? (error ?? "…") : APP_PLATFORMS.map(now).filter(Boolean).join(" · ") || t("ยังไม่ได้ตั้ง ไม่ชวนใครอัปเดต")}>
+      {(close) => v && <AppVersionForm app={app} saved={v} onSaved={(n) => (setV(n), close())} />}
+    </SetRow>
+  );
+}
 
+function AppVersionForm({ app, saved, onSaved }: { app: MinVersionApp; saved: AppVersions; onSaved: (v: AppVersions) => void }) {
+  const [v, setV] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const edit = (p: AppPlatform, k: "min_version" | "store_url" | "latest_version" | "notes", val: string) =>
-    setV((cur) => (cur ? { ...cur, [p]: { ...cur[p], [k]: val } } : cur));
+    setV((cur) => ({ ...cur, [p]: { ...cur[p], [k]: val } }));
 
   async function save() {
-    if (!v) return;
     const ok = await ask({
       title: t("บันทึกเวอร์ชันขั้นต่ำของ{0}?", { 0: t(APP_LABEL[app]) }),
       body: t("เครื่องที่ใช้แอปเวอร์ชันเก่ากว่านี้จะใช้ต่อไม่ได้จนกว่าจะอัปเดต · มีผลภายใน 1 นาที"),
@@ -172,83 +183,71 @@ function AppVersionCard({ app }: { app: MinVersionApp }) {
     setError(null);
     try {
       const r = await api<{ versions: AppVersions }>(`/admin/app-version/${app}`, { method: "PUT", json: v });
-      setV(r.versions);
+      onSaved(r.versions);
       toast(t("บันทึกแล้ว"));
     } catch (e: any) {
       setError(e.message);
-    } finally {
       setBusy(false);
     }
   }
 
   return (
-    <section className="adm-card" aria-labelledby={`appver-h-${app}`}>
-      <div className="adm-card-head">
-        <h2 id={`appver-h-${app}`}>{t("เวอร์ชันแอป · {0}", { 0: t(APP_LABEL[app]) })}</h2>
-      </div>
-      <span className="adm-help">{t("ต่ำกว่าขั้นต่ำ = ต้องอัปเดตก่อนใช้ต่อ · ต่ำกว่าล่าสุด = ขึ้นหน้าต่างชวนอัปเดต กดไว้ทีหลังได้ · เว้นว่าง = ไม่ขึ้น")}</span>
+    <>
       <ErrorBox message={error} />
-      {!v ? (
-        !error && <Loading />
-      ) : (
-        <>
-          {APP_PLATFORMS.map((p) => (
-            <div key={p} className="adm-facts" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))" }}>
-              <label className="field">
-                {t("{0} ขั้นต่ำ", { 0: PLATFORM_NAME[p] })}
-                <input
-                  className="input"
-                  inputMode="decimal"
-                  value={v[p].min_version}
-                  maxLength={17}
-                  placeholder={t("เช่น 1.0.0")}
-                  onChange={(e) => edit(p, "min_version", e.target.value)}
-                />
-              </label>
-              <label className="field">
-                {t("{0} ล่าสุดในสโตร์", { 0: PLATFORM_NAME[p] })}
-                <input
-                  className="input"
-                  inputMode="decimal"
-                  value={v[p].latest_version}
-                  maxLength={17}
-                  placeholder={t("ว่าง = ไม่ชวนอัปเดต")}
-                  onChange={(e) => edit(p, "latest_version", e.target.value)}
-                />
-              </label>
-              <label className="field">
-                {t("ลิงก์หน้าแอปใน {0}", { 0: p === "ios" ? "App Store" : "Google Play" })}
-                <input
-                  className="input"
-                  type="url"
-                  value={v[p].store_url}
-                  maxLength={STORE_URL_MAX}
-                  placeholder={`https://${STORE_HOSTS[p]}/…`}
-                  onChange={(e) => edit(p, "store_url", e.target.value)}
-                />
-              </label>
-              {v[p].latest_version && (
-                <label className="field" style={{ gridColumn: "1 / -1" }}>
-                  {t("สิ่งที่เปลี่ยน บรรทัดละเรื่อง (คนใช้เห็นในหน้าต่างอัปเดต)")}
-                  <textarea className="input" rows={3} maxLength={300} value={v[p].notes} onChange={(e) => edit(p, "notes", e.target.value)} />
-                </label>
-              )}
-              {(v[p].min_version || v[p].latest_version) && !v[p].store_url && (
-                <Note tone="warn" icon="warn">
-                  {t("ยังไม่มีลิงก์สโตร์ หน้าอัปเดตจะไม่มีปุ่มไปสโตร์")}
-                </Note>
-              )}
-            </div>
-          ))}
-          <div className="adm-actions">
-            <button className="btn primary" disabled={busy} onClick={save}>
-              {t("บันทึก")}
-            </button>
-            <span className="adm-help">{t("การเปลี่ยนถูกบันทึกในบันทึกการกระทำ")}</span>
-          </div>
-        </>
-      )}
-    </section>
+      {APP_PLATFORMS.map((p) => (
+        <div key={p} className="adm-facts" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))" }}>
+          <label className="field">
+            {t("{0} ขั้นต่ำ", { 0: PLATFORM_NAME[p] })}
+            <input
+              className="input"
+              inputMode="decimal"
+              value={v[p].min_version}
+              maxLength={17}
+              placeholder={t("เช่น 1.0.0")}
+              onChange={(e) => edit(p, "min_version", e.target.value)}
+            />
+          </label>
+          <label className="field">
+            {t("{0} ล่าสุดในสโตร์", { 0: PLATFORM_NAME[p] })}
+            <input
+              className="input"
+              inputMode="decimal"
+              value={v[p].latest_version}
+              maxLength={17}
+              placeholder={t("ว่าง = ไม่ชวนอัปเดต")}
+              onChange={(e) => edit(p, "latest_version", e.target.value)}
+            />
+          </label>
+          <label className="field">
+            {t("ลิงก์หน้าแอปใน {0}", { 0: p === "ios" ? "App Store" : "Google Play" })}
+            <input
+              className="input"
+              type="url"
+              value={v[p].store_url}
+              maxLength={STORE_URL_MAX}
+              placeholder={`https://${STORE_HOSTS[p]}/…`}
+              onChange={(e) => edit(p, "store_url", e.target.value)}
+            />
+          </label>
+          {v[p].latest_version && (
+            <label className="field" style={{ gridColumn: "1 / -1" }}>
+              {t("สิ่งที่เปลี่ยน บรรทัดละเรื่อง (คนใช้เห็นในหน้าต่างอัปเดต)")}
+              <textarea className="input" rows={3} maxLength={300} value={v[p].notes} onChange={(e) => edit(p, "notes", e.target.value)} />
+            </label>
+          )}
+          {(v[p].min_version || v[p].latest_version) && !v[p].store_url && (
+            <Note tone="warn" icon="warn">
+              {t("ยังไม่มีลิงก์สโตร์ หน้าอัปเดตจะไม่มีปุ่มไปสโตร์")}
+            </Note>
+          )}
+        </div>
+      ))}
+      <div className="adm-actions">
+        <button className="btn primary" disabled={busy} onClick={() => save()}>
+          {t("บันทึก")}
+        </button>
+      </div>
+    </>
   );
 }
 
