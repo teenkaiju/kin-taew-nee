@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "kin-taew-nee",
   "main": "worker/main.ts",
+  // ปิดลิงก์ดูตัวอย่างของเวอร์ชันเก่า (เจ้าของสั่ง 28 ธ.ค. 2569)
+  "preview_urls": false,
   // งานประจำวัน 00:05 เวลาไทย: ออกบิล/เก็บค่าแพลตฟอร์ม + ลบแชท/แจ้งเตือนเก่า + เข้ารหัสข้อมูลเก่า
   "triggers": { "crons": ["5 17 * * *", "*/5 * * * *"] },
   "compatibility_date": "2026-12-01",
@@ -25,6 +27,31 @@
       "database_id": "1a269c7b-24fa-4412-8dc7-62da117be9d9",
       "migrations_dir": "migrations",
     },
+    // ฐานเสริม (docs/SCALING.md) · เปิดใช้ด้วยตัวแปร DB_SPLIT · ห้ามลบ binding ก่อนย้ายข้อมูลกลับฐานหลักครบ
+    {
+      "binding": "DB_NOTICES",
+      "database_name": "kin-taew-nee-notices",
+      "database_id": "abfd9690-504b-4815-b618-0650ebca3abc",
+      "migrations_dir": "migrations-side/notices",
+    },
+    {
+      "binding": "DB_STATS",
+      "database_name": "kin-taew-nee-stats",
+      "database_id": "7d7f20e3-70a9-4d62-ad43-e38c5554d8c6",
+      "migrations_dir": "migrations-side/stats",
+    },
+    {
+      "binding": "DB_CHAT",
+      "database_name": "kin-taew-nee-chat",
+      "database_id": "0d9ab28c-633c-48a6-baaa-91ceed474483",
+      "migrations_dir": "migrations-side/chat",
+    },
+    {
+      "binding": "DB_ARCHIVE",
+      "database_name": "kin-taew-nee-archive",
+      "database_id": "93c749f6-787f-4ae9-8574-bcd4eb363c3c",
+      "migrations_dir": "migrations-side/archive",
+    },
   ],
   // ที่เก็บรูปทั้งหมด (สลิป รูปร้าน/เมนู แบนเนอร์ รูปในแชท) · ไฟล์เก่าใน D1 (slip_blobs) cron ทยอยย้ายมาเอง
   // เว็บร้านค้า/แอดมินเรียก /api ผ่าน kin-taew-nee จึงผูก R2 ที่นี่ที่เดียว
@@ -39,6 +66,8 @@
   // Workers AI: อ่านยอดเงินบนรูปสลิป (shared/slip-amount.ts) · ฟรีตามโควตารายวัน
   "ai": { "binding": "AI" },
   "vars": {
+    // ฐานเสริมที่เปิดใช้ เช่น "notices,stats" · ว่าง = ฐานหลักฐานเดียว (บรรทัดนี้ถูกตัดออกตอนทดสอบใน GitHub Actions)
+    "DB_SPLIT": "",
     "APP_URL": "https://kin-taew-nee.kintaewnee.workers.dev",
     // ADMIN_EMAILS (อีเมลแอดมินหลัก) เป็น secret ไม่อยู่ในไฟล์นี้ เพราะ repo เป็นสาธารณะ · ตั้งด้วย npx wrangler secret put ADMIN_EMAILS
     "DEV_LOGIN": "false",

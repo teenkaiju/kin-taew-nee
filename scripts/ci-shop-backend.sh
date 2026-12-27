@@ -4,8 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG=wrangler.ci.jsonc
-# ตัด Workers AI (ต้องล็อกอิน Cloudflare) · ที่เหลือเหมือนของจริง
-grep -v '"ai":' wrangler.jsonc > "$CONFIG"
+# ตัด Workers AI (ต้องล็อกอิน Cloudflare) และใช้ฐานเดียว (ข้อมูลจำลองลงฐานหลัก) · ที่เหลือเหมือนของจริง
+grep -vE '"(ai|DB_SPLIT)":' wrangler.jsonc > "$CONFIG"
 mkdir -p dist/client && cp -R public/. dist/client/
 [ -f dist/client/index.html ] || echo ok > dist/client/index.html
 export CI=1 WRANGLER_SEND_METRICS=false
