@@ -31,6 +31,8 @@ test("web, sitemap and menu pages agree on public shops and escape names", async
   const page = await html();
   const map = await xml();
   assert.match(page, /href="\/web\/restaurants\/ok"/);
+  // มีร้านเดียวก็ต้องมีทางไปหน้ารวม
+  assert.match(page, /<a class="btn orange" href="\/web\/restaurants">/);
   assert.match(page, /พระจอมเกล้าพระนครเหนือ/);
   assert.match(map, /\/web\/restaurants\/ok<\/loc>/);
   assert.doesNotMatch(page, /<\/script><i>/);

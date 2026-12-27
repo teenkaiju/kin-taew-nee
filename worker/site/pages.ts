@@ -64,7 +64,7 @@ ${phone("shop", "หน้าร้านข้าวมันไก่ในแ
 ${
   stores.length
     ? `<section class="wrap nearby" id="restaurants">
-<div class="between" data-in><div><h2 class="mid">ร้านอาหารหลัง มจพ.</h2><p class="lead">ร้านรอบหลังมหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ เลือกร้านเพื่อดูเมนูและราคาก่อนสั่ง</p></div>${stores.length > HOME_SHOPS ? `<a class="btn orange" href="${LIST_PATH}">ดูครบ ${stores.length} ร้าน</a>` : ""}</div>
+<div class="between" data-in><div><h2 class="mid">ร้านอาหารหลัง มจพ.</h2><p class="lead">ร้านรอบหลังมหาวิทยาลัยเทคโนโลยีพระจอมเกล้าพระนครเหนือ เลือกร้านเพื่อดูเมนูและราคาก่อนสั่ง</p></div><a class="btn orange" href="${LIST_PATH}">ดูร้านอาหารทั้งหมด</a></div>
 ${shopCards(stores.slice(0, HOME_SHOPS))}
 </section>`
     : ""
