@@ -152,7 +152,13 @@ adminTeamChat.get("/team-chats/:userId/orders", async (c) => {
 
 // ---------- โน้ตทีมงาน: แอดมินเห็นกันเอง ร้านและลูกค้าไม่เห็น ----------
 adminTeamChat.use("/chat-notes/*", requireUser, requireAdmin);
-const sideOf = (s: string) => (s === "shop" || s === "customer" ? s : null);
+/** ห้องของร้าน ห้องของลูกค้า หรือเรื่องร้องเรียน (case) */
+const NOTE_OF = {
+  shop: "SELECT 1 AS ok FROM shops WHERE id = ?1",
+  customer: "SELECT 1 AS ok FROM users WHERE id = ?1",
+  case: "SELECT 1 AS ok FROM disputes WHERE id = ?1 UNION ALL SELECT 1 FROM chat_reports WHERE id = ?1",
+};
+const sideOf = (s: string) => (Object.hasOwn(NOTE_OF, s) ? (s as keyof typeof NOTE_OF) : null);
 async function notes(env: AppEnv["Bindings"], side: string, ref: string) {
   const { results } = await env.DB.prepare(
     "SELECT n.id, n.body, n.created_at, u.name AS who FROM chat_notes n LEFT JOIN users u ON u.id = n.admin_id WHERE n.side = ? AND n.ref_id = ? ORDER BY n.created_at DESC LIMIT 50"
@@ -171,14 +177,12 @@ adminTeamChat.post("/chat-notes/:side/:id", async (c) => {
   if (!side) return c.json({ error: "ไม่พบห้องนี้" }, 404);
   const body = cleanTeamBody((await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>)).body);
   if (!body) return c.json({ error: "พิมพ์โน้ตก่อน" }, 400);
-  const there = await c.env.DB.prepare(side === "shop" ? "SELECT 1 AS ok FROM shops WHERE id = ?" : "SELECT 1 AS ok FROM users WHERE id = ?")
-    .bind(ref)
-    .first();
+  const there = await c.env.DB.prepare(NOTE_OF[side]).bind(ref).first();
   if (!there) return c.json({ error: "ไม่พบห้องนี้" }, 404);
   await c.env.DB.prepare("INSERT INTO chat_notes (id, side, ref_id, admin_id, body, created_at) VALUES (?, ?, ?, ?, ?, ?)")
     .bind(newId(), side, ref, c.var.user!.id, await sealChat(c.env, body), now())
     .run();
-  c.set("audit", { kind: "support", target_type: side === "shop" ? "shop" : "user", target_id: ref, detail: "เขียนโน้ตทีมงาน" });
+  c.set("audit", { kind: "support", target_type: side === "shop" ? "shop" : side === "case" ? "dispute" : "user", target_id: ref, detail: "เขียนโน้ตทีมงาน" });
   return c.json({ notes: await notes(c.env, side, ref) });
 });
 

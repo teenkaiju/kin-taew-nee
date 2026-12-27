@@ -5,12 +5,17 @@ import { ErrorBox } from "@/components/ui.tsx";
 import { Loading } from "../components/Skeleton.tsx";
 import { t } from "@/lib/i18n.ts";
 import { toast } from "@/lib/motion.tsx";
+import { useNarrow } from "@/lib/use-narrow.ts";
+import { Blank } from "../components/Blank.tsx";
+import { Notes } from "../components/ChatTools.tsx";
+import { span } from "../components/Overview.tsx";
 import { PageHead } from "../components/AdminLayout.tsx";
 import { AutoChecks, OUTCOME, SlipBox, askEvidence, loadDisputes, resolveDispute, type Dispute, type Overdue } from "../components/DisputeParts.tsx";
 import { whenTH } from "../lib/format.ts";
 
 type Tab = "payment" | "refund" | "overdue" | "chat";
-const KIND_OF: Record<"payment" | "refund", Dispute["kind"]> = { payment: "payment_not_received", refund: "refund_not_received" };
+/** หนึ่งแถวในรายการ · รวมเรื่องเงิน เรื่องคืนเงิน ร้านคืนเงินช้า และแจ้งเนื้อหา */
+type Item = { key: string; tab: Tab; title: string; sub: string; at: number; late?: boolean };
 /** ลูกค้าแจ้งแชทไม่เหมาะสม (/api/admin/chat-reports) · excerpt = สำเนาข้อความตอนแจ้ง */
 type ChatReport = {
   id: string;
@@ -32,11 +37,10 @@ type ChatReport = {
 
 /** เรื่องร้องเรียนและธง (แคนวาส Admin-Disputes): แท็บตามประเภทเรื่อง · การ์ดละเรื่อง สลิป + ผลตรวจ + ประวัติ + ปุ่มตัดสิน */
 export default function DisputesPage({ report, onDone }: { report?: string; onDone?: () => void }) {
-  const [tab, setTab] = useState<Tab>(() => {
-    if (report) return "chat";
-    const q = new URLSearchParams(location.search).get("tab");
-    return q === "refund" || q === "overdue" || q === "chat" ? q : "payment";
-  });
+  // ลิงก์เก่า ?tab=refund เปิดเรื่องแรกของประเภทนั้น
+  const [want] = useState(() => new URLSearchParams(location.search).get("tab"));
+  const [cur, setCur] = useState<string | null>(null);
+  const narrow = useNarrow();
   const [show, setShow] = useState<"open" | "closed">("open");
   const [list, setList] = useState<Dispute[] | null>(null);
   const [overdue, setOverdue] = useState<Overdue[] | null>(null);
@@ -79,14 +83,35 @@ export default function DisputesPage({ report, onDone }: { report?: string; onDo
     }
   }
 
-  const count = (k: Dispute["kind"]) => list?.filter((d) => d.kind === k).length ?? 0;
-  const TABS: [Tab, string][] = [
-    ["payment", t("ร้านแจ้งไม่ได้รับเงิน · {0}", { 0: count("payment_not_received") })],
-    ["refund", t("ลูกค้ายังไม่ได้เงินคืน · {0}", { 0: count("refund_not_received") })],
-    ["overdue", t("ร้านคืนเงินเกิน 24 ชม. · {0}", { 0: overdue?.length ?? 0 })],
-    ["chat", t("แจ้งเนื้อหา · {0}", { 0: chats?.length ?? 0 })],
-  ];
-  const shown = tab === "overdue" || tab === "chat" ? [] : (list?.filter((d) => d.kind === KIND_OF[tab]) ?? []);
+  const items: Item[] | null =
+    list && overdue && chats
+      ? [
+          ...list.map((d) => ({
+            key: `d:${d.id}`,
+            tab: d.kind === "payment_not_received" ? ("payment" as const) : ("refund" as const),
+            title: d.kind === "payment_not_received" ? t("ร้านแจ้งว่าไม่ได้รับเงิน") : t("ลูกค้ายังไม่ได้เงินคืน"),
+            sub: `#${d.code} · ${d.shop_name}`,
+            at: d.resolved_at ?? d.created_at,
+          })),
+          ...(show === "open" ? overdue : []).map((r) => ({
+            key: `o:${r.id}`,
+            tab: "overdue" as const,
+            title: t("ร้านคืนเงินเกิน 24 ชม."),
+            sub: `#${r.code} · ${r.shop_name}`,
+            at: r.deadline_at,
+            late: true,
+          })),
+          ...chats.map((r) => ({
+            key: `c:${r.id}`,
+            tab: "chat" as const,
+            title: r.kind === "customer" ? t("ร้านแจ้งลูกค้า") : r.kind === "review" ? t("แจ้งรีวิว") : t("ลูกค้าแจ้งร้าน"),
+            sub: `#${r.code} · ${r.shop_name}`,
+            at: r.resolved_at ?? r.created_at,
+          })),
+        ].sort((a, b) => (show === "open" ? a.at - b.at : b.at - a.at))
+      : null;
+  const picked = items?.find((x) => x.key === cur) ?? (narrow && !want ? undefined : (items?.find((x) => x.tab === want) ?? items?.[0]));
+  const nowSec = Math.floor(Date.now() / 1000);
 
   const reportCards = (rows: ChatReport[]) =>
     rows.length === 0
@@ -176,185 +201,214 @@ export default function DisputesPage({ report, onDone }: { report?: string; onDo
         {!chats ? <Loading /> : (reportCards(chats.filter((r) => r.id === report)) ?? <div className="empty">{t("เรื่องนี้จัดการไปแล้ว")}</div>)}
       </>
     );
+  const overdueCard = (r: Overdue) => (
+    <section className="adm-card">
+      <div className="adm-card-head">
+        <span className="title">
+          #{r.code} · {r.shop_name}
+        </span>
+        <span className="adm-tag lg bad">{t("เลยกำหนดตั้งแต่ {0}", { 0: whenTH(r.deadline_at) })}</span>
+      </div>
+      <div className="adm-actions">
+        {r.shop_phone && (
+          <a className="btn" href={`tel:${r.shop_phone}`}>
+            {t("โทรหาร้าน")} {r.shop_phone}
+          </a>
+        )}
+      </div>
+    </section>
+  );
+  const disputeCard = (d: Dispute) => {
+    const pay = d.kind === "payment_not_received";
+    const open = d.status === "open";
+    const [outcome, tone] = OUTCOME[d.status];
+    return (
+      <section className="adm-card" style={{ gap: 16 }}>
+        <div className="adm-card-head">
+          <span className="title">
+            #{d.code} · {d.shop_name}
+          </span>
+          {!open ? (
+            <span className={`adm-tag lg ${tone}`}>{outcome}</span>
+          ) : pay && d.verify_mode ? (
+            <span className="adm-tag lg warn">{t("ลูกค้าอยู่ในโหมดร้านยืนยันเอง")}</span>
+          ) : null}
+        </div>
+        <div className="adm-split" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
+          <div className="stack" style={{ gap: 8 }}>
+            <span className="adm-sub-title">{pay ? t("สลิปที่ลูกค้าแนบ") : t("สลิปโอนคืนจากร้าน")}</span>
+            <SlipBox d={d} />
+          </div>
+          <div className="stack" style={{ gap: 12 }}>
+            {pay && (
+              <>
+                <span className="adm-sub-title">{t("ผลตรวจอัตโนมัติ")}</span>
+                <AutoChecks d={d} />
+              </>
+            )}
+            <span className="adm-sub-title">{t("ประวัติ")}</span>
+            <div className="adm-lines">
+              <span>{t("ลูกค้า: {0} · สั่งสำเร็จ {1} ครั้ง", { 0: d.customer_name || d.customer_email, 1: d.customer_completed })}</span>
+              <span>{t('ร้าน: เคยกด "ไม่ได้รับเงิน" {0} ครั้ง ผิด {1} ครั้ง', { 0: d.shop_reports, 1: d.false_reports })}</span>
+              {d.note && <span>{t("หมายเหตุ: {0}", { 0: d.note })}</span>}
+              <span className="adm-muted">
+                {t("แจ้งเมื่อ {0}", { 0: whenTH(d.created_at) })}
+                {d.resolved_at ? ` · ${t("ตัดสินเมื่อ {0}", { 0: whenTH(d.resolved_at) })}` : ""}
+              </span>
+              {d.admin_note && <span>{t("แอดมิน: {0}", { 0: d.admin_note })}</span>}
+            </div>
+          </div>
+        </div>
+        {open && (
+          <label className="field">
+            {t("บันทึกของแอดมิน")}
+            <input className="input" value={note[d.id] ?? ""} maxLength={300} onChange={(e) => setNote({ ...note, [d.id]: e.target.value })} />
+          </label>
+        )}
+        <div className="adm-actions top-line">
+          {open && pay && (
+            <>
+              <button className="btn" disabled={busy === d.id} onClick={() => run(d.id, () => askEvidence(d), t("ส่งคำขอหลักฐานถึงลูกค้าแล้ว"))}>
+                {t("ขอหลักฐานเพิ่ม")}
+              </button>
+              <button
+                className="btn go"
+                disabled={busy === d.id}
+                onClick={() =>
+                  run(d.id, () => resolveDispute(d.id, "ok", note[d.id] ?? "", t("เงินเข้าจริง: ปลดธงลูกค้า และนับว่าร้านแจ้งผิด?")), t("ปิดเรื่อง #{0} แล้ว", { 0: d.code }))
+                }
+              >
+                {t("เงินเข้าจริง · ปลดธงลูกค้า")}
+              </button>
+              <button
+                className="btn stop"
+                disabled={busy === d.id}
+                onClick={() =>
+                  run(d.id, () => resolveDispute(d.id, "fake", note[d.id] ?? "", t("ยืนยันสลิปปลอม: ระงับบัญชีลูกค้าทันที?")), t("ปิดเรื่อง #{0} แล้ว", { 0: d.code }))
+                }
+              >
+                {t("สลิปปลอม · ระงับบัญชี")}
+              </button>
+              <button
+                className="btn"
+                disabled={busy === d.id}
+                onClick={() =>
+                  run(
+                    d.id,
+                    () => resolveDispute(d.id, "unclear", note[d.id] ?? "", t("สรุปไม่ได้: ปิดเรื่องแต่คงโหมดร้านยืนยันเอง?")),
+                    t("ปิดเรื่อง #{0} แล้ว", { 0: d.code })
+                  )
+                }
+              >
+                {t("สรุปไม่ได้")}
+              </button>
+            </>
+          )}
+          {open && !pay && (
+            <>
+              <button
+                className="btn go"
+                disabled={busy === d.id}
+                onClick={() =>
+                  run(d.id, () => resolveDispute(d.id, "ok", note[d.id] ?? "", t("ร้านโอนคืนจริง: ปิดเรื่องคืนเงิน?")), t("ปิดเรื่อง #{0} แล้ว", { 0: d.code }))
+                }
+              >
+                {t("ร้านโอนจริง · ปิดเรื่อง")}
+              </button>
+              <button
+                className="btn danger"
+                disabled={busy === d.id}
+                onClick={() =>
+                  run(
+                    d.id,
+                    () => resolveDispute(d.id, "fake", note[d.id] ?? "", t("ร้านยังไม่ได้โอน: ให้ร้านโอนใหม่ภายใน 24 ชม.?")),
+                    t("ปิดเรื่อง #{0} แล้ว", { 0: d.code })
+                  )
+                }
+              >
+                {t("ร้านยังไม่ได้โอน · ให้โอนใหม่")}
+              </button>
+            </>
+          )}
+          <Link href={`/admin/disputes/${d.id}`} className="adm-link-btn" style={{ marginLeft: "auto" }}>
+            {t("ดูลำดับเหตุการณ์")}
+          </Link>
+        </div>
+      </section>
+    );
+  };
+  const detail = (x: Item) => {
+    const id = x.key.slice(2);
+    const d = list?.find((y) => y.id === id);
+    const o = overdue?.find((y) => y.id === id);
+    return (
+      <div className="stack" style={{ gap: 12, minWidth: 0 }} key={x.key}>
+        {x.tab === "chat" ? reportCards(chats!.filter((y) => y.id === id)) : x.tab === "overdue" ? o && overdueCard(o) : d && disputeCard(d)}
+        {x.tab !== "overdue" && (
+          <section className="adm-card" aria-label={t("โน้ตทีมงาน")}>
+            <span className="adm-sub-title">{t("โน้ตทีมงาน")}</span>
+            <Notes side="case" id={id} />
+          </section>
+        )}
+      </div>
+    );
+  };
   return (
     <>
-      <PageHead title={t("เรื่องร้องเรียนและธง")}>
-        {tab !== "overdue" && (
-          <div className="adm-pills sm" role="group" aria-label={t("สถานะเรื่อง")}>
-            <button className={show === "open" ? "on" : ""} aria-pressed={show === "open"} onClick={() => setShow("open")}>
-              {t("รอตัดสิน")}
-            </button>
-            <button className={show === "closed" ? "on" : ""} aria-pressed={show === "closed"} onClick={() => setShow("closed")}>
-              {t("ปิดแล้ว")}
-            </button>
-          </div>
-        )}
-      </PageHead>
-      <div className="adm-utabs" role="tablist" aria-label={t("ประเภทเรื่อง")}>
-        {TABS.map(([k, label]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <PageHead title={t("เรื่องร้องเรียนและธง")} />
       <ErrorBox message={error} />
-      {!list || !overdue || !chats ? (
-        <Loading />
-      ) : tab === "chat" ? (
-        chats.length === 0 ? (
-          <div className="empty">{show === "open" ? t("ไม่มีเรื่องที่รอตัดสิน") : t("ไม่มีเรื่องที่ปิดแล้ว")}</div>
+      <div className="adm-cases">
+        <div className="adm-rooms">
+          <div className="adm-seg" role="group" aria-label={t("สถานะเรื่อง")}>
+            {(["open", "closed"] as const).map((k) => (
+              <button
+                key={k}
+                className={show === k ? "on" : ""}
+                aria-pressed={show === k}
+                onClick={() => {
+                  setShow(k);
+                  setCur(null);
+                }}
+              >
+                {k === "open" ? t("รอคุณ") : t("จบแล้ว")}
+                {show === k && items ? ` ${items.length}` : ""}
+              </button>
+            ))}
+          </div>
+          {!items ? (
+            !error && <Loading />
+          ) : (
+            <ul className="adm-picks" aria-label={t("เรื่องร้องเรียน")}>
+              {items.map((x) => {
+                const on = picked?.key === x.key;
+                return (
+                  <li key={x.key}>
+                    <button className={`adm-pick room${on ? " on" : ""}`} aria-expanded={on} onClick={() => setCur(x.key)}>
+                      <span className="who">
+                        <span className="name">{x.title}</span>
+                        <span className="meta">{x.sub}</span>
+                      </span>
+                      <span className={`adm-tag ${show === "closed" ? "" : x.late || nowSec - x.at > 12 * 3600 ? "bad" : "warn"}`}>
+                        {show === "closed" ? whenTH(x.at) : x.late ? t("เกินมา {0}", { 0: span(nowSec - x.at) }) : t("รอ {0}", { 0: span(nowSec - x.at) })}
+                      </span>
+                    </button>
+                    {narrow && on && <div className="adm-inline">{detail(x)}</div>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+        {items?.length === 0 ? (
+          <Blank
+            icon="tick"
+            title={show === "open" ? t("ไม่มีเรื่องที่รอตัดสิน") : t("ไม่มีเรื่องที่ปิดแล้ว")}
+            sub={show === "open" ? t("เรื่องใหม่จะขึ้นที่นี่และในหน้าวันนี้") : undefined}
+          />
         ) : (
-          reportCards(chats)
-        )
-      ) : tab === "overdue" ? (
-        overdue.length === 0 ? (
-          <div className="empty">{t("ไม่มีร้านที่คืนเงินเกินกำหนด")}</div>
-        ) : (
-          overdue.map((r) => (
-            <section key={r.id} className="adm-card">
-              <div className="adm-card-head">
-                <span className="title">
-                  #{r.code} · {r.shop_name}
-                </span>
-                <span className="adm-tag lg bad">{t("เลยกำหนดตั้งแต่ {0}", { 0: whenTH(r.deadline_at) })}</span>
-              </div>
-              <div className="adm-actions">
-                {r.shop_phone && (
-                  <a className="btn" href={`tel:${r.shop_phone}`}>
-                    {t("โทรหาร้าน")} {r.shop_phone}
-                  </a>
-                )}
-              </div>
-            </section>
-          ))
-        )
-      ) : shown.length === 0 ? (
-        <div className="empty">{show === "open" ? t("ไม่มีเรื่องที่รอตัดสิน") : t("ไม่มีเรื่องที่ปิดแล้ว")}</div>
-      ) : (
-        shown.map((d) => {
-          const pay = d.kind === "payment_not_received";
-          const open = d.status === "open";
-          const [outcome, tone] = OUTCOME[d.status];
-          return (
-            <section key={d.id} className="adm-card" style={{ gap: 16 }}>
-              <div className="adm-card-head">
-                <span className="title">
-                  #{d.code} · {d.shop_name}
-                </span>
-                {!open ? (
-                  <span className={`adm-tag lg ${tone}`}>{outcome}</span>
-                ) : pay && d.verify_mode ? (
-                  <span className="adm-tag lg warn">{t("ลูกค้าอยู่ในโหมดร้านยืนยันเอง")}</span>
-                ) : null}
-              </div>
-              <div className="adm-split" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
-                <div className="stack" style={{ gap: 8 }}>
-                  <span className="adm-sub-title">{pay ? t("สลิปที่ลูกค้าแนบ") : t("สลิปโอนคืนจากร้าน")}</span>
-                  <SlipBox d={d} />
-                </div>
-                <div className="stack" style={{ gap: 12 }}>
-                  {pay && (
-                    <>
-                      <span className="adm-sub-title">{t("ผลตรวจอัตโนมัติ")}</span>
-                      <AutoChecks d={d} />
-                    </>
-                  )}
-                  <span className="adm-sub-title">{t("ประวัติ")}</span>
-                  <div className="adm-lines">
-                    <span>{t("ลูกค้า: {0} · สั่งสำเร็จ {1} ครั้ง", { 0: d.customer_name || d.customer_email, 1: d.customer_completed })}</span>
-                    <span>{t('ร้าน: เคยกด "ไม่ได้รับเงิน" {0} ครั้ง ผิด {1} ครั้ง', { 0: d.shop_reports, 1: d.false_reports })}</span>
-                    {d.note && <span>{t("หมายเหตุ: {0}", { 0: d.note })}</span>}
-                    <span className="adm-muted">
-                      {t("แจ้งเมื่อ {0}", { 0: whenTH(d.created_at) })}
-                      {d.resolved_at ? ` · ${t("ตัดสินเมื่อ {0}", { 0: whenTH(d.resolved_at) })}` : ""}
-                    </span>
-                    {d.admin_note && <span>{t("แอดมิน: {0}", { 0: d.admin_note })}</span>}
-                  </div>
-                </div>
-              </div>
-              {open && (
-                <label className="field">
-                  {t("บันทึกของแอดมิน")}
-                  <input className="input" value={note[d.id] ?? ""} maxLength={300} onChange={(e) => setNote({ ...note, [d.id]: e.target.value })} />
-                </label>
-              )}
-              <div className="adm-actions top-line">
-                {open && pay && (
-                  <>
-                    <button className="btn" disabled={busy === d.id} onClick={() => run(d.id, () => askEvidence(d), t("ส่งคำขอหลักฐานถึงลูกค้าแล้ว"))}>
-                      {t("ขอหลักฐานเพิ่ม")}
-                    </button>
-                    <button
-                      className="btn go"
-                      disabled={busy === d.id}
-                      onClick={() =>
-                        run(
-                          d.id,
-                          () => resolveDispute(d.id, "ok", note[d.id] ?? "", t("เงินเข้าจริง: ปลดธงลูกค้า และนับว่าร้านแจ้งผิด?")),
-                          t("ปิดเรื่อง #{0} แล้ว", { 0: d.code })
-                        )
-                      }
-                    >
-                      {t("เงินเข้าจริง · ปลดธงลูกค้า")}
-                    </button>
-                    <button
-                      className="btn stop"
-                      disabled={busy === d.id}
-                      onClick={() =>
-                        run(d.id, () => resolveDispute(d.id, "fake", note[d.id] ?? "", t("ยืนยันสลิปปลอม: ระงับบัญชีลูกค้าทันที?")), t("ปิดเรื่อง #{0} แล้ว", { 0: d.code }))
-                      }
-                    >
-                      {t("สลิปปลอม · ระงับบัญชี")}
-                    </button>
-                    <button
-                      className="btn"
-                      disabled={busy === d.id}
-                      onClick={() =>
-                        run(
-                          d.id,
-                          () => resolveDispute(d.id, "unclear", note[d.id] ?? "", t("สรุปไม่ได้: ปิดเรื่องแต่คงโหมดร้านยืนยันเอง?")),
-                          t("ปิดเรื่อง #{0} แล้ว", { 0: d.code })
-                        )
-                      }
-                    >
-                      {t("สรุปไม่ได้")}
-                    </button>
-                  </>
-                )}
-                {open && !pay && (
-                  <>
-                    <button
-                      className="btn go"
-                      disabled={busy === d.id}
-                      onClick={() =>
-                        run(d.id, () => resolveDispute(d.id, "ok", note[d.id] ?? "", t("ร้านโอนคืนจริง: ปิดเรื่องคืนเงิน?")), t("ปิดเรื่อง #{0} แล้ว", { 0: d.code }))
-                      }
-                    >
-                      {t("ร้านโอนจริง · ปิดเรื่อง")}
-                    </button>
-                    <button
-                      className="btn danger"
-                      disabled={busy === d.id}
-                      onClick={() =>
-                        run(
-                          d.id,
-                          () => resolveDispute(d.id, "fake", note[d.id] ?? "", t("ร้านยังไม่ได้โอน: ให้ร้านโอนใหม่ภายใน 24 ชม.?")),
-                          t("ปิดเรื่อง #{0} แล้ว", { 0: d.code })
-                        )
-                      }
-                    >
-                      {t("ร้านยังไม่ได้โอน · ให้โอนใหม่")}
-                    </button>
-                  </>
-                )}
-                <Link href={`/admin/disputes/${d.id}`} className="adm-link-btn" style={{ marginLeft: "auto" }}>
-                  {t("ดูลำดับเหตุการณ์")}
-                </Link>
-              </div>
-            </section>
-          );
-        })
-      )}
+          !narrow && picked && detail(picked)
+        )}
+      </div>
     </>
   );
 }

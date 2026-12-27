@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
+import { Blank } from "../components/Blank.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
 import { t } from "@/lib/i18n.ts";
 import { Icon } from "../components/AdminLayout.tsx";
@@ -82,9 +83,19 @@ export default function SearchPage() {
         />
       </label>
       <ErrorBox message={error} />
-      <div role="status" className={none ? "empty" : "sr-only"}>
-        {none ? t("ไม่พบ “{0}” ลองพิมพ์ชื่อร้านบางส่วน หรือรหัสออเดอร์ให้ครบ", { 0: key }) : ""}
-      </div>
+      {none && (
+        <Blank icon="search" tone="grey" title={t("ไม่พบ “{0}”", { 0: key })} sub={t("ลองพิมพ์ชื่อร้านบางส่วน หรือรหัสออเดอร์ให้ครบ")}>
+          <button
+            className="btn"
+            onClick={() => {
+              setQ("");
+              box.current?.focus();
+            }}
+          >
+            {t("ล้างคำค้น")}
+          </button>
+        </Blank>
+      )}
       {found.order && (
         <section className="adm-results">
           <h2>{t("ออเดอร์")}</h2>

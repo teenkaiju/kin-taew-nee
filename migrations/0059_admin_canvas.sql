@@ -59,10 +59,10 @@ ALTER TABLE reviews ADD COLUMN hidden_note TEXT;
 ALTER TABLE reviews ADD COLUMN deleted_at INTEGER;
 CREATE INDEX idx_reviews_time ON reviews(created_at);
 
--- โน้ตทีมงานในแชท: ร้านและลูกค้าไม่เห็น · แยกตารางเพื่อไม่ให้หลุดไปกับข้อความ
+-- โน้ตทีมงานในแชทและเรื่องร้องเรียน (case): ร้านและลูกค้าไม่เห็น · แยกตารางเพื่อไม่ให้หลุดไปกับข้อความ
 CREATE TABLE chat_notes (
   id TEXT PRIMARY KEY,
-  side TEXT NOT NULL CHECK (side IN ('shop', 'customer')),
+  side TEXT NOT NULL CHECK (side IN ('shop', 'customer', 'case')),
   ref_id TEXT NOT NULL,
   admin_id TEXT NOT NULL REFERENCES users(id),
   body TEXT NOT NULL,

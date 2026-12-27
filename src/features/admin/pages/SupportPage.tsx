@@ -12,7 +12,7 @@ import { span } from "../components/Overview.tsx";
 import type { CaseInfo } from "@/components/CaseHelp.tsx";
 import { BoxPills, CaseBar, CaseTag, inBox, type Box, type CaseCols } from "../components/CaseBits.tsx";
 import { ChatTools } from "../components/ChatTools.tsx";
-import { CustomerInbox, type CustomerThread } from "./CustomerInbox.tsx";
+import { CustomerPane, type CustomerThread } from "./CustomerInbox.tsx";
 
 type Thread = {
   shop_id: string;
@@ -25,14 +25,23 @@ type Thread = {
 } & CaseCols;
 type Detail = { shop: { id: string; name: string; status: string }; messages: SupportMsg[]; grant: HelpGrant; edits: HelpEdit[]; case?: CaseInfo; now: number };
 
-/** กล่องซัพพอร์ต (แอดมิน): คุยกับร้านหรือลูกค้า (คนละแท็บ) · ขอสิทธิ์ช่วยตั้งค่า 1 ชม. · เข้าโหมดช่วยแก้ร้าน */
+type Tab = "all" | "shop" | "customer";
+/** ห้องแชทหนึ่งแถว · key = "shop:<id>" หรือ "customer:<id>" */
+type Room = { key: string; side: "shop" | "customer"; name: string; last: string; at: number; unread: number } & CaseCols;
+
+/** กล่องซัพพอร์ต (แคนวาส AD-Chat): ห้องของร้านและลูกค้าในรายการเดียว เรียงตามข้อความล่าสุด · ขอสิทธิ์ช่วยตั้งค่า 1 ชม. */
 export default function SupportPage() {
   const [threads, setThreads] = useState<Thread[] | null>(null);
   const [serverNow, setServerNow] = useState<number>();
   const [customers, setCustomers] = useState<CustomerThread[] | null>(null);
   // แจ้งเตือน "ลูกค้าทักทีมงาน" พามาที่ ?user=… · ร้านทัก ?shop=…
-  const [tab, setTab] = useState<"shop" | "customer">(() => (new URLSearchParams(location.search).get("user") ? "customer" : "shop"));
-  const [open, setOpen] = useState<string | null>(() => new URLSearchParams(location.search).get("shop"));
+  const [open, setOpen] = useState<string | null>(() => {
+    const p = new URLSearchParams(location.search);
+    const user = p.get("user");
+    const shop = p.get("shop");
+    return user ? `customer:${user}` : shop ? `shop:${shop}` : null;
+  });
+  const [tab, setTab] = useState<Tab>("all");
   const [box, setBox] = useState<Box>("open");
   const [score, setScore] = useState<{ avg: number | null; count: number }>();
   const [error, setError] = useState<string | null>(null);
@@ -69,97 +78,130 @@ export default function SupportPage() {
     } catch {}
   }
 
-  const waitingShops = threads?.filter((x) => x.unread > 0).length ?? 0;
-  const waitingCustomers = customers?.filter((x) => x.unread > 0).length ?? 0;
-  const unanswered = waitingShops + waitingCustomers;
-  const shown = threads?.filter((x) => inBox(x, box)) ?? [];
-  const pane = open ? <ThreadPane key={open} shopId={open} onChange={load} /> : <div className="empty">{t("เลือกร้านทางซ้ายเพื่อเปิดอ่าน")}</div>;
+  if (!threads || !customers)
+    return (
+      <>
+        <PageHead title={t("กล่องซัพพอร์ต")} />
+        <ErrorBox message={error} />
+        {!error && <Loading />}
+      </>
+    );
+
+  const helpLine = (th: Thread) =>
+    th.grant_status === "granted" && th.grant_expires && serverNow
+      ? t("ร้านอนุญาตแล้ว · เหลือ {0} นาที", { 0: Math.max(0, Math.ceil((th.grant_expires - serverNow) / 60)) })
+      : th.grant_status === "requested"
+        ? t("รอร้านกดอนุญาต")
+        : th.last_body
+          ? t(th.last_body)
+          : "";
+  const rooms: Room[] = [
+    ...threads.map((th) => ({ ...th, key: `shop:${th.shop_id}`, side: "shop" as const, name: th.shop_name, last: helpLine(th), at: th.last_at })),
+    ...customers.map((th) => ({
+      ...th,
+      key: `customer:${th.user_id}`,
+      side: "customer" as const,
+      name: th.user_name,
+      last: th.last_body ?? "",
+      at: th.last_at,
+    })),
+  ].sort((a, b) => b.at - a.at);
+  const waiting = (side?: Room["side"]) => rooms.filter((r) => r.unread > 0 && (!side || r.side === side)).length;
+  const inTab = rooms.filter((r) => tab === "all" || r.side === tab);
+  const shown = inTab.filter((r) => inBox(r, box));
+  const [side, id] = open ? [open.slice(0, open.indexOf(":")), open.slice(open.indexOf(":") + 1)] : [];
+  const pane = !id ? (
+    <div className="empty adm-roomless">{t("เลือกห้องทางซ้ายเพื่อเปิดอ่าน")}</div>
+  ) : side === "shop" ? (
+    <ThreadPane key={open} shopId={id} onChange={load} />
+  ) : (
+    <CustomerPane key={open} userId={id} onChange={load} />
+  );
+  const TABS: [Tab, string, number][] = [
+    ["all", t("ทั้งหมด"), waiting()],
+    ["shop", t("ร้านค้า"), waiting("shop")],
+    ["customer", t("ลูกค้า"), waiting("customer")],
+  ];
 
   return (
     <>
-      <PageHead title={unanswered > 0 ? t("กล่องซัพพอร์ต · ยังไม่ตอบ {0}", { 0: unanswered }) : t("กล่องซัพพอร์ต")} />
+      <PageHead title={waiting() > 0 ? t("กล่องซัพพอร์ต · ยังไม่ตอบ {0}", { 0: waiting() }) : t("กล่องซัพพอร์ต")} />
       <ErrorBox message={error} />
-      <div className="adm-pills" role="group" aria-label={t("คุยกับใคร")}>
-        {(
-          [
-            ["shop", t("ร้านค้า"), waitingShops],
-            ["customer", t("ลูกค้า"), waitingCustomers],
-          ] as const
-        ).map(([k, label, n]) => (
-          <button key={k} className={tab === k ? "on" : ""} aria-pressed={tab === k} onClick={() => setTab(k)}>
-            {label}
-            {n > 0 && <span className="adm-count">{n}</span>}
-          </button>
-        ))}
-      </div>
-      {threads && customers && (
-        <BoxPills box={box} onChange={setBox} rows={tab === "shop" ? threads : customers}>
-          {!!score?.count && <span className="adm-help">{t("คะแนน 30 วัน {0} ★ จาก {1} เคส", { 0: score.avg ?? "-", 1: score.count })}</span>}
-        </BoxPills>
-      )}
-      {!threads || !customers ? (
-        <Loading />
-      ) : tab === "customer" ? (
-        <CustomerInbox threads={customers.filter((x) => inBox(x, box))} serverNow={serverNow} onChange={load} />
-      ) : (
-        <div className="adm-split">
-          <div className="stack" style={{ gap: 8, minWidth: 0 }}>
-            <label className="field">
-              {t("เริ่มคุยกับร้าน")}
-              <input className="input" type="search" value={q} onChange={(e) => search(e.target.value)} placeholder={t("พิมพ์ชื่อร้าน")} />
-            </label>
-            {found.length > 0 && (
-              <div className="adm-pills sm">
-                {found.map((s) => (
-                  <button
-                    key={s.id}
-                    onClick={() => {
-                      setOpen(s.id);
-                      setFound([]);
-                      setQ("");
-                    }}
-                  >
-                    {s.name}
-                  </button>
-                ))}
-              </div>
-            )}
-            {narrow && open && !shown.some((x) => x.shop_id === open) && <div className="adm-inline">{pane}</div>}
-            <ul className="adm-picks" aria-label={t("รายการร้าน")}>
-              {shown.length === 0 && <li className="empty">{box === "open" ? t("ไม่มีเคสที่เปิดอยู่") : t("ยังไม่มีเคสที่ปิดแล้ว")}</li>}
-              {shown.map((th) => (
-                <li key={th.shop_id}>
-                  <button
-                    className={`adm-pick${open === th.shop_id ? " on" : ""}`}
-                    onClick={() => setOpen(open === th.shop_id && narrow ? null : th.shop_id)}
-                    aria-expanded={open === th.shop_id}
-                  >
+      <div className="adm-chat">
+        <div className="adm-rooms">
+          <div className="adm-tabs" role="group" aria-label={t("คุยกับใคร")}>
+            {TABS.map(([k, label, n]) => (
+              <button key={k} className={tab === k ? "on" : ""} aria-pressed={tab === k} onClick={() => setTab(k)}>
+                {label}
+                {n > 0 && <span className="n">{n}</span>}
+              </button>
+            ))}
+          </div>
+          <BoxPills box={box} onChange={setBox} rows={inTab} />
+          {narrow && open && !shown.some((r) => r.key === open) && <div className="adm-inline">{pane}</div>}
+          <ul className="adm-picks" aria-label={t("ห้องแชท")}>
+            {shown.length === 0 && <li className="empty">{box === "open" ? t("ไม่มีเคสที่เปิดอยู่") : t("ยังไม่มีเคสที่ปิดแล้ว")}</li>}
+            {shown.map((r) => (
+              <li key={r.key}>
+                <button
+                  className={`adm-pick room${open === r.key ? " on" : ""}`}
+                  onClick={() => setOpen(open === r.key && narrow ? null : r.key)}
+                  aria-expanded={open === r.key}
+                >
+                  <span className={`face ${r.side}`} aria-hidden="true">
+                    {faceOf(r.name)}
+                  </span>
+                  <span className="who">
                     <span className="name">
                       <span>
-                        {th.shop_name}
-                        <CaseTag c={th} />
+                        {r.name}
+                        <CaseTag c={r} />
                       </span>
-                      {th.unread > 0 && <span className="adm-count">{th.unread}</span>}
                     </span>
                     <span className="meta">
-                      {th.grant_status === "granted" && th.grant_expires && serverNow
-                        ? t("ร้านอนุญาตแล้ว · เหลือ {0} นาที", { 0: Math.max(0, Math.ceil((th.grant_expires - serverNow) / 60)) })
-                        : th.grant_status === "requested"
-                          ? t("รอร้านกดอนุญาต")
-                          : `${th.last_body ? t(th.last_body) : ""} · ${serverNow ? span(serverNow - th.last_at) : dayTime(th.last_at)}`}
+                      <span className="sr-only">{r.side === "shop" ? t("ร้านค้า") : t("ลูกค้า")} </span>
+                      {r.last}
                     </span>
-                  </button>
-                  {narrow && open === th.shop_id && <div className="adm-inline">{pane}</div>}
-                </li>
+                  </span>
+                  <span className="at">
+                    {serverNow ? span(serverNow - r.at) : dayTime(r.at)}
+                    {r.unread > 0 && <span className="adm-count">{r.unread}</span>}
+                  </span>
+                </button>
+                {narrow && open === r.key && <div className="adm-inline">{pane}</div>}
+              </li>
+            ))}
+          </ul>
+          <label className="field">
+            {t("เริ่มคุยกับร้าน")}
+            <input className="input" type="search" value={q} onChange={(e) => search(e.target.value)} placeholder={t("พิมพ์ชื่อร้าน")} />
+          </label>
+          {found.length > 0 && (
+            <div className="adm-pills sm">
+              {found.map((s) => (
+                <button
+                  key={s.id}
+                  onClick={() => {
+                    setOpen(`shop:${s.id}`);
+                    setFound([]);
+                    setQ("");
+                  }}
+                >
+                  {s.name}
+                </button>
               ))}
-            </ul>
-          </div>
-          {!narrow && pane}
+            </div>
+          )}
+          {!!score?.count && <span className="adm-help">{t("คะแนน 30 วัน {0} ★ จาก {1} เคส", { 0: score.avg ?? "-", 1: score.count })}</span>}
         </div>
-      )}
+        {!narrow && pane}
+      </div>
     </>
   );
 }
+
+/** ตัวอักษรแรกที่อ่านออก: ข้ามสระหน้า (เ แ โ ใ ไ) และเครื่องหมาย */
+const faceOf = (name: string) => name.match(/[ก-ฮA-Za-z0-9]/)?.[0].toUpperCase() ?? "?";
 
 function ThreadPane({ shopId, onChange }: { shopId: string; onChange: () => void }) {
   const [d, setD] = useState<Detail | null>(null);

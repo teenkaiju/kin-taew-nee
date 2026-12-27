@@ -114,7 +114,7 @@ export default function AdminApp({ path }: { path: string }) {
     "/admin": tasks?.length ?? 0,
     "/admin/shops": n("shops_pending"),
     "/admin/reviews": n("reviews_reported"),
-    "/admin/disputes": n("disputes_open"),
+    "/admin/disputes": n("cases_open"),
     "/admin/problems": n("problems_waiting"),
     "/admin/billing": n("bills_pending"),
     "/admin/topups": n("topups_pending"),

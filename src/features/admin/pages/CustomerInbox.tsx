@@ -3,13 +3,11 @@ import { api } from "@/lib/api.ts";
 import { ErrorBox } from "@/components/ui.tsx";
 import { Loading } from "../components/Skeleton.tsx";
 import { usePolling } from "@/lib/polling.ts";
-import { useNarrow } from "@/lib/use-narrow.ts";
-import { SupportThread, dayTime } from "@/components/SupportThread.tsx";
+import { SupportThread } from "@/components/SupportThread.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { CaseInfo } from "@/components/CaseHelp.tsx";
 import { ChatTools } from "../components/ChatTools.tsx";
-import { CaseBar, CaseTag, type CaseCols } from "../components/CaseBits.tsx";
-import { span } from "../components/Overview.tsx";
+import { CaseBar, type CaseCols } from "../components/CaseBits.tsx";
 
 export type CustomerThread = { user_id: string; user_name: string; last_at: number; last_body: string | null; unread: number } & CaseCols;
 type CustomerMsg = {
@@ -23,41 +21,8 @@ type CustomerMsg = {
 };
 type Detail = { user: { id: string; name: string; suspended: boolean }; messages: CustomerMsg[]; case?: CaseInfo; now: number };
 
-/** แท็บ "ลูกค้า" ในกล่องซัพพอร์ต: ลูกค้าทักทีมงานจากแอป · ข้อความเก็บ 90 วัน */
-export function CustomerInbox({ threads, serverNow, onChange }: { threads: CustomerThread[]; serverNow?: number; onChange: () => void }) {
-  const [open, setOpen] = useState<string | null>(() => new URLSearchParams(location.search).get("user"));
-  const narrow = useNarrow();
-  const pane = open ? <CustomerPane key={open} userId={open} onChange={onChange} /> : <div className="empty">{t("เลือกลูกค้าทางซ้ายเพื่อเปิดอ่าน")}</div>;
-  return (
-    <div className="adm-split">
-      <ul className="adm-picks" aria-label={t("รายการลูกค้า")}>
-        {threads.length === 0 && <li className="empty">{t("ไม่มีเคสในกล่องนี้")}</li>}
-        {threads.map((th) => (
-          <li key={th.user_id}>
-            <button
-              className={`adm-pick${open === th.user_id ? " on" : ""}`}
-              onClick={() => setOpen(open === th.user_id && narrow ? null : th.user_id)}
-              aria-expanded={open === th.user_id}
-            >
-              <span className="name">
-                <span>
-                  {th.user_name}
-                  <CaseTag c={th} />
-                </span>
-                {th.unread > 0 && <span className="adm-count">{th.unread}</span>}
-              </span>
-              <span className="meta">{`${th.last_body ?? ""} · ${serverNow ? span(serverNow - th.last_at) : dayTime(th.last_at)}`}</span>
-            </button>
-            {narrow && open === th.user_id && <div className="adm-inline">{pane}</div>}
-          </li>
-        ))}
-      </ul>
-      {!narrow && pane}
-    </div>
-  );
-}
-
-function CustomerPane({ userId, onChange }: { userId: string; onChange: () => void }) {
+/** ห้องของลูกค้าในหน้าแชท: ลูกค้าทักทีมงานจากแอป · ข้อความเก็บ 90 วัน */
+export function CustomerPane({ userId, onChange }: { userId: string; onChange: () => void }) {
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

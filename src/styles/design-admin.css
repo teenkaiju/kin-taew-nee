@@ -2864,6 +2864,7 @@ table.adm-tbl.fit {
 }
 .adm-codegrid {
   display: grid;
+  align-items: end;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 12px;
 }
@@ -3386,5 +3387,148 @@ table.adm-tbl.fit {
   .adm-bars i,
   .adm-meters b {
     transition: none;
+  }
+}
+
+/* แชทและเรื่องร้องเรียน: รายการแคบทางซ้าย เนื้อหากว้างทางขวา */
+.adm-chat,
+.adm-cases {
+  display: grid;
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.adm-cases {
+  grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+}
+.adm-rooms {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.adm-rooms .adm-tabs {
+  margin: 0;
+}
+.adm-rooms .adm-seg {
+  align-self: flex-start;
+}
+.adm-pick.room {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+.adm-pick .who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.adm-pick .face {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font-weight: 600;
+  background: #ffe1d1;
+  color: #9a3412;
+}
+.adm-pick .face.shop {
+  background: #7c2d12;
+  color: #fff;
+}
+.adm-pick .at {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex: none;
+  font-size: 14px;
+  color: var(--muted);
+}
+.adm-pick.room > .adm-tag {
+  flex: none;
+}
+.adm-roomless {
+  min-height: 320px;
+  display: grid;
+  place-items: center;
+}
+.adm-ticks {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.adm-ticks legend {
+  font-weight: 600;
+  padding: 0;
+}
+.adm-ticks label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.adm-ticks input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  accent-color: #15803d;
+}
+.adm-thread .kc-round:not(.on) {
+  background: #fff;
+}
+/* หน้าว่าง */
+.adm-blank {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--muted);
+}
+.adm-blank strong {
+  font-size: 18px;
+  color: var(--ink);
+}
+.adm-blank .btn {
+  margin-top: 8px;
+}
+.adm-blank .mark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 4px;
+  border-radius: 18px;
+  background: #e3f6e8;
+  color: #166534;
+}
+.adm-blank .mark.grey {
+  background: var(--bg-soft);
+  color: var(--ink);
+}
+.adm-blank .mark.bad {
+  background: #fde4e1;
+  color: #991b1b;
+}
+@media (max-width: 1100px) {
+  .adm-chat,
+  .adm-cases {
+    grid-template-columns: minmax(0, 270px) minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+@media (max-width: 760px) {
+  .adm-chat,
+  .adm-cases {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

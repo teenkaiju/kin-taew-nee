@@ -45,6 +45,8 @@
 | Sign in with Apple | ตรวจลายเซ็น RS256 กับกุญแจ Apple, `iss`, `aud` (Bundle ID ใน `APPLE_APP_CLIENT_IDS`), อายุ, nonce (sha256 ของ nonce ดิบ) · ผูกบัญชีด้วย `sub` | `worker/services/apple-id.ts`, `worker/lib/jwt.ts` |
 | พนักงานร้าน | ทุก `/api/shop/*` ผ่าน `staffGuard`: บทบาทหน้าร้าน/ส่งเรียกได้เฉพาะ path ในรายการอนุญาต (แก้เมนูได้แค่ `available`) · ไม่ถอดรหัสพร้อมเพย์ · สถิติยอดเงินเป็น null | `worker/services/staff.ts` |
 | โหมดช่วยแก้ร้าน | แอดมินเรียก `/api/shop/*` พร้อมส่วนหัว `X-Help-Shop` ได้เฉพาะเมื่อร้านอนุญาตอยู่ (1 ชม.) และเฉพาะ path ในรายการอนุญาต · ไม่ถอดรหัส/ไม่ส่งพร้อมเพย์ · ทุกการแก้ลง `help_edits` + `admin_audit` | `worker/services/help.ts` |
+| คนออนไลน์และสถิติโฆษณา | เก็บรหัสผู้ใช้ (หรือ IP ถ้าไม่ล็อกอิน) ไว้นับไม่ให้ซ้ำ แอดมินเห็นเฉพาะจำนวน ลบเองตามรอบใน `services/cleanup.ts` และลบเมื่อลบบัญชี | `worker/services/presence.ts`, `worker/services/ads.ts` |
+| รูปและโน้ตของทีมงานในแชท | เข้ารหัสก่อนจัดเก็บเหมือนข้อความ เปิดได้เฉพาะเจ้าของห้องและแอดมิน · โน้ตอยู่คนละตารางกับข้อความ (`chat_notes`) จึงไม่หลุดไปที่ร้านหรือลูกค้า | `worker/routes/team-chat.ts` |
 | ไลบรารีภายนอก | ไม่โหลดสคริปต์จาก CDN (jsQR, MapLibre bundle มาในแอป) | `package.json` |
 
 ## ความลับ (Cloudflare secrets — ห้ามอยู่ใน repo)

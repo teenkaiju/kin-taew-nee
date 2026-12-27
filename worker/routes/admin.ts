@@ -9,7 +9,7 @@ import { monthOverview } from "./admin-ops.ts";
 import { imageUrl } from "../services/shops.ts";
 import { giveCodeTokens } from "../services/shop-codes.ts";
 import { getSettings } from "../services/tokens.ts";
-import { bkkMonth } from "../lib/bkk-time.ts";
+import { bkkMonth, monthStart } from "../lib/bkk-time.ts";
 import { freeUntil } from "../lib/platform-fee.ts";
 
 const admin = new Hono<AppEnv>();
@@ -24,6 +24,8 @@ admin.get("/stats", async (c) => {
        (SELECT COUNT(*) FROM orders WHERE status NOT IN ('cancelled','pending_payment','awaiting_slip')) AS orders_paid,
        (SELECT COUNT(*) FROM refunds WHERE status != 'done') AS refunds_open,
        (SELECT COUNT(*) FROM disputes WHERE status = 'open') AS disputes_open,
+       (SELECT COUNT(*) FROM disputes WHERE status = 'open') + (SELECT COUNT(*) FROM chat_reports WHERE status = 'open')
+         + (SELECT COUNT(*) FROM refunds WHERE status = 'awaiting_transfer' AND deadline_at < unixepoch()) AS cases_open,
        (SELECT COUNT(*) FROM users WHERE role = 'customer') AS users,
        (SELECT COUNT(*) FROM token_topups WHERE status = 'pending') AS topups_pending,
        (SELECT COUNT(DISTINCT order_id) FROM chat_reports WHERE kind = 'review' AND status = 'open') AS reviews_reported,
@@ -51,7 +53,10 @@ admin.get("/shops", async (c) => {
   )
     .bind(status)
     .all<Record<string, unknown>>();
-  return c.json({ shops: results.map(({ image_key, ...s }) => ({ ...s, image_url: imageUrl(image_key as string | null) })) });
+  const month = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM shops WHERE approved_at >= ? AND demo_only = 0")
+    .bind(monthStart(bkkMonth(now())))
+    .first<{ n: number }>();
+  return c.json({ shops: results.map(({ image_key, ...s }) => ({ ...s, image_url: imageUrl(image_key as string | null) })), approved_month: month?.n ?? 0 });
 });
 
 admin.post("/shops/:id/decision", async (c) => {

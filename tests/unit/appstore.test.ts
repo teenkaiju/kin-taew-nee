@@ -569,6 +569,10 @@ test("แจ้งรีวิว → แอดมินซ่อน: หาย�
   assert.equal((await call("POST", `/api/orders/${o}/review`, { bearer: cust.access, body: { rating: 1, body: "เหี้ยมาก ข้าวแข็ง" } })).status, 200);
   let n = 0; // คำตอบแคชร่วมกันช่วงสั้น ๆ ที่ edge: เปลี่ยนที่อยู่ให้ได้ค่าใหม่
   const rows = async () => (await call("GET", `/api/shops/${shop}/reviews?n=${n++}`)).json.reviews as { id: string; body: string }[];
+  // กติกา auto_hide เปิดอยู่: มีคำหยาบ = ซ่อนไว้ก่อน รอแอดมินกดแสดง
+  assert.deepEqual(await rows(), []);
+  const boss = await login("boss@example.com");
+  assert.equal((await call("POST", `/api/admin/reviews/${o}/hide`, { bearer: boss.access, body: { hide: false } })).status, 200);
   assert.deepEqual(
     (await rows()).map((x) => [x.id, x.body]),
     [[o, "***มาก ข้าวแข็ง"]]

@@ -69,6 +69,8 @@ kin-taew-nee/
   ออกบิลเดือนก่อน (`platform_fees`) · เดือน ≤ `shops.free_until` = ฟรี 0 บาท · จ่ายผ่าน `/shop/bill/:token` → `routes/bills.ts` (ไม่ต้องล็อกอิน) · เลยกำหนด = `shops.fee_overdue` ร้านปิดรับออเดอร์ (`isShopOpen`) และไม่ขึ้นหน้าแรก
   โค้ดแจกลูกค้า: `platform_codes` kind `admin` ไม่มีเจ้าของ (`services/customer-codes.ts`) ตรวจซ้ำหลังบันทึกออเดอร์กันเกินจำนวน
   โค้ดใช้ฟรีของร้านใหม่: `shop_codes` + `shops.signup_code` มีผลตอนอนุมัติ (`services/shop-codes.ts`)
+- **ส่วนลดเติม Token**: `token_promos` `token_promo_shops` · สูตรอยู่ที่ `shared/token-promo.ts` (เว็บใช้โชว์ เซิร์ฟเวอร์คิดเองเสมอ) · `services/token-promos.ts` · ยอดที่ต้องโอนคือ `token_topups.pay` ไม่ใช่ `amount` · ใช้เกินสิทธิ์ = ไม่ผ่านอัตโนมัติ ให้แอดมินตรวจ
+- **สถิติโฆษณาเป็นคน**: `ad_people` 1 แถวต่อโฆษณา/วัน/ผู้ชม (เห็น กด สั่ง ชั่วโมง ช่องทาง) · แยกจาก `ad_banner_stats` ที่ใช้คิดเงิน
 
 ## แชท, แจ้งเตือน, รีวิว, เวลาเปิด-ปิด (ระบบเสริม)
 
@@ -81,6 +83,9 @@ kin-taew-nee/
 - **หน้าตาแผนที่**: `public/map-style.json` (สีของแอป · เจ้าของเลือก 22 ธ.ค.) สร้างจาก `node scripts/map-style.mjs` · iOS และ Android มีสำเนาไฟล์เดียวกันในแอป (`tests/unit/map-style.test.ts` เช็กว่าเหมือนกัน) · ต้องแสดงเครดิต © OpenMapTiles © OpenStreetMap เสมอ
 - **ค้นหาสถานที่**: `worker/services/places.ts` ถาม Photon ของ komoot (ข้อมูล OpenStreetMap ฟรี ใช้พอประมาณ ไม่รับประกัน) ส่งแค่คำค้น ไม่ส่งบัญชี IP หรือตำแหน่ง ไม่บันทึกคำค้น · ถ้าใช้เยอะขึ้นให้ตั้ง Photon เองหรือย้ายไปบริการอื่น เปลี่ยนไฟล์เดียว
 - **PWA**: `public/manifest.webmanifest`, `public/sw.js` (หน้าออฟไลน์ + push) · ติดตั้งลงหน้าจอโฮมได้
+- **คนออนไลน์** (`services/presence.ts`): `presence` เก็บเวลาล่าสุดของคนที่ล็อกอิน เขียนไม่เกินทุก 4 นาที ออนไลน์ = 5 นาทีล่าสุด · `presence_hours` ใช้ทำกราฟรายชั่วโมง
+- **กติการีวิว** (`services/review-rules.ts`): เก็บใน `platform_settings` คีย์ `review_*` · คำตอบของทีมงานอยู่ช่อง `team_reply` แยกจาก `reply` เพราะแอปรุ่นเก่าขึ้นชื่อ `reply` ว่าร้านตอบ
+- **แอดมิน**: `routes/admin-insights.ts` (ตัวเลข เงิน โฆษณา) `admin-details.ts` (โค้ด บิล ร้าน) `admin-reviews.ts` · เลขเวอร์ชันเว็บแอดมินเทียบกับ `/version.json` ถ้าใหม่กว่าขึ้นหน้าต่างให้โหลดใหม่ (`components/Update.tsx` ข้อความใน `whats-new.json`)
 
 ## คิวรวม, นัดเวลารับ, ร้านโปรด
 

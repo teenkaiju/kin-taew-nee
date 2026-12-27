@@ -236,7 +236,8 @@ function Codes({ pick }: { pick: (t: string) => void }) {
   );
 }
 
-function Notes({ side, id }: { side: string; id: string }) {
+/** โน้ตทีมงาน: ใช้ในห้องแชทและในเรื่องร้องเรียน (side = "case") */
+export function Notes({ side, id }: { side: string; id: string }) {
   const [list, setList] = useState<Note[] | null>(null);
   const [text, setText] = useState("");
   const path = `/admin/chat-notes/${side}/${id}`;
@@ -255,7 +256,13 @@ function Notes({ side, id }: { side: string; id: string }) {
   }
   return (
     <div className="stack" style={{ gap: 10 }}>
-      <span className="adm-help">{side === "shop" ? t("แอดมินเห็นกันเอง ร้านไม่เห็น เก็บ 90 วัน") : t("แอดมินเห็นกันเอง ลูกค้าไม่เห็น เก็บ 90 วัน")}</span>
+      <span className="adm-help">
+        {side === "case"
+          ? t("แอดมินเห็นกันเอง ร้านและลูกค้าไม่เห็น เก็บ 90 วัน")
+          : side === "shop"
+            ? t("แอดมินเห็นกันเอง ร้านไม่เห็น เก็บ 90 วัน")
+            : t("แอดมินเห็นกันเอง ลูกค้าไม่เห็น เก็บ 90 วัน")}
+      </span>
       <div className="adm-noteform">
         <input
           className="input"
