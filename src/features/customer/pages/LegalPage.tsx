@@ -43,7 +43,7 @@ const PRIVACY_TH = [
   ["ใช้ข้อมูลทำอะไร", "ส่งออเดอร์ให้ร้าน ตรวจการชำระเงิน คืนเงิน แจ้งเตือนสถานะออเดอร์ และป้องกันการโกง เราไม่ขายข้อมูลของคุณ และไม่ใช้ทำโฆษณาตามตัวบุคคล"],
   [
     "ตำแหน่งของเครื่อง",
-    "ถ้าคุณอนุญาต แอปและเว็บใช้ตำแหน่งปัจจุบันในเครื่องเพื่อเรียงร้านตามระยะทางและช่วยปักหมุดจุดส่ง เราไม่ส่งตำแหน่งปัจจุบันมาเก็บที่เซิร์ฟเวอร์ ยกเว้นจุดส่งที่คุณยืนยันในออเดอร์แบบร้านส่ง · แอป Android แปลงพิกัดเป็นชื่อย่านด้วยบริการของระบบ Android · ปิดสิทธิ์ตำแหน่งได้ทุกเมื่อ ยังสั่งอาหารได้ตามปกติ",
+    "ถ้าคุณอนุญาต แอปและเว็บใช้ตำแหน่งปัจจุบันในเครื่องเพื่อเรียงร้านตามระยะทางและช่วยปักหมุดจุดส่ง เราไม่ส่งตำแหน่งปัจจุบันมาเก็บที่เซิร์ฟเวอร์ ยกเว้นจุดส่งที่คุณยืนยันในออเดอร์แบบร้านส่ง · แอป Android แปลงพิกัดเป็นชื่อย่านด้วยบริการของระบบ Android · ปิดสิทธิ์ตำแหน่งได้ทุกเมื่อ ยังสั่งอาหารได้ตามปกติ · เมื่อส่งสำเร็จ เราเก็บชื่อสถานที่ เช่น ชื่อหอหรือตึก กับหมุดจุดส่ง แยกจากบัญชีและออเดอร์ของคุณ ไม่เก็บเลขห้องหรือเบอร์โทร เพื่อปรับปรุงการค้นหาสถานที่ ใช้เฉพาะเมื่อมีอย่างน้อย 3 คนปักตรงกัน และลบเมื่อครบ 180 วันหรือเมื่อคุณลบบัญชี",
   ],
   ["ข้อมูลการกิน (แพ้อาหาร)", "เก็บในบัญชีของคุณเมื่อคุณกรอกเอง ส่งให้ร้านเฉพาะออเดอร์ที่คุณเลือกส่งข้อมูลการกิน และเก็บไว้กับออเดอร์นั้น แก้หรือลบได้ที่หน้าบัญชี และถูกลบเมื่อลบบัญชี"],
   [
@@ -86,7 +86,7 @@ const PRIVACY_EN = [
   ],
   [
     "Your device location",
-    "If you allow it, the app and website use your current location on your device to sort shops by distance and help you pin a drop-off point. We never send your current location to our server, except the drop-off point you confirm on a delivery order · The Android app turns coordinates into an area name using Android's built-in service · You can turn location off at any time and still order",
+    "If you allow it, the app and website use your current location on your device to sort shops by distance and help you pin a drop-off point. We never send your current location to our server, except the drop-off point you confirm on a delivery order · The Android app turns coordinates into an area name using Android's built-in service · You can turn location off at any time and still order · After a completed delivery we keep the place name, such as a dorm or building, and its pin, separate from your account and order and without room or phone numbers, to improve place search. It is used only when at least 3 people pinned the same spot, and deleted after 180 days or when you delete your account",
   ],
   [
     "Food info (allergies)",

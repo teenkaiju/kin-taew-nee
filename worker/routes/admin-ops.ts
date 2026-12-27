@@ -1,5 +1,5 @@
 import { NOT_SKIPPED, skipUsers } from "../services/pick.ts";
-import { campusPlaces, cleanPlace, PLACES_MAX } from "../services/campus-places.ts";
+import { campusPlaces, cleanPlace, PLACES_MAX, autoPlaces } from "../services/campus-places.ts";
 import { Hono } from "hono";
 import type { AppEnv, Env, Shop } from "../types.ts";
 import { newId, now, requireAdmin, requireUser } from "../services/auth.ts";
@@ -315,19 +315,40 @@ ops.put("/alerts", async (c) => {
 });
 
 // ---------- สถานที่รอบ มจพ. (ใช้ตอนลูกค้าค้นหาจุดส่ง) ----------
-ops.get("/places", async (c) => c.json({ places: await campusPlaces(c.env) }));
+ops.get("/places", async (c) => {
+  const [places, auto] = await Promise.all([campusPlaces(c.env), autoPlaces(c.env)]);
+  return c.json({ places, auto });
+});
 
+/** auto_id = แอดมินยืนยันที่ที่ระบบเพิ่มเอง · ใช้ id เดิม หมุดที่ลูกค้าเคยปักจึงนับต่อ */
 ops.post("/places", async (c) => {
-  const p = cleanPlace(await c.req.json<Record<string, unknown>>().catch(() => null));
+  const b = await c.req.json<Record<string, unknown>>().catch(() => null);
+  const p = cleanPlace(b);
   if (typeof p === "string") return c.json({ error: p }, 400);
+  const auto = typeof b?.auto_id === "string" ? b.auto_id : null;
+  if (auto && !(await c.env.DB.prepare("SELECT 1 FROM place_candidates WHERE id = ? AND state = 'new'").bind(auto).first()))
+    return c.json({ error: "ที่นี่ถูกแก้ไปแล้ว โหลดหน้าใหม่" }, 409);
   const n = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM places").first<{ n: number }>();
   if ((n?.n ?? 0) >= PLACES_MAX) return c.json({ error: `ใส่ได้ไม่เกิน ${PLACES_MAX} ที่` }, 409);
-  const id = newId();
-  await c.env.DB.prepare("INSERT INTO places (id, name, aliases, detail, lat, lng, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, p.name, p.aliases.join("\n"), p.detail, p.lat, p.lng, now())
-    .run();
-  c.set("audit", { target_type: "place", target_id: id, detail: `เพิ่มสถานที่: ${p.name}` });
+  const id = auto ?? newId();
+  const add = c.env.DB.prepare("INSERT INTO places (id, name, aliases, detail, lat, lng, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
+  await c.env.DB.batch([
+    add.bind(id, p.name, p.aliases.join("\n"), p.detail, p.lat, p.lng, now()),
+    ...(auto ? [c.env.DB.prepare("DELETE FROM place_candidates WHERE id = ?").bind(auto)] : []),
+  ]);
+  c.set("audit", { target_type: "place", target_id: id, detail: `${auto ? "ยืนยันสถานที่" : "เพิ่มสถานที่"}: ${p.name}` });
   return c.json({ id });
+});
+
+/** เอาที่ที่ระบบเพิ่มเองออก: จำไว้ ระบบไม่เพิ่มกลับมาอีก */
+ops.post("/places/auto/:id/remove", async (c) => {
+  const id = c.req.param("id");
+  const old = await c.env.DB.prepare("UPDATE place_candidates SET state = 'skipped' WHERE id = ? AND state = 'new' RETURNING name")
+    .bind(id)
+    .first<{ name: string }>();
+  if (!old) return c.json({ error: "ที่นี่ถูกแก้ไปแล้ว โหลดหน้าใหม่" }, 409);
+  c.set("audit", { target_type: "place", target_id: id, detail: `เอาสถานที่ออก: ${old.name}` });
+  return c.json({ ok: true });
 });
 
 ops.put("/places/:id", async (c) => {

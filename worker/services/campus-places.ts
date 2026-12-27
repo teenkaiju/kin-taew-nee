@@ -4,6 +4,11 @@
 import type { Env } from "../types.ts";
 import type { Place } from "./places.ts";
 
+const KMUTNB = { lat: 13.8196, lng: 100.5145 };
+/** ระยะเส้นตรง (เมตร) ใช้ได้ในระยะไม่กี่กิโลเมตร */
+export const meters = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) =>
+  Math.hypot((a.lat - b.lat) * 111_200, (a.lng - b.lng) * 111_200 * Math.cos((a.lat * Math.PI) / 180));
+
 export type CampusPlace = { id: string; name: string; aliases: string[]; detail: string; lat: number; lng: number };
 type Row = { id: string; name: string; aliases: string; detail: string; lat: number; lng: number };
 
@@ -22,6 +27,21 @@ export const flat = (s: string) =>
 export async function campusPlaces(env: Env): Promise<CampusPlace[]> {
   const { results } = await env.DB.prepare("SELECT id, name, aliases, detail, lat, lng FROM places ORDER BY name LIMIT ?").bind(PLACES_MAX).all<Row>();
   return results.map((r) => ({ ...r, aliases: r.aliases.split("\n").filter(Boolean) }));
+}
+
+export type AutoPlace = CampusPlace & { source: "overture" | "customers"; people: number; far: number };
+/** ที่ที่ระบบเพิ่มเอง: ข้อมูลเปิด หรือที่ที่ลูกค้าอย่างน้อย 3 คนปักตรงกัน · เรียงจากใกล้ มจพ. */
+export async function autoPlaces(env: Env): Promise<AutoPlace[]> {
+  const { results } = await env.DB.prepare(
+    "SELECT id, name, aliases, detail, lat, lng, source, people FROM place_candidates WHERE state = 'new' LIMIT 500"
+  ).all<Row & Pick<AutoPlace, "source" | "people">>();
+  return results.map((r) => ({ ...r, aliases: r.aliases.split("\n").filter(Boolean), far: Math.round(meters(KMUTNB, r)) })).sort((a, b) => a.far - b.far);
+}
+
+/** ทุกที่ที่ลูกค้าค้นเจอ · ที่ที่ยังไม่มีใครยืนยันบอกไว้ในรายละเอียด (ทุกแอปแสดงให้เอง) */
+export async function searchablePlaces(env: Env): Promise<CampusPlace[]> {
+  const [ours, auto] = await Promise.all([campusPlaces(env), autoPlaces(env)]);
+  return [...ours, ...auto.map((p) => (p.people ? p : { ...p, detail: [p.detail, "หมุดโดยประมาณ"].filter(Boolean).join(" · ") }))];
 }
 
 /** ตรงทั้งคำ → ขึ้นต้น → มีคำนี้ → พิมพ์ครบทุกคำ */

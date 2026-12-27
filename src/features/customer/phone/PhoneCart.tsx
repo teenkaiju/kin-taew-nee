@@ -415,7 +415,7 @@ function AddressPage({ f, onClose }: { f: Checkout; onClose: () => void }) {
         <PhIcon name="back" size={25} />
       </button>
       {/* เลือกที่อยู่ที่บันทึกไว้ = เปิดแผนที่ใหม่ที่จุดนั้น */}
-      <MapPicker key={f.addrId ?? "pin"} value={f.pin} onChange={f.setPinStable} />
+      <MapPicker key={f.addrId ?? "pin"} value={f.pin} onChange={f.setPinStable} onName={f.setPlaceName} />
       <div className="panel">
         <div>
           <h2>{f.pin ? t("ส่งตรงหมุดนี้") : t("เลื่อนแผนที่ให้หมุดตรงจุดส่ง")}</h2>
