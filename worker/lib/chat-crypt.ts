@@ -4,7 +4,7 @@ import { isSealed, seal, unseal } from "./vault.ts";
  * ข้อความแชทเข้ารหัสก่อนเก็บทุกห้อง (ลูกค้า–ร้าน · ร้าน–แอดมิน · ลูกค้า–แอดมิน · ตัวอย่างข้อความในกล่องแจ้งเตือน)
  * ใช้กุญแจเดียวกับข้อมูลเงิน (DATA_KEY) · เซิร์ฟเวอร์ถอดให้เฉพาะคนที่มีสิทธิ์อ่านห้องนั้น ไม่ใช่ E2E
  */
-type KeyEnv = { DATA_KEY?: string };
+type KeyEnv = { DATA_KEY?: string; DATA_KEY_2?: string };
 
 /** ผู้ใช้พิมพ์อะไรก็ได้ รวมถึงข้อความที่ขึ้นต้นเหมือนข้อมูลเข้ารหัสแล้ว: เว้นวรรคกันไว้ให้ถูกเข้ารหัสเสมอ */
 export async function sealChat(env: KeyEnv, text: string): Promise<string> {

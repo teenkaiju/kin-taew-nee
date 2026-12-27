@@ -5,7 +5,7 @@
  */
 import { seal, unseal } from "./vault.ts";
 
-type KeyEnv = { DATA_KEY?: string };
+type KeyEnv = { DATA_KEY?: string; DATA_KEY_2?: string };
 const ITERATIONS = 100_000;
 const enc = new TextEncoder();
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));

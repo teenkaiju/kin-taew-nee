@@ -73,6 +73,7 @@ import { runBackup } from "./services/backup.ts";
 import { withSplit } from "./services/db-split.ts";
 import { moveSideData } from "./services/db-move.ts";
 import { runArchive } from "./services/archive.ts";
+import { runRekey } from "./services/rekey.ts";
 import { changedOrderId, chatSignal } from "./lib/chat-signal.ts";
 
 async function chatChanged(c: Context<AppEnv>, next: Next) {
@@ -303,6 +304,8 @@ export default {
       ctx.waitUntil(moveSideData(env).then((r) => Object.keys(r).length && console.log("db-move", JSON.stringify(r))));
       // คืนวันอาทิตย์: รายละเอียดออเดอร์เกิน 90 วันเข้าคลัง
       ctx.waitUntil(runArchive(env, t).then((r) => r && console.log("archive", JSON.stringify(r))));
+      // เปลี่ยนกุญแจเข้ารหัส: ทำงานเฉพาะตอนมี DATA_KEY_2 และยังไม่ครบ
+      ctx.waitUntil(runRekey(env, t).then((r) => r && console.log("rekey", JSON.stringify(r))));
       ctx.waitUntil(runBackup(env, t).then((r) => console.log("backup", JSON.stringify(r))));
       // แจ้งปัญหาออเดอร์: เตือนร้าน 1 ชม./12 ชม. · ร้านเงียบ 24 ชม. → ทีมงาน
       ctx.waitUntil(runProblemEscalation(env, t).then((r) => console.log("problems", JSON.stringify(r))));
