@@ -14,6 +14,8 @@ struct CheckoutView: View {
     @State var method = ""
     @State var payMethod = "promptpay"
     @State var note = ""
+    /// ชื่อสถานที่ที่ระบบเติมให้ล่าสุด
+    @State private var filled = ""
     @State var phone = ""
     @State var table = ""
     @State var codeInput = ""
@@ -196,7 +198,11 @@ struct CheckoutView: View {
                         .id(a.id)
                         .listRowSeparator(.hidden)
                 } else {
-                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, onLocate: usePhone, onSearch: { searches += 1 }) { picked = $0 }
+                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, onLocate: usePhone, onSearch: { searches += 1 }, onName: { name in
+                        // เติมชื่อที่ค้นเจอให้ ไม่ทับสิ่งที่ลูกค้าพิมพ์เอง
+                        if note.isEmpty || note == filled { note = name }
+                        filled = name
+                    }) { picked = $0 }
                         .id(PinPicker.row)
                         .listRowSeparator(.hidden)
                     pinStatus(set: pin != nil)

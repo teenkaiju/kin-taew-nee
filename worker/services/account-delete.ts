@@ -1,3 +1,4 @@
+import { forgetPins } from "./place-learn.ts";
 import { ids } from "./pick.ts";
 import { deleteAsk } from "./ask.ts";
 /**
@@ -71,6 +72,7 @@ export async function deleteAccount(env: Env, userId: string, t: number, shop: A
     .bind(userId)
     .all<{ k: string }>();
   const free = `SELECT o.id FROM orders o WHERE o.customer_id = ? AND ${noDispute}`;
+  await forgetPins(env, userId);
   // ข้อมูลในฐานเสริม (แชท แจ้งเตือน สถิติ) ลบก่อน: พลาดตรงนี้ผู้ใช้เห็น error แล้วกดใหม่ได้ ไม่มีข้อมูลค้างหลังบัญชีหายไปแล้ว
   await db.batch([
     ...(shop ? leaveShopChats(env, shop, t) : []),

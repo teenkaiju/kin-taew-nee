@@ -198,7 +198,7 @@ function LocateError({ text }: { text: string | null }) {
 type Place = LatLng & { name: string; detail: string };
 
 /** ค้นหาสถานที่ด้วยชื่อ → แผนที่ไปที่นั่น แล้วเลื่อนหมุดต่อเองได้ (ค้นผ่านเซิร์ฟเวอร์เรา ส่งไปแค่คำที่พิมพ์) */
-function PlaceSearch({ onPick }: { onPick: (p: LatLng) => void }) {
+function PlaceSearch({ onPick }: { onPick: (p: Place) => void }) {
   const [q, setQ] = useState("");
   const [state, setState] = useState<{ list: Place[] | null; busy: boolean; error: string | null }>({ list: null, busy: false, error: null });
   const picked = useRef("");
@@ -225,7 +225,7 @@ function PlaceSearch({ onPick }: { onPick: (p: LatLng) => void }) {
     setQ(p.name);
     setState({ list: null, busy: false, error: null });
     (document.activeElement as HTMLElement | null)?.blur();
-    onPick({ lat: p.lat, lng: p.lng });
+    onPick(p);
   }
 
   return (
@@ -287,7 +287,18 @@ function PlaceSearch({ onPick }: { onPick: (p: LatLng) => void }) {
   );
 }
 
-export function MapPicker({ value, onChange, height = 320 }: { value: LatLng | null; onChange: (p: LatLng) => void; height?: number }) {
+/** onName = ชื่อที่ลูกค้าเลือกจากผลค้นหา (เติมในช่องรายละเอียดจุดส่งให้) */
+export function MapPicker({
+  value,
+  onChange,
+  onName,
+  height = 320,
+}: {
+  value: LatLng | null;
+  onChange: (p: LatLng) => void;
+  onName?: (name: string) => void;
+  height?: number;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const { map, failed } = useMap(box, value ?? KMUTNB, value ? 17 : 15);
 
@@ -341,7 +352,8 @@ export function MapPicker({ value, onChange, height = 320 }: { value: LatLng | n
           key={search}
           onPick={(p) => {
             setLocated(false);
-            go(p);
+            go({ lat: p.lat, lng: p.lng });
+            onName?.(p.name);
           }}
         />
       </div>

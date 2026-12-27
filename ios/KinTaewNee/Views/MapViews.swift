@@ -122,6 +122,8 @@ struct PinPicker: View {
     let onLocate: () -> Void
     /// แตะช่องค้นหา (หน้าที่ใช้เลื่อนแผนที่ขึ้นบนสุดด้วย showsPicker ผลค้นหาจะได้ไม่อยู่ใต้แป้นพิมพ์)
     var onSearch: () -> Void = {}
+    /// ชื่อที่เลือกจากผลค้นหา (เติมในช่องรายละเอียดจุดส่งให้)
+    var onName: (String) -> Void = { _ in }
     let onPick: (MapPoint) -> Void
     @StateObject private var control = MapControl()
     @State private var located = false
@@ -140,7 +142,7 @@ struct PinPicker: View {
                 }
             }
             .overlay(alignment: .top) {
-                PlaceSearch(onFocus: onSearch) { located = false; onPick($0) }.id(search).padding(8).padding(inset)
+                PlaceSearch(onFocus: onSearch, onName: onName) { located = false; onPick($0) }.id(search).padding(8).padding(inset)
             }
             // ลากแผนที่เอง: ล้างคำค้นหา (ไม่ใช่ที่ที่ค้นแล้ว)
             .onChange(of: control.lifted) { _, up in if up { located = false; search += 1 } }
@@ -180,6 +182,7 @@ extension View {
 
 private struct PlaceSearch: View {
     let onFocus: () -> Void
+    let onName: (String) -> Void
     let onPick: (MapPoint) -> Void
     @State private var text = ""
     @State private var picked = ""
@@ -250,6 +253,7 @@ private struct PlaceSearch: View {
         found = nil
         focused = false
         onPick(MapPoint(lat: p.lat, lng: p.lng))
+        onName(p.name)
     }
 
     private func search() async {

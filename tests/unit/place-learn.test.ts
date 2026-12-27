@@ -1,0 +1,169 @@
+/** ฐานสถานที่: ที่ที่ระบบเพิ่มเอง และหมุดที่เรียนรู้จากการส่งจริง (เจ้าของสั่ง 28 ธ.ค. 2569) */
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { makeD1 } from "./helpers/d1.ts";
+import worker from "../../worker/index.ts";
+import { sessionHash } from "../../worker/services/auth.ts";
+import { forgetPins, knownPlace, learnPlaces, placeName, spots } from "../../worker/services/place-learn.ts";
+import { findCampus, searchablePlaces } from "../../worker/services/campus-places.ts";
+
+const ADMIN = "https://kin-taew-nee-admin.kintaewnee.workers.dev";
+const ctx = { waitUntil: (p: Promise<unknown>) => void p.catch(() => {}), passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
+const T = Math.floor(Date.now() / 1000);
+let raw: ReturnType<typeof makeD1>["raw"];
+let env: any;
+let no = 0;
+
+beforeEach(async () => {
+  const db = makeD1();
+  raw = db.raw;
+  env = { DB: db.d1, APP_URL: "https://x", ADMIN_EMAILS: "", DEV_LOGIN: "false", DATA_KEY: Buffer.alloc(32, 7).toString("base64") };
+  for (const u of ["own", "a", "b", "c", "d", "adm"]) {
+    raw.prepare("INSERT INTO users (id, email, name, role, created_at) VALUES (?, ?, ?, ?, ?)").run(u, `${u}@x.co`, u, u === "adm" ? "admin" : "customer", T);
+    raw.prepare("INSERT INTO sessions (id, user_id, expires_at, via) VALUES (?, ?, ?, 'google')").run(await sessionHash(`t-${u}`), u, T + 86400 * 80);
+  }
+  raw
+    .prepare("INSERT INTO shops (id, owner_id, name, promptpay_id, promptpay_name, status, created_at) VALUES ('s1', 'own', 'ร้าน', 'x', 'x', 'approved', ?)")
+    .run(T);
+  raw.exec("DELETE FROM place_candidates");
+  raw.prepare("INSERT INTO platform_settings (key, value) VALUES ('place_pins_since', ?)").run(String(T - 86400 * 30));
+});
+const order = (u: string, note: string, lat: number, lng: number, over: { status?: string; at?: number } = {}) =>
+  raw
+    .prepare(
+      `INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, total, queue_no, qr_payload, qr_expires_at, phone, delivery_note, delivery_lat, delivery_lng, created_at, updated_at)
+       VALUES (?, ?, 's1', ?, 'delivery', ?, 100, 100, 1, 'x', 1, '0899999999', ?, ?, ?, ?, ?)`
+    )
+    .run(`o${++no}`, `C${no}`, u, over.status ?? "completed", note, lat, lng, over.at ?? T, over.at ?? T);
+const call = async (path: string, method = "GET", json?: unknown, who = "adm") => {
+  const r = await worker.fetch(
+    new Request(`${ADMIN}/api/admin${path}`, {
+      method,
+      headers: { Cookie: `ktn_sid=t-${who}`, Origin: ADMIN, "Content-Type": "application/json" },
+      body: json ? JSON.stringify(json) : undefined,
+    }) as any,
+    env,
+    ctx
+  );
+  return { status: r.status, body: (await r.json()) as any };
+};
+const auto = () => raw.prepare("SELECT * FROM place_candidates WHERE state = 'new'").all() as any[];
+
+const search = async (q: string) => findCampus(q, await searchablePlaces(env));
+const seed = (id: string, name: string) =>
+  raw.prepare("INSERT INTO place_candidates (id, name, lat, lng, source, created_at) VALUES (?, ?, 13.82, 100.51, 'overture', ?)").run(id, name, T);
+
+test("ชื่อสถานที่จากโน้ต: ตัดเลขห้อง เบอร์ ชื่อคน และวิธีส่ง · ไม่แน่ใจไม่เก็บ", () => {
+  assert.equal(placeName("หอทดสอบเพลส ห้อง 305 โทร 0891234567"), "หอทดสอบเพลส");
+  assert.equal(placeName("หอพัก ทดสอบ 0891234567"), "หอพัก ทดสอบ");
+  assert.equal(placeName("ตึก 81 ชั้น 3"), "ตึก 81");
+  assert.equal(placeName("อาคารทดสอบ คุณสมชาย"), "อาคารทดสอบ");
+  assert.equal(placeName("ฝากไว้ที่หอ"), null);
+  assert.equal(placeName("บ้านเลขที่ 12/3 ซอยทดสอบ"), null, "บ้านส่วนตัวไม่เก็บ");
+});
+
+test("เทียบกับสถานที่ที่มี: ตึก 4 ไม่ใช่ตึก 44", () => {
+  const p = (id: string, name: string, aliases: string[] = []) => ({ id, name, aliases, detail: "", lat: 0, lng: 0 });
+  const list = [p("4", "ตึก 4 มจพ."), p("44", "ตึก 44 มจพ.", ["อาคารประลองรวม"])];
+  assert.equal(knownPlace("ตึก44 ชั้น 2", list)?.id, "44");
+  assert.equal(knownPlace("ตึก 4 ห้องพัก", list)?.id, "4");
+  assert.equal(knownPlace("หน้าอาคารประลองรวม", list)?.id, "44");
+  assert.equal(knownPlace("ใต้ต้นไม้", list), null);
+  const twins = [p("x", "หอสาขาเดียวกัน"), { ...p("y", "หอสาขาเดียวกัน"), lat: 1 }];
+  assert.equal(knownPlace("หอสาขาเดียวกัน", twins, { lat: 0.99, lng: 0 })?.id, "y", "ชื่อซ้ำ = ที่ใกล้หมุดสุด");
+});
+
+test("รวมหมุด: ใช้จุดกลาง ตัดหมุดหลุด และแยกคนละที่", () => {
+  const at = (n: number) => ({ lat: 13.82 + n, lng: 100.51 });
+  const [one, ...none] = spots([at(0), at(0.0001), at(0.0002), at(0.01)]);
+  assert.equal(none.length, 0);
+  assert.equal(one.people, 3);
+  assert.ok(Math.abs(one.lat - 13.8201) < 1e-9, "หมุดที่หลุดไป 1 กม. ไม่ดึงจุดกลาง");
+  assert.equal(spots([at(0), at(0), at(0), at(0.01), at(0.01), at(0.01)]).length, 2);
+  assert.equal(spots([at(0), at(0)]).length, 0);
+});
+
+test("ครบ 3 คนระบบเพิ่มเอง · คนเดิมสั่งซ้ำนับคนเดียว · ไม่มีตัวตนในตาราง", async () => {
+  for (let i = 0; i < 5; i++) order("a", "หอทดสอบเพลส ห้อง 305", 13.8201, 100.5101);
+  order("b", "หอทดสอบเพลส โทร 0899999999", 13.8202, 100.5101);
+  order("d", "หอทดสอบเพลส", 13.8201, 100.5101, { status: "cancelled" });
+  await learnPlaces(env, T);
+  assert.equal(auto().length, 0, "มีแค่ 2 คน");
+  const pins = raw.prepare("SELECT * FROM place_pins").all() as any[];
+  assert.equal(pins.length, 2);
+  assert.doesNotMatch(JSON.stringify(pins), /305|0899999999|"a"|"b"/);
+  order("c", "หอ ทดสอบเพลส", 13.8203, 100.5101);
+  await learnPlaces(env, T);
+  await learnPlaces(env, T);
+  assert.equal(auto().length, 1, "รันซ้ำไม่เพิ่มซ้ำ");
+  assert.equal(auto()[0].people, 3);
+  assert.equal(auto()[0].lat, 13.8202);
+  const [found] = await search("หอทดสอบเพลส");
+  assert.deepEqual([found.lat, found.detail], [13.8202, "รอบ มจพ."], "ค้นเจอทันที");
+  await forgetPins(env, "a");
+  assert.equal(raw.prepare("SELECT * FROM place_pins").all().length, 2, "ลบบัญชีแล้วหมุดของคนนั้นหาย");
+});
+
+test("ข้อมูลเปิด: ค้นเจอเลยพร้อมบอกว่าโดยประมาณ · 3 คนขยับแล้วหมุดเลื่อนเอง", async () => {
+  seed("w1", "หอตัวอย่าง");
+  assert.equal((await search("หอตัวอย่าง"))[0].detail, "หมุดโดยประมาณ");
+  for (const u of ["a", "b"]) order(u, "หอตัวอย่าง ห้อง 1", 13.825, 100.51);
+  order("d", "หอตัวอย่าง", 13.82, 100.51);
+  await learnPlaces(env, T);
+  assert.equal((await search("หอตัวอย่าง"))[0].lat, 13.82, "2 คนยังไม่พอ");
+  order("c", "หอตัวอย่าง", 13.825, 100.5101);
+  await learnPlaces(env, T);
+  const [p] = await search("หอตัวอย่าง");
+  assert.deepEqual([p.lat, p.detail], [13.825, "รอบ มจพ."]);
+});
+
+test("คนใช้ตามหมุดเดิมครบ 3 คน: เลิกบอกว่าโดยประมาณ หมุดไม่ขยับ", async () => {
+  seed("w1", "หอตัวอย่าง");
+  for (const u of ["a", "b", "c"]) order(u, "หอตัวอย่าง", 13.82, 100.51);
+  await learnPlaces(env, T);
+  const [p] = await search("หอตัวอย่าง");
+  assert.deepEqual([p.lat, p.detail], [13.82, "รอบ มจพ."]);
+});
+
+test("หมุดที่แอดมินใส่: ขยับเองได้ใกล้ ๆ ไม่กระโดดไปไกล · หมุดครบอายุลบ · ออเดอร์ก่อนเริ่มใช้ไม่นับ", async () => {
+  const put = (id: string, name: string) =>
+    raw.prepare("INSERT INTO places (id, name, aliases, detail, lat, lng, created_at) VALUES (?, ?, '', 'ซอย 1', 13.82, 100.51, ?)").run(id, name, T);
+  put("p1", "หอใกล้กัน");
+  put("p2", "หอไกลกัน");
+  raw.prepare("INSERT INTO place_pins VALUES ('n:เก่า', 'x', 'เก่า', 1, 1, ?)").run(T - 181 * 86400);
+  order("d", "หอใกล้กัน", 13.9, 100.6, { at: T - 86400 * 40 });
+  for (const u of ["a", "b", "c"]) {
+    order(u, "หอใกล้กัน ชั้น 2", 13.8205, 100.51);
+    order(u, "หอไกลกัน", 13.85, 100.51);
+  }
+  await learnPlaces(env, T);
+  assert.equal(raw.prepare("SELECT * FROM place_pins").all().length, 6);
+  const at = Object.fromEntries((raw.prepare("SELECT id, lat FROM places").all() as any[]).map((r) => [r.id, r.lat]));
+  assert.deepEqual(at, { p1: 13.8205, p2: 13.82 });
+});
+
+test("แอดมิน: ยืนยันใช้ id เดิม เอาออกแล้วค้นไม่เจอและไม่กลับมา ลูกค้าเข้าไม่ได้", async () => {
+  seed("w1", "หอตัวอย่าง");
+  seed("w2", "หอไม่มีจริง");
+  assert.equal((await call("/places")).body.auto.length, 2);
+  const ok = { auto_id: "w1", name: "หอตัวอย่าง", lat: 13.8201, lng: 100.51 };
+  assert.deepEqual(await call("/places", "POST", ok), { status: 200, body: { id: "w1" } });
+  assert.equal((await call("/places", "POST", ok)).status, 409);
+  assert.equal((await call("/places/auto/w2/remove", "POST")).status, 200);
+  assert.equal((await call("/places/auto/w2/remove", "POST")).status, 409);
+  assert.equal((await search("หอไม่มีจริง")).length, 0);
+  assert.equal((await search("หอตัวอย่าง"))[0].lat, 13.8201);
+  for (const u of ["a", "b", "c"]) order(u, "หอไม่มีจริง", 13.82, 100.51);
+  await learnPlaces(env, T);
+  assert.equal((await search("หอไม่มีจริง")).length, 0);
+  assert.equal((await call("/places", "GET", undefined, "a")).status, 403);
+  assert.equal((await call("/places/auto/w2/remove", "POST", undefined, "a")).status, 403);
+});
+
+test("รายชื่อตั้งต้น: ทุกที่มีชื่อ อยู่ในพื้นที่ และไม่ซ้ำกันในจุดเดียว", async () => {
+  if (process.env.SPLIT_DB) return; // ข้อมูลตั้งต้นอยู่ใน migration ของฐานหลัก แล้วย้ายไปเอง
+  const rows = makeD1().raw.prepare("SELECT name, aliases, lat, lng FROM place_candidates").all() as any[];
+  assert.ok(rows.length > 90 && rows.length < 200);
+  for (const r of rows) assert.ok(r.name.length > 3 && r.lat > 13.8 && r.lat < 13.84 && r.lng > 100.49 && r.lng < 100.54, r.name);
+  assert.equal(new Set(rows.map((r) => `${r.name}|${r.lat}`)).size, rows.length);
+});
