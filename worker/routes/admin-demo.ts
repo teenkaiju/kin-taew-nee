@@ -120,7 +120,7 @@ demo.get(
     const t = now();
     const settings = await getSettings(c.env);
     // บัญชีรับเงินจริงของแพลตฟอร์มไม่ส่งให้แอดมินทดลอง
-    const safe = { ...settings, topup_promptpay_id: "", topup_promptpay_name: "" };
+    const safe = { ...settings, topup_promptpay_id: "", topup_promptpay_name: "", issuer_name: "", issuer_address: "", issuer_tax_id: "" };
     const { results: fees } = await c.env.DB.prepare(
       `SELECT f.*, s.name AS shop_name, s.token_balance FROM platform_fees f JOIN shops s ON s.id = f.shop_id
        WHERE s.demo_only = 1 ORDER BY f.month DESC LIMIT 20`

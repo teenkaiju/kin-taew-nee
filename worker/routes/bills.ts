@@ -12,6 +12,7 @@ import { rateLimit } from "../services/ratelimit.ts";
 import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
 import { isImageBytes, maxSlipBytes, putSlip } from "../services/storage.ts";
 import { getSettings } from "../services/tokens.ts";
+import { PLATFORM_TIERS } from "../lib/platform-fee.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
 import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
 import { slipCheck, slipDate, slipDateMatches } from "../../shared/slip.ts";
@@ -39,7 +40,7 @@ bills.use("*", async (c, next) => {
 bills.get("/:token", async (c) => {
   const b = await billOf(c);
   if (!b) return c.json({ error: "ไม่พบบิลนี้" }, 404);
-  const { topup_promptpay_id, topup_promptpay_name } = await getSettings(c.env);
+  const { topup_promptpay_id, topup_promptpay_name, issuer_name, issuer_address, issuer_tax_id } = await getSettings(c.env);
   return c.json({
     bill: {
       shop: b.shop_name,
@@ -51,7 +52,13 @@ bills.get("/:token", async (c) => {
       paid_at: b.paid_at,
       slip_status: b.slip_status,
       note: b.slip_status === "rejected" ? b.admin_note : null,
+      no: b.bill_no,
+      receipt_no: b.status === "paid" ? b.receipt_no : null,
+      created_at: b.created_at,
+      tier: b.tier,
     },
+    tiers: PLATFORM_TIERS.map((x) => ({ max: Number.isFinite(x.max) ? x.max : null, fee: x.fee })),
+    issuer: { name: issuer_name, address: issuer_address, tax_id: issuer_tax_id },
     payable: Boolean(topup_promptpay_id),
     receiver_name: topup_promptpay_name,
   });

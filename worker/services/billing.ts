@@ -34,12 +34,19 @@ export type PlatformFee = {
   check_result: string | null;
   admin_note: string | null;
   told: number;
+  bill_no: string | null;
+  receipt_no: string | null;
 };
 
 /** เตือนก่อนครบกำหนดกี่วัน */
 export const BILL_REMIND_DAYS = 3;
 /** สลิปบิลผ่านอัตโนมัติแล้วแอดมินย้อนได้ภายในกี่วัน */
 export const BILL_REVERSE_DAYS = 7;
+
+/** เลขที่เอกสาร: KTN-2570-01-0012 (บิลของเดือน ม.ค.) · RC-2570-02-0007 (ใบเสร็จที่รับเงินใน ก.พ.) */
+const docPrefix = (kind: "KTN" | "RC", month: string) => `${kind}-${Number(month.slice(0, 4)) + 543}-${month.slice(5, 7)}-`;
+/** วันสุดท้ายที่จ่ายได้ (due_at = เที่ยงคืนหลังวันนั้น) */
+export const lastPayDay = (dueAt: number) => dueAt - 1;
 
 const payToken = () => [...crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, "0")).join("");
 /** ลิงก์จ่ายบิล (เว็บร้านค้า) · ส่งทางอีเมล/แชทนอกแอปเท่านั้น */
@@ -112,8 +119,9 @@ export async function ensureFeesForMonth(env: Env, month: string) {
       const free = !isChargedMonth(month, billing_from) || isFreeMonth(month, s.free_until);
       const { tier, fee } = feeForMonth(s.completed, s.approved_at >= start);
       return env.DB.prepare(
-        `INSERT OR IGNORE INTO platform_fees (id, shop_id, month, completed_orders, tier, fee, status, due_at, created_at, free, pay_token)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT OR IGNORE INTO platform_fees (id, shop_id, month, completed_orders, tier, fee, status, due_at, created_at, free, pay_token, bill_no)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = '' THEN NULL ELSE ? ||
+           printf('%04d', COALESCE((SELECT MAX(CAST(substr(bill_no, 13) AS INTEGER)) FROM platform_fees WHERE month = ? AND bill_no IS NOT NULL), 0) + 1) END`
         // ออกบิลช้า (แอดมินกดเอง) ร้านยังมีเวลาจ่ายครบตามวันผ่อนผัน
       ).bind(
         newId(),
@@ -126,7 +134,10 @@ export async function ensureFeesForMonth(env: Env, month: string) {
         Math.max(end, t) + fee_grace_days * 86400,
         t,
         free ? 1 : 0,
-        free ? null : payToken()
+        free ? null : payToken(),
+        free ? "" : docPrefix("KTN", month),
+        docPrefix("KTN", month),
+        month
       );
     })
   );
@@ -151,11 +162,15 @@ export async function refreshOverdue(env: Env, shopId?: string) {
 
 /** บิลจ่ายแล้ว (สลิปผ่านอัตโนมัติ หรือแอดมินกด) · คืน shop_id เมื่อเปลี่ยนสำเร็จ */
 export async function payBill(env: Env, id: string): Promise<string | null> {
+  const t = now();
+  const prefix = docPrefix("RC", bkkMonth(t));
+  // ย้อนแล้วจ่ายใหม่ได้เลขใบเสร็จเดิม
   const r = await env.DB.prepare(
-    `UPDATE platform_fees SET status = 'paid', paid_at = ?, slip_status = CASE WHEN slip_key IS NULL THEN slip_status ELSE 'approved' END, admin_note = NULL
+    `UPDATE platform_fees SET status = 'paid', paid_at = ?, receipt_no = COALESCE(receipt_no, ? ||
+       printf('%04d', COALESCE((SELECT MAX(CAST(substr(x.receipt_no, 12) AS INTEGER)) FROM platform_fees x WHERE x.receipt_no LIKE ? || '%'), 0) + 1)), slip_status = CASE WHEN slip_key IS NULL THEN slip_status ELSE 'approved' END, admin_note = NULL
      WHERE id = ? AND status IN ('unpaid', 'overdue') RETURNING shop_id`
   )
-    .bind(now(), id)
+    .bind(t, prefix, prefix, id)
     .first<{ shop_id: string }>();
   if (!r) return null;
   await refreshOverdue(env, r.shop_id);
@@ -207,7 +222,7 @@ export async function tellBills(env: Env) {
     const claim = await env.DB.prepare("UPDATE platform_fees SET told = ? WHERE id = ? AND told < ?").bind(step, f.id, step).run();
     if (!claim.meta.changes) continue;
     const m = thaiMonthShort(f.month);
-    const due = dayTH(f.due_at);
+    const due = dayTH(lastPayDay(f.due_at));
     await notify(env, f.owner_id, {
       kind: "bill",
       title:
@@ -219,7 +234,7 @@ export async function tellBills(env: Env) {
       body:
         step === 3
           ? ["ร้านปิดรับออเดอร์ชั่วคราว ออเดอร์ที่รับไว้แล้วทำต่อได้", "Your shop is temporarily closed to new orders. Orders you've accepted continue as normal"]
-          : [`ขายสำเร็จ ${f.completed_orders} ออเดอร์ · ครบกำหนด ${due}`, `${f.completed_orders} completed orders · due ${dayEN(f.due_at)}`],
+          : [`ขายสำเร็จ ${f.completed_orders} ออเดอร์ · จ่ายภายใน ${due}`, `${f.completed_orders} completed orders · pay by ${dayEN(lastPayDay(f.due_at))}`],
       url: "/shop/tokens",
     });
     if (f.email && f.pay_token && emailConfigured(env))

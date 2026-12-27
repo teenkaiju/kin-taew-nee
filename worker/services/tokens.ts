@@ -61,6 +61,10 @@ export async function credit(env: Env, shopId: string, amount: number, kind: Led
 export type PlatformSettings = {
   topup_promptpay_id: string;
   topup_promptpay_name: string;
+  /** ผู้ออกบิลและใบเสร็จ (ว่าง = ยังไม่ตั้ง เอกสารใช้ชื่อว่าหลักฐานการชำระเงิน) */
+  issuer_name: string;
+  issuer_address: string;
+  issuer_tax_id: string;
   cpc_price: number;
   /** โฆษณาในรายการร้าน: Token ต่อออเดอร์ที่สั่งจากการ์ดโฆษณาแล้วสำเร็จ */
   ad_order_price: number;
@@ -104,6 +108,9 @@ export async function getSettings(env: Env): Promise<PlatformSettings> {
   return {
     topup_promptpay_id: m.topup_promptpay_id ?? "",
     topup_promptpay_name: m.topup_promptpay_name ?? "",
+    issuer_name: m.issuer_name ?? "",
+    issuer_address: m.issuer_address ?? "",
+    issuer_tax_id: m.issuer_tax_id ?? "",
     cpc_price: Number(m.cpc_price ?? 2),
     ad_order_price: Number(m.ad_order_price ?? 2),
     banner_price: Number(m.banner_price ?? 300),

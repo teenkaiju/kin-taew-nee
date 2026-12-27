@@ -11,6 +11,9 @@ import { slipCheckLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check
 type Settings = {
   topup_promptpay_id: string;
   topup_promptpay_name: string;
+  issuer_name: string;
+  issuer_address: string;
+  issuer_tax_id: string;
   ad_order_price: number;
   banner_price: number;
   banner_slots: number;
@@ -220,6 +223,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
         <ErrorBox message={error} />
         <div className="adm-split wide">
           <PayoutForm settings={data.settings} onSaved={() => (toast(t("บันทึกบัญชีรับเงินแล้ว")), load())} onError={setError} />
+          <IssuerForm settings={data.settings} onSaved={() => (toast(t("บันทึกบัญชีรับเงินแล้ว")), load())} onError={setError} />
           <BillingSwitch settings={data.settings} onSaved={load} onError={setError} />
           <GraceForm settings={data.settings} onSaved={() => (toast(t("บันทึกการตั้งค่าแล้ว")), load())} onError={setError} />
           <ShopCodes onError={setError} />
@@ -429,6 +433,56 @@ function PayoutForm({ settings, onSaved, onError }: { settings: Settings; onSave
           {t("บันทึก")}
         </button>
         <span className="adm-help">{t("การเปลี่ยนเลขบัญชีถูกบันทึกในบันทึกการกระทำ")}</span>
+      </div>
+    </section>
+  );
+}
+
+/** ผู้ออกบิลและใบเสร็จค่าบริการ (ร้านเห็นบนเอกสาร) */
+function IssuerForm({ settings, onSaved, onError }: { settings: Settings; onSaved: () => void; onError: (m: string) => void }) {
+  const [v, setV] = useState({ issuer_name: settings.issuer_name, issuer_address: settings.issuer_address, issuer_tax_id: settings.issuer_tax_id });
+  const [busy, setBusy] = useState(false);
+  const same = (Object.keys(v) as (keyof typeof v)[]).every((k) => v[k] === settings[k]);
+  async function save() {
+    setBusy(true);
+    try {
+      await api("/admin/settings", { method: "PUT", json: v });
+      onSaved();
+    } catch (e: any) {
+      onError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="adm-card" aria-labelledby="issuer-h">
+      <div className="adm-card-head">
+        <h2 id="issuer-h">{t("ผู้ออกบิลและใบเสร็จ")}</h2>
+        {settings.issuer_name ? (
+          <span className="adm-tag ok">{t("ตั้งแล้ว")}</span>
+        ) : (
+          <span className="adm-tag warn">{t("ยังไม่ได้ตั้ง · เอกสารใช้ชื่อว่าหลักฐานการชำระเงิน")}</span>
+        )}
+      </div>
+      <div className="adm-facts" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+        <label className="field">
+          {t("ชื่อบุคคลหรือบริษัท")}
+          <input className="input" value={v.issuer_name} maxLength={120} onChange={(e) => setV({ ...v, issuer_name: e.target.value })} />
+        </label>
+        <label className="field">
+          {t("เลขประจำตัวผู้เสียภาษี 13 หลัก")}
+          <input className="input" inputMode="numeric" value={v.issuer_tax_id} maxLength={17} onChange={(e) => setV({ ...v, issuer_tax_id: e.target.value })} />
+        </label>
+        <label className="field">
+          {t("ที่อยู่")}
+          <textarea className="input" rows={3} value={v.issuer_address} maxLength={300} onChange={(e) => setV({ ...v, issuer_address: e.target.value })} />
+        </label>
+      </div>
+      <div className="adm-actions">
+        <button className="btn primary" disabled={busy || same} onClick={save}>
+          {t("บันทึก")}
+        </button>
+        <span className="adm-help">{t("ทุกคนที่มีลิงก์บิลเห็นข้อมูลนี้ ถ้าเป็นบุคคล เลขผู้เสียภาษีคือเลขบัตรประชาชน เว้นว่างได้")}</span>
       </div>
     </section>
   );
