@@ -22,10 +22,12 @@ export const JOIN_URL = `${SITE_ORIGINS.shop}/shop/register`;
 /** เว็บเติม Token และจ่ายค่าบริการ · ยังไม่ล็อกอินจะถามก่อนแล้วกลับมาหน้านี้ */
 export const TOKEN_URL = `${SITE_ORIGINS.shop}/shop/pay`;
 
+/** ชื่อเป็น HTML ของเราเอง · .wide ซ่อนบนมือถือ ให้ 5 เมนูอยู่บรรทัดเดียว */
 const NAV: [string, string][] = [
   ["/web", "หน้าแรก"],
-  ["/web/shops", "ร้านค้า"],
-  ["/web/news", "ข่าวและบล็อก"],
+  ["/web/restaurants", "ร้านอาหาร"],
+  ["/web/shops", 'เปิดร้าน<span class="wide">กับเรา</span>'],
+  ["/web/news", 'ข่าว<span class="wide">และบล็อก</span>'],
   ["/web/apps", "ดาวน์โหลด"],
 ];
 
@@ -48,7 +50,7 @@ export type PageOpt = {
 export function page(o: PageOpt): string {
   const url = SITE_ORIGINS.customer + o.path;
   const image = SITE_ORIGINS.customer + (o.image ?? "/site/img/share.jpg");
-  const active = o.path.startsWith("/web/news") ? "/web/news" : o.path;
+  const active = ["/web/news", "/web/restaurants"].find((p) => o.path.startsWith(p)) ?? o.path;
   const owner = o.info.owner ? esc(o.info.owner) : "ผู้ให้บริการกินแถวนี้";
   return `<!doctype html>
 <html lang="th">
@@ -88,7 +90,7 @@ ${o.notes ?? ""}
 <footer class="foot">
 <div class="wrap">
 <div class="who"><strong>${MARK}</strong><span>สั่งอาหารจากร้านหลัง มจพ.</span>${o.info.email ? `<a href="mailto:${esc(o.info.email)}">${esc(o.info.email)}</a>` : ""}</div>
-<nav aria-label="ลิงก์ท้ายหน้า"><a href="${ORDER_URL}">สั่งอาหาร</a><a href="/web/shops">เปิดร้านกับเรา</a><a href="${SHOP_URL}">เข้าเว็บร้านค้า</a><a href="${TOKEN_URL}">เติม Token</a><a href="/web/news">ข่าวและบล็อก</a><a href="/web/apps">ดาวน์โหลด</a><a href="/terms">ข้อกำหนด</a><a href="/privacy">ความเป็นส่วนตัว</a></nav>
+<nav aria-label="ลิงก์ท้ายหน้า"><a href="${ORDER_URL}">สั่งอาหาร</a><a href="/web/restaurants">ร้านอาหาร</a><a href="/web/shops">เปิดร้านกับเรา</a><a href="${SHOP_URL}">เข้าเว็บร้านค้า</a><a href="${TOKEN_URL}">เติม Token</a><a href="/web/news">ข่าวและบล็อก</a><a href="/web/apps">ดาวน์โหลด</a><a href="/terms">ข้อกำหนด</a><a href="/privacy">ความเป็นส่วนตัว</a></nav>
 <p class="legal">© 2569 กินแถวนี้ · “กินแถวนี้” และโลโก้ปิ่นโตเป็นเครื่องหมายการค้าของ${owner}<br>iPhone, iPad, Dynamic Island, Safari และ App Store เป็นเครื่องหมายการค้าของ Apple Inc. · Android, Chrome และ Google Play เป็นเครื่องหมายการค้าของ Google LLC</p>
 </div>
 </footer>
