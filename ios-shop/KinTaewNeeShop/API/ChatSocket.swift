@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// สายแชทเรียลไทม์ของออเดอร์ (WebSocket ไปห้องแชทบน Cloudflare) · โปรโตคอล: docs/CHAT-REALTIME.md
 /// - ข้อความไม่วิ่งในสาย สายแค่บอก "มีของใหม่" แล้วหน้าแชทไปโหลดเอง
