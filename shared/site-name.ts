@@ -9,7 +9,7 @@ export const siteNameLd = () =>
   jsonLd({
     "@context": "https://schema.org",
     "@graph": [
-      { "@type": "WebSite", name: "กินแถวนี้", alternateName: ["Kin Taew Nee", "kintaewnee"], url, inLanguage: "th" },
+      { "@type": "WebSite", "@id": url + "#website", name: "กินแถวนี้", alternateName: ["Kin Taew Nee", "kintaewnee"], url, inLanguage: "th" },
       { "@type": "Organization", name: "กินแถวนี้", alternateName: "Kin Taew Nee", url, logo: `${url}icons/icon-512.png` },
     ],
   });

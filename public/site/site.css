@@ -918,6 +918,80 @@ html:not(.js) .way img {
   overflow-wrap: anywhere;
 }
 
+/* ร้านอาหาร: การ์ดในหน้าแรก หน้ารวม และหน้าของร้าน */
+.nearby {
+  padding-block: 88px 0;
+}
+.stores h3 {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.stores .post .meta {
+  margin-top: 0;
+}
+.stores .pinto {
+  height: 96px;
+  margin: auto;
+}
+.store {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.store .up {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+.store .about {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.store h1 {
+  font-size: clamp(36px, 5vw, 60px);
+  overflow-wrap: anywhere;
+}
+.store h2 {
+  margin-top: 36px;
+}
+.menu {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: 0 56px;
+}
+.menu li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-block: 14px;
+  border-bottom: 1px solid #e7e5e4;
+}
+.menu img {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
+  object-fit: cover;
+}
+.menu .n {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.menu small {
+  display: block;
+  font-size: 16px;
+  color: #57534e;
+}
+.menu .p {
+  flex: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 /* คำถาม */
 .faq {
   align-items: start;
