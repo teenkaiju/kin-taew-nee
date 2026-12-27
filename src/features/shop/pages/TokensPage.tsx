@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
-import { uploadSlip } from "@/lib/image.ts";
 import { Link } from "@/app/router.tsx";
 import { Sheet, SheetRow } from "@/features/shop/components/Sheet.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
@@ -104,8 +103,7 @@ export function useTokens() {
 
 /** 3 การ์ด: ยอดคงเหลือ · ค่าใช้แอปเดือนนี้ · โปรโมทร้าน */
 export default function TokensPage() {
-  const { data, error, load } = useTokens();
-  const [topup, setTopup] = useState(false);
+  const { data, error } = useTokens();
   if (!data) return error ? <ErrorBox message={error} /> : <Loading />;
   const p = data.platform;
   const { search, banner } = data.ads;
@@ -123,9 +121,9 @@ export default function TokensPage() {
           <span className="muted">{t("1 Token = 1 บาท ไม่มีวันหมดอายุ")}</span>
           {waiting?.status === "pending" && <span className="sa-badge warn">{t("เติม {0} รอแอดมินตรวจสลิป", { 0: n(waiting.amount) })}</span>}
           {refused && <span className="bad">{t("สลิปล่าสุดไม่ผ่าน: {0}", { 0: refused.admin_note ?? "" })}</span>}
-          <button className="sv2-btn primary" onClick={() => setTopup(true)}>
+          <Link href="/shop/pay" className="sv2-btn primary">
             {t("เติม Token")}
-          </button>
+          </Link>
         </section>
         <section className="sa-card" aria-labelledby="tk-b">
           <h2 id="tk-b">{t("ค่าบริการเดือนนี้")}</h2>
@@ -180,60 +178,36 @@ export default function TokensPage() {
           </ul>
         )}
       </section>
-      {topup && (
-        <Sheet title={t("เติม Token")} sub={t("คืนเป็นเงินไม่ได้ · ไม่มีวันหมดอายุ")} onClose={() => setTopup(false)}>
-          <Topup
-            data={data}
-            onDone={() => {
-              setTopup(false);
-              load();
-            }}
-          />
-        </Sheet>
-      )}
     </div>
   );
 }
 
 const monthYear = (m: string) => new Date(`${m}-15T00:00:00`).toLocaleDateString(locale(), { month: "short", year: "2-digit" });
 
-/** บิลที่ค้าง พร้อมปุ่มไปหน้าจ่าย (เว็บเท่านั้น) */
+/** บิลที่ค้าง พร้อมปุ่มไปเว็บจ่ายเงิน (เว็บเท่านั้น) */
 function Bills({ data }: { data: TokenData }) {
-  const [links, setLinks] = useState<{ id: string; path: string }[]>([]);
   const due = data.platform.history.filter((f) => f.status === "unpaid" || f.status === "overdue");
-  const some = due.length > 0;
-  useEffect(() => {
-    if (some)
-      api<{ bills: { id: string; path: string }[] }>("/shop/bills")
-        .then((r) => setLinks(r.bills))
-        .catch(() => {});
-  }, [some]);
   return (
     <>
       {due.map((f) => {
-        const link = links.find((x) => x.id === f.id);
         const checking = f.slip_status === "pending";
         return (
-          <div key={f.id} className="stack" style={{ gap: 6 }}>
-            <span className={checking ? "" : "bad"}>
-              {checking
-                ? t("บิล {0} {1} บาท รอทีมงานตรวจสลิป", { 0: thMonth(f.month), 1: n(f.fee) })
-                : f.status === "overdue"
-                  ? t("บิล {0} {1} บาท เลยกำหนดแล้ว", { 0: thMonth(f.month), 1: n(f.fee) })
-                  : t("บิล {0} {1} บาท จ่ายภายใน {2}", {
-                      0: thMonth(f.month),
-                      1: n(f.fee),
-                      2: new Date(f.due_at * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" }),
-                    })}
-            </span>
-            {link && !checking && (
-              <Link href={link.path} className="sv2-btn primary">
-                {t("จ่ายบิล {0}", { 0: thMonth(f.month) })}
-              </Link>
-            )}
-          </div>
+          <span key={f.id} className={checking ? "" : "bad"}>
+            {checking
+              ? t("บิล {0} {1} บาท รอทีมงานตรวจสลิป", { 0: thMonth(f.month), 1: n(f.fee) })
+              : f.status === "overdue"
+                ? t("บิล {0} {1} บาท เลยกำหนดแล้ว", { 0: thMonth(f.month), 1: n(f.fee) })
+                : t("บิล {0} {1} บาท จ่ายภายใน {2}", {
+                    0: thMonth(f.month),
+                    1: n(f.fee),
+                    2: new Date((f.due_at - 1) * 1000).toLocaleDateString(locale(), { day: "numeric", month: "short" }),
+                  })}
+          </span>
         );
       })}
+      <Link href="/shop/pay/bills" className={`sv2-btn ${due.some((f) => f.slip_status !== "pending") ? "primary" : ""}`}>
+        {due.length ? t("ดูบิลและจ่าย") : t("ดูบิลและใบเสร็จ")}
+      </Link>
     </>
   );
 }
@@ -337,94 +311,6 @@ function Referral() {
           </div>
         </Sheet>
       )}
-    </div>
-  );
-}
-
-function Topup({ data, onDone }: { data: TokenData; onDone: () => void }) {
-  const [amount, setAmount] = useState("300");
-  const [open, setOpen] = useState<{ id: string; amount: number; expires_at: number } | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  if (!data.topup.available) return <span className="small muted">{t("ยังเติม Token ไม่ได้ — รอแอดมินเปิดบัญชีรับเงิน")}</span>;
-
-  async function start() {
-    setError(null);
-    try {
-      setOpen(await api("/shop/tokens/topups", { method: "POST", json: { amount: Number(amount) } }));
-    } catch (e: any) {
-      setError(e.message);
-    }
-  }
-  async function send(file: File) {
-    if (!open) return;
-    setBusy(t("กำลังส่งสลิป…"));
-    setError(null);
-    try {
-      await uploadSlip(`/shop/tokens/topups/${open.id}/slip`, file);
-      setOpen(null);
-      onDone();
-    } catch (e: any) {
-      setError(e.message);
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  if (open)
-    return (
-      <div className="stack" style={{ gap: 8 }}>
-        <span style={{ fontWeight: 600 }}>
-          {t("โอน")} {n(open.amount)}
-          {t("฿ ไปที่")} {data.topup.receiver_name || t("บัญชีแพลตฟอร์ม")}
-        </span>
-        <img
-          src={`/api/shop/tokens/topups/${open.id}/qr.svg`}
-          alt={t("QR พร้อมเพย์ {0} บาท", { 0: open.amount })}
-          width={200}
-          height={200}
-          style={{ alignSelf: "center" }}
-        />
-        <span className="small muted">{t("QR ใช้ได้ 30 นาที · โอนแล้วแนบสลิป แอดมินตรวจแล้วเติมให้")}</span>
-        <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && send(e.target.files[0])} />
-        <button className="btn primary" disabled={!!busy} onClick={() => fileRef.current?.click()}>
-          {busy ?? t("แนบสลิป")}
-        </button>
-        <button className="btn sm" onClick={() => api(`/shop/tokens/topups/${open.id}/cancel`, { method: "POST" }).then(() => setOpen(null))}>
-          {t("ยกเลิก")}
-        </button>
-        <ErrorBox message={error} />
-      </div>
-    );
-
-  return (
-    <div className="stack" style={{ gap: 8 }}>
-      <div className="shop-presets">
-        {[100, 300, 500, 1000].map((v) => (
-          <button key={v} className={amount === String(v) ? "on" : ""} aria-pressed={amount === String(v)} onClick={() => setAmount(String(v))}>
-            <strong>{n(v)}</strong>
-            <span>{n(v)}฿</span>
-          </button>
-        ))}
-      </div>
-      <div className="row" style={{ gap: 8 }}>
-        <input
-          className="input"
-          type="number"
-          inputMode="numeric"
-          aria-label={t("จำนวน Token")}
-          min={data.topup.min}
-          max={data.topup.max}
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-        />
-        <button className="btn primary" style={{ whiteSpace: "nowrap" }} onClick={start}>
-          {t("เติม Token")}
-        </button>
-      </div>
-      <ErrorBox message={error} />
     </div>
   );
 }

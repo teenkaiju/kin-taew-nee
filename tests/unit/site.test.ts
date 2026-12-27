@@ -73,7 +73,7 @@ test("ทุกหน้าเปิดได้ มีหมายเหตุ 
     for (const [, id] of r.html.matchAll(/href="#(n-[a-z]+)"/g)) assert.ok(r.html.includes(`id="${id}"`), `${p} #${id}`);
   }
   // ทุกแอปมีลิงก์จากเว็บกลาง รวมหน้าเติม Token
-  for (const p of ["/web/apps", "/web/shops", "/web"]) assert.match((await get(p)).html, /href="https:\/\/[^"]+\/shop\/tokens"/, p);
+  for (const p of ["/web/apps", "/web/shops", "/web"]) assert.match((await get(p)).html, /href="https:\/\/[^"]+\/shop\/pay"/, p);
   assert.equal((await get("/web/")).headers.get("Location"), "/web");
   assert.equal((await get("/web/nothing")).status, 404);
   assert.equal((await get("/web", { method: "POST" })).status, 405);

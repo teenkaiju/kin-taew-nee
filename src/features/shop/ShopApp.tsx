@@ -35,7 +35,8 @@ import type { Hours, OpenState } from "@shared/hours.ts";
 import type { Closure } from "@shared/closures.ts";
 import DeletePage from "./pages/DeletePage.tsx";
 import BlockedPage from "./pages/BlockedPage.tsx";
-import BillPage from "./pages/BillPage.tsx";
+import BillPage from "./pay/BillPage.tsx";
+import PayApp from "./pay/PayApp.tsx";
 
 export type MyShop = {
   cuisine: string | null;
@@ -115,8 +116,8 @@ type Badges = Record<string, number>;
 
 export default function ShopApp({ path }: { path: string }) {
   // บิลจากลิงก์ในอีเมล: ไม่ต้องล็อกอิน
-  const bill = /^\/shop\/bill\/([0-9a-f]+)$/.exec(path);
-  return bill ? <BillPage key={bill[1]} token={bill[1]} /> : <ShopMain path={path} />;
+  const bill = /^\/shop\/bill\/([0-9a-f]+)(\/doc)?$/.exec(path);
+  return bill ? <BillPage key={bill[1]} token={bill[1]} doc={!!bill[2]} /> : <ShopMain path={path} />;
 }
 
 function ShopMain({ path }: { path: string }) {
@@ -251,6 +252,9 @@ function ShopMain({ path }: { path: string }) {
       </ShopLayout>
     );
   }
+
+  // เว็บจ่ายเงิน (เติม Token และค่าบริการ): หน้าเต็ม ไม่มีเมนูของแอปร้าน
+  if (path === "/shop/pay" || path.startsWith("/shop/pay/")) return <PayApp path={path} shopName={shop.name} />;
 
   return (
     <ShopLayout shop={shop} role={role} path={path} tabs={OWNER_TABS} badges={allBadges} today={today} onShopChange={setShop}>

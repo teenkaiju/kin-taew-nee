@@ -104,6 +104,19 @@ admin.put("/settings", async (c) => {
     patch.topup_promptpay_name = String(b.topup_promptpay_name ?? "")
       .trim()
       .slice(0, 80);
+  if ("issuer_name" in b)
+    patch.issuer_name = String(b.issuer_name ?? "")
+      .trim()
+      .slice(0, 120);
+  if ("issuer_address" in b)
+    patch.issuer_address = String(b.issuer_address ?? "")
+      .trim()
+      .slice(0, 300);
+  if ("issuer_tax_id" in b) {
+    const id = String(b.issuer_tax_id ?? "").replace(/\D/g, "");
+    if (id && id.length !== 13) return c.json({ error: "เลขประจำตัวผู้เสียภาษีต้องมี 13 หลัก" }, 400);
+    patch.issuer_tax_id = id;
+  }
   for (const [k, v] of Object.entries(b)) {
     if (!isNumericSetting(k)) continue;
     const n = Math.floor(Number(v));

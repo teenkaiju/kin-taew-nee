@@ -6,7 +6,16 @@ import worker from "../../worker/index.ts";
 import { crc16, tlv } from "../../worker/lib/emv.ts";
 import { bkkMonth, monthStart, nextMonth, prevMonth } from "../../worker/lib/bkk-time.ts";
 import { addMonths, freeUntil, isFreeMonth } from "../../worker/lib/platform-fee.ts";
-import { addFreeMonths, ensureFeesForMonth, refreshOverdue, rejectBillSlip, runDailyBilling, setBilling, tellBills } from "../../worker/services/billing.ts";
+import {
+  addFreeMonths,
+  ensureFeesForMonth,
+  payBill,
+  refreshOverdue,
+  rejectBillSlip,
+  runDailyBilling,
+  setBilling,
+  tellBills,
+} from "../../worker/services/billing.ts";
 import { findShopCode, giveCodeTokens } from "../../worker/services/shop-codes.ts";
 import { bkkDate } from "../../shared/slip.ts";
 import { isShopOpen, nextOpenAt } from "../../shared/hours.ts";
@@ -113,7 +122,21 @@ test("ลิงก์บิล: เห็นเฉพาะบิลนี้ �
   await ensureFeesForMonth(env, LAST);
   const r = await call("GET", `/api/bills/${fee().pay_token}`);
   assert.equal(r.status, 200);
-  assert.deepEqual(Object.keys(r.json.bill).sort(), ["due_at", "fee", "month", "note", "orders", "paid_at", "shop", "slip_status", "status"]);
+  assert.deepEqual(Object.keys(r.json.bill).sort(), [
+    "created_at",
+    "due_at",
+    "fee",
+    "month",
+    "no",
+    "note",
+    "orders",
+    "paid_at",
+    "receipt_no",
+    "shop",
+    "slip_status",
+    "status",
+    "tier",
+  ]);
   assert.ok(!JSON.stringify(r.json).includes("owner@"));
   assert.ok(!JSON.stringify(r.json).includes("0800000000"));
   assert.equal((await call("GET", `/api/bills/${"a".repeat(48)}`)).status, 404);
@@ -333,4 +356,40 @@ test("โค้ดให้ Token อย่างเดียว: เข้า�
   assert.equal(await giveCodeTokens(env, "s1", "GIFT200", 200), false);
   assert.equal(shop().token_balance, 200);
   assert.equal((raw.prepare("SELECT COUNT(*) AS n FROM token_ledger WHERE kind = 'signup_code'").get() as { n: number }).n, 1);
+});
+
+test("เลขที่บิลเรียงในเดือน เลขใบเสร็จเรียงตามเดือนที่รับเงิน ย้อนแล้วจ่ายใหม่ได้เลขเดิม", async () => {
+  const add = raw.prepare(
+    "INSERT INTO shops (id, owner_id, name, promptpay_id, promptpay_name, status, created_at, approved_at) VALUES (?, ?, ?, '0', 'x', 'approved', ?, ?)"
+  );
+  for (const i of [2, 3]) {
+    raw.prepare("INSERT INTO users (id, email, created_at) VALUES (?, ?, ?)").run(`u${i}`, `o${i}@example.com`, NOW);
+    add.run(`s${i}`, `u${i}`, `ร้าน ${i}`, NOW, monthStart("2026-01"));
+  }
+  raw.prepare("UPDATE shops SET free_until = ? WHERE id = 's3'").run(LAST);
+  await ensureFeesForMonth(env, LAST);
+  const be = (m: string) => `${Number(m.slice(0, 4)) + 543}-${m.slice(5)}`;
+  const all = () =>
+    raw.prepare("SELECT id, shop_id, bill_no, receipt_no, pay_token FROM platform_fees ORDER BY shop_id").all() as Record<string, string | null>[];
+  assert.deepEqual(
+    all()
+      .map((f) => f.bill_no)
+      .sort(),
+    [`KTN-${be(LAST)}-0001`, `KTN-${be(LAST)}-0002`, null].sort()
+  );
+  const [a, b, free] = all();
+  assert.equal(free.bill_no, null);
+  assert.ok(await payBill(env, b.id!));
+  assert.ok(await payBill(env, a.id!));
+  assert.equal(all()[1].receipt_no, `RC-${be(THIS)}-0001`);
+  assert.equal(all()[0].receipt_no, `RC-${be(THIS)}-0002`);
+  // ย้อนแล้วใบเสร็จไม่แสดง · จ่ายใหม่ได้เลขเดิม ไม่ข้ามเลข
+  raw.prepare("UPDATE platform_fees SET slip_status = 'approved', check_result = '{\"auto_passed\":true}' WHERE id = ?").run(b.id!);
+  assert.ok(await rejectBillSlip(env, b.id!, "เงินไม่เข้า"));
+  assert.equal((await call("GET", `/api/bills/${b.pay_token}`)).json.bill.receipt_no, null);
+  assert.ok(await payBill(env, b.id!));
+  const r = await call("GET", `/api/bills/${b.pay_token}`);
+  assert.equal(r.json.bill.receipt_no, `RC-${be(THIS)}-0001`);
+  assert.equal(r.json.tiers.at(-1).max, null);
+  assert.deepEqual(r.json.issuer, { name: "", address: "", tax_id: "" });
 });

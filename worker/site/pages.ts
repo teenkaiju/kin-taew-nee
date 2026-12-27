@@ -227,7 +227,7 @@ export function appsPage(info: SiteInfo, c: NoteCtx): string {
 <section class="wrap apps">
 <div class="head"><h1>เลือกแอปของคุณ</h1><p class="lead">ใช้บนเว็บได้เลยวันนี้ ส่วนแอปบนสโตร์กำลังเตรียมส่งตรวจ</p></div>
 <div class="pair">${app("cust", "/icons/icon-512.png", "กินแถวนี้", "สำหรับคนสั่งอาหาร", ORDER_URL)}${app("shop", "/icons/shop/icon-512.png", "กินแถวนี้ ร้านค้า", "สำหรับเจ้าของร้าน พนักงาน และคนส่ง", SHOP_URL)}</div>
-<article class="app token" data-in>${pinto("big")}<div><h2>เติม Token</h2><p>สำหรับเจ้าของร้าน เติมไว้ลงโฆษณา และดูบิลค่าบริการของร้าน ล็อกอินด้วยบัญชีร้านค้าเดิม</p><a class="btn brown" href="${TOKEN_URL}">เปิดหน้าเติม Token</a></div>${qr(TOKEN_URL, "QR เปิดหน้าเติม Token")}</article>
+<article class="app token" data-in>${pinto("big")}<div><h2>เติม Token และจ่ายค่าบริการ</h2><p>สำหรับเจ้าของร้าน เติมไว้ลงโฆษณา ดูบิล และโหลดใบเสร็จ ล็อกอินด้วยบัญชีร้านค้าเดิม</p><a class="btn brown" href="${TOKEN_URL}">เปิดหน้าเติม Token</a></div>${qr(TOKEN_URL, "QR เปิดหน้าเติม Token")}</article>
 </section>
 <section class="peach"><div class="wrap split">
 <h2 data-in>${keep("ระหว่างรอ", "ใส่ไว้บนหน้าจอโฮมได้")}</h2>
