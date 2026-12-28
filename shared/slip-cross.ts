@@ -66,13 +66,21 @@ const isThai = (s: string) => /[\u0E00-\u0E7F]/.test(s);
 /** ชื่อผู้รับบนสลิปกับชื่อบัญชีที่ร้านตั้ง · คนละภาษา หรือร้านใส่ชื่อร้านแทนชื่อบัญชี = เทียบไม่ได้ */
 export function payeeMark(read: string | null, payee: string, shopName = ""): CrossMark {
   if (!read || /^[*x•]/i.test(read.trim().replace(TITLE, ""))) return null;
-  const first = nameWords(read)[0];
+  const [first, last, more] = nameWords(read);
   const want = nameWords(payee);
   if (!first || !want.length) return null;
   const same = want.filter((w) => isThai(w) === isThai(first));
   if (!same.length) return null;
   const like = (w: string) => w.startsWith(first) || first.startsWith(w) || distance(w, first) / Math.max(w.length, first.length) <= 0.34;
-  if (same.some(like)) return "match";
+  const hit = same.findIndex(like);
+  if (hit >= 0) {
+    // ชื่อต้นตรงแต่นามสกุลที่เห็นเป็นคนละคน · มีคำอื่นปนมาจากรูป = ไม่แน่ใจ ไม่ตัดสินจากนามสกุล
+    const next = same[hit + 1];
+    const clear = last && next && !more && isThai(last) === isThai(next);
+    return clear && !(next.startsWith(last) || last.startsWith(next) || distance(next, last) / Math.max(next.length, last.length) <= 0.34)
+      ? "mismatch"
+      : "match";
+  }
   const flat = (s: string) => nameWords(s).join("");
   if (flat(payee) === flat(shopName)) return null;
   return "mismatch";

@@ -121,6 +121,7 @@ export function bankLine(c: StoredSlipCheck, shop = false): [string, "ok" | "war
   const why = [
     b.amount_ok === false && t("ยอดจริง {0} ไม่ตรงกับ {1}", { 0: real, 1: thb(c!.amount_expected ?? 0) }),
     b.payee === "mismatch" && (shop ? t("เงินไม่ได้เข้าบัญชีของร้าน") : t("เงินไม่ได้เข้าบัญชีรับเงินของเรา")),
+    b.name === "mismatch" && (shop ? t("เลขพร้อมเพย์ตรง แต่ชื่อบัญชีไม่ตรงกับที่ร้านตั้งไว้") : t("เลขพร้อมเพย์ตรง แต่ชื่อบัญชีไม่ตรงกับที่ตั้งไว้")),
     b.time === "mismatch" && t("เวลาโอนจริงไม่ตรงกับรายการ"),
     b.payee == null && t("เทียบบัญชีผู้รับไม่ได้"),
     b.time == null && t("ไม่รู้เวลาโอนจริง"),

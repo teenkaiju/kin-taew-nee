@@ -943,9 +943,14 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
                   `⚠️ โอน ${bkkTime(check.transfer.at)} · สั่ง ${bkkTime(check.transfer.ordered)} · ${baht[0]}฿ ตรวจก่อนรับ`,
                   `⚠️ Paid at ${bkkTime(check.transfer.at)}, ordered at ${bkkTime(check.transfer.ordered)} · ${baht[1]}฿ · check before accepting`,
                 ]
-              : crossBad(check.cross)
-                ? [`⚠️ ข้อมูลในรูปสลิปไม่ตรงกัน ${baht[0]}฿ ตรวจเพิ่มก่อนรับ`, `⚠️ Details on the slip don't match · ${baht[1]}฿ · check before accepting`]
-                : [`รอตรวจสลิป ${baht[0]}฿`, `Slip to check · ${baht[1]}฿`],
+              : bank?.name === "mismatch"
+                ? [
+                    `⚠️ เงิน ${baht[0]}฿ เข้าพร้อมเพย์แล้ว แต่ชื่อบัญชีไม่ตรงกับที่ร้านตั้งไว้ ตรวจก่อนรับ`,
+                    `⚠️ ${baht[1]}฿ reached your PromptPay, but the account name doesn't match · check before accepting`,
+                  ]
+                : crossBad(check.cross)
+                  ? [`⚠️ ข้อมูลในรูปสลิปไม่ตรงกัน ${baht[0]}฿ ตรวจเพิ่มก่อนรับ`, `⚠️ Details on the slip don't match · ${baht[1]}฿ · check before accepting`]
+                  : [`รอตรวจสลิป ${baht[0]}฿`, `Slip to check · ${baht[1]}฿`],
       url: "/shop",
     })
   );

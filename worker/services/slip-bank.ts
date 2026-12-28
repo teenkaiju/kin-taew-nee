@@ -13,6 +13,7 @@ import { bkkDate } from "../../shared/slip.ts";
 import { notifyAdmins } from "./admin-alerts.ts";
 import { now } from "./auth.ts";
 import { countSlip, payeeKnown, payeeMark, PLATFORM, type SlipKind } from "./slip-memory.ts";
+import { notify } from "./notify.ts";
 import { getSettings } from "./tokens.ts";
 
 const URL = "https://api.slipxpay.com/api/v1/slips/verify";
@@ -165,7 +166,10 @@ async function askOnce(env: Env, key: string, qr: SlipQr, want: Want): Promise<B
 export const bankDecides = (bank: BankCheck | null, own: boolean) => (!bank || bank.state === "off" ? own : bank.state === "ok");
 
 // ---------- สลิปของร้าน (ลูกค้าโอนให้ร้าน หรือร้านโอนคืนลูกค้า) ----------
-type BankShop = Pick<Shop, "id" | "promptpay_id" | "promptpay_name" | "demo_only" | "slip_bank" | "slip_bank_month" | "slip_bank_used" | "slip_bank_good">;
+type BankShop = Pick<
+  Shop,
+  "id" | "owner_id" | "promptpay_id" | "promptpay_name" | "demo_only" | "slip_bank" | "slip_bank_month" | "slip_bank_used" | "slip_bank_good"
+>;
 
 /** เปิดใช้ได้ไหม และเดือนนี้ตรวจไปกี่ใบ · cap = 0 แอดมินปิดสำหรับออเดอร์ */
 export async function shopBankUse(env: Env, shop: BankShop) {
@@ -211,5 +215,27 @@ export async function askBankForShop(
   if (bank?.amount == null)
     await env.DB.prepare("UPDATE shops SET slip_bank_used = MAX(0, slip_bank_used - 1) WHERE id = ? AND slip_bank_month = ?").bind(shop.id, month).run();
   if (!to && bank?.payee === "match" && !shop.slip_bank_good) await env.DB.prepare("UPDATE shops SET slip_bank_good = 1 WHERE id = ?").bind(shop.id).run();
+  if (!to && bank?.name === "mismatch") await tellNameOff(env, shop).catch((e) => console.error("slip name alert", e));
   return bank;
+}
+
+/** เงินเข้าบัญชีร้านแล้วแต่ชื่อไม่ตรงกับที่ตั้งไว้: บอกเจ้าของร้านวันละครั้ง ไม่งั้นสลิปทุกใบจะไม่ผ่านเอง */
+async function tellNameOff(env: Env, shop: BankShop) {
+  const t = now();
+  const r = await env.DB.prepare(
+    `INSERT INTO slip_payees (owner, mark, n, last_by, updated_at) VALUES (?1, 'name-alert', 0, '', ?2)
+     ON CONFLICT(owner, mark) DO UPDATE SET updated_at = excluded.updated_at WHERE slip_payees.updated_at <= ?2 - 86400`
+  )
+    .bind(shop.id, t)
+    .run();
+  if (!r.meta.changes) return;
+  await notify(env, shop.owner_id, {
+    kind: "payout_name",
+    title: ["ชื่อบัญชีรับเงินไม่ตรงกับธนาคาร", "Your payout name doesn't match the bank"],
+    body: [
+      "เงินเข้าพร้อมเพย์ของร้านแล้ว แต่ชื่อที่ตั้งไว้ไม่ตรง สลิปจึงไม่ผ่านเอง แก้ชื่อในตั้งค่าร้านให้เหมือนในแอปธนาคาร",
+      "The money reached your PromptPay, but the name you set is different, so slips won't pass on their own. Edit it to match your bank app",
+    ],
+    url: "/shop/settings",
+  });
 }

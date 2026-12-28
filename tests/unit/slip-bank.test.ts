@@ -326,6 +326,33 @@ test("ตีกลับแล้วแนบใบที่ถูก: ผ่า
   token = shopToken;
 });
 
+test("ชื่อบัญชีไม่ตรง: เลขพร้อมเพย์ตรงก็ไม่ผ่านเอง ไม่ตีกลับลูกค้า และบอกเจ้าของร้านวันละครั้ง", async () => {
+  await shopOn();
+  const told = () => (raw.prepare("SELECT COUNT(*) AS n FROM notifications WHERE kind = 'payout_name'").get() as { n: number }).n;
+  reply = () => bank(ref("N1"), { amount: 50 }, { name: "นาย คนละคน ข", proxyId: "xxx-xxx-2222" });
+  const a = await order(ref("N1"));
+  assert.equal(a.refused, false, "เงินเข้าร้านแล้ว ไม่ให้ลูกค้าโอนใหม่");
+  assert.deepEqual([a.check.bank.state, a.check.bank.payee, a.check.bank.name], ["unsure", "match", "mismatch"]);
+  assert.deepEqual([a.check.verdict, a.check.auto_passed, a.check.cross.payee], ["warn", undefined, "mismatch"]);
+  reply = () => bank(ref("N2"), { amount: 50 }, { name: "นาย คนละคน ข", proxyId: "xxx-xxx-2222" });
+  await order(ref("N2"));
+  assert.equal(told(), 1);
+  // ชื่อภาษาอังกฤษเทียบกับชื่อไทยไม่ได้ ใช้เลขพร้อมเพย์ตัดสิน
+  reply = () => bank(ref("N3"), { amount: 50 }, { name: "MR. MAEKHA K", proxyId: "xxx-xxx-2222" });
+  assert.equal((await order(ref("N3"))).check.auto_passed, true);
+  // แก้ชื่อให้ตรงแล้วผ่านเอง
+  raw.prepare("UPDATE shops SET promptpay_name = 'นาย คนละคน ขยัน'").run();
+  reply = () => bank(ref("N4"), { amount: 50 }, { name: "นาย คนละคน ข", proxyId: "xxx-xxx-2222" });
+  assert.equal((await order(ref("N4"))).check.auto_passed, true);
+});
+
+test("เติม Token: ชื่อบัญชีแพลตฟอร์มไม่ตรง ไม่เข้าเอง", async () => {
+  raw.prepare("INSERT OR REPLACE INTO platform_settings (key, value) VALUES ('topup_promptpay_name', 'นางสาว อื่น คนอื่น')").run();
+  reply = () => bank(ref("N5"));
+  await topup(form(ref("N5")));
+  assert.deepEqual([check().bank.payee, check().bank.name, balance()], ["match", "mismatch", 0]);
+});
+
 test("ออเดอร์: QR ในรูปไม่ใช่ใบที่ส่งมา ไม่ผ่าน และไม่ส่งไปถามธนาคาร", async () => {
   await shopOn();
   reply = () => bank(ref("O6"), { amount: 50 }, toShop);

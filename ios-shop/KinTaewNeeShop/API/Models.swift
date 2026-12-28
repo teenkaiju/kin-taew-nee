@@ -222,7 +222,7 @@ struct SlipCheck: Decodable, Hashable {
     struct Transfer: Decodable, Hashable { let state: String; let at: Int?; let ordered: Int }
     let transfer: Transfer?
     /// ผลจากธนาคาร (shared/slip-bank.ts): ok · bad · unsure · not_found · off (ใช้ระบบเราแทน) · unsupported
-    struct Bank: Decodable, Hashable { let state: String; let amount: Int?; let amountOk: Bool?; let payee: String?; let time: String?; let refOk: Bool? }
+    struct Bank: Decodable, Hashable { let state: String; let amount: Int?; let amountOk: Bool?; let payee: String?; let name: String?; let time: String?; let refOk: Bool? }
     let bank: Bank?
     /// โอนขาด ลูกค้าจ่ายส่วนที่เหลือในแอปได้ · state = ผลของสลิปใบที่สอง
     struct Rest: Decodable, Hashable { let paid: Int; let due: Int; let sent: Bool?; let state: String? }
@@ -249,6 +249,7 @@ struct SlipCheck: Decodable, Hashable {
         let parts: [String?] = [
             b.amountOk == true ? "ธนาคารพบรายการโอน \(baht(real))" : "ยอดจริง \(baht(real)) ไม่ตรงกับ \(baht(amountExpected ?? 0))",
             b.payee == "mismatch" ? "เงินไม่ได้เข้าบัญชีของร้าน" : nil,
+            b.name == "mismatch" ? "เลขพร้อมเพย์ตรง แต่ชื่อบัญชีไม่ตรงกับที่ร้านตั้งไว้" : nil,
             b.time == "mismatch" ? "เวลาโอนจริงไม่ตรงกับรายการ" : nil,
             b.payee == nil ? "เทียบบัญชีผู้รับไม่ได้" : nil,
             b.time == nil ? "ไม่รู้เวลาโอนจริง" : nil,

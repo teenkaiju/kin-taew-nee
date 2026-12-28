@@ -24,6 +24,8 @@ export type BankCheck = {
   at?: number | null;
   amount_ok?: boolean;
   payee?: "match" | "mismatch" | null;
+  /** เลขพร้อมเพย์ตรง แต่ชื่อบัญชีไม่ตรงกับที่ตั้งไว้ = เงินเข้าแล้ว แต่ไม่ผ่านเอง (เจ้าของสั่ง 28 ธ.ค. 2569) */
+  name?: "mismatch";
   time?: "match" | "mismatch" | null;
   ref_ok?: boolean;
   /** แฮชของบัญชีผู้รับที่เทียบไม่ได้ ใช้จำเมื่อร้านยืนยันว่าเงินเข้า (services/slip-memory.ts) */
@@ -79,11 +81,13 @@ export function checkBankSlip(
   const amount_ok = s.amount === want.amount;
   const ref_ok = s.ref === want.ref;
   const time = s.at == null ? null : s.at >= want.from && s.at <= want.to ? "match" : "mismatch";
-  // เลขพร้อมเพย์แม่นกว่าชื่อ (ชื่อซ้ำกันได้) · เลขเห็นไม่พอจึงดูชื่อ
+  // เลขพร้อมเพย์บอกว่าเงินเข้าบัญชีไหน (ชื่อซ้ำกันได้) · เลขเห็นไม่พอจึงดูชื่อ
   // known = ร้านเคยยืนยันบัญชีหน้าตาแบบนี้แล้ว
-  const payee = proxyMark(s.to.proxy, want.promptpay) ?? holderMark(s.to.name, want.name) ?? (want.known ? "match" : null);
-  const state = !amount_ok || time === "mismatch" || payee === "mismatch" ? "bad" : ref_ok && time === "match" && payee === "match" ? "ok" : "unsure";
-  return { state, amount: s.amount, at: s.at, amount_ok, payee, time, ref_ok };
+  const holder = holderMark(s.to.name, want.name);
+  const payee = proxyMark(s.to.proxy, want.promptpay) ?? holder ?? (want.known ? "match" : null);
+  const odd = payee === "match" && holder === "mismatch";
+  const state = !amount_ok || time === "mismatch" || payee === "mismatch" ? "bad" : ref_ok && time === "match" && payee === "match" && !odd ? "ok" : "unsure";
+  return { state, amount: s.amount, at: s.at, amount_ok, payee, time, ref_ok, ...(odd ? { name: "mismatch" as const } : {}) };
 }
 
 /** ใส่ผลจากธนาคารทับค่าที่อ่านจากรูป (ออเดอร์) · ใช้ช่องเดิม แอปทุกรุ่นจึงเห็นยอดและเวลาจริงโดยไม่ต้องอัปเดต */
@@ -101,7 +105,7 @@ export function withBank<T extends BankedCheck>(check: T, b: BankCheck | null): 
     verdict: b.state === "ok" && check.cross.ref !== "mismatch" ? "pass" : "warn",
     reasons: at == null ? check.reasons : check.reasons.filter((r) => r !== "date_unknown" && r !== "late"),
     ...(at == null ? {} : { slip_date: bkkDate(at), transfer: { state: b.time === "match" ? "ok" : "far", at, ordered } }),
-    cross: { ref: check.cross.ref, payee: b.payee ?? null, time: b.time ?? null },
+    cross: { ref: check.cross.ref, payee: b.name ?? b.payee ?? null, time: b.time ?? null },
     amount_read: b.amount,
     amount_match: !!b.amount_ok,
     bank: b,
