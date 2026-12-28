@@ -4186,14 +4186,15 @@ table.adm-tbl.fit {
 /* เงิน › ตรวจสลิป */
 .slip-facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
   margin: 12px 0 24px;
 }
 .slip-facts div {
   display: grid;
   gap: 2px;
-  padding: 14px 16px;
+  align-content: space-between;
+  padding: 14px 12px;
   border-radius: 16px;
   background: #f7f7f8;
 }
@@ -4239,4 +4240,8 @@ table.adm-tbl.fit {
   display: grid;
   flex: 1;
   min-width: 0;
+}
+.slip-strikes + .btn {
+  justify-self: start;
+  max-width: 720px;
 }
