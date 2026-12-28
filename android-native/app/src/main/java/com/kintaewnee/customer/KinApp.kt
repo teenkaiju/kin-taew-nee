@@ -26,7 +26,11 @@ object AppState {
         private set
     val favorites = FavoritesStore(scope)
 
+    lateinit var context: Application
+        private set
+
     fun init(app: Application) {
+        context = app
         cart = CartStore(app)
         location = LocationStore(app)
     }

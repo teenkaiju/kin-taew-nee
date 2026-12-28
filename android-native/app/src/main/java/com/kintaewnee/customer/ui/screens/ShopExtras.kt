@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,6 +46,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import com.kintaewnee.customer.AppState
+import com.kintaewnee.customer.api.PartClosure
+import com.kintaewnee.customer.ui.LocalNav
+import com.kintaewnee.customer.ui.Routes
 
 // เวลาเปิดร้าน วันหยุด โหมดยุ่ง รีวิว (เหมือน ShopPage บนเว็บ + shared/hours.ts, shared/closures.ts)
 
@@ -83,7 +94,7 @@ fun openLine(shop: ShopDetail.Shop): String {
     val h = shop.hours
     if (shop.isOpen) {
         val slot = if (h?.auto == true) currentSlot(h, nowSec()) else null
-        return if (slot != null) "เปิดอยู่ · ปิด ${fmtMinute(slot[1] % 1440)}" else "เปิดอยู่ · ทำ ${shop.prepMinutes} นาที"
+        return if (slot != null) "เปิดอยู่ · ปิด ${fmtMinute(slot[1] % 1440)}" else "เปิดอยู่"
     }
     if (h?.auto != true) return "ปิดอยู่ · สั่งไม่ได้ตอนนี้"
     val today = slotsText(h.days.getOrNull(bkkClock(nowSec()).first).orEmpty())
@@ -96,14 +107,28 @@ fun ShopStatusExtras(shop: ShopDetail.Shop) {
     val c = K.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         shop.closure?.let { ClosureBox(it) }
+        if (shop.closure?.now != true) shop.closurePart?.let { PartClosureBox(it) }
         Text(openLine(shop), style = KType.subheadline, color = if (shop.isOpen) c.ok else c.bad)
         val busy = shop.busy
         if (shop.isOpen && busy?.deliveryOffered == true && busy.deliveryPausedUntil != null) {
             NoteBox("ร้านพักการส่งชั่วคราวถึง ${fmtMinute(bkkClock(busy.deliveryPausedUntil).second)} · รับที่ร้านหรือกินที่ร้านได้ตามปกติ", Tone.Warn)
         }
         if (shop.isOpen && (busy?.extraMin ?: 0) > 0) {
-            Text("ร้านยุ่งอยู่ เวลารอรวมเวลาที่ร้านบวกไว้แล้ว", style = KType.footnote, color = c.muted)
+            Text("ร้านยุ่งอยู่ อาจช้ากว่าปกติ", style = KType.footnote, color = c.muted)
         }
+    }
+}
+
+/** หยุดบางช่วงหรือบางบริการ: "ตอนนี้ งดร้านส่ง 12:00–14:00" */
+@Composable
+fun PartClosureBox(cl: PartClosure) {
+    val c = K.colors
+    val time = cl.at?.takeIf { it.size == 2 }?.let { "${fmtMinute(it[0])}–${fmtMinute(it[1])}" }
+    val names = cl.only?.let { only -> listOf("pickup" to "รับที่ร้าน", "delivery" to "ร้านส่ง", "dinein" to "กินที่ร้าน").filter { it.first in only }.joinToString(", ") { it.second } }
+    val what = if (names == null) "ร้านหยุด ${time.orEmpty()}" else "งด$names ${time ?: "ทั้งวัน"}"
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.warnBg).padding(12.dp), Arrangement.spacedBy(2.dp)) {
+        Text("${if (cl.now) "ตอนนี้" else closureText(cl.from, cl.to)} $what", style = KType.subheadline.semibold(), color = c.warn)
+        if (!cl.note.isNullOrBlank()) Text(cl.note, style = KType.footnote, color = c.ink)
     }
 }
 
@@ -152,6 +177,50 @@ fun Stars(value: Double, size: Int = 14) {
     }
 }
 
+private val REPORT_REASONS = listOf("ข้อความหยาบคายหรือคุกคาม", "สแปมหรือโฆษณา", "มีข้อมูลส่วนตัว", "อื่น ๆ")
+
+/** แจ้งรีวิวหรือคำตอบของร้านที่ไม่เหมาะสม (POST /reviews/:id/report · ต้องเข้าสู่ระบบ) */
+@Composable
+private fun ReviewReport(id: String, hasReply: Boolean) {
+    val c = K.colors
+    val nav = LocalNav.current
+    val me by AppState.session.me.collectAsState()
+    var note by remember(id) { mutableStateOf<String?>(null) }
+    // null = ปิด · "" = เลือกว่าแจ้งข้อความไหน · review/reply = เลือกเหตุผล
+    var part by remember(id) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    if (note != null) Text(note.orEmpty(), style = KType.footnote, color = c.muted, modifier = Modifier.padding(vertical = 12.dp))
+    else Box(Modifier.heightIn(min = 44.dp).clickable { if (me?.user == null) nav.navigate(Routes.LOGIN) else part = if (hasReply) "" else "review" }, Alignment.CenterStart) {
+        Text("แจ้งรีวิวนี้", style = KType.footnote, color = c.muted)
+    }
+    val p = part ?: return
+    AlertDialog(
+        onDismissRequest = { part = null }, containerColor = c.surface,
+        title = { Text(if (p.isEmpty()) "แจ้งข้อความไหน" else "แจ้งเพราะอะไร", style = KType.headline, color = c.ink) },
+        text = {
+            Column {
+                if (p.isEmpty()) listOf("review" to "รีวิวของลูกค้า", "reply" to "คำตอบของร้าน").forEach { (k, t) -> ReportLine(t) { part = k } }
+                else {
+                    Text("ทีมงานตรวจก่อนซ่อน คนที่เขียนไม่รู้ว่าใครแจ้ง", style = KType.footnote, color = c.muted)
+                    REPORT_REASONS.forEach { r ->
+                        ReportLine(r) {
+                            part = null
+                            scope.launch {
+                                note = try { Api.postUnit("/reviews/$id/report", mapOf("reason" to r, "part" to p)); "ส่งแล้ว ทีมงานจะตรวจ" } catch (e: Exception) { e.message ?: "ส่งไม่สำเร็จ" }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ part = null }) { Text("ยกเลิก", color = c.ink, style = KType.callout) } },
+    )
+}
+
+@Composable
+private fun ReportLine(text: String, onClick: () -> Unit) =
+    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick), Alignment.CenterStart) { Text(text, style = KType.body, color = K.colors.ink) }
+
 /** รีวิวของร้าน + คำตอบจากร้าน */
 @Composable
 fun ReviewsSection(shopId: String, count: Int) {
@@ -177,6 +246,11 @@ fun ReviewsSection(shopId: String, count: Int) {
                         "ร้านตอบ: ${r.reply}", style = KType.footnote, color = c.ink,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.bgSoft).padding(horizontal = 10.dp, vertical = 6.dp),
                     )
+                    if (!r.teamReply.isNullOrBlank()) Text(
+                        "ทีมงานกินแถวนี้ตอบ: ${r.teamReply}", style = KType.footnote, color = c.ink,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(c.bgSoft).padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                    r.id?.let { ReviewReport(it, !r.reply.isNullOrBlank()) }
                 }
                 if (i < l.lastIndex) HorizontalDivider(color = c.line, thickness = 0.5.dp)
             }
@@ -206,7 +280,7 @@ fun OrderAgainRow(userId: String, column: Boolean = false) {
             Text(o.items.joinToString(" · ") { "${it.name} ×${it.qty}" } + " · " + com.kintaewnee.customer.ui.baht(o.total),
                 style = KType.footnote, color = c.muted, maxLines = 2)
             Text(
-                if (!o.shop.isOpen) "ปิดอยู่" else if (o.shop.queueCount > 0) "${o.shop.queueCount} คิว · ~${com.kintaewnee.customer.api.Queue.wait(o.shop.queueCount, o.shop.prepMinutes, o.shop.queueMinutes)} นาที" else "ไม่มีคิว",
+                if (!o.shop.isOpen) "ปิดอยู่" else com.kintaewnee.customer.api.Queue.text(o.shop.queueCount),
                 style = KType.caption, color = if (o.shop.isOpen) c.ok else c.muted,
             )
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))

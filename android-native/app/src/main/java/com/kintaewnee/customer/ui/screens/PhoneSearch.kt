@@ -195,7 +195,7 @@ fun SearchScreen() {
                     fun open(id: String) { keep(); nav.navigate(Routes.shop(id)) }
                     shops.forEachIndexed { i, s ->
                         if (i > 0) RowLine()
-                        SearchRow(s.imageUrl, s.name, listOfNotNull(s.cuisine, loc.distanceText(s.lat, s.lng)).joinToString(" "), if (s.isOpen) "${s.waitMinutes} นาที" else "ปิดอยู่", !s.isOpen) { open(s.id) }
+                        SearchRow(s.imageUrl, s.name, listOfNotNull(s.cuisine, loc.distanceText(s.lat, s.lng)).joinToString(" "), if (s.isOpen) s.queueText else "ปิดอยู่", !s.isOpen) { open(s.id) }
                     }
                     hits.forEachIndexed { i, h ->
                         if (i > 0 || shops.isNotEmpty()) RowLine()

@@ -42,10 +42,10 @@ data class DeliveryConfig(val minOrder: Int? = null, val feeTiers: List<Tier>? =
     private fun km(v: Double) = if (v == Math.rint(v)) v.toInt().toString() else v.toString()
 }
 
+/** ไม่บอกเวลาคาดการณ์ บอกแค่จำนวนคิวจริง (เจ้าของตัดสิน 26 ธ.ค. 2569) · เหมือน src/lib/queue-text.ts */
 object Queue {
-    /** เหมือน shared/queue.ts waitMinutes */
-    fun wait(ahead: Int, prep: Int, perOrder: Double): Int =
-        max(1, (prep + max(0, ahead) * max(0.0, perOrder)).roundToInt())
+    /** คิวของร้านก่อนสั่ง */
+    fun text(n: Int): String = if (n > 0) "รอ $n คิว" else "ไม่มีคิว"
 }
 
 @Serializable
@@ -67,8 +67,7 @@ data class ShopSummary(
     val queueCount: Int = 0,
     val queueMinutes: Double = 0.0,
 ) {
-    val waitMinutes: Int get() = Queue.wait(queueCount, prepMinutes, queueMinutes)
-    val queueText: String get() = if (queueCount > 0) "$queueCount คิว · ~$waitMinutes นาที" else "ไม่มีคิว"
+    val queueText: String get() = Queue.text(queueCount)
 }
 
 @Serializable data class ShopsResponse(val shops: List<ShopSummary> = emptyList())
@@ -143,12 +142,13 @@ data class ShopDetail(
         val hours: Hours? = null,
         val busy: Busy? = null,
         val closure: ClosureNotice? = null,
+        /** หยุดแค่บางช่วงเวลาหรือบางบริการ */
+        val closurePart: PartClosure? = null,
     ) {
         @Serializable data class PayShop(val pickup: Boolean = false, val dinein: Boolean = false)
         /** โหมดยุ่ง: นาทีที่บวก (รวมใน prepMinutes แล้ว) · พักการส่งถึงเมื่อไร */
         @Serializable data class Busy(val extraMin: Int = 0, val deliveryPausedUntil: Long? = null, val deliveryOffered: Boolean = false)
 
-        val waitMinutes: Int get() = Queue.wait(queueCount, prepMinutes, queueMinutes)
         fun payshopAllowed(method: String): Boolean {
             val p = payshop ?: return false
             return when (method) {
@@ -196,6 +196,7 @@ data class PublicCode(
 data class OrderDetail(
     val order: Order,
     val queue: QueueInfo? = null,
+    val live: Live? = null,
     val items: List<Item> = emptyList(),
     val chatUnread: Int? = null,
     /** ส่วนเพิ่มจากคำขอเพิ่มเมนูที่ร้านรับแล้ว */
@@ -247,15 +248,26 @@ data class OrderDetail(
         /** รูปตอนส่งถึง (รหัสข้อความรูปในแชท) */
         val deliveredPhoto: String? = null,
     ) {
+        /** ยอด 0 บาท: ไม่ต้องจ่าย ไม่มีสลิป */
+        val free: Boolean get() = total == 0
         /** ใบเสร็จออกได้เมื่อจ่ายแล้ว (ร้านยืนยันเงินเข้า) */
         val hasReceipt: Boolean get() = paidAt != null && status !in setOf("pending_payment", "awaiting_slip")
     }
 
-    @Serializable data class SlipCheck(val autoPassed: Boolean? = null, val amountRead: Int? = null, val amountMatch: Boolean? = null)
+    @Serializable data class SlipCheck(val autoPassed: Boolean? = null, val amountRead: Int? = null, val amountMatch: Boolean? = null, val rest: Rest? = null) {
+        /** โอนขาด: จ่ายเฉพาะส่วนที่เหลือได้ */
+        @Serializable data class Rest(val paid: Int = 0, val due: Int = 0, val sent: Boolean? = null, val done: Boolean? = null)
+    }
 
     @Serializable data class QueueInfo(
         val no: Int? = null, val ahead: Int? = null, val waitMin: Int? = null, val calling: Int? = null, val slipWaitMin: Int? = null,
-    )
+    ) {
+        /** "ก่อนหน้าคุณอีก 2 คิว" หรือ "คิวถัดไปคือคุณ" */
+        val aheadText: String get() = if ((ahead ?: 0) > 0) "ก่อนหน้าคุณอีก $ahead คิว" else "คิวถัดไปคือคุณ"
+    }
+
+    /** การ์ดสดของออเดอร์ · renew = ขอ QR ใหม่ได้ */
+    @Serializable data class Live(val phase: String = "", val renew: Boolean? = null)
 
     @Serializable
     data class Refund(
@@ -300,6 +312,7 @@ data class OrderDetail(
 }
 
 /** บัญชีรับเงินคืนที่บันทึกไว้ (API ส่งแค่เลขแบบปิดบางส่วน) */
+@Serializable data class RestQr(val payload: String, val amount: Int = 0, val promptpayName: String? = null)
 @Serializable data class SavedRefundAccount(val channel: String, val bank: String? = null, val accountName: String = "", val accountHint: String? = null, val updatedAt: Long = 0)
 @Serializable data class SavedRefundResponse(val saved: SavedRefundAccount? = null)
 @Serializable data class DisputeResponse(val dispute: Dispute? = null) {
@@ -560,7 +573,10 @@ data class AuthConfig(val demo: Boolean? = null, val app: App? = null) {
 /** วันหยุดร้าน (วันนี้ หรือที่จะถึงภายใน 7 วัน) วันที่ "YYYY-MM-DD" */
 @Serializable data class ClosureNotice(val from: String, val to: String, val note: String? = null, val now: Boolean = false, val reopen: String = "")
 
-@Serializable data class Review(val rating: Int, val body: String? = null, val tags: List<String>? = null, val reply: String? = null, val createdAt: Long = 0, val name: String = "")
+/** วันหยุดบางส่วน · at = [นาทีเริ่ม, นาทีจบ] (null = ทั้งวัน) · only = บริการที่งด (null = ทุกอย่าง) */
+@Serializable data class PartClosure(val from: String, val to: String, val note: String? = null, val at: List<Int>? = null, val only: List<String>? = null, val now: Boolean = false)
+
+@Serializable data class Review(val id: String? = null, val rating: Int, val body: String? = null, val tags: List<String>? = null, val reply: String? = null, val teamReply: String? = null, val createdAt: Long = 0, val name: String = "")
 @Serializable data class ReviewsResponse(val reviews: List<Review> = emptyList())
 
 /** สั่งอีกครั้ง (/orders/again): ออเดอร์ล่าสุดที่สำเร็จ ร้านละ 1 */

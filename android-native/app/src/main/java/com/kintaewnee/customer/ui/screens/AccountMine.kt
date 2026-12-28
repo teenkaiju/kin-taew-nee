@@ -637,6 +637,12 @@ fun AcctReviewsScreen() {
                                         Text(w.reply, style = KType.subheadline, color = c.ink)
                                     }
                                 }
+                                if (!w.teamReply.isNullOrBlank()) {
+                                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.fill).padding(10.dp)) {
+                                        Text("ทีมงานกินแถวนี้ตอบ", style = KType.caption.semibold(), color = c.muted)
+                                        Text(w.teamReply, style = KType.subheadline, color = c.ink)
+                                    }
+                                }
                                 if (!w.items.isNullOrBlank()) Text(w.items, style = KType.footnote, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (w.editable) Row {
                                     TextButton(onClick = { editing = w }) { Text("แก้ไข", color = c.brand, style = KType.subheadline) }

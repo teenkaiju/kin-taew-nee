@@ -59,6 +59,7 @@ import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.MenuResponse
 import com.kintaewnee.shop.api.ShopOrder
+import com.kintaewnee.shop.api.moneyAsk
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Chime
 import com.kintaewnee.shop.store.Feedback
@@ -164,8 +165,9 @@ fun NewOrderScreen() {
                     Kitchen(cooking, now, false)
                     soldOut()
                     val ready = waiting.filter { it.slipOK }
+                    if (ready.size > 1 && working.isEmpty()) MoneyAsk(ready.moneyAsk)
                     if (ready.size > 1) Box(Modifier.fillMaxWidth().heightIn(min = 60.dp).tap(working.isEmpty()) { accept(ready) }.box(Color.White, 22.dp), Alignment.Center) {
-                        T(if (working.isEmpty()) "รับ ${ready.size} ใบที่จ่ายครบ" else "กำลังรับ…", b(18, W6))
+                        T(if (working.isEmpty()) "รับ ${ready.size} ใบที่สลิปตรง" else "กำลังรับ…", b(18, W6))
                     }
                 }
             }
@@ -272,10 +274,11 @@ private fun Payment(o: ShopOrder) = White {
     val fg = if (o.slipOK) K.colors.ok else if (o.payshop) K.colors.brandDark else K.colors.bad
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Ic(if (o.slipOK) Icons.Filled.Check else Icons.Filled.WarningAmber, 21.dp, fg)
-        T(if (o.slipOK) "จ่ายครบแล้ว ${baht(o.total)}" else o.slipIssue ?: "ต้องตรวจสลิป", b(17, W7), fg)
+        T(if (o.free) o.paidText else if (o.slipOK) "สลิปตรง ${baht(o.total)}" else o.slipIssue ?: "ต้องตรวจสลิป", b(17, W7), fg)
     }
-    T(if (o.slipOK) "ยอดตรง ไม่ซ้ำ" + (o.paidTime?.let { " $it" } ?: o.slipUploadedAt?.let { " แนบสลิป ${BKK.time(it)} น." } ?: "") else "เช็กในแอปธนาคารก่อนรับออเดอร์", b(14), K.colors.muted)
-    if (!o.payshop) OutlineButton("ดูสลิป", height = 46.dp) { openSlip(o) }
+    if (o.slipOK) MoneyAsk(o.moneyAsk, o.bankOK)
+    if (!o.free) T(if (o.slipOK) "ยอดตรง ไม่ซ้ำ" + (o.paidTime?.let { " $it" } ?: o.slipUploadedAt?.let { " แนบสลิป ${BKK.time(it)} น." } ?: "") else "เช็กในแอปธนาคารก่อนรับออเดอร์", b(14), K.colors.muted)
+    if (!o.payshop && !o.free) OutlineButton("ดูสลิป", height = 46.dp) { openSlip(o) }
 }
 
 @Composable
@@ -329,6 +332,7 @@ private fun Tile(o: ShopOrder, now: Long, working: Set<String>, accept: (List<Sh
             if (!o.dietNote.isNullOrEmpty()) NoteTag(o.dietNote, 17, bad = true)
         }
     }
+    if (o.slipOK) Box(Modifier.padding(top = 10.dp)) { MoneyAsk(o.moneyAsk, o.bankOK) }
     Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         val gap = o.slipGap
         val fg = if (o.slipOK) K.colors.ok else if (o.payshop) K.colors.brandDark else K.colors.bad
@@ -336,7 +340,7 @@ private fun Tile(o: ShopOrder, now: Long, working: Set<String>, accept: (List<Sh
             T(baht(if (gap == null) o.total else o.slipCheck?.amountRead ?: o.total), b(20, W7), if (o.slipOK || o.payshop) K.colors.ink else K.colors.bad, maxLines = 1)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Ic(if (o.slipOK) Icons.Filled.Check else Icons.Filled.WarningAmber, 15.dp, fg)
-                T(if (o.slipOK) "จ่ายครบ" else if (o.payshop) "เป๋าตัง" else if (gap != null) (if (gap > 0) "ขาด " else "เกิน ") + baht(abs(gap)) else "ต้องตรวจ", b(14, W6), fg, maxLines = 1)
+                T(if (o.free) "ฟรี" else if (o.slipOK) "สลิปตรง" else if (o.payshop) "เป๋าตัง" else if (gap != null) (if (gap > 0) "ขาด " else "เกิน ") + baht(abs(gap)) else "ต้องตรวจ", b(14, W6), fg, maxLines = 1)
             }
         }
         Accept(o, "รับ เริ่มทำ", 56.dp, 18, working, accept, Modifier.weight(1f))

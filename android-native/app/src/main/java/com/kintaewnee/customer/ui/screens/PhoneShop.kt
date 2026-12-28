@@ -224,11 +224,12 @@ private fun ShopHead(d: ShopDetail) {
             if (shop.description.isNotEmpty()) Text(shop.description, style = KType.subheadline, color = c.muted)
         }
         shop.closure?.let { ClosureBox(it) }
+        if (shop.closure?.now != true) shop.closurePart?.let { PartClosureBox(it) }
         if (!shop.isOpen && shop.closure?.now != true) NoteBox("ร้านปิดอยู่ ดูเมนูได้ แต่ยังสั่งไม่ได้", Tone.Warn)
         val until = shop.busy?.deliveryPausedUntil
         if (shop.isOpen && shop.busy?.deliveryOffered == true && until != null) NoteBox("ร้านพักการส่งชั่วคราวถึง ${fmtMinute(bkkClock(until).second)} รับที่ร้านหรือกินที่ร้านได้ตามปกติ", Tone.Warn)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tile(if (shop.queueCount > 0) "รอ ${shop.queueCount} คิว" else "รอราว", if (shop.isOpen) "${shop.waitMinutes} นาที" else "ปิดอยู่", if (!shop.isOpen) c.muted else if (shop.queueCount > 0) c.warn else c.ok)
+            Tile("คิวตอนนี้", if (!shop.isOpen) "ปิดอยู่" else if (shop.queueCount > 0) "${shop.queueCount} คิว" else "ไม่มีคิว", if (!shop.isOpen) c.muted else if (shop.queueCount > 0) c.warn else c.ok)
             val tiers = shop.delivery?.feeTiers.orEmpty()
             val fee = tiers.minByOrNull { it.upToKm }?.fee
             if (shop.methods.delivery && fee != null) Tile("ค่าส่ง", if (fee == 0) "ส่งฟรี" else if (tiers.size > 1) "เริ่ม ${baht(fee)}" else baht(fee), c.ink)

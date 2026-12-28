@@ -426,6 +426,7 @@ fun DeliveriesView() {
     LaunchedEffect(jobs) {
         val ids = jobs?.filter { it.active }?.map { it.id }?.toSet() ?: return@LaunchedEffect
         App.store.show(jobs)
+        list.data?.onDuty?.let { App.store.duty(it, App.store.dutyStamp) }
         seen?.let { old ->
             if ((ids - old).isNotEmpty()) {
                 Chime.play(Chime.Name.NewOrder)

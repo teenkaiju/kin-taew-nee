@@ -159,7 +159,8 @@ fun ItemForm(item: MenuItem?, menu: Loader<MenuResponse>, wide: Boolean, startCa
     val base = if (item != null) ItemDraft.of(item, own) else ItemDraft()
     val changed = photo != null || !d.same(base)
     val name = d.name.trim()
-    val price = satang(d.price) ?: 0
+    // ว่าง = ยังไม่ใส่ (-1) · 0 = แจกฟรี
+    val price = satang(d.price) ?: -1
 
     fun set(x: ItemDraft) {
         error = null
@@ -217,7 +218,7 @@ fun ItemForm(item: MenuItem?, menu: Loader<MenuResponse>, wide: Boolean, startCa
 
     suspend fun save(more: Boolean): Boolean {
         if (menu.busy) return false
-        val problem = if (name.isEmpty()) "ใส่ชื่อเมนูก่อน" else if (price <= 0) "ใส่ราคาก่อน" else null
+        val problem = if (name.isEmpty()) "ใส่ชื่อเมนูก่อน" else if (price < 0) "ใส่ราคาก่อน" else null
         if (problem != null) {
             Feedback.error()
             error = problem
@@ -333,7 +334,7 @@ fun ItemForm(item: MenuItem?, menu: Loader<MenuResponse>, wide: Boolean, startCa
             PhoneField("คำอธิบาย ไม่บังคับ", d.about, { set(d.copy(about = it.take(200))) }, placeholder = "เช่น ไก่บ้านต้ม น้ำจิ้มเต้าเจี้ยว", lines = 4)
             PhoneSwitch(if (item == null) "เปิดขายทันที" else "เปิดขาย", d.available, sub = if (item != null && item.available && !item.sellable) item.why(own) else null) { set(d.copy(available = it)) }
         }
-        if (name.isNotEmpty() && price > 0) Part(wide) {
+        if (name.isNotEmpty() && price >= 0) Part(wide) {
             Head("ลูกค้าเห็นแบบนี้")
             Row(Modifier.fillMaxWidth().alpha(if (d.available) 1f else 0.6f).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 val shape = Modifier.size(64.dp).clip(RoundedCornerShape(13.dp))

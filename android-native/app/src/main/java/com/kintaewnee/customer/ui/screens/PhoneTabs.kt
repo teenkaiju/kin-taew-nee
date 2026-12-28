@@ -216,7 +216,6 @@ private fun barTitle(o: OrderRow) = when (o.status) {
 private fun barSub(o: OrderRow, d: OrderDetail?): String? {
     if (o.unpaid) return baht(o.total)
     if (o.status == "ready" && o.pickupCode != null) return "รหัส ${o.pickupCode} ที่${o.shopName}"
-    val w = d?.queue?.waitMin ?: 0
-    return listOfNotNull(OrderWords.queue(d?.queue?.no ?: o.queueNo), if (o.status in setOf("preparing", "slip_review") && w > 0) "อีกราว $w นาที" else null)
+    return listOfNotNull(OrderWords.queue(d?.queue?.no ?: o.queueNo), if (o.status == "preparing") d?.queue?.aheadText else null)
         .joinToString(" ").ifEmpty { null }
 }

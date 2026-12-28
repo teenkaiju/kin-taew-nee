@@ -76,6 +76,13 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.roundToInt
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.text.style.TextAlign
+import com.kintaewnee.customer.api.RestQr
+import com.kintaewnee.customer.store.QrImage
 
 // ส่วนเสริมของหน้าออเดอร์ให้ตรงกับเว็บ (FEATURES.md): คืนเงิน · ข้อพิพาท · คิว · สลิปช้า · โทร/แชท · สั่งซ้ำ · โต๊ะ · ใบเสร็จ
 
@@ -296,7 +303,7 @@ fun DisputeCard(orderId: String, refreshKey: Any?) {
     )
 }
 
-/** เลขคิวตัวใหญ่ + ก่อนหน้าอีกกี่คิว/รอสลิปมากี่นาที + คิวที่ร้านเรียกล่าสุด + เวลาโดยประมาณ */
+/** เลขคิวตัวใหญ่ + ก่อนหน้าอีกกี่คิว/รอสลิปมากี่นาที + คิวที่ร้านเรียกล่าสุด */
 @Composable
 fun QueueHero(d: OrderDetail) {
     val c = K.colors
@@ -311,13 +318,10 @@ fun QueueHero(d: OrderDetail) {
             val line = when {
                 o.status == "ready" || o.status == "served" -> "ถึงคิวคุณแล้ว"
                 slipWaiting -> if (o.slipCheck?.autoPassed == true) "สลิปผ่านแล้ว · รอร้านรับออเดอร์ ${q.slipWaitMin} นาที" else "รอร้านตรวจสลิป · ส่งมาแล้ว ${q.slipWaitMin} นาที"
-                (q.ahead ?: 0) > 0 -> "ก่อนหน้าคุณอีก ${q.ahead} คิว · ประมาณ ${q.waitMin ?: 0} นาที"
-                else -> "คิวถัดไปคือคุณ · ประมาณ ${q.waitMin ?: 0} นาที"
+                else -> q.aheadText
             }
             Text(line, style = KType.callout.semibold(), color = c.ink)
             q.calling?.let { Text("ร้านเรียกคิวล่าสุด ${queueLabel(it)}", style = KType.footnote, color = c.muted) }
-            val eta = if (o.pickupAt == null && (o.status == "preparing" || o.status == "delivering")) q.waitMin?.let { timeText(nowSec() + it * 60) } else null
-            if (eta != null) Text(if (o.method == "delivery") "น่าจะถึงประมาณ $eta" else "น่าจะเสร็จประมาณ $eta", style = KType.footnote, color = c.muted)
         }
     }
 }
@@ -339,13 +343,80 @@ fun SlipNotices(d: OrderDetail, onCancel: () -> Unit) {
         }
     }
     val sc = o.slipCheck
-    if (sc?.amountMatch == false && sc.amountRead != null) {
+    val rest = sc?.rest
+    if (rest != null) {
+        if (rest.done != true) PayRestCard(o.id, rest)
+    } else if (sc?.amountMatch == false && sc.amountRead != null) {
         NoteBox(
             "ยอดในสลิปไม่ตรงกับยอดออเดอร์: สลิป ${baht(sc.amountRead)} · ต้องจ่าย ${baht(o.total)} ร้านจะเช็กแอปธนาคารแล้วตอบภายในไม่กี่นาที ถ้าโอนไม่ครบ โอนส่วนที่ขาดแล้วส่งรูปสลิปในแชท",
             Tone.Warn,
         )
     }
     if (o.payMethod == "payshop") NoteBox("รอร้านยืนยันรับเงิน · ร้านเช็กยอดในแอปถุงเงิน แล้วกดยืนยัน", Tone.Info)
+}
+
+/** โอนมาขาด: จ่ายเฉพาะส่วนที่เหลือแล้วแนบสลิปใบที่สอง · คู่กับ PayRestCard ใน OrderExtras.swift */
+@Composable
+fun PayRestCard(orderId: String, rest: OrderDetail.SlipCheck.Rest) {
+    val c = K.colors
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sentNow by remember(orderId) { mutableStateOf(false) }
+    var qr by remember(orderId) { mutableStateOf<Bitmap?>(null) }
+    var name by remember(orderId) { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val sent = sentNow || rest.sent == true
+    LaunchedEffect(orderId, sent) {
+        if (sent || qr != null) return@LaunchedEffect
+        try {
+            val r = Api.get<RestQr>("/orders/$orderId/rest-qr")
+            name = r.promptpayName
+            qr = QrImage.bitmap(r.payload)
+        } catch (e: Exception) { error = e.message }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            error = null
+            busy = "กำลังอ่านสลิป…"
+            try {
+                sendSlip(ctx, uri, orderId, "rest-slip") { busy = "กำลังส่งสลิป…" }
+                sentNow = true
+            } catch (e: Exception) { error = e.message ?: "ส่งสลิปไม่สำเร็จ" }
+            busy = null
+        }
+    }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(K.radius)).background(c.warnBg).padding(14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+        Text(if (sent) "ส่งสลิปส่วนที่ขาดแล้ว" else "โอนมา ${baht(rest.paid)} ยังขาดอีก ${baht(rest.due)}", style = KType.headline, color = c.warn)
+        Text(if (sent) "ร้านกำลังเช็กยอดที่เหลือ ถ้าส่งผิดใบแนบใหม่ได้" else "จ่ายเฉพาะส่วนที่ขาด แล้วแนบสลิปใบใหม่", style = KType.footnote, color = c.ink, textAlign = TextAlign.Center)
+        val image = qr
+        if (!sent && image != null) {
+            Image(image.asImageBitmap(), "QR พร้อมเพย์ ยอด ${baht(rest.due)}", Modifier.size(200.dp).clip(RoundedCornerShape(12.dp)))
+            name?.let { Text("ชื่อในแอปธนาคารต้องเป็น $it ไม่ตรงอย่าโอน", style = KType.footnote, color = c.ink, textAlign = TextAlign.Center) }
+            SaveQrButton(image, "qr-rest-$orderId")
+        } else if (!sent && error == null) Box(Modifier.size(200.dp), Alignment.Center) { Loading() }
+        PrimaryButton(busy ?: if (sent) "แนบสลิปใหม่" else "แนบสลิปส่วนที่ขาด", { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.fillMaxWidth(), orange = true, enabled = busy == null)
+        ErrorBanner(error)
+    }
+}
+
+/** QR หมดอายุและยังไม่ได้โอน: ขอใหม่ในออเดอร์เดิม ราคาเดิม (POST /orders/:id/new-qr) · โอนไปแล้วให้แนบสลิป ไม่ต้องขอใหม่ */
+@Composable
+fun NewQrButton(d: OrderDetail, onDone: suspend () -> Unit) {
+    if (d.live?.renew != true) return
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    SecondaryButton(if (busy) "กำลังขอ QR…" else "ยังไม่ได้โอน ขอ QR ใหม่", onClick = {
+        if (!busy) scope.launch {
+            busy = true
+            error = null
+            try { Api.postUnit("/orders/${d.order.id}/new-qr"); onDone() } catch (e: Exception) { error = e.message }
+            busy = false
+        }
+    })
+    ErrorBanner(error)
 }
 
 /** ปุ่มโทรหาร้าน + แชทกับร้าน */

@@ -61,6 +61,7 @@ import com.kintaewnee.shop.api.ProblemsResponse
 import com.kintaewnee.shop.api.PromosResponse
 import com.kintaewnee.shop.api.RefundsResponse
 import com.kintaewnee.shop.api.ReviewsResponse
+import com.kintaewnee.shop.api.Role
 import com.kintaewnee.shop.api.ShopOrder
 import com.kintaewnee.shop.api.ShopRefund
 import com.kintaewnee.shop.api.StaffResponse
@@ -233,6 +234,7 @@ private fun MoreLine(route: Route, title: String, value: String? = null, hot: Bo
 /** บัญชี เสียง และหน้าจอ */
 @Composable
 fun AccountPage() = Page("บัญชีและเสียง") {
+    if (App.store.role == Role.Front) DutyCard()
     if (!App.store.isOwner) LeaveCard()
     SoundCard()
     AccountCard()

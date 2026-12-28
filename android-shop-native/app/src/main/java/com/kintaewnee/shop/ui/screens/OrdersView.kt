@@ -47,6 +47,7 @@ import com.kintaewnee.shop.api.SlipCheck
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.ShopStore.Watch
+import com.kintaewnee.shop.store.Toast
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Labels
 import com.kintaewnee.shop.ui.baht
@@ -218,7 +219,7 @@ private fun DeliveryRow(o: ShopOrder, couriers: List<Courier>, assign: (String?)
             T("คนส่ง", KType.subheadline, K.colors.muted, Modifier.weight(1f))
             val name = if (o.courierId == null) "ร้านส่งเอง" else couriers.firstOrNull { it.id == o.courierId }?.name ?: o.courierName ?: "พนักงานส่ง"
             PickButton(name, listOf(Item("ร้านส่งเอง", o.courierId == null) { assign(null) }) + couriers.map { c ->
-                Item(c.name + if ((c.activeJobs ?: 0) > 0) " · งานค้าง ${c.activeJobs}" else "", c.id == o.courierId) { assign(c.id) }
+                Item(c.name + if (c.off) " · ปิดรับงาน" else if ((c.activeJobs ?: 0) > 0) " · งานค้าง ${c.activeJobs}" else "", c.id == o.courierId) { if (c.off) Toast.show("${c.name} ปิดรับงานอยู่ เลือกคนอื่นหรือส่งเอง") else assign(c.id) }
             }, label = "คนส่ง")
         }
     }
@@ -229,22 +230,23 @@ private fun DeliveryRow(o: ShopOrder, couriers: List<Courier>, assign: (String?)
 private fun Actions(o: ShopOrder, enabled: Boolean, go: (String, Map<String, Any?>) -> Unit, inChat: Boolean, onSheet: (OrderSheet) -> Unit) {
     if (o.status == "slip_review") {
         if (o.payshop) Hint("ลูกค้าแจ้งว่าจ่ายผ่านเป๋าตัง ${baht(o.total)} แล้ว เช็กยอดในแอปถุงเงินก่อนกดยืนยัน")
-        else {
+        else if (!o.free) {
             SlipRow(o, onSheet)
-            if (!o.autoPassed) Hint("เช็กในแอปธนาคารว่าเงิน ${baht(o.total)} เข้าจริงก่อนกดยืนยัน")
-        }
-        PrimaryButton(if (o.autoPassed) "รับออเดอร์ · เริ่มทำ" else "เงินเข้าแล้ว · เริ่มทำ", enabled = enabled) { go("confirm-payment", emptyMap()) }
+            SlipRecheck(o)
+            MoneyAsk(o.moneyAsk, o.bankOK)
+        } else T(o.paidText, KType.headline, K.colors.ok)
+        PrimaryButton(if (o.free || o.autoPassed) "รับออเดอร์ · เริ่มทำ" else "เงินเข้าแล้ว · เริ่มทำ", enabled = enabled) { go("confirm-payment", emptyMap()) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryButton(if (o.payshop) "ไม่พบเงินเข้า · ยกเลิก" else "เงินไม่เข้า · ยกเลิก", Modifier.weight(1f), danger = true, enabled = enabled) { onSheet(OrderSheet.NotPaid(o)) }
+            if (!o.free) SecondaryButton(if (o.payshop) "ไม่พบเงินเข้า · ยกเลิก" else "เงินไม่เข้า · ยกเลิก", Modifier.weight(1f), danger = true, enabled = enabled) { onSheet(OrderSheet.NotPaid(o)) }
             if (!inChat) ChatButton(o)
         }
-        if (!o.payshop) TextBtn("ทำให้ไม่ได้ · คืนเงิน", Modifier.fillMaxWidth(), K.colors.muted, enabled) { onSheet(OrderSheet.Refund(o)) }
+        if (!o.payshop) TextBtn(if (o.free) "ทำให้ไม่ได้ · ยกเลิก" else "ทำให้ไม่ได้ · คืนเงิน", Modifier.fillMaxWidth(), K.colors.muted, enabled) { onSheet(OrderSheet.Refund(o)) }
         return
     }
-    if (o.status == "preparing" && o.autoPassed) SlipRow(o, onSheet)
+    if (o.status == "preparing" && o.autoPassed && !o.free) SlipRow(o, onSheet)
     o.next?.let { n -> PrimaryButton(n, enabled = enabled) { go("advance", emptyMap()) } }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (o.status == "preparing" && o.autoPassed) SecondaryButton("เงินไม่เข้า", Modifier.weight(0.7f), danger = true, enabled = enabled) { onSheet(OrderSheet.NotPaid(o)) }
+        if (o.status == "preparing" && o.autoPassed && !o.free) SecondaryButton("เงินไม่เข้า", Modifier.weight(0.7f), danger = true, enabled = enabled) { onSheet(OrderSheet.NotPaid(o)) }
         if (o.status == "preparing" || o.status == "ready") SecondaryButton("ทำให้ไม่ได้ · คืนเงิน", Modifier.weight(1f), danger = true, enabled = enabled) { onSheet(OrderSheet.Refund(o)) }
         else Spacer(Modifier.weight(1f))
         if (!inChat) ChatButton(o)
@@ -273,6 +275,7 @@ private fun SlipRow(o: ShopOrder, onSheet: (OrderSheet) -> Unit) = Row(
 
 @Composable
 fun SlipText(check: SlipCheck?, modifier: Modifier = Modifier) = Column(modifier, Arrangement.spacedBy(4.dp)) {
+    check?.bankLine?.let { (t, tone) -> T(t, KType.footnote.bold(), tone.colors().first) }
     check?.amountLine?.let { (t, tone) -> T(t, if (tone == Tone.Bad) KType.footnote.bold() else KType.footnote.medium(), tone.colors().first) }
     val (t, tone) = check?.checkLine ?: ("ยังไม่ได้ตรวจ" to Tone.Gray)
     T(t, KType.footnote, tone.colors().first)

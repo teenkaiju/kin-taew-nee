@@ -64,8 +64,6 @@ import com.kintaewnee.shop.api.km
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.Toast
-import com.kintaewnee.shop.ui.components.Tone
-import com.kintaewnee.shop.ui.openWords
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.baht
 import com.kintaewnee.shop.ui.components.Ask
@@ -85,11 +83,13 @@ import com.kintaewnee.shop.ui.components.PopBadge
 import com.kintaewnee.shop.ui.components.PopMenu
 import com.kintaewnee.shop.ui.components.Sheet
 import com.kintaewnee.shop.ui.components.T
+import com.kintaewnee.shop.ui.components.Tone
 import com.kintaewnee.shop.ui.components.ZoneTitle
 import com.kintaewnee.shop.ui.components.box
 import com.kintaewnee.shop.ui.components.colors
 import com.kintaewnee.shop.ui.components.columnItem
 import com.kintaewnee.shop.ui.components.panel
+import com.kintaewnee.shop.ui.openWords
 import com.kintaewnee.shop.ui.queueLabel
 import com.kintaewnee.shop.ui.slotText
 import com.kintaewnee.shop.ui.tap
@@ -150,6 +150,7 @@ val ShopOrder.slipIssue: String? get() {
     if (status != "slip_review" || slipOK) return null
     if (payshop) return "จ่ายผ่านเป๋าตัง เช็กในแอปถุงเงิน"
     if (slipCheck?.duplicate == true) return "สลิปซ้ำ"
+    slipCheck?.bankLine?.takeIf { it.second != Tone.Ok }?.let { return it.first }
     slipGap?.let { return "สลิป ${baht(slipCheck?.amountRead ?: 0)} ${if (it > 0) "ขาด" else "เกิน"} ${baht(abs(it))}" }
     val c = slipCheck
     if (c?.amountMatch == null) return "อ่านยอดในสลิปไม่ได้"
@@ -255,7 +256,7 @@ fun WideNotices(now: Long) {
         Notice(Icons.Filled.Block, (if (h.kind == "suspended") "ร้านถูกระงับชั่วคราว" else "ร้านถูกซ่อนจากลูกค้า") + (h.until?.let { " ถึง ${BKK.dayTime(it)}" } ?: "") + (h.reason?.let { " $it" } ?: ""), K.colors.bad, K.colors.badBg)
     }
     if (!shop.isOpen) Notice(
-        Icons.Filled.Lock, openWords(shop) + " ออเดอร์ที่รับไว้แล้วทำต่อได้", if (shop.isPaused) K.colors.bad else K.colors.ink, if (shop.isPaused) K.colors.badBg else K.colors.surface,
+        Icons.Filled.Lock, openWords(shop) + " ออเดอร์ที่รับไว้แล้วทำต่อได้", if (shop.isPaused || shop.billClosed) K.colors.bad else K.colors.ink, if (shop.isPaused || shop.billClosed) K.colors.badBg else K.colors.surface,
         if (store.isOwner && shop.canOpen(now)) "เปิดรับออเดอร์" else null,
     ) { store.setOpen("open") }
     if (shop.busy(now)) {
@@ -334,7 +335,7 @@ private fun BoardCard(o: ShopOrder, now: Long, prep: Int, fresh: Boolean, onShee
         if (o.pickupAt != null && (o.status == "slip_review" || o.status == "preparing")) NoteTag("นัดรับ ${slotText(o.pickupAt)}")
     }) {
         if (o.customerFlagged && o.status == "slip_review") Warning("ลูกค้าเคยมีปัญหาเรื่องเงิน")
-        o.slipIssue?.let { Warning(it, soft = o.payshop) }
+        if (o.slipIssue != null) Warning(o.slipIssue.orEmpty(), soft = o.payshop) else MoneyAsk(o.moneyAsk, o.bankOK)
         if (o.method == "delivery" && (o.status == "preparing" || o.status == "delivering")) CourierLine(o)
         if (o.status == "ready" && !o.pickupCode.isNullOrEmpty()) Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.SpaceBetween, Alignment.CenterVertically) {
             T("รหัสรับอาหาร", b(14), K.colors.muted)
@@ -376,7 +377,7 @@ private fun CourierLine(o: ShopOrder) {
         if (store.couriers.isNotEmpty() && store.offlineSince == null) Box {
             Box(Modifier.heightIn(min = 32.dp).tap { open = true }, Alignment.Center) { T(if (name == null) "เลือกคนส่ง" else "เปลี่ยน", b(14, W6), K.colors.brandDark, maxLines = 1) }
             PopMenu(open, { open = false }, listOf(Item("ร้านส่งเอง", o.courierId == null) { assign(null) }) + store.couriers.map { c ->
-                Item(c.name + if ((c.activeJobs ?: 0) > 0) " งานค้าง ${c.activeJobs}" else "", c.id == o.courierId) { assign(c.id) }
+                Item(c.name + if (c.off) " ปิดรับงาน" else if ((c.activeJobs ?: 0) > 0) " งานค้าง ${c.activeJobs}" else "", c.id == o.courierId) { if (c.off) Toast.show("${c.name} ปิดรับงานอยู่ เลือกคนอื่นหรือส่งเอง") else assign(c.id) }
             })
         }
     }

@@ -205,7 +205,7 @@ private fun ColumnScope.Track(d: OrderDetail, id: String, now: Long, error: Stri
                 }
                 InfoRow("แจ้งปัญหาออเดอร์นี้", icon = Icons.Outlined.ReportProblem, tint = c.bad, onClick = { nav.navigate(Routes.problem(id)) }) { RowNext() }
             }
-            if (o.status == "slip_review" && o.payMethod != "payshop" && !refunding) TextLink("ยกเลิกและขอเงินคืน", onCancel, color = c.bad)
+            if (o.status == "slip_review" && o.payMethod != "payshop" && !refunding) TextLink(if (o.free) "ยกเลิกออเดอร์" else "ยกเลิกและขอเงินคืน", onCancel, color = c.bad)
             ErrorBanner(problem ?: error)
         }
     }
@@ -272,20 +272,20 @@ private fun heroLines(d: OrderDetail, now: Long): List<String> {
     val q = d.queue
     return buildList {
         when (o.status) {
-            "slip_review" -> if (o.payMethod != "payshop") {
+            "slip_review" -> if (o.free) add("ออเดอร์ฟรี ไม่ต้องจ่าย") else if (o.payMethod != "payshop") {
                 val m = q?.slipWaitMin ?: 0
                 add((if (o.slipCheck?.autoPassed == true) "สลิปผ่านแล้ว" else "ส่งสลิปแล้ว") + if (m > 0) " $m นาทีก่อน" else "")
             }
             "preparing", "delivering" -> {
-                val w = q?.waitMin ?: 0
                 if (o.status == "delivering" && o.arrivedAt != null) add("ออกมารับได้เลย")
                 else if (o.pickupAt != null) add("นัดรับ ${timeText(o.pickupAt)} น.")
-                else if (w > 0) add("อีกราว $w นาที ${if (o.status == "delivering" || o.method == "delivery") "ถึงราว" else "พร้อมราว"} ${timeText(now + w * 60)} น.")
+                else if (o.status == "delivering") o.readyAt?.let { add("ออกจากร้าน ${timeText(it)} น.") }
+                else if (q != null) add(q.aheadText)
             }
             "completed" -> add("ขอบคุณที่สั่งกับเรา")
         }
         val no = OrderWords.queue(q?.no)
-        if (!d.isTerminal && no != null) add(no + (q?.ahead?.takeIf { it > 0 }?.let { " ก่อนหน้าคุณอีก $it คิว" } ?: "") + (q?.calling?.let { " ร้านเรียกถึง $it" } ?: ""))
+        if (!d.isTerminal && no != null) add(no + (q?.ahead?.takeIf { it > 0 && o.status != "preparing" }?.let { " ก่อนหน้าคุณอีก $it คิว" } ?: "") + (q?.calling?.let { " ร้านเรียกถึง $it" } ?: ""))
     }
 }
 
@@ -294,7 +294,7 @@ private fun heroLines(d: OrderDetail, now: Long): List<String> {
 private fun OrderSteps(o: OrderDetail.Order) {
     val c = K.colors
     val steps = buildList<Pair<String, Long?>> {
-        add((if (o.payMethod == "payshop") "แจ้งจ่ายแล้ว" else "จ่ายแล้ว") to (o.slipUploadedAt ?: o.paidClaimedAt))
+        add((if (o.free) "สั่งแล้ว" else if (o.payMethod == "payshop") "แจ้งจ่ายแล้ว" else "จ่ายแล้ว") to (o.slipUploadedAt ?: o.paidClaimedAt))
         add("ร้านรับออเดอร์" to o.paidAt)
         add("กำลังทำ" to null)
         when (o.method) {
@@ -425,6 +425,7 @@ private fun ColumnScope.PhonePay(d: OrderDetail, live: Boolean, onCancel: () -> 
                     Pinto(120.dp, Modifier.padding(vertical = 8.dp), listOf(Tier.Empty, Tier.Empty, Tier.Empty), ink = c.muted)
                     Text("QR หมดอายุแล้ว", style = KType.headline.copy(fontSize = 18.sp), color = c.ink)
                     Text("ถ้าโอนไปแล้วแนบสลิปได้เลย\nระบบดูจากเวลาโอนบนสลิป", style = KType.callout, color = c.muted, textAlign = TextAlign.Center)
+                    NewQrButton(d) { onDone() }
                 }
             }
             if (live) PaySteps("บันทึก QR แล้วเปิดแอปธนาคาร", if (name != null) "เช็กชื่อ $name แล้วโอน" else "เช็กชื่อร้านแล้วโอน", "กลับมาแนบสลิปตรงนี้")

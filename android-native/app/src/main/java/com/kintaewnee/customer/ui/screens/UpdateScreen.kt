@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,12 +36,13 @@ import com.kintaewnee.customer.ui.components.PrimaryButton
 import com.kintaewnee.customer.ui.theme.K
 import com.kintaewnee.customer.ui.theme.KType
 import kotlinx.coroutines.launch
-
-/** เปิดเฉพาะหน้าแอปบน Google Play (กันลิงก์แปลก) */
-private fun playUri(url: String): Uri? {
-    val u = runCatching { Uri.parse(url) }.getOrNull() ?: return null
-    return if (u.scheme == "https" && u.host == "play.google.com") u else null
-}
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material3.Icon
+import com.kintaewnee.customer.ui.components.PhoneSheet
 
 /** หน้าบังคับอัปเดต (แทนทั้งแอปจนกว่าจะอัปเดต) */
 @Composable
@@ -49,7 +51,7 @@ fun UpdateRequiredScreen(rule: AppVersionRule) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
-    val store = remember(rule.storeUrl) { playUri(rule.storeUrl) }
+    val store = remember(rule.storeUrl) { rule.store }
 
     Column(
         Modifier.fillMaxSize().background(c.heroBg).statusBarsPadding().navigationBarsPadding().padding(24.dp),
@@ -80,5 +82,35 @@ fun UpdateRequiredScreen(rule: AppVersionRule) {
                 checking = false
             }
         }) { Text(if (checking) "กำลังตรวจ…" else "ลองอีกครั้ง", color = c.heroText, style = KType.callout) }
+    }
+}
+
+/** หน้าต่าง "มีเวอร์ชันใหม่" (ไม่บังคับ): สิ่งที่เปลี่ยน ปุ่มไป Google Play และปิดไว้ทีหลัง */
+@Composable
+fun UpdateOffer() {
+    val rule = AppUpdate.offer.collectAsState().value ?: return
+    val c = K.colors
+    val ctx = LocalContext.current
+    PhoneSheet({ AppUpdate.later() }) { close ->
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp), Arrangement.spacedBy(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.logo), null, Modifier.size(60.dp).clip(RoundedCornerShape(16.dp)))
+                Column {
+                    Text("มีเวอร์ชันใหม่ ${rule.latestVersion.orEmpty()}", style = KType.title2, color = c.ink)
+                    Text("ตอนนี้ใช้ ${AppUpdate.current} อยู่", style = KType.subheadline, color = c.muted)
+                }
+            }
+            rule.notes.orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { n ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Filled.CheckCircle, null, Modifier.size(20.dp), tint = c.brand)
+                    Text(n, style = KType.body, color = c.ink)
+                }
+            }
+            PrimaryButton("ไปอัปเดตที่ Google Play", {
+                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, rule.store)) }
+                close()
+            }, Modifier.fillMaxWidth())
+            TextButton({ close() }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("ไว้ทีหลัง", style = KType.headline, color = c.ink) }
+        }
     }
 }

@@ -244,13 +244,14 @@ private fun ColumnScope.Single(o: ShopOrder, now: Long, rush: Rush, ask: (PhoneA
         }
         Line()
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { if (o.slipOK) Paid(listOfNotNull("จ่ายครบแล้ว", o.paidTime).joinToString(" · "), 16) else PhoneAlert(o.slipIssue ?: "ต้องตรวจสลิป", soft = o.payshop) }
+            Box(Modifier.weight(1f)) { if (o.slipOK) Paid(listOfNotNull(o.paidText, o.paidTime).joinToString(" · "), 16) else PhoneAlert(o.slipIssue ?: "ต้องตรวจสลิป", soft = o.payshop) }
             T(baht(o.total), b(26, W7), maxLines = 1)
         }
+        if (o.slipOK) Box(Modifier.padding(bottom = 12.dp)) { MoneyAsk(o.moneyAsk, o.bankOK) }
         if (o.mustCheckSlip) PhoneButton("ตรวจสลิป", look = Look.Dark, height = 62.dp, size = 20, radius = 18.dp) { toSlip(o) }
         else ActButton(if (o.payshop) "เงินเข้าแล้ว เริ่มทำ" else "รับออเดอร์ เริ่มทำ", look = if (o.payshop) Look.Dark else Look.Brand, height = 62.dp, size = 20, radius = 18.dp, then = { rush.close("รับ #${o.code} แล้ว") }) { rush.take(o) }
         Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(8.dp)) {
-            if (!o.payshop) PhoneButton("ดูสลิป", Modifier.weight(1f), Look.Line, height = 48.dp, size = 15, radius = 24.dp) { toSlip(o) }
+            if (!o.payshop && !o.free) PhoneButton("ดูสลิป", Modifier.weight(1f), Look.Line, height = 48.dp, size = 15, radius = 24.dp) { toSlip(o) }
             PhoneButton("แชท", Modifier.weight(1f), Look.Line, Icons.Filled.ChatBubbleOutline, 48.dp, 15, 24.dp) { toChat(o) }
             PhoneButton("มีปัญหา", Modifier.weight(1f), Look.Line, height = 48.dp, size = 15, radius = 24.dp) {
                 Chime.stop()
@@ -316,7 +317,7 @@ private fun Ticket(o: ShopOrder, now: Long, rush: Rush, modifier: Modifier, ask:
         Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             if (o.slipOK) {
                 T(baht(o.total), b(17, W7), maxLines = 1)
-                Paid("จ่ายครบ", 14)
+                Paid(if (o.free) "ฟรี" else "สลิปตรง", 14)
             } else {
                 val gap = o.slipGap
                 PhoneAlert(if (o.payshop) "${baht(o.total)} เช็กแอปถุงเงิน" else if (gap != null) "สลิป${if (gap > 0) "ขาด" else "เกิน"} ${baht(abs(gap))}" else o.slipIssue ?: "ต้องตรวจ", soft = o.payshop)

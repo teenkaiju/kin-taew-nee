@@ -126,19 +126,22 @@ data class MyShop(
     val payshopPickup: Flag = false,
     val payshopDinein: Flag = false,
     val payshopHasQr: Flag = false,
+    /** ค้างค่าบริการเกินกำหนด ร้านปิดจนกว่าจะจ่าย */
+    val billClosed: Flag = false,
 ) {
     @Serializable data class Hold(val kind: String, val until: Long? = null, val reason: String? = null)
 
     val approved: Boolean get() = status == "approved"
     val isPaused: Boolean get() = openState == "paused"
     /** กดเปิดได้ตอนนี้ (นอกเวลาที่ตั้งไว้เฉย ๆ = รอเปิดเองตามเวลา) */
-    fun canOpen(now: Long) = !isOpen && (isPaused || hours?.auto != true || (closedUntil ?: 0) > now)
+    fun canOpen(now: Long) = !isOpen && !billClosed && (isPaused || hours?.auto != true || (closedUntil ?: 0) > now)
     fun extraMinutes(now: Long) = if ((busyUntil ?: 0) > now) busyExtraMin ?: 0 else 0
     fun deliveryPaused(now: Long) = (deliveryPauseUntil ?: 0) > now
     fun busy(now: Long) = extraMinutes(now) > 0 || deliveryPaused(now)
 }
 
-@Serializable data class ShopResponse(val shop: MyShop? = null, val role: String? = null)
+@Serializable data class ShopResponse(val shop: MyShop? = null, val role: String? = null, val onDuty: Boolean? = null)
+@Serializable data class DutySaved(val onDuty: Flag = false)
 @Serializable data class ShopSaved(val shop: MyShop)
 @Serializable data class Badges(val newOrders: Int = 0, val chatUnread: Int = 0, val supportUnread: Int = 0, val refundsPending: Int = 0, val alertsUnread: Int? = null, val askUnread: Int = 0) {
     /** ข้อความที่ยังไม่อ่าน: ออเดอร์ + คนที่ถามก่อนสั่ง */
@@ -146,6 +149,11 @@ data class MyShop(
 }
 
 // ---------- ออเดอร์ ----------
+
+/** ผลที่ธนาคารตอบ · state: ok bad not_found unsupported partial off */
+@Serializable data class SlipBank(val state: String = "off", val amount: Int? = null, val amountOk: Boolean? = null, val payee: String? = null, val time: String? = null, val refOk: Boolean? = null)
+/** โอนขาด: ก้อนแรกเข้าแล้ว ลูกค้าจ่ายส่วนที่เหลือได้ */
+@Serializable data class SlipRest(val paid: Int = 0, val due: Int = 0, val sent: Boolean? = null, val state: String? = null)
 
 /** ตัวหนังสือบนรูปสลิปเทียบกับ QR ชื่อบัญชีร้าน และเวลาที่สั่ง: "match" "mismatch" · null = เทียบไม่ได้ */
 @Serializable data class SlipCross(val ref: String? = null, val payee: String? = null, val time: String? = null)
@@ -171,7 +179,37 @@ data class SlipCheck(
     val amountMatch: Boolean? = null,
     val cross: SlipCross? = null,
     val transfer: SlipTransfer? = null,
+    val bank: SlipBank? = null,
+    val rest: SlipRest? = null,
 ) {
+    /** กดตรวจกับธนาคารอีกครั้งได้ (src/lib/slip-check.ts canRecheck) */
+    val canRecheck: Boolean get() = (if (rest?.sent == true && rest.state != "ok") rest.state else bank?.state) in setOf("not_found", "off")
+
+    /** ผลจากธนาคารสำหรับร้าน (src/lib/slip-check.ts bankLine) · null = ไม่ได้ถาม หรือถามไม่ได้ */
+    val bankLine: Pair<String, Tone>?
+        get() {
+            val b = bank?.takeIf { it.state != "off" } ?: return null
+            val r = rest
+            if (r != null && r.state != "ok") {
+                if (r.sent != true) return "โอนมา ${baht(r.paid)} ขาด ${baht(r.due)} ลูกค้าจ่ายส่วนที่เหลือในแอปได้" to Tone.Warn
+                if (r.state == "bad") return "ก้อนแรก ${baht(r.paid)} เข้าแล้ว สลิปใบที่สองไม่ตรง เช็กเงินเข้าอีก ${baht(r.due)}" to Tone.Bad
+                return "ก้อนแรก ${baht(r.paid)} เข้าแล้ว รอเช็กอีก ${baht(r.due)}" to Tone.Warn
+            }
+            if (b.state == "not_found") return "ธนาคารไม่พบรายการโอนนี้ เช็กเงินเข้าก่อนรับ" to Tone.Bad
+            if (b.state == "unsupported") return "สลิปทรูมันนี่ ตรวจกับธนาคารไม่ได้ เช็กเงินเข้าเอง" to Tone.Warn
+            val real = b.amount ?: return "ธนาคารตอบข้อมูลไม่ครบ เช็กเงินเข้าเอง" to Tone.Warn
+            if (b.state == "ok") return "ธนาคารยืนยัน ${baht(real)} เข้าบัญชีถูกต้อง" to Tone.Ok
+            val why = listOfNotNull(
+                if (b.amountOk == true) "ธนาคารพบรายการโอน ${baht(real)}" else "ยอดจริง ${baht(real)} ไม่ตรงกับ ${baht(amountExpected ?: 0)}",
+                "เงินไม่ได้เข้าบัญชีของร้าน".takeIf { b.payee == "mismatch" },
+                "เวลาโอนจริงไม่ตรงกับรายการ".takeIf { b.time == "mismatch" },
+                "เทียบบัญชีผู้รับไม่ได้".takeIf { b.payee == null },
+                "ไม่รู้เวลาโอนจริง".takeIf { b.time == null },
+                "เลขอ้างอิงไม่ตรงกับธนาคาร".takeIf { b.refOk == false },
+            )
+            return why.joinToString(" · ") to if (b.state == "bad") Tone.Bad else Tone.Warn
+        }
+
     /** วันเวลาโอนบนรูปเทียบกับเวลาที่สั่ง (src/lib/slip-check.ts slipTimeLine) · null = สลิปก่อนมีการอ่านเวลา */
     val timeLine: Pair<String, Tone>?
         get() {
@@ -266,6 +304,8 @@ data class ShopOrder(
     val courierName: String? = null,
     /** ร้านลบแชทนี้ไปแล้ว (ลูกค้าทักใหม่ = กลับมา) */
     val chatHidden: Flag = false,
+    /** ลูกค้าส่งสลิปส่วนที่ขาดมาแล้ว */
+    val hasRestSlip: Flag = false,
     val items: List<Item> = emptyList(),
 ) {
     @Serializable data class Item(val menuItemId: String? = null, val name: String, val qty: Int, val optionsText: String? = null, val note: String? = null,
@@ -284,6 +324,17 @@ data class ShopOrder(
     val customer: String get() = customerName?.ifEmpty { null } ?: "ลูกค้า"
     val payshop: Boolean get() = payMethod == "payshop"
     val autoPassed: Boolean get() = slipCheck?.autoPassed == true
+    /** ยอด 0 บาท: ไม่มีสลิป ไม่มีเงินให้เช็กหรือคืน */
+    val free: Boolean get() = total == 0
+    /** ธนาคารยืนยันสลิปแล้ว */
+    val bankOK: Boolean get() = slipCheck?.bank?.state == "ok"
+    /** สลิปบอกแค่ว่ารูปถูก ไม่ได้บอกว่าเงินเข้า: เตือนทุกใบที่มีเงิน */
+    val moneyAsk: String? get() = when {
+        status != "slip_review" || free || payshop -> null
+        bankOK -> slipCheck?.bankLine?.first
+        else -> "เงินเข้า ${baht(total)} แล้วหรือยัง? เช็กแอปธนาคารก่อนกดรับ"
+    }
+    val paidText: String get() = if (free) "ฟรี ไม่ต้องเก็บเงิน" else "สลิปตรง"
     val isLater: Boolean get() = status in setOf("ready", "delivering", "delivered", "served")
     val isClosed: Boolean get() = status == "completed" || status == "rejected"
     /** ลูกค้าเขียนมาก่อนจ่าย: คุยได้ แต่ยังไม่มีอะไรให้ร้านทำ */
@@ -330,6 +381,14 @@ data class ShopOrder(
         }
 }
 
+/** หลายใบพร้อมกัน: ถามรวมครั้งเดียว */
+val List<ShopOrder>.moneyAsk: String?
+    get() {
+        val paid = filter { it.moneyAsk != null }
+        return if (paid.size <= 1) paid.firstOrNull()?.moneyAsk else "เงินเข้าครบ ${paid.size} ใบ รวม ${baht(paid.sumOf { it.total })} แล้วหรือยัง? เช็กแอปธนาคารก่อนกดรับ"
+    }
+@Serializable data class SlipRecheckResponse(val found: Flag = false)
+
 fun km(meters: Double): String = String.format(java.util.Locale.US, "%.1f", meters / 1000)
 
 @Serializable data class OrderStats(val today: Int = 0, val salesToday: Int? = null, val refundsPending: Int? = null)
@@ -353,7 +412,10 @@ data class Walkin(val id: String, val queueNo: Int, val dineIn: Flag = false, va
 /** ออเดอร์ที่ปิดแล้วทั้งวัน (GET /shop/orders/done) */
 @Serializable data class DoneResponse(val since: Long, val orders: List<ShopOrder> = emptyList())
 @Serializable data class WalkinCreated(val walkin: Walkin? = null)
-@Serializable data class Courier(val id: String, val name: String, val activeJobs: Int? = null)
+@Serializable data class Courier(val id: String, val name: String, val activeJobs: Int? = null, val onDuty: Int? = null) {
+    /** ปิดรับงานอยู่ มอบงานใหม่ไม่ได้ */
+    val off: Boolean get() = onDuty == 0
+}
 @Serializable data class CouriersResponse(val couriers: List<Courier> = emptyList())
 
 @Serializable
@@ -387,7 +449,7 @@ data class DeliveryJob(
     @Serializable data class Item(val name: String, val qty: Int, val optionsText: String? = null)
     val active: Boolean get() = status == "preparing" || status == "delivering"
 }
-@Serializable data class DeliveriesResponse(val shop: Shop? = null, val jobs: List<DeliveryJob> = emptyList()) {
+@Serializable data class DeliveriesResponse(val shop: Shop? = null, val jobs: List<DeliveryJob> = emptyList(), val onDuty: Boolean? = null) {
     @Serializable data class Shop(val name: String = "", val lat: Double? = null, val lng: Double? = null)
 }
 
@@ -640,12 +702,14 @@ data class CodesResponse(val codes: List<DiscountCode> = emptyList(), val month:
 @Serializable
 data class TokensResponse(val balance: Int = 0, val feeOverdue: Flag = false, val ledger: List<Ledger> = emptyList(), val platform: Platform, val ads: Ads) {
     @Serializable data class Ledger(val delta: Int, val note: String? = null, val createdAt: Long)
-    @Serializable data class Fee(val id: String, val month: String, val fee: Int, val status: String)
+    @Serializable data class Fee(val id: String, val month: String, val fee: Int, val status: String, val dueAt: Long? = null, val free: Int? = null, val slipStatus: String? = null)
     @Serializable data class Estimate(val tier: Int? = null, val fee: Int = 0)
     @Serializable
     data class Platform(
         val completed: Int = 0, val firstMonth: Flag = false, val estimate: Estimate = Estimate(), val tier: Int = 1,
         val nextAt: Int? = null, val nextFee: Int? = null, val history: List<Fee> = emptyList(),
+        /** ช่วงใช้ฟรี · freeUntil = เดือนสุดท้าย "YYYY-MM" */
+        val free: Boolean? = null, val freeUntil: String? = null,
     )
     @Serializable data class Search(val active: Flag = false, val dailyBudget: Int = 0, val minDailyBudget: Int? = null, val todayClicks: Int = 0, val todayOrders: Int = 0, val todaySpent: Int = 0)
     @Serializable data class BannerStats(val views: Int = 0, val taps: Int = 0, val cost: Int = 0, val todayViews: Int = 0, val todayTaps: Int = 0, val todayCost: Int = 0)
@@ -666,7 +730,7 @@ data class ReferralResponse(val code: String? = null, val reward: Int = 0, val o
 @Serializable
 data class StaffResponse(val owner: Owner, val staff: List<Person> = emptyList(), val invites: List<Invite> = emptyList(), val inviteHours: Int? = null) {
     @Serializable data class Owner(val name: String)
-    @Serializable data class Person(val id: String, val role: String, val userId: String? = null, val name: String? = null, val email: String? = null, val activeJobs: Int? = null, val createdAt: Long? = null)
+    @Serializable data class Person(val id: String, val role: String, val userId: String? = null, val name: String? = null, val email: String? = null, val activeJobs: Int? = null, val onDuty: Int? = null, val createdAt: Long? = null)
     @Serializable data class Invite(val code: String, val role: String, val expiresAt: Long)
 }
 @Serializable data class InvitePreview(val shop: Place, val role: String) {

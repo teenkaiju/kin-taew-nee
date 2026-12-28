@@ -57,6 +57,13 @@ object Ads {
         AppState.scope.launch { runCatching { Api.postUnit("/ads/click", mapOf("shopId" to shopId)) } }
     }
 
+    /** การ์ดโฆษณาที่ขึ้นจอ: นับคนเห็นวันละครั้งต่อร้าน (ไม่คิดเงิน) */
+    private val sawCards = mutableSetOf<String>()
+    fun seeAdCard(shopId: String) {
+        if (!sawCards.add("${(nowS() + 7 * 3600) / 86400}-$shopId")) return
+        AppState.scope.launch { runCatching { Api.postUnit("/ads/card-views", mapOf("shops" to listOf(shopId))) } }
+    }
+
     // ---------- แบนเนอร์ ----------
     /** ลูกค้าที่อยู่ห่าง km สั่งร้านนี้ได้ไหม (ร้านส่งถึง หรือรับเอง/กินที่ร้านในระยะเดิน) · ไม่รู้ระยะ = ได้ */
     fun canServe(methods: Methods, maxDeliveryKm: Double?, km: Double?): Boolean {

@@ -238,6 +238,7 @@ private fun Me() {
             }
         }
     }
+    if (!store.isOwner && store.role != Kind.Delivery) DutyCard()
     PhoneHead("แอป")
     PhoneGroup {
         PhoneSwitch(

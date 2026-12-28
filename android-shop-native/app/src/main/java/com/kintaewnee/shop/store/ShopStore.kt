@@ -13,6 +13,7 @@ import com.kintaewnee.shop.api.Courier
 import com.kintaewnee.shop.api.CouriersResponse
 import com.kintaewnee.shop.api.DeliveryJob
 import com.kintaewnee.shop.api.DoneResponse
+import com.kintaewnee.shop.api.DutySaved
 import com.kintaewnee.shop.api.MyShop
 import com.kintaewnee.shop.api.OrderStats
 import com.kintaewnee.shop.api.OrdersResponse
@@ -78,6 +79,12 @@ class ShopStore {
     var newOrders by mutableStateOf(0)
         private set
     var chatUnread by mutableStateOf(0)
+        private set
+    /** พนักงานเปิดรับงานอยู่ไหม (เจ้าของ = เปิดเสมอ) */
+    var onDuty by mutableStateOf(true)
+        private set
+    /** เพิ่มทุกครั้งที่กดสวิตช์ · ค่าจากการรีเฟรชที่ถามไว้ก่อนกดจะไม่ทับ */
+    var dutyStamp = 0
         private set
     var supportUnread by mutableStateOf(0)
         private set
@@ -155,8 +162,10 @@ class ShopStore {
 
     suspend fun load() {
         try {
+            val stamp = dutyStamp
             val r: ShopResponse = Api.get("/shop")
             role = Role.of(r.role)
+            duty(r.onDuty ?: true, stamp)
             shop = r.shop
             phase = if (r.shop == null) Phase.None else Phase.Ready
         } catch (e: CancellationException) {
@@ -167,6 +176,17 @@ class ShopStore {
     }
 
     fun update(s: MyShop) { shop = s }
+
+    fun duty(on: Boolean, asked: Int) { if (asked == dutyStamp) onDuty = on }
+
+    /** พนักงานเปิด/ปิดรับงานเอง · ค้างตามที่กดแม้ปิดแอป */
+    suspend fun changeDuty(on: Boolean) {
+        dutyStamp++
+        try {
+            onDuty = Api.post<DutySaved>("/shop/duty", mapOf("on" to on)).onDuty
+            Feedback.success()
+        } finally { dutyStamp++ }
+    }
 
     fun reset() {
         shop = null
