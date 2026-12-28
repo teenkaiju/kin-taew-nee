@@ -30,6 +30,9 @@ const n = (db: DatabaseSync, sql: string) => Number((db.prepare(`SELECT COUNT(*)
 async function setup(split = ALL) {
   const s = makeSplitD1();
   s.main.exec("PRAGMA foreign_keys = ON");
+  // รายชื่อตั้งต้นของสถานที่ไม่เกี่ยวกับการนับแถวที่ย้าย
+  s.main.exec("DELETE FROM place_candidates");
+  s.sides.places.exec("DELETE FROM place_candidates");
   const env: any = {
     DB: s.mainD1,
     ...Object.fromEntries((Object.keys(SIDE_BINDINGS) as SideDb[]).map((k) => [SIDE_BINDINGS[k], s.sideD1[k]])),

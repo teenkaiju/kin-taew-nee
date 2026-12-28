@@ -8,7 +8,7 @@
  * โหลดไลบรารีแผนที่เมื่อต้องใช้เท่านั้น ไม่ทำให้หน้าแรกช้า
  */
 import thaiFont from "../assets/fonts/noto-sans-thai.woff2?url";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { LatLng } from "@shared/geo.ts";
 import { api } from "@/lib/api.ts";
 import { getLocation } from "@/lib/location.ts";
@@ -509,6 +509,128 @@ export function DeliveryRadiusMap({
           </span>
         ))}
       </div>
+    </div>
+  );
+}
+
+export type MapPoint = LatLng & { id: string; name: string; /** สีของจุด */ color: string };
+/** แผนที่รวมหลายจุด (หน้าสถานที่ของแอดมิน): แตะจุดเพื่อเลือก · จุดเยอะจึงวาดเป็นชั้นของแผนที่ ไม่ใช่หมุดทีละอัน */
+export function PointsMap({
+  points,
+  picked,
+  onPick,
+  height,
+  label,
+  children,
+}: {
+  points: MapPoint[];
+  picked: string | null;
+  onPick: (id: string | null) => void;
+  height: number | string;
+  label: string;
+  /** การ์ดของจุดที่เลือก ลอยอยู่บนแผนที่ */
+  children?: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const { map, failed } = useMap(box, KMUTNB, 14);
+  const [ready, setReady] = useState(false);
+  const pick = useRef(onPick);
+  pick.current = onPick;
+  const me = useShowMe(map);
+  useEffect(() => {
+    if (!map) return;
+    const add = () => {
+      if (map.getSource("points")) return;
+      map.addSource("points", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({
+        id: "points",
+        type: "circle",
+        source: "points",
+        paint: {
+          "circle-color": ["get", "color"],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 5, 17, 9],
+          "circle-stroke-color": "#fff",
+          "circle-stroke-width": 2,
+        },
+      });
+      map.addLayer({
+        id: "points-on",
+        type: "circle",
+        source: "points",
+        filter: ["==", ["get", "id"], ""],
+        paint: { "circle-color": ["get", "color"], "circle-radius": 13, "circle-stroke-color": "#fff", "circle-stroke-width": 3 },
+      });
+      map.addLayer({
+        id: "points-name",
+        type: "symbol",
+        source: "points",
+        minzoom: 15,
+        layout: {
+          "text-field": ["get", "name"],
+          "text-font": ["Noto Sans Bold"],
+          "text-size": 13,
+          "text-offset": [0, 1],
+          "text-anchor": "top",
+          "text-optional": true,
+        },
+        paint: { "text-color": "#1c1917", "text-halo-color": "#fff", "text-halo-width": 2 },
+      });
+      setReady(true);
+    };
+    if (map.isStyleLoaded()) add();
+    else map.once("load", add);
+    // เผื่อแตะพลาด: หาในกรอบ 44 จุดรอบนิ้ว เลือกจุดที่ใกล้สุด
+    const click = (e: import("maplibre-gl").MapMouseEvent) => {
+      if (!map.getLayer("points")) return;
+      const { x, y } = e.point;
+      const near = map
+        .queryRenderedFeatures(
+          [
+            [x - 22, y - 22],
+            [x + 22, y + 22],
+          ],
+          { layers: ["points"] }
+        )
+        .map((f) => {
+          const at = map.project((f.geometry as { coordinates: [number, number] }).coordinates);
+          return { id: String(f.properties.id), far: Math.hypot(at.x - x, at.y - y) };
+        })
+        .sort((a, b) => a.far - b.far)[0];
+      pick.current(near?.id ?? null);
+    };
+    map.on("click", click);
+    return () => {
+      map.off("click", click);
+      map.off("load", add);
+    };
+  }, [map]);
+  useEffect(() => {
+    if (!map || !ready) return;
+    (map.getSource("points") as import("maplibre-gl").GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: points.map((p) => ({
+        type: "Feature",
+        properties: { id: p.id, name: p.name, color: p.color },
+        geometry: { type: "Point", coordinates: [p.lng, p.lat] },
+      })),
+    });
+  }, [map, ready, points]);
+  useEffect(() => {
+    if (!map || !ready) return;
+    map.setFilter("points-on", ["==", ["get", "id"], picked ?? ""]);
+    const p = points.find((x) => x.id === picked);
+    if (p) map.easeTo({ center: [p.lng, p.lat], zoom: Math.max(map.getZoom(), 16) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, ready, picked]);
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <div className="map-box" style={{ height }}>
+        <div ref={box} className="map-canvas" role="group" aria-label={label} />
+        {failed && <div className="map-fallback small muted">{t("โหลดแผนที่ไม่ได้ ดูแบบรายชื่อแทน")}</div>}
+        {children && <div className="map-card">{children}</div>}
+        <MapTools map={map} on={me.found} locating={me.locating} onLocate={me.locate} />
+      </div>
+      <LocateError text={me.error} />
     </div>
   );
 }
