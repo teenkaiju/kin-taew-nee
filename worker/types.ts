@@ -233,6 +233,8 @@ export type Order = {
   reject_reason: string | null;
   chat_seen_customer?: number;
   chat_seen_shop?: number;
+  /** คนส่งอ่านถึงไหน (แยกจากหน้าร้าน) · null = ยังไม่เคยเปิด */
+  chat_seen_courier?: number | null;
   /** กำลังพิมพ์ · ปิดเสียงแชท · ตอบอัตโนมัติล่าสุด (migration 0036) */
   typing_customer_at?: number;
   typing_shop_at?: number;

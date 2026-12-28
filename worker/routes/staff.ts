@@ -161,7 +161,11 @@ shopStaff.post("/orders/:id/assign", async (c) => {
     if (!who) return c.json({ error: "ไม่พบพนักงานส่งคนนี้ในร้าน" }, 404);
     if (!who.on_duty) return c.json({ error: "พนักงานส่งคนนี้ปิดรับงานอยู่ เลือกคนอื่นหรือส่งเอง" }, 409);
   }
-  await c.env.DB.prepare("UPDATE orders SET courier_id = ? WHERE id = ?").bind(courierId, o.id).run();
+  await c.env.DB.prepare(
+    "UPDATE orders SET courier_id = ?1, chat_seen_courier = CASE WHEN courier_id IS ?1 THEN chat_seen_courier ELSE COALESCE(chat_seen_shop, 0) END WHERE id = ?2"
+  )
+    .bind(courierId, o.id)
+    .run();
   if (courierId && courierId !== o.courier_id)
     c.executionCtx.waitUntil(
       notify(c.env, courierId, {
@@ -213,7 +217,7 @@ shopStaff.get("/deliveries", async (c) => {
     .first<{ name: string; lat: number | null; lng: number | null }>();
   const chats = await orderChats(
     c.env,
-    results.map((o) => ({ id: o.id, seen: o.chat_seen_shop ?? 0, cleared: o.chat_cleared_shop ?? 0 })),
+    results.map((o) => ({ id: o.id, seen: o.chat_seen_courier ?? 0, cleared: o.chat_cleared_shop ?? 0 })),
     "customer"
   );
   const lastOf = async (o: Order) => {
@@ -242,7 +246,7 @@ shopStaff.get("/deliveries", async (c) => {
         queue_no: o.queue_no ?? null,
         arrived_at: o.arrived_at ?? null,
         updated_at: o.updated_at,
-        // แชทกับลูกค้า: ข้อความล่าสุด และที่ร้านยังไม่อ่าน (นับรวมทั้งทีม)
+        // แชทกับลูกค้า: ข้อความล่าสุด และที่คนส่งคนนี้ยังไม่อ่าน (หน้าร้านอ่านแล้วไม่นับแทนกัน)
         chat_unread: chats.get(o.id)?.unread ?? 0,
         chat_last: lasts.get(o.id) ?? null,
         // รูปตอนส่งถึง: GET /orders/:id/messages/:photo/photo

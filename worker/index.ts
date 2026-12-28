@@ -76,11 +76,30 @@ import { moveSideData } from "./services/db-move.ts";
 import { runArchive } from "./services/archive.ts";
 import { runRekey } from "./services/rekey.ts";
 import { changedOrderId, chatSignal } from "./lib/chat-signal.ts";
+import { shopChanged } from "./services/live-room.ts";
 
 async function chatChanged(c: Context<AppEnv>, next: Next) {
   await next();
   const id = changedOrderId(c.req.method, c.req.path);
-  if (id && c.res.status < 400) c.executionCtx.waitUntil(chatSignal(c.env, id, { t: "changed" }));
+  if (id && c.res.status < 400) c.executionCtx.waitUntil(Promise.all([chatSignal(c.env, id, { t: "changed" }), shopOfOrderChanged(c.env, id)]));
+}
+
+/** ออเดอร์เปลี่ยน: บอกทุกเครื่องของร้านด้วย หน้าออเดอร์จึงขึ้นทันที ไม่ต้องรอรอบเช็ก */
+async function shopOfOrderChanged(env: Env, id: string) {
+  if (!env.CHAT) return;
+  const o = await env.DB.prepare("SELECT shop_id FROM orders WHERE id = ?")
+    .bind(id)
+    .first<{ shop_id: string }>()
+    .catch(() => null);
+  if (o) await shopChanged(env, o.shop_id);
+}
+
+/** ร้านแก้อย่างอื่น (เมนู คิวหน้าร้าน เปิดปิดร้าน): เครื่องอื่นของร้านเห็นทันที · แชทแอดมินส่งสัญญาณเองอยู่แล้ว */
+async function shopEdited(c: Context<AppEnv>, next: Next) {
+  await next();
+  if (c.req.method === "GET" || c.res.status >= 400 || changedOrderId(c.req.method, c.req.path) || c.req.path.startsWith("/api/shop/support")) return;
+  const id = c.var.staff?.shopId ?? c.var.help?.shopId;
+  if (id) c.executionCtx.waitUntil(shopChanged(c.env, id));
 }
 
 /** cron ทุก 5 นาที (ต้องตรงกับ wrangler.jsonc) */
@@ -114,6 +133,8 @@ app.use("*", maintenanceGuard);
 // แชทเรียลไทม์: อะไรก็ตามที่เปลี่ยนออเดอร์ (ข้อความ รูป การ์ด สถานะ) สำเร็จ → บอกห้องแชทให้แอปที่เปิดอยู่โหลดใหม่ทันที
 app.use("/orders/*", chatChanged);
 app.use("/shop/orders/*", chatChanged);
+app.use("/shop/deliveries/*", chatChanged);
+app.use("/shop/*", shopEdited);
 app.use("/admin/orders/*", chatChanged);
 
 /** สถานะระบบสำหรับทุกเว็บ (แถบแจ้งปิดปรับปรุง) — ไม่ขึ้นกับผู้ใช้ */

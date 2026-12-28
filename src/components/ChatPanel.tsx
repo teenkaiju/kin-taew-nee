@@ -11,7 +11,9 @@ import { uploadChatPhoto, uploadSlip } from "@/lib/image.ts";
 import { getLocation } from "@/lib/location.ts";
 import { haptic } from "@/lib/haptics.ts";
 
-type Msg = { id: string; body: string; created_at: number; mine: boolean; kind?: string; meta?: any };
+/** ใครในร้านเป็นคนพิมพ์ · ลูกค้าไม่เห็นชื่อ เห็นแค่ร้านหรือคนส่ง */
+type Author = { role: "owner" | "front" | "courier"; name: string | null; me: boolean };
+type Msg = { id: string; body: string; created_at: number; mine: boolean; kind?: string; meta?: any; by?: Author | null };
 type Extra = {
   id: string;
   items: { name: string; qty: number; price: number }[];
@@ -19,10 +21,14 @@ type Extra = {
   amount: number;
   status: "pending" | "accepted" | "rejected" | "paid_review" | "paid" | "cancelled";
   has_slip: boolean;
+  /** ออเดอร์จบก่อนตกลงกัน: การ์ดปิดเอง */
+  ended?: boolean;
 };
 type OrderInfo = { code: string; status: string; method: string; total: number; new_total: number; pickup_code: string | null };
 export type ChatResp = {
   me: "customer" | "shop";
+  /** คนส่งของออเดอร์นี้: ไม่เห็นสลิปและยืนยันเงินไม่ได้ */
+  courier?: boolean;
   messages: Msg[];
   open: boolean;
   closes_note: string | null;
@@ -49,6 +55,19 @@ type Sheet = "order" | "extra" | "pickup" | null;
 
 /** ข้อความด่วนของลูกค้า (เหมือนแอป iOS) */
 const QUICK = ["ถึงหน้าร้านแล้ว", "ขอบคุณ", "อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม"];
+/** ออเดอร์ที่ร้านส่ง: ลูกค้ารออยู่ที่ห้อง ไม่ได้มาหน้าร้าน */
+const QUICK_DELIVERY = ["ลงไปรับแล้ว", "วางหน้าห้องได้เลย", "รอแป๊บนึง", "ขอบคุณ", "ขอช้อนส้อม"];
+const QUICK_DINEIN = ["ขอน้ำเปล่า", "ขอช้อนส้อม", "ขอไม่ใส่ผัก", "ขอบคุณ"];
+const quickOf = (method?: string) => (method === "delivery" ? QUICK_DELIVERY : method === "dinein" ? QUICK_DINEIN : QUICK);
+/** ป้ายในการ์ดแจ้งปัญหา */
+const PROBLEM_PILL = (status: string, replied: boolean): [string, string] =>
+  status === "closed"
+    ? ["จบแล้ว", "ok"]
+    : status === "escalated" || status === "following"
+      ? ["แอดมินช่วยดูอยู่", "info"]
+      : replied
+        ? ["ร้านตอบแล้ว", "warn"]
+        : ["รอร้านตอบ", "bad"];
 /** ข้อความด่วนของร้าน */
 /** ข้อความด่วนของคนส่ง (ชุดเดียวกับ WideJobs.quick ในแอป iOS) */
 const RIDER_QUICK = ["ถึงหน้าหอแล้ว", "วางไว้หน้าห้องให้แล้ว", "หาห้องไม่เจอ ช่วยบอกทางหน่อย"];
@@ -64,6 +83,8 @@ const EXTRA_PILL: Record<Extra["status"], [string, string]> = {
   paid: ["จ่ายส่วนเพิ่มแล้ว", "ok"],
   cancelled: ["ยกเลิกแล้ว", ""],
 };
+/** คนละคนในร้านพิมพ์ติดกัน: แยกกลุ่ม จะได้เห็นชื่อครบ */
+const byKey = (m?: Msg) => (m?.by ? (m.by.name ?? m.by.role) : "");
 const baht = (satang: number) => `${(satang / 100).toLocaleString("th-TH")}฿`;
 
 /** สีป้ายสถานะออเดอร์ (ใช้ในแถบออเดอร์และรายการแชท) */
@@ -152,6 +173,7 @@ export function ChatPanel({
   const [extras, setExtras] = useState<Extra[]>([]);
   // null จนกว่าโหลดครั้งแรกเสร็จ (เว็บร้านไม่เห็นปุ่มของลูกค้าแม้ชั่วขณะ)
   const [me, setMe] = useState<"customer" | "shop" | null>(null);
+  const [courier, setCourier] = useState(rider);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -183,18 +205,23 @@ export function ChatPanel({
   /** อีกฝั่งกำลังพิมพ์ (สัญญาณจากสายเรียลไทม์) ถึงเวลานี้ */
   const typingUntil = useRef(0);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const opened = useRef(false);
   const load = useCallback(async () => {
     try {
-      const r = await api<ChatResp>(`/orders/${orderId}/messages`);
+      // open=1 เฉพาะรอบแรก: เปิดห้องแล้ว แจ้งเตือนของห้องนี้ถือว่าอ่าน
+      const r = await api<ChatResp>(`/orders/${orderId}/messages${opened.current ? "" : "?open=1"}`);
+      opened.current = true;
       setMsgs((prev) => {
         // คำขอที่ออกไปก่อนส่งเสร็จอาจยังไม่มีข้อความที่เพิ่งส่ง: เก็บข้อความนั้นไว้ ไม่ให้หายแล้วโผล่ใหม่
         const ids = new Set(r.messages.map((m) => m.id));
         const keep = (prev ?? []).filter((m) => sentIds.current.has(m.id) && !ids.has(m.id));
-        if (!keep.length && prev && prev.length === r.messages.length) return prev;
+        // เหมือนเดิมทุกอย่าง = ไม่วาดใหม่ (เทียบเนื้อหาด้วย การ์ดเปลี่ยนสถานะได้โดยจำนวนข้อความเท่าเดิม)
+        if (!keep.length && prev && JSON.stringify(prev) === JSON.stringify(r.messages)) return prev;
         return keep.length ? [...r.messages, ...keep] : r.messages;
       });
       setExtras(r.extras ?? []);
       setMe(r.me);
+      setCourier(!!r.courier);
       setOpen(r.open);
       setNote(r.closes_note);
       setOrder(r.order ?? null);
@@ -441,9 +468,15 @@ export function ChatPanel({
         true,
       ];
     if (m.kind === "swap") {
-      const [label, tone] =
-        meta.status === "accepted" ? ["ตกลงแล้ว", "ok"] : meta.status === "rejected" ? ["ไม่เปลี่ยน", "bad"] : [me === "shop" ? "รอลูกค้าตอบ" : "รอคุณตอบ", "warn"];
       const live = meta.status === "pending" && !!order && SWAP_OK.includes(order.status);
+      const [label, tone] =
+        meta.status === "accepted"
+          ? ["ตกลงแล้ว", "ok"]
+          : meta.status === "rejected"
+            ? ["ไม่เปลี่ยน", "bad"]
+            : live
+              ? [me === "shop" ? "รอลูกค้าตอบ" : "รอคุณตอบ", "warn"]
+              : ["หมดเวลาตอบ", ""];
       return [
         <div className="kc-card">
           <span className="kc-card-h">
@@ -453,7 +486,7 @@ export function ChatPanel({
           <span>{t("{0} หมด เปลี่ยนเป็น {1} ×{2}", { 0: meta.from, 1: meta.to, 2: meta.qty })}</span>
           <span className="amt">
             <span>{t("ราคาเท่าเดิม {0}", { 0: baht(meta.price * meta.qty) })}</span>
-            {(live || meta.status !== "pending") && <span className={`kc-pill ${tone}`}>{t(label)}</span>}
+            {order && <span className={`kc-pill ${tone}`}>{t(label)}</span>}
           </span>
           {live && me === "customer" && (
             <div className="kc-card-acts">
@@ -466,6 +499,24 @@ export function ChatPanel({
                 </button>
               </div>
             </div>
+          )}
+        </div>,
+        true,
+      ];
+    }
+    if (m.kind === "problem") {
+      const [label, tone] = PROBLEM_PILL(meta.status ?? "open", !!meta.replied);
+      return [
+        <div className="kc-card">
+          <span className="kc-card-h">
+            {kcIcon("flag", 20)}
+            <span>{me === "shop" ? t("ลูกค้าแจ้งปัญหา") : t("แจ้งปัญหา")}</span>
+            <span className={`kc-pill ${tone}`}>{t(label)}</span>
+          </span>
+          <strong>{meta.title ? t(meta.title) : m.body.split("\n")[0].replace(/^แจ้งปัญหา:\s*/, "")}</strong>
+          {(meta.note ?? m.body.split("\n").slice(1).join("\n")) && <span>{meta.note ?? m.body.split("\n").slice(1).join("\n")}</span>}
+          {me === "shop" && !meta.replied && (meta.status ?? "open") === "open" && (
+            <span className="mut">{t("ตอบในแชทนี้ภายใน 24 ชม. ไม่ตอบ แอดมินจะเข้ามาช่วยดู")}</span>
           )}
         </div>,
         true,
@@ -495,7 +546,7 @@ export function ChatPanel({
   }
 
   function ExtraCard({ ex }: { ex: Extra }) {
-    const [label, tone] = EXTRA_PILL[ex.status];
+    const [label, tone] = ex.ended ? ["ปิดแล้ว", ""] : courier && ex.status === "paid_review" ? ["หน้าร้านกำลังเช็ก", "warn"] : EXTRA_PILL[ex.status];
     const shop = me === "shop";
     return (
       <div className="kc-card">
@@ -512,6 +563,8 @@ export function ChatPanel({
           </span>
           <span className={`kc-pill ${tone}`}>{t(label)}</span>
         </span>
+        {ex.ended && <span className="mut">{t("ออเดอร์จบก่อนตกลงกัน ไม่ต้องจ่ายเพิ่ม")}</span>}
+        {courier && ex.status === "paid_review" && <span className="mut">{t("เจ้าของหรือหน้าร้านเป็นคนยืนยันเงิน")}</span>}
         {shop && ex.status === "pending" && (
           <div className="kc-card-acts">
             <div className="row2">
@@ -525,7 +578,7 @@ export function ChatPanel({
             <span className="kc-hint">{t("ถ้ารับ ลูกค้าจะสแกนจ่ายส่วนเพิ่มในแชท")}</span>
           </div>
         )}
-        {shop && ex.status === "paid_review" && (
+        {shop && !courier && ex.status === "paid_review" && (
           <div className="kc-card-acts">
             <span className="mut">{t("เช็กยอดเงินเข้าในแอปธนาคารก่อนกด")}</span>
             <PhotoButton className="kc-btn" src={`/api/orders/${orderId}/extras/${ex.id}/slip`} alt={t("สลิป")} title={t("สลิป")}>
@@ -586,9 +639,18 @@ export function ChatPanel({
     }
     const m = it.m!;
     const [content, wide] = body(m);
-    const who = m.mine ? "" : me === "shop" ? peerName : t("ร้าน");
+    // ร้านเห็นชื่อคนในทีมที่ตอบ · ลูกค้าเห็นว่าเป็นร้านหรือคนส่ง
+    const who = m.mine
+      ? m.by && !m.by.me && m.by.name
+        ? `${m.by.name}${m.by.role === "courier" ? ` ${t("คนส่ง")}` : ""}`
+        : ""
+      : me === "shop"
+        ? peerName
+        : m.by?.role === "courier"
+          ? t("คนส่ง")
+          : t("ร้าน");
     const mark = m.mine ? marks.get(said.indexOf(m)) : undefined;
-    const joined = mark === undefined && !pending.length && sameGroup(m, items[n + 1]?.m);
+    const joined = mark === undefined && !pending.length && sameGroup(m, items[n + 1]?.m) && byKey(m) === byKey(items[n + 1]?.m);
     rows.push(
       <div
         key={m.id}
@@ -761,8 +823,8 @@ export function ChatPanel({
         <ShopChatMenu
           orderId={orderId}
           status={order?.status ?? ""}
-          quick={rider ? RIDER_QUICK : (quick ?? SHOP_QUICK)}
-          rider={rider}
+          quick={courier ? RIDER_QUICK : (quick ?? SHOP_QUICK)}
+          rider={courier}
           shop={shopPos}
           busy={busy}
           onPhoto={() => photoRef.current?.click()}
@@ -785,7 +847,7 @@ export function ChatPanel({
       )}
       {open && isCustomer && !deletesAt && !sheet && !attach && (
         <div className="kc-quick" role="group" aria-label={t("ข้อความด่วน")}>
-          {QUICK.map((q) => (
+          {quickOf(order?.method).map((q) => (
             <button key={q} type="button" onClick={() => enqueue(q)}>
               {t(q)}
             </button>

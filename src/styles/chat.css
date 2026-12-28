@@ -40,19 +40,19 @@
 .kc-list > :first-child {
   margin-top: auto;
 }
-/* ป้ายวันค้างบนสุดตอนเลื่อน จึงไม่โดนขอบห้องตัดครึ่ง */
+/* วันค้างบนสุดตอนเลื่อน: แถบเต็มความกว้างสีเดียวกับพื้นห้อง ข้อความเลื่อนหายไปใต้แถบ ไม่มีป้ายลอยทับตัวหนังสือ */
 .kc-day {
   position: sticky;
   top: 0;
   z-index: 2;
   flex: none;
-  align-self: center;
+  align-self: stretch;
+  text-align: center;
   font-size: 12px;
   line-height: 1.7;
   color: var(--kc-muted);
-  padding: 3px 12px;
-  border-radius: 10px;
-  background: var(--kc-soft);
+  padding: 4px 12px;
+  background: var(--kc-day-bg, var(--kc-bg));
 }
 .kc-sys {
   align-self: center;
@@ -251,6 +251,13 @@
 .kc-pill.brand {
   background: #fff7ed;
   color: #c2410c;
+}
+.kc-pill.info {
+  background: #eff6ff;
+  color: #1e4e8c;
+}
+.kc-card-h .kc-pill {
+  margin-left: auto;
 }
 .kc-btn {
   height: 44px;
@@ -719,7 +726,14 @@
 .kc-menu-row.bad small {
   color: #57534e;
 }
-.kc-menu .kc-btn {
+.kc-menu .kc-pill.info {
+  background: #eff6ff;
+  color: #1e4e8c;
+}
+.kc-card-h .kc-pill {
+  margin-left: auto;
+}
+.kc-btn {
   margin: 8px 4px 0;
 }
 .kc-reasons {
@@ -800,7 +814,14 @@
 .kc-viewer footer [role="status"]:empty {
   display: none;
 }
-.kc-viewer footer .kc-btn {
+.kc-viewer footer .kc-pill.info {
+  background: #eff6ff;
+  color: #1e4e8c;
+}
+.kc-card-h .kc-pill {
+  margin-left: auto;
+}
+.kc-btn {
   align-self: center;
   min-width: min(260px, 100%);
   border: 0;
@@ -939,7 +960,14 @@
   font-size: 14px;
   color: #57534e;
 }
-.kc-blank .kc-btn {
+.kc-blank .kc-pill.info {
+  background: #eff6ff;
+  color: #1e4e8c;
+}
+.kc-card-h .kc-pill {
+  margin-left: auto;
+}
+.kc-btn {
   margin-top: 12px;
 }
 
@@ -1168,7 +1196,14 @@ button.kc-photo {
   flex: 1;
   min-width: 0;
 }
-.shop-chat-head .kc-btn {
+.shop-chat-head .kc-pill.info {
+  background: #eff6ff;
+  color: #1e4e8c;
+}
+.kc-card-h .kc-pill {
+  margin-left: auto;
+}
+.kc-btn {
   height: 40px;
   font-size: 14px;
 }
@@ -1416,6 +1451,44 @@ button.kc-photo {
   align-items: center;
   min-height: 44px;
 }
+.ch-card .ch-state {
+  font-weight: 700;
+  opacity: 1;
+}
+.ch-called {
+  align-self: flex-start;
+  min-height: 44px;
+}
+/* จุดที่แอดมินแก้ ในการ์ดขอสิทธิ์ */
+.ch-edits {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.ch-edits ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ch-edits li {
+  display: flex;
+  gap: 10px;
+}
+.ch-edits time {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ch-edits li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .ch-card small {
   font-size: 13px;
   opacity: 0.85;
@@ -1511,7 +1584,14 @@ button.kc-photo {
 .kc-picks.four {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-.kc-picks .kc-btn {
+.kc-picks .kc-pill.info {
+  background: #eff6ff;
+  color: #1e4e8c;
+}
+.kc-card-h .kc-pill {
+  margin-left: auto;
+}
+.kc-btn {
   height: auto;
   min-height: 48px;
   padding: 8px;

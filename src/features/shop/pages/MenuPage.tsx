@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
+import { useOnShopLive } from "@/features/shop/live.ts";
 import { thumbUrl } from "@/lib/thumb.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { ItemForm, type MenuItem } from "@/features/shop/components/ItemForm.tsx";
@@ -54,6 +55,7 @@ export default function MenuPage() {
   useEffect(() => {
     load();
   }, [load]);
+  useOnShopLive(load);
 
   async function run(fn: () => Promise<unknown>) {
     setError(null);

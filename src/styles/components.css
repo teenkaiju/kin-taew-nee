@@ -482,6 +482,7 @@ table.tbl {
   overflow-y: auto;
   padding: 10px;
   background: var(--bg-soft);
+  --kc-day-bg: var(--bg-soft);
   border-radius: var(--radius);
 }
 .chat-empty {

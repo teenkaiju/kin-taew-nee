@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
+import { useOnShopLive } from "@/features/shop/live.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { toast } from "@/lib/motion.tsx";
@@ -48,6 +49,7 @@ export function SoldOutQuick() {
   useEffect(() => {
     load();
   }, [load]);
+  useOnShopLive(load);
 
   /** เปลี่ยนบนจอทันที แล้วโหลดของจริงมาแทน (บันทึกไม่ได้ก็กลับเป็นของเดิม) */
   async function save(path: string, available: boolean) {

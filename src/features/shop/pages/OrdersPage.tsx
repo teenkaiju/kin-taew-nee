@@ -10,7 +10,7 @@ import type { Courier } from "@/features/shop/components/OrderCard.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { playSound } from "@/lib/sound.ts";
 import { dueReminders } from "@shared/order-sounds.ts";
-import { usePolling } from "@/lib/polling.ts";
+import { useShopPolling } from "@/features/shop/live.ts";
 import { useWide } from "@/lib/use-wide.ts";
 import { OrderCard, orderClockStart, STALE_SLIP_SEC, useNow, type ShopOrder } from "@/features/shop/components/OrderCard.tsx";
 import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
@@ -152,9 +152,9 @@ export default function OrdersPage({
   useEffect(() => {
     loadCouriers();
   }, [loadCouriers, orders?.length]);
-  usePolling(loadCouriers, 30000, couriers.length > 0);
+  useShopPolling(loadCouriers, 30000, couriers.length > 0);
   // ร้านต้องเห็นออเดอร์ใหม่เร็ว: เช็กทุก 5 วินาที (หยุดเมื่อซ่อนแท็บ — Push แจ้งแทน)
-  usePolling(() => load(), 5000);
+  useShopPolling(() => load(), 5000);
 
   async function act(id: string, action: string, body?: object) {
     if (acting.current.has(id)) return; // กันกดซ้ำระหว่างรอ

@@ -27,6 +27,7 @@ import {
 import { deleteSlip, getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
 import { ADMIN_INBOX, openRoom, roomSeen, supportRoom, teamRoomChanged } from "../services/live-room.ts";
 import { CHAT_SHOW, chatSignal } from "../lib/chat-signal.ts";
+import { liveOrderCards } from "../services/chat-live.ts";
 import { cleanTopic, topicTitle } from "../../shared/help-topics.ts";
 
 /** ข้อความซัพพอร์ตเก็บ 90 วัน (ลบใน cron รายวัน) */
@@ -47,7 +48,7 @@ type Msg = {
 async function messages(env: Env, shopId: string, after = 0) {
   const { results } = await env.DB.prepare(
     `SELECT m.id, m.sender, m.author_id, m.body, m.kind, m.meta, m.created_at FROM support_messages m
-     WHERE m.shop_id = ? AND m.created_at > ? ORDER BY m.created_at DESC LIMIT ${CHAT_SHOW}`
+     WHERE m.shop_id = ? AND m.created_at > ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ${CHAT_SHOW}`
   )
     .bind(shopId, after)
     .all<Omit<Msg, "author_name">>();
@@ -66,12 +67,37 @@ async function messages(env: Env, shopId: string, after = 0) {
     env,
     list.flatMap((m) => (m.kind === "grant" && m.meta?.grant ? [String(m.meta.grant)] : []))
   );
-  return list.map((m) => {
+  return setupSteps(await liveOrderCards(env, list, "order"), asks).map((m) => {
     // ชื่อไฟล์รูปไม่ต้องออกไปนอกเซิร์ฟเวอร์ (ดูรูปผ่านทางของมันเอง)
     if (m.kind === "image") return { ...m, meta: null };
     if (m.kind === "grant") return { ...m, meta: asks.get(String(m.meta?.grant)) ?? null };
     return m;
   });
+}
+
+/**
+ * การ์ด "ให้แอดมินช่วยตั้งค่า" บอกว่าถึงขั้นไหน จากคำขอสิทธิ์ใบถัดไปในห้อง
+ * waiting = รอแอดมิน · asked = รอร้านอนุญาต · allowed = กำลังช่วย · done = เสร็จ · declined = ร้านไม่อนุญาต · closed = ปิดเคสไปก่อน
+ */
+function setupSteps<T extends { kind: string; sender: string; body: string; meta: Record<string, any> | null }>(
+  list: T[],
+  asks: Map<string, Record<string, unknown>>
+): T[] {
+  let state = "waiting";
+  const STEP: Record<string, string> = { requested: "asked", granted: "allowed", ended: "done", revoked: "done", declined: "declined" };
+  const out = [...list];
+  // ไล่จากใหม่ไปเก่า: การ์ดใบไหนก็ดูเหตุการณ์ถัดจากตัวเอง
+  for (let i = out.length - 1; i >= 0; i--) {
+    const m = out[i];
+    // แอดมินยกเลิกคำขอเอง = ไม่นับ ดูใบถัดไปแทน
+    if (m.kind === "grant") state = STEP[String(asks.get(String(m.meta?.grant))?.status)] ?? state;
+    else if (m.sender === "system" && state === "waiting" && Object.values(CLOSED_TEXT).includes(m.body as never)) state = "closed";
+    else if (m.kind === "setup") {
+      out[i] = { ...m, meta: { ...m.meta, state } };
+      state = "waiting";
+    }
+  }
+  return out;
 }
 
 /** การ์ดขอสิทธิ์ช่วยตั้งค่า: สถานะอ่านสดจาก help_grants ทุกครั้ง การ์ดจึงตรงกันสองฝั่งโดยไม่ต้องแก้ข้อความเดิม */
@@ -81,10 +107,27 @@ async function grantCards(env: Env, ids: string[]) {
     .bind(JSON.stringify(ids))
     .all<{ id: string; status: HelpGrant["status"]; expires_at: number | null; ended_at: number | null; decided_at: number | null }>();
   const t = now();
+  // จุดที่แอดมินแก้ในรอบนี้ ขึ้นในการ์ดใบเดียวกัน (ร้านไม่ต้องไปหาที่อื่น)
+  const { results: log } = await env.DB.prepare(
+    "SELECT grant_id, area, summary, created_at FROM help_edits WHERE grant_id IN (SELECT value FROM json_each(?)) ORDER BY created_at, rowid"
+  )
+    .bind(JSON.stringify(ids))
+    .all<{ grant_id: string; area: string; summary: string; created_at: number }>();
+  const editsOf = (id: string) => log.filter((e) => e.grant_id === id).map((e) => ({ area: e.area, summary: e.summary, at: e.created_at }));
   return new Map<string, Record<string, unknown>>(
     results.map((g) => {
       const over = g.status === "granted" && (g.expires_at ?? 0) <= t;
-      return [g.id, { grant: g.id, status: over ? "ended" : g.status, expires_at: g.expires_at, at: g.ended_at ?? (over ? g.expires_at : g.decided_at) }];
+      return [
+        g.id,
+        {
+          grant: g.id,
+          status: over ? "ended" : g.status,
+          expires_at: g.expires_at,
+          at: g.ended_at ?? (over ? g.expires_at : g.decided_at),
+          started_at: g.status === "granted" || g.status === "revoked" ? g.decided_at : null,
+          edits: editsOf(g.id),
+        },
+      ];
     })
   );
 }
@@ -112,7 +155,9 @@ type PostOpt = {
 
 /** บันทึกข้อความ · ไม่มีเคสเปิดอยู่ = เปิดเคสใหม่ให้ (keepClosed = ข้อความบอกว่าปิดเคสแล้ว ไม่เปิดใหม่) */
 export async function postSupport(env: Env, shopId: string, sender: Msg["sender"], authorId: string | null, body: string, opt: PostOpt = {}) {
-  const t = now();
+  // เวลาเก็บเป็นวินาที: ให้เวลาในห้องเดินหน้าเสมอ ข้อความที่มาในวินาทีเดียวกับที่อีกฝั่งเปิดอ่านจะไม่หายไปว่าอ่านแล้ว
+  const th = await env.DB.prepare("SELECT last_at FROM support_threads WHERE shop_id = ?").bind(shopId).first<{ last_at: number }>();
+  const t = Math.max(now(), (th?.last_at ?? 0) + 1);
   const id = opt.id ?? newId();
   const [sealed, meta] = await Promise.all([sealChat(env, body), opt.meta ? sealChat(env, JSON.stringify(opt.meta)) : null]);
   await env.DB.batch([
@@ -143,7 +188,7 @@ export async function postSupport(env: Env, shopId: string, sender: Msg["sender"
 /** เปิดห้องอ่าน: เขียนเฉพาะตอนมีของใหม่ แล้วบอกอีกฝั่งว่าอ่านแล้ว */
 async function markSeen(c: Context<AppEnv>, shopId: string, who: "shop" | "team") {
   const col = `seen_${who}`;
-  const r = await c.env.DB.prepare(`UPDATE support_threads SET ${col} = ?1 WHERE shop_id = ?2 AND ${col} < last_at`).bind(now(), shopId).run();
+  const r = await c.env.DB.prepare(`UPDATE support_threads SET ${col} = MAX(?1, last_at) WHERE shop_id = ?2 AND ${col} < last_at`).bind(now(), shopId).run();
   if (r.meta.changes) c.executionCtx.waitUntil(roomSeen(c.env, supportRoom(shopId), who));
 }
 
@@ -163,7 +208,7 @@ shopSupport.get("/support", async (c) => {
     const last = await c.env.DB.prepare(
       `SELECT body, sender, created_at, COALESCE((SELECT seen_team FROM support_threads th WHERE th.shop_id = m.shop_id), 0) AS seen
        FROM support_messages m WHERE shop_id = ?1 AND created_at > COALESCE((SELECT cleared_shop FROM support_threads WHERE shop_id = ?1), 0)
-       ORDER BY created_at DESC LIMIT 1`
+       ORDER BY created_at DESC, m.rowid DESC LIMIT 1`
     )
       .bind(s.id)
       .first<{ body: string; sender: string; created_at: number; seen: number }>();
@@ -347,9 +392,11 @@ async function decide(c: Context<AppEnv>, accept: boolean) {
     .first<HelpGrant>();
   if (!g) return c.json({ error: "ไม่พบคำขอ หรือตอบไปแล้ว" }, 404);
   const expires = t + HELP_SEC;
-  await c.env.DB.prepare("UPDATE help_grants SET status = ?, decided_at = ?, expires_at = ? WHERE id = ?")
+  // กดพร้อมกันสองเครื่อง หรือแอดมินเพิ่งยกเลิก: มีคนเดียวที่ผ่าน
+  const r = await c.env.DB.prepare("UPDATE help_grants SET status = ?, decided_at = ?, expires_at = ? WHERE id = ? AND status = 'requested'")
     .bind(accept ? "granted" : "declined", t, accept ? expires : null, g.id)
     .run();
+  if (!r.meta.changes) return c.json({ error: "ไม่พบคำขอ หรือตอบไปแล้ว" }, 404);
   await postSupport(c.env, s.id, "system", null, accept ? `ร้านอนุญาตให้ทีมงานช่วยตั้งค่าได้ 1 ชั่วโมง` : "ร้านไม่อนุญาตให้ทีมงานเข้าช่วยตั้งค่า");
   await notify(c.env, g.requested_by, {
     kind: "support",
@@ -386,7 +433,8 @@ export async function supportUnreadForShop(env: Env, shopId: string): Promise<nu
     .bind(shopId)
     .first<{ n: number }>();
   const g = await currentGrant(env, shopId);
-  return (r?.n ?? 0) + (g?.status === "requested" ? 1 : 0);
+  // คำขอที่ยังไม่ตอบ: เตือนอย่างน้อย 1 จนกว่าจะตอบ (การ์ดคำขอนับเป็นข้อความอยู่แล้ว ไม่บวกซ้ำ)
+  return Math.max(r?.n ?? 0, g?.status === "requested" ? 1 : 0);
 }
 
 // ================= ฝั่งแอดมิน: /api/admin/support =================
@@ -397,8 +445,8 @@ adminSupport.get("/support", async (c) => {
   const t = now();
   const { results } = await c.env.DB.prepare(
     `SELECT th.shop_id, th.last_at,
-       (SELECT body FROM support_messages m WHERE m.shop_id = th.shop_id ORDER BY created_at DESC LIMIT 1) AS last_body,
-       (SELECT sender FROM support_messages m WHERE m.shop_id = th.shop_id ORDER BY created_at DESC LIMIT 1) = 'team' AS last_mine,
+       (SELECT body FROM support_messages m WHERE m.shop_id = th.shop_id ORDER BY created_at DESC, m.rowid DESC LIMIT 1) AS last_body,
+       (SELECT sender FROM support_messages m WHERE m.shop_id = th.shop_id ORDER BY created_at DESC, m.rowid DESC LIMIT 1) = 'team' AS last_mine,
        th.seen_shop >= th.last_at AS last_read,
        (SELECT COUNT(*) FROM support_messages m WHERE m.shop_id = th.shop_id AND m.sender = 'shop' AND m.created_at > th.seen_team) AS unread,
        ${caseCols("shop", "th.shop_id")}
@@ -532,6 +580,24 @@ adminSupport.get("/support/:shopId/orders/:mid", async (c) => {
   return c.json({ order: { ...o, items } });
 });
 
+/** แอดมินโทรกลับแล้ว: การ์ดขอให้โทรกลับขึ้น "โทรแล้ว" ทั้งสองฝั่ง · กดซ้ำได้ */
+adminSupport.post("/support/:shopId/messages/:mid/called", async (c) => {
+  const { shopId, mid } = c.req.param();
+  const m = await c.env.DB.prepare("SELECT meta FROM support_messages WHERE id = ? AND shop_id = ? AND kind = 'callback'")
+    .bind(mid, shopId)
+    .first<{ meta: string | null }>();
+  const meta = (await openMeta(c.env, m?.meta ?? null)) as Record<string, unknown> | null;
+  if (!m || !meta) return c.json({ error: "ไม่พบข้อความนี้" }, 404);
+  if (!meta.called_at) {
+    await c.env.DB.prepare("UPDATE support_messages SET meta = ? WHERE id = ?")
+      .bind(await sealChat(c.env, JSON.stringify({ ...meta, called_at: now() })), mid)
+      .run();
+    c.set("audit", { kind: "support", target_type: "shop", target_id: shopId, detail: "โทรกลับร้านแล้ว" });
+    c.executionCtx.waitUntil(teamRoomChanged(c.env, supportRoom(shopId)));
+  }
+  return c.json({ ok: true });
+});
+
 /** ยกเลิกข้อความของทีมงานภายใน 24 ชม. · อีกฝั่งเห็น "ยกเลิกข้อความแล้ว" แทน รูปถูกลบจริง */
 adminSupport.delete("/support/:shopId/messages/:mid", async (c) => {
   const { shopId, mid } = c.req.param();
@@ -631,7 +697,10 @@ adminSupport.post("/support/:shopId/grant-request", async (c) => {
   return c.json({ ok: true, grant: grantView(await currentGrant(c.env, shopId)) });
 });
 
-async function endGrant(env: Env, shopId: string): Promise<boolean> {
+/** คืนสถานะก่อนปิด (requested = ยกเลิกคำขอ · granted = จบการช่วย) · ไม่มีอะไรให้ปิด = null */
+async function endGrant(env: Env, shopId: string): Promise<HelpGrant | null> {
+  const g = await currentGrant(env, shopId);
+  if (!g) return null;
   const r = await env.DB.prepare(
     `UPDATE help_grants SET status = CASE WHEN status = 'requested' THEN 'cancelled' ELSE status END,
        expires_at = CASE WHEN status = 'granted' THEN ?1 ELSE expires_at END, ended_at = ?1
@@ -639,15 +708,28 @@ async function endGrant(env: Env, shopId: string): Promise<boolean> {
   )
     .bind(now(), shopId)
     .run();
-  return r.meta.changes > 0;
+  return r.meta.changes > 0 ? g : null;
 }
 
 /** ยกเลิกคำขอที่ร้านยังไม่ตอบ หรือออกจากโหมดช่วยแก้ก่อนหมดเวลา */
 adminSupport.post("/support/:shopId/grant-end", async (c) => {
   const shopId = c.req.param("shopId");
-  if (!(await endGrant(c.env, shopId))) return c.json({ error: "ไม่มีคำขอหรือสิทธิ์ที่เปิดอยู่" }, 404);
-  await postSupport(c.env, shopId, "system", null, "ทีมงานปิดสิทธิ์ช่วยตั้งค่าแล้ว");
-  c.set("audit", { kind: "help_request", target_type: "shop", target_id: shopId, detail: "ปิดสิทธิ์ช่วยตั้งค่า" });
+  const g = await endGrant(c.env, shopId);
+  if (!g) return c.json({ error: "ไม่มีคำขอหรือสิทธิ์ที่เปิดอยู่" }, 404);
+  const asked = g.status === "requested";
+  const n = asked ? 0 : ((await c.env.DB.prepare("SELECT COUNT(*) AS n FROM help_edits WHERE grant_id = ?").bind(g.id).first<{ n: number }>())?.n ?? 0);
+  await postSupport(c.env, shopId, "system", null, asked ? "แอดมินยกเลิกคำขอช่วยตั้งค่าแล้ว" : "แอดมินช่วยตั้งค่าเสร็จแล้ว ปิดสิทธิ์แล้ว");
+  c.set("audit", { kind: "help_request", target_type: "shop", target_id: shopId, detail: asked ? "ยกเลิกคำขอช่วยตั้งค่า" : "ปิดสิทธิ์ช่วยตั้งค่า" });
+  const shop = await c.env.DB.prepare("SELECT owner_id FROM shops WHERE id = ?").bind(shopId).first<{ owner_id: string }>();
+  if (shop && !asked)
+    c.executionCtx.waitUntil(
+      notify(c.env, shop.owner_id, {
+        kind: "support",
+        title: ["แอดมินช่วยตั้งค่าเสร็จแล้ว", "Your shop setup help is done"],
+        body: [n ? `แก้ ${n} จุด ดูรายการในแชท` : "ไม่มีจุดที่แก้ ปิดสิทธิ์แล้ว", n ? `${n} changes · see the list in the chat` : "No changes were made"],
+        url: "/shop/support",
+      })
+    );
   return c.json({ ok: true });
 });
 

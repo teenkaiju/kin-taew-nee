@@ -9,7 +9,7 @@ import { PintoEmpty, Sheet, Switch } from "@/features/shop/components/Sheet.tsx"
 import { Glyph } from "@/features/shop/icons.tsx";
 import { getLang, t } from "@/lib/i18n.ts";
 import { toast } from "@/lib/motion.tsx";
-import { usePolling } from "@/lib/polling.ts";
+import { useShopPolling } from "@/features/shop/live.ts";
 import { rememberMuted } from "@/features/shop/muted.ts";
 import { SHOP_NOTE_LABEL, type ShopNoteCategory, type ShopNotePrefs } from "@shared/shop-notes.ts";
 
@@ -65,7 +65,7 @@ export default function ShopNotificationsPage() {
   useEffect(() => {
     load();
   }, []);
-  usePolling(load, 30000);
+  useShopPolling(load, 30000);
 
   async function flip(k: ShopNoteCategory) {
     if (!d) return;

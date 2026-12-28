@@ -2169,6 +2169,7 @@ table.adm-tbl.fit {
 }
 .adm-thread .chat-list {
   background: none;
+  --kc-day-bg: var(--panel, #fff);
   padding: 0;
   gap: 8px;
 }
@@ -3402,6 +3403,10 @@ table.adm-tbl.fit {
   flex-direction: row;
   align-items: center;
   gap: 12px;
+}
+.adm-pick .who > .adm-tag {
+  align-self: flex-start;
+  margin-top: 2px;
 }
 .adm-pick .who {
   display: flex;

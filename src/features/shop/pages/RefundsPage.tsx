@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
+import { useOnShopLive } from "@/features/shop/live.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { compressSlip, readSlipQr } from "@/lib/image.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
@@ -53,6 +54,7 @@ export default function RefundsPage() {
   useEffect(() => {
     load();
   }, [load]);
+  useOnShopLive(load);
 
   async function upload(file: File) {
     const id = target.current;

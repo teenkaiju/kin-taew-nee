@@ -4,6 +4,7 @@ import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { useLiveRoom, type LiveRoom } from "@/lib/chat-socket.ts";
 import {
+  GrantEdits,
   HelpEditLog,
   SupportThread,
   grantResult,
@@ -72,6 +73,11 @@ export function GrantBox({ data, reload, onError }: { data: Data; reload: () => 
   const g = data.grant;
   const left = useMinutesLeft(g?.status === "granted" ? g.expires_at : null, data.now);
   const [busy, setBusy] = useState(false);
+  // หมดชั่วโมง: โหลดใหม่ให้แถบนี้หายไปเอง ไม่ค้างที่ "เหลือ 0 นาที"
+  const over = g?.status === "granted" && left === 0;
+  useEffect(() => {
+    if (over) reload();
+  }, [over]);
   async function act(path: string) {
     setBusy(true);
     try {
@@ -83,7 +89,7 @@ export function GrantBox({ data, reload, onError }: { data: Data; reload: () => 
       setBusy(false);
     }
   }
-  if (g?.status === "granted")
+  if (g?.status === "granted" && !over)
     return (
       <div className="shop-grant-on" role="status">
         <span className="row" style={{ gap: 10, alignItems: "center" }}>
@@ -132,9 +138,12 @@ function GrantCard({ g, reload, onError }: { g: GrantMeta; reload: () => unknown
     <div className="ch-grant" role="group" aria-label={t("คำขอเข้าช่วยตั้งค่าร้าน")}>
       <strong>{t("คำขอเข้าช่วยตั้งค่าร้าน")}</strong>
       {result ? (
-        <span className="result" role="status">
-          {result}
-        </span>
+        <>
+          <span className="result" role="status">
+            {result}
+          </span>
+          <GrantEdits g={g} />
+        </>
       ) : (
         <>
           <span>{t("ทีมกินแถวนี้ขอสิทธิ์แก้การตั้งค่าร้านของคุณ 1 ชั่วโมง")}</span>

@@ -810,7 +810,8 @@
 }
 .shop-scope-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* จอแคบ: คอลัมน์เดียว คำไม่ถูกตัดกลาง */
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 4px 12px;
   font-size: 13px;
 }

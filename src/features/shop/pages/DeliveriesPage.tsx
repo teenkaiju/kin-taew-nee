@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, baht, STATUS_TH, timeTH } from "@/lib/api.ts";
-import { usePolling } from "@/lib/polling.ts";
+import { useShopPolling } from "@/features/shop/live.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { MapView } from "@/components/MapPicker.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
@@ -97,7 +97,7 @@ export default function DeliveriesPage({ duty, onJobs }: { duty: Duty; onJobs: (
   useEffect(() => {
     load();
   }, [load]);
-  usePolling(load, 10000);
+  useShopPolling(load, 10000);
 
   async function step(j: Job, s: "out" | "here") {
     setBusy(j.id);

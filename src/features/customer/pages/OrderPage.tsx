@@ -16,6 +16,7 @@ import { StarPicker, Stars } from "@/components/Stars.tsx";
 import { ReviewTagPicker, ReviewTags } from "@/components/ReviewTags.tsx";
 import type { ReviewTag } from "@shared/review-tags.ts";
 import { usePolling } from "@/lib/polling.ts";
+import { useChatSocket } from "@/lib/chat-socket.ts";
 import { lineKey, readCart, writeCart } from "@/lib/cart.ts";
 import { navigate } from "@/app/router.tsx";
 import { PressLabel, usePress } from "@/lib/transitions.tsx";
@@ -191,7 +192,9 @@ export default function OrderPage({ orderId }: { orderId: string }) {
   }, [paySlip]);
   useEffect(() => () => setPaying(orderId, false), [orderId]);
   const live = !(data && TERMINAL.includes(data.order.status) && (!data.refund || data.refund.status === "done"));
-  usePolling(load, 6000, live);
+  // สายสดของออเดอร์: ร้านรับ ทำเสร็จ หรือออกไปส่ง = หน้านี้เปลี่ยนทันที
+  const socket = useChatSocket(`/orders/${encodeURIComponent(orderId)}/ws`, live && !!data, (ev) => ev.t === "changed" && void load());
+  usePolling(load, socket.connected ? 30_000 : 6000, live);
   // แชทเปิดเป็นหน้าของตัวเอง (/chat/:id) · ลิงก์เดิม /o/:id?chat (แจ้งเตือน) พาเข้าห้องแชท กดย้อนกลับมาหน้านี้ได้
   const openChat = () => navigate(`/chat/${orderId}`);
   useEffect(() => {

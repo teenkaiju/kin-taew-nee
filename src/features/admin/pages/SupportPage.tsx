@@ -44,7 +44,7 @@ type Detail = {
 
 type Tab = "all" | "shop" | "customer";
 /** ห้องแชทหนึ่งแถว · key = "shop:<id>" หรือ "customer:<id>" */
-type Room = { key: string; side: "shop" | "customer"; name: string; last: ReactNode; at: number; unread: number } & CaseCols;
+type Room = { key: string; side: "shop" | "customer"; name: string; last: ReactNode; help?: ReactNode; at: number; unread: number } & CaseCols;
 
 /** กล่องซัพพอร์ต (แคนวาส AD-Chat): ห้องของร้านและลูกค้าในรายการเดียว เรียงตามข้อความล่าสุด · ขอสิทธิ์ช่วยตั้งค่า 1 ชม. */
 export default function SupportPage() {
@@ -99,14 +99,23 @@ export default function SupportPage() {
       </>
     );
 
+  /** สถานะช่วยตั้งค่าอยู่คนละบรรทัดกับข้อความล่าสุด: ร้านทักมาต้องเห็นเสมอ */
   const helpLine = (th: Thread) =>
-    th.grant_status === "granted" && th.grant_expires && serverNow
-      ? t("ร้านอนุญาตแล้ว · เหลือ {0} นาที", { 0: Math.max(0, Math.ceil((th.grant_expires - serverNow) / 60)) })
-      : th.grant_status === "requested"
-        ? t("รอร้านกดอนุญาต")
-        : lastSaid(th, t("ร้าน"));
+    th.grant_status === "granted" && th.grant_expires && serverNow ? (
+      <span className="adm-tag info">{t("ช่วยตั้งค่าอยู่ · เหลือ {0} นาที", { 0: Math.max(0, Math.ceil((th.grant_expires - serverNow) / 60)) })}</span>
+    ) : th.grant_status === "requested" ? (
+      <span className="adm-tag warn">{t("รอร้านกดอนุญาต")}</span>
+    ) : null;
   const rooms: Room[] = [
-    ...threads.map((th) => ({ ...th, key: `shop:${th.shop_id}`, side: "shop" as const, name: th.shop_name, last: helpLine(th), at: th.last_at })),
+    ...threads.map((th) => ({
+      ...th,
+      key: `shop:${th.shop_id}`,
+      side: "shop" as const,
+      name: th.shop_name,
+      last: lastSaid(th, t("ร้าน")),
+      help: helpLine(th),
+      at: th.last_at,
+    })),
     ...customers.map((th) => ({
       ...th,
       key: `customer:${th.user_id}`,
@@ -195,6 +204,7 @@ export default function SupportPage() {
                       <span className="sr-only">{r.side === "shop" ? t("ร้านค้า") : t("ลูกค้า")} </span>
                       {r.last}
                     </span>
+                    {r.help}
                   </span>
                   <span className="at">
                     {serverNow ? span(serverNow - r.at) : dayTime(r.at)}
@@ -240,6 +250,12 @@ function ThreadPane({ shopId, onChange, onGone }: { shopId: string; onChange: ()
   const live = useLiveRoom(`/admin/support/${encodeURIComponent(shopId)}/ws`, load);
   const g = d?.grant;
   const left = useMinutesLeft(g?.status === "granted" ? g.expires_at : null, d?.now);
+
+  // หมดชั่วโมงแล้ว: หัวห้องกลับเป็นปุ่มขอใหม่เอง
+  const over = g?.status === "granted" && left === 0;
+  useEffect(() => {
+    if (over) load();
+  }, [over]);
 
   async function act(path: string) {
     setBusy(true);
@@ -320,7 +336,8 @@ function ThreadPane({ shopId, onChange, onGone }: { shopId: string; onChange: ()
         placeholder={t("พิมพ์ตอบร้าน")}
         onUnsend={(m) => unsend(`/admin/support/${shopId}`, m, load)}
         photoNote={t("รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้")}
-        grantCard={(x) => <GrantStatus g={x} busy={busy} onCancel={cancel} onOpen={() => setCard({ kind: "setup" })} />}
+        grantCard={(x) => <GrantStatus g={x} shopId={shopId} busy={busy} onCancel={cancel} onOpen={() => setCard({ kind: "setup" })} />}
+        onCalled={(m) => act(`/admin/support/${shopId}/messages/${m.id}/called`)}
         onOpenCard={(m) => setCard(m.kind === "order" ? { kind: "order", id: m.id, code: m.meta.code } : { kind: "setup", note: m.meta.note })}
         tools={(done, fail, write) => <ChatTools side="shop" id={shopId} done={done} fail={fail} write={write} />}
       />

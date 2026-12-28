@@ -4,7 +4,7 @@ import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { BOARD_MS, fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { ChatPanel, kcIcon, statusTone, type ChatResp } from "@/components/ChatPanel.tsx";
-import { usePolling } from "@/lib/polling.ts";
+import { useShopPolling } from "@/features/shop/live.ts";
 import { useRoomy, useWide } from "@/lib/use-wide.ts";
 import { NEXT_LABEL, useNow, type ShopOrder } from "@/features/shop/components/OrderCard.tsx";
 import { ChatSettings } from "@/features/shop/components/ChatSettings.tsx";
@@ -156,7 +156,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
   useEffect(() => {
     load();
   }, [load]);
-  usePolling(load, 8000);
+  useShopPolling(load, 8000);
 
   // ข้อความล่าสุดอยู่บน เหมือนแอปแชททั่วไป (ไม่มีข้อความ = เวลาสั่ง) · ที่ต้องตอบมีแท็บของตัวเอง
   const lastAt = (o: ShopOrder) => o.chat_last?.at ?? o.created_at;

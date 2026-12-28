@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 import type { AppEnv, Env, HelpCtx, Shop } from "../types.ts";
 import { newId, now } from "./auth.ts";
+import { supportRoom, teamRoomChanged } from "./live-room.ts";
 import { parseHours } from "../../shared/hours.ts";
 import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
 
@@ -143,6 +144,8 @@ export async function logHelpEdit(env: Env, help: HelpCtx, area: string, summary
       "INSERT INTO admin_audit (id, admin_id, method, path, status, created_at, kind, target_type, target_id, detail) VALUES (?, ?, 'POST', ?, 200, ?, 'help_edit', 'shop', ?, ?)"
     ).bind(newId(), help.adminId, `/shop (help ${area})`, t, help.shopId, text),
   ]);
+  // ร้านที่เปิดแชทอยู่เห็นจุดที่แก้ในการ์ดทันที
+  await teamRoomChanged(env, supportRoom(help.shopId));
 }
 
 type Snap = Record<string, any> | null;

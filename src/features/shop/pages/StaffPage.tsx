@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
-import { usePolling } from "@/lib/polling.ts";
+import { useShopPolling } from "@/features/shop/live.ts";
 import { t } from "@/lib/i18n.ts";
 import { ROLE_LABEL } from "./JoinPage.tsx";
 
@@ -64,7 +64,7 @@ export default function StaffPage({ delivers = false }: { delivers?: boolean }) 
   useEffect(() => {
     load();
   }, [load]);
-  usePolling(load, 30000);
+  useShopPolling(load, 30000);
 
   async function run(fn: () => Promise<unknown>) {
     try {
