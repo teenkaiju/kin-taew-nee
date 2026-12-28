@@ -1,5 +1,6 @@
 import { t } from "@/lib/i18n.ts";
 import { bkkDate, bkkTime, type SlipReason } from "@shared/slip.ts";
+import type { BankCheck } from "@shared/slip-bank.ts";
 import type { SlipCross, SlipTransfer } from "@shared/slip-cross.ts";
 
 /** ผลตรวจสลิปที่เก็บไว้กับออเดอร์ / รายการเติม Token (ของเก่าก่อนมี verdict มีแค่ qr_read) */
@@ -24,6 +25,8 @@ export type StoredSlipCheck = {
   cross?: SlipCross;
   /** วันเวลาโอนบนรูปเทียบกับเวลาที่สั่ง (ร้านเห็นอย่างเดียว) */
   transfer?: SlipTransfer;
+  /** ผลจากธนาคาร (เติม Token และค่าบริการ · แอดมินเห็นอย่างเดียว) */
+  bank?: BankCheck;
 } | null;
 
 const thb = (satang: number) => `${(satang / 100).toLocaleString("th-TH", { maximumFractionDigits: 2 })}฿`;
@@ -98,8 +101,40 @@ export function slipCheckLine(c: StoredSlipCheck, withTime = true): [string, "ok
   return [`! ${[base, ...why].join(" · ")}`, "warn"];
 }
 
+/** ผลจากธนาคาร · null = ไม่ได้ถาม หรือถามไม่ได้ ให้ดูผลของระบบเรา */
+function bankLine(c: NonNullable<StoredSlipCheck>): [string, "ok" | "warn" | "bad"] | null {
+  const b = c.bank;
+  if (!b || b.state === "off") return null;
+  if (b.state === "not_found") return [t("ธนาคารไม่พบรายการโอนนี้ เช็กเงินเข้าก่อนอนุมัติ"), "bad"];
+  if (b.state === "unsupported") return [t("สลิปทรูมันนี่ ตรวจกับธนาคารไม่ได้ เช็กเงินเข้าเอง"), "warn"];
+  if (b.amount == null) return [t("ธนาคารตอบข้อมูลไม่ครบ เช็กเงินเข้าเอง"), "warn"];
+  const real = thb(b.amount);
+  if (b.state === "ok") return [t("✓ ธนาคารยืนยัน {0} เข้าบัญชีถูกต้อง", { 0: real }), "ok"];
+  const why = [
+    b.amount_ok === false && t("ยอดจริง {0} ไม่ตรงกับ {1}", { 0: real, 1: thb(c.amount_expected ?? 0) }),
+    b.payee === "mismatch" && t("เงินไม่ได้เข้าบัญชีรับเงินของเรา"),
+    b.time === "mismatch" && t("เวลาโอนจริงไม่ตรงกับรายการ"),
+    b.payee == null && t("เทียบบัญชีผู้รับไม่ได้"),
+    b.time == null && t("ไม่รู้เวลาโอนจริง"),
+    b.ref_ok === false && t("เลขอ้างอิงไม่ตรงกับธนาคาร"),
+  ].filter(Boolean);
+  if (b.amount_ok) why.unshift(t("ธนาคารพบรายการโอน {0}", { 0: real }));
+  return [`! ${why.join(" · ")}`, b.state === "bad" ? "bad" : "warn"];
+}
+
 /** ผลตรวจสลิปที่จ่ายให้แพลตฟอร์ม (เติม Token และค่าบริการ) สำหรับแอดมิน: มียอดเงินนำหน้า */
 export function platformSlipLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad" | ""] {
+  const bank = c && bankLine(c);
+  if (bank) {
+    // ธนาคารตอบแล้ว ไม่ต้องบอกผลอ่านจากรูป ยกเว้น QR ในรูปไม่ใช่ใบที่ส่งมา
+    const swapped = c!.cross?.ref === "mismatch" ? ` · ${t("เลขอ้างอิงในรูปไม่ตรงกับ QR")}` : "";
+    return [bank[0] + swapped, swapped && bank[1] === "ok" ? "warn" : bank[1]];
+  }
+  const own = ownSlipLine(c);
+  return c?.bank ? [`${own[0]} · ${t("ตรวจกับธนาคารไม่ได้ ใช้ระบบของเราแทน")}`, own[1]] : own;
+}
+
+function ownSlipLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad" | ""] {
   const [raw, tone] = slipCheckLine(c);
   const line = raw.replace(t("ชื่อผู้รับในรูปไม่ตรงกับบัญชีร้าน"), t("ชื่อผู้รับในรูปไม่ตรงกับบัญชีรับเงิน"));
   if (!c || c.duplicate || c.amount_expected == null) return [line, tone];

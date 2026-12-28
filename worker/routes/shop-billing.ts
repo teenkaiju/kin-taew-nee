@@ -16,6 +16,7 @@ import { amountMatches } from "../../shared/slip-amount.ts";
 import { crossBad, crossCheck, transferTime } from "../../shared/slip-cross.ts";
 import { readSlipText } from "../../shared/slip-read.ts";
 import { bkkDate, slipCheck, slipDate, slipDateMatches } from "../../shared/slip.ts";
+import { askBank, bankDecides } from "../services/slip-bank.ts";
 import { claimSlipRef, findSlipOwner, slipRefKeys } from "../services/slip-refs.ts";
 import { seal } from "../lib/vault.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
@@ -253,7 +254,7 @@ billing.post("/tokens/topups/:id/slip", rateLimit("slip", 10, 600), async (c) =>
   const key = `slips/topups/${t.id}/${refKeys.img.replace(/^h:/, "").slice(0, 24)}.${slip.ext}`;
   await putSlip(c.env, key, slip.buf, slip.type);
   const within = at <= t.created_at + TOPUP_QR_TTL + 24 * 3600;
-  const { topup_promptpay_name } = await getSettings(c.env);
+  const { topup_promptpay_id, topup_promptpay_name } = await getSettings(c.env);
   const read = slip.text ? readSlipText(slip.text, { qr: slipQr, payee: topup_promptpay_name, shopName: "" }) : null;
   const text = read?.text ?? { ref: null, to: null, date: null, time: null };
   const due = (t.pay ?? t.amount) * 100;
@@ -262,16 +263,19 @@ billing.post("/tokens/topups/:id/slip", rateLimit("slip", 10, 600), async (c) =>
   const base = slipCheck(slipQr, { late: !within, date });
   const cross = crossCheck(text, { qr: slipQr, image: slip.image, payee: topup_promptpay_name, shopName: "", transfer });
   const odd = crossBad(cross);
-  // เกณฑ์เดียวกับออเดอร์: QR ในรูปจริง ธนาคาร วันเวลา ยอด และไม่ซ้ำ ครบทุกข้อ → เติม Token ทันที แอดมินย้อนได้ภายใน 7 วันถ้าเงินไม่เข้า
+  // ธนาคารยืนยันแล้วเชื่อธนาคาร · ถามไม่ได้ใช้เกณฑ์ของเรา (เหมือนออเดอร์): QR ในรูปจริง ธนาคาร วันเวลา ยอด และไม่ซ้ำ ครบทุกข้อ → เติม Token ทันที แอดมินย้อนได้ภายใน 7 วันถ้าเงินไม่เข้า
   // ข้อไหนไม่ตรงหรืออ่านไม่ได้ = แอดมินตรวจ
   const over = await promoOverused(c.env, t.id);
-  const auto = base.verdict === "pass" && slip.image === "match" && amountOk && !odd && transfer.state === "ok" && !over;
+  const own = base.verdict === "pass" && slip.image === "match" && amountOk && !odd && transfer.state === "ok";
+  const bank = await askBank(c.env, slipQr, { amount: due, from: t.created_at, until: at, promptpay: topup_promptpay_id, name: topup_promptpay_name });
+  const auto = bankDecides(bank, own) && slip.image !== "mismatch" && !over;
   const check = {
     ...base,
     ...(odd || transfer.state !== "ok" ? { verdict: "warn" as const } : {}),
     cross,
     transfer,
     image_qr: slip.image,
+    ...(bank ? { bank } : {}),
     amount_read: read?.amount ?? null,
     amount_expected: due,
     amount_match: read?.amount == null ? null : amountOk,
@@ -281,7 +285,7 @@ billing.post("/tokens/topups/:id/slip", rateLimit("slip", 10, 600), async (c) =>
     ...(auto ? { auto_passed: true } : {}),
   };
   // ไม่บอกร้านว่าข้อไหนไม่ตรง (คนแต่งสลิปจะรู้ว่าต้องแก้อะไร)
-  const { cross: _cross, transfer: _transfer, image_qr: _image, ...shown } = check;
+  const { cross: _cross, transfer: _transfer, image_qr: _image, bank: _bank, ...shown } = check as typeof check & { bank?: unknown };
   await c.env.DB.batch([
     c.env.DB.prepare("UPDATE token_topups SET status = 'pending', slip_key = ?, slip_trans_ref = ?, check_result = ?, slip_uploaded_at = ? WHERE id = ?").bind(
       key,
