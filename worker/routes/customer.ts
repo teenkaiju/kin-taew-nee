@@ -22,15 +22,15 @@ import {
   orderView,
   pickupCode,
 } from "../services/orders.ts";
-import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
+import { takeSlip } from "../services/slip-intake.ts";
 import { bkkDate, bkkTime, slipCheck, slipDate, slipDateMatches } from "../../shared/slip.ts";
 import { amountMatches } from "../../shared/slip-amount.ts";
-import { readSlipText, SLIP_TEXT_MIN } from "../../shared/slip-read.ts";
+import { readSlipText } from "../../shared/slip-read.ts";
 import { crossBad, crossCheck, transferTime } from "../../shared/slip-cross.ts";
 import { listedSql, notSuspendedSql } from "../../shared/shop-hold.ts";
 import { bkkYmd, closureOn, methodsOff, parseClosures, partClosureAt } from "../../shared/closures.ts";
 import { readSlip } from "../services/slip-ocr.ts";
-import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
+import { claimSlipRef, findSlipOwner, slipRefKeys } from "../services/slip-refs.ts";
 import { seal, unseal } from "../lib/vault.ts";
 import { getSlip, isImageBytes, maxSlipBytes, putSlip, thumbKeys } from "../services/storage.ts";
 import { priceSelection } from "../lib/menu-options.ts";
@@ -829,19 +829,9 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
   const { order } = found;
   if (!["pending_payment", "awaiting_slip"].includes(order.status)) return c.json({ error: "ออเดอร์นี้แนบสลิปไม่ได้แล้ว" }, 409);
 
-  const form = await c.req.formData();
-  const file = form.get("file");
-  if (!(file instanceof File)) return c.json({ error: "กรุณาเลือกรูปสลิป" }, 400);
-  if (file.size > maxSlipBytes(c.env)) return c.json({ error: "รูปใหญ่เกินไป" }, 400);
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return c.json({ error: "รองรับเฉพาะรูป JPG, PNG, WEBP" }, 400);
-
-  const buf = await file.arrayBuffer();
-  if (!isImageBytes(buf, file.type)) return c.json({ error: "ไฟล์นี้ไม่ใช่รูป JPG, PNG, WEBP" }, 400);
-  const hash = await sha256Hex(buf);
-  const qrText = String(form.get("qr") ?? "");
-  const slipQr = qrText ? parseSlipQr(qrText) : null;
-  // ต้องอ่าน QR บนสลิปได้ (ใช้ข้อมูล QR เป็นหลักฐานอ้างอิง) — QR ไม่มียอดเงิน ร้านเช็กยอดในแอปธนาคารเอง
-  if (!slipQr) return c.json({ error: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ) แล้วลองใหม่", code: "slip_qr_unreadable" }, 422);
+  const slip = await takeSlip(c.env, await c.req.formData());
+  if ("error" in slip) return c.json({ error: slip.error, ...(slip.code ? { code: slip.code } : {}) }, slip.status);
+  const slipQr = slip.qr;
 
   // วันที่โอน (เฉพาะธนาคารที่ QR บอกวันที่ได้) ต้องตรงกับวันที่สั่ง — กันสลิปเก่า
   const date = slipDate(slipQr, order.created_at);
@@ -852,39 +842,38 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
     );
 
   // กันสลิปซ้ำ: เลขอ้างอิงจาก QR หรือรูปเดิมเป๊ะ
-  const refKeys = await slipRefKeys(c.env, slipQr.transRef, hash);
+  const refKeys = await slipRefKeys(c.env, slipQr.transRef, slip.hash);
   const owner = await findSlipOwner(c.env, refKeys);
   if (owner && owner !== order.id) return c.json({ error: "สลิปนี้ถูกใช้กับออเดอร์อื่นแล้ว" }, 409);
 
   const t = now();
-  const ext = file.type.split("/")[1];
-  const key = `slips/${order.id}/${refKeys.img.replace(/^h:/, "").slice(0, 24)}.${ext}`;
-  await putSlip(c.env, key, buf, file.type);
+  if (!(await claimSlipRef(c.env, refKeys, order.id, t))) return c.json({ error: "สลิปนี้ถูกใช้กับออเดอร์อื่นแล้ว" }, 409);
+  const key = `slips/${order.id}/${refKeys.img.replace(/^h:/, "").slice(0, 24)}.${slip.ext}`;
+  await putSlip(c.env, key, slip.buf, slip.type);
 
   const late = t > order.qr_expires_at;
   // ยอดเงินบนรูปสลิป (QR ไม่มียอด จึงอ่านจากรูป) · อ่านไม่ได้ = null
   // เครื่องลูกค้าอ่านตัวหนังสือมาให้แล้ว (OCR) ก็ไม่ต้องใช้ AI · แอปที่ยังไม่ส่ง text มา = อ่านด้วย Workers AI เหมือนเดิม
-  const seen = form.get("text");
-  const { amount: amountRead, text } =
-    typeof seen === "string" && seen.trim().length >= SLIP_TEXT_MIN
-      ? readSlipText(seen, { qr: slipQr, payee: found.shop.promptpay_name, shopName: found.shop.name })
-      : await readSlip(c.env, buf, file.type);
+  const { amount: amountRead, text } = slip.text
+    ? readSlipText(slip.text, { qr: slipQr, payee: found.shop.promptpay_name, shopName: found.shop.name })
+    : await readSlip(c.env, slip.buf, slip.type);
   const amountOk = amountMatches(amountRead, order.total);
   // เทียบตัวหนังสือบนรูปกับ QR ชื่อบัญชีร้าน และเวลาที่สั่ง: ไม่ตรง = ให้ร้านตรวจเพิ่ม ไม่ปฏิเสธเอง
   // เวลาโอนต้องใกล้กับเวลาที่สั่ง (จับสลิปเก่า) · โอนหรือแนบช้ากว่าอายุ QR แต่เวลายังใกล้ = ไม่เตือน (เจ้าของสั่ง 26 ธ.ค. 2569)
   const transfer = transferTime(text, { orderedAt: order.created_at, sentAt: t });
   const base = slipCheck(slipQr, { late: late && transfer.state !== "ok", date });
-  const cross = crossCheck(text, { qr: slipQr, payee: found.shop.promptpay_name, shopName: found.shop.name, transfer });
+  const cross = crossCheck(text, { qr: slipQr, image: slip.image, payee: found.shop.promptpay_name, shopName: found.shop.name, transfer });
   const odd = crossBad(cross);
-  // ผ่านครบ (อ่าน QR ได้ ธนาคารที่รู้จัก วันที่โอนตรง ไม่ซ้ำ ไม่ช้า ยอดตรง ข้อมูลในรูปไม่ขัดกับ QR) และลูกค้าไม่ได้ถูกตั้งธง → ติดป้าย "สลิปผ่านอัตโนมัติ"
+  // ผ่านครบ (เซิร์ฟเวอร์อ่าน QR ในรูปเองได้ ธนาคารที่รู้จัก วันที่โอนตรง ไม่ซ้ำ ไม่ช้า ยอดตรง ข้อมูลในรูปไม่ขัดกับ QR) และลูกค้าไม่ได้ถูกตั้งธง → ติดป้าย "สลิปผ่านอัตโนมัติ"
   // ร้านยังต้องกด "รับออเดอร์" เองถึงจะเริ่มทำ (เจ้าของตัดสิน 11 ธ.ค.) · ยอดไม่ตรง/อ่านไม่ได้ = ร้านตรวจเอง (12 ธ.ค.)
-  const auto = base.verdict === "pass" && amountOk && !odd && transfer.state === "ok" && !c.var.user!.verify_mode;
+  const auto = base.verdict === "pass" && owner === null && slip.image === "match" && amountOk && !odd && transfer.state === "ok" && !c.var.user!.verify_mode;
   const check = {
     ...base,
     // แอปรุ่นเก่าไม่รู้จัก cross และ transfer: ตั้งเป็น warn ให้ต้องเปิดดูสลิปก่อนรับ
     ...(odd || transfer.state !== "ok" ? { verdict: "warn" as const } : {}),
     cross,
     transfer,
+    image_qr: slip.image,
     amount_read: amountRead,
     amount_expected: order.total,
     amount_match: amountRead == null ? null : amountOk,
@@ -896,7 +885,6 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
   // แนบสลิป = เข้าคิว: ได้เลขคิวต่อจากคิวล่าสุดของร้านวันนี้ (แนบซ้ำใช้เลขเดิม)
   const day = bkkDay(t);
   await c.env.DB.batch([
-    saveSlipRef(c.env, refKeys, order.id, t),
     ...(order.queue_no == null ? [bumpQueue(c.env, order.shop_id, t)] : []),
     c.env.DB.prepare(
       `UPDATE orders SET status = ?, paid_at = ?, slip_key = ?, slip_trans_ref = ?, slip_bank = ?, slip_uploaded_at = ?,
@@ -930,7 +918,7 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
   if (auto && !order.slip_check?.includes('"auto_passed":true'))
     c.executionCtx.waitUntil(notify(c.env, order.customer_id, slipPassedNote(found.shop.name, order.code, order.id, order.total), { push: false }));
   // ไม่บอกลูกค้าว่าข้อไหนไม่ตรง (คนแต่งสลิปจะรู้ว่าต้องแก้อะไร)
-  const { cross: _cross, transfer: _transfer, ...shown } = check;
+  const { cross: _cross, transfer: _transfer, image_qr: _image, ...shown } = check;
   return c.json({ ok: true, check: shown, status: "slip_review" });
 });
 

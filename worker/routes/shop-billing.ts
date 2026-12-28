@@ -1,4 +1,5 @@
 /** ร้านค้า: Token (เติม/สมุดบัญชี), ค่าแพลตฟอร์ม, โฆษณา — mount ที่ /shop */
+import { rateLimit } from "../services/ratelimit.ts";
 import { Hono, type Context } from "hono";
 import { renderSVG } from "uqr";
 import type { AppEnv } from "../types.ts";
@@ -10,9 +11,12 @@ import { activeBanners, adMinDailyBudget, bannerSlotsUsed, bannerStats, bookBann
 import { bkkDay, bkkMonth, monthStart, nextMonth, prevMonth } from "../lib/bkk-time.ts";
 import { feeForMonth, isFreeMonth, platformTier } from "../lib/platform-fee.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
-import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
+import { takeSlip } from "../services/slip-intake.ts";
+import { amountMatches } from "../../shared/slip-amount.ts";
+import { crossBad, crossCheck, transferTime } from "../../shared/slip-cross.ts";
+import { readSlipText } from "../../shared/slip-read.ts";
 import { bkkDate, slipCheck, slipDate, slipDateMatches } from "../../shared/slip.ts";
-import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
+import { claimSlipRef, findSlipOwner, slipRefKeys } from "../services/slip-refs.ts";
 import { seal } from "../lib/vault.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
 import { approveTopup, type PlatformFee } from "../services/billing.ts";
@@ -207,9 +211,16 @@ billing.post("/tokens/topups", async (c) => {
 async function myTopup(c: Context<AppEnv>) {
   const s = await approvedShop(c);
   if (!s) return null;
-  return c.env.DB.prepare("SELECT * FROM token_topups WHERE id = ? AND shop_id = ?")
-    .bind(c.req.param("id"), s.id)
-    .first<{ id: string; shop_id: string; amount: number; qr_payload: string; status: string; created_at: number; slip_key: string | null }>();
+  return c.env.DB.prepare("SELECT * FROM token_topups WHERE id = ? AND shop_id = ?").bind(c.req.param("id"), s.id).first<{
+    id: string;
+    shop_id: string;
+    amount: number;
+    pay: number | null;
+    qr_payload: string;
+    status: string;
+    created_at: number;
+    slip_key: string | null;
+  }>();
 }
 
 billing.get("/tokens/topups/:id/qr.svg", async (c) => {
@@ -219,21 +230,13 @@ billing.get("/tokens/topups/:id/qr.svg", async (c) => {
   return c.body(renderSVG(t.qr_payload, { ecc: "M", border: 2 }), 200, { "Content-Type": "image/svg+xml", "Cache-Control": "private, no-store" });
 });
 
-billing.post("/tokens/topups/:id/slip", async (c) => {
+billing.post("/tokens/topups/:id/slip", rateLimit("slip", 10, 600), async (c) => {
   const t = await myTopup(c);
   if (!t) return c.json({ error: "ไม่พบรายการเติม" }, 404);
   if (!["awaiting_slip", "pending"].includes(t.status)) return c.json({ error: "รายการนี้แนบสลิปไม่ได้แล้ว" }, 409);
-  const form = await c.req.formData();
-  const file = form.get("file");
-  if (!(file instanceof File)) return c.json({ error: "กรุณาเลือกรูปสลิป" }, 400);
-  if (file.size > maxSlipBytes(c.env)) return c.json({ error: "รูปใหญ่เกินไป" }, 400);
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return c.json({ error: "รองรับเฉพาะรูป JPG, PNG, WEBP" }, 400);
-  const buf = await file.arrayBuffer();
-  if (!isImageBytes(buf, file.type)) return c.json({ error: "ไฟล์นี้ไม่ใช่รูป JPG, PNG, WEBP" }, 400);
-  const hash = await sha256Hex(buf);
-  const qrText = String(form.get("qr") ?? "");
-  const slipQr = qrText ? parseSlipQr(qrText) : null;
-  if (!slipQr) return c.json({ error: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ) แล้วลองใหม่", code: "slip_qr_unreadable" }, 422);
+  const slip = await takeSlip(c.env, await c.req.formData());
+  if ("error" in slip) return c.json({ error: slip.error, ...(slip.code ? { code: slip.code } : {}) }, slip.status);
+  const slipQr = slip.qr;
   // วันที่โอน (เฉพาะธนาคารที่ QR บอกวันที่ได้) ต้องตรงกับวันที่สร้างรายการเติม — กันสลิปเก่า
   const date = slipDate(slipQr, t.created_at);
   if (date && !slipDateMatches(date, t.created_at, t.created_at + TOPUP_QR_TTL + 2 * 3600))
@@ -242,21 +245,44 @@ billing.post("/tokens/topups/:id/slip", async (c) => {
       422
     );
   const ref = `topup:${t.id}`;
-  const refKeys = await slipRefKeys(c.env, slipQr.transRef, hash);
+  const refKeys = await slipRefKeys(c.env, slipQr.transRef, slip.hash);
   const owner = await findSlipOwner(c.env, refKeys);
   if (owner && owner !== ref) return c.json({ error: "สลิปนี้เคยใช้แล้ว" }, 409);
   const at = now();
-  const key = `slips/topups/${t.id}/${refKeys.img.replace(/^h:/, "").slice(0, 24)}.${file.type.split("/")[1]}`;
-  await putSlip(c.env, key, buf, file.type);
-  // ตรวจจาก QR บนสลิป: CRC ถูก + ธนาคารไทยที่รู้จัก + เลขอ้างอิงไม่ซ้ำ + แนบภายในเวลา QR (ยอดเงินแอดมินเช็กในแอปธนาคาร)
+  if (!(await claimSlipRef(c.env, refKeys, ref, at))) return c.json({ error: "สลิปนี้เคยใช้แล้ว" }, 409);
+  const key = `slips/topups/${t.id}/${refKeys.img.replace(/^h:/, "").slice(0, 24)}.${slip.ext}`;
+  await putSlip(c.env, key, slip.buf, slip.type);
   const within = at <= t.created_at + TOPUP_QR_TTL + 24 * 3600;
+  const { topup_promptpay_name } = await getSettings(c.env);
+  const read = slip.text ? readSlipText(slip.text, { qr: slipQr, payee: topup_promptpay_name, shopName: "" }) : null;
+  const text = read?.text ?? { ref: null, to: null, date: null, time: null };
+  const due = (t.pay ?? t.amount) * 100;
+  const amountOk = amountMatches(read?.amount ?? null, due);
+  const transfer = transferTime(text, { orderedAt: t.created_at, sentAt: at });
   const base = slipCheck(slipQr, { late: !within, date });
-  // ผ่านครบ (อ่าน QR ได้ ธนาคารที่รู้จัก วันที่ตรง ไม่ซ้ำ ไม่ช้า) → เติม Token ทันที แอดมินย้อนได้ภายใน 7 วันถ้าเงินไม่เข้า
+  const cross = crossCheck(text, { qr: slipQr, image: slip.image, payee: topup_promptpay_name, shopName: "", transfer });
+  const odd = crossBad(cross);
+  // เกณฑ์เดียวกับออเดอร์: QR ในรูปจริง ธนาคาร วันเวลา ยอด และไม่ซ้ำ ครบทุกข้อ → เติม Token ทันที แอดมินย้อนได้ภายใน 7 วันถ้าเงินไม่เข้า
+  // ข้อไหนไม่ตรงหรืออ่านไม่ได้ = แอดมินตรวจ
   const over = await promoOverused(c.env, t.id);
-  const auto = base.verdict === "pass" && !over;
-  const check = { ...base, ...(over ? { promo_over: true } : {}), duplicate: false, within_qr_time: within, ...(auto ? { auto_passed: true } : {}) };
+  const auto = base.verdict === "pass" && slip.image === "match" && amountOk && !odd && transfer.state === "ok" && !over;
+  const check = {
+    ...base,
+    ...(odd || transfer.state !== "ok" ? { verdict: "warn" as const } : {}),
+    cross,
+    transfer,
+    image_qr: slip.image,
+    amount_read: read?.amount ?? null,
+    amount_expected: due,
+    amount_match: read?.amount == null ? null : amountOk,
+    ...(over ? { promo_over: true } : {}),
+    duplicate: false,
+    within_qr_time: within,
+    ...(auto ? { auto_passed: true } : {}),
+  };
+  // ไม่บอกร้านว่าข้อไหนไม่ตรง (คนแต่งสลิปจะรู้ว่าต้องแก้อะไร)
+  const { cross: _cross, transfer: _transfer, image_qr: _image, ...shown } = check;
   await c.env.DB.batch([
-    saveSlipRef(c.env, refKeys, ref, at),
     c.env.DB.prepare("UPDATE token_topups SET status = 'pending', slip_key = ?, slip_trans_ref = ?, check_result = ?, slip_uploaded_at = ? WHERE id = ?").bind(
       key,
       await seal(c.env, slipQr.transRef),
@@ -267,7 +293,7 @@ billing.post("/tokens/topups/:id/slip", async (c) => {
   ]);
   if (auto) {
     const r = await approveTopup(c.env, t.id, "เติม Token (สลิปผ่านอัตโนมัติ)");
-    if (r) return c.json({ ok: true, check, approved: true, fees_paid: 0 });
+    if (r) return c.json({ ok: true, check: shown, approved: true, fees_paid: 0 });
   }
   // แจ้งครั้งแรกที่แนบเท่านั้น (แนบใหม่ซ้ำไม่แจ้งอีก)
   if (t.status === "awaiting_slip")
@@ -283,7 +309,7 @@ billing.post("/tokens/topups/:id/slip", async (c) => {
         { shopId: t.shop_id }
       )
     );
-  return c.json({ ok: true, check });
+  return c.json({ ok: true, check: shown });
 });
 
 billing.get("/tokens/topups/:id/slip", async (c) => {

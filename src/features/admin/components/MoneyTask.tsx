@@ -5,7 +5,7 @@ import { api } from "@/lib/api.ts";
 import { ErrorBox } from "@/components/ui.tsx";
 import { Loading } from "./Skeleton.tsx";
 import { locale, t } from "@/lib/i18n.ts";
-import { slipCheckLine, toneColor } from "@/lib/slip-check.ts";
+import { platformSlipLine, toneColor } from "@/lib/slip-check.ts";
 import { toast } from "@/lib/motion.tsx";
 import { askFeePaid, askFeeReject, askTopupReject } from "../lib/money-ask.ts";
 import { whenTH } from "../lib/format.ts";
@@ -45,7 +45,7 @@ export function MoneyTask({ kind, id, onDone }: { kind: "topup" | "bill"; id: st
   const amount = topup ? topup.amount : bill!.fee;
   // บาทที่ต้องเข้าบัญชี (มีส่วนลดเติม Token = น้อยกว่าจำนวน Token)
   const pay = topup ? topup.pay : amount;
-  const [label, tone] = topup ? slipCheckLine(topup.check) : [null, "ok" as const];
+  const [label, tone] = topup ? platformSlipLine(topup.check) : [null, "ok" as const];
   const slip = topup ? `/api/admin/topups/${id}/slip` : `/api/admin/fees/${id}/slip`;
 
   return (

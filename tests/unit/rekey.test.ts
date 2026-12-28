@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { makeD1 } from "./helpers/d1.ts";
 import { blindIndex, isOldBytes, seal, sealBytes, unseal, unsealBytes } from "../../worker/lib/vault.ts";
 import { rekeyState, runRekey } from "../../worker/services/rekey.ts";
-import { findSlipOwner, saveSlipRef, slipRefKeys } from "../../worker/services/slip-refs.ts";
+import { claimSlipRef, findSlipOwner, slipRefKeys } from "../../worker/services/slip-refs.ts";
 import { encryptLegacy } from "../../worker/services/cleanup.ts";
 
 const K1 = Buffer.alloc(32, 1).toString("base64");
@@ -107,7 +107,7 @@ test("ข้อมูลที่กุญแจเก่าเปิดไม�
 
 test("สลิปที่เคยใช้ยังใช้ซ้ำไม่ได้ ทั้งก่อน ระหว่าง และหลังลบกุญแจเก่า", async () => {
   const { env } = await setup();
-  await saveSlipRef(env, await slipRefKeys(env, "REF1", "hash1"), "topup:t1", 1).run();
+  assert.ok(await claimSlipRef(env, await slipRefKeys(env, "REF1", "hash1"), "topup:t1", 1));
   env.DATA_KEY_2 = K2;
   assert.equal(await findSlipOwner(env, await slipRefKeys(env, "REF1", "อื่น")), "topup:t1");
   await finish(env);
@@ -115,8 +115,14 @@ test("สลิปที่เคยใช้ยังใช้ซ้ำไม�
   assert.equal(await findSlipOwner(only, await slipRefKeys(only, "REF1", "อื่น")), "topup:t1");
   assert.equal(await findSlipOwner(only, await slipRefKeys(only, null, "hash1")), "topup:t1");
   assert.equal(await findSlipOwner(only, await slipRefKeys(only, "REF2", "hash2")), null);
-  await saveSlipRef(only, await slipRefKeys(only, "REF2", "hash2"), "o2", 1).run();
+  assert.ok(await claimSlipRef(only, await slipRefKeys(only, "REF2", "hash2"), "o2", 1));
   assert.equal(await findSlipOwner(only, await slipRefKeys(only, "REF2", "x")), "o2");
+  // จองพร้อมกันสองรายการ ได้แค่รายการเดียว · รูปเดิมแต่เลขอื่นก็ไม่ได้ · รายการเดิมจองซ้ำได้
+  const same = await slipRefKeys(only, "REF3", "hash3");
+  const both = await Promise.all(["o3", "o4"].map((o) => claimSlipRef(only, same, o, 1)));
+  assert.equal(both.filter(Boolean).length, 1);
+  assert.equal(await claimSlipRef(only, same, both[0] ? "o3" : "o4", 2), true);
+  assert.equal(await claimSlipRef(only, await slipRefKeys(only, "REF4", "hash3"), "o5", 1), false);
   assert.notEqual(await blindIndex(only, "a"), await blindIndex({ DATA_KEY: K1 }, "a"));
 });
 

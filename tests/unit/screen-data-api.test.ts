@@ -2,6 +2,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { makeD1 } from "./helpers/d1.ts";
+import { fakeSlipReader } from "./helpers/slip-reader.ts";
 import worker from "../../worker/index.ts";
 import { crc16, tlv } from "../../worker/lib/emv.ts";
 import { bkkDate } from "../../shared/slip.ts";
@@ -31,6 +32,7 @@ beforeEach(() => {
     ROAD_FACTOR: "1.3",
     ASSETS: { fetch: async () => new Response("asset") },
     SLIPS: { put: async (k: string, v: ArrayBuffer) => void files.set(k, v), get: async () => null },
+    SLIP_QR: fakeSlipReader(() => inImage),
     AI: { run: async () => ({ response: JSON.stringify({ amount: 50, date: bkkNow().slice(0, 10), time: bkkNow().slice(11, 16) }) }) },
   };
 });
@@ -179,11 +181,13 @@ test("แชททีมงาน: ลูกค้าทัก → แอดม�
   assert.deepEqual({ ...audit[0] }, { kind: "support", target_type: "user", target_id: p.cust.id });
 });
 
+let inImage: string | null = null;
 function slipForm(ref: string) {
   const body = tlv("00", tlv("00", "000001") + tlv("01", "014") + tlv("02", ref)) + tlv("51", "TH") + "9104";
   const f = new FormData();
   f.append("file", new File([new Uint8Array([137, 80, 78, 71, ...new TextEncoder().encode(ref)])], "slip.png", { type: "image/png" }));
-  f.append("qr", body + crc16(body));
+  inImage = body + crc16(body);
+  f.append("qr", inImage);
   return f;
 }
 
