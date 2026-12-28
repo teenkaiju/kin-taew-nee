@@ -305,7 +305,6 @@ struct SlipCheck: Decodable, Hashable {
 
 extension [ShopOrder] {
     /// เตือนก่อนรับหลายใบพร้อมกัน: ยอดรวมที่ต้องเห็นในแอปธนาคาร
-    var bankOK: Bool { slipCheck?.bank?.state == "ok" }
     var moneyAsk: String? {
         let paid = filter { $0.moneyAsk != nil }
         guard paid.count > 1 else { return paid.first?.moneyAsk }
@@ -362,6 +361,8 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
     /// ยอด 0 บาท: ไม่มีสลิป ไม่มีเงินให้คืน
     var free: Bool { total == 0 }
     /// สลิปบอกแค่ว่ารูปถูก ไม่ได้บอกว่าเงินเข้า: เตือนทุกใบที่มีเงินก่อนกดรับ
+    /// ธนาคารยืนยันสลิปแล้ว
+    var bankOK: Bool { slipCheck?.bank?.state == "ok" }
     var moneyAsk: String? {
         guard status == "slip_review", !free, !payshop else { return nil }
         if bankOK, let b = slipCheck?.bankLine { return b.0 }
