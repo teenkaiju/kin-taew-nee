@@ -59,6 +59,7 @@ import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.MenuResponse
 import com.kintaewnee.shop.api.ShopOrder
+import com.kintaewnee.shop.api.moneyAsk
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Chime
 import com.kintaewnee.shop.store.Feedback
