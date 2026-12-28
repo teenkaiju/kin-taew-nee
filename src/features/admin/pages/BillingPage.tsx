@@ -13,7 +13,7 @@ import { TokenPromos } from "../components/TokenPromos.tsx";
 import { AdjustTokens } from "../components/AdjustTokens.tsx";
 import { askFeePaid, askFeeReject, askTopupReject } from "../lib/money-ask.ts";
 import { giftText, SignupCard } from "@/features/shop/components/SignupCard.tsx";
-import { slipCheckLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
+import { platformSlipLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
 
 export type BillingSettings = {
   topup_promptpay_id: string;
@@ -157,7 +157,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
                 </thead>
                 <tbody>
                   {topups.map((tp) => {
-                    const [label, tone] = slipCheckLine(tp.check);
+                    const [label, tone] = platformSlipLine(tp.check);
                     const auto = tp.status === "approved";
                     return (
                       <tr key={tp.id} className={leaving[tp.id] ? "an-out-right" : undefined}>

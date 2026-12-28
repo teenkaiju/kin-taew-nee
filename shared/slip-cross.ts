@@ -140,9 +140,14 @@ const TIME_MARK = { ok: "match", far: "mismatch", unread: null } as const;
 
 export function crossCheck(
   read: SlipText,
-  o: { qr: { bankCode: string; transRef: string }; payee: string; shopName: string; transfer: SlipTransfer }
+  o: { qr: { bankCode: string; transRef: string }; image?: "match" | "mismatch" | "unread"; payee: string; shopName: string; transfer: SlipTransfer }
 ): SlipCross {
-  return { ref: refMark(read.ref, o.qr), payee: payeeMark(read.to, o.payee, o.shopName), time: TIME_MARK[o.transfer.state] };
+  // QR ในรูปไม่ใช่ใบที่แอปส่งมา = มีคนแก้ข้อมูลก่อนส่ง
+  return {
+    ref: o.image === "mismatch" ? "mismatch" : refMark(read.ref, o.qr),
+    payee: payeeMark(read.to, o.payee, o.shopName),
+    time: TIME_MARK[o.transfer.state],
+  };
 }
 
 export const crossBad = (c: SlipCross | null | undefined) => !!c && (c.ref === "mismatch" || c.payee === "mismatch" || c.time === "mismatch");

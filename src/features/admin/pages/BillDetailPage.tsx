@@ -7,7 +7,7 @@ import { ErrorBox } from "@/components/ui.tsx";
 import { Loading } from "../components/Skeleton.tsx";
 import { locale, t } from "@/lib/i18n.ts";
 import { toast } from "@/lib/motion.tsx";
-import { slipCheckLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
+import { platformSlipLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
 import { Icon } from "../components/AdminLayout.tsx";
 import { ask } from "../components/Ask.tsx";
 import { askFeePaid, askFeeReject } from "../lib/money-ask.ts";
@@ -87,7 +87,7 @@ export default function BillDetailPage({ id }: { id: string }) {
       setBusy(false);
     }
   }
-  const [check, checkTone] = b.check ? slipCheckLine(b.check) : [null, "ok" as const];
+  const [check, checkTone] = b.check ? platformSlipLine(b.check) : [null, "ok" as const];
   return (
     <>
       {back}

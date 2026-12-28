@@ -84,6 +84,7 @@ export function customerOrderView(o: Order) {
   const v = orderView(o);
   if (v.slip_check) {
     delete v.slip_check.cross;
+    delete v.slip_check.image_qr;
     delete v.slip_check.transfer;
   }
   return v;

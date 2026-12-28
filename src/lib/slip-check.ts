@@ -98,6 +98,17 @@ export function slipCheckLine(c: StoredSlipCheck, withTime = true): [string, "ok
   return [`! ${[base, ...why].join(" · ")}`, "warn"];
 }
 
+/** ผลตรวจสลิปที่จ่ายให้แพลตฟอร์ม (เติม Token และค่าบริการ) สำหรับแอดมิน: มียอดเงินนำหน้า */
+export function platformSlipLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad" | ""] {
+  const [raw, tone] = slipCheckLine(c);
+  const line = raw.replace(t("ชื่อผู้รับในรูปไม่ตรงกับบัญชีร้าน"), t("ชื่อผู้รับในรูปไม่ตรงกับบัญชีรับเงิน"));
+  if (!c || c.duplicate || c.amount_expected == null) return [line, tone];
+  if (c.amount_match) return [`${line} · ${t("ยอดในสลิป {0} ตรง", { 0: thb(c.amount_read!) })}`, tone];
+  const amount =
+    c.amount_read == null ? t("อ่านยอดในสลิปไม่ได้ เช็กยอดในแอปธนาคาร") : t("ยอดในสลิป {0} ไม่ตรงกับ {1}", { 0: thb(c.amount_read), 1: thb(c.amount_expected) });
+  return [`! ${amount} · ${line.replace(/^[✓!] /, "")}`, c.amount_read == null ? "warn" : "bad"];
+}
+
 const MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 
 /** "2026-12-10" → "10 ธ.ค." (แปลชื่อเดือนตามภาษาที่เลือก) */

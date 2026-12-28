@@ -6,6 +6,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { makeD1 } from "./helpers/d1.ts";
+import { fakeSlipReader } from "./helpers/slip-reader.ts";
 import worker from "../../worker/index.ts";
 import { crc16, tlv } from "../../worker/lib/emv.ts";
 import { bkkDate } from "../../shared/slip.ts";
@@ -48,6 +49,8 @@ const printed = (ago: number) => {
   return { date: s.slice(0, 10), time: s.slice(11, 16) };
 };
 let aiRuns = 0;
+/** QR ที่อยู่ในรูปจริง (ปกติใบเดียวกับที่แอปส่ง) */
+let inImage: string | null = null;
 const fakeAI = {
   async run() {
     aiRuns++;
@@ -72,6 +75,7 @@ beforeEach(() => {
     ASSETS: { fetch: async () => new Response("asset") },
     SLIPS: fakeR2(),
     AI: fakeAI,
+    SLIP_QR: fakeSlipReader(() => inImage),
   };
 });
 
@@ -127,9 +131,11 @@ async function setup(opts: { flagged?: boolean } = {}) {
   return { shop, cust, id, t };
 }
 
-function slipForm(qr: string) {
+let shot = 0;
+function slipForm(qr: string, real: string | null = qr) {
+  inImage = real;
   const form = new FormData();
-  form.append("file", new File([new Uint8Array([137, 80, 78, 71, orderN, ipN])], "slip.png", { type: "image/png" }));
+  form.append("file", new File([new Uint8Array([137, 80, 78, 71, orderN, ipN, ++shot])], "slip.png", { type: "image/png" }));
   form.append("qr", qr);
   return form;
 }
@@ -327,4 +333,55 @@ test("อ่านเวลาโอนไม่ได้ → รอร้าน
   assert.equal(check.cross.time, null);
   assert.equal(check.verdict, "warn");
   assert.equal(check.auto_passed, undefined);
+});
+
+test("แอปส่ง QR คนละใบกับในรูป → เชื่อรูป เตือนร้าน และกันซ้ำด้วยเลขในรูป", async () => {
+  const s = await setup();
+  const real = slipPayload("014", scbRef(bkkDate(s.t), "RR"));
+  const r = await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("014", scbRef(bkkDate(s.t), "FK")), real));
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal((r.json.check as Record<string, unknown>).image_qr, undefined);
+  const check = JSON.parse(orderRow(s.id).slip_check);
+  assert.equal(check.cross.ref, "mismatch");
+  assert.equal(check.verdict, "warn");
+  assert.equal(check.auto_passed, undefined);
+  const mine = await req("GET", `/api/orders/${s.id}`, s.cust.token);
+  assert.equal((mine.json.order as { slip_check: Record<string, unknown> }).slip_check.image_qr, undefined);
+  // เปลี่ยนเลขที่แอปส่งแล้วใช้รูปเดิมกับอีกออเดอร์
+  raw
+    .prepare(
+      "INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, total, qr_payload, qr_expires_at, created_at, updated_at) VALUES ('again', 'AG', 's1', ?, 'pickup', 'pending_payment', 5000, 5000, 'x', ?, ?, ?)"
+    )
+    .run(s.cust.id, s.t + 900, s.t, s.t);
+  assert.equal((await req("POST", "/api/orders/again/slip", s.cust.token, slipForm(slipPayload("014", scbRef(bkkDate(s.t), "F2")), real))).status, 409);
+});
+
+test("เซิร์ฟเวอร์อ่าน QR ในรูปไม่ออก → ยังส่งได้ แต่ไม่ผ่านอัตโนมัติ", async () => {
+  const s = await setup();
+  const r = await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("014", scbRef(bkkDate(s.t), "UN")), null));
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(JSON.parse(orderRow(s.id).slip_check).auto_passed, undefined);
+});
+
+test("เติม Token: ยอดบนสลิปต้องตรงจึงเติมเอง · โอน 1 บาทแล้วเติม 1,000 ไม่ได้", async () => {
+  const s = await setup();
+  const send = async (id: string, tail: string, baht: string | null, real?: string | null) => {
+    raw
+      .prepare(
+        "INSERT INTO token_topups (id, shop_id, amount, pay, bonus, qr_payload, status, created_at) VALUES (?, 's1', 1000, 900, 0, 'x', 'awaiting_slip', ?)"
+      )
+      .run(id, s.t);
+    const ref = scbRef(bkkDate(s.t), tail);
+    const form = real === undefined ? slipForm(slipPayload("014", ref)) : slipForm(slipPayload("014", ref), real);
+    const when = printed(0);
+    if (baht) form.append("text", `โอนเงินสำเร็จ\n${when.date} ${when.time}\nรหัสอ้างอิง: ${ref}\nจำนวนเงิน ${baht}\nค่าธรรมเนียม 0.00`);
+    const r = await req("POST", `/api/shop/tokens/topups/${id}/slip`, s.shop.token, form);
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.equal((r.json.check as Record<string, unknown>).cross, undefined);
+    return (raw.prepare("SELECT status FROM token_topups WHERE id = ?").get(id) as { status: string }).status;
+  };
+  assert.equal(await send("t1", "T1", "1.00"), "pending");
+  assert.equal(await send("t2", "T2", null), "pending", "อ่านยอดไม่ได้ = แอดมินตรวจ");
+  assert.equal(await send("t3", "T3", "900.00", null), "pending", "อ่าน QR ในรูปไม่ออก = แอดมินตรวจ");
+  assert.equal(await send("t4", "T4", "900.00"), "approved");
 });

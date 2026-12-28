@@ -4,3 +4,4 @@
  */
 export { default } from "./index.ts";
 export { ChatRoom } from "./do/chat-room.ts";
+export { SlipReader } from "./do/slip-reader.ts";

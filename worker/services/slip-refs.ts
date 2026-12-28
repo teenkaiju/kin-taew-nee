@@ -34,6 +34,17 @@ export async function findSlipOwner(env: Env, k: Awaited<ReturnType<typeof slipR
   return row?.order_id ?? null;
 }
 
-export function saveSlipRef(env: Env, k: Awaited<ReturnType<typeof slipRefKeys>>, owner: string, t: number) {
-  return env.DB.prepare("INSERT OR REPLACE INTO slip_refs (trans_ref, order_id, image_hash, created_at) VALUES (?, ?, ?, ?)").bind(k.ref, owner, k.img, t);
+/**
+ * จองสลิปให้รายการนี้ในคำสั่งเดียว · false = รายการอื่นจองไปก่อนแล้ว
+ * ตรวจด้วย findSlipOwner อย่างเดียวไม่พอ: แนบสลิปใบเดียวกันสองรายการพร้อมกันจะผ่านทั้งคู่
+ */
+export async function claimSlipRef(env: Env, k: Awaited<ReturnType<typeof slipRefKeys>>, owner: string, t: number): Promise<boolean> {
+  const r = await env.DB.prepare(
+    `INSERT INTO slip_refs (trans_ref, order_id, image_hash, created_at)
+     SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM slip_refs WHERE image_hash = ? AND order_id <> ?)
+     ON CONFLICT(trans_ref) DO UPDATE SET image_hash = excluded.image_hash, created_at = excluded.created_at WHERE slip_refs.order_id = excluded.order_id`
+  )
+    .bind(k.ref, owner, k.img, t, k.img, owner)
+    .run();
+  return r.meta.changes > 0;
 }
