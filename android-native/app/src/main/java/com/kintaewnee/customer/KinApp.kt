@@ -10,6 +10,7 @@ import com.kintaewnee.customer.store.CartStore
 import com.kintaewnee.customer.store.FavoritesStore
 import com.kintaewnee.customer.store.Funnel
 import com.kintaewnee.customer.store.LocationStore
+import com.kintaewnee.customer.store.Outbox
 import com.kintaewnee.customer.store.Push
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +48,7 @@ class KinApp : Application() {
         }
         Push.init(this)
         AppState.init(this)
+        Outbox.init(this, AppState.scope)
         Ads.init(this)
         Funnel.init(this)
         com.kintaewnee.customer.store.AppPrefs.init(this)

@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -191,6 +192,34 @@ object Api {
         }
     }
 
+    // MARK: ส่งข้อความแชท
+
+    @Serializable
+    data class Said(val id: String = "", val createdAt: Long? = null)
+
+    /** ข้อความแชทรอคำตอบไม่นาน แล้วลองใหม่ด้วยรหัสเดิม (ค่าปกติของแอปรอได้ถึง 30–60 วินาที) */
+    private val chatHttp by lazy { http.newBuilder().callTimeout(15, TimeUnit.SECONDS).build() }
+    private val photoHttp by lazy { http.newBuilder().callTimeout(60, TimeUnit.SECONDS).build() }
+
+    /** key = รหัสที่แอปตั้งให้ข้อความ · attempt = ครั้งที่ลอง · เซิร์ฟเวอร์ใช้กันข้อความซ้ำ (worker/lib/send-once.ts) */
+    suspend fun say(path: String, body: Map<String, Any?>, key: String, attempt: Int): Said =
+        chat(chatHttp, path, toJson(body).toString().toRequestBody("application/json".toMediaType()), key, attempt)
+
+    suspend fun sayPhoto(path: String, file: Encoded, key: String, attempt: Int): Said =
+        chat(photoHttp, path, MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file", "photo.${file.ext}", file.data.toRequestBody(file.mime.toMediaType())).build(), key, attempt)
+
+    private suspend fun chat(client: OkHttpClient, path: String, body: RequestBody, key: String, attempt: Int): Said {
+        val build = { token: String? ->
+            Request.Builder().url(url(path)).post(body).header("X-Send-Id", key).header("X-Send-Try", attempt.toString())
+                .apply { if (token != null) header("Authorization", "Bearer $token") }.build()
+        }
+        return perform(build, client) { res ->
+            val text = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw error(res.code, text)
+            json.decodeFromString(Said.serializer(), text)
+        }
+    }
+
     // MARK: ภายใน
 
     fun url(path: String) = Config.apiBase + path
@@ -227,14 +256,14 @@ object Api {
     }
 
     /** ส่งคำขอและอ่านคำตอบบน IO ทั้งคู่ · อ่าน body บนเธรดหลักจะพังเมื่อข้อมูลยังมาไม่ครบ (NetworkOnMainThread) และทำให้จอกระตุก */
-    private suspend fun <R> perform(build: (String?) -> Request, read: (Response) -> R): R = withContext(Dispatchers.IO) {
+    private suspend fun <R> perform(build: (String?) -> Request, client: OkHttpClient = http, read: (Response) -> R): R = withContext(Dispatchers.IO) {
         val token = tokens.validAccessToken()
         try {
-            var res = http.newCall(build(token)).execute()
+            var res = client.newCall(build(token)).execute()
             if (res.code == 401 && token != null && codeOf(res.peekBody(4096).string()) == "invalid_token") {
                 tokens.refresh(force = true)?.let { fresh ->
                     res.close()
-                    res = http.newCall(build(fresh)).execute()
+                    res = client.newCall(build(fresh)).execute()
                 }
             }
             res.use(read)

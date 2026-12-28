@@ -118,6 +118,7 @@ import com.kintaewnee.customer.api.ShareableResponse
 import com.kintaewnee.customer.api.ShopDetail
 import com.kintaewnee.customer.store.ImageEncoder
 import com.kintaewnee.customer.store.OrderWords
+import com.kintaewnee.customer.store.Outbox
 import com.kintaewnee.customer.store.QrImage
 import com.kintaewnee.customer.store.Safety
 import com.kintaewnee.customer.store.Sounds
@@ -159,9 +160,6 @@ private fun quickReplies(method: String?) = when (method) {
     "dinein" -> listOf("ขอน้ำเปล่า", "ขอช้อนส้อม", "ขอไม่ใส่ผัก", "ขอบคุณ")
     else -> listOf("ถึงหน้าร้านแล้ว", "ขอบคุณ", "อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม")
 }
-
-/** ข้อความที่ส่งไม่ถึง (เน็ตหลุด = รอส่งเอง · อื่น ๆ = แตะส่งใหม่) */
-private data class FailedText(val key: Long, val body: String, val at: Long, val waiting: Boolean)
 
 /** ข้อความ + บรรทัดสถานะ เรียงตามเวลา */
 private sealed interface ChatItem {
@@ -206,10 +204,10 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
     var open by remember { mutableStateOf(true) }
     var note by remember { mutableStateOf<String?>(null) }
     var blocked by remember { mutableStateOf(false) }
-    var text by remember { mutableStateOf("") }
+    val path = "/orders/$id/messages"
+    var text by rememberDraft(path)
+    val pending = Outbox.pending(path)
     var error by remember { mutableStateOf<String?>(null) }
-    var sending by remember { mutableStateOf(false) }
-    var sendingPhoto by remember { mutableStateOf(false) }
     var showAttach by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<ChatSheet?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -224,34 +222,47 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
     var muted by remember { mutableStateOf(false) }
     var events by remember { mutableStateOf<List<ChatEvent>>(emptyList()) }
     var deletesAt by remember { mutableStateOf<Long?>(null) }
-    var failed by remember { mutableStateOf<List<FailedText>>(emptyList()) }
+    // โหลดรอบแรกของการเปิดห้องครั้งนี้แล้ว
+    var opened by remember { mutableStateOf(false) }
     var typingSentAt by remember { mutableStateOf(0L) }
     var typingUntil by remember { mutableStateOf(0L) }
-    val online by rememberOnline()
+    val online = Outbox.online
     // สายเรียลไทม์ (docs/CHAT-REALTIME.md) · ต่อไม่ได้ = ดึงแบบเดิม
     val live = remember { ChatSocket(scope) }
     val gate = remember { LoadGate() }
 
-    suspend fun load() {
-        // open=1 เฉพาะรอบแรก: เปิดห้องแล้ว แจ้งเตือนของห้องนี้ถือว่าอ่าน
-        val r = runCatching { Api.get<ChatResponse>("/orders/$id/messages" + if (info == null) "?open=1" else "") }.getOrNull() ?: return
-        // ร้านตอบระหว่างเปิดห้องอยู่ = เสียงแชท (ครั้งแรกที่โหลดและแชทที่ปิดเสียงไว้ ไม่ดัง)
-        val peer = r.messages.lastOrNull { !it.mine }
-        if (info != null && r.muted != true && peer != null && messages.none { it.id == peer.id }) Sounds.play(Sounds.Name.Chat)
+    fun show(r: ChatResponse) {
         if (r.messages != messages) messages = r.messages
         extras = r.extras.orEmpty()
-        val paid = extras.count { it.status == "paid" }
-        paidCount?.let { if (paid > it) haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
-        paidCount = paid
         info = r.order
         open = r.open
         note = r.closesNote
         blocked = r.blocked ?: blocked
         peerSeen = r.peerSeenAt ?: 0
-        peerTyping = (r.peerTyping ?: false) || System.currentTimeMillis() < typingUntil
         muted = r.muted ?: false
         events = r.events.orEmpty()
         deletesAt = r.deletesAt
+    }
+    // เปิดห้องเดิมซ้ำ: เห็นข้อความเดิมทันที แล้วของใหม่มาแทน
+    androidx.compose.runtime.DisposableEffect(id) {
+        (Outbox.recall(path) as? ChatResponse)?.let { if (!opened) show(it) }
+        onDispose {}
+    }
+
+    suspend fun load() {
+        // open=1 เฉพาะรอบแรก: เปิดห้องแล้ว แจ้งเตือนของห้องนี้ถือว่าอ่าน
+        val r = runCatching { Api.get<ChatResponse>(path + if (opened) "" else "?open=1") }.getOrNull() ?: return
+        // ร้านตอบระหว่างเปิดห้องอยู่ = เสียงแชท (ครั้งแรกที่โหลดและแชทที่ปิดเสียงไว้ ไม่ดัง)
+        val peer = r.messages.lastOrNull { !it.mine }
+        if (opened && r.muted != true && peer != null && messages.none { it.id == peer.id }) Sounds.play(Sounds.Name.Chat)
+        opened = true
+        show(r)
+        Outbox.remember(path, r)
+        Outbox.settle(path, r.messages.map { it.id })
+        val paid = extras.count { it.status == "paid" }
+        paidCount?.let { if (paid > it) haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+        paidCount = paid
+        peerTyping = (r.peerTyping ?: false) || System.currentTimeMillis() < typingUntil
     }
 
     /** โหลดทีละรอบ · สัญญาณมาระหว่างโหลด = จำไว้แล้วโหลดอีกรอบเดียวหลังเสร็จ */
@@ -263,26 +274,21 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
         } finally { gate.busy = false }
     }
 
-    suspend fun send(body: Map<String, Any?>): Boolean {
-        sending = true
-        return try {
-            Api.postUnit("/orders/$id/messages", body)
+    /** การ์ด (ออเดอร์ ถึงร้านแล้ว จุดรับของ) */
+    suspend fun send(body: Map<String, Any?>) {
+        try {
+            Api.postUnit(path, body)
             error = null; showAttach = false
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            load(); true
-        } catch (e: Exception) { error = e.message; false } finally { sending = false }
+            load()
+        } catch (e: Exception) { error = e.message }
     }
 
-    /** ส่งข้อความพิมพ์/ข้อความด่วน · ไม่สำเร็จ = เก็บไว้ให้แตะส่งใหม่ (เน็ตหลุด = รอส่งเองเมื่อกลับมาออนไลน์) */
-    suspend fun sendText(raw: String) {
-        val body = raw.trim()
-        if (body.isEmpty()) return
-        val t = System.currentTimeMillis()
-        if (!online) { failed = failed + FailedText(t, body, t / 1000, true); return }
-        if (!send(mapOf("body" to body))) {
-            failed = failed + FailedText(t, body, t / 1000, !online)
-            if (!online) error = null
-        }
+    /** ส่งข้อความพิมพ์/ข้อความด่วน: ขึ้นในห้องทันที เน็ตหลุดหรือออกจากห้องก็ส่งให้เอง (store/Outbox.kt) */
+    fun sendText(raw: String) {
+        error = null; showAttach = false
+        Outbox.send(path, raw)
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
 
     fun pingTyping(v: String) {
@@ -298,17 +304,9 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
         }
     }
 
-    fun sendPhoto(encode: suspend () -> com.kintaewnee.customer.api.Encoded) {
-        scope.launch {
-            sendingPhoto = true; showAttach = false
-            try {
-                Api.uploadPhoto("/orders/$id/messages/photo", encode())
-                error = null
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                load()
-            } catch (e: Exception) { error = e.message ?: "ส่งรูปไม่สำเร็จ" }
-            sendingPhoto = false
-        }
+    fun sendPhoto(photo: Outbox.Photo) {
+        error = null; showAttach = false
+        Outbox.send(path, "รูปภาพ", photo = photo)
     }
 
     fun setBlocked(on: Boolean) {
@@ -318,10 +316,10 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
     }
 
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
-        if (uri != null) sendPhoto { ImageEncoder.chatPhoto(ctx, uri) }
+        if (uri != null) sendPhoto(Outbox.Photo(uri) { ImageEncoder.chatPhoto(ctx, uri) })
     }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp: Bitmap? ->
-        if (bmp != null) sendPhoto { ImageEncoder.encode(bmp, 1280, 75) }
+        if (bmp != null) sendPhoto(Outbox.Photo(bmp) { ImageEncoder.encode(bmp, 1280, 75) })
     }
 
     LaunchedEffect(id) {
@@ -362,18 +360,17 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs); live.stop() }
     }
-    // เน็ตกลับมา: ส่งที่รอไว้
-    LaunchedEffect(online) {
-        if (online) {
-            live.reconnectNow()
-            val waiting = failed.filter { it.waiting }
-            failed = failed.filterNot { it.waiting }
-            for (f in waiting) sendText(f.body)
+    OnSent(path) { loadSoon() }
+    // สลับเครือข่ายหรือเน็ตกลับมา: สายเดิมใช้ต่อไม่ได้
+    val net = Outbox.network
+    val firstNet = remember { net }
+    LaunchedEffect(net) {
+        if (net != firstNet) {
+            live.restart()
+            loadSoon()
         }
     }
-    LaunchedEffect(messages.size, events.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(listState.layoutInfo.totalItemsCount.coerceAtLeast(1) - 1)
-    }
+    val follow = rememberFollowChat(listState, if (info == null) null else messages.lastOrNull { !it.mine }?.id.orEmpty(), pending.size)
     // ออกจากแชทแล้วให้ตัวเลขยังไม่อ่านในแท็บอัปเดต
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { AppState.scope.launch { AppState.session.reload() } } }
 
@@ -408,7 +405,8 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
         }
         if (order != null) com.kintaewnee.customer.ui.components.Hair()
 
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             info?.takeIf { order == null }?.let { o ->
                 if (phone) gap("header") {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -441,7 +439,7 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
             }
             if (!online) gap("offline") { NoteBox("ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์", Tone.Info) }
             if (blocked) gap("blocked") { NoteBox("คุณบล็อกร้านนี้แล้ว ร้านส่งข้อความหาคุณไม่ได้ และข้อความเดิมจากร้านถูกซ่อน", Tone.Info) }
-            if (messages.isEmpty() && events.isEmpty()) gap("empty") {
+            if (messages.isEmpty() && events.isEmpty() && pending.isEmpty()) gap("empty") {
                 Text("ยังไม่มีข้อความ · แชทนี้ลบเองหลังออเดอร์จบ 24 ชม.", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 24.dp))
             }
             val marks = receiptMarks(messages, { it.id }, { it.mine }) { peerSeen > it.createdAt }
@@ -471,34 +469,13 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
                     }
                 }
             }
-            failed.forEach { f ->
-                gap("f${f.key}") {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-                        Text(
-                            f.body, style = KType.body, color = if (phone) Color.White else c.onInk,
-                            modifier = Modifier.clip(RoundedCornerShape(18.dp)).background((if (phone) c.brand else c.ink).copy(alpha = if (f.waiting) 0.6f else 1f)).padding(horizontal = 14.dp, vertical = 10.dp),
-                        )
-                        if (f.waiting) {
-                            Text("รอส่ง", style = KType.caption, color = c.muted, modifier = Modifier.padding(top = 4.dp))
-                        } else {
-                            Text(
-                                "ส่งไม่สำเร็จ · แตะเพื่อส่งใหม่", style = KType.caption.semibold(), color = c.bad,
-                                modifier = Modifier.padding(top = 4.dp).clickable { failed = failed.filterNot { x -> x.key == f.key }; scope.launch { sendText(f.body) } },
-                            )
-                        }
-                    }
-                }
-            }
+            pending.forEachIndexed { i, p -> gap(p.id) { PendingSay(p, pending.getOrNull(i + 1)) { text = it } } }
             if (open && peerTyping) gap("typing") {
                 TypingBubble(shopName.ifEmpty { "ร้าน" })
             }
-            if (sendingPhoto) gap("sending") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(16.dp), color = c.brand, strokeWidth = 2.dp)
-                    Text("  กำลังส่งรูป…", style = KType.footnote, color = c.muted)
-                }
-            }
             note?.let { n -> gap("note") { Text(n, style = KType.footnote, color = c.muted) } }
+        }
+        JumpButton(follow, Modifier.align(Alignment.BottomEnd))
         }
 
         // หน้าออเดอร์จอกว้าง: รายการที่สั่งอยู่เหนือช่องพิมพ์ (ซ่อนตอนแป้นพิมพ์เปิด)
@@ -530,13 +507,13 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
         // ช่องพิมพ์
         Column(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ErrorBanner(error, Modifier.padding(horizontal = 16.dp))
-            if (open && !blocked) {
+            if (open && !blocked && text.isEmpty()) {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     quickReplies(info?.method).forEach { q ->
                         Text(
                             q, style = KType.subheadline, color = c.ink,
                             modifier = Modifier.clip(CircleShape).border(1.dp, c.line, CircleShape).background(c.surface)
-                                .clickable(enabled = !sending) { scope.launch { sendText(q) } }
+                                .clickable { sendText(q) }
                                 .padding(horizontal = 16.dp, vertical = 9.dp),
                         )
                     }
@@ -557,10 +534,10 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
                         inner()
                     },
                 )
-                val canSend = open && !sending && text.isNotBlank()
+                val canSend = open && text.isNotBlank()
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).background(if (canSend) c.brand else c.muted.copy(alpha = 0.5f))
-                        .clickable(enabled = canSend) { val body = text; text = ""; scope.launch { sendText(body) } },
+                        .clickable(enabled = canSend) { val body = text; text = ""; sendText(body) },
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.Filled.ArrowUpward, "ส่ง", tint = Color.White) }
             }
@@ -568,8 +545,8 @@ fun ChatScreen(id: String, order: OrderDetail? = null) {
                 val method = info?.method
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth()) {
-                        AttachTile("รูปภาพ", Icons.Outlined.Image, !sendingPhoto) { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                        AttachTile("ถ่ายรูป", Icons.Outlined.CameraAlt, !sendingPhoto) {
+                        AttachTile("รูปภาพ", Icons.Outlined.Image, true) { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                        AttachTile("ถ่ายรูป", Icons.Outlined.CameraAlt, true) {
                             runCatching { takePhoto.launch(null) }.onFailure { error = "เครื่องนี้ใช้กล้องไม่ได้ เลือกรูปจากคลังรูปแทน" }
                         }
                         AttachTile("ส่งออเดอร์", Icons.Outlined.ShoppingBag, true) { sheet = ChatSheet.PickOrder }
@@ -705,7 +682,7 @@ private fun TextBubble(m: ChatMessage) {
     val phone = !LocalScreen.current.wide
     val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (m.mine) 18.dp else 4.dp, bottomEnd = if (m.mine) 4.dp else 18.dp)
     Text(
-        m.body, style = KType.body, color = if (!m.mine) c.ink else if (phone) Color.White else c.onInk,
+        richText(m.body), style = KType.body, color = if (!m.mine) c.ink else if (phone) Color.White else c.onInk,
         modifier = Modifier.clip(shape).background(if (!m.mine) c.surface else if (phone) c.brand else c.ink).then(if (m.mine || phone) Modifier else Modifier.border(1.dp, c.line, shape))
             .padding(horizontal = 14.dp, vertical = 10.dp),
     )
@@ -1124,23 +1101,4 @@ internal fun DayDivider(sec: Long) {
     Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
         Text(label, style = KType.caption, color = c.muted, modifier = Modifier.clip(CircleShape).background(c.fill).padding(horizontal = 12.dp, vertical = 4.dp))
     }
-}
-
-/** ดูว่าเครื่องต่อเน็ตอยู่ไหม (แถบ "ไม่มีอินเทอร์เน็ต" · เน็ตกลับมาแล้วส่งข้อความที่รอ) */
-@Composable
-private fun rememberOnline(): androidx.compose.runtime.State<Boolean> {
-    val ctx = LocalContext.current
-    val state = remember { mutableStateOf(true) }
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-        fun check() = cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-        state.value = check()
-        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: android.net.Network) { state.value = true }
-            override fun onLost(network: android.net.Network) { state.value = check() }
-        }
-        runCatching { cm.registerDefaultNetworkCallback(cb) }
-        onDispose { runCatching { cm.unregisterNetworkCallback(cb) } }
-    }
-    return state
 }

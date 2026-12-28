@@ -10,6 +10,7 @@ import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.AuthConfig
 import com.kintaewnee.shop.api.Me
 import com.kintaewnee.shop.api.TokenPair
+import com.kintaewnee.shop.store.Outbox
 import com.kintaewnee.shop.ui.components.LoaderCache
 import com.kintaewnee.shop.userMessage
 import java.io.IOException
@@ -67,6 +68,7 @@ class Session {
             val m = quiet { Api.get<Me>("/me") }
             if (m != null) {
                 me = m
+                Outbox.bind(m.user?.id)
                 offline = false
                 loaded = true
                 return
@@ -184,6 +186,7 @@ class Session {
         App.router.reset()
         intent = ""
         me = Me()
+        Outbox.bind(null)
     }
 
     /** ลบบัญชีถาวร (เจ้าของ = ปิดร้านด้วย) แล้วล้างข้อมูลในเครื่อง */
@@ -194,6 +197,7 @@ class Session {
         App.router.reset()
         intent = ""
         me = Me()
+        Outbox.bind(null)
     }
 
     // MARK: ข้อกำหนด / โปรไฟล์

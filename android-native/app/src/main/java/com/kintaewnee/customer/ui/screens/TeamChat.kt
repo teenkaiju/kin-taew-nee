@@ -28,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +55,7 @@ import com.kintaewnee.customer.api.HelpTopic
 import com.kintaewnee.customer.api.TeamCase
 import com.kintaewnee.customer.api.TeamChatResponse
 import com.kintaewnee.customer.api.TeamMessage
+import com.kintaewnee.customer.store.Outbox
 import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.components.ErrorBanner
 import com.kintaewnee.customer.ui.components.Loading
@@ -87,9 +87,11 @@ fun TeamChatScreen(about: String? = null) {
     val photos = remember { ImageLoader.Builder(ctx).okHttpClient(Api.authedHttp).build() }
     val me by AppState.session.me.collectAsState()
     val userId = me?.user?.id
+    val path = "/team-chat/messages"
     var messages by remember { mutableStateOf<List<TeamMessage>?>(null) }
     // มาจากห้องแชทของออเดอร์ที่จบแล้ว: ใส่รหัสไว้ให้ ทีมงานหาเจอเลย
-    var text by rememberSaveable { mutableStateOf(about?.let { "เรื่องออเดอร์ #$it " }.orEmpty()) }
+    var text by rememberDraft(path, about?.let { "เรื่องออเดอร์ #$it " }.orEmpty())
+    val pending = Outbox.pending(path)
     var help by remember { mutableStateOf<List<HelpTopic>?>(null) }
     var kase by remember { mutableStateOf<TeamCase?>(null) }
     // เรื่องที่เลือกในเมนูช่วยเหลือ (ส่งไปกับข้อความแรก = หัวข้อเคส)
@@ -114,22 +116,16 @@ fun TeamChatScreen(about: String? = null) {
             if (heard != null && newest.isNotEmpty() && newest != heard) Sounds.play(Sounds.Name.Chat)
             heard = newest
             if (messages != list) messages = list
+            Outbox.settle(path, list.map { it.id })
             error = null
         } catch (e: CancellationException) { throw e } catch (e: Exception) { if (messages == null) error = e.message }
     }
 
     fun send() {
-        val body = text.trim()
-        if (busy || body.isEmpty()) return
-        scope.launch {
-            busy = true
-            try {
-                Api.postUnit("/team-chat/messages", mapOf("body" to body, "topic" to topic))
-                text = ""; error = null
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                load()
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message } finally { busy = false }
-        }
+        error = null
+        Outbox.send(path, text, topic)
+        text = ""
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
 
     fun rate(no: Int, stars: Int, note: String) {
@@ -153,11 +149,9 @@ fun TeamChatScreen(about: String? = null) {
     }
 
     val typing = rememberLiveRoom(if (userId == null) null else "/team-chat/ws", text) { load() }
-    LaunchedEffect(messages?.size, typing) {
-        val n = messages?.size ?: 0
-        // มีเมนูช่วยเหลือหรือช่องให้ดาวต่อท้าย: ให้เห็นอันนั้น
-        if (n > 0) listState.animateScrollToItem(if (kase?.open == false) n else n - 1)
-    }
+    OnSent(path) { load() }
+    // มีเมนูช่วยเหลือหรือช่องให้ดาวต่อท้าย: ท้ายห้องคืออันนั้น จึงเห็นก่อน
+    val follow = rememberFollowChat(listState, messages?.let { it.lastOrNull { m -> !m.mine && m.kind != "system" }?.id.orEmpty() }, pending.size)
     // ออกจากห้องแล้วให้ตัวเลขยังไม่อ่านในแท็บอัปเดต
     DisposableEffect(Unit) { onDispose { AppState.scope.launch { AppState.session.reload() } } }
 
@@ -168,7 +162,7 @@ fun TeamChatScreen(about: String? = null) {
         val list = messages
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter) {
             if (list == null) { if (error == null) Loading(Modifier.padding(top = 80.dp)) }
-            else if (list.isEmpty() && !asking) Column(Modifier.padding(start = 32.dp, end = 32.dp, top = 48.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+            else if (list.isEmpty() && pending.isEmpty() && !asking) Column(Modifier.padding(start = 32.dp, end = 32.dp, top = 48.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
                 Pinto(64.dp, ink = c.brand)
                 Text("มีปัญหาหรือสงสัยอะไร พิมพ์บอกได้เลย\nทีมงานตอบแล้วจะมีแจ้งเตือน · แชทลบเอง 48 ชม. หลังปิดเคส", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center)
             }
@@ -187,6 +181,7 @@ fun TeamChatScreen(about: String? = null) {
                         else SayBubble(if (m.kind == "unsent") "ยกเลิกข้อความแล้ว" else m.body, m.mine, if (joined) null else (if (m.mine) "" else m.authorName?.let { "$it · " }.orEmpty()) + timeText(m.createdAt), marks[m.id], faint = m.kind == "unsent")
                     }
                 }
+                itemsIndexed(pending, key = { _, p -> p.id }) { i, p -> PendingSay(p, pending.getOrNull(i + 1)) { text = it } }
                 if (typing && !asking) item(key = "typing") { TypingBubble(TEAM_NAME) }
                 val k = kase
                 val gone = k?.takeIf { !it.open && list.isNotEmpty() }?.deletesAt
@@ -195,6 +190,7 @@ fun TeamChatScreen(about: String? = null) {
                 val topics = help
                 if (asking && topics != null) item(key = "help") { HelpMenu(topics) { topic = it } }
             }
+            if (!asking) JumpButton(follow, Modifier.align(Alignment.BottomEnd))
         }
         if (list == null || asking) { Box(Modifier.navigationBarsPadding()) { ErrorBanner(error) }; return@Column }
         Column(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
@@ -208,7 +204,7 @@ fun TeamChatScreen(about: String? = null) {
                         inner()
                     },
                 )
-                val canSend = !busy && text.isNotBlank()
+                val canSend = text.isNotBlank()
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).background(if (canSend) c.brand else c.muted.copy(alpha = 0.5f)).clickable(enabled = canSend, role = Role.Button) { send() },
                     Alignment.Center,

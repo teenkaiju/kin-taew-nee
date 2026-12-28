@@ -21,9 +21,10 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 
 /** สายสด (WebSocket ไปห้องบน Cloudflare): ห้องออเดอร์ ห้องแอดมิน ห้องถามก่อนสั่ง และสายของทั้งร้าน · โปรโตคอล: docs/CHAT-REALTIME.md
- *  - ข้อความไม่วิ่งในสาย สายแค่บอก "มีของใหม่" แล้วหน้าแชทไปโหลดเอง
+ *  - สายบอกว่า "มีของใหม่" แล้วหน้าแชทไปโหลดเอง
  *  - ออกจากแอป = ปิดสาย · หลุด = ต่อใหม่ช้าลงเรื่อย ๆ 1→30 วินาที
- *  - ต่อไม่ได้ 6 ครั้งติด หรือเซิร์ฟเวอร์ตอบ 404/409/426/503 = เลิก (หน้าแชทยังดึงแบบเดิม)
+ *  - ต่อไม่ติด 6 ครั้งติด = เหลือลองทุก 1 นาที · เซิร์ฟเวอร์ตอบ 404/409/426/503 = เลิก (หน้าแชทยังดึงแบบเดิม)
+ *  - ถามว่าสายยังอยู่ไหมทุก 10 วินาที ไม่ตอบก่อนรอบถัดไป = สายตายแล้ว ต่อใหม่ทันที (เปลี่ยน Wi-Fi เข้าลิฟต์ พักเครื่อง)
  *  เหมือน ios-shop/KinTaewNeeShop/API/ChatSocket.swift */
 class ChatSocket(private val scope: CoroutineScope) {
     enum class Signal { Changed, Seen, Typing }
@@ -40,8 +41,8 @@ class ChatSocket(private val scope: CoroutineScope) {
     private var gaveUp = false
 
     private companion object {
-        /** สายเงียบได้นาน ๆ (ไม่ตัดเพราะ readTimeout) · กันเครือข่ายตัดด้วย ping ทุก 30 วินาที */
-        val wsHttp by lazy { Api.http.newBuilder().readTimeout(0, TimeUnit.SECONDS).build() }
+        /** สายเงียบได้นาน ๆ (ไม่ตัดเพราะ readTimeout) · ping ของโปรโตคอลเอง Cloudflare ตอบให้โดยไม่ปลุกห้อง (ไม่เสียโควตา) */
+        val wsHttp by lazy { Api.http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(10, TimeUnit.SECONDS).build() }
     }
 
     /** path = ที่อยู่ของสายใต้ apiBase เช่น /orders/<รหัส>/ws */
@@ -62,10 +63,10 @@ class ChatSocket(private val scope: CoroutineScope) {
         gaveUp = false
     }
 
-    /** เน็ตกลับมา: ต่อทันที ไม่ต้องรอรอบถอยหลัง */
-    fun reconnectNow() {
+    /** ได้เครือข่ายใหม่ (เน็ตกลับมา หรือสลับ Wi-Fi กับเน็ตมือถือ): สายเดิมใช้ต่อไม่ได้ ต่อใหม่ทันที */
+    fun restart() {
         val p = path ?: return
-        if (connected) return
+        if (job == null) return
         stop()
         start(p)
     }
@@ -79,11 +80,11 @@ class ChatSocket(private val scope: CoroutineScope) {
 
     private suspend fun run() {
         var wait = 1L
-        while (currentCoroutineContext().isActive && fails < 6 && !gaveUp) {
+        while (currentCoroutineContext().isActive && !gaveUp) {
             val p = path ?: return
             if (connectOnce(p)) wait = 1
             if (gaveUp) break
-            delay(wait * 1000)
+            delay((if (fails >= 6) 60L else wait) * 1000)
             wait = (wait * 2).coerceAtMost(30)
         }
     }
@@ -127,19 +128,12 @@ class ChatSocket(private val scope: CoroutineScope) {
         }
         val ws = wsHttp.newWebSocket(req, listener)
         socket = ws
-        val ping = scope.launch {
-            while (isActive) {
-                delay(30_000)
-                ws.send("ping")
-            }
-        }
         try {
             when (done.await()) {
                 401 -> runCatching { Api.tokens.refresh(force = true) } // โทเค็นหมดอายุ: ต่ออายุแล้วต่อใหม่
                 404, 409, 426, 503 -> gaveUp = true
             }
         } finally {
-            ping.cancel()
             ws.cancel()
             if (socket === ws) {
                 socket = null

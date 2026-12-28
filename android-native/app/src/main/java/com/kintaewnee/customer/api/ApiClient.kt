@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -282,6 +283,35 @@ object Api {
         }
     }
 
+    // MARK: ส่งข้อความแชท
+
+    @Serializable
+    data class Said(val id: String = "", val createdAt: Long? = null)
+
+    /** ข้อความแชทรอคำตอบไม่นาน แล้วลองใหม่ด้วยรหัสเดิม (ค่าปกติของแอปรอได้ถึง 30–60 วินาที) */
+    private val chatHttp by lazy { http.newBuilder().callTimeout(15, TimeUnit.SECONDS).build() }
+    private val photoHttp by lazy { http.newBuilder().callTimeout(60, TimeUnit.SECONDS).build() }
+
+    /** key = รหัสที่แอปตั้งให้ข้อความ · attempt = ครั้งที่ลอง · เซิร์ฟเวอร์ใช้กันข้อความซ้ำ (worker/lib/send-once.ts) */
+    suspend fun say(path: String, body: Map<String, Any?>, key: String, attempt: Int): Said =
+        chat(chatHttp, path, toJson(body).toString().toRequestBody("application/json".toMediaType()), key, attempt)
+
+    suspend fun sayPhoto(path: String, file: Encoded, key: String, attempt: Int): Said =
+        chat(photoHttp, path, MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file", "photo.${file.ext}", file.data.toRequestBody(file.mime.toMediaType())).build(), key, attempt)
+
+    private suspend fun chat(client: OkHttpClient, path: String, body: RequestBody, key: String, attempt: Int): Said {
+        val build = { token: String? ->
+            Request.Builder().url(url(path)).post(body).header("X-Send-Id", key).header("X-Send-Try", attempt.toString())
+                .apply { if (token != null) header("Authorization", "Bearer $token") }.build()
+        }
+        val text = perform(client, build).away { res ->
+            val t = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw error(res.code, t)
+            t
+        }
+        return json.decodeFromString(Said.serializer(), text)
+    }
+
     // MARK: ภายใน
 
     fun url(path: String) = Config.API_BASE + path
@@ -312,25 +342,25 @@ object Api {
     /** อ่านเนื้อคำตอบจากเครือข่ายนอก main thread แล้วปิด (เดิมอ่านบน main thread หน้าจอค้างระหว่างรอ) */
     private suspend fun <R> Response.away(read: (Response) -> R): R = withContext(Dispatchers.IO) { use(read) }
 
-    private suspend fun perform(build: (String?) -> Request): Response {
+    private suspend fun perform(client: OkHttpClient = http, build: (String?) -> Request): Response {
         val token = tokens.validAccessToken()
-        val res = call(build(token))
+        val res = call(client, build(token))
         if (res.code == 401 && token != null) {
             val peek = withContext(Dispatchers.IO) { res.peekBody(4096).string() }
             if (codeOf(peek) == "invalid_token") {
                 val fresh = tokens.refresh(force = true)
                 if (fresh != null) {
                     res.close()
-                    return call(build(fresh))
+                    return call(client, build(fresh))
                 }
             }
         }
         return res
     }
 
-    private suspend fun call(req: Request): Response = withContext(Dispatchers.IO) {
+    private suspend fun call(client: OkHttpClient, req: Request): Response = withContext(Dispatchers.IO) {
         try {
-            http.newCall(req).execute()
+            client.newCall(req).execute()
         } catch (e: IOException) {
             throw ApiError(0, "เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองใหม่")
         }

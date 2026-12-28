@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -54,6 +55,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import coil.ImageLoader
+import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.AskRow
@@ -61,6 +63,7 @@ import com.kintaewnee.customer.api.ChatRow
 import com.kintaewnee.customer.api.ChatSocket
 import com.kintaewnee.customer.api.ChatsResponse
 import com.kintaewnee.customer.api.TeamChatRow
+import com.kintaewnee.customer.store.Outbox
 import com.kintaewnee.customer.ui.Routes
 import com.kintaewnee.customer.ui.components.InfoDialog
 import com.kintaewnee.customer.ui.components.LocalScreen
@@ -129,7 +132,7 @@ fun SayBubble(text: String, mine: Boolean, meta: String?, read: Boolean?, faint:
     Row(Modifier.fillMaxWidth(), if (mine) Arrangement.End else Arrangement.Start) {
         Column(Modifier.widthIn(max = 300.dp), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
             Text(
-                text, style = KType.body, color = if (faint) c.muted else if (!mine) c.ink else if (phone) Color.White else c.onInk,
+                richText(text), style = KType.body, color = if (faint) c.muted else if (!mine) c.ink else if (phone) Color.White else c.onInk,
                 modifier = Modifier.clip(shape).background(if (!mine || faint) c.surface else if (phone) c.brand else c.ink).then(if (mine || phone) Modifier else Modifier.border(1.dp, c.line, shape))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             )
@@ -138,6 +141,19 @@ fun SayBubble(text: String, mine: Boolean, meta: String?, read: Boolean?, faint:
                 if (read != null) Receipt(read)
             }
         }
+    }
+}
+
+/** ข้อความรอส่งต่อท้ายห้อง (ทุกห้องของลูกค้า) */
+@Composable
+fun PendingSay(p: Outbox.Item, next: Outbox.Item?, onEdit: (String) -> Unit) {
+    val photo = Outbox.photo(p.id)
+    Column(Modifier.fillMaxWidth().padding(bottom = 4.dp), Arrangement.spacedBy(4.dp), Alignment.End) {
+        Box(Modifier.alpha(if (p.state == Outbox.State.Sent || p.state == Outbox.State.Failed) 1f else 0.6f)) {
+            if (photo != null) AsyncImage(photo.preview, "รูปที่กำลังส่ง", Modifier.size(200.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop)
+            else SayBubble(p.body, true, null, null)
+        }
+        PendingNote(p, next, onEdit)
     }
 }
 
@@ -320,6 +336,10 @@ fun rememberLiveRoom(path: String?, draft: String = "", every: Long = 5000, load
             } finally { live.stop() }
         }
     }
+    // สลับเครือข่ายหรือเน็ตกลับมา: สายเดิมใช้ต่อไม่ได้
+    val net = Outbox.network
+    val firstNet = remember(live) { net }
+    LaunchedEffect(live, net) { if (net != firstNet) live.restart() }
     var said by remember(path) { mutableLongStateOf(0L) }
     LaunchedEffect(draft) {
         val now = SystemClock.elapsedRealtime()

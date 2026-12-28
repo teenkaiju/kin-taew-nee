@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -46,10 +49,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import coil.compose.AsyncImage
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.ChatSocket
 import com.kintaewnee.shop.api.ShopAsk
 import com.kintaewnee.shop.api.ShopOrder
+import com.kintaewnee.shop.store.Outbox
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Route
 import com.kintaewnee.shop.ui.components.Ic
@@ -206,6 +211,10 @@ fun rememberLiveRoom(path: String, draft: String, load: suspend () -> Unit): Boo
             } finally { live.stop() }
         }
     }
+    // สลับเครือข่ายหรือเน็ตกลับมา: สายเดิมใช้ต่อไม่ได้
+    val net = Outbox.network
+    val firstNet = remember(live) { net }
+    LaunchedEffect(live, net) { if (net != firstNet) live.restart() }
     var said by remember(path) { mutableLongStateOf(0L) }
     LaunchedEffect(draft) {
         val now = SystemClock.elapsedRealtime()
@@ -238,10 +247,20 @@ internal fun TextBubble(body: String, mine: Boolean, onLong: (() -> Unit)? = nul
     // มือถือ: หางบอลลูน = มุมล่างฝั่งคนพูด
     val shape = if (phone) RoundedCornerShape(20.dp, 20.dp, if (mine) 6.dp else 20.dp, if (mine) 20.dp else 6.dp) else RoundedCornerShape(18.dp)
     val base = if (onLong != null) Modifier.tap(scale = 0.99f, role = null, onLongClick = onLong) {} else Modifier
-    T(
-        body, KType.body, if (mine) Color.White else K.colors.ink,
-        base.clip(shape).background(if (!mine) K.colors.surface else if (phone) K.colors.brand else K.colors.shop).border(1.dp, if (mine || phone) Color.Transparent else K.colors.line, shape).padding(horizontal = 14.dp, vertical = 10.dp),
+    Text(
+        richText(body), style = KType.body, color = if (mine) Color.White else K.colors.ink,
+        modifier = base.clip(shape).background(if (!mine) K.colors.surface else if (phone) K.colors.brand else K.colors.shop).border(1.dp, if (mine || phone) Color.Transparent else K.colors.line, shape).padding(horizontal = 14.dp, vertical = 10.dp),
     )
+}
+
+/** ข้อความรอส่งของห้อง (ออเดอร์ ถามก่อนสั่ง แอดมิน) */
+@Composable
+internal fun PendingRow(p: Outbox.Item, next: Outbox.Item?, onEdit: (String) -> Unit) = Side(mine = true) {
+    val photo = Outbox.photo(p.id)
+    Box(Modifier.alpha(if (p.state == Outbox.State.Sent || p.state == Outbox.State.Failed) 1f else 0.6f)) {
+        if (photo != null) AsyncImage(photo.preview, "รูปที่กำลังส่ง", Modifier.size(200.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop) else TextBubble(p.body, true)
+    }
+    PendingNote(p, next, onEdit)
 }
 
 /** ช่องพิมพ์ข้อความในห้องแชท */
