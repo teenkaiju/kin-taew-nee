@@ -43,6 +43,7 @@ import com.kintaewnee.shop.ui.components.PhoneTop
 import com.kintaewnee.shop.ui.components.SegsFill
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.TopBar
+import com.kintaewnee.shop.ui.components.routerBack
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
 import com.kintaewnee.shop.ui.theme.W6

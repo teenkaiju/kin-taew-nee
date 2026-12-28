@@ -1,9 +1,5 @@
 package com.kintaewnee.customer.ui.screens
 
-import com.kintaewnee.customer.ui.components.LocalScreen
-import com.kintaewnee.customer.ui.components.Press
-import com.kintaewnee.customer.ui.components.rememberPress
-import com.kintaewnee.customer.ui.components.StarPicker
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -64,12 +60,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.caverock.androidsvg.SVG
-import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.OrderDetail
 import com.kintaewnee.customer.store.ImageEncoder
-import com.kintaewnee.customer.store.Push
 import com.kintaewnee.customer.store.OrdersStore
+import com.kintaewnee.customer.store.Push
 import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.Labels
 import com.kintaewnee.customer.ui.LocalNav
@@ -79,18 +74,23 @@ import com.kintaewnee.customer.ui.components.Card
 import com.kintaewnee.customer.ui.components.ErrorBanner
 import com.kintaewnee.customer.ui.components.Field
 import com.kintaewnee.customer.ui.components.Loading
+import com.kintaewnee.customer.ui.components.LocalScreen
 import com.kintaewnee.customer.ui.components.NoteBox
+import com.kintaewnee.customer.ui.components.Press
 import com.kintaewnee.customer.ui.components.PrimaryButton
 import com.kintaewnee.customer.ui.components.SecondaryButton
 import com.kintaewnee.customer.ui.components.SettingsLinkButton
+import com.kintaewnee.customer.ui.components.StarPicker
 import com.kintaewnee.customer.ui.components.Tone
 import com.kintaewnee.customer.ui.components.TopBar
 import com.kintaewnee.customer.ui.components.backAction
+import com.kintaewnee.customer.ui.components.rememberPress
 import com.kintaewnee.customer.ui.nowSec
 import com.kintaewnee.customer.ui.theme.K
 import com.kintaewnee.customer.ui.theme.KType
 import com.kintaewnee.customer.ui.theme.semibold
 import com.kintaewnee.customer.ui.timeText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -137,16 +137,11 @@ fun OrderScreen(id: String, plain: Boolean = false) {
             if (detail != null && detail?.order?.status != next.order.status) OrdersStore.poke()
             detail = next
             error = null
-        } catch (e: Exception) { error = e.message }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message }
     }
 
-    LaunchedEffect(id) {
-        while (true) {
-            load()
-            if (detail?.isSettled == true) break
-            delay(6000)
-        }
-    }
+    // ร้านขยับสถานะ = ขึ้นทันทีผ่านสายสดของออเดอร์ · ไม่มีสาย = ดึงทุก 6 วินาที · จบแล้ว = หยุด
+    rememberLiveRoom(if (detail?.isSettled == true) null else "/orders/$id/ws", every = 6000) { load() }
     LaunchedEffect(Unit) { while (true) { now = nowSec(); delay(1000) } }
 
     val d = detail
@@ -188,6 +183,7 @@ fun OrderScreen(id: String, plain: Boolean = false) {
             }
             if (!d.isTerminal && !paying) PushPromptCard("เปิดแจ้งเตือนเพื่อรู้ทันทีเมื่ออาหารพร้อม หรือร้านตอบแชท")
             if (!paying && !refund && !d.isTerminal) QueueHero(d)
+            o.deliveredPhoto?.let { DeliveredPhoto(id, it) }
             if (!refund) SlipNotices(d, onCancel = { showCancel = true })
             if (o.status !in setOf("cancelled", "rejected") && !refund) StepsCard(d)
             if (o.status in setOf("ready", "delivered", "served")) {

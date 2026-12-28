@@ -66,6 +66,8 @@ part1() {
   # แป้นพิมพ์เปิดอยู่ = กดกลับครั้งแรกแค่ปิดแป้น
   back; dump; [ -n "$(at "พิมพ์ข้อความถึงทีมงาน" first)" ] && back
   sees "คุณ: ok" "แถวทีมงานในรายการแชท"
+  # ถามร้านก่อนสั่ง: อยู่ในรายการเดียวกัน ป้าย "ยังไม่สั่ง" · ลบฝั่งเราได้
+  sees "ยังไม่สั่ง" "แถวถามก่อนสั่ง"; tap "ยังไม่สั่ง"; sees "ได้เลย เลือกความหวานตอนสั่งได้" "ห้องถามก่อนสั่ง"; shot 17d-ask; tap "ตัวเลือกแชท"; tap "ลบแชท"; sees "ร้านยังเห็นข้อความเดิม" "ถามก่อนลบแชท"; shot 17e-delete; tap "ยกเลิก" last; back
   tab 4; sees "จ่ายไป" "บัญชี"; shot 18-account; tap "ตั้งค่า"; sees "เสียงในแอป" "ตั้งค่า"; shot 19-settings; up 400; shot 20-settings-end
 }
 part2() {
@@ -78,7 +80,7 @@ part2() {
   login --ei ktn.tab 4; tap "ตั้งค่า"; up; up; tap "ออกจากระบบ" last; shot 38-logout
 }
 part3() {
-  login --es url /shops/demo-shop-4; sees "ทั้งหมด" "หน้าร้าน"; shot 40-shop; up; shot 41-shop-menu
+  login --es url /shops/demo-shop-4; tap "ถามร้าน"; sees "วันนี้เปิดถึงกี่โมง" "ห้องถามร้านที่ยังว่าง"; shot 39-ask-empty; back; sees "ทั้งหมด" "หน้าร้าน"; shot 40-shop; up; shot 41-shop-menu
   tap "ไข่เจียวหมูสับ"; shot 42-item; tap "ใส่ตะกร้า"; sleep 1; shot 43-shop-cart
   tap "ดูตะกร้า"; sees "ไปจ่ายเงิน" "ตะกร้า"; sleep 1; shot 44-cart; up 800; shot 45-cart-end; adb shell input swipe 443 700 443 1600 150
   tap "ร้านส่ง"; shot 46-cart-delivery; tap "เลือก"; sleep 5; shot 47-address

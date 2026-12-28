@@ -182,6 +182,7 @@ fun PhoneShop(
             Box(Modifier.size(44.dp).pressable(onClick = onFav).clip(CircleShape).background(c.surface), Alignment.Center) {
                 HeartIcon(fav, if (fav) "เอาออกจากร้านโปรด" else "เก็บเป็นร้านโปรด", off = c.ink)
             }
+            IconRound(Icons.AutoMirrored.Outlined.Chat, "ถามร้าน", { nav.navigate(Routes.ask(shopId)) }, glyph = 20.dp)
             IconRound(Icons.Outlined.Share, "แชร์ร้าน", {
                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, com.kintaewnee.customer.Config.SITE_ORIGIN + "/s/$shopId")
                 runCatching { ctx.startActivity(android.content.Intent.createChooser(send, "แชร์${shop.name}")) }

@@ -242,6 +242,10 @@ data class OrderDetail(
         /** เวลาที่แนบสลิป และเวลาที่อาหารพร้อม/ออกไปส่ง */
         val slipUploadedAt: Long? = null,
         val readyAt: Long? = null,
+        /** คนส่งถึงจุดส่งแล้ว เรียกให้ออกมารับ */
+        val arrivedAt: Long? = null,
+        /** รูปตอนส่งถึง (รหัสข้อความรูปในแชท) */
+        val deliveredPhoto: String? = null,
     ) {
         /** ใบเสร็จออกได้เมื่อจ่ายแล้ว (ร้านยืนยันเงินเข้า) */
         val hasReceipt: Boolean get() = paidAt != null && status !in setOf("pending_payment", "awaiting_slip")
@@ -327,10 +331,17 @@ data class ChatMessage(
     val body: String = "",
     val createdAt: Long,
     val mine: Boolean = false,
-    /** text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ) · swap (ร้านเสนอเมนูแทน) */
+    /** text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ) · swap (ร้านเสนอเมนูแทน) · problem (แจ้งปัญหา) */
     val kind: String? = null,
     val meta: Meta? = null,
+    val by: By? = null,
 ) {
+    /** ใครในร้านเป็นคนส่ง (ไม่บอกชื่อ) · role = owner front courier */
+    @Serializable data class By(val role: String = "")
+
+    /** ชื่อฝั่งร้านใต้ข้อความ */
+    val who: String get() = if (by?.role == "courier") "คนส่ง" else "ร้าน"
+
     /** ข้อมูลการ์ดในแชท (ใช้เฉพาะช่องที่การ์ดแต่ละแบบมี) */
     @Serializable
     data class Meta(
@@ -352,6 +363,9 @@ data class ChatMessage(
         val qty: Int? = null,
         /** รูปในแชท (kind image): ชื่อไฟล์ในเซิร์ฟเวอร์ · ดูรูปผ่าน /orders/:id/messages/:mid/photo */
         val photo: String? = null,
+        /** แจ้งปัญหา (kind problem): เรื่อง และร้านตอบแล้วหรือยัง */
+        val title: String? = null,
+        val replied: Boolean? = null,
     ) {
         @Serializable data class Line(val name: String, val qty: Int)
     }
@@ -368,11 +382,13 @@ data class OrderExtra(
     val status: String,
     val hasSlip: Boolean = false,
     val createdAt: Long = 0,
+    /** ปิดเพราะออเดอร์จบก่อนตกลงกัน */
+    val ended: Boolean? = null,
 ) {
     @Serializable data class Line(val itemId: String, val name: String, val qty: Int, val price: Int)
 
     val statusText: String
-        get() = when (status) {
+        get() = if (ended == true) "ปิดแล้ว" else when (status) {
             "pending" -> "รอร้านตอบ"
             "accepted" -> "ร้านรับแล้ว"
             "rejected" -> "ร้านไม่รับ"
@@ -437,6 +453,8 @@ data class ChatRow(
     val createdAt: Long,
     val lastBody: String? = null,
     val lastMine: Boolean = false,
+    /** ข้อความล่าสุดเป็นของเราและร้านอ่านแล้ว */
+    val lastRead: Boolean? = null,
     val lastAt: Long? = null,
     val unread: Int = 0,
     val open: Boolean = false,
@@ -450,21 +468,27 @@ data class ChatRow(
 @Serializable data class ChatEvent(val at: Long, val text: String)
 
 /** GET /chats/unread: จำนวนแชทที่ยังไม่อ่าน (ตัวเลขบนแท็บแชท) */
-@Serializable data class ChatUnreadResponse(val chats: Int = 0, /** ทีมงานตอบแล้วยังไม่อ่าน */ val team: Int = 0, /** ข้อความล่าสุดที่ยังไม่อ่าน (ใช้รู้ว่ามีข้อความใหม่) */ val latest: Latest? = null) {
+@Serializable data class ChatUnreadResponse(val chats: Int = 0, /** ทีมงานตอบแล้วยังไม่อ่าน */ val team: Int = 0, /** ห้องถามก่อนสั่งที่ยังไม่อ่าน */ val asks: Int = 0, val latestAsk: Latest? = null, /** ข้อความล่าสุดที่ยังไม่อ่าน (ใช้รู้ว่ามีข้อความใหม่) */ val latest: Latest? = null) {
     @Serializable data class Latest(val at: Long = 0)
 }
 /** ห้องทีมงานในแท็บแชท · last = null คือยังไม่เคยคุย */
 @Serializable data class TeamChatRow(val unread: Int = 0, val last: Last? = null) {
-    @Serializable data class Last(val body: String, val mine: Boolean = false, val at: Long)
-    val words: String get() = last?.let { if (it.mine) "คุณ: ${it.body}" else it.body } ?: "มีปัญหาหรือสงสัยอะไร ทักทีมงานได้"
+    @Serializable data class Last(val body: String, val mine: Boolean = false, val at: Long, val read: Boolean? = null)
 }
-@Serializable data class ChatsResponse(val chats: List<ChatRow> = emptyList(), val team: TeamChatRow? = null)
+@Serializable data class ChatsResponse(val chats: List<ChatRow> = emptyList(), val team: TeamChatRow? = null, val asks: List<AskRow> = emptyList())
+/** ถามร้านก่อนสั่ง (ไม่มีออเดอร์) · เงียบ 3 วันลบเอง */
+@Serializable data class AskRow(val shopId: String, val shopName: String, val lastAt: Long, val last: TeamChatRow.Last? = null, val unread: Int = 0, val deletesAt: Long = 0)
+@Serializable data class AskMessage(val id: String, val body: String = "", val mine: Boolean = false, val auto: Boolean = false, val createdAt: Long)
+/** ห้องถามก่อนสั่ง (GET /shops/:id/ask) */
+@Serializable data class AskResponse(val shop: Shop, val blocked: Boolean = false, val messages: List<AskMessage> = emptyList(), val peerSeenAt: Long = 0) {
+    @Serializable data class Shop(val id: String, val name: String, val open: Boolean = false)
+}
 
 /** แชทกับทีมงาน (GET /team-chat) */
 @Serializable data class TeamMessage(val id: String, val authorName: String? = null, val body: String, val createdAt: Long, val mine: Boolean = false, val kind: String? = null)
-@Serializable data class TeamChatResponse(val messages: List<TeamMessage> = emptyList(), @SerialName("case") val kase: TeamCase? = null, val help: List<HelpTopic>? = null)
+@Serializable data class TeamChatResponse(val messages: List<TeamMessage> = emptyList(), @SerialName("case") val kase: TeamCase? = null, val help: List<HelpTopic>? = null, val peerSeenAt: Long? = null)
 /** เคสล่าสุดกับทีมงาน · ให้ดาวได้ภายใน 7 วันหลังปิด */
-@Serializable data class TeamCase(val no: Int, val title: String = "", val open: Boolean = false, val canRate: Boolean = false, val stars: Int? = null)
+@Serializable data class TeamCase(val no: Int, val title: String = "", val open: Boolean = false, val canRate: Boolean = false, val stars: Int? = null, val deletesAt: Long? = null)
 /** เมนูช่วยเหลือ (ข้อความมาจากเซิร์ฟเวอร์ shared/help-topics.ts) */
 @Serializable data class HelpTopic(val id: String, val icon: String = "", val title: String, val answers: List<Answer> = emptyList()) {
     @Serializable data class Answer(val q: String, val steps: List<String> = emptyList(), val url: String? = null, val go: String? = null)

@@ -129,6 +129,8 @@ import com.kintaewnee.customer.ui.components.*
 import com.kintaewnee.customer.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 
 // หน้ารายการบนมือถือ: ออเดอร์ (M-Orders, M-Past) · แชท (M-Chats) · แจ้งเตือน (M-Noti) · เหมือน iOS Views/PhoneLists.swift
 
@@ -285,58 +287,53 @@ private fun ActiveCard(o: OrderRow, d: OrderDetail?, onClick: () -> Unit) {
 // ---------------- แชท ----------------
 
 @Composable
-fun PhoneChats(loggedIn: Boolean, chats: List<ChatRow>?, team: TeamChatRow?, error: String?, reload: suspend () -> Unit) {
+fun PhoneChats(loggedIn: Boolean, list: List<ChatEntry>?, error: String?, reload: suspend () -> Unit) {
     val c = K.colors
     val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf<ChatEntry?>(null) }
     TabPage("แชท", if (loggedIn) reload else null) {
         when {
             !loggedIn -> PhoneGate("เข้าระบบแล้วคุยกับร้านเรื่องออเดอร์ได้ที่นี่")
-            chats == null && error != null -> ErrorBanner(error)
-            chats == null -> Loading(Modifier.padding(top = 80.dp))
-            chats.isEmpty() -> {
-                EmptyPinto("ยังไม่มีแชท", "สั่งอาหารแล้วคุยกับร้านได้ที่นี่\nเช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว")
-                RowGroup { TeamLine(team) }
-            }
+            list == null && error != null -> ErrorBanner(error)
+            list == null -> Loading(Modifier.padding(top = 80.dp))
             else -> {
-                // ห้องทีมงานเรียงตามเวลาข้อความล่าสุดปนกับแชทร้าน · ยังไม่เคยคุยหรือเก่าสุด = ท้ายรายการ
-                val at = team?.last?.at
-                val teamAt = if (at == null) -1 else chats.indexOfFirst { (it.lastAt ?: it.createdAt) < at }
+                // มีแต่ห้องทีมงานที่ยังไม่เคยคุย = ยังไม่มีแชท
+                val empty = list.all { it is ChatEntry.Team && it.last == null }
+                if (empty) EmptyPinto("ยังไม่มีแชท", "ถามร้านก่อนสั่ง หรือคุยเรื่องออเดอร์ได้ที่นี่\nเช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว")
+                // ทุกชนิดปนกัน ข้อความล่าสุดอยู่บน
                 RowGroup {
-                    chats.forEachIndexed { i, r ->
+                    list.forEachIndexed { i, e ->
                         if (i > 0) RowLine()
-                        if (i == teamAt) { TeamLine(team); RowLine() }
-                        ChatLine(shopImage(r.shopId), r.shopName, r.lastAt ?: r.createdAt, r.lastBody?.let { if (r.lastMine) "คุณ: $it" else it } ?: "แตะเพื่อทักร้าน", r.unread, "เปิดแชทกับร้าน") { nav.navigate(Routes.chat(r.orderId)) }
+                        ChatLine(e, { nav.navigate(e.route) }) { if (e.path != null) asking = e }
                     }
-                    if (teamAt < 0) { RowLine(); TeamLine(team) }
                 }
-                Text("แชทลบเอง 24 ชั่วโมงหลังออเดอร์จบ", style = KType.footnote, color = c.muted)
+                if (!empty) Text("แตะค้างที่แชทเพื่อลบ · แชทออเดอร์ลบเอง 24 ชม. หลังออเดอร์จบ · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center)
                 ErrorBanner(error)
             }
         }
     }
+    asking?.let { e -> DeleteChatDialog(e.path.orEmpty(), e.name, { asking = null }) { scope.launch { reload() } } }
 }
 
-/** ห้องทีมงานในแท็บแชท (มีเสมอ) */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TeamLine(team: TeamChatRow?) {
-    val nav = LocalNav.current
-    ChatLine(null, TEAM_NAME, team?.last?.at, (team ?: TeamChatRow()).words, team?.unread ?: 0, "เปิดแชทกับทีมงาน") { nav.navigate(Routes.team()) }
-}
-
-@Composable
-private fun ChatLine(photo: String?, name: String, at: Long?, say: String, unread: Int, label: String, onClick: () -> Unit) {
+private fun ChatLine(e: ChatEntry, onClick: () -> Unit, onLong: () -> Unit) {
     val c = K.colors
+    val unread = e.unread
     Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = label, role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().combinedClickable(onClickLabel = "เปิดแชทกับ${e.name}", role = Role.Button, onLongClickLabel = if (e.path != null) "ลบแชท" else null, onLongClick = onLong, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        Thumb(photo, 50.dp, radius = 25.dp)
+        Thumb(shopImage(e.shopId), 50.dp, radius = 25.dp)
         Column(Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(name, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                if (at != null) Text(whenText(at), style = KType.footnote, color = c.muted)
+                Text(e.name, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                e.tag?.let { Text(it, style = KType.caption.semibold(), color = c.brandDark, maxLines = 1, modifier = Modifier.clip(CircleShape).background(c.brandTint).padding(horizontal = 8.dp, vertical = 1.dp)) }
+                Spacer(Modifier.weight(0.01f))
+                if (e.at > 0) Text(whenText(e.at), style = KType.footnote, color = c.muted)
             }
-            Text(say, style = if (unread > 0) KType.subheadline.semibold() else KType.subheadline, color = if (unread > 0) c.ink else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            LastLine(e, if (unread > 0) KType.subheadline.semibold() else KType.subheadline, if (unread > 0) c.ink else c.muted)
         }
         if (unread > 0) Box(Modifier.heightIn(min = 20.dp).widthIn(min = 20.dp).background(c.brand, CircleShape).padding(horizontal = 5.dp).semantics { contentDescription = "ยังไม่อ่าน $unread" }, Alignment.Center) {
             Text("$unread", style = KType.caption.bold(), color = Color.White, modifier = Modifier.clearAndSetSemantics {})

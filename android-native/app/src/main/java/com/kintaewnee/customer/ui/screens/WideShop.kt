@@ -1,8 +1,8 @@
 package com.kintaewnee.customer.ui.screens
 
 import android.content.Intent
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
@@ -69,6 +70,8 @@ import com.kintaewnee.customer.Config
 import com.kintaewnee.customer.api.Deal
 import com.kintaewnee.customer.api.MenuItem
 import com.kintaewnee.customer.api.ShopDetail
+import com.kintaewnee.customer.ui.LocalNav
+import com.kintaewnee.customer.ui.Routes
 import com.kintaewnee.customer.ui.baht
 import com.kintaewnee.customer.ui.components.Chip
 import com.kintaewnee.customer.ui.components.ChipTone
@@ -136,6 +139,8 @@ fun WideShop(
                     Box(Modifier.size(44.dp).clip(CircleShape).clickable { find = ""; finding = false }, Alignment.Center) { Icon(Icons.Filled.Close, "ปิดการค้นหา", tint = c.muted, modifier = Modifier.size(20.dp)) }
                 }
             } else RoundButton(Icons.Outlined.Search, "ค้นหาในร้าน") { finding = true }
+            val nav = LocalNav.current
+            RoundButton(Icons.AutoMirrored.Outlined.Chat, "ถามร้าน") { nav.navigate(Routes.ask(shop.id)) }
             RoundButton(Icons.Outlined.Share, "แชร์ร้าน") {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${Config.SITE_ORIGIN}/s/${shop.id}")
                 runCatching { ctx.startActivity(Intent.createChooser(send, shop.name)) }

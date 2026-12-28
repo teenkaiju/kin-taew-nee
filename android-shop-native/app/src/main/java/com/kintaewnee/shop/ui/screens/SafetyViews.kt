@@ -45,6 +45,7 @@ import com.kintaewnee.shop.ui.components.Sheet
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.TextBtn
 import com.kintaewnee.shop.ui.components.box
+import com.kintaewnee.shop.ui.components.rememberLoader
 import com.kintaewnee.shop.ui.num
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType

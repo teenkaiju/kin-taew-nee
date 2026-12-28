@@ -39,6 +39,7 @@ import com.kintaewnee.shop.ui.components.PhoneRoot
 import com.kintaewnee.shop.ui.components.PintoEmpty
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.box
+import com.kintaewnee.shop.ui.components.rememberLoader
 import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.W6
