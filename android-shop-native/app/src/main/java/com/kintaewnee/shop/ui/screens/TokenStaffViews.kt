@@ -34,6 +34,7 @@ import com.kintaewnee.shop.ui.components.AskDialog
 import com.kintaewnee.shop.ui.components.Card
 import com.kintaewnee.shop.ui.components.ErrorBanner
 import com.kintaewnee.shop.ui.components.Hint
+import com.kintaewnee.shop.ui.components.Line
 import com.kintaewnee.shop.ui.components.Loader
 import com.kintaewnee.shop.ui.components.LoadingOrError
 import com.kintaewnee.shop.ui.components.LocalScreen
@@ -57,7 +58,7 @@ import com.kintaewnee.shop.ui.theme.bold
 import com.kintaewnee.shop.ui.theme.semibold
 import kotlin.math.abs
 
-/** Token และโฆษณา: ยอด ค่าแพลตฟอร์ม ชวนร้านเพื่อน โฆษณา สมุดบัญชี
+/** Token และโฆษณา: ยอด ค่าบริการ (บิลเงินบาท) ชวนร้านเพื่อน โฆษณา สมุดบัญชี
  *  แอปไม่มีช่องเติม Token และไม่มีข้อความชวนไปเติมที่อื่น (เจ้าของเลือก 21 ธ.ค. 2026 · กฎร้านแอป) ห้ามเพิ่มลิงก์หรือคำว่าเติมที่เว็บในหน้านี้ */
 @Composable
 fun TokensPage() {
@@ -66,11 +67,11 @@ fun TokensPage() {
     Page("Token และโฆษณา", refresh = { tokens.load(); referral.load() }) {
         val d = tokens.data ?: return@Page LoadingOrError(tokens.error) { tokens.load() }
         ErrorBanner(tokens.error)
-        if (d.feeOverdue) NoteBox("ค้างค่าแพลตฟอร์มเกินกำหนด ร้านถูกซ่อนจากหน้าแรกชั่วคราว เมื่อมี Token พอ ระบบจะหักและแสดงร้านให้อัตโนมัติ", Tone.Bad)
+        if (d.feeOverdue) NoteBox("ค้างค่าบริการ ร้านปิดชั่วคราว ออเดอร์ที่รับไว้แล้วทำต่อได้", Tone.Bad)
         Card(gap = 4.dp) {
             T("Token คงเหลือ", KType.subheadline, K.colors.muted)
             T(num(d.balance), KType.largeTitle)
-            Hint("คืนเป็นเงินไม่ได้ · ไม่มีวันหมดอายุ")
+            Hint("1 Token = 1 บาท ไม่มีวันหมดอายุ คืนเป็นเงินไม่ได้")
         }
         PlatformCard(d.platform)
         SearchAdCard(d, tokens)
@@ -91,21 +92,38 @@ fun TokensPage() {
     }
 }
 
+private fun monthName(m: String): String = BKK.sec("$m-01")?.let { BKK.text(it, "MMM") } ?: m
+
+private fun billLine(f: TokensResponse.Fee): String {
+    val bill = "บิล ${monthName(f.month)} ${num(f.fee)} บาท"
+    if (f.slipStatus == "pending") return "$bill รอทีมงานตรวจสลิป"
+    if (f.status == "overdue") return "$bill เลยกำหนดแล้ว"
+    return f.dueAt?.let { "$bill ครบกำหนด ${BKK.day(it)}" } ?: "$bill ยังไม่ได้ชำระ"
+}
+
+private fun feeLine(p: TokensResponse.Platform): String {
+    val done = "ขายสำเร็จ ${num(p.completed)} ออเดอร์"
+    if (p.free == true) return (p.freeUntil?.let { "ใช้ฟรีถึงสิ้นเดือน ${monthName(it)}" } ?: "ตอนนี้ยังไม่คิดค่าบริการ") + " · $done"
+    if (p.firstMonth) return "เดือนแรก · $done"
+    val next = p.nextAt ?: return "$done · ขั้นสูงสุดแล้ว"
+    return "$done · ครบ ${num(next)} เป็น ${num(p.nextFee ?: 0)} บาท"
+}
+
+/** ค่าบริการเป็นบิลเงินบาท ไม่หักจาก Token · ในแอปบอกแค่สถานะบิล (ลิงก์จ่ายส่งทางอีเมล) */
 @Composable
-private fun PlatformCard(p: TokensResponse.Platform) = Section("ค่าแพลตฟอร์มเดือนนี้") {
-    T(if (p.firstMonth) "เดือนแรก · ${num(p.estimate.fee)}฿" else "ขั้น ${p.tier} · ${num(p.estimate.fee)}฿", KType.title3)
-    T("ออเดอร์สำเร็จ ${num(p.completed)}" + (p.nextAt?.let { " / ${num(it - 1)} ก่อนขึ้นขั้น ${p.tier + 1} (${num(p.nextFee ?: 0)}฿)" } ?: " (ขั้นสูงสุด)"), KType.subheadline)
-    if (!p.firstMonth && p.nextAt != null && p.nextAt > 1) Progress(p.completed.toFloat() / (p.nextAt - 1))
-    Hint("หักจาก Token วันที่ 1 ของเดือนถัดไป ถ้า Token ไม่พอมีเวลา 7 วัน")
-    p.history.forEach { f ->
+private fun PlatformCard(p: TokensResponse.Platform) = Section("ค่าบริการเดือนนี้") {
+    T(if (p.free == true) "ฟรี" else "${num(p.estimate.fee)} บาท", KType.title)
+    Hint(feeLine(p))
+    p.history.filter { it.status == "unpaid" || it.status == "overdue" }.forEach { f ->
+        T(billLine(f), KType.subheadline, if (f.slipStatus != "pending" && f.status == "overdue") K.colors.bad else K.colors.ink)
+    }
+    if (p.free != true && !p.firstMonth && p.nextAt != null && p.nextAt > 0) Progress(minOf(p.completed, p.nextAt).toFloat() / p.nextAt)
+    val old = p.history.filter { it.status != "unpaid" && it.status != "overdue" }
+    if (old.isNotEmpty()) Line()
+    old.forEach { f ->
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            T("${BKK.sec("${f.month}-01")?.let { BKK.text(it, "MMM") } ?: f.month} · ${num(f.fee)}฿", KType.subheadline)
-            when (f.status) {
-                "paid" -> Pill("หักแล้ว", Tone.Ok)
-                "unpaid" -> Pill("รอหัก (Token ไม่พอ)", Tone.Warn)
-                "overdue" -> Pill("เลยกำหนด", Tone.Bad)
-                else -> Pill("ยกเว้น")
-            }
+            T("${monthName(f.month)} · ${num(f.fee)} บาท", KType.subheadline)
+            if (f.status == "paid") Pill("จ่ายแล้ว", Tone.Ok) else Pill("ยกเว้น")
         }
     }
 }

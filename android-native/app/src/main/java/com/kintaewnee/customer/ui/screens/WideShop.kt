@@ -102,6 +102,7 @@ import com.kintaewnee.customer.ui.nowSec
 import com.kintaewnee.customer.ui.theme.K
 import com.kintaewnee.customer.ui.theme.KType
 import java.util.Locale
+import com.kintaewnee.customer.api.Queue
 
 // หน้าร้านบนจอกว้าง (แบบ C2-Shop / C2-ShopP): หมวด | เมนู | ตะกร้าและการสั่ง · คู่กับ ios/KinTaewNee/Views/ShopView.swift
 
@@ -124,7 +125,7 @@ fun WideShop(
                 ChipTone.Warn, 14, modifier = Modifier.clickable(onClickLabel = "ข้อมูลร้านและรีวิว") { info = true },
             )
             Mark(
-                if (!shop.isOpen) "ปิดอยู่" else if (shop.queueCount > 0) "${shop.queueCount} คิว ~${shop.waitMinutes} นาที" else "${shop.prepMinutes} นาที",
+                if (!shop.isOpen) "ปิดอยู่" else Queue.text(shop.queueCount),
                 ChipTone.Ok, 14, Icons.Outlined.AccessTime, bad = !shop.isOpen,
             )
             val slot = shop.hours?.takeIf { it.auto && shop.isOpen }?.let { currentSlot(it, nowSec()) }

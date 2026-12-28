@@ -113,14 +113,14 @@ fun WidePay(d: OrderDetail, reload: () -> Unit) {
     val shopPay = d.order.payMethod == "payshop"
     if (screen.roomy) Row(Modifier.fillMaxSize(), Arrangement.spacedBy(GAP)) {
         if (shopPay) ShopPay(d, reload, Modifier.weight(1f).fillMaxHeight()) else {
-            QRPanel(d, Modifier.width(420.dp).fillMaxHeight())
+            QRPanel(d, reload, Modifier.width(420.dp).fillMaxHeight())
             SlipPanel(d, reload, Modifier.weight(1f).fillMaxHeight())
         }
         Summary(d, true, Modifier.width(296.dp).fillMaxHeight())
     } else Column(Modifier.fillMaxSize(), Arrangement.spacedBy(GAP)) {
         Row(Modifier.fillMaxWidth().height(620.dp), Arrangement.spacedBy(GAP)) {
             if (shopPay) ShopPay(d, reload, Modifier.weight(1f).fillMaxHeight()) else {
-                QRPanel(d, Modifier.weight(1f).fillMaxHeight())
+                QRPanel(d, reload, Modifier.weight(1f).fillMaxHeight())
                 SlipPanel(d, reload, Modifier.weight(1f).fillMaxHeight())
             }
         }
@@ -159,7 +159,7 @@ fun QRClock(until: Long) {
 }
 
 @Composable
-private fun QRPanel(d: OrderDetail, modifier: Modifier) {
+private fun QRPanel(d: OrderDetail, reload: () -> Unit, modifier: Modifier) {
     val c = K.colors
     val o = d.order
     val ctx = LocalContext.current
@@ -181,7 +181,10 @@ private fun QRPanel(d: OrderDetail, modifier: Modifier) {
             if (live) Box(Modifier.box(Color.White, 20.dp, hair).padding(14.dp).size(side), Alignment.Center) {
                 val image = qr
                 if (image != null) Image(image.asImageBitmap(), "QR พร้อมเพย์ ยอด ${baht(o.total)}", Modifier.fillMaxSize()) else Loading()
-            } else NoteBox("QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป", Tone.Warn)
+            } else {
+                NoteBox("QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป", Tone.Warn)
+                NewQrButton(d) { reload() }
+            }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 T(d.shop.promptpayName ?: d.shop.name, b(17, W7), align = TextAlign.Center)
                 T(listOfNotNull(d.shop.name.takeIf { d.shop.promptpayName != null }, d.promptpayHint?.let { "พร้อมเพย์ลงท้าย ${it.takeLast(4)}" }).joinToString(" "), b(14), c.muted, align = TextAlign.Center)

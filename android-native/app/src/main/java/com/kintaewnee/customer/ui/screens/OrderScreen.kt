@@ -196,7 +196,7 @@ fun OrderScreen(id: String, plain: Boolean = false) {
                 })
             }
             if (o.status == "slip_review" && o.payMethod != "payshop" && !refund) {
-                SecondaryButton("ยกเลิกและขอเงินคืน", onClick = { showCancel = true }, danger = true)
+                SecondaryButton(if (o.free) "ยกเลิกออเดอร์" else "ยกเลิกและขอเงินคืน", onClick = { showCancel = true }, danger = true)
             }
             if (o.status == "preparing") Text("ร้านเริ่มทำแล้ว ยกเลิกเองไม่ได้ ติดต่อร้านถ้าต้องการเปลี่ยน", style = KType.footnote, color = c.muted)
             ItemsCard(d)
@@ -274,12 +274,12 @@ fun PayShopBlock(d: OrderDetail, paid: Press, onClaim: () -> Unit) {
 }
 
 /** อ่าน QR บนสลิปแล้วส่งให้ร้าน (มือถือและจอกว้างใช้ร่วมกัน) */
-suspend fun sendSlip(ctx: Context, uri: Uri, orderId: String, onRead: () -> Unit) {
+suspend fun sendSlip(ctx: Context, uri: Uri, orderId: String, path: String = "slip", onRead: () -> Unit) {
     val bmp = ImageEncoder.load(ctx, uri, 2400)
     val text = ImageEncoder.readQr(bmp)
     if (text.isEmpty()) error("อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)")
     onRead()
-    Api.uploadSlip("/orders/$orderId/slip", ImageEncoder.encode(bmp, 1080, 65, gray = true), text)
+    Api.uploadSlip("/orders/$orderId/$path", ImageEncoder.encode(bmp, 1080, 65, gray = true), text)
 }
 
 @Composable
@@ -323,13 +323,14 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
                     if (b != null) Image(b.asImageBitmap(), "QR พร้อมเพย์", Modifier.size(230.dp)) else Box(Modifier.size(230.dp)) { Loading() }
                 }
                 qr?.let { SaveQrButton(it, "qr-${o.code}") }
-                d.shop.promptpayName?.let { Text("ชื่อบัญชี: $it", style = KType.callout, color = c.ink) }
+                d.shop.promptpayName?.let { Text("ชื่อในแอปธนาคารต้องเป็น $it ไม่ตรงอย่าโอน", style = KType.callout, color = c.ink) }
                 d.promptpayHint?.let { Text("พร้อมเพย์ $it", style = KType.footnote, color = c.muted) }
                 Text(
                     "แคปหน้าจอ QR หรือบันทึกรูป แล้วสแกนจ่ายในแอปธนาคาร จากนั้นแนบสลิปที่นี่",
                     style = KType.footnote, color = c.muted, textAlign = TextAlign.Center,
                 )
             } else if (o.status != "slip_review") {
+                NewQrButton(d) { onUploaded() }
                 NoteBox("QR หมดอายุแล้ว ถ้าโอนไปแล้วแนบสลิปได้เลย ระบบดูจากเวลาโอนบนสลิป", Tone.Info)
             }
             PrimaryButton(
@@ -345,7 +346,7 @@ private fun PromptPayBlock(d: OrderDetail, now: Long, onUploaded: () -> Unit, on
 
 /** บันทึกรูป QR ลงคลังรูป (แอปธนาคาร/เป๋าตังสแกนจากรูปได้) */
 @Composable
-private fun SaveQrButton(bmp: Bitmap, name: String) {
+fun SaveQrButton(bmp: Bitmap, name: String) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf<String?>(null) }

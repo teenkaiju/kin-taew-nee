@@ -93,6 +93,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
+import com.kintaewnee.customer.api.Queue
 
 /**
  * ตะกร้า + วิธีรับ + วิธีจ่าย + โค้ดส่วนลด → ราคาจริงจาก POST /quote → สร้างออเดอร์ POST /orders
@@ -325,7 +326,7 @@ fun CheckoutScreen(shopId: String, panel: Boolean = false) {
                                     }
                                 }
                             }
-                        } else Text("รับเร็วที่สุด · ร้านทำประมาณ ${data?.shop?.waitMinutes ?: 0} นาที", style = KType.subheadline, color = c.muted)
+                        } else Text("รับเร็วที่สุด · ${Queue.text(data?.shop?.queueCount ?: 0)}", style = KType.subheadline, color = c.muted)
                         Field(note, { note = it }, "หมายเหตุถึงร้าน (ไม่บังคับ)")
                     }
                 }
@@ -400,6 +401,7 @@ fun CheckoutScreen(shopId: String, panel: Boolean = false) {
         PrimaryButton(
             when {
                 me?.user == null -> "เข้าสู่ระบบเพื่อสั่ง"
+                quote?.total == 0 -> "สั่งเลย"
                 payMethod == "payshop" -> "ไปจ่ายในเป๋าตัง"
                 else -> "ไปจ่ายเงิน"
             },
@@ -422,14 +424,14 @@ fun CheckoutScreen(shopId: String, panel: Boolean = false) {
                 if (ready) listOfNotNull(quote?.distanceM?.let { String.format(Locale.US, "%.1f กม.", it / 1000) }, "โทร $phone").joinToString(" ") else if (pin == null) "เลือกจุดส่งและใส่เบอร์โทรก่อนสั่ง" else "ใส่เบอร์โทรให้ร้านติดต่อก่อนสั่ง",
                 !ready, if (ready) "เปลี่ยน" else "ใส่",
             ) else PlaceLine(
-                if (slotsOn && whenSlot) slotAt?.let { "นัดรับ ${timeText(it)}" } ?: "ยังไม่ได้เลือกเวลานัดรับ" else "รับเร็วที่สุด ประมาณ ${data?.shop?.waitMinutes ?: 0} นาที",
+                if (slotsOn && whenSlot) slotAt?.let { "นัดรับ ${timeText(it)}" } ?: "ยังไม่ได้เลือกเวลานัดรับ" else "รับเร็วที่สุด · ${Queue.text(data?.shop?.queueCount ?: 0)}",
                 note.ifEmpty { "เพิ่มหมายเหตุถึงร้านได้" }, slotsOn && whenSlot && slotAt == null, "เปลี่ยน",
             ),
             { sheet = "place" }, table, { table = it },
             code, codes.size, quote, { sheet = "code" }, { code = null },
             diet?.text(), sendDiet, { sendDiet = it },
             payshopOK, payMethod, { payMethod = it }, quote?.total ?: lines.sumOf { it.qty * it.unitPrice }, error ?: quoteError,
-            if (me?.user == null) "เข้าสู่ระบบเพื่อสั่ง" else if (payMethod == "payshop") "ไปจ่ายในเป๋าตัง" else "ไปจ่ายเงิน",
+            if (me?.user == null) "เข้าสู่ระบบเพื่อสั่ง" else if (quote?.total == 0) "สั่งเลย" else if (payMethod == "payshop") "ไปจ่ายในเป๋าตัง" else "ไปจ่ายเงิน",
             press.busy || me?.user == null || canOrder, press, { placeOrder() },
         )
         LaunchedEffect(code) { if (code != null) sheet = null }

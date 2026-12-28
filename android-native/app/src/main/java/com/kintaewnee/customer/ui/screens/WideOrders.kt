@@ -147,12 +147,6 @@ val OrderDetail.paying get() = order.status == "pending_payment" || order.status
 val OrderDetail.shopPoint: MapPoint? get() { return MapPoint(shop.lat ?: return null, shop.lng ?: return null) }
 val OrderDetail.homePoint: MapPoint? get() { return if (order.method != "delivery") null else MapPoint(order.deliveryLat ?: return null, order.deliveryLng ?: return null) }
 
-/** เวลาที่น่าจะเสร็จหรือถึง */
-private val OrderDetail.eta: String? get() {
-    if (order.pickupAt != null || order.status !in setOf("preparing", "delivering")) return null
-    return queue?.waitMin?.let { timeText(nowSec() + it * 60) }
-}
-
 private val UNPAID = setOf("pending_payment", "awaiting_slip")
 private val DONE = setOf("completed", "cancelled", "rejected")
 
@@ -364,7 +358,7 @@ private fun OnTheWay(d: OrderDetail) {
                 T(if (d.order.arrivedAt != null) "คนส่งมาถึงแล้ว ออกมารับได้เลย" else "ร้านกำลังไปส่ง", b(24, W7), lines = 2)
                 if (!d.order.deliveryNote.isNullOrBlank()) T(d.order.deliveryNote, b(15), c.muted, lines = 2)
             }
-            d.eta?.let { Column { T("ถึงราว", b(14), c.muted); T(it, b(34, W7), c.brandDark, lines = 1) } }
+            d.order.readyAt?.let { timeText(it) }?.let { Column { T("ออกจากร้าน", b(14), c.muted); T(it, b(34, W7), c.brandDark, lines = 1) } }
         }
     }
 }
@@ -430,7 +424,7 @@ private fun Cooking(d: OrderDetail, error: String?, onCancel: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().panel()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Pinto(if (review) 1 else 2, c.ink, c.brand, Modifier.size(112.dp, 138.dp))
-            T(if (review) "รอร้านตรวจสลิป" else "ร้านกำลังทำ", b(32, W7), align = TextAlign.Center)
+            T(if (review) (if (o.free) "รอร้านรับออเดอร์" else "รอร้านตรวจสลิป") else "ร้านกำลังทำ", b(32, W7), align = TextAlign.Center)
             (d.queue?.no ?: o.queueNo)?.let {
                 Column(Modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
                     T("เลขคิวของคุณ", b(15), c.muted)
@@ -443,7 +437,7 @@ private fun Cooking(d: OrderDetail, error: String?, onCancel: () -> Unit) {
             SlipNotices(d, onCancel)
             PushPromptCard("เปิดแจ้งเตือนเพื่อรู้ทันทีเมื่ออาหารพร้อม หรือร้านตอบแชท")
             TableRoundsCard(d)
-            if (review && o.payMethod != "payshop") T("ยกเลิกและขอเงินคืน", b(15, W6), c.bad, Modifier.clip(CircleShape).clickable(onClick = onCancel).padding(horizontal = 16.dp, vertical = 12.dp))
+            if (review && o.payMethod != "payshop") T(if (o.free) "ยกเลิกออเดอร์" else "ยกเลิกและขอเงินคืน", b(15, W6), c.bad, Modifier.clip(CircleShape).clickable(onClick = onCancel).padding(horizontal = 16.dp, vertical = 12.dp))
             else T("ถ้าอยากเปลี่ยนหรือยกเลิก คุยกับร้านในแชทได้", b(13), c.muted, align = TextAlign.Center)
         }
     }
@@ -452,12 +446,12 @@ private fun Cooking(d: OrderDetail, error: String?, onCancel: () -> Unit) {
 private fun waitText(d: OrderDetail): String {
     val o = d.order
     if (o.status == "slip_review") {
+        if (o.free) return "ออเดอร์ฟรี ไม่ต้องจ่าย"
         val m = d.queue?.slipWaitMin ?: 0
         return (if (o.slipCheck?.autoPassed == true) "สลิปผ่านแล้ว รอร้านรับออเดอร์" else "ร้านกำลังเช็กยอดเงิน") + if (m > 0) " $m นาทีแล้ว" else ""
     }
     if (o.pickupAt != null) return "นัดรับ ${timeText(o.pickupAt)}"
-    val ahead = d.queue?.ahead ?: 0
-    return listOfNotNull(if (ahead > 0) "ก่อนหน้าคุณอีก $ahead คิว" else "คิวถัดไปคือคุณ", d.eta?.let { "น่าจะ${if (o.method == "delivery") "ถึง" else "เสร็จ"}ราว $it" }).joinToString("\n")
+    return d.queue?.aheadText.orEmpty()
 }
 
 /** ขวา: แผนที่ ร้าน ปุ่มติดต่อ และรายการ */
@@ -545,7 +539,7 @@ fun LiveOrderBar(userId: String, modifier: Modifier = Modifier) {
     val sub = when {
         d.paying -> "ออเดอร์ #${o.code} ${baht(o.total)}"
         o.status == "ready" && o.pickupCode != null -> "รหัสรับ ${o.pickupCode}"
-        else -> listOfNotNull((d.queue?.no ?: o.queueNo)?.let { "คิว ${queueLabel(it)}" } ?: "#${o.code}", d.queue?.waitMin?.takeIf { o.status == "preparing" || o.status == "delivering" }?.let { "อีกราว $it นาที" }).joinToString(" ")
+        else -> listOfNotNull((d.queue?.no ?: o.queueNo)?.let { "คิว ${queueLabel(it)}" } ?: "#${o.code}", d.queue?.aheadText?.takeIf { o.status == "preparing" }).joinToString(" ")
     }
     Row(
         modifier.heightIn(min = 60.dp).box(Color(0xFF1C1917), 30.dp, Color.White.copy(alpha = 0.12f)).clickable { nav.navigate(Routes.order(o.id)) }.padding(start = 14.dp, end = 18.dp),

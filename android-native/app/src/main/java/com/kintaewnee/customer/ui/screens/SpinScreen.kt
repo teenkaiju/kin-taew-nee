@@ -262,7 +262,7 @@ private fun SpinResult(s: ShopSummary, pool: Int, menus: List<SpinMenu>, onActio
                     }
                     Text(listOfNotNull(s.cuisine?.takeIf { it.isNotBlank() }, dist, from?.let { "เริ่ม ${baht(it)}" }).joinToString(" · "), style = KType.footnote, color = c.muted)
                     Text(
-                        if (s.isOpen) "เปิดอยู่ · รอ ~${s.waitMinutes} นาที" else "ปิดอยู่",
+                        if (s.isOpen) "เปิดอยู่ · ${s.queueText}" else "ปิดอยู่",
                         style = KType.footnote.semibold(), color = if (s.isOpen) c.ok else c.bad,
                     )
                     Text(listOf("pickup", "delivery", "dinein").filter { s.methods.has(it) }.joinToString(" · ") { Labels.method(it) }, style = KType.footnote, color = c.muted)

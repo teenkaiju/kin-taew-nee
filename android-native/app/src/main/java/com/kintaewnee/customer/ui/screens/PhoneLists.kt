@@ -268,12 +268,12 @@ private fun ActiveCard(o: OrderRow, d: OrderDetail?, onClick: () -> Unit) {
                 Text(OrderWords.title(o.status, o.method), style = KType.title3.copy(fontSize = 20.sp), color = c.ink)
                 Text(listOfNotNull(o.shopName, OrderWords.queue(d?.queue?.no ?: o.queueNo)).joinToString(" "), style = KType.subheadline, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            val w = d?.queue?.waitMin ?: 0
+            val ahead = d?.queue?.ahead ?: 0
             when {
                 o.unpaid -> Box(Modifier.heightIn(min = 40.dp).clip(CircleShape).background(c.brand).padding(horizontal = 15.dp), Alignment.Center) { Text("จ่ายเงิน", style = KType.subheadline.semibold(), color = Color.White) }
                 o.status == "slip_review" -> StatePill(if (d?.order?.payMethod == "payshop") "แจ้งจ่ายแล้ว" else "จ่ายแล้ว")
                 o.status == "ready" && o.method == "pickup" && o.pickupCode != null -> pair("รหัสรับ", o.pickupCode)
-                (o.status == "preparing" || o.status == "delivering") && w > 0 -> pair("อีกราว", "$w นาที")
+                o.status == "preparing" && ahead > 0 -> pair("ก่อนหน้า", "$ahead คิว")
             }
         }
         RowLine(inset = 0.dp)

@@ -41,6 +41,8 @@ import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Route
 import com.kintaewnee.shop.ui.baht
 import com.kintaewnee.shop.ui.bahtInput
+import com.kintaewnee.shop.ui.components.Ask
+import com.kintaewnee.shop.ui.components.AskDialog
 import com.kintaewnee.shop.ui.components.AuthImage
 import com.kintaewnee.shop.ui.components.Card
 import com.kintaewnee.shop.ui.components.Coord
@@ -163,6 +165,8 @@ private fun SettingsForm(shop: MyShop, title: String) {
         Toast.show("เปลี่ยนรูปหน้าร้านแล้ว")
     }
 
+    var askPay by remember { mutableStateOf<Ask?>(null) }
+    AskDialog(askPay) { askPay = null }
     Page(title, footer = {
         Column(Modifier.background(K.colors.surface)) {
             Line()
@@ -172,15 +176,25 @@ private fun SettingsForm(shop: MyShop, title: String) {
                     if (d.delivery && d.pin == null) error = "เปิดร้านส่งต้องตั้งตำแหน่งร้านก่อน"
                     else if (d.delivery && d.steps.isEmpty()) error = "เปิดร้านส่งต้องมีค่าส่งอย่างน้อย 1 ขั้น"
                     else {
-                        busy = true
-                        error = null
-                        launchApp(onError = { Feedback.error(); error = userMessage(it); busy = false }) {
-                            App.store.patch(d.body())
-                            d.editPay = false
-                            Feedback.success()
-                            Toast.show("บันทึกแล้ว")
-                            busy = false
+                        val save = {
+                            busy = true
+                            error = null
+                            launchApp(onError = { Feedback.error(); error = userMessage(it); busy = false }) {
+                                App.store.patch(d.body())
+                                d.editPay = false
+                                Feedback.success()
+                                Toast.show("บันทึกแล้ว")
+                                busy = false
+                            }
+                            Unit
                         }
+                        // บัญชีรับเงินเปลี่ยน: ให้ดูเลขเดิมกับเลขใหม่แล้วกดยืนยันอีกครั้ง (เจ้าของสั่ง 26 ธ.ค. 2569)
+                        val changed = d.editPay && (d.ppId.filter { it.isDigit() } != shop.promptpayId.orEmpty().filter { it.isDigit() } || d.ppName.trim() != shop.promptpayName.orEmpty().trim())
+                        if (changed) askPay = Ask(
+                            "เปลี่ยนบัญชีรับเงินของร้าน?",
+                            "เดิม ${shop.promptpayName.orEmpty()} ${shop.promptpayId ?: "—"}\nใหม่ ${d.ppName} ${d.ppId}\nลูกค้าจะโอนเข้าบัญชีใหม่ทันที ระบบเก็บประวัติและแจ้งเตือนทุกเครื่องของคุณ",
+                            "ยืนยันเปลี่ยนบัญชี", danger = false, cancel = "กลับไปตรวจ", action = save,
+                        ) else save()
                     }
                 }
             }

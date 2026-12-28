@@ -185,6 +185,7 @@ fun AppRoot(activity: MainActivity) {
         return
     }
 
+    UpdateOffer()
     CompositionLocalProvider(LocalNav provides remember(nav) { Nav(nav) }, LocalScreen provides screen, LocalTab provides { tab = it }) {
         Box(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
             NavHost(

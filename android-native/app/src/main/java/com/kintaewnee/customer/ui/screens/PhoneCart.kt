@@ -250,7 +250,7 @@ fun PhoneCart(f: CartForm) {
                     PillButton(
                         when {
                             !f.loggedIn -> "เข้าสู่ระบบ"; !addressReady -> "ใส่ที่อยู่"
-                            f.method == "dinein" && f.table.isBlank() -> "ใส่เลขโต๊ะ"; else -> "ไปจ่ายเงิน"
+                            f.method == "dinein" && f.table.isBlank() -> "ใส่เลขโต๊ะ"; f.quote?.total == 0 -> "สั่งเลย"; else -> "ไปจ่ายเงิน"
                         },
                         { if (f.loggedIn && !addressReady) addressOpen = true else f.order() }, full = false, pad = 34.dp,
                         enabled = f.press.busy || !f.loggedIn || !addressReady || f.canOrder, press = f.press, busyText = "กำลังสร้างออเดอร์…",
@@ -278,7 +278,7 @@ private fun IconField(icon: ImageVector, field: @Composable RowScope.() -> Unit)
 
 private fun distanceWords(m: Double) = if (m < 1000) "${Math.round(m)} ม." else String.format(java.util.Locale.US, "%.1f กม.", m / 1000)
 private fun feeWords(q: Quote) = "ค่าส่ง " + if (q.freeDelivery == true || q.deliveryFee == 0) "ฟรี" else baht(q.deliveryFee)
-private fun readyWords(shop: ShopDetail.Shop?) = shop?.let { "ราว ${timeText(nowSec() + it.waitMinutes * 60)} น." }
+private fun readyWords(shop: ShopDetail.Shop?) = shop?.let { Queue.text(it.queueCount) }
 
 @Composable
 private fun CodeGroup(f: CartForm) {

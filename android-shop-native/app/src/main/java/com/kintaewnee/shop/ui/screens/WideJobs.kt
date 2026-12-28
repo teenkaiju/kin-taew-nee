@@ -97,6 +97,7 @@ fun WideJobs(list: Loader<DeliveriesResponse>) {
     closing?.let { j -> DeliverSheet(j, onClose = { closing = null }) { list.load() } }
     Row(Modifier.fillMaxSize().padding(horizontal = EDGE), Arrangement.spacedBy(GAP)) {
         Column(Modifier.width(screen.list).fillMaxHeight(), Arrangement.spacedBy(10.dp)) {
+            DutyCard()
             if (active.isNotEmpty()) Column(Modifier.weight(3f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
                 active.forEach { j -> JobRow(j, j.id == job?.id, !list.busy, { picked = j.id }) { picked = j.id; step(j, "out") } }
             }

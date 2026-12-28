@@ -208,7 +208,7 @@ private fun ActiveOrderCard(o: OrderRow, d: OrderDetail?) {
         }
         Text(Labels.status(o.status), style = KType.subheadline.semibold(), color = c.ink)
         d?.queue?.let { q ->
-            val parts = listOfNotNull(q.no?.let { "คิวที่ $it" }, q.ahead?.takeIf { it > 0 }?.let { "รออีก $it คิว" }, q.waitMin?.let { "~$it นาที" })
+            val parts = listOfNotNull(q.no?.let { "คิวที่ $it" }, q.aheadText)
             if (parts.isNotEmpty() && o.status == "preparing") {
                 Text(parts.joinToString(" · "), style = KType.footnote.semibold(), color = c.brand,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(c.brandTint).padding(horizontal = 10.dp, vertical = 6.dp))

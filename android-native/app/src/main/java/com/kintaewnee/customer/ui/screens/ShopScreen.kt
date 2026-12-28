@@ -114,6 +114,7 @@ import com.kintaewnee.customer.ui.theme.bold
 import com.kintaewnee.customer.ui.theme.semibold
 import kotlinx.coroutines.launch
 import java.util.Locale
+import com.kintaewnee.customer.api.Queue
 
 /** หน้าร้าน: รูป ชื่อ คะแนน คิว วิธีรับ โปร · หมวดเมนู · เมนู (+ ตัวเลือก) · แถบตะกร้าด้านล่าง */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -289,7 +290,7 @@ private fun ShopContent(
                     item {
                         InfoChip(
                             Icons.Outlined.AccessTime,
-                            if (!shop.isOpen) "ปิดอยู่" else if (shop.queueCount > 0) "${shop.queueCount} คิว · ~${shop.waitMinutes} นาที" else "${shop.prepMinutes} นาที",
+                            if (!shop.isOpen) "ปิดอยู่" else Queue.text(shop.queueCount),
                             if (shop.isOpen) ChipTone.Ok else ChipTone.Neutral,
                         )
                     }

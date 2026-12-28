@@ -312,7 +312,7 @@ fun PhoneOrderCard(o: ShopOrder, now: Long, prep: Int, fresh: Boolean, ask: (Pho
         if (o.pickupAt != null && (o.status == "slip_review" || o.status == "preparing")) NoteTag("นัดรับ ${slotText(o.pickupAt)}")
     }) {
         if (o.customerFlagged && o.status == "slip_review") PhoneAlert("ลูกค้าเคยมีปัญหาเรื่องเงิน")
-        o.slipIssue?.let { PhoneAlert(it, soft = o.payshop) }
+        if (o.slipIssue != null) PhoneAlert(o.slipIssue.orEmpty(), soft = o.payshop) else MoneyAsk(o.moneyAsk, o.bankOK)
         if (o.status == "slip_review") o.paidTime?.let { T(it, b(14, W6), K.colors.ok) }
         if (o.method == "delivery" && (o.status == "preparing" || o.status == "delivering")) CourierRow(o, online, ask)
         if (o.status == "ready" && !o.pickupCode.isNullOrEmpty()) Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -445,7 +445,7 @@ private fun PhoneAssign(o: ShopOrder, onClose: () -> Unit) {
     LaunchedEffect(Unit) { store.loadCouriers() }
     PhoneSheet("ใครไปส่ง #${o.code}", o.deliveryNote, onClose) { close ->
         Spacer(Modifier.height(8.dp))
-        store.couriers.forEach { c -> RadioRow(c.name, pick == c.id, if ((c.activeJobs ?: 0) > 0) "มีงานอยู่ ${c.activeJobs}" else "ว่าง") { pick = c.id } }
+        store.couriers.forEach { c -> RadioRow(c.name, pick == c.id, if (c.off) "ปิดรับงานอยู่" else if ((c.activeJobs ?: 0) > 0) "มีงานอยู่ ${c.activeJobs}" else "ว่าง") { if (c.off) Toast.show("${c.name} ปิดรับงานอยู่ เลือกคนอื่นหรือส่งเอง") else pick = c.id } }
         RadioRow("ร้านส่งเอง", pick == null) { pick = null }
         ActButton(if (pick == null) "ร้านส่งเอง" else "มอบงาน", Modifier.padding(vertical = 14.dp), height = 54.dp, size = 17, radius = 27.dp, enabled = pick != o.courierId, then = {
             close()

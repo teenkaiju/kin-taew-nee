@@ -58,6 +58,7 @@ import com.kintaewnee.shop.App
 import com.kintaewnee.shop.R
 import com.kintaewnee.shop.api.ChatSettings
 import com.kintaewnee.shop.api.Role
+import com.kintaewnee.shop.store.AppUpdate
 import com.kintaewnee.shop.store.ShopStore.Phase
 import com.kintaewnee.shop.ui.Motion
 import com.kintaewnee.shop.ui.Route
@@ -81,6 +82,7 @@ import com.kintaewnee.shop.ui.components.panel
 import com.kintaewnee.shop.ui.components.rememberScreen
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.b
+import kotlinx.coroutines.launch
 
 /** ทางเข้าแอป: เข้าสู่ระบบ → ข้อกำหนด → ชื่อ → เลือกเปิดร้าน/เข้าร่วมร้าน → แท็บตามบทบาท */
 @Composable
@@ -95,11 +97,15 @@ fun RootView(activity: Activity) {
     }
     LaunchedEffect(owner) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            launch { AppUpdate.check() }
             if (session.isLoggedIn && store.phase == Phase.Ready) store.load()
             store.pollLoop()
         }
     }
 
+    val update = AppUpdate.required.collectAsState().value
+    if (update != null) return UpdateRequiredView(update)
+    UpdateOffer()
     Box(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
         CompositionLocalProvider(LocalScreen provides rememberScreen()) { Column(Modifier.fillMaxSize().imePadding()) {
             val needs = session.me?.needs

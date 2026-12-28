@@ -88,7 +88,7 @@ fun PhoneStaff() {
                     val other = if (p.role == "front") "delivery" else "front"
                     Box {
                         PersonLine(
-                            name, if (p.role == "front") "ออเดอร์ แชท ของหมด" else if (jobs > 0) "งานค้าง $jobs" else "ไม่มีงานค้าง", roleName(p.role), if (p.role == "front") Tone.Brand else Tone.Ok, K.colors.shop,
+                            name, p.dutyText, roleName(p.role), if (p.role == "front") Tone.Brand else Tone.Ok, K.colors.shop,
                             Modifier.tap(scale = 0.99f, label = "จัดการ $name") { open = true },
                         )
                         PopMenu(open, { open = false }, listOf(

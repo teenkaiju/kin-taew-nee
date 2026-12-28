@@ -120,8 +120,7 @@ fun WideStaff() {
                 }
                 PersonRow(d.owner.name, "คุณ", "owner", id.isEmpty()) { picked = "" }
                 d.staff.forEach { p ->
-                    val jobs = p.activeJobs ?: 0
-                    PersonRow(p.name ?: "ผู้ใช้", if (p.role == "front") "เห็นออเดอร์ แชท ของหมด" else if (jobs > 0) "งานค้าง $jobs" else "ไม่มีงานค้าง", p.role, p.id == id) { picked = p.id }
+                    PersonRow(p.name ?: "ผู้ใช้", p.dutyText, p.role, p.id == id) { picked = p.id }
                 }
                 ErrorBanner(staff.error)
                 Spacer(Modifier.weight(1f).heightIn(min = 16.dp))

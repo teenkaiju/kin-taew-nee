@@ -185,7 +185,7 @@ fun PhoneSpin(f: SpinForm, onBack: (() -> Unit)?) {
 @Composable
 private fun Winner(s: ShopSummary, from: Int?, onClick: () -> Unit) {
     val c = K.colors
-    val sub = listOfNotNull(AppState.location.distanceText(s.lat, s.lng), if (s.isOpen) "ราว ${s.waitMinutes} นาที" else "ปิดอยู่", from?.let { "เริ่ม ${baht(it)}" }).joinToString(" ")
+    val sub = listOfNotNull(AppState.location.distanceText(s.lat, s.lng), if (s.isOpen) s.queueText else "ปิดอยู่", from?.let { "เริ่ม ${baht(it)}" }).joinToString(" ")
     Row(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth().pressable(label = "ไปที่ร้านนี้", onClick = onClick).semantics(mergeDescendants = true) {}.clip(RoundedCornerShape(20.dp)).background(c.surface).padding(12.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,

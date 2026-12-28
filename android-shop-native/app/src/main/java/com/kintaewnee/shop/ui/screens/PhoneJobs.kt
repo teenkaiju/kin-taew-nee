@@ -137,11 +137,12 @@ fun PhoneJobs(list: Loader<DeliveriesResponse>) {
         }
     }) {
         PhoneScroll({ list.load() }, Modifier.weight(1f)) {
+            DutyCard()
             val d = list.data ?: return@PhoneScroll LoadingOrError(list.error) { list.load() }
             ErrorBanner(list.error)
             val active = d.jobs.filter { it.active }.sortedBy { it.queueNo ?: 0 }
             val (going, waiting) = active.partition { it.status == "delivering" }
-            if (active.isEmpty()) PintoEmpty("ยังไม่มีงานส่ง", "ร้านมอบงานให้เมื่อไหร่จะขึ้นที่นี่พร้อมเสียงเตือน")
+            if (active.isEmpty()) PintoEmpty("ยังไม่มีงานส่ง", if (App.store.onDuty) "ร้านมอบงานให้เมื่อไหร่จะขึ้นที่นี่พร้อมเสียงเตือน" else "เปิดรับงานก่อน ร้านจึงจะมอบงานให้ได้")
             going.forEach { j -> key(j.id) { Big(j, d.home, list) } }
             if (waiting.isNotEmpty()) T("รอออกไปส่ง ${waiting.size}", b(17, W7), modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() })
             waiting.forEach { j -> key(j.id) { Small(j, list) } }

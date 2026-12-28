@@ -230,7 +230,7 @@ fun HomeScreen() {
     // กรอง/เรียง/คิดระยะเฉพาะตอนข้อมูลหรือตัวกรองเปลี่ยน (เดิมคิดใหม่ทุกครั้งที่หน้าวาดซ้ำ)
     val popular = remember(shops) {
         shops.orEmpty().filter { it.isOpen }
-            .sortedWith(compareByDescending<ShopSummary> { it.rating ?: 0.0 }.thenBy { it.waitMinutes }).take(8)
+            .sortedWith(compareByDescending<ShopSummary> { it.rating ?: 0.0 }.thenBy { it.queueCount }).take(8)
     }
     // มือถือค้นหาที่หน้าค้นหา คำที่พิมพ์ค้างบนจอกว้างไม่กรองรายการ
     val screen = LocalScreen.current
@@ -242,9 +242,9 @@ fun HomeScreen() {
                 (cuisine == null || s.cuisine == cuisine) &&
                 (needle.isEmpty() || s.name.lowercase().contains(needle) || s.description.lowercase().contains(needle))
         }.onEach { far[it.id] = loc.distance(it.lat, it.lng) ?: 1e9 }.sortedWith { a, b ->
-            // ร้านเปิดก่อนเสมอ → (เลือกเรียง) รอน้อยสุด / ใกล้สุด → ระยะใกล้ (โฆษณาไม่ดันลำดับ ขึ้นเป็นการ์ดแยกด้านบนแทน)
+            // ร้านเปิดก่อนเสมอ → (เลือกเรียง) คิวน้อยสุด / ใกล้สุด → ระยะใกล้ (โฆษณาไม่ดันลำดับ ขึ้นเป็นการ์ดแยกด้านบนแทน)
             if (a.isOpen != b.isOpen) return@sortedWith if (a.isOpen) -1 else 1
-            if (sortBy == "wait" && a.waitMinutes != b.waitMinutes) return@sortedWith a.waitMinutes.compareTo(b.waitMinutes)
+            if (sortBy == "wait" && a.queueCount != b.queueCount) return@sortedWith a.queueCount.compareTo(b.queueCount)
             far.getValue(a.id).compareTo(far.getValue(b.id))
         }
     }
@@ -282,6 +282,7 @@ fun HomeScreen() {
         }
     }
     val shopCard: @Composable (ShopSummary, Boolean, Modifier) -> Unit = { s, ad, m ->
+        if (ad) LaunchedEffect(s.id) { Ads.seeAdCard(s.id) }
         ShopCard(
             s, distance = loc.distanceText(s.lat, s.lng), fav = s.id in favIds, modifier = m, ad = ad,
             onFav = {
@@ -407,7 +408,7 @@ fun HomeScreen() {
                         AnimatedVisibility(filtering, enter = expandVertically(slide()) + fadeIn(tween(200)), exit = shrinkVertically(slide()) + fadeOut(tween(150))) {
                             Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 14.dp), Arrangement.spacedBy(8.dp)) {
                                 Chip("เปิดอยู่ตอนนี้", openOnly) { openOnly = !openOnly }
-                                Chip("รอน้อยสุด", sortBy == "wait") { sort(if (sortBy == "wait") "auto" else "wait") }
+                                Chip("คิวน้อยสุด", sortBy == "wait") { sort(if (sortBy == "wait") "auto" else "wait") }
                                 Chip("ใกล้สุด", sortBy == "near") { sort(if (sortBy == "near") "auto" else "near") }
                                 Chip("ร้านโปรด", favOnly) { favs(!favOnly) }
                             }
@@ -505,7 +506,7 @@ private fun FilterMenu(
             )
             HorizontalDivider(color = c.line)
             Text("เรียงตาม", style = KType.footnote, color = c.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            listOf("auto" to "แนะนำ", "wait" to "รอน้อยสุด", "near" to "ใกล้สุด").forEach { (k, label) ->
+            listOf("auto" to "แนะนำ", "wait" to "คิวน้อยสุด", "near" to "ใกล้สุด").forEach { (k, label) ->
                 DropdownMenuItem(
                     text = { Text(label, style = KType.body) },
                     leadingIcon = { RadioButton(sortBy == k, null, colors = RadioButtonDefaults.colors(selectedColor = c.brand)) },
@@ -584,7 +585,7 @@ fun ShopCard(shop: ShopSummary, distance: String?, fav: Boolean, modifier: Modif
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 InfoChip(
                     Icons.Outlined.AccessTime,
-                    if (!shop.isOpen) "ปิดอยู่" else if (shop.queueCount > 0) "${shop.queueCount} คิว · ~${shop.waitMinutes} นาที" else "${shop.prepMinutes} นาที",
+                    if (!shop.isOpen) "ปิดอยู่" else shop.queueText,
                     if (shop.queueCount > 0) ChipTone.Warn else ChipTone.Ok,
                 )
                 if (shop.methods.delivery) InfoChip(Icons.Outlined.DeliveryDining, "ร้านส่ง", ChipTone.Brand)
@@ -618,7 +619,7 @@ private fun PopularCard(shop: ShopSummary, onClick: () -> Unit) {
                 Icon(Icons.Filled.Star, null, tint = c.ink, modifier = Modifier.size(13.dp))
                 Text(String.format(Locale.US, "%.1f", shop.rating), style = KType.caption.semibold(), color = c.ink)
             }
-            Text("· ${shop.waitMinutes} นาที", style = KType.caption, color = c.muted)
+            Text("· ${shop.queueText}", style = KType.caption, color = c.muted)
         }
         if (shop.methods.delivery) Text("มีส่ง", style = KType.caption.semibold(), color = c.ok)
         else Text(if (shop.methods.dinein) "กินที่ร้านได้" else "รับที่ร้าน", style = KType.caption, color = c.muted)
