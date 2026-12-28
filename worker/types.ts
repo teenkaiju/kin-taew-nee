@@ -48,6 +48,8 @@ export type Env = {
   CHAT?: DurableObjectNamespace<import("./do/chat-room.ts").ChatRoom>;
   /** อ่าน QR จากรูปสลิปที่เซิร์ฟเวอร์ (Durable Object SlipReader) · ไม่มี = สลิปไม่ผ่านอัตโนมัติ */
   SLIP_QR?: DurableObjectNamespace<import("./do/slip-reader.ts").SlipReader>;
+  /** secret: กุญแจ SlipXPay ถามธนาคารว่าสลิปโอนจริงไหม (services/slip-bank.ts) · ไม่ตั้ง = ใช้ระบบตรวจของเราอย่างเดียว */
+  SLIPXPAY_API_KEY?: string;
   /** แจ้งเตือนแอป Android (FCM HTTP v1): JSON ของ service account จาก Firebase (secret) · ไม่ตั้ง = ไม่ส่ง */
   FCM_SERVICE_ACCOUNT?: string;
   /** แจ้งเตือนสดบน iPhone (worker/lib/apns.ts): กุญแจ .p8 จาก Apple Developer (secret) · ไม่ตั้งครบ 3 ตัว = ไม่ส่ง */

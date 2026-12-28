@@ -9,6 +9,7 @@ import { now } from "../services/auth.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
 import { payBill, type PlatformFee } from "../services/billing.ts";
 import { rateLimit } from "../services/ratelimit.ts";
+import { askBank, bankDecides } from "../services/slip-bank.ts";
 import { claimSlipRef, findSlipOwner, slipRefKeys } from "../services/slip-refs.ts";
 import { isImageBytes, maxSlipBytes, putSlip } from "../services/storage.ts";
 import { getSettings } from "../services/tokens.ts";
@@ -88,8 +89,9 @@ bills.post("/:token/slip", rateLimit("bill-slip", 10, 600), async (c) => {
   const keys = await slipRefKeys(c.env, qr.transRef, slip.hash);
   const used = await findSlipOwner(c.env, keys);
   if (used && used !== owner) return c.json({ error: "สลิปนี้เคยใช้แล้ว" }, 409);
+  if (!(await claimSlipRef(c.env, keys, owner, t))) return c.json({ error: "สลิปนี้เคยใช้แล้ว" }, 409);
 
-  const { topup_promptpay_name } = await getSettings(c.env);
+  const { topup_promptpay_id, topup_promptpay_name } = await getSettings(c.env);
   const read = slip.text ? readSlipText(slip.text, { qr, payee: topup_promptpay_name, shopName: "" }) : null;
   const due = b.fee * 100;
   const amountOk = amountMatches(read?.amount ?? null, due);
@@ -106,19 +108,22 @@ bills.post("/:token/slip", rateLimit("bill-slip", 10, 600), async (c) => {
   });
   const odd = crossBad(cross);
   // ผ่านเองเมื่อ QR ในรูปจริงผ่านครบ และยอดบนรูปตรงกับบิล (อ่านยอดไม่ได้ = แอดมินตรวจ) · แอดมินย้อนได้ 7 วันถ้าเงินไม่เข้า
-  const auto = base.verdict === "pass" && used === null && slip.image === "match" && amountOk && !odd;
+  const own = base.verdict === "pass" && used === null && slip.image === "match" && amountOk && !odd;
+  // ธนาคารยืนยันแล้วเชื่อธนาคาร · ถามไม่ได้ใช้เกณฑ์ของเราด้านบน
+  const bank = await askBank(c.env, qr, { amount: due, from: b.created_at, until: t, promptpay: topup_promptpay_id, name: topup_promptpay_name });
+  const auto = bankDecides(bank, own) && used === null && slip.image !== "mismatch";
   const check = {
     ...base,
     ...(odd ? { verdict: "warn" as const } : {}),
     cross,
     ...(transfer.state === "far" ? { transfer } : {}),
     image_qr: slip.image,
+    ...(bank ? { bank } : {}),
     amount_read: read?.amount ?? null,
     amount_expected: due,
     amount_match: read?.amount == null ? null : amountOk,
     ...(auto ? { auto_passed: true } : {}),
   };
-  if (!(await claimSlipRef(c.env, keys, owner, t))) return c.json({ error: "สลิปนี้เคยใช้แล้ว" }, 409);
   const key = `slips/bills/${b.id}/${keys.img.replace(/^h:/, "").slice(0, 24)}.${slip.ext}`;
   await putSlip(c.env, key, slip.buf, slip.type);
   const saved = await c.env.DB.prepare(
