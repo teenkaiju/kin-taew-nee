@@ -148,65 +148,94 @@ struct ChatView: View {
         .accessibilityLabel("ตัวเลือกแชท")
     }
 
-    private var room: some View {
+    /// จำนวนแถวในห้อง (ข้อความ + รอส่ง + กำลังพิมพ์)
+    private var rowCount: Int { messages.count + pending.count + (peerTyping ? 1 : 0) }
+    private var newestFromShop: String? { messages.last(where: { !$0.mine })?.id }
+
+    // ห้องแชทแบ่งเป็นชั้น: rows → thread → bars → dialogs → room · ชั้นเดียวยาวเกินไปแล้ว Swift คอมไพล์ไม่ผ่าน
+
+    private var thread: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 10) {
-                    if let info, order == nil { if pushed { orderPill(info) } else { orderHeader(info) } }
-                    if blocked {
-                        NoteBox(text: "คุณบล็อกร้านนี้แล้ว ร้านส่งข้อความหาคุณไม่ได้ และข้อความเดิมจากร้านถูกซ่อน", tone: .info)
-                    }
-                    if !box.online {
-                        NoteBox(text: "ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์", tone: .info)
-                    }
-                    if messages.isEmpty && events.isEmpty && pending.isEmpty {
-                        Text("ยังไม่มีข้อความ · แชทนี้ลบเองหลังออเดอร์จบ 24 ชม.")
-                            .font(.kFootnote).foregroundStyle(Theme.muted).padding(.top, 24)
-                    }
-                    let list = items
-                    let marks = receiptMarks(messages, mine: \.mine) { peerSeen > $0.createdAt }
-                    ForEach(Array(list.enumerated()), id: \.element.id) { i, it in
-                        if i == 0 || !sameDay(list[i - 1].at, it.at) { dayDivider(it.at) }
-                        switch it {
-                        case .event(let e):
-                            Text("\(clock(e.at)) · \(e.text)")
-                                .font(.kCaption).foregroundStyle(Theme.muted)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity)
-                        case .msg(let m):
-                            let joined = isJoined(list, i, marks)
-                            row(m, mark: marks[m.id], joined: joined)
-                                .padding(.bottom, joined ? -8 : 0)
-                                .id(m.id)
-                                .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: m.mine ? .bottomTrailing : .bottomLeading).combined(with: .opacity))
-                        }
-                    }
-                    ForEach(Array(pending.enumerated()), id: \.element.id) { i, p in pendingRow(p, next: i + 1 < pending.count ? pending[i + 1] : nil) }
-                    if open && peerTyping {
-                        HStack {
-                            Text("กำลังพิมพ์…")
-                                .font(.kBody).foregroundStyle(Theme.muted)
-                                .padding(.horizontal, 14).padding(.vertical, 10)
-                                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.line))
-                                .accessibilityLabel("\(shopName) กำลังพิมพ์")
-                            Spacer(minLength: 48)
-                        }
-                    }
-                    if let note { Text(note).font(.kFootnote).foregroundStyle(Theme.muted) }
-                    ChatEnd(atEnd: $atEnd)
-                }
-                .padding()
-                .frame(maxWidth: 820)
-                .frame(maxWidth: .infinity)
-                .animation(reduceMotion ? nil : .spring(duration: 0.28), value: messages.count)
+                LazyVStack(spacing: 10) { rows }
+                    .padding()
+                    .frame(maxWidth: 820)
+                    .frame(maxWidth: .infinity)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.28), value: messages.count)
             }
             .scrollDismissesKeyboard(.interactively)
-            .modifier(FollowChat(
-                proxy: proxy, count: messages.count + pending.count + (peerTyping ? 1 : 0),
-                newest: messages.last { !$0.mine }?.id, pending: pending.count, focused: typing, atEnd: $atEnd
-            ))
+            .modifier(FollowChat(proxy: proxy, count: rowCount, newest: newestFromShop, pending: pending.count, focused: typing, atEnd: $atEnd))
         }
+    }
+
+    @ViewBuilder private var rows: some View {
+        if let info, order == nil { if pushed { orderPill(info) } else { orderHeader(info) } }
+        if blocked {
+            NoteBox(text: "คุณบล็อกร้านนี้แล้ว ร้านส่งข้อความหาคุณไม่ได้ และข้อความเดิมจากร้านถูกซ่อน", tone: .info)
+        }
+        if !box.online {
+            NoteBox(text: "ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์", tone: .info)
+        }
+        if messages.isEmpty && events.isEmpty && pending.isEmpty {
+            Text("ยังไม่มีข้อความ · แชทนี้ลบเองหลังออเดอร์จบ 24 ชม.")
+                .font(.kFootnote).foregroundStyle(Theme.muted).padding(.top, 24)
+        }
+        history
+        waiting
+        if open && peerTyping { typingBubble }
+        if let note { Text(note).font(.kFootnote).foregroundStyle(Theme.muted) }
+        ChatEnd(atEnd: $atEnd)
+    }
+
+    @ViewBuilder private var history: some View {
+        let list: [Item] = items
+        let marks: [String: Bool] = receiptMarks(messages, mine: \.mine) { peerSeen > $0.createdAt }
+        ForEach(Array(list.enumerated()), id: \.element.id) { i, it in
+            if i == 0 || !sameDay(list[i - 1].at, it.at) { dayDivider(it.at) }
+            switch it {
+            case .event(let e): eventLine(e)
+            case .msg(let m): messageLine(m, mark: marks[m.id], joined: isJoined(list, i, marks))
+            }
+        }
+    }
+
+    @ViewBuilder private var waiting: some View {
+        let list: [Outbox.Item] = pending
+        ForEach(Array(list.enumerated()), id: \.element.id) { i, p in
+            pendingRow(p, next: i + 1 < list.count ? list[i + 1] : nil)
+        }
+    }
+
+    private func eventLine(_ e: ChatEvent) -> some View {
+        Text("\(clock(e.at)) · \(e.text)")
+            .font(.kCaption).foregroundStyle(Theme.muted)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+    }
+
+    private func messageLine(_ m: ChatMessage, mark: Bool?, joined: Bool) -> some View {
+        let anchor: UnitPoint = m.mine ? .bottomTrailing : .bottomLeading
+        let appear: AnyTransition = reduceMotion ? .opacity : .scale(scale: 0.92, anchor: anchor).combined(with: .opacity)
+        return row(m, mark: mark, joined: joined)
+            .padding(.bottom, joined ? -8 : 0)
+            .id(m.id)
+            .transition(appear)
+    }
+
+    private var typingBubble: some View {
+        HStack {
+            Text("กำลังพิมพ์…")
+                .font(.kBody).foregroundStyle(Theme.muted)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.line))
+                .accessibilityLabel("\(shopName) กำลังพิมพ์")
+            Spacer(minLength: 48)
+        }
+    }
+
+    private var bars: some View {
+        thread
         .background(order == nil ? Theme.bgSoft : Theme.surface)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
@@ -235,6 +264,10 @@ struct ChatView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var dialogs: some View {
+        bars
         .modifier(DeleteChat(asking: $confirmDelete, path: "/orders/\(orderId)/chat", name: shopName) {
             messages = []
             events = []
@@ -264,6 +297,10 @@ struct ChatView: View {
         .fullScreenCover(item: $viewing) { m in
             PhotoViewer(orderId: orderId, messageId: m.id)
         }
+    }
+
+    private var room: some View {
+        dialogs
         .outbox(path, text: $text) { await loadSoon() }
         .onAppear { if !opened, let r: ChatResponse = box.recall(path) { show(r) } }
         .sensoryFeedback(.impact(weight: .light), trigger: sentCount + box.items.count) { old, new in new > old }
