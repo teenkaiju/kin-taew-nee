@@ -335,10 +335,13 @@ test("อ่านเวลาโอนไม่ได้ → รอร้าน
   assert.equal(check.auto_passed, undefined);
 });
 
-test("แอปส่ง QR คนละใบกับในรูป → เชื่อรูป เตือนร้าน และกันซ้ำด้วยเลขในรูป", async () => {
+test("แอปส่ง QR คนละใบกับในรูป → ให้แนบใหม่ก่อน ส่งซ้ำจึงให้ร้านตรวจ และกันซ้ำด้วยเลขในรูป", async () => {
   const s = await setup();
   const real = slipPayload("014", scbRef(bkkDate(s.t), "RR"));
-  const r = await req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("014", scbRef(bkkDate(s.t), "FK")), real));
+  const send = () => req("POST", `/api/orders/${s.id}/slip`, s.cust.token, slipForm(slipPayload("014", scbRef(bkkDate(s.t), "FK")), real));
+  // ครั้งแรกตีกลับให้แนบใหม่ · แนบใบเดิมซ้ำ = ส่งให้ร้านตรวจ
+  assert.equal((await send()).json.code, "slip_refused");
+  const r = await send();
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal((r.json.check as Record<string, unknown>).image_qr, undefined);
   const check = JSON.parse(orderRow(s.id).slip_check);

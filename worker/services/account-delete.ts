@@ -66,6 +66,7 @@ export async function deleteAccount(env: Env, userId: string, t: number, shop: A
   const { results: slips } = await db
     .prepare(
       `SELECT o.slip_key AS k FROM orders o WHERE o.customer_id = ?1 AND o.slip_key IS NOT NULL AND ${noDispute}
+       UNION SELECT o.rest_slip_key FROM orders o WHERE o.customer_id = ?1 AND o.rest_slip_key IS NOT NULL AND ${noDispute}
        UNION SELECT e.slip_key FROM order_extras e JOIN orders o ON o.id = e.order_id WHERE o.customer_id = ?1 AND e.slip_key IS NOT NULL AND ${noDispute}
        UNION SELECT r.slip_key FROM refunds r JOIN orders o ON o.id = r.order_id WHERE o.customer_id = ?1 AND r.slip_key IS NOT NULL AND ${noDispute}`
     )
@@ -94,9 +95,10 @@ export async function deleteAccount(env: Env, userId: string, t: number, shop: A
       .prepare("UPDATE orders SET phone = NULL, delivery_lat = NULL, delivery_lng = NULL, delivery_note = NULL, diet_note = NULL WHERE customer_id = ?")
       .bind(userId),
     db.prepare(`UPDATE refunds SET account_no = NULL, account_name = NULL, bank = NULL WHERE order_id IN (${mine})`).bind(userId),
-    db.prepare(`UPDATE orders SET slip_key = NULL, slip_trans_ref = NULL WHERE id IN (${free})`).bind(userId),
+    db.prepare(`UPDATE orders SET slip_key = NULL, slip_trans_ref = NULL, rest_slip_key = NULL, rest_trans_ref = NULL WHERE id IN (${free})`).bind(userId),
     db.prepare(`UPDATE order_extras SET slip_key = NULL WHERE order_id IN (${free})`).bind(userId),
     db.prepare(`UPDATE refunds SET slip_key = NULL WHERE order_id IN (${free})`).bind(userId),
+    db.prepare("DELETE FROM slip_strikes WHERE customer_id = ?").bind(userId),
     db.prepare("DELETE FROM favorites WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM favorite_menus WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM saved_addresses WHERE user_id = ?").bind(userId),

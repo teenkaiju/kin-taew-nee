@@ -1199,3 +1199,34 @@ table.tbl {
   font-weight: 600;
   cursor: pointer;
 }
+
+/* จ่ายส่วนที่โอนขาด (ลูกค้า) */
+.pay-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  text-align: center;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 14px;
+}
+.pay-rest strong {
+  font-size: 16px;
+}
+.pay-rest img {
+  width: 200px;
+  height: 200px;
+  padding: 8px;
+  border-radius: 12px;
+  background: #fff;
+}
+.pay-rest .btn {
+  max-width: 320px;
+}
+.pay-rest .err {
+  color: var(--bad);
+  font-weight: 500;
+}

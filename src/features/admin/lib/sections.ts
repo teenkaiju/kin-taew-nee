@@ -62,6 +62,7 @@ export const SECTIONS: readonly AdminSection[] = [
       ["/admin/invite", "ชวนเพื่อน"],
       ["/admin/banners", "โฆษณา"],
       ["/admin/payback", "โอนคืนร้าน"],
+      ["/admin/slips", "ตรวจสลิป"],
     ],
   },
   {

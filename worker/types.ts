@@ -132,6 +132,8 @@ export type Shop = {
   slip_bank?: number;
   slip_bank_month?: string | null;
   slip_bank_used?: number;
+  /** เคยมีสลิปที่ธนาคารยืนยันว่าเข้าบัญชีที่ตั้งไว้แล้ว */
+  slip_bank_good?: number;
   demo_only?: number;
   /** ชวนร้านเพื่อน: รหัสชวนของร้านนี้ · ร้านที่ชวนมา · เวลาที่จ่าย Token ให้ผู้ชวนแล้ว */
   ref_code?: string | null;
@@ -218,6 +220,10 @@ export type Order = {
   qr_expires_at: number;
   slip_key: string | null;
   slip_trans_ref: string | null;
+  /** สลิปส่วนที่โอนขาด */
+  rest_slip_key?: string | null;
+  rest_trans_ref?: string | null;
+  rest_bank?: string | null;
   /** ย้ายรายละเอียดเข้าคลังแล้ว (services/archive.ts) */
   archived_at?: number | null;
   slip_bank: string | null;

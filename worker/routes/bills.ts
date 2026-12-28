@@ -10,6 +10,8 @@ import { notifyAdmins } from "../services/admin-alerts.ts";
 import { payBill, type PlatformFee } from "../services/billing.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { askBank, bankDecides } from "../services/slip-bank.ts";
+import { recheckLater } from "../services/slip-recheck.ts";
+import { seal } from "../lib/vault.ts";
 import { claimSlipRef, findSlipOwner, slipRefKeys } from "../services/slip-refs.ts";
 import { isImageBytes, maxSlipBytes, putSlip } from "../services/storage.ts";
 import { getSettings } from "../services/tokens.ts";
@@ -110,7 +112,10 @@ bills.post("/:token/slip", rateLimit("bill-slip", 10, 600), async (c) => {
   // ผ่านเองเมื่อ QR ในรูปจริงผ่านครบ และยอดบนรูปตรงกับบิล (อ่านยอดไม่ได้ = แอดมินตรวจ) · แอดมินย้อนได้ 7 วันถ้าเงินไม่เข้า
   const own = base.verdict === "pass" && used === null && slip.image === "match" && amountOk && !odd;
   // ธนาคารยืนยันแล้วเชื่อธนาคาร · ถามไม่ได้ใช้เกณฑ์ของเราด้านบน
-  const bank = await askBank(c.env, qr, { amount: due, from: b.created_at, until: t, promptpay: topup_promptpay_id, name: topup_promptpay_name });
+  const bank =
+    slip.image === "mismatch"
+      ? null
+      : await askBank(c.env, qr, { amount: due, from: b.created_at, until: t, promptpay: topup_promptpay_id, name: topup_promptpay_name, kind: "bill" });
   const auto = bankDecides(bank, own) && used === null && slip.image !== "mismatch";
   const check = {
     ...base,
@@ -122,17 +127,19 @@ bills.post("/:token/slip", rateLimit("bill-slip", 10, 600), async (c) => {
     amount_read: read?.amount ?? null,
     amount_expected: due,
     amount_match: read?.amount == null ? null : amountOk,
+    ...(used === null ? {} : { reused: true }),
     ...(auto ? { auto_passed: true } : {}),
   };
   const key = `slips/bills/${b.id}/${keys.img.replace(/^h:/, "").slice(0, 24)}.${slip.ext}`;
   await putSlip(c.env, key, slip.buf, slip.type);
   const saved = await c.env.DB.prepare(
-    "UPDATE platform_fees SET slip_status = 'pending', slip_key = ?, slip_at = ?, check_result = ?, admin_note = NULL WHERE id = ? AND status IN ('unpaid', 'overdue')"
+    "UPDATE platform_fees SET slip_status = 'pending', slip_key = ?, slip_trans_ref = ?, slip_at = ?, check_result = ?, admin_note = NULL WHERE id = ? AND status IN ('unpaid', 'overdue')"
   )
-    .bind(key, t, JSON.stringify(check), b.id)
+    .bind(key, await seal(c.env, qr.transRef), t, JSON.stringify(check), b.id)
     .run();
   if (!saved.meta.changes) return c.json({ error: "บิลนี้จ่ายแล้ว" }, 409);
   if (auto && (await payBill(c.env, b.id))) return c.json({ ok: true, paid: true });
+  c.executionCtx.waitUntil(recheckLater(c.env, bank, auto, { kind: "bill", id: b.id, key }));
   if (b.slip_status !== "pending")
     c.executionCtx.waitUntil(
       notifyAdmins(

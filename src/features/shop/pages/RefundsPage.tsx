@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, baht } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
-import { compressSlip } from "@/lib/image.ts";
+import { compressSlip, readSlipQr } from "@/lib/image.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { DisputeConsent } from "@/components/DisputeConsent.tsx";
 import { t, translated } from "@/lib/i18n.ts";
@@ -18,6 +18,7 @@ type ShopRefund = {
   account_name: string | null;
   bank: string | null;
   deadline_at: number | null;
+  bank_check?: "ok" | "account" | null;
 };
 
 const STATUS: Record<ShopRefund["status"], [string, string]> = translated({
@@ -60,7 +61,9 @@ export default function RefundsPage() {
     setError(null);
     try {
       const form = new FormData();
+      const qr = await readSlipQr(file);
       form.append("file", await compressSlip(file));
+      if (qr) form.append("qr", qr);
       const res = await fetch(`/api/shop/refunds/${id}/slip`, { method: "POST", body: form, credentials: "same-origin" });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(body.error ?? t("แนบสลิปไม่สำเร็จ"));
@@ -155,6 +158,11 @@ export default function RefundsPage() {
                     <td className="muted">{r.reason}</td>
                     <td>
                       <span className={`shop-st ${STATUS[r.status][1] || "gray"}`}>{STATUS[r.status][0]}</span>
+                      {r.bank_check && r.status !== "done" && (
+                        <div className="small" style={{ color: r.bank_check === "ok" ? "var(--ok)" : "var(--bad)" }}>
+                          {r.bank_check === "ok" ? t("ธนาคารยืนยันแล้ว") : t("ปลายทางไม่ตรงกับบัญชีลูกค้า")}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}

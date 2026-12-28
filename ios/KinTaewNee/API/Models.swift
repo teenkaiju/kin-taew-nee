@@ -268,6 +268,9 @@ struct OrderDetail: Decodable {
         let autoPassed: Bool?
         let amountRead: Int?
         let amountMatch: Bool?
+        /// โอนขาด: จ่ายเฉพาะส่วนที่เหลือได้ (ธนาคารยืนยันก้อนแรกแล้ว)
+        struct Rest: Decodable { let paid: Int; let due: Int; let sent: Bool?; let done: Bool? }
+        var rest: Rest? = nil
     }
     struct QueueInfo: Decodable {
         let no: Int?
@@ -287,6 +290,8 @@ struct OrderDetail: Decodable {
         let channel: String?
         let accountHint: String?
         let hasSlip: Bool?
+        /// ok = ธนาคารยืนยันว่าเข้าบัญชีที่ให้ไว้ · account = ปลายทางไม่ตรง
+        var bankCheck: String? = nil
         let deadlineAt: Int?
     }
     struct Round: Decodable, Identifiable {

@@ -288,7 +288,10 @@ chatCards.post("/orders/:id/extras/:eid/slip", requireUser, rateLimit("slip", 10
         transfer,
       })
     );
-  const bank = c.var.user!.is_demo ? null : await askBankForShop(c.env, shop as Shop, slipQr, { amount: ex.amount, from: ex.created_at, until: t });
+  const bank =
+    c.var.user!.is_demo || slip.image === "mismatch"
+      ? null
+      : await askBankForShop(c.env, shop as Shop, slipQr, { amount: ex.amount, from: ex.created_at, until: t, kind: "extra" });
   const answered = !!bank && bank.state !== "off";
   const sure = bank?.state === "ok" && slip.image !== "mismatch";
   const odd = slip.image === "mismatch" || (answered ? bank.state === "bad" || bank.state === "not_found" : ownOdd);

@@ -1,3 +1,4 @@
+import { PayRest, type Rest } from "@/features/customer/components/PayRest.tsx";
 import type { LiveState } from "@shared/live.ts";
 import { NewQr } from "@/features/customer/components/NewQr.tsx";
 import { waitText } from "@/lib/duration.ts";
@@ -80,7 +81,7 @@ export type OrderData = {
     ready_at?: number | null;
     arrived_at?: number | null;
     pickup_at?: number | null;
-    slip_check?: { auto_passed?: boolean; amount_read?: number | null; amount_match?: boolean | null } | null;
+    slip_check?: { auto_passed?: boolean; amount_read?: number | null; amount_match?: boolean | null; rest?: Rest } | null;
   };
   /** ขั้นของแจ้งเตือนสด (shared/live.ts) · renew = ขอ QR ใหม่ได้เมื่อหมดอายุ */
   live?: LiveState | null;
@@ -688,7 +689,10 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
           </Link>
         </div>
       )}
-      {order.status === "slip_review" && order.slip_check?.amount_match === false && order.slip_check.amount_read != null && (
+      {order.status === "slip_review" && order.slip_check?.rest && (
+        <PayRest orderId={order.id} rest={order.slip_check.rest} promptpayName={data.shop.promptpay_name} onDone={onChange} />
+      )}
+      {order.status === "slip_review" && !order.slip_check?.rest && order.slip_check?.amount_match === false && order.slip_check.amount_read != null && (
         <div className="slip-slow" role="status">
           <strong>{t("ยอดในสลิปไม่ตรงกับยอดออเดอร์")}</strong>
           <span className="small">

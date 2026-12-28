@@ -33,6 +33,7 @@
 | กันสลิปซ้ำโดยไม่เก็บค่าจริง | HMAC ของเลขอ้างอิง/แฮชรูป (`slip_refs`) | `worker/services/slip-refs.ts` |
 | กันส่ง QR ปลอมแทน QR ในรูปสลิป | เซิร์ฟเวอร์ถอดรูปและอ่าน QR เอง ใน Durable Object `SlipReader` (ไม่เก็บข้อมูล) · จำกัดขนาดรูปก่อนถอด · จองเลขอ้างอิงในคำสั่งเดียวกันแนบพร้อมกัน | `worker/lib/slip-image.ts`, `worker/services/slip-refs.ts` |
 | สลิปแต่งยอด (เติม Token ค่าบริการ และออเดอร์ของร้านที่เปิดไว้) | ถามธนาคารผ่าน SlipXPay ด้วยข้อความ QR ที่สร้างใหม่ ไม่ส่งรูป · เทียบยอด ผู้รับ เวลา และเลขอ้างอิงเอง · ไม่เก็บข้อมูลผู้โอน · บริการล่ม เครดิตหมด กุญแจเสีย = ใช้ระบบของเรา · ไม่รับ QR หรือไม่พบรายการ = แอดมินตรวจ | `worker/services/slip-bank.ts`, `shared/slip-bank.ts` |
+| จำบัญชีผู้รับโดยไม่เก็บชื่อหรือเลข | แฮช (HMAC) ของบัญชีที่ธนาคารส่งมา ต้องมีลูกค้า 2 คนที่ร้านยืนยัน กันหลอกให้จำบัญชีคนโกง | `worker/services/slip-memory.ts` |
 | Session | token สุ่ม 256 บิต · เก็บแค่ SHA-256 ใน DB · คุกกี้ `HttpOnly; Secure; SameSite=Lax` 90 วัน ต่ออายุเมื่อใช้งาน | `worker/services/auth.ts` |
 | แอปมือถือ (อนาคต) | access token 1 ชม. + refresh token 90 วันหมุนทุกครั้ง ใช้ซ้ำ = ยกเลิกทั้งเครื่อง · เก็บแค่ hash · ดู/ยกเลิกเครื่องได้ · บัญชีถูกระงับต่ออายุไม่ได้ · ID token ของ Google ตรวจลายเซ็น/aud/อายุ/อีเมลยืนยันแล้ว — ดู [APP-API.md](APP-API.md) | `worker/services/app-tokens.ts`, `worker/routes/app-auth.ts` |
 | CORS | ตอบเฉพาะเว็บของเราเอง (workers.dev + โดเมนของตัวเองถ้าตั้ง) · เว็บอื่นเรียกด้วยคุกกี้ไม่ได้ (CSRF) | `worker/services/security.ts` |

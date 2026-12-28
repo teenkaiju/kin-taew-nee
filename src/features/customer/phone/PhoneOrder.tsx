@@ -1,5 +1,6 @@
 /** หน้าออเดอร์บนมือถือ: จ่ายเงิน (M-Pay) · ติดตาม (M-Track) · พร้อมรับ (M-Ready) · ให้คะแนน (M-Review)
  * การโหลดและการอัปเดตทุก 6 วินาทีอยู่ใน OrderPage · เหมือน iOS Views/PhoneOrder.swift */
+import { PayRest } from "@/features/customer/components/PayRest.tsx";
 import { NewQr } from "@/features/customer/components/NewQr.tsx";
 import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -318,7 +319,7 @@ function Track({ data, reload, error, problem, canReport, onChat }: Props) {
       <PullPinto onRefresh={reload}>
         <div className="phone-body">
           <Hero data={data} />
-          <SlipNotices data={data} />
+          <SlipNotices data={data} reload={reload} />
           {order.status !== "cancelled" && order.status !== "rejected" && <OrderSteps order={order} />}
           {rest}
         </div>
@@ -413,10 +414,11 @@ function heroLines({ order, queue: q }: OrderData): string[] {
   return out;
 }
 
-function SlipNotices({ data: { order, queue } }: { data: OrderData }) {
+function SlipNotices({ data: { order, queue, shop }, reload }: { data: OrderData; reload: () => unknown }) {
   if (order.status !== "slip_review") return null;
   const slow = (queue?.slip_wait_min ?? 0) >= SLIP_SLOW_MIN;
-  const short = order.slip_check?.amount_match === false && order.slip_check.amount_read != null;
+  const rest = order.slip_check?.rest;
+  const short = !rest && order.slip_check?.amount_match === false && order.slip_check.amount_read != null;
   return (
     <>
       {slow && (
@@ -425,6 +427,7 @@ function SlipNotices({ data: { order, queue } }: { data: OrderData }) {
           {t("เราแจ้งเตือนร้านซ้ำให้แล้ว ทักร้านในแชท หรือยกเลิกเพื่อขอเงินคืนได้")}
         </div>
       )}
+      {rest && <PayRest orderId={order.id} rest={rest} promptpayName={shop.promptpay_name} onDone={reload} />}
       {short && (
         <div className="ph-note warn" role="status">
           <strong>{t("ยอดในสลิปไม่ตรงกับยอดออเดอร์")}</strong>

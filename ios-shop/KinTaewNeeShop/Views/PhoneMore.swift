@@ -543,7 +543,7 @@ struct PhoneRefund: View {
         switch r.status {
         case "awaiting_transfer": Text("โอนในแอปธนาคารก่อน แล้วแนบสลิปที่ปุ่มล่าง ระบบลบเลขบัญชีเมื่อลูกค้ายืนยัน").font(.b(14)).foregroundStyle(Theme.muted).padding(.horizontal, 4)
         case "awaiting_info": NoteBox(text: "รอลูกค้าส่งบัญชีรับเงินคืน ได้แล้วจะขึ้นให้โอนที่นี่", tone: .warn)
-        case "sent": NoteBox(text: "ส่งสลิปแล้ว รอลูกค้ายืนยันว่าได้รับเงิน", tone: .warn)
+        case "sent": NoteBox(text: "ส่งสลิปแล้ว รอลูกค้ายืนยันว่าได้รับเงิน" + r.bankNote, tone: .warn)
         case "done": NoteBox(text: "คืนเงินแล้ว ลูกค้ายืนยันแล้ว", tone: .ok)
         default:
             NoteBox(text: "ลูกค้าแจ้งว่ายังไม่ได้รับเงิน แอดมินกำลังตรวจ", tone: .bad)

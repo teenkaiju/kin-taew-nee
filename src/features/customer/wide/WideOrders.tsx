@@ -1,4 +1,5 @@
 /** ออเดอร์บนจอกว้าง (แบบ C2-Ready · C2-Delivering): รายการ | สถานะ | แผนที่หรือแชท · ยังไม่จ่าย = หน้าจ่ายเงินเต็มจอ (WidePay) */
+import { PayRest } from "@/features/customer/components/PayRest.tsx";
 import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, navigate } from "@/app/router.tsx";
@@ -205,7 +206,7 @@ function Stage({ data, reload }: { data: OrderData; reload: () => Promise<void> 
   return (
     <>
       <section className={`w-panel w-stage${ARRIVED.includes(o.status) ? " ready" : map ? " map" : ""}`}>
-        {map ? <Delivering data={data} /> : ARRIVED.includes(o.status) ? <Ready data={data} reload={reload} /> : <Cooking data={data} />}
+        {map ? <Delivering data={data} /> : ARRIVED.includes(o.status) ? <Ready data={data} reload={reload} /> : <Cooking data={data} reload={reload} />}
       </section>
       <section className="w-panel w-side">{o.status === "delivering" ? <SideChat data={data} /> : <SideShop data={data} />}</section>
     </>
@@ -288,11 +289,12 @@ function Ready({ data, reload }: { data: OrderData; reload: () => Promise<void> 
 }
 
 /** รอร้านตรวจสลิป หรือกำลังทำ */
-function Cooking({ data }: { data: OrderData }) {
+function Cooking({ data, reload }: { data: OrderData; reload: () => unknown }) {
   const { order: o, queue: q } = data;
   const slip = o.status === "slip_review";
   const slow = slip && (q?.slip_wait_min ?? 0) >= SLIP_SLOW_MIN;
-  const short = slip && o.slip_check?.amount_match === false && o.slip_check.amount_read != null;
+  const rest = slip ? o.slip_check?.rest : undefined;
+  const short = slip && !rest && o.slip_check?.amount_match === false && o.slip_check.amount_read != null;
   const line = slip
     ? [
         o.total === 0 ? t("ออเดอร์ฟรี รอร้านรับออเดอร์") : o.slip_check?.auto_passed ? t("สลิปผ่านแล้ว รอร้านรับออเดอร์") : t("ร้านกำลังเช็กยอดเงิน"),
@@ -313,6 +315,7 @@ function Cooking({ data }: { data: OrderData }) {
       )}
       <strong role="status">{line.filter(Boolean).join(" ")}</strong>
       {o.method === "pickup" && o.pickup_code && <span className="muted">{t("รหัสรับ {0}", { 0: o.pickup_code })}</span>}
+      {rest && <PayRest orderId={o.id} rest={rest} promptpayName={data.shop.promptpay_name} onDone={reload} />}
       {short && (
         <div className="w-note">
           {t("ยอดในสลิปไม่ตรงกับยอดออเดอร์")} {t("สลิป {0} ต้องจ่าย {1}", { 0: baht(o.slip_check!.amount_read!), 1: baht(o.total) })}

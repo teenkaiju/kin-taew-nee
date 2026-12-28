@@ -24,7 +24,10 @@ async function qrInImage(env: Env, buf: ArrayBuffer, hash: string): Promise<Slip
   }
 }
 
-export async function takeSlip(env: Env, form: FormData): Promise<SlipIn | { error: string; code?: string; status: 400 | 422 }> {
+export async function takeSlip(
+  env: Env,
+  form: FormData
+): Promise<SlipIn | { error: string; code?: string; status: 400 | 422; file?: Pick<SlipIn, "buf" | "type" | "ext" | "hash"> }> {
   const file = form.get("file");
   if (!(file instanceof File)) return { error: "กรุณาเลือกรูปสลิป", status: 400 };
   if (file.size > maxSlipBytes(env)) return { error: "รูปใหญ่เกินไป", status: 400 };
@@ -36,9 +39,17 @@ export async function takeSlip(env: Env, form: FormData): Promise<SlipIn | { err
   const seen = await qrInImage(env, buf, hash);
   // เชื่อ QR ในรูปก่อนเสมอ · QR ไม่มียอดเงิน ร้านเช็กยอดในแอปธนาคารเอง
   const qr = seen ?? sent;
-  if (!qr) return { error: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ) แล้วลองใหม่", code: "slip_qr_unreadable", status: 422 };
+  const ext = file.type.split("/")[1];
+  // file = รูปใช้ได้แต่อ่าน QR ไม่ออก (สลิปคืนเงินยังรับ)
+  if (!qr)
+    return {
+      file: { buf, type: file.type, ext, hash },
+      error: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ) แล้วลองใหม่",
+      code: "slip_qr_unreadable",
+      status: 422,
+    };
   const image = !seen ? "unread" : sent && (sent.transRef !== seen.transRef || sent.bankCode !== seen.bankCode) ? "mismatch" : "match";
   const words = form.get("text");
   const text = typeof words === "string" && words.trim().length >= SLIP_TEXT_MIN ? words.slice(0, SLIP_TEXT_MAX) : null;
-  return { buf, type: file.type, ext: file.type.split("/")[1], hash, qr, image, text };
+  return { buf, type: file.type, ext, hash, qr, image, text };
 }
