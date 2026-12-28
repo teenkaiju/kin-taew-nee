@@ -1,4 +1,3 @@
-import Network
 import SwiftUI
 
 /// แท็บแชท: ลูกค้าทุกออเดอร์ คนที่ถามก่อนสั่ง และทีมงาน · ข้อความล่าสุดอยู่บน · รอเกิน 3 นาทีขึ้นป้ายแดง
@@ -143,23 +142,6 @@ struct PhoneRoomBar: ViewModifier {
     }
 }
 
-/// เน็ตของเครื่อง (ข้อความที่พิมพ์ตอนเน็ตหลุดจะส่งเองเมื่อกลับมา)
-@MainActor
-final class NetWatch: ObservableObject {
-    @Published var online = true
-    private let monitor = NWPathMonitor()
-
-    init() {
-        monitor.pathUpdateHandler = { [weak self] path in
-            let on = path.status == .satisfied
-            Task { @MainActor in self?.online = on }
-        }
-        monitor.start(queue: DispatchQueue(label: "ktn.shop.netwatch"))
-    }
-
-    deinit { monitor.cancel() }
-}
-
 /// ห้องแชทของออเดอร์ (ฝั่งร้าน): แผงเมนู ＋ (ChatPanel.swift) การ์ดขอเพิ่มเมนู ปุ่มขั้นถัดไปของออเดอร์ · เรียลไทม์ผ่าน WebSocket
 struct ChatRoom: View {
     let orderId: String
@@ -170,10 +152,12 @@ struct ChatRoom: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @StateObject private var live = ChatSocket()
-    @StateObject private var net = NetWatch()
+    @ObservedObject private var box = Outbox.shared
+    @State private var atEnd = true
+    /// โหลดรอบแรกของการเปิดห้องครั้งนี้แล้ว
+    @State private var opened = false
     @State private var data: ChatResponse?
     @State private var messages: [ChatMessage] = []
-    @State private var pending: [Pending] = []
     @State private var text = ""
     @State private var error: String?
     @State private var peerTyping = false
@@ -190,17 +174,8 @@ struct ChatRoom: View {
     @State private var sheet: OrderSheet?
     @Environment(\.screen) private var screen
     @FocusState private var typing: Bool
-    /// ข้อความที่พิมพ์ค้างไว้ของแต่ละห้อง (สลับห้องหรือย่อหน้าต่างแล้วไม่หาย)
-    @MainActor private static var drafts: [String: String] = [:]
-
-    struct Pending: Identifiable, Equatable {
-        enum State { case sending, waiting, failed }
-        let id = UUID()
-        let body: String
-        var image: UIImage?
-        var state: State = .sending
-        static func == (a: Pending, b: Pending) -> Bool { a.id == b.id && a.state == b.state }
-    }
+    private var path: String { "/orders/\(orderId)/messages" }
+    private var pending: [Outbox.Item] { box.pending(path) }
 
     struct SlipPath: Identifiable { let id: String }
 
@@ -257,8 +232,12 @@ struct ChatRoom: View {
         }
         .background(Theme.bgSoft)
         .orderSheets($sheet)
-        .onAppear { if text.isEmpty { text = Self.drafts[orderId] ?? "" } }
-        .onChange(of: text) { _, v in Self.drafts[orderId] = v.isEmpty ? nil : v }
+        .outbox(path, text: $text) { await loadSoon() }
+        .onAppear {
+            guard !opened, let r: ChatResponse = box.recall(path) else { return }
+            data = r
+            messages = r.messages
+        }
         .navigationTitle(order.map { "#\($0.code) · \($0.customer)" } ?? data?.order.map { "#\($0.code)" } ?? "แชท")
         .navigationBarTitleDisplayMode(.inline)
         .modifier(PhoneRoomBar(on: phone, title: order?.customer ?? data?.order.map { "#\($0.code)" } ?? "แชท", sub: phoneSub, tel: store.role == .delivery ? nil : telURL(order?.phone)))
@@ -325,7 +304,7 @@ struct ChatRoom: View {
                         let joined = isJoined(list, i, marks)
                         rowView(r, marks, joined).padding(.bottom, joined ? -8 : 0)
                     }
-                    ForEach(pending) { p in pendingRow(p) }
+                    ForEach(Array(pending.enumerated()), id: \.element.id) { i, p in pendingRow(p, next: i + 1 < pending.count ? pending[i + 1] : nil) }
                     if peerTyping, data?.open == true {
                         HStack {
                             Text("กำลังพิมพ์…").font(.kSubheadline).foregroundStyle(Theme.muted)
@@ -333,7 +312,7 @@ struct ChatRoom: View {
                             Spacer()
                         }
                     }
-                    Color.clear.frame(height: 1).id("end")
+                    ChatEnd(atEnd: $atEnd)
                 }
                 .padding(16)
                 .frame(maxWidth: 720)
@@ -341,18 +320,11 @@ struct ChatRoom: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: messages.count + pending.count) { old, _ in
-                // เปิดห้องครั้งแรก: ไปท้ายห้องทันที · ข้อความใหม่: เลื่อนลงนุ่ม ๆ
-                if old == 0 { DispatchQueue.main.async { proxy.scrollTo("end", anchor: .bottom) } }
-                else { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } }
-            }
-            .onChange(of: typing) { _, on in
-                guard on else { return }
-                withAnimation(Motion.move) {
-                    plus = false
-                    proxy.scrollTo("end", anchor: .bottom)
-                }
-            }
+            .modifier(FollowChat(
+                proxy: proxy, count: messages.count + pending.count + (peerTyping ? 1 : 0),
+                newest: messages.last { !$0.mine }?.id, pending: pending.count, focused: typing, atEnd: $atEnd
+            ))
+            .onChange(of: typing) { _, on in if on { withAnimation(Motion.move) { plus = false } } }
             .onChange(of: plus) { _, on in if on { DispatchQueue.main.async { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } } } }
         }
         .background(Theme.bgSoft)
@@ -377,9 +349,9 @@ struct ChatRoom: View {
                 live.stop()
             }
         }
-        .onChange(of: net.online) { _, on in
+        .onChange(of: box.online) { _, on in
             guard on else { return }
-            for p in pending where p.state == .waiting { deliver(p.id) }
+            live.nudge()
             Task { await loadSoon() }
         }
     }
@@ -410,7 +382,7 @@ struct ChatRoom: View {
                 }
                 .padding(.horizontal, 16).padding(.vertical, 10)
             }
-            if !net.online {
+            if !box.online {
                 Text("ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์").font(.kCaption).foregroundStyle(Theme.warn)
                     .frame(maxWidth: .infinity).padding(.vertical, 6).background(Theme.warnBg)
             }
@@ -517,13 +489,14 @@ struct ChatRoom: View {
         if phone {
             // หางบอลลูน = มุมล่างฝั่งคนพูด
             let shape = UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: mine ? 20 : 6, bottomTrailingRadius: mine ? 6 : 20, topTrailingRadius: 20, style: .continuous)
-            Text(body).font(.b(16)).padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(mine ? .white : Theme.ink).background(mine ? Theme.brand : Theme.surface, in: shape)
+            Text(richText(body)).font(.b(16)).tint(mine ? .white : Theme.ink).padding(.horizontal, 14).padding(.vertical, 9).foregroundStyle(mine ? .white : Theme.ink).background(mine ? Theme.brand : Theme.surface, in: shape)
         } else { wideBubble(body, mine: mine) }
     }
 
     private func wideBubble(_ body: String, mine: Bool) -> some View {
-        Text(body)
+        Text(richText(body))
             .font(.kBody)
+            .tint(mine ? .white : Theme.ink)
             .padding(.horizontal, 14).padding(.vertical, 10)
             .foregroundStyle(mine ? .white : Theme.ink)
             .background(mine ? Theme.shop : Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -582,20 +555,20 @@ struct ChatRoom: View {
     /// คนส่งไม่เห็นสลิปและยืนยันเงินไม่ได้: เห็นแค่ว่าหน้าร้านกำลังเช็ก
     private func counting(_ ex: OrderExtra) -> Bool { ex.status == "paid_review" && (data?.courier == true || store.role == .delivery) }
 
-    private func pendingRow(_ p: Pending) -> some View {
+    private func pendingRow(_ p: Outbox.Item, next: Outbox.Item?) -> some View {
         HStack {
             Spacer(minLength: 48)
             VStack(alignment: .trailing, spacing: 4) {
-                if let img = p.image {
-                    Image(uiImage: img).resizable().scaledToFill().frame(width: 200, height: 200).clipShape(RoundedRectangle(cornerRadius: 16)).opacity(0.6)
-                } else {
-                    textBubble(p.body, mine: true).opacity(0.6)
+                Group {
+                    if let img = box.image(p.id) {
+                        Image(uiImage: img).resizable().scaledToFill().frame(width: 200, height: 200).clipShape(RoundedRectangle(cornerRadius: 16))
+                            .accessibilityLabel("รูปที่กำลังส่ง")
+                    } else {
+                        textBubble(p.body, mine: true)
+                    }
                 }
-                if p.state == .failed {
-                    Button("ส่งไม่สำเร็จ · แตะเพื่อส่งใหม่") { deliver(p.id) }.font(.kCaption.weight(.semibold)).foregroundStyle(Theme.bad)
-                } else {
-                    Text(p.state == .waiting ? "รอส่ง" : "กำลังส่ง…").font(.kCaption2).foregroundStyle(Theme.muted)
-                }
+                .opacity(p.state == .sent || p.state == .failed ? 1 : 0.6)
+                PendingNote(item: p, next: next) { text = $0 }
             }
         }
     }
@@ -617,7 +590,7 @@ struct ChatRoom: View {
                     } else if let quick = stacked {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("แตะเพื่อส่งเลย").font(.b(13, .semibold)).foregroundStyle(Theme.muted)
-                            ForEach(quick, id: \.self) { q in Button(q) { enqueue(q, nil) }.buttonStyle(OutlineButtonStyle(height: 46)) }
+                            ForEach(quick, id: \.self) { q in Button(q) { send(q, nil) }.buttonStyle(OutlineButtonStyle(height: 46)) }
                         }
                         .padding(.horizontal, 12)
                     }
@@ -641,9 +614,9 @@ struct ChatRoom: View {
                                 pingTyping(v)
                             }
                         Button {
-                            let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let body = text
                             text = ""
-                            if !body.isEmpty { enqueue(body, nil) }
+                            send(body, nil)
                         } label: {
                             Image(systemName: "arrow.up").font(.headline).foregroundStyle(.white).frame(width: 46, height: 46)
                                 .background(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Theme.muted.opacity(0.5) : Theme.brand, in: Circle())
@@ -712,21 +685,26 @@ struct ChatRoom: View {
     private func load() async {
         do {
             // open=1 เฉพาะรอบแรก: เปิดห้องแล้ว แจ้งเตือนของห้องนี้ถือว่าอ่าน
-            let r: ChatResponse = try await APIClient.shared.get("/orders/\(orderId)/messages" + (data == nil ? "?open=1" : ""))
+            let r: ChatResponse = try await APIClient.shared.get(path + (opened ? "" : "?open=1"))
+            opened = true
             data = r
             if messages != r.messages { messages = r.messages }
+            box.remember(path, r)
+            box.settle(path, r.messages.map(\.id))
             peerTyping = r.peerTyping || Date() < typingUntil
             if pending.isEmpty { error = nil }
             store.markRead(orderId)
         } catch {
-            if net.online, let m = userMessage(error) { self.error = m }
+            if box.online, let m = userMessage(error) { self.error = m }
         }
     }
 
-    /// ส่งจากแผงเมนู แล้วพับแผง
+    /// เข้าคิวส่ง: ขึ้นในห้องทันที เน็ตหลุดหรือออกจากห้องก็ส่งให้เอง (Store/Outbox.swift) · ส่งจากแผงเมนู = พับแผง
     private func send(_ body: String, _ image: UIImage?) {
+        error = nil
         withAnimation(Motion.move) { plus = false }
-        enqueue(body, image)
+        box.send(path, body, image: image)
+        Haptic.tap()
     }
 
     private func spot(_ note: String, _ pin: Bool) {
@@ -751,39 +729,6 @@ struct ChatRoom: View {
             } catch { Toast.show(error) }
             await loadSoon()
             busy = false
-        }
-    }
-
-    private func enqueue(_ body: String, _ image: UIImage?) {
-        let p = Pending(body: body, image: image)
-        pending.append(p)
-        error = nil
-        deliver(p.id)
-    }
-
-    private func deliver(_ id: UUID) {
-        guard let i = pending.firstIndex(where: { $0.id == id }) else { return }
-        guard net.online else {
-            pending[i].state = .waiting
-            return
-        }
-        pending[i].state = .sending
-        let p = pending[i]
-        Task {
-            do {
-                if let img = p.image {
-                    let photo = await Task.detached(priority: .userInitiated) { ImageEncoder.chatPhoto(img) }.value
-                    try await APIClient.shared.upload("/orders/\(orderId)/messages/photo", file: photo, as: EmptyResponse.self)
-                } else {
-                    try await APIClient.shared.run("POST", "/orders/\(orderId)/messages", ["body": p.body])
-                }
-                Haptic.tap()
-                await loadSoon()
-                pending.removeAll { $0.id == id }
-            } catch {
-                if let k = pending.firstIndex(where: { $0.id == id }) { pending[k].state = net.online ? .failed : .waiting }
-                if net.online { self.error = userMessage(error) }
-            }
         }
     }
 
@@ -949,6 +894,11 @@ struct SupportPage: View {
     @State private var plus = false
     @State private var peerTyping = false
     @State private var camera = false
+    @ObservedObject private var box = Outbox.shared
+    @State private var atEnd = true
+    @FocusState private var typing: Bool
+    private static let path = "/shop/support/messages"
+    private var pending: [Outbox.Item] { box.pending(Self.path) }
     @State private var form: AdminForm?
     @State private var viewing: SupportMessage?
     /// ยังไม่มีเคสเปิดอยู่: ต้องเลือกเรื่องก่อนถึงพิมพ์ได้
@@ -975,10 +925,11 @@ struct SupportPage: View {
                                 }
                             }
                         }
-                        if d.messages.isEmpty, !asking { Text("ยังไม่มีข้อความ ทักทีมงานได้เลย").hint().frame(maxWidth: .infinity) }
+                        if d.messages.isEmpty, pending.isEmpty, !asking { Text("ยังไม่มีข้อความ ทักทีมงานได้เลย").hint().frame(maxWidth: .infinity) }
                         if let k = d.case, k.open { Text("เคส #\(k.no) · \(k.title)").hint().frame(maxWidth: .infinity) }
                         let marks = receiptMarks(d.messages.filter { $0.sender != "system" }, mine: \.mine) { (d.peerSeenAt ?? 0) >= $0.createdAt }
                         ForEach(d.messages) { m in message(m, marks[m.id]) }
+                        ForEach(Array(pending.enumerated()), id: \.element.id) { i, p in pendingRow(p, next: i + 1 < pending.count ? pending[i + 1] : nil) }
                         if peerTyping, !asking { TypingBubble(name: "แอดมิน") }
                         if let k = d.case, !k.open, !d.messages.isEmpty { ClosedChatRow(deletesAt: k.deletesAt, busy: busy) { clearChat() } }
                         if let k = d.case, !k.open { RateCaseCard(info: k, send: { rate(k.no, $0, $1) }, busy: busy).id(k.no) }
@@ -986,7 +937,7 @@ struct SupportPage: View {
                     } else {
                         LoadingOrError(error: support.error) { await support.load() }
                     }
-                    Color.clear.frame(height: 1).id("end")
+                    ChatEnd(atEnd: $atEnd)
                 }
                 .padding(16)
                 .frame(maxWidth: 720)
@@ -994,15 +945,14 @@ struct SupportPage: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: peerTyping) { _, on in if on { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } } }
-            .onChange(of: support.data?.messages.count) { old, _ in
-                if old == nil { DispatchQueue.main.async { proxy.scrollTo("end", anchor: .bottom) } }
-                else { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } }
-            }
+            .modifier(FollowChat(
+                proxy: proxy, count: (support.data?.messages.count ?? 0) + pending.count + (peerTyping ? 1 : 0),
+                newest: support.data?.messages.last { !$0.mine && $0.sender != "system" }?.id, pending: pending.count, focused: typing, atEnd: $atEnd
+            ))
         }
         .background(Theme.bgSoft)
         .safeAreaInset(edge: .bottom, spacing: 0) { if support.data != nil, !asking { composer } }
-        .fullScreenCover(isPresented: $camera) { CameraPicker { img in Task { await photo(img) } }.ignoresSafeArea() }
+        .fullScreenCover(isPresented: $camera) { CameraPicker { img in photo(img) }.ignoresSafeArea() }
         .fullScreenCover(item: $viewing) { m in PhotoViewer(path: "/shop/support/photos/\(m.id)", title: m.mine ? "คุณ" : "แอดมิน", at: m.createdAt, note: "รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้") }
         .sheet(item: $form) { f in AdminFormSheet(form: f) { json in post(json) } }
         .onChange(of: support.data?.case) { _, k in if k?.open == true { topic = nil } }
@@ -1010,16 +960,16 @@ struct SupportPage: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .liveRoom("/shop/support/ws", peerTyping: $peerTyping, draft: text) {
-            await support.load()
-            if support.data != nil { store.supportSeen() }
+            await refresh()
         }
+        .outbox(Self.path, text: $text) { await refresh() }
     }
 
     private var composer: some View {
         VStack(spacing: 8) {
             if let error = support.error { Text(error).font(.kFootnote).foregroundStyle(Theme.bad) }
             if plus {
-                AdminPanel(busy: busy, onPhoto: { await photo($0) }, onCamera: { camera = true }, onForm: { form = $0 })
+                AdminPanel(busy: busy, onPhoto: { photo($0) }, onCamera: { camera = true }, onForm: { form = $0 })
             }
             HStack(alignment: .bottom, spacing: 8) {
                 Button { withAnimation(Motion.move) { plus.toggle() } } label: {
@@ -1030,7 +980,9 @@ struct SupportPage: View {
                 .accessibilityLabel(plus ? "ปิดเมนู" : "เปิดเมนู")
                 TextField("ข้อความถึงทีมงาน", text: $text, axis: .vertical).font(.kBody).lineLimit(1...4)
                     .padding(.horizontal, 14).padding(.vertical, 11).background(Theme.fill, in: RoundedRectangle(cornerRadius: 22))
-                Button("ส่ง") { send() }.buttonStyle(PrimaryButtonStyle(full: false, height: 46)).disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .focused($typing)
+                    .onChange(of: text) { _, v in if v.count > 1000 { text = String(v.prefix(1000)) } }
+                Button("ส่ง") { send() }.buttonStyle(PrimaryButtonStyle(full: false, height: 46)).disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(12)
@@ -1136,7 +1088,7 @@ struct SupportPage: View {
                         Button { viewing = m } label: { ChatThumb(path: "/shop/support/photos/\(m.id)") }
                             .buttonStyle(RowButtonStyle())
                             .accessibilityLabel("รูปที่ร้านส่ง แตะเพื่อดูเต็มจอ")
-                    } else { Group { if let meta = m.meta { SupportCard(kind: m.kind ?? "", meta: meta) } else { Text(m.body).font(.kBody) } }
+                    } else { Group { if let meta = m.meta { SupportCard(kind: m.kind ?? "", meta: meta) } else { Text(richText(m.body)).font(.kBody).tint(m.mine ? .white : Theme.ink) } }
                         .padding(.horizontal, 14).padding(.vertical, 10)
                         .foregroundStyle(m.mine ? .white : Theme.ink)
                         .background(m.mine ? Theme.shop : Theme.surface, in: RoundedRectangle(cornerRadius: 18))
@@ -1162,8 +1114,35 @@ struct SupportPage: View {
     }
 
     private func send() {
-        let body = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1000))
-        post(["body": body]) { text = "" }
+        box.send(Self.path, text, topic: topic)
+        text = ""
+        Haptic.tap()
+    }
+
+    private func refresh() async {
+        await support.load()
+        guard let d = support.data else { return }
+        box.settle(Self.path, d.messages.map(\.id))
+        store.supportSeen()
+    }
+
+    private func pendingRow(_ p: Outbox.Item, next: Outbox.Item?) -> some View {
+        HStack {
+            Spacer(minLength: 48)
+            VStack(alignment: .trailing, spacing: 3) {
+                Group {
+                    if let img = box.image(p.id) {
+                        Image(uiImage: img).resizable().scaledToFill().frame(width: 180, height: 180).clipShape(RoundedRectangle(cornerRadius: 16))
+                            .accessibilityLabel("รูปที่กำลังส่ง")
+                    } else {
+                        Text(p.body).font(.kBody).padding(.horizontal, 14).padding(.vertical, 10).foregroundStyle(.white)
+                            .background(Theme.shop, in: RoundedRectangle(cornerRadius: 18))
+                    }
+                }
+                .opacity(p.state == .sent || p.state == .failed ? 1 : 0.6)
+                PendingNote(item: p, next: next) { text = $0 }
+            }
+        }
     }
 
     /// ข้อความหรือการ์ดจากแผงเมนู
@@ -1180,11 +1159,9 @@ struct SupportPage: View {
         }
     }
 
-    private func photo(_ img: UIImage) async {
-        busy = true
-        let file = await Task.detached(priority: .userInitiated) { ImageEncoder.chatPhoto(img) }.value
-        if await support.run({ _ = try await APIClient.shared.upload("/shop/support/photo?topic=\(topic ?? "")", file: file, as: EmptyResponse.self) }) { plus = false } else { Toast.show(support.error ?? "ส่งรูปไม่สำเร็จ") }
-        busy = false
+    private func photo(_ img: UIImage) {
+        withAnimation(Motion.move) { plus = false }
+        box.send(Self.path, "รูปภาพ", topic: topic, image: img)
     }
 
     private func clearChat() {
