@@ -54,7 +54,6 @@ import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Labels
 import com.kintaewnee.shop.ui.Route
 import com.kintaewnee.shop.ui.baht
-import com.kintaewnee.shop.ui.components.PhoneTitle
 import com.kintaewnee.shop.ui.components.Ask
 import com.kintaewnee.shop.ui.components.AskDialog
 import com.kintaewnee.shop.ui.components.Card
@@ -69,6 +68,7 @@ import com.kintaewnee.shop.ui.components.LoadingOrError
 import com.kintaewnee.shop.ui.components.LocalScreen
 import com.kintaewnee.shop.ui.components.NoteBox
 import com.kintaewnee.shop.ui.components.Page
+import com.kintaewnee.shop.ui.components.PhoneTitle
 import com.kintaewnee.shop.ui.components.Pill
 import com.kintaewnee.shop.ui.components.PrimaryButton
 import com.kintaewnee.shop.ui.components.SecondaryButton
@@ -296,13 +296,15 @@ fun ReviewsPage() {
                 ReviewTags(r.tagLabels)
                 if (!r.body.isNullOrEmpty()) T(r.body, KType.body) else if (r.tagLabels.isEmpty()) Hint("ไม่มีข้อความ")
                 if (!r.reply.isNullOrEmpty()) NoteBox("ร้านตอบ: ${r.reply}")
-                else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                else if (d.canReply != false) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
                     val text = draft[r.orderId].orEmpty()
                     Input("ตอบลูกค้า", text, { draft[r.orderId] = it.take(300) }, Modifier.weight(1f), "ตอบลูกค้า (ทุกคนเห็น)", multiline = true)
                     SecondaryButton("ตอบ", full = false, enabled = !list.busy && text.isNotBlank()) {
                         list.go(done = { draft.remove(r.orderId) }) { Api.run("POST", "/shop/reviews/${r.orderId}/reply", mapOf("reply" to text.trim())) }
                     }
                 }
+                TeamReply(r.teamReply)
+                ReviewFlag(r.orderId, r.name ?: "ลูกค้า")
             }
         }
         item("note") { Hint("ลูกค้ารีวิวได้หลังได้รับอาหาร ภายใน 7 วัน · 1 ออเดอร์ 1 รีวิว · ร้านตอบได้ 1 ครั้ง") }
@@ -419,10 +421,11 @@ fun DeliveriesView() {
             }
         }
     }
+    OnShopLive { list.load() }
     val jobs = list.data?.jobs
     LaunchedEffect(jobs) {
         val ids = jobs?.filter { it.active }?.map { it.id }?.toSet() ?: return@LaunchedEffect
-        App.store.activeJobs = ids.size
+        App.store.show(jobs)
         seen?.let { old ->
             if ((ids - old).isNotEmpty()) {
                 Chime.play(Chime.Name.NewOrder)

@@ -1,0 +1,137 @@
+package com.kintaewnee.shop.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.kintaewnee.shop.App
+import com.kintaewnee.shop.api.Api
+import com.kintaewnee.shop.api.AskResponse
+import com.kintaewnee.shop.launchApp
+import com.kintaewnee.shop.store.Feedback
+import com.kintaewnee.shop.ui.BKK
+import com.kintaewnee.shop.ui.components.Hint
+import com.kintaewnee.shop.ui.components.LoadingOrError
+import com.kintaewnee.shop.ui.components.LocalScreen
+import com.kintaewnee.shop.ui.components.PAGE_WIDTH
+import com.kintaewnee.shop.ui.components.PhoneTop
+import com.kintaewnee.shop.ui.components.SegsFill
+import com.kintaewnee.shop.ui.components.T
+import com.kintaewnee.shop.ui.components.TopBar
+import com.kintaewnee.shop.ui.theme.K
+import com.kintaewnee.shop.ui.theme.KType
+import com.kintaewnee.shop.ui.theme.W6
+import com.kintaewnee.shop.ui.theme.b
+import com.kintaewnee.shop.userMessage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+/** ตอบลูกค้าที่ถามก่อนสั่ง: เห็นแค่ชื่อเล่น ไม่มีเบอร์และที่อยู่ · เงียบ 3 วันลบเอง · คู่กับ AskRoom.swift และ AskRoom.tsx */
+@Composable
+fun AskRoom(id: String) {
+    val store = App.store
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var data by remember(id) { mutableStateOf<AskResponse?>(null) }
+    var error by remember(id) { mutableStateOf<String?>(null) }
+    var text by rememberSaveable(id) { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    suspend fun load() {
+        try {
+            data = Api.get("/shop/asks/$id")
+            store.askRead(id)
+            error = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (data == null) error = userMessage(e)
+        }
+    }
+    val typing = rememberLiveRoom("/shop/asks/$id/ws", text) { load() }
+    val d = data
+    val name = d?.customerName ?: store.asks.firstOrNull { it.id == id }?.customerName ?: "ลูกค้า"
+    val tools: @Composable RowScope.() -> Unit = {
+        if (d?.blocked == false) ChatTools("/shop/asks/$id", name, "/shop/asks/$id", "report", "block", onChanged = { scope.launch { load() } }) {
+            launchApp { store.loadOrders() }
+            App.router.back()
+        }
+    }
+    Column(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
+        if (LocalScreen.current.wide) TopBar(name, routerBack, tools) else PhoneTop(name, "ถามก่อนสั่ง", tools)
+        val list = rememberLazyListState()
+        LaunchedEffect(d?.messages?.lastOrNull()?.id, typing) { if (d != null) list.animateScrollToItem(0) }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, PaddingValues(16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (d == null) item("load") { LoadingOrError(error) { load() } }
+            else {
+                if (typing) item("typing") { TypingBubble(name) }
+                val marks = receiptMarks(d.messages, { it.id }, { it.mine }) { d.peerSeenAt >= it.createdAt }
+                for (i in d.messages.indices.reversed()) {
+                    val m = d.messages[i]
+                    val next = d.messages.getOrNull(i + 1)
+                    val joined = marks[m.id] == null && next != null && sameGroup(m.mine, m.createdAt, next.mine, next.createdAt)
+                    item(m.id) {
+                        Side(m.mine, Modifier.padding(bottom = if (joined) 0.dp else 8.dp)) {
+                            TextBubble(m.body, m.mine) { context.copyText(m.body) }
+                            if (!joined) Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                T((if (m.auto) "ข้อความอัตโนมัติ · " else "") + BKK.time(m.createdAt), KType.caption2, K.colors.muted)
+                                marks[m.id]?.let { Receipt(it) }
+                            }
+                        }
+                    }
+                    if (i == 0 || BKK.ymd(d.messages[i - 1].createdAt) != BKK.ymd(m.createdAt)) item("d${m.id}") { Box(Modifier.padding(bottom = 8.dp)) { DayPill(m.createdAt) } }
+                }
+            }
+            item("note") {
+                T("ถามก่อนสั่ง · ยังไม่มีออเดอร์ · ลบเองเมื่อเงียบ 3 วัน", b(13, W6), K.colors.muted, Modifier.padding(bottom = 8.dp).clip(CircleShape).background(SegsFill).padding(horizontal = 14.dp, vertical = 6.dp), TextAlign.Center)
+            }
+        }
+        if (d != null) Column(Modifier.fillMaxWidth().background(K.colors.surface).padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            error?.let { T(it, KType.footnote, K.colors.bad) }
+            if (d.blocked) Hint("บล็อกลูกค้าคนนี้อยู่ จึงคุยต่อไม่ได้", align = TextAlign.Center)
+            else Row(Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
+                MessageField(text, { text = it.take(500) }, "พิมพ์ข้อความถึงลูกค้า", Modifier.weight(1f).heightIn(min = 46.dp))
+                SendButton(!busy && text.isNotBlank()) {
+                    val body = text.trim()
+                    busy = true
+                    launchApp(onError = {
+                        busy = false
+                        Feedback.error()
+                        error = userMessage(it)
+                    }) {
+                        Api.run("POST", "/shop/asks/$id/messages", mapOf("body" to body))
+                        text = ""
+                        error = null
+                        Feedback.success()
+                        load()
+                        busy = false
+                    }
+                }
+            }
+        }
+    }
+}

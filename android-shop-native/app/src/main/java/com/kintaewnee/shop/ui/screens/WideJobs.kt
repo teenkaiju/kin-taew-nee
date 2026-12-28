@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsBike
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.WarningAmber
@@ -29,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +55,7 @@ import com.kintaewnee.shop.ui.components.Coord
 import com.kintaewnee.shop.ui.components.EDGE
 import com.kintaewnee.shop.ui.components.GAP
 import com.kintaewnee.shop.ui.components.Ic
+import com.kintaewnee.shop.ui.components.IconBtn
 import com.kintaewnee.shop.ui.components.Line
 import com.kintaewnee.shop.ui.components.Loader
 import com.kintaewnee.shop.ui.components.LoadingOrError
@@ -88,8 +91,10 @@ fun WideJobs(list: Loader<DeliveriesResponse>) {
     val (going, done) = d.jobs.partition { it.active }
     val active = going.sortedWith(compareBy({ if (it.out) 0 else 1 }, { it.queueNo ?: 0 }))
     val job = active.firstOrNull { it.id == picked } ?: active.firstOrNull()
-    val step: (DeliveryJob, String) -> Unit = { j, s -> list.go({ Feedback.success() }) { Api.run("POST", "/shop/deliveries/${j.id}/$s") } }
+    var closing by remember { mutableStateOf<DeliveryJob?>(null) }
+    val step: (DeliveryJob, String) -> Unit = { j, s -> if (s == "done") closing = j else list.go({ Feedback.success() }) { Api.run("POST", "/shop/deliveries/${j.id}/$s") } }
     LaunchedEffect(list.error) { list.error?.let { Toast.show(it) } }
+    closing?.let { j -> DeliverSheet(j, onClose = { closing = null }) { list.load() } }
     Row(Modifier.fillMaxSize().padding(horizontal = EDGE), Arrangement.spacedBy(GAP)) {
         Column(Modifier.width(screen.list).fillMaxHeight(), Arrangement.spacedBy(10.dp)) {
             if (active.isNotEmpty()) Column(Modifier.weight(3f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
@@ -99,10 +104,11 @@ fun WideJobs(list: Loader<DeliveriesResponse>) {
                 ZoneTitle("ส่งแล้ว 6 ชม. ล่าสุด", 15)
                 if (done.isEmpty()) T("ยังไม่มีงานที่ส่งแล้ว", b(14), K.colors.muted, Modifier.padding(vertical = 10.dp))
                 done.forEach { j ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 54.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                         T("#${j.code}", b(15, W7), maxLines = 1)
                         T(j.customerName ?: "ลูกค้า", b(14), K.colors.muted, Modifier.weight(1f), maxLines = 1)
                         j.updatedAt?.let { T(BKK.time(it), b(14), K.colors.muted) }
+                        JobDoneTools(j) { list.load() }
                     }
                 }
                 T("เห็นเฉพาะออเดอร์ที่ร้านมอบให้คุณ", b(13), K.colors.muted, Modifier.padding(top = 8.dp))
@@ -114,10 +120,10 @@ fun WideJobs(list: Loader<DeliveriesResponse>) {
             T("ยังไม่มีงานส่ง", b(20, W7))
             T("ร้านมอบงานให้เมื่อไหร่จะขึ้นที่นี่พร้อมเสียงเตือน", b(15), K.colors.muted)
         } else if (screen.roomy) {
-            JobMap(job, shop, !list.busy, Modifier.weight(1f).fillMaxHeight()) { step(job, it) }
+            JobMap(job, shop, list, Modifier.weight(1f).fillMaxHeight()) { step(job, it) }
             Talk(job, Modifier.width(330.dp).fillMaxHeight())
         } else Column(Modifier.weight(1f), Arrangement.spacedBy(GAP)) {
-            JobMap(job, shop, !list.busy, Modifier.fillMaxWidth().weight(1f)) { step(job, it) }
+            JobMap(job, shop, list, Modifier.fillMaxWidth().weight(1f)) { step(job, it) }
             Talk(job, Modifier.fillMaxWidth().weight(1f))
         }
     }
@@ -138,7 +144,7 @@ private fun JobRow(j: DeliveryJob, on: Boolean, enabled: Boolean, onPick: () -> 
 }
 
 @Composable
-private fun JobMap(j: DeliveryJob, shop: Coord?, enabled: Boolean, modifier: Modifier, step: (String) -> Unit) = Box(modifier.panel()) {
+private fun JobMap(j: DeliveryJob, shop: Coord?, list: Loader<DeliveriesResponse>, modifier: Modifier, step: (String) -> Unit) = Box(modifier.panel()) {
     val context = LocalContext.current
     val roomy = LocalScreen.current.roomy
     val lat = j.deliveryLat
@@ -155,8 +161,9 @@ private fun JobMap(j: DeliveryJob, shop: Coord?, enabled: Boolean, modifier: Mod
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (lat != null && lng != null) BoardButton("นำทาง", Modifier.weight(1f), dark = true, height = 60.dp, size = 18, icon = Icons.Filled.Navigation) { context.openUrl("https://www.google.com/maps/dir/?api=1&destination=$lat,$lng") }
-            BoardButton(if (j.out) "ส่งถึงแล้ว" else "ออกไปส่ง", Modifier.weight(1.6f), height = 60.dp, size = 20, enabled = enabled) { step(if (j.out) "done" else "out") }
+            BoardButton(if (j.out) "ส่งถึงแล้ว" else "ออกไปส่ง", Modifier.weight(1.6f), height = 60.dp, size = 20, enabled = !list.busy) { step(if (j.out) "done" else "out") }
         }
+        JobCall(j, list)
     }
 }
 
@@ -166,6 +173,8 @@ private fun Talk(j: DeliveryJob, modifier: Modifier) = Column(modifier.panel()) 
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             T(j.who, b(18, W7), modifier = Modifier.weight(1f).semantics { heading() }, maxLines = 1)
             j.queueNo?.let { Pill("คิว ${queueLabel(it)}", Tone.Dark) }
+            val context = LocalContext.current
+            j.tel?.let { t -> IconBtn(Icons.Filled.Call, "โทรหาลูกค้า") { context.openUrl("tel:$t") } }
         }
         j.items.forEach { i ->
             Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp)) {

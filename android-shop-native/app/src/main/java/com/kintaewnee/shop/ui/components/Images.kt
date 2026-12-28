@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrokenImage
@@ -66,11 +67,12 @@ import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.ImageEncoder
 import com.kintaewnee.shop.store.Toast
 import com.kintaewnee.shop.ui.imageUrl
+import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** รูปสาธารณะจาก API (รูปร้าน รูปเมนู) · Coil จำรูปและย่อให้พอดีช่องเอง */
 @Composable
@@ -118,6 +120,25 @@ fun AuthImage(path: String, modifier: Modifier = Modifier, fit: Boolean = false,
     val img = image
     if (img != null) Image(img, label, modifier, contentScale = if (fit) ContentScale.Fit else ContentScale.Crop)
     else Box(modifier.background(K.colors.fill), Alignment.Center) { if (failed) Ic(Icons.Filled.BrokenImage, 24.dp) else Spin(22.dp) }
+}
+
+/** รูปในแชท: เห็นเต็มรูปทั้งแนวตั้งและแนวนอน ไม่เกิน 220×300 · แตะเพื่อดูเต็มจอ */
+@Composable
+fun ChatThumb(path: String, label: String, onOpen: () -> Unit) {
+    var image by remember(path) { mutableStateOf(AuthImages.cache.get("$path@640")) }
+    var failed by remember(path) { mutableStateOf(false) }
+    LaunchedEffect(path) {
+        if (image == null) {
+            image = AuthImages.load(path, 640)
+            failed = image == null
+        }
+    }
+    val img = image
+    val k = if (img == null) 1f else minOf(220f / img.width, 300f / img.height)
+    Box((if (img == null) Modifier.size(200.dp) else Modifier.size((img.width * k).dp, (img.height * k).dp)).tap(onClick = onOpen).clip(RoundedCornerShape(16.dp)).background(K.colors.fill), Alignment.Center) {
+        if (img != null) Image(img, label, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        else if (failed) Ic(Icons.Filled.BrokenImage, 24.dp) else Spin(22.dp)
+    }
 }
 
 /** จีบเพื่อซูม แตะสองครั้งเพื่อซูม 2 เท่า */

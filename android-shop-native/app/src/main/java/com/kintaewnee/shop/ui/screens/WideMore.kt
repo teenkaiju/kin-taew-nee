@@ -208,6 +208,7 @@ fun WideMore(desk: MoreDesk) {
         MoreLine(Route.Holidays, "วันหยุดร้าน")
         MoreLine(Route.Staff, "พนักงาน", desk.staff?.let { "$it คน" })
         MoreLine(Route.Tables, "พิมพ์ QR โต๊ะ")
+        MoreLine(Route.Blocked, "ลูกค้าที่บล็อก")
         MoreLine(Route.Support, "แชทกับแอดมิน", if (store.supportUnread > 0) "${store.supportUnread} ใหม่" else null, hot = store.supportUnread > 0)
         MoreLine(Route.Account, "บัญชี เสียง และหน้าจอ")
     }
