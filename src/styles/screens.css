@@ -530,6 +530,10 @@
   padding: 2px 0;
 }
 /* ชื่อใกล้หมุด แถวเดียวเลื่อนข้างได้ */
+/* แผ่นรับโฟกัสตอนเปิดเพื่อโปรแกรมอ่านจอ ไม่ใช่ปุ่ม จึงไม่มีกรอบ */
+.sheet[tabindex="-1"]:focus-visible {
+  outline: none;
+}
 .near-names {
   display: flex;
   align-items: center;

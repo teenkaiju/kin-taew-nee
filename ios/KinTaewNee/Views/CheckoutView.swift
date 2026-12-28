@@ -157,7 +157,7 @@ struct CheckoutView: View {
     var dropMore: Binding<String> { Binding(get: { dropParts.more }, set: { setDrop(dropParts.name, $0) }) }
 
     static func noteText(_ a: SavedAddress) -> String {
-        [a.label, a.note ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        [a.placeName, a.note ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     // MARK: - ส่วนต่าง ๆ
@@ -565,7 +565,7 @@ extension CheckoutView {
         switch method {
         case "delivery":
             let ready = pin != nil && phone.filter(\.isNumber).count >= 9
-            infoRow("mappin.and.ellipse", note.isEmpty ? (savedAddress?.label ?? (pin == nil ? "ยังไม่ได้ปักหมุดที่ส่ง" : "ปักหมุดแล้ว")) : note,
+            infoRow("mappin.and.ellipse", note.isEmpty ? (savedAddress?.placeName ?? (pin == nil ? "ยังไม่ได้ปักหมุดที่ส่ง" : "ปักหมุดแล้ว")) : note,
                     ready ? [quote?.distanceM.map { String(format: "%.1f กม.", $0 / 1000) }, "โทร \(phone)"].compactMap { $0 }.joined(separator: " ")
                         : pin == nil ? "เลือกจุดส่งและใส่เบอร์โทรก่อนสั่ง" : "ใส่เบอร์โทรให้ร้านติดต่อก่อนสั่ง",
                     bad: !ready, action: ready ? "เปลี่ยน" : "ใส่")

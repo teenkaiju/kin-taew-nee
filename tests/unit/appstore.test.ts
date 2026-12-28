@@ -151,6 +151,15 @@ test("ลบบัญชี: ไม่เหลือที่อยู่ เ�
     (await call("POST", "/api/account/addresses", { bearer: u.access, body: { label: "หอ", note: "ห้อง 305", lat: 13.82, lng: 100.51 } })).status,
     200
   );
+  // ชื่อเรียกส่วนตัวแยกจากชื่อสถานที่ · แอปรุ่นเก่าไม่ส่ง place: แก้โน้ตแล้วชื่อสถานที่อยู่ แต่ย้ายหมุดไปไกลแล้วไม่ค้าง
+  const spot = () => raw.prepare("SELECT id, label, place FROM saved_addresses").get() as { id: string; label: string; place: string | null };
+  assert.equal(spot().place, null);
+  const edit = (body: object) => call("PATCH", `/api/account/addresses/${spot().id}`, { bearer: u.access, body });
+  await edit({ label: "บ้าน", place: "S9 Residence" });
+  await edit({ note: "ห้อง 306" });
+  assert.deepEqual([spot().label, spot().place], ["บ้าน", "S9 Residence"]);
+  await edit({ lat: 13.83, lng: 100.51 });
+  assert.equal(spot().place, null);
   assert.equal((await call("PUT", "/api/account/diet", { bearer: u.access, body: { allergies: ["ถั่ว"] } })).status, 200);
   assert.equal((await call("DELETE", "/api/account", { bearer: u.access })).status, 200);
 

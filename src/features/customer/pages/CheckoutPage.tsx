@@ -19,14 +19,14 @@ import { cameFromAd, clearFromAd } from "@/lib/ad-source.ts";
 import { SPICE_TEXT, type Diet } from "@shared/diet.ts";
 import { customerSound } from "@/lib/sound.ts";
 import { haversineKm } from "@shared/geo.ts";
-import { joinNote, splitNote, tidyNote } from "@shared/drop-note.ts";
+import { joinNote, splitNote, tidyNote, savedNote } from "@shared/drop-note.ts";
 import { NearChips, type NearPlace } from "@/features/customer/components/NearChips.tsx";
 import PhoneCart from "@/features/customer/phone/PhoneCart.tsx";
 import WideCart from "@/features/customer/wide/WideCart.tsx";
 
 type Method = "pickup" | "delivery" | "dinein";
 /** ที่อยู่ที่บันทึกไว้ในบัญชี (GET /account/addresses) */
-type SavedAddr = { id: string; label: string; note: string | null; lat: number; lng: number; is_default: boolean };
+type SavedAddr = { id: string; label: string; place: string | null; note: string | null; lat: number; lng: number; is_default: boolean };
 type Slot = { at: number; left: number };
 type PayMethod = "promptpay" | "payshop";
 type Quote = {
@@ -114,7 +114,7 @@ function useCheckout(shopId: string) {
     setAddrId(a?.id ?? null);
     if (!a) return;
     setPin({ lat: a.lat, lng: a.lng });
-    setNote([a.label, a.note ?? ""].filter(Boolean).join(" · "));
+    setNote(savedNote(a));
   }, []);
   useEffect(() => {
     if (method !== "delivery" || addrPicked.current || pin || !addresses.length) return;

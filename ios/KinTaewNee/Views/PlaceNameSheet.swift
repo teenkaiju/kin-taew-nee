@@ -5,7 +5,8 @@ struct PlaceNameSheet: View {
     @ObservedObject var loc: LocationProvider
     @EnvironmentObject private var session: Session
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
+    @State private var nick = ""
+    @State private var place = ""
     @State private var note = ""
     @State private var pin: MapPoint?
     @State private var searches = 0
@@ -13,25 +14,16 @@ struct PlaceNameSheet: View {
     @State private var error: String?
     @State private var showLogin = false
 
-    private var choices: [String] {
-        var out: [String] = []
-        for n in loc.nearNames + ["หอ", "บ้าน", "ที่ทำงาน"] where n != name.trimmingCharacters(in: .whitespaces) && !out.contains(n) { out.append(n) }
-        return out
-    }
-
     var body: some View {
         NavigationStack {
             Form {
                 if session.isLoggedIn {
                     Section {
-                        TextField("ชื่อที่นี่ เช่น หอ 3 ห้อง 512", text: $name)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) { ForEach(choices, id: \.self) { n in Chip(title: n, on: false) { name = n } } }.padding(.vertical, 1)
-                        }
+                        PlaceFields(nick: $nick, place: $place, near: loc.nearNames)
                         TextField("ชั้น ห้อง หรือจุดสังเกต (ไม่บังคับ)", text: $note)
                     }
                     Section {
-                        PinPicker(point: pin, height: 240, onLocate: { loc.request() }, onSearch: { searches += 1 }, onName: { n, _ in name = n }) { pin = $0 }
+                        PinPicker(point: pin, height: 240, onLocate: { loc.request() }, onSearch: { searches += 1 }, onName: { n, _ in place = n }) { pin = $0 }
                             .id(PinPicker.row)
                             .listRowSeparator(.hidden)
                         pinStatus(set: pin != nil)
@@ -47,19 +39,20 @@ struct PlaceNameSheet: View {
                 }
             }
             .showsPicker(on: searches)
-            .navigationTitle(loc.savedHere == nil ? "ที่นี่คือที่ไหน" : "แก้ชื่อที่นี่")
+            .navigationTitle(loc.savedHere == nil ? "ที่นี่คือที่ไหน" : "แก้ที่นี่")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } }
                 if session.isLoggedIn {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(busy ? "กำลังบันทึก…" : "บันทึก") { Task { await save() } }
-                            .disabled(busy || pin == nil || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                            .disabled(busy || pin == nil || place.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }
             }
             .onAppear {
-                name = loc.savedHere?.label ?? loc.nearNames.first ?? ""
+                nick = loc.savedHere?.nick ?? ""
+                place = loc.savedHere?.placeName ?? loc.nearNames.first ?? ""
                 note = loc.savedHere?.note ?? ""
                 if let a = loc.savedHere {
                     pin = MapPoint(lat: a.lat, lng: a.lng)
@@ -79,7 +72,7 @@ struct PlaceNameSheet: View {
         guard let pin else { return }
         busy = true
         defer { busy = false }
-        let body: [String: Any?] = ["label": name.trimmingCharacters(in: .whitespaces), "note": note, "lat": pin.lat, "lng": pin.lng]
+        let body = SavedAddress.names(nick: nick, place: place).merging(["note": note, "lat": pin.lat, "lng": pin.lng]) { $1 }
         do {
             if let a = loc.savedHere {
                 try await APIClient.shared.send("/account/addresses/\(a.id)", method: "PATCH", json: body)
@@ -90,6 +83,26 @@ struct PlaceNameSheet: View {
             dismiss()
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+/// ช่องชื่อของที่อยู่ที่บันทึก: ชื่อเรียกที่เห็นคนเดียว + ชื่อสถานที่ที่ร้านเห็น · เหมือน PlaceFields.tsx ในเว็บ
+struct PlaceFields: View {
+    @Binding var nick: String
+    @Binding var place: String
+    var near: [String] = []
+
+    var body: some View {
+        TextField("ชื่อเรียก คุณเห็นคนเดียว (ไม่บังคับ)", text: $nick)
+        row(["บ้าน", "คอนโด", "หอ", "ห้อง", "ที่ทำงาน"], on: nick) { nick = nick == $0 ? "" : $0 }
+        TextField("ชื่อสถานที่ ร้านเห็นตอนส่ง", text: $place)
+        if near.contains(where: { $0 != place }) { row(near, on: place) { place = $0 } }
+    }
+
+    private func row(_ list: [String], on: String, pick: @escaping (String) -> Void) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) { ForEach(list, id: \.self) { n in Chip(title: n, on: on == n) { pick(n) } } }.padding(.vertical, 1)
         }
     }
 }

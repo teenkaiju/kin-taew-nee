@@ -1,5 +1,6 @@
 /** ที่อยู่ที่บันทึกไว้ (สูงสุด 10 ที่): ชื่อเรียก หมุดบนแผนที่ ข้อความฝากถึงร้าน ที่ส่งประจำ · เพิ่ม/แก้ในแผ่นล่าง ลบต้องยืนยัน */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { savedBody, savedFields } from "@shared/drop-note.ts";
 import type { LatLng } from "@shared/geo.ts";
 import { api } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
@@ -7,6 +8,7 @@ import { useSession } from "@/app/session.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { MapPicker, MapView } from "@/components/MapPicker.tsx";
 import { PageHead } from "@/features/customer/components/kit.tsx";
+import { PlaceFields } from "@/features/customer/components/PlaceFields.tsx";
 import { TabBar } from "@/features/customer/components/TabBar.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { FoldRow, useRows } from "@/lib/transitions.tsx";
@@ -14,7 +16,7 @@ import { t } from "@/lib/i18n.ts";
 
 const PATH = "/account/addresses";
 
-type Address = { id: string; label: string; note: string | null; lat: number; lng: number; is_default: boolean; created_at: number };
+type Address = { id: string; label: string; place: string | null; note: string | null; lat: number; lng: number; is_default: boolean; created_at: number };
 type Data = { addresses: Address[]; max: number };
 /** แผ่นล่างที่เปิดอยู่: เพิ่มใหม่ / แก้ (มี id) / ยืนยันลบ */
 type Sheet = { kind: "edit"; addr: Address | null } | { kind: "delete"; addr: Address };
@@ -115,6 +117,7 @@ export default function AccountAddressesPage() {
                             <strong>{a.label}</strong>
                             {a.is_default && <span className="ac3-pill">{t("ที่ส่งประจำ")}</span>}
                           </span>
+                          {savedFields(a).nick && <span className="ac3-sub">{a.place}</span>}
                           {a.note ? (
                             <span className="ac3-sub">{t("ฝากถึงร้าน: {0}", { 0: a.note })}</span>
                           ) : (
@@ -152,7 +155,7 @@ export default function AccountAddressesPage() {
                 {t("บันทึกได้สูงสุด {0} ที่ ลบที่อยู่ที่ไม่ใช้แล้วก่อนเพิ่มใหม่", { 0: data.max })}
               </p>
             )}
-            <p className="ac3-foot">{t("ใช้กับร้านที่ส่งเองเท่านั้น ร้านเห็นที่อยู่ ข้อความฝาก และเบอร์โทรที่ใส่ตอนสั่ง เฉพาะออเดอร์ที่ให้ส่ง")}</p>
+            <p className="ac3-foot">{t("ใช้กับร้านที่ส่งเองเท่านั้น ร้านเห็นชื่อสถานที่ ข้อความฝาก และเบอร์โทรที่ใส่ตอนสั่ง เฉพาะออเดอร์ที่ให้ส่ง ไม่เห็นชื่อเรียกของคุณ")}</p>
           </>
         )}
       </div>
@@ -212,7 +215,9 @@ function EditSheet({
   onSaved: (msg: string) => void;
   onDelete: (a: Address) => void;
 }) {
-  const [label, setLabel] = useState(addr?.label ?? "");
+  const [start] = useState(() => (addr ? savedFields(addr) : { nick: "", place: "" }));
+  const [nick, setNick] = useState(start.nick);
+  const [place, setPlace] = useState(start.place);
   const [note, setNote] = useState(addr?.note ?? "");
   const [pin, setPin] = useState<LatLng | null>(addr ? { lat: addr.lat, lng: addr.lng } : null);
   const [isDefault, setIsDefault] = useState(addr?.is_default ?? false);
@@ -223,11 +228,11 @@ function EditSheet({
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (!label.trim()) return setError("ตั้งชื่อที่อยู่ก่อน เช่น หอ หรือ ที่ทำงาน");
+    if (!place.trim()) return setError(t("ใส่ชื่อสถานที่ให้ร้านก่อน"));
     if (!pin) return setError("ปักหมุดตำแหน่งก่อน");
     setBusy(true);
     setError(null);
-    const json = { label: label.trim(), note: note.trim(), lat: pin.lat, lng: pin.lng, is_default: isDefault };
+    const json = { ...savedBody(nick, place), note: note.trim(), lat: pin.lat, lng: pin.lng, is_default: isDefault };
     try {
       if (addr) await api(`/account/addresses/${addr.id}`, { method: "PATCH", json });
       else await api("/account/addresses", { method: "POST", json });
@@ -244,23 +249,12 @@ function EditSheet({
       <form className="sheet bottom-sheet ac3-sheet" role="dialog" aria-modal="true" aria-labelledby="ac3-addr-title" onSubmit={save} onKeyDown={onKey}>
         <span className="sheet-handle" aria-hidden="true" />
         <h2 id="ac3-addr-title">{addr ? t("แก้ไขที่อยู่") : t("เพิ่มที่อยู่ใหม่")}</h2>
-        <label className="field">
-          <span>{t("ชื่อเรียก")}</span>
-          <input
-            className="input"
-            value={label}
-            maxLength={40}
-            required
-            autoFocus
-            placeholder={t("เช่น หอ 3 ห้อง 512")}
-            onChange={(e) => setLabel(e.target.value)}
-          />
-        </label>
+        <PlaceFields nick={nick} place={place} onNick={setNick} onPlace={setPlace} />
         <div className="stack" style={{ gap: 4 }} role="group" aria-labelledby="ac3-addr-pin">
           <span id="ac3-addr-pin" className="small" style={{ color: "var(--ink-2)", fontWeight: 600 }}>
             {t("ตำแหน่งบนแผนที่")}
           </span>
-          <MapPicker value={pin} onChange={onPin} />
+          <MapPicker value={pin} onChange={onPin} onName={setPlace} />
           {!pin && <span className="ac3-hint">{t("ค้นหา เลื่อนแผนที่ หรือกดตำแหน่งของฉันเพื่อปักหมุด")}</span>}
         </div>
         <label className="field">

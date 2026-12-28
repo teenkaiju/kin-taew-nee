@@ -354,7 +354,7 @@ struct AcctAddressesView: View {
             if let data {
                 if data.addresses.isEmpty { Text("ยังไม่มีที่อยู่ที่บันทึกไว้").foregroundStyle(Theme.muted) }
                 ForEach(data.addresses) { a in
-                    Button { editing = a } label: { addressRow(label: a.label, note: a.note, main: a.isDefault == true, point: MapPoint(lat: a.lat, lng: a.lng)) }
+                    Button { editing = a } label: { addressRow(label: a.label, note: [a.nick.isEmpty ? "" : a.placeName, a.note ?? ""].filter { !$0.isEmpty }.joined(separator: " · "), main: a.isDefault == true, point: MapPoint(lat: a.lat, lng: a.lng)) }
                         .buttonStyle(.plain)
                 }
                 .onDelete { idx in
@@ -383,7 +383,7 @@ struct AcctAddressesView: View {
             }
             if let error { Section { ErrorBanner(message: error) } }
             Section {} footer: {
-                Text("ใช้กับร้านที่ส่งเองเท่านั้น ร้านเห็นที่อยู่ ข้อความฝาก และเบอร์โทรที่ใส่ตอนสั่ง เฉพาะออเดอร์ที่ให้ส่ง")
+                Text("ใช้กับร้านที่ส่งเองเท่านั้น ร้านเห็นชื่อสถานที่ ข้อความฝาก และเบอร์โทรที่ใส่ตอนสั่ง เฉพาะออเดอร์ที่ให้ส่ง ไม่เห็นชื่อเรียกของคุณ")
             }
         }
         .overlay { if data == nil && available { ProgressView() } }
@@ -427,7 +427,8 @@ private struct AddressForm: View {
     let onSaved: () async -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var loc = LocationProvider()
-    @State private var label = ""
+    @State private var nick = ""
+    @State private var place = ""
     @State private var note = ""
     @State private var isDefault = false
     @State private var pin: (lat: Double, lng: Double)?
@@ -439,12 +440,12 @@ private struct AddressForm: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("ชื่อที่อยู่ เช่น หอ หรือ ที่ทำงาน", text: $label)
+                    PlaceFields(nick: $nick, place: $place)
                     TextField("รายละเอียดและฝากถึงร้าน เช่น หอ 3 ห้อง 512 โทรเมื่อถึง", text: $note, axis: .vertical)
                     Toggle("ใช้เป็นที่ส่งประจำ", isOn: $isDefault).tint(Theme.brand)
                 }
                 Section {
-                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, onLocate: { loc.request() }, onSearch: { searches += 1 }) { pin = ($0.lat, $0.lng) }
+                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, onLocate: { loc.request() }, onSearch: { searches += 1 }, onName: { n, _ in place = n }) { pin = ($0.lat, $0.lng) }
                         .id(PinPicker.row)
                         .listRowSeparator(.hidden)
                     pinStatus(set: pin != nil)
@@ -461,11 +462,12 @@ private struct AddressForm: View {
                 ToolbarItem(placement: .cancellationAction) { Button("ยกเลิก") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(busy ? "กำลังบันทึก…" : "บันทึก") { Task { await save() } }
-                        .disabled(busy || pin == nil || label.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .disabled(busy || pin == nil || place.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             .onAppear {
-                label = address?.label ?? ""
+                nick = address?.nick ?? ""
+                place = address?.placeName ?? ""
                 note = address?.note ?? ""
                 isDefault = address?.isDefault ?? false
                 if let a = address { pin = (a.lat, a.lng) } else { loc.request() }
@@ -481,7 +483,7 @@ private struct AddressForm: View {
         guard let pin else { return }
         busy = true
         defer { busy = false }
-        let body: [String: Any?] = ["label": label, "note": note, "lat": pin.lat, "lng": pin.lng, "is_default": isDefault]
+        let body = SavedAddress.names(nick: nick, place: place).merging(["note": note, "lat": pin.lat, "lng": pin.lng, "is_default": isDefault]) { $1 }
         do {
             if let a = address {
                 try await APIClient.shared.send("/account/addresses/\(a.id)", method: "PATCH", json: body)
