@@ -249,6 +249,9 @@ export const EN: Record<string, string> = {
   บัญชีแพลตฟอร์ม: "Platform account",
   บันทึก: "Save",
   "บันทึก QR": "Save QR",
+  ทดลอง: "Demo",
+  "บัญชีแอดมิน ตั้งธงหรือระงับจากหน้านี้ไม่ได้": "Admin account. You can't flag or suspend it here",
+  "ต้องเปิดวิธีรับอย่างน้อย 1 แบบ": "Keep at least one order method on",
   "สลิปนี้ใช้กับออเดอร์นี้ไม่ได้ แนบสลิปที่โอนให้ร้านนี้ ถ้ามั่นใจว่าใช่ แนบใบเดิมอีกครั้ง ร้านจะตรวจให้":
     "This slip can't be used for this order. Attach the slip for your payment to this shop. If you're sure it's right, attach the same slip again and the shop will check it",
   บันทึกการตั้งค่าแล้ว: "Settings saved",

@@ -135,6 +135,7 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
     setError(null);
     setSaved(false);
     try {
+      if (!help && !methods.accept_pickup && !methods.accept_delivery && !methods.accept_dinein) throw new Error(t("ต้องเปิดวิธีรับอย่างน้อย 1 แบบ"));
       if (methods.accept_delivery && !pin) throw new Error(t("เปิดร้านส่งต้องตั้งตำแหน่งร้านในข้อมูลร้านก่อน"));
       if (methods.accept_delivery && !config.fee_tiers.length) throw new Error(t("เปิดร้านส่งต้องมีค่าส่งอย่างน้อย 1 ขั้น"));
       const r = await api<{ shop: MyShop }>("/shop", {

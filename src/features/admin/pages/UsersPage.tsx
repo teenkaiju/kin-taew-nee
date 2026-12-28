@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { ErrorBox } from "@/components/ui.tsx";
 import { Loading } from "../components/Skeleton.tsx";
@@ -11,6 +11,8 @@ type Row = {
   id: string;
   name: string;
   email: string;
+  role: string;
+  is_demo: number;
   verify_mode: number;
   clean: number;
   suspended_at: number | null;
@@ -46,6 +48,10 @@ function StatusBadge({ u, need }: { u: Row; need: number }) {
   return <span className="adm-tag ok">{t("ปกติ")}</span>;
 }
 
+/** แอดมินที่สั่งอาหาร และบัญชีทดลอง */
+const KindTag = ({ u }: { u: Row }) =>
+  u.role === "admin" || u.is_demo ? <span className="adm-tag">{u.role === "admin" ? t("แอดมิน") : t("ทดลอง")}</span> : null;
+
 /** ผู้ใช้และธง: แอดมินเห็นจำนวนออเดอร์ เรื่องที่ร้านแจ้ง และสถานะเท่านั้น ไม่เห็นยอดเงินหรือสลิป */
 export default function UsersPage() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
@@ -54,6 +60,12 @@ export default function UsersPage() {
   const [open, setOpen] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // จอแคบรายละเอียดอยู่ใต้ตาราง: เลือกแล้วเลื่อนไปให้เห็น
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (open) card.current?.scrollIntoView({ block: "nearest" });
+  }, [open?.user.id]);
 
   const load = useCallback(
     () =>
@@ -132,10 +144,13 @@ export default function UsersPage() {
     f === "all" ? counts?.all_count : f === "flagged" ? (counts?.flagged ?? 0) : f === "suspended" ? (counts?.suspended ?? 0) : null;
 
   const detail = open && (
-    <section className="adm-card" aria-labelledby="user-h">
+    <section ref={card} className="adm-card user-card" aria-labelledby="user-h">
       <div className="adm-card-head">
         <h2 id="user-h">{open.user.name || t("ไม่มีชื่อ")}</h2>
-        <StatusBadge u={open.user} need={open.need} />
+        <span className="user-tags">
+          <KindTag u={open.user} />
+          <StatusBadge u={open.user} need={open.need} />
+        </span>
       </div>
       <div className="adm-kv">
         <span>{t("อีเมล")}</span>
@@ -167,33 +182,37 @@ export default function UsersPage() {
       <span className="adm-text adm-muted" style={{ fontSize: 13, lineHeight: 1.55 }}>
         {t("ทีมงานเห็นจำนวนและสถานะออเดอร์เท่านั้น ไม่เห็นยอดเงินหรือสลิป เว้นแต่ลูกค้ายินยอมในข้อพิพาท")}
       </span>
-      <div className="adm-actions">
-        {open.user.suspended_at ? (
-          <button className="btn" disabled={busy} onClick={() => act("unsuspend")}>
-            {t("ยกเลิกระงับ")}
-          </button>
-        ) : (
-          <>
-            {open.user.verify_mode ? (
-              <button className="btn" disabled={busy} onClick={() => act("clear")}>
-                {t("ล้างธง")}
-              </button>
-            ) : (
-              <button className="btn" disabled={busy} onClick={() => act("flag")}>
-                {t("ตั้งธง")}
-              </button>
-            )}
-            {open.user.reports_open > 0 && (
-              <button className="btn" disabled={busy} onClick={() => act("ask_evidence")}>
-                {t("ขอหลักฐาน")}
-              </button>
-            )}
-            <button className="btn danger" disabled={busy} onClick={() => act("suspend")}>
-              {t("ระงับบัญชี")}
+      {open.user.role === "admin" ? (
+        <span className="adm-text">{t("บัญชีแอดมิน ตั้งธงหรือระงับจากหน้านี้ไม่ได้")}</span>
+      ) : (
+        <div className="adm-actions">
+          {open.user.suspended_at ? (
+            <button className="btn" disabled={busy} onClick={() => act("unsuspend")}>
+              {t("ยกเลิกระงับ")}
             </button>
-          </>
-        )}
-      </div>
+          ) : (
+            <>
+              {open.user.verify_mode ? (
+                <button className="btn" disabled={busy} onClick={() => act("clear")}>
+                  {t("ล้างธง")}
+                </button>
+              ) : (
+                <button className="btn" disabled={busy} onClick={() => act("flag")}>
+                  {t("ตั้งธง")}
+                </button>
+              )}
+              {open.user.reports_open > 0 && (
+                <button className="btn" disabled={busy} onClick={() => act("ask_evidence")}>
+                  {t("ขอหลักฐาน")}
+                </button>
+              )}
+              <button className="btn danger" disabled={busy} onClick={() => act("suspend")}>
+                {t("ระงับบัญชี")}
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {open.disputes.length > 0 && (
         <div className="stack" style={{ gap: 4, borderTop: "1px solid var(--line-soft)", paddingTop: 12 }}>
           <span className="adm-sub-title">{t("เรื่องที่เกี่ยวข้อง")}</span>
@@ -240,14 +259,14 @@ export default function UsersPage() {
         ))}
       </div>
       <ErrorBox message={error} />
-      <div className="adm-split wide">
+      <div className="adm-split people">
         {!data ? (
           <Loading />
         ) : data.users.length === 0 ? (
           <div className="empty">{q ? t("ไม่พบผู้ใช้") : filter === "flagged" ? t("ไม่มีลูกค้าที่โดนธง") : t("ไม่พบผู้ใช้")}</div>
         ) : (
           <div className="adm-tbl-wrap">
-            <table className="adm-tbl">
+            <table className="adm-tbl fit users">
               <thead>
                 <tr>
                   <th scope="col">{t("ลูกค้า")}</th>
@@ -260,9 +279,16 @@ export default function UsersPage() {
                 {data.users.map((u) => (
                   <tr key={u.id} className={`pick${open?.user.id === u.id ? " on" : ""}`} onClick={() => show(u.id)}>
                     <td>
-                      <button className="row-btn" onClick={(e) => (e.stopPropagation(), show(u.id))} aria-label={t("ดูรายละเอียด {0}", { 0: u.name || u.email })}>
-                        {u.name || t("ไม่มีชื่อ")}
-                      </button>
+                      <div className="user-tags">
+                        <button
+                          className="row-btn"
+                          onClick={(e) => (e.stopPropagation(), show(u.id))}
+                          aria-label={t("ดูรายละเอียด {0}", { 0: u.name || u.email })}
+                        >
+                          {u.name || t("ไม่มีชื่อ")}
+                        </button>
+                        <KindTag u={u} />
+                      </div>
                       <div className="small muted">{u.email}</div>
                     </td>
                     <td>{u.orders}</td>
