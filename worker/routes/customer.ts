@@ -34,7 +34,7 @@ import { crossBad, crossCheck, transferTime } from "../../shared/slip-cross.ts";
 import { listedSql, notSuspendedSql } from "../../shared/shop-hold.ts";
 import { bkkYmd, closureOn, methodsOff, parseClosures, partClosureAt } from "../../shared/closures.ts";
 import { readSlip } from "../services/slip-ocr.ts";
-import { claimSlipRef, findSlipOwner, slipRefKeys } from "../services/slip-refs.ts";
+import { claimSlipRef, findSlipOwner, refuseSlipRef, slipRefKeys, wasRefused } from "../services/slip-refs.ts";
 import { seal, unseal } from "../lib/vault.ts";
 import { getSlip, isImageBytes, maxSlipBytes, putSlip, thumbKeys } from "../services/storage.ts";
 import { priceSelection } from "../lib/menu-options.ts";
@@ -850,10 +850,10 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
   const owner = await findSlipOwner(c.env, refKeys);
   if (owner && owner !== order.id) return c.json({ error: "สลิปนี้ถูกใช้กับออเดอร์อื่นแล้ว" }, 409);
 
+  const insisted = await wasRefused(c.env, refKeys, order.id);
   const t = now();
   if (!(await claimSlipRef(c.env, refKeys, order.id, t))) return c.json({ error: "สลิปนี้ถูกใช้กับออเดอร์อื่นแล้ว" }, 409);
   const key = `slips/${order.id}/${refKeys.img.replace(/^h:/, "").slice(0, 24)}.${slip.ext}`;
-  await putSlip(c.env, key, slip.buf, slip.type);
 
   const late = t > order.qr_expires_at;
   // ยอดเงินบนรูปสลิป (QR ไม่มียอด จึงอ่านจากรูป) · อ่านไม่ได้ = null
@@ -877,6 +877,13 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
     c.var.user!.is_demo || slip.image === "mismatch"
       ? null
       : await askBankForShop(c.env, found.shop, slipQr, { amount: order.total, from: order.created_at, until: t, kind: "order" });
+  // ธนาคารยืนยันว่าเงินเข้าบัญชีอื่นหรือเป็นสลิปเก่า หรือ QR ในรูปไม่ใช่ใบที่ส่ง: ให้แนบใหม่ทันที (เจ้าของสั่ง 28 ธ.ค. 2569)
+  // แนบใบเดิมซ้ำ = ยืนยันว่าโอนแล้ว ส่งให้ร้านตรวจ · โอนขาดไม่ตีกลับ เพราะเงินเข้าร้านแล้ว
+  if (!insisted && owner === null && (slip.image === "mismatch" || bank?.payee === "mismatch" || bank?.time === "mismatch")) {
+    await refuseSlipRef(c.env, refKeys, order.id);
+    return c.json({ error: "สลิปนี้ใช้กับออเดอร์นี้ไม่ได้ แนบสลิปที่โอนให้ร้านนี้ ถ้ามั่นใจว่าใช่ แนบใบเดิมอีกครั้ง ร้านจะตรวจให้", code: "slip_refused" }, 422);
+  }
+  await putSlip(c.env, key, slip.buf, slip.type);
   const auto = bankDecides(bank, own) && slip.image !== "mismatch" && owner === null && !c.var.user!.verify_mode;
   const read = {
     ...base,

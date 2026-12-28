@@ -246,10 +246,16 @@ async function order(r: string, text = "โอนเงินสำเร็จ\
        VALUES (?, ?, 's1', ?, 'pickup', 'pending_payment', 5000, 5000, 'x', ?, ?, ?)`
     )
     .run(id, `B${orders}`, u.id, NOW + 900, NOW, NOW);
-  const res = await call(`/api/orders/${id}/slip`, form(r, text, code ?? payload(r)));
+  const f = () => form(r, text, code ?? payload(r));
+  const first = await call(`/api/orders/${id}/slip`, f());
+  // ตีกลับ: ออเดอร์ต้องยังไม่เข้าร้าน แล้วลูกค้าแนบใบเดิมซ้ำเพื่อให้ร้านตรวจ
+  const refused = first.json.code === "slip_refused";
+  if (refused)
+    assert.deepEqual({ ...(raw.prepare("SELECT status, slip_key FROM orders WHERE id = ?").get(id) as object) }, { status: "pending_payment", slip_key: null });
+  const res = refused ? await call(`/api/orders/${id}/slip`, f()) : first;
   token = shopToken;
   const row = raw.prepare("SELECT slip_check, status FROM orders WHERE id = ?").get(id) as { slip_check: string; status: string };
-  return { res, status: row.status, check: JSON.parse(row.slip_check) };
+  return { id, refused, res, status: row.status, check: JSON.parse(row.slip_check) };
 }
 const toShop = { name: "นาย แม่ค้า ข", proxyId: "xxx-xxx-2222" };
 const used = () => (raw.prepare("SELECT slip_bank_used AS n FROM shops").get() as { n: number }).n;
@@ -283,12 +289,41 @@ test("ออเดอร์: เงินเข้าบัญชีร้าน
   await shopOn();
   reply = () => bank(ref("O4"), { amount: 50 }, { name: "นาย คนอื่น ก", proxyId: "xxx-xxx-3333" });
   const a = await order(ref("O4"));
+  assert.equal(a.refused, true);
   assert.deepEqual([a.check.cross.payee, a.check.verdict, a.check.auto_passed], ["mismatch", "warn", undefined]);
   reply = () => Response.json({ success: true, data: { status: "not_found", slip: null } });
   const b = await order(ref("O5"), printed().replace("100.00", "50.00"));
   assert.deepEqual([b.check.bank.state, b.check.verdict, b.check.auto_passed], ["not_found", "warn", undefined]);
   // ไม่พบรายการ บริการไม่คิดเงิน จึงไม่นับ
-  assert.equal(used(), 1);
+  assert.equal(used(), 2);
+});
+
+test("ตีกลับแล้วแนบใบที่ถูก: ผ่านเอง · ใบที่ตีกลับยังใช้กับออเดอร์ของมันได้", async () => {
+  await shopOn();
+  const shopToken = token;
+  reply = () => bank(ref("W1"), { amount: 50 }, { name: "นาย คนอื่น ก", proxyId: "xxx-xxx-3333" });
+  await order(ref("W0")); // สร้างลูกค้า
+  const u = raw.prepare("SELECT id FROM users WHERE email = 'cust@example.com'").get() as { id: string };
+  const add = (id: string) =>
+    raw
+      .prepare(
+        `INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, total, qr_payload, qr_expires_at, created_at, updated_at)
+         VALUES (?, ?, 's1', ?, 'pickup', 'pending_payment', 5000, 5000, 'x', ?, ?, ?)`
+      )
+      .run(id, id.toUpperCase(), u.id, NOW + 900, NOW, NOW);
+  add("wa");
+  add("wb");
+  token = (await call("/api/auth/dev", JSON.stringify({ email: "cust@example.com", name: "ลูกค้า", device_name: "t", platform: "android" }), true)).json
+    .access_token;
+  const no = await call("/api/orders/wa/slip", form(ref("W1")));
+  assert.deepEqual([no.status, no.json.code], [422, "slip_refused"]);
+  reply = () => bank(ref("W2"), { amount: 50 }, toShop);
+  assert.equal((await call("/api/orders/wa/slip", form(ref("W2")))).json.check.auto_passed, true);
+  // ใบที่ใช้ไปแล้วยังใช้ซ้ำไม่ได้ แต่ใบที่ถูกตีกลับไม่ถูกล็อก
+  assert.equal((await call("/api/orders/wb/slip", form(ref("W2")))).status, 409);
+  reply = () => bank(ref("W1"), { amount: 50 }, toShop);
+  assert.equal((await call("/api/orders/wb/slip", form(ref("W1")))).json.check.auto_passed, true);
+  token = shopToken;
 });
 
 test("ออเดอร์: QR ในรูปไม่ใช่ใบที่ส่งมา ไม่ผ่าน และไม่ส่งไปถามธนาคาร", async () => {

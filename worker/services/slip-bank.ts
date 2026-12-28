@@ -16,7 +16,8 @@ import { countSlip, payeeKnown, payeeMark, PLATFORM, type SlipKind } from "./sli
 import { getSettings } from "./tokens.ts";
 
 const URL = "https://api.slipxpay.com/api/v1/slips/verify";
-const WAIT_MS = 8000;
+/** ลูกค้ารอผลหน้าแนบสลิป: รวมอ่าน QR แล้วต้องไม่เกิน 30 วินาที (เจ้าของสั่ง 28 ธ.ค. 2569) */
+const WAIT_MS = 15000;
 /** นาฬิกาธนาคารเดินต่างกันได้ */
 const SLACK = 5 * 60;
 
