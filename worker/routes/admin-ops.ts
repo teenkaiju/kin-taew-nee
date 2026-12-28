@@ -1,5 +1,5 @@
 import { NOT_SKIPPED, skipUsers } from "../services/pick.ts";
-import { campusPlaces, cleanPlace, PLACES_MAX, autoPlaces } from "../services/campus-places.ts";
+import { campusPlaces, cleanPlace, PLACES_MAX, autoPlaces, forgetIndex } from "../services/campus-places.ts";
 import { Hono } from "hono";
 import type { AppEnv, Env, Shop } from "../types.ts";
 import { newId, now, requireAdmin, requireUser } from "../services/auth.ts";
@@ -336,6 +336,7 @@ ops.post("/places", async (c) => {
     add.bind(id, p.name, p.aliases.join("\n"), p.detail, p.lat, p.lng, now()),
     ...(auto ? [c.env.DB.prepare("DELETE FROM place_candidates WHERE id = ?").bind(auto)] : []),
   ]);
+  forgetIndex();
   c.set("audit", { target_type: "place", target_id: id, detail: `${auto ? "ยืนยันสถานที่" : "เพิ่มสถานที่"}: ${p.name}` });
   return c.json({ id });
 });
@@ -347,6 +348,7 @@ ops.post("/places/auto/:id/remove", async (c) => {
     .bind(id)
     .first<{ name: string }>();
   if (!old) return c.json({ error: "ที่นี่ถูกแก้ไปแล้ว โหลดหน้าใหม่" }, 409);
+  forgetIndex();
   c.set("audit", { target_type: "place", target_id: id, detail: `เอาสถานที่ออก: ${old.name}` });
   return c.json({ ok: true });
 });
@@ -359,6 +361,7 @@ ops.put("/places/:id", async (c) => {
     .bind(p.name, p.aliases.join("\n"), p.detail, p.lat, p.lng, id)
     .run();
   if (!r.meta.changes) return c.json({ error: "ไม่พบสถานที่" }, 404);
+  forgetIndex();
   c.set("audit", { target_type: "place", target_id: id, detail: `แก้สถานที่: ${p.name}` });
   return c.json({ ok: true });
 });
@@ -367,6 +370,7 @@ ops.delete("/places/:id", async (c) => {
   const id = c.req.param("id");
   const old = await c.env.DB.prepare("DELETE FROM places WHERE id = ? RETURNING name").bind(id).first<{ name: string }>();
   if (!old) return c.json({ error: "ไม่พบสถานที่" }, 404);
+  forgetIndex();
   c.set("audit", { target_type: "place", target_id: id, detail: `ลบสถานที่: ${old.name}` });
   return c.json({ ok: true });
 });

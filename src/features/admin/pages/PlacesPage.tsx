@@ -1,9 +1,9 @@
 /** สถานที่รอบ มจพ.: หอพัก ตึก ซอย พร้อมชื่อที่คนเรียก · ลูกค้าค้นหาจุดส่งแล้วเจอจากรายการนี้ก่อนแผนที่กลาง */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { ErrorBox } from "@/components/ui.tsx";
 import { Loading } from "../components/Skeleton.tsx";
-import { MapPicker } from "@/components/MapPicker.tsx";
+import { MapPicker, PointsMap } from "@/components/MapPicker.tsx";
 import { toast } from "@/lib/motion.tsx";
 import { t } from "@/lib/i18n.ts";
 import { Note, PageHead } from "../components/AdminLayout.tsx";
@@ -11,16 +11,24 @@ import { ask } from "../components/Ask.tsx";
 
 type Place = { id: string; name: string; aliases: string[]; detail: string; lat: number; lng: number };
 /** ระบบเพิ่มให้: จากข้อมูลเปิด (overture) หรือรวมจากจุดที่ลูกค้าปักจริง (customers) · people 0 = หมุดโดยประมาณ */
-type Auto = Place & { source: "overture" | "customers"; people: number; far: number };
+type Auto = Place & { source: "overture" | "customers"; kind?: "home" | "spot"; people: number; far: number };
 type Draft = { id?: string; auto_id?: string; name: string; aliases: string; detail: string; point: { lat: number; lng: number } | null };
 const fromPlace = (p: Place): Omit<Draft, "id"> => ({ name: p.name, aliases: p.aliases.join("\n"), detail: p.detail, point: { lat: p.lat, lng: p.lng } });
 const km = (m: number) => (m < 1000 ? t("{0} ม. จาก มจพ.", { 0: m }) : t("{0} กม. จาก มจพ.", { 0: (m / 1000).toFixed(1) }));
+/** สีจุดบนแผนที่รวม (มีคำกำกับใต้แผนที่เสมอ) */
+const COLOR = { admin: "#1c1917", agreed: "#166534", rough: "#c2410c", spot: "#a8a29e" };
+const kindOf = (p: Place | Auto) => ("source" in p ? (p.people ? "agreed" : p.kind === "spot" ? "spot" : "rough") : "admin");
+/** รายชื่อมีหลายพันที่ วาดทีละชุด */
+const PAGE = 60;
 const EMPTY: Draft = { name: "", aliases: "", detail: "", point: null };
 
 export default function PlacesPage() {
   const [list, setList] = useState<Place[] | null>(null);
   const [auto, setAuto] = useState<Auto[]>([]);
-  const [tab, setTab] = useState<"live" | "auto">("live");
+  const [tab, setTab] = useState<"live" | "auto" | "map">("live");
+  const [kind, setKind] = useState<"all" | "home" | "spot">("all");
+  const [max, setMax] = useState(PAGE);
+  const [picked, setPicked] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const form = useRef<HTMLFormElement | null>(null);
   const [q, setQ] = useState("");
@@ -71,6 +79,8 @@ export default function PlacesPage() {
     const i = shown.findIndex((p) => p.id === done);
     const rest = shown.filter((p) => p.id !== done) as Auto[];
     setAuto((w) => w.filter((p) => p.id !== done));
+    // จากแผนที่: กลับไปแผนที่ ไม่เปิดที่ถัดไป
+    if (tab === "map") return setDraft(null);
     if (rest.length) review(rest[Math.min(Math.max(i, 0), rest.length - 1)]);
     else setDraft(null);
   }
@@ -97,9 +107,60 @@ export default function PlacesPage() {
   }
 
   const word = q.trim().toLowerCase();
-  const rows: (Place | Auto)[] = tab === "auto" ? auto : (list ?? []);
-  const shown = rows.filter((p) => !word || [p.name, p.detail, ...p.aliases].some((x) => x.toLowerCase().includes(word)));
+  const rows: (Place | Auto)[] = tab === "auto" ? auto : tab === "map" ? [...(list ?? []), ...auto] : (list ?? []);
+  const shown = rows.filter(
+    (p) =>
+      (tab === "live" || kind === "all" || (("source" in p && p.kind) || "home") === kind) &&
+      (!word || [p.name, p.detail, ...p.aliases].some((x) => x.toLowerCase().includes(word)))
+  );
+  const one = tab === "map" ? shown.find((p) => p.id === picked) : undefined;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const points = useMemo(
+    () =>
+      [...shown]
+        .sort((a, b) => Number(kindOf(b) === "spot") - Number(kindOf(a) === "spot"))
+        .map((p) => ({ id: p.id, name: p.name, lat: p.lat, lng: p.lng, color: COLOR[kindOf(p)] })),
+    [tab, list, auto, word, kind]
+  );
   const now = draft?.auto_id ? auto.find((p) => p.id === draft.auto_id) : undefined;
+  const card = (p: Place | Auto) => (
+    <div key={p.id} className="card row between wrap" style={{ gap: 12 }}>
+      <span className="stack" style={{ gap: 2, minWidth: 0 }}>
+        <strong>{p.name}</strong>
+        <span className="small muted">
+          {[
+            ("source" in p && (p.people ? t("ลูกค้า {0} คนปักตรงกัน", { 0: p.people }) : t("หมุดโดยประมาณ"))) || "",
+            p.detail,
+            p.aliases.join(", "),
+            "source" in p ? km(p.far) : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+      </span>
+      {"source" in p ? (
+        <button className="btn" aria-label={t("ตรวจ {0}", { 0: p.name })} onClick={() => review(p)}>
+          {t("ตรวจ")}
+        </button>
+      ) : (
+        <span className="row" style={{ gap: 8 }}>
+          <button
+            className="btn"
+            aria-label={t("แก้ {0}", { 0: p.name })}
+            onClick={() => {
+              setDraft({ ...fromPlace(p), id: p.id });
+              scrollTo(0, 0);
+            }}
+          >
+            {t("แก้")}
+          </button>
+          <button className="btn" aria-label={t("ลบ {0}", { 0: p.name })} onClick={() => remove(p)}>
+            {t("ลบ")}
+          </button>
+        </span>
+      )}
+    </div>
+  );
   return (
     <>
       <PageHead title={t("สถานที่รอบ มจพ.")}>
@@ -109,10 +170,10 @@ export default function PlacesPage() {
           </button>
         )}
       </PageHead>
-      <Note>{t("ลูกค้าค้นหาจุดส่งแล้วเจอจากรายการนี้ก่อนแผนที่กลาง ใส่ชื่อที่คนเรียกกันจริงด้วย เช่น ชื่อย่อหรือชื่อเก่า")}</Note>
+      {tab !== "map" && <Note>{t("ลูกค้าค้นหาจุดส่งแล้วเจอจากรายการนี้ก่อนแผนที่กลาง ใส่ชื่อที่คนเรียกกันจริงด้วย เช่น ชื่อย่อหรือชื่อเก่า")}</Note>}
       <ErrorBox message={error} />
       <span className="adm-seg" role="group" aria-label={t("ชุดรายชื่อ")} style={{ alignSelf: "flex-start" }}>
-        {(["live", "auto"] as const).map((k) => (
+        {(["live", "auto", "map"] as const).map((k) => (
           <button
             key={k}
             type="button"
@@ -122,9 +183,11 @@ export default function PlacesPage() {
               setTab(k);
               setDraft(null);
               setQ("");
+              setPicked(null);
+              setMax(PAGE);
             }}
           >
-            {k === "live" ? t("แอดมินใส่ {0}", { 0: list?.length ?? 0 }) : t("ระบบเพิ่มให้ {0}", { 0: auto.length })}
+            {k === "live" ? t("แอดมินใส่ {0}", { 0: list?.length ?? 0 }) : k === "auto" ? t("ระบบเพิ่มให้ {0}", { 0: auto.length.toLocaleString() }) : t("แผนที่")}
           </button>
         ))}
       </span>
@@ -177,47 +240,53 @@ export default function PlacesPage() {
       {list && rows.length > 0 && (
         <input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("ค้นหาชื่อสถานที่")} aria-label={t("ค้นหาชื่อสถานที่")} />
       )}
+      {tab !== "live" && auto.length > 0 && (
+        <span className="adm-chips" role="group" aria-label={t("ประเภทสถานที่")}>
+          {(["all", "home", "spot"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              className={kind === k ? "on" : ""}
+              aria-pressed={kind === k}
+              onClick={() => (setKind(k), setPicked(null), setMax(PAGE))}
+            >
+              {k === "all" ? t("ทั้งหมด") : k === "home" ? t("หอ ตึก หมู่บ้าน") : t("ร้านและจุดอื่น")}
+            </button>
+          ))}
+        </span>
+      )}
       {list && !shown.length && (
         <div className="empty">{rows.length ? t("ไม่พบสถานที่") : tab === "auto" ? t("ยังไม่มีที่ที่ระบบเพิ่มให้") : t("ยังไม่มีที่ที่แอดมินใส่หรือยืนยัน")}</div>
       )}
-      {shown.map((p) => (
-        <div key={p.id} className="card row between wrap" style={{ gap: 12 }}>
-          <span className="stack" style={{ gap: 2, minWidth: 0 }}>
-            <strong>{p.name}</strong>
-            <span className="small muted">
-              {[
-                ("source" in p && (p.people ? t("ลูกค้า {0} คนปักตรงกัน", { 0: p.people }) : t("หมุดโดยประมาณ"))) || "",
-                p.detail,
-                p.aliases.join(", "),
-                "source" in p ? km(p.far) : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          </span>
-          {"source" in p ? (
-            <button className="btn" aria-label={t("ตรวจ {0}", { 0: p.name })} onClick={() => review(p)}>
-              {t("ตรวจ")}
-            </button>
-          ) : (
-            <span className="row" style={{ gap: 8 }}>
-              <button
-                className="btn"
-                aria-label={t("แก้ {0}", { 0: p.name })}
-                onClick={() => {
-                  setDraft({ ...fromPlace(p), id: p.id });
-                  scrollTo(0, 0);
-                }}
-              >
-                {t("แก้")}
-              </button>
-              <button className="btn" aria-label={t("ลบ {0}", { 0: p.name })} onClick={() => remove(p)}>
-                {t("ลบ")}
-              </button>
-            </span>
-          )}
-        </div>
-      ))}
+      {tab === "map" && shown.length > 0 && !draft && (
+        <>
+          <PointsMap points={points} picked={picked} onPick={setPicked} height="min(62vh, 620px)" label={t("แผนที่สถานที่ทั้งหมด")}>
+            {one && card(one)}
+          </PointsMap>
+          <div className="row wrap small" style={{ gap: 14 }}>
+            {(
+              [
+                ["admin", t("แอดมินใส่หรือยืนยัน")],
+                ["agreed", t("ลูกค้าปักตรงกันแล้ว")],
+                ["rough", t("หอและตึก หมุดโดยประมาณ")],
+                ["spot", t("ร้านและจุดอื่น")],
+              ] as const
+            ).map(([k, name]) => (
+              <span key={k} className="row" style={{ gap: 6 }}>
+                <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 6, background: COLOR[k] }} />
+                {name} {shown.filter((p) => kindOf(p) === k).length.toLocaleString()}
+              </span>
+            ))}
+          </div>
+          <span className="adm-help">{t("แตะจุดบนแผนที่เพื่อดูชื่อและแก้หมุด")}</span>
+        </>
+      )}
+      {tab !== "map" && shown.slice(0, max).map(card)}
+      {tab !== "map" && shown.length > max && (
+        <button className="btn" style={{ alignSelf: "center" }} onClick={() => setMax(max + PAGE)}>
+          {t("แสดงเพิ่ม เหลืออีก {0}", { 0: (shown.length - max).toLocaleString() })}
+        </button>
+      )}
     </>
   );
 }

@@ -5,7 +5,7 @@ import { makeD1 } from "./helpers/d1.ts";
 import worker from "../../worker/index.ts";
 import { sessionHash } from "../../worker/services/auth.ts";
 import { forgetPins, knownPlace, learnPlaces, placeName, spots } from "../../worker/services/place-learn.ts";
-import { findCampus, searchablePlaces } from "../../worker/services/campus-places.ts";
+import { findCampus, mergePlaces, searchablePlaces } from "../../worker/services/campus-places.ts";
 
 const ADMIN = "https://kin-taew-nee-admin.kintaewnee.workers.dev";
 const ctx = { waitUntil: (p: Promise<unknown>) => void p.catch(() => {}), passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
@@ -160,10 +160,50 @@ test("แอดมิน: ยืนยันใช้ id เดิม เอา�
   assert.equal((await call("/places/auto/w2/remove", "POST", undefined, "a")).status, 403);
 });
 
-test("รายชื่อตั้งต้น: ทุกที่มีชื่อ อยู่ในพื้นที่ และไม่ซ้ำกันในจุดเดียว", async () => {
-  if (process.env.SPLIT_DB) return; // ข้อมูลตั้งต้นอยู่ใน migration ของฐานหลัก แล้วย้ายไปเอง
-  const rows = makeD1().raw.prepare("SELECT name, aliases, lat, lng FROM place_candidates").all() as any[];
-  assert.ok(rows.length > 90 && rows.length < 200);
-  for (const r of rows) assert.ok(r.name.length > 3 && r.lat > 13.8 && r.lat < 13.84 && r.lng > 100.49 && r.lng < 100.54, r.name);
-  assert.equal(new Set(rows.map((r) => `${r.name}|${r.lat}`)).size, rows.length);
+test("รายชื่อตั้งต้น: อยู่ในพื้นที่ ไม่ซ้ำในจุดเดียว ไม่มีเบอร์โทร และหอขึ้นก่อนร้าน", async () => {
+  const db = makeD1();
+  const rows = db.raw.prepare("SELECT name, detail, lat, lng, kind FROM place_candidates").all() as any[];
+  assert.ok(rows.length > 90);
+  for (const r of rows) assert.ok(r.name.length > 2 && r.lat > 13.79 && r.lat < 13.85 && r.lng > 100.48 && r.lng < 100.54, r.name);
+  assert.equal(new Set(rows.map((r) => `${r.name}|${r.lat}|${r.lng}`)).size, rows.length);
+  assert.equal(rows.filter((r) => /\d{9}|www\.|https?:/.test(r.name.replace(/[ -]/g, ""))).length, 0);
+  if (!process.env.SPLIT_DB) return; // ชุดใหญ่อยู่ในฐานสถานที่เท่านั้น
+  assert.ok(rows.length > 2500);
+  const t0 = performance.now();
+  const index = await searchablePlaces({ DB: db.d1 } as any);
+  assert.equal(findCampus("เกศรา", index)[0].name, "หอพัก เกศราอพาร์ทเมนท์");
+  assert.match(findCampus("หอพัก", index)[0].name, /หอพัก/);
+  assert.ok(performance.now() - t0 < 1500);
+});
+
+test("ผลค้นหา: ตรงทั้งคำมาก่อน แล้วหอก่อนร้าน แล้วที่ใกล้กว่า · โน้ตไม่ขยับหมุดร้าน", async () => {
+  const add = (id: string, name: string, lat: number, kind: string) =>
+    raw
+      .prepare("INSERT INTO place_candidates (id, name, lat, lng, source, kind, created_at) VALUES (?, ?, ?, 100.51, 'overture', ?, ?)")
+      .run(id, name, lat, kind, T);
+  add("a", "ทดสอบคาเฟ่", 13.82, "spot");
+  add("b", "บ้านทดสอบเพลส", 13.83, "home");
+  add("c", "ทดสอบคาเฟ่ สาขาไกล", 13.84, "spot");
+  assert.deepEqual(
+    (await search("ทดสอบ")).map((p) => p.name),
+    ["บ้านทดสอบเพลส", "ทดสอบคาเฟ่", "ทดสอบคาเฟ่ สาขาไกล"]
+  );
+  assert.equal((await search("ทดสอบคาเฟ่"))[0].name, "ทดสอบคาเฟ่");
+  for (const u of ["a", "b", "c"]) order(u, "หน้าทดสอบคาเฟ่", 13.8215, 100.51);
+  await learnPlaces(env, T);
+  assert.equal((await search("ทดสอบคาเฟ่"))[0].lat, 13.82);
+});
+
+test("รวมผลกับแผนที่กลาง: หอของเราก่อน แล้วแผนที่กลาง แล้วร้าน · ชื่อเดียวกันคนละที่เชื่อแผนที่กลาง", () => {
+  const p = (name: string, lat: number, spot = false) => ({ name, detail: "", lat, lng: 100.51, spot });
+  const got = mergePlaces([p("หอเรา", 13.82), p("คาเฟ่", 13.821, true), p("ห้างดัง", 13.822, true)], [p("ห้างดัง", 13.9), p("หอเรา (แผนที่กลาง)", 13.8201)]);
+  assert.deepEqual(
+    got.map((x) => [x.name, x.lat]),
+    [
+      ["หอเรา", 13.82],
+      ["ห้างดัง", 13.9],
+      ["คาเฟ่", 13.821],
+    ]
+  );
+  assert.deepEqual(Object.keys(got[0]), ["name", "detail", "lat", "lng"]);
 });

@@ -708,6 +708,15 @@ table.tbl {
 .map-loc[aria-busy="true"] {
   opacity: 0.6;
 }
+/* การ์ดของจุดที่เลือก: มุมบนซ้าย เว้นที่ให้ปุ่มซูมด้านขวา */
+.map-card {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  left: 8px;
+  right: 64px;
+  max-width: 420px;
+}
 .map-credit {
   position: absolute;
   left: 0;

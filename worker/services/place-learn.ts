@@ -46,18 +46,21 @@ export function placeName(note: string): string | null {
 }
 
 /** โน้ตนี้พูดถึงสถานที่ที่เรามีอยู่แล้วไหม (ชื่อยาวชนะ · ชื่อเดียวกันหลายที่ = ที่ใกล้หมุดสุด) */
-export function knownPlace(note: string, list: CampusPlace[], pin?: Pin): CampusPlace | null {
-  const f = flat(note);
-  let best: { p: CampusPlace; n: number } | null = null;
-  for (const p of list)
-    for (const name of [p.name, ...p.aliases]) {
-      const x = flat(name.replace(/\s*มจพ\.?$/, ""));
+export const knownPlace = (note: string, list: CampusPlace[], pin?: Pin) => matcher(list)(note, pin);
+/** เตรียมชื่อทั้งหมดครั้งเดียว ใช้กับทุกออเดอร์ */
+function matcher(list: CampusPlace[]) {
+  const names = list.flatMap((p) => [p.name, ...p.aliases].map((n) => ({ p, x: flat(n.replace(/\s*มจพ\.?$/, "")) }))).filter((n) => [...n.x].length >= 4);
+  return (note: string, pin?: Pin): CampusPlace | null => {
+    const f = flat(note);
+    let best: { p: CampusPlace; n: number } | null = null;
+    for (const { p, x } of names) {
       const at = f.indexOf(x);
       // "ตึก 4" ต้องไม่ตรงกับ "ตึก 44"
-      if ([...x].length < 4 || at < 0 || (/\d$/.test(x) && /\d/.test(f[at + x.length] ?? ""))) continue;
+      if (at < 0 || (/\d$/.test(x) && /\d/.test(f[at + x.length] ?? ""))) continue;
       if (!best || x.length > best.n || (x.length === best.n && pin && meters(p, pin) < meters(best.p, pin))) best = { p, n: x.length };
     }
-  return best?.p ?? null;
+    return best?.p ?? null;
+  };
 }
 
 const mid = (v: number[]) => {
@@ -99,10 +102,12 @@ export async function learnPlaces(env: Env, t = now()) {
     .bind(t - 2 * 86400, since)
     .all<{ u: string; note: string; lat: number; lng: number }>();
   const [ours, auto] = await Promise.all([campusPlaces(env), autoPlaces(env)]);
-  const list = [...ours, ...auto];
+  // ร้านค้าไม่ใช่จุดที่คนอยู่ โน้ต "หน้าร้าน..." จึงไม่ใช้ขยับหมุดร้าน
+  const list = [...ours, ...auto.filter((p) => p.kind !== "spot")];
+  const find = matcher(list);
   const pins = new Map<string, unknown[]>();
   for (const o of orders) {
-    const known = knownPlace(o.note, list, o);
+    const known = find(o.note, o);
     const name = known?.name ?? placeName(o.note);
     if (!name) continue;
     const key = known ? `p:${known.id}` : `n:${flat(name)}`;
