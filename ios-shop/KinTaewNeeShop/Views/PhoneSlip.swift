@@ -147,7 +147,7 @@ struct PhoneSlip: View {
                     Button { ask = .problem(o) } label: { Text("ยกเลิก").foregroundStyle(Theme.bad) }
                         .buttonStyle(PhoneButtonStyle(look: .line, height: 50, size: 15, radius: 25)).frame(width: 130)
                 }
-                if let ask = o.moneyAsk { MoneyAsk(text: ask) }
+                if let ask = o.moneyAsk { MoneyAsk(text: ask, ok: o.bankOK) }
                 ActButton(title: "เงินเข้าครบแล้ว เริ่มทำ", look: .dark, height: 54, size: 17, radius: 27) { await store.post(o, "confirm-payment") } then: {
                     desk.lane = .cooking
                     dismiss()
@@ -193,6 +193,7 @@ extension ShopOrder {
     var slipChecks: [SlipMark] {
         let c = slipCheck
         var out: [SlipMark] = []
+        if let b = c?.bankLine { out.append(.init(tone: b.1 == .ok ? .ok : b.1 == .bad ? .bad : .warn, text: b.0)) }
         if let gap = slipGap { out.append(.init(tone: .bad, text: gap > 0 ? "ยอดไม่ครบ" : "ยอดเกิน \(baht(-gap))")) } else { out.append(c?.amountMatch == true ? .init(tone: .ok, text: "ยอดครบ") : .init(tone: .warn, text: "อ่านยอดในสลิปไม่ได้")) }
         out.append(c?.qrRead == true ? .init(tone: .ok, text: "QR ถูกต้อง") : .init(tone: .warn, text: "อ่าน QR บนสลิปไม่ได้"))
         if c != nil { out.append(c?.duplicate == true ? .init(tone: .bad, text: "สลิปซ้ำ") : .init(tone: .ok, text: "ไม่ใช่สลิปซ้ำ")) }

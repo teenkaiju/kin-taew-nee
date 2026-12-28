@@ -14,6 +14,8 @@ let raw: ReturnType<typeof makeD1>["raw"];
 let env: Record<string, unknown>;
 let token = "";
 let inImage: string | null = null;
+/** ตั้งไว้เมื่ออยากให้ QR ในรูปต่างจากที่แอปส่ง */
+let shownInImage: string | null = null;
 let n = 0;
 const pending: Promise<unknown>[] = [];
 const ctx = { waitUntil: (p: Promise<unknown>) => pending.push(p.catch(() => {})), passThroughOnException() {}, props: {} } as unknown as ExecutionContext;
@@ -79,6 +81,7 @@ beforeEach(async () => {
   const db = makeD1();
   raw = db.raw;
   sent = [];
+  shownInImage = null;
   token = "";
   const files = new Map<string, ArrayBuffer>();
   env = {
@@ -87,7 +90,7 @@ beforeEach(async () => {
     DEV_LOGIN: "true",
     ASSETS: { fetch: async () => new Response("asset") },
     SLIPS: { put: async (k: string, v: ArrayBuffer) => void files.set(k, v), get: async () => null },
-    SLIP_QR: fakeSlipReader(() => inImage),
+    SLIP_QR: fakeSlipReader(() => shownInImage ?? inImage),
     SLIPXPAY_API_KEY: "test-key",
   };
   globalThis.fetch = (async (u: string, o: RequestInit) => {
@@ -219,4 +222,108 @@ test("ไม่ตั้งกุญแจ: ทำงานแบบเดิม
   assert.equal(r.json.approved, true, JSON.stringify(check()));
   assert.equal(check().bank, undefined);
   assert.equal(sent.length, 0);
+});
+
+// ---------- สลิปที่ลูกค้าโอนให้ร้าน ----------
+async function shopOn(on = true) {
+  raw.prepare("UPDATE shops SET promptpay_id = '0822222222', promptpay_name = 'นาย แม่ค้า ขายดี', slip_bank = ?").run(on ? 1 : 0);
+}
+let orders = 0;
+/** ลูกค้าอีกคนสั่ง 50 บาทแล้วแนบสลิป · คืนคำตอบที่ลูกค้าเห็นและผลที่เก็บไว้ */
+async function order(r: string, text = "โอนเงินสำเร็จ\nจำนวนเงิน 50.00 บาท", code?: string) {
+  const shopToken = token;
+  token = "";
+  const l = await call("/api/auth/dev", JSON.stringify({ email: "cust@example.com", name: "ลูกค้า", device_name: "t", platform: "android" }), true);
+  token = l.json.access_token;
+  const u = raw.prepare("SELECT id FROM users WHERE email = 'cust@example.com'").get() as { id: string };
+  const id = `o${++orders}`;
+  raw
+    .prepare(
+      `INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, total, qr_payload, qr_expires_at, created_at, updated_at)
+       VALUES (?, ?, 's1', ?, 'pickup', 'pending_payment', 5000, 5000, 'x', ?, ?, ?)`
+    )
+    .run(id, `B${orders}`, u.id, NOW + 900, NOW, NOW);
+  const res = await call(`/api/orders/${id}/slip`, form(r, text, code ?? payload(r)));
+  token = shopToken;
+  const row = raw.prepare("SELECT slip_check, status FROM orders WHERE id = ?").get(id) as { slip_check: string; status: string };
+  return { res, status: row.status, check: JSON.parse(row.slip_check) };
+}
+const toShop = { name: "นาย แม่ค้า ข", proxyId: "xxx-xxx-2222" };
+const used = () => (raw.prepare("SELECT slip_bank_used AS n FROM shops").get() as { n: number }).n;
+
+test("ออเดอร์: ร้านไม่ได้เปิด ไม่ส่งข้อมูลออกไป", async () => {
+  await shopOn(false);
+  const o = await order(ref("O1"));
+  assert.equal(sent.length, 0);
+  assert.equal(o.check.bank, undefined);
+});
+
+test("ออเดอร์: ธนาคารยืนยัน ติดป้ายผ่านแม้อ่านรูปไม่ได้ ร้านยังต้องกดรับเอง และลูกค้าไม่เห็นผลธนาคาร", async () => {
+  await shopOn();
+  reply = () => bank(ref("O2"), { amount: 50 }, toShop);
+  const o = await order(ref("O2"), "อ่านไม่ออกเลยสักตัว ไม่มียอดเงิน");
+  assert.equal(o.res.json.check.auto_passed, true, JSON.stringify(o.check));
+  assert.equal(o.res.json.check.bank, undefined);
+  assert.equal(o.status, "slip_review");
+  assert.deepEqual([o.check.verdict, o.check.amount_read, o.check.amount_match, o.check.transfer.state], ["pass", 5000, true, "ok"]);
+  assert.equal(used(), 1);
+});
+
+test("ออเดอร์: รูปเขียน 50 แต่โอนจริง 5 บาท ช่องเดิมต้องขึ้นยอดจริง (แอปรุ่นเก่าเห็นด้วย)", async () => {
+  await shopOn();
+  reply = () => bank(ref("O3"), { amount: 5 }, toShop);
+  const o = await order(ref("O3"));
+  assert.deepEqual([o.check.amount_read, o.check.amount_match, o.check.verdict, o.check.auto_passed], [500, false, "warn", undefined]);
+});
+
+test("ออเดอร์: เงินเข้าบัญชีร้านอื่น หรือธนาคารไม่พบ ต้องเปิดดูสลิปก่อน", async () => {
+  await shopOn();
+  reply = () => bank(ref("O4"), { amount: 50 }, { name: "นาย คนอื่น ก", proxyId: "xxx-xxx-3333" });
+  const a = await order(ref("O4"));
+  assert.deepEqual([a.check.cross.payee, a.check.verdict, a.check.auto_passed], ["mismatch", "warn", undefined]);
+  reply = () => Response.json({ success: true, data: { status: "not_found", slip: null } });
+  const b = await order(ref("O5"), printed().replace("100.00", "50.00"));
+  assert.deepEqual([b.check.bank.state, b.check.verdict, b.check.auto_passed], ["not_found", "warn", undefined]);
+  // ไม่พบรายการ บริการไม่คิดเงิน จึงไม่นับ
+  assert.equal(used(), 1);
+});
+
+test("ออเดอร์: QR ในรูปไม่ใช่ใบที่ส่งมา ไม่ผ่านแม้ธนาคารพบรายการ", async () => {
+  await shopOn();
+  reply = () => bank(ref("O6"), { amount: 50 }, toShop);
+  shownInImage = payload(ref("O6"));
+  const o = await order(ref("O7"));
+  assert.deepEqual([o.check.image_qr, o.check.verdict, o.check.auto_passed], ["mismatch", "warn", undefined]);
+});
+
+test("ออเดอร์: ครบจำนวนของเดือน ใช้ระบบเดิม เดือนใหม่เริ่มนับใหม่", async () => {
+  await shopOn();
+  raw.prepare("INSERT OR REPLACE INTO platform_settings (key, value) VALUES ('slip_bank_cap', '1')").run();
+  reply = () => bank(ref("P1"), { amount: 50 }, toShop);
+  await order(ref("P1"));
+  const o = await order(ref("P2"), printed().replace("100.00", "50.00"));
+  assert.equal(sent.length, 1);
+  assert.equal(o.check.bank, undefined);
+  assert.equal(o.check.auto_passed, true);
+  raw.prepare("UPDATE shops SET slip_bank_month = '2020-01'").run();
+  reply = () => bank(ref("P3"), { amount: 50 }, toShop);
+  await order(ref("P3"));
+  assert.equal(sent.length, 2);
+  assert.equal(used(), 1);
+});
+
+test("ออเดอร์: บริการล่ม ใช้ระบบเดิม และไม่นับจำนวน", async () => {
+  await shopOn();
+  reply = () => fail(503, "VERIFICATION_UNAVAILABLE");
+  const o = await order(ref("Q1"), printed().replace("100.00", "50.00"));
+  assert.deepEqual([o.check.bank.state, o.check.auto_passed], ["off", true]);
+  assert.equal(used(), 0);
+});
+
+test("สวิตช์ของร้าน: เปิดปิดได้ และเปิดไม่ได้เมื่อแอดมินตั้ง 0", async () => {
+  const on = await call("/api/shop/slip-bank", JSON.stringify({ on: true }), true);
+  assert.deepEqual(on.json, { available: true, on: true, used: 0, cap: 300 });
+  assert.equal((await call("/api/shop/slip-bank", JSON.stringify({ on: false }), true)).json.on, false);
+  raw.prepare("INSERT OR REPLACE INTO platform_settings (key, value) VALUES ('slip_bank_cap', '0')").run();
+  assert.equal((await call("/api/shop/slip-bank", JSON.stringify({ on: true }), true)).status, 409);
 });

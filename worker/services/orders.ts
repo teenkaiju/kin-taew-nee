@@ -85,6 +85,7 @@ export function customerOrderView(o: Order) {
   if (v.slip_check) {
     delete v.slip_check.cross;
     delete v.slip_check.image_qr;
+    delete v.slip_check.bank;
     delete v.slip_check.transfer;
   }
   return v;

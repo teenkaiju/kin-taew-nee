@@ -2,6 +2,8 @@
  *
  * ธนาคารปิดเลขบัญชีบางหลักและย่อนามสกุล จึงเทียบเฉพาะส่วนที่เห็น · ไม่แน่ใจ = null ให้คนตรวจ
  */
+import { bkkDate, type SlipReason } from "./slip.ts";
+import type { SlipCross, SlipTransfer } from "./slip-cross.ts";
 
 export type BankSlip = {
   ref: string;
@@ -18,6 +20,8 @@ export type BankState = "ok" | "bad" | "unsure" | "not_found" | "off" | "unsuppo
 export type BankCheck = {
   state: BankState;
   amount?: number;
+  /** เวลาโอนจริง (unix) */
+  at?: number | null;
   amount_ok?: boolean;
   payee?: "match" | "mismatch" | null;
   time?: "match" | "mismatch" | null;
@@ -73,5 +77,35 @@ export function checkBankSlip(s: BankSlip, want: { ref: string; amount: number; 
   // เลขพร้อมเพย์แม่นกว่าชื่อ (ชื่อซ้ำกันได้) · เลขเห็นไม่พอจึงดูชื่อ
   const payee = proxyMark(s.to.proxy, want.promptpay) ?? holderMark(s.to.name, want.name);
   const state = !amount_ok || time === "mismatch" || payee === "mismatch" ? "bad" : ref_ok && time === "match" && payee === "match" ? "ok" : "unsure";
-  return { state, amount: s.amount, amount_ok, payee, time, ref_ok };
+  return { state, amount: s.amount, at: s.at, amount_ok, payee, time, ref_ok };
 }
+
+/** ใส่ผลจากธนาคารทับค่าที่อ่านจากรูป (ออเดอร์) · ใช้ช่องเดิม แอปทุกรุ่นจึงเห็นยอดและเวลาจริงโดยไม่ต้องอัปเดต */
+export function withBank<T extends BankedCheck>(check: T, b: BankCheck | null): T & { bank?: BankCheck } {
+  if (!b) return check;
+  if (b.state === "off") return { ...check, bank: b };
+  // ธนาคารไม่ยืนยัน: ต้องเปิดดูสลิปก่อนรับเสมอ
+  if (b.amount == null) return { ...check, verdict: "warn", bank: b };
+  const ordered = check.transfer.ordered;
+  const at = b.at ?? null;
+  return {
+    ...check,
+    // QR ในรูปไม่ใช่ใบที่ส่งมา: ไม่ผ่านแม้ธนาคารพบรายการ
+    verdict: b.state === "ok" && check.cross.ref !== "mismatch" ? "pass" : "warn",
+    reasons: at == null ? check.reasons : check.reasons.filter((r) => r !== "date_unknown" && r !== "late"),
+    ...(at == null ? {} : { slip_date: bkkDate(at), transfer: { state: b.time === "match" ? "ok" : "far", at, ordered } }),
+    cross: { ref: check.cross.ref, payee: b.payee ?? null, time: b.time ?? null },
+    amount_read: b.amount,
+    amount_match: !!b.amount_ok,
+    bank: b,
+  };
+}
+type BankedCheck = {
+  verdict: "pass" | "warn";
+  reasons: SlipReason[];
+  slip_date: string | null;
+  cross: SlipCross;
+  transfer: SlipTransfer;
+  amount_read: number | null;
+  amount_match: boolean | null;
+};

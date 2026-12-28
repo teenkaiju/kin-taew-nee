@@ -128,6 +128,10 @@ export type Shop = {
   approved_at: number | null;
   token_balance: number;
   /** 1 = ร้านทดลอง (ไม่ขึ้นในรายการ รับออเดอร์จากบัญชีทดลองเท่านั้น) */
+  /** ตรวจสลิปลูกค้ากับธนาคาร: เปิดอยู่ไหม และตรวจไปกี่ใบในเดือน slip_bank_month */
+  slip_bank?: number;
+  slip_bank_month?: string | null;
+  slip_bank_used?: number;
   demo_only?: number;
   /** ชวนร้านเพื่อน: รหัสชวนของร้านนี้ · ร้านที่ชวนมา · เวลาที่จ่าย Token ให้ผู้ชวนแล้ว */
   ref_code?: string | null;

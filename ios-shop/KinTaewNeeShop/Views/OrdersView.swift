@@ -187,7 +187,10 @@ struct OrderCard: View {
         if order.free { return ("ฟรี ไม่ต้องเก็บเงิน", .ok) }
         if order.payshop { return ("จ่ายที่ร้าน · เป๋าตัง", .gray) }
         if order.autoPassed { return ("สลิปผ่านอัตโนมัติ", .ok) }
-        if order.status == "slip_review" { return order.slipCheck?.amountMatch == false ? ("ยอดไม่ตรง", .bad) : ("รอเช็กยอด", .warn) }
+        if order.status == "slip_review" {
+            if order.slipCheck?.bank?.state == "not_found" { return ("ธนาคารไม่พบ", .bad) }
+            return order.slipCheck?.amountMatch == false ? ("ยอดไม่ตรง", .bad) : ("รอเช็กยอด", .warn)
+        }
         return order.paidAt != nil ? ("ร้านยืนยันเงินเข้าแล้ว", .gray) : nil
     }
 
@@ -326,7 +329,7 @@ struct SlipText: View {
     let check: SlipCheck?
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if let a = check?.amountLine { Text(a.0).font(.kFootnote.weight(a.1 == .bad ? .bold : .medium)).foregroundStyle(color(a.1)) }
+            if let a = check?.bankLine ?? check?.amountLine { Text(a.0).font(.kFootnote.weight(a.1 == .bad ? .bold : .medium)).foregroundStyle(color(a.1)) }
             let line = check?.checkLine ?? ("ยังไม่ได้ตรวจ", .plain)
             Text(line.0).font(.kFootnote).foregroundStyle(color(line.1))
             if check?.autoPassed == true { Text("เช็กยอดในแอปธนาคารได้ภายหลัง ถ้าไม่เข้ากดยกเลิกได้").hint() }

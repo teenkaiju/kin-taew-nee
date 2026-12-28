@@ -169,6 +169,9 @@ button.sa-note {
   color: var(--ink);
   font-weight: 600;
 }
+.sa-hint.money.ok {
+  background: var(--ok-bg);
+}
 .sa-empty {
   display: flex;
   flex-direction: column;
