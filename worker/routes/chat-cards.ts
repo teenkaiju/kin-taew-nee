@@ -20,6 +20,7 @@ import { rateLimit } from "../services/ratelimit.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
 import { unseal } from "../lib/vault.ts";
 import { takeSlip } from "../services/slip-intake.ts";
+import { askBankForShop } from "../services/slip-bank.ts";
 import { amountMatches } from "../../shared/slip-amount.ts";
 import { crossBad, crossCheck, transferTime } from "../../shared/slip-cross.ts";
 import { readSlipText } from "../../shared/slip-read.ts";
@@ -276,7 +277,7 @@ chatCards.post("/orders/:id/extras/:eid/slip", requireUser, rateLimit("slip", 10
   // เทียบเหมือนสลิปออเดอร์ · มีข้อขัดกันหรือยอดไม่ตรง = เตือนร้านในแจ้งเตือน (ไม่บอกลูกค้าว่าข้อไหน)
   const read = slip.text ? readSlipText(slip.text, { qr: slipQr, payee: shop.promptpay_name, shopName: shop.name }) : null;
   const transfer = transferTime(read?.text ?? { date: null, time: null }, { orderedAt: ex.updated_at, sentAt: t });
-  const odd =
+  const ownOdd =
     (read?.amount != null && !amountMatches(read.amount, ex.amount)) ||
     crossBad(
       crossCheck(read?.text ?? { ref: null, to: null, date: null, time: null }, {
@@ -287,6 +288,10 @@ chatCards.post("/orders/:id/extras/:eid/slip", requireUser, rateLimit("slip", 10
         transfer,
       })
     );
+  const bank = c.var.user!.is_demo ? null : await askBankForShop(c.env, shop as Shop, slipQr, { amount: ex.amount, from: ex.created_at, until: t });
+  const answered = !!bank && bank.state !== "off";
+  const sure = bank?.state === "ok" && slip.image !== "mismatch";
+  const odd = slip.image === "mismatch" || (answered ? bank.state === "bad" || bank.state === "not_found" : ownOdd);
 
   const key = `slips/${order.id}/extra-${refKeys.img.replace(/^h:/, "").slice(0, 24)}.${slip.ext}`;
   await putSlip(c.env, key, slip.buf, slip.type);
@@ -306,7 +311,9 @@ chatCards.post("/orders/:id/extras/:eid/slip", requireUser, rateLimit("slip", 10
             `⚠️ ข้อมูลบนสลิปไม่ตรง ${bahtText(ex.amount)}฿ เช็กแอปธนาคารก่อนยืนยัน`,
             `⚠️ Slip details don't match · ${(ex.amount / 100).toLocaleString("en-US")}฿ · check your bank first`,
           ]
-        : [`${bahtText(ex.amount)}฿ เช็กเงินเข้าแล้วกดยืนยันในแชท`, `${(ex.amount / 100).toLocaleString("en-US")}฿ · check your bank and confirm in chat`],
+        : sure
+          ? [`ธนาคารยืนยันสลิป ${bahtText(ex.amount)}฿ กดยืนยันในแชทได้เลย`, `Bank confirmed ${(ex.amount / 100).toLocaleString("en-US")}฿ · confirm in chat`]
+          : [`${bahtText(ex.amount)}฿ เช็กเงินเข้าแล้วกดยืนยันในแชท`, `${(ex.amount / 100).toLocaleString("en-US")}฿ · check your bank and confirm in chat`],
       url: `/shop?chat=${order.id}`,
     })
   );

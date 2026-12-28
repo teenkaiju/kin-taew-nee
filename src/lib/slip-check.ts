@@ -101,18 +101,18 @@ export function slipCheckLine(c: StoredSlipCheck, withTime = true): [string, "ok
   return [`! ${[base, ...why].join(" · ")}`, "warn"];
 }
 
-/** ผลจากธนาคาร · null = ไม่ได้ถาม หรือถามไม่ได้ ให้ดูผลของระบบเรา */
-function bankLine(c: NonNullable<StoredSlipCheck>): [string, "ok" | "warn" | "bad"] | null {
-  const b = c.bank;
+/** ผลจากธนาคาร · null = ไม่ได้ถาม หรือถามไม่ได้ ให้ดูผลของระบบเรา · shop = สลิปที่ลูกค้าโอนให้ร้าน */
+export function bankLine(c: StoredSlipCheck, shop = false): [string, "ok" | "warn" | "bad"] | null {
+  const b = c?.bank;
   if (!b || b.state === "off") return null;
-  if (b.state === "not_found") return [t("ธนาคารไม่พบรายการโอนนี้ เช็กเงินเข้าก่อนอนุมัติ"), "bad"];
+  if (b.state === "not_found") return [shop ? t("ธนาคารไม่พบรายการโอนนี้ เช็กเงินเข้าก่อนรับ") : t("ธนาคารไม่พบรายการโอนนี้ เช็กเงินเข้าก่อนอนุมัติ"), "bad"];
   if (b.state === "unsupported") return [t("สลิปทรูมันนี่ ตรวจกับธนาคารไม่ได้ เช็กเงินเข้าเอง"), "warn"];
   if (b.amount == null) return [t("ธนาคารตอบข้อมูลไม่ครบ เช็กเงินเข้าเอง"), "warn"];
   const real = thb(b.amount);
   if (b.state === "ok") return [t("✓ ธนาคารยืนยัน {0} เข้าบัญชีถูกต้อง", { 0: real }), "ok"];
   const why = [
-    b.amount_ok === false && t("ยอดจริง {0} ไม่ตรงกับ {1}", { 0: real, 1: thb(c.amount_expected ?? 0) }),
-    b.payee === "mismatch" && t("เงินไม่ได้เข้าบัญชีรับเงินของเรา"),
+    b.amount_ok === false && t("ยอดจริง {0} ไม่ตรงกับ {1}", { 0: real, 1: thb(c!.amount_expected ?? 0) }),
+    b.payee === "mismatch" && (shop ? t("เงินไม่ได้เข้าบัญชีของร้าน") : t("เงินไม่ได้เข้าบัญชีรับเงินของเรา")),
     b.time === "mismatch" && t("เวลาโอนจริงไม่ตรงกับรายการ"),
     b.payee == null && t("เทียบบัญชีผู้รับไม่ได้"),
     b.time == null && t("ไม่รู้เวลาโอนจริง"),

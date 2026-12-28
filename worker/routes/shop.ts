@@ -1,3 +1,4 @@
+import { shopBankUse } from "../services/slip-bank.ts";
 import { orderChats } from "../services/pick.ts";
 import { reviewRules } from "../services/review-rules.ts";
 import { categoryIdeas } from "../../shared/category-names.ts";
@@ -82,6 +83,9 @@ function shopView(s: Shop) {
     delivery_config: parseDeliveryConfig(s.delivery_config),
     delivery_summary: deliverySummary(s.delivery_config),
     payshop_qr_key: undefined,
+    slip_bank: undefined,
+    slip_bank_month: undefined,
+    slip_bank_used: undefined,
     payshop_has_qr: Boolean(s.payshop_qr_key),
     payshop_live: Boolean(payshopMethods(s)),
     closures: parseClosures(s.closures ?? null),
@@ -331,6 +335,26 @@ shop.patch("/", async (c) => {
   if (("promptpay_id" in b || "promptpay_name" in b) && !samePayout(was, is))
     await logPayoutChange(c, s, { kind: "promptpay", old_id: was.id, new_id: is.id, old_name: was.name, new_name: is.name });
   return c.json({ shop: viewFor(c, after) });
+});
+
+/** ตรวจสลิปลูกค้ากับธนาคาร: สถานะและจำนวนที่ใช้เดือนนี้ (เจ้าของเท่านั้น) */
+shop.get("/slip-bank", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  if (!seesMoney(c)) return c.json({ error: "ไม่มีสิทธิ์" }, 403);
+  return c.json(await shopBankUse(c.env, s));
+});
+shop.post("/slip-bank", async (c) => {
+  const s = await myShop(c);
+  if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
+  if (!seesMoney(c)) return c.json({ error: "ไม่มีสิทธิ์" }, 403);
+  const { on } = await c.req.json<{ on?: unknown }>().catch(() => ({}) as { on?: unknown });
+  const use = await shopBankUse(c.env, s);
+  if (on === true && !use.available) return c.json({ error: "ตอนนี้ยังเปิดตรวจกับธนาคารไม่ได้" }, 409);
+  await c.env.DB.prepare("UPDATE shops SET slip_bank = ? WHERE id = ?")
+    .bind(on === true ? 1 : 0, s.id)
+    .run();
+  return c.json({ ...use, on: on === true });
 });
 
 /** ประวัติบัญชีรับเงิน 10 ครั้งล่าสุด (เจ้าของเท่านั้น) */

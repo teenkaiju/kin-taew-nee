@@ -69,6 +69,11 @@ admin.get("/billing", async (c) => {
   return c.json({
     month,
     settings,
+    slip_bank: (await c.env.DB.prepare(
+      "SELECT COUNT(*) AS shops, COALESCE(SUM(CASE WHEN slip_bank_month = ? THEN slip_bank_used ELSE 0 END), 0) AS used FROM shops WHERE slip_bank = 1"
+    )
+      .bind(month)
+      .first()) ?? { shops: 0, used: 0 },
     topups: topups.results.map((r: any) => ({ ...r, check: r.check_result ? JSON.parse(r.check_result) : null, check_result: undefined })),
     fees: fees.results.map(({ slip_key, pay_token, check_result, ...f }) => ({
       ...f,
@@ -133,6 +138,7 @@ admin.put("/settings", async (c) => {
       search_min_daily_budget: [1, 10000],
       referral_tokens: [0, 10000],
       referral_orders: [1, 1000],
+      slip_bank_cap: [0, 10000],
     };
     if (!Number.isInteger(n) || n < limits[k][0] || n > limits[k][1]) return c.json({ error: `${k} ต้องอยู่ระหว่าง ${limits[k][0]}–${limits[k][1]}` }, 400);
     patch[k] = n;

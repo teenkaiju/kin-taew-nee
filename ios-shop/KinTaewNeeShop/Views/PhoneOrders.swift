@@ -398,12 +398,14 @@ struct PhoneAlert: View {
 /// เตือนให้เช็กเงินเข้าก่อนรับออเดอร์
 struct MoneyAsk: View {
     let text: String
+    /// ธนาคารยืนยันแล้ว = สีเขียว ไม่ใช่คำเตือน
+    var ok = false
     var body: some View {
         Text(text).font(.b(14, .semibold)).foregroundStyle(Theme.ink)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 12).padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(ok ? Theme.okBg : Theme.warnBg, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -446,7 +448,7 @@ struct PhoneOrderCard: View {
             if let at = o.pickupAt, ["slip_review", "preparing"].contains(o.status) { NoteTag(text: "นัดรับ \(slotText(at))") }
         } foot: {
             if o.customerFlagged, o.status == "slip_review" { PhoneAlert(text: "ลูกค้าเคยมีปัญหาเรื่องเงิน") }
-            if let issue = o.slipIssue { PhoneAlert(text: issue, soft: o.payshop) } else if let ask = o.moneyAsk { MoneyAsk(text: ask) }
+            if let issue = o.slipIssue { PhoneAlert(text: issue, soft: o.payshop) } else if let ask = o.moneyAsk { MoneyAsk(text: ask, ok: o.bankOK) }
             if o.method == "delivery", ["preparing", "delivering"].contains(o.status) { courier }
             if o.status == "ready", let c = o.pickupCode, !c.isEmpty {
                 HStack {

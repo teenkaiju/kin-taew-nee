@@ -208,7 +208,7 @@ struct NewOrderScreen: View {
         Box {
             if o.slipOK {
                 Label(o.free ? o.paidText : "สลิปตรง \(baht(o.total))", systemImage: "checkmark").font(.b(17, .bold)).foregroundStyle(Theme.ok)
-                if let ask = o.moneyAsk { MoneyAsk(text: ask) }
+                if let ask = o.moneyAsk { MoneyAsk(text: ask, ok: o.bankOK) }
                 if !o.free { Text("ยอดตรง ไม่ซ้ำ" + (o.slipUploadedAt.map { " แนบสลิป \(BKK.time($0)) น." } ?? "")).font(.b(14)).foregroundStyle(Theme.muted) }
             } else {
                 Label(o.slipIssue ?? "ต้องตรวจสลิป", systemImage: "exclamationmark.triangle").font(.b(17, .bold)).foregroundStyle(o.payshop ? Theme.brandDark : Theme.bad)

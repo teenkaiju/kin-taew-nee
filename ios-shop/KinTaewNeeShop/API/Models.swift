@@ -221,6 +221,27 @@ struct SlipCheck: Decodable, Hashable {
     /// วันเวลาโอนบนรูปเทียบกับเวลาที่สั่ง: ok ใกล้กัน · far ห่างเกินไป (สลิปเก่า) · unread อ่านไม่ได้
     struct Transfer: Decodable, Hashable { let state: String; let at: Int?; let ordered: Int }
     let transfer: Transfer?
+    /// ผลจากธนาคาร (shared/slip-bank.ts): ok · bad · unsure · not_found · off (ใช้ระบบเราแทน) · unsupported
+    struct Bank: Decodable, Hashable { let state: String; let amount: Int?; let amountOk: Bool?; let payee: String?; let time: String?; let refOk: Bool? }
+    let bank: Bank?
+
+    /// ผลจากธนาคารสำหรับร้าน (src/lib/slip-check.ts bankLine) · nil = ไม่ได้ถาม หรือถามไม่ได้
+    var bankLine: (String, Tone)? {
+        guard let b = bank, b.state != "off" else { return nil }
+        if b.state == "not_found" { return ("ธนาคารไม่พบรายการโอนนี้ เช็กเงินเข้าก่อนรับ", .bad) }
+        if b.state == "unsupported" { return ("สลิปทรูมันนี่ ตรวจกับธนาคารไม่ได้ เช็กเงินเข้าเอง", .warn) }
+        guard let real = b.amount else { return ("ธนาคารตอบข้อมูลไม่ครบ เช็กเงินเข้าเอง", .warn) }
+        if b.state == "ok" { return ("ธนาคารยืนยัน \(baht(real)) เข้าบัญชีถูกต้อง", .ok) }
+        let why = [
+            b.amountOk == true ? "ธนาคารพบรายการโอน \(baht(real))" : "ยอดจริง \(baht(real)) ไม่ตรงกับ \(baht(amountExpected ?? 0))",
+            b.payee == "mismatch" ? "เงินไม่ได้เข้าบัญชีของร้าน" : nil,
+            b.time == "mismatch" ? "เวลาโอนจริงไม่ตรงกับรายการ" : nil,
+            b.payee == nil ? "เทียบบัญชีผู้รับไม่ได้" : nil,
+            b.time == nil ? "ไม่รู้เวลาโอนจริง" : nil,
+            b.refOk == false ? "เลขอ้างอิงไม่ตรงกับธนาคาร" : nil,
+        ].compactMap { $0 }
+        return (why.joined(separator: " · "), b.state == "bad" ? .bad : .warn)
+    }
 
     /// บรรทัดเวลาโอน (src/lib/slip-check.ts slipTimeLine)
     var timeLine: (String, Tone)? {
@@ -284,6 +305,7 @@ struct SlipCheck: Decodable, Hashable {
 
 extension [ShopOrder] {
     /// เตือนก่อนรับหลายใบพร้อมกัน: ยอดรวมที่ต้องเห็นในแอปธนาคาร
+    var bankOK: Bool { slipCheck?.bank?.state == "ok" }
     var moneyAsk: String? {
         let paid = filter { $0.moneyAsk != nil }
         guard paid.count > 1 else { return paid.first?.moneyAsk }
@@ -340,7 +362,11 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
     /// ยอด 0 บาท: ไม่มีสลิป ไม่มีเงินให้คืน
     var free: Bool { total == 0 }
     /// สลิปบอกแค่ว่ารูปถูก ไม่ได้บอกว่าเงินเข้า: เตือนทุกใบที่มีเงินก่อนกดรับ
-    var moneyAsk: String? { status == "slip_review" && !free && !payshop ? "เงินเข้า \(baht(total)) แล้วหรือยัง? เช็กแอปธนาคารก่อนกดรับ" : nil }
+    var moneyAsk: String? {
+        guard status == "slip_review", !free, !payshop else { return nil }
+        if bankOK, let b = slipCheck?.bankLine { return b.0 }
+        return "เงินเข้า \(baht(total)) แล้วหรือยัง? เช็กแอปธนาคารก่อนกดรับ"
+    }
     var paidText: String { free ? "ฟรี ไม่ต้องเก็บเงิน" : "สลิปตรง" }
 
     /// สลิปค้างตรวจนานเท่านี้ (วินาที) นับว่าลูกค้ารอนาน
@@ -650,6 +676,14 @@ struct ShopRefund: Decodable, Identifiable, Hashable {
     let deadlineAt: Int?
 }
 /// ประวัติการเปลี่ยนบัญชีรับเงิน (GET /shop/payout-history) · เลขมาแค่ 4 ตัวท้าย
+/// GET, POST /shop/slip-bank
+struct SlipBankUse: Decodable {
+    let available: Bool
+    let on: Bool
+    let used: Int
+    let cap: Int
+}
+
 struct PayoutHistoryResponse: Decodable {
     struct Change: Decodable, Identifiable {
         let id: String

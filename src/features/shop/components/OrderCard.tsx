@@ -7,7 +7,7 @@ import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@shared/queue.ts";
 import { ChatIcon, Glyph } from "@/features/shop/icons.tsx";
 import { shopAsk } from "./ShopAsk.tsx";
-import { slipAmountLine, slipCheckLine, slipCrossLines, slipReasonLine, slipTimeLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
+import { bankLine, slipAmountLine, slipCheckLine, slipCrossLines, slipReasonLine, slipTimeLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
 
 export type ShopOrder = {
   id: string;
@@ -97,6 +97,8 @@ export function slipOK(o: ShopOrder) {
 /** บรรทัดเตือนเหนือปุ่มของออเดอร์ใหม่ */
 function slipIssue(o: ShopOrder): { text: string; soft: boolean } | null {
   if (o.status !== "slip_review" || o.pay_method === "payshop" || slipOK(o)) return null;
+  const bank = bankLine(o.slip_check, true);
+  if (bank && bank[1] !== "ok") return { text: bank[0].replace(/^! /, ""), soft: bank[1] === "warn" };
   const amount = slipAmountLine(o.slip_check);
   const [line, tone] = slipCheckLine(o.slip_check);
   if (tone === "bad") return { text: line.replace(/^[✓!] /, ""), soft: false };
@@ -141,7 +143,9 @@ export function OrderCard({
   const auto = !!o.slip_check?.auto_passed;
   const ok = slipOK(o);
   const issue = slipIssue(o);
-  const hot = late || (review && (o.slip_check?.amount_match === false || !!o.slip_check?.duplicate || slipCrossLines(o.slip_check).length > 0));
+  const bank = bankLine(o.slip_check, true);
+  const hot =
+    late || (review && (bank?.[1] === "bad" || o.slip_check?.amount_match === false || !!o.slip_check?.duplicate || slipCrossLines(o.slip_check).length > 0));
   const clock = mins < 1 ? t("เมื่อกี้") : o.status === "ready" ? t("รอ {0}", { 0: waitText(mins) }) : waitText(mins);
   const where =
     o.method === "delivery"
@@ -264,7 +268,9 @@ export function OrderCard({
         {slipOpen && !payshop && o.has_slip && <SlipSummary o={o} slipOpen onSlip={() => onSlip(false)} />}
         {/* สลิปบอกแค่ว่ารูปถูก ไม่ได้บอกว่าเงินเข้า: เตือนทุกใบที่มีเงินก่อนกดรับ */}
         {review && !payshop && !free && !mustLook && (
-          <span className="sa-hint money">{t("เงินเข้า {0} แล้วหรือยัง? เช็กแอปธนาคารก่อนกดรับ", { 0: baht(o.total) })}</span>
+          <span className={`sa-hint money${bank?.[1] === "ok" ? " ok" : ""}`}>
+            {bank?.[1] === "ok" ? bank[0] : t("เงินเข้า {0} แล้วหรือยัง? เช็กแอปธนาคารก่อนกดรับ", { 0: baht(o.total) })}
+          </span>
         )}
         {o.method === "delivery" && ["preparing", "delivering"].includes(o.status) && (couriers.length > 0 || o.courier_id) && (
           <label className="sa-courier">
@@ -371,7 +377,8 @@ function SlipSummary({ o, slipOpen, onSlip }: { o: ShopOrder; slipOpen: boolean;
   const auto = !!o.slip_check?.auto_passed;
   // ยอดและเวลาโอนแยกบรรทัดของตัวเอง ไม่จมในย่อหน้า
   const [line, tone] = slipCheckLine(o.slip_check, false);
-  const facts = [slipAmountLine(o.slip_check), slipTimeLine(o.slip_check)].filter((x) => x != null);
+  // ธนาคารตอบแล้วขึ้นผลของธนาคารแทนยอดที่อ่านจากรูป
+  const facts = [bankLine(o.slip_check, true) ?? slipAmountLine(o.slip_check), slipTimeLine(o.slip_check)].filter((x) => x != null);
   const src = `/api/orders/${o.id}/slip`;
   return (
     <>
@@ -384,7 +391,7 @@ function SlipSummary({ o, slipOpen, onSlip }: { o: ShopOrder; slipOpen: boolean;
         <div className="stack" style={{ gap: 4, minWidth: 0 }}>
           {facts.map(([text, mark]) => (
             <span key={text} className="small" style={{ color: toneColor(mark), fontWeight: mark === "bad" ? 700 : undefined }}>
-              {text}
+              {text.replace(/^[✓!] /, "")}
             </span>
           ))}
           <span className="small" style={{ color: toneColor(tone) }}>

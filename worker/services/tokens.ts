@@ -86,6 +86,8 @@ export type PlatformSettings = {
   referral_tokens: number;
   /** ร้านที่ถูกชวนต้องมีออเดอร์สำเร็จเท่านี้ก่อนจ่าย */
   referral_orders: number;
+  /** ตรวจสลิปลูกค้ากับธนาคารได้กี่ใบต่อร้านต่อเดือน แพลตฟอร์มออกค่าตรวจ (0 = ปิด) */
+  slip_bank_cap: number;
 };
 const NUMERIC = [
   "cpc_price",
@@ -100,6 +102,7 @@ const NUMERIC = [
   "search_min_daily_budget",
   "referral_tokens",
   "referral_orders",
+  "slip_bank_cap",
 ] as const;
 
 export async function getSettings(env: Env): Promise<PlatformSettings> {
@@ -124,6 +127,7 @@ export async function getSettings(env: Env): Promise<PlatformSettings> {
     search_min_daily_budget: Number(m.search_min_daily_budget ?? 1),
     referral_tokens: Number(m.referral_tokens ?? 100),
     referral_orders: Number(m.referral_orders ?? 20),
+    slip_bank_cap: Number(m.slip_bank_cap ?? 300),
   };
 }
 
