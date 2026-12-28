@@ -76,11 +76,11 @@ function withRef(data: { error?: string; ref?: string }): string {
 }
 
 /** อัปโหลดไฟล์แบบ multipart (field ชื่อ file) · thumb = รูปเล็กสำหรับการ์ด (ร้าน/เมนู) */
-export async function upload<T = any>(path: string, file: File, thumb?: File | null): Promise<T> {
+export async function upload<T = any>(path: string, file: File, thumb?: File | null, init: { headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<T> {
   const form = new FormData();
   form.append("file", file);
   if (thumb) form.append("thumb", thumb);
-  const res = await reach(`/api${path}`, { method: "POST", body: form, credentials: "same-origin", headers: helpHeader(path) });
+  const res = await reach(`/api${path}`, { method: "POST", body: form, credentials: "same-origin", signal: init.signal, headers: { ...helpHeader(path), ...init.headers } });
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data.ref ? withRef(data) : (data.error ?? t("อัปโหลดไม่สำเร็จ")), data);
   saved();

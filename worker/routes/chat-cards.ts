@@ -67,7 +67,7 @@ export async function chatInsert(
   body: string,
   meta: unknown,
   t: number,
-  id = newId(),
+  id: string = newId(),
   author: string | null = null
 ) {
   return env.DB.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at, kind, meta, author_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(

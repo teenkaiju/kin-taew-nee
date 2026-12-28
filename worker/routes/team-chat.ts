@@ -52,6 +52,7 @@ teamChat.post("/team-chat/messages", requireUser, async (c) => {
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
   const r = await postTeamMessage(c.env, user.id, "customer", user.id, body, now(), {
     topic: input.topic,
+    id: c.var.sendId,
     later: (p) => c.executionCtx.waitUntil(p),
   });
   // แจ้งแอดมินเฉพาะข้อความแรกที่ทีมยังไม่ได้อ่าน
@@ -127,7 +128,7 @@ adminTeamChat.post("/team-chats/:userId/messages", async (c) => {
   if (!u || u.deleted_at != null) return c.json({ error: "ไม่พบผู้ใช้" }, 404);
   const body = cleanTeamBody((await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>)).body);
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
-  const r = await postTeamMessage(c.env, u.id, "team", c.var.user!.id, body, now(), { later: (p) => c.executionCtx.waitUntil(p) });
+  const r = await postTeamMessage(c.env, u.id, "team", c.var.user!.id, body, now(), { id: c.var.sendId, later: (p) => c.executionCtx.waitUntil(p) });
   c.set("audit", { kind: "support", target_type: "user", target_id: u.id, detail: "ตอบลูกค้า" });
   if (r.first)
     c.executionCtx.waitUntil(
@@ -177,7 +178,7 @@ adminTeamChat.post("/team-chats/:userId/photo", async (c) => {
   if (!u || u.deleted_at != null) return c.json({ error: "ไม่พบผู้ใช้" }, 404);
   const up = await readImageUpload(c, Math.min(3 * 1024 * 1024, maxSlipBytes(c.env)));
   if ("error" in up) return c.json({ error: up.error }, 400);
-  const id = newId();
+  const id = c.var.sendId ?? newId();
   await putSlip(c.env, `team/${u.id}/${id}`, up.buf, up.type);
   // แอปรุ่นที่ยังไม่โชว์รูปเห็นข้อความนี้แทน
   const r = await postTeamMessage(c.env, u.id, "team", c.var.user!.id, "ส่งรูปให้ เปิดดูได้ในแอปเวอร์ชันล่าสุดหรือบนเว็บ", now(), { photo: id });

@@ -119,6 +119,10 @@ export type AppEnv = {
     help?: HelpCtx;
     audit?: AuditNote;
     staff?: StaffCtx;
+    /** รหัสข้อความที่คิดจากรหัสของแอป ส่งซ้ำแล้วไม่ขึ้นสองครั้ง (lib/send-once.ts) */
+    sendId?: string;
+    /** ข้อความตัวอักษรที่เพิ่งบันทึก ส่งไปกับสัญญาณให้อีกฝั่งเห็นทันที */
+    sent?: import("./lib/chat-signal.ts").ChatMsg;
     /** /api/shop/*: ร้านที่โหลดมาพร้อม session (services/shop-context.ts) */
     preShop?: import("./services/shop-context.ts").PreShop;
   };
