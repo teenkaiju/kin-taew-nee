@@ -177,6 +177,7 @@ struct SlipScreen: View {
     private func checks(_ o: ShopOrder) -> [(Mark, String)] {
         let c = o.slipCheck
         var out: [(Mark, String)] = []
+        if let b = c?.bankLine { out.append((b.1 == .ok ? .ok : b.1 == .bad ? .bad : .warn, b.0)) }
         if let gap = o.slipGap { out.append((.bad, gap > 0 ? "ยอดไม่ครบ" : "ยอดเกิน \(baht(-gap))")) } else { out.append(c?.amountMatch == true ? (.ok, "ยอดครบ") : (.warn, "อ่านยอดในสลิปไม่ได้")) }
         out.append(c?.qrRead == true ? (.ok, "QR ถูกต้อง") : (.warn, "อ่าน QR บนสลิปไม่ได้"))
         out.append(c?.duplicate == true ? (.bad, "สลิปซ้ำ") : (.ok, "ไม่ใช่สลิปซ้ำ"))
@@ -193,8 +194,9 @@ struct SlipScreen: View {
 
     private func resultZone(_ o: ShopOrder) -> some View {
         let gap = o.slipGap
-        let bad = gap != nil || o.slipCheck?.duplicate == true
-        let title = gap.map { ($0 > 0 ? "ขาด " : "เกิน ") + baht(abs($0)) } ?? (bad ? "สลิปซ้ำ" : o.slipOK ? "ผ่าน" : "เช็กเพิ่ม")
+        let missing = o.slipCheck?.bank?.state == "not_found"
+        let bad = gap != nil || missing || o.slipCheck?.duplicate == true
+        let title = gap.map { ($0 > 0 ? "ขาด " : "เกิน ") + baht(abs($0)) } ?? (missing ? "ธนาคารไม่พบ" : bad ? "สลิปซ้ำ" : o.slipOK ? "ผ่าน" : "เช็กเพิ่ม")
         return zone("ผลตรวจ", title, fill: bad ? Theme.bad : o.slipOK ? Theme.ok : Theme.warn, ink: .white) {
             VStack(alignment: .leading, spacing: 14) {
                 ScrollView {
@@ -212,6 +214,7 @@ struct SlipScreen: View {
                             }
                             if let at = o.slipUploadedAt { Text("แนบสลิปเมื่อ \(BKK.time(at)) น.").font(.b(14)).foregroundStyle(Theme.muted).padding(.leading, 39) }
                         }
+                        SlipRecheck(order: o, showRest: true)
                         if let gap, gap > 0 {
                             Divider()
                             Text("เงินยังไม่ครบ").font(.b(14, .semibold)).foregroundStyle(Theme.muted)
@@ -225,7 +228,7 @@ struct SlipScreen: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 if o.status == "slip_review" {
-                    if let ask = o.moneyAsk { MoneyAsk(text: ask) }
+                    if let ask = o.moneyAsk { MoneyAsk(text: ask, ok: o.bankOK) }
                     Button(busy ? "กำลังรับ…" : "เงินเข้าครบแล้ว เริ่มทำ") { confirm(o) }.buttonStyle(BoardButtonStyle(dark: true, height: 56)).disabled(busy || store.offlineSince != nil)
                     Menu {
                         Button("เงินไม่เข้า ยกเลิกออเดอร์") { sheet = .notPaid(o) }

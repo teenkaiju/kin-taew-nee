@@ -89,7 +89,7 @@ final class TabletTests: XCTestCase {
         both("61-courier-account", "more", as: "shop5")
     }
 
-    /// สิทธิ์พนักงาน: หน้าร้านไม่เห็นเมนูแก้ราคาและเรื่องเงิน · พนักงานส่งเห็นแค่งานส่งกับบัญชี
+    /// สิทธิ์พนักงาน: หน้าร้านไม่เห็นเมนูแก้ราคาและเรื่องเงิน · พนักงานส่งเห็นงานส่ง แชทของงานตัวเอง และบัญชี
     func testRoles() {
         turn(.landscapeLeft)
         open("orders", as: "shop4")
@@ -99,7 +99,7 @@ final class TabletTests: XCTestCase {
         open("orders", as: "shop5")
         see(button("ส่งถึงแล้ว"), "ปุ่มส่งถึงแล้ว")
         see(button("ถึงหน้าหอแล้ว"), "ข้อความด่วนของพนักงานส่ง")
-        XCTAssertFalse(app.buttons["แชท"].exists)
+        see(button("แชท"), "แท็บแชทของคนส่ง")
         XCTAssertFalse(button("ขายหน้าร้าน").exists)
     }
 

@@ -28,6 +28,7 @@
     "version:bump": "node --experimental-strip-types scripts/versions.mjs bump"
   },
   "dependencies": {
+    "@jsquash/jpeg": "^1.6.0",
     "@jsquash/webp": "^1.5.0",
     "@tesseract.js-data/eng": "1.0.0",
     "@tesseract.js-data/tha": "1.0.0",

@@ -30,7 +30,18 @@ final class ShopStore: ObservableObject {
     @Published var alertsUnread: Int?
     @Published private(set) var refundsPending = 0
     /// พนักงานส่ง: งานที่ยังส่งไม่เสร็จ (หน้างานส่งเป็นคนบอก)
-    @Published var activeJobs = 0
+    @Published private(set) var activeJobs = 0
+    /// พนักงานส่ง: ข้อความลูกค้าที่ยังไม่อ่านในงานของตัวเอง
+    @Published private(set) var jobsUnread = 0
+    private var jobsSeen = false
+    func show(jobs: [DeliveryJob]) {
+        let active = jobs.filter(\.active).count, unread = jobs.reduce(0) { $0 + ($1.chatUnread ?? 0) }
+        if activeJobs != active { activeJobs = active }
+        // เปิดแอปมาเจอของค้างไม่ต้องดัง ดังเฉพาะข้อความที่เพิ่งเข้า
+        if jobsSeen, unread > jobsUnread { Chime.shared.play(.chat) }
+        jobsSeen = true
+        if jobsUnread != unread { jobsUnread = unread }
+    }
     @Published var error: String?
     /// ออเดอร์ที่เพิ่งเข้า (ไฮไลต์การ์ดชั่วครู่)
     @Published private(set) var fresh: Set<String> = []
@@ -124,6 +135,8 @@ final class ShopStore: ObservableObject {
         supportUnread = 0
         refundsPending = 0
         activeJobs = 0
+        jobsUnread = 0
+        jobsSeen = false
         incoming = []
         offlineSince = nil
         misses = 0

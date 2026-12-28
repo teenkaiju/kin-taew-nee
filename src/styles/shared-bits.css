@@ -94,3 +94,37 @@
   font-size: 14px;
   cursor: pointer;
 }
+
+/* รูปตอนส่งถึงในหน้าออเดอร์ของลูกค้า */
+.delivered-photo {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: #fff;
+  overflow: hidden;
+  cursor: pointer;
+}
+.delivered-photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  /* ของมักวางอยู่ด้านล่างของรูป */
+  object-position: 50% 85%;
+}
+.delivered-photo span {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  padding: 4px 12px;
+  border-radius: 14px;
+  background: rgb(0 0 0 / 0.66);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}

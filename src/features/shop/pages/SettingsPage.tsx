@@ -10,6 +10,7 @@ import { Link } from "@/app/router.tsx";
 import { HoursEditor } from "@/features/shop/components/HoursEditor.tsx";
 import { PayShopSettings } from "@/features/shop/components/PayShopSettings.tsx";
 import { EMPTY_HOURS, type Hours } from "@shared/hours.ts";
+import { SlipBankSettings } from "@/features/shop/components/SlipBankSettings.tsx";
 import { PayoutHistory } from "@/features/shop/components/PayoutHistory.tsx";
 import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
 import type { MyShop } from "@/features/shop/ShopApp.tsx";
@@ -521,6 +522,7 @@ export default function SettingsPage({ shop, onSaved, help = false }: { shop: My
             )}
           </div>
           <div className="stack" style={{ gap: 16 }}>
+            {!help && <SlipBankSettings />}
             {!help && <PayShopSettings shop={shop} onSaved={onSaved} />}
           </div>
         </div>

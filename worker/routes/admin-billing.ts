@@ -1,3 +1,4 @@
+import { forgetPayees, learnPayee, PLATFORM, slipStats } from "../services/slip-memory.ts";
 import { notify } from "../services/notify.ts";
 /** แอดมิน: สลิปเติม Token, ค่าแพลตฟอร์ม, ช่องแบนเนอร์, ราคาโฆษณา, บัญชีรับเงิน — mount ที่ /admin */
 import { Hono } from "hono";
@@ -69,6 +70,11 @@ admin.get("/billing", async (c) => {
   return c.json({
     month,
     settings,
+    slip_bank: (await c.env.DB.prepare(
+      "SELECT COUNT(*) AS shops, COALESCE(SUM(CASE WHEN slip_bank_month = ? THEN slip_bank_used ELSE 0 END), 0) AS used FROM shops WHERE slip_bank = 1"
+    )
+      .bind(month)
+      .first()) ?? { shops: 0, used: 0 },
     topups: topups.results.map((r: any) => ({ ...r, check: r.check_result ? JSON.parse(r.check_result) : null, check_result: undefined })),
     fees: fees.results.map(({ slip_key, pay_token, check_result, ...f }) => ({
       ...f,
@@ -133,13 +139,18 @@ admin.put("/settings", async (c) => {
       search_min_daily_budget: [1, 10000],
       referral_tokens: [0, 10000],
       referral_orders: [1, 1000],
+      slip_bank_cap: [0, 10000],
     };
     if (!Number.isInteger(n) || n < limits[k][0] || n > limits[k][1]) return c.json({ error: `${k} ต้องอยู่ระหว่าง ${limits[k][0]}–${limits[k][1]}` }, 400);
     patch[k] = n;
   }
   await saveSettings(c.env, patch);
+  if ("topup_promptpay_id" in patch || "topup_promptpay_name" in patch) await forgetPayees(c.env, PLATFORM);
   return c.json({ settings: await getSettings(c.env) });
 });
+
+/** ผลตรวจสลิปกับธนาคาร 30 วัน เครดิต และลูกค้าที่ส่งสลิปผิดปกติ */
+admin.get("/slips", async (c) => c.json(await slipStats(c.env)));
 
 // ---------- สลิปเติม Token ----------
 admin.get("/topups/:id/slip", async (c) => {
@@ -149,8 +160,13 @@ admin.get("/topups/:id/slip", async (c) => {
 });
 
 admin.post("/topups/:id/approve", async (c) => {
-  const r = await approveTopup(c.env, c.req.param("id"), "เติม Token (สลิปผ่าน)");
+  const id = c.req.param("id");
+  const tp = await c.env.DB.prepare("SELECT shop_id, check_result FROM token_topups WHERE id = ?")
+    .bind(id)
+    .first<{ shop_id: string; check_result: string | null }>();
+  const r = await approveTopup(c.env, id, "เติม Token (สลิปผ่าน)");
   if (!r) return c.json({ error: "รายการนี้ไม่ได้รอตรวจแล้ว" }, 409);
+  if (tp) c.executionCtx.waitUntil(learnPayee(c.env, PLATFORM, JSON.parse(tp.check_result ?? "null"), tp.shop_id));
   return c.json({ ok: true, fees_paid: 0 });
 });
 
@@ -276,8 +292,10 @@ admin.get("/fees/:id/slip", async (c) => {
 
 /** เงินเข้าแล้ว: ใช้ได้ทั้งบิลที่แนบสลิปรอตรวจ และร้านที่โอนมาแต่ไม่ได้แนบ */
 admin.post("/fees/:id/paid", async (c) => {
+  const fee = await c.env.DB.prepare("SELECT check_result FROM platform_fees WHERE id = ?").bind(c.req.param("id")).first<{ check_result: string | null }>();
   const shopId = await payBill(c.env, c.req.param("id"));
   if (!shopId) return c.json({ error: "บิลนี้ไม่ได้ค้างอยู่" }, 409);
+  c.executionCtx.waitUntil(learnPayee(c.env, PLATFORM, JSON.parse(fee?.check_result ?? "null"), shopId));
   c.set("audit", { target_type: "shop", target_id: shopId, detail: "บิลค่าบริการ: เงินเข้าแล้ว" });
   return c.json({ ok: true });
 });

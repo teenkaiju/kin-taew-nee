@@ -14,6 +14,7 @@ struct ShopChatPanel: View {
         }
     }
 
+    @EnvironmentObject private var store: ShopStore
     let orderId: String
     let status: String
     let quick: [String]
@@ -37,6 +38,8 @@ struct ShopChatPanel: View {
     /// ตรงกับเซิร์ฟเวอร์ (SWAP_OK)
     static let swapOk = ["slip_review", "preparing"]
     private static let minutes = [5, 10, 15, 20]
+    /// คนส่งเสนอเมนูแทนไม่ได้ (เป็นงานของหน้าร้าน)
+    private var rider: Bool { store.role == .delivery }
     private var canSwap: Bool { Self.swapOk.contains(status) }
     private var spot: String { note.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -64,12 +67,12 @@ struct ShopChatPanel: View {
                 Button(action: onCamera) { PanelTile(icon: "camera", title: "ถ่ายรูป") }.disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
                 Button { page = .quick } label: { PanelTile(icon: "text.bubble", title: "ข้อความด่วน") }
                 Button { page = .eta } label: { PanelTile(icon: "clock", title: "แจ้งเวลา") }
-                Button { page = .swap } label: { PanelTile(icon: "arrow.left.arrow.right", title: "เสนอเมนูแทน") }.disabled(!canSwap).opacity(canSwap ? 1 : 0.4)
+                if !rider { Button { page = .swap } label: { PanelTile(icon: "arrow.left.arrow.right", title: "เสนอเมนูแทน") }.disabled(!canSwap).opacity(canSwap ? 1 : 0.4) }
                 Button { page = .spot } label: { PanelTile(icon: "mappin.and.ellipse", title: "จุดรับของ") }
             }
             .buttonStyle(RowButtonStyle())
             .disabled(busy)
-            if !canSwap { Text("เสนอเมนูแทนได้หลังลูกค้าจ่าย และก่อนอาหารพร้อม").hint() }
+            if !rider, !canSwap { Text("เสนอเมนูแทนได้หลังลูกค้าจ่าย และก่อนอาหารพร้อม").hint() }
         }
     }
 

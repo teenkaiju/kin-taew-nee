@@ -27,6 +27,7 @@ import PostsPage from "./pages/PostsPage.tsx";
 import PostEditorPage from "./pages/PostEditorPage.tsx";
 import InvitePage from "./pages/InvitePage.tsx";
 import TokenPromoPage from "./pages/TokenPromoPage.tsx";
+import SlipsPage from "./pages/SlipsPage.tsx";
 import MoneyPage from "./pages/MoneyPage.tsx";
 import ReviewsPage from "./pages/ReviewsPage.tsx";
 import AdPage from "./pages/AdPage.tsx";
@@ -223,6 +224,8 @@ export default function AdminApp({ path }: { path: string }) {
         return <BillingPage view="billing" />;
       case "/admin/topups":
         return <BillingPage view="topups" />;
+      case "/admin/slips":
+        return <SlipsPage />;
       case "/admin/token-promo":
         return <TokenPromoPage />;
       case "/admin/codes":

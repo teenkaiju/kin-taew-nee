@@ -122,6 +122,7 @@ private struct SettingsForm: View {
                 fees
             case .pay:
                 pay.task { await payouts.load() }
+                SlipBankCard()
                 PayShopCard()
             }
         }
@@ -331,6 +332,41 @@ private struct SettingsForm: View {
                 Haptic.error()
                 self.error = userMessage(error)
             }
+            busy = false
+        }
+    }
+}
+
+/// ตรวจสลิปลูกค้ากับธนาคาร: บันทึกทันทีที่กด · เปิดใช้ไม่ได้ = ไม่แสดงการ์ด
+private struct SlipBankCard: View {
+    @State private var use: SlipBankUse?
+    @State private var busy = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let u = use, u.available || u.on {
+                Section2(title: "ตรวจสลิปกับธนาคาร") {
+                    SwitchRow(title: "ตรวจสลิปลูกค้ากับธนาคาร", sub: "รู้ยอดจริง บัญชีที่เงินเข้า และเวลาโอน จับรูปแต่งยอดได้", on: .init(get: { u.on }, set: { flip($0) }))
+                    if u.on { Text(status(u)).hint() }
+                    Text("ตอนนี้ร้านไม่ต้องจ่ายค่าตรวจ · ชื่อบัญชีพร้อมเพย์ต้องเป็นชื่อ-นามสกุลตรงกับธนาคาร").hint()
+                    NoteBox(text: "ส่งเฉพาะข้อความใน QR ของสลิปให้ SlipXPay ไม่ส่งรูป · ร้านยังกดรับออเดอร์เองทุกครั้ง")
+                }
+                .disabled(busy)
+            }
+        }
+        .task { use = try? await APIClient.shared.get("/shop/slip-bank") }
+    }
+
+    private func status(_ u: SlipBankUse) -> String {
+        if !u.available { return "ตอนนี้ตรวจกับธนาคารไม่ได้ ใช้ระบบตรวจของเราแทน" }
+        if u.used >= u.cap { return "เดือนนี้ตรวจครบ \(u.cap) ใบแล้ว ใช้ระบบตรวจของเราแทนจนถึงสิ้นเดือน" }
+        return "เดือนนี้ตรวจแล้ว \(u.used) จาก \(u.cap) ใบ"
+    }
+
+    private func flip(_ on: Bool) {
+        busy = true
+        Task {
+            do { use = try await APIClient.shared.post("/shop/slip-bank", json: ["on": on]) } catch { Toast.show(error) }
             busy = false
         }
     }

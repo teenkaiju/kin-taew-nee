@@ -170,17 +170,12 @@ final class APIClient {
         return (data, http.value(forHTTPHeaderField: "Content-Type"))
     }
 
-    /// ส่งสลิป: multipart field file (WebP หรือ JPEG) + qr (ข้อความ QR บนสลิป)
+    /// ส่งสลิป: multipart field file (WebP หรือ JPEG) + qr (ข้อความ QR บนสลิป) · path เช่น /orders/:id/slip, /orders/:id/extras/:eid/slip
     /// text = ตัวหนังสือที่เครื่องอ่านได้จากรูป (SlipReader.readText)
-    func uploadSlip(orderId: String, image: ImageEncoder.Encoded, qr: String, text: String? = nil) async throws {
+    func uploadSlip(path: String, image: ImageEncoder.Encoded, qr: String, text: String? = nil) async throws {
         var fields = ["qr": qr]
         if let text { fields["text"] = text }
-        try await upload(path: "/orders/\(orderId)/slip", file: image, name: "slip", fields: fields)
-    }
-
-    /// ส่งสลิปไปที่ path ใดก็ได้ (เช่น สลิปส่วนเพิ่ม /orders/:id/extras/:eid/slip)
-    func uploadSlip(path: String, image: ImageEncoder.Encoded, qr: String) async throws {
-        try await upload(path: path, file: image, name: "slip", fields: ["qr": qr])
+        try await upload(path: path, file: image, name: "slip", fields: fields)
     }
 
     /// ส่งรูป (เช่น รูปในแชท /orders/:id/messages/photo)

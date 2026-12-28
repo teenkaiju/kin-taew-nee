@@ -2,6 +2,7 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { makeD1 } from "./helpers/d1.ts";
+import { fakeSlipReader } from "./helpers/slip-reader.ts";
 import worker from "../../worker/index.ts";
 import { crc16, tlv } from "../../worker/lib/emv.ts";
 import { bkkMonth, monthStart, nextMonth, prevMonth } from "../../worker/lib/bkk-time.ts";
@@ -41,6 +42,7 @@ beforeEach(() => {
     APP_URL: ORIGIN,
     ASSETS: { fetch: async () => new Response("asset") },
     SLIPS: { put: async (k: string, v: ArrayBuffer) => void files.set(k, v), get: async () => null },
+    SLIP_QR: fakeSlipReader(() => inImage),
   } as unknown as Env;
   raw.prepare("INSERT INTO users (id, email, created_at) VALUES ('u1', 'owner@example.com', ?)").run(NOW);
   raw
@@ -70,11 +72,14 @@ const payload = (ref: string) => {
 };
 const ref = (tail: string, at = NOW) => bkkDate(at).replace(/-/g, "") + tail.padEnd(17, "x").slice(0, 17);
 let img = 0;
-function form(r: string, text?: string) {
+let inImage: string | null = null;
+const PAID = "โอนเงินสำเร็จ\nจำนวนเงิน 100.00 บาท\nค่าธรรมเนียม 0.00";
+function form(r: string, text = PAID) {
+  inImage = payload(r);
   const f = new FormData();
   f.append("file", new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ++img])], "s.png", { type: "image/png" }));
   f.append("qr", payload(r));
-  if (text) f.append("text", text);
+  f.append("text", text);
   return f;
 }
 async function call(method: string, path: string, body?: FormData) {

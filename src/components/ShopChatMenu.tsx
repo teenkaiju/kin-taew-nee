@@ -15,6 +15,7 @@ export function ShopChatMenu({
   orderId,
   status,
   quick,
+  rider = false,
   shop,
   busy,
   onPhoto,
@@ -27,6 +28,8 @@ export function ShopChatMenu({
   orderId: string;
   status: string;
   quick: string[];
+  /** คนส่ง: ไม่มีเสนอเมนูแทน */
+  rider?: boolean;
   shop?: { lat?: number | null; lng?: number | null } | null;
   busy: boolean;
   onPhoto: () => void;
@@ -56,10 +59,10 @@ export function ShopChatMenu({
           {tile("camera", "ถ่ายรูป", onCamera)}
           {tile("chat", "ข้อความด่วน", () => setSheet("quick"))}
           {tile("clock", "แจ้งเวลา", () => setSheet("eta"))}
-          {tile("swap", "เสนอเมนูแทน", () => setSheet("swap"), !canSwap)}
+          {!rider && tile("swap", "เสนอเมนูแทน", () => setSheet("swap"), !canSwap)}
           {tile("pin", "จุดรับของ", () => setSheet("spot"))}
         </div>
-        {!canSwap && <p>{t("เสนอเมนูแทนได้หลังลูกค้าจ่าย และก่อนอาหารพร้อม")}</p>}
+        {!rider && !canSwap && <p>{t("เสนอเมนูแทนได้หลังลูกค้าจ่าย และก่อนอาหารพร้อม")}</p>}
       </div>
     );
   return (

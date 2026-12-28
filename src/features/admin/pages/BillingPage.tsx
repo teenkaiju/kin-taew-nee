@@ -13,7 +13,7 @@ import { TokenPromos } from "../components/TokenPromos.tsx";
 import { AdjustTokens } from "../components/AdjustTokens.tsx";
 import { askFeePaid, askFeeReject, askTopupReject } from "../lib/money-ask.ts";
 import { giftText, SignupCard } from "@/features/shop/components/SignupCard.tsx";
-import { slipCheckLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
+import { platformSlipLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
 
 export type BillingSettings = {
   topup_promptpay_id: string;
@@ -30,8 +30,11 @@ export type BillingSettings = {
   free_months: number;
   referral_tokens: number;
   referral_orders: number;
+  slip_bank_cap: number;
 };
 export type BillingData = {
+  /** ร้านที่เปิดตรวจสลิปกับธนาคาร และจำนวนที่ตรวจเดือนนี้รวมทุกร้าน */
+  slip_bank: { shops: number; used: number };
   month: string;
   settings: BillingSettings;
   topups: {
@@ -157,7 +160,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
                 </thead>
                 <tbody>
                   {topups.map((tp) => {
-                    const [label, tone] = slipCheckLine(tp.check);
+                    const [label, tone] = platformSlipLine(tp.check);
                     const auto = tp.status === "approved";
                     return (
                       <tr key={tp.id} className={leaving[tp.id] ? "an-out-right" : undefined}>
@@ -250,7 +253,7 @@ export default function BillingPage({ view }: { view: "topups" | "billing" | "se
       <>
         <PageHead title={t("บัญชีรับเงินและการตั้งค่า")} />
         <ErrorBox message={error} />
-        <SettingsRows settings={data.settings} load={load} onError={setError} />
+        <SettingsRows slipBank={data.slip_bank} settings={data.settings} load={load} onError={setError} />
       </>
     );
   return (
@@ -478,7 +481,17 @@ function RowForm({
   );
 }
 
-function SettingsRows({ settings: s, load, onError }: { settings: BillingSettings; load: () => void; onError: (m: string | null) => void }) {
+function SettingsRows({
+  settings: s,
+  slipBank,
+  load,
+  onError,
+}: {
+  settings: BillingSettings;
+  slipBank: BillingData["slip_bank"];
+  load: () => void;
+  onError: (m: string | null) => void;
+}) {
   const done = (close: () => void) => () => {
     close();
     toast(t("บันทึกการตั้งค่าแล้ว"));
@@ -528,6 +541,26 @@ function SettingsRows({ settings: s, load, onError }: { settings: BillingSetting
                 { k: "issuer_address", label: t("ที่อยู่"), kind: "long", max: 300 },
               ]}
               help={t("ทุกคนที่มีลิงก์บิลเห็นข้อมูลนี้ ถ้าเป็นบุคคล เลขผู้เสียภาษีคือเลขบัตรประชาชน เว้นว่างได้")}
+              onDone={done(close)}
+              onError={onError}
+            />
+          )}
+        </SetRow>
+      </SetGroup>
+      <SetGroup title={t("ตรวจสลิปกับธนาคาร")}>
+        <SetRow
+          title={t("สลิปออเดอร์ต่อร้านต่อเดือน")}
+          value={
+            s.slip_bank_cap > 0
+              ? t("{0} ใบ · เปิดใช้ {1} ร้าน เดือนนี้ตรวจรวม {2} ใบ", { 0: s.slip_bank_cap, 1: slipBank.shops, 2: slipBank.used })
+              : t("ปิดสำหรับออเดอร์")
+          }
+        >
+          {(close) => (
+            <RowForm
+              settings={s}
+              fields={[{ k: "slip_bank_cap", label: t("กี่ใบ"), kind: "number" }]}
+              help={t("ค่าตรวจหักจากเครดิต SlipXPay ของเรา ครบแล้วร้านใช้ระบบตรวจเดิมจนถึงสิ้นเดือน ใส่ 0 คือปิดทุกร้าน · ไม่นับสลิปเติม Token และค่าบริการ")}
               onDone={done(close)}
               onError={onError}
             />

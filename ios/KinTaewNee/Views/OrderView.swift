@@ -416,7 +416,7 @@ enum SlipReader {
     static var unreadable: APIError { APIError(status: 0, message: "เปิดรูปไม่ได้", code: nil, needs: false) }
 
     @MainActor
-    static func send(_ raw: Data, orderId: String, sending: () -> Void = {}) async throws {
+    static func send(_ raw: Data, orderId: String, path: String? = nil, sending: () -> Void = {}) async throws {
         guard let image = UIImage(data: raw) else { throw unreadable }
         // ต้องอ่าน QR บนสลิปได้ (เซิร์ฟเวอร์ใช้ข้อมูล QR อ้างอิง)
         guard let qr = readQR(image) else {
@@ -425,7 +425,7 @@ enum SlipReader {
         // อ่านตัวหนังสือบนสลิปในเครื่อง ให้เซิร์ฟเวอร์เทียบยอด ชื่อผู้รับ และเวลา (อ่านไม่ได้ = ส่งแค่รูป)
         let text = await readText(image)
         sending()
-        try await APIClient.shared.uploadSlip(orderId: orderId, image: ImageEncoder.slip(image), qr: qr, text: text)
+        try await APIClient.shared.uploadSlip(path: path ?? "/orders/\(orderId)/slip", image: ImageEncoder.slip(image), qr: qr, text: text)
     }
 
     /// ตัวหนังสือบนสลิปทีละบรรทัดจากบนลงล่าง · ข้อความแถวเดียวกัน (ป้ายซ้าย ค่าขวา) รวมเป็นบรรทัดเดียว

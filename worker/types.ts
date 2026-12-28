@@ -46,6 +46,10 @@ export type Env = {
   VAPID_PRIVATE_JWK?: string;
   /** ห้องแชทเรียลไทม์ (Durable Object ChatRoom ใน worker/do/chat-room.ts) · ไม่มี = แอปดึงแบบเดิม */
   CHAT?: DurableObjectNamespace<import("./do/chat-room.ts").ChatRoom>;
+  /** อ่าน QR จากรูปสลิปที่เซิร์ฟเวอร์ (Durable Object SlipReader) · ไม่มี = สลิปไม่ผ่านอัตโนมัติ */
+  SLIP_QR?: DurableObjectNamespace<import("./do/slip-reader.ts").SlipReader>;
+  /** secret: กุญแจ SlipXPay ถามธนาคารว่าสลิปโอนจริงไหม (services/slip-bank.ts) · ไม่ตั้ง = ใช้ระบบตรวจของเราอย่างเดียว */
+  SLIPXPAY_API_KEY?: string;
   /** แจ้งเตือนแอป Android (FCM HTTP v1): JSON ของ service account จาก Firebase (secret) · ไม่ตั้ง = ไม่ส่ง */
   FCM_SERVICE_ACCOUNT?: string;
   /** แจ้งเตือนสดบน iPhone (worker/lib/apns.ts): กุญแจ .p8 จาก Apple Developer (secret) · ไม่ตั้งครบ 3 ตัว = ไม่ส่ง */
@@ -124,6 +128,12 @@ export type Shop = {
   approved_at: number | null;
   token_balance: number;
   /** 1 = ร้านทดลอง (ไม่ขึ้นในรายการ รับออเดอร์จากบัญชีทดลองเท่านั้น) */
+  /** ตรวจสลิปลูกค้ากับธนาคาร: เปิดอยู่ไหม และตรวจไปกี่ใบในเดือน slip_bank_month */
+  slip_bank?: number;
+  slip_bank_month?: string | null;
+  slip_bank_used?: number;
+  /** เคยมีสลิปที่ธนาคารยืนยันว่าเข้าบัญชีที่ตั้งไว้แล้ว */
+  slip_bank_good?: number;
   demo_only?: number;
   /** ชวนร้านเพื่อน: รหัสชวนของร้านนี้ · ร้านที่ชวนมา · เวลาที่จ่าย Token ให้ผู้ชวนแล้ว */
   ref_code?: string | null;
@@ -210,6 +220,10 @@ export type Order = {
   qr_expires_at: number;
   slip_key: string | null;
   slip_trans_ref: string | null;
+  /** สลิปส่วนที่โอนขาด */
+  rest_slip_key?: string | null;
+  rest_trans_ref?: string | null;
+  rest_bank?: string | null;
   /** ย้ายรายละเอียดเข้าคลังแล้ว (services/archive.ts) */
   archived_at?: number | null;
   slip_bank: string | null;
@@ -238,6 +252,8 @@ export type Order = {
   ready_at?: number | null;
   /** คนส่งถึงจุดส่งแล้ว เรียกลูกค้ามารับ */
   arrived_at?: number | null;
+  /** รูปตอนส่งถึง: รหัสข้อความรูปในแชท (services/delivery-photo.ts) */
+  delivered_photo?: string | null;
   queue_alerted?: number;
   slip_reminded_at?: number | null;
   /** ส่วนลดจากโค้ด (สตางค์) */

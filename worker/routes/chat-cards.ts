@@ -19,9 +19,13 @@ import { isShopBlocked } from "../services/blocks.ts";
 import { rateLimit } from "../services/ratelimit.ts";
 import { promptPayPayload } from "../lib/promptpay.ts";
 import { unseal } from "../lib/vault.ts";
-import { parseSlipQr, sha256Hex } from "../lib/slip-qr.ts";
+import { takeSlip } from "../services/slip-intake.ts";
+import { askBankForShop } from "../services/slip-bank.ts";
+import { amountMatches } from "../../shared/slip-amount.ts";
+import { crossBad, crossCheck, transferTime } from "../../shared/slip-cross.ts";
+import { readSlipText } from "../../shared/slip-read.ts";
 import { slipDate, slipDateMatches } from "../../shared/slip.ts";
-import { findSlipOwner, saveSlipRef, slipRefKeys } from "../services/slip-refs.ts";
+import { claimSlipRef, findSlipOwner, slipRefKeys } from "../services/slip-refs.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { getSlip, isImageBytes, maxSlipBytes, putSlip } from "../services/storage.ts";
 
@@ -257,30 +261,44 @@ chatCards.post("/orders/:id/extras/:eid/slip", requireUser, rateLimit("slip", 10
   const ex = await loadExtra(c.env, order.id, c.req.param("eid"));
   if (!ex || ex.status !== "accepted") return c.json({ error: "คำขอนี้แนบสลิปไม่ได้แล้ว" }, 409);
 
-  const form = await c.req.formData();
-  const file = form.get("file");
-  if (!(file instanceof File)) return c.json({ error: "กรุณาเลือกรูปสลิป" }, 400);
-  if (file.size > maxSlipBytes(c.env)) return c.json({ error: "รูปใหญ่เกินไป" }, 400);
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return c.json({ error: "รองรับเฉพาะรูป JPG, PNG, WEBP" }, 400);
-  const buf = await file.arrayBuffer();
-  if (!isImageBytes(buf, file.type)) return c.json({ error: "ไฟล์นี้ไม่ใช่รูป JPG, PNG, WEBP" }, 400);
-  const hash = await sha256Hex(buf);
-  const qrText = String(form.get("qr") ?? "");
-  const slipQr = qrText ? parseSlipQr(qrText) : null;
-  if (!slipQr) return c.json({ error: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ) แล้วลองใหม่", code: "slip_qr_unreadable" }, 422);
+  const slip = await takeSlip(c.env, await c.req.formData());
+  if ("error" in slip) return c.json({ error: slip.error, ...(slip.code ? { code: slip.code } : {}) }, slip.status);
+  const slipQr = slip.qr;
   const t = now();
   const date = slipDate(slipQr, ex.updated_at);
   if (date && !slipDateMatches(date, ex.created_at, t))
     return c.json({ error: "วันที่โอนบนสลิปไม่ตรงกับวันที่ขอเพิ่มเมนู ใช้สลิปของการโอนครั้งนี้", code: "slip_date_mismatch" }, 422);
   const owner = `extra:${ex.id}`;
-  const refKeys = await slipRefKeys(c.env, slipQr.transRef, hash);
+  const refKeys = await slipRefKeys(c.env, slipQr.transRef, slip.hash);
   const used = await findSlipOwner(c.env, refKeys);
   if (used && used !== owner) return c.json({ error: "สลิปนี้ถูกใช้แล้ว" }, 409);
 
-  const key = `slips/${order.id}/extra-${refKeys.img.replace(/^h:/, "").slice(0, 24)}.${file.type.split("/")[1]}`;
-  await putSlip(c.env, key, buf, file.type);
+  if (!(await claimSlipRef(c.env, refKeys, owner, t))) return c.json({ error: "สลิปนี้ถูกใช้แล้ว" }, 409);
+  // เทียบเหมือนสลิปออเดอร์ · มีข้อขัดกันหรือยอดไม่ตรง = เตือนร้านในแจ้งเตือน (ไม่บอกลูกค้าว่าข้อไหน)
+  const read = slip.text ? readSlipText(slip.text, { qr: slipQr, payee: shop.promptpay_name, shopName: shop.name }) : null;
+  const transfer = transferTime(read?.text ?? { date: null, time: null }, { orderedAt: ex.updated_at, sentAt: t });
+  const ownOdd =
+    (read?.amount != null && !amountMatches(read.amount, ex.amount)) ||
+    crossBad(
+      crossCheck(read?.text ?? { ref: null, to: null, date: null, time: null }, {
+        qr: slipQr,
+        image: slip.image,
+        payee: shop.promptpay_name,
+        shopName: shop.name,
+        transfer,
+      })
+    );
+  const bank =
+    c.var.user!.is_demo || slip.image === "mismatch"
+      ? null
+      : await askBankForShop(c.env, shop as Shop, slipQr, { amount: ex.amount, from: ex.created_at, until: t, kind: "extra" });
+  const answered = !!bank && bank.state !== "off";
+  const sure = bank?.state === "ok" && slip.image !== "mismatch";
+  const odd = slip.image === "mismatch" || (answered ? bank.state === "bad" || bank.state === "not_found" : ownOdd);
+
+  const key = `slips/${order.id}/extra-${refKeys.img.replace(/^h:/, "").slice(0, 24)}.${slip.ext}`;
+  await putSlip(c.env, key, slip.buf, slip.type);
   await c.env.DB.batch([
-    saveSlipRef(c.env, refKeys, owner, t),
     c.env.DB.prepare(
       "UPDATE order_extras SET status = 'paid_review', slip_key = ?, slip_uploaded_at = ?, updated_at = ? WHERE id = ? AND status = 'accepted'"
     ).bind(key, t, t, ex.id),
@@ -291,7 +309,14 @@ chatCards.post("/orders/:id/extras/:eid/slip", requireUser, rateLimit("slip", 10
     notifyShopTeam(c.env, shop, {
       kind: "chat",
       title: [`#${order.code} แนบสลิปส่วนเพิ่ม`, `#${order.code} sent an extra slip`],
-      body: [`${bahtText(ex.amount)}฿ เช็กเงินเข้าแล้วกดยืนยันในแชท`, `${(ex.amount / 100).toLocaleString("en-US")}฿ · check your bank and confirm in chat`],
+      body: odd
+        ? [
+            `⚠️ ข้อมูลบนสลิปไม่ตรง ${bahtText(ex.amount)}฿ เช็กแอปธนาคารก่อนยืนยัน`,
+            `⚠️ Slip details don't match · ${(ex.amount / 100).toLocaleString("en-US")}฿ · check your bank first`,
+          ]
+        : sure
+          ? [`ธนาคารยืนยันสลิป ${bahtText(ex.amount)}฿ กดยืนยันในแชทได้เลย`, `Bank confirmed ${(ex.amount / 100).toLocaleString("en-US")}฿ · confirm in chat`]
+          : [`${bahtText(ex.amount)}฿ เช็กเงินเข้าแล้วกดยืนยันในแชท`, `${(ex.amount / 100).toLocaleString("en-US")}฿ · check your bank and confirm in chat`],
       url: `/shop?chat=${order.id}`,
     })
   );

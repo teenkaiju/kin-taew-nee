@@ -1,5 +1,6 @@
 import { t } from "@/lib/i18n.ts";
 import { bkkDate, bkkTime, type SlipReason } from "@shared/slip.ts";
+import type { BankCheck, SlipRest } from "@shared/slip-bank.ts";
 import type { SlipCross, SlipTransfer } from "@shared/slip-cross.ts";
 
 /** ผลตรวจสลิปที่เก็บไว้กับออเดอร์ / รายการเติม Token (ของเก่าก่อนมี verdict มีแค่ qr_read) */
@@ -24,6 +25,10 @@ export type StoredSlipCheck = {
   cross?: SlipCross;
   /** วันเวลาโอนบนรูปเทียบกับเวลาที่สั่ง (ร้านเห็นอย่างเดียว) */
   transfer?: SlipTransfer;
+  /** ผลจากธนาคาร (เติม Token และค่าบริการ · แอดมินเห็นอย่างเดียว) */
+  bank?: BankCheck;
+  /** โอนขาด ลูกค้าจ่ายส่วนที่เหลือในแอปได้ */
+  rest?: SlipRest;
 } | null;
 
 const thb = (satang: number) => `${(satang / 100).toLocaleString("th-TH", { maximumFractionDigits: 2 })}฿`;
@@ -96,6 +101,61 @@ export function slipCheckLine(c: StoredSlipCheck, withTime = true): [string, "ok
   if (c.verdict === "pass") return [`✓ ${base}`, "ok"];
   const why = [...slipCrossLines(c, withTime), ...(withTime ? unreadTime(c) : []), ...(c.reasons ?? []).map(reasonText)];
   return [`! ${[base, ...why].join(" · ")}`, "warn"];
+}
+
+/** ผลจากธนาคาร · null = ไม่ได้ถาม หรือถามไม่ได้ ให้ดูผลของระบบเรา · shop = สลิปที่ลูกค้าโอนให้ร้าน */
+export function bankLine(c: StoredSlipCheck, shop = false): [string, "ok" | "warn" | "bad"] | null {
+  const b = c?.bank;
+  if (!b || b.state === "off") return null;
+  const r = c.rest;
+  if (r && r.state !== "ok") {
+    if (!r.sent) return [t("โอนมา {0} ขาด {1} ลูกค้าจ่ายส่วนที่เหลือในแอปได้", { 0: thb(r.paid), 1: thb(r.due) }), "warn"];
+    if (r.state === "bad") return [t("ก้อนแรก {0} เข้าแล้ว สลิปใบที่สองไม่ตรง เช็กเงินเข้าอีก {1}", { 0: thb(r.paid), 1: thb(r.due) }), "bad"];
+    return [t("ก้อนแรก {0} เข้าแล้ว รอเช็กอีก {1}", { 0: thb(r.paid), 1: thb(r.due) }), "warn"];
+  }
+  if (b.state === "not_found") return [shop ? t("ธนาคารไม่พบรายการโอนนี้ เช็กเงินเข้าก่อนรับ") : t("ธนาคารไม่พบรายการโอนนี้ เช็กเงินเข้าก่อนอนุมัติ"), "bad"];
+  if (b.state === "unsupported") return [t("สลิปทรูมันนี่ ตรวจกับธนาคารไม่ได้ เช็กเงินเข้าเอง"), "warn"];
+  if (b.amount == null) return [t("ธนาคารตอบข้อมูลไม่ครบ เช็กเงินเข้าเอง"), "warn"];
+  const real = thb(b.amount);
+  if (b.state === "ok") return [t("✓ ธนาคารยืนยัน {0} เข้าบัญชีถูกต้อง", { 0: real }), "ok"];
+  const why = [
+    b.amount_ok === false && t("ยอดจริง {0} ไม่ตรงกับ {1}", { 0: real, 1: thb(c!.amount_expected ?? 0) }),
+    b.payee === "mismatch" && (shop ? t("เงินไม่ได้เข้าบัญชีของร้าน") : t("เงินไม่ได้เข้าบัญชีรับเงินของเรา")),
+    b.time === "mismatch" && t("เวลาโอนจริงไม่ตรงกับรายการ"),
+    b.payee == null && t("เทียบบัญชีผู้รับไม่ได้"),
+    b.time == null && t("ไม่รู้เวลาโอนจริง"),
+    b.ref_ok === false && t("เลขอ้างอิงไม่ตรงกับธนาคาร"),
+  ].filter(Boolean);
+  if (b.amount_ok) why.unshift(t("ธนาคารพบรายการโอน {0}", { 0: real }));
+  return [`! ${why.join(" · ")}`, b.state === "bad" ? "bad" : "warn"];
+}
+
+/** ร้านกดตรวจกับธนาคารอีกครั้งได้ไหม */
+export const canRecheck = (c: StoredSlipCheck) => {
+  const s = c?.rest?.sent && c.rest.state !== "ok" ? c.rest.state : c?.bank?.state;
+  return s === "not_found" || s === "off";
+};
+
+/** ผลตรวจสลิปที่จ่ายให้แพลตฟอร์ม (เติม Token และค่าบริการ) สำหรับแอดมิน: มียอดเงินนำหน้า */
+export function platformSlipLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad" | ""] {
+  const bank = c && bankLine(c);
+  if (bank) {
+    // ธนาคารตอบแล้ว ไม่ต้องบอกผลอ่านจากรูป ยกเว้น QR ในรูปไม่ใช่ใบที่ส่งมา
+    const swapped = c!.cross?.ref === "mismatch" ? ` · ${t("เลขอ้างอิงในรูปไม่ตรงกับ QR")}` : "";
+    return [bank[0] + swapped, swapped && bank[1] === "ok" ? "warn" : bank[1]];
+  }
+  const own = ownSlipLine(c);
+  return c?.bank ? [`${own[0]} · ${t("ตรวจกับธนาคารไม่ได้ ใช้ระบบของเราแทน")}`, own[1]] : own;
+}
+
+function ownSlipLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad" | ""] {
+  const [raw, tone] = slipCheckLine(c);
+  const line = raw.replace(t("ชื่อผู้รับในรูปไม่ตรงกับบัญชีร้าน"), t("ชื่อผู้รับในรูปไม่ตรงกับบัญชีรับเงิน"));
+  if (!c || c.duplicate || c.amount_expected == null) return [line, tone];
+  if (c.amount_match) return [`${line} · ${t("ยอดในสลิป {0} ตรง", { 0: thb(c.amount_read!) })}`, tone];
+  const amount =
+    c.amount_read == null ? t("อ่านยอดในสลิปไม่ได้ เช็กยอดในแอปธนาคาร") : t("ยอดในสลิป {0} ไม่ตรงกับ {1}", { 0: thb(c.amount_read), 1: thb(c.amount_expected) });
+  return [`! ${amount} · ${line.replace(/^[✓!] /, "")}`, c.amount_read == null ? "warn" : "bad"];
 }
 
 const MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];

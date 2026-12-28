@@ -69,6 +69,8 @@ export async function runDailyCleanup(env: Env) {
     // ร้านที่ปิดถาวร: โอนคืนส่วนลดครบแล้วจึงลบพร้อมเพย์
     clearClosedShops(env),
     clearPayoutHistory(env, t),
+    // รูปตอนส่งถึงลบไปพร้อมแชทแล้ว
+    env.DB.prepare("UPDATE orders SET delivered_photo = NULL WHERE delivered_photo IS NOT NULL AND id IN (SELECT value FROM json_each(?))").bind(closed),
     // ทักร้านก่อนสั่ง: เงียบครบ 3 วัน
     ...deleteAsk(env.DB, "last_at < ?", t - ASK_KEEP_SEC),
     env.DB.prepare("DELETE FROM ask_messages WHERE chat_id NOT IN (SELECT id FROM ask_chats)"),
@@ -100,7 +102,9 @@ export async function encryptLegacy(env: Env, limit = 200) {
     ["payout_changes", "id", "new_id"],
     ["orders", "id", "qr_payload"],
     ["orders", "id", "slip_trans_ref"],
+    ["orders", "id", "rest_trans_ref"],
     ["token_topups", "id", "slip_trans_ref"],
+    ["platform_fees", "id", "slip_trans_ref"],
     ["refunds", "id", "account_no"],
     ["refunds", "id", "account_name"],
     ["refunds", "id", "bank"],
@@ -205,6 +209,7 @@ export async function deleteOldFiles(env: Env, t: number, limit = 300) {
          AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r.order_id = o.id AND r.status != 'done')
        LIMIT ?2`,
     ],
+    ["orders:rest", `SELECT id, rest_slip_key AS slip_key FROM orders o WHERE rest_slip_key IS NOT NULL AND slip_key IS NULL LIMIT ?2 + 0 * ?1`],
     [
       "order_extras",
       `SELECT id, slip_key FROM order_extras WHERE slip_key IS NOT NULL AND updated_at < ?1 AND status IN ('paid','rejected','cancelled') LIMIT ?2`,
@@ -218,7 +223,8 @@ export async function deleteOldFiles(env: Env, t: number, limit = 300) {
     const { results } = await env.DB.prepare(sql).bind(cut, limit).all<{ id: string; slip_key: string }>();
     for (const r of results) {
       await deleteSlip(env, r.slip_key);
-      await env.DB.prepare(`UPDATE ${table} SET slip_key = NULL WHERE id = ?`).bind(r.id).run();
+      const sql = table === "orders:rest" ? "UPDATE orders SET rest_slip_key = NULL WHERE id = ?" : `UPDATE ${table} SET slip_key = NULL WHERE id = ?`;
+      await env.DB.prepare(sql).bind(r.id).run();
     }
     out[table] = results.length;
   }

@@ -48,7 +48,7 @@ const PRIVACY_TH = [
   ["ข้อมูลการกิน (แพ้อาหาร)", "เก็บในบัญชีของคุณเมื่อคุณกรอกเอง ส่งให้ร้านเฉพาะออเดอร์ที่คุณเลือกส่งข้อมูลการกิน และเก็บไว้กับออเดอร์นั้น แก้หรือลบได้ที่หน้าบัญชี และถูกลบเมื่อลบบัญชี"],
   [
     "การอ่านสลิป",
-    "เมื่อแนบสลิป เครื่องของคุณอ่านยอดเงิน ชื่อผู้รับ เลขอ้างอิง และเวลาจากรูป แล้วส่งข้อความนั้นมาพร้อมรูปเพื่อเทียบกับออเดอร์ ข้อความใช้ครั้งเดียวแล้วทิ้ง เก็บเฉพาะยอดและผลว่าตรงหรือไม่ · ถ้าเครื่องอ่านไม่ออก หรือใช้แอป Android หรือแอปรุ่นเก่า ระบบส่งรูปให้ AI ของ Cloudflare (Workers AI) อ่านแทน · ร้านตรวจและกดรับออเดอร์เองทุกครั้ง",
+    "เมื่อแนบสลิป เครื่องของคุณอ่านยอดเงิน ชื่อผู้รับ เลขอ้างอิง และเวลาจากรูป แล้วส่งข้อความนั้นมาพร้อมรูปเพื่อเทียบกับออเดอร์ ข้อความใช้ครั้งเดียวแล้วทิ้ง เก็บเฉพาะยอดและผลว่าตรงหรือไม่ · ถ้าเครื่องอ่านไม่ออก หรือใช้แอป Android หรือแอปรุ่นเก่า ระบบส่งรูปให้ AI ของ Cloudflare (Workers AI) อ่านแทน · ร้านตรวจและกดรับออเดอร์เองทุกครั้ง · สลิปที่ร้านโอนให้เรา (เติม Token และค่าบริการ) และสลิปที่คุณโอนให้ร้านที่เปิดตรวจกับธนาคาร เราส่งข้อความใน QR ให้ SlipXPay ตรวจกับธนาคาร ไม่ส่งรูป และไม่เก็บชื่อหรือบัญชีผู้โอนที่ได้กลับมา",
   ],
   [
     "สถิติการใช้งาน",
@@ -56,7 +56,7 @@ const PRIVACY_TH = [
   ],
   [
     "ผู้ให้บริการที่ประมวลข้อมูลแทนเรา",
-    "Cloudflare (เซิร์ฟเวอร์ ฐานข้อมูล และ AI สำรองสำหรับอ่านสลิป) · Google (เข้าสู่ระบบด้วย Google และแจ้งเตือนบน Android) · Brevo หรือ Resend (ส่งอีเมลจากระบบ) · OpenFreeMap และ Photon (แผนที่และค้นหาสถานที่)",
+    "Cloudflare (เซิร์ฟเวอร์ ฐานข้อมูล และ AI สำรองสำหรับอ่านสลิป) · Google (เข้าสู่ระบบด้วย Google และแจ้งเตือนบน Android) · Brevo หรือ Resend (ส่งอีเมลจากระบบ) · OpenFreeMap และ Photon (แผนที่และค้นหาสถานที่) · SlipXPay (ตรวจสลิปกับธนาคาร)",
   ],
   [
     "ใครเห็นข้อมูลเงิน",
@@ -94,7 +94,7 @@ const PRIVACY_EN = [
   ],
   [
     "Slip reading",
-    "When you attach a slip, your own device reads the amount, payee name, reference number and time from the image, and sends that text with the image so we can compare it with the order. The text is used once and discarded; we keep only the amount and whether it matched. If your device can't read it, or you use the Android app or an older app version, Cloudflare's AI (Workers AI) reads the image instead. The shop checks and accepts every order itself.",
+    "When you attach a slip, your own device reads the amount, payee name, reference number and time from the image, and sends that text with the image so we can compare it with the order. The text is used once and discarded; we keep only the amount and whether it matched. If your device can't read it, or you use the Android app or an older app version, Cloudflare's AI (Workers AI) reads the image instead. The shop checks and accepts every order itself. For slips shops send to us (Token top-ups and service fees), and slips you send to a shop that has turned on bank checks, we send the text in the QR code to SlipXPay to check with the bank. We don't send the image, and we don't keep the payer name or account it returns.",
   ],
   [
     "Usage statistics",
@@ -102,7 +102,7 @@ const PRIVACY_EN = [
   ],
   [
     "Service providers that process data for us",
-    "Cloudflare (servers, database and backup slip-reading AI) · Google (Sign in with Google and Android notifications) · Brevo or Resend (system emails) · OpenFreeMap and Photon (maps and place search)",
+    "Cloudflare (servers, database and backup slip-reading AI) · Google (Sign in with Google and Android notifications) · Brevo or Resend (system emails) · OpenFreeMap and Photon (maps and place search) · SlipXPay (checks slips with the bank)",
   ],
   [
     "Who sees payment data",

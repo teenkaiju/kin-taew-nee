@@ -37,12 +37,16 @@ export const compressSlip = (file: File) => compressImage(file, 1080, { quality:
 export const compressChatPhoto = (file: File) => compressImage(file, 1280, { quality: 0.75, name: "chat" });
 
 /** ส่งรูปในแชท (ย่อก่อนส่ง) */
-export async function uploadChatPhoto(orderId: string, file: File) {
+export const uploadChatPhoto = (orderId: string, file: File) => uploadPhoto(`/orders/${orderId}/messages/photo`, file);
+
+/** ย่อแบบรูปในแชทแล้วส่งไปที่ path (ช่อง file) */
+export async function uploadPhoto<T = unknown>(path: string, file: File): Promise<T> {
   const form = new FormData();
   form.append("file", await compressChatPhoto(file));
-  const res = await fetch(`/api/orders/${orderId}/messages/photo`, { method: "POST", body: form, credentials: "same-origin" });
+  const res = await fetch(`/api${path}`, { method: "POST", body: form, credentials: "same-origin" });
   const body = (await res.json().catch(() => ({}))) as { error?: string };
   if (!res.ok) throw new Error(body.error ? t(body.error) : t("ส่งรูปไม่สำเร็จ"));
+  return body as T;
 }
 
 /** ขนาดรูปเล็กสำหรับการ์ด (ด้านยาว): เมนู 320 (จัตุรัส) · ร้าน 480 (16:9 → 480×270) */
@@ -138,7 +142,7 @@ export async function readSlipQr(file: File): Promise<string | null> {
 /** อ่าน QR บนสลิป ย่อรูป แล้วส่งไปที่ path (ใช้ทั้งสลิปออเดอร์และสลิปเติม Token) */
 export async function uploadSlip<T = unknown>(path: string, file: File): Promise<T> {
   // สลิปออเดอร์: อ่านตัวหนังสือบนรูปในเครื่องไปพร้อมกัน (อ่านไม่ทันหรือไม่ได้ = ส่งแค่รูป)
-  const reading = /^\/(orders|bills)\/[^/]+\/slip$/.test(path) ? readSlipWords(file) : null;
+  const reading = /^\/(orders|bills)\/[^/]+\/(rest-)?slip$/.test(path) ? readSlipWords(file) : null;
   const qr = await readSlipQr(file);
   // ต้องอ่าน QR บนสลิปได้ (ระบบใช้ข้อมูล QR อ้างอิง) — ไม่ต้องอัปโหลดรูปถ้าอ่านไม่ได้
   if (!qr) throw new Error(SLIP_QR_HELP());
