@@ -118,20 +118,18 @@ import java.util.Locale
 // ออเดอร์บนจอกว้าง: แท็บออเดอร์ (รายการ | สถานะ | แผนที่หรือแชท) หน้าจ่ายเงินเต็มจอ และแถบออเดอร์ที่กำลังทำบนหน้าแรก
 // แบบ: C2-Ready · C2-Delivering · C2-Pay (WidePay.kt) · คู่กับ ios/KinTaewNee/Views/WideOrders.swift
 
-/** ออเดอร์ 1 ใบ: โหลดซ้ำทุก 6 วินาทีจนจบ (เท่าหน้าออเดอร์บนมือถือ) */
+/** ออเดอร์ 1 ใบ: ขึ้นทันทีผ่านสายสด ไม่มีสายโหลดซ้ำทุก 6 วินาทีจนจบ (เท่าหน้าออเดอร์บนมือถือ) */
 class OrderWatch {
     var detail by mutableStateOf<OrderDetail?>(null)
         private set
     var error by mutableStateOf<String?>(null)
         private set
 
-    suspend fun follow(id: String) {
-        if (detail?.order?.id != id) { detail = null; error = null }
-        while (true) {
-            load(id)
-            if (detail?.isSettled == true) break
-            delay(6000)
-        }
+    @Composable
+    fun Follow(id: String?) {
+        LaunchedEffect(id) { if (detail?.order?.id != id) { detail = null; error = null } }
+        val done = detail?.let { it.order.id == id && it.isSettled } == true
+        rememberLiveRoom(if (id == null || done) null else "/orders/$id/ws", every = 6000) { if (id != null) load(id) }
     }
 
     suspend fun load(id: String) {
@@ -225,7 +223,7 @@ fun WideOrders() {
         } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message }
     }
     LaunchedEffect(Unit) { while (true) { load(); delay(15_000) } }
-    LaunchedEffect(picked) { picked?.let { watch.follow(it) } }
+    watch.Follow(picked)
     LaunchedEffect(watch.detail?.order?.status) { if (watch.detail != null) load() }
 
     val list = orders
@@ -287,7 +285,7 @@ fun WideOrderPage(id: String) {
     val watch = remember { OrderWatch() }
     var cancelling by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(id) { watch.follow(id) }
+    watch.Follow(id)
     val d = watch.detail
     var was by remember { mutableStateOf(false) }
     LaunchedEffect(d?.paying) { if (was && d?.paying == false) haptic.performHapticFeedback(HapticFeedbackType.LongPress); was = d?.paying == true }
@@ -363,7 +361,7 @@ private fun OnTheWay(d: OrderDetail) {
         ) {
             Pinto(3, c.ink, c.brand, Modifier.size(62.dp, 76.dp))
             Column(Modifier.weight(1f)) {
-                T("ร้านกำลังไปส่ง", b(24, W7), lines = 1)
+                T(if (d.order.arrivedAt != null) "คนส่งมาถึงแล้ว ออกมารับได้เลย" else "ร้านกำลังไปส่ง", b(24, W7), lines = 2)
                 if (!d.order.deliveryNote.isNullOrBlank()) T(d.order.deliveryNote, b(15), c.muted, lines = 2)
             }
             d.eta?.let { Column { T("ถึงราว", b(14), c.muted); T(it, b(34, W7), c.brandDark, lines = 1) } }

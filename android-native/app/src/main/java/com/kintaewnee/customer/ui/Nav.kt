@@ -32,6 +32,8 @@ object Routes {
     fun checkout(id: String) = "checkout/$id"
     fun order(id: String) = "order/$id"
     fun chat(id: String) = "chat/$id"
+    /** ถามร้านก่อนสั่ง */
+    fun ask(shopId: String) = "ask/$shopId"
     /** แชทกับทีมงาน · about = รหัสออเดอร์ที่จะถาม */
     fun team(about: String? = null) = if (about == null) "team" else "team?about=$about"
     fun receipt(id: String) = "receipt/$id"
@@ -87,6 +89,7 @@ fun routeForUrl(url: String): String? {
         parts.size >= 3 && parts[0] == "o" && parts[2] == "receipt" -> Routes.receipt(parts[1])
         parts.size >= 2 && parts[0] == "o" -> Routes.order(parts[1])
         parts.size >= 2 && parts[0] == "chat" && parts[1] == "team" -> Routes.team()
+        parts.size >= 3 && (parts[0] == "shops" || parts[0] == "s") && parts[2] == "ask" -> Routes.ask(parts[1])
         // /s/<id> = ลิงก์ที่ปุ่มแชร์ร้านส่งออกไป
         parts.size >= 2 && (parts[0] == "shops" || parts[0] == "s") -> Routes.shop(parts[1])
         parts.isNotEmpty() && parts[0] == "notifications" -> Routes.NOTIFICATIONS

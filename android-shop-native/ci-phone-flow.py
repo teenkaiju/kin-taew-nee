@@ -106,6 +106,11 @@ def owner():
     open_page("orders")
     see("#A113")
     see("#U30", there=False, why="ออเดอร์ที่ยังไม่จ่ายต้องไม่ขึ้นหน้าออเดอร์")
+    # คนที่ถามก่อนสั่งอยู่ในรายการเดียวกัน ป้าย "ยังไม่สั่ง" · เห็นแค่ชื่อเล่น
+    open_page("?ask=ci-a1")
+    see("ถามก่อนสั่ง")
+    see("พิมพ์ข้อความ")
+    shot("11b-ask-room")
     # ห้องแอดมินปักบนสุดของรายการแชท
     open_page("chat")
     press("แอดมินกินแถวนี้")
@@ -123,6 +128,18 @@ def owner():
     press("ขอให้โทรกลับ")
     see("ช่วงเช้า")
     shot("36-admin-callback")
+    # การ์ดขอสิทธิ์ช่วยตั้งค่า: อยู่ในแชท กดอนุญาตได้เลย แล้วการ์ดบอกผลแทนปุ่ม
+    open_page("support")
+    W, H = screen()
+    for _ in range(5):
+        if any("อนุญาต 1 ชั่วโมง" in n[0] for n in nodes()):
+            break
+        adb("shell", "input", "swipe", str(W // 2), str(int(H * 0.4)), str(W // 2), str(int(H * 0.7)), "400")
+        time.sleep(1)
+    shot("38-grant-card")
+    press("อนุญาต 1 ชั่วโมง", wait=4)
+    see("อนุญาตแล้ว ใช้ได้ถึง")
+    shot("38b-grant-allowed")
     # สถานะร้าน: ปิดรับชั่วคราวแล้วขึ้นแถบเตือน เปิดกลับได้ · แท็บแจ้งเตือน
     open_page("orders")
     press("สถานะร้าน")
@@ -165,6 +182,14 @@ def owner():
     see("จัดการวัตถุดิบและหมวด")
     down("Mooping")
     shot("18f-added")
+    # ตัวเลือกของห้องแชท: ปิดเสียง แจ้งทีมงาน ลบแชท บล็อก (เจ้าของเท่านั้น)
+    open_page("?chat=ci-o2")
+    press("ตัวเลือกแชท")
+    see("บล็อกลูกค้า")
+    shot("37a-chat-tools")
+    press("แจ้งทีมงาน", exact=True)
+    see("สลิปปลอมหรือหลอกลวง")
+    shot("37a-chat-report")
     # แผงเมนู ＋ ในแชทลูกค้า: แจ้งเวลา และเสนอเมนูแทนราคาเท่ากัน
     open_page("?chat=ci-o2")
     press("เปิดเมนู")
@@ -174,6 +199,7 @@ def owner():
     shot("37b-chat-eta")
     press("10 นาที", exact=True, wait=4)
     see("อาหารเสร็จในอีกประมาณ 10 นาที")
+    see("ส่งแล้ว")
     press("เปิดเมนู")
     press("เสนอเมนูแทน", exact=True)
     press("ข้าวมันไก่ผสม ×1", exact=True)
@@ -217,8 +243,19 @@ def staff():
     open_page("orders", "shop5")
     see("งานส่งของฉัน")
     see("นำทาง")
-    see("ออเดอร์", there=False, why="คนส่งต้องเห็นแค่งานส่งกับบัญชี")
+    see("ออเดอร์", there=False, why="คนส่งต้องเห็นแค่งานส่ง แชท กับบัญชี")
     shot("33-jobs")
+    # แชทของคนส่ง: แท็บของตัวเอง เห็นเฉพาะลูกค้าของงานที่ร้านมอบให้ บอกว่าใครพิมพ์ล่าสุด
+    press("แชท", exact=True, last=True)
+    see("คุยได้เฉพาะลูกค้าของงานที่ร้านมอบให้คุณ")
+    shot("33b-job-chats")
+    open_page("orders", "shop5")
+    # ส่งถึงแล้ว: ถามรูปก่อนจบงาน ไม่ถ่ายก็จบได้ (ไม่กดจบ เพราะหน้าถัดไปยังใช้งานนี้)
+    press("ส่งถึงแล้ว", scroll=True)
+    see("จบงานโดยไม่มีรูป")
+    see("เลือกจากเครื่อง")
+    shot("33c-deliver-photo")
+    open_page("orders", "shop5")
     press("กำลังส่ง")
     see("เปิดแอปแผนที่")
     time.sleep(3)
@@ -229,6 +266,13 @@ def staff():
     open_page("more", "shop5")
     see("ออกจากร้านนี้")
     shot("36-courier-me")
+    down("ลบบัญชี")
+    press("ลบบัญชี", exact=True)
+    see("พิมพ์ \"ลบบัญชี\" เพื่อยืนยัน")
+    shot("36b-delete")
+    open_page("blocked")
+    see("ลูกค้าที่บล็อก")
+    shot("36c-blocked")
 
 
 def many():

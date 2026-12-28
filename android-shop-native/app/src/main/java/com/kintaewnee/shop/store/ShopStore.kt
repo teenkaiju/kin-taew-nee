@@ -4,17 +4,20 @@ import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.kintaewnee.shop.ui.openWords
+import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.ApiError
 import com.kintaewnee.shop.api.Badges
+import com.kintaewnee.shop.api.ChatSocket
 import com.kintaewnee.shop.api.Courier
 import com.kintaewnee.shop.api.CouriersResponse
+import com.kintaewnee.shop.api.DeliveryJob
 import com.kintaewnee.shop.api.DoneResponse
 import com.kintaewnee.shop.api.MyShop
 import com.kintaewnee.shop.api.OrderStats
 import com.kintaewnee.shop.api.OrdersResponse
 import com.kintaewnee.shop.api.Role
+import com.kintaewnee.shop.api.ShopAsk
 import com.kintaewnee.shop.api.ShopOrder
 import com.kintaewnee.shop.api.ShopResponse
 import com.kintaewnee.shop.api.ShopSaved
@@ -23,12 +26,15 @@ import com.kintaewnee.shop.auth.quiet
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.nowSec
+import com.kintaewnee.shop.ui.openWords
 import com.kintaewnee.shop.ui.theme.b
 import com.kintaewnee.shop.userMessage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /** ข้อมูลร้านและออเดอร์ที่ใช้ร่วมกันทั้งแอป (เหมือน ios-shop/KinTaewNeeShop/Store/ShopStore.swift)
  *  - หน้าออเดอร์เปิดอยู่: ดึงทุก 5 วินาที · หน้าแชท: ทุก 8 วินาที · หน้าอื่น: ถามแค่ตัวเลขทุก 15 วินาที (เท่าเว็บร้าน)
@@ -54,6 +60,9 @@ class ShopStore {
         private set
     /** มีแชทแต่ไม่อยู่หน้าออเดอร์ (ยังไม่จ่าย ยกเลิก หรือจบเกิน 6 ชม.) · ขึ้นเฉพาะเมนูแชท */
     var chats by mutableStateOf<List<ShopOrder>>(emptyList())
+        private set
+    /** ลูกค้าถามก่อนสั่ง */
+    var asks by mutableStateOf<List<ShopAsk>>(emptyList())
         private set
     /** ทุกแชทในเมนูแชท (null = ยังโหลดไม่เสร็จ) */
     val chatOrders: List<ShopOrder>? get() = orders?.plus(chats)
@@ -98,8 +107,28 @@ class ShopStore {
     private var misses = 0
     private var lastContact = nowSec()
 
-    /** พนักงานส่ง: งานที่ยังส่งไม่เสร็จ (หน้างานส่งเป็นคนบอก) */
+    /** พนักงานส่ง: งานที่ยังส่งไม่เสร็จ และข้อความจากลูกค้าที่ยังไม่อ่าน */
     var activeJobs by mutableStateOf(0)
+        private set
+    var jobsUnread by mutableStateOf(0)
+        private set
+    private var jobsSeen = false
+
+    /** หน้างานส่งและแท็บแชทของคนส่งเป็นคนบอก */
+    fun show(jobs: List<DeliveryJob>) {
+        activeJobs = jobs.count { it.active }
+        val unread = jobs.sumOf { it.chatUnread }
+        // เปิดแอปมาเจอของค้างไม่ต้องดัง ดังเฉพาะข้อความที่เพิ่งเข้า
+        if (jobsSeen && unread > jobsUnread) Chime.play(Chime.Name.Chat)
+        jobsSeen = true
+        jobsUnread = unread
+    }
+
+    /** สายสดของร้าน (docs/CHAT-REALTIME.md) · เปลี่ยนทุกครั้งที่ร้านมีของใหม่ หน้าที่โหลดเองใช้ OnShopLive */
+    var liveTick by mutableStateOf(0)
+        private set
+    private val live = ChatSocket(App.scope)
+    private var gather: Job? = null
 
     /** ใช้ถ่ายภาพหน้าจออัตโนมัติ (debug เท่านั้น) */
     var testNewOrder = false
@@ -143,6 +172,9 @@ class ShopStore {
         shop = null
         orders = null
         chats = emptyList()
+        asks = emptyList()
+        jobsUnread = 0
+        jobsSeen = false
         doneDay = null
         stats = null
         walkins = emptyList()
@@ -186,20 +218,36 @@ class ShopStore {
     suspend fun pollLoop() {
         var lastOrders = 0L
         var lastBadges = 0L
-        while (currentCoroutineContext().isActive) {
+        live.onSignal = { if (it == ChatSocket.Signal.Changed) changed() }
+        try { while (currentCoroutineContext().isActive) {
+            if (shop?.approved == true) live.start("/shop/live/ws")
             if (shop?.approved == true && role != Role.Delivery) {
-                val now = android.os.SystemClock.elapsedRealtime()
-                val every = if (watch == Watch.Orders) 5000 else 8000
+                val now = SystemClock.elapsedRealtime()
+                // มีสายสด: ถามซ้ำแค่กันพลาด (ร้านเปิดแท็บเล็ตทิ้งไว้ทั้งวัน ประหยัดโควตา)
+                val every = if (live.connected) 60_000 else if (watch == Watch.Orders) 5000 else 8000
                 if (watch != Watch.Badges && now - lastOrders >= every - 300) {
                     lastOrders = now
                     loadOrders()
                 }
-                if (now - lastBadges >= 15000) {
+                if (now - lastBadges >= if (live.connected) 60_000 else 15_000) {
                     lastBadges = now
                     loadBadges()
                 }
             }
             delay(1000)
+        } } finally { live.stop() }
+    }
+
+    /** สายสดบอกว่าร้านมีของใหม่ (ออเดอร์ แชท งานส่ง เมนู) · สัญญาณติดกันรวมเป็นรอบเดียว */
+    private fun changed() {
+        gather?.cancel()
+        gather = App.scope.launch {
+            delay(150)
+            liveTick++
+            if (role == Role.Delivery) return@launch
+            // รอบที่วิ่งอยู่อาจเก่ากว่าสัญญาณนี้ รอให้จบแล้วดึงใหม่
+            resync()
+            loadBadges()
         }
     }
 
@@ -210,7 +258,7 @@ class ShopStore {
             val r: OrdersResponse = Api.get("/shop/orders")
             connected()
             val waiting = r.orders.filter { it.status == "slip_review" }.map { it.id }.toSet()
-            val unread = (r.orders + r.chats).sumOf { it.unread }
+            val unread = (r.orders + r.chats).sumOf { it.unread } + r.asks.sumOf { it.unread }
             val late = dueReminders(r.orders)
             remindedAt = remindedAt.filterKeys { it in waiting } + late.associateWith { System.currentTimeMillis() / 1000 }
             // ออเดอร์ใหม่รอตรวจสลิป = ดัง 3 รอบ · รอนาน = เสียงเร่ง · ข้อความแชทใหม่ = ดังครั้งเดียว
@@ -239,6 +287,7 @@ class ShopStore {
             incoming = incoming intersect waiting
             orders = r.orders
             chats = r.chats
+            asks = r.asks
             stats = r.stats
             walkins = r.walkins.orEmpty()
             newOrders = waiting.size
@@ -318,10 +367,10 @@ class ShopStore {
         connected()
         // อยู่หน้าอื่น: มีออเดอร์ใหม่เข้า → ไปดึงรายการมา (เสียงและข้อความดังจากที่เดียวกัน)
         // หรือมีออเดอร์ที่ถึงเวลาเตือนซ้ำ
-        if (watch == Watch.Badges && (b.newOrders > newOrders || b.chatUnread > chatUnread || (b.newOrders > 0 && dueReminders(orders.orEmpty()).isNotEmpty()))) loadOrders()
+        if (watch == Watch.Badges && (b.newOrders > newOrders || b.talk > chatUnread || (b.newOrders > 0 && dueReminders(orders.orEmpty()).isNotEmpty()))) loadOrders()
         if (watch == Watch.Badges) {
             newOrders = b.newOrders
-            chatUnread = b.chatUnread
+            chatUnread = b.talk
         }
         supportUnread = b.supportUnread
         refundsPending = b.refundsPending
@@ -382,7 +431,18 @@ class ShopStore {
         fun read(list: List<ShopOrder>) = list.map { if (it.id == id) it.copy(chatUnread = 0) else it }
         orders = orders?.let(::read)
         chats = read(chats)
-        val unread = chatOrders.orEmpty().sumOf { it.unread }
+        recount()
+    }
+
+    /** เปิดห้องถามก่อนสั่งแล้ว: ตัวเลขยังไม่อ่านหายทันที */
+    fun askRead(id: String) {
+        if (asks.none { it.id == id && it.unread > 0 }) return
+        asks = asks.map { if (it.id == id) it.copy(unread = 0) else it }
+        recount()
+    }
+
+    private fun recount() {
+        val unread = chatOrders.orEmpty().sumOf { it.unread } + asks.sumOf { it.unread }
         chatUnread = unread
         seenUnread = unread
     }

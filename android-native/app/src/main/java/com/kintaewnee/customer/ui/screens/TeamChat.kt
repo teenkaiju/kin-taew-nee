@@ -1,7 +1,6 @@
 package com.kintaewnee.customer.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -44,15 +42,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
+import coil.ImageLoader
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.HelpTopic
@@ -61,9 +58,9 @@ import com.kintaewnee.customer.api.TeamChatResponse
 import com.kintaewnee.customer.api.TeamMessage
 import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.components.ErrorBanner
-import com.kintaewnee.customer.ui.components.LoginRequired
 import com.kintaewnee.customer.ui.components.Loading
 import com.kintaewnee.customer.ui.components.LocalScreen
+import com.kintaewnee.customer.ui.components.LoginRequired
 import com.kintaewnee.customer.ui.components.NoteChip
 import com.kintaewnee.customer.ui.components.PhoneBar
 import com.kintaewnee.customer.ui.components.Pinto
@@ -74,12 +71,11 @@ import com.kintaewnee.customer.ui.theme.KType
 import com.kintaewnee.customer.ui.theme.medium
 import com.kintaewnee.customer.ui.timeText
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 const val TEAM_NAME = "ทีมงานกินแถวนี้"
 
-/** แชทกับทีมงานกินแถวนี้ (/team-chat): เมนูช่วยเหลือก่อนคุย ให้ดาวหลังปิดเคส เก็บ 90 วัน · เปิดอยู่ดึงซ้ำทุก 8 วินาที · คู่กับ TeamChatPage.tsx และ TeamChatView.swift */
+/** แชทกับทีมงานกินแถวนี้ (/team-chat): เมนูช่วยเหลือก่อนคุย ให้ดาวหลังปิดเคส ลบเอง 48 ชม. หลังปิด · ข้อความใหม่ขึ้นทันทีผ่านสายสด · คู่กับ TeamChatPage.tsx และ TeamChatView.swift */
 @Composable
 fun TeamChatScreen(about: String? = null) {
     val c = K.colors
@@ -87,7 +83,8 @@ fun TeamChatScreen(about: String? = null) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val listState = rememberLazyListState()
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val ctx = LocalContext.current
+    val photos = remember { ImageLoader.Builder(ctx).okHttpClient(Api.authedHttp).build() }
     val me by AppState.session.me.collectAsState()
     val userId = me?.user?.id
     var messages by remember { mutableStateOf<List<TeamMessage>?>(null) }
@@ -102,6 +99,8 @@ fun TeamChatScreen(about: String? = null) {
     var error by remember { mutableStateOf<String?>(null) }
     // ข้อความล่าสุดของทีมงานที่เห็นแล้ว (null = เพิ่งเปิดห้อง ยังไม่ดัง)
     var heard by remember { mutableStateOf<String?>(null) }
+    var peerSeen by remember { mutableStateOf(0L) }
+    var viewing by remember { mutableStateOf<String?>(null) }
 
     suspend fun load() {
         try {
@@ -109,6 +108,7 @@ fun TeamChatScreen(about: String? = null) {
             val list = r.messages
             help = r.help
             kase = r.kase
+            peerSeen = r.peerSeenAt ?: 0
             if (r.kase?.open == true) topic = null
             val newest = list.lastOrNull { !it.mine }?.id.orEmpty()
             if (heard != null && newest.isNotEmpty() && newest != heard) Sounds.play(Sounds.Name.Chat)
@@ -144,10 +144,16 @@ fun TeamChatScreen(about: String? = null) {
         }
     }
 
-    LaunchedEffect(userId) {
-        if (userId != null) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { load(); delay(8000) } }
+    fun clearChat() {
+        if (busy) return
+        scope.launch {
+            busy = true
+            try { Api.delete("/team-chat/chat"); error = null; load() } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message } finally { busy = false }
+        }
     }
-    LaunchedEffect(messages?.size) {
+
+    val typing = rememberLiveRoom(if (userId == null) null else "/team-chat/ws", text) { load() }
+    LaunchedEffect(messages?.size, typing) {
         val n = messages?.size ?: 0
         // มีเมนูช่วยเหลือหรือช่องให้ดาวต่อท้าย: ให้เห็นอันนั้น
         if (n > 0) listState.animateScrollToItem(if (kase?.open == false) n else n - 1)
@@ -155,6 +161,7 @@ fun TeamChatScreen(about: String? = null) {
     // ออกจากห้องแล้วให้ตัวเลขยังไม่อ่านในแท็บอัปเดต
     DisposableEffect(Unit) { onDispose { AppState.scope.launch { AppState.session.reload() } } }
 
+    viewing?.let { id -> PhotoViewer(Api.url("/team-chat/photos/$id"), photos, "รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้") { viewing = null } }
     Column(Modifier.fillMaxSize().background(c.bgSoft).imePadding()) {
         if (phone) PhoneBar(TEAM_NAME, backAction()) else TopBar(TEAM_NAME, onBack = backAction())
         if (userId == null) { LoginRequired("ยังไม่ได้เข้าสู่ระบบ", "เข้าสู่ระบบเพื่อแชทกับทีมงาน"); return@Column }
@@ -163,17 +170,27 @@ fun TeamChatScreen(about: String? = null) {
             if (list == null) { if (error == null) Loading(Modifier.padding(top = 80.dp)) }
             else if (list.isEmpty() && !asking) Column(Modifier.padding(start = 32.dp, end = 32.dp, top = 48.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
                 Pinto(64.dp, ink = c.brand)
-                Text("มีปัญหาหรือสงสัยอะไร พิมพ์บอกได้เลย\nทีมงานตอบแล้วจะมีแจ้งเตือน · เก็บข้อความไว้ 90 วัน", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center)
+                Text("มีปัญหาหรือสงสัยอะไร พิมพ์บอกได้เลย\nทีมงานตอบแล้วจะมีแจ้งเตือน · แชทลบเอง 48 ชม. หลังปิดเคส", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center)
             }
-            else LazyColumn(Modifier.fillMaxSize(), listState, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            else LazyColumn(Modifier.fillMaxSize(), listState, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val marks = receiptMarks(list.filter { it.kind != "system" }, { it.id }, { it.mine }) { peerSeen >= it.createdAt }
                 itemsIndexed(list, key = { _, m -> m.id }) { i, m ->
-                    Column {
+                    val next = list.getOrNull(i + 1)?.takeIf { it.kind != "system" }
+                    val joined = m.kind != "system" && marks[m.id] == null && next != null && sameGroup(m.mine, m.createdAt, next.mine, next.createdAt)
+                    Column(Modifier.padding(bottom = if (joined) 0.dp else 8.dp)) {
                         if (i == 0 || !sameDay(list[i - 1].createdAt, m.createdAt)) DayDivider(m.createdAt)
                         if (m.kind == "system") Text("${m.body} · ${timeText(m.createdAt)}", style = KType.caption, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                        else TeamBubble(m, phone)
+                        else if (m.kind == "image") Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(Modifier.clickable(onClickLabel = "ดูรูปเต็ม", role = Role.Button) { viewing = m.id }) { ChatThumb(Api.url("/team-chat/photos/${m.id}"), photos, "รูปจากทีมงาน") }
+                            Text(timeText(m.createdAt), style = KType.caption, color = c.muted)
+                        }
+                        else SayBubble(if (m.kind == "unsent") "ยกเลิกข้อความแล้ว" else m.body, m.mine, if (joined) null else (if (m.mine) "" else m.authorName?.let { "$it · " }.orEmpty()) + timeText(m.createdAt), marks[m.id], faint = m.kind == "unsent")
                     }
                 }
+                if (typing && !asking) item(key = "typing") { TypingBubble(TEAM_NAME) }
                 val k = kase
+                val gone = k?.takeIf { !it.open && list.isNotEmpty() }?.deletesAt
+                if (gone != null) item(key = "closed") { ClosedChatRow(gone, busy) { clearChat() } }
                 if (k != null && !k.open && (k.canRate || k.stars != null)) item(key = "rate${k.no}") { RateCase(k, busy) { stars, note -> rate(k.no, stars, note) } }
                 val topics = help
                 if (asking && topics != null) item(key = "help") { HelpMenu(topics) { topic = it } }
@@ -197,23 +214,6 @@ fun TeamChatScreen(about: String? = null) {
                     Alignment.Center,
                 ) { Icon(Icons.Filled.ArrowUpward, "ส่งข้อความ", tint = Color.White) }
             }
-        }
-    }
-}
-
-/** เหมือนห้องแชทร้าน: มือถือข้อความเราสีส้ม จอกว้างสีเข้ม */
-@Composable
-private fun TeamBubble(m: TeamMessage, phone: Boolean) {
-    val c = K.colors
-    val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (m.mine) 18.dp else 4.dp, bottomEnd = if (m.mine) 4.dp else 18.dp)
-    Row(Modifier.fillMaxWidth(), if (m.mine) Arrangement.End else Arrangement.Start) {
-        Column(Modifier.widthIn(max = 300.dp), horizontalAlignment = if (m.mine) Alignment.End else Alignment.Start) {
-            Text(
-                m.body, style = KType.body, color = if (!m.mine) c.ink else if (phone) Color.White else c.onInk,
-                modifier = Modifier.clip(shape).background(if (!m.mine) c.surface else if (phone) c.brand else c.ink).then(if (m.mine || phone) Modifier else Modifier.border(1.dp, c.line, shape))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            )
-            Text((if (m.mine) "" else m.authorName?.let { "$it · " }.orEmpty()) + timeText(m.createdAt), style = KType.caption, color = c.muted, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

@@ -52,6 +52,7 @@ import com.kintaewnee.shop.ui.components.Ic
 import com.kintaewnee.shop.ui.components.LocalListPane
 import com.kintaewnee.shop.ui.components.SecondaryButton
 import com.kintaewnee.shop.ui.components.T
+import com.kintaewnee.shop.ui.components.TextBtn
 import com.kintaewnee.shop.ui.components.rememberOpen
 import com.kintaewnee.shop.ui.nowSec
 import com.kintaewnee.shop.ui.tap
@@ -141,6 +142,7 @@ fun AccountCard() {
         SecondaryButton("ออกจากระบบ") {
             ask = Ask("ออกจากระบบ?", "ออเดอร์ใหม่จะไม่เตือนในเครื่องนี้จนกว่าจะเข้าใหม่", "ออกจากระบบ") { launchApp { App.session.logout() } }
         }
+        TextBtn("ลบบัญชี", color = K.colors.bad) { App.router.push(Route.DeleteAccount) }
         T("เวอร์ชัน ${BuildConfig.VERSION_NAME}", KType.caption, K.colors.muted)
     }
     AskDialog(ask) { ask = null }

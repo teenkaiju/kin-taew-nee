@@ -1,0 +1,233 @@
+package com.kintaewnee.customer.ui.screens
+
+import com.kintaewnee.customer.ui.components.Pinto
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.kintaewnee.customer.AppState
+import com.kintaewnee.customer.api.Api
+import com.kintaewnee.customer.api.AskResponse
+import com.kintaewnee.customer.store.Safety
+import com.kintaewnee.customer.store.Sounds
+import com.kintaewnee.customer.ui.LocalNav
+import com.kintaewnee.customer.ui.components.ConfirmDialog
+import com.kintaewnee.customer.ui.components.ErrorBanner
+import com.kintaewnee.customer.ui.components.InfoDialog
+import com.kintaewnee.customer.ui.components.Loading
+import com.kintaewnee.customer.ui.components.LocalScreen
+import com.kintaewnee.customer.ui.components.LoginRequired
+import com.kintaewnee.customer.ui.components.NoteChip
+import com.kintaewnee.customer.ui.components.PhoneBar
+import com.kintaewnee.customer.ui.components.TopBar
+import com.kintaewnee.customer.ui.components.backAction
+import com.kintaewnee.customer.ui.theme.K
+import com.kintaewnee.customer.ui.theme.KType
+import com.kintaewnee.customer.ui.timeText
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+private val askQuick = listOf("วันนี้เปิดถึงกี่โมง", "มีที่นั่งไหม", "รอนานไหม")
+
+/** ถามร้านก่อนสั่ง (ไม่ผูกออเดอร์): ร้านเห็นแค่ชื่อเล่น · เงียบ 3 วันลบเอง · คู่กับ AskView.swift และ AskPage.tsx */
+@Composable
+fun AskScreen(shopId: String) {
+    val c = K.colors
+    val nav = LocalNav.current
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val listState = rememberLazyListState()
+    val me by AppState.session.me.collectAsState()
+    val userId = me?.user?.id
+    var data by remember { mutableStateOf<AskResponse?>(null) }
+    var text by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    // ข้อความล่าสุดของร้านที่เห็นแล้ว (null = เพิ่งเปิดห้อง ยังไม่ดัง)
+    var heard by remember { mutableStateOf<String?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    var confirmBlock by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf(false) }
+    var reported by remember { mutableStateOf(false) }
+
+    suspend fun load() {
+        try {
+            val r = Api.get<AskResponse>("/shops/$shopId/ask")
+            val newest = r.messages.lastOrNull { !it.mine }?.id.orEmpty()
+            if (heard != null && newest.isNotEmpty() && newest != heard) Sounds.play(Sounds.Name.Chat)
+            heard = newest
+            data = r
+            error = null
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { if (data == null) error = e.message }
+    }
+
+    /** ทำคำสั่งแล้วโหลดใหม่ */
+    fun act(done: () -> Unit = {}, work: suspend () -> Unit) {
+        if (busy) return
+        scope.launch {
+            busy = true
+            try {
+                work()
+                error = null
+                done()
+                load()
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message } finally { busy = false }
+        }
+    }
+    fun send(raw: String) {
+        val body = raw.trim()
+        if (body.isEmpty()) return
+        act({
+            text = ""
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }) { Api.postUnit("/shops/$shopId/ask", mapOf("body" to body)) }
+    }
+
+    val typing = rememberLiveRoom(if (userId == null) null else "/shops/$shopId/ask/ws", text) { load() }
+    val d = data
+    LaunchedEffect(d?.messages?.size, typing) {
+        val n = listState.layoutInfo.totalItemsCount
+        if (n > 0) listState.animateScrollToItem(n - 1)
+    }
+    // ออกจากห้องแล้วให้ตัวเลขยังไม่อ่านในแท็บอัปเดต
+    DisposableEffect(Unit) { onDispose { AppState.scope.launch { AppState.session.reload() } } }
+
+    val name = d?.shop?.name ?: "ถามร้าน"
+    val sub = "ถามก่อนสั่ง" + (d?.let { if (it.shop.open) " · ร้านเปิดอยู่" else " · ร้านปิดอยู่" } ?: "")
+    val tools: @Composable RowScope.() -> Unit = {
+        if (d != null) Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "ตัวเลือกแชท", tint = c.ink) }
+            DropdownMenu(menu, { menu = false }) {
+                if (d.messages.isNotEmpty()) {
+                    DropdownMenuItem(text = { Text("แจ้งข้อความไม่เหมาะสม") }, onClick = { menu = false; reporting = true })
+                    DropdownMenuItem(text = { Text("ลบแชท", color = c.bad) }, onClick = { menu = false; confirmDelete = true })
+                }
+                if (d.blocked) DropdownMenuItem(text = { Text("เลิกบล็อกร้านนี้") }, onClick = { menu = false; act { Safety.unblock(shopId) } })
+                else DropdownMenuItem(text = { Text("บล็อกร้านนี้", color = c.bad) }, onClick = { menu = false; confirmBlock = true })
+            }
+        }
+    }
+    Column(Modifier.fillMaxSize().background(c.bgSoft).imePadding()) {
+        if (LocalScreen.current.wide) TopBar(name, onBack = backAction(), actions = tools) else PhoneBar(name, backAction(), sub, actions = tools)
+        if (userId == null) { LoginRequired("ยังไม่ได้เข้าสู่ระบบ", "เข้าสู่ระบบเพื่อถามร้าน"); return@Column }
+        Box(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter) {
+            if (d == null) { if (error == null) Loading(Modifier.padding(top = 80.dp)) }
+            else if (d.messages.isEmpty()) Column(Modifier.padding(start = 32.dp, end = 32.dp, top = 48.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+                Pinto(64.dp, ink = c.brand)
+                Text("ถามอะไรร้านก็ได้ก่อนสั่ง\nร้านเห็นแค่ชื่อเล่น · แชทลบเองเมื่อเงียบ 3 วัน", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center)
+            }
+            else LazyColumn(Modifier.fillMaxSize(), listState, PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val marks = receiptMarks(d.messages, { it.id }, { it.mine }) { d.peerSeenAt >= it.createdAt }
+                itemsIndexed(d.messages, key = { _, m -> m.id }) { i, m ->
+                    val next = d.messages.getOrNull(i + 1)
+                    val joined = marks[m.id] == null && next != null && sameGroup(m.mine, m.createdAt, next.mine, next.createdAt)
+                    Column(Modifier.padding(bottom = if (joined) 0.dp else 8.dp)) {
+                        if (i == 0 || !sameDay(d.messages[i - 1].createdAt, m.createdAt)) DayDivider(m.createdAt)
+                        SayBubble(m.body, m.mine, if (joined) null else (if (m.auto) "ข้อความอัตโนมัติ · " else "") + timeText(m.createdAt), marks[m.id])
+                    }
+                }
+                if (typing) item(key = "typing") { TypingBubble(name) }
+            }
+        }
+        if (d == null) { Box(Modifier.navigationBarsPadding()) { ErrorBanner(error) }; return@Column }
+        Column(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+            ErrorBanner(error, Modifier.padding(horizontal = 16.dp))
+            if (d.blocked) {
+                Text("คุณบล็อกร้านนี้อยู่ เลิกบล็อกก่อนจึงจะคุยได้", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(16.dp))
+                return@Column
+            }
+            if (d.messages.isEmpty() && text.isEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+                askQuick.forEach { q -> NoteChip(q, on = false, enabled = !busy) { send(q) } }
+            }
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BasicTextField(
+                    value = text, onValueChange = { text = it.take(500) }, textStyle = KType.body.copy(color = c.ink), maxLines = 4, cursorBrush = SolidColor(c.brand),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(c.fill).padding(horizontal = 16.dp, vertical = 12.dp).semantics { contentDescription = "พิมพ์ข้อความถึงร้าน" },
+                    decorationBox = { inner ->
+                        if (text.isEmpty()) Text("พิมพ์ข้อความถึงร้าน", style = KType.body, color = c.muted)
+                        inner()
+                    },
+                )
+                val canSend = !busy && text.isNotBlank()
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).background(if (canSend) c.brand else c.muted.copy(alpha = 0.5f)).clickable(enabled = canSend, role = Role.Button) { send(text) },
+                    Alignment.Center,
+                ) { Icon(Icons.Filled.ArrowUpward, "ส่งข้อความ", tint = Color.White) }
+            }
+        }
+    }
+    if (confirmDelete) DeleteChatDialog("/shops/$shopId/ask", name, { confirmDelete = false }) { nav.popBackStack() }
+    if (confirmBlock) ConfirmDialog(
+        "บล็อก$name?", "ร้านนี้ส่งข้อความหาคุณไม่ได้ และจะไม่ขึ้นในหน้าแรก เลิกบล็อกได้ที่ บัญชี", "บล็อกร้านนี้",
+        onConfirm = { act { Safety.block(shopId) } }, onDismiss = { confirmBlock = false },
+    )
+    if (reporting) AlertDialog(
+        onDismissRequest = { reporting = false }, containerColor = c.surface,
+        title = { Text("แจ้งข้อความไม่เหมาะสม", style = KType.headline, color = c.ink) },
+        text = {
+            Column {
+                Text("ทีมงานจะเห็นข้อความล่าสุดในห้องนี้ ร้านไม่รู้ว่าใครแจ้ง", style = KType.subheadline, color = c.muted)
+                Safety.reasons.forEach { r ->
+                    TextButton(onClick = {
+                        reporting = false
+                        act({ reported = true }) { Api.postUnit("/shops/$shopId/ask/report", mapOf("reason" to r)) }
+                    }) { Text(r, style = KType.body, color = c.ink, modifier = Modifier.fillMaxWidth()) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { reporting = false }) { Text("ยกเลิก", color = c.ink, style = KType.callout) } },
+    )
+    if (reported) InfoDialog("ส่งเรื่องแล้ว", "ขอบคุณที่แจ้ง ผู้ดูแลจะตรวจข้อความนี้") { reported = false }
+}

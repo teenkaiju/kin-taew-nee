@@ -26,6 +26,10 @@ sealed interface Route {
     data object Support : Route
     data object ChatSettings : Route
     data class Chat(val orderId: String) : Route
+    /** ลูกค้าถามก่อนสั่ง */
+    data class Ask(val id: String) : Route
+    data object Blocked : Route
+    data object DeleteAccount : Route
     /** จอกว้าง: คืนเงินทีละรายการ · บัญชี เสียง และหน้าจอ */
     data class Refund(val id: String) : Route
     data object Account : Route
@@ -113,6 +117,8 @@ class Router {
     fun open(url: String) {
         val chat = Regex("[?&]chat=([^&#]+)").find(url)?.groupValues?.get(1)
         if (chat != null) return show(Tab.Chat, Route.Chat(chat))
+        val ask = Regex("[?&]ask=([^&#]+)").find(url)?.groupValues?.get(1)
+        if (ask != null) return show(Tab.Chat, Route.Ask(ask))
         when (url.substringBefore('?').substringBefore('#').trimEnd('/').substringAfterLast('/')) {
             "chat" -> show(Tab.Chat)
             "menu" -> show(Tab.Menu)
@@ -130,6 +136,8 @@ class Router {
             "settings" -> show(Tab.More, Route.Settings)
             "holidays" -> show(Tab.More, Route.Holidays)
             "tables" -> show(Tab.More, Route.Tables)
+            "blocked" -> show(Tab.More, Route.Blocked)
+            "delete" -> show(Tab.More, Route.DeleteAccount)
             "notifications" -> show(Tab.Alerts)
             else -> show(Tab.Home)
         }

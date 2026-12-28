@@ -12,6 +12,7 @@ import com.kintaewnee.shop.api.Me
 import com.kintaewnee.shop.api.TokenPair
 import com.kintaewnee.shop.ui.components.LoaderCache
 import com.kintaewnee.shop.userMessage
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -20,7 +21,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.IOException
 
 /** สถานะผู้ใช้ทั้งแอป (เหมือน src/app/session.tsx) · อ่านจาก GET /me */
 class Session {
@@ -179,6 +179,16 @@ class Session {
 
     suspend fun logout() {
         quiet { Api.run("POST", "/auth/app/logout") }
+        Api.tokens.clear()
+        LoaderCache.clear()
+        App.router.reset()
+        intent = ""
+        me = Me()
+    }
+
+    /** ลบบัญชีถาวร (เจ้าของ = ปิดร้านด้วย) แล้วล้างข้อมูลในเครื่อง */
+    suspend fun deleteAccount() {
+        Api.run("DELETE", "/account?with_shop=1")
         Api.tokens.clear()
         LoaderCache.clear()
         App.router.reset()

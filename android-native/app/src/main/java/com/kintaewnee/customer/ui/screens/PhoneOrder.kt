@@ -128,7 +128,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // หน้าออเดอร์บนมือถือ: จ่ายเงิน (M-Pay) · ติดตาม (M-Track) · พร้อมรับ (M-Ready) · ให้คะแนน (M-Review)
-// การโหลดและการอัปเดตทุก 6 วินาทีอยู่ใน OrderScreen · เหมือน iOS Views/PhoneOrder.swift
+// การโหลดและสายสดอยู่ใน OrderScreen · เหมือน iOS Views/PhoneOrder.swift
 
 @Composable
 fun PhoneOrder(d: OrderDetail?, id: String, now: Long, error: String?, reload: suspend () -> Unit, onCancel: () -> Unit) {
@@ -182,6 +182,7 @@ private fun ColumnScope.Track(d: OrderDetail, id: String, now: Long, error: Stri
     PintoPull(reload, Modifier.weight(1f).fillMaxWidth()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
             if (refunding) RefundBlock(d) { scope.launch { reload() } } else Hero(d, now)
+            o.deliveredPhoto?.let { DeliveredPhoto(id, it) }
             SlipNotices(d, onCancel)
             if (!refunding && o.status != "cancelled" && o.status != "rejected") OrderSteps(o)
             if (o.status == "completed") ReviewRow(id, d.shop.name, reviewing) { reviewing = true }
@@ -257,7 +258,7 @@ private fun Hero(d: OrderDetail, now: Long) {
     val bad = o.status == "cancelled" || o.status == "rejected"
     Column(Modifier.fillMaxWidth().clip(shape).background(c.surface).padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 22.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
         Pinto(if (bad) 120.dp else 210.dp, Modifier.padding(bottom = 12.dp), pintoTiers(o.status), ink = if (bad) c.muted else c.ink)
-        Text(OrderWords.title(o.status, o.method), style = KType.title.copy(fontSize = 26.sp, lineHeight = 34.sp), color = if (bad) c.bad else c.ink, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+        Text(if (o.status == "delivering" && o.arrivedAt != null) "คนส่งมาถึงแล้ว" else OrderWords.title(o.status, o.method), style = KType.title.copy(fontSize = 26.sp, lineHeight = 34.sp), color = if (bad) c.bad else c.ink, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
         heroLines(d, now).forEach { Text(it, style = KType.body, color = c.muted, textAlign = TextAlign.Center) }
         if (o.pickupCode != null && (o.status == "preparing" || o.status == "slip_review")) Text("รหัสรับ ${o.pickupCode}", style = KType.headline, color = c.ink)
         o.rejectReason?.takeIf { it.isNotBlank() }?.let { NoteBox("เหตุผลจากร้าน: $it", Tone.Warn) }
@@ -277,7 +278,8 @@ private fun heroLines(d: OrderDetail, now: Long): List<String> {
             }
             "preparing", "delivering" -> {
                 val w = q?.waitMin ?: 0
-                if (o.pickupAt != null) add("นัดรับ ${timeText(o.pickupAt)} น.")
+                if (o.status == "delivering" && o.arrivedAt != null) add("ออกมารับได้เลย")
+                else if (o.pickupAt != null) add("นัดรับ ${timeText(o.pickupAt)} น.")
                 else if (w > 0) add("อีกราว $w นาที ${if (o.status == "delivering" || o.method == "delivery") "ถึงราว" else "พร้อมราว"} ${timeText(now + w * 60)} น.")
             }
             "completed" -> add("ขอบคุณที่สั่งกับเรา")

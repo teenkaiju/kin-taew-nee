@@ -25,10 +25,12 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PersonOutline
@@ -178,6 +180,8 @@ fun PhoneMore() {
                 PhoneLine()
                 row(Route.Problems, Icons.Filled.ReportProblem, "ลูกค้าแจ้งปัญหา", null, false)
                 PhoneLine()
+                row(Route.Blocked, Icons.Filled.Block, "ลูกค้าที่บล็อก", null, false)
+                PhoneLine()
                 row(Route.Support, Icons.AutoMirrored.Filled.HelpOutline, "แชทกับแอดมิน", if (store.supportUnread > 0) "${store.supportUnread} ใหม่" else null, store.supportUnread > 0)
                 PhoneLine()
                 row(Route.Account, Icons.Filled.PersonOutline, "บัญชี เสียง และหน้าจอ", null, false)
@@ -262,6 +266,8 @@ private fun Me() {
         PhoneRow("ออกจากระบบ", Icons.AutoMirrored.Filled.Logout, chevron = false) {
             ask = Ask("ออกจากระบบ?", "ออเดอร์ใหม่จะไม่เตือนในเครื่องนี้จนกว่าจะเข้าใหม่", "ออกจากระบบ") { launchApp { session.logout() } }
         }
+        PhoneLine()
+        PhoneRow("ลบบัญชี", Icons.Filled.DeleteOutline) { App.router.push(Route.DeleteAccount) }
     }
     Column(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(8.dp)) {
         TermsLinks()
@@ -605,7 +611,8 @@ fun PhoneReviews() {
                     if (!r.reply.isNullOrEmpty()) Column(Modifier.fillMaxWidth().box(K.colors.bgSoft, 14.dp).padding(horizontal = 13.dp, vertical = 9.dp)) {
                         T("ร้านตอบ", b(13, W7), K.colors.brandDark)
                         T(r.reply, b(14))
-                    } else if (writing == r.orderId) {
+                    } else if (d.canReply == false) Unit
+                    else if (writing == r.orderId) {
                         val focus = remember { FocusRequester() }
                         LaunchedEffect(Unit) { focus.requestFocus() }
                         PlainInput(draft[r.orderId].orEmpty(), { draft[r.orderId] = it.take(300) }, "ตอบลูกค้า ทุกคนเห็น", Modifier.focusRequester(focus), lines = 5)
@@ -626,6 +633,8 @@ fun PhoneReviews() {
                             }
                         }
                     } else PhoneButton("ตอบกลับ", look = Look.Soft, height = 44.dp, size = 15, radius = 22.dp) { writing = r.orderId }
+                    TeamReply(r.teamReply)
+                    ReviewFlag(r.orderId, r.name ?: "ลูกค้า")
                 }
             }
         }

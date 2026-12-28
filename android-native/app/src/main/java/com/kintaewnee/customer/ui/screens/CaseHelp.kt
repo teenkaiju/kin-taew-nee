@@ -47,10 +47,12 @@ import com.kintaewnee.customer.api.TeamCase
 import com.kintaewnee.customer.ui.LocalNav
 import com.kintaewnee.customer.ui.LocalTab
 import com.kintaewnee.customer.ui.Routes
+import com.kintaewnee.customer.ui.components.ConfirmDialog
 import com.kintaewnee.customer.ui.components.Kind
 import com.kintaewnee.customer.ui.components.PillButton
 import com.kintaewnee.customer.ui.components.RowGroup
 import com.kintaewnee.customer.ui.components.RowLine
+import com.kintaewnee.customer.ui.components.TextLink
 import com.kintaewnee.customer.ui.theme.K
 import com.kintaewnee.customer.ui.theme.KType
 import com.kintaewnee.customer.ui.theme.medium
@@ -173,4 +175,16 @@ fun RateCase(k: TeamCase, busy: Boolean, send: (Int, String) -> Unit) {
             PillButton("ส่งคะแนน", { send(stars, note.trim()) }, height = 48.dp, size = 16, enabled = !busy)
         }
     }
+}
+
+/** เคสปิดแล้ว: แชทลบเอง หรือกดลบเองได้เลย */
+@Composable
+fun ClosedChatRow(deletesAt: Long, busy: Boolean, clear: () -> Unit) {
+    val c = K.colors
+    var asking by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Text("เคสนี้ปิดแล้ว · แชทลบเองใน ${maxOf(1L, (deletesAt - System.currentTimeMillis() / 1000 + 3599) / 3600)} ชม.", style = KType.footnote, color = c.muted, modifier = Modifier.weight(1f))
+        TextLink("ลบแชท", { asking = true }, color = c.bad, enabled = !busy)
+    }
+    if (asking) ConfirmDialog("ลบแชทนี้?", "ข้อความหายจากเครื่องของคุณทันที", "ลบแชท", onConfirm = clear, onDismiss = { asking = false })
 }

@@ -134,7 +134,7 @@ private fun Splash() = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(20.dp
 private typealias TabInfo = RailItem
 
 /** แท็บตามบทบาท: จอแคบ = แถบล่าง · จอกว้าง (แท็บเล็ต) = แถบบน แชทกับเพิ่มเติมเป็นสองช่อง ออเดอร์ใหม่และตรวจสลิปขึ้นเต็มจอ
- *  เจ้าของ: ออเดอร์ แชท เมนู แจ้งเตือน เพิ่มเติม · หน้าร้าน: ออเดอร์ แชท ของหมด แจ้งเตือน บัญชี · พนักงานส่ง: งานส่ง แจ้งเตือน บัญชี
+ *  เจ้าของ: ออเดอร์ แชท เมนู แจ้งเตือน เพิ่มเติม · หน้าร้าน: ออเดอร์ แชท ของหมด แจ้งเตือน บัญชี · พนักงานส่ง: งานส่ง แชท แจ้งเตือน บัญชี (จอกว้างแชทอยู่ข้างแผนที่ในหน้างานส่ง)
  *  ร้านรออนุมัติ: สถานะ เมนู เพิ่มเติม */
 @Composable
 private fun ShopTabs() {
@@ -149,7 +149,7 @@ private fun ShopTabs() {
         store.role == Role.Delivery && screen.wide -> listOf(
             TabInfo(Tab.Home, "งานส่งของฉัน", Icons.AutoMirrored.Filled.DirectionsBike, store.activeJobs), alerts, TabInfo(Tab.More, "บัญชี", Icons.Filled.Person),
         )
-        store.role == Role.Delivery -> listOf(TabInfo(Tab.Home, "งานส่ง", Icons.AutoMirrored.Filled.DirectionsBike, store.activeJobs), alerts, TabInfo(Tab.More, "บัญชี", Icons.Filled.Person))
+        store.role == Role.Delivery -> listOf(TabInfo(Tab.Home, "งานส่ง", Icons.AutoMirrored.Filled.DirectionsBike, store.activeJobs), TabInfo(Tab.Chat, "แชท", Icons.Filled.Forum, store.jobsUnread), alerts, TabInfo(Tab.More, "บัญชี", Icons.Filled.Person))
         !shop.approved -> listOf(
             TabInfo(Tab.Home, "สถานะ", Icons.Filled.Description), TabInfo(Tab.Menu, "เมนู", Icons.Filled.Restaurant),
             TabInfo(Tab.More, "เพิ่มเติม", Icons.Filled.MoreHoriz, App.session.unread),
@@ -186,7 +186,7 @@ private fun ShopTabs() {
             Box(Modifier.weight(1f)) { Pages(tab, stack, holder, shop.approved, store.role) }
             // แถบล่างอยู่เฉพาะหน้าแรกของแท็บ · หน้าที่มีปุ่มติดล่างหรือแผนที่เว้นที่ให้แถบนำทางเอง
             if (top == null) PhoneBar(tabs, tab) { router.select(it) }
-            else if (!top.own) Box(Modifier.fillMaxWidth().background(if (top is Route.Chat || top == Route.Support) K.colors.surface else K.colors.bgSoft).navigationBarsPadding())
+            else if (!top.own) Box(Modifier.fillMaxWidth().background(if (top is Route.Chat || top is Route.Ask || top == Route.Support) K.colors.surface else K.colors.bgSoft).navigationBarsPadding())
         }
         AnimatedVisibility(covered, enter = slideInVertically(Motion.move()) { it } + fadeIn(Motion.move()), exit = slideOutVertically(Motion.move()) { it } + fadeOut(Motion.move())) { PhoneIncoming() }
     }
@@ -254,7 +254,7 @@ private fun SplitTab(tab: Tab, stack: List<Route>, holder: SaveableStateHolder, 
 @Composable
 private fun TabRoot(tab: Tab, approved: Boolean, role: Role) = if (LocalScreen.current.wide) WideRoot(tab, approved, role) else when (tab) {
     Tab.Home -> if (role == Role.Delivery) DeliveriesView() else if (!approved) PendingView() else OrdersView()
-    Tab.Chat -> PhoneChats()
+    Tab.Chat -> if (role == Role.Delivery) JobChats() else PhoneChats()
     Tab.Menu -> PhoneMenu(edit = App.store.isOwner)
     Tab.Alerts -> NotificationsPage(root = true)
     Tab.More -> if (!approved && role != Role.Delivery) PendingMore() else if (App.store.isOwner) PhoneMore() else PhoneMe(root = true)
@@ -297,6 +297,9 @@ private fun RouteView(r: Route) {
         Route.Support -> SupportPage()
         Route.ChatSettings -> ChatSettingsPage()
         is Route.Chat -> ChatRoom(r.orderId)
+        is Route.Ask -> AskRoom(r.id)
+        Route.Blocked -> BlockedPage()
+        Route.DeleteAccount -> DeleteAccountPage()
     }
 }
 

@@ -60,6 +60,8 @@ import com.kintaewnee.shop.api.SupportMessage
 import com.kintaewnee.shop.store.Toast
 import com.kintaewnee.shop.ui.BKK
 import com.kintaewnee.shop.ui.Labels
+import com.kintaewnee.shop.ui.components.Ask
+import com.kintaewnee.shop.ui.components.AskDialog
 import com.kintaewnee.shop.ui.components.Card
 import com.kintaewnee.shop.ui.components.Chip
 import com.kintaewnee.shop.ui.components.Field
@@ -75,6 +77,7 @@ import com.kintaewnee.shop.ui.components.Stars
 import com.kintaewnee.shop.ui.components.T
 import com.kintaewnee.shop.ui.components.TextBtn
 import com.kintaewnee.shop.ui.components.rememberPhotoPicker
+import com.kintaewnee.shop.ui.nowSec
 import com.kintaewnee.shop.ui.tap
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.KType
@@ -192,6 +195,23 @@ internal fun supportCardTitle(kind: String?, m: SupportMessage.Meta): String = w
     else -> "แจ้งปัญหา: ${m.title.orEmpty()}"
 }
 
+/** คำขอช่วยตั้งค่าถึงขั้นไหน (คู่กับ SETUP_STATE ใน CaseHelp.tsx) */
+private val setupSteps = mapOf(
+    "waiting" to "ส่งแล้ว รอแอดมิน", "asked" to "แอดมินขอสิทธิ์แล้ว รอร้านกดอนุญาต", "allowed" to "แอดมินกำลังช่วยอยู่",
+    "done" to "ช่วยเสร็จแล้ว", "declined" to "ร้านไม่อนุญาต", "closed" to "ปิดเคสแล้ว",
+)
+
+/** เคสปิดแล้ว: แชทลบเอง หรือกดลบเองได้เลย */
+@Composable
+internal fun ClosedChatRow(deletesAt: Long, busy: Boolean, clear: () -> Unit) {
+    var ask by remember { mutableStateOf<Ask?>(null) }
+    Row(Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Hint("เคสนี้ปิดแล้ว · แชทลบเองใน ${maxOf(1, (deletesAt - nowSec() + 3599) / 3600)} ชม.", Modifier.weight(1f))
+        TextBtn("ลบแชท", color = K.colors.bad, enabled = !busy) { ask = Ask("ลบแชทนี้?", "ข้อความหายจากเครื่องของคุณทันที", "ลบแชท", action = clear) }
+    }
+    AskDialog(ask) { ask = null }
+}
+
 @Composable
 internal fun SupportCardBody(kind: String?, m: SupportMessage.Meta) {
     if (kind == "order") {
@@ -204,6 +224,8 @@ internal fun SupportCardBody(kind: String?, m: SupportMessage.Meta) {
         Hint(m.at.orEmpty())
     }
     if (!m.note.isNullOrEmpty()) T(m.note, KType.subheadline)
+    m.calledAt?.let { T("โทรแล้ว ${BKK.time(it)}", KType.footnote.bold()) }
+    if (kind == "setup") setupSteps[m.state]?.let { T(it, KType.footnote.bold()) }
 }
 
 enum class AdminForm(val kind: String, val title: String) {
@@ -241,7 +263,7 @@ internal fun AdminPanel(busy: Boolean, onPhoto: (Uri) -> Unit, onForm: (AdminFor
             PanelTile(Icons.Filled.Tune, "ให้ทีมช่วยตั้งค่า", busy, Modifier.weight(1f)) { onForm(AdminForm.Setup) }
             PanelTile(Icons.Filled.Call, "ขอให้โทรกลับ", busy, Modifier.weight(1f)) { onForm(AdminForm.Callback) }
         }
-        Hint(if (busy) "กำลังส่ง…" else "รูปในห้องนี้ลบเองใน 90 วัน", align = TextAlign.Center)
+        Hint(if (busy) "กำลังส่ง…" else "รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส", align = TextAlign.Center)
     }
 }
 

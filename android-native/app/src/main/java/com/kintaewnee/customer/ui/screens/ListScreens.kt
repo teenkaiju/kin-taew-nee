@@ -1,19 +1,13 @@
 package com.kintaewnee.customer.ui.screens
 
-import com.kintaewnee.customer.ui.components.LocalScreen
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.shape.RoundedCornerShape
-import com.kintaewnee.customer.api.OrderDetail
-import com.kintaewnee.customer.ui.components.SecondaryButton
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,20 +15,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Chat
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -58,10 +46,9 @@ import androidx.compose.ui.unit.dp
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.AppNotification
-import com.kintaewnee.customer.api.ChatRow
 import com.kintaewnee.customer.api.ChatsResponse
-import com.kintaewnee.customer.api.TeamChatRow
 import com.kintaewnee.customer.api.NotificationsResponse
+import com.kintaewnee.customer.api.OrderDetail
 import com.kintaewnee.customer.api.OrderRow
 import com.kintaewnee.customer.api.OrdersResponse
 import com.kintaewnee.customer.ui.Labels
@@ -71,7 +58,9 @@ import com.kintaewnee.customer.ui.baht
 import com.kintaewnee.customer.ui.components.EmptyState
 import com.kintaewnee.customer.ui.components.ErrorBanner
 import com.kintaewnee.customer.ui.components.Loading
+import com.kintaewnee.customer.ui.components.LocalScreen
 import com.kintaewnee.customer.ui.components.LoginRequired
+import com.kintaewnee.customer.ui.components.SecondaryButton
 import com.kintaewnee.customer.ui.components.TopBar
 import com.kintaewnee.customer.ui.components.backAction
 import com.kintaewnee.customer.ui.routeForUrl
@@ -81,6 +70,10 @@ import com.kintaewnee.customer.ui.theme.bold
 import com.kintaewnee.customer.ui.theme.medium
 import com.kintaewnee.customer.ui.theme.semibold
 import com.kintaewnee.customer.ui.timeText
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val doneStatuses = setOf("completed", "cancelled", "rejected")
@@ -291,14 +284,14 @@ fun ChatsListScreen() {
     val scope = rememberCoroutineScope()
     val me by AppState.session.me.collectAsState()
     val userId = me?.user?.id
-    var chats by remember { mutableStateOf(Api.last<ChatsResponse>("/chats")?.chats) }
-    var team by remember { mutableStateOf(Api.last<ChatsResponse>("/chats")?.team) }
+    var data by remember { mutableStateOf(Api.last<ChatsResponse>("/chats")) }
+    var asking by remember { mutableStateOf<ChatEntry?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
 
     suspend fun load() {
-        if (userId == null) { chats = null; team = null; return }
-        try { Api.fetch<ChatsResponse>("/chats").let { chats = it.chats; team = it.team }; error = null } catch (e: Exception) { error = e.message }
+        if (userId == null) { data = null; return }
+        try { data = Api.fetch<ChatsResponse>("/chats"); error = null } catch (e: Exception) { error = e.message }
     }
     // โหลดใหม่ทุกครั้งที่กลับมาหน้านี้ (unread เปลี่ยน)
     LaunchedEffect(userId, me?.unread) { load() }
@@ -308,31 +301,19 @@ fun ChatsListScreen() {
         delay(1500)
         while (true) { load(); delay(15_000) }
     }
-    if (!LocalScreen.current.wide) return PhoneChats(userId != null, chats, team, error) { load() }
+    val list = remember(data) { data?.let { chatEntries(it) } }
+    if (!LocalScreen.current.wide) return PhoneChats(userId != null, list, error) { load() }
 
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         TopBar("แชท", large = true)
-        val list = chats
         when {
             userId == null -> LoginRequired("ยังไม่ได้เข้าสู่ระบบ", "เข้าสู่ระบบเพื่อคุยกับร้านเรื่องออเดอร์")
             list != null -> PullToRefreshBox(isRefreshing = refreshing, onRefresh = { scope.launch { refreshing = true; load(); refreshing = false } }, modifier = Modifier.weight(1f)) {
-                val live = list.filter { it.open }
-                val done = list.filter { !it.open }
                 LazyColumn(Modifier.fillMaxSize()) {
-                    if (list.isEmpty()) item(key = "empty") { EmptyState("ยังไม่มีแชท", "สั่งอาหารแล้วคุยกับร้านได้ที่นี่\nเช่น ขอไม่ใส่ผัก หรือบอกว่าใกล้ถึงแล้ว", Icons.AutoMirrored.Outlined.Chat) }
-                    if (live.isNotEmpty()) {
-                        item(key = "h-live") { SectionHeader("กำลังคุย · ${live.size} ออเดอร์") }
-                        items(live, key = { it.orderId }) { row -> ChatRowView(row, nav.selected == Routes.chat(row.orderId)) { nav.navigate(Routes.chat(row.orderId)) } }
-                    }
-                    if (done.isNotEmpty()) {
-                        item(key = "h-done") { SectionHeader("ออเดอร์จบแล้ว · ลบเองใน 24 ชม.") }
-                        items(done, key = { it.orderId }) { row -> ChatRowView(row, nav.selected == Routes.chat(row.orderId)) { nav.navigate(Routes.chat(row.orderId)) } }
-                    }
-                    item(key = "h-team") { SectionHeader("ช่วยเหลือ") }
-                    item(key = "team") { TeamRowView(team ?: TeamChatRow(), nav.selected == Routes.team()) { nav.navigate(Routes.team()) } }
-                    if (list.isNotEmpty()) item {
+                    items(list, key = { it.id }) { e -> ChatRowView(e, nav.selected == e.route, { nav.navigate(e.route) }) { if (e.path != null) asking = e } }
+                    item {
                         Text(
-                            "แชทผูกกับออเดอร์ และจะถูกลบอัตโนมัติ 24 ชั่วโมงหลังออเดอร์จบ",
+                            "แตะค้างที่แชทเพื่อลบ · แชทออเดอร์ลบเอง 24 ชม. หลังออเดอร์จบ · ถามก่อนสั่งลบเมื่อเงียบ 3 วัน",
                             style = KType.footnote, color = c.muted, textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
                         )
@@ -343,44 +324,38 @@ fun ChatsListScreen() {
             else -> Loading()
         }
     }
+    asking?.let { e -> DeleteChatDialog(e.path.orEmpty(), e.name, { asking = null }) { scope.launch { load() } } }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRowView(r: ChatRow, selected: Boolean, onClick: () -> Unit) {
+private fun ChatRowView(e: ChatEntry, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
     val c = K.colors
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).background(if (selected) c.brandTint else c.surface).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().combinedClickable(onLongClickLabel = if (e.path != null) "ลบแชท" else null, onLongClick = onLong, onClick = onClick).background(if (selected) c.brandTint else c.surface).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(c.fill), contentAlignment = Alignment.Center) {
-            Text(r.shopName.take(1), style = KType.headline, color = c.ink)
-        }
+        com.kintaewnee.customer.ui.components.Thumb(com.kintaewnee.customer.ui.components.shopImage(e.shopId), 48.dp, radius = 24.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(r.shopName, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(8.dp))
-                Text(timeText(r.lastAt ?: r.createdAt), style = KType.caption, color = c.muted)
+                Text(e.name, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (e.at > 0) Text(whenText(e.at), style = KType.caption, color = c.muted, modifier = Modifier.padding(start = 8.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val preview = r.lastBody?.let { if (r.lastMine) "คุณ: $it" else it } ?: "ยังไม่มีข้อความ แตะเพื่อทักร้าน"
-                Text(
-                    preview, style = if (r.unread > 0) KType.subheadline.semibold() else KType.subheadline,
-                    color = if (r.unread > 0) c.ink else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                LastLine(e, if (e.unread > 0) KType.subheadline.semibold() else KType.subheadline, if (e.unread > 0) c.ink else c.muted, Modifier.weight(1f))
+                if (e.unread > 0) Text(
+                    "${e.unread}", style = KType.caption2.bold(), color = Color.White,
+                    modifier = Modifier.padding(start = 8.dp).clip(CircleShape).background(c.brand).padding(horizontal = 7.dp, vertical = 2.dp),
                 )
-                if (r.unread > 0) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "${r.unread}", style = KType.caption2.bold(), color = Color.White,
-                        modifier = Modifier.clip(CircleShape).background(c.brand).padding(horizontal = 7.dp, vertical = 2.dp),
-                    )
-                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ChatStatusPill(r.status, "#${r.code}")
+            if (e !is ChatEntry.Team) Row(verticalAlignment = Alignment.CenterVertically) {
+                val o = (e as? ChatEntry.Order)?.r
+                if (o != null) ChatStatusPill(o.status, "#${o.code}")
+                else Text("ยังไม่สั่ง", style = KType.caption.medium(), color = c.muted, modifier = Modifier.clip(CircleShape).background(c.fill).padding(horizontal = 8.dp, vertical = 3.dp))
                 Spacer(Modifier.weight(1f))
-                val at = r.deletesAt
-                if (r.unread == 0 && at != null) {
+                val at = o?.deletesAt
+                if (e.unread == 0 && at != null) {
                     val h = maxOf(1L, (at - System.currentTimeMillis() / 1000 + 3599) / 3600)
                     Text("ลบใน $h ชม.", style = KType.caption, color = c.muted)
                 }
@@ -388,35 +363,6 @@ private fun ChatRowView(r: ChatRow, selected: Boolean, onClick: () -> Unit) {
         }
     }
     Box(Modifier.fillMaxWidth().padding(start = 76.dp).height(1.dp).background(c.line))
-}
-
-/** แถวทีมงาน: อยู่ท้ายรายการเสมอบนจอกว้าง */
-@Composable
-private fun TeamRowView(t: TeamChatRow, selected: Boolean, onClick: () -> Unit) {
-    val c = K.colors
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).background(if (selected) c.brandTint else c.surface).padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        com.kintaewnee.customer.ui.components.Thumb(null, 48.dp, radius = 24.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(TEAM_NAME, style = KType.headline, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                t.last?.let { Text(whenText(it.at), style = KType.caption, color = c.muted, modifier = Modifier.padding(start = 8.dp)) }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    t.words, style = if (t.unread > 0) KType.subheadline.semibold() else KType.subheadline,
-                    color = if (t.unread > 0) c.ink else c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                )
-                if (t.unread > 0) Text(
-                    "${t.unread}", style = KType.caption2.bold(), color = Color.White,
-                    modifier = Modifier.padding(start = 8.dp).clip(CircleShape).background(c.brand).padding(horizontal = 7.dp, vertical = 2.dp),
-                )
-            }
-        }
-    }
 }
 
 /** แจ้งเตือน */

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,16 +16,19 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -101,7 +105,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 
 // งานส่งบนมือถือ (พนักงานส่ง) · แบบ: SR-Jobs SR-Job · คู่กับ ios-shop/.../PhoneJobs.swift
-// เห็นเฉพาะงานที่ร้านมอบให้ ไม่มีเบอร์ลูกค้า ไม่มีเมนูหรือยอดขาย
+// เห็นเฉพาะงานที่ร้านมอบให้ เบอร์ลูกค้ามีเฉพาะตอนกำลังไปส่ง ไม่มียอดขาย
 
 private val DeliveryJob.dishes: String get() = items.joinToString(", ") { i -> listOf(i.name, i.optionsText.orEmpty(), "${i.qty}").filter { it.isNotEmpty() }.joinToString(" ") }
 private val DeliveryJob.spot: Coord? get() = if (deliveryLat != null && deliveryLng != null) Coord(deliveryLat, deliveryLng) else null
@@ -110,7 +114,7 @@ private val DeliveriesResponse.home: Coord? get() = shop?.let { s -> if (s.lat !
 
 /** จ่ายแล้วหรือยัง: คนส่งต้องรู้ก่อนถึงหน้าห้อง */
 @Composable
-private fun JobPaid(j: DeliveryJob) = if (!j.paid) PhoneAlert("ยังไม่จ่าย ${baht(j.total)}")
+fun JobPaid(j: DeliveryJob) = if (!j.paid) PhoneAlert("ยังไม่จ่าย ${baht(j.total)}")
 else Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
     Ic(Icons.Filled.Check, 19.dp, K.colors.ok)
     T("ลูกค้าจ่ายแล้ว ไม่ต้องเก็บเงิน", b(15, W7), K.colors.ok)
@@ -155,9 +159,11 @@ fun PhoneJobs(list: Loader<DeliveriesResponse>) {
                     Column {
                         done.forEach { j ->
                             PhoneLine()
-                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) {}, Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 58.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                                 T(j.who, b(15, W5), modifier = Modifier.weight(1f), maxLines = 1)
                                 j.updatedAt?.let { T(BKK.time(it), b(14), K.colors.muted) }
+                                Spacer(Modifier.width(6.dp))
+                                JobDoneTools(j) { list.load() }
                             }
                         }
                     }
@@ -186,10 +192,13 @@ private fun Big(j: DeliveryJob, shop: Coord?, list: Loader<DeliveriesResponse>) 
         T(j.dishes, b(15), K.colors.muted)
     }
     JobPaid(j)
+    JobSaid(j)
+    JobCall(j, list)
     JobStep(j, list, 60.dp)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (spot != null) PhoneButton("นำทาง", Modifier.weight(1f), Look.Dark, Icons.Filled.Navigation, 50.dp) { context.openUrl(spot.nav()) }
         PhoneButton("แชท", Modifier.weight(1f), Look.Line, Icons.Filled.ChatBubbleOutline, 50.dp) { App.router.push(Route.Chat(j.id)) }
+        j.tel?.let { t -> PhoneIcon(Icons.Filled.Call, "โทรหาลูกค้า") { context.openUrl("tel:$t") } }
     }
 }
 
@@ -205,24 +214,31 @@ private fun Small(j: DeliveryJob, list: Loader<DeliveriesResponse>) = PhoneCard 
         T(j.dishes, b(15), K.colors.muted)
     }
     if (!j.paid) JobPaid(j)
+    JobSaid(j)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.weight(1f)) { JobStep(j, list, 52.dp) }
         j.spot?.let { s -> PhoneIcon(Icons.Filled.Navigation, "นำทางไป ${j.place}") { context.openUrl(s.nav()) } }
-        PhoneIcon(Icons.Filled.ChatBubbleOutline, "แชทกับลูกค้า") { App.router.push(Route.Chat(j.id)) }
+        PhoneIcon(Icons.Filled.ChatBubbleOutline, "แชทกับลูกค้า", j.chatUnread) { App.router.push(Route.Chat(j.id)) }
     }
 }
 
-/** ปุ่มขั้นต่อไปของงานส่ง: ออกไปส่ง (ดำ) → ส่งถึงแล้ว (ส้ม) */
+/** ปุ่มขั้นต่อไปของงานส่ง: ออกไปส่ง (ดำ) → ส่งถึงแล้ว (ส้ม เปิดแผ่นถ่ายรูปก่อนจบงาน) */
 @Composable
 private fun JobStep(j: DeliveryJob, list: Loader<DeliveriesResponse>, height: Dp, then: () -> Unit = {}) = key(j.status) {
-    val out = j.status == "preparing"
-    val title = if (out) "ออกไปส่ง" else "ส่งถึงแล้ว"
-    ActButton(title, look = if (out) Look.Dark else Look.Brand, height = height, size = if (height > 55.dp) 20 else 16, radius = 16.dp, label = "$title #${j.code}", then = {
+    val size = if (height > 55.dp) 20 else 16
+    var asking by remember { mutableStateOf(false) }
+    if (j.status != "preparing") {
+        PhoneButton("ส่งถึงแล้ว", icon = Icons.Filled.PhotoCamera, height = height, size = size, radius = 16.dp) { asking = true }
+        if (asking) DeliverSheet(j, onClose = { asking = false }) {
+            list.load()
+            then()
+        }
+    } else ActButton("ออกไปส่ง", look = Look.Dark, height = height, size = size, radius = 16.dp, label = "ออกไปส่ง #${j.code}", then = {
         list.load()
         then()
     }) {
         try {
-            Api.run("POST", "/shop/deliveries/${j.id}/${if (out) "out" else "done"}")
+            Api.run("POST", "/shop/deliveries/${j.id}/out")
             Feedback.success()
             Chime.play(Chime.Name.Done)
             true
@@ -254,6 +270,7 @@ fun PhoneJob(id: String) {
             }
         }
     }
+    OnShopLive { list.load() }
     val j = list.data?.jobs?.firstOrNull { it.id == id }
     Box(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
         if (j == null) Box(Modifier.fillMaxSize(), Alignment.Center) { if (list.data != null) PintoEmpty("งานนี้จบแล้ว") else LoadingOrError(list.error) { list.load() } }
@@ -275,10 +292,13 @@ fun PhoneJob(id: String) {
                     j.kmText?.let { T(it, b(24, W7), maxLines = 1) }
                 }
                 JobPaid(j)
+                JobSaid(j)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (spot != null) PhoneButton("เปิดแอปแผนที่", Modifier.weight(1.4f), Look.Dark, Icons.Filled.Navigation) { context.openUrl(spot.nav()) }
                     PhoneButton("แชท", Modifier.weight(1f), Look.Line, Icons.Filled.ChatBubbleOutline) { App.router.push(Route.Chat(j.id)) }
+                    j.tel?.let { t -> PhoneIcon(Icons.Filled.Call, "โทรหาลูกค้า") { context.openUrl("tel:$t") } }
                 }
+                JobCall(j, list)
                 if (j.active) JobStep(j, list, 62.dp) { if (list.data?.jobs?.firstOrNull { it.id == id }?.active != true) App.router.back() }
                 else Pill("ส่งแล้ว", Tone.Ok)
             }
