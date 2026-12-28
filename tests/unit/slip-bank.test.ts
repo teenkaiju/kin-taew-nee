@@ -6,6 +6,9 @@ import { fakeSlipReader } from "./helpers/slip-reader.ts";
 import worker from "../../worker/index.ts";
 import { crc16, tlv } from "../../worker/lib/emv.ts";
 import { bkkDate } from "../../shared/slip.ts";
+import { recheck } from "../../worker/services/slip-recheck.ts";
+import { refundDue } from "../../worker/services/refund-due.ts";
+import { forgetPayees, learnPayee, slipStats } from "../../worker/services/slip-memory.ts";
 import { checkBankSlip, holderMark, proxyMark } from "../../shared/slip-bank.ts";
 
 const ORIGIN = "https://kin-taew-nee.kintaewnee.workers.dev";
@@ -243,10 +246,16 @@ async function order(r: string, text = "โอนเงินสำเร็จ\
        VALUES (?, ?, 's1', ?, 'pickup', 'pending_payment', 5000, 5000, 'x', ?, ?, ?)`
     )
     .run(id, `B${orders}`, u.id, NOW + 900, NOW, NOW);
-  const res = await call(`/api/orders/${id}/slip`, form(r, text, code ?? payload(r)));
+  const f = () => form(r, text, code ?? payload(r));
+  const first = await call(`/api/orders/${id}/slip`, f());
+  // ตีกลับ: ออเดอร์ต้องยังไม่เข้าร้าน แล้วลูกค้าแนบใบเดิมซ้ำเพื่อให้ร้านตรวจ
+  const refused = first.json.code === "slip_refused";
+  if (refused)
+    assert.deepEqual({ ...(raw.prepare("SELECT status, slip_key FROM orders WHERE id = ?").get(id) as object) }, { status: "pending_payment", slip_key: null });
+  const res = refused ? await call(`/api/orders/${id}/slip`, f()) : first;
   token = shopToken;
   const row = raw.prepare("SELECT slip_check, status FROM orders WHERE id = ?").get(id) as { slip_check: string; status: string };
-  return { res, status: row.status, check: JSON.parse(row.slip_check) };
+  return { id, refused, res, status: row.status, check: JSON.parse(row.slip_check) };
 }
 const toShop = { name: "นาย แม่ค้า ข", proxyId: "xxx-xxx-2222" };
 const used = () => (raw.prepare("SELECT slip_bank_used AS n FROM shops").get() as { n: number }).n;
@@ -280,20 +289,50 @@ test("ออเดอร์: เงินเข้าบัญชีร้าน
   await shopOn();
   reply = () => bank(ref("O4"), { amount: 50 }, { name: "นาย คนอื่น ก", proxyId: "xxx-xxx-3333" });
   const a = await order(ref("O4"));
+  assert.equal(a.refused, true);
   assert.deepEqual([a.check.cross.payee, a.check.verdict, a.check.auto_passed], ["mismatch", "warn", undefined]);
   reply = () => Response.json({ success: true, data: { status: "not_found", slip: null } });
   const b = await order(ref("O5"), printed().replace("100.00", "50.00"));
   assert.deepEqual([b.check.bank.state, b.check.verdict, b.check.auto_passed], ["not_found", "warn", undefined]);
   // ไม่พบรายการ บริการไม่คิดเงิน จึงไม่นับ
-  assert.equal(used(), 1);
+  assert.equal(used(), 2);
 });
 
-test("ออเดอร์: QR ในรูปไม่ใช่ใบที่ส่งมา ไม่ผ่านแม้ธนาคารพบรายการ", async () => {
+test("ตีกลับแล้วแนบใบที่ถูก: ผ่านเอง · ใบที่ตีกลับยังใช้กับออเดอร์ของมันได้", async () => {
+  await shopOn();
+  const shopToken = token;
+  reply = () => bank(ref("W1"), { amount: 50 }, { name: "นาย คนอื่น ก", proxyId: "xxx-xxx-3333" });
+  await order(ref("W0")); // สร้างลูกค้า
+  const u = raw.prepare("SELECT id FROM users WHERE email = 'cust@example.com'").get() as { id: string };
+  const add = (id: string) =>
+    raw
+      .prepare(
+        `INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, total, qr_payload, qr_expires_at, created_at, updated_at)
+         VALUES (?, ?, 's1', ?, 'pickup', 'pending_payment', 5000, 5000, 'x', ?, ?, ?)`
+      )
+      .run(id, id.toUpperCase(), u.id, NOW + 900, NOW, NOW);
+  add("wa");
+  add("wb");
+  token = (await call("/api/auth/dev", JSON.stringify({ email: "cust@example.com", name: "ลูกค้า", device_name: "t", platform: "android" }), true)).json
+    .access_token;
+  const no = await call("/api/orders/wa/slip", form(ref("W1")));
+  assert.deepEqual([no.status, no.json.code], [422, "slip_refused"]);
+  reply = () => bank(ref("W2"), { amount: 50 }, toShop);
+  assert.equal((await call("/api/orders/wa/slip", form(ref("W2")))).json.check.auto_passed, true);
+  // ใบที่ใช้ไปแล้วยังใช้ซ้ำไม่ได้ แต่ใบที่ถูกตีกลับไม่ถูกล็อก
+  assert.equal((await call("/api/orders/wb/slip", form(ref("W2")))).status, 409);
+  reply = () => bank(ref("W1"), { amount: 50 }, toShop);
+  assert.equal((await call("/api/orders/wb/slip", form(ref("W1")))).json.check.auto_passed, true);
+  token = shopToken;
+});
+
+test("ออเดอร์: QR ในรูปไม่ใช่ใบที่ส่งมา ไม่ผ่าน และไม่ส่งไปถามธนาคาร", async () => {
   await shopOn();
   reply = () => bank(ref("O6"), { amount: 50 }, toShop);
   shownInImage = payload(ref("O6"));
   const o = await order(ref("O7"));
   assert.deepEqual([o.check.image_qr, o.check.verdict, o.check.auto_passed], ["mismatch", "warn", undefined]);
+  assert.equal(sent.length, 0, "ด่านของเราไม่ผ่านแล้ว ไม่เสียเครดิตถามธนาคาร");
 });
 
 test("ออเดอร์: ครบจำนวนของเดือน ใช้ระบบเดิม เดือนใหม่เริ่มนับใหม่", async () => {
@@ -326,4 +365,195 @@ test("สวิตช์ของร้าน: เปิดปิดได้ �
   assert.equal((await call("/api/shop/slip-bank", JSON.stringify({ on: false }), true)).json.on, false);
   raw.prepare("INSERT OR REPLACE INTO platform_settings (key, value) VALUES ('slip_bank_cap', '0')").run();
   assert.equal((await call("/api/shop/slip-bank", JSON.stringify({ on: true }), true)).status, 409);
+});
+
+// ---------- ตรวจซ้ำ โอนขาด จำบัญชี คืนเงิน และสถิติ ----------
+const NOT_FOUND = () => Response.json({ success: true, data: { status: "not_found", slip: null } });
+const lastOrder = () => raw.prepare("SELECT * FROM orders ORDER BY rowid DESC LIMIT 1").get() as any;
+const orderCheck = () => JSON.parse(lastOrder().slip_check);
+async function asCustomer<T>(f: () => Promise<T>) {
+  const keep = token;
+  token = "";
+  const l = await call("/api/auth/dev", JSON.stringify({ email: "cust@example.com", name: "ลูกค้า", device_name: "t", platform: "android" }), true);
+  token = l.json.access_token;
+  const r = await f();
+  token = keep;
+  return r;
+}
+
+test("ตรวจซ้ำ: ครั้งแรกไม่พบ ตั้งงานไว้ แล้วพบทีหลัง ติดป้ายผ่าน", async () => {
+  await shopOn();
+  const jobs: any[] = [];
+  env.SLIP_QR = { idFromName: (s: string) => s, get: () => ({ read: async () => inImage, later: async (j: any) => void jobs.push(j) }) };
+  reply = NOT_FOUND;
+  await order(ref("R1"));
+  assert.deepEqual([jobs.length, jobs[0].kind, orderCheck().bank.state], [1, "order", "not_found"]);
+  assert.equal(await recheck(env as never, jobs[0]), "again");
+  reply = () => bank(ref("R1"), { amount: 50 }, toShop);
+  assert.equal(await recheck(env as never, jobs[0]), "done");
+  assert.deepEqual([orderCheck().bank.state, orderCheck().auto_passed, orderCheck().verdict], ["ok", true, "pass"]);
+  // ร้านรับไปแล้ว หรือลูกค้าแนบใบใหม่: ไม่แตะ
+  raw.prepare("UPDATE orders SET slip_key = 'x'").run();
+  const n0 = sent.length;
+  assert.equal(await recheck(env as never, jobs[0]), "done");
+  assert.equal(sent.length, n0);
+});
+
+test("ตรวจซ้ำ: เติม Token เข้าเองเมื่อธนาคารพบทีหลัง และเข้าครั้งเดียว", async () => {
+  const jobs: any[] = [];
+  env.SLIP_QR = { idFromName: (s: string) => s, get: () => ({ read: async () => inImage, later: async (j: any) => void jobs.push(j) }) };
+  reply = NOT_FOUND;
+  await topup(form(ref("R2")));
+  assert.equal(balance(), 0);
+  reply = () => bank(ref("R2"));
+  assert.equal(await recheck(env as never, jobs[0]), "done");
+  assert.equal(await recheck(env as never, jobs[0]), "done");
+  assert.equal(balance(), 100);
+});
+
+test("ร้านกดตรวจอีกครั้ง: ได้ผลใหม่ · ร้านที่ไม่ได้เปิดกดไม่ได้", async () => {
+  await shopOn();
+  reply = NOT_FOUND;
+  await order(ref("R3"));
+  const path = `/api/shop/orders/${lastOrder().id}/recheck-slip`;
+  assert.deepEqual((await call(path)).json, { ok: true, found: false });
+  reply = () => bank(ref("R3"), { amount: 50 }, toShop);
+  assert.deepEqual((await call(path)).json, { ok: true, found: true });
+  assert.equal(orderCheck().auto_passed, true);
+  await shopOn(false);
+  assert.equal((await call(path)).status, 409);
+});
+
+test("โอนขาด: จ่ายส่วนที่เหลือ ใช้สลิปเดิมซ้ำไม่ได้ ครบแล้วติดป้ายผ่าน", async () => {
+  await shopOn();
+  reply = () => bank(ref("S1"), { amount: 20 }, toShop);
+  const o = await order(ref("S1"));
+  assert.deepEqual(o.check.rest, { paid: 2000, due: 3000 });
+  const id = lastOrder().id;
+  await asCustomer(async () => {
+    const res = await worker.fetch(
+      new Request(`${ORIGIN}/api/orders/${id}/rest-qr`, { headers: { Authorization: `Bearer ${token}`, "CF-Connecting-IP": "10.8.0.1" } }) as never,
+      env as never,
+      ctx
+    );
+    const q = (await res.json()) as any;
+    assert.equal(q.amount, 3000);
+    assert.match(q.payload, /540530\.00/);
+    assert.equal((await call(`/api/orders/${id}/rest-slip`, form(ref("S1")))).status, 409);
+    reply = NOT_FOUND;
+    assert.deepEqual((await call(`/api/orders/${id}/rest-slip`, form(ref("S2")))).json, { ok: true, paid: false });
+    assert.deepEqual([orderCheck().rest.state, orderCheck().auto_passed], ["not_found", undefined]);
+    reply = () => bank(ref("S3"), { amount: 30 }, toShop);
+    assert.deepEqual((await call(`/api/orders/${id}/rest-slip`, form(ref("S3")))).json, { ok: true, paid: true });
+    assert.equal((await call(`/api/orders/${id}/rest-slip`, form(ref("S4")))).status, 409);
+  });
+  const c = orderCheck();
+  assert.deepEqual([c.amount_read, c.amount_match, c.auto_passed, c.verdict, c.rest.state], [5000, true, true, "pass", "ok"]);
+});
+
+test("โอนขาดแล้วยกเลิก: คืนเท่าที่เข้าจริง · โอนผิดบัญชีไม่ให้จ่ายส่วนที่เหลือ", async () => {
+  assert.equal(
+    await refundDue(env as never, { id: "x", total: 5000, slip_check: JSON.stringify({ bank: { state: "bad", amount: 2000, payee: "match" } }) }),
+    2000
+  );
+  assert.equal(
+    await refundDue(env as never, { id: "x", total: 5000, slip_check: JSON.stringify({ bank: { state: "bad", amount: 2000, payee: "mismatch" } }) }),
+    5000
+  );
+  assert.equal(await refundDue(env as never, { id: "x", total: 5000, slip_check: null }), 5000);
+  await shopOn();
+  reply = () => bank(ref("S5"), { amount: 20 }, { proxyId: "xxx-xxx-9999" });
+  assert.equal((await order(ref("S5"))).check.rest, undefined);
+});
+
+test("จำบัญชีร้าน: ต้องร้านยืนยันจากลูกค้า 2 คน และลืมเมื่อเปลี่ยนพร้อมเพย์", async () => {
+  await shopOn();
+  const hidden = { name: "MISS MAEKHA K", proxyId: null, account: "xxx-x-x4321-x" };
+  const c = { bank: { mark: "", payee: null, amount_ok: true, time: "match" } };
+  reply = () => bank(ref("T1"), { amount: 50 }, hidden);
+  const a = await order(ref("T1"));
+  assert.deepEqual([a.check.bank.state, a.check.bank.payee], ["unsure", null]);
+  assert.match(a.check.bank.mark, /^[0-9a-f]{32}$/);
+  c.bank.mark = a.check.bank.mark;
+  await call(`/api/shop/orders/${lastOrder().id}/confirm-payment`);
+  // คนเดิมยืนยันซ้ำไม่นับ
+  await learnPayee(env as never, "s1", c, lastOrder().customer_id);
+  reply = () => bank(ref("T2"), { amount: 50 }, hidden);
+  assert.equal((await order(ref("T2"))).check.bank.state, "unsure");
+  await learnPayee(env as never, "s1", c, "another-customer");
+  reply = () => bank(ref("T3"), { amount: 50 }, hidden);
+  assert.equal((await order(ref("T3"))).check.bank.state, "ok");
+  // บัญชีอื่นชื่อคล้ายกันไม่ผ่าน
+  reply = () => bank(ref("T4"), { amount: 50 }, { ...hidden, account: "xxx-x-x4322-x" });
+  assert.equal((await order(ref("T4"))).check.bank.state, "unsure");
+  await forgetPayees(env as never, "s1");
+  reply = () => bank(ref("T5"), { amount: 50 }, hidden);
+  assert.equal((await order(ref("T5"))).check.bank.state, "unsure");
+});
+
+test("สลิปคืนเงิน: ใช้สลิปอื่นหรือโอนไม่ครบไม่ได้ · อ่าน QR ไม่ออกยังส่งได้", async () => {
+  await shopOn();
+  reply = () => bank(ref("U1"), { amount: 50 }, toShop);
+  await order(ref("U1"));
+  const id = lastOrder().id;
+  raw
+    .prepare(
+      "INSERT INTO refunds (id, order_id, amount, reason, status, channel, account_no, account_name, created_at, updated_at) VALUES ('rf', ?, 5000, 'x', 'awaiting_transfer', 'promptpay', '0899998888', 'นาย ลูกค้า ใจดี', ?, ?)"
+    )
+    .run(id, NOW, NOW);
+  const path = "/api/shop/refunds/rf/slip";
+  const row = () => raw.prepare("SELECT status, slip_check FROM refunds").get() as { status: string; slip_check: string | null };
+  // เอาสลิปที่ลูกค้าโอนมาใช้เป็นสลิปคืน
+  assert.equal((await call(path, form(ref("U1")))).status, 409);
+  const toCust = { name: "นาย ลูกค้า ใ", proxyId: "xxx-xxx-8888" };
+  reply = () => bank(ref("U2"), { amount: 5 }, toCust);
+  const short = await call(path, form(ref("U2")));
+  assert.deepEqual([short.status, short.json.code, row().status], [422, "refund_short", "awaiting_transfer"]);
+  reply = () => bank(ref("U3"), { amount: 50 }, toCust);
+  assert.equal((await call(path, form(ref("U3")))).status, 200);
+  assert.equal(row().status, "sent");
+  assert.equal(JSON.parse(row().slip_check!).bank.state, "ok");
+  raw.prepare("UPDATE refunds SET status = 'awaiting_transfer', slip_check = NULL").run();
+  const blank = form(ref("U4"));
+  blank.delete("qr");
+  inImage = null;
+  assert.equal((await call(path, blank)).status, 200);
+  assert.deepEqual({ ...row() }, { status: "sent", slip_check: null });
+});
+
+test("สลิปผิดปกติ: โอนขาดเฉย ๆ ไม่นับ แต่งยอดนับ ครบ 3 แจ้งแอดมิน ไม่ตั้งธงเอง", async () => {
+  await shopOn();
+  raw.prepare("INSERT INTO users (id, email, role, created_at) VALUES ('ad', 'admin@example.com', 'admin', ?)").run(NOW);
+  const strikes = () => (raw.prepare("SELECT COUNT(*) AS n FROM slip_strikes").get() as { n: number }).n;
+  reply = () => bank(ref("V0"), { amount: 20 }, toShop);
+  await order(ref("V0"), "โอนเงินสำเร็จ\nจำนวนเงิน 20.00 บาท");
+  assert.equal(strikes(), 0);
+  for (let i = 1; i <= 3; i++) {
+    reply = () => bank(ref(`V${i}`), { amount: 5 }, toShop);
+    await order(ref(`V${i}`));
+  }
+  assert.equal(strikes(), 3);
+  const notes = raw.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = 'ad' AND kind = 'admin_problem'").get() as { n: number };
+  assert.equal(notes.n, 1);
+  assert.equal((raw.prepare("SELECT verify_mode AS v FROM users WHERE email = 'cust@example.com'").get() as { v: number }).v, 0);
+});
+
+test("เครดิตใกล้หมด: เตือนครั้งเดียวต่อวัน · สถิติไม่มียอดเงิน", async () => {
+  raw.prepare("INSERT INTO users (id, email, role, created_at) VALUES ('ad', 'admin@example.com', 'admin', ?)").run(NOW);
+  for (const [i, left] of [30, 20, 19].entries()) {
+    reply = async () => {
+      const j = (await bank(ref(`W${i}`)).json()) as any;
+      j.data.balance = i ? { credits: left } : left;
+      return Response.json(j);
+    };
+    await topup(form(ref(`W${i}`)));
+  }
+  const notes = raw.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = 'ad' AND kind = 'admin_quota'").get() as { n: number };
+  assert.equal(notes.n, 1);
+  const s = await slipStats(env as never);
+  assert.equal(s.credits, 19);
+  assert.deepEqual(
+    s.rows.map((r) => ({ ...r })),
+    [{ kind: "topup", result: "ok", n: 3 }]
+  );
 });

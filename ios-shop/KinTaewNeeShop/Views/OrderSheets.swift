@@ -10,7 +10,12 @@ struct SlipSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     KV(key: "ยอดออเดอร์ #\(order.code)", value: baht(order.total))
                     SlipText(check: order.slipCheck)
+                    SlipRecheck(order: order)
                     ZoomImage(path: "/orders/\(order.id)/slip")
+                    if order.hasRestSlip == true {
+                        Text("สลิปส่วนที่ขาด").font(.kSubheadline.weight(.semibold))
+                        ZoomImage(path: "/orders/\(order.id)/rest-slip")
+                    }
                 }
                 .padding(16)
             }
@@ -18,6 +23,38 @@ struct SlipSheet: View {
             .navigationTitle("สลิป #\(order.code)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("ปิด") { dismiss() } } }
+        }
+    }
+}
+
+/// ถามธนาคารอีกครั้ง (ยังไม่พบรายการ หรือตอนนั้นระบบธนาคารใช้ไม่ได้) และดูสลิปใบที่สอง
+struct SlipRecheck: View {
+    let order: ShopOrder
+    /// ปุ่มดูสลิปส่วนที่ขาด (หน้าที่ไม่ได้แสดงรูปใบที่สองเอง)
+    var showRest = false
+    @EnvironmentObject private var store: ShopStore
+    @State private var busy = false
+    @State private var zoom = false
+
+    var body: some View {
+        if order.status == "slip_review", order.slipCheck?.canRecheck == true {
+            Button(busy ? "กำลังถามธนาคาร…" : "ตรวจกับธนาคารอีกครั้ง") { ask() }.buttonStyle(SecondaryButtonStyle(height: 44)).disabled(busy)
+        }
+        if showRest, order.hasRestSlip == true {
+            Button("ดูสลิปส่วนที่ขาด") { zoom = true }.buttonStyle(SecondaryButtonStyle(height: 44))
+                .fullScreenCover(isPresented: $zoom) { SlipZoom(path: "/orders/\(order.id)/rest-slip", title: "สลิปส่วนที่ขาด #\(order.code)") }
+        }
+    }
+
+    private func ask() {
+        busy = true
+        Task {
+            do {
+                let r: SlipRecheckResponse = try await APIClient.shared.post("/shop/orders/\(order.id)/recheck-slip")
+                Toast.show(r.found ? "ได้ผลจากธนาคารแล้ว" : "ธนาคารยังไม่พบรายการ ลองใหม่อีกครู่ หรือเช็กในแอปธนาคาร")
+                if r.found { await store.loadOrders() }
+            } catch { Toast.show(error) }
+            busy = false
         }
     }
 }

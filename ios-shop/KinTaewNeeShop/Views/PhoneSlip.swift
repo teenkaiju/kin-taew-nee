@@ -49,6 +49,7 @@ struct PhoneSlip: View {
                     }
                     PhoneCard(spacing: 14) {
                         ForEach(o.slipChecks, id: \.text) { c in check(c) }
+                        SlipRecheck(order: o, showRest: true)
                         if let at = o.slipUploadedAt { Text("แนบสลิปเมื่อ \(BKK.time(at)) น.").font(.b(14)).foregroundStyle(Theme.muted) }
                     }
                     if o.customerFlagged { NoteBox(text: "ลูกค้าเคยมีปัญหาเรื่องเงิน ตรวจในแอปธนาคารให้แน่ใจ", tone: .bad) }

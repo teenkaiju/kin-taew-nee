@@ -1,6 +1,7 @@
 import type { Env } from "../types.ts";
 import { now } from "./auth.ts";
 import { seal, unseal } from "../lib/vault.ts";
+import type { BankCheck } from "../../shared/slip-bank.ts";
 import { maskAccountNo, type RefundAccount } from "../lib/refund-account.ts";
 
 export type Refund = {
@@ -17,7 +18,15 @@ export type Refund = {
   deadline_at: number | null;
   created_at: number;
   updated_at: number;
+  /** ผลตรวจสลิปโอนคืนกับธนาคาร (JSON) */
+  slip_check?: string | null;
 };
+
+/** ผลจากธนาคารแบบสั้นให้ลูกค้าและร้าน: ok = โอนเข้าบัญชีที่ให้ไว้จริง · account = ปลายทางไม่ตรง · null = ไม่ได้ตรวจหรือไม่แน่ใจ */
+export function refundBank(r: Pick<Refund, "slip_check">): "ok" | "account" | null {
+  const b = (JSON.parse(r.slip_check ?? "{}") as { bank?: BankCheck }).bank;
+  return b?.state === "ok" ? "ok" : b?.payee === "mismatch" ? "account" : null;
+}
 
 const AUTO_CLOSE_SEC = 3 * 86400;
 
@@ -48,6 +57,7 @@ export function refundForCustomer(r: Refund) {
     channel: r.channel,
     account_hint: maskAccountNo(r.account_no),
     has_slip: Boolean(r.slip_key),
+    bank_check: refundBank(r),
     deadline_at: r.deadline_at,
   };
 }
@@ -66,6 +76,7 @@ export function refundForShop(r: Refund) {
     account_name: showAccount ? r.account_name : null,
     bank: showAccount ? r.bank : null,
     has_slip: Boolean(r.slip_key),
+    bank_check: refundBank(r),
     deadline_at: r.deadline_at,
     updated_at: r.updated_at,
   };

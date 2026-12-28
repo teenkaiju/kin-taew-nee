@@ -78,8 +78,9 @@ export const retentionStatements = (env: Pick<Env, "DB">, t: number) => {
     env.DB.prepare("UPDATE chat_reports SET excerpt = '[]' WHERE status = 'closed' AND resolved_at < ? AND excerpt != '[]'").bind(text),
     env.DB.prepare("DELETE FROM slip_refs WHERE created_at < ? AND order_id NOT LIKE 'topup:%' AND order_id NOT LIKE 'bill:%'").bind(refs),
     env.DB.prepare(
-      "UPDATE orders SET slip_trans_ref = NULL WHERE slip_trans_ref IS NOT NULL AND created_at < ? AND status IN ('completed', 'cancelled', 'rejected')"
+      "UPDATE orders SET slip_trans_ref = NULL, rest_trans_ref = NULL WHERE slip_trans_ref IS NOT NULL AND created_at < ? AND status IN ('completed', 'cancelled', 'rejected')"
     ).bind(refs),
+    env.DB.prepare("DELETE FROM slip_strikes WHERE created_at < ?").bind(refs),
     env.DB.prepare("DELETE FROM usage_days WHERE day < ?").bind(bkkDay(t - USAGE_KEEP_DAYS * DAY)),
     env.DB.prepare("DELETE FROM admin_audit WHERE created_at < ?").bind(t - AUDIT_KEEP_DAYS * DAY),
     env.DB.prepare("DELETE FROM walkin_tickets WHERE created_at < ?").bind(t - WALKIN_KEEP_DAYS * DAY),

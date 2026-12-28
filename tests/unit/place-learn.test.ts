@@ -92,7 +92,11 @@ test("ครบ 3 คนระบบเพิ่มเอง · คนเดิ�
   assert.equal(auto().length, 0, "มีแค่ 2 คน");
   const pins = raw.prepare("SELECT * FROM place_pins").all() as any[];
   assert.equal(pins.length, 2);
-  assert.doesNotMatch(JSON.stringify(pins), /305|0899999999|"a"|"b"/);
+  // เวลาและแฮชมีเลขเหล่านี้โดยบังเอิญได้
+  assert.doesNotMatch(
+    JSON.stringify(pins, (k, v) => (k === "created_at" || k === "person" ? undefined : v)),
+    /305|0899999999|"a"|"b"/
+  );
   order("c", "หอ ทดสอบเพลส", 13.8203, 100.5101);
   await learnPlaces(env, T);
   await learnPlaces(env, T);

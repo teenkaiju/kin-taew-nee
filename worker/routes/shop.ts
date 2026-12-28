@@ -1,4 +1,9 @@
-import { shopBankUse } from "../services/slip-bank.ts";
+import { takeSlip } from "../services/slip-intake.ts";
+import { claimSlipRef, findSlipOwner, slipRefKeys } from "../services/slip-refs.ts";
+import { recheckOrder } from "../services/slip-recheck.ts";
+import { forgetPayees, learnPayee } from "../services/slip-memory.ts";
+import type { BankCheck } from "../../shared/slip-bank.ts";
+import { askBankForShop, shopBankUse } from "../services/slip-bank.ts";
 import { orderChats } from "../services/pick.ts";
 import { reviewRules } from "../services/review-rules.ts";
 import { categoryIdeas } from "../../shared/category-names.ts";
@@ -86,6 +91,7 @@ function shopView(s: Shop) {
     slip_bank: undefined,
     slip_bank_month: undefined,
     slip_bank_used: undefined,
+    slip_bank_good: undefined,
     payshop_has_qr: Boolean(s.payshop_qr_key),
     payshop_live: Boolean(payshopMethods(s)),
     closures: parseClosures(s.closures ?? null),
@@ -332,8 +338,10 @@ shop.patch("/", async (c) => {
   const after = (await myShop(c))!;
   // บัญชีรับเงินเปลี่ยน: เก็บประวัติและแจ้งเจ้าของทุกเครื่อง (ครั้งแรกที่ตั้งก็เก็บ)
   const [was, is] = [s, after].map((x) => ({ id: x.promptpay_id ?? "", name: x.promptpay_name ?? "" }));
-  if (("promptpay_id" in b || "promptpay_name" in b) && !samePayout(was, is))
+  if (("promptpay_id" in b || "promptpay_name" in b) && !samePayout(was, is)) {
+    await forgetPayees(c.env, s.id);
     await logPayoutChange(c, s, { kind: "promptpay", old_id: was.id, new_id: is.id, old_name: was.name, new_name: is.name });
+  }
   return c.json({ shop: viewFor(c, after) });
 });
 
@@ -989,7 +997,22 @@ shop.post("/orders/:id/confirm-payment", async (c) => {
   await c.env.DB.prepare("UPDATE orders SET status = 'preparing', paid_at = ?, updated_at = ? WHERE id = ?").bind(t, t, f.o.id).run();
   tellCustomer(c, f.o, "preparing");
   c.executionCtx.waitUntil(syncLive(c.env, f.s.id, t));
+  // ธนาคารเทียบชื่อผู้รับไม่ได้ แต่ร้านยืนยันว่าเงินเข้า: จำไว้ใช้ครั้งหน้า
+  c.executionCtx.waitUntil(learnPayee(c.env, f.s.id, JSON.parse(f.o.slip_check ?? "null"), f.o.customer_id));
   return c.json({ ok: true });
+});
+
+/** ตรวจสลิปกับธนาคารอีกครั้ง (ธนาคารยังไม่พบรายการ หรือตอนนั้นระบบธนาคารใช้ไม่ได้) */
+shop.post("/orders/:id/recheck-slip", rateLimit("slip-recheck", 20, 600), async (c) => {
+  const f = await shopOrder(c);
+  if (!f) return c.json({ error: "ไม่พบออเดอร์" }, 404);
+  if (f.o.status !== "slip_review") return c.json({ error: "ออเดอร์นี้ไม่ได้รอตรวจสลิป" }, 409);
+  const check = JSON.parse(f.o.slip_check ?? "{}");
+  const kind = check.rest?.sent && check.rest.state !== "ok" ? "rest" : "order";
+  const row = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ?").bind(f.o.id).first<Order>();
+  const r = await recheckOrder(c.env, row!, kind);
+  if (!r.asked) return c.json({ error: "ตอนนี้ตรวจกับธนาคารไม่ได้ เช็กเงินเข้าในแอปธนาคาร" }, 409);
+  return c.json({ ok: true, found: r.state === "done" });
 });
 
 shop.post("/orders/:id/advance", async (c) => {
@@ -1128,16 +1151,41 @@ shop.post("/refunds/:id/slip", async (c) => {
   if (!r) return c.json({ error: "ไม่พบเรื่องคืนเงิน" }, 404);
   if (r.status !== "awaiting_transfer") return c.json({ error: "ยังไม่ถึงขั้นโอนคืน" }, 409);
   const form = await c.req.formData();
-  const file = form.get("file");
-  if (!(file instanceof File)) return c.json({ error: "กรุณาแนบสลิปโอนคืน" }, 400);
-  if (file.size > maxSlipBytes(c.env)) return c.json({ error: "รูปใหญ่เกินไป" }, 400);
-  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return c.json({ error: "รองรับเฉพาะรูป JPG, PNG, WEBP" }, 400);
-  const buf = await file.arrayBuffer();
-  if (!isImageBytes(buf, file.type)) return c.json({ error: "ไฟล์นี้ไม่ใช่รูป JPG, PNG, WEBP" }, 400);
-  const key = `refunds/${r.id}/${await sha256Hex(buf)}.${file.type.split("/")[1]}`;
-  await putSlip(c.env, key, buf, file.type);
-  const sent = await c.env.DB.prepare("UPDATE refunds SET status = 'sent', slip_key = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_transfer'")
-    .bind(key, now(), r.id)
+  if (!(form.get("file") instanceof File)) return c.json({ error: "กรุณาแนบสลิปโอนคืน" }, 400);
+  const slip = await takeSlip(c.env, form);
+  // อ่าน QR ไม่ออก (รูปเก่า/ครอป) ยังส่งได้เหมือนเดิม ลูกค้าเช็กเงินเอง
+  if ("error" in slip && !slip.file) return c.json({ error: slip.error }, slip.status);
+  const t = now();
+  let check: { bank?: BankCheck } | null = null;
+  if (!("error" in slip)) {
+    const owner = `refund:${r.id}`;
+    const refKeys = await slipRefKeys(c.env, slip.qr.transRef, slip.hash);
+    const used = await findSlipOwner(c.env, refKeys);
+    if ((used && used !== owner) || !(await claimSlipRef(c.env, refKeys, owner, t))) return c.json({ error: "สลิปนี้เคยใช้แล้ว ใช้สลิปที่โอนคืนลูกค้ารายนี้" }, 409);
+    const to = await refreshRefund(c.env, r);
+    const row = await c.env.DB.prepare("SELECT * FROM shops WHERE id = ?").bind(s.id).first<Shop>();
+    const bank =
+      row && slip.image !== "mismatch"
+        ? await askBankForShop(c.env, row, slip.qr, {
+            amount: r.amount,
+            from: r.created_at,
+            until: t,
+            kind: "refund",
+            to: { no: to.account_no ?? "", name: to.account_name ?? "" },
+          })
+        : null;
+    // ยอดจากธนาคารแน่นอน: โอนคืนไม่ครบต้องโอนให้ครบก่อน
+    if (bank?.amount != null && bank.amount < r.amount)
+      return c.json({ error: `สลิปนี้โอนจริง ${bank.amount / 100}฿ แต่ต้องคืน ${r.amount / 100}฿ แนบสลิปที่โอนครบ`, code: "refund_short" }, 422);
+    if (bank) check = { bank };
+  }
+  const file = "error" in slip ? slip.file! : slip;
+  const key = `refunds/${r.id}/${file.hash}.${file.ext}`;
+  await putSlip(c.env, key, file.buf, file.type);
+  const sent = await c.env.DB.prepare(
+    "UPDATE refunds SET status = 'sent', slip_key = ?, slip_check = ?, updated_at = ? WHERE id = ? AND status = 'awaiting_transfer'"
+  )
+    .bind(key, check && JSON.stringify(check), t, r.id)
     .run();
   if (sent.meta.changes) c.executionCtx.waitUntil(notify(c.env, r.customer_id, refundSentNote(s.name, r.code, r.order_id, r.amount)));
   return c.json({ ok: true });

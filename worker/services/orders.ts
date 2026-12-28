@@ -69,12 +69,18 @@ export function orderView(o: Order) {
     archived_at: _a,
     items_text: _it,
     items_count: _ic,
+    rest_slip_key,
+    rest_trans_ref: _rt,
+    rest_bank: _rb,
     ...rest
   } = o as Order & { items_text?: string | null; items_count?: number | null };
+  const check = slip_check ? JSON.parse(slip_check) : null;
+  if (check?.bank) delete check.bank.mark;
   return {
     ...rest,
     has_slip: Boolean(slip_key),
-    slip_check: slip_check ? JSON.parse(slip_check) : null,
+    has_rest_slip: Boolean(rest_slip_key),
+    slip_check: check,
     qr_active: o.status === "pending_payment" && o.pay_method !== "payshop" && o.qr_expires_at > now(),
   };
 }
@@ -86,6 +92,10 @@ export function customerOrderView(o: Order) {
     delete v.slip_check.cross;
     delete v.slip_check.image_qr;
     delete v.slip_check.bank;
+    delete v.slip_check.reused;
+    // บอกแค่ว่าจ่ายมาเท่าไร ขาดเท่าไร และส่งสลิปแล้วหรือยัง
+    const r = v.slip_check.rest;
+    if (r) v.slip_check.rest = { paid: r.paid, due: r.due, sent: !!r.sent, done: r.state === "ok" };
     delete v.slip_check.transfer;
   }
   return v;

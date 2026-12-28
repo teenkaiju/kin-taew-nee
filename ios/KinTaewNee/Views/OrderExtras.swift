@@ -1,4 +1,5 @@
 import Photos
+import PhotosUI
 import SwiftUI
 
 // ส่วนเสริมของหน้าออเดอร์ให้ตรงกับเว็บ (FEATURES.md): คืนเงิน · ข้อพิพาท · คิว · สลิปช้า · โทร/แชท · สั่งซ้ำ · โต๊ะ · ใบเสร็จ · บันทึก QR
@@ -172,6 +173,8 @@ struct RefundBlock: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("ร้านแจ้งว่าโอนคืนแล้ว").font(.kSubheadline).foregroundStyle(Theme.muted)
             Text(baht(r.amount)).font(.kLargeTitle)
+            if r.bankCheck == "ok" { Label("ธนาคารยืนยันว่าโอนเข้าบัญชีที่คุณให้ไว้แล้ว", systemImage: "checkmark.circle.fill").font(.kFootnote).foregroundStyle(Theme.ok) }
+            if r.bankCheck == "account" { NoteBox(text: "ธนาคารแจ้งว่าปลายทางไม่ตรงกับบัญชีที่คุณให้ไว้ เช็กเงินเข้าก่อนกดยืนยัน", tone: .warn) }
             if let hint = r.accountHint { Text("เข้า\(channelText(r.channel)) \(hint)").font(.kFootnote).foregroundStyle(Theme.muted) }
             if r.hasSlip == true {
                 if let slip {
@@ -305,11 +308,99 @@ struct SlipNotices: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: Theme.radius))
                 }
-                if let sc = o.slipCheck, sc.amountMatch == false, let read = sc.amountRead {
+                if let rest = o.slipCheck?.rest {
+                    if rest.done != true { PayRestCard(orderId: o.id, rest: rest) }
+                } else if let sc = o.slipCheck, sc.amountMatch == false, let read = sc.amountRead {
                     NoteBox(text: "ยอดในสลิปไม่ตรงกับยอดออเดอร์: สลิป \(baht(read)) · ต้องจ่าย \(baht(o.total)) ร้านจะเช็กแอปธนาคารแล้วตอบภายในไม่กี่นาที ถ้าโอนไม่ครบ โอนส่วนที่ขาดแล้วส่งรูปสลิปในแชท", tone: .warn)
                 }
                 if o.payMethod == "payshop" { NoteBox(text: "รอร้านยืนยันรับเงิน · ร้านเช็กยอดในแอปถุงเงิน แล้วกดยืนยัน") }
             }
+        }
+    }
+}
+
+/// โอนขาด: จ่ายเฉพาะส่วนที่เหลือแล้วแนบสลิปใบที่สอง (เว็บ: PayRest.tsx)
+struct PayRestCard: View {
+    let orderId: String
+    let rest: OrderDetail.SlipCheck.Rest
+    @State private var qr: UIImage?
+    @State private var name: String?
+    @State private var pick: PhotosPickerItem?
+    @State private var busy: String?
+    @State private var sentNow = false
+    @State private var saved = false
+    @State private var error: String?
+
+    private struct QRResponse: Decodable { let payload: String; let promptpayName: String? }
+    private var sent: Bool { sentNow || rest.sent == true }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(sent ? "ส่งสลิปส่วนที่ขาดแล้ว" : "โอนมา \(baht(rest.paid)) ยังขาดอีก \(baht(rest.due))").font(.kHeadline).foregroundStyle(Theme.warn)
+            Text(sent ? "ร้านกำลังเช็กยอดที่เหลือ ถ้าส่งผิดใบแนบใหม่ได้" : "จ่ายเฉพาะส่วนที่ขาด แล้วแนบสลิปใบใหม่").font(.kFootnote).multilineTextAlignment(.center)
+            if !sent {
+                if let qr {
+                    Image(uiImage: qr).resizable().interpolation(.none).scaledToFit().frame(width: 200, height: 200).background(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .accessibilityLabel("QR พร้อมเพย์ ยอด \(baht(rest.due))")
+                    if let name { Text("ชื่อในแอปธนาคารต้องเป็น \(name) ไม่ตรงอย่าโอน").font(.kFootnote).multilineTextAlignment(.center) }
+                    Button(saved ? "บันทึก QR แล้ว" : "บันทึก QR") { Task { await save(qr) } }.buttonStyle(.bordered)
+                } else if error == nil {
+                    ProgressView().frame(height: 200)
+                }
+            }
+            PhotosPicker(selection: $pick, matching: .images) {
+                Text(busy ?? (sent ? "แนบสลิปใหม่" : "แนบสลิปส่วนที่ขาด")).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(PrimaryButtonStyle(orange: true))
+            .disabled(busy != nil)
+            ErrorBanner(message: error)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity)
+        .background(Theme.warnBg, in: RoundedRectangle(cornerRadius: Theme.radius))
+        .task { await load() }
+        .onChange(of: pick) { _, item in
+            guard let item else { return }
+            Task { await upload(item) }
+        }
+    }
+
+    private func load() async {
+        guard !sent, qr == nil else { return }
+        do {
+            let r = try await APIClient.shared.get("/orders/\(orderId)/rest-qr", as: QRResponse.self)
+            name = r.promptpayName
+            qr = PayQR.image(r.payload)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func save(_ image: UIImage) async {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else {
+            error = "แอปยังไม่ได้รับอนุญาตให้บันทึกรูป แคปหน้าจอแทนได้"
+            return
+        }
+        do {
+            try await PHPhotoLibrary.shared().performChanges { _ = PHAssetChangeRequest.creationRequestForAsset(from: image) }
+            saved = true
+        } catch {
+            self.error = "บันทึกรูปไม่สำเร็จ ลองแคปหน้าจอแทน"
+        }
+    }
+
+    private func upload(_ item: PhotosPickerItem) async {
+        error = nil
+        busy = "กำลังอ่านสลิป…"
+        defer { busy = nil; pick = nil }
+        do {
+            guard let raw = try await item.loadTransferable(type: Data.self) else { throw SlipReader.unreadable }
+            try await SlipReader.send(raw, orderId: orderId, path: "/orders/\(orderId)/rest-slip") { busy = "กำลังส่งสลิป…" }
+            sentNow = true
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 }

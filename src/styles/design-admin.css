@@ -4182,3 +4182,66 @@ table.adm-tbl.fit {
     gap: 12px;
   }
 }
+
+/* เงิน › ตรวจสลิป */
+.slip-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 24px;
+}
+.slip-facts div {
+  display: grid;
+  gap: 2px;
+  align-content: space-between;
+  padding: 14px 12px;
+  border-radius: 16px;
+  background: #f7f7f8;
+}
+.slip-facts strong {
+  font-size: 24px;
+}
+.slip-bars,
+.slip-strikes {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  max-width: 720px;
+}
+.slip-bars li {
+  display: grid;
+  grid-template-columns: minmax(120px, 200px) 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+.slip-bars i {
+  height: 12px;
+  border-radius: 4px;
+  background: var(--warn);
+}
+.slip-bars i.ok {
+  background: var(--ok);
+}
+.slip-kinds {
+  max-width: 720px;
+  margin-bottom: 24px;
+}
+.slip-strikes li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #f7f7f8;
+}
+.slip-strikes li > span:first-child {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.slip-strikes + .btn {
+  justify-self: start;
+  max-width: 720px;
+}

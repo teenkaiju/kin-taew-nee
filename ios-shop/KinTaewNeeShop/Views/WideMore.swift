@@ -294,7 +294,7 @@ struct RefundRoute: View {
     private func state(_ r: ShopRefund) -> some View {
         switch r.status {
         case "awaiting_info": NoteBox(text: "รอลูกค้าส่งบัญชีรับเงินคืน ได้แล้วจะขึ้นให้โอนที่นี่", tone: .warn)
-        case "sent": NoteBox(text: "ส่งสลิปแล้ว รอลูกค้ายืนยันว่าได้รับเงิน", tone: .warn)
+        case "sent": NoteBox(text: "ส่งสลิปแล้ว รอลูกค้ายืนยันว่าได้รับเงิน" + r.bankNote, tone: .warn)
         case "done": NoteBox(text: "คืนเงินแล้ว ลูกค้ายืนยันแล้ว", tone: .ok)
         default:
             NoteBox(text: "ลูกค้าแจ้งว่ายังไม่ได้รับเงิน แอดมินกำลังตรวจ", tone: .bad)
