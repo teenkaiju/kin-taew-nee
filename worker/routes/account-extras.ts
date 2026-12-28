@@ -3,6 +3,7 @@
  * · ร้านและเมนูโปรด · โค้ดของฉัน · ชวนเพื่อน · รีวิวของฉัน (แก้/ลบได้ 7 วัน) · แจ้งปัญหาออเดอร์
  * API เดียวกันทั้งเว็บ iOS Android (ดู docs/APP-API.md)
  */
+import { haversineKm } from "../../shared/geo.ts";
 import { maskBadWords } from "../../shared/clean-words.ts";
 import { Hono } from "hono";
 import type { AppEnv } from "../types.ts";
@@ -119,22 +120,23 @@ x.put("/account/notify-prefs", async (c) => {
 });
 
 // ---------- ที่อยู่ที่บันทึกไว้ (ร้านเห็นที่อยู่และหมายเหตุ ไม่เห็นเบอร์) ----------
-type Addr = { id: string; label: string; note: string | null; lat: number; lng: number; is_default: number; created_at: number };
+type Addr = { id: string; label: string; place: string | null; note: string | null; lat: number; lng: number; is_default: number; created_at: number };
 const addrView = (a: Addr) => ({ ...a, is_default: Boolean(a.is_default) });
 function readAddr(b: Record<string, unknown>) {
   const label = str(b.label, 40);
+  const place = str(b.place, 80) || null;
   const note = str(b.note, 160) || null;
   const lat = Number(b.lat);
   const lng = Number(b.lng);
   if (!label) return { error: "ตั้งชื่อที่อยู่ก่อน เช่น หอ หรือ ที่ทำงาน" } as const;
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || b.lat == null || b.lng == null)
     return { error: "ปักหมุดตำแหน่งก่อน" } as const;
-  return { label, note, lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, is_default: b.is_default === true } as const;
+  return { label, place, note, lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, is_default: b.is_default === true } as const;
 }
 
 x.get("/account/addresses", async (c) => {
   const { results } = await c.env.DB.prepare(
-    "SELECT id, label, note, lat, lng, is_default, created_at FROM saved_addresses WHERE user_id = ? ORDER BY is_default DESC, created_at"
+    "SELECT id, label, place, note, lat, lng, is_default, created_at FROM saved_addresses WHERE user_id = ? ORDER BY is_default DESC, created_at"
   )
     .bind(c.var.user!.id)
     .all<Addr>();
@@ -151,10 +153,11 @@ x.post("/account/addresses", rateLimit("address", 30, 600), async (c) => {
   const first = (n?.n ?? 0) === 0;
   await c.env.DB.batch([
     ...(a.is_default && !first ? [c.env.DB.prepare("UPDATE saved_addresses SET is_default = 0 WHERE user_id = ?").bind(uid)] : []),
-    c.env.DB.prepare("INSERT INTO saved_addresses (id, user_id, label, note, lat, lng, is_default, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
+    c.env.DB.prepare("INSERT INTO saved_addresses (id, user_id, label, place, note, lat, lng, is_default, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(
       id,
       uid,
       a.label,
+      a.place,
       a.note,
       a.lat,
       a.lng,
@@ -170,18 +173,15 @@ x.patch("/account/addresses/:id", async (c) => {
   const cur = await c.env.DB.prepare("SELECT * FROM saved_addresses WHERE id = ? AND user_id = ?").bind(c.req.param("id"), uid).first<Addr>();
   if (!cur) return c.json({ error: "ไม่พบที่อยู่" }, 404);
   const b = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
-  const a = readAddr({ label: cur.label, note: cur.note, lat: cur.lat, lng: cur.lng, ...b });
+  const a = readAddr({ label: cur.label, place: cur.place, note: cur.note, lat: cur.lat, lng: cur.lng, ...b });
   if ("error" in a) return c.json(a, 400);
+  // แอปรุ่นเก่าไม่ส่ง place: ย้ายหมุดไปที่อื่นแล้วชื่อสถานที่เดิมต้องไม่ค้าง
+  const place = b.place === undefined && haversineKm(cur.lat, cur.lng, a.lat, a.lng) > 0.1 ? null : a.place;
   await c.env.DB.batch([
     ...(a.is_default ? [c.env.DB.prepare("UPDATE saved_addresses SET is_default = 0 WHERE user_id = ?").bind(uid)] : []),
-    c.env.DB.prepare("UPDATE saved_addresses SET label = ?, note = ?, lat = ?, lng = ?, is_default = CASE WHEN ? THEN 1 ELSE is_default END WHERE id = ?").bind(
-      a.label,
-      a.note,
-      a.lat,
-      a.lng,
-      a.is_default ? 1 : 0,
-      cur.id
-    ),
+    c.env.DB.prepare(
+      "UPDATE saved_addresses SET label = ?, place = ?, note = ?, lat = ?, lng = ?, is_default = CASE WHEN ? THEN 1 ELSE is_default END WHERE id = ?"
+    ).bind(a.label, place, a.note, a.lat, a.lng, a.is_default ? 1 : 0, cur.id),
   ]);
   return c.json({ ok: true });
 });

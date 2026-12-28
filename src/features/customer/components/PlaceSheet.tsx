@@ -1,8 +1,10 @@
 /** แตะ "สั่งจาก" → ตั้งชื่อที่นี่ (บันทึกเป็นที่อยู่ส่ง) · ที่ที่เคยบันทึก แก้ชื่อเดิม ไม่สร้างซ้ำ */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { savedBody, savedFields } from "@shared/drop-note.ts";
 import type { LatLng } from "@shared/geo.ts";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
+import { PlaceFields } from "@/features/customer/components/PlaceFields.tsx";
 import { MapPicker } from "@/components/MapPicker.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
 import { api } from "@/lib/api.ts";
@@ -13,7 +15,9 @@ import { refreshSpot, type Spot } from "@/lib/spot-name.ts";
 export function PlaceSheet({ loc, spot, askLoc, onClose }: { loc: LatLng | null; spot: Spot; askLoc: () => Promise<void>; onClose: () => void }) {
   const { me } = useSession();
   const saved = spot.saved;
-  const [name, setName] = useState(saved?.label ?? spot.place ?? "");
+  const [start] = useState(() => (saved ? savedFields(saved) : { nick: "", place: spot.place ?? "" }));
+  const [nick, setNick] = useState(start.nick);
+  const [place, setPlace] = useState(start.place);
   const [note, setNote] = useState(saved?.note ?? "");
   const [pin, setPin] = useState<LatLng | null>(saved ? { lat: saved.lat, lng: saved.lng } : loc);
   const [busy, setBusy] = useState<"save" | "find" | null>(null);
@@ -33,7 +37,6 @@ export function PlaceSheet({ loc, spot, askLoc, onClose }: { loc: LatLng | null;
       setPin(loc);
     }
   }, [loc]);
-  const names = [...new Set([...spot.near, t("หอ"), t("บ้าน"), t("ที่ทำงาน")])].filter((n) => n !== name.trim()).slice(0, 6);
 
   async function find() {
     setBusy("find");
@@ -44,15 +47,15 @@ export function PlaceSheet({ loc, spot, askLoc, onClose }: { loc: LatLng | null;
   }
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return setError(t("ตั้งชื่อที่นี่ก่อน"));
+    if (!place.trim()) return setError(t("ใส่ชื่อสถานที่ให้ร้านก่อน"));
     if (!pin) return setError(t("ปักหมุดตำแหน่งก่อน"));
     setBusy("save");
     setError(null);
-    const json = { label: name.trim(), note: note.trim(), lat: pin.lat, lng: pin.lng };
+    const json = { ...savedBody(nick, place), note: note.trim(), lat: pin.lat, lng: pin.lng };
     try {
       await (saved ? api(`/account/addresses/${saved.id}`, { method: "PATCH", json }) : api("/account/addresses", { method: "POST", json }));
       refreshSpot();
-      toast(t("บันทึก {0} แล้ว", { 0: name.trim() }));
+      toast(t("บันทึก {0} แล้ว", { 0: json.label }));
       onClose();
     } catch (err: any) {
       setError(err.message);
@@ -77,7 +80,7 @@ export function PlaceSheet({ loc, spot, askLoc, onClose }: { loc: LatLng | null;
         }}
       >
         <span className="sheet-handle" aria-hidden="true" />
-        <h2 id="place-title">{saved ? t("แก้ชื่อที่นี่") : t("ที่นี่คือที่ไหน")}</h2>
+        <h2 id="place-title">{saved ? t("แก้ที่นี่") : t("ที่นี่คือที่ไหน")}</h2>
         {!me?.user ? (
           <>
             <span className="muted">{t("เข้าสู่ระบบเพื่อตั้งชื่อและบันทึกที่นี่ไว้สั่งครั้งหน้า")}</span>
@@ -87,25 +90,13 @@ export function PlaceSheet({ loc, spot, askLoc, onClose }: { loc: LatLng | null;
           </>
         ) : (
           <>
-            <label className="field">
-              {t("ชื่อที่นี่")}
-              <input className="input" value={name} maxLength={40} placeholder={t("เช่น หอ 3 ห้อง 512")} onChange={(e) => setName(e.target.value)} />
-            </label>
-            {names.length > 0 && (
-              <div className="near-names" role="group" aria-label={t("ชื่อที่เลือกได้")}>
-                {names.map((n) => (
-                  <button key={n} type="button" className="addr-chip" onClick={() => setName(n)}>
-                    {n}
-                  </button>
-                ))}
-              </div>
-            )}
+            <PlaceFields nick={nick} place={place} near={spot.near} onNick={setNick} onPlace={setPlace} />
             <label className="field">
               {t("ชั้น ห้อง หรือจุดสังเกต")}
               <input className="input" value={note} maxLength={160} placeholder={t("ไม่บังคับ")} onChange={(e) => setNote(e.target.value)} />
             </label>
             {/* ตำแหน่งใหม่ = เปิดแผนที่ใหม่ที่จุดนั้น */}
-            <MapPicker key={loc ? `${loc.lat},${loc.lng}` : "none"} value={pin} onChange={onPin} onName={setName} height={210} />
+            <MapPicker key={loc ? `${loc.lat},${loc.lng}` : "none"} value={pin} onChange={onPin} onName={setPlace} height={210} />
             <ErrorBox message={error} />
             <button type="submit" className="btn primary block" disabled={!!busy || !pin}>
               {busy === "save" ? t("กำลังบันทึก…") : saved ? t("บันทึกการแก้ไข") : t("บันทึกที่นี่")}

@@ -34,11 +34,22 @@ struct EatingSummary: Decodable {
 /// ที่อยู่ที่บันทึกไว้ (GET /account/addresses) · ใช้กับร้านที่ส่งเอง · ต้องปักหมุด
 struct SavedAddress: Decodable, Identifiable, Hashable {
     let id: String
+    /// ชื่อเรียกที่เจ้าของเห็นคนเดียว เช่น บ้าน คอนโด
     let label: String
+    /// ชื่อสถานที่ที่ร้านเห็น · nil = แถวเดิม ใช้ label
+    var place: String? = nil
     var note: String? = nil
     let lat: Double
     let lng: Double
     var isDefault: Bool? = nil
+
+    var placeName: String { place.flatMap { $0.isEmpty ? nil : $0 } ?? label }
+    var nick: String { placeName == label ? "" : label }
+    /// ค่าที่บันทึก: ไม่ตั้งชื่อเรียก = ใช้ชื่อสถานที่ (เหมือน savedBody ใน shared/drop-note.ts)
+    static func names(nick: String, place: String) -> [String: Any?] {
+        let n = nick.trimmingCharacters(in: .whitespaces), p = place.trimmingCharacters(in: .whitespaces)
+        return ["label": String((n.isEmpty ? p : n).prefix(40)), "place": p]
+    }
 }
 struct AddressesResponse: Decodable { let addresses: [SavedAddress]; var max: Int? = nil }
 

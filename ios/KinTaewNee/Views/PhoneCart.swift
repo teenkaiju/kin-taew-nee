@@ -96,7 +96,7 @@ extension CheckoutView {
             switch method {
             case "delivery":
                 Button { addressOpen = true } label: {
-                    InfoRow(icon: "mappin.and.ellipse", title: pin == nil ? "ปักหมุดที่ส่ง" : (note.isEmpty ? savedAddress?.label ?? "จุดที่ปักหมุดไว้" : note), sub: addressSub) {
+                    InfoRow(icon: "mappin.and.ellipse", title: pin == nil ? "ปักหมุดที่ส่ง" : (note.isEmpty ? savedAddress?.placeName ?? "จุดที่ปักหมุดไว้" : note), sub: addressSub) {
                         Text(pin == nil ? "เลือก" : phoneShort ? "ใส่เบอร์" : "เปลี่ยน").font(.noto(15, .callout, .semibold)).foregroundStyle(Theme.brandDark)
                     }
                 }
@@ -418,7 +418,7 @@ struct AddressPage: View {
                                 follow = false
                                 savedId = a.id
                                 point = MapPoint(lat: a.lat, lng: a.lng)
-                                room = a.label
+                                room = a.placeName
                                 hint = a.note ?? ""
                             }
                         }
