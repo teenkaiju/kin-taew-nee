@@ -128,6 +128,18 @@ def owner():
     press("ขอให้โทรกลับ")
     see("ช่วงเช้า")
     shot("36-admin-callback")
+    # การ์ดขอสิทธิ์ช่วยตั้งค่า: อยู่ในแชท กดอนุญาตได้เลย แล้วการ์ดบอกผลแทนปุ่ม
+    open_page("support")
+    W, H = screen()
+    for _ in range(5):
+        if any("อนุญาต 1 ชั่วโมง" in n[0] for n in nodes()):
+            break
+        adb("shell", "input", "swipe", str(W // 2), str(int(H * 0.4)), str(W // 2), str(int(H * 0.7)), "400")
+        time.sleep(1)
+    shot("38-grant-card")
+    press("อนุญาต 1 ชั่วโมง", wait=4)
+    see("อนุญาตแล้ว ใช้ได้ถึง")
+    shot("38b-grant-allowed")
     # สถานะร้าน: ปิดรับชั่วคราวแล้วขึ้นแถบเตือน เปิดกลับได้ · แท็บแจ้งเตือน
     open_page("orders")
     press("สถานะร้าน")
