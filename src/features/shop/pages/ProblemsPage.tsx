@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useOnShopLive } from "@/features/shop/live.ts";
 import { api, timeTH } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { Link } from "@/app/router.tsx";
@@ -26,11 +27,17 @@ const STATUS: Record<P["status"], [string, string]> = translated({
 export default function ProblemsPage() {
   const [list, setList] = useState<P[] | null>(() => last<{ problems: P[] }>("/shop/problems")?.problems ?? null);
   const [error, setError] = useState<string | null>(null);
+  const load = useCallback(
+    () =>
+      fetchRecent<{ problems: P[] }>("/shop/problems")
+        .then((r) => setList(r.problems))
+        .catch((e) => setError(e.message)),
+    []
+  );
   useEffect(() => {
-    fetchRecent<{ problems: P[] }>("/shop/problems")
-      .then((r) => setList(r.problems))
-      .catch((e) => setError(e.message));
-  }, []);
+    load();
+  }, [load]);
+  useOnShopLive(load);
   const now = Date.now() / 1000;
   return (
     <div className="stack" style={{ gap: 16, maxWidth: 720 }}>

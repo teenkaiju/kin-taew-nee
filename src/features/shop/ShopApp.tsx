@@ -1,6 +1,6 @@
 import "@/styles/shop.css";
 import { useCallback, useEffect, useState } from "react";
-import { usePolling } from "@/lib/polling.ts";
+import { useOnShopLive, useShopPolling, useShopSocket } from "./live.ts";
 import { api } from "@/lib/api.ts";
 import { apiOnce } from "@/lib/prefetch.ts";
 import { useSession } from "@/app/session.tsx";
@@ -140,13 +140,23 @@ function ShopMain({ path }: { path: string }) {
   const [error, setError] = useState<string | null>(null);
   const [badges, setBadges] = useState<Badges>({});
   const [today, setToday] = useState<Today | null>(null);
+  /** แจ้งเตือนที่ยังไม่อ่านล่าสุดจากสายสด · null = ใช้เลขจาก /me */
+  const [alerts, setAlerts] = useState<number | null>(null);
 
   const approved = shop?.status === "approved";
   const loadBadges = useCallback(async () => {
     try {
-      const r = await api<{ new_orders: number; chat_unread: number; support_unread?: number; ask_unread?: number; refunds_pending?: number }>("/shop/badges");
+      const r = await api<{
+        new_orders: number;
+        chat_unread: number;
+        support_unread?: number;
+        ask_unread?: number;
+        refunds_pending?: number;
+        alerts_unread?: number;
+      }>("/shop/badges");
       const sup = r.support_unread ?? 0;
       const ref = r.refunds_pending ?? 0;
+      if (r.alerts_unread != null) setAlerts(r.alerts_unread);
       setBadges({
         "/shop": r.new_orders,
         "/shop/chat": r.chat_unread + (r.ask_unread ?? 0) + sup,
@@ -156,12 +166,13 @@ function ShopMain({ path }: { path: string }) {
       });
     } catch {}
   }, []);
+  useShopSocket(approved && role !== "help");
   const wantBadges = approved && role !== "delivery" && role !== "help";
   useEffect(() => {
     if (wantBadges) loadBadges();
   }, [wantBadges, path, loadBadges]);
   // ร้านต้องรู้ว่ามีออเดอร์ใหม่ แม้เปิดเครื่องทิ้งไว้: ไม่ห่างเกิน 1 นาที
-  usePolling(loadBadges, 15000, wantBadges, 60_000, 60_000);
+  useShopPolling(loadBadges, 15000, wantBadges, 60_000, 60_000);
 
   // พนักงานส่ง: ตัวเลขบนแท็บมาจากรายการงานของตัวเอง
   const showJobs = useCallback((jobs: Job[]) => {
@@ -179,8 +190,10 @@ function ShopMain({ path }: { path: string }) {
   useEffect(() => {
     if (rider) loadJobs();
   }, [rider, loadJobs]);
+  // คนส่งไม่มี /shop/badges: เลขแจ้งเตือนมาจาก /me
+  useOnShopLive(reload, rider);
   // หน้างานส่งและหน้าแชทโหลดเองอยู่แล้ว
-  usePolling(loadJobs, 15000, rider && !["/shop", "/shop/deliveries", "/shop/chat"].includes(path));
+  useShopPolling(loadJobs, 15000, rider && !["/shop", "/shop/deliveries", "/shop/chat"].includes(path));
 
   const load = useCallback(async () => {
     try {
@@ -198,7 +211,9 @@ function ShopMain({ path }: { path: string }) {
   }, [me, load]);
 
   // แจ้งเตือนที่ยังไม่อ่าน (เซิร์ฟเวอร์นับเฉพาะเรื่องของร้านเมื่อเรียกจากเว็บร้าน)
-  const unread = me?.unread ?? 0;
+  const unread = alerts ?? me?.unread ?? 0;
+  // เปิดหน้าแจ้งเตือนแล้ว /me บอกเลขใหม่: ใช้เลขนั้นแทน
+  useEffect(() => setAlerts(null), [me]);
   const allBadges: Badges = { ...badges, "/shop/notifications": unread };
 
   if (!me) return <Loading />;

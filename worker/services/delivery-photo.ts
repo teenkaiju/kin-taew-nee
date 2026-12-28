@@ -28,7 +28,7 @@ export const dropDeliveryPhoto = (env: Env, p: DeliveryPhoto | null) => deleteSl
 export async function postDeliveryPhoto(env: Env, order: Order, p: DeliveryPhoto, t: number) {
   // ข้อความใหม่ต้องมาหลังเวลาที่แต่ละฝั่งลบแชทไว้ ไม่งั้นไม่ขึ้น
   const at = Math.max(t, Math.max(order.chat_cleared_customer ?? 0, order.chat_cleared_shop ?? 0) + 1);
-  await (await chatInsert(env, order.id, "shop", "image", DELIVERY_PHOTO_TEXT, { photo: p.file, proof: true }, at, p.id)).run();
+  await (await chatInsert(env, order.id, "shop", "image", DELIVERY_PHOTO_TEXT, { photo: p.file, proof: true }, at, p.id, order.courier_id ?? null)).run();
 }
 
 export const tellRoom = (env: Env, orderId: string) => chatSignal(env, orderId, { t: "changed" });

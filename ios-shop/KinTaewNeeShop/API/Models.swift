@@ -585,11 +585,22 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
         let to: String?
         let price: Int?
         let qty: Int?
+        /// แจ้งปัญหา (kind = problem): เรื่องอะไร และร้านตอบหรือยัง
+        let title: String?
+        let replied: Bool?
     }
+    /// ใครในร้านเป็นคนพิมพ์ (owner · front · courier)
+    struct Author: Decodable, Hashable { let role: String; let name: String?; let me: Bool? }
     let id: String
     let body: String
     let createdAt: Int
     @Flag var mine: Bool
+    var by: Author? = nil
+    /// ชื่อคนในทีมที่ตอบ (ไม่ใช่เรา)
+    var teamName: String? {
+        guard mine, let by, by.me != true, let name = by.name, !name.isEmpty else { return nil }
+        return by.role == "courier" ? "\(name) คนส่ง" : name
+    }
     /// text · image · order · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update · swap (เสนอเมนูแทน)
     let kind: String?
     let meta: Meta?
@@ -602,8 +613,11 @@ struct OrderExtra: Decodable, Identifiable, Hashable {
     let note: String?
     let amount: Int
     let status: String
+    /// ออเดอร์จบก่อนตกลงกัน: การ์ดปิดเอง
+    var ended: Bool? = nil
 
     var pill: (String, Pill.Tone) {
+        if ended == true { return ("ปิดแล้ว", .gray) }
         switch status {
         case "pending": return ("รอร้านตอบ", .warn)
         case "accepted": return ("ร้านรับแล้ว", .ok)
@@ -632,6 +646,8 @@ struct ChatResponse: Decodable {
     let quick: [String]?
     let deletesAt: Int?
     let shop: Place?
+    /// คนส่งของออเดอร์นี้: ไม่เห็นสลิปและยืนยันเงินไม่ได้
+    var courier: Bool? = nil
 }
 
 /// รายการในออเดอร์กับเมนูราคาเท่ากันที่เสนอแทนได้ (GET /orders/:id/swaps)
@@ -659,6 +675,13 @@ struct SupportMessage: Decodable, Identifiable, Hashable {
         let grant: String?
         let expiresAt: Int?
         let at: Int?
+        /// จุดที่แอดมินแก้ในรอบนี้
+        struct Edit: Decodable, Hashable { let summary: String; let at: Int }
+        var edits: [Edit]? = nil
+        /// ขอให้ช่วยตั้งค่า: waiting · asked · allowed · done · declined · closed
+        var state: String? = nil
+        /// ขอให้โทรกลับ: แอดมินโทรแล้วเมื่อไร
+        var calledAt: Int? = nil
     }
     let kind: String?
     let meta: Meta?

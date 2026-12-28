@@ -256,7 +256,10 @@ export function OrderCard({
       </ul>
       <div className="sa-oc-foot">
         <div className="sa-sum">
-          <span>{o.discount || o.promo_discount ? t("รวม (หักส่วนลดแล้ว)") : t("รวม")}</span>
+          <span>
+            {t("รวม")}
+            {!!(o.discount || o.promo_discount) && <small>{t("ลดแล้ว {0}", { 0: baht((o.discount ?? 0) + (o.promo_discount ?? 0)) })}</small>}
+          </span>
           <strong>{free ? t("ฟรี ไม่ต้องเก็บเงิน") : baht(o.total)}</strong>
         </div>
         {o.customer_flagged && review && (

@@ -16,8 +16,8 @@ export type ChatSignal =
 /** ห้องแชทเปิดมาเห็นกี่ข้อความล่าสุด (ส่งได้ไม่จำกัด ลบเองตามกำหนดของแต่ละห้อง) */
 export const CHAT_SHOW = 500;
 
-/** สายต่อห้องสูงสุด (ลูกค้า + ร้านหลายเครื่อง + พนักงาน) */
-export const ROOM_MAX_SOCKETS = 12;
+/** สายต่อห้องสูงสุด (ลูกค้า + ร้านหลายเครื่อง + พนักงาน · ห้องของร้านมีทุกเครื่องของร้าน) */
+export const ROOM_MAX_SOCKETS = 30;
 
 /** แปลงข้อความจากแอปเป็นสัญญาณให้อีกฝั่ง · รับแค่ typing · อย่างอื่นทิ้ง */
 export function roomEvent(raw: string, role: string | undefined): ChatSignal | null {
@@ -44,10 +44,10 @@ export async function chatSignal(env: ChatEnv, orderId: string, ev: ChatSignal, 
   }
 }
 
-/** คำขอที่เปลี่ยนออเดอร์ (POST/PUT/PATCH/DELETE ที่ /orders/:id/...) → id ออเดอร์ · typing/mute/ws ไม่นับ */
+/** คำขอที่เปลี่ยนออเดอร์ (POST/PUT/PATCH/DELETE ที่ /orders/:id/... และงานส่ง /shop/deliveries/:id/...) → id ออเดอร์ · typing/mute/ws ไม่นับ */
 export function changedOrderId(method: string, path: string): string | null {
   if (!["POST", "PUT", "PATCH", "DELETE"].includes(method)) return null;
-  const m = /^\/api\/(?:shop\/|admin\/)?orders\/([A-Za-z0-9_-]{4,64})(\/[^?]*)?$/.exec(path);
+  const m = /^\/api\/(?:(?:shop\/|admin\/)?orders|shop\/deliveries)\/([A-Za-z0-9_-]{4,64})(\/[^?]*)?$/.exec(path);
   if (!m) return null;
   const rest = m[2] ?? "";
   if (/^\/(typing|chat\/mute|ws|report)$/.test(rest)) return null;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, baht, STATUS_TH, timeTH } from "@/lib/api.ts";
-import { usePolling } from "@/lib/polling.ts";
+import { useShopPolling } from "@/features/shop/live.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { MapView } from "@/components/MapPicker.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
@@ -97,7 +97,7 @@ export default function DeliveriesPage({ duty, onJobs }: { duty: Duty; onJobs: (
   useEffect(() => {
     load();
   }, [load]);
-  usePolling(load, 10000);
+  useShopPolling(load, 10000);
 
   async function step(j: Job, s: "out" | "here") {
     setBusy(j.id);
@@ -114,12 +114,15 @@ export default function DeliveriesPage({ duty, onJobs }: { duty: Duty; onJobs: (
   const active = (jobs ?? []).filter((j) => j.status === "preparing" || j.status === "delivering");
   const done = (jobs ?? []).filter((j) => j.status !== "preparing" && j.status !== "delivering");
 
+  // กำลังมีงาน: การ์ดนี้ลงไปท้ายหน้า ปุ่มของงานต้องเห็นก่อน
+  const push = <PushCard purpose={t("แจ้งเมื่อร้านมอบงานส่งใหม่ และเมื่อลูกค้าทักแชท")} compact />;
+
   return (
     <div className="stack shop-jobs" style={{ gap: 10, maxWidth: 640 }}>
       <h1 style={{ fontSize: 26 }}>{t("งานส่งของฉัน")}</h1>
       <DutySwitch role="delivery" duty={duty} />
       <ErrorBox message={error} />
-      <PushCard purpose={t("แจ้งเมื่อร้านมอบงานส่งใหม่ และเมื่อลูกค้าทักแชท")} compact />
+      {active.length === 0 && push}
       {!jobs && <Loading />}
       {jobs && active.length === 0 && <div className="empty">{duty.on ? t("ยังไม่มีงานส่ง ร้านมอบงานให้เมื่อไหร่จะขึ้นที่นี่") : t("เปิดรับงานก่อน ร้านจึงจะมอบงานให้ได้")}</div>}
       {active.map((j) => {

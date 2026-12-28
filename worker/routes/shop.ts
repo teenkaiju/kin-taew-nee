@@ -39,6 +39,7 @@ import { onPlatformOrderCompleted } from "../services/invite.ts";
 import { shopPaybackView } from "../services/payback.ts";
 import { PROBLEM_CATEGORIES } from "../../shared/problems.ts";
 import { INBOX_DAYS, inboxScope, notify, refundSentNote, statusNote } from "../services/notify.ts";
+import { openRoom, shopRoom } from "../services/live-room.ts";
 import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
 import { shortName } from "./engage.ts";
 import { QUICK_MAX, SHOP_QUICK_DEFAULT, shopQuickReplies } from "../lib/chat-extras.ts";
@@ -845,6 +846,9 @@ shop.get("/orders/done", async (c) => {
     walkins: walkins.map(walkinView),
   });
 });
+
+// สายสดของร้าน: ออเดอร์ แชท หรือเมนูเปลี่ยน = ทุกเครื่องของร้านรู้ทันที (docs/CHAT-REALTIME.md)
+shop.get("/live/ws", async (c) => (c.var.staff ? openRoom(c, shopRoom(c.var.staff.shopId), "shop") : c.json({ error: "ยังไม่มีร้าน" }, 404)));
 
 // ตัวเลขบนแถบเมนู (ออเดอร์ใหม่รอตรวจสลิป, ข้อความยังไม่อ่าน) — เบากว่าโหลดออเดอร์ทั้งหมด
 shop.get("/badges", async (c) => {

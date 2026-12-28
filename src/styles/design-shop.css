@@ -656,6 +656,7 @@
   min-height: 0;
 }
 .shop-chat-room .chat .chat-list {
+  --kc-pad: 16px;
   flex: 1;
   max-height: none;
   min-height: 360px;
@@ -746,6 +747,7 @@
     max-width: 80%;
   }
   .shop-chat-room.m .chat .chat-list {
+    --kc-pad: 14px;
     padding: 14px;
   }
   .shop-chat-room.m .chat-form {
@@ -810,7 +812,8 @@
 }
 .shop-scope-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* จอแคบ: คอลัมน์เดียว คำไม่ถูกตัดกลาง */
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
   gap: 4px 12px;
   font-size: 13px;
 }
@@ -863,6 +866,7 @@
   display: none;
 }
 .shop-support .chat .chat-list {
+  --kc-day-bg: #fff;
   background: transparent;
   padding: 0;
   max-height: 360px;

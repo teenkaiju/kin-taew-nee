@@ -50,14 +50,8 @@ struct OrderView: View {
         Group { if screen.wide { cards } else { phone } }
         .onAppear { SlipAsk.shared.visible.append(orderId) }
         .onDisappear { if let i = SlipAsk.shared.visible.firstIndex(of: orderId) { SlipAsk.shared.visible.remove(at: i) } }
-        .task {
-            // อัปเดตทุก 6 วินาทีจนออเดอร์จบ
-            while !Task.isCancelled {
-                await load()
-                if data?.isSettled == true { break }
-                try? await Task.sleep(nanoseconds: 6_000_000_000)
-            }
-        }
+        // สายสดของออเดอร์: ร้านรับ ทำเสร็จ หรือออกไปส่ง = หน้านี้เปลี่ยนทันที · ไม่มีสาย = ดึงเองจนออเดอร์จบ
+        .liveRoom("/orders/\(orderId)/ws", enabled: data?.isSettled != true) { await load() }
         .task(id: "\(data?.order.status ?? "")-\(data?.refund?.status ?? "")") { if data != nil { await loadDispute() } }
         .task(id: "\(data?.order.status ?? "")-\(reviewing)") { if data?.order.status == "completed" { await loadReview() } }
         .onReceive(tick) { _ in now = Int(Date().timeIntervalSince1970) }

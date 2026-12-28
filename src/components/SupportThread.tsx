@@ -26,6 +26,10 @@ export type GrantMeta = {
   status: "requested" | "granted" | "declined" | "revoked" | "cancelled" | "ended";
   expires_at: number | null;
   at: number | null;
+  /** ร้านกดอนุญาตเมื่อไร */
+  started_at?: number | null;
+  /** จุดที่แอดมินแก้ในรอบนี้ */
+  edits?: { area: string; summary: string; at: number }[];
 };
 
 /** ผลของคำขอ · null = ยังรอร้านตอบ */
@@ -37,6 +41,27 @@ export function grantResult(g: GrantMeta): string | null {
   if (g.status === "cancelled") return t("ทีมงานยกเลิกคำขอแล้ว") + at;
   if (g.status === "revoked") return t("ร้านยกเลิกสิทธิ์แล้ว") + at;
   return t("ปิดสิทธิ์แล้ว") + at;
+}
+
+/** จุดที่แอดมินแก้ ขึ้นในการ์ดทันทีที่แก้ */
+export function GrantEdits({ g }: { g: GrantMeta }) {
+  const list = g.edits ?? [];
+  if (g.status !== "granted" && !list.length) return null;
+  return (
+    <div className="ch-edits">
+      <strong>{list.length ? t("แก้ไปแล้ว {0} จุด", { 0: list.length }) : t("ยังไม่ได้แก้อะไร")}</strong>
+      {list.length > 0 && (
+        <ul>
+          {list.map((e, i) => (
+            <li key={i}>
+              <time>{timeTH(e.at)}</time>
+              <span>{e.summary}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 /** นาทีที่เหลือของสิทธิ์ (ใช้เวลาเซิร์ฟเวอร์เป็นหลัก กันนาฬิกาเครื่องเพี้ยน) */
@@ -75,6 +100,7 @@ export function SupportThread({
   live,
   grantCard,
   onOpenCard,
+  onCalled,
   photoNote,
 }: {
   title: string;
@@ -101,6 +127,8 @@ export function SupportThread({
   grantCard?: (g: GrantMeta) => ReactNode;
   /** กดการ์ดออเดอร์หรือคำขอช่วยตั้งค่าเพื่อดูรายละเอียด (แอดมิน) */
   onOpenCard?: (m: SupportMsg) => void;
+  /** แอดมิน: โทรกลับร้านแล้ว */
+  onCalled?: (m: SupportMsg) => void;
   photoNote?: string;
   /** เวลาที่อีกฝั่งเปิดอ่านล่าสุด · ไม่ส่งมา = ไม่บอกสถานะอ่าน */
   peerSeen?: number;
@@ -205,6 +233,11 @@ export function SupportThread({
                   </button>
                 ) : (
                   (m.meta && <CaseCard kind={m.kind} meta={m.meta} />) || <span>{m.kind === "unsent" ? t(m.body) : m.body}</span>
+                )}
+                {onCalled && m.kind === "callback" && !m.meta?.called_at && (
+                  <button type="button" className="btn sm ch-called" onClick={() => onCalled(m)}>
+                    {t("โทรแล้ว")}
+                  </button>
                 )}
                 {!joined(m, messages[i + 1]) && (
                   <time className="small">

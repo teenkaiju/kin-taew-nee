@@ -554,7 +554,7 @@ customer.get("/chats", requireUser, async (c) => {
   const blocked = "EXISTS (SELECT 1 FROM shop_blocks b WHERE b.user_id = o.customer_id AND b.shop_id = o.shop_id)";
   const list = c.env.DB.prepare(
     `SELECT o.id, o.code, o.status, o.shop_id, s.name AS shop_name, o.created_at, o.updated_at,
-       ${blocked} AS blocked, o.chat_seen_shop, o.chat_seen_customer, o.chat_cleared_customer
+       ${blocked} AS blocked, MAX(COALESCE(o.chat_seen_shop, 0), COALESCE(o.chat_seen_courier, 0)) AS chat_seen_shop, o.chat_seen_customer, o.chat_cleared_customer
      FROM orders o JOIN shops s ON s.id = o.shop_id
      WHERE o.customer_id = ? AND (o.status NOT IN ('completed', 'cancelled', 'rejected') OR o.updated_at > ?)
      ORDER BY o.created_at DESC LIMIT 200`

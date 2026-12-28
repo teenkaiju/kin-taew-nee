@@ -8,6 +8,7 @@ import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { locale, t } from "@/lib/i18n.ts";
 import { toast, usePrevious } from "@/lib/motion.tsx";
 import { usePolling } from "@/lib/polling.ts";
+import { useChatSocket } from "@/lib/chat-socket.ts";
 import { aheadText, queueLabel, slotText } from "@/lib/queue-text.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { orderOnce, setPaying } from "@/lib/resume.ts";
@@ -56,7 +57,9 @@ function useOrder(id: string | undefined) {
     void load();
   }, [load]);
   const mine = data?.order.id === id ? data : null;
-  usePolling(load, 6000, !!id && !(mine && DONE.includes(mine.order.status) && (!mine.refund || mine.refund.status === "done")));
+  const active = !!id && !(mine && DONE.includes(mine.order.status) && (!mine.refund || mine.refund.status === "done"));
+  const socket = useChatSocket(`/orders/${encodeURIComponent(id ?? "")}/ws`, active && !!mine, (ev) => ev.t === "changed" && void load());
+  usePolling(load, socket.connected ? 30_000 : 6000, active);
   return { data: mine, error: mine ? null : error, load };
 }
 

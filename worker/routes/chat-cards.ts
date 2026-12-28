@@ -27,6 +27,7 @@ import { readSlipText } from "../../shared/slip-read.ts";
 import { slipDate, slipDateMatches } from "../../shared/slip.ts";
 import { claimSlipRef, findSlipOwner, slipRefKeys } from "../services/slip-refs.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
+import { endedExtra } from "../services/chat-live.ts";
 import { getSlip, isImageBytes, maxSlipBytes, putSlip } from "../services/storage.ts";
 
 const chatCards = new Hono<AppEnv>();
@@ -58,17 +59,32 @@ export function extraView(e: ExtraRow) {
 const bahtText = (satang: number) => (satang / 100).toLocaleString("th-TH");
 
 /** ใส่ข้อความระบบ/การ์ดลงแชท (ทุกแบบมี body อ่านได้ ใช้กับหน้าเว็บเก่าและตัวอย่างในรายการแชท) */
-export async function chatInsert(env: Env, orderId: string, sender: "customer" | "shop", kind: string, body: string, meta: unknown, t: number, id = newId()) {
-  return env.DB.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at, kind, meta) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(
+export async function chatInsert(
+  env: Env,
+  orderId: string,
+  sender: "customer" | "shop",
+  kind: string,
+  body: string,
+  meta: unknown,
+  t: number,
+  id = newId(),
+  author: string | null = null
+) {
+  return env.DB.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at, kind, meta, author_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
     id,
     orderId,
     sender,
     await sealChat(env, body.slice(0, 500)),
     t,
     kind,
-    meta == null ? null : await sealChat(env, JSON.stringify(meta))
+    meta == null ? null : await sealChat(env, JSON.stringify(meta)),
+    author
   );
 }
+
+/** ฝั่งร้านตอบแล้ว = ร้านอ่านถึงตรงนี้ · คนส่งเป็นคนตอบ = คนส่งอ่านแล้วด้วย */
+export const shopSeen = (env: Env, orderId: string, t: number, courier: boolean) =>
+  env.DB.prepare(`UPDATE orders SET chat_seen_shop = ?1${courier ? ", chat_seen_courier = ?1" : ""} WHERE id = ?2`).bind(t, orderId);
 
 /** มีเรื่องที่ต้องตอบค้างอยู่ในห้องไหม (คืนข้อความบอกผู้ใช้) · ใช้ก่อนลบแชท */
 export async function chatPending(env: Env, order: Order): Promise<string | null> {
@@ -123,7 +139,7 @@ chatCards.get("/orders/:id/extras", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
   if (!found) return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const { results } = await c.env.DB.prepare("SELECT * FROM order_extras WHERE order_id = ? ORDER BY created_at").bind(found.order.id).all<ExtraRow>();
-  const extras = results.map(extraView);
+  const extras = results.map((e) => endedExtra(extraView(e), found.order.status));
   const added = extras.filter((e) => e.status === "accepted" || e.status === "paid_review" || e.status === "paid").reduce((s, e) => s + e.amount, 0);
   return c.json({ extras, base_total: found.order.total, new_total: found.order.total + added });
 });
@@ -215,8 +231,8 @@ chatCards.post("/orders/:id/extras/:eid/answer", requireUser, async (c) => {
   if (!r.meta.changes) return c.json({ error: "คำขอนี้ตอบไปแล้ว" }, 409);
   const text = accept ? `ร้านรับคำขอเพิ่มเมนูแล้ว จ่ายเพิ่ม ${bahtText(ex.amount)}฿` : "ร้านไม่รับคำขอเพิ่มเมนูนี้";
   await c.env.DB.batch([
-    await chatInsert(c.env, order.id, "shop", "extra_update", text, { extra_id: ex.id, status }, t),
-    c.env.DB.prepare("UPDATE orders SET chat_seen_shop = ? WHERE id = ?").bind(t, order.id),
+    await chatInsert(c.env, order.id, "shop", "extra_update", text, { extra_id: ex.id, status }, t, undefined, c.var.user!.id),
+    shopSeen(c.env, order.id, t, found.courier),
   ]);
   c.executionCtx.waitUntil(
     notify(c.env, order.customer_id, {
@@ -347,7 +363,7 @@ chatCards.post("/orders/:id/extras/:eid/confirm", requireUser, async (c) => {
   const text = ok ? `ร้านได้รับเงินส่วนเพิ่ม ${bahtText(ex.amount)}฿ แล้ว` : "ร้านยังไม่พบเงินส่วนเพิ่ม เช็กสลิปแล้วแนบใหม่";
   await c.env.DB.batch([
     c.env.DB.prepare("UPDATE order_extras SET status = ?, updated_at = ? WHERE id = ? AND status = 'paid_review'").bind(status, t, ex.id),
-    await chatInsert(c.env, order.id, "shop", "extra_update", text, { extra_id: ex.id, status }, t),
+    await chatInsert(c.env, order.id, "shop", "extra_update", text, { extra_id: ex.id, status }, t, undefined, c.var.user!.id),
     c.env.DB.prepare("UPDATE orders SET chat_seen_shop = ? WHERE id = ?").bind(t, order.id),
   ]);
   c.executionCtx.waitUntil(
@@ -442,7 +458,7 @@ chatCards.post("/orders/:id/swaps", requireUser, rateLimit("swap", 10, 600), asy
   };
   const text = `${line.name} หมด เสนอ ${to.name} แทน ราคาเท่าเดิม`;
   await c.env.DB.batch([
-    await chatInsert(c.env, order.id, "shop", "swap", text, meta, t, id),
+    await chatInsert(c.env, order.id, "shop", "swap", text, meta, t, id, c.var.user!.id),
     c.env.DB.prepare("UPDATE orders SET chat_seen_shop = ? WHERE id = ?").bind(t, order.id),
   ]);
   c.executionCtx.waitUntil(

@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from "hono";
 import type { AppEnv, Env, Shop, StaffCtx, StaffRole } from "../types.ts";
 import { notify, type Note } from "./notify.ts";
+import { shopChanged } from "./live-room.ts";
 
 /** รหัสเชิญ: 6 ตัว ไม่มีตัวที่สับสนง่าย (0/O, 1/I/L) */
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -68,6 +69,7 @@ const RULES: Record<"front" | "delivery", Rule[]> = {
   front: [
     ["GET", /^\/?$/],
     ["GET", /^\/badges$/],
+    ["GET", /^\/live\/ws$/],
     ["GET", /^\/orders$/],
     ["GET", /^\/orders\/done$/],
     ["POST", /^\/orders\/[^/]+\/(confirm-payment|recheck-slip|advance|reject|assign|report-customer)$/],
@@ -87,6 +89,7 @@ const RULES: Record<"front" | "delivery", Rule[]> = {
   delivery: [
     ["GET", /^\/?$/],
     ["GET", /^\/deliveries$/],
+    ["GET", /^\/live\/ws$/],
     ["POST", /^\/duty$/],
     ["GET", /^\/inbox$/],
     ["PUT", /^\/inbox\/prefs$/],
@@ -168,5 +171,9 @@ export async function notifyShopTeam(env: Env, shop: { id: string; owner_id: str
   const { results } = await env.DB.prepare("SELECT user_id, on_duty FROM shop_staff WHERE shop_id = ? AND role = 'front' AND removed_at IS NULL")
     .bind(shop.id)
     .all<{ user_id: string; on_duty: number }>();
-  await Promise.all([notify(env, shop.owner_id, note, opts), ...results.map((r) => notify(env, r.user_id, note, r.on_duty ? opts : { ...opts, push: false }))]);
+  await Promise.all([
+    shopChanged(env, shop.id),
+    notify(env, shop.owner_id, note, opts),
+    ...results.map((r) => notify(env, r.user_id, note, r.on_duty ? opts : { ...opts, push: false })),
+  ]);
 }

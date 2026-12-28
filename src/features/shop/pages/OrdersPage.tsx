@@ -10,7 +10,7 @@ import type { Courier } from "@/features/shop/components/OrderCard.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
 import { playSound } from "@/lib/sound.ts";
 import { dueReminders } from "@shared/order-sounds.ts";
-import { usePolling } from "@/lib/polling.ts";
+import { useShopPolling } from "@/features/shop/live.ts";
 import { useWide } from "@/lib/use-wide.ts";
 import { OrderCard, orderClockStart, STALE_SLIP_SEC, useNow, type ShopOrder } from "@/features/shop/components/OrderCard.tsx";
 import { shopAsk } from "@/features/shop/components/ShopAsk.tsx";
@@ -33,6 +33,7 @@ type Stats = {
 };
 
 const ACTIVE_LATER = ["ready", "delivering", "delivered", "served"];
+const ACTIVE_NOW = ["slip_review", "preparing", ...ACTIVE_LATER];
 type ColKey = "new" | "cooking" | "ready" | "done";
 
 const NO_WALKINS: Walkin[] = [];
@@ -152,9 +153,9 @@ export default function OrdersPage({
   useEffect(() => {
     loadCouriers();
   }, [loadCouriers, orders?.length]);
-  usePolling(loadCouriers, 30000, couriers.length > 0);
+  useShopPolling(loadCouriers, 30000, couriers.length > 0);
   // ร้านต้องเห็นออเดอร์ใหม่เร็ว: เช็กทุก 5 วินาที (หยุดเมื่อซ่อนแท็บ — Push แจ้งแทน)
-  usePolling(() => load(), 5000);
+  useShopPolling(() => load(), 5000);
 
   async function act(id: string, action: string, body?: object) {
     if (acting.current.has(id)) return; // กันกดซ้ำระหว่างรอ
@@ -266,9 +267,11 @@ export default function OrdersPage({
       )}
       {/* ชวนตั้งร้านเฉพาะตอนว่าง: มีออเดอร์ใหม่หรือดูช่องอื่นอยู่ไม่ขึ้นมาดันการ์ด */}
       {role === "owner" && !!orders && (!narrow || tab === "new") && !all.some((o) => o.status === "slip_review") && <SetupCard shopId={shop.id} />}
-      <PushCard purpose={t("แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่")} compact />
     </>
   );
+  // มีออเดอร์อยู่: การ์ดชวนเปิดแจ้งเตือนลงไปท้ายรายการ ไม่ดันปุ่มของออเดอร์ตกจอ
+  const push = <PushCard purpose={t("แจ้งออเดอร์ใหม่และข้อความจากลูกค้า แม้ปิดหน้าจออยู่")} compact />;
+  const quiet = !!orders && !all.some((o) => ACTIVE_NOW.includes(o.status));
 
   async function notPaid(o: ShopOrder) {
     const r = await shopAsk({
@@ -325,6 +328,7 @@ export default function OrdersPage({
           ))}
         </div>
         {notices}
+        {quiet && push}
         {!orders ? (
           !error && <Loading />
         ) : tab === "done" ? (
@@ -335,6 +339,7 @@ export default function OrdersPage({
             {cols.find((c) => c.key === tab)!.list.map(card)}
           </div>
         )}
+        {!quiet && push}
       </>
     );
 
@@ -342,6 +347,7 @@ export default function OrdersPage({
     <>
       <h1 className="sr-only">{t("ออเดอร์")}</h1>
       {notices}
+      {quiet && push}
       {!orders && !error && <Loading />}
       {orders && (
         <div className="sa-board">
@@ -364,6 +370,7 @@ export default function OrdersPage({
           ))}
         </div>
       )}
+      {!quiet && push}
       {showDone && (
         <Sheet title={t("ปิดแล้ววันนี้")} sub={t("{n} ออเดอร์", { n: done.length })} wide onClose={() => setShowDone(false)}>
           {doneList}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
+import { useOnShopLive } from "@/features/shop/live.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { Stars } from "@/components/Stars.tsx";
@@ -34,6 +35,7 @@ export default function ReviewsPage() {
   useEffect(() => {
     load();
   }, [load]);
+  useOnShopLive(load);
 
   async function reply(id: string) {
     try {

@@ -4,7 +4,7 @@ import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { BOARD_MS, fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { ChatPanel, kcIcon, statusTone, type ChatResp } from "@/components/ChatPanel.tsx";
-import { usePolling } from "@/lib/polling.ts";
+import { useShopPolling } from "@/features/shop/live.ts";
 import { useRoomy, useWide } from "@/lib/use-wide.ts";
 import { NEXT_LABEL, useNow, type ShopOrder } from "@/features/shop/components/OrderCard.tsx";
 import { ChatSettings } from "@/features/shop/components/ChatSettings.tsx";
@@ -156,7 +156,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
   useEffect(() => {
     load();
   }, [load]);
-  usePolling(load, 8000);
+  useShopPolling(load, 8000);
 
   // ข้อความล่าสุดอยู่บน เหมือนแอปแชททั่วไป (ไม่มีข้อความ = เวลาสั่ง) · ที่ต้องตอบมีแท็บของตัวเอง
   const lastAt = (o: ShopOrder) => o.chat_last?.at ?? o.created_at;
@@ -175,6 +175,11 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
     ...list.filter((o) => tab === "all" || needsReply(o)).map((o) => ({ at: lastAt(o), o, a: undefined })),
     ...asks.filter((a) => tab === "all" || askWaits(a)).map((a) => ({ at: a.last?.at ?? a.created_at, a, o: undefined })),
   ].sort((x, y) => y.at - x.at);
+  /** ห้องที่รอนานสุด: ปุ่มลัดบนคอม (ไม่เปิดให้เอง เพราะเปิด = ลูกค้าเห็นว่าอ่านแล้ว) */
+  const longest = [
+    ...list.filter(needsReply).map((o) => ({ at: lastAt(o), o, a: undefined })),
+    ...asks.filter(askWaits).map((a) => ({ at: a.last?.at ?? a.created_at, a, o: undefined })),
+  ].sort((x, y) => x.at - y.at)[0];
   const waitMin = (at: number) => (nowS - at >= WAIT_ALERT_SEC ? Math.floor((nowS - at) / 60) : 0);
   const TABS: [typeof tab, string, number][] = [
     ["reply", t("ต้องตอบ"), replyCount],
@@ -449,7 +454,20 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
               </li>
             </ul>
           </div>
-          {!narrow && <div className="shop-chat-room">{pane ?? <div className="empty">{t("เลือกแชททางซ้ายเพื่อเปิดอ่าน")}</div>}</div>}
+          {!narrow && (
+            <div className="shop-chat-room">
+              {pane ?? (
+                <div className="empty stack" style={{ alignItems: "center", gap: 12 }}>
+                  <span>{longest ? t("ลูกค้ารอตอบ {0} ห้อง", { 0: replyCount }) : t("เลือกแชททางซ้ายเพื่อเปิดอ่าน")}</span>
+                  {longest && (
+                    <button type="button" className="kc-btn primary" onClick={() => setOpen(longest.o ? longest.o.id : ASK + longest.a!.id)}>
+                      {t("เปิดห้องที่รอนานสุด")}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           {roomy && cur && <OrderPane o={cur} next={next} busy={busy} onBoard={!chats.includes(cur)} onAdvance={() => advance(cur)} />}
         </div>
       )}

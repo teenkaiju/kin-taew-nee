@@ -9,7 +9,7 @@ import { PintoEmpty, Sheet, Switch } from "@/features/shop/components/Sheet.tsx"
 import { Glyph } from "@/features/shop/icons.tsx";
 import { getLang, t } from "@/lib/i18n.ts";
 import { toast } from "@/lib/motion.tsx";
-import { usePolling } from "@/lib/polling.ts";
+import { useShopPolling } from "@/features/shop/live.ts";
 import { rememberMuted } from "@/features/shop/muted.ts";
 import { SHOP_NOTE_LABEL, type ShopNoteCategory, type ShopNotePrefs } from "@shared/shop-notes.ts";
 
@@ -65,7 +65,7 @@ export default function ShopNotificationsPage() {
   useEffect(() => {
     load();
   }, []);
-  usePolling(load, 30000);
+  useShopPolling(load, 30000);
 
   async function flip(k: ShopNoteCategory) {
     if (!d) return;
@@ -84,7 +84,7 @@ export default function ShopNotificationsPage() {
   return (
     <div className="sa-page">
       <div className="row between">
-        <h1>{t("แจ้งเตือนของร้าน")}</h1>
+        <h1>{t("แจ้งเตือน")}</h1>
         <button className="sa-round" onClick={() => setSetup(true)} aria-label={t("ตั้งค่าการเด้งเตือน")}>
           <Glyph name="sliders" />
         </button>
@@ -96,7 +96,7 @@ export default function ShopNotificationsPage() {
           {d.todo.map((x) => (
             <div key={x.kind}>
               <strong>{x.title}</strong>
-              <Link href={x.url} className="sv2-btn primary">
+              <Link href={x.url} className="sv2-btn">
                 {x.action}
               </Link>
             </div>

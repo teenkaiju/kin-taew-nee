@@ -9,6 +9,10 @@ export const teamRoom = (userId: string) => `team:${userId}`;
 export const askRoom = (shopId: string, customerId: string) => `ask:${shopId}:${customerId}`;
 /** แอดมินทุกคนที่เปิดเว็บอยู่: มีร้านหรือลูกค้าทักมา */
 export const ADMIN_INBOX = "admin-inbox";
+/** ทุกเครื่องของร้าน (เจ้าของ หน้าร้าน คนส่ง): ออเดอร์ แชท เมนู หรือแจ้งเตือนของร้านมีของใหม่ → แต่ละหน้าโหลดของตัวเองใหม่ */
+export const shopRoom = (shopId: string) => `shop:${shopId}`;
+export const shopChanged = (env: Env, shopId: string) => chatSignal(env, shopRoom(shopId), { t: "changed" });
+const shopOfRoom = (name: string) => (name.startsWith("support:") ? name.slice("support:".length) : null);
 
 export type RoomRole = "customer" | "shop" | "team";
 
@@ -26,9 +30,15 @@ export async function openRoom(c: Context<AppEnv>, name: string, role: RoomRole)
 }
 
 /** มีข้อความใหม่ในห้องของทีมงาน: บอกคนในห้อง และรายการแชทของแอดมิน */
-export const teamRoomChanged = (env: Env, name: string) =>
-  Promise.all([chatSignal(env, name, { t: "changed" }), chatSignal(env, ADMIN_INBOX, { t: "changed" })]);
+export const teamRoomChanged = (env: Env, name: string) => {
+  const shop = shopOfRoom(name);
+  return Promise.all([chatSignal(env, name, { t: "changed" }), chatSignal(env, ADMIN_INBOX, { t: "changed" }), ...(shop ? [shopChanged(env, shop)] : [])]);
+};
 
 /** เปิดอ่านแล้ว: บอกอีกฝั่งในห้อง · ร้านหรือลูกค้าอ่าน = รายการแชทของแอดมินขึ้น "อ่านแล้ว" ด้วย */
 export const roomSeen = (env: Env, name: string, who: string) =>
-  Promise.all([chatSignal(env, name, { t: "seen", role: who }, who), ...(who === "team" ? [] : [chatSignal(env, ADMIN_INBOX, { t: "seen", role: who })])]);
+  Promise.all([
+    chatSignal(env, name, { t: "seen", role: who }, who),
+    ...(who === "team" ? [] : [chatSignal(env, ADMIN_INBOX, { t: "seen", role: who })]),
+    ...(who === "shop" && shopOfRoom(name) ? [shopChanged(env, shopOfRoom(name)!)] : []),
+  ]);

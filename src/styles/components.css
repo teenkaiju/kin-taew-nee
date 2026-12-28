@@ -482,6 +482,7 @@ table.tbl {
   overflow-y: auto;
   padding: 10px;
   background: var(--bg-soft);
+  --kc-day-bg: var(--bg-soft);
   border-radius: var(--radius);
 }
 .chat-empty {
@@ -541,7 +542,7 @@ table.tbl {
   white-space: nowrap;
 }
 .stars .on {
-  color: #f59e0b;
+  color: #b45309;
 }
 .star-pick {
   display: flex;
@@ -558,7 +559,7 @@ table.tbl {
   cursor: pointer;
 }
 .star-pick button.on {
-  color: #f59e0b;
+  color: #b45309;
 }
 
 /* ---------- สลับภาษา ---------- */

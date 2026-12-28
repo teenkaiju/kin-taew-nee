@@ -3,18 +3,24 @@ import SwiftUI
 // ออเดอร์บนจอกว้าง: แท็บออเดอร์ (รายการ | สถานะ | แผนที่หรือแชท) หน้าจ่ายเงินเต็มจอ และแถบออเดอร์ที่กำลังทำบนหน้าแรก
 // แบบ: C2-Ready · C2-Delivering · C2-Pay (WidePay.swift)
 
-/// ออเดอร์ 1 ใบ: โหลดซ้ำทุก 6 วินาทีจนจบ (เท่าหน้าออเดอร์บนมือถือ)
+/// ออเดอร์ 1 ใบ: รู้ทันทีผ่านสายสด ไม่มีสาย = โหลดซ้ำทุก 6 วินาทีจนจบ (เท่าหน้าออเดอร์บนมือถือ)
 @MainActor
 final class OrderWatch: ObservableObject {
     @Published private(set) var detail: OrderDetail?
     @Published private(set) var error: String?
+    private let live = ChatSocket()
 
     func follow(_ id: String) async {
         if detail?.order.id != id { detail = nil; error = nil }
+        // สายสดของออเดอร์: สถานะเปลี่ยน = โหลดทันที · ต่อสายอยู่ถามซ้ำแค่กันพลาด
+        live.onSignal = { [weak self] ev in if ev == .changed { Task { await self?.load(id) } } }
+        defer { live.stop() }
         while !Task.isCancelled {
             await load(id)
             if detail?.isSettled == true { break }
-            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            live.start(orderId: id)
+            let from = Date()
+            repeat { try? await Task.sleep(nanoseconds: 1_000_000_000) } while !Task.isCancelled && Date().timeIntervalSince(from) < (live.connected ? 30 : 6)
         }
     }
 

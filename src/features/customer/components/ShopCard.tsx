@@ -70,7 +70,7 @@ export function ShopCard(p: {
           {!s.is_open && <span className="sr-only">{t("ปิดอยู่")}</span>}
           {s.rating != null && (
             <span className="small" style={{ marginLeft: "auto", whiteSpace: "nowrap" }} aria-label={t("คะแนน {n} จาก 5", { n: s.rating })}>
-              <span style={{ color: "#f59e0b" }}>★</span> {s.rating.toFixed(1)}
+              <span style={{ color: "#b45309" }}>★</span> {s.rating.toFixed(1)}
             </span>
           )}
         </div>

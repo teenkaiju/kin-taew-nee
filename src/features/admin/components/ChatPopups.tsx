@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, METHOD_TH, STATUS_TH } from "@/lib/api.ts";
 import { Link } from "@/app/router.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
-import { dayTime, grantResult, type GrantMeta, type HelpEdit, type HelpGrant } from "@/components/SupportThread.tsx";
+import { GrantEdits, dayTime, grantResult, type GrantMeta, type HelpEdit, type HelpGrant } from "@/components/SupportThread.tsx";
 import { t } from "@/lib/i18n.ts";
 import type { Hours } from "@shared/hours.ts";
 import { hoursLines } from "../lib/format.ts";
@@ -238,6 +238,7 @@ export function GrantStatus({ g, busy, onCancel, onOpen }: { g: GrantMeta; busy:
       <span className="result" role="status">
         {result ?? t("รอร้านกดอนุญาต")}
       </span>
+      <GrantEdits g={g} />
       <div className="acts">
         <button type="button" className="btn sm" aria-haspopup="dialog" onClick={onOpen}>
           {t("ดูการตั้งค่าร้าน")}

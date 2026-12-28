@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { STATUS_TH, timeTH } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
-import { usePolling } from "@/lib/polling.ts";
+import { useShopPolling } from "@/features/shop/live.ts";
 import { useWide } from "@/lib/use-wide.ts";
 import { initialOf } from "@/lib/initial.ts";
 import { t } from "@/lib/i18n.ts";
@@ -31,7 +31,7 @@ export default function CourierChatPage({ onJobs }: { onJobs: (jobs: Job[]) => v
   useEffect(() => {
     load();
   }, [load]);
-  usePolling(load, 8000);
+  useShopPolling(load, 8000);
 
   const at = (j: Job) => j.chat_last?.at ?? j.updated_at;
   const list = [...(jobs ?? [])].sort((a, b) => at(b) - at(a));

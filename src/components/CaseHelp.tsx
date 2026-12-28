@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { HelpTopic } from "../../shared/help-topics.ts";
 import { Link } from "@/app/router.tsx";
-import { api, METHOD_TH, STATUS_TH } from "@/lib/api.ts";
+import { api, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { haptic } from "@/lib/haptics.ts";
 import { t } from "@/lib/i18n.ts";
 
@@ -226,6 +226,16 @@ export function RateCase({ k, path, onDone }: { k: NonNullable<CaseInfo>; path: 
 }
 
 /** การ์ดจากแผงเมนูห้องแอดมิน · คืน null = ข้อความธรรมดา */
+/** คำขอช่วยตั้งค่าถึงขั้นไหน (เซิร์ฟเวอร์ดูจากคำขอสิทธิ์ใบถัดไปในห้อง) */
+const SETUP_STATE: Record<string, string> = {
+  waiting: "ส่งแล้ว รอแอดมิน",
+  asked: "แอดมินขอสิทธิ์แล้ว รอร้านกดอนุญาต",
+  allowed: "แอดมินกำลังช่วยอยู่",
+  done: "ช่วยเสร็จแล้ว",
+  declined: "ร้านไม่อนุญาต",
+  closed: "ปิดเคสแล้ว",
+};
+
 export function CaseCard({ kind, meta }: { kind?: string; meta?: any }) {
   if (!meta) return null;
   if (kind === "order")
@@ -250,6 +260,7 @@ export function CaseCard({ kind, meta }: { kind?: string; meta?: any }) {
       <span className="ch-card">
         <strong>{t("ขอให้ทีมช่วยตั้งค่า")}</strong>
         <span>{meta.note}</span>
+        {meta.state && <small className="ch-state">{t(SETUP_STATE[meta.state] ?? meta.state)}</small>}
       </span>
     );
   if (kind === "callback")
@@ -259,6 +270,7 @@ export function CaseCard({ kind, meta }: { kind?: string; meta?: any }) {
         <a href={`tel:${meta.phone}`}>{meta.phone}</a>
         <small>{t(meta.when)}</small>
         {meta.note && <span>{meta.note}</span>}
+        {meta.called_at && <small className="ch-state">{t("โทรแล้ว {0}", { 0: timeTH(meta.called_at) })}</small>}
       </span>
     );
   return null;

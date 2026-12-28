@@ -68,7 +68,7 @@ async function fileReport(
 
 const recentChat = async (env: AppEnv["Bindings"], orderId: string): Promise<Excerpt[]> => {
   const { results } = await env.DB.prepare(
-    "SELECT id, sender, body, created_at FROM order_messages WHERE order_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+    "SELECT id, sender, body, created_at FROM order_messages WHERE order_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?"
   )
     .bind(orderId, EXCERPT_MAX)
     .all<Excerpt>();
@@ -186,7 +186,7 @@ safety.post("/orders/:id/report", requireUser, rateLimit("report", 10, 3600), as
     excerpt = await openChatRows(c.env, [m], "body");
   } else {
     const { results } = await c.env.DB.prepare(
-      "SELECT id, sender, body, created_at FROM order_messages WHERE order_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+      "SELECT id, sender, body, created_at FROM order_messages WHERE order_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?"
     )
       .bind(order.id, EXCERPT_MAX)
       .all<Excerpt>();
