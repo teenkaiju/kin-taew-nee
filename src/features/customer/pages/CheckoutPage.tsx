@@ -18,6 +18,9 @@ import { SlideMark, usePress, useRows } from "@/lib/transitions.tsx";
 import { cameFromAd, clearFromAd } from "@/lib/ad-source.ts";
 import { SPICE_TEXT, type Diet } from "@shared/diet.ts";
 import { customerSound } from "@/lib/sound.ts";
+import { haversineKm } from "@shared/geo.ts";
+import { joinNote, splitNote, tidyNote } from "@shared/drop-note.ts";
+import { NearChips, type NearPlace } from "@/features/customer/components/NearChips.tsx";
 import PhoneCart from "@/features/customer/phone/PhoneCart.tsx";
 import WideCart from "@/features/customer/wide/WideCart.tsx";
 
@@ -223,13 +226,45 @@ function useCheckout(shopId: string) {
     []
   );
 
-  /** เลือกชื่อจากช่องค้นหา → เติมให้ในรายละเอียดจุดส่ง · ไม่ทับสิ่งที่ลูกค้าพิมพ์เอง */
-  const placeFilled = useRef("");
-  const setPlaceName = useCallback((name: string) => {
-    const before = placeFilled.current;
-    placeFilled.current = name;
-    setNote((n) => (!n.trim() || n === before ? name : n));
+  // ชื่อจุดส่งกับรายละเอียด (ชั้น ห้อง) เก็บในข้อความเดียว แต่แยกช่องพิมพ์
+  const { place, more } = splitNote(note);
+  /** ชื่อตอนนี้มาจากไหน · at = จุดของชื่อที่เลือกจากช่องค้นหา */
+  const placeBy = useRef<{ by: "typed" | "search" | "near"; at?: { lat: number; lng: number } } | null>(null);
+  const setPlace = useCallback((name: string) => {
+    placeBy.current = name ? { by: "typed" } : null;
+    setNote((n) => joinNote(name, splitNote(n).more));
   }, []);
+  const setMore = useCallback((v: string) => setNote((n) => joinNote(splitNote(n).place, v)), []);
+  /** เลือกจากช่องค้นหา (at) หรือใช้ชื่อที่พิมพ์ค้นแล้วไม่เจอ (ไม่มี at) */
+  const setPlaceName = useCallback((name: string, at?: { lat: number; lng: number }) => {
+    placeBy.current = at ? { by: "search", at } : { by: "typed" };
+    setNote((n) => joinNote(name, splitNote(n).more));
+  }, []);
+  // ลากหมุดไปตรงไหน → ชื่อตรงนั้น · ไม่ทับชื่อที่ลูกค้าพิมพ์เอง
+  const [nearby, setNearby] = useState<NearPlace[]>([]);
+  const placeNow = useRef(place);
+  placeNow.current = place;
+  useEffect(() => {
+    if (method !== "delivery" || !pin || addrId) return setNearby([]);
+    const stop = new AbortController();
+    const timer = setTimeout(() => {
+      api<{ auto: string | null; list: NearPlace[] }>("/places/near", { method: "POST", json: pin, signal: stop.signal })
+        .then((r) => {
+          if (stop.signal.aborted) return;
+          setNearby(r.list);
+          const now = placeBy.current;
+          const far = now?.by === "search" && now.at && haversineKm(now.at.lat, now.at.lng, pin.lat, pin.lng) > 0.1;
+          if (placeNow.current.trim() && now?.by !== "near" && !far) return;
+          placeBy.current = r.auto ? { by: "near" } : null;
+          setNote((n) => joinNote(r.auto ?? "", splitNote(n).more));
+        })
+        .catch(() => {});
+    }, 450);
+    return () => {
+      clearTimeout(timer);
+      stop.abort();
+    };
+  }, [method, pin, addrId]);
 
   async function placeOrder() {
     if (!me?.user) return setAskLogin(true);
@@ -244,7 +279,8 @@ function useCheckout(shopId: string) {
             items,
             method,
             phone,
-            note,
+            note: method === "delivery" ? tidyNote(note) : note,
+            ...(method === "delivery" && !savedAddr && place.trim() ? { placeBy: placeBy.current?.by ?? "typed" } : {}),
             tableLabel: table,
             tableSession: method === "dinein" ? seatTable(shopId, normalizeTableLabel(table) ?? "").sid : undefined,
             payMethod,
@@ -314,6 +350,11 @@ function useCheckout(shopId: string) {
     setPin,
     setPinStable,
     setPlaceName,
+    place,
+    setPlace,
+    more,
+    setMore,
+    nearby,
     note,
     setNote,
     phone,
@@ -380,6 +421,11 @@ export function CheckoutForm({ f, only }: { f: Checkout; only: "how" | "code" })
     pin,
     setPinStable,
     setPlaceName,
+    place,
+    setPlace,
+    more,
+    setMore,
+    nearby,
     note,
     setNote,
     phone,
@@ -468,8 +514,13 @@ export function CheckoutForm({ f, only }: { f: Checkout; only: "how" | "code" })
             <MapPicker value={pin} onChange={setPinStable} onName={setPlaceName} />
           )}
           <label className="field">
-            {t("รายละเอียดจุดส่ง")}
-            <input className="input" placeholder={t("เช่น หน้าตึก 81 ชั้น 1 ใส่เสื้อสีแดง")} value={note} onChange={(e) => setNote(e.target.value)} />
+            {t("ชื่อหอ ตึก หรือสถานที่")}
+            <input className="input" placeholder={t("ไม่มีในรายชื่อ พิมพ์เองได้")} maxLength={80} value={place} onChange={(e) => setPlace(e.target.value)} />
+          </label>
+          <NearChips list={nearby} place={place} onPick={setPlaceName} />
+          <label className="field">
+            {t("ชั้น ห้อง หรือจุดสังเกต")}
+            <input className="input" placeholder={t("เช่น ชั้น 1 ใส่เสื้อสีแดง")} maxLength={110} value={more} onChange={(e) => setMore(e.target.value)} />
           </label>
           <label className="field">
             {t("เบอร์โทร")}

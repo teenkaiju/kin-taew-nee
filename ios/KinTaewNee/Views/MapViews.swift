@@ -122,8 +122,8 @@ struct PinPicker: View {
     let onLocate: () -> Void
     /// แตะช่องค้นหา (หน้าที่ใช้เลื่อนแผนที่ขึ้นบนสุดด้วย showsPicker ผลค้นหาจะได้ไม่อยู่ใต้แป้นพิมพ์)
     var onSearch: () -> Void = {}
-    /// ชื่อที่เลือกจากผลค้นหา (เติมในช่องรายละเอียดจุดส่งให้)
-    var onName: (String) -> Void = { _ in }
+    /// ชื่อที่เลือกจากผลค้นหา (มีพิกัด) หรือชื่อที่พิมพ์แล้วไม่เจอ (nil) · nil ทั้งตัว = หน้านี้ไม่มีช่องชื่อ
+    var onName: ((String, MapPoint?) -> Void)?
     let onPick: (MapPoint) -> Void
     @StateObject private var control = MapControl()
     @State private var located = false
@@ -159,6 +159,81 @@ func pinStatus(set: Bool) -> some View {
         .foregroundStyle(set ? Theme.ok : Theme.muted)
 }
 
+// MARK: - ชื่อตรงหมุด
+
+struct NearPlace: Decodable, Hashable, Identifiable {
+    let name: String
+    let lat: Double
+    let lng: Double
+    var id: String { "\(name)|\(lat)|\(lng)" }
+}
+
+/// ชื่อจุดส่ง: ลากหมุดไปตรงไหนขึ้นชื่อตรงนั้น · ไม่ทับชื่อที่ลูกค้าพิมพ์เอง (กติกาเดียวกับเว็บ CheckoutPage)
+@MainActor
+final class PlaceNamer: ObservableObject {
+    enum Source: String { case typed, search, near }
+    @Published var near: [NearPlace] = []
+    private(set) var by: Source?
+    private var at: MapPoint?
+    private var given = ""
+
+    private struct Answer: Decodable { let auto: String?; let list: [NearPlace] }
+
+    /// เลือกจากช่องค้นหา (มีพิกัด) หรือใช้ชื่อที่พิมพ์ (nil)
+    func choose(_ name: String, at point: MapPoint?) {
+        given = name
+        at = point
+        by = point == nil ? .typed : .search
+    }
+
+    /// ชื่อในช่องเปลี่ยนไปจากที่ระบบใส่ = ลูกค้าพิมพ์เอง
+    func source(of name: String) -> Source? {
+        if name.trimmingCharacters(in: .whitespaces).isEmpty { return nil }
+        return name == given ? by ?? .typed : .typed
+    }
+
+    /// คืนชื่อที่ควรใส่ในช่อง · nil = ไม่ต้องเปลี่ยน
+    func moved(to point: MapPoint, name: String) async -> String? {
+        try? await Task.sleep(nanoseconds: 450_000_000)
+        if Task.isCancelled { return nil }
+        guard let r = try? await APIClient.shared.post("/places/near", json: ["lat": point.lat, "lng": point.lng], as: Answer.self), !Task.isCancelled else { return nil }
+        near = r.list
+        let now = source(of: name)
+        let far = now == .search && at.map { Self.meters($0, point) > 100 } == true
+        guard now == nil || now == .near || far else { return nil }
+        given = r.auto ?? ""
+        at = nil
+        by = r.auto == nil ? nil : .near
+        return given
+    }
+
+    private static func meters(_ a: MapPoint, _ b: MapPoint) -> Double {
+        let y = (a.lat - b.lat) * 111_200
+        let x = (a.lng - b.lng) * 111_200 * cos(a.lat * .pi / 180)
+        return (x * x + y * y).squareRoot()
+    }
+}
+
+/// ชื่อใกล้หมุดให้แตะเลือก
+struct NearNames: View {
+    let list: [NearPlace]
+    let name: String
+    let onPick: (NearPlace) -> Void
+
+    var body: some View {
+        let others = list.filter { $0.name != name.trimmingCharacters(in: .whitespaces) }
+        if !others.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Text("ใกล้หมุด").font(.kFootnote).foregroundStyle(Theme.muted)
+                    ForEach(others) { p in Chip(title: p.name, on: false) { onPick(p) } }
+                }
+                .padding(.vertical, 1)
+            }
+        }
+    }
+}
+
 // MARK: - ค้นหาสถานที่
 
 private struct FoundPlace: Decodable, Hashable {
@@ -182,7 +257,7 @@ extension View {
 
 private struct PlaceSearch: View {
     let onFocus: () -> Void
-    let onName: (String) -> Void
+    let onName: ((String, MapPoint?) -> Void)?
     let onPick: (MapPoint) -> Void
     @State private var text = ""
     @State private var picked = ""
@@ -211,16 +286,30 @@ private struct PlaceSearch: View {
             .padding(.horizontal, 12)
             .frame(height: 44)
             .toolSurface()
-            if let error { results { note(error) } }
-            if let found {
+            if let error, onName == nil { results { note(error) } }
+            // ค้นหาล่มก็ยังใช้ชื่อที่พิมพ์ได้
+            if let found = found ?? (error != nil && onName != nil ? [] : nil) {
                 results {
-                    if found.isEmpty { note("ไม่เจอชื่อนี้ ลองคำอื่น หรือเลื่อนแผนที่ปักหมุดเอง") }
+                    if found.isEmpty && onName == nil { note("ไม่เจอชื่อนี้ ลองคำอื่น หรือเลื่อนแผนที่ปักหมุดเอง") }
                     ForEach(Array(found.enumerated()), id: \.element) { i, p in
                         if i > 0 { Divider() }
                         Button { pick(p) } label: {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(p.name).foregroundStyle(Theme.ink).lineLimit(1)
                                 if !p.detail.isEmpty { Text(p.detail).font(.kFootnote).foregroundStyle(Theme.muted).lineLimit(1) }
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if let onName {
+                        if !found.isEmpty { Divider() }
+                        Button { useTyped(onName) } label: {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("ใช้ชื่อ “\(query)”").foregroundStyle(Theme.brandDark).lineLimit(1)
+                                Text(error ?? (found.isEmpty ? "ไม่มีในรายชื่อ เลื่อนแผนที่ปักหมุดเอง" : "ไม่ใช่ที่เหล่านี้ เลื่อนแผนที่ปักหมุดเอง")).font(.kFootnote).foregroundStyle(Theme.muted).lineLimit(1)
                             }
                             .padding(.horizontal, 14)
                             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
@@ -247,13 +336,24 @@ private struct PlaceSearch: View {
             .toolSurface()
     }
 
+    /// ไม่เจอที่ต้องการ: เก็บชื่อที่พิมพ์ไว้ แล้วให้ปักหมุดเอง
+    private func useTyped(_ onName: (String, MapPoint?) -> Void) {
+        let name = query
+        picked = name
+        text = name
+        found = nil
+        error = nil
+        focused = false
+        onName(name, nil)
+    }
+
     private func pick(_ p: FoundPlace) {
         picked = p.name
         text = p.name
         found = nil
         focused = false
         onPick(MapPoint(lat: p.lat, lng: p.lng))
-        onName(p.name)
+        onName?(p.name, MapPoint(lat: p.lat, lng: p.lng))
     }
 
     private func search() async {

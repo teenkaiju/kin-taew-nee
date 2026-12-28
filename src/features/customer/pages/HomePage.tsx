@@ -1,10 +1,13 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { FOOD_GROUPS } from "@shared/dishes.ts";
 import { api, baht } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
 import { getLang, t } from "@/lib/i18n.ts";
 import { closureText } from "@shared/closures.ts";
 import { distanceTo, useMyLocation } from "@/lib/location.ts";
+import { useSpot } from "@/lib/spot-name.ts";
+import { PlaceSheet } from "@/features/customer/components/PlaceSheet.tsx";
 import { Link } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ErrorBox, LoadError, Loading } from "@/components/ui.tsx";
@@ -76,6 +79,8 @@ export default function HomePage() {
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
   const [cuisine, setCuisine] = useState<string | null>(null);
   const [loc, askLoc] = useMyLocation();
+  const spot = useSpot(loc);
+  const [naming, setNaming] = useState(false);
   const [locError, setLocError] = useState<string | null>(null);
   const [openOnly, setOpenOnly] = useState(false);
   const [favOnly, setFavOnly] = useState(false);
@@ -234,25 +239,28 @@ export default function HomePage() {
     );
   const body = (
     <div className="phone-body">
+      {naming && createPortal(<PlaceSheet loc={loc} spot={spot} askLoc={askLoc} onClose={() => setNaming(false)} />, document.body)}
       <div className="home-hero">
         <div className="home-head">
           <button
             type="button"
             className="home-place"
             onClick={() =>
-              askLoc().then(
-                () => setLocError(null),
-                (e) => setLocError(e.message)
-              )
+              loc
+                ? setNaming(true)
+                : askLoc().then(
+                    () => setLocError(null),
+                    (e) => setLocError(e.message)
+                  )
             }
-            aria-label={loc ? t("สั่งจากตำแหน่งปัจจุบัน แตะเพื่ออัปเดต") : t("สั่งจากร้านหลัง มจพ. แตะเพื่อใช้ตำแหน่งปัจจุบัน")}
+            aria-label={loc ? t("สั่งจาก {0} แตะเพื่อตั้งชื่อที่นี่", { 0: spot.text }) : t("สั่งจากร้านหลัง มจพ. แตะเพื่อใช้ตำแหน่งปัจจุบัน")}
           >
             <span className="home-place-label">{t("สั่งจาก")}</span>
             <span className="home-place-name">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" />
               </svg>
-              <span>{loc ? t("ตำแหน่งปัจจุบัน") : t("ร้านหลัง มจพ.")}</span>
+              <span>{spot.text}</span>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
                 <path d="M6 9l6 6 6-6" />
               </svg>

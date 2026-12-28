@@ -292,7 +292,8 @@ extension CheckoutView {
                 let q: Quote = try await APIClient.shared.post("/quote", json: b)
                 return [q.distanceM.map { "\(Self.distance($0)) จาก\(data?.shop.name ?? "ร้าน")" }, "ค่าส่ง " + (q.freeDelivery == true || q.deliveryFee == 0 ? "ฟรี" : baht(q.deliveryFee))].compactMap { $0 }.joined(separator: " ")
             }
-        ) { id, point, text, tel in
+        ) { id, point, text, tel, by in
+            placeBy = by
             addrId = id
             if id == nil { picked = point }
             phone = tel
@@ -319,14 +320,13 @@ struct AddressPage: View {
     let shopName: String
     let saved: [SavedAddress]
     let price: (MapPoint) async throws -> String
-    let onUse: (String?, MapPoint, String, String) -> Void
+    let onUse: (String?, MapPoint, String, String, PlaceNamer.Source?) -> Void
     @Environment(\.dismiss) private var dismiss
     @StateObject private var loc = LocationProvider()
     @State private var point: MapPoint?
     @State private var savedId: String?
     @State private var room: String
-    /// ชื่อสถานที่ที่ระบบเติมให้ล่าสุด
-    @State private var filled = ""
+    @StateObject private var namer = PlaceNamer()
     @State private var hint = ""
     @State private var tel: String
     @State private var info: String?
@@ -336,7 +336,7 @@ struct AddressPage: View {
     private enum Field { case room, hint, tel }
 
     init(shopName: String, saved: [SavedAddress], start: MapPoint?, savedId: String?, place: String, phone: String,
-         price: @escaping (MapPoint) async throws -> String, onUse: @escaping (String?, MapPoint, String, String) -> Void) {
+         price: @escaping (MapPoint) async throws -> String, onUse: @escaping (String?, MapPoint, String, String, PlaceNamer.Source?) -> Void) {
         self.shopName = shopName
         self.saved = saved
         self.price = price
@@ -345,8 +345,8 @@ struct AddressPage: View {
         _savedId = State(initialValue: savedId)
         // "หอพักซอย 3 ห้อง 204 · ฝากป้อมยามได้" แยกกลับเป็นสองช่อง
         let parts = place.components(separatedBy: " · ")
-        _room = State(initialValue: parts.count > 2 ? parts.dropLast().joined(separator: " · ") : parts.first ?? "")
-        _hint = State(initialValue: parts.count > 1 ? parts.last ?? "" : "")
+        _room = State(initialValue: parts.first ?? "")
+        _hint = State(initialValue: parts.dropFirst().joined(separator: " · "))
         _tel = State(initialValue: phone)
     }
 
@@ -355,10 +355,9 @@ struct AddressPage: View {
     var body: some View {
         GeometryReader { g in
             VStack(spacing: 0) {
-                PinPicker(point: point, height: nil, inset: EdgeInsets(top: g.safeAreaInsets.top - 3, leading: 50, bottom: 24, trailing: 0), onLocate: locate, onSearch: { focus = nil }, onName: { name in
-                    // เติมชื่อที่ค้นเจอให้ ไม่ทับสิ่งที่ลูกค้าพิมพ์เอง
-                    if room.isEmpty || room == filled { room = name }
-                    filled = name
+                PinPicker(point: point, height: nil, inset: EdgeInsets(top: g.safeAreaInsets.top - 3, leading: 50, bottom: 24, trailing: 0), onLocate: locate, onSearch: { focus = nil }, onName: { name, at in
+                    room = name
+                    namer.choose(name, at: at)
                 }) { p in
                     savedId = nil
                     point = p
@@ -389,6 +388,10 @@ struct AddressPage: View {
             try? await Task.sleep(nanoseconds: 350_000_000)
             if Task.isCancelled { return }
             do { info = try await price(point) } catch { if !Task.isCancelled { problem = error.localizedDescription } }
+        }
+        .task(id: point.map { "\($0.lat),\($0.lng),\(savedId ?? "")" }) {
+            guard let point, savedId == nil else { namer.near = []; return }
+            if let name = await namer.moved(to: point, name: room) { room = name }
         }
         .onAppear { if point == nil { follow = true; loc.requestIfAllowed() } }
     }
@@ -423,12 +426,18 @@ struct AddressPage: View {
                     .padding(.vertical, 1)
                 }
             }
-            box("ชื่อหอ ชั้น ห้อง", text: $room, .room)
-            box("บอกคนส่ง ไม่บังคับ", text: $hint, .hint)
-            box("เบอร์โทรให้ร้านติดต่อ", text: $tel, .tel)
+            box("ชื่อหอ ตึก หรือสถานที่", text: $room, .room, prompt: "ไม่มีในรายชื่อ พิมพ์เองได้")
+            NearNames(list: namer.near, name: room) { p in
+                room = p.name
+                namer.choose(p.name, at: MapPoint(lat: p.lat, lng: p.lng))
+            }
+            HStack(spacing: 10) {
+                box("ชั้น ห้อง จุดสังเกต", text: $hint, .hint, prompt: "ไม่บังคับ")
+                box("เบอร์โทร", text: $tel, .tel)
+            }
             Button {
                 guard let point else { return }
-                onUse(savedId, point, [room, hint].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " · "), tel)
+                onUse(savedId, point, [room, hint].map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " · "), tel, savedId == nil ? namer.source(of: room) : nil)
                 dismiss()
             } label: { Text(point != nil && !telOK ? "ใส่เบอร์โทรก่อน" : "ใช้ที่อยู่นี้") }
                 .buttonStyle(PillButton())
@@ -441,10 +450,10 @@ struct AddressPage: View {
         .padding(.top, -26)
     }
 
-    private func box(_ label: String, text: Binding<String>, _ f: Field) -> some View {
+    private func box(_ label: String, text: Binding<String>, _ f: Field, prompt: String = "") -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(label).font(.kCaption).foregroundStyle(Theme.muted)
-            TextField("", text: text)
+            TextField("", text: text, prompt: Text(prompt).foregroundStyle(Theme.muted))
                 .font(.noto(16, .body, .semibold)).foregroundStyle(Theme.ink)
                 .keyboardType(f == .tel ? .phonePad : .default)
                 .textContentType(f == .tel ? .telephoneNumber : nil)

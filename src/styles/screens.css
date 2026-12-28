@@ -529,6 +529,19 @@
   scrollbar-width: none;
   padding: 2px 0;
 }
+/* ชื่อใกล้หมุด แถวเดียวเลื่อนข้างได้ */
+.near-names {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 0;
+}
+.near-names > * {
+  flex: none;
+}
+.near-names::-webkit-scrollbar,
 .addr-chips::-webkit-scrollbar {
   display: none;
 }

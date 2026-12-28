@@ -1,10 +1,13 @@
 /** แถบบนของแอปลูกค้าบนจอกว้าง: สั่งจาก · ค้นหา · เมนูหลักเป็นแคปซูลเดียว · กระดิ่ง (แทนแถบล่างของมือถือ) */
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { setFinder, useFinder } from "@/lib/finder.ts";
 import { t } from "@/lib/i18n.ts";
 import { useMyLocation } from "@/lib/location.ts";
+import { useSpot } from "@/lib/spot-name.ts";
+import { PlaceSheet } from "@/features/customer/components/PlaceSheet.tsx";
 import { BellIcon, replay, toast, usePrevious } from "@/lib/motion.tsx";
 import { useChatUnread } from "@/features/customer/components/ChatNotifier.tsx";
 import { TAB_ICONS, type CustomerTab } from "@/features/customer/components/TabBar.tsx";
@@ -15,6 +18,8 @@ export function MainBar({ path, active }: { path: string; active?: CustomerTab }
   const chatUnread = useChatUnread();
   const q = useFinder();
   const [loc, askLoc] = useMyLocation();
+  const spot = useSpot(loc);
+  const [naming, setNaming] = useState(false);
   const [asking, setAsking] = useState(false);
   // กระดิ่งส่ายครั้งเดียวเมื่อมีแจ้งเตือนใหม่
   const bell = useRef<HTMLSpanElement>(null);
@@ -58,8 +63,9 @@ export function MainBar({ path, active }: { path: string; active?: CustomerTab }
         type="button"
         className="w-place"
         disabled={asking}
-        aria-label={loc ? t("สั่งจากตำแหน่งปัจจุบัน แตะเพื่ออัปเดต") : t("สั่งจากร้านหลัง มจพ. แตะเพื่อใช้ตำแหน่งปัจจุบัน")}
+        aria-label={loc ? t("สั่งจาก {0} แตะเพื่อตั้งชื่อที่นี่", { 0: spot.text }) : t("สั่งจากร้านหลัง มจพ. แตะเพื่อใช้ตำแหน่งปัจจุบัน")}
         onClick={() => {
+          if (loc) return setNaming(true);
           setAsking(true);
           askLoc()
             .catch((e) => toast(t(e.message)))
@@ -67,8 +73,9 @@ export function MainBar({ path, active }: { path: string; active?: CustomerTab }
         }}
       >
         <span>{t("สั่งจาก")}</span>
-        <strong>{loc ? t("ตำแหน่งปัจจุบัน") : t("ร้านหลัง มจพ.")}</strong>
+        <strong>{spot.text}</strong>
       </button>
+      {naming && createPortal(<PlaceSheet loc={loc} spot={spot} askLoc={askLoc} onClose={() => setNaming(false)} />, document.body)}
       <label className="w-search">
         <WideIcon name="search" />
         <input

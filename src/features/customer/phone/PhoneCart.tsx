@@ -4,6 +4,8 @@ import { baht, METHOD_TH, timeTH } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { MapPicker } from "@/components/MapPicker.tsx";
+import { NearChips } from "@/features/customer/components/NearChips.tsx";
+import { tidyNote } from "@shared/drop-note.ts";
 import { LoginSheet } from "@/features/auth/LoginSheet.tsx";
 import type { Checkout } from "@/features/customer/pages/CheckoutPage.tsx";
 import { queueText, slotText } from "@/lib/queue-text.ts";
@@ -131,7 +133,7 @@ export default function PhoneCart({ f }: { f: Checkout }) {
           {method === "delivery" ? (
             <PhRow
               icon="pin"
-              label={f.pin ? f.note || t("จุดที่ปักหมุดไว้") : t("ปักหมุดที่ส่ง")}
+              label={f.pin ? tidyNote(f.note) || t("จุดที่ปักหมุดไว้") : t("ปักหมุดที่ส่ง")}
               sub={
                 !f.pin
                   ? t("ร้านต้องรู้ว่าส่งตรงไหน")
@@ -439,13 +441,20 @@ function AddressPage({ f, onClose }: { f: Checkout; onClose: () => void }) {
           </div>
         )}
         <label className="ph-box">
-          {t("ชื่อหอ ชั้น ห้อง หรือจุดสังเกต")}
-          <input value={f.note} onChange={(e) => f.setNote(e.target.value)} placeholder={t("เช่น หน้าตึก 81 ชั้น 1 ใส่เสื้อสีแดง")} />
+          {t("ชื่อหอ ตึก หรือสถานที่")}
+          <input value={f.place} maxLength={80} onChange={(e) => f.setPlace(e.target.value)} placeholder={t("ไม่มีในรายชื่อ พิมพ์เองได้")} />
         </label>
-        <label className="ph-box">
-          {t("เบอร์โทรให้ร้านติดต่อ")}
-          <input type="tel" inputMode="tel" autoComplete="tel" value={f.phone} onChange={(e) => f.setPhone(e.target.value)} />
-        </label>
+        <NearChips list={f.nearby} place={f.place} onPick={f.setPlaceName} />
+        <div className="ph-two">
+          <label className="ph-box">
+            {t("ชั้น ห้อง จุดสังเกต")}
+            <input value={f.more} maxLength={110} onChange={(e) => f.setMore(e.target.value)} placeholder={t("ไม่บังคับ")} />
+          </label>
+          <label className="ph-box">
+            {t("เบอร์โทร")}
+            <input type="tel" inputMode="tel" autoComplete="tel" value={f.phone} onChange={(e) => f.setPhone(e.target.value)} />
+          </label>
+        </div>
         <button type="button" className="ph-btn primary" disabled={!f.pin || short || !!f.quoteError} onClick={onClose}>
           {f.pin && short ? t("ใส่เบอร์โทรก่อน") : t("ใช้ที่อยู่นี้")}
         </button>

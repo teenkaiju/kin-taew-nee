@@ -102,7 +102,7 @@ const DEMO_ALLOW: [method: string, path: RegExp, onlyKeys?: string[]][] = [
   ["POST", /^\/auth\/(logout|demo)$/],
   ["POST", /^\/auth\/app\/(refresh|logout)$/],
   ["POST", /^\/quote$/],
-  ["POST", /^\/places$/],
+  ["POST", /^\/places(\/near)?$/],
   ["POST", /^\/orders$/],
   ["POST", /^\/orders\/[^/]+\/(slip|paid-at-shop|cancel|received|refund-info|refund-received|refund-not-received|messages)$/],
   ["PUT", /^\/favorites\/[^/]+$/],

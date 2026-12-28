@@ -173,6 +173,7 @@ struct TopBar: View {
     @FocusState private var typing: Bool
     @State private var bell = false
     @State private var login = false
+    @State private var naming = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -215,11 +216,12 @@ struct TopBar: View {
             .environment(\.screen, Screen())
         }
         .sheet(isPresented: $login) { LoginView() }
+        .sheet(isPresented: $naming) { PlaceNameSheet(loc: loc) }
         .onChange(of: finder.asks) { _, _ in if selected == 0 { typing = true } }
     }
 
     private var place: some View {
-        Button { loc.request() } label: {
+        Button { if loc.location == nil { loc.request() } else { naming = true } } label: {
             VStack(alignment: .leading, spacing: 0) {
                 Text("สั่งจาก").font(.b(12)).foregroundStyle(Theme.muted)
                 Text(loc.placeText).font(.b(15, .bold)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.tail)
@@ -228,7 +230,7 @@ struct TopBar: View {
             .contentShape(Rectangle())
         }
         .accessibilityLabel("สั่งจาก \(loc.placeText)")
-        .accessibilityHint(loc.location == nil ? "แตะเพื่อใช้ตำแหน่งปัจจุบัน" : "แตะเพื่อหาตำแหน่งใหม่")
+        .accessibilityHint(loc.location == nil ? "แตะเพื่อใช้ตำแหน่งปัจจุบัน" : "แตะเพื่อตั้งชื่อที่นี่")
     }
 
     /// หน้าแรก = พิมพ์ได้เลย · แท็บอื่น = พาไปค้นที่หน้าแรก
@@ -289,7 +291,7 @@ struct TopBar: View {
 extension LocationProvider {
     /// ข้อความ "สั่งจาก": ชื่อย่านของตำแหน่งปัจจุบัน
     var placeText: String {
-        if let name = placeName { return name }
+        if let name = spotName ?? placeName { return name }
         if location != nil { return "ตำแหน่งปัจจุบัน" }
         // ยังไม่อนุญาตตำแหน่ง: ใช้ย่านร้านหลัง มจพ. (แตะเพื่อเปลี่ยนเป็นตำแหน่งปัจจุบัน)
         return "ร้านหลัง มจพ."

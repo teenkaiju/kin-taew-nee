@@ -223,6 +223,9 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - `GET /search?q=` ค้นหาร้านและเมนู → `{ results: [{ shop_id, count, items }], similar: [{ shop_id }], suggest: [{ text, kind: dish|group|shop, shop_id?, shops }], query: { text, fixed }, items }` · `results` เรียงแล้ว เมนูไม่เกิน 6 ต่อร้าน · `similar` มีเมื่อไม่เจอเลย · `items` รูปแบบเดิม
 - `POST /places` `{ q }` ค้นหาสถานที่ด้วยชื่อ → `{ places: [{ name, detail, lat, lng }] }` ไม่เกิน 6 ที่ (สั้นกว่า 2 ตัวอักษร = ว่าง) · ไม่ต้องล็อกอิน · ค้นไม่ได้ = 503 `search_down`
   - รายชื่อสถานที่รอบ มจพ. ที่แอดมินใส่ (`/admin/places`) ขึ้นก่อนผลจากแผนที่กลาง รูปแบบเดียวกัน
+- `POST /places/near` `{ lat, lng }` ชื่อใกล้หมุดจุดส่ง → `{ auto: ชื่อที่เติมให้ได้หรือ null, list }` · ไม่เก็บพิกัด · ห้ามใช้กับตำแหน่งปัจจุบันที่ลูกค้าไม่ได้ปักหมุด
+- `GET /places/names` → `{ names: [[ชื่อ, lat, lng]] }` หอและตึกทั้งหมด ให้แอปหาชื่อ "สั่งจาก" ในเครื่อง · แคชได้ 1 ชั่วโมง
+- `POST /orders` เพิ่ม `placeBy` (ไม่บังคับ): `typed` พิมพ์เอง · `search` เลือกจากผลค้นหา · `near` ระบบเติมจากหมุด · ชื่อหออยู่หน้าหมายเหตุจุดส่งรูปแบบ `ชื่อหอ · ชั้น ห้อง`
 - `GET /shops` · `GET /demo/shops` → `shops[].groups`: หมวดในหน้าแรก (8 หมวดใน `shared/dishes.ts` FOOD_GROUPS · 1 ร้านมีได้หลายหมวด · ว่างได้)
 - `PATCH /shop/menu/bulk` (เจ้าของ) `{ ids, available?, price_add?: สตางค์บวกหรือลบ, category_id?: id หรือ null, deleted?: true หรือ false (เลิกลบ) }` → `{ changed }` · ครั้งละไม่เกิน 300 เมนู
 - `PUT /shop/menu/order` `{ items: [id] }` หรือ `{ categories: [id] }` · `PATCH /shop/menu/categories/:id` `{ name }` หรือ `{ deleted: true }` (เมนูไม่หาย) · `POST /shop/menu/reopen` เปิดเมนูและวัตถุดิบที่หมดทั้งหมด

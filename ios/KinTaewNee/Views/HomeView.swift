@@ -26,6 +26,7 @@ struct HomeView: View {
     @State private var favOnly = false
     @State private var sortBy = "auto"
     @State private var showLogin = false
+    @State private var naming = false
     /// ผลสุ่มต่อแบนเนอร์ คงที่ตลอดการเปิดหน้า (ลำดับไม่กระโดดตอนหน้าวาดใหม่)
     @State private var dice: [String: Double] = Self.roll(APIClient.shared.last("/banners", as: BannersResponse.self)?.banners ?? [])
     @State private var seen: [String: [Double]] = Ads.firstSeen()
@@ -50,6 +51,7 @@ struct HomeView: View {
         // มือถือมีแถบออเดอร์ของตัวเองเหนือแท็บ (OrderStatusBar) ไม่ต้องถามซ้ำ
         .task(id: "\(session.user?.id ?? "")-\(screen.wide)") { await mine.run(session.user?.id, live: screen.wide) }
         .sheet(isPresented: $showLogin) { LoginView() }
+        .sheet(isPresented: $naming) { PlaceNameSheet(loc: loc) }
         .sensoryFeedback(.selection, trigger: cuisine)
         .sensoryFeedback(.impact(weight: .light), trigger: favorites.ids) { old, new in abs(old.count - new.count) == 1 }
     }
@@ -115,7 +117,7 @@ struct HomeView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                Button { loc.request() } label: {
+                Button { if loc.location == nil { loc.request() } else { naming = true } } label: {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("สั่งจาก").font(.kCaption).foregroundStyle(Theme.muted)
                         HStack(spacing: 4) {
@@ -128,7 +130,7 @@ struct HomeView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("สั่งจาก \(placeText)")
-                .accessibilityHint(loc.location == nil ? "แตะเพื่อใช้ตำแหน่งปัจจุบัน" : "แตะเพื่อหาตำแหน่งใหม่")
+                .accessibilityHint(loc.location == nil ? "แตะเพื่อใช้ตำแหน่งปัจจุบัน" : "แตะเพื่อตั้งชื่อที่นี่")
                 Spacer(minLength: 8)
                 if session.isLoggedIn {
                     NavigationLink(value: Route.notifications) {
