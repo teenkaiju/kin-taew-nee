@@ -267,7 +267,8 @@ struct ChatRoom: View {
             if store.role != .delivery, let o = order {
                 ToolbarItem(placement: .topBarTrailing) { CustomerFlag(path: "/shop/orders/\(orderId)", name: o.customer, owner: store.isOwner, chat: "/orders/\(orderId)/chat", deleted: deleted) }
             }
-            if let d = data, d.open {
+            // ปิดเสียงห้องมีผลทั้งร้าน: คนส่งปิดเองไม่ได้
+            if store.role != .delivery, let d = data, d.open {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { mute(!d.muted) } label: { Image(systemName: d.muted ? "bell.slash" : "bell") }
                         .accessibilityLabel(d.muted ? "เปิดเสียงแจ้งเตือนแชทนี้" : "ปิดเสียงแจ้งเตือนแชทนี้")

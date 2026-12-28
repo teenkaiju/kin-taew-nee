@@ -89,7 +89,7 @@ struct Splash: View {
 }
 
 /// แท็บตามบทบาท: จอแคบ = แถบล่าง · จอกว้าง (iPad) = แถบบน แชทกับเพิ่มเติมเป็นสองช่อง ออเดอร์ใหม่และตรวจสลิปขึ้นเต็มจอ
-/// เจ้าของ: ออเดอร์ แชท เมนู แจ้งเตือน เพิ่มเติม · หน้าร้าน: ออเดอร์ แชท ของหมด แจ้งเตือน บัญชี · พนักงานส่ง: งานส่ง แจ้งเตือน บัญชี
+/// เจ้าของ: ออเดอร์ แชท เมนู แจ้งเตือน เพิ่มเติม · หน้าร้าน: ออเดอร์ แชท ของหมด แจ้งเตือน บัญชี · พนักงานส่ง: งานส่ง แชท แจ้งเตือน บัญชี
 /// ร้านรออนุมัติ: สถานะ เมนู ข้อมูลร้าน
 struct ShopTabs: View {
     @EnvironmentObject private var session: Session
@@ -106,8 +106,12 @@ struct ShopTabs: View {
         let more = RailItem(tab: .more, title: "เพิ่มเติม", icon: "ellipsis", badge: !pending && store.isOwner ? store.supportUnread + store.refundsPending : 0)
         let alerts = RailItem(tab: .alerts, title: "แจ้งเตือน", icon: "bell", badge: store.alertsUnread ?? session.unread)
         if store.role == .delivery {
-            if screen.wide { return [RailItem(tab: .home, title: "งานส่งของฉัน", icon: "bicycle", badge: store.activeJobs), alerts, RailItem(tab: .more, title: "บัญชี", icon: "person")] }
-            return [RailItem(tab: .home, title: "งานส่ง", icon: "bicycle", badge: store.activeJobs), alerts, RailItem(tab: .more, title: "บัญชี", icon: "person")]
+            return [
+                RailItem(tab: .home, title: screen.wide ? "งานส่งของฉัน" : "งานส่ง", icon: "bicycle", badge: store.activeJobs),
+                RailItem(tab: .chat, title: "แชท", icon: "bubble.left.and.bubble.right", badge: store.jobsUnread),
+                alerts,
+                RailItem(tab: .more, title: "บัญชี", icon: "person"),
+            ]
         }
         let front = store.role == .front
         if pending {
@@ -211,7 +215,7 @@ struct ShopTabs: View {
                 .shopDestinations()
             }
         case .chat:
-            SplitStack(path: $router.chat, empty: "เลือกแชทจากรายการด้านซ้าย", icon: "bubble.left.and.bubble.right") { if screen.wide { ChatsView() } else { PhoneChats() } }
+            SplitStack(path: $router.chat, empty: "เลือกแชทจากรายการด้านซ้าย", icon: "bubble.left.and.bubble.right") { if store.role == .delivery { JobChats() } else if screen.wide { ChatsView() } else { PhoneChats() } }
         case .menu:
             NavigationStack(path: $router.menu) {
                 Group {

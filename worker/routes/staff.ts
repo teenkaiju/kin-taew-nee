@@ -9,7 +9,13 @@ import { imageUrl } from "../services/shops.ts";
 import { orderView } from "../services/orders.ts";
 import { shortName } from "./engage.ts";
 import { dutyOf, setDuty, warnIfNobody } from "../services/duty.ts";
-import { INVITE_SEC, courierOf, inviteCode, isStaffRole, normalizeInvite, releaseDeliveries, staffContext } from "../services/staff.ts";
+import { chatLast } from "../services/shop-day.ts";
+import { orderChats } from "../services/pick.ts";
+import { openChat } from "../lib/chat-crypt.ts";
+import { readImageUpload } from "../services/storage.ts";
+import { deliveryPhotoBytes, dropDeliveryPhoto, postDeliveryPhoto, storeDeliveryPhoto, tellRoom } from "../services/delivery-photo.ts";
+import { chatGate } from "./engage.ts";
+import { INVITE_SEC, jobGoneNote, courierOf, inviteCode, isStaffRole, normalizeInvite, releaseDeliveries, staffContext } from "../services/staff.ts";
 
 const ROLE_TH = { front: "พนักงานหน้าร้าน/ครัว", delivery: "พนักงานส่ง" } as const;
 const ROLE_EN = { front: "front counter/kitchen staff", delivery: "delivery staff" } as const;
@@ -165,6 +171,8 @@ shopStaff.post("/orders/:id/assign", async (c) => {
         url: "/shop/deliveries",
       })
     );
+  // คนเดิมต้องรู้ว่าไม่ต้องไปส่งแล้ว ไม่ใช่งานหายไปเฉย ๆ
+  if (o.courier_id && o.courier_id !== courierId) c.executionCtx.waitUntil(notify(c.env, o.courier_id, jobGoneNote(o.code, "moved")));
   return c.json({ ok: true });
 });
 
@@ -188,7 +196,7 @@ shopStaff.get("/deliveries", async (c) => {
     `SELECT o.*, u.name AS customer_name FROM orders o JOIN users u ON u.id = o.customer_id
      WHERE o.shop_id = ? AND o.courier_id = ? AND o.method = 'delivery'
        AND (o.status IN ('preparing','delivering') OR (o.status IN ('delivered','completed') AND o.updated_at > ?))
-     ORDER BY o.created_at`
+     ORDER BY o.status = 'delivering' DESC, o.created_at`
   )
     .bind(ctx.shopId, me, now() - 6 * 3600)
     .all<Order & { customer_name: string }>();
@@ -203,6 +211,16 @@ shopStaff.get("/deliveries", async (c) => {
   const shop = await c.env.DB.prepare("SELECT name, lat, lng FROM shops WHERE id = ?")
     .bind(ctx.shopId)
     .first<{ name: string; lat: number | null; lng: number | null }>();
+  const chats = await orderChats(
+    c.env,
+    results.map((o) => ({ id: o.id, seen: o.chat_seen_shop ?? 0, cleared: o.chat_cleared_shop ?? 0 })),
+    "customer"
+  );
+  const lastOf = async (o: Order) => {
+    const m = chats.get(o.id)?.last;
+    return m ? chatLast(JSON.stringify({ ...m, body: await openChat(c.env, m.body) }), o.chat_seen_customer ?? null) : null;
+  };
+  const lasts = new Map(await Promise.all(results.map(async (o) => [o.id, await lastOf(o)] as const)));
   return c.json({
     shop,
     on_duty: await dutyOf(c.env, ctx.shopId, me),
@@ -224,6 +242,11 @@ shopStaff.get("/deliveries", async (c) => {
         queue_no: o.queue_no ?? null,
         arrived_at: o.arrived_at ?? null,
         updated_at: o.updated_at,
+        // แชทกับลูกค้า: ข้อความล่าสุด และที่ร้านยังไม่อ่าน (นับรวมทั้งทีม)
+        chat_unread: chats.get(o.id)?.unread ?? 0,
+        chat_last: lasts.get(o.id) ?? null,
+        // รูปตอนส่งถึง: GET /orders/:id/messages/:photo/photo
+        photo: o.delivered_photo ?? null,
         items: items.filter((i) => i.order_id === o.id).map(({ name, qty, options_text }) => ({ name, qty, options_text })),
       };
     }),
@@ -253,32 +276,75 @@ shopStaff.post("/deliveries/:id/here", async (c) => {
       })
     );
     c.executionCtx.waitUntil(syncLive(c.env, ctx.shopId, t));
+    c.executionCtx.waitUntil(tellRoom(c.env, o.id));
   }
   return c.json({ ok: true });
 });
 
 const COURIER_STEP = { out: ["preparing", "delivering"], done: ["delivering", "delivered"] } as const;
 
+const hasFile = (c: Context<AppEnv>) => (c.req.header("Content-Type") ?? "").startsWith("multipart/form-data");
+
+/** ออกไปส่ง / ส่งถึงแล้ว · done แนบรูปมาด้วยได้ (multipart ช่อง file) · ไม่แนบ = ส่งถึงโดยไม่มีรูป (แอปรุ่นเก่า) */
 shopStaff.post("/deliveries/:id/:step{out|done}", async (c) => {
   const ctx = c.var.staff;
   if (ctx?.role !== "delivery") return c.json({ error: "สำหรับพนักงานส่ง" }, 403);
-  const [from, to] = COURIER_STEP[c.req.param("step") as "out" | "done"];
+  const step = c.req.param("step") as "out" | "done";
+  const [from, to] = COURIER_STEP[step];
   const o = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ? AND shop_id = ? AND courier_id = ?")
     .bind(c.req.param("id"), ctx.shopId, c.var.user!.id)
     .first<Order>();
   if (!o) return c.json({ error: "ไม่พบงานนี้ หรือร้านมอบให้คนอื่นแล้ว" }, 404);
+  if (o.status !== from) return c.json({ error: "สถานะออเดอร์เปลี่ยนไปแล้ว รีเฟรชดูอีกครั้ง" }, 409);
+  const up = step === "done" && hasFile(c) ? await readImageUpload(c, deliveryPhotoBytes(c.env)) : null;
+  if (up && "error" in up) return c.json({ error: up.error }, 400);
+  const photo = up ? await storeDeliveryPhoto(c.env, o.id, up) : null;
   const t = now();
   // ออกจากร้าน: เก็บเวลาจริงเหมือนตอนร้านกดเอง (ลูกค้าเห็นว่าออกจากร้านกี่โมง)
-  const r = await c.env.DB.prepare(
-    `UPDATE orders SET status = ?, updated_at = ?${to === "delivering" ? ", ready_at = COALESCE(ready_at, ?)" : ""} WHERE id = ? AND status = ?`
-  )
-    .bind(...(to === "delivering" ? [to, t, t, o.id, from] : [to, t, o.id, from]))
+  const extra = to === "delivering" ? ", ready_at = COALESCE(ready_at, ?)" : ", delivered_photo = ?";
+  const r = await c.env.DB.prepare(`UPDATE orders SET status = ?, updated_at = ?${extra} WHERE id = ? AND status = ? AND courier_id = ?`)
+    .bind(to, t, to === "delivering" ? t : (photo?.id ?? null), o.id, from, c.var.user!.id)
     .run();
-  if (!r.meta.changes) return c.json({ error: "สถานะออเดอร์เปลี่ยนไปแล้ว รีเฟรชดูอีกครั้ง" }, 409);
+  if (!r.meta.changes) {
+    await dropDeliveryPhoto(c.env, photo);
+    return c.json({ error: "สถานะออเดอร์เปลี่ยนไปแล้ว รีเฟรชดูอีกครั้ง" }, 409);
+  }
+  if (photo) await postDeliveryPhoto(c.env, o, photo, t);
   const note = statusNote(to, o.code, o.id);
+  if (note && photo) note.body = [`#${o.code} ส่งถึงจุดส่งแล้ว มีรูปให้ดู`, `#${o.code} has arrived, with a photo`];
   if (note) c.executionCtx.waitUntil(notify(c.env, o.customer_id, note));
   c.executionCtx.waitUntil(syncLive(c.env, ctx.shopId, t));
-  return c.json({ ok: true, status: to });
+  c.executionCtx.waitUntil(tellRoom(c.env, o.id));
+  return c.json({ ok: true, status: to, photo: photo?.id ?? null });
+});
+
+/** ลืมถ่าย หรือถ่ายใหม่: ส่งรูปตามหลังได้จนกว่าแชทจะปิด · รูปล่าสุดขึ้นหน้าออเดอร์ของลูกค้า */
+shopStaff.post("/deliveries/:id/photo", rateLimit("delivery-photo", 30, 3600), async (c) => {
+  const ctx = c.var.staff;
+  if (ctx?.role !== "delivery") return c.json({ error: "สำหรับพนักงานส่ง" }, 403);
+  const o = await c.env.DB.prepare("SELECT * FROM orders WHERE id = ? AND shop_id = ? AND courier_id = ?")
+    .bind(c.req.param("id"), ctx.shopId, c.var.user!.id)
+    .first<Order>();
+  if (!o) return c.json({ error: "ไม่พบงานนี้ หรือร้านมอบให้คนอื่นแล้ว" }, 404);
+  if (!["delivered", "completed"].includes(o.status)) return c.json({ error: "กดส่งถึงแล้วก่อน จึงส่งรูปได้" }, 409);
+  if ((await chatGate(c.env, o)).closed) return c.json({ error: "ออเดอร์จบเกิน 24 ชม. แล้ว ส่งรูปไม่ได้" }, 409);
+  if (!hasFile(c)) return c.json({ error: "กรุณาเลือกรูป" }, 400);
+  const up = await readImageUpload(c, deliveryPhotoBytes(c.env));
+  if ("error" in up) return c.json({ error: up.error }, 400);
+  const photo = await storeDeliveryPhoto(c.env, o.id, up);
+  // ไม่ขยับ updated_at: ใช้นับเวลาปิดแชทและลบข้อมูล
+  await c.env.DB.prepare("UPDATE orders SET delivered_photo = ? WHERE id = ?").bind(photo.id, o.id).run();
+  await postDeliveryPhoto(c.env, o, photo, now());
+  c.executionCtx.waitUntil(
+    notify(c.env, o.customer_id, {
+      kind: "order_photo",
+      title: ["มีรูปตอนส่งถึง", "Delivery photo"],
+      body: [`#${o.code} คนส่งส่งรูปจุดที่วางของให้แล้ว`, `#${o.code} the courier sent a photo`],
+      url: `/o/${o.id}`,
+    })
+  );
+  c.executionCtx.waitUntil(tellRoom(c.env, o.id));
+  return c.json({ ok: true, photo: photo.id });
 });
 
 // ======================================================================

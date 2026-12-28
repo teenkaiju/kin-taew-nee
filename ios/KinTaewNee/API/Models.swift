@@ -257,6 +257,8 @@ struct OrderDetail: Decodable {
         var readyAt: Int? = nil
         /// คนส่งถึงจุดส่งแล้ว เรียกให้ออกมารับ
         var arrivedAt: Int? = nil
+        /// รูปตอนส่งถึง (รหัสข้อความรูปในแชท)
+        var deliveredPhoto: String? = nil
 
         /// ยอด 0 บาท: ไม่ต้องจ่าย ไม่มีสลิป ไม่มีเงินให้คืน
         var free: Bool { total == 0 }

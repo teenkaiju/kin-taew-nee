@@ -50,6 +50,8 @@ type Sheet = "order" | "extra" | "pickup" | null;
 /** ข้อความด่วนของลูกค้า (เหมือนแอป iOS) */
 const QUICK = ["ถึงหน้าร้านแล้ว", "ขอบคุณ", "อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม"];
 /** ข้อความด่วนของร้าน */
+/** ข้อความด่วนของคนส่ง (ชุดเดียวกับ WideJobs.quick ในแอป iOS) */
+const RIDER_QUICK = ["ถึงหน้าหอแล้ว", "วางไว้หน้าห้องให้แล้ว", "หาห้องไม่เจอ ช่วยบอกทางหน่อย"];
 const SHOP_QUICK = ["รอสักครู่นะ", "อาหารพร้อมแล้ว", "ของหมด ขอเปลี่ยนได้ไหม", "ขอบคุณ"];
 /** ขอเพิ่มเมนูได้หลังจ่ายเงินแล้ว และก่อนออเดอร์จบ (ตรงกับเซิร์ฟเวอร์) */
 const EXTRA_OK = ["slip_review", "preparing", "ready", "delivering", "delivered", "served"];
@@ -126,6 +128,7 @@ export function ChatPanel({
   onData,
   foot,
   bare = false,
+  rider = false,
 }: {
   orderId: string;
   peerName: string;
@@ -140,6 +143,8 @@ export function ChatPanel({
   foot?: ReactNode;
   /** ไม่แสดงแถบออเดอร์บนสุด (หน้าที่ครอบบอกอยู่แล้ว) */
   bare?: boolean;
+  /** คนส่งเปิดอยู่: เสนอเมนูแทนไม่ได้ (เป็นงานของหน้าร้าน) */
+  rider?: boolean;
 }) {
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
   const [open, setOpen] = useState(true);
@@ -756,7 +761,8 @@ export function ChatPanel({
         <ShopChatMenu
           orderId={orderId}
           status={order?.status ?? ""}
-          quick={quick ?? SHOP_QUICK}
+          quick={rider ? RIDER_QUICK : (quick ?? SHOP_QUICK)}
+          rider={rider}
           shop={shopPos}
           busy={busy}
           onPhoto={() => photoRef.current?.click()}

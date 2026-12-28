@@ -13,7 +13,7 @@ import { loadOrderFor } from "../services/orders.ts";
 import { markShopReplied } from "../services/problems.ts";
 import { notifyShopTeam } from "../services/staff.ts";
 import { isShopBlocked } from "../services/blocks.ts";
-import { allowedPushEndpoint, INBOX_DAYS, inboxScope, notify, pushConfigured } from "../services/notify.ts";
+import { allowedPushEndpoint, INBOX_DAYS, inboxScope, notify, pushConfigured, type Note } from "../services/notify.ts";
 import { syncLive } from "../services/live.ts";
 import { apnsConfigured } from "../lib/apns.ts";
 import { rateLimit } from "../services/ratelimit.ts";
@@ -42,7 +42,7 @@ const TERMINAL = ["completed", "cancelled", "rejected"];
  * มีเรื่องแจ้งปัญหาที่ยังเปิด = ยังไม่เริ่มนับ (ผู้ใช้ตัดสินใจ 16 ธ.ค.: แจ้งปัญหาคุยกันในแชทออเดอร์)
  * endsAt = เวลาที่แชทปิดและลบ (ปิดเรื่องปัญหาทีหลัง → นับจากเวลาปิดเรื่อง) · null = ออเดอร์ยังไม่จบ
  */
-async function chatGate(env: AppEnv["Bindings"], order: { id: string; status: string; updated_at: number }) {
+export async function chatGate(env: AppEnv["Bindings"], order: { id: string; status: string; updated_at: number }) {
   if (!TERMINAL.includes(order.status)) return { closed: false, endsAt: null as number | null };
   const p = await problemChatState(env, order.id);
   if (p.open) return { closed: false, endsAt: null as number | null };
@@ -256,9 +256,9 @@ engage.delete("/orders/:id/chat", requireUser, async (c) => {
   return c.json({ ok: true });
 });
 
-/** ปิด/เปิดเสียงแจ้งเตือนแชทนี้ (ยังเห็นในกล่องแจ้งเตือน แต่ไม่ส่ง Push) · ร้าน = ทั้งทีม */
+/** ปิด/เปิดเสียงแจ้งเตือนแชทนี้ (ยังเห็นในกล่องแจ้งเตือน แต่ไม่ส่ง Push) · ร้าน = ทั้งทีม คนส่งจึงปิดเองไม่ได้ */
 engage.post("/orders/:id/chat/mute", requireUser, async (c) => {
-  const found = await loadOrderFor(c, c.req.param("id"), { staff: true, courier: true });
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true });
   if (!found || found.role === "admin") return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const b = await c.req.json<{ muted?: unknown }>().catch(() => ({}) as { muted?: unknown });
   const muted = b.muted === true ? 1 : 0;
@@ -269,6 +269,17 @@ engage.post("/orders/:id/chat/mute", requireUser, async (c) => {
 
 /** แจ้งอีกฝั่งว่ามีข้อความใหม่ในแชท */
 function notifyChat(env: Env, order: Order, shop: { id: string; owner_id: string; name: string }, sender: "customer" | "shop", body: [string, string]) {
+  const toShop = () => {
+    const note: Note = {
+      kind: "chat",
+      title: [`ลูกค้า #${order.code} ส่งข้อความ`, `Customer #${order.code} sent a message`],
+      body,
+      url: `/shop?chat=${order.id}`,
+    };
+    // คนส่งของออเดอร์นี้ได้ด้วยเสมอ (ร้านปิดเสียงห้องไว้ก็ยังต้องรู้) · เฉพาะช่วงที่งานยังอยู่ในหน้างานส่ง
+    const rider = order.courier_id && (["preparing", "delivering"].includes(order.status) || order.updated_at > now() - 6 * 3600) ? order.courier_id : null;
+    return Promise.all([notifyShopTeam(env, shop, note, { push: !order.chat_mute_shop }), rider ? notify(env, rider, note) : null]);
+  };
   // ปิดเสียงแชทนี้ไว้: ยังเก็บในกล่องแจ้งเตือน แต่ไม่ส่ง Push
   return sender === "shop"
     ? notify(
@@ -282,17 +293,7 @@ function notifyChat(env: Env, order: Order, shop: { id: string; owner_id: string
         },
         { push: !order.chat_mute_customer }
       )
-    : notifyShopTeam(
-        env,
-        shop,
-        {
-          kind: "chat",
-          title: [`ลูกค้า #${order.code} ส่งข้อความ`, `Customer #${order.code} sent a message`],
-          body,
-          url: `/shop?chat=${order.id}`,
-        },
-        { push: !order.chat_mute_shop }
-      );
+    : toShop();
 }
 
 // ---------- รูปในแชท ----------

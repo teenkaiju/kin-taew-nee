@@ -234,6 +234,9 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 - `GET /shop/setup` (เจ้าของ) → `{ menus, photos, auto: [หมวดที่ระบบจัดให้], steps: { cover, menu, photos, hours, groups } }`
 - `PATCH /shop` `{ food_groups: ["อีสาน"] | null }` ไม่เกิน 3 หมวด · `null` = ระบบจัดจากชื่อเมนู
 - `GET /shop/deliveries` → `jobs[].phone`: มีค่าเฉพาะ `status = "delivering"` นอกนั้น `null`
+- `GET /shop/deliveries` → `jobs[]` มี `chat_unread` `chat_last{body,mine,read,at}` และ `photo` (รหัสข้อความรูปตอนส่งถึง หรือ null · เปิดที่ `GET /orders/:id/messages/:photo/photo`)
+- `POST /shop/deliveries/:id/done` แนบรูปได้ (multipart ช่อง `file` JPG/PNG/WEBP ≤ 3 MB) · ส่ง JSON เปล่า = จบงานไม่มีรูปเหมือนเดิม · `POST /shop/deliveries/:id/photo` = ส่งรูปตามหลังเมื่อส่งถึงแล้ว
+- `GET /orders/:id` → `order.delivered_photo` (รหัสข้อความรูป หรือ null) ให้ลูกค้าเปิดรูปจากหน้าออเดอร์
 - `image_url` ของร้านและเมนูเป็น `/api/img/...` · ต่อท้าย `?s=sm` เพื่อขอรูปเล็ก (ร้าน 480×270, เมนู 320) ใช้ในการ์ดและรายการ · หน้ารายละเอียด/ปกร้านใช้รูปเต็ม
 - รูปเก่าที่ยังไม่มีรูปเล็ก เซิร์ฟเวอร์ส่งรูปเต็มแทน (แคช 1 วัน) จึงขอ `?s=sm` ได้เสมอ
 - อัปโหลดรูป (`POST /shop/image`, `POST /shop/menu/items/:id/image`) ส่ง field `thumb` เพิ่มได้ (WebP/JPEG ไม่เกิน 200 KB) · ไม่ส่งก็ได้

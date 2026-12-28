@@ -69,6 +69,8 @@ export async function runDailyCleanup(env: Env) {
     // ร้านที่ปิดถาวร: โอนคืนส่วนลดครบแล้วจึงลบพร้อมเพย์
     clearClosedShops(env),
     clearPayoutHistory(env, t),
+    // รูปตอนส่งถึงลบไปพร้อมแชทแล้ว
+    env.DB.prepare("UPDATE orders SET delivered_photo = NULL WHERE delivered_photo IS NOT NULL AND id IN (SELECT value FROM json_each(?))").bind(closed),
     // ทักร้านก่อนสั่ง: เงียบครบ 3 วัน
     ...deleteAsk(env.DB, "last_at < ?", t - ASK_KEEP_SEC),
     env.DB.prepare("DELETE FROM ask_messages WHERE chat_id NOT IN (SELECT id FROM ask_chats)"),

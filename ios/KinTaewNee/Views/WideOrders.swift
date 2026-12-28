@@ -354,6 +354,7 @@ struct OrderStage: View {
             } else {
                 Text(o.status == "delivered" ? (o.deliveryNote ?? "ลองดูที่จุดส่งได้เลย") : o.tableLabel.map { "โต๊ะ \($0)" } ?? "ทานให้อร่อยนะ").font(.b(19)).padding(.top, 4).multilineTextAlignment(.center)
             }
+            if let id = o.deliveredPhoto { DeliveredPhoto(orderId: o.id, photoId: id).padding(.top, 14) }
             if let no = detail.queue?.no ?? o.queueNo {
                 Text("คิว \(queueLabel(no))" + (o.status == "ready" ? " ถึงคิวคุณแล้ว" : "")).font(.b(18, .semibold))
                     .padding(.horizontal, 20).frame(height: 44).background(Theme.brandDeep, in: Capsule()).padding(.top, 8)

@@ -499,7 +499,14 @@ struct DeliveryJob: Decodable, Identifiable, Hashable {
     let phone: String?
     /// เรียกลูกค้ามารับแล้วเมื่อไหร่
     var arrivedAt: Int? = nil
+    /// แชทกับลูกค้า: ข้อความล่าสุด และที่ร้านยังไม่อ่าน
+    var chatUnread: Int? = nil
+    var chatLast: ShopOrder.LastChat? = nil
+    /// รูปตอนส่งถึง (รหัสข้อความรูปในแชท)
+    var photo: String? = nil
     var active: Bool { status == "preparing" || status == "delivering" }
+    var lastChatAt: Int { chatLast?.at ?? updatedAt ?? 0 }
+    var photoPath: String? { photo.map { "/orders/\(id)/messages/\($0)/photo" } }
 }
 struct DeliveriesResponse: Decodable {
     struct Shop: Decodable, Hashable { let name: String; let lat: Double?; let lng: Double? }

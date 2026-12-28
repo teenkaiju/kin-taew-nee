@@ -8,6 +8,8 @@ struct WideJobs: View {
     @Environment(\.screen) private var screen
     @Environment(\.openURL) private var openURL
     @State private var picked: String?
+    @State private var closing: DeliveryJob?
+    @State private var adding: DeliveryJob?
 
     static let quick = ["ถึงหน้าหอแล้ว", "วางไว้หน้าห้องให้แล้ว", "หาห้องไม่เจอ ช่วยบอกทางหน่อย"]
 
@@ -45,6 +47,8 @@ struct WideJobs: View {
         .foregroundStyle(Theme.ink)
         .padding(.horizontal, Screen.edge)
         .background(Theme.bgSoft)
+        .sheet(item: $closing) { j in DeliverSheet(job: j) { await list.load() } }
+        .sheet(item: $adding) { j in DeliverSheet(job: j, again: true) { await list.load() } }
         .toolbar(.hidden, for: .navigationBar)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
@@ -71,13 +75,16 @@ struct WideJobs: View {
                     if done.isEmpty { Text("ยังไม่มีงานที่ส่งแล้ว").font(.b(14)).foregroundStyle(Theme.muted).frame(minHeight: 42) }
                     ForEach(done) { j in
                         HStack(spacing: 8) {
-                            Text("#\(j.code)").font(.b(15, .bold))
-                            Text(j.customerName ?? "ลูกค้า").font(.b(14)).foregroundStyle(Theme.muted).lineLimit(1)
-                            Spacer(minLength: 0)
-                            if let at = j.updatedAt { Text(BKK.time(at)).font(.b(14)).foregroundStyle(Theme.muted) }
+                            HStack(spacing: 8) {
+                                Text("#\(j.code)").font(.b(15, .bold))
+                                Text(j.customerName ?? "ลูกค้า").font(.b(14)).foregroundStyle(Theme.muted).lineLimit(1)
+                                Spacer(minLength: 0)
+                                if let at = j.updatedAt { Text(BKK.time(at)).font(.b(14)).foregroundStyle(Theme.muted) }
+                            }
+                            .accessibilityElement(children: .combine)
+                            JobDoneTools(job: j) { adding = j }
                         }
-                        .frame(minHeight: 42)
-                        .accessibilityElement(children: .combine)
+                        .frame(minHeight: 54)
                     }
                     Text("เห็นเฉพาะออเดอร์ที่ร้านมอบให้คุณ").font(.b(13)).foregroundStyle(Theme.muted).padding(.top, 8)
                 }
@@ -138,7 +145,7 @@ struct WideJobs: View {
                         Button { openURL(URL(string: "https://www.google.com/maps/dir/?api=1&destination=\(lat),\(lng)")!) } label: { Label("นำทาง", systemImage: "location.north.fill") }
                             .buttonStyle(BoardButtonStyle(dark: true, height: 60, size: 18)).frame(maxWidth: screen.roomy ? 190 : 150)
                     }
-                    Button(j.status == "preparing" ? "ออกไปส่ง" : "ส่งถึงแล้ว") { step(j, j.status == "preparing" ? "out" : "done") }
+                    Button(j.status == "preparing" ? "ออกไปส่ง" : "ส่งถึงแล้ว") { if j.status == "preparing" { step(j, "out") } else { closing = j } }
                         .buttonStyle(BoardButtonStyle(height: 60, size: 20)).disabled(busy == j.id)
                 }
                 JobCall(job: j, list: list)

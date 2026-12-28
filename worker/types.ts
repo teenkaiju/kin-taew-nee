@@ -246,6 +246,8 @@ export type Order = {
   ready_at?: number | null;
   /** คนส่งถึงจุดส่งแล้ว เรียกลูกค้ามารับ */
   arrived_at?: number | null;
+  /** รูปตอนส่งถึง: รหัสข้อความรูปในแชท (services/delivery-photo.ts) */
+  delivered_photo?: string | null;
   queue_alerted?: number;
   slip_reminded_at?: number | null;
   /** ส่วนลดจากโค้ด (สตางค์) */

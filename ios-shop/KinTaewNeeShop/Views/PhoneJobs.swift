@@ -34,6 +34,7 @@ struct PhoneJobs: View {
     @EnvironmentObject private var router: Router
     @Environment(\.openURL) private var openURL
     @State private var showDone = false
+    @State private var adding: DeliveryJob?
 
     private var shop: Coord? { list.data?.shop.flatMap { s in s.lat.flatMap { la in s.lng.map { Coord(lat: la, lng: $0) } } } }
     private var name: String { [session.user?.nickname, session.user?.name].compactMap { $0 }.first { !$0.isEmpty } ?? "คนส่ง" }
@@ -72,6 +73,7 @@ struct PhoneJobs: View {
             }
         }
         .phoneRoot()
+        .sheet(item: $adding) { j in DeliverSheet(job: j, again: true) { await list.load() } }
     }
 
     private func big(_ j: DeliveryJob) -> some View {
@@ -96,6 +98,7 @@ struct PhoneJobs: View {
             .buttonStyle(RowButtonStyle())
             .accessibilityHint("แตะเพื่อดูแผนที่เต็มจอ")
             JobPaid(job: j)
+            JobSaid(job: j)
             JobCall(job: j, list: list)
             JobStep(job: j, list: list, height: 60)
             HStack(spacing: 8) {
@@ -126,6 +129,7 @@ struct PhoneJobs: View {
             }
             .buttonStyle(RowButtonStyle())
             if !j.paid { JobPaid(job: j) }
+            JobSaid(job: j)
             HStack(spacing: 8) {
                 JobStep(job: j, list: list, height: 52)
                 if let url = j.navURL { PhoneIconButton(icon: "location.north", label: "นำทางไป \(j.place)") { openURL(url) } }
@@ -153,30 +157,46 @@ struct PhoneJobs: View {
             if showDone {
                 ForEach(jobs) { j in
                     PhoneLine()
-                    HStack {
-                        Text(j.who).font(.b(15, .medium)).lineLimit(1)
-                        Spacer(minLength: 0)
-                        if let at = j.updatedAt { Text(BKK.time(at)).font(.b(14)).foregroundStyle(Theme.muted) }
+                    HStack(spacing: 8) {
+                        HStack {
+                            Text(j.who).font(.b(15, .medium)).lineLimit(1)
+                            Spacer(minLength: 0)
+                            if let at = j.updatedAt { Text(BKK.time(at)).font(.b(14)).foregroundStyle(Theme.muted) }
+                        }
+                        .accessibilityElement(children: .combine)
+                        JobDoneTools(job: j) { adding = j }
                     }
-                    .frame(minHeight: 48)
-                    .accessibilityElement(children: .combine)
+                    .frame(minHeight: 58)
                 }
             }
         }
     }
 }
 
-/// ปุ่มขั้นต่อไปของงานส่ง: ออกไปส่ง (ดำ) → ส่งถึงแล้ว (ส้ม)
+/// ปุ่มขั้นต่อไปของงานส่ง: ออกไปส่ง (ดำ) → ส่งถึงแล้ว (ส้ม เปิดแผ่นถ่ายรูปก่อนจบงาน)
 struct JobStep: View {
     let job: DeliveryJob
     @ObservedObject var list: Loader<DeliveriesResponse>
     var height: CGFloat = 60
     var then: () -> Void = {}
+    @State private var asking = false
     var body: some View {
-        let out = job.status == "preparing"
-        ActButton(title: out ? "ออกไปส่ง" : "ส่งถึงแล้ว", look: out ? .dark : .brand, height: height, size: height > 55 ? 20 : 16, radius: 16) {
+        if job.status == "preparing" { out } else {
+            Button { asking = true } label: { Label("ส่งถึงแล้ว", systemImage: "camera") }
+                .buttonStyle(PhoneButtonStyle(look: .brand, height: height, size: height > 55 ? 20 : 16, radius: 16))
+                .sheet(isPresented: $asking) {
+                    DeliverSheet(job: job) {
+                        await list.load()
+                        then()
+                    }
+                }
+        }
+    }
+
+    private var out: some View {
+        ActButton(title: "ออกไปส่ง", look: .dark, height: height, size: height > 55 ? 20 : 16, radius: 16) {
             do {
-                try await APIClient.shared.run("POST", "/shop/deliveries/\(job.id)/\(out ? "out" : "done")")
+                try await APIClient.shared.run("POST", "/shop/deliveries/\(job.id)/out")
                 Haptic.success()
                 Chime.shared.play(.done)
                 return true
@@ -191,7 +211,6 @@ struct JobStep: View {
             await list.load()
             then()
         }
-        .id(job.status)
     }
 }
 
@@ -263,6 +282,7 @@ struct PhoneJob: View {
                 if let km = j.km { Text(km).font(.b(24, .bold)).fixedSize() }
             }
             JobPaid(job: j)
+            JobSaid(job: j)
             HStack(spacing: 8) {
                 if let url = j.navURL { Button { openURL(url) } label: { Label("เปิดแอปแผนที่", systemImage: "location.north") }.buttonStyle(PhoneButtonStyle(look: .dark)) }
                 NavigationLink(value: Route.chat(j.id)) { Label("แชท", systemImage: "bubble.left") }.buttonStyle(PhoneButtonStyle(look: .line)).frame(maxWidth: j.navURL == nil ? .infinity : 120)

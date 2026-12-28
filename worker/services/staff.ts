@@ -90,7 +90,7 @@ const RULES: Record<"front" | "delivery", Rule[]> = {
     ["POST", /^\/duty$/],
     ["GET", /^\/inbox$/],
     ["PUT", /^\/inbox\/prefs$/],
-    ["POST", /^\/deliveries\/[^/]+\/(out|here|done)$/],
+    ["POST", /^\/deliveries\/[^/]+\/(out|here|done|photo)$/],
   ],
 };
 
@@ -144,6 +144,23 @@ export function releaseDeliveries(env: Env, shopId: string, userId: string) {
     shopId,
     userId
   );
+}
+
+/** งานส่งหลุดมือคนส่ง: ร้านย้ายให้คนอื่น หรือยกเลิกออเดอร์ */
+export function jobGoneNote(code: string, why: "moved" | "cancelled"): Note {
+  return why === "moved"
+    ? {
+        kind: "staff_job",
+        title: ["ไม่ต้องไปส่งแล้ว", "Delivery reassigned"],
+        body: [`#${code} ร้านให้คนอื่นไปส่งแทน`, `#${code} will be delivered by someone else`],
+        url: "/shop/deliveries",
+      }
+    : {
+        kind: "staff_job",
+        title: ["ออเดอร์ถูกยกเลิก", "Order cancelled"],
+        body: [`#${code} ร้านยกเลิกแล้ว ไม่ต้องไปส่ง`, `#${code} was cancelled, no delivery needed`],
+        url: "/shop/deliveries",
+      };
 }
 
 /** แจ้งเตือนทีมร้าน: เจ้าของ + พนักงานหน้าร้าน/ครัว (ออเดอร์ใหม่ แชทลูกค้า) · คนที่เลิกงานแล้วเก็บในกล่อง ไม่เด้ง */
