@@ -1,4 +1,5 @@
 /** ออเดอร์บนจอกว้าง (แบบ C2-Ready · C2-Delivering): รายการ | สถานะ | แผนที่หรือแชท · ยังไม่จ่าย = หน้าจ่ายเงินเต็มจอ (WidePay) */
+import { DeliveredPhoto } from "@/features/customer/components/DeliveredPhoto.tsx";
 import { PayRest } from "@/features/customer/components/PayRest.tsx";
 import { waitText } from "@/lib/duration.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -267,6 +268,7 @@ function Ready({ data, reload }: { data: OrderData; reload: () => Promise<void> 
             {o.status === "delivered" ? o.delivery_note || t("ลองดูที่จุดส่งได้เลย") : o.table_label ? t("โต๊ะ {0}", { 0: o.table_label }) : t("ทานให้อร่อย")}
           </span>
         )}
+        <DeliveredPhoto order={o} />
         {queue && (
           <span className="q">
             {t("คิว {0}", { 0: queueLabel(queue.no) })} {o.status === "ready" && t("ถึงคิวคุณแล้ว")}

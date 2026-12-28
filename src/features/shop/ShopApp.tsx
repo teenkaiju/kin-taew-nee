@@ -27,6 +27,9 @@ import StaffPage from "./pages/StaffPage.tsx";
 import JoinPage from "./pages/JoinPage.tsx";
 import PendingPage from "./pages/PendingPage.tsx";
 import DeliveriesPage from "./pages/DeliveriesPage.tsx";
+import CourierChatPage from "./pages/CourierChatPage.tsx";
+import { JOBS_PATH, type Job, type Jobs } from "./jobs.ts";
+import { fetchRecent } from "@/lib/recent.ts";
 import TableQrPage from "./pages/TableQrPage.tsx";
 import { SoldOutQuick } from "./components/SoldOutQuick.tsx";
 import { ShopLayout, type NavItem, type Today } from "./ShopLayout.tsx";
@@ -107,7 +110,7 @@ const OWNER_TABS: readonly NavItem[] = [HOME, ["/shop/chat", "แชท", "chat"
 /** พนักงานหน้าร้าน/ครัว: ออเดอร์ แชท ของหมด */
 const FRONT_TABS: readonly NavItem[] = [HOME, ["/shop/chat", "แชท", "chat"], ["/shop/menu", "ของหมด", "bowl"], ALERTS, ["/shop/more", "บัญชี", "people"]];
 /** พนักงานส่ง: เฉพาะงานที่มอบให้ */
-const DELIVERY_TABS: readonly NavItem[] = [["/shop/deliveries", "งานส่ง", "bike"], ALERTS, ["/shop/more", "บัญชี", "people"]];
+const DELIVERY_TABS: readonly NavItem[] = [["/shop/deliveries", "งานส่ง", "bike"], ["/shop/chat", "แชท", "chat"], ALERTS, ["/shop/more", "บัญชี", "people"]];
 /** แอดมินช่วยตั้งค่า: เห็นแท็บเหมือนร้าน แต่ใช้ได้เฉพาะเมนูและการตั้งค่า */
 const HELP_TABS: readonly NavItem[] = [
   ["/shop/menu", "เมนู", "bowl"],
@@ -159,6 +162,25 @@ function ShopMain({ path }: { path: string }) {
   }, [wantBadges, path, loadBadges]);
   // ร้านต้องรู้ว่ามีออเดอร์ใหม่ แม้เปิดเครื่องทิ้งไว้: ไม่ห่างเกิน 1 นาที
   usePolling(loadBadges, 15000, wantBadges, 60_000, 60_000);
+
+  // พนักงานส่ง: ตัวเลขบนแท็บมาจากรายการงานของตัวเอง
+  const showJobs = useCallback((jobs: Job[]) => {
+    setBadges({
+      "/shop/deliveries": jobs.filter((j) => j.status === "preparing" || j.status === "delivering").length,
+      "/shop/chat": jobs.reduce((n, j) => n + j.chat_unread, 0),
+    });
+  }, []);
+  const loadJobs = useCallback(async () => {
+    try {
+      showJobs((await fetchRecent<Jobs>(JOBS_PATH)).jobs);
+    } catch {}
+  }, [showJobs]);
+  const rider = approved && role === "delivery";
+  useEffect(() => {
+    if (rider) loadJobs();
+  }, [rider, loadJobs]);
+  // หน้างานส่งและหน้าแชทโหลดเองอยู่แล้ว
+  usePolling(loadJobs, 15000, rider && !["/shop", "/shop/deliveries", "/shop/chat"].includes(path));
 
   const load = useCallback(async () => {
     try {
@@ -221,15 +243,24 @@ function ShopMain({ path }: { path: string }) {
   const duty = { on: onDuty, set: setOnDuty };
   if (role === "delivery")
     return (
-      <ShopLayout shop={shop} role={role} path={path === "/shop" ? "/shop/deliveries" : path} tabs={DELIVERY_TABS} badges={allBadges} support={null}>
+      <ShopLayout
+        shop={shop}
+        role={role}
+        path={path !== "/shop" ? path : new URLSearchParams(location.search).has("chat") ? "/shop/chat" : "/shop/deliveries"}
+        tabs={DELIVERY_TABS}
+        badges={allBadges}
+        support={null}
+      >
         {path === "/shop/more" ? (
           <MorePage role={role} duty={duty} shopName={shop.name} onLeft={leave} badges={allBadges} today={today} />
         ) : path === "/shop/delete" ? (
           <DeletePage />
         ) : path === "/shop/notifications" ? (
           <ShopNotificationsPage />
+        ) : path === "/shop/chat" || (path === "/shop" && new URLSearchParams(location.search).has("chat")) ? (
+          <CourierChatPage onJobs={showJobs} />
         ) : (
-          <DeliveriesPage duty={duty} />
+          <DeliveriesPage duty={duty} onJobs={showJobs} />
         )}
       </ShopLayout>
     );

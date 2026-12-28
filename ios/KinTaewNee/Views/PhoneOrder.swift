@@ -59,6 +59,7 @@ extension OrderView {
             VStack(spacing: 14) {
                 if refunding { RefundBlock(detail: d) { Task { await load() } } } else { hero(d) }
                 SlipNotices(detail: d) { showCancel = true }
+                if let id = o.deliveredPhoto { DeliveredPhoto(orderId: orderId, photoId: id) }
                 if !refunding, !["cancelled", "rejected"].contains(o.status) { OrderSteps(order: o) }
                 if o.status == "completed", let review { ReviewRow(orderId: orderId, shopName: d.shop.name, state: review) { await loadReview() } }
                 if !d.isTerminal { PushPromptCard(text: "เปิดแจ้งเตือนเพื่อรู้ทันทีเมื่ออาหารพร้อม หรือร้านตอบแชท") }

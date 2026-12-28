@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, baht, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { usePolling } from "@/lib/polling.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
 import { MapView } from "@/components/MapPicker.tsx";
 import { PushCard } from "@/components/PushCard.tsx";
-import { ChatPanel } from "@/components/ChatPanel.tsx";
+import { Link } from "@/app/router.tsx";
+import { PhotoButton } from "@/components/PhotoViewer.tsx";
+import { fetchRecent, last } from "@/lib/recent.ts";
+import { DeliverSheet } from "@/features/shop/components/DeliverSheet.tsx";
+import { JOBS_PATH, jobPhoto, type Job, type Jobs } from "@/features/shop/jobs.ts";
 import { t } from "@/lib/i18n.ts";
 import { Glyph } from "@/features/shop/icons.tsx";
 import { DutySwitch, dutyStamp, type Duty } from "@/features/shop/components/DutySwitch.tsx";
@@ -58,54 +62,44 @@ const NavIcon = () => (
   </svg>
 );
 
-type Job = {
-  id: string;
-  code: string;
-  status: string;
-  total: number;
-  paid: boolean;
-  customer_name: string;
-  /** มีเฉพาะตอนกำลังไปส่ง */
-  phone?: string | null;
-  delivery_lat: number | null;
-  delivery_lng: number | null;
-  delivery_note: string | null;
-  distance_m: number | null;
-  /** เรียกลูกค้ามารับแล้วเมื่อไหร่ */
-  arrived_at?: number | null;
-  items: { name: string; qty: number; options_text: string | null }[];
-};
-
 /** ลิงก์นำทางจากตำแหน่งปัจจุบันไปจุดส่ง (เปิดแอปแผนที่ในมือถือ) */
 const directions = (lat: number, lng: number) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 
-/** พนักงานส่ง: เห็นเฉพาะออเดอร์ที่ร้านมอบให้ */
-export default function DeliveriesPage({ duty }: { duty: Duty }) {
-  const [jobs, setJobs] = useState<Job[] | null>(null);
+/** ปุ่มเล็กในแถวเดียวกัน: รูป + ชื่อ */
+const Tool = ({ icon, label }: { icon: ReactNode; label: string }) => (
+  <>
+    {icon}
+    <span>{label}</span>
+  </>
+);
+
+/** พนักงานส่ง: เห็นเฉพาะออเดอร์ที่ร้านมอบให้ · งานที่กำลังส่งอยู่บนสุด (เซิร์ฟเวอร์เรียงให้) */
+export default function DeliveriesPage({ duty, onJobs }: { duty: Duty; onJobs: (jobs: Job[]) => void }) {
+  const [jobs, setJobs] = useState<Job[] | null>(() => last<Jobs>(JOBS_PATH, 30_000)?.jobs ?? null);
   const [error, setError] = useState<string | null>(null);
-  // คุยกับลูกค้าผ่านแชทออเดอร์ · โทรได้เฉพาะระหว่างไปส่ง
-  const [chatFor, setChatFor] = useState<string | null>(null);
   const [mapFor, setMapFor] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<{ job: Job; again: boolean } | null>(null);
 
   const setDuty = duty.set;
   const load = useCallback(async () => {
     try {
       const asked = dutyStamp.n;
-      const r = await api<{ jobs: Job[]; on_duty: boolean }>("/shop/deliveries");
+      const r = await fetchRecent<Jobs>(JOBS_PATH);
       setJobs(r.jobs);
+      onJobs(r.jobs);
       if (asked === dutyStamp.n) setDuty(r.on_duty);
       setError(null);
     } catch (e: any) {
       setError(e.message);
     }
-  }, [setDuty]);
+  }, [setDuty, onJobs]);
   useEffect(() => {
     load();
   }, [load]);
   usePolling(load, 10000);
 
-  async function step(j: Job, s: "out" | "here" | "done") {
+  async function step(j: Job, s: "out" | "here") {
     setBusy(j.id);
     try {
       await api(`/shop/deliveries/${j.id}/${s}`, { method: "POST", json: {} });
@@ -125,39 +119,73 @@ export default function DeliveriesPage({ duty }: { duty: Duty }) {
       <h1 style={{ fontSize: 26 }}>{t("งานส่งของฉัน")}</h1>
       <DutySwitch role="delivery" duty={duty} />
       <ErrorBox message={error} />
-      <PushCard purpose={t("แจ้งเมื่อร้านมอบงานส่งใหม่ให้คุณ")} compact />
+      <PushCard purpose={t("แจ้งเมื่อร้านมอบงานส่งใหม่ และเมื่อลูกค้าทักแชท")} compact />
       {!jobs && <Loading />}
       {jobs && active.length === 0 && <div className="empty">{duty.on ? t("ยังไม่มีงานส่ง ร้านมอบงานให้เมื่อไหร่จะขึ้นที่นี่") : t("เปิดรับงานก่อน ร้านจึงจะมอบงานให้ได้")}</div>}
       {active.map((j) => {
         const point = j.delivery_lat != null && j.delivery_lng != null ? { lat: j.delivery_lat, lng: j.delivery_lng } : null;
+        const going = j.status === "delivering";
+        const said = j.chat_last && !j.chat_last.mine ? j.chat_last : null;
+        const chat = `/shop/chat?chat=${j.id}`;
         return (
-          <article key={j.id} className="shop-job" aria-label={t("ออเดอร์ #{0}", { 0: j.code })}>
+          <article key={j.id} className={`shop-job${going ? " going" : ""}`} aria-label={t("ออเดอร์ #{0}", { 0: j.code })}>
             <div className="row between">
-              <strong style={{ fontSize: 16 }}>#{j.code}</strong>
-              <span className={`shop-st ${j.status === "delivering" ? "blue" : "ok"}`}>{j.status === "delivering" ? t("กำลังส่ง") : t("รอออกไปส่ง")}</span>
+              <strong style={{ fontSize: 16 }}>
+                #{j.code} {j.customer_name}
+              </strong>
+              <span className={`shop-st ${going ? "blue" : "ok"}`}>{going ? t("กำลังส่ง") : t("รอออกไปส่ง")}</span>
+            </div>
+            <div className="shop-job-place">
+              <PinIcon />
+              <strong>{j.delivery_note || t("ส่งตามหมุดบนแผนที่")}</strong>
+              {j.distance_m != null && <span>{t("{0} กม.", { 0: (j.distance_m / 1000).toFixed(1) })}</span>}
             </div>
             <span className="items">{j.items.map((i) => `${i.name}${i.options_text ? ` ${i.options_text}` : ""} x${i.qty}`).join(", ")}</span>
-            {(j.distance_m != null || j.delivery_note) && (
-              <div className="shop-job-note">
-                <PinIcon />
-                <span>
-                  {j.distance_m != null && <b>{t("{0} กม.", { 0: (j.distance_m / 1000).toFixed(1) })}</b>}
-                  {j.delivery_note ? ` · ${j.delivery_note}` : ""}
-                </span>
-              </div>
+            {j.paid ? (
+              <span className="shop-job-paid">{t("ลูกค้าจ่ายแล้ว ไม่ต้องเก็บเงิน")}</span>
+            ) : (
+              <span className="sa-note bad" role="note">
+                <Glyph name="warn" />
+                <strong>{t("ยังไม่จ่าย {0}", { 0: baht(j.total) })}</strong>
+              </span>
             )}
-            <span className="small muted">
-              {j.customer_name} · {j.paid ? t("จ่ายแล้ว {0}", { 0: baht(j.total) }) : t("ยังไม่จ่าย {0}", { 0: baht(j.total) })}
-            </span>
-            {chatFor === j.id && <ChatPanel orderId={j.id} peerName={j.customer_name} />}
-            {j.phone && (
-              <a className="btn shop-call" href={`tel:${j.phone}`}>
-                <Glyph name="phone" />
-                {t("โทรหาลูกค้า")}
-              </a>
+            {said && (
+              <Link href={chat} className={`shop-job-said${j.chat_unread ? " new" : ""}`}>
+                <ChatIcon />
+                <span>
+                  {t("ลูกค้า:")} {t(said.body)}
+                </span>
+                <time>{timeTH(said.at)}</time>
+              </Link>
             )}
             {point && mapFor === j.id && <MapView point={point} height={200} label={t("แผนที่จุดส่ง")} />}
-            {j.status === "delivering" &&
+            <div className="shop-job-tools">
+              {point && (
+                <a className="btn" href={directions(point.lat, point.lng)} target="_blank" rel="noopener noreferrer">
+                  <Tool icon={<NavIcon />} label={t("นำทาง")} />
+                </a>
+              )}
+              {point && (
+                <button className="btn" onClick={() => setMapFor(mapFor === j.id ? null : j.id)} aria-expanded={mapFor === j.id}>
+                  <Tool icon={<MapIcon />} label={mapFor === j.id ? t("ซ่อน") : t("แผนที่")} />
+                </button>
+              )}
+              <Link className="btn" href={chat}>
+                <Tool icon={<ChatIcon />} label={t("แชท")} />
+                {j.chat_unread > 0 && (
+                  <span className="sa-badge">
+                    {j.chat_unread > 9 ? "9+" : j.chat_unread}
+                    <span className="sr-only">{t("ยังไม่อ่าน {0}", { 0: j.chat_unread })}</span>
+                  </span>
+                )}
+              </Link>
+              {j.phone && (
+                <a className="btn" href={`tel:${j.phone}`} aria-label={t("โทรหาลูกค้า")}>
+                  <Tool icon={<Glyph name="phone" />} label={t("โทร")} />
+                </a>
+              )}
+            </div>
+            {going &&
               (j.arrived_at ? (
                 <span className="small" role="status">
                   {t("เรียกลูกค้าแล้ว {0} น.", { 0: timeTH(j.arrived_at) })}
@@ -167,46 +195,16 @@ export default function DeliveriesPage({ duty }: { duty: Duty }) {
                   {t("ถึงแล้ว เรียกลูกค้ามารับ")}
                 </button>
               ))}
-            <div className="row" style={{ gap: 8 }}>
-              {j.status === "preparing" ? (
-                <button className="btn primary spacer" disabled={busy === j.id} onClick={() => step(j, "out")}>
-                  {t("ออกไปส่ง")}
-                </button>
-              ) : (
-                <button className="btn primary spacer" disabled={busy === j.id} onClick={() => step(j, "done")}>
-                  {t("ส่งถึงแล้ว")}
-                </button>
-              )}
-              <button
-                className="btn shop-sq"
-                onClick={() => setChatFor(chatFor === j.id ? null : j.id)}
-                aria-expanded={chatFor === j.id}
-                aria-label={chatFor === j.id ? t("ปิดแชต") : t("แชตกับลูกค้า")}
-              >
-                <ChatIcon />
+            {going ? (
+              <button className="btn primary" onClick={() => setSheet({ job: j, again: false })} aria-haspopup="dialog">
+                <Glyph name="camera" />
+                {t("ส่งถึงแล้ว")}
               </button>
-              {point && (
-                <>
-                  <button
-                    className="btn shop-sq"
-                    onClick={() => setMapFor(mapFor === j.id ? null : j.id)}
-                    aria-expanded={mapFor === j.id}
-                    aria-label={mapFor === j.id ? t("ซ่อนแผนที่") : t("ดูแผนที่")}
-                  >
-                    <MapIcon />
-                  </button>
-                  <a
-                    className="btn shop-sq"
-                    href={directions(point.lat, point.lng)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={t("นำทางด้วย Google Maps")}
-                  >
-                    <NavIcon />
-                  </a>
-                </>
-              )}
-            </div>
+            ) : (
+              <button className="btn primary ink" disabled={busy === j.id} onClick={() => step(j, "out")}>
+                {t("ออกไปส่ง")}
+              </button>
+            )}
           </article>
         );
       })}
@@ -214,11 +212,29 @@ export default function DeliveriesPage({ duty }: { duty: Duty }) {
         <section className="stack" style={{ gap: 6 }}>
           <h2>{t("ส่งแล้ว (6 ชม. ล่าสุด)")}</h2>
           {done.map((j) => (
-            <div key={j.id} className="row between small" style={{ borderBottom: "1px solid var(--line-soft)", paddingBottom: 6 }}>
-              <span>
-                #{j.code} · {j.customer_name}
+            <div key={j.id} className="shop-job-done">
+              {j.photo && (
+                <PhotoButton
+                  className="ph"
+                  src={jobPhoto(j.id, j.photo)}
+                  alt={t("รูปตอนส่งถึง")}
+                  title={`#${j.code} ${t("รูปตอนส่งถึง")}`}
+                  label={t("ดูรูปตอนส่งถึง #{0}", { 0: j.code })}
+                >
+                  <img src={jobPhoto(j.id, j.photo)} alt="" />
+                </PhotoButton>
+              )}
+              <span className="txt">
+                #{j.code} {j.customer_name}
+                <span className="small muted">{STATUS_TH[j.status]}</span>
               </span>
-              <span className="shop-st ok">{STATUS_TH[j.status]}</span>
+              <button className="btn" onClick={() => setSheet({ job: j, again: true })} aria-haspopup="dialog">
+                <Glyph name="camera" />
+                {j.photo ? t("ส่งรูปใหม่") : t("ส่งรูป")}
+              </button>
+              <Link className="btn shop-sq" href={`/shop/chat?chat=${j.id}`} aria-label={t("แชทกับลูกค้า #{0}", { 0: j.code })}>
+                <ChatIcon />
+              </Link>
             </div>
           ))}
         </section>
@@ -226,6 +242,17 @@ export default function DeliveriesPage({ duty }: { duty: Duty }) {
       <p className="small muted" style={{ margin: 0 }}>
         {t("เห็นเฉพาะออเดอร์ที่ร้านมอบให้คุณ")}
       </p>
+      {sheet && (
+        <DeliverSheet
+          job={sheet.job}
+          again={sheet.again}
+          onClose={() => setSheet(null)}
+          onDone={async () => {
+            setSheet(null);
+            await load();
+          }}
+        />
+      )}
     </div>
   );
 }

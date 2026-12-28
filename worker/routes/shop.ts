@@ -53,7 +53,7 @@ import { takeShopRow } from "../services/shop-context.ts";
 import { helpGuard, helpShop } from "../services/help.ts";
 import { supportUnreadForShop } from "./support.ts";
 import { dutyOf } from "../services/duty.ts";
-import { hideShopMoney, isStaffOnly, staffGuard, staffShop } from "../services/staff.ts";
+import { hideShopMoney, isStaffOnly, jobGoneNote, staffGuard, staffShop } from "../services/staff.ts";
 import { busyUpdate } from "../../shared/busy.ts";
 import { cleanClosures, keepExtras, parseClosures } from "../../shared/closures.ts";
 import { holdState } from "../../shared/shop-hold.ts";
@@ -1096,6 +1096,7 @@ shop.post("/orders/:id/reject", async (c) => {
     );
   const res = await c.env.DB.batch(stmts);
   tellCustomer(c, f.o, "rejected", reason);
+  if (f.o.courier_id) c.executionCtx.waitUntil(notify(c.env, f.o.courier_id, jobGoneNote(f.o.code, "cancelled")));
   c.executionCtx.waitUntil(syncLive(c.env, f.s.id, t));
   // แจ้งแอดมินเฉพาะตอนเปิดเรื่องใหม่จริง (INSERT OR IGNORE ไม่เพิ่มแถว = มีเรื่องอยู่แล้ว)
   if (notPaid && (res[disputeIdx]?.meta?.changes ?? 0) > 0)

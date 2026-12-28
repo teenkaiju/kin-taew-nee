@@ -1,3 +1,4 @@
+import { DeliveredPhoto } from "@/features/customer/components/DeliveredPhoto.tsx";
 import { PayRest, type Rest } from "@/features/customer/components/PayRest.tsx";
 import type { LiveState } from "@shared/live.ts";
 import { NewQr } from "@/features/customer/components/NewQr.tsx";
@@ -80,6 +81,8 @@ export type OrderData = {
     slip_uploaded_at?: number | null;
     ready_at?: number | null;
     arrived_at?: number | null;
+    /** รูปตอนส่งถึง (รหัสข้อความรูปในแชท) */
+    delivered_photo?: string | null;
     pickup_at?: number | null;
     slip_check?: { auto_passed?: boolean; amount_read?: number | null; amount_match?: boolean | null; rest?: Rest } | null;
   };
@@ -769,6 +772,7 @@ function StatusBlock({ data, onChange, onChat, children }: { data: OrderData; on
           </span>
         </div>
       )}
+      <DeliveredPhoto order={order} />
       <div className="steps" aria-label={t("ความคืบหน้า")}>
         {flow.map((s, i) => (
           <div key={s} className={`step${i < idx || order.status === "completed" ? " done" : i === idx ? " now" : ""}`}>

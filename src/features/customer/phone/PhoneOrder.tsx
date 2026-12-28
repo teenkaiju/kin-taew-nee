@@ -1,5 +1,6 @@
 /** หน้าออเดอร์บนมือถือ: จ่ายเงิน (M-Pay) · ติดตาม (M-Track) · พร้อมรับ (M-Ready) · ให้คะแนน (M-Review)
  * การโหลดและการอัปเดตทุก 6 วินาทีอยู่ใน OrderPage · เหมือน iOS Views/PhoneOrder.swift */
+import { DeliveredPhoto } from "@/features/customer/components/DeliveredPhoto.tsx";
 import { PayRest } from "@/features/customer/components/PayRest.tsx";
 import { NewQr } from "@/features/customer/components/NewQr.tsx";
 import { waitText } from "@/lib/duration.ts";
@@ -320,6 +321,7 @@ function Track({ data, reload, error, problem, canReport, onChat }: Props) {
         <div className="phone-body">
           <Hero data={data} />
           <SlipNotices data={data} reload={reload} />
+          <DeliveredPhoto order={order} />
           {order.status !== "cancelled" && order.status !== "rejected" && <OrderSteps order={order} />}
           {rest}
         </div>

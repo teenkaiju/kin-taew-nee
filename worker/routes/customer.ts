@@ -42,6 +42,7 @@ import { outIngredients, stockItem } from "../services/stock.ts";
 import { markAdOrder, markBannerOrder, sponsoredShopIds } from "../services/ads.ts";
 import { isShopOpen } from "../../shared/hours.ts";
 import { notify, slipPassedNote } from "../services/notify.ts";
+import { chatGate } from "./engage.ts";
 import { teamPeek, teamUnreadForCustomer } from "../services/team-chat.ts";
 import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
 import { rateLimit } from "../services/ratelimit.ts";
@@ -765,6 +766,8 @@ customer.get("/orders/:id", requireUser, async (c) => {
       : count("SELECT COALESCE(SUM(amount), 0) n FROM order_extras WHERE order_id = ? AND status IN ('accepted','paid_review','paid')", order.id),
     unseal(c.env, shop.promptpay_id),
   ]);
+  // รูปตอนส่งถึงอยู่ในแชท: แชทปิดแล้วเปิดรูปไม่ได้ จึงไม่ส่งรหัสรูป
+  if (order.delivered_photo && (await chatGate(c.env, order)).closed) order.delivered_photo = null;
   return c.json({
     order: found.role === "customer" ? customerOrderView(order) : orderView(order),
     queue,

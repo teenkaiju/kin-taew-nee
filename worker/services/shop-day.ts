@@ -108,7 +108,7 @@ const openLast = (env: Env, rows: ShopOrderRow[]) =>
   );
 
 /** ข้อความล่าสุดของแชทออเดอร์ (JSON จาก SQL) → { body ตัดที่ 80 ตัวอักษร, mine = ร้านส่งเอง, read = ลูกค้าอ่านแล้ว, at } */
-function chatLast(raw: string | null, seen: number | null): { body: string; mine: boolean; read: boolean; at: number } | null {
+export function chatLast(raw: string | null, seen: number | null): { body: string; mine: boolean; read: boolean; at: number } | null {
   if (!raw) return null;
   const m = JSON.parse(raw) as { body: string; sender: string; at: number };
   return {
