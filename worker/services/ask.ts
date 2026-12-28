@@ -61,7 +61,16 @@ export const clearAsk = (env: Env, chat: AskChat, who: AskSender) =>
   env.DB.prepare(`UPDATE ask_chats SET cleared_${who} = last_at, seen_${who} = last_at WHERE id = ?`).bind(chat.id).run();
 
 /** ส่งข้อความ (สร้างห้องให้เมื่อลูกค้าทักครั้งแรก) · first = อีกฝั่งไม่มีข้อความค้างอ่าน แจ้งเตือนครั้งเดียวต่อรอบ */
-export async function postAsk(env: Env, shopId: string, customerId: string, sender: AskSender, body: string, at: number, auto?: string | null, sendId?: string) {
+export async function postAsk(
+  env: Env,
+  shopId: string,
+  customerId: string,
+  sender: AskSender,
+  body: string,
+  at: number,
+  auto?: string | null,
+  sendId?: string
+) {
   const old = await env.DB.prepare("SELECT * FROM ask_chats WHERE shop_id = ? AND customer_id = ?").bind(shopId, customerId).first<AskChat>();
   // หมดอายุแล้วแต่ cron ยังไม่ลบ: เริ่มห้องใหม่ ข้อความเก่าต้องไม่กลับมา
   const live = old && old.last_at > at - ASK_KEEP_SEC ? old : null;

@@ -45,9 +45,10 @@ export function useSupport(onChange?: () => void) {
 }
 
 /** ห้องแอดมินของร้าน (ใช้ทั้งหน้าแชทและหน้าซัพพอร์ต): เมนูช่วยเหลือ → แชท + แผง ＋ → ให้ดาวหลังปิดเคส */
-export function AdminRoom({ data, reload, live, onError }: { data: Data; reload: () => unknown; live?: LiveRoom; onError: (m: string) => void }) {
+export function AdminRoom({ data, reload, live, onError }: { data: Data; reload: () => unknown; live: LiveRoom; onError: (m: string) => void }) {
   return (
     <SupportThread
+      side="shop"
       title={t("แอดมินกินแถวนี้")}
       sub={data.case?.open ? t("เคส #{0} · {1}", { 0: data.case.no, 1: t(data.case.title) }) : t("ตอบในเวลาทำการ 9:00–21:00")}
       messages={data.messages}
@@ -63,7 +64,7 @@ export function AdminRoom({ data, reload, live, onError }: { data: Data; reload:
       photoPath="/api/shop/support/photos"
       photoNote={t("รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้")}
       grantCard={(g) => <GrantCard g={g} reload={reload} onError={onError} />}
-      panel={(topic, done, fail) => <AdminPanel topic={topic} onSent={done} onError={fail} />}
+      panel={(topic, done, fail, photo) => <AdminPanel topic={topic} onSent={done} onError={fail} onPhoto={photo} />}
     />
   );
 }

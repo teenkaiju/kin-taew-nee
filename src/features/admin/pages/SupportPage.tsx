@@ -323,6 +323,7 @@ function ThreadPane({ shopId, onChange, onGone }: { shopId: string; onChange: ()
       <CaseBar k={d.case} busy={busy} onClose={() => act(`/admin/support/${shopId}/close`)} note={g ? t("สิทธิ์ช่วยตั้งค่าจะปิดตามไปด้วย") : undefined} />
       <ErrorBox message={error} />
       <SupportThread
+        side="team"
         title={d.shop.name}
         messages={d.messages}
         peerSeen={d.peer_seen_at}
@@ -339,7 +340,7 @@ function ThreadPane({ shopId, onChange, onGone }: { shopId: string; onChange: ()
         grantCard={(x) => <GrantStatus g={x} busy={busy} onCancel={cancel} onOpen={() => setCard({ kind: "setup" })} />}
         onCalled={(m) => act(`/admin/support/${shopId}/messages/${m.id}/called`)}
         onOpenCard={(m) => setCard(m.kind === "order" ? { kind: "order", id: m.id, code: m.meta.code } : { kind: "setup", note: m.meta.note })}
-        tools={(done, fail, write) => <ChatTools side="shop" id={shopId} done={done} fail={fail} write={write} />}
+        tools={(photo, write) => <ChatTools side="shop" id={shopId} onPhoto={photo} write={write} />}
       />
       {card?.kind === "order" && <OrderPopup shopId={shopId} messageId={card.id} code={card.code} onClose={() => setCard(null)} />}
       {card?.kind === "setup" && (

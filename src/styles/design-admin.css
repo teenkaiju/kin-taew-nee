@@ -2178,6 +2178,7 @@ table.adm-tbl.fit {
 }
 .adm-thread .chat-list {
   background: none;
+  border-radius: 0;
   --kc-day-bg: var(--bg-soft);
   padding: 0;
   gap: 8px;
@@ -3480,7 +3481,7 @@ table.adm-tbl.fit {
   flex: none;
   accent-color: #15803d;
 }
-.adm-thread .kc-round:not(.on) {
+.adm-thread .kc-round:not(.on, .kc-send) {
   background: #fff;
 }
 .adm-ticks input[type="radio"] {
@@ -3684,7 +3685,7 @@ table.adm-tbl.fit {
 .adm-plus .menu button:hover {
   background: var(--bg-soft);
 }
-.adm-thread .kc-round:not(.on):hover {
+.adm-thread .kc-round:not(.on, .kc-send):hover {
   background: #e9e9ec;
 }
 .adm-thread .kc-round.still svg {

@@ -4,12 +4,15 @@ import { ShopChatMenu, SWAP_OK } from "@/components/ShopChatMenu.tsx";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { locale, t } from "@/lib/i18n.ts";
-import { usePolling } from "@/lib/polling.ts";
-import { useChatSocket, type ChatSignal } from "@/lib/chat-socket.ts";
+import { useLiveRoom, type ChatMsg } from "@/lib/chat-socket.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
+import { useDraft, useOutbox } from "@/lib/outbox.ts";
+import { ChatInput, PendingMsg, Rich, SendButton, useStick } from "@/components/ChatRoomParts.tsx";
 import { Link } from "@/app/router.tsx";
-import { uploadChatPhoto, uploadSlip } from "@/lib/image.ts";
+import { uploadSlip } from "@/lib/image.ts";
 import { getLocation } from "@/lib/location.ts";
 import { haptic } from "@/lib/haptics.ts";
+import { kcIcon } from "@/components/kc-icons.tsx";
 
 /** ใครในร้านเป็นคนพิมพ์ · ลูกค้าไม่เห็นชื่อ เห็นแค่ร้านหรือคนส่ง */
 type Author = { role: "owner" | "front" | "courier"; name: string | null; me: boolean };
@@ -47,8 +50,6 @@ export type ChatResp = {
   /** ออเดอร์จบแล้ว: คุยต่อได้ถึงเวลานี้ แล้วแชทลบเอง */
   deletes_at?: number | null;
 };
-/** ข้อความที่ยังส่งไม่ถึงเซิร์ฟเวอร์: กำลังส่ง · รอเน็ต · ส่งไม่สำเร็จ (แตะส่งใหม่) */
-type Pending = { key: string; body: string; at: number; state: "sending" | "queued" | "failed"; file?: File; preview?: string };
 type Shareable = { id: string; code: string; status: string; total: number; item_summary: string | null };
 type MenuItem = { id: string; name: string; price: number; available: boolean };
 type Sheet = "order" | "extra" | "pickup" | null;
@@ -95,44 +96,7 @@ export function statusTone(status: string) {
   return "warn";
 }
 
-const svg = (d: string, size = 22, fill = false) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill={fill ? "currentColor" : "none"}
-    stroke={fill ? "none" : "currentColor"}
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    aria-hidden="true"
-  >
-    <path d={d} />
-  </svg>
-);
-export const KC_ICON = {
-  back: "M15 5l-7 7 7 7",
-  more: "M5 12h.01M12 12h.01M19 12h.01",
-  send: "M4 12l16-8-6 16-3-7z",
-  plus: "M12 5v14M5 12h14",
-  photo: "M3 5h18v14H3zM8.5 10.5a1.5 1.5 0 1 0 0-.01M21 16l-5-5-8 8",
-  camera: "M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7",
-  receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6",
-  store: "M4 10v10h16V10M3 10l2-6h14l2 6M3 10h18M10 20v-5h4v5",
-  pin: "M12 21s-7-7.6-7-12a7 7 0 0 1 14 0c0 4.4-7 12-7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5",
-  chat: "M4 5h16v11H9l-5 4z",
-  addMenu: "M4 6h10M4 12h10M4 18h7M18 14v6M15 17h6",
-  check: "M5 12l5 5 9-10",
-  flag: "M5 21V4h11l-1.5 4L16 12H5",
-  trash: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
-  block: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.6 5.6l12.8 12.8",
-  close: "M6 6l12 12M18 6L6 18",
-  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
-  swap: "M4 8h14l-3-3M20 16H6l3 3",
-  bell: "M6 9a6 6 0 1 1 12 0c0 6 3 8 3 8H3s3-2 3-8M10 21a2 2 0 0 0 4 0",
-  bellOff: "M6 9a6 6 0 0 1 .5-2.4M9.5 3.6A6 6 0 0 1 18 9c0 6 3 8 3 8H8M3 17h2M10 21a2 2 0 0 0 4 0M3 3l18 18",
-};
-export const kcIcon = (name: keyof typeof KC_ICON, size = 22) => svg(KC_ICON[name], size);
+export { KC_ICON, kcIcon } from "@/components/kc-icons.tsx";
 
 /**
  * ห้องแชทของออเดอร์ (ใช้ทั้งลูกค้าและร้าน) ตามแคนวาส "ระบบแชท" — ข้อความเด้งทันทีผ่านสายเรียลไทม์ (สำรอง: ดึงเองเป็นระยะ)
@@ -167,49 +131,46 @@ export function ChatPanel({
   /** คนส่งเปิดอยู่: เสนอเมนูแทนไม่ได้ (เป็นงานของหน้าร้าน) */
   rider?: boolean;
 }) {
-  const [msgs, setMsgs] = useState<Msg[] | null>(null);
-  const [open, setOpen] = useState(true);
-  const [note, setNote] = useState<string | null>(null);
-  const [extras, setExtras] = useState<Extra[]>([]);
+  const path = `/orders/${orderId}/messages`;
+  // เปิดห้องเดิมซ้ำ: เห็นข้อความเดิมทันที แล้วของใหม่มาแทน (สถานะและปุ่มโหลดใหม่ทุกครั้งที่เปิด)
+  const [seed] = useState(() => last<ChatResp>(path));
+  const [msgs, setMsgs] = useState<Msg[] | null>(seed?.messages ?? null);
+  const [open, setOpen] = useState(seed?.open ?? true);
+  const [note, setNote] = useState<string | null>(seed?.closes_note ?? null);
+  const [extras, setExtras] = useState<Extra[]>(seed?.extras ?? []);
   // null จนกว่าโหลดครั้งแรกเสร็จ (เว็บร้านไม่เห็นปุ่มของลูกค้าแม้ชั่วขณะ)
-  const [me, setMe] = useState<"customer" | "shop" | null>(null);
-  const [courier, setCourier] = useState(rider);
-  const [text, setText] = useState("");
+  const [me, setMe] = useState<"customer" | "shop" | null>(seed?.me ?? null);
+  const [courier, setCourier] = useState(seed ? !!seed.courier : rider);
+  const [text, setText] = useDraft(path);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [order, setOrder] = useState<OrderInfo | null>(null);
+  const [order, setOrder] = useState<OrderInfo | null>(seed?.order ?? null);
   const [attach, setAttach] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [peerSeen, setPeerSeen] = useState(0);
-  const [peerTyping, setPeerTyping] = useState(false);
-  const [events, setEvents] = useState<{ at: number; text: string }[]>([]);
-  const [quick, setQuick] = useState<string[] | null>(null);
-  const [shopPos, setShopPos] = useState<ChatResp["shop"] | null>(null);
-  const [deletesAt, setDeletesAt] = useState<number | null>(null);
-  const [pending, setPending] = useState<Pending[]>([]);
+  const [peerSeen, setPeerSeen] = useState(seed?.peer_seen_at ?? 0);
+  /** อีกฝั่งกำลังพิมพ์ ตามที่เซิร์ฟเวอร์บอก (ใช้ตอนไม่มีสายสด) */
+  const [polledTyping, setPolledTyping] = useState(false);
+  const [events, setEvents] = useState<{ at: number; text: string }[]>(seed?.events ?? []);
+  const [quick, setQuick] = useState<string[] | null>(seed?.quick ?? null);
+  const [shopPos, setShopPos] = useState<ChatResp["shop"] | null>(seed?.shop ?? null);
+  const [deletesAt, setDeletesAt] = useState<number | null>(seed?.deletes_at ?? null);
   const [online, setOnline] = useState(() => navigator.onLine);
-  const pendingRef = useRef<Pending[]>([]);
-  pendingRef.current = pending;
   const typingSent = useRef(0);
-  const listRef = useRef<HTMLDivElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const onDataRef = useRef(onData);
   onDataRef.current = onData;
   // ข้อความที่มีอยู่ตอนเปิดแชทไม่ต้องเด้ง เฉพาะข้อความใหม่ที่ขยายจากมุม 180ms
-  /** ข้อความที่เราเพิ่งส่งแล้วใส่ลงแชทเอง (ยังไม่แน่ว่าคำขอโหลดรอบถัดไปจะมี) */
+  /** ข้อความที่ใส่ลงแชทเองก่อนโหลด: เราเพิ่งส่ง หรือมากับสัญญาณ (คำขอโหลดที่ออกไปก่อนอาจยังไม่มี) */
   const sentIds = useRef(new Set<string>());
   const firstIds = useRef<Set<string> | null>(null);
   if (msgs && !firstIds.current) firstIds.current = new Set(msgs.map((m) => String(m.id)));
 
-  /** อีกฝั่งกำลังพิมพ์ (สัญญาณจากสายเรียลไทม์) ถึงเวลานี้ */
-  const typingUntil = useRef(0);
-  const typingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const opened = useRef(false);
   const load = useCallback(async () => {
     try {
       // open=1 เฉพาะรอบแรก: เปิดห้องแล้ว แจ้งเตือนของห้องนี้ถือว่าอ่าน
-      const r = await api<ChatResp>(`/orders/${orderId}/messages${opened.current ? "" : "?open=1"}`);
+      const r = await fetchRecent<ChatResp>(path, (p) => api(opened.current ? p : `${p}?open=1`));
       opened.current = true;
       setMsgs((prev) => {
         // คำขอที่ออกไปก่อนส่งเสร็จอาจยังไม่มีข้อความที่เพิ่งส่ง: เก็บข้อความนั้นไว้ ไม่ให้หายแล้วโผล่ใหม่
@@ -217,6 +178,7 @@ export function ChatPanel({
         const keep = (prev ?? []).filter((m) => sentIds.current.has(m.id) && !ids.has(m.id));
         // เหมือนเดิมทุกอย่าง = ไม่วาดใหม่ (เทียบเนื้อหาด้วย การ์ดเปลี่ยนสถานะได้โดยจำนวนข้อความเท่าเดิม)
         if (!keep.length && prev && JSON.stringify(prev) === JSON.stringify(r.messages)) return prev;
+        for (const m of r.messages) sentIds.current.delete(m.id);
         return keep.length ? [...r.messages, ...keep] : r.messages;
       });
       setExtras(r.extras ?? []);
@@ -226,7 +188,7 @@ export function ChatPanel({
       setNote(r.closes_note);
       setOrder(r.order ?? null);
       setPeerSeen(r.peer_seen_at ?? 0);
-      setPeerTyping(!!r.peer_typing || Date.now() < typingUntil.current);
+      setPolledTyping(!!r.peer_typing);
       setEvents(r.events ?? []);
       setQuick(r.quick ?? null);
       setShopPos(r.shop ?? null);
@@ -237,96 +199,51 @@ export function ChatPanel({
       // เน็ตหลุด: แถบบนบอกอยู่แล้ว ไม่ต้องขึ้นข้อผิดพลาดซ้ำ
       if (navigator.onLine) setError(t(e.message));
     }
-  }, [orderId, onSeen]);
+  }, [path, onSeen]);
 
   useEffect(() => {
     load();
   }, [load]);
-  // สายเรียลไทม์: อีกฝั่งส่ง/อ่าน/พิมพ์ → รู้ทันที (หลายสัญญาณติดกัน = โหลดรอบเดียว)
-  const loading = useRef<Promise<void> | null>(null);
-  const again = useRef(false);
-  const loadSoon = useCallback(() => {
-    if (loading.current) {
-      again.current = true;
-      return;
+  /** ใส่ข้อความลงห้องทันที (มีอยู่แล้ว = ไม่ทำอะไร) */
+  const put = useCallback((m: Msg) => {
+    sentIds.current.add(m.id);
+    setMsgs((l) => (l?.some((x) => x.id === m.id) ? l : [...(l ?? []), m]));
+  }, []);
+  // ข้อความตัวอักษรมากับสัญญาณ: ขึ้นจอเลย แล้วโหลดตาม (ชื่อคนตอบ อ่านแล้ว การ์ด)
+  const onMsg = useCallback(
+    (m: ChatMsg) => {
+      if (!me) return;
+      const mine = m.from === me;
+      put({ id: m.id, body: m.body, created_at: m.created_at, mine, kind: "text", by: m.courier && !mine ? { role: "courier", name: null, me: false } : null });
+    },
+    [me, put]
+  );
+  const live = useLiveRoom(`/orders/${encodeURIComponent(orderId)}/ws`, load, open, onMsg);
+  const peerTyping = live.peerTyping || (polledTyping && !live.connected);
+  const out = useOutbox(path, (m) => {
+    haptic("success");
+    if (!m.photo) {
+      firstIds.current?.add(String(m.id));
+      put({ id: m.id, body: m.body, created_at: m.created_at, mine: true, kind: "text" });
     }
-    loading.current = load().finally(() => {
-      loading.current = null;
-      if (again.current) {
-        again.current = false;
-        loadSoon();
-      }
-    });
-  }, [load]);
-  const onSignal = useCallback(
-    (ev: ChatSignal) => {
-      if (ev.t === "typing") {
-        typingUntil.current = Date.now() + 6000;
-        setPeerTyping(true);
-        clearTimeout(typingTimer.current);
-        typingTimer.current = setTimeout(() => Date.now() >= typingUntil.current && setPeerTyping(false), 6100);
-        return;
-      }
-      if (ev.t === "changed") typingUntil.current = 0;
-      loadSoon();
-    },
-    [loadSoon]
-  );
-  useEffect(() => () => clearTimeout(typingTimer.current), []);
-  const live = useChatSocket(`/orders/${encodeURIComponent(orderId)}/ws`, open, onSignal);
-  // สายเรียลไทม์ต่ออยู่: ดึงสำรองแค่ทุก 20–30 วินาที · ไม่มีสาย: ดึงทุก 2.5 วินาที ไม่แตะจอนานค่อย ๆ ห่างถึง 6 วินาที (มี Push เข้า = ดึงทันที)
-  usePolling(load, live.connected ? 60_000 : 2500, open, live.connected ? 120_000 : 6000);
-  /** อยู่ท้ายแชท (ห่างไม่เกิน 120px) = เลื่อนตามข้อความใหม่ · กำลังอ่านข้อความเก่าอยู่ = ไม่ดึงจอลง */
-  const atBottom = useRef(true);
-  const firstScroll = useRef(true);
-  useEffect(() => {
-    const el = listRef.current;
-    if (!el || (!atBottom.current && !firstScroll.current)) return;
-    if (msgs) firstScroll.current = false;
-    el.scrollTo({ top: el.scrollHeight });
-  }, [msgs?.length, extras.length, pending.length, peerTyping, events.length]);
+    live.sent();
+    load(); // รูป ข้อความตอบอัตโนมัติ และ "อ่านแล้ว" มาตามหลัง
+  });
+  // ถึงเซิร์ฟเวอร์แล้วแต่คำตอบยังไม่กลับมา: เห็นข้อความเดียว ไม่ซ้อนกัน
+  const pending = out.items.filter((p) => !msgs?.some((m) => m.id === p.id));
+  const stick = useStick(msgs === null ? undefined : (msgs.filter((m) => !m.mine).at(-1)?.id ?? ""), [
+    msgs?.length,
+    extras.length,
+    pending.length,
+    peerTyping,
+    events.length,
+  ]);
 
-  /** ส่งข้อความ (หรือรูป) ที่ค้างอยู่ · สำเร็จ = โหลดใหม่แล้วค่อยเอาออก (ไม่กระพริบ) · เน็ตหลุด = รอส่งเอง */
-  const deliver = useCallback(
-    async (key: string) => {
-      const p = pendingRef.current.find((x) => x.key === key);
-      if (!p) return;
-      const patch = (state: Pending["state"]) => setPending((l) => l.map((x) => (x.key === key ? { ...x, state } : x)));
-      if (!navigator.onLine) return patch("queued");
-      patch("sending");
-      try {
-        if (p.file) {
-          await uploadChatPhoto(orderId, p.file);
-          haptic("success");
-          await load();
-        } else {
-          // ข้อความตัวอักษร: เซิร์ฟเวอร์ส่ง id กลับมา ใส่ลงแชทเลยไม่ต้องรอโหลดอีกรอบ (ไม่กระพริบ ไม่เด้งซ้ำ)
-          const r = await api<{ id: string; created_at: number }>(`/orders/${orderId}/messages`, { method: "POST", json: { body: p.body } });
-          haptic("success");
-          firstIds.current?.add(String(r.id));
-          sentIds.current.add(r.id);
-          setMsgs((l) => (l?.some((m) => m.id === r.id) ? l : [...(l ?? []), { id: r.id, body: p.body, created_at: r.created_at, mine: true, kind: "text" }]));
-          load(); // ข้อความตอบอัตโนมัติ/อ่านแล้ว มาตามหลัง
-        }
-        pendingRef.current = pendingRef.current.filter((x) => x.key !== key);
-        setPending((l) => l.filter((x) => x.key !== key));
-        if (p.preview) URL.revokeObjectURL(p.preview);
-      } catch (e: any) {
-        haptic("warning");
-        if (!navigator.onLine) return patch("queued");
-        patch("failed");
-        setError(t(e.message));
-      }
-    },
-    [orderId, load]
-  );
-
-  /** เน็ตกลับมา: ส่งที่รอไว้ทันที */
+  /** เน็ตกลับมา: ข้อความรอส่งไปต่อเอง (lib/outbox.ts) */
   useEffect(() => {
     const on = () => {
       setOnline(true);
       setError(null);
-      for (const p of pendingRef.current) if (p.state === "queued") deliver(p.key);
       load();
     };
     const off = () => setOnline(false);
@@ -336,24 +253,23 @@ export function ChatPanel({
       removeEventListener("online", on);
       removeEventListener("offline", off);
     };
-  }, [deliver, load]);
+  }, [load]);
 
   function enqueue(body: string, file?: File) {
-    const key = `p${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const item: Pending = { key, body, at: Math.floor(Date.now() / 1000), state: "sending", file, preview: file ? URL.createObjectURL(file) : undefined };
-    pendingRef.current = [...pendingRef.current, item];
-    setPending(pendingRef.current);
     setError(null);
     setAttach(false);
-    deliver(key);
+    if (file) out.sendPhoto(file);
+    else out.send(body);
+    stick.toEnd();
   }
 
   /** บอกอีกฝั่งว่ากำลังพิมพ์ (ไม่เกินทุก 3 วินาที) */
   function typing(value: string) {
     setText(value);
+    if (live.connected) return live.typing(value);
     if (!value.trim() || Date.now() - typingSent.current < 3000) return;
     typingSent.current = Date.now();
-    if (!live.send({ t: "typing" })) api(`/orders/${orderId}/typing`, { method: "POST", json: {} }).catch(() => {});
+    api(`/orders/${orderId}/typing`, { method: "POST", json: {} }).catch(() => {});
   }
 
   /** ส่งข้อความหรือการ์ด (json) · สำเร็จแล้วสั่นเบา ๆ และปิดแผงแนบ */
@@ -542,7 +458,12 @@ export function ChatPanel({
       if (!ex) return [<span className="kc-bub">{m.body}</span>, false];
       return [<ExtraCard ex={ex} />, true];
     }
-    return [<span className="kc-bub">{m.body}</span>, false];
+    return [
+      <span className="kc-bub">
+        <Rich text={m.body} />
+      </span>,
+      false,
+    ];
   }
 
   function ExtraCard({ ex }: { ex: Extra }) {
@@ -650,7 +571,7 @@ export function ChatPanel({
           ? t("คนส่ง")
           : t("ร้าน");
     const mark = m.mine ? marks.get(said.indexOf(m)) : undefined;
-    const joined = mark === undefined && !pending.length && sameGroup(m, items[n + 1]?.m) && byKey(m) === byKey(items[n + 1]?.m);
+    const joined = mark === undefined && sameGroup(m, items[n + 1]?.m) && byKey(m) === byKey(items[n + 1]?.m);
     rows.push(
       <div
         key={m.id}
@@ -666,26 +587,9 @@ export function ChatPanel({
       </div>
     );
   }
-  for (const p of pending) {
+  for (const [n, p] of pending.entries()) {
     divider(p.at);
-    rows.push(
-      <div key={p.key} className={`kc-msg mine pending${p.state === "failed" ? " failed" : ""}`}>
-        {p.preview ? (
-          <span className="kc-photo">
-            <img src={p.preview} alt={t("รูปที่กำลังส่ง")} />
-          </span>
-        ) : (
-          <span className="kc-bub">{p.body}</span>
-        )}
-        {p.state === "failed" ? (
-          <button type="button" className="kc-retry" onClick={() => deliver(p.key)}>
-            {p.file ? t("ส่งรูปไม่สำเร็จ · แตะเพื่อส่งใหม่") : t("ส่งไม่สำเร็จ · แตะเพื่อส่งใหม่")}
-          </button>
-        ) : (
-          <span className="kc-meta">{p.state === "queued" ? t("รอส่ง") : t("กำลังส่ง…")}</span>
-        )}
-      </div>
-    );
+    rows.push(<PendingMsg key={p.key} item={p} next={pending[n + 1]} onRetry={out.retry} onDrop={out.drop} onEdit={setText} />);
   }
   if (open && peerTyping) rows.push(<TypingDots key="typing" name={me === "shop" ? peerName : t("ร้าน")} />);
 
@@ -718,16 +622,7 @@ export function ChatPanel({
           {t("ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์")}
         </div>
       )}
-      <div
-        className="kc-list"
-        ref={listRef}
-        role="log"
-        aria-live="polite"
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-        }}
-      >
+      <div className="kc-list" ref={stick.ref} role="log" aria-live="polite">
         {msgs === null && (
           <>
             <div className="kc-sk" style={{ width: "55%" }} aria-hidden="true" />
@@ -745,6 +640,7 @@ export function ChatPanel({
         )}
         {rows}
       </div>
+      {stick.jump}
       {foot}
       {error && (
         <p className="kc-err" role="alert">
@@ -845,7 +741,7 @@ export function ChatPanel({
       {open && !!deletesAt && (
         <p className="kc-left">{t("ออเดอร์จบแล้ว คุยต่อได้อีก {0} ชม. แล้วแชทนี้ลบเอง", { 0: Math.max(1, Math.ceil((deletesAt - Date.now() / 1000) / 3600)) })}</p>
       )}
-      {open && isCustomer && !deletesAt && !sheet && !attach && (
+      {open && isCustomer && !deletesAt && !sheet && !attach && !text && (
         <div className="kc-quick" role="group" aria-label={t("ข้อความด่วน")}>
           {quickOf(order?.method).map((q) => (
             <button key={q} type="button" onClick={() => enqueue(q)}>
@@ -912,19 +808,15 @@ export function ChatPanel({
             hidden
             onChange={(e) => sendPhoto(cameraRef.current, e.target.files?.[0])}
           />
-          <input
-            className="kc-input"
+          <ChatInput
             value={text}
-            maxLength={500}
-            enterKeyHint="send"
-            onChange={(e) => typing(e.target.value)}
+            onChange={typing}
+            onSend={send}
             onFocus={() => setAttach(false)}
+            max={500}
             placeholder={isCustomer ? t("พิมพ์ข้อความถึงร้าน") : t("พิมพ์ข้อความถึงลูกค้า")}
-            aria-label={t("ข้อความ")}
           />
-          <button className="kc-round kc-send" disabled={!text.trim()} aria-label={t("ส่งข้อความ")}>
-            {kcIcon("send", 20)}
-          </button>
+          <SendButton disabled={!text.trim()} />
         </form>
       )}
     </section>

@@ -74,6 +74,7 @@ export function CustomerPane({ userId, onChange, onGone }: { userId: string; onC
       <CaseBar k={d.case} busy={busy} onClose={close} />
       <ErrorBox message={error} />
       <SupportThread
+        side="team"
         title={d.user.name}
         messages={d.messages.map((m) => (m.kind === "system" ? { ...m, sender: "system" as const } : m))}
         peerSeen={d.peer_seen_at}
@@ -81,7 +82,7 @@ export function CustomerPane({ userId, onChange, onGone }: { userId: string; onC
         photoPath={`/api/admin/team-chats/${userId}/photos`}
         onUnsend={(m) => unsend(`/admin/team-chats/${userId}`, m, load)}
         photoNote={t("รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้")}
-        tools={(done, fail, write) => <ChatTools side="customer" id={userId} done={done} fail={fail} write={write} />}
+        tools={(photo, write) => <ChatTools side="customer" id={userId} onPhoto={photo} write={write} />}
         sendPath={`/admin/team-chats/${userId}/messages`}
         onSent={() => {
           onChange();

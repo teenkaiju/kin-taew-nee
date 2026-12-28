@@ -82,7 +82,8 @@ import { sendOnce } from "./lib/send-once.ts";
 async function chatChanged(c: Context<AppEnv>, next: Next) {
   await next();
   const id = changedOrderId(c.req.method, c.req.path);
-  if (id && c.res.status < 400) c.executionCtx.waitUntil(Promise.all([chatSignal(c.env, id, { t: "changed", msg: c.var.sent }), shopOfOrderChanged(c.env, id)]));
+  if (id && c.res.status < 400)
+    c.executionCtx.waitUntil(Promise.all([chatSignal(c.env, id, { t: "changed", msg: c.var.sent }), shopOfOrderChanged(c.env, id)]));
 }
 
 /** ออเดอร์เปลี่ยน: บอกทุกเครื่องของร้านด้วย หน้าออเดอร์จึงขึ้นทันที ไม่ต้องรอรอบเช็ก */
