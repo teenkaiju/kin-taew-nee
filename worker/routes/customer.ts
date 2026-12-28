@@ -190,6 +190,8 @@ type CartInput = {
   lng?: number;
   phone?: string;
   note?: string;
+  /** ชื่อจุดส่งมาจากไหน (แอปรุ่นเก่าไม่ส่ง) */
+  placeBy?: string;
   tableLabel?: string;
   /** รหัสรอบโต๊ะ (กินที่ร้าน สั่งเพิ่มหลายรอบ) สร้างจากเครื่องลูกค้า */
   tableSession?: string;
@@ -404,8 +406,8 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
       `INSERT INTO orders (id, code, shop_id, customer_id, method, status, subtotal, delivery_fee, total, phone,
         delivery_lat, delivery_lng, delivery_note, distance_m, table_label, table_session, pickup_code, qr_payload, qr_expires_at, created_at, updated_at, pickup_at,
         discount, discount_code_id, discount_code, pay_method, promo_discount, promo_text,
-        platform_discount, platform_code_id, invited_by, diet_note)
-       VALUES (?, ?, ?, ?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        platform_discount, platform_code_id, invited_by, diet_note, place_by)
+       VALUES (?, ?, ?, ?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       id,
       code,
@@ -439,7 +441,8 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
       r.platform?.codeId ?? null,
       r.platform?.invitedBy ?? null,
       // ข้อมูลการกิน: ส่งเฉพาะเมื่อลูกค้าเลือก "ส่งข้อมูลการกินให้ร้าน" ในออเดอร์นี้
-      input.sendDiet === true ? dietNote(parseDiet(user.diet_json)) : null
+      input.sendDiet === true ? dietNote(parseDiet(user.diet_json)) : null,
+      input.method === "delivery" && ["typed", "search", "near"].includes(input.placeBy ?? "") ? input.placeBy : null
     ),
     ...r.priced.map((l) =>
       c.env.DB.prepare(

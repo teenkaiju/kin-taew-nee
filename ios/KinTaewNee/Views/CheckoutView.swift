@@ -14,8 +14,9 @@ struct CheckoutView: View {
     @State var method = ""
     @State var payMethod = "promptpay"
     @State var note = ""
-    /// ชื่อสถานที่ที่ระบบเติมให้ล่าสุด
-    @State private var filled = ""
+    @StateObject private var namer = PlaceNamer()
+    /// ชื่อจุดส่งมาจากไหน (หน้าที่อยู่ของมือถือบอกมา)
+    @State var placeBy: PlaceNamer.Source?
     @State var phone = ""
     @State var table = ""
     @State var codeInput = ""
@@ -146,6 +147,15 @@ struct CheckoutView: View {
         addrId = (addresses.first { $0.isDefault == true } ?? addresses[0]).id
     }
 
+    /// "ชื่อหอ · ชั้น ห้อง" เก็บเป็นข้อความเดียว แยกช่องพิมพ์ (รูปแบบเดียวกับเว็บ shared/drop-note.ts)
+    private var dropParts: (name: String, more: String) {
+        guard let r = note.range(of: " · ") else { return (note, "") }
+        return (String(note[..<r.lowerBound]), String(note[r.upperBound...]))
+    }
+    private func setDrop(_ name: String, _ more: String) { note = more.isEmpty ? name : "\(name) · \(more)" }
+    var dropName: Binding<String> { Binding(get: { dropParts.name }, set: { setDrop($0, dropParts.more) }) }
+    var dropMore: Binding<String> { Binding(get: { dropParts.more }, set: { setDrop(dropParts.name, $0) }) }
+
     static func noteText(_ a: SavedAddress) -> String {
         [a.label, a.note ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -198,17 +208,28 @@ struct CheckoutView: View {
                         .id(a.id)
                         .listRowSeparator(.hidden)
                 } else {
-                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, onLocate: usePhone, onSearch: { searches += 1 }, onName: { name in
-                        // เติมชื่อที่ค้นเจอให้ ไม่ทับสิ่งที่ลูกค้าพิมพ์เอง
-                        if note.isEmpty || note == filled { note = name }
-                        filled = name
+                    PinPicker(point: pin.map { MapPoint(lat: $0.lat, lng: $0.lng) }, onLocate: usePhone, onSearch: { searches += 1 }, onName: { name, at in
+                        dropName.wrappedValue = name
+                        namer.choose(name, at: at)
                     }) { picked = $0 }
                         .id(PinPicker.row)
+                        .task(id: pin.map { "\($0.lat),\($0.lng)" }) {
+                            guard let pin else { return }
+                            placeBy = nil
+                            if let name = await namer.moved(to: MapPoint(lat: pin.lat, lng: pin.lng), name: dropName.wrappedValue) { dropName.wrappedValue = name }
+                        }
                         .listRowSeparator(.hidden)
                     pinStatus(set: pin != nil)
                     if let e = loc.error { Text(e).font(.kFootnote).foregroundStyle(Theme.bad) }
                 }
-                TextField("รายละเอียดที่ส่ง เช่น หอ 3 ห้อง 512", text: $note)
+                TextField("ชื่อหอ ตึก หรือสถานที่", text: dropName)
+                if savedAddress == nil {
+                    NearNames(list: namer.near, name: dropName.wrappedValue) { p in
+                        dropName.wrappedValue = p.name
+                        namer.choose(p.name, at: MapPoint(lat: p.lat, lng: p.lng))
+                    }
+                }
+                TextField("ชั้น ห้อง หรือจุดสังเกต (ไม่บังคับ)", text: dropMore)
                 TextField("เบอร์โทรให้ร้านติดต่อ", text: $phone).keyboardType(.phonePad)
                 if let d = data?.shop.delivery?.text, !d.isEmpty { Text(d).font(.kFootnote).foregroundStyle(Theme.muted) }
             case "dinein":
@@ -401,6 +422,7 @@ struct CheckoutView: View {
             let body = requestBody(extra: [
                 "phone": method == "delivery" ? phone : nil,
                 "note": note.isEmpty ? nil : note,
+                "placeBy": method == "delivery" && savedAddress == nil ? (placeBy ?? namer.source(of: dropName.wrappedValue))?.rawValue : nil,
                 "tableLabel": method == "dinein" ? table : nil,
                 "tableSession": method == "dinein" ? TableSession.id(for: shopId, label: table) : nil,
                 "pickupAt": slotsOn && whenSlot ? slotAt : nil,

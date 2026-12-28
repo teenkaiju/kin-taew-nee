@@ -7,6 +7,8 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published private(set) var error: String?
     /// ชื่อย่าน/ถนนของตำแหน่งปัจจุบัน (ไว้แสดงที่ "สั่งจาก")
     @Published private(set) var placeName: String?
+    /// ที่อยู่ที่บันทึกไว้ หอ หรือตึกตรงนี้ (มาก่อนชื่อย่าน) · หาในเครื่อง ไม่ส่งตำแหน่งไปเซิร์ฟเวอร์
+    @Published private(set) var spotName: String?
     private let manager = CLLocationManager()
     private let geocoder = CLGeocoder()
 
@@ -34,6 +36,17 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
         case .denied, .restricted: error = "ไม่ได้รับอนุญาตให้ใช้ตำแหน่ง เปิดได้ที่ การตั้งค่า > กินแถวนี้"
         default: manager.requestLocation()
         }
+    }
+
+    /// ชื่อหอหรือตึกใกล้ ๆ และที่อยู่ที่บันทึกไว้ตรงนี้ (แผ่นตั้งชื่อ "สั่งจาก")
+    @Published private(set) var nearNames: [String] = []
+    @Published private(set) var savedHere: SavedAddress?
+    func refreshSpot() async {
+        guard let here = location else { return }
+        let spot = await SpotNames.shared.look(at: here)
+        savedHere = spot.saved
+        nearNames = spot.near
+        spotName = spot.text
     }
 
     /// ขอตำแหน่งตอนเปิดหน้า: ถ้าเคยอนุญาตแล้วหรือยังไม่เคยถาม (ถ้าเคยปฏิเสธจะไม่ขึ้นข้อความเตือน)
@@ -85,10 +98,46 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
             guard let last = locations.last else { return }
             self.location = last
             self.lookUpPlace(last)
+            await self.refreshSpot()
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in self.error = "หาตำแหน่งไม่ได้ ลองใหม่อีกครั้ง" }
+    }
+}
+
+/// ชื่อที่ขึ้นตรง "สั่งจาก" (กติกาเดียวกับเว็บ shared/spot-name.ts): ที่อยู่ที่บันทึก 100 ม. → หอหรือตึกใกล้สุด 80 ม.
+@MainActor
+final class SpotNames {
+    static let shared = SpotNames()
+    private struct Row: Decodable {
+        let name: String, lat: Double, lng: Double
+        init(from decoder: Decoder) throws {
+            var c = try decoder.unkeyedContainer()
+            name = try c.decode(String.self)
+            lat = try c.decode(Double.self)
+            lng = try c.decode(Double.self)
+        }
+    }
+    private struct Answer: Decodable { let names: [Row] }
+    private var rows: [Row] = []
+
+    func look(at here: CLLocation) async -> (text: String?, near: [String], saved: SavedAddress?) {
+        let saved = (try? await APIClient.shared.getIfAvailable("/account/addresses", as: AddressesResponse.self))?.addresses ?? []
+        if rows.isEmpty { rows = (try? await APIClient.shared.get("/places/names", as: Answer.self))?.names ?? [] }
+        func meters(_ lat: Double, _ lng: Double) -> Double { here.distance(from: CLLocation(latitude: lat, longitude: lng)) }
+        let near = rows
+            .filter { abs($0.lat - here.coordinate.latitude) < 0.001 && abs($0.lng - here.coordinate.longitude) < 0.001 }
+            .map { (name: $0.name, m: meters($0.lat, $0.lng)) }
+            .filter { $0.m <= 80 }
+            .sorted { $0.m < $1.m }
+        var names: [String] = []
+        for p in near where !names.contains(p.name) && names.count < 3 { names.append(p.name) }
+        if let mine = saved.min(by: { meters($0.lat, $0.lng) < meters($1.lat, $1.lng) }), meters(mine.lat, mine.lng) <= 100 {
+            return (mine.label, names, mine)
+        }
+        // ตำแหน่งมือถือคลาดได้หลายสิบเมตร ไกลหน่อยจึงบอกว่า "ใกล้"
+        return (near.first.map { $0.m > 25 ? "ใกล้ \($0.name)" : $0.name }, names, nil)
     }
 }

@@ -8,6 +8,7 @@ import { blindIndex } from "../lib/vault.ts";
 import { autoPlaces, campusPlaces, flat, meters, type CampusPlace } from "./campus-places.ts";
 import { newId, now } from "./auth.ts";
 import { maskBadWords } from "../../shared/clean-words.ts";
+import { splitNote } from "../../shared/drop-note.ts";
 
 export const PIN_KEEP_DAYS = 180;
 /** ต้องมีกี่คนจึงเพิ่มหรือขยับ (ที่อยู่ส่วนตัวของคนคนเดียวไม่มีวันโผล่) */
@@ -43,6 +44,20 @@ export function placeName(note: string): string | null {
   const name = `${kind}${/^\s/.test(rest) ? " " : ""}${keep.join(" ")}`.trim();
   if (maskBadWords(name) !== name) return null;
   return keep.length && [...flat(name)].length >= 4 && name.length <= 40 ? name : null;
+}
+
+const VAGUE = /^(บ้าน|หอ|หอพัก|ตึก|อาคาร|คอนโด|ห้อง|ที่ทำงาน|ออฟฟิศ|ที่พัก|office|home|house|test|ทดสอบ)$/i;
+const PRIVATE = /^บ้าน(เลขที่|คุณ|พี่|น้อง|แม่|พ่อ|ยาย|ตา|ป้า|ลุง|นาย|นาง|เพื่อน)|^\d/;
+/** ช่อง "ชื่อหอ" ของแอปรุ่นใหม่: ทั้งช่องคือชื่อ ไม่ต้องขึ้นต้นด้วยหอหรือตึก */
+export function typedPlace(note: string): string | null {
+  const name = splitNote(note)
+    .place.normalize("NFC")
+    .split(/ห้อง|ชั้น|เบอร์|โทร|คุณ|ฝาก/)[0]
+    .replace(/\s+/g, " ")
+    .trim();
+  const n = [...flat(name)].length;
+  if (n < 4 || name.length > 40 || /\d{3}|[@#]/.test(name) || VAGUE.test(name) || PRIVATE.test(name) || maskBadWords(name) !== name) return null;
+  return name;
 }
 
 /** โน้ตนี้พูดถึงสถานที่ที่เรามีอยู่แล้วไหม (ชื่อยาวชนะ · ชื่อเดียวกันหลายที่ = ที่ใกล้หมุดสุด) */
@@ -92,15 +107,16 @@ export async function learnPlaces(env: Env, t = now()) {
   const since = Number((await db.prepare("SELECT value FROM platform_settings WHERE key = ?").bind(SINCE_KEY).first<{ value: string }>())?.value ?? t);
   const { results: orders } = await db
     .prepare(
-      `SELECT o.customer_id AS u, o.delivery_note AS note, o.delivery_lat AS lat, o.delivery_lng AS lng
+      `SELECT o.customer_id AS u, o.delivery_note AS note, o.place_by AS by, o.delivery_lat AS lat, o.delivery_lng AS lng
        FROM orders o JOIN shops s ON s.id = o.shop_id JOIN users c ON c.id = o.customer_id
        WHERE o.method = 'delivery' AND o.status = 'completed' AND o.updated_at >= ? AND o.created_at >= ?
          AND o.delivery_lat IS NOT NULL AND o.delivery_lng IS NOT NULL AND o.delivery_note IS NOT NULL
+         AND COALESCE(o.place_by, '') != 'near'
          AND s.demo_only = 0 AND c.is_demo = 0 AND c.deleted_at IS NULL
        ORDER BY o.updated_at LIMIT 1000`
     )
     .bind(t - 2 * 86400, since)
-    .all<{ u: string; note: string; lat: number; lng: number }>();
+    .all<{ u: string; note: string; by: string | null; lat: number; lng: number }>();
   const [ours, auto] = await Promise.all([campusPlaces(env), autoPlaces(env)]);
   // ร้านค้าไม่ใช่จุดที่คนอยู่ โน้ต "หน้าร้าน..." จึงไม่ใช้ขยับหมุดร้าน
   const list = [...ours, ...auto.filter((p) => p.kind !== "spot")];
@@ -108,7 +124,7 @@ export async function learnPlaces(env: Env, t = now()) {
   const pins = new Map<string, unknown[]>();
   for (const o of orders) {
     const known = find(o.note, o);
-    const name = known?.name ?? placeName(o.note);
+    const name = known?.name ?? (o.by ? typedPlace(o.note) : placeName(o.note));
     if (!name) continue;
     const key = known ? `p:${known.id}` : `n:${flat(name)}`;
     const who = await person(env, key, o.u);

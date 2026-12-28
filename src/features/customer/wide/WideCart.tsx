@@ -7,6 +7,7 @@ import { slotText } from "@/lib/queue-text.ts";
 import { FoldRow, PressLabel, SoftPrice } from "@/lib/transitions.tsx";
 import { TABLE_LABEL_MAX } from "@shared/table.ts";
 import { TwoPinMap } from "@/components/MapPicker.tsx";
+import { tidyNote } from "@shared/drop-note.ts";
 import { ErrorBox } from "@/components/ui.tsx";
 import { LoginSheet } from "@/features/auth/LoginSheet.tsx";
 import { CheckoutForm, type Checkout } from "@/features/customer/pages/CheckoutPage.tsx";
@@ -113,7 +114,7 @@ export default function WideCart({ f }: { f: Checkout }) {
       {method === "delivery" &&
         info(
           "pin",
-          f.note || (pin ? t("ปักหมุดแล้ว") : t("ยังไม่ได้ปักหมุดที่ส่ง")),
+          tidyNote(f.note) || (pin ? t("ปักหมุดแล้ว") : t("ยังไม่ได้ปักหมุดที่ส่ง")),
           !pin
             ? t("เลือกจุดส่งและใส่เบอร์โทรก่อนสั่ง")
             : !phoneOk

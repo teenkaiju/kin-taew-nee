@@ -198,7 +198,7 @@ function LocateError({ text }: { text: string | null }) {
 type Place = LatLng & { name: string; detail: string };
 
 /** ค้นหาสถานที่ด้วยชื่อ → แผนที่ไปที่นั่น แล้วเลื่อนหมุดต่อเองได้ (ค้นผ่านเซิร์ฟเวอร์เรา ส่งไปแค่คำที่พิมพ์) */
-function PlaceSearch({ onPick }: { onPick: (p: Place) => void }) {
+function PlaceSearch({ onPick, onUse }: { onPick: (p: Place) => void; onUse?: (name: string) => void }) {
   const [q, setQ] = useState("");
   const [state, setState] = useState<{ list: Place[] | null; busy: boolean; error: string | null }>({ list: null, busy: false, error: null });
   const picked = useRef("");
@@ -228,6 +228,7 @@ function PlaceSearch({ onPick }: { onPick: (p: Place) => void }) {
     onPick(p);
   }
 
+  const list = state.list ?? (state.error && onUse ? [] : null);
   return (
     <div className="map-search">
       <svg
@@ -267,27 +268,43 @@ function PlaceSearch({ onPick }: { onPick: (p: Place) => void }) {
           </svg>
         </button>
       )}
-      {((state.busy && !state.list) || state.error) && (
+      {((state.busy && !state.list) || (state.error && !onUse)) && (
         <div className="map-results">
           <div className="map-search-note small muted">{state.error ?? t("กำลังค้นหา…")}</div>
         </div>
       )}
-      {state.list && (
+      {/* ค้นหาล่มก็ยังใช้ชื่อที่พิมพ์ได้ */}
+      {list && (
         <div className="map-results" role="group" aria-label={t("ผลการค้นหา")}>
-          {state.list.map((p) => (
+          {list.map((p) => (
             <button key={`${p.lat},${p.lng},${p.name}`} type="button" onClick={() => pick(p)}>
               <span>{p.name}</span>
               {p.detail && <span className="small muted">{p.detail}</span>}
             </button>
           ))}
-          {!state.list.length && <div className="map-search-note small muted">{t("ไม่เจอชื่อนี้ ลองคำอื่น หรือเลื่อนแผนที่ปักหมุดเอง")}</div>}
+          {!list.length && !onUse && <div className="map-search-note small muted">{t("ไม่เจอชื่อนี้ ลองคำอื่น หรือเลื่อนแผนที่ปักหมุดเอง")}</div>}
+          {onUse && (
+            <button
+              type="button"
+              className="map-use"
+              onClick={() => {
+                picked.current = text;
+                setState({ list: null, busy: false, error: null });
+                (document.activeElement as HTMLElement | null)?.blur();
+                onUse(text);
+              }}
+            >
+              <span>{t("ใช้ชื่อ “{0}”", { 0: text })}</span>
+              <span className="small muted">{state.error ?? (list.length ? t("ไม่ใช่ที่เหล่านี้ เลื่อนแผนที่ปักหมุดเอง") : t("ไม่มีในรายชื่อ เลื่อนแผนที่ปักหมุดเอง"))}</span>
+            </button>
+          )}
         </div>
       )}
     </div>
   );
 }
 
-/** onName = ชื่อที่ลูกค้าเลือกจากผลค้นหา (เติมในช่องรายละเอียดจุดส่งให้) */
+/** onName = ชื่อที่ลูกค้าเลือกจากผลค้นหา (มีพิกัด) หรือชื่อที่พิมพ์แล้วไม่เจอ (ไม่มีพิกัด) */
 export function MapPicker({
   value,
   onChange,
@@ -296,7 +313,7 @@ export function MapPicker({
 }: {
   value: LatLng | null;
   onChange: (p: LatLng) => void;
-  onName?: (name: string) => void;
+  onName?: (name: string, at?: LatLng) => void;
   height?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -353,8 +370,9 @@ export function MapPicker({
           onPick={(p) => {
             setLocated(false);
             go({ lat: p.lat, lng: p.lng });
-            onName?.(p.name);
+            onName?.(p.name, { lat: p.lat, lng: p.lng });
           }}
+          onUse={onName && ((name) => onName(name))}
         />
       </div>
       <span className="small muted">{t("ค้นหาหรือเลื่อนแผนที่ให้หมุดตรงจุด")}</span>
