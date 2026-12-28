@@ -430,7 +430,7 @@ struct OrderExtra: Decodable, Identifiable, Hashable {
 
     var statusText: String {
         if ended == true { return "ปิดแล้ว" }
-        switch status {
+        return switch status {
         case "pending": "รอร้านตอบ"
         case "accepted": "ร้านรับแล้ว"
         case "rejected": "ร้านไม่รับ"
