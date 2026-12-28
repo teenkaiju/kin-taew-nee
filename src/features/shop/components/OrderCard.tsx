@@ -1,13 +1,24 @@
 import { waitText } from "@/lib/duration.ts";
 import { useEffect, useState } from "react";
-import { baht, METHOD_TH, timeTH } from "@/lib/api.ts";
+import { api, baht, METHOD_TH, timeTH } from "@/lib/api.ts";
+import { toast } from "@/lib/motion.tsx";
 import { Link } from "@/app/router.tsx";
 import { Sheet, SheetRow } from "./Sheet.tsx";
 import { t, translated } from "@/lib/i18n.ts";
 import { queueLabel, slotText } from "@shared/queue.ts";
 import { ChatIcon, Glyph } from "@/features/shop/icons.tsx";
 import { shopAsk } from "./ShopAsk.tsx";
-import { bankLine, slipAmountLine, slipCheckLine, slipCrossLines, slipReasonLine, slipTimeLine, toneColor, type StoredSlipCheck } from "@/lib/slip-check.ts";
+import {
+  bankLine,
+  canRecheck,
+  slipAmountLine,
+  slipCheckLine,
+  slipCrossLines,
+  slipReasonLine,
+  slipTimeLine,
+  toneColor,
+  type StoredSlipCheck,
+} from "@/lib/slip-check.ts";
 
 export type ShopOrder = {
   id: string;
@@ -31,6 +42,7 @@ export type ShopOrder = {
   distance_m: number | null;
   pickup_code: string | null;
   has_slip: boolean;
+  has_rest_slip?: boolean;
   slip_check: (StoredSlipCheck & { minutes_since_order?: number }) | null;
   slip_uploaded_at: number | null;
   qr_expires_at: number;
@@ -380,6 +392,18 @@ function SlipSummary({ o, slipOpen, onSlip }: { o: ShopOrder; slipOpen: boolean;
   // ธนาคารตอบแล้วขึ้นผลของธนาคารแทนยอดที่อ่านจากรูป
   const facts = [bankLine(o.slip_check, true) ?? slipAmountLine(o.slip_check), slipTimeLine(o.slip_check)].filter((x) => x != null);
   const src = `/api/orders/${o.id}/slip`;
+  const [asking, setAsking] = useState(false);
+  async function recheck() {
+    setAsking(true);
+    try {
+      const r = await api<{ found: boolean }>(`/shop/orders/${o.id}/recheck-slip`, { method: "POST" });
+      toast(r.found ? t("ได้ผลจากธนาคารแล้ว") : t("ธนาคารยังไม่พบรายการ ลองใหม่อีกครู่ หรือเช็กในแอปธนาคาร"));
+    } catch (e: any) {
+      toast(e.message);
+    } finally {
+      setAsking(false);
+    }
+  }
   return (
     <>
       <div className="row slip-sum sv2-slip">
@@ -400,7 +424,18 @@ function SlipSummary({ o, slipOpen, onSlip }: { o: ShopOrder; slipOpen: boolean;
           {auto && <span className="small muted">{t("เช็กยอด {0} ในแอปธนาคารได้ภายหลัง ถ้าไม่เข้ากดยกเลิกได้", { 0: baht(o.total) })}</span>}
         </div>
       </div>
+      {o.status === "slip_review" && canRecheck(o.slip_check) && (
+        <button type="button" className="btn" disabled={asking} aria-busy={asking} onClick={recheck}>
+          {asking ? t("กำลังถามธนาคาร…") : t("ตรวจกับธนาคารอีกครั้ง")}
+        </button>
+      )}
       {slipOpen && <img className="slip-img" src={src} alt={t("สลิปออเดอร์ {0}", { 0: o.code })} />}
+      {slipOpen && o.has_rest_slip && (
+        <>
+          <span className="small muted">{t("สลิปส่วนที่ขาด")}</span>
+          <img className="slip-img" src={`/api/orders/${o.id}/rest-slip`} alt={t("สลิปส่วนที่ขาด ออเดอร์ {0}", { 0: o.code })} />
+        </>
+      )}
     </>
   );
 }

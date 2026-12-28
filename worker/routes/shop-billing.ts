@@ -17,6 +17,7 @@ import { crossBad, crossCheck, transferTime } from "../../shared/slip-cross.ts";
 import { readSlipText } from "../../shared/slip-read.ts";
 import { bkkDate, slipCheck, slipDate, slipDateMatches } from "../../shared/slip.ts";
 import { askBank, bankDecides } from "../services/slip-bank.ts";
+import { recheckLater } from "../services/slip-recheck.ts";
 import { claimSlipRef, findSlipOwner, slipRefKeys } from "../services/slip-refs.ts";
 import { seal } from "../lib/vault.ts";
 import { notifyAdmins } from "../services/admin-alerts.ts";
@@ -267,7 +268,17 @@ billing.post("/tokens/topups/:id/slip", rateLimit("slip", 10, 600), async (c) =>
   // ข้อไหนไม่ตรงหรืออ่านไม่ได้ = แอดมินตรวจ
   const over = await promoOverused(c.env, t.id);
   const own = base.verdict === "pass" && slip.image === "match" && amountOk && !odd && transfer.state === "ok";
-  const bank = await askBank(c.env, slipQr, { amount: due, from: t.created_at, until: at, promptpay: topup_promptpay_id, name: topup_promptpay_name });
+  const bank =
+    slip.image === "mismatch"
+      ? null
+      : await askBank(c.env, slipQr, {
+          amount: due,
+          from: t.created_at,
+          until: at,
+          promptpay: topup_promptpay_id,
+          name: topup_promptpay_name,
+          kind: "topup",
+        });
   const auto = bankDecides(bank, own) && slip.image !== "mismatch" && !over;
   const check = {
     ...base,
@@ -299,6 +310,7 @@ billing.post("/tokens/topups/:id/slip", rateLimit("slip", 10, 600), async (c) =>
     const r = await approveTopup(c.env, t.id, "เติม Token (สลิปผ่านอัตโนมัติ)");
     if (r) return c.json({ ok: true, check: shown, approved: true, fees_paid: 0 });
   }
+  c.executionCtx.waitUntil(recheckLater(c.env, bank, auto, { kind: "topup", id: t.id, key }));
   // แจ้งครั้งแรกที่แนบเท่านั้น (แนบใหม่ซ้ำไม่แจ้งอีก)
   if (t.status === "awaiting_slip")
     c.executionCtx.waitUntil(

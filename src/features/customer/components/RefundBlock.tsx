@@ -15,6 +15,7 @@ export type CustomerRefund = {
   channel: "promptpay" | "bank" | null;
   account_hint: string | null;
   has_slip: boolean;
+  bank_check?: "ok" | "account" | null;
   deadline_at: number | null;
 };
 
@@ -245,6 +246,8 @@ export default function RefundBlock({
             <img src={`/api/orders/${orderId}/refund-slip`} alt={t("สลิปโอนคืนจากร้าน (แตะเพื่อขยาย)")} />
           </PhotoButton>
         )}
+        {refund.bank_check === "ok" && <Note icon="check">{t("ธนาคารยืนยันว่าโอนเข้าบัญชีที่คุณให้ไว้แล้ว")}</Note>}
+        {refund.bank_check === "account" && <Note icon="x">{t("ธนาคารแจ้งว่าปลายทางไม่ตรงกับบัญชีที่คุณให้ไว้ เช็กเงินเข้าก่อนกดยืนยัน")}</Note>}
         <Note icon="clock">{t("ถ้าไม่กดภายใน 3 วัน ระบบจะถือว่าได้รับแล้ว แล้วลบเลขบัญชีของคุณออกจากระบบ")}</Note>
         <div className="line-card stack" style={{ gap: 10 }}>
           <strong style={{ fontSize: 15 }}>{t("ยังไม่ได้รับเงิน?")}</strong>

@@ -1,6 +1,6 @@
 import { t } from "@/lib/i18n.ts";
 import { bkkDate, bkkTime, type SlipReason } from "@shared/slip.ts";
-import type { BankCheck } from "@shared/slip-bank.ts";
+import type { BankCheck, SlipRest } from "@shared/slip-bank.ts";
 import type { SlipCross, SlipTransfer } from "@shared/slip-cross.ts";
 
 /** ผลตรวจสลิปที่เก็บไว้กับออเดอร์ / รายการเติม Token (ของเก่าก่อนมี verdict มีแค่ qr_read) */
@@ -27,6 +27,8 @@ export type StoredSlipCheck = {
   transfer?: SlipTransfer;
   /** ผลจากธนาคาร (เติม Token และค่าบริการ · แอดมินเห็นอย่างเดียว) */
   bank?: BankCheck;
+  /** โอนขาด ลูกค้าจ่ายส่วนที่เหลือในแอปได้ */
+  rest?: SlipRest;
 } | null;
 
 const thb = (satang: number) => `${(satang / 100).toLocaleString("th-TH", { maximumFractionDigits: 2 })}฿`;
@@ -105,6 +107,12 @@ export function slipCheckLine(c: StoredSlipCheck, withTime = true): [string, "ok
 export function bankLine(c: StoredSlipCheck, shop = false): [string, "ok" | "warn" | "bad"] | null {
   const b = c?.bank;
   if (!b || b.state === "off") return null;
+  const r = c.rest;
+  if (r && r.state !== "ok") {
+    if (!r.sent) return [t("โอนมา {0} ขาด {1} ลูกค้าจ่ายส่วนที่เหลือในแอปได้", { 0: thb(r.paid), 1: thb(r.due) }), "warn"];
+    if (r.state === "bad") return [t("ก้อนแรก {0} เข้าแล้ว สลิปใบที่สองไม่ตรง เช็กเงินเข้าอีก {1}", { 0: thb(r.paid), 1: thb(r.due) }), "bad"];
+    return [t("ก้อนแรก {0} เข้าแล้ว รอเช็กอีก {1}", { 0: thb(r.paid), 1: thb(r.due) }), "warn"];
+  }
   if (b.state === "not_found") return [shop ? t("ธนาคารไม่พบรายการโอนนี้ เช็กเงินเข้าก่อนรับ") : t("ธนาคารไม่พบรายการโอนนี้ เช็กเงินเข้าก่อนอนุมัติ"), "bad"];
   if (b.state === "unsupported") return [t("สลิปทรูมันนี่ ตรวจกับธนาคารไม่ได้ เช็กเงินเข้าเอง"), "warn"];
   if (b.amount == null) return [t("ธนาคารตอบข้อมูลไม่ครบ เช็กเงินเข้าเอง"), "warn"];
@@ -121,6 +129,12 @@ export function bankLine(c: StoredSlipCheck, shop = false): [string, "ok" | "war
   if (b.amount_ok) why.unshift(t("ธนาคารพบรายการโอน {0}", { 0: real }));
   return [`! ${why.join(" · ")}`, b.state === "bad" ? "bad" : "warn"];
 }
+
+/** ร้านกดตรวจกับธนาคารอีกครั้งได้ไหม */
+export const canRecheck = (c: StoredSlipCheck) => {
+  const s = c?.rest?.sent && c.rest.state !== "ok" ? c.rest.state : c?.bank?.state;
+  return s === "not_found" || s === "off";
+};
 
 /** ผลตรวจสลิปที่จ่ายให้แพลตฟอร์ม (เติม Token และค่าบริการ) สำหรับแอดมิน: มียอดเงินนำหน้า */
 export function platformSlipLine(c: StoredSlipCheck): [string, "ok" | "warn" | "bad" | ""] {

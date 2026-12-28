@@ -1,3 +1,4 @@
+import { forgetPayees, learnPayee, PLATFORM, slipStats } from "../services/slip-memory.ts";
 import { notify } from "../services/notify.ts";
 /** แอดมิน: สลิปเติม Token, ค่าแพลตฟอร์ม, ช่องแบนเนอร์, ราคาโฆษณา, บัญชีรับเงิน — mount ที่ /admin */
 import { Hono } from "hono";
@@ -144,8 +145,12 @@ admin.put("/settings", async (c) => {
     patch[k] = n;
   }
   await saveSettings(c.env, patch);
+  if ("topup_promptpay_id" in patch || "topup_promptpay_name" in patch) await forgetPayees(c.env, PLATFORM);
   return c.json({ settings: await getSettings(c.env) });
 });
+
+/** ผลตรวจสลิปกับธนาคาร 30 วัน เครดิต และลูกค้าที่ส่งสลิปผิดปกติ */
+admin.get("/slips", async (c) => c.json(await slipStats(c.env)));
 
 // ---------- สลิปเติม Token ----------
 admin.get("/topups/:id/slip", async (c) => {
@@ -155,8 +160,13 @@ admin.get("/topups/:id/slip", async (c) => {
 });
 
 admin.post("/topups/:id/approve", async (c) => {
-  const r = await approveTopup(c.env, c.req.param("id"), "เติม Token (สลิปผ่าน)");
+  const id = c.req.param("id");
+  const tp = await c.env.DB.prepare("SELECT shop_id, check_result FROM token_topups WHERE id = ?")
+    .bind(id)
+    .first<{ shop_id: string; check_result: string | null }>();
+  const r = await approveTopup(c.env, id, "เติม Token (สลิปผ่าน)");
   if (!r) return c.json({ error: "รายการนี้ไม่ได้รอตรวจแล้ว" }, 409);
+  if (tp) c.executionCtx.waitUntil(learnPayee(c.env, PLATFORM, JSON.parse(tp.check_result ?? "null"), tp.shop_id));
   return c.json({ ok: true, fees_paid: 0 });
 });
 
@@ -282,8 +292,10 @@ admin.get("/fees/:id/slip", async (c) => {
 
 /** เงินเข้าแล้ว: ใช้ได้ทั้งบิลที่แนบสลิปรอตรวจ และร้านที่โอนมาแต่ไม่ได้แนบ */
 admin.post("/fees/:id/paid", async (c) => {
+  const fee = await c.env.DB.prepare("SELECT check_result FROM platform_fees WHERE id = ?").bind(c.req.param("id")).first<{ check_result: string | null }>();
   const shopId = await payBill(c.env, c.req.param("id"));
   if (!shopId) return c.json({ error: "บิลนี้ไม่ได้ค้างอยู่" }, 409);
+  c.executionCtx.waitUntil(learnPayee(c.env, PLATFORM, JSON.parse(fee?.check_result ?? "null"), shopId));
   c.set("audit", { target_type: "shop", target_id: shopId, detail: "บิลค่าบริการ: เงินเข้าแล้ว" });
   return c.json({ ok: true });
 });

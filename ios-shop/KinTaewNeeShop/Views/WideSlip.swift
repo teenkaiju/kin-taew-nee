@@ -214,6 +214,7 @@ struct SlipScreen: View {
                             }
                             if let at = o.slipUploadedAt { Text("แนบสลิปเมื่อ \(BKK.time(at)) น.").font(.b(14)).foregroundStyle(Theme.muted).padding(.leading, 39) }
                         }
+                        SlipRecheck(order: o, showRest: true)
                         if let gap, gap > 0 {
                             Divider()
                             Text("เงินยังไม่ครบ").font(.b(14, .semibold)).foregroundStyle(Theme.muted)

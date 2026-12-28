@@ -4,7 +4,7 @@ import { deviceOf } from "./ads.ts";
 import { groupsByShop } from "../services/food-index.ts";
 import { isCustomerBlocked } from "../services/blocks.ts";
 import { openChat, openChatRows } from "../lib/chat-crypt.ts";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { renderSVG } from "uqr";
 import type { AppEnv, Order, Shop } from "../types.ts";
 import { newId, now, requireUser } from "../services/auth.ts";
@@ -24,7 +24,9 @@ import {
 } from "../services/orders.ts";
 import { takeSlip } from "../services/slip-intake.ts";
 import { askBankForShop, bankDecides } from "../services/slip-bank.ts";
-import { withBank } from "../../shared/slip-bank.ts";
+import { restPaid, withBank, type SlipRest } from "../../shared/slip-bank.ts";
+import { recheckLater } from "../services/slip-recheck.ts";
+import { addStrike, strikeOf } from "../services/slip-memory.ts";
 import { bkkDate, bkkTime, slipCheck, slipDate, slipDateMatches } from "../../shared/slip.ts";
 import { amountMatches } from "../../shared/slip-amount.ts";
 import { readSlipText } from "../../shared/slip-read.ts";
@@ -870,7 +872,11 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
   // ร้านยังต้องกด "รับออเดอร์" เองถึงจะเริ่มทำ (เจ้าของตัดสิน 11 ธ.ค.) · ยอดไม่ตรง/อ่านไม่ได้ = ร้านตรวจเอง (12 ธ.ค.)
   const own = base.verdict === "pass" && slip.image === "match" && amountOk && !odd && transfer.state === "ok";
   // ร้านเปิดตรวจกับธนาคารไว้: เชื่อธนาคารก่อน · ถามไม่ได้หรือครบจำนวนของเดือน = ใช้ผลด้านบน (เจ้าของสั่ง 28 ธ.ค. 2569)
-  const bank = c.var.user!.is_demo ? null : await askBankForShop(c.env, found.shop, slipQr, { amount: order.total, from: order.created_at, until: t });
+  // ด่านของเราไม่ผ่านแน่นอนแล้ว (QR ในรูปไม่ใช่ใบที่ส่ง) ไม่ส่งไปถาม ประหยัดเครดิต (เจ้าของสั่ง 28 ธ.ค. 2569)
+  const bank =
+    c.var.user!.is_demo || slip.image === "mismatch"
+      ? null
+      : await askBankForShop(c.env, found.shop, slipQr, { amount: order.total, from: order.created_at, until: t, kind: "order" });
   const auto = bankDecides(bank, own) && slip.image !== "mismatch" && owner === null && !c.var.user!.verify_mode;
   const read = {
     ...base,
@@ -885,6 +891,7 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
     uploaded_after_qr_expiry: late,
     minutes_since_order: Math.round((t - order.created_at) / 60),
     needs_shop_confirm: true,
+    ...(owner === null ? {} : { reused: true }),
     ...(auto ? { auto_passed: true } : {}),
   };
   const check = withBank(read, bank);
@@ -894,9 +901,17 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
     ...(order.queue_no == null ? [bumpQueue(c.env, order.shop_id, t)] : []),
     c.env.DB.prepare(
       `UPDATE orders SET status = ?, paid_at = ?, slip_key = ?, slip_trans_ref = ?, slip_bank = ?, slip_uploaded_at = ?,
-       slip_check = ?, updated_at = ?, queue_no = COALESCE(queue_no, ${QUEUE_LAST}) WHERE id = ?`
+       rest_slip_key = NULL, rest_trans_ref = NULL, rest_bank = NULL, slip_check = ?, updated_at = ?, queue_no = COALESCE(queue_no, ${QUEUE_LAST}) WHERE id = ?`
     ).bind("slip_review", null, key, await seal(c.env, slipQr.transRef), slipQr.bankCode, t, JSON.stringify(check), t, order.shop_id, day, order.id),
   ]);
+  c.executionCtx.waitUntil(recheckLater(c.env, bank, auto, { kind: "order", id: order.id, key }));
+  const strike = strikeOf(bank, {
+    image: slip.image,
+    printed: amountRead === order.total,
+    shopGood: Boolean(found.shop.slip_bank_good),
+    orderedAt: order.created_at,
+  });
+  if (strike) c.executionCtx.waitUntil(addStrike(c.env, { order: order.id, code: order.code, customer: order.customer_id, shop: order.shop_id, kind: strike }));
   const baht = [(order.total / 100).toLocaleString("th-TH"), (order.total / 100).toLocaleString("en-US")];
   c.executionCtx.waitUntil(
     notifyShopTeam(c.env, found.shop, {
@@ -928,8 +943,79 @@ customer.post("/orders/:id/slip", requireUser, rateLimit("slip", 10, 600), async
   if (auto && !order.slip_check?.includes('"auto_passed":true'))
     c.executionCtx.waitUntil(notify(c.env, order.customer_id, slipPassedNote(found.shop.name, order.code, order.id, order.total), { push: false }));
   // ไม่บอกลูกค้าว่าข้อไหนไม่ตรง (คนแต่งสลิปจะรู้ว่าต้องแก้อะไร)
-  const { cross: _cross, transfer: _transfer, image_qr: _image, bank: _bank, ...shown } = check;
+  const { cross: _cross, transfer: _transfer, image_qr: _image, bank: _bank, rest: _rest, ...shown } = check;
   return c.json({ ok: true, check: shown, status: "slip_review" });
+});
+
+// ---------- โอนขาด: จ่ายเฉพาะส่วนที่ขาด (ธนาคารยืนยันก้อนแรกแล้วเท่านั้น) ----------
+async function restOrder(c: Context<AppEnv>) {
+  const found = await loadOrderFor(c, c.req.param("id")!);
+  if (!found || found.role !== "customer" || found.order.status !== "slip_review") return null;
+  const check = JSON.parse(found.order.slip_check ?? "{}") as { rest?: SlipRest };
+  return check.rest && check.rest.state !== "ok" ? { ...found, check: check as any, rest: check.rest } : null;
+}
+/** แอปวาด QR เอง · เว็บใช้รูป */
+customer.get("/orders/:id/rest-qr", requireUser, async (c) => {
+  const f = await restOrder(c);
+  const pp = f && (await unseal(c.env, f.shop.promptpay_id));
+  if (!f || !pp) return c.json({ error: "ออเดอร์นี้ไม่มียอดที่ต้องจ่ายเพิ่ม" }, 409);
+  c.header("Cache-Control", "private, no-store");
+  return c.json({ payload: promptPayPayload(pp, f.rest.due), amount: f.rest.due, promptpay_name: f.shop.promptpay_name ?? null });
+});
+customer.get("/orders/:id/rest-qr.svg", requireUser, async (c) => {
+  const f = await restOrder(c);
+  const pp = f && (await unseal(c.env, f.shop.promptpay_id));
+  if (!f || !pp) return c.text("not found", 404);
+  return c.body(renderSVG(promptPayPayload(pp, f.rest.due), { ecc: "M", border: 2 }), 200, {
+    "Content-Type": "image/svg+xml",
+    "Cache-Control": "private, no-store",
+  });
+});
+customer.post("/orders/:id/rest-slip", requireUser, rateLimit("slip", 10, 600), async (c) => {
+  const f = await restOrder(c);
+  if (!f) return c.json({ error: "ออเดอร์นี้ไม่มียอดที่ต้องจ่ายเพิ่ม" }, 409);
+  const { order, shop, check, rest } = f;
+  const slip = await takeSlip(c.env, await c.req.formData());
+  if ("error" in slip) return c.json({ error: slip.error, ...(slip.code ? { code: slip.code } : {}) }, slip.status);
+  const owner = `rest:${order.id}`;
+  const refKeys = await slipRefKeys(c.env, slip.qr.transRef, slip.hash);
+  const used = await findSlipOwner(c.env, refKeys);
+  if (used && used !== owner) return c.json({ error: used === order.id ? "สลิปนี้ส่งไปแล้ว ใช้สลิปของการโอนส่วนที่ขาด" : "สลิปนี้ถูกใช้แล้ว" }, 409);
+  const t = now();
+  if (!(await claimSlipRef(c.env, refKeys, owner, t))) return c.json({ error: "สลิปนี้ถูกใช้แล้ว" }, 409);
+  const key = `slips/${order.id}/rest-${refKeys.img.replace(/^h:/, "").slice(0, 24)}.${slip.ext}`;
+  await putSlip(c.env, key, slip.buf, slip.type);
+  const bank =
+    slip.image === "mismatch" ? null : await askBankForShop(c.env, shop, slip.qr, { amount: rest.due, from: order.created_at, until: t, kind: "rest" });
+  const ok = bank?.state === "ok" && slip.image !== "mismatch";
+  const auto = ok && !check.reused && !c.var.user!.verify_mode;
+  const next = ok
+    ? { ...restPaid(check, rest, bank.at), ...(auto ? { auto_passed: true } : {}) }
+    : { ...check, rest: { paid: rest.paid, due: rest.due, sent: true, ...(slip.image === "mismatch" ? { state: "bad" } : bank ? { state: bank.state } : {}) } };
+  const saved = await c.env.DB.prepare(
+    `UPDATE orders SET rest_slip_key = ?, rest_trans_ref = ?, rest_bank = ?, slip_check = ?, updated_at = ? WHERE id = ? AND status = 'slip_review' AND slip_check = ?`
+  )
+    .bind(key, await seal(c.env, slip.qr.transRef), slip.qr.bankCode, JSON.stringify(next), t, order.id, order.slip_check)
+    .run();
+  if (!saved.meta.changes) return c.json({ error: "สถานะออเดอร์เปลี่ยนไปแล้ว รีเฟรชดูอีกครั้ง" }, 409);
+  c.executionCtx.waitUntil(recheckLater(c.env, bank, ok, { kind: "rest", id: order.id, key }));
+  const due = [(rest.due / 100).toLocaleString("th-TH"), (rest.due / 100).toLocaleString("en-US")];
+  c.executionCtx.waitUntil(
+    notifyShopTeam(c.env, shop, {
+      kind: "order",
+      title: [`#${order.code} จ่ายส่วนที่ขาดแล้ว`, `#${order.code} paid the rest`],
+      body: ok
+        ? [`ธนาคารยืนยันอีก ${due[0]}฿ ครบแล้ว กดรับออเดอร์ได้เลย`, `Bank confirmed ${due[1]}฿ more · accept the order`]
+        : [`ส่งสลิปอีก ${due[0]}฿ เช็กเงินเข้าก่อนรับ`, `Slip for ${due[1]}฿ more · check your bank app`],
+      url: "/shop",
+    })
+  );
+  return c.json({ ok: true, paid: ok });
+});
+customer.get("/orders/:id/rest-slip", requireUser, async (c) => {
+  const found = await loadOrderFor(c, c.req.param("id"), { staff: true });
+  const obj = found?.order.rest_slip_key ? await getSlip(c.env, found.order.rest_slip_key) : null;
+  return obj ? c.body(obj.body, 200, { "Content-Type": obj.contentType, "Cache-Control": "private, max-age=300" }) : c.text("not found", 404);
 });
 
 customer.get("/orders/:id/slip", requireUser, async (c) => {

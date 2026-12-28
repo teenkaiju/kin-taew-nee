@@ -1338,25 +1338,9 @@ private struct PayExtraSheet: View {
         do {
             let r = try await APIClient.shared.get("/orders/\(orderId)/extras/\(extra.id)/qr", as: QRResponse.self)
             name = r.promptpayName
-            qr = Self.qrImage(r.payload)
+            qr = PayQR.image(r.payload)
         } catch {
             self.error = error.localizedDescription
-        }
-    }
-
-    static func qrImage(_ text: String) -> UIImage? {
-        let f = CIFilter.qrCodeGenerator()
-        f.message = Data(text.utf8)
-        f.correctionLevel = "M"
-        guard let out = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 12, y: 12)),
-              let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
-        // ใส่ขอบขาวรอบ QR ให้แอปธนาคารสแกนง่าย
-        let pad: CGFloat = 48
-        let size = CGSize(width: out.extent.width + pad * 2, height: out.extent.height + pad * 2)
-        return UIGraphicsImageRenderer(size: size).image { ctx in
-            UIColor.white.setFill()
-            ctx.fill(CGRect(origin: .zero, size: size))
-            UIImage(cgImage: cg).draw(in: CGRect(x: pad, y: pad, width: out.extent.width, height: out.extent.height))
         }
     }
 
@@ -1391,6 +1375,25 @@ private struct PayExtraSheet: View {
             dismiss()
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+
+/// วาด QR พร้อมเพย์จากข้อความที่เซิร์ฟเวอร์ส่งมา (ส่วนเพิ่มในแชท และส่วนที่โอนขาด)
+enum PayQR {
+    static func image(_ text: String) -> UIImage? {
+        let f = CIFilter.qrCodeGenerator()
+        f.message = Data(text.utf8)
+        f.correctionLevel = "M"
+        guard let out = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 12, y: 12)),
+              let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
+        // ใส่ขอบขาวรอบ QR ให้แอปธนาคารสแกนง่าย
+        let pad: CGFloat = 48
+        let size = CGSize(width: out.extent.width + pad * 2, height: out.extent.height + pad * 2)
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            UIImage(cgImage: cg).draw(in: CGRect(x: pad, y: pad, width: out.extent.width, height: out.extent.height))
         }
     }
 }
