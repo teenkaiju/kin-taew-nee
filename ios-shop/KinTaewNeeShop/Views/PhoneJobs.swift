@@ -267,6 +267,7 @@ struct PhoneJob: View {
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
             }
         }
+        .onShopLive { await list.load() }
         .onChange(of: list.data?.jobs) { _, jobs in if let jobs { JobsLive.shared.apply(jobs) } }
     }
 

@@ -509,7 +509,8 @@
   cursor: pointer;
 }
 .toast.top {
-  top: calc(8px + env(safe-area-inset-top));
+  /* ใต้หัวหน้าจอ ไม่ทับปุ่มย้อนกลับและชื่อหน้า */
+  top: calc(64px + env(safe-area-inset-top));
   bottom: auto;
   background: #fff;
   color: var(--ink);

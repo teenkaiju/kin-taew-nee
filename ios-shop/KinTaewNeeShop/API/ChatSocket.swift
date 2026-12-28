@@ -37,6 +37,8 @@ final class ChatSocket: ObservableObject {
         task?.cancel(with: .normalClosure, reason: nil)
         task = nil
         connected = false
+        // กลับเข้าแอปหรือเปิดหน้าใหม่ = ลองต่อใหม่ได้ แม้รอบก่อนต่อไม่ติดจนเลิก
+        fails = 0
     }
 
     /// บอกอีกฝั่งว่ากำลังพิมพ์ · ยังไม่ต่อ = false (ใช้ทางเดิม POST /typing)
@@ -172,7 +174,17 @@ struct TypingBubble: View {
     }
 }
 
+/// หน้าที่โหลดข้อมูลของตัวเอง (งานส่ง แชทคนส่ง): มีสัญญาณจากสายสดของร้าน = โหลดใหม่ทันที
+private struct OnShopLive: ViewModifier {
+    @EnvironmentObject private var store: ShopStore
+    let load: @MainActor () async -> Void
+    func body(content: Content) -> some View {
+        content.onChange(of: store.liveTick) { _, _ in Task { await load() } }
+    }
+}
+
 extension View {
+    func onShopLive(_ load: @escaping @MainActor () async -> Void) -> some View { modifier(OnShopLive(load: load)) }
     func liveRoom(_ path: String, enabled: Bool = true, peerTyping: Binding<Bool>? = nil, draft: String = "", load: @escaping @MainActor () async -> Void) -> some View {
         modifier(LiveRoom(path: path, enabled: enabled, peerTyping: peerTyping, draft: draft, load: load))
     }

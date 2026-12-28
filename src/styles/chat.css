@@ -28,6 +28,7 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  --kc-pad: 16px;
   padding: 16px 16px 20px;
   display: flex;
   flex-direction: column;
@@ -43,7 +44,7 @@
 /* วันค้างบนสุดตอนเลื่อน: แถบเต็มความกว้างสีเดียวกับพื้นห้อง ข้อความเลื่อนหายไปใต้แถบ ไม่มีป้ายลอยทับตัวหนังสือ */
 .kc-day {
   position: sticky;
-  top: 0;
+  top: calc(-1 * var(--kc-pad, 0px));
   z-index: 2;
   flex: none;
   align-self: stretch;
@@ -726,14 +727,7 @@
 .kc-menu-row.bad small {
   color: #57534e;
 }
-.kc-menu .kc-pill.info {
-  background: #eff6ff;
-  color: #1e4e8c;
-}
-.kc-card-h .kc-pill {
-  margin-left: auto;
-}
-.kc-btn {
+.kc-menu .kc-btn {
   margin: 8px 4px 0;
 }
 .kc-reasons {
@@ -814,14 +808,7 @@
 .kc-viewer footer [role="status"]:empty {
   display: none;
 }
-.kc-viewer footer .kc-pill.info {
-  background: #eff6ff;
-  color: #1e4e8c;
-}
-.kc-card-h .kc-pill {
-  margin-left: auto;
-}
-.kc-btn {
+.kc-viewer footer .kc-btn {
   align-self: center;
   min-width: min(260px, 100%);
   border: 0;
@@ -960,14 +947,7 @@
   font-size: 14px;
   color: #57534e;
 }
-.kc-blank .kc-pill.info {
-  background: #eff6ff;
-  color: #1e4e8c;
-}
-.kc-card-h .kc-pill {
-  margin-left: auto;
-}
-.kc-btn {
+.kc-blank .kc-btn {
   margin-top: 12px;
 }
 
@@ -1196,14 +1176,7 @@ button.kc-photo {
   flex: 1;
   min-width: 0;
 }
-.shop-chat-head .kc-pill.info {
-  background: #eff6ff;
-  color: #1e4e8c;
-}
-.kc-card-h .kc-pill {
-  margin-left: auto;
-}
-.kc-btn {
+.shop-chat-head .kc-btn {
   height: 40px;
   font-size: 14px;
 }
@@ -1435,7 +1408,7 @@ button.kc-photo {
   cursor: pointer;
 }
 .ch-stars .on {
-  color: #f59e0b;
+  color: #b45309;
 }
 .ch-card {
   display: flex;
@@ -1482,6 +1455,7 @@ button.kc-photo {
 }
 .ch-edits time {
   flex: none;
+  align-self: flex-start;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1584,14 +1558,7 @@ button.kc-photo {
 .kc-picks.four {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-.kc-picks .kc-pill.info {
-  background: #eff6ff;
-  color: #1e4e8c;
-}
-.kc-card-h .kc-pill {
-  margin-left: auto;
-}
-.kc-btn {
+.kc-picks .kc-btn {
   height: auto;
   min-height: 48px;
   padding: 8px;

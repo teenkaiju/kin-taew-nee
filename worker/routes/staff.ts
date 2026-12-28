@@ -170,7 +170,7 @@ shopStaff.post("/orders/:id/assign", async (c) => {
     c.executionCtx.waitUntil(
       notify(c.env, courierId, {
         kind: "staff_job",
-        title: ["มีงานส่งใหม่ 🛵", "New delivery 🛵"],
+        title: ["มีงานส่งใหม่", "New delivery"],
         body: [`#${o.code} ร้านมอบให้คุณไปส่ง`, `#${o.code} was assigned to you`],
         url: "/shop/deliveries",
       })

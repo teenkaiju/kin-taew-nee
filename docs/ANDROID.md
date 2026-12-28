@@ -100,5 +100,7 @@
 | ลบแชททีมงานหลังปิดเคส | ทั้งสอง | `ClosedChatRow` ใน `ios/…/CaseHelp.swift` และ `ios-shop/…/AdminRoom.swift` | เคสปิดแล้วและยังมีข้อความ = แถว "เคสนี้ปิดแล้ว · แชทลบเองใน N ชม." (`case.deletes_at`) กับปุ่มลบแชท `DELETE /team-chat/chat` หรือ `/shop/support/chat` · แก้ข้อความ "90 วัน" ในห้องนี้เป็น "48 ชม. หลังปิดเคส" |
 | การ์ดขอสิทธิ์ช่วยตั้งค่าในแชท | ร้านค้า | `ChatViews.swift` (grantCard) `AdminRoom.swift` (grantResult) | `GET /shop/support` ข้อความ `kind: "grant"` มี `meta{grant,status,expires_at,at}` · รอตอบ = ปุ่ม "อนุญาต 1 ชั่วโมง" / "ไม่อนุญาต" ในการ์ด · ตอบแล้วการ์ดบอกผล · กล่องบนสุดเหลือไว้เฉพาะคำขอที่ไม่มีการ์ด |
 | รูปในแชทเห็นเต็มรูป | ทั้งสอง | `ChatPhotoBubble` ใน `ios/…/ChatView.swift` · `ChatThumb` ใน `ios-shop/…/Components.swift` | ไม่เกิน 220×300 ตามสัดส่วนจริง ไม่ตัดเป็นสี่เหลี่ยม |
+| **แชทครบทุกฝั่ง 28 ธ.ค.** | ทั้งสอง | [CHAT-UI.md](CHAT-UI.md) ข้อ 1 และตาราง API · iOS `ChatView.swift` (ProblemCardBubble quickReplies) · `ChatViews.swift` (problemPill counting teamName) `AdminRoom.swift` | ชื่อคนตอบ `by` · การ์ดแจ้งปัญหา · `extras[].ended` · คนส่งไม่มีปุ่มยืนยันเงิน · ข้อความด่วนตามวิธีรับ · ขั้นของคำขอช่วยตั้งค่าและจุดที่แก้ |
+| **สายสดของร้าน และหน้าออเดอร์ของลูกค้า** | ทั้งสอง | `ShopStore.swift` (changed) `ChatSocket.swift` (onShopLive) · ลูกค้า `OrderView.swift` (.liveRoom) | `GET /shop/live/ws` · docs/CHAT-REALTIME.md หัวข้อสายสดของร้าน |
 
 งานที่ทีมเดิมทำ Android ไว้ให้แล้วและกำลังทดสอบ **ไม่ต้องทำซ้ำ**: เพิ่มเมนูหน้าเดียว แผงเมนูแชทลูกค้า และตอบเมนูแทน (#128)

@@ -314,6 +314,13 @@
 .adm-work > :only-child {
   grid-column: 1 / -1;
 }
+/* ไม่มีงานเลย: ช่องรายการว่าง ไม่กันที่ไว้ การ์ด "ไม่มีงานค้าง" จึงอยู่กลางจอ */
+.adm-tasks:empty {
+  display: none;
+}
+.adm-work:has(> .adm-tasks:empty) {
+  grid-template-columns: minmax(0, 1fr);
+}
 .adm-tasks,
 .adm-stale {
   display: flex;
@@ -1703,6 +1710,8 @@ table.adm-tbl.fit {
   border: 0;
   background: none;
   padding: 0;
+  min-width: 44px;
+  min-height: 32px;
   font: inherit;
   font-weight: 600;
   color: var(--ink);
@@ -2169,7 +2178,7 @@ table.adm-tbl.fit {
 }
 .adm-thread .chat-list {
   background: none;
-  --kc-day-bg: var(--panel, #fff);
+  --kc-day-bg: var(--bg-soft);
   padding: 0;
   gap: 8px;
 }

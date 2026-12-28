@@ -37,6 +37,8 @@ final class ChatSocket: ObservableObject {
         task?.cancel(with: .normalClosure, reason: nil)
         task = nil
         connected = false
+        // กลับเข้าแอปหรือเปิดหน้าใหม่ = ลองต่อใหม่ได้ แม้รอบก่อนต่อไม่ติดจนเลิก
+        fails = 0
     }
 
     /// บอกอีกฝั่งว่ากำลังพิมพ์ · ยังไม่ต่อ = false (ใช้ทางเดิม POST /typing)

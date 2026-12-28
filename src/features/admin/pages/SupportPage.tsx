@@ -336,7 +336,7 @@ function ThreadPane({ shopId, onChange, onGone }: { shopId: string; onChange: ()
         placeholder={t("พิมพ์ตอบร้าน")}
         onUnsend={(m) => unsend(`/admin/support/${shopId}`, m, load)}
         photoNote={t("รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้")}
-        grantCard={(x) => <GrantStatus g={x} shopId={shopId} busy={busy} onCancel={cancel} onOpen={() => setCard({ kind: "setup" })} />}
+        grantCard={(x) => <GrantStatus g={x} busy={busy} onCancel={cancel} onOpen={() => setCard({ kind: "setup" })} />}
         onCalled={(m) => act(`/admin/support/${shopId}/messages/${m.id}/called`)}
         onOpenCard={(m) => setCard(m.kind === "order" ? { kind: "order", id: m.id, code: m.meta.code } : { kind: "setup", note: m.meta.note })}
         tools={(done, fail, write) => <ChatTools side="shop" id={shopId} done={done} fail={fail} write={write} />}

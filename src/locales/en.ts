@@ -4835,4 +4835,6 @@ export const EN: Record<string, string> = {
   ขอน้ำเปล่า: "Water, please",
   แอดมินยกเลิกคำขอช่วยตั้งค่าแล้ว: "Our team withdrew its request",
   "แอดมินช่วยตั้งค่าเสร็จแล้ว ปิดสิทธิ์แล้ว": "Our team finished helping and closed its access",
+  "ลูกค้ารอตอบ {0} ห้อง": "{0} customers waiting for a reply",
+  เปิดห้องที่รอนานสุด: "Open the longest waiting chat",
 };

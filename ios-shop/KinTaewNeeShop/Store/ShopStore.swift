@@ -55,6 +55,11 @@ final class ShopStore: ObservableObject {
     private var lastContact = nowSec
 
     /// หน้าที่ต้องการข้อมูลออเดอร์สด
+    /// สายสดของร้าน (docs/CHAT-REALTIME.md) · เปลี่ยนทุกครั้งที่ร้านมีของใหม่ หน้าที่โหลดเองใช้ onShopLive
+    @Published private(set) var liveTick = 0
+    private let live = ChatSocket()
+    private var gather: Task<Void, Never>?
+
     enum Watch { case orders, chats, badges }
     /// หน้าที่เปิดอยู่ตอนนี้ (ล่าสุดอยู่ท้าย) · จำเป็นรายการ เพราะตอนสลับแท็บ หน้าใหม่ขึ้นก่อนหรือหลังหน้าเก่าหายก็ได้
     private var watching: [Watch] = []
@@ -174,19 +179,38 @@ final class ShopStore: ObservableObject {
     func pollLoop() async {
         var lastOrders = Date.distantPast
         var lastBadges = Date.distantPast
+        live.onSignal = { [weak self] ev in if ev == .changed { self?.changed() } }
+        defer { live.stop() }
         while !Task.isCancelled {
+            if shop?.approved == true { live.start(path: "/shop/live/ws") }
             if shop?.approved == true, role != .delivery {
-                let every: TimeInterval = watch == .orders ? 5 : 8
+                // มีสายสด: ถามซ้ำแค่กันพลาด (ร้านเปิดแท็บเล็ตทิ้งไว้ทั้งวัน ประหยัดโควตา)
+                let every: TimeInterval = live.connected ? 60 : watch == .orders ? 5 : 8
                 if watch != .badges, Date().timeIntervalSince(lastOrders) >= every - 0.3 {
                     lastOrders = Date()
                     await loadOrders()
                 }
-                if Date().timeIntervalSince(lastBadges) >= 15 {
+                if Date().timeIntervalSince(lastBadges) >= (live.connected ? 60 : 15) {
                     lastBadges = Date()
                     await loadBadges()
                 }
             }
             try? await Task.sleep(nanoseconds: 1_000_000_000)
+        }
+    }
+
+    /// สายสดบอกว่าร้านมีของใหม่ (ออเดอร์ แชท งานส่ง เมนู) · สัญญาณติดกันรวมเป็นรอบเดียว
+    private func changed() {
+        gather?.cancel()
+        gather = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.liveTick += 1
+            guard self.role != .delivery else { return }
+            // รอบที่วิ่งอยู่อาจเก่ากว่าสัญญาณนี้ รอให้จบแล้วดึงใหม่
+            while self.loadingOrders { try? await Task.sleep(nanoseconds: 80_000_000) }
+            await self.loadOrders()
+            await self.loadBadges()
         }
     }
 

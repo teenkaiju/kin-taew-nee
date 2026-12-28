@@ -396,11 +396,19 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
         let qty: Int?
         /// รูปในแชท (kind image): ชื่อไฟล์ในเซิร์ฟเวอร์ · ดูรูปผ่าน /orders/:id/messages/:mid/photo
         let photo: String?
+        /// แจ้งปัญหา (kind problem): เรื่องอะไร และร้านตอบหรือยัง
+        let title: String?
+        let replied: Bool?
     }
+    /// ใครในร้านเป็นคนพิมพ์: ลูกค้าเห็นแค่ร้านหรือคนส่ง ไม่เห็นชื่อ
+    struct Author: Decodable, Hashable { let role: String }
     let id: String
     let body: String
     let createdAt: Int
     let mine: Bool
+    var by: Author? = nil
+    /// ชื่อฝั่งร้านใต้ข้อความ
+    var who: String { by?.role == "courier" ? "คนส่ง" : "ร้าน" }
     /// text · image (รูป) · order (ส่งออเดอร์) · arrived (ถึงร้านแล้ว) · pickup (จุดรับของ) · extra (ขอเพิ่มเมนู) · extra_update (สถานะคำขอ) · swap (ร้านเสนอเมนูแทน)
     let kind: String?
     let meta: Meta?
@@ -417,8 +425,11 @@ struct OrderExtra: Decodable, Identifiable, Hashable {
     let status: String
     let hasSlip: Bool
     let createdAt: Int
+    /// ออเดอร์จบก่อนตกลงกัน: การ์ดปิดเอง
+    var ended: Bool? = nil
 
     var statusText: String {
+        if ended == true { return "ปิดแล้ว" }
         switch status {
         case "pending": "รอร้านตอบ"
         case "accepted": "ร้านรับแล้ว"

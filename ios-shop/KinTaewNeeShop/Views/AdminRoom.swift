@@ -209,12 +209,20 @@ struct SupportCard: View {
                 Text(meta.phone ?? "").font(.kBody.weight(.bold))
                 Text(meta.when ?? "").font(.kFootnote)
                 if let n = meta.note, !n.isEmpty { Text(n).font(.kSubheadline) }
+                if let t = meta.calledAt { Text("โทรแล้ว \(BKK.time(t))").font(.kFootnote.weight(.bold)) }
             default:
                 Text(kind == "setup" ? "ขอให้ทีมช่วยตั้งค่า" : "แจ้งปัญหา: \(meta.title ?? "")").font(.kHeadline)
                 Text(meta.note ?? "").font(.kSubheadline)
+                if kind == "setup", let step = Self.steps[meta.state ?? ""] { Text(step).font(.kFootnote.weight(.bold)) }
             }
         }
     }
+
+    /// คำขอช่วยตั้งค่าถึงขั้นไหน (คู่กับ SETUP_STATE ใน CaseHelp.tsx)
+    private static let steps = [
+        "waiting": "ส่งแล้ว รอแอดมิน", "asked": "แอดมินขอสิทธิ์แล้ว รอร้านกดอนุญาต", "allowed": "แอดมินกำลังช่วยอยู่",
+        "done": "ช่วยเสร็จแล้ว", "declined": "ร้านไม่อนุญาต", "closed": "ปิดเคสแล้ว",
+    ]
 }
 
 enum AdminForm: String, Identifiable {

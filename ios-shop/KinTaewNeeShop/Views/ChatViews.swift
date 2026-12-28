@@ -422,7 +422,7 @@ struct ChatRoom: View {
     /// ข้อความถัดไปเป็นของคนเดียวกันในนาทีเดียวกัน = ไม่ต้องโชว์เวลาซ้ำ
     private func isJoined(_ list: [Row], _ i: Int, _ marks: [String: Bool]) -> Bool {
         guard case .message(let a) = list[i], a.kind != "extra_update", marks[a.id] == nil, i + 1 < list.count, case .message(let b) = list[i + 1], b.kind != "extra_update" else { return false }
-        return sameGroup(a.mine, a.createdAt, b.mine, b.createdAt)
+        return sameGroup(a.mine, a.createdAt, b.mine, b.createdAt) && a.teamName == b.teamName
     }
 
     @ViewBuilder
@@ -443,7 +443,7 @@ struct ChatRoom: View {
                         bubble(m)
                         if !joined {
                             HStack(spacing: 6) {
-                                Text(BKK.time(m.createdAt)).foregroundStyle(Theme.muted)
+                                Text([m.teamName, BKK.time(m.createdAt)].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(Theme.muted)
                                 if let read = marks[m.id] { Receipt(read: read) }
                             }
                             .font(.kCaption2)
@@ -485,6 +485,16 @@ struct ChatRoom: View {
             }
         case "extra":
             if let ex = data?.extras?.first(where: { $0.id == m.meta?.extraId }) { extraCard(ex) } else { textBubble(m.body, mine: m.mine) }
+        case "problem":
+            let (label, tone) = problemPill(m.meta)
+            let lines = m.body.split(separator: "\n", maxSplits: 1).map(String.init)
+            chatCard("exclamationmark.bubble", "ลูกค้าแจ้งปัญหา") {
+                Text(m.meta?.title ?? (lines.first ?? "").replacingOccurrences(of: "แจ้งปัญหา: ", with: "")).font(.kHeadline)
+                let note = m.meta?.note ?? (lines.count > 1 ? lines[1] : "")
+                if !note.isEmpty { Text(note).font(.kSubheadline) }
+                Pill(text: label, tone: tone)
+                if tone == .bad { Text("ตอบในแชทนี้ภายใน 24 ชม. ไม่ตอบ แอดมินจะเข้ามาช่วยดู").hint() }
+            }
         case "swap":
             let answer = m.meta?.status ?? ""
             let open = answer == "pending" && ShopChatPanel.swapOk.contains(data?.order?.status ?? "")
@@ -493,7 +503,7 @@ struct ChatRoom: View {
                 HStack {
                     Text("ราคาเท่าเดิม \(baht((m.meta?.price ?? 0) * (m.meta?.qty ?? 1)))").font(.kSubheadline.weight(.semibold))
                     Spacer()
-                    if answer == "accepted" { Pill(text: "ตกลงแล้ว", tone: .ok) } else if answer == "rejected" { Pill(text: "ไม่เปลี่ยน", tone: .bad) } else if open { Pill(text: "รอลูกค้าตอบ", tone: .warn) }
+                    if answer == "accepted" { Pill(text: "ตกลงแล้ว", tone: .ok) } else if answer == "rejected" { Pill(text: "ไม่เปลี่ยน", tone: .bad) } else { Pill(text: open ? "รอลูกค้าตอบ" : "หมดเวลาตอบ", tone: open ? .warn : .gray) }
                 }
             }
         default:
@@ -520,6 +530,15 @@ struct ChatRoom: View {
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(mine ? Color.clear : Theme.line))
     }
 
+    /// แจ้งปัญหาถึงขั้นไหน (คู่กับ PROBLEM_PILL ใน ChatPanel.tsx)
+    private func problemPill(_ m: ChatMessage.Meta?) -> (String, Pill.Tone) {
+        switch m?.status ?? "open" {
+        case "closed": return ("จบแล้ว", .ok)
+        case "escalated", "following": return ("แอดมินช่วยดูอยู่", .brand)
+        default: return m?.replied == true ? ("ร้านตอบแล้ว", .warn) : ("รอร้านตอบ", .bad)
+        }
+    }
+
     private func chatCard<C: View>(_ icon: String, _ title: String, tint: Bool = false, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label(title, systemImage: icon).font(.kSubheadline.weight(.bold)).foregroundStyle(tint ? Theme.brandDark : Theme.ink)
@@ -539,8 +558,10 @@ struct ChatRoom: View {
             HStack {
                 Text("ส่วนเพิ่ม \(baht(ex.amount))").font(.kSubheadline.weight(.semibold))
                 Spacer()
-                Pill(text: ex.pill.0, tone: ex.pill.1)
+                if counting(ex) { Pill(text: "หน้าร้านกำลังเช็ก", tone: .warn) } else { Pill(text: ex.pill.0, tone: ex.pill.1) }
             }
+            if ex.ended == true { Text("ออเดอร์จบก่อนตกลงกัน ไม่ต้องจ่ายเพิ่ม").hint() }
+            if counting(ex) { Text("เจ้าของหรือหน้าร้านเป็นคนยืนยันเงิน").hint() }
             if ex.status == "pending" {
                 if let o = data?.order { Text("ยอดใหม่ \(baht((o.newTotal ?? o.total) + ex.amount)) · ถ้ารับ ลูกค้าจะสแกนจ่ายส่วนเพิ่มในแชท").hint() }
                 HStack(spacing: 8) {
@@ -549,7 +570,7 @@ struct ChatRoom: View {
                 }
                 .disabled(busy)
             }
-            if ex.status == "paid_review" {
+            if ex.status == "paid_review", !counting(ex) {
                 Text("เช็กยอดเงินเข้าในแอปธนาคารก่อนกด").hint()
                 Button("ดูสลิป") { slipPath = SlipPath(id: "/orders/\(orderId)/extras/\(ex.id)/slip") }.buttonStyle(SecondaryButtonStyle(height: 42))
                 Button("ได้รับเงินแล้ว") { extra("\(ex.id)/confirm", ["ok": true]) }.buttonStyle(PrimaryButtonStyle(height: 42)).disabled(busy)
@@ -557,6 +578,9 @@ struct ChatRoom: View {
             }
         }
     }
+
+    /// คนส่งไม่เห็นสลิปและยืนยันเงินไม่ได้: เห็นแค่ว่าหน้าร้านกำลังเช็ก
+    private func counting(_ ex: OrderExtra) -> Bool { ex.status == "paid_review" && (data?.courier == true || store.role == .delivery) }
 
     private func pendingRow(_ p: Pending) -> some View {
         HStack {
@@ -687,7 +711,8 @@ struct ChatRoom: View {
 
     private func load() async {
         do {
-            let r: ChatResponse = try await APIClient.shared.get("/orders/\(orderId)/messages")
+            // open=1 เฉพาะรอบแรก: เปิดห้องแล้ว แจ้งเตือนของห้องนี้ถือว่าอ่าน
+            let r: ChatResponse = try await APIClient.shared.get("/orders/\(orderId)/messages" + (data == nil ? "?open=1" : ""))
             data = r
             if messages != r.messages { messages = r.messages }
             peerTyping = r.peerTyping || Date() < typingUntil
@@ -1034,7 +1059,7 @@ struct SupportPage: View {
 
     @ViewBuilder
     private func grant(_ d: SupportResponse) -> some View {
-        if let g = d.grant, g.status == "granted" {
+        if let g = d.grant, g.status == "granted", (g.expiresAt ?? 0) > nowSec {
             VStack(alignment: .leading, spacing: 10) {
                 Text("แอดมินกำลังช่วยตั้งค่าร้าน").font(.kHeadline)
                 if let e = g.expiresAt { Text("เหลือเวลา \(Swift.max(0, (e - (d.now ?? nowSec) + 59) / 60)) นาที · หมดแล้วสิทธิ์ปิดเอง (ถึง \(BKK.time(e)))").font(.kSubheadline) }
@@ -1062,6 +1087,17 @@ struct SupportPage: View {
             Text("คำขอเข้าช่วยตั้งค่าร้าน").font(.kHeadline)
             if let done = g.grantResult {
                 Text(done).font(.kSubheadline)
+                if g.status == "granted" || !(g.edits ?? []).isEmpty {
+                    Divider()
+                    Text((g.edits ?? []).isEmpty ? "ยังไม่ได้แก้อะไร" : "แก้ไปแล้ว \((g.edits ?? []).count) จุด").font(.kSubheadline.weight(.semibold))
+                    ForEach(Array((g.edits ?? []).enumerated()), id: \.offset) { _, e in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(BKK.time(e.at)).foregroundStyle(Theme.muted).monospacedDigit()
+                            Text(e.summary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .font(.kSubheadline)
+                    }
+                }
             } else {
                 Text("ทีมกินแถวนี้ขอสิทธิ์แก้การตั้งค่าร้านของคุณ 1 ชั่วโมง").font(.kSubheadline)
                 scope

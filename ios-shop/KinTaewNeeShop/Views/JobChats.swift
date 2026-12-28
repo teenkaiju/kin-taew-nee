@@ -34,6 +34,7 @@ struct JobChats: View {
                 try? await Task.sleep(nanoseconds: 8_000_000_000)
             }
         }
+        .onShopLive { await list.load() }
         .onChange(of: list.data?.jobs) { _, jobs in if let jobs { store.show(jobs: jobs) } }
     }
 

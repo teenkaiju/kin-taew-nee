@@ -230,9 +230,8 @@ export function SetupPopup({
 }
 
 /** การ์ดขอสิทธิ์ฝั่งแอดมิน */
-export function GrantStatus({ g, shopId, busy, onCancel, onOpen }: { g: GrantMeta; shopId: string; busy: boolean; onCancel: () => void; onOpen: () => void }) {
+export function GrantStatus({ g, busy, onCancel, onOpen }: { g: GrantMeta; busy: boolean; onCancel: () => void; onOpen: () => void }) {
   const result = grantResult(g);
-  const on = g.status === "granted" && (g.expires_at ?? 0) * 1000 > Date.now();
   return (
     <div className="ch-grant">
       <strong>{t("ขอช่วยตั้งค่าร้าน 1 ชั่วโมง")}</strong>
@@ -241,16 +240,6 @@ export function GrantStatus({ g, shopId, busy, onCancel, onOpen }: { g: GrantMet
       </span>
       <GrantEdits g={g} />
       <div className="acts">
-        {on && (
-          <Link href={`/admin/help/${shopId}`} className="btn sm primary">
-            {t("เข้าโหมดช่วยแก้ร้าน")}
-          </Link>
-        )}
-        {on && (
-          <button type="button" className="btn sm" disabled={busy} onClick={onCancel}>
-            {t("ปิดสิทธิ์")}
-          </button>
-        )}
         <button type="button" className="btn sm" aria-haspopup="dialog" onClick={onOpen}>
           {t("ดูการตั้งค่าร้าน")}
         </button>

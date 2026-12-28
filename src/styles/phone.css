@@ -235,7 +235,7 @@
     flex: 1;
     width: 100%;
     min-width: 0;
-    min-height: 40px;
+    min-height: 44px;
     border: 0;
     padding: 0;
     background: none;
@@ -365,7 +365,7 @@
   .ph-btn.s42 {
     width: auto;
     flex: none;
-    min-height: 40px;
+    min-height: 44px;
     padding: 0 14px;
     border-radius: 21px;
     font-size: 14px;
@@ -455,10 +455,10 @@
   }
   .ph-chips button {
     flex: none;
-    height: 40px;
+    height: 44px;
     padding: 0 15px;
     border: 1px solid var(--ph-edge);
-    border-radius: 20px;
+    border-radius: 22px;
     background: #fff;
     color: var(--ink);
     font: inherit;
@@ -509,7 +509,7 @@
     z-index: 1;
     flex: 1 1 0;
     min-width: 0;
-    min-height: 40px;
+    min-height: 44px;
     padding: 0 4px;
     border: 0;
     background: none;
@@ -779,7 +779,7 @@
     padding: 8px 16px;
   }
   .ph-prog > li {
-    min-height: 40px;
+    min-height: 44px;
     border: 0;
     display: flex;
     align-items: center;
@@ -890,7 +890,7 @@
     color: var(--ph-empty);
   }
   .ph-review .star-pick button.on {
-    color: #f59e0b;
+    color: #b45309;
   }
   .ph-review textarea {
     width: 100%;
@@ -1429,7 +1429,7 @@
     gap: 4px;
   }
   .ph-shophead .facts i {
-    color: #f59e0b;
+    color: #b45309;
     font-style: normal;
   }
   .ph-shophead .facts b {
@@ -1751,7 +1751,7 @@
     gap: 8px;
   }
   .ph-words button {
-    min-height: 40px;
+    min-height: 44px;
     padding: 0 14px;
     border: 0;
     border-radius: 20px;
@@ -1984,7 +1984,7 @@
     height: 56px;
     justify-content: flex-start;
     gap: 3px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--muted);
   }
@@ -2071,6 +2071,7 @@
     color: var(--kc-muted);
   }
   .ph-room .kc-list {
+    --kc-pad: 8px;
     padding: 8px 16px 24px;
     gap: 10px;
   }
@@ -2092,7 +2093,7 @@
     color: #fff;
   }
   .ph-room .kc-meta {
-    font-size: 11px;
+    font-size: 12px;
   }
   .ph-room .kc-quick {
     padding-top: 12px;

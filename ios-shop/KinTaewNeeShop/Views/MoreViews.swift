@@ -499,6 +499,7 @@ struct DeliveriesView: View {
                     try? await Task.sleep(nanoseconds: 10_000_000_000)
                 }
             }
+            .onShopLive { await list.load() }
             .onChange(of: list.data?.jobs) { _, jobs in 
                 guard let jobs else { return }
                 JobsLive.shared.apply(jobs)

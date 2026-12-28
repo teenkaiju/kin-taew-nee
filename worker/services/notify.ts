@@ -86,7 +86,7 @@ export function statusNote(status: string, code: string, orderId: string, reason
   const m: Record<string, [string, string, string, string]> = {
     preparing: ["ร้านรับออเดอร์แล้ว", "Order accepted", `#${code} ร้านยืนยันเงินเข้าแล้ว กำลังทำอาหาร`, `#${code} payment confirmed, the shop is cooking`],
     ready: ["อาหารพร้อมแล้ว 🍽️", "Your food is ready 🍽️", `#${code} มารับที่ร้านได้เลย`, `#${code} is ready for pickup`],
-    delivering: ["ร้านกำลังไปส่ง 🛵", "On the way 🛵", `#${code} ร้านออกไปส่งแล้ว`, `#${code} is out for delivery`],
+    delivering: ["ร้านกำลังไปส่ง", "On the way", `#${code} ร้านออกไปส่งแล้ว`, `#${code} is out for delivery`],
     delivered: ["ส่งถึงแล้ว", "Delivered", `#${code} ส่งถึงจุดส่งแล้ว`, `#${code} has arrived`],
     served: ["เสิร์ฟแล้ว", "Served", `#${code} เสิร์ฟที่โต๊ะแล้ว`, `#${code} has been served`],
     rejected: [

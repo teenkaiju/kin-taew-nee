@@ -99,7 +99,14 @@ struct ChatView: View {
         }.map(\.element)
     }
 
-    private static let quickReplies = ["ถึงหน้าร้านแล้ว", "ขอบคุณ", "อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม"]
+    /// ข้อความด่วนตามวิธีรับ (ชุดเดียวกับ ChatPanel.tsx) · ร้านส่ง: ลูกค้ารออยู่ที่ห้อง ไม่ได้มาหน้าร้าน
+    private var quickReplies: [String] {
+        switch info?.method {
+        case "delivery": ["ลงไปรับแล้ว", "วางหน้าห้องได้เลย", "รอแป๊บนึง", "ขอบคุณ", "ขอช้อนส้อม"]
+        case "dinein": ["ขอน้ำเปล่า", "ขอช้อนส้อม", "ขอไม่ใส่ผัก", "ขอบคุณ"]
+        default: ["ถึงหน้าร้านแล้ว", "ขอบคุณ", "อีก 5 นาทีถึง", "ขอไม่ใส่ผัก", "ขอช้อนส้อม"]
+        }
+    }
 
     /// เบอร์ร้าน (แชทไม่ส่งมา ดึงจากออเดอร์ครั้งเดียว)
     @State private var phone: URL?
@@ -379,7 +386,7 @@ struct ChatView: View {
                     bubble(m)
                     if !joined {
                         HStack(spacing: 6) {
-                            Text((m.mine || pushed ? "" : "ร้าน · ") + clock(m.createdAt)).foregroundStyle(Theme.muted)
+                            Text((m.mine || (pushed && m.by?.role != "courier") ? "" : "\(m.who) · ") + clock(m.createdAt)).foregroundStyle(Theme.muted)
                             if let mark { Receipt(read: mark) }
                         }
                         .font(.kCaption)
@@ -401,7 +408,7 @@ struct ChatView: View {
     /// ข้อความถัดไปเป็นของคนเดียวกันในนาทีเดียวกัน = ไม่ต้องโชว์เวลาซ้ำ
     private func isJoined(_ list: [Item], _ i: Int, _ marks: [String: Bool]) -> Bool {
         guard case .msg(let a) = list[i], a.kind != "extra_update", marks[a.id] == nil, i + 1 < list.count, case .msg(let b) = list[i + 1], b.kind != "extra_update" else { return false }
-        return sameGroup(a.mine, a.createdAt, b.mine, b.createdAt)
+        return sameGroup(a.mine, a.createdAt, b.mine, b.createdAt) && a.who == b.who
     }
 
     @ViewBuilder
@@ -415,6 +422,7 @@ struct ChatView: View {
         case "order": OrderCardBubble(meta: m.meta)
         case "arrived": ArrivedCardBubble(meta: m.meta)
         case "pickup": PickupCardBubble(meta: m.meta)
+        case "problem": ProblemCardBubble(message: m)
         case "swap": SwapCardBubble(meta: m.meta, orderStatus: info?.status ?? "", busy: swapping) { yes in Task { await answerSwap(m.id, yes) } }
         case "extra":
             if let ex = extras.first(where: { $0.id == m.meta?.extraId }) {
@@ -536,7 +544,7 @@ struct ChatView: View {
             if open && !blocked && deletesAt == nil {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        ForEach(Self.quickReplies, id: \.self) { q in
+                        ForEach(quickReplies, id: \.self) { q in
                             Button(q) { Task { await sendText(q) } }
                                 .font(.kSubheadline)
                                 .padding(.horizontal, 16).frame(height: 40)
@@ -679,7 +687,7 @@ struct ChatView: View {
     }
 
     private func load() async {
-        guard let r = try? await APIClient.shared.get("/orders/\(orderId)/messages", as: ChatResponse.self) else { return }
+        guard let r = try? await APIClient.shared.get("/orders/\(orderId)/messages" + (info == nil ? "?open=1" : ""), as: ChatResponse.self) else { return }
         // ร้านตอบระหว่างเปิดห้องอยู่ = เสียงแชท (ครั้งแรกที่โหลดและแชทที่ปิดเสียงไว้ ไม่ดัง)
         if info != nil, r.muted != true, let peer = r.messages.last(where: { !$0.mine }), !messages.contains(where: { $0.id == peer.id }) {
             Sounds.shared.play(.chat)
@@ -943,6 +951,28 @@ struct PickupCardBubble: View {
 }
 
 /// ร้านเสนอเมนูราคาเท่ากันแทนของที่หมด ลูกค้าตอบเอง
+/// แจ้งปัญหา: เรื่องอะไร และตอนนี้ถึงขั้นไหน
+struct ProblemCardBubble: View {
+    let message: ChatMessage
+    private var lines: [String] { message.body.split(separator: "\n", maxSplits: 1).map(String.init) }
+    private var state: (String, Color) {
+        switch message.meta?.status ?? "open" {
+        case "closed": ("จบแล้ว", Theme.ok)
+        case "escalated", "following": ("แอดมินช่วยดูอยู่", Theme.brand)
+        default: message.meta?.replied == true ? ("ร้านตอบแล้ว", Theme.brand) : ("รอร้านตอบ", Theme.muted)
+        }
+    }
+
+    var body: some View {
+        CardShell(title: "แจ้งปัญหา", icon: "exclamationmark.bubble") {
+            Text(message.meta?.title ?? (lines.first ?? "").replacingOccurrences(of: "แจ้งปัญหา: ", with: "")).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            let note = message.meta?.note ?? (lines.count > 1 ? lines[1] : "")
+            if !note.isEmpty { Text(note).font(.kSubheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+            Text(state.0).font(.kCaption.weight(.semibold)).foregroundStyle(state.1)
+        }
+    }
+}
+
 struct SwapCardBubble: View {
     let meta: ChatMessage.Meta?
     let orderStatus: String
@@ -960,6 +990,7 @@ struct SwapCardBubble: View {
                 if state == "accepted" { Text("ตกลงแล้ว").font(.kCaption.weight(.semibold)).foregroundStyle(Theme.ok) }
                 else if state == "rejected" { Text("ไม่เปลี่ยน").font(.kCaption.weight(.semibold)).foregroundStyle(Theme.muted) }
                 else if open { Text("รอคุณตอบ").font(.kCaption.weight(.semibold)).foregroundStyle(Theme.brand) }
+                else { Text("หมดเวลาตอบ").font(.kCaption.weight(.semibold)).foregroundStyle(Theme.muted) }
             }
             if open {
                 Button("ตกลงเปลี่ยน") { answer(true) }.buttonStyle(PrimaryButtonStyle(orange: true)).disabled(busy)
@@ -1007,6 +1038,7 @@ struct ExtraCardBubble: View {
             if mine && (extra.status == "pending" || extra.status == "accepted") {
                 Button("ยกเลิกคำขอ", role: .destructive) { act(.cancel) }.font(.kSubheadline)
             }
+            if extra.ended == true { Text("ออเดอร์จบก่อนตกลงกัน ไม่ต้องจ่ายเพิ่ม").font(.kCaption).foregroundStyle(Theme.muted) }
             if extra.status == "paid" {
                 Label("ร้านได้รับเงินส่วนเพิ่มแล้ว", systemImage: "checkmark.circle.fill").font(.kCaption).foregroundStyle(Theme.ok)
             }
