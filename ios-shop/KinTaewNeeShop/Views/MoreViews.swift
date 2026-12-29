@@ -297,52 +297,70 @@ struct ProblemsPage: View {
 struct ReviewsPage: View {
     @StateObject private var list = Loader<ReviewsResponse>("/shop/reviews")
     @State private var draft: [String: String] = [:]
+    /// nil = ยังไม่ได้เลือกเอง: มีที่ยังไม่ตอบให้ขึ้นก่อน
+    @State private var tab: String?
 
     var body: some View {
         Page(title: "รีวิวจากลูกค้า", refresh: { await list.load() }) {
-            if let d = list.data {
-                if let r = d.rating {
-                    HStack(spacing: 8) {
-                        Text(String(format: "%.1f", r)).font(.kTitle)
-                        Stars(value: r, size: 20)
-                        Text("\(d.ratingCount ?? 0) รีวิว").hint()
-                    }
-                }
-                ErrorBanner(message: list.error)
-                if d.reviews.isEmpty { EmptyNote(text: "ยังไม่มีรีวิว ลูกค้ารีวิวได้หลังได้รับอาหาร") }
-                ForEach(d.reviews, id: \.orderId) { r in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Stars(value: Double(r.rating))
-                            Spacer()
-                            Text("\(r.name ?? "ลูกค้า") · #\(r.code ?? "") · \(BKK.day(r.createdAt))").font(.kCaption).foregroundStyle(Theme.muted)
-                        }
-                        ReviewTags(tags: r.tagLabels)
-                        if let b = r.body, !b.isEmpty { Text(b).font(.kBody) } else if r.tagLabels.isEmpty { Text("ไม่มีข้อความ").hint() }
-                        if let a = r.reply, !a.isEmpty {
-                            Text("**ร้านตอบ:** \(a)").font(.kSubheadline).padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 10))
-                        } else if d.canReply != false {
-                            HStack(alignment: .bottom, spacing: 8) {
-                                TextField("ตอบลูกค้า (ทุกคนเห็น)", text: text(r.orderId), axis: .vertical).font(.kBody).lineLimit(1...4)
-                                    .padding(.horizontal, 12).padding(.vertical, 10).background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 10))
-                                Button("ตอบ") { reply(r.orderId) }
-                                    .buttonStyle(SecondaryButtonStyle(full: false))
-                                    .disabled(list.busy || (draft[r.orderId] ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
-                            }
-                        }
-                        if let a = r.teamReply, !a.isEmpty {
-                            Text("**ทีมงานกินแถวนี้ตอบ:** \(a)").font(.kSubheadline).padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 10))
-                        }
-                        ReviewFlag(orderId: r.orderId, name: r.name ?? "ลูกค้า")
-                    }
-                    .card()
-                }
-                Text("ลูกค้ารีวิวได้หลังได้รับอาหาร ภายใน 7 วัน · 1 ออเดอร์ 1 รีวิว · ร้านตอบได้ 1 ครั้ง").hint()
-            } else {
-                LoadingOrError(error: list.error) { await list.load() }
-            }
+            if let d = list.data { content(d) } else { LoadingOrError(error: list.error) { await list.load() } }
         }
         .task { await list.load() }
+    }
+
+    @ViewBuilder
+    private func content(_ d: ReviewsResponse) -> some View {
+        let canReply = d.canReply != false
+        let waiting = canReply ? d.reviews.filter { ($0.reply ?? "").isEmpty } : []
+        let show = tab ?? (waiting.isEmpty ? "all" : "todo")
+        VStack(alignment: .leading, spacing: 12) {
+            if let r = d.rating {
+                HStack(spacing: 8) {
+                    Text(String(format: "%.1f", r)).font(.kTitle)
+                    Stars(value: r, size: 20)
+                    Text("\(d.ratingCount ?? 0) รีวิว").hint()
+                }
+            }
+            if canReply, !d.reviews.isEmpty {
+                PhoneSegs(options: [("todo", "ยังไม่ตอบ \(waiting.count)"), ("all", "ทั้งหมด \(d.reviews.count)")], value: Binding(get: { show }, set: { tab = $0 }))
+            }
+            Text("ลูกค้ารีวิวได้หลังได้รับอาหาร ภายใน 7 วัน · 1 ออเดอร์ 1 รีวิว · ร้านตอบได้ 1 ครั้ง").hint()
+        }
+        ErrorBanner(message: list.error)
+        if d.reviews.isEmpty { EmptyNote(text: "ยังไม่มีรีวิว ลูกค้ารีวิวได้หลังได้รับอาหาร") }
+        if show == "todo", waiting.isEmpty { EmptyNote(text: "ตอบครบทุกรีวิวแล้ว") }
+        ForEach(show == "todo" ? waiting : d.reviews, id: \.orderId) { r in review(r, canReply: canReply) }
+    }
+
+    private func review(_ r: ReviewsResponse.Review, canReply: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Stars(value: Double(r.rating))
+                Spacer()
+                Text("\(r.name ?? "ลูกค้า") · #\(r.code ?? "") · \(BKK.day(r.createdAt))").font(.kCaption).foregroundStyle(Theme.muted)
+            }
+            ReviewTags(tags: r.tagLabels)
+            if let b = r.body, !b.isEmpty { Text(b).font(.kBody) } else if r.tagLabels.isEmpty { Text("ไม่มีข้อความ").hint() }
+            if let a = r.reply, !a.isEmpty { answer("ร้านตอบ", a) } else if canReply { replyBox(r) }
+            if let a = r.teamReply, !a.isEmpty { answer("ทีมงานกินแถวนี้ตอบ", a) }
+            ReviewFlag(orderId: r.orderId, name: r.name ?? "ลูกค้า")
+        }
+        .card()
+    }
+
+    private func answer(_ who: String, _ text: String) -> some View {
+        Text("**\(who):** \(text)").font(.kSubheadline).padding(10).frame(maxWidth: .infinity, alignment: .leading).background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    @ViewBuilder
+    private func replyBox(_ r: ReviewsResponse.Review) -> some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField("ตอบลูกค้า (ทุกคนเห็น)", text: text(r.orderId), axis: .vertical).font(.kBody).lineLimit(1...4)
+                .padding(.horizontal, 12).padding(.vertical, 10).background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 10))
+            Button("ตอบ") { reply(r.orderId) }
+                .buttonStyle(SecondaryButtonStyle(full: false))
+                .disabled(list.busy || (draft[r.orderId] ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        QuickReplies(rating: r.rating, text: text(r.orderId))
     }
 
     private func text(_ id: String) -> Binding<String> {

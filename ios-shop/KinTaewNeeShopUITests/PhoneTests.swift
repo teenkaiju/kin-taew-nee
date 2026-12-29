@@ -117,7 +117,7 @@ final class PhoneTests: XCTestCase {
         for (name, page, text) in [
             ("10-chats", "chat", "แอดมินกินแถวนี้"), ("11-room", "?chat=ci-o2", "#A102"), ("12-menu", "menu", "เพิ่มเมนู"), ("13-more", "more", "รายงานยอดขาย"),
             ("14-report", "report", "ขายดีวันนี้"), ("15-reviews", "reviews", "รอร้านตอบ"), ("16-staff", "staff", "เชิญคนใหม่"), ("17-setup", "settings", "วิธีรับ"),
-            ("21-delete", "delete", "จะปิดถาวร"), ("22-blocked", "blocked", "ออเดอร์ที่ค้างอยู่ยังทำต่อ"),
+            ("17a-ready", "ready", "เสียงเตือน"), ("17b-practice", "practice", "ขั้น 1 จาก 4"), ("17c-poster", "poster", "ข้อความบนป้าย"), ("21-delete", "delete", "จะปิดถาวร"), ("22-blocked", "blocked", "ออเดอร์ที่ค้างอยู่ยังทำต่อ"),
         ] {
             open(page)
             see(text)
@@ -146,6 +146,17 @@ final class PhoneTests: XCTestCase {
         tap(button("ข้อมูลร้าน"), "ข้อมูลร้าน")
         see("บันทึก")
         shot("20-shop-form")
+    }
+
+    /// ซ้อมรับออเดอร์ครบ 4 ขั้นด้วยปุ่มเดียวกับของจริง
+    func test2Practice() {
+        open("practice")
+        for (i, b) in ["ตรวจสลิป", "รับ เริ่มทำ", "เรียกลูกค้า", "รับแล้ว"].enumerated() {
+            see("ขั้น \(i + 1) จาก 4")
+            tap(app.buttons[b].firstMatch, b)
+        }
+        see("ซ้อมครบแล้ว")
+        shot("17d-practice-done")
     }
 
     /// กฎสโตร์: แจ้งลูกค้าให้ทีมงานจากห้องแชท
@@ -315,6 +326,12 @@ final class PhoneTests: XCTestCase {
         see("จนกว่าจะกดเปิดเอง")
         shot("31-status-paused")
         tap(app.buttons["เปิดรับออเดอร์"], "เปิดรับออเดอร์บนแถบเตือน")
+        // เครื่องจำลองเสียงเบาหรือปิดอยู่: ผ่านหน้าเช็กก่อนเปิดร้าน
+        if app.buttons["เปิดร้านเลย"].waitForExistence(timeout: 4) {
+            shot("31a-ready")
+            app.buttons["เปิดร้านเลย"].tap()
+            usleep(700_000)
+        }
         XCTAssertTrue(app.buttons["shop-status"].label.contains("เปิดรับ") || app.buttons["shop-status"].label.contains("ปิดร้าน"), "กดเปิดแล้วยังขึ้นปิดชั่วคราว")
         tap(app.buttons["tab-แจ้งเตือน"], "แท็บแจ้งเตือน")
         see("เก็บไว้ 30 วัน")

@@ -1,28 +1,59 @@
 /* เปิดเว็บพอดีตอนกำลังอัปเดต: เครื่องอาจได้ไฟล์ผิดแล้วจำไว้นาน (ไฟล์ใน /assets/ เก็บในเครื่อง 1 ปี) หน้าจึงเปิดไม่ได้ทุกครั้ง
- * → โหลดไฟล์ที่พลาดใหม่ทับของเดิม แล้วเปิดหน้าใหม่ให้เอง · ไม่เกิน 1 ครั้งต่อนาที กันวนซ้ำ */
+ * → โหลดไฟล์ที่พลาดใหม่ทับของเดิม แล้วเปิดหน้าใหม่ให้เอง
+ * ไฟล์ใหม่ใช้เวลาหลายวินาทีกว่าจะไปถึงทุกที่ → ยังไม่มาก็รอนานขึ้นทีละนิดแล้วลองใหม่ (2 4 8 … ไม่เกิน 20 วินาที) · ครบ 8 ครั้งหยุด กันวนไม่จบ */
 (function () {
   var KEY = "ktn_recover_at";
+  var MAX = 8;
   var busy = false;
+  /** ครั้งที่เท่าไร · เปิดได้ปกติเกิน 3 นาทีแล้วเริ่มนับใหม่ */
+  function count() {
+    var v = String(sessionStorage.getItem(KEY) || "").split(" ");
+    return Date.now() - Number(v[0] || 0) < 180000 ? Number(v[1] || 1) : 0;
+  }
+  function tell(text) {
+    var root = document.getElementById("root");
+    if (!root || root.firstChild) return;
+    var p = document.createElement("p");
+    p.setAttribute("role", "status");
+    p.style.cssText = "margin:40vh 24px 0;text-align:center;font:16px/1.6 system-ui,sans-serif;color:#374151";
+    p.textContent = text;
+    root.appendChild(p);
+  }
+  /** ข้อความแทนหน้าขาว · สคริปต์นี้มาก่อน <body> จึงอาจต้องรอหน้า */
+  function say(text) {
+    if (document.readyState !== "loading") return tell(text);
+    addEventListener("DOMContentLoaded", function () {
+      tell(text);
+    });
+  }
   function recover(url) {
     if (busy || !navigator.onLine) return;
+    var n;
     try {
-      if (Date.now() - Number(sessionStorage.getItem(KEY) || 0) < 60000) return;
-      sessionStorage.setItem(KEY, String(Date.now()));
+      n = count();
+      if (n >= MAX) return say("เปิดหน้าเว็บไม่ได้ ลองรีเฟรชอีกครั้ง · Please refresh the page");
+      sessionStorage.setItem(KEY, Date.now() + " " + (n + 1));
     } catch (e) {
       return;
     }
     busy = true;
-    var urls = {};
-    if (url) urls[url] = 1;
-    performance.getEntriesByType("resource").forEach(function (r) {
-      if (r.name.indexOf(location.origin + "/assets/") === 0 && /\.(js|css)$/.test(r.name)) urls[r.name] = 1;
-    });
-    var all = Object.keys(urls).map(function (u) {
-      return fetch(u, { cache: "reload" }).catch(function () {});
-    });
-    Promise.all(all).then(function () {
-      location.reload();
-    });
+    if (n) say("กำลังอัปเดตเว็บ รอสักครู่ · Updating, one moment");
+    setTimeout(
+      function () {
+        var urls = {};
+        if (url) urls[url] = 1;
+        performance.getEntriesByType("resource").forEach(function (r) {
+          if (r.name.indexOf(location.origin + "/assets/") === 0 && /\.(js|css)$/.test(r.name)) urls[r.name] = 1;
+        });
+        var all = Object.keys(urls).map(function (u) {
+          return fetch(u, { cache: "reload" }).catch(function () {});
+        });
+        Promise.all(all).then(function () {
+          location.reload();
+        });
+      },
+      n ? Math.min(20000, 1000 * Math.pow(2, n)) : 0
+    );
   }
   // ไฟล์หลัก (script / stylesheet ใน index.html) โหลดไม่ได้
   addEventListener(

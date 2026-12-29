@@ -72,6 +72,7 @@ const pages = {
   AccountLinkedPage: () => import("@/features/customer/pages/AccountLinkedPage.tsx"),
   AccountBlockedPage: () => import("@/features/customer/pages/AccountBlockedPage.tsx"),
   ProblemPage: () => import("@/features/customer/pages/ProblemPage.tsx"),
+  ScanPage: () => import("@/features/customer/pages/ScanPage.tsx"),
 };
 /** ออเดอร์บนจอกว้าง (รายการ | สถานะ | แชท) โหลดเมื่อใช้ */
 const WideOrders = lazy(() => import("@/features/customer/wide/WideOrders.tsx"));
@@ -106,6 +107,7 @@ const AccountNotifyPage = lazy(pages.AccountNotifyPage);
 const AccountLinkedPage = lazy(pages.AccountLinkedPage);
 const AccountBlockedPage = lazy(pages.AccountBlockedPage);
 const ProblemPage = lazy(pages.ProblemPage);
+const ScanPage = lazy(pages.ScanPage);
 
 /** ทีละหน้าต่อช่วงว่าง 1 ครั้ง: โหลดพร้อมกันทั้งหมดทำให้เลื่อนกระตุกช่วงแรกหลังเปิดเว็บ */
 function preloadPages() {
@@ -236,7 +238,7 @@ function Gate({ path }: { path: string }) {
 }
 
 /** หน้าที่ดูได้โดยไม่ต้องรู้ว่าใครเข้าสู่ระบบ (มีข้อมูลที่จำไว้ หรือบอกเรื่องเน็ตเอง) */
-const OPEN_PAGES = /^\/($|s\/|search|spin|privacy|terms)/;
+const OPEN_PAGES = /^\/($|s\/|search|spin|scan|privacy|terms)/;
 
 function Routes({ path }: { path: string }) {
   const { me, offline, reload } = useSession();
@@ -271,6 +273,7 @@ function Routes({ path }: { path: string }) {
   if ((m = match("/chat/:id", path))) return <ChatRoomPage orderId={m.id} />;
   if (path === "/search") return <SearchPage />;
   if (path === "/spin") return <SpinPage />;
+  if (path === "/scan") return <ScanPage />;
   if ((m = match("/s/:id/checkout", path))) return <CheckoutPage shopId={m.id} />;
   if ((m = match("/s/:id/ask", path))) return <AskPage shopId={m.id} />;
   if ((m = match("/s/:id/promos", path))) return <PromosPage shopId={m.id} />;

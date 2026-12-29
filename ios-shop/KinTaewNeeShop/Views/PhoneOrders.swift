@@ -284,6 +284,7 @@ struct StatusDot: View {
 struct StatusSheet: View {
     let now: Int
     @EnvironmentObject private var store: ShopStore
+    @EnvironmentObject private var router: Router
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -292,7 +293,7 @@ struct StatusSheet: View {
                 VStack(alignment: .leading, spacing: 0) {
                     if store.isOwner {
                         if !shop.isOpen {
-                            row("lock.open", shop.isPaused ? "เปิดรับออเดอร์" : "เปิดร้าน", shop.canOpen(now) ? nil : "ตอนนี้อยู่นอกเวลาที่ตั้งไว้") { await store.setOpen("open") }
+                            row("lock.open", shop.isPaused ? "เปิดรับออเดอร์" : "เปิดร้าน", shop.canOpen(now) ? nil : "ตอนนี้อยู่นอกเวลาที่ตั้งไว้") { await store.openShop(router) }
                                 .disabled(!shop.canOpen(now)).opacity(shop.canOpen(now) ? 1 : 0.5)
                         } else {
                             row("pause.circle", "ปิดรับออเดอร์ชั่วคราว", "ปิดจนกว่าคุณจะกดเปิดเอง ออเดอร์ที่รับไว้แล้วทำต่อได้") { await store.setOpen("paused") }

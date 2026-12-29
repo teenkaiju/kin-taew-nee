@@ -1,0 +1,312 @@
+/* หน้าเครื่องมือของร้าน: เช็กก่อนเปิดร้าน ซ้อมรับออเดอร์ โปสเตอร์ พนักงาน รีวิว */
+.sa-ready-sum {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+.sa-ready-sum .ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 26px;
+  background: var(--sa-fill);
+}
+.sa-ready-sum .ic.ok,
+.sa-ready-row .ic.ok {
+  background: #dcfce7;
+  color: #166534;
+}
+.sa-ready-sum .ic.warn,
+.sa-ready-row .ic.warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+.sa-ready-sum .txt,
+.sa-ready-row .txt,
+.sa-people .txt,
+.sa-can .txt,
+.sa-score .txt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.sa-ready-sum .txt strong {
+  font-size: 20px;
+}
+.sa-ready-sum .txt span,
+.sa-ready-row .txt span {
+  color: var(--sa-muted);
+  font-size: 14px;
+}
+.sa-ready-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  padding: 10px 0;
+}
+.sa-ready-row + .sa-ready-row,
+.sa-people li + li,
+.sa-can + .sa-can {
+  border-top: 1px solid var(--sa-hair);
+}
+.sa-ready-row .ic,
+.sa-can .ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  background: var(--sa-fill);
+}
+.sa-ready-row .txt strong {
+  font-size: 16px;
+}
+.sa-ready-tick {
+  flex: none;
+  color: #15803d;
+}
+/* ปุ่มท้ายหน้า */
+.sa-ready-go {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sa-ready-go > * {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 8px;
+  min-height: 52px;
+  border-radius: 15px;
+  text-decoration: none;
+}
+.sa-ready-go.two {
+  flex-direction: row;
+}
+.sa-ready-go.two > * {
+  flex: 1 1 0;
+}
+/* ซ้อม */
+.sa-note.info {
+  align-items: center;
+  background: #1e4f8f;
+  color: #fff;
+}
+.sa-note.info > span {
+  flex: 1;
+}
+.sa-steps {
+  display: flex;
+  gap: 6px;
+}
+.sa-steps i {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--sa-dim);
+}
+.sa-steps i.on {
+  background: var(--brand);
+}
+.sa .sa-practice h1:not(.sr-only) {
+  font-size: 22px;
+}
+.sa-practice .sa-oc {
+  box-shadow: 0 0 0 1px var(--sa-hair);
+}
+.sa-fakeslip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px;
+  border-radius: 14px;
+  background: #eef2f7;
+  color: var(--sa-muted);
+  font-size: 14px;
+}
+.sa-fakeslip .ok {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 24px;
+  border-radius: 12px;
+  background: #166534;
+  color: #fff;
+}
+.sa-fakeslip strong {
+  color: var(--sa-ink);
+  font-size: 28px;
+  line-height: 1.3;
+}
+/* โปสเตอร์ */
+.pp-print {
+  display: none;
+}
+.pp-paper {
+  display: block;
+  align-self: center;
+  width: min(100%, 300px);
+  height: auto;
+  border-radius: 12px;
+  box-shadow: 0 4px 18px rgb(0 0 0 / 0.14);
+}
+.pp-paper.social {
+  width: min(100%, 340px);
+}
+.pp-words {
+  margin: 0;
+  min-width: 0;
+}
+.pp-words legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.pp-words label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 14px;
+  border: 1px solid var(--sa-dim);
+  border-radius: 14px;
+  cursor: pointer;
+}
+.pp-words label.on {
+  border-color: var(--brand);
+  background: var(--brand-tint);
+}
+.pp-words input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--brand);
+}
+.pp-words .txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pp-words .txt span {
+  color: var(--sa-muted);
+  font-size: 13px;
+}
+/* พนักงาน */
+.sa-people li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  padding: 10px 0;
+}
+.sa-face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 22px;
+  background: var(--sa-shop);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 600;
+}
+.sa-people .txt strong {
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
+.sa-people .txt > span {
+  font-size: 13px;
+}
+.sa-people .txt > span:not(.sa-online) {
+  color: var(--sa-muted);
+  overflow-wrap: anywhere;
+}
+.sa-people .txt .mail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sa-people .shop-role {
+  flex: none;
+  padding: 5px 11px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sa-can {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+}
+.sa-can .txt span {
+  color: var(--sa-muted);
+  font-size: 14px;
+}
+/* รีวิว */
+.sa-score {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.sa-score > strong {
+  font-size: 40px;
+  line-height: 1.1;
+}
+.shop-reviews .say {
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.shop-reviews .answer {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--sa-bg);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.shop-reviews .sv2-chips button {
+  min-height: 44px;
+}
+.shop-reviews .sa-go {
+  flex: none;
+  min-height: 48px;
+}
+/* พิมพ์ QR โต๊ะ: เหลือแต่ป้าย */
+@media print {
+  .sa:has(.tq-page) :is(.sa-head, .sa-back, .sa-top, .sa-pane, .sa-note, .sa-bar) {
+    display: none !important;
+  }
+  .sa:has(.tq-page),
+  .sa:has(.tq-page) :is(.sa-mmain, .sa-main, .sa-split) {
+    display: block;
+    min-height: 0;
+    padding: 0 !important;
+    background: #fff;
+  }
+  /* โปสเตอร์: รูปเดียวเต็มแผ่น (PosterPage วางไว้นอกแอปตอนกดพิมพ์) */
+  body:has(> .pp-print) > :not(.pp-print) {
+    display: none !important;
+  }
+  .pp-print {
+    display: block;
+    max-width: 100%;
+    max-height: 270mm;
+    margin: 0 auto;
+    print-color-adjust: exact;
+  }
+}

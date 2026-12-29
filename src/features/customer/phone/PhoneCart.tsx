@@ -155,6 +155,9 @@ export default function PhoneCart({ f }: { f: Checkout }) {
                   placeholder={t("เลขโต๊ะ หรือเวลาที่จะไปถึง")}
                   aria-label={t("เลขโต๊ะ หรือเวลาที่จะไปถึง")}
                 />
+                <Link href="/scan" className="ph-round" aria-label={t("สแกน QR บนโต๊ะ")}>
+                  <PhIcon name="qr" size={22} />
+                </Link>
               </Field>
               {noteField}
             </>

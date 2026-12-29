@@ -20,6 +20,7 @@ import { closureWhat } from "@/lib/closure-text.ts";
 import { type DeliveryConfig } from "@/lib/delivery-text.ts";
 import { useFavoriteMenus, useFavorites } from "@/lib/favorites.ts";
 import { FavButton } from "@/features/customer/components/FavButton.tsx";
+import { QrWelcome, markQrWelcome, qrWelcomeSeen } from "@/features/customer/components/QrWelcome.tsx";
 import { Icon } from "@/features/customer/components/kit.tsx";
 import { flyDot, replay, SkeletonList, toast, usePrevious } from "@/lib/motion.tsx";
 import { PromoCards, cartLines, type Deal, type PublicPromo } from "@/features/customer/promo-view.tsx";
@@ -100,6 +101,9 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   const favs = useFavorites();
   const favMenus = useFavoriteMenus();
   const wide = useWide();
+  const { me, offline } = useSession();
+  // มาจากการสแกน QR (โต๊ะ ?table= หรือป้ายร้าน ?qr=1) และเครื่องนี้ยังไม่เคยเห็นวิธีสั่ง
+  const [greet, setGreet] = useState(() => /[?&](table|qr)=/.test(location.search) && !qrWelcomeSeen());
 
   const [round, setRound] = useState(0);
   useEffect(() => {
@@ -122,12 +126,13 @@ export default function ShopPage({ shopId }: { shopId: string }) {
   useEffect(() => {
     if (!data || !fresh) return;
     const params = new URLSearchParams(location.search);
-    if (!params.has("table")) return;
+    if (!params.has("table") && !params.has("qr")) return;
     const label = tableFromSearch(location.search);
     if (label && data.shop.methods.dinein) scanTable(shopId, label);
     if (label) setScan({ label, dinein: data.shop.methods.dinein });
     // ลบ ?table= ออกจากที่อยู่ กันรีเฟรช/แชร์ลิงก์แล้วนั่งโต๊ะซ้ำ
     params.delete("table");
+    params.delete("qr");
     const rest = params.toString();
     history.replaceState(history.state, "", location.pathname + (rest ? `?${rest}` : "") + location.hash);
   }, [data, fresh, shopId]);
@@ -175,7 +180,8 @@ export default function ShopPage({ shopId }: { shopId: string }) {
         </div>
       </div>
     );
-  if (!data) return <Opening shopId={shopId} />;
+  // มาจาก QR: รอรู้ก่อนว่ามีบัญชีแล้วไหม (มีแล้ว = รู้วิธีสั่ง เข้าเมนูเลย)
+  if (!data || (greet && !wide && !me && !offline)) return <Opening shopId={shopId} />;
   const { shop, categories, items } = data;
   const promos = data.promos ?? [];
   const deals = data.deals ?? {};
@@ -205,6 +211,26 @@ export default function ShopPage({ shopId }: { shopId: string }) {
         />
       </Suspense>
     );
+
+  if (greet && !me?.user) {
+    const enter = () => {
+      markQrWelcome();
+      setGreet(false);
+      scrollTo(0, 0);
+    };
+    return (
+      <QrWelcome
+        data={data}
+        table={seatedLabel}
+        onMenu={enter}
+        onAdd={(it) => {
+          enter();
+          if (hasOpts(it)) setOpen(it);
+          else add(it.id, 1);
+        }}
+      />
+    );
+  }
 
   /** ที่ตั้ง เวลาเปิด และรีวิว ท้ายหน้า */
   const about = (

@@ -73,3 +73,30 @@ export function customerOriginFrom(here: string): string {
 export function tableQrUrl(customerOrigin: string, shopId: string, label: string): string {
   return `${customerOrigin}/s/${encodeURIComponent(shopId)}?table=${encodeURIComponent(label)}`;
 }
+
+/** ลิงก์ใน QR บนโปสเตอร์ของร้าน (ไม่ใช่ของโต๊ะไหน) · qr=1 = รู้ว่ามาจากการสแกน */
+export function shopQrUrl(customerOrigin: string, shopId: string): string {
+  return `${customerOrigin}/s/${encodeURIComponent(shopId)}?qr=1`;
+}
+
+/**
+ * ข้อความที่สแกนได้ → ร้าน (และโต๊ะ) · ไม่ใช่ลิงก์หน้าร้านของเรา = null (ห้ามเปิดลิงก์อื่น)
+ * here = ที่อยู่เว็บที่เปิดอยู่ (เครื่องตัวเองไม่อยู่ในรายชื่อเว็บจริง)
+ */
+export function parseShopQr(text: string, here: string): { shopId: string; table: string | null } | null {
+  let url: URL;
+  try {
+    url = new URL(text.trim());
+  } catch {
+    return null;
+  }
+  if (url.origin !== here && !(url.protocol === "https:" && siteOfOrigin(url.origin) === "customer")) return null;
+  const m = /^\/s\/([^/]+)\/?$/.exec(url.pathname);
+  if (!m || url.username || url.password) return null;
+  try {
+    const shopId = decodeURIComponent(m[1]);
+    return /^[\w-]{1,64}$/.test(shopId) ? { shopId, table: tableFromSearch(url.search) } : null;
+  } catch {
+    return null;
+  }
+}

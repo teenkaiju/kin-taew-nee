@@ -6,6 +6,8 @@ enum Route: Hashable {
     case promos, codes
     case report, payback, tokens, ads
     case staff, settings, holidays, tables
+    /// เช็กเครื่องก่อนเปิดร้าน · ซ้อมรับออเดอร์ · โปสเตอร์ (ReadyViews.swift PosterView.swift)
+    case ready, practice, poster
     case support, chatSettings
     case chat(String)
     /// ลูกค้าถามก่อนสั่ง
@@ -110,6 +112,9 @@ final class Router: ObservableObject {
         case "settings": go(.settings)
         case "holidays": go(.holidays)
         case "tables": go(.tables)
+        case "ready": go(.ready)
+        case "practice": go(.practice)
+        case "poster": go(.poster)
         case "blocked": go(.blocked)
         case "delete": go(.deleteAccount)
         case "notifications": tab = .alerts; alerts = []
@@ -162,6 +167,9 @@ struct RoutePage: View {
         case .settings: SettingsPage()
         case .holidays: ClosuresPage()
         case .tables: TableQrPage()
+        case .ready: ReadyPage()
+        case .practice: PracticePage()
+        case .poster: PosterPage()
         case .support: SupportPage()
         case .chatSettings: ChatSettingsPage()
         case .chat(let id): ChatRoom(orderId: id)
