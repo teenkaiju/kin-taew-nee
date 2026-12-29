@@ -52,6 +52,13 @@ struct PhoneMore: View {
             row(.holidays, "calendar", "วันหยุดร้าน")
             PhoneLine()
             row(.tables, "qrcode", "พิมพ์ QR โต๊ะ")
+            PhoneLine()
+            row(.poster, "doc.richtext", "โปสเตอร์และ QR ร้าน")
+        }
+        PhoneGroup {
+            row(.ready, "speaker.wave.2", "เช็กก่อนเปิดร้าน")
+            PhoneLine()
+            row(.practice, "list.clipboard", "ซ้อมรับออเดอร์")
         }
         PhoneGroup {
             row(.refunds, "arrow.uturn.backward", "คืนเงินลูกค้าทั้งหมด")
@@ -614,39 +621,70 @@ struct ReviewTags: View {
     }
 }
 
+/// คำตอบสำเร็จรูป: แตะแล้วต่อท้ายข้อความที่พิมพ์ไว้ แก้ก่อนส่งได้
+struct QuickReplies: View {
+    let rating: Int
+    @Binding var text: String
+    var body: some View {
+        FlowLayout(spacing: 8) {
+            ForEach(rating >= 4 ? ["ขอบคุณมากนะ", "ไว้มาอีกนะ"] : ["ขอโทษด้วยนะ ร้านจะปรับให้ดีขึ้น", "ขอบคุณที่บอกนะ"], id: \.self) { q in
+                Chip(title: q) { text = [text.trimmingCharacters(in: .whitespacesAndNewlines), q].filter { !$0.isEmpty }.joined(separator: " ") }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("คำตอบสำเร็จรูป")
+    }
+}
+
 struct PhoneReviews: View {
     @StateObject private var list = Loader<ReviewsResponse>("/shop/reviews")
     @State private var writing: String?
     @State private var draft: [String: String] = [:]
+    /// nil = ยังไม่ได้เลือกเอง: มีที่ยังไม่ตอบให้ขึ้นก่อน
+    @State private var tab: String?
     @FocusState private var focus: Bool
 
     var body: some View {
         PhoneScroll(refresh: { await list.load() }) {
-            if let d = list.data {
-                let left = d.reviews.filter { ($0.reply ?? "").isEmpty }.count
-                if let r = d.rating {
-                    PhoneCard {
-                        HStack(spacing: 14) {
-                            Text(String(format: "%.1f", r)).font(.b(44, .bold))
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text("\(d.ratingCount ?? 0) รีวิว").font(.b(15, .medium))
-                                if left > 0 { Text("รอร้านตอบ \(left)").font(.b(14, .bold)).foregroundStyle(Theme.brandDark) }
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-                ErrorBanner(message: list.error)
-                if d.reviews.isEmpty { PintoEmpty(title: "ยังไม่มีรีวิว", sub: "ลูกค้ารีวิวได้หลังได้รับอาหาร") }
-                ForEach(d.reviews, id: \.orderId) { card($0) }
-                if !d.reviews.isEmpty { Text("ร้านตอบได้ 1 ครั้งต่อรีวิว ทุกคนเห็นคำตอบ").font(.b(13)).foregroundStyle(Theme.muted).padding(.horizontal, 4) }
-            } else { LoadingOrError(error: list.error) { await list.load() } }
+            if let d = list.data { content(d) } else { LoadingOrError(error: list.error) { await list.load() } }
         }
         .phonePage("รีวิว")
         .task { await list.load() }
     }
 
-    private func card(_ r: ReviewsResponse.Review) -> some View {
+    @ViewBuilder
+    private func content(_ d: ReviewsResponse) -> some View {
+        let canReply = d.canReply != false
+        let waiting = canReply ? d.reviews.filter { ($0.reply ?? "").isEmpty } : []
+        let show = tab ?? (waiting.isEmpty ? "all" : "todo")
+        if let r = d.rating { score(r, d.ratingCount ?? 0, waiting.count) }
+        ErrorBanner(message: list.error)
+        if d.reviews.isEmpty {
+            PintoEmpty(title: "ยังไม่มีรีวิว", sub: "ลูกค้ารีวิวได้หลังได้รับอาหาร")
+        } else {
+            if canReply {
+                PhoneSegs(options: [("todo", "ยังไม่ตอบ \(waiting.count)"), ("all", "ทั้งหมด \(d.reviews.count)")], value: Binding(get: { show }, set: { tab = $0 }))
+            }
+            if show == "todo", waiting.isEmpty { PintoEmpty(title: "ตอบครบทุกรีวิวแล้ว") }
+            ForEach(show == "todo" ? waiting : d.reviews, id: \.orderId) { r in card(r, canReply: canReply) }
+            Text("ร้านตอบได้ 1 ครั้งต่อรีวิว ทุกคนเห็นคำตอบ").font(.b(13)).foregroundStyle(Theme.muted).padding(.horizontal, 4)
+        }
+    }
+
+    private func score(_ rating: Double, _ count: Int, _ left: Int) -> some View {
+        PhoneCard {
+            HStack(spacing: 14) {
+                Text(String(format: "%.1f", rating)).font(.b(44, .bold))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("\(count) รีวิว").font(.b(15, .medium))
+                    if left > 0 { Text("รอร้านตอบ \(left)").font(.b(14, .bold)).foregroundStyle(Theme.brandDark) }
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func card(_ r: ReviewsResponse.Review, canReply: Bool) -> some View {
         PhoneCard {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -669,12 +707,13 @@ struct PhoneReviews: View {
             } else if writing == r.orderId {
                 TextField("ตอบลูกค้า ทุกคนเห็น", text: text(r.orderId), axis: .vertical).font(.b(16)).lineLimit(2...5).focused($focus)
                     .padding(.horizontal, 14).padding(.vertical, 12).background(Theme.bgSoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                QuickReplies(rating: r.rating, text: text(r.orderId))
                 HStack(spacing: 8) {
                     Button("ยกเลิก") { writing = nil }.buttonStyle(PhoneButtonStyle(look: .soft, height: 44, size: 15, radius: 22)).frame(width: 110)
                     ActButton(title: "ส่งคำตอบ", height: 44, size: 15, radius: 22) { await reply(r.orderId) } then: { await list.load() }
                         .disabled((draft[r.orderId] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-            } else {
+            } else if canReply {
                 Button("ตอบกลับ") {
                     withAnimation(Motion.move) { writing = r.orderId }
                     focus = true

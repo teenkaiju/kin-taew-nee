@@ -213,6 +213,7 @@ struct WideOrders: View {
 struct WideNotices: View {
     let now: Int
     @EnvironmentObject private var store: ShopStore
+    @EnvironmentObject private var router: Router
 
     var body: some View {
         if let shop = store.shop {
@@ -222,7 +223,7 @@ struct WideNotices: View {
             if !shop.isOpen {
                 let alert = shop.isPaused || shop.billClosed == true
                 bar(shop.billClosed == true ? "exclamationmark.octagon" : shop.isPaused ? "pause.circle" : "lock", shop.openWords + " ออเดอร์ที่รับไว้แล้วทำต่อได้", alert ? Theme.bad : Theme.ink, alert ? Theme.badBg : Theme.surface,
-                    store.isOwner && shop.canOpen(now) ? ("เปิดรับออเดอร์", { await store.setOpen("open") }) : nil)
+                    store.isOwner && shop.canOpen(now) ? ("เปิดรับออเดอร์", { await store.openShop(router) }) : nil)
             }
             if shop.busy(now) {
                 let extra = shop.extraMinutes(now)
