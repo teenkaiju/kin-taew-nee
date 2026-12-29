@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { fetchRecent } from "@/lib/recent.ts";
-import { compressChatPhoto } from "@/lib/image.ts";
 import { kcIcon } from "@/components/ChatPanel.tsx";
 import { Loading } from "@/components/ui.tsx";
 import { Glyph } from "@/features/shop/icons.tsx";
@@ -14,7 +13,17 @@ type Row = { id: string; code: string; customer_name: string; status: string; cr
 type Kind = "order" | "problem" | "setup" | "callback";
 const TIMES = ["โทรได้เลย", "ช่วงเช้า 9:00–12:00", "ช่วงบ่าย 13:00–17:00", "ช่วงเย็น 17:00–21:00"];
 
-export function AdminPanel({ topic, onSent, onError }: { topic?: string; onSent: () => void; onError: (m: string | null) => void }) {
+export function AdminPanel({
+  topic,
+  onSent,
+  onError,
+  onPhoto,
+}: {
+  topic?: string;
+  onSent: () => void;
+  onError: (m: string | null) => void;
+  onPhoto: (file: File) => void;
+}) {
   const [sheet, setSheet] = useState<Kind | null>(null);
   const [busy, setBusy] = useState(false);
   const photo = useRef<HTMLInputElement>(null);
@@ -38,13 +47,7 @@ export function AdminPanel({ topic, onSent, onError }: { topic?: string; onSent:
   const upload = (input: HTMLInputElement) => {
     const file = input.files?.[0];
     input.value = "";
-    if (!file) return;
-    run(async () => {
-      const form = new FormData();
-      form.append("file", await compressChatPhoto(file));
-      const res = await fetch(`/api/shop/support/photo?topic=${encodeURIComponent(topic ?? "")}`, { method: "POST", body: form, credentials: "same-origin" });
-      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "ส่งรูปไม่สำเร็จ");
-    });
+    if (file) onPhoto(file);
   };
 
   return (

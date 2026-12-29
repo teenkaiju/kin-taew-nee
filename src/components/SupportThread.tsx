@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, timeTH } from "@/lib/api.ts";
+import { timeTH } from "@/lib/api.ts";
+import { haptic } from "@/lib/haptics.ts";
+import { useDraft, useOutbox } from "@/lib/outbox.ts";
 import { locale, t } from "@/lib/i18n.ts";
 import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/components/ChatBits.tsx";
+import { ChatInput, PendingNote, Rich, SendButton, useStick } from "@/components/ChatRoomParts.tsx";
 import type { LiveRoom } from "@/lib/chat-socket.ts";
 import type { HelpTopic } from "../../shared/help-topics.ts";
 import { ChatPhoto } from "./PhotoViewer.tsx";
@@ -84,7 +87,8 @@ export function useMinutesLeft(expiresAt: number | null | undefined, serverNow: 
 export function SupportThread({
   title,
   sub,
-  messages,
+  side,
+  messages: loaded,
   sendPath,
   onSent,
   placeholder,
@@ -105,6 +109,8 @@ export function SupportThread({
 }: {
   title: string;
   sub?: string;
+  /** เราเป็นฝั่งไหนของห้อง */
+  side: "shop" | "team";
   messages: SupportMsg[] | null;
   sendPath: string;
   onSent: () => unknown;
@@ -117,12 +123,12 @@ export function SupportThread({
   clearPath?: string;
   /** ที่อยู่ของรูป (ต่อด้วยรหัสข้อความ) */
   photoPath?: string;
-  /** แผง ＋ (ห้องแอดมินของร้าน) */
-  panel?: (topic: string | undefined, done: () => void, fail: (m: string | null) => void, write: (text: string) => void) => ReactNode;
+  /** แผง ＋ (ห้องแอดมินของร้าน) · photo = ส่งรูปผ่านกล่องรอส่ง */
+  panel?: (topic: string | undefined, done: () => void, fail: (m: string | null) => void, photo: (file: File) => void) => ReactNode;
   /** ยกเลิกข้อความของเรา (แอดมิน · ภายใน 24 ชม.) */
   onUnsend?: (m: SupportMsg) => void;
   /** ปุ่มเครื่องมือในแถวเดียวกับช่องพิมพ์ (แอดมิน) */
-  tools?: (done: () => void, fail: (m: string | null) => void, write: (text: string) => void) => ReactNode;
+  tools?: (photo: (file: File) => void, write: (text: string) => void) => ReactNode;
   /** การ์ดขอสิทธิ์ช่วยตั้งค่า: ร้านกดตอบ แอดมินดูสถานะ */
   grantCard?: (g: GrantMeta) => ReactNode;
   /** กดการ์ดออเดอร์หรือคำขอช่วยตั้งค่าเพื่อดูรายละเอียด (แอดมิน) */
@@ -133,51 +139,68 @@ export function SupportThread({
   /** เวลาที่อีกฝั่งเปิดอ่านล่าสุด · ไม่ส่งมา = ไม่บอกสถานะอ่าน */
   peerSeen?: number;
   /** สายสดของห้อง: อีกฝั่งกำลังพิมพ์ และบอกว่าเรากำลังพิมพ์ */
-  live?: LiveRoom;
+  live: LiveRoom;
 }) {
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  /** ข้อความที่กำลังส่ง: ขึ้นในห้องทันที */
-  const [ghost, setGhost] = useState<string | null>(null);
+  const [text, setText] = useDraft(sendPath);
   const [error, setError] = useState<string | null>(null);
   /** เรื่องที่เลือกในเมนูช่วยเหลือ (ส่งไปกับข้อความแรก = หัวข้อเคส) */
   const [topic, setTopic] = useState<string>();
   const [plus, setPlus] = useState(false);
-  const listRef = useRef<HTMLDivElement>(null);
   const helpRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const asking = !!help && !topic;
   const caseNo = caseInfo?.no;
   // ปิดเคสแล้วต้องเลือกเรื่องใหม่
   useEffect(() => {
     if (caseInfo?.open) setTopic(undefined);
   }, [caseInfo?.open, caseNo]);
+  // ข้อความที่มากับสัญญาณหรือเพิ่งส่ง ขึ้นก่อนที่คำตอบรอบใหม่จะมาถึง
   useEffect(() => {
-    const el = listRef.current;
-    if (!el) return;
-    // มีเมนูช่วยเหลือ: ให้เห็นหัวเมนู ไม่ใช่ท้ายเมนู
-    const top = asking && helpRef.current ? helpRef.current.offsetTop - el.offsetTop - 8 : el.scrollHeight;
-    el.scrollTo({ top });
-  }, [messages?.length, asking, ghost, live?.peerTyping]);
+    if (loaded) live.settle((id) => loaded.some((m) => m.id === id));
+  }, [loaded, live.fresh]);
+  const messages: SupportMsg[] | null = loaded && [
+    ...loaded,
+    ...live.fresh
+      .filter((f) => !loaded.some((m) => m.id === f.id))
+      .map((f) => ({ id: f.id, body: f.body, created_at: f.created_at, sender: f.from, author_name: null, kind: "text", mine: f.from === side })),
+  ];
+  const out = useOutbox(sendPath, (m) => {
+    haptic("success");
+    if (!m.photo) live.add({ id: m.id, body: m.body, created_at: m.created_at, from: side });
+    live.sent();
+    onSent();
+  });
+  const pending = out.items.filter((p) => !messages?.some((m) => m.id === p.id));
+  // มีเมนูช่วยเหลือ: ให้เห็นหัวเมนู ไม่ใช่ท้ายเมนู
+  const stick = useStick(
+    messages ? (messages.filter((m) => !m.mine && m.sender !== "system").at(-1)?.id ?? "") : undefined,
+    [messages?.length, asking, pending.length, live.peerTyping],
+    asking
+  );
+  useEffect(() => {
+    const el = stick.ref.current;
+    if (asking && el && helpRef.current) el.scrollTo({ top: helpRef.current.offsetTop - el.offsetTop - 8 });
+  }, [messages?.length, asking]);
 
-  async function send() {
+  function send() {
     const body = text.trim();
-    if (!body || busy) return;
-    setBusy(true);
+    if (!body) return;
     setError(null);
     setText("");
-    setGhost(body);
-    try {
-      await api(sendPath, { method: "POST", json: { body, topic } });
-      await onSent();
-    } catch (e: any) {
-      setText((v) => v || body);
-      setError(t(e.message));
-    } finally {
-      setGhost(null);
-      setBusy(false);
-    }
+    out.send(body, topic ? { topic } : undefined);
+    stick.toEnd();
   }
+  const write = (v: string) => {
+    setText(v);
+    setPlus(false);
+    setTimeout(() => inputRef.current?.focus(), 50);
+  };
+  const photo = (file: File) => {
+    setError(null);
+    setPlus(false);
+    out.sendPhoto(file, topic ? { topic } : undefined);
+    stick.toEnd();
+  };
 
   const said = (messages ?? []).filter((m) => m.sender !== "system");
   const marks = receiptMarks(peerSeen === undefined ? [] : said, (m) => peerSeen! >= m.created_at);
@@ -193,9 +216,9 @@ export function SupportThread({
         <strong>{title}</strong>
         {sub && <span className="small muted">{sub}</span>}
       </div>
-      <div className="chat-list" ref={listRef} role="log" aria-live="polite">
+      <div className="chat-list" ref={stick.ref} role="log" aria-live="polite">
         {messages === null && <div className="small muted">{t("กำลังโหลด…")}</div>}
-        {messages?.length === 0 && !asking && <div className="small muted chat-empty">{t("ยังไม่มีข้อความ")}</div>}
+        {messages?.length === 0 && !asking && !pending.length && <div className="small muted chat-empty">{t("ยังไม่มีข้อความ")}</div>}
         {messages?.flatMap((m, i) => {
           const d = new Date(m.created_at * 1000).toDateString();
           const first = d !== day;
@@ -232,7 +255,7 @@ export function SupportThread({
                     <span className="more">{m.kind === "order" ? t("ดูรายละเอียด") : t("ดูคำขอและการตั้งค่าร้าน")}</span>
                   </button>
                 ) : (
-                  (m.meta && <CaseCard kind={m.kind} meta={m.meta} />) || <span>{m.kind === "unsent" ? t(m.body) : m.body}</span>
+                  (m.meta && <CaseCard kind={m.kind} meta={m.meta} />) || <span>{m.kind === "unsent" ? t(m.body) : <Rich text={m.body} />}</span>
                 )}
                 {onCalled && m.kind === "callback" && !m.meta?.called_at && (
                   <button type="button" className="btn sm ch-called" onClick={() => onCalled(m)}>
@@ -256,13 +279,13 @@ export function SupportThread({
               ]
             : [line];
         })}
-        {ghost && (
-          <div className="bubble mine">
-            <span>{ghost}</span>
-            <time className="small">{t("กำลังส่ง")}</time>
+        {pending.map((p, i) => (
+          <div key={p.key} className={`bubble-wait${p.state === "failed" ? " failed" : ""}`}>
+            <div className="bubble mine">{p.preview ? <img src={p.preview} alt={t("รูปที่กำลังส่ง")} /> : <span>{p.body}</span>}</div>
+            <PendingNote item={p} next={pending[i + 1]} onRetry={out.retry} onDrop={out.drop} onEdit={write} />
           </div>
-        )}
-        {live?.peerTyping && <TypingDots name={title} />}
+        ))}
+        {live.peerTyping && <TypingDots name={title} />}
         {(asking || (caseInfo && !caseInfo.open && ratePath)) && (
           <div className="ch-wrap" ref={helpRef}>
             {caseInfo && !caseInfo.open && clearPath && !!messages?.length && (
@@ -281,6 +304,7 @@ export function SupportThread({
           </div>
         )}
       </div>
+      {!asking && stick.jump}
       {error && (
         <div className="error" role="alert">
           {error}
@@ -296,11 +320,7 @@ export function SupportThread({
                 onSent();
               },
               setError,
-              (v) => {
-                setText(v);
-                setPlus(false);
-                setTimeout(() => inputRef.current?.focus(), 50);
-              }
+              photo
             )}
           <form
             className="chat-form"
@@ -309,10 +329,7 @@ export function SupportThread({
               send();
             }}
           >
-            {tools?.(onSent, setError, (v) => {
-              setText(v);
-              setTimeout(() => inputRef.current?.focus(), 50);
-            })}
+            {tools?.(photo, write)}
             {panel && (
               <button
                 type="button"
@@ -326,21 +343,19 @@ export function SupportThread({
                 </svg>
               </button>
             )}
-            <input
-              ref={inputRef}
-              className="input"
+            <ChatInput
+              inputRef={inputRef}
               value={text}
-              maxLength={1000}
-              onChange={(e) => {
-                setText(e.target.value);
-                live?.typing(e.target.value);
+              max={1000}
+              onSend={send}
+              onChange={(v) => {
+                setText(v);
+                live.typing(v);
               }}
               placeholder={placeholder}
-              aria-label={placeholder}
+              label={placeholder}
             />
-            <button className="btn primary" disabled={busy || !text.trim()}>
-              {t("ส่ง")}
-            </button>
+            <SendButton disabled={!text.trim()} />
           </form>
         </>
       )}

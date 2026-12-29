@@ -1,6 +1,5 @@
 import CoreImage.CIFilterBuiltins
 import CoreLocation
-import Network
 import Photos
 import PhotosUI
 import SwiftUI
@@ -46,8 +45,6 @@ struct ChatView: View {
     @State private var showPhotoPicker = false
     @State private var photoItem: PhotosPickerItem?
     @State private var showCamera = false
-    @State private var sendingPhoto = false
-    @State private var photoPing = 0
     @State private var viewing: ChatMessage?
     @State private var peerSeen = 0
     @State private var peerTyping = false
@@ -55,9 +52,11 @@ struct ChatView: View {
     @State private var events: [ChatEvent] = []
     @State private var deletesAt: Int?
     /// ข้อความที่ยังไม่ถึงร้าน (กำลังส่ง · เน็ตหลุด = รอส่งเอง · ส่งไม่สำเร็จ = แตะส่งใหม่)
-    @State private var failed: [FailedText] = []
+    @ObservedObject private var box = Outbox.shared
+    @State private var atEnd = true
+    /// โหลดรอบแรกของการเปิดห้องครั้งนี้แล้ว
+    @State private var opened = false
     @State private var typingSentAt = Date.distantPast
-    @StateObject private var net = NetWatch()
     /// สายเรียลไทม์: อีกฝั่งส่ง/อ่าน/พิมพ์ → รู้ทันที
     @StateObject private var live = ChatSocket()
     @Environment(\.scenePhase) private var scenePhase
@@ -66,13 +65,8 @@ struct ChatView: View {
     @State private var loadAgain = false
     @FocusState private var typing: Bool
 
-    struct FailedText: Identifiable, Hashable {
-        let id = UUID()
-        let body: String
-        let at: Int
-        var waiting: Bool
-        var sending = false
-    }
+    private var path: String { "/orders/\(orderId)/messages" }
+    private var pending: [Outbox.Item] { box.pending(path) }
 
     /// ข้อความ + บรรทัดสถานะ เรียงตามเวลา
     private enum Item: Identifiable {
@@ -154,73 +148,94 @@ struct ChatView: View {
         .accessibilityLabel("ตัวเลือกแชท")
     }
 
-    private var room: some View {
+    /// จำนวนแถวในห้อง (ข้อความ + รอส่ง + กำลังพิมพ์)
+    private var rowCount: Int { messages.count + pending.count + (peerTyping ? 1 : 0) }
+    private var newestFromShop: String? { messages.last(where: { !$0.mine })?.id }
+
+    // ห้องแชทแบ่งเป็นชั้น: rows → thread → bars → dialogs → room · ชั้นเดียวยาวเกินไปแล้ว Swift คอมไพล์ไม่ผ่าน
+
+    private var thread: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 10) {
-                    if let info, order == nil { if pushed { orderPill(info) } else { orderHeader(info) } }
-                    if blocked {
-                        NoteBox(text: "คุณบล็อกร้านนี้แล้ว ร้านส่งข้อความหาคุณไม่ได้ และข้อความเดิมจากร้านถูกซ่อน", tone: .info)
-                    }
-                    if !net.online {
-                        NoteBox(text: "ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์", tone: .info)
-                    }
-                    if messages.isEmpty && events.isEmpty {
-                        Text("ยังไม่มีข้อความ · แชทนี้ลบเองหลังออเดอร์จบ 24 ชม.")
-                            .font(.kFootnote).foregroundStyle(Theme.muted).padding(.top, 24)
-                    }
-                    let list = items
-                    let marks = receiptMarks(messages, mine: \.mine) { peerSeen > $0.createdAt }
-                    ForEach(Array(list.enumerated()), id: \.element.id) { i, it in
-                        if i == 0 || !sameDay(list[i - 1].at, it.at) { dayDivider(it.at) }
-                        switch it {
-                        case .event(let e):
-                            Text("\(clock(e.at)) · \(e.text)")
-                                .font(.kCaption).foregroundStyle(Theme.muted)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: .infinity)
-                        case .msg(let m):
-                            let joined = isJoined(list, i, marks)
-                            row(m, mark: marks[m.id], joined: joined)
-                                .padding(.bottom, joined ? -8 : 0)
-                                .id(m.id)
-                                .transition(reduceMotion ? .opacity : .scale(scale: 0.92, anchor: m.mine ? .bottomTrailing : .bottomLeading).combined(with: .opacity))
-                        }
-                    }
-                    ForEach(failed) { f in failedRow(f).id(f.id) }
-                    if open && peerTyping {
-                        HStack {
-                            Text("กำลังพิมพ์…")
-                                .font(.kBody).foregroundStyle(Theme.muted)
-                                .padding(.horizontal, 14).padding(.vertical, 10)
-                                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.line))
-                                .accessibilityLabel("\(shopName) กำลังพิมพ์")
-                            Spacer(minLength: 48)
-                        }
-                    }
-                    if sendingPhoto {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                            Text("กำลังส่งรูป…").font(.kFootnote).foregroundStyle(Theme.muted)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                    if let note { Text(note).font(.kFootnote).foregroundStyle(Theme.muted) }
-                }
-                .padding()
-                .frame(maxWidth: 820)
-                .frame(maxWidth: .infinity)
-                .animation(reduceMotion ? nil : .spring(duration: 0.28), value: messages.count)
+                LazyVStack(spacing: 10) { rows }
+                    .padding()
+                    .frame(maxWidth: 820)
+                    .frame(maxWidth: .infinity)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.28), value: messages.count)
             }
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: failed.count) { _, _ in
-                if let last = failed.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
-            }
-            .onChange(of: messages.count) { _, _ in
-                if let last = messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+            .modifier(FollowChat(proxy: proxy, count: rowCount, newest: newestFromShop, pending: pending.count, focused: typing, atEnd: $atEnd))
+        }
+    }
+
+    @ViewBuilder private var rows: some View {
+        if let info, order == nil { if pushed { orderPill(info) } else { orderHeader(info) } }
+        if blocked {
+            NoteBox(text: "คุณบล็อกร้านนี้แล้ว ร้านส่งข้อความหาคุณไม่ได้ และข้อความเดิมจากร้านถูกซ่อน", tone: .info)
+        }
+        if !box.online {
+            NoteBox(text: "ไม่มีอินเทอร์เน็ต · ข้อความจะส่งเมื่อกลับมาออนไลน์", tone: .info)
+        }
+        if messages.isEmpty && events.isEmpty && pending.isEmpty {
+            Text("ยังไม่มีข้อความ · แชทนี้ลบเองหลังออเดอร์จบ 24 ชม.")
+                .font(.kFootnote).foregroundStyle(Theme.muted).padding(.top, 24)
+        }
+        history
+        waiting
+        if open && peerTyping { typingBubble }
+        if let note { Text(note).font(.kFootnote).foregroundStyle(Theme.muted) }
+        ChatEnd(atEnd: $atEnd)
+    }
+
+    @ViewBuilder private var history: some View {
+        let list: [Item] = items
+        let marks: [String: Bool] = receiptMarks(messages, mine: \.mine) { peerSeen > $0.createdAt }
+        ForEach(Array(list.enumerated()), id: \.element.id) { i, it in
+            if i == 0 || !sameDay(list[i - 1].at, it.at) { dayDivider(it.at) }
+            switch it {
+            case .event(let e): eventLine(e)
+            case .msg(let m): messageLine(m, mark: marks[m.id], joined: isJoined(list, i, marks))
             }
         }
+    }
+
+    @ViewBuilder private var waiting: some View {
+        let list: [Outbox.Item] = pending
+        ForEach(Array(list.enumerated()), id: \.element.id) { i, p in
+            pendingRow(p, next: i + 1 < list.count ? list[i + 1] : nil)
+        }
+    }
+
+    private func eventLine(_ e: ChatEvent) -> some View {
+        Text("\(clock(e.at)) · \(e.text)")
+            .font(.kCaption).foregroundStyle(Theme.muted)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+    }
+
+    private func messageLine(_ m: ChatMessage, mark: Bool?, joined: Bool) -> some View {
+        let anchor: UnitPoint = m.mine ? .bottomTrailing : .bottomLeading
+        let appear: AnyTransition = reduceMotion ? .opacity : .scale(scale: 0.92, anchor: anchor).combined(with: .opacity)
+        return row(m, mark: mark, joined: joined)
+            .padding(.bottom, joined ? -8 : 0)
+            .id(m.id)
+            .transition(appear)
+    }
+
+    private var typingBubble: some View {
+        HStack {
+            Text("กำลังพิมพ์…")
+                .font(.kBody).foregroundStyle(Theme.muted)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.line))
+                .accessibilityLabel("\(shopName) กำลังพิมพ์")
+            Spacer(minLength: 48)
+        }
+    }
+
+    private var bars: some View {
+        thread
         .background(order == nil ? Theme.bgSoft : Theme.surface)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
@@ -249,6 +264,10 @@ struct ChatView: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var dialogs: some View {
+        bars
         .modifier(DeleteChat(asking: $confirmDelete, path: "/orders/\(orderId)/chat", name: shopName) {
             messages = []
             events = []
@@ -272,14 +291,19 @@ struct ChatView: View {
             Task { await sendPicked(item) }
         }
         .fullScreenCover(isPresented: $showCamera) {
-            CameraPicker { image in Task { await sendPhoto(image) } }
+            CameraPicker { image in sendPhoto(image) }
                 .ignoresSafeArea()
         }
         .fullScreenCover(item: $viewing) { m in
             PhotoViewer(orderId: orderId, messageId: m.id)
         }
-        .sensoryFeedback(.success, trigger: photoPing)
-        .sensoryFeedback(.impact(weight: .light), trigger: sentCount)
+    }
+
+    private var room: some View {
+        dialogs
+        .outbox(path, text: $text) { await loadSoon() }
+        .onAppear { if !opened, let r: ChatResponse = box.recall(path) { show(r) } }
+        .sensoryFeedback(.impact(weight: .light), trigger: sentCount + box.items.count) { old, new in new > old }
         .sensoryFeedback(.success, trigger: paidPing)
         .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
         .sensoryFeedback(.warning, trigger: blocked) { _, now in now }
@@ -324,8 +348,10 @@ struct ChatView: View {
                 live.stop()
             }
         }
-        .onChange(of: net.online) { _, on in
-            if on { Task { await flushWaiting() } }
+        .onChange(of: box.online) { _, on in
+            guard on else { return }
+            live.nudge()
+            Task { await loadSoon() }
         }
     }
 
@@ -444,8 +470,9 @@ struct ChatView: View {
         let shape = UnevenRoundedRectangle(
             topLeadingRadius: 18, bottomLeadingRadius: m.mine ? 18 : 4, bottomTrailingRadius: m.mine ? 4 : 18, topTrailingRadius: 18, style: .continuous
         )
-        return Text(m.body)
+        return Text(richText(m.body))
             .font(.kBody)
+            .tint(m.mine ? mineInk : Theme.ink)
             .padding(.horizontal, 14).padding(.vertical, 10)
             .foregroundStyle(m.mine ? mineInk : Theme.ink)
             .background(m.mine ? mineBack : Theme.surface, in: shape)
@@ -541,11 +568,11 @@ struct ChatView: View {
         VStack(spacing: 8) {
             ErrorBanner(message: error)
             if let leftText { Text(leftText).font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }
-            if open && !blocked && deletesAt == nil {
+            if open && !blocked && deletesAt == nil && text.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(quickReplies, id: \.self) { q in
-                            Button(q) { Task { await sendText(q) } }
+                            Button(q) { sendText(q) }
                                 .font(.kSubheadline)
                                 .padding(.horizontal, 16).frame(height: 40)
                                 .foregroundStyle(Theme.ink)
@@ -581,9 +608,9 @@ struct ChatView: View {
                     .onChange(of: typing) { _, on in if on { withAnimation { showAttach = false } } }
                     .onChange(of: text) { _, v in pingTyping(v) }
                 Button {
-                    let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let body = text
                     text = ""
-                    Task { await sendText(body) }
+                    sendText(body)
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.headline)
@@ -608,7 +635,6 @@ struct ChatView: View {
         return VStack(alignment: .leading, spacing: 10) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
                 AttachTile(title: "รูปภาพ", icon: "photo") { showPhotoPicker = true }
-                    .disabled(sendingPhoto)
                 AttachTile(title: "ถ่ายรูป", icon: "camera") {
                     if UIImagePickerController.isSourceTypeAvailable(.camera) {
                         showCamera = true
@@ -616,7 +642,6 @@ struct ChatView: View {
                         error = "เครื่องนี้ใช้กล้องไม่ได้ เลือกรูปจากคลังรูปแทน"
                     }
                 }
-                .disabled(sendingPhoto)
                 AttachTile(title: "ส่งออเดอร์", icon: "bag") { sheet = .pickOrder }
                 AttachTile(title: "ขอเพิ่มเมนู", icon: "plus.circle") { sheet = .addMenu }
                 AttachTile(title: "ถึงร้านแล้ว", icon: "figure.walk.arrival") { Task { await send(["kind": "arrived"]) } }
@@ -687,12 +712,19 @@ struct ChatView: View {
     }
 
     private func load() async {
-        guard let r = try? await APIClient.shared.get("/orders/\(orderId)/messages" + (info == nil ? "?open=1" : ""), as: ChatResponse.self) else { return }
+        guard let r = try? await APIClient.shared.get(path + (opened ? "" : "?open=1"), as: ChatResponse.self) else { return }
         // ร้านตอบระหว่างเปิดห้องอยู่ = เสียงแชท (ครั้งแรกที่โหลดและแชทที่ปิดเสียงไว้ ไม่ดัง)
-        if info != nil, r.muted != true, let peer = r.messages.last(where: { !$0.mine }), !messages.contains(where: { $0.id == peer.id }) {
+        if opened, r.muted != true, let peer = r.messages.last(where: { !$0.mine }), !messages.contains(where: { $0.id == peer.id }) {
             Sounds.shared.play(.chat)
         }
+        opened = true
+        box.remember(path, r)
+        show(r)
+    }
+
+    private func show(_ r: ChatResponse) {
         if r.messages != messages { messages = r.messages }
+        box.settle(path, r.messages.map(\.id))
         extras = r.extras ?? []
         let paid = extras.filter { $0.status == "paid" }.count
         if let p = paidCount, paid > p { paidPing += 1 }
@@ -708,56 +740,31 @@ struct ChatView: View {
         deletesAt = r.deletesAt
     }
 
-    /// ส่งข้อความพิมพ์/ข้อความด่วน · ไม่สำเร็จ = เก็บไว้ให้แตะส่งใหม่ (เน็ตหลุด = รอส่งเองเมื่อกลับมาออนไลน์)
-    private func sendText(_ body: String) async {
-        let body = body.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty else { return }
-        if !net.online {
-            failed.append(FailedText(body: body, at: Int(Date().timeIntervalSince1970), waiting: true))
-            return
-        }
-        // ขึ้นในแชททันที (จาง ๆ "กำลังส่ง…") ไม่ต้องรอเซิร์ฟเวอร์
-        let item = FailedText(body: body, at: Int(Date().timeIntervalSince1970), waiting: false, sending: true)
-        failed.append(item)
-        let ok = await send(["body": body])
-        if ok {
-            failed.removeAll { $0.id == item.id }
-        } else if let i = failed.firstIndex(where: { $0.id == item.id }) {
-            failed[i].sending = false
-            failed[i].waiting = !net.online
-            if !net.online { error = nil }
-        }
+    /// ส่งข้อความพิมพ์/ข้อความด่วน: ขึ้นในห้องทันที เน็ตหลุดหรือออกจากห้องก็ส่งให้เอง (Store/Outbox.swift)
+    private func sendText(_ body: String) {
+        error = nil
+        withAnimation { showAttach = false }
+        box.send(path, body)
     }
 
-    private func retry(_ f: FailedText) async {
-        failed.removeAll { $0.id == f.id }
-        await sendText(f.body)
-    }
-
-    /// เน็ตกลับมา: ส่งที่รอไว้
-    private func flushWaiting() async {
-        let waiting = failed.filter(\.waiting)
-        failed.removeAll(where: \.waiting)
-        for f in waiting { await sendText(f.body) }
-    }
-
-    private func failedRow(_ f: FailedText) -> some View {
+    private func pendingRow(_ p: Outbox.Item, next: Outbox.Item?) -> some View {
         HStack(alignment: .bottom) {
             Spacer(minLength: 48)
             VStack(alignment: .trailing, spacing: 4) {
-                Text(f.body)
-                    .font(.kBody)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .foregroundStyle(mineInk)
-                    .background(mineBack.opacity(f.waiting || f.sending ? 0.6 : 1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                if f.sending {
-                    Text("กำลังส่ง…").font(.kCaption).foregroundStyle(Theme.muted)
-                } else if f.waiting {
-                    Text("รอส่ง").font(.kCaption).foregroundStyle(Theme.muted)
-                } else {
-                    Button("ส่งไม่สำเร็จ · แตะเพื่อส่งใหม่") { Task { await retry(f) } }
-                        .font(.kCaption.weight(.semibold)).foregroundStyle(Theme.bad)
+                Group {
+                    if let img = box.image(p.id) {
+                        Image(uiImage: img).resizable().scaledToFill().frame(width: 200, height: 200).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .accessibilityLabel("รูปที่กำลังส่ง")
+                    } else {
+                        Text(p.body)
+                            .font(.kBody)
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            .foregroundStyle(mineInk)
+                            .background(mineBack, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }
                 }
+                .opacity(p.state == .sent || p.state == .failed ? 1 : 0.6)
+                PendingNote(item: p, next: next) { text = $0 }
             }
         }
     }
@@ -803,23 +810,14 @@ struct ChatView: View {
             error = "เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่น"
             return
         }
-        await sendPhoto(image)
+        sendPhoto(image)
     }
 
-    /// ย่อเป็น WebP (นอกเธรดหลัก) แล้วส่งขึ้นแชท
-    private func sendPhoto(_ image: UIImage) async {
-        sendingPhoto = true
+    /// ย่อเป็น WebP แล้วส่งขึ้นแชทผ่านคิวเดียวกับข้อความ
+    private func sendPhoto(_ image: UIImage) {
+        error = nil
         withAnimation { showAttach = false }
-        defer { sendingPhoto = false }
-        do {
-            let encoded = await Task.detached(priority: .userInitiated) { ImageEncoder.chatPhoto(image) }.value
-            try await APIClient.shared.uploadPhoto(path: "/orders/\(orderId)/messages/photo", image: encoded)
-            error = nil
-            photoPing += 1
-            await load()
-        } catch {
-            self.error = error.localizedDescription
-        }
+        box.send(path, "รูปภาพ", image: image)
     }
 
     private func cancelExtra(_ ex: OrderExtra) async {
@@ -1578,23 +1576,6 @@ struct PhotoViewer: View {
             saved = false
         }
     }
-}
-
-/// ดูว่าเครื่องต่อเน็ตอยู่ไหม (แถบ "ไม่มีอินเทอร์เน็ต" · เน็ตกลับมาแล้วส่งข้อความที่รอ)
-@MainActor
-final class NetWatch: ObservableObject {
-    @Published var online = true
-    private let monitor = NWPathMonitor()
-
-    init() {
-        monitor.pathUpdateHandler = { [weak self] path in
-            let on = path.status == .satisfied
-            Task { @MainActor in self?.online = on }
-        }
-        monitor.start(queue: DispatchQueue(label: "ktn.netwatch"))
-    }
-
-    deinit { monitor.cancel() }
 }
 
 /// กล้องถ่ายรูป (UIImagePickerController) · ขอสิทธิ์กล้องตอนเปิดครั้งแรกโดยระบบ

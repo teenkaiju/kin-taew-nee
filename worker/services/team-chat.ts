@@ -54,7 +54,7 @@ export async function postTeamMessage(
   authorId: string | null,
   body: string,
   at: number,
-  opt: { topic?: unknown; closing?: boolean; photo?: string; later?: (p: Promise<unknown>) => void } = {}
+  opt: { topic?: unknown; closing?: boolean; photo?: string; id?: string; later?: (p: Promise<unknown>) => void } = {}
 ) {
   const before = await env.DB.prepare("SELECT last_at, last_customer_at, last_team_at, seen_customer, seen_team FROM team_threads WHERE user_id = ?")
     .bind(userId)
@@ -62,7 +62,7 @@ export async function postTeamMessage(
   // เวลาเก็บเป็นวินาที: ตอบภายในวินาทีเดียวกันต้องไม่ถูกนับว่าอีกฝั่งอ่านแล้ว จึงให้เวลาในห้องเดินหน้าเสมอ
   const t = Math.max(at, (before?.last_at ?? 0) + 1);
   // photo = รหัสข้อความที่เป็นชื่อไฟล์รูปด้วย (team/{ลูกค้า}/{รหัส})
-  const id = opt.photo ?? newId();
+  const id = opt.photo ?? opt.id ?? newId();
   const mine = sender === "customer";
   const sealed = await sealChat(env, body);
   await env.DB.batch([
@@ -85,7 +85,7 @@ export async function postTeamMessage(
            ON CONFLICT(user_id) DO UPDATE SET last_at = ?2, last_team_at = ?2, seen_team = ?2`
     ).bind(userId, t),
   ]);
-  const told = teamRoomChanged(env, teamRoom(userId));
+  const told = teamRoomChanged(env, teamRoom(userId), opt.closing || opt.photo ? undefined : { id, body, created_at: t, from: sender });
   if (opt.later) opt.later(told);
   else await told;
   const waiting = before ? (mine ? before.last_customer_at > before.seen_team : before.last_team_at > before.seen_customer) : false;

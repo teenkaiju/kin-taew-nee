@@ -179,7 +179,11 @@ export async function postSupport(env: Env, shopId: string, sender: Msg["sender"
          seen_team = CASE WHEN ?5 = 'team' THEN ?2 ELSE seen_team END`
     ).bind(shopId, t, sender === "shop" ? t : 0, sender === "team" ? t : 0, sender),
   ]);
-  const told = teamRoomChanged(env, supportRoom(shopId));
+  const told = teamRoomChanged(
+    env,
+    supportRoom(shopId),
+    (opt.kind ?? "text") === "text" && sender !== "system" ? { id, body, created_at: t, from: sender } : undefined
+  );
   if (opt.later) opt.later(told);
   else await told;
   return { id, created_at: t };
@@ -333,6 +337,7 @@ shopSupport.post("/support/messages", async (c) => {
   if ("error" in card) return c.json({ error: card.error }, 400);
   const waiting = await teamWaiting(c.env, s.id);
   const sent = await postSupport(c.env, s.id, "shop", c.var.user!.id, card.body, {
+    id: c.var.sendId,
     later: (p) => c.executionCtx.waitUntil(p),
     kind: card.kind,
     meta: card.meta,
@@ -351,7 +356,7 @@ shopSupport.post("/support/photo", async (c) => {
   if (!s) return c.json({ error: "ยังไม่มีร้าน" }, 404);
   const up = await readImageUpload(c, Math.min(3 * 1024 * 1024, maxSlipBytes(c.env)));
   if ("error" in up) return c.json({ error: up.error }, 400);
-  const id = newId();
+  const id = c.var.sendId ?? newId();
   const file = `${id}.${PHOTO_EXT[up.type]}`;
   const waiting = await teamWaiting(c.env, s.id);
   await putSlip(c.env, `support/${s.id}/${file}`, up.buf, up.type);
@@ -517,7 +522,7 @@ adminSupport.post("/support/:shopId/messages", async (c) => {
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อนส่ง" }, 400);
   const shop = await c.env.DB.prepare("SELECT id, name, owner_id FROM shops WHERE id = ?").bind(shopId).first<{ id: string; name: string; owner_id: string }>();
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
-  const sent = await postSupport(c.env, shopId, "team", c.var.user!.id, body, { later: (p) => c.executionCtx.waitUntil(p) });
+  const sent = await postSupport(c.env, shopId, "team", c.var.user!.id, body, { id: c.var.sendId, later: (p) => c.executionCtx.waitUntil(p) });
   c.set("audit", { kind: "support", target_type: "shop", target_id: shopId, detail: "ตอบร้าน" });
   c.executionCtx.waitUntil(
     notify(c.env, shop.owner_id, {
@@ -536,7 +541,7 @@ adminSupport.post("/support/:shopId/photo", async (c) => {
   if (!shop) return c.json({ error: "ไม่พบร้าน" }, 404);
   const up = await readImageUpload(c, Math.min(3 * 1024 * 1024, maxSlipBytes(c.env)));
   if ("error" in up) return c.json({ error: up.error }, 400);
-  const id = newId();
+  const id = c.var.sendId ?? newId();
   const file = `${id}.${PHOTO_EXT[up.type]}`;
   await putSlip(c.env, `support/${shopId}/${file}`, up.buf, up.type);
   await postSupport(c.env, shopId, "team", c.var.user!.id, "ส่งรูป", { id, kind: "image", meta: { photo: file } });

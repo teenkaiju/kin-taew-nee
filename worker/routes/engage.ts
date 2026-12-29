@@ -193,7 +193,7 @@ engage.post("/orders/:id/messages", requireUser, async (c) => {
   }
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อน" }, 400);
   const t = nextAt(order);
-  const id = newId();
+  const id = c.var.sendId ?? newId();
   await c.env.DB.batch([
     kind === "text"
       ? c.env.DB.prepare("INSERT INTO order_messages (id, order_id, sender, body, created_at, author_id) VALUES (?, ?, ?, ?, ?, ?)").bind(
@@ -211,6 +211,7 @@ engage.post("/orders/:id/messages", requireUser, async (c) => {
     // ร้านตอบในแชท → เรื่องแจ้งปัญหาที่เปิดอยู่ไม่ต้องส่งต่อทีมงาน
     ...(sender === "shop" ? [markShopReplied(c.env, order.id, t)] : []),
   ]);
+  if (kind === "text") c.set("sent", { id, body, created_at: t, from: sender, courier: found.courier || undefined });
   const preview = body.length > 80 ? `${body.slice(0, 80)}…` : body;
   c.executionCtx.waitUntil(notifyChat(c.env, order, shop, sender, [preview, preview]));
   // ร้านปิดอยู่และตั้งข้อความตอบอัตโนมัติไว้: ตอบลูกค้าให้ (ไม่เกินชั่วโมงละครั้งต่อออเดอร์)
@@ -329,7 +330,7 @@ engage.post("/orders/:id/messages/photo", requireUser, async (c) => {
   const up = await readImageUpload(c, Math.min(CHAT_PHOTO_BYTES, maxSlipBytes(c.env)));
   if ("error" in up) return c.json({ error: up.error }, 400);
   const sender = role === "shop" ? "shop" : "customer";
-  const id = newId();
+  const id = c.var.sendId ?? newId();
   const t = nextAt(order);
   await putSlip(c.env, `chat/${order.id}/${id}.${EXT[up.type]}`, up.buf, up.type);
   await c.env.DB.batch([

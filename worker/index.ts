@@ -77,11 +77,13 @@ import { runArchive } from "./services/archive.ts";
 import { runRekey } from "./services/rekey.ts";
 import { changedOrderId, chatSignal } from "./lib/chat-signal.ts";
 import { shopChanged } from "./services/live-room.ts";
+import { sendOnce } from "./lib/send-once.ts";
 
 async function chatChanged(c: Context<AppEnv>, next: Next) {
   await next();
   const id = changedOrderId(c.req.method, c.req.path);
-  if (id && c.res.status < 400) c.executionCtx.waitUntil(Promise.all([chatSignal(c.env, id, { t: "changed" }), shopOfOrderChanged(c.env, id)]));
+  if (id && c.res.status < 400)
+    c.executionCtx.waitUntil(Promise.all([chatSignal(c.env, id, { t: "changed", msg: c.var.sent }), shopOfOrderChanged(c.env, id)]));
 }
 
 /** ออเดอร์เปลี่ยน: บอกทุกเครื่องของร้านด้วย หน้าออเดอร์จึงขึ้นทันที ไม่ต้องรอรอบเช็ก */
@@ -130,6 +132,8 @@ const globalLimit = rateLimit("global", 300, 300);
 app.use("*", (c, next) => (CHAT_SEND.test(c.req.path) ? next() : globalLimit(c, next)));
 // โหมดปิดปรับปรุง: ปิดการสร้างออเดอร์ใหม่ (ดู services/maintenance.ts)
 app.use("*", maintenanceGuard);
+// ข้อความแชทที่แอปลองส่งซ้ำ: ไม่ขึ้นสองครั้ง (lib/send-once.ts)
+app.use("*", sendOnce);
 // แชทเรียลไทม์: อะไรก็ตามที่เปลี่ยนออเดอร์ (ข้อความ รูป การ์ด สถานะ) สำเร็จ → บอกห้องแชทให้แอปที่เปิดอยู่โหลดใหม่ทันที
 app.use("/orders/*", chatChanged);
 app.use("/shop/orders/*", chatChanged);

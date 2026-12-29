@@ -41,6 +41,10 @@
 .kc-list > :first-child {
   margin-top: auto;
 }
+/* ห้องว่าง: คำแนะนำอยู่กลางห้อง */
+.kc-list > .kc-empty:only-child {
+  margin: auto;
+}
 /* วันค้างบนสุดตอนเลื่อน: แถบเต็มความกว้างสีเดียวกับพื้นห้อง ข้อความเลื่อนหายไปใต้แถบ ไม่มีป้ายลอยทับตัวหนังสือ */
 .kc-day {
   position: sticky;
@@ -379,7 +383,7 @@
   flex: none;
   display: flex;
   gap: 8px;
-  align-items: center;
+  align-items: flex-end;
   padding: 10px 12px max(12px, env(safe-area-inset-bottom));
   background: #fff;
   border-top: 1px solid var(--kc-line);
@@ -424,20 +428,27 @@
 .kc-input {
   flex: 1;
   min-width: 0;
-  height: 48px;
+  min-height: 48px;
+  /* 5 บรรทัด เกินนี้เลื่อนในช่อง */
+  max-height: 142px;
   border: 1px solid var(--kc-edge);
   border-radius: 24px;
-  padding: 0 16px;
+  padding: 11px 16px;
   font: inherit;
   font-size: 16px;
+  line-height: 24px;
   color: var(--kc-ink);
   background: var(--kc-bg);
   box-sizing: border-box;
+  resize: none;
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
 }
 .kc-input::placeholder {
   color: #78716c;
 }
-.kc :is(button, a, input):focus-visible {
+.kc :is(button, a, input, textarea):focus-visible {
   outline: 2px solid #fb923c;
   outline-offset: 2px;
 }
@@ -1012,15 +1023,93 @@
   outline: 1.5px solid #dc2626;
   outline-offset: 1px;
 }
-.kc-retry {
+.kc-fail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 4px;
+  font-size: 13px;
+  color: #b91c1c;
+}
+.kc-fail button {
+  min-height: 44px;
+  padding: 0 10px;
   border: 0;
   background: none;
-  padding: 2px 0;
   font: inherit;
-  font-size: 12px;
   font-weight: 600;
-  color: #dc2626;
+  color: #b91c1c;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
+}
+/* ปุ่มลอยเหนือช่องพิมพ์: ไปข้อความล่าสุด · มีข้อความใหม่ระหว่างอ่านของเก่า = บอกจำนวน */
+.kc-jump-at {
+  position: relative;
+  flex: none;
+  height: 0;
+  z-index: 3;
+}
+.kc-jump {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 11px;
+  border: 1px solid var(--kc-line);
+  border-radius: 22px;
+  background: #fff;
+  color: var(--kc-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-shadow: 0 2px 10px rgb(28 25 23 / 0.16);
+  cursor: pointer;
+  animation: kc-pop 140ms ease-out;
+}
+.kc-jump.fresh {
+  padding: 0 14px 0 18px;
+  background: var(--kc-ink);
+  border-color: var(--kc-ink);
+  color: var(--kc-bg);
+}
+:is(.kc-bub, .bubble) a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.bubble > span {
+  white-space: pre-wrap;
+}
+/* ข้อความรอส่งในห้องทีมงาน */
+.bubble-wait {
+  align-self: flex-end;
+  max-width: 80%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.bubble-wait > .bubble {
+  max-width: 100%;
+  opacity: 0.65;
+}
+.bubble-wait.failed > .bubble {
+  opacity: 1;
+  outline: 1.5px solid #dc2626;
+  outline-offset: 1px;
+}
+.bubble-wait img {
+  display: block;
+  max-width: min(240px, 56vw);
+  max-height: 320px;
+  border-radius: 10px;
 }
 button.kc-photo {
   border: 0;
@@ -1546,7 +1635,13 @@ button.kc-photo {
   height: 44px;
 }
 .chat .chat-form {
-  align-items: center;
+  align-items: flex-end;
+}
+.chat .kc-input {
+  min-height: 44px;
+  padding: 9px 14px;
+  border-radius: 22px;
+  background: #fff;
 }
 
 /* ปุ่มเลือกในแผงแชทของร้าน (ShopChatMenu.tsx) */

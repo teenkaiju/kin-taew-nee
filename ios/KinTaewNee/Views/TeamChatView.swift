@@ -19,14 +19,17 @@ struct TeamChatView: View {
     @State private var text = ""
     @State private var busy = false
     @State private var error: String?
-    @State private var sentCount = 0
+    @ObservedObject private var box = Outbox.shared
+    @State private var atEnd = true
     /// ข้อความล่าสุดของทีมงานที่เห็นแล้ว (nil = เพิ่งเปิดห้อง ยังไม่ดัง)
     @State private var heard: String?
     @State private var viewing: TeamMessage?
     @FocusState private var typing: Bool
 
     static let name = "ทีมงานกินแถวนี้"
-    private var canSend: Bool { !busy && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private static let path = "/team-chat/messages"
+    private var pending: [Outbox.Item] { box.pending(Self.path) }
+    private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         Group {
@@ -39,7 +42,8 @@ struct TeamChatView: View {
         .toolbarRole(.editor)
         .onAppear { if let about, text.isEmpty, messages == nil { text = "เรื่องออเดอร์ #\(about) " } }
         .liveRoom("/team-chat/ws", enabled: session.isLoggedIn, peerTyping: $peerTyping, draft: text) { await load() }
-        .sensoryFeedback(.impact(weight: .light), trigger: sentCount)
+        .outbox(Self.path, text: $text) { await load() }
+        .sensoryFeedback(.impact(weight: .light), trigger: pending.count) { old, new in new > old }
         .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
     }
 
@@ -48,7 +52,7 @@ struct TeamChatView: View {
             ScrollView {
                 LazyVStack(spacing: 10) {
                     if let list = messages {
-                        if list.isEmpty, !asking {
+                        if list.isEmpty, pending.isEmpty, !asking {
                             VStack(spacing: 14) {
                                 Pinto(ink: Theme.brand, height: 64).accessibilityHidden(true)
                                 Text("มีปัญหาหรือสงสัยอะไร พิมพ์บอกได้เลย\nทีมงานตอบแล้วจะมีแจ้งเตือน · แชทลบเอง 48 ชม. หลังปิดเคส")
@@ -83,13 +87,15 @@ struct TeamChatView: View {
                                     .id(m.id)
                             }
                         }
-                        if peerTyping, !asking { TypingBubble(name: Self.name).id("typing") }
+                        PendingSays(items: pending) { text = $0 }
+                        if peerTyping, !asking { TypingBubble(name: Self.name) }
                         if let info, !info.open, !list.isEmpty { ClosedChatRow(deletesAt: info.deletesAt, busy: busy) { Task { await clearChat() } } }
                         if let info, !info.open { RateCaseCard(info: info, send: { s, n in Task { await rate(info.no, s, n) } }, busy: busy).id("rate\(info.no)") }
                         if asking, let help { HelpMenuView(topics: help) { topic = $0 }.id("help") }
                     } else if error == nil {
                         ProgressView().padding(.top, 80)
                     }
+                    ChatEnd(atEnd: $atEnd)
                 }
                 .padding()
                 .frame(maxWidth: 820)
@@ -98,10 +104,11 @@ struct TeamChatView: View {
             }
             .defaultScrollAnchor(messages?.isEmpty == false ? .bottom : .top)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: peerTyping) { _, on in if on { withAnimation { proxy.scrollTo("typing", anchor: .bottom) } } }
-            .onChange(of: messages?.count) { _, _ in
-                if asking { withAnimation { proxy.scrollTo("help", anchor: .bottom) } } else if let last = messages?.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
-            }
+            .modifier(FollowChat(
+                proxy: proxy, count: (messages?.count ?? 0) + pending.count + (peerTyping ? 1 : 0),
+                newest: messages?.last { !$0.mine && $0.kind != "system" }?.id, pending: pending.count, focused: typing, atEnd: $atEnd
+            ))
+            .onChange(of: messages?.count) { _, _ in if asking { withAnimation { proxy.scrollTo("help", anchor: .bottom) } } }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { if messages != nil, !asking { composer } else { ErrorBanner(message: error).padding(error == nil ? 0 : 16) } }
     }
@@ -117,7 +124,7 @@ struct TeamChatView: View {
                     .background(Theme.fill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .focused($typing)
                     .onChange(of: text) { _, v in if v.count > 1000 { text = String(v.prefix(1000)) } }
-                Button { Task { await send() } } label: {
+                Button { send() } label: {
                     Image(systemName: "arrow.up")
                         .font(.headline)
                         .frame(width: 48, height: 48)
@@ -135,7 +142,7 @@ struct TeamChatView: View {
 
     private func load() async {
         do {
-            let r = try await APIClient.shared.get("/team-chat", as: TeamChatResponse.self)
+            let r = try await APIClient.shared.fetch("/team-chat", as: TeamChatResponse.self)
             let list = r.messages
             info = r.case
             peerSeen = r.peerSeenAt ?? 0
@@ -145,6 +152,7 @@ struct TeamChatView: View {
             if let heard, !newest.isEmpty, newest != heard { Sounds.shared.play(.chat) }
             heard = newest
             if messages != list { messages = list }
+            box.settle(Self.path, list.map(\.id))
             error = nil
         } catch is CancellationError {
         } catch let e as URLError where e.code == .cancelled {
@@ -153,20 +161,11 @@ struct TeamChatView: View {
         }
     }
 
-    private func send() async {
-        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canSend else { return }
-        busy = true
-        defer { busy = false }
-        do {
-            let _: EmptyResponse = try await APIClient.shared.post("/team-chat/messages", json: ["body": body, "topic": topic])
-            text = ""
-            error = nil
-            sentCount += 1
-            await load()
-        } catch {
-            self.error = error.localizedDescription
-        }
+    /// เข้าคิวส่ง: ขึ้นในห้องทันที เน็ตหลุดก็ส่งให้เองเมื่อกลับมา
+    private func send() {
+        error = nil
+        box.send(Self.path, text, topic: topic)
+        text = ""
     }
 }
 

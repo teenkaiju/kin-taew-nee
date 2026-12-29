@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import type { AppEnv, Env } from "../types.ts";
-import { chatSignal } from "../lib/chat-signal.ts";
+import { chatSignal, type ChatMsg } from "../lib/chat-signal.ts";
 import { isOwnOrigin } from "./security.ts";
 
 /** ห้องสายสดที่ไม่ใช่แชทออเดอร์ (แชทออเดอร์ใช้รหัสออเดอร์เป็นชื่อห้อง) · docs/CHAT-REALTIME.md */
@@ -30,9 +30,9 @@ export async function openRoom(c: Context<AppEnv>, name: string, role: RoomRole)
 }
 
 /** มีข้อความใหม่ในห้องของทีมงาน: บอกคนในห้อง และรายการแชทของแอดมิน */
-export const teamRoomChanged = (env: Env, name: string) => {
+export const teamRoomChanged = (env: Env, name: string, msg?: ChatMsg) => {
   const shop = shopOfRoom(name);
-  return Promise.all([chatSignal(env, name, { t: "changed" }), chatSignal(env, ADMIN_INBOX, { t: "changed" }), ...(shop ? [shopChanged(env, shop)] : [])]);
+  return Promise.all([chatSignal(env, name, { t: "changed", msg }), chatSignal(env, ADMIN_INBOX, { t: "changed" }), ...(shop ? [shopChanged(env, shop)] : [])]);
 };
 
 /** เปิดอ่านแล้ว: บอกอีกฝั่งในห้อง · ร้านหรือลูกค้าอ่าน = รายการแชทของแอดมินขึ้น "อ่านแล้ว" ด้วย */

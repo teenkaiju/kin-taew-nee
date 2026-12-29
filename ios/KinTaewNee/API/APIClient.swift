@@ -202,6 +202,37 @@ final class APIClient {
         guard (200..<300).contains(http.statusCode) else { throw Self.error(http.statusCode, data) }
     }
 
+    // MARK: - ส่งข้อความแชท
+
+    /// key = รหัสที่แอปตั้งให้ข้อความ · attempt = ครั้งที่ลอง · เซิร์ฟเวอร์ใช้กันข้อความซ้ำ (worker/lib/send-once.ts)
+    func say(_ path: String, _ json: [String: Any?], key: String, attempt: Int) async throws -> Said {
+        let body = try JSONSerialization.data(withJSONObject: json.compactMapValues { $0 })
+        return try await chat(path, type: "application/json", body: body, key: key, attempt: attempt, timeout: 15)
+    }
+
+    func sayPhoto(_ path: String, _ file: ImageEncoder.Encoded, key: String, attempt: Int) async throws -> Said {
+        let boundary = "ktn-\(UUID().uuidString)"
+        var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"photo.\(file.ext)\"\r\nContent-Type: \(file.mime)\r\n\r\n".utf8)
+        body.append(file.data)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        return try await chat(path, type: "multipart/form-data; boundary=\(boundary)", body: body, key: key, attempt: attempt, timeout: 60)
+    }
+
+    private func chat(_ path: String, type: String, body: Data, key: String, attempt: Int, timeout: TimeInterval) async throws -> Said {
+        let (data, http) = try await perform { token in
+            var req = URLRequest(url: self.url(path), timeoutInterval: timeout)
+            req.httpMethod = "POST"
+            req.setValue(type, forHTTPHeaderField: "Content-Type")
+            req.setValue(key, forHTTPHeaderField: "X-Send-Id")
+            req.setValue(String(attempt), forHTTPHeaderField: "X-Send-Try")
+            if let token { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+            req.httpBody = body
+            return req
+        }
+        guard (200..<300).contains(http.statusCode) else { throw Self.error(http.statusCode, data) }
+        return try decode(path, data)
+    }
+
     // MARK: - ภายใน
 
     private func url(_ path: String) -> URL {

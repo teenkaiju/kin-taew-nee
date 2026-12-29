@@ -1,8 +1,10 @@
 /** ห้องถามก่อนสั่ง (ไม่ผูกออเดอร์): ใช้ทั้งลูกค้า /s/:id/ask และร้าน · ข้อความใหม่ขึ้นทันทีผ่านสายสด */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, timeTH } from "@/lib/api.ts";
-import { kcIcon } from "@/components/ChatPanel.tsx";
-import { dayLabel, Receipt, receiptMarks, sameGroup, Sending, TypingDots } from "@/components/ChatBits.tsx";
+import { timeTH } from "@/lib/api.ts";
+import { fetchRecent, last } from "@/lib/recent.ts";
+import { useDraft, useOutbox } from "@/lib/outbox.ts";
+import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/components/ChatBits.tsx";
+import { ChatInput, PendingMsg, Rich, SendButton, useStick } from "@/components/ChatRoomParts.tsx";
 import { useLiveRoom } from "@/lib/chat-socket.ts";
 import { haptic } from "@/lib/haptics.ts";
 import { t } from "@/lib/i18n.ts";
@@ -39,18 +41,15 @@ export function AskRoom({
   onData?: (d: AskData) => void;
   onNew?: () => void;
 }) {
-  const [data, setData] = useState<AskData | null>(null);
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  /** ข้อความที่กำลังส่ง: ขึ้นในห้องทันที */
-  const [ghost, setGhost] = useState<string | null>(null);
+  // เปิดห้องเดิมซ้ำ: เห็นข้อความเดิมทันที แล้วของใหม่มาแทน
+  const [data, setData] = useState<AskData | null>(() => last<AskData>(path));
+  const [text, setText] = useDraft(sendPath);
   const [error, setError] = useState<string | null>(null);
-  const list = useRef<HTMLDivElement>(null);
   const heard = useRef<string | null>(null);
 
   const load = useCallback(
     () =>
-      api<AskData>(path).then(
+      fetchRecent<AskData>(path).then(
         (r) => {
           const newest = r.messages.filter((m) => !m.mine).at(-1)?.id ?? "";
           if (heard.current !== null && newest && newest !== heard.current) onNew?.();
@@ -66,29 +65,27 @@ export function AskRoom({
   useEffect(() => {
     load();
   }, [load]);
-  const live = useLiveRoom(`${path}/ws`, load);
-  const n = data?.messages.length;
-  useEffect(() => {
-    list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [n, ghost, live.peerTyping]);
+  /** ใส่ข้อความลงห้องทันที (มีอยู่แล้ว = ไม่ทำอะไร) */
+  const put = (m: AskMsg) => setData((d) => (!d || d.messages.some((x) => x.id === m.id) ? d : { ...d, messages: [...d.messages, m] }));
+  const live = useLiveRoom(`${path}/ws`, load, true, (m) =>
+    // ห้องนี้ลูกค้าไม่มีข้อมูลร้านส่งมาด้วย: ฝั่งร้านได้ชื่อลูกค้า ฝั่งลูกค้าได้ข้อมูลร้าน
+    put({ id: m.id, body: m.body, created_at: m.created_at, auto: false, mine: m.from === (data?.shop ? "customer" : "shop") })
+  );
+  const out = useOutbox(sendPath, (m) => {
+    haptic("success");
+    put({ id: m.id, body: m.body, created_at: m.created_at, auto: false, mine: true });
+    live.sent();
+    load();
+  });
+  const pending = out.items.filter((p) => !data?.messages.some((m) => m.id === p.id));
+  const stick = useStick(data ? (data.messages.filter((m) => !m.mine).at(-1)?.id ?? "") : undefined, [data?.messages.length, pending.length, live.peerTyping]);
 
-  async function send(body: string) {
-    if (!body || busy) return;
-    setBusy(true);
+  function send(body: string) {
+    if (!body) return;
     setError(null);
     setText("");
-    setGhost(body);
-    try {
-      await api(sendPath, { method: "POST", json: { body } });
-      await load();
-    } catch (e: any) {
-      setText((v) => v || body);
-      haptic("warning");
-      setError(t(e.message));
-    } finally {
-      setGhost(null);
-      setBusy(false);
-    }
+    out.send(body);
+    stick.toEnd();
   }
 
   const msgs = data?.messages ?? [];
@@ -96,9 +93,9 @@ export function AskRoom({
   let day = "";
   return (
     <section className="kc fill" aria-label={t("แชทกับ {name}", { name: peer })}>
-      <div className="kc-list" ref={list} role="log" aria-live="polite">
+      <div className="kc-list" ref={stick.ref} role="log" aria-live="polite">
         {!data && !error && <span className="sr-only">{t("กำลังโหลดแชท")}</span>}
-        {data && !msgs.length && intro}
+        {data && !msgs.length && !pending.length && intro}
         {msgs.flatMap((m, i) => {
           const d = new Date(m.created_at * 1000).toDateString();
           const out: ReactNode[] = [];
@@ -113,7 +110,9 @@ export function AskRoom({
           const joined = sameGroup(m, msgs[i + 1]) && !marks.has(i);
           out.push(
             <div key={m.id} className={`kc-msg${m.mine ? " mine" : ""}${joined ? " joined" : ""}`}>
-              <span className="kc-bub">{m.body}</span>
+              <span className="kc-bub">
+                <Rich text={m.body} />
+              </span>
               {!joined && (
                 <span className="kc-meta">
                   {m.auto && `${t("ข้อความอัตโนมัติ")} · `}
@@ -125,9 +124,12 @@ export function AskRoom({
           );
           return out;
         })}
-        {ghost && <Sending body={ghost} />}
+        {pending.map((p, i) => (
+          <PendingMsg key={p.key} item={p} next={pending[i + 1]} onRetry={out.retry} onDrop={out.drop} onEdit={setText} />
+        ))}
         {live.peerTyping && <TypingDots name={peer} />}
       </div>
+      {stick.jump}
       {error && (
         <p className="kc-err" role="alert">
           {error}
@@ -141,7 +143,7 @@ export function AskRoom({
             {!!quick?.length && !text && (
               <div className="kc-quick">
                 {quick.map((q) => (
-                  <button key={q} type="button" disabled={busy} onClick={() => send(q)}>
+                  <button key={q} type="button" onClick={() => send(q)}>
                     {q}
                   </button>
                 ))}
@@ -154,21 +156,17 @@ export function AskRoom({
                 send(text.trim());
               }}
             >
-              <input
-                className="kc-input"
+              <ChatInput
                 value={text}
-                maxLength={MAX}
-                enterKeyHint="send"
-                onChange={(e) => {
-                  setText(e.target.value);
-                  live.typing(e.target.value);
+                max={MAX}
+                onSend={() => send(text.trim())}
+                onChange={(v) => {
+                  setText(v);
+                  live.typing(v);
                 }}
                 placeholder={t("พิมพ์ข้อความ")}
-                aria-label={t("ข้อความ")}
               />
-              <button className="kc-round kc-send" disabled={busy || !text.trim()} aria-label={t("ส่งข้อความ")}>
-                {kcIcon("send", 20)}
-              </button>
+              <SendButton disabled={!text.trim()} />
             </form>
           </>
         )

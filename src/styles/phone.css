@@ -2110,7 +2110,8 @@
     border-radius: 22px;
   }
   .ph-room .kc-input {
-    height: 44px;
+    min-height: 44px;
+    padding: 10px 16px;
     border: 0;
     border-radius: 22px;
     background: var(--kc-soft);

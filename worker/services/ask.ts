@@ -61,7 +61,16 @@ export const clearAsk = (env: Env, chat: AskChat, who: AskSender) =>
   env.DB.prepare(`UPDATE ask_chats SET cleared_${who} = last_at, seen_${who} = last_at WHERE id = ?`).bind(chat.id).run();
 
 /** ส่งข้อความ (สร้างห้องให้เมื่อลูกค้าทักครั้งแรก) · first = อีกฝั่งไม่มีข้อความค้างอ่าน แจ้งเตือนครั้งเดียวต่อรอบ */
-export async function postAsk(env: Env, shopId: string, customerId: string, sender: AskSender, body: string, at: number, auto?: string | null) {
+export async function postAsk(
+  env: Env,
+  shopId: string,
+  customerId: string,
+  sender: AskSender,
+  body: string,
+  at: number,
+  auto?: string | null,
+  sendId?: string
+) {
   const old = await env.DB.prepare("SELECT * FROM ask_chats WHERE shop_id = ? AND customer_id = ?").bind(shopId, customerId).first<AskChat>();
   // หมดอายุแล้วแต่ cron ยังไม่ลบ: เริ่มห้องใหม่ ข้อความเก่าต้องไม่กลับมา
   const live = old && old.last_at > at - ASK_KEEP_SEC ? old : null;
@@ -69,7 +78,7 @@ export async function postAsk(env: Env, shopId: string, customerId: string, send
   // เวลาเก็บเป็นวินาที: ให้เวลาในห้องเดินหน้าเสมอ ข้อความในวินาทีเดียวกันจึงไม่ถูกนับว่าอ่านแล้ว
   const t = Math.max(at, (live?.last_at ?? 0) + 1);
   const reply = sender === "customer" && auto && t - (live?.auto_at ?? 0) >= AUTO_GAP_SEC ? auto : null;
-  const mid = newId();
+  const mid = sendId ?? newId();
   const insert = "INSERT INTO ask_messages (id, chat_id, sender, body, auto, created_at) VALUES (?, ?, ?, ?, ?, ?)";
   await env.DB.batch([
     ...(old && !live ? deleteAsk(env.DB, "id = ?", old.id) : []),
@@ -94,7 +103,7 @@ export async function postAsk(env: Env, shopId: string, customerId: string, send
   ]);
   const peer = sender === "customer" ? "shop" : "customer";
   const [, , waiting] = await Promise.all([
-    chatSignal(env, askRoom(shopId, customerId), { t: "changed" }),
+    chatSignal(env, askRoom(shopId, customerId), { t: "changed", msg: { id: mid, body, created_at: t, from: sender } }),
     shopChanged(env, shopId),
     live
       ? env.DB.prepare("SELECT 1 AS x FROM ask_messages WHERE chat_id = ? AND sender = ? AND created_at > ? AND id <> ? LIMIT 1")

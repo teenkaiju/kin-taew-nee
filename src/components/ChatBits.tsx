@@ -57,16 +57,6 @@ export function receiptMarks(list: Said[], isRead: (m: Said) => boolean): Map<nu
 export const sameGroup = (a: Said | undefined, b: Said | undefined) =>
   !!a && !!b && a.mine === b.mine && Math.floor(a.created_at / 60) === Math.floor(b.created_at / 60);
 
-/** ข้อความที่เพิ่งกดส่ง ยังรอเซิร์ฟเวอร์ตอบ */
-export function Sending({ body }: { body: string }) {
-  return (
-    <div className="kc-msg mine">
-      <span className="kc-bub">{body}</span>
-      <span className="kc-meta">{t("กำลังส่ง")}</span>
-    </div>
-  );
-}
-
 /** ป้ายวันคั่นข้อความ: วันนี้ · เมื่อวาน · วันที่ */
 export function dayLabel(sec: number) {
   const d = new Date(sec * 1000);

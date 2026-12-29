@@ -9,9 +9,9 @@ struct AskView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var data: AskResponse?
     @State private var text = ""
-    @State private var busy = false
     @State private var error: String?
-    @State private var sentCount = 0
+    @ObservedObject private var box = Outbox.shared
+    @State private var atEnd = true
     @State private var peerTyping = false
     @State private var heard: String?
     @State private var confirmBlock = false
@@ -23,7 +23,9 @@ struct AskView: View {
 
     private static let quick = ["วันนี้เปิดถึงกี่โมง", "มีที่นั่งไหม", "รอนานไหม"]
     private var name: String { data?.shop.name ?? shopName }
-    private var canSend: Bool { !busy && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var path: String { "/shops/\(shopId)/ask" }
+    private var pending: [Outbox.Item] { box.pending(path) }
+    private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         Group {
@@ -51,7 +53,9 @@ struct AskView: View {
         } message: { Text("ทีมงานจะเห็นข้อความล่าสุดในห้องนี้ ร้านไม่รู้ว่าใครแจ้ง") }
         .alert("ส่งเรื่องแล้ว", isPresented: $reported) { Button("ตกลง") {} } message: { Text("ขอบคุณที่แจ้ง ผู้ดูแลจะตรวจข้อความนี้") }
         .liveRoom("/shops/\(shopId)/ask/ws", enabled: session.isLoggedIn, peerTyping: $peerTyping, draft: text) { await load() }
-        .sensoryFeedback(.impact(weight: .light), trigger: sentCount)
+        .outbox(path, text: $text) { await load() }
+        .onAppear { if data == nil { data = APIClient.shared.last(path) } }
+        .sensoryFeedback(.impact(weight: .light), trigger: pending.count) { old, new in new > old }
         .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
     }
 
@@ -75,7 +79,7 @@ struct AskView: View {
             ScrollView {
                 LazyVStack(spacing: 10) {
                     if let d = data {
-                        if d.messages.isEmpty {
+                        if d.messages.isEmpty, pending.isEmpty {
                             VStack(spacing: 14) {
                                 Pinto(ink: Theme.brand, height: 64).accessibilityHidden(true)
                                 Text("ถามอะไรร้านก็ได้ก่อนสั่ง\nร้านเห็นแค่ชื่อเล่น · แชทลบเองเมื่อเงียบ 3 วัน")
@@ -96,10 +100,12 @@ struct AskView: View {
                                 .padding(.bottom, joined ? -8 : 0)
                                 .id(m.id)
                         }
-                        if peerTyping { TypingBubble(name: name).id("typing") }
+                        PendingSays(items: pending) { text = $0 }
+                        if peerTyping { TypingBubble(name: name) }
                     } else if error == nil {
                         ProgressView().padding(.top, 80)
                     }
+                    ChatEnd(atEnd: $atEnd)
                 }
                 .padding()
                 .frame(maxWidth: 820)
@@ -108,10 +114,10 @@ struct AskView: View {
             }
             .defaultScrollAnchor(data?.messages.isEmpty == false ? .bottom : .top)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: peerTyping) { _, on in if on { withAnimation { proxy.scrollTo("typing", anchor: .bottom) } } }
-            .onChange(of: data?.messages.count) { _, _ in
-                if let last = data?.messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
-            }
+            .modifier(FollowChat(
+                proxy: proxy, count: (data?.messages.count ?? 0) + pending.count + (peerTyping ? 1 : 0),
+                newest: data?.messages.last { !$0.mine }?.id, pending: pending.count, focused: typing, atEnd: $atEnd
+            ))
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if data != nil { composer } else { ErrorBanner(message: error).padding(error == nil ? 0 : 16) }
@@ -124,10 +130,10 @@ struct AskView: View {
             if data?.blocked == true {
                 Text("คุณบล็อกร้านนี้อยู่ เลิกบล็อกก่อนจึงจะคุยได้").font(.kFootnote).foregroundStyle(Theme.muted)
             } else {
-                if data?.messages.isEmpty == true, text.isEmpty {
+                if data?.messages.isEmpty == true, pending.isEmpty, text.isEmpty {
                     ScrollView(.horizontal) {
                         HStack(spacing: 8) {
-                            ForEach(Self.quick, id: \.self) { q in Chip(title: q, on: false) { Task { await send(q) } } }
+                            ForEach(Self.quick, id: \.self) { q in Chip(title: q, on: false) { send(q) } }
                         }
                     }
                     .scrollIndicators(.hidden)
@@ -140,7 +146,7 @@ struct AskView: View {
                         .background(Theme.fill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                         .focused($typing)
                         .onChange(of: text) { _, v in if v.count > 500 { text = String(v.prefix(500)) } }
-                    Button { Task { await send(text) } } label: {
+                    Button { send(text) } label: {
                         Image(systemName: "arrow.up").font(.headline).frame(width: 48, height: 48).foregroundStyle(.white)
                             .background(canSend ? Theme.brand : Theme.muted.opacity(0.5), in: Circle())
                     }
@@ -156,11 +162,12 @@ struct AskView: View {
 
     private func load() async {
         do {
-            let r = try await APIClient.shared.get("/shops/\(shopId)/ask", as: AskResponse.self)
+            let r = try await APIClient.shared.fetch(path, as: AskResponse.self)
             let newest = r.messages.last { !$0.mine }?.id ?? ""
             if let heard, !newest.isEmpty, newest != heard { Sounds.shared.play(.chat) }
             heard = newest
             if data != r { data = r }
+            box.settle(path, r.messages.map(\.id))
             error = nil
         } catch is CancellationError {
         } catch let e as URLError where e.code == .cancelled {
@@ -169,20 +176,11 @@ struct AskView: View {
         }
     }
 
-    private func send(_ raw: String) async {
-        let body = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !busy, !body.isEmpty else { return }
-        busy = true
-        defer { busy = false }
-        do {
-            let _: EmptyResponse = try await APIClient.shared.post("/shops/\(shopId)/ask", json: ["body": body])
-            text = ""
-            error = nil
-            sentCount += 1
-            await load()
-        } catch {
-            self.error = error.localizedDescription
-        }
+    /// เข้าคิวส่ง: ขึ้นในห้องทันที เน็ตหลุดก็ส่งให้เองเมื่อกลับมา
+    private func send(_ body: String) {
+        error = nil
+        box.send(path, body)
+        text = ""
     }
 
     private func setBlocked(_ on: Bool) async {
@@ -197,6 +195,20 @@ struct AskView: View {
             let _: EmptyResponse = try await APIClient.shared.post("/shops/\(shopId)/ask/report", json: ["reason": reason])
             reported = true
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// ข้อความรอส่งต่อท้ายห้อง (ถามก่อนสั่ง และทีมงาน)
+struct PendingSays: View {
+    let items: [Outbox.Item]
+    let onEdit: (String) -> Void
+    var body: some View {
+        ForEach(Array(items.enumerated()), id: \.element.id) { i, p in
+            VStack(alignment: .trailing, spacing: 4) {
+                SayBubble(text: p.body, mine: true, meta: nil).opacity(p.state == .sent || p.state == .failed ? 1 : 0.6)
+                PendingNote(item: p, next: i + 1 < items.count ? items[i + 1] : nil, onEdit: onEdit)
+            }
+        }
     }
 }
 
@@ -215,8 +227,9 @@ struct SayBubble: View {
         HStack(alignment: .bottom, spacing: 0) {
             if mine { Spacer(minLength: 56) }
             VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
-                Text(text)
+                Text(richText(text))
                     .font(.kBody)
+                    .tint(mine ? (screen.wide ? Theme.onInk : .white) : Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .foregroundStyle(mine ? (screen.wide ? Theme.onInk : .white) : Theme.ink)

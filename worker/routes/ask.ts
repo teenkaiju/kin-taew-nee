@@ -82,7 +82,7 @@ ask.post("/shops/:id/ask", requireUser, async (c) => {
   const body = await textOf(c, "body");
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อน" }, 400);
   const t = now();
-  const r = await postAsk(c.env, s.id, user.id, "customer", body, t, isShopOpen(s, t) ? null : s.chat_auto_reply?.trim());
+  const r = await postAsk(c.env, s.id, user.id, "customer", body, t, isShopOpen(s, t) ? null : s.chat_auto_reply?.trim(), c.var.sendId);
   const name = user.nickname?.trim() || shortName(user.name);
   if (r.first)
     c.executionCtx.waitUntil(
@@ -175,7 +175,7 @@ shopAskRoutes.post("/asks/:id/messages", async (c) => {
   if (await isCustomerBlocked(c.env, chat.shop_id, chat.customer_id)) return c.json({ error: "ร้านบล็อกลูกค้าคนนี้อยู่" }, 403);
   const body = await textOf(c, "body");
   if (!body) return c.json({ error: "พิมพ์ข้อความก่อน" }, 400);
-  const sent = await postAsk(c.env, chat.shop_id, chat.customer_id, "shop", body, now());
+  const sent = await postAsk(c.env, chat.shop_id, chat.customer_id, "shop", body, now(), null, c.var.sendId);
   if (sent.first) {
     const s = await c.env.DB.prepare("SELECT name FROM shops WHERE id = ?").bind(chat.shop_id).first<{ name: string }>();
     c.executionCtx.waitUntil(

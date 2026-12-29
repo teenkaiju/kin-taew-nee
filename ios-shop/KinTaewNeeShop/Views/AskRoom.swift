@@ -37,12 +37,16 @@ struct AskRoom: View {
     @Environment(\.dismiss) private var dismiss
     @State private var data: AskResponse?
     @State private var text = ""
-    @State private var busy = false
     @State private var peerTyping = false
     @State private var error: String?
+    @ObservedObject private var box = Outbox.shared
+    @State private var atEnd = true
+    @FocusState private var typing: Bool
 
     private var name: String { data?.customerName ?? store.asks.first { $0.id == id }?.customerName ?? "ลูกค้า" }
-    private var canSend: Bool { !busy && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var path: String { "/shop/asks/\(id)/messages" }
+    private var pending: [Outbox.Item] { box.pending(path) }
+    private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -59,13 +63,19 @@ struct AskRoom: View {
                             }
                             let next = i + 1 < d.messages.count ? d.messages[i + 1] : nil
                             let joined = marks[m.id] == nil && next.map { sameGroup(m.mine, m.createdAt, $0.mine, $0.createdAt) } == true
-                            say(m, joined: joined, read: marks[m.id]).padding(.bottom, joined ? -8 : 0)
+                            say(m.body, mine: m.mine, meta: joined ? nil : (m.auto == true ? "ข้อความอัตโนมัติ · " : "") + BKK.time(m.createdAt), read: marks[m.id]).padding(.bottom, joined ? -8 : 0)
+                        }
+                        ForEach(Array(pending.enumerated()), id: \.element.id) { i, p in
+                            VStack(alignment: .trailing, spacing: 4) {
+                                say(p.body, mine: true, meta: nil, read: nil).opacity(p.state == .sent || p.state == .failed ? 1 : 0.6)
+                                PendingNote(item: p, next: i + 1 < pending.count ? pending[i + 1] : nil) { text = $0 }
+                            }
                         }
                         if peerTyping { TypingBubble(name: name) }
                     } else {
                         LoadingOrError(error: error) { await load() }
                     }
-                    Color.clear.frame(height: 1).id("end")
+                    ChatEnd(atEnd: $atEnd)
                 }
                 .padding(16)
                 .frame(maxWidth: 720)
@@ -73,11 +83,10 @@ struct AskRoom: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: peerTyping) { _, on in if on { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } } }
-            .onChange(of: data?.messages.count) { old, _ in
-                if old == nil { DispatchQueue.main.async { proxy.scrollTo("end", anchor: .bottom) } }
-                else { withAnimation(Motion.move) { proxy.scrollTo("end", anchor: .bottom) } }
-            }
+            .modifier(FollowChat(
+                proxy: proxy, count: (data?.messages.count ?? 0) + pending.count + (peerTyping ? 1 : 0),
+                newest: data?.messages.last { !$0.mine }?.id, pending: pending.count, focused: typing, atEnd: $atEnd
+            ))
         }
         .background(Theme.bgSoft)
         .safeAreaInset(edge: .bottom, spacing: 0) { if let d = data { composer(blocked: d.blocked) } }
@@ -93,29 +102,31 @@ struct AskRoom: View {
             }
         }
         .liveRoom("/shop/asks/\(id)/ws", peerTyping: $peerTyping, draft: text) { await load() }
+        .outbox(path, text: $text) { await load() }
+        .onAppear { if data == nil { data = box.recall(path) } }
     }
 
-    private func say(_ m: AskMessage, joined: Bool, read: Bool?) -> some View {
-        let shape = UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: m.mine ? 20 : 6, bottomTrailingRadius: m.mine ? 6 : 20, topTrailingRadius: 20, style: .continuous)
+    private func say(_ body: String, mine: Bool, meta: String?, read: Bool?) -> some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: mine ? 20 : 6, bottomTrailingRadius: mine ? 6 : 20, topTrailingRadius: 20, style: .continuous)
         return HStack(alignment: .bottom, spacing: 0) {
-            if m.mine { Spacer(minLength: 56) }
-            VStack(alignment: m.mine ? .trailing : .leading, spacing: 4) {
-                Text(m.body).font(.b(16)).fixedSize(horizontal: false, vertical: true)
+            if mine { Spacer(minLength: 56) }
+            VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
+                Text(richText(body)).font(.b(16)).tint(mine ? .white : Theme.ink).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .foregroundStyle(m.mine ? .white : Theme.ink)
-                    .background(m.mine ? (screen.wide ? Theme.shop : Theme.brand) : Theme.surface, in: shape)
-                if !joined {
+                    .foregroundStyle(mine ? .white : Theme.ink)
+                    .background(mine ? (screen.wide ? Theme.shop : Theme.brand) : Theme.surface, in: shape)
+                if let meta {
                     HStack(spacing: 6) {
-                        Text((m.auto == true ? "ข้อความอัตโนมัติ · " : "") + BKK.time(m.createdAt)).foregroundStyle(Theme.muted)
+                        Text(meta).foregroundStyle(Theme.muted)
                         if let read { Receipt(read: read) }
                     }
                     .font(.kCaption2)
                 }
             }
-            if !m.mine { Spacer(minLength: 56) }
+            if !mine { Spacer(minLength: 56) }
         }
         .accessibilityElement(children: .combine)
-        .contextMenu { Button("คัดลอก", systemImage: "doc.on.doc") { UIPasteboard.general.string = m.body } }
+        .contextMenu { Button("คัดลอก", systemImage: "doc.on.doc") { UIPasteboard.general.string = body } }
     }
 
     private func composer(blocked: Bool) -> some View {
@@ -127,8 +138,9 @@ struct AskRoom: View {
                 HStack(alignment: .bottom, spacing: 8) {
                     TextField("พิมพ์ข้อความถึงลูกค้า", text: $text, axis: .vertical).font(.kBody).lineLimit(1...4)
                         .padding(.horizontal, 14).padding(.vertical, 11).background(Theme.fill, in: RoundedRectangle(cornerRadius: 22))
+                        .focused($typing)
                         .onChange(of: text) { _, v in if v.count > 500 { text = String(v.prefix(500)) } }
-                    Button { Task { await send() } } label: {
+                    Button { send() } label: {
                         Image(systemName: "arrow.up").font(.headline).frame(width: 46, height: 46).foregroundStyle(.white)
                             .background(canSend ? Theme.brand : Theme.muted.opacity(0.5), in: Circle())
                     }
@@ -148,6 +160,8 @@ struct AskRoom: View {
         do {
             let r: AskResponse = try await APIClient.shared.get("/shop/asks/\(id)")
             if data != r { data = r }
+            box.remember(path, r)
+            box.settle(path, r.messages.map(\.id))
             store.askRead(id)
             error = nil
         } catch {
@@ -155,20 +169,11 @@ struct AskRoom: View {
         }
     }
 
-    private func send() async {
-        let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canSend else { return }
-        busy = true
-        defer { busy = false }
-        do {
-            try await APIClient.shared.run("POST", "/shop/asks/\(id)/messages", ["body": body])
-            text = ""
-            error = nil
-            Haptic.success()
-            await load()
-        } catch {
-            Haptic.error()
-            self.error = userMessage(error) ?? "ส่งไม่สำเร็จ ลองอีกครั้ง"
-        }
+    /// เข้าคิวส่ง: ขึ้นในห้องทันที เน็ตหลุดก็ส่งให้เองเมื่อกลับมา
+    private func send() {
+        error = nil
+        box.send(path, text)
+        text = ""
+        Haptic.tap()
     }
 }
