@@ -49,6 +49,9 @@
 
 | งาน | แอป | ต้นแบบ iOS / เว็บ | API และข้อควรรู้ |
 |---|---|---|---|
+| **เช็กก่อนเปิดร้าน และซ้อมรับออเดอร์** | ร้านค้า | `ReadyViews.swift` · ปุ่มเปิดร้านเรียก `openShop` | ไม่มี API ใหม่ · Android เช็กสิทธิ์แจ้งเตือนได้ด้วย |
+| **โปสเตอร์และ QR ร้าน** | ร้านค้า | `PosterView.swift` | ลิงก์ `/s/<ร้าน>?qr=1` · โค้ดจาก `GET /shops/:id/codes` |
+| **รีวิวที่ยังไม่ตอบขึ้นก่อน + คำตอบสำเร็จรูป** | ร้านค้า | `PhoneReviews` `QuickReplies` ใน `PhoneMore.swift` · `ReviewsPage` ใน `MoreViews.swift` | ไม่มี API ใหม่ |
 | **เติมชื่อสถานที่ในรายละเอียดจุดส่ง** | ลูกค้า | `PinPicker(onName:)` ใน `MapViews.swift` ใช้ที่ `PhoneCart.swift` และ `CheckoutView.swift` | เลือกผลค้นหาแล้วใส่ชื่อในช่องรายละเอียด ถ้าช่องว่างหรือยังเป็นชื่อที่ระบบเติมให้ · ไม่มี API ใหม่ |
 | **ชื่อหอแยกช่อง และขึ้นชื่อตามหมุด** | ลูกค้า | `PlaceNamer` `NearNames` ใน `MapViews.swift` · `PhoneCart.swift` `CheckoutView.swift` | ช่อง "ชื่อหอ" กับ "ชั้น ห้อง" รวมเป็น `ชื่อหอ · ชั้น ห้อง` ตอนส่ง · หมุดนิ่งแล้วเรียก `POST /places/near` เติม `auto` ถ้าลูกค้าไม่ได้พิมพ์เอง · ส่ง `placeBy` (ไม่บังคับ) |
 | **"สั่งจาก" เป็นชื่อสถานที่ และตั้งชื่อที่นี่** | ลูกค้า | `SpotNames` ใน `LocationProvider.swift` · `PlaceNameSheet.swift` | `GET /places/names` แล้วหาในเครื่อง ที่อยู่ที่บันทึก 100 ม. ก่อนหอ 80 ม. · แตะแล้วบันทึกด้วย `/account/addresses` |
