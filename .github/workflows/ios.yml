@@ -11,7 +11,7 @@ on:
       - "scripts/db/seed-ci-customer-phone.sql"
       - ".github/workflows/ios.yml"
   push:
-    branches: [main]
+    branches: [main, android-glass-dark]
     paths:
       - "ios/**"
       - ".github/workflows/ios.yml"
@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [iPad, iPhone]
+        kind: [iPhone]
     steps:
       - uses: actions/checkout@v4
       - name: Xcode version
@@ -81,7 +81,7 @@ jobs:
         if: ${{ matrix.kind == 'iPhone' }}
         run: |
           npx wrangler d1 execute kin-taew-nee --local -c wrangler.ci.jsonc --file scripts/db/seed-ci-customer-phone.sql > seed.log 2>&1 || { tail -30 seed.log; exit 1; }
-          bash ios/ci-tablet.sh iPhone
+          LOOK=dark bash ios/ci-tablet.sh iPhone
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -10,7 +10,7 @@ mkdir -p "$OUT"
 FAIL=0
 adb install -r "$APK" > /dev/null || exit 1
 adb logcat -c
-adb shell cmd uimode night "$([ "${LOOK:-}" = dark ] && echo yes || echo no)" > /dev/null
+adb shell cmd uimode night "$([ "${LOOK:-dark}" = dark ] && echo yes || echo no)" > /dev/null
 # 390x845dp แบบเดียวกับแบบร่าง (เครื่องจำลองรับด้านละไม่เกิน 1920px)
 adb shell wm size 886x1920; adb shell wm density 363; sleep 2; adb shell wm size
 bad() { echo "::error::$1"; FAIL=1; }
