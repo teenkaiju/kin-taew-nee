@@ -2,8 +2,6 @@ package com.kintaewnee.shop.ui.screens
 
 import android.content.Context
 import android.content.Intent
-import android.net.ConnectivityManager
-import android.net.Network
 import android.net.Uri
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -50,7 +48,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,7 +59,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.selected
@@ -74,7 +70,6 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import coil.compose.AsyncImage
 import com.kintaewnee.shop.App
 import com.kintaewnee.shop.api.Api
 import com.kintaewnee.shop.api.Badges
@@ -92,6 +87,7 @@ import com.kintaewnee.shop.auth.quiet
 import com.kintaewnee.shop.launchApp
 import com.kintaewnee.shop.store.Feedback
 import com.kintaewnee.shop.store.ImageEncoder
+import com.kintaewnee.shop.store.Outbox
 import com.kintaewnee.shop.store.ShopStore.Watch
 import com.kintaewnee.shop.store.Toast
 import com.kintaewnee.shop.ui.BKK
@@ -243,47 +239,23 @@ private fun ChatRow(
     }
 }
 
-/** เน็ตของเครื่อง (ข้อความที่พิมพ์ตอนเน็ตหลุดจะส่งเองเมื่อกลับมา) */
-@Composable
-private fun rememberOnline(): Boolean {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var online by remember { mutableStateOf(true) }
-    DisposableEffect(context) {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        online = cm.activeNetwork != null
-        val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { scope.launch { online = true } }
-            override fun onLost(network: Network) { scope.launch { online = cm.activeNetwork != null } }
-        }
-        cm.registerDefaultNetworkCallback(cb)
-        onDispose { cm.unregisterNetworkCallback(cb) }
-    }
-    return online
-}
-
-private enum class SendState { Sending, Waiting, Failed }
-
-@Stable
-private class Pending(val id: Long, val body: String, val photo: Uri?) {
-    var state by mutableStateOf(SendState.Sending)
-}
-
 /** สถานะของห้องแชท 1 ห้อง */
 @Stable
 private class RoomState(val orderId: String, val scope: CoroutineScope) {
     val live = ChatSocket(scope)
-    var data by mutableStateOf<ChatResponse?>(null)
-    val pending = mutableStateListOf<Pending>()
+    val path = "/orders/$orderId/messages"
+    // เปิดห้องเดิมซ้ำ: เห็นข้อความเดิมทันที แล้วของใหม่มาแทน
+    var data by mutableStateOf(Outbox.recall(path) as? ChatResponse)
+    val pending: List<Outbox.Item> get() = Outbox.pending(path)
     var error by mutableStateOf<String?>(null)
     var peerTyping by mutableStateOf(false)
     var busy by mutableStateOf(false)
-    var online = true
+    /** โหลดรอบแรกของการเปิดห้องครั้งนี้แล้ว */
+    private var opened = false
     private var typingUntil = 0L
     private var typingSentAt = 0L
     private var loading: Job? = null
     private var again = false
-    private var nextId = 0L
 
     /** หน้าจอเปิดอยู่: ต่อสายเรียลไทม์ + ดึงสำรอง (มีสาย ทุก 20 วินาที · ไม่มีสาย ทุก 3 วินาที) */
     suspend fun watch() {
@@ -340,42 +312,26 @@ private class RoomState(val orderId: String, val scope: CoroutineScope) {
 
     private suspend fun loadOnce() = try {
         // open=1 เฉพาะรอบแรก: เปิดห้องแล้ว แจ้งเตือนของห้องนี้ถือว่าอ่าน
-        val r: ChatResponse = Api.get("/orders/$orderId/messages" + if (data == null) "?open=1" else "")
+        val r: ChatResponse = Api.get(path + if (opened) "" else "?open=1")
+        opened = true
         data = r
+        Outbox.remember(path, r)
+        Outbox.settle(path, r.messages.map { it.id })
         peerTyping = r.peerTyping || SystemClock.elapsedRealtime() < typingUntil
         if (pending.isEmpty()) error = null
         App.store.markRead(orderId)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        if (online) error = userMessage(e)
+        if (Outbox.online) error = userMessage(e)
         Unit
     }
 
+    /** เข้าคิวส่ง: ขึ้นในห้องทันที เน็ตหลุดหรือออกจากห้องก็ส่งให้เอง (store/Outbox.kt) */
     fun enqueue(body: String, photo: Uri? = null) {
-        val p = Pending(nextId++, body, photo)
-        pending.add(p)
         error = null
-        deliver(p)
-    }
-
-    fun deliver(p: Pending) {
-        if (!online) {
-            p.state = SendState.Waiting
-            return
-        }
-        p.state = SendState.Sending
-        // ส่งให้จบแม้ออกจากห้องไปแล้ว
-        launchApp(onError = {
-            p.state = if (online) SendState.Failed else SendState.Waiting
-            if (online) error = userMessage(it)
-        }) {
-            if (p.photo != null) Api.upload("/orders/$orderId/messages/photo", ImageEncoder.chatPhoto(App.context, p.photo))
-            else Api.run("POST", "/orders/$orderId/messages", mapOf("body" to p.body))
-            Feedback.tap()
-            load()
-            pending.remove(p)
-        }
+        Outbox.send(path, body, photo = photo?.let { uri -> Outbox.Photo(uri) { ImageEncoder.chatPhoto(App.context, uri) } })
+        Feedback.tap()
     }
 
     fun typed(v: String) {
@@ -437,19 +393,22 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
     val scope = rememberCoroutineScope()
     val room = remember(orderId) { RoomState(orderId, scope) }
     val owner = LocalLifecycleOwner.current
-    val online = rememberOnline()
+    val online = Outbox.online
+    var text by rememberDraft(room.path)
+    val pending = room.pending
     var viewing by remember { mutableStateOf<ChatMessage?>(null) }
     var slip by remember { mutableStateOf<String?>(null) }
     val order = App.store.chatOrders?.firstOrNull { it.id == orderId }
     val data = room.data
 
     LaunchedEffect(room, owner) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { room.watch() } }
-    LaunchedEffect(online) {
-        val back = online && !room.online
-        room.online = online
-        if (back) {
-            room.pending.filter { it.state == SendState.Waiting }.forEach { room.deliver(it) }
-            room.live.reconnectNow()
+    OnSent(room.path) { room.load() }
+    // สลับเครือข่ายหรือเน็ตกลับมา: สายเดิมใช้ต่อไม่ได้
+    val net = Outbox.network
+    val firstNet = remember(room) { net }
+    LaunchedEffect(room, net) {
+        if (net != firstNet) {
+            room.live.restart()
             room.load()
         }
     }
@@ -481,18 +440,21 @@ fun ChatRoom(orderId: String, quick: List<String>? = null) {
 
             val list = rememberLazyListState()
             val rows = remember(data) { data?.let { rows(it) }.orEmpty() }
-            LaunchedEffect(rows.lastOrNull()?.key, room.pending.size) { if (rows.isNotEmpty()) list.animateScrollToItem(0) }
+            val follow = rememberFollowChat(list, data?.let { it.messages.lastOrNull { m -> !m.mine }?.id.orEmpty() }, pending.size, reversed = true)
             // เรียงจากล่างขึ้นบน: เปิดมาเห็นข้อความล่าสุดเสมอ และแป้นพิมพ์ดันรายการขึ้นเอง
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, PaddingValues(16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.Bottom), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (room.peerTyping && data?.open == true) item("typing") { TypingBubble("ลูกค้า") }
-                items(room.pending.reversed(), key = { "p${it.id}" }) { p -> Box(Modifier.padding(bottom = 8.dp)) { PendingRow(p) { room.deliver(p) } } }
+                for (i in pending.indices.reversed()) item(pending[i].id) { Box(Modifier.padding(bottom = 8.dp)) { PendingRow(pending[i], pending.getOrNull(i + 1)) { text = it } } }
                 items(rows.asReversed(), key = { it.key }) { r -> Box(Modifier.padding(bottom = if ((r as? RowItem.Msg)?.joined == true) 0.dp else 8.dp)) { RowView(r, data, room, { viewing = it }, { slip = it }) } }
                 if (phone && order != null) item("order") { Box(Modifier.padding(bottom = 8.dp)) { OrderChip(order) { sheet = OrderSheet.Detail(order.id) } } }
                 if (data == null) item("load") { LoadingOrError(room.error) { room.load() } }
-                else if (rows.isEmpty() && room.pending.isEmpty()) item("empty") { Hint("ยังไม่มีข้อความ\nแชทนี้ลบเองหลังออเดอร์จบ 24 ชม.", Modifier.padding(bottom = 40.dp), TextAlign.Center) }
+                else if (rows.isEmpty() && pending.isEmpty()) item("empty") { Hint("ยังไม่มีข้อความ\nแชทนี้ลบเองหลังออเดอร์จบ 24 ชม.", Modifier.padding(bottom = 40.dp), TextAlign.Center) }
+            }
+            JumpButton(follow, Modifier.align(Alignment.BottomEnd))
             }
             // พนักงานส่ง: ข้อความด่วนเรียงลงมา แตะแล้วส่งเลย
-            if (data != null) Composer(room, data, quick ?: courierQuick.takeIf { phone && App.store.role == Role.Delivery })
+            if (data != null) Composer(room, data, quick ?: courierQuick.takeIf { phone && App.store.role == Role.Delivery }, text) { text = it }
         }
         if (side != null) {
             PaneLine()
@@ -658,16 +620,7 @@ private fun ExtraCard(ex: OrderExtra, d: ChatResponse, room: RoomState, onSlip: 
 }
 
 @Composable
-private fun PendingRow(p: Pending, retry: () -> Unit) = Side(mine = true) {
-    Box(Modifier.alpha(0.6f)) {
-        if (p.photo != null) AsyncImage(p.photo, "รูปที่กำลังส่ง", Modifier.size(200.dp).clip(RoundedCornerShape(16.dp)), contentScale = ContentScale.Crop) else TextBubble(p.body, true)
-    }
-    if (p.state == SendState.Failed) TextBtn("ส่งไม่สำเร็จ · แตะเพื่อส่งใหม่", color = K.colors.bad, onClick = retry)
-    else T(if (p.state == SendState.Waiting) "รอส่ง" else "กำลังส่ง…", KType.caption2, K.colors.muted)
-}
-
-@Composable
-private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?) = Column(Modifier.fillMaxWidth().background(K.colors.surface).padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?, text: String, onText: (String) -> Unit) = Column(Modifier.fillMaxWidth().background(K.colors.surface).padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
     room.error?.let { T(it, KType.footnote, K.colors.bad, Modifier.padding(horizontal = 16.dp)) }
     if (!d.open) {
         Hint(d.closesNote ?: "ส่งข้อความในแชทนี้ไม่ได้", Modifier.padding(horizontal = 16.dp), TextAlign.Center)
@@ -675,7 +628,6 @@ private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?) = C
     }
     d.deletesAt?.let { Hint("ออเดอร์จบแล้ว คุยต่อได้อีก ${maxOf(1, (it - nowSec() + 3599) / 3600)} ชม. แล้วแชทนี้ลบเอง", Modifier.padding(horizontal = 16.dp), TextAlign.Center) }
     val context = LocalContext.current
-    var text by rememberSaveable { mutableStateOf("") }
     var shot by rememberSaveable { mutableStateOf<Uri?>(null) }
     var plus by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -704,11 +656,10 @@ private fun Composer(room: RoomState, d: ChatResponse, quick: List<String>?) = C
             focus.clearFocus()
             plus = !plus
         }
-        MessageField(text, { v -> text = v.take(500); room.typed(v) }, "พิมพ์ข้อความถึงลูกค้า", Modifier.weight(1f).heightIn(min = 46.dp).onFocusChanged { if (it.isFocused) plus = false })
+        MessageField(text, { v -> onText(v.take(500)); room.typed(v) }, "พิมพ์ข้อความถึงลูกค้า", Modifier.weight(1f).heightIn(min = 46.dp).onFocusChanged { if (it.isFocused) plus = false })
         SendButton(text.isNotBlank()) {
-            val body = text.trim()
-            text = ""
-            room.enqueue(body)
+            room.enqueue(text)
+            onText("")
         }
     }
 }
@@ -811,7 +762,9 @@ private val helpAreas = mapOf("menu" to "เมนู", "options" to "ตัว�
 @Composable
 fun SupportPage() {
     val support = rememberLoader<SupportResponse>("/shop/support")
-    var text by rememberSaveable { mutableStateOf("") }
+    val path = "/shop/support/messages"
+    var text by rememberDraft(path)
+    val pending = Outbox.pending(path)
     // เรื่องที่เลือกในเมนูช่วยเหลือ (ส่งไปกับข้อความแรก = หัวข้อเคส)
     var topic by rememberSaveable { mutableStateOf<String?>(null) }
     var plus by remember { mutableStateOf(false) }
@@ -820,7 +773,10 @@ fun SupportPage() {
     val typing = rememberLiveRoom("/shop/support/ws", text) { support.load() }
     val d = support.data
     LaunchedEffect(d) {
-        if (d != null) App.store.supportSeen()
+        if (d != null) {
+            App.store.supportSeen()
+            Outbox.settle(path, d.messages.map { it.id })
+        }
         if (d?.kase?.open == true) topic = null
     }
     // ยังไม่มีเคสเปิดอยู่: ต้องเลือกเรื่องก่อนถึงพิมพ์ได้
@@ -833,21 +789,25 @@ fun SupportPage() {
             done()
         } else Toast.show(support.error ?: "ส่งไม่สำเร็จ")
     }
-    fun photo(uri: Uri) = launchApp {
-        if (support.run { Api.upload("/shop/support/photo?topic=${topic.orEmpty()}", ImageEncoder.chatPhoto(App.context, uri)) }) plus = false else Toast.show(support.error ?: "ส่งรูปไม่สำเร็จ")
+    fun photo(uri: Uri) {
+        plus = false
+        Outbox.send(path, "รูปภาพ", topic, Outbox.Photo(uri) { ImageEncoder.chatPhoto(App.context, uri) })
     }
+    OnSent(path) { support.load() }
 
     Column(Modifier.fillMaxSize().background(K.colors.bgSoft)) {
         TopBar("แอดมินกินแถวนี้", routerBack)
         val list = rememberLazyListState()
-        LaunchedEffect(d?.messages?.lastOrNull()?.id, typing) { if (d != null) list.animateScrollToItem(0) }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), list, PaddingValues(16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom), horizontalAlignment = Alignment.CenterHorizontally) {
+        val follow = rememberFollowChat(list, d?.let { it.messages.lastOrNull { m -> !m.mine && m.sender != "system" }?.id.orEmpty() }, pending.size, reversed = true)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.Bottom), horizontalAlignment = Alignment.CenterHorizontally) {
             if (d == null) item("load") { LoadingOrError(support.error) { support.load() } }
             else {
                 // รายการกลับหัว: ตัวแรกอยู่ล่างสุด
                 val help = d.help
                 if (asking && help != null) item("help") { HelpMenu(help) { topic = it } }
                 if (typing && !asking) item("typing") { TypingBubble("แอดมิน") }
+                for (i in pending.indices.reversed()) item(pending[i].id) { PendingRow(pending[i], pending.getOrNull(i + 1)) { text = it } }
                 val k = d.kase
                 if (k != null && !k.open && (k.canRate || k.stars != null)) item("rate${k.no}") {
                     RateCase(k, support.busy) { stars, note ->
@@ -859,7 +819,7 @@ fun SupportPage() {
                 val marks = receiptMarks(d.messages.filter { it.sender != "system" }, { it.id }, { it.mine }) { (d.peerSeenAt ?: 0) >= it.createdAt }
                 items(d.messages.asReversed(), key = { it.id }) { m -> SupportRow(m, marks[m.id], support.busy, { path -> support.go { Api.run("POST", path) } }) { viewing = m } }
                 if (k != null && k.open) item("case") { Hint("เคส #${k.no} · ${k.title}", align = TextAlign.Center) }
-                if (d.messages.isEmpty() && !asking) item("empty") { Hint("ยังไม่มีข้อความ ทักทีมงานได้เลย") }
+                if (d.messages.isEmpty() && pending.isEmpty() && !asking) item("empty") { Hint("ยังไม่มีข้อความ ทักทีมงานได้เลย") }
                 item("top") {
                     Column(Modifier.widthIn(max = PAGE_WIDTH).fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                         Grant(d, support.busy) { path -> support.go { Api.run("POST", path) } }
@@ -877,14 +837,18 @@ fun SupportPage() {
                 }
             }
         }
+        if (!asking) JumpButton(follow, Modifier.align(Alignment.BottomEnd))
+        }
         if (d != null && !asking) Column(Modifier.background(K.colors.surface)) {
             Line()
             if (plus) AdminPanel(support.busy, { photo(it) }) { form = it }
             Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
                 PlusButton(plus) { plus = !plus }
                 MessageField(text, { text = it.take(1000) }, "ข้อความถึงทีมงาน", Modifier.weight(1f))
-                PrimaryButton("ส่ง", full = false, height = 46.dp, enabled = !support.busy && text.isNotBlank()) {
-                    post(mapOf("body" to text.trim())) { text = "" }
+                PrimaryButton("ส่ง", full = false, height = 46.dp, enabled = text.isNotBlank()) {
+                    Outbox.send(path, text, topic)
+                    text = ""
+                    Feedback.tap()
                 }
             }
         }

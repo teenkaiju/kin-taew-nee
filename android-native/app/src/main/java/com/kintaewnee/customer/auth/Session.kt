@@ -7,6 +7,7 @@ import com.kintaewnee.customer.api.ApiError
 import com.kintaewnee.customer.api.AuthConfig
 import com.kintaewnee.customer.api.Me
 import com.kintaewnee.customer.api.TokenPair
+import com.kintaewnee.customer.store.Outbox
 import com.kintaewnee.customer.store.Push
 import kotlinx.serialization.decodeFromString
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,7 @@ class Session {
             val m = runCatching { Api.get<Me>("/me") }.getOrNull()
             if (m != null) {
                 _me.value = m
+                Outbox.bind(m.user?.id)
                 loaded.value = true
                 return
             }
@@ -153,6 +155,7 @@ class Session {
         Api.tokens.clear()
         Api.forgetRecent()
         _me.value = Me(user = null, needs = null, unread = 0)
+        Outbox.bind(null)
     }
 
     /** ลบบัญชีถาวร (DELETE /account) แล้วล้าง token ในเครื่อง */
@@ -161,6 +164,7 @@ class Session {
         Api.tokens.clear()
         Api.forgetRecent()
         _me.value = Me(user = null, needs = null, unread = 0)
+        Outbox.bind(null)
     }
 
     // MARK: ข้อกำหนด / โปรไฟล์

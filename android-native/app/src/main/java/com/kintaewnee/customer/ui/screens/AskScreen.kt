@@ -37,12 +37,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.kintaewnee.customer.AppState
 import com.kintaewnee.customer.api.Api
 import com.kintaewnee.customer.api.AskResponse
+import com.kintaewnee.customer.store.Outbox
 import com.kintaewnee.customer.store.Safety
 import com.kintaewnee.customer.store.Sounds
 import com.kintaewnee.customer.ui.LocalNav
@@ -90,8 +89,11 @@ fun AskScreen(shopId: String) {
     val listState = rememberLazyListState()
     val me by AppState.session.me.collectAsState()
     val userId = me?.user?.id
-    var data by remember { mutableStateOf<AskResponse?>(null) }
-    var text by rememberSaveable { mutableStateOf("") }
+    val path = "/shops/$shopId/ask"
+    // เปิดห้องเดิมซ้ำ: เห็นข้อความเดิมทันที แล้วของใหม่มาแทน
+    var data by remember { mutableStateOf(Outbox.recall(path) as? AskResponse) }
+    var text by rememberDraft(path)
+    val pending = Outbox.pending(path)
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     // ข้อความล่าสุดของร้านที่เห็นแล้ว (null = เพิ่งเปิดห้อง ยังไม่ดัง)
@@ -104,11 +106,13 @@ fun AskScreen(shopId: String) {
 
     suspend fun load() {
         try {
-            val r = Api.get<AskResponse>("/shops/$shopId/ask")
+            val r = Api.get<AskResponse>(path)
             val newest = r.messages.lastOrNull { !it.mine }?.id.orEmpty()
             if (heard != null && newest.isNotEmpty() && newest != heard) Sounds.play(Sounds.Name.Chat)
             heard = newest
             data = r
+            Outbox.remember(path, r)
+            Outbox.settle(path, r.messages.map { it.id })
             error = null
         } catch (e: CancellationException) { throw e } catch (e: Exception) { if (data == null) error = e.message }
     }
@@ -127,20 +131,16 @@ fun AskScreen(shopId: String) {
         }
     }
     fun send(raw: String) {
-        val body = raw.trim()
-        if (body.isEmpty()) return
-        act({
-            text = ""
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }) { Api.postUnit("/shops/$shopId/ask", mapOf("body" to body)) }
+        error = null
+        Outbox.send(path, raw)
+        text = ""
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     }
 
     val typing = rememberLiveRoom(if (userId == null) null else "/shops/$shopId/ask/ws", text) { load() }
     val d = data
-    LaunchedEffect(d?.messages?.size, typing) {
-        val n = listState.layoutInfo.totalItemsCount
-        if (n > 0) listState.animateScrollToItem(n - 1)
-    }
+    OnSent(path) { load() }
+    val follow = rememberFollowChat(listState, d?.let { it.messages.lastOrNull { m -> !m.mine }?.id.orEmpty() }, pending.size)
     // ออกจากห้องแล้วให้ตัวเลขยังไม่อ่านในแท็บอัปเดต
     DisposableEffect(Unit) { onDispose { AppState.scope.launch { AppState.session.reload() } } }
 
@@ -164,7 +164,7 @@ fun AskScreen(shopId: String) {
         if (userId == null) { LoginRequired("ยังไม่ได้เข้าสู่ระบบ", "เข้าสู่ระบบเพื่อถามร้าน"); return@Column }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter) {
             if (d == null) { if (error == null) Loading(Modifier.padding(top = 80.dp)) }
-            else if (d.messages.isEmpty()) Column(Modifier.padding(start = 32.dp, end = 32.dp, top = 48.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+            else if (d.messages.isEmpty() && pending.isEmpty()) Column(Modifier.padding(start = 32.dp, end = 32.dp, top = 48.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
                 Pinto(64.dp, ink = c.brand)
                 Text("ถามอะไรร้านก็ได้ก่อนสั่ง\nร้านเห็นแค่ชื่อเล่น · แชทลบเองเมื่อเงียบ 3 วัน", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center)
             }
@@ -178,8 +178,10 @@ fun AskScreen(shopId: String) {
                         SayBubble(m.body, m.mine, if (joined) null else (if (m.auto) "ข้อความอัตโนมัติ · " else "") + timeText(m.createdAt), marks[m.id])
                     }
                 }
+                itemsIndexed(pending, key = { _, p -> p.id }) { i, p -> PendingSay(p, pending.getOrNull(i + 1)) { text = it } }
                 if (typing) item(key = "typing") { TypingBubble(name) }
             }
+            JumpButton(follow, Modifier.align(Alignment.BottomEnd))
         }
         if (d == null) { Box(Modifier.navigationBarsPadding()) { ErrorBanner(error) }; return@Column }
         Column(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
@@ -188,8 +190,8 @@ fun AskScreen(shopId: String) {
                 Text("คุณบล็อกร้านนี้อยู่ เลิกบล็อกก่อนจึงจะคุยได้", style = KType.footnote, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(16.dp))
                 return@Column
             }
-            if (d.messages.isEmpty() && text.isEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
-                askQuick.forEach { q -> NoteChip(q, on = false, enabled = !busy) { send(q) } }
+            if (d.messages.isEmpty() && pending.isEmpty() && text.isEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+                askQuick.forEach { q -> NoteChip(q, on = false) { send(q) } }
             }
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BasicTextField(
@@ -200,7 +202,7 @@ fun AskScreen(shopId: String) {
                         inner()
                     },
                 )
-                val canSend = !busy && text.isNotBlank()
+                val canSend = text.isNotBlank()
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).background(if (canSend) c.brand else c.muted.copy(alpha = 0.5f)).clickable(enabled = canSend, role = Role.Button) { send(text) },
                     Alignment.Center,
