@@ -91,7 +91,7 @@ fun Modifier.glassCapsule(b: Backdrop): Modifier {
                 translate(b.origin.x - at.x, b.origin.y - at.y) { drawLayer(b.layer) }
             }
             drawLayer(pane)
-            drawRect(c.surface.copy(alpha = if (dark) 0.62f else 0.6f), size = Size(this.size.width, this.size.height))
+            drawRect(c.surface.copy(alpha = 0.5f), size = Size(this.size.width, this.size.height))
         }
         .border(1.dp, rim, CircleShape)
 }

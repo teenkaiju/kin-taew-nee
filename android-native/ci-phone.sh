@@ -55,7 +55,7 @@ tab() { tap "${TABS[$1]}" last 3; }
 part1() {
   login; sees "อาหารพร้อมแล้ว" "แถบออเดอร์หน้าแรก"; shot 01-home
   tap "ตัวกรอง"; shot 02-filter; tap "พับตัวกรอง"
-  up; shot 03-home-list; adb shell input swipe 443 600 443 1600 150; sleep 1
+  up; shot 03-home-list; for _ in 1 2; do adb shell input swipe 443 600 443 1600 150; sleep 1; done
   tap "ค้นหาร้านหรือเมนู"; shot 04-search; tap "ข้าวผัด"; sleep 1; shot 05-search-found
   back; back
   login; tab 1; shot 10-spin; tap "เขย่าเลย"; shot 11-spin-result; tap "ตัวกรอง"; shot 12-spin-filter; back
