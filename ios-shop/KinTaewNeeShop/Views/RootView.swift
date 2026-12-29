@@ -9,6 +9,7 @@ struct RootView: View {
 
     var body: some View {
         ScreenReader { content }
+            .clearHeader()
             .background { IslandGuard() }
             .task(id: session.user?.id) {
                 store.reset()

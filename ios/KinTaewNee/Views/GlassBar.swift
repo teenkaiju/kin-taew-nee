@@ -30,6 +30,16 @@ extension View {
         }
     }
 
+    /// iOS 26: ขอบบนของหน้าที่เลื่อนได้เป็นพื้นชัด ไม่ให้เนื้อหาซ้อนกับชื่อหน้า
+    @ViewBuilder
+    func clearHeader() -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) { scrollEdgeEffectStyle(.hard, for: .top) } else { self }
+        #else
+        self
+        #endif
+    }
+
     /// วางแถบลอยกลางล่างจอ: เครื่องที่มีขีดกลับบ้านลงไปชิดขีด เครื่องที่ไม่มีเว้นจากขอบ
     func glassDock() -> some View {
         GeometryReader { g in
