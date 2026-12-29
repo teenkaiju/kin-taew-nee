@@ -258,7 +258,7 @@ fun phoneSide(): Dp = maxOf(PHONE_EDGE, (LocalScreen.current.window - PHONE_WIDT
 /** หน้าที่เลื่อนได้ */
 @Composable
 fun PhoneScroll(refresh: suspend () -> Unit, modifier: Modifier = Modifier, spacing: Dp = 14.dp, nav: Boolean = false, content: @Composable ColumnScope.() -> Unit) = PhonePull(refresh, modifier) {
-    val end = 24.dp + if (nav) navBottom() else 0.dp
+    val end = 24.dp + LocalBarRoom.current + if (nav) navBottom() else 0.dp
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = phoneSide(), end = phoneSide(), top = 2.dp, bottom = end), Arrangement.spacedBy(spacing), content = content)
 }
 
@@ -271,22 +271,21 @@ private fun Modifier.slot(n: Int, at: State<Float>) = layout { m, c ->
     layout(c.maxWidth, p.height) { p.place((at.value * w + (w - p.width) / 2f).roundToInt(), 0) }
 }
 
-/** แท็บล่าง: เม็ดสีเลื่อนไปใต้แท็บที่เลือก ตัวเลขเด้งตอนเพิ่ม */
+/** แท็บล่าง: กระจกลอยเหนือเนื้อหา เม็ดสีเลื่อนไปใต้แท็บที่เลือก ตัวเลขเด้งตอนเพิ่ม */
 @Composable
-fun PhoneBar(items: List<RailItem>, tab: Tab, onPick: (Tab) -> Unit) = Column(Modifier.fillMaxWidth().background(K.colors.surface), horizontalAlignment = Alignment.CenterHorizontally) {
-    Line()
-    Box(Modifier.navigationBarsPadding().widthIn(max = PHONE_WIDTH).fillMaxWidth().height(58.dp)) {
+fun PhoneBar(items: List<RailItem>, tab: Tab, back: Backdrop, modifier: Modifier = Modifier, onPick: (Tab) -> Unit) =
+    Box(modifier.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 6.dp).widthIn(max = 520.dp).fillMaxWidth().height(GLASS_BAR).glassCapsule(back).padding(horizontal = 4.dp)) {
         val at = animateFloatAsState(items.indexOfFirst { it.tab == tab }.coerceAtLeast(0).toFloat(), Beat.slide(), label = "mark")
-        Box(Modifier.slot(items.size, at).padding(top = 6.dp).size(60.dp, 32.dp).background(K.colors.brandTint, CircleShape))
+        Box(Modifier.slot(items.size, at).padding(horizontal = 2.dp, vertical = 4.dp).fillMaxWidth().height(52.dp).background(K.colors.brandTint.copy(alpha = 0.85f), CircleShape))
         Row(Modifier.fillMaxSize()) {
             items.forEach { t ->
                 val on = t.tab == tab
-                val color by animateColorAsState(if (on) K.colors.brand else K.colors.muted, Beat.slide(), label = "tab")
+                val color by animateColorAsState(if (on) K.colors.brand else K.colors.ink, Beat.slide(), label = "tab")
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { onPick(t.tab) }.padding(top = 6.dp),
+                    Modifier.weight(1f).fillMaxHeight().selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { onPick(t.tab) }.padding(top = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(Modifier.size(60.dp, 32.dp), Alignment.Center) {
+                    Box(Modifier.size(56.dp, 28.dp), Alignment.Center) {
                         Ic(t.icon, 23.dp, color)
                         PopBadge(t.badge, Modifier.align(Alignment.TopCenter).offset(x = 15.dp, y = (-3).dp))
                     }
@@ -295,7 +294,6 @@ fun PhoneBar(items: List<RailItem>, tab: Tab, onPick: (Tab) -> Unit) = Column(Mo
             }
         }
     }
-}
 
 /** หน้าแรกของแท็บ: หัวใหญ่ + เนื้อหา */
 @Composable

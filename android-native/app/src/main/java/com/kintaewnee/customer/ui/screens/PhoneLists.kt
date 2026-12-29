@@ -139,7 +139,7 @@ import androidx.compose.foundation.combinedClickable
 fun TabPage(title: String, reload: (suspend () -> Unit)?, trailing: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     PintoPull(reload, Modifier.fillMaxSize().background(K.colors.bgSoft)) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp + LocalBarRoom.current),
             Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally,
         ) {
             BigTitle(title, trailing = trailing)
