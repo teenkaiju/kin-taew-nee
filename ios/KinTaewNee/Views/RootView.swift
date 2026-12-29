@@ -49,6 +49,7 @@ struct RootView: View {
 
     var body: some View {
         ScreenReader { MainTabs(tab: $tab, chatUnread: chatUnread) }
+        .clearHeader()
         .environmentObject(orders)
         .environmentObject(chrome)
         .environmentObject(finder)
