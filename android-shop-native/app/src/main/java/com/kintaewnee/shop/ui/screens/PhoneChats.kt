@@ -63,6 +63,8 @@ import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.W6
 import com.kintaewnee.shop.ui.theme.W7
 import com.kintaewnee.shop.ui.theme.b
+import com.kintaewnee.shop.ui.components.LocalBarRoom
+import androidx.compose.foundation.layout.PaddingValues
 
 /** แชทบนมือถือ: รายการเดียว ออเดอร์กับคนที่ถามก่อนสั่งปนกัน ข้อความล่าสุดอยู่บน แตะค้างเพื่อลบ · แบบ: MS-Chats · คู่กับ ios-shop/.../PhoneChats.swift */
 @Composable
@@ -85,7 +87,7 @@ fun PhoneChats() {
         }
         // เต็มกว้าง ชิดบน แบบแอปแชททั่วไป: ห้องแอดมินปักบนสุด แล้วตามด้วยลูกค้า
         PhonePull({ store.loadOrders(); peek?.load() }, Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize().background(K.colors.surface)) {
+            LazyColumn(Modifier.fillMaxSize().background(K.colors.surface), contentPadding = PaddingValues(bottom = LocalBarRoom.current)) {
                 if (store.orders == null) item("load") { LoadingOrError(store.error) { store.loadOrders() } }
                 else {
                     if (store.isOwner) item("admin") {

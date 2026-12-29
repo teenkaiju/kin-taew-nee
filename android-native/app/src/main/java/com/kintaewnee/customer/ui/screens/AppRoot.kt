@@ -46,7 +46,6 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -90,6 +89,12 @@ import com.kintaewnee.customer.ui.Routes
 import com.kintaewnee.customer.ui.routeForUrl
 import com.kintaewnee.customer.ui.theme.K
 import com.kintaewnee.customer.ui.theme.KType
+import com.kintaewnee.customer.ui.components.rememberBackdrop
+import com.kintaewnee.customer.ui.components.behindGlass
+import com.kintaewnee.customer.ui.components.LocalBarRoom
+import com.kintaewnee.customer.ui.components.GLASS_BAR
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 
 private const val PREFS = "ktn.prefs"
 
@@ -295,17 +300,16 @@ private fun MainTabs(tab: Int, setTab: (Int) -> Unit, chatUnread: Int) {
         }
         return
     }
-    Scaffold(
-        containerColor = c.bgSoft,
-        bottomBar = {
-            val orders by OrdersStore.state.collectAsState()
-            PhoneTabBar(tabs, tab, { if (it == 2 && me?.user != null) orders.active.size else if (it == 3) chatUnread else 0 }) { i ->
-                if (tab != i) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                setTab(i)
-            }
-        },
-    ) { pad ->
-        Box(Modifier.padding(bottom = pad.calculateBottomPadding()).fillMaxSize()) { page() }
+    // แถบกระจกลอยทับเนื้อหา: หน้าแต่ละแท็บเว้นท้ายหน้าเองด้วย LocalBarRoom
+    val back = rememberBackdrop()
+    val room = GLASS_BAR + 14.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(Modifier.fillMaxSize().background(c.bgSoft)) {
+        Box(Modifier.fillMaxSize().behindGlass(back)) { CompositionLocalProvider(LocalBarRoom provides room) { page() } }
+        val orders by OrdersStore.state.collectAsState()
+        PhoneTabBar(tabs, tab, back, { if (it == 2 && me?.user != null) orders.active.size else if (it == 3) chatUnread else 0 }) { i ->
+            if (tab != i) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            setTab(i)
+        }
     }
 }
 

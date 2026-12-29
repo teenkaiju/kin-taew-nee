@@ -128,25 +128,24 @@ import com.kintaewnee.customer.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** แถบล่างของมือถือ: แผ่นส้มอ่อนเลื่อนไปหาแท็บที่แตะ · ตัวเลขเด้งเฉพาะตอนเพิ่ม (เหมือน iOS Views/PhoneTabs.swift) */
+/** แถบล่างของมือถือ: กระจกลอยเหนือเนื้อหา แผ่นส้มอ่อนเลื่อนไปหาแท็บที่แตะ · ตัวเลขเด้งเฉพาะตอนเพิ่ม (เหมือน iOS Views/PhoneTabs.swift) */
 @Composable
-fun PhoneTabBar(items: List<RailItem>, selected: Int, badge: (Int) -> Int, onTap: (Int) -> Unit) {
+fun BoxScope.PhoneTabBar(items: List<RailItem>, selected: Int, back: Backdrop, badge: (Int) -> Int, onTap: (Int) -> Unit) {
     val c = K.colors
-    Column(Modifier.fillMaxWidth().background(c.surface).semantics { contentDescription = "เมนูหลัก" }) {
-        RowLine(inset = 0.dp)
-        BoxWithConstraints(Modifier.navigationBarsPadding().height(60.dp)) {
+    Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 6.dp).widthIn(max = 520.dp).semantics { contentDescription = "เมนูหลัก" }) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(GLASS_BAR).glassCapsule(back).padding(horizontal = 4.dp)) {
             val w = maxWidth / items.size
-            val x by animateDpAsState(w * selected + (w - 60.dp) / 2, slide(), label = "tab")
-            Box(Modifier.offset { IntOffset(x.roundToPx(), 6.dp.roundToPx()) }.size(60.dp, 34.dp).background(c.brandTint, CircleShape))
+            val x by animateDpAsState(w * selected + 2.dp, slide(), label = "tab")
+            Box(Modifier.offset { IntOffset(x.roundToPx(), 4.dp.roundToPx()) }.size(w - 4.dp, 52.dp).background(c.brandTint.copy(alpha = 0.85f), CircleShape))
             Row {
                 items.forEachIndexed { i, t ->
                     val on = i == selected
-                    val fg = if (on) P.brandText else c.muted
+                    val fg = if (on) P.brandText else c.ink
                     val n = badge(i)
                     Column(
                         Modifier.width(w).fillMaxHeight().selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { onTap(i) }
-                            .semantics(mergeDescendants = true) { if (n > 0) contentDescription = "${t.title} $n รายการ" }.padding(top = 10.dp),
-                        Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally,
+                            .semantics(mergeDescendants = true) { if (n > 0) contentDescription = "${t.title} $n รายการ" }.padding(top = 8.dp),
+                        Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally,
                     ) {
                         Box(Modifier.size(26.dp)) {
                             if (t.res != null) Icon(painterResource(t.res), null, Modifier.fillMaxSize(), tint = fg) else if (t.icon != null) Icon(t.icon, null, Modifier.fillMaxSize(), tint = fg)
@@ -191,7 +190,7 @@ fun BoxScope.OrderStatusBar() {
         val r = last ?: return@AnimatedVisibility
         val d = state.details[r.id]
         Row(
-            Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp).fillMaxWidth().pressable(label = "เปิดออเดอร์") { nav.navigate(Routes.order(r.id)) }
+            Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp + LocalBarRoom.current).fillMaxWidth().pressable(label = "เปิดออเดอร์") { nav.navigate(Routes.order(r.id)) }
                 .shadow(10.dp, CircleShape).clip(CircleShape).background(K.colors.heroBg).border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
                 .heightIn(min = 60.dp).padding(start = 14.dp, end = 18.dp, top = 6.dp, bottom = 6.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,

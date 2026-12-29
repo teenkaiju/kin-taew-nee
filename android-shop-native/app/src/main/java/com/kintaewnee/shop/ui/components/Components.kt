@@ -159,7 +159,7 @@ fun Page(
         TopBar(title, onBack, actions)
         Refreshable(refresh, Modifier.weight(1f)) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                CardColumns(Modifier.widthIn(max = if (columns) WIDE_PAGE else PAGE_WIDTH).fillMaxWidth().padding(16.dp), single = !columns, content = content)
+                CardColumns(Modifier.widthIn(max = if (columns) WIDE_PAGE else PAGE_WIDTH).fillMaxWidth().padding(16.dp).padding(bottom = LocalBarRoom.current), single = !columns, content = content)
             }
         }
         footer?.invoke()
@@ -178,7 +178,7 @@ fun LazyPage(
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val edge = if (LocalListPane.current != null) 12.dp else 16.dp
                 val side = maxOf(edge, (maxWidth - if (LocalScreen.current.wide) WIDE_PAGE else PAGE_WIDTH) / 2 + 16.dp)
-                LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(side, 16.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+                LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(side, 16.dp, side, 16.dp + LocalBarRoom.current), verticalArrangement = Arrangement.spacedBy(gap), content = content)
             }
         }
     }

@@ -104,6 +104,7 @@ import com.kintaewnee.shop.ui.theme.b
 import com.kintaewnee.shop.ui.thumb
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonNull
+import com.kintaewnee.shop.ui.components.LocalBarRoom
 
 // หน้าออเดอร์บนมือถือ: ใหม่ กำลังทำ พร้อม เสร็จ · การ์ด 3 โซน ปุ่มหลักปุ่มเดียว
 // แบบ: MS-Orders MS-Cooking MS-Ready MS-Done · หน้าร้าน/ครัวใช้การ์ดเดียวกันแต่ไม่เห็นยอดขาย · คู่กับ ios-shop/.../PhoneOrders.swift
@@ -160,7 +161,7 @@ fun PhoneOrders(now: Long) {
         ) { router.lane = it }
         PhonePull({ store.load(); store.loadOrders(); if (router.lane == Lane.Done) store.loadDone(); store.loadCouriers() }, Modifier.weight(1f)) {
             val list = when (router.lane) { Lane.New -> new; Lane.Cooking -> cook; Lane.Ready -> ready; Lane.Done -> emptyList() }
-            LazyColumn(Modifier.fillMaxSize(), key(router.lane) { rememberLazyListState() }, PaddingValues(start = phoneSide(), end = phoneSide(), top = 2.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), key(router.lane) { rememberLazyListState() }, PaddingValues(start = phoneSide(), end = phoneSide(), top = 2.dp, bottom = 24.dp + LocalBarRoom.current), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 store.offlineSince?.let { since -> item("offline") { PhoneOffline(since) } }
                 item("notices") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { WideNotices(now) } }
                 if (store.orders == null) item("load") { LoadingOrError(store.error) { store.loadOrders() } }

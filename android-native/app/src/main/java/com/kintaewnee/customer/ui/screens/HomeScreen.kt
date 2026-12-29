@@ -1,6 +1,7 @@
 package com.kintaewnee.customer.ui.screens
 
 import com.kintaewnee.customer.ui.LocalTab
+import com.kintaewnee.customer.ui.components.LocalBarRoom
 import com.kintaewnee.customer.ui.components.PintoPull
 import com.kintaewnee.customer.ui.components.Pinto
 import com.kintaewnee.customer.ui.components.pressable
@@ -369,7 +370,7 @@ fun HomeScreen() {
     PintoPull({ load() }, Modifier.fillMaxSize().background(c.bgSoft)) {
         LazyColumn(
             Modifier.fillMaxSize().statusBarsPadding(),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 90.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 90.dp + LocalBarRoom.current),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             item(key = "head") {

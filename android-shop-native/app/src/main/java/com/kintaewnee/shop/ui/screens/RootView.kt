@@ -84,6 +84,11 @@ import com.kintaewnee.shop.ui.components.rememberScreen
 import com.kintaewnee.shop.ui.theme.K
 import com.kintaewnee.shop.ui.theme.b
 import kotlinx.coroutines.launch
+import com.kintaewnee.shop.ui.components.navBottom
+import com.kintaewnee.shop.ui.components.rememberBackdrop
+import com.kintaewnee.shop.ui.components.behindGlass
+import com.kintaewnee.shop.ui.components.LocalBarRoom
+import com.kintaewnee.shop.ui.components.GLASS_BAR
 
 /** ทางเข้าแอป: เข้าสู่ระบบ → ข้อกำหนด → ชื่อ → เลือกเปิดร้าน/เข้าร่วมร้าน → แท็บตามบทบาท */
 @Composable
@@ -188,13 +193,15 @@ private fun ShopTabs() {
     }
     LaunchedEffect(router.slip) { router.slip?.let { if (takesOrders) router.pushSlip(it) else router.slip = null } }
     val covered = takesOrders && store.incoming.isNotEmpty()
+    val back = rememberBackdrop()
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)) {
-            Box(Modifier.weight(1f)) { Pages(tab, stack, holder, shop.approved, store.role) }
+            Box(Modifier.weight(1f).behindGlass(back)) { Pages(tab, stack, holder, shop.approved, store.role) }
             // แถบล่างอยู่เฉพาะหน้าแรกของแท็บ · หน้าที่มีปุ่มติดล่างหรือแผนที่เว้นที่ให้แถบนำทางเอง
-            if (top == null) PhoneBar(tabs, tab) { router.select(it) }
-            else if (!top.own) Box(Modifier.fillMaxWidth().background(if (top is Route.Chat || top is Route.Ask || top == Route.Support) K.colors.surface else K.colors.bgSoft).navigationBarsPadding())
+            if (top != null && !top.own) Box(Modifier.fillMaxWidth().background(if (top is Route.Chat || top is Route.Ask || top == Route.Support) K.colors.surface else K.colors.bgSoft).navigationBarsPadding())
         }
+        // กระจกลอยทับเนื้อหา · หน้าแรกของแท็บเว้นท้ายหน้าเองด้วย LocalBarRoom
+        if (top == null) PhoneBar(tabs, tab, back, Modifier.align(Alignment.BottomCenter).then(if (covered) Modifier.clearAndSetSemantics {} else Modifier)) { router.select(it) }
         AnimatedVisibility(covered, enter = slideInVertically(Motion.move()) { it } + fadeIn(Motion.move()), exit = slideOutVertically(Motion.move()) { it } + fadeOut(Motion.move())) { PhoneIncoming() }
     }
 }
@@ -222,7 +229,8 @@ private fun Pages(tab: Tab, stack: List<Route>, holder: SaveableStateHolder, app
     },
 ) { (t, depth, route) ->
     holder.SaveableStateProvider("$t/$depth/$route") {
-        if (route != null) RouteView(route) else TabRoot(t, approved, role)
+        if (route != null) RouteView(route)
+        else CompositionLocalProvider(LocalBarRoom provides GLASS_BAR + 14.dp + navBottom()) { TabRoot(t, approved, role) }
     }
 }
 

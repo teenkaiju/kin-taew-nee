@@ -148,7 +148,7 @@ fun PhoneSpin(f: SpinForm, onBack: (() -> Unit)?) {
     val still = rememberStill()
     Column(Modifier.fillMaxSize().background(c.bgSoft)) {
         if (onBack != null) PhoneBar("จับฉลาก", onBack)
-        Column(Modifier.weight(1f).then(if (onBack == null) Modifier.statusBarsPadding() else Modifier.navigationBarsPadding()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)) {
+        Column(Modifier.weight(1f).then(if (onBack == null) Modifier.statusBarsPadding() else Modifier.navigationBarsPadding()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + LocalBarRoom.current)) {
             BigTitle("คิดไม่ออก เขย่าเลย") { IconRound(Icons.Outlined.Tune, "ตัวกรอง", { filterOpen = true }, badge = filtered) }
             Text(
                 if (!f.loaded) "กำลังโหลดร้าน…" else if (f.pool == 0) "ไม่มีร้านที่ตรงเงื่อนไข" else if (f.openOnly) "ได้ร้านเดียวไปเลย จากร้านที่เปิดอยู่ ${f.pool} ร้าน" else "ได้ร้านเดียวไปเลย จาก ${f.pool} ร้าน",

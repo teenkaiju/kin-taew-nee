@@ -46,6 +46,8 @@ import com.kintaewnee.shop.ui.theme.W6
 import com.kintaewnee.shop.ui.theme.W7
 import com.kintaewnee.shop.ui.theme.b
 import kotlinx.coroutines.delay
+import com.kintaewnee.shop.ui.components.LocalBarRoom
+import androidx.compose.foundation.layout.PaddingValues
 
 /** แชทของพนักงานส่ง: ลูกค้าของงานที่ร้านมอบให้เท่านั้น ข้อความล่าสุดอยู่บน · คู่กับ JobChats.swift และ CourierChatPage.tsx */
 @Composable
@@ -65,7 +67,7 @@ fun JobChats() {
     LaunchedEffect(jobs) { if (jobs != null) App.store.show(jobs) }
     PhoneRoot("แชท") {
         PhonePull({ list.load() }, Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize().background(K.colors.surface)) {
+            LazyColumn(Modifier.fillMaxSize().background(K.colors.surface), contentPadding = PaddingValues(bottom = LocalBarRoom.current)) {
                 if (jobs == null) item("load") { LoadingOrError(list.error) { list.load() } }
                 else {
                     if (jobs.isEmpty()) item("empty") { PintoEmpty("ยังไม่มีแชท", "ร้านมอบงานให้แล้วจะคุยกับลูกค้าได้ที่นี่") }
