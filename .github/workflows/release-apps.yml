@@ -196,8 +196,8 @@ jobs:
   ios:
     needs: meta
     if: needs.meta.outputs.has_ios == 'true'
-    # เครื่อง macos-15 แบบ arm คิวยาว · Intel ได้เครื่องเร็วกว่า และ archive สำหรับเครื่องจริงได้เหมือนกัน
-    runs-on: macos-15-intel
+    # เครื่อง macos แบบ arm คิวยาว · Intel ได้เครื่องเร็วกว่า และ archive สำหรับเครื่องจริงได้เหมือนกัน
+    runs-on: macos-26-intel
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -340,7 +340,7 @@ jobs:
   upload-ios:
     needs: [meta, ios]
     if: needs.meta.outputs.upload == 'true' && needs.meta.outputs.ios_signed == 'true' && needs.ios.result == 'success'
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     environment: app-stores
     strategy:
       fail-fast: false

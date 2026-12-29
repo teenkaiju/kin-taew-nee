@@ -141,7 +141,13 @@ struct ShopTabs: View {
                             .tag(i.tab)
                     }
                 }
-                if showBar { PhoneBar(items: items, tab: $router.tab) { router.pop($0) }.transition(.move(edge: .bottom)) }
+            }
+            // มือถือ: แถบกระจกลอยทับเนื้อหา หน้าแรกของแท็บเว้นท้ายหน้าไว้ให้แล้ว (barRoom)
+            .overlay {
+                if showBar {
+                    PhoneBar(items: items, tab: $router.tab) { router.pop($0) }.glassDock()
+                        .transition(Motion.reduced ? .opacity : .offset(y: 120).combined(with: .opacity))
+                }
             }
             // แถบล่างอยู่ที่เดิมตอนแป้นพิมพ์ขึ้น (หน้าแรกของแท็บไม่มีช่องพิมพ์)
             .ignoresSafeArea(showBar ? .keyboard : [], edges: .bottom)
@@ -212,26 +218,45 @@ struct ShopTabs: View {
                 Group {
                     if store.role == .delivery { DeliveriesView() } else if pending { PendingView() } else { OrdersView() }
                 }
+                .barRoom()
                 .shopDestinations()
             }
         case .chat:
-            SplitStack(path: $router.chat, empty: "เลือกแชทจากรายการด้านซ้าย", icon: "bubble.left.and.bubble.right") { if store.role == .delivery { JobChats() } else if screen.wide { ChatsView() } else { PhoneChats() } }
+            SplitStack(path: $router.chat, empty: "เลือกแชทจากรายการด้านซ้าย", icon: "bubble.left.and.bubble.right") {
+                Group { if store.role == .delivery { JobChats() } else if screen.wide { ChatsView() } else { PhoneChats() } }.barRoom()
+            }
         case .menu:
             NavigationStack(path: $router.menu) {
                 Group {
                     if screen.wide { if store.role == .front { WideSoldOut() } else { WideMenu() } } else { PhoneMenu(edit: store.isOwner) }
                 }
+                .barRoom()
                 .shopDestinations()
             }
         case .alerts:
             NavigationStack(path: $router.alerts) {
-                Group { if screen.wide { NotificationsPage() } else { PhoneAlerts() } }.shopDestinations()
+                Group { if screen.wide { NotificationsPage() } else { PhoneAlerts() } }.barRoom().shopDestinations()
             }
         case .more:
             SplitStack(path: $router.more, first: store.isOwner ? (pending ? .settings : desk.first ?? .report) : .account) {
-                if pending, store.role != .delivery { PendingMore() } else if screen.wide { WideMore(desk: desk) } else if store.isOwner { PhoneMore(desk: desk) } else { PhoneMe(root: true) }
+                Group {
+                    if pending, store.role != .delivery { PendingMore() } else if screen.wide { WideMore(desk: desk) } else if store.isOwner { PhoneMore(desk: desk) } else { PhoneMe(root: true) }
+                }
+                .barRoom()
             }
         }
+    }
+}
+
+private extension View {
+    /// หน้าแรกของแท็บบนมือถือ: เว้นท้ายหน้าให้แถบกระจกที่ลอยทับอยู่
+    func barRoom() -> some View { modifier(BarRoom()) }
+}
+
+private struct BarRoom: ViewModifier {
+    @Environment(\.screen) private var screen
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: screen.wide ? 0 : GlassBar.room) }
     }
 }
 

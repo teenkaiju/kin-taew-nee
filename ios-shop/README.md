@@ -5,7 +5,7 @@
 
 ## เปิดและรัน
 
-1. Xcode 16 ขึ้นไป (iOS 17+) เปิด `ios-shop/KinTaewNeeShop.xcodeproj`
+1. Xcode 26 ขึ้นไป (ลงเครื่องได้ตั้งแต่ iOS 17) เปิด `ios-shop/KinTaewNeeShop.xcodeproj`
 2. เลือกเครื่องจำลองแล้วกด ⌘R (ไม่มี package ภายนอก)
 3. ลงเครื่องจริง: เลือก Team ของตัวเองใน Signing & Capabilities · Bundle ID `com.kintaewnee.shop`
 

@@ -179,7 +179,7 @@ private struct HideSpinner: UIViewRepresentable {
 
 // MARK: - แถบล่าง
 
-/// แท็บล่าง: เม็ดสีเลื่อนไปใต้แท็บที่เลือก ตัวเลขเด้งตอนเพิ่ม
+/// แท็บล่าง: กระจกลอยเหนือเนื้อหา เม็ดสีเลื่อนไปใต้แท็บที่เลือก ตัวเลขเด้งตอนเพิ่ม
 struct PhoneBar: View {
     let items: [RailItem]
     @Binding var tab: AppTab
@@ -195,13 +195,15 @@ struct PhoneBar: View {
                 } label: {
                     VStack(spacing: 2) {
                         Image(systemName: i.icon).font(.system(size: 19, weight: .semibold))
-                            .frame(width: 60, height: 34)
-                            .background { if on { Capsule().fill(Theme.brandTint).matchedGeometryEffect(id: "mark", in: mark) } }
-                            .overlay(alignment: .top) { PopBadge(count: i.badge).offset(x: 14, y: -1) }
+                            .frame(width: 60, height: 28)
+                            .overlay(alignment: .top) { PopBadge(count: i.badge).offset(x: 14, y: -3) }
                         Text(i.title).font(.b(11, on ? .semibold : .medium)).lineLimit(1)
                     }
-                    .foregroundStyle(on ? Theme.brand : Theme.muted)
-                    .frame(maxWidth: .infinity)
+                    .foregroundStyle(on ? Theme.brand : Theme.ink)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background {
+                        if on { Capsule().fill(Theme.brandTint.opacity(0.85)).padding(.horizontal, 2).padding(.vertical, 4).matchedGeometryEffect(id: "mark", in: mark) }
+                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -211,12 +213,9 @@ struct PhoneBar: View {
                 .accessibilityIdentifier("tab-\(i.title)")
             }
         }
-        .padding(.top, 6)
-        .frame(height: 56, alignment: .top)
-        .frame(maxWidth: 640)
-        .frame(maxWidth: .infinity)
-        .background { Theme.surface.ignoresSafeArea(edges: .bottom) }
-        .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 0.5) }
+        .padding(.horizontal, 4)
+        .frame(height: GlassBar.height)
+        .glassCapsule()
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
     }
