@@ -94,6 +94,7 @@ const PATHS = {
   heart: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.600A4 4 0 0 1 19 10c0 5.6-7 10-7 10z",
   tag: "M3.5 12V4.500H11l9.5 9.5-7.5 7.500zM8 8.500v.1",
   store: "M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-5h4v5",
+  qr: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8.500 8.500h2v2h-2zM13.500 8.500h2v2h-2zM8.500 13.500h2v2h-2zM13.500 13.500h2v2h-2z",
   table: "M3 9h18M5 9v11M19 9v11M8 9V4h8v5",
 } as const;
 export type PhIconName = keyof typeof PATHS;

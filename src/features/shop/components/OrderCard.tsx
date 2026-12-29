@@ -1,5 +1,5 @@
 import { waitText } from "@/lib/duration.ts";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, baht, METHOD_TH, timeTH } from "@/lib/api.ts";
 import { toast } from "@/lib/motion.tsx";
 import { Link } from "@/app/router.tsx";
@@ -134,6 +134,7 @@ export function OrderCard({
   busy = false,
   couriers = [],
   anim = "",
+  practice,
 }: {
   o: ShopOrder;
   nowS: number;
@@ -146,6 +147,8 @@ export function OrderCard({
   couriers?: Courier[];
   /** คลาสอนิเมชันจากหน้าออเดอร์ เช่น flash / entered / an-out-right */
   anim?: string;
+  /** โหมดซ้อม (PracticePage): สลิปตัวอย่างแทนรูปจริง และไม่มีแชทกับตัวเลือกอื่น เพราะไม่มีลูกค้าจริง */
+  practice?: ReactNode;
 }) {
   const [more, setMore] = useState(false);
   const mins = Math.max(0, Math.floor((nowS - orderClockStart(o)) / 60));
@@ -280,7 +283,8 @@ export function OrderCard({
             {slipTimeLine(o.slip_check)![0]}
           </span>
         )}
-        {slipOpen && !payshop && o.has_slip && <SlipSummary o={o} slipOpen onSlip={() => onSlip(false)} />}
+        {slipOpen && practice}
+        {slipOpen && !practice && !payshop && o.has_slip && <SlipSummary o={o} slipOpen onSlip={() => onSlip(false)} />}
         {/* สลิปบอกแค่ว่ารูปถูก ไม่ได้บอกว่าเงินเข้า: เตือนทุกใบที่มีเงินก่อนกดรับ */}
         {review && !payshop && !free && !mustLook && (
           <span className={`sa-hint money${bank?.[1] === "ok" ? " ok" : ""}`}>
@@ -325,13 +329,17 @@ export function OrderCard({
           ) : (
             <span className="grow" />
           )}
-          <Link className="sa-sq" href={`/shop/chat?chat=${o.id}`} aria-label={t("แชทกับลูกค้า")}>
-            <ChatIcon size={20} />
-            {o.chat_unread > 0 && <span className="sa-badge">{o.chat_unread}</span>}
-          </Link>
-          <button className="sa-sq" onClick={() => setMore(true)} aria-haspopup="dialog" aria-label={t("ตัวเลือกอื่นของ #{0}", { 0: o.code })}>
-            <Glyph name="dots" />
-          </button>
+          {practice === undefined && (
+            <>
+              <Link className="sa-sq" href={`/shop/chat?chat=${o.id}`} aria-label={t("แชทกับลูกค้า")}>
+                <ChatIcon size={20} />
+                {o.chat_unread > 0 && <span className="sa-badge">{o.chat_unread}</span>}
+              </Link>
+              <button className="sa-sq" onClick={() => setMore(true)} aria-haspopup="dialog" aria-label={t("ตัวเลือกอื่นของ #{0}", { 0: o.code })}>
+                <Glyph name="dots" />
+              </button>
+            </>
+          )}
         </div>
       </div>
       {more && (

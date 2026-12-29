@@ -4,6 +4,9 @@ import type { MyShop, ShopRole } from "@/features/shop/ShopApp.tsx";
 import { Glyph } from "@/features/shop/icons.tsx";
 import { Sheet, SheetRow } from "@/features/shop/components/Sheet.tsx";
 import { toast } from "@/lib/motion.tsx";
+import { navigate } from "@/app/router.tsx";
+import { unlockShopSound } from "@/lib/sound.ts";
+import { checkReady, newProblems, problemsOf } from "@/features/shop/ready.ts";
 import { locale, t } from "@/lib/i18n.ts";
 import { bkkYmd } from "@shared/closures.ts";
 import { bkkClock, currentSlot, fmtMinute, type OpenState } from "@shared/hours.ts";
@@ -37,6 +40,15 @@ export async function setShopOpen(open_state: OpenState, onShopChange: (s: MySho
   } catch (e: any) {
     toast(e.message);
   }
+}
+
+/** ปุ่มเปิดร้าน: เช็กเครื่องก่อน · มีเรื่องที่ทำให้ออเดอร์เข้าแล้วไม่รู้ = พาไปหน้าเช็ก (เปิดร้านต่อจากหน้านั้นได้เสมอ) */
+export async function openShop(onShopChange: (s: MyShop) => void) {
+  unlockShopSound(); // ต้องเรียกตอนแตะปุ่ม เบราว์เซอร์จึงยอมให้มีเสียง
+  await new Promise((r) => setTimeout(r, 200));
+  const left = await checkReady().then(problemsOf, () => []);
+  if (newProblems(left).length) return navigate("/shop/ready");
+  await setShopOpen("open", onShopChange);
 }
 
 /** ข้อความสถานะเปิด/ปิดร้านแบบเต็ม */
@@ -87,7 +99,7 @@ export function ShopStatus({ shop, role, onShopChange }: { shop: MyShop; role: S
       {open && (
         <Sheet title={t("สถานะร้าน")} sub={openLabel(shop)} onClose={() => setOpen(false)}>
           {canOpen && st !== "open" && (
-            <SheetRow icon="check" label={st === "paused" ? t("เปิดรับออเดอร์") : t("เปิดร้าน")} onClick={act(() => setShopOpen("open", onShopChange))} />
+            <SheetRow icon="check" label={st === "paused" ? t("เปิดรับออเดอร์") : t("เปิดร้าน")} onClick={act(() => openShop(onShopChange))} />
           )}
           {canOpen && st === "open" && (
             <SheetRow
@@ -152,7 +164,7 @@ export function ShopNotices({ shop, role, onShopChange }: { shop: MyShop; role: 
             {t("ออเดอร์ที่รับไว้แล้วทำต่อได้")}
           </span>
           {role === "owner" && (shop.open_state === "paused" || !shop.hours?.auto || shop.closed_until > Date.now() / 1000) && (
-            <button className="sv2-btn" onClick={() => setShopOpen("open", onShopChange)}>
+            <button className="sv2-btn" onClick={() => void openShop(onShopChange)}>
               {t("เปิดรับออเดอร์")}
             </button>
           )}

@@ -18,6 +18,7 @@ import { Glyph } from "@/features/shop/icons.tsx";
 import { SetupCard } from "@/features/shop/components/SetupCard.tsx";
 import { ShopNotices } from "@/features/shop/components/BusyBar.tsx";
 import { PintoEmpty, Sheet } from "@/features/shop/components/Sheet.tsx";
+import { useAwake } from "@/features/shop/ready.ts";
 import type { Today } from "@/features/shop/ShopLayout.tsx";
 import { t } from "@/lib/i18n.ts";
 import { BOARD_EVENT, WalkinCard, type Walkin } from "@/features/shop/components/WalkinPanel.tsx";
@@ -55,6 +56,7 @@ export default function OrdersPage({
   onToday?: (t: Today) => void;
 }) {
   const isOwner = role === "owner" || role === "help";
+  useAwake(role !== "help" && !!shop.is_open);
   const [kept] = useState(() => last<Board>("/shop/orders", BOARD_MS));
   const [couriers, setCouriers] = useState<Courier[]>([]);
   const [orders, setOrders] = useState<ShopOrder[] | null>(kept?.orders ?? null);

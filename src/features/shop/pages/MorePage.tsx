@@ -37,6 +37,9 @@ const GROUPS: { label: string; links: [href: string, icon: string, label: string
       ["/shop/settings", "sliders", "ตั้งค่าร้าน"],
       ["/shop/holidays", "cal", "วันหยุดร้าน"],
       ["/shop/tables", "qr", "พิมพ์ QR โต๊ะ"],
+      ["/shop/poster", "photo", "โปสเตอร์และ QR ร้าน"],
+      ["/shop/ready", "sound", "เช็กก่อนเปิดร้าน"],
+      ["/shop/practice", "orders", "ซ้อมรับออเดอร์"],
     ],
   },
   {

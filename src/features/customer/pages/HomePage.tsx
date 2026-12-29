@@ -289,6 +289,9 @@ export default function HomePage() {
             <PhIcon name="search" size={20} />
             <span>{t("ค้นหาร้านหรือเมนู")}</span>
           </Link>
+          <Link href="/scan" className="home-filter home-scan" aria-label={t("สแกน QR ของร้าน")}>
+            <PhIcon name="qr" size={22} />
+          </Link>
           <button
             type="button"
             className="home-filter"

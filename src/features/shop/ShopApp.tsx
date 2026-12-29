@@ -31,6 +31,9 @@ import CourierChatPage from "./pages/CourierChatPage.tsx";
 import { JOBS_PATH, type Job, type Jobs } from "./jobs.ts";
 import { fetchRecent } from "@/lib/recent.ts";
 import TableQrPage from "./pages/TableQrPage.tsx";
+import ReadyPage from "./pages/ReadyPage.tsx";
+import PracticePage from "./pages/PracticePage.tsx";
+import PosterPage from "./pages/PosterPage.tsx";
 import { SoldOutQuick } from "./components/SoldOutQuick.tsx";
 import { ShopLayout, type NavItem, type Today } from "./ShopLayout.tsx";
 import { ShopChoose, ShopLogin } from "@/features/auth/ShopEntry.tsx";
@@ -362,6 +365,12 @@ function ShopMain({ path }: { path: string }) {
         <DeletePage />
       ) : path === "/shop/tables" ? (
         <TableQrPage shop={shop} />
+      ) : path === "/shop/ready" ? (
+        <ReadyPage shop={shop} onShopChange={setShop} />
+      ) : path === "/shop/practice" ? (
+        <PracticePage open={shop.open_state === "open"} />
+      ) : path === "/shop/poster" ? (
+        <PosterPage shop={shop} />
       ) : (
         <OrdersPage shop={shop} onShopChange={setShop} role={role} onToday={setToday} />
       )}

@@ -1,7 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SITE_ORIGINS } from "../../shared/sites.ts";
-import { TABLE_PRINT_MAX, customerOriginFrom, normalizeTableLabel, parseTableList, tableFromSearch, tableQrUrl } from "../../shared/table.ts";
+import {
+  TABLE_PRINT_MAX,
+  customerOriginFrom,
+  normalizeTableLabel,
+  parseShopQr,
+  parseTableList,
+  shopQrUrl,
+  tableFromSearch,
+  tableQrUrl,
+} from "../../shared/table.ts";
 
 test("ชื่อโต๊ะ: ตัดช่องว่าง ยุบช่องว่างซ้อน จำกัด 20 ตัว", () => {
   assert.equal(normalizeTableLabel("  A1  "), "A1");
@@ -43,4 +52,27 @@ test("ลิงก์ QR โต๊ะไปหน้าร้านบนเว�
   const url = tableQrUrl(SITE_ORIGINS.customer, "shop-1", "โต๊ะ 4");
   assert.equal(url, `${SITE_ORIGINS.customer}/s/shop-1?table=%E0%B9%82%E0%B8%95%E0%B9%8A%E0%B8%B0%204`);
   assert.equal(tableFromSearch(new URL(url).search), "โต๊ะ 4");
+});
+
+test("สแกน QR ในเว็บ: เปิดเฉพาะหน้าร้านของเรา", () => {
+  const here = "http://localhost:5173";
+  const ours = SITE_ORIGINS.customer;
+  assert.deepEqual(parseShopQr(tableQrUrl(ours, "shop-1", "โต๊ะ 4"), here), { shopId: "shop-1", table: "โต๊ะ 4" });
+  assert.deepEqual(parseShopQr(shopQrUrl(ours, "shop-1"), here), { shopId: "shop-1", table: null });
+  assert.deepEqual(parseShopQr(` ${here}/s/shop-1/ `, here), { shopId: "shop-1", table: null });
+  for (const bad of [
+    "https://evil.example/s/shop-1?table=1",
+    `${SITE_ORIGINS.shop}/s/shop-1`,
+    `${ours}.evil.example/s/shop-1`,
+    ours.replace("https:", "http:") + "/s/shop-1",
+    ours.replace("https://", "https://a:b@") + "/s/shop-1",
+    `${ours}/s/shop-1/checkout`,
+    `${ours}/o/order-1`,
+    `${ours}/s/..%2Fadmin`,
+    `${ours}/s/%E0%A4%A`,
+    "javascript:alert(1)",
+    "00020101021129370016A000000677010111",
+    "",
+  ])
+    assert.equal(parseShopQr(bad, here), null, bad);
 });
