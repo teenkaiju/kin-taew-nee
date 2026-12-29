@@ -279,6 +279,9 @@
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+.shop-reviews .sv2-chips button {
+  min-height: 44px;
+}
 .shop-reviews .sa-go {
   flex: none;
   min-height: 48px;
