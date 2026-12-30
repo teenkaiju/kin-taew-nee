@@ -14,6 +14,7 @@ import { expiredGrantStatements } from "./app-tokens.ts";
 import { isSealed, isSealedBytes, seal, sealBytes } from "../lib/vault.ts";
 import { deletePrefix, deleteSlip } from "./storage.ts";
 import { problemKeepsChatSql } from "./problems.ts";
+import { refundKeepsChatSql } from "./refunds.ts";
 import { teamCleanupStatements } from "./team-chat.ts";
 import { caseCleanupStatements } from "./cases.ts";
 import { purgeClosedChats, retentionStatements } from "./retention.ts";
@@ -159,7 +160,7 @@ async function closedChatOrders(env: Env, t: number) {
   const { results: rooms } = await env.DB.prepare("SELECT DISTINCT order_id AS id FROM order_messages").all<{ id: string }>();
   if (!rooms.length) return "[]";
   const { results } = await env.DB.prepare(
-    `SELECT id FROM orders WHERE id IN (SELECT value FROM json_each(?)) AND status IN ('completed','cancelled','rejected') AND updated_at < ? AND NOT ${problemKeepsChatSql("orders.id")}`
+    `SELECT id FROM orders WHERE id IN (SELECT value FROM json_each(?)) AND status IN ('completed','cancelled','rejected') AND updated_at < ? AND NOT ${problemKeepsChatSql("orders.id")} AND NOT ${refundKeepsChatSql("orders", String(t))}`
   )
     .bind(ids(rooms.map((r) => r.id)), t - 24 * 3600, t - 24 * 3600)
     .all<{ id: string }>();

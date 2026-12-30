@@ -29,6 +29,22 @@ export function refundBank(r: Pick<Refund, "slip_check">): "ok" | "account" | nu
 }
 
 const AUTO_CLOSE_SEC = 3 * 86400;
+/** รอคืนเงินอยู่ แชทออเดอร์เปิดต่อได้ไม่เกินกี่วันหลังออเดอร์จบ (ลูกค้าไม่ส่งบัญชีเลย = แชทไม่ค้างตลอดไป) */
+export const REFUND_CHAT_DAYS = 7;
+
+/** แชทออเดอร์ที่ปิดแล้วยังห้ามลบ: คืนเงินยังไม่จบ (ไม่เกิน 7 วัน) หรือเพิ่งจบไม่เกิน 24 ชม. · t = ตัวแปรเวลาตอนนี้ใน SQL เช่น ?1 */
+export const refundKeepsChatSql = (order: string, t: string) =>
+  `EXISTS (SELECT 1 FROM refunds rk WHERE rk.order_id = ${order}.id AND ${order}.updated_at > ${t} - ${REFUND_CHAT_DAYS * 86400} AND (rk.status <> 'done' OR rk.updated_at > ${t} - 86400))`;
+
+/** แชทอยู่ถึงเมื่อไรเพราะเรื่องคืนเงิน (null = ไม่มีเรื่อง) */
+export async function refundChatUntil(env: Env, order: { id: string; updated_at: number }): Promise<number | null> {
+  const r = await env.DB.prepare("SELECT status, updated_at FROM refunds WHERE order_id = ?").bind(order.id).first<{ status: string; updated_at: number }>();
+  return r ? refundChatEnds(order.updated_at, r) : null;
+}
+export function refundChatEnds(orderEnded: number, r: { status: string; updated_at: number }) {
+  const max = orderEnded + REFUND_CHAT_DAYS * 86400;
+  return r.status === "done" ? Math.min(max, r.updated_at + 86400) : max;
+}
 
 /** ร้านโอนแล้วเกิน 3 วันลูกค้าไม่ตอบ → ปิดเรื่องเอง และลบข้อมูลบัญชีลูกค้า */
 export async function refreshRefund(env: Env, r: Refund): Promise<Refund> {

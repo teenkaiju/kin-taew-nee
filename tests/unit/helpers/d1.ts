@@ -10,11 +10,25 @@ import { SIDE_TABLES, homeOf, splitD1, type SideDb } from "../../../worker/servi
 type Value = string | number | null | bigint | Uint8Array;
 const norm = (v: unknown): Value => (typeof v === "boolean" ? (v ? 1 : 0) : v === undefined ? null : (v as Value));
 
+/** D1 จริงต่อ SELECT ด้วย UNION / INTERSECT / EXCEPT ได้ไม่เกินเท่านี้ต่อชั้นวงเล็บ (node:sqlite ยอมถึง 500 จึงต้องตรวจเอง) */
+const MAX_COMPOUND = 5;
+export function compoundTerms(sql: string): number {
+  const stack = [1];
+  let max = 1;
+  for (const [w] of sql.replace(/--[^\n]*/g, " ").matchAll(/'(?:[^']|'')*'|[()]|\b(?:UNION|INTERSECT|EXCEPT)\b/gi)) {
+    if (w === "(") stack.push(1);
+    else if (w === ")") stack.pop();
+    else if (!w.startsWith("'")) max = Math.max(max, ++stack[stack.length - 1]!);
+  }
+  return max;
+}
+
 class Stmt {
   private db: DatabaseSync;
   readonly sql: string;
   private args: Value[];
   constructor(db: DatabaseSync, sql: string, args: Value[] = []) {
+    if (compoundTerms(sql) > MAX_COMPOUND) throw new Error("D1_ERROR: too many terms in compound SELECT");
     this.db = db;
     this.sql = sql;
     this.args = args;

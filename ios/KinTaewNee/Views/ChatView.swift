@@ -1036,7 +1036,12 @@ struct ExtraCardBubble: View {
             if mine && (extra.status == "pending" || extra.status == "accepted") {
                 Button("ยกเลิกคำขอ", role: .destructive) { act(.cancel) }.font(.kSubheadline)
             }
-            if extra.ended == true { Text("ออเดอร์จบก่อนตกลงกัน ไม่ต้องจ่ายเพิ่ม").font(.kCaption).foregroundStyle(Theme.muted) }
+            if extra.ended == true {
+                Text(extra.canSlip == true ? "ออเดอร์จบแล้ว ถ้ายังไม่ได้โอนไม่ต้องจ่ายเพิ่ม" : "ออเดอร์จบก่อนตกลงกัน ไม่ต้องจ่ายเพิ่ม").font(.kCaption).foregroundStyle(Theme.muted)
+            }
+            if mine && extra.canSlip == true {
+                Button("โอนไปแล้ว แนบสลิป") { act(.pay) }.font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, minHeight: 44)
+            }
             if extra.status == "paid" {
                 Label("ร้านได้รับเงินส่วนเพิ่มแล้ว", systemImage: "checkmark.circle.fill").font(.kCaption).foregroundStyle(Theme.ok)
             }
@@ -1305,6 +1310,9 @@ private struct PayExtraSheet: View {
     @State private var saved = false
     @State private var photoDenied = false
 
+    /// ออเดอร์จบแล้ว: ไม่มี QR ให้จ่าย มีแต่แนบสลิปของที่โอนไปแล้ว
+    private var late: Bool { extra.canSlip == true }
+
     private struct QRResponse: Decodable { let payload: String; let amount: Int; let promptpayName: String? }
 
     var body: some View {
@@ -1313,6 +1321,9 @@ private struct PayExtraSheet: View {
                 VStack(spacing: 14) {
                     Text("ยอดส่วนเพิ่ม").font(.kSubheadline).foregroundStyle(Theme.muted)
                     Text(baht(extra.amount)).font(.kLargeTitle.monospacedDigit())
+                    if late {
+                        NoteBox(text: "ออเดอร์จบแล้ว แนบสลิปเฉพาะที่โอนไปแล้ว ถ้ายังไม่ได้โอน ไม่ต้องจ่ายเพิ่ม")
+                    } else {
                     ZStack {
                         RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).fill(.white)
                         if let qr {
@@ -1327,6 +1338,7 @@ private struct PayExtraSheet: View {
                     Label("พร้อมเพย์ของร้าน เงินเข้าร้านโดยตรง", systemImage: "building.columns")
                         .font(.kFootnote).foregroundStyle(Theme.muted)
                     Text("บันทึก QR แล้วสแกนจ่ายในแอปธนาคาร จากนั้นแนบสลิปที่นี่").font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                    }
                     if saved { Label("บันทึก QR ลงคลังรูปแล้ว", systemImage: "checkmark.circle.fill").font(.kFootnote).foregroundStyle(Theme.ok) }
                     if photoDenied {
                         NoteBox(text: "แอปยังไม่ได้รับอนุญาตให้บันทึกรูป เปิดได้ที่ การตั้งค่า > กินแถวนี้ > รูปภาพ หรือแคปหน้าจอแทนได้", tone: .warn)
@@ -1337,14 +1349,16 @@ private struct PayExtraSheet: View {
                 .padding()
             }
             .background(Theme.bgSoft)
-            .navigationTitle("จ่ายส่วนเพิ่ม")
+            .navigationTitle(late ? "แนบสลิปส่วนเพิ่ม" : "จ่ายส่วนเพิ่ม")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("ปิด") { dismiss() } } }
             .safeAreaInset(edge: .bottom) {
                 HStack(spacing: 10) {
-                    Button { Task { await saveQR() } } label: { Label("บันทึก QR", systemImage: "square.and.arrow.down") }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(qr == nil)
+                    if !late {
+                        Button { Task { await saveQR() } } label: { Label("บันทึก QR", systemImage: "square.and.arrow.down") }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .disabled(qr == nil)
+                    }
                     PhotosPicker(selection: $pick, matching: .images) {
                         Label(busy ?? "แนบสลิป", systemImage: "paperclip").frame(maxWidth: .infinity)
                     }
@@ -1359,7 +1373,7 @@ private struct PayExtraSheet: View {
                 guard let item else { return }
                 Task { await upload(item) }
             }
-            .task { await loadQR() }
+            .task { if !late { await loadQR() } }
         }
         .solidSheet()
     }

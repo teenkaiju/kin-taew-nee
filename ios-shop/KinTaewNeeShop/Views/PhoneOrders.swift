@@ -614,8 +614,8 @@ struct PhoneProblem: View {
     }
 
     private func note(_ w: Why) -> String {
-        if order.free { return "ออเดอร์ฟรี ไม่ต้องคืนเงิน" }
-        guard w == .unpaid else { return "ลูกค้าจ่ายแล้ว ร้านต้องโอนคืน \(baht(order.total)) ภายใน 24 ชม. หลังลูกค้าส่งบัญชีมา" }
+        if order.refundDue == 0 { return "ออเดอร์ฟรี ไม่ต้องคืนเงิน" }
+        guard w == .unpaid else { return "ลูกค้าจ่ายแล้ว ร้านต้องโอนคืน \(baht(order.refundDue)) ภายใน 24 ชม. หลังลูกค้าส่งบัญชีมา" }
         if let gap = order.slipGap, gap > 0 { return "ถ้ามีเงินเข้ามาบางส่วน ตกลงคืนกับลูกค้าในแชท ระบบไม่เปิดเรื่องคืนเงินให้" }
         return "ใช้เมื่อไม่พบเงินเข้า \(baht(order.total)) ร้านไม่ต้องโอนคืน"
     }
