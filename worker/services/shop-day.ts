@@ -41,9 +41,10 @@ const chatOnlyIds = (t: string) => `SELECT o.id FROM orders o WHERE o.shop_id = 
     AND o.updated_at <= ${t} - ${CLOSED_CHAT_SEC} AND o.status IN ('completed','rejected','cancelled')
   UNION SELECT o.id FROM orders o WHERE o.shop_id = ?1 AND o.updated_at <= ${t} - ${CLOSED_CHAT_SEC} AND o.updated_at > ${t} - ${REFUND_CHAT_DAYS * 86400}
     AND o.status IN ('completed','rejected','cancelled') AND ${refundKeepsChatSql("o", t)}`;
-/** ทุกแชทที่ร้านเห็นในเมนูแชท (ตัวเลขบนเมนูต้องนับจากชุดเดียวกับรายการ) · ?1 = shop id, ?2 = ตอนนี้ − RECENT_SEC, ?3 = ตอนนี้ */
+/** ทุกแชทที่ร้านเห็นในเมนูแชท (ตัวเลขบนเมนูต้องนับจากชุดเดียวกับรายการ) · ?1 = shop id, ?2 = ตอนนี้ − RECENT_SEC, ?3 = ตอนนี้
+ *  ครอบวงเล็บเพราะ D1 ต่อ UNION ได้ไม่เกิน 5 ท่อนต่อชั้น */
 export const shopChatIds = `${shopOrderIds}
-  UNION ${chatOnlyIds("?3")}`;
+  UNION SELECT id FROM (${chatOnlyIds("?3")})`;
 /** เฉพาะที่จบแล้ว (ใหม่สุดก่อน ไม่เกิน DONE_MAX) */
 const doneOrderIds = `SELECT id FROM orders WHERE shop_id = ?1 AND updated_at > ?2 AND status IN ('completed','rejected') ORDER BY updated_at DESC LIMIT ${DONE_MAX}`;
 
