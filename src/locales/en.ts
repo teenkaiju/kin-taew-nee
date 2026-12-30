@@ -249,6 +249,8 @@ export const EN: Record<string, string> = {
   บัญชีแพลตฟอร์ม: "Platform account",
   บันทึก: "Save",
   "บันทึก QR": "Save QR",
+  "เลขพร้อมเพย์ตรง แต่ชื่อบัญชีไม่ตรงกับที่ร้านตั้งไว้": "PromptPay number matches, but the account name differs from your shop settings",
+  "เลขพร้อมเพย์ตรง แต่ชื่อบัญชีไม่ตรงกับที่ตั้งไว้": "PromptPay number matches, but the account name differs from settings",
   "สลิปนี้ใช้กับออเดอร์นี้ไม่ได้ แนบสลิปที่โอนให้ร้านนี้ ถ้ามั่นใจว่าใช่ แนบใบเดิมอีกครั้ง ร้านจะตรวจให้":
     "This slip can't be used for this order. Attach the slip for your payment to this shop. If you're sure it's right, attach the same slip again and the shop will check it",
   บันทึกการตั้งค่าแล้ว: "Settings saved",

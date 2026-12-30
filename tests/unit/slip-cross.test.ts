@@ -26,6 +26,9 @@ test("payeeMark: คำนำหน้า ชื่อย่อ ชื่อท�
   assert.equal(payeeMark("xxx-x-x1234-x", "สมชาย ใจดี"), null);
   assert.equal(payeeMark("***", "สมชาย ใจดี"), null);
   assert.equal(payeeMark("นาย วิชัย มั่งมี", "สมชาย ใจดี"), "mismatch");
+  assert.equal(payeeMark("นาย สมชาย มั่งมี", "สมชาย ใจดี"), "mismatch", "ชื่อต้นซ้ำแต่คนละนามสกุล");
+  assert.equal(payeeMark("นาย สมชาย ใจ**", "สมชาย ใจดี"), "match");
+  assert.equal(payeeMark("นาย สมชาย ใจตี", "สมชาย ใจดี"), "match", "อ่านผิดตัวเดียว");
   assert.equal(payeeMark("นาย วิชัย มั่งมี", "ข้าวมันไก่ป้าแดง", "ข้าวมันไก่ป้าแดง"), null);
   assert.equal(payeeMark(null, "สมชาย"), null);
 });
