@@ -72,22 +72,31 @@ struct ChatView: View {
     private enum Item: Identifiable {
         case msg(ChatMessage)
         case event(ChatEvent)
+        /// การ์ดออเดอร์ที่ขึ้นเองตอนจ่าย และเรื่องคืนเงิน (อ่านจากออเดอร์ ไม่ใช่ข้อความ)
+        case placed(Int), refund(Int, ChatResponse.Refund)
         var id: String {
             switch self {
             case .msg(let m): m.id
             case .event(let e): "e\(e.at)\(e.text)"
+            case .placed: "placed"
+            case .refund: "refund"
             }
         }
         var at: Int {
             switch self {
             case .msg(let m): m.createdAt
             case .event(let e): e.at
+            case .placed(let at), .refund(let at, _): at
             }
         }
     }
 
     private var items: [Item] {
-        let all = events.map(Item.event) + messages.map(Item.msg)
+        var all: [Item] = []
+        if order == nil, let at = info?.placedAt { all.append(.placed(at)) }
+        all += events.map(Item.event)
+        if let r = info?.refund, let e = events.last(where: { $0.key == "cancelled" || $0.key == "rejected" }) { all.append(.refund(e.at, r)) }
+        all += messages.map(Item.msg)
         return all.enumerated().sorted { a, b in
             a.element.at != b.element.at ? a.element.at < b.element.at : a.offset < b.offset
         }.map(\.element)
@@ -169,7 +178,7 @@ struct ChatView: View {
     }
 
     @ViewBuilder private var rows: some View {
-        if let info, order == nil { if pushed { orderPill(info) } else { orderHeader(info) } }
+        if let info, order == nil, info.placedAt == nil { if pushed { orderPill(info) } else { orderHeader(info) } }
         if blocked {
             NoteBox(text: "คุณบล็อกร้านนี้แล้ว ร้านส่งข้อความหาคุณไม่ได้ และข้อความเดิมจากร้านถูกซ่อน", tone: .info)
         }
@@ -189,11 +198,15 @@ struct ChatView: View {
 
     @ViewBuilder private var history: some View {
         let list: [Item] = items
+        let news = events.last { ChatNews.title($0.key) != nil }
         let marks: [String: Bool] = receiptMarks(messages, mine: \.mine) { peerSeen > $0.createdAt }
         ForEach(Array(list.enumerated()), id: \.element.id) { i, it in
             if i == 0 || !sameDay(list[i - 1].at, it.at) { dayDivider(it.at) }
             switch it {
-            case .event(let e): eventLine(e)
+            case .placed: if let info { auto { openOrder { PlacedCard(o: info) }.buttonStyle(.plain).accessibilityHint("ดูออเดอร์") } }
+            case .refund(_, let r): auto { RefundCard(refund: r) { t in openOrder { Text(t) }.buttonStyle(CardButtonStyle(main: true)) } }
+            case .event(let e):
+                if e == news, let t = ChatNews.title(e.key) { auto { DoneCard(title: t, time: clock(e.at)) } } else { eventLine(e) }
             case .msg(let m): messageLine(m, mark: marks[m.id], joined: isJoined(list, i, marks))
             }
         }
@@ -203,6 +216,21 @@ struct ChatView: View {
         let list: [Outbox.Item] = pending
         ForEach(Array(list.enumerated()), id: \.element.id) { i, p in
             pendingRow(p, next: i + 1 < list.count ? list[i + 1] : nil)
+        }
+    }
+
+    private func auto<C: View>(@ViewBuilder _ card: () -> C) -> some View {
+        HStack { card(); Spacer(minLength: 48) }
+    }
+
+    /// ไปหน้าออเดอร์: มาจากหน้านั้นอยู่แล้วก็ย้อนกลับ
+    @ViewBuilder private func openOrder<L: View>(@ViewBuilder _ label: @escaping () -> L) -> some View {
+        if fromOrder {
+            Button { dismiss() } label: { label() }
+        } else if pushed {
+            NavigationLink(value: Route.order(orderId)) { label() }
+        } else {
+            NavigationLink { OrderView(orderId: orderId) } label: { label() }
         }
     }
 
@@ -251,7 +279,7 @@ struct ChatView: View {
             ToolbarItem(placement: .principal) {
                 VStack(spacing: 0) {
                     Text(shopName).font(.kHeadline).lineLimit(1)
-                    if let info, !pushed {
+                    if let info, !pushed || info.placedAt != nil {
                         Text("ออเดอร์ #\(info.code) · \(Labels.status(info.status))").font(.kCaption).foregroundStyle(Theme.muted)
                     }
                 }
@@ -446,13 +474,13 @@ struct ChatView: View {
                 .accessibilityLabel(m.mine ? "รูปที่คุณส่ง" : "รูปจาก\(shopName)")
                 .accessibilityHint("แตะเพื่อดูรูปเต็ม")
         case "order": OrderCardBubble(meta: m.meta)
-        case "arrived": ArrivedCardBubble(meta: m.meta)
+        case "arrived": DoneCard(title: "บอกร้านแล้วว่าคุณมาถึง")
         case "pickup": PickupCardBubble(meta: m.meta)
         case "problem": ProblemCardBubble(message: m)
         case "swap": SwapCardBubble(meta: m.meta, orderStatus: info?.status ?? "", busy: swapping) { yes in Task { await answerSwap(m.id, yes) } }
         case "extra":
             if let ex = extras.first(where: { $0.id == m.meta?.extraId }) {
-                ExtraCardBubble(extra: ex, code: info?.code ?? "", newTotal: info?.newTotal, mine: m.mine) { action in
+                ExtraCardBubble(extra: ex, mine: m.mine) { action in
                     switch action {
                     case .pay: sheet = .payExtra(ex)
                     case .cancel: Task { await cancelExtra(ex) }
@@ -884,171 +912,6 @@ private struct AttachTile: View {
     }
 }
 
-// MARK: - การ์ดในแชท
-
-private struct CardShell<Content: View>: View {
-    let title: String
-    let icon: String
-    @ViewBuilder let content: Content
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: icon).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-            content
-        }
-        .padding(12)
-        .frame(width: 260, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.line))
-    }
-}
-
-struct OrderCardBubble: View {
-    let meta: ChatMessage.Meta?
-    var body: some View {
-        CardShell(title: "ออเดอร์ #\(meta?.code ?? "")", icon: "bag") {
-            ForEach(Array((meta?.items ?? []).prefix(4).enumerated()), id: \.offset) { _, l in
-                Text("\(l.name) ×\(l.qty)").font(.kSubheadline).foregroundStyle(Theme.ink)
-            }
-            HStack {
-                Text(Labels.status(meta?.status ?? "")).font(.kCaption).foregroundStyle(Theme.muted)
-                Spacer()
-                Text(baht(meta?.total ?? 0)).font(.kSubheadline.bold())
-            }
-            if let pc = meta?.pickupCode { Text("รหัสรับ \(pc)").font(.kCaption.bold()).foregroundStyle(Theme.brand) }
-            if let id = meta?.orderId {
-                NavigationLink("ดูออเดอร์") { OrderView(orderId: id) }.font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-            }
-        }
-    }
-}
-
-struct ArrivedCardBubble: View {
-    let meta: ChatMessage.Meta?
-    var body: some View {
-        CardShell(title: "ถึงร้านแล้ว", icon: "figure.walk.arrival") {
-            if let pc = meta?.pickupCode {
-                Text("รหัสรับ").font(.kCaption).foregroundStyle(Theme.muted)
-                Text(pc).font(.kTitle2.monospacedDigit()).foregroundStyle(Theme.brand)
-            } else {
-                Text("ออเดอร์ #\(meta?.code ?? "")").font(.kSubheadline)
-            }
-        }
-    }
-}
-
-struct PickupCardBubble: View {
-    let meta: ChatMessage.Meta?
-    var body: some View {
-        CardShell(title: "จุดรับของ", icon: "mappin.and.ellipse") {
-            if let n = meta?.note, !n.isEmpty { Text(n).font(.kSubheadline) }
-            if let lat = meta?.lat, let lng = meta?.lng, let url = URL(string: "https://maps.apple.com/?ll=\(lat),\(lng)&q=%E0%B8%88%E0%B8%B8%E0%B8%94%E0%B8%A3%E0%B8%B1%E0%B8%9A%E0%B8%82%E0%B8%AD%E0%B8%87") {
-                Link("เปิดแผนที่", destination: url).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-            }
-        }
-    }
-}
-
-/// ร้านเสนอเมนูราคาเท่ากันแทนของที่หมด ลูกค้าตอบเอง
-/// แจ้งปัญหา: เรื่องอะไร และตอนนี้ถึงขั้นไหน
-struct ProblemCardBubble: View {
-    let message: ChatMessage
-    private var lines: [String] { message.body.split(separator: "\n", maxSplits: 1).map(String.init) }
-    private var state: (String, Color) {
-        switch message.meta?.status ?? "open" {
-        case "closed": ("จบแล้ว", Theme.ok)
-        case "escalated", "following": ("แอดมินช่วยดูอยู่", Theme.brand)
-        default: message.meta?.replied == true ? ("ร้านตอบแล้ว", Theme.brand) : ("รอร้านตอบ", Theme.muted)
-        }
-    }
-
-    var body: some View {
-        CardShell(title: "แจ้งปัญหา", icon: "exclamationmark.bubble") {
-            Text(message.meta?.title ?? (lines.first ?? "").replacingOccurrences(of: "แจ้งปัญหา: ", with: "")).font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-            let note = message.meta?.note ?? (lines.count > 1 ? lines[1] : "")
-            if !note.isEmpty { Text(note).font(.kSubheadline).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
-            Text(state.0).font(.kCaption.weight(.semibold)).foregroundStyle(state.1)
-        }
-    }
-}
-
-struct SwapCardBubble: View {
-    let meta: ChatMessage.Meta?
-    let orderStatus: String
-    let busy: Bool
-    let answer: (Bool) -> Void
-
-    var body: some View {
-        let state = meta?.status ?? ""
-        let open = state == "pending" && ["slip_review", "preparing"].contains(orderStatus)
-        CardShell(title: "เสนอเมนูแทน", icon: "arrow.left.arrow.right") {
-            Text("\(meta?.from ?? "") หมด เปลี่ยนเป็น \(meta?.to ?? "") ×\(meta?.qty ?? 1)").font(.kSubheadline).fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Text("ราคาเท่าเดิม \(baht((meta?.price ?? 0) * (meta?.qty ?? 1)))").font(.kSubheadline.weight(.semibold))
-                Spacer(minLength: 4)
-                if state == "accepted" { Text("ตกลงแล้ว").font(.kCaption.weight(.semibold)).foregroundStyle(Theme.ok) }
-                else if state == "rejected" { Text("ไม่เปลี่ยน").font(.kCaption.weight(.semibold)).foregroundStyle(Theme.muted) }
-                else if open { Text("รอคุณตอบ").font(.kCaption.weight(.semibold)).foregroundStyle(Theme.brand) }
-                else { Text("หมดเวลาตอบ").font(.kCaption.weight(.semibold)).foregroundStyle(Theme.muted) }
-            }
-            if open {
-                Button("ตกลงเปลี่ยน") { answer(true) }.buttonStyle(PrimaryButtonStyle(orange: true)).disabled(busy)
-                Button("ไม่เปลี่ยน") { answer(false) }.font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, minHeight: 44).disabled(busy)
-            }
-        }
-    }
-}
-
-struct ExtraCardBubble: View {
-    enum Action { case pay, cancel }
-    let extra: OrderExtra
-    let code: String
-    let newTotal: Int?
-    let mine: Bool
-    let act: (Action) -> Void
-
-    var body: some View {
-        CardShell(title: "ขอเพิ่มเมนู · #\(code) · \(extra.statusText)", icon: "plus.circle") {
-            ForEach(extra.items, id: \.itemId) { l in
-                HStack {
-                    Text("\(l.name) ×\(l.qty)").font(.kSubheadline)
-                    Spacer()
-                    Text(baht(l.price * l.qty)).font(.kSubheadline)
-                }
-            }
-            if !extra.note.isEmpty { Text(extra.note).font(.kCaption).foregroundStyle(Theme.muted) }
-            Divider()
-            HStack {
-                Text("ส่วนเพิ่ม").font(.kCaption).foregroundStyle(Theme.muted)
-                Spacer()
-                Text(baht(extra.amount)).font(.kSubheadline.bold())
-            }
-            if let newTotal, ["accepted", "paid_review", "paid"].contains(extra.status) {
-                HStack {
-                    Text("ยอดใหม่ของออเดอร์").font(.kCaption).foregroundStyle(Theme.muted)
-                    Spacer()
-                    Text(baht(newTotal)).font(.kSubheadline.bold())
-                }
-            }
-            if mine && extra.status == "accepted" {
-                Button("สแกนจ่ายเพิ่ม \(baht(extra.amount))") { act(.pay) }
-                    .buttonStyle(PrimaryButtonStyle(orange: true))
-            }
-            if mine && (extra.status == "pending" || extra.status == "accepted") {
-                Button("ยกเลิกคำขอ", role: .destructive) { act(.cancel) }.font(.kSubheadline)
-            }
-            if extra.ended == true {
-                Text(extra.canSlip == true ? "ออเดอร์จบแล้ว ถ้ายังไม่ได้โอนไม่ต้องจ่ายเพิ่ม" : "ออเดอร์จบก่อนตกลงกัน ไม่ต้องจ่ายเพิ่ม").font(.kCaption).foregroundStyle(Theme.muted)
-            }
-            if mine && extra.canSlip == true {
-                Button("โอนไปแล้ว แนบสลิป") { act(.pay) }.font(.kSubheadline.weight(.semibold)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, minHeight: 44)
-            }
-            if extra.status == "paid" {
-                Label("ร้านได้รับเงินส่วนเพิ่มแล้ว", systemImage: "checkmark.circle.fill").font(.kCaption).foregroundStyle(Theme.ok)
-            }
-        }
-    }
-}
-
 // MARK: - เลือกออเดอร์ที่จะส่ง
 
 private struct OrderPickerSheet: View {
@@ -1319,7 +1182,6 @@ private struct PayExtraSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    Text("ยอดส่วนเพิ่ม").font(.kSubheadline).foregroundStyle(Theme.muted)
                     Text(baht(extra.amount)).font(.kLargeTitle.monospacedDigit())
                     if late {
                         NoteBox(text: "ออเดอร์จบแล้ว แนบสลิปเฉพาะที่โอนไปแล้ว ถ้ายังไม่ได้โอน ไม่ต้องจ่ายเพิ่ม")
@@ -1335,9 +1197,6 @@ private struct PayExtraSheet: View {
                     }
                     .frame(width: 250, height: 250)
                     if let name { Text("ชื่อบัญชี: \(name)").font(.kSubheadline) }
-                    Label("พร้อมเพย์ของร้าน เงินเข้าร้านโดยตรง", systemImage: "building.columns")
-                        .font(.kFootnote).foregroundStyle(Theme.muted)
-                    Text("บันทึก QR แล้วสแกนจ่ายในแอปธนาคาร จากนั้นแนบสลิปที่นี่").font(.kFootnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                     }
                     if saved { Label("บันทึก QR ลงคลังรูปแล้ว", systemImage: "checkmark.circle.fill").font(.kFootnote).foregroundStyle(Theme.ok) }
                     if photoDenied {

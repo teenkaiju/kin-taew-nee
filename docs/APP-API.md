@@ -189,6 +189,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
   - `arrived`: ถึงร้านแล้ว + รหัสรับ (แอปเปิดให้เฉพาะออเดอร์รับที่ร้าน)
   - `pickup` + `note` และ/หรือ `lat` `lng`: จุดรับของ ส่งครั้งเดียว ไม่ติดตามสด
 - `GET /orders/:id/messages` คืน `extras` (คำขอเพิ่มเมนู) และ `order` (`code status method total new_total pickup_code`) เพิ่ม
+  - การ์ดออเดอร์ที่ขึ้นเอง (ช่องเพิ่ม ไม่มีก็ได้): `order.placed_at` เวลาที่จ่าย (`null` = ไม่มีการ์ด) · `items[]{name,qty,note}` · `ahead` จำนวนคิวที่เหลือ · `arrived` · `reason` เหตุผลที่ยกเลิก · `refund{amount,status}` หรือ `null` (คนส่งได้ `null` เสมอ) · `events[].key` = accepted ready out served arrived delivered completed cancelled rejected
 - `GET /orders/:id/chat/shareable` ออเดอร์ของฉันที่ร้านนี้ (30 วัน) ให้เลือกส่ง
 - ขอเพิ่มเมนู (ตาราง `order_extras`): `POST /orders/:id/extras` `{items:[{item_id, qty}], note}` → ร้าน `POST .../extras/:eid/answer {accept}` → ลูกค้า `GET .../extras/:eid/qr` (ข้อความ QR พร้อมเพย์ของร้าน เฉพาะยอดส่วนเพิ่ม) แล้ว `POST .../extras/:eid/slip` (multipart file + qr ตรวจเหมือนสลิปออเดอร์) → ร้าน `POST .../extras/:eid/confirm {ok}` · ลูกค้ายกเลิกได้ก่อนจ่าย `POST .../extras/:eid/cancel`
 - เงินเข้าพร้อมเพย์ของร้านโดยตรง ไม่แก้ `orders.total` · `GET /orders/:id` มี `extras_total` (ยอดใหม่ = total + extras_total)

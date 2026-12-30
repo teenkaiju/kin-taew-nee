@@ -336,13 +336,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
             onDeleted={closed}
           />
         </div>
-        <ChatPanel
-          key={cur.id}
-          orderId={cur.id}
-          peerName={cur.customer_name}
-          onSeen={() => markSeen(cur.id)}
-          onData={onRoom}
-        />
+        <ChatPanel key={cur.id} orderId={cur.id} peerName={cur.customer_name} onSeen={() => markSeen(cur.id)} onData={onRoom} />
       </>
     ) : null;
 

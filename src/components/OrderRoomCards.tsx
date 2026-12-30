@@ -220,7 +220,7 @@ export function SwapCard({ c, meta, onAnswer }: { c: RoomCtx; meta: any; onAnswe
         <span>
           {meta.to} ×{meta.qty}
         </span>
-        <span className="mut">{t("ราคาเท่าเดิม")}</span>
+        {mine && <span className="mut">{t("ราคาเท่าเดิม")}</span>}
       </span>
     </ChatCard>
   );
