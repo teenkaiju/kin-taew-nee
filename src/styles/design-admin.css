@@ -3708,12 +3708,6 @@ table.adm-tbl.fit {
 .adm-card-head .grant {
   margin-left: auto;
 }
-.adm-thread .bubble.grant.mine {
-  background: #fff;
-  border: 1px solid var(--line);
-  color: var(--ink);
-}
-
 /* หน้าต่างรายละเอียดจากการ์ดในแชท */
 .adm-pop {
   width: min(520px, calc(100% - 32px));

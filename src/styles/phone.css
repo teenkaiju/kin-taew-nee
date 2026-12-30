@@ -2080,6 +2080,10 @@
     border: 0;
     border-radius: 18px;
   }
+  /* พื้นห้องเทาอยู่แล้ว การ์ดจึงไม่ต้องมีเส้น */
+  .ph-room :is(.kc-card, .kc-done) {
+    border-color: transparent;
+  }
   .ph-room .kc-bub {
     max-width: 268px;
     box-sizing: border-box;

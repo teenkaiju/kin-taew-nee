@@ -3,7 +3,7 @@
  * หัว: ย้อนกลับ · ชื่อร้าน · ⋯ (ดูออเดอร์ · ปิดเสียงแจ้งเตือน · รายงานข้อความ · บล็อก/เลิกบล็อกร้าน) — เนื้อหาห้องใช้ ChatPanel ร่วมกับฝั่งร้าน
  */
 import { useCallback, useEffect, useState } from "react";
-import { api } from "@/lib/api.ts";
+import { api, STATUS_TH } from "@/lib/api.ts";
 import { Link, navigate } from "@/app/router.tsx";
 import { useSession } from "@/app/session.tsx";
 import { ChatPanel, kcIcon, type ChatResp } from "@/components/ChatPanel.tsx";
@@ -107,7 +107,7 @@ export default function ChatRoomPage({ orderId }: { orderId: string }) {
         <div className="kc-head-txt">
           <h1>{shop?.name ?? t("แชท")}</h1>
           <span>
-            {info?.order ? t("ออเดอร์ #{code}", { code: info.order.code }) : " "}
+            {info?.order ? `${t("ออเดอร์ #{code}", { code: info.order.code })} · ${STATUS_TH[info.order.status] ?? info.order.status}` : " "}
             {info?.muted ? ` · ${t("ปิดเสียงอยู่")}` : ""}
           </span>
         </div>

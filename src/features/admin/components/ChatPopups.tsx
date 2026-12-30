@@ -5,6 +5,7 @@ import { Link } from "@/app/router.tsx";
 import { ErrorBox } from "@/components/ui.tsx";
 import { GrantEdits, dayTime, grantResult, type GrantMeta, type HelpEdit, type HelpGrant } from "@/components/SupportThread.tsx";
 import { t } from "@/lib/i18n.ts";
+import { ChatCard, DoneCard } from "@/components/ChatCards.tsx";
 import type { Hours } from "@shared/hours.ts";
 import { hoursLines } from "../lib/format.ts";
 import { Icon } from "./AdminLayout.tsx";
@@ -232,23 +233,25 @@ export function SetupPopup({
 /** การ์ดขอสิทธิ์ฝั่งแอดมิน */
 export function GrantStatus({ g, busy, onCancel, onOpen }: { g: GrantMeta; busy: boolean; onCancel: () => void; onOpen: () => void }) {
   const result = grantResult(g);
+  if (result && g.status !== "granted" && !g.edits?.length) return <DoneCard tone="off" title={result} />;
   return (
-    <div className="ch-grant">
-      <strong>{t("ขอช่วยตั้งค่าร้าน 1 ชั่วโมง")}</strong>
-      <span className="result" role="status">
-        {result ?? t("รอร้านกดอนุญาต")}
-      </span>
-      <GrantEdits g={g} />
-      <div className="acts">
-        <button type="button" className="btn sm" aria-haspopup="dialog" onClick={onOpen}>
-          {t("ดูการตั้งค่าร้าน")}
-        </button>
-        {!result && (
-          <button type="button" className="btn sm" disabled={busy} onClick={onCancel}>
-            {t("ยกเลิกคำขอ")}
+    <ChatCard
+      title={t("ขอช่วยตั้งค่าร้าน 1 ชั่วโมง")}
+      status={[result ? "off" : "wait", result ?? t("รอร้านกดอนุญาต")]}
+      acts={
+        <div className="row2">
+          {!result && (
+            <button type="button" className="kc-btn" disabled={busy} onClick={onCancel}>
+              {t("ยกเลิกคำขอ")}
+            </button>
+          )}
+          <button type="button" className="kc-btn" aria-haspopup="dialog" onClick={onOpen}>
+            {t("ดูการตั้งค่าร้าน")}
           </button>
-        )}
-      </div>
-    </div>
+        </div>
+      }
+    >
+      <GrantEdits g={g} />
+    </ChatCard>
   );
 }
