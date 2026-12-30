@@ -114,7 +114,7 @@ type Thumb = { buf: ArrayBuffer; type: string };
 export async function readImageUpload(
   c: Context<AppEnv>,
   maxBytes = 1.5 * 1024 * 1024
-): Promise<{ buf: ArrayBuffer; type: string; hash: string; thumb?: Thumb } | { error: string }> {
+): Promise<{ buf: ArrayBuffer; type: string; hash: string; thumb?: Thumb; size?: { w: number; h: number } } | { error: string }> {
   const form = await c.req.formData();
   const thumb = await readThumb(form.get("thumb"));
   if (thumb && "error" in thumb) return thumb;
@@ -124,7 +124,13 @@ export async function readImageUpload(
   if (file.size > maxBytes) return { error: "รูปใหญ่เกินไป" };
   const buf = await file.arrayBuffer();
   if (!isImageBytes(buf, file.type)) return { error: "ไฟล์นี้ไม่ใช่รูป JPG, PNG, WEBP" };
-  return { buf, type: file.type, hash: await sha256Hex(buf), thumb: thumb ?? undefined };
+  return { buf, type: file.type, hash: await sha256Hex(buf), thumb: thumb ?? undefined, size: readSize(form) };
+}
+
+/** ขนาดรูปที่เครื่องบอกมา (ไม่บังคับ) · ใช้จองที่บนจอเท่านั้น */
+function readSize(form: FormData) {
+  const [w, h] = ["w", "h"].map((k) => Number(form.get(k)));
+  return [w, h].every((n) => Number.isInteger(n) && n > 0 && n <= 10_000) ? { w, h } : undefined;
 }
 
 /** รูปเล็ก: ไม่บังคับ (แอปรุ่นเก่าไม่ส่ง) · ส่งมาแล้วต้องเป็น WebP/JPEG จริงและไม่ใหญ่ */

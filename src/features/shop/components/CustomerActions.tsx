@@ -17,6 +17,7 @@ export function CustomerActions({
   owner,
   chat,
   onDeleted,
+  onPhotos,
 }: {
   path: string;
   report: string;
@@ -26,6 +27,8 @@ export function CustomerActions({
   /** ที่อยู่ API สำหรับลบแชทห้องนี้ (DELETE) */
   chat: string;
   onDeleted: () => void;
+  /** ดูรูปทั้งหมดในห้อง */
+  onPhotos?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const send = async (to: string, json: object, done: string) => {
@@ -81,6 +84,7 @@ export function CustomerActions({
       {open && (
         <Sheet title={name} onClose={() => setOpen(false)}>
           <div className="sa-group">
+            {onPhotos && <SheetRow icon="camera" label={t("รูปในแชท")} onClick={() => (setOpen(false), onPhotos())} />}
             <SheetRow icon="warn" label={t("แจ้งทีมงาน")} sub={t("ข้อความหยาบคาย สั่งแล้วไม่มารับ หรือหลอกลวง")} onClick={report} />
             <SheetRow icon="trash" label={t("ลบแชท")} sub={t("หายจากฝั่งร้านเท่านั้น")} danger onClick={remove} />
             {owner && <SheetRow icon="lock" label={t("บล็อกลูกค้า")} sub={t("สั่งร้านนี้ใหม่ไม่ได้")} danger onClick={block} />}

@@ -7,7 +7,8 @@ import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/compon
 import { ChatInput, PendingNote, Rich, SendButton, useStick } from "@/components/ChatRoomParts.tsx";
 import type { LiveRoom } from "@/lib/chat-socket.ts";
 import type { HelpTopic } from "../../shared/help-topics.ts";
-import { ChatPhoto } from "./PhotoViewer.tsx";
+import { PhotoNote, PhotoRow, useChatPhotos, waiting, type Pic } from "./ChatPhotos.tsx";
+import { photoRun } from "@/lib/photo-groups.ts";
 import { CASE_KINDS, CaseCard, ClosedChat, HelpMenu, RateCase, type CaseInfo } from "./CaseHelp.tsx";
 
 export type SupportMsg = {
@@ -105,7 +106,6 @@ export function SupportThread({
   grantCard,
   onOpenCard,
   onCalled,
-  photoNote,
 }: {
   title: string;
   sub?: string;
@@ -124,18 +124,17 @@ export function SupportThread({
   /** ที่อยู่ของรูป (ต่อด้วยรหัสข้อความ) */
   photoPath?: string;
   /** แผง ＋ (ห้องแอดมินของร้าน) · photo = ส่งรูปผ่านกล่องรอส่ง */
-  panel?: (topic: string | undefined, done: () => void, fail: (m: string | null) => void, photo: (file: File) => void) => ReactNode;
+  panel?: (topic: string | undefined, done: () => void, fail: (m: string | null) => void, photo: (input: HTMLInputElement) => void) => ReactNode;
   /** ยกเลิกข้อความของเรา (แอดมิน · ภายใน 24 ชม.) */
   onUnsend?: (m: SupportMsg) => void;
   /** ปุ่มเครื่องมือในแถวเดียวกับช่องพิมพ์ (แอดมิน) */
-  tools?: (photo: (file: File) => void, write: (text: string) => void) => ReactNode;
+  tools?: (photo: (input: HTMLInputElement) => void, write: (text: string) => void) => ReactNode;
   /** การ์ดขอสิทธิ์ช่วยตั้งค่า: ร้านกดตอบ แอดมินดูสถานะ */
   grantCard?: (g: GrantMeta) => ReactNode;
   /** กดการ์ดออเดอร์หรือคำขอช่วยตั้งค่าเพื่อดูรายละเอียด (แอดมิน) */
   onOpenCard?: (m: SupportMsg) => void;
   /** แอดมิน: โทรกลับร้านแล้ว */
   onCalled?: (m: SupportMsg) => void;
-  photoNote?: string;
   /** เวลาที่อีกฝั่งเปิดอ่านล่าสุด · ไม่ส่งมา = ไม่บอกสถานะอ่าน */
   peerSeen?: number;
   /** สายสดของห้อง: อีกฝั่งกำลังพิมพ์ และบอกว่าเรากำลังพิมพ์ */
@@ -195,11 +194,29 @@ export function SupportThread({
     setPlus(false);
     setTimeout(() => inputRef.current?.focus(), 50);
   };
-  const photo = (file: File) => {
+  const sendPhotos = (files: File[], body = "") => {
+    const json = topic ? { topic } : undefined;
     setError(null);
     setPlus(false);
-    out.sendPhoto(file, topic ? { topic } : undefined);
+    for (const f of files) out.sendPhoto(f, json);
+    if (body) out.send(body, json);
     stick.toEnd();
+  };
+  const picOf = (m: SupportMsg): Pic => ({
+    id: m.id,
+    src: `${photoPath}/${m.id}`,
+    who: m.mine ? t("คุณ") : m.author_name || title,
+    at: m.created_at,
+    w: m.meta?.w,
+    h: m.meta?.h,
+  });
+  const photos = useChatPhotos(photoPath ? (messages ?? []).filter((m) => m.kind === "image").map(picOf) : [], sendPhotos);
+  /** ถ่ายรูป = ส่งเลย · เลือกจากเครื่อง = ดูก่อนส่ง */
+  const photo = (input: HTMLInputElement) => {
+    if (!input.hasAttribute("capture")) return photos.pick(input);
+    const file = input.files?.[0];
+    input.value = "";
+    if (file) sendPhotos([file]);
   };
 
   const said = (messages ?? []).filter((m) => m.sender !== "system");
@@ -209,6 +226,9 @@ export function SupportThread({
   const joined = (m: SupportMsg, next?: SupportMsg) =>
     next?.sender !== "system" && sameGroup(m, next) && m.author_name === next?.author_name && mark(m) === undefined;
   let day = "";
+  let skipTo = 0;
+  const firstText = pending.findIndex((p) => !p.file);
+  const sending = pending.slice(0, firstText < 0 ? pending.length : firstText);
 
   return (
     <section className="chat" aria-label={title}>
@@ -223,7 +243,14 @@ export function SupportThread({
           const d = new Date(m.created_at * 1000).toDateString();
           const first = d !== day;
           day = d;
+          if (i < skipTo) return [];
           const before = messages[i - 1];
+          // รูปติดกันอยู่แถวเดียว · ห้องที่ยกเลิกข้อความได้แยกทีละรูป จะได้ยกเลิกทีละรูปได้
+          const run = photoPath ? photoRun(messages, i, (x) => x.author_name ?? "") : 0;
+          const pics = run ? messages.slice(i, onUnsend && m.mine ? i + 1 : i + run) : [];
+          if (run) skipTo = i + pics.length;
+          const end = pics.at(-1) ?? m;
+          const next = messages[i + Math.max(pics.length, 1)];
           const follows = !first && !!before && before.sender !== "system" && joined(before, m);
           const line =
             m.kind === "grant" && m.meta && grantCard ? (
@@ -249,6 +276,22 @@ export function SupportThread({
               <div key={m.id} className="small muted" style={{ alignSelf: "center", textAlign: "center" }}>
                 {t(m.body)} · {timeTH(m.created_at)}
               </div>
+            ) : pics.length ? (
+              <div key={m.id} className={`kc-msg${m.mine ? " mine" : ""}${joined(end, next) ? " joined" : ""}`}>
+                <PhotoRow pics={pics.map(picOf)} onOpen={photos.open} />
+                {(!joined(end, next) || (onUnsend && m.mine)) && (
+                  <span className="kc-meta">
+                    {onUnsend && m.mine && Date.now() / 1000 - m.created_at < 86400 && (
+                      <button type="button" className="kc-undo" onClick={() => onUnsend(m)}>
+                        {t("ยกเลิกข้อความ")}
+                      </button>
+                    )}
+                    {!m.mine && m.author_name ? `${m.author_name} · ` : ""}
+                    {timeTH(end.created_at)}
+                    {mark(end) !== undefined && <Receipt read={mark(end)!} />}
+                  </span>
+                )}
+              </div>
             ) : (
               <div key={m.id} className={`bubble ${m.mine ? "mine" : ""}${m.kind === "unsent" ? " unsent" : ""}${joined(m, messages[i + 1]) ? " joined" : ""}`}>
                 {onUnsend && m.mine && m.kind !== "unsent" && Date.now() / 1000 - m.created_at < 86400 && (
@@ -261,11 +304,7 @@ export function SupportThread({
                     {m.author_name}
                   </span>
                 )}
-                {m.kind === "image" && photoPath ? (
-                  <ChatPhoto src={`${photoPath}/${m.id}`} at={m.created_at} title={m.mine ? t("คุณ") : m.author_name || title} note={photoNote} />
-                ) : (
-                  <span>{m.kind === "unsent" ? t(m.body) : <Rich text={m.body} />}</span>
-                )}
+                <span>{m.kind === "unsent" ? t(m.body) : <Rich text={m.body} />}</span>
                 {!joined(m, messages[i + 1]) && (
                   <time className="small">
                     {timeTH(m.created_at)}
@@ -283,10 +322,16 @@ export function SupportThread({
               ]
             : [line];
         })}
-        {pending.map((p, i) => (
+        {sending.length > 0 && (
+          <div className="kc-msg mine">
+            <PhotoRow pics={sending.map(waiting)} onOpen={photos.open} onRetry={out.retry} />
+            <PhotoNote items={sending} onDrop={out.drop} />
+          </div>
+        )}
+        {pending.slice(sending.length).map((p, i, rest) => (
           <div key={p.key} className={`bubble-wait${p.state === "failed" ? " failed" : ""}`}>
-            <div className="bubble mine">{p.preview ? <img src={p.preview} alt={t("รูปที่กำลังส่ง")} /> : <span>{p.body}</span>}</div>
-            <PendingNote item={p} next={pending[i + 1]} onRetry={out.retry} onDrop={out.drop} onEdit={write} />
+            <div className="bubble mine">{p.preview ? <PhotoRow pics={[waiting(p)]} onOpen={photos.open} onRetry={out.retry} /> : <span>{p.body}</span>}</div>
+            <PendingNote item={p} next={rest[i + 1]} onRetry={out.retry} onDrop={out.drop} onEdit={write} />
           </div>
         ))}
         {live.peerTyping && <TypingDots name={title} />}
@@ -363,6 +408,7 @@ export function SupportThread({
           </form>
         </>
       )}
+      {photos.layer}
     </section>
   );
 }

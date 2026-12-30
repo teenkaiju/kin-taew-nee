@@ -1,5 +1,6 @@
 /** ห้องแชทกับทีมงานกินแถวนี้ (/chat/team) · เมนูช่วยเหลือก่อนคุย ให้ดาวหลังปิดเคส ลบเอง 48 ชม. หลังปิดเคส · ข้อความใหม่ อ่านแล้ว กำลังพิมพ์ มาทางสายสด */
-import { ChatPhoto } from "@/components/PhotoViewer.tsx";
+import { PhotoRow, useChatPhotos, type Pic } from "@/components/ChatPhotos.tsx";
+import { photoRun } from "@/lib/photo-groups.ts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { timeTH } from "@/lib/api.ts";
 import { fetchRecent, last } from "@/lib/recent.ts";
@@ -107,7 +108,20 @@ export default function TeamChatPage() {
   const marks = receiptMarks(said, (m) => peerSeen >= m.created_at);
   const rows: ReactNode[] = [];
   let lastDay = "";
-  for (const m of msgs ?? []) {
+  const picOf = (m: SupportMsg): Pic => ({
+    id: m.id,
+    src: `/api/team-chat/photos/${m.id}`,
+    who: m.mine ? t("คุณ") : t("ทีมงานกินแถวนี้"),
+    at: m.created_at,
+  });
+  const photos = useChatPhotos((msgs ?? []).filter((m) => m.kind === "image").map(picOf));
+  let skipTo = 0;
+  for (const [n, first] of (msgs ?? []).entries()) {
+    if (n < skipTo) continue;
+    // รูปติดกันของคนเดียวกันอยู่แถวเดียว
+    const run = photoRun(msgs!, n, (x) => x.author_name ?? "");
+    if (run) skipTo = n + run;
+    const m = msgs![n + Math.max(run, 1) - 1];
     const day = new Date(m.created_at * 1000).toDateString();
     if (day !== lastDay) {
       lastDay = day;
@@ -128,14 +142,9 @@ export default function TeamChatPage() {
     const mark = m.mine ? marks.get(said.indexOf(m)) : undefined;
     const joined = mark === undefined && sameGroup(m, msgs![msgs!.indexOf(m) + 1]);
     rows.push(
-      <div key={m.id} className={`kc-msg${m.mine ? " mine" : ""}${joined ? " joined" : ""}`}>
-        {m.kind === "image" ? (
-          <ChatPhoto
-            src={`/api/team-chat/photos/${m.id}`}
-            at={m.created_at}
-            title={m.mine ? t("คุณ") : t("ทีมงานกินแถวนี้")}
-            note={t("รูปในห้องนี้ลบเอง 48 ชม. หลังปิดเคส · บันทึกเก็บไว้ได้")}
-          />
+      <div key={first.id} className={`kc-msg${m.mine ? " mine" : ""}${joined ? " joined" : ""}`}>
+        {run ? (
+          <PhotoRow pics={msgs!.slice(n, n + run).map(picOf)} onOpen={photos.open} />
         ) : (
           <span className="kc-bub">
             <Rich text={m.body} />
@@ -216,6 +225,7 @@ export default function TeamChatPage() {
             <SendButton disabled={!text.trim()} />
           </form>
         )}
+        {photos.layer}
       </section>
     </div>
   );

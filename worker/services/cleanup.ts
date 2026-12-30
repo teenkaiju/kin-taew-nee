@@ -12,7 +12,7 @@ import { inboxSql } from "../../shared/inbox.ts";
 import { SHOP_INBOX_DAYS } from "../../shared/shop-notes.ts";
 import { expiredGrantStatements } from "./app-tokens.ts";
 import { isSealed, isSealedBytes, seal, sealBytes } from "../lib/vault.ts";
-import { deletePrefix, deleteSlip } from "./storage.ts";
+import { deleteImage, deletePrefix, deleteSlip } from "./storage.ts";
 import { problemKeepsChatSql } from "./problems.ts";
 import { refundKeepsChatSql } from "./refunds.ts";
 import { teamCleanupStatements } from "./team-chat.ts";
@@ -185,13 +185,13 @@ async function deleteSupportPhotos(env: Env, t: number) {
     .all<{ shop_id: string; meta: string | null }>();
   for (const m of results) {
     const file = ((await openMeta(env, m.meta)) as { photo?: string } | null)?.photo;
-    if (file) await deleteSlip(env, `support/${m.shop_id}/${file}`);
+    if (file) await deleteImage(env, `support/${m.shop_id}/${file}`);
   }
   // รูปที่ทีมงานส่งให้ลูกค้า
   const { results: team } = await env.DB.prepare("SELECT id, user_id FROM team_messages WHERE kind = 'image' AND created_at < ?")
     .bind(t - 90 * 86400)
     .all<{ id: string; user_id: string }>();
-  for (const m of team) await deleteSlip(env, `team/${m.user_id}/${m.id}`);
+  for (const m of team) await deleteImage(env, `team/${m.user_id}/${m.id}`);
   return results.length + team.length;
 }
 

@@ -1,4 +1,5 @@
-import { ChatPhoto } from "@/components/PhotoViewer.tsx";
+import { PhotoNote, PhotoRow, useChatPhotos, waiting, type Pic } from "@/components/ChatPhotos.tsx";
+import { PHOTO_GAP, photoRun } from "@/lib/photo-groups.ts";
 import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/components/ChatBits.tsx";
 import { ShopChatMenu } from "@/components/ShopChatMenu.tsx";
 import {
@@ -70,6 +71,8 @@ const SHOP_QUICK = ["รอสักครู่นะ", "อาหารพร�
 /** ขอเพิ่มเมนูได้หลังจ่ายเงินแล้ว และก่อนออเดอร์จบ (ตรงกับเซิร์ฟเวอร์) */
 const EXTRA_OK = ["slip_review", "preparing", "ready", "delivering", "delivered", "served"];
 
+export type PhotosRef = { current: (() => void) | null };
+
 /** คนละคนในร้านพิมพ์ติดกัน: แยกกลุ่ม จะได้เห็นชื่อครบ */
 const byKey = (m?: Msg) => (m?.by ? (m.by.name ?? m.by.role) : "");
 const baht = (satang: number) => `${(satang / 100).toLocaleString("th-TH")}฿`;
@@ -100,6 +103,7 @@ export function ChatPanel({
   foot,
   bare = false,
   rider = false,
+  photosRef,
 }: {
   orderId: string;
   peerName: string;
@@ -116,6 +120,8 @@ export function ChatPanel({
   bare?: boolean;
   /** คนส่งเปิดอยู่: เสนอเมนูแทนไม่ได้ (เป็นงานของหน้าร้าน) */
   rider?: boolean;
+  /** ให้เมนูของหน้าที่ครอบเปิด "รูปในแชท" ได้ */
+  photosRef?: PhotosRef;
 }) {
   const path = `/orders/${orderId}/messages`;
   // เปิดห้องเดิมซ้ำ: เห็นข้อความเดิมทันที แล้วของใหม่มาแทน (สถานะและปุ่มโหลดใหม่ทุกครั้งที่เปิด)
@@ -208,10 +214,8 @@ export function ChatPanel({
   const peerTyping = live.peerTyping || (polledTyping && !live.connected);
   const out = useOutbox(path, (m) => {
     haptic("success");
-    if (!m.photo) {
-      firstIds.current?.add(String(m.id));
-      put({ id: m.id, body: m.body, created_at: m.created_at, mine: true, kind: "text" });
-    }
+    firstIds.current?.add(String(m.id));
+    put({ id: m.id, body: m.body, created_at: m.created_at, mine: true, kind: m.photo ? "image" : "text" });
     live.sent();
     load(); // รูป ข้อความตอบอัตโนมัติ และ "อ่านแล้ว" มาตามหลัง
   });
@@ -241,13 +245,26 @@ export function ChatPanel({
     };
   }, [load]);
 
-  function enqueue(body: string, file?: File) {
+  function enqueue(body: string, files: File[] = []) {
     setError(null);
     setAttach(false);
-    if (file) out.sendPhoto(file);
-    else out.send(body);
+    for (const f of files) out.sendPhoto(f);
+    if (body) out.send(body);
     stick.toEnd();
   }
+
+  const picOf = (m: Msg): Pic => ({
+    id: m.id,
+    src: `/api/orders/${orderId}/messages/${m.id}/photo`,
+    who: m.mine ? t("คุณ") : me === "customer" && m.by?.role === "courier" ? t("คนส่ง") : peerName,
+    at: m.created_at,
+    w: m.meta?.w,
+    h: m.meta?.h,
+  });
+  const photos = useChatPhotos((msgs ?? []).filter((m) => m.kind === "image").map(picOf), (files, body) => enqueue(body, files));
+  useEffect(() => {
+    if (photosRef) photosRef.current = photos.showAll;
+  });
 
   /** บอกอีกฝั่งว่ากำลังพิมพ์ (ไม่เกินทุก 3 วินาที) */
   function typing(value: string) {
@@ -294,11 +311,11 @@ export function ChatPanel({
     }
   }
 
-  /** ส่งรูปในแชท (ย่อเป็น WebP ในเครื่องก่อนส่ง) */
-  function sendPhoto(input: HTMLInputElement | null, file: File | undefined) {
-    if (input) input.value = "";
-    if (!file) return;
-    enqueue(t("รูปภาพ"), file);
+  /** ถ่ายรูปแล้วส่งเลย (กล้องให้ดูรูปก่อนอยู่แล้ว) */
+  function shoot(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = "";
+    if (file) enqueue("", [file]);
   }
 
   function send() {
@@ -328,13 +345,6 @@ export function ChatPanel({
   /** เนื้อหาของข้อความแต่ละแบบ · คืน [เนื้อหา, กว้าง (การ์ด)] */
   function body(m: Msg): [ReactNode, boolean] {
     const meta = m.meta ?? {};
-    if (m.kind === "image") {
-      const src = `/api/orders/${orderId}/messages/${m.id}/photo`;
-      return [
-        <ChatPhoto src={src} at={m.created_at} title={m.mine ? t("คุณ") : peerName} note={t("รูปในแชทลบพร้อมแชท 24 ชม. หลังออเดอร์จบ · บันทึกเก็บไว้ได้")} />,
-        false,
-      ];
-    }
     if (m.kind === "order") return [<SharedOrderCard meta={meta} />, true];
     if (m.kind === "pickup") return [<SpotCard meta={meta} />, true];
     if (m.kind === "swap") return [<SwapCard c={ctx} meta={meta} onAnswer={(yes) => answerSwap(m.id, yes)} />, true];
@@ -377,6 +387,11 @@ export function ChatPanel({
   // คำว่า อ่านแล้ว/ส่งแล้ว ขึ้นเฉพาะตัวล่าสุด · ข้อความติดกันในนาทีเดียวกันโชว์เวลาครั้งเดียว
   const said = items.flatMap((x) => (x.m ? [x.m] : []));
   const marks = receiptMarks(said, (m) => peerSeen > m.created_at);
+  const rowMsgs = items.map((x) => x.m);
+  // รูปที่กำลังส่ง (อยู่หน้าคิว)
+  const sending = pending.slice(0, pending.findIndex((p) => !p.file) < 0 ? pending.length : pending.findIndex((p) => !p.file));
+  let drawn = 0;
+  let skipTo = 0;
   for (const [n, it] of (msgs === null ? [] : items).entries()) {
     divider(it.at);
     if (it.ev && order && (it.ev.key === "placed" || it.ev.key === "refund" || it.ev === news)) {
@@ -396,8 +411,17 @@ export function ChatPanel({
       );
       continue;
     }
-    const m = it.m!;
-    const [content, wide] = body(m);
+    // รูปติดกันของคนเดียวกันอยู่แถวเดียว · รูปที่กำลังส่งต่อท้ายแถวของตัวเอง
+    if (n < skipTo) continue;
+    const run = photoRun(rowMsgs, n, byKey);
+    if (run) skipTo = n + run;
+    const m = items[n + Math.max(run, 1) - 1].m!;
+    const group = run ? rowMsgs.slice(n, n + run).map((x) => x!) : [];
+    const tail = run && n + run === items.length && m.mine && pending[0]?.file && pending[0].at - m.created_at <= PHOTO_GAP ? sending : [];
+    if (tail.length) drawn = tail.length;
+    const [content, wide]: [ReactNode, boolean] = run
+      ? [<PhotoRow pics={[...group.map(picOf), ...tail.map(waiting)]} onOpen={photos.open} onRetry={out.retry} />, false]
+      : body(m);
     // ร้านเห็นชื่อคนในทีมที่ตอบ · ลูกค้าเห็นว่าเป็นร้านหรือคนส่ง
     const who = m.mine
       ? m.by && !m.by.me && m.by.name
@@ -409,23 +433,39 @@ export function ChatPanel({
           ? t("คนส่ง")
           : t("ร้าน");
     const mark = m.mine ? marks.get(said.indexOf(m)) : undefined;
-    const joined = mark === undefined && sameGroup(m, items[n + 1]?.m) && byKey(m) === byKey(items[n + 1]?.m);
+    const after = items[n + Math.max(run, 1)]?.m;
+    const joined = mark === undefined && sameGroup(m, after) && byKey(m) === byKey(after);
     rows.push(
       <div
-        key={m.id}
+        key={group[0]?.id ?? m.id}
         className={`kc-msg${m.mine ? " mine" : ""}${wide ? " wide" : ""}${joined ? " joined" : ""}${firstIds.current?.has(String(m.id)) ? "" : " an-in"}`}
       >
         {content}
-        {!joined && (
-          <span className="kc-meta">
-            {who ? `${who} · ${timeTH(m.created_at)}` : timeTH(m.created_at)}
-            {mark !== undefined && <Receipt read={mark} />}
-          </span>
+        {tail.length ? (
+          <PhotoNote items={tail} onDrop={out.drop} />
+        ) : (
+          !joined && (
+            <span className="kc-meta">
+              {who ? `${who} · ${timeTH(m.created_at)}` : timeTH(m.created_at)}
+              {mark !== undefined && <Receipt read={mark} />}
+            </span>
+          )
         )}
       </div>
     );
   }
+  if (sending.length && !drawn) {
+    divider(sending[0].at);
+    drawn = sending.length;
+    rows.push(
+      <div key="sending" className="kc-msg mine">
+        <PhotoRow pics={sending.map(waiting)} onOpen={photos.open} onRetry={out.retry} />
+        <PhotoNote items={sending} onDrop={out.drop} />
+      </div>
+    );
+  }
   for (const [n, p] of pending.entries()) {
+    if (n < drawn) continue;
     divider(p.at);
     rows.push(<PendingMsg key={p.key} item={p} next={pending[n + 1]} onRetry={out.retry} onDrop={out.drop} onEdit={setText} />);
   }
@@ -639,15 +679,8 @@ export function ChatPanel({
               {kcIcon("plus", 22)}
             </button>
           )}
-          <input ref={photoRef} type="file" accept="image/*" hidden onChange={(e) => sendPhoto(photoRef.current, e.target.files?.[0])} />
-          <input
-            ref={cameraRef}
-            type="file"
-            accept="image/*"
-            capture="environment"
-            hidden
-            onChange={(e) => sendPhoto(cameraRef.current, e.target.files?.[0])}
-          />
+          <input ref={photoRef} type="file" accept="image/*" multiple hidden onChange={(e) => photos.pick(e.currentTarget)} />
+          <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => shoot(e.currentTarget)} />
           <ChatInput
             value={text}
             onChange={typing}
@@ -659,6 +692,7 @@ export function ChatPanel({
           <SendButton disabled={!text.trim()} />
         </form>
       )}
+      {photos.layer}
     </section>
   );
 }
