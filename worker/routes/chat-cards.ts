@@ -28,11 +28,14 @@ import { slipDate, slipDateMatches } from "../../shared/slip.ts";
 import { claimSlipRef, findSlipOwner, slipRefKeys } from "../services/slip-refs.ts";
 import { outIngredients, stockItem } from "../services/stock.ts";
 import { endedExtra } from "../services/chat-live.ts";
+import { addToRefund, canAddToRefund, paidAfterCancel, refundOf } from "../services/refund-due.ts";
+import { chatGate } from "./engage.ts";
 import { getSlip, isImageBytes, maxSlipBytes, putSlip } from "../services/storage.ts";
 
 const chatCards = new Hono<AppEnv>();
 
 const TERMINAL = ["completed", "cancelled", "rejected"];
+const CANCELLED = ["cancelled", "rejected"];
 /** ขอเพิ่มได้หลังจ่ายเงินออเดอร์หลักแล้ว จนกว่าออเดอร์จะจบ */
 const EXTRA_OK = ["slip_review", "preparing", "ready", "delivering", "delivered", "served"];
 const MAX_OPEN_EXTRAS = 3;
@@ -250,7 +253,7 @@ chatCards.get("/orders/:id/extras/:eid/qr.svg", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.text("not found", 404);
   const ex = await loadExtra(c.env, found.order.id, c.req.param("eid"));
-  if (!ex || ex.status !== "accepted") return c.text("QR ใช้ไม่ได้แล้ว", 410);
+  if (!ex || ex.status !== "accepted" || TERMINAL.includes(found.order.status)) return c.text("QR ใช้ไม่ได้แล้ว", 410);
   const pp = await unseal(c.env, (found.shop as Shop).promptpay_id);
   if (!pp) return c.text("ร้านยังไม่ได้ตั้งพร้อมเพย์", 410);
   const svg = renderSVG(promptPayPayload(pp, ex.amount), { ecc: "M", border: 2 });
@@ -262,7 +265,7 @@ chatCards.get("/orders/:id/extras/:eid/qr", requireUser, async (c) => {
   const found = await loadOrderFor(c, c.req.param("id"));
   if (!found || found.role !== "customer") return c.json({ error: "ไม่พบออเดอร์" }, 404);
   const ex = await loadExtra(c.env, found.order.id, c.req.param("eid"));
-  if (!ex || ex.status !== "accepted") return c.json({ error: "QR ใช้ไม่ได้แล้ว" }, 410);
+  if (!ex || ex.status !== "accepted" || TERMINAL.includes(found.order.status)) return c.json({ error: "QR ใช้ไม่ได้แล้ว" }, 410);
   const pp = await unseal(c.env, (found.shop as Shop).promptpay_id);
   if (!pp) return c.json({ error: "ร้านยังไม่ได้ตั้งพร้อมเพย์" }, 410);
   c.header("Cache-Control", "private, no-store");
@@ -276,6 +279,10 @@ chatCards.post("/orders/:id/extras/:eid/slip", requireUser, rateLimit("slip", 10
   const { order, shop } = found;
   const ex = await loadExtra(c.env, order.id, c.req.param("eid"));
   if (!ex || ex.status !== "accepted") return c.json({ error: "คำขอนี้แนบสลิปไม่ได้แล้ว" }, 409);
+  // โอนไปก่อนออเดอร์จบ: ยังแนบได้ตลอดที่แชทเปิดอยู่ · ร้านโอนคืนรอบแรกไปแล้วเพิ่มยอดไม่ได้
+  if ((await chatGate(c.env, order)).closed) return c.json({ error: "แชทนี้ปิดแล้ว แจ้งปัญหาจากหน้าออเดอร์ได้ภายใน 7 วัน" }, 409);
+  if (CANCELLED.includes(order.status) && !canAddToRefund(await refundOf(c.env, order.id)))
+    return c.json({ error: "ร้านโอนคืนเงินออเดอร์นี้ไปแล้ว แจ้งปัญหาจากหน้าออเดอร์เรื่องส่วนที่จ่ายเพิ่ม" }, 409);
 
   const slip = await takeSlip(c.env, await c.req.formData());
   if ("error" in slip) return c.json({ error: slip.error, ...(slip.code ? { code: slip.code } : {}) }, slip.status);
@@ -359,10 +366,18 @@ chatCards.post("/orders/:id/extras/:eid/confirm", requireUser, async (c) => {
   const b = await c.req.json<{ ok?: unknown }>().catch(() => ({}) as { ok?: unknown });
   const ok = b.ok !== false;
   const t = now();
+  // ออเดอร์ถูกยกเลิก: สลิปที่แนบก่อนยกเลิกรวมอยู่ในยอดคืนแล้ว · แนบทีหลัง = เพิ่มเข้ายอดคืนเมื่อร้านยืนยันว่าเงินเข้า
+  const refund = CANCELLED.includes(order.status) ? await refundOf(c.env, order.id) : null;
+  const late = CANCELLED.includes(order.status) && paidAfterCancel(refund, ex.slip_uploaded_at);
+  if (CANCELLED.includes(order.status) && !late && !ok) return c.json({ error: "ส่วนเพิ่มนี้รวมอยู่ในยอดที่ต้องคืนแล้ว ถ้าเงินไม่เข้าจริง ทักทีมงานในแชท" }, 409);
+  if (late && ok && !canAddToRefund(refund)) return c.json({ error: "เรื่องคืนเงินของออเดอร์นี้โอนไปแล้ว ตกลงส่วนนี้กับลูกค้าในแชท" }, 409);
   const status = ok ? "paid" : "accepted";
-  const text = ok ? `ร้านได้รับเงินส่วนเพิ่ม ${bahtText(ex.amount)}฿ แล้ว` : "ร้านยังไม่พบเงินส่วนเพิ่ม เช็กสลิปแล้วแนบใหม่";
+  const text = !ok ? "ร้านยังไม่พบเงินส่วนเพิ่ม เช็กสลิปแล้วแนบใหม่" : `ร้านได้รับเงินส่วนเพิ่ม ${bahtText(ex.amount)}฿ แล้ว${late ? " รวมในยอดที่ร้านต้องคืน" : ""}`;
+  // จองก่อน: กดสองเครื่องพร้อมกันต้องเพิ่มยอดคืนครั้งเดียว
+  const won = await c.env.DB.prepare("UPDATE order_extras SET status = ?, updated_at = ? WHERE id = ? AND status = 'paid_review'").bind(status, t, ex.id).run();
+  if (!won.meta.changes) return c.json({ error: "คำขอนี้ตอบไปแล้ว" }, 409);
   await c.env.DB.batch([
-    c.env.DB.prepare("UPDATE order_extras SET status = ?, updated_at = ? WHERE id = ? AND status = 'paid_review'").bind(status, t, ex.id),
+    ...(late && ok ? [addToRefund(c.env, order.id, ex.amount, t)] : []),
     await chatInsert(c.env, order.id, "shop", "extra_update", text, { extra_id: ex.id, status }, t, undefined, c.var.user!.id),
     c.env.DB.prepare("UPDATE orders SET chat_seen_shop = ? WHERE id = ?").bind(t, order.id),
   ]);

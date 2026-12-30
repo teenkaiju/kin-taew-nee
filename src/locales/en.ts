@@ -4819,6 +4819,8 @@ export const EN: Record<string, string> = {
   "โทรแล้ว {0}": "Called at {0}",
   โทรแล้ว: "Mark as called",
   "ตอบในแชทนี้ภายใน 24 ชม. ไม่ตอบ แอดมินจะเข้ามาช่วยดู": "Reply here within 24 hours, or our team will step in",
+  "ออเดอร์จบแล้ว ถ้ายังไม่ได้โอนไม่ต้องจ่ายเพิ่ม": "The order has ended. If you haven't transferred yet, nothing extra to pay",
+  "โอนไปแล้ว แนบสลิป": "Already paid? Attach the slip",
   "ออเดอร์จบก่อนตกลงกัน ไม่ต้องจ่ายเพิ่ม": "The order ended first, nothing extra to pay",
   เจ้าของหรือหน้าร้านเป็นคนยืนยันเงิน: "The owner or front staff confirms the money",
   "แก้ไปแล้ว {0} จุด": "{0} changes so far",

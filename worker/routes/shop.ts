@@ -21,7 +21,7 @@ import { NEXT_STATUS, countCleanOrder, refreshExpiry } from "../services/orders.
 import { DONE_MAX, RECENT_SEC, chatOnlyViews, doneSince, loadShopOrders, shopChatIds, shopOrderViews, todayReport } from "../services/shop-day.ts";
 import { logPayoutChange, payoutHistory, samePayout } from "../services/payout.ts";
 import { shopAskUnread, shopAsks } from "../services/ask.ts";
-import { refundDue } from "../services/refund-due.ts";
+import { extrasPaid, refundDue } from "../services/refund-due.ts";
 import { chargeAdOrder } from "../services/ads.ts";
 import { refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
 import { platformTier } from "../lib/platform-fee.ts";
@@ -1067,7 +1067,8 @@ shop.post("/orders/:id/reject", async (c) => {
   const notPaid = body.not_paid === true && f.o.total > 0 && (f.o.status === "slip_review" || (f.o.status === "preparing" && autoPassed(f.o)));
   const reason = str(body.reason, 120) || (notPaid ? "ร้านตรวจแล้วไม่พบเงินเข้า" : "ร้านปฏิเสธออเดอร์");
   const t = now();
-  const due = await refundDue(c.env, f.o);
+  // เงินออเดอร์ไม่เข้า แต่ส่วนเพิ่มที่ร้านยืนยันว่าเข้าแล้วต้องคืน
+  const due = notPaid ? await extrasPaid(c.env, f.o.id, ["paid"]) : await refundDue(c.env, f.o);
   const stmts = [c.env.DB.prepare("UPDATE orders SET status = 'rejected', reject_reason = ?, updated_at = ? WHERE id = ?").bind(reason, t, f.o.id)];
   // ของหมด: ปิดขายเมนูที่เลือกให้เลย (เฉพาะเมนูของร้านนี้)
   const soldOut = Array.isArray(body.sold_out) ? [...new Set(body.sold_out.filter((x): x is string => typeof x === "string"))].slice(0, 30) : [];
@@ -1080,7 +1081,8 @@ shop.post("/orders/:id/reject", async (c) => {
     );
     if (((f.s as any).false_reports ?? 0) < 3)
       stmts.push(c.env.DB.prepare("UPDATE users SET verify_mode = 1, clean_orders_since_flag = 0 WHERE id = ?").bind(f.o.customer_id));
-  } else if (due > 0) {
+  }
+  if (due > 0) {
     // ลูกค้าโอนมาแล้ว แต่ร้านทำไม่ได้ → เปิดเรื่องคืนเงิน (ร้านโอนคืนเอง เริ่มนับ 24 ชม. เมื่อลูกค้าส่งบัญชี)
     stmts.push(
       c.env.DB.prepare("INSERT OR IGNORE INTO refunds (id, order_id, amount, reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(

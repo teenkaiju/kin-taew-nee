@@ -46,7 +46,16 @@ import { chatGate } from "./engage.ts";
 import { teamPeek, teamUnreadForCustomer } from "../services/team-chat.ts";
 import { disputeNote, notifyAdmins } from "../services/admin-alerts.ts";
 import { rateLimit } from "../services/ratelimit.ts";
-import { refreshRefund, refundForCustomer, closeRefund, loadSavedRefundAccount, saveRefundAccount, type Refund } from "../services/refunds.ts";
+import {
+  refreshRefund,
+  refundForCustomer,
+  closeRefund,
+  loadSavedRefundAccount,
+  refundChatEnds,
+  refundKeepsChatSql,
+  saveRefundAccount,
+  type Refund,
+} from "../services/refunds.ts";
 import { parseRefundAccount, type RefundAccount } from "../lib/refund-account.ts";
 import { QUEUE_LAST, bumpQueue, orderQueue, queueCounts, shopQueueCount } from "../services/queue.ts";
 import { liveOf, syncLive } from "../services/live.ts";
@@ -549,14 +558,16 @@ customer.get("/orders", requireUser, async (c) => {
 // รายการแชทของลูกค้า (แท็บแชทในแอป iOS): ออเดอร์ที่ยังเปิดอยู่ หรือปิดไม่เกิน 24 ชม. (แชทยังไม่ถูกลบ)
 // อ่านอย่างเดียว ไม่ปรับเวลาอ่าน (เปิดแชทจริงที่ GET /orders/:id/messages ถึงนับว่าอ่าน)
 customer.get("/chats", requireUser, async (c) => {
-  const since = now() - 24 * 3600;
+  const t = now();
+  const since = t - 24 * 3600;
   // ร้านที่ลูกค้าบล็อก: ไม่โชว์ข้อความของร้านและไม่นับยังไม่อ่าน (เหมือน GET /orders/:id/messages)
   const blocked = "EXISTS (SELECT 1 FROM shop_blocks b WHERE b.user_id = o.customer_id AND b.shop_id = o.shop_id)";
   const list = c.env.DB.prepare(
     `SELECT o.id, o.code, o.status, o.shop_id, s.name AS shop_name, o.created_at, o.updated_at,
-       ${blocked} AS blocked, MAX(COALESCE(o.chat_seen_shop, 0), COALESCE(o.chat_seen_courier, 0)) AS chat_seen_shop, o.chat_seen_customer, o.chat_cleared_customer
-     FROM orders o JOIN shops s ON s.id = o.shop_id
-     WHERE o.customer_id = ? AND (o.status NOT IN ('completed', 'cancelled', 'rejected') OR o.updated_at > ?)
+       ${blocked} AS blocked, MAX(COALESCE(o.chat_seen_shop, 0), COALESCE(o.chat_seen_courier, 0)) AS chat_seen_shop, o.chat_seen_customer, o.chat_cleared_customer,
+       r.status AS refund_status, r.updated_at AS refund_at
+     FROM orders o JOIN shops s ON s.id = o.shop_id LEFT JOIN refunds r ON r.order_id = o.id
+     WHERE o.customer_id = ? AND (o.status NOT IN ('completed', 'cancelled', 'rejected') OR o.updated_at > ? OR ${refundKeepsChatSql("o", String(t))})
      ORDER BY o.created_at DESC LIMIT 200`
   )
     .bind(c.var.user!.id, since)
@@ -572,6 +583,8 @@ customer.get("/chats", requireUser, async (c) => {
       chat_seen_shop: number | null;
       chat_seen_customer: number | null;
       chat_cleared_customer: number | null;
+      refund_status: string | null;
+      refund_at: number | null;
     }>()
     .then(async ({ results }) => {
       // ลบแชทฝั่งลูกค้าไว้: เห็นเฉพาะข้อความหลังจากนั้น และห้องหายจากรายการจนกว่าจะมีข้อความใหม่
@@ -618,7 +631,9 @@ customer.get("/chats", requireUser, async (c) => {
       // ออเดอร์จบแล้วยังคุยต่อได้ถึง deletes_at (รายการนี้มีเฉพาะห้องที่ยังไม่ครบ 24 ชม.)
       open: true,
       // ออเดอร์จบแล้ว: แชทลบเองเวลานี้ (24 ชม. หลังจบ) · ยังเปิดอยู่ = null
-      deletes_at: ["completed", "cancelled", "rejected"].includes(r.status) ? r.updated_at + 24 * 3600 : null,
+      deletes_at: ["completed", "cancelled", "rejected"].includes(r.status)
+        ? Math.max(r.updated_at + 24 * 3600, (r.refund_status && refundChatEnds(r.updated_at, { status: r.refund_status, updated_at: r.refund_at! })) || 0)
+        : null,
       blocked: Boolean(r.blocked),
     })),
   });
@@ -634,7 +649,7 @@ customer.get("/chats/unread", requireUser, async (c) => {
   const [open, team, asks] = await Promise.all([
     c.env.DB.prepare(
       `SELECT o.id, o.code, s.name AS shop_name, o.chat_seen_customer FROM orders o JOIN shops s ON s.id = o.shop_id
-       WHERE o.customer_id = ? AND (o.status NOT IN ('completed', 'cancelled', 'rejected') OR o.updated_at > ?) AND NOT ${blocked}
+       WHERE o.customer_id = ? AND (o.status NOT IN ('completed', 'cancelled', 'rejected') OR o.updated_at > ? OR ${refundKeepsChatSql("o", String(now()))}) AND NOT ${blocked}
        ORDER BY o.created_at DESC LIMIT 200`
     )
       .bind(uid, now() - 24 * 3600)
@@ -763,7 +778,11 @@ customer.get("/orders/:id", requireUser, async (c) => {
       ? archivedDetail(c.env, order.id).then((d) =>
           (d?.extras ?? []).reduce((n, e) => n + (["accepted", "paid_review", "paid"].includes(e.status) ? e.amount : 0), 0)
         )
-      : count("SELECT COALESCE(SUM(amount), 0) n FROM order_extras WHERE order_id = ? AND status IN ('accepted','paid_review','paid')", order.id),
+      : count(
+          // ออเดอร์จบแล้ว: ส่วนเพิ่มที่ยังไม่จ่ายปิดไปแล้ว ไม่นับเป็นยอด
+          `SELECT COALESCE(SUM(amount), 0) n FROM order_extras WHERE order_id = ? AND status IN (${["completed", "cancelled", "rejected"].includes(order.status) ? "" : "'accepted',"}'paid_review','paid')`,
+          order.id
+        ),
     unseal(c.env, shop.promptpay_id),
   ]);
   // รูปตอนส่งถึงอยู่ในแชท: แชทปิดแล้วเปิดรูปไม่ได้ จึงไม่ส่งรหัสรูป

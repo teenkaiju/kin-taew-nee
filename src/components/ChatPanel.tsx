@@ -26,6 +26,8 @@ type Extra = {
   has_slip: boolean;
   /** ออเดอร์จบก่อนตกลงกัน: การ์ดปิดเอง */
   ended?: boolean;
+  /** ร้านรับคำขอไปแล้วก่อนออเดอร์จบ: โอนไปแล้วยังแนบสลิปได้ */
+  can_slip?: boolean;
 };
 type OrderInfo = { code: string; status: string; method: string; total: number; new_total: number; pickup_code: string | null };
 export type ChatResp = {
@@ -484,7 +486,12 @@ export function ChatPanel({
           </span>
           <span className={`kc-pill ${tone}`}>{t(label)}</span>
         </span>
-        {ex.ended && <span className="mut">{t("ออเดอร์จบก่อนตกลงกัน ไม่ต้องจ่ายเพิ่ม")}</span>}
+        {ex.ended && <span className="mut">{ex.can_slip && !shop ? t("ออเดอร์จบแล้ว ถ้ายังไม่ได้โอนไม่ต้องจ่ายเพิ่ม") : t("ออเดอร์จบก่อนตกลงกัน ไม่ต้องจ่ายเพิ่ม")}</span>}
+        {!shop && ex.can_slip && open && (
+          <div className="kc-card-acts">
+            <SlipButton orderId={orderId} extra={ex} busy={busy} className="kc-btn" label="โอนไปแล้ว แนบสลิป" onDone={load} onError={(m) => setError(m)} />
+          </div>
+        )}
         {courier && ex.status === "paid_review" && <span className="mut">{t("เจ้าของหรือหน้าร้านเป็นคนยืนยันเงิน")}</span>}
         {shop && ex.status === "pending" && (
           <div className="kc-card-acts">
@@ -824,19 +831,25 @@ export function ChatPanel({
 }
 
 /** สแกนจ่ายส่วนเพิ่ม: QR พร้อมเพย์ของร้านตามยอด แล้วแนบสลิป (ระบบอ่าน QR บนสลิปเหมือนตอนจ่ายออเดอร์) */
-function PayExtra({
-  orderId,
-  extra,
-  busy,
-  onDone,
-  onError,
-}: {
-  orderId: string;
-  extra: Extra;
-  busy: boolean;
-  onDone: () => void;
-  onError: (m: string) => void;
-}) {
+type SlipProps = { orderId: string; extra: Extra; busy: boolean; onDone: () => void; onError: (m: string) => void };
+function PayExtra(p: SlipProps) {
+  return (
+    <div className="extra-pay">
+      <span className="small">{t("สแกนจ่ายส่วนเพิ่ม {0} แล้วแนบสลิป", { 0: baht(p.extra.amount) })}</span>
+      <img
+        className="extra-qr"
+        src={`/api/orders/${p.orderId}/extras/${p.extra.id}/qr.svg`}
+        alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(p.extra.amount) })}
+        width={180}
+        height={180}
+      />
+      <SlipButton {...p} className="btn primary sm" label="แนบสลิป" />
+    </div>
+  );
+}
+
+/** ปุ่มเลือกรูปสลิปส่วนเพิ่มแล้วส่งทันที */
+function SlipButton({ orderId, extra, busy, onDone, onError, className, label }: SlipProps & { className: string; label: string }) {
   const [sending, setSending] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   async function pick(file: File | undefined) {
@@ -854,17 +867,9 @@ function PayExtra({
     }
   }
   return (
-    <div className="extra-pay">
-      <span className="small">{t("สแกนจ่ายส่วนเพิ่ม {0} แล้วแนบสลิป", { 0: baht(extra.amount) })}</span>
-      <img
-        className="extra-qr"
-        src={`/api/orders/${orderId}/extras/${extra.id}/qr.svg`}
-        alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(extra.amount) })}
-        width={180}
-        height={180}
-      />
-      <button type="button" className="btn primary sm" disabled={busy || sending} onClick={() => fileRef.current?.click()}>
-        {sending ? t("กำลังส่งสลิป…") : t("แนบสลิป")}
+    <>
+      <button type="button" className={className} disabled={busy || sending} onClick={() => fileRef.current?.click()}>
+        {sending ? t("กำลังส่งสลิป…") : t(label)}
       </button>
       <input
         ref={fileRef}
@@ -877,7 +882,7 @@ function PayExtra({
           pick(f);
         }}
       />
-    </div>
+    </>
   );
 }
 

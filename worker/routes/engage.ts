@@ -30,6 +30,7 @@ import { shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
 import { CHAT_SHOW, chatSignal } from "../lib/chat-signal.ts";
 import { isOwnOrigin } from "../services/security.ts";
 import { problemChatState } from "../services/problems.ts";
+import { refundChatUntil } from "../services/refunds.ts";
 import { AUTO_HIDDEN, reviewRules, tellHeld } from "../services/review-rules.ts";
 import { postSupport } from "./support.ts";
 import { REVIEW_TAG_LABEL, cleanReviewTags, parseReviewTags, reviewTagsValue } from "../../shared/review-tags.ts";
@@ -47,7 +48,7 @@ export async function chatGate(env: AppEnv["Bindings"], order: { id: string; sta
   if (!TERMINAL.includes(order.status)) return { closed: false, endsAt: null as number | null };
   const p = await problemChatState(env, order.id);
   if (p.open) return { closed: false, endsAt: null as number | null };
-  const endsAt = Math.max(order.updated_at, p.closed_at ?? 0) + CHAT_KEEP_SEC;
+  const endsAt = Math.max(Math.max(order.updated_at, p.closed_at ?? 0) + CHAT_KEEP_SEC, (await refundChatUntil(env, order)) ?? 0);
   return { closed: now() > endsAt, endsAt };
 }
 /** แชทคุยได้และเก็บไว้ 24 ชม. หลังออเดอร์ปิด แล้ว cron ลบทิ้ง */

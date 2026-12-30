@@ -2,6 +2,7 @@ import { orderChats } from "./pick.ts";
 import { openChat } from "../lib/chat-crypt.ts";
 import type { Env, Order } from "../types.ts";
 import { orderView } from "./orders.ts";
+import { REFUND_CHAT_DAYS, refundKeepsChatSql } from "./refunds.ts";
 import { bkkMidnight } from "../../shared/invite.ts";
 
 /** ข้อมูลหน้าออเดอร์และรายงาน "วันนี้" ของร้าน (เวลาไทย) */
@@ -30,14 +31,16 @@ export const UNPAID: readonly string[] = ["pending_payment", "awaiting_slip"];
  * ออเดอร์ที่มีแชทแต่ไม่อยู่หน้าออเดอร์ (ไม่ซ้ำกับ shopOrderIds ที่ ?2 = ตอนนี้ − RECENT_SEC) · ใช้ ?1 = shop id, t = ตัวแปรเวลาตอนนี้
  * 1) ยังไม่จ่าย / ยกเลิกก่อนร้านรับ (index เฉพาะกลุ่มนี้ idx_orders_shop_unpaid: เงื่อนไข status ต้องเขียนเหมือนใน migration)
  *    เงื่อนไข "มีข้อความ" ตรวจทีหลังในโค้ด (แชทอยู่คนละฐาน) · ข้อ 3 โชว์แม้ไม่มีข้อความ
- * 2) จบเกิน 6 ชม. แต่แชทยังไม่ถูกลบ  3) ปิดไปนานแล้วแต่ยังมีเรื่องแจ้งปัญหาค้าง (แชทยังเปิดอยู่)
+ * 2) จบเกิน 6 ชม. แต่แชทยังไม่ถูกลบ  3) ปิดไปนานแล้วแต่ยังมีเรื่องแจ้งปัญหาค้าง (แชทยังเปิดอยู่)  4) ยังคืนเงินไม่จบ (ไม่เกิน 7 วัน)
  */
 const chatOnlyIds = (t: string) => `SELECT o.id FROM orders o WHERE o.shop_id = ?1 AND o.status IN ('pending_payment','awaiting_slip','cancelled')
     AND o.updated_at > ${t} - ${UNPAID_CHAT_SEC} AND (o.status <> 'cancelled' OR o.updated_at > ${t} - ${CLOSED_CHAT_SEC})
   UNION SELECT o.id FROM orders o WHERE o.shop_id = ?1 AND o.updated_at > ${t} - ${CLOSED_CHAT_SEC} AND o.updated_at <= ${t} - ${RECENT_SEC}
     AND o.status IN ('completed','rejected')
   UNION SELECT o.id FROM order_problems p JOIN orders o ON o.id = p.order_id WHERE p.shop_id = ?1 AND p.status <> 'closed'
-    AND o.updated_at <= ${t} - ${CLOSED_CHAT_SEC} AND o.status IN ('completed','rejected','cancelled')`;
+    AND o.updated_at <= ${t} - ${CLOSED_CHAT_SEC} AND o.status IN ('completed','rejected','cancelled')
+  UNION SELECT o.id FROM orders o WHERE o.shop_id = ?1 AND o.updated_at <= ${t} - ${CLOSED_CHAT_SEC} AND o.updated_at > ${t} - ${REFUND_CHAT_DAYS * 86400}
+    AND o.status IN ('completed','rejected','cancelled') AND ${refundKeepsChatSql("o", t)}`;
 /** ทุกแชทที่ร้านเห็นในเมนูแชท (ตัวเลขบนเมนูต้องนับจากชุดเดียวกับรายการ) · ?1 = shop id, ?2 = ตอนนี้ − RECENT_SEC, ?3 = ตอนนี้ */
 export const shopChatIds = `${shopOrderIds}
   UNION ${chatOnlyIds("?3")}`;
@@ -50,6 +53,7 @@ export type ShopOrderRow = Order & {
   chat_unread: number;
   chat_last: string | null;
   courier_name: string | null;
+  extras_paid: number;
 };
 export type ShopOrderItem = {
   order_id: string;
@@ -70,7 +74,8 @@ export async function loadShopOrders(env: Env, shopId: string, which: "board" | 
   // แยก 2 ส่วนให้ใช้ index ได้ (OR ในก้อนเดียวทำให้ D1 ไล่ออเดอร์ทั้งประวัติร้านทุกครั้งที่เช็ก)
   const orders = env.DB.prepare(
     `WITH ids AS (${ids})
-     SELECT o.*, u.name AS customer_name, u.verify_mode AS customer_flagged, cu.name AS courier_name
+     SELECT o.*, u.name AS customer_name, u.verify_mode AS customer_flagged, cu.name AS courier_name,
+       (SELECT COALESCE(SUM(e.amount), 0) FROM order_extras e WHERE e.order_id = o.id AND e.status IN ('paid_review','paid')) AS extras_paid
      FROM ids JOIN orders o ON o.id = ids.id JOIN users u ON u.id = o.customer_id LEFT JOIN users cu ON cu.id = o.courier_id
      ORDER BY o.created_at`
   ).bind(shopId, since);
@@ -130,6 +135,8 @@ export function shopOrderViews(d: { orders: ShopOrderRow[]; items: ShopOrderItem
     ...orderView(o),
     customer_name: o.customer_name,
     customer_flagged: Boolean(o.customer_flagged),
+    // ลูกค้าจ่ายเพิ่มในแชทแล้วเท่านี้: ร้านยกเลิกต้องคืน total + ยอดนี้
+    extras_paid: o.extras_paid ?? 0,
     chat_unread: o.chat_unread,
     chat_last: chatLast(o.chat_last, o.chat_seen_customer ?? null),
     // ไม่ขึ้นในรายการแชท (ออเดอร์ยังอยู่ตามปกติ): ร้านลบแชทแล้วยังไม่มีข้อความใหม่ หรือออเดอร์จบไปโดยไม่เคยคุยกัน

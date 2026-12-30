@@ -427,6 +427,8 @@ struct OrderExtra: Decodable, Identifiable, Hashable {
     let createdAt: Int
     /// ออเดอร์จบก่อนตกลงกัน: การ์ดปิดเอง
     var ended: Bool? = nil
+    /// ร้านรับคำขอไปแล้วก่อนออเดอร์จบ: โอนไปแล้วยังแนบสลิปได้
+    var canSlip: Bool? = nil
 
     var statusText: String {
         if ended == true { return "ปิดแล้ว" }

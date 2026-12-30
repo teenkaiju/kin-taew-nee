@@ -26,6 +26,8 @@ export type ShopOrder = {
   method: "pickup" | "delivery" | "dinein";
   status: string;
   total: number;
+  /** จ่ายเพิ่มในแชทแล้ว: ร้านยกเลิกต้องคืนรวมยอดนี้ */
+  extras_paid?: number;
   discount?: number;
   discount_code?: string | null;
   promo_discount?: number;
@@ -191,11 +193,13 @@ export function OrderCard({
   };
   /** ลูกค้าจ่ายแล้วแต่ร้านทำให้ไม่ได้ → เปิดเรื่องคืนเงิน */
   const askRefund = async () => {
+    const due = o.total + (o.extras_paid ?? 0);
+    const nothing = due === 0;
     const r = await shopAsk({
-      title: free ? t("ยกเลิก #{0}?", { 0: o.code }) : t("ทำ #{0} ให้ไม่ได้ ต้องคืนเงินลูกค้า?", { 0: o.code }),
-      body: free
+      title: nothing ? t("ยกเลิก #{0}?", { 0: o.code }) : t("ทำ #{0} ให้ไม่ได้ ต้องคืนเงินลูกค้า?", { 0: o.code }),
+      body: nothing
         ? t("ออเดอร์ฟรี ไม่ต้องคืนเงิน ลูกค้าจะเห็นเหตุผลที่เลือก")
-        : t('ลูกค้าจ่ายแล้ว ออเดอร์จะย้ายไป "ต้องโอนเงินคืน" ร้านต้องโอนคืน {0} ให้ลูกค้า ภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน', { 0: baht(o.total) }),
+        : t('ลูกค้าจ่ายแล้ว ออเดอร์จะย้ายไป "ต้องโอนเงินคืน" ร้านต้องโอนคืน {0} ให้ลูกค้า ภายใน 24 ชม. หลังลูกค้าส่งบัญชีรับเงินคืน', { 0: baht(due) }),
       reason: {
         label: t("เหตุผล (ลูกค้าเห็น)"),
         value: t("ของหมด"),
@@ -208,7 +212,7 @@ export function OrderCard({
         showWhen: t("ของหมด"),
         items: [...new Map(o.items.filter((i) => i.menu_item_id).map((i) => [i.menu_item_id!, { id: i.menu_item_id!, label: i.name }])).values()],
       },
-      ok: free ? t("ยกเลิกออเดอร์") : t("ยกเลิกและคืนเงิน"),
+      ok: nothing ? t("ยกเลิกออเดอร์") : t("ยกเลิกและคืนเงิน"),
       cancel: t("ทำต่อ"),
       danger: true,
     });

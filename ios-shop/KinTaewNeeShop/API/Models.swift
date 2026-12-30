@@ -342,6 +342,8 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
     let deliveryLat: Double?
     let deliveryLng: Double?
     let total: Int
+    /// จ่ายเพิ่มในแชทแล้ว: ร้านยกเลิกต้องคืนรวมยอดนี้
+    let extrasPaid: Int?
     let discount: Int?
     let discountCode: String?
     let promoDiscount: Int?
@@ -376,6 +378,8 @@ struct ShopOrder: Decodable, Identifiable, Hashable {
 
     /// ยอด 0 บาท: ไม่มีสลิป ไม่มีเงินให้คืน
     var free: Bool { total == 0 }
+    /// ยอดที่ต้องคืนถ้ายกเลิกตอนนี้
+    var refundDue: Int { total + (extrasPaid ?? 0) }
     /// สลิปบอกแค่ว่ารูปถูก ไม่ได้บอกว่าเงินเข้า: เตือนทุกใบที่มีเงินก่อนกดรับ
     /// ธนาคารยืนยันสลิปแล้ว
     var bankOK: Bool { slipCheck?.bank?.state == "ok" }
