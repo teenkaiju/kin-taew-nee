@@ -344,9 +344,9 @@ final class PhoneTests: XCTestCase {
         tap(app.buttons["ปิด"].firstMatch, "ปิด")
         tap(app.buttons["ปิดเมนู"], "ปิดแผงเมนู")
         see("คำขอเข้าช่วยตั้งค่าร้าน")
-        if !app.buttons["อนุญาต 1 ชั่วโมง"].isHittable { app.swipeDown() }
+        if !app.buttons["อนุญาต"].isHittable { app.swipeDown() }
         shot("37-grant-card")
-        tap(app.buttons["อนุญาต 1 ชั่วโมง"], "อนุญาต 1 ชั่วโมง")
+        tap(app.buttons["อนุญาต"], "อนุญาต")
         see("อนุญาตแล้ว ใช้ได้ถึง")
         shot("38-grant-allowed")
     }

@@ -8,7 +8,7 @@ import { ChatInput, PendingNote, Rich, SendButton, useStick } from "@/components
 import type { LiveRoom } from "@/lib/chat-socket.ts";
 import type { HelpTopic } from "../../shared/help-topics.ts";
 import { ChatPhoto } from "./PhotoViewer.tsx";
-import { CaseCard, ClosedChat, HelpMenu, RateCase, type CaseInfo } from "./CaseHelp.tsx";
+import { CASE_KINDS, CaseCard, ClosedChat, HelpMenu, RateCase, type CaseInfo } from "./CaseHelp.tsx";
 
 export type SupportMsg = {
   id: string;
@@ -227,9 +227,23 @@ export function SupportThread({
           const follows = !first && !!before && before.sender !== "system" && joined(before, m);
           const line =
             m.kind === "grant" && m.meta && grantCard ? (
-              <div key={m.id} className={`bubble grant${m.mine ? " mine" : ""}`}>
+              <div key={m.id} className="kc-msg wide">
                 {grantCard(m.meta)}
-                <time className="small">{timeTH(m.created_at)}</time>
+                <span className="kc-meta">{timeTH(m.created_at)}</span>
+              </div>
+            ) : m.meta && CASE_KINDS.includes(m.kind ?? "") ? (
+              <div key={m.id} className={`kc-msg wide${m.mine ? " mine" : ""}`}>
+                <CaseCard
+                  kind={m.kind}
+                  meta={m.meta}
+                  onOpen={onOpenCard && (m.kind === "order" || m.kind === "setup") ? () => onOpenCard(m) : undefined}
+                  onCalled={onCalled ? () => onCalled(m) : undefined}
+                />
+                <span className="kc-meta">
+                  {!m.mine && m.author_name ? `${m.author_name} · ` : ""}
+                  {timeTH(m.created_at)}
+                  {mark(m) !== undefined && <Receipt read={mark(m)!} />}
+                </span>
               </div>
             ) : m.sender === "system" ? (
               <div key={m.id} className="small muted" style={{ alignSelf: "center", textAlign: "center" }}>
@@ -249,18 +263,8 @@ export function SupportThread({
                 )}
                 {m.kind === "image" && photoPath ? (
                   <ChatPhoto src={`${photoPath}/${m.id}`} at={m.created_at} title={m.mine ? t("คุณ") : m.author_name || title} note={photoNote} />
-                ) : onOpenCard && m.meta && (m.kind === "order" || m.kind === "setup") ? (
-                  <button type="button" className="ch-open" aria-haspopup="dialog" onClick={() => onOpenCard(m)}>
-                    <CaseCard kind={m.kind} meta={m.meta} />
-                    <span className="more">{m.kind === "order" ? t("ดูรายละเอียด") : t("ดูคำขอและการตั้งค่าร้าน")}</span>
-                  </button>
                 ) : (
-                  (m.meta && <CaseCard kind={m.kind} meta={m.meta} />) || <span>{m.kind === "unsent" ? t(m.body) : <Rich text={m.body} />}</span>
-                )}
-                {onCalled && m.kind === "callback" && !m.meta?.called_at && (
-                  <button type="button" className="btn sm ch-called" onClick={() => onCalled(m)}>
-                    {t("โทรแล้ว")}
-                  </button>
+                  <span>{m.kind === "unsent" ? t(m.body) : <Rich text={m.body} />}</span>
                 )}
                 {!joined(m, messages[i + 1]) && (
                   <time className="small">

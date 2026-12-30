@@ -175,32 +175,189 @@
 }
 /* การ์ดในแชท: ออเดอร์ จุดรับของ ถึงร้าน ขอเพิ่มเมนู */
 .kc-card {
+  position: relative;
   width: 100%;
   box-sizing: border-box;
-  padding: 14px;
-  border-radius: 16px;
+  padding: 14px 16px;
+  border-radius: 18px;
   background: #fff;
   border: 1px solid var(--kc-line);
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  font-size: 13px;
+  gap: 10px;
+  font-size: 14px;
   line-height: 1.5;
-}
-.kc-card.tint {
-  background: #fff7ed;
-  border-color: #fed7aa;
 }
 .kc-card-h {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 12px;
+}
+.kc-card-h strong {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+/* ลูกค้าแตะตรงไหนของการ์ดออเดอร์ก็เปิดหน้าออเดอร์ */
+.kc-card-link {
+  color: inherit;
+  text-decoration: none;
+}
+.kc-card-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+}
+.kc-card-link:focus-visible {
+  outline: none;
+}
+.kc-card-link:focus-visible::after {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.kc-st {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--kc-muted);
+}
+.kc-st.wait {
+  color: #92400e;
+}
+.kc-st.ok {
+  color: #15803d;
+}
+.kc-st.bad {
+  color: #b91c1c;
+}
+/* จบเรื่องแล้ว: การ์ดย่อเหลือแถบเดียว */
+.kc-done {
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
-  font-weight: 700;
+  padding: 10px 16px 10px 12px;
+  border-radius: 18px;
+  background: #fff;
+  border: 1px solid var(--kc-line);
+  font-size: 14px;
+  line-height: 1.4;
 }
-.kc-card-h svg {
+.kc-msg.mine > .kc-done {
+  align-self: flex-end;
+}
+.kc-done svg {
   flex: none;
-  color: #c2410c;
+  color: var(--kc-muted);
+}
+.kc-done.ok svg {
+  color: #15803d;
+}
+.kc-done strong {
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kc-done small {
+  font-size: 13px;
+  color: var(--kc-muted);
+}
+.kc-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.kc-lines li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+.kc-lines li > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kc-lines .n {
+  color: var(--kc-muted);
+}
+.kc-lines .note {
+  flex-basis: 100%;
+  color: #92400e;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.kc-steps {
+  display: flex;
+  gap: 4px;
+}
+.kc-steps i {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--kc-edge);
+}
+.kc-steps i.on {
+  background: var(--brand);
+}
+.kc-code {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  color: var(--kc-muted);
+}
+.kc-code strong {
+  font-size: 20px;
+  letter-spacing: 2px;
+  color: var(--kc-ink);
+}
+.kc-swap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.kc-swap s {
+  color: var(--kc-muted);
+}
+/* QR พร้อมเพย์ในการ์ด: พื้นขาวเสมอ สแกนได้ */
+.kc-pay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.kc-pay strong {
+  font-size: 24px;
+  line-height: 1.2;
+}
+.kc-pay-ph {
+  width: 100%;
+  min-height: 188px;
+  border-radius: 12px;
+  background: var(--kc-soft);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.kc-slip {
+  align-self: flex-start;
+  height: 44px;
+  margin: -8px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--brand);
+  cursor: pointer;
 }
 .kc-card .mut {
   color: var(--kc-muted);
@@ -208,17 +365,20 @@
 .kc-card .amt {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
-  font-size: 14px;
-  font-weight: 700;
+  color: var(--kc-muted);
+}
+.kc-card .amt strong {
+  font-size: 18px;
+  line-height: 1.2;
+  color: var(--kc-ink);
 }
 .kc-card-acts {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--kc-soft);
+  margin-top: 2px;
 }
 .kc-card-acts .row2 {
   display: flex;
@@ -226,6 +386,8 @@
 }
 .kc-card-acts .row2 > * {
   flex: 1;
+  min-width: 0;
+  padding: 0 8px;
 }
 .kc-pill {
   flex: none;
@@ -257,13 +419,6 @@
   background: #fff7ed;
   color: #c2410c;
 }
-.kc-pill.info {
-  background: #eff6ff;
-  color: #1e4e8c;
-}
-.kc-card-h .kc-pill {
-  margin-left: auto;
-}
 .kc-btn {
   height: 44px;
   padding: 0 16px;
@@ -288,6 +443,19 @@
   background: #c2410c;
   border-color: #c2410c;
   color: #fff;
+}
+/* ปุ่มในการ์ด: ปุ่มรองเป็นพื้นเทาไม่มีเส้น สูงเท่าปุ่มหลัก */
+.kc-card-acts .kc-btn {
+  height: 44px;
+}
+.kc-card-acts .kc-btn:not(.primary, .danger, .ink) {
+  background: var(--kc-soft);
+  border-color: transparent;
+}
+.kc-card-acts .kc-btn.quiet {
+  background: none;
+  color: var(--kc-muted);
+  margin-bottom: -8px;
 }
 .kc-btn.ink {
   background: var(--kc-ink);
@@ -1266,8 +1434,23 @@ button.kc-photo {
   min-width: 0;
 }
 .shop-chat-head .kc-btn {
-  height: 40px;
+  height: 44px;
   font-size: 14px;
+}
+.shop-chat-head .grow > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* จอแคบ: ปุ่มขั้นต่อไปลงแถวของตัวเอง ชื่อลูกค้าไม่ถูกบีบ */
+@media (max-width: 560px) {
+  .shop-chat-head.has-next {
+    flex-wrap: wrap;
+  }
+  .shop-chat-head .next {
+    order: 9;
+    flex-basis: 100%;
+  }
 }
 .shop-chat-box.three {
   grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(240px, 300px);
@@ -1499,28 +1682,6 @@ button.kc-photo {
 .ch-stars .on {
   color: #b45309;
 }
-.ch-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: min(200px, 100%);
-}
-.ch-card a {
-  color: inherit;
-  font-weight: 700;
-  font-size: 17px;
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-}
-.ch-card .ch-state {
-  font-weight: 700;
-  opacity: 1;
-}
-.ch-called {
-  align-self: flex-start;
-  min-height: 44px;
-}
 /* จุดที่แอดมินแก้ ในการ์ดขอสิทธิ์ */
 .ch-edits {
   display: flex;
@@ -1552,53 +1713,6 @@ button.kc-photo {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.ch-card small {
-  font-size: 13px;
-  opacity: 0.85;
-}
-/* การ์ดขอสิทธิ์ช่วยตั้งค่า */
-.bubble.grant {
-  width: min(340px, 100%);
-  max-width: min(340px, 100%);
-  box-sizing: border-box;
-}
-.ch-grant {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.ch-grant .acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.ch-grant .acts .btn {
-  flex: 1 1 auto;
-  min-height: 44px;
-}
-/* การ์ดที่กดดูรายละเอียดได้ */
-.ch-open {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: -8px -12px 0;
-  padding: 8px 12px 4px;
-  border: 0;
-  border-radius: 14px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.ch-open .more {
-  font-weight: 600;
-  color: var(--brand);
-}
-.ch-open:hover .more {
-  text-decoration: underline;
-}
-.ch-open:focus-visible,
 .kc-photo:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;

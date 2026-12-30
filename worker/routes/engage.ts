@@ -26,7 +26,8 @@ import { listedSql } from "../../shared/shop-hold.ts";
 import { chatInsert, chatPending, extraView, orderCardMeta, type ExtraRow } from "./chat-cards.ts";
 import { getSlip, maxSlipBytes, putSlip, readImageUpload } from "../services/storage.ts";
 import type { AppEnv, Env, Order } from "../types.ts";
-import { shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
+import { placedAt, shopQuickReplies, statusEvents } from "../lib/chat-extras.ts";
+import { orderQueue } from "../services/queue.ts";
 import { CHAT_SHOW, chatSignal } from "../lib/chat-signal.ts";
 import { isOwnOrigin } from "../services/security.ts";
 import { problemChatState } from "../services/problems.ts";
@@ -92,6 +93,21 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
     // ลูกค้าบล็อกร้านนี้: ไม่เห็นข้อความของร้าน (ร้านส่งใหม่ไม่ได้อยู่แล้ว)
     role !== "admin" ? isShopBlocked(c.env, order.customer_id, shop.id) : Promise.resolve(false),
   ]);
+  // การ์ดออเดอร์ที่ขึ้นเอง: รายการ จำนวนคิว และเรื่องคืนเงิน ณ ตอนนี้
+  const placed = placedAt(order);
+  const showCard = !expired && placed != null && placed > cleared;
+  const [lines, queue, refund] = showCard
+    ? await Promise.all([
+        c.env.DB.prepare("SELECT name, qty, note FROM order_items WHERE order_id = ? ORDER BY rowid LIMIT 30")
+          .bind(order.id)
+          .all<{ name: string; qty: number; note: string | null }>()
+          .then((r) => r.results),
+        ["slip_review", "preparing"].includes(order.status) ? orderQueue(c.env, order, shop, now()) : null,
+        TERMINAL.includes(order.status)
+          ? c.env.DB.prepare("SELECT amount, status FROM refunds WHERE order_id = ?").bind(order.id).first<{ amount: number; status: string }>()
+          : null,
+      ])
+    : [[], null, null];
   const extras = extraRows.map((e) => endedExtra(extraView(e), order.status));
   const added = extras.filter((e) => ["accepted", "paid_review", "paid"].includes(e.status)).reduce((s, e) => s + e.amount, 0);
   const blocked = !!blockedRaw;
@@ -153,6 +169,16 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
       total: order.total,
       new_total: order.total + added,
       pickup_code: order.pickup_code ?? null,
+      // การ์ดออเดอร์ที่ขึ้นเอง · null = ไม่มีการ์ด (ยังไม่จ่าย หรือลบแชทไปแล้ว)
+      placed_at: showCard ? placed : null,
+      items: lines,
+      ahead: queue?.ahead ?? null,
+      arrived: !!order.arrived_at,
+      // เหตุผลที่ร้านหรือลูกค้ายกเลิก
+      reason: (order.status === "rejected" ? order.reject_reason : order.status === "cancelled" ? order.cancel_reason : null) ?? null,
+      refund,
+      // คนส่งไม่เห็นเรื่องเงิน
+      ...(courier ? { refund: null } : {}),
     },
   });
 });

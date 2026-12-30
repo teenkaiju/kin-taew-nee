@@ -791,37 +791,12 @@
   padding: 0 18px;
 }
 .shop-grant-ask {
-  align-self: flex-start;
+  width: 100%;
   max-width: 460px;
-  background: #fff;
-  border: 2px solid var(--brand);
-  border-radius: 14px;
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
-.shop-grant-ask > strong {
-  font-size: 15px;
-}
-.shop-grant-ask > .small {
-  color: var(--ink-2);
-}
-.shop-grant-ask .btn {
-  font-size: 14px;
-}
-.shop-scope-grid {
-  display: grid;
-  /* จอแคบ: คอลัมน์เดียว คำไม่ถูกตัดกลาง */
-  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
-  gap: 4px 12px;
-  font-size: 13px;
-}
-.shop-scope-grid .ok,
 .shop-scope .ok {
   color: var(--ok);
 }
-.shop-scope-grid .no,
 .shop-scope .no {
   color: var(--bad);
 }

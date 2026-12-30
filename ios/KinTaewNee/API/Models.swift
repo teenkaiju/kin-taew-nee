@@ -429,18 +429,6 @@ struct OrderExtra: Decodable, Identifiable, Hashable {
     var ended: Bool? = nil
     /// ร้านรับคำขอไปแล้วก่อนออเดอร์จบ: โอนไปแล้วยังแนบสลิปได้
     var canSlip: Bool? = nil
-
-    var statusText: String {
-        if ended == true { return "ปิดแล้ว" }
-        return switch status {
-        case "pending": "รอร้านตอบ"
-        case "accepted": "ร้านรับแล้ว"
-        case "rejected": "ร้านไม่รับ"
-        case "paid_review": "แนบสลิปแล้ว รอร้านเช็ก"
-        case "paid": "จ่ายแล้ว"
-        default: "ยกเลิกแล้ว"
-        }
-    }
 }
 
 struct ChatResponse: Decodable {
@@ -451,7 +439,15 @@ struct ChatResponse: Decodable {
         let total: Int
         let newTotal: Int
         let pickupCode: String?
+        /// การ์ดออเดอร์ที่ขึ้นเอง: เวลาที่จ่าย รายการ จำนวนคิวที่เหลือ เหตุผลที่ยกเลิก และเรื่องคืนเงิน
+        var placedAt: Int? = nil
+        var items: [Line]? = nil
+        var ahead: Int? = nil
+        var reason: String? = nil
+        var refund: Refund? = nil
+        struct Line: Decodable, Hashable { let name: String; let qty: Int; var note: String? = nil }
     }
+    struct Refund: Decodable, Hashable { let amount: Int; let status: String }
     let messages: [ChatMessage]
     let open: Bool
     let closesNote: String?
@@ -475,6 +471,8 @@ struct ChatResponse: Decodable {
 struct ChatEvent: Decodable, Hashable {
     let at: Int
     let text: String
+    /// เรื่องอะไร เช่น ready · out · arrived (เซิร์ฟเวอร์รุ่นเก่าไม่ส่ง)
+    var key: String? = nil
 }
 
 /// GET /chats/unread: จำนวนแชทที่ยังไม่อ่าน (ตัวเลขบนแท็บแชท)

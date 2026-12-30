@@ -83,7 +83,7 @@ function OrderPane({ o, next, busy, onBoard, onAdvance }: { o: ShopOrder; next?:
       </ul>
       <span className="sum">
         <span>{t("รวม")}</span>
-        <span>{baht(o.total)}</span>
+        <span>{baht(o.total + (o.extras_paid ?? 0))}</span>
       </span>
       {next && (
         <button type="button" className="kc-btn primary" disabled={busy} onClick={onAdvance}>
@@ -297,7 +297,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
       </>
     ) : cur ? (
       <>
-        <div className="shop-chat-head">
+        <div className={`shop-chat-head${next && !roomy ? " has-next" : ""}`}>
           <span className="av" aria-hidden="true">
             {initialOf(cur.customer_name, "#")}
           </span>
@@ -310,7 +310,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
             </span>
           </span>
           {next && !roomy && (
-            <button type="button" className="kc-btn primary" disabled={busy} onClick={() => advance(cur)}>
+            <button type="button" className="kc-btn next" disabled={busy} onClick={() => advance(cur)}>
               {next}
             </button>
           )}

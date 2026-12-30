@@ -619,25 +619,21 @@ struct OrderExtra: Decodable, Identifiable, Hashable {
     let status: String
     /// ออเดอร์จบก่อนตกลงกัน: การ์ดปิดเอง
     var ended: Bool? = nil
-
-    var pill: (String, Pill.Tone) {
-        if ended == true { return ("ปิดแล้ว", .gray) }
-        switch status {
-        case "pending": return ("รอร้านตอบ", .warn)
-        case "accepted": return ("ร้านรับแล้ว", .ok)
-        case "rejected": return ("ร้านไม่รับ", .bad)
-        case "paid_review": return ("รอร้านเช็กเงินส่วนเพิ่ม", .warn)
-        case "paid": return ("จ่ายส่วนเพิ่มแล้ว", .ok)
-        default: return ("ยกเลิกแล้ว", .gray)
-        }
-    }
 }
 
-struct ChatEvent: Decodable, Hashable { let at: Int; let text: String }
+struct ChatEvent: Decodable, Hashable { let at: Int; let text: String; var key: String? = nil }
 
 struct ChatResponse: Decodable {
     struct Place: Decodable, Hashable { let lat: Double?; let lng: Double? }
-    struct OrderInfo: Decodable, Hashable { let code: String; let status: String; let method: String; let total: Int; let newTotal: Int?; let pickupCode: String? }
+    struct OrderInfo: Decodable, Hashable { let code: String; let status: String; let method: String; let total: Int; let newTotal: Int?; let pickupCode: String?
+        /// การ์ดออเดอร์ที่ขึ้นเอง: เวลาที่ลูกค้าจ่าย รายการ เหตุผลที่ยกเลิก และเรื่องคืนเงิน (คนส่งไม่เห็นเงินคืน)
+        var placedAt: Int? = nil
+        var items: [Line]? = nil
+        var reason: String? = nil
+        var refund: Refund? = nil
+        struct Line: Decodable, Hashable { let name: String; let qty: Int; var note: String? = nil }
+    }
+    struct Refund: Decodable, Hashable { let amount: Int; let status: String }
     let messages: [ChatMessage]
     @Flag var open: Bool
     let closesNote: String?

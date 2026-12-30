@@ -19,6 +19,7 @@ import type { CaseInfo } from "@/components/CaseHelp.tsx";
 import type { HelpTopic } from "../../../../shared/help-topics.ts";
 import { AdminPanel } from "@/features/shop/components/AdminPanel.tsx";
 import { t } from "@/lib/i18n.ts";
+import { ChatCard, DoneCard } from "@/components/ChatCards.tsx";
 
 type Data = { messages: SupportMsg[]; peer_seen_at?: number; grant: HelpGrant; edits: HelpEdit[]; case: CaseInfo; help: HelpTopic[] | null; now: number };
 
@@ -136,51 +137,43 @@ function GrantCard({ g, reload, onError }: { g: GrantMeta; reload: () => unknown
     }
   }
   return (
-    <div className="ch-grant" role="group" aria-label={t("คำขอเข้าช่วยตั้งค่าร้าน")}>
-      <strong>{t("คำขอเข้าช่วยตั้งค่าร้าน")}</strong>
-      {result ? (
-        <>
-          <span className="result" role="status">
-            {result}
-          </span>
-          <GrantEdits g={g} />
-        </>
+    <div role="group" aria-label={t("คำขอเข้าช่วยตั้งค่าร้าน")}>
+      {result && !(g.status === "granted" || g.edits?.length) ? (
+        <DoneCard tone="off" title={result} />
       ) : (
-        <>
-          <span>{t("ทีมกินแถวนี้ขอสิทธิ์แก้การตั้งค่าร้านของคุณ 1 ชั่วโมง")}</span>
-          <Scope compact />
-          <span className="small muted">{t("ทุกการแก้ไขจะแสดงให้คุณเห็นที่นี่ · กดยกเลิกสิทธิ์ได้ทุกเมื่อ")}</span>
-          <div className="acts">
-            <button type="button" className="btn primary" disabled={busy} onClick={() => answer(true)}>
-              {t("อนุญาต 1 ชั่วโมง")}
-            </button>
-            <button type="button" className="btn" disabled={busy} onClick={() => answer(false)}>
-              {t("ไม่อนุญาต")}
-            </button>
-          </div>
-        </>
+        <ChatCard
+          title={t("คำขอเข้าช่วยตั้งค่าร้าน")}
+          sub={result ?? t("ใช้ได้ 1 ชั่วโมงหลังอนุญาต")}
+          acts={
+            result ? null : (
+              <div className="row2">
+                <button type="button" className="kc-btn" disabled={busy} onClick={() => answer(false)}>
+                  {t("ไม่อนุญาต")}
+                </button>
+                <button type="button" className="kc-btn primary" disabled={busy} onClick={() => answer(true)}>
+                  {t("อนุญาต")}
+                </button>
+              </div>
+            )
+          }
+        >
+          {result ? (
+            <GrantEdits g={g} />
+          ) : (
+            <span>
+              {t("แก้ได้")}: {CAN.map((x) => t(x)).join(", ")}
+              <br />
+              {t("ไม่เห็น")}: {CANNOT.map((x) => t(x)).join(", ")}
+            </span>
+          )}
+        </ChatCard>
       )}
     </div>
   );
 }
 
 /** ขอบเขตสิทธิ์: compact = ✓/✗ 2 คอลัมน์ในการ์ดคำขอ · ปกติ = หัวข้อสีเขียว/แดง (Shop-Access) */
-function Scope({ compact = false }: { compact?: boolean }) {
-  if (compact)
-    return (
-      <div className="shop-scope-grid">
-        {CAN.map((x) => (
-          <span key={x} className="ok">
-            ✓ {t(x)}
-          </span>
-        ))}
-        {CANNOT.map((x) => (
-          <span key={x} className="no">
-            ✗ {t(x)}
-          </span>
-        ))}
-      </div>
-    );
+function Scope() {
   return (
     <div className="shop-scope">
       <div>

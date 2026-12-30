@@ -1,6 +1,21 @@
-import { ChatPhoto, PhotoButton } from "@/components/PhotoViewer.tsx";
+import { ChatPhoto } from "@/components/PhotoViewer.tsx";
 import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/components/ChatBits.tsx";
-import { ShopChatMenu, SWAP_OK } from "@/components/ShopChatMenu.tsx";
+import { ShopChatMenu } from "@/components/ShopChatMenu.tsx";
+import {
+  ArrivedCard,
+  ExtraCard,
+  NEWS,
+  NewsCard,
+  PlacedCard,
+  ProblemCard,
+  RefundCard,
+  SharedOrderCard,
+  SpotCard,
+  SwapCard,
+  type Extra,
+  type OrderInfo,
+  type RoomCtx,
+} from "@/components/OrderRoomCards.tsx";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { locale, t } from "@/lib/i18n.ts";
@@ -9,7 +24,6 @@ import { fetchRecent, last } from "@/lib/recent.ts";
 import { useDraft, useOutbox } from "@/lib/outbox.ts";
 import { ChatInput, PendingMsg, Rich, SendButton, useStick } from "@/components/ChatRoomParts.tsx";
 import { Link } from "@/app/router.tsx";
-import { uploadSlip } from "@/lib/image.ts";
 import { getLocation } from "@/lib/location.ts";
 import { haptic } from "@/lib/haptics.ts";
 import { kcIcon } from "@/components/kc-icons.tsx";
@@ -17,19 +31,6 @@ import { kcIcon } from "@/components/kc-icons.tsx";
 /** ใครในร้านเป็นคนพิมพ์ · ลูกค้าไม่เห็นชื่อ เห็นแค่ร้านหรือคนส่ง */
 type Author = { role: "owner" | "front" | "courier"; name: string | null; me: boolean };
 type Msg = { id: string; body: string; created_at: number; mine: boolean; kind?: string; meta?: any; by?: Author | null };
-type Extra = {
-  id: string;
-  items: { name: string; qty: number; price: number }[];
-  note: string;
-  amount: number;
-  status: "pending" | "accepted" | "rejected" | "paid_review" | "paid" | "cancelled";
-  has_slip: boolean;
-  /** ออเดอร์จบก่อนตกลงกัน: การ์ดปิดเอง */
-  ended?: boolean;
-  /** ร้านรับคำขอไปแล้วก่อนออเดอร์จบ: โอนไปแล้วยังแนบสลิปได้ */
-  can_slip?: boolean;
-};
-type OrderInfo = { code: string; status: string; method: string; total: number; new_total: number; pickup_code: string | null };
 export type ChatResp = {
   me: "customer" | "shop";
   /** คนส่งของออเดอร์นี้: ไม่เห็นสลิปและยืนยันเงินไม่ได้ */
@@ -46,7 +47,7 @@ export type ChatResp = {
   peer_typing?: boolean;
   muted?: boolean;
   /** บรรทัดสถานะออเดอร์ในแชท */
-  events?: { at: number; text: string }[];
+  events?: { at: number; text: string; key?: string }[];
   /** ร้าน: ข้อความด่วนที่ตั้งเอง */
   quick?: string[] | null;
   /** ออเดอร์จบแล้ว: คุยต่อได้ถึงเวลานี้ แล้วแชทลบเอง */
@@ -62,15 +63,6 @@ const QUICK = ["ถึงหน้าร้านแล้ว", "ขอบคุ
 const QUICK_DELIVERY = ["ลงไปรับแล้ว", "วางหน้าห้องได้เลย", "รอแป๊บนึง", "ขอบคุณ", "ขอช้อนส้อม"];
 const QUICK_DINEIN = ["ขอน้ำเปล่า", "ขอช้อนส้อม", "ขอไม่ใส่ผัก", "ขอบคุณ"];
 const quickOf = (method?: string) => (method === "delivery" ? QUICK_DELIVERY : method === "dinein" ? QUICK_DINEIN : QUICK);
-/** ป้ายในการ์ดแจ้งปัญหา */
-const PROBLEM_PILL = (status: string, replied: boolean): [string, string] =>
-  status === "closed"
-    ? ["จบแล้ว", "ok"]
-    : status === "escalated" || status === "following"
-      ? ["แอดมินช่วยดูอยู่", "info"]
-      : replied
-        ? ["ร้านตอบแล้ว", "warn"]
-        : ["รอร้านตอบ", "bad"];
 /** ข้อความด่วนของร้าน */
 /** ข้อความด่วนของคนส่ง (ชุดเดียวกับ WideJobs.quick ในแอป iOS) */
 const RIDER_QUICK = ["ถึงหน้าหอแล้ว", "วางไว้หน้าห้องให้แล้ว", "หาห้องไม่เจอ ช่วยบอกทางหน่อย"];
@@ -78,14 +70,6 @@ const SHOP_QUICK = ["รอสักครู่นะ", "อาหารพร�
 /** ขอเพิ่มเมนูได้หลังจ่ายเงินแล้ว และก่อนออเดอร์จบ (ตรงกับเซิร์ฟเวอร์) */
 const EXTRA_OK = ["slip_review", "preparing", "ready", "delivering", "delivered", "served"];
 
-const EXTRA_PILL: Record<Extra["status"], [string, string]> = {
-  pending: ["รอร้านตอบ", "warn"],
-  accepted: ["ร้านรับแล้ว", "ok"],
-  rejected: ["ร้านไม่รับ", "bad"],
-  paid_review: ["รอร้านเช็กเงินส่วนเพิ่ม", "warn"],
-  paid: ["จ่ายส่วนเพิ่มแล้ว", "ok"],
-  cancelled: ["ยกเลิกแล้ว", ""],
-};
 /** คนละคนในร้านพิมพ์ติดกัน: แยกกลุ่ม จะได้เห็นชื่อครบ */
 const byKey = (m?: Msg) => (m?.by ? (m.by.name ?? m.by.role) : "");
 const baht = (satang: number) => `${(satang / 100).toLocaleString("th-TH")}฿`;
@@ -152,7 +136,7 @@ export function ChatPanel({
   const [peerSeen, setPeerSeen] = useState(seed?.peer_seen_at ?? 0);
   /** อีกฝั่งกำลังพิมพ์ ตามที่เซิร์ฟเวอร์บอก (ใช้ตอนไม่มีสายสด) */
   const [polledTyping, setPolledTyping] = useState(false);
-  const [events, setEvents] = useState<{ at: number; text: string }[]>(seed?.events ?? []);
+  const [events, setEvents] = useState<{ at: number; text: string; key?: string }[]>(seed?.events ?? []);
   const [quick, setQuick] = useState<string[] | null>(seed?.quick ?? null);
   const [shopPos, setShopPos] = useState<ChatResp["shop"] | null>(seed?.shop ?? null);
   const [deletesAt, setDeletesAt] = useState<number | null>(seed?.deletes_at ?? null);
@@ -339,6 +323,8 @@ export function ChatPanel({
     }
   }
 
+  const ctx: RoomCtx = { me, courier, orderId, order, open, busy, reload: load, fail: (m) => setError(m), act };
+
   /** เนื้อหาของข้อความแต่ละแบบ · คืน [เนื้อหา, กว้าง (การ์ด)] */
   function body(m: Msg): [ReactNode, boolean] {
     const meta = m.meta ?? {};
@@ -349,116 +335,15 @@ export function ChatPanel({
         false,
       ];
     }
-    if (m.kind === "order")
-      return [
-        <div className="kc-card">
-          <span className="kc-card-h">
-            {kcIcon("receipt", 20)}
-            {t("ออเดอร์ #{code}", { code: meta.code })}
-          </span>
-          <span>{(meta.items ?? []).map((i: any) => `${i.name} ×${i.qty}`).join(" · ")}</span>
-          <span className="amt">
-            <span>{baht(meta.total ?? 0)}</span>
-            <span className={`kc-pill ${statusTone(meta.status)}`}>{STATUS_TH[meta.status] ?? meta.status}</span>
-          </span>
-          {meta.pickup_code && (
-            <span className="mut">
-              {t("รหัสรับ")} {meta.pickup_code}
-            </span>
-          )}
-        </div>,
-        true,
-      ];
-    if (m.kind === "pickup")
-      return [
-        <div className="kc-card">
-          <span className="kc-card-h">
-            {kcIcon("pin", 20)}
-            {t("จุดรับของ")}
-          </span>
-          {meta.note && <span>{meta.note}</span>}
-          {meta.lat != null && (
-            <a className="kc-btn sm" href={`https://www.google.com/maps?q=${meta.lat},${meta.lng}`} target="_blank" rel="noreferrer">
-              {t("เปิดแผนที่")}
-            </a>
-          )}
-        </div>,
-        true,
-      ];
-    if (m.kind === "swap") {
-      const live = meta.status === "pending" && !!order && SWAP_OK.includes(order.status);
-      const [label, tone] =
-        meta.status === "accepted"
-          ? ["ตกลงแล้ว", "ok"]
-          : meta.status === "rejected"
-            ? ["ไม่เปลี่ยน", "bad"]
-            : live
-              ? [me === "shop" ? "รอลูกค้าตอบ" : "รอคุณตอบ", "warn"]
-              : ["หมดเวลาตอบ", ""];
-      return [
-        <div className="kc-card">
-          <span className="kc-card-h">
-            {kcIcon("swap", 20)}
-            {t("เสนอเมนูแทน")}
-          </span>
-          <span>{t("{0} หมด เปลี่ยนเป็น {1} ×{2}", { 0: meta.from, 1: meta.to, 2: meta.qty })}</span>
-          <span className="amt">
-            <span>{t("ราคาเท่าเดิม {0}", { 0: baht(meta.price * meta.qty) })}</span>
-            {order && <span className={`kc-pill ${tone}`}>{t(label)}</span>}
-          </span>
-          {live && me === "customer" && (
-            <div className="kc-card-acts">
-              <div className="row2">
-                <button type="button" className="kc-btn primary" disabled={busy} onClick={() => answerSwap(m.id, true)}>
-                  {t("ตกลงเปลี่ยน")}
-                </button>
-                <button type="button" className="kc-btn" disabled={busy} onClick={() => answerSwap(m.id, false)}>
-                  {t("ไม่เปลี่ยน")}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>,
-        true,
-      ];
-    }
-    if (m.kind === "problem") {
-      const [label, tone] = PROBLEM_PILL(meta.status ?? "open", !!meta.replied);
-      return [
-        <div className="kc-card">
-          <span className="kc-card-h">
-            {kcIcon("flag", 20)}
-            <span>{me === "shop" ? t("ลูกค้าแจ้งปัญหา") : t("แจ้งปัญหา")}</span>
-            <span className={`kc-pill ${tone}`}>{t(label)}</span>
-          </span>
-          <strong>{meta.title ? t(meta.title) : m.body.split("\n")[0].replace(/^แจ้งปัญหา:\s*/, "")}</strong>
-          {(meta.note ?? m.body.split("\n").slice(1).join("\n")) && <span>{meta.note ?? m.body.split("\n").slice(1).join("\n")}</span>}
-          {me === "shop" && !meta.replied && (meta.status ?? "open") === "open" && (
-            <span className="mut">{t("ตอบในแชทนี้ภายใน 24 ชม. ไม่ตอบ แอดมินจะเข้ามาช่วยดู")}</span>
-          )}
-        </div>,
-        true,
-      ];
-    }
-    if (m.kind === "arrived")
-      return [
-        <div className={`kc-card${me === "shop" ? " tint" : ""}`}>
-          <span className="kc-card-h">
-            {kcIcon("store", 20)}
-            {me === "shop" ? t("ลูกค้าถึงร้านแล้ว") : t("ถึงร้านแล้ว")}
-          </span>
-          <span className="mut">
-            {[me === "shop" ? peerName : null, `#${meta.code ?? order?.code ?? ""}`, meta.pickup_code ? `${t("รหัสรับ")} ${meta.pickup_code}` : null]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-        </div>,
-        true,
-      ];
+    if (m.kind === "order") return [<SharedOrderCard meta={meta} />, true];
+    if (m.kind === "pickup") return [<SpotCard meta={meta} />, true];
+    if (m.kind === "swap") return [<SwapCard c={ctx} meta={meta} onAnswer={(yes) => answerSwap(m.id, yes)} />, true];
+    if (m.kind === "problem") return [<ProblemCard c={ctx} meta={meta} body={m.body} />, true];
+    if (m.kind === "arrived") return [<ArrivedCard c={ctx} meta={meta} />, true];
     if (m.kind === "extra") {
       const ex = extras.find((e) => e.id === meta.extra_id);
       if (!ex) return [<span className="kc-bub">{m.body}</span>, false];
-      return [<ExtraCard ex={ex} />, true];
+      return [<ExtraCard c={ctx} ex={ex} />, true];
     }
     return [
       <span className="kc-bub">
@@ -468,77 +353,15 @@ export function ChatPanel({
     ];
   }
 
-  function ExtraCard({ ex }: { ex: Extra }) {
-    const [label, tone] = ex.ended ? ["ปิดแล้ว", ""] : courier && ex.status === "paid_review" ? ["หน้าร้านกำลังเช็ก", "warn"] : EXTRA_PILL[ex.status];
-    const shop = me === "shop";
-    return (
-      <div className="kc-card">
-        <span className="kc-card-h">
-          {kcIcon("addMenu", 20)}
-          {shop && ex.status === "paid_review" ? t("ลูกค้าจ่ายส่วนเพิ่มแล้ว") : shop ? t("ลูกค้าขอเพิ่มเมนู") : t("ขอเพิ่มเมนู")}
-        </span>
-        <span>{ex.items.map((i) => `${i.name} ×${i.qty}`).join(" · ")}</span>
-        {ex.note && <span className="mut">{t("หมายเหตุ: {0}", { 0: ex.note })}</span>}
-        <span className="amt">
-          <span>
-            {t("ส่วนเพิ่ม {0}", { 0: baht(ex.amount) })}
-            {shop && ex.status === "pending" && order ? ` · ${t("ยอดใหม่ {0}", { 0: baht(order.new_total + ex.amount) })}` : ""}
-          </span>
-          <span className={`kc-pill ${tone}`}>{t(label)}</span>
-        </span>
-        {ex.ended && <span className="mut">{ex.can_slip && !shop ? t("ออเดอร์จบแล้ว ถ้ายังไม่ได้โอนไม่ต้องจ่ายเพิ่ม") : t("ออเดอร์จบก่อนตกลงกัน ไม่ต้องจ่ายเพิ่ม")}</span>}
-        {!shop && ex.can_slip && open && (
-          <div className="kc-card-acts">
-            <SlipButton orderId={orderId} extra={ex} busy={busy} className="kc-btn" label="โอนไปแล้ว แนบสลิป" onDone={load} onError={(m) => setError(m)} />
-          </div>
-        )}
-        {courier && ex.status === "paid_review" && <span className="mut">{t("เจ้าของหรือหน้าร้านเป็นคนยืนยันเงิน")}</span>}
-        {shop && ex.status === "pending" && (
-          <div className="kc-card-acts">
-            <div className="row2">
-              <button type="button" className="kc-btn primary" disabled={busy} onClick={() => act(`${ex.id}/answer`, { accept: true })}>
-                {t("รับคำขอ")}
-              </button>
-              <button type="button" className="kc-btn" disabled={busy} onClick={() => act(`${ex.id}/answer`, { accept: false })}>
-                {t("ไม่รับ")}
-              </button>
-            </div>
-            <span className="kc-hint">{t("ถ้ารับ ลูกค้าจะสแกนจ่ายส่วนเพิ่มในแชท")}</span>
-          </div>
-        )}
-        {shop && !courier && ex.status === "paid_review" && (
-          <div className="kc-card-acts">
-            <span className="mut">{t("เช็กยอดเงินเข้าในแอปธนาคารก่อนกด")}</span>
-            <PhotoButton className="kc-btn" src={`/api/orders/${orderId}/extras/${ex.id}/slip`} alt={t("สลิป")} title={t("สลิป")}>
-              {t("ดูสลิป")}
-            </PhotoButton>
-            <div className="row2">
-              <button type="button" className="kc-btn primary" disabled={busy} onClick={() => act(`${ex.id}/confirm`, { ok: true })}>
-                {t("ได้รับเงินแล้ว")}
-              </button>
-              <button type="button" className="kc-btn" disabled={busy} onClick={() => act(`${ex.id}/confirm`, { ok: false })}>
-                {t("ไม่พบเงินเข้า")}
-              </button>
-            </div>
-          </div>
-        )}
-        {!shop && (ex.status === "pending" || ex.status === "accepted") && (
-          <div className="kc-card-acts">
-            {ex.status === "accepted" && <PayExtra orderId={orderId} extra={ex} busy={busy} onDone={load} onError={(m) => setError(m)} />}
-            <button type="button" className="kc-btn" disabled={busy} onClick={() => act(`${ex.id}/cancel`, {})}>
-              {t("ยกเลิกคำขอ")}
-            </button>
-          </div>
-        )}
-      </div>
-    );
-  }
-
   // แถวในห้อง: ข้อความ + บรรทัดสถานะออเดอร์ เรียงตามเวลา · ป้ายวันคั่นเมื่อเปลี่ยนวัน
-  type Item = { at: number; m?: Msg; ev?: { at: number; text: string } };
-  const items = ([...events.map((ev) => ({ at: ev.at, ev })), ...(msgs ?? []).map((m) => ({ at: m.created_at, m }))] as Item[]).sort(
+  type Item = { at: number; m?: Msg; ev?: { at: number; text: string; key?: string } };
+  // การ์ดออเดอร์ขึ้นเองตอนลูกค้าจ่าย · เรื่องคืนเงินต่อท้ายบรรทัดยกเลิก (ทั้งคู่อ่านจากออเดอร์ ไม่ใช่ข้อความ)
+  const auto = order?.placed_at ? [{ at: order.placed_at, text: "", key: "placed" }] : [];
+  const over = order?.refund ? events.filter((e) => e.key === "cancelled" || e.key === "rejected").map((e) => ({ ...e, key: "refund" })) : [];
+  const items = ([...[...auto, ...events, ...over].map((ev) => ({ at: ev.at, ev })), ...(msgs ?? []).map((m) => ({ at: m.created_at, m }))] as Item[]).sort(
     (a, b) => a.at - b.at || (a.ev ? -1 : 0) - (b.ev ? -1 : 0)
   );
+  const news = me === "customer" ? events.filter((e) => NEWS[e.key ?? ""]).at(-1) : undefined;
   const rows: ReactNode[] = [];
   let lastDay = "";
   const divider = (at: number) => {
@@ -556,6 +379,14 @@ export function ChatPanel({
   const marks = receiptMarks(said, (m) => peerSeen > m.created_at);
   for (const [n, it] of (msgs === null ? [] : items).entries()) {
     divider(it.at);
+    if (it.ev && order && (it.ev.key === "placed" || it.ev.key === "refund" || it.ev === news)) {
+      rows.push(
+        <div key={`c-${it.ev.key}`} className="kc-msg wide">
+          {it.ev.key === "placed" ? <PlacedCard c={ctx} /> : it.ev.key === "refund" ? <RefundCard c={ctx} /> : <NewsCard k={it.ev.key!} at={it.at} />}
+        </div>
+      );
+      continue;
+    }
     if (it.ev) {
       const done = /จบ|ส่งถึง|พร้อม|เสิร์ฟ/.test(it.ev.text);
       rows.push(
@@ -605,7 +436,8 @@ export function ChatPanel({
 
   return (
     <section className={`kc${fill ? " fill" : ""}`} aria-label={t("แชทกับ {name}", { name: peerName })}>
-      {order && !bare && (
+      {/* มีการ์ดออเดอร์ในห้องแล้ว ไม่ต้องมีแถบซ้ำด้านบน */}
+      {order && !bare && !order.placed_at && (
         <div className="kc-obar">
           <span className="kc-obar-ic">{kcIcon("receipt", 20)}</span>
           <span className="kc-obar-txt">
@@ -654,7 +486,8 @@ export function ChatPanel({
           {error}
         </p>
       )}
-      {isCustomer && order && order.new_total !== order.total && (
+      {/* การ์ดออเดอร์บอกยอดใหม่แล้ว */}
+      {isCustomer && order && !order.placed_at && order.new_total !== order.total && (
         <div className="kc-total">{t("ยอดรวมใหม่หลังเพิ่มเมนู {0} → {1}", { 0: baht(order.total), 1: baht(order.new_total) })}</div>
       )}
       {open && isCustomer && sheet && (
@@ -827,62 +660,6 @@ export function ChatPanel({
         </form>
       )}
     </section>
-  );
-}
-
-/** สแกนจ่ายส่วนเพิ่ม: QR พร้อมเพย์ของร้านตามยอด แล้วแนบสลิป (ระบบอ่าน QR บนสลิปเหมือนตอนจ่ายออเดอร์) */
-type SlipProps = { orderId: string; extra: Extra; busy: boolean; onDone: () => void; onError: (m: string) => void };
-function PayExtra(p: SlipProps) {
-  return (
-    <div className="extra-pay">
-      <span className="small">{t("สแกนจ่ายส่วนเพิ่ม {0} แล้วแนบสลิป", { 0: baht(p.extra.amount) })}</span>
-      <img
-        className="extra-qr"
-        src={`/api/orders/${p.orderId}/extras/${p.extra.id}/qr.svg`}
-        alt={t("QR พร้อมเพย์ ยอด {0}", { 0: baht(p.extra.amount) })}
-        width={180}
-        height={180}
-      />
-      <SlipButton {...p} className="btn primary sm" label="แนบสลิป" />
-    </div>
-  );
-}
-
-/** ปุ่มเลือกรูปสลิปส่วนเพิ่มแล้วส่งทันที */
-function SlipButton({ orderId, extra, busy, onDone, onError, className, label }: SlipProps & { className: string; label: string }) {
-  const [sending, setSending] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-  async function pick(file: File | undefined) {
-    if (!file) return;
-    setSending(true);
-    try {
-      await uploadSlip(`/orders/${orderId}/extras/${extra.id}/slip`, file);
-      haptic("success");
-      onDone();
-    } catch (e: any) {
-      haptic("warning");
-      onError(e.message);
-    } finally {
-      setSending(false);
-    }
-  }
-  return (
-    <>
-      <button type="button" className={className} disabled={busy || sending} onClick={() => fileRef.current?.click()}>
-        {sending ? t("กำลังส่งสลิป…") : t(label)}
-      </button>
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(e) => {
-          const f = e.currentTarget.files?.[0];
-          e.currentTarget.value = "";
-          pick(f);
-        }}
-      />
-    </>
   );
 }
 
