@@ -1,5 +1,5 @@
 import { takeSlip } from "../services/slip-intake.ts";
-import { claimSlipRef, findSlipOwner, slipRefKeys } from "../services/slip-refs.ts";
+import { claimSlipRef, findSlipOwner, refuseSlipRef, slipRefKeys } from "../services/slip-refs.ts";
 import { recheckOrder } from "../services/slip-recheck.ts";
 import { forgetPayees, learnPayee } from "../services/slip-memory.ts";
 import type { BankCheck } from "../../shared/slip-bank.ts";
@@ -17,13 +17,13 @@ import { parseDeliveryConfig } from "../lib/delivery-fee.ts";
 import { normalizePromptPayId } from "../lib/promptpay.ts";
 import { SHOP_TERMS_VERSION } from "../../shared/terms.ts";
 import { deliverySummary, imageUrl, ownShopOf } from "../services/shops.ts";
-import { NEXT_STATUS, countCleanOrder, refreshExpiry } from "../services/orders.ts";
+import { NEXT_STATUS, ORDER_MOVED, countCleanOrder, orderStillIn, refreshExpiry } from "../services/orders.ts";
 import { DONE_MAX, RECENT_SEC, chatOnlyViews, doneSince, loadShopOrders, shopChatIds, shopOrderViews, todayReport } from "../services/shop-day.ts";
 import { logPayoutChange, payoutHistory, samePayout } from "../services/payout.ts";
 import { shopAskUnread, shopAsks } from "../services/ask.ts";
 import { extrasPaid, refundDue } from "../services/refund-due.ts";
 import { chargeAdOrder } from "../services/ads.ts";
-import { refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
+import { REFUND_MOVED, refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
 import { platformTier } from "../lib/platform-fee.ts";
 import { deleteImage, deleteSlip, isImageBytes, maxSlipBytes, putSlip, readImageUpload as readImage, thumbKeyFor } from "../services/storage.ts";
 import { sha256Hex } from "../lib/slip-qr.ts";
@@ -998,7 +998,11 @@ shop.post("/orders/:id/confirm-payment", async (c) => {
   if (!f) return c.json({ error: "ไม่พบออเดอร์" }, 404);
   if (f.o.status !== "slip_review") return c.json({ error: "ออเดอร์นี้ไม่ได้รอตรวจสลิป" }, 409);
   const t = now();
-  await c.env.DB.prepare("UPDATE orders SET status = 'preparing', paid_at = ?, updated_at = ? WHERE id = ?").bind(t, t, f.o.id).run();
+  const r = await c.env.DB.prepare("UPDATE orders SET status = 'preparing', paid_at = ?, updated_at = ? WHERE id = ? AND status = 'slip_review'")
+    .bind(t, t, f.o.id)
+    .run();
+  // ลูกค้ายกเลิก หรือคนในร้านกดรับไปก่อนแล้ว
+  if (!r.meta.changes) return c.json({ error: ORDER_MOVED }, 409);
   tellCustomer(c, f.o, "preparing");
   c.executionCtx.waitUntil(syncLive(c.env, f.s.id, t));
   // ธนาคารเทียบชื่อผู้รับไม่ได้ แต่ร้านยืนยันว่าเงินเข้า: จำไว้ใช้ครั้งหน้า
@@ -1069,43 +1073,53 @@ shop.post("/orders/:id/reject", async (c) => {
   const t = now();
   // เงินออเดอร์ไม่เข้า แต่ส่วนเพิ่มที่ร้านยืนยันว่าเข้าแล้วต้องคืน
   const due = notPaid ? await extrasPaid(c.env, f.o.id, ["paid"]) : await refundDue(c.env, f.o);
-  const stmts = [c.env.DB.prepare("UPDATE orders SET status = 'rejected', reject_reason = ?, updated_at = ? WHERE id = ?").bind(reason, t, f.o.id)];
+  // ทุกคำสั่งในชุดทำเมื่อออเดอร์ยังอยู่สถานะที่อ่านมาเท่านั้น · เปลี่ยนสถานะเป็นคำสั่งสุดท้าย
+  const still = orderStillIn(f.o.status);
+  const stmts: D1PreparedStatement[] = [];
   // ของหมด: ปิดขายเมนูที่เลือกให้เลย (เฉพาะเมนูของร้านนี้)
   const soldOut = Array.isArray(body.sold_out) ? [...new Set(body.sold_out.filter((x): x is string => typeof x === "string"))].slice(0, 30) : [];
   if (notPaid) {
     // ไม่พบเงินเข้า → ไม่ต้องคืนเงิน แต่เปิดเรื่องให้แอดมินดู และตั้งธงลูกค้า (ถ้าร้านไม่ได้แจ้งผิดบ่อย)
     stmts.push(
       c.env.DB.prepare(
-        "INSERT OR IGNORE INTO disputes (id, kind, order_id, shop_id, customer_id, note, created_at) VALUES (?, 'payment_not_received', ?, ?, ?, ?, ?)"
-      ).bind(newId(), f.o.id, f.s.id, f.o.customer_id, reason, t)
+        `INSERT OR IGNORE INTO disputes (id, kind, order_id, shop_id, customer_id, note, created_at) SELECT ?, 'payment_not_received', ?, ?, ?, ?, ? WHERE ${still}`
+      ).bind(newId(), f.o.id, f.s.id, f.o.customer_id, reason, t, f.o.id)
     );
     if (((f.s as any).false_reports ?? 0) < 3)
-      stmts.push(c.env.DB.prepare("UPDATE users SET verify_mode = 1, clean_orders_since_flag = 0 WHERE id = ?").bind(f.o.customer_id));
+      stmts.push(c.env.DB.prepare(`UPDATE users SET verify_mode = 1, clean_orders_since_flag = 0 WHERE id = ? AND ${still}`).bind(f.o.customer_id, f.o.id));
   }
   if (due > 0) {
     // ลูกค้าโอนมาแล้ว แต่ร้านทำไม่ได้ → เปิดเรื่องคืนเงิน (ร้านโอนคืนเอง เริ่มนับ 24 ชม. เมื่อลูกค้าส่งบัญชี)
     stmts.push(
-      c.env.DB.prepare("INSERT OR IGNORE INTO refunds (id, order_id, amount, reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").bind(
+      c.env.DB.prepare(`INSERT OR IGNORE INTO refunds (id, order_id, amount, reason, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ? WHERE ${still}`).bind(
         newId(),
         f.o.id,
         due,
         reason,
         t,
-        t
+        t,
+        f.o.id
       )
     );
   }
-  const disputeIdx = 1;
   if (soldOut.length)
     stmts.push(
-      c.env.DB.prepare(`UPDATE menu_items SET available = 0 WHERE shop_id = ? AND id IN (${soldOut.map(() => "?").join(",")})`).bind(f.s.id, ...soldOut)
+      c.env.DB.prepare(`UPDATE menu_items SET available = 0 WHERE shop_id = ? AND id IN (${soldOut.map(() => "?").join(",")}) AND ${still}`).bind(
+        f.s.id,
+        ...soldOut,
+        f.o.id
+      )
     );
+  stmts.push(
+    c.env.DB.prepare("UPDATE orders SET status = 'rejected', reject_reason = ?, updated_at = ? WHERE id = ? AND status = ?").bind(reason, t, f.o.id, f.o.status)
+  );
   const res = await c.env.DB.batch(stmts);
+  if (!res.at(-1)!.meta.changes) return c.json({ error: ORDER_MOVED }, 409);
   tellCustomer(c, f.o, "rejected", reason);
   if (f.o.courier_id) c.executionCtx.waitUntil(notify(c.env, f.o.courier_id, jobGoneNote(f.o.code, "cancelled")));
   c.executionCtx.waitUntil(syncLive(c.env, f.s.id, t));
   // แจ้งแอดมินเฉพาะตอนเปิดเรื่องใหม่จริง (INSERT OR IGNORE ไม่เพิ่มแถว = มีเรื่องอยู่แล้ว)
-  if (notPaid && (res[disputeIdx]?.meta?.changes ?? 0) > 0)
+  if (notPaid && (res[0]?.meta?.changes ?? 0) > 0)
     c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("payment_not_received", f.o.code), { shopId: f.s.id }));
   return c.json({ ok: true });
 });
@@ -1163,9 +1177,10 @@ shop.post("/refunds/:id/slip", async (c) => {
   if ("error" in slip && !slip.file) return c.json({ error: slip.error }, slip.status);
   const t = now();
   let check: { bank?: BankCheck } | null = null;
+  let refKeys: Awaited<ReturnType<typeof slipRefKeys>> | null = null;
   if (!("error" in slip)) {
     const owner = `refund:${r.id}`;
-    const refKeys = await slipRefKeys(c.env, slip.qr.transRef, slip.hash);
+    refKeys = await slipRefKeys(c.env, slip.qr.transRef, slip.hash);
     const used = await findSlipOwner(c.env, refKeys);
     if ((used && used !== owner) || !(await claimSlipRef(c.env, refKeys, owner, t))) return c.json({ error: "สลิปนี้เคยใช้แล้ว ใช้สลิปที่โอนคืนลูกค้ารายนี้" }, 409);
     const to = await refreshRefund(c.env, r);
@@ -1193,7 +1208,14 @@ shop.post("/refunds/:id/slip", async (c) => {
   )
     .bind(key, check && JSON.stringify(check), t, r.id)
     .run();
-  if (sent.meta.changes) c.executionCtx.waitUntil(notify(c.env, r.customer_id, refundSentNote(s.name, r.code, r.order_id, r.amount)));
+  if (!sent.meta.changes) {
+    // ลบรูปที่เพิ่งเก็บ และถ้าเรื่องนี้ไม่มีสลิปเลย คืนสลิปให้ใช้ใหม่ได้
+    const cur = await c.env.DB.prepare("SELECT slip_key FROM refunds WHERE id = ?").bind(r.id).first<{ slip_key: string | null }>();
+    if (cur?.slip_key !== key) await deleteSlip(c.env, key);
+    if (refKeys && !cur?.slip_key) await refuseSlipRef(c.env, refKeys, `refund:${r.id}`);
+    return c.json({ error: REFUND_MOVED }, 409);
+  }
+  c.executionCtx.waitUntil(notify(c.env, r.customer_id, refundSentNote(s.name, r.code, r.order_id, r.amount)));
   return c.json({ ok: true });
 });
 

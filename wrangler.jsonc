@@ -81,7 +81,7 @@
   "ai": { "binding": "AI" },
   "vars": {
     // ฐานเสริมที่เปิดใช้ เช่น "notices,stats" · ว่าง = ฐานหลักฐานเดียว (บรรทัดนี้ถูกตัดออกตอนทดสอบใน GitHub Actions)
-    "DB_SPLIT": "notices,stats,archive,places",
+    "DB_SPLIT": "notices,stats,archive,places,chat",
     "APP_URL": "https://kin-taew-nee.kintaewnee.workers.dev",
     // ADMIN_EMAILS (อีเมลแอดมินหลัก) เป็น secret ไม่อยู่ในไฟล์นี้ เพราะ repo เป็นสาธารณะ · ตั้งด้วย npx wrangler secret put ADMIN_EMAILS
     "DEV_LOGIN": "false",
