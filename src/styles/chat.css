@@ -265,6 +265,17 @@
   font-size: 13px;
   color: var(--kc-muted);
 }
+.kc-done a {
+  flex: none;
+  margin: -10px -8px;
+  padding: 0 8px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--brand);
+  font-weight: 600;
+  text-decoration: none;
+}
 .kc-lines {
   list-style: none;
   margin: 0;

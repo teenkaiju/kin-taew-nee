@@ -1,0 +1,371 @@
+/* ---------- ใบเสร็จของลูกค้า (แบบ docs/design/receipt) ----------
+   มือถือเป็นหน้าเดียว · จอกว้าง (700px ขึ้นไป) รายการซ้าย ใบเสร็จขวา
+   รูปที่บันทึกวาดใน features/customer/receipt/image.ts ใช้สีเดียวกัน แก้ที่นี่ต้องแก้ที่นั่นด้วย */
+.rc-page,
+.rc-wide {
+  --rc-ink: #1c1917;
+  --rc-muted: #57534e;
+  --rc-line: #e7e5e4;
+  --rc-dash: #f2c4ab;
+  color: var(--rc-ink);
+  font-variant-numeric: tabular-nums;
+}
+.rc-page.rc-page {
+  max-width: none;
+  background: #f6f6f6;
+}
+.rc-page .phone-body {
+  flex: 1;
+  width: 100%;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 8px 16px 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+:is(.rc-page, .rc-wide) :is(ul, h1, h2, p) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* กระดาษ: รอยฉีกเว้าสองข้างด้วย mask จึงใช้ได้กับพื้นทุกสี */
+.rc-paper {
+  width: 100%;
+  border-radius: 24px;
+  overflow: hidden;
+  line-height: 1.5;
+}
+.rc-paper > header {
+  padding: 20px 24px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  background: var(--brand-tint);
+}
+.rc-paper > header > strong {
+  max-width: 100%;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rc-logo {
+  padding-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--brand);
+}
+.rc-sum {
+  max-width: 100%;
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.rc-sum.off {
+  color: var(--rc-muted);
+}
+.rc-sum s {
+  text-decoration-thickness: 3px;
+}
+.rc-st {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--rc-muted);
+}
+.rc-st.ok {
+  color: #15803d;
+}
+.rc-st.wait {
+  color: var(--brand);
+}
+.rc-paper > hr {
+  height: 20px;
+  margin: 0;
+  border: 0;
+  background:
+    linear-gradient(90deg, var(--rc-dash) 60%, transparent 0) center / 10px 2px repeat-x content-box,
+    #fff;
+  padding: 0 20px;
+  mask:
+    radial-gradient(circle at 0 50%, transparent 9.5px, #000 10px) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% 50%, transparent 9.5px, #000 10px) right / 51% 100% no-repeat;
+}
+.rc-paper > hr.tint {
+  background:
+    linear-gradient(90deg, var(--rc-dash) 60%, transparent 0) center / 10px 2px repeat-x content-box,
+    linear-gradient(var(--brand-tint) 50%, #fff 0);
+}
+.rc-paper > section {
+  padding: 14px 24px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: #fff;
+}
+.rc-paper li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.rc-paper li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rc-paper li > .n {
+  flex: none;
+  max-width: 66%;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.rc-items {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 15px;
+}
+.rc-items small,
+.rc-more h2 {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--rc-muted);
+}
+.rc-more {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rc-small {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--rc-muted);
+}
+.rc-small.line {
+  padding-top: 16px;
+  border-top: 1px solid var(--rc-line);
+}
+.rc-paper > .rc-small {
+  padding: 12px 24px 24px;
+  background: #fff;
+}
+.rc-small.ink .n {
+  color: var(--rc-ink);
+}
+
+/* ปุ่มบันทึกและแชร์ */
+.rc-acts {
+  display: flex;
+  gap: 10px;
+}
+.rc-acts button {
+  min-height: 50px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 25px;
+  background: #fff;
+  color: var(--rc-ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.rc-page .rc-acts {
+  position: sticky;
+  bottom: 0;
+  margin: auto -16px 0;
+  padding: 24px 16px max(20px, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, #f6f6f6 24px);
+}
+.rc-page .rc-acts button {
+  flex: 1;
+}
+.rc-page .rc-acts .primary {
+  background: var(--brand);
+  color: #fff;
+}
+.rc-none {
+  padding: 56px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+  color: var(--rc-muted);
+}
+
+/* รายการ */
+.rc-list {
+  padding-bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rc-month {
+  padding: 4px 4px 8px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.rc-month p {
+  min-width: 0;
+}
+.rc-month p > span {
+  display: block;
+  font-size: 13px;
+  color: var(--rc-muted);
+}
+.rc-month p > strong {
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.rc-month label {
+  position: relative;
+  flex: none;
+  height: 44px;
+  padding: 0 12px 0 16px;
+  border-radius: 22px;
+  background: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* ใช้ตัวเลือกของเครื่องเอง: ซ้อนโปร่งใสไว้บนปุ่ม */
+.rc-month select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+.rc-month label:focus-within {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.rc-list section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rc-list h2 {
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--rc-muted);
+}
+.rc-list ul {
+  border-radius: 20px;
+  background: #fff;
+  overflow: hidden;
+}
+.rc-list li + li {
+  background: linear-gradient(var(--rc-line), var(--rc-line)) center top / calc(100% - 32px) 1px no-repeat;
+}
+.rc-list li > a {
+  min-height: 64px;
+  padding: 8px 16px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--rc-ink);
+  text-decoration: none;
+}
+.rc-list li > a > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.rc-list li strong {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rc-list li .n {
+  flex: none;
+  text-align: right;
+}
+.rc-list li small {
+  display: block;
+  font-size: 13px;
+  color: var(--rc-muted);
+}
+.rc-list li > a[aria-current="true"] {
+  background: var(--brand-tint);
+}
+.rc-list li > a:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+  border-radius: 20px;
+}
+.rc-empty {
+  padding: 120px 16px !important;
+  text-align: center;
+  font-size: 15px;
+  color: var(--rc-muted);
+}
+.rc-part {
+  padding: 0 4px;
+  font-size: 13px;
+  color: var(--rc-muted);
+}
+
+/* จอกว้าง */
+.rc-wide {
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--w-edge);
+  display: grid;
+  grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
+  gap: 32px;
+}
+.rc-side,
+.rc-main {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.rc-side h1 {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.rc-main {
+  padding: 30px 0 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+.rc-main > * {
+  flex: none;
+}
+.rc-main .rc-paper {
+  max-width: 420px;
+}
+.rc-main .rc-paper :is(header, section, .rc-small.ink) {
+  padding-inline: 32px;
+}
+.rc-main .rc-acts button {
+  min-height: 44px;
+  border-radius: 22px;
+  font-size: 15px;
+}
