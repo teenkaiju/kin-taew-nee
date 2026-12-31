@@ -654,6 +654,9 @@ struct OrderExtra: Decodable, Identifiable, Hashable {
     let status: String
     /// ออเดอร์จบก่อนตกลงกัน: การ์ดปิดเอง
     var ended: Bool? = nil
+    var hasSlip: Bool? = nil
+    var slipUploadedAt: Int? = nil
+    var updatedAt: Int? = nil
 }
 
 struct ChatEvent: Decodable, Hashable {
@@ -690,6 +693,8 @@ struct ChatResponse: Decodable {
     let quick: [String]?
     /// ข้อความด่วนของคนที่เปิดอยู่ ตามสถานะตอนนี้ (ของร้านขึ้นก่อน)
     var quickNow: [String]? = nil
+    /// เก็บเงินเพิ่มด้วย QR ในออเดอร์นี้ได้
+    var canCharge: Bool? = nil
     let deletesAt: Int?
     let shop: Place?
     /// คนส่งของออเดอร์นี้: ไม่เห็นสลิปและยืนยันเงินไม่ได้

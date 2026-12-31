@@ -43,6 +43,7 @@ import {
 import { parseRefundAccount, type RefundAccount } from "../lib/refund-account.ts";
 import { orderQueue, queueCounts, shopQueueCount } from "../services/queue.ts";
 import { liveOf, syncLive } from "../services/live.ts";
+import { inTotal } from "../services/chat-live.ts";
 import { cancelPaid, cancelUnpaid, claimPaidAtShop, completeByCustomer } from "../services/order-moves.ts";
 import { customerAskUnread, customerAsks } from "../services/ask.ts";
 import { canRenewQr } from "../../shared/live.ts";
@@ -582,8 +583,9 @@ customer.get("/orders/:id", requireUser, async (c) => {
   ]);
   const extraRows = extras.by.get(order.id) ?? [];
   // ส่วนเพิ่มที่ร้านรับแล้ว (ยอดใหม่ = total + extras_total) · ออเดอร์จบแล้ว: ที่ยังไม่จ่ายปิดไปแล้ว ไม่นับเป็นยอด
-  const counted = ["paid_review", "paid", ...(["completed", "cancelled", "rejected"].includes(order.status) ? [] : ["accepted"])];
-  const extras_total = extraRows.reduce((n, e) => n + (counted.includes(e.status) ? e.amount : 0), 0);
+  // ร้านขอเก็บเงินเพิ่ม: นับเมื่อลูกค้าจ่ายแล้ว (inTotal)
+  const ended = ["completed", "cancelled", "rejected"].includes(order.status);
+  const extras_total = extraRows.reduce((n, e) => n + ((ended ? ["paid_review", "paid"].includes(e.status) : inTotal(e)) ? e.amount : 0), 0);
   // รูปตอนส่งถึงอยู่ในแชท: แชทปิดแล้วเปิดรูปไม่ได้ จึงไม่ส่งรหัสรูป
   if (order.delivered_photo && (await chatGate(c.env, order)).closed) order.delivered_photo = null;
   return c.json({

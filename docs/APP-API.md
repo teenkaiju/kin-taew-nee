@@ -281,6 +281,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
   - การ์ดออเดอร์ที่ขึ้นเอง (ช่องเพิ่ม ไม่มีก็ได้): `order.placed_at` เวลาที่จ่าย (`null` = ไม่มีการ์ด) · `items[]{name,qty,note}` · `ahead` จำนวนคิวที่เหลือ · `arrived` · `reason` เหตุผลที่ยกเลิก · `refund{amount,status}` หรือ `null` (คนส่งได้ `null` เสมอ) · `events[].key` = accepted ready out served arrived delivered completed cancelled rejected
 - `GET /orders/:id/chat/shareable` ออเดอร์ของฉันที่ร้านนี้ (30 วัน) ให้เลือกส่ง
 - ขอเพิ่มเมนู (ตาราง `order_extras`): `POST /orders/:id/extras` `{items:[{item_id, qty}], note}` → ร้าน `POST .../extras/:eid/answer {accept}` → ลูกค้า `GET .../extras/:eid/qr` (ข้อความ QR พร้อมเพย์ของร้าน เฉพาะยอดส่วนเพิ่ม) แล้ว `POST .../extras/:eid/slip` (multipart file + qr ตรวจเหมือนสลิปออเดอร์) → ร้าน `POST .../extras/:eid/confirm {ok}` · ลูกค้ายกเลิกได้ก่อนจ่าย `POST .../extras/:eid/cancel`
+- ร้านเก็บเงินเพิ่มด้วย QR (#211): `POST /orders/:id/charges {amount, note?}` สร้างแถวใน `extras` ที่ `asked_by: "shop"` `items` ว่าง และ `status` เริ่มที่ `accepted` (รอลูกค้าจ่าย) · QR สลิป และยืนยันเงินใช้คำสั่งเดิม · `POST .../extras/:eid/cancel` ลูกค้ากด = ไม่จ่าย (`rejected`) ร้านกด = `cancelled` · ร้านยืนยัน `{ok:true}` ได้ทั้งตอน `paid_review` และตอนรอสลิปใหม่ (`accepted` ที่มี `has_slip`) · ข้อความในแชทเป็น `kind: "charge"` `meta.extra_id` แอปที่ยังไม่รู้จักแสดง `body`
 - เงินเข้าพร้อมเพย์ของร้านโดยตรง ไม่แก้ `orders.total` · `GET /orders/:id` มี `extras_total` (ยอดใหม่ = total + extras_total)
 - ออเดอร์จบแล้วส่งข้อความได้อีก 24 ชม.: `GET /orders/:id/messages` ส่ง `open: true` พร้อม `deletes_at` (เวลาที่แชทปิดและลบ)
 - ลบแชทฝั่งตัวเอง: `DELETE /orders/:id/chat` (ลูกค้า เจ้าของร้าน หน้าร้าน) · `DELETE /shops/:id/ask` (ลูกค้า) · `DELETE /shop/asks/:id` (ร้าน) · 409 `chat_pending` = มีเรื่องที่ต้องตอบค้างอยู่ · `GET /shop/orders` มี `chat_hidden` = ร้านลบแล้วและยังไม่มีข้อความใหม่ หรือออเดอร์จบโดยไม่เคยคุยกัน (ไม่ต้องแสดงแถวในรายการแชท)
@@ -525,7 +526,7 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 |---|---|---|---|
 | `GET /chats` | | `chats[]` แชทตามออเดอร์ · `asks[]` ถามก่อนสั่ง · `team{unread, last}` | |
 | `GET /chats/unread` | | `chats` `asks` `team` จำนวนที่ยังไม่อ่าน · `latest` ข้อความใหม่สุด `{order_id, code, shop_name, body, at}` · `latest_ask` | |
-| `GET /orders/:id/messages` | `?open=1` เปิดห้องอยู่ (นับว่าอ่านแล้ว) | `messages[]{id, sender, kind, body, meta, mine, by, created_at}` · `me` `open` `blocked` `muted` `courier` · `peer_seen_at` `peer_typing` · `extras[]` `events[]` `order` `shop` · `quick[]` ข้อความด่วนของร้าน · `deletes_at` | |
+| `GET /orders/:id/messages` | `?open=1` เปิดห้องอยู่ (นับว่าอ่านแล้ว) | `messages[]{id, sender, kind, body, meta, mine, by, created_at}` · `me` `open` `blocked` `muted` `courier` · `peer_seen_at` `peer_typing` · `extras[]` (`asked_by` customer หรือ shop · `has_slip` `slip_uploaded_at` `updated_at`) `events[]` `order` `shop` · `can_charge` ร้านเก็บเงินเพิ่มได้ · `quick[]` ข้อความด่วนของร้าน · `deletes_at` | |
 | `POST /orders/:id/messages` | `body` ไม่เกิน 500 ตัว · หรือการ์ด `kind` `order` + `order_id` / `arrived` / `pickup` + `note` หรือ `lat` `lng` · `reply_to?` รหัสข้อความที่ตอบ | `id` `created_at` | 403 `blocked` · 409 แชทปิดแล้ว |
 | `POST /orders/:id/messages/photo` | multipart `file` ไม่เกิน 3 MB | `id` `created_at` | 400 · 403 `blocked` · 409 |
 | `GET /orders/:id/messages/:mid/photo` | | รูป | 404 |
@@ -537,7 +538,8 @@ API อื่นทั้งหมด (สั่งอาหาร ร้าน 
 | `POST /orders/:id/report` | `reason` `message_id?` | `id` | 400 |
 | `GET /orders/:id/chat/shareable` | | `orders[]{id, code, item_summary, method, status, total, created_at}` ออเดอร์ที่ส่งเป็นการ์ดได้ | |
 | `POST /orders/:id/extras` | `items[]{item_id, qty}` ไม่เกิน 10 เมนู · `note?` | `id` `amount` `status: "pending"` | 409 ขอไม่ได้ตอนนี้ เมนูหมด หรือค้างครบ 3 คำขอ |
-| `POST /orders/:id/extras/:eid/cancel` | | `ok` | 409 |
+| `POST /orders/:id/charges` | (ร้าน คนส่งไม่ได้) `amount` สตางค์ 100–50000 · `note?` ไม่เกิน 140 ตัว | `id` | 400 `too_much` เกิน 500฿ หรือน้อยกว่า 1฿ · 409 `already_sent` ยอดนี้เพิ่งส่ง หรือเก็บเพิ่มตอนนี้ไม่ได้ · 403 `blocked` |
+| `POST /orders/:id/extras/:eid/cancel` | ลูกค้า · ร้านเฉพาะที่ `asked_by: "shop"` | `ok` `status` | 409 แนบสลิปแล้ว |
 | `POST /orders/:id/extras/:eid/answer` | (ร้าน) `accept` | `status` `accepted` หรือ `rejected` | 409 ตอบไปแล้ว |
 | `GET /orders/:id/extras/:eid/qr` | | `payload` ข้อความทำ QR · `amount` · `promptpay_name` | 410 |
 | `POST /orders/:id/extras/:eid/slip` | multipart เหมือนสลิปออเดอร์ | `status: "paid_review"` | เหมือนสลิปออเดอร์ |

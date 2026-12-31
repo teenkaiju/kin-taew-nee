@@ -53,7 +53,7 @@ struct ChatQuote: Decodable, Hashable, Identifiable {
         if gone != nil { return nil }
         switch kind {
         case "image": return "photo"
-        case "extra": return "qrcode"
+        case "extra", "charge": return "qrcode"
         case "order": return "bag"
         case "pickup": return "mappin.and.ellipse"
         case "arrived": return "figure.walk.arrival"
@@ -192,37 +192,54 @@ struct UnsentBubble: View {
     }
 }
 
-/// ถามก่อนยกเลิกข้อความ
-struct UnsendSheet: View {
+/// แผ่นถามก่อนทำเรื่องที่ย้อนไม่ได้ในห้องแชท · คู่กับ src/components/AskSheet.tsx
+struct AskSheet: View {
+    let title: String
     let note: String
+    /// ปุ่มที่ทำจริง (ตัวหนังสือแดง)
+    let yes: String
+    let no: String
+    /// ปุ่มเรียงลงมา ปุ่มถอยเป็นปุ่มหลัก
+    var stack = false
     let onYes: () -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("ยกเลิกข้อความนี้?").font(.kTitle2).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-            Text(note).font(.kBody).foregroundStyle(Theme.muted)
-            HStack(spacing: 8) {
-                button("เก็บไว้", Theme.ink) { dismiss() }
-                button("ยกเลิกข้อความ", Theme.bad) {
-                    dismiss()
-                    onYes()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(title).font(.kTitle2).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text(note).font(.kBody).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                Group {
+                    if stack {
+                        VStack(spacing: 12) { go; back }
+                    } else {
+                        HStack(spacing: 8) { back; go }
+                    }
                 }
+                .padding(.top, 6)
             }
-            .padding(.top, 6)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 12)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, 20).padding(.top, 28)
+        .scrollBounceBehavior(.basedOnSize)
         .background(Theme.surface)
-        .presentationDetents([.height(210)])
+        .presentationDetents(stack ? [.height(300), .large] : [.height(210), .large])
         .presentationDragIndicator(.visible)
     }
 
-    private func button(_ title: String, _ color: Color, _ action: @escaping () -> Void) -> some View {
+    private var back: some View { button(no, stack ? .white : Theme.ink, stack ? Theme.brand : Theme.fill) { dismiss() } }
+    private var go: some View {
+        button(yes, Theme.bad, Theme.fill) {
+            dismiss()
+            onYes()
+        }
+    }
+
+    private func button(_ title: String, _ color: Color, _ back: Color, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.kBody.weight(.semibold)).foregroundStyle(color)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .background(Theme.fill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(back, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -261,7 +278,7 @@ private struct Unsending: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: $actions.asking) { q in UnsendSheet(note: note) { run(q.id) } }
+            .sheet(item: $actions.asking) { q in AskSheet(title: "ยกเลิกข้อความนี้?", note: note, yes: "ยกเลิกข้อความ", no: "เก็บไว้") { run(q.id) } }
             .sensoryFeedback(.success, trigger: done)
     }
 

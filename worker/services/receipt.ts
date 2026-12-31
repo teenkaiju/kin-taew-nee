@@ -6,7 +6,17 @@ import type { Refund } from "./refunds.ts";
 
 type OrderFields = Pick<Order, "id" | "status" | "total" | "paid_at" | "slip_uploaded_at" | "created_at" | "reject_reason"> &
   Partial<Pick<Order, "paid_claimed_at" | "cancel_reason">>;
-export type ReceiptExtra = { items: string; amount: number; status: string; slip_uploaded_at: number | null };
+export type ReceiptExtra = {
+  items: string;
+  amount: number;
+  status: string;
+  slip_uploaded_at: number | null;
+  /** ร้านเก็บเงินเพิ่มด้วย QR: ไม่มีรายการเมนู มีแต่เรื่องที่ร้านเขียน (ไม่บังคับ) */
+  note?: string | null;
+  asked_by?: string;
+  /** 1 = อยู่ในยอดคืนแล้ว · 0 = ไม่อยู่ · ว่าง = ยกเลิกก่อนมีช่องนี้ */
+  in_refund?: number | null;
+};
 export type ReceiptRefund = Pick<Refund, "amount" | "status" | "created_at" | "updated_at">;
 
 const CANCELLED = ["cancelled", "rejected"];
@@ -28,9 +38,15 @@ export function receiptOf(o: OrderFields, extras: ReceiptExtra[], refund: Receip
   const onlyExtras = o.total > 0 && refund.amount !== o.total && refund.amount <= sum(sure);
   const counted = onlyExtras
     ? sure
-    : extras.filter((e) => e.status === "paid" || (e.status === "paid_review" && (e.slip_uploaded_at ?? 0) <= refund.created_at));
+    : extras.filter(
+        (e) => e.status === "paid" || (e.status === "paid_review" && (e.in_refund != null ? e.in_refund === 1 : (e.slip_uploaded_at ?? 0) <= refund.created_at))
+      );
   // เรื่องคืนเงินเก่าคืนแค่ยอดออเดอร์ ไม่รวมส่วนเพิ่ม · น้อยกว่ายอดออเดอร์ = ธนาคารยืนยันว่าโอนมาไม่ครบ
-  const order_paid = onlyExtras ? 0 : refund.amount === o.total ? o.total : Math.max(0, Math.min(o.total, refund.amount - sum(counted)));
+  const order_paid = onlyExtras
+    ? 0
+    : refund.amount === o.total
+      ? o.total
+      : Math.max(0, Math.min(o.total, refund.amount - sum(counted.filter((e) => e.in_refund !== 0))));
   const lines = linesOf(counted);
   const done = refund.status === "done";
   return {
@@ -47,7 +63,11 @@ export function receiptOf(o: OrderFields, extras: ReceiptExtra[], refund: Receip
 }
 
 const linesOf = (list: ReceiptExtra[]) => ({
-  extras: list.flatMap((e) => (JSON.parse(e.items) as Receipt["extras"]).map(({ name, qty, price }) => ({ name, qty, price }))),
+  extras: list.flatMap((e) =>
+    e.asked_by === "shop"
+      ? [{ name: e.note || "เก็บเงินเพิ่ม", qty: 1, price: e.amount }]
+      : (JSON.parse(e.items) as Receipt["extras"]).map(({ name, qty, price }) => ({ name, qty, price }))
+  ),
   extras_paid: sum(list),
 });
 
@@ -59,7 +79,9 @@ export async function extrasOf(env: Env, orders: { id: string; archived_at?: num
   const IN = "IN (SELECT value FROM json_each(?))";
   const [rows, kept] = await Promise.all([
     live.length
-      ? env.DB.prepare(`SELECT order_id, items, amount, status, slip_uploaded_at FROM order_extras WHERE order_id ${IN} ORDER BY created_at, rowid`)
+      ? env.DB.prepare(
+          `SELECT order_id, items, amount, status, slip_uploaded_at, note, asked_by, in_refund FROM order_extras WHERE order_id ${IN} ORDER BY created_at, rowid`
+        )
           .bind(ids(live))
           .all<ReceiptExtra & { order_id: string }>()
           .then((r) => r.results)

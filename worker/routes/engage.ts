@@ -2,7 +2,8 @@
  * แชทชั่วคราวต่อออเดอร์ · แจ้งเตือน Push · รีวิว · ค้นหาเมนูข้ามร้าน — mount ที่ /
  */
 import { openRoom, shopChanged } from "../services/live-room.ts";
-import { authorViews, endedExtra, liveOrderCards, liveProblemCards } from "../services/chat-live.ts";
+import { canCharge } from "../services/charges.ts";
+import { authorViews, endedExtra, inTotal, liveOrderCards, liveProblemCards } from "../services/chat-live.ts";
 import { readReplyTo, withReplies } from "../services/chat-reply.ts";
 import { mayUnsend, OWN_UNSEND_SEC } from "../services/unsend.ts";
 import { searchFood, suggestFood } from "../../shared/food-search.ts";
@@ -120,7 +121,7 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
       ])
     : [[], null, null];
   const extras = extraRows.map((e) => endedExtra(extraView(e), order.status));
-  const added = extras.filter((e) => ["accepted", "paid_review", "paid"].includes(e.status)).reduce((s, e) => s + e.amount, 0);
+  const added = extras.filter(inTotal).reduce((s, e) => s + e.amount, 0);
   const blocked = !!blockedRaw;
   // เพิ่งเปิดอ่านข้อความใหม่ของอีกฝั่ง → บอกห้องแชท ให้อีกฝั่งขึ้น "อ่านแล้ว" ทันที (อ่านซ้ำไม่บอก กันวนกัน)
   const peerRole = role === "shop" ? "customer" : "shop";
@@ -184,6 +185,8 @@ engage.get("/orders/:id/messages", requireUser, async (c) => {
             { status: order.status, method: order.method, arrived: !!order.arrived_at },
             ownQuickReplies(shop.chat_quick_replies)
           ),
+    // ร้านขอเก็บเงินเพิ่มด้วย QR ได้ (คนส่งไม่ได้)
+    can_charge: role === "shop" && !courier && !blocked && canCharge(order, shop),
     // ออเดอร์จบแล้ว: คุยต่อได้ถึงเวลานี้ แล้วแชทลบเอง
     deletes_at: gate.endsAt,
     closes_note: gate.closed ? "ออเดอร์จบเกิน 24 ชม. แล้ว แชทนี้ปิดแล้ว" : null,

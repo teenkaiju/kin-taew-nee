@@ -351,6 +351,7 @@
 | POST | `/orders` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | GET | `/orders/:id` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
 | POST | `/orders/:id/cancel` | ผู้ที่เข้าสู่ระบบ | `routes/customer.ts` | ✓ |
+| POST | `/orders/:id/charges` | ผู้ที่เข้าสู่ระบบ | `routes/chat-charge.ts` | ✓ |
 | DELETE | `/orders/:id/chat` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
 | POST | `/orders/:id/chat/mute` | ผู้ที่เข้าสู่ระบบ | `routes/engage.ts` | ✓ |
 | GET | `/orders/:id/chat/shareable` | ผู้ที่เข้าสู่ระบบ | `routes/chat-cards.ts` | ✓ |

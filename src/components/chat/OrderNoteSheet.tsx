@@ -40,11 +40,14 @@ function Form({
   start,
   busy,
   onSave,
+  onCharge,
 }: {
   d: Data;
   start: { item: string | null; body: string; id?: string };
   busy: boolean;
   onSave: (item: string | null, body: string) => void;
+  /** ลูกค้าขอของเพิ่ม: ไปหน้าส่ง QR พร้อมข้อความนี้ */
+  onCharge?: (note: string) => void;
 }) {
   const [item, setItem] = useState(start.item);
   const [body, setBody] = useState(start.body);
@@ -75,11 +78,22 @@ function Form({
       <label className="fld">
         <b>{t("หมายเหตุถึงครัว")}</b>
         <input className="input" value={body} maxLength={MAX} onChange={(e) => setBody(e.target.value)} />
-        <small>{t("หมายเหตุไม่เปลี่ยนราคา")}</small>
+        <small>{onCharge ? t("หมายเหตุไม่เปลี่ยนราคา ของที่คิดเงินเพิ่ม ให้ส่ง QR เก็บเงินเพิ่มแทน") : t("หมายเหตุไม่เปลี่ยนราคา")}</small>
       </label>
-      <button type="submit" className="full main" disabled={busy || !body.trim()}>
-        {start.id ? t("บันทึก") : t("ใส่ในออเดอร์")}
-      </button>
+      {onCharge ? (
+        <div className="two">
+          <button type="submit" disabled={busy || !body.trim()}>
+            {t("ใส่ฟรี")}
+          </button>
+          <button type="button" className="main" onClick={() => onCharge(body.trim())}>
+            {t("เก็บเงินเพิ่ม")}
+          </button>
+        </div>
+      ) : (
+        <button type="submit" className="full main" disabled={busy || !body.trim()}>
+          {start.id ? t("บันทึก") : t("ใส่ในออเดอร์")}
+        </button>
+      )}
     </form>
   );
 }
@@ -89,12 +103,14 @@ function Sheet({
   start,
   onReply,
   onSaved,
+  onCharge,
   onClose,
 }: {
   orderId: string;
   start: Start;
   onReply: (id: string) => void;
   onSaved: () => void;
+  onCharge?: (note: string) => void;
   onClose: () => void;
 }) {
   const box = useRef<HTMLDialogElement>(null);
@@ -159,7 +175,17 @@ function Sheet({
     const said = (start.from?.body ?? "").replace(/\s+/g, " ").trim().slice(0, MAX);
     // ลูกค้าพิมพ์ชื่อเมนูมาด้วย: เลือกให้เลย · ไม่มี = รายการแรก
     const item = d.items.find((i) => said.includes(i.name)) ?? d.items[0];
-    body = <Form d={d} start={{ item: item?.id ?? null, body: said }} busy={busy} onSave={(i, b) => void save("POST", path, { item_id: i, body: b })} />;
+    // ลูกค้าขอเพิ่มของ: ให้เลือกว่าใส่ฟรีหรือเก็บเงินเพิ่ม
+    const charge = onCharge && said.includes("เพิ่ม") ? (n: string) => (close(), onCharge(n)) : undefined;
+    body = (
+      <Form
+        d={d}
+        start={{ item: item?.id ?? null, body: said }}
+        busy={busy}
+        onSave={(i, b) => void save("POST", path, { item_id: i, body: b })}
+        onCharge={charge}
+      />
+    );
   }
   return (
     <dialog ref={box} className="kc-ask kc-note" aria-labelledby="kc-note-h" onClose={onClose} onClick={(e) => e.target === box.current && close()}>
@@ -181,7 +207,7 @@ function Sheet({
 }
 
 /** ห้องแชทฝั่งร้าน (คนส่งใส่ไม่ได้): รายการในเมนูกดค้าง และหน้าใส่ แก้ ลบ */
-export function useOrderNotes({ orderId, on, reload }: { orderId: string; on: boolean; reload: () => void }) {
+export function useOrderNotes({ orderId, on, reload, onCharge }: { orderId: string; on: boolean; reload: () => void; onCharge?: (note: string) => void }) {
   const [start, setStart] = useState<Start | null>(null);
   const menu = (m: Said): MenuItem[] =>
     on && !m.mine && (m.kind ?? "text") === "text" ? [{ icon: "note", label: t("ใส่ในออเดอร์"), run: () => setStart({ from: { id: m.id, body: m.body } }) }] : [];
@@ -189,6 +215,6 @@ export function useOrderNotes({ orderId, on, reload }: { orderId: string; on: bo
     menu,
     edit: on ? (note: string) => setStart({ note }) : undefined,
     layer: (onReply: (id: string) => void): ReactNode =>
-      start && <Sheet orderId={orderId} start={start} onReply={onReply} onSaved={reload} onClose={() => setStart(null)} />,
+      start && <Sheet orderId={orderId} start={start} onReply={onReply} onSaved={reload} onCharge={onCharge} onClose={() => setStart(null)} />,
   };
 }

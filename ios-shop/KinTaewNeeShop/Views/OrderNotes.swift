@@ -50,6 +50,8 @@ struct OrderNoteSheet: View {
     /// อาหารเสร็จแล้ว: ตอบกลับข้อความนั้นแทน
     let onReply: (ChatQuote) -> Void
     let onSaved: @MainActor () async -> Void
+    /// ลูกค้าขอของเพิ่ม: ไปหน้าส่ง QR พร้อมข้อความนี้ · nil = ออเดอร์นี้เก็บเงินเพิ่มไม่ได้
+    var onCharge: ((String) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @State private var data: OrderNotes?
@@ -65,6 +67,8 @@ struct OrderNoteSheet: View {
     private var path: String { "/orders/\(orderId)/notes" }
     private var said: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var noteId: String? { if case .note(let id) = start { return id } else { return nil } }
+    /// ข้อความขอเพิ่มของ: ให้เลือกว่าใส่ฟรีหรือเก็บเงินเพิ่ม
+    private var asksMore: Bool { if case .message(let q) = start { return onCharge != nil && q.body.contains("เพิ่ม") } else { return false } }
     private var note: OrderNotes.Note? { data?.notes.first { $0.id == noteId } }
 
     var body: some View {
@@ -128,8 +132,24 @@ struct OrderNoteSheet: View {
                 .padding(.horizontal, 14).frame(minHeight: 48).background(Theme.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityLabel("หมายเหตุถึงครัว")
                 .onChange(of: text) { _, v in if v.count > Self.max { text = String(v.prefix(Self.max)) } }
-            Text("หมายเหตุไม่เปลี่ยนราคา").hint()
+            Text(asksMore ? "หมายเหตุไม่เปลี่ยนราคา ของที่คิดเงินเพิ่ม ให้ส่ง QR เก็บเงินเพิ่มแทน" : "หมายเหตุไม่เปลี่ยนราคา").hint()
         }
+        if asksMore { freeOrCharge } else { saveButton }
+    }
+
+    private var freeOrCharge: some View {
+        HStack(spacing: 8) {
+            soft("ใส่ฟรี") { save("POST", path, ["item_id": item, "body": said], "ใส่ในออเดอร์แล้ว") }.disabled(said.isEmpty)
+            Button("เก็บเงินเพิ่ม") {
+                dismiss()
+                onCharge?(said)
+            }
+            .buttonStyle(PrimaryButtonStyle(height: 50))
+            .disabled(busy)
+        }
+    }
+
+    private var saveButton: some View {
         Button(note == nil ? "ใส่ในออเดอร์" : "บันทึก") {
             if let note { save("PATCH", "\(path)/\(note.id)", ["body": said], "ใส่ในออเดอร์แล้ว") } else { save("POST", path, ["item_id": item, "body": said], "ใส่ในออเดอร์แล้ว") }
         }

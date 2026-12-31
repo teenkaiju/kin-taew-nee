@@ -27,6 +27,7 @@ export type ArchivedExtra = {
   note: string | null;
   amount: number;
   status: string;
+  asked_by?: string;
   slip_key: null;
   slip_uploaded_at: number | null;
   created_at: number;

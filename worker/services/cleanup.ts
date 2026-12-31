@@ -215,7 +215,8 @@ export async function deleteOldFiles(env: Env, t: number, limit = 300) {
     ["orders:rest", `SELECT id, rest_slip_key AS slip_key FROM orders o WHERE rest_slip_key IS NOT NULL AND slip_key IS NULL LIMIT ?2 + 0 * ?1`],
     [
       "order_extras",
-      `SELECT id, slip_key FROM order_extras WHERE slip_key IS NOT NULL AND updated_at < ?1 AND status IN ('paid','rejected','cancelled') LIMIT ?2`,
+      `SELECT id, slip_key FROM order_extras WHERE slip_key IS NOT NULL AND updated_at < ?1 AND (status IN ('paid','rejected','cancelled')
+         OR (status = 'accepted' AND EXISTS (SELECT 1 FROM orders o WHERE o.id = order_id AND o.status IN ('completed','cancelled','rejected')))) LIMIT ?2`,
     ],
     ["refunds", `SELECT id, slip_key FROM refunds WHERE slip_key IS NOT NULL AND updated_at < ?1 AND status = 'done' LIMIT ?2`],
     ["token_topups", `SELECT id, slip_key FROM token_topups WHERE slip_key IS NOT NULL AND created_at < ?1 AND status IN ('rejected','cancelled') LIMIT ?2`],

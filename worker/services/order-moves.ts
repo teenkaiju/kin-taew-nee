@@ -8,7 +8,7 @@ import { newId } from "./auth.ts";
 import { chargeAdOrder } from "./ads.ts";
 import { countCleanOrder, CUSTOMER_CAN_COMPLETE, NEXT_STATUS, orderStillIn, statusIn, unpaidCaseSql } from "./orders.ts";
 import { bumpQueue, QUEUE_LAST } from "./queue.ts";
-import { extrasPaid, refundDue } from "./refund-due.ts";
+import { openRefund, refundDue } from "./refund-due.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
 
 /** ร้านแจ้งผิดบ่อยเท่านี้ = ไม่ตั้งธงลูกค้าทันที รอแอดมินตรวจก่อน */
@@ -77,18 +77,6 @@ export async function reportNotPaid(env: Env, shop: Shop, o: Order, note: string
   return { opened: res[0]!.meta.changes > 0, closed: res.at(-1)!.results[0]?.status !== "open" };
 }
 
-/** เปิดเรื่องคืนเงิน (ร้านโอนคืนเอง เริ่มนับ 24 ชม. เมื่อลูกค้าส่งบัญชี) เฉพาะเมื่อออเดอร์ยังอยู่สถานะนี้ */
-const openRefund = (env: Env, o: Order, due: number, reason: string, t: number, still = orderStillIn(o.status)) =>
-  env.DB.prepare(`INSERT OR IGNORE INTO refunds (id, order_id, amount, reason, created_at, updated_at) SELECT ?, ?, ?, ?, ?, ? WHERE ${still}`).bind(
-    newId(),
-    o.id,
-    due,
-    reason,
-    t,
-    t,
-    o.id
-  );
-
 /** ร้านปฏิเสธหรือยกเลิก · notPaid = ไม่พบเงินเข้า (ไม่คืนเงิน เปิดเรื่องให้แอดมิน) · soldOut = เมนูที่ปิดขายไปพร้อมกัน */
 export async function rejectOrder(
   env: Env,
@@ -97,15 +85,14 @@ export async function rejectOrder(
   { reason, notPaid, soldOut }: { reason: string; notPaid: boolean; soldOut: string[] },
   t: number
 ): Promise<{ moved: boolean; disputeOpened: boolean }> {
-  // เงินออเดอร์ไม่เข้า แต่ส่วนเพิ่มที่ร้านยืนยันว่าเข้าแล้วต้องคืน
-  const due = notPaid ? await extrasPaid(env, o.id, ["paid"]) : await refundDue(env, o);
   // ทุกคำสั่งในชุดทำเมื่อออเดอร์ยังอยู่สถานะที่อ่านมาเท่านั้น · เปลี่ยนสถานะเป็นคำสั่งสุดท้าย
   // ไม่พบเงินเข้า: ทีมงานต้องยังไม่ได้ตัดสินว่าเงินเข้าด้วย
   const undecided = notPaid ? ` AND NOT ${moneyConfirmed}` : "";
   const still = `EXISTS (SELECT 1 FROM orders WHERE id = ? AND ${statusIn([o.status])}${undecided})`;
   const res = await env.DB.batch([
     ...(notPaid ? [caseStatement(env, shop, o, reason, t, still, [o.id]), ...flagStatements(env, shop, o, still, [o.id])] : []),
-    ...(due > 0 ? [openRefund(env, o, due, reason, t, still)] : []),
+    // ร้านโอนคืนเอง เริ่มนับ 24 ชม. เมื่อลูกค้าส่งบัญชี · เงินออเดอร์ไม่เข้า แต่ส่วนเพิ่มที่ร้านยืนยันว่าเข้าแล้วต้องคืน
+    ...openRefund(env, o, { reason, t, still, notPaid }),
     ...(soldOut.length
       ? [
           env.DB.prepare(`UPDATE menu_items SET available = 0 WHERE shop_id = ? AND id IN (${soldOut.map(() => "?").join(",")}) AND ${still}`).bind(
@@ -135,10 +122,11 @@ export async function cancelUnpaid(env: Env, o: Order, reason: string | null, t:
 
 /** ลูกค้ายกเลิกหลังแนบสลิป ก่อนร้านรับ: ร้านโอนคืนเต็ม · due = ยอดที่ต้องคืน (0 = ออเดอร์ฟรี) */
 export async function cancelPaid(env: Env, o: Order, reason: string | null, t: number): Promise<{ moved: boolean; due: number }> {
-  const due = await refundDue(env, o);
   const why = `ลูกค้ายกเลิกก่อนร้านรับ${reason ? `: ${reason}` : ""}`;
-  const res = await env.DB.batch([...(due > 0 ? [openRefund(env, o, due, why, t)] : []), cancelStatement(env, o, reason, t)]);
-  return { moved: res.at(-1)!.meta.changes > 0, due };
+  const res = await env.DB.batch([...openRefund(env, o, { reason: why, t, still: orderStillIn(o.status) }), cancelStatement(env, o, reason, t)]);
+  const moved = res.at(-1)!.meta.changes > 0;
+  // อ่านยอดหลังบันทึก: ส่วนเพิ่มที่จ่ายพร้อมกับที่ยกเลิกต้องอยู่ในข้อความที่บอกร้านด้วย
+  return { moved, due: moved ? await refundDue(env, o) : 0 };
 }
 
 /** ลูกค้ากดได้รับอาหารแล้ว: จบออเดอร์ และคิดค่าโฆษณาเหมือนตอนร้านกดจบ */

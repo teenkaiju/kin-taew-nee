@@ -550,6 +550,10 @@ struct ChatView: View {
         case "pickup": PickupCardBubble(meta: m.meta)
         case "problem": ProblemCardBubble(message: m)
         case "swap": SwapCardBubble(meta: m.meta, orderStatus: info?.status ?? "", busy: swapping) { yes in Task { await answerSwap(m.id, yes) } }
+        case "charge":
+            if let ex = extras.first(where: { $0.id == m.meta?.extraId }) {
+                ChargeCardBubble(orderId: orderId, extra: ex, shopName: shopName) { await load() }
+            } else { textBubble(m) }
         case "extra":
             if let ex = extras.first(where: { $0.id == m.meta?.extraId }) {
                 ExtraCardBubble(extra: ex, mine: m.mine) { action in

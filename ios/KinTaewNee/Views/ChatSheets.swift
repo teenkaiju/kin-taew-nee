@@ -251,8 +251,6 @@ struct PayExtraSheet: View {
     /// ออเดอร์จบแล้ว: ไม่มี QR ให้จ่าย มีแต่แนบสลิปของที่โอนไปแล้ว
     private var late: Bool { extra.canSlip == true }
 
-    private struct QRResponse: Decodable { let payload: String; let amount: Int; let promptpayName: String? }
-
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -314,25 +312,20 @@ struct PayExtraSheet: View {
 
     private func loadQR() async {
         do {
-            let r = try await APIClient.shared.get("/orders/\(orderId)/extras/\(extra.id)/qr", as: QRResponse.self)
-            name = r.promptpayName
-            qr = PayQR.image(r.payload)
+            let r = try await PayQR.load(orderId, extra.id)
+            name = r.name
+            qr = r.image
         } catch {
             self.error = error.localizedDescription
         }
     }
 
-    /// บันทึก QR ลงคลังรูป (ขอสิทธิ์แบบเพิ่มรูปอย่างเดียว ไม่อ่านรูปอื่นในเครื่อง)
     private func saveQR() async {
         guard let qr else { return }
-        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard status == .authorized || status == .limited else { photoDenied = true; return }
-        do {
-            try await PHPhotoLibrary.shared().performChanges { _ = PHAssetChangeRequest.creationRequestForAsset(from: qr) }
-            saved = true
-            photoDenied = false
-        } catch {
-            self.error = "บันทึกรูปไม่สำเร็จ ลองแคปหน้าจอแทน"
+        switch await PayQR.save(qr) {
+        case .saved: (saved, photoDenied) = (true, false)
+        case .denied: photoDenied = true
+        case .failed: error = "บันทึกรูปไม่สำเร็จ ลองแคปหน้าจอแทน"
         }
     }
 
@@ -341,14 +334,7 @@ struct PayExtraSheet: View {
         busy = "กำลังอ่านสลิป…"
         defer { busy = nil; pick = nil }
         do {
-            guard let raw = try await item.loadTransferable(type: Data.self), let image = UIImage(data: raw) else {
-                throw APIError(status: 0, message: "เปิดรูปไม่ได้", code: nil, needs: false)
-            }
-            guard let code = SlipReader.readQR(image) else {
-                throw APIError(status: 0, message: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)", code: nil, needs: false)
-            }
-            busy = "กำลังส่งสลิป…"
-            try await APIClient.shared.uploadSlip(path: "/orders/\(orderId)/extras/\(extra.id)/slip", image: ImageEncoder.slip(image), qr: code)
+            try await ExtraSlip.send(item, orderId, extra.id) { busy = "กำลังส่งสลิป…" }
             onDone()
             dismiss()
         } catch {
@@ -357,8 +343,42 @@ struct PayExtraSheet: View {
     }
 }
 
+/// แนบสลิปของส่วนเพิ่ม: อ่าน QR บนสลิปในเครื่องก่อนส่ง · sending = อ่านผ่านแล้ว กำลังส่ง
+enum ExtraSlip {
+    @MainActor
+    static func send(_ item: PhotosPickerItem, _ orderId: String, _ extraId: String, sending: () -> Void) async throws {
+        guard let raw = try await item.loadTransferable(type: Data.self), let image = UIImage(data: raw) else {
+            throw APIError(status: 0, message: "เปิดรูปไม่ได้", code: nil, needs: false)
+        }
+        guard let code = SlipReader.readQR(image) else {
+            throw APIError(status: 0, message: "อ่าน QR บนสลิปไม่ได้ ใช้รูปสลิปเต็มที่บันทึกจากแอปธนาคาร (ไม่ครอป ไม่ถ่ายจากจอ)", code: nil, needs: false)
+        }
+        sending()
+        try await APIClient.shared.uploadSlip(path: "/orders/\(orderId)/extras/\(extraId)/slip", image: ImageEncoder.slip(image), qr: code)
+    }
+}
+
 /// วาด QR พร้อมเพย์จากข้อความที่เซิร์ฟเวอร์ส่งมา (ส่วนเพิ่มในแชท และส่วนที่โอนขาด)
 enum PayQR {
+    private struct Response: Decodable { let payload: String; let promptpayName: String? }
+    enum Saved { case saved, denied, failed }
+
+    /// QR ยอดส่วนเพิ่ม เข้าพร้อมเพย์ปัจจุบันของร้าน
+    static func load(_ orderId: String, _ extraId: String) async throws -> (image: UIImage?, name: String?) {
+        let r = try await APIClient.shared.get("/orders/\(orderId)/extras/\(extraId)/qr", as: Response.self)
+        return (image(r.payload), r.promptpayName)
+    }
+
+    /// บันทึก QR ลงคลังรูป (ขอสิทธิ์แบบเพิ่มรูปอย่างเดียว ไม่อ่านรูปอื่นในเครื่อง)
+    static func save(_ qr: UIImage) async -> Saved {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else { return .denied }
+        do {
+            try await PHPhotoLibrary.shared().performChanges { _ = PHAssetChangeRequest.creationRequestForAsset(from: qr) }
+            return .saved
+        } catch { return .failed }
+    }
+
     static func image(_ text: String) -> UIImage? {
         let f = CIFilter.qrCodeGenerator()
         f.message = Data(text.utf8)
