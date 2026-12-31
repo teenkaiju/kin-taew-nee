@@ -1,5 +1,5 @@
 import { waitText } from "@/lib/duration.ts";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, baht, METHOD_TH, STATUS_TH, timeTH } from "@/lib/api.ts";
 import { BOARD_MS, fetchRecent, last } from "@/lib/recent.ts";
 import { ErrorBox, Loading } from "@/components/ui.tsx";
@@ -17,9 +17,13 @@ import { t } from "@/lib/i18n.ts";
 import { AdminRoom, GrantBox, useSupport } from "./SupportPage.tsx";
 import { BackIcon, Glyph } from "@/features/shop/icons.tsx";
 import { initialOf } from "@/lib/initial.ts";
+import { BOARD_EVENT } from "@/features/shop/components/WalkinPanel.tsx";
+import { UndoInRoom } from "@/features/shop/components/UndoBar.tsx";
+import { hold, stepBody, useUndo } from "@/features/shop/undo.ts";
 import { LastLine, type LastMsg } from "@/components/ChatBits.tsx";
 import { AskRoom, type AskData } from "@/components/AskRoom.tsx";
 import { CustomerActions } from "@/features/shop/components/CustomerActions.tsx";
+import { noteText } from "@/lib/order-notes.ts";
 
 /** ลูกค้าถามก่อนสั่ง: ไม่มีออเดอร์ เห็นแค่ชื่อเล่น */
 type Ask = { id: string; created_at: number; customer_name: string; last: (LastMsg & { at: number }) | null; unread: number };
@@ -80,9 +84,14 @@ function OrderPane({ o, next, busy, onBoard, onAdvance }: { o: ShopOrder; next?:
         {o.items.map((i, n) => (
           <li key={n}>
             {i.qty} × {i.name}
-            {(i.options_text || i.note) && <small>{[i.options_text, i.note].filter(Boolean).join(" · ")}</small>}
+            {(i.options_text || noteText(i)) && <small>{[i.options_text, noteText(i)].filter(Boolean).join(" · ")}</small>}
           </li>
         ))}
+        {!!o.shop_notes?.length && (
+          <li>
+            <small>{noteText(o)}</small>
+          </li>
+        )}
       </ul>
       <span className="sum">
         <span>{t("รวม")}</span>
@@ -160,6 +169,11 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
     load();
   }, [load]);
   useShopPolling(load, 8000);
+  const { held } = useUndo();
+  useEffect(() => {
+    window.addEventListener(BOARD_EVENT, load);
+    return () => window.removeEventListener(BOARD_EVENT, load);
+  }, [load]);
 
   // ข้อความล่าสุดอยู่บน เหมือนแอปแชททั่วไป (ไม่มีข้อความ = เวลาสั่ง) · ที่ต้องตอบมีแท็บของตัวเอง
   const lastAt = (o: ShopOrder) => o.chat_last?.at ?? o.created_at;
@@ -190,6 +204,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
   ];
   const onRoom = useCallback((r: ChatResp) => setRoom(r), []);
   useEffect(() => (setRoom(null), setAskData(null)), [open]);
+  const photosRef = useRef<(() => void) | null>(null);
   const next = cur ? NEXT_LABEL[cur.method]?.[cur.status] : undefined;
 
   const closed = () => {
@@ -201,7 +216,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
   async function advance(o: ShopOrder) {
     setBusy(true);
     try {
-      await api(`/shop/orders/${o.id}/advance`, { method: "POST" });
+      hold(o, await api(`/shop/orders/${o.id}/advance`, { method: "POST", json: stepBody(o.status) }));
       haptic("success");
       await load();
     } catch (e: any) {
@@ -313,7 +328,7 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
             </span>
           </span>
           {next && !roomy && (
-            <button type="button" className="kc-btn next" disabled={busy} onClick={() => advance(cur)}>
+            <button type="button" className={`kc-btn next${held.some((h) => h.order === cur.id) ? " soft" : ""}`} disabled={busy} onClick={() => advance(cur)}>
               {next}
             </button>
           )}
@@ -336,10 +351,19 @@ export default function ChatPage({ owner = true }: { owner?: boolean }) {
             name={cur.customer_name}
             owner={owner}
             chat={`/orders/${cur.id}/chat`}
+            onPhotos={() => photosRef.current?.()}
             onDeleted={closed}
           />
         </div>
-        <ChatPanel key={cur.id} orderId={cur.id} peerName={cur.customer_name} onSeen={() => markSeen(cur.id)} onData={onRoom} />
+        <ChatPanel
+          key={cur.id}
+          orderId={cur.id}
+          peerName={cur.customer_name}
+          onSeen={() => markSeen(cur.id)}
+          onData={onRoom}
+          photosRef={photosRef}
+          foot={<UndoInRoom order={cur.id} />}
+        />
       </>
     ) : null;
 

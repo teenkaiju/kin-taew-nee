@@ -194,6 +194,8 @@ test("คลังออเดอร์: ย้ายเฉพาะที่จ
     add(main, "order_items", { id: `${id}2`, order_id: id, menu_item_id: "m2", name: "ชาเย็น", price: 3000, qty: 1 });
   }
   const extra = { items: "[]", status: "paid", ...old };
+  add(main, "order_shop_notes", { id: "n1", order_id: "a", item_id: "a1", body: "ไม่ใส่หอม", created_at: old.created_at });
+  add(main, "order_shop_notes", { id: "n2", order_id: "a", body: "แยกน้ำ", created_at: old.created_at });
   add(main, "order_extras", { id: "e1", order_id: "a", amount: 2000, ...extra });
   add(main, "order_extras", { id: "e2", order_id: "slip", amount: 2000, slip_key: "slips/x", ...extra });
   add(main, "disputes", { id: "d", kind: "payment_not_received", order_id: "dis", customer_id: "cus", shop_id: "s1", status: "open", created_at: T });
@@ -212,6 +214,8 @@ test("คลังออเดอร์: ย้ายเฉพาะที่จ
   assert.deepEqual(await get(`/orders?q=${encodeURIComponent("ชาเย็น")}`), found);
   const after = await get("/orders/a");
   assert.deepEqual([after.items, after.extras_total, after.order], [one.items, 2000, one.order]);
+  // หมายเหตุที่ร้านใส่จากแชทย้ายไปด้วย
+  assert.deepEqual([after.items[0].shop_notes[0].body, after.shop_notes, n(main, "order_shop_notes")], ["ไม่ใส่หอม", [{ id: "n2", body: "แยกน้ำ" }], 0]);
 });
 
 test("คลังออเดอร์: ยอดในคลังไม่ตรง = ไม่ลบจากฐานหลัก", async () => {

@@ -195,13 +195,14 @@ extension OrderView {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(it.name).font(.noto(16, .body, .medium)).foregroundStyle(Theme.ink)
                         if let t = it.optionsText, !t.isEmpty { Text(t).font(.kFootnote).foregroundStyle(Theme.muted) }
-                        if let n = it.note, !n.isEmpty { Text(n).font(.noto(13, .footnote, .semibold)).foregroundStyle(Theme.brandDark) }
+                        if let n = it.noted { Text(n).font(.noto(13, .footnote, .semibold)).foregroundStyle(Theme.brandDark) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Text(baht(it.price * it.qty)).font(.kBody).foregroundStyle(Theme.ink)
                 }
                 .accessibilityElement(children: .combine)
             }
+            if let n = d.shopNotes.line { Text(n).font(.noto(13, .footnote, .semibold)).foregroundStyle(Theme.brandDark).frame(maxWidth: .infinity, alignment: .leading) }
             RowLine()
             if let extra = d.extrasTotal, extra > 0 {
                 HStack { Text("ขอเพิ่มเมนูในแชท"); Spacer(); Text("+\(baht(extra))") }.font(.kCallout).foregroundStyle(Theme.muted)

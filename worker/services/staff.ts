@@ -72,7 +72,7 @@ const RULES: Record<"front" | "delivery", Rule[]> = {
     ["GET", /^\/live\/ws$/],
     ["GET", /^\/orders$/],
     ["GET", /^\/orders\/done$/],
-    ["POST", /^\/orders\/[^/]+\/(confirm-payment|recheck-slip|advance|reject|assign|report-customer)$/],
+    ["POST", /^\/orders\/[^/]+\/(confirm-payment|recheck-slip|advance|undo|reject|assign|report-customer)$/],
     ["GET", /^\/asks\/[^/]+(\/ws)?$/],
     ["POST", /^\/asks\/[^/]+\/(messages|report)$/],
     ["POST", /^\/walkins$/],
@@ -93,7 +93,7 @@ const RULES: Record<"front" | "delivery", Rule[]> = {
     ["POST", /^\/duty$/],
     ["GET", /^\/inbox$/],
     ["PUT", /^\/inbox\/prefs$/],
-    ["POST", /^\/deliveries\/[^/]+\/(out|here|done|photo)$/],
+    ["POST", /^\/deliveries\/[^/]+\/(out|here|done|photo|undo)$/],
   ],
 };
 

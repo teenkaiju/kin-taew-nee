@@ -3,12 +3,17 @@ import { timeTH } from "@/lib/api.ts";
 import { haptic } from "@/lib/haptics.ts";
 import { useDraft, useOutbox } from "@/lib/outbox.ts";
 import { locale, t } from "@/lib/i18n.ts";
-import { dayLabel, Receipt, receiptMarks, sameGroup, TypingDots } from "@/components/ChatBits.tsx";
-import { ChatInput, PendingNote, Rich, SendButton, useStick } from "@/components/ChatRoomParts.tsx";
+import { TypingDots } from "@/components/ChatBits.tsx";
+import { ChatInput, PendingNote, pendingSticker, SendButton, useStick } from "@/components/ChatRoomParts.tsx";
+import { QuoteBox, type Quote } from "@/components/ChatReply.tsx";
+import { SupportRows } from "@/components/SupportRows.tsx";
+import { Sticker, useStickers } from "@/components/Stickers.tsx";
+import { stickerText, type StickerCode } from "../../shared/stickers.ts";
+import { pendingMid, quoteOf, useMessageActions } from "@/components/useMessageActions.tsx";
 import type { LiveRoom } from "@/lib/chat-socket.ts";
 import type { HelpTopic } from "../../shared/help-topics.ts";
-import { ChatPhoto } from "./PhotoViewer.tsx";
-import { CASE_KINDS, CaseCard, ClosedChat, HelpMenu, RateCase, type CaseInfo } from "./CaseHelp.tsx";
+import { PhotoNote, PhotoRow, useChatPhotos, waiting, type Pic } from "./ChatPhotos.tsx";
+import { ClosedChat, HelpMenu, RateCase, type CaseInfo } from "./CaseHelp.tsx";
 
 export type SupportMsg = {
   id: string;
@@ -19,6 +24,8 @@ export type SupportMsg = {
   meta?: any;
   created_at: number;
   mine: boolean;
+  reply?: Quote;
+  sticker?: string;
 };
 export type HelpGrant = { id: string; status: "requested" | "granted"; requested_at: number; expires_at: number | null } | null;
 export type HelpEdit = { id: string; area: string; summary: string; created_at: number; admin_name: string };
@@ -105,7 +112,6 @@ export function SupportThread({
   grantCard,
   onOpenCard,
   onCalled,
-  photoNote,
 }: {
   title: string;
   sub?: string;
@@ -124,18 +130,17 @@ export function SupportThread({
   /** ที่อยู่ของรูป (ต่อด้วยรหัสข้อความ) */
   photoPath?: string;
   /** แผง ＋ (ห้องแอดมินของร้าน) · photo = ส่งรูปผ่านกล่องรอส่ง */
-  panel?: (topic: string | undefined, done: () => void, fail: (m: string | null) => void, photo: (file: File) => void) => ReactNode;
+  panel?: (topic: string | undefined, done: () => void, fail: (m: string | null) => void, photo: (input: HTMLInputElement) => void) => ReactNode;
   /** ยกเลิกข้อความของเรา (แอดมิน · ภายใน 24 ชม.) */
   onUnsend?: (m: SupportMsg) => void;
   /** ปุ่มเครื่องมือในแถวเดียวกับช่องพิมพ์ (แอดมิน) */
-  tools?: (photo: (file: File) => void, write: (text: string) => void) => ReactNode;
+  tools?: (photo: (input: HTMLInputElement) => void, write: (text: string) => void) => ReactNode;
   /** การ์ดขอสิทธิ์ช่วยตั้งค่า: ร้านกดตอบ แอดมินดูสถานะ */
   grantCard?: (g: GrantMeta) => ReactNode;
   /** กดการ์ดออเดอร์หรือคำขอช่วยตั้งค่าเพื่อดูรายละเอียด (แอดมิน) */
   onOpenCard?: (m: SupportMsg) => void;
   /** แอดมิน: โทรกลับร้านแล้ว */
   onCalled?: (m: SupportMsg) => void;
-  photoNote?: string;
   /** เวลาที่อีกฝั่งเปิดอ่านล่าสุด · ไม่ส่งมา = ไม่บอกสถานะอ่าน */
   peerSeen?: number;
   /** สายสดของห้อง: อีกฝั่งกำลังพิมพ์ และบอกว่าเรากำลังพิมพ์ */
@@ -162,11 +167,25 @@ export function SupportThread({
     ...loaded,
     ...live.fresh
       .filter((f) => !loaded.some((m) => m.id === f.id))
-      .map((f) => ({ id: f.id, body: f.body, created_at: f.created_at, sender: f.from, author_name: null, kind: "text", mine: f.from === side })),
+      .map((f) => {
+        const old = loaded.find((m) => m.id === f.reply_to);
+        const reply = old && quoteOf(old);
+        return {
+          id: f.id,
+          body: f.body,
+          created_at: f.created_at,
+          sender: f.from,
+          author_name: null,
+          kind: f.sticker ? "sticker" : "text",
+          sticker: f.sticker,
+          mine: f.from === side,
+          reply,
+        };
+      }),
   ];
   const out = useOutbox(sendPath, (m) => {
     haptic("success");
-    if (!m.photo) live.add({ id: m.id, body: m.body, created_at: m.created_at, from: side });
+    if (!m.photo) live.add({ id: m.id, body: m.body, created_at: m.created_at, from: side, reply_to: m.reply_to, sticker: m.sticker });
     live.sent();
     onSent();
   });
@@ -182,113 +201,113 @@ export function SupportThread({
     if (asking && el && helpRef.current) el.scrollTo({ top: helpRef.current.offsetTop - el.offsetTop - 8 });
   }, [messages?.length, asking]);
 
+  const who = (q: Quote) => (q.mine ? t("คุณ") : q.author_name || title);
+  // แอดมินยกเลิกข้อความและรูปของทีมได้ภายใน 24 ชม. (การ์ดยกเลิกไม่ได้)
+  const canUndo = (m: SupportMsg) => !!onUnsend && m.mine && ["text", "image", "sticker"].includes(m.kind ?? "text");
+  const actions = useMessageActions({
+    messages: (messages ?? []).filter((m) => m.sender !== "system").map((m) => (canUndo(m) ? { ...m, unsend_until: m.created_at + 86400 } : m)),
+    pending,
+    drop: out.drop,
+    who,
+    open: !asking,
+    onUnsend,
+  });
+
   function send() {
     const body = text.trim();
     if (!body) return;
     setError(null);
     setText("");
-    out.send(body, topic ? { topic } : undefined);
+    say(body);
     stick.toEnd();
   }
+  /** ข้อความเข้าคิวส่ง พร้อมหัวข้อเคสและข้อความที่ตอบ */
+  function say(body: string, sticker?: StickerCode) {
+    const to = actions.take();
+    const json = { ...(topic ? { topic } : {}), ...(to ? { reply_to: to } : {}), ...(sticker ? { kind: "sticker", sticker } : {}) };
+    out.send(body, Object.keys(json).length ? json : undefined);
+  }
+  const stickers = useStickers(
+    (code) => {
+      setError(null);
+      say(stickerText(code), code);
+      stick.toEnd();
+    },
+    () => setPlus(false)
+  );
   const write = (v: string) => {
     setText(v);
     setPlus(false);
     setTimeout(() => inputRef.current?.focus(), 50);
   };
-  const photo = (file: File) => {
+  const sendPhotos = (files: File[], body = "") => {
+    const json = topic ? { topic } : undefined;
     setError(null);
     setPlus(false);
-    out.sendPhoto(file, topic ? { topic } : undefined);
+    for (const f of files) out.sendPhoto(f, json);
+    if (body) say(body);
     stick.toEnd();
   };
+  const picOf = (m: SupportMsg): Pic => ({
+    id: m.id,
+    src: `${photoPath}/${m.id}`,
+    who: m.mine ? t("คุณ") : m.author_name || title,
+    at: m.created_at,
+    w: m.meta?.w,
+    h: m.meta?.h,
+  });
+  const photos = useChatPhotos(photoPath ? (messages ?? []).filter((m) => m.kind === "image").map(picOf) : [], sendPhotos, actions.photo);
+  /** ถ่ายรูป = ส่งเลย · เลือกจากเครื่อง = ดูก่อนส่ง */
+  const photo = (input: HTMLInputElement) => {
+    if (!input.hasAttribute("capture")) return photos.pick(input);
+    const file = input.files?.[0];
+    input.value = "";
+    if (file) sendPhotos([file]);
+  };
 
-  const said = (messages ?? []).filter((m) => m.sender !== "system");
-  const marks = receiptMarks(peerSeen === undefined ? [] : said, (m) => peerSeen! >= m.created_at);
-  const mark = (m: SupportMsg) => (m.mine ? marks.get(said.indexOf(m)) : undefined);
-  /** ข้อความถัดไปของคนเดียวกันในนาทีเดียวกัน: เวลาขึ้นที่ตัวท้ายตัวเดียว */
-  const joined = (m: SupportMsg, next?: SupportMsg) =>
-    next?.sender !== "system" && sameGroup(m, next) && m.author_name === next?.author_name && mark(m) === undefined;
-  let day = "";
+  const firstText = pending.findIndex((p) => !p.file);
+  const sending = pending.slice(0, firstText < 0 ? pending.length : firstText);
 
   return (
-    <section className="chat" aria-label={title}>
+    <section ref={actions.root} className="chat" aria-label={title}>
       <div className="stack" style={{ gap: 0 }}>
         <strong>{title}</strong>
         {sub && <span className="small muted">{sub}</span>}
       </div>
-      <div className="chat-list" ref={stick.ref} role="log" aria-live="polite">
+      <div className="chat-list" ref={stick.ref} role="log" aria-live="polite" {...actions.bind}>
         {messages === null && <div className="small muted">{t("กำลังโหลด…")}</div>}
         {messages?.length === 0 && !asking && !pending.length && <div className="small muted chat-empty">{t("ยังไม่มีข้อความ")}</div>}
-        {messages?.flatMap((m, i) => {
-          const d = new Date(m.created_at * 1000).toDateString();
-          const first = d !== day;
-          day = d;
-          const before = messages[i - 1];
-          const follows = !first && !!before && before.sender !== "system" && joined(before, m);
-          const line =
-            m.kind === "grant" && m.meta && grantCard ? (
-              <div key={m.id} className="kc-msg wide">
-                {grantCard(m.meta)}
-                <span className="kc-meta">{timeTH(m.created_at)}</span>
-              </div>
-            ) : m.meta && CASE_KINDS.includes(m.kind ?? "") ? (
-              <div key={m.id} className={`kc-msg wide${m.mine ? " mine" : ""}`}>
-                <CaseCard
-                  kind={m.kind}
-                  meta={m.meta}
-                  onOpen={onOpenCard && (m.kind === "order" || m.kind === "setup") ? () => onOpenCard(m) : undefined}
-                  onCalled={onCalled ? () => onCalled(m) : undefined}
-                />
-                <span className="kc-meta">
-                  {!m.mine && m.author_name ? `${m.author_name} · ` : ""}
-                  {timeTH(m.created_at)}
-                  {mark(m) !== undefined && <Receipt read={mark(m)!} />}
-                </span>
-              </div>
-            ) : m.sender === "system" ? (
-              <div key={m.id} className="small muted" style={{ alignSelf: "center", textAlign: "center" }}>
-                {t(m.body)} · {timeTH(m.created_at)}
-              </div>
-            ) : (
-              <div key={m.id} className={`bubble ${m.mine ? "mine" : ""}${m.kind === "unsent" ? " unsent" : ""}${joined(m, messages[i + 1]) ? " joined" : ""}`}>
-                {onUnsend && m.mine && m.kind !== "unsent" && Date.now() / 1000 - m.created_at < 86400 && (
-                  <button type="button" className="bubble-undo" onClick={() => onUnsend(m)}>
-                    {t("ยกเลิกข้อความ")}
-                  </button>
-                )}
-                {!m.mine && m.author_name && !follows && (
-                  <span className="small" style={{ fontWeight: 600 }}>
-                    {m.author_name}
-                  </span>
-                )}
-                {m.kind === "image" && photoPath ? (
-                  <ChatPhoto src={`${photoPath}/${m.id}`} at={m.created_at} title={m.mine ? t("คุณ") : m.author_name || title} note={photoNote} />
-                ) : (
-                  <span>{m.kind === "unsent" ? t(m.body) : <Rich text={m.body} />}</span>
-                )}
-                {!joined(m, messages[i + 1]) && (
-                  <time className="small">
-                    {timeTH(m.created_at)}
-                    {mark(m) !== undefined && <Receipt read={mark(m)!} />}
-                  </time>
-                )}
-              </div>
-            );
-          return first
-            ? [
-                <div key={`d-${d}`} className="kc-day">
-                  {dayLabel(m.created_at)}
-                </div>,
-                line,
-              ]
-            : [line];
-        })}
-        {pending.map((p, i) => (
-          <div key={p.key} className={`bubble-wait${p.state === "failed" ? " failed" : ""}`}>
-            <div className="bubble mine">{p.preview ? <img src={p.preview} alt={t("รูปที่กำลังส่ง")} /> : <span>{p.body}</span>}</div>
-            <PendingNote item={p} next={pending[i + 1]} onRetry={out.retry} onDrop={out.drop} onEdit={write} />
+        {messages && (
+          <SupportRows
+            messages={messages}
+            peerSeen={peerSeen}
+            photos={!!photoPath}
+            picOf={picOf}
+            onPhoto={photos.open}
+            who={who}
+            grantCard={grantCard}
+            onOpenCard={onOpenCard}
+            onCalled={onCalled}
+          />
+        )}
+        {sending.length > 0 && (
+          <div className="kc-msg mine">
+            <PhotoRow pics={sending.map(waiting)} onOpen={photos.open} onRetry={out.retry} />
+            <PhotoNote items={sending} onDrop={out.drop} />
           </div>
-        ))}
+        )}
+        {pending.slice(sending.length).map((p, i, rest) => {
+          const code = pendingSticker(p);
+          return (
+            <div key={p.key} className={`bubble-wait${p.state === "failed" ? " failed" : ""}`} data-mid={pendingMid(p)}>
+              <div className={`bubble mine${code ? " bare" : ""}`}>
+                {actions.quoteFor(p) && <QuoteBox q={actions.quoteFor(p)!} who={who(actions.quoteFor(p)!)} />}
+                {p.preview ? <PhotoRow pics={[waiting(p)]} onOpen={photos.open} onRetry={out.retry} /> : code ? <Sticker code={code} /> : <span>{p.body}</span>}
+              </div>
+              <PendingNote item={p} next={rest[i + 1]} onRetry={out.retry} onDrop={out.drop} onEdit={(v) => (write(v), actions.again(p))} />
+            </div>
+          );
+        })}
         {live.peerTyping && <TypingDots name={title} />}
         {(asking || (caseInfo && !caseInfo.open && ratePath)) && (
           <div className="ch-wrap" ref={helpRef}>
@@ -326,6 +345,7 @@ export function SupportThread({
               setError,
               photo
             )}
+          {actions.bar}
           <form
             className="chat-form"
             onSubmit={(e) => {
@@ -340,7 +360,7 @@ export function SupportThread({
                 className={`kc-round${plus ? " on" : ""}`}
                 aria-expanded={plus}
                 aria-label={plus ? t("ปิดเมนู") : t("เปิดเมนู ส่งรูป ออเดอร์ หรือขอให้โทรกลับ")}
-                onClick={() => setPlus(!plus)}
+                onClick={() => (stickers.close(), setPlus(!plus))}
               >
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <path d="M12 5v14M5 12h14" />
@@ -358,11 +378,16 @@ export function SupportThread({
               }}
               placeholder={placeholder}
               label={placeholder}
+              onFocus={stickers.close}
+              tail={stickers.button}
             />
             <SendButton disabled={!text.trim()} />
           </form>
+          {stickers.panel}
         </>
       )}
+      {photos.layer}
+      {actions.layer}
     </section>
   );
 }
