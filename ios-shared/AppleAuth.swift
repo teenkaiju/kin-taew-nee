@@ -3,7 +3,7 @@ import CryptoKit
 import Security
 import SwiftUI
 
-// Sign in with Apple · ไฟล์เดียวกันในแอปลูกค้าและแอปร้านค้า
+// Sign in with Apple · ใช้ร่วมกันทั้งแอปลูกค้าและแอปร้านค้า
 
 /// แอปที่ติดตั้งอยู่ใช้ Sign in with Apple ได้ไหม
 /// ลงจาก Xcode ด้วยทีมฟรี = ไม่มีสิทธิ์นี้ในไฟล์เซ็นแอป กดแล้วพังทุกครั้ง จึงไม่โชว์ปุ่ม · App Store / TestFlight ไม่มีไฟล์นี้ในแอป = มีสิทธิ์จาก Release.entitlements

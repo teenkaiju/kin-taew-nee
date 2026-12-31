@@ -21,6 +21,7 @@ kin-taew-nee/
 │  ├─ lib/                   ฟังก์ชันล้วน ไม่แตะ DB ทดสอบง่าย (QR พร้อมเพย์, QR สลิป, ค่าส่ง …)
 │  └─ types.ts               ชนิดข้อมูลแถวใน DB + Env
 ├─ shared/                   โค้ดที่ใช้ทั้ง worker และหน้าเว็บ (ตัวเลือกเมนู, หมวดอาหาร, ระยะทาง)
+├─ ios-shared/               โค้ด Swift ที่แอปลูกค้า (ios/) และแอปร้าน (ios-shop/) ใช้ร่วมกัน: เข้าสู่ระบบ ชิ้นส่วนห้องแชท คิวส่งแชท Keychain
 ├─ migrations/               schema ของ D1 (เพิ่มไฟล์ใหม่เท่านั้น ห้ามแก้ไฟล์เก่า)
 ├─ scripts/db/               SQL สำหรับข้อมูลตัวอย่าง
 ├─ tests/unit/               unit test ของ worker/lib และ shared

@@ -840,7 +840,7 @@ struct ChatView: View {
         quickNow = r.quickNow ?? []
     }
 
-    /// ส่งข้อความพิมพ์/ข้อความด่วน: ขึ้นในห้องทันที เน็ตหลุดหรือออกจากห้องก็ส่งให้เอง (Store/Outbox.swift)
+    /// ส่งข้อความพิมพ์/ข้อความด่วน: ขึ้นในห้องทันที เน็ตหลุดหรือออกจากห้องก็ส่งให้เอง (ios-shared/Outbox.swift)
     private func sendText(_ body: String) {
         error = nil
         withAnimation { showAttach = false }

@@ -22,20 +22,20 @@ print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k
 xcrun simctl boot "$DEVICE" 2> /dev/null
 xcrun simctl bootstatus "$DEVICE" -b > /dev/null
 START=$(date '+%Y-%m-%d %H:%M:%S')
-TEST_RUNNER_SHOTS="$OUT" xcodebuild -project ios-shop/KinTaewNeeShop.xcodeproj -scheme KinTaewNeeShop -destination "id=$DEVICE" \
-  -derivedDataPath ios-shop/build CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- -only-testing:KinTaewNeeShopUITests/PhoneTests test-without-building > phone.log 2>&1
+TEST_RUNNER_SHOTS="$OUT" bash scripts/ios-test.sh phone.log ios-shop KinTaewNeeShop "$DEVICE" PhoneTests
 CODE=$?
-grep -E "error:|^Test Case.*(passed|failed)" phone.log | sort -u | head -60
-[ $CODE = 0 ] || tail -20 phone.log
 scripts/ci-shop-verify.sh rush || CODE=1
 # เสียง: ออเดอร์ใหม่ต้องดังซ้ำตอนหน้าออเดอร์ใหม่ค้างอยู่ และกดรับแล้วมีเสียงสำเร็จ
 xcrun simctl spawn "$DEVICE" log show --start "$START" --style compact --predicate 'eventMessage CONTAINS "CHIME "' 2> /dev/null | grep -oE "CHIME [a-z_]+ [a-z]+" | sort | uniq -c > chime.log
 cat chime.log
 for s in sound_new_order sound_done; do grep -q "$s playing" chime.log || { echo "::error::ไม่ได้ยินเสียง $s"; CODE=1; }; done
+# ไม่ผ่าน: บอกว่าปุ่มไหนถูกปฏิเสธเพราะอะไร และหลังบ้านจำลองพังตรงไหน
+if [ $CODE != 0 ]; then
+  xcrun simctl spawn "$DEVICE" log show --start "$START" --style compact --predicate 'eventMessage CONTAINS "KTN-FAIL"' 2> /dev/null | grep "KTN-FAIL" | cut -c1-400 | tail -20
+  grep -nE "rror| 5[0-9]{2} " backend.log 2> /dev/null | tail -30 || true
+fi
 # เลือกสมัครร้าน/เป็นพนักงานก่อนเข้าสู่ระบบ: ใช้บัญชีที่ไม่อยู่ในร้านไหน (เอา shop5 ออกจากร้านชั่วคราว)
 sql --command "UPDATE shop_staff SET removed_at = unixepoch() WHERE id = 'ci-st2'"
-TEST_RUNNER_SHOTS="$OUT" xcodebuild -project ios-shop/KinTaewNeeShop.xcodeproj -scheme KinTaewNeeShop -destination "id=$DEVICE" \
-  -derivedDataPath ios-shop/build CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- -only-testing:KinTaewNeeShopUITests/EntryTests test-without-building > entry.log 2>&1 || { CODE=1; tail -20 entry.log; }
-grep -E "error:|^Test Case.*(passed|failed)" entry.log | sort -u | head -20
+TEST_RUNNER_SHOTS="$OUT" bash scripts/ios-test.sh entry.log ios-shop KinTaewNeeShop "$DEVICE" EntryTests || CODE=1
 sql --command "UPDATE shop_staff SET removed_at = NULL WHERE id = 'ci-st2'"
 exit $CODE

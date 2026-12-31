@@ -1,10 +1,8 @@
 import SwiftUI
 
 // ชิ้นส่วนหน้าเข้าสู่ระบบชุดใหม่ (แบบใน docs/design/login) · ชื่อตรงกับเว็บ AuthKit.tsx และ Android AuthKit.kt
-// ไฟล์นี้เหมือนกันทั้งแอปลูกค้าและร้านค้า ต่างแค่บรรทัด authShop · แก้ที่หนึ่งต้องแก้อีกที่
+// ใช้ร่วมกันสองแอป · ส่วนที่ต่างดูจาก authShop ใน AppKind.swift ของแต่ละแอป
 // แต่ละหน้าเขียนแค่: AuthStage ครอบ → AuthHead → ช่องกรอก → ปุ่ม AuthButton แล้วต่อ API
-
-let authShop = true
 
 private enum Ink {
     static let ground = Color(hex: authShop ? 0x7C2D12 : 0xC2410C)

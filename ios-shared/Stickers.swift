@@ -1,6 +1,6 @@
 import SwiftUI
 
-// สติกเกอร์ปิ่นโตในแชท ใช้ทุกห้อง (#216 · docs/CHAT-UI.md ข้อ 9) · รูปอยู่ในแอป (Assets.xcassets/Stickers) · คู่กับ Stickers.tsx บนเว็บ (ไฟล์นี้เหมือนกันทั้งแอปลูกค้าและแอปร้าน)
+// สติกเกอร์ปิ่นโตในแชท ใช้ทุกห้อง (#216 · docs/CHAT-UI.md ข้อ 9) · รูปอยู่ในแอป (Assets.xcassets/Stickers) · คู่กับ Stickers.tsx บนเว็บ (ใช้ร่วมกันทั้งแอปลูกค้าและแอปร้าน)
 
 /// รหัสและชื่อตรงกับ shared/stickers.ts
 enum Sticker: String, CaseIterable, Identifiable {

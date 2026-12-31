@@ -5,6 +5,7 @@ on:
     paths-ignore:
       - "ios/**"
       - "ios-shop/**"
+      - "ios-shared/**"
       - "android-native/**"
       - "android-shop-native/**"
       - "docs/**"

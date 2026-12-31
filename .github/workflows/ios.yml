@@ -7,6 +7,8 @@ on:
   pull_request:
     paths:
       - "ios/**"
+      - "ios-shared/**"
+      - "scripts/ios-test.sh"
       - "scripts/db/seed-ci-customer.sql"
       - "scripts/db/seed-ci-customer-phone.sql"
       - "scripts/ci-chat-photos.mjs"
@@ -15,6 +17,8 @@ on:
     branches: [main]
     paths:
       - "ios/**"
+      - "ios-shared/**"
+      - "scripts/ios-test.sh"
       - ".github/workflows/ios.yml"
 
 # มีโค้ดใหม่ใน PR เดียวกัน = หยุดรอบเก่า ตรวจเฉพาะรอบล่าสุด · รอบของ main (และที่กดรันเอง) ไม่ถูกหยุด

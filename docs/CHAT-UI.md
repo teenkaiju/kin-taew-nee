@@ -69,7 +69,7 @@
 
 ## 7. รูปในแชท (30 ธ.ค. 2569)
 
-เว็บ `src/components/ChatPhotos.tsx` `src/lib/photo-groups.ts` · iOS `Views/ChatPhotos.swift` (ไฟล์เดียวกันทั้งสองแอป) · ใช้ทุกห้อง: ออเดอร์ ทีมงาน ร้านกับแอดมิน
+เว็บ `src/components/ChatPhotos.tsx` `src/lib/photo-groups.ts` · iOS `ios-shared/ChatPhotos.swift` · ใช้ทุกห้อง: ออเดอร์ ทีมงาน ร้านกับแอดมิน
 
 - ในห้องโหลดเฉพาะรูปเล็ก (`?s=1` 320px) · แตะแล้วค่อยโหลดรูปเต็ม (1280px) · เก็บแคชแยกกัน
 - 1 รูป: ไม่เกิน 180×160 ไม่ตัดรูป จองที่ไว้ก่อนจาก `meta.w` `meta.h`
@@ -81,7 +81,7 @@
 
 ## 8. ตอบกลับ คัดลอก และยกเลิกข้อความ (31 ธ.ค. 2569)
 
-เว็บ `src/components/ChatReply.tsx` `MessageMenu.tsx` `useMessageActions.tsx` · iOS `Views/ChatMenu.swift` (ไฟล์เดียวกันทั้งสองแอป) · หลังบ้าน `worker/services/chat-reply.ts` `unsend.ts`
+เว็บ `src/components/ChatReply.tsx` `MessageMenu.tsx` `useMessageActions.tsx` · iOS `ios-shared/ChatMenu.swift` · หลังบ้าน `worker/services/chat-reply.ts` `unsend.ts`
 
 - เปิดเมนู: กดค้างที่ข้อความ · คอมมีปุ่ม ⋯ ข้างข้อความ · รูปแต่ละรูปมีเมนูของตัวเอง และมีปุ่มเดียวกันในตัวดูรูป
 - เมนูเรียง: ตอบกลับ · แจ้งข้อความนี้ (ลูกค้า ข้อความของร้าน) · คัดลอก (ข้อความตัวหนังสือ) · ยกเลิกข้อความ (สีแดง ล่างสุด)
@@ -94,7 +94,7 @@
 
 ## 9. สติกเกอร์ปิ่นโต (31 ธ.ค. 2569)
 
-เว็บ `src/components/Stickers.tsx` `src/assets/stickers/` · iOS `Views/Stickers.swift` `Assets.xcassets/Stickers` (เหมือนกันทั้งสองแอป) · รายชื่อ `shared/stickers.ts`
+เว็บ `src/components/Stickers.tsx` `src/assets/stickers/` · iOS `ios-shared/Stickers.swift` `Assets.xcassets/Stickers` (เหมือนกันทั้งสองแอป) · รายชื่อ `shared/stickers.ts`
 
 - ปุ่มหน้ายิ้มท้ายช่องพิมพ์เปิดแผงแทนแป้นพิมพ์ มีแท็บ "ทั้งหมด" กับ "ใช้ล่าสุด" · แตะแล้วส่งทันที แผงยังเปิดอยู่
 - ไม่มีกรอบข้อความ กว้าง 116 มีขอบขาวให้เห็นในโหมดมืด · ตอบกลับสติกเกอร์ขึ้นรูปเล็ก 32 · ใช้ทุกห้อง ยกเลิกและตอบกลับได้เหมือนข้อความ

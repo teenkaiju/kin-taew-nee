@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// ตอบกลับ คัดลอก และยกเลิกข้อความ ใช้ทุกห้องแชท (#212 #229 · docs/CHAT-UI.md ข้อ 8) · คู่กับ ChatReply.tsx และ MessageMenu.tsx บนเว็บ (ไฟล์นี้เหมือนกันทั้งแอปลูกค้าและแอปร้าน)
+// ตอบกลับ คัดลอก และยกเลิกข้อความ ใช้ทุกห้องแชท (#212 #229 · docs/CHAT-UI.md ข้อ 8) · คู่กับ ChatReply.tsx และ MessageMenu.tsx บนเว็บ (ใช้ร่วมกันทั้งแอปลูกค้าและแอปร้าน)
 
 /// ข้อความเดิมแบบย่อที่ถูกตอบ · gone = ลบ (deleted) หรือยกเลิก (unsent) ไปแล้ว
 struct ChatQuote: Decodable, Hashable, Identifiable {
