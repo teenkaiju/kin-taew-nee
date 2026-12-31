@@ -34,6 +34,7 @@ adb exec-out screencap -p > shots/31-orders-scrolled.png
 # กดปุ่มจริง: ยืนยันเงิน ทำเสร็จ แชท เมนูหมด ออกคิว แล้วถามหลังบ้านว่าบันทึกจริง
 scripts/ci-shop-verify.sh before || FAIL=1
 python3 android-shop-native/ci-flow.py || FAIL=1
+[ "$(adb get-state 2> /dev/null)" = device ] || exit 1
 scripts/ci-shop-verify.sh after || FAIL=1
 # พนักงาน: หน้าร้าน/ครัว (shop4) และพนักงานส่ง (shop5) ดู seed-ci-shop.sql
 for page in orders chat menu more; do open_page "50-front-$page" "$page" 8 "--es ktn.demo_email shop4 --es ktn.demo_password 1234"; done
