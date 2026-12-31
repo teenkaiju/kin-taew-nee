@@ -1,6 +1,6 @@
 import { PHONE, test } from "./helpers.ts";
 const MOBILE = { viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
-const FLOW = `.ph-status{height:60px !important;margin-top:-60px !important;pointer-events:none}.ph-status>a{position:relative !important;left:0 !important;right:0 !important;pointer-events:auto}`;
+const FLOW = `.ph-status{display:flex !important;align-items:flex-end !important}.ph-status>a{position:relative !important;left:0 !important;right:0 !important;bottom:auto !important;flex:1 !important}`;
 for (const css of ["", FLOW])
   for (const late of [0, 1500])
     test(`probe css=${css ? "flow" : "now"} late=${late}`, async ({ open }) => {
