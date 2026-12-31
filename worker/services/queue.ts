@@ -2,15 +2,16 @@ import type { Env, Order, Shop } from "../types.ts";
 import { bkkDay } from "../lib/bkk-time.ts";
 import { SCHEDULED_QUEUE_LEAD, effectiveQueueMinutes, medianGapMinutes, queueLabel, waitMinutes } from "../../shared/queue.ts";
 import { notify } from "./notify.ts";
+import { orderStillIn } from "./orders.ts";
 import { notifyShopTeam } from "./staff.ts";
 import { withBusy } from "../../shared/busy.ts";
 
-/** เพิ่มตัวนับคิวของร้านวันนี้ 1 ค่า — ใช้คู่กับ QUEUE_LAST ใน D1 batch เดียวกัน (atomic) */
-export function bumpQueue(env: Env, shopId: string, t: number) {
-  return env.DB.prepare("INSERT INTO queue_counters (shop_id, day, last) VALUES (?, ?, 1) ON CONFLICT(shop_id, day) DO UPDATE SET last = last + 1").bind(
-    shopId,
-    bkkDay(t)
-  );
+/** เพิ่มตัวนับคิวของร้านวันนี้ 1 ค่า — ใช้คู่กับ QUEUE_LAST ใน D1 batch เดียวกัน (atomic) · only = เพิ่มเฉพาะเมื่อออเดอร์ยังอยู่สถานะนี้ */
+export function bumpQueue(env: Env, shopId: string, t: number, only?: { order: string; in: Order["status"][] }) {
+  return env.DB.prepare(
+    `INSERT INTO queue_counters (shop_id, day, last) SELECT ?, ?, 1 WHERE ${only ? orderStillIn(...only.in) : "1"}
+     ON CONFLICT(shop_id, day) DO UPDATE SET last = last + 1`
+  ).bind(shopId, bkkDay(t), ...(only ? [only.order] : []));
 }
 
 /** subquery เลขคิวล่าสุดที่เพิ่งออก (bind: shop_id, day) */

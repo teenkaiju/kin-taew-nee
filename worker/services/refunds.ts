@@ -28,6 +28,9 @@ export function refundBank(r: Pick<Refund, "slip_check">): "ok" | "account" | nu
   return b?.state === "ok" ? "ok" : b?.payee === "mismatch" ? "account" : null;
 }
 
+/** เรื่องคืนเงินเปลี่ยนไปก่อนระหว่างที่กด (อีกฝั่งโอน ยืนยัน หรือกดซ้ำ): ตอบ 409 พร้อมข้อความนี้ */
+export const REFUND_MOVED = "เรื่องคืนเงินเปลี่ยนไปแล้ว รีเฟรชดูอีกครั้ง";
+
 const AUTO_CLOSE_SEC = 3 * 86400;
 /** รอคืนเงินอยู่ แชทออเดอร์เปิดต่อได้ไม่เกินกี่วันหลังออเดอร์จบ (ลูกค้าไม่ส่งบัญชีเลย = แชทไม่ค้างตลอดไป) */
 export const REFUND_CHAT_DAYS = 7;
@@ -49,18 +52,22 @@ export function refundChatEnds(orderEnded: number, r: { status: string; updated_
 /** ร้านโอนแล้วเกิน 3 วันลูกค้าไม่ตอบ → ปิดเรื่องเอง และลบข้อมูลบัญชีลูกค้า */
 export async function refreshRefund(env: Env, r: Refund): Promise<Refund> {
   if (r.status === "sent" && r.updated_at + AUTO_CLOSE_SEC <= now()) {
-    await closeRefund(env, r.id);
-    return { ...r, status: "done", account_no: null, account_name: null, bank: null };
+    if (await closeRefund(env, r.id)) return { ...r, status: "done", account_no: null, account_name: null, bank: null };
+    // มีคนเปลี่ยนไปก่อน (เช่น ลูกค้าเพิ่งแจ้งว่ายังไม่ได้เงิน): ใช้ของล่าสุด
+    r = { ...r, ...(await env.DB.prepare("SELECT * FROM refunds WHERE id = ?").bind(r.id).first<Refund>()) };
   }
   // ข้อมูลบัญชีเก็บแบบเข้ารหัส ถอดเฉพาะตอนส่งให้ร้าน/ลูกค้าเจ้าของเรื่อง
   return { ...r, account_no: await unseal(env, r.account_no), account_name: await unseal(env, r.account_name), bank: await unseal(env, r.bank) };
 }
 
-/** ปิดเรื่องคืนเงิน: ลบเลขบัญชีลูกค้าทิ้งตามที่ตกลงไว้ */
-export function closeRefund(env: Env, id: string) {
-  return env.DB.prepare("UPDATE refunds SET status = 'done', account_no = NULL, account_name = NULL, bank = NULL, updated_at = ? WHERE id = ?")
+/** ปิดเรื่องคืนเงินที่ร้านโอนแล้ว: ลบเลขบัญชีลูกค้าทิ้งตามที่ตกลงไว้ · false = เรื่องไม่ได้อยู่ขั้น "โอนแล้ว" แล้ว ไม่มีอะไรเปลี่ยน */
+export async function closeRefund(env: Env, id: string): Promise<boolean> {
+  const r = await env.DB.prepare(
+    "UPDATE refunds SET status = 'done', account_no = NULL, account_name = NULL, bank = NULL, updated_at = ? WHERE id = ? AND status = 'sent'"
+  )
     .bind(now(), id)
     .run();
+  return r.meta.changes > 0;
 }
 
 /** มุมมองที่ลูกค้าเห็น (เลขบัญชีตัวเองแบบปิดบางส่วน) */
