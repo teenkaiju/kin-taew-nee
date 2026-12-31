@@ -41,6 +41,12 @@ final class PhoneTests: XCTestCase {
         add(a)
     }
 
+    /// ข้อความที่อยู่บนจอ ไว้บอกในผลทดสอบว่าตอนไม่ผ่านจอเป็นอย่างไร
+    private func labels(_ of: XCUIApplication) -> String {
+        func texts(_ s: XCUIElementSnapshot) -> [String] { (s.label.isEmpty ? [] : [s.label]) + s.children.flatMap(texts) }
+        return ((try? of.snapshot()).map(texts) ?? []).prefix(60).joined(separator: " | ")
+    }
+
     private func any(_ part: String) -> XCUIElement? {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).allElementsBoundByIndex.last { $0.isHittable }
     }
@@ -161,13 +167,16 @@ final class PhoneTests: XCTestCase {
         // ล็อกจอแล้วปลุก (มีเฉพาะเครื่องจำลอง)
         let lock = NSSelectorFromString("pressLockButton")
         guard XCUIDevice.shared.responds(to: lock) else { return }
-        XCUIDevice.shared.perform(lock)
-        sleep(2)
-        XCUIDevice.shared.perform(lock)
-        sleep(3)
-        screen("77-live-lockscreen")
         let card = board.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "พร้อมรับแล้ว")).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 15), "การ์ดแจ้งเตือนสดไม่ขึ้นบนหน้าจอล็อก")
+        XCUIDevice.shared.perform(lock)
+        // เครื่องช้า: กดปลุกตอนจอยังดับไม่สนิท ปุ่มจะไม่ติดและจอดับค้าง · กดอีกครั้งจนกว่าจะเห็นการ์ดจริง
+        for _ in 0 ..< 5 where !card.exists {
+            sleep(2)
+            XCUIDevice.shared.perform(lock)
+            _ = card.waitForExistence(timeout: 8)
+        }
+        screen("77-live-lockscreen")
+        XCTAssertTrue(card.exists, "การ์ดแจ้งเตือนสดไม่ขึ้นบนหน้าจอล็อก · บนจอ: " + labels(board))
         if card.exists {
             // แตะตามพิกัด: หน้าจอล็อกเลื่อนไม่ได้ card.tap() จะล้มเหลว
             card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()

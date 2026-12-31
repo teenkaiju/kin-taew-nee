@@ -55,6 +55,18 @@ final class PhoneTests: XCTestCase {
         usleep(700_000)
     }
 
+    /// กดสวิตช์แล้วรอจนบันทึกเสร็จจริง (ค่าเปลี่ยนและกดได้อีกครั้ง) · ไม่กดซ้ำให้ เพราะกดครั้งเดียวต้องติด
+    private func flip(_ name: String, to on: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        let s = app.switches[name].firstMatch
+        func settled(_ v: Bool) -> Bool {
+            let p = NSPredicate(format: "exists == true AND enabled == true AND value == %@", v ? "1" : "0")
+            return XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: p, object: s)], timeout: 40) == .completed
+        }
+        guard settled(!on) else { return XCTFail("สวิตช์ \(name) ไม่พร้อมให้กด · บนจอ: " + screen(), file: file, line: line) }
+        s.tap()
+        if !settled(on) { XCTFail("กดสวิตช์ \(name) แล้วค่าไม่เปลี่ยน · บนจอ: " + screen(), file: file, line: line) }
+    }
+
     // MARK: - ออเดอร์
 
     /// วิดเจ็ตทุกแบบในหน้าเดียว
@@ -439,10 +451,10 @@ final class PhoneTests: XCTestCase {
         XCTAssertFalse(app.buttons["tab-เมนู"].exists, "คนส่งต้องไม่เห็นเมนู")
         XCTAssertTrue(app.buttons["tab-แชท"].exists, "คนส่งมีแท็บแชท")
         shot("33-jobs")
-        tap(app.switches["รับงานส่ง"].firstMatch, "สวิตช์รับงานส่ง")
+        flip("รับงานส่ง", to: false)
         see("ปิดรับงานอยู่", 10)
         shot("33b-off-duty")
-        tap(app.switches["รับงานส่ง"].firstMatch, "สวิตช์รับงานส่ง")
+        flip("รับงานส่ง", to: true)
         see("เปิดรับงานอยู่", 10)
         tap(button("กำลังส่ง"), "งานที่กำลังส่ง")
         see("เปิดแอปแผนที่")
