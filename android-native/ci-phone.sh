@@ -129,7 +129,7 @@ part_receipts() {
   login --ei ktn.tab 4; up 1000; tap "ใบเสร็จ" last 3; sees "จ่ายเดือนนี้" "รายการใบเสร็จ"; sees "115฿" "ยอดในรายการต้องรวมส่วนเพิ่มในแชท"; shot 38a-receipts
   tap "เลือกเดือน"; shot 38b-receipt-months; back
   tap "115฿" last 3; sees "เพิ่มในแชท" "ใบเสร็จ"; sees "ส่วนลดโปรโมชัน" "ใบเสร็จ"; shot 38c-receipt
-  tap "บันทึกรูป" first 3; adb shell content query --uri content://media/external/images/media --projection _display_name | grep -q receipt-A111 || bad "บันทึกรูปใบเสร็จแล้วไม่มีรูปในเครื่อง"
+  tap "บันทึกรูป" first 3; [ "$(adb shell content query --uri content://media/external/images/media --projection _display_name | grep -c receipt-A111)" -gt 0 ] || bad "บันทึกรูปใบเสร็จแล้วไม่มีรูปในเครื่อง"
   adb exec-out content read --uri "content://media/external/images/media/$(adb shell content query --uri content://media/external/images/media --projection _id:_display_name | grep receipt-A111 | tail -1 | sed -E 's/.*_id=([0-9]+).*/\1/')" > "$OUT/38d-receipt-saved.png"
   python3 - "$OUT/38d-receipt-saved.png" <<'PY' || bad "รูปใบเสร็จที่บันทึกเสียหรือขนาดผิด"
 import struct, sys
@@ -137,7 +137,7 @@ b = open(sys.argv[1], "rb").read()
 w, h = struct.unpack(">II", b[16:24]) if b[:4] == b"\x89PNG" else (0, 0)
 print("RECEIPT", w, h, len(b)); sys.exit(0 if w == 1200 and h > 900 and len(b) > 20000 else 1)
 PY
-  tap "แชร์" first 4; adb shell dumpsys activity activities | grep -qi "chooser" || bad "กดแชร์ใบเสร็จแล้วแผ่นแชร์ไม่ขึ้น"; shot 38e-receipt-share; back
+  tap "แชร์" first 4; [ "$(adb shell dumpsys activity activities | grep -ci "chooser")" -gt 0 ] || bad "กดแชร์ใบเสร็จแล้วแผ่นแชร์ไม่ขึ้น"; shot 38e-receipt-share; back
   login --ei ktn.tab 3; tap "ก๋วยเตี๋ยวเรือลุงชัย"; for _ in 1 2; do adb shell input swipe 443 600 443 1500 200; done; sleep 1; sees "ดูใบเสร็จ" "การ์ดออเดอร์ที่จบแล้วในแชท"; shot 38f-chat-receipt
   tap "ดูใบเสร็จ" first 3; sees "จ่ายเมื่อ" "ใบเสร็จที่เปิดจากแชท"
   login --es url /o/ci-p4/receipt; sees "ร้านยกเลิก" "ใบเสร็จที่คืนเงินแล้ว"; shot 38g-receipt-refunded
