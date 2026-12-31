@@ -1,5 +1,5 @@
 import { takeSlip } from "../services/slip-intake.ts";
-import { claimSlipRef, findSlipOwner, slipRefKeys } from "../services/slip-refs.ts";
+import { claimSlipRef, findSlipOwner, refuseSlipRef, slipRefKeys } from "../services/slip-refs.ts";
 import { recheckOrder } from "../services/slip-recheck.ts";
 import { forgetPayees, learnPayee } from "../services/slip-memory.ts";
 import type { BankCheck } from "../../shared/slip-bank.ts";
@@ -23,7 +23,7 @@ import { logPayoutChange, payoutHistory, samePayout } from "../services/payout.t
 import { shopAskUnread, shopAsks } from "../services/ask.ts";
 import { extrasPaid, refundDue } from "../services/refund-due.ts";
 import { chargeAdOrder } from "../services/ads.ts";
-import { refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
+import { REFUND_MOVED, refreshRefund, refundForShop, type Refund } from "../services/refunds.ts";
 import { platformTier } from "../lib/platform-fee.ts";
 import { deleteImage, deleteSlip, isImageBytes, maxSlipBytes, putSlip, readImageUpload as readImage, thumbKeyFor } from "../services/storage.ts";
 import { sha256Hex } from "../lib/slip-qr.ts";
@@ -1177,9 +1177,10 @@ shop.post("/refunds/:id/slip", async (c) => {
   if ("error" in slip && !slip.file) return c.json({ error: slip.error }, slip.status);
   const t = now();
   let check: { bank?: BankCheck } | null = null;
+  let refKeys: Awaited<ReturnType<typeof slipRefKeys>> | null = null;
   if (!("error" in slip)) {
     const owner = `refund:${r.id}`;
-    const refKeys = await slipRefKeys(c.env, slip.qr.transRef, slip.hash);
+    refKeys = await slipRefKeys(c.env, slip.qr.transRef, slip.hash);
     const used = await findSlipOwner(c.env, refKeys);
     if ((used && used !== owner) || !(await claimSlipRef(c.env, refKeys, owner, t))) return c.json({ error: "สลิปนี้เคยใช้แล้ว ใช้สลิปที่โอนคืนลูกค้ารายนี้" }, 409);
     const to = await refreshRefund(c.env, r);
@@ -1207,7 +1208,14 @@ shop.post("/refunds/:id/slip", async (c) => {
   )
     .bind(key, check && JSON.stringify(check), t, r.id)
     .run();
-  if (sent.meta.changes) c.executionCtx.waitUntil(notify(c.env, r.customer_id, refundSentNote(s.name, r.code, r.order_id, r.amount)));
+  if (!sent.meta.changes) {
+    // ลบรูปที่เพิ่งเก็บ และถ้าเรื่องนี้ไม่มีสลิปเลย คืนสลิปให้ใช้ใหม่ได้
+    const cur = await c.env.DB.prepare("SELECT slip_key FROM refunds WHERE id = ?").bind(r.id).first<{ slip_key: string | null }>();
+    if (cur?.slip_key !== key) await deleteSlip(c.env, key);
+    if (refKeys && !cur?.slip_key) await refuseSlipRef(c.env, refKeys, `refund:${r.id}`);
+    return c.json({ error: REFUND_MOVED }, 409);
+  }
+  c.executionCtx.waitUntil(notify(c.env, r.customer_id, refundSentNote(s.name, r.code, r.order_id, r.amount)));
   return c.json({ ok: true });
 });
 

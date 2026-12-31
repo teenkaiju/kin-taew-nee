@@ -46,6 +46,7 @@ import {
   refreshRefund,
   refundForCustomer,
   closeRefund,
+  REFUND_MOVED,
   loadSavedRefundAccount,
   refundChatEnds,
   refundKeepsChatSql,
@@ -464,13 +465,9 @@ customer.post("/orders", requireUser, rateLimit("order", 15, 600), async (c) => 
   if (free)
     stmts.push(
       bumpQueue(c.env, r.shop.id, t),
-      c.env.DB.prepare(`UPDATE orders SET status = 'slip_review', paid_claimed_at = ?, slip_check = ?, queue_no = ${QUEUE_LAST} WHERE id = ?`).bind(
-        t,
-        JSON.stringify({ free: true, auto_passed: true, verdict: "pass" }),
-        r.shop.id,
-        bkkDay(t),
-        id
-      )
+      c.env.DB.prepare(
+        `UPDATE orders SET status = 'slip_review', paid_claimed_at = ?, slip_check = ?, queue_no = ${QUEUE_LAST} WHERE id = ? AND status = 'pending_payment'`
+      ).bind(t, JSON.stringify({ free: true, auto_passed: true, verdict: "pass" }), r.shop.id, bkkDay(t), id)
     );
   await c.env.DB.batch(stmts);
   if (r.platform?.codeId && (await customerCodeOver(c.env, r.platform.codeId, id, t))) {
@@ -838,7 +835,7 @@ customer.post("/orders/:id/new-qr", requireUser, rateLimit("new-qr", 10, 600), a
   )
     .bind(await seal(c.env, promptPayPayload((await unseal(c.env, shop.promptpay_id)) ?? "", order.total)), until, t, order.id)
     .run();
-  if (!r.meta.changes) return c.json({ error: "สถานะออเดอร์เปลี่ยนไปแล้ว รีเฟรชดูอีกครั้ง" }, 409);
+  if (!r.meta.changes) return c.json({ error: ORDER_MOVED }, 409);
   return c.json({ ok: true, qr_expires_at: until });
 });
 
@@ -909,7 +906,7 @@ customer.post("/orders/:id/rest-slip", requireUser, rateLimit("slip", 10, 600), 
   )
     .bind(key, await seal(c.env, slip.qr.transRef), slip.qr.bankCode, JSON.stringify(next), t, order.id, order.slip_check)
     .run();
-  if (!saved.meta.changes) return c.json({ error: "สถานะออเดอร์เปลี่ยนไปแล้ว รีเฟรชดูอีกครั้ง" }, 409);
+  if (!saved.meta.changes) return c.json({ error: ORDER_MOVED }, 409);
   c.executionCtx.waitUntil(recheckLater(c.env, bank, ok, { kind: "rest", id: order.id, key }));
   const due = [(rest.due / 100).toLocaleString("th-TH"), (rest.due / 100).toLocaleString("en-US")];
   c.executionCtx.waitUntil(
@@ -960,13 +957,14 @@ customer.post("/orders/:id/paid-at-shop", requireUser, rateLimit("slip", 10, 600
   if (order.status !== "pending_payment") return c.json({ error: "ออเดอร์นี้แจ้งจ่ายแล้ว" }, 409);
   const t = now();
   const check = { pay_method: "payshop", needs_shop_confirm: true, minutes_since_order: Math.round((t - order.created_at) / 60) };
-  await c.env.DB.batch([
-    ...(order.queue_no == null ? [bumpQueue(c.env, order.shop_id, t)] : []),
+  const res = await c.env.DB.batch([
+    ...(order.queue_no == null ? [bumpQueue(c.env, order.shop_id, t, { order: order.id, in: ["pending_payment"] })] : []),
     c.env.DB.prepare(
       `UPDATE orders SET status = 'slip_review', paid_claimed_at = ?, slip_check = ?, updated_at = ?,
        queue_no = COALESCE(queue_no, ${QUEUE_LAST}) WHERE id = ? AND status = 'pending_payment'`
     ).bind(t, JSON.stringify(check), t, order.shop_id, bkkDay(t), order.id),
   ]);
+  if (!res.at(-1)!.meta.changes) return c.json({ error: ORDER_MOVED }, 409);
   c.executionCtx.waitUntil(
     notifyShopTeam(c.env, found.shop, {
       kind: "order_new",
@@ -1003,7 +1001,7 @@ customer.post("/orders/:id/cancel", requireUser, async (c) => {
     const r = await c.env.DB.prepare("UPDATE orders SET status = 'cancelled', cancel_reason = ?, updated_at = ? WHERE id = ? AND status = ?")
       .bind(reason, t, order.id, order.status)
       .run();
-    if (!r.meta.changes) return c.json({ error: "สถานะออเดอร์เปลี่ยนไปแล้ว รีเฟรชดูอีกครั้ง" }, 409);
+    if (!r.meta.changes) return c.json({ error: ORDER_MOVED }, 409);
     return c.json({ ok: true, refund: false });
   }
   // แนบสลิปพร้อมเพย์แล้ว แต่ร้านยังไม่รับ → ยกเลิกได้ ร้านโอนคืนเต็ม (ขั้นตอนเดียวกับร้านปฏิเสธ)
@@ -1082,9 +1080,9 @@ customer.post("/orders/:id/refund-info", requireUser, async (c) => {
   }
   const t = now();
   // สำเนาของเรื่องนี้แยกจากที่บันทึกไว้: ร้านเห็นเฉพาะตอนต้องโอน และลบเมื่อปิดเรื่อง (closeRefund)
-  await c.env.DB.prepare(
+  const saved = await c.env.DB.prepare(
     `UPDATE refunds SET status = 'awaiting_transfer', channel = ?, account_no = ?, account_name = ?, bank = ?,
-     deadline_at = ?, updated_at = ? WHERE id = ?`
+     deadline_at = ?, updated_at = ? WHERE id = ? AND status IN ('awaiting_info', 'awaiting_transfer')`
   )
     .bind(
       account.channel,
@@ -1096,6 +1094,7 @@ customer.post("/orders/:id/refund-info", requireUser, async (c) => {
       r.id
     )
     .run();
+  if (!saved.meta.changes) return c.json({ error: REFUND_MOVED }, 409);
   return c.json({ ok: true });
 });
 
@@ -1111,7 +1110,7 @@ customer.get("/orders/:id/refund-slip", requireUser, async (c) => {
 customer.post("/orders/:id/refund-received", requireUser, async (c) => {
   const r = await customerRefund(c);
   if (!r || r.status !== "sent") return c.json({ error: "ยังยืนยันไม่ได้" }, 409);
-  await closeRefund(c.env, r.id);
+  if (!(await closeRefund(c.env, r.id))) return c.json({ error: REFUND_MOVED }, 409);
   return c.json({ ok: true });
 });
 
@@ -1126,14 +1125,18 @@ customer.post("/orders/:id/refund-not-received", requireUser, async (c) => {
   const note = typeof body.note === "string" ? body.note.trim().slice(0, 500) || null : null;
   const t = now();
   const res = await c.env.DB.batch([
-    c.env.DB.prepare("UPDATE refunds SET status = 'disputed', updated_at = ? WHERE id = ?").bind(t, r.id),
+    // เปิดเรื่องก่อนแล้วค่อยเปลี่ยนสถานะ: เรื่องคืนเงินไม่ได้อยู่ขั้น "โอนแล้ว" แล้ว = ไม่ทำทั้งชุด
+    // เคยแจ้งและแอดมินให้ร้านโอนใหม่แล้วแต่ยังไม่ได้อีก = เปิดเรื่องเดิมใหม่ (หนึ่งออเดอร์มีเรื่องแบบนี้ได้แถวเดียว)
     c.env.DB.prepare(
-      "INSERT OR IGNORE INTO disputes (id, kind, order_id, shop_id, customer_id, note, created_at) VALUES (?, 'refund_not_received', ?, ?, ?, ?, ?)"
-    ).bind(newId(), r.order_id, order.shop_id, order.customer_id, note, t),
+      `INSERT INTO disputes (id, kind, order_id, shop_id, customer_id, note, created_at)
+       SELECT ?, 'refund_not_received', ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM refunds WHERE id = ? AND status = 'sent')
+       ON CONFLICT(order_id, kind) DO UPDATE SET status = 'open', note = excluded.note, created_at = excluded.created_at, resolved_at = NULL, slip_shared_at = NULL
+         WHERE disputes.status <> 'open'`
+    ).bind(newId(), r.order_id, order.shop_id, order.customer_id, note, t, r.id),
+    c.env.DB.prepare("UPDATE refunds SET status = 'disputed', updated_at = ? WHERE id = ? AND status = 'sent'").bind(t, r.id),
   ]);
-  // กดซ้ำพร้อมกัน = เรื่องเดิม ไม่แจ้งแอดมินอีก
-  if ((res[1]?.meta?.changes ?? 0) > 0)
-    c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("refund_not_received", order.code), { shopId: order.shop_id }));
+  if (!res[1]!.meta.changes) return c.json({ error: REFUND_MOVED }, 409);
+  if (res[0]!.meta.changes) c.executionCtx.waitUntil(notifyAdmins(c.env, "dispute", disputeNote("refund_not_received", order.code), { shopId: order.shop_id }));
   return c.json({ ok: true });
 });
 
