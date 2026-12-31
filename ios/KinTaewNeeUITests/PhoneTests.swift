@@ -69,7 +69,11 @@ final class PhoneTests: XCTestCase {
 
     private func button(_ start: String) {
         let b = wait { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).allElementsBoundByIndex.last { $0.isHittable } }
-        guard let b else { return XCTFail("ไม่เจอปุ่ม \(start)") }
+        guard let b else {
+            // บอกปุ่มที่มีบนจอลง log: หาสาเหตุได้โดยไม่ต้องเปิดภาพ
+            let all = app.buttons.allElementsBoundByIndex.filter(\.isHittable).map(\.label).joined(separator: " | ")
+            return XCTFail("ไม่เจอปุ่ม \(start) · บนจอมี: \(all)")
+        }
         b.tap()
         sleep(2)
     }
@@ -77,6 +81,14 @@ final class PhoneTests: XCTestCase {
     private func back() {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         sleep(2)
+    }
+
+    /// กดค้างที่ข้อความของเราให้เมนูขึ้น (กรอบข้อความชิดขวา)
+    private func hold(_ text: String) {
+        let e = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch
+        guard e.waitForExistence(timeout: 20) else { return XCTFail("ไม่เจอข้อความ \(text)") }
+        e.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.3)).withOffset(CGVector(dx: -16, dy: 0)).press(forDuration: 1.2)
+        sleep(1)
     }
 
     /// แท็บของแถบล่างที่วาดเอง
@@ -257,6 +269,19 @@ final class PhoneTests: XCTestCase {
         button("ตกลงเปลี่ยน")
         sees("เปลี่ยนเป็น", "การ์ดเสนอเมนูแทนหลังตอบ")
         shot("17a-swap-done")
+        // ร้านขอเก็บเงินเพิ่ม: QR ในการ์ด ไม่จ่ายได้ และการ์ดที่ร้านเช็กแล้วไม่พบเงิน
+        for _ in 0 ..< 5 where any("พร้อมเพย์ของ") == nil { app.swipeDown(velocity: 500) }
+        sees("พร้อมเพย์ของ", "การ์ดเก็บเงินเพิ่ม")
+        sleep(2)
+        shot("17t-charge")
+        button("ไม่จ่าย")
+        sees("ออเดอร์เดิมยังทำต่อตามปกติ", "แผ่นถามก่อนไม่จ่าย")
+        shot("17u-charge-decline")
+        button("ไม่จ่ายรายการนี้")
+        sees("คุณไม่จ่าย 35฿", "การ์ดหลังไม่จ่าย")
+        for _ in 0 ..< 4 where any("ยังไม่ผ่าน") == nil { app.swipeDown(velocity: 500) }
+        sees("แนบสลิปใหม่", "การ์ดที่ร้านไม่พบเงิน")
+        shot("17v-charge-again")
         back()
         tap("ทีมงานกินแถวนี้", "ในรายการแชท")
         sees("เปลี่ยนเบอร์โทร", "ห้องทีมงาน")
@@ -268,6 +293,34 @@ final class PhoneTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "ok")).firstMatch.exists, "ส่งข้อความถึงทีมงานแล้วไม่ขึ้นในห้อง")
         shot("17c-team-sent")
         back()
+        // รูปในแชท: แถวเดียวไม่เกิน 3 ช่อง แตะแล้วปัดดูทุกรูป และรูปทั้งหมดในห้อง
+        tap("ก๋วยเตี๋ยวเรือลุงชัย", "ในรายการแชท")
+        sees("และอีก 1 รูป", "แถวรูปในแชท")
+        shot("17h-photos-row")
+        button("รูปจากก๋วยเตี๋ยวเรือลุงชัย")
+        sees("จาก 4", "ตัวดูรูป")
+        shot("17i-photo-open")
+        app.swipeLeft()
+        sleep(2)
+        shot("17j-photo-next")
+        app.buttons["ปิด"].firstMatch.tap()
+        sleep(1)
+        button("ตัวเลือกแชท")
+        button("รูปในแชท")
+        shot("17k-photos-all")
+        app.buttons["ปิด"].firstMatch.tap()
+        sleep(1)
+        // ข้อความด่วนตามสถานะพร้อมรับ แล้วสติกเกอร์
+        sees("อีก 5 นาทีถึง", "ข้อความด่วนของสถานะพร้อมรับ")
+        shot("17q-quick")
+        button("สติกเกอร์")
+        sees("สติกเกอร์ หิวแล้ว", "แผงสติกเกอร์")
+        shot("17r-sticker-panel")
+        button("สติกเกอร์ กำลังไป")
+        button("ปิดสติกเกอร์")
+        sees("ส่งแล้ว", "สติกเกอร์ที่ส่ง")
+        shot("17s-sticker-sent")
+        back()
         // ถามก่อนสั่ง: ข้อความสั้นและยาวต้องได้กรอบไม่เท่ากัน
         sees("ร้าน: ได้เลย เลือกความหวาน", "หน้ารวมแชทต้องบอกว่าร้านเป็นคนพิมพ์")
         tap("ยังไม่สั่ง", "แถวถามก่อนสั่ง")
@@ -278,6 +331,25 @@ final class PhoneTests: XCTestCase {
         sleep(3)
         sees("ส่งแล้ว", "สถานะใต้ข้อความล่าสุด")
         shot("17d-ask")
+        // กดค้าง: ตอบกลับ แล้วยกเลิกข้อความ
+        hold("ok")
+        sees("ยกเลิกข้อความ", "เมนูของข้อความ")
+        shot("17l-message-menu")
+        button("ตอบกลับ")
+        sees("ตอบกลับข้อความของคุณ", "แถบเหนือช่องพิมพ์")
+        app.textFields["พิมพ์ข้อความ"].firstMatch.tap()
+        app.typeText("two")
+        shot("17m-reply-bar")
+        button("ส่งข้อความ")
+        sees("ตอบกลับ คุณ: ok", "ข้อความเดิมในกรอบ")
+        shot("17n-replied")
+        hold("two")
+        button("ยกเลิกข้อความ")
+        sees("ร้านอาจอ่านไปแล้ว", "แผ่นถามก่อนยกเลิก")
+        shot("17o-unsend-ask")
+        button("ยกเลิกข้อความ")
+        sees("คุณยกเลิกข้อความแล้ว", "หลังยกเลิกข้อความ")
+        shot("17p-unsent")
         back()
         shot("17e-chats-after")
         // แตะค้างแล้วลบแชทถามก่อนสั่ง

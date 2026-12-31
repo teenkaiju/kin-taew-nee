@@ -12,6 +12,8 @@ struct AskView: View {
     @State private var error: String?
     @ObservedObject private var box = Outbox.shared
     @State private var atEnd = true
+    @StateObject private var actions = ChatActions()
+    @State private var stickers = false
     @State private var peerTyping = false
     @State private var heard: String?
     @State private var confirmBlock = false
@@ -54,6 +56,8 @@ struct AskView: View {
         .alert("ส่งเรื่องแล้ว", isPresented: $reported) { Button("ตกลง") {} } message: { Text("ขอบคุณที่แจ้ง ผู้ดูแลจะตรวจข้อความนี้") }
         .liveRoom("/shops/\(shopId)/ask/ws", enabled: session.isLoggedIn, peerTyping: $peerTyping, draft: text) { await load() }
         .outbox(path, text: $text) { await load() }
+        .unsending(actions, path: "\(path)/messages", note: "ร้านอาจอ่านไปแล้ว") { await load() } fail: { error = $0 }
+        .onChange(of: actions.reply) { _, q in if q != nil { typing = true } }
         .onAppear { if data == nil { data = APIClient.shared.last(path) } }
         .sensoryFeedback(.impact(weight: .light), trigger: pending.count) { old, new in new > old }
         .sensoryFeedback(.error, trigger: error) { _, new in new != nil }
@@ -70,8 +74,7 @@ struct AskView: View {
             } else {
                 Button("บล็อกร้านนี้", systemImage: "hand.raised", role: .destructive) { confirmBlock = true }
             }
-        } label: { Image(systemName: "ellipsis").foregroundStyle(Theme.ink) }
-            .accessibilityLabel("ตัวเลือกแชท")
+        } label: { Label("ตัวเลือกแชท", systemImage: "ellipsis").labelStyle(.iconOnly).foregroundStyle(Theme.ink) }
     }
 
     private var room: some View {
@@ -96,11 +99,12 @@ struct AskView: View {
                             }
                             let next = i + 1 < d.messages.count ? d.messages[i + 1] : nil
                             let joined = marks[m.id] == nil && next.map { sameGroup(m.mine, m.createdAt, $0.mine, $0.createdAt) } == true
-                            SayBubble(text: m.body, mine: m.mine, meta: joined ? nil : (m.auto == true ? "ข้อความอัตโนมัติ · " : "") + timeText(m.createdAt), read: marks[m.id])
+                            let meta: String? = joined ? nil : (m.auto == true ? "ข้อความอัตโนมัติ · " : "") + timeText(m.createdAt)
+                            SayBubble(text: m.body, mine: m.mine, meta: meta, read: marks[m.id], quote: m.reply, who: who, actions: actions, menu: menu(m), sticker: Sticker(m.sticker), unsent: m.unsent ? who(m.quote) : nil)
                                 .padding(.bottom, joined ? -8 : 0)
                                 .id(m.id)
                         }
-                        PendingSays(items: pending) { text = $0 }
+                        PendingSays(items: pending, quote: quoteOf, who: who, actions: actions) { text = $0 }
                         if peerTyping { TypingBubble(name: name) }
                     } else if error == nil {
                         ProgressView().padding(.top, 80)
@@ -118,10 +122,17 @@ struct AskView: View {
                 proxy: proxy, count: (data?.messages.count ?? 0) + pending.count + (peerTyping ? 1 : 0),
                 newest: data?.messages.last { !$0.mine }?.id, pending: pending.count, focused: typing, atEnd: $atEnd
             ))
+            .jumps(actions, proxy)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if data != nil { composer } else { ErrorBanner(message: error).padding(error == nil ? 0 : 16) }
         }
+    }
+
+    private func who(_ q: ChatQuote) -> String { q.mine ? "คุณ" : name }
+    private func quoteOf(_ id: String) -> ChatQuote? { data?.messages.first { $0.id == id }?.quote }
+    private func menu(_ m: AskMessage) -> MessageMenu? {
+        m.unsent ? nil : MessageMenu(actions: actions, quote: m.quote, open: data?.blocked != true, copy: m.sticker == nil ? m.body : nil, unsendUntil: m.unsendUntil)
     }
 
     private var composer: some View {
@@ -130,7 +141,7 @@ struct AskView: View {
             if data?.blocked == true {
                 Text("คุณบล็อกร้านนี้อยู่ เลิกบล็อกก่อนจึงจะคุยได้").font(.kFootnote).foregroundStyle(Theme.muted)
             } else {
-                if data?.messages.isEmpty == true, pending.isEmpty, text.isEmpty {
+                if data?.messages.isEmpty == true, pending.isEmpty, text.isEmpty, !stickers {
                     ScrollView(.horizontal) {
                         HStack(spacing: 8) {
                             ForEach(Self.quick, id: \.self) { q in Chip(title: q, on: false) { send(q) } }
@@ -138,13 +149,16 @@ struct AskView: View {
                     }
                     .scrollIndicators(.hidden)
                 }
+                ReplyBar(actions: actions, who: who)
                 HStack(spacing: 10) {
                     TextField("พิมพ์ข้อความ", text: $text, axis: .vertical)
                         .font(.kBody)
                         .lineLimit(1...4)
-                        .padding(.horizontal, 16).padding(.vertical, 13)
+                        .padding(.leading, 16).padding(.trailing, 46).padding(.vertical, 13)
                         .background(Theme.fill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                         .focused($typing)
+                        .overlay(alignment: .bottomTrailing) { StickerButton(open: $stickers) { typing = false } }
+                        .onChange(of: typing) { _, on in if on { withAnimation { stickers = false } } }
                         .onChange(of: text) { _, v in if v.count > 500 { text = String(v.prefix(500)) } }
                     Button { send(text) } label: {
                         Image(systemName: "arrow.up").font(.headline).frame(width: 48, height: 48).foregroundStyle(.white)
@@ -154,6 +168,7 @@ struct AskView: View {
                     .accessibilityLabel("ส่งข้อความ")
                 }
                 .frame(maxWidth: 820)
+                if stickers { StickerPanel { box.send(path, $0.text, replyTo: actions.take(), sticker: $0) }.transition(.move(edge: .bottom).combined(with: .opacity)) }
             }
         }
         .padding()
@@ -179,7 +194,7 @@ struct AskView: View {
     /// เข้าคิวส่ง: ขึ้นในห้องทันที เน็ตหลุดก็ส่งให้เองเมื่อกลับมา
     private func send(_ body: String) {
         error = nil
-        box.send(path, body)
+        box.send(path, body, replyTo: actions.take())
         text = ""
     }
 
@@ -201,12 +216,20 @@ struct AskView: View {
 /// ข้อความรอส่งต่อท้ายห้อง (ถามก่อนสั่ง และทีมงาน)
 struct PendingSays: View {
     let items: [Outbox.Item]
+    /// ข้อความเดิมที่กำลังตอบ (จากข้อความในห้อง)
+    let quote: (String) -> ChatQuote?
+    let who: (ChatQuote) -> String
+    @ObservedObject var actions: ChatActions
     let onEdit: (String) -> Void
     var body: some View {
         ForEach(Array(items.enumerated()), id: \.element.id) { i, p in
             VStack(alignment: .trailing, spacing: 4) {
-                SayBubble(text: p.body, mine: true, meta: nil).opacity(p.state == .sent || p.state == .failed ? 1 : 0.6)
-                PendingNote(item: p, next: i + 1 < items.count ? items[i + 1] : nil, onEdit: onEdit)
+                SayBubble(text: p.body, mine: true, meta: nil, quote: p.replyTo.flatMap(quote), who: who, actions: actions, sticker: Sticker(p.sticker), pending: p)
+                    .opacity(p.state == .sent || p.state == .failed ? 1 : 0.6)
+                PendingNote(item: p, next: i + 1 < items.count ? items[i + 1] : nil) {
+                    onEdit($0)
+                    actions.reply = p.replyTo.flatMap(quote)
+                }
             }
         }
     }
@@ -218,7 +241,19 @@ struct SayBubble: View {
     let mine: Bool
     let meta: String?
     var read: Bool?
+    var quote: ChatQuote?
+    let who: (ChatQuote) -> String
+    @ObservedObject var actions: ChatActions
+    var menu: MessageMenu?
+    /// สติกเกอร์: ไม่มีกรอบข้อความ
+    var sticker: Sticker?
+    /// ข้อความที่ยังไม่ถึงเซิร์ฟเวอร์
+    var pending: Outbox.Item?
+    /// ถูกยกเลิกแล้ว: ชื่อคนยกเลิก
+    var unsent: String?
     @Environment(\.screen) private var screen
+
+    private var ink: Color { mine ? (screen.wide ? Theme.onInk : .white) : Theme.ink }
 
     var body: some View {
         let shape = UnevenRoundedRectangle(
@@ -227,13 +262,24 @@ struct SayBubble: View {
         HStack(alignment: .bottom, spacing: 0) {
             if mine { Spacer(minLength: 56) }
             VStack(alignment: mine ? .trailing : .leading, spacing: 4) {
-                Text(richText(text))
-                    .font(.kBody)
-                    .tint(mine ? (screen.wide ? Theme.onInk : .white) : Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .foregroundStyle(mine ? (screen.wide ? Theme.onInk : .white) : Theme.ink)
-                    .background(mine ? (screen.wide ? Theme.ink : Theme.brand) : Theme.surface, in: shape)
+                Group {
+                    if let unsent { UnsentBubble(who: mine ? nil : unsent) } else if let sticker {
+                        VStack(alignment: mine ? .trailing : .leading, spacing: 6) {
+                            if let quote { QuoteBox(quote: quote, who: who(quote), actions: actions) }
+                            StickerView(sticker: sticker)
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let quote { QuoteBox(quote: quote, who: who(quote), tint: mine ? ink : nil, actions: actions) }
+                            Text(richText(text)).font(.kBody).tint(ink).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .foregroundStyle(ink)
+                        .background(mine ? (screen.wide ? Theme.ink : Theme.brand) : Theme.surface, in: shape)
+                    }
+                }
+                    .modifier(SayMenu(menu: menu, pending: pending))
+                    .hitGlow(menu != nil && actions.hit == menu?.quote.id)
                     .frame(maxWidth: 520, alignment: mine ? .trailing : .leading)
                 if let meta {
                     HStack(spacing: 6) {
@@ -245,7 +291,15 @@ struct SayBubble: View {
             }
             if !mine { Spacer(minLength: 56) }
         }
-        .accessibilityElement(children: .combine)
-        .contextMenu { Button("คัดลอก", systemImage: "doc.on.doc") { UIPasteboard.general.string = text } }
+        .accessibilityElement(children: quote == nil ? .combine : .contain)
+    }
+}
+
+/// เมนูกดค้างของกรอบข้อความ: ข้อความในห้อง หรือข้อความที่ยังรอส่ง
+private struct SayMenu: ViewModifier {
+    let menu: MessageMenu?
+    let pending: Outbox.Item?
+    @ViewBuilder func body(content: Content) -> some View {
+        if let pending { content.contextMenu { PendingMenu(item: pending) } } else { content.messageMenu(menu) }
     }
 }
