@@ -1,9 +1,12 @@
+import { saidMeta } from "./stickers.ts";
 import { ids, names, pick } from "./pick.ts";
 import type { Env } from "../types.ts";
-import { openChat, openChatRows, sealChat } from "../lib/chat-crypt.ts";
+import { openChat, openChatRows, openMeta, sealChat } from "../lib/chat-crypt.ts";
 import { CHAT_SHOW, chatSignal } from "../lib/chat-signal.ts";
 import { newId } from "./auth.ts";
+import { withReplies } from "./chat-reply.ts";
 import { askRoom, shopChanged } from "./live-room.ts";
+import { mayUnsend, OWN_UNSEND_SEC } from "./unsend.ts";
 
 /** ลูกค้าทักร้านก่อนสั่ง: ห้องละ 1 คู่ ลูกค้า–ร้าน ไม่ผูกกับออเดอร์ (docs/PRODUCT-RULES.md) */
 export const ASK_KEEP_SEC = 3 * 86400;
@@ -22,7 +25,22 @@ export type AskChat = {
   cleared_customer: number;
   cleared_shop: number;
 };
-type Msg = { id: string; sender: AskSender; body: string; auto: number; created_at: number };
+type Msg = {
+  id: string;
+  sender: AskSender;
+  body: string;
+  auto: number;
+  created_at: number;
+  kind: string;
+  meta: string | null;
+  author_id: string | null;
+};
+const ROW = "id, sender, body, auto, created_at, kind, meta, author_id";
+/** คนที่เปิดห้องอยู่ · owner = เจ้าของร้าน (ยกเลิกข้อความของหน้าร้านได้) */
+export type AskViewer = { user: string; owner: boolean };
+/** ในห้องนี้ไม่มีคนส่ง: คนที่ไม่ใช่เจ้าของคือหน้าร้าน */
+export const mayUnsendAsk = (m: Pick<Msg, "sender" | "kind" | "author_id">, side: AskSender, me: AskViewer) =>
+  mayUnsend(m, m.author_id ? { role: "front", me: m.author_id === me.user } : null, { side, owner: side === "shop" && me.owner });
 
 const short = (b: string) => (b.length > 80 ? b.slice(0, 79) + "…" : b);
 
@@ -37,14 +55,26 @@ export const shopAsk = (env: Env, shopId: string, id: string, t: number) =>
     .bind(id, shopId, t - ASK_KEEP_SEC)
     .first<AskChat>();
 
-/** ข้อความที่ฝั่งนี้ยังเห็น (ลบแชทแล้ว = เฉพาะหลังจากนั้น) */
-export async function askMessages(env: Env, chat: AskChat, me: AskSender) {
-  const { results } = await env.DB.prepare(
-    "SELECT id, sender, body, auto, created_at FROM ask_messages WHERE chat_id = ? AND created_at > ? ORDER BY created_at DESC, rowid DESC LIMIT ?"
-  )
-    .bind(chat.id, chat[`cleared_${me}`], CHAT_SHOW)
+/** ข้อความที่ฝั่งนี้ยังเห็น (ลบแชทแล้ว = เฉพาะหลังจากนั้น) · me = ใส่เวลาที่ยกเลิกข้อความของตัวเองได้ */
+export async function askMessages(env: Env, chat: AskChat, side: AskSender, me?: AskViewer) {
+  const cleared = chat[`cleared_${side}`];
+  const view = async (rows: Msg[]) =>
+    Promise.all(
+      (await openChatRows(env, rows, "body")).map(async (m) => ({ ...m, auto: Boolean(m.auto), meta: await openMeta(env, m.meta), mine: m.sender === side }))
+    );
+  const { results } = await env.DB.prepare(`SELECT ${ROW} FROM ask_messages WHERE chat_id = ? AND created_at > ? ORDER BY created_at DESC, rowid DESC LIMIT ?`)
+    .bind(chat.id, cleared, CHAT_SHOW)
     .all<Msg>();
-  return (await openChatRows(env, results.reverse(), "body")).map((m) => ({ ...m, auto: Boolean(m.auto), mine: m.sender === me }));
+  const older = (ids: string[]) =>
+    env.DB.prepare(`SELECT ${ROW} FROM ask_messages WHERE chat_id = ? AND created_at > ? AND id IN (SELECT value FROM json_each(?))`)
+      .bind(chat.id, cleared, JSON.stringify(ids))
+      .all<Msg>()
+      .then((r) => view(r.results));
+  const list = await withReplies(await view(results.reverse()), () => ({}), older);
+  return list.map(({ author_id, ...m }) => ({
+    ...m,
+    ...(me && mayUnsendAsk({ ...m, author_id }, side, me) ? { unsend_until: m.created_at + OWN_UNSEND_SEC } : {}),
+  }));
 }
 
 /** เปิดห้อง = อ่านแล้วถึงข้อความล่าสุด */
@@ -68,8 +98,7 @@ export async function postAsk(
   sender: AskSender,
   body: string,
   at: number,
-  auto?: string | null,
-  sendId?: string
+  opt: { auto?: string | null; id?: string; author?: string; reply_to?: string | null; sticker?: string } = {}
 ) {
   const old = await env.DB.prepare("SELECT * FROM ask_chats WHERE shop_id = ? AND customer_id = ?").bind(shopId, customerId).first<AskChat>();
   // หมดอายุแล้วแต่ cron ยังไม่ลบ: เริ่มห้องใหม่ ข้อความเก่าต้องไม่กลับมา
@@ -77,9 +106,11 @@ export async function postAsk(
   const id = live?.id ?? newId();
   // เวลาเก็บเป็นวินาที: ให้เวลาในห้องเดินหน้าเสมอ ข้อความในวินาทีเดียวกันจึงไม่ถูกนับว่าอ่านแล้ว
   const t = Math.max(at, (live?.last_at ?? 0) + 1);
-  const reply = sender === "customer" && auto && t - (live?.auto_at ?? 0) >= AUTO_GAP_SEC ? auto : null;
-  const mid = sendId ?? newId();
-  const insert = "INSERT INTO ask_messages (id, chat_id, sender, body, auto, created_at) VALUES (?, ?, ?, ?, ?, ?)";
+  const reply = sender === "customer" && opt.auto && t - (live?.auto_at ?? 0) >= AUTO_GAP_SEC ? opt.auto : null;
+  const mid = opt.id ?? newId();
+  const extra = saidMeta(opt.sticker, opt.reply_to);
+  const meta = extra ? await sealChat(env, JSON.stringify(extra)) : null;
+  const insert = "INSERT INTO ask_messages (id, chat_id, sender, body, auto, created_at, meta, author_id, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
   await env.DB.batch([
     ...(old && !live ? deleteAsk(env.DB, "id = ?", old.id) : []),
     ...(live
@@ -94,8 +125,8 @@ export async function postAsk(
             t
           ),
         ]),
-    env.DB.prepare(insert).bind(mid, id, sender, await sealChat(env, body), 0, t),
-    ...(reply ? [env.DB.prepare(insert).bind(newId(), id, "shop", await sealChat(env, reply), 1, t + 1)] : []),
+    env.DB.prepare(insert).bind(mid, id, sender, await sealChat(env, body), 0, t, meta, opt.author ?? null, opt.sticker ? "sticker" : "text"),
+    ...(reply ? [env.DB.prepare(insert).bind(newId(), id, "shop", await sealChat(env, reply), 1, t + 1, null, null, "text")] : []),
     // ข้อความอัตโนมัติไม่นับว่าร้านอ่านแล้ว
     env.DB.prepare(`UPDATE ask_chats SET last_at = ?, seen_${sender} = ?${reply ? ", auto_at = ?" : ""} WHERE id = ?`).bind(
       ...(reply ? [t + 1, t, t, id] : [t, t, id])
@@ -103,10 +134,13 @@ export async function postAsk(
   ]);
   const peer = sender === "customer" ? "shop" : "customer";
   const [, , waiting] = await Promise.all([
-    chatSignal(env, askRoom(shopId, customerId), { t: "changed", msg: { id: mid, body, created_at: t, from: sender } }),
+    chatSignal(env, askRoom(shopId, customerId), {
+      t: "changed",
+      msg: { id: mid, body, created_at: t, from: sender, ...extra },
+    }),
     shopChanged(env, shopId),
     live
-      ? env.DB.prepare("SELECT 1 AS x FROM ask_messages WHERE chat_id = ? AND sender = ? AND created_at > ? AND id <> ? LIMIT 1")
+      ? env.DB.prepare("SELECT 1 AS x FROM ask_messages WHERE chat_id = ? AND sender = ? AND created_at > ? AND id <> ? AND kind <> 'unsent' LIMIT 1")
           .bind(id, sender, live[`seen_${peer}`], mid)
           .first()
       : null,
@@ -131,7 +165,7 @@ const shopsBlocked = (env: Env, userId: string) => blockedBy(env, "SELECT shop_i
 export async function shopAsks(env: Env, shopId: string, t: number, nameOf: (name: string) => string) {
   const { results } = await env.DB.prepare(
     `SELECT a.id, a.customer_id, a.created_at, a.seen_customer, ${lastSql} AS last,
-       (SELECT COUNT(*) FROM ask_messages m WHERE m.chat_id = a.id AND m.sender = 'customer' AND m.created_at > a.seen_shop) AS unread
+       (SELECT COUNT(*) FROM ask_messages m WHERE m.chat_id = a.id AND m.sender = 'customer' AND m.created_at > a.seen_shop AND m.kind <> 'unsent') AS unread
      FROM ask_chats a
      WHERE a.shop_id = ? AND a.last_at > ? AND a.last_at > a.cleared_shop AND a.customer_id NOT IN (SELECT value FROM json_each(?))
      ORDER BY a.last_at DESC LIMIT 50`
@@ -157,7 +191,7 @@ export async function shopAsks(env: Env, shopId: string, t: number, nameOf: (nam
 export async function shopAskUnread(env: Env, shopId: string, t: number) {
   // ร้านเรียกทุก 15 วินาที: ปกติไม่มีข้อความค้าง จึงถามรายชื่อบล็อกเฉพาะตอนมี
   const { results } = await env.DB.prepare(
-    `SELECT a.customer_id, COUNT(*) AS n FROM ask_chats a JOIN ask_messages m ON m.chat_id = a.id AND m.sender = 'customer' AND m.created_at > a.seen_shop
+    `SELECT a.customer_id, COUNT(*) AS n FROM ask_chats a JOIN ask_messages m ON m.chat_id = a.id AND m.sender = 'customer' AND m.created_at > a.seen_shop AND m.kind <> 'unsent'
      WHERE a.shop_id = ? AND a.last_at > ? GROUP BY a.customer_id`
   )
     .bind(shopId, t - ASK_KEEP_SEC)
@@ -170,7 +204,7 @@ export async function shopAskUnread(env: Env, shopId: string, t: number) {
 export async function customerAsks(env: Env, userId: string, t: number) {
   const { results } = await env.DB.prepare(
     `SELECT a.shop_id, a.last_at, a.seen_shop, ${lastSql} AS last,
-       (SELECT COUNT(*) FROM ask_messages m WHERE m.chat_id = a.id AND m.sender = 'shop' AND m.created_at > a.seen_customer) AS unread
+       (SELECT COUNT(*) FROM ask_messages m WHERE m.chat_id = a.id AND m.sender = 'shop' AND m.created_at > a.seen_customer AND m.kind <> 'unsent') AS unread
      FROM ask_chats a WHERE a.customer_id = ? AND a.last_at > ? AND a.last_at > a.cleared_customer AND a.shop_id NOT IN (SELECT value FROM json_each(?))
      ORDER BY a.last_at DESC LIMIT 30`
   )
@@ -196,7 +230,7 @@ export async function customerAsks(env: Env, userId: string, t: number) {
 export async function customerAskUnread(env: Env, userId: string, t: number) {
   const { results: all } = await env.DB.prepare(
     `SELECT a.shop_id, m.body, m.created_at AS at FROM ask_chats a
-     JOIN ask_messages m ON m.chat_id = a.id AND m.sender = 'shop' AND m.created_at > a.seen_customer
+     JOIN ask_messages m ON m.chat_id = a.id AND m.sender = 'shop' AND m.created_at > a.seen_customer AND m.kind <> 'unsent'
      WHERE a.customer_id = ? AND a.last_at > ? ORDER BY m.created_at DESC LIMIT 30`
   )
     .bind(userId, t - ASK_KEEP_SEC)
