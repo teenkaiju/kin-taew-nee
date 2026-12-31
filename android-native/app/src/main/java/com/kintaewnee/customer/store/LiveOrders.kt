@@ -84,6 +84,8 @@ object LiveOrders {
     /** ออเดอร์หนึ่งใบเปลี่ยน (เรียกซ้ำได้) */
     @Synchronized
     fun apply(d: OrderDetail) {
+        // คำตอบที่มาช้ากว่าการออกจากระบบ ห้ามขึ้นใบของบัญชีเดิม
+        if (!Api.tokens.hasRefreshToken) return
         val id = d.order.id
         val live = d.live
         HomeWidgets.changed(id, live)
@@ -109,6 +111,7 @@ object LiveOrders {
     /** หลังโหลดรายการออเดอร์: จบใบของออเดอร์ที่ไม่ค้างแล้ว */
     @Synchronized
     fun settle(rows: List<OrderRow>) {
+        if (!Api.tokens.hasRefreshToken) return
         cards.values.forEach { card ->
             // ไม่เจอในรายการ = รายการอาจโหลดก่อนสั่ง ปล่อยไว้รอบหน้า
             val row = rows.firstOrNull { it.id == card.info.orderId }?.takeIf { it.status in OrdersStore.DONE } ?: return@forEach
